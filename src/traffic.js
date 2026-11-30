@@ -33,7 +33,7 @@ const endNode = (e, dir) => (dir > 0 ? e.b : e.a);
 const trim = (k) => (G.adj[k].length >= 3 ? nodeRadius(k) + 0.6 : 0);
 function edgePose(e, dir, s, off) {
   const p = pointOnEdge(e, dir > 0 ? s : e.len - s);
-  return { x: p.x - Math.cos(p.h) * off, z: p.z + Math.sin(p.h) * off, h: dir > 0 ? p.h : p.h + Math.PI };
+  return { x: p.x - Math.cos(p.h) * off, z: p.z + Math.sin(p.h) * off, h: dir > 0 ? p.h : p.h + Math.PI, y: p.y };
 }
 
 // ---------- traffic lights: two phases per junction on the shared clock ----------
@@ -299,12 +299,12 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
       }
     }
     // ---- pose ----
-    let x, z, h;
+    let x, z, h, hy = v.y; // hy: the height of the road it's on (a bridge deck, or the street under one)
     if (ag.phase === 'turn') {
       const t = ag.turn, k = Math.min(1, t.u / t.len), q = bez(t.P, k), q2 = bez(t.P, Math.min(1, k + 0.04));
       x = q[0]; z = q[1]; h = Math.hypot(q2[0] - q[0], q2[1] - q[1]) > 1e-4 ? Math.atan2(q2[0] - q[0], q2[1] - q[1]) : v.h;
     } else {
-      const p = edgePose(ag.e, ag.dir, ag.s, ag.off); x = p.x; z = p.z; h = p.h;
+      const p = edgePose(ag.e, ag.dir, ag.s, ag.off); x = p.x; z = p.z; h = p.h; hy = p.y;
       h += Math.atan2((ag.offT - ag.off) * (ag.dir > 0 ? 1 : -1) * -1, Math.max(4, ag.speed * 1.5)) * 0.5;
     }
     v.vx = dt > 0 ? (x - v.x) / dt : 0; v.vz = dt > 0 ? (z - v.z) / dt : 0;
@@ -313,7 +313,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     v.braking = ag.speed < 0.4 || ag.speed < (v.speed || 0) - dt * 1.2;
     v.signal = ag.next && !ag.next.uturn && Math.abs(ag.next.turn) > 0.5 && (ag.phase === 'turn' || ag.e.len - ag.s < 35) ? Math.sign(ag.next.turn) : ag.passT > 0 ? -1 : 0;
     v.x = x; v.z = z; v.h += angDiff(v.h, h) * Math.min(1, dt * 10); v.speed = ag.speed;
-    v.y = W.groundHeight(x, z);
+    v.y = W.groundHeight(x, z, hy);
     alignToGround(v, dt);
   }
 }

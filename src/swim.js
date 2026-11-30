@@ -114,10 +114,10 @@ export function update(dt, me, i) {
     let nx = x + fx * S.v * dt, nz = z + fz * S.v * dt;
     // the edge: a bank, a riverside wall or a dock low enough to haul yourself out (or a beach to wade out of); higher
     // than you can reach, it stops you
-    const q = W.pushOutCircle(nx, nz, 0.4, y), blocked = q.hit || (W.isLand(nx, nz) && W.groundHeight(nx, nz) > W.WATER_Y + 0.3);
+    const q = W.pushOutCircle(nx, nz, 0.4, y), blocked = q.hit || (W.isLand(nx, nz, y) && W.groundHeight(nx, nz, y) > W.WATER_Y + 0.3); // (a bridge deck overhead isn't a bank)
     if (ml > 0 && mx * fx + mz * fz > 0.5) {
       let dl = -1;
-      for (let d = 0.5; d <= 2.01; d += 0.25) if (W.isLand(x + fx * d, z + fz * d)) { dl = d; break; }
+      for (let d = 0.5; d <= 2.01; d += 0.25) if (W.isLand(x + fx * d, z + fz * d, y)) { dl = d; break; }
       if (dl > 0 && (dl <= 0.9 || (blocked && dl <= 2))) {
         const lx = x + fx * dl, lz = z + fz * dl, top = W.surfaceHeight(lx, lz, W.WATER_Y + 2.6), rise = top - W.WATER_Y;
         const wall = W.rayBuildings(x, W.WATER_Y + 2.6, z, fx, 0, fz, dl + 0.6) < dl + 0.6; // something taller than you can reach in the way

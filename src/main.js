@@ -1962,7 +1962,7 @@ function ragdollUpdate(dt) {
   me.x += r.vx * dt; me.y += r.vy * dt; me.z += r.vz * dt;
   const p = W.pushOutCircle(me.x, me.z, 0.4);
   if (p.hit) { me.x = p.x; me.z = p.z; r.vx *= -0.3; r.vz *= -0.3; damageMe(8, 'a wall', ''); }
-  const land = W.isLand(me.x, me.z), gy = land ? W.groundHeight(me.x, me.z) : W.SWIM_Y;
+  const land = W.isLand(me.x, me.z, me.y), gy = land ? W.groundHeight(me.x, me.z, me.y) : W.SWIM_Y;
   if (me.y <= gy) {
     if (r.vy < -5) { fx.blood(me.x, gy + 0.3, me.z, r.vx * 0.1, r.vz * 0.1, 6); fx.soundHit(); }
     me.y = gy; r.vy = Math.abs(r.vy) > 3 ? -r.vy * 0.3 : 0; r.vx *= 0.55; r.vz *= 0.55; r.spin *= 0.5; r.landed = true;
@@ -2051,7 +2051,7 @@ function footUpdate(dt, fwd, side) {
   const ox = me.x, oz = me.z;
   me.x += mx * speed * dt + Math.sin(me.h) * lunge; me.z += mz * speed * dt + Math.cos(me.h) * lunge;
   // walls of earth: steep steps block you (but you can climb out of the river onto the bank)
-  if (!interior.room && (W.offMap(me.x, me.z) || (W.isLand(me.x, me.z) && W.surfaceHeight(me.x, me.z, me.y) - me.y > (me.swim ? 1.9 : 0.7)))) { me.x = ox; me.z = oz; }
+  if (!interior.room && (W.offMap(me.x, me.z) || (W.isLand(me.x, me.z, me.y) && W.surfaceHeight(me.x, me.z, me.y) - me.y > (me.swim ? 1.9 : 0.7)))) { me.x = ox; me.z = oz; }
   const p = W.pushOutCircle(me.x, me.z, 0.4, me.y);
   me.x = p.x; me.z = p.z;
   const pushers = [...vehicles];
@@ -2065,7 +2065,7 @@ function footUpdate(dt, fwd, side) {
     const vs = Math.hypot(v.vx || 0, v.vz || 0);
     if (moved && vs > 6 && me.hitCd <= 0 && (v.mode === 'traffic')) { damageMe(vs * 2.5, 'traffic', '', { x: v.vx * 0.8, y: 3.5, z: v.vz * 0.8 }); me.hitCd = 1; }
   }
-  const land = !!interior.room || W.isLand(me.x, me.z);
+  const land = !!interior.room || W.isLand(me.x, me.z, me.y); // (off a bridge you fall past the deck into the river)
   me.vy -= 20 * adm.gravity * dt;
   me.y += me.vy * dt;
   if (land) {
@@ -2723,7 +2723,7 @@ function updateCamera(dt) {
   camDist = camDist === null || want < camDist ? want : camDist + (want - camDist) * Math.min(1, dt * 4);
   const d = camDist;
   const camX = ax - dx * d, camZ = az - dz * d;
-  const floorY = interior.room ? interior.room.y + 0.35 : W.isLand(camX, camZ) ? W.groundHeight(camX, camZ) + 0.35 : diving ? W.terrainHeight(camX, camZ) + 0.3 : W.WATER_Y + 0.2;
+  const floorY = interior.room ? interior.room.y + 0.35 : W.isLand(camX, camZ, ty) ? W.groundHeight(camX, camZ, ty) + 0.35 : diving ? W.terrainHeight(camX, camZ) + 0.3 : W.WATER_Y + 0.2;
   camera.position.set(camX, Math.max(floorY, diving ? Math.min(W.WATER_Y - 0.12, ty - dy * d) : ty - dy * d), camZ); // diving: the camera stays under with you
   // recoil kicks the view (not the camera's orbit) up and a little sideways, then springs back
   const lp_ = camPitch - combat.recoilPitch(), ly_ = camYaw + combat.recoilYaw(), lc = Math.cos(lp_);

@@ -8,7 +8,7 @@
 // Trains, barges and the Channel Cat run on the shared clock, so every player sees them in the same place.
 import * as THREE from 'three';
 import * as W from './world.js';
-import { G, D, pointOnEdge, terrainHeight, WATER_Y, lots } from './city/data.js';
+import { G, D, pointOnEdge, terrainHeight, railY, WATER_Y, lots } from './city/data.js';
 import { addBoxes, makeBox } from './city/collide.js';
 import { mat } from './character.js';
 import { textTexture } from './util.js';
@@ -40,7 +40,7 @@ const near = (t, x, z) => Math.abs(t.ox + 100 - x) < 260 && Math.abs(t.oz + 100 
 // Build each landmark once, when the tiles around it have loaded (so it sits on real ground).
 function tryBuild(t) {
   const todo = [
-    ...(D.index.crossings || []).map((cr, i) => ['crossing' + i, () => t.ox + TILE_M > cr.box[0] - 300 && t.ox < cr.box[2] + 300 && t.oz + TILE_M > cr.box[1] - 300 && t.oz < cr.box[3] + 300 && buildCrossing(cr)]),
+    ...BRIDGES.map((B) => ['bridge-' + B.file, () => t.ox + TILE_M > B.box[0] - 300 && t.ox < B.box[2] + 300 && t.oz + TILE_M > B.box[1] - 300 && t.oz < B.box[3] + 300 && buildBridge(B)]),
     ['skybridge', () => near(t, 225, 390) && buildSkybridge()],
     ['ballpark', () => near(t, -372, 559) && buildBallpark(-372, 559)],
     ['fountain', () => near(t, 197, -2183) && buildFountain(197, -2183)],
@@ -215,9 +215,9 @@ function lmMats() {
 export const landmarkMats = () => Object.values(lmMats()); // for main.js's shader prewarm
 function initModels() {
   // the I-74 twin basket-handle arches over the main span (landmarks/i74.glb): centre and heading from OSM (the
-  // carriageways cross the main span at x 5482 / 5520, z 455, bearing 169 deg), deck height from the crossing data
-  const i74 = D.index.crossings?.find((c) => /\b74\b/.test(c.name));
-  MODELS.push({ file: 'i74', x: 5501, z: 455, y: i74 ? i74.deck : 21, h: 0.1888, load: 2500 });
+  // carriageways cross the main span at x 5482 / 5520, z 455, bearing 169 deg). The map's bridge profiles hold the deck
+  // level across the main span at 18 m over the river (tools/bridge-profile.mjs KNOWN), where the arches' feet are.
+  MODELS.push({ file: 'i74', x: 5501, z: 455, y: WATER_Y + 18, h: 0.1888, load: 2500 });
   for (const L of MODELS) if (!L.ground) solidify(L);
 }
 function solidify(L) {
@@ -230,7 +230,7 @@ function solidify(L) {
 // L.h: heading (rotation.y); L.len: stretch a 100 m bridge module to this length; L.load: own load radius.
 function placeModel(L, g) {
   const M = lmMats(), root = new THREE.Group(), lod = new THREE.LOD(), sc = g.scene.clone();
-  root.position.set(L.x, L.y, L.z); root.rotation.y = L.h || 0; if (L.len) root.scale.z = L.len / 100; root.add(lod);
+  root.position.set(L.x, L.y, L.z); root.rotation.order = 'YXZ'; root.rotation.y = L.h || 0; root.rotation.x = -(L.pitch || 0); if (L.len) root.scale.z = L.len / 100; root.add(lod);
   sc.traverse((o) => { if (o.isMesh) { o.material = M[o.material.name] || M.lm_body; o.castShadow = o.receiveShadow = /_lod0/.test(o.name) || /_lod0/.test(o.parent?.name); } });
   const lod0 = sc.children.find((o) => o.name.endsWith('_lod0'));
   for (const o of [...sc.children]) {
@@ -266,29 +266,59 @@ function updateModels(dt, focus) {
 }
 
 // ---------- river crossings: the bridges' structures ----------
-// Every real bridge is drivable straight from the road graph (decks come from the map data). This adds the steel on top:
-// Centennial's five tied arches and the Government Bridge's swing span + truss. Agent-built models of the other
-// crossings (I-74 arches, I-280, I-80) go in MODELS and can use D.index.crossings ({name, river, box, deck, lines}).
-function buildCrossing(cr) {
-  if (!/Centennial|Government/.test(cr.name)) return true;
-  // the longest carriageway, Iowa (north) end first
-  let L = cr.lines.reduce((a, b) => (b.length > a.length ? b : a));
-  if (L[1] > L[L.length - 1]) { const r = []; for (let i = L.length - 2; i >= 0; i -= 2) r.push(L[i], L[i + 1]); L = r; }
-  const pts = []; for (let i = 0; i < L.length; i += 2) pts.push([L[i], L[i + 1]]);
-  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  const P = { pts, cum, len: cum[cum.length - 1] };
+// Every real bridge is drivable straight from the road graph (its deck heights come from the map data's bridge
+// profiles, tools/bridge-profile.mjs). This adds the steel on top, lined up with those decks: the Centennial Bridge's
+// five tied arches (US 67, Gaines Street to Rock Island's 15th Street: two one-way carriageways side by side, so the
+// arches straddle the line between them) and the Government Bridge's swing span + through truss. Each module sits
+// on the deck at its start and pitches to meet the deck at its end. (The I-74 arches are a MODELS entry above; the
+// Centennial Expressway's Rock River bridge, also "Centennial" in OSM, is a plain girder bridge.)
+const BRIDGES = [
+  { file: 'centennial', box: [-505, 300, -145, 1420], match: (e) => /US 67/.test(e.ref) && /Gaines|15th Street/.test(e.name) },
+  { file: 'government', box: [770, 270, 1000, 710], match: (e) => /Government/.test(e.name) },
+];
+// the bridge's carriageways as point lines (from the end with the smallest z), and the line midway between them
+function bridgeLine(match) {
+  const set = G.bridges.filter(match); if (!set.length) return null;
+  const byNode = new Map(); for (const e of set) for (const k of [e.a, e.b]) { if (!byNode.has(k)) byNode.set(k, []); byNode.get(k).push(e); }
+  const used = new Set(), chains = [];
+  const ends = [...byNode.keys()].filter((k) => byNode.get(k).length === 1).sort((p, q) => G.nodes.z[p] - G.nodes.z[q]);
+  for (const k0 of ends) {
+    let k = k0, pts = [];
+    for (;;) {
+      const e = byNode.get(k).find((q) => !used.has(q)); if (!e) break; used.add(e);
+      const fwd = e.a === k, n = Math.max(2, Math.ceil(e.len / 4));
+      for (let i = pts.length ? 1 : 0; i <= n; i++) { const p = pointOnEdge(e, fwd ? (e.len * i) / n : e.len - (e.len * i) / n); pts.push([p.x, p.z, p.y]); }
+      k = fwd ? e.b : e.a;
+    }
+    if (pts.length > 2) chains.push(pts);
+  }
+  if (!chains.length) return null;
+  chains.sort((p, q) => q.length - p.length);
+  let mid = chains[0];
+  if (chains[1]) mid = chains[0].map(([x, z, y]) => { let best = null, bd = 30; for (const q of chains[1]) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; best = q; } } return best ? [(x + best[0]) / 2, (z + best[1]) / 2, Math.min(y, best[2])] : [x, z, y]; }); // (the lower deck: the module's own deck slab never covers a road)
+  const P = pathOf(mid.flatMap(([x, z]) => [x, z]));
+  P.y = (s) => { s = Math.max(0, Math.min(P.len, s)); let i = 1; while (i < P.cum.length - 1 && P.cum[i] < s) i++; const k = (s - P.cum[i - 1]) / (P.cum[i] - P.cum[i - 1] || 1); return mid[i - 1][2] + (mid[i][2] - mid[i - 1][2]) * k; };
+  return P;
+}
+// a span module from s to s + len along P: on the deck at its start, pitched to the deck at its end
+function spanModule(file, P, s, len, load = 1500) {
+  const q = pathPose(P, s), y0 = P.y(s), y1 = P.y(s + len);
+  MODELS.push({ file, x: q.x, z: q.z, y: y0, h: q.h, len: file === 'centennial' ? len : undefined, pitch: Math.atan2(y1 - y0, len), load });
+}
+function buildBridge(B) {
+  const P = bridgeLine(B.match); if (!P) return false; // its road chunk isn't in yet
   // the stretch over the water
   let s0 = -1, s1 = -1;
   for (let s = 0; s <= P.len; s += 6) { const q = pathPose(P, s); if (terrainHeight(q.x, q.z) <= WATER_Y + 0.05) { if (s0 < 0) s0 = s; s1 = s; } }
   if (s0 < 0) { s0 = P.len * 0.15; s1 = P.len * 0.85; }
-  const deckY = cr.deck, wet = s1 - s0;
-  if (/Centennial/.test(cr.name)) {
-    const spans = 5, sl = (wet + 60) / spans;
-    for (let k = 0; k < spans; k++) { const q = pathPose(P, s0 - 30 + sl * k); MODELS.push({ file: 'centennial', x: q.x, z: q.z, y: deckY, h: q.h, len: sl, load: 1500 }); }
+  const wet = s1 - s0;
+  if (B.file === 'centennial') {
+    const spans = 5, sl = (wet + 40) / spans;
+    for (let k = 0; k < spans; k++) spanModule('centennial', P, s0 - 20 + sl * k, sl);
   } else {
     // the swing span over the lock by the Iowa shore, then 60 m truss panels (landmarks/govswing.glb, govtruss.glb)
-    const q0 = pathPose(P, s0); MODELS.push({ file: 'govswing', x: q0.x, z: q0.z, y: deckY, h: q0.h, load: 1500 });
-    for (let s = 102; s < wet; s += 60) { const q = pathPose(P, s0 + s); MODELS.push({ file: 'govtruss', x: q.x, z: q.z, y: deckY, h: q.h, load: 1500 }); }
+    spanModule('govswing', P, s0, 102);
+    for (let s = 102; s + 30 < wet; s += 60) spanModule('govtruss', P, s0 + s, 60);
   }
   return true;
 }
@@ -566,7 +596,7 @@ function initTrain() {
     let off = 0;
     for (const k of kinds) { const len = k === 'loco' ? 21 : 16; const c = { k, g: null, len, off: off + len / 2, T: { len, wid: 3.1, hgt: 4.5, mass: 400 }, x: 0, z: 0, y: 0, h: 0, vx: 0, vz: 0, w: 0, li }; tr.cars.push(c); trainCars.push(c); off += len + 1; }
     tr.length = off;
-    for (const [cl, s, x, z, rh, width] of D.rail.crossings || []) if (cl === li) tr.crossings.push({ x, z, s, e: { width }, rh, down: 0, g: null });
+    for (const [cl, s, x, z, rh, width] of D.rail.crossings || []) if (cl === li && railY(x, z) - terrainHeight(x, z) < 1.5) tr.crossings.push({ x, z, s, e: { width }, rh, down: 0, g: null }); // (none where the track is up on a bridge)
     trains.push(tr);
   });
 }
@@ -633,7 +663,7 @@ export function updateLandmarks(dt, tSec, focus, n) {
       const s = head.s - c.off * head.dir;
       if (s <= 0 || s >= L.len) { if (c.g) c.g.visible = false; c.active = false; continue; }
       const p = pathPose(L, s);
-      c.x = p.x; c.z = p.z; c.h = head.dir > 0 ? p.h : p.h + Math.PI; c.y = terrainHeight(p.x, p.z) + 0.25;
+      c.x = p.x; c.z = p.z; c.h = head.dir > 0 ? p.h : p.h + Math.PI; c.y = railY(p.x, p.z) + 0.25; // (up on the rail bridges over the river)
       c.vx = Math.sin(c.h) * tr.speed; c.vz = Math.cos(c.h) * tr.speed; c.active = true;
       const vis = near2(c.x, c.z);
       if (vis && !c.g) c.g = carMesh(c);

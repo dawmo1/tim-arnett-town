@@ -545,7 +545,7 @@ function stepBoat(v, inp, dt) {
   v.hit = null;
   let impact = 0;
   const bowX = v.x + nfx * T.len / 2, bowZ = v.z + nfz * T.len / 2;
-  if (W.isLand(bowX, bowZ) || W.isLand(v.x, v.z) || W.offMap(bowX, bowZ)) { impact = Math.abs(vf); v.hit = { imp: impact, cp: [bowX, bowZ], nx: -nfx, nz: -nfz, wall: true }; v.x = ox; v.z = oz; v.vx *= -0.25; v.vz *= -0.25; }
+  if (W.isLand(bowX, bowZ, v.y) || W.isLand(v.x, v.z, v.y) || W.offMap(bowX, bowZ)) { impact = Math.abs(vf); v.hit = { imp: impact, cp: [bowX, bowZ], nx: -nfx, nz: -nfz, wall: true }; v.x = ox; v.z = oz; v.vx *= -0.25; v.vz *= -0.25; }
   v.speed = vf; v.slip = Math.abs(vr); v.sinkT = 0; v.air = 0;
   v.y = -0.35 + Math.sin(performance.now() / 420 + v.x * 0.3) * 0.07 + Math.min(0.25, Math.abs(vf) * 0.008);
   v.pitch = -Math.min(0.16, Math.max(0, vf) * 0.006);
@@ -555,7 +555,7 @@ function stepBoat(v, inp, dt) {
 // Helicopter: W/S tilt forward/back, A/D turn, Space climb, Shift descend.
 function stepHeli(v, inp, dt) {
   const T = v.T, alive = v.hp > 0;
-  const ground = Math.max(W.isLand(v.x, v.z) ? W.groundHeight(v.x, v.z) : -0.15, W.roofAt(v.x, v.z)); // roofs are helipads too
+  const ground = Math.max(W.isLand(v.x, v.z, v.y) ? W.groundHeight(v.x, v.z, v.y) : -0.15, W.roofAt(v.x, v.z)); // roofs are helipads too (and a bridge deck you fly under isn't the ground)
   v.alt = v.y - ground;
   v.vy = v.vy || 0;
   if (alive) {
@@ -708,16 +708,17 @@ export function stepVehicle(v, inp, dt) {
   let impact = 0;
   v.hit = null;
   // ramps: hitting the tall end is a wall
-  let gh = W.groundHeight(v.x, v.z);
+  let gh = W.groundHeight(v.x, v.z, v.y); // (a bridge deck overhead isn't the road you're on)
   if (gh - v.y > 0.7 || W.offMap(v.x + nfx * T.len / 2, v.z + nfz * T.len / 2)) {
     impact = Math.hypot(v.vx, v.vz);
     v.hit = { imp: impact, cp: [v.x + nfx * T.len / 2, v.z + nfz * T.len / 2], nx: -nfx, nz: -nfz, wall: true };
     v.x = ox; v.z = oz; v.vx *= -0.3; v.vz *= -0.3;
-    gh = W.groundHeight(v.x, v.z);
+    gh = W.groundHeight(v.x, v.z, v.y);
+    if (gh - v.y > 0.7) gh = W.groundHeight(v.x, v.z, v.y - 5); // already tucked under a low deck's edge: it's a roof, not a step up
   }
   impact = Math.max(impact, hitWalls(v));
   v.landed = 0;
-  if (!W.isLand(v.x, v.z) && v.y < 0.3) {
+  if (!W.isLand(v.x, v.z, v.y) && v.y < 0.3) {
     // in the river: it floats a moment, settles to the windows, then goes down to the bottom
     v.sinkT += dt; v.vx *= Math.exp(-2.5 * dt); v.vz *= Math.exp(-2.5 * dt);
     const bed = Math.min(W.WATER_Y - 0.6, W.terrainHeight(v.x, v.z) + 0.1);
@@ -725,7 +726,7 @@ export function stepVehicle(v, inp, dt) {
     v.vy = 0; v.air = 0;
   } else {
     v.sinkT = 0;
-    const floor = W.isLand(v.x, v.z) ? gh : -5;
+    const floor = W.isLand(v.x, v.z, v.y) ? gh : -5;
     // stick to the road over small dips (hills); real drops still send you flying. Rising fast only launches when the
     // ballistic path would clear the ground (a crest or a ramp lip), so a steady climb keeps the wheels down.
     const vy0 = v.vy || 0, fly = v.y + vy0 * dt - 11 * dt * dt;
@@ -834,9 +835,9 @@ export function farCarsEnd() {
 export function alignToGround(v, dt) {
   const T = v.T; if (T.bike) return;
   const nfx = Math.sin(v.h), nfz = Math.cos(v.h), hl = T.len * 0.4, hwd = T.wid * 0.45;
-  const hf = W.groundHeight(v.x + nfx * hl, v.z + nfz * hl), hb = W.groundHeight(v.x - nfx * hl, v.z - nfz * hl);
+  const hf = W.groundHeight(v.x + nfx * hl, v.z + nfz * hl, v.y), hb = W.groundHeight(v.x - nfx * hl, v.z - nfz * hl, v.y);
   const lx = Math.cos(v.h), lz = -Math.sin(v.h);
-  const hL = W.groundHeight(v.x + lx * hwd, v.z + lz * hwd), hR = W.groundHeight(v.x - lx * hwd, v.z - lz * hwd);
+  const hL = W.groundHeight(v.x + lx * hwd, v.z + lz * hwd, v.y), hR = W.groundHeight(v.x - lx * hwd, v.z - lz * hwd, v.y);
   const k = Math.min(1, dt * 10), gr0 = v.gr || 0;
   v.gp = (v.gp || 0) + (clamp(Math.atan2(hb - hf, hl * 2), -0.5, 0.5) - (v.gp || 0)) * k;
   // a ledge (bridge-deck end, wall foot) under one side is not a slope you lean on: steeper than ~30° across, keep the lean

@@ -158,19 +158,36 @@ export function classAt(x, z) {
   const k = c.kind[j * c.w + i];
   return k === 1 ? C.water : k === 2 ? C.offmap : C.lawn;
 }
-// Bridge deck under (x, z), or null.
-export function bridgeDeck(x, z) {
+// Bridge deck under (x, z), or null: the nearest one there, or with y (the height of your feet, a car's floor) the
+// nearest one you're on or above. A deck whose slab (DECK_T deep, as tile.js draws it) clears you by HEADROOM is a roof:
+// you're on the road or the water under it. One lower than that is a wall (the slab's edge, an abutment).
+const DECK_T = { motor: 1.8, trunk: 1.6, primary: 1.3, secondary: 1.1 }, HEADROOM = 2.2;
+export function bridgeDeck(x, z, y = Infinity) {
   let best = null, bd = Infinity;
   for (const e of G.bridges) {
     if (x < e.minx || x > e.maxx || z < e.minz || z > e.maxz) continue;
     const q = closestOnEdge(e, x, z);
-    if (q.d < e.width / 2 + 0.6 && q.d < bd) { bd = q.d; best = q.y; }
+    if (q.d < e.width / 2 + 0.6 && q.d < bd && q.y <= y + (DECK_T[e.cls] || 0.9) + HEADROOM) { bd = q.d; best = q.y; }
   }
   return best;
 }
-// Where you stand: terrain or a bridge deck, a little above the raw ground.
-export function groundHeight(x, z) {
-  const t = terrainHeight(x, z), b = bridgeDeck(x, z);
+// Height of a railway track at (x, z): on a rail bridge or its raised approach (rail.json bridges, from
+// tools/bridge-profile.mjs solveRail: [{pts, prof}]) within 2.5 m of its line, else the ground.
+export function railY(x, z) {
+  for (const b of D.rail?.bridges || []) {
+    if (!b.box) { let a = Infinity, c = -Infinity, d = Infinity, f = -Infinity; for (let i = 0; i < b.pts.length; i += 2) { a = Math.min(a, b.pts[i]); c = Math.max(c, b.pts[i]); d = Math.min(d, b.pts[i + 1]); f = Math.max(f, b.pts[i + 1]); } b.box = [a - 3, c + 3, d - 3, f + 3]; }
+    if (x < b.box[0] || x > b.box[1] || z < b.box[2] || z > b.box[3]) continue;
+    const P = b.pts;
+    for (let i = 2; i < P.length; i += 2) {
+      const ax = P[i - 2], az = P[i - 1], dx = P[i] - ax, dz = P[i + 1] - az, l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+      if (Math.hypot(ax + dx * u - x, az + dz * u - z) < 2.5) return Math.max(terrainHeight(x, z), b.prof[i / 2 - 1] + (b.prof[i / 2] - b.prof[i / 2 - 1]) * u);
+    }
+  }
+  return terrainHeight(x, z);
+}
+// Where you stand: terrain or a bridge deck, a little above the raw ground. y: see bridgeDeck (none = the top deck).
+export function groundHeight(x, z, y = Infinity) {
+  const t = terrainHeight(x, z), b = bridgeDeck(x, z, y);
   return (b !== null && b > t ? b : t) + GROUND_LIFT;
 }
 // Top of the building roof at (x, z), or -Infinity (for standing on roofs and landing helicopters).
@@ -201,12 +218,13 @@ export function buildingKindAt(x, z) {
 }
 // What's under your feet when you're at height y: a roof you're standing on, else the ground.
 export function surfaceHeight(x, z, y) {
-  const g = groundHeight(x, z), r = roofAt(x, z);
+  const g = groundHeight(x, z, y), r = roofAt(x, z);
   return r > g && r <= y + 0.7 && buildingKindAt(x, z) !== 1 ? r + 0.05 : g;
 }
-export function isLand(x, z) {
+// y (optional): a boat or swimmer down on the water passes under a bridge deck instead of running into it
+export function isLand(x, z, y = Infinity) {
   if (terrainHeight(x, z) > WATER_Y + 0.05) return true;
-  return bridgeDeck(x, z) !== null;
+  return bridgeDeck(x, z, y) !== null;
 }
 // Land you can't go on (across the river, Arsenal Island): treated as a cliff.
 export const offMap = (x, z) => classAt(x, z) === C.offmap || !D.index || x < D.index.tx0 * TILE + 20 || x > (D.index.tx1 + 1) * TILE - 20 || z < D.index.tz0 * TILE + 20 || z > (D.index.tz1 + 1) * TILE - 20;
@@ -283,7 +301,7 @@ export const onRoads = (fn) => roadListeners.push(fn); // fn(newEdges) after eac
 function addChunk(r) {
   const N = G.nodes, added = [];
   for (let i = 0; i < r.n.length; i += 6) { const k = r.n[i]; if (G.adj[k] === NO_EDGES) { N.x[k] = r.n[i + 1]; N.z[k] = r.n[i + 2]; N.y[k] = r.n[i + 3]; N.ctrl[k] = r.n[i + 4]; N.closed[k] = r.n[i + 5]; G.adj[k] = []; } }
-  for (const [id, a, b, cls, lf, lb, speed, name, bridge, width, flat, flags = 0, ref = '', layer = 0, turn = '', rise = 0] of r.e) {
+  for (const [id, a, b, cls, lf, lb, speed, name, bridge, width, flat, flags = 0, ref = '', layer = 0, turn = '', rise = 0, prof = null] of r.e) {
     if (G.edges[id]) continue;
     const pts = Float32Array.from(flat), np = pts.length / 2, cum = new Float32Array(np);
     for (let i = 1; i < np; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
@@ -291,8 +309,9 @@ function addChunk(r) {
     for (let i = 0; i < np; i++) { minx = Math.min(minx, pts[i * 2]); maxx = Math.max(maxx, pts[i * 2]); minz = Math.min(minz, pts[i * 2 + 1]); maxz = Math.max(maxz, pts[i * 2 + 1]); }
     // flags: 1 tunnel, 2 brick/paving, 4 gravel/unpaved, 8 sidewalks both sides, 16 left only, 32 right only, 64 lit, 128 turn lanes,
     // 256 roundabout, 512 movable (swing) span, 1024 bike lane, 2048 kerb parking, 4096 median, 8192 toll. ref: "I 74", layer: OSM layer, turn: turn:lanes,
-    // rise: metres a river span arches up at mid-span (edgeY)
-    const e = { id, a, b, cls: G.classes[cls], ci: cls, lf, lb, speed, name: name || '', bridge: !!bridge, width, pts, cum, len: cum[np - 1], minx: minx - width, maxx: maxx + width, minz: minz - width, maxz: maxz + width, flags, ref, layer, turn, rise };
+    // rise: metres a river span arches up at mid-span (edgeY, old data); prof: a bridge deck's heights at even spacing from a to b
+    // (tools/bridge-profile.mjs: one smooth line per bridge with its clearances over water, roads and railways)
+    const e = { id, a, b, cls: G.classes[cls], ci: cls, lf, lb, speed, name: name || '', bridge: !!bridge, width, pts, cum, len: cum[np - 1], minx: minx - width, maxx: maxx + width, minz: minz - width, maxz: maxz + width, flags, ref, layer, turn, rise, prof: prof && prof.length > 1 ? Float32Array.from(prof) : null };
     G.edges[id] = e; G.list.push(e); added.push(e);
     G.adj[a].push(id); G.adj[b].push(id);
     if (e.bridge) G.bridges.push(e);
@@ -334,7 +353,9 @@ export function roadsReady(x, z, r = 0) {
 // Height of an edge at distance s along it (bridges ramp between their end heights).
 function edgeY(e, s, x, z) {
   if (!e.bridge) return terrainHeight(x, z);
-  const ya = G.nodes.y[e.a], yb = G.nodes.y[e.b], k = e.len ? s / e.len : 0;
+  const k = e.len ? Math.max(0, Math.min(1, s / e.len)) : 0;
+  if (e.prof) { const P = e.prof, f = k * (P.length - 1), i = Math.min(P.length - 2, Math.floor(f)); return P[i] + (P[i + 1] - P[i]) * (f - i); }
+  const ya = G.nodes.y[e.a], yb = G.nodes.y[e.b];
   // gentle S-curve so decks don't kink at the ends; river spans arch up by e.rise at mid-span
   return ya + (yb - ya) * (k * k * (3 - 2 * k)) + (e.rise ? e.rise * 4 * k * (1 - k) : 0);
 }

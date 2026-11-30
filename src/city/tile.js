@@ -2,7 +2,7 @@
 // Every building and street is first classed by src/city/areas.js (town core, old neighbourhood, newer suburb,
 // commercial strip, industrial, farmland) from real data, and drawn with that archetype's look the same way everywhere.
 import * as THREE from 'three';
-import { TILE, C, G, D, terrainHeight, district, pointOnEdge, nearestEdge } from './data.js';
+import { TILE, C, G, D, terrainHeight, railY, district, pointOnEdge, nearestEdge, closestOnEdge } from './data.js';
 import { makeBox } from './collide.js';
 import { M, CELL, STYLE_CELL, SIGN_NAMES } from './mats.js';
 import { Buf, face, tri, obox, panel, lin, hash, PLAIN } from './geom.js';
@@ -155,16 +155,40 @@ function walkLayers(L, big, C3) {
 }
 
 // Bridge decks are solid slabs, not just a top surface: seen from the water or a road below, every raised deck has an
-// underside, a fascia down each side with a low kerb lip on top, and concrete piers (a cap beam on one or two columns)
-// every 40 m where it stands more than 5 m up. All in one plain vertex-coloured buffer (deckB, M.lod): about 6 quads per
-// 5 m of deck and 14 per pier.
+// underside, a fascia down each side with a concrete parapet on top (0.9 m, like the barriers on the real decks; cars
+// and people hit it: collision boxes along each side, merged into runs of up to 20 m), and concrete piers (a cap beam on
+// one or two columns) every 40 m where it stands more than 5 m up. All in one plain vertex-coloured buffer (deckB, M.lod):
+// about 6 quads per 5 m of deck and 14 per pier.
 const DECK_T = { motor: 1.8, trunk: 1.6, primary: 1.3, secondary: 1.1 }; // slab + girder depth under the road surface
 // (the underside colour is a little pink: the sky light from below is green-tinted, main.js hemi, so it reads as grey concrete)
 const DECK_UNDER = lin(0x8f7a86), DECK_SIDE = lin(0xb1ada4), DECK_LIP = lin(0xc4c0b7), PIER = lin(0x9e9a92);
 const PIER_STEP = 40;
 // one 5 m piece of a bridge's slab (dense segment k of e, fractions fa..fb), from offset oL to oR across the road
-function bridgeSlab(B, e, d, k, fa, fb, span, oL, oR, t, solid) {
-  const T = DECK_T[e.cls] || 0.9, LIP = 0.35;
+const PARA_H = 0.9, PARA_W = 0.35;
+// parapet collision: consecutive pieces along one side of a deck join into one box while they run straight
+function parapetRun(runs, solid, key, a, b) {
+  let r = runs.get(key);
+  const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz); if (l < 0.05) return;
+  if (r && Math.hypot(r.bx - a[0], r.bz - a[2]) < 0.3 && r.len + l < 20 && Math.abs(dx / l * r.uz - dz / l * r.ux) < 0.05) { r.bx = b[0]; r.bz = b[2]; r.len += l; r.lo = Math.min(r.lo, b[1]); r.hi = Math.max(r.hi, b[1]); return; }
+  if (r) flushRun(r, solid);
+  runs.set(key, { ax: a[0], az: a[2], bx: b[0], bz: b[2], ux: dx / l, uz: dz / l, len: l, lo: Math.min(a[1], b[1]), hi: Math.max(a[1], b[1]) });
+}
+function flushRun(r, solid) {
+  const bx = makeBox((r.ax + r.bx) / 2, (r.az + r.bz) / 2, -r.uz, r.ux, PARA_W / 2 + 0.05, r.len / 2, r.lo - 1.2, r.hi + PARA_H - (r.lo - 1.2)); // (the run follows the parapet's middle)
+  bx.pier = true; // (like a pier: only checked when the caller says how high it is, so the street under the deck isn't walled off)
+  solid.push(bx);
+}
+// whether (x, z) at deck height y is on another bridge's carriageway (where a ramp leaves the main deck, the two overlap)
+function onOtherDeck(e, x, z, y) {
+  for (const o of G.bridges) {
+    if (o === e || x < o.minx || x > o.maxx || z < o.minz || z > o.maxz) continue;
+    const q = closestOnEdge(o, x, z);
+    if (q.d < o.width / 2 + 0.2 && Math.abs(q.y - y) < 1.6) return true;
+  }
+  return false;
+}
+function bridgeSlab(B, e, d, k, fa, fb, span, oL, oR, t, solid, runs) {
+  const T = DECK_T[e.cls] || 0.9, LIP = PARA_H;
   const at = (f, o) => { // [x, top y, z, bottom y, ground]
     const s = d.s[k] + span * f, xa = d.x[k] + d.nx[k] * o * d.sc[k], za = d.z[k] + d.nz[k] * o * d.sc[k], xb = d.x[k + 1] + d.nx[k + 1] * o * d.sc[k + 1], zb = d.z[k + 1] + d.nz[k + 1] * o * d.sc[k + 1];
     const x = xa + (xb - xa) * f, z = za + (zb - za) * f, y = pointOnEdge(e, s).y, g = terrainHeight(x, z);
@@ -175,7 +199,9 @@ function bridgeSlab(B, e, d, k, fa, fb, span, oL, oR, t, solid) {
   const uv = [[0, 0], [1, 0], [1, 1], [0, 1]], P = (q, y) => [q[0], y, q[2]];
   face(B, [P(aL, aL[3]), P(aR, aR[3]), P(bR, bR[3]), P(bL, bL[3])], [0, -1, 0], DECK_UNDER, PLAIN, uv);
   for (const [a, b, sg] of [[aL, bL, -1], [aR, bR, 1]]) {
-    const nx = d.nx[k] * sg, nz = d.nz[k] * sg, ix = -nx * 0.3, iz = -nz * 0.3;
+    const nx = d.nx[k] * sg, nz = d.nz[k] * sg, ix = -nx * PARA_W, iz = -nz * PARA_W;
+    if (onOtherDeck(e, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2)) { face(B, [P(a, a[3]), P(b, b[3]), P(b, b[1]), P(a, a[1])], [nx, 0, nz], DECK_SIDE, PLAIN, uv); continue; } // a ramp splitting off: no parapet across its lanes
+    if (solid && runs) parapetRun(runs, solid, e.id * 2 + (sg > 0 ? 1 : 0), [a[0] + ix / 2, a[1], a[2] + iz / 2], [b[0] + ix / 2, b[1], b[2] + iz / 2]);
     face(B, [P(a, a[3]), P(b, b[3]), P(b, b[1] + LIP), P(a, a[1] + LIP)], [nx, 0, nz], DECK_SIDE, PLAIN, uv); // fascia
     face(B, [P(a, a[1] + LIP), P(b, b[1] + LIP), [b[0] + ix, b[1] + LIP, b[2] + iz], [a[0] + ix, a[1] + LIP, a[2] + iz]], [0, 1, 0], DECK_LIP, PLAIN, uv); // lip top
     face(B, [[a[0] + ix, a[1], a[2] + iz], [b[0] + ix, b[1], b[2] + iz], [b[0] + ix, b[1] + LIP, b[2] + iz], [a[0] + ix, a[1] + LIP, a[2] + iz]], [-nx, 0, -nz], DECK_LIP, PLAIN, uv); // lip, road side
@@ -217,6 +243,7 @@ function buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, deck
     if (kind === 'left' || kind === 'right') { const s = kind === 'left' ? -1 : 1; flat(markB, bx, bz, bx + rx * s * 0.9, bz + rz * s * 0.9, 0.2, y, y, WHITE); bx += rx * s * 0.9; bz += rz * s * 0.9; hx = rx * s; hz = rz * s; }
     triFlat(markB, [bx - hz * 0.45, bz + hx * 0.45], [bx + hz * 0.45, bz - hx * 0.45], [bx + hx * 1.1, bz + hz * 1.1], y, WHITE);
   };
+  const runs = new Map(); // parapet collision runs (bridgeSlab)
   for (const id of t.e) {
     const e = G.edges[id]; if (!e || (e.flags & 1)) continue;
     const d = denseOf(e), hw = e.width / 2, L = roadLook(e, t), RB = BIG.has(e.cls) ? roadB : roadLoB;
@@ -247,7 +274,7 @@ function buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, deck
         const [c0, c1] = row(B, fa, o0, o1, lift, c, us), [d0, d1] = row(B, fb, o0, o1, lift, c, us);
         B.quad(c0, c1, d1, d0);
       }
-      if (deckB && e.bridge) bridgeSlab(deckB, e, d, k, fa, fb, span, -hw - (L.sw.includes(-1) ? lay.at(-1)[1] : 0) - 0.25, hw + (L.sw.includes(1) ? lay.at(-1)[1] : 0) + 0.25, t, pierSolid);
+      if (deckB && e.bridge) bridgeSlab(deckB, e, d, k, fa, fb, span, -hw - (L.sw.includes(-1) ? lay.at(-1)[1] : 0) - 0.25, hw + (L.sw.includes(1) ? lay.at(-1)[1] : 0) + 0.25, t, pierSolid, runs);
       // markings (skipped inside junctions and on gravel and brick)
       if (lite || L.gravel || L.brick || e.cls === 'track') continue;
       const s0 = d.s[k], s1 = d.s[k + 1];
@@ -286,6 +313,7 @@ function buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, deck
       }
     }
   }
+  if (pierSolid) for (const r of runs.values()) flushRun(r, pierSolid);
   // junction polygons, crosswalks and stop lines at nodes in this tile
   const N = G.nodes;
   const zebra = (e, sA, sB, yy) => {
@@ -979,12 +1007,43 @@ function buildRail(t, B) {
       for (let k = 0; k < n; k++) {
         const x0 = ax + (bx - ax) * (k / n), z0 = az + (bz - az) * (k / n), x1 = ax + (bx - ax) * ((k + 1) / n), z1 = az + (bz - az) * ((k + 1) / n);
         if (!inTile(t, (x0 + x1) / 2, (z0 + z1) / 2)) continue;
-        const onRoad = t.c[Math.min(49, Math.floor(((z0 + z1) / 2 - t.oz) / 4)) * 50 + Math.min(49, Math.floor(((x0 + x1) / 2 - t.ox) / 4))] === C.road; // level crossing: rails only
-        const y0 = terrainHeight(x0, z0) + 0.1, y1 = terrainHeight(x1, z1) + 0.1;
+        const y0 = railY(x0, z0) + 0.1, y1 = railY(x1, z1) + 0.1, up = (y0 + y1) / 2 - terrainHeight((x0 + x1) / 2, (z0 + z1) / 2) > 0.6; // up on a rail bridge
+        const onRoad = !up && t.c[Math.min(49, Math.floor(((z0 + z1) / 2 - t.oz) / 4)) * 50 + Math.min(49, Math.floor(((x0 + x1) / 2 - t.ox) / 4))] === C.road; // level crossing: rails only
         const strip = (o0, o1, lift, c) => { const p = [[x0 + nx * o0, z0 + nz * o0, y0], [x0 + nx * o1, z0 + nz * o1, y0], [x1 + nx * o1, z1 + nz * o1, y1], [x1 + nx * o0, z1 + nz * o0, y1]].map(([x, z, y]) => B.v(x, y + lift, z, 0, 1, 0, ...c, 0, 0)); B.quad(p[1], p[0], p[3], p[2]); };
         if (!onRoad) strip(-1.6, 1.6, 0, BAL);
         if (!onRoad) for (let tt = 0; tt < 4; tt += 0.8) { const f = tt / 4; const px = x0 + (x1 - x0) * f, pz = z0 + (z1 - z0) * f; const y = y0 + (y1 - y0) * f + 0.03; const q = [[px + nx * -1.25, pz + nz * -1.25], [px + nx * 1.25, pz + nz * 1.25], [px + nx * 1.25 + ux * 0.25, pz + nz * 1.25 + uz * 0.25], [px + nx * -1.25 + ux * 0.25, pz + nz * -1.25 + uz * 0.25]].map(([x, z]) => B.v(x, y, z, 0, 1, 0, ...TIE, 0, 0)); B.quad(q[1], q[0], q[3], q[2]); }
         strip(-0.8, -0.68, 0.14, RAIL); strip(0.68, 0.8, 0.14, RAIL);
+      }
+    }
+  }
+}
+
+// ---------- railway bridges: the raised stretches of track (D.rail.bridges, data.js railY) on a deck like the road
+// bridges': slab, fascias, piers every 30 m where it's 4 m+ up (never in a road below), in the tile's deck buffer ----------
+const RAIL_HW = 2.4;
+function railDecks(t, B, solid) {
+  for (const b of D.rail?.bridges || []) {
+    const P = b.pts;
+    for (let i = 2; i < P.length; i += 2) {
+      const ax = P[i - 2], az = P[i - 1], bx = P[i], bz = P[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.01) continue;
+      const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz, nz = ux, n = Math.max(1, Math.ceil(L / 5));
+      for (let k = 0; k < n; k++) {
+        const f0 = k / n, f1 = (k + 1) / n, x0 = ax + (bx - ax) * f0, z0 = az + (bz - az) * f0, x1 = ax + (bx - ax) * f1, z1 = az + (bz - az) * f1;
+        if (!inTile(t, (x0 + x1) / 2, (z0 + z1) / 2)) continue;
+        const ya = b.prof[i / 2 - 1], yb = b.prof[i / 2], y0 = ya + (yb - ya) * f0, y1 = ya + (yb - ya) * f1, g0 = terrainHeight(x0, z0), g1 = terrainHeight(x1, z1);
+        if (Math.max(y0 - g0, y1 - g1) < 0.6) continue;
+        const T = 1.3, c = (x, z, o, y) => [x + nx * o, y, z + nz * o], uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+        face(B, [c(x0, z0, -RAIL_HW, y0 - T), c(x0, z0, RAIL_HW, y0 - T), c(x1, z1, RAIL_HW, y1 - T), c(x1, z1, -RAIL_HW, y1 - T)], [0, -1, 0], DECK_UNDER, PLAIN, uv);
+        for (const sg of [-1, 1]) face(B, [c(x0, z0, RAIL_HW * sg, y0 - T), c(x1, z1, RAIL_HW * sg, y1 - T), c(x1, z1, RAIL_HW * sg, y1 + 0.5), c(x0, z0, RAIL_HW * sg, y0 + 0.5)], [nx * sg, 0, nz * sg], DECK_SIDE, PLAIN, uv);
+        // piers at the 30 m marks along this span
+        const s0 = (b.cum ||= (() => { const cm = [0]; for (let j = 2; j < P.length; j += 2) cm.push(cm[cm.length - 1] + Math.hypot(P[j] - P[j - 2], P[j + 1] - P[j - 1])); return cm; })())[i / 2 - 1] + L * f0, s1 = s0 + L / n;
+        for (let sp = Math.ceil(s0 / 30) * 30; sp < s1; sp += 30) {
+          const f = (sp - s0) / (s1 - s0), px = x0 + (x1 - x0) * f, pz = z0 + (z1 - z0) * f, py = y0 + (y1 - y0) * f, pg = terrainHeight(px, pz);
+          if (py - pg < 4) continue;
+          const rq = nearestEdge(px, pz, 25); if (rq && rq.d < rq.e.width / 2 + 2.5) continue; // never in a road (or through a road bridge's deck: the Government Bridge carries the track on top)
+          obox(B, px, pz, ux, uz, 1.0, 1.6, pg - 1.5, py - T, PIER, PLAIN);
+          if (solid) { const bx2 = makeBox(px, pz, ux, uz, 1.0, 1.6, pg - 1.5, py - T - (pg - 1.5)); bx2.pier = true; solid.push(bx2); }
+        }
       }
     }
   }
@@ -1023,6 +1082,7 @@ export function buildTile(t) {
   add(roadLoB.geometry(), M.roadLo || M.road, false);
   add(roadB.geometry(), M.road, false);
   add(markB.geometry(), M.mark, false);
+  railDecks(t, deckB, solid);
   add(deckB.geometry(), M.lod, true);
   add(bB.geometry(), M.building, true);
   add(sB.geometry(), M.signs, false);
@@ -1091,6 +1151,7 @@ export function buildTileLite(t) {
   add(roadLoB.geometry(), M.roadLo || M.road, false);
   add(roadB.geometry(), M.road, false);
   add(bB.geometry(), M.lod, true);
+  railDecks(t, deckB, null);
   add(deckB.geometry(), M.lod, true);
   return { group, boxes: [], solid: [], trees, lights: [], foot, junk: [], posts: [], lite: true };
 }
