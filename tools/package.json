@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "vendor": "node build-vendor.mjs",
+    "preload": "node preload.mjs",
     "fetch": "node fetch-map.mjs",
     "map": "node --max-old-space-size=3500 build-map.mjs",
     "ms": "node --max-old-space-size=1500 ms-extract.mjs",
