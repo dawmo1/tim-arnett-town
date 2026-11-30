@@ -190,7 +190,7 @@ export default function pool(ctx) {
   function shoot(a, p) {
     const v = p * MAXV * (isBreak ? BREAK : 1); // the break gets the whole body behind it
     Object.assign(cue(), { vx: Math.cos(a) * v, vy: Math.sin(a) * v });
-    firstHit = null; potted = []; power = 0; rollT = 0; phase = 'roll'; ctx.busy = true; sfx.clack(0.4 + p * 0.6);
+    firstHit = null; potted = []; power = 0; rollT = 0; phase = 'roll'; ctx.busy = true; sfx.cue(0.4 + p * 0.6);
   }
   const ev = {
     hit(a, b, rel) {

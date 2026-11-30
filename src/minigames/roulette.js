@@ -110,7 +110,7 @@ export default function roulette(ctx) {
 
   function spin() {
     if (spinning || !staked() || ctx.closed) return;
-    clearResult(); spinning = true; ctx.busy = true; show();
+    clearResult(); spinning = true; ctx.busy = true; show(); sfx.wheel();
     const idx = Math.floor(Math.random() * 37); target = ORDER[idx];
     R0 = ballShown ? R : -W + Math.random() * TAU;
     const m = Math.ceil((idx * STEP - R0) / TAU + 7);
@@ -148,7 +148,7 @@ export default function roulette(ctx) {
       else if (u < 0.92) {
         const k = (u - 0.68) / 0.24, b = Math.abs(Math.sin(k * Math.PI * 5)) * 22 * (1 - k);
         ballR = R_POCKET + 6 + b;
-        const n = Math.floor(k * 5); if (n !== lastBounce) { lastBounce = n; sfx.clack(0.6 * (1 - k)); }
+        const n = Math.floor(k * 5); if (n !== lastBounce) { lastBounce = n; sfx.ball(0.6 * (1 - k)); }
       } else ballR = R_POCKET + 6;
       if (u >= 1) land();
     } else if (result != null) resultT += dt;

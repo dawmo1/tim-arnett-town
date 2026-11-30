@@ -1,12 +1,21 @@
-// Car radio: four stations of procedurally generated (original) music, made on the fly with WebAudio.
-// The Illinois-side station also has a DJ: local news and jokes between songs (shown as text).
-import { audio } from './fx.js';
+// Car radio: five stations of real (public-domain, CC0) music from FreePD, streamed one track at a time from
+// assets/music/radio/ (nothing downloads until you tune in). Stations keep "playing" while you're away: each runs on
+// its own clock, so tuning back in lands mid-song like a real radio. The sound goes through a car-speaker EQ.
+// The Illinois-side rock station also has a DJ: local news and jokes between songs (shown as text).
+// If a track can't load (offline, blocked), the old procedural music (original, made with WebAudio) plays instead.
+import { audio, play } from './fx.js';
 
 const STATIONS = [
-  { name: 'Tim FM', sub: 'River pop', bpm: 116, wave: 'square', bassWave: 'triangle', prog: [[0, 4, 7], [9, 0, 4], [5, 9, 0], [7, 11, 2]], root: 60, hat: 0.5, density: 0.7 },
-  { name: 'Bayside Lo-Fi', sub: 'Chill beats', bpm: 78, wave: 'triangle', bassWave: 'sine', prog: [[2, 5, 9], [7, 11, 2], [0, 4, 7], [9, 0, 4]], root: 57, hat: 0.3, density: 0.45, swing: 0.12 },
-  { name: 'Gator Country', sub: 'Boot-stompin\' hits', bpm: 104, wave: 'sawtooth', bassWave: 'triangle', prog: [[0, 4, 7], [5, 9, 0], [7, 11, 2], [0, 4, 7]], root: 55, hat: 0.4, density: 0.6 },
-  { name: '97.3 The Other Side', sub: 'Illinois-side rock, news & nonsense', bpm: 122, wave: 'sawtooth', bassWave: 'square', prog: [[0, 4, 7], [10, 2, 5], [5, 9, 0], [7, 11, 2]], root: 52, hat: 0.6, density: 0.55, talk: true },
+  { name: 'Tim FM', sub: 'River pop', tracks: [['timfm_1', 180.0, 'City Sunshine'], ['timfm_2', 165.0, 'Funshine'], ['timfm_3', 148.0, 'Feel Good Feel']],
+    bpm: 116, wave: 'square', bassWave: 'triangle', prog: [[0, 4, 7], [9, 0, 4], [5, 9, 0], [7, 11, 2]], root: 60, hat: 0.5, density: 0.7 },
+  { name: 'Bayside Lo-Fi', sub: 'Chill beats', tracks: [['lofi_1', 180.0, 'Study and Relax'], ['lofi_2', 148.2, 'Chill Beat'], ['lofi_3', 177.7, 'Urban Soft Groove']],
+    bpm: 78, wave: 'triangle', bassWave: 'sine', prog: [[2, 5, 9], [7, 11, 2], [0, 4, 7], [9, 0, 4]], root: 57, hat: 0.3, density: 0.45, swing: 0.12 },
+  { name: 'Gator Country', sub: 'Boot-stompin\' hits', tracks: [['country_1', 180.0, 'Still Pickin\''], ['country_2', 167.2, 'Hillbilly Swing'], ['country_3', 180.0, 'Del Rio Bravo']],
+    bpm: 104, wave: 'sawtooth', bassWave: 'triangle', prog: [[0, 4, 7], [5, 9, 0], [7, 11, 2], [0, 4, 7]], root: 55, hat: 0.4, density: 0.6 },
+  { name: 'QC Beats 563', sub: 'Quad City hip-hop', tracks: [['beats_1', 180.0, 'Gansta Badger'], ['beats_2', 105.8, 'Hip Hop Driver'], ['beats_3', 152.6, 'Rap Bad Brass Groove']],
+    bpm: 90, wave: 'square', bassWave: 'sine', prog: [[0, 3, 7], [8, 0, 3], [5, 8, 0], [7, 10, 2]], root: 50, hat: 0.7, density: 0.35, swing: 0.08 },
+  { name: '97.3 The Other Side', sub: 'Illinois-side rock, news & nonsense', tracks: [['rock_2', 180.0, 'Limit 70'], ['rock_3', 180.0, 'Rebel'], ['rock_4', 180.0, 'Careless Riot'], ['rock_5', 93.7, 'Uberpunch']],
+    bpm: 122, wave: 'sawtooth', bassWave: 'square', prog: [[0, 4, 7], [10, 2, 5], [5, 9, 0], [7, 11, 2]], root: 52, hat: 0.6, density: 0.55, talk: true },
 ];
 // made-up local news and jokes for The Other Side (Rock Island, Moline, East Moline, Silvis, Milan, Geneseo...)
 const TALK = [
@@ -31,9 +40,52 @@ const TALK = [
 ];
 let talkT = 25, talkI = Math.floor(Math.random() * TALK.length);
 export const radio = { station: 0, on: true };
-let master = null, timer = 0, nextNote = 0, step = 0;
+let master = null, eq = null, timer = 0, nextNote = 0, step = 0;
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
+// ---------- the streamed music ----------
+const T0 = Date.now() / 1000 - Math.random() * 3600; // the stations have been on air a while
+const OFFSET = STATIONS.map(() => Math.random() * 1000);
+let el = null, elSrc = null, cur = null, failed = new Set(), want = false, waitT = 0;
+// which track (and how far in) a station is playing right now
+function onAir(i) {
+  const st = STATIONS[i], total = st.tracks.reduce((s, t) => s + t[1], 0);
+  let p = (Date.now() / 1000 - T0 + OFFSET[i]) % total;
+  for (const t of st.tracks) { if (p < t[1]) return { file: t[0], at: p, len: t[1], title: t[2] }; p -= t[1]; }
+  return { file: st.tracks[0][0], at: 0, len: st.tracks[0][1], title: st.tracks[0][2] };
+}
+function tune(ac) {
+  const i = radio.station, A = onAir(i);
+  if (failed.has(A.file)) { cur = null; return; }
+  if (!el) {
+    el = new Audio(); el.preload = 'auto';
+    el.addEventListener('ended', () => { // on to the next song (nudging the station's clock if it ran a little behind the file)
+      if (cur) { const A2 = onAir(cur.station); if (A2.file === cur.file) OFFSET[cur.station] += A2.len - A2.at + 0.2; }
+      cur = null; if (want) tune(ac);
+    });
+    el.addEventListener('error', () => { if (cur) failed.add(cur.file); cur = null; });
+    try { elSrc = ac.createMediaElementSource(el); elSrc.connect(eq); } catch { elSrc = null; }
+  }
+  if (cur && cur.file === A.file && cur.station === i) { if (el.paused) el.play().catch(() => {}); return; }
+  cur = { file: A.file, station: i, at: A.at, ok: false };
+  el.src = `assets/music/radio/${A.file}.mp3`;
+  waitT = 8;
+  const seek = () => { el.removeEventListener('loadedmetadata', seek); if (cur && cur.file === A.file) { try { el.currentTime = Math.min(A.at, (el.duration || A.at + 1) - 1); } catch { /* not seekable yet */ } cur.ok = true; } if (want) el.play().catch(() => {}); };
+  el.addEventListener('loadedmetadata', seek);
+  el.load();
+}
+// a car stereo: no deep bass, rolled-off top, a little bump in the mids
+function chain(ac, out) {
+  master = ac.createGain(); master.gain.value = 0; master.connect(out);
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70;
+  const mid = ac.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 2500; mid.gain.value = 2; mid.Q.value = 0.8;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 12000;
+  const g = ac.createGain(); g.gain.value = 0.62; // the tracks are mastered to -16 LUFS; this sits them under the engine
+  hp.connect(mid); mid.connect(lp); lp.connect(g); g.connect(master);
+  eq = hp;
+}
+
+// ---------- the procedural fallback ----------
 function note(ac, t, freq, dur, type, vol) {
   const o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.value = freq;
@@ -52,10 +104,9 @@ function kick(ac, t, vol) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
   o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.22);
 }
-
 function schedule() {
   const { ac, noise } = audio();
-  if (!ac || !master) return;
+  if (!ac || !master || cur) return; // a real track is playing
   const st = STATIONS[radio.station];
   const eighth = 60 / st.bpm / 2;
   if (nextNote < ac.currentTime) nextNote = ac.currentTime + 0.05;
@@ -71,24 +122,35 @@ function schedule() {
     nextNote += eighth; step++;
   }
 }
+
 // Call every frame: plays while you're in a car with the radio on. Returns a DJ line now and then (talk stations), else ''.
 export function updateRadio(inCar, dt = 1 / 60) {
   const { ac, out } = audio();
   if (!ac) return '';
-  if (!master) { master = ac.createGain(); master.gain.value = 0; master.connect(out); }
-  const want = inCar && radio.on ? 0.55 : 0;
-  master.gain.setTargetAtTime(want, ac.currentTime, 0.3);
-  if (want > 0 && !timer) timer = setInterval(schedule, 100);
-  if (want === 0 && timer && master.gain.value < 0.01) { clearInterval(timer); timer = 0; }
-  if (want > 0 && STATIONS[radio.station].talk && (talkT -= dt) <= 0) { talkT = 40 + Math.random() * 30; talkI = (talkI + 1 + Math.floor(Math.random() * 3)) % TALK.length; return TALK[talkI]; }
+  if (!master) chain(ac, out);
+  const on = inCar && radio.on;
+  master.gain.setTargetAtTime(on ? 0.55 : 0, ac.currentTime, 0.3);
+  if (on && !want) { want = true; tune(ac); }
+  if (!on && want) { want = false; setTimeout(() => { if (!want && el) el.pause(); }, 900); }
+  // a track that won't start within a few seconds: fall back to the synth for now
+  if (on && cur && !cur.ok && (waitT -= dt) <= 0) { failed.add(cur.file); cur = null; }
+  if (on && !cur && !failed.has(onAir(radio.station).file)) tune(ac);
+  const synth = on && !cur;
+  if (synth && !timer) timer = setInterval(schedule, 100);
+  if (!synth && timer) { clearInterval(timer); timer = 0; }
+  if (on && STATIONS[radio.station].talk && (talkT -= dt) <= 0) { talkT = 40 + Math.random() * 30; talkI = (talkI + 1 + Math.floor(Math.random() * 3)) % TALK.length; return TALK[talkI]; }
   return '';
 }
-// Cycle stations: Tim FM -> Lo-Fi -> Country -> The Other Side -> off. Returns {name, sub}.
+// Cycle stations: Tim FM -> Lo-Fi -> Country -> QC Beats -> The Other Side -> off. Returns {name, sub}.
 export function nextStation() {
   if (!radio.on) { radio.on = true; radio.station = 0; }
   else if (radio.station === STATIONS.length - 1) radio.on = false;
   else radio.station++;
   step = 0;
+  const { ac } = audio();
+  play('radio_tune', 0.22, { dur: 0.35, offset: Math.random() * 1.0 }); // the dial's hiss between stations
+  if (ac && master) { if (radio.on && want) tune(ac); else if (!radio.on && el) el.pause(); }
   return radio.on ? STATIONS[radio.station] : { name: 'Radio off', sub: '' };
 }
 export const currentStation = () => (radio.on ? STATIONS[radio.station] : { name: 'Radio off', sub: '' });
+export const radioState = () => ({ cur, failed: [...failed], playing: !!el && !el.paused, src: el?.src || '', time: el?.currentTime || 0 });

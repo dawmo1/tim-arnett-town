@@ -340,6 +340,7 @@ export function text(from, msg) {
 // ---------- sound: a little jingle (ice cream truck), built from the game's own audio context ----------
 export function jingle(dist) {
   const a = fx.audio(); if (!a.ac || !a.out || dist > 70) return;
+  if (fx.play('icecream', 0.45 * Math.pow(Math.max(0, 1 - dist / 70), 1.5), { dur: 6.5, offset: Math.random() * 5, exact: true })) return; // the real chimes
   const v = 0.07 * Math.max(0, 1 - dist / 70), t0 = a.ac.currentTime;
   [784, 659, 784, 880, 784, 659, 523, 587].forEach((f, i) => {
     const o = a.ac.createOscillator(), g = a.ac.createGain();

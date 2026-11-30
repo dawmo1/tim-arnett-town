@@ -182,13 +182,16 @@ export function ebikeSound(v, fwd, dt) {
   const on = fwd > 0 && v.hp > 0 && s < 1.02; // the assist stops at its 32 km/h limit
   whine.o1.frequency.setTargetAtTime(520 + 1100 * s, t, 0.08); whine.o2.frequency.setTargetAtTime((520 + 1100 * s) * 1.5, t, 0.08);
   whine.g.gain.setTargetAtTime(on ? 0.012 + 0.016 * Math.min(1, s * 2) : 0, t, on ? 0.12 : 0.25);
-  // freewheel: the pawls click faster the quicker the back wheel turns
-  if (fwd <= 0 && sp > 0.8 && noise) {
+  // freewheel: the pawls click faster the quicker the back wheel turns (the recording, sped up and slowed down)
+  const coast = fwd <= 0 && sp > 0.8;
+  if (fx.audio().ac) fx.emitSelf('freewheel', 'loop_freewheel', coast ? 0.35 : 0, 0.5 + Math.min(1.2, sp * 0.08));
+  if (fx.hasLoop('loop_freewheel')) { tickAcc = 0; return; }
+  if (coast && noise) {
     tickAcc += dt * Math.min(38, sp * 4.2);
     while (tickAcc >= 1) { tickAcc -= 1; click(ac, noise, out, t + Math.random() * 0.02, 0.025 + Math.min(0.02, sp * 0.002)); }
   } else tickAcc = 0;
 }
-export function stopEbikeSound() { if (whine && fx.audio().ac) whine.g.gain.setTargetAtTime(0, fx.audio().ac.currentTime, 0.1); }
+export function stopEbikeSound() { if (whine && fx.audio().ac) { whine.g.gain.setTargetAtTime(0, fx.audio().ac.currentTime, 0.1); fx.emitSelf('freewheel', 'loop_freewheel', 0, 1); } }
 function click(ac, noise, out, t, vol) {
   const s = ac.createBufferSource(); s.buffer = noise;
   const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 4200 + Math.random() * 800; f.Q.value = 3;
@@ -199,6 +202,7 @@ function click(ac, noise, out, t, vol) {
 export function bell(dist = 0) {
   const { ac, out } = fx.audio(); if (!ac || !out) return;
   const k = 0.09 * Math.max(0, 1 - dist / 80); if (k < 0.005) return;
+  if (fx.play('bike_bell', k * 5, { exact: true })) return; // a real bell
   for (const t0 of [0, 0.16]) for (const [f, m] of [[2650, 1], [5300, 0.25], [7100, 0.12]]) {
     const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + t0;
     o.type = 'sine'; o.frequency.value = f;
