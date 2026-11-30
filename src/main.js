@@ -18,7 +18,8 @@ import * as interior from './interiors.js';
 import { initVenues, useVenue, updateVenues, seatNear } from './venues.js';
 import { initEvents, updateEvents, eventBlips, toggleJob } from './events.js';
 import { say, line } from './npc.js';
-import { initDayNight, updateDayNight, sky as weather, clockText, view as fogView } from './daynight.js';
+import { initDayNight, updateDayNight, sky as weather, clockText, view as fogView, DAY_SECONDS, weatherAt } from './daynight.js';
+import { createMenuCam, pulseHeight, SHOTS as MENU_SHOTS } from './menucam.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
 import { loadAssets, geometryOf } from './assets.js';
 import { animateWheels, setCarLamps } from './carmodel.js';
@@ -267,12 +268,12 @@ function pickStart(d) {
   startI = (startI + d + startOpts.length) % startOpts.length;
   // saved spot wins unless you pick a town
   const last = startI === 0 && savedPos;
-  startBtn.textContent = `Start in: ${last ? 'Where you left off' : startOpts[startI]}`;
+  const opt = document.createElement('span'), v = document.createElement('em'); opt.className = 'mmOpt'; v.textContent = last ? 'Where you left off' : startOpts[startI];
+  opt.append(Object.assign(document.createElement('i'), { textContent: '‹' }), v, Object.assign(document.createElement('i'), { textContent: '›' }));
+  startBtn.replaceChildren('Start in', opt);
   spawnP = (last ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnIn(startOpts[startI])).then((sp) => { W.prefetch(sp.x, sp.z, 260); return sp; });
 }
 pickStart(0);
-startBtn.addEventListener('click', () => pickStart(1));
-startBtn.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); pickStart(e.key === 'ArrowRight' ? 1 : -1); } });
 fx.initFx(scene);
 initWalkers(scene);
 initDayNight({ scene, sun, hemi, skyMat: scene.userData.sky.material, renderer });
@@ -594,16 +595,18 @@ function setMyName(n) {
   for (const el of [document.getElementById('nameField')]) if (el && document.activeElement !== el) el.value = n;
   if (me.ch && playing) markDirty();
 }
-// first launch: a small GTA-style prompt in the menu
+// first launch: a small GTA-style modal, centred over the dimmed menu
 function askName() {
   const f = document.getElementById('namePrompt'), inp = document.getElementById('nameAsk'), err = document.getElementById('nameErr');
-  inp.value = randomName(); f.hidden = false;
+  inp.value = randomName(); f.hidden = false; ui.el.menu.classList.add('asking');
   setTimeout(() => { inp.focus(); inp.select(); }, 0);
   return new Promise((res) => f.addEventListener('submit', function ok(e) {
     e.preventDefault();
     const n = cleanName(inp.value);
-    if (!n) { err.textContent = 'Pick a name (1 to 16 letters or numbers).'; return; }
-    f.removeEventListener('submit', ok); f.hidden = true; res(n);
+    if (!n) { err.textContent = 'Pick a name (1 to 16 letters or numbers).'; fx.soundUi('error'); return; }
+    f.removeEventListener('submit', ok); f.hidden = true; ui.el.menu.classList.remove('asking'); fx.soundUi('confirm');
+    if (!playing) mmItems[mmIndex()].focus({ preventScroll: true });
+    res(n);
   }));
 }
 const connecting = connect().then(async (ok) => {
@@ -619,45 +622,176 @@ const connecting = connect().then(async (ok) => {
   refreshOnline();
   if (!storedName) setMyName(profile && cleanName(profile.n) ? me.name : await askName()); // asked once, on first launch
 });
-// ---------- main menu: Story Mode / Controls / Settings / Credits, by mouse or arrow keys ----------
+// ---------- main menu: Story Mode / Online / Start in / Controls / Settings / Credits, by mouse or arrow keys ----------
 const mmItems = [...document.querySelectorAll('.mmList button')], mmPanel = document.getElementById('mmPanel');
+const mmHi = document.querySelector('.mmHi'), mmDesc = document.querySelector('.mmDesc');
+const stillMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const replay = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }; // restart a CSS animation
+mmItems.forEach((b, i) => b.style.setProperty('--i', i));
 const borrowed = []; // the pause menu lends its Controls and Settings panels; they go back when you start
-function mmShow(which) {
-  for (const b of borrowed.splice(0)) b.home.append(b.el);
-  mmPanel.hidden = !which;
-  if (!which) return;
+let mmOpen = null, mmCloseT = 0;
+function giveBack() { clearTimeout(mmCloseT); for (const b of borrowed.splice(0)) b.home.append(b.el); }
+// now: skip the slide-out (Play needs the pause panels home straight away)
+function mmShow(which, now = false) {
+  if (which === mmOpen && !now) return;
+  const was = mmOpen; mmOpen = which;
+  ui.el.menu.classList.toggle('panelOpen', !!which);
+  if (!which) {
+    if (now || !was) { giveBack(); mmPanel.hidden = true; mmPanel.classList.remove('closing'); return; }
+    mmPanel.classList.add('closing'); // slide out, then hand the borrowed panels back
+    clearTimeout(mmCloseT); mmCloseT = setTimeout(() => { giveBack(); mmPanel.hidden = true; mmPanel.classList.remove('closing'); }, 200);
+    return;
+  }
+  giveBack();
   const src = which === 'credits' ? document.getElementById('mmCredits') : which === 'legal' ? document.getElementById('mmLegalText') : which === 'online' ? document.getElementById('mmOnline') : document.querySelector(`[data-panel="${which}"]`);
   mmPanel.querySelector('h2').textContent = which;
   const body = mmPanel.querySelector('.mmBody');
   for (const el of [...src.children]) { borrowed.push({ el, home: src }); body.append(el); }
+  body.scrollTop = 0; mmPanel.scrollTop = 0;
+  const opening = mmPanel.hidden || mmPanel.classList.contains('closing');
+  mmPanel.classList.remove('closing'); mmPanel.hidden = false;
+  if (!opening) replay(mmPanel, 'swap'); // a cross-fade between panels (a fresh one slides in by itself)
 }
-function mmSelect(i) { mmItems.forEach((b, k) => b.classList.toggle('on', k === i)); mmShow(mmItems[i].dataset.mm || null); }
-const mmSideBySide = matchMedia('(min-width: 1001px) and (min-height: 561px)'); // stacked layout: hover must not swap the panel while the mouse heads down to it
-mmItems.forEach((b, i) => { b.addEventListener('mouseenter', () => { if (mmSideBySide.matches) mmSelect(i); }); b.addEventListener('focus', () => mmSelect(i)); if (b.dataset.mm) b.addEventListener('click', () => mmSelect(i)); });
-document.getElementById('mmLegal').addEventListener('click', () => { mmItems.forEach((b) => b.classList.remove('on')); mmShow('legal'); });
-addEventListener('keydown', (e) => {
-  if (ui.el.menu.hidden || playing || !document.getElementById('namePrompt').hidden) return;
-  if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return; // typing a chat message or your name
-  const i = Math.max(0, mmItems.findIndex((b) => b.classList.contains('on')));
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mmItems[(i + (e.key === 'ArrowDown' ? 1 : mmItems.length - 1)) % mmItems.length].focus(); }
-  else if (e.key === 'Enter' && e.target.tagName !== 'INPUT' && e.target !== mmItems[i]) { e.preventDefault(); mmItems[i].click(); }
-  else if (e.key === 'Escape') mmItems[0].focus();
+// the white bar glides to the selected row
+function placeHi(snap) {
+  const b = mmItems[mmIndex()];
+  if (!b || !b.offsetHeight) return;
+  mmHi.classList.toggle('snap', !!snap);
+  mmHi.style.height = b.offsetHeight + 'px'; mmHi.style.transform = `translateY(${b.offsetTop}px)`;
+  if (snap) requestAnimationFrame(() => mmHi.classList.remove('snap'));
+}
+const mmIndex = () => Math.max(0, mmItems.findIndex((b) => b.classList.contains('on')));
+let mmQuiet = true; // no tick for the menu's own focus moves (boot, after the name prompt)
+function mmSelect(i) {
+  const b = mmItems[i], changed = !b.classList.contains('on');
+  mmItems.forEach((x, k) => x.classList.toggle('on', k === i));
+  if (changed) { placeHi(); if (!mmQuiet) fx.soundUi('click'); mmDesc.textContent = b.dataset.desc || ''; replay(mmDesc, 'swap'); }
+  mmQuiet = false;
+  mmShow(b.dataset.mm || null);
+}
+mmDesc.textContent = mmItems[0].dataset.desc;
+addEventListener('resize', () => placeHi(true));
+const mmSideBySide = matchMedia('(min-width: 821px) and (min-height: 521px)'); // stacked layout: hover must not swap the panel while the mouse heads down to it
+mmItems.forEach((b, i) => {
+  b.addEventListener('mouseenter', () => {
+    if (!mmSideBySide.matches) return;
+    if (document.activeElement?.closest?.('.mmList')) b.focus({ preventScroll: true }); else mmSelect(i); // (never steal focus from the chat box)
+  });
+  b.addEventListener('focus', () => mmSelect(i));
+  if (b.dataset.mm) b.addEventListener('click', () => { if (mmOpen !== b.dataset.mm) fx.soundUi('confirm'); mmSelect(i); });
 });
+document.getElementById('mmLegal').addEventListener('click', () => { mmItems.forEach((b) => b.classList.remove('on')); mmHi.style.height = '0px'; fx.soundUi('confirm'); mmShow('legal'); });
+// sounds can start once you've clicked or pressed a key (browser rule); the beat already waits for the same
+addEventListener('pointerdown', () => fx.unlockAudio(), { once: true });
+addEventListener('keydown', () => fx.unlockAudio(), { once: true });
+addEventListener('keydown', (e) => {
+  if (ui.el.menu.hidden || playing || !document.getElementById('namePrompt').hidden || ui.el.menu.classList.contains('leaving')) return;
+  if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return; // typing a chat message or your name
+  const i = mmIndex();
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    let k = i; for (let n = 0; n < mmItems.length; n++) { k = (k + (e.key === 'ArrowDown' ? 1 : mmItems.length - 1)) % mmItems.length; if (!mmItems[k].disabled) break; }
+    mmItems[k].focus({ preventScroll: true }); mmSelect(k); // (focus alone does nothing if the mouse had moved the highlight off it)
+  } else if (e.key === 'Enter' && e.target.tagName !== 'INPUT' && e.target !== mmItems[i]) { e.preventDefault(); mmItems[i].click(); }
+  else if (e.key === 'Escape') { if (mmOpen) fx.soundUi('back'); mmQuiet = true; mmItems[0].focus({ preventScroll: true }); mmSelect(0); mmShow(null); }
+});
+// the header: you, your cash and who's on
+const mmMe = { name: document.getElementById('mmMeName'), cash: document.getElementById('mmMeCash'), net: document.getElementById('mmMeNet') };
+function mmHeader() {
+  if (ui.el.menu.hidden) return;
+  mmMe.name.textContent = me.name || storedName || '';
+  const cash = profile && Number.isFinite(profile.cash) ? profile.cash : eco.cash;
+  mmMe.cash.textContent = '$' + Math.round(cash).toLocaleString('en-US');
+  const n = Object.values(net.players).filter(Boolean).length;
+  mmMe.net.classList.toggle('on', !!net.online);
+  mmMe.net.querySelector('em').textContent = net.online ? `${n} online` : 'Solo';
+}
+setInterval(mmHeader, 1000);
+// the bottom bar's newswire: made-up local headlines (no tips, no keys)
+const NEWS = [
+  'I-74 bridge arches voted "most photographed thing in Bettendorf" for the ninth year running',
+  'Tim Arnett denies running for mayor; yard signs appear overnight anyway',
+  'Moline reminds everyone, again, that it is pronounced Mo-LEEN',
+  'Channel Cat water taxi adds a cupholder, ridership expected to double',
+  'Arnett Belle insists its paddle wheel is "not just for show"',
+  'The Quad Cities, which have more than four cities, add no cities this year',
+  'Lock and Dam 15 reports another busy day of going up and down',
+  'Rock Island and Davenport still arguing over which side has the better view of the other',
+  'Bix runners spotted training up Brady Street hill in January, against all advice',
+  'Weather: sunny on the Iowa side, sunny on the Illinois side, both sides deny it',
+  'Local man swears he saw a bald eagle at the Arsenal. It was a bald eagle',
+  'Skybridge lights change colour again; nobody can agree which one was best',
+];
+const newsEl = document.getElementById('mmNewsText');
+function startNews() {
+  const lines = NEWS.slice().sort(() => Math.random() - 0.5);
+  if (stillMotion.matches) { let k = 0; newsEl.textContent = lines[0]; setInterval(() => { if (!ui.el.menu.hidden) newsEl.textContent = lines[++k % lines.length]; }, 7000); return; }
+  newsEl.textContent = lines.join('   ·   ');
+  newsEl.style.setProperty('--dur', Math.round(newsEl.textContent.length / 5.5) + 's'); // ~ 60 px a second
+}
+startNews();
+// the live backdrop (src/menucam.js): its dips to black, the place name, and the next spot's streets downloading early
+const mmCut = document.getElementById('mmCut'), mmShotEl = document.getElementById('mmShot');
+const menuCam = createMenuCam({
+  camera, still: stillMotion.matches,
+  ready: (x, z, r) => {
+    for (let tz = Math.floor((z - r) / 200); tz <= Math.floor((z + r) / 200); tz++) for (let tx = Math.floor((x - r) / 200); tx <= Math.floor((x + r) / 200); tx++) {
+      if (((tx + 0.5) * 200 - x) ** 2 + ((tz + 0.5) * 200 - z) ** 2 > r * r) continue;
+      const k = `${tx}_${tz}`; if (W.D.tileSet.has(k) && !W.builtTiles.has(k)) return false;
+    }
+    return true;
+  },
+  black: (on) => { mmCut.classList.toggle('slow', !on); mmCut.classList.toggle('on', on); },
+  shot: (s) => {
+    mmShotEl.querySelector('b').textContent = s.name; mmShotEl.querySelector('span').textContent = s.sub; replay(mmShotEl, 'on');
+    const n = MENU_SHOTS[(MENU_SHOTS.indexOf(s) + 1) % MENU_SHOTS.length]; W.prefetch(n.f[0], n.f[1], 300);
+  },
+  whoosh: () => fx.soundWhoosh(),
+});
+// The menu's sky: its own clock (a clear sunset, dusk or night, picked once per visit, running slowly) so the
+// backdrop always looks good; the shared world clock takes over once you play.
+let menuClk = null, menuSkyOff = false;
+function menuClock(nowMs) {
+  if (!menuClk) {
+    const hour = [18.1, 18.9, 21.6][Math.floor(Math.random() * 3)], day = DAY_SECONDS * 1000;
+    const into = (((hour / 24 - 0.33) % 1 + 1) % 1) * day;
+    let d = Math.floor(nowMs / day), base = d * day + into;
+    for (let n = 0; n < 60 && !['clear', 'cloudy'].includes(weatherAt(base)); n++) base = ++d * day + into;
+    menuClk = { base, at: nowMs, end: (Math.floor(base / 360000) + 1) * 360000 - 1000 }; // weather comes in 6-minute blocks: stay in this clear one
+  }
+  return Math.min(menuClk.end, menuClk.base + (nowMs - menuClk.at) / 6); // a game minute every 6 s
+}
+// boot: the loading pictures dissolve into the live city, the bars close in and the list slides in
+function showMenu() {
+  menuCam.start();
+  ui.el.menu.hidden = false; ui.el.menu.classList.add('intro');
+  mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); mmHeader();
+  loading(false); fx.setMusic(true); // the beat keeps playing under the menu
+  setTimeout(() => ui.el.menu.classList.remove('intro'), 2200);
+}
+const pickStartUi = (d) => { pickStart(d); startBtn.classList.remove('bumpL', 'bumpR'); void startBtn.offsetWidth; startBtn.classList.add(d < 0 ? 'bumpL' : 'bumpR'); fx.soundUi('click'); };
+startBtn.addEventListener('click', () => pickStartUi(1));
+startBtn.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); pickStartUi(e.key === 'ArrowRight' ? 1 : -1); } });
 playBtn.addEventListener('click', async () => {
   if (!document.getElementById('namePrompt').hidden) return;
-  if (kickNote()) { netStatus.textContent = kickNote(); return; }
+  if (kickNote()) { netStatus.textContent = kickNote(); fx.soundUi('error'); return; }
+  fx.soundUi('confirm');
   playBtn.disabled = true; playBtn.textContent = 'Joining…';
   await connecting;
   playBtn.textContent = `Loading ${startI === 0 ? (savedPos ? 'your spot' : 'the Quad Cities') : startOpts[startI]}…`;
   await enginesReady;
   // drop in somewhere random in the city (load the streets around you first)
   const sp = await spawnP;
-  mmShow(null);
+  // the switch: the menu slides away while the camera rises into the sky, then the loading pictures take over
+  ui.el.menu.classList.add('leaving');
+  menuCam.leave();
+  await new Promise((r) => setTimeout(r, stillMotion.matches ? 0 : 1150));
+  mmShow(null, true);
   await loading(true, W.areaAt(sp.x, sp.z)[0]);
-  menuFocus = sp;
+  menuCam.hoverOver(sp.x, sp.z); menuSkyOff = true; // the (hidden) camera now hangs over your spawn, where the spawn camera starts; the real sky is back
   prewarmShaders();
   const pics = new Promise((r) => setTimeout(r, 22000)); // the pictures always get ~22 s, longer if the streets still aren't in
-  ui.el.menu.hidden = true;
+  ui.el.menu.hidden = true; ui.el.menu.classList.remove('leaving');
   await W.preload(sp.x, sp.z, 260, loadProgress);
   manageParked(0, sp.x, sp.z, true);
   applyProfile(profile);
@@ -668,6 +802,8 @@ playBtn.addEventListener('click', async () => {
   startPlaying();
   profileReady = true;
   await pics;
+  ui.el.hud.classList.add('mmHold', 'mmReveal'); // faded in by the spawn camera's last swoop
+  setTimeout(() => ui.el.hud.classList.remove('mmHold'), 8000); // (in case it never gets there)
   ui.el.menu.hidden = true; ui.el.hud.hidden = false;
   playing = true;
   setTimeout(() => { loading(false); startSpawnCam(); }, 250); // a few frames to settle behind the cover
@@ -2647,7 +2783,7 @@ document.getElementById('shopClose').addEventListener('click', closeShop);
 let deathSpin = 0, camLag = null, camDist = null, baseFov = 70;
 // GTA-style arrival: a high overhead shot, a few hard cuts down toward you, then a swoop into the chase cam
 let spawnCam = null;
-const SPAWN_STEPS = [420, 170, 60], SPAWN_HOLD = 0.7, SPAWN_SWOOP = 1.1;
+const SPAWN_STEPS = [420, 170, 60], SPAWN_HOLD = 0.7, SPAWN_SWOOP = 1.2;
 const startSpawnCam = () => { spawnCam = { t: 0, step: -1 }; };
 const _from = new THREE.Vector3(), _to = new THREE.Vector3(), _look = new THREE.Vector3();
 function spawnCamera(dt, tx, ty, tz, lx, ly, lz) {
@@ -2655,15 +2791,16 @@ function spawnCamera(dt, tx, ty, tz, lx, ly, lz) {
   const step = Math.floor(S.t / SPAWN_HOLD);
   if (step !== S.step && step <= SPAWN_STEPS.length) { S.step = step; fx.soundWhoosh(); }
   if (step < SPAWN_STEPS.length) {
-    const h = SPAWN_STEPS[step] * (1 - ((S.t % SPAWN_HOLD) / SPAWN_HOLD) * 0.15); // a slow push in during each shot
+    const h = pulseHeight(S.t, SPAWN_STEPS, SPAWN_HOLD, 0.28); // a slow push in during each shot, a quick eased drop to the next
     camera.position.set(tx, ty + h, tz + h * 0.12); // a hair off vertical so lookAt keeps north up
     camera.lookAt(tx, ty, tz);
     return;
   }
-  // swoop from just overhead into wherever the chase cam already is this frame
-  const k = Math.min(1, (S.t - SPAWN_STEPS.length * SPAWN_HOLD) / SPAWN_SWOOP), e = k * k * (3 - 2 * k);
+  if (!S.hud) { S.hud = true; ui.el.hud.classList.remove('mmHold'); setTimeout(() => ui.el.hud.classList.remove('mmReveal'), 1200); } // the HUD fades in
+  // swoop from just overhead (where the last drop ended) into wherever the chase cam already is this frame
+  const k = Math.min(1, (S.t - SPAWN_STEPS.length * SPAWN_HOLD) / SPAWN_SWOOP), e = k * k * (3 - 2 * k), h0 = SPAWN_STEPS[SPAWN_STEPS.length - 1] * 0.85;
   _to.copy(camera.position);
-  _from.set(tx, ty + 45, tz + 6);
+  _from.set(tx, ty + h0, tz + h0 * 0.12);
   camera.position.lerpVectors(_from, _to, e);
   _look.set(tx, ty, tz).lerp(_to.set(lx, ly, lz), e);
   camera.lookAt(_look);
@@ -2787,7 +2924,7 @@ swim.initSwim({
   gasp: () => fx.soundGasp(),
 });
 setNpcContext({
-  focus: () => (playing ? { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z } : W.places.menu),
+  focus: () => (playing ? { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z } : menuCam.focus),
   quality: () => activeQuality,
   threat: () => threatState,
   target: () => (playing && !me.dead ? { x: me.veh ? me.veh.x : me.x, y: me.veh ? me.veh.y : me.y, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh } : null),
@@ -2981,7 +3118,7 @@ function seatPeople(dt) {
 // Sky, weather, lights, wildlife and ambience. Runs in the menu too.
 function updateWorldLife(dt, nowMs, t) {
   weather.indoors = !!interior.room;
-  const thunder = updateDayNight(dt, adm.clockFrozen ?? nowMs + adm.clockOff, camera.position); // admin time cheats (local only)
+  const thunder = updateDayNight(dt, playing || menuSkyOff ? adm.clockFrozen ?? nowMs + adm.clockOff : menuClock(nowMs), camera.position); // admin time cheats (local only); the menu has its own sky
   if (thunder) setTimeout(() => fx.soundThunder(0.6 + Math.random() * 0.4), thunder * 1000);
   const n = weather.night;
   updateLamps(n, t);
@@ -3097,14 +3234,11 @@ function update(dt, t) {
 
 // the player's action for other players: [code (negative = mirrored), progress] in s[21], s[22] (src/anim.js)
 function actNet() { if (!myAct) { const sw = me.swim && !me.veh && me.netPose !== 8 && swim.netAct(); if (sw) return [anim.codeOf(sw.n), sw.k]; const cv = cover.netAct(); if (cv) return [anim.codeOf(cv.n) * cv.side, cv.k]; const c = combat.netAct(me.ch); return c ? [anim.codeOf(c.n), Math.round(c.k * 100) / 100] : [0, 0]; } const c = anim.codeOf(myAct.n); return [c * (myAct.side < 0 ? -1 : 1), Math.round((myAct.k || 0) * 100) / 100]; }
-// Slow pan over the riverfront while the menu is open.
-let menuFocus = null; // once you press Play the (hidden) menu camera streams around your spawn instead
-function menuCamera(t) {
-  const p = menuFocus || W.places.menu, a = t * 0.05;
-  camera.position.set(p.x + Math.cos(a) * 230, 115, p.z + Math.sin(a) * 230);
-  camera.lookAt(p.x, 10, p.z - 160);
+// The menu backdrop's camera (menuCam, src/menucam.js); once you press Play it hangs over your spawn and the city streams there.
+function menuCamera(dt) {
+  const p = menuCam.update(dt);
   followSun(p.x, 0, p.z);
-  W.updateWorld(p.x, p.z, 0.016);
+  W.updateWorld(p.x, p.z, dt);
 }
 
 // Compile the shaders that otherwise first show up mid-game (landmark models, explosions, fire, blood, glass) while
@@ -3120,6 +3254,7 @@ function prewarmShaders() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
+  if (!playing && activeQuality === 'low' && now - last < 30) return; // low quality: the menu backdrop runs at ~30 fps
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (playing) { update(dt, now / 1000); watchFps(dt); }
@@ -3130,8 +3265,8 @@ function frame(now) {
     updateNav(dt);
     updateWalkers(dt, nowMs / 1000, nowMs, camView());
     updateRagdolls(dt);
-    updateLandmarks(dt, nowMs / 1000, W.places.menu, weather.night);
-    menuCamera(now / 1000);
+    updateLandmarks(dt, nowMs / 1000, menuCam.focus, weather.night);
+    menuCamera(dt);
     updateWorldLife(dt, nowMs, now / 1000);
   }
   bloom.strength = 0.25 + weather.night * 0.55;
@@ -3139,7 +3274,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 // let a few frames render (and shaders compile) behind the loading screen, then show the menu
-setTimeout(() => { loading(true, '', 'menu'); ui.el.menu.hidden = false; playBtn.focus(); }, 400);
+setTimeout(showMenu, 400);
 // meanwhile, download the streets where you'll start
 
 
