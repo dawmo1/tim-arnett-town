@@ -15,7 +15,8 @@
 
 const SEG = 25; // segment grid cell (m)
 
-// edges: [{pts: [[x, z], ...], width, flags, bridge, ya, yb, rise, cls}]  (cls: 'motor' ... 'service', 'track')
+// edges: [{pts: [[x, z], ...], width, flags, bridge, ya, yb, rise, prof, cls}]  (cls: 'motor' ... 'service', 'track'; prof: a
+// bridge's deck heights at even spacing, bridge-profile.mjs, used instead of ya/yb/rise when given)
 export function roadIndex(edges) {
   const grid = new Map(), E = [];
   for (const e of edges) {
@@ -41,7 +42,7 @@ export function roadIndex(edges) {
     return out;
   }
   // deck height of a bridge edge at distance s along it (src/city/data.js edgeY)
-  const deckY = (e, s) => { const k = Math.max(0, Math.min(1, s / e.len)); return e.ya + (e.yb - e.ya) * (k * k * (3 - 2 * k)) + (e.rise ? e.rise * 4 * k * (1 - k) : 0); };
+  const deckY = (e, s) => { const k = Math.max(0, Math.min(1, s / e.len)); if (e.prof && e.prof.length > 1) { const f = k * (e.prof.length - 1), i = Math.min(e.prof.length - 2, Math.floor(f)); return e.prof[i] + (e.prof[i + 1] - e.prof[i]) * (f - i); } return e.ya + (e.yb - e.ya) * (k * k * (3 - 2 * k)) + (e.rise ? e.rise * 4 * k * (1 - k) : 0); };
   // distance from (x, z) to segment i of e, and the distance along e there
   function segDist(e, i, x, z) {
     const [ax, az] = e.pts[i - 1], [bx, bz] = e.pts[i], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;

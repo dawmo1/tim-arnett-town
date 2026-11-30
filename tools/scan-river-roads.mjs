@@ -42,7 +42,7 @@ for (const f of fs.readdirSync(DATA + 'roads')) {
   for (const e of r.e) if (!raw.has(e[0])) raw.set(e[0], e);
 }
 const R = { edges: 0, wetEdges: 0, wetM: 0, bridgeLow: 0, byCls: {}, list: [] };
-for (const [id, a, b, cls, , , , name, bridge, width, flat, flags = 0, , , , rise = 0] of raw.values()) {
+for (const [id, a, b, cls, , , , name, bridge, width, flat, flags = 0, , , , rise = 0, prof = null] of raw.values()) {
   if (flags & 1) continue; R.edges++;
   const ya = nodeY.get(a), yb = nodeY.get(b);
   let len = 0; for (let i = 2; i < flat.length; i += 2) len += Math.hypot(flat[i] - flat[i - 2], flat[i + 1] - flat[i - 1]);
@@ -52,7 +52,7 @@ for (const [id, a, b, cls, , , , name, bridge, width, flat, flags = 0, , , , ris
     for (let s = 0; s < L; s += 4) {
       const x = ax + (bx - ax) * s / L, z = az + (bz - az) * s / L, g = ground(x, z); if (g === null) continue;
       let y = g;
-      if (bridge) { const k = (acc + s) / (len || 1); y = Math.max(g, ya + (yb - ya) * k * k * (3 - 2 * k) + rise * 4 * k * (1 - k)); }
+      if (bridge) { const k = (acc + s) / (len || 1), f = k * ((prof?.length || 1) - 1), j = Math.min((prof?.length || 2) - 2, Math.floor(f)); y = Math.max(g, prof && prof.length > 1 ? prof[j] + (prof[j + 1] - prof[j]) * (f - j) : ya + (yb - ya) * k * k * (3 - 2 * k) + rise * 4 * k * (1 - k)); }
       if (y + 0.06 < WATER_Y + NEAR) { (bridge ? low++ : wet++); if (!first) first = [Math.round(x), Math.round(z)]; minY = Math.min(minY, y); }
     }
     acc += L;

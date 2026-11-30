@@ -38,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { BBOX, ORIGIN, TILE, ROAD_CHUNK, project } from './map-config.mjs';
 import { roadIndex, inRing } from './road-clear.mjs';
+import { solveBridges, applyLifts, solveRail, govUpper } from './bridge-profile.mjs';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const OUT = process.env.MAP_OUT || here('../data/');
@@ -502,6 +503,26 @@ for (const e of edges) {
   });
   log(`overpass decks raised to clear the road below: ${raised}`);
 }
+// bridge deck profiles: one smooth line per bridge with its clearances over water, roads and railways, the approach
+// roads raised onto embankments where the deck needs the height (bridge-profile.mjs; fix-bridges.mjs does the same to a
+// built data/ folder). Replaces the per-edge node heights + rise above for the decks; each edge keeps its heights in
+// e.prof (road chunk field 16, src/city/data.js edgeY).
+let bridgeE = null, bridgeProf = null;
+{
+  const nodesM = new Map(nodes2.map((n, i) => [i, n]));
+  bridgeE = edges.map((e, i) => ({ id: i, a: e.a, b: e.b, cls: e.cl, width: e.width, pts: simplifyLine(e.pts, 0.15).flat(), bridge: !!e.bridge, layer: e.layer, name: e.name, ref: e.ref, flags: e.flags, rise: e.rise || 0 }));
+  const rails = roadsRaw.filter((w) => w.type === 'way' && w.geometry && w.tags && w.tags.railway === 'rail' && !w.tags.highway).map((w) => simplifyLine(P(w.geometry), 1).flatMap(([x, z]) => [Math.round(x), Math.round(z)]));
+  const idx = (gx, gz) => { const i = gx - GX0 / 8, j = gz - GZ0 / 8; return i < 0 || j < 0 || i >= HW || j >= HH ? -1 : j * HW + i; };
+  const nodeH = (gx, gz) => { const k = idx(gx, gz); return k < 0 ? null : height[k]; };
+  const raise = (gx, gz, y) => { const k = idx(gx, gz); if (k < 0 || height[k] >= y) return 0; height[k] = Math.round(y * 100) / 100; return 1; };
+  let res = solveBridges({ nodes: nodesM, edges: bridgeE, ground: heightAt, rails }), lifted = 0;
+  for (let pass = 0; pass < 3 && res.lifts.length; pass++) { const n = applyLifts(res.lifts, nodeH, raise); lifted += n; if (!n) break; res = solveBridges({ nodes: nodesM, edges: bridgeE, ground: heightAt, rails }); }
+  res = solveBridges({ nodes: nodesM, edges: bridgeE, ground: heightAt, rails, liftEnds: false });
+  for (const [k, y] of res.nodeY) nodes2[k].y = y;
+  edges.forEach((e, i) => { const pr = res.prof.get(i); if (pr) { e.prof = pr; e.rise = 0; } });
+  bridgeProf = res.prof;
+  log(`bridge profiles: ${res.prof.size} edges in ${res.report.length} bridges, ${lifted} ground nodes raised for approach embankments, ${res.report.filter((r) => r.short > 0.3).length} short of their clearance`);
+}
 // node lookup grid
 const NG = 40, ngrid = new Map();
 nodes2.forEach((n, i) => { const k = `${Math.floor(n.x / NG)},${Math.floor(n.z / NG)}`; let a = ngrid.get(k); if (!a) ngrid.set(k, (a = [])); a.push(i); });
@@ -934,6 +955,8 @@ const rail = { lines: [], tracks: [], crossings: [], yards: [] };
   lines.sort((a, b) => len(b) - len(a));
   const keep = lines.filter((l) => len(l) > 2500).map((l) => simplifyLine(l, 0.5));
   rail.lines = keep.map((l) => l.flatMap(([x, z]) => [r1(x), r1(z)]));
+  // railway bridges: raised track over the water and on the Government Bridge's upper deck (bridge-profile.mjs solveRail)
+  rail.bridges = solveRail({ tracks: rail.tracks, ground: heightAt, upper: govUpper(bridgeE, bridgeProf, heightAt) });
   // where each line crosses a road: [line, s along line, x, z, road heading, road width]
   keep.forEach((l, li) => {
     const cum = [0]; for (let i = 1; i < l.length; i++) cum.push(cum[i - 1] + dist(l[i], l[i - 1]));
@@ -1027,7 +1050,7 @@ let river = [];
 // is on one (OSM natural=tree points, street trees the 4 m raster let through) are dropped; the building cells a dropped
 // footprint painted go back to road (or lawn) so no grey pad is left under the street.
 {
-  const RX = roadIndex(edges.map((e) => ({ pts: e.pts, width: e.width, flags: e.flags, bridge: !!e.bridge, ya: nodes2[e.a].y, yb: nodes2[e.b].y, rise: e.rise || 0, cls: e.cl })));
+  const RX = roadIndex(edges.map((e) => ({ pts: e.pts, width: e.width, flags: e.flags, bridge: !!e.bridge, ya: nodes2[e.a].y, yb: nodes2[e.b].y, rise: e.rise || 0, prof: e.prof, cls: e.cl })));
   const why = {}; let cells = 0;
   const keep = bld.filter((b) => {
     const hit = RX.buildingHit(b.pts, b.y, b.h, { type: b.type, kind: b.kind, ms: b.ms, area: b.area }); if (!hit) return true;
@@ -1099,7 +1122,7 @@ for (let tz = TZ0; tz <= TZ1; tz++) for (let tx = TX0; tx <= TX1; tx++) {
 log(`tiles ${tileCount} (land ${tileList.length}), ${(totalBytes / 1e6).toFixed(1)} MB, biggest ${(maxBytes / 1e3).toFixed(0)} KB`);
 
 // ---------- road graph, in chunks ----------
-// data/roads/{cx}_{cz}.json = {n: [id, x, z, y, ctrl, closed, ...], e: [[id, a, b, class, lanesFwd, lanesBack, speed, name, bridge, width, [x,z,...], flags, ref, layer, turnLanes, rise], ...]}
+// data/roads/{cx}_{cz}.json = {n: [id, x, z, y, ctrl, closed, ...], e: [[id, a, b, class, lanesFwd, lanesBack, speed, name, bridge, width, [x,z,...], flags, ref, layer, turnLanes, rise, (bridges) deck heights], ...]}
 // Node and edge ids are global (tiles list edge ids). An edge is in every chunk it passes through, so a chunk holds
 // every edge touching its area, and both of their end nodes.
 const rchunks = new Map(), chunkOf = (x, z) => `${Math.floor(x / ROAD_CHUNK)}_${Math.floor(z / ROAD_CHUNK)}`;
@@ -1111,7 +1134,7 @@ let roadBytes = 0, roadMax = 0;
 for (const [k, c] of rchunks) {
   const json = JSON.stringify({
     n: [...c.n].sort((a, b) => a - b).flatMap((i) => { const n = nodes2[i]; return [i, r1(n.x), r1(n.z), r1(n.y), n.ctrl, n.closed ? 1 : 0]; }),
-    e: c.e.map((id) => { const e = edges[id]; return [id, e.a, e.b, CLASSES.indexOf(e.cl), e.lf, e.lb, r1(e.speed), e.name, e.bridge, e.width, simplifyLine(e.pts, 0.15).flatMap(([x, z]) => [r1(x), r1(z)]), e.flags, e.ref, e.layer, e.turn, e.rise]; }),
+    e: c.e.map((id) => { const e = edges[id]; return [id, e.a, e.b, CLASSES.indexOf(e.cl), e.lf, e.lb, r1(e.speed), e.name, e.bridge, e.width, simplifyLine(e.pts, 0.15).flatMap(([x, z]) => [r1(x), r1(z)]), e.flags, e.ref, e.layer, e.turn, e.rise, ...(e.prof ? [e.prof] : [])]; }),
   });
   fs.writeFileSync(`${OUT}roads/${k}.json`, json); roadBytes += json.length; roadMax = Math.max(roadMax, json.length);
 }

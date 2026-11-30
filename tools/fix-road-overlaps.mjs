@@ -24,9 +24,9 @@ for (const f of fs.readdirSync(DATA + 'roads')) {
   for (const e of r.e) if (!raw.has(e[0])) raw.set(e[0], e);
 }
 const edges = [];
-for (const [, a, b, cls, , , , , bridge, width, flat, flags = 0, , , , rise = 0] of raw.values()) {
+for (const [, a, b, cls, , , , , bridge, width, flat, flags = 0, , , , rise = 0, prof = null] of raw.values()) {
   const pts = []; for (let i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
-  edges.push({ pts, width, flags, bridge: !!bridge, ya: nodeY.get(a) ?? 0, yb: nodeY.get(b) ?? 0, rise, cls: CLASSES[cls] });
+  edges.push({ pts, width, flags, bridge: !!bridge, ya: nodeY.get(a) ?? 0, yb: nodeY.get(b) ?? 0, rise, prof, cls: CLASSES[cls] });
 }
 raw.clear();
 const R = roadIndex(edges);
