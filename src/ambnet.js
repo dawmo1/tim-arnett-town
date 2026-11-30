@@ -243,7 +243,7 @@ function followCars(dt) {
     if (Math.hypot(v.vx, v.vz) > 40) { v.vx = Math.sin(v.h) * c.sp; v.vz = Math.cos(v.h) * c.sp; }
     v.speed = c.sp; v.braking = !!(c.bits & 1); v.signal = c.bits & 2 ? -1 : c.bits & 4 ? 1 : 0;
     if (c.bits & 8) v.alarmUntil = Math.max(v.alarmUntil || 0, nowMs / 1000 + 2);
-    v.y = W.groundHeight(v.x, v.z);
+    v.y = W.groundHeight(v.x, v.z, Number.isFinite(v.y) && v.ambY ? v.y + 2 : Infinity); v.ambY = true; // under an overpass stays under (the deck counts as a roof)
     alignToGround(v, dt);
   }
 }
