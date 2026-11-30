@@ -2,7 +2,6 @@
 // shoulders, hips and neck. Each body's origin sits on the matching joint of the box character,
 // so the character's existing groups can simply follow the bodies.
 import * as THREE from 'three';
-import RAPIER from '../vendor/rapier.js';
 import { tiles, TILE, tileKey } from './city/data.js';
 
 let world = null, ready = false;
@@ -12,7 +11,9 @@ let acc = 0;
 const GROUP_WORLD = 0x0001, GROUP_RAG = 0x0002;
 const groups = (member, filter) => (member << 16) | filter;
 
+let RAPIER = null; // the 4 MB physics engine downloads once the menu is up (initPhysics), not before the first frame
 export async function initPhysics() {
+  RAPIER = (await import('../vendor/rapier.js')).default;
   await RAPIER.init();
   world = new RAPIER.World({ x: 0, y: -14, z: 0 });
   ready = true;

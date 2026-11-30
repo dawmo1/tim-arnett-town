@@ -7,6 +7,7 @@
 // or the other by camera distance (see LodSwitch). Models without _lo meshes just stay as they are.
 import * as THREE from 'three';
 import { gltf } from './assets.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const KEYS = ['sedan', 'sports', 'truck', 'van', 'bike', 'scooter', 'police', 'bus', 'boat', 'heli', 'hatch', 'suv', 'pickup', 'minivan',
   'muscle', 'convertible', 'limo', 'monster', 'taxi', 'garbage', 'tow', 'ambulance', 'fire'];
@@ -96,16 +97,112 @@ let lodDist = 30;
 export const setCarLodDistance = (d) => { lodDist = d; };
 const LOD_RE = /_(hi|lo)(?:_\d+)?$/, lodTmp = new THREE.Vector3(), camTmp = new THREE.Vector3();
 class LodSwitch extends THREE.Object3D {
-  constructor(hi, lo) { super(); this.isLOD = true; this.autoUpdate = true; this.hi = hi; this.lo = lo; this.near = null; }
+  constructor(hi, lo) { super(); this.isLOD = true; this.autoUpdate = true; this.hi = hi; this.lo = lo; this.near = null; this.mode = -1; this.mg = null; }
   update(camera) {
     const g = this.parent; if (!g) return;
     lodTmp.setFromMatrixPosition(g.matrixWorld); camTmp.setFromMatrixPosition(camera.matrixWorld);
     const d = lodTmp.distanceTo(camTmp) * (camera.zoom ? 1 / camera.zoom : 1);
     const near = d < lodDist * (this.near === false ? 0.9 : 1.1);
-    if (near === this.near) return;
     this.near = near;
-    for (const o of this.hi) o.visible = near;
-    for (const o of this.lo) o.visible = !near;
+    // While the car is untouched (no dent, open door, lost bumper or mod) the merged low-detail model stands in:
+    // far away it is the car (a draw call per material instead of one per part and material: mode 2), up close it
+    // only throws the shadow, in place of the ~40 shadow draws of the detailed parts (mode 3; soft shadows hide the
+    // difference). Otherwise the parts as before: detailed (0) or low detail (1).
+    const ok = this.mg && mergedOk(this.mg), mode = near ? (ok ? 3 : 0) : ok ? 2 : 1;
+    if (ok) syncMerged(this.mg);
+    if (mode === this.mode) return;
+    const was = this.mode; this.mode = mode;
+    for (const o of this.hi) o.visible = mode === 0 || mode === 3;
+    for (const o of this.lo) o.visible = mode === 1;
+    const mg = this.mg; if (!mg) return;
+    mg.holder.visible = mode >= 2;
+    for (const C of mg.classes) C.mesh.visible = mode === 2;
+    if (mg.proxy) mg.proxy.visible = mode === 3;
+    if (mode === 3 || was === 3) for (const m of mg.hiCast) m.castShadow = mode !== 3;
+  }
+}
+// ---------- merged far model ----------
+const mergeCache = new Map(); // car key -> { classes: [{ cast, glass, geo, names: [material name per group] }] }
+const NODE_TOL = 1e-4;
+// draws nothing in the main pass (one cheap call), only into the shadow map
+const SHADOW_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+// plain indexed position / normal / uv copy of a mesh's geometry in body space (mirrored wheels get their winding flipped)
+function bakeGeo(m, mtx) {
+  const src = m.geometry, P = src.attributes.position, N = src.attributes.normal, U = src.attributes.uv, n = P.count;
+  const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    pos[i * 3] = P.getX(i); pos[i * 3 + 1] = P.getY(i); pos[i * 3 + 2] = P.getZ(i);
+    if (N) { nrm[i * 3] = N.getX(i); nrm[i * 3 + 1] = N.getY(i); nrm[i * 3 + 2] = N.getZ(i); }
+    if (U) { uv[i * 2] = U.getX(i); uv[i * 2 + 1] = U.getY(i); }
+  }
+  const idx = src.index ? Array.from({ length: src.index.count }, (_, i) => src.index.getX(i)) : Array.from({ length: n }, (_, i) => i);
+  if (mtx.determinant() < 0) for (let i = 0; i + 2 < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(idx); g.applyMatrix4(mtx);
+  return g;
+}
+const classOf = (m, name) => (name === 'glass' ? 2 : m.castShadow ? 0 : 1);
+function setupMerged(sw, g, body, key) {
+  const meshes = [];
+  for (const n of sw.lo) n.traverse((m) => { if (m.isMesh) meshes.push(m); });
+  if (!meshes.length || meshes.some((m) => Array.isArray(m.material))) return;
+  g.updateMatrixWorld(true);
+  let tpl = mergeCache.get(key);
+  if (!tpl) {
+    const inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), mtx = new THREE.Matrix4();
+    const groups = [new Map(), new Map(), new Map()];
+    for (const m of meshes) {
+      const name = m.userData.mn ?? m.material.name, c = classOf(m, name);
+      let a = groups[c].get(name); if (!a) groups[c].set(name, (a = []));
+      a.push(bakeGeo(m, mtx.multiplyMatrices(inv, m.matrixWorld)));
+    }
+    tpl = { classes: [] };
+    groups.forEach((G, c) => {
+      if (!G.size) return;
+      const names = [...G.keys()], geo = mergeGeometries(names.map((nm) => mergeGeometries(G.get(nm), false)), true);
+      if (!geo) return;
+      geo.computeBoundingSphere();
+      tpl.classes.push({ cast: c === 0, glass: c === 2, geo, names });
+    });
+    mergeCache.set(key, tpl);
+  }
+  // what must stay as built for the merged model to match: every node from the low-detail meshes up to the body
+  const nodes = new Set();
+  for (const m of meshes) for (let o = m; o && o !== body; o = o.parent) nodes.add(o);
+  // (wheels may spin, steer and ride the suspension: animateWheels)
+  const rec = [...nodes].map((o) => ({ o, parent: o.parent, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone(), wheel: o.parent?.userData?.spin === o || !!o.userData.spin, lo: sw.lo.includes(o) }));
+  const holder = new THREE.Object3D(); holder.visible = false;
+  const mg = { holder, body, rec, geos: meshes.map((m) => [m, m.geometry, sw.lo.includes(m)]), classes: [] };
+  for (const C of tpl.classes) {
+    const reps = C.names.map((nm) => meshes.find((m) => (m.userData.mn ?? m.material.name) === nm && classOf(m, nm) === (C.glass ? 2 : C.cast ? 0 : 1)));
+    const mats = reps.map((r) => r.material), mesh = new THREE.Mesh(C.geo, mats.slice());
+    mesh.castShadow = C.cast; mesh.receiveShadow = false; mesh.matrixAutoUpdate = false; if (C.glass) mesh.renderOrder = 2;
+    holder.add(mesh); mg.classes.push({ mesh, reps, mats: mesh.material });
+    if (C.cast) { mg.proxy = new THREE.Mesh(C.geo, SHADOW_ONLY); mg.proxy.castShadow = true; mg.proxy.matrixAutoUpdate = false; mg.proxy.visible = false; holder.add(mg.proxy); }
+  }
+  mg.hiCast = [];
+  for (const n of sw.hi) n.traverse((m) => { if (m.isMesh && m.castShadow) mg.hiCast.push(m); });
+  sw.add(holder); sw.mg = mg;
+}
+function mergedOk(mg) {
+  for (const [m, geo, lo] of mg.geos) if (m.geometry !== geo || (!m.visible && !lo)) return false; // (lo nodes: shown and hidden by the switch)
+  for (const r of mg.rec) {
+    const o = r.o;
+    if (o.parent !== r.parent || (!r.lo && !o.visible)) return false;
+    if (Math.abs(o.position.x - r.p.x) + (r.wheel ? 0 : Math.abs(o.position.y - r.p.y)) + Math.abs(o.position.z - r.p.z) > NODE_TOL) return false;
+    if (Math.abs(o.scale.x - r.s.x) + Math.abs(o.scale.y - r.s.y) + Math.abs(o.scale.z - r.s.z) > NODE_TOL) return false;
+    if (!r.wheel && Math.abs(o.quaternion.x - r.q.x) + Math.abs(o.quaternion.y - r.q.y) + Math.abs(o.quaternion.z - r.q.z) + Math.abs(o.quaternion.w - r.q.w) > NODE_TOL) return false;
+  }
+  return true;
+}
+// follow the body (suspension, tilt) and wear whatever materials the parts wear now (paint, lamps, glass, burnt)
+function syncMerged(mg) {
+  const h = mg.holder, b = mg.body;
+  h.position.copy(b.position); h.quaternion.copy(b.quaternion); h.scale.copy(b.scale); h.updateMatrixWorld(true);
+  for (const C of mg.classes) {
+    for (let i = 0; i < C.reps.length; i++) C.mats[i] = C.reps[i].material;
+    if (C.mesh.material !== C.mats) C.mesh.material = C.mats;
   }
 }
 // pair up <part>_hi / <part>_lo siblings (and the brake calipers, which only exist in high detail)
@@ -152,7 +249,7 @@ export function buildCarMesh(ti, color, opts = {}) {
     c.traverse((m) => {
       if (!m.isMesh) return;
       m.castShadow = true; m.receiveShadow = false;
-      const n = m.material.name;
+      const n = m.material.name; m.userData.mn = n; // template material name (LodSwitch's merged far model groups by it)
       if (n === 'paint') m.material = p1;
       else if (n === 'paint2') m.material = p2;
       else if (n === 'glass') { m.material = glassMat; parts.glass.push(m); m.castShadow = false; m.renderOrder = 2; }
@@ -166,7 +263,7 @@ export function buildCarMesh(ti, color, opts = {}) {
     });
   }
   for (const w of parts.wheels) body.add(w);
-  const sw = lodSwitch(g); if (sw) { g.add(sw); parts.lod = sw; }
+  const sw = lodSwitch(g); if (sw) { g.add(sw); parts.lod = sw; setupMerged(sw, g, body, key); }
   const P = parts.parts;
   parts.hood = P.hood; parts.trunk = P.trunk; parts.bumpF = P.bumpF; parts.bumpR = P.bumpR;
   parts.doorL = P.doorL; parts.doorR = P.doorR; parts.doorL2 = P.doorL2; parts.doorR2 = P.doorR2;
