@@ -336,7 +336,8 @@ function glowMaterial() {
 export const M = {};
 export function initMaterials(quality = 'medium') {
   if (M.building) return M;
-  const day = atlas('day'), night = atlas('lit');
+  const as = quality === 'low' ? N * 2 : N * 4; // Low: half-size wall atlases (about 30 MB less video memory)
+  const day = atlas('day', as), night = atlas('lit', as);
   const bm = new THREE.MeshStandardMaterial({ map: day, emissiveMap: night, emissive: 0xffd9a0, emissiveIntensity: 0, vertexColors: true, roughness: 0.88, metalness: 0 });
   if (quality !== 'low') { bm.normalMap = atlas('height', 1024); bm.normalScale.set(1, 1); bm.userData.orm = atlas('orm', 512); }
   M.building = atlasPatch(bm);

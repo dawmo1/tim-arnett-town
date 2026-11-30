@@ -54,8 +54,11 @@ function onData(t) {
 }
 
 // ---------- far city ----------
-let coarseMesh = null, farBoxes = null, water = null;
-const farIdx = new Map(); // tile key -> instance indices
+let coarse = null, water = null;
+const farBoxes = []; // one instanced mesh per FAR_CELL x FAR_CELL tiles, so the camera's far plane and frustum skip the rest
+const FAR_CELL = 8; // tiles (1.6 km)
+const COARSE_CELL = 24; // coarse ground cells per chunk (64 m each: about 1.5 km)
+const farIdx = new Map(); // tile key -> [chunk, instance index] pairs
 const farMats = [];
 const discard = { center: { value: new THREE.Vector2() }, radius: { value: 0 } };
 function discardPatch(m) {
@@ -79,31 +82,55 @@ function buildFar() {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
   g.setIndex(idx); g.computeVertexNormals();
   const m = M.far.clone(); discardPatch(m); farMats.push(m);
-  coarseMesh = new THREE.Mesh(g, m); coarseMesh.receiveShadow = false; coarseMesh.matrixAutoUpdate = false;
-  scene.add(coarseMesh);
+  // the whole region is ~600k triangles: cut it into chunks so only what's in view (and inside the far plane) is drawn
+  const nrm = g.attributes.normal.array; g.dispose();
+  coarse = new THREE.Group(); coarse.matrixAutoUpdate = false;
+  for (let j0 = 0; j0 < h - 1; j0 += COARSE_CELL) for (let i0 = 0; i0 < w - 1; i0 += COARSE_CELL) {
+    const cw = Math.min(COARSE_CELL, w - 1 - i0) + 1, chh = Math.min(COARSE_CELL, h - 1 - j0) + 1;
+    const P = new Float32Array(cw * chh * 3), N = new Float32Array(cw * chh * 3), Cl = new Float32Array(cw * chh * 3), I = [];
+    for (let j = 0; j < chh; j++) for (let i = 0; i < cw; i++) {
+      const k = (j0 + j) * w + i0 + i, q = (j * cw + i) * 3;
+      for (let a = 0; a < 3; a++) { P[q + a] = pos[k * 3 + a]; N[q + a] = nrm[k * 3 + a]; Cl[q + a] = colr[k * 3 + a]; }
+      if (i < cw - 1 && j < chh - 1) { const v = j * cw + i; I.push(v, v + cw, v + cw + 1, v, v + cw + 1, v + 1); }
+    }
+    const cg = new THREE.BufferGeometry();
+    cg.setAttribute('position', new THREE.BufferAttribute(P, 3)); cg.setAttribute('normal', new THREE.BufferAttribute(N, 3)); cg.setAttribute('color', new THREE.BufferAttribute(Cl, 3));
+    cg.setIndex(I); cg.computeBoundingSphere();
+    const cm = new THREE.Mesh(cg, m); cm.receiveShadow = false; cm.matrixAutoUpdate = false;
+    coarse.add(cm);
+  }
+  scene.add(coarse);
   // one box per building (hidden where the detailed tile is loaded) + the Illinois skyline
   const b = D.overview.b, sky = D.overview.skyline, nb = b.length / 6, ns = sky.length / 4;
-  farBoxes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), M.farBox, nb + ns);
-  const o = new THREE.Object3D(), cl = new THREE.Color();
+  const o = new THREE.Object3D(), cl = new THREE.Color(), boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const cells = new Map(); // chunk key -> [{ m: matrix array, c: colour, key: tile key | null }]
+  const put = (x, z, key) => { const ck = Math.floor(x / TILE / FAR_CELL) + ',' + Math.floor(z / TILE / FAR_CELL); let a = cells.get(ck); if (!a) cells.set(ck, (a = [])); a.push({ m: o.matrix.toArray(), c: cl.getHex(), key }); };
   const STYLE = [0xa8705c, 0xcdbf9f, 0xd8d8d0, 0x7d97ab, 0xd9cfbd, 0xa9adb0];
   for (let i = 0; i < nb; i++) {
     const [x, z, y, hh, r, st] = [b[i * 6], b[i * 6 + 1], b[i * 6 + 2], b[i * 6 + 3], b[i * 6 + 4], b[i * 6 + 5]];
-    o.position.set(x, y - 1, z); o.scale.set(r * 1.7, hh + 1, r * 1.7); o.updateMatrix(); farBoxes.setMatrixAt(i, o.matrix);
-    farBoxes.setColorAt(i, cl.setHex(STYLE[st] || 0xcccccc).multiplyScalar(0.85 + ((i * 7919) % 100) / 400));
-    const key = tileKey(Math.floor(x / TILE), Math.floor(z / TILE));
-    let arr = farIdx.get(key); if (!arr) farIdx.set(key, (arr = [])); arr.push(i);
+    o.position.set(x, y - 1, z); o.scale.set(r * 1.7, hh + 1, r * 1.7); o.updateMatrix();
+    cl.setHex(STYLE[st] || 0xcccccc).multiplyScalar(0.85 + ((i * 7919) % 100) / 400);
+    put(x, z, tileKey(Math.floor(x / TILE), Math.floor(z / TILE)));
   }
   for (let i = 0; i < ns; i++) {
     const [x, z, hh, r] = [sky[i * 4], sky[i * 4 + 1], sky[i * 4 + 2], sky[i * 4 + 3]];
-    o.position.set(x, terrainHeight(x, z) - 1, z); o.scale.set(r * 1.8, hh + 1, r * 1.8); o.updateMatrix(); farBoxes.setMatrixAt(nb + i, o.matrix);
-    farBoxes.setColorAt(nb + i, cl.setHex(STYLE[(i * 3) % 6]).multiplyScalar(0.8));
+    o.position.set(x, terrainHeight(x, z) - 1, z); o.scale.set(r * 1.8, hh + 1, r * 1.8); o.updateMatrix();
+    cl.setHex(STYLE[(i * 3) % 6]).multiplyScalar(0.8);
+    put(x, z, null);
   }
-  farBoxes.frustumCulled = false; farBoxes.castShadow = false;
-  farBoxes.userData.saved = farBoxes.instanceMatrix.array.slice();
-  scene.add(farBoxes);
+  for (const list of cells.values()) {
+    const fb = new THREE.InstancedMesh(boxGeo, M.farBox, list.length);
+    list.forEach((e, i) => {
+      fb.instanceMatrix.array.set(e.m, i * 16); fb.setColorAt(i, cl.setHex(e.c));
+      if (e.key) { let arr = farIdx.get(e.key); if (!arr) farIdx.set(e.key, (arr = [])); arr.push(fb, i); }
+    });
+    fb.castShadow = false; fb.matrixAutoUpdate = false;
+    fb.computeBoundingSphere(); // from every box (hidden ones too), so hiding never needs a recompute
+    fb.userData.saved = fb.instanceMatrix.array.slice();
+    farBoxes.push(fb); scene.add(fb);
+  }
   // one river surface over the whole region (every river sits at y = 0 in the data; ponds up on the land are class pond)
   const I = D.index, wx0 = I.tx0 * TILE - 2000, wx1 = (I.tx1 + 1) * TILE + 2000, wz0 = I.tz0 * TILE - 2000, wz1 = (I.tz1 + 1) * TILE + 2000;
   water = new THREE.Mesh(new THREE.PlaneGeometry(wx1 - wx0, wz1 - wz0).rotateX(-Math.PI / 2), M.water);
@@ -112,9 +139,11 @@ function buildFar() {
 }
 function hideFar(key, hide) {
   const arr = farIdx.get(key); if (!arr) return;
-  const a = farBoxes.instanceMatrix.array, s = farBoxes.userData.saved;
-  for (const i of arr) for (let k = 0; k < 16; k++) a[i * 16 + k] = hide ? 0 : s[i * 16 + k];
-  farBoxes.instanceMatrix.needsUpdate = true;
+  for (let n = 0; n < arr.length; n += 2) {
+    const fb = arr[n], i = arr[n + 1], a = fb.instanceMatrix.array, s = fb.userData.saved;
+    for (let k = 0; k < 16; k++) a[i * 16 + k] = hide ? 0 : s[i * 16 + k];
+    fb.instanceMatrix.needsUpdate = true;
+  }
 }
 
 // ---------- trees + street lights (instanced, rebuilt when the loaded set changes) ----------
@@ -186,15 +215,29 @@ function makeInstanced() {
   // procedural prop kit (yard life, utility poles, lot and downtown furniture) unless props.glb has its own
   for (const [k, g] of Object.entries(proceduralProps())) if (!propGeometry(k)) PROP_GEO.set(k, g);
 }
+// The sun's shadow box only covers ~70 m around you, so the shadow pass draws just the instances that can reach it:
+// every list is sorted nearest first and the shadow pass draws its first nearN (the main pass still draws them all).
+const SHADOW_R2 = 150 * 150; // 70 m box corner + the 40 m walk between re-picks + tall things, with room to spare
+function shadowBefore() { this.userData.full = this.count; this.count = Math.min(this.count, this.userData.nearN ?? this.count); }
+function shadowAfter() { this.count = this.userData.full; }
+function nearFirst(m, list) { // (a partition, not a sort: the order within each part doesn't matter)
+  let n = 0;
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i];
+    if ((o.x - instAt.x) ** 2 + (o.z - instAt.z) ** 2 < SHADOW_R2) { list[i] = list[n]; list[n++] = o; }
+  }
+  m.userData.nearN = n;
+}
 function ensure(name, n) {
   let m = inst[name] || propMesh(name);
   if (!m) return null;
   if (m.instanceMatrix.count < n) {
     const cap = Math.ceil(n * 1.4);
     const nm = new THREE.InstancedMesh(m.geometry, m.material, cap);
-    nm.castShadow = m.castShadow; nm.frustumCulled = false;
+    nm.castShadow = m.castShadow; nm.receiveShadow = m.receiveShadow; nm.frustumCulled = false;
     scene.remove(m); scene.add(nm); m.dispose(); inst[name] = m = nm;
   }
+  if (m.onBeforeShadow !== shadowBefore) { m.onBeforeShadow = shadowBefore; m.onAfterShadow = shadowAfter; }
   return m;
 }
 const GREENS = [0x4f7d32, 0x5b8a38, 0x46702c, 0x6a9440, 0x3f6a2c, 0x7a9a3c, 0x557f3a];
@@ -211,6 +254,7 @@ function rebuildInstances() {
   for (const name of Object.keys(inst)) if (!byKind.has(name) && PROP_GEO.has(name) && !/_(trunk|leaves|lens|lo|far)$|^streetlight$/.test(name)) inst[name].count = 0;
   for (const [kind, list] of byKind) {
     const m = ensure(kind, list.length); if (!m) continue;
+    nearFirst(m, list);
     list.forEach((j, i) => { oj.position.set(j.x, j.y, j.z); oj.rotation.set(0, j.h || 0, 0); oj.scale.setScalar(j.s || 1); oj.updateMatrix(); m.setMatrixAt(i, oj.matrix); });
     m.count = list.length; m.instanceMatrix.needsUpdate = true;
   }
@@ -230,6 +274,7 @@ function rebuildInstances() {
     const tr = ensure(lo ? base + '_trunk_far' : sp + '_trunk', G.length), lv = ensure(lo ? base + '_leaves_lo' : sp + '_leaves', G.length);
     if (!tr || !lv) continue;
     if (lo) { tr.castShadow = false; lv.castShadow = false; }
+    else { nearFirst(lv, G); tr.userData.nearN = lv.userData.nearN; }
     G.forEach((t, i) => {
       const s = t.s * (sp === 'pine' ? 1.0 : sp === 'small' ? 1.1 : 1.05);
       o.rotation.set(0, t.seed * 6.28, 0); o.position.set(t.x, t.y - 0.15, t.z); o.scale.set(s, s * (0.9 + t.seed * 0.25), s); o.updateMatrix();
@@ -242,6 +287,7 @@ function rebuildInstances() {
     tr.count = lv.count = G.length; tr.instanceMatrix.needsUpdate = lv.instanceMatrix.needsUpdate = true; if (lv.instanceColor) lv.instanceColor.needsUpdate = true;
   }
   const L = all.lights.filter((l) => !l.broken), pole = ensure('streetlight', L.length), lamp = ensure('streetlight_lens', L.length), lpool = ensure('lpool', L.length), lstreak = ensure('lstreak', L.length);
+  if (pole) { nearFirst(pole, L); lamp.userData.nearN = pole.userData.nearN; }
   L.forEach((l, i) => {
     o.rotation.set(0, l.h, 0); o.position.set(l.x, l.y, l.z); o.scale.set(1, 1, 1); o.updateMatrix(); pole.setMatrixAt(i, o.matrix); lamp.setMatrixAt(i, o.matrix);
     o.position.set(l.x + Math.sin(l.h) * 2.4, l.y + 0.07, l.z + Math.cos(l.h) * 2.4); o.scale.set(13, 1, 13); o.updateMatrix(); lpool.setMatrixAt(i, o.matrix);
