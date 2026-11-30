@@ -1,10 +1,10 @@
-// Streams Davenport around the player: fetches tile data, builds a tile per frame (no hitches),
+// Streams Davenport around the player: fetches tile data, builds tiles a slice at a time under a per-frame budget,
 // unloads far tiles, and draws a cheap version of the rest of the city out to the horizon.
 import * as THREE from 'three';
 import { makeStreakMesh } from '../carlights.js';
 import { D, TILE, WATER_Y, tiles, fetchTile, isFetching, inRange, tileKey, terrainHeight } from './data.js';
 import { addBoxes, removeBoxes, makeBox } from './collide.js';
-import { buildTile, buildTileLite } from './tile.js';
+import { buildTileSteps, buildTileLiteSteps } from './tile.js';
 import { M, initMaterials, GLOW } from './mats.js';
 import { applyArchetypes } from './areas.js';
 import { proceduralProps } from './propgeo.js';
@@ -327,9 +327,9 @@ function pumpFetch(px, pz) {
     fetchTile(w.tx, w.tz).then(onData).catch((e) => console.warn('tile', w.key, e.message)).finally(() => { fetching--; });
   }
 }
-// Build a tile (full detail or its far LOD) and swap it in for the version that was there, in the same frame.
-function place(key, t, lite) {
-  const old = built.get(key), rec = lite ? buildTileLite(t) : buildTile(t);
+// Swap a finished tile (full detail or its far LOD) in for the version that was there, in the same frame.
+function place(key, t, rec) {
+  const old = built.get(key);
   rec.t = t; t.used = performance.now();
   scene.add(rec.group);
   if (old) dropRec(key, old);
@@ -339,25 +339,51 @@ function place(key, t, lite) {
   instDirty = true;
   for (const fn of listeners.built) fn(t, rec);
 }
+// One tile is built at a time, as a job that runs a slice per frame (tile.js buildTileSteps yields every ~1 ms), so a
+// 10-25 ms tile never lands in one frame. deadline = Infinity runs it to the end (preload).
+let job = null;
+function runJob(deadline) {
+  for (;;) {
+    const r = job.gen.next();
+    if (r.done) { const j = job; job = null; place(j.key, j.t, r.value); return; }
+    if (performance.now() >= deadline) return;
+  }
+}
+function startJob(key, t, lite, deadline) {
+  job = { key, t, lite, gen: lite ? buildTileLiteSteps(t) : buildTileSteps(t) };
+  runJob(deadline);
+}
+// a job the player has left behind (or that the tile no longer needs) is dropped; its shop names go back to the atlas
+function jobStale(px, pz) {
+  const d2 = dist2(job.t.tx, job.t.tz, px, pz), have = built.get(job.key);
+  if (d2 > (R + 160) ** 2) return true;
+  if (!have) return false;
+  return job.lite ? have.lite || d2 < (RD + 90) ** 2 : !have.lite;
+}
+function dropJob() { if (!job.lite) releaseNames(job.key); job = null; }
 function dropRec(key, rec) {
   scene.remove(rec.group);
   rec.group.traverse((m) => { if (m.geometry) m.geometry.dispose(); });
   removeBoxes(key + '#d'); if (!rec.lite) releaseNames(key);
   for (const fn of listeners.unloaded) fn(rec.t, rec);
 }
-function buildOne(px, pz) {
+function buildOne(px, pz, deadline = Infinity) {
+  if (job) {
+    if (jobStale(px, pz)) dropJob();
+    else { runJob(deadline); return true; }
+  }
   for (const w of wantData(px, pz, R)) {
     if (!D.tileSet.has(w.key)) continue;
     const lite = w.d2 > RD * RD, have = built.get(w.key);
     if (have && (lite || !have.lite)) continue; // a full tile stays full until it's well past RD (below)
     const t = tiles.get(w.key);
     if (!t || !neighboursReady(w.tx, w.tz)) continue;
-    place(w.key, t, lite);
+    startJob(w.key, t, lite, deadline);
     return true;
   }
   // full tiles left behind go back to their far LOD (hysteresis: 90 m), so a drive doesn't pile up draw calls
   const lim = (RD + 90) ** 2;
-  for (const [key, rec] of built) { const d2 = dist2(rec.t.tx, rec.t.tz, px, pz); if (!rec.lite && d2 > lim && d2 < R * R) { place(key, rec.t, true); return true; } }
+  for (const [key, rec] of built) { const d2 = dist2(rec.t.tx, rec.t.tz, px, pz); if (!rec.lite && d2 > lim && d2 < R * R) { startJob(key, rec.t, true, deadline); return true; } }
   return false;
 }
 function unloadFar(px, pz) {
@@ -379,11 +405,11 @@ function solidRadius(px, pz) {
   for (const w of wantData(px, pz, R)) if (D.tileSet.has(w.key) && !built.has(w.key)) { r = Math.min(r, Math.sqrt(w.d2) - TILE * 0.72); }
   return Math.max(0, r - 30);
 }
-let frameBudget = 7, nameT = 0;
+let frameBudget = 4, nameT = 0;
 export function updateStream(px, pz, dt) {
   pumpFetch(px, pz);
-  const t0 = performance.now();
-  while (performance.now() - t0 < frameBudget) if (!buildOne(px, pz)) break;
+  const end = performance.now() + frameBudget;
+  while (performance.now() < end) if (!buildOne(px, pz, end)) break;
   unloadFar(px, pz);
   WIND.value += dt;
   // night life on houses and lit signs follow the town's night lighting (daynight.js drives M.signs)

@@ -21,7 +21,7 @@ const MORE = { farm: 0x8e9a5a, meadow: 0x93ad62, orchard: 0x6f9c4a, golf: 0x6cb5
 for (const [k, v] of Object.entries(MORE)) if (C[k] != null) GROUND[C[k]] = v;
 const GROUND_LIN = Array.from(GROUND, (h) => lin(h ?? 0x84a85c));
 
-function buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights on the tile edges, so no cracks)
+function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights on the tile edges, so no cracks)
   const S = TILE / step + 1, cs = step / 4;
   const hgt = new Float32Array(S * S);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) hgt[j * S + i] = terrainHeight(t.ox + i * step, t.oz + j * step);
@@ -30,6 +30,7 @@ function buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights 
   const urban = coreAt(t.ox + 100, t.oz + 100);
   const URBAN = lin(0x8f8b83);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    if (i === 0 && j % 12 === 11) yield;
     const x = t.ox + i * step, z = t.oz + j * step, y = hgt[j * S + i];
     const hx = terrainHeight(x + 2, z) - terrainHeight(x - 2, z), hz = terrainHeight(x, z + 2) - terrainHeight(x, z - 2);
     const nl = Math.hypot(hx, 4, hz);
@@ -224,7 +225,7 @@ function bridgeSlab(B, e, d, k, fa, fb, span, oL, oR, t, solid, runs) {
     obox(B, c[0], c[2], -hz, hx, w / 2 - 0.6, 0.95, c[3] - 1.2, c[3], PIER, PLAIN, 4, true); // cap beam under the slab
   }
 }
-function buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, deckB = null, pierSolid = null) { // lite: no paint (far LOD)
+function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, deckB = null, pierSolid = null) { // lite: no paint (far LOD)
   const WHITE = lin(0xeeeeea), YELLOW = lin(0xe8b923), CURB = lin(0xbdb8ae), WALKC = lin(0xc9c5bd), BRICKW = lin(0x9a5a48), GRASS = lin(0x80a359);
   const C3 = [CURB, WALKC, BRICKW, GRASS, walkB, groundB];
   const deckY = (e, s, x, z) => (e.bridge ? pointOnEdge(e, s).y : terrainHeight(x, z));
@@ -244,7 +245,9 @@ function buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, deck
     triFlat(markB, [bx - hz * 0.45, bz + hx * 0.45], [bx + hz * 0.45, bz - hx * 0.45], [bx + hx * 1.1, bz + hz * 1.1], y, WHITE);
   };
   const runs = new Map(); // parapet collision runs (bridgeSlab)
+  let nY = 0;
   for (const id of t.e) {
+    if ((++nY & 3) === 0) yield;
     const e = G.edges[id]; if (!e || (e.flags & 1)) continue;
     const d = denseOf(e), hw = e.width / 2, L = roadLook(e, t), RB = BIG.has(e.cls) ? roadB : roadLoB;
     const rc = lin(surfCol(e, L)), v = 0.94 + hash(id) * 0.1, rcol = [rc[0] * v, rc[1] * v, rc[2] * v];
@@ -331,6 +334,7 @@ function buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, deck
   };
   const nodes = new Set(); for (const id of t.e) { const e = G.edges[id]; if (e) { nodes.add(e.a); nodes.add(e.b); } }
   for (const k of nodes) {
+    if ((++nY & 7) === 0) yield;
     const x = N.x[k], z = N.z[k];
     if (!inTile(t, x, z)) continue;
     const J = junction(k); if (!J) continue;
@@ -441,12 +445,12 @@ const TRIM = lin(0xf2efe8), CONCRETE = lin(0x9d9a93), WOOD = lin(0x8a7560), GDOO
 const LANDMARK = /Figge|Conservatory|River Center|Union Station|Freight House|Adler|Blackhawk|Kahl|Putnam/;
 const PADROAD = new Set(['primary', 'secondary', 'tertiary', 'trunk']);
 
-function buildBuildings(t, B, boxes, foot, SB, GB, junk, X) {
+function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: yields every few buildings (stream.js spreads a tile over frames)
   const { glowB, litB, namesB, newK, bigBoxes, yards, dealers, has } = X;
   // every footprint up front (yard props must not land inside a neighbour's house)
   const fps = t.b.map((rec) => { const rel = rec[0], p = new Float32Array(rel.length); let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < rel.length; i += 2) { p[i] = rel[i] + t.ox; p[i + 1] = rel[i + 1] + t.oz; a = Math.min(a, p[i]); b = Math.max(b, p[i]); c = Math.min(c, p[i + 1]); d = Math.max(d, p[i + 1]); } return { p, a, b, c, d }; });
   const occupied = (x, z, r) => fps.some((f) => x > f.a - r && x < f.b + r && z > f.c - r && z < f.d + r && (pointInPoly(x, z, f.p) || pointInPoly(x + r, z, f.p) || pointInPoly(x - r, z, f.p) || pointInPoly(x, z + r, f.p) || pointInPoly(x, z - r, f.p)));
-  t.b.forEach((rec, bi) => {
+  const one = (rec, bi) => {
     const [, baseY, hgt, pitched, style, name, kind = 0] = rec;
     const pts = fps[bi].p, n = pts.length / 2; if (n < 3) return;
     let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += pts[i * 2]; cz += pts[i * 2 + 1]; } cx /= n; cz /= n;
@@ -909,7 +913,8 @@ function buildBuildings(t, B, boxes, foot, SB, GB, junk, X) {
         obox(B, chx, chz, ux, uz, 0.5, 0.4, ry + 0.9, ry + 1.05, lin(0x8c8a86), pl);
       }
     }
-  });
+  };
+  for (let bi = 0; bi < t.b.length; bi++) { one(t.b[bi], bi); if ((bi & 3) === 3) yield; }
 }
 
 // A gas-station / drive-thru canopy: a slab with a coloured fascia on a row of columns, lit underneath at night.
@@ -958,8 +963,10 @@ function streetLights(t, junk, mapped) {
 }
 
 // ---------- street furniture along the sidewalks (deterministic per edge; kinds the map has are skipped) ----------
-function streetProps(t, junk, boxes, has) {
+function* streetProps(t, junk, boxes, has) {
+  let nY = 0;
   for (const id of t.e) {
+    if ((++nY & 3) === 0) yield;
     const e = G.edges[id]; if (!e) continue;
     const L = roadLook(e, t);
     if (!L.sw.length || e.len < 30) continue;
@@ -1049,31 +1056,43 @@ function railDecks(t, B, solid) {
   }
 }
 
+// Run a tile build to the end in one go (preload, or anything that needs the tile right now).
+export function runSteps(gen) { let r; do r = gen.next(); while (!r.done); return r.value; }
+export const buildTile = (t) => runSteps(buildTileSteps(t));
+export const buildTileLite = (t) => runSteps(buildTileLiteSteps(t));
 // Build everything for a tile. Returns {group, boxes, trees, lights, foot, junk}.
-export function buildTile(t) {
+// A generator: it yields between steps of about a millisecond or two, so stream.js can spread one tile over several
+// frames (a whole tile is 10-25 ms). Nothing it touches is shown or registered until it returns.
+export function* buildTileSteps(t) {
   applyArchetypes(t); // normally done when the data arrived (stream.js onData); this is the safety net
   const group = new THREE.Group();
   const add = (geo, mat, shadow, recv = true) => { if (!geo) return; const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = recv; m.matrixAutoUpdate = false; group.add(m); };
   // one buffer per material: grass parkways join the terrain, poles / posts / pylons / silos join the buildings
   // (plain atlas cell), and every text panel shares one material (lit ones flagged per vertex)
-  const groundB = new Buf(); buildTerrain(t, groundB);
+  const groundB = new Buf(); yield* buildTerrain(t, groundB);
+  yield;
   const roadB = new Buf(), roadLoB = new Buf(), lotB = new Buf(), walkB = new Buf(), markB = new Buf();
   const bB = new Buf(true), sB = new Buf(), gB = new Buf(), glowB = new Buf(true), namesB = new Buf(true), cropB = new Buf();
   const litB = namesB, solidB = bB;
   // boxes: the old per-prop boxes (not registered; stream.js makes walls from the data). solid: new things that block
   // (utility poles, walls, billboards, silos, towers, sheds, pylons), registered by stream.js with the tile
   const boxes = [], solid = [], foot = [], junk = [], trees = [], wires = [], newK = [], bigBoxes = [], yards = [], dealers = [], posts = [];
-  const deckB = new Buf(); buildRoads(t, roadB, roadLoB, walkB, markB, groundB, false, deckB, solid);
+  const deckB = new Buf(); yield* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, false, deckB, solid);
+  yield;
   const lightsMapped = [];
   const has = dataPoints(t, junk, lightsMapped, solid, solidB, namesB, trees, posts);
   Object.assign(has, dataLines(t, junk, solid, solidB, lotB));
-  buildBuildings(t, bB, boxes, foot, sB, gB, junk, { glowB, litB, namesB, solidB, lotB, newK, bigBoxes, yards, dealers, has, solid, posts });
+  yield;
+  yield* buildBuildings(t, bB, boxes, foot, sB, gB, junk, { glowB, litB, namesB, solidB, lotB, newK, bigBoxes, yards, dealers, has, solid, posts });
   const lights = [...lightsMapped, ...streetLights(t, junk, lightsMapped)];
   parkingDetail(t, markB, lights, junk, bigBoxes, dealers);
+  yield;
   streetSigns(t, namesB, solidB, boxes, posts);
   regionPlaces(t, { junk, lights, trees, posts, solid, SB: solidB, NB: namesB, walkB, groundB, lotB, markB });
+  yield;
   powerLines(t, junk, wires, solid);
   crops(t, cropB, yards);
+  yield;
   if (!t.kAdded) { for (const v of newK) t.k.push(v); t.kAdded = true; } // driveway cars join the parked-car spots (once)
   add(cropB.geometry(), M.crop, false);
   add(groundB.geometry(), M.terrain, false);
@@ -1082,21 +1101,25 @@ export function buildTile(t) {
   add(roadLoB.geometry(), M.roadLo || M.road, false);
   add(roadB.geometry(), M.road, false);
   add(markB.geometry(), M.mark, false);
+  yield;
   railDecks(t, deckB, solid);
   add(deckB.geometry(), M.lod, true);
   add(bB.geometry(), M.building, true);
+  yield;
   add(sB.geometry(), M.signs, false);
   add(gB.geometry(), M.graffiti, false);
   add(glowB.geometry(), M.glow, false, false);
   add(namesB.geometry(), M.names, false);
   if (wires.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); g.computeBoundingSphere(); const w = new THREE.LineSegments(g, M.wire); w.matrixAutoUpdate = false; group.add(w); }
   const rB = new Buf(); buildRail(t, rB); add(rB.geometry(), M.rail, false);
+  yield;
   for (let i = 0; i < t.t.length; i += 4) {
     const x = t.t[i] + t.ox, z = t.t[i + 1] + t.oz;
     trees.push({ x, z, y: terrainHeight(x, z), kind: t.t[i + 2], s: t.t[i + 3] / 10, seed: hash(x * 3.1 + z) });
     boxes.push(makeBox(x, z, 1, 0, 0.22 * t.t[i + 3] / 10, 0.22 * t.t[i + 3] / 10, terrainHeight(x, z) - 1, 6));
   }
-  streetProps(t, junk, boxes, has);
+  yield* streetProps(t, junk, boxes, has);
+  yield;
   validatePlacements(t, junk, lights); // the last word: nothing on a carriageway, in a junction or inside a building
   for (const l of lights) boxes.push(makeBox(l.x, l.z, 1, 0, 0.12, 0.12, l.y - 0.5, 8));
   return { group, boxes, solid, trees, lights, foot, junk, posts };
@@ -1106,15 +1129,17 @@ export function buildTile(t) {
 // Coarser ground, the road surfaces and sidewalks (no paint), and every building as one plain extruded shell (gabled when
 // its archetype has a pitched roof) in one vertex-coloured mesh: about five draw calls a tile. No props, signs or lights.
 const LOD_WALL = { brick: 0xa8705c, brick2: 0x9a5a48, brick3: 0xb58a6e, stone: 0xcdbf9f, siding: 0xd8d4c8, glass: 0x7d97ab, office: 0x8a9aa6, stucco: 0xd9cfbd, metal: 0xa9adb0, store: 0xb59a80, church: 0xb9ab95, ramp: 0x9d9a93, garage: 0xd0ccc0, plain: 0xc8c2b6 };
-export function buildTileLite(t) {
+export function* buildTileLiteSteps(t) {
   applyArchetypes(t);
   const group = new THREE.Group();
   const add = (geo, mat, shadow) => { if (!geo) return; const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); };
   const groundB = new Buf(), roadB = new Buf(), roadLoB = new Buf(), walkB = new Buf(), bB = new Buf();
-  buildTerrain(t, groundB, 8);
-  const deckB = new Buf(); buildRoads(t, roadB, roadLoB, walkB, null, groundB, true, deckB);
+  yield* buildTerrain(t, groundB, 8);
+  yield;
+  const deckB = new Buf(); yield* buildRoads(t, roadB, roadLoB, walkB, null, groundB, true, deckB);
+  yield;
   const foot = [], trees = [], FLAT = lin(0x9a9893);
-  t.b.forEach((rec, bi) => {
+  const one = (rec, bi) => {
     const [rel, baseY, hgt, pitched, style] = rec, a = rec.arch || {}, n = rel.length / 2; if (n < 3 || a.canopy) return;
     const pts = new Float32Array(rel.length); for (let i = 0; i < rel.length; i++) pts[i] = rel[i] + (i % 2 ? t.oz : t.ox);
     foot.push(pts);
@@ -1144,7 +1169,9 @@ export function buildTileLite(t) {
       const idx = contour.map((p) => bB.v(p.x, top, p.y, 0, 1, 0, ...FLAT, 0, 0));
       for (const [ia, ib, ic] of THREE.ShapeUtils.triangulateShape(contour, [])) { const pa = contour[ia], pb = contour[ib], pc = contour[ic], cr = (pb.x - pa.x) * (pc.y - pa.y) - (pb.y - pa.y) * (pc.x - pa.x); if (cr < 0) bB.i.push(idx[ia], idx[ib], idx[ic]); else bB.i.push(idx[ia], idx[ic], idx[ib]); }
     }
-  });
+  };
+  for (let bi = 0; bi < t.b.length; bi++) { one(t.b[bi], bi); if ((bi & 15) === 15) yield; }
+  yield;
   for (let i = 0; i < t.t.length; i += 4) { const x = t.t[i] + t.ox, z = t.t[i + 1] + t.oz; trees.push({ x, z, y: terrainHeight(x, z), kind: t.t[i + 2], s: t.t[i + 3] / 10, seed: hash(x * 3.1 + z) }); }
   add(groundB.geometry(), M.terrain, false);
   add(walkB.geometry(), M.walk, false);
