@@ -5,6 +5,8 @@
 // food carts, road crews, mail carriers, cyclists, people mowing lawns, bar crowds at night and
 // crowds at the ballpark and the bandshell on summer evenings.
 // When trouble starts they run, cower, put their hands up, call the cops, or (some of them) fight back.
+// Online in a group, the group host's crowd is everyone's crowd (ambnet.js): the others show it as 'net' walkers that
+// follow the host's updates (built from the same seed, so they look the same) instead of thinking for themselves.
 import * as THREE from 'three';
 import * as W from './world.js';
 import { G, pointOnEdge, district } from './city/data.js';
@@ -17,10 +19,11 @@ import { sky } from './daynight.js';
 import { turfAt, gangLook, gangById, warnLine, GANGS } from './gangs.js';
 import { moveInfo } from './combat.js';
 import { spotFor } from './cover.js';
+import { withSeed, pedPredict, POSE_KEYS, FL } from './netsync.js';
 
 export const walkers = [];
 export const fleeing = [];
-let scene, ctx = { target: () => null, hitPlayer() {}, shot() {}, vehicles: () => [], allVehicles: () => [], threat: () => null, focus: () => null, quality: () => 'medium', player: () => null };
+let scene, ctx = { target: () => null, targetOf: () => null, hitPlayer() {}, shot() {}, vehicles: () => [], allVehicles: () => [], threat: () => null, focus: () => null, foci: null, spawnOn: () => true, quality: () => 'medium', player: () => null };
 export function setNpcContext(c) { ctx = { ...ctx, ...c }; }
 const pickW = (list) => { let t = 0; for (const [, w] of list) t += w; let x = Math.random() * t; for (const [v, w] of list) { x -= w; if (x <= 0) return v; } return list[0][0]; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -146,10 +149,18 @@ function hidden(x, z, cam) {
 let groups = []; // {props: [Object3D], members: [walker], x, z}
 // fields set later, declared up front as undefined (reads are unchanged): a walker that grows new fields one by one
 // takes on a new hidden class each time, which kept updateWalkers deoptimizing back to slow baseline code
-const W_LATE = Object.fromEntries(('modeT watch enemy cd s link leaveNow goal freezeT fleeSp fh wary spd pending limp heldUp giveUp gang fz fx fpose ' +
+const W_LATE = Object.fromEntries(('seed nid owner net np ns shots foeUid predDead ragAt modeT watch enemy cd s link leaveNow goal freezeT fleeSp fh wary spd pending limp heldUp giveUp gang fz fx fpose ' +
   'farCol dir coverAt carT warnT wait up texting stagger shoveT runT runH popT onRoad look fixed ducked covT cov commentCd clutch chain burnT ' +
   'bumpCd bubble animDt animPh warned skate side scripted script saidAt pose mv e dog chatty cane call aimT').split(' ').map((k) => [k, undefined]));
-function newWalker(role, x, z, h, grp) {
+// seed: everything random about them (look, props, dog, temper, pace) comes from it, so another player's screen can
+// build the very same person from the seed alone (ambnet.js)
+const newSeed = () => (Math.random() * 2147483647) | 0;
+function newWalker(role, x, z, h, grp, seed = newSeed()) {
+  const w = withSeed(seed, () => buildWalker(role, x, z, h, grp));
+  w.seed = seed;
+  return w;
+}
+function buildWalker(role, x, z, h, grp) {
   const ch = makeCharacter(lookFor(role));
   if (role.startsWith('gang:') || role === 'crook') ch.style = 'gang'; else if (role === 'elderly') ch.style = 'old'; // walk styles (people/pose.js)
   scene.add(ch.g);
@@ -191,15 +202,18 @@ function spawnOne(focus, cam, R, hour) {
       }
       return 1;
     }
-    return spawnScene(role, q.e, s, side, p);
+    const seed = newSeed();
+    return withSeed(seed, () => spawnScene(role, q.e, s, side, p, seed));
   }
   return 0;
 }
 // small set pieces: bus stops, buskers, carts, road crews, chatting groups, lawn mowing
-function spawnScene(role, e, s, side, p) {
+// (run with a seeded Math.random: desc lets other players rebuild the same scene, props and people, from the seed)
+let lastGroup = null;
+function spawnScene(role, e, s, side, p, seed = 0) {
   propMats();
   const face = sidePose(e, s, side).h + (side > 0 ? -Math.PI / 2 : Math.PI / 2); // facing the street
-  const grp = { props: [], members: [], x: p.x, z: p.z };
+  const grp = { props: [], members: [], x: p.x, z: p.z, desc: { role, eid: e.id, s, side, seed } };
   const add = (r, dx, dz, h, fixed) => { const x = p.x + dx, z = p.z + dz; const w = newWalker(r, x, z, h, grp); w.mode = 'fixed'; w.fixed = { x, z, h, ...fixed }; grp.members.push(w); return w; };
   const fx = Math.sin(face), fz = Math.cos(face), ax = Math.cos(face), az = -Math.sin(face); // forward / along the kerb
   if (role === 'busstop') {
@@ -282,7 +296,7 @@ function spawnScene(role, e, s, side, p) {
     const w = add('walk', -fx * 6, -fz * 6, face, { pose: 'mow' }); holdProps.mower(w.ch);
     w.mow = { x: lx, z: lz, ax, az, t: Math.random() * 10 };
   } else return 0;
-  groups.push(grp);
+  groups.push(grp); lastGroup = grp;
   return grp.members.length;
 }
 // crowds at the ballpark / bandshell on summer evenings, and outside bars at night
@@ -345,7 +359,7 @@ function removeGroup(g) { for (const m of g.members) if (walkers.includes(m)) re
 // Something scary happened at (x, z). kind: 'gunfire' | 'attack' | 'explosion'
 export function scare(x, z, radius, kind = 'gunfire') {
   for (const w of walkers) {
-    if (w.dead || w.mode === 'gone' || w.mode === 'hostile') continue;
+    if (w.dead || w.mode === 'gone' || w.mode === 'hostile' || w.mode === 'net') continue;
     const d = Math.hypot(w.x - x, w.z - z);
     if (d > radius) continue;
     if (w.temper === 'gunman' && d < 30 && kind !== 'explosion' && Math.random() < 0.5) { goHostile(w, 'gun'); continue; }
@@ -390,7 +404,7 @@ function startFlee(w, x, z, short) {
 const CALM = new Set(['walk', 'link', 'fixed', 'watch', 'enter', 'tocar']);
 // A witness phoning the cops (wanted.js): backs away from (x, z) at a brisk walk, phone to the ear, for the length of the call.
 export function witnessFlee(w, x, z) {
-  if (w.dead || w.ch.rag) return;
+  if (w.dead || w.ch.rag || w.mode === 'net') return;
   w.pending = null;
   if (w.mode === 'cower' || w.mode === 'flee') return; // already getting away: just dials as well
   if (Math.random() < 0.5) say(w, pick(['I\'m calling the cops!', 'Police! Hurry!', 'Hello, 911?', 'Oh my god... 911!']), 2.6);
@@ -416,15 +430,16 @@ function goHostile(w, kind, join = true) {
   if (!join) return;
   // their friends (and the odd hothead nearby) pile in
   for (const n of walkers) {
-    if (n === w || n.dead || n.mode === 'hostile' || n.gang !== w.gang) continue;
+    if (n === w || n.dead || n.mode === 'hostile' || n.mode === 'net' || n.gang !== w.gang) continue;
     const d = Math.hypot(n.x - w.x, n.z - w.z);
     if ((n.grp && n.grp === w.grp) || (w.gang && d < 30) || (n.temper === 'brawler' && d < 14 && Math.random() < 0.35)) {
-      n.enemy = w.enemy; setTimeout(() => { if (!n.dead && CALM.has(n.mode)) { say(n, line('fight')); goHostile(n, n.temper === 'gunman' || (w.gang && Math.random() < 0.15) ? 'gun' : 'melee', false); } }, 300 + Math.random() * 900);
+      n.enemy = w.enemy; n.foeUid = w.foeUid; setTimeout(() => { if (!n.dead && CALM.has(n.mode)) { say(n, line('fight')); goHostile(n, n.temper === 'gunman' || (w.gang && Math.random() < 0.15) ? 'gun' : 'melee', false); } }, 300 + Math.random() * 900);
     }
   }
 }
 // Physical hit: dead bodies flop, the living get knocked down and then get up and react.
 export function knock(w, vel, dead) {
+  if (w.mode === 'net') return false;
   const r = ragdoll(w.ch, vel, dead ? { dead: true } : {
     getUp: 1.8 + Math.random(),
     onUp: (p, h) => {
@@ -436,10 +451,10 @@ export function knock(w, vel, dead) {
   });
   return !!r;
 }
-export function flinch(w) { w.ch.flinch = 1; say(w, line('hurt'), 1.2); interrupt(w); }
+export function flinch(w) { if (w.mode === 'net') return; w.ch.flinch = 1; say(w, line('hurt'), 1.2); interrupt(w); }
 // The player hurt this person without killing them.
 export function provoke(w) {
-  if (w.dead) return;
+  if (w.dead || w.mode === 'net') return;
   if (w.temper !== 'normal') say(w, line('fight'));
   if (w.gang) goHostile(w, w.temper === 'gunman' ? 'gun' : 'melee');
   else if (w.temper === 'brawler') goHostile(w, 'melee');
@@ -471,7 +486,13 @@ function farMeshes() {
 export function initWalkers(s) { scene = s; farMeshes(); }
 
 // ---------- per frame ----------
-let spawnT = 0;
+let spawnT = 0, spawnI = 0, netCount = 0;
+// how many separate places the foci make (players bunched together share one crowd: no more people than for one)
+function clusters(F, R) {
+  let n = 0;
+  for (let i = 0; i < F.length; i++) { let lone = true; for (let j = 0; j < i; j++) if (Math.hypot(F[i].x - F[j].x, F[i].z - F[j].z) < R * 1.5) { lone = false; break; } if (lone) n++; }
+  return Math.min(3, Math.max(1, n));
+}
 const freeModes = new Set(['flee', 'cower', 'hostile', 'gone', 'surrender']);
 // cam: {x, z, fx, fz} (position + flat look direction)
 export function updateWalkers(dt, tSec, nowMs, cam) {
@@ -483,13 +504,26 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
     spawnT -= dt;
     if (spawnT <= 0) {
       spawnT = 0.2;
-      if (walkers.length < want) spawnOne(focus, cam, R, hour);
-      manageCrowds(focus, hour, 0.2);
-      for (const g of [...groups]) if (Math.hypot(g.x - focus.x, g.z - focus.z) > R + 90 && hidden(g.x, g.z, cam)) removeGroup(g);
+      // foci: where people are wanted (just us, or for a group host every player in the group, each with their own
+      // view so people still appear out of sight). spawnOn: false while we follow the group host's crowd instead.
+      const F = ctx.foci ? ctx.foci() : [focus];
+      for (const f of F) if (!f.cam) f.cam = f === F[0] ? cam : null;
+      const near = (x, z) => { let d = Infinity; for (const f of F) d = Math.min(d, Math.hypot(x - f.x, z - f.z)); return d; };
+      const unseen = (x, z) => F.every((f) => hidden(x, z, f.cam));
+      const own = walkers.length - netCount, spawning = ctx.spawnOn();
+      if (spawning) {
+        const f = F[spawnI++ % F.length];
+        if (own < want * clusters(F, R)) spawnOne(f, f.cam, R, hour);
+        manageCrowds(f, hour, 0.2);
+      }
+      // following the group host's crowd: our own calm leftovers go as soon as nobody in the group can see them
+      // (the host's people are here already; keeping both would double the crowd)
+      for (const g of [...groups]) if (!g.net && ((near(g.x, g.z) > R + 90 || !spawning) && unseen(g.x, g.z))) removeGroup(g);
       for (const w of [...walkers]) {
-        if (w.grp || w.mode === 'script') continue;
-        const d = Math.hypot(w.x - focus.x, w.z - focus.z);
-        if ((d > R + 40 && hidden(w.x, w.z, cam)) || d > R + 160 || (w.mode === 'gone' && w.modeT <= 0) || (w.dead && nowMs - w.dead.t > 90000 && hidden(w.x, w.z, cam))) removeWalker(w);
+        if (w.grp || w.mode === 'script' || w.mode === 'net') continue;
+        const d = near(w.x, w.z);
+        if ((d > R + 40 && unseen(w.x, w.z)) || d > R + 160 || (w.mode === 'gone' && w.modeT <= 0) || (w.dead && nowMs - w.dead.t > 90000 && unseen(w.x, w.z))) removeWalker(w);
+        else if (!spawning && !w.dead && !w.call && !w.jacked && (w.mode === 'walk' || w.mode === 'link') && unseen(w.x, w.z)) removeWalker(w);
       }
     }
   }
@@ -497,6 +531,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
   farN = 0; animFrame++;
   for (const w of walkers) {
     let speed = 0, pose = {};
+    if (w.mode === 'net') { netStep(w, dt, cam, nearR, nowMs, tSec); continue; }
     if (w.ch.rag) {
       const p = ragPos(w.ch); w.x = p.x; w.z = p.z; w.y = W.groundHeight(p.x, p.z);
       if (w.dead) { w.dead.x = p.x; w.dead.z = p.z; }
@@ -525,10 +560,11 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         if (!w.coverAt) { w.h += angDiff(w.h, Math.atan2(w.fx - w.x, w.fz - w.z) + Math.PI) * Math.min(1, dt * 5); pose = { cower: true }; }
         if (w.modeT <= 0) startFlee(w, w.fx, w.fz);
       } else if (w.mode === 'hostile') {
-        hostileStep(w, dt, target);
+        const tg = w.foeUid ? ctx.targetOf(w.foeUid) : target; // (provoked by another player in the group: goes after them)
+        hostileStep(w, dt, tg);
         speed = w.spd || 0;
         pose = w.fpose || { aim: true, weapon: 'gun' };
-        const foe = w.enemy || target;
+        const foe = w.enemy || tg;
         if (w.modeT <= 0 || !foe || foe.dead || Math.hypot(foe.x - w.x, foe.z - w.z) > 70) { if (w.gang) { w.mode = 'gone'; w.modeT = 30; calmDown(w); } else startFlee(w, foe ? foe.x : w.x, foe ? foe.z : w.z); }
       } else if (w.mode === 'surrender') {
         if (th) w.h += angDiff(w.h, Math.atan2(th.x - w.x, th.z - w.z)) * Math.min(1, dt * 6);
@@ -712,6 +748,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
 let farN = 0, animFrame = 0, animSeq = 0;
 // one person on screen: full body up close, an instanced stand-in farther away
 function drawWalker(w, cam, speed, pose, dt, nearR) {
+    w.np = pose; w.ns = speed; // (what ambnet.js sends: the pose they're in)
     // far away: a simple instanced figure instead of the full body
     const dcam = cam ? Math.hypot(w.x - cam.x, w.z - cam.z) : 0;
     const far = dcam > nearR && !w.dead;
@@ -809,6 +846,7 @@ const NPC_COMBOS = { fists: [['jab', 'cross'], ['jab', 'cross', 'hook'], ['hook'
 const TELE = 1.9;
 const swingingAt = new Map(); // target (a walker, or PLAYER) -> { f, at }: whose turn it is to throw at them
 const PLAYER = {}; // (ctx.target() makes a fresh object every frame)
+const foeKeys = new Map(), foeKey = (uid) => { let k = foeKeys.get(uid); if (!k) foeKeys.set(uid, (k = {})); return k; }; // the same for other players
 const guard = (f) => (f.bat ? { melee: { n: 'swingR', k: 0 }, weapon: 'bat' } : { melee: { n: 'jab', k: 0 }, weapon: 'none' });
 function hasTurn(t, f) {
   const h = swingingAt.get(t);
@@ -861,12 +899,13 @@ function brawl(f, dt, t, hurt) {
   // between swings: keep fighting distance, circle, wait for a turn
   f.h += angDiff(f.h, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
   const reach = style === 'bat' ? 1.8 : 1.15;
-  const mine = f.cd <= 0 && !t.inVeh && hasTurn(t.ch ? t : PLAYER, f);
+  const tk = t.ch ? t : t.uid ? foeKey(t.uid) : PLAYER;
+  const mine = f.cd <= 0 && !t.inVeh && hasTurn(tk, f);
   let mx = 0, mz = 0, sp = 1.7;
   if (f.backT > 0) { f.backT -= dt; mx = -ux; mz = -uz; sp = 2.2; } // a step back after a combo
   else if (mine && d > reach) { mx = ux; mz = uz; sp = d > 4 ? 5.5 : 3.2; } // close in
   else if (mine) { // throw
-    swingingAt.set(t.ch ? t : PLAYER, { f, at: performance.now() });
+    swingingAt.set(tk, { f, at: performance.now() });
     f.chain = pick(NPC_COMBOS[style]).slice();
     f.mv = { n: f.chain.shift(), t: 0, done: false };
     return { spd: 0, pose: pose({ n: f.mv.n, k: 0 }) };
@@ -963,7 +1002,7 @@ export function spawnJacked(x, z, h, react, o = {}) {
 export function cartNear(x, z, r) { for (const g of groups) if (g.cart && Math.hypot(g.cart.x - x, g.cart.z - z) < r) return g.cart; return null; }
 // Paramedics got here in time: back on their feet (and very keen to leave).
 export function revive(w) {
-  if (!walkers.includes(w)) return false;
+  if (!walkers.includes(w) || w.mode === 'net') return false;
   w.dead = null; w.hp = 40;
   if (w.ch.rag) standUp(w.ch); else { w.ch.getUp = w.ch.getUpDur = 1.25; w.ch.getUpFace = false; } // get up off the ground
   if (w.grp) { w.mode = 'gone'; w.modeT = 25; } else calmDown(w);
@@ -1018,3 +1057,85 @@ export function addScripted(role, x, z, h, look) {
 }
 export function dropScripted(w) { if (walkers.includes(w)) removeWalker(w); }
 export function freeScripted(w, fromX, fromZ) { if (w.mode === 'script') startFlee(w, fromX, fromZ); }
+
+// ---------- other players' people (ambnet.js) ----------
+export const groupsList = () => groups;
+// someone another player simulates: the same person from their seed, moved by their updates (w.net)
+export function addMirror(role, seed, x, z, h, extra) {
+  const w = newWalker(role, x, z, h, null, seed);
+  if (role.startsWith('gang:')) { w.gang = role.slice(5); const g = gangById(w.gang); if (g) w.farCol = parseInt(g.color.slice(1), 16); }
+  if (extra.includes('s')) { withSeed(seed + 1, () => addBoard(w.ch)); w.skate = true; }
+  w.mode = 'net'; w.net = null; netCount++;
+  return w;
+}
+// a street scene another player spawned: rebuilt here from its seed (props and people); its people follow theirs
+export function mirrorScene(d) {
+  const e = G.edges[d.eid];
+  if (!e || !(d.s >= 0)) return null;
+  lastGroup = null;
+  const n = withSeed(d.seed, () => spawnScene(d.role, e, d.s, d.side, sidePose(e, d.s, d.side), d.seed));
+  if (!n || !lastGroup) return null;
+  const g = lastGroup; g.net = true;
+  for (const m of g.members) { m.mode = 'net'; m.net = null; netCount++; }
+  return g;
+}
+export function dropMirror(w) { if (walkers.includes(w)) { if (w.mode === 'net') netCount--; removeWalker(w); } }
+export function dropMirrorGroup(g) { for (const m of g.members) if (walkers.includes(m) && m.mode === 'net') netCount--; removeGroup(g); }
+// the player who ran them left: they're ours now (walk on from the nearest sidewalk)
+export function adoptMirror(w) {
+  if (w.mode !== 'net') return;
+  netCount--; w.owner = null; w.nid = null; w.net = null;
+  if (w.grp) { w.grp.net = false; }
+  if (w.dead || w.ch.rag) { w.mode = 'gone'; w.modeT = 30; return; }
+  calmDown(w);
+}
+const poseCache = new Map();
+function poseOf(bits, flags, tSec) {
+  if (flags & FL.swing) return { melee: { n: 'jab', k: (tSec * 1.4) % 1 }, weapon: flags & FL.bat ? 'bat' : 'none' };
+  const key = bits * 64 + (flags & (FL.gun | FL.bat));
+  let p = poseCache.get(key);
+  if (!p) {
+    p = {};
+    for (let i = 0; i < POSE_KEYS.length; i++) if (bits & (1 << i)) p[POSE_KEYS[i]] = true;
+    if (flags & FL.gun) p.weapon = 'gun'; else if (flags & FL.bat) p.weapon = 'bat';
+    poseCache.set(key, p);
+  }
+  return p;
+}
+// one frame of someone else's person: where they'll be by now (their last update carried on at its velocity), falls
+// and deaths as ragdolls here, getting back up when they do
+function netStep(w, dt, cam, nearR, nowMs, tSec) {
+  const N = w.net, now = performance.now();
+  if (!N) { // a scene member whose own update hasn't come in yet: as the scene placed them
+    const f = w.fixed;
+    if (f) { w.y = W.groundHeight(w.x, w.z); drawWalker(w, cam, 0, { sit: f.pose === 'sit', chat: f.pose === 'chat' || f.pose === 'play', phone: f.pose === 'phone', lean: f.pose === 'lean', smoke: f.pose === 'lean' || f.pose === 'smoke' }, dt, nearR); }
+    else w.ch.g.visible = false;
+    return;
+  }
+  const dead = !!(N.flags & FL.dead), down = !!(N.flags & FL.down);
+  if (N.flags & FL.gone && !dead) { w.ch.g.visible = false; if (w.dog) w.dog.g.visible = false; return; }
+  if ((dead || down) && !w.ch.rag) { ragdoll(w.ch, { x: N.vx * 0.8, y: 1.6, z: N.vz * 0.8 }, dead ? { dead: true } : { getUp: 1e9 }); w.ragAt = now; }
+  if (dead && !w.dead) { w.dead = { x: w.x, z: w.z, h: w.h, t: nowMs }; if (w.ch.rag) w.ch.rag.dead = true; }
+  // up again (or never went down: our own guess from a hit we landed was wrong), once their word is newer than our fall
+  if (!dead && !down && w.ch.rag && N.at > (w.ragAt || 0) + 400) { standUp(w.ch); if (w.dead) { w.dead = null; w.hp = 40; w.predDead = false; } }
+  if (w.ch.rag) {
+    const p = ragPos(w.ch); w.x = p.x; w.z = p.z; w.y = W.groundHeight(p.x, p.z);
+    if (w.dead) { w.dead.x = p.x; w.dead.z = p.z; }
+    w.ch.g.visible = true; if (w.dog) w.dog.g.visible = false;
+    return;
+  }
+  if (dead) { w.x = w.dead.x; w.z = w.dead.z; }
+  else {
+    const age = (now - N.at) / 1000, P = pedPredict(N, age);
+    if (age < 1.5) { w.x += N.vx * dt; w.z += N.vz * dt; }
+    const ex = P.x - w.x, ez = P.z - w.z;
+    if (ex * ex + ez * ez > 64) { w.x = P.x; w.z = P.z; } else { const k = Math.min(1, dt * 4); w.x += ex * k; w.z += ez * k; }
+    w.h += angDiff(w.h, N.h) * Math.min(1, dt * 8);
+  }
+  if (N.shots !== (w.shotsSeen ?? N.shots)) ctx.netShot?.(w);
+  w.shotsSeen = N.shots;
+  const sp = Math.hypot(N.vx, N.vz);
+  const speed = sp < 0.2 ? 0 : sp < 2.6 ? sp * 1.45 : sp + 1;
+  w.y = W.groundHeight(w.x, w.z);
+  drawWalker(w, cam, speed, poseOf(N.pose, N.flags, tSec), dt, nearR);
+}

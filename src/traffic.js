@@ -1,5 +1,6 @@
-// Ambient traffic on the Quad Cities' real road graph (interstates with semis, quiet country roads). Each player simulates their own traffic around
-// them (only cars somebody interacts with get networked). Cars follow lanes with the IDM car-following
+// Ambient traffic on the Quad Cities' real road graph (interstates with semis, quiet country roads). Alone you simulate
+// your own traffic around you; in an online group the group host runs it around every player in the group and the
+// others follow the host's cars (ambnet.js). A car somebody interacts with becomes a normal shared vehicle. Cars follow lanes with the IDM car-following
 // model, obey traffic lights (shared clock, so every player sees the same lights), take turns at
 // all-way stops, respect one-way streets, turn through junctions on smooth curves, change lanes,
 // pass blockages, pull over for sirens and floor it away from gunfire.
@@ -153,22 +154,34 @@ export function bumpTraffic(v) { if (v.ag) { v.ag.speed = 0; v.ag.blockT = Math.
 export function scareTraffic(x, z, r) { for (const v of traffic) if (v.ag && Math.hypot(v.x - x, v.z - z) < r) v.ag.panicT = 10 + Math.random() * 6; }
 
 // obs: [{x, z, r, person, speed}] things to stop for. sirens: [{x, z}] emergency vehicles with sirens on.
+// opts.foci: [{x, z, cam}] where traffic is wanted (default: just focus/cam). A group host passes every player in its
+// group; bunched players share one lot of traffic, players far apart get one each (at most three).
+let spawnI = 0;
 export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
+  const F = opts.foci || [{ x: focus.x, z: focus.z, cam }];
+  const R = opts.radius;
+  let groupsN = 0;
+  for (let i = 0; i < F.length; i++) { let lone = true; for (let j = 0; j < i; j++) if (Math.hypot(F[i].x - F[j].x, F[i].z - F[j].z) < R * 1.5) { lone = false; break; } if (lone) groupsN++; }
+  groupsN = Math.min(3, Math.max(1, groupsN));
   // out in the country the roads are quiet
-  const R = opts.radius, want = district(focus.x, focus.z) === 'rural' ? Math.ceil(opts.count * 0.3) : opts.count;
+  const want = (district(focus.x, focus.z) === 'rural' ? Math.ceil(opts.count * 0.3) : opts.count) * groupsN;
   // spawn / despawn
   spawnT -= dt;
   if (spawnT <= 0) {
     spawnT = 0.25;
-    if (traffic.length < want) trySpawn(focus.x, focus.z, R, cam, opts.night);
+    const f = F[spawnI++ % F.length];
+    if (traffic.length < want) trySpawn(f.x, f.z, R, f.cam, opts.night);
     // police on patrol (they see crimes in front of them)
-    if ((opts.patrols || 0) > traffic.filter((v) => v.patrol).length) trySpawn(focus.x, focus.z, R, cam, opts.night, true);
+    if ((opts.patrols || 0) * groupsN > traffic.filter((v) => v.patrol).length) trySpawn(f.x, f.z, R, f.cam, opts.night, true);
     for (let i = traffic.length - 1; i >= 0; i--) {
       const v = traffic[i];
       if (v.mode !== 'traffic') { traffic.splice(i, 1); v.ag = null; continue; } // knocked loose: now a normal car
-      const d = Math.hypot(v.x - focus.x, v.z - focus.z);
-      let behind = true;
-      if (cam) { const dx = v.x - cam.x, dz = v.z - cam.z; behind = (dx * cam.fx + dz * cam.fz) / (Math.hypot(dx, dz) || 1) < 0.2; }
+      let d = Infinity, behind = true;
+      for (const q of F) {
+        d = Math.min(d, Math.hypot(v.x - q.x, v.z - q.z));
+        const c = q.cam;
+        if (c && behind) { const dx = v.x - c.x, dz = v.z - c.z; behind = (dx * c.fx + dz * c.fz) / (Math.hypot(dx, dz) || 1) < 0.2; }
+      }
       if (d > R + 160 || (d > R + 40 && behind) || traffic.length > want + 4 && d > 150 && behind) { traffic.splice(i, 1); ctx.remove(v); }
     }
   }
@@ -319,8 +332,8 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
 }
 
 // Patrol cars' view cones, for the wanted system.
-export function patrolViewers() {
-  const out = [];
+export function patrolViewers(extra) {
+  const out = extra || [];
   for (const v of traffic) if (v.patrol && v.mode === 'traffic') out.push({ x: v.x, y: v.y + 1.5, z: v.z, h: v.h, heli: false, range: 55, fov: 2.0 });
   return out;
 }

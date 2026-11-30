@@ -28,6 +28,49 @@
         "cops": {
           "$host": { ".write": "auth != null && auth.uid === $host && $room === 'WORLD'" }
         },
+        "cells": {
+          "$cell": {
+            ".validate": "$cell.matches(/^-?[0-9]{1,3}_-?[0-9]{1,3}$/)",
+            "p": {
+              "$uid": {
+                ".write": "auth != null && auth.uid === $uid && $room === 'WORLD'",
+                ".validate": "!newData.child('26').exists()",
+                "$i": { ".validate": "$i.matches(/^[0-9]{1,2}$/) && (newData.isNumber() || (newData.isString() && newData.val().length <= 48))" }
+              }
+            },
+            "v": {
+              "$vid": {
+                ".write": "auth != null && $room === 'WORLD' && $vid.matches(/^[A-Za-z0-9_-]{1,48}$/)",
+                "$f": { ".validate": "$f.matches(/^(x|y|z|h|vx|vz|vy|w|t|l|p|r)$/) && newData.isNumber()" }
+              }
+            },
+            "a": {
+              "$owner": {
+                ".write": "auth != null && auth.uid === $owner && $room === 'WORLD'",
+                "t": { ".validate": "newData.isNumber()" },
+                "p": {
+                  "$id": {
+                    ".validate": "$id.matches(/^[0-9a-z]{1,8}$/)",
+                    "k": { ".validate": "newData.isString() && newData.val().length <= 64" },
+                    "d": { ".validate": "newData.isString() && newData.val().length <= 80" },
+                    "$other": { ".validate": false }
+                  }
+                },
+                "c": {
+                  "$id": {
+                    ".validate": "$id.matches(/^[A-Za-z0-9_-]{1,48}$/)",
+                    "k": { ".validate": "newData.isString() && newData.val().length <= 32" },
+                    "d": { ".validate": "newData.isString() && newData.val().length <= 64" },
+                    "$other": { ".validate": false }
+                  }
+                },
+                "g": { "$id": { ".validate": "$id.matches(/^g[0-9a-z]{1,8}$/) && newData.isString() && newData.val().length <= 64" } },
+                "$other": { ".validate": false }
+              }
+            },
+            "$other": { ".validate": false }
+          }
+        },
         "events": {
           ".indexOn": ["t"],
           "$e": {

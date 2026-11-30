@@ -1,5 +1,6 @@
 // Multiplayer through Firebase Realtime Database. Without a config the game runs solo.
-// One world for everyone: rooms/WORLD/players/{uid}, vehicles/{id}, cops, events/{push}, chat/{push}.
+// One world for everyone: rooms/WORLD/players/{uid}, vehicles/{id}, cops, events/{push}, chat/{push}, and the
+// per-area fast state in cells/{cell} (see netsync.js: who listens to what, and how little gets sent).
 // Player profiles (cash, ammo, garage, last spot...) live in profiles/{uid}, with a localStorage copy.
 import { firebaseConfig } from './firebase-config.js';
 
@@ -7,10 +8,18 @@ const V = '10.12.2';
 export const ROOM = 'WORLD';
 export const net = {
   online: false, connected: false, uid: 'me', offset: 0, room: ROOM, players: {}, admins: {}, error: '',
-  handlers: { player() {}, playerGone() {}, vehicle() {}, vehicleGone() {}, cops() {}, event() {}, chat() {}, world() {}, reconnected() {} },
+  handlers: { player() {}, playerGone() {}, vehicle() {}, vehicleGone() {}, cops() {}, event() {}, chat() {}, world() {}, reconnected() {}, fastVeh() {}, amb() {}, cellsOff() {} },
+  // cells: the fast per-area state is on (false once the database refuses a write there: the rules that allow it
+  // aren't published yet, so everything goes back to the old full-rate players/vehicles writes)
+  cells: true,
   now() { return Date.now() + this.offset; },
 };
 let db, M, roomRef, meRef;
+// full-rate state of players in the cells we listen to: uid -> { s, at (ms, local clock), cell }. It wins over the
+// slow copy in players/{uid}/s, which is kept in slowS to fall back on when they leave our cells.
+const fast = new Map(), slowS = new Map();
+net.fast = fast;
+const mergeFast = (uid, p) => { const f = fast.get(uid); if (p && f && uid !== net.uid) { p.s = f.s; p.sAt = f.at; } };
 // Our own presence record as we last wrote it ({ n, c, a, j, s }). When the socket drops (a tab left in the
 // background long enough, sleep, a network blip) the server runs onDisconnect and deletes players/{uid}. The SDK
 // does not put it back on reconnect, and the rules refuse a lone s write without n, so without this we would stay
@@ -22,6 +31,7 @@ function restorePresence() {
   if (!meRef || !mine.n) return;
   M.onDisconnect(meRef).remove();
   copsCleanup = false; lastCops = ''; // re-armed and re-sent on the next setCops
+  armed.clear(); // the server ran our onDisconnects for the cells too: re-arm them on the next write there
   const rec = { ...mine };
   if (typeof myJ === 'number') rec.j = myJ; else delete rec.j;
   M.set(meRef, rec).catch(quiet('presence restore'));
@@ -74,11 +84,16 @@ export async function joinWorld(name, look) {
   M.onDisconnect(meRef).remove();
   await M.set(meRef, { n: name, c: look, a: '' });
   const pl = M.child(roomRef, 'players');
-  const up = (s) => { const v = s.val(); if (s.key === net.uid && v && typeof v.j === 'number') myJ = v.j; net.players[s.key] = v; net.handlers.player(s.key, v); };
+  const up = (s) => {
+    const v = s.val(); if (s.key === net.uid && v && typeof v.j === 'number') myJ = v.j;
+    if (v && Array.isArray(v.s)) { slowS.set(s.key, v.s); v.sAt = performance.now(); } else slowS.delete(s.key);
+    mergeFast(s.key, v);
+    net.players[s.key] = v; net.handlers.player(s.key, v);
+  };
   M.onChildAdded(pl, up);
   M.onChildChanged(pl, up);
   M.onChildRemoved(pl, (s) => {
-    delete net.players[s.key]; net.handlers.playerGone(s.key);
+    delete net.players[s.key]; slowS.delete(s.key); fast.delete(s.key); net.handlers.playerGone(s.key);
     // only we can delete our record, and we never do: the server ran a stale onDisconnect (the old socket of a
     // connection we already replaced). Put it back.
     if (s.key === net.uid) setTimeout(() => { if (net.connected && !net.players[net.uid]) restorePresence(); }, 500);
@@ -174,6 +189,79 @@ export function sendChat(name, msg) {
   if (!net.online || !roomRef) { net.handlers.chat({ n: name, m: msg }); return; }
   M.push(M.child(roomRef, 'chat'), { n: name, m: msg, u: net.uid, t: M.serverTimestamp() });
 }
+
+// ---------- cells: full-rate state by area (netsync.js) ----------
+const subs = new Map(); // cell -> { offs: [unsubscribe], drop: time to stop listening (ms), owners: Set }
+const armed = new Set(); // paths we've set an onDisconnect remove on
+function cellsFailed(what) {
+  return (e) => {
+    if (denied(e) && net.cells) { net.cells = false; console.warn('cells refused (' + what + '): the new database rules are not published yet, using the old full-rate sync'); net.handlers.cellsOff(); }
+    else quiet(what)(e);
+  };
+}
+function arm(r) { if (!armed.has(r._path)) { armed.add(r._path); M.onDisconnect(r.ref).remove().catch(() => {}); } }
+const cref = (path) => ({ ref: M.child(roomRef, 'cells/' + path), _path: path });
+// Listen to exactly these cells (plus the ones we left in the last few seconds, so a player walking along a cell
+// edge doesn't make us drop and re-download a cell every few steps).
+export function setInterest(keys) {
+  if (!net.online || !roomRef) return;
+  const now = performance.now();
+  for (const k of keys) {
+    const sub = subs.get(k);
+    if (sub) { sub.drop = 0; continue; }
+    const base = M.child(roomRef, 'cells/' + k), owners = new Set(), offs = [];
+    const pRef = M.child(base, 'p'), vRef = M.child(base, 'v'), aRef = M.child(base, 'a');
+    const pUp = (s) => {
+      if (s.key === net.uid) return;
+      const v = s.val(); if (!Array.isArray(v)) return;
+      fast.set(s.key, { s: v, at: performance.now(), cell: k });
+      const p = net.players[s.key]; if (p) { p.s = v; p.sAt = performance.now(); }
+    };
+    const pGone = (s) => { const f = fast.get(s.key); if (f && f.cell === k) dropFastOf(s.key); };
+    offs.push(M.onChildAdded(pRef, pUp), M.onChildChanged(pRef, pUp), M.onChildRemoved(pRef, pGone));
+    const vUp = (s) => { const v = s.val(); if (v && typeof v === 'object') net.handlers.fastVeh(s.key, v, k); };
+    offs.push(M.onChildAdded(vRef, vUp), M.onChildChanged(vRef, vUp));
+    const aUp = (s) => { if (s.key === net.uid) return; owners.add(s.key); net.handlers.amb(k, s.key, s.val()); };
+    offs.push(M.onChildAdded(aRef, aUp), M.onChildChanged(aRef, aUp), M.onChildRemoved(aRef, (s) => { owners.delete(s.key); net.handlers.amb(k, s.key, null); }));
+    subs.set(k, { offs, drop: 0, owners });
+  }
+  for (const [k, sub] of subs) {
+    if (keys.has(k)) continue;
+    if (!sub.drop) { sub.drop = now + 5000; continue; }
+    if (now < sub.drop) continue;
+    for (const off of sub.offs) if (typeof off === 'function') off();
+    for (const [uid, f] of fast) if (f.cell === k) dropFastOf(uid);
+    for (const o of sub.owners) net.handlers.amb(k, o, null);
+    subs.delete(k);
+  }
+}
+export const listening = () => [...subs.keys()];
+function dropFastOf(uid) {
+  fast.delete(uid);
+  const p = net.players[uid];
+  if (p) { const sl = slowS.get(uid); if (sl) { p.s = sl; p.sAt = performance.now(); } }
+}
+// Our full-rate state in cells/{cell}/p/{uid}: the whole array when we arrive in a cell, then just what changed.
+export function writeFast(cell, data, whole) {
+  if (!net.cells || !net.online || !roomRef || !net.connected) return;
+  const r = cref(cell + '/p/' + net.uid); arm(r);
+  (whole ? M.set(r.ref, data) : M.update(r.ref, data)).catch(cellsFailed('state'));
+}
+export function dropFast(cell) { if (net.online && roomRef && net.cells) M.remove(M.child(roomRef, 'cells/' + cell + '/p/' + net.uid)).catch(() => {}); }
+// A car's motion in cells/{cell}/v/{vid} (written by whoever drives or simulates it)
+export function writeVehFast(cell, id, data, whole) {
+  if (!net.cells || !net.online || !roomRef || !net.connected) return;
+  const r = cref(cell + '/v/' + id); arm(r);
+  (whole ? M.set(r.ref, data) : M.update(r.ref, data)).catch(cellsFailed('car'));
+}
+export function dropVehFast(cell, id) { if (net.online && roomRef && net.cells) M.remove(M.child(roomRef, 'cells/' + cell + '/v/' + id)).catch(() => {}); }
+// The people and traffic we simulate for our group, in cells/{cell}/a/{uid} (ambnet.js): one multi-path update per tick
+export function writeAmb(cell, upd) {
+  if (!net.cells || !net.online || !roomRef || !net.connected) return;
+  const r = cref(cell + '/a/' + net.uid); arm(r);
+  M.update(r.ref, upd).catch(cellsFailed('people'));
+}
+export function dropAmb(cell) { if (net.online && roomRef && net.cells) M.remove(M.child(roomRef, 'cells/' + cell + '/a/' + net.uid)).catch(() => {}); }
 
 // ---------- admin ----------
 // The code is checked by the database rules only: adminKeys/{uid} holds your guess, and admins/{uid} = true is
