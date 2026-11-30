@@ -36,7 +36,9 @@ import { planeSpots, planeVisual } from './planes.js';
 import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear } from './breakables.js';
 import * as fx from './fx.js';
 import * as ui from './ui.js';
-import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile } from './net.js';
+import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, setInterest, writeFast, dropFast, writeVehFast, dropVehFast } from './net.js';
+import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
+import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, raySphere, fmtDist } from './util.js';
 import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops } from './wanted.js';
 import * as cj from './carjack.js';
@@ -750,7 +752,9 @@ function tickProfile(dt) {
 // keeps our record alive and marked away (s[23] = 1: others keep showing you, and don't make you run their cops), and
 // coming back starts clean: our record is put back if the server dropped it, timers reset, no backlog replayed.
 let awayTimer = 0, lastState = null;
-const awayState = () => { if (!lastState) return null; const s = lastState.slice(); s[23] = 1; s[4] = 0; return s; };
+const awayState = () => { if (!lastState) return null; const s = lastState.slice(); s[23] = 1; s[4] = 0; awayFast(); return s; };
+// (the full-rate copy in our cell says so too: it wins over the slow one on the screens around us)
+function awayFast() { if (fastSt.cell && net.cells) { writeFast(fastSt.cell, { 4: 0, 23: 1, 24: 0, 25: 0 }, false); fastSt.last = null; } }
 function onHidden() {
   saveNow();
   if (!playing) return;
@@ -765,7 +769,7 @@ function onShown() {
   clearInterval(awayTimer); awayTimer = 0;
   fx.suspendAudio(false);
   last = performance.now(); fpsWarm = 0; fpsAcc = 0; fpsFrames = 0; // no giant first frame, and the fps watcher waits
-  sendT = 0; crowdT = 0; snapRemotes = true;
+  sendT = 0; crowdT = 0; snapRemotes = true; fastSt.last = null; slowAt = 0;
   ensurePresence();
 }
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onHidden(); else onShown(); });
@@ -785,6 +789,11 @@ let pendingCops = null;
 const pendingVeh = new Map();
 net.handlers.cops = (all) => { pendingCops = all; };
 net.handlers.vehicle = (id, rec) => { if (rec) { rec.seen = net.now(); pendingVeh.set(id, rec); } };
+// a car's full-rate motion from a cell we listen to (netsync.js): newest per car, applied once a frame
+const pendingFast = new Map();
+net.handlers.fastVeh = (id, rec) => { if (typeof rec.x === 'number' && typeof rec.z === 'number' && typeof rec.t === 'number') pendingFast.set(id, rec); };
+// the database turned the cells down (rules not published yet): the old way, everything at full rate in players/vehicles
+net.handlers.cellsOff = () => { fastSt.cell = null; fastSt.last = null; for (const v of vehicles) v.fst = null; };
 // Cars other players use far away (the whole map's worth: often 50+) are kept as plain records and only built once
 // you get near; built ones that end up far away go back to being records.
 const farVeh = new Map(), NET_NEAR = 650, NET_FAR = 900;
@@ -799,6 +808,14 @@ function applyNetSnapshots(dt) {
     }
     pendingVeh.clear();
   }
+  if (pendingFast.size) {
+    for (const [id, rec] of pendingFast) {
+      const v = vehById.get(id);
+      if (v) applyMotion(v, rec);
+      else { const fr = farVeh.get(id); if (fr && rec.t > (fr.t || 0)) Object.assign(fr, rec); }
+    }
+    pendingFast.clear();
+  }
   if ((netCullT -= dt) > 0) return;
   netCullT = 1;
   for (const [id, rec] of farVeh) if (Math.hypot(rec.x - cx, rec.z - cz) < NET_NEAR) { farVeh.delete(id); applyVehicle(id, rec); }
@@ -808,7 +825,11 @@ function applyNetSnapshots(dt) {
   }
 }
 function applyVehicle(id, rec) {
+  if (id[0] === 'k') takenSpots.add(id);
   let v = vehById.get(id);
+  // a car that's part of another player's ambient traffic (an NPC drove it off the kerb): ambnet.js shows it with the
+  // rest of their traffic if we're in their group; it isn't anybody's to take over until someone touches it
+  if (rec && rec.o && rec.o !== net.uid && !rec.d && (!v || v.mode !== 'free' || v.amb)) return;
   if (!v && rec && Number.isInteger(rec.ti) && rec.ti >= 0 && rec.ti < V_COUNT) {
     // a car another player is using that we haven't seen yet
     v = makeVehicle(id, rec.ti, typeof rec.c === 'number' ? rec.c : 0xffffff, { x: +rec.x || 0, z: +rec.z || 0, h: +rec.h || 0 });
@@ -824,7 +845,8 @@ function applyVehicle(id, rec) {
   if (v.localSim && !rec.d) return; // echo of our own sliding writes
   if (v.mode === 'traffic' || v.mode === 'parked') { v.x = rec.x; v.z = rec.z; v.h = rec.h; }
   v.mode = 'free'; v.localSim = false;
-  v.tgt = netTarget(rec);
+  if (rec.d !== net.uid) v.fst = null; // someone else writes its motion now
+  const nt = netTarget(rec); if (!(v.tgt && v.tgt.t > nt.t)) v.tgt = nt; // (a newer full-rate update may already be in)
   v.hp = rec.hp; v.driver = rec.d || ''; v.burnAt = rec.b || 0; v.burnBy = rec.bb || '';
   if (!v.burnAt && v.fire) { fx.stopFire(v.fire); v.fire = null; } // put out (extinguisher or a repair) on the owner's side
   if (rec.e) v.exploded = true;
@@ -839,7 +861,7 @@ function applyVehicle(id, rec) {
       applyMods(v);
     }
   }
-  if (typeof rec.l === 'number') { const l = rec.l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); }
+  if (typeof rec.l === 'number') { const l = rec.l; v.netL = l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); }
   if (Array.isArray(rec.dz)) { const [f, b, l, r] = rec.dz; if (f !== Math.round(v.dz.f) || b !== Math.round(v.dz.b) || l !== Math.round(v.dz.l) || r !== Math.round(v.dz.r)) { if (f + b + l + r === 0) { repair(v); applyMods(v); } else { v.dz = { f, b, l, r }; applyDamageVisual(v); } } } // all zero = repaired at Arnett Auto
 }
 // Where a car someone else drives is heading: its spot, velocity and turn rate when they wrote it (t, on the shared
@@ -850,7 +872,14 @@ function netTarget(rec) {
   if (t.vel) { t.vx = rec.vx; t.vz = +rec.vz || 0; t.vy = +rec.vy || 0; t.w = +rec.w || 0; t.t = typeof rec.t === 'number' ? rec.t : net.now() - 60; }
   return t;
 }
-const NET_LEAD = 0.5; // extrapolate at most this far (s) when writes stop coming
+// motion only (cells/{cell}/v/{id}): where it is and where it's heading; the rest stays as the full record had it
+function applyMotion(v, rec) {
+  if ((me.veh === v && !me.seat) || v.localSim || v.amb || !v.netRec) return;
+  const nt = netTarget(rec); if (v.tgt && v.tgt.t >= nt.t) return;
+  v.tgt = nt; v.netRec.x = rec.x; v.netRec.z = rec.z;
+  if (typeof rec.p === 'number') { v.pitch = rec.p; v.roll = +rec.r || 0; }
+  if (typeof rec.l === 'number' && rec.l !== v.netL) { v.netL = rec.l; const l = rec.l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); }
+}
 function followNet(v, dt) {
   const t = v.tgt;
   if (!t.vel) { // an older client's record: no velocity, ease toward it as before
@@ -868,7 +897,7 @@ function followNet(v, dt) {
   v.vx = t.vx; v.vz = t.vz;
   v.speed = t.vx * Math.sin(v.h) + t.vz * Math.cos(v.h); // wheels, speedo, the passenger's camera
 }
-net.handlers.reconnected = () => { sendT = 0; if (me.veh && !me.seat) writeVeh(me.veh, true); }; // net.js already put our player record back
+net.handlers.reconnected = () => { sendT = 0; slowAt = 0; fastSt.last = null; for (const v of vehicles) if (v.fst) v.fst.last = null; if (me.veh && !me.seat) writeVeh(me.veh, true); }; // net.js already put our player record back
 net.handlers.vehicleGone = (id) => { pendingVeh.delete(id); farVeh.delete(id); const v = vehById.get(id); if (!v) return; if (me.veh === v && me.seat) ejectMe(); resetVehicle(v); };
 net.handlers.event = (e) => {
   switch (e.type) {
@@ -880,6 +909,7 @@ net.handlers.event = (e) => {
       break;
     }
     case 'copHit': if (isHost) police.damageCop(e.id, +e.dmg || 0); break;
+    case 'pedHit': { const w = amb.pedHitEvent(e); if (w) hurtWalker(w, +e.dmg || 0, +e.dx || 0, +e.dz || 0, { x: w.x, y: (w.y || 0) + (+e.hy || 1.2), z: w.z }, +e.f || 3, false, e.from); break; } // one of ours, hurt on their screen
     case 'boom': explode(e.x, e.y, e.z, String(e.by || 'an explosion'), e.bu, false); break;
     case 'nade': spawnNade({ x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: e.k === 'molotov' ? 6 : e.k === 'rocket' ? 4 : 2.4, mine: false, kind: e.k || 'nade' }); break;
     case 'kill': ui.addFeed(String(e.text || '').slice(0, 80)); if (e.ku === net.uid) report('kill'); break;
@@ -905,6 +935,7 @@ function distCam(x, z) { return Math.hypot(camera.position.x - x, camera.positio
 
 function writeVeh(v, force) {
   const n = performance.now();
+  if (net.cells && net.online) { writeVehCells(v, force, n); return; }
   if (!force && n - v.lastWrite < (crowd ? 100 : 1000)) return; // 10 Hz with someone near, 1 Hz alone
   // velocity and turn rate let the other screens extrapolate between writes (followNet); w and vy are averaged
   // over the time since the last write so a wobble in one frame doesn't get sent
@@ -918,17 +949,75 @@ function writeVeh(v, force) {
   if (v.mods) rec.m = modBits(v.mods);
   setVehicle(v.id, rec);
 }
+// The cells way (netsync.js): the full record in vehicles/{id} when something about the car changes (force) and
+// every 5 s while it moves (far players' map and the farVeh records), and its motion in cells/{cell}/v/{id} for the
+// players around it, only when their extrapolation would be off.
+function vehMotion(v, n) {
+  const gap = (n - (v.mAt || 0)) / 1000, ok = gap > 0.02 && gap < 1.5 && v.mH !== undefined;
+  const w = ok ? angDiff(v.mH, v.h) / gap : 0, vy = ok ? (v.y - v.mY) / gap : 0;
+  v.mAt = n; v.mH = v.h; v.mY = v.y;
+  const still = !v.vx && !v.vz && Math.abs(w) < 0.01;
+  const m = { x: r2(v.x), y: r2(v.y), z: r2(v.z), h: r3(v.h), vx: still ? 0 : r2(v.vx || 0), vz: still ? 0 : r2(v.vz || 0), vy: Math.abs(vy) < 0.05 ? 0 : r2(vy), w: Math.abs(w) < 0.01 ? 0 : r3(w), t: Math.round(net.now()), l: vehBits(v) };
+  if (v.T.plane || v.T.heli) { m.p = r2(v.pitch || 0); m.r = r2(v.roll || 0); }
+  return m;
+}
+function writeVehCells(v, force, n) {
+  if (!force && n - (v.mAt || 0) < 50) return; // (heading rate measured over at least 50 ms)
+  const m = vehMotion(v, n), st = v.fst || (v.fst = { cell: null, last: null, at: 0, whole: 0 }), now = n / 1000;
+  if (force || !v.fullAt || (n - v.fullAt > 5000 && (m.vx || m.vz || st.last?.vx || st.last?.vz))) {
+    v.fullAt = n; v.lastWrite = n; v.touchedAt = net.now();
+    const rec = { ti: v.ti, c: v.color, ...m, hp: Math.round(v.hp), d: v.driver || '', b: v.burnAt || 0, bb: v.burnBy || '', e: v.exploded ? 1 : 0, dz: [v.dz.f, v.dz.b, v.dz.l, v.dz.r].map(Math.round) };
+    if (v.mode === 'traffic' && v.ag) rec.o = net.uid; // still in our traffic (ambnet.js): the others keep it in with the rest of it
+    if (v.mods) rec.m = modBits(v.mods);
+    setVehicle(v.id, rec);
+    st.last = m; st.at = now; // everybody gets the full record: it's the new starting point for the extrapolation too
+    return;
+  }
+  if (!crowd) { if (st.cell) { dropVehFast(st.cell, v.id); st.cell = null; } return; } // nobody close enough to need it
+  const cell = stickyCell(st.cell, v.x, v.z);
+  if (cell !== st.cell || !st.last || now - st.whole > 5) {
+    if (st.cell && st.cell !== cell) dropVehFast(st.cell, v.id);
+    st.cell = cell; st.whole = now; writeVehFast(cell, v.id, m, true); st.last = m; st.at = now;
+    return;
+  }
+  const d = vehDelta(st, m, now);
+  if (d) { writeVehFast(cell, v.id, d, false); st.last = m; st.at = now; }
+}
 // the looks of an Arnett Auto car (paint finish + 2nd colour, rims, tint, neon, ride height, plate); performance stays local
 function modBits(m) {
   const pt = m.paint || {}, rm = m.rims || {}, n = (c) => (typeof c === 'number' ? c : -1);
   return [n(pt.c2), pt.f | 0, rm.s | 0, n(rm.c), m.tint | 0, n(m.neon), m.suspension | 0, String(m.plate || '').slice(0, 8)];
 }
-// someone near you (another player within 600 m): send at full rate; nobody near: just enough for map blips
+// someone near you: send at full rate; nobody near: just enough for map blips. With the cells (netsync.js) "near" is
+// anyone in the 3x3 cells around you (they listen to yours), or anyone in your police group (its host listens to you).
+// Once a second the cells we listen to follow us: the 3x3 around us, and for a group host its players' own cells.
 let crowd = false, crowdT = 0;
 function updateCrowd(dt) {
   if ((crowdT -= dt) > 0) return; crowdT = 1;
   const x = me.veh ? me.veh.x : me.x, z = me.veh ? me.veh.z : me.z;
-  crowd = [...remotes.values()].some((r) => Math.hypot(r.x - x, r.z - z) < 600);
+  if (!net.cells || !net.online) { crowd = [...remotes.values()].some((r) => Math.hypot(r.x - x, r.z - z) < 600); return; }
+  crowd = net.group.size > 1 || [...remotes.values()].some((r) => cellsTouch(r.x, r.z, x, z));
+  const spec = adm.spectate && remotes.get(adm.spectate);
+  const keys = cellsAround(spec ? spec.x : x, spec ? spec.z : z);
+  if (isHost) for (const r of remotes.values()) if (net.group.has(r.uid)) keys.add(cellOf(r.x, r.z));
+  setInterest(keys);
+}
+// Our state at full rate in cells/{cell}/p/{uid} (deltas, when the others' extrapolation would be off), and a slow copy
+// in players/{uid}/s every 4 s or when something that matters far away changes (car, death, stars, seat, away).
+const fastSt = { cell: null, last: null, at: 0 };
+let slowAt = 0, slowLast = null;
+function syncState(s, fastArr) {
+  const n = performance.now() / 1000;
+  if (!slowLast || n - slowAt > 4 || [5, 7, 20, 23].some((i) => s[i] !== slowLast[i]) || (s[6] <= 0) !== (slowLast[6] <= 0)) { slowAt = n; slowLast = s; sendState(s); }
+  if (!crowd) { if (fastSt.cell) { dropFast(fastSt.cell); fastSt.cell = null; fastSt.last = null; } return; }
+  const cell = stickyCell(fastSt.cell, s[0], s[2]);
+  if (cell !== fastSt.cell || !fastSt.last) {
+    if (fastSt.cell && fastSt.cell !== cell) dropFast(fastSt.cell);
+    fastSt.cell = cell; writeFast(cell, fastArr, true); fastSt.last = fastArr; fastSt.at = n;
+    return;
+  }
+  const d = playerDelta(fastSt, fastArr, n, !!me.veh);
+  if (d) { writeFast(cell, d, false); fastSt.last = fastArr; fastSt.at = n; }
 }
 // siren, brake/reverse lights, open door, flat tyres and smashed lamps, packed for the network
 function vehBits(v) {
@@ -938,6 +1027,8 @@ function vehBits(v) {
 }
 function resetVehicle(v) {
   if (me.veh === v) return;
+  if (v.fst?.cell && (v.localSim || v.driver === net.uid || !v.driver)) dropVehFast(v.fst.cell, v.id);
+  v.fst = null;
   fx.stopFire(v.fire); v.fire = null;
   scene.remove(v.mesh);
   const i = vehicles.indexOf(v); if (i >= 0) vehicles.splice(i, 1);
@@ -949,8 +1040,8 @@ const V_COUNT = TYPES.length;
 let idN = 0;
 const newId = (tag = '') => `a${(net.uid || 'me').replace(/[^A-Za-z0-9]/g, '').slice(0, 28)}_${tag}${idN++}`;
 // ---------- parked cars on real curbs and lots around you ----------
-const usedSpots = new Set();
-let parkT = 0, parkN = 0;
+const usedSpots = new Set(), takenSpots = new Set();
+let parkT = 0;
 const spotHash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 function manageParked(dt, x, z, force) {
   parkT -= dt; if (parkT > 0 && !force) return; parkT = 2.5;
@@ -980,14 +1071,19 @@ function manageParked(dt, x, z, force) {
   for (const c of cand) {
     if (have >= want) break;
     if (vehicles.some((v) => Math.abs(v.x - c.x) < 5 && Math.abs(v.z - c.z) < 5)) continue;
-    const v = makeParked(newId(), c, () => spotHash(c.x, c.z + parkN++));
+    // the id and the car come from the spot alone, so every player who has this spot filled has the same car there
+    // (take it and it leaves the kerb on their screens too; a spot whose car went off with someone stays empty)
+    const id = 'k' + c.key.replace(':', '_');
+    if (vehById.has(id) || farVeh.has(id) || takenSpots.has(id)) { usedSpots.add(c.key); continue; }
+    let j = 0;
+    const v = makeParked(id, c, () => spotHash(c.x + j * 7.31, c.z + j++ * 3.17));
     v.spotKey = c.key; usedSpots.add(c.key);
     scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); have++;
   }
 }
 function freeTraffic(v, noFlee, keepDriver) {
   if (v.mode !== 'traffic') return;
-  v.mode = 'free'; v.driver = ''; v.localSim = true;
+  v.mode = 'free'; v.driver = ''; v.localSim = true; v.amb = null; // (someone else's traffic car: ours to simulate now, shared as a vehicle)
   // keepDriver = crash impact: the driver reacts a beat after the car comes to rest (see driverReacts)
   if (keepDriver) {
     const imp = keepDriver, r = Math.random();
@@ -1088,12 +1184,27 @@ function explode(x, y, z, by, bu, origin) {
 }
 function copDist(u, x, y, z) { if (u.kind === 4) return 1e9; const P = police.posOf(u); return Math.hypot(P.x - x, (u.kind < 2 ? u.v.y : u.y || 0) - y, P.z - z); }
 // force: how hard the hit shoves them (bullets ~3, bat 7, cars and explosions much more)
-function hurtWalker(w, dmg, dx, dz, p, force = 3, byNpc = false) {
+// from: another player's uid when the hit came over the network (pedHit): they get the kill, and the person goes after them
+function hurtWalker(w, dmg, dx, dz, p, force = 3, byNpc = false, from = null) {
   if (w.dead) return;
   w.hp -= dmg;
   const hp = p || { x: w.x, y: (w.y || 0) + 1.2, z: w.z };
   fx.blood(hp.x, hp.y, hp.z, dx, dz, 10);
   const vel = { x: dx * force, y: 1.2 + force * 0.25, z: dz * force };
+  if (w.mode === 'net') { // someone another player simulates (ambnet.js): they run the reaction; we show the hit now
+    amb.hitMirror(w, dmg, dx, dz, force, hp.y - (w.y || 0));
+    if (w.hp <= 0 && !w.predDead) {
+      w.predDead = true; w.dead = { x: r1(w.x), z: r1(w.z), h: r2(w.h), t: net.now() };
+      ragdoll(w.ch, vel, { dead: true }); w.ragAt = performance.now();
+      if (!byNpc) report('kill', w.x, w.z);
+      if (Math.random() < 0.75) dropCash(w.x, w.z, 5 + Math.floor(Math.random() * 40));
+      return true;
+    }
+    if (force >= 6 && !w.ch.rag) { ragdoll(w.ch, vel, { getUp: 1e9 }); w.ragAt = performance.now(); }
+    else combat.react(w.ch, w.h, dx, dz, hp.y - (w.y || 0), Math.min(1, force / 6));
+    return false;
+  }
+  if (!byNpc) w.foeUid = from && from !== net.uid ? from : null;
   if (w.hp > 0) {
     if (force >= 6) knock(w, vel, false);
     else {
@@ -1111,8 +1222,7 @@ function hurtWalker(w, dmg, dx, dz, p, force = 3, byNpc = false) {
     w.dead = { x: r1(w.x), z: r1(w.z), h: r2(w.h), t: net.now() };
     if (force >= 6 || byNpc) setTimeout(() => incident(w.x, w.z, 'down'), 1500);
     setTimeout(() => { const p = w.ch.rag ? ragPos(w.ch) : w; fx.bloodPool(p.x, p.z, 1.4); }, 1300); // pool forms where the body comes to rest
-    if (!byNpc) report('kill', w.x, w.z);
-    if (Math.random() < 0.75) dropCash(w.x, w.z, 5 + Math.floor(Math.random() * 40));
+    if (!byNpc && !w.foeUid) { report('kill', w.x, w.z); if (Math.random() < 0.75) dropCash(w.x, w.z, 5 + Math.floor(Math.random() * 40)); }
     reportDown(w);
     return true;
   }
@@ -1787,7 +1897,9 @@ function updateTraffic(dt, tSec) {
   const q = activeQuality, night = weather.night > 0.5;
   const count = Math.round((q === 'low' ? 14 : q === 'medium' ? 30 : 42) * (night ? 0.6 : 1));
   const patrols = wanted.stars > 0 ? 0 : Math.round((q === 'low' ? 1 : q === 'medium' ? 2 : 3) * (night ? 1.5 : 1));
-  tickTraffic(dt, { x: fxp, z: fzp }, { x: camera.position.x, z: camera.position.z, fx: tmpDir.x, fz: tmpDir.z }, obs, sirens, tSec, { radius: q === 'low' ? 200 : q === 'medium' ? 260 : 320, count, night, patrols });
+  const camV = { x: camera.position.x, z: camera.position.z, fx: tmpDir.x, fz: tmpDir.z }, F = amb.foci(), follow = amb.mirroring();
+  F[0].cam = camV;
+  tickTraffic(dt, { x: fxp, z: fzp }, camV, obs, sirens, tSec, { radius: q === 'low' ? 200 : q === 'medium' ? 260 : 320, count: follow ? 0 : count, night, patrols: follow ? 0 : patrols, foci: F });
   // once you're wanted, the nearest patrol car out on the streets takes the call (one at a time, while the response is short)
   if (wanted.stars > 0 && isHost) {
     let best = null, bd = 420;
@@ -2295,11 +2407,15 @@ function updateRemotes(dt) {
       else if (r.lookKey !== lk && Array.isArray(p.c) && !r.ch.rag) { r.lookKey = lk; const pos = r.ch.g.position.clone(); scene.remove(r.ch.g); r.ch = makeCharacter(p.c); r.ch.g.add(r.tag); r.ch.g.position.copy(pos); scene.add(r.ch.g); }
       if (r.lookKey === lk || !Array.isArray(p.c)) r.pRef = p; // (in a ragdoll: try again next frame)
     }
+    // full-rate records carry their velocity (s[24], s[25]): carry them on from where they were when it was sent,
+    // since a walker who keeps going straight doesn't send anything new (netsync.js)
+    const age = s.length > 25 && p.sAt ? Math.min(NET_LEAD, (performance.now() - p.sAt) / 1000) : 0;
+    const tx = s[0] + (age ? (+s[24] || 0) * age : 0), tz = s[2] + (age ? (+s[25] || 0) * age : 0);
     const k = snapRemotes ? 1 : Math.min(1, dt * 10), ox = r.x, oz = r.z;
-    r.x += (s[0] - r.x) * k; r.y += (s[1] - r.y) * k; r.z += (s[2] - r.z) * k; r.h += angDiff(r.h, s[3]) * k;
+    r.x += (tx - r.x) * k; r.y += (s[1] - r.y) * k; r.z += (tz - r.z) * k; r.h += angDiff(r.h, s[3]) * k;
     r.vx = snapRemotes ? 0 : (r.x - ox) / dt; r.vz = snapRemotes ? 0 : (r.z - oz) / dt;
     r.speed = s[4]; r.veh = s[5] || ''; r.hp = s[6]; r.dead = s[6] <= 0; r.stars = s[7] || 0; r.weapon = s[8] || 0;
-    r.search = !!s[13]; r.lkx = s[14] ?? r.x; r.lkz = s[15] ?? r.z; r.down = !!s[16];
+    r.search = !!s[13]; r.lkx = s[14] ?? r.x; r.lkz = s[15] ?? r.z; r.down = !!s[16]; r.away = s[23] === 1;
     if (s[9] !== r.seq) {
       r.seq = s[9]; r.lastShot = performance.now();
       fx.tracer({ x: r.x + Math.sin(r.h) * 0.6, y: r.y + 1.35, z: r.z + Math.cos(r.h) * 0.6 }, { x: s[10], y: s[11], z: s[12] });
@@ -2791,9 +2907,15 @@ setNpcContext({
   quality: () => activeQuality,
   threat: () => threatState,
   target: () => (playing && !me.dead ? { x: me.veh ? me.veh.x : me.x, y: me.veh ? me.veh.y : me.y, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh } : null),
+  // someone in our group who provoked one of the people we simulate (ambnet.js): they go after that player
+  targetOf: (uid) => { if (uid === net.uid) return playing && !me.dead ? { x: me.veh ? me.veh.x : me.x, y: me.veh ? me.veh.y : me.y, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh } : null; const r = remotes.get(uid); return r && !r.dead ? { uid, x: r.x, y: r.y, z: r.z, dead: false, inVeh: !!r.veh } : null; },
+  foci: () => amb.foci(),
+  spawnOn: () => !amb.mirroring(),
+  netShot: (w) => { const from = { x: w.x + Math.sin(w.h) * 0.5, y: (w.y || 0) + 1.4, z: w.z + Math.cos(w.h) * 0.5 }; fx.tracer(from, { x: from.x + Math.sin(w.h) * 25, y: from.y, z: from.z + Math.cos(w.h) * 25 }); fx.muzzleFlash(from); fx.soundShot('pistol', distCam(w.x, w.z)); },
   // blow (a punch or swing landing on its contact frame, npc.js brawl): { n, down, fx, fz }: you flinch away from it, and an
   // uppercut or a bat smash can put you down
   hitPlayer: (dmg, by, w, blow) => {
+    if (w && w.foeUid && w.foeUid !== net.uid) { sendEvent('hit', { to: w.foeUid, dmg: r1(dmg), by, ...(w.hostile === 'gun' ? { sx: r1(w.x), sy: r1((w.y || 0) + 1.4), sz: r1(w.z) } : {}) }); return; }
     if (w && w.hostile === 'gun' && coverSaves(w.x, (w.y || 0) + 1.4, w.z)) return;
     if (blow) { fx.soundHit(); combat.hitPause(0.03); combat.addTrauma(blow.down ? 0.3 : 0.12); }
     damageMe(dmg, by, '', blow ? (blow.down && Math.random() < 0.6 ? { x: blow.fx * 6, y: 2, z: blow.fz * 6 } : { x: blow.fx, y: 0, z: blow.fz }) : null);
@@ -2807,7 +2929,7 @@ setNpcContext({
   dropCash: (x, z, n) => dropCash(x, z, n),
   callIn: (x, z) => report('assault', x, z),
   shove: (w) => { if (!me.veh && !me.dead) { me.vx += Math.sin(w.h) * 3; me.vz += Math.cos(w.h) * 3; me.x += Math.sin(w.h) * 0.4; me.z += Math.cos(w.h) * 0.4; me.ch.hitT = 0.7; me.ch.hitX = 0; me.ch.hitZ = -1; } },
-  shot: (w, to) => { const from = { x: w.x + Math.sin(w.h) * 0.5, y: (w.y || 0) + 1.4, z: w.z + Math.cos(w.h) * 0.5 }; fx.tracer(from, to); fx.muzzleFlash(from); fx.soundShot('pistol', distCam(w.x, w.z)); },
+  shot: (w, to) => { w.shots = (w.shots || 0) + 1; const from = { x: w.x + Math.sin(w.h) * 0.5, y: (w.y || 0) + 1.4, z: w.z + Math.cos(w.h) * 0.5 }; fx.tracer(from, to); fx.muzzleFlash(from); fx.soundShot('pistol', distCam(w.x, w.z)); },
 });
 initTraffic(scene, {
   newId,
@@ -2815,6 +2937,12 @@ initTraffic(scene, {
   add: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
   remove: (v) => resetVehicle(v),
   honk: (v) => fx.soundHorn(distCam(v.x, v.z)),
+});
+amb.initAmb({
+  playing: () => playing, isHost: () => isHost, hostUid: () => hostUid(), remotes: () => remotes.values(),
+  focus: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), cam: () => camView(),
+  vehById, myVeh: () => me.veh, typeCount: V_COUNT,
+  add: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }, remove: (v) => resetVehicle(v),
 });
 cj.initCarjack({
   me: () => me, uid: () => net.uid, netNow: () => net.now(), isHost: () => isHost, vehicles, anim,
@@ -2862,7 +2990,7 @@ initLandmarks(scene, {
   horn: (x, z) => fx.soundHorn(distCam(x, z) * 0.6),
 });
 police.initPolice(scene, {
-  extraViewers: () => patrolViewers(),
+  extraViewers: () => patrolViewers(amb.patrolMirrors()),
   now: () => net.now(),
   vehicles: () => vehicles,
   damagePlayer: (uid, dmg, by, from) => { if (uid === net.uid) { if (!(from && coverSaves(from.x, from.y, from.z))) damageMe(dmg, by, 'police'); } else sendEvent('hit', { to: uid, dmg: r1(dmg), by, ...(from ? { sx: r1(from.x), sy: r1(from.y), sz: r1(from.z) } : {}) }); },
@@ -3056,6 +3184,7 @@ function update(dt, t) {
   if (drunk.lvl >= 1 && !me.veh && !me.dead && !me.enter && !me.move && !me.rag && !shopOpen) passOut();
   updateRemotes(dt);
   updateWalkers(dt, tSec, nowMs, camView());
+  amb.updateAmb(dt);
   updateEmergency(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), tSec);
   updateLandmarks(dt, tSec, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, weather.night);
   interior.updateRoom(dt, me, threatState);
@@ -3086,9 +3215,10 @@ function update(dt, t) {
   updateBreakables(dt, me.x, me.z);
   sendT -= dt;
   if (sendT <= 0) {
-    sendT = crowd ? 0.1 : 1;
+    sendT = crowd ? (net.cells && net.online ? 0.05 : 0.1) : 1;
     lastState = [r1(me.x), r2(me.y), r1(me.z), r2(me.h), r1(me.moveSpeed), me.veh ? me.veh.id : '', Math.round(me.hp), wanted.stars, me.weapon, me.shotSeq, r1(me.shot[0]), r1(me.shot[1]), r1(me.shot[2]), wanted.search ? 1 : 0, r1(wanted.lk.x), r1(wanted.lk.z), me.ch.rag && !me.dead ? 1 : 0, me.netPose || 0, me.netPitch || 0, me.netK || 0, me.seat || 0, ...actNet(), 0]; // s[23]: 1 = tabbed out
-    sendState(lastState);
+    if (net.cells && net.online) syncState(lastState, me.veh || me.dead ? [...lastState, 0, 0] : [...lastState, r1(me.vx || 0), r1(me.vz || 0)]);
+    else sendState(lastState);
   }
   updateCrowd(dt);
   tickProfile(dt);
