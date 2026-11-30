@@ -104,21 +104,29 @@ class LodSwitch extends THREE.Object3D {
     const d = lodTmp.distanceTo(camTmp) * (camera.zoom ? 1 / camera.zoom : 1);
     const near = d < lodDist * (this.near === false ? 0.9 : 1.1);
     this.near = near;
-    // While the car is untouched (no dent, open door, lost bumper or mod) the merged low-detail model stands in:
-    // far away it is the car (a draw call per material instead of one per part and material: mode 2), up close it
-    // only throws the shadow, in place of the ~40 shadow draws of the detailed parts (mode 3; soft shadows hide the
-    // difference). Otherwise the parts as before: detailed (0) or low detail (1).
-    const ok = this.mg && mergedOk(this.mg), mode = near ? (ok ? 3 : 0) : ok ? 2 : 1;
-    if (ok) syncMerged(this.mg);
+    // While the car is untouched (no dent, open door, lost bumper, smashed window or odd material) merged models
+    // stand in for its parts: far away the merged low-detail model is the car (a draw call per material instead of one
+    // per part and material: mode 2). Up close the merged high-detail body is drawn (mode 4: the wheels stay separate
+    // parts so they can spin and steer; mode 5: a car whose wheels haven't turned yet, like most parked cars, has them
+    // merged too), and the merged low-detail model throws the shadow in place of ~40 detailed shadow draws (soft
+    // shadows hide the difference; mode 3 is that shadow with the separate detailed parts). Otherwise the parts as
+    // before: detailed (0) or low detail (1).
+    const mg = this.mg, ok = mg && mergedOk(mg);
+    if (ok && near && mg.near === undefined && readyForNear(mg)) setupNear(mg); // built the first time the car is near and as built
+    let mode = near ? 0 : 1;
+    if (ok) mode = !near ? 2 : !mg.near || !nearOk(mg.near) ? 3 : wheelsAtRest(mg.near) ? 5 : 4;
+    if (ok) syncMerged(mg, mode >= 4);
     if (mode === this.mode) return;
     const was = this.mode; this.mode = mode;
-    for (const o of this.hi) o.visible = mode === 0 || mode === 3;
+    const hiOn = mode === 0 || mode === 3, wheelOn = hiOn || mode === 4;
+    for (const o of this.hi) o.visible = o.userData.inWheel ? wheelOn : hiOn;
     for (const o of this.lo) o.visible = mode === 1;
-    const mg = this.mg; if (!mg) return;
+    if (!mg) return;
     mg.holder.visible = mode >= 2;
     for (const C of mg.classes) C.mesh.visible = mode === 2;
-    if (mg.proxy) mg.proxy.visible = mode === 3;
-    if (mode === 3 || was === 3) for (const m of mg.hiCast) m.castShadow = mode !== 3;
+    if (mg.near) { for (const C of mg.near.classes) C.mesh.visible = C.wheel ? mode === 5 : mode >= 4; }
+    if (mg.proxy) mg.proxy.visible = mode >= 3;
+    if ((mode >= 3) !== (was >= 3)) for (const m of mg.hiCast) m.castShadow = mode < 3;
   }
 }
 // ---------- merged far model ----------
@@ -143,48 +151,112 @@ function bakeGeo(m, mtx) {
   return g;
 }
 const classOf = (m, name) => (name === 'glass' ? 2 : m.castShadow ? 0 : 1);
+const matKey = (m) => m.userData.mn ?? (m.material.name || m.material.uuid); // wheel parts have no template name: their file material
+// meshes -> [{ c, geo, keys }]: merged in body space, one mesh per class (classify), one group per material key
+function mergeClasses(meshes, inv, classify) {
+  const groups = new Map(), mtx = new THREE.Matrix4();
+  for (const m of meshes) {
+    const k = matKey(m), c = classify(m, k);
+    let G = groups.get(c); if (!G) groups.set(c, (G = new Map()));
+    let a = G.get(k); if (!a) G.set(k, (a = []));
+    a.push(bakeGeo(m, mtx.multiplyMatrices(inv, m.matrixWorld)));
+  }
+  const out = [];
+  for (const [c, G] of [...groups].sort((a, b) => a[0] - b[0])) {
+    const keys = [...G.keys()], geo = mergeGeometries(keys.map((k) => mergeGeometries(G.get(k), false)), true);
+    if (!geo) continue;
+    geo.computeBoundingSphere();
+    out.push({ c, geo, keys });
+  }
+  return out;
+}
+// one mesh per class for this car, wearing the car's own materials (the first part mesh with each material key);
+// members: every part mesh, paired with the one whose material its group shows (they must keep matching)
+function classMeshes(tplClasses, meshes, classify, holder, cast) {
+  const out = [];
+  for (const C of tplClasses) {
+    const reps = C.keys.map((k) => meshes.find((m) => matKey(m) === k && classify(m, k) === C.c));
+    if (reps.some((r) => !r)) return null;
+    const mats = reps.map((r) => r.material), mesh = new THREE.Mesh(C.geo, mats.slice());
+    mesh.castShadow = cast(C); mesh.receiveShadow = false; mesh.matrixAutoUpdate = false; mesh.visible = false;
+    if (C.c === 2) mesh.renderOrder = 2;
+    holder.add(mesh);
+    const members = meshes.filter((m) => classify(m, matKey(m)) === C.c).map((m) => [m, reps[C.keys.indexOf(matKey(m))]]);
+    out.push({ mesh, reps, mats: mesh.material, members, c: C.c, wheel: !!C.wheel });
+  }
+  return out;
+}
+const inWheel = (o) => { for (let p = o; p; p = p.parent) if (p.userData.spin || p.userData.caliper || p.userData.front !== undefined) return true; return false; };
 function setupMerged(sw, g, body, key) {
   const meshes = [];
   for (const n of sw.lo) n.traverse((m) => { if (m.isMesh) meshes.push(m); });
   if (!meshes.length || meshes.some((m) => Array.isArray(m.material))) return;
   g.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(body.matrixWorld).invert();
   let tpl = mergeCache.get(key);
-  if (!tpl) {
-    const inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), mtx = new THREE.Matrix4();
-    const groups = [new Map(), new Map(), new Map()];
-    for (const m of meshes) {
-      const name = m.userData.mn ?? m.material.name, c = classOf(m, name);
-      let a = groups[c].get(name); if (!a) groups[c].set(name, (a = []));
-      a.push(bakeGeo(m, mtx.multiplyMatrices(inv, m.matrixWorld)));
-    }
-    tpl = { classes: [] };
-    groups.forEach((G, c) => {
-      if (!G.size) return;
-      const names = [...G.keys()], geo = mergeGeometries(names.map((nm) => mergeGeometries(G.get(nm), false)), true);
-      if (!geo) return;
-      geo.computeBoundingSphere();
-      tpl.classes.push({ cast: c === 0, glass: c === 2, geo, names });
-    });
-    mergeCache.set(key, tpl);
-  }
+  if (!tpl) { tpl = mergeClasses(meshes, inv, classOf); mergeCache.set(key, tpl); }
   // what must stay as built for the merged model to match: every node from the low-detail meshes up to the body
   const nodes = new Set();
   for (const m of meshes) for (let o = m; o && o !== body; o = o.parent) nodes.add(o);
   // (wheels may spin, steer and ride the suspension: animateWheels)
   const rec = [...nodes].map((o) => ({ o, parent: o.parent, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone(), wheel: o.parent?.userData?.spin === o || !!o.userData.spin, lo: sw.lo.includes(o) }));
   const holder = new THREE.Object3D(); holder.visible = false;
-  const mg = { holder, body, rec, geos: meshes.map((m) => [m, m.geometry, sw.lo.includes(m)]), classes: [] };
-  for (const C of tpl.classes) {
-    const reps = C.names.map((nm) => meshes.find((m) => (m.userData.mn ?? m.material.name) === nm && classOf(m, nm) === (C.glass ? 2 : C.cast ? 0 : 1)));
-    const mats = reps.map((r) => r.material), mesh = new THREE.Mesh(C.geo, mats.slice());
-    mesh.castShadow = C.cast; mesh.receiveShadow = false; mesh.matrixAutoUpdate = false; if (C.glass) mesh.renderOrder = 2;
-    holder.add(mesh); mg.classes.push({ mesh, reps, mats: mesh.material });
-    if (C.cast) { mg.proxy = new THREE.Mesh(C.geo, SHADOW_ONLY); mg.proxy.castShadow = true; mg.proxy.matrixAutoUpdate = false; mg.proxy.visible = false; holder.add(mg.proxy); }
-  }
+  const classes = classMeshes(tpl, meshes, classOf, holder, (C) => C.c === 0);
+  if (!classes) return;
+  const mg = { holder, body, rec, geos: meshes.map((m) => [m, m.geometry, sw.lo.includes(m)]), classes };
+  const cast = classes.find((C) => C.c === 0);
+  if (cast) { mg.proxy = new THREE.Mesh(cast.mesh.geometry, SHADOW_ONLY); mg.proxy.castShadow = true; mg.proxy.matrixAutoUpdate = false; mg.proxy.visible = false; holder.add(mg.proxy); }
   mg.hiCast = [];
-  for (const n of sw.hi) n.traverse((m) => { if (m.isMesh && m.castShadow) mg.hiCast.push(m); });
+  for (const n of sw.hi) { n.userData.inWheel = inWheel(n); n.traverse((m) => { if (m.isMesh && m.castShadow) mg.hiCast.push(m); }); }
   sw.add(holder); sw.mg = mg;
+  mg.sw = sw; mg.key = key; mg.near = undefined; // the near model waits until the car is first seen up close (most never are)
 }
+// ---------- merged near model ----------
+// The high-detail parts merged the same way: the body (doors, hood, glass, interior...) as one mesh per material
+// (glass apart, it draws last), and the wheels with their calipers as another, used only while every wheel still
+// sits as built (they can't spin or steer once merged). Made the first time the car is up close and exactly as built
+// (wheels included: the template bakes them where they sit), so a car type nobody walks up to costs nothing.
+const nearCache = new Map();
+const nearClass = (m, k) => (inWheel(m) ? 3 : k === 'glass' ? 2 : 0);
+function readyForNear(mg) {
+  for (const r of mg.rec) if (!sameNode(r)) return false; // (wheels too: not turned, steered or riding the suspension)
+  for (const n of mg.sw.hi) { let bad = false; n.traverse((m) => { if (m.isMesh && (m.userData.pos0 || (!m.visible && !m.userData.lodNode))) bad = true; }); if (bad) return false; }
+  return true;
+}
+function setupNear(mg) {
+  const { sw, body, key } = mg, hiMeshes = [];
+  mg.near = null;
+  for (const n of sw.hi) n.traverse((m) => { if (m.isMesh) hiMeshes.push(m); });
+  if (!hiMeshes.length || hiMeshes.some((m) => Array.isArray(m.material))) return;
+  const inv = new THREE.Matrix4().copy(body.matrixWorld).invert();
+  let tpl = nearCache.get(key);
+  if (!tpl) { tpl = mergeClasses(hiMeshes, inv, nearClass).map((C) => ({ ...C, wheel: C.c === 3 })); nearCache.set(key, tpl); }
+  const classes = classMeshes(tpl, hiMeshes, nearClass, mg.holder, () => false);
+  if (!classes) return;
+  const snap = (o) => ({ o, parent: o.parent, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() });
+  const nodes = new Set(), wnodes = new Set();
+  for (const m of hiMeshes) for (let o = m; o && o !== body; o = o.parent) (inWheel(o) ? wnodes : nodes).add(o);
+  mg.near = { classes, rec: [...nodes].map(snap), wrec: [...wnodes].map(snap), geos: hiMeshes.map((m) => [m, m.geometry, !!m.userData.lodNode]) };
+}
+function sameNode(r) {
+  const o = r.o;
+  if (o.parent !== r.parent) return false;
+  if (Math.abs(o.position.x - r.p.x) + Math.abs(o.position.y - r.p.y) + Math.abs(o.position.z - r.p.z) > NODE_TOL) return false;
+  if (Math.abs(o.scale.x - r.s.x) + Math.abs(o.scale.y - r.s.y) + Math.abs(o.scale.z - r.s.z) > NODE_TOL) return false;
+  return Math.abs(o.quaternion.x - r.q.x) + Math.abs(o.quaternion.y - r.q.y) + Math.abs(o.quaternion.z - r.q.z) + Math.abs(o.quaternion.w - r.q.w) <= NODE_TOL;
+}
+// every part mesh still wears the material its merged group shows (paint jobs, mods, one cracked pane...)
+function sameMats(classes) {
+  for (const C of classes) for (const [m, rep] of C.members) if (m.material !== rep.material) return false;
+  return true;
+}
+function nearOk(N) {
+  for (const [m, geo, node] of N.geos) if (m.geometry !== geo || (!node && !m.visible)) return false; // (switch nodes: shown and hidden by the switch)
+  for (const r of N.rec) if (!sameNode(r) || (!r.o.visible && !r.o.userData.lodNode)) return false;
+  for (const r of N.wrec) { const o = r.o; if (o.parent !== r.parent || Math.abs(o.scale.x - r.s.x) + Math.abs(o.scale.y - r.s.y) + Math.abs(o.scale.z - r.s.z) > NODE_TOL || (!o.visible && !o.userData.lodNode)) return false; } // rims swapped, scaled or hidden
+  return sameMats(N.classes);
+}
+function wheelsAtRest(N) { for (const r of N.wrec) if (!sameNode(r)) return false; return true; }
 function mergedOk(mg) {
   for (const [m, geo, lo] of mg.geos) if (m.geometry !== geo || (!m.visible && !lo)) return false; // (lo nodes: shown and hidden by the switch)
   for (const r of mg.rec) {
@@ -194,13 +266,13 @@ function mergedOk(mg) {
     if (Math.abs(o.scale.x - r.s.x) + Math.abs(o.scale.y - r.s.y) + Math.abs(o.scale.z - r.s.z) > NODE_TOL) return false;
     if (!r.wheel && Math.abs(o.quaternion.x - r.q.x) + Math.abs(o.quaternion.y - r.q.y) + Math.abs(o.quaternion.z - r.q.z) + Math.abs(o.quaternion.w - r.q.w) > NODE_TOL) return false;
   }
-  return true;
+  return sameMats(mg.classes);
 }
 // follow the body (suspension, tilt) and wear whatever materials the parts wear now (paint, lamps, glass, burnt)
-function syncMerged(mg) {
+function syncMerged(mg, near) {
   const h = mg.holder, b = mg.body;
   h.position.copy(b.position); h.quaternion.copy(b.quaternion); h.scale.copy(b.scale); h.updateMatrixWorld(true);
-  for (const C of mg.classes) {
+  for (const C of near ? mg.near.classes : mg.classes) {
     for (let i = 0; i < C.reps.length; i++) C.mats[i] = C.reps[i].material;
     if (C.mesh.material !== C.mats) C.mesh.material = C.mats;
   }
@@ -213,6 +285,8 @@ function lodSwitch(g) {
     const other = m[1] === 'hi' ? 'lo' : 'hi', sib = o.parent.children.some((c) => { const n = LOD_RE.exec(c.name); return n && n[1] === other; });
     if (sib) (m[1] === 'hi' ? hi : lo).push(o);
     else if (o.userData.caliper) hi.push(o);
+    else return;
+    o.userData.lodNode = true;
   });
   return lo.length ? new LodSwitch(hi, lo) : null;
 }
