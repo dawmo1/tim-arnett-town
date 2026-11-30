@@ -970,18 +970,19 @@ function manageParked(dt, x, z, force) {
       const key = t.key + ':' + i; if (usedSpots.has(key) || spotHash(t.tx * 31 + i, t.tz) > 0.42) continue;
       const px = t.k[i] + t.ox, pz = t.k[i + 1] + t.oz, d = Math.hypot(px - x, pz - z);
       if (d > R || (!force && d < 70)) continue; // new cars appear out of sight
-      let sx = px, sz = pz;
-      if (!t.k[i + 3]) { const q = W.nearestEdge(px, pz, 8); if (q) { const ox = px - q.x, oz = pz - q.z, l = Math.hypot(ox, oz) || 1; sx += (ox / l) * 0.3; sz += (oz / l) * 0.3; } }
-      cand.push({ key, x: sx, z: sz, h: t.k[i + 2] + (spotHash(i, t.tx) < 0.5 ? 0 : Math.PI), d });
+      cand.push({ key, x: px, z: pz, curb: !t.k[i + 3], h: t.k[i + 2] + (spotHash(i, t.tx) < 0.5 ? 0 : Math.PI), d });
     }
   }
   cand.sort((a, b) => a.d - b.d);
+  let made = 0;
   for (const c of cand) {
     if (have >= want) break;
+    if (!force && made >= 3) { parkT = 0.3; break; } // a few at a time (a car is 1-2 ms to build): no 40-80 ms burst when driving fast
     if (vehicles.some((v) => Math.abs(v.x - c.x) < 5 && Math.abs(v.z - c.z) < 5)) continue;
+    if (c.curb) { const q = W.nearestEdge(c.x, c.z, 8); if (q) { const ox = c.x - q.x, oz = c.z - q.z, l = Math.hypot(ox, oz) || 1; c.x += (ox / l) * 0.3; c.z += (oz / l) * 0.3; } } // (only for the spots used: a lookup each)
     const v = makeParked(newId(), c, () => spotHash(c.x, c.z + parkN++));
     v.spotKey = c.key; usedSpots.add(c.key);
-    scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); have++;
+    scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); have++; made++;
   }
 }
 function freeTraffic(v, noFlee, keepDriver) {
