@@ -49,6 +49,7 @@ import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import * as phone from './phone.js';
 import * as minigames from './minigames/index.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent } from './admin.js';
+import { initShadowCache, placeSun } from './shadowcache.js';
 
 // Everyone owns every weapon (price is unused). mag/ammoPack: magazine size and rounds per purchase; ammoPrice: cost of one ammoPack
 const WEAPONS = [
@@ -126,11 +127,11 @@ Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, n
 sun.shadow.bias = -0.0005;
 sun.shadow.radius = 7; sun.shadow.blurSamples = 12;
 scene.add(sun, sun.target);
+initShadowCache(renderer, scene, camera, sun);
 const SUN_OFF = new THREE.Vector3(60, 120, 30);
 function followSun(x, y, z) {
   scene.userData.sky.position.set(x, y, z);
-  sun.position.set(x + weather.sunDir.x * 150, y + weather.sunDir.y * 150, z + weather.sunDir.z * 150);
-  sun.target.position.set(x, y, z);
+  placeSun(x, y, z, weather.sunDir, 150); // (snapped to a grid: the city's shadows are cached, shadowcache.js)
 }
 // Post-processing: bloom makes lamps, headlights, fire and windows glow; OutputPass applies tone mapping.
 const composer = new EffectComposer(renderer);

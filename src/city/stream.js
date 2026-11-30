@@ -10,6 +10,7 @@ import { applyArchetypes } from './areas.js';
 import { proceduralProps } from './propgeo.js';
 import { releaseNames, flushNames } from './names.js';
 import { gltf } from '../assets.js';
+import { STATIC_LAYER, staticChanged } from '../shadowcache.js';
 
 let scene;
 const built = new Map(); // key -> {t, group, trees, lights, foot}
@@ -134,7 +135,7 @@ function buildFar() {
   // one river surface over the whole region (every river sits at y = 0 in the data; ponds up on the land are class pond)
   const I = D.index, wx0 = I.tx0 * TILE - 2000, wx1 = (I.tx1 + 1) * TILE + 2000, wz0 = I.tz0 * TILE - 2000, wz1 = (I.tz1 + 1) * TILE + 2000;
   water = new THREE.Mesh(new THREE.PlaneGeometry(wx1 - wx0, wz1 - wz0).rotateX(-Math.PI / 2), M.water);
-  water.position.set((wx0 + wx1) / 2, WATER_Y, (wz0 + wz1) / 2); water.receiveShadow = true; water.matrixAutoUpdate = true;
+  water.position.set((wx0 + wx1) / 2, WATER_Y, (wz0 + wz1) / 2); water.receiveShadow = true; water.matrixAutoUpdate = true; water.layers.set(STATIC_LAYER);
   scene.add(water);
 }
 function hideFar(key, hide) {
@@ -184,7 +185,7 @@ function propMesh(name, cap = 16) {
   const geo = propGeometry(name); if (!geo) return null;
   const leaves = name.includes('_leaves'), mat = leaves ? LEAF_MAT : name === 'streetlight_lens' ? LENS_MAT : PROP_MAT;
   const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0;
-  m.castShadow = leaves || name.endsWith('_trunk') || SHADOW.has(name); m.receiveShadow = !leaves; m.frustumCulled = false;
+  m.castShadow = leaves || name.endsWith('_trunk') || SHADOW.has(name); m.receiveShadow = !leaves; m.frustumCulled = false; m.layers.set(STATIC_LAYER);
   scene.add(m); inst[name] = m;
   return m;
 }
@@ -194,7 +195,7 @@ function makeInstanced() {
   M.lamp = M.lamp || new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
   LENS_MAT = M.lamp;
   const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
-  const mk = (geo, mat, shadow) => { const m = new THREE.InstancedMesh(geo, mat, 16); m.count = 0; m.castShadow = shadow; m.receiveShadow = false; m.frustumCulled = false; scene.add(m); return m; };
+  const mk = (geo, mat, shadow) => { const m = new THREE.InstancedMesh(geo, mat, 16); m.count = 0; m.castShadow = shadow; m.receiveShadow = false; m.frustumCulled = false; m.layers.set(STATIC_LAYER); scene.add(m); return m; };
   // at night each streetlight throws a warm pool on the ground; in the wet it also reflects as a streak
   { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
@@ -234,7 +235,7 @@ function ensure(name, n) {
   if (m.instanceMatrix.count < n) {
     const cap = Math.ceil(n * 1.4);
     const nm = new THREE.InstancedMesh(m.geometry, m.material, cap);
-    nm.castShadow = m.castShadow; nm.receiveShadow = m.receiveShadow; nm.frustumCulled = false;
+    nm.castShadow = m.castShadow; nm.receiveShadow = m.receiveShadow; nm.frustumCulled = false; nm.layers.mask = m.layers.mask;
     scene.remove(m); scene.add(nm); m.dispose(); inst[name] = m = nm;
   }
   if (m.onBeforeShadow !== shadowBefore) { m.onBeforeShadow = shadowBefore; m.onAfterShadow = shadowAfter; }
@@ -295,6 +296,7 @@ function rebuildInstances() {
   });
   pole.count = lamp.count = lpool.count = lstreak.count = L.length;
   for (const m of [pole, lamp, lpool, lstreak]) m.instanceMatrix.needsUpdate = true;
+  staticChanged(); // (the cached city shadows, shadowcache.js)
 }
 
 // ---------- the streaming loop ----------
@@ -331,7 +333,9 @@ function pumpFetch(px, pz) {
 function place(key, t, rec) {
   const old = built.get(key);
   rec.t = t; t.used = performance.now();
+  rec.group.traverse((o) => o.layers.set(STATIC_LAYER)); // the city never moves: its shadows are cached (shadowcache.js)
   scene.add(rec.group);
+  staticChanged();
   if (old) dropRec(key, old);
   if (rec.solid?.length) addBoxes(key + '#d', rec.solid); // poles, walls, billboards, silos, sheds (tile.js)
   built.set(key, rec);
@@ -362,7 +366,7 @@ function jobStale(px, pz) {
 }
 function dropJob() { if (!job.lite) releaseNames(job.key); job = null; }
 function dropRec(key, rec) {
-  scene.remove(rec.group);
+  scene.remove(rec.group); staticChanged();
   rec.group.traverse((m) => { if (m.geometry) m.geometry.dispose(); });
   removeBoxes(key + '#d'); if (!rec.lite) releaseNames(key);
   for (const fn of listeners.unloaded) fn(rec.t, rec);

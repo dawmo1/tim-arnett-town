@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { gltf } from './assets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SHADOW_ONLY_LAYER } from './shadowcache.js';
 
 export const KEYS = ['sedan', 'sports', 'truck', 'van', 'bike', 'scooter', 'police', 'bus', 'boat', 'heli', 'hatch', 'suv', 'pickup', 'minivan',
   'muscle', 'convertible', 'limo', 'monster', 'taxi', 'garbage', 'tow', 'ambulance', 'fire'];
@@ -132,7 +133,7 @@ class LodSwitch extends THREE.Object3D {
 // ---------- merged far model ----------
 const mergeCache = new Map(); // car key -> { classes: [{ cast, glass, geo, names: [material name per group] }] }
 const NODE_TOL = 1e-4;
-// draws nothing in the main pass (one cheap call), only into the shadow map
+// draws nothing in the main pass, only into the shadow map (its layer keeps it out of the main pass: shadowcache.js)
 const SHADOW_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 // plain indexed position / normal / uv copy of a mesh's geometry in body space (mirrored wheels get their winding flipped)
 function bakeGeo(m, mtx) {
@@ -205,7 +206,7 @@ function setupMerged(sw, g, body, key) {
   if (!classes) return;
   const mg = { holder, body, rec, geos: meshes.map((m) => [m, m.geometry, sw.lo.includes(m)]), classes };
   const cast = classes.find((C) => C.c === 0);
-  if (cast) { mg.proxy = new THREE.Mesh(cast.mesh.geometry, SHADOW_ONLY); mg.proxy.castShadow = true; mg.proxy.matrixAutoUpdate = false; mg.proxy.visible = false; holder.add(mg.proxy); }
+  if (cast) { mg.proxy = new THREE.Mesh(cast.mesh.geometry, SHADOW_ONLY); mg.proxy.castShadow = true; mg.proxy.matrixAutoUpdate = false; mg.proxy.visible = false; mg.proxy.layers.set(SHADOW_ONLY_LAYER); holder.add(mg.proxy); } // (only the shadow pass draws that layer)
   mg.hiCast = [];
   for (const n of sw.hi) { n.userData.inWheel = inWheel(n); n.traverse((m) => { if (m.isMesh && m.castShadow) mg.hiCast.push(m); }); }
   sw.add(holder); sw.mg = mg;
