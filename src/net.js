@@ -10,7 +10,7 @@ export const net = {
   handlers: { player() {}, playerGone() {}, vehicle() {}, vehicleGone() {}, cops() {}, event() {}, chat() {}, world() {}, reconnected() {} },
   now() { return Date.now() + this.offset; },
 };
-let db, M, roomRef, meRef;
+let db, M, roomRef, meRef, A, au; // A: the firebase-auth module, au: our Auth
 // Our own presence record as we last wrote it ({ n, c, a, j, s }). When the socket drops (a tab left in the
 // background long enough, sleep, a network blip) the server runs onDisconnect and deletes players/{uid}. The SDK
 // does not put it back on reconnect, and the rules refuse a lone s write without n, so without this we would stay
@@ -43,8 +43,11 @@ export async function connect() {
     ]);
     M = dbm;
     const fb = app.initializeApp(firebaseConfig);
-    const cred = await auth.signInAnonymously(auth.getAuth(fb)); // the anonymous uid stays the same in this browser
-    net.uid = cred.user.uid;
+    A = auth; au = auth.getAuth(fb);
+    // whoever this browser is signed in as (an account, or the anonymous guest, whose uid stays the same here); a guest if nobody
+    const was = await new Promise((res) => { const off = auth.onAuthStateChanged(au, (u) => { off(); res(u); }, () => res(null)); });
+    const user = was || (await auth.signInAnonymously(au)).user;
+    net.uid = user.uid;
     db = M.getDatabase(fb);
     await new Promise((res) => {
       const t = setTimeout(res, 3000);
@@ -238,7 +241,11 @@ export function hostUid() {
 
 // ---------- profile ----------
 const PKEY = 'tat-profile';
-const localProfile = () => { try { return JSON.parse(localStorage.getItem(PKEY) || 'null'); } catch { return null; } };
+// (the browser's copy belongs to one uid: after signing in to another account, or out to a new guest, it isn't used.
+// A copy from before accounts has no owner and is kept by whoever loads first: the same anonymous guest as before.)
+const localProfile = () => {
+  try { const o = localStorage.getItem(PKEY + '-uid'); return o && net.online && o !== net.uid ? null : JSON.parse(localStorage.getItem(PKEY) || 'null'); } catch { return null; }
+};
 // the newer of the server copy and this browser's copy (you may have played offline since)
 export async function loadProfile() {
   const loc = localProfile();
@@ -249,6 +256,69 @@ export async function loadProfile() {
   } catch (e) { console.warn('profile load failed', e); return loc; }
 }
 export function saveProfile(p) {
-  try { localStorage.setItem(PKEY, JSON.stringify(p)); } catch { /* private mode */ }
+  try { localStorage.setItem(PKEY, JSON.stringify(p)); if (net.online) localStorage.setItem(PKEY + '-uid', net.uid); } catch { /* private mode */ }
   if (net.online) M.set(M.ref(db, 'profiles/' + net.uid), p).catch((e) => console.warn('profile save failed', e));
+}
+
+// ---------- accounts: an account name + password. Under the hood it's Firebase email/password sign-in with a made-up
+// address (name@players.tim-arnett-town.local); no email is ever asked for or shown. usernames/{name} -> uid reserves
+// a name (case-insensitive); accountPw/{uid} keeps the password where only admins can read it, so they can tell a
+// player who forgot. A guest who makes an account keeps the same uid, so their progress comes along.
+const DOMAIN = '@players.tim-arnett-town.local';
+export const nameKey = (n) => String(n || '').trim().toLowerCase();
+export const validAccountName = (n) => /^[a-z0-9_]{3,16}$/.test(nameKey(n));
+const mail = (n) => nameKey(n) + DOMAIN;
+const fail = (code) => Object.assign(new Error(code), { code });
+// { guest, name }: who this browser is signed in as
+export function account() {
+  const u = au && au.currentUser;
+  if (!u || u.isAnonymous || !u.email) return { guest: true, name: '' };
+  return { guest: false, name: (u.displayName || u.email.replace(DOMAIN, '')).slice(0, 16) };
+}
+const needOnline = () => { if (!net.online || !au || !au.currentUser) throw fail('offline'); };
+const savePw = (name, pw) => M.set(M.ref(db, 'accountPw/' + net.uid), { n: name, p: pw, t: M.serverTimestamp() }).catch(quiet('account save'));
+export async function nameTaken(name) {
+  needOnline();
+  return (await M.get(M.ref(db, 'usernames/' + nameKey(name)))).exists();
+}
+// create: this guest becomes the account (same uid, same progress)
+export async function createAccount(name, pw) {
+  needOnline();
+  name = String(name).trim();
+  if (!validAccountName(name)) throw fail('bad-name');
+  const u = au.currentUser;
+  if (!u.isAnonymous) throw fail('signed-in');
+  if (await nameTaken(name)) throw fail('auth/email-already-in-use');
+  await A.linkWithCredential(u, A.EmailAuthProvider.credential(mail(name), pw));
+  await A.updateProfile(au.currentUser, { displayName: name }).catch(() => {}); // (keeps the name's capitals for the menu)
+  await M.set(M.ref(db, 'usernames/' + nameKey(name)), net.uid).catch(quiet('name reserve'));
+  await savePw(name, pw);
+}
+// sign in to an account from any browser (the caller reloads the page into it)
+export async function signInAccount(name, pw) {
+  needOnline();
+  if (!validAccountName(name)) throw fail('auth/invalid-credential');
+  await A.signInWithEmailAndPassword(au, mail(name), pw);
+}
+export async function changePassword(oldPw, pw) {
+  needOnline();
+  const u = au.currentUser, a = account();
+  if (a.guest) throw fail('guest');
+  await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, oldPw));
+  await A.updatePassword(u, pw);
+  await savePw(a.name, pw);
+}
+// back to a brand new guest (the caller reloads the page)
+export async function signOutAccount() { if (au) await A.signOut(au); }
+// admins only (the rules refuse everyone else): one player's stored password ({ n, p, t }, or { missing }), or all of them
+export async function lookupPassword(name) {
+  const id = await M.get(M.ref(db, 'usernames/' + nameKey(name)));
+  if (!id.exists()) return { missing: 'name' };
+  const s = await M.get(M.ref(db, 'accountPw/' + id.val()));
+  return s.exists() ? s.val() : { missing: 'pw' };
+}
+export async function listPasswords() {
+  const s = await M.get(M.ref(db, 'accountPw')), out = [];
+  s.forEach((c) => { const v = c.val(); if (v) out.push(v); });
+  return out.sort((a, b) => String(a.n).localeCompare(String(b.n)));
 }

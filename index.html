@@ -192,6 +192,9 @@
           <button id="playBtn" class="on" data-desc="Drop into the Quad Cities: Davenport, Bettendorf, Rock Island, Moline and the towns around them, at full size.">Story Mode</button>
           <button data-mm="online" id="onlineBtn" data-desc="One shared world for everyone. See who's on and chat before you drop in.">Online</button>
           <button id="startIn" data-desc="The town you drop into. Random picks a street anywhere on the map." aria-label="Start in town (click or left/right to change)">Start in: Random</button>
+          <button id="charBtn" data-desc="Change how you look: body, face, hair and clothes.">Character</button>
+          <button data-mm="account" id="accountBtn" data-desc="Make an account with a name and password to play from any computer, or sign in to yours.">Account</button>
+          <button id="updatesBtn" data-desc="Everything new and fixed in the game, newest first.">Updates</button>
           <button data-mm="controls" data-desc="Keyboard and mouse controls.">Controls</button>
           <button data-mm="settings" data-desc="Graphics quality, sound, mouse and your name.">Settings</button>
           <button data-mm="credits" data-desc="Map data, models, music and sounds.">Credits</button>
@@ -223,6 +226,32 @@
       <ul id="mmPlayers" aria-label="Players online"></ul>
       <ul id="mmChat" aria-live="polite" aria-label="Chat"></ul>
       <input id="mmChatInput" maxlength="120" placeholder="Say something · Enter to send" autocomplete="off" aria-label="Chat message">
+    </div>
+    <div id="mmAccount" hidden>
+      <p class="acStatus"></p>
+      <div class="acTabs" role="tablist"><button type="button" data-ac="create" role="tab">Create account</button><button type="button" data-ac="signin" role="tab">Sign in</button></div>
+      <form class="acForm" autocomplete="on" novalidate>
+        <label>Account name<input name="user" maxlength="16" autocomplete="username" spellcheck="false" autocapitalize="off"></label>
+        <label class="acOld">Current password<input name="old" type="password" maxlength="64" autocomplete="current-password"></label>
+        <label>Password<input name="pw" type="password" maxlength="64" autocomplete="new-password"></label>
+        <label class="acConfirm">Confirm password<input name="pw2" type="password" maxlength="64" autocomplete="new-password"></label>
+        <p class="acHint"></p>
+        <p class="acErr" role="alert"></p>
+        <div class="acBtns"><button type="submit" class="acGo">Create account</button></div>
+      </form>
+      <div class="acSigned"><button type="button" class="acChange">Change password</button><button type="button" class="acOut">Sign out</button></div>
+    </div>
+    <div id="mmUpdates" hidden role="dialog" aria-modal="true" aria-labelledby="updTitle">
+      <h2 id="updTitle">Updates</h2>
+      <div class="updList" tabindex="0"></div>
+      <button type="button" class="updClose">Close</button>
+    </div>
+    <div id="creator" hidden>
+      <div class="ccPanel">
+        <h2 class="ccTitle">Character</h2>
+        <ul class="ccList" aria-label="Character options"></ul>
+        <div class="ccBar"><button type="button" class="ccRandom">Randomise</button><button type="button" class="ccCancel">Cancel</button><button type="button" class="ccSave">Save</button></div>
+      </div>
     </div>
     <div class="mmScrim" aria-hidden="true"></div>
     <form id="namePrompt" hidden role="dialog" aria-modal="true" aria-labelledby="nameTitle">

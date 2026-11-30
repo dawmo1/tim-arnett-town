@@ -171,6 +171,67 @@ button { font: inherit; }
   #mmCut, #mmCut.slow { transition-duration: .3s !important; }
 }
 
+/* nine rows: a little tighter */
+.mmList button { font-size: clamp(20px, 3.7vh, 28px); padding: 12px 20px 10px; }
+.mmNew { font: 700 12px/1 var(--sans) !important; letter-spacing: 1.2px !important; text-transform: uppercase; opacity: 1 !important; color: #000; background: #9fc08a; padding: 3px 6px 2px; align-self: center; }
+.mmList button.on .mmNew { background: #2f6b2a; color: #fff; }
+/* Account panel */
+#mmPanel .acStatus { color: #fff; }
+.acTabs { display: flex; gap: 4px; margin: 4px 0 12px; }
+.acTabs button, .acBtns button, .acSigned button, .updClose, .ccBar button { font: 400 19px/1 var(--display); text-transform: uppercase; letter-spacing: .5px; color: #fff; background: rgba(255,255,255,.1); border: 0; padding: 9px 16px 7px; cursor: pointer; transition: background .15s, color .15s; }
+.acTabs button { flex: 1; }
+.acTabs button.on, .acTabs button:hover, .acBtns button, .acSigned button:hover, .updClose:hover, .ccBar button:hover { background: #fff; color: #000; }
+.acTabs button:focus-visible, .acBtns button:focus-visible, .acSigned button:focus-visible, .updClose:focus-visible, .ccBar button:focus-visible { outline: 3px solid #9fc08a; outline-offset: 2px; }
+.acForm { display: grid; gap: 10px; }
+.acForm label { display: grid; gap: 4px; font: 600 14px/1 var(--sans); text-transform: uppercase; letter-spacing: 1px; color: #cfd6dc; }
+.acForm input { width: 100%; font: 500 18px var(--sans); padding: 8px 10px; border: 0; border-bottom: 2px solid #fff; background: rgba(0,0,0,.55); color: #fff; letter-spacing: .5px; }
+.acForm input:focus { outline: none; background: rgba(255,255,255,.12); }
+#mmPanel .acHint { margin: 0; font-size: 15px; color: var(--muted); }
+#mmPanel .acErr { margin: 0; min-height: 1.3em; color: #ff8a80; }
+.acBtns button:disabled { opacity: .6; cursor: progress; }
+.acSigned { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Updates: a centred popup over the dimmed menu */
+#menu.modal .mmScrim { opacity: 1; pointer-events: auto; }
+#mmUpdates { position: absolute; left: 50%; top: 50%; z-index: 5; transform: translate(-50%, -50%); width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 2 * var(--lb) - 32px); display: flex; flex-direction: column; background: rgba(0,0,0,.92); border-top: 3px solid #fff; box-shadow: 0 18px 60px rgba(0,0,0,.6); padding: 18px 24px 18px; font-family: var(--sans); animation: mmModalIn .4s var(--ez) both; }
+#mmUpdates h2 { margin: 0 0 6px; font: 400 30px var(--display); text-transform: uppercase; border-bottom: 2px solid #fff; padding-bottom: 6px; }
+.updList { overflow-y: auto; overscroll-behavior: contain; padding-right: 8px; margin-bottom: 12px; }
+.updList:focus { outline: none; }
+.updList section { padding: 12px 0 6px; border-bottom: 1px solid rgba(255,255,255,.14); }
+.updList time { display: block; font: 600 13px/1 var(--sans); text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); }
+.updList h3 { margin: 6px 0 6px; font: 400 22px/1.1 var(--display); text-transform: uppercase; letter-spacing: .5px; display: flex; align-items: center; gap: 10px; }
+.updList ul { margin: 0; padding-left: 20px; display: grid; gap: 5px; font-size: 17px; line-height: 1.3; color: #e6ebef; }
+.updList li::marker { color: #9fc08a; }
+.updClose { align-self: flex-end; }
+/* Character creator: the list on the left, you in the lineup on the right */
+#menu.creating .mmMain, #menu.creating .mmLogo, #menu.creating #mmShot, #menu.creating .mmGrade, #menu.creating .mmNews { visibility: hidden; }
+#creator { position: absolute; top: var(--lb); bottom: var(--lb); left: var(--mx); display: flex; align-items: center; pointer-events: none; z-index: 2; }
+.ccPanel { pointer-events: auto; width: min(400px, 80vw); max-height: 100%; display: flex; flex-direction: column; background: rgba(0,0,0,.72); animation: mmSlide .5s var(--ez) both; font-family: var(--sans); }
+.ccTitle { margin: 0; padding: 14px 18px 10px; font: 400 30px var(--display); text-transform: uppercase; background: #000; border-bottom: 3px solid #fff; }
+.ccList { list-style: none; margin: 0; padding: 4px 0; overflow-y: auto; overscroll-behavior: contain; }
+.ccCat { padding: 12px 18px 4px; font: 700 13px/1 var(--sans); text-transform: uppercase; letter-spacing: 2px; color: #9fc08a; }
+.ccRow { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; padding: 7px 12px 7px 18px; cursor: pointer; transition: background .15s, color .15s; }
+.ccRow b { font: 600 18px/1.1 var(--sans); letter-spacing: .5px; text-transform: uppercase; }
+.ccRow small { grid-column: 2; justify-self: end; font: 500 12px/1 var(--sans); letter-spacing: 1px; opacity: .55; }
+.ccRow.on { background: #fff; color: #000; }
+.ccVal { display: inline-flex; align-items: center; gap: 4px; }
+.ccVal em { font: 500 17px/1 var(--sans); font-style: normal; min-width: 9.5em; text-align: center; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.ccVal button { font: 600 24px/1 var(--sans); color: inherit; background: none; border: 0; padding: 0 6px; cursor: pointer; opacity: .6; }
+.ccVal button:hover { opacity: 1; }
+.ccRow:not(.on) .ccVal button { visibility: hidden; }
+.ccSw { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255,255,255,.7); }
+.ccRow.on .ccSw { box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
+.ccBar { display: flex; gap: 4px; padding: 10px 12px 12px; border-top: 1px solid rgba(255,255,255,.15); }
+.ccBar button { flex: 1; font-size: 17px; padding: 9px 8px 7px; }
+.ccBar .ccSave { background: #fff; color: #000; }
+@media (max-width: 820px), (max-height: 520px) {
+  #creator { position: fixed; left: 0; right: 0; top: auto; bottom: 0; height: 52vh; align-items: stretch; }
+  .ccPanel { width: 100%; }
+  .ccTitle { font-size: 22px; padding: 10px 16px 8px; }
+  #mmUpdates { max-height: calc(100vh - 32px); }
+}
+@media (max-height: 700px) { .mmList button { padding: 9px 18px 7px; } }
+@media (max-width: 820px), (max-height: 520px) { .mmList button { font-size: 22px; padding: 9px 16px 7px; } }
+
 /* ---------- hud (GTA V: Pricedown only for hero text, a clean condensed sans for labels, black label boxes) ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.7);
   --out: #000; --cashc: #72c472; --red: #d23c30; --box: rgba(0,0,0,.65);

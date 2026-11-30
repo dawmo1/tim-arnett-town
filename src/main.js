@@ -20,6 +20,9 @@ import { initEvents, updateEvents, eventBlips, toggleJob } from './events.js';
 import { say, line } from './npc.js';
 import { initDayNight, updateDayNight, sky as weather, clockText, view as fogView, DAY_SECONDS, weatherAt } from './daynight.js';
 import { createMenuCam, pulseHeight, SHOTS as MENU_SHOTS } from './menucam.js';
+import { createCreator } from './creator.js';
+import { initAccount } from './account.js';
+import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
 import { loadAssets, geometryOf } from './assets.js';
 import { animateWheels, setCarLamps } from './carmodel.js';
@@ -643,7 +646,8 @@ function mmShow(which, now = false) {
     return;
   }
   giveBack();
-  const src = which === 'credits' ? document.getElementById('mmCredits') : which === 'legal' ? document.getElementById('mmLegalText') : which === 'online' ? document.getElementById('mmOnline') : document.querySelector(`[data-panel="${which}"]`);
+  const src = which === 'credits' ? document.getElementById('mmCredits') : which === 'legal' ? document.getElementById('mmLegalText') : which === 'online' ? document.getElementById('mmOnline') : which === 'account' ? document.getElementById('mmAccount') : document.querySelector(`[data-panel="${which}"]`);
+  if (which === 'account') acct.show();
   mmPanel.querySelector('h2').textContent = which;
   const body = mmPanel.querySelector('.mmBody');
   for (const el of [...src.children]) { borrowed.push({ el, home: src }); body.append(el); }
@@ -685,7 +689,9 @@ document.getElementById('mmLegal').addEventListener('click', () => { mmItems.for
 addEventListener('pointerdown', () => fx.unlockAudio(), { once: true });
 addEventListener('keydown', () => fx.unlockAudio(), { once: true });
 addEventListener('keydown', (e) => {
-  if (ui.el.menu.hidden || playing || !document.getElementById('namePrompt').hidden || ui.el.menu.classList.contains('leaving')) return;
+  if (ui.el.menu.hidden || playing || !document.getElementById('namePrompt').hidden || ui.el.menu.classList.contains('leaving') || creator.active) return;
+  if (e.code === 'Backquote' && !e.repeat && e.target.tagName !== 'INPUT') { e.preventDefault(); openConsole(); return; } // the ~ console works here too (admin password lookups)
+  if (!updEl.hidden) { if (e.key === 'Escape') { e.preventDefault(); closeUpdates(); } return; }
   if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return; // typing a chat message or your name
   const i = mmIndex();
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -751,12 +757,17 @@ const menuCam = createMenuCam({
 // The menu's sky: its own clock (a clear sunset, dusk or night, picked once per visit, running slowly) so the
 // backdrop always looks good; the shared world clock takes over once you play.
 let menuClk = null, menuSkyOff = false;
+// the shared clock's next moment at `hour` with clear or cloudy weather
+function clearTime(nowMs, hour) {
+  const day = DAY_SECONDS * 1000, into = (((hour / 24 - 0.33) % 1 + 1) % 1) * day;
+  let d = Math.floor(nowMs / day), base = d * day + into;
+  for (let n = 0; n < 60 && !['clear', 'cloudy'].includes(weatherAt(base)); n++) base = ++d * day + into;
+  return base;
+}
 function menuClock(nowMs) {
+  if (creator.active) return creatorClk;
   if (!menuClk) {
-    const hour = [18.1, 18.9, 21.6][Math.floor(Math.random() * 3)], day = DAY_SECONDS * 1000;
-    const into = (((hour / 24 - 0.33) % 1 + 1) % 1) * day;
-    let d = Math.floor(nowMs / day), base = d * day + into;
-    for (let n = 0; n < 60 && !['clear', 'cloudy'].includes(weatherAt(base)); n++) base = ++d * day + into;
+    const base = clearTime(nowMs, [18.1, 18.9, 21.6][Math.floor(Math.random() * 3)]);
     menuClk = { base, at: nowMs, end: (Math.floor(base / 360000) + 1) * 360000 - 1000 }; // weather comes in 6-minute blocks: stay in this clear one
   }
   return Math.min(menuClk.end, menuClk.base + (nowMs - menuClk.at) / 6); // a game minute every 6 s
@@ -769,6 +780,67 @@ function showMenu() {
   loading(false); fx.setMusic(true); // the beat keeps playing under the menu
   setTimeout(() => ui.el.menu.classList.remove('intro'), 2200);
 }
+// ---- Character: the creator (src/creator.js), from the menu or right after making an account
+const charBtn = document.getElementById('charBtn');
+const creator = createCreator({ scene, camera, sunDir: () => ({ x: Math.cos((14 / 24 - 0.25) * Math.PI * 2) * 0.9, z: 0.35 }) /* the sun at 14:00 (daynight.js) */, root: document.getElementById('creator'), sound: (n) => fx.soundUi(n), still: stillMotion.matches });
+let creatorClk = 0;
+async function openCreator(title) {
+  if (creator.active || ui.el.menu.classList.contains('leaving') || !document.getElementById('namePrompt').hidden) return;
+  fx.soundUi('confirm');
+  await connecting; // (your saved look is in by then)
+  mmShow(null, true);
+  creatorClk = clearTime(net.now(), 14); // the lineup in early afternoon light, whatever the menu sky is doing
+  mmCut.classList.remove('on');
+  ui.el.menu.classList.add('creating');
+  const L = await creator.open(me.look, menuCam.focus, title);
+  ui.el.menu.classList.remove('creating');
+  if (L) {
+    me.look = L; netSetLook(L); // other players see it in the menu list right away
+    profile = { ...(profile || { cash: eco.cash }), look: L, t: net.now() }; if (me.name) profile.n = me.name;
+    saveProfile(profile); // (a guest's anonymous profile, or the account's)
+  }
+  mmQuiet = true; charBtn.focus({ preventScroll: true }); placeHi(true);
+}
+charBtn.addEventListener('click', () => openCreator('Character'));
+// ---- Account: create / sign in / sign out (src/account.js)
+const accountBtn = document.getElementById('accountBtn');
+const acct = initAccount({
+  root: document.getElementById('mmAccount'),
+  sound: (n) => fx.soundUi(n),
+  changed: (a) => { const sm = document.createElement('small'); sm.textContent = a.guest ? 'guest' : a.name; accountBtn.replaceChildren('Account', sm); },
+  created: (name) => { setMyName(name); setTimeout(() => openCreator('Create your character'), 400); },
+  signedIn: (name) => { try { localStorage.setItem('tat-name', name); } catch { /* ignore */ } },
+});
+connecting.then(() => acct.show());
+// ---- Updates: everything new, newest first (src/updates.js), with a NEW tag until you've looked
+const updEl = document.getElementById('mmUpdates'), updatesBtn = document.getElementById('updatesBtn');
+let seenUpd = ''; try { seenUpd = localStorage.getItem('tat-updates-seen') || ''; } catch { /* private mode */ }
+const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+function markUpdates() {
+  const fresh = UPDATES[0].date > seenUpd, sm = document.createElement('small'); sm.className = 'mmNew'; sm.textContent = 'New';
+  updatesBtn.replaceChildren('Updates', ...(fresh ? [sm] : []));
+}
+function openUpdates() {
+  if (!updEl.hidden) return;
+  const list = updEl.querySelector('.updList'); list.replaceChildren();
+  for (const u of UPDATES) {
+    const sec = document.createElement('section'), h = document.createElement('h3'), d = document.createElement('time'), ul = document.createElement('ul');
+    d.dateTime = u.date; d.textContent = fmtDay(u.date); h.textContent = u.title;
+    if (u.date > seenUpd && (seenUpd || u === UPDATES[0])) { const n = document.createElement('small'); n.className = 'mmNew'; n.textContent = 'New'; h.append(n); }
+    for (const t of u.items) { const li = document.createElement('li'); li.textContent = t; ul.append(li); }
+    sec.append(d, h, ul); list.append(sec);
+  }
+  list.scrollTop = 0;
+  seenUpd = UPDATES[0].date; try { localStorage.setItem('tat-updates-seen', seenUpd); } catch { /* ignore */ }
+  markUpdates(); fx.soundUi('confirm');
+  updEl.hidden = false; ui.el.menu.classList.add('modal');
+  setTimeout(() => list.focus({ preventScroll: true }), 0);
+}
+function closeUpdates() { if (updEl.hidden) return; updEl.hidden = true; ui.el.menu.classList.remove('modal'); fx.soundUi('back'); updatesBtn.focus({ preventScroll: true }); }
+updatesBtn.addEventListener('click', openUpdates);
+updEl.querySelector('.updClose').addEventListener('click', closeUpdates);
+document.querySelector('#menu .mmScrim').addEventListener('click', () => closeUpdates());
+markUpdates();
 const pickStartUi = (d) => { pickStart(d); startBtn.classList.remove('bumpL', 'bumpR'); void startBtn.offsetWidth; startBtn.classList.add(d < 0 ? 'bumpL' : 'bumpR'); fx.soundUi('click'); };
 startBtn.addEventListener('click', () => pickStartUi(1));
 startBtn.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); pickStartUi(e.key === 'ArrowRight' ? 1 : -1); } });
@@ -3236,8 +3308,8 @@ function update(dt, t) {
 function actNet() { if (!myAct) { const sw = me.swim && !me.veh && me.netPose !== 8 && swim.netAct(); if (sw) return [anim.codeOf(sw.n), sw.k]; const cv = cover.netAct(); if (cv) return [anim.codeOf(cv.n) * cv.side, cv.k]; const c = combat.netAct(me.ch); return c ? [anim.codeOf(c.n), Math.round(c.k * 100) / 100] : [0, 0]; } const c = anim.codeOf(myAct.n); return [c * (myAct.side < 0 ? -1 : 1), Math.round((myAct.k || 0) * 100) / 100]; }
 // The menu backdrop's camera (menuCam, src/menucam.js); once you press Play it hangs over your spawn and the city streams there.
 function menuCamera(dt) {
-  const p = menuCam.update(dt);
-  followSun(p.x, 0, p.z);
+  const p = creator.active ? menuCam.focus : menuCam.update(dt);
+  if (creator.update(dt)) followSun(creator.at.x, creator.at.y, creator.at.z); else followSun(p.x, 0, p.z);
   W.updateWorld(p.x, p.z, dt);
 }
 

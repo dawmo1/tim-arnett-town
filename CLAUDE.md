@@ -9,6 +9,7 @@ This file is the starting point for any new session working on this repo. Read i
 ## Working with Dain
 
 - **Push when done and tested.** Work on a branch, test in a browser, merge into `main` and push. He often asks "is it all pushed?"; answer with `git status` and the last commit.
+- **Update log:** every pushed update adds a few plain player-facing bullets to `src/updates.js` (newest day at the top; no file names or code terms). It feeds the main menu's Updates popup and its NEW tag.
 - **No tutorial pop-ups** ("press E to enter" and similar). Keys go in the Controls panel only.
 - **Realism:** everything as close to 1:1 with the real Quad Cities as possible (real roads, real places, real business spots with parody names for national chains). Research references before modelling a landmark.
 - **GTA V look:** Pricedown font, GTA V-style HUD, menus and loading screen. The loading screen is hands-off unless he asks for a change.
@@ -86,6 +87,7 @@ python3 tools/serve.py 8765
 - **Passengers:** they sit in player-state slot 20 (`s[20]`). Only the driver's client simulates the car.
 - **Chat** keeps the last 100 messages.
 - **Shared world state:** `rooms/WORLD/world` holds admin time offset, frozen clock, weather and game speed (admins only); `admin.js` applies it on every client.
+- **Accounts:** guests are anonymous auth; the menu's Account panel makes an account name + password (Firebase email/password under `name@players.tim-arnett-town.local`, never shown; needs the Email/Password provider on). Creating one links the guest, so the uid and progress stay. `usernames/$name -> uid` reserves names (lower case, write-once); `accountPw/$uid = { n, p, t }` keeps the password for admins only (Dain asked for it, to help people who forget): console `pw <name>` / `pw list`.
 - **Trust model:** it trusts clients, which is fine for friends but not cheat-proof.
 
 ## Sound
