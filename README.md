@@ -61,6 +61,9 @@ There are no room codes. Everyone who opens the game joins the same world automa
 - **Main menu → Online** shows who's on (name, where they are, wanted stars, playing or still in the menu) and a chat box. It's the same chat as **T** in the game.
 - **Your name** is asked once the first time you play. Change it any time in **Settings → Name**.
 - **Your progress is saved:** cash, ammo, armor, health, stats, completed goals, your outfit, your personal garage cars with their mods, and where you were. Next time you start where you left off (on the nearest sidewalk if you were driving, swimming or inside a shop). Pick a town under **Start in** to start there instead. Settings stay in this browser only.
+- **Main menu → Account:** you start as a guest (progress saved in this browser). Make an account with just a name and a password to keep that progress and sign in to it from any computer; sign out to go back to a new guest.
+- **Main menu → Character:** a character creator (body, face, skin, hair and colour, facial hair, clothes and colours, hat, glasses, tattoos, Randomise). It opens on its own after you make an account.
+- **Main menu → Updates:** everything new and fixed, newest first.
 - Saves go to the online database every 30 seconds, a few seconds after your cash changes or you save a car, and when you close or switch away from the tab. A copy is kept in the browser too, so solo mode saves as well.
 - Your save belongs to this browser (an anonymous sign-in, no account). Another browser or a cleared browser starts fresh.
 - **Same streets for everyone:** players near each other see the same townspeople and the same traffic, in the same places. Shoot someone, run them over or carjack a driver and the other players see it happen too (they fall, flee or fight back the same way on every screen). Parked cars are the same on every screen as well. Playing alone, your town is your own, as before.

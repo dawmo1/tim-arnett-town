@@ -1,0 +1,60 @@
+// The main menu's Updates log: what changed in the game, newest first, in plain words for players.
+// Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
+// Keep it player-facing: what you can now do or what got fixed, never file names or code.
+export const UPDATES = [
+  { date: '2026-11-30', title: 'A new front end', items: [
+    'The main menu is new: a live, slow fly-over of the Quad Cities behind it (downtown Davenport, the Arnett Belle, the Skybridge, Government Bridge, the I-74 bridge, the Isle and the Centennial Bridge).',
+    'Smoother everything: the logo stamps in after loading, the list slides in, a highlight glides between options and panels slide open.',
+    'A header with your name, your cash and how many people are online, plus a newswire of (made-up) local headlines.',
+    'Pressing Play now lifts the camera into the sky, and after loading it drops back down to you with the HUD fading in.',
+    'Bridges got real deck shapes: you can drive over them and sail under them, with parapets, rail bridges and the right arches.',
+    'Faster on slower computers: far-off terrain, buildings and cars cost much less to draw.',
+    'A Legal / Disclaimer note in the main menu.',
+    'Accounts: make one with just a name and a password (your guest progress comes with you), then sign in to it from any computer.',
+    'A character creator: pick your body, face, skin, hair, facial hair and clothes in a police lineup, any time from the main menu.',
+    'This Updates list, with a NEW tag when something has changed since you last looked.',
+  ] },
+  { date: '2026-11-27', title: 'Playtest polish', items: [
+    'Police: witnesses phone in crimes, units drive out from the real police stations, and at one star officers can arrest you.',
+    'Officers fight up close and run down suspects who walk off; a stolen cruiser\'s parking spot stays empty.',
+    'Bridges have solid decks and piers you can hit, and nothing stands in the middle of a road any more.',
+    'Robbing a corner store now takes a real aim, so you can buy ammo at the counter without starting a robbery.',
+    'Smashing a car window: you turn side-on and drive your elbow in.',
+    'The rooftop helicopter is back on top of the tallest flat roof downtown.',
+    'Casino and bar games fit shorter windows; casinos, phone car purchases and shop counters work again.',
+    'Online: no more vanishing after tabbing out, smoother passengers, and less work every frame.',
+    'Fixed the Arnett Auto ring trapping you after the mod shop, and the Controls descriptions in the main menu.',
+  ] },
+  { date: '2026-11-26', title: 'Car crime, combat, swimming and new people', items: [
+    'GTA-style car crime: locked cars, smashing windows, hotwiring, car alarms, drivers who react when you jack them, and holding drivers up at gunpoint.',
+    'Shoot out tyres, windows and fuel tanks.',
+    'Combat feels better: a smooth aiming camera, recoil, a crosshair that spreads, melee combos and hit reactions.',
+    'Take cover behind walls, cars and props. People throw punches with proper wind-ups too.',
+    'Swimming: strokes, diving, a breath meter, climbing out of the water and sinking cars.',
+    'Everyone has a new San Andreas-inspired look, with more outfits and hairstyles.',
+    'Much better car models with real proportions and detailed trim. Pickups seat three passengers.',
+    'E-bikes: rent one from an Arnett Bike dock and pedal around town.',
+    'New walk-in interiors: Vibrant Arena, NorthPark Mall, the airport terminal, Deere HQ, Circa \'21, Augustana\'s Old Main, the Clock Tower and the Watch Tower Lodge.',
+    'Sit on street benches. A new top-right HUD with stars, cash and ammo.',
+    'Online: shared admin time, weather and slow motion, and no more two people grabbing the same seat.',
+  ] },
+  { date: '2026-11-20', title: 'The whole Quad Cities, online', items: [
+    'The map grew from Davenport to the whole Quad Cities: Bettendorf, Rock Island, Moline, East Moline, Le Claire, Port Byron, Milan, Silvis, Colona, Coal Valley and Geneseo.',
+    'Real building shapes, hundreds of real places on the map, landmarks you can walk into, planes and things you can break.',
+    'One shared online world: see who\'s on and chat from the main menu, ride in other players\' cars, and your progress is saved.',
+    'The phone, bars, casino games, car mods and 47 different street events.',
+    'Walk-in stores and police stations, the GTA V-style HUD, pause map with a legend, drinking, and the arrival camera when you spawn.',
+    'Recorded sound effects, loading music and new loading pictures.',
+    'The Tim Arnett Town V loading screen, the main menu, all weapons unlocked and ammo shops.',
+    'Fixed everyone freezing at once when the weather or daylight changed, and a ringing sound at night.',
+  ] },
+  { date: '2026-11-19', title: 'Tim Arnett Town is born', items: [
+    'Davenport, Iowa, built 1:1 from real map data: streets, terrain, the river, buildings and landmarks.',
+    'Real traffic, parked cars and lots of vehicle types, with crash physics and visible damage.',
+    'People on every sidewalk, wildlife, day and night, and weather.',
+    'Police patrols and dispatch, a wanted level based on witnesses, ambulances and fire trucks.',
+    'Money, shops, robberies, goals, armour, boats, a helicopter, nitro and the radio.',
+    'Ragdolls, smarter pathfinding, a weapon wheel and better lighting.',
+  ] },
+];
+export const LATEST = UPDATES[0].date;

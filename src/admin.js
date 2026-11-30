@@ -4,7 +4,7 @@ import * as W from './world.js';
 import { TYPES } from './vehicles.js';
 import { sky, DAY_SECONDS } from './daynight.js';
 import * as ui from './ui.js';
-import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld } from './net.js';
+import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords } from './net.js';
 
 // cheat state main.js reads every frame
 export const adm = { god: false, fly: false, speed: 1, jump: 1, gravity: 1, slowmo: 1, neverWanted: false, frozen: false, spectate: null, clockOff: 0, clockFrozen: null };
@@ -166,6 +166,22 @@ const CMDS = {
   clearcops: { a: 1, help: 'Remove the police and clear your stars', run() { C.clearCops(); ok('Cops cleared'); } },
   cleartraffic: { a: 1, use: '[radius]', help: 'Remove traffic near you (default 150 m)', run([s]) { ok(`${C.clearTraffic(num(s) || 150)} cars removed`); } },
   // ----- online moderation (receivers check net.admins[from]) -----
+  pw: { a: 1, use: '<account name | list>', help: "A player's account password (to help someone who forgot)", async run([n]) {
+    if (!net.online) return err('Offline: account passwords are on the online server.');
+    if (!n) return err('pw <account name>  or  pw list');
+    try {
+      if (n.toLowerCase() === 'list') {
+        const all = await listPasswords();
+        if (!all.length) return print('No accounts with a stored password yet.', 'dim');
+        for (const x of all) print(`${x.n}  ·  ${x.p}  ·  ${x.t ? new Date(x.t).toLocaleDateString() : ''}`);
+        return ok(`${all.length} account${all.length === 1 ? '' : 's'}`);
+      }
+      const r = await lookupPassword(n);
+      if (r.missing === 'name') return err(`No account called "${n}".`);
+      if (r.missing === 'pw') return err(`"${n}" has an account, but no stored password (it was made before passwords were kept, or before the last change).`);
+      ok(`${r.n}  ·  password: ${r.p}${r.t ? '  ·  set ' + new Date(r.t).toLocaleString() : ''}`);
+    } catch (e) { err('Lookup failed: ' + (/permission/i.test(e.code || e.message || '') ? 'the server says you are not an admin.' : e.code || e.message)); }
+  } },
   players: { a: 1, help: 'Who is online', run() {
     for (const x of playersList()) {
       const q = posOf(x), me = { x: C.me.x, z: C.me.z };
