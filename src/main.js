@@ -626,7 +626,7 @@ function mmShow(which) {
   for (const b of borrowed.splice(0)) b.home.append(b.el);
   mmPanel.hidden = !which;
   if (!which) return;
-  const src = which === 'credits' ? document.getElementById('mmCredits') : which === 'online' ? document.getElementById('mmOnline') : document.querySelector(`[data-panel="${which}"]`);
+  const src = which === 'credits' ? document.getElementById('mmCredits') : which === 'legal' ? document.getElementById('mmLegalText') : which === 'online' ? document.getElementById('mmOnline') : document.querySelector(`[data-panel="${which}"]`);
   mmPanel.querySelector('h2').textContent = which;
   const body = mmPanel.querySelector('.mmBody');
   for (const el of [...src.children]) { borrowed.push({ el, home: src }); body.append(el); }
@@ -634,6 +634,7 @@ function mmShow(which) {
 function mmSelect(i) { mmItems.forEach((b, k) => b.classList.toggle('on', k === i)); mmShow(mmItems[i].dataset.mm || null); }
 const mmSideBySide = matchMedia('(min-width: 1001px) and (min-height: 561px)'); // stacked layout: hover must not swap the panel while the mouse heads down to it
 mmItems.forEach((b, i) => { b.addEventListener('mouseenter', () => { if (mmSideBySide.matches) mmSelect(i); }); b.addEventListener('focus', () => mmSelect(i)); if (b.dataset.mm) b.addEventListener('click', () => mmSelect(i)); });
+document.getElementById('mmLegal').addEventListener('click', () => { mmItems.forEach((b) => b.classList.remove('on')); mmShow('legal'); });
 addEventListener('keydown', (e) => {
   if (ui.el.menu.hidden || playing || !document.getElementById('namePrompt').hidden) return;
   if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return; // typing a chat message or your name
