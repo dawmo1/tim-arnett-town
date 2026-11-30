@@ -116,6 +116,13 @@ python3 tools/serve.py 8765
 6. **Enterable select houses:** a set of real houses you can walk into (safehouse candidates for story mode), built with the interiors system.
 7. **Story mode:** plan the plot with Dain, then build it following `docs/story.md`.
 
+### Future plan: self-hosted game server (Dain, 2026-11-30, saved for later, not started)
+
+- If Firebase can't keep up, move only the live player / car / ambient updates to a Node.js WebSocket server (plain `ws` or Colyseus) on Dain's home desktop PC (32 GB DDR5, probably Windows; ask), reached through Cloudflare Tunnel (`cloudflared`, free, gives a `wss://` address so the HTTPS site can connect, no router ports, hides the home IP).
+- Keep Firebase for auth, profiles, admin and chat; fall back to Firebase when the PC is off. Server sends each player only what's nearby and could run the shared peds and traffic itself. Deliver a Windows setup guide, services that start at boot (Node + cloudflared), and a small status page (players online, bandwidth).
+- Rough need: 17 players about 2-3 Mbit/s upload. Turn off PC sleep; wired network preferred.
+- Alternatives considered: Firebase Blaze (about $1/GB), a cheap VPS (Hetzner about $5/month), Cloudflare Durable Objects.
+
 ### Older open items (also on the board)
 
 - Fountain, playground and billboard place kinds; Welcome to Iowa / Illinois bridge signs.
