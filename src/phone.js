@@ -193,7 +193,7 @@ function card(from, msg) {
   b.textContent = from; p.textContent = msg; d.append(b, p); li.append(av, d);
   ui.el.feed.prepend(li);
   later(() => li.remove(), 8000);
-  beep([[1320, 0], [1760, 0.1]], 0.1);
+  if (!fx.play('notify', 0.4, { bus: 'ui', exact: true })) beep([[1320, 0], [1760, 0.1]], 0.1); // the text-message chime
 }
 function beep(notes, vol, len = 0.22) {
   const { ac, out } = fx.audio();
@@ -205,7 +205,7 @@ function beep(notes, vol, len = 0.22) {
     o.connect(g); g.connect(out); o.start(t); o.stop(t + len + 0.05);
   }
 }
-const ring = () => beep([[440, 0], [480, 0], [440, 0.5], [480, 0.5]], 0.05, 0.4);
+const ring = () => { if (!fx.play('ringtone', 0.3, { bus: 'ui', exact: true })) beep([[440, 0], [480, 0], [440, 0.5], [480, 0.5]], 0.05, 0.4); };
 
 // ---------- calls ----------
 let call = null;

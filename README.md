@@ -96,5 +96,6 @@ Then open http://localhost:8765. Open two browser windows to test online play (t
 - Elevation from the [AWS Open Data Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (USGS and other public sources).
 - 3D models built for this game in [Blender](https://www.blender.org/) from Python scripts; car brands are made-up parodies.
 - Water sounds: [40 CC0 water / splash / slime SFX](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) by rubberduck (CC0).
+- All other sound and music is CC0 too: radio tracks from FreePD.com (Kevin MacLeod and others), sound effects from Freesound.org, The Free Firearm Sound Library, Kenney and OpenGameArt. Every file, author and link is listed in [docs/audio-credits.md](docs/audio-credits.md).
 - Font: [Pricedown](https://typodermicfonts.com/pricedown/) by Typodermic Fonts, loaded from cdnfonts.com. Loading-screen art is in `assets/load/`.
 - Business names in the game are made up. Tim Arnett is not actually the mayor. Yet.

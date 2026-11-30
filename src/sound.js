@@ -1,0 +1,701 @@
+// All game sound: recorded CC0 samples (assets/sfx, sources in docs/audio-credits.md), with the old synthesized
+// sounds kept as the fallback until a file has loaded (or if it fails to).
+//
+// Graph:  one-shots / loops -> world bus -> underwater low-pass -> master (the volume setting) -> limiter -> speakers
+//         ambience -> indoor low-pass -> world bus          UI blips -> master
+// Positional sounds take an x/z: distance fades them (and dulls them, and delays far gunshots by the speed of
+// sound), the camera's facing pans them, and looping emitters (traffic, trains, sirens, fires) get a doppler shift.
+
+let ac = null, noise = null, volume = 1;
+let master = null, limiter = null, world = null, uiBus = null, ambBus = null, ambLp = null, muffle = null, muffled = false;
+const MARGIN = 0.1; // loops are stored with 0.1 s of wrap-around padding at both ends (see docs/audio-credits.md)
+
+// ---------- sample library ----------
+// one-shots: name -> takes (assets/sfx/<name>_<n>.mp3). CORE ones load when sound unlocks, the rest the first time
+// they're asked for (that first time the synth stands in).
+const CORE = {
+  gun_pistol: 4, gunfar_pistol: 2, gun_smg: 4, gunfar_smg: 2, gun_shotgun: 4, gunfar_shotgun: 2, gun_rifle: 4, gunfar_rifle: 2, gun_sniper: 4, gunfar_sniper: 2,
+  metal: 4, crash: 6, glass: 5, punch: 6, punchheavy: 1, bat: 1, step: 6, stepsoft: 6, step_wood: 4, step_metal: 4, step_gravel: 4, step_puddle: 4,
+  click: 2, back: 1, confirm: 1, error: 1, boom: 3, splash: 3, swim: 5, bubble: 3, bullet: 4, ric: 3, casing: 4, thunder: 4, cricket: 5,
+  door_open: 1, door_close: 2, horn_car: 1, backfire: 2, reload_pistol: 1, reload_rifle: 1, pump: 2, bolt: 1, dryfire: 1, cash: 1, whoosh: 2,
+  start: 1, bodyfall: 2, mission_pass: 1, wasted_hit: 1, chirp: 1, chatter: 1,
+};
+const LAZY = {
+  whiz: 1, door_handle: 1, car_lock: 1, crank: 1, horn_truck: 1, ringtone: 1, notify: 1, coins: 1, chips: 2, card: 2, roulette_spin: 1, roulette_ball: 1,
+  slot_spin: 1, slot_payout: 1, pool_hit: 1, pool_clack: 1, pool_pot: 3, dart: 3, clink: 1, bottles: 1, gulp: 1, 
+  radio_tune: 1, icecream: 1, ship_horn: 1, train_horn: 1, bike_bell: 1,
+};
+// seamless loops: name -> loop length in seconds (assets/sfx/<name>.mp3)
+const LOOPS = { amb_rain: 19.9959, amb_rainheavy: 12.0147, amb_rainroof: 16.0283, amb_wind: 24.0154, amb_city: 23.9754, amb_river: 19.9755, amb_crowd: 24.0066,
+  amb_birds: 9.9978, amb_work: 9.9744, amb_under: 15.9865, amb_fire: 8.0294, eng_car_idle: 3.0201, eng_car_hi: 2.9784, eng_sport_idle: 2.9812, eng_sport_hi: 2.7853,
+  eng_muscle_idle: 3.0182, eng_muscle_hi: 2.4037, eng_truck_idle: 3.0006, eng_truck_hi: 3.9934, eng_bike_idle: 3.0269, eng_bike_hi: 2.0006, eng_scooter: 1.99,
+  eng_heli: 4.9778, eng_plane: 3.9722, eng_boat: 4.0144, eng_loco: 4.0176, train_roll: 8.0032, xing_bell: 3.7909, siren_wail: 10.094, siren_yelp: 3.0329,
+  siren_hilo: 2.8466, car_alarm: 6.0, loop_squeal: 4.0185, loop_scrape: 2.987, loop_freewheel: 2.9794 };
+const CORE_LOOPS = ['amb_rain', 'amb_rainheavy', 'amb_rainroof', 'amb_wind', 'amb_city', 'amb_river', 'amb_crowd', 'amb_birds', 'amb_under', 'siren_wail', 'siren_yelp', 'loop_squeal',
+  'eng_car_idle', 'eng_car_hi'];
+// level trims in dB (measured: every one-shot brought to the same short-term loudness, every loop to the same RMS), so
+// the volumes in the code below are relative and mean the same thing for every sound
+const TRIM = { amb_birds: 2, amb_city: 0, amb_crowd: 0, amb_fire: 8, amb_rain: 1, amb_rainheavy: -2, amb_rainroof: 2, amb_river: 0, amb_under: 6, amb_wind: 2, amb_work: 0, back: 3,
+  backfire: -6, bat: -5, bike_bell: -4, bodyfall: 2, bolt: 4, boom: -1, bottles: 9, bubble: -1, bullet: -1, car_alarm: -2, car_lock: -4, card: 7, cash: -2, casing: 8, chatter: -2,
+  chips: 5, chirp: -8, click: -2, clink: -4, coins: 3, confirm: -5, crank: -2, crash: -1, cricket: -4, dart: 4, door_close: 1, door_handle: 2, door_open: 4, dryfire: -3,
+  eng_bike_hi: 0, eng_bike_idle: 2, eng_boat: -1, eng_car_hi: 2, eng_car_idle: -1, eng_heli: -1, eng_loco: 2, eng_muscle_hi: 3, eng_muscle_idle: 3, eng_plane: 0, eng_scooter: -1,
+  eng_sport_hi: 3, eng_sport_idle: 4, eng_truck_hi: -1, eng_truck_idle: -1, error: 7, glass: 0, gulp: -5, gun_pistol: 2, gun_rifle: 2, gun_shotgun: 0, gun_smg: 4, gun_sniper: 2,
+  gunfar_pistol: 0, gunfar_rifle: 2, gunfar_shotgun: 0, gunfar_smg: 1, gunfar_sniper: 1, horn_car: -5, horn_truck: -9, icecream: -5, loop_freewheel: 4, loop_scrape: 0,
+  loop_squeal: -2, metal: -2, mission_pass: 2, notify: -4, pool_clack: 2, pool_hit: 4, pool_pot: 1, pump: 5, punch: -2, punchheavy: -1, radio_tune: 4, reload_pistol: 1,
+  reload_rifle: -3, ric: 1, ringtone: 1, roulette_ball: 12, roulette_spin: 3, ship_horn: -2, siren_hilo: -2, siren_wail: -2, siren_yelp: -2, slot_payout: 0, slot_spin: 0,
+  splash: 3, start: -4, step: 1, step_gravel: 4, step_metal: 1, step_puddle: 10, step_wood: 7, stepsoft: 5, swim: 4, thunder: 0, train_horn: -8, train_roll: 1, wasted_hit: -2,
+  whiz: -1, whoosh: -3, xing_bell: -2 };
+const trim = (name) => Math.pow(10, (TRIM[name] || 0) / 20);
+
+const bufs = {};      // name -> [AudioBuffer...] (one-shots) or AudioBuffer (loops)
+const loading = {};
+function fetchBuf(url) { return fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); }).then((a) => new Promise((ok, no) => ac.decodeAudioData(a, ok, no))); }
+// a few at a time so the first gunfight isn't waiting behind the whole library
+const queue = []; let active = 0;
+function pump() { while (active < 6 && queue.length) { const job = queue.shift(); active++; job().finally(() => { active--; pump(); }); } }
+function want(name) {
+  if (!ac || loading[name]) return;
+  loading[name] = true;
+  if (LOOPS[name]) { queue.push(() => fetchBuf(`assets/sfx/${name}.mp3`).then((b) => { bufs[name] = b; }).catch(() => {})); pump(); return; }
+  const n = CORE[name] || LAZY[name]; if (!n) return;
+  for (let i = 1; i <= n; i++) queue.push(() => fetchBuf(`assets/sfx/${name}_${i}.mp3`).then((b) => { (bufs[name] ||= []).push(b); }).catch(() => {}));
+  pump();
+}
+function loadCore() { for (const k of Object.keys(CORE)) want(k); for (const k of CORE_LOOPS) want(k); }
+export const sfxLoaded = () => Object.keys(bufs); // (for checks)
+
+// ---------- graph ----------
+function graph() {
+  if (master) return;
+  limiter = ac.createDynamicsCompressor(); // a brick-wall-ish limiter so stacked gunfire and explosions never clip
+  limiter.threshold.value = -9; limiter.knee.value = 4; limiter.ratio.value = 14; limiter.attack.value = 0.002; limiter.release.value = 0.18;
+  master = ac.createGain(); master.gain.value = volume * 0.8;
+  muffle = ac.createBiquadFilter(); muffle.type = 'lowpass'; muffle.frequency.value = 22000;
+  world = ac.createGain(); uiBus = ac.createGain(); ambBus = ac.createGain();
+  ambLp = ac.createBiquadFilter(); ambLp.type = 'lowpass'; ambLp.frequency.value = 22000;
+  ambBus.connect(ambLp); ambLp.connect(world); world.connect(muffle); muffle.connect(master); uiBus.connect(master); master.connect(limiter); limiter.connect(ac.destination);
+}
+function out() { graph(); return world; }
+export function setUnderwater(on) {
+  if (on === muffled || !ac || !master) return;
+  muffled = on;
+  muffle.frequency.setTargetAtTime(on ? 520 : 22000, ac.currentTime, 0.08);
+}
+export function setVolume(v) { volume = v; if (master) master.gain.value = v * 0.8; if (musicOn) fadeMusic(); }
+// tabbed out: silence (engine and ambience loops would otherwise drone on, frozen at their last level)
+export function suspendAudio(on) { if (!ac) return; (on ? ac.suspend() : ac.resume()).catch(() => {}); }
+export function unlockAudio() {
+  if (ac) { ac.resume(); return; }
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    noise = ac.createBuffer(1, ac.sampleRate * 1.5, ac.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    graph(); loadCore();
+  } catch { ac = null; }
+}
+export const audio = () => ({ ac, noise, out: ac ? out() : null });
+
+// ---------- listener: the camera ----------
+let cam = null; const L = { x: 0, z: 0, rx: 1, rz: 0, vx: 0, vz: 0, t: 0 };
+export function setListener(camera) { cam = camera; }
+export const listenerPos = () => L;
+function listen() {
+  if (!cam) return;
+  const now = performance.now(), p = cam.position, e = cam.matrixWorld.elements, dt = Math.min(0.5, (now - L.t) / 1000);
+  if (dt > 0.001) { L.vx += ((p.x - L.x) / dt - L.vx) * 0.3; L.vz += ((p.z - L.z) / dt - L.vz) * 0.3; }
+  L.x = p.x; L.z = p.z; L.t = now;
+  const rl = Math.hypot(e[0], e[2]) || 1; L.rx = e[0] / rl; L.rz = e[2] / rl; // the camera's right-hand direction
+}
+// distance, stereo pan and the radial speed (for doppler) of a point
+function place(x, z, vx = 0, vz = 0) {
+  const dx = x - L.x, dz = z - L.z, d = Math.hypot(dx, dz) || 0.001;
+  const pan = Math.max(-1, Math.min(1, ((dx * L.rx + dz * L.rz) / d) * Math.min(1, d / 4))) * 0.8;
+  const vr = ((vx - L.vx) * dx + (vz - L.vz) * dz) / d; // > 0: moving apart
+  return { d, pan, vr };
+}
+// how loud at d metres for a sound heard out to max metres: full inside 5 m, then a curve that sounds natural
+const att = (d, max) => (d <= 5 ? 1 : Math.pow(Math.max(0, 1 - (d - 5) / max), 1.8) * (14 / (14 + (d - 5) * 0.35)));
+// the air takes the top off distant sounds
+const airCut = (d) => (d < 25 ? 0 : Math.max(900, 16000 * Math.exp(-d / 90)));
+const fall = (dist) => Math.max(0, 1 - dist / 140); // (the synth fallbacks' old fade)
+
+// ---------- playing samples ----------
+// play a random take of `name`; false = not loaded yet (the caller's synth stands in). opts: rate, cut (low-pass Hz),
+// send (echo amount), t0 (delay), pan, dur (stop after, with a fade), offset, bus ('ui' | 'amb'), x/z (positional:
+// attenuation, pan, air absorption, all worked out here; max = audible range)
+function sample(name, vol, o = {}) {
+  if (!ac) return false;
+  const list = bufs[name];
+  if (!list || !list.length) { want(name); return false; }
+  let pan = o.pan || 0, cut = o.cut || 0, t0 = o.t0 || 0;
+  if (o.x !== undefined && cam) {
+    listen(); const P = place(o.x, o.z); vol *= att(P.d, o.max || 160); pan = P.pan;
+    const a = airCut(P.d); if (a) cut = cut ? Math.min(cut, a) : a;
+    if (o.delay) t0 += P.d / 343;
+  }
+  if (vol <= 0.004) return true;
+  const s = ac.createBufferSource(), g = ac.createGain();
+  s.buffer = list[(Math.random() * list.length) | 0];
+  s.playbackRate.value = (o.rate || 1) * (o.exact ? 1 : 0.95 + Math.random() * 0.1);
+  g.gain.value = vol * trim(name);
+  let n = s;
+  if (cut) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; n.connect(f); n = f; }
+  n.connect(g); n = g;
+  if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; n.connect(p); n = p; }
+  n.connect(o.bus === 'ui' ? uiBus : o.bus === 'amb' ? ambBus : out());
+  if (o.send > 0.01) { const eg = ac.createGain(); eg.gain.value = o.send; g.connect(eg); eg.connect(echo()); }
+  const t = ac.currentTime + t0;
+  s.start(t, o.offset || 0);
+  if (o.dur) { g.gain.setValueAtTime(vol * trim(name), t + o.dur * 0.7); g.gain.linearRampToValueAtTime(0, t + o.dur); s.stop(t + o.dur + 0.02); }
+  return true;
+}
+// for other modules (minigames, phone, e-bikes...): true if a recording played
+export function play(name, vol = 0.5, opts = {}) { return sample(name, vol, opts); }
+
+// a looping voice on a loop buffer (null until the file has loaded)
+function loopVoice(name, dest) {
+  const b = bufs[name]; if (!b) { want(name); return null; }
+  const s = ac.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = MARGIN; s.loopEnd = MARGIN + LOOPS[name];
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 20000;
+  const g = ac.createGain(); g.gain.value = 0;
+  s.connect(f); f.connect(g);
+  let p = null; if (ac.createStereoPanner) { p = ac.createStereoPanner(); g.connect(p); p.connect(dest || out()); } else g.connect(dest || out());
+  s.start(0, MARGIN + Math.random() * LOOPS[name]);
+  return { s, f, g, p, name, k: trim(name) };
+}
+const setV = (v, gain, tc = 0.08) => v.g.gain.setTargetAtTime(gain * v.k, ac.currentTime, tc);
+
+// ---------- positional looping emitters (traffic, trains, crossings, sirens, helicopters, fires) ----------
+// call emit() every frame for each sound source that should be heard; one that stops being emitted fades out
+const emitters = new Map(); let frame = 0;
+export function emit(id, name, o) {
+  if (!ac || !cam) return;
+  listen();
+  const P = place(o.x, o.z, o.vx || 0, o.vz || 0);
+  const max = o.max || 120;
+  if (P.d > max && !emitters.has(id)) return;
+  let e = emitters.get(id);
+  if (!e || e.name !== name) {
+    if (e) kill(e);
+    const v = loopVoice(name); if (!v) return;
+    e = v; emitters.set(id, e);
+  }
+  e.frame = frame;
+  const t = ac.currentTime, dop = Math.max(0.7, Math.min(1.4, 343 / (343 + P.vr)));
+  e.g.gain.setTargetAtTime((o.vol ?? 1) * att(P.d, max) * e.k, t, 0.06);
+  e.s.playbackRate.setTargetAtTime((o.rate || 1) * dop, t, 0.06);
+  e.f.frequency.setTargetAtTime(Math.min(o.cut || 20000, airCut(P.d) || 20000), t, 0.1);
+  if (e.p) e.p.pan.setTargetAtTime(P.pan, t, 0.05);
+}
+function kill(e) { e.g.gain.setTargetAtTime(0, ac.currentTime, 0.12); try { e.s.stop(ac.currentTime + 0.6); } catch { /* stopped */ } }
+// end of a frame's emits: anything not emitted this frame fades away
+export function emitFlush() {
+  if (!ac) return;
+  for (const [id, e] of emitters) if (frame - e.frame > 1) { kill(e); emitters.delete(id); }
+  frame++;
+}
+export const emitterCount = () => emitters.size;
+
+// ---------- loading / menu music: "Friendly Evil Gangsta Synth Hip Hop" by Mesostic (CC0) ----------
+let music = null, musicOn = false, musicFade = 0;
+export function setMusic(on) {
+  musicOn = on;
+  if (!music) {
+    if (!on) return;
+    music = new Audio('assets/music/loading.mp3'); music.loop = true; music.volume = 0;
+    // browsers block sound until the first click or key press
+    const kick = () => { if (musicOn && music.paused) music.play().catch(() => {}); };
+    addEventListener('pointerdown', kick); addEventListener('keydown', kick);
+  }
+  if (on && music.paused) music.play().catch(() => {});
+  fadeMusic();
+}
+function fadeMusic() {
+  clearInterval(musicFade);
+  if (!music) return;
+  const target = musicOn ? Math.min(1, 0.45 * volume) : 0;
+  musicFade = setInterval(() => {
+    const d = target - music.volume;
+    if (Math.abs(d) <= 0.025) { music.volume = target; clearInterval(musicFade); if (!musicOn) music.pause(); } else music.volume += Math.sign(d) * 0.025;
+  }, 40);
+}
+
+// ---------- synth building blocks (the fallbacks) ----------
+function burst(dur, freq, vol, dest) {
+  if (!ac || vol <= 0.01) return;
+  const src = ac.createBufferSource(); src.buffer = noise;
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(vol, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+  src.connect(f); f.connect(g); g.connect(dest || out());
+  src.start(); src.stop(ac.currentTime + dur);
+}
+function tone(type, freq, dur, vol, t0 = 0, dest) {
+  if (!ac || vol <= 0.01) return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, ac.currentTime + t0);
+  g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t0 + dur);
+  o.connect(g); g.connect(dest || out());
+  o.start(ac.currentTime + t0); o.stop(ac.currentTime + t0 + dur);
+}
+// filtered noise hit starting t0 seconds from now
+function band(t0, dur, freq, q, vol, type = 'bandpass') {
+  if (!ac || vol <= 0.005) return;
+  const t = ac.currentTime + t0, src = ac.createBufferSource(); src.buffer = noise;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f); f.connect(g); g.connect(out()); src.start(t, Math.random()); src.stop(t + dur + 0.02);
+}
+export function soundUi(name) { if (!sample(name, 0.25, { bus: 'ui', exact: true })) burst(0.03, 4000, 0.25, uiBus); }
+
+// ---------- guns ----------
+// Street canyons echo: a short feedback delay, dulled, fed by gunshots and explosions (echoAmount 0..1 from main).
+let echoBus = null;
+function echo() {
+  if (echoBus) return echoBus;
+  const d = ac.createDelay(1), d2 = ac.createDelay(1), fb = ac.createGain(), lp = ac.createBiquadFilter(), g = ac.createGain(), o2 = ac.createGain();
+  d.delayTime.value = 0.13; d2.delayTime.value = 0.29; fb.gain.value = 0.3; lp.type = 'lowpass'; lp.frequency.value = 1800; g.gain.value = 1; o2.gain.value = 0.45;
+  g.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(out());
+  g.connect(d2); d2.connect(o2); o2.connect(lp);
+  return (echoBus = g);
+}
+export let echoAmount = 0;
+export function setEcho(e) { echoAmount = e; }
+// level of each gun close up, and the synth fallback's [vol, len, bright, thump]
+const GUN = { pistol: [0.6, 0.14, 3200, 95, 0.95], smg: [0.45, 0.07, 3800, 110, 0.75], shotgun: [1.0, 0.4, 2000, 70, 1.1], rifle: [0.85, 0.22, 3600, 85, 0.95], sniper: [1.0, 0.35, 3000, 60, 1.1] };
+// Gunshots: the close recording up close, the distant one (with its natural slap-back off the buildings) far away,
+// crossfaded between 40 and 110 m; far shots arrive late (sound is slow) and dull, and are panned to where they are.
+// dist: metres from the camera (x, z: where, when known)
+export function soundShot(kind, dist = 0, x, z) {
+  if (!ac) return;
+  const k = GUN[kind] ? kind : 'pistol', G = GUN[k];
+  let pan = 0;
+  if (x !== undefined && cam) { listen(); const P = place(x, z); dist = P.d; pan = P.pan; }
+  if (dist > 900) return;
+  const far = Math.max(0, Math.min(1, (dist - 40) / 70)), base = G[4] * (dist <= 5 ? 1 : Math.pow(Math.max(0, 1 - dist / 900), 1.4) * (25 / (25 + dist)));
+  const o = { cut: dist > 30 ? Math.max(1000, 14000 * Math.exp(-dist / 140)) : 0, send: echoAmount * 0.7, t0: dist / 343, pan };
+  let ok = false;
+  if (far < 1) ok = sample('gun_' + k, base * (1 - far), o) || ok;
+  if (far > 0) ok = sample('gunfar_' + k, base * Math.max(far, 0.35) * 1.2, { ...o, rate: 0.97 }) || ok;
+  if (ok) return;
+  const [vol, len, bright, thump] = G;
+  const v = vol * Math.max(0, 1 - dist / 260), cut = bright * Math.max(0.15, 1 - dist / 180);
+  if (v <= 0.01) return;
+  const t = ac.currentTime;
+  const src = ac.createBufferSource(); src.buffer = noise;
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(cut * 1.6, t); f.frequency.exponentialRampToValueAtTime(cut * 0.35, t + len);
+  const g = ac.createGain(); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  src.connect(f); f.connect(g); g.connect(out());
+  const e = echo(), eg = ac.createGain(); eg.gain.value = echoAmount * 0.8; g.connect(eg); eg.connect(e);
+  src.start(t, Math.random() * 0.5); src.stop(t + len + 0.05);
+  if (dist < 60) { const c = ac.createBufferSource(); c.buffer = noise; const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2500; const cg = ac.createGain(); cg.gain.setValueAtTime(v * 0.7 * (1 - dist / 60), t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.03); c.connect(hp); hp.connect(cg); cg.connect(out()); c.start(t); c.stop(t + 0.04); }
+  const os = ac.createOscillator(), og = ac.createGain(); os.type = 'sine'; os.frequency.setValueAtTime(thump * 1.8, t); os.frequency.exponentialRampToValueAtTime(thump * 0.6, t + 0.12);
+  og.gain.setValueAtTime(v * 0.8, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.18); os.connect(og); og.connect(out()); os.start(t); os.stop(t + 0.2);
+}
+export function tink() { tone('triangle', 3200 + Math.random() * 1500, 0.06, 0.03); }
+// reloading: the mag out and in / the shotgun pumped / the bolt worked, per gun
+export function soundReload(name = 'Pistol') {
+  const n = name.toLowerCase();
+  if (n === 'shotgun') { if (sample('pump', 0.5, { t0: 0.1 })) { sample('pump', 0.5, { t0: 0.75 }); return; } }
+  else if (n === 'sniper') { if (sample('bolt', 0.55, { t0: 0.2 })) return; }
+  else if (n === 'rifle' || n === 'rpg') { if (sample('reload_rifle', 0.5, { rate: n === 'rpg' ? 0.8 : 1 })) return; }
+  else if (n === 'smg') { if (sample('reload_rifle', 0.45, { rate: 1.15 })) return; }
+  else if (sample('reload_pistol', 0.5)) return;
+  burst(0.05, 3000, 0.3); setTimeout(() => burst(0.06, 2000, 0.35), 350);
+}
+// pulling the trigger on an empty gun
+export function soundDryFire() { if (!sample('dryfire', 0.45)) soundUi('click'); }
+// a bullet landing: a crack and debris on walls and ground, a whining ricochet now and then off metal
+export function soundImpact(kind, x, z) {
+  if (!ac) return;
+  const pos = { x, z, max: 90 };
+  if (kind === 'metal') { if (Math.random() < 0.35) sample('ric', 0.35, { ...pos, rate: 0.9 + Math.random() * 0.25 }); else sample('metal', 0.25, { ...pos, rate: 1.5 + Math.random() * 0.4 }); return; }
+  sample('bullet', kind === 'ground' ? 0.3 : 0.38, { ...pos, rate: 0.9 + Math.random() * 0.2 });
+  if (Math.random() < 0.08) sample('ric', 0.2, { ...pos, t0: 0.02 });
+}
+// a spent case hitting the ground a moment after it flies out
+export function soundCasing(x, z, shell = false) { sample('casing', 0.18, { x, z, max: 25, t0: 0.35 + Math.random() * 0.15, rate: shell ? 0.7 : 1 + Math.random() * 0.2 }); }
+// a bullet passing close by
+export function soundWhiz(x, z) { sample('whiz', 0.35, { x, z, max: 30 }); }
+
+// explosion: the blast, a deep rumble under it, debris; far ones arrive late and dull
+export function soundBoom(dist = 0, x, z) {
+  if (!ac) return;
+  if (x !== undefined && cam) { listen(); dist = place(x, z).d; }
+  const v = Math.pow(Math.max(0, 1 - dist / 1200), 1.5) * (40 / (40 + dist)), cut = Math.max(600, 16000 * Math.exp(-dist / 160)), t0 = dist / 343;
+  if (sample('boom', 1.25 * v, { cut, t0, send: 0.5 + echoAmount * 0.4 })) {
+    sample('gunfar_shotgun', 0.7 * v, { rate: 0.45, cut, t0 }); if (dist < 120) sample('crash', 0.4 * v, { rate: 0.75, cut, t0: t0 + 0.08 });
+    setTimeout(() => burst(2.4, 160, 0.6 * v), t0 * 1000);
+    return;
+  }
+  burst(1.4, 500, 1.2 * fall(dist * 0.6));
+}
+// the hit marker's tick (a bullet landed), louder and lower for a kill
+export function soundHitMark(kill = false) { tone('square', kill ? 1180 : 1900, 0.035, kill ? 0.09 : 0.06, 0, uiBus); tone('triangle', kill ? 620 : 2600, 0.05, 0.05, 0.012, uiBus); if (kill) tone('triangle', 420, 0.12, 0.08, 0.05, uiBus); }
+// a fist or bat cutting the air
+export function soundSwish(heavy = false) { burst(heavy ? 0.16 : 0.09, heavy ? 900 : 1700, heavy ? 0.22 : 0.14); }
+// a blow landing: fists, a bat or crowbar ('bat'), a knife; heavy: a knockdown
+export function soundHit(kind, heavy = false) {
+  if (kind === 'bat' && sample('bat', 0.6)) return;
+  if (heavy && sample('punchheavy', 0.6)) return;
+  if (!sample('punch', 0.55)) burst(0.06, 900, 0.4);
+}
+export function soundBodyFall(x, z) { sample('bodyfall', 0.45, x !== undefined ? { x, z, max: 40 } : {}); }
+
+// ---------- cars ----------
+// the horn: a real one (a truck's air horn for trucks and buses)
+export function soundHorn(dist = 0, x, z, big = false) {
+  const o = x !== undefined ? { x, z, max: 220 } : {};
+  if (sample(big ? 'horn_truck' : 'horn_car', x !== undefined ? 0.5 : 0.5 * Math.pow(fall(dist * 0.8), 1.5), { ...o, dur: big ? 0.9 : 0.45, rate: 1 })) return;
+  const v = 0.18 * fall(dist * 1.5); tone('square', 392, 0.35, v); tone('square', 494, 0.35, v * 0.8);
+}
+// a car door: open (the handle and the door swinging) or shut
+export function soundDoor(open, x, z) {
+  const o = x !== undefined ? { x, z, max: 35 } : {};
+  if (open) { sample('door_open', 0.4, o); } else sample('door_close', 0.5, o);
+}
+// a side window going in: recorded glass, plus a crunchy noise hit so it still reads before the samples load
+export function soundGlass(dist = 0, vol = 0.75) { const v = vol * fall(dist); if (!sample('glass', v, { rate: 1.05 + Math.random() * 0.15 })) burst(0.3, 5200, 0.45 * v); band(0, 0.08, 900, 1.5, 0.35 * v); }
+// a locked handle rattling: n tugs
+export function soundLatch(dist = 0, n = 2) {
+  const v = fall(dist);
+  for (let i = 0; i < n; i++) if (!sample('door_handle', 0.4 * v, { t0: i * 0.17, rate: 1 + i * 0.05, dur: 0.16 })) { band(i * 0.17, 0.06, 1300, 4, 0.4 * v); band(i * 0.17 + 0.02, 0.04, 3400, 6, 0.12 * v); }
+}
+// the lock popping up from inside
+export function soundUnlock(dist = 0) { const v = fall(dist); if (sample('car_lock', 0.3 * v, { rate: 1.1 })) return; band(0, 0.04, 2200, 5, 0.35 * v); band(0.06, 0.05, 1500, 5, 0.3 * v); }
+// hotwiring: wires sparking and the starter motor cranking (len seconds of cranking)
+export function soundSpark(dist = 0) { const v = fall(dist); band(0, 0.05, 6000, 2, 0.25 * v); band(0.05, 0.03, 4200, 3, 0.15 * v); }
+export function soundCrank(dist = 0, len = 0.6) { const v = fall(dist); if (sample('crank', 0.5 * v, { dur: len, offset: Math.random() * 1.2 })) return; for (let t = 0; t < len; t += 0.11) band(t, 0.09, 140 + Math.random() * 30, 2, 0.5 * v, 'lowpass'); }
+// it catches: a rough crank, then the engine roars into life
+let lastCatch = 0;
+export function soundCatch(dist = 0) {
+  lastCatch = performance.now();
+  const v = fall(dist); if (sample('start', 0.55 * v, { offset: 0.4 })) return;
+  soundCrank(dist, 0.35); band(0.35, 0.5, 120, 1, 0.6 * v, 'lowpass'); band(0.4, 0.25, 600, 2, 0.25 * v);
+}
+let lastCrunch = 0, lastScrape = 0, lastSqueal = 0;
+// A crash, layered by how hard it was (power ~ impact speed / 18): a low thud, metal, then wreckage and glass on the
+// big ones. x/z: where (else dist from the camera)
+export function soundCrunch(power = 1, dist = 0, x, z) {
+  if (!ac) return;
+  const now = performance.now();
+  if (now - lastCrunch < 120) return;
+  lastCrunch = now;
+  const p = Math.min(1.5, power), pos = x !== undefined ? { x, z, max: 200 } : {}, v = Math.min(1, p) * (x !== undefined ? 1 : Math.pow(fall(dist * 0.7), 1.5));
+  if (v <= 0.01) return;
+  const t = ac.currentTime, o = ac.createOscillator(), og = ac.createGain(), tv = x !== undefined && cam ? (listen(), att(place(x, z).d, 200)) : 1;
+  o.type = 'sine'; o.frequency.setValueAtTime(100 + Math.random() * 30, t); o.frequency.exponentialRampToValueAtTime(36, t + 0.25);
+  og.gain.setValueAtTime(0.7 * v * tv, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.32); o.connect(og); og.connect(out()); o.start(t); o.stop(t + 0.34);
+  if (sample(p > 0.9 ? 'crash' : 'metal', 0.8 * v, { ...pos, rate: 0.8 + 0.2 * Math.random() })) {
+    if (p > 0.5) sample('crash', 0.65 * v, { ...pos, rate: 0.9, t0: 0.03 });
+    if (p > 0.8) sample('glass', 0.5 * v, { ...pos, t0: 0.05 });
+    return;
+  }
+  burst(0.35 + 0.3 * p, 600, 0.55 * v);
+  const n = 2 + Math.round(p * 3);
+  for (let i = 0; i < n; i++) band(i * 0.03 + Math.random() * 0.02, 0.1 + Math.random() * 0.15 * p, 500 + Math.random() * 1800, 1.4, 0.6 * v * (1 - i / (n + 1)));
+  if (p > 0.8) { band(0.02, 0.4, 4500, 0.7, 0.3 * v, 'highpass'); for (let i = 0; i < 9; i++) tone('triangle', 2600 + Math.random() * 4200, 0.04 + Math.random() * 0.06, 0.05 * v, 0.03 + Math.random() * 0.3); }
+  if (p > 0.4) for (let i = 0; i < 3 + p * 6; i++) tone('triangle', 1600 + Math.random() * 2600, 0.04, 0.03 * v, 0.3 + Math.random() * 0.9);
+}
+// Loops for the car you're in: tyre squeal (by slip), metal scraping (by slide speed), turbo whistle (synth).
+let loops = null;
+function loopsOn() {
+  if (loops) return loops;
+  const mk = (type, f, q) => { const s = ac.createBufferSource(); s.buffer = noise; s.loop = true; const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const g = ac.createGain(); g.gain.value = 0; s.connect(b); b.connect(g); g.connect(out()); s.start(); return { b, g }; };
+  const osc = (type, f) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.value = 0; o.connect(g); g.connect(out()); o.start(); return { o, g }; };
+  return (loops = { screech: mk('bandpass', 1300, 9), squeal: osc('triangle', 1150), scrape: mk('bandpass', 2600, 1.1), grind: mk('lowpass', 260, 1), turbo: osc('sine', 1500), spool: 0, thr: false, sq: null, sc: null });
+}
+export function setScreech(a) {
+  if (!ac) return; const L2 = loopsOn(), t = ac.currentTime;
+  if (!L2.sq) L2.sq = loopVoice('loop_squeal');
+  if (L2.sq) { // the recording: louder and a touch higher the harder the tyres slide
+    setV(L2.sq, 0.5 * Math.pow(a, 1.3), 0.05); L2.sq.s.playbackRate.setTargetAtTime(0.9 + 0.2 * a, t, 0.1);
+    L2.screech.g.gain.setTargetAtTime(0, t, 0.05); L2.squeal.g.gain.setTargetAtTime(0, t, 0.05); return;
+  }
+  L2.screech.g.gain.setTargetAtTime(0.09 * a, t, 0.05); L2.screech.b.frequency.setTargetAtTime(1100 + 400 * a, t, 0.05);
+  L2.squeal.g.gain.setTargetAtTime(0.025 * a, t, 0.05); L2.squeal.o.frequency.setTargetAtTime(1050 + 250 * a + Math.random() * 60, t, 0.03);
+}
+export function setScrape(a) {
+  if (!ac) return; const L2 = loopsOn(), t = ac.currentTime, crackle = 0.6 + Math.random() * 0.8;
+  if (!L2.sc && a > 0) L2.sc = loopVoice('loop_scrape');
+  if (L2.sc) { setV(L2.sc, 0.55 * a * crackle, 0.03); L2.sc.s.playbackRate.setTargetAtTime(0.8 + 0.4 * a, t, 0.1); L2.grind.g.gain.setTargetAtTime(0.12 * a, t, 0.05); L2.scrape.g.gain.setTargetAtTime(0, t, 0.05); return; }
+  L2.scrape.g.gain.setTargetAtTime(0.16 * a * crackle, t, 0.02); L2.grind.g.gain.setTargetAtTime(0.22 * a, t, 0.05);
+  L2.scrape.b.frequency.setTargetAtTime(1800 + 1600 * a, t, 0.05);
+}
+// turbo: whistle rises with boost; lifting off with boost up gives a blow-off "pssh"
+export function setTurbo(spool, throttle) {
+  if (!ac) return; const L2 = loopsOn(), t = ac.currentTime;
+  if (L2.thr && !throttle && L2.spool > 0.6) band(0, 0.35, 3800, 0.8, 0.14 * L2.spool);
+  L2.spool = spool; L2.thr = throttle;
+  L2.turbo.o.frequency.setTargetAtTime(1500 + 4500 * spool, t, 0.08); L2.turbo.g.gain.setTargetAtTime(0.018 * spool * (throttle ? 1 : 0.3), t, 0.08);
+}
+export function soundScrape(dist = 0) {
+  const now = performance.now();
+  if (now - lastScrape < 90) return;
+  lastScrape = now;
+  if (!sample('metal', 0.22 * fall(dist), { rate: 1.6 + Math.random() * 0.4, cut: 5000, dur: 0.25 })) burst(0.12, 5000, 0.18 * fall(dist));
+}
+export function soundSqueal(dist = 0) {
+  const now = performance.now();
+  if (now - lastSqueal < 140) return;
+  lastSqueal = now;
+  const b = ac && bufs.loop_squeal, v = 0.35 * Math.pow(fall(dist), 1.5);
+  if (b) { // a short chirp of the squeal recording
+    if (v < 0.01) return;
+    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.playbackRate.value = 1.05 + Math.random() * 0.15;
+    g.gain.setValueAtTime(v * trim('loop_squeal'), ac.currentTime); g.gain.linearRampToValueAtTime(0, ac.currentTime + 0.35);
+    s.connect(g); g.connect(out()); s.start(0, MARGIN + Math.random() * 3); s.stop(ac.currentTime + 0.36); return;
+  }
+  want('loop_squeal');
+  tone('sawtooth', 1150 + Math.random() * 120, 0.16, 0.035 * fall(dist));
+}
+export function soundBackfire(dist = 0, x, z) {
+  const o = x !== undefined ? { x, z, max: 150 } : {};
+  if (sample('backfire', x !== undefined ? 0.55 : 0.55 * fall(dist), o)) return;
+  burst(0.09, 700, 0.55 * fall(dist)); setTimeout(() => burst(0.06, 500, 0.35 * fall(dist)), 70);
+}
+export function soundNitro() { if (!sample('whoosh', 0.4, { rate: 0.6 })) burst(0.6, 900, 0.3); }
+
+// ---------- engines ----------
+// Each vehicle class has an idle loop and an on-load loop (recorded at roughly fi / fh Hz firing frequency); both are
+// pitched to the engine's firing frequency for the current rpm (lo at idle .. top at the redline) and crossfaded,
+// the on-load one dulled and quieter when you lift off. Single-loop classes (heli, plane, boat, scooter) just pitch.
+const ENG = {
+  car: { idle: 'eng_car_idle', hi: 'eng_car_hi', fi: 25, fh: 88, lo: 26, top: 118, vol: 0.5 },
+  sports: { idle: 'eng_sport_idle', hi: 'eng_sport_hi', fi: 28, fh: 85, lo: 30, top: 150, vol: 0.55 },
+  muscle: { idle: 'eng_muscle_idle', hi: 'eng_muscle_hi', fi: 30, fh: 66, lo: 28, top: 118, vol: 0.6 },
+  truck: { idle: 'eng_truck_idle', hi: 'eng_truck_hi', fi: 42, fh: 40, lo: 40, top: 82, vol: 0.55 },
+  bike: { idle: 'eng_bike_idle', hi: 'eng_bike_hi', fi: 30, fh: 113, lo: 30, top: 175, vol: 0.5 },
+  scooter: { one: 'eng_scooter', r0: 0.55, r1: 1.6, vol: 0.4 },
+  heli: { one: 'eng_heli', r0: 0.85, r1: 1.12, vol: 0.7 },
+  plane: { one: 'eng_plane', r0: 0.7, r1: 1.25, vol: 0.6 },
+  boat: { one: 'eng_boat', r0: 0.75, r1: 1.7, vol: 0.55 },
+};
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+// gains and rates of the two loops for an rpm (0..1) and load (0..1)
+function engineMix(kind, rpm, load) {
+  const P = ENG[kind] || ENG.car;
+  if (P.one) return { a: P.one, ra: P.r0 + (P.r1 - P.r0) * rpm, ga: P.vol * (0.55 + 0.45 * load), b: null };
+  const hz = P.lo + (P.top - P.lo) * rpm, x = clamp((hz - P.lo * 1.3) / (P.lo * 1.3), 0, 1);
+  return { a: P.idle, ra: clamp(hz / P.fi, 0.6, 2.4), ga: P.vol * Math.cos(x * Math.PI / 2), b: P.hi, rb: clamp(hz / P.fh, 0.45, 2.4), gb: P.vol * Math.sin(x * Math.PI / 2) * (0.5 + 0.5 * load), cut: 2200 + 14000 * Math.max(load, 0.15) };
+}
+export { engineMix };
+const ENGINE_SYN = { // the old synth engine: [base Hz at idle, Hz at redline, waveform, filter, lumpiness, volume]
+  car: [42, 160, 'sawtooth', 900, 0, 0.11], sports: [60, 260, 'sawtooth', 1800, 0.05, 0.12], muscle: [34, 150, 'sawtooth', 700, 0.5, 0.15],
+  truck: [26, 90, 'sawtooth', 500, 0.15, 0.14], bike: [70, 330, 'square', 1500, 0.2, 0.09], scooter: [110, 420, 'square', 2200, 0, 0.06],
+  heli: [9, 18, 'sawtooth', 300, 0.9, 0.2], boat: [55, 210, 'square', 1200, 0.1, 0.08], plane: [28, 80, 'sawtooth', 650, 0.4, 0.15],
+};
+let eng = null, engOffAt = 0, lastRpm = 0, shiftT = 0, roof = false;
+const ROOFED = new Set(['car', 'sports', 'muscle', 'truck', 'heli', 'plane']);
+function stopSyn(e) { if (!e || !e.syn) return; e.syn.g.gain.setTargetAtTime(0, ac.currentTime, 0.05); e.syn.lg.gain.setTargetAtTime(0, ac.currentTime, 0.05); const s = e.syn; setTimeout(() => { try { s.o1.stop(); s.o2.stop(); s.lfo.stop(); } catch { /* stopped */ } }, 400); e.syn = null; }
+function stopEng(e) { if (!e) return; stopSyn(e); for (const v of [e.va, e.vb]) if (v) { v.g.gain.setTargetAtTime(0, ac.currentTime, 0.12); try { v.s.stop(ac.currentTime + 0.8); } catch { /* stopped */ } } }
+export function setEngine(kind, rpm = 0, load = 0) {
+  if (!ac) return;
+  if (!kind) {
+    roof = false;
+    if (eng) { stopEng(eng); eng = null; engOffAt = performance.now(); }
+    if (loops) { setScreech(0); setScrape(0); setTurbo(0, false); }
+    return;
+  }
+  roof = ROOFED.has(kind);
+  const now = performance.now();
+  if (!eng || eng.kind !== kind) {
+    const fresh = !eng && now - engOffAt > 4000 && now - lastCatch > 3000 && rpm < 0.4 && !['heli', 'plane', 'boat'].includes(kind);
+    if (eng) stopEng(eng);
+    eng = { kind, va: null, vb: null, syn: null, startAt: fresh ? now + 900 : now };
+    if (fresh) sample('start', 0.45); // turning the key (a car that's already running just carries on)
+  }
+  const m = engineMix(kind, rpm, load), t = ac.currentTime, on = now >= eng.startAt ? 1 : 0;
+  // gear change: the revs fall away on the throttle; a brief dip in the on-load loop sells the shift
+  if (rpm < lastRpm - 0.22 && load > 0.5) shiftT = 0.12;
+  lastRpm = rpm; shiftT = Math.max(0, shiftT - 1 / 60);
+  if (!eng.va) eng.va = loopVoice(m.a);
+  if (m.b && !eng.vb) eng.vb = loopVoice(m.b);
+  if (eng.va && (!m.b || eng.vb)) {
+    stopSyn(eng);
+    setV(eng.va, m.ga * on, 0.05); eng.va.s.playbackRate.setTargetAtTime(m.ra, t, 0.05);
+    if (eng.vb) { setV(eng.vb, m.gb * on * (shiftT > 0 ? 0.35 : 1), shiftT > 0 ? 0.02 : 0.05); eng.vb.s.playbackRate.setTargetAtTime(m.rb, t, 0.05); eng.vb.f.frequency.setTargetAtTime(m.cut, t, 0.08); }
+    return;
+  }
+  synthEngine(kind, rpm, load);
+}
+// the old oscillator engine, until the loops have loaded
+function synthEngine(kind, rpm, load) {
+  const P = ENGINE_SYN[kind] || ENGINE_SYN.car;
+  if (!eng.syn) {
+    const o1 = ac.createOscillator(), o2 = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+    o1.type = P[2]; o2.type = 'triangle'; f.type = 'lowpass'; f.frequency.value = P[3]; f.Q.value = 2;
+    lfo.type = 'square'; lg.gain.value = 0;
+    o1.connect(f); o2.connect(f); f.connect(g); lfo.connect(lg); lg.connect(g.gain); g.gain.value = 0; g.connect(out());
+    o1.start(); o2.start(); lfo.start();
+    eng.syn = { o1, o2, f, g, lfo, lg };
+  }
+  const e = eng.syn, t = ac.currentTime, hz = P[0] + (P[1] - P[0]) * rpm;
+  e.o1.frequency.setTargetAtTime(hz, t, 0.05); e.o2.frequency.setTargetAtTime(hz * 0.5, t, 0.05);
+  e.f.frequency.setTargetAtTime(P[3] * (0.6 + 0.8 * load + rpm * 0.6), t, 0.05);
+  e.lfo.frequency.setTargetAtTime(hz / 4, t, 0.05); e.lg.gain.setTargetAtTime(P[4] * P[5] * 0.6, t, 0.05);
+  e.g.gain.setTargetAtTime(P[5] * (0.55 + 0.45 * load) * (0.7 + 0.3 * rpm), t, 0.05);
+}
+
+// ---------- police sirens ----------
+// main.js gives the nearest chasing unit's closeness; soundscape.js plays the units themselves (positional, wail far
+// off and yelp up close) and takes over from this whenever it's running.
+let siren = null, sirenSyn = null, sceneSirens = 0;
+export function sirensHandled() { sceneSirens = performance.now(); }
+export function setSiren(vol) {
+  if (!ac) return;
+  if (performance.now() - sceneSirens < 500) vol = 0;
+  if (!siren) siren = loopVoice('siren_wail');
+  if (siren) { setV(siren, Math.max(0, Math.min(1, vol)) * 0.8, 0.2); if (sirenSyn) sirenSyn.gain.setTargetAtTime(0, ac.currentTime, 0.2); return; }
+  if (!sirenSyn) {
+    const o = ac.createOscillator(), lfo = ac.createOscillator(), lg = ac.createGain(), g = ac.createGain();
+    o.type = 'sawtooth'; o.frequency.value = 760; lfo.frequency.value = 0.55; lg.gain.value = 260;
+    lfo.connect(lg); lg.connect(o.frequency);
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
+    g.gain.value = 0; o.connect(f); f.connect(g); g.connect(out());
+    o.start(); lfo.start();
+    sirenSyn = g;
+  }
+  sirenSyn.gain.setTargetAtTime(Math.max(0, Math.min(0.09, vol * 0.09)), ac.currentTime, 0.2);
+}
+
+// ---------- weather and ambience ----------
+export function soundThunder(power = 1) {
+  // a close strike cracks, a far one just rolls: the further (weaker) the duller
+  const cut = 1500 + 9000 * power * power;
+  if (sample('thunder', 0.55 * power, { cut, rate: 0.85 + Math.random() * 0.2, bus: 'amb' })) { setTimeout(() => burst(2.2, 120, 0.35 * power, ambBus), 80); return; }
+  burst(2.8, 260, 1.0 * power); setTimeout(() => burst(1.6, 180, 0.6 * power), 300);
+}
+// Looping ambience. vols: {hum, rain, waves, crickets, birds, crowd, wind, work, sirens, indoors} 0..1
+let amb = null, ambSyn = null, indoor = false;
+function loopNoise(type, freq, q = 1) {
+  const src = ac.createBufferSource(); src.buffer = noise; src.loop = true;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = ac.createGain(); g.gain.value = 0;
+  src.connect(f); f.connect(g); g.connect(ambBus); src.start();
+  return g;
+}
+const AMB = { hum: 'amb_city', rain: 'amb_rain', heavy: 'amb_rainheavy', roof: 'amb_rainroof', waves: 'amb_river', crowd: 'amb_crowd', wind: 'amb_wind', work: 'amb_work', birds: 'amb_birds', under: 'amb_under' };
+export function setAmbient(v) {
+  if (!ac) return;
+  graph();
+  if (!amb) amb = {};
+  const t = ac.currentTime, rain = v.rain || 0;
+  if (v.indoors !== undefined && !!v.indoors !== indoor) { indoor = !!v.indoors; ambLp.frequency.setTargetAtTime(indoor ? 650 : 22000, t, 0.25); ambBus.gain.setTargetAtTime(indoor ? 0.45 : 1, t, 0.25); }
+  // rain: a light patter loop, a downpour loop on top as it gets heavier, and on the roof when you're in a car
+  const inCar = roof && !!eng;
+  const want = {
+    hum: 0.4 * v.hum, rain: (inCar ? 0.18 : 0.35) * Math.min(1, rain * 1.6), heavy: (inCar ? 0.14 : 0.4) * Math.max(0, rain - 0.4) / 0.6, roof: inCar ? 0.5 * Math.min(1, rain * 1.4) : 0,
+    waves: 0.4 * v.waves * (0.75 + 0.25 * Math.sin(t * 0.7)), crowd: 0.3 * (v.crowd || 0), wind: 0.4 * Math.min(1.2, v.wind || 0) * (0.6 + 0.4 * Math.sin(t * 0.37) * Math.sin(t * 0.91)),
+    work: 0.3 * (v.work || 0), birds: 0.22 * v.birds, under: muffled ? 0.6 : 0,
+  };
+  let fallback = false;
+  for (const [k, name] of Object.entries(AMB)) {
+    const g = want[k] || 0;
+    if (!amb[k]) { if (g <= 0.001) continue; amb[k] = loopVoice(name, k === 'under' ? uiBus : ambBus); if (!amb[k]) { fallback = true; continue; } }
+    setV(amb[k], g, 0.5);
+  }
+  // until the loops load: the old filtered-noise beds
+  if (fallback) {
+    if (!ambSyn) ambSyn = { hum: loopNoise('lowpass', 220), rain: loopNoise('highpass', 1800), waves: loopNoise('bandpass', 420, 0.6) };
+    ambSyn.hum.gain.setTargetAtTime(amb.hum ? 0 : 0.05 * v.hum, t, 0.5);
+    ambSyn.rain.gain.setTargetAtTime(amb.rain ? 0 : 0.06 * rain, t, 0.5);
+    ambSyn.waves.gain.setTargetAtTime(amb.waves ? 0 : 0.09 * v.waves, t, 0.4);
+  } else if (ambSyn) { for (const g of Object.values(ambSyn)) g.gain.setTargetAtTime(0, t, 0.5); }
+  // crickets: now and then a short chirp from somewhere (never a held tone: that sounded like ringing ears)
+  if (v.crickets > 0.2 && Math.random() < 0.012 * v.crickets) {
+    if (!sample('cricket', (0.05 + 0.07 * Math.random()) * v.crickets, { pan: Math.random() * 1.6 - 0.8, rate: 0.9 + Math.random() * 0.25, bus: 'amb' })) {
+      const f = 3600 + Math.random() * 1400, n = 2 + ((Math.random() * 3) | 0), vol = 0.004 + 0.004 * v.crickets * Math.random();
+      for (let i = 0; i < n; i++) tone('sine', f, 0.025, vol, i * 0.055, ambBus);
+    }
+  }
+  if ((v.sirens || 0) > 0 && Math.random() < 0.004 * v.sirens) farSiren();
+}
+// a siren somewhere across town: a few seconds of the wail, faint and dull, off to one side
+function farSiren() {
+  const b = bufs.siren_wail;
+  if (!b) { want('siren_wail'); return; }
+  const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter(), t = ac.currentTime, len = 5 + Math.random() * 4;
+  s.buffer = b; f.type = 'lowpass'; f.frequency.value = 900 + Math.random() * 500;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 1.5); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  s.connect(f); f.connect(g);
+  if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.random() * 1.4 - 0.7; g.connect(p); p.connect(ambBus); } else g.connect(ambBus);
+  s.playbackRate.value = 0.94 + Math.random() * 0.1; s.start(t, MARGIN + Math.random() * 5); s.stop(t + len + 0.1);
+}
+
+// ---------- on foot ----------
+// footsteps: concrete, grass, wood floors and porches, metal roofs and decks, gravel, puddles in the wet
+const STEP = { concrete: ['step', 0.11], grass: ['stepsoft', 0.12], snow: ['stepsoft', 0.12], wood: ['step_wood', 0.11], metal: ['step_metal', 0.1], gravel: ['step_gravel', 0.11], dirt: ['step_gravel', 0.09], water: ['step_puddle', 0.11] };
+export function footstep(kind, loud = 1) {
+  if (!ac) return;
+  const S = STEP[kind] || STEP.concrete;
+  if (sample(S[0], S[1] * loud, { rate: kind === 'snow' ? 0.8 : 1 })) { if (kind === 'water') sample('step', 0.05 * loud); return; }
+  const v = 0.08 * loud;
+  if (kind === 'grass') burst(0.07, 900, v * 0.7);
+  else if (kind === 'metal') { burst(0.04, 3500, v * 0.6); tone('square', 520 + Math.random() * 120, 0.05, v * 0.12); }
+  else if (kind === 'wood') { burst(0.05, 1200, v * 0.7); tone('sine', 180 + Math.random() * 40, 0.06, v * 0.25); }
+  else if (kind === 'water') burst(0.12, 1800, v * 0.9);
+  else if (kind === 'snow') burst(0.09, 600, v * 0.8);
+  else burst(0.035, 2600 + Math.random() * 600, v * 0.75);
+}
+// water: hitting it (big: a jump or a fall), a swimming stroke, bubbles, and a gasp for air when you come up
+export function soundSplash(size = 1, dist = 0) { const v = (0.25 + 0.55 * size) * fall(dist); if (!sample('splash', v, { rate: 1.15 - size * 0.25 })) burst(0.35 + size * 0.3, 1500, v * 0.6); }
+export function soundStroke(vol = 0.4) { if (!sample('swim', 0.18 * vol + 0.06)) burst(0.12, 1800, 0.05 * vol); }
+export function soundBubble() { if (!sample('bubble', 0.22, { rate: 0.9 + Math.random() * 0.3 })) tone('sine', 500 + Math.random() * 400, 0.06, 0.04); }
+export function soundGasp() {
+  if (!ac) return;
+  const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noise; f.type = 'bandpass'; f.Q.value = 1.4;
+  f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(1700, t + 0.35);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+  s.connect(f); f.connect(g); g.connect(out()); s.start(t); s.stop(t + 0.55);
+}
+
+// ---------- stingers, money, UI ----------
+// WASTED: a heavy hit and a low boom with a falling, detuned chord over it
+export function soundWasted() {
+  if (!ac) return;
+  sample('wasted_hit', 0.6, { bus: 'ui' });
+  burst(1.6, 220, 0.7, uiBus);
+  for (const [f, d] of [[196, 0], [233, 0.02], [147, 0.04]]) {
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + 0.05 + d;
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.5, t + 2.4);
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.15); g.gain.exponentialRampToValueAtTime(0.001, t + 2.6);
+    o.connect(lp); lp.connect(g); g.connect(uiBus); o.start(t); o.stop(t + 2.7);
+  }
+}
+export function soundStunt() { [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, 0.18, 0.12, i * 0.08, uiBus)); }
+// wanted level up: a dispatcher's radio squelch and a burst of chatter
+export function soundWanted() {
+  if (sample('chirp', 0.3, { bus: 'ui' })) { sample('chatter', 0.22, { bus: 'ui', t0: 0.25, dur: 1.6, offset: Math.random() * 1.5 }); return; }
+  tone('sawtooth', 220, 0.25, 0.08, 0, uiBus); tone('sawtooth', 330, 0.25, 0.08, 0.12, uiBus);
+}
+export function soundGoal() { if (!sample('mission_pass', 0.5, { bus: 'ui', exact: true })) [523, 659, 784, 1046, 1318].forEach((f, i) => tone('triangle', f, 0.22, 0.13, i * 0.09, uiBus)); }
+export function soundCash() { if (!sample('cash', 0.25, { bus: 'ui' })) { tone('square', 1318, 0.06, 0.06, 0, uiBus); tone('square', 1760, 0.08, 0.06, 0.06, uiBus); } }
+export function soundGnome() { [880, 1108, 1318, 1760].forEach((f, i) => tone('sine', f, 0.25, 0.12, i * 0.07, uiBus)); }
+export function soundWhoosh() { if (!sample('whoosh', 0.35, { bus: 'ui' })) { burst(0.32, 1400, 0.3, uiBus); burst(0.5, 400, 0.25, uiBus); } } // the spawn camera's cuts
+export function soundClick() { soundUi('click'); }
+
+// ---------- a few non-positional loops other modules drive (the e-bike's freewheel...) ----------
+const selfLoops = new Map();
+export function emitSelf(id, name, vol, rate = 1) {
+  if (!ac) return;
+  let v = selfLoops.get(id);
+  if (!v) { if (vol <= 0.001) return; v = loopVoice(name); if (!v) return; selfLoops.set(id, v); }
+  setV(v, vol, 0.08); v.s.playbackRate.setTargetAtTime(rate, ac.currentTime, 0.08);
+}
+export const hasLoop = (name) => !!bufs[name];
+// a level meter on the final mix (after the limiter), for checking the balance from the console
+let meterNode = null;
+export function meter() {
+  if (!ac) return null;
+  graph();
+  if (!meterNode) { meterNode = ac.createAnalyser(); meterNode.fftSize = 2048; limiter.connect(meterNode); }
+  const d = new Float32Array(meterNode.fftSize); meterNode.getFloatTimeDomainData(d);
+  let pk = 0, s = 0; for (const x of d) { pk = Math.max(pk, Math.abs(x)); s += x * x; }
+  return { peak: pk, rms: Math.sqrt(s / d.length) };
+}

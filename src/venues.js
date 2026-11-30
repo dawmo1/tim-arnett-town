@@ -5,6 +5,7 @@
 import * as interior from './interiors.js';
 import * as minigames from './minigames/index.js';
 import { stores } from './economy.js';
+import * as fx from './fx.js';
 import { drink } from './drunk.js';
 import { addScripted, dropScripted, say } from './npc.js';
 import * as ui from './ui.js';
@@ -30,7 +31,7 @@ const DRINKS = [
   ['Cocktail', 'Something blue with an umbrella in it', 14, 0.2], ['Mississippi Mud Bomb', 'The house special. Nobody knows what is in it', 18, 0.5],
 ];
 function drinkMenu(R) {
-  const items = DRINKS.map(([label, sub, price, add]) => ({ label, sub, price, buy: () => drink(add) }));
+  const items = DRINKS.map(([label, sub, price, add]) => ({ label, sub, price, buy: () => { drink(add); fx.play('clink', 0.35, { bus: 'ui' }); fx.play('gulp', 0.3, { bus: 'ui', t0: 0.7 }); } }));
   const regs = regulars.get(R.store);
   if (regs) items.push({ label: 'A round for the bar', sub: 'Everyone loves you. For a minute', price: 40, ok: () => regs.some((w) => !w.dead), buy: () => { drink(0.15); for (const w of regs) say(w, pick(CHEERS), 2.5); } });
   return items;

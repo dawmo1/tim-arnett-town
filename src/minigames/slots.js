@@ -115,6 +115,7 @@ export default function slots(ctx) {
       r.from = r.pos; r.to = base + n * (3 + i * 2 + (tease && i === 2 ? 2 : 0)) + (((stops[i] - base) % n) + n) % n;
       r.t = 0; r.dur = 1.1 + i * 0.5 + (tease && i === 2 ? 0.9 : 0); r.done = false;
     });
+    sfx.spin(Math.max(...reels.map((r) => r.dur)) + 0.2);
     if (tease) setTimeout(() => !ctx.closed && sfx.suspense(), 1500);
   }
 
