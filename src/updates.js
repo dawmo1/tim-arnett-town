@@ -3,6 +3,7 @@
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
   { date: '2026-12-01', title: 'Smoother, sounds better, shared streets', items: [
+    'Menu: hovering a button only highlights it; clicking opens its panel with a quick slide-in, and the buttons no longer shift around.',
     'A simpler main menu: Play, Online, Character, Settings, Updates and Credits. Your account now lives under Character, the controls under Settings and the legal note under Credits.',
     'Pressing Play opens a map of the Quad Cities: pick a town (or Last location, or Random) and you drop in right there.',
     'The loading-screen pictures are back behind the main menu, slowly panning and fading from one to the next, and the menu goes easier on your graphics card.',

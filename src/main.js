@@ -713,6 +713,8 @@ function mmShow(which, now = false) {
   body.scrollTop = 0; mmPanel.scrollTop = 0;
   const opening = mmPanel.hidden || mmPanel.classList.contains('closing');
   mmPanel.classList.remove('closing'); mmPanel.hidden = false;
+  { const top = mmPanel.getBoundingClientRect().top, bar = document.querySelector('.mmBot'); // the panel may run down to just above the bottom bar
+    const floor = bar ? bar.getBoundingClientRect().top : innerHeight; mmPanel.style.setProperty('--pmax', Math.max(200, floor - top - 16) + 'px'); }
   if (!opening) replay(mmPanel, 'swap'); // a cross-fade between panels (a fresh one slides in by itself)
 }
 // the white bar glides to the selected row
@@ -725,12 +727,22 @@ function placeHi(snap) {
 }
 const mmIndex = () => Math.max(0, mmItems.findIndex((b) => b.classList.contains('on')));
 let mmQuiet = true; // no tick for the menu's own focus moves (boot, after the name prompt)
+// moving the highlight (hover, arrows) never opens anything; a panel opens only when you click or press Enter
 function mmSelect(i) {
   const b = mmItems[i], changed = !b.classList.contains('on');
   mmItems.forEach((x, k) => x.classList.toggle('on', k === i));
   if (changed) { placeHi(); if (!mmQuiet) fx.soundUi('click'); mmDesc.textContent = b.dataset.desc || ''; replay(mmDesc, 'swap'); }
   mmQuiet = false;
-  mmShow(b.dataset.mm || null);
+}
+// clicking a row: open its panel with a wipe (click the open one again to close it)
+function mmPress(i) {
+  const b = mmItems[i], want = b.dataset.mm || null;
+  mmSelect(i);
+  if (!want) return;
+  if (mmOpen === want) { fx.soundUi('back'); mmShow(null); return; }
+  fx.soundUi('confirm'); replay(b, 'press');
+  if (mmOpen) { mmShow(null, true); }
+  mmShow(want);
 }
 mmDesc.textContent = mmItems[0].dataset.desc;
 addEventListener('resize', () => placeHi(true));
@@ -741,7 +753,7 @@ mmItems.forEach((b, i) => {
     if (document.activeElement?.closest?.('.mmList')) b.focus({ preventScroll: true }); else mmSelect(i); // (never steal focus from the chat box)
   });
   b.addEventListener('focus', () => mmSelect(i));
-  if (b.dataset.mm) b.addEventListener('click', () => { if (mmOpen !== b.dataset.mm) fx.soundUi('confirm'); mmSelect(i); });
+  if (b.dataset.mm) b.addEventListener('click', () => mmPress(i));
 });
 // sounds can start once you've clicked or pressed a key (browser rule); the beat already waits for the same
 addEventListener('pointerdown', () => fx.unlockAudio(), { once: true });
@@ -758,7 +770,7 @@ addEventListener('keydown', (e) => {
     let k = i; for (let n = 0; n < mmItems.length; n++) { k = (k + (e.key === 'ArrowDown' ? 1 : mmItems.length - 1)) % mmItems.length; if (!mmItems[k].disabled) break; }
     mmItems[k].focus({ preventScroll: true }); mmSelect(k); // (focus alone does nothing if the mouse had moved the highlight off it)
   } else if (e.key === 'Enter' && e.target.tagName !== 'INPUT' && e.target !== mmItems[i]) { e.preventDefault(); mmItems[i].click(); }
-  else if (e.key === 'Escape') { if (mmOpen) fx.soundUi('back'); mmQuiet = true; mmItems[0].focus({ preventScroll: true }); mmSelect(0); mmShow(null); }
+  else if (e.key === 'Escape') { if (mmOpen) { fx.soundUi('back'); mmShow(null); mmItems[i].focus({ preventScroll: true }); } }
 });
 // the header: you, your cash and who's on
 const mmMe = { name: document.getElementById('mmMeName'), cash: document.getElementById('mmMeCash'), net: document.getElementById('mmMeNet') };

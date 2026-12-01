@@ -83,7 +83,17 @@ button { font: inherit; }
 #mmPanel p { margin: 0 0 10px; color: #dfe5ea; line-height: 1.35; }
 #mmPanel a { color: #fff; }
 #mmPanel.swap h2, #mmPanel.swap .mmBody { animation: mmFade .3s ease both; }
-@keyframes mmPanelIn { from { opacity: 0; transform: translateX(28px); } }
+/* opening a panel: it wipes open from the list side with a slight slide, the title rule draws across, then the contents rise in */
+@keyframes mmPanelIn { 0% { opacity: 0; transform: translateX(-26px); clip-path: inset(0 100% 0 0); } 35% { opacity: 1; } 100% { transform: none; clip-path: inset(0 0 0 0); } }
+#mmPanel:not(.closing):not([hidden]) h2 { animation: mmRule .5s .12s var(--ez) both; }
+#mmPanel:not(.closing):not([hidden]) .mmBody { animation: mmRise .38s .2s var(--ez) both; }
+@keyframes mmRule { from { border-bottom-color: transparent; letter-spacing: 4px; opacity: 0; } }
+@keyframes mmRise { from { opacity: 0; transform: translateY(10px); } }
+/* the row you click gives a quick punch */
+.mmList button.press { animation: mmPress .32s var(--ez); }
+@keyframes mmPress { 0% { transform: scale(1); } 30% { transform: scale(.96) translateX(6px); } 100% { transform: none; } }
+/* side by side, the panel doesn't count toward the row's height, so opening it never moves the buttons */
+@media (min-width: 821px) and (min-height: 521px) { .mmMain > div:first-child { position: relative; } .mmDesc { position: absolute; left: 0; right: 0; top: 100%; } #mmPanel { margin-bottom: -200vh; max-height: var(--pmax, calc(100vh - 2 * var(--lb) - 40px)); } }
 @keyframes mmPanelOut { to { opacity: 0; transform: translateX(18px); } }
 @keyframes mmFade { from { opacity: 0; transform: translateY(6px); } }
 #netStatus { font-size: 15px; color: var(--muted); margin: 0 0 8px; }
