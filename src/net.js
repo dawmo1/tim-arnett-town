@@ -82,6 +82,7 @@ export async function connect() {
 export async function joinWorld(name, look) {
   if (!net.online) { net.players[net.uid] = { n: name, c: look, a: '' }; return; }
   roomRef = M.ref(db, 'rooms/' + ROOM);
+  await dailyRefresh(); // before we read or write anything in the room
   meRef = M.child(roomRef, 'players/' + net.uid);
   Object.assign(mine, { n: name, c: look, a: '' });
   M.onDisconnect(meRef).remove();
@@ -137,8 +138,26 @@ async function pruneEvents() {
     if (Object.keys(del).length) await M.update(ev, del);
   } catch (e) { console.warn('event prune failed', e); }
 }
+// The world refreshes itself: when nobody has been playing for 5 minutes, the first player to join clears it
+// (cars, people and traffic records, cops, events, admin time/weather), at most once a day (Central-time days).
+// Players and chat stay. Playing clients stamp meta/active once a minute; the rules check both conditions
+// (meta/reset must be the server's now, after 5 quiet minutes and before today's midnight), so nobody can wipe
+// the world at any other time. Progress (profiles) is never touched.
+const QUIET = 300000, DAY = 86400000, CST = 6 * 3600000;
+async function dailyRefresh() {
+  try {
+    const m = (await M.get(M.child(roomRef, 'meta'))).val() || {}, now = net.now();
+    const midnight = now - ((now - CST) % DAY);
+    if ((m.active || 0) > now - QUIET - 5000 || (m.reset || 0) >= midnight) return;
+    await M.update(roomRef, { vehicles: null, cells: null, cops: null, events: null, world: null, 'meta/reset': M.serverTimestamp() });
+    console.info('world refreshed: nobody had played for 5 minutes');
+  } catch (e) { /* someone else just did it, or the rules aren't published yet */ }
+}
+let activeTimer = 0;
+const stampActive = () => { if (net.online && roomRef && net.connected && !document.hidden) M.set(M.child(roomRef, 'meta/active'), M.serverTimestamp()).catch(() => {}); };
 // Story Mode pressed: j = when you started playing (the earliest player runs the police).
 export function startPlaying() {
+  if (net.online && !activeTimer) { stampActive(); activeTimer = setInterval(stampActive, 60000); }
   if (net.online && meRef) M.set(M.child(meRef, 'j'), M.serverTimestamp());
   else if (net.players[net.uid]) net.players[net.uid].j = 0;
 }

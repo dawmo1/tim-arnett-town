@@ -16,6 +16,7 @@
           }
         },
         "vehicles": {
+          ".write": "auth != null && $room === 'WORLD' && !newData.exists() && newData.parent().child('meta/reset').val() === now",
           "$vid": {
             ".write": "auth != null && $room === 'WORLD' && $vid.matches(/^[A-Za-z0-9_-]{1,48}$/)",
             ".validate": "!newData.exists() || (newData.child('x').isNumber() && newData.child('z').isNumber() && newData.child('ti').isNumber())",
@@ -26,9 +27,11 @@
           }
         },
         "cops": {
+          ".write": "auth != null && $room === 'WORLD' && !newData.exists() && newData.parent().child('meta/reset').val() === now",
           "$host": { ".write": "auth != null && auth.uid === $host && $room === 'WORLD'" }
         },
         "cells": {
+          ".write": "auth != null && $room === 'WORLD' && !newData.exists() && newData.parent().child('meta/reset').val() === now",
           "$cell": {
             ".validate": "$cell.matches(/^-?[0-9]{1,3}_-?[0-9]{1,3}$/)",
             "p": {
@@ -71,15 +74,24 @@
             "$other": { ".validate": false }
           }
         },
+        "meta": {
+          "active": { ".write": "auth != null && $room === 'WORLD' && newData.val() === now" },
+          "reset": {
+            ".write": "auth != null && $room === 'WORLD'",
+            ".validate": "newData.val() === now && (!root.child('rooms/WORLD/meta/active').exists() || root.child('rooms/WORLD/meta/active').val() < now - 300000) && (!data.exists() || data.val() < now - ((now - 21600000) % 86400000))"
+          },
+          "$other": { ".validate": false }
+        },
         "events": {
+          ".write": "auth != null && $room === 'WORLD' && !newData.exists() && newData.parent().child('meta/reset').val() === now",
           ".indexOn": ["t"],
           "$e": {
             ".write": "auth != null && $room === 'WORLD' && (newData.exists() ? newData.child('from').val() === auth.uid : (data.child('from').val() === auth.uid || (data.child('t').isNumber() && data.child('t').val() < now - 60000)))"
           }
         },
         "world": {
-          ".write": "auth != null && $room === 'WORLD' && root.child('admins').child(auth.uid).val() === true",
-          ".validate": "newData.hasChildren(['off', 'w', 'sm'])",
+          ".write": "auth != null && $room === 'WORLD' && (root.child('admins').child(auth.uid).val() === true || (!newData.exists() && newData.parent().child('meta/reset').val() === now))",
+          ".validate": "!newData.exists() || newData.hasChildren(['off', 'w', 'sm'])",
           "off": { ".validate": "newData.isNumber()" },
           "fz": { ".validate": "newData.isNumber()" },
           "w": { ".validate": "newData.isString() && newData.val().matches(/^(|clear|cloudy|rain|storm|fog|snow)$/)" },
