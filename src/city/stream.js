@@ -1,15 +1,16 @@
-// Streams Davenport around the player: fetches tile data, builds a tile per frame (no hitches),
+// Streams Davenport around the player: fetches tile data, builds tiles a slice at a time under a per-frame budget,
 // unloads far tiles, and draws a cheap version of the rest of the city out to the horizon.
 import * as THREE from 'three';
 import { makeStreakMesh } from '../carlights.js';
 import { D, TILE, WATER_Y, tiles, fetchTile, isFetching, inRange, tileKey, terrainHeight } from './data.js';
 import { addBoxes, removeBoxes, makeBox } from './collide.js';
-import { buildTile, buildTileLite } from './tile.js';
+import { buildTileSteps, buildTileLiteSteps } from './tile.js';
 import { M, initMaterials, GLOW } from './mats.js';
 import { applyArchetypes } from './areas.js';
 import { proceduralProps } from './propgeo.js';
 import { releaseNames, flushNames } from './names.js';
 import { gltf } from '../assets.js';
+import { STATIC_LAYER, staticChanged } from '../shadowcache.js';
 
 let scene;
 const built = new Map(); // key -> {t, group, trees, lights, foot}
@@ -134,7 +135,7 @@ function buildFar() {
   // one river surface over the whole region (every river sits at y = 0 in the data; ponds up on the land are class pond)
   const I = D.index, wx0 = I.tx0 * TILE - 2000, wx1 = (I.tx1 + 1) * TILE + 2000, wz0 = I.tz0 * TILE - 2000, wz1 = (I.tz1 + 1) * TILE + 2000;
   water = new THREE.Mesh(new THREE.PlaneGeometry(wx1 - wx0, wz1 - wz0).rotateX(-Math.PI / 2), M.water);
-  water.position.set((wx0 + wx1) / 2, WATER_Y, (wz0 + wz1) / 2); water.receiveShadow = true; water.matrixAutoUpdate = true;
+  water.position.set((wx0 + wx1) / 2, WATER_Y, (wz0 + wz1) / 2); water.receiveShadow = true; water.matrixAutoUpdate = true; water.layers.set(STATIC_LAYER);
   scene.add(water);
 }
 function hideFar(key, hide) {
@@ -184,7 +185,7 @@ function propMesh(name, cap = 16) {
   const geo = propGeometry(name); if (!geo) return null;
   const leaves = name.includes('_leaves'), mat = leaves ? LEAF_MAT : name === 'streetlight_lens' ? LENS_MAT : PROP_MAT;
   const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0;
-  m.castShadow = leaves || name.endsWith('_trunk') || SHADOW.has(name); m.receiveShadow = !leaves; m.frustumCulled = false;
+  m.castShadow = leaves || name.endsWith('_trunk') || SHADOW.has(name); m.receiveShadow = !leaves; m.frustumCulled = false; m.layers.set(STATIC_LAYER);
   scene.add(m); inst[name] = m;
   return m;
 }
@@ -194,7 +195,7 @@ function makeInstanced() {
   M.lamp = M.lamp || new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
   LENS_MAT = M.lamp;
   const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
-  const mk = (geo, mat, shadow) => { const m = new THREE.InstancedMesh(geo, mat, 16); m.count = 0; m.castShadow = shadow; m.receiveShadow = false; m.frustumCulled = false; scene.add(m); return m; };
+  const mk = (geo, mat, shadow) => { const m = new THREE.InstancedMesh(geo, mat, 16); m.count = 0; m.castShadow = shadow; m.receiveShadow = false; m.frustumCulled = false; m.layers.set(STATIC_LAYER); scene.add(m); return m; };
   // at night each streetlight throws a warm pool on the ground; in the wet it also reflects as a streak
   { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
@@ -234,14 +235,69 @@ function ensure(name, n) {
   if (m.instanceMatrix.count < n) {
     const cap = Math.ceil(n * 1.4);
     const nm = new THREE.InstancedMesh(m.geometry, m.material, cap);
-    nm.castShadow = m.castShadow; nm.receiveShadow = m.receiveShadow; nm.frustumCulled = false;
+    nm.castShadow = m.castShadow; nm.receiveShadow = m.receiveShadow; nm.frustumCulled = false; nm.layers.mask = m.layers.mask;
     scene.remove(m); scene.add(nm); m.dispose(); inst[name] = m = nm;
   }
   if (m.onBeforeShadow !== shadowBefore) { m.onBeforeShadow = shadowBefore; m.onAfterShadow = shadowAfter; }
   return m;
 }
+// ---------- what's behind you isn't drawn ----------
+// Every instanced mesh keeps the instances within 150 m (the ones the shadow pass draws, nearFirst) at the front, and
+// the rest sorted into 12 bearing sectors round where the lists were last built. Each frame (scene.onBeforeRender)
+// the sectors whose bounds are out of the camera's view are left out: the visible ones are copied in after the near
+// part and count shrinks to match. No extra draw calls; the far half of the trees and props behind you go.
+const SECT = 12;
+const sectBox = Array.from({ length: SECT }, () => new THREE.Box3()), sectSph = Array.from({ length: SECT }, () => new THREE.Sphere());
+const culled = new Set();
+let sectMask = (1 << SECT) - 1;
+const sectorOf = (x, z) => Math.min(SECT - 1, Math.floor((Math.atan2(x - instAt.x, z - instAt.z) + Math.PI) / (2 * Math.PI) * SECT));
+function sectorize(m, list) {
+  const n0 = Math.min(list.length, m.userData.nearN ?? 0), farN = list.length - n0, c = m.userData.cull || (m.userData.cull = {});
+  c.near = n0; c.n = farN; c.mask = -1; culled.add(m);
+  if (!farN) return;
+  const sec = new Uint8Array(farN), start = new Int32Array(SECT + 1), fill = new Int32Array(SECT);
+  for (let i = 0; i < farN; i++) {
+    const o = list[n0 + i], k = sectorOf(o.x, o.z); sec[i] = k; start[k + 1]++;
+    sectBox[k].expandByPoint(tmpV.set(o.x, o.y ?? 0, o.z));
+  }
+  for (let k = 0; k < SECT; k++) start[k + 1] += start[k];
+  const src = m.instanceMatrix.array, col = m.instanceColor?.array;
+  c.mat = new Float32Array(farN * 16); c.col = col ? new Float32Array(farN * 3) : null; c.start = start;
+  for (let i = 0; i < farN; i++) {
+    const at = start[sec[i]] + fill[sec[i]]++;
+    c.mat.set(src.subarray((n0 + i) * 16, (n0 + i + 1) * 16), at * 16);
+    if (col) c.col.set(col.subarray((n0 + i) * 3, (n0 + i + 1) * 3), at * 3);
+  }
+}
+function showSectors(m, mask) {
+  const c = m.userData.cull; if (!c || c.mask === mask) return;
+  c.mask = mask;
+  let w = c.near;
+  if (c.n) {
+    const dst = m.instanceMatrix.array, dc = c.col && m.instanceColor ? m.instanceColor.array : null;
+    for (let k = 0; k < SECT; k++) {
+      const a = c.start[k], b = c.start[k + 1]; if (b === a || !(mask & (1 << k))) continue;
+      dst.set(c.mat.subarray(a * 16, b * 16), w * 16); if (dc) dc.set(c.col.subarray(a * 3, b * 3), w * 3);
+      w += b - a;
+    }
+    m.instanceMatrix.needsUpdate = true; if (dc) m.instanceColor.needsUpdate = true;
+  }
+  m.count = w;
+}
+const tmpV = new THREE.Vector3(), frustum = new THREE.Frustum(), projView = new THREE.Matrix4();
+function cullSectors(camera) {
+  projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(projView);
+  let mask = 0;
+  for (let k = 0; k < SECT; k++) if (!sectBox[k].isEmpty() && frustum.intersectsSphere(sectSph[k])) mask |= 1 << k;
+  if (mask === sectMask) return;
+  sectMask = mask;
+  for (const m of culled) showSectors(m, mask);
+}
 const GREENS = [0x4f7d32, 0x5b8a38, 0x46702c, 0x6a9440, 0x3f6a2c, 0x7a9a3c, 0x557f3a];
 function rebuildInstances() {
+  for (const b of sectBox) b.makeEmpty();
+  for (const m of culled) m.userData.cull = null;
+  culled.clear();
   const all = { trees: [], lights: [], junk: [] };
   for (const b of built.values()) { all.trees.push(...b.trees); all.lights.push(...b.lights); all.junk.push(...(b.junk || [])); }
   // props by kind (rooftop units, fire escapes, dumpsters, benches, ...)
@@ -257,6 +313,7 @@ function rebuildInstances() {
     nearFirst(m, list);
     list.forEach((j, i) => { oj.position.set(j.x, j.y, j.z); oj.rotation.set(0, j.h || 0, 0); oj.scale.setScalar(j.s || 1); oj.updateMatrix(); m.setMatrixAt(i, oj.matrix); });
     m.count = list.length; m.instanceMatrix.needsUpdate = true;
+    sectorize(m, list);
   }
   // trees: oak or maple for broadleaf, pine for conifers, a small ornamental for street trees
   const T = all.trees, o = new THREE.Object3D(), c = new THREE.Color();
@@ -274,7 +331,7 @@ function rebuildInstances() {
     const tr = ensure(lo ? base + '_trunk_far' : sp + '_trunk', G.length), lv = ensure(lo ? base + '_leaves_lo' : sp + '_leaves', G.length);
     if (!tr || !lv) continue;
     if (lo) { tr.castShadow = false; lv.castShadow = false; }
-    else { nearFirst(lv, G); tr.userData.nearN = lv.userData.nearN; }
+    nearFirst(lv, G); tr.userData.nearN = lv.userData.nearN;
     G.forEach((t, i) => {
       const s = t.s * (sp === 'pine' ? 1.0 : sp === 'small' ? 1.1 : 1.05);
       o.rotation.set(0, t.seed * 6.28, 0); o.position.set(t.x, t.y - 0.15, t.z); o.scale.set(s, s * (0.9 + t.seed * 0.25), s); o.updateMatrix();
@@ -285,9 +342,10 @@ function rebuildInstances() {
       lv.setColorAt(i, c);
     });
     tr.count = lv.count = G.length; tr.instanceMatrix.needsUpdate = lv.instanceMatrix.needsUpdate = true; if (lv.instanceColor) lv.instanceColor.needsUpdate = true;
+    sectorize(tr, G); sectorize(lv, G);
   }
   const L = all.lights.filter((l) => !l.broken), pole = ensure('streetlight', L.length), lamp = ensure('streetlight_lens', L.length), lpool = ensure('lpool', L.length), lstreak = ensure('lstreak', L.length);
-  if (pole) { nearFirst(pole, L); lamp.userData.nearN = pole.userData.nearN; }
+  if (pole) { nearFirst(pole, L); lamp.userData.nearN = lpool.userData.nearN = lstreak.userData.nearN = pole.userData.nearN; }
   L.forEach((l, i) => {
     o.rotation.set(0, l.h, 0); o.position.set(l.x, l.y, l.z); o.scale.set(1, 1, 1); o.updateMatrix(); pole.setMatrixAt(i, o.matrix); lamp.setMatrixAt(i, o.matrix);
     o.position.set(l.x + Math.sin(l.h) * 2.4, l.y + 0.07, l.z + Math.cos(l.h) * 2.4); o.scale.set(13, 1, 13); o.updateMatrix(); lpool.setMatrixAt(i, o.matrix);
@@ -295,11 +353,18 @@ function rebuildInstances() {
   });
   pole.count = lamp.count = lpool.count = lstreak.count = L.length;
   for (const m of [pole, lamp, lpool, lstreak]) m.instanceMatrix.needsUpdate = true;
+  for (const m of [pole, lamp, lpool, lstreak]) sectorize(m, L);
+  // sector bounds: the instances' feet, widened for canopies, poles and the light pools
+  for (let k = 0; k < SECT; k++) { const b = sectBox[k]; if (!b.isEmpty()) { b.min.x -= 9; b.min.z -= 9; b.min.y -= 3; b.max.x += 9; b.max.z += 9; b.max.y += 30; b.getBoundingSphere(sectSph[k]); } }
+  sectMask = -1; // (shown in full until the next frame's check)
+  for (const m of culled) showSectors(m, sectMask);
+  staticChanged(); // (the cached city shadows, shadowcache.js)
 }
 
 // ---------- the streaming loop ----------
 export function initStream(s, quality) {
   scene = s;
+  scene.onBeforeRender = (r, sc, camera) => cullSectors(camera); // (before three looks at the instance buffers)
   initMaterials(quality);
   buildFar();
   makeInstanced();
@@ -327,11 +392,13 @@ function pumpFetch(px, pz) {
     fetchTile(w.tx, w.tz).then(onData).catch((e) => console.warn('tile', w.key, e.message)).finally(() => { fetching--; });
   }
 }
-// Build a tile (full detail or its far LOD) and swap it in for the version that was there, in the same frame.
-function place(key, t, lite) {
-  const old = built.get(key), rec = lite ? buildTileLite(t) : buildTile(t);
+// Swap a finished tile (full detail or its far LOD) in for the version that was there, in the same frame.
+function place(key, t, rec) {
+  const old = built.get(key);
   rec.t = t; t.used = performance.now();
+  rec.group.traverse((o) => o.layers.set(STATIC_LAYER)); // the city never moves: its shadows are cached (shadowcache.js)
   scene.add(rec.group);
+  staticChanged();
   if (old) dropRec(key, old);
   if (rec.solid?.length) addBoxes(key + '#d', rec.solid); // poles, walls, billboards, silos, sheds (tile.js)
   built.set(key, rec);
@@ -339,25 +406,51 @@ function place(key, t, lite) {
   instDirty = true;
   for (const fn of listeners.built) fn(t, rec);
 }
+// One tile is built at a time, as a job that runs a slice per frame (tile.js buildTileSteps yields every ~1 ms), so a
+// 10-25 ms tile never lands in one frame. deadline = Infinity runs it to the end (preload).
+let job = null;
+function runJob(deadline) {
+  for (;;) {
+    const r = job.gen.next();
+    if (r.done) { const j = job; job = null; place(j.key, j.t, r.value); return; }
+    if (performance.now() >= deadline) return;
+  }
+}
+function startJob(key, t, lite, deadline) {
+  job = { key, t, lite, gen: lite ? buildTileLiteSteps(t) : buildTileSteps(t) };
+  runJob(deadline);
+}
+// a job the player has left behind (or that the tile no longer needs) is dropped; its shop names go back to the atlas
+function jobStale(px, pz) {
+  const d2 = dist2(job.t.tx, job.t.tz, px, pz), have = built.get(job.key);
+  if (d2 > (R + 160) ** 2) return true;
+  if (!have) return false;
+  return job.lite ? have.lite || d2 < (RD + 90) ** 2 : !have.lite;
+}
+function dropJob() { if (!job.lite) releaseNames(job.key); job = null; }
 function dropRec(key, rec) {
-  scene.remove(rec.group);
+  scene.remove(rec.group); staticChanged();
   rec.group.traverse((m) => { if (m.geometry) m.geometry.dispose(); });
   removeBoxes(key + '#d'); if (!rec.lite) releaseNames(key);
   for (const fn of listeners.unloaded) fn(rec.t, rec);
 }
-function buildOne(px, pz) {
+function buildOne(px, pz, deadline = Infinity) {
+  if (job) {
+    if (jobStale(px, pz)) dropJob();
+    else { runJob(deadline); return true; }
+  }
   for (const w of wantData(px, pz, R)) {
     if (!D.tileSet.has(w.key)) continue;
     const lite = w.d2 > RD * RD, have = built.get(w.key);
     if (have && (lite || !have.lite)) continue; // a full tile stays full until it's well past RD (below)
     const t = tiles.get(w.key);
     if (!t || !neighboursReady(w.tx, w.tz)) continue;
-    place(w.key, t, lite);
+    startJob(w.key, t, lite, deadline);
     return true;
   }
   // full tiles left behind go back to their far LOD (hysteresis: 90 m), so a drive doesn't pile up draw calls
   const lim = (RD + 90) ** 2;
-  for (const [key, rec] of built) { const d2 = dist2(rec.t.tx, rec.t.tz, px, pz); if (!rec.lite && d2 > lim && d2 < R * R) { place(key, rec.t, true); return true; } }
+  for (const [key, rec] of built) { const d2 = dist2(rec.t.tx, rec.t.tz, px, pz); if (!rec.lite && d2 > lim && d2 < R * R) { startJob(key, rec.t, true, deadline); return true; } }
   return false;
 }
 function unloadFar(px, pz) {
@@ -379,11 +472,11 @@ function solidRadius(px, pz) {
   for (const w of wantData(px, pz, R)) if (D.tileSet.has(w.key) && !built.has(w.key)) { r = Math.min(r, Math.sqrt(w.d2) - TILE * 0.72); }
   return Math.max(0, r - 30);
 }
-let frameBudget = 7, nameT = 0;
+let frameBudget = 4, nameT = 0;
 export function updateStream(px, pz, dt) {
   pumpFetch(px, pz);
-  const t0 = performance.now();
-  while (performance.now() - t0 < frameBudget) if (!buildOne(px, pz)) break;
+  const end = performance.now() + frameBudget;
+  while (performance.now() < end) if (!buildOne(px, pz, end)) break;
   unloadFar(px, pz);
   WIND.value += dt;
   // night life on houses and lit signs follow the town's night lighting (daynight.js drives M.signs)

@@ -12,7 +12,7 @@ for (const name of ['rapier', 'recast']) {
 cpSync('node_modules/three/build/three.module.min.js', `${out}three.module.js`);
 for (const f of ['postprocessing/EffectComposer.js', 'postprocessing/RenderPass.js', 'postprocessing/ShaderPass.js', 'postprocessing/MaskPass.js', 'postprocessing/Pass.js',
   'postprocessing/UnrealBloomPass.js', 'postprocessing/OutputPass.js', 'shaders/CopyShader.js', 'shaders/LuminosityHighPassShader.js', 'shaders/OutputShader.js',
-  'loaders/GLTFLoader.js', 'utils/BufferGeometryUtils.js', 'utils/SkeletonUtils.js']) {
+  'loaders/GLTFLoader.js', 'utils/BufferGeometryUtils.js', 'utils/SkeletonUtils.js', 'libs/meshopt_decoder.module.js']) {
   mkdirSync(`${out}addons/${f.split('/')[0]}`, { recursive: true });
   cpSync(`node_modules/three/examples/jsm/${f}`, `${out}addons/${f}`);
 }

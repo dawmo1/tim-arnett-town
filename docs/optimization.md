@@ -49,14 +49,14 @@ Impact / risk / effort, highest value first. **Done** = in this branch.
 | 7 | Low quality: half-size building wall atlases | Medium on weak GPUs: texture memory 107 -> 40 MB on Low | Low | XS | **Done** |
 | 8 | Bug: an instanced prop mesh lost `receiveShadow` when its buffer grew | Visual fix | Low | XS | **Done** |
 | 9 | Tracer line material in the shader prewarm | Tiny (it likely shared a program already) | None | XS | **Done** |
-| 10 | Build tiles in a Web Worker (geometry arrays built off the main thread, meshes made on it) | High for hitches when driving fast: one `buildTile` is 10-25 ms | Medium | L | Open |
-| 11 | Dynamic resolution: drop the pixel ratio in small steps (1.0 -> 0.8) when frames run long, before Auto drops a whole quality level | Medium on weak GPUs | Medium (blur, resize hitch) | S | Open |
-| 12 | Merge the detailed (near) car parts by material too, keeping doors / hood / trunk / wheels separate | Medium: ~65 -> ~25 calls per near car | Medium | M | Open |
-| 13 | Shadow map refreshed every second frame on Medium (or a static cache for the city plus a small dynamic one) | Medium (VSM blur is two full passes over the map) | Medium: moving shadows lag | M | Open |
-| 14 | Chunk instanced props and trees spatially so the main pass culls what's behind you (~100k tris) | Low-medium | Low | M | Open |
-| 15 | Meshopt-compress `cars.glb` (1.9 MB gzipped -> ~0.8 MB): needs the vendored `meshopt_decoder.module.js` plus a gltfpack step after the Blender export | Medium for first load | Medium (pipeline) | M | Open |
-| 16 | `<link rel="modulepreload">` for the ~60 game modules and `preconnect` for the font and Firebase hosts | Low-medium on slow links | Low | XS | Open |
-| 17 | Bloom: fewer mips or quarter resolution on Medium | Low | Low (look) | XS | Open |
+| 10 | Build tiles in a Web Worker (geometry arrays built off the main thread, meshes made on it) | High for hitches when driving fast: one `buildTile` is 10-25 ms | Medium | L | **Done as time-slicing** (second pass) |
+| 11 | Dynamic resolution: drop the pixel ratio in small steps (1.0 -> 0.8) when frames run long, before Auto drops a whole quality level | Medium on weak GPUs | Medium (blur, resize hitch) | S | **Done** |
+| 12 | Merge the detailed (near) car parts by material too, keeping doors / hood / trunk / wheels separate | Medium: ~65 -> ~25 calls per near car | Medium | M | **Done** (67 -> 17 parked, 35 moving) |
+| 13 | Shadow map refreshed every second frame on Medium (or a static cache for the city plus a small dynamic one) | Medium (VSM blur is two full passes over the map) | Medium: moving shadows lag | M | **Done as a static cache** (no lag) |
+| 14 | Chunk instanced props and trees spatially so the main pass culls what's behind you (~100k tris) | Low-medium | Low | M | **Done** (sector culling, no extra calls) |
+| 15 | Meshopt-compress `cars.glb` (1.9 MB gzipped -> ~0.8 MB): needs the vendored `meshopt_decoder.module.js` plus a gltfpack step after the Blender export | Medium for first load | Medium (pipeline) | M | **Done** (1.91 -> 1.06 MB, own packer) |
+| 16 | `<link rel="modulepreload">` for the ~60 game modules and `preconnect` for the font and Firebase hosts | Low-medium on slow links | Low | XS | **Done** |
+| 17 | Bloom: fewer mips or quarter resolution on Medium | Low | Low (look) | XS | **Done** (third-size chain) |
 | 18 | Shader prewarm for the shadow pass | Very low: the depth programs it needs are compiled by the city behind the loading screen | None | S | Not needed |
 | 19 | Impostors for landmarks at distance | Low: landmarks already have LOD levels and lazy-load | Medium | M | Not needed |
 | 20 | Per-tile geometry merging | Low: a tile is already one mesh per material (about 15 calls, 5 for far tiles) | Medium | M | Not needed |
@@ -89,3 +89,47 @@ it), no hidden part (smashed glass, a lost bumper), every part where it was (doo
 steer and ride the suspension), the same scale (rims). If anything differs the car simply goes back to its separate
 parts. `syncMerged` copies the parts' current materials (paint and mods, lamps on / braking, glass tint, burnt) into
 the merged mesh's material array, so those still show at a distance.
+
+# Second pass (2026-12-01): the open items
+
+Same method, same four spots, Medium, 800x450 headless. "Before" is the state after the first pass (commit 210fa2028).
+
+## Results
+
+| Spot | Draw calls (shadow) before -> after | Triangles before -> after |
+|---|---|---|
+| Downtown | 526 (153) -> 391 (105) | 412 k -> 319 k |
+| Moline | 167 (45) -> 152 (30) | 185 k -> 156 k |
+| I-74 | 196 (75) -> 163 (43) | 185 k -> 110 k |
+| Casino | 416 (85) -> 341 (50) | 269 k -> 236 k |
+
+Shadow calls vary with how many pedestrians stand in the shadow box. A frame that redraws the cached city shadows
+costs about what every frame used to (downtown 454).
+
+- **Driving 40 m/s through downtown, 900 frames (update() only):** longest frame 112 -> 15.5 ms, frames over 16 ms
+  54 -> 0, p99 40 -> 11.7 ms, total 4.3 -> 2.3 s. Tile work in one frame: p99 17 -> 9 ms (a full tile used to be
+  28 ms in one frame); most of the rest was the parked-car burst.
+- **Download:** cars.glb 1.91 -> 1.06 MB gzipped (5.2 -> 2.8 MB). Module preload: on an emulated 100 ms / 20 Mbit
+  HTTP/2 link the 86 game modules finish downloading at 0.68 s instead of 0.77 s (no gain over HTTP/1.1).
+- JS update(): median 0.6-0.9 ms (was 0.7-1.6); heap 133 MB (141).
+
+## What was done
+
+| # | What | Where |
+|---|---|---|
+| 10 | Tiles are generators (`buildTileSteps`) that yield about every millisecond; one build job runs a slice a frame under a 4 ms budget and the finished tile swaps in on one frame. No Web Worker: the builder reads the shared road graph, neighbouring tiles and region modules and writes the shared sign-name canvas atlas, all of which would have to be copied into the worker. `buildTile()` still runs the steps to the end (preload, scan-placement). | tile.js, stream.js |
+| 11 | `dynres.js`: 90 / 80 / 72% of the quality's pixel ratio when over 25% of frames miss 60 fps and the CPU isn't the cause; tries a step up after 8 s of on-time frames (doubling the wait after a failed try); if even 72% isn't faster (browser capped at 30 fps) it goes back and waits 1, 2, 4... minutes. Auto quality drops a level only after it. Settings checkbox, on by default. Fixed with it: the EffectComposer kept the startup pixel ratio (1.25 on a retina Mac) whatever the quality. | dynres.js, main.js |
+| 12 | LodSwitch modes 4 / 5: merged high-detail body (and wheels while they sit as built) up close. Any dent, moved or hidden part, scaled rim, or a part wearing a different material than its group falls back to parts. Built the first time a car type is up close (all 23 would be 11 MB). | carmodel.js |
+| 13 | `shadowcache.js` wraps `renderer.shadowMap.render`: the city (STATIC_LAYER) goes into its own raw depth map only when the shadow box moves (8 m snaps), the sun turns 0.23 degrees, tiles or props change, or 5 s pass; every frame that depth is copied in, moving things are drawn on top, then the VSM blur. The blurred map read back is identical texel for texel with and without the cache, standing and moving 0.7 m a frame. Car shadow stand-ins sit on SHADOW_ONLY_LAYER. `?noshadowcache` turns it off. | shadowcache.js, stream.js, carmodel.js |
+| 14 | Instanced meshes keep the 150 m near part first and the rest sorted into 12 bearing sectors; `scene.onBeforeRender` copies in only the sectors in view. Pixel-identical with culling on and off in 26 test views. | stream.js |
+| 15 | `tools/pack-glb.mjs` (`npm run pack`, after exporting cars.glb from Blender): EXT_meshopt_compression on vertex and index data only; nodes, names, materials and float attribute types (COLOR_0 / COLOR_1 included) unchanged. Exponential filter (positions 0.2 mm, normals 0.06 degrees, UVs 1/4096), vertices renumbered in use order. gltfpack was smaller (0.8-0.9 MB) but dropped the boat's detail nodes, added instance nodes and quantized into types the dent code writes into. | tools, assets.js, vendor/addons/libs |
+| 16 | 88 `modulepreload` links written by `tools/preload.mjs` (`npm run preload` after adding or removing a module); preconnect to the font, Firebase SDK and sign-in hosts. | index.html |
+| 17 | Medium blurs the bloom at a third of the screen instead of half (2.3x fewer pixels per pass) with a 4-tap bright pass so small lamps don't flicker. Night shots differ by 0.1-0.8 / 255. | main.js |
+| new | Parked cars spawn at most 3 per 0.3 s (was up to 30 in one frame: 40-80 ms), and the curb road lookup only runs for spots used. | main.js |
+| new | Far-LOD tree trunks no longer draw every instance into the VSM shadow map as receivers. | stream.js |
+
+## Still open
+
+- Minimap vector redraw (`ui.js drawVectors`, about 0.3 ms a frame).
+- A finished tile's GPU upload still lands on one frame (not measurable headless).
+- None of this was timed on a real GPU: the numbers are draw calls, triangles and CPU time.

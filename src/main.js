@@ -56,6 +56,8 @@ import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import * as phone from './phone.js';
 import * as minigames from './minigames/index.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent } from './admin.js';
+import { initShadowCache, placeSun } from './shadowcache.js';
+import { initDynRes, dynResFrame, setDynResBase, setDynResOn, dynResAtLowest } from './dynres.js';
 
 // Everyone owns every weapon (price is unused). mag/ammoPack: magazine size and rounds per purchase; ammoPrice: cost of one ammoPack
 const WEAPONS = [
@@ -133,11 +135,11 @@ Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, n
 sun.shadow.bias = -0.0005;
 sun.shadow.radius = 7; sun.shadow.blurSamples = 12;
 scene.add(sun, sun.target);
+initShadowCache(renderer, scene, camera, sun);
 const SUN_OFF = new THREE.Vector3(60, 120, 30);
 function followSun(x, y, z) {
   scene.userData.sky.position.set(x, y, z);
-  sun.position.set(x + weather.sunDir.x * 150, y + weather.sunDir.y * 150, z + weather.sunDir.z * 150);
-  sun.target.position.set(x, y, z);
+  placeSun(x, y, z, weather.sunDir, 150); // (snapped to a grid: the city's shadows are cached, shadowcache.js)
 }
 // Post-processing: bloom makes lamps, headlights, fire and windows glow; OutputPass applies tone mapping.
 const composer = new EffectComposer(renderer);
@@ -148,10 +150,28 @@ composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } },
   fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); c.rgb = min(c.rgb, vec3(40.0)); if (c.r != c.r || c.g != c.g || c.b != c.b) c.rgb = vec3(0.0); gl_FragColor = c; }' }));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.88);
 composer.addPass(bloom);
+// Medium blurs its glow at a third of the screen size instead of half (about 2.3x fewer pixels through the bright
+// pass and the five blur levels); its bright pass averages 4 taps so small lamps don't flicker between pixels.
+let bloomScale = 1;
+{ const size = bloom.setSize.bind(bloom), hp = bloom.materialHighPassFilter;
+  hp.uniforms.uTexel = { value: new THREE.Vector2(1 / 512, 1 / 512) };
+  hp.fragmentShader = `uniform sampler2D tDiffuse; uniform vec3 defaultColor; uniform float defaultOpacity; uniform float luminosityThreshold; uniform float smoothWidth; uniform vec2 uTexel; varying vec2 vUv;
+    vec4 bright(vec2 uv) { vec4 texel = texture2D(tDiffuse, uv); float v = dot(texel.xyz, vec3(0.299, 0.587, 0.114));
+      return mix(vec4(defaultColor.rgb, defaultOpacity), texel, smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, v)); }
+    void main() {
+      #ifdef BOX4
+        vec2 o = uTexel * 0.75; gl_FragColor = 0.25 * (bright(vUv - o) + bright(vUv + o) + bright(vUv + vec2(o.x, -o.y)) + bright(vUv + vec2(-o.x, o.y)));
+      #else
+        gl_FragColor = bright(vUv);
+      #endif
+    }`;
+  hp.needsUpdate = true;
+  bloom.setSize = (w, h) => { hp.uniforms.uTexel.value.set(1 / w, 1 / h); size(Math.max(2, Math.round(w * bloomScale)), Math.max(2, Math.round(h * bloomScale))); };
+}
 composer.addPass(drunkPass); // after bloom so the glow warps with the scene; disabled while sober
 composer.addPass(new OutputPass());
 // ---------- settings (remembered in this browser only) ----------
-const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false };
+const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false, dynRes: true };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('tat-settings') || '{}')); } catch { /* private mode etc. */ }
 const saveSettings = () => { try { localStorage.setItem('tat-settings', JSON.stringify(settings)); } catch { /* ignore */ } };
 let activeQuality = 'medium';
@@ -159,12 +179,17 @@ let activeQuality = 'medium';
 function applyQuality(q) {
   activeQuality = q;
   const dpr = window.devicePixelRatio || 1;
-  renderer.setPixelRatio(q === 'low' ? Math.min(dpr, 0.75) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.5));
+  const pr = q === 'low' ? Math.min(dpr, 0.75) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.5);
+  // the composer's own render targets follow too (they kept the pixel ratio from startup, so Low drew the scene as sharp as High)
+  renderer.setPixelRatio(pr); composer.setPixelRatio(pr); setDynResBase(pr);
   renderer.shadowMap.enabled = q !== 'low';
   const size = q === 'high' ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   scene.traverse((o) => { if (o.material && o.material.needsUpdate !== undefined && o.receiveShadow) o.material.needsUpdate = true; });
   bloom.enabled = q !== 'low';
+  bloomScale = q === 'medium' ? 2 / 3 : 1;
+  const hp = bloom.materialHighPassFilter, box = bloomScale < 1;
+  if (!!hp.defines.BOX4 !== box) { if (box) hp.defines.BOX4 = 1; else delete hp.defines.BOX4; hp.needsUpdate = true; }
   weather.moonShadows = q === 'high';
   setLightQuality(q);
   setOccupantBudget(q === 'low' ? 4 : q === 'medium' ? 10 : 16);
@@ -189,6 +214,9 @@ function initSettingsUi() {
   sens.addEventListener('input', () => { settings.sens = +sens.value; saveSettings(); show(); });
   vol.addEventListener('input', () => { settings.volume = +vol.value; fx.setVolume(settings.volume); saveSettings(); show(); });
   inv.addEventListener('change', () => { settings.invertY = inv.checked; saveSettings(); });
+  const dyn = document.getElementById('dynRes');
+  if (dyn) { dyn.checked = settings.dynRes !== false; dyn.addEventListener('change', () => { settings.dynRes = dyn.checked; setDynResOn(dyn.checked); saveSettings(); }); }
+  setDynResOn(settings.dynRes !== false);
   mark(); show(); fx.setVolume(settings.volume);
 }
 // Auto quality: if the frame rate stays low, step down one level.
@@ -199,7 +227,8 @@ function watchFps(dt) {
   fpsAcc += dt; fpsFrames++;
   if (fpsAcc >= 4) {
     const fps = fpsFrames / fpsAcc; fpsAcc = 0; fpsFrames = 0;
-    if (fps < 28 && activeQuality !== 'low') { applyQuality(activeQuality === 'high' ? 'medium' : 'low'); ui.flashPrompt(`Graphics lowered to ${activeQuality} to keep things smooth`); fpsWarm = 0; }
+    // (dynamic resolution, dynres.js, goes first: a whole level only once it is as low as it goes)
+    if (fps < 28 && activeQuality !== 'low' && dynResAtLowest()) { applyQuality(activeQuality === 'high' ? 'medium' : 'low'); ui.flashPrompt(`Graphics lowered to ${activeQuality} to keep things smooth`); fpsWarm = 0; }
   }
 }
 
@@ -212,6 +241,8 @@ addEventListener('resize', resize);
 resize();
 applyQuality(settings.quality === 'auto' ? 'medium' : settings.quality);
 initSettingsUi();
+// dynamic resolution (dynres.js): a step smaller or larger than the quality's pixel ratio
+initDynRes((pr) => { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); resize(); });
 
 // ---------- loading screen (TAT V): drifting full-screen art, the logo, a tip and a spinner ----------
 // It covers the whole screen, so half-built streets never show. fade: just black + spinner (respawns).
@@ -1271,14 +1302,14 @@ function manageParked(dt, x, z, force) {
       const key = t.key + ':' + i; if (usedSpots.has(key) || spotHash(t.tx * 31 + i, t.tz) > 0.42) continue;
       const px = t.k[i] + t.ox, pz = t.k[i + 1] + t.oz, d = Math.hypot(px - x, pz - z);
       if (d > R || (!force && d < 70)) continue; // new cars appear out of sight
-      let sx = px, sz = pz;
-      if (!t.k[i + 3]) { const q = W.nearestEdge(px, pz, 8); if (q) { const ox = px - q.x, oz = pz - q.z, l = Math.hypot(ox, oz) || 1; sx += (ox / l) * 0.3; sz += (oz / l) * 0.3; } }
-      cand.push({ key, x: sx, z: sz, h: t.k[i + 2] + (spotHash(i, t.tx) < 0.5 ? 0 : Math.PI), d });
+      cand.push({ key, x: px, z: pz, curb: !t.k[i + 3], h: t.k[i + 2] + (spotHash(i, t.tx) < 0.5 ? 0 : Math.PI), d });
     }
   }
   cand.sort((a, b) => a.d - b.d);
+  let made = 0;
   for (const c of cand) {
     if (have >= want) break;
+    if (!force && made >= 3) { parkT = 0.3; break; } // a few at a time (a car is 1-2 ms to build): no 40-80 ms burst when driving fast
     if (vehicles.some((v) => Math.abs(v.x - c.x) < 5 && Math.abs(v.z - c.z) < 5)) continue;
     // the id and the car come from the spot alone, so every player who has this spot filled has the same car there
     // (take it and it leaves the kerb on their screens too; a spot whose car went off with someone stays empty)
@@ -1287,7 +1318,7 @@ function manageParked(dt, x, z, force) {
     let j = 0;
     const v = makeParked(id, c, () => spotHash(c.x + j * 7.31, c.z + j++ * 3.17));
     v.spotKey = c.key; usedSpots.add(c.key);
-    scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); have++;
+    scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); have++; made++;
   }
 }
 function freeTraffic(v, noFlee, keepDriver) {
@@ -3459,7 +3490,8 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   if (!playing && activeQuality === 'low' && now - last < 30) return; // low quality: the menu backdrop runs at ~30 fps
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const rawDt = (now - last) / 1000, cpu0 = performance.now();
+  const dt = Math.min(0.05, rawDt);
   last = now;
   if (playing) { update(dt, now / 1000); watchFps(dt); }
   else {
@@ -3475,6 +3507,7 @@ function frame(now) {
   }
   bloom.strength = 0.25 + weather.night * 0.55;
   composer.render();
+  if (playing && !paused && !document.hidden) dynResFrame(rawDt, (performance.now() - cpu0) / 1000);
 }
 requestAnimationFrame(frame);
 // let a few frames render (and shaders compile) behind the loading screen, then show the menu
