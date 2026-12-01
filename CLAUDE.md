@@ -72,6 +72,7 @@ python3 tools/serve.py 8765
 - **Shadows:** never toggle `castShadow` at runtime, because it recompiles every material and freezes the game. Shadows switch off by collapsing the sun shadow camera's far plane (`daynight.js`).
 - **Shader prewarm** (`prewarmShaders` in `main.js`) compiles only its own group. An object without geometry elsewhere in the scene once blocked Play.
 - **Landmark GLBs:** Blender 5.2 exports real colours in `COLOR_1`, and the repack step must keep them, or the landmarks come out all white.
+- **Progress wipe:** raising `SAVE_V` in `net.js` makes every older save (Firebase and the browser copy) be ignored; it was set to 2 for Dain's fresh start on 2026-12-01.
 - **Profile saves are strictly validated** (`profiles/$uid`, `$other: false`). Any new saved field needs a rules change, published by hand.
 
 ## Online (Firebase)
