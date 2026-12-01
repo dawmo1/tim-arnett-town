@@ -20,7 +20,7 @@ import { initVenues, useVenue, updateVenues, seatNear } from './venues.js';
 import { initEvents, updateEvents, eventBlips, toggleJob } from './events.js';
 import { say, line } from './npc.js';
 import { initDayNight, updateDayNight, sky as weather, clockText, view as fogView, DAY_SECONDS, weatherAt } from './daynight.js';
-import { createMenuCam, pulseHeight, SHOTS as MENU_SHOTS } from './menucam.js';
+import { createStartMap } from './startmap.js';
 import { createCreator } from './creator.js';
 import { initAccount } from './account.js';
 import { UPDATES } from './updates.js';
@@ -296,21 +296,22 @@ await Promise.all([modelsReady, W.prefetch(W.places.menu.x, W.places.menu.z, 320
 initCharacters(activeQuality);
 fx.setCasingGeometry(geometryOf('weapons', 'casing'));
 await W.preload(W.places.menu.x, W.places.menu.z, 320, (p) => { pCity = p; loadBar(); });
-playBtn.disabled = false; playBtn.textContent = 'Story Mode';
+playBtn.disabled = false; playBtn.textContent = 'Play';
 let profile = null, savedPos = null; // the saved profile and where you left off ({x, z, h, s: 1 = find a sidewalk near it})
-// main menu "Start in": the town you drop into (picked now so its streets can download while you're in the menu)
-const startBtn = document.getElementById('startIn'), startOpts = ['Random', ...W.startTowns()];
-let startI = 0, spawnP = null;
-function pickStart(d) {
-  startI = (startI + d + startOpts.length) % startOpts.length;
-  // saved spot wins unless you pick a town
-  const last = startI === 0 && savedPos;
-  const opt = document.createElement('span'), v = document.createElement('em'); opt.className = 'mmOpt'; v.textContent = last ? 'Where you left off' : startOpts[startI];
-  opt.append(Object.assign(document.createElement('i'), { textContent: '‹' }), v, Object.assign(document.createElement('i'), { textContent: '›' }));
-  startBtn.replaceChildren('Start in', opt);
-  spawnP = (last ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnIn(startOpts[startI])).then((sp) => { W.prefetch(sp.x, sp.z, 260); return sp; });
+// Where you can start (Play opens a map of these, src/startmap.js): 'last' (your saved spot), 'random' or a town.
+// Each choice's spawn is worked out once and its streets start downloading; the likely one (your saved spot, else
+// Random) is picked straight away and its streets are built while you're in the menu (menuFocus), so Play is quick.
+const spawnPs = new Map();
+let menuFocus = { x: W.places.menu.x, z: W.places.menu.z };
+function spawnFor(id) {
+  if (!spawnPs.has(id)) {
+    const p = id === 'last' && savedPos ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnIn(id === 'last' || id === 'random' ? 'Random' : id);
+    spawnPs.set(id, p.then((sp) => { W.prefetch(sp.x, sp.z, 260); return sp; }));
+  }
+  return spawnPs.get(id);
 }
-pickStart(0);
+function menuDefault(id) { spawnFor(id).then((sp) => { if (!playing) menuFocus = { x: sp.x, z: sp.z }; }); }
+menuDefault('random');
 fx.initFx(scene); fx.setListener(camera); // sounds are heard (panned, faded, doppler-shifted) from the camera
 initWalkers(scene);
 initDayNight({ scene, sun, hemi, skyMat: scene.userData.sky.material, renderer });
@@ -652,22 +653,30 @@ const connecting = connect().then(async (ok) => {
   if (profile && profile.pos && typeof profile.pos.x === 'number') savedPos = profile.pos;
   me.name = storedName || cleanName(profile && profile.n) || randomName();
   me.look = profile && Array.isArray(profile.look) ? normLook(profile.look) : randomLook();
-  if (startI === 0) pickStart(0); // the start picker now offers where you left off
+  if (savedPos) menuDefault('last'); // most people carry on where they left off: build those streets
   try { await joinWorld(me.name, me.look); }
   catch (e) { console.error(e); net.online = false; netStatus.textContent = "Couldn't join the online world: solo mode. (" + (e.code || e.message) + ')'; await joinWorld(me.name, me.look); }
   initNameField();
   refreshOnline();
   if (!storedName) setMyName(profile && cleanName(profile.n) ? me.name : await askName()); // asked once, on first launch
 });
-// ---------- main menu: Story Mode / Online / Start in / Controls / Settings / Credits, by mouse or arrow keys ----------
+// ---------- main menu: Play / Online / Character / Settings / Updates / Credits, by mouse or arrow keys ----------
 const mmItems = [...document.querySelectorAll('.mmList button')], mmPanel = document.getElementById('mmPanel');
 const mmHi = document.querySelector('.mmHi'), mmDesc = document.querySelector('.mmDesc');
 const stillMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const replay = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }; // restart a CSS animation
 mmItems.forEach((b, i) => b.style.setProperty('--i', i));
-const borrowed = []; // the pause menu lends its Controls and Settings panels; they go back when you start
+const borrowed = []; // the pause menu lends its Settings and Controls panels; they go back when you start
 let mmOpen = null, mmCloseT = 0;
-function giveBack() { clearTimeout(mmCloseT); for (const b of borrowed.splice(0)) b.home.append(b.el); }
+function giveBack() { clearTimeout(mmCloseT); for (const b of borrowed.splice(0)) b.home.append(b.el); mmPanel.querySelector('.mmBody').replaceChildren(); }
+// what each menu panel shows: [tab name, the element whose children it borrows] (two or more: tabs along the top)
+const MM_PANELS = {
+  online: [['Online', 'mmOnline']],
+  character: [['Character', 'mmCharacter']],
+  settings: [['Settings', '[data-panel="settings"]'], ['Controls', '[data-panel="controls"]']],
+  credits: [['Credits', 'mmCredits']],
+};
+const mmEl = (q) => (q.startsWith('[') ? document.querySelector(q) : document.getElementById(q));
 // now: skip the slide-out (Play needs the pause panels home straight away)
 function mmShow(which, now = false) {
   if (which === mmOpen && !now) return;
@@ -680,11 +689,27 @@ function mmShow(which, now = false) {
     return;
   }
   giveBack();
-  const src = which === 'credits' ? document.getElementById('mmCredits') : which === 'legal' ? document.getElementById('mmLegalText') : which === 'online' ? document.getElementById('mmOnline') : which === 'account' ? document.getElementById('mmAccount') : document.querySelector(`[data-panel="${which}"]`);
-  if (which === 'account') acct.show();
+  if (which === 'character') acct.show();
   mmPanel.querySelector('h2').textContent = which;
-  const body = mmPanel.querySelector('.mmBody');
-  for (const el of [...src.children]) { borrowed.push({ el, home: src }); body.append(el); }
+  const body = mmPanel.querySelector('.mmBody'), parts = MM_PANELS[which];
+  const tabs = document.createElement('div'); tabs.className = 'acTabs mmTabs'; tabs.setAttribute('role', 'tablist');
+  parts.forEach(([name, q], k) => {
+    const src = mmEl(q), box = document.createElement('div'); box.hidden = k > 0;
+    for (const el of [...src.children]) { borrowed.push({ el, home: src }); box.append(el); }
+    if (parts.length > 1) {
+      const t = document.createElement('button'); t.type = 'button'; t.role = 'tab'; t.textContent = name; t.classList.toggle('on', !k); t.setAttribute('aria-selected', String(!k));
+      t.addEventListener('click', () => {
+        if (t.classList.contains('on')) return;
+        fx.soundUi('click');
+        [...tabs.children].forEach((b, j) => { b.classList.toggle('on', j === k); b.setAttribute('aria-selected', String(j === k)); });
+        [...body.children].slice(1).forEach((b, j) => { b.hidden = j !== k; });
+        body.scrollTop = 0; mmPanel.scrollTop = 0; replay(box, 'swap');
+      });
+      tabs.append(t);
+    }
+    body.append(box);
+  });
+  if (parts.length > 1) body.prepend(tabs);
   body.scrollTop = 0; mmPanel.scrollTop = 0;
   const opening = mmPanel.hidden || mmPanel.classList.contains('closing');
   mmPanel.classList.remove('closing'); mmPanel.hidden = false;
@@ -718,13 +743,13 @@ mmItems.forEach((b, i) => {
   b.addEventListener('focus', () => mmSelect(i));
   if (b.dataset.mm) b.addEventListener('click', () => { if (mmOpen !== b.dataset.mm) fx.soundUi('confirm'); mmSelect(i); });
 });
-document.getElementById('mmLegal').addEventListener('click', () => { mmItems.forEach((b) => b.classList.remove('on')); mmHi.style.height = '0px'; fx.soundUi('confirm'); mmShow('legal'); });
 // sounds can start once you've clicked or pressed a key (browser rule); the beat already waits for the same
 addEventListener('pointerdown', () => fx.unlockAudio(), { once: true });
 addEventListener('keydown', () => fx.unlockAudio(), { once: true });
 addEventListener('keydown', (e) => {
   if (ui.el.menu.hidden || playing || !document.getElementById('namePrompt').hidden || ui.el.menu.classList.contains('leaving') || creator.active) return;
   if (e.code === 'Backquote' && !e.repeat && e.target.tagName !== 'INPUT') { e.preventDefault(); openConsole(); return; } // the ~ console works here too (admin password lookups)
+  if (startMap.active) return; // the start picker has its own keys (src/startmap.js)
   if (!updEl.hidden) { if (e.key === 'Escape') { e.preventDefault(); closeUpdates(); } return; }
   if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return; // typing a chat message or your name
   const i = mmIndex();
@@ -770,51 +795,47 @@ function startNews() {
   newsEl.style.setProperty('--dur', Math.round(newsEl.textContent.length / 5.5) + 's'); // ~ 60 px a second
 }
 startNews();
-// the live backdrop (src/menucam.js): its dips to black, the place name, and the next spot's streets downloading early
-const mmCut = document.getElementById('mmCut'), mmShotEl = document.getElementById('mmShot');
-const menuCam = createMenuCam({
-  camera, still: stillMotion.matches,
-  ready: (x, z, r) => {
-    for (let tz = Math.floor((z - r) / 200); tz <= Math.floor((z + r) / 200); tz++) for (let tx = Math.floor((x - r) / 200); tx <= Math.floor((x + r) / 200); tx++) {
-      if (((tx + 0.5) * 200 - x) ** 2 + ((tz + 0.5) * 200 - z) ** 2 > r * r) continue;
-      const k = `${tx}_${tz}`; if (W.D.tileSet.has(k) && !W.builtTiles.has(k)) return false;
-    }
-    return true;
-  },
-  black: (on) => { mmCut.classList.toggle('slow', !on); mmCut.classList.toggle('on', on); },
-  shot: (s) => {
-    mmShotEl.querySelector('b').textContent = s.name; mmShotEl.querySelector('span').textContent = s.sub; replay(mmShotEl, 'on');
-    const n = MENU_SHOTS[(MENU_SHOTS.indexOf(s) + 1) % MENU_SHOTS.length]; W.prefetch(n.f[0], n.f[1], 300);
-  },
-  whoosh: () => fx.soundWhoosh(),
-});
-// The menu's sky: its own clock (a clear sunset, dusk or night, picked once per visit, running slowly) so the
-// backdrop always looks good; the shared world clock takes over once you play.
-let menuClk = null, menuSkyOff = false;
-// the shared clock's next moment at `hour` with clear or cloudy weather
+// The backdrop: the loading screen's pictures (the same shuffled bag), each slowly panning and zooming (Ken Burns)
+// and cross-fading into the next every few seconds. The 3D city isn't drawn behind the menu at all (frame() skips it),
+// it only keeps building the streets where you're likely to start.
+const mmArt = ui.el.menu.querySelector('.mmArt');
+let artN = 0, artAt = 0;
+function menuArt(url) {
+  url = url || `assets/load/art${window.tatNextArt() + 1}.jpg`;
+  const img = new Image(); img.src = url; img.alt = '';
+  img.decode().catch(() => {}).then(() => {
+    const sl = document.createElement('div'); sl.className = 'slide';
+    // zoom in or out (alternately), drifting toward a random side
+    const r = (a) => ((Math.random() * 2 - 1) * a).toFixed(2) + '%', inward = artN++ % 2 === 0, big = 1.15, small = 1.03;
+    const v = { '--s0': inward ? small : big, '--s1': inward ? big : small, '--x0': r(1.2), '--y0': r(0.8), '--x1': r(1.6), '--y1': r(1), '--ox': (30 + Math.random() * 40).toFixed(0) + '%', '--oy': (30 + Math.random() * 25).toFixed(0) + '%', '--kd': '14s' };
+    for (const [k, x] of Object.entries(v)) img.style.setProperty(k, x);
+    sl.append(img); mmArt.append(sl);
+    requestAnimationFrame(() => requestAnimationFrame(() => sl.classList.add('on')));
+    const old = [...mmArt.children].slice(0, -1);
+    setTimeout(() => old.forEach((o) => o.remove()), 2200);
+  });
+}
+setInterval(() => { // a new picture every 9 s while the menu is on screen
+  if (ui.el.menu.hidden || creator.active || document.hidden || performance.now() - artAt < 9000) return;
+  artAt = performance.now(); menuArt();
+}, 500);
+// the clock's next moment at `hour` with clear or cloudy weather (the creator's lineup light)
 function clearTime(nowMs, hour) {
   const day = DAY_SECONDS * 1000, into = (((hour / 24 - 0.33) % 1 + 1) % 1) * day;
   let d = Math.floor(nowMs / day), base = d * day + into;
   for (let n = 0; n < 60 && !['clear', 'cloudy'].includes(weatherAt(base)); n++) base = ++d * day + into;
   return base;
 }
-function menuClock(nowMs) {
-  if (creator.active) return creatorClk;
-  if (!menuClk) {
-    const base = clearTime(nowMs, [18.1, 18.9, 21.6][Math.floor(Math.random() * 3)]);
-    menuClk = { base, at: nowMs, end: (Math.floor(base / 360000) + 1) * 360000 - 1000 }; // weather comes in 6-minute blocks: stay in this clear one
-  }
-  return Math.min(menuClk.end, menuClk.base + (nowMs - menuClk.at) / 6); // a game minute every 6 s
-}
-// boot: the loading pictures dissolve into the live city, the bars close in and the list slides in
+// boot: the loading picture stays, the bars close in and the list slides in
 function showMenu() {
-  menuCam.start();
+  const cur = loader.querySelector('.slides .slide:last-child img'); // carry on from the picture the loading screen is showing
+  artAt = performance.now(); menuArt(cur && cur.getAttribute('src'));
   ui.el.menu.hidden = false; ui.el.menu.classList.add('intro');
   mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); mmHeader();
-  loading(false); fx.setMusic(true); // the beat keeps playing under the menu
+  setTimeout(() => { loading(false); fx.setMusic(true); }, 1000); // (once the menu's own picture is in) the beat keeps playing under the menu
   setTimeout(() => ui.el.menu.classList.remove('intro'), 2200);
 }
-// ---- Character: the creator (src/creator.js), from the menu or right after making an account
+// ---- Character: the look (the creator, src/creator.js) and the account, in one panel
 const charBtn = document.getElementById('charBtn');
 const creator = createCreator({ scene, camera, sunDir: () => ({ x: Math.cos((14 / 24 - 0.25) * Math.PI * 2) * 0.9, z: 0.35 }) /* the sun at 14:00 (daynight.js) */, root: document.getElementById('creator'), sound: (n) => fx.soundUi(n), still: stillMotion.matches });
 let creatorClk = 0;
@@ -823,25 +844,24 @@ async function openCreator(title) {
   fx.soundUi('confirm');
   await connecting; // (your saved look is in by then)
   mmShow(null, true);
-  creatorClk = clearTime(net.now(), 14); // the lineup in early afternoon light, whatever the menu sky is doing
-  mmCut.classList.remove('on');
-  ui.el.menu.classList.add('creating');
-  const L = await creator.open(me.look, menuCam.focus, title);
+  creatorClk = clearTime(net.now(), 14); // the lineup in early afternoon light
+  ui.el.menu.classList.add('creating'); // the pictures step aside and the 3D lineup is drawn (frame())
+  const L = await creator.open(me.look, menuFocus, title);
   ui.el.menu.classList.remove('creating');
+  fx.setAmbient({ hum: 0, rain: 0, waves: 0, crickets: 0, birds: 0, crowd: 0, wind: 0, work: 0, sirens: 0 }); // back to just the music
   if (L) {
     me.look = L; netSetLook(L); // other players see it in the menu list right away
     profile = { ...(profile || { cash: eco.cash }), look: L, t: net.now() }; if (me.name) profile.n = me.name;
     saveProfile(profile); // (a guest's anonymous profile, or the account's)
   }
-  mmQuiet = true; charBtn.focus({ preventScroll: true }); placeHi(true);
+  mmQuiet = true; charBtn.focus({ preventScroll: true }); placeHi(true); // (back on Character, its panel open)
 }
-charBtn.addEventListener('click', () => openCreator('Character'));
-// ---- Account: create / sign in / sign out (src/account.js)
-const accountBtn = document.getElementById('accountBtn');
+document.getElementById('charEdit').addEventListener('click', () => openCreator('Character'));
+// ---- Account: create / sign in / sign out (src/account.js), in the Character panel
 const acct = initAccount({
-  root: document.getElementById('mmAccount'),
+  root: document.getElementById('mmCharacter'),
   sound: (n) => fx.soundUi(n),
-  changed: (a) => { const sm = document.createElement('small'); sm.textContent = a.guest ? 'guest' : a.name; accountBtn.replaceChildren('Account', sm); },
+  changed: (a) => { const sm = document.createElement('small'); sm.textContent = a.guest ? 'guest' : a.name; charBtn.replaceChildren('Character', sm); },
   created: (name) => { setMyName(name); setTimeout(() => openCreator('Create your character'), 400); },
   signedIn: (name) => { try { localStorage.setItem('tat-name', name); } catch { /* ignore */ } },
 });
@@ -875,29 +895,46 @@ updatesBtn.addEventListener('click', openUpdates);
 updEl.querySelector('.updClose').addEventListener('click', closeUpdates);
 document.querySelector('#menu .mmScrim').addEventListener('click', () => closeUpdates());
 markUpdates();
-const pickStartUi = (d) => { pickStart(d); startBtn.classList.remove('bumpL', 'bumpR'); void startBtn.offsetWidth; startBtn.classList.add(d < 0 ? 'bumpL' : 'bumpR'); fx.soundUi('click'); };
-startBtn.addEventListener('click', () => pickStartUi(1));
-startBtn.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); pickStartUi(e.key === 'ArrowRight' ? 1 : -1); } });
+// ---- Play: a map of where you can start (src/startmap.js); picking a place drops you in there
+const IOWA_TOWNS = new Set(['Davenport', 'Bettendorf', 'Le Claire']); // the other start towns are across the river, in Illinois
+const startMap = createStartMap({
+  root: document.getElementById('mmStart'),
+  draw: ui.drawPickMap,
+  towns: W.startTowns().map((n) => { const t = W.places.towns.find((x) => x.name === n); return { name: n, x: t.x, z: t.z, sub: IOWA_TOWNS.has(n) ? 'Iowa' : 'Illinois' }; }),
+  last: () => (savedPos ? { x: savedPos.x, z: savedPos.z, sub: W.areaAt(savedPos.x, savedPos.z)[0] || 'Where you left off' } : null),
+  sound: (n) => fx.soundUi(n),
+  hover: (id) => { spawnFor(id); }, // resting on a choice starts downloading its streets
+  pick: (id) => startGame(id),
+  back: () => { ui.el.menu.classList.remove('picking'); mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); },
+});
 playBtn.addEventListener('click', async () => {
-  if (!document.getElementById('namePrompt').hidden) return;
+  if (!document.getElementById('namePrompt').hidden || startMap.active || playBtn.disabled) return;
   if (kickNote()) { netStatus.textContent = kickNote(); fx.soundUi('error'); return; }
   fx.soundUi('confirm');
   playBtn.disabled = true; playBtn.textContent = 'Joining…';
-  await connecting;
-  playBtn.textContent = `Loading ${startI === 0 ? (savedPos ? 'your spot' : 'the Quad Cities') : startOpts[startI]}…`;
-  await enginesReady;
-  // drop in somewhere random in the city (load the streets around you first)
-  const sp = await spawnP;
-  // the switch: the menu slides away while the camera rises into the sky, then the loading pictures take over
-  ui.el.menu.classList.add('leaving');
-  menuCam.leave();
-  await new Promise((r) => setTimeout(r, stillMotion.matches ? 0 : 1150));
+  await connecting; // online, named, and your saved spot known
+  playBtn.disabled = false; playBtn.textContent = 'Play';
+  if (ui.el.menu.hidden || creator.active) return;
   mmShow(null, true);
-  await loading(true, W.areaAt(sp.x, sp.z)[0]);
-  menuCam.hoverOver(sp.x, sp.z); menuSkyOff = true; // the (hidden) camera now hangs over your spawn, where the spawn camera starts; the real sky is back
+  ui.el.menu.classList.add('picking');
+  startMap.open();
+});
+async function startGame(id) {
+  if (kickNote()) { netStatus.textContent = kickNote(); fx.soundUi('error'); startMap.unbusy(); return; }
+  await enginesReady;
+  const sp = await spawnFor(id); // (usually ready: worked out while you were choosing)
+  menuFocus = { x: sp.x, z: sp.z };
+  // the map and list slide away, the loading screen comes up underneath and the menu fades into it
+  ui.el.menu.classList.add('leaving'); fx.soundWhoosh();
+  await Promise.all([loading(true, W.areaAt(sp.x, sp.z)[0]), new Promise((r) => setTimeout(r, stillMotion.matches ? 0 : 650))]);
+  ui.el.menu.classList.add('gone');
+  await new Promise((r) => setTimeout(r, stillMotion.matches ? 0 : 600));
+  startMap.close(); mmShow(null, true);
+  ui.el.menu.hidden = true; ui.el.menu.classList.remove('leaving', 'gone', 'picking');
+  // the (hidden) camera hangs high over your spawn looking straight down, where the spawn camera starts
+  camera.clearViewOffset(); camera.position.set(sp.x, SPAWN_STEPS[0], sp.z + SPAWN_STEPS[0] * 0.12); camera.lookAt(sp.x, 0, sp.z);
   prewarmShaders();
   const pics = new Promise((r) => setTimeout(r, 22000)); // the pictures always get ~22 s, longer if the streets still aren't in
-  ui.el.menu.hidden = true; ui.el.menu.classList.remove('leaving');
   await W.preload(sp.x, sp.z, 260, loadProgress);
   manageParked(0, sp.x, sp.z, true);
   applyProfile(profile);
@@ -916,7 +953,7 @@ playBtn.addEventListener('click', async () => {
   selectWeapon(2);
   fx.unlockAudio();
   lockMouse();
-});
+}
 
 // ---------- network handlers ----------
 const mmChat = document.getElementById('mmChat'), mmChatInput = document.getElementById('mmChatInput');
@@ -1019,7 +1056,6 @@ function refreshOnline() {
   if (ui.el.menu.hidden) return;
   const list = playerRows(), n = list.length;
   onlineBtn.innerHTML = 'Online'; const sm = document.createElement('small'); sm.textContent = net.online ? `${n} on` : 'solo'; onlineBtn.append(sm);
-  if (!playBtn.disabled) { playBtn.textContent = net.online ? 'Play Online' : 'Story Mode'; }
   ui.renderPlayers(document.getElementById('mmPlayers'), list);
 }
 setInterval(refreshOnline, 1000);
@@ -3004,6 +3040,14 @@ let deathSpin = 0, camLag = null, camDist = null, baseFov = 70;
 // GTA-style arrival: a high overhead shot, a few hard cuts down toward you, then a swoop into the chase cam
 let spawnCam = null;
 const SPAWN_STEPS = [420, 170, 60], SPAWN_HOLD = 0.7, SPAWN_SWOOP = 1.2;
+// GTA-style camera pulses: hold at heights[i] (slowly pushing in) for `hold` s, then a quick eased move to the next
+function pulseHeight(t, heights, hold, move) {
+  const n = heights.length, step = Math.min(n - 1, Math.floor(t / hold)), k = Math.min(1, (t - step * hold) / hold);
+  const at = (s, kk) => heights[s] * (1 - 0.15 * kk);
+  if (step === 0 || t - step * hold >= move) return at(step, k);
+  const e = 0.5 - Math.cos(Math.PI * Math.min(1, Math.max(0, (t - step * hold) / move))) / 2; // ease in-out (sine)
+  return at(step - 1, 1) + (at(step, k) - at(step - 1, 1)) * e;
+}
 const startSpawnCam = () => { spawnCam = { t: 0, step: -1 }; };
 const _from = new THREE.Vector3(), _to = new THREE.Vector3(), _look = new THREE.Vector3();
 function spawnCamera(dt, tx, ty, tz, lx, ly, lz) {
@@ -3144,7 +3188,7 @@ swim.initSwim({
   gasp: () => fx.soundGasp(),
 });
 setNpcContext({
-  focus: () => (playing ? { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z } : menuCam.focus),
+  focus: () => (playing ? { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z } : menuFocus),
   quality: () => activeQuality,
   threat: () => threatState,
   target: () => (playing && !me.dead ? { x: me.veh ? me.veh.x : me.x, y: me.veh ? me.veh.y : me.y, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh } : null),
@@ -3350,7 +3394,7 @@ function seatPeople(dt) {
 // Sky, weather, lights, wildlife and ambience. Runs in the menu too.
 function updateWorldLife(dt, nowMs, t) {
   weather.indoors = !!interior.room;
-  const thunder = updateDayNight(dt, playing || menuSkyOff ? adm.clockFrozen ?? nowMs + adm.clockOff : menuClock(nowMs), camera.position); // admin time cheats (local only); the menu has its own sky
+  const thunder = updateDayNight(dt, !playing && creator.active ? creatorClk : adm.clockFrozen ?? nowMs + adm.clockOff, camera.position); // admin time cheats (local only); the creator's lineup has its own afternoon light
   if (thunder) setTimeout(() => fx.soundThunder(0.6 + Math.random() * 0.4), thunder * 1000);
   const n = weather.night;
   updateLamps(n, t);
@@ -3469,11 +3513,11 @@ function update(dt, t) {
 
 // the player's action for other players: [code (negative = mirrored), progress] in s[21], s[22] (src/anim.js)
 function actNet() { if (!myAct) { const sw = me.swim && !me.veh && me.netPose !== 8 && swim.netAct(); if (sw) return [anim.codeOf(sw.n), sw.k]; const cv = cover.netAct(); if (cv) return [anim.codeOf(cv.n) * cv.side, cv.k]; const c = combat.netAct(me.ch); return c ? [anim.codeOf(c.n), Math.round(c.k * 100) / 100] : [0, 0]; } const c = anim.codeOf(myAct.n); return [c * (myAct.side < 0 ? -1 : 1), Math.round((myAct.k || 0) * 100) / 100]; }
-// The menu backdrop's camera (menuCam, src/menucam.js); once you press Play it hangs over your spawn and the city streams there.
+// Before you play: the city keeps streaming around menuFocus (where you're likely to start, then where you picked),
+// and the creator's lineup runs when it's open.
 function menuCamera(dt) {
-  const p = creator.active ? menuCam.focus : menuCam.update(dt);
-  if (creator.update(dt)) followSun(creator.at.x, creator.at.y, creator.at.z); else followSun(p.x, 0, p.z);
-  W.updateWorld(p.x, p.z, dt);
+  if (creator.update(dt)) followSun(creator.at.x, creator.at.y, creator.at.z); else followSun(menuFocus.x, 0, menuFocus.z);
+  W.updateWorld(menuFocus.x, menuFocus.z, dt);
 }
 
 // Compile the shaders that otherwise first show up mid-game (landmark models, explosions, fire, blood, glass) while
@@ -3489,19 +3533,24 @@ function prewarmShaders() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  if (!playing && activeQuality === 'low' && now - last < 30) return; // low quality: the menu backdrop runs at ~30 fps
+  if (!playing && activeQuality === 'low' && now - last < 30) return; // low quality: the creator's lineup runs at ~30 fps
   const rawDt = (now - last) / 1000, cpu0 = performance.now();
   const dt = Math.min(0.05, rawDt);
   last = now;
   if (playing) { update(dt, now / 1000); watchFps(dt); }
-  else {
+  else if (!ui.el.menu.hidden && !creator.active) {
+    // the menu (its backdrop is the loading pictures): nothing is drawn, the streets where you'll start keep building
+    updateLandmarks(dt, net.now() / 1000, menuFocus, weather.night);
+    W.updateWorld(menuFocus.x, menuFocus.z, dt);
+    return;
+  } else {
     const nowMs = net.now();
     updateVehicles(dt, nowMs / 1000, nowMs);
     farCarsEnd();
     updateNav(dt);
     updateWalkers(dt, nowMs / 1000, nowMs, camView());
     updateRagdolls(dt);
-    updateLandmarks(dt, nowMs / 1000, menuCam.focus, weather.night);
+    updateLandmarks(dt, nowMs / 1000, menuFocus, weather.night);
     menuCamera(dt);
     updateWorldLife(dt, nowMs, now / 1000);
   }

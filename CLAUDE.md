@@ -35,6 +35,7 @@ python3 tools/serve.py 8765
 ## Architecture (plain ES modules, no build step)
 
 - `index.html`: the loading screen (the `tatNextArt(n = 10)` shuffle bag over `assets/load/art1-10.jpg`), the main menu and the panels.
+- **Main menu** (`#menu`; code in `main.js` from `mmItems` / `mmShow` to `startGame`): Play, Online, Character (creator + account), Settings (Settings / Controls tabs, borrowed from the pause menu and handed back by `giveBack`), Updates, Credits (with the legal text). `MM_PANELS` says what each panel borrows. The backdrop is the loading art (`.mmArt`, same `tatNextArt` bag, Ken Burns + crossfade); nothing 3D is drawn behind the menu (`frame()` only streams the streets round `menuFocus`, the likely spawn), except the creator's lineup. Play opens `src/startmap.js` (a map of `W.startTowns()` drawn by `ui.drawPickMap`, plus Last location and Random); a pick runs `startGame(id)` with `spawnFor(id)`.
 - `style.css`: all UI styling.
 - `vendor/`: bundled three.js r160 and Rapier. Rebuild with `cd tools && npm run vendor`.
 - `src/main.js`, about 2,700 lines, the hub:
@@ -94,7 +95,7 @@ python3 tools/serve.py 8765
 - **Passengers:** they sit in player-state slot 20 (`s[20]`). Only the driver's client simulates the car.
 - **Chat** keeps the last 100 messages.
 - **Shared world state:** `rooms/WORLD/world` holds admin time offset, frozen clock, weather and game speed (admins only); `admin.js` applies it on every client.
-- **Accounts:** guests are anonymous auth; the menu's Account panel makes an account name + password (Firebase email/password under `name@players.tim-arnett-town.local`, never shown; needs the Email/Password provider on). Creating one links the guest, so the uid and progress stay. `usernames/$name -> uid` reserves names (lower case, write-once); `accountPw/$uid = { n, p, t }` keeps the password for admins only (Dain asked for it, to help people who forget): console `pw <name>` / `pw list`.
+- **Accounts:** guests are anonymous auth; the menu's Character panel (Account part, `account.js`) makes an account name + password (Firebase email/password under `name@players.tim-arnett-town.local`, never shown; needs the Email/Password provider on). Creating one links the guest, so the uid and progress stay. `usernames/$name -> uid` reserves names (lower case, write-once); `accountPw/$uid = { n, p, t }` keeps the password for admins only (Dain asked for it, to help people who forget): console `pw <name>` / `pw list`.
 - **Trust model:** it trusts clients, which is fine for friends but not cheat-proof.
 
 ## Sound

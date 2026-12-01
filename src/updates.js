@@ -3,6 +3,9 @@
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
   { date: '2026-12-01', title: 'Smoother, sounds better, shared streets', items: [
+    'A simpler main menu: Play, Online, Character, Settings, Updates and Credits. Your account now lives under Character, the controls under Settings and the legal note under Credits.',
+    'Pressing Play opens a map of the Quad Cities: pick a town (or Last location, or Random) and you drop in right there.',
+    'The loading-screen pictures are back behind the main menu, slowly panning and fading from one to the next, and the menu goes easier on your graphics card.',
     'Fresh start: everyone\'s progress has been wiped, so the whole Quad Cities starts over from $200.',
     'The world tidies itself up: once a day, after nobody has played for 5 minutes, leftover cars and mess are cleared (your progress and chat stay).',
     'No more stutter when driving fast into new parts of town: the city builds a little each frame instead of all at once.',

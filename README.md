@@ -58,11 +58,13 @@ Everyone plays in one shared online world: open the link and you're in. Your mon
 
 There are no room codes. Everyone who opens the game joins the same world automatically, right from the main menu:
 
+- **The main menu** has six options: **Play**, **Online**, **Character**, **Settings** (with the **Controls** tab), **Updates** and **Credits** (with the legal note). Behind it the loading-screen pictures slowly pan and fade.
+- **Main menu → Play** opens a map of the Quad Cities: pick a town on the map or in the list (arrow keys, mouse or a tap; Enter starts, Esc goes back), **Last location** or **Random**, and you drop in there.
 - **Main menu → Online** shows who's on (name, where they are, wanted stars, playing or still in the menu) and a chat box. It's the same chat as **T** in the game.
 - **Your name** is asked once the first time you play. Change it any time in **Settings → Name**.
-- **Your progress is saved:** cash, ammo, armor, health, stats, completed goals, your outfit, your personal garage cars with their mods, and where you were. Next time you start where you left off (on the nearest sidewalk if you were driving, swimming or inside a shop). Pick a town under **Start in** to start there instead. Settings stay in this browser only.
-- **Main menu → Account:** you start as a guest (progress saved in this browser). Make an account with just a name and a password to keep that progress and sign in to it from any computer; sign out to go back to a new guest.
-- **Main menu → Character:** a character creator (body, face, skin, hair and colour, facial hair, clothes and colours, hat, glasses, tattoos, Randomise). It opens on its own after you make an account.
+- **Your progress is saved:** cash, ammo, armor, health, stats, completed goals, your outfit, your personal garage cars with their mods, and where you were. Pick **Last location** on the Play map to carry on where you left off (on the nearest sidewalk if you were driving, swimming or inside a shop), or a town to start there instead. Settings stay in this browser only.
+- **Main menu → Character → Account:** you start as a guest (progress saved in this browser). Make an account with just a name and a password to keep that progress and sign in to it from any computer; sign out to go back to a new guest.
+- **Main menu → Character → Edit character:** a character creator (body, face, skin, hair and colour, facial hair, clothes and colours, hat, glasses, tattoos, Randomise). It opens on its own after you make an account.
 - **Main menu → Updates:** everything new and fixed, newest first.
 - Saves go to the online database every 30 seconds, a few seconds after your cash changes or you save a car, and when you close or switch away from the tab. A copy is kept in the browser too, so solo mode saves as well.
 - Your save belongs to this browser (an anonymous sign-in, no account). Another browser or a cleared browser starts fresh.

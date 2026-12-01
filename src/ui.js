@@ -635,6 +635,61 @@ export function drawBigMap(me, blips, waypoint, route) {
   bm.font = `500 13px ${MAP_FONT}`; bm.textAlign = 'right'; bm.fillStyle = 'rgba(255,255,255,.7)';
   bm.fillText('Map data © OpenStreetMap contributors', Wd - 10, Ht - 12);
 }
+// The main menu's start picker (src/startmap.js): the same overview (land, river, roads, county lines) on its own canvas,
+// the towns you can start in outlined, the chosen one lit up, and their names. Returns the projection, world -> CSS px.
+// opt: { names: Set of selectable town names, hl: the chosen town (or null), all: every selectable town lit (Random) }
+export function drawPickMap(cv, cx, cz, s, opt) {
+  const r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2), Wd = r.width, Ht = r.height;
+  const P = (x, z) => [Wd / 2 + (x - cx) * s, Ht / 2 + (z - cz) * s];
+  if (!Wd || !Ht) return P;
+  const bw = Math.round(Wd * dpr), bh = Math.round(Ht * dpr);
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = MAP_COLORS.offmap; g.fillRect(0, 0, Wd, Ht);
+  const R = regionData();
+  g.save(); g.translate(Wd / 2, Ht / 2); g.scale(s, s); g.translate(-cx, -cz);
+  if (base) { g.imageSmoothingEnabled = true; g.drawImage(base, minX, minZ, base.width / BASE_S, base.height / BASE_S); }
+  g.setLineDash([6 / s, 5 / s]); g.lineWidth = 1 / s; g.strokeStyle = 'rgba(255,255,255,.22)'; for (const c of R.counties) g.stroke(c.path);
+  g.setLineDash([]);
+  for (const t of R.towns) {
+    if (!t.path || !opt.names.has(t.name)) continue;
+    const on = t.name === opt.hl, lit = on || opt.all;
+    g.fillStyle = on ? 'rgba(159,192,138,.42)' : lit ? 'rgba(159,192,138,.2)' : 'rgba(255,255,255,.07)'; g.fill(t.path, 'evenodd');
+    g.lineWidth = (on ? 2.5 : 1.2) / s; g.strokeStyle = on ? '#cfe8bf' : lit ? 'rgba(207,232,191,.6)' : 'rgba(255,255,255,.32)'; g.stroke(t.path);
+  }
+  g.restore();
+  // names: the chosen town first (always shown), then the rest, each above, below, right or left of its pin, wherever
+  // it doesn't cover another name or pin (else left out: the list beside the map has them all)
+  const boxes = [], free = (b) => { if (boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) return false; boxes.push(b); return true; };
+  const towns = R.towns.filter((t) => opt.names.has(t.name)).sort((a, b) => (b.name === opt.hl) - (a.name === opt.hl));
+  for (const t of towns) { const [x, y] = P(t.x, t.z); boxes.push([x - 8, y - 8, x + 8, y + 8]); }
+  if (opt.last) { const [x, y] = P(opt.last.x, opt.last.z); boxes.push([x - 9, y - 9, x + 9, y + 9]); }
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const label = (text, wx, wz, font, color, offs = [[0, 0]], spacing = '0px', ang = 0, force = false) => {
+    const [x0, y0] = P(wx, wz);
+    g.font = font; g.letterSpacing = spacing;
+    const w = g.measureText(text).width, h = parseInt(font.match(/(\d+)px/)[1], 10), c = Math.abs(Math.cos(ang)), sn = Math.abs(Math.sin(ang));
+    const hw = (w * c + h * sn) / 2 + 3, hh = (w * sn + h * c) / 2 + 1;
+    const spots = offs.map(([ox, oy]) => [x0 + (ox ? Math.sign(ox) * (Math.abs(ox) + hw) : 0), y0 + oy]).filter(([x, y]) => x - hw >= 0 && x + hw <= Wd && y - hh >= 0 && y + hh <= Ht);
+    let at = spots.find(([x, y]) => free([x - hw, y - hh, x + hw, y + hh]));
+    if (!at && force && spots.length) { at = spots[0]; boxes.push([at[0] - hw, at[1] - hh, at[0] + hw, at[1] + hh]); } // (the chosen town's name always shows)
+    if (at) {
+      g.save(); g.translate(at[0], at[1]); g.rotate(ang); g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,.75)'; g.fillStyle = color;
+      g.strokeText(text, 0, 1); g.fillText(text, 0, 1); g.restore();
+    }
+    g.letterSpacing = '0px';
+  };
+  for (const t of towns) {
+    const on = t.name === opt.hl, size = Math.round(Math.max(12, Math.min(16, Wd / 60))) + (on ? 3 : 0), d = size * 0.5 + 11;
+    label(t.name.toUpperCase(), t.x, t.z, `700 ${size}px ${MAP_FONT}`, on ? '#fff' : 'rgba(255,255,255,.88)', [[0, -d], [0, d], [12, 0], [-12, 0]], '1px', 0, on);
+  }
+  for (const st of R.states) label(st.name, st.x, st.z, `700 ${Math.round(Math.max(18, Math.min(30, Wd / 30)))}px ${MAP_FONT}`, 'rgba(255,255,255,.42)', [[0, 0]], '8px');
+  if (R.river) label('MISSISSIPPI RIVER', R.river.x, R.river.z, `italic 600 14px ${MAP_FONT}`, '#b9cddd', [[0, 0]], '3px', R.river.ang);
+  g.letterSpacing = '0px'; g.font = `500 12px ${MAP_FONT}`; g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.6)';
+  g.fillText('© OpenStreetMap contributors', Wd - 8, Ht - 9);
+  return P;
+}
 const canvasPt = (ev) => { const r = el.bigmap.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
 export function bigMapToWorld(ev) {
   const [x, y] = canvasPt(ev);

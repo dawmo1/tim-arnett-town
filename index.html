@@ -94,7 +94,7 @@
   <link rel="modulepreload" href="src/events/chaos.js">
   <link rel="modulepreload" href="src/events/help.js">
   <link rel="modulepreload" href="src/events/jobs.js">
-  <link rel="modulepreload" href="src/menucam.js">
+  <link rel="modulepreload" href="src/startmap.js">
   <link rel="modulepreload" href="src/creator.js">
   <link rel="modulepreload" href="src/account.js">
   <link rel="modulepreload" href="src/net.js">
@@ -282,27 +282,23 @@
   </div>
 
   <div id="menu" hidden>
+    <div class="mmArt" aria-hidden="true"></div>
     <div class="mmGrade" aria-hidden="true"></div>
-    <div id="mmCut" aria-hidden="true"></div>
     <header class="mmTop">
       <div class="mmTitle">Tim Arnett Town <b>V</b></div>
       <div class="mmMe" aria-live="polite"><span id="mmMeName"></span><span id="mmMeCash"></span><span id="mmMeNet"><i></i><em></em></span></div>
     </header>
     <div class="mmLogo" aria-hidden="true"><div class="v">V</div><div class="words"><b>tim</b><b>arnett</b><b>town</b></div></div>
-    <p id="mmShot" aria-hidden="true"><b></b><span></span></p>
     <div class="mmMain">
       <div class="mmSide">
         <nav class="mmList" aria-label="Main menu">
           <div class="mmHi" aria-hidden="true"></div>
-          <button id="playBtn" class="on" data-desc="Drop into the Quad Cities: Davenport, Bettendorf, Rock Island, Moline and the towns around them, at full size.">Story Mode</button>
+          <button id="playBtn" class="on" data-desc="Pick a town on the map and drop into the Quad Cities: Davenport, Bettendorf, Rock Island, Moline and the towns around them, at full size.">Play</button>
           <button data-mm="online" id="onlineBtn" data-desc="One shared world for everyone. See who's on and chat before you drop in.">Online</button>
-          <button id="startIn" data-desc="The town you drop into. Random picks a street anywhere on the map." aria-label="Start in town (click or left/right to change)">Start in: Random</button>
-          <button id="charBtn" data-desc="Change how you look: body, face, hair and clothes.">Character</button>
-          <button data-mm="account" id="accountBtn" data-desc="Make an account with a name and password to play from any computer, or sign in to yours.">Account</button>
+          <button data-mm="character" id="charBtn" data-desc="Change how you look, and make an account (or sign in) to play from any computer.">Character</button>
+          <button data-mm="settings" data-desc="Graphics, sound, mouse, your name, and the keyboard and mouse controls.">Settings</button>
           <button id="updatesBtn" data-desc="Everything new and fixed in the game, newest first.">Updates</button>
-          <button data-mm="controls" data-desc="Keyboard and mouse controls.">Controls</button>
-          <button data-mm="settings" data-desc="Graphics quality, sound, mouse and your name.">Settings</button>
-          <button data-mm="credits" data-desc="Map data, models, music and sounds.">Credits</button>
+          <button data-mm="credits" data-desc="Map data, models, music and sounds, plus the legal bits.">Credits</button>
         </nav>
         <p class="mmDesc" aria-live="polite"></p>
       </div>
@@ -315,15 +311,13 @@
       <p>Music (all CC0): "Friendly Evil Gangsta Synth Hip Hop" by Mesostic; radio tracks from FreePD.com by Kevin MacLeod, Frank Nora, Jason Shaw, Splintered Gypsy and Alexander Nakarada.</p>
       <p>Sounds (all CC0): Freesound.org recordings by qubodup, unfa, Jefflix, audible-edge, Nox_Sound, Deganoth, ibirdfilm, Mozfoo and 80 more (engines, rain, thunder, sirens, trains, doors, casino, footsteps and more; the full list is in docs/audio-credits.md), The Free Firearm Sound Library, Kenney Interface Sounds, Independent.nu hits &amp; punches, Fantozzi's footsteps, and rubberduck's CC0 SFX and water packs (OpenGameArt).</p>
       <p>Tim Arnett is not actually the mayor. Yet.</p>
-    </div>
-    <div id="mmLegalText" hidden>
+      <h3 class="mmSub">Legal / Disclaimer</h3>
       <p>Tim Arnett Town V is a free, non-commercial work of fiction, parody and satire.</p>
       <p>All characters and events are fictional. Any resemblance to real persons, living or dead, is purely coincidental.</p>
       <p>Real places, streets, landmarks and businesses appear only as the setting, for parody and satire, which we consider fair use. Their names and trademarks belong to their owners, who have not endorsed or sponsored this game. Nothing here describes real events or the real conduct of any person or business.</p>
       <p>Not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. The casino games use play money only; nothing can be bought or cashed out with real money.</p>
     </div>
     <footer class="mmBot">
-      <button id="mmLegal" type="button">Legal / Disclaimer</button>
       <div class="mmNews" aria-hidden="true"><b>QC Newswire</b><div class="mmNewsTrack"><span id="mmNewsText"></span></div></div>
       <div class="mmKeys"><span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span><span><kbd>Enter</kbd> Select</span><span><kbd>Esc</kbd> Back</span></div>
     </footer>
@@ -333,7 +327,9 @@
       <ul id="mmChat" aria-live="polite" aria-label="Chat"></ul>
       <input id="mmChatInput" maxlength="120" placeholder="Say something · Enter to send" autocomplete="off" aria-label="Chat message">
     </div>
-    <div id="mmAccount" hidden>
+    <div id="mmCharacter" hidden>
+      <div class="chLook"><p>Body, face, skin, hair, clothes, hat, glasses and tattoos. Everyone sees your look, even in the menu list.</p><button type="button" id="charEdit">Edit character</button></div>
+      <h3 class="mmSub">Account</h3>
       <p class="acStatus"></p>
       <div class="acTabs" role="tablist"><button type="button" data-ac="create" role="tab">Create account</button><button type="button" data-ac="signin" role="tab">Sign in</button></div>
       <form class="acForm" autocomplete="on" novalidate>
@@ -346,6 +342,17 @@
         <div class="acBtns"><button type="submit" class="acGo">Create account</button></div>
       </form>
       <div class="acSigned"><button type="button" class="acChange">Change password</button><button type="button" class="acOut">Sign out</button></div>
+    </div>
+    <div id="mmStart" hidden role="dialog" aria-modal="true" aria-labelledby="smTitle">
+      <header class="smHead"><h2 id="smTitle">Choose where to start</h2><button type="button" class="smBack"><kbd>Esc</kbd> Back</button></header>
+      <div class="smBody">
+        <div class="smList" role="listbox" aria-label="Places to start"></div>
+        <div class="smMap">
+          <canvas aria-hidden="true"></canvas>
+          <div class="smPins"></div>
+          <p class="smInfo" aria-live="polite"><b></b><span></span></p>
+        </div>
+      </div>
     </div>
     <div id="mmUpdates" hidden role="dialog" aria-modal="true" aria-labelledby="updTitle">
       <h2 id="updTitle">Updates</h2>

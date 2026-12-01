@@ -28,9 +28,13 @@ button { font: inherit; }
 /* the look: a vignette, the left side darkened for the list, and a warm-top / teal-bottom grade (all one cheap overlay) */
 .mmGrade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 70% at 62% 46%, rgba(0,0,0,0) 52%, rgba(0,0,0,.62) 100%), linear-gradient(90deg, rgba(0,0,0,.58) 0%, rgba(0,0,0,.22) 34%, rgba(0,0,0,0) 56%); }
 .mmGrade::after { content: ''; position: absolute; inset: 0; mix-blend-mode: soft-light; background: linear-gradient(180deg, rgba(255,166,92,.5) 0%, rgba(255,200,150,.12) 45%, rgba(20,80,120,.45) 100%); }
-#mmCut { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .5s ease-in; }
-#mmCut.on { opacity: 1; }
-#mmCut.slow { transition: opacity .9s ease-out; }
+/* the backdrop: the loading-screen pictures, slowly panning and zooming (Ken Burns), cross-fading every few seconds */
+.mmArt { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #000; }
+.mmArt .slide { position: absolute; inset: 0; opacity: 0; transition: opacity 2s ease; }
+.mmArt .slide.on { opacity: 1; }
+.mmArt img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; filter: contrast(1.08) saturate(1.12); transform-origin: var(--ox, 50%) var(--oy, 40%); animation: mmKen var(--kd, 14s) linear both; will-change: transform; }
+@keyframes mmKen { from { transform: scale(var(--s0, 1.04)) translate(var(--x0, 0), var(--y0, 0)); } to { transform: scale(var(--s1, 1.16)) translate(var(--x1, 0), var(--y1, 0)); } }
+.mmGrade { z-index: -1; }
 /* letterbox bars: the header on top, the newswire and key hints along the bottom */
 .mmTop, .mmBot { position: absolute; left: 0; right: 0; height: var(--lb); background: #000; display: flex; align-items: center; gap: 24px; padding: 0 var(--mx); color: #fff; }
 .mmTop { top: 0; justify-content: space-between; }
@@ -44,8 +48,6 @@ button { font: inherit; }
 #mmMeNet i { width: 9px; height: 9px; border-radius: 50%; background: #8a939b; }
 #mmMeNet.on i { background: #72c472; box-shadow: 0 0 8px rgba(114,196,114,.8); }
 #mmMeNet em { font-style: normal; }
-#mmLegal { flex: none; background: none; border: 0; padding: 0; color: rgba(255,255,255,.7); font: 500 15px/1.2 var(--sans); letter-spacing: .5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-#mmLegal:hover, #mmLegal:focus-visible { color: #fff; }
 .mmNews { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
 .mmNews b { flex: none; font: 600 13px/1 var(--sans); text-transform: uppercase; letter-spacing: 1.5px; background: #fff; color: #000; padding: 4px 7px 3px; }
 .mmNewsTrack { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 92%, transparent); }
@@ -58,12 +60,6 @@ button { font: inherit; }
 .mmLogo .v { position: absolute; inset: 0; font: 400 clamp(250px, 31vw, 450px)/.76 'Abril Fatface', Georgia, serif; text-align: center; color: transparent; background: linear-gradient(160deg, #e7f5d6 0%, #9fc08a 30%, #4f7a45 62%, #233d24 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 3px #000; filter: drop-shadow(0 6px 14px rgba(0,0,0,.6)); }
 .mmLogo .words { position: absolute; left: 4%; top: 30%; display: grid; justify-items: start; gap: 3px; transform: rotate(-2deg); }
 .mmLogo .words b { font: 400 clamp(28px, 3.6vw, 52px)/.9 var(--display); color: #fff; background: #000; padding: 2px 10px 4px; text-transform: lowercase; letter-spacing: .5px; }
-/* where the backdrop is right now */
-#mmShot { position: absolute; left: var(--mx); bottom: calc(var(--lb) + 3.2vh); margin: 0; display: grid; gap: 4px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.8); pointer-events: none; opacity: 0; }
-#mmShot b { font: 400 clamp(20px, 3.2vh, 28px)/1 var(--display); letter-spacing: .5px; text-transform: uppercase; font-weight: 400; }
-#mmShot span { font: 600 14px/1 var(--sans); text-transform: uppercase; letter-spacing: 2px; color: #d6dde3; }
-#mmShot.on { animation: mmShotIn 6.5s ease both; }
-@keyframes mmShotIn { 0% { opacity: 0; transform: translateX(-14px); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
 /* list + description on the left, the panel beside it, both top-aligned and centred between the bars */
 .mmMain { position: absolute; top: var(--lb); bottom: var(--lb); left: var(--mx); right: var(--mx); display: grid; grid-template-columns: var(--lw) minmax(0, 470px); column-gap: 18px; align-content: center; align-items: start; pointer-events: none; }
 .mmMain > * { pointer-events: auto; }
@@ -77,11 +73,6 @@ button { font: inherit; }
 .mmList button:disabled { color: rgba(255,255,255,.55); cursor: progress; }
 .mmList button.on:disabled { color: rgba(0,0,0,.5); }
 .mmList button small { font: 600 16px var(--sans); letter-spacing: .8px; text-transform: uppercase; opacity: .75; }
-.mmOpt { margin-left: auto; display: inline-flex; gap: 8px; align-items: baseline; }
-.mmOpt i { font: 600 22px/1 var(--sans); font-style: normal; opacity: .6; transition: transform .2s var(--ez); }
-.mmOpt em { font-style: normal; font: 600 clamp(16px, 2.6vh, 20px)/1 var(--sans); letter-spacing: .8px; }
-#startIn.bumpL .mmOpt i:first-child { transform: translateX(-4px); }
-#startIn.bumpR .mmOpt i:last-child { transform: translateX(4px); }
 .mmDesc { margin: 8px 0 0; padding: 11px 16px 10px; background: rgba(0,0,0,.62); border-top: 3px solid #fff; font: 500 17px/1.3 var(--sans); letter-spacing: .3px; color: #e6ebef; min-height: calc(2.6em + 21px); }
 .mmDesc.swap { animation: mmFade .3s ease both; }
 #resumeBtn:focus-visible, .mmList button:focus-visible, #pauseTabs button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
@@ -137,9 +128,11 @@ button { font: inherit; }
 #menu.leaving .mmList button, #menu.leaving .mmHi { transition: transform .45s cubic-bezier(.6, 0, .8, .2), opacity .35s ease-in; transform: translateX(-60px); opacity: 0; }
 #menu.leaving .mmList button:nth-of-type(2) { transition-delay: .04s; } #menu.leaving .mmList button:nth-of-type(3) { transition-delay: .08s; }
 #menu.leaving .mmList button:nth-of-type(4) { transition-delay: .12s; } #menu.leaving .mmList button:nth-of-type(5) { transition-delay: .16s; } #menu.leaving .mmList button:nth-of-type(6) { transition-delay: .2s; }
-#menu.leaving .mmDesc, #menu.leaving #mmPanel, #menu.leaving #mmShot, #menu.leaving .mmGrade { transition: opacity .4s; opacity: 0; }
+#menu.leaving .mmDesc, #menu.leaving #mmPanel, #menu.leaving #mmStart { transition: opacity .4s; opacity: 0; }
 #menu.leaving .mmLogo { opacity: 0; transform: scale(.94); }
-#menu.leaving #mmShot { animation: none; }
+/* then the whole menu fades into the loading screen underneath (the same pictures) */
+#menu.gone { opacity: 0; transition: opacity .6s ease; pointer-events: none; }
+#menu.intro .mmArt { animation: mmOpacity 1s ease both; }
 #loader.menu .spin, #loader.menu .bar, #loader.menu .tip { display: none; }
 #loader.menu .shade { background: linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,0) 30%); }
 /* the HUD fades in as the spawn camera swoops down to you */
@@ -148,7 +141,7 @@ button { font: inherit; }
 /* a panel open on a mid-size screen: the logo makes room */
 @media (max-width: 1240px) { #menu.panelOpen .mmLogo { opacity: 0; transform: translateY(12px); } }
 @media (max-width: 1100px) { #menu { --lw: 300px; } .mmKeys { display: none; } .mmMe { gap: 16px; } }
-@media (max-height: 700px) { .mmList button { padding: 11px 18px 9px; } .mmDesc { font-size: 16px; padding: 9px 14px 8px; } #mmShot { display: none; } }
+@media (max-height: 700px) { .mmList button { padding: 11px 18px 9px; } .mmDesc { font-size: 16px; padding: 9px 14px 8px; } }
 /* narrow or short screens: one scrolling column (header, list, description, panel), so nothing can overlap */
 @media (max-width: 820px), (max-height: 520px) {
   #menu { overflow-y: auto; display: flex; flex-direction: column; --mx: 16px; --lw: 100%; }
@@ -157,7 +150,7 @@ button { font: inherit; }
   .mmMain { position: static; display: flex; flex-direction: column; gap: 12px; padding: 16px; flex: 1 0 auto; }
   .mmSide, #mmPanel { width: 100%; max-width: 560px; }
   #mmPanel { max-height: none; overflow: visible; }
-  .mmLogo, #mmShot, .mmNews, .mmKeys { display: none; }
+  .mmLogo, .mmNews, .mmKeys { display: none; }
   .mmList button { font-size: 24px; padding: 10px 16px 8px; }
   .mmList button.on { padding-left: 22px; }
   .mmGrade { position: fixed; background: rgba(0,0,0,.45); }
@@ -167,12 +160,9 @@ button { font: inherit; }
 @media (prefers-reduced-motion: reduce) {
   #menu *, #menu *::before, #menu *::after, #hud.mmReveal { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
   #mmNewsText { animation: none; padding-left: 0; }
-  #mmShot.on { animation: none; opacity: 1; }
-  #mmCut, #mmCut.slow { transition-duration: .3s !important; }
+  .mmArt img { animation: none; }
 }
 
-/* nine rows: a little tighter */
-.mmList button { font-size: clamp(20px, 3.7vh, 28px); padding: 12px 20px 10px; }
 .mmNew { font: 700 12px/1 var(--sans) !important; letter-spacing: 1.2px !important; text-transform: uppercase; opacity: 1 !important; color: #000; background: #9fc08a; padding: 3px 6px 2px; align-self: center; }
 .mmList button.on .mmNew { background: #2f6b2a; color: #fff; }
 /* Account panel */
@@ -203,7 +193,7 @@ button { font: inherit; }
 .updList li::marker { color: #9fc08a; }
 .updClose { align-self: flex-end; }
 /* Character creator: the list on the left, you in the lineup on the right */
-#menu.creating .mmMain, #menu.creating .mmLogo, #menu.creating #mmShot, #menu.creating .mmGrade, #menu.creating .mmNews { visibility: hidden; }
+#menu.creating .mmMain, #menu.creating .mmLogo, #menu.creating .mmArt, #menu.creating .mmGrade, #menu.creating .mmNews { visibility: hidden; }
 #creator { position: absolute; top: var(--lb); bottom: var(--lb); left: var(--mx); display: flex; align-items: center; pointer-events: none; z-index: 2; }
 .ccPanel { pointer-events: auto; width: min(400px, 80vw); max-height: 100%; display: flex; flex-direction: column; background: rgba(0,0,0,.72); animation: mmSlide .5s var(--ez) both; font-family: var(--sans); }
 .ccTitle { margin: 0; padding: 14px 18px 10px; font: 400 30px var(--display); text-transform: uppercase; background: #000; border-bottom: 3px solid #fff; }
@@ -231,6 +221,72 @@ button { font: inherit; }
 }
 @media (max-height: 700px) { .mmList button { padding: 9px 18px 7px; } }
 @media (max-width: 820px), (max-height: 520px) { .mmList button { font-size: 22px; padding: 9px 16px 7px; } }
+/* panel bits: sub-headings, the Settings / Controls tabs, the Character panel's edit button */
+#mmPanel .mmSub { margin: 18px 0 8px; font: 400 21px var(--display); text-transform: uppercase; letter-spacing: .5px; border-bottom: 1px solid rgba(255,255,255,.4); padding-bottom: 4px; }
+#mmPanel .mmTabs { margin-top: 0; }
+#mmPanel .mmBody > .swap { animation: mmFade .3s ease both; }
+.chLook button { font: 400 21px/1 var(--display); text-transform: uppercase; letter-spacing: .5px; background: #fff; color: #000; border: 0; padding: 10px 20px 8px; cursor: pointer; }
+.chLook button:hover { background: #dfe9d6; }
+.chLook button:focus-visible { outline: 3px solid #9fc08a; outline-offset: 2px; }
+/* Play: the start picker, a map of the towns with the list beside it */
+#menu.picking .mmMain, #menu.picking .mmLogo { visibility: hidden; }
+#mmStart { position: absolute; z-index: 3; top: calc(var(--lb) + 2.4vh); bottom: calc(var(--lb) + 2.4vh); left: var(--mx); right: var(--mx); display: flex; flex-direction: column; background: rgba(0,0,0,.8); box-shadow: 0 18px 60px rgba(0,0,0,.5); font-family: var(--sans); animation: mmPanelIn .42s var(--ez) both; }
+.smHead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px 8px; border-bottom: 3px solid #fff; background: #000; }
+.smHead h2 { margin: 0; font: 400 clamp(22px, 4vh, 32px)/1 var(--display); text-transform: uppercase; letter-spacing: .5px; }
+.smBack { flex: none; display: inline-flex; align-items: center; gap: 8px; font: 600 16px/1 var(--sans); text-transform: uppercase; letter-spacing: 1px; color: #fff; background: none; border: 0; padding: 6px 4px; cursor: pointer; }
+.smBack kbd { padding: 3px 6px 2px; border-radius: 3px; background: #fff; color: #000; font: inherit; }
+.smBack:hover, .smBack:focus-visible { color: #cfe8bf; }
+.smBody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(200px, 270px) 1fr; }
+.smList { overflow-y: auto; overscroll-behavior: contain; padding: 6px 0; display: grid; align-content: start; gap: 2px; background: rgba(0,0,0,.35); }
+.smRow { display: flex; align-items: baseline; gap: 8px; text-align: left; color: #fff; background: none; border: 0; padding: 9px 16px 7px; cursor: pointer; transition: background .15s, color .15s, padding .25s var(--ez); }
+.smRow b { font: 400 clamp(18px, 3vh, 23px)/1 var(--display); text-transform: uppercase; letter-spacing: .5px; }
+.smRow small { margin-left: auto; font: 600 12px/1 var(--sans); text-transform: uppercase; letter-spacing: 1px; opacity: .6; }
+.smRow:hover { background: rgba(255,255,255,.12); }
+.smRow.on { background: #fff; color: #000; padding-left: 22px; }
+.smRow:focus-visible { outline: none; }
+.smExtra + .smRow:not(.smExtra) { margin-top: 8px; }
+.smMap { position: relative; min-height: 0; overflow: hidden; background: #2b333d; }
+.smMap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.smPins { position: absolute; left: 0; top: 0; }
+.smPin { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; padding: 0; border: 0; background: none; cursor: pointer; }
+.smPin::before { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #000, 0 2px 6px rgba(0,0,0,.6); transition: transform .2s var(--ez), background .2s; }
+.smPin::after { content: ''; position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px; border-radius: 50%; border: 2px solid #cfe8bf; opacity: 0; }
+.smPin:hover::before { transform: scale(1.3); }
+.smPin.on { z-index: 1; }
+.smPin.on::before { background: #9fc08a; transform: scale(1.45); }
+.smPin.on::after, #mmStart.anyTown .smPin:not(.smLast)::after { animation: smPulse 1.4s ease-out infinite; }
+.smLast::before { border-radius: 2px; transform: rotate(45deg); background: #ffd23f; }
+.smLast:hover::before { transform: rotate(45deg) scale(1.3); }
+.smLast.on::before { background: #ffd23f; transform: rotate(45deg) scale(1.5); }
+@keyframes smPulse { from { opacity: .9; transform: scale(.45); } to { opacity: 0; transform: scale(1.25); } }
+.smInfo { position: absolute; left: 12px; bottom: 12px; margin: 0; display: grid; gap: 3px; max-width: calc(100% - 24px); padding: 9px 14px 8px; background: rgba(0,0,0,.82); border-left: 4px solid #9fc08a; pointer-events: none; }
+.smInfo b { font: 400 clamp(20px, 3.4vh, 26px)/1 var(--display); text-transform: uppercase; letter-spacing: .5px; }
+.smInfo span { font: 600 14px/1.2 var(--sans); text-transform: uppercase; letter-spacing: 1px; color: #cfd6dc; }
+#mmStart.busy .smRow, #mmStart.busy .smPin { cursor: progress; }
+#mmStart.busy .smRow:not(.on) { opacity: .45; }
+/* phones and small windows: the map on top, the places as a grid of chips underneath */
+@media (max-width: 820px) {
+  #mmStart { position: fixed; inset: 0; animation-name: mmOpacity; }
+  .smHead { padding: 10px 16px 7px; }
+  .smHead h2 { font-size: clamp(17px, 4.9vw, 23px); }
+  .smBody { display: flex; flex-direction: column-reverse; }
+  .smMap { flex: none; height: min(48vh, 78vw); }
+  .smList { flex: 1; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px; padding: 8px; }
+  .smRow { padding: 10px 12px 8px; background: rgba(255,255,255,.08); }
+  .smRow.on { padding-left: 12px; }
+  .smRow b { font-size: 19px; }
+  .smExtra + .smRow:not(.smExtra) { margin-top: 0; }
+  .smRow small { display: none; }
+  .smInfo { left: 8px; top: 8px; bottom: auto; padding: 6px 10px 5px; border-left-width: 3px; }
+  .smInfo b { font-size: 18px; }
+  .smInfo span { font-size: 12px; }
+}
+@media (max-height: 520px) and (min-width: 821px) {
+  #mmStart { position: fixed; inset: 0; }
+  .smHead { padding: 6px 14px 5px; }
+  .smBody { grid-template-columns: 210px 1fr; }
+  .smRow { padding: 7px 14px 5px; }
+}
 
 /* ---------- hud (GTA V: Pricedown only for hero text, a clean condensed sans for labels, black label boxes) ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.7);
