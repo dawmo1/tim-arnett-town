@@ -50,6 +50,7 @@ import * as phone from './phone.js';
 import * as minigames from './minigames/index.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent } from './admin.js';
 import { initShadowCache, placeSun } from './shadowcache.js';
+import { initDynRes, dynResFrame, setDynResBase, setDynResOn, dynResAtLowest } from './dynres.js';
 
 // Everyone owns every weapon (price is unused). mag/ammoPack: magazine size and rounds per purchase; ammoPrice: cost of one ammoPack
 const WEAPONS = [
@@ -145,7 +146,7 @@ composer.addPass(bloom);
 composer.addPass(drunkPass); // after bloom so the glow warps with the scene; disabled while sober
 composer.addPass(new OutputPass());
 // ---------- settings (remembered in this browser only) ----------
-const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false };
+const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false, dynRes: true };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('tat-settings') || '{}')); } catch { /* private mode etc. */ }
 const saveSettings = () => { try { localStorage.setItem('tat-settings', JSON.stringify(settings)); } catch { /* ignore */ } };
 let activeQuality = 'medium';
@@ -153,7 +154,9 @@ let activeQuality = 'medium';
 function applyQuality(q) {
   activeQuality = q;
   const dpr = window.devicePixelRatio || 1;
-  renderer.setPixelRatio(q === 'low' ? Math.min(dpr, 0.75) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.5));
+  const pr = q === 'low' ? Math.min(dpr, 0.75) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.5);
+  // the composer's own render targets follow too (they kept the pixel ratio from startup, so Low drew the scene as sharp as High)
+  renderer.setPixelRatio(pr); composer.setPixelRatio(pr); setDynResBase(pr);
   renderer.shadowMap.enabled = q !== 'low';
   const size = q === 'high' ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
@@ -183,6 +186,9 @@ function initSettingsUi() {
   sens.addEventListener('input', () => { settings.sens = +sens.value; saveSettings(); show(); });
   vol.addEventListener('input', () => { settings.volume = +vol.value; fx.setVolume(settings.volume); saveSettings(); show(); });
   inv.addEventListener('change', () => { settings.invertY = inv.checked; saveSettings(); });
+  const dyn = document.getElementById('dynRes');
+  if (dyn) { dyn.checked = settings.dynRes !== false; dyn.addEventListener('change', () => { settings.dynRes = dyn.checked; setDynResOn(dyn.checked); saveSettings(); }); }
+  setDynResOn(settings.dynRes !== false);
   mark(); show(); fx.setVolume(settings.volume);
 }
 // Auto quality: if the frame rate stays low, step down one level.
@@ -193,7 +199,8 @@ function watchFps(dt) {
   fpsAcc += dt; fpsFrames++;
   if (fpsAcc >= 4) {
     const fps = fpsFrames / fpsAcc; fpsAcc = 0; fpsFrames = 0;
-    if (fps < 28 && activeQuality !== 'low') { applyQuality(activeQuality === 'high' ? 'medium' : 'low'); ui.flashPrompt(`Graphics lowered to ${activeQuality} to keep things smooth`); fpsWarm = 0; }
+    // (dynamic resolution, dynres.js, goes first: a whole level only once it is as low as it goes)
+    if (fps < 28 && activeQuality !== 'low' && dynResAtLowest()) { applyQuality(activeQuality === 'high' ? 'medium' : 'low'); ui.flashPrompt(`Graphics lowered to ${activeQuality} to keep things smooth`); fpsWarm = 0; }
   }
 }
 
@@ -206,6 +213,8 @@ addEventListener('resize', resize);
 resize();
 applyQuality(settings.quality === 'auto' ? 'medium' : settings.quality);
 initSettingsUi();
+// dynamic resolution (dynres.js): a step smaller or larger than the quality's pixel ratio
+initDynRes((pr) => { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); resize(); });
 
 // ---------- loading screen (TAT V): drifting full-screen art, the logo, a tip and a spinner ----------
 // It covers the whole screen, so half-built streets never show. fade: just black + spinner (respawns).
@@ -3121,7 +3130,8 @@ function prewarmShaders() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const rawDt = (now - last) / 1000, cpu0 = performance.now();
+  const dt = Math.min(0.05, rawDt);
   last = now;
   if (playing) { update(dt, now / 1000); watchFps(dt); }
   else {
@@ -3137,6 +3147,7 @@ function frame(now) {
   }
   bloom.strength = 0.25 + weather.night * 0.55;
   composer.render();
+  if (playing && !paused && !document.hidden) dynResFrame(rawDt, (performance.now() - cpu0) / 1000);
 }
 requestAnimationFrame(frame);
 // let a few frames render (and shaders compile) behind the loading screen, then show the menu
