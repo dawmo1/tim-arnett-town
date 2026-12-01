@@ -5,8 +5,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-const loader = new GLTFLoader();
+// cars.glb is meshopt-compressed (tools/pack-glb.mjs); the decoder is plain JS with its WebAssembly inlined
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const store = new Map();
 
 export async function loadAssets(onProgress) {

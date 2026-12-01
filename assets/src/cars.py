@@ -2418,4 +2418,5 @@ if os.environ.get('EXPORT', '1') == '1':
     for o in objs:
         o.location = (0, 0, 0)
     result['kb'] = export_glb(os.environ.get('OUTNAME', 'cars'), objs)
+    # the game loads it meshopt-compressed: after exporting, run `cd tools && npm run pack` (tools/pack-glb.mjs)
 print('RESULT', result)
