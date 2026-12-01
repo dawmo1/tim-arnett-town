@@ -143,6 +143,24 @@ composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } },
   fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); c.rgb = min(c.rgb, vec3(40.0)); if (c.r != c.r || c.g != c.g || c.b != c.b) c.rgb = vec3(0.0); gl_FragColor = c; }' }));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.88);
 composer.addPass(bloom);
+// Medium blurs its glow at a third of the screen size instead of half (about 2.3x fewer pixels through the bright
+// pass and the five blur levels); its bright pass averages 4 taps so small lamps don't flicker between pixels.
+let bloomScale = 1;
+{ const size = bloom.setSize.bind(bloom), hp = bloom.materialHighPassFilter;
+  hp.uniforms.uTexel = { value: new THREE.Vector2(1 / 512, 1 / 512) };
+  hp.fragmentShader = `uniform sampler2D tDiffuse; uniform vec3 defaultColor; uniform float defaultOpacity; uniform float luminosityThreshold; uniform float smoothWidth; uniform vec2 uTexel; varying vec2 vUv;
+    vec4 bright(vec2 uv) { vec4 texel = texture2D(tDiffuse, uv); float v = dot(texel.xyz, vec3(0.299, 0.587, 0.114));
+      return mix(vec4(defaultColor.rgb, defaultOpacity), texel, smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, v)); }
+    void main() {
+      #ifdef BOX4
+        vec2 o = uTexel * 0.75; gl_FragColor = 0.25 * (bright(vUv - o) + bright(vUv + o) + bright(vUv + vec2(o.x, -o.y)) + bright(vUv + vec2(-o.x, o.y)));
+      #else
+        gl_FragColor = bright(vUv);
+      #endif
+    }`;
+  hp.needsUpdate = true;
+  bloom.setSize = (w, h) => { hp.uniforms.uTexel.value.set(1 / w, 1 / h); size(Math.max(2, Math.round(w * bloomScale)), Math.max(2, Math.round(h * bloomScale))); };
+}
 composer.addPass(drunkPass); // after bloom so the glow warps with the scene; disabled while sober
 composer.addPass(new OutputPass());
 // ---------- settings (remembered in this browser only) ----------
@@ -162,6 +180,9 @@ function applyQuality(q) {
   if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   scene.traverse((o) => { if (o.material && o.material.needsUpdate !== undefined && o.receiveShadow) o.material.needsUpdate = true; });
   bloom.enabled = q !== 'low';
+  bloomScale = q === 'medium' ? 2 / 3 : 1;
+  const hp = bloom.materialHighPassFilter, box = bloomScale < 1;
+  if (!!hp.defines.BOX4 !== box) { if (box) hp.defines.BOX4 = 1; else delete hp.defines.BOX4; hp.needsUpdate = true; }
   weather.moonShadows = q === 'high';
   setLightQuality(q);
   setOccupantBudget(q === 'low' ? 4 : q === 'medium' ? 10 : 16);
