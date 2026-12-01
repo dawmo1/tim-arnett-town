@@ -114,6 +114,10 @@ python3 tools/serve.py 8765
 - The chosen premise is version 5, "Dead Dad Walking" (Flynn Arnett, 17, Geneseo; Tim fakes his death), in `docs/story.md`, with open questions for Dain.
 - **The plot is Dain's call.** Plan acts, characters and missions with him before writing any code or content.
 
+## Next up: PRIORITY (Dain, 2026-12-01)
+
+- **Missions start when you walk up to someone, not at random.** Today street events and side jobs (`src/events.js`, `src/events/*.js`) start on their own while you walk around. Change them so a mission is offered by a person you approach: a mission-giver standing somewhere in the world (marked on the map/minimap like GTA's mission letters), and walking up to them starts it. No tutorial pop-ups; keys stay in the Controls panel. Keep the 47 event types and the `kit.js` toolkit; story mode will reuse the same approach.
+
 ## Roadmap (Dain, 2026-11-25), in no fixed order
 
 1. **E-bikes:** a rideable e-bike vehicle type (bike physics like the motorbike, quiet motor sound, pedal animation), parked and ridden around town, rentable at real bike-share spots.
