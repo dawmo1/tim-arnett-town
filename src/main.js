@@ -41,7 +41,7 @@ import { planeSpots, planeVisual } from './planes.js';
 import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear } from './breakables.js';
 import * as fx from './fx.js';
 import * as ui from './ui.js';
-import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, setInterest, writeFast, dropFast, writeVehFast, dropVehFast } from './net.js';
+import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, raySphere, fmtDist } from './util.js';
@@ -978,7 +978,7 @@ function profileNow() {
     savedPos = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, h: Math.round(angDiff(0, v ? v.h : me.h) * 100) / 100, s: odd ? 1 : 0 };
   }
   const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? a.res | 0 : 0); });
-  const p = { v: 1, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), t: Date.now() };
+  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), t: Date.now() };
   if (savedPos) p.pos = savedPos;
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
 }

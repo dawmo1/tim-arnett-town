@@ -3,6 +3,7 @@
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
   { date: '2026-12-01', title: 'Smoother, sounds better, shared streets', items: [
+    'Fresh start: everyone\'s progress has been wiped, so the whole Quad Cities starts over from $200.',
     'No more stutter when driving fast into new parts of town: the city builds a little each frame instead of all at once.',
     'Cars up close and far away draw as one piece until you dent, open or smash them, shadows of the city are reused instead of redrawn every frame, and the game can drop its resolution a touch when your graphics card is struggling (Settings: Dynamic resolution).',
     'Cars download almost half the size, and the game starts fetching its files sooner.',

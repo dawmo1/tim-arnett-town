@@ -335,12 +335,17 @@ const localProfile = () => {
   try { const o = localStorage.getItem(PKEY + '-uid'); return o && net.online && o !== net.uid ? null : JSON.parse(localStorage.getItem(PKEY) || 'null'); } catch { return null; }
 };
 // the newer of the server copy and this browser's copy (you may have played offline since)
+// Save format / reset counter: saves with a lower v are ignored, so raising it wipes everyone's progress
+// (the browser copy too, which would otherwise be uploaded again). 2 = the fresh start of 2026-12-01.
+export const SAVE_V = 2;
+const current = (p) => (p && (p.v || 0) >= SAVE_V ? p : null);
 export async function loadProfile() {
-  const loc = localProfile();
+  const loc = current(localProfile());
   if (!net.online) return loc;
   try {
     const s = await M.get(M.ref(db, 'profiles/' + net.uid)), srv = s.val();
-    return srv && (!loc || (srv.t || 0) >= (loc.t || 0)) ? srv : loc;
+    const srv2 = current(srv);
+    return srv2 && (!loc || (srv2.t || 0) >= (loc.t || 0)) ? srv2 : loc;
   } catch (e) { console.warn('profile load failed', e); return loc; }
 }
 export function saveProfile(p) {
