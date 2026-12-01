@@ -241,8 +241,63 @@ function ensure(name, n) {
   if (m.onBeforeShadow !== shadowBefore) { m.onBeforeShadow = shadowBefore; m.onAfterShadow = shadowAfter; }
   return m;
 }
+// ---------- what's behind you isn't drawn ----------
+// Every instanced mesh keeps the instances within 150 m (the ones the shadow pass draws, nearFirst) at the front, and
+// the rest sorted into 12 bearing sectors round where the lists were last built. Each frame (scene.onBeforeRender)
+// the sectors whose bounds are out of the camera's view are left out: the visible ones are copied in after the near
+// part and count shrinks to match. No extra draw calls; the far half of the trees and props behind you go.
+const SECT = 12;
+const sectBox = Array.from({ length: SECT }, () => new THREE.Box3()), sectSph = Array.from({ length: SECT }, () => new THREE.Sphere());
+const culled = new Set();
+let sectMask = (1 << SECT) - 1;
+const sectorOf = (x, z) => Math.min(SECT - 1, Math.floor((Math.atan2(x - instAt.x, z - instAt.z) + Math.PI) / (2 * Math.PI) * SECT));
+function sectorize(m, list) {
+  const n0 = Math.min(list.length, m.userData.nearN ?? 0), farN = list.length - n0, c = m.userData.cull || (m.userData.cull = {});
+  c.near = n0; c.n = farN; c.mask = -1; culled.add(m);
+  if (!farN) return;
+  const sec = new Uint8Array(farN), start = new Int32Array(SECT + 1), fill = new Int32Array(SECT);
+  for (let i = 0; i < farN; i++) {
+    const o = list[n0 + i], k = sectorOf(o.x, o.z); sec[i] = k; start[k + 1]++;
+    sectBox[k].expandByPoint(tmpV.set(o.x, o.y ?? 0, o.z));
+  }
+  for (let k = 0; k < SECT; k++) start[k + 1] += start[k];
+  const src = m.instanceMatrix.array, col = m.instanceColor?.array;
+  c.mat = new Float32Array(farN * 16); c.col = col ? new Float32Array(farN * 3) : null; c.start = start;
+  for (let i = 0; i < farN; i++) {
+    const at = start[sec[i]] + fill[sec[i]]++;
+    c.mat.set(src.subarray((n0 + i) * 16, (n0 + i + 1) * 16), at * 16);
+    if (col) c.col.set(col.subarray((n0 + i) * 3, (n0 + i + 1) * 3), at * 3);
+  }
+}
+function showSectors(m, mask) {
+  const c = m.userData.cull; if (!c || c.mask === mask) return;
+  c.mask = mask;
+  let w = c.near;
+  if (c.n) {
+    const dst = m.instanceMatrix.array, dc = c.col && m.instanceColor ? m.instanceColor.array : null;
+    for (let k = 0; k < SECT; k++) {
+      const a = c.start[k], b = c.start[k + 1]; if (b === a || !(mask & (1 << k))) continue;
+      dst.set(c.mat.subarray(a * 16, b * 16), w * 16); if (dc) dc.set(c.col.subarray(a * 3, b * 3), w * 3);
+      w += b - a;
+    }
+    m.instanceMatrix.needsUpdate = true; if (dc) m.instanceColor.needsUpdate = true;
+  }
+  m.count = w;
+}
+const tmpV = new THREE.Vector3(), frustum = new THREE.Frustum(), projView = new THREE.Matrix4();
+function cullSectors(camera) {
+  projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(projView);
+  let mask = 0;
+  for (let k = 0; k < SECT; k++) if (!sectBox[k].isEmpty() && frustum.intersectsSphere(sectSph[k])) mask |= 1 << k;
+  if (mask === sectMask) return;
+  sectMask = mask;
+  for (const m of culled) showSectors(m, mask);
+}
 const GREENS = [0x4f7d32, 0x5b8a38, 0x46702c, 0x6a9440, 0x3f6a2c, 0x7a9a3c, 0x557f3a];
 function rebuildInstances() {
+  for (const b of sectBox) b.makeEmpty();
+  for (const m of culled) m.userData.cull = null;
+  culled.clear();
   const all = { trees: [], lights: [], junk: [] };
   for (const b of built.values()) { all.trees.push(...b.trees); all.lights.push(...b.lights); all.junk.push(...(b.junk || [])); }
   // props by kind (rooftop units, fire escapes, dumpsters, benches, ...)
@@ -258,6 +313,7 @@ function rebuildInstances() {
     nearFirst(m, list);
     list.forEach((j, i) => { oj.position.set(j.x, j.y, j.z); oj.rotation.set(0, j.h || 0, 0); oj.scale.setScalar(j.s || 1); oj.updateMatrix(); m.setMatrixAt(i, oj.matrix); });
     m.count = list.length; m.instanceMatrix.needsUpdate = true;
+    sectorize(m, list);
   }
   // trees: oak or maple for broadleaf, pine for conifers, a small ornamental for street trees
   const T = all.trees, o = new THREE.Object3D(), c = new THREE.Color();
@@ -275,7 +331,7 @@ function rebuildInstances() {
     const tr = ensure(lo ? base + '_trunk_far' : sp + '_trunk', G.length), lv = ensure(lo ? base + '_leaves_lo' : sp + '_leaves', G.length);
     if (!tr || !lv) continue;
     if (lo) { tr.castShadow = false; lv.castShadow = false; }
-    else { nearFirst(lv, G); tr.userData.nearN = lv.userData.nearN; }
+    nearFirst(lv, G); tr.userData.nearN = lv.userData.nearN;
     G.forEach((t, i) => {
       const s = t.s * (sp === 'pine' ? 1.0 : sp === 'small' ? 1.1 : 1.05);
       o.rotation.set(0, t.seed * 6.28, 0); o.position.set(t.x, t.y - 0.15, t.z); o.scale.set(s, s * (0.9 + t.seed * 0.25), s); o.updateMatrix();
@@ -286,9 +342,10 @@ function rebuildInstances() {
       lv.setColorAt(i, c);
     });
     tr.count = lv.count = G.length; tr.instanceMatrix.needsUpdate = lv.instanceMatrix.needsUpdate = true; if (lv.instanceColor) lv.instanceColor.needsUpdate = true;
+    sectorize(tr, G); sectorize(lv, G);
   }
   const L = all.lights.filter((l) => !l.broken), pole = ensure('streetlight', L.length), lamp = ensure('streetlight_lens', L.length), lpool = ensure('lpool', L.length), lstreak = ensure('lstreak', L.length);
-  if (pole) { nearFirst(pole, L); lamp.userData.nearN = pole.userData.nearN; }
+  if (pole) { nearFirst(pole, L); lamp.userData.nearN = lpool.userData.nearN = lstreak.userData.nearN = pole.userData.nearN; }
   L.forEach((l, i) => {
     o.rotation.set(0, l.h, 0); o.position.set(l.x, l.y, l.z); o.scale.set(1, 1, 1); o.updateMatrix(); pole.setMatrixAt(i, o.matrix); lamp.setMatrixAt(i, o.matrix);
     o.position.set(l.x + Math.sin(l.h) * 2.4, l.y + 0.07, l.z + Math.cos(l.h) * 2.4); o.scale.set(13, 1, 13); o.updateMatrix(); lpool.setMatrixAt(i, o.matrix);
@@ -296,12 +353,18 @@ function rebuildInstances() {
   });
   pole.count = lamp.count = lpool.count = lstreak.count = L.length;
   for (const m of [pole, lamp, lpool, lstreak]) m.instanceMatrix.needsUpdate = true;
+  for (const m of [pole, lamp, lpool, lstreak]) sectorize(m, L);
+  // sector bounds: the instances' feet, widened for canopies, poles and the light pools
+  for (let k = 0; k < SECT; k++) { const b = sectBox[k]; if (!b.isEmpty()) { b.min.x -= 9; b.min.z -= 9; b.min.y -= 3; b.max.x += 9; b.max.z += 9; b.max.y += 30; b.getBoundingSphere(sectSph[k]); } }
+  sectMask = -1; // (shown in full until the next frame's check)
+  for (const m of culled) showSectors(m, sectMask);
   staticChanged(); // (the cached city shadows, shadowcache.js)
 }
 
 // ---------- the streaming loop ----------
 export function initStream(s, quality) {
   scene = s;
+  scene.onBeforeRender = (r, sc, camera) => cullSectors(camera); // (before three looks at the instance buffers)
   initMaterials(quality);
   buildFar();
   makeInstanced();
