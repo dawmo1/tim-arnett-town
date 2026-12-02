@@ -110,10 +110,10 @@ python3 tools/serve.py 8765
 
 ## Story mode (planned, nothing in the game yet)
 
+- **Plot:** Dain's outline of Missions 1-3 (2026-12-02) in `docs/story.md`; every older draft (including "Dead Dad Walking") is scrapped. It lists the new mechanics (rage meter + vape, mission fast travel, Segway guards, blackouts, TV footage, the "James Roodhouse Town 5" mock game) and open questions.
 - **Single player (Dain, 2026-12-02):** story mode is played alone, separate from the shared online world. Story changes (like the 313 East Pearl St WaterTwerks safehouse blowing up) are local to that player and never touch online.
-- No story code exists yet. **On hold (Dain, 2026-11-26): online must be fully polished before story mode is worked on.**
-- The chosen premise is version 5, "Dead Dad Walking" (Flynn Arnett, 17, Geneseo; Tim fakes his death), in `docs/story.md`, with open questions for Dain.
-- **The plot is Dain's call.** Plan acts, characters and missions with him before writing any code or content.
+- **The plot is Dain's call.** Build what the outline says; ask him about anything it doesn't cover.
+- **Status:** no story code exists yet. Dain's earlier rule was to polish online first; check with him before starting the build.
 
 ## Next up: PRIORITY (Dain, 2026-12-01)
 
