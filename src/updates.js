@@ -6,6 +6,7 @@ export const UPDATES = [
     'A real Geneseo house now stands at 121 S Vail St, built by hand inside and out: walk up the porch and through the front door, look round the rooms, climb the stairs to the upper floor, and check out the garage out back.',
     'Another real Geneseo home on Robin Ct, pool out back: walk in and look round both floors, from the kitchen and family room up to the bedrooms.',
     'A new-build house on Darnall Dr in Maple Leaf Heights you can walk into, upstairs and all.',
+    'And a real house on East Pearl St, just off downtown Geneseo. Keep an eye on it.',
   ] },
   { date: '2026-12-01', title: 'Smoother, sounds better, shared streets', items: [
     'Menu: hovering a button only highlights it; clicking opens its panel with a quick slide-in, and the buttons no longer shift around.',

@@ -12,6 +12,7 @@ and packs it for the web.
 | 121 S Vail St | `assets/models/regions/geneseo/121-s-vail-st.glb` (3.5 MB, was 6.2 MB) | 34763.35, 7839.34, 92° (front faces east onto Vail St) | trap house (grow room, count table, money room) | Dain's interior version (`house_1.glb`; replaced the first upload, never committed). Two storeys, walk-in: front and side doors, stairs, upstairs. Detached garage behind, to the north-west. Matched to the Microsoft footprint at 34765.9, 7839.2; the US Census point lands between this house and the corner house to the north, so the match is by satellite (house facing Vail, driveway and parked cars on its north side, a garage behind it). The map's merged outline of the corner house plus this garage was cut back to the corner house (`data/tiles/173_39.json`, see below). The side door opens straight onto the lounge couch in the model, so it's blocked; use the front door. |
 | 931 Robin Ct (Country Manor) | `931-robin-ct.glb` (2.8 MB, was 6.6 MB) | 36319.12, 6345.55, 90° (front faces east onto Robin Ct) | family home (2-storey, 4 bedrooms, pool) | Walk-in: front door off the porch, living, dining, kitchen, family room, breakfast nook, half bath, laundry; stairs to the master suite, three bedrooms and the hall bath; attached garage on the north side. The Census point lands on the next house south; matched by satellite instead: the real 931 has the in-ground pool behind it, as in the model (Microsoft footprint 36314.2, 6344.1, `--pick 2`). Front wall 16.8 m from the street centre (the model has 16.3 m). |
 | 828 Darnall Dr (Maple Leaf Heights) | `828-darnall-dr.glb` (3.1 MB, was 5.4 MB) | 35103.78, 6271.99, 90° (front faces east onto Darnall Dr) | stash house (grow room, count table, money room) | Walk-in: front door off the porch, lounge, count table, kitchen, stairs to the grow room and the back rooms; attached garage on the south side. A new street: the satellite pictures still show a field and the map has no outline there, so it sits where the model puts it, its street line on the real Darnall Dr across from the US Census point (19.4 m street centre to front wall, as modelled). Check it against the real house when Dain can (`--shift` to move it). |
+| 313 E Pearl St | `313-e-pearl-st.glb` (0.83 MB, was 1.0 MB), ruin `313-e-pearl-st-ruin.glb` (0.56 MB) | 35471.9, 8192.95, 0° (front faces south onto Pearl St) | villain WaterTwerks safehouse (later act); destroyed in a mission (story mode only, see below) | An outside shell with no rooms (solid; the doors are painted on). On the corner of Pearl and the street to its west; matched to the long north-south house there by satellite (10 x 17 m, as modelled; the Microsoft outline is rougher). Front wall 21.5 m from the street centre (model 20.6 m). |
 
 ## Adding the next one
 
@@ -95,3 +96,21 @@ The exports so far (three.js `GLTFExporter`) already work. To make them go in wi
 - **Lights**: point lights in the file are dropped (the game lights rooms itself). Emissive materials (lamps, screens,
   neon) are kept and glow.
 - **Size**: under ~50,000 triangles per house is fine.
+
+## 313 E Pearl St: the WaterTwerks safehouse (destroyed state)
+
+Dain: "This is going to be a villain WaterTwerks safe house, it is later in the story but it is going to blow up in the
+mission." The house has an intact model and a ruin (`313-e-pearl-st-ruin.glb`, made by the tool with `--ruin`: the same
+house charred black, everything above about 1-2.5 m collapsed into a low heap, the yard left as it is).
+
+- Story mode switches it with `setModelState('313-e-pearl-st', 'destroyed')` (and back with `'intact'`), from
+  `src/landmarks.js`; `modelState(id)` reads it. The ruin swaps in at once if the house is loaded, and its collision
+  drops to rubble height you can climb over.
+- A future mission would: put the player's objective at the house, then on the trigger call the explosion effects there
+  (the same `fx` explosion the cars use, a few in a row across the house, plus fire and smoke), shake the camera, and
+  call `setModelState` while the screen is full of the blast.
+- **Decision (Dain, 2026-12-02): "only for the player in story mode, no mechanics for blowing up in online."** The
+  destroyed state is local to the story-mode player: nothing is sent over the network, nothing is saved to the database
+  and there is no rules change. In the online world the house always stands. Nothing in online play calls
+  `setModelState` (no admin command, no network event, no street event); only story-mode code may. If story progress is
+  saved later, the story save should remember it and call `setModelState` again when the player loads in.
