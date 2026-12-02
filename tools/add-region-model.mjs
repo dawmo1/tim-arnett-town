@@ -169,7 +169,8 @@ for (const [k, list] of lines) {
   list.sort((p, q) => p.q.b[a0] - q.q.b[a0]);
   let run = null;
   const flush = () => { if (!run) return; const len = run.a1 - run.a0, th = Math.max(0.2, run.c1 - run.c0), ca = (run.a0 + run.a1) / 2, cc = (run.c0 + run.c1) / 2;
-    if (len > 0.3) solids.push(ax === 'x' ? [ca, cc, len / 2, th / 2, run.y1 - +f, +f] : [cc, ca, th / 2, len / 2, run.y1 - +f, +f]); run = null; };
+    // (each run 0.15 m shorter at both ends: doorways a little wider than drawn, for the 0.4 m body; corners stay shut)
+    const hl = len > 0.6 ? len / 2 - 0.15 : len / 2; if (len > 0.3) solids.push(ax === 'x' ? [ca, cc, hl, th / 2, run.y1 - +f, +f] : [cc, ca, th / 2, hl, run.y1 - +f, +f]); run = null; };
   for (const { q } of list) {
     if (run && q.b[a0] <= run.a1 + 0.03) { run.a1 = Math.max(run.a1, q.b[a0 + 3]); run.c0 = Math.min(run.c0, q.b[c0]); run.c1 = Math.max(run.c1, q.b[c0 + 3]); run.y1 = Math.max(run.y1, q.b[4]); }
     else { flush(); run = { a0: q.b[a0], a1: q.b[a0 + 3], c0: q.b[c0], c1: q.b[c0 + 3], y1: q.b[4] }; }
@@ -194,7 +195,7 @@ for (const q of furn) {
   clus.push(c);
 }
 let nFurn = 0;
-for (const c of clus) { const w = c.b[3] - c.b[0], d = c.b[5] - c.b[2]; if (w * d > 14) continue; solids.push([(c.b[0] + c.b[3]) / 2, (c.b[2] + c.b[5]) / 2, w / 2, d / 2, Math.min(c.b[4], c.f + 2.2) - c.f, c.f]); nFurn++; }
+for (const c of clus) { const w = c.b[3] - c.b[0], d = c.b[5] - c.b[2]; if (w * d > 14 || (w < 0.2 && d < 0.2)) continue; /* (not a whole room; not a lone thin pole) */ solids.push([(c.b[0] + c.b[3]) / 2, (c.b[2] + c.b[5]) / 2, w / 2, d / 2, Math.min(c.b[4], c.f + 2.2) - c.f, c.f]); nFurn++; }
 // walk-in floors: each storey's floor slabs (rooms), and the stairs as ramps between storeys
 const halls = [];
 const floorParts = keep.filter((q) => !isSite(q) && /(^|_)floor$/i.test(q.leaf) && !/attic|ceiling|roof/i.test(q.chain.join('/')) && dy(q) < 0.4 && dx(q) * dz(q) > 1);
