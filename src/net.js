@@ -3,6 +3,7 @@
 // per-area fast state in cells/{cell} (see netsync.js: who listens to what, and how little gets sent).
 // Player profiles (cash, ammo, garage, last spot...) live in profiles/{uid}, with a localStorage copy.
 import { firebaseConfig } from './firebase-config.js';
+import { censor } from './chatfilter.js';
 
 const V = '10.12.2';
 export const ROOM = 'WORLD';
@@ -92,6 +93,7 @@ export async function joinWorld(name, look) {
     const v = s.val(); if (s.key === net.uid && v && typeof v.j === 'number') myJ = v.j;
     if (v && Array.isArray(v.s)) { slowS.set(s.key, v.s); v.sAt = performance.now(); } else slowS.delete(s.key);
     mergeFast(s.key, v);
+    if (v && typeof v.n === 'string') v.n = censor(v.n); // (names shown above heads, in the list and on the map)
     net.players[s.key] = v; net.handlers.player(s.key, v);
   };
   M.onChildAdded(pl, up);
@@ -208,6 +210,7 @@ export function sendEvent(type, data) {
   setTimeout(() => M.remove(r), 8000);
 }
 export function sendChat(name, msg) {
+  name = censor(name); msg = censor(msg);
   if (!net.online || !roomRef) { net.handlers.chat({ n: name, m: msg }); return; }
   M.push(M.child(roomRef, 'chat'), { n: name, m: msg, u: net.uid, t: M.serverTimestamp() });
 }

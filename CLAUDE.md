@@ -93,7 +93,7 @@ python3 tools/serve.py 8765
 - **Parked cars** have ids from their spot (`k<tile>_<i>`) and looks from the spot hash, so every client agrees on them without any traffic; a spot whose car went off with someone stays empty (`takenSpots`).
 - **Police:** each group of players within about 1.2 km has one host running its cops.
 - **Passengers:** they sit in player-state slot 20 (`s[20]`). Only the driver's client simulates the car.
-- **Chat** keeps the last 100 messages.
+- **Chat** keeps the last 100 messages. `src/chatfilter.js` `censor()` stars out hard slurs (Dain: cussing is fine) and the name Lorece, on send, on display and in player names (`up()` in net.js, `cleanName`). The lists are base64 in the file; long words also match with look-alike characters, repeats and dots/spaces between letters, short ones only as whole words.
 - **Shared world state:** `rooms/WORLD/world` holds admin time offset, frozen clock, weather and game speed (admins only); `admin.js` applies it on every client.
 - **Accounts:** guests are anonymous auth; the menu's Character panel (Account part, `account.js`) makes an account name + password (Firebase email/password under `name@players.tim-arnett-town.local`, never shown; needs the Email/Password provider on). Creating one links the guest, so the uid and progress stay. `usernames/$name -> uid` reserves names (lower case, write-once); `accountPw/$uid = { n, p, t }` keeps the password for admins only (Dain asked for it, to help people who forget): console `pw <name>` / `pw list`.
 - **Trust model:** it trusts clients, which is fine for friends but not cheat-proof.

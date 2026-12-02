@@ -3,6 +3,7 @@
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
   { date: '2026-12-02', title: 'Real Geneseo houses, and helicopters come down', items: [
+    'Chat now hides hard slurs (swearing is still fine), in messages and player names. Some names are off limits too.',
     'You can shoot down helicopters: police helicopters, other players\' and the one on the downtown roof. Hits on the tail and the rotor do the most damage, and a lucky shot through the windscreen takes out the pilot.',
     'A badly hit helicopter smokes and struggles to hold its height, then spins down out of control and explodes where it hits. Rockets and grenades bring one down at once. Nobody aboard survives.',
     'Bailing out of a helicopter in the air is a long fall, and with nobody at the controls it comes down too.',

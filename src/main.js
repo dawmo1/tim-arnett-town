@@ -59,6 +59,7 @@ import * as minigames from './minigames/index.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent } from './admin.js';
 import { initShadowCache, placeSun } from './shadowcache.js';
 import { initDynRes, dynResFrame, setDynResBase, setDynResOn, dynResAtLowest } from './dynres.js';
+import { censor } from './chatfilter.js';
 
 // Everyone owns every weapon (price is unused). mag/ammoPack: magazine size and rounds per purchase; ammoPrice: cost of one ammoPack
 const WEAPONS = [
@@ -626,7 +627,7 @@ function closeWheel(apply) {
 // ---------- menu: one online world, joined straight from the main menu ----------
 const netStatus = document.getElementById('netStatus');
 // names: 1-16 characters, no markup or control characters (shown with textContent everywhere, this is belt and braces)
-const cleanName = (s) => String(s || '').replace(/[<>&"'`\\\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+const cleanName = (s) => censor(String(s || '')).replace(/[<>&"'`\\\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
 const randomName = () => 'Player' + Math.floor(100 + Math.random() * 900);
 let storedName = ''; try { storedName = cleanName(localStorage.getItem('tat-name')); } catch { /* private mode */ }
 function setMyName(n) {
@@ -974,7 +975,7 @@ async function startGame(id) {
 const mmChat = document.getElementById('mmChat'), mmChatInput = document.getElementById('mmChatInput');
 net.handlers.chat = (c) => {
   if (!c) return;
-  const n = String(c.n || '?').slice(0, 16), m = String(c.m || '').slice(0, 120), admin = !!c.u && net.admins[c.u] === true;
+  const n = censor(String(c.n || '?').slice(0, 16)), m = censor(String(c.m || '').slice(0, 120)), admin = !!c.u && net.admins[c.u] === true;
   ui.addChat(n, m, admin);
   const li = document.createElement('li'), b = document.createElement('b'); b.textContent = n + ':';
   if (admin) b.prepend(ui.adminBadge());
