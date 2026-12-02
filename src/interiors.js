@@ -303,8 +303,8 @@ export function addHall(h) {
   const R = h.kind === 'casino' ? buildRoom(store, h.fx ?? h.x, h.y, h.fz ?? h.z, h.rot, false, true)
     : { kind: h.kind, store, group: null, owner: null, people: [], seats: [],
       spots: h.spots ? h.spots.map(([x, z, r, act, title, menu]) => ({ x, z, r, act, title, menu })) : null };
-  Object.assign(R, { hall: true, x: h.x, y: h.y, z: h.z, w: h.w, d: h.d, cs: Math.cos(h.rot), sn: Math.sin(h.rot), lx: h.fx ?? h.x, lz: h.fz ?? h.z, ly: h.ly ?? 3.8, light: h.light, crowd: h.crowd || null });
-  halls.add(R);
+  Object.assign(R, { hall: true, x: h.x, y: h.y, z: h.z, w: h.w, d: h.d, cs: Math.cos(h.rot), sn: Math.sin(h.rot), lx: h.fx ?? h.x, lz: h.fz ?? h.z, ly: h.ly ?? 3.8, light: h.light, crowd: h.crowd || null,
+    storey: !!h.storey, lvl: h.lvl || 0, y0: h.y, ramp: h.ramp || null });  halls.add(R);
   return R;
 }
 export function removeHall(R) {
@@ -328,6 +328,26 @@ function storefront(s) {
   const g0 = at(0, -s.d / 2), y = Math.min(g0 + 0.45, Math.max(g0, at(0, 0), at(-s.w / 2, s.d / 2), at(s.w / 2, s.d / 2)));
   return buildRoom(s, s.cx, y, s.cz, s.face, false);
 }
+// A house's storeys (halls with storey: true, from a region model's rooms): you stand on the stairs (ramp: [axis 'u' or 'v'
+// along the room's own x / z, from, to (metres from its centre), floor height at from, at to]) when you're on them, else
+// on the highest floor at or under your feet (an upper floor only from a step below it), else not in the house.
+function storeyAt(me) {
+  let best = null, by = -Infinity;
+  for (const R of halls) {
+    if (!R.storey) continue;
+    const dx = me.x - R.x, dz = me.z - R.z, u = dx * R.cs - dz * R.sn, v = dx * R.sn + dz * R.cs;
+    if (Math.abs(u) > R.w / 2 || Math.abs(v) > R.d / 2) continue;
+    let fy = R.y0;
+    if (R.ramp) {
+      const [ax, a, b, y0, y1] = R.ramp, k = Math.max(0, Math.min(1, ((ax === 'u' ? u : v) - a) / (b - a)));
+      fy = R.y0 + (y1 - y0) * k; // (R.y0: the bottom floor's height in the world)
+      if (Math.abs(me.y - fy) < 0.8) { R.y = fy; return R; }
+      continue;
+    }
+    if (me.y < fy + 3 && (R.lvl === 0 || me.y > fy - 0.7) && fy > by) { best = R; by = fy; }
+  }
+  return best;
+}
 let scanI = 0;
 // Per frame: build/remove storefronts around you, work out which shop you're standing in, animate the people.
 export function updateRoom(dt, me, threat) {
@@ -341,8 +361,9 @@ export function updateRoom(dt, me, threat) {
     else if (s.room && dd > FAR && s.room !== room) { drop(s.room); built.delete(s.room); s.room = null; }
   }
   if (!room?.under) {
-    let inside = null;
-    if (!me.veh) for (const set of [built, halls]) for (const R of set) {
+    let inside = me.veh ? null : storeyAt(me);
+    if (!me.veh && !inside) for (const set of [built, halls]) for (const R of set) {
+      if (R.storey) continue;
       const dx = me.x - R.x, dz = me.z - R.z;
       if (Math.abs(dx * R.cs - dz * R.sn) < R.w / 2 && Math.abs(dx * R.sn + dz * R.cs) < R.d / 2 && me.y < R.y + 3) { inside = R; break; }
     }
