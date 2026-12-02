@@ -2,6 +2,13 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-02', title: 'Helicopters come down', items: [
+    'You can shoot down helicopters: police helicopters, other players\' and the one on the downtown roof. Hits on the tail and the rotor do the most damage, and a lucky shot through the windscreen takes out the pilot.',
+    'A badly hit helicopter smokes and struggles to hold its height, then spins down out of control and explodes where it hits. Rockets and grenades bring one down at once. Nobody aboard survives.',
+    'Bailing out of a helicopter in the air is a long fall, and with nobody at the controls it comes down too.',
+    'Downing a police helicopter is as serious as killing a cop, and the next one takes a while to arrive. Everyone online sees the same crash.',
+    'On foot you can look much further up to aim at things overhead.',
+  ] },
   { date: '2026-12-01', title: 'Smoother, sounds better, shared streets', items: [
     'Menu: hovering a button only highlights it; clicking opens its panel with a quick slide-in, and the buttons no longer shift around.',
     'A simpler main menu: Play, Online, Character, Settings, Updates and Credits. Your account now lives under Character, the controls under Settings and the legal note under Credits.',

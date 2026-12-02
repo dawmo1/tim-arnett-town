@@ -553,23 +553,26 @@ function stepBoat(v, inp, dt) {
 }
 
 // Helicopter: W/S tilt forward/back, A/D turn, Space climb, Shift descend.
+// Shot up (v.hp under 30%) the tail rotor's failing: it yaws about and sinks. At 0, or with nobody at the controls
+// (v.crash: the pilot was shot or bailed out), it spins down out of control; main.js blows it up where it hits.
 function stepHeli(v, inp, dt) {
-  const T = v.T, alive = v.hp > 0;
+  const T = v.T, down = v.hp <= 0 || !!v.crash, alive = !down, hurt = alive && v.hp < T.hp * 0.3;
   const ground = Math.max(W.isLand(v.x, v.z, v.y) ? W.groundHeight(v.x, v.z, v.y) : -0.15, W.roofAt(v.x, v.z)); // roofs are helipads too (and a bridge deck you fly under isn't the ground)
   v.alt = v.y - ground;
   v.vy = v.vy || 0;
+  const flying = v.y > ground + 0.4;
   if (alive) {
     if (inp.up) v.vy += 11 * dt; else if (inp.down) v.vy -= 11 * dt; else v.vy *= Math.exp(-2.5 * dt);
+    if (hurt && flying) v.vy -= 2.5 * dt; // losing lift
     v.vy = clamp(v.vy, -10, 9);
-  } else v.vy -= 16 * dt; // engine dead: drop
-  const flying = v.y > ground + 0.4;
+  } else if (v.y > ground) v.vy = Math.max(-24, v.vy - (v.hp <= 0 ? 12 : 9) * dt); // going down
   const fx = Math.sin(v.h), fz = Math.cos(v.h), rx = -Math.cos(v.h), rz = Math.sin(v.h);
   let vf = v.vx * fx + v.vz * fz, vr = v.vx * rx + v.vz * rz;
   if (flying && alive) vf += ((inp.throttle ? 1 : 0) - (inp.brake ? 1 : 0)) * T.acc * dt;
   vf -= vf * (flying ? 0.35 : 4) * dt; vr *= Math.exp(-1.4 * dt);
   vf = clamp(vf, -14, T.max);
-  const yaw = alive && flying ? (inp.steer || 0) * T.turn : 0;
-  v.w = (v.w || 0) + (yaw - (v.w || 0)) * Math.min(1, 3 * dt); v.h += v.w * dt;
+  const yaw = !flying ? 0 : down ? (v.spin || (v.spin = Math.random() < 0.5 ? -5 : 5)) : (inp.steer || 0) * T.turn + (hurt ? Math.sin(performance.now() / 380) * 1.1 : 0);
+  v.w = (v.w || 0) + (yaw - (v.w || 0)) * Math.min(1, (down ? 0.8 : 3) * dt); v.h += v.w * dt; // (a failing tail rotor spins it up slowly)
   const nfx = Math.sin(v.h), nfz = Math.cos(v.h), nrx = -Math.cos(v.h), nrz = Math.sin(v.h);
   v.vx = nfx * vf + nrx * vr; v.vz = nfz * vf + nrz * vr;
   v.x += v.vx * dt; v.z += v.vz * dt; v.y += v.vy * dt;
@@ -577,8 +580,8 @@ function stepHeli(v, inp, dt) {
   if (v.y < ground) { v.landed = -v.vy; v.y = ground; v.vy = Math.max(0, v.vy); }
   v.y = Math.min(v.y, ground + 160);
   v.speed = vf; v.slip = 0; v.sinkT = 0; v.air = flying ? 1 : 0;
-  v.pitch = alive ? -((inp.throttle ? 1 : 0) - (inp.brake ? 1 : 0)) * 0.18 : v.pitch || 0;
-  v.tilt = -v.w * 0.25;
+  v.pitch = alive ? -((inp.throttle ? 1 : 0) - (inp.brake ? 1 : 0)) * 0.18 : flying ? 0.2 : v.pitch || 0;
+  v.tilt = clamp(-v.w * 0.25, -0.45, 0.45);
   v.hit = null;
   return Math.max(hitWalls(v), v.landed > 9 ? v.landed : 0);
 }
