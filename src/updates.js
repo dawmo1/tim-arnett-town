@@ -2,7 +2,7 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { date: '2026-12-02', title: 'Real Geneseo houses, and helicopters come down', items: [
+  { date: '2026-12-02', title: 'Real Geneseo, helicopters come down, cleaner chat', items: [
     'Chat now hides hard slurs (swearing is still fine), in messages and player names. Some names are off limits too.',
     'You can shoot down helicopters: police helicopters, other players\' and the one on the downtown roof. Hits on the tail and the rotor do the most damage, and a lucky shot through the windscreen takes out the pilot.',
     'A badly hit helicopter smokes and struggles to hold its height, then spins down out of control and explodes where it hits. Rockets and grenades bring one down at once. Nobody aboard survives.',
@@ -13,6 +13,9 @@ export const UPDATES = [
     'Another real Geneseo home on Robin Ct, pool out back: walk in and look round both floors, from the kitchen and family room up to the bedrooms.',
     'A new-build house on Darnall Dr in Maple Leaf Heights you can walk into, upstairs and all.',
     'And a real house on East Pearl St, just off downtown Geneseo. Keep an eye on it.',
+    'A real Geneseo house on the corner of H K Robinson Dr and Stewart St, across from Richmond Hill Park: wrap-around porch, a breezeway out to the garage, and the trampoline in the back yard.',
+    'Downtown Geneseo\'s State Street, between 1st and 2nd St, is rebuilt by hand: two rows of old brick storefronts with awnings and shop signs (a brewery, cafes, a bakery, a bookshop, a hardware store and more), black street lamps with hanging flower baskets, planters and benches.',
+    'The new State Street follows the real hill and the real shop fronts, and you can still drive straight down the middle of it.',
   ] },
   { date: '2026-12-01', title: 'Smoother, sounds better, shared streets', items: [
     'Menu: hovering a button only highlights it; clicking opens its panel with a quick slide-in, and the buttons no longer shift around.',

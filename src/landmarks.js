@@ -237,7 +237,7 @@ function placeModel(L, g) {
   const lod0 = sc.children.find((o) => o.name.endsWith('_lod0'));
   for (const o of [...sc.children]) {
     if (o === lod0) lod.addLevel(o, 0);
-    else if (o.name.endsWith('_lod1')) lod.addLevel(o, 260);
+    else if (o.name.endsWith('_lod1')) lod.addLevel(o, L.lod || 260); // (L.lod: a region district's own switch distance)
     else if (o.name.endsWith('_int') && lod0) { lod0.add(o); o.traverse((m) => { m.castShadow = false; }); } // interiors hide with the detailed level
     else root.add(o); // moving parts
   }
