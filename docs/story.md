@@ -8,6 +8,7 @@ Nothing is in the game yet. The plot below is a **draft for Dain to approve**; c
 - **Tone:** drama-comedy GTA satire. Nothing off-limits.
 - **Scope:** build Chapters 1 and 2 first, add more chapters later.
 - **Solo only:** story missions are single-player; the online world stays as it is.
+- **Locations (Dain, 2026-12-02):** Dain is modelling real Geneseo houses as the backbone of the story (list in `docs/geneseo-models.md`). 313 East Pearl St is the villain WaterTwerks safehouse, later in the story; it blows up in a mission, for the story player only, never online.
 - **Real people:** only what Dain tells us goes in. No online lookups of private people. Friends and their families go in the public repo by first name.
 
 ## Flynn Arnett (from Dain)

@@ -110,6 +110,7 @@ python3 tools/serve.py 8765
 
 ## Story mode (planned, nothing in the game yet)
 
+- **Single player (Dain, 2026-12-02):** story mode is played alone, separate from the shared online world. Story changes (like the 313 East Pearl St WaterTwerks safehouse blowing up) are local to that player and never touch online.
 - No story code exists yet. **On hold (Dain, 2026-11-26): online must be fully polished before story mode is worked on.**
 - The chosen premise is version 5, "Dead Dad Walking" (Flynn Arnett, 17, Geneseo; Tim fakes his death), in `docs/story.md`, with open questions for Dain.
 - **The plot is Dain's call.** Plan acts, characters and missions with him before writing any code or content.
