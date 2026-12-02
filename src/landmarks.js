@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import * as W from './world.js';
 import { G, D, pointOnEdge, terrainHeight, railY, WATER_Y, lots } from './city/data.js';
-import { addBoxes, makeBox } from './city/collide.js';
+import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { mat } from './character.js';
 import { textTexture } from './util.js';
 import { loadLazy, dropLazy } from './assets.js';
@@ -27,7 +27,7 @@ export function initLandmarks(s, c) {
   scene = s; ctx = c;
   initTrain(); initRiver(); initFerry(); initBillboards(); initModels();
   // town modules' models (src/regions/<id>.js, files under assets/models/regions/<id>/): streamed like the ones above
-  onRegion((r) => { for (const L of r.models) { MODELS.push(L); if (!L.ground) solidify(L); } });
+  onRegion((r) => { for (const L of r.models) { if (L.house) L.halls = L.hallsIntact = roomHalls(L); MODELS.push(L); if (!L.ground) solidify(L); } });
   W.onStream('built', (t) => tryBuild(t));
   for (const rec of W.builtTiles.values()) tryBuild(rec.t);
 }
@@ -222,6 +222,7 @@ function initModels() {
 }
 function solidify(L) {
   if (!L.solid) return;
+  removeBoxes('lm-' + L.file);
   addBoxes('lm-' + L.file, L.solid.map(([x, z, hx, hz, h, up = 0, a = L.h || 0]) => {
     const ux = Math.cos(a), uz = -Math.sin(a);
     return up ? makeBox(x, z, ux, uz, hx, hz, L.y + up, h) : makeBox(x, z, ux, uz, hx, hz, L.y - 3, h + 3);
@@ -231,7 +232,8 @@ function solidify(L) {
 function placeModel(L, g) {
   const M = lmMats(), root = new THREE.Group(), lod = new THREE.LOD(), sc = g.scene.clone();
   root.position.set(L.x, L.y, L.z); root.rotation.order = 'YXZ'; root.rotation.y = L.h || 0; root.rotation.x = -(L.pitch || 0); if (L.len) root.scale.z = L.len / 100; root.add(lod);
-  sc.traverse((o) => { if (o.isMesh) { o.material = M[o.material.name] || M.lm_body; o.castShadow = o.receiveShadow = /_lod0/.test(o.name) || /_lod0/.test(o.parent?.name); } });
+  // L.own: a textured model (tools/add-region-model.mjs) keeps its own materials
+  sc.traverse((o) => { if (o.isMesh) { if (!L.own) o.material = M[o.material.name] || M.lm_body; o.castShadow = o.receiveShadow = /_lod0/.test(o.name) || /_lod0/.test(o.parent?.name); } });
   const lod0 = sc.children.find((o) => o.name.endsWith('_lod0'));
   for (const o of [...sc.children]) {
     if (o === lod0) lod.addLevel(o, 0);
@@ -240,21 +242,50 @@ function placeModel(L, g) {
     else root.add(o); // moving parts
   }
   scene.add(root); L.obj = root;
+  L.int = lod0 && lod0.children.find((o) => o.name.endsWith('_int')); // (hidden from a distance: updateModels)
+  if (L.int && L.own) { L.int.visible = false; L.int.traverse((m) => { m.receiveShadow = true; }); }
   L.rooms = L.halls?.map((h) => addHall({ ...h, y: L.y + (h.up ?? 0.02) }));
   L.onLoad?.(root);
 }
+// A region house's walk-in floors (tools/add-region-model.mjs: house {name, floors: [{x, z, w, d, up, ramp?}]}): one hall per
+// storey (and per stairs, as a ramp) in the model's own frame, lit warm inside (interiors.js storeyAt).
+function roomHalls(L) {
+  const low = Math.min(...L.house.floors.map((f) => f.up));
+  return L.house.floors.map((f) => ({ name: L.house.name, kind: 'hall', storey: true, x: f.x, z: f.z, w: f.w, d: f.d, rot: L.h || 0, up: f.up, ramp: f.ramp || null,
+    lvl: f.up > low + 1.5 ? 1 : 0, ly: 2.3, light: L.house.light || [0xffe2b8, 9] }));
+}
+// Story mode: a region model with an id and a ruin (L.ruin: <ruin>.glb next to it, made by add-region-model.mjs --ruin) is
+// switched between 'intact' and 'destroyed' here. It is local to this player and never sent online (Dain, 2026-12-02: the
+// WaterTwerks safehouse blows up in a story mission for that player only; online it always stands). The ruin has no rooms
+// and its walls are rubble you can climb over. Returns false for an unknown id or a model without a ruin.
+export function setModelState(id, state) {
+  const L = MODELS.find((m) => m.id === id); if (!L || !L.ruin || !L.path) return false;
+  const ruined = state === 'destroyed'; if (!!L.ruined === ruined) return true;
+  L.ruined = ruined;
+  L.path = L.path.replace(/[^/]+\.glb$/, `${ruined ? L.ruin : L.file}.glb`);
+  if (L.obj) { scene.remove(L.obj); L.obj = null; L.int = null; L.onUnload?.(); }
+  for (const R of L.rooms || []) removeHall(R);
+  L.rooms = null; L.halls = ruined ? null : L.hallsIntact;
+  L.solidIntact ??= L.solid;
+  L.solid = ruined ? L.solidIntact.filter((b) => (b[5] || 0) < 1.5).map((b) => [b[0], b[1], b[2], b[3], Math.min(b[4], 1.1), b[5] || 0]) : L.solidIntact;
+  if (L.y !== undefined) solidify(L); // (else when it streams in)
+  modelT = 0; // load the other version at once
+  return true;
+}
+export const modelState = (id) => { const L = MODELS.find((m) => m.id === id); return L ? (L.ruined ? 'destroyed' : 'intact') : null; };
 let modelT = 0;
 function updateModels(dt, focus) {
   if ((modelT -= dt) > 0 || !focus) return; modelT = 0.5;
   for (const L of MODELS) {
     const d = Math.hypot(L.x - focus.x, L.z - focus.z), file = L.path || `landmarks/${L.file}.glb`, load = L.load || LOAD;
+    if (L.int && L.own) L.int.visible = d < 45; // a house's rooms only when you're at it
     if (d < load && !L.obj && !L.loading) {
       if (L.y === undefined) { // ground: wait for the anchor's tile so the base sits on the detailed terrain
         if (!W.tiles.has(`${Math.floor(L.x / 200)}_${Math.floor(L.z / 200)}`)) continue;
         L.y = terrainHeight(L.x, L.z) + (L.dy || 0); solidify(L);
       }
       L.loading = true;
-      loadLazy(file).then((g) => { L.loading = false; if (g && !L.obj) placeModel(L, g); });
+      loadLazy(file).then((g) => { L.loading = false; if (g && !L.obj && file === (L.path || `landmarks/${L.file}.glb`)) placeModel(L, g); });
     } else if (d > load + DROP - LOAD && L.obj) {
       scene.remove(L.obj); L.obj = null; L.onUnload?.();
       for (const R of L.rooms || []) removeHall(R);

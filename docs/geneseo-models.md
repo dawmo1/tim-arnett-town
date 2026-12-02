@@ -1,0 +1,95 @@
+# Geneseo story-mode models
+
+Dain is sending GLB models of real Geneseo houses. They are the backbone of story mode (`docs/story.md`). Each one
+goes into the Geneseo region (`src/regions/geneseo.js`, `models`) with `tools/add-region-model.mjs`. The tool
+places it on its real lot, swaps out the map's generated building there, gives it collision and walk-in floors,
+and packs it for the web.
+
+## Models added (story-mode locations)
+
+| Address | File | Placed at (x, z, heading) | Story role | Notes |
+|---|---|---|---|---|
+| 121 S Vail St | `assets/models/regions/geneseo/121-s-vail-st.glb` (3.5 MB, was 6.2 MB) | 34763.35, 7839.34, 92° (front faces east onto Vail St) | trap house (grow room, count table, money room) | Dain's interior version (`house_1.glb`; replaced the first upload, never committed). Two storeys, walk-in: front and side doors, stairs, upstairs. Detached garage behind, to the north-west. Matched to the Microsoft footprint at 34765.9, 7839.2; the US Census point lands between this house and the corner house to the north, so the match is by satellite (house facing Vail, driveway and parked cars on its north side, a garage behind it). The map's merged outline of the corner house plus this garage was cut back to the corner house (`data/tiles/173_39.json`, see below). |
+
+## Adding the next one
+
+```bash
+cd tools
+npm ci                     # once, for meshoptimizer and pngjs
+# 1. look first: inspect, geocode, match, and draw a satellite check picture (no files written)
+node add-region-model.mjs ~/Downloads/house.glb --name 412-n-state-st --address "412 N State St, Geneseo, IL" --sat /tmp/geneseo --dry
+# 2. open /tmp/geneseo/sat-412-n-state-st.svg in a browser: yellow = the footprint it matched, magenta = the model's
+#    house and its front, red = collision, green = the geocoded address. If it picked the wrong house, run again with
+#    --pick 1 (the next footprint in the printed list), --shift right,forward (metres) or --h <degrees>.
+# 3. write it: the packed GLB into assets/models/regions/geneseo/, the entry into src/regions/geneseo.js
+node add-region-model.mjs ~/Downloads/house.glb --name 412-n-state-st --address "412 N State St, Geneseo, IL" --pick 0 --write
+#    add --ruin for a house that gets blown up in a mission (writes <name>-ruin.glb and the entry's ruin)
+```
+
+Then add a row to the table above, a line to `src/updates.js`, and check it in the game (the tool prints the anchor:
+`tp <x> <z>` in the admin console).
+
+What the tool does, step by step:
+
+1. **Inspects** the GLB: groups, triangles, materials, textures, lights, bounds. It expects metres, y up, the front of
+   the house facing +z, and the yard / street the way Dain's exports have them (`Site` or `Yard` group with `Ground`,
+   `Street`, `Curb`, `Sidewalk`).
+2. **Geocodes** the address with the US Census geocoder (falls back to Nominatim). Both interpolate house numbers along
+   the street, so the point is only roughly right: the tool takes the nearest map footprint on that side of the street,
+   and the satellite picture is the real check (twice so far it needed `--pick`).
+3. **Places** it: the model's front faces the street, square to the footprint; the house body (its `Foundation`) or the
+   house with its attached garage, whichever fits the footprint better, is centred on it. When the map has no outline
+   there (a new street the footprint data doesn't have yet), the model's own street line is put on the real street,
+   across from the address point.
+4. **Optimises**: drops the model's own ground, street, curb, sidewalk and lights (the map has its own), cuts the yard's
+   driveway and paths off where the map's sidewalk starts, merges every mesh into one draw per material (identical
+   materials shared), keeps textures up to 1024 px, meshopt-packs it (`pack-glb.mjs`). The outside is `<name>_lod0`,
+   the rooms `<name>_int` (only drawn within 45 m).
+5. **Collision**: wall pieces become wall boxes per storey, with doorways left open (a door leaf standing in its frame
+   counts as open); furniture (touching pieces grouped), fences, sheds, parked cars and AC units get boxes too. A plain
+   shell house with no rooms (one box for the walls) is solid.
+6. **Floors** (`house` in the entry): each storey's floor (`*_Floor` objects), porch decks and stoops, and the stairs as
+   a ramp from one floor to the next (with a landing at the top). `interiors.js` `storeyAt` puts you on the right one:
+   the stairs while you're on them, else the highest floor under your feet. Inside you're in a lit room (warm light).
+7. **Clears** the map's building under the house (and under a separate garage) with `clear` boxes.
+
+The game side (`src/landmarks.js`): `own: true` keeps the model's own textured materials, `house` becomes walk-in
+floors, `id` names it for story mode, `ruin` is the destroyed version.
+
+## Things to know
+
+- **Merged Microsoft outlines**: the building footprints are partly Microsoft's, and sometimes one outline covers two
+  buildings (a house and the neighbour's garage). A `clear` box removes the whole outline, so the neighbour would go
+  too. The tool warns when a map outline still overlaps the model. Fix it by trimming that outline in the tile file
+  (`data/tiles/<tx>_<tz>.json`, record `b`, the first array is the outline relative to the tile corner). Done once so
+  far: 121 S Vail St's garage was in the corner house's outline. A map rebuild (`npm run map`) brings the merged outline
+  back; the corner house then overlaps the Vail St garage again (it doesn't disappear), so redo the trim.
+- **Draw calls**: Dain's exports have one mesh per board and trim (1,900 meshes for Vail St). Merged, it's about 130
+  draws (one per material). Fewer, shared materials in the export would make it cheaper still.
+- The textured materials compile the first time a house streams in (a short hitch the first time only).
+
+## For Dain: exporting the next models
+
+The exports so far (three.js `GLTFExporter`) already work. To make them go in with no fixing:
+
+- **Units and axes**: metres, y up, the front door side facing +z (towards the street), the origin roughly in the middle
+  of the house at ground level (y = 0 is the lawn). Keep the street, curb and sidewalk in the yard if you like (the tool
+  drops them and uses their position as a check), named `Street` (or the street's name), `Curb`, `Sidewalk`, `Ground`,
+  inside a `Site` or `Yard` group.
+- **Groups**: outside walls in `House_Exterior_*`, the rooms in a group with `Interior` in its name
+  (`House_Interior_Floor1`), upstairs in `House_Floor2`, roofs in `Roofs_and_Ceilings`, a garage in `Garage`. The
+  main house's base as one box called `Foundation`.
+- **Walls**: build each wall from pieces around its openings (as now), not one box with a hole cut in it, and put
+  `Wall` in the wall's group name. A wall made as one solid box is treated as solid all the way through.
+- **Doors**: leave doorways open, or put the door leaf in as a thin panel 0.7-1.3 m wide and 1.8-2.6 m tall standing on
+  the floor; the tool leaves those open so you can walk through. Name them `Front_Door`, `Back_Door`, `Side_Door`, ...
+- **Floors and stairs**: each storey's floor as a flat box named `F1_Floor`, `F2_Floor`, `Kitchen_Floor`, ... (ending in
+  `Floor`), with a hole where the stairs come up. Stairs in a group named `Stairs`, as a run of step blocks going up in
+  a straight line; the top step should end at the upper floor's edge. Porch decks named `Porch`, stoops `Stoop`.
+- **Furniture**: anything in the interior groups that isn't a wall or floor gets a collision box; keep big pieces as
+  their own objects (a couch, a table) rather than one merged blob for the whole room.
+- **Textures**: 256-512 px is plenty (1024 at most); PNG or JPEG. Reuse one material for all the boards of the same
+  colour: every distinct material is an extra draw call.
+- **Lights**: point lights in the file are dropped (the game lights rooms itself). Emissive materials (lamps, screens,
+  neon) are kept and glow.
+- **Size**: under ~50,000 triangles per house is fine.
