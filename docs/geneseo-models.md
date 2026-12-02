@@ -15,6 +15,91 @@ and packs it for the web.
 | 313 E Pearl St | `313-e-pearl-st.glb` (0.83 MB, was 1.0 MB), ruin `313-e-pearl-st-ruin.glb` (0.56 MB) | 35471.9, 8192.95, 0° (front faces south onto Pearl St) | villain WaterTwerks safehouse (later act); destroyed in a mission (story mode only, see below) | An outside shell with no rooms (solid; the doors are painted on). On the corner of Pearl and the street to its west; matched to the long north-south house there by satellite (10 x 17 m, as modelled; the Microsoft outline is rougher). Front wall 21.5 m from the street centre (model 20.6 m). |
 | 525 H K Robinson Dr | `525-hk-robinson-dr.glb` (1.15 MB, was 1.6 MB) | 34541.4, 9597.5, 0° (front faces south onto H K Robinson Dr) | story-mode location (Dain: "525 Robinson St"; the file is `525HKrobinson.glb`, and Geneseo's street is H K Robinson Dr) | An outside shell with no rooms (solid; doors painted on); the wrap-around porch (front and east side) is a walk-up floor. Corner lot: the model has a side street on its west and the garage (behind the house, joined by a breezeway) opening onto it, which only fits the corner house at H K Robinson Dr and S Stewart St (Microsoft outlines 34541.4, 9594.2 for the house and 34539.5, 9579.7 for the garage, both cleared). The US Census point for 525 lands three houses east (it interpolates 409-599 along the block), so the match is by the model's corner and garage layout and the satellite (house with a separate garage north of it and a drive out west to Stewart St). Placed with `--xz 34541.4,9597.5 --exact --h 0`. Front wall 22.5 m from the street centre (model 15.4 m; the real setback is deeper). If Dain meant a different house, move it with `--xz`. |
 
+## State Street downtown (a whole block: `tools/add-region-district.mjs`)
+
+Dain: "This is state street commercial area of geneseo if you can add that in." File `downtown_nocars.glb` (7.1 MB,
+three.js `GLTFExporter`, metres, y up, origin on State St's centre line, State St along the model's z, north = -z).
+
+**What's in it:** the 100 block of South State St between 1st St (north) and 2nd St (south): 24 two- and three-storey
+storefronts (12 a side, `State_St_West_Row` W01-W12 and `State_St_East_Row` E01-E12; textured boxes with a painted
+facade picture, awnings and signs: a financial adviser on the NE corner, Brewing Co. second on the east side as the real
+Geneseo Brewery is, Town Cafe, State Street Cafe, The Cellar, a Victorian corner turret, a bank on the SE corner), 33
+pieces of street furniture (`Street_Props`: 14 lamp posts with flower baskets, 10 planters, 4 benches, 4 bins, a
+hydrant, plus 4 traffic signals), and the surroundings: its own ground, State / 1st / 2nd / Center St with angled parking
+and crosswalks, alleys, six parking lots, 20 trees and 25 plain massing blocks for the neighbouring blocks (City Hall,
+Sunrise Cafe, Vision Center, Chamber of Commerce, ...). No interiors (the shops are solid boxes). 15,752 triangles in
+1,090 mesh parts, 131 materials, 75 textures.
+
+**Placed** at 35155, 7860.18, heading 0 (the model's axes are the game's), as `geneseo-state-st` in
+`src/regions/geneseo.js`. Matched to the real block: State St's centre line here is x 35154.5-35156 in `data/roads`, the
+OSM footprints of the two rows run z 7796-7918 with their facades at x 35144.5 (west) and 35165.5 (east), 21 m apart.
+The model has its facades 22 m apart and the rows 107.8 m long, so it's stretched 0.955 across and 1.1327 along (122 m;
+the real 1st-2nd St spacing is 141 m centre to centre against the model's 120 m, so the model drew the block a little
+short). The rows were also drawn shallower than the real lots, so they're deepened from the facade back (x 1.08 west,
+1.22 east: backs at x 35116 and 35202, as the footprints). The street furniture moves with the stretch but keeps its
+size. Checked on the satellite picture (`--sat`): rows, facade lines and both corners land on the real buildings.
+
+**Ground:** the real street climbs 2.6 m from 1st St to 2nd St and the model is flat, so every building is set on the
+ground at its own shop front and its walls carried on down below the ground behind it; every lamp, planter and bench
+stands on the ground where it is.
+
+**Road surface (decision):** the model's own street, crosswalks, cross streets, parking lots, alleys, ground and
+sidewalks are left out; the game keeps its own road (State St is 11.2 m wide in the map data, the model's 15.6 m with
+angled parking) and its own 2.8 m sidewalk. Kept, the model's road would z-fight the map's road and wouldn't match the
+lanes the traffic drives in; its sidewalk and kerb would sit 20 cm proud in the middle of the map's sidewalk. Between the
+map's sidewalk and the shop fronts (about 2 m, where the map shows lawn) the tool lays a paving strip in the model's
+sidewalk colour that follows the ground, tucked 0.4 m under the edge of the map's sidewalk. Cars drive the length of the
+block cleanly (tested at up to 33 m/s, no bumps); nothing of the model is on the road or at the junctions.
+
+**Left out on purpose:** the 4 traffic signals (static: the game's traffic wouldn't stop for them; whether the real
+junctions have lights is worth a check), the 20 trees, and the 25 massing blocks for the neighbouring blocks: those are plain boxes in made-up spots
+that overlap real named buildings the map already has at their real footprints (the Geneseo Historical Museum, the Post
+Office, the Central Theatre row landmark north of 1st St, City Hall and the Police Department). Add `--units` for more
+groups if Dain wants them.
+
+**Removed from the map:** the 8 OSM buildings of the block (Geneneso House, the Geneseo Brewery and six unnamed
+storefront outlines), and the map's trees on the sidewalks in front of them (two clear boxes, one per row, from the kerb
+side to the back of the buildings). The mural "WELCOME TO HISTORIC DOWNTOWN GENESEO" (134 S State) moved 4 m south onto
+the new corner building's south wall. Nothing outside the block changed. The existing Geneseo landmarks (bandstand,
+Central Theatre row, Congregational church) are all outside it: no double-ups.
+
+**Performance:** 7.1 MB -> 2.7 MB. The 30 facade pictures are packed into 4 atlas pages (1024 px, at 74 %), plain
+colours became vertex colours, every piece merged per material: 1,090 parts -> 39 draws, 10,370 triangles near;
+from 160 m (`lod: 160`, a new optional field read by `landmarks.js`) the buildings only, with the repeating textures as
+flat colours: 9 draws, 1,874 triangles. Standing in the block (renderer.info, headless, the frame's total): 150-260 draw
+calls and 115-150 k triangles before and after alike (the 39 new draws replace the 8 buildings' share of the tile
+meshes; the run-to-run spread from people and traffic is bigger than the change).
+
+**Collision:** one box per building (from below the ground to its roof) and per piece of furniture (lamp posts as
+0.3 m posts). The awnings are above head height.
+
+Re-run (after a new export from Dain):
+
+```bash
+cd tools
+node add-region-district.mjs ~/Downloads/downtown_nocars.glb --name geneseo-state-st --at 35155,7860.18 \
+  --scale 0.955,1.1327 --depth 1.08,1.22 --facade 11 --units State_St_West_Row,State_St_East_Row \
+  --props Street_Props --skip Traffic_Signal --street "State Street" --paving 4 --sat /tmp/geneseo --write
+```
+
+(`--paving 4` is the source material of the model's sidewalk, for the strip's colour; `--sat` draws the check picture.)
+
+### For Dain: the next district models
+
+- Same as the houses: metres, y up. Say which way north is (here -z) and where the origin is (here State St's centre).
+- One group per row (`State_St_West_Row`), one child group per building (`W01_...`): each becomes one collision box,
+  so a building is its own child. Street furniture in one group, one child per piece (`Lamp`, `Bench`).
+- Measure the block on the real map: here the model's block was 12 % short and the rows 10-20 % shallow, so it had to
+  be stretched to the real footprints, which also stretches the facade pictures a little.
+- The street, sidewalks and parking are dropped (the game draws its own road and sidewalk, and the traffic needs the
+  game's), so there's no need to model them except as a guide; keep the buildings' fronts on the real facade line.
+- Facade pictures: one picture per face, clamped (not repeating), 256-512 px tall is plenty. They go into an atlas.
+  Repeating brick / siding textures cost one draw each: reuse one texture for every building that has the same brick.
+- Leave out traffic lights unless the real junction has them, and the neighbouring blocks unless they're modelled (plain
+  boxes in made-up places get dropped in favour of the map's real footprints).
+- Interiors: none here. For shops you can walk into, model the room (floor, walls with a doorway, counter) inside the
+  box the way the houses do, and say which ones.
+
 ## Adding the next one
 
 ```bash

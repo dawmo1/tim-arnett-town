@@ -70,7 +70,7 @@ Models use the `landmarks.js` MODELS format. The file is `assets/models/regions/
 - `h`: heading. `load`: the stream-in radius in metres (default 700).
 - `clear`: `[[cx, cz, halfX, halfZ], ...]`. OSM / Microsoft buildings under these boxes are dropped from the tiles.
 - `solid`: `[[cx, cz, halfX, halfZ, height, baseAboveY?, heading?], ...]`. These are the collision walls.
-- Name the mesh objects `<name>_lod0` (full) and `<name>_lod1` (shown from 260 m). Anything else counts as a moving
+- Name the mesh objects `<name>_lod0` (full) and `<name>_lod1` (shown from 260 m, or from `lod` metres when the entry has it). Anything else counts as a moving
   part and is always shown.
 - Materials named `lm_body`, `lm_glass`, `lm_lit` (glows at night) and `lm_neon` get the shared landmark
   materials. Bake the colours into vertex colours.
