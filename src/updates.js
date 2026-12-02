@@ -7,6 +7,7 @@ export const UPDATES = [
     'Another real Geneseo home on Robin Ct, pool out back: walk in and look round both floors, from the kitchen and family room up to the bedrooms.',
     'A new-build house on Darnall Dr in Maple Leaf Heights you can walk into, upstairs and all.',
     'And a real house on East Pearl St, just off downtown Geneseo. Keep an eye on it.',
+    'A real Geneseo house on the corner of H K Robinson Dr and Stewart St, across from Richmond Hill Park: wrap-around porch, a breezeway out to the garage, and the trampoline in the back yard.',
   ] },
   { date: '2026-12-01', title: 'Smoother, sounds better, shared streets', items: [
     'Menu: hovering a button only highlights it; clicking opens its panel with a quick slide-in, and the buttons no longer shift around.',

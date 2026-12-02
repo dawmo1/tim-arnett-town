@@ -13,6 +13,7 @@ and packs it for the web.
 | 931 Robin Ct (Country Manor) | `931-robin-ct.glb` (2.8 MB, was 6.6 MB) | 36319.12, 6345.55, 90° (front faces east onto Robin Ct) | family home (2-storey, 4 bedrooms, pool) | Walk-in: front door off the porch, living, dining, kitchen, family room, breakfast nook, half bath, laundry; stairs to the master suite, three bedrooms and the hall bath; attached garage on the north side. The Census point lands on the next house south; matched by satellite instead: the real 931 has the in-ground pool behind it, as in the model (Microsoft footprint 36314.2, 6344.1, `--pick 2`). Front wall 16.8 m from the street centre (the model has 16.3 m). |
 | 828 Darnall Dr (Maple Leaf Heights) | `828-darnall-dr.glb` (3.1 MB, was 5.4 MB) | 35103.78, 6271.99, 90° (front faces east onto Darnall Dr) | stash house (grow room, count table, money room) | Walk-in: front door off the porch, lounge, count table, kitchen, stairs to the grow room and the back rooms; attached garage on the south side. A new street: the satellite pictures still show a field and the map has no outline there, so it sits where the model puts it, its street line on the real Darnall Dr across from the US Census point (19.4 m street centre to front wall, as modelled). Check it against the real house when Dain can (`--shift` to move it). |
 | 313 E Pearl St | `313-e-pearl-st.glb` (0.83 MB, was 1.0 MB), ruin `313-e-pearl-st-ruin.glb` (0.56 MB) | 35471.9, 8192.95, 0° (front faces south onto Pearl St) | villain WaterTwerks safehouse (later act); destroyed in a mission (story mode only, see below) | An outside shell with no rooms (solid; the doors are painted on). On the corner of Pearl and the street to its west; matched to the long north-south house there by satellite (10 x 17 m, as modelled; the Microsoft outline is rougher). Front wall 21.5 m from the street centre (model 20.6 m). |
+| 525 H K Robinson Dr | `525-hk-robinson-dr.glb` (1.15 MB, was 1.6 MB) | 34541.4, 9597.5, 0° (front faces south onto H K Robinson Dr) | story-mode location (Dain: "525 Robinson St"; the file is `525HKrobinson.glb`, and Geneseo's street is H K Robinson Dr) | An outside shell with no rooms (solid; doors painted on); the wrap-around porch (front and east side) is a walk-up floor. Corner lot: the model has a side street on its west and the garage (behind the house, joined by a breezeway) opening onto it, which only fits the corner house at H K Robinson Dr and S Stewart St (Microsoft outlines 34541.4, 9594.2 for the house and 34539.5, 9579.7 for the garage, both cleared). The US Census point for 525 lands three houses east (it interpolates 409-599 along the block), so the match is by the model's corner and garage layout and the satellite (house with a separate garage north of it and a drive out west to Stewart St). Placed with `--xz 34541.4,9597.5 --exact --h 0`. Front wall 22.5 m from the street centre (model 15.4 m; the real setback is deeper). If Dain meant a different house, move it with `--xz`. |
 
 ## Adding the next one
 
@@ -36,7 +37,8 @@ What the tool does, step by step:
 
 1. **Inspects** the GLB: groups, triangles, materials, textures, lights, bounds. It expects metres, y up, the front of
    the house facing +z, and the yard / street the way Dain's exports have them (`Site` or `Yard` group with `Ground`,
-   `Street`, `Curb`, `Sidewalk`).
+   `Street`, `Curb`, `Sidewalk`). On a corner lot the street in front is the one running along x in front of the house
+   (a side street running along z is ignored for that).
 2. **Geocodes** the address with the US Census geocoder (falls back to Nominatim). Both interpolate house numbers along
    the street, so the point is only roughly right: the tool takes the nearest map footprint on that side of the street,
    and the satellite picture is the real check (twice so far it needed `--pick`).
@@ -88,7 +90,7 @@ The exports so far (three.js `GLTFExporter`) already work. To make them go in wi
   the floor; the tool leaves those open so you can walk through. Name them `Front_Door`, `Back_Door`, `Side_Door`, ...
 - **Floors and stairs**: each storey's floor as a flat box named `F1_Floor`, `F2_Floor`, `Kitchen_Floor`, ... (ending in
   `Floor`), with a hole where the stairs come up. Stairs in a group named `Stairs`, as a run of step blocks going up in
-  a straight line; the top step should end at the upper floor's edge. Porch decks named `Porch`, stoops `Stoop`.
+  a straight line; the top step should end at the upper floor's edge. Porch decks named `Porch`, stoops `Stoop` (an unnamed slab inside a group ending in `Porch`, like `Wrap_Porch`, works too).
 - **Furniture**: anything in the interior groups that isn't a wall or floor gets a collision box; keep big pieces as
   their own objects (a couch, a table) rather than one merged blob for the whole room.
 - **Textures**: 256-512 px is plenty (1024 at most); PNG or JPEG. Reuse one material for all the boards of the same

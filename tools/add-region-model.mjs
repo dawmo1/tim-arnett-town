@@ -28,6 +28,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { project, unproject } from './map-config.mjs';
+import { readGlb, writeGlb, NCOMP, readAcc, mul, local, I4, det3 } from './glb-lib.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2);
@@ -39,45 +40,6 @@ const NAME = opt('name') || input.replace(/^.*\//, '').replace(/\.glb$/, '');
 const REGION = opt('region', 'geneseo'), TEX = +opt('tex', 1024);
 const ADDRESS = opt('address'), LABEL = opt('label') || (ADDRESS ? ADDRESS.split(',')[0] : NAME);
 const r2 = (v) => Math.round(v * 100) / 100, r1 = (v) => Math.round(v * 10) / 10;
-
-// ---------------------------------------------------------------- GLB in / out
-function readGlb(buf) {
-  if (buf.readUInt32LE(0) !== 0x46546c67) throw new Error('not a GLB');
-  let o = 12, json = null, bin = null;
-  while (o < buf.length) {
-    const len = buf.readUInt32LE(o), type = buf.readUInt32LE(o + 4), data = buf.subarray(o + 8, o + 8 + len);
-    if (type === 0x4e4f534a) json = JSON.parse(data.toString('utf8')); else if (type === 0x004e4942) bin = data;
-    o += 8 + len;
-  }
-  return { json, bin };
-}
-function writeGlb(json, bin) {
-  const pad = (b, c) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, c)]);
-  const J = pad(Buffer.from(JSON.stringify(json), 'utf8'), 0x20), B = pad(bin, 0);
-  const head = Buffer.alloc(12), jh = Buffer.alloc(8), bh = Buffer.alloc(8);
-  head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(12 + 8 + J.length + 8 + B.length, 8);
-  jh.writeUInt32LE(J.length, 0); jh.writeUInt32LE(0x4e4f534a, 4); bh.writeUInt32LE(B.length, 0); bh.writeUInt32LE(0x004e4942, 4);
-  return Buffer.concat([head, jh, J, bh, B]);
-}
-const NCOMP = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
-function readAcc(json, bin, i) {
-  const a = json.accessors[i], n = NCOMP[a.type], v = json.bufferViews[a.bufferView];
-  const out = new Float32Array(a.count * n); if (a.bufferView === undefined) return out;
-  const size = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }[a.componentType], stride = v.byteStride || size * n, base = (v.byteOffset || 0) + (a.byteOffset || 0);
-  const rd = { 5126: (o) => bin.readFloatLE(o), 5125: (o) => bin.readUInt32LE(o), 5123: (o) => bin.readUInt16LE(o), 5121: (o) => bin.readUInt8(o), 5122: (o) => bin.readInt16LE(o), 5120: (o) => bin.readInt8(o) }[a.componentType];
-  const norm = a.normalized ? { 5121: 255, 5123: 65535, 5120: 127, 5122: 32767 }[a.componentType] : 1;
-  for (let k = 0; k < a.count; k++) for (let c = 0; c < n; c++) out[k * n + c] = rd(base + k * stride + c * size) / norm;
-  return out;
-}
-// node matrices (column-major 4x4)
-const mul = (a, b) => { const r = new Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) r[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return r; };
-function local(n) {
-  if (n.matrix) return n.matrix;
-  const [x, y, z, w] = n.rotation || [0, 0, 0, 1], [sx, sy, sz] = n.scale || [1, 1, 1], [tx, ty, tz] = n.translation || [0, 0, 0];
-  return [(1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0, 2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
-    2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0, tx, ty, tz, 1];
-}
-const I4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 // ---------------------------------------------------------------- 1. inspect + flatten
 const src = readFileSync(input), { json, bin } = readGlb(src);
@@ -91,7 +53,6 @@ function walk(i, P, chain) {
   for (const c of n.children || []) walk(c, W, ch);
 }
 for (const r of json.scenes[json.scene || 0].nodes) walk(r, I4, []);
-const det3 = (m) => m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]);
 for (const q of prims) {
   const P = readAcc(json, bin, q.p.attributes.POSITION), W = q.W, pos = new Float32Array(P.length);
   const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
@@ -124,7 +85,9 @@ for (const q of prims) q.drop = isSite(q) && (DROPN.test(q.leaf) || flatBig(q) |
 const streetBits = prims.filter((q) => q.drop && !/ground|terrain/i.test(q.leaf) && q.b[5] - q.b[2] < 40);
 const streetZ = streetBits.length ? Math.min(...streetBits.map((q) => q.b[2])) : Infinity;
 const roadZ = prims.filter((q) => q.drop && /street|road|_(ct|st|dr|ave|rd|ln)$/i.test(q.leaf));
-const modelRoadZ = roadZ.length ? (roadZ[0].b[2] + roadZ[0].b[5]) / 2 : null;
+// the front street runs along x in front of the house (a corner lot's side street, running along z, is not it)
+const frontRoad = roadZ.filter((q) => q.b[3] - q.b[0] > q.b[5] - q.b[2]).sort((p, q) => q.b[5] - p.b[5])[0] || roadZ[0];
+const modelRoadZ = frontRoad ? (frontRoad.b[2] + frontRoad.b[5]) / 2 : null;
 // the rooms: anything in an "Interior" group, and what is inside an upper storey group (House_Floor2) except its walls
 for (const q of prims) q.int = !q.drop && (q.chain.some((c) => ROOMS.test(c)) || (/floor_?\d/i.test(q.top) && !/exterior/i.test(q.top) && !q.chain.slice(2).some((c) => /wall|window|roof/i.test(c))));
 const keep = prims.filter((q) => !q.drop);
@@ -200,7 +163,8 @@ for (const c of clus) { const w = c.b[3] - c.b[0], d = c.b[5] - c.b[2]; if (w * 
 const halls = [];
 const floorParts = keep.filter((q) => !isSite(q) && /(^|_)floor$/i.test(q.leaf) && !/attic|ceiling|roof/i.test(q.chain.join('/')) && dy(q) < 0.4 && dx(q) * dz(q) > 1);
 // porch decks and stoops are floors too (you'd walk through them at ground level otherwise)
-floorParts.push(...keep.filter((q) => !isSite(q) && /(^|_)(porch|stoop|deck)$/i.test(q.leaf) && dy(q) <= 0.5 && q.b[4] > 0.2 && q.b[4] < 1.3 && dx(q) * dz(q) > 2));
+// (named Porch / Stoop / Deck, or an unnamed solid slab from the ground inside a *Porch group, e.g. Wrap_Porch)
+floorParts.push(...keep.filter((q) => !isSite(q) && (/(^|_)(porch|stoop|deck)$/i.test(q.leaf) || (q.chain.some((c) => /porch$/i.test(c)) && q.b[1] < 0.05 && dy(q) > 0.2 && q.p.indices !== undefined && json.accessors[q.p.indices].count >= 36)) && dy(q) <= 0.7 && q.b[4] > 0.2 && q.b[4] < 1.3 && dx(q) * dz(q) > 2));
 for (const q of floorParts) halls.push({ x: (q.b[0] + q.b[3]) / 2, z: (q.b[2] + q.b[5]) / 2, w: dx(q), d: dz(q), up: Math.round(q.b[4] * 100) / 100 });
 // merge identical rects (floors split by material)
 for (let i = halls.length - 1; i >= 0; i--) if (halls.findIndex((h) => Math.abs(h.x - halls[i].x) < 0.05 && Math.abs(h.z - halls[i].z) < 0.05 && Math.abs(h.up - halls[i].up) < 0.05) < i) halls.splice(i, 1);
