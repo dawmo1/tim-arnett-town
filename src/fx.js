@@ -101,6 +101,17 @@ export function debris(m, vx, vy, vz) {
   debrisList.push({ m, vx, vy, vz, wx: (Math.random() - 0.5) * 8, wz: (Math.random() - 0.5) * 8, life: 40, rest: false });
   if (debrisList.length > 40) { const d = debrisList.shift(); scene.remove(d.m); }
 }
+// A helicopter blown apart: two rotor blades and a handful of charred panels thrown out (vx, vz: how it was moving).
+let wreckMat = null;
+export function wreckDebris(x, y, z, vx = 0, vz = 0) {
+  wreckMat = wreckMat || new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 1 });
+  for (let i = 0; i < 8; i++) {
+    const m = new THREE.Mesh(box, wreckMat), blade = i < 2;
+    m.scale.set(blade ? 0.3 : 0.4 + Math.random() * 0.8, blade ? 0.06 : 0.08 + Math.random() * 0.3, blade ? 4 : 0.4 + Math.random() * 0.9);
+    m.position.set(x, y + (blade ? 1.2 : 0.5), z); m.rotation.y = Math.random() * 6.3;
+    debris(m, vx * 0.4 + (Math.random() - 0.5) * 18, 4 + Math.random() * 8, vz * 0.4 + (Math.random() - 0.5) * 18);
+  }
+}
 // a part going back on its car (repair): stop treating it as debris
 export function undebris(m) { const i = debrisList.findIndex((d) => d.m === m); if (i >= 0) debrisList.splice(i, 1); }
 // Sparks thrown off metal grinding along a wall or the road: streaks lined up with how they fly, trailing the car.
@@ -255,7 +266,7 @@ export function updateFx(dt) {
       if (p.m.position.y < p.gy + 0.05) {
         if (p.kind === 'blood' && Math.random() < 0.5) addDecal(p.m.position.x, p.m.position.z, 0.15 + Math.random() * 0.25, 0);
         if (p.kind === 'glass') { p.m.position.y = p.gy + 0.06; p.vx = p.vy = p.vz = 0; }
-        else if (p.kind === 'casing' && p.vy < -1) { p.m.position.y = p.gy + 0.05; p.vy = -p.vy * 0.35; p.vx *= 0.5; p.vz *= 0.5; if (Math.random() < 0.3) tink(); }
+        else if (p.kind === 'casing' && p.vy < -1) { p.m.position.y = p.gy + 0.05; p.vy = -p.vy * 0.35; p.vx *= 0.5; p.vz *= 0.5; if (Math.random() < 0.3) snd.tink(); }
         else if (p.kind === 'casing') { p.m.position.y = p.gy + 0.02; p.vx = p.vy = p.vz = 0; p.spin = 0; }
         else p.life = 0;
       }

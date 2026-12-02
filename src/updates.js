@@ -2,7 +2,12 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { date: '2026-12-02', title: 'Real Geneseo houses', items: [
+  { date: '2026-12-02', title: 'Real Geneseo houses, and helicopters come down', items: [
+    'You can shoot down helicopters: police helicopters, other players\' and the one on the downtown roof. Hits on the tail and the rotor do the most damage, and a lucky shot through the windscreen takes out the pilot.',
+    'A badly hit helicopter smokes and struggles to hold its height, then spins down out of control and explodes where it hits. Rockets and grenades bring one down at once. Nobody aboard survives.',
+    'Bailing out of a helicopter in the air is a long fall, and with nobody at the controls it comes down too.',
+    'Downing a police helicopter is as serious as killing a cop, and the next one takes a while to arrive. Everyone online sees the same crash.',
+    'On foot you can look much further up to aim at things overhead.',
     'A real Geneseo house now stands at 121 S Vail St, built by hand inside and out: walk up the porch and through the front door, look round the rooms, climb the stairs to the upper floor, and check out the garage out back.',
     'Another real Geneseo home on Robin Ct, pool out back: walk in and look round both floors, from the kitchen and family room up to the bedrooms.',
     'A new-build house on Darnall Dr in Maple Leaf Heights you can walk into, upstairs and all.',

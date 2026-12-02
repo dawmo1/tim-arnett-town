@@ -18,6 +18,9 @@ export const cops = new Map();
 // ids start at a random offset: several group hosts run cops at once and hit/bump events name units by id
 let scene, ctx, nextId = Math.floor(Math.random() * 1e6), spawnT = 0, syncT = 0;
 const rbTimer = {}, since = {};
+// when each wanted player's helicopter went down: the next one only lifts off HELI_GAP ms later
+const heliDown = {}, HELI_GAP = 50000;
+export const HELI_HP = 300;
 const OFFICER_LOOKS = [[0xe0ac69, 0x1f3a93, 0x111111, 0x111111], [0x8d5524, 0x1f3a93, 0x111111, 0x111111], [0xffdbac, 0x1f3a93, 0x111111, 0x3b2314], [0xc68642, 0x1f3a93, 0x111111, 0x111111]];
 
 export function initPolice(s, c) { scene = s; ctx = c; }
@@ -88,7 +91,7 @@ function heliMesh() {
 function spawnHeli(id, x, y, z, target) {
   const mesh = heliMesh();
   scene.add(mesh);
-  const u = { id, kind: 3, mesh, x, y, z, h: 0, vy: 0, hp: 300, target, cd: 2, seq: 0, shot: [0, 0, 0], dead: false, deadAt: 0, life: 6, exploded: false, noTarget: 0 };
+  const u = { id, kind: 3, mesh, x, y, z, h: 0, vy: 0, vx: 0, vz: 0, w: 0, hp: HELI_HP, target, cd: 2, seq: 0, shot: [0, 0, 0], dead: false, deadAt: 0, life: 25, exploded: false, noTarget: 0 };
   cops.set(id, u);
   return u;
 }
@@ -97,7 +100,7 @@ function remove(id) {
   if (!u) return;
   if (u.kind < 2) { fx.stopFire(u.fire); scene.remove(u.v.mesh); }
   else if (u.kind === 2) { scene.remove(u.ch.g); if (u.agent) nav.removeAgent(u.agent); }
-  else scene.remove(u.mesh);
+  else { if (u.fire) fx.stopFire(u.fire); scene.remove(u.mesh); }
   cops.delete(id);
 }
 // A patrol car that saw the crime joins the chase.
@@ -251,7 +254,7 @@ export function hostUpdate(dt, players) {
       // the radio takes a moment, then units roll out of the station one after another (more, faster, at more stars);
       // patrol cars already on the streets nearby take the call first (wantsUnit, main.js)
       if (have < want && now - since[p.uid] > DELAY[p.stars] && now >= (nextAt[p.uid] || 0) && dispatch('c', p, cx, cz)) nextAt[p.uid] = now + GAP[p.stars] * 1000;
-      if (p.stars >= 4 && !heli) {
+      if (p.stars >= 4 && !heli && now - (heliDown[p.uid] ?? -1e9) > HELI_GAP) {
         // lifts off the nearest station's roof and flies over (speed-capped in heliStep), or comes in high from out of sight
         const st = byDist(cx, cz)[0], a = Math.random() * Math.PI * 2, home = st && st[0] < 3000;
         const hx = home ? st[1].x : cx + Math.cos(a) * 600, hz = home ? st[1].z : cz + Math.sin(a) * 600;
@@ -401,7 +404,7 @@ export function hostUpdate(dt, players) {
     const obj = {};
     for (const u of cops.values()) {
       const P = posOf(u), y = u.kind < 2 ? u.v.y : u.y;
-      const dead = u.kind < 2 ? (u.v.exploded ? 1 : 0) : u.dead ? 1 : 0;
+      const dead = u.kind < 2 ? (u.v.exploded ? 1 : 0) : u.exploded ? 2 : u.dead ? 1 : 0; // (a helicopter: 1 going down, 2 blown up)
       obj[u.id] = [r1(P.x), r1(P.z), r2(P.h), Math.round(u.kind < 2 ? u.v.hp : u.hp), u.seq, r1(u.shot[0]), r1(u.shot[1]), r1(u.shot[2]), u.kind, dead, u.target || '', (u.kind < 2 ? u.v.burnAt : 0) || 0, r1(y || 0), r1(u.spd || 0), u.parked ? 1 : 0, u.mv ? MOVE_NAMES.indexOf(u.mv.n) + 1 : 0, u.mvSeq || 0];
     }
     ctx.sync(obj);
@@ -516,13 +519,7 @@ function officerStep(u, dt, now, p) {
 }
 
 function heliStep(u, dt, now, p) {
-  if (u.dead) {
-    u.vy -= 15 * dt; u.y += u.vy * dt; u.h += dt * 4;
-    const gy = W.groundHeight(u.x, u.z) + 0.5;
-    if (u.y <= gy && !u.exploded) { u.exploded = true; u.y = gy; ctx.explode(u.x, gy, u.z, 'a police helicopter'); }
-    if (u.exploded) { u.life -= dt; if (u.life <= 0) remove(u.id); }
-    return;
-  }
+  if (u.dead) { heliFall(u, dt); return; }
   if (!p || p.stars < 4) {
     u.noTarget += dt; u.y += dt * 8;
     if (u.noTarget > 6) remove(u.id);
@@ -533,6 +530,8 @@ function heliStep(u, dt, now, p) {
   const gx = p.x + Math.cos(t * 0.35) * 24, gz = p.z + Math.sin(t * 0.35) * 24, gy = Math.max(W.groundHeight(gx, gz), p.y || 0) + 28;
   const k = Math.min(1, dt * 0.8), mx = (gx - u.x) * k, mz = (gz - u.z) * k, cap = Math.min(1, (45 * dt) / (Math.hypot(mx, mz) || 1));
   u.x += mx * cap; u.z += mz * cap; u.y += (gy - u.y) * k; // 45 m/s top speed, so the flight from the station takes time
+  u.vx = (mx * cap) / dt; u.vz = (mz * cap) / dt; // (carried on when it goes down)
+  if (u.hp < HELI_HP * 0.4) u.h += Math.sin(now / 260) * 0.6 * dt; // smoking and fighting the controls
   u.h += angDiff(u.h, Math.atan2(p.x - u.x, p.z - u.z)) * Math.min(1, dt * 2);
   u.cd -= dt;
   const canShoot = !p.sweeping && W.lineOfSight(u.x, u.y - 1.5, u.z, p.x, (p.y || 0) + 1.2, p.z);
@@ -567,6 +566,7 @@ export function applyRemote(obj) {
       u.hp = a[3]; u.spd = a[13];
       if (a[15] && a[16] !== u.mvSeq) { u.mvSeq = a[16]; u.mv = { n: MOVE_NAMES[a[15] - 1], t: 0, done: true }; } // (swings: host side; this just shows it)
       if (a[9] && !u.dead) { u.dead = true; u.deadAt = ctx.now(); if (kind === 2) fx.bloodPool(a[0], a[1], 1.4); }
+      if (kind === 3 && a[9] === 2 && !u.exploded) { u.exploded = true; wreckHeli(u); }
     }
     if (a[4] !== u.seq) {
       u.seq = a[4]; u.shot = [a[5], a[6], a[7]];
@@ -576,20 +576,48 @@ export function applyRemote(obj) {
   }
 }
 
-// Returns true if this hit killed the unit.
-export function damageCop(id, dmg) {
+// Returns true if this hit killed the unit. pilot: a helicopter's pilot was shot (it goes down whatever its health).
+export function damageCop(id, dmg, pilot = false) {
   const u = cops.get(id);
   if (!u) return false;
   if (u.kind < 2) { const was = u.v.hp; u.v.hp = Math.max(-u.v.T.hp, u.v.hp - dmg); return was > 0 && u.v.hp <= 0; }
+  if (u.kind === 3 && u.dead) { u.hp -= dmg; if (u.hp <= -HELI_HP * 0.5) u.blowUp = true; return false; } // shot up on the way down / a rocket: blows up in the air
   if (u.dead) return false;
   u.hp -= dmg;
-  if (u.hp <= 0) {
+  if (u.hp <= 0 || (u.kind === 3 && pilot)) {
     u.dead = true; u.deadAt = ctx.now();
     if (u.kind === 2) fx.bloodPool(u.x, u.z, 1.4);
-    if (u.kind === 3) u.vy = 0;
+    if (u.kind === 3) { u.vy = Math.min(u.vy || 0, 0); u.pilot = pilot; if (u.target) heliDown[u.target] = ctx.now(); if (u.hp <= -HELI_HP * 0.5) u.blowUp = true; }
     return true;
   }
   return false;
+}
+// A helicopter going down (host): the tail rotor's gone, so it spins up, drops and drifts on, and blows up where it
+// lands (or in the air, when it was shot to pieces). The wreck then drops, burns on the ground and goes after a while.
+function heliFall(u, dt) {
+  const land = W.isLand(u.x, u.z);
+  const gy = (land ? Math.max(W.groundHeight(u.x, u.z), W.roofAt(u.x, u.z)) : W.WATER_Y) + 1.35; // (cabin middle over the skids)
+  if (!u.exploded) {
+    u.w = Math.min(u.pilot ? 3 : 5.5, u.w + dt * (u.pilot ? 1.2 : 2.4));
+    u.h += u.w * dt;
+    u.vy = Math.max(-22, u.vy - (u.pilot ? 7 : 9) * dt);
+    const drag = Math.exp(-0.35 * dt); u.vx *= drag; u.vz *= drag;
+    u.x += u.vx * dt; u.z += u.vz * dt; u.y += u.vy * dt;
+    if (u.y <= gy || u.blowUp) { u.y = Math.max(u.y, gy); u.exploded = true; ctx.explode(u.x, u.y - 1, u.z, 'a police helicopter'); wreckHeli(u); }
+    return;
+  }
+  if (u.y > gy) { u.vy -= 20 * dt; u.y = Math.max(gy - 0.4, u.y + u.vy * dt); u.x += u.vx * dt * 0.5; u.z += u.vz * dt * 0.5; }
+  u.life -= dt; if (u.life <= 0) remove(u.id);
+}
+// blown up (everyone runs this once): a charred shell on fire, the blades and panels thrown about
+let burnt = null;
+function wreckHeli(u) {
+  burnt = burnt || new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 1 });
+  const R = u.mesh.userData.rotor;
+  u.mesh.traverse((m) => { if (m.isMesh) m.material = burnt; });
+  if (R) R.visible = false;
+  u.fire = fx.startFire(u.mesh);
+  fx.wreckDebris(u.x, u.y, u.z, u.vx || 0, u.vz || 0);
 }
 
 export function render(dt, isHost, t, cam = null, farDist = 1e9) {
@@ -630,13 +658,16 @@ export function render(dt, isHost, t, cam = null, farDist = 1e9) {
       if (u.mv && !u.dead) animateCharacter(u.ch, dt, { speed: 0, melee: { n: u.mv.n, k: Math.min(1, u.mv.t / (moveInfo(u.mv.n).dur * 1.35)) }, weapon: 'none' });
       else animateCharacter(u.ch, dt, { speed: u.spd || 0, aim: !u.dead && !(u.inCover && (u.aimT || 0) < 0.5), dead: u.dead, weapon: 'gun', wmodel: u.swat ? 'rifle' : 'pistol', rifle: u.swat, cover: u.inCover && (u.aimT || 0) < 0.5 });
     } else {
+      if (!isHost && u.dead && !u.exploded) { u.w = Math.min(5, (u.w || 0) + dt * 2.4); u.h = (u.spinH ?? u.h) + u.w * dt; u.spinH = u.h; } // spin here, not in 5 Hz steps
       u.mesh.position.set(u.x, u.y, u.z);
       u.mesh.rotation.y = u.h;
-      u.mesh.rotation.z = u.dead ? Math.sin(t * 9) * 0.3 : 0;
-      u.mesh.userData.rotor.rotation.y += dt * 30;
+      u.mesh.rotation.x = u.dead && !u.exploded ? 0.22 : 0;
+      u.mesh.rotation.z = u.exploded ? 0.5 : u.dead ? 0.3 + Math.sin(t * 9) * 0.15 : u.hp < HELI_HP * 0.4 ? Math.sin(t * 3.7) * 0.08 : 0;
+      if (!u.exploded) u.mesh.userData.rotor.rotation.y += dt * (u.dead ? 18 : 30);
       const L = u.mesh.userData.lights;
-      L[0].color.setHex(flash ? 0xff1744 : 0x550000); L[1].color.setHex(flash ? 0x0d1b55 : 0x2979ff);
-      if (u.dead && Math.random() < 0.5) fx.smokePuff(u.x, u.y, u.z);
+      if (!u.exploded) { L[0].color.setHex(flash ? 0xff1744 : 0x550000); L[1].color.setHex(flash ? 0x0d1b55 : 0x2979ff); }
+      if (u.dead && !u.exploded && Math.random() < 0.7) fx.smokePuff(u.x - Math.sin(u.h) * 2, u.y + 0.6, u.z - Math.cos(u.h) * 2, false, 0.9); // a trail of black smoke
+      else if (u.exploded ? Math.random() < 0.25 : u.hp < HELI_HP * 0.4 && Math.random() < 0.3) fx.smokePuff(u.x, u.y + 0.9, u.z, false, 0.6);
     }
   }
 }
