@@ -57,7 +57,10 @@ const flareMat = (map) => new THREE.ShaderMaterial({
     }`,
   fragmentShader: `
     uniform sampler2D map; varying vec2 vUv; varying vec3 vCol; varying float vA;
-    void main() { float a = texture2D(map, vUv).r * vA; if (a < 0.004) discard; gl_FragColor = vec4(vCol * a, a); }`,
+    void main() { float a = texture2D(map, vUv).r * vA; if (a < 0.004) discard; gl_FragColor = vec4(vCol * a, a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
 });
 
 // Wet-road reflections: a soft streak on the ground under a light, stretched toward the camera
@@ -96,6 +99,8 @@ export function makeStreakMesh(count, tint = null) {
         if (a < 0.003) discard;
         gl_FragColor = vec4(vCol * tint * a, a);
         #include <fog_fragment>
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   });
   m.uniforms.wet = wetUniform;

@@ -26,10 +26,12 @@ let w = 0, dpr = 1, band = null, shown = false, on = true;
 const pool = Array.from({ length: MAX }, () => ({ x: 0, z: 0, d: 0, b: null }));
 let count = 0, lastScan = -1e9, dirty = true;
 const wp = { on: false, x: 0, z: 0, text: '', d: -1 };
-let lastH = NaN, lastX = NaN, lastZ = NaN;
+let lastH = NaN, lastX = NaN, lastZ = NaN, lastDraw = 0, gap = 0;
 
 export function initCompass(hud) { hud.append(cv); addEventListener('resize', () => { if (shown) fit(); }); }
 export function setCompassOn(v) { on = !!v; }
+// Low quality redraws it at most every `ms` (a canvas of text and icons each frame adds up on a slow CPU)
+export function setCompassRate(ms) { gap = ms; }
 
 function fit() {
   w = cv.clientWidth; dpr = Math.min(2, devicePixelRatio || 1);
@@ -78,7 +80,8 @@ export function compassFrame(yaw, px, pz, show) {
   if (!show || !w) return;
   const head = Math.atan2(Math.sin(yaw), -Math.cos(yaw)); // bearing from north, clockwise
   if (!dirty && Math.abs(wrap(head - lastH)) < 0.0004 && Math.abs(px - lastX) < 0.3 && Math.abs(pz - lastZ) < 0.3) return;
-  dirty = false; lastH = head; lastX = px; lastZ = pz;
+  const now = performance.now(); if (gap && now - lastDraw < gap) return;
+  lastDraw = now; dirty = false; lastH = head; lastX = px; lastZ = pz;
   draw(head, px, pz);
 }
 

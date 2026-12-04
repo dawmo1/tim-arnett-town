@@ -498,7 +498,7 @@ const freeModes = new Set(['flee', 'cower', 'hostile', 'gone', 'surrender']);
 export function updateWalkers(dt, tSec, nowMs, cam) {
   const focus = ctx.focus(), q = ctx.quality(), hour = sky.hour ?? 12;
   const night = hour < 6 || hour > 21;
-  const want = Math.round((q === 'low' ? 30 : q === 'medium' ? 60 : 80) * (night ? 0.5 : 1));
+  const want = Math.round((q === 'low' ? 24 : q === 'medium' ? 60 : 80) * (night ? 0.5 : 1));
   const R = q === 'low' ? 150 : 190, nearR = q === 'low' ? 45 : 70;
   if (focus) {
     spawnT -= dt;

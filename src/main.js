@@ -44,7 +44,7 @@ import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watch
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, raySphere, fmtDist } from './util.js';
-import { initCompass, setCompassOn, compassMarkers, compassFrame } from './compass.js';
+import { initCompass, setCompassOn, setCompassRate, compassMarkers, compassFrame } from './compass.js';
 import { heliRay, hit as heliHit, SHAPES as HELI, MUL as HELI_MUL, pilotChance } from './heli.js';
 import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops } from './wanted.js';
 import * as cj from './carjack.js';
@@ -147,6 +147,8 @@ scene.fog = new THREE.Fog(0xa8def2, 260, 1100);
           col = mix(col, cc, a);
         }
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   }));
   sky.renderOrder = -1;
@@ -222,6 +224,7 @@ function applyQuality(q) {
   weather.moonShadows = q === 'high';
   setLightQuality(q);
   setOccupantBudget(q === 'low' ? 4 : q === 'medium' ? 10 : 16);
+  setCompassRate(q === 'low' ? 66 : 0);
   scene.userData.sky.material.uniforms.clouds.value = q === 'low' ? 0 : 1;
   // view distance + how much of the city is built in full detail
   camera.far = q === 'low' ? 900 : q === 'medium' ? 1500 : 2200; camera.updateProjectionMatrix();
@@ -2394,7 +2397,7 @@ function updateTraffic(dt, tSec) {
   const fxp = me.veh ? me.veh.x : me.x, fzp = me.veh ? me.veh.z : me.z;
   camera.getWorldDirection(tmpDir);
   const q = activeQuality, night = weather.night > 0.5;
-  const count = Math.round((q === 'low' ? 14 : q === 'medium' ? 30 : 42) * (night ? 0.6 : 1));
+  const count = Math.round((q === 'low' ? 12 : q === 'medium' ? 30 : 42) * (night ? 0.6 : 1));
   const patrols = wanted.stars > 0 ? 0 : Math.round((q === 'low' ? 1 : q === 'medium' ? 2 : 3) * (night ? 1.5 : 1));
   const camV = { x: camera.position.x, z: camera.position.z, fx: tmpDir.x, fz: tmpDir.z }, F = amb.foci(), follow = amb.mirroring();
   F[0].cam = camV;
@@ -3826,7 +3829,9 @@ function frame(now) {
   }
   bloom.strength = 0.25 + weather.night * 0.55;
   sceneMatrices(scene, false);
-  composer.render();
+  // Low (no bloom) draws straight to the screen, tone mapped in each material's shader, instead of into the composer's
+  // buffer and through its clamp and output passes: two full-screen passes fewer for a weak graphics chip
+  if (activeQuality === 'low' && !drunkPass.enabled) renderer.render(scene, camera); else composer.render();
   if (playing && !paused && !document.hidden) { const cpu = (performance.now() - cpu0) / 1000; dynResFrame(rawDt, cpu); watchFps(rawDt, cpu); }
 }
 requestAnimationFrame(frame);
