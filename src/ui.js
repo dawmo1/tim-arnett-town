@@ -23,8 +23,9 @@ for (const n of [el.cashDelta, el.vehName]) n.addEventListener('animationend', (
 // Simple weapon silhouettes (viewBox 0 0 48 24).
 export { ICONS }; // (src/weapon-icons.js)
 
-export function setHealth(hp) {
+export function setHealth(hp, regen = false) {
   el.hpfill.style.width = Math.max(0, hp) + '%';
+  el.hpfill.classList.toggle('regen', !!regen); // a slow glow while it fills back up
   el.hpfill.style.background = hp > 50 ? '#5bb85b' : hp > 25 ? '#d9a63a' : '#d23c30';
 }
 export function flashHurt() { el.hurt.classList.remove('on'); void el.hurt.offsetWidth; el.hurt.classList.add('on'); }

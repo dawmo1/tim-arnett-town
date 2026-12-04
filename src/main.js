@@ -1592,8 +1592,20 @@ function shotBlocked(e) {
   const r = e.g && remotes.get(e.from);
   return !!r && coverSaves(r.x, r.y + 1.4, r.z);
 }
+// Health comes back on its own (Dain, 2026-12-04): REGEN.delay s after the last damage of any kind, REGEN.rate HP a
+// second up to REGEN.cap (100 = all the way). Not while dead, knocked down, underwater out of breath or burning
+// (those hurt you, which restarts the wait anyway). Armor never comes back by itself.
+const REGEN = { delay: 5.5, rate: 5, cap: 100 };
+let sinceHurt = 0;
+function regenHealth(dt) {
+  sinceHurt += dt;
+  const on = playing && !me.dead && !me.ch.rag && sinceHurt > REGEN.delay && me.hp < REGEN.cap && !(me.swim && swim.breath() <= 0);
+  if (on) me.hp = Math.min(REGEN.cap, me.hp + REGEN.rate * dt);
+  me.regen = on;
+}
 function damageMe(dmg, by, bu, imp) {
   if (me.dead || dmg <= 0 || adm.god) return;
+  sinceHurt = 0;
   dmg *= 0.45; // the player is tougher than everyone else (about 2.2x the health, bar still reads 0-100)
   if (me.armor > 0) { const soak = Math.min(me.armor, dmg * 0.7); me.armor -= soak; dmg -= soak; }
   me.hp -= dmg; me.lastBy = by; me.lastByUid = bu || '';
@@ -2666,6 +2678,7 @@ function swimStep(dt, fwd, side) {
 // out of breath underwater: armor doesn't help
 function drownMe(d) {
   if (me.dead || adm.god) return;
+  sinceHurt = 0;
   me.hp -= d; me.lastBy = 'drowning'; me.lastByUid = '';
   if (Math.random() < 0.08) ui.flashHurt();
   if (me.hp <= 0) die();
@@ -3444,7 +3457,7 @@ function updateHud(dt, t) {
   uiT -= dt;
   if (uiT <= 0) {
     uiT = 0.2;
-    ui.setHealth(me.hp);
+    ui.setHealth(me.hp, me.regen);
     ui.setCash(eco.cash);
     ui.setArmor(me.armor);
     ui.setBreath((me.swim && swim.under() && !me.dead) || swim.breath() < 1 ? swim.breath() : null); // underwater: the breath meter takes the armor bar
@@ -3598,6 +3611,7 @@ function update(dt, t) {
   poseForMinigame();
   updatePlayer(dt);
   updateDrunk(dt);
+  regenHealth(dt);
   if (drunk.lvl >= 1 && !me.veh && !me.dead && !me.enter && !me.move && !me.rag && !shopOpen) passOut();
   updateRemotes(dt);
   updateWalkers(dt, tSec, nowMs, camView());
