@@ -15,6 +15,32 @@ import { hitByCar } from './breakables.js';
 import { moveInfo, MOVE_NAMES } from './combat.js';
 
 export const cops = new Map();
+// ---------- tuning: everything about how hard the police are, by wanted level (index = stars, 0-5) ----------
+export const COPS = {
+  cars: [0, 1, 2, 2, 3, 4], // patrol cars on the call (before 2026-12-04: 2, 2, 3, 4, 6)
+  delay: [0, 12000, 9000, 6500, 4500, 3000], // ms from the report until the first unit rolls (was 6000 ... 1500)
+  gap: [0, 14, 11, 8, 5, 3.5], // s between further units (was 10, 7, 4, 2.5, 1.5)
+  officers: [0, 2, 2, 4, 6, 8], // most officers on foot at once, per suspect
+  shooters: [0, 0, 1, 2, 3, 4], // most units firing at one suspect at once (the rest hold fire)
+  aim: [0, 99, 2.6, 2.2, 1.9, 1.6], // s lined up on you before the first shot (was 1.3-1.6)
+  cdMul: [1, 1, 1.6, 1.45, 1.3, 1.15], // × the time between shots
+  acc: [0, 0, 0.06, 0.075, 0.09, 0.1], // an officer's hit chance up close (SWAT +0.04; was 0.16-0.24)
+  carAcc: [0, 0, 0.04, 0.05, 0.065, 0.08], // from a car (was 0.085-0.185)
+  heliAcc: [0, 0, 0, 0, 0.06, 0.07], // from the helicopter (was 0.09)
+  dmg: [0, 0, 4, 4.5, 5, 6], // per hit, + up to 2 (was 6-10)
+  carFire: [false, false, false, true, true, true], // fire from a moving car (1-2 stars: only once stopped)
+  roadblock: [0, 0, 0, 0, 40, 28], // s between roadblocks (0 = none; was every 25 s from 3 stars, 15 at 5)
+  swat: [0, 0, 0, 0, 1, 2], // SWAT vans
+  heli: [false, false, false, false, true, true],
+  lose: [0, 8, 10, 13, 16, 20], // s out of sight (away from the last known spot) until they give up (was 15-35)
+};
+// Where a new unit may come into the world: no player within NEAR m, and every player either SPAWN_FAR m off or with
+// a building / hill in the way from beyond SPAWN_MIN m. A unit that's done (chase over, roadblock or wreck timed out)
+// goes once every player is GONE_FAR m off or can't see it.
+const SPAWN_MIN = 250, SPAWN_FAR = 400, GONE_FAR = 350;
+// Safety nets (the host's whole roster; the area is around each wanted player): new units wait while these are full,
+// and anything over HARD_CAP is cleared out, least important first, seen or not.
+export const MAX_UNITS = 36, AREA_CAP = 16, AREA_R = 250, HARD_CAP = 48;
 // ids start at a random offset: several group hosts run cops at once and hit/bump events name units by id
 let scene, ctx, nextId = Math.floor(Math.random() * 1e6), spawnT = 0, syncT = 0;
 const rbTimer = {}, since = {};
@@ -29,6 +55,7 @@ export const isDown = (u) => (u.kind === 4 ? true : u.kind < 2 ? u.v.exploded ||
 
 // ---------- creation ----------
 function spawnCar(id, x, z, h, kind, target, existing = null) {
+  if (cops.has(id)) remove(id);
   const swat = id[0] === 's';
   const v = existing || makeVehicle(id, swat ? V.VAN : POLICE, swat ? 0x15171b : 0xffffff, { x, z, h });
   if (swat) { v.T = { ...v.T, siren: true, hp: 320 }; v.hp = 320; v.sirenOn = true; }
@@ -41,6 +68,7 @@ function spawnCar(id, x, z, h, kind, target, existing = null) {
 }
 let flankN = 0;
 function spawnOfficer(id, x, z, h, target, car) {
+  if (cops.has(id)) remove(id);
   const swat = id[0] === 'w';
   const ch = makeCharacter(null, { role: swat ? 'swat' : 'police' });
   scene.add(ch.g);
@@ -51,6 +79,7 @@ function spawnOfficer(id, x, z, h, target, car) {
 // a spike strip laid across the road ahead of a roadblock
 let spikeMat = null;
 function spawnSpike(id, x, z, h, target) {
+  if (cops.has(id)) remove(id);
   spikeMat = spikeMat || new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.5, metalness: 0.7 });
   const g = new THREE.Group(), w = 7;
   const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.35), spikeMat); bar.position.y = 0.03; g.add(bar);
@@ -89,6 +118,7 @@ function heliMesh() {
   return g;
 }
 function spawnHeli(id, x, y, z, target) {
+  if (cops.has(id)) remove(id);
   const mesh = heliMesh();
   scene.add(mesh);
   const u = { id, kind: 3, mesh, x, y, z, h: 0, vy: 0, vx: 0, vz: 0, w: 0, hp: HELI_HP, target, cd: 2, seq: 0, shot: [0, 0, 0], dead: false, deadAt: 0, life: 25, exploded: false, noTarget: 0 };
@@ -138,23 +168,34 @@ export function stations() {
   }
   return ST || [];
 }
-// Response by stars: units on the call, the radio delay before the first one rolls, then seconds between units.
-const WANT = [0, 2, 2, 3, 4, 6], DELAY = [0, 6000, 4500, 3000, 2000, 1500], GAP = [0, 10, 7, 4, 2.5, 1.5];
+// Response by stars: COPS.cars units on the call, the radio delay (COPS.delay) before the first one rolls, then
+// COPS.gap seconds between units.
 const nextAt = {}, adoptAt = {}, bustCd = {};
 // Is suspect uid's response short of units right now? A patrol car already out on the streets nearby can take the
 // call (main.js adopts it), sooner than a station could, but only one every few seconds. Host only.
 export function wantsUnit(uid) {
   const p = P.find((q) => q.uid === uid), now = ctx.now();
   if (!p || !p.alive || p.stars <= 0 || since[uid] === undefined) return false;
-  if (now - since[uid] < DELAY[p.stars] * 0.4 || now < (adoptAt[uid] || 0)) return false;
+  if (now - since[uid] < COPS.delay[p.stars] * 0.6 || now < (adoptAt[uid] || 0) || !room(p.x, p.z)) return false;
   let have = 0; for (const u of cops.values()) if (u.target === uid && u.kind === 0 && !isDown(u)) have++;
-  if (have >= WANT[p.stars]) return false;
+  if (have >= COPS.cars[p.stars]) return false;
   adoptAt[uid] = now + 3000;
   return true;
 }
 const byDist = (x, z) => stations().map((s) => [Math.hypot(s.x - x, s.z - z), s]).sort((a, b) => a[0] - b[0]);
-// nobody can see (x, z): every player is far off or has a building in the way
-const unseen = (x, z, r) => P.every((o) => Math.hypot(o.x - x, o.z - z) > r && !W.lineOfSight(o.x, (o.y || 0) + 1.6, o.z, x, W.groundHeight(x, z) + 1.2, z));
+// nobody can see (x, z): every player is over GONE_FAR m off, or over r m off with a building or hill in the way.
+// (Without the far limit, open ground, the river and unloaded streets counted as "in sight" at any distance, so
+// roadblocks, wrecks and cars heading home were never cleared and piled up through a long chase.)
+const unseen = (x, z, r) => P.every((o) => { const d = Math.hypot(o.x - x, o.z - z); return d > Math.max(r, GONE_FAR) || (d > r && !W.lineOfSight(o.x, (o.y || 0) + 1.6, o.z, x, W.groundHeight(x, z) + 1.2, z)); });
+// a spot a new unit may appear on: nobody near, and out of everyone's sight (or a speck in the distance)
+const hiddenSpawn = (x, z) => P.every((o) => { const d = Math.hypot(o.x - x, o.z - z); return d > SPAWN_FAR || (d > SPAWN_MIN && !W.lineOfSight(o.x, (o.y || 0) + 1.6, o.z, x, W.groundHeight(x, z) + 1.2, z)); });
+const active = (u) => u.kind !== 4 && !u.parked && !isDown(u);
+// room for one more unit on the call near (x, z)?
+function room(x, z) {
+  let all = 0, near = 0;
+  for (const u of cops.values()) { if (!active(u)) continue; all++; const q = posOf(u); if (Math.hypot(q.x - x, q.z - z) < AREA_R) near++; }
+  return all < MAX_UNITS && near < AREA_CAP;
+}
 // three spots on the curb in front of the station, nose to tail
 function lotOf(s) {
   if (s.lot) return s.lot;
@@ -172,7 +213,7 @@ function stockStations() {
     lotOf(s).forEach((q, k) => {
       // (a cruiser that just took the call may still be pulling out of this spot)
       // (a cruiser a player broke into leaves its spot empty until everyone has left the area: s.gone)
-      if (s.gone?.has(k) || [...cops.values()].some((u) => (u.parked === s && u.slot === k) || (u.kind < 2 && Math.hypot(u.v.x - q.x, u.v.z - q.z) < 6)) || !unseen(q.x, q.z, 90)) return;
+      if (s.gone?.has(k) || cops.size >= MAX_UNITS || [...cops.values()].some((u) => (u.parked === s && u.slot === k) || (u.kind < 2 && Math.hypot(u.v.x - q.x, u.v.z - q.z) < 6)) || !unseen(q.x, q.z, 150)) return;
       const u = spawnCar('c' + nextId++, q.x, q.z, q.h, 0, null); u.parked = s; u.slot = k;
     });
   }
@@ -181,6 +222,7 @@ function stockStations() {
 // else a fresh car pulling out of that station. Response time is the drive over.
 const FAR_STATION = 900; // beyond this the unit is already on its way when it comes into the world (see below)
 function dispatch(pre, p, cx, cz) {
+  if (!room(cx, cz)) return null;
   const all = byDist(cx, cz), near = all.filter(([d]) => d < FAR_STATION);
   const laneFree = (q) => ![...cops.values()].some((o) => o.kind < 2 && Math.hypot(o.v.x - q.x, o.v.z - q.z) < 8);
   let busy = false;
@@ -190,9 +232,9 @@ function dispatch(pre, p, cx, cz) {
     const lot = [...cops.values()].filter((o) => o.parked === s && !isDown(o));
     const u = pre === 'c' && lot.find((o) => !lot.some((b) => { if (b === o) return false; const dx = b.v.x - o.v.x, dz = b.v.z - o.v.z, al = dx * Math.sin(o.v.h) + dz * Math.cos(o.v.h); return al > 0 && al < 10 && Math.abs(dx * Math.cos(o.v.h) - dz * Math.sin(o.v.h)) < 3; }));
     if (u) { u.parked = null; u.target = p.uid; u.aimT = 0; return u; }
-    const q = W.roadNear(s.x, s.z, cx, cz);
-    busy ||= !!q;
-    if (q && !P.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 45) && laneFree(q)) { const c = spawnCar(pre + nextId++, q.x, q.z, q.h, 0, p.uid); c.aimT = 0; c.from = s.name; return c; }
+    const q = W.roadNear(s.x, s.z, cx, cz), hid = q && hiddenSpawn(q.x, q.z);
+    busy ||= !!hid; // (a station in sight of a player sends nobody out of its door: the unit comes from further off)
+    if (hid && laneFree(q)) { const c = spawnCar(pre + nextId++, q.x, q.z, q.h, 0, p.uid); c.aimT = 0; c.from = s.name; return c; }
   }
   if (busy) return null; // the station's driveway is busy (or you're stood in it): try again in a second
   // The nearest station is far off (or its street isn't loaded): the unit set off from there a while ago and is
@@ -209,7 +251,7 @@ function dispatch(pre, p, cx, cz) {
         run += Math.hypot(x1 - x0, z1 - z0);
         if (run < 420) continue;
         if (run > 900) break;
-        if (Math.hypot(x0 - cx, z0 - cz) < 300 || !unseen(x0, z0, 220)) continue;
+        if (Math.hypot(x0 - cx, z0 - cz) < 300 || !hiddenSpawn(x0, z0)) continue;
         const q = { x: x0, z: z0, h: Math.atan2(x1 - x0, z1 - z0) };
         if (!laneFree(q)) continue;
         const c = spawnCar(pre + nextId++, q.x, q.z, q.h, 0, p.uid); c.aimT = 0; c.from = st.name; return c;
@@ -218,7 +260,7 @@ function dispatch(pre, p, cx, cz) {
   }
   // no route yet (roads still loading): a road 380-480 m off that nobody can see
   const q = W.roadSpot(cx, cz, 380, 480);
-  if (!q || !unseen(q.x, q.z, 220) || !laneFree(q)) return null;
+  if (!q || !hiddenSpawn(q.x, q.z) || !laneFree(q)) return null;
   const c = spawnCar(pre + nextId++, q.x, q.z, q.h, 0, p.uid); c.aimT = 0; return c;
 }
 function shoot(u, from, p, acc, dmg) {
@@ -227,6 +269,37 @@ function shoot(u, from, p, acc, dmg) {
   u.shot = [p.x + (hit ? 0 : (Math.random() - 0.5) * 5), (p.y || 0) + (p.inVeh ? 1 : 1.2), p.z + (hit ? 0 : (Math.random() - 0.5) * 5)];
   ctx.copShot(from, u.shot);
   if (hit) ctx.damagePlayer(p.uid, dmg, 'the police', from); // (from: cover between you and them can stop it)
+}
+
+// officers on foot (alive) after suspect uid
+const officersOn = (uid) => { let n = 0; for (const u of cops.values()) if (u.kind === 2 && !u.dead && u.target === uid) n++; return n; };
+// At most COPS.shooters units fire at one suspect at a time: whoever fired in the last 4 s keeps their turn.
+const shotBy = {};
+function mayShoot(u, p, now) {
+  const m = (shotBy[p.uid] ||= new Map());
+  for (const [id, t] of m) if (now - t > 4000 || !cops.has(id)) m.delete(id);
+  if (!m.has(u.id) && m.size >= COPS.shooters[p.stars]) { u.cd = 0.5; return false; }
+  m.set(u.id, now);
+  return true;
+}
+// Safety net: over HARD_CAP units (or AREA_CAP + 8 round one suspect), the least needed go first (spikes, wrecks and
+// the dead, units with no suspect, roadblocks, then whoever is furthest from everyone), out of sight or not.
+function trim(players) {
+  const score = (u) => {
+    const q = posOf(u), d = players.length ? Math.min(...players.map((o) => Math.hypot(o.x - q.x, o.z - q.z))) : 1e4;
+    return (u.kind === 4 ? 4e6 : 0) + (isDown(u) ? 3e6 : 0) + (u.parked ? 2.5e6 : 0) + (!u.target ? 2e6 : 0) + (u.kind === 1 || u.stray ? 1e6 : 0) + d;
+  };
+  if (cops.size > HARD_CAP) {
+    const list = [...cops.values()].sort((a, b) => score(b) - score(a));
+    for (const u of list.slice(0, cops.size - HARD_CAP)) remove(u.id);
+  }
+  for (const p of players) {
+    if (p.stars <= 0) continue;
+    const near = [...cops.values()].filter((u) => u.kind !== 4 && Math.hypot(posOf(u).x - p.x, posOf(u).z - p.z) < AREA_R);
+    if (near.length <= AREA_CAP + 8) continue;
+    near.sort((a, b) => score(b) - score(a));
+    for (const u of near.slice(0, near.length - AREA_CAP - 8)) remove(u.id);
+  }
 }
 
 // ---------- host simulation ----------
@@ -242,8 +315,8 @@ export function hostUpdate(dt, players) {
     for (const p of players) {
       if (!p.alive || p.stars <= 0) { delete since[p.uid]; delete nextAt[p.uid]; continue; }
       since[p.uid] ??= now;
-      // 1-2 stars: a couple of cruisers; 3: + roadblocks; 4: + SWAT van and helicopter; 5: everything, more of it
-      const want = WANT[p.stars];
+      // 1-3 stars: a few cruisers; 4: + roadblocks, a SWAT van and the helicopter; 5: everything, more of it (COPS)
+      const want = COPS.cars[p.stars];
       let have = 0, heli = false, swat = 0;
       for (const u of cops.values()) {
         if (u.target !== p.uid) continue;
@@ -253,25 +326,29 @@ export function hostUpdate(dt, players) {
       const cx = p.search ? p.lkx : p.x, cz = p.search ? p.lkz : p.z;
       // the radio takes a moment, then units roll out of the station one after another (more, faster, at more stars);
       // patrol cars already on the streets nearby take the call first (wantsUnit, main.js)
-      if (have < want && now - since[p.uid] > DELAY[p.stars] && now >= (nextAt[p.uid] || 0) && dispatch('c', p, cx, cz)) nextAt[p.uid] = now + GAP[p.stars] * 1000;
-      if (p.stars >= 4 && !heli && now - (heliDown[p.uid] ?? -1e9) > HELI_GAP) {
-        // lifts off the nearest station's roof and flies over (speed-capped in heliStep), or comes in high from out of sight
-        const st = byDist(cx, cz)[0], a = Math.random() * Math.PI * 2, home = st && st[0] < 3000;
-        const hx = home ? st[1].x : cx + Math.cos(a) * 600, hz = home ? st[1].z : cz + Math.sin(a) * 600;
+      const since_ = now - since[p.uid];
+      if (have < want && since_ > COPS.delay[p.stars] && now >= (nextAt[p.uid] || 0) && dispatch('c', p, cx, cz)) nextAt[p.uid] = now + COPS.gap[p.stars] * 1000;
+      if (COPS.heli[p.stars] && !heli && since_ > COPS.delay[p.stars] && now - (heliDown[p.uid] ?? -1e9) > HELI_GAP && room(cx, cz)) {
+        // lifts off the nearest station's roof and flies over (speed-capped in heliStep), or comes in high from out of
+        // sight; never from a roof in view of a player
+        const st = byDist(cx, cz)[0], a = Math.random() * Math.PI * 2, home = st && st[0] < 3000 && st[0] > SPAWN_MIN && hiddenSpawn(st[1].x, st[1].z);
+        const hx = home ? st[1].x : cx + Math.cos(a) * 700, hz = home ? st[1].z : cz + Math.sin(a) * 700;
         spawnHeli('h' + nextId++, hx, W.groundHeight(hx, hz) + (home ? 25 : 80), hz, p.uid);
         ctx.announce?.(p.uid, 'POLICE HELICOPTER INBOUND');
       }
-      if (p.stars >= 4 && swat < (p.stars >= 5 ? 2 : 1) && dispatch('s', p, cx, cz)) ctx.announce?.(p.uid, 'SWAT INBOUND');
-      if (p.stars >= 3) {
-        rbTimer[p.uid] = (rbTimer[p.uid] ?? 3) - 1;
-        if (rbTimer[p.uid] <= 0) {
-          rbTimer[p.uid] = p.stars >= 5 ? 15 : 25;
-          // set up out of the suspect's sight if a closer spot allows it, else far enough to be a speck
+      if (swat < COPS.swat[p.stars] && since_ > COPS.delay[p.stars] && dispatch('s', p, cx, cz)) ctx.announce?.(p.uid, 'SWAT INBOUND');
+      if (COPS.roadblock[p.stars]) {
+        rbTimer[p.uid] = (rbTimer[p.uid] ?? 8) - 1;
+        // one roadblock at a time per suspect
+        if (rbTimer[p.uid] <= 0 && ![...cops.values()].some((u) => u.kind === 1 && u.target === p.uid && !isDown(u)) && room(p.x, p.z)) {
+          rbTimer[p.uid] = COPS.roadblock[p.stars];
+          // set up out of the suspect's sight (behind buildings, round a bend), or far enough off to be a speck
           const sp = Math.hypot(p.vx, p.vz) || 1;
           let q = null;
-          for (const ahead of [150, 220]) {
+          for (const ahead of [260, 330, 420]) {
             q = W.nearestEdge(p.x + (p.vx / sp) * ahead, p.z + (p.vz / sp) * ahead, 60, (e) => e.cls !== 'service' && !e.bridge);
-            if (q && (ahead === 220 || unseen(q.x, q.z, 0))) break;
+            if (q && hiddenSpawn(q.x, q.z)) break;
+            q = null;
           }
           if (q) {
             for (const dd of [-1, 1]) { const o = dd * q.e.width / 4; spawnCar('r' + nextId++, q.x - Math.cos(q.h) * o, q.z + Math.sin(q.h) * o, q.h + Math.PI / 2, 1, p.uid); }
@@ -296,6 +373,7 @@ export function hostUpdate(dt, players) {
     }
     return { ...p, x: u.sweep.x, z: u.sweep.z, sweeping: true };
   };
+  if (tick) trim(players);
   for (const u of [...cops.values()]) {
     if (u.kind === 4) { u.life -= dt; if (u.life <= 0) remove(u.id); continue; }
     if (u.kind === 2) { officerStep(u, dt, now, findTarget(u)); continue; }
@@ -303,13 +381,15 @@ export function hostUpdate(dt, players) {
     const v = u.v;
     if (v.exploded) { u.life = Math.min(u.life, 6) - dt; if (u.life <= 0) remove(u.id); continue; }
     if (v.hp <= 0) {
-      // wrecked: engine dead. Only catches fire if you keep wrecking it.
+      // wrecked: engine dead. Only catches fire if you keep wrecking it. Towed away once nobody's looking.
       if (!v.burnAt && v.hp <= -v.T.hp * 0.4) v.burnAt = now;
       stepVehicle(v, { handbrake: true }, dt);
+      u.wreckT = (u.wreckT || 0) + dt;
+      if (!v.burnAt && tick && u.wreckT > 45 && unseen(v.x, v.z, 80)) { remove(u.id); continue; }
       if (v.burnAt && now - v.burnAt > 12000) { v.exploded = true; ctx.explode(v.x, v.y, v.z, 'a police car'); }
       continue;
     }
-    if (u.kind === 1) { u.life -= dt; if (u.life <= 0 && tick && unseen(v.x, v.z, 120)) remove(u.id); continue; }
+    if (u.kind === 1) { u.life -= dt; if (u.life <= 0 && tick && unseen(v.x, v.z, 120)) remove(u.id); continue; } // (unseen: see above)
     if (u.parked) { stepVehicle(v, { handbrake: true }, dt); continue; } // empty, waiting at the station
     let p = findTarget(u);
     u.deployCd -= dt;
@@ -320,7 +400,11 @@ export function hostUpdate(dt, players) {
       if (u.recall) {
         u.waitT += dt;
         u.deployed = u.deployed.filter((id) => cops.has(id) && !cops.get(id).dead);
-        if (!u.deployed.length || u.waitT > 8) { u.deployed = []; u.recall = false; u.waitT = 0; u.deployCd = 5; }
+        if (!u.deployed.length || u.waitT > 8) {
+          // anyone who didn't make it back in time is left on foot (a stray): they go once nobody can see them
+          for (const id of u.deployed) { const o = cops.get(id); if (o) { o.car = ''; o.stray = true; } }
+          u.deployed = []; u.recall = false; u.waitT = 0; u.deployCd = 5;
+        }
       }
       continue;
     }
@@ -334,10 +418,11 @@ export function hostUpdate(dt, players) {
     } else u.noTarget = 0;
     const dx = p.x - v.x, dz = p.z - v.z, dist = Math.hypot(dx, dz);
     // suspect on foot (or sitting in a stopped car at 2+ stars) and we're close: stop, get out, take cover, return fire
-    if ((!p.inVeh || (p.stars >= 2 && (p.speed || 0) < 3 && !p.home)) && dist < 18 && Math.abs(v.speed) < 3 && u.deployCd <= 0 && (!p.sweeping || dist < 12)) {
+    if ((!p.inVeh || (p.stars >= 2 && (p.speed || 0) < 3 && !p.home)) && dist < 18 && Math.abs(v.speed) < 3 && u.deployCd <= 0 && (!p.sweeping || dist < 12) && officersOn(p.uid) < COPS.officers[p.stars]) {
       const lx = Math.cos(v.h), lz = -Math.sin(v.h);
       const swat = u.id[0] === 's';
       for (const side of swat ? [1, -1, 1, -1] : [1, -1]) {
+        if (officersOn(p.uid) >= COPS.officers[p.stars]) break;
         const back = u.deployed.length >= 2 ? -2.2 : 0;
         const o = spawnOfficer((swat ? 'w' : 'o') + nextId++, v.x + lx * side * 1.8 - Math.sin(v.h) * back, v.z + lz * side * 1.8 - Math.cos(v.h) * back, v.h, p.uid, u.id);
         u.deployed.push(o.id);
@@ -387,14 +472,15 @@ export function hostUpdate(dt, players) {
     u.cd -= dt;
     const side = Math.abs(angDiff(v.h, Math.atan2(dx, dz)));
     // at 1 star they want you in cuffs, not dead: nobody fires
-    const canShoot = p.stars >= 2 && !p.sweeping && !p.home && dist < 30 && (side > 0.9 || Math.abs(v.speed) < 3) && W.lineOfSight(v.x, v.y + 1.4, v.z, p.x, (p.y || 0) + 1.2, p.z);
+    // (1-2 stars: only from a stopped car)
+    const canShoot = p.stars >= 2 && !p.sweeping && !p.home && dist < 30 && (COPS.carFire[p.stars] ? side > 0.9 || Math.abs(v.speed) < 3 : Math.abs(v.speed) < 1) && W.lineOfSight(v.x, v.y + 1.4, v.z, p.x, (p.y || 0) + 1.2, p.z);
     u.aimT = canShoot ? (u.aimT || 0) + dt : 0; // they need a moment to line up a shot
-    if (u.cd <= 0 && canShoot && u.aimT > 1.6) {
-      u.cd = 2.1 - p.stars * 0.12;
-      let acc = (0.06 + p.stars * 0.025) * clamp(1.3 - dist / 30, 0.5, 1);
+    if (u.cd <= 0 && canShoot && u.aimT > COPS.aim[p.stars] + 0.3 && mayShoot(u, p, now)) {
+      u.cd = (2.1 - p.stars * 0.12) * COPS.cdMul[p.stars];
+      let acc = COPS.carAcc[p.stars] * clamp(1.3 - dist / 30, 0.5, 1);
       if (p.speed > 10) acc *= 0.5;
       if (Math.abs(v.speed) > 5) acc *= 0.6;
-      shoot(u, { x: v.x, y: v.y + 1.5, z: v.z }, p, acc, 6 + Math.random() * 3);
+      shoot(u, { x: v.x, y: v.y + 1.5, z: v.z }, p, acc, COPS.dmg[p.stars] + Math.random() * 2);
     }
   }
 
@@ -405,7 +491,7 @@ export function hostUpdate(dt, players) {
     for (const u of cops.values()) {
       const P = posOf(u), y = u.kind < 2 ? u.v.y : u.y;
       const dead = u.kind < 2 ? (u.v.exploded ? 1 : 0) : u.exploded ? 2 : u.dead ? 1 : 0; // (a helicopter: 1 going down, 2 blown up)
-      obj[u.id] = [r1(P.x), r1(P.z), r2(P.h), Math.round(u.kind < 2 ? u.v.hp : u.hp), u.seq, r1(u.shot[0]), r1(u.shot[1]), r1(u.shot[2]), u.kind, dead, u.target || '', (u.kind < 2 ? u.v.burnAt : 0) || 0, r1(y || 0), r1(u.spd || 0), u.parked ? 1 : 0, u.mv ? MOVE_NAMES.indexOf(u.mv.n) + 1 : 0, u.mvSeq || 0];
+      obj[u.id] = [r1(P.x), r1(P.z), r2(P.h), Math.round(u.kind < 2 ? u.v.hp : u.hp), u.seq, r1(u.shot[0]), r1(u.shot[1]), r1(u.shot[2]), u.kind, dead, u.target || '', (u.kind < 2 ? u.v.burnAt : 0) || 0, r1(y || 0), r1(u.spd || 0), u.parked ? 1 : 0, u.mv ? MOVE_NAMES.indexOf(u.mv.n) + 1 : 0, u.mvSeq || 0, u.kind === 2 ? u.car || '' : 0];
     }
     ctx.sync(obj);
   }
@@ -414,6 +500,7 @@ const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100
 
 function officerStep(u, dt, now, p) {
   if (u.dead) { if (u.agent) { nav.removeAgent(u.agent); u.agent = null; } if (now - u.deadAt > 15000) remove(u.id); return; }
+  if (u.stray && (u.strayT = (u.strayT || 0) + dt) > 1) { u.strayT = 0; if (!p || Math.hypot(p.x - u.x, p.z - u.z) > 25) { if (unseen(u.x, u.z, 40)) { remove(u.id); return; } } }
   const car = cops.get(u.car);
   const goCar = car && car.kind === 0 && car.recall && !isDown(car);
   let tx, tz;
@@ -508,13 +595,13 @@ function officerStep(u, dt, now, p) {
   u.cd -= dt;
   const canShoot = !goCar && p && !arrest && !p.sweeping && tdist < 32 && W.lineOfSight(u.x, u.y + 1.4, u.z, p.x, (p.y || 0) + 1.2, p.z);
   u.aimT = canShoot ? (u.aimT || 0) + dt : 0;
-  if (canShoot && u.cd <= 0 && u.aimT > 1.3) {
-    u.cd = 1.5 + Math.random() * 1;
-    let acc = ((u.swat ? 0.17 : 0.11) + p.stars * 0.025) * clamp(1.25 - tdist / 36, 0.45, 1); // worse the further off
+  if (canShoot && u.cd <= 0 && u.aimT > COPS.aim[p.stars] && mayShoot(u, p, now)) {
+    u.cd = (1.5 + Math.random() * 1) * COPS.cdMul[p.stars];
+    let acc = (COPS.acc[p.stars] + (u.swat ? 0.04 : 0)) * clamp(1.25 - tdist / 36, 0.45, 1); // worse the further off
     if (u.inCover) acc *= 0.85;
     if (p.inVeh) acc *= 0.6;
     if (p.speed > 6) acc *= 0.6;
-    shoot(u, { x: u.x, y: u.y + 1.4, z: u.z }, p, acc, 7 + Math.random() * 3);
+    shoot(u, { x: u.x, y: u.y + 1.4, z: u.z }, p, acc, COPS.dmg[p.stars] + Math.random() * 2);
   }
 }
 
@@ -536,19 +623,25 @@ function heliStep(u, dt, now, p) {
   u.cd -= dt;
   const canShoot = !p.sweeping && W.lineOfSight(u.x, u.y - 1.5, u.z, p.x, (p.y || 0) + 1.2, p.z);
   u.aimT = canShoot ? (u.aimT || 0) + dt : 0;
-  if (u.cd <= 0 && canShoot && u.aimT > 1.5) {
-    u.cd = 1.4;
-    shoot(u, { x: u.x, y: u.y - 1.2, z: u.z }, p, p.inVeh ? 0.05 : 0.09, 7);
+  if (u.cd <= 0 && canShoot && u.aimT > COPS.aim[p.stars] && mayShoot(u, p, now)) {
+    u.cd = 1.4 * COPS.cdMul[p.stars];
+    shoot(u, { x: u.x, y: u.y - 1.2, z: u.z }, p, COPS.heliAcc[p.stars] * (p.inVeh ? 0.6 : 1), COPS.dmg[p.stars] + Math.random() * 2);
   }
 }
 
 // ---------- everyone else: mirror the host ----------
+// (if this client becomes the host later, it carries on with these units as they are: the officers' cars come along
+// in a[17], so a car whose officers are out doesn't send out a second pair, and nobody is created next to anyone)
 export function applyRemote(obj) {
+  if (!obj || typeof obj !== 'object') obj = {};
   for (const id of [...cops.keys()]) if (!obj[id]) remove(id);
+  let made = 0;
   for (const [id, a] of Object.entries(obj)) {
+    if (!Array.isArray(a)) continue;
     const kind = a[8];
     let u = cops.get(id);
     if (!u) {
+      if (cops.size >= HARD_CAP + 12 || made++ > 60) continue; // a runaway host (an old version): don't build hundreds
       if (kind < 2) u = spawnCar(id, a[0], a[1], a[2], kind, a[10]);
       else if (kind === 2) u = spawnOfficer(id, a[0], a[1], a[2], a[10], '');
       else if (kind === 4) u = spawnSpike(id, a[0], a[1], a[2], a[10]);
@@ -564,6 +657,7 @@ export function applyRemote(obj) {
     } else {
       u.tgt = { x: a[0], z: a[1], h: a[2], y: a[12] };
       u.hp = a[3]; u.spd = a[13];
+      if (kind === 2) u.car = typeof a[17] === 'string' ? a[17] : '';
       if (a[15] && a[16] !== u.mvSeq) { u.mvSeq = a[16]; u.mv = { n: MOVE_NAMES[a[15] - 1], t: 0, done: true }; } // (swings: host side; this just shows it)
       if (a[9] && !u.dead) { u.dead = true; u.deadAt = ctx.now(); if (kind === 2) fx.bloodPool(a[0], a[1], 1.4); }
       if (kind === 3 && a[9] === 2 && !u.exploded) { u.exploded = true; wreckHeli(u); }
@@ -574,6 +668,8 @@ export function applyRemote(obj) {
       ctx.copShot({ x: P.x, y: kind === 3 ? (u.y || 20) - 1.2 : (P.y || 0) + 1.45, z: P.z }, u.shot);
     }
   }
+  for (const u of cops.values()) if (u.kind === 0) u.deployed = [];
+  for (const u of cops.values()) if (u.kind === 2 && !u.dead && u.car) { const c = cops.get(u.car); if (c && c.kind === 0) c.deployed.push(u.id); }
 }
 
 // Returns true if this hit killed the unit. pilot: a helicopter's pilot was shot (it goes down whatever its health).

@@ -132,7 +132,7 @@ export function updateWanted(dt, me) {
   // the clock only really runs once you're clear of where they last had you; hanging round there it barely moves
   const away = Math.hypot(me.x - wanted.lk.x, me.z - wanted.lk.z) > SEARCH_R[wanted.stars];
   if (!me.pinned) wanted.searchT += dt * (away ? 1 : 0.35) * (me.hiding ? 2.5 : 1); // inside a shop or a parking ramp they lose you much faster
-  if (wanted.searchT > 10 + wanted.stars * 5) { resetWanted(); return 'lost'; }
+  if (wanted.searchT > police.COPS.lose[wanted.stars]) { resetWanted(); return 'lost'; } // (tuning: police.js COPS)
   return null;
 }
 

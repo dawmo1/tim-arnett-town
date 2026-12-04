@@ -322,7 +322,8 @@ export async function clearChat() {
 const LINK = 1200, UNLINK = 1600; // hysteresis so a group doesn't flap (and drop its cops) right at the edge
 let linked = new Set();
 net.group = linked;
-export function hostUid() {
+// notMe: who would host if we weren't here (a player back from another tab mirrors them for a moment first)
+export function hostUid(notMe = false) {
   const play = [];
   for (const uid in net.players) { const p = net.players[uid]; if (p && Array.isArray(p.s)) play.push(uid); }
   const mine = net.players[net.uid], group = new Set();
@@ -343,6 +344,7 @@ export function hostUid() {
   for (const uid of group) {
     const p = net.players[uid];
     if (uid !== net.uid && p.s[23] === 1 && group.size > 1) continue;
+    if (notMe && uid === net.uid) continue;
     const j = typeof p.j === 'number' ? p.j : Infinity;
     if (j < bj || (j === bj && (best === null || uid < best))) { bj = j; best = uid; }
   }

@@ -351,7 +351,7 @@ const me = {
   armor: 0, owned: new Set(WEAPONS.keys()), ammo: startAmmo(), reloadT: 0, aimT: 0, lockOn: null,
 };
 let aiming = false;
-let playing = false, isHost = true, shake = 0, lastAttack = -1e9;
+let playing = false, isHost = true, shake = 0, lastAttack = -1e9, hostHold = 0;
 let myAct = null; // the player's current action pose { n, k, side } (src/anim.js), also sent to other players
 let wheelOpen = false, wheelSel = 0, wheelX = 0, wheelY = 0;
 
@@ -1059,7 +1059,9 @@ function onHidden() {
   fx.suspendAudio(true);
   keys.clear(); mouseDown = false; // the key-up events go to the other tab
   const s = awayState(); if (s) sendState(s);
-  if (isHost) { setCops(null); isHost = false; hostT = 0; } // the group picks another host while we're gone
+  // the group picks another host while we're gone. Our last cops snapshot stays up: the next host was mirroring it and
+  // carries on with those units (writing null here made them vanish and a fresh set spawn).
+  if (isHost) { isHost = false; hostT = 0; }
   clearInterval(awayTimer);
   awayTimer = setInterval(() => { if (!document.hidden) return; ensurePresence(); const a = awayState(); if (a) sendState(a); }, 5000);
 }
@@ -1068,6 +1070,7 @@ function onShown() {
   fx.suspendAudio(false);
   last = performance.now(); fpsWarm = 0; fpsAcc = 0; fpsFrames = 0; // no giant first frame, and the fps watcher waits
   sendT = 0; crowdT = 0; snapRemotes = true; fastSt.last = null; slowAt = 0;
+  hostHold = performance.now() + 2500; // back: mirror whoever ran the police while we were away before taking over
   ensurePresence();
 }
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onHidden(); else onShown(); });
@@ -1096,7 +1099,7 @@ net.handlers.cellsOff = () => { fastSt.cell = null; fastSt.last = null; for (con
 const farVeh = new Map(), NET_NEAR = 650, NET_FAR = 900;
 let netCullT = 0;
 function applyNetSnapshots(dt) {
-  if (pendingCops) { const all = pendingCops; pendingCops = null; if (!isHost) police.applyRemote(all[hostUid()] || {}); }
+  if (pendingCops) { const all = pendingCops; pendingCops = null; if (!isHost) police.applyRemote(Object.values(all)[0] || {}); } // (only the host we watch: watchCops)
   const cx = camera.position.x, cz = camera.position.z;
   if (pendingVeh.size) {
     for (const [id, rec] of pendingVeh) {
@@ -3605,7 +3608,14 @@ function update(dt, t) {
   updateRoute(dt);
   physT -= dt; if (physT <= 0) { physT = 0.5; syncPhysics(fxp, fzp); }
   const wasHost = isHost;
-  if ((hostT -= dt) <= 0) { hostT = 0.25; const h = hostUid(); isHost = h === net.uid; watchCops(isHost ? null : h); } // (a flood fill over every player: 4 Hz is plenty)
+  if ((hostT -= dt) <= 0) { // (a flood fill over every player: 4 Hz is plenty)
+    hostT = 0.25; const h = hostUid();
+    // just back from another tab and due to host again: first mirror the stand-in host's police for a moment, then
+    // carry on with those units (our own copy from before we left is stale)
+    const other = h === net.uid && !isHost && performance.now() < hostHold ? hostUid(true) : null;
+    if (other && other !== net.uid) watchCops(other);
+    else { isHost = h === net.uid; watchCops(isHost ? null : h); }
+  }
   if (wasHost && !isHost) setCops(null); // another player's group took over: drop our copy of the cops
   updateVehicles(dt, tSec, nowMs);
   poseForMinigame();
