@@ -159,6 +159,41 @@ export function scareTraffic(x, z, r) { for (const v of traffic) if (v.ag && Mat
 // opts.foci: [{x, z, cam}] where traffic is wanted (default: just focus/cam). A group host passes every player in its
 // group; bunched players share one lot of traffic, players far apart get one each (at most three).
 let spawnI = 0;
+// The nearest car, person or obstacle in my lane within 55 m ahead: AHEAD.gap (m, 60 = nothing), its speed, whether
+// it's a person, and a stopped non-traffic vehicle to pass. A small function of its own so V8 optimises it early (this
+// loop runs ~2,000 times a frame downtown; in the big per-car loop its numbers were boxed: ~120 KB of garbage a frame).
+const AHEAD = { gap: 60.5, lead: 0.5, person: false, blocker: null };
+function aheadOf(v, ag, others, obs) {
+  const T = v.T, fx = Math.sin(v.h), fz = Math.cos(v.h), vx = v.x, vz = v.z, vh = v.h, halfW = T.wid / 2, halfL = T.len / 2;
+  let gap = 60, lead = 0, person = false, blocker = null;
+  for (let i = 0; i < others.length; i++) {
+    const o = others[i];
+    if (o === v || o.sinkT > 0) continue;
+    const ax = o.x - vx, az = o.z - vz, aa = ax * fx + az * fz;
+    if (aa <= 0 || aa > 55 || Math.abs(ax) > 55 || Math.abs(az) > 55) continue;
+    const oag = o.ag, sp = oag ? oag.speed : Math.hypot(o.vx || 0, o.vz || 0);
+    // other traffic coming the other way in its own lane doesn't count
+    if (oag && Math.sin(o.h) * fx + Math.cos(o.h) * fz < -0.5) continue;
+    // inside a junction, whoever entered first has priority (no deadlocks)
+    if (oag && ag.phase === 'turn' && oag.phase === 'turn' && oag.turn.node === ag.turn.node && oag.turn.t0 > ag.turn.t0) continue;
+    if (oag && ag.ghostT > 0) continue;
+    // hl/hw: the other thing's half length / half width along its own heading
+    const hl = o.T.len / 2, hw = o.T.wid / 2, c = Math.abs(Math.cos(o.h - vh)), sn = Math.abs(Math.sin(o.h - vh));
+    if (Math.abs(ax * fz - az * fx) > halfW + sn * hl + c * hw + 0.12) continue;
+    const g = aa - halfL - (c * hl + sn * hw);
+    if (g < gap) { gap = g; lead = sp; person = false; blocker = o.mode !== 'traffic' && sp < 0.5 ? o : null; }
+  }
+  for (let i = 0; i < obs.length; i++) {
+    const o = obs[i], ax = o.x - vx, az = o.z - vz, aa = ax * fx + az * fz;
+    const hl = o.hl ?? o.r, hw = o.r, l = Math.abs(ax * fz - az * fx);
+    if (aa <= 0 || aa > 55 || l > halfW + hl + hw + 0.35) continue; // (the exact test below would drop it the same way)
+    const oh = o.h ?? vh, c = Math.abs(Math.cos(oh - vh)), sn = Math.abs(Math.sin(oh - vh));
+    if (l > halfW + sn * hl + c * hw + (o.person ? 0.35 : 0.12)) continue;
+    const g = aa - halfL - (c * hl + sn * hw);
+    if (g < gap) { gap = g; lead = o.speed || 0; person = !!o.person; blocker = null; }
+  }
+  AHEAD.gap = gap; AHEAD.lead = lead; AHEAD.person = person; AHEAD.blocker = blocker;
+}
 export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
   const F = opts.foci || [{ x: focus.x, z: focus.z, cam }];
   const R = opts.radius;
@@ -190,36 +225,10 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
   const others = ctx.vehicles();
   for (const v of traffic) {
     const ag = v.ag; if (!ag) continue;
-    const T = v.T, fx = Math.sin(v.h), fz = Math.cos(v.h);
+    const T = v.T;
     // ---- what's ahead of me? ----
-    let gap = 60, lead = 0, person = false, blockerStill = null;
-    // hl/hw: the other thing's half length / half width along its own heading oh
-    // (what used to be a look() closure is written out in both loops below: a closure assigning gap / lead boxed a
-    // number on every write, and its number arguments were boxed per call: ~150 KB of garbage a frame downtown)
-    for (const o of others) {
-      if (o === v || o.sinkT > 0) continue;
-      const ax = o.x - v.x, az = o.z - v.z, aa = ax * fx + az * fz;
-      if (aa <= 0 || aa > 55 || Math.abs(ax) > 55 || Math.abs(az) > 55) continue;
-      const sp = o.ag ? o.ag.speed : Math.hypot(o.vx || 0, o.vz || 0);
-      // other traffic coming the other way in its own lane doesn't count
-      if (o.ag && Math.sin(o.h) * fx + Math.cos(o.h) * fz < -0.5) continue;
-      // inside a junction, whoever entered first has priority (no deadlocks)
-      if (o.ag && ag.phase === 'turn' && o.ag.phase === 'turn' && o.ag.turn.node === ag.turn.node && o.ag.turn.t0 > ag.turn.t0) continue;
-      if (o.ag && ag.ghostT > 0) continue;
-      const hl = o.T.len / 2, hw = o.T.wid / 2, c = Math.abs(Math.cos(o.h - v.h)), sn = Math.abs(Math.sin(o.h - v.h));
-      if (Math.abs(ax * fz - az * fx) > T.wid / 2 + sn * hl + c * hw + 0.12) continue;
-      const g = aa - T.len / 2 - (c * hl + sn * hw);
-      if (g < gap) { gap = g; lead = sp; person = false; blockerStill = o.mode !== 'traffic' && sp < 0.5 ? o : null; }
-    }
-    for (const o of obs) {
-      const ax = o.x - v.x, az = o.z - v.z, aa = ax * fx + az * fz;
-      const hl = o.hl ?? o.r, hw = o.r, l = Math.abs(ax * fz - az * fx);
-      if (aa <= 0 || aa > 55 || l > T.wid / 2 + hl + hw + 0.35) continue; // (the exact test below would drop it the same way)
-      const oh = o.h ?? v.h, c = Math.abs(Math.cos(oh - v.h)), sn = Math.abs(Math.sin(oh - v.h));
-      if (l > T.wid / 2 + sn * hl + c * hw + (o.person ? 0.35 : 0.12)) continue;
-      const g = aa - T.len / 2 - (c * hl + sn * hw);
-      if (g < gap) { gap = g; lead = o.speed || 0; person = o.person; blockerStill = null; }
-    }
+    aheadOf(v, ag, others, obs);
+    const gap = AHEAD.gap, lead = AHEAD.lead, person = AHEAD.person, blockerStill = AHEAD.blocker;
     // ---- desired speed ----
     let v0 = (ag.phase === 'turn' ? Math.min(7, ag.e.speed) : ag.e.speed) * ag.temper;
     if (T.bus || T.cabbed || T.truck) v0 *= 0.85;
