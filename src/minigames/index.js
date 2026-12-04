@@ -15,20 +15,23 @@ const GAMES = {
   pool: { load: pool, title: '8-Ball', sub: 'Pool · solids and stripes', bets: [0, 10, 50, 100, 500] },
 };
 
-let cur = null, opening = false; // { kind, leave }; opening: a game's module is on its way
+let cur = null, opening = null; // { kind, leave }; opening: { cancelled } while a game's module is on its way
 // main.js checks this so the pointer unlock a minigame causes doesn't open the pause menu
 export const isOpen = () => !!cur;
 export const current = () => cur?.kind || null; // which game is open (main.js poses the player for it)
 // Force-close whatever is open (player died, got arrested...): bets still on the table or mid-round are refunded.
-export function close() { cur?.leave(true); }
+export function close() { cur?.leave(true); if (opening) opening.cancelled = true; } // (a game still loading doesn't open)
 
 export function start(kind, opts = {}) {
   const def = GAMES[kind];
   if (!def) return Promise.reject(new Error('Unknown minigame: ' + kind));
   if (cur || opening) return Promise.resolve({ won: false, net: 0 });
-  opening = true;
-  return def.load().then((m) => { opening = false; return new Promise((resolve) => open(kind, { ...def, make: m.default }, opts, resolve)); },
-    (e) => { opening = false; throw e; });
+  const o = (opening = { cancelled: false });
+  return def.load().then((m) => {
+    opening = null;
+    if (o.cancelled) return { won: false, net: 0 };
+    return new Promise((resolve) => open(kind, { ...def, make: m.default }, opts, resolve));
+  }, (e) => { opening = null; throw e; });
 }
 
 function open(kind, def, opts, resolve) {
