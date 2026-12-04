@@ -409,6 +409,24 @@ export function drawBlip(g, b, x, y, r) {
   if (T && T.icon) { g.save(); g.translate(x, y); g.scale(r / 10, r / 10); g.fillStyle = g.strokeStyle = T.ink || '#fff'; T.icon(g); g.restore(); }
   else if (b.label) { g.fillStyle = '#141414'; g.font = `600 ${Math.round(r * 1.8)}px ${MAP_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.label, x, y + 0.5); }
 }
+// The minimap's ground (the region picture, buildings and streets) is drawn north-up into a canvas a good way bigger
+// than the radar and only redrawn after you've moved 150 m, the zoom changed or 5 s passed (streets stream in); each
+// frame just turns and places that picture. Drawing the vectors every tenth of a second was ~11 ms on a throttled
+// Chromebook-class CPU.
+const layer = { cv: document.createElement('canvas'), g: null, x: 0, z: 0, ppm: 0, R: 0, size: 0, t: -1e9 };
+function mapLayer(view, r, ppm) {
+  const C = layer, now = performance.now();
+  if (C.ppm === ppm && now - C.t < 5000 && Math.max(Math.abs(view.x - C.x), Math.abs(view.z - C.z)) <= C.R - r) return C;
+  const R = Math.ceil(r + 150), size = Math.ceil(R * 2 * ppm);
+  if (C.size !== size) { C.cv.width = C.cv.height = C.size = size; C.g = C.cv.getContext('2d'); }
+  const g = C.g;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = WATER; g.fillRect(0, 0, size, size);
+  g.setTransform(ppm, 0, 0, ppm, size / 2 - view.x * ppm, size / 2 - view.z * ppm);
+  if (base) g.drawImage(base, minX, minZ, base.width / BASE_S, base.height / BASE_S);
+  drawVectors(g, view.x, view.z, R * Math.SQRT2, ppm);
+  C.x = view.x; C.z = view.z; C.ppm = ppm; C.R = R; C.t = now;
+  return C;
+}
 export function drawMinimap(view, me, blips, zoom = 1, cones = null, waypoint = null, route = null) {
   const Wd = el.minimap.width, Ht = el.minimap.height, cx = Wd / 2, cy = Ht * CY, k = zoom;
   const alpha = -Math.PI / 2 - Math.atan2(Math.cos(view.yaw), Math.sin(view.yaw));
@@ -425,8 +443,8 @@ export function drawMinimap(view, me, blips, zoom = 1, cones = null, waypoint = 
   mm.fillStyle = WATER; mm.fillRect(0, 0, Wd, Ht);
   const ppm = SCALE * k;
   mm.translate(cx, cy); mm.rotate(alpha); mm.scale(ppm, ppm); mm.translate(-view.x, -view.z);
-  if (base) mm.drawImage(base, minX, minZ, base.width / BASE_S, base.height / BASE_S);
-  drawVectors(mm, view.x, view.z, Math.hypot(Wd / 2, Ht * CY) / ppm, ppm);
+  const L = mapLayer(view, Math.hypot(Wd / 2, Ht * CY) / ppm, ppm), half = L.size / 2 / ppm;
+  mm.drawImage(L.cv, L.x - half, L.z - half, half * 2, half * 2);
   drawTurfs(mm, 2 / ppm);
   drawRoute(mm, route, ppm);
   mm.restore();
