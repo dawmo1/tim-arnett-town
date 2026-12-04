@@ -2,6 +2,9 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-04', title: 'Solid landmarks', items: [
+    'Landmarks, town buildings, bridges and the Geneseo houses are solid all over now: you can\'t walk, drive, fly or shoot through their walls, pillars, fences, arches or signs any more, from any side. Doors, porches, stairs and open areas still let you through, and the traffic still drives under arches and through the bridges.',
+  ] },
   { date: '2026-12-02', title: 'Real Geneseo, helicopters come down, cleaner chat', items: [
     'Chat now hides hard slurs (swearing is still fine), in messages and player names. Some names are off limits too.',
     'You can shoot down helicopters: police helicopters, other players\' and the one on the downtown roof. Hits on the tail and the rotor do the most damage, and a lucky shot through the windscreen takes out the pilot.',

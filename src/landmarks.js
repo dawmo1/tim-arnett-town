@@ -8,7 +8,7 @@
 // Trains, barges and the Channel Cat run on the shared clock, so every player sees them in the same place.
 import * as THREE from 'three';
 import * as W from './world.js';
-import { G, D, pointOnEdge, terrainHeight, railY, WATER_Y, lots } from './city/data.js';
+import { G, D, pointOnEdge, terrainHeight, railY, WATER_Y, lots, edgesNear } from './city/data.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { mat } from './character.js';
 import { textTexture } from './util.js';
@@ -16,6 +16,7 @@ import { loadLazy, dropLazy } from './assets.js';
 import { addHall, removeHall } from './interiors.js';
 import { ROOMS } from './landmark-rooms.js';
 import { onRegion } from './regions/index.js';
+import { meshBoxesJob } from './modelcollide.js';
 
 let scene, ctx;
 const night = [];  // [material, max emissive] lit at night
@@ -217,16 +218,40 @@ function initModels() {
   // the I-74 twin basket-handle arches over the main span (landmarks/i74.glb): centre and heading from OSM (the
   // carriageways cross the main span at x 5482 / 5520, z 455, bearing 169 deg). The map's bridge profiles hold the deck
   // level across the main span at 18 m over the river (tools/bridge-profile.mjs KNOWN), where the arches' feet are.
-  MODELS.push({ file: 'i74', x: 5501, z: 455, y: WATER_Y + 18, h: 0.1888, load: 2500 });
+  MODELS.push({ file: 'i74', x: 5501, z: 455, y: WATER_Y + 18, h: 0.1888, load: 2500, drive: 4.6 }); // (drive: traffic passes between the arches' feet)
   for (const L of MODELS) if (!L.ground) solidify(L);
 }
+// Collision owners are per placed model (L.uid), not per file: several entries share a file (billboards, arches, the
+// bridge modules) and two towns each have a 'cityhall', and one copy's boxes used to replace the other's.
+let uidN = 0;
+const uidOf = (L) => (L.uid ??= ++uidN);
 function solidify(L) {
   if (!L.solid) return;
-  removeBoxes('lm-' + L.file);
-  addBoxes('lm-' + L.file, L.solid.map(([x, z, hx, hz, h, up = 0, a = L.h || 0]) => {
+  removeBoxes('lm-' + uidOf(L));
+  addBoxes('lm-' + uidOf(L), L.solid.map(([x, z, hx, hz, h, up = 0, a = L.h || 0]) => {
     const ux = Math.cos(a), uz = -Math.sin(a);
-    return up ? makeBox(x, z, ux, uz, hx, hz, L.y + up, h) : makeBox(x, z, ux, uz, hx, hz, L.y - 3, h + 3);
+    if (!up) return trimPier(makeBox(x, z, ux, uz, hx, hz, L.y - 3, h + 3), L.roads);
+    const b = makeBox(x, z, ux, uz, hx, hz, L.y + up, h); if (up >= 2) b.high = true; // (over head height: see collide.js pushOutCircle)
+    return b;
   }));
+}
+// A hand-made box standing under a street (a bridge pier, an abutment) that pokes up through the road surface is cut
+// down to just under it, so cars on the deck don't hit an invisible post. roads: [[x0, z0, y0, x1, z1, y1, half width]]
+// (meshSolid fetches them when the model loads, then solidifies again).
+function trimPier(b, roads) {
+  if (!roads?.length) return b;
+  let top = b.y0 + b.h;
+  for (const [cx, cz] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const x = b.cx + (b.ux * b.hu * cx + b.vx * b.hv * cz) * 0.9, z = b.cz + (b.uz * b.hu * cx + b.vz * b.hv * cz) * 0.9;
+    for (const r of roads) {
+      const px = r[3] - r[0], pz = r[4] - r[1], l2 = px * px + pz * pz || 1, t = Math.max(0, Math.min(1, ((x - r[0]) * px + (z - r[1]) * pz) / l2));
+      if (Math.hypot(r[0] + px * t - x, r[1] + pz * t - z) > r[6]) continue;
+      const y = r[2] + (r[5] - r[2]) * t;
+      if (b.y0 < y - 0.5 && top > y - 0.25 && top < y + 1.5) top = y - 0.25; // (further up it isn't a pier under this deck: left for the scan to show)
+    }
+  }
+  b.h = top - b.y0;
+  return b;
 }
 // L.h: heading (rotation.y); L.len: stretch a 100 m bridge module to this length; L.load: own load radius.
 function placeModel(L, g) {
@@ -245,7 +270,54 @@ function placeModel(L, g) {
   L.int = lod0 && lod0.children.find((o) => o.name.endsWith('_int')); // (hidden from a distance: updateModels)
   if (L.int && L.own) { L.int.visible = false; L.int.traverse((m) => { m.receiveShadow = true; }); }
   L.rooms = L.halls?.map((h) => addHall({ ...h, y: L.y + (h.up ?? 0.02) }));
+  meshSolid(L, root);
   L.onLoad?.(root);
+}
+// Collision from the model's own triangles (modelcollide.js), on top of its hand-made `solid` boxes, while it's loaded.
+// Walk-in rooms keep their hand-made walls at floor level: this model's halls and those of a companion model at the same
+// spot (an exterior and its _int). L.drive: a bridge's structure only collides from that height over the deck up.
+// L.noGen: hand boxes only (none so far). The work is spread over frames (a few ms each, runGenJobs) and kept per file, so
+// the ruin swap and reloads don't redo it. Collision never depends on what's drawn: it's made from the full model (the
+// near level and the rooms), whatever the LOD, the 45 m room hiding or the shadows show.
+const genJobs = [];
+function meshSolid(L, root) {
+  removeBoxes('lmg-' + uidOf(L));
+  if (L.noGen) return;
+  const file = L.path || L.file;
+  if (L.gen && L.genFile === file) { addBoxes('lmg-' + uidOf(L), L.gen); return; }
+  root.updateMatrixWorld(true);
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh && o.geometry?.attributes.position) { for (let p = o; p && p !== root; p = p.parent) if (/_lod1$/.test(p.name)) return; meshes.push(o); } });
+  const halls = [];
+  for (const M of MODELS) {
+    if (!M.halls || Math.hypot(M.x - L.x, M.z - L.z) > 400) continue;
+    const y = M.y ?? (M.ground ? terrainHeight(M.x, M.z) + (M.dy || 0) : L.y);
+    for (const h of M.halls) halls.push({ ...h, rot: h.rot || 0, y: y + (h.up ?? 0.02), y1: y + (h.up ?? 0.02) + (h.ramp ? h.ramp[4] - h.ramp[3] : 0) });
+  }
+  // the streets through and round it (their own road chunks first): a model never walls off a carriageway at road level
+  let R = 0; const v = new THREE.Vector3();
+  for (const m of meshes) { m.geometry.computeBoundingSphere?.(); const bs = m.geometry.boundingSphere; if (bs) { v.copy(bs.center).applyMatrix4(m.matrixWorld); R = Math.max(R, Math.hypot(v.x - L.x, v.z - L.z) + bs.radius * m.matrixWorld.getMaxScaleOnAxis()); } }
+  const job = { L, file, it: null };
+  genJobs.push(job);
+  W.ensureRoads(L.x - R - 400, L.z - R - 400, L.x + R + 400, L.z + R + 400).then(() => { // (a long street reaching in can belong to a chunk further out)
+    const roads = [];
+    for (const id of edgesNear(L.x, L.z, R + 30)) {
+      const e = G.edges[id]; if (!e || (e.flags & 1) || e.cls === 'service') continue; // (tunnels; service lanes into a landmark's lot are its own business)
+      const n = Math.max(1, Math.ceil(e.len / 2)); let p = pointOnEdge(e, 0);
+      for (let k = 1; k <= n; k++) { const q = pointOnEdge(e, (e.len * k) / n); roads.push([p.x, p.z, p.y, q.x, q.z, q.y, e.width / 2 - 0.2]); p = q; }
+    }
+    job.it = meshBoxesJob(meshes, { x: L.x, z: L.z, h: L.h || 0, y: L.y, halls, roads, from: L.drive || 0, pitch: L.pitch || 0 });
+    if (!L.roads && roads.length && L.solid?.length) { L.roads = roads; solidify(L); } // (hand-made piers trimmed to the roads)
+  });
+}
+function runGenJobs(ms) {
+  const t0 = performance.now();
+  while (genJobs.length && performance.now() - t0 < ms) {
+    const j = genJobs.find((q) => q.it || !q.L.obj) || null; if (!j) return; // (the rest wait for their road chunks)
+    if (!j.L.obj || (j.L.path || j.L.file) !== j.file) { genJobs.splice(genJobs.indexOf(j), 1); continue; } // unloaded or swapped meanwhile
+    const r = j.it.next();
+    if (r.done) { genJobs.splice(genJobs.indexOf(j), 1); j.L.gen = r.value; j.L.genFile = j.file; addBoxes('lmg-' + uidOf(j.L), r.value); }
+  }
 }
 // A region house's walk-in floors (tools/add-region-model.mjs: house {name, floors: [{x, z, w, d, up, ramp?}]}): one hall per
 // storey (and per stairs, as a ramp) in the model's own frame, lit warm inside (interiors.js storeyAt).
@@ -263,7 +335,7 @@ export function setModelState(id, state) {
   const ruined = state === 'destroyed'; if (!!L.ruined === ruined) return true;
   L.ruined = ruined;
   L.path = L.path.replace(/[^/]+\.glb$/, `${ruined ? L.ruin : L.file}.glb`);
-  if (L.obj) { scene.remove(L.obj); L.obj = null; L.int = null; L.onUnload?.(); }
+  if (L.obj) { scene.remove(L.obj); L.obj = null; L.int = null; L.onUnload?.(); removeBoxes('lmg-' + uidOf(L)); }
   for (const R of L.rooms || []) removeHall(R);
   L.rooms = null; L.halls = ruined ? null : L.hallsIntact;
   L.solidIntact ??= L.solid;
@@ -287,7 +359,7 @@ function updateModels(dt, focus) {
       L.loading = true;
       loadLazy(file).then((g) => { L.loading = false; if (g && !L.obj && file === (L.path || `landmarks/${L.file}.glb`)) placeModel(L, g); });
     } else if (d > load + DROP - LOAD && L.obj) {
-      scene.remove(L.obj); L.obj = null; L.onUnload?.();
+      scene.remove(L.obj); L.obj = null; L.onUnload?.(); removeBoxes('lmg-' + uidOf(L));
       for (const R of L.rooms || []) removeHall(R);
       L.rooms = null;
       // bridge modules share one file: free it when the last copy goes
@@ -334,7 +406,7 @@ function bridgeLine(match) {
 // a span module from s to s + len along P: on the deck at its start, pitched to the deck at its end
 function spanModule(file, P, s, len, load = 1500) {
   const q = pathPose(P, s), y0 = P.y(s), y1 = P.y(s + len);
-  MODELS.push({ file, x: q.x, z: q.z, y: y0, h: q.h, len: file === 'centennial' ? len : undefined, pitch: Math.atan2(y1 - y0, len), load });
+  MODELS.push({ file, x: q.x, z: q.z, y: y0, h: q.h, len: file === 'centennial' ? len : undefined, pitch: Math.atan2(y1 - y0, len), load, drive: 4.6 });
 }
 function buildBridge(B) {
   const P = bridgeLine(B.match); if (!P) return false; // its road chunk isn't in yet
@@ -493,6 +565,7 @@ function buildHelipad() {
     const rx = best.x + (dx / l) * 7.5, rz = best.z + (dz / l) * 7.5;
     if (W.roofAt(rx, rz) >= best.top - 0.5) {
       const hut = group(rx + (dx / l) * 1.5, best.top, rz + (dz / l) * 1.5, Math.atan2(dx, dz)); box(hut, 0x9e9e9e, 2.6, 2.6, 2.2, 0, 1.3, 0); box(hut, 0x37474f, 1, 2, 0.05, 0, 1, -1.11);
+      { const a = Math.atan2(dx, dz); addBoxes('helipad-hut', [makeBox(hut.position.x, hut.position.z, Math.cos(a), -Math.sin(a), 1.3, 1.1, best.top - 0.5, 3.1)]); } // (the stair hut is solid)
       const door = group(sx, terrainHeight(sx, sz), sz, Math.atan2(-dx, -dz)); box(door, 0x37474f, 1.2, 2.2, 0.1, 0, 1.1, 0); const sg = signMesh(['ROOF ACCESS'], 1.4, 0.35, { w: 256, h: 64, bg: '#b71c1c', fg: '#fff', size: 36 }); sg.position.set(0, 2.5, 0.06); door.add(sg);
       doors.push({ x: sx, z: sz, y: terrainHeight(sx, sz), to: { x: rx, z: rz, y: best.top + 0.05, h: Math.atan2(-dx, -dz) }, label: 'Take the stairs to the roof' });
       doors.push({ x: rx, z: rz, y: best.top, to: { x: sx + (dx / l) * 1.5, z: sz + (dz / l) * 1.5, y: terrainHeight(sx, sz), h: Math.atan2(dx, dz) }, label: 'Take the stairs down' });
@@ -670,6 +743,7 @@ export function closedCrossings() { const out = []; for (const tr of trains) for
 // ---------- per frame ----------
 export function updateLandmarks(dt, tSec, focus, n) {
   updateModels(dt, focus);
+  runGenJobs(3);
   for (const [m, k] of night) m.emissiveIntensity = n * k;
   if (ferris) { ferris.rotation.z += dt * 0.12; for (const c of ferris.children) if (c.userData.gondola) c.rotation.z = -ferris.rotation.z; }
   if (fountain) { fountain.scale.y = 0.85 + Math.sin(tSec * 2.1) * 0.15; }
@@ -721,3 +795,5 @@ export function updateLandmarks(dt, tSec, focus, n) {
 export function bargeList() { return barges.filter((b) => b.x !== undefined).map((b) => ({ x: b.x - Math.sin(b.h) * -60, z: b.z - Math.cos(b.h) * -60, h: b.h, T: { len: 200, wid: 22, hgt: 6, mass: 2000 }, vx: 0, vz: 0, w: 0, y: WATER_Y })); }
 // The Channel Cat's position (for collisions / boarding later).
 export const channelCat = () => (ferry.g ? { x: ferry.x, z: ferry.z, h: ferry.h, T: { len: 14, wid: 4.6, hgt: 3.5, mass: 120 }, vx: 0, vz: 0, w: 0, y: WATER_Y } : null);
+// For tools/scan-models.mjs (the headless collision probe): the model list and the functions that place and solidify them.
+export const scanHooks = { MODELS, solidify, placeModel, BRIDGES, buildBridge, runGenJobs, genJobs };

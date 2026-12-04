@@ -143,6 +143,13 @@ What the tool does, step by step:
    the stairs while you're on them, else the highest floor under your feet. Inside you're in a lit room (warm light).
 7. **Clears** the map's building under the house (and under a separate garage) with `clear` boxes.
 
+**Collision in the game (2026-12-04):** on top of the tool's boxes, the game makes collision from the model's own
+triangles when it streams in (`src/modelcollide.js`, rules in `src/regions/README.md` under "Collision"), so fences,
+sheds, porch posts, the garage and anything the tool missed are solid too. Inside the house's storeys (and 1 m round
+them) from each floor to head height it leaves the tool's walls alone, so the doors the tool left open stay open; a door
+drawn shut outside the house's storeys is a wall. Check a new house with `cd tools && node scan-models.mjs --only <name>`
+(walk, drive, helicopter and bullet probes from 16 sides; nothing should come back but the porch railings).
+
 The game side (`src/landmarks.js`): `own: true` keeps the model's own textured materials, `house` becomes walk-in
 floors, `id` names it for story mode, `ruin` is the destroyed version.
 

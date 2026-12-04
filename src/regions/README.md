@@ -69,11 +69,34 @@ Models use the `landmarks.js` MODELS format. The file is `assets/models/regions/
   the anchor (plus `dy`).
 - `h`: heading. `load`: the stream-in radius in metres (default 700).
 - `clear`: `[[cx, cz, halfX, halfZ], ...]`. OSM / Microsoft buildings under these boxes are dropped from the tiles.
-- `solid`: `[[cx, cz, halfX, halfZ, height, baseAboveY?, heading?], ...]`. These are the collision walls.
+- `solid`: `[[cx, cz, halfX, halfZ, height, baseAboveY?, heading?], ...]`. Hand-made collision walls (optional now,
+  see "Collision" below).
 - Name the mesh objects `<name>_lod0` (full) and `<name>_lod1` (shown from 260 m, or from `lod` metres when the entry has it). Anything else counts as a moving
   part and is always shown.
 - Materials named `lm_body`, `lm_glass`, `lm_lit` (glows at night) and `lm_neon` get the shared landmark
   materials. Bake the colours into vertex colours.
+
+### Collision (every placed model)
+
+Every model is solid from its own triangles: when it streams in, `src/modelcollide.js` cuts its near-vertical faces into
+0.5 m columns and merges them into oriented boxes (a straight wall is one box), squared to the model's main wall
+directions. They're registered with the model and removed when it unloads; people, cars, helicopters, planes and
+bullets all use the same boxes (`city/collide.js`). The hand-made `solid` boxes are added on top. The rules:
+
+- **Openings stay open because nothing is drawn there.** Leave doorways, arches and gaps empty in the model. A door
+  leaf drawn shut in its frame is a wall. A lintel over a door becomes a box from above head height.
+- **Floors and flat roofs make no boxes**, nor do faces lower than 0.4 m near the ground (kerbs, steps, slabs). Raised
+  platforms need a walk-up floor (houses: `house` floors) or a hand box.
+- **Walk-in rooms keep their hand-made walls.** Inside a hall or house storey's outline (and 1 m round it), from its
+  floor to 2.7 m up, nothing is generated: the hand `solid` walls (with their door gaps) are what you walk into, so
+  give a walk-in room complete walls (`roomWalls` in landmarks.js, or the tool's per-storey walls).
+- **Streets win.** Over a street's carriageway (not service lanes or tunnels), from just under the road to 4.6 m over
+  it, nothing is generated, so traffic drives under arches, awnings and bridge structures. A hand box standing under a
+  street (a pier) that pokes up to 1.5 m through the road is cut down to just under it.
+- **Bridges** (`drive: 4.6` in the entry) also get nothing from 2 m under their own deck to that height over it.
+- Run `cd tools && node scan-models.mjs --only <file>` after adding a model: it walks, drives, flies and shoots at it
+  from 16 sides and lists anything you can pass through (and any box poking into a road). `--svg <dir>` draws each one
+  from above at the height that fails most.
 
 ## Checking a region headless
 
