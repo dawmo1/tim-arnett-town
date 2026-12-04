@@ -16,7 +16,23 @@ export async function initPhysics() {
   RAPIER = (await import('../vendor/rapier.js')).default;
   await RAPIER.init();
   world = new RAPIER.World({ x: 0, y: -14, z: 0 });
+  warmUp();
   ready = true;
+}
+// The engine's first steps are slow (its WebAssembly gets compiled and sized as it's first used): the first person to fall
+// over froze the game for ~90 ms (~350 ms with the CPU throttled 4x). A throwaway scene of the same kinds of things (ground
+// mesh, a box, two jointed bodies with CCD) is stepped a few times here instead, behind the menu.
+function warmUp() {
+  const ground = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -5000, 0));
+  const v = new Float32Array([-5, 0, -5, 5, 0, -5, -5, 0, 5, 5, 0, 5]), idx = new Uint32Array([0, 2, 3, 0, 3, 1]);
+  world.createCollider(RAPIER.ColliderDesc.trimesh(v, idx), ground);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(1, 1, 1).setTranslation(2, 1, 0), ground);
+  const mk = (y) => { const b = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, -5000 + y, 0).setCcdEnabled(true)); world.createCollider(RAPIER.ColliderDesc.cuboid(0.2, 0.3, 0.15), b); return b; };
+  const a = mk(1.5), b = mk(2.3);
+  const j = world.createImpulseJoint(RAPIER.JointData.revolute({ x: 0, y: 0.4, z: 0 }, { x: 0, y: -0.4, z: 0 }, { x: 1, y: 0, z: 0 }), a, b, true);
+  for (let i = 0; i < 12; i++) world.step();
+  world.removeImpulseJoint(j, true); world.removeRigidBody(a); world.removeRigidBody(b); world.removeRigidBody(ground);
+  world.step();
 }
 
 // The ground and walls only exist for the 3x3 tiles around the player (that's where people fall over).
