@@ -29,13 +29,16 @@ export function removeBoxes(owner) {
   for (const k of cells) { const arr = grid.get(k); if (!arr) continue; const keep = arr.filter((b) => b.owner !== owner); if (keep.length) grid.set(k, keep); else grid.delete(k); }
   owned.delete(owner);
 }
-// All boxes whose cells touch the square around (x, z).
+// All boxes whose cells touch the square around (x, z). (A box in several cells is listed once: a query stamp, not
+// out.includes, which went quadratic next to a big model's hundreds of boxes.)
+let nearId = 0;
 export function boxesNear(x, z, r, out = []) {
-  out.length = 0;
+  out.length = 0; nearId++;
   const i0 = Math.floor((x - r) / CELL), i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
+  const one = i0 === i1 && j0 === j1;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const arr = grid.get(key(i, j)); if (!arr) continue;
-    for (const b of arr) if (Math.abs(b.cx - x) <= b.br + r && Math.abs(b.cz - z) <= b.br + r && !out.includes(b)) out.push(b);
+    for (const b of arr) if (Math.abs(b.cx - x) <= b.br + r && Math.abs(b.cz - z) <= b.br + r && (one || b.near !== nearId)) { b.near = nearId; out.push(b); }
   }
   return out;
 }
@@ -48,7 +51,9 @@ export function pushOutCircle(x, z, r, y = -Infinity) {
   let hit = false, nx = 0, nz = 0;
   boxesNear(x, z, r + 0.5, near);
   for (const b of near) {
-    if (y > b.y0 + b.h - 0.4 || (y > -1e9 && y + 2 < b.y0) || (b.pier && y === -Infinity)) continue; // (no height given: could be up on the deck over a pier)
+    // (no height given, a walker on the ground: a pier could be under the deck it's on, and a landmark box that starts over
+    // head height (b.high: a lintel, an awning, a sign, a bridge's arches, the upper storeys over a walk-in hall) is overhead)
+    if (y > b.y0 + b.h - 0.4 || (y > -1e9 && y + 2 < b.y0) || ((b.pier || b.high) && y === -Infinity)) continue;
     const dx = x - b.cx, dz = z - b.cz;
     if (Math.abs(dx) > b.br + r || Math.abs(dz) > b.br + r) continue;
     const lu = dx * b.ux + dz * b.uz, lv = dx * b.vx + dz * b.vz;
@@ -68,8 +73,20 @@ export function pushOutCircle(x, z, r, y = -Infinity) {
   return { x, z, hit, nx, nz };
 }
 
+// The highest top of a collision box under (x, z) that's at most `step` over y, or -Infinity: what a helicopter or plane
+// coming down at (x, z) would stand on (landmark roofs are boxes, not map roofs; W.roofAt only knows the map's buildings).
+export function solidTopAt(x, z, y = Infinity, step = 0.5) {
+  let top = -Infinity;
+  for (const b of boxesNear(x, z, 0.01, near)) {
+    const t = b.y0 + b.h; if (t > y + step || t <= top) continue;
+    const dx = x - b.cx, dz = z - b.cz;
+    if (Math.abs(dx * b.ux + dz * b.uz) <= b.hu && Math.abs(dx * b.vx + dz * b.vz) <= b.hv) top = t;
+  }
+  return top;
+}
+
 // Distance along a ray to the first wall (walks the grid cells the ray crosses, nearest first).
-const stamp = new WeakMap(); let rayId = 0;
+let rayId = 0;
 export const rayHit = { box: null };
 // outward normal of the wall the last rayBuildings() hit, at point p
 export function wallNormal(px, py, pz) {
@@ -91,7 +108,7 @@ export function rayBuildings(ox, oy, oz, dx, dy, dz, maxT = 400) {
   for (let n = 0; n < 200 && tEnter < best; n++) {
     const arr = grid.get(key(i, j));
     if (arr) for (const b of arr) {
-      if (stamp.get(b) === rayId) continue; stamp.set(b, rayId);
+      if (b.ray === rayId) continue; b.ray = rayId; // (a box in several cells: tested once)
       const t = rayOBB(ox, oy, oz, dx, dy, dz, b.cx, b.y0 + b.h / 2, b.cz, b.ux, b.uz, b.hu, b.h / 2, b.vx, b.vz, b.hv);
       if (t < best) { best = t; rayHit.box = b; }
     }
