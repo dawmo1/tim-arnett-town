@@ -196,7 +196,8 @@ export function setCops(obj) {
   lastCops = js;
   const r = M.child(roomRef, 'cops/' + net.uid);
   if (!copsCleanup) { copsCleanup = true; M.onDisconnect(r).remove(); }
-  M.set(r, obj).catch((e) => { lastCops = ''; quiet('cops')(e); });
+  // (the SDK throws at once on a bad value, NaN say: that must not stop the host's frame, and the next try resends)
+  try { M.set(r, obj).catch((e) => { lastCops = ''; quiet('cops')(e); }); } catch (e) { lastCops = ''; quiet('cops')(e); }
 }
 // Listen to our group's host only (cops/{host}), not the whole cops node: every host on the map writes theirs
 // five times a second, and each client used to download all of them. null = we host (or play alone): no listener.
