@@ -58,17 +58,19 @@ export default {
     { kind: 'sign', x: 19700, z: 3900, h: 0, text: 'DANGER  SHOTGUN RANGE', style: 'shop', w: 2.2, height: 1.8 },
     { kind: 'sign', x: 19560, z: 3880, h: 0, text: 'DANGER  SHOTGUN RANGE', style: 'shop', w: 2.2, height: 1.8 },
   ],
-  // Bridges: y 0 because the models carry the game's own deck heights (assets/src/regions/colona/colona.py reads them
-  // from data/roads). Solids: the pier columns (bridges) and the two chamber walls (locks).
+  // Bridges: y 0 because the models carry the game's own deck heights (assets/src/regions/colona/colona.py reads the
+  // deck profiles from data/roads and prints these solids; tools/scan-bridges.mjs checks both against the decks). The
+  // game draws the decks, the models what's under them; `nopiers` ([cx, cz, half x, half z]) keeps tile.js's own
+  // standard piers out from under them. Solids: the pier columns (bridges) and the two chamber walls (locks).
   models: [
-    { file: 'rockbridge', x: 17019.3, z: 4414.6, y: 0, load: 1500, clear: [], solid: [ // IL 84 over the Rock River (1981)
-      [16911.8, 4406.7, 1.0, 3.6, 7.9, 0, -0.1393], [16963.4, 4414.0, 1.0, 3.6, 13.2, 0, -0.1393], [17016.5, 4421.4, 1.0, 3.6, 14.8, 0, -0.1393],
-      [17069.7, 4428.9, 1.0, 3.6, 12.6, 0, -0.1393], [17121.2, 4436.1, 1.0, 3.6, 6.9, 0, -0.1393],
-      [17128.5, 4422.8, 1.0, 3.6, 6.5, 0, 3.0005], [17077.0, 4415.5, 1.0, 3.6, 12.1, 0, 3.0005], [17023.9, 4407.9, 1.0, 3.6, 14.3, 0, 3.0005],
-      [16970.8, 4400.4, 1.0, 3.6, 12.7, 0, 3.0005], [16919.3, 4393.1, 1.0, 3.6, 7.6, 0, 3.0005],
+    { file: 'rockbridge', x: 17019.3, z: 4414.6, y: 0, load: 1500, clear: [], nopiers: [[17019, 4415, 165, 45]], solid: [ // IL 84 over the Rock River (1981)
+      [16911.8, 4406.7, 1.0, 3.6, 1.4, 0, -0.1393], [16963.4, 4414.0, 1.0, 3.6, 2.4, 0, -0.1393], [17016.5, 4421.4, 1.0, 3.6, 3.8, 0, -0.1393],
+      [17069.7, 4428.9, 1.0, 3.6, 2.8, 0, -0.1393], [17121.2, 4436.1, 1.0, 3.6, 0.7, 0, -0.1393],
+      [17128.5, 4422.8, 1.0, 3.6, 0.6, 0, 3.0005], [17077.0, 4415.5, 1.0, 3.6, 2.5, 0, 3.0005], [17023.9, 4407.9, 1.0, 3.6, 3.8, 0, 3.0005],
+      [16970.8, 4400.4, 1.0, 3.6, 2.8, 0, 3.0005], [16919.3, 4393.1, 1.0, 3.6, 1.3, 0, 3.0005],
     ] },
-    { file: 'greenbridge', x: 18324.3, z: 6584.9, y: 0, load: 1000, clear: [], solid: [ // IL 84 over the Green River (1936/1993)
-      [18324.7, 6605.7, 0.55, 5.6, 10.4, 0, 1.5889], [18324.3, 6584.9, 0.55, 5.6, 14.2, 0, 1.5889], [18324.0, 6564.2, 0.55, 5.6, 10.4, 0, 1.5889],
+    { file: 'greenbridge', x: 18324.3, z: 6584.9, y: 0, load: 1000, clear: [], nopiers: [[18324, 6585, 20, 50]], solid: [ // IL 84 over the Green River (1936/1993)
+      [18324.7, 6605.7, 0.55, 5.6, 1.3, 0, 1.5889], [18324.3, 6584.9, 0.55, 5.6, 1.4, 0, 1.5889], [18324.0, 6564.2, 0.55, 5.6, 1.3, 0, 1.5889],
     ] },
     { file: 'lock29', x: 15634.1, z: 5815.2, y: 0, load: 700, clear: [], solid: [
       [15633.4, 5821.5, 32.4, 1.0, 2.4, 0, 3.0381], [15634.8, 5808.9, 32.4, 1.0, 2.4, 0, 3.0381],

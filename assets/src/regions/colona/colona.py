@@ -5,8 +5,12 @@
 # Blender -Y = game z, Z up; the models are placed with y: 0 in src/regions/colona.js, so Blender Z = game height.
 # References and sources: docs/regions/colona.md.
 #
-# The two IL 84 bridges follow the deck profile the game draws from data/roads (edge node heights + e.rise), so if the
-# map build changes the bridge heights, re-run this script and the piers/girders follow.
+# The two IL 84 bridges follow the deck profile the game draws from data/roads (the edge's height profile, field 16,
+# from tools/bridge-profile.mjs; src/city/data.js edgeY), so if the map build changes the bridge heights, re-run this
+# script, paste the printed pier solids into src/regions/colona.js and run tools/scan-bridges.mjs (it checks the GLBs
+# and the solids against the decks). The game itself draws each deck's slab, fascias and parapets (src/city/tile.js
+# bridgeSlab); these models add only what's under it: the girders, the real piers (tile.js leaves its own out under a
+# region model's `nopiers` boxes) and the strip between the two carriageways.
 import bpy, sys, json, glob, math
 ROOT = __import__('os').environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/') + ''
 exec(open(ROOT + 'assets/src/landmarks.py').read(), globals())
@@ -43,7 +47,8 @@ def bridge_edges(ref, box):
         for i in range(1, len(pts)):
             cum.append(cum[-1] + math.dist(pts[i], pts[i - 1]))
         ya, yb, rise = nodes[e[1]], nodes[e[2]], e[15] if len(e) > 15 else 0
-        res.append({'pts': pts, 'cum': cum, 'len': cum[-1], 'ya': ya, 'yb': yb, 'rise': rise or 0, 'w': e[9]})
+        prof = e[16] if len(e) > 16 and e[16] else None
+        res.append({'pts': pts, 'cum': cum, 'len': cum[-1], 'ya': ya, 'yb': yb, 'rise': rise or 0, 'prof': prof, 'w': e[9]})
     return res
 
 
@@ -60,7 +65,13 @@ def pose(E, s):
     z = P[i - 1][1] + (P[i][1] - P[i - 1][1]) * f
     ux, uz = (P[i][0] - P[i - 1][0]) / seg, (P[i][1] - P[i - 1][1]) / seg
     k = s / E['len']
-    y = E['ya'] + (E['yb'] - E['ya']) * k * k * (3 - 2 * k) + E['rise'] * 4 * k * (1 - k)
+    if E['prof']:  # the deck's height profile (heights at even steps from node a to node b)
+        P = E['prof']
+        fk = max(0.0, min(1.0, k)) * (len(P) - 1)
+        j = min(len(P) - 2, int(fk))
+        y = P[j] + (P[j + 1] - P[j]) * (fk - j) if len(P) > 1 else P[0]
+    else:  # (an old map build without profiles)
+        y = E['ya'] + (E['yb'] - E['ya']) * k * k * (3 - 2 * k) + E['rise'] * 4 * k * (1 - k)
     return x, z, ux, uz, y
 
 
@@ -143,7 +154,12 @@ def pier(K, E, G, s, o_c, half_w, thick, ytop, col, cap_w, cap_d=1.4, round_ends
 
 # ---------------------------------------------------------------- IL 84 over the Rock River (1981)
 # NBI 037012800000000: steel continuous box beam, 6 main spans, max span 53.6 m, 299.9 m long, deck 28.4 m, 4 lanes.
-# The game has it as two one-way carriageways (8.4 m each, centrelines ~13.6 m apart).
+# The game has it as two one-way carriageways (8.4 m each, centrelines ~13.6 m apart); tile.js draws each one's slab
+# (1.3 m deep for a primary road), fascias, walks and parapets. Here: the strip between them, two steel box girders
+# under each and the five hammerhead piers at the real span joints.
+DECK_T = 1.3  # src/city/tile.js DECK_T.primary: the game's slab under the road surface
+
+
 def rockbridge(render=True):
     Es = bridge_edges('IL 84', [16800, 4350, 17250, 4480])
     assert len(Es) == 2, len(Es)
@@ -162,24 +178,21 @@ def rockbridge(render=True):
         sgn = 1 if ((ox - x) * -uz + (oz - z) * ux) > 0 else -1  # +offset points to the median
         gap = abs((ox - x) * -uz + (oz - z) * ux)
         hw = E['w'] / 2
-        med, outer = gap / 2, -(hw + 3.0)  # slab to the median centreline; 3 m shoulder/walk outside
-        lo, hi = (outer, med) if sgn > 0 else (-med, -outer)
-        # slab (top 5 cm under the road surface), fascia, parapet on the outside, half the median barrier
-        sweep(K, E, G, lo, hi, -0.05, -0.85, CONC, faces=('t', 'b', 'i', 'o'), botcol=CONC2)
-        po = (outer, outer + 0.45) if sgn > 0 else (-outer - 0.45, -outer)
-        sweep(K, E, G, po[0], po[1], 0.9, -0.05, CAP, faces=('t', 'i', 'o'))
-        mo = (med - 0.3, med) if sgn > 0 else (-med, -med + 0.3)
-        sweep(K, E, G, mo[0], mo[1], 0.8, -0.05, CAP, faces=('t', 'i', 'o'))
-        for s in (0.0, E['len']):
-            endcap(K, E, G, s, lo, hi, -0.05, -0.85, CONC2, -1 if s == 0 else 1)
-        # two steel box girders per carriageway, 2.6 m deep
+        # the strip between the carriageways (under the game's walks and parapets where they reach it; its top 15 cm
+        # under the road so it never fights with them)
+        a, b = hw + 0.3, gap / 2
+        if b > a:
+            lo, hi = (a, b) if sgn > 0 else (-b, -a)
+            sweep(K, E, G, lo, hi, -0.15, -(DECK_T - 0.05), CAP, faces=('t', 'b'), botcol=CONC2)
+            sweep(K1, E, G, lo, hi, -0.15, -(DECK_T - 0.05), CAP, step=25, faces=('t', 'b'))
+        # two steel box girders per carriageway, from inside the game's slab to 3.45 m under the road
         for gc in (-3.2, 3.2):
             g0, g1 = gc - 1.25, gc + 1.25
-            sweep(K, E, G, g0, g1, -0.85, -3.45, STEEL, faces=('b', 'i', 'o'), botcol=scale(STEEL, 0.75))
+            sweep(K, E, G, g0, g1, -(DECK_T - 0.1), -3.45, STEEL, faces=('b', 'i', 'o'), botcol=scale(STEEL, 0.75))
             for s in (0.0, E['len']):
-                endcap(K, E, G, s, g0, g1, -0.85, -3.45, scale(STEEL, 0.8), -1 if s == 0 else 1)
-        # LOD1: slab + one girder block
-        sweep(K1, E, G, lo, hi, -0.05, -3.4, CONC, step=25, faces=('t', 'b', 'i', 'o'))
+                endcap(K, E, G, s, g0, g1, -(DECK_T - 0.1), -3.45, scale(STEEL, 0.8), -1 if s == 0 else 1)
+        # LOD1: one girder block
+        sweep(K1, E, G, -4.45, 4.45, -(DECK_T - 0.1), -3.4, STEEL, step=25, faces=('b', 'i', 'o'))
         # piers (5) at the span joints, hammerheads under each carriageway
         acc = 0
         for sp in spans[:-1]:
@@ -192,8 +205,9 @@ def rockbridge(render=True):
     lod0, lod1 = K.obj('rockbridge_lod0'), K1.obj('rockbridge_lod1')
     res = finish('rockbridge', [lod0, lod1], anchor)
     res['piers'] = piers
+    res['solid'] = [[cx, cz, 1.0, 3.6, h, 0, round(a, 4)] for cx, cz, h, a in piers]  # src/regions/colona.js
     if render:
-        res['png'] = snap('rockbridge', (0, 0, 8), 230, lod1, ((150, 8), (20, 25)))
+        res['png'] = snap('rockbridge', (0, 0, 2), 230, lod1, ((150, 8), (20, 25)))
     return res
 
 
@@ -202,6 +216,7 @@ B['rockbridge'] = rockbridge
 
 # ---------------------------------------------------------------- IL 84 / 1st Street over the Green River (1936, rebuilt 1993)
 # NBI 037008000000000: steel continuous stringer / multi-beam, 4 main spans (max 21.9 m), 76.8 m long, deck 13.2 m, 2 lanes.
+# tile.js draws the slab and parapets; here the five rolled stringers under it and the three piers.
 def greenbridge(render=True):
     Es = bridge_edges('IL 84', [18290, 6500, 18360, 6660])
     assert len(Es) == 1, len(Es)
@@ -210,37 +225,25 @@ def greenbridge(render=True):
     G = g2l(anchor)
     K, K1 = Kit(8403, ao=0), Kit(8404, ao=0)
     hw = 6.6  # half the 13.2 m deck
-    sweep(K, E, G, -hw, hw, -0.05, -0.6, CONC, step=3, botcol=CONC2)
-    for sgn in (-1, 1):  # open concrete rail: a base curb, posts, top rail (1930s style, unverified for 1993 rebuild)
-        a, b = (hw - 0.4, hw) if sgn > 0 else (-hw, -hw + 0.4)
-        sweep(K, E, G, a, b, 0.35, -0.05, CAP, step=3, faces=('t', 'i', 'o'))
-        sweep(K, E, G, a + 0.05, b - 0.05, 1.05, 0.85, CAP, step=3, faces=('t', 'b', 'i', 'o'))
-        n = int(E['len'] / 2.4)
-        for k in range(n + 1):
-            s = E['len'] * k / n
-            x, z, ux, uz, y = pose(E, s)
-            nx, nz = -uz, ux
-            o = (a + b) / 2
-            cx, cz = x + nx * o, z + nz * o
-            pts = [G(cx + ux * da + nx * dc, cz + uz * da + nz * dc) for da, dc in ((-0.15, -0.15), (0.15, -0.15), (0.15, 0.15), (-0.15, 0.15))]
-            K.prism(ccw(pts), y + 0.3, y + 0.86, CAP, top=False)
-    for s in (0.0, E['len']):
-        endcap(K, E, G, s, -hw, hw, -0.05, -0.6, CONC2, -1 if s == 0 else 1)
-    for gc in (-5.2, -2.6, 0.0, 2.6, 5.2):  # five rolled stringers, 1.0 m deep
-        sweep(K, E, G, gc - 0.22, gc + 0.22, -0.6, -1.6, BEAM, step=3, faces=('b', 'i', 'o'))
-    sweep(K1, E, G, -hw, hw, -0.05, -1.6, CONC, step=10)
+    bot = -(DECK_T + 0.4)  # the stringers show 0.4 m under the game's slab
+    for gc in (-5.2, -2.6, 0.0, 2.6, 5.2):  # five rolled stringers
+        sweep(K, E, G, gc - 0.22, gc + 0.22, -(DECK_T - 0.1), bot, BEAM, step=3, faces=('b', 'i', 'o'))
+        for s in (0.0, E['len']):
+            endcap(K, E, G, s, gc - 0.22, gc + 0.22, -(DECK_T - 0.1), bot, scale(BEAM, 0.8), -1 if s == 0 else 1)
+    sweep(K1, E, G, -5.42, 5.42, -(DECK_T - 0.1), bot, BEAM, step=10, faces=('b', 'i', 'o'))
     piers = []
     for k in (1, 2, 3):
         s = E['len'] * k / 4
         x, z, ux, uz, y = pose(E, s)
-        cx, cz = pier(K, E, G, s, 0.0, 5.6, 1.1, y - 1.6, CONC, 6.6, 0.9)
-        pier(K1, E, G, s, 0.0, 5.6, 1.1, y - 1.6, CONC, 6.6, 0.9)
-        piers.append((round(cx, 1), round(cz, 1), round(y - 1.6 - 0.9, 1), math.atan2(-uz, ux)))
+        cx, cz = pier(K, E, G, s, 0.0, 5.6, 1.1, y + bot, CONC, hw, 0.9)
+        pier(K1, E, G, s, 0.0, 5.6, 1.1, y + bot, CONC, hw, 0.9)
+        piers.append((round(cx, 1), round(cz, 1), round(y + bot - 0.9, 1), math.atan2(-uz, ux)))
     lod0, lod1 = K.obj('greenbridge_lod0'), K1.obj('greenbridge_lod1')
     res = finish('greenbridge', [lod0, lod1], anchor)
     res['piers'] = piers
+    res['solid'] = [[cx, cz, 0.55, 5.6, h, 0, round(a, 4)] for cx, cz, h, a in piers]  # src/regions/colona.js
     if render:
-        res['png'] = snap('greenbridge', (0, 0, 6), 90, lod1, ((100, 6), (200, 25)))
+        res['png'] = snap('greenbridge', (0, 0, 2), 90, lod1, ((100, 6), (200, 25)))
     return res
 
 
