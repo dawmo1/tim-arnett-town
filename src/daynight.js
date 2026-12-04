@@ -35,8 +35,18 @@ function initEnvLight() {
   envGround = new THREE.Mesh(new THREE.CircleGeometry(9.5, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5f7a55, side: THREE.DoubleSide }));
   envGround.position.y = -0.5; envScene.add(envGround);
 }
+// (only when the sky has visibly changed since the last one: a cube render and its blur passes, every 2.5 s, were a
+// hitch on a weak graphics chip while the midday sky stays the same for minutes)
+const envSig = new Float32Array(12);
+function envChanged() {
+  const U = R.skyMat.uniforms, t = U.top.value, b = U.bottom.value, s = U.sunDir.value;
+  const now = [t.r, t.g, t.b, b.r, b.g, b.b, s.x * 0.3, s.y * 0.3, s.z * 0.3, sky.cloud, U.sunVis ? U.sunVis.value : 0, U.dusk ? U.dusk.value : 0]; // (a 0.03 turn of the sun counts like a 0.01 colour step)
+  let d = 0; for (let i = 0; i < 12; i++) d = Math.max(d, Math.abs(now[i] - envSig[i]));
+  if (d < 0.01 && envRT) return false;
+  envSig.set(now); return true;
+}
 function refreshEnvLight() {
-  if (!pmrem) return;
+  if (!pmrem || !envChanged()) return;
   envGround.material.color.copy(C(0x6f8a60).lerp(C(0x1a2236), sky.night).lerp(C(0x555a60), sky.cloud * 0.5));
   const rt = pmrem.fromScene(envScene, 0, 0.1, 50);
   R.scene.environment = rt.texture;
