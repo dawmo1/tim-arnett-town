@@ -38,7 +38,46 @@ function restorePresence() {
   armed.clear(); // the server ran our onDisconnects for the cells too: re-arm them on the next write there
   const rec = { ...mine };
   if (typeof myJ === 'number') rec.j = myJ; else delete rec.j;
-  M.set(meRef, rec).catch(quiet('presence restore'));
+  M.set(meRef, rec).then(beat, quiet('presence restore'));
+}
+// ---------- presence heartbeat: no ghosts in the player list ----------
+// players/{uid}/h = the server's time, written every 30 s by every connected client (menu or playing). A record
+// whose heartbeat is over STALE old is left out of net.players, so it's out of the player list, the online count,
+// the map, and the police / traffic host election (a ghost never hosts). Over GONE old, anyone may delete it (rules).
+// A record with no heartbeat at all is an older version of the game: once our own heartbeat is accepted (the rules
+// that allow it are published), those count as gone when they haven't changed for QUIET_OLD. If the rules aren't
+// published (net.hb false) nobody has a heartbeat: a playing record that hasn't changed for QUIET_NOHB is hidden
+// (nothing is deleted), and records in the menu stay.
+const STALE = 120000, GONE = 300000, QUIET_OLD = 180000, QUIET_NOHB = 600000;
+net.hb = null; // null: not known yet, true: our heartbeat is accepted, false: refused (rules not published)
+const raw = {}, changedAt = new Map();
+function alive(uid, v) {
+  if (uid === net.uid) return true;
+  if (!v) return false;
+  if (typeof v.h === 'number') return net.now() - v.h < STALE;
+  const still = performance.now() - (changedAt.get(uid) || 0);
+  if (net.hb === true) return still < QUIET_OLD;
+  return !(net.hb === false && Array.isArray(v.s) && still > QUIET_NOHB);
+}
+function beat() {
+  if (!net.online || !meRef || !net.connected || net.hb === false || !raw[net.uid]) return;
+  M.set(M.child(meRef, 'h'), M.serverTimestamp()).then(() => { net.hb = true; }, (e) => {
+    if (denied(e) && raw[net.uid] && net.hb !== true) { net.hb = false; console.warn('presence heartbeat refused: the database rules are not published yet (players who left are only hidden, not removed)'); }
+  });
+}
+// every few seconds: hide whoever went quiet, show whoever came back, and (rules permitting) delete long-dead records
+let sweepN = 0;
+function sweep() {
+  for (const uid in raw) {
+    const on = alive(uid, raw[uid]), shown = !!net.players[uid];
+    if (on && !shown) { net.players[uid] = raw[uid]; net.handlers.player(uid, raw[uid]); }
+    else if (!on && shown) { delete net.players[uid]; net.handlers.playerGone(uid); }
+  }
+  if (++sweepN % 12 || net.hb !== true || !roomRef) return; // once a minute
+  for (const uid in raw) {
+    const h = raw[uid] && raw[uid].h;
+    if (uid !== net.uid && typeof h === 'number' && net.now() - h > GONE + 10000) M.remove(M.child(roomRef, 'players/' + uid)).catch(() => {});
+  }
 }
 // back from a hidden tab: make sure our record is still on the server (it may have been removed while we were away)
 export function ensurePresence() {
@@ -97,11 +136,19 @@ export async function joinWorld(name, look) {
     if (v && Array.isArray(v.s)) { slowS.set(s.key, v.s); v.sAt = performance.now(); } else slowS.delete(s.key);
     mergeFast(s.key, v);
     if (v && typeof v.n === 'string') { v.rn = v.n; v.n = censor(v.n); } // (names shown above heads, in the list and on the map; rn: as typed, for the admin console)
-    net.players[s.key] = v; net.handlers.player(s.key, v);
+    // (a heartbeat alone doesn't count as a change: an old record that only gets deleted shouldn't look fresh)
+    const was = raw[s.key];
+    if (!was || JSON.stringify({ ...was, h: 0, sAt: 0, rn: 0 }) !== JSON.stringify({ ...v, h: 0, sAt: 0, rn: 0 })) changedAt.set(s.key, performance.now());
+    raw[s.key] = v;
+    if (alive(s.key, v)) { net.players[s.key] = v; net.handlers.player(s.key, v); }
+    else if (net.players[s.key]) { delete net.players[s.key]; net.handlers.playerGone(s.key); }
   };
   M.onChildAdded(pl, up);
   M.onChildChanged(pl, up);
+  setInterval(beat, 30000); beat();
+  setInterval(sweep, 5000);
   M.onChildRemoved(pl, (s) => {
+    delete raw[s.key]; changedAt.delete(s.key);
     delete net.players[s.key]; slowS.delete(s.key); fast.delete(s.key); net.handlers.playerGone(s.key);
     // only we can delete our record, and we never do: the server ran a stale onDisconnect (the old socket of a
     // connection we already replaced). Put it back.
@@ -155,7 +202,12 @@ async function dailyRefresh() {
     const m = (await M.get(M.child(roomRef, 'meta'))).val() || {}, now = net.now();
     const midnight = now - ((now - CST) % DAY);
     if ((m.active || 0) > now - QUIET - 5000 || (m.reset || 0) >= midnight) return;
-    await M.update(roomRef, { vehicles: null, cells: null, cops: null, events: null, world: null, 'meta/reset': M.serverTimestamp() });
+    const wipe = { vehicles: null, cells: null, cops: null, events: null, world: null, 'meta/reset': M.serverTimestamp() };
+    // player records left behind (no heartbeat, or none for 5 minutes) go too; if the rules that allow that aren't
+    // published yet, the refresh goes ahead without them
+    const ghosts = {};
+    (await M.get(M.child(roomRef, 'players'))).forEach((c) => { const h = c.child('h').val(); if (typeof h !== 'number' || h < now - GONE) ghosts['players/' + c.key] = null; });
+    try { await M.update(roomRef, { ...wipe, ...ghosts }); } catch (e) { if (!Object.keys(ghosts).length) throw e; await M.update(roomRef, wipe); }
     console.info('world refreshed: nobody had played for 5 minutes');
   } catch (e) { /* someone else just did it, or the rules aren't published yet */ }
 }
@@ -196,7 +248,8 @@ export function setCops(obj) {
   lastCops = js;
   const r = M.child(roomRef, 'cops/' + net.uid);
   if (!copsCleanup) { copsCleanup = true; M.onDisconnect(r).remove(); }
-  M.set(r, obj).catch((e) => { lastCops = ''; quiet('cops')(e); });
+  // (the SDK throws at once on a bad value, NaN say: that must not stop the host's frame, and the next try resends)
+  try { M.set(r, obj).catch((e) => { lastCops = ''; quiet('cops')(e); }); } catch (e) { lastCops = ''; quiet('cops')(e); }
 }
 // Listen to our group's host only (cops/{host}), not the whole cops node: every host on the map writes theirs
 // five times a second, and each client used to download all of them. null = we host (or play alone): no listener.

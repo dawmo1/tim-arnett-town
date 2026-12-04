@@ -5,8 +5,9 @@
         ".read": "auth != null && $room === 'WORLD'",
         "players": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && $room === 'WORLD'",
+            ".write": "auth != null && $room === 'WORLD' && (auth.uid === $uid || (!newData.exists() && ((data.child('h').isNumber() && data.child('h').val() < now - 300000) || ((!data.child('h').isNumber() || data.child('h').val() < now - 300000) && newData.parent().parent().child('meta/reset').val() === now))))",
             ".validate": "newData.hasChildren(['n'])",
+            "h": { ".validate": "newData.isNumber() && newData.val() === now" },
             "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && !newData.val().matches(/[<>]/)" },
             "c": { ".validate": "!newData.child('40').exists()", "$i": { ".validate": "newData.isNumber() || (newData.isString() && newData.val().length <= 16)" } },
             "a": { ".validate": "newData.isString() && newData.val().length <= 40" },

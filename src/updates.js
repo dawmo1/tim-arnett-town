@@ -23,6 +23,8 @@ export const UPDATES = [
     'Cops no longer pop up right next to you: every unit comes from a station or drives in from out of sight, and officers on foot get out of their cars.',
     'Fixed the police piling up during long chases (sometimes close to a hundred units in one spot): roadblocks, wrecks and units heading home now clear away, and there is a firm limit on how many can be around.',
     'Fixed extra cops appearing when the player running the police changed, for example after someone switched tabs.',
+    'Fixed police only showing up on one player\'s screen while a roadblock was out: now everyone nearby sees the same cops.',
+    'The online player list no longer shows people who already left: anyone whose game stops checking in drops off the list, the player count and the map within about two minutes (players in the menu still count).',
     'Admins can now use their commands on other players (cash, speed, health, armor, wanted level, god mode, weapons, freeze, bring, kill), or on everyone at once.',
     'Fixed admin teleports and other player commands not finding players whose names have spaces, match another name, or have starred-out words in them.',
   ] },

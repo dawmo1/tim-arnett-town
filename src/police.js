@@ -491,7 +491,9 @@ export function hostUpdate(dt, players) {
     for (const u of cops.values()) {
       const P = posOf(u), y = u.kind < 2 ? u.v.y : u.y;
       const dead = u.kind < 2 ? (u.v.exploded ? 1 : 0) : u.exploded ? 2 : u.dead ? 1 : 0; // (a helicopter: 1 going down, 2 blown up)
-      obj[u.id] = [r1(P.x), r1(P.z), r2(P.h), Math.round(u.kind < 2 ? u.v.hp : u.hp), u.seq, r1(u.shot[0]), r1(u.shot[1]), r1(u.shot[2]), u.kind, dead, u.target || '', (u.kind < 2 ? u.v.burnAt : 0) || 0, r1(y || 0), r1(u.spd || 0), u.parked ? 1 : 0, u.mv ? MOVE_NAMES.indexOf(u.mv.n) + 1 : 0, u.mvSeq || 0, u.kind === 2 ? u.car || '' : 0];
+      // (every field a plain number or string: a spike strip has no health, and its NaN once made the database
+      // refuse the whole snapshot, so nobody but the host saw any police while a roadblock was out)
+      obj[u.id] = [r1(P.x), r1(P.z), r2(P.h), Math.round((u.kind < 2 ? u.v.hp : u.hp) || 0), u.seq || 0, r1(u.shot[0]), r1(u.shot[1]), r1(u.shot[2]), u.kind, dead, u.target || '', (u.kind < 2 ? u.v.burnAt : 0) || 0, r1(y || 0), r1(u.spd || 0), u.parked ? 1 : 0, u.mv ? MOVE_NAMES.indexOf(u.mv.n) + 1 : 0, u.mvSeq || 0, u.kind === 2 ? u.car || '' : 0];
     }
     ctx.sync(obj);
   }
