@@ -308,11 +308,17 @@ export function drawMapBase() {
 }
 function polyline(g, P) { g.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); }
 // streets + buildings as vectors in world coordinates (the context is already transformed)
-function drawVectors(g, x, z, r, pxPerM) {
-  g.fillStyle = BLDG;
-  g.beginPath();
-  for (const f of W.footprintsNear(x, z, r)) { g.moveTo(f[0], f[1]); for (let i = 2; i < f.length; i += 2) g.lineTo(f[i], f[i + 1]); g.closePath(); }
-  g.fill();
+function drawVectors(g, x, z, r, pxPerM) { for (const _ of vectorSteps(g, x, z, r, pxPerM, Infinity)); }
+// the same in steps (the minimap's cached layer is drawn a few milliseconds a frame): `chunk` buildings or streets at a time
+function* vectorSteps(g, x, z, r, pxPerM, chunk) {
+  const fp = W.footprintsNear(x, z, r);
+  for (let a = 0; a < fp.length; a += chunk) {
+    g.fillStyle = BLDG;
+    g.beginPath();
+    for (let j = a, n = Math.min(fp.length, a + chunk); j < n; j++) { const f = fp[j]; g.moveTo(f[0], f[1]); for (let i = 2; i < f.length; i += 2) g.lineTo(f[i], f[i + 1]); g.closePath(); }
+    g.fill();
+    yield;
+  }
   g.lineCap = 'round'; g.lineJoin = 'round';
   if (r < 3000) W.ensureRoads(x - r, z - r, x + r, z + r); // the streets you're looking at
   const ids = W.edgesNear(x, z, r), byCls = {};
@@ -321,7 +327,10 @@ function drawVectors(g, x, z, r, pxPerM) {
     const list = byCls[cls]; if (!list) continue;
     const [color, k] = ROAD_STYLE[cls];
     g.strokeStyle = color; g.lineWidth = Math.max(list[0].width * k, 2.2 / pxPerM);
-    g.beginPath(); for (const e of list) polyline(g, e.pts); g.stroke();
+    for (let a = 0; a < list.length; a += chunk) {
+      g.beginPath(); for (let j = a, n = Math.min(list.length, a + chunk); j < n; j++) polyline(g, list[j].pts); g.stroke();
+      yield;
+    }
   }
 }
 function drawRoute(g, route, pxPerM, from = 0) {
@@ -410,22 +419,33 @@ export function drawBlip(g, b, x, y, r) {
   else if (b.label) { g.fillStyle = '#141414'; g.font = `600 ${Math.round(r * 1.8)}px ${MAP_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.label, x, y + 0.5); }
 }
 // The minimap's ground (the region picture, buildings and streets) is drawn north-up into a canvas a good way bigger
-// than the radar and only redrawn after you've moved 150 m, the zoom changed or 5 s passed (streets stream in); each
-// frame just turns and places that picture. Drawing the vectors every tenth of a second was ~11 ms on a throttled
-// Chromebook-class CPU.
-const layer = { cv: document.createElement('canvas'), g: null, x: 0, z: 0, ppm: 0, R: 0, size: 0, t: -1e9 };
-function mapLayer(view, r, ppm) {
-  const C = layer, now = performance.now();
-  if (C.ppm === ppm && now - C.t < 5000 && Math.max(Math.abs(view.x - C.x), Math.abs(view.z - C.z)) <= C.R - r) return C;
+// than the radar; each draw just turns and places that picture. Drawing the vectors every tenth of a second was ~6 ms
+// a draw (up to 12) on a 4x throttled CPU. A fresh picture is drawn in the background, 3 ms a draw, once you've moved
+// 90 m, the zoom changed or 5 s passed (streets stream in), and swapped in when done; only a jump (a teleport, the
+// first draw) waits for it.
+const mkLayer = () => ({ cv: document.createElement('canvas'), g: null, x: 0, z: 0, ppm: 0, R: 0, size: 0 });
+const layer = { front: mkLayer(), back: mkLayer(), job: null, t: -1e9 };
+function* layerSteps(B, x, z, r, ppm) {
   const R = Math.ceil(r + 150), size = Math.ceil(R * 2 * ppm);
-  if (C.size !== size) { C.cv.width = C.cv.height = C.size = size; C.g = C.cv.getContext('2d'); }
-  const g = C.g;
+  if (B.size !== size) { B.cv.width = B.cv.height = B.size = size; B.g = B.cv.getContext('2d'); }
+  const g = B.g;
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = WATER; g.fillRect(0, 0, size, size);
-  g.setTransform(ppm, 0, 0, ppm, size / 2 - view.x * ppm, size / 2 - view.z * ppm);
+  g.setTransform(ppm, 0, 0, ppm, size / 2 - x * ppm, size / 2 - z * ppm);
   if (base) g.drawImage(base, minX, minZ, base.width / BASE_S, base.height / BASE_S);
-  drawVectors(g, view.x, view.z, R * Math.SQRT2, ppm);
-  C.x = view.x; C.z = view.z; C.ppm = ppm; C.R = R; C.t = now;
-  return C;
+  yield;
+  yield* vectorSteps(g, x, z, R * Math.SQRT2, ppm, 120);
+  B.x = x; B.z = z; B.ppm = ppm; B.R = R;
+}
+function mapLayer(view, r, ppm) {
+  const L = layer, F = L.front, now = performance.now(), off = Math.max(Math.abs(view.x - F.x), Math.abs(view.z - F.z));
+  const covered = F.size > 0 && off <= F.R - r;
+  if (!L.job && (!covered || F.ppm !== ppm || now - L.t > 5000 || off > F.R - r - 60)) { L.job = layerSteps(L.back, view.x, view.z, r, ppm); L.t = now; }
+  if (L.job) {
+    const end = covered ? now + 3 : Infinity; // (nothing usable to show: finish it now)
+    let s; do s = L.job.next(); while (!s.done && performance.now() < end);
+    if (s.done) { L.job = null; L.front = L.back; L.back = F; }
+  }
+  return L.front;
 }
 export function drawMinimap(view, me, blips, zoom = 1, cones = null, waypoint = null, route = null) {
   const Wd = el.minimap.width, Ht = el.minimap.height, cx = Wd / 2, cy = Ht * CY, k = zoom;
@@ -443,7 +463,7 @@ export function drawMinimap(view, me, blips, zoom = 1, cones = null, waypoint = 
   mm.fillStyle = WATER; mm.fillRect(0, 0, Wd, Ht);
   const ppm = SCALE * k;
   mm.translate(cx, cy); mm.rotate(alpha); mm.scale(ppm, ppm); mm.translate(-view.x, -view.z);
-  const L = mapLayer(view, Math.hypot(Wd / 2, Ht * CY) / ppm, ppm), half = L.size / 2 / ppm;
+  const L = mapLayer(view, Math.hypot(Wd / 2, Ht * CY) / ppm, ppm), half = L.size / 2 / L.ppm;
   mm.drawImage(L.cv, L.x - half, L.z - half, half * 2, half * 2);
   drawTurfs(mm, 2 / ppm);
   drawRoute(mm, route, ppm);
