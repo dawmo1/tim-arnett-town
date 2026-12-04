@@ -112,6 +112,11 @@ function regionNames(b, ox, oz) {
 }
 // a region model's `clear` boxes knock the OSM buildings under it out of the tiles, like the landmarks' (lots.extra)
 onRegion((r) => { for (const L of r.models) for (const [x, z, hw, hd] of L.clear) { const lot = { x, z, fx: 0, fz: 1, hw, hd }; lots.extra.push(lot); if (lots.list) lots.list.push(lot); } });
+// a region model that carries a bridge's girders and its real piers (src/regions/colona.js) lists `nopiers` boxes
+// ([cx, cz, half x, half z]): tile.js bridgeSlab leaves its standard piers out there (regions load before their tiles)
+const NOPIERS = [];
+onRegion((r) => { for (const L of r.models) for (const b of L.nopiers || []) NOPIERS.push(b); });
+export const noPierAt = (x, z) => NOPIERS.some(([cx, cz, hx, hz]) => Math.abs(x - cx) < hx && Math.abs(z - cz) < hz);
 // and the trees standing where a landmark or region model clears the ground (they'd grow through its rooms)
 function clearTrees(tr, ox, oz) {
   if (!tr || !tr.length) return tr || [];
@@ -167,9 +172,23 @@ export function bridgeDeck(x, z, y = Infinity) {
   for (const e of G.bridges) {
     if (x < e.minx || x > e.maxx || z < e.minz || z > e.maxz) continue;
     const q = closestOnEdge(e, x, z);
-    if (q.d < e.width / 2 + 0.6 && q.d < bd && q.y <= y + (DECK_T[e.cls] || 0.9) + HEADROOM) { bd = q.d; best = q.y; }
+    if (!(q.d < e.width / 2 + 0.6 && q.d < bd && q.y <= y + (DECK_T[e.cls] || 0.9) + HEADROOM)) continue;
+    if (pastDeckEnd(e, q, x, z)) continue;
+    bd = q.d; best = q.y;
   }
   return best;
+}
+// Past the end of a deck where it meets a normal road (the nearest point is the end node, and you're beyond it along the
+// road): that's the road on its ground, as tile.js draws it. Counting the deck there made a flat lip at the end
+// node's height over the approach, an invisible step that launched fast cars (I-80 onto the Colona rail bridge).
+// Where another deck carries on from the end node it's kept, so a bend between two bridge edges has no gap.
+function pastDeckEnd(e, q, x, z) {
+  const atA = q.s < 0.01, atB = q.s > e.len - 0.01; if (!atA && !atB) return false;
+  const { pts } = e, i = atA ? 0 : pts.length / 2 - 2, ax = pts[i * 2], az = pts[i * 2 + 1], dx = pts[i * 2 + 2] - ax, dz = pts[i * 2 + 3] - az, l = Math.hypot(dx, dz) || 1;
+  const along = atA ? -((x - ax) * dx + (z - az) * dz) / l : ((x - ax - dx) * dx + (z - az - dz) * dz) / l; // metres beyond the end
+  if (along < 0.3) return false;
+  for (const id of G.adj[atA ? e.a : e.b] || []) { const o = G.edges[id]; if (o && o !== e && o.bridge && !(o.flags & 1)) return false; }
+  return true;
 }
 // Height of a railway track at (x, z): on a rail bridge or its raised approach (rail.json bridges, from
 // tools/bridge-profile.mjs solveRail: [{pts, prof}]) within 2.5 m of its line, else the ground.

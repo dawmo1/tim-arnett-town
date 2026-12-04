@@ -24,14 +24,18 @@ export const ROAD_CLEAR = 5.0, RAIL_CLEAR = 7.0; // to the underside of the slab
 const STEP = 4; // sample spacing (m)
 export const PROF_STEP = 8; // output spacing (m)
 
-// Clearance over water, by how far the water runs on either side of the deepest point (half its width along the bridge).
-// Over a wide river the clearance builds up from each shore (from (shore) m at the water's edge, (per) m more per metre
-// out), so the deck rises in a long arch instead of standing at full height from the bank.
+// Clearance over water (deck top over the water plane), by how far the water runs on either side of the deepest point
+// (half its width along the bridge). Over a wide river the clearance builds up from each shore (from (shore) m at the
+// water's edge, (per) m more per metre out), so the deck rises in a long arch instead of standing at full height from
+// the bank. Never less than the slab plus BOAT_ROOM: a boat or a swimmer passes under every deck over water (the game
+// takes a deck whose slab clears you by 2.2 m as a roof, src/city/data.js HEADROOM; less is a wall across the water).
+// Before, a creek got 3 m to the deck top, which left I-80's slab 1.05 m over the Hennepin Canal at Colona.
+export const BOAT_ROOM = 2.8;
 export function waterClear(cls, name, half, out = Infinity) {
-  const big = cls === 'motor' || cls === 'trunk' || cls === 'primary';
-  if (half >= 150) return Math.min(/Government/i.test(name) ? 8 : big ? 18 : 12, 6 + 0.06 * out); // the Mississippi's navigation channel
-  if (half >= 30) return Math.min(big ? 9 : 6.5, 3 + 0.08 * out); // the Rock River, the sloughs, wide creeks
-  return 3; // a creek
+  const big = cls === 'motor' || cls === 'trunk' || cls === 'primary', floor = deckT(cls) + BOAT_ROOM;
+  if (half >= 150) return Math.max(floor, Math.min(/Government/i.test(name) ? 8 : big ? 18 : 12, 6 + 0.06 * out)); // the Mississippi's navigation channel
+  if (half >= 30) return Math.max(floor, Math.min(big ? 9 : 6.5, 3 + 0.08 * out)); // the Rock River, the sloughs, wide creeks
+  return Math.max(floor, 3); // a creek
 }
 // Fixed deck heights where a landmark model sits on the deck: the I-74 twin arches' main span (src/landmarks.js
 // initModels: centre x 5501, z 455, 242 m between the springings, piers 17.5 m under the deck reach the water).
@@ -128,7 +132,7 @@ export function solveBridges({ nodes, edges, ground, rails = [], debug = null, l
   const solvedY = new Map(); // edge id -> fn(k) for solved bridges
   const push = (h, d, i) => { h.push([d, i]); let j = h.length - 1; while (j > 0) { const p = (j - 1) >> 1; if (h[p][0] <= h[j][0]) break; [h[p], h[j]] = [h[j], h[p]]; j = p; } };
   const pop = (h) => { const top = h[0], last = h.pop(); if (h.length) { h[0] = last; let j = 0; for (;;) { const l = 2 * j + 1, r = l + 1; let m = j; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === j) break; [h[m], h[j]] = [h[j], h[m]]; j = m; } } return top; };
-  const lifts = []; // [x, z, y, half width, [no-lift segments]] approach roads raised onto embankments
+  const lifts = []; // [x, z, y, half width, [no-lift segments], a bridge end] approach roads raised onto embankments
   // output: per edge, heights every PROF_STEP m (and the bridge's own nodes)
   const emit = (c, y) => {
     for (const e of c.edges) {
@@ -215,7 +219,7 @@ export function solveBridges({ nodes, edges, ground, rails = [], debug = null, l
         for (const i of foot) fixedEnds.set(i, Math.max(S[i].g, below));
         continue;
       }
-      noLift.push([o.ax, o.az, o.bx, o.bz, w / 2 + 1]);
+      noLift.push([o.ax, o.az, o.bx, o.bz, w / 2 + 1, q.kind === 'rail']);
       for (const i of foot) S[i].L = Math.max(S[i].L, need);
     }
     const isA = fixedEnds;
@@ -254,7 +258,7 @@ export function solveBridges({ nodes, edges, ground, rails = [], debug = null, l
       for (let i = 0; i < n; i++) y[i] = pin(i) ? y2[i] : Math.max(S[i].g, Math.min(Math.max(best.U[i] + 0.5, S[i].g), Math.max(y2[i], Math.min(L[i], best.U[i]))));
     }
     // embankments: approach samples (and the bridge's own end points) that ended up over their ground
-    for (let i = 0; i < n; i++) if ((S[i].ext || ends.includes(i)) && y[i] > S[i].g + 0.05) lifts.push([S[i].x, S[i].z, y[i], (S[i].w || c.edges[0].width) / 2 + 1.5, noLift]);
+    for (let i = 0; i < n; i++) if ((S[i].ext || ends.includes(i)) && y[i] > S[i].g + 0.05) lifts.push([S[i].x, S[i].z, y[i], (S[i].w || c.edges[0].width) / 2 + 1.5, noLift, !S[i].ext]);
     for (let i = nB; i < n; i++) if (S[i].node !== undefined && y[i] > S[i].g + 0.05) nodeY.set(S[i].node, Math.round(y[i] * 100) / 100);
     if (debug && debug(c)) { // walk each chain from a fixed end, printing distance, height, ground, need
       console.log(c.name, 'g', g, 'fixed', [...isA].map(([i, yy]) => `${i}:${yy.toFixed(1)}`).join(' '));
@@ -294,18 +298,33 @@ export function solveBridges({ nodes, edges, ground, rails = [], debug = null, l
 export function profY(P, k) { const f = Math.max(0, Math.min(1, k)) * (P.length - 1), i = Math.min(P.length - 2, Math.floor(f)); return P.length < 2 ? P[0] : P[i] + (P[i + 1] - P[i]) * (f - i); }
 
 // Embankments: raises the 8 m ground height nodes under and beside the lifted approach roads. lifts from solveBridges:
-// [x, z, y, half width, no-lift segments]; the top is flat to the half width (+2 m), then the sides fall 1 in 1.5.
-// nodeY(gx, gz) -> current height of node (gx * 8, gz * 8); raise(gx, gz, y) sets it. Nodes over a road that passes under
-// the bridge stay as they are (the road below keeps its clearance).
+// [x, z, y, half width, no-lift segments, a bridge end]; the top is flat to the half width (+2 m), then the sides fall
+// 1 in 1.5. nodeY(gx, gz) -> current height of node (gx * 8, gz * 8); raise(gx, gz, y) sets it.
+// Nodes over a road or railway that passes under a bridge stay as they are (the road below keeps its clearance), under
+// any bridge, not just the one whose embankment it is (twin carriageways stand side by side, and one's side slope
+// reaches the track under the other). Along a railway that covers every corner of the 8 m ground cells the track runs
+// through (the ground there is a blend of the four corners, and a train rides that ground), except the corners of a
+// bridge end's own cell: an abutment right beside a track still comes up to its deck. Before, only nodes within 3 m of
+// a track under the same bridge were kept, so the slope of an abutment 13 m away raised the track, the next pass
+// raised the deck to clear the raised track, and so on: I-80 at Colona buried the Iowa Interstate Railroad 13 m deep
+// and climbed to 21 m over it.
 export function applyLifts(lifts, nodeY, raise) {
   let n = 0;
-  for (const [x, z, y, half0, noLift] of lifts) {
+  const keep = [], seen = new Set(), KG = 64, kgrid = new Map();
+  for (const l of lifts) for (const s of l[4]) {
+    if (seen.has(s)) continue; seen.add(s);
+    const [ax, az, bx, bz, r, isRail] = s, dx = bx - ax, dz = bz - az, l2 = Math.hypot(dx, dz) || 1, R = isRail ? r + 8 * (Math.abs(dx) + Math.abs(dz)) / l2 : r, i = keep.length;
+    keep.push([ax, az, bx, bz, R, r]);
+    for (let gx = Math.floor((Math.min(ax, bx) - R) / KG); gx <= Math.floor((Math.max(ax, bx) + R) / KG); gx++) for (let gz = Math.floor((Math.min(az, bz) - R) / KG); gz <= Math.floor((Math.max(az, bz) + R) / KG); gz++) { const k = gx * 100000 + gz; if (!kgrid.has(k)) kgrid.set(k, []); kgrid.get(k).push(i); }
+  }
+  const kept = (px, pz, narrow) => (kgrid.get(Math.floor(px / KG) * 100000 + Math.floor(pz / KG)) || []).some((i) => { const [ax, az, bx, bz, R, r] = keep[i], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); return Math.hypot(ax + dx * u - px, az + dz * u - pz) < (narrow ? r : R); });
+  for (const [x, z, y, half0, , isEnd] of lifts) {
     const half = half0 + 2, gHere = nodeY(Math.round(x / 8), Math.round(z / 8)) ?? y, R = half + Math.max(0, y - Math.min(gHere, y)) * 1.5 + 8;
     const cx = Math.floor(x / 8), cz = Math.floor(z / 8); // the 4 corners of the cell it's in come right up (the ground there is a blend of them)
     for (let gx = Math.floor((x - R) / 8); gx <= Math.ceil((x + R) / 8); gx++) for (let gz = Math.floor((z - R) / 8); gz <= Math.ceil((z + R) / 8); gz++) {
       const px = gx * 8, pz = gz * 8, corner = (gx === cx || gx === cx + 1) && (gz === cz || gz === cz + 1), d = corner ? 0 : Math.hypot(px - x, pz - z), t = y - Math.max(0, d - half) / 1.5, cur = nodeY(gx, gz);
       if (cur === null || t <= cur + 0.02) continue;
-      if (noLift.some(([ax, az, bx, bz, r]) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); return Math.hypot(ax + dx * u - px, az + dz * u - pz) < r; })) continue;
+      if (kept(px, pz, corner && isEnd)) continue;
       if (raise(gx, gz, t)) n++;
     }
   }

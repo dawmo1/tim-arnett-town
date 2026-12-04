@@ -2,7 +2,7 @@
 // Every building and street is first classed by src/city/areas.js (town core, old neighbourhood, newer suburb,
 // commercial strip, industrial, farmland) from real data, and drawn with that archetype's look the same way everywhere.
 import * as THREE from 'three';
-import { TILE, C, G, D, terrainHeight, railY, district, pointOnEdge, nearestEdge, closestOnEdge } from './data.js';
+import { TILE, C, G, D, terrainHeight, railY, district, pointOnEdge, nearestEdge, closestOnEdge, noPierAt } from './data.js';
 import { makeBox } from './collide.js';
 import { M, CELL, STYLE_CELL, SIGN_NAMES } from './mats.js';
 import { Buf, face, tri, obox, panel, lin, hash, PLAIN } from './geom.js';
@@ -212,7 +212,7 @@ function bridgeSlab(B, e, d, k, fa, fb, span, oL, oR, t, solid, runs) {
   for (let sp = Math.ceil(s0 / PIER_STEP) * PIER_STEP; sp < s1; sp += PIER_STEP) {
     if (sp < 12 || sp > e.len - 12) continue; // the abutments carry the ends
     const f = (sp - d.s[k]) / span, c = at(f, (oL + oR) / 2);
-    if (!inTile(t, c[0], c[2]) || c[3] - c[4] < 5) continue;
+    if (!inTile(t, c[0], c[2]) || c[3] - c[4] < 5 || noPierAt(c[0], c[2])) continue; // (a region model's own piers there)
     const ux = d.x[k + 1] - d.x[k], uz = d.z[k + 1] - d.z[k], ul = Math.hypot(ux, uz) || 1, hx = ux / ul, hz = uz / ul, w = oR - oL;
     const cols = w > 13 ? [oL + 2.6, oR - 2.6] : [(oL + oR) / 2];
     const spots = cols.map((o) => at(f, o));
