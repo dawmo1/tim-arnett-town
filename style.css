@@ -778,3 +778,8 @@ body:has(#shop:not([hidden])) #feed, body:has(#lsc:not([hidden])) #feed { visibi
 body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 @media (max-width: 760px), (max-height: 540px) { #compass { top: 6px; width: clamp(180px, calc(100vw - 560px), 300px); } }
 /* ===== end compass ===== */
+/* the Arsenal jet's missile lock box and the tank's gun sight (src/military.js places it over the target / aim point) */
+#milBox { position: fixed; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 2px solid rgba(255, 210, 63, .9); box-shadow: 0 0 0 1px rgba(0,0,0,.5); pointer-events: none; z-index: 4; }
+#milBox.lock.on { border-color: #ff3b30; box-shadow: 0 0 8px rgba(255, 59, 48, .8); }
+#milBox.sight { width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; border-color: rgba(255,255,255,.9); }
+#milBox.sight.wait { border-color: rgba(255,255,255,.3); border-style: dashed; }

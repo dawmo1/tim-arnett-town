@@ -2,13 +2,19 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { date: '2026-12-04', title: 'Compass, solid landmarks, bridge fixes and more', items: [
+  { date: '2026-12-04', title: 'Jets, tanks, a compass, solid landmarks and more', items: [
     'Colona\'s bridges are fixed: the IL 84 bridges over the Rock River and the Green River no longer have their girders floating high above the road or invisible walls across the lanes, and their piers stand at the real span joints under the deck.',
     'I-80 no longer climbs over a huge mound where it crosses the railroad near Colona, and trains no longer ride up a hill under it. The same fix flattens the tracks under a few other overpasses around the Quad Cities.',
     'Boats and swimmers fit under every low bridge over a creek or canal, like I-80 over the Hennepin Canal, instead of hitting it like a wall.',
     'A slim compass now runs along the top of the screen: it turns with your view, on foot and in any vehicle, and shows the shops, garages, cops (when you\'re wanted), players and other map markers close by, fading out the further away they are.',
     'Your map waypoint is always on the compass with how far it is to go, and it waits at the edge pointing the way when it\'s behind you. Turn the compass off in Settings if you prefer a clean screen.',
     'Landmarks, town buildings, bridges and the Geneseo houses are solid all over now: you can\'t walk, drive, fly or shoot through their walls, pillars, fences, arches or signs any more, from any side. Doors, porches, stairs and open areas still let you through, and the traffic still drives under arches and through the bridges.',
+    'Rock Island Arsenal now keeps two tanks by the museum on Rodman Avenue and two fighter jets on the field across the road. Steal one and you go straight to five stars.',
+    'The fighter jet takes off down the long straight of Rodman Avenue. Hold the throttle at full for the afterburner, G raises and lowers the landing gear, left click fires the nose cannon and right click fires a missile that homes on whatever the lock box turns red on: helicopters, planes, even cars.',
+    'The tank turns on the spot, shoves cars out of its way and crushes them flat, and its turret follows your aim. The main gun fires explosive shells that wreck a car in one hit, with a few seconds to reload. Bullets barely scratch it; it takes explosives to stop one.',
+    'Planes now really crash: fly into a building, nose into the ground, land wheels-up or hit the river too fast and it goes up in a big fireball that throws people and cars about, leaves a scorch mark and a burning wreck. Nobody aboard walks away.',
+    'Bail out of a plane in the air and it comes down on its own.',
+    'Online, everyone sees the jets and tanks move, the turret turn, the gear go up, the cannon fire and every shell, missile and explosion.',
   ] },
   { date: '2026-12-02', title: 'Real Geneseo, helicopters come down, cleaner chat', items: [
     'Chat now hides hard slurs (swearing is still fine), in messages and player names. Some names are off limits too.',

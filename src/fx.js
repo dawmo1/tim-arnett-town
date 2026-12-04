@@ -127,7 +127,12 @@ export function scrapeSparks(x, y, z, vx, vz, n = 3) {
 function splatTex(kind) {
   const n = 64, c = document.createElement('canvas'); c.width = c.height = n;
   const g = c.getContext('2d');
-  if (kind === 'hole') {
+  if (kind === 'scorch') { // soot round a blast, ragged at the edge
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 31); gr.addColorStop(0, 'rgba(8,8,8,0.95)'); gr.addColorStop(0.45, 'rgba(18,16,14,0.8)'); gr.addColorStop(1, 'rgba(30,28,25,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, n, n);
+    g.fillStyle = 'rgba(10,10,10,0.6)';
+    for (let k = 0; k < 10; k++) { const a = Math.random() * 7, r = 14 + Math.random() * 12; g.beginPath(); g.arc(32 + Math.cos(a) * r, 32 + Math.sin(a) * r, 2 + Math.random() * 4, 0, 7); g.fill(); }
+  } else if (kind === 'hole') {
     let gr = g.createRadialGradient(32, 32, 0, 32, 32, 30); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.18, 'rgba(10,10,10,1)'); gr.addColorStop(0.3, 'rgba(60,60,60,0.7)'); gr.addColorStop(1, 'rgba(60,60,60,0)');
     g.fillStyle = gr; g.fillRect(0, 0, n, n);
   } else {
@@ -140,19 +145,19 @@ function splatTex(kind) {
 const marks = {};
 function markPool(kind, size) {
   if (marks[kind]) return marks[kind];
-  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(size, size), new THREE.MeshStandardMaterial({ map: splatTex(kind), transparent: true, depthWrite: false, roughness: kind === 'hole' ? 0.9 : 0.3, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 160);
+  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(size, size), new THREE.MeshStandardMaterial({ map: splatTex(kind), transparent: true, depthWrite: false, roughness: kind === 'hole' || kind === 'scorch' ? 0.95 : 0.3, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), kind === 'scorch' ? 40 : 160);
   m.count = 0; m.frustumCulled = false; scene.add(m);
   return (marks[kind] = { m, i: 0 });
 }
 const mo = new THREE.Object3D(), nrm = new THREE.Vector3(), zAxis = new THREE.Vector3(0, 0, 1);
 // a mark on a surface at p facing along normal n (bullet hole or blood splatter)
 export function mark(kind, p, n, scale = 1) {
-  const pool = markPool(kind, kind === 'hole' ? 0.12 : 0.9);
+  const pool = markPool(kind, kind === 'hole' ? 0.12 : kind === 'scorch' ? 5 : 0.9), cap = pool.m.instanceMatrix.count;
   nrm.set(n.x, n.y, n.z).normalize();
   mo.position.set(p.x + nrm.x * 0.01, p.y + nrm.y * 0.01, p.z + nrm.z * 0.01);
   mo.quaternion.setFromUnitVectors(zAxis, nrm); mo.rotateZ(Math.random() * 6.28);
   mo.scale.setScalar(scale * (0.8 + Math.random() * 0.5)); mo.updateMatrix();
-  pool.m.setMatrixAt(pool.i, mo.matrix); pool.i = (pool.i + 1) % 160; pool.m.count = Math.max(pool.m.count, pool.i === 0 ? 160 : pool.i);
+  pool.m.setMatrixAt(pool.i, mo.matrix); pool.i = (pool.i + 1) % cap; pool.m.count = Math.max(pool.m.count, pool.i === 0 ? cap : pool.i);
   pool.m.instanceMatrix.needsUpdate = true;
 }
 const dustMat = new THREE.MeshLambertMaterial({ color: 0xb8ae9c, transparent: true, opacity: 0.32, depthWrite: false });
@@ -223,21 +228,31 @@ export function tracer(a, b) {
   scene.add(l); tracers.push({ l, life: 0.06, frames: 2 });
 }
 
-export function explosion(x, y, z) {
+// size: 1 a car or a rocket; a crashing plane, a tank shell or a missile are bigger (a larger, longer fireball, more
+// smoke and burning debris). On the ground it leaves a scorch mark; on the river it throws up a column of water.
+export function explosion(x, y, z, size = 1) {
   const m = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: 0xffa726, transparent: true, opacity: 1 }));
   m.position.set(x, y + 1, z); scene.add(m);
-  booms.push({ m, t: 0 });
-  for (let i = 0; i < 14; i++) {
-    const s = new THREE.Mesh(sphere, smokeMat);
-    s.position.set(x + (Math.random() - 0.5) * 3, y + 1, z + (Math.random() - 0.5) * 3); s.scale.setScalar(0.8 + Math.random());
-    scene.add(s);
-    parts.push({ m: s, vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 3, vz: (Math.random() - 0.5) * 3, life: 2.5, kind: 'smoke' });
+  booms.push({ m, t: 0, s: size });
+  if (size > 1.2) { // a second, darker fireball rolling up out of the first
+    const m2 = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: 0xff5a1f, transparent: true, opacity: 1 }));
+    m2.position.set(x, y + 1 + size, z); scene.add(m2);
+    booms.push({ m: m2, t: -0.08, s: size * 0.8 });
   }
-  for (let i = 0; i < 12; i++) {
+  const ns = Math.round(14 * Math.min(2.5, size)), nd = Math.round(12 * Math.min(2.5, size));
+  for (let i = 0; i < ns && parts.length < 320; i++) {
+    const s = new THREE.Mesh(sphere, smokeMat);
+    s.position.set(x + (Math.random() - 0.5) * 3 * size, y + 1, z + (Math.random() - 0.5) * 3 * size); s.scale.setScalar((0.8 + Math.random()) * Math.sqrt(size));
+    scene.add(s);
+    parts.push({ m: s, vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 3 * size, vz: (Math.random() - 0.5) * 3, life: 2.5 + size * 0.8, kind: 'smoke' });
+  }
+  for (let i = 0; i < nd && parts.length < 340; i++) {
     const d = new THREE.Mesh(box, fireMat); d.scale.setScalar(0.2 + Math.random() * 0.25);
     d.position.set(x, y + 1, z); scene.add(d);
-    parts.push({ m: d, vx: (Math.random() - 0.5) * 16, vy: 4 + Math.random() * 8, vz: (Math.random() - 0.5) * 16, life: 1.2, kind: 'debris' });
+    parts.push({ m: d, vx: (Math.random() - 0.5) * 16 * Math.sqrt(size), vy: 4 + Math.random() * 8 * Math.sqrt(size), vz: (Math.random() - 0.5) * 16 * Math.sqrt(size), life: 1.2 + size * 0.2, kind: 'debris' });
   }
+  if (isLand(x, z)) { const gy = groundHeight(x, z); if (y - gy < 3) mark('scorch', { x, y: gy + 0.03, z }, { x: 0, y: 1, z: 0 }, 1.4 * Math.sqrt(size)); }
+  else if (y < WATER_Y + 3) waterSplash(x, z, Math.min(1, 0.6 + size * 0.3));
 }
 
 // Fire that sits on a burning car until stopped.
@@ -303,9 +318,11 @@ export function updateFx(dt) {
   }
   for (let i = booms.length - 1; i >= 0; i--) {
     const b = booms[i]; b.t += dt;
-    b.m.scale.setScalar(1 + b.t * 14);
-    b.m.material.opacity = Math.max(0, 1 - b.t * 2.2);
-    if (b.t > 0.5) { scene.remove(b.m); b.m.material.dispose(); booms.splice(i, 1); }
+    const bs = b.s || 1, bt = Math.max(0, b.t) / Math.sqrt(bs);
+    b.m.visible = b.t >= 0;
+    b.m.scale.setScalar((1 + bt * 14) * Math.sqrt(bs));
+    b.m.material.opacity = Math.max(0, 1 - bt * 2.2);
+    if (bt > 0.5) { scene.remove(b.m); b.m.material.dispose(); booms.splice(i, 1); }
   }
   for (const g of fires) g.children.forEach((f) => { const s = 0.3 + Math.random() * 0.5; f.scale.set(s, s * 1.6, s); });
   // burning cars crackle (the nearest three)

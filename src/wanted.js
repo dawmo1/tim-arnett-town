@@ -67,7 +67,7 @@ function raise(lvl, x, z, spotted) {
 }
 
 // type: assault | steal | carjack | breakin | breakinQuiet | copcar | gunfire | kill | robbery | casino | drunk | aimcop
-//       | bumpcop | ramcop | hitcop | killcop | killheli
+//       | bumpcop | ramcop | hitcop | killcop | killheli | military
 // Crimes against the police always count, even at 0 stars: the cop it happened to is the witness.
 export function crime(type, x, y, z) {
   const seen = copSees(x, y + 1.2, z);
@@ -100,6 +100,7 @@ export function crime(type, x, y, z) {
       break;
     }
     case 'killheli': raise(5, x, z, true); break;
+    case 'military': raise(5, x, z, true); break; // a jet or a tank taken from Rock Island Arsenal (military.js)
   }
 }
 
