@@ -143,7 +143,9 @@ function makeTurn(ag, k) {
   ag.phase = 'turn';
 }
 // a driver's later fields, declared up front (undefined: reads unchanged) so every agent keeps one hidden class
-const AG_LATE = { light: undefined, turn: undefined, panicT: undefined, yieldT: undefined, passT: undefined, passShift: undefined, stuckT: undefined, ghostT: undefined, stopDone: undefined, waitT: undefined };
+// (the timers start at 0, not undefined: a field that held undefined keeps every number written to it as a new heap
+// object, so each car made a few hundred bytes of garbage a frame; 0 reads the same everywhere they are used)
+const AG_LATE = { light: undefined, turn: undefined, panicT: 0, yieldT: 0, passT: 0, passShift: 0, stuckT: 0, ghostT: 0, stopDone: undefined, waitT: 0 };
 function bez(P, t) { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t; return [a * P[0][0] + b * P[1][0] + c * P[2][0] + d * P[3][0], a * P[0][1] + b * P[1][1] + c * P[2][1] + d * P[3][1]]; }
 
 // ---------- per frame ----------
@@ -192,33 +194,31 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     // ---- what's ahead of me? ----
     let gap = 60, lead = 0, person = false, blockerStill = null;
     // hl/hw: the other thing's half length / half width along its own heading oh
-    const look = (x, z, hl, hw, oh, spd, isPerson, ref) => {
-      const dx = x - v.x, dz = z - v.z, a = dx * fx + dz * fz;
-      if (a <= 0 || a > 55) return;
-      const c = Math.abs(Math.cos(oh - v.h)), sn = Math.abs(Math.sin(oh - v.h));
-      const l = Math.abs(dx * fz - dz * fx);
-      if (l > T.wid / 2 + sn * hl + c * hw + (isPerson ? 0.35 : 0.12)) return;
-      const g = a - T.len / 2 - (c * hl + sn * hw);
-      if (g < gap) { gap = g; lead = spd; person = isPerson; blockerStill = ref && spd < 0.5 ? ref : null; }
-    };
-    // (the cheap "is it within 55 m ahead of me at all" test runs inline: most things fail it, and a call to look()
-    // with its six number arguments for each of them cost ~4000 calls and ~300 KB of garbage a frame)
+    // (what used to be a look() closure is written out in both loops below: a closure assigning gap / lead boxed a
+    // number on every write, and its number arguments were boxed per call: ~150 KB of garbage a frame downtown)
     for (const o of others) {
       if (o === v || o.sinkT > 0) continue;
       const ax = o.x - v.x, az = o.z - v.z, aa = ax * fx + az * fz;
-      if (aa <= 0 || aa > 55 || Math.abs(ax) > 55 || Math.abs(az) > 55) continue; // (look() would drop it the same way)
+      if (aa <= 0 || aa > 55 || Math.abs(ax) > 55 || Math.abs(az) > 55) continue;
       const sp = o.ag ? o.ag.speed : Math.hypot(o.vx || 0, o.vz || 0);
       // other traffic coming the other way in its own lane doesn't count
       if (o.ag && Math.sin(o.h) * fx + Math.cos(o.h) * fz < -0.5) continue;
       // inside a junction, whoever entered first has priority (no deadlocks)
       if (o.ag && ag.phase === 'turn' && o.ag.phase === 'turn' && o.ag.turn.node === ag.turn.node && o.ag.turn.t0 > ag.turn.t0) continue;
       if (o.ag && ag.ghostT > 0) continue;
-      look(o.x, o.z, o.T.len / 2, o.T.wid / 2, o.h, sp, false, o.mode !== 'traffic' ? o : null);
+      const hl = o.T.len / 2, hw = o.T.wid / 2, c = Math.abs(Math.cos(o.h - v.h)), sn = Math.abs(Math.sin(o.h - v.h));
+      if (Math.abs(ax * fz - az * fx) > T.wid / 2 + sn * hl + c * hw + 0.12) continue;
+      const g = aa - T.len / 2 - (c * hl + sn * hw);
+      if (g < gap) { gap = g; lead = sp; person = false; blockerStill = o.mode !== 'traffic' && sp < 0.5 ? o : null; }
     }
     for (const o of obs) {
       const ax = o.x - v.x, az = o.z - v.z, aa = ax * fx + az * fz;
-      if (aa <= 0 || aa > 55 || Math.abs(ax * fz - az * fx) > T.wid / 2 + (o.hl ?? o.r) + o.r + 0.35) continue; // (look() would drop it the same way)
-      look(o.x, o.z, o.hl ?? o.r, o.r, o.h ?? v.h, o.speed || 0, o.person, null);
+      const hl = o.hl ?? o.r, hw = o.r, l = Math.abs(ax * fz - az * fx);
+      if (aa <= 0 || aa > 55 || l > T.wid / 2 + hl + hw + 0.35) continue; // (the exact test below would drop it the same way)
+      const oh = o.h ?? v.h, c = Math.abs(Math.cos(oh - v.h)), sn = Math.abs(Math.sin(oh - v.h));
+      if (l > T.wid / 2 + sn * hl + c * hw + (o.person ? 0.35 : 0.12)) continue;
+      const g = aa - T.len / 2 - (c * hl + sn * hw);
+      if (g < gap) { gap = g; lead = o.speed || 0; person = o.person; blockerStill = null; }
     }
     // ---- desired speed ----
     let v0 = (ag.phase === 'turn' ? Math.min(7, ag.e.speed) : ag.e.speed) * ag.temper;

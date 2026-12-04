@@ -167,14 +167,36 @@ export function classAt(x, z) {
 // nearest one you're on or above. A deck whose slab (DECK_T deep, as tile.js draws it) clears you by HEADROOM is a roof:
 // you're on the road or the water under it. One lower than that is a wall (the slab's edge, an abutment).
 const DECK_T = { motor: 1.8, trunk: 1.6, primary: 1.3, secondary: 1.1 }, HEADROOM = 2.2;
+// (groundHeight asks this for every person and car each frame: the bridges come from a 128 m grid and the nearest point
+// is worked out in plain numbers, with no objects made; it was the biggest source of garbage near the river)
+const BCELL = 128, bgrid = new Map();
+const bkey = (i, j) => (i + 32768) * 65536 + (j + 32768);
+function gridBridge(e) {
+  for (let j = Math.floor(e.minz / BCELL); j <= Math.floor(e.maxz / BCELL); j++) for (let i = Math.floor(e.minx / BCELL); i <= Math.floor(e.maxx / BCELL); i++) {
+    const k = bkey(i, j), a = bgrid.get(k); if (a) a.push(e); else bgrid.set(k, [e]);
+  }
+}
 export function bridgeDeck(x, z, y = Infinity) {
+  const list = bgrid.get(bkey(Math.floor(x / BCELL), Math.floor(z / BCELL)));
+  if (!list) return null;
   let best = null, bd = Infinity;
-  for (const e of G.bridges) {
+  for (let k = 0; k < list.length; k++) {
+    const e = list[k];
     if (x < e.minx || x > e.maxx || z < e.minz || z > e.maxz) continue;
-    const q = closestOnEdge(e, x, z);
-    if (!(q.d < e.width / 2 + 0.6 && q.d < bd && q.y <= y + (DECK_T[e.cls] || 0.9) + HEADROOM)) continue;
-    if (pastDeckEnd(e, q, x, z)) continue;
-    bd = q.d; best = q.y;
+    // nearest point on the deck's centre line (as closestOnEdge)
+    const pts = e.pts, cum = e.cum, n = cum.length;
+    let d = Infinity, bi = -1, bt = 0;
+    for (let i = 1; i < n; i++) {
+      const ax = pts[i * 2 - 2], az = pts[i * 2 - 1], dx = pts[i * 2] - ax, dz = pts[i * 2 + 1] - az, l2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), qx = x - ax - dx * t, qz = z - az - dz * t, dd = Math.sqrt(qx * qx + qz * qz);
+      if (dd < d) { d = dd; bi = i; bt = t; }
+    }
+    if (bi < 0 || !(d < e.width / 2 + 0.6 && d < bd)) continue;
+    const ax = pts[bi * 2 - 2], az = pts[bi * 2 - 1], s = cum[bi - 1] + bt * (cum[bi] - cum[bi - 1]);
+    const qy = edgeY(e, s, ax + (pts[bi * 2] - ax) * bt, az + (pts[bi * 2 + 1] - az) * bt);
+    if (!(qy <= y + (DECK_T[e.cls] || 0.9) + HEADROOM)) continue;
+    if (pastDeckEnd(e, s, x, z)) continue;
+    bd = d; best = qy;
   }
   return best;
 }
@@ -182,8 +204,8 @@ export function bridgeDeck(x, z, y = Infinity) {
 // road): that's the road on its ground, as tile.js draws it. Counting the deck there made a flat lip at the end
 // node's height over the approach, an invisible step that launched fast cars (I-80 onto the Colona rail bridge).
 // Where another deck carries on from the end node it's kept, so a bend between two bridge edges has no gap.
-function pastDeckEnd(e, q, x, z) {
-  const atA = q.s < 0.01, atB = q.s > e.len - 0.01; if (!atA && !atB) return false;
+function pastDeckEnd(e, s, x, z) {
+  const atA = s < 0.01, atB = s > e.len - 0.01; if (!atA && !atB) return false;
   const { pts } = e, i = atA ? 0 : pts.length / 2 - 2, ax = pts[i * 2], az = pts[i * 2 + 1], dx = pts[i * 2 + 2] - ax, dz = pts[i * 2 + 3] - az, l = Math.hypot(dx, dz) || 1;
   const along = atA ? -((x - ax) * dx + (z - az) * dz) / l : ((x - ax - dx) * dx + (z - az - dz) * dz) / l; // metres beyond the end
   if (along < 0.3) return false;
@@ -331,7 +353,7 @@ function addChunk(r) {
     const e = { id, a, b, cls: G.classes[cls], ci: cls, lf, lb, speed, name: name || '', bridge: !!bridge, width, pts, cum, len: cum[np - 1], minx: minx - width, maxx: maxx + width, minz: minz - width, maxz: maxz + width, flags, ref, layer, turn, rise, prof: prof && prof.length > 1 ? Float32Array.from(prof) : null };
     G.edges[id] = e; G.list.push(e);
     G.adj[a].push(id); G.adj[b].push(id);
-    if (e.bridge) G.bridges.push(e);
+    if (e.bridge) { G.bridges.push(e); gridBridge(e); }
     for (let i = 1; i < np; i++) {
       const ax = pts[i * 2 - 2], az = pts[i * 2 - 1], bx = pts[i * 2], bz = pts[i * 2 + 1];
       const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / (GCELL / 2));
@@ -386,14 +408,21 @@ export function pointOnEdge(e, s) {
 }
 export function closestOnEdge(e, x, z, segOnly = -1) {
   const { pts, cum } = e;
-  let best = { d: Infinity };
   const n = cum.length;
+  // (the nearest segment is found with plain numbers and the result object made once: groundHeight runs this for
+  // every person and car near a bridge each frame, and an object per closer segment was ~200 KB of garbage a frame)
+  let bd = Infinity, bi = -1, bt = 0;
   for (let i = segOnly >= 0 ? segOnly + 1 : 1; i < (segOnly >= 0 ? segOnly + 2 : n); i++) {
     const ax = pts[i * 2 - 2], az = pts[i * 2 - 1], bx = pts[i * 2], bz = pts[i * 2 + 1];
     const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-    const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
-    if (d < best.d) best = { d, x: px, z: pz, s: cum[i - 1] + t * (cum[i] - cum[i - 1]), seg: i - 1, h: Math.atan2(dx, dz), side: Math.sign(dx * (z - az) - dz * (x - ax)) };
+    const qx = x - ax - dx * t, qz = z - az - dz * t, d = Math.sqrt(qx * qx + qz * qz);
+    if (d < bd) { bd = d; bi = i; bt = t; }
+  }
+  let best = { d: Infinity };
+  if (bi >= 0) {
+    const i = bi, t = bt, ax = pts[i * 2 - 2], az = pts[i * 2 - 1], dx = pts[i * 2] - ax, dz = pts[i * 2 + 1] - az;
+    best = { d: bd, x: ax + dx * t, z: az + dz * t, s: cum[i - 1] + t * (cum[i] - cum[i - 1]), seg: i - 1, h: Math.atan2(dx, dz), side: Math.sign(dx * (z - az) - dz * (x - ax)) };
   }
   best.y = edgeY(e, best.s, best.x, best.z);
   best.e = e;

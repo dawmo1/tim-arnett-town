@@ -211,9 +211,14 @@ function lmMats() {
   neon.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;'); };
   night.push([lit, 1.2], [neon, 2.5]);
   LM = { lm_body: new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), lm_glass: new THREE.MeshStandardMaterial({ ...base, roughness: 0.12 }), lm_lit: lit, lm_neon: neon };
+  // the same four for the far levels (_lod1), which get no shadows: a material drawn both with and without shadows
+  // makes three.js work out its shader settings again at every switch between the two (each frame, downtown)
+  LMF = {};
+  for (const k in LM) { const c = LM[k].clone(); c.onBeforeCompile = LM[k].onBeforeCompile; LMF[k] = c; const nt = night.find((e) => e[0] === LM[k]); if (nt) night.push([c, nt[1]]); }
   return LM;
 }
-export const landmarkMats = () => Object.values(lmMats()); // for main.js's shader prewarm
+let LMF = null;
+export const landmarkMats = () => [...Object.values(lmMats()), ...Object.values(LMF)]; // for main.js's shader prewarm
 function initModels() {
   // the I-74 twin basket-handle arches over the main span (landmarks/i74.glb): centre and heading from OSM (the
   // carriageways cross the main span at x 5482 / 5520, z 455, bearing 169 deg). The map's bridge profiles hold the deck
@@ -258,7 +263,7 @@ function placeModel(L, g) {
   const M = lmMats(), root = new THREE.Group(), lod = new THREE.LOD(), sc = g.scene.clone();
   root.position.set(L.x, L.y, L.z); root.rotation.order = 'YXZ'; root.rotation.y = L.h || 0; root.rotation.x = -(L.pitch || 0); if (L.len) root.scale.z = L.len / 100; root.add(lod);
   // L.own: a textured model (tools/add-region-model.mjs) keeps its own materials
-  sc.traverse((o) => { if (o.isMesh) { if (!L.own) o.material = M[o.material.name] || M.lm_body; o.castShadow = o.receiveShadow = /_lod0/.test(o.name) || /_lod0/.test(o.parent?.name); } });
+  sc.traverse((o) => { if (o.isMesh) { const near = /_lod0/.test(o.name) || /_lod0/.test(o.parent?.name); if (!L.own) o.material = (near ? M : LMF)[o.material.name] || (near ? M : LMF).lm_body; o.castShadow = o.receiveShadow = near; } });
   const lod0 = sc.children.find((o) => o.name.endsWith('_lod0'));
   for (const o of [...sc.children]) {
     if (o === lod0) lod.addLevel(o, 0);
