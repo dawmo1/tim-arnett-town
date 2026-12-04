@@ -5,8 +5,9 @@ import { rng, clamp } from './util.js';
 import * as fx from './fx.js';
 import { sky } from './daynight.js';
 import { buildCarMesh, dent, crumple, unDent, GLASS } from './carmodel.js';
-import { stepPlane, planeMesh } from './planes.js';
+import { stepPlane, planeMesh, solidTop } from './planes.js';
 import { buildEbikeMesh } from './ebikemodel.js';
+import { jetMesh, tankMesh } from './military.js';
 
 // len / wid / hgt match the Blender models (assets/src/cars.py), which use real-world sizes for each class
 export const TYPES = [
@@ -42,8 +43,13 @@ export const TYPES = [
   { name: 'Crop duster', len: 8.8, wid: 2.8, hgt: 2.8, max: 54, acc: 10, turn: 1.2, grip: 2, mass: 1.5, hp: 180, plane: true, duster: true, span: 13, stall: 20 },
   // pedal-assist e-bike (ebike.js): the motor cuts out at 32 km/h (8.9 m/s); light, so a knock throws you off
   { name: 'E-bike', len: 1.85, wid: 0.6, hgt: 1.1, max: 8.9, acc: 4.2, turn: 3.2, grip: 8, mass: 0.12, hp: 60, bike: true, ebike: true },
+  // Rock Island Arsenal (military.js). The jet flies on planes.js's stepPlane with its own numbers: thrust (acc) with
+  // an afterburner (ab x), pitch rate, bank limit, stall in m/s; it's a single seat with retractable gear.
+  { name: 'Fighter jet', len: 16.6, wid: 3.2, hgt: 4.6, max: 125, acc: 11, turn: 2.6, grip: 2, mass: 9, hp: 320, plane: true, jet: true, mil: true, span: 10, stall: 52, ab: 1.9, pitchR: 1.05, rollMax: 1.15 },
+  // a main battle tank on tracks: slow, very heavy (shoves cars aside), turns on the spot; bullets barely scratch it
+  { name: 'Tank', len: 8.0, wid: 3.75, hgt: 2.9, max: 13, acc: 4.5, turn: 0.85, grip: 9, mass: 14, hp: 1400, tank: true, mil: true },
 ];
-export const V = { SEDAN: 0, SPORTS: 1, TRUCK: 2, VAN: 3, BIKE: 4, SCOOTER: 5, POLICE: 6, BUS: 7, BOAT: 8, HELI: 9, HATCH: 10, SUV: 11, PICKUP: 12, MINIVAN: 13, MUSCLE: 14, CONVERTIBLE: 15, LIMO: 16, MONSTER: 17, TAXI: 18, GARBAGE: 19, TOW: 20, AMBULANCE: 21, FIRE: 22, PLANE: 23, DUSTER: 24, EBIKE: 25 };
+export const V = { SEDAN: 0, SPORTS: 1, TRUCK: 2, VAN: 3, BIKE: 4, SCOOTER: 5, POLICE: 6, BUS: 7, BOAT: 8, HELI: 9, HATCH: 10, SUV: 11, PICKUP: 12, MINIVAN: 13, MUSCLE: 14, CONVERTIBLE: 15, LIMO: 16, MONSTER: 17, TAXI: 18, GARBAGE: 19, TOW: 20, AMBULANCE: 21, FIRE: 22, PLANE: 23, DUSTER: 24, EBIKE: 25, JET: 26, TANK: 27 };
 export const BUS = 7, BOAT = 8, HELI = 9;
 export const POLICE = 6;
 // real-world car colours: lots of white, black, silver and grey, some blue and red, the odd bright one
@@ -67,6 +73,8 @@ function bx(g, c, sx, sy, sz, x, y, z, material) {
 
 export function makeVehicleMesh(T, color, dirt = 0, tiHint = -1) {
   const ti = tiHint >= 0 ? tiHint : TYPES.findIndex((t) => t === T || t.name === T.name);
+  if (T.jet) return jetMesh(T);
+  if (T.tank) return tankMesh(T);
   if (T.plane) return planeMesh(T, color);
   const model = T.ebike ? buildEbikeMesh(color, dirt) : buildCarMesh(ti, color, { dirt });
   if (model) return model;
@@ -320,7 +328,7 @@ function drop(v, P, key, power) {
 // Record an impact at world point (px, pz) and update the dents. ly = height of the hit (roof hits push down).
 // Panels only get dented on cars that are drawn up close (far ones are a silhouette anyway).
 export function damageZone(v, px, pz, imp, ly = 0.65) {
-  if (v.T.bike || imp < 4) return;
+  if (v.T.bike || v.T.mil || imp < 4) return; // (the jet and the tank don't dent)
   const fx = Math.sin(v.h), fz = Math.cos(v.h), rx = -Math.cos(v.h), rz = Math.sin(v.h);
   const lf = (px - v.x) * fx + (pz - v.z) * fz, lr = (px - v.x) * rx + (pz - v.z) * rz;
   const zone = Math.abs(lf) / v.T.len > Math.abs(lr) / v.T.wid ? (lf > 0 ? 'f' : 'b') : lr > 0 ? 'r' : 'l';
@@ -338,7 +346,7 @@ export function damageZone(v, px, pz, imp, ly = 0.65) {
 }
 export function applyDamageVisual(v) {
   const P = v.mesh.userData.parts;
-  if (!P || v.T.bike) return;
+  if (!P || v.T.bike || v.T.mil) return;
   if (P.model) { modelDamage(v, P); return; }
   const k = (z) => Math.min(1, v.dz[z] / 45);
   const segL = P.segL;
@@ -557,7 +565,9 @@ function stepBoat(v, inp, dt) {
 // (v.crash: the pilot was shot or bailed out), it spins down out of control; main.js blows it up where it hits.
 function stepHeli(v, inp, dt) {
   const T = v.T, down = v.hp <= 0 || !!v.crash, alive = !down, hurt = alive && v.hp < T.hp * 0.3;
-  const ground = Math.max(W.isLand(v.x, v.z, v.y) ? W.groundHeight(v.x, v.z, v.y) : -0.15, W.roofAt(v.x, v.z)); // roofs are helipads too (and a bridge deck you fly under isn't the ground)
+  // roofs are helipads too, landmark roofs included (W.solidTopAt; a box standing well above us is a wall, below)
+  const st = solidTop(v.x, v.z, v.y + 0.5);
+  const ground = Math.max(W.isLand(v.x, v.z, v.y) ? W.groundHeight(v.x, v.z, v.y) : -0.15, W.roofAt(v.x, v.z), st > v.y + 2 ? -Infinity : st); // (and a bridge deck you fly under isn't the ground)
   v.alt = v.y - ground;
   v.vy = v.vy || 0;
   const flying = v.y > ground + 0.4;
@@ -583,7 +593,53 @@ function stepHeli(v, inp, dt) {
   v.pitch = alive ? -((inp.throttle ? 1 : 0) - (inp.brake ? 1 : 0)) * 0.18 : flying ? 0.2 : v.pitch || 0;
   v.tilt = clamp(-v.w * 0.25, -0.45, 0.45);
   v.hit = null;
-  return Math.max(hitWalls(v), v.landed > 9 ? v.landed : 0);
+  // into the side of a landmark: back out, and the speed it hit at is the impact (main.js heliCrash / damage)
+  let side = 0;
+  if (solidTop(v.x, v.z, v.y + 0.5) > v.y + 2) { side = Math.hypot(v.vx, v.vz); v.x -= v.vx * dt; v.z -= v.vz * dt; v.vx *= -0.2; v.vz *= -0.2; v.hit = { imp: side, cp: [v.x, v.z], nx: 0, nz: 0, wall: true }; }
+  return Math.max(hitWalls(v), side, v.landed > 9 ? v.landed : 0);
+}
+
+// Tank: tracks. W / S drive (it reverses slower), A / D turn it on the spot or while moving (reversed in reverse, like
+// a car); the tracks don't slide sideways. It climbs kerbs and steps up to 1.2 m, follows the ground, sinks in the
+// river. Walls stop it (main.js shoves and crushes cars).
+function stepTank(v, inp, dt) {
+  const T = v.T, alive = v.hp > 0 && !(v.sinkT > 0);
+  const fx = Math.sin(v.h), fz = Math.cos(v.h), rx = -Math.cos(v.h), rz = Math.sin(v.h);
+  let vf = v.vx * fx + v.vz * fz, vr = v.vx * rx + v.vz * rz;
+  const thr = alive ? (inp.throttle ? 1 : 0) - (inp.brake ? 1 : 0) : 0;
+  const want = thr > 0 ? T.max : thr < 0 ? -T.max * 0.45 : 0;
+  vf += clamp(want - vf, -T.acc * (thr ? 1 : 1.6) * dt, T.acc * dt);
+  vr *= Math.exp(-9 * dt);
+  const steer = alive ? inp.steer || 0 : 0;
+  const yaw = steer * T.turn * (vf < -0.5 ? -1 : 1) * (1 - 0.35 * Math.min(1, Math.abs(vf) / T.max));
+  v.w = (v.w || 0) + (yaw - (v.w || 0)) * Math.min(1, 4 * dt);
+  v.h += v.w * dt;
+  const nfx = Math.sin(v.h), nfz = Math.cos(v.h), nrx = -Math.cos(v.h), nrz = Math.sin(v.h);
+  v.vx = nfx * vf + nrx * vr; v.vz = nfz * vf + nrz * vr;
+  const ox = v.x, oz = v.z;
+  v.x += v.vx * dt; v.z += v.vz * dt;
+  v.hit = null;
+  let impact = 0, gh = W.groundHeight(v.x, v.z, v.y + 1.2);
+  if (gh - v.y > 1.25 || W.offMap(v.x + nfx * T.len / 2, v.z + nfz * T.len / 2)) { // too tall to climb: a wall
+    impact = Math.abs(vf);
+    v.hit = { imp: impact, cp: [v.x + nfx * T.len / 2, v.z + nfz * T.len / 2], nx: -nfx, nz: -nfz, wall: true };
+    v.x = ox; v.z = oz; v.vx = 0; v.vz = 0; vf = 0;
+    gh = W.groundHeight(v.x, v.z, v.y + 1.2);
+  }
+  impact = Math.max(impact, hitWalls(v));
+  v.landed = 0;
+  if (!W.isLand(v.x, v.z, v.y) && v.y < 0.3) { // into the river: down it goes
+    v.sinkT = (v.sinkT || 0) + dt; v.vx *= Math.exp(-3 * dt); v.vz *= Math.exp(-3 * dt);
+    const bed = Math.min(W.WATER_Y - 0.6, W.terrainHeight(v.x, v.z) + 0.1);
+    v.y = Math.max(bed, v.y - dt * 1.2); v.vy = 0; v.air = 0;
+  } else {
+    v.sinkT = 0;
+    if (v.y > gh + 0.4) { v.vy = (v.vy || 0) - 22 * dt; v.y += v.vy * dt; v.air = (v.air || 0) + dt; if (v.y <= gh) { v.landed = -v.vy; v.y = gh; v.vy = 0; v.air = 0; } }
+    else { v.y += (gh - v.y) * Math.min(1, dt * 12); v.vy = 0; v.air = 0; } // (eases up a kerb instead of popping)
+  }
+  alignToGround(v, dt);
+  v.speed = vf; v.slip = 0; v.tilt = 0; v.upset = false;
+  return impact;
 }
 
 // ---------- handling ----------
@@ -624,7 +680,7 @@ export const tipLift = (T, fr, fp) => (fr || fp ? Math.max(lift1(fr, T.wid / 2, 
 // A hit tips the car: side hits roll it the way it's shoved (top-heavy, light cars most), frontal ones lift the rear.
 // share = how much of the closing speed this car takes (1 for a wall).
 function kick(v, nx, nz, imp, share) {
-  const T = v.T; if (T.bike || T.boat || T.heli || T.plane || imp < 5 || v.mode === 'cop') return; // police.js poses cop cars itself (no tipping)
+  const T = v.T; if (T.bike || T.boat || T.heli || T.plane || T.tank || imp < 5 || v.mode === 'cop') return; // police.js poses cop cars itself (no tipping)
   const right = -nx * Math.cos(v.h) + nz * Math.sin(v.h), fwd = nx * Math.sin(v.h) + nz * Math.cos(v.h);
   v.frV = (v.frV || 0) + right * imp * share * 0.11 * (T.hgt / T.wid) * Math.pow(1.2 / T.mass, 0.3);
   v.fpV = (v.fpV || 0) - fwd * imp * share * 0.012;
@@ -640,6 +696,7 @@ export function stepVehicle(v, inp, dt) {
   if (T.boat) return stepBoat(v, inp, dt);
   if (T.heli) return stepHeli(v, inp, dt);
   if (T.plane) return stepPlane(v, inp, dt, hitWalls);
+  if (T.tank) return stepTank(v, inp, dt);
   // nitro: a few seconds of extra push, refills slowly
   if (v.nitro === undefined) v.nitro = 1;
   const boosting = inp.nitro && v.nitro > 0 && inp.throttle > 0 && !T.bike;
@@ -817,7 +874,7 @@ export function initFarCars(scene) {
 }
 export function farCarsBegin() { far.n = 0; }
 export function farCarAdd(v) {
-  if (!far.body || far.n >= 260 || v.T.heli || v.T.boat || v.T.plane) return false;
+  if (!far.body || far.n >= 260 || v.T.heli || v.T.boat || v.T.plane || v.T.tank) return false;
   const T = v.T, o = far.o, lo = T.bike ? 0.9 : 0.3 + T.hgt * 0.5;
   o.position.set(v.x, v.y + (T.monster ? 1 : 0.25), v.z); o.rotation.set(v.gp || 0, v.h, v.gr || 0, 'YXZ'); o.scale.set(T.bike ? 0.5 : T.wid, lo, T.len); o.updateMatrix();
   far.body.setMatrixAt(far.n, o.matrix); far.body.setColorAt(far.n, v.exploded ? far.c.setHex(0x2b2b2b) : far.c.setHex(v.color));

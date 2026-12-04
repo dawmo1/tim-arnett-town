@@ -333,6 +333,8 @@ export function soundBoom(dist = 0, x, z) {
   }
   burst(1.4, 500, 1.2 * fall(dist * 0.6));
 }
+// the jet's missile seeker (military.js): a low growl while it's acquiring, a high tone once it's locked
+export function soundLock(locked) { tone('square', locked ? 1560 : 820, locked ? 0.1 : 0.07, 0.035, 0, uiBus); }
 // the hit marker's tick (a bullet landed), louder and lower for a kill
 export function soundHitMark(kill = false) { tone('square', kill ? 1180 : 1900, 0.035, kill ? 0.09 : 0.06, 0, uiBus); tone('triangle', kill ? 620 : 2600, 0.05, 0.05, 0.012, uiBus); if (kill) tone('triangle', 420, 0.12, 0.08, 0.05, uiBus); }
 // a fist or bat cutting the air
@@ -472,6 +474,7 @@ const ENG = {
   scooter: { one: 'eng_scooter', r0: 0.55, r1: 1.6, vol: 0.4 },
   heli: { one: 'eng_heli', r0: 0.85, r1: 1.12, vol: 0.7 },
   plane: { one: 'eng_plane', r0: 0.7, r1: 1.25, vol: 0.6 },
+  jet: { one: 'amb_wind', r0: 0.55, r1: 1.9, vol: 1.1 }, // the Arsenal's fighter: a turbine roar (wind noise pitched up with the throttle)
   boat: { one: 'eng_boat', r0: 0.75, r1: 1.7, vol: 0.55 },
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -487,9 +490,10 @@ const ENGINE_SYN = { // the old synth engine: [base Hz at idle, Hz at redline, w
   car: [42, 160, 'sawtooth', 900, 0, 0.11], sports: [60, 260, 'sawtooth', 1800, 0.05, 0.12], muscle: [34, 150, 'sawtooth', 700, 0.5, 0.15],
   truck: [26, 90, 'sawtooth', 500, 0.15, 0.14], bike: [70, 330, 'square', 1500, 0.2, 0.09], scooter: [110, 420, 'square', 2200, 0, 0.06],
   heli: [9, 18, 'sawtooth', 300, 0.9, 0.2], boat: [55, 210, 'square', 1200, 0.1, 0.08], plane: [28, 80, 'sawtooth', 650, 0.4, 0.15],
+  jet: [90, 320, 'sawtooth', 2600, 0, 0.1],
 };
 let eng = null, engOffAt = 0, lastRpm = 0, shiftT = 0, roof = false;
-const ROOFED = new Set(['car', 'sports', 'muscle', 'truck', 'heli', 'plane']);
+const ROOFED = new Set(['car', 'sports', 'muscle', 'truck', 'heli', 'plane', 'jet']);
 function stopSyn(e) { if (!e || !e.syn) return; e.syn.g.gain.setTargetAtTime(0, ac.currentTime, 0.05); e.syn.lg.gain.setTargetAtTime(0, ac.currentTime, 0.05); const s = e.syn; setTimeout(() => { try { s.o1.stop(); s.o2.stop(); s.lfo.stop(); } catch { /* stopped */ } }, 400); e.syn = null; }
 function stopEng(e) { if (!e) return; stopSyn(e); for (const v of [e.va, e.vb]) if (v) { v.g.gain.setTargetAtTime(0, ac.currentTime, 0.12); try { v.s.stop(ac.currentTime + 0.8); } catch { /* stopped */ } } }
 export function setEngine(kind, rpm = 0, load = 0) {
@@ -503,7 +507,7 @@ export function setEngine(kind, rpm = 0, load = 0) {
   roof = ROOFED.has(kind);
   const now = performance.now();
   if (!eng || eng.kind !== kind) {
-    const fresh = !eng && now - engOffAt > 4000 && now - lastCatch > 3000 && rpm < 0.4 && !['heli', 'plane', 'boat'].includes(kind);
+    const fresh = !eng && now - engOffAt > 4000 && now - lastCatch > 3000 && rpm < 0.4 && !['heli', 'plane', 'jet', 'boat'].includes(kind);
     if (eng) stopEng(eng);
     eng = { kind, va: null, vb: null, syn: null, startAt: fresh ? now + 900 : now };
     if (fresh) sample('start', 0.45); // turning the key (a car that's already running just carries on)

@@ -2,6 +2,14 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-04', title: 'Fighter jets, tanks and real plane crashes', items: [
+    'Rock Island Arsenal now keeps two tanks by the museum on Rodman Avenue and two fighter jets on the field across the road. Steal one and you go straight to five stars.',
+    'The fighter jet takes off down the long straight of Rodman Avenue. Hold the throttle at full for the afterburner, G raises and lowers the landing gear, left click fires the nose cannon and right click fires a missile that homes on whatever the lock box turns red on: helicopters, planes, even cars.',
+    'The tank turns on the spot, shoves cars out of its way and crushes them flat, and its turret follows your aim. The main gun fires explosive shells that wreck a car in one hit, with a few seconds to reload. Bullets barely scratch it; it takes explosives to stop one.',
+    'Planes now really crash: fly into a building, nose into the ground, land wheels-up or hit the river too fast and it goes up in a big fireball that throws people and cars about, leaves a scorch mark and a burning wreck. Nobody aboard walks away.',
+    'Bail out of a plane in the air and it comes down on its own.',
+    'Online, everyone sees the jets and tanks move, the turret turn, the gear go up, the cannon fire and every shell, missile and explosion.',
+  ] },
   { date: '2026-12-02', title: 'Real Geneseo, helicopters come down, cleaner chat', items: [
     'Chat now hides hard slurs (swearing is still fine), in messages and player names. Some names are off limits too.',
     'You can shoot down helicopters: police helicopters, other players\' and the one on the downtown roof. Hits on the tail and the rotor do the most damage, and a lucky shot through the windscreen takes out the pilot.',

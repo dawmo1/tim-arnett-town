@@ -188,6 +188,9 @@ export function setSpeedo(v, station = '', nitro = 0) {
   let alt = v.T.heli || v.T.plane ? `<span>Altitude ${Math.round((v.alt ?? v.y) * FT)} ft</span>` : '';
   // planes: a little artificial horizon (the line tilts with the bank and moves with the pitch) + throttle
   if (v.T.plane) alt += `<span style="display:flex;align-items:center;gap:8px;justify-content:flex-end">Throttle ${Math.round((v.thr || 0) * 100)}%<i style="position:relative;display:inline-block;width:44px;height:28px;overflow:hidden;border-radius:4px;background:#2b6fb3;box-shadow:0 0 0 1px rgba(0,0,0,.6)"><i style="position:absolute;left:-30px;right:-30px;top:50%;height:60px;background:#7a5a33;transform:translateY(${Math.round(Math.max(-0.8, Math.min(0.8, v.pitch || 0)) * 30)}px) rotate(${(-(v.roll || 0)).toFixed(2)}rad);transform-origin:50% 0"></i><i style="position:absolute;left:14px;right:14px;top:13px;height:2px;background:#ffd23f"></i></i></span>`;
+  // the Arsenal's jet and tank (military.js): gear, afterburner and missiles; the main gun loading
+  if (v.T.jet) alt += `<span>${v.ab ? '<b style="color:#ff9f43;font-size:inherit">AFTERBURNER</b> · ' : ''}Gear ${v.gear === 0 ? 'up' : 'down'} · Missiles ${v.msl ?? 4}</span>`;
+  if (v.T.tank) alt += `<span>Main gun ${v.reload > 0 ? 'loading' : '<b style="color:#7cf29a;font-size:inherit">ready</b>'}</span>`;
   // damage meter: green when healthy, red when it's about to give up
   const hp = Math.max(0, Math.min(1, v.hp / v.T.hp)), hc = hp > 0.6 ? '#7cf29a' : hp > 0.3 ? '#ffc94a' : '#ff5e5b';
   const dm = `<div id="vdmg" title="Damage"><i style="width:${Math.round(hp * 100)}%;background:${hc}"></i></div>`;

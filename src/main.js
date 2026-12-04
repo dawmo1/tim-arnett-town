@@ -38,6 +38,7 @@ import { initNav, updateNav } from './nav.js';
 import { knock, flinch } from './npc.js';
 import * as police from './police.js';
 import { planeSpots, planeVisual } from './planes.js';
+import * as mil from './military.js';
 import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear } from './breakables.js';
 import * as fx from './fx.js';
 import * as ui from './ui.js';
@@ -380,6 +381,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyP') callMechanic();
   if (e.code === 'KeyJ' && !toggleJob()) ui.flashPrompt('No side job for this ride'); // taxi, ambulance, fire truck, police car, scooter
   if (e.code === 'KeyH' && me.veh && !me.seat && !me.dead) { if (me.veh.T.ebike) ebikes.bell(); else modHorn(me.veh); } // horn (carmods.js: the car's own horn mod)
+  else if (e.code === 'KeyG' && me.veh && me.veh.T.jet && !me.seat && !me.dead) { if (me.veh.air > 0) { me.veh.gear = me.veh.gear === 0 ? 1 : 0; fx.soundUi('click'); writeVeh(me.veh, true); } } // jet: landing gear up / down
   else if (e.code === 'KeyG' || e.code === 'KeyH') talk(e.code === 'KeyG');
   if (e.code === 'KeyC' && me.swim && !me.veh && !me.dead) swim.dive(me); // (held: swim down)
   else if (e.code === 'KeyC' && playing && !me.veh && !me.dead && !typing && !cover.active()) me.crouch = !me.crouch;
@@ -410,6 +412,7 @@ addEventListener('mousemove', (e) => {
 addEventListener('mousedown', (e) => {
   if (!locked || wheelOpen || blackedOut() || phone.isOpen()) return; // no shooting, aiming or melee on the phone
   if (e.button === 0) { mouseDown = true; clicked = true; }
+  if (e.button === 2 && me.veh && me.veh.T.jet && !me.seat && !me.dead) { mil.jetMissile(me.veh); return; } // (military.js)
   if (e.button === 2) { aiming = true; me.lockOn = findLockTarget(); me.lockT = 0; combat.resetLock(); }
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2) { aiming = false; me.lockOn = null; } });
@@ -1142,7 +1145,7 @@ function applyVehicle(id, rec) {
   v.hp = rec.hp; v.driver = rec.d || ''; v.burnAt = rec.b || 0; v.burnBy = rec.bb || '';
   if (!v.burnAt && v.fire) { fx.stopFire(v.fire); v.fire = null; } // put out (extinguisher or a repair) on the owner's side
   if (rec.e) v.exploded = true;
-  if (typeof rec.p === 'number') { v.pitch = rec.p; v.roll = +rec.r || 0; } // planes: nose and bank (planeVisual)
+  if (typeof rec.p === 'number') { if (v.T.tank) { v.tY = rec.p; v.tP = +rec.r || 0; } else { v.pitch = rec.p; v.roll = +rec.r || 0; } } // planes: nose and bank (planeVisual); tank: turret and gun (military.js)
   if (Array.isArray(rec.m)) {
     const key = rec.c + ',' + rec.m.join(',');
     if (key !== v.modKey) {
@@ -1153,7 +1156,7 @@ function applyVehicle(id, rec) {
       applyMods(v);
     }
   }
-  if (typeof rec.l === 'number') { const l = rec.l; v.netL = l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); }
+  if (typeof rec.l === 'number') { const l = rec.l; v.netL = l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); mil.applyBits(v, l); }
   if (Array.isArray(rec.dz)) { const [f, b, l, r] = rec.dz; if (f !== Math.round(v.dz.f) || b !== Math.round(v.dz.b) || l !== Math.round(v.dz.l) || r !== Math.round(v.dz.r)) { if (f + b + l + r === 0) { repair(v); applyMods(v); } else { v.dz = { f, b, l, r }; applyDamageVisual(v); } } } // all zero = repaired at Arnett Auto
 }
 // Where a car someone else drives is heading: its spot, velocity and turn rate when they wrote it (t, on the shared
@@ -1169,8 +1172,8 @@ function applyMotion(v, rec) {
   if ((me.veh === v && !me.seat) || v.localSim || v.amb || !v.netRec) return;
   const nt = netTarget(rec); if (v.tgt && v.tgt.t >= nt.t) return;
   v.tgt = nt; v.netRec.x = rec.x; v.netRec.z = rec.z;
-  if (typeof rec.p === 'number') { v.pitch = rec.p; v.roll = +rec.r || 0; }
-  if (typeof rec.l === 'number' && rec.l !== v.netL) { v.netL = rec.l; const l = rec.l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); }
+  if (typeof rec.p === 'number') { if (v.T.tank) { v.tY = rec.p; v.tP = +rec.r || 0; } else { v.pitch = rec.p; v.roll = +rec.r || 0; } }
+  if (typeof rec.l === 'number' && rec.l !== v.netL) { v.netL = rec.l; const l = rec.l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); mil.applyBits(v, l); }
 }
 function followNet(v, dt) {
   const t = v.tgt;
@@ -1202,8 +1205,9 @@ net.handlers.event = (e) => {
     }
     case 'copHit': if (isHost) police.damageCop(e.id, +e.dmg || 0, !!e.pk); break; // (pk: they shot a helicopter's pilot)
     case 'pedHit': { const w = amb.pedHitEvent(e); if (w) hurtWalker(w, +e.dmg || 0, +e.dx || 0, +e.dz || 0, { x: w.x, y: (w.y || 0) + (+e.hy || 1.2), z: w.z }, +e.f || 3, false, e.from); break; } // one of ours, hurt on their screen
-    case 'boom': explode(e.x, e.y, e.z, String(e.by || 'an explosion'), e.bu, false); break;
-    case 'nade': spawnNade({ x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: e.k === 'molotov' ? 6 : e.k === 'rocket' ? 4 : 2.4, mine: false, kind: e.k || 'nade' }); break;
+    case 'boom': explode(e.x, e.y, e.z, String(e.by || 'an explosion'), e.bu, false, clamp(+e.s || 1, 1, 3)); break;
+    case 'mg': mil.setRemoteMg(vehById.get(e.id), e.on); break; // a jet's cannon on / off (military.js draws the tracers)
+    case 'nade': if (e.k === 'shell' || e.k === 'missile') { mil.remoteShot(e); break; } spawnNade({ x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: e.k === 'molotov' ? 6 : e.k === 'rocket' ? 4 : 2.4, mine: false, kind: e.k || 'nade' }); break;
     case 'kill': ui.addFeed(String(e.text || '').slice(0, 80)); if (e.ku === net.uid) report('kill'); break;
     case 'adm': if (net.admins[e.from] === true) onAdminEvent(e); break; // the rules make from = the sender's real uid
     case 'bust': if (e.to === net.uid && wanted.stars > 0) bustMe(); break; // the police host's officer cuffed me
@@ -1238,6 +1242,7 @@ function writeVeh(v, force) {
   const still = !v.vx && !v.vz && !w;
   const rec = { ti: v.ti, c: v.color, x: r2(v.x), y: r2(v.y), z: r2(v.z), h: r3(v.h), vx: still ? 0 : r2(v.vx || 0), vz: still ? 0 : r2(v.vz || 0), vy: Math.abs(vy) < 0.05 ? 0 : r2(vy), w: Math.abs(w) < 0.01 ? 0 : r3(w), t: Math.round(net.now()), hp: Math.round(v.hp), d: v.driver || '', b: v.burnAt || 0, bb: v.burnBy || '', e: v.exploded ? 1 : 0, dz: [v.dz.f, v.dz.b, v.dz.l, v.dz.r].map(Math.round), l: vehBits(v) };
   if (v.T.plane || v.T.heli) { rec.p = r2(v.pitch || 0); rec.r = r2(v.roll || 0); }
+  else if (v.T.tank) { rec.p = r2(v.tY || 0); rec.r = r2(v.tP || 0); }
   if (v.mods) rec.m = modBits(v.mods);
   setVehicle(v.id, rec);
 }
@@ -1251,6 +1256,7 @@ function vehMotion(v, n) {
   const still = !v.vx && !v.vz && Math.abs(w) < 0.01;
   const m = { x: r2(v.x), y: r2(v.y), z: r2(v.z), h: r3(v.h), vx: still ? 0 : r2(v.vx || 0), vz: still ? 0 : r2(v.vz || 0), vy: Math.abs(vy) < 0.05 ? 0 : r2(vy), w: Math.abs(w) < 0.01 ? 0 : r3(w), t: Math.round(net.now()), l: vehBits(v) };
   if (v.T.plane || v.T.heli) { m.p = r2(v.pitch || 0); m.r = r2(v.roll || 0); }
+  else if (v.T.tank) { m.p = r2(v.tY || 0); m.r = r2(v.tP || 0); }
   return m;
 }
 function writeVehCells(v, force, n) {
@@ -1315,7 +1321,7 @@ function syncState(s, fastArr) {
 function vehBits(v) {
   const mine = v === me.veh, fwd = keys.has('KeyS') || keys.has('ArrowDown');
   const braking = mine ? (fwd && v.speed > 0.5) || keys.has('Space') : false, reversing = mine && v.speed < -0.4;
-  return (v.sirenOn ? 1 : 0) | (braking ? 2 : 0) | (reversing ? 4 : 0) | (v.doorOpen ? 8 : 0) | (v.flat ? 16 : 0) | (v.brokenHead ? 32 : 0) | (v.brokenTail ? 64 : 0) | (mine && v.T.ebike && (keys.has('KeyW') || keys.has('ArrowUp')) ? 128 : 0) | cj.bits(v); // 128: pedalling; 256 up: carjack.js
+  return (v.sirenOn ? 1 : 0) | (braking ? 2 : 0) | (reversing ? 4 : 0) | (v.doorOpen ? 8 : 0) | (v.flat ? 16 : 0) | (v.brokenHead ? 32 : 0) | (v.brokenTail ? 64 : 0) | (mine && v.T.ebike && (keys.has('KeyW') || keys.has('ArrowUp')) ? 128 : 0) | cj.bits(v) | mil.bits(v); // 128: pedalling; 256 up: carjack.js; 1 << 18 up: military.js
 }
 function resetVehicle(v) {
   if (me.veh === v) return;
@@ -1339,6 +1345,8 @@ function manageParked(dt, x, z, force) {
   parkT -= dt; if (parkT > 0 && !force) return; parkT = 2.5;
   // planes parked at the airport / farm strips once their ground is loaded (free to take: no stars for flying)
   for (const s of planeSpots(x, z)) if (!vehById.has(s.id)) { const v = makeVehicle(s.id, s.kind === 'duster' ? V.DUSTER : V.PLANE, s.color, s); v.keep = true; v.stolenOnce = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
+  // the fighter jets and tanks at Rock Island Arsenal (military.js): taking one is a crime (finishEnter)
+  for (const s of mil.militarySpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id)) { const v = makeVehicle(s.id, s.kind === 'jet' ? V.JET : V.TANK, s.kind === 'jet' ? 0x8a939c : 0x5b6239, s); v.keep = true; v.stolenOnce = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
   const R = activeQuality === 'low' ? 170 : 240, want = activeQuality === 'low' ? 18 : activeQuality === 'medium' ? 32 : 44;
   for (const v of [...vehicles]) {
     if (v === me.veh || v.driver || v.localSim || v.keep || v.remote) continue;
@@ -1415,6 +1423,8 @@ function damageVehicle(v, dmg, hit, by = net.uid) {
   v.hp = Math.max(-v.T.hp, v.hp - dmg);
   if (by) v.hitBy = by;
   if (v.T.heli) { if (heliDamaged(v)) return; }
+  else if (v.T.plane && (v.hp <= -v.T.hp * 0.4 || (v.hp <= 0 && !(v.air > 0)))) { explodeVehicle(v); return; } // a plane shot to pieces, or wrecked on the ground
+  else if (v.T.tank && v.hp <= 0) { explodeVehicle(v); return; } // the ammunition goes up
   // at 0 the engine dies; it only catches fire if you keep wrecking it
   else if (v.hp <= -v.T.hp * 0.4 && !v.burnAt) { v.burnAt = net.now(); v.burnBy = v.hitBy || net.uid; }
   writeVeh(v, true);
@@ -1434,6 +1444,36 @@ function heliCrash(v, imp) {
   if (!(v.landed > 0 || imp > 2 || !(v.air > 0))) return false; // (touched down, or into a wall)
   explodeVehicle(v);
   return true;
+}
+// A plane (or the jet) we simulate: a hard hit (a building, the ground nose-first or wheels-up, another vehicle, the
+// river too fast) blows it up, and so does any touchdown once it's been shot to pieces. imp: the crash speed (m/s).
+function planeCrash(v, imp) {
+  if (v.exploded) return false;
+  const hard = imp > (v.T.jet ? 16 : 14), dead = v.hp <= 0 && (v.landed > 0 || imp > 2 || v.sinkT > 0);
+  if (!hard && !dead) return false;
+  explodeVehicle(v, 2);
+  return true;
+}
+// A tank shell or a missile went straight into a vehicle or a police unit (on top of the blast): cars go up at once.
+function directHit(hit, dmg) {
+  if (hit.kind === 'veh') {
+    const v = hit.ref;
+    damageVehicle(v, dmg * (v.T.heli || v.T.plane ? 1.5 : 1));
+    if (!v.T.mil && !v.exploded && v.hp <= 0 && !(v.driver && v.driver !== net.uid)) explodeVehicle(v);
+  } else if (hit.kind === 'cop') damageCopUnit(hit.ref, dmg);
+}
+// The tank pushing into a car: its roof caves in and it's wrecked in a few seconds (damage sent 4 times a second)
+function tankCrush(v, o, cp, dt) {
+  if (!o.T || o.T.mil || o.mode === 'cop' || o.exploded) return;
+  if (((o.x - v.x) * Math.sin(v.h) + (o.z - v.z) * Math.cos(v.h)) * (v.speed || 0) <= 0) return; // (driving into it, not away)
+  const k = Math.abs(v.speed || 0);
+  if (!o.driver || o.driver === net.uid) damageZone(o, cp[0], cp[1], 5 + k, o.T.hgt);
+  o.crushDmg = (o.crushDmg || 0) + 40 * dt * (1 + k / 4);
+  if (performance.now() - (o.crushAt || 0) > 250) {
+    o.crushAt = performance.now();
+    fx.soundCrunch(0.5 + Math.min(1, k / 8), distCam(o.x, o.z), o.x, o.z); fx.glass(o.x, o.y + o.T.hgt, o.z, 4);
+    damageVehicle(o, o.crushDmg); o.crushDmg = 0;
+  }
 }
 // Bullet damage to things other players run (a cop unit the group host runs, a car someone else drives) adds up
 // here and goes out as one event per target every 0.25 s, not one per bullet.
@@ -1489,22 +1529,25 @@ function damageCopUnit(u, dmg, crimeType = 'hitcop', pilot = false) {
 }
 // the kill feed, here and on everyone's screen
 function heliDownFeed(what) { const text = `${me.name} ${what}`; ui.addFeed(text); sendEvent('kill', { text }); }
-function explodeVehicle(v) {
+// size: how big the blast is (1 a car; 2 a crashing plane, the jet or the tank, which burn on as wrecks)
+function explodeVehicle(v, size = 1) {
   v.exploded = true; v.hp = 0; v.burnAt = v.burnAt || net.now(); // (the wreck stays a minute)
-  if (v.T.heli) v.burnBy = v.burnBy || v.hitBy || '';
+  if (v.T.heli || v.T.plane || v.T.tank) v.burnBy = v.burnBy || v.hitBy || '';
+  if (v.T.plane && v.sinkT > 0) v.localSim = true; // (a wreck in the river goes on sinking)
   writeVeh(v, true);
-  boom(v.x, v.y + 0.5, v.z, nameOf(v.burnBy), v.burnBy || '');
+  boom(v.x, v.y + 0.5, v.z, nameOf(v.burnBy), v.burnBy || '', v.T.mil || v.T.plane ? Math.max(size, 2) : size);
 }
-function boom(x, y, z, by, bu) {
-  explode(x, y, z, by, bu, true);
-  sendEvent('boom', { x: r1(x), y: r1(y), z: r1(z), by, bu });
+function boom(x, y, z, by, bu, size = 1) {
+  explode(x, y, z, by, bu, true, size);
+  sendEvent('boom', size > 1 ? { x: r1(x), y: r1(y), z: r1(z), by, bu, s: r1(size) } : { x: r1(x), y: r1(y), z: r1(z), by, bu });
 }
-function explode(x, y, z, by, bu, origin) {
-  fx.explosion(x, y, z);
+// size: a bigger blast reaches further (radius 7.5 m x sqrt(size)) and looks it (fx.explosion)
+function explode(x, y, z, by, bu, origin, size = 1) {
+  fx.explosion(x, y, z, size);
   const dc = distCam(x, z);
   fx.soundBoom(dc, x, z);
-  shake = Math.max(shake, 1.2 * (1 - dc / 60));
-  const R = 7.5;
+  shake = Math.max(shake, 1.2 * Math.sqrt(size) * (1 - dc / (60 * Math.sqrt(size))));
+  const R = 7.5 * Math.sqrt(size);
   const dm = Math.hypot(me.x - x, me.z - z);
   if (!me.dead && dm < R) damageMe(140 * (1 - dm / R), by, bu, { x: ((me.x - x) / (dm || 1)) * 14, y: 8, z: ((me.z - z) / (dm || 1)) * 14 });
   if (me.veh && !me.seat) { const dv = Math.hypot(me.veh.x - x, me.veh.y + 1 - y, me.veh.z - z); if (dv < R) damageVehicle(me.veh, 150 * (1 - dv / R) * (me.veh.T.heli ? 3 : 1), null, bu || ''); }
@@ -1614,7 +1657,7 @@ function die() {
   closeWheel(false); minigames.close(); // shot at the card table: the bet on the table comes back
   me.hp = 0; me.dead = true; me.deadT = 5; me.deadAt = performance.now();
   fx.soundWasted();
-  const air = me.veh && me.veh.T.heli && (me.veh.alt ?? 0) > 2 ? me.veh : null, pilot = air && !me.seat; // killed up in a helicopter
+  const air = me.veh && (me.veh.T.heli || me.veh.T.plane) && (me.veh.alt ?? 0) > 2 ? me.veh : null, pilot = air && !me.seat; // killed up in a helicopter or a plane
   if (pilot) air.crash = true; // nobody's flying it now: it goes down (we keep simulating it)
   if (me.veh) ejectMe();
   if (air) { fallFrom(air); if (pilot) air.localSim = true; me.lastImpulse = { x: air.vx || 0, y: 0, z: air.vz || 0 }; }
@@ -1739,7 +1782,7 @@ function toggleVehicle() {
 // ---------- passengers: me.veh with me.seat > 0 is riding in another player's car; only the driver's client simulates it ----------
 const driverPlayer = (v) => !!(v.driver && v.driver !== net.uid && net.players[v.driver]);
 // passenger seats (the driver's not counted)
-const passSeats = (T) => (T.ebike ? 0 : T.bus ? 7 : T.limo ? 5 : T.bike || T.duster || T.truck || T.monster || T.cabbed || T.muscle || T.convertible || T.name === 'Sports car' ? 1 : 3);
+const passSeats = (T) => (T.ebike || T.mil ? 0 : T.bus ? 7 : T.limo ? 5 : T.bike || T.duster || T.truck || T.monster || T.cabbed || T.muscle || T.convertible || T.name === 'Sports car' ? 1 : 3);
 function freeSeat(v) {
   const taken = new Set();
   for (const [uid, p] of Object.entries(net.players)) if (uid !== net.uid && p && Array.isArray(p.s) && p.s[5] === v.id && p.s[20] > 0) taken.add(p.s[20]);
@@ -1827,10 +1870,10 @@ function enterUpdate(dt) {
 let lastGear = 0, offT = 0;
 function engineSound(v, fwd, dt) {
   if (v.T.ebike) { ebikes.ebikeSound(v, fwd, dt); return; }
-  const T = v.T, kind = T.bike ? (T.name === 'Scooter' ? 'scooter' : 'bike') : T.heli ? 'heli' : T.plane ? 'plane' : T.boat ? 'boat' : T.muscle || T.monster ? 'muscle' : T.name === 'Sports car' || T.convertible ? 'sports' : T.truck || T.bus || T.cabbed ? 'truck' : 'car';
+  const T = v.T, kind = T.bike ? (T.name === 'Scooter' ? 'scooter' : 'bike') : T.heli ? 'heli' : T.jet ? 'jet' : T.plane ? 'plane' : T.tank ? 'truck' : T.boat ? 'boat' : T.muscle || T.monster ? 'muscle' : T.name === 'Sports car' || T.convertible ? 'sports' : T.truck || T.bus || T.cabbed ? 'truck' : 'car';
   if (v.hp <= 0) { fx.setEngine(null); return; }
   const s = Math.min(1, Math.abs(v.speed || 0) / T.max), g = Math.min(4, Math.floor(s * 5)), frac = s * 5 - g;
-  const rpm = T.heli ? (v.driver || v.y > 0.5 ? 0.6 + 0.4 * (fwd !== 0 ? 1 : 0) : 0) : T.plane ? 0.15 + 0.85 * (v.thr || 0) : s < 0.02 ? (fwd > 0 ? 0.35 : 0.06) : 0.2 + 0.8 * frac;
+  const rpm = T.heli ? (v.driver || v.y > 0.5 ? 0.6 + 0.4 * (fwd !== 0 ? 1 : 0) : 0) : T.plane ? Math.min(1, 0.15 + 0.85 * (v.thr || 0) * (v.ab ? 1.2 : 1)) : T.tank ? 0.25 + 0.6 * Math.min(1, Math.abs(v.speed || 0) / T.max) + (fwd ? 0.15 : 0) : s < 0.02 ? (fwd > 0 ? 0.35 : 0.06) : 0.2 + 0.8 * frac;
   fx.setEngine(kind, rpm, fwd > 0 ? 1 : 0.25);
   const tail = { x: v.x - Math.sin(v.h) * (T.len / 2 + 0.1), y: v.y + 0.35, z: v.z - Math.cos(v.h) * (T.len / 2 + 0.1) };
   if (fwd > 0 && s < 0.35 && Math.random() < dt * 6) fx.exhaust(tail.x, tail.y, tail.z, -(v.vx || 0), -(v.vz || 0));
@@ -1866,12 +1909,13 @@ function finishEnter(v) {
   me.ch.g.visible = true; // you can see yourself at the wheel
   writeVeh(v, true);
   if (wasParked && !v.stolenOnce) { v.stolenOnce = true; report('steal', v.x, v.z); }
+  if (v.T.mil && !v.milTaken) { v.milTaken = true; report('military', v.x, v.z); } // a jet or a tank off the Arsenal: everyone comes
   if (v.T.police) goalDone('copcar');
 }
 // Getting out: slow = step out through the door, fast = bail and tumble.
 function leaveVehicle() {
   const v = me.veh;
-  if (v.T.heli && (v.alt ?? 0) > 3) { // bailing out in the air: a long way down. Nobody at the controls: it goes down too.
+  if ((v.T.heli || v.T.plane) && (v.alt ?? 0) > 3) { // bailing out in the air: a long way down. Nobody at the controls: it goes down too.
     const pilot = !me.seat;
     ejectMe();
     if (pilot) { v.crash = true; v.localSim = true; }
@@ -1904,6 +1948,7 @@ function leaveVehicle() {
 function ejectMe() {
   const v = me.veh;
   if (!v) return;
+  if (v.T.jet) { mil.jetCannonStop(v); mil.clearLock(); }
   me.veh = null;
   me.exitT = 0; me.exitStep = null; anim.stop('carShut');
   v.doorOpen = 1; v.doorCloseAt = performance.now() + 500;
@@ -1939,7 +1984,7 @@ function vehRay(o, d, v) {
   const T = v.T, hy = (0.3 + T.hgt) / 2;
   return rayOBB(o.x, o.y, o.z, d.x, d.y, d.z, v.x, v.y + hy, v.z, Math.cos(v.h), -Math.sin(v.h), T.wid / 2, hy, Math.sin(v.h), Math.cos(v.h), T.len / 2);
 }
-function raycast(o, d, maxT) {
+function raycast(o, d, maxT, skip = null) { // skip: a vehicle to ignore (the one a shell or missile came from)
   let best = { t: W.rayBuildings(o.x, o.y, o.z, d.x, d.y, d.z, maxT), kind: 'wall' };
   { const t = W.rayGround(o.x, o.y, o.z, d.x, d.y, d.z, Math.min(best.t, maxT)); if (t < best.t) best = { t, kind: 'ground' }; }
   const test = (t, kind, ref, head) => { if (t < best.t) best = { t, kind, ref, head }; };
@@ -1956,7 +2001,7 @@ function raycast(o, d, maxT) {
     test(raySphere(o.x, o.y, o.z, d.x, d.y, d.z, r.x, ry + 1.05, r.z, 0.48), 'player', r, false);
     test(raySphere(o.x, o.y, o.z, d.x, d.y, d.z, r.x, ry + 1.72, r.z, 0.26), 'player', r, true);
   }
-  for (const v of vehicles) if (v !== me.veh && !v.exploded && near(v.x, v.z)) {
+  for (const v of vehicles) if (v !== me.veh && v !== skip && !v.exploded && near(v.x, v.z)) {
     if (v.T.heli) { if (heliRay(o, d, v.x, v.y, v.z, v.h, HELI.player, best.t) < best.t) best = { t: heliHit.t, kind: 'veh', ref: v, zone: heliHit.zone }; }
     else test(vehRay(o, d, v), 'veh', v);
   }
@@ -1976,7 +2021,7 @@ function applyHit(hit, w, d) {
     combat.react(hit.ref.ch, hit.ref.h, d.x, d.z, hit.p.y - hit.ref.y, 0.4); // (their own screen plays it too, and sends it on)
     fx.blood(hit.p.x, hit.p.y, hit.p.z, d.x, d.z); fx.soundHitMark(false); ui.hitMarker(false);
   } else if (hit.kind === 'veh' && hit.zone) shootHeli(hit.ref, hit.zone, w);
-  else if (hit.kind === 'veh') { cj.bulletHit(hit.ref, hit.p); damageVehicle(hit.ref, w.dmg * 0.45 * (hit.ref.mods?.bp ? 0.4 : 1)); if (hit.ref.patrol) report('hitcop', hit.ref.x, hit.ref.z); }
+  else if (hit.kind === 'veh') { if (!hit.ref.T.mil) cj.bulletHit(hit.ref, hit.p); damageVehicle(hit.ref, w.dmg * 0.45 * (hit.ref.mods?.bp ? 0.4 : 1) * (hit.ref.T.tank ? 0.02 : 1)); if (hit.ref.patrol) report('hitcop', hit.ref.x, hit.ref.z); } // (a tank's armour shrugs bullets off)
   else if (hit.kind === 'cop' && hit.zone) damageCopUnit(hit.ref, w.dmg * HELI_MUL[hit.zone], 'hitcop', hit.zone === 'pilot' && Math.random() < pilotChance(w.dmg));
   else if (hit.kind === 'cop') { damageCopUnit(hit.ref, w.dmg * (hit.ref.kind === 2 ? (hit.head ? 2.5 : 1) : 0.6)); if (hit.ref.kind === 2) fx.soundHitMark(!!hit.ref.dead); }
 }
@@ -2100,8 +2145,9 @@ const rocketGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.8, 8).rotateX(Math.PI
 // g.kind: 'nade' (bounces, 2.4 s fuse) | 'molotov' (smashes and burns) | 'rocket' (flies straight, blows on contact)
 function spawnNade(g) {
   g.kind = g.kind || 'nade';
-  g.m = weaponModel(g.kind === 'rocket' ? 'rocket' : g.kind === 'molotov' ? 'molotov' : 'grenade') || new THREE.Mesh(g.kind === 'rocket' ? rocketGeo : g.kind === 'molotov' ? bottleGeo : nadeGeo, mat(0x2e7d32));
-  if (g.kind === 'rocket') g.m.lookAt(g.m.position.x + g.vx, g.m.position.y + g.vy, g.m.position.z + g.vz);
+  g.m = g.kind === 'shell' || g.kind === 'missile' ? mil.shotMesh(g.kind) : weaponModel(g.kind === 'rocket' ? 'rocket' : g.kind === 'molotov' ? 'molotov' : 'grenade') || new THREE.Mesh(g.kind === 'rocket' ? rocketGeo : g.kind === 'molotov' ? bottleGeo : nadeGeo, mat(0x2e7d32));
+  g.m.position.set(g.x, g.y, g.z);
+  if (g.kind === 'rocket' || g.kind === 'shell' || g.kind === 'missile') g.m.lookAt(g.m.position.x + g.vx, g.m.position.y + g.vy, g.m.position.z + g.vz);
   scene.add(g.m); grenades.push(g);
 }
 function throwGrenade(kind = 'nade') {
@@ -2147,6 +2193,7 @@ function updateGrenades(dt) {
   updateFires(dt);
   for (let i = grenades.length - 1; i >= 0; i--) {
     const g = grenades[i];
+    if (g.kind === 'shell' || g.kind === 'missile') { if (mil.stepShot(g, dt)) { scene.remove(g.m); grenades.splice(i, 1); } continue; } // (military.js)
     if (g.kind === 'rocket') { // straight line until it hits something
       const sp = Math.hypot(g.vx, g.vy, g.vz), dx = g.vx / sp, dy = g.vy / sp, dz = g.vz / sp, step = sp * dt;
       const hit = raycast({ x: g.x, y: g.y, z: g.z }, { x: dx, y: dy, z: dz }, step);
@@ -2331,6 +2378,7 @@ function updateVehicles(dt, tSec, nowMs) {
       else if (v.localSim) {
         const wi = stepVehicle(v, {}, dt);
         if (v.T.heli) heliCrash(v, wi);
+        else if (v.T.plane) planeCrash(v, wi);
         if (v.hit && wi > 6) { crashFx(v, v.hit); damageZone(v, v.hit.cp[0], v.hit.cp[1], wi, v.hit.ly); }
         collideAround(v, true);
         if (Math.hypot(v.vx, v.vz) < 0.3 && Math.abs(v.frV || 0) + Math.abs(v.fpV || 0) < 0.2 && !(v.air > 0)) { v.localSim = false; v.vx = v.vz = 0; writeVeh(v, true); }
@@ -2344,8 +2392,9 @@ function updateVehicles(dt, tSec, nowMs) {
     if (v.exploded && !v.charred) {
       v.charred = true; fx.stopFire(v.fire); v.fire = null; charVehicle(v); if (v.mesh.userData.neon) v.mesh.userData.neon.visible = false; // no neon glow under a burnt-out shell
       if (v.T.heli) { const rt = v.mesh.userData.rotor; if (rt) rt.visible = false; fx.wreckDebris(v.x, v.y, v.z, v.vx || 0, v.vz || 0); v.fire = fx.startFire(v.mesh); }
+      else if (v.T.plane || v.T.tank) { fx.wreckDebris(v.x, v.y, v.z, v.vx || 0, v.vz || 0); if (!(v.sinkT > 0)) v.fire = fx.startFire(v.mesh); if (v.T.tank) mil.blowTurret(v); } // a burning wreck
     }
-    if (v.exploded && me.veh === v && v.T.heli && !me.dead) damageMe(1e4, nameOf(v.burnBy), v.burnBy || ''); // nobody walks away from that
+    if (v.exploded && me.veh === v && (v.T.heli || v.T.plane || v.T.tank) && !me.dead) damageMe(1e4, nameOf(v.burnBy), v.burnBy || ''); // nobody walks away from that
     if (v.T.heli && !v.exploded && v.hp <= 0 && v.air > 0 && Math.random() < 0.7) fx.smokePuff(v.x - Math.sin(v.h) * 2, v.y + 2, v.z - Math.cos(v.h) * 2, false, 0.9); // going down: black smoke
     if (v.doorCloseAt && performance.now() > v.doorCloseAt) { v.doorOpen = 0; v.doorCloseAt = 0; }
     const dl = v.mesh.userData.parts && v.mesh.userData.parts.doorL;
@@ -2360,11 +2409,12 @@ function updateVehicles(dt, tSec, nowMs) {
     body.rotation.z = v.T.bike ? (v.driver ? v.tilt : v.dock ? 0 : 0.3) : 0;
     body.rotation.x = v.T.boat || v.T.heli ? v.pitch || 0 : v.air > 0.05 ? clamp(-(v.vy || 0) * 0.025, -0.35, 0.35) + (v.gp || 0) : v.gp || 0;
     // cars: ground slope + weight transfer / suspension (sr, sp, sy) + tipping over (fr, fp), lifted onto the lowest corner
-    if (v.T.plane) planeVisual(v, body, dt);
+    if (v.T.jet) mil.milVisual(v, body, dt);
+    else if (v.T.plane) planeVisual(v, body, dt);
     else if (!v.T.bike && !v.T.heli && !v.T.boat) {
       body.rotation.set((v.gp || 0) + (v.sp || 0) + (v.fp || 0), 0, (v.gr || 0) + (v.sr || 0) + (v.fr || 0));
       body.position.y = (v.sy || 0) + tipLift(v.T, v.fr, v.fp);
-      animateDamage(v, dt);
+      if (v.T.tank) mil.milVisual(v, body, dt); else animateDamage(v, dt);
     }
     if (v.T.heli) { body.rotation.z = v.tilt || 0; const rt = v.mesh.userData.rotor; if (rt && !v.exploded) rt.rotation.y += dt * (v.driver || v.y > 0.5 ? (v.hp > 0 ? 32 : 14) : 0); }
     if (v.hp < v.T.hp * 0.35 && !v.exploded && (v.hp > 0 || Math.random() < 0.6) && Math.abs(v.x - camera.position.x) < 120 && Math.abs(v.z - camera.position.z) < 120) fx.damageSmoke(v);
@@ -2429,7 +2479,8 @@ function updatePlayer(dt) {
   const wantFire = locked && still && (w.auto ? mouseDown : clicked);
   clicked = false;
   if (wantFire && w.melee && cover.active()) cover.leave(); // a punch from cover: step out and throw it
-  if (wantFire && (me.cd <= 0 || w.melee) && !me.dead && !me.swim && !(me.veh && w.melee)) fire(w);
+  if (me.veh && me.veh.T.mil && !me.seat) { if (locked && still && !me.dead) milFire(dt); } // the jet's cannon, the tank's gun (military.js)
+  else if (wantFire && (me.cd <= 0 || w.melee) && !me.dead && !me.swim && !(me.veh && w.melee)) fire(w);
   if (me.veh || me.swim || me.dead || !w.melee) combat.meleeCancel();
   if (me.veh && me.swim) { me.swim = false; swim.reset(); } // climbed into a boat from the water
   if (!me.swim && !(me.veh && me.veh.sinkT > 0)) swim.state.breath = Math.min(1, swim.state.breath + dt / 3.5); // air again
@@ -2690,6 +2741,16 @@ function flyUpdate(dt, fwd, side) {
   me.ch.g.visible = true; me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0);
   animateCharacter(me.ch, dt, { speed: 0, weapon: WEAPONS[me.weapon].kind, wmodel: WEAPONS[me.weapon].model });
 }
+// the jet and the tank's weapons and gear, each frame you drive one (military.js)
+function milFire(dt) {
+  const v = me.veh;
+  if (v.T.tank) { if (mouseDown) mil.tankFire(v); return; }
+  if (mouseDown) mil.jetCannon(v, dt, mil.lock.cand); else mil.jetCannonStop(v);
+}
+function milDrive(v, dt) {
+  if (v.T.tank) { mil.aimTurret(v, camYaw, camPitch, dt); mil.tankTick(v, dt); }
+  else { mil.jetTick(v, dt); mil.updateLock(v, dt); }
+}
 function driveUpdate(dt, fwd, side) {
   const v = me.veh;
   const pre = { vx: v.vx, vz: v.vz, speed: v.speed };
@@ -2698,9 +2759,10 @@ function driveUpdate(dt, fwd, side) {
   const gas = keys.has('KeyW') || keys.has('ArrowUp'), brk = keys.has('KeyS') || keys.has('ArrowDown');
   const imp = stepVehicle(v, { throttle: gas ? cj.gas(v) : 0, brake: brk ? 1 : 0, steer: drunkSteer(dt, -side), handbrake: !v.T.heli && !v.T.plane && keys.has('Space'), nitro: shift && !v.T.heli && !v.T.plane, up: keys.has('Space'), down: shift }, dt);
   if (v.T.heli && heliCrash(v, imp)) return;
+  if (v.T.mil) milDrive(v, dt);
   if (!cj.engine(v, dt, gas)) engineSound(v, v.burnout ? 1 : fwd, dt); // (hotwiring: cranking and sparks instead)
   // police spike strip: tyres burst (bulletproof tyres shrug it off)
-  if (!v.flat && !v.mods?.bp && !v.T.boat && !v.T.heli && police.spikesHit(v)) { v.flat = true; fx.sparks(v.x, v.y + 0.3, v.z, 14); fx.soundBoom(30); ui.flashPrompt('Tyres blown!'); }
+  if (!v.flat && !v.mods?.bp && !v.T.boat && !v.T.heli && !v.T.mil && police.spikesHit(v)) { v.flat = true; fx.sparks(v.x, v.y + 0.3, v.z, 14); fx.soundBoom(30); ui.flashPrompt('Tyres blown!'); }
   if (v.flat && Math.abs(v.speed) > 4 && Math.random() < dt * 8) fx.sparks(v.x - Math.sin(v.h) * v.T.len * 0.35, v.y + 0.1, v.z - Math.cos(v.h) * v.T.len * 0.35, 2);
   if (v.boosting) { fx.sparks(v.x - Math.sin(v.h) * v.T.len / 2, v.y + 0.4, v.z - Math.cos(v.h) * v.T.len / 2, 2, -Math.sin(v.h), -Math.cos(v.h)); if (!v.boostSnd) { fx.soundNitro(); v.boostSnd = true; } } else v.boostSnd = false;
   if (v.T.boat && Math.abs(v.speed) > 6 && Math.random() < 0.5) fx.smokePuff(v.x - Math.sin(v.h) * v.T.len / 2, -0.1, v.z - Math.cos(v.h) * v.T.len / 2, true, 0.6);
@@ -2712,6 +2774,8 @@ function driveUpdate(dt, fwd, side) {
   let total = Math.max(imp, vImp);
   // how hard the crash was = the speed change it caused this frame (≈ closing speed × 1.15 off a wall)
   if (wallHit || vHit) total = Math.max(total, Math.hypot(v.vx - pre.vx, v.vz - pre.vz) - 0.6);
+  if (v.T.plane && planeCrash(v, total)) return; // (military.js / planes.js: a crash is a fireball)
+  if (v.T.tank && vHit && vHit.other) tankCrush(v, vHit.other, vHit.cp, dt);
   // loops: tyre screech by slip, metal scraping (with sparks streaming off the contact) by slide speed, turbo
   const land = v.air === 0 && v.sinkT === 0 && !v.T.boat && !v.T.heli;
   fx.setScreech(!land ? 0 : v.burnout ? 1 : clamp((v.slip - 3) / 8, 0, 1) * clamp((Math.abs(v.speed) - 3) / 6, 0, 1));
@@ -3235,7 +3299,7 @@ function updateCamera(dt) {
   // hold C to look behind you while driving
   if (me.veh && keys.has('KeyC')) camYaw = me.veh.h + Math.PI + (me.lookBack ? 0 : 0) , me.lookBack = true;
   else if (me.lookBack) { me.lookBack = false; if (me.veh) camYaw = me.veh.h; }
-  if (me.veh && !me.lookBack && performance.now() - lastMouse > 1200 && Math.abs(me.veh.speed) > 3) {
+  if (me.veh && !me.veh.T.tank && !me.lookBack && performance.now() - lastMouse > 1200 && Math.abs(me.veh.speed) > 3) {
     camYaw += angDiff(camYaw, me.veh.speed > 0 ? me.veh.h : me.veh.h + Math.PI) * Math.min(1, dt * (1.6 + Math.min(2.4, Math.abs(me.veh.speed) * 0.08)));
   }
   const dist = me.veh ? (me.veh.T.heli ? 16 : me.veh.T.plane ? 9 + me.veh.T.len + Math.min(6, spd * 0.06) : 4.6 + me.veh.T.len + Math.min(4, spd * 0.09)) : me.dead ? 5 + deathSpin * 4 : 4.2 - 1.9 * ab;
@@ -3353,6 +3417,15 @@ amb.initAmb({
   focus: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), cam: () => camView(),
   vehById, myVeh: () => me.veh, typeCount: V_COUNT,
   add: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }, remove: (v) => resetVehicle(v),
+});
+mil.initMilitary({
+  raycast, applyHit, bulletMarks, spawnNade, sendEvent, distCam, directHit,
+  boom: (x, y, z) => boom(x, y, z, me.name, net.uid, 1.5),
+  report: (type, x, z) => report(type, x, z),
+  shake: (s) => { shake = Math.max(shake, s); },
+  panic: (x, z) => { panicNear(x, z, 50); startle(x, z, 70); scareTraffic(x, z, 90); },
+  vehicles: () => vehicles, cops: () => police.cops.values(), hasVeh: (id) => vehById.has(id), vehById: (id) => vehById.get(id), copById: (id) => police.cops.get(id),
+  writeVeh: (v) => writeVeh(v, true), myVeh: () => me.veh,
 });
 cj.initCarjack({
   me: () => me, uid: () => net.uid, netNow: () => net.now(), isHost: () => isHost, vehicles, anim,
@@ -3617,6 +3690,7 @@ function update(dt, t) {
   updateWantedLevel(dt);
   updateRagdolls(dt);
   updateCamera(dt);
+  mil.updateHud(me.veh && !me.seat && !me.dead ? me.veh : null, camera); // the jet's lock box / the tank's gun sight
   updateWorldLife(dt, nowMs, t);
   waterView();
   updateEconomy(dt, me, t);

@@ -145,6 +145,7 @@ const HEAD = {
   assault: ['Local Punched in {a}, Demands Apology', 'Fistfight Breaks Out in {a} Over Nothing', 'Man in {a} Slapped So Hard He Saw Moline'],
   carjack: ['Driver Yanked From Car in {a}: "I Just Got It Detailed"', 'Carjacking in {a}; Victim Mostly Upset About Playlist', 'Car Stolen in {a} With Dog Still Inside (Dog Fine, Was Navigator)'],
   steal: ['Car Vanishes From {a} Curb; Owner Blames Uncle', 'Another Car Stolen in {a}. Locks, People.'],
+  military: ['Army Hardware Missing From Arsenal; Last Seen Over {a}', 'Arsenal Guards "Only Looked Away for a Second"', 'Tank Seen Rolling Through {a}; Museum Says It Was Not On Loan'],
   breakin: ['Car Alarm in {a} Wails for 20 Minutes; Nobody Checks', 'Window Smashed in {a}: "They Didn\'t Even Take the Change"'],
   breakinQuiet: ['Window Smashed in {a}: "They Didn\'t Even Take the Change"', '{a} Resident Finds Glass Where Car Used to Be'],
   copcar: ['Police Cruiser Stolen From Outside Station in {a}; Chief "Furious, Also Impressed"', 'Squad Car Taken in {a}. Officers Now Carpooling.'],
@@ -320,7 +321,7 @@ function tattler() {
 }
 // same headline each time you open the page for the same entry
 function pick2(a, e) { return a[(e.time.charCodeAt(4) + e.area.length) % a.length]; }
-const CARS = TYPES.map((T, ti) => ({ T, ti })).filter(({ T }) => !T.police && !T.boat && !T.heli && !T.plane);
+const CARS = TYPES.map((T, ti) => ({ T, ti })).filter(({ T }) => !T.police && !T.boat && !T.heli && !T.plane && !T.mil);
 const priceOf = (T) => Math.round((T.max * 30 + T.acc * 40 + T.hp * 4) / 50) * 50;
 function dealer() {
   return { title: "Tim's Discount Wheels", color: '#d6a82f', rows: CARS.map(({ T, ti }) => {

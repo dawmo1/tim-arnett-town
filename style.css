@@ -772,3 +772,8 @@ body:has(#shop:not([hidden])) #feed, body:has(#lsc:not([hidden])) #feed { visibi
 #console .conIn { margin: 6px 12px 12px; padding: 8px 10px; font: inherit; color: #fff; background: rgba(0,0,0,.7); border: 2px solid #fff; outline: none; }
 #console .conIn:focus-visible { border-color: var(--accent); }
 .admBadge { display: inline-block; margin-right: 5px; padding: 1px 5px 0; font: 700 11px/1.4 ui-sans-serif, system-ui, sans-serif; font-style: normal; letter-spacing: .5px; text-transform: uppercase; color: #000; background: var(--accent); vertical-align: 2px; text-shadow: none; }
+/* the Arsenal jet's missile lock box and the tank's gun sight (src/military.js places it over the target / aim point) */
+#milBox { position: fixed; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 2px solid rgba(255, 210, 63, .9); box-shadow: 0 0 0 1px rgba(0,0,0,.5); pointer-events: none; z-index: 4; }
+#milBox.lock.on { border-color: #ff3b30; box-shadow: 0 0 8px rgba(255, 59, 48, .8); }
+#milBox.sight { width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; border-color: rgba(255,255,255,.9); }
+#milBox.sight.wait { border-color: rgba(255,255,255,.3); border-style: dashed; }

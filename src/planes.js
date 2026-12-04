@@ -2,19 +2,24 @@
 // W / S throttle up / down (S on the ground with the throttle closed = brakes), A / D bank and turn (steer the
 // nosewheel on the ground), Space pull up, Shift nose down. Lift grows with airspeed; under the stall speed the
 // nose drops and it sinks. Take off from runways, roads or flat fields; hard landings and hitting things wreck it.
-// Flying is free: no stars just for taking off.
+// Flying is free: no stars just for taking off. The Arsenal's fighter jet (T.jet, military.js) flies on the same code
+// with its own numbers: T.ab afterburner thrust (hold W at full throttle), T.pitchR, T.rollMax, retractable gear (v.gear
+// 1 down / 0 up: it can't come up on the ground, and touching down with it up is a belly-in crash).
 import * as THREE from 'three';
 import * as W from './world.js';
 import { gltf } from './assets.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// The top of a placed landmark's collision box at (x, z) (W.solidTopAt, src/city/collide.js), -Infinity where there's
+// none. (Guarded: builds without solidTopAt just don't see landmark roofs.)
+export const solidTop = (x, z, y) => { const t = W.solidTopAt?.(x, z, y); return typeof t === 'number' && Number.isFinite(t) ? t : -Infinity; };
 
 // ---------- flight ----------
 // hitWalls(v): vehicles.js's building collision (resolves v.x/z/vx/vz, returns impact speed)
 export function stepPlane(v, inp, dt, hitWalls) {
   const T = v.T, alive = v.hp > 0 && !(v.sinkT > 0);
-  const land = W.isLand(v.x, v.z), ground = land ? W.groundHeight(v.x, v.z) : W.WATER_Y;
+  const land = W.isLand(v.x, v.z), ground = Math.max(land ? W.groundHeight(v.x, v.z) : W.WATER_Y, solidTop(v.x, v.z, v.y + 0.5));
   const onGround = !(v.air > 0);
   v.pitch = v.pitch || 0; v.roll = v.roll || 0; v.vy = v.vy || 0;
   let sp = Math.max(0, v.speed || 0);
@@ -22,12 +27,16 @@ export function stepPlane(v, inp, dt, hitWalls) {
   const thrIn = (inp.throttle ? 1 : 0) - (inp.brake ? 1 : 0);
   v.thr = clamp((v.thr || 0) + (v.driver ? thrIn * 0.55 * dt : -0.3 * dt), 0, 1);
   // speed: prop thrust against drag (full throttle settles at T.max); climbing costs speed, diving gains it
-  sp += ((alive ? v.thr * T.acc : 0) - T.acc * (sp / T.max) ** 2 - 9.8 * Math.sin(v.pitch)) * dt;
+  const ab = T.ab && alive && v.driver && inp.throttle && v.thr > 0.97 ? T.ab : 1;
+  v.ab = ab > 1 ? 1 : 0;
+  if (onGround || v.gear === undefined) v.gear = 1;
+  const drag = T.jet && v.gear ? 1.2 : 1; // gear down: draggy
+  sp += ((alive ? v.thr * T.acc * ab : 0) - T.acc * drag * (sp / T.max) ** 2 - 9.8 * Math.sin(v.pitch)) * dt;
   if (onGround) {
     const rough = land && [W.C.lawn, W.C.park, W.C.wood, W.C.sand, W.C.cemetery].includes(W.classAt(v.x, v.z));
     sp -= (0.4 + (rough ? 1.2 : 0) + (inp.brake && v.thr === 0 ? 6 : 0)) * dt;
   }
-  sp = clamp(sp, 0, T.max * 1.3);
+  sp = clamp(sp, 0, T.max * (T.jet ? 1.6 : 1.3));
   const lift = smooth(T.stall * 0.7, T.stall, sp); // 0 = no lift .. 1 = flying
   const pin = (inp.up ? 1 : 0) - (inp.down ? 1 : 0), steer = inp.steer || 0;
   if (onGround) {
@@ -36,11 +45,11 @@ export function stepPlane(v, inp, dt, hitWalls) {
     v.roll *= Math.exp(-6 * dt);
     v.w = steer * T.turn * clamp(sp / 6, 0, 1) * (1 - 0.6 * smooth(0, T.stall, sp));
   } else {
-    v.pitch += pin * 0.6 * dt * (0.35 + 0.65 * lift);
+    v.pitch += pin * (T.pitchR || 0.6) * dt * (0.35 + 0.65 * lift);
     if (!pin) v.pitch += (0.03 - v.pitch) * 0.3 * dt; // trimmed: drifts back toward level flight
     v.pitch -= (1 - lift) * 0.9 * dt; // stall: the nose falls through
-    v.pitch = clamp(v.pitch, -0.8, 0.5);
-    v.roll += (-steer * 0.75 - v.roll) * Math.min(1, dt * 2.2);
+    v.pitch = clamp(v.pitch, -0.8, T.jet ? 0.9 : 0.5);
+    v.roll += (-steer * (T.rollMax || 0.75) - v.roll) * Math.min(1, dt * (T.jet ? 3.2 : 2.2));
     v.w = -(9.8 * Math.tan(v.roll) / Math.max(18, sp)) * 2.2 * T.turn; // banked turn (right bank = h decreasing)
   }
   if (!alive) v.w *= 0.3;
@@ -56,14 +65,21 @@ export function stepPlane(v, inp, dt, hitWalls) {
   v.hit = null;
   let impact = hitWalls(v);
   if (impact) sp = Math.max(0, (v.vx * fx + v.vz * fz) / Math.max(0.3, Math.cos(v.pitch)));
+  // flying into the side of a landmark (its collision box stands well above us): a head-on crash
+  const st = solidTop(v.x, v.z, v.y + 0.5);
+  if (st > v.y + 1.5) {
+    impact = Math.max(impact, sp); v.hit = { imp: sp, cp: [v.x + fx * T.len * 0.4, v.z + fz * T.len * 0.4], nx: -fx, nz: -fz, wall: true };
+    v.x -= v.vx * dt; v.z -= v.vz * dt; sp *= 0.2;
+  }
   // touching down: gentle is free; a hard landing, a wing tip or the nose first is a crash
-  const g2 = W.isLand(v.x, v.z) ? W.groundHeight(v.x, v.z) : W.WATER_Y;
+  const g2 = Math.max(W.isLand(v.x, v.z) ? W.groundHeight(v.x, v.z) : W.WATER_Y, st > v.y + 1.5 ? -Infinity : solidTop(v.x, v.z, v.y + 0.5)); // (a landmark roof is ground too)
   v.landed = 0;
   if (v.y <= g2) {
     if (!onGround) {
       const down = -v.vy; v.landed = down;
       let crash = down > 4.5 ? down * 2.5 : 0;
       if (Math.abs(v.roll) > 0.45 || v.pitch < -0.2) crash += sp * 1.3; // cartwheel / nose-in
+      if (T.jet && !v.gear) crash += 10 + sp * 0.6; // belly landing
       if (crash) { impact = Math.max(impact, crash); v.hit = { imp: crash, cp: [v.x + fx * T.len * 0.4, v.z + fz * T.len * 0.4], nx: -fx, nz: -fz, wall: true }; sp *= 0.4; }
     }
     if (!W.isLand(v.x, v.z)) { v.sinkT = (v.sinkT || 0) + dt; sp *= Math.exp(-2.5 * dt); v.y = g2 - Math.min(2.2, v.sinkT * 0.7); }
@@ -72,7 +88,7 @@ export function stepPlane(v, inp, dt, hitWalls) {
     if (v.pitch < 0) v.pitch = 0;
   } else {
     v.air = (v.air || 0) + dt; v.sinkT = 0;
-    v.y = Math.min(v.y, g2 + 900);
+    v.y = Math.min(v.y, g2 + (T.jet ? 1500 : 900));
   }
   v.speed = sp; v.alt = v.y - g2; v.slip = 0; v.tilt = 0; v.steerIn = steer;
   return impact;
