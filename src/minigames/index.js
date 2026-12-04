@@ -3,21 +3,19 @@
 // the world keeps rendering behind a dim backdrop. Money goes through economy.js (spend / addCash).
 import { eco, spend, addCash } from '../economy.js';
 import { el, money, sfx } from './core.js';
-import slots from './slots.js';
-import blackjack from './blackjack.js';
-import roulette from './roulette.js';
-import darts from './darts.js';
-import pool from './pool.js';
+// each game's own module loads the first time it's played (most sessions never sit down at a table)
+const slots = () => import('./slots.js'), blackjack = () => import('./blackjack.js'), roulette = () => import('./roulette.js'),
+  darts = () => import('./darts.js'), pool = () => import('./pool.js');
 
 const GAMES = {
-  slots: { make: slots, title: 'Arnett Slots', sub: 'Riverboat Casino', bets: [10, 50, 100, 500] },
-  blackjack: { make: blackjack, title: 'Blackjack', sub: 'Riverboat Casino', bets: [10, 50, 100, 500] },
-  roulette: { make: roulette, title: 'Roulette', sub: 'Riverboat Casino · European wheel', bets: [10, 50, 100, 500], chips: true },
-  darts: { make: darts, title: 'Darts', sub: '301 · straight out', bets: [0, 10, 50, 100, 500] },
-  pool: { make: pool, title: '8-Ball', sub: 'Pool · solids and stripes', bets: [0, 10, 50, 100, 500] },
+  slots: { load: slots, title: 'Arnett Slots', sub: 'Riverboat Casino', bets: [10, 50, 100, 500] },
+  blackjack: { load: blackjack, title: 'Blackjack', sub: 'Riverboat Casino', bets: [10, 50, 100, 500] },
+  roulette: { load: roulette, title: 'Roulette', sub: 'Riverboat Casino · European wheel', bets: [10, 50, 100, 500], chips: true },
+  darts: { load: darts, title: 'Darts', sub: '301 · straight out', bets: [0, 10, 50, 100, 500] },
+  pool: { load: pool, title: '8-Ball', sub: 'Pool · solids and stripes', bets: [0, 10, 50, 100, 500] },
 };
 
-let cur = null; // { kind, leave }
+let cur = null, opening = false; // { kind, leave }; opening: a game's module is on its way
 // main.js checks this so the pointer unlock a minigame causes doesn't open the pause menu
 export const isOpen = () => !!cur;
 export const current = () => cur?.kind || null; // which game is open (main.js poses the player for it)
@@ -27,8 +25,10 @@ export function close() { cur?.leave(true); }
 export function start(kind, opts = {}) {
   const def = GAMES[kind];
   if (!def) return Promise.reject(new Error('Unknown minigame: ' + kind));
-  if (cur) return Promise.resolve({ won: false, net: 0 });
-  return new Promise((resolve) => open(kind, def, opts, resolve));
+  if (cur || opening) return Promise.resolve({ won: false, net: 0 });
+  opening = true;
+  return def.load().then((m) => { opening = false; return new Promise((resolve) => open(kind, { ...def, make: m.default }, opts, resolve)); },
+    (e) => { opening = false; throw e; });
 }
 
 function open(kind, def, opts, resolve) {

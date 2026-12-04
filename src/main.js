@@ -21,7 +21,6 @@ import { initEvents, updateEvents, eventBlips, toggleJob } from './events.js';
 import { say, line } from './npc.js';
 import { initDayNight, updateDayNight, sky as weather, clockText, view as fogView, DAY_SECONDS, weatherAt } from './daynight.js';
 import { createStartMap } from './startmap.js';
-import { createCreator } from './creator.js';
 import { initAccount } from './account.js';
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
@@ -866,7 +865,9 @@ function showMenu() {
 }
 // ---- Character: the look (the creator, src/creator.js) and the account, in one panel
 const charBtn = document.getElementById('charBtn');
-const creator = createCreator({ scene, camera, sunDir: () => ({ x: Math.cos((14 / 24 - 0.25) * Math.PI * 2) * 0.9, z: 0.35 }) /* the sun at 14:00 (daynight.js) */, root: document.getElementById('creator'), sound: (n) => fx.soundUi(n), still: stillMotion.matches });
+// (creator.js loads the first time it's opened; until then a stand-in that's never active)
+let creator = { active: false, update: () => false, at: null }, creatorP = null;
+const creatorCtx = () => ({ scene, camera, sunDir: () => ({ x: Math.cos((14 / 24 - 0.25) * Math.PI * 2) * 0.9, z: 0.35 }) /* the sun at 14:00 (daynight.js) */, root: document.getElementById('creator'), sound: (n) => fx.soundUi(n), still: stillMotion.matches });
 let creatorClk = 0;
 async function openCreator(title) {
   if (creator.active || ui.el.menu.classList.contains('leaving') || !document.getElementById('namePrompt').hidden) return;
@@ -875,6 +876,7 @@ async function openCreator(title) {
   mmShow(null, true);
   creatorClk = clearTime(net.now(), 14); // the lineup in early afternoon light
   ui.el.menu.classList.add('creating'); // the pictures step aside and the 3D lineup is drawn (frame())
+  if (!creator.open) await (creatorP ||= import('./creator.js').then((m) => { creator = m.createCreator(creatorCtx()); }));
   const L = await creator.open(me.look, menuFocus, title);
   ui.el.menu.classList.remove('creating');
   fx.setAmbient({ hum: 0, rain: 0, waves: 0, crickets: 0, birds: 0, crowd: 0, wind: 0, work: 0, sirens: 0 }); // back to just the music
