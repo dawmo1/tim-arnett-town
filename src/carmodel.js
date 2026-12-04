@@ -227,6 +227,7 @@ function setupNear(mg) {
   mg.near = null;
   for (const n of sw.hi) n.traverse((m) => { if (m.isMesh) hiMeshes.push(m); });
   if (!hiMeshes.length || hiMeshes.some((m) => Array.isArray(m.material))) return;
+  body.updateMatrixWorld(true); // (hidden parts' world matrices aren't kept up to date: main.js sceneMatrices)
   const inv = new THREE.Matrix4().copy(body.matrixWorld).invert();
   let tpl = nearCache.get(key);
   if (!tpl) { tpl = mergeClasses(hiMeshes, inv, nearClass).map((C) => ({ ...C, wheel: C.c === 3 })); nearCache.set(key, tpl); }

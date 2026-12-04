@@ -396,7 +396,8 @@ function pumpFetch(px, pz) {
 function place(key, t, rec) {
   const old = built.get(key);
   rec.t = t; t.used = performance.now();
-  rec.group.traverse((o) => o.layers.set(STATIC_LAYER)); // the city never moves: its shadows are cached (shadowcache.js)
+  // the city never moves: its shadows are cached (shadowcache.js), and its matrices are worked out once, not every frame
+  rec.group.traverse((o) => { o.layers.set(STATIC_LAYER); o.updateMatrix(); o.matrixAutoUpdate = false; });
   scene.add(rec.group);
   staticChanged();
   if (old) dropRec(key, old);

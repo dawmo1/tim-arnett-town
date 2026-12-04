@@ -96,6 +96,26 @@ renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.VSMShadowMap; // blurred, soft-edged shadows
 const scene = new THREE.Scene();
+// World matrices are updated once a frame (sceneMatrices, before the composer renders) instead of by three.js inside
+// render(), and a hidden object's children are skipped: the parked and far cars keep thousands of hidden parts
+// (the merged models stand in for them), which cost about a millisecond a frame (several on a slow Chromebook).
+// A skipped child is flagged, so it catches up the moment it shows again (skeletons are never skipped). Explicit
+// updateMatrixWorld() / getWorldPosition() calls still update everything they touch.
+scene.matrixWorldAutoUpdate = false;
+// (a hidden node that holds a skeleton, like a person's armature, is always kept up to date: their skin follows it)
+const hasBones = (o) => o.userData.bones ?? (o.userData.bones = (() => { let b = false; o.traverse((c) => { b ||= !!c.isBone; }); return b; })());
+const OBJ_UMW = THREE.Object3D.prototype.updateMatrixWorld;
+function sceneMatrices(o, force) {
+  if (o.updateMatrixWorld !== OBJ_UMW) { o.updateMatrixWorld(force); return; } // (a skinned mesh's bind matrix, a camera's inverse)
+  if (o.matrixAutoUpdate) o.updateMatrix();
+  if (o.matrixWorldNeedsUpdate || force) {
+    if (o.parent === null) o.matrixWorld.copy(o.matrix); else o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+    o.matrixWorldNeedsUpdate = false; force = true;
+  }
+  const ch = o.children;
+  if (!o.visible && !hasBones(o)) { if (force) for (let i = 0; i < ch.length; i++) ch[i].matrixWorldNeedsUpdate = true; return; }
+  for (let i = 0; i < ch.length; i++) { const c = ch[i]; if (c.matrixWorldAutoUpdate === true || force) sceneMatrices(c, force); }
+}
 scene.background = new THREE.Color(0xa8def2);
 scene.fog = new THREE.Fog(0xa8def2, 260, 1100);
 { // gradient sky dome + sun
@@ -3803,6 +3823,7 @@ function frame(now) {
     updateWorldLife(dt, nowMs, now / 1000);
   }
   bloom.strength = 0.25 + weather.night * 0.55;
+  sceneMatrices(scene, false);
   composer.render();
   if (playing && !paused && !document.hidden) dynResFrame(rawDt, (performance.now() - cpu0) / 1000);
 }
