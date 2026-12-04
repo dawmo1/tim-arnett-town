@@ -45,6 +45,7 @@ import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watch
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, raySphere, fmtDist } from './util.js';
+import { initCompass, setCompassOn, compassMarkers, compassFrame } from './compass.js';
 import { heliRay, hit as heliHit, SHAPES as HELI, MUL as HELI_MUL, pilotChance } from './heli.js';
 import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops } from './wanted.js';
 import * as cj from './carjack.js';
@@ -173,7 +174,7 @@ let bloomScale = 1;
 composer.addPass(drunkPass); // after bloom so the glow warps with the scene; disabled while sober
 composer.addPass(new OutputPass());
 // ---------- settings (remembered in this browser only) ----------
-const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false, dynRes: true };
+const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false, dynRes: true, compass: true };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('tat-settings') || '{}')); } catch { /* private mode etc. */ }
 const saveSettings = () => { try { localStorage.setItem('tat-settings', JSON.stringify(settings)); } catch { /* ignore */ } };
 let activeQuality = 'medium';
@@ -219,6 +220,9 @@ function initSettingsUi() {
   const dyn = document.getElementById('dynRes');
   if (dyn) { dyn.checked = settings.dynRes !== false; dyn.addEventListener('change', () => { settings.dynRes = dyn.checked; setDynResOn(dyn.checked); saveSettings(); }); }
   setDynResOn(settings.dynRes !== false);
+  const cmp = document.getElementById('compassOn'); // the compass strip at the top of the screen (src/compass.js)
+  if (cmp) { cmp.checked = settings.compass !== false; cmp.addEventListener('change', () => { settings.compass = cmp.checked; setCompassOn(cmp.checked); saveSettings(); }); }
+  initCompass(ui.el.hud); setCompassOn(settings.compass !== false);
   mark(); show(); fx.setVolume(settings.volume);
 }
 // Auto quality: if the frame rate stays low, step down one level.
@@ -3436,6 +3440,7 @@ function hostChores(dt, nowMs) {
 
 let sendT = 0, uiT = 0, mmT = 0, lastArea = '';
 function updateHud(dt, t) {
+  compassFrame(camYaw, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, !paused && !shopOpen && !minigames.isOpen() && !interior.room && !(spawnCam && !spawnCam.hud) && !adm.spectate); // (with the HUD on the spawn swoop)
   uiT -= dt;
   if (uiT <= 0) {
     uiT = 0.2;
@@ -3472,9 +3477,10 @@ function updateHud(dt, t) {
     blips.push(...garage.blips());
     blips.push(...ebikes.blips(me.x, me.z, 400));
     for (const s of police.stations()) if (Math.abs(s.x - me.x) < 400 && Math.abs(s.z - me.z) < 400) blips.push({ x: s.x, z: s.z, type: 'police' });
-    for (const u of police.cops.values()) if (!police.isDown(u) && !u.parked) { const P = police.posOf(u); blips.push({ x: P.x, z: P.z, color: flash, size: u.kind === 3 ? 6 : u.kind === 2 ? 2.5 : 4 }); }
+    for (const u of police.cops.values()) if (!police.isDown(u) && !u.parked) { const P = police.posOf(u); blips.push({ x: P.x, z: P.z, color: flash, size: u.kind === 3 ? 6 : u.kind === 2 ? 2.5 : 4, cop: 1 }); }
     const spd = me.veh ? Math.abs(me.veh.speed) : 0;
     ui.drawMinimap({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z, yaw: camYaw }, me, blips, spd > 15 ? 0.75 : 1.1, wanted.search ? cones() : null, waypoint, gpsRoute);
+    compassMarkers(blips, waypoint, gpsRoute, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, wanted.stars > 0);
     // siren volume from the nearest active police unit
     let nd = Infinity;
     for (const u of police.cops.values()) if (!police.isDown(u) && u.kind !== 2 && u.target) { const P = police.posOf(u); nd = Math.min(nd, Math.hypot(P.x - me.x, P.z - me.z)); }
