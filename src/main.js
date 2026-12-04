@@ -58,7 +58,8 @@ import * as phone from './phone.js';
 import * as minigames from './minigames/index.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent, adminNote } from './admin.js';
 import { initShadowCache, placeSun } from './shadowcache.js';
-import { initDynRes, dynResFrame, setDynResBase, setDynResOn, dynResAtLowest } from './dynres.js';
+import { initDynRes, dynResFrame, setDynResBase, setDynResOn, dynResAtLowest, dynResScale } from './dynres.js';
+import { firstPick, confirmPick, autoState, autoNote, autoFrame, resetAutoWatch } from './autoquality.js';
 import { censor } from './chatfilter.js';
 import { initUpdater } from './updater.js';
 
@@ -230,12 +231,12 @@ function applyQuality(q) {
   W.setPropQuality(q); setBreakQuality(q);
   resize();
   const note = document.getElementById('qualityNote');
-  if (note) note.textContent = settings.quality === 'auto' ? `Auto picked ${q}. It drops a level if the game runs slowly.` : '';
+  if (note) note.textContent = settings.quality === 'auto' ? autoNote() : '';
 }
 function initSettingsUi() {
   const qb = document.getElementById('qualityBtns');
   const mark = () => { for (const b of qb.querySelectorAll('button')) b.classList.toggle('on', b.dataset.q === settings.quality); };
-  qb.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; settings.quality = b.dataset.q; saveSettings(); mark(); applyQuality(b.dataset.q === 'auto' ? 'medium' : b.dataset.q); });
+  qb.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; settings.quality = b.dataset.q; saveSettings(); mark(); applyQuality(b.dataset.q === 'auto' ? autoState().level : b.dataset.q); });
   const sens = document.getElementById('sensSlider'), vol = document.getElementById('volSlider'), inv = document.getElementById('invertY');
   sens.value = settings.sens; vol.value = settings.volume; inv.checked = settings.invertY;
   const show = () => { document.getElementById('sensOut').textContent = Number(settings.sens).toFixed(2) + '×'; document.getElementById('volOut').textContent = Math.round(settings.volume * 100) + '%'; };
@@ -250,17 +251,14 @@ function initSettingsUi() {
   initCompass(ui.el.hud); setCompassOn(settings.compass !== false);
   mark(); show(); fx.setVolume(settings.volume);
 }
-// Auto quality: if the frame rate stays low, step down one level.
-let fpsAcc = 0, fpsFrames = 0, fpsWarm = 0;
-function watchFps(dt) {
-  if (settings.quality !== 'auto' || paused || !playing) return;
-  fpsWarm += dt; if (fpsWarm < 4) return;
-  fpsAcc += dt; fpsFrames++;
-  if (fpsAcc >= 4) {
-    const fps = fpsFrames / fpsAcc; fpsAcc = 0; fpsFrames = 0;
-    // (dynamic resolution, dynres.js, goes first: a whole level only once it is as low as it goes)
-    if (fps < 28 && activeQuality !== 'low' && dynResAtLowest()) { applyQuality(activeQuality === 'high' ? 'medium' : 'low'); ui.flashPrompt(`Graphics lowered to ${activeQuality} to keep things smooth`); fpsWarm = 0; }
-  }
+// Auto quality (autoquality.js): a level down when frames stay slow (after dynamic resolution, unless the CPU is the
+// bottleneck), a careful step up after minutes of headroom. dt: the frame's real length, cpu: the game's own time (s).
+let fpsWarm = 0;
+function watchFps(dt, cpu) {
+  if (settings.quality !== 'auto' || paused || !playing || document.hidden) return;
+  fpsWarm += dt; if (fpsWarm < 4) return; // (just started, back from a tab or a loading screen)
+  const q = autoFrame(dt, cpu, dynResAtLowest(), dynResScale() === 1);
+  if (q && q !== activeQuality) { applyQuality(q); fpsWarm = 0; resetAutoWatch(); }
 }
 
 function resize() {
@@ -270,7 +268,9 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
-applyQuality(settings.quality === 'auto' ? 'medium' : settings.quality);
+// Auto (the default): a first pick from the device's hints (or what it settled on last time); confirmed below
+const autoPick = firstPick(renderer);
+applyQuality(settings.quality === 'auto' ? autoPick.level : settings.quality);
 initSettingsUi();
 // dynamic resolution (dynres.js): a step smaller or larger than the quality's pixel ratio
 initDynRes((pr) => { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); resize(); });
@@ -323,6 +323,8 @@ playBtn.disabled = true; playBtn.textContent = 'Loading…';
 let pModels = 0, pCity = 0;
 const loadBar = () => loadProgress(pModels * 0.4 + pCity * 0.6);
 const modelsReady = loadAssets((p) => { pModels = p; loadBar(); });
+// Auto: a quick CPU / GPU test behind the loading screen (first visit on this device) before the city is built for it
+if (settings.quality === 'auto') { const a = await confirmPick(renderer); if (a.level !== activeQuality) applyQuality(a.level); }
 await W.initWorld(scene, activeQuality);
 initBreakables(scene, activeQuality);
 await Promise.all([modelsReady, W.prefetch(W.places.menu.x, W.places.menu.z, 320)]);
@@ -1099,7 +1101,7 @@ function onHidden() {
 function onShown() {
   clearInterval(awayTimer); awayTimer = 0;
   fx.suspendAudio(false);
-  last = performance.now(); fpsWarm = 0; fpsAcc = 0; fpsFrames = 0; // no giant first frame, and the fps watcher waits
+  last = performance.now(); fpsWarm = 0; resetAutoWatch(); // no giant first frame, and the fps watcher waits
   sendT = 0; crowdT = 0; snapRemotes = true; fastSt.last = null; slowAt = 0;
   hostHold = performance.now() + 2500; // back: mirror whoever ran the police while we were away before taking over
   ensurePresence();
@@ -3806,7 +3808,7 @@ function frame(now) {
   const rawDt = (now - last) / 1000, cpu0 = performance.now();
   const dt = Math.min(0.05, rawDt);
   last = now;
-  if (playing) { update(dt, now / 1000); watchFps(dt); }
+  if (playing) update(dt, now / 1000);
   else if (!ui.el.menu.hidden && !creator.active) {
     // the menu (its backdrop is the loading pictures): nothing is drawn, the streets where you'll start keep building
     updateLandmarks(dt, net.now() / 1000, menuFocus, weather.night);
@@ -3825,7 +3827,7 @@ function frame(now) {
   bloom.strength = 0.25 + weather.night * 0.55;
   sceneMatrices(scene, false);
   composer.render();
-  if (playing && !paused && !document.hidden) dynResFrame(rawDt, (performance.now() - cpu0) / 1000);
+  if (playing && !paused && !document.hidden) { const cpu = (performance.now() - cpu0) / 1000; dynResFrame(rawDt, cpu); watchFps(rawDt, cpu); }
 }
 requestAnimationFrame(frame);
 // let a few frames render (and shaders compile) behind the loading screen, then show the menu
