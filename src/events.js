@@ -18,7 +18,6 @@ import jobs from './events/jobs.js';
 const TYPES = [...crime, ...chaos, ...help, ...jobs];
 const RECENT = 12; // a type can't come back until this many others have played
 const events = [];
-export const activeEvents = events;
 let nextT = 25, clock = 0, jobCool = 0, trigT = 0;
 let shift = null; // the side job switched on with J: { T, earned, offT, n }
 const recent = [], lastV = new Map();

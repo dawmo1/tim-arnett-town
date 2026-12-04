@@ -315,10 +315,8 @@ function initGraph(r) {
   G.adj = new Array(n).fill(NO_EDGES);
   G.edges = new Array(r.m);
 }
-const roadListeners = [];
-export const onRoads = (fn) => roadListeners.push(fn); // fn(newEdges) after each chunk loads
 function addChunk(r) {
-  const N = G.nodes, added = [];
+  const N = G.nodes;
   for (let i = 0; i < r.n.length; i += 6) { const k = r.n[i]; if (G.adj[k] === NO_EDGES) { N.x[k] = r.n[i + 1]; N.z[k] = r.n[i + 2]; N.y[k] = r.n[i + 3]; N.ctrl[k] = r.n[i + 4]; N.closed[k] = r.n[i + 5]; G.adj[k] = []; } }
   for (const [id, a, b, cls, lf, lb, speed, name, bridge, width, flat, flags = 0, ref = '', layer = 0, turn = '', rise = 0, prof = null] of r.e) {
     if (G.edges[id]) continue;
@@ -331,7 +329,7 @@ function addChunk(r) {
     // rise: metres a river span arches up at mid-span (edgeY, old data); prof: a bridge deck's heights at even spacing from a to b
     // (tools/bridge-profile.mjs: one smooth line per bridge with its clearances over water, roads and railways)
     const e = { id, a, b, cls: G.classes[cls], ci: cls, lf, lb, speed, name: name || '', bridge: !!bridge, width, pts, cum, len: cum[np - 1], minx: minx - width, maxx: maxx + width, minz: minz - width, maxz: maxz + width, flags, ref, layer, turn, rise, prof: prof && prof.length > 1 ? Float32Array.from(prof) : null };
-    G.edges[id] = e; G.list.push(e); added.push(e);
+    G.edges[id] = e; G.list.push(e);
     G.adj[a].push(id); G.adj[b].push(id);
     if (e.bridge) G.bridges.push(e);
     for (let i = 1; i < np; i++) {
@@ -346,7 +344,6 @@ function addChunk(r) {
       }
     }
   }
-  for (const fn of roadListeners) fn(added);
 }
 function loadChunk(key) {
   let p = G.loadedChunks.get(key);

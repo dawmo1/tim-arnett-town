@@ -405,4 +405,3 @@ export function paintAtlas(size = SIZE) {
   t.userData.debugCanvas = cv;
   return t;
 }
-export const TOP_NAMES = Object.keys(TOP_PAINT), BOT_NAMES = Object.keys(BOT_PAINT);

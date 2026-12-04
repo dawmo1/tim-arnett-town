@@ -34,7 +34,6 @@ import * as anim from './anim.js';
 import * as combat from './combat.js';
 import * as cover from './cover.js';
 import * as swim from './swim.js';
-import { initNav, updateNav } from './nav.js';
 import { knock, flinch } from './npc.js';
 import * as police from './police.js';
 import { planeSpots, planeVisual } from './planes.js';
@@ -338,7 +337,6 @@ initEconomy(scene, {
 });
 const enginesReady = Promise.all([
   initPhysics().catch((e) => console.warn('physics unavailable', e)),
-  initNav().catch((e) => console.warn('navigation unavailable', e)),
 ]);
 initCarLights(scene);
 const vehicles = createAllVehicles(scene, []);
@@ -3692,7 +3690,6 @@ function update(dt, t) {
   const nowMs = net.now(), tSec = nowMs / 1000;
   movingVehicles = vehicles.filter((v) => Math.abs(v.vx || 0) + Math.abs(v.vz || 0) > 5 && !v.sinkT);
   for (const u of police.cops.values()) if (u.kind < 2 && Math.abs(u.v.vx || 0) + Math.abs(u.v.vz || 0) > 5) movingVehicles.push(u.v);
-  updateNav(dt);
   updateThreat(dt);
   flushHits(dt); // (bullet damage to other players' cars and the host's cops, a burst per event)
   const spec = adm.spectate && remotes.get(adm.spectate); // spectating: stream the streets around them
@@ -3797,7 +3794,6 @@ function frame(now) {
     const nowMs = net.now();
     updateVehicles(dt, nowMs / 1000, nowMs);
     farCarsEnd();
-    updateNav(dt);
     updateWalkers(dt, nowMs / 1000, nowMs, camView());
     updateRagdolls(dt);
     updateLandmarks(dt, nowMs / 1000, menuFocus, weather.night);

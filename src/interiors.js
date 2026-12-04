@@ -401,4 +401,3 @@ export function nearCounter(x, z) {
   const dx = x - room.x, dz = z - room.z, lx = dx * room.cs - dz * room.sn, lz = dx * room.sn + dz * room.cs;
   return Math.hypot(lx - Math.max(c.seg[0], Math.min(c.seg[1], lx)), lz - c.seg[2]) < 1.3;
 }
-export const roomFloor = () => (room ? room.y : null);

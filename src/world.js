@@ -54,7 +54,6 @@ export async function spawnNear(x, z, h = 0, exact = true) {
   return sidewalkSpot({ x, z, r: 60 });
 }
 // A random sidewalk spot somewhere in the loaded streets (downtown Davenport at start).
-export function randomSpawn() { return sidewalkSpot(); }
 // Outside the hospital nearest to (x, z).
 export function hospitalSpawn(x, z) {
   const h = nearestHospital(x, z) || { x: 0, z: -150 };

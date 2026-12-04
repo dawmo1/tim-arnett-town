@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-export const lerp = (a, b, t) => a + (b - a) * t;
 
 // The game runs in metres and m/s; the player only ever sees US units.
 export const FT = 3.28084, MPH = 2.23694;
@@ -27,7 +26,6 @@ export function angDiff(a, b) {
 }
 
 // Heading convention: forward = (sin h, cos h) in x/z, same as object.rotation.y = h.
-export const headingOf = (dx, dz) => Math.atan2(dx, dz);
 
 export function textTexture(lines, { w = 512, h = 128, bg = '#ffffff', fg = '#1b1b1b', size = 56, border = null } = {}) {
   const c = document.createElement('canvas');

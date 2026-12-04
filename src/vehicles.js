@@ -950,7 +950,6 @@ export function pushCharOut(x, z, r, v) {
 }
 
 // Pose of a traffic car (filled in by the traffic system).
-export function trafficPose(v) { return { x: v.x, z: v.z, h: v.h, vx: v.vx || 0, vz: v.vz || 0 }; }
 
 // Parked cars at the given spots: [{x, z, h}]. More get added as you explore (see main.js).
 const PARKED_TYPES = [0, 0, 0, 0, 10, 10, 10, 11, 11, 11, 11, 12, 12, 12, 13, 13, 1, 14, 15, 3, 4, 5, 18, 25];

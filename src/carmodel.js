@@ -24,7 +24,6 @@ function templates() {
   }
   return T;
 }
-export const hasCarModels = () => !!templates();
 
 // ---------- materials ----------
 const paints = new Map();
@@ -94,8 +93,7 @@ const DECAL = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.1 })
 // High detail within lodDist metres of the camera, low beyond (with a little hysteresis so a car on the
 // edge doesn't flicker). The renderer calls update(camera) on anything flagged isLOD while drawing, so no
 // per-frame bookkeeping is needed elsewhere. Far cars are drawn as instanced boxes by vehicles.js anyway.
-let lodDist = 30;
-export const setCarLodDistance = (d) => { lodDist = d; };
+const lodDist = 30;
 const LOD_RE = /_(hi|lo)(?:_\d+)?$/, lodTmp = new THREE.Vector3(), camTmp = new THREE.Vector3();
 class LodSwitch extends THREE.Object3D {
   constructor(hi, lo) { super(); this.isLOD = true; this.autoUpdate = true; this.hi = hi; this.lo = lo; this.near = null; this.mode = -1; this.mg = null; }

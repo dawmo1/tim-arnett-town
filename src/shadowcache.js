@@ -21,7 +21,6 @@ let R = null, sun = null, scene = null, on = false;
 let version = 0; // bumped by stream.js whenever the static city changes
 export function staticChanged() { version++; }
 const stat = { shadow: null, ver: -1, at: 0, far: 0, size: 0, pos: new THREE.Vector3(), dirty: true };
-export function markShadowDirty() { stat.dirty = true; } // redraw the cached city shadows on the next frame
 const dirUsed = new THREE.Vector3(0, 1, 0);
 let blit = null;
 export const stats = { staticDraws: 0 };
@@ -52,7 +51,6 @@ export function initShadowCache(renderer, sc, camera, light) {
     shadowFrame(orig.bind(this), lights, cam);
   };
 }
-export const cacheOn = () => on;
 
 // Where the sun light sits for a shadow box around (x, y, z): snapped, with a direction that only moves in small steps
 // (the light's direction also lights everything, but a quarter of a degree now and then can't be seen).

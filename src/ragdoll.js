@@ -18,7 +18,6 @@ export async function initPhysics() {
   world = new RAPIER.World({ x: 0, y: -14, z: 0 });
   ready = true;
 }
-export const physicsReady = () => ready;
 
 // The ground and walls only exist for the 3x3 tiles around the player (that's where people fall over).
 const statics = new Map(); // tile key -> rigid body
@@ -195,4 +194,3 @@ export function standUp(ch) {
   ch.getUp = ch.getUpDur = 1.25; ch.getUpFace = faceDown;
 }
 // The pose a dead ragdoll ended in stays on screen; this lets the caller know where the body is.
-export function isRagdolled(ch) { return !!ch.rag; }

@@ -4,7 +4,6 @@
 // (see paint.js) so colours and outfits can be mixed freely.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // cars.glb is meshopt-compressed (tools/pack-glb.mjs); the decoder is plain JS with its WebAssembly inlined
@@ -30,17 +29,7 @@ export function loadLazy(file) {
   return lazy.get(file);
 }
 export const dropLazy = (file) => lazy.delete(file);
-export const hasAsset = (name) => store.has(name);
 export const gltf = (name) => store.get(name);
-// a fresh copy of a model (skinned meshes get their own skeleton)
-export function cloneAsset(name) {
-  const g = store.get(name); if (!g) return null;
-  return SkeletonUtils.clone(g.scene);
-}
-// find a named node anywhere inside a model
-export function node(root, name) { let f = null; root.traverse((o) => { if (!f && o.name === name) f = o; }); return f; }
-// all mesh children with a name prefix (e.g. 'lamp_')
-export function nodes(root, prefix) { const out = []; root.traverse((o) => { if (o.name.startsWith(prefix)) out.push(o); }); return out; }
 // geometry of one named mesh in a model, for instancing
 export function geometryOf(name, meshName) {
   const g = store.get(name); if (!g) return null;

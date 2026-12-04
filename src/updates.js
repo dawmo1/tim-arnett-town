@@ -114,4 +114,3 @@ export const UPDATES = [
     'Ragdolls, smarter pathfinding, a weapon wheel and better lighting.',
   ] },
 ];
-export const LATEST = UPDATES[0].date;

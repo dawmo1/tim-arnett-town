@@ -153,4 +153,3 @@ export function nextStation() {
   return radio.on ? STATIONS[radio.station] : { name: 'Radio off', sub: '' };
 }
 export const currentStation = () => (radio.on ? STATIONS[radio.station] : { name: 'Radio off', sub: '' });
-export const radioState = () => ({ cur, failed: [...failed], playing: !!el && !el.paused, src: el?.src || '', time: el?.currentTime || 0 });

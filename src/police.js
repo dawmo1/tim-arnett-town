@@ -8,7 +8,6 @@ import { makeVehicle, stepVehicle, collideVehicles, circles, charVehicle, POLICE
 import { animateWheels } from './carmodel.js';
 import { makeCharacter, animateCharacter, placeCharacter, mat } from './character.js';
 import { ragdoll, ragPos } from './ragdoll.js';
-import * as nav from './nav.js';
 import * as fx from './fx.js';
 import { clamp, angDiff } from './util.js';
 import { hitByCar } from './breakables.js';
@@ -130,7 +129,7 @@ function remove(id) {
   const u = cops.get(id);
   if (!u) return;
   if (u.kind < 2) { fx.stopFire(u.fire); scene.remove(u.v.mesh); }
-  else if (u.kind === 2) { scene.remove(u.ch.g); if (u.agent) nav.removeAgent(u.agent); }
+  else if (u.kind === 2) scene.remove(u.ch.g);
   else { if (u.fire) fx.stopFire(u.fire); scene.remove(u.mesh); }
   cops.delete(id);
 }
@@ -502,7 +501,7 @@ export function hostUpdate(dt, players) {
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100;
 
 function officerStep(u, dt, now, p) {
-  if (u.dead) { if (u.agent) { nav.removeAgent(u.agent); u.agent = null; } if (now - u.deadAt > 15000) remove(u.id); return; }
+  if (u.dead) { if (now - u.deadAt > 15000) remove(u.id); return; }
   if (u.stray && (u.strayT = (u.strayT || 0) + dt) > 1) { u.strayT = 0; if (!p || Math.hypot(p.x - u.x, p.z - u.z) > 25) { if (unseen(u.x, u.z, 40)) { remove(u.id); return; } } }
   const car = cops.get(u.car);
   const goCar = car && car.kind === 0 && car.recall && !isDown(car);
@@ -538,7 +537,6 @@ function officerStep(u, dt, now, p) {
     }
     if (u.mv.t >= dur) u.mv = null;
     u.spd = 0; u.aimT = 0;
-    if (u.agent) u.agent.resetMoveTarget();
     u.y = W.groundHeight(u.x, u.z);
     return;
   }
@@ -573,27 +571,13 @@ function officerStep(u, dt, now, p) {
   u.inCover = !!(u.coverAt && !u.coverAt.flank && cdist < 1.2);
   if (u.coverAt) { dx = cdx; dz = cdz; dist = cdist; }
   u.h += angDiff(u.h, move > 0 && !u.inCover ? Math.atan2(dx, dz) : Math.atan2(tdx, tdz)) * Math.min(1, dt * 8);
-  if (!u.agent && nav.navReady()) u.agent = nav.addAgent(u.x, u.z, 5.5);
-  if (u.agent) {
-    // path around buildings and other people
-    u.retarget = (u.retarget || 0) - dt;
-    if (u.retarget <= 0) {
-      u.retarget = 0.4;
-      nav.setSpeed(u.agent, Math.abs(move) || 3);
-      if (move > 0) nav.moveTo(u.agent, tx, tz);
-      else if (move < 0) nav.moveTo(u.agent, u.x - dx / (dist || 1) * 4, u.z - dz / (dist || 1) * 4);
-      else u.agent.resetMoveTarget();
-    }
-    const st = nav.agentState(u.agent);
-    u.x = st.x; u.z = st.z; u.spd = st.speed;
-  } else {
-    if (move) {
-      const nx = u.x + (dx / (dist || 1)) * move * dt, nz = u.z + (dz / (dist || 1)) * move * dt;
-      const q = W.pushOutCircle(nx, nz, 0.4);
-      if (W.isLand(q.x, q.z)) { u.x = q.x; u.z = q.z; }
-    }
-    u.spd = Math.abs(move);
+  // (straight at the target with wall push-out: there's no navmesh for the city)
+  if (move) {
+    const nx = u.x + (dx / (dist || 1)) * move * dt, nz = u.z + (dz / (dist || 1)) * move * dt;
+    const q = W.pushOutCircle(nx, nz, 0.4);
+    if (W.isLand(q.x, q.z)) { u.x = q.x; u.z = q.z; }
   }
+  u.spd = Math.abs(move);
   u.y = W.groundHeight(u.x, u.z);
   u.cd -= dt;
   const canShoot = !goCar && p && !arrest && !p.sweeping && tdist < 32 && W.lineOfSight(u.x, u.y + 1.4, u.z, p.x, (p.y || 0) + 1.2, p.z);

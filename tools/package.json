@@ -16,8 +16,6 @@
   },
   "devDependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
-    "@recast-navigation/core": "0.44.0",
-    "@recast-navigation/generators": "0.44.0",
     "earcut": "3.2.4",
     "esbuild": "0.28.2",
     "meshoptimizer": "0.18.1",

@@ -147,6 +147,5 @@ export function updateEmergency(dt, focus, cam, tSec) {
     }
   }
 }
-export const emergencyUnits = units;
 // Phone 911 calls (phone.js): kind 'amb' | 'fire' | 'cop'; t = { x, z, dead: true, burnAt: 1, call() } runs call() once the crew has been there a moment.
 export function dispatch(kind, t) { return !!spawnUnit(kind, t.x, t.z, kind === 'amb' ? { w: t } : t); }

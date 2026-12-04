@@ -103,4 +103,3 @@ export function normLook(look, r = Math.random) {
   if (((style >> 6) & 3) === 0) L[6] = ix(TOPS, 'tank');
   return L;
 }
-export const lookKey = (L) => L.join(',');

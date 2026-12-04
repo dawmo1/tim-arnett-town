@@ -472,7 +472,7 @@ function solidRadius(px, pz) {
   for (const w of wantData(px, pz, R)) if (D.tileSet.has(w.key) && !built.has(w.key)) { r = Math.min(r, Math.sqrt(w.d2) - TILE * 0.72); }
   return Math.max(0, r - 30);
 }
-let frameBudget = 4, nameT = 0;
+const frameBudget = 4; let nameT = 0;
 export function updateStream(px, pz, dt) {
   pumpFetch(px, pz);
   const end = performance.now() + frameBudget;
@@ -510,7 +510,6 @@ export async function preload(px, pz, rad, onProgress) {
   instAt.x = px; instAt.z = pz; rebuildInstances(); instDirty = false; flushNames();
   discard.center.value.set(px, pz); discard.radius.value = solidRadius(px, pz);
 }
-export function setBudget(ms) { frameBudget = ms; }
 // breakables.js: a prop's look for its debris, and a redraw once it's broken or respawned
 export const propLook = (name) => ({ geo: propGeometry(name), mat: name === 'streetlight_lens' ? LENS_MAT : PROP_MAT });
 export function refreshProps() { instDirty = true; instT = 0; }

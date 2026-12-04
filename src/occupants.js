@@ -76,8 +76,3 @@ export function emptyCar(v) {
   v.crew = { ...crew, n: 0 };
   return n;
 }
-export function clearOccupants(v) {
-  const list = seated.get(v); if (!list) return;
-  for (const o of list) { o.ch.g.parent && o.ch.g.parent.remove(o.ch.g); disposeCharacter(o.ch); }
-  seated.delete(v);
-}

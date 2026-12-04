@@ -5,7 +5,7 @@ import { cpSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const out = fileURLToPath(new URL('../vendor/', import.meta.url));
 mkdirSync(out, { recursive: true });
-for (const name of ['rapier', 'recast']) {
+for (const name of ['rapier']) {
   await build({ entryPoints: [`entries/${name}.js`], bundle: true, format: 'esm', minify: true, outfile: `${out}${name}.js`, logLevel: 'info' });
 }
 // three.js and the post-processing add-ons we use (kept as-is; they import "three" through the import map)
