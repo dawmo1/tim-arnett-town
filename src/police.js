@@ -16,23 +16,24 @@ import { moveInfo, MOVE_NAMES } from './combat.js';
 
 export const cops = new Map();
 // ---------- tuning: everything about how hard the police are, by wanted level (index = stars, 0-5) ----------
+// 2026-12-04 evening: toughened a notch after the big nerf (Dain: nobody died standing in the open at 2-3 stars)
 export const COPS = {
-  cars: [0, 1, 2, 2, 3, 4], // patrol cars on the call (before 2026-12-04: 2, 2, 3, 4, 6)
-  delay: [0, 12000, 9000, 6500, 4500, 3000], // ms from the report until the first unit rolls (was 6000 ... 1500)
-  gap: [0, 14, 11, 8, 5, 3.5], // s between further units (was 10, 7, 4, 2.5, 1.5)
+  cars: [0, 1, 2, 3, 3, 5], // patrol cars on the call (before 2026-12-04: 2, 2, 3, 4, 6)
+  delay: [0, 10000, 7500, 5500, 4000, 2600], // ms from the report until the first unit rolls (was 6000 ... 1500)
+  gap: [0, 12, 9.5, 7, 4.5, 3], // s between further units (was 10, 7, 4, 2.5, 1.5)
   officers: [0, 2, 2, 4, 6, 8], // most officers on foot at once, per suspect
   shooters: [0, 0, 1, 2, 3, 4], // most units firing at one suspect at once (the rest hold fire)
-  aim: [0, 99, 2.6, 2.2, 1.9, 1.6], // s lined up on you before the first shot (was 1.3-1.6)
-  cdMul: [1, 1, 1.6, 1.45, 1.3, 1.15], // × the time between shots
-  acc: [0, 0, 0.06, 0.075, 0.09, 0.1], // an officer's hit chance up close (SWAT +0.04; was 0.16-0.24)
-  carAcc: [0, 0, 0.04, 0.05, 0.065, 0.08], // from a car (was 0.085-0.185)
+  aim: [0, 99, 2.2, 1.9, 1.65, 1.4], // s lined up on you before the first shot (was 1.3-1.6)
+  cdMul: [1, 1, 1.45, 1.3, 1.2, 1.08], // × the time between shots
+  acc: [0, 0, 0.08, 0.095, 0.11, 0.125], // an officer's hit chance up close (SWAT +0.04; was 0.16-0.24)
+  carAcc: [0, 0, 0.05, 0.065, 0.08, 0.1], // from a car (was 0.085-0.185)
   heliAcc: [0, 0, 0, 0, 0.06, 0.07], // from the helicopter (was 0.09)
-  dmg: [0, 0, 4, 4.5, 5, 6], // per hit, + up to 2 (was 6-10)
+  dmg: [0, 0, 5, 5.5, 6, 7], // per hit, + up to 2 (was 6-10)
   carFire: [false, false, false, true, true, true], // fire from a moving car (1-2 stars: only once stopped)
   roadblock: [0, 0, 0, 0, 40, 28], // s between roadblocks (0 = none; was every 25 s from 3 stars, 15 at 5)
   swat: [0, 0, 0, 0, 1, 2], // SWAT vans
   heli: [false, false, false, false, true, true],
-  lose: [0, 8, 10, 13, 16, 20], // s out of sight (away from the last known spot) until they give up (was 15-35)
+  lose: [0, 9, 12, 15, 18, 23], // s out of sight (away from the last known spot) until they give up (was 15-35)
 };
 // Where a new unit may come into the world: no player within NEAR m, and every player either SPAWN_FAR m off or with
 // a building / hill in the way from beyond SPAWN_MIN m. A unit that's done (chase over, roadblock or wreck timed out)
