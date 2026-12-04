@@ -9,6 +9,7 @@ This file is the starting point for any new session working on this repo. Read i
 ## Working with Dain
 
 - **Push when done and tested.** Work on a branch, test in a browser, merge into `main` and push. He often asks "is it all pushed?"; answer with `git status` and the last commit.
+- **New build stamp on every push to main:** run `node tools/bump-build.mjs` first. It writes `version.json` and the `tat-build` meta in `index.html`; open games check every 2 minutes and reload into the new version (`src/updater.js`: at once in the menu, after a minute's notice in play, later if wanted or dead; at most one try per build per 10 minutes, so a stale CDN can't loop).
 - **Update log:** every pushed update adds a few plain player-facing bullets to `src/updates.js` (newest day at the top; no file names or code terms). It feeds the main menu's Updates popup and its NEW tag.
 - **No tutorial pop-ups** ("press E to enter" and similar). Keys go in the Controls panel only.
 - **Realism:** everything as close to 1:1 with the real Quad Cities as possible (real roads, real places, real business spots with parody names for national chains). Research references before modelling a landmark.

@@ -62,6 +62,7 @@ import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent, admin
 import { initShadowCache, placeSun } from './shadowcache.js';
 import { initDynRes, dynResFrame, setDynResBase, setDynResOn, dynResAtLowest } from './dynres.js';
 import { censor } from './chatfilter.js';
+import { initUpdater } from './updater.js';
 
 // Unlimited ammo for everybody (Dain, 2026-12-04): magazines still empty and reload, but the reserve never runs out
 // (the HUD shows ∞; the saved reserve is left as it was). false = ammo counts again and the shops matter.
@@ -1048,6 +1049,7 @@ function profileNow() {
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
 }
 function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile = profileNow(); saveProfile(profile); }
+initUpdater({ playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, save: () => saveNow() }); // new builds reload everyone (src/updater.js)
 function tickProfile(dt) {
   if (eco.cash !== lastCash) { lastCash = eco.cash; markDirty(); }
   if (dirtyT > 0 && (dirtyT -= dt) <= 0) saveNow();

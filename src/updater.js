@@ -1,0 +1,65 @@
+// Keeps everyone on the newest version. The game checks version.json every 2 minutes (never from the cache).
+// When a newer build is live it warms the browser cache with the new files (fetch with cache: 'reload', so the
+// reload can't pick up 10-minute-old copies from GitHub Pages' cache headers), shows a short GTA-style notice,
+// saves, and reloads. In the menu it reloads at once; in play it waits a minute (or until you're out of a
+// vehicle chase / not wanted, at most 3 minutes) so nobody is yanked out mid-fight without warning.
+// The page carries its own build in <meta name="tat-build">. Bump it and version.json's "build" together with every
+// push to main (see CLAUDE.md), so a page served from an old cache notices too.
+let mine = document.querySelector('meta[name="tat-build"]')?.content || null, pending = null, ctx = null, el = null, due = 0;
+const CHECK_MS = 120000;
+async function latest() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return null;
+    const v = await r.json();
+    return v && typeof v.build === 'string' ? v.build : null;
+  } catch { return null; }
+}
+// every file the page preloads, plus the page itself: fetch each fresh so the reload gets the new copies
+async function warm() {
+  const urls = ['./', 'index.html', 'style.css', ...[...document.querySelectorAll('link[rel="modulepreload"]')].map((l) => l.getAttribute('href'))];
+  await Promise.allSettled(urls.map((u) => fetch(u, { cache: 'reload' })));
+}
+function notice(text) {
+  if (!el) {
+    el = document.createElement('div'); el.id = 'updNotice'; el.setAttribute('role', 'status');
+    document.body.append(el);
+  }
+  el.textContent = text; el.hidden = false;
+}
+// one reload per new build every 10 minutes: if the site's cache still hands out the old page after the reload,
+// don't keep reloading (it settles within GitHub Pages' 10-minute cache)
+function tried(b) {
+  try { const t = JSON.parse(sessionStorage.getItem('tat-upd') || 'null'); return t && t.b === b && Date.now() - t.at < 600000; } catch { return false; }
+}
+function mark(b) { try { sessionStorage.setItem('tat-upd', JSON.stringify({ b, at: Date.now() })); } catch { /* private mode */ } }
+async function apply() {
+  if (tried(pending)) { if (el) el.hidden = true; pending = null; return; } // (checked again in 2 min)
+  mark(pending);
+  try { ctx.save?.(); } catch { /* keep going */ }
+  notice('Updating the game…');
+  await warm();
+  location.reload();
+}
+async function check() {
+  if (pending) return;
+  const b = await latest();
+  if (!b) return;
+  if (mine === null) { mine = b; return; } // (no build stamp in the page: take the first answer as ours)
+  if (b === mine) return;
+  pending = b;
+  if (!ctx.playing()) { apply(); return; }
+  due = performance.now() + 60000;
+  notice('A new update is out. The game restarts in about a minute; your progress is saved.');
+}
+// ctx: { playing() -> bool, busy() -> bool (wanted, in a mission...), save() }
+export function initUpdater(c) {
+  ctx = c;
+  check();
+  setInterval(check, CHECK_MS);
+  setInterval(() => {
+    if (!pending) return;
+    const now = performance.now();
+    if (!ctx.playing() || now >= due + 120000 || (now >= due && !ctx.busy())) apply();
+  }, 2000);
+}
