@@ -3,6 +3,7 @@
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
   { date: '2026-12-04', title: 'Jets, tanks, admin powers, weaker cops and more', items: [
+    'Fixed getting stuck on a black screen after dying, getting busted, a taxi ride or a teleport: if the streets are slow to load, the game carries on anyway.',
     'The game now updates itself: when a new version is out, it tells you and restarts within a minute or two, with your progress saved, so everyone plays the same version.',
     'Colona\'s bridges are fixed: the IL 84 bridges over the Rock River and the Green River no longer have their girders floating high above the road or invisible walls across the lanes, and their piers stand at the real span joints under the deck.',
     'I-80 no longer climbs over a huge mound where it crosses the railroad near Colona, and trains no longer ride up a hill under it. The same fix flattens the tracks under a few other overpasses around the Quad Cities.',

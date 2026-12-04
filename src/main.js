@@ -293,6 +293,8 @@ function loading(on, label = '', mode = 'art') {
   requestAnimationFrame(() => requestAnimationFrame(() => loader.classList.remove('out')));
   return new Promise((r) => setTimeout(r, 650));
 }
+// streets around a fade-to-black move, but never wait more than 12 s: whatever is in by then is enough to stand on
+const preloadFade = (x, z, r = 200) => Promise.race([W.preload(x, z, r, loadProgress).catch((e) => console.warn('preload', e)), new Promise((res) => setTimeout(res, 12000))]);
 function loadProgress(p) { loader.querySelector('.bar i').style.width = Math.round(p * 100) + '%'; }
 loading(true, 'Davenport, Iowa');
 
@@ -964,7 +966,7 @@ async function startGame(id) {
   camera.clearViewOffset(); camera.position.set(sp.x, SPAWN_STEPS[0], sp.z + SPAWN_STEPS[0] * 0.12); camera.lookAt(sp.x, 0, sp.z);
   prewarmShaders();
   const pics = new Promise((r) => setTimeout(r, 22000)); // the pictures always get ~22 s, longer if the streets still aren't in
-  await W.preload(sp.x, sp.z, 260, loadProgress);
+  await Promise.race([W.preload(sp.x, sp.z, 260, loadProgress).catch((e) => console.warn('preload', e)), new Promise((r) => setTimeout(r, 45000))]); // (never stuck on the pictures)
   manageParked(0, sp.x, sp.z, true);
   applyProfile(profile);
   me.ch = makeCharacter(me.look);
@@ -1712,6 +1714,16 @@ function landFall(gy) {
 }
 // After dying you wake up outside the nearest hospital (the streets there load first).
 let respawning = false;
+// Safety net: in play, the black fade (respawn, taxi, teleport, doors) or the pictures never stay up more than 25 s;
+// if a step failed or stalled, lift it so nobody sits on a black screen. Runs on a timer, not the frame loop.
+let coverSince = 0;
+setInterval(() => {
+  const up = playing && !loader.hidden && !loader.classList.contains('out');
+  if (!up) { coverSince = 0; return; }
+  const now = performance.now();
+  if (!coverSince) { coverSince = now; return; }
+  if (now - coverSince > 25000) { console.warn('loading screen stuck in play: lifted'); coverSince = 0; respawning = false; loading(false); }
+}, 1000);
 // BUSTED: cuffed at 1 star. Booked at the nearest station: stars gone, a fine, back out on the sidewalk outside.
 async function bustMe() {
   if (respawning || me.dead) return;
@@ -1723,9 +1735,9 @@ async function bustMe() {
   const st = police.stations().map((s) => [Math.hypot(s.x - me.x, s.z - me.z), s]).sort((a, b) => a[0] - b[0])[0]?.[1];
   await new Promise((r) => setTimeout(r, 1800));
   await loading(true, '', 'fade');
-  if (st) await W.preload(st.x, st.z, 200, loadProgress);
+  if (st) await preloadFade(st.x, st.z);
   const sp = st ? { ...W.sidewalkSpot({ x: st.x, z: st.z, r: 70 }), name: st.name } : W.hospitalSpawn(me.x, me.z);
-  if (!st) await W.preload(sp.x, sp.z, 200, loadProgress);
+  if (!st) await preloadFade(sp.x, sp.z);
   manageParked(0, sp.x, sp.z, true);
   respawn(true, sp); // (no hospital bill)
   const fine = Math.min(eco.cash, Math.max(100, Math.round(eco.cash * 0.08)));
@@ -1740,7 +1752,7 @@ async function beginRespawn() {
   const sp = W.hospitalSpawn(me.x, me.z);
   await loading(true, '', 'fade'); // WASTED fades to black
   ui.el.dead.hidden = true;
-  await W.preload(sp.x, sp.z, 200, loadProgress);
+  await preloadFade(sp.x, sp.z);
   manageParked(0, sp.x, sp.z, true);
   respawn(false, sp);
   ui.addFeed(`Patched up at ${sp.name || 'the hospital'}`);
@@ -3163,7 +3175,7 @@ let deliverN = 0;
 async function taxiTo(x, z) {
   await loading(true, '', 'fade');
   const sp = W.sidewalkSpot({ x, z, r: 60 });
-  await W.preload(sp.x, sp.z, 200, loadProgress);
+  await preloadFade(sp.x, sp.z);
   manageParked(0, sp.x, sp.z, true);
   me.x = sp.x; me.z = sp.z; me.h = sp.h; me.y = W.groundHeight(sp.x, sp.z); me.vy = 0; camYaw = sp.h;
   waypoint = null; gpsRoute = null;
@@ -3184,8 +3196,8 @@ async function teleport(x, z, exact) {
   if (!playing || me.dead) return;
   await loading(true, '', 'fade');
   let sp = { x, z };
-  if (!exact) { await W.ensureRoads(x - 500, z - 500, x + 500, z + 500); sp = W.sidewalkSpot({ x, z, r: 60 }) || sp; } // a place name: the nearest sidewalk
-  await W.preload(sp.x, sp.z, 200, loadProgress);
+  if (!exact) { await Promise.race([W.ensureRoads(x - 500, z - 500, x + 500, z + 500), new Promise((r) => setTimeout(r, 8000))]); sp = W.sidewalkSpot({ x, z, r: 60 }) || sp; } // a place name: the nearest sidewalk
+  await preloadFade(sp.x, sp.z);
   manageParked(0, sp.x, sp.z, true);
   const y = W.isLand(sp.x, sp.z) ? W.groundHeight(sp.x, sp.z) : W.SWIM_Y, v = !me.seat && me.veh;
   if (v) { v.x = sp.x; v.z = sp.z; v.y = y; v.vx = v.vz = v.speed = 0; writeVeh(v, true); me.x = v.x; me.z = v.z; }
