@@ -2,6 +2,10 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-04', title: 'A compass on your screen', items: [
+    'A slim compass now runs along the top of the screen: it turns with your view, on foot and in any vehicle, and shows the shops, garages, cops (when you\'re wanted), players and other map markers close by, fading out the further away they are.',
+    'Your map waypoint is always on the compass with how far it is to go, and it waits at the edge pointing the way when it\'s behind you. Turn the compass off in Settings if you prefer a clean screen.',
+  ] },
   { date: '2026-12-02', title: 'Real Geneseo, helicopters come down, cleaner chat', items: [
     'Chat now hides hard slurs (swearing is still fine), in messages and player names. Some names are off limits too.',
     'You can shoot down helicopters: police helicopters, other players\' and the one on the downtown roof. Hits on the tail and the rotor do the most damage, and a lucky shot through the windscreen takes out the pilot.',

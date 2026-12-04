@@ -396,7 +396,7 @@ export const BLIP_TYPES = {
   player: { name: 'Players', color: '#40c4ff', tier: 0 },
 };
 // one blip: typed blips get their colour + glyph (grey when b.dim); untyped ones (cops, players) keep b.color / b.label
-function drawBlip(g, b, x, y, r) {
+export function drawBlip(g, b, x, y, r) {
   const T = BLIP_TYPES[b.type];
   g.fillStyle = b.dim ? '#7a7f87' : T ? T.color : b.color; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.4, r * 0.24);
   g.beginPath();
