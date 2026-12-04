@@ -5,7 +5,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as W from './world.js';
-import { makeCharacter, animateCharacter, placeCharacter, randomLook, nameTag, mat, initCharacters, normLook, setProp, muzzleOf, weaponModel } from './character.js';
+import { makeCharacter, animateCharacter, placeCharacter, randomLook, nameTag, disposeTag, disposeCharacter, mat, initCharacters, normLook, setProp, muzzleOf, weaponModel } from './character.js';
 import { SKIN as SKIN_TONES, TOPS, BOTTOMS, HAIRS, HATS, CLOTH, HAIRC, SHOES, BEARDS, GLASSES, MASKS } from './people/looks.js';
 import { createAllVehicles, makeParked, makeVehicle, V, TYPES, initFarCars, farCarsBegin, farCarAdd, farCarsEnd, stepVehicle, collideVehicles, pushCharOut, circles, charVehicle, damageZone, applyDamageVisual, repair, applyBump, animateDamage, tipLift } from './vehicles.js';
 import { initTraffic, updateTraffic as tickTraffic, bumpTraffic, scareTraffic, updateSignals, traffic, patrolViewers } from './traffic.js';
@@ -25,7 +25,7 @@ import { initAccount } from './account.js';
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
 import { loadAssets, geometryOf } from './assets.js';
-import { animateWheels, setCarLamps } from './carmodel.js';
+import { animateWheels, setCarLamps, freeCarMesh } from './carmodel.js';
 import { updateOccupants, emptyCar, setOccupantBudget } from './occupants.js';
 import { initCarLights, updateCarLights, setLightQuality, wetUniform } from './carlights.js';
 import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, standUp } from './ragdoll.js';
@@ -1369,7 +1369,7 @@ function resetVehicle(v) {
   if (v.fst?.cell && (v.localSim || v.driver === net.uid || !v.driver)) dropVehFast(v.fst.cell, v.id);
   v.fst = null;
   fx.stopFire(v.fire); v.fire = null;
-  scene.remove(v.mesh);
+  scene.remove(v.mesh); freeCarMesh(v.mesh);
   const i = vehicles.indexOf(v); if (i >= 0) vehicles.splice(i, 1);
   vehById.delete(v.id);
   if (v.spotKey) usedSpots.delete(v.spotKey);
@@ -2930,10 +2930,10 @@ function updateRemotes(dt) {
     }
     if (p !== r.pRef) { // (a new record arrives up to 10 times a second: name and outfit are checked then, not every frame)
       const nm = String(p.n || '?').slice(0, 16);
-      if (nm !== r.name) { r.ch.g.remove(r.tag); r.tag = nameTag(nm); r.ch.g.add(r.tag); r.name = nm; } // renamed in Settings
+      if (nm !== r.name) { r.ch.g.remove(r.tag); disposeTag(r.tag); r.tag = nameTag(nm); r.ch.g.add(r.tag); r.name = nm; } // renamed in Settings
       const lk = JSON.stringify(p.c || null);
       if (r.lookKey === undefined) r.lookKey = lk;
-      else if (r.lookKey !== lk && Array.isArray(p.c) && !r.ch.rag) { r.lookKey = lk; const pos = r.ch.g.position.clone(); scene.remove(r.ch.g); r.ch = makeCharacter(p.c); r.ch.g.add(r.tag); r.ch.g.position.copy(pos); scene.add(r.ch.g); }
+      else if (r.lookKey !== lk && Array.isArray(p.c) && !r.ch.rag) { r.lookKey = lk; const pos = r.ch.g.position.clone(); scene.remove(r.ch.g); disposeCharacter(r.ch); r.ch = makeCharacter(p.c); r.ch.g.add(r.tag); r.ch.g.position.copy(pos); scene.add(r.ch.g); }
       if (r.lookKey === lk || !Array.isArray(p.c)) r.pRef = p; // (in a ragdoll: try again next frame)
     }
     // full-rate records carry their velocity (s[24], s[25]): carry them on from where they were when it was sent,
@@ -2987,7 +2987,7 @@ function updateRemotes(dt) {
     if (r.tagT <= 0) { r.tagT = 0.3; const d = Math.hypot(r.x - camera.position.x, r.z - camera.position.z); r.tagOn = !r.dead && d < 40 && W.lineOfSight(camera.position.x, camera.position.y, camera.position.z, r.x, r.y + 2.2, r.z); }
     r.tag.visible = !!r.tagOn;
   }
-  for (const [uid, r] of remotes) if (!net.players[uid]) { scene.remove(r.ch.g); remotes.delete(uid); ui.addFeed(`${r.name} left`); }
+  for (const [uid, r] of remotes) if (!net.players[uid]) { scene.remove(r.ch.g); release(r.ch); disposeCharacter(r.ch); disposeTag(r.tag); remotes.delete(uid); ui.addFeed(`${r.name} left`); }
   snapRemotes = false;
 }
 

@@ -31,7 +31,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 // ---------- dogs ----------
 function makeDog(color) {
   const g = new THREE.Group();
-  const part = (sx, sy, sz, x, y, z, c = color) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat(c)); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  const part = (sx, sy, sz, x, y, z, c = color) => { const m = new THREE.Mesh(boxGeo(sx, sy, sz), mat(c)); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
   part(0.28, 0.28, 0.7, 0, 0.45, 0);
   part(0.24, 0.24, 0.3, 0, 0.62, 0.42);
   part(0.12, 0.1, 0.16, 0, 0.56, 0.62, 0x222222);
@@ -40,7 +40,7 @@ function makeDog(color) {
   const legs = [];
   for (const [x, z] of [[0.1, 0.25], [-0.1, 0.25], [0.1, -0.25], [-0.1, -0.25]]) {
     const leg = new THREE.Group(); leg.position.set(x, 0.32, z); g.add(leg);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.08), mat(color)); m.position.y = -0.16; leg.add(m);
+    const m = new THREE.Mesh(boxGeo(0.08, 0.32, 0.08), mat(color)); m.position.y = -0.16; leg.add(m);
     legs.push(leg);
   }
   return { g, legs, tail, t: 0 };
@@ -60,7 +60,12 @@ function propMats() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   PROP.busSign = new THREE.MeshStandardMaterial({ map: t });
 }
-function box(parent, c, sx, sy, sz, x, y, z, m) { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m || mat(c)); b.position.set(x, y, z); b.castShadow = true; parent.add(b); return b; }
+// Prop shapes (bike frames, bags, dogs, carts, cones...) are shared by size: they used to be made new for every person
+// and street scene and were never freed when those went (a few hundred geometries an hour of play)
+const GEO = new Map();
+const sharedGeo = (k, make) => { let g = GEO.get(k); if (!g) GEO.set(k, (g = make())); return g; };
+const boxGeo = (sx, sy, sz) => sharedGeo(`b${sx},${sy},${sz}`, () => new THREE.BoxGeometry(sx, sy, sz));
+function box(parent, c, sx, sy, sz, x, y, z, m) { const b = new THREE.Mesh(boxGeo(sx, sy, sz), m || mat(c)); b.position.set(x, y, z); b.castShadow = true; parent.add(b); return b; }
 function propGroup(x, z, h) { const g = new THREE.Group(); g.position.set(x, W.groundHeight(x, z), z); g.rotation.y = h; scene.add(g); return g; }
 function addBoard(ch) { // a skateboard under their feet
   const b = new THREE.Group(); ch.g.add(b);
@@ -74,7 +79,7 @@ const holdProps = {
   backpack: (ch) => setProp(ch, 'backpack'),
   mailbag: (ch) => setProp(ch, 'mailbag'),
   guitar: (ch) => setProp(ch, 'guitar'),
-  bike: (ch) => { const b = new THREE.Group(); ch.g.add(b); const col = pick([0xc62828, 0x1565c0, 0x212121, 0x2e7d32, 0xf9a825]); box(b, col, 0.06, 0.06, 1.0, 0, 0.62, 0); box(b, col, 0.06, 0.5, 0.06, 0, 0.45, 0.35); box(b, col, 0.06, 0.45, 0.06, 0, 0.48, -0.1); for (const zz of [0.55, -0.5]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 6, 14), mat(0x111111)); w.rotation.y = Math.PI / 2; w.position.set(0, 0.34, zz); b.add(w); } box(b, 0x111111, 0.45, 0.04, 0.04, 0, 0.98, 0.42); return b; },
+  bike: (ch) => { const b = new THREE.Group(); ch.g.add(b); const col = pick([0xc62828, 0x1565c0, 0x212121, 0x2e7d32, 0xf9a825]); box(b, col, 0.06, 0.06, 1.0, 0, 0.62, 0); box(b, col, 0.06, 0.5, 0.06, 0, 0.45, 0.35); box(b, col, 0.06, 0.45, 0.06, 0, 0.48, -0.1); for (const zz of [0.55, -0.5]) { const w = new THREE.Mesh(sharedGeo('bikeWheel', () => new THREE.TorusGeometry(0.32, 0.04, 6, 14)), mat(0x111111)); w.rotation.y = Math.PI / 2; w.position.set(0, 0.34, zz); b.add(w); } box(b, 0x111111, 0.45, 0.04, 0.04, 0, 0.98, 0.42); return b; },
   mower: (ch) => { const m = new THREE.Group(); m.position.set(0, 0, 0.9); ch.g.add(m); box(m, 0xc62828, 0.55, 0.28, 0.6, 0, 0.22, 0); box(m, 0x212121, 0.05, 0.6, 0.05, 0.2, 0.55, -0.35).rotation.x = -0.6; box(m, 0x212121, 0.05, 0.6, 0.05, -0.2, 0.55, -0.35).rotation.x = -0.6; return m; },
 };
 
@@ -229,8 +234,8 @@ function spawnScene(role, e, s, side, p, seed = 0) {
   } else if (role === 'cart') {
     const g = propGroup(p.x, p.z, face); grp.props.push(g);
     box(g, 0xd32f2f, 1.5, 0.9, 0.8, 0, 0.75, 0); box(g, 0xeceff1, 1.52, 0.1, 0.82, 0, 1.22, 0); box(g, 0x212121, 0.05, 1.4, 0.05, 0, 1.9, 0);
-    const um = new THREE.Mesh(new THREE.ConeGeometry(1.1, 0.5, 8), mat(pick([0xffeb3b, 0xff7043, 0x29b6f6]))); um.position.set(0, 2.7, 0); g.add(um);
-    for (const zz of [-0.25, 0.25]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 10), mat(0x212121)); wh.rotation.z = Math.PI / 2; wh.position.set(0.75, 0.2, zz); g.add(wh); }
+    const um = new THREE.Mesh(sharedGeo('umbrella', () => new THREE.ConeGeometry(1.1, 0.5, 8)), mat(pick([0xffeb3b, 0xff7043, 0x29b6f6]))); um.position.set(0, 2.7, 0); g.add(um);
+    for (const zz of [-0.25, 0.25]) { const wh = new THREE.Mesh(sharedGeo('cartWheel', () => new THREE.CylinderGeometry(0.2, 0.2, 0.08, 10)), mat(0x212121)); wh.rotation.z = Math.PI / 2; wh.position.set(0.75, 0.2, zz); g.add(wh); }
     add('vendor', -fx * 0.9, -fz * 0.9, face, { pose: 'stand' });
     if (Math.random() < 0.7) add('walk', fx * 1.2, fz * 1.2, face + Math.PI, { pose: 'stand' });
     grp.cart = { x: p.x, z: p.z };
@@ -238,7 +243,7 @@ function spawnScene(role, e, s, side, p, seed = 0) {
     // cones on the parking lane, workers on the kerb
     const q = pointOnEdge(e, s), o = (e.width / 2 - 1) * side;
     const g = propGroup(q.x - Math.cos(q.h) * o, q.z + Math.sin(q.h) * o, q.h); grp.props.push(g);
-    for (let i = -2; i <= 2; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.7, 8), mat(0xff6d00)); c.position.set(0, 0.35, i * 2.2); g.add(c); box(g, 0xffffff, 0.22, 0.08, 0.22, 0, 0.42, i * 2.2); }
+    for (let i = -2; i <= 2; i++) { const c = new THREE.Mesh(sharedGeo('cone', () => new THREE.ConeGeometry(0.2, 0.7, 8)), mat(0xff6d00)); c.position.set(0, 0.35, i * 2.2); g.add(c); box(g, 0xffffff, 0.22, 0.08, 0.22, 0, 0.42, i * 2.2); }
     box(g, 0x8d6e63, 1.2, 0.05, 2.2, side * -0.4, 0.03, 0); // a dug-up patch
     const n = 2 + Math.floor(Math.random() * 2);
     for (let i = 0; i < n; i++) add('worker', ax * (i - 1) * 1.6 - fx * 0.2, az * (i - 1) * 1.6 - fz * 0.2, face + (i % 2 ? Math.PI : 0) + 0.3, { pose: 'chat' });

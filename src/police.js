@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import * as W from './world.js';
 import { makeVehicle, stepVehicle, collideVehicles, circles, charVehicle, POLICE, V, farCarAdd } from './vehicles.js';
-import { animateWheels } from './carmodel.js';
-import { makeCharacter, animateCharacter, placeCharacter, mat } from './character.js';
-import { ragdoll, ragPos } from './ragdoll.js';
+import { animateWheels, freeCarMesh } from './carmodel.js';
+import { makeCharacter, animateCharacter, placeCharacter, mat, disposeCharacter } from './character.js';
+import { ragdoll, ragPos, release } from './ragdoll.js';
 import * as fx from './fx.js';
 import { clamp, angDiff } from './util.js';
 import { hitByCar } from './breakables.js';
@@ -128,9 +128,12 @@ function spawnHeli(id, x, y, z, target) {
 function remove(id) {
   const u = cops.get(id);
   if (!u) return;
-  if (u.kind < 2) { fx.stopFire(u.fire); scene.remove(u.v.mesh); }
-  else if (u.kind === 2) scene.remove(u.ch.g);
-  else { if (u.fire) fx.stopFire(u.fire); scene.remove(u.mesh); }
+  if (u.kind < 2) { fx.stopFire(u.fire); scene.remove(u.v.mesh); freeCarMesh(u.v.mesh); }
+  else if (u.kind === 2) { scene.remove(u.ch.g); release(u.ch); disposeCharacter(u.ch); } // (a dead officer's ragdoll and skeleton go too)
+  else { // a helicopter or a spike strip: its pieces are its own (materials from mat() and the spike material are shared)
+    if (u.fire) fx.stopFire(u.fire); scene.remove(u.mesh);
+    u.mesh.traverse((o) => o.geometry?.dispose()); for (const m of u.mesh.userData.lights || []) m.dispose();
+  }
   cops.delete(id);
 }
 // A patrol car that saw the crime joins the chase.

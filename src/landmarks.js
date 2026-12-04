@@ -368,11 +368,16 @@ function updateModels(dt, focus) {
       for (const R of L.rooms || []) removeHall(R);
       L.rooms = null;
       // bridge modules share one file: free it when the last copy goes
-      if (!MODELS.some((o) => (o.path || o.file) === (L.path || L.file) && (o.obj || o.loading))) loadLazy(file).then((g) => { g?.scene.traverse((o) => o.geometry?.dispose()); dropLazy(file); });
+      if (!MODELS.some((o) => (o.path || o.file) === (L.path || L.file) && (o.obj || o.loading))) loadLazy(file).then((g) => { g?.scene.traverse(freeModel); dropLazy(file); });
     }
   }
 }
 
+// a dropped model's geometry and its own textures (a textured region model kept ~30 on the GPU per visit)
+function freeModel(o) {
+  o.geometry?.dispose();
+  for (const m of [].concat(o.material || [])) for (const k in m) if (m[k]?.isTexture) m[k].dispose();
+}
 // ---------- river crossings: the bridges' structures ----------
 // Every real bridge is drivable straight from the road graph (its deck heights come from the map data's bridge
 // profiles, tools/bridge-profile.mjs). This adds the steel on top, lined up with those decks: the Centennial Bridge's

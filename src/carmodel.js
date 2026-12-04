@@ -407,6 +407,8 @@ export function animateWheels(v, dt) {
 
 // ---------- damage: dents, a crumpled hood ----------
 // A dented mesh gets its own copy of the geometry plus the factory positions / normals, so repair can undo it.
+// freeCarMesh: when a car goes for good, those copies are freed (they stayed on the GPU for every dented car before).
+export function freeCarMesh(root) { root?.traverse((o) => { if (o.userData.own) o.geometry.dispose(); }); }
 function own(m) {
   if (m.userData.pos0) return;
   m.geometry = m.geometry.clone(); m.userData.own = true;

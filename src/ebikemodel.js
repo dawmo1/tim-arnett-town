@@ -76,7 +76,7 @@ function wheel(p, part) {
 }
 
 // the docking station (kiosk + 5 posts); a small "ARNETT BIKE" sign goes on the kiosk
-let signMat = null;
+let signMat = null, signGeo = null;
 export function buildDockMesh() {
   if (!G) return null;
   const g = G.dock.clone(true);
@@ -90,6 +90,6 @@ export function buildDockMesh() {
     signMat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.25 });
   }
   // the panel faces the street (+Z after export); ebike.py's kiosk is at x = 2.35, its screen side at z = +0.92
-  const s = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.2), signMat); s.position.set(2.35, 1.6, 0.94); g.add(s);
+  const s = new THREE.Mesh(signGeo ||= new THREE.PlaneGeometry(0.4, 0.2), signMat); // (shared: docks come and go) s.position.set(2.35, 1.6, 0.94); g.add(s);
   return g;
 }

@@ -123,7 +123,9 @@ export function setProp(ch, name, on = true) {
   return o;
 }
 
-export function disposeCharacter(c) { c.mat?.dispose(); }
+// (the skeleton too: three.js gives each drawn skeleton its own bone texture, which stayed on the GPU for every person who
+// ever walked past)
+export function disposeCharacter(c) { c.mat?.dispose(); c.mesh?.skeleton?.dispose(); }
 
 export function placeCharacter(c, x, y, z, h) {
   if (c.rag) return;
@@ -167,3 +169,4 @@ export function nameTag(text, color = '#ffffff') {
   s.renderOrder = 10;
   return s;
 }
+export function disposeTag(s) { if (s) { s.material.map?.dispose(); s.material.dispose(); } }
