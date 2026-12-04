@@ -41,7 +41,7 @@ import { planeSpots, planeVisual } from './planes.js';
 import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear } from './breakables.js';
 import * as fx from './fx.js';
 import * as ui from './ui.js';
-import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast } from './net.js';
+import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, raySphere, fmtDist } from './util.js';
@@ -56,7 +56,7 @@ import * as ebikes from './ebike.js';
 import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import * as phone from './phone.js';
 import * as minigames from './minigames/index.js';
-import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent } from './admin.js';
+import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent, adminNote } from './admin.js';
 import { initShadowCache, placeSun } from './shadowcache.js';
 import { initDynRes, dynResFrame, setDynResBase, setDynResOn, dynResAtLowest } from './dynres.js';
 import { censor } from './chatfilter.js';
@@ -1093,7 +1093,7 @@ net.handlers.vehicle = (id, rec) => { if (rec) { rec.seen = net.now(); pendingVe
 const pendingFast = new Map();
 net.handlers.fastVeh = (id, rec) => { if (typeof rec.x === 'number' && typeof rec.z === 'number' && typeof rec.t === 'number') pendingFast.set(id, rec); };
 // the database turned the cells down (rules not published yet): the old way, everything at full rate in players/vehicles
-net.handlers.cellsOff = () => { fastSt.cell = null; fastSt.last = null; for (const v of vehicles) v.fst = null; };
+net.handlers.cellsOff = () => { fastSt.cell = null; fastSt.last = null; for (const v of vehicles) v.fst = null; adminNote('Shared traffic and people are OFF: the database refused a cells write (the rules in database.rules.json are not published). Everyone runs their own traffic until they are.'); };
 // Cars other players use far away (the whole map's worth: often 50+) are kept as plain records and only built once
 // you get near; built ones that end up far away go back to being records.
 const farVeh = new Map(), NET_NEAR = 650, NET_FAR = 900;
@@ -3152,6 +3152,7 @@ initAdmin({
   killMe: () => { me.lastBy = ''; me.lastByUid = ''; die(); },
   killPeds: (r) => { let n = 0; for (const w of walkers) if (!w.dead && nearMe(w, r)) { hurtWalker(w, 999, 0, 0, null, 3, true); n++; } return n; },
   clearCops: () => { police.clearAll(); resetWanted(); }, // shortcut: on a non-host the host's cops sync back in
+  netInfo: () => ({ group: [...net.group], host: hostUid(), isHost, amb: amb.stats(), cops: police.cops.size, cells: listening().length }),
   clearTraffic: (r) => { let n = 0; for (const v of [...vehicles]) if (v.mode === 'traffic' && v !== me.veh && nearMe(v, r)) { v.mode = 'free'; resetVehicle(v); n++; } return n; },
   clearChatLog: () => { ui.el.chatLog.innerHTML = ''; mmChat.innerHTML = ''; },
   // shortcut: the block lives in this browser's localStorage, so a modified client or cleared storage gets around it

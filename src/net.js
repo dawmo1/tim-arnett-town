@@ -14,7 +14,10 @@ export const net = {
   // aren't published yet, so everything goes back to the old full-rate players/vehicles writes)
   cells: true,
   now() { return Date.now() + this.offset; },
+  // the admin console's netinfo counts roughly what arrives (JSON size + a little framing) while rxOn > 0
+  rx: 0, rxOn: 0,
 };
+const rxCount = (v) => { if (net.rxOn) net.rx += JSON.stringify(v ?? null).length + 24; };
 let db, M, roomRef, meRef, A, au; // A: the firebase-auth module, au: our Auth
 // full-rate state of players in the cells we listen to: uid -> { s, at (ms, local clock), cell }. It wins over the
 // slow copy in players/{uid}/s, which is kept in slowS to fall back on when they leave our cells.
@@ -90,10 +93,10 @@ export async function joinWorld(name, look) {
   await M.set(meRef, { n: name, c: look, a: '' });
   const pl = M.child(roomRef, 'players');
   const up = (s) => {
-    const v = s.val(); if (s.key === net.uid && v && typeof v.j === 'number') myJ = v.j;
+    const v = s.val(); rxCount(v); if (s.key === net.uid && v && typeof v.j === 'number') myJ = v.j;
     if (v && Array.isArray(v.s)) { slowS.set(s.key, v.s); v.sAt = performance.now(); } else slowS.delete(s.key);
     mergeFast(s.key, v);
-    if (v && typeof v.n === 'string') v.n = censor(v.n); // (names shown above heads, in the list and on the map)
+    if (v && typeof v.n === 'string') { v.rn = v.n; v.n = censor(v.n); } // (names shown above heads, in the list and on the map; rn: as typed, for the admin console)
     net.players[s.key] = v; net.handlers.player(s.key, v);
   };
   M.onChildAdded(pl, up);
@@ -105,13 +108,14 @@ export async function joinWorld(name, look) {
     if (s.key === net.uid) setTimeout(() => { if (net.connected && !net.players[net.uid]) restorePresence(); }, 500);
   });
   const vh = M.child(roomRef, 'vehicles');
-  M.onChildAdded(vh, (s) => net.handlers.vehicle(s.key, s.val()));
-  M.onChildChanged(vh, (s) => net.handlers.vehicle(s.key, s.val()));
+  const vUp = (s) => { const v = s.val(); rxCount(v); net.handlers.vehicle(s.key, v); };
+  M.onChildAdded(vh, vUp);
+  M.onChildChanged(vh, vUp);
   M.onChildRemoved(vh, (s) => net.handlers.vehicleGone(s.key));
   M.onValue(M.child(roomRef, 'world'), (s) => net.handlers.world(s.val() || {}), () => {}); // admin time, weather, game speed
   const evq = M.query(M.child(roomRef, 'events'), M.orderByChild('t'), M.startAt(net.now() - 1000));
   // (a tab that was frozen in the background gets its whole backlog at once: old bangs and hits are dropped)
-  M.onChildAdded(evq, (s) => { const e = s.val(); if (e && e.from !== net.uid && !(typeof e.t === 'number' && net.now() - e.t > 4000)) net.handlers.event(e); });
+  M.onChildAdded(evq, (s) => { const e = s.val(); rxCount(e); if (e && e.from !== net.uid && !(typeof e.t === 'number' && net.now() - e.t > 4000)) net.handlers.event(e); });
   M.onChildAdded(M.query(M.child(roomRef, 'chat'), M.limitToLast(30)), (s) => net.handlers.chat(s.val()));
   pruneChat(); pruneEvents();
   setInterval(() => { if (hostUid() === net.uid) { pruneChat(); pruneEvents(); } }, 600000);
@@ -201,7 +205,7 @@ export function watchCops(host) {
   if (!net.online || !roomRef || host === copsHost) return;
   if (copsOff) { copsOff(); copsOff = null; }
   copsHost = host;
-  if (host) copsOff = M.onValue(M.child(roomRef, 'cops/' + host), (s) => { if (copsHost === host) net.handlers.cops({ [host]: s.val() || {} }); }, () => {});
+  if (host) copsOff = M.onValue(M.child(roomRef, 'cops/' + host), (s) => { const v = s.val(); rxCount(v); if (copsHost === host) net.handlers.cops({ [host]: v || {} }); }, () => {});
 }
 export function sendEvent(type, data) {
   if (!net.online || !roomRef) return;
@@ -220,7 +224,7 @@ const subs = new Map(); // cell -> { offs: [unsubscribe], drop: time to stop lis
 const armed = new Set(); // paths we've set an onDisconnect remove on
 function cellsFailed(what) {
   return (e) => {
-    if (denied(e) && net.cells) { net.cells = false; console.warn('cells refused (' + what + '): the new database rules are not published yet, using the old full-rate sync'); net.handlers.cellsOff(); }
+    if (denied(e) && net.cells) { net.cells = false; console.warn('cells refused (' + what + '): the new database rules are not published yet, using the old full-rate sync (shared traffic and people are off)'); net.handlers.cellsOff(); }
     else quiet(what)(e);
   };
 }
@@ -238,15 +242,15 @@ export function setInterest(keys) {
     const pRef = M.child(base, 'p'), vRef = M.child(base, 'v'), aRef = M.child(base, 'a');
     const pUp = (s) => {
       if (s.key === net.uid) return;
-      const v = s.val(); if (!Array.isArray(v)) return;
+      const v = s.val(); rxCount(v); if (!Array.isArray(v)) return;
       fast.set(s.key, { s: v, at: performance.now(), cell: k });
       const p = net.players[s.key]; if (p) { p.s = v; p.sAt = performance.now(); }
     };
     const pGone = (s) => { const f = fast.get(s.key); if (f && f.cell === k) dropFastOf(s.key); };
     offs.push(M.onChildAdded(pRef, pUp), M.onChildChanged(pRef, pUp), M.onChildRemoved(pRef, pGone));
-    const vUp = (s) => { const v = s.val(); if (v && typeof v === 'object') net.handlers.fastVeh(s.key, v, k); };
+    const vUp = (s) => { const v = s.val(); rxCount(v); if (v && typeof v === 'object') net.handlers.fastVeh(s.key, v, k); };
     offs.push(M.onChildAdded(vRef, vUp), M.onChildChanged(vRef, vUp));
-    const aUp = (s) => { if (s.key === net.uid) return; owners.add(s.key); net.handlers.amb(k, s.key, s.val()); };
+    const aUp = (s) => { if (s.key === net.uid) return; const v = s.val(); rxCount(v); owners.add(s.key); net.handlers.amb(k, s.key, v); };
     offs.push(M.onChildAdded(aRef, aUp), M.onChildChanged(aRef, aUp), M.onChildRemoved(aRef, (s) => { owners.delete(s.key); net.handlers.amb(k, s.key, null); }));
     subs.set(k, { offs, drop: 0, owners });
   }
