@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { gltf } from '../assets.js';
+import { unseeded } from '../netsync.js';
 import { paintAtlas, CELL, ROWS, PAD } from './paint.js';
 import { normLook, SKIN, HAIRC, CLOTH, HAIRS, HATS, GLASSES, BEARDS, MASKS, TOPS, BOTTOMS, BODIES, TOP_FIT, BOT_FIT, FACES } from './looks.js';
 
@@ -175,9 +176,9 @@ export function propMesh(name, m) {
 
 export function buildPerson(look) {
   const L = normLook(look);
-  const rig = SkeletonUtils.clone(T.rig);
+  const rig = unseeded(() => SkeletonUtils.clone(T.rig));
   let body = null; rig.traverse((o) => { if (o.isSkinnedMesh && o.name === 'body') body = o; });
-  const mat = makeMaterial(L);
+  const mat = unseeded(() => makeMaterial(L));
   body.material = mat; body.castShadow = true; body.receiveShadow = false;
   // body type
   const infl = body.morphTargetInfluences; infl.fill(0);
@@ -187,7 +188,7 @@ export function buildPerson(look) {
   let acc = null;
   const ageo = accessoryGeometry(L);
   if (ageo) {
-    acc = new THREE.SkinnedMesh(ageo, mat);
+    acc = unseeded(() => new THREE.SkinnedMesh(ageo, mat));
     acc.name = 'acc'; acc.castShadow = true;
     body.parent.add(acc);
     acc.bind(body.skeleton, body.bindMatrix);

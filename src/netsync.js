@@ -143,9 +143,12 @@ export function mulberry(a) { return () => { a = (a + 0x6d2b79f5) | 0; let t = M
 let seeded = 0;
 export function withSeed(seed, fn) {
   const keep = Math.random, rng = mulberry(seed | 0), lim = Error.stackTraceLimit;
-  if (!seeded++) Math.random = () => { Error.stackTraceLimit = 2; const s = new Error().stack; Error.stackTraceLimit = lim; return s && s.includes('three.module') ? REAL() : cur(); };
+  if (!seeded++) Math.random = () => { if (free) return REAL(); Error.stackTraceLimit = 2; const s = new Error().stack; Error.stackTraceLimit = lim; return s && s.includes('three.module') ? REAL() : cur(); };
   const prev = cur; cur = rng;
   try { return fn(); } finally { cur = prev; if (!--seeded) Math.random = keep; }
 }
 const REAL = Math.random;
-let cur = REAL;
+let cur = REAL, free = 0;
+// fn() makes only three.js objects (a person's skeleton clone, their material): its Math.random calls are the real
+// one without the stack check (people/rig.js buildPerson; a person's clone was ~100 checks, most of a spawn's cost)
+export function unseeded(fn) { free++; try { return fn(); } finally { free--; } }
