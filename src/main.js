@@ -42,7 +42,7 @@ import * as mil from './military.js';
 import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear } from './breakables.js';
 import * as fx from './fx.js';
 import * as ui from './ui.js';
-import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast } from './net.js';
+import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, raySphere, fmtDist } from './util.js';
@@ -58,11 +58,16 @@ import * as ebikes from './ebike.js';
 import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import * as phone from './phone.js';
 import * as minigames from './minigames/index.js';
-import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent } from './admin.js';
+import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent, adminNote } from './admin.js';
 import { initShadowCache, placeSun } from './shadowcache.js';
 import { initDynRes, dynResFrame, setDynResBase, setDynResOn, dynResAtLowest } from './dynres.js';
 import { censor } from './chatfilter.js';
 
+// Unlimited ammo for everybody (Dain, 2026-12-04): magazines still empty and reload, but the reserve never runs out
+// (the HUD shows ∞; the saved reserve is left as it was). false = ammo counts again and the shops matter.
+const UNLIMITED_AMMO = true;
+const hasRes = (a) => UNLIMITED_AMMO || a.res > 0;
+const takeRes = (a, n) => { if (!UNLIMITED_AMMO) a.res -= n; };
 // Everyone owns every weapon (price is unused). mag/ammoPack: magazine size and rounds per purchase; ammoPrice: cost of one ammoPack
 const WEAPONS = [
   { name: 'Fists', melee: true, dmg: 12, range: 1.8, rate: 2.5, kind: 'none', price: 0 },
@@ -339,7 +344,7 @@ await Promise.race([document.fonts.load('16px "Pricedown Bl"'), new Promise((r) 
 ui.drawMapBase();
 ui.setTurfs(GANGS);
 ui.buildWheel(WEAPONS, (i) => { selectWeapon(i); closeWheel(false); });
-ui.setWheelInfo((i) => { const w = WEAPONS[i]; if (w.melee) return 'Melee'; const a = ammoOf(i); return w.grenade ? `${a.mag + a.res} grenades` : `${a.mag} / ${a.res} rounds`; });
+ui.setWheelInfo((i) => { const w = WEAPONS[i]; if (w.melee) return 'Melee'; const a = ammoOf(i); return w.grenade ? `${UNLIMITED_AMMO ? '∞' : a.mag + a.res} grenades` : `${a.mag} / ${UNLIMITED_AMMO ? '∞' : a.res} rounds`; });
 const vehById = new Map(vehicles.map((v) => [v.id, v]));
 const remotes = new Map();
 const grenades = [];
@@ -351,7 +356,7 @@ const me = {
   armor: 0, owned: new Set(WEAPONS.keys()), ammo: startAmmo(), reloadT: 0, aimT: 0, lockOn: null,
 };
 let aiming = false;
-let playing = false, isHost = true, shake = 0, lastAttack = -1e9;
+let playing = false, isHost = true, shake = 0, lastAttack = -1e9, hostHold = 0;
 let myAct = null; // the player's current action pose { n, k, side } (src/anim.js), also sent to other players
 let wheelOpen = false, wheelSel = 0, wheelX = 0, wheelY = 0;
 
@@ -587,11 +592,11 @@ function startAmmo() {
 }
 function refreshWeaponHud() {
   const w = WEAPONS[me.weapon], a = ammoOf(me.weapon);
-  ui.setWeapon(w.name, w.melee ? '' : w.grenade ? `× ${a.mag + a.res}` : me.reloadT > 0 ? 'Reloading…' : `${a.mag} / ${a.res}`);
+  ui.setWeapon(w.name, w.melee ? '' : w.grenade ? `× ${UNLIMITED_AMMO ? '∞' : a.mag + a.res}` : me.reloadT > 0 ? 'Reloading…' : `${a.mag} / ${UNLIMITED_AMMO ? '∞' : a.res}`);
 }
 function startReload() {
   const w = WEAPONS[me.weapon], a = ammoOf(me.weapon);
-  if (w.melee || w.grenade || me.reloadT > 0 || a.mag >= w.mag || a.res <= 0) return;
+  if (w.melee || w.grenade || me.reloadT > 0 || a.mag >= w.mag || !hasRes(a)) return;
   me.reloadT = combat.reloadTime(w); fx.soundReload(w.name); refreshWeaponHud();
 }
 // Right-click aim: snap onto the nearest threat (or person) roughly where you're looking.
@@ -1037,7 +1042,7 @@ function profileNow() {
     const odd = !!(o || v || me.swim || me.y > W.groundHeight(me.x, me.z) + 1.5);
     savedPos = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, h: Math.round(angDiff(0, v ? v.h : me.h) * 100) / 100, s: odd ? 1 : 0 };
   }
-  const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? a.res | 0 : 0); });
+  const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? Math.min(99999, a.res | 0) : 0); }); // (the rules allow up to 100000)
   const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), t: Date.now() };
   if (savedPos) p.pos = savedPos;
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
@@ -1061,7 +1066,9 @@ function onHidden() {
   fx.suspendAudio(true);
   keys.clear(); mouseDown = false; // the key-up events go to the other tab
   const s = awayState(); if (s) sendState(s);
-  if (isHost) { setCops(null); isHost = false; hostT = 0; } // the group picks another host while we're gone
+  // the group picks another host while we're gone. Our last cops snapshot stays up: the next host was mirroring it and
+  // carries on with those units (writing null here made them vanish and a fresh set spawn).
+  if (isHost) { isHost = false; hostT = 0; }
   clearInterval(awayTimer);
   awayTimer = setInterval(() => { if (!document.hidden) return; ensurePresence(); const a = awayState(); if (a) sendState(a); }, 5000);
 }
@@ -1070,6 +1077,7 @@ function onShown() {
   fx.suspendAudio(false);
   last = performance.now(); fpsWarm = 0; fpsAcc = 0; fpsFrames = 0; // no giant first frame, and the fps watcher waits
   sendT = 0; crowdT = 0; snapRemotes = true; fastSt.last = null; slowAt = 0;
+  hostHold = performance.now() + 2500; // back: mirror whoever ran the police while we were away before taking over
   ensurePresence();
 }
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onHidden(); else onShown(); });
@@ -1092,13 +1100,13 @@ net.handlers.vehicle = (id, rec) => { if (rec) { rec.seen = net.now(); pendingVe
 const pendingFast = new Map();
 net.handlers.fastVeh = (id, rec) => { if (typeof rec.x === 'number' && typeof rec.z === 'number' && typeof rec.t === 'number') pendingFast.set(id, rec); };
 // the database turned the cells down (rules not published yet): the old way, everything at full rate in players/vehicles
-net.handlers.cellsOff = () => { fastSt.cell = null; fastSt.last = null; for (const v of vehicles) v.fst = null; };
+net.handlers.cellsOff = () => { fastSt.cell = null; fastSt.last = null; for (const v of vehicles) v.fst = null; adminNote('Shared traffic and people are OFF: the database refused a cells write (the rules in database.rules.json are not published). Everyone runs their own traffic until they are.'); };
 // Cars other players use far away (the whole map's worth: often 50+) are kept as plain records and only built once
 // you get near; built ones that end up far away go back to being records.
 const farVeh = new Map(), NET_NEAR = 650, NET_FAR = 900;
 let netCullT = 0;
 function applyNetSnapshots(dt) {
-  if (pendingCops) { const all = pendingCops; pendingCops = null; if (!isHost) police.applyRemote(all[hostUid()] || {}); }
+  if (pendingCops) { const all = pendingCops; pendingCops = null; if (!isHost) police.applyRemote(Object.values(all)[0] || {}); } // (only the host we watch: watchCops)
   const cx = camera.position.x, cz = camera.position.z;
   if (pendingVeh.size) {
     for (const [id, rec] of pendingVeh) {
@@ -1634,8 +1642,20 @@ function shotBlocked(e) {
   const r = e.g && remotes.get(e.from);
   return !!r && coverSaves(r.x, r.y + 1.4, r.z);
 }
+// Health comes back on its own (Dain, 2026-12-04): REGEN.delay s after the last damage of any kind, REGEN.rate HP a
+// second up to REGEN.cap (100 = all the way). Not while dead, knocked down, underwater out of breath or burning
+// (those hurt you, which restarts the wait anyway). Armor never comes back by itself.
+const REGEN = { delay: 5.5, rate: 5, cap: 100 };
+let sinceHurt = 0;
+function regenHealth(dt) {
+  sinceHurt += dt;
+  const on = playing && !me.dead && !me.ch.rag && sinceHurt > REGEN.delay && me.hp < REGEN.cap && !(me.swim && swim.breath() <= 0);
+  if (on) me.hp = Math.min(REGEN.cap, me.hp + REGEN.rate * dt);
+  me.regen = on;
+}
 function damageMe(dmg, by, bu, imp) {
   if (me.dead || dmg <= 0 || adm.god) return;
+  sinceHurt = 0;
   dmg *= 0.45; // the player is tougher than everyone else (about 2.2x the health, bar still reads 0-100)
   if (me.armor > 0) { const soak = Math.min(me.armor, dmg * 0.7); me.armor -= soak; dmg -= soak; }
   me.hp -= dmg; me.lastBy = by; me.lastByUid = bu || '';
@@ -2056,10 +2076,10 @@ function fire(w) {
   me.cd = combat.nextShot(me.cd, w, lastDt);
   const a = ammoOf(me.weapon);
   if (me.reloadT > 0) return;
-  if (a.mag <= 0) { if (a.res > 0) startReload(); else { fx.soundDryFire(); ui.flashPrompt('Out of ammo. Buy more at Arnett Arms (red ⌖ on the map) or a corner store.'); } return; }
+  if (a.mag <= 0) { if (hasRes(a)) { if (w.grenade) { a.mag = 1; takeRes(a, 1); refreshWeaponHud(); } else startReload(); } else { fx.soundDryFire(); ui.flashPrompt('Out of ammo. Buy more at Arnett Arms (red ⌖ on the map) or a corner store.'); } return; }
   a.mag--;
-  if (w.grenade) { if (a.mag <= 0 && a.res > 0) { a.mag = 1; a.res--; } throwGrenade(w.molotov ? 'molotov' : 'nade'); refreshWeaponHud(); return; }
-  if (w.rocket) { if (a.mag <= 0 && a.res > 0) startReload(); fireRocket(); refreshWeaponHud(); return; }
+  if (w.grenade) { if (a.mag <= 0 && hasRes(a)) { a.mag = 1; takeRes(a, 1); } throwGrenade(w.molotov ? 'molotov' : 'nade'); refreshWeaponHud(); return; }
+  if (w.rocket) { if (a.mag <= 0 && hasRes(a)) startReload(); fireRocket(); refreshWeaponHud(); return; }
   me.aimT = 0.8;
   const blind = cover.blind() && !aiming; // blind-firing over / round cover: wild
   if (blind) cover.blindShot();
@@ -2082,7 +2102,7 @@ function fire(w) {
   me.recoil = 1; combat.shot(w, aiming);
   if (!w.rocket && !me.veh) fx.casing({ x: from.x - Math.sin(me.h) * 0.25, y: from.y + 0.03, z: from.z - Math.cos(me.h) * 0.25 }, { x: -Math.cos(me.h), z: Math.sin(me.h) });
   if (performance.now() - lastAttack > 1000) report('gunfire'); else lastAttack = performance.now();
-  if (a.mag <= 0 && a.res > 0) startReload();
+  if (a.mag <= 0 && hasRes(a)) startReload();
   refreshWeaponHud();
   panicNear(me.x, me.z, 30); startle(me.x, me.z, 30); scareTraffic(me.x, me.z, 60); bailOut(me.x, me.z, 22);
 }
@@ -2454,7 +2474,7 @@ function updatePlayer(dt) {
   combat.tickMelee(dt);
   if (me.reloadT > 0) {
     me.reloadT -= dt;
-    if (me.reloadT <= 0) { const w = WEAPONS[me.weapon], a = ammoOf(me.weapon), n = Math.min(w.mag - a.mag, a.res); a.mag += n; a.res -= n; refreshWeaponHud(); }
+    if (me.reloadT <= 0) { const w = WEAPONS[me.weapon], a = ammoOf(me.weapon), n = UNLIMITED_AMMO ? w.mag - a.mag : Math.min(w.mag - a.mag, a.res); a.mag += n; takeRes(a, n); refreshWeaponHud(); }
   }
   myAct = anim.update(dt); // the action playing now (src/anim.js), if any
   me.ch.g.visible = true;
@@ -2716,6 +2736,7 @@ function swimStep(dt, fwd, side) {
 // out of breath underwater: armor doesn't help
 function drownMe(d) {
   if (me.dead || adm.god) return;
+  sinceHurt = 0;
   me.hp -= d; me.lastBy = 'drowning'; me.lastByUid = '';
   if (Math.random() < 0.08) ui.flashHurt();
   if (me.hp <= 0) die();
@@ -3072,7 +3093,7 @@ function gunShopItems(basic = false) {
   const items = [];
   WEAPONS.forEach((w, i) => {
     if (w.melee || (basic && !BASIC_AMMO.includes(w.name))) return;
-    const a = ammoOf(i), unit = w.grenade ? 'grenades' : 'rounds', have = w.grenade ? a.mag + a.res : a.res;
+    const a = ammoOf(i), unit = w.grenade ? 'grenades' : 'rounds', have = UNLIMITED_AMMO ? '∞ (ammo is unlimited for now)' : w.grenade ? a.mag + a.res : a.res;
     items.push({ label: w.grenade ? `${w.name}s` : `${w.name} ammo`, sub: `+${w.ammoPack} ${unit} · you have ${have}`, price: w.ammoPrice, buy: () => { a.res += w.ammoPack; refreshWeaponHud(); } });
     if (basic) return;
     const price = Math.round((w.ammoPrice * 2.5) / 10) * 10;
@@ -3199,6 +3220,7 @@ initAdmin({
   killMe: () => { me.lastBy = ''; me.lastByUid = ''; die(); },
   killPeds: (r) => { let n = 0; for (const w of walkers) if (!w.dead && nearMe(w, r)) { hurtWalker(w, 999, 0, 0, null, 3, true); n++; } return n; },
   clearCops: () => { police.clearAll(); resetWanted(); }, // shortcut: on a non-host the host's cops sync back in
+  netInfo: () => ({ group: [...net.group], host: hostUid(), isHost, amb: amb.stats(), cops: police.cops.size, cells: listening().length }),
   clearTraffic: (r) => { let n = 0; for (const v of [...vehicles]) if (v.mode === 'traffic' && v !== me.veh && nearMe(v, r)) { v.mode = 'free'; resetVehicle(v); n++; } return n; },
   clearChatLog: () => { ui.el.chatLog.innerHTML = ''; mmChat.innerHTML = ''; },
   // shortcut: the block lives in this browser's localStorage, so a modified client or cleared storage gets around it
@@ -3517,7 +3539,7 @@ function updateHud(dt, t) {
   uiT -= dt;
   if (uiT <= 0) {
     uiT = 0.2;
-    ui.setHealth(me.hp);
+    ui.setHealth(me.hp, me.regen);
     ui.setCash(eco.cash);
     ui.setArmor(me.armor);
     ui.setBreath((me.swim && swim.under() && !me.dead) || swim.breath() < 1 ? swim.breath() : null); // underwater: the breath meter takes the armor bar
@@ -3666,12 +3688,20 @@ function update(dt, t) {
   updateRoute(dt);
   physT -= dt; if (physT <= 0) { physT = 0.5; syncPhysics(fxp, fzp); }
   const wasHost = isHost;
-  if ((hostT -= dt) <= 0) { hostT = 0.25; const h = hostUid(); isHost = h === net.uid; watchCops(isHost ? null : h); } // (a flood fill over every player: 4 Hz is plenty)
+  if ((hostT -= dt) <= 0) { // (a flood fill over every player: 4 Hz is plenty)
+    hostT = 0.25; const h = hostUid();
+    // just back from another tab and due to host again: first mirror the stand-in host's police for a moment, then
+    // carry on with those units (our own copy from before we left is stale)
+    const other = h === net.uid && !isHost && performance.now() < hostHold ? hostUid(true) : null;
+    if (other && other !== net.uid) watchCops(other);
+    else { isHost = h === net.uid; watchCops(isHost ? null : h); }
+  }
   if (wasHost && !isHost) setCops(null); // another player's group took over: drop our copy of the cops
   updateVehicles(dt, tSec, nowMs);
   poseForMinigame();
   updatePlayer(dt);
   updateDrunk(dt);
+  regenHealth(dt);
   if (drunk.lvl >= 1 && !me.veh && !me.dead && !me.enter && !me.move && !me.rag && !shopOpen) passOut();
   updateRemotes(dt);
   updateWalkers(dt, tSec, nowMs, camView());

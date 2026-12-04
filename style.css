@@ -375,6 +375,9 @@ button { font: inherit; }
 .bar { height: 8px; overflow: hidden; }
 .bar.hp { background: #2f4a2f; } .bar.armor { background: #1d4560; } .bar.sp { background: #5e5518; }
 #hpfill { height: 100%; width: 100%; background: #6aa56a; transition: width .2s; }
+#hpfill.regen { animation: hpRegen 1.4s ease-in-out infinite; }
+@keyframes hpRegen { 50% { filter: brightness(1.35); } }
+@media (prefers-reduced-motion: reduce) { #hpfill.regen { animation: none; } }
 #armorfill { height: 100%; width: 0; background: #3b9ac9; transition: width .2s; }
 #spfill { height: 100%; width: 0; background: #e8d33a; transition: width .2s; }
 .bar.armor.breath { background: #24505a; } .bar.armor.breath #armorfill { background: #9be6f4; transition: width .1s linear; }

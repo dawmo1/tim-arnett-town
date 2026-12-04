@@ -2,7 +2,7 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { date: '2026-12-04', title: 'Jets, tanks, a compass, solid landmarks and more', items: [
+  { date: '2026-12-04', title: 'Jets, tanks, admin powers, weaker cops and more', items: [
     'Colona\'s bridges are fixed: the IL 84 bridges over the Rock River and the Green River no longer have their girders floating high above the road or invisible walls across the lanes, and their piers stand at the real span joints under the deck.',
     'I-80 no longer climbs over a huge mound where it crosses the railroad near Colona, and trains no longer ride up a hill under it. The same fix flattens the tracks under a few other overpasses around the Quad Cities.',
     'Boats and swimmers fit under every low bridge over a creek or canal, like I-80 over the Hennepin Canal, instead of hitting it like a wall.',
@@ -15,6 +15,14 @@ export const UPDATES = [
     'Planes now really crash: fly into a building, nose into the ground, land wheels-up or hit the river too fast and it goes up in a big fireball that throws people and cars about, leaves a scorch mark and a burning wreck. Nobody aboard walks away.',
     'Bail out of a plane in the air and it comes down on its own.',
     'Online, everyone sees the jets and tanks move, the turret turn, the gear go up, the cannon fire and every shell, missile and explosion.',
+    'Unlimited ammo for everyone, for now: you still reload when a magazine runs dry, but you never run out.',
+    'Your health slowly comes back on its own once you stay out of trouble for about five seconds. Armor doesn\'t.',
+    'The police calm down a lot: fewer units on the call, a slower response at low stars, worse aim, less damage per hit, fewer officers shooting at once, and no shooting from moving cars at one or two stars. Lose them and they give up sooner.',
+    'Cops no longer pop up right next to you: every unit comes from a station or drives in from out of sight, and officers on foot get out of their cars.',
+    'Fixed the police piling up during long chases (sometimes close to a hundred units in one spot): roadblocks, wrecks and units heading home now clear away, and there is a firm limit on how many can be around.',
+    'Fixed extra cops appearing when the player running the police changed, for example after someone switched tabs.',
+    'Admins can now use their commands on other players (cash, speed, health, armor, wanted level, god mode, weapons, freeze, bring, kill), or on everyone at once.',
+    'Fixed admin teleports and other player commands not finding players whose names have spaces, match another name, or have starred-out words in them.',
   ] },
   { date: '2026-12-02', title: 'Real Geneseo, helicopters come down, cleaner chat', items: [
     'Chat now hides hard slurs (swearing is still fine), in messages and player names. Some names are off limits too.',
