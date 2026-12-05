@@ -133,3 +133,111 @@ costs about what every frame used to (downtown 454).
 - Minimap vector redraw (`ui.js drawVectors`, about 0.3 ms a frame).
 - A finished tile's GPU upload still lands on one frame (not measurable headless).
 - None of this was timed on a real GPU: the numbers are draw calls, triangles and CPU time.
+
+# Third pass (2026-12-05): Chromebooks
+
+Players on Chromebooks reported lag. Target: weak integrated GPUs, 2-4 slow cores, 4 GB RAM, ChromeOS throttling.
+
+## How it was measured
+
+Headless Chromium as before, 800x450, 1:12 PM, clear weather, `Math.random` seeded so the crowd and traffic are the same
+each run. Six spots: the four above plus downtown Geneseo (35060, 8420; a sidewalk spot near it, which can differ
+between runs) and the Rock Island Arsenal (3110, 625). At each spot the crowd is let fill (400 frames), then the CPU is
+throttled 4x with the DevTools protocol (`Emulation.setCPUThrottlingRate`) and 300 frames of `update()` run with a
+render every 4th. "Render" includes SwiftShader's software GPU time, so treat it as relative only. Scripts:
+`bench.js` (spots), `heapprof.js` (allocation sampling), `leak.js` / `geoleak.js` (memory), `features.js` (lazy-loaded
+features), `detect.js` / `guess.js` / `adapt.js` (Auto) in the session scratchpad `perf4/`. Before = 4a4dc912b.
+
+## Results, CPU throttled 4x (ms a frame: update mean / p95 / max, render mean)
+
+| Spot | Medium before | Medium after | Low before | Low after |
+|---|---|---|---|---|
+| Downtown | 9.3 / 18.8 / 101 / 48.7 | 7.2 / 13.2 / 28 / 29.7 | 5.1 / 12.0 / 29 / 23.9 | 3.8 / 7.2 / 17 / 13.5 |
+| Moline | 7.2 / 17.9 / 52 / 24.3 | 4.5 / 8.6 / 28 / 15.4 | 4.7 / 10.9 / 74 / 12.5 | 3.2 / 6.0 / 40 / 8.3 |
+| I-74 | 9.3 / 22.5 / 65 / 39.9 | 6.2 / 12.4 / 25 / 21.8 | 11.9 / 23.3 / 388 / 24.1 | 5.6 / 9.4 / 358* / 9.6 |
+| Casino | 7.7 / 17.9 / 57 / 52.3 | 5.5 / 9.3 / 32 / 32.6 | 5.1 / 12.2 / 37 / 27.7 | 3.1 / 5.4 / 17 / 15.2 |
+| Geneseo | 7.6 / 18.0 / 35 / 38.0 | 4.8 / 9.2 / 20 / 17.6 | 5.7 / 14.0 / 31 / 19.2 | 3.2 / 6.0 / 16 / 8.7 |
+| Arsenal | 6.9 / 19.7 / 67 / 32.5 | 4.1 / 8.2 / 17 / 18.9 | 4.1 / 10.8 / 23 / 17.4 | 2.5 / 4.8 / 7 / 7.7 |
+
+High: update mean 7.5-12.6 -> 4.9-10.2 ms, render 30-64 -> 23-45 ms. *The 358 ms I-74 frame was the first ragdoll
+step of the session (a townsperson knocked down); the physics warm-up (last commit, after this run) takes it to ~30 ms.
+Draw calls and triangles are unchanged (same scenes). Textures in use after the six-spot run: Medium 243 -> 70 (leaks).
+Allocation (heap sampling, unthrottled, Medium): Moline 648 -> ~400 KB a frame, I-74 621 -> 450, downtown 790 -> ~600.
+No console errors on Low, Medium or High (besides the blocked Firebase requests).
+
+## What was done
+
+| What | Measured | Where |
+|---|---|---|
+| World matrices once a frame in `sceneMatrices`, skipping hidden subtrees (5,300 hidden car parts); tiles static | 1.12 -> 0.42 ms a frame unthrottled | main.js, stream.js |
+| Bridge lookups (`bridgeDeck`) from a 128 m grid with no objects; `closestOnEdge` builds one result | 6.8x faster, same answers on 6,120 points; ~200 KB/frame less near the river | city/data.js |
+| Traffic look-ahead as its own small function; car timers start at 0 (not undefined, which boxes every number written) | ~120 + ~30 KB/frame less garbage | traffic.js |
+| Landmark far levels get their own materials (no shader re-derivation on every shadowed/unshadowed switch) | | landmarks.js |
+| Minimap ground drawn into a cached north-up layer, rebuilt in 3 ms slices in a second canvas | 5.9 ms -> 0.1 ms a draw (was 10 a second) | ui.js |
+| A person's skeleton clone and material skip the seeded `Math.random` stack check (`netsync.unseeded`) | 10.4 -> 4.0 ms to build a person | netsync.js, people/rig.js |
+| Environment light (PMREM) only re-rendered when the sky visibly changed | was up to 16 ms every 2.5 s | daynight.js |
+| Physics warm-up when Rapier loads | first ragdoll 311-379 ms -> 30 ms | ragdoll.js |
+| Low: straight to the screen (no composer, clamp or output pass; three custom shaders include the tone mapping chunks, no-ops on Medium / High), compass at ~15 Hz, 24 townspeople (was 30), 12 traffic cars (was 14) | see the table | main.js, carlights.js, compass.js, npc.js |
+| Auto graphics (below) | | autoquality.js |
+
+## Auto graphics (`src/autoquality.js`)
+
+Auto stays the default; saves on Auto stay on Auto and Low / Medium / High picks are kept. Before, Auto started on Medium
+everywhere and dropped only once dynamic resolution was at its lowest step, which never happens when the CPU is the
+bottleneck (dynres ignores CPU-bound frames), so a slow Chromebook stayed on Medium.
+- **First pick, before anything is built** (the wall atlases and people atlas sizes depend on it): the WebGL renderer
+  string (Intel UHD / HD, Mali, Adreno, PowerVR, SwiftShader -> Low; Iris, AMD laptop graphics, unknown -> Medium; NVIDIA /
+  AMD cards, Intel Arc, Apple M-series -> High), cores (<= 2 Low, <= 4 at most Medium), `deviceMemory` (<= 2 Low, <= 4 at most
+  Medium), max texture size under 8192 (Low), ChromeOS (at most Medium; Low with <= 4 cores or <= 4 GB), phones (Low), a
+  6 MP+ screen (High -> Medium unless a gaming card).
+- **Quick test behind the loading screen** (first visit only): a CPU test (12,000 matrix composes: 2.0 ms here, 9.4 ms
+  throttled 4x; > 7 ms caps Medium, > 14 ms Low) and a GPU test (six lit, overlapping full-screen layers at the Medium
+  resolution, timed to a pixel read-back: 63-90 ms on SwiftShader; > 5 ms caps Medium, 14+ ms Low). An unknown chip that's
+  fast on both may go to High.
+- **In play** (`autoFrame`, every 3 s window, median frame time): down a level after two slow windows (< 27 fps) or one
+  very slow one (< 18 fps), once dynamic resolution is at its lowest or the frame is CPU-bound (game code > 60 % of the
+  frame); up a level only after 150 s of 55+ fps with the game code under 45 % and full resolution. A step up that fails
+  within a minute makes the level below this device's ceiling for 3 days, and the next probe waits twice as long.
+- **Remembered** per device in `localStorage` `tat-auto` (renderer string, level, reason, ceiling), so the next visit starts
+  there and skips the test. Settings shows one line, e.g. "Auto: Low (a Chromebook-class Intel graphics chip)" or "Auto:
+  Low (lowered from Medium, the processor was struggling)". No pop-up (the old "Graphics lowered" flash is gone).
+- Detection here: headless SwiftShader -> Low ("software graphics, no graphics chip in use"), CPU 2.0 ms, GPU 70.8 ms;
+  the same with the CPU throttled 4x from the start: Low, CPU 9.4 ms, GPU 90.1 ms. Renderer strings: Celeron N4020 / UHD
+  600 Chromebook, MediaTek / Mali Chromebook, i3 / UHD 620 Chromebook -> Low; Iris Xe and Ryzen Vega laptops -> Medium;
+  RTX 3060, Apple M2 -> High; iPhone -> Low; unknown string with 8 cores -> Medium.
+- Simulated frames: CPU-bound 25 fps on High -> Medium after 6 s -> Low after 12 s; 60 fps with headroom -> one level up
+  after 151 s; slow again inside a minute -> back down and capped (no further step up in 20 simulated minutes).
+
+## Memory leaks (10 respawns, 10 teleports, 10 casino visits, 20 spawned cars)
+
+| | Textures start -> after respawns -> after rooms | Geometries start -> end | JS heap start -> end |
+|---|---|---|---|
+| Before | 51 -> 95 -> 370 | 696 -> 1470 | 132 -> 180 MB |
+| After | 54 -> 46 -> 57 | 758 -> 1324 (later fixes: 887 in the short run vs 1079) | 133 -> 180 MB |
+
+- **Bone textures**: three.js gives every drawn skeleton a float texture; `disposeCharacter` never disposed the skeleton,
+  so every townsperson, casino guest, officer or crew member who went left one on the GPU (the casino ~23 a visit).
+- Street-scene props and carried things (bikes, bags, dogs, carts, cones) made new geometry every time: shared by size now.
+- Dented cars' own geometry copies, police helicopters' and spike strips' geometry, a removed officer's ragdoll and
+  skeleton, a leaving player's character and name tag, and a textured region model's ~30 textures on unload are freed.
+- What still grows is bounded caches (hair / hat meshes per combination, merged car models per type, landmark collision
+  per file, tile data near where you've been). The JS heap's ~45 MB rise over the run is those plus GC timing.
+
+## Dead code and download
+
+- Removed: `src/nav.js` (a navmesh shell whose `ready` was a constant false, and the police branch using it),
+  `vendor/recast.js` (789 KB, never imported) with its build entry and npm packages, and 25 exported helpers nothing
+  called. CSS: no unused selectors found; every asset file is referenced (sfx names checked against the sound tables).
+- Lazy: the five table games (64 KB) and the character creator (15 KB) load on first use; the modulepreload list drops them.
+- Startup JS (preloaded modules + main.js): 2,718 -> 2,658 KB raw, 864 -> 843 KB gzipped (three.js is 655 KB of it); the
+  new autoquality.js adds 7 KB. Load time with the CPU throttled 4x from the start (headless, local server): menu at
+  56.5 / 58.9 s before and 57.4 / 58.2 s after, Play to playing 25.3 / 25.1 s before and 25.6 / 25.6 s after: dominated by
+  SwiftShader building the city, no measurable change either way. Auto's first-visit test adds well under a second.
+
+## Still open
+
+- Spawning a street scene (3-5 people at once) or a street event still costs 20-38 ms in one frame at 4x.
+- Admin console commands (~30 KB) and the military module and its 212 KB model could load on demand.
+- Two getProgram re-derivations a frame remain (a person's body and hair share a material but differ in morph targets).
+- Simpler (Lambert) materials on Low weren't tried: the city materials carry weather and glow shader patches.
+- Not timed on a real Chromebook.

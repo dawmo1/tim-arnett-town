@@ -2,6 +2,16 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-05', title: 'Runs better on Chromebooks and slower computers', items: [
+    'The game runs smoother on Chromebooks and older laptops: less work every frame, fewer hitches when people and cars appear, and a lighter minimap and compass.',
+    'Auto graphics (the default) now checks your computer before the game starts and picks Low, Medium or High to suit it, instead of starting everyone on Medium.',
+    'Auto keeps an eye on things while you play: it lowers the graphics soon after the game starts to struggle, raises them again only after a long smooth stretch, and remembers what suits your computer for next time.',
+    'Settings shows what Auto picked and why, for example "Auto: Low (a Chromebook-class Intel graphics chip)".',
+    'Low is lighter than before: it skips some full-screen effects and has a few fewer people and cars around, so it holds a steadier frame rate on weak machines.',
+    'Fixed graphics memory slowly filling up the longer you played (every person who walked by, dying, travelling around the map, visiting the casino), which could slow down or crash long sessions on computers with little memory.',
+    'No more freeze the first time someone gets knocked over in a session.',
+    'The casino and bar games and the character creator load the first time you use them, so the game starts a little faster.',
+  ] },
   { date: '2026-12-04', title: 'Jets, tanks, admin powers, weaker cops and more', items: [
     'Cops are a little tougher again: a bit quicker to show up, better aim and slightly harder hits, still far from the old swarms.',
     'Fixed getting stuck on a black screen after dying, getting busted, a taxi ride or a teleport: if the streets are slow to load, the game carries on anyway.',
