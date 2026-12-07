@@ -2,13 +2,6 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { date: '2026-12-07', title: 'Fixes', items: [
-    'The rocket launcher is held properly now: aiming, the tube rests on your right shoulder with your head beside the sight, your right hand on the trigger grip and your left hand on the front grip.',
-    'Walking around with the rocket launcher, you carry it low at your hip in both hands, pointing ahead, instead of it sticking through your body.',
-    'Rockets leave from the front of the tube and fly straight to where your crosshair is, with a flash at the front and a blast of smoke out of the back.',
-    'Reloading the rocket launcher: you reach down for a fresh rocket and push it into the front of the tube.',
-    'Rifles, shotguns, the sniper rifle and the SMG are aimed properly too: the stock in your shoulder, the sights by your eye and both hands on the gun, instead of the gun held up in front of your face.',
-  ] },
   { date: '2026-12-07', title: 'House roofs', items: [
     'House roofs now sit on the walls with a small real-looking overhang, instead of hanging out over the yard.',
     'L-shaped, T-shaped and other odd-shaped houses get proper roofs that follow the house, with crossing gables where the wings meet, rather than one big roof over the whole lot.',
@@ -16,6 +9,11 @@ export const UPDATES = [
     'Houses look the same from far away and from up in the air as they do up close.',
   ] },
   { date: '2026-12-07', title: 'Fixes', items: [
+    'The rocket launcher is held properly now: aiming, the tube rests on your right shoulder with your head beside the sight, your right hand on the trigger grip and your left hand on the front grip.',
+    'Walking around with the rocket launcher, you carry it low at your hip in both hands, pointing ahead, instead of it sticking through your body.',
+    'Rockets leave from the front of the tube and fly straight to where your crosshair is, with a flash at the front and a blast of smoke out of the back.',
+    'Reloading the rocket launcher: you reach down for a fresh rocket and push it into the front of the tube.',
+    'Rifles, shotguns, the sniper rifle and the SMG are aimed properly too: the stock in your shoulder, the sights by your eye and both hands on the gun, instead of the gun held up in front of your face.',
     'Sitting in a vehicle protects you again. Police and street gunfire mostly hits the car body now: only the odd round through a window reaches you, so a parked car holds out for a good while, and the real danger is the car catching fire and blowing up.',
     'The tank and the fighter jet are armoured: bullets just bounce off, and explosions only damage the vehicle. The crew is only killed when the tank or jet is destroyed.',
     'Explosions next to a car hit the car first and hurt the people inside far less. On a motorbike, scooter, e-bike or boat you are still out in the open.',
