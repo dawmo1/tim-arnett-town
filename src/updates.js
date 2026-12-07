@@ -2,6 +2,11 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-07', title: 'Fixes', items: [
+    'Vehicles you spawn or get delivered (cars, planes, the fighter jet, the tank, your personal car) now show up for everyone straight away, not only once you drive them.',
+    'Cars other players took and left parked no longer vanish from your screen after you drive away and come back.',
+    'A parked fighter jet (or any vehicle) that someone left behind no longer says it is moving too fast to get into.',
+  ] },
   { date: '2026-12-07', title: 'Cops, combat, aircraft and house fixes', items: [
     'In the fighter jet, N now fires a missile (right click still works too).',
     'In a plane, helicopter, the fighter jet or a boat, the GPS line on the minimap and the map now goes straight to your waypoint instead of following the roads. On foot or in a car it follows the streets again.',

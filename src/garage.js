@@ -39,7 +39,7 @@ export function deliver(i = store.sel) {
   if (alive(live) && live !== ctx.myVeh() && !live.driver) ctx.remove(live);
   const v = ctx.spawn(c.ti, c.color, `personal ${c.name}`);
   v.mods = clone(c.mods); v.personal = i; v.keep = true;
-  applyMods(v);
+  applyMods(v); ctx.writeVeh(v); // (its record again, now with the mods: everyone sees your custom car)
   return (live = v);
 }
 function remember(v) {

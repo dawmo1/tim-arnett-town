@@ -1245,6 +1245,10 @@ function followNet(v, dt) {
   const ex = px - v.x, ez = pz - v.z;
   if (ex * ex + ez * ez > 144) { v.x = px; v.z = pz; v.h = ph; v.y = py; } // way off (respawned, teleported): jump
   else { const k = Math.min(1, dt * 4); v.x += ex * k; v.z += ez * k; v.h += angDiff(v.h, ph) * k; v.y += (py - v.y) * Math.min(1, dt * 10); } // ...and ease out the error
+  // nothing new for longer than we extrapolate: it sits where it is, so it isn't moving (the writer left, tabbed out
+  // or lost the connection mid-drive). Before 2026-12-07 the last velocity stayed on the car for good, and a jet sitting
+  // still on the apron read as "moving too fast to grab".
+  if (!ff) { v.vx = v.vz = v.speed = 0; return; }
   v.vx = t.vx; v.vz = t.vz;
   v.speed = t.vx * Math.sin(v.h) + t.vz * Math.cos(v.h); // wheels, speedo, the passenger's camera
 }
@@ -1400,7 +1404,10 @@ function resetVehicle(v) {
 const V_COUNT = TYPES.length;
 // Vehicles this player spawns get ids nobody else uses (a<uid>_<tag><n>); landmark ones are shared.
 let idN = 0;
-const newId = (tag = '') => `a${(net.uid || 'me').replace(/[^A-Za-z0-9]/g, '').slice(0, 28)}_${tag}${idN++}`;
+// The session part (seconds since 2026, base 36) keeps a reload from reusing an id whose record is still in the
+// database: the others would update that old car (its old type and looks) instead of making the new one.
+const idSess = Math.max(0, Math.floor((Date.now() - 1767225600000) / 1000)).toString(36);
+const newId = (tag = '') => `a${(net.uid || 'me').replace(/[^A-Za-z0-9]/g, '').slice(0, 28)}_${tag}${idSess}${idN++}`;
 // ---------- parked cars on real curbs and lots around you ----------
 const usedSpots = new Set(), takenSpots = new Set();
 let parkT = 0;
@@ -1408,12 +1415,12 @@ const spotHash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5
 function manageParked(dt, x, z, force) {
   parkT -= dt; if (parkT > 0 && !force) return; parkT = 2.5;
   // planes parked at the airport / farm strips once their ground is loaded (free to take: no stars for flying)
-  for (const s of planeSpots(x, z)) if (!vehById.has(s.id)) { const v = makeVehicle(s.id, s.kind === 'duster' ? V.DUSTER : V.PLANE, s.color, s); v.keep = true; v.stolenOnce = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
+  for (const s of planeSpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id)) { const v = makeVehicle(s.id, s.kind === 'duster' ? V.DUSTER : V.PLANE, s.color, s); v.keep = true; v.stolenOnce = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
   // the fighter jets and tanks at Rock Island Arsenal (military.js): taking one is a crime (finishEnter)
   for (const s of mil.militarySpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id)) { const v = makeVehicle(s.id, s.kind === 'jet' ? V.JET : V.TANK, s.kind === 'jet' ? 0x8a939c : 0x5b6239, s); v.keep = true; v.stolenOnce = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
   const R = activeQuality === 'low' ? 170 : 240, want = activeQuality === 'low' ? 18 : activeQuality === 'medium' ? 32 : 44;
   for (const v of [...vehicles]) {
-    if (v === me.veh || v.driver || v.localSim || v.keep || v.remote) continue;
+    if (v === me.veh || v.driver || v.localSim || v.keep || v.remote || (v.mode === 'free' && v.netRec)) continue; // (shared ones: applyNetSnapshots keeps their record when they go)
     const d = Math.hypot(v.x - x, v.z - z);
     if ((v.mode === 'parked' && !v.stolenOnce && d > R + 120) || (v.mode === 'free' && d > 480)) resetVehicle(v);
   }
@@ -2071,6 +2078,7 @@ function ejectMe() {
   if (v.driver === net.uid) {
     v.driver = '';
     v.localSim = Math.hypot(v.vx, v.vz) > 0.5;
+    if (!v.localSim) v.vx = v.vz = v.speed = 0; // (it stops here: no leftover creep in its record)
     writeVeh(v, true);
   }
 }
@@ -3346,6 +3354,7 @@ function deliverCar(ti, label, color = [0xc62828, 0x1565c0, 0x111214, 0xf2f2f0, 
   const sp = W.roadSpot(o.x, o.z, 25, 60) || { x: o.x + 6, z: o.z, h: 0 };
   const v = makeVehicle(newId('d'), ti, color, sp);
   v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v);
+  writeVeh(v, true); // everyone sees it from the start (before 2026-12-07 nobody else did until you drove it)
   waypoint = { x: sp.x, z: sp.z }; gpsRoute = null; routeT = 0;
   ui.addFeed(`Your ${label} is parked nearby (follow the GPS)`);
   setTimeout(() => { if (v.personal === undefined) v.keep = false; }, 120000); // personal cars (garage.js) stay put
@@ -3373,6 +3382,7 @@ function spawnCar(ti) {
   const d = 3 + TYPES[ti].len / 2, x = me.x + Math.sin(camYaw) * d, z = me.z + Math.cos(camYaw) * d;
   const v = makeVehicle(newId('d'), ti, [0xc62828, 0x1565c0, 0x111214, 0xf2f2f0, 0xe0a526][Math.floor(Math.random() * 5)], { x, z, h: camYaw });
   v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v);
+  writeVeh(v, true); // (shared at once, like a delivered car)
   setTimeout(() => { if (v.personal === undefined) v.keep = false; }, 120000);
 }
 function explodeTarget() {
