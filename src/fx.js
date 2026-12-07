@@ -44,6 +44,19 @@ export function smokePuff(x, y, z, light = false, size = 0.6) {
   scene.add(s);
   parts.push({ m: s, vx: (Math.random() - 0.5) * 0.8, vy: 1 + Math.random(), vz: (Math.random() - 0.5) * 0.8, life: 1.4, kind: 'smoke' });
 }
+// An RPG's back-blast: a flash and a cone of smoke blown out behind the tube (d = the way the rocket went).
+export function backBlast(p, d) {
+  const m = new THREE.Mesh(sphere, flashMat);
+  m.position.set(p.x - d.x * 0.3, p.y - d.y * 0.3, p.z - d.z * 0.3); m.scale.setScalar(0.28);
+  scene.add(m);
+  tracers.push({ l: m, life: 0.06, mesh: true, frames: 2 });
+  for (let i = 0; i < 9 && parts.length < 280; i++) {
+    const s = new THREE.Mesh(sphere, i < 4 ? smokeMat : lightSmoke), k = 0.2 + i * 0.22, sp = 1.5 + Math.random() * 2.5;
+    s.position.set(p.x - d.x * k, p.y - d.y * k, p.z - d.z * k); s.scale.setScalar(0.25 + i * 0.06);
+    scene.add(s);
+    parts.push({ m: s, vx: -d.x * sp + (Math.random() - 0.5) * 1.5, vy: -d.y * sp + 0.4 + Math.random() * 0.6, vz: -d.z * sp + (Math.random() - 0.5) * 1.5, life: 0.9 + Math.random() * 0.6, kind: 'smoke' });
+  }
+}
 // Gray smoke from the hood of a badly damaged vehicle.
 export function damageSmoke(v) {
   if (Math.random() > 0.15) return;
