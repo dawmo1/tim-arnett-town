@@ -8,6 +8,13 @@ export const UPDATES = [
     'More officers fire at once at higher wanted levels, they line up their shots quicker, and the helicopter\'s gunner actually hits things now.',
     'Keeping on the move, staying in a fast car, keeping your distance and getting behind cover all make you much harder to hit.',
     'Fixed getting a murder on your record (and the stars that come with it) when the police chasing a friend in your group killed them.',
+    'Jump out of a plane, the fighter jet or a helicopter high up and you skydive: A and D turn, W dives head-first for more speed, S slows you down, and the wind roars louder the faster you fall.',
+    'Every aircraft comes with a parachute. Press Space or left click to pull it: the canopy snaps open and you float down at a gentle pace.',
+    'Under the canopy, A and D steer, W speeds up and holding S brakes. Brake just before touchdown for a soft landing, or splash down in the river and swim.',
+    'Pull it too low, or not at all, and the landing hurts or kills you. Fly into a building and the canopy folds up.',
+    'Ejecting from the fighter jet fires you up and clear before the fall. The jet flies on without you until it crashes.',
+    'Kept your parachute? Jumping off a tall building or a bridge lets you use it there too.',
+    'Other players see you skydiving and your canopy (each player has their own colours).',
   ] },
   { date: '2026-12-05', title: 'Runs better on Chromebooks and slower computers', items: [
     'The game runs smoother on Chromebooks and older laptops: less work every frame, fewer hitches when people and cars appear, and a lighter minimap and compass.',
