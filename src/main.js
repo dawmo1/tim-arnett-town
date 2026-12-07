@@ -43,7 +43,7 @@ import * as ui from './ui.js';
 import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
-import { clamp, angDiff, rayOBB, raySphere, fmtDist } from './util.js';
+import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
 import { initCompass, setCompassOn, setCompassRate, compassMarkers, compassFrame } from './compass.js';
 import { heliRay, hit as heliHit, SHAPES as HELI, MUL as HELI_MUL, pilotChance } from './heli.js';
 import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops } from './wanted.js';
@@ -387,7 +387,7 @@ let wheelOpen = false, wheelSel = 0, wheelX = 0, wheelY = 0;
 
 // ---------- input ----------
 const keys = new Set();
-let mouseDown = false, clicked = false, locked = false, typing = false;
+let mouseDown = false, clicked = false, clickAt = 0, locked = false, typing = false;
 let camYaw = 0, camPitch = 0.22, lastMouse = 0;
 addEventListener('keydown', (e) => {
   if (consoleOpen()) return; // its input handles its own keys
@@ -441,13 +441,14 @@ addEventListener('mousemove', (e) => {
   camYaw -= e.movementX * sens;
   camPitch = clamp(camPitch + e.movementY * sens * (settings.invertY ? -1 : 1), me.veh ? -0.5 : -1.2, 1.2); // (on foot you can look right up at a helicopter)
   if (me.lockOn && combat.pullLock(e.movementX, e.movementY)) me.lockOn = null; // a hard pull away breaks the lock-on
+  else if (me.lockOn) { me.lockOff.y -= e.movementX * sens; me.lockOff.p += e.movementY * sens * (settings.invertY ? -1 : 1); } // small moves nudge the aim on the target (up to the head) and it stays there
   lastMouse = performance.now();
 });
 addEventListener('mousedown', (e) => {
   if (!locked || wheelOpen || blackedOut() || phone.isOpen()) return; // no shooting, aiming or melee on the phone
-  if (e.button === 0) { mouseDown = true; clicked = true; }
+  if (e.button === 0) { mouseDown = true; clicked = true; clickAt = performance.now(); }
   if (e.button === 2 && me.veh && me.veh.T.jet && !me.seat && !me.dead) { mil.jetMissile(me.veh); return; } // (military.js)
-  if (e.button === 2) { aiming = true; me.lockOn = findLockTarget(); me.lockT = 0; combat.resetLock(); }
+  if (e.button === 2) { aiming = true; me.lockOn = findLockTarget(); me.lockT = 0; me.lockOff = { y: 0, p: 0 }; combat.resetLock(); }
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2) { aiming = false; me.lockOn = null; } });
 addEventListener('contextmenu', (e) => { if (playing) e.preventDefault(); });
@@ -639,16 +640,19 @@ function findLockTarget() {
   };
   for (const u of police.cops.values()) if (!police.isDown(u) && !u.parked) { const P = police.posOf(u); consider(P.x, u.kind === 3 ? u.y : (P.y || 0) + 1.2, P.z, u, 'threat', u.kind === 3 ? 90 : 45); }
   for (const v of vehicles) if (v.T.heli && !v.exploded && v.air > 0 && v !== me.veh) consider(v.x, v.y + 1.4, v.z, v, 'heli', 90); // a helicopter in the air
-  for (const w of walkers) if (!w.dead && !w.ch.rag) consider(w.x, (w.y || 0) + 1.2, w.z, w, w.mode === 'hostile' ? 'threat' : 'person');
-  for (const r of remotes.values()) if (!r.dead) consider(r.x, r.y + 1.2, r.z, r, 'player');
+  for (const w of walkers) if (!w.dead && !w.ch.rag) { const c = combat.chestOf(w.ch, w.x, w.y || 0, w.z, lockTmp); consider(w.x, c.y, w.z, w, w.mode === 'hostile' ? 'threat' : 'person'); }
+  for (const r of remotes.values()) if (!r.dead) { const c = combat.chestOf(r.ch, r.x, r.y, r.z, lockTmp); consider(r.x, c.y, r.z, r, 'player'); }
   return best;
 }
+// where the lock-on holds the crosshair: a person's chest as drawn (crouched, in cover, on a bike, swimming), so the
+// locked shot lands on the body instead of over a crouched head
+const lockTmp = { x: 0, y: 0, z: 0 }, lockP = { x: 0, y: 0, z: 0 };
 function lockPos(t) {
   const r = t.ref;
-  if (t.kind === 'threat' && r.kind !== undefined) { if (police.isDown(r)) return null; const P = police.posOf(r); return { x: P.x, y: r.kind === 3 ? r.y : (P.y || 0) + (r.kind < 2 ? 1.0 : 1.2), z: P.z }; }
+  if (t.kind === 'threat' && r.kind !== undefined) { if (police.isDown(r)) return null; if (r.kind === 2 && r.ch) return combat.chestOf(r.ch, r.x, r.y || 0, r.z, lockP); const P = police.posOf(r); return { x: P.x, y: r.kind === 3 ? r.y : (P.y || 0) + (r.kind < 2 ? 1.0 : 1.2), z: P.z }; }
   if (t.kind === 'heli') return r.exploded || !vehById.has(r.id) ? null : { x: r.x, y: r.y + 1.4, z: r.z };
   if (r.dead || (r.ch && r.ch.rag)) return null;
-  return { x: r.x, y: (r.y || 0) + 1.2, z: r.z };
+  return r.ch ? combat.chestOf(r.ch, r.x, r.y || 0, r.z, lockP) : { x: r.x, y: (r.y || 0) + 1.2, z: r.z };
 }
 function openWheel() {
   if (wheelOpen || me.dead) return;
@@ -1237,7 +1241,12 @@ net.handlers.reconnected = () => { sendT = 0; slowAt = 0; fastSt.last = null; fo
 net.handlers.vehicleGone = (id) => { pendingVeh.delete(id); farVeh.delete(id); const v = vehById.get(id); if (!v) return; if (me.veh === v && me.seat) ejectMe(); resetVehicle(v); };
 net.handlers.event = (e) => {
   switch (e.type) {
-    case 'hit': if (e.to === net.uid && !shotBlocked(e)) damageMe(+e.dmg || 0, String(e.by || 'someone'), e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null); break;
+    case 'hit': { // (sx/sy/sz: where the shot came from, hy: how high it struck you, from 2026-12-07)
+      if (e.to !== net.uid || shotBlocked(e)) break;
+      const r = remotes.get(e.from), src = e.sx !== undefined ? { x: +e.sx, z: +e.sz, hy: e.hy } : r ? { x: r.x, z: r.z, hy: e.hy } : null;
+      damageMe(+e.dmg || 0, String(e.by || 'someone'), e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null, src);
+      break;
+    }
     case 'vehHit': if (me.veh && !me.seat && me.veh.id === e.id) damageVehicle(me.veh, +e.dmg || 0, e.imp ? { cp: [e.px, e.pz], imp: e.imp } : null, String(e.from || '')); break;
     case 'bump': {
       if (me.veh && !me.seat && me.veh.id === e.id) applyBump(me.veh, e);
@@ -1548,8 +1557,9 @@ function flushBump(o) {
   else { applyBump(o, b); o.localSim = true; }
 }
 // pilot: a round through a police helicopter's windscreen killed the pilot (it goes down whatever its health)
-function damageCopUnit(u, dmg, crimeType = 'hitcop', pilot = false) {
-  if (u.kind === 2) { const dx = u.x - me.x, dz = u.z - me.z, l = Math.hypot(dx, dz) || 1; u.hitDir = { x: dx / l, z: dz / l }; combat.react(u.ch, u.h || 0, dx / l, dz / l, 1.2, Math.min(1, dmg / 30)); }
+// p: where a bullet struck an officer on foot (blood there, the flinch from that height); head: a headshot (hit marker)
+function damageCopUnit(u, dmg, crimeType = 'hitcop', pilot = false, p = null, head = false) {
+  if (u.kind === 2) { const dx = u.x - me.x, dz = u.z - me.z, l = Math.hypot(dx, dz) || 1; u.hitDir = { x: dx / l, z: dz / l }; combat.react(u.ch, u.h || 0, dx / l, dz / l, p ? p.y - (u.y || 0) : 1.2, Math.min(1, dmg / 30)); }
   const hp = u.kind < 2 ? u.v.hp : u.hp, wasDown = u.kind === 3 && (u.dead || u.predDown);
   let killed;
   if (isHost) killed = police.damageCop(u.id, dmg, pilot);
@@ -1564,9 +1574,9 @@ function damageCopUnit(u, dmg, crimeType = 'hitcop', pilot = false) {
   if (killed && u.kind === 2) dropCash(u.x, u.z, 60);
   if (killed && u.kind < 2) { eco.copCars++; checkCountGoals(); }
   if (killed && u.kind === 3) { u.predDown = true; goalDone('heli'); heliDownFeed(pilot ? 'shot the pilot of a police helicopter' : 'shot down a police helicopter'); }
-  if (u.kind === 2) fx.blood(u.x, 1.2, u.z, 0, 0, 8);
+  if (u.kind === 2) { const dx = u.x - me.x, dz = u.z - me.z, l = Math.hypot(dx, dz) || 1; fx.blood(p ? p.x : u.x, p ? p.y : (u.y || 0) + 1.2, p ? p.z : u.z, dx / l, dz / l, 8); }
   if (u.kind === 3) fx.soundHitMark(killed);
-  ui.hitMarker(killed);
+  ui.hitMarker(killed, head);
 }
 // the kill feed, here and on everyone's screen
 function heliDownFeed(what) { const text = `${me.name} ${what}`; ui.addFeed(text); sendEvent('kill', { text }); }
@@ -1666,7 +1676,11 @@ function coverSaves(sx, sy, sz) {
   return true;
 }
 // a shot from another player or the police host: blocked by the cover you're behind?
+// A player's gun hit that says where it struck (hy, from 2026-12-07) was judged on their screen against the body as
+// they saw it (bones), so it stands: second-guessing it here made hits with blood and a hit marker do nothing.
+// m: a punch or swing (never stopped by cover).
 function shotBlocked(e) {
+  if (e.m || (e.g && e.hy !== undefined)) return false;
   if (e.sx !== undefined) return coverSaves(+e.sx, +e.sy, +e.sz);
   const r = e.g && remotes.get(e.from);
   return !!r && coverSaves(r.x, r.y + 1.4, r.z);
@@ -1682,9 +1696,12 @@ function regenHealth(dt) {
   if (on) me.hp = Math.min(REGEN.cap, me.hp + REGEN.rate * dt);
   me.regen = on;
 }
-function damageMe(dmg, by, bu, imp) {
+// src (optional): { x, z, hy? } where the blow came from: the red arc round the crosshair points there, and you flinch
+// away from it (hy: how high it struck, for a head / gut / leg flinch)
+function damageMe(dmg, by, bu, imp, src = null) {
   if (me.dead || dmg <= 0 || adm.god) return;
   sinceHurt = 0;
+  if (src) ui.hurtFrom(angDiff(camYaw, Math.atan2(src.x - me.x, src.z - me.z)));
   dmg *= 0.45; // the player is tougher than everyone else (about 2.2x the health, bar still reads 0-100)
   if (me.armor > 0) { const soak = Math.min(me.armor, dmg * 0.7); me.armor -= soak; dmg -= soak; }
   me.hp -= dmg; me.lastBy = by; me.lastByUid = bu || '';
@@ -1693,9 +1710,11 @@ function damageMe(dmg, by, bu, imp) {
   fx.blood(me.x, me.y + 1.2, me.z, 0, 0, 6);
   if (me.hp <= 0) { die(); return; }
   if (imp && Math.hypot(imp.x, imp.z) > 5 && !me.veh) knockMe(imp);
-  else if (!me.veh) { // flinch (the way a push came from, else a random one) and jolt the camera
-    const l = imp ? Math.hypot(imp.x, imp.z) : 0;
-    combat.react(me.ch, me.h, l > 0.1 ? imp.x / l : 0, l > 0.1 ? imp.z / l : 0, 1.1 + Math.random() * 0.5, Math.min(1, dmg / 12), l > 0.1 ? null : ['gut', 'head', 'side'][Math.floor(Math.random() * 3)]);
+  else if (!me.veh) { // flinch (the way a push came from, or away from the shooter, else a random one) and jolt the camera
+    let ix = imp ? imp.x : 0, iz = imp ? imp.z : 0;
+    if (Math.hypot(ix, iz) <= 0.1 && src) { ix = me.x - src.x; iz = me.z - src.z; }
+    const l = Math.hypot(ix, iz), hy = src && src.hy !== undefined && isFinite(+src.hy) ? +src.hy : 1.1 + Math.random() * 0.5;
+    combat.react(me.ch, me.h, l > 0.1 ? ix / l : 0, l > 0.1 ? iz / l : 0, hy, Math.min(1, dmg / 12), l > 0.1 ? null : ['gut', 'head', 'side'][Math.floor(Math.random() * 3)]);
   }
   combat.addTrauma(Math.min(0.35, 0.08 + dmg * 0.02));
 }
@@ -2037,12 +2056,6 @@ function aimRay() {
   const t = Math.max(0, (me.x - c.x) * tmpDir.x + (me.y + 1.3 - c.y) * tmpDir.y + (me.z - c.z) * tmpDir.z);
   return { o: { x: c.x + tmpDir.x * t, y: c.y + tmpDir.y * t, z: c.z + tmpDir.z * t }, d: { x: tmpDir.x, y: tmpDir.y, z: tmpDir.z } };
 }
-function spread(d, s) {
-  if (!s) return d;
-  const x = d.x + (Math.random() - 0.5) * 2 * s, y = d.y + (Math.random() - 0.5) * 2 * s, z = d.z + (Math.random() - 0.5) * 2 * s;
-  const l = Math.hypot(x, y, z);
-  return { x: x / l, y: y / l, z: z / l };
-}
 function vehRay(o, d, v) {
   const T = v.T, hy = (0.3 + T.hgt) / 2;
   return rayOBB(o.x, o.y, o.z, d.x, d.y, d.z, v.x, v.y + hy, v.z, Math.cos(v.h), -Math.sin(v.h), T.wid / 2, hy, Math.sin(v.h), Math.cos(v.h), T.len / 2);
@@ -2052,17 +2065,15 @@ function raycast(o, d, maxT, skip = null) { // skip: a vehicle to ignore (the on
   { const t = W.rayGround(o.x, o.y, o.z, d.x, d.y, d.z, Math.min(best.t, maxT)); if (t < best.t) best = { t, kind: 'ground' }; }
   const test = (t, kind, ref, head) => { if (t < best.t) best = { t, kind, ref, head }; };
   const near = (x, z) => Math.abs(x - o.x) < maxT && Math.abs(z - o.z) < maxT;
+  // people: capsules along their bones as drawn (combat.rayPerson), head / body / limb
+  const person = (ch, x, y, z, kind, ref, low) => { const t = combat.rayPerson(ch, x, y, z, o.x, o.y, o.z, d.x, d.y, d.z, best.t, low); if (t < best.t) best = { t, kind, ref, head: combat.hb.zone === 'head', zone: combat.hb.zone }; };
   for (const w of walkers) {
     if (w.dead || !near(w.x, w.z)) continue;
-    const wy = (w.y || 0) - (w.ducked && w.mode === 'hostile' ? 0.5 : 0); // (crouched behind cover)
-    test(raySphere(o.x, o.y, o.z, d.x, d.y, d.z, w.x, wy + 1.05, w.z, 0.48), 'walker', w, false);
-    test(raySphere(o.x, o.y, o.z, d.x, d.y, d.z, w.x, wy + 1.72, w.z, 0.26), 'walker', w, true);
+    person(w.ch, w.x, w.y || 0, w.z, 'walker', w, w.ducked && w.mode === 'hostile'); // (crouched behind cover)
   }
   for (const r of remotes.values()) {
     if (r.dead || (r.vehObj && !r.vehObj.T.bike) || !near(r.x, r.z)) continue;
-    const ry = r.y - (r.coverLow ? 0.5 : 0);
-    test(raySphere(o.x, o.y, o.z, d.x, d.y, d.z, r.x, ry + 1.05, r.z, 0.48), 'player', r, false);
-    test(raySphere(o.x, o.y, o.z, d.x, d.y, d.z, r.x, ry + 1.72, r.z, 0.26), 'player', r, true);
+    person(r.ch, r.x, r.y, r.z, 'player', r, r.coverLow);
   }
   for (const v of vehicles) if (v !== me.veh && v !== skip && !v.exploded && near(v.x, v.z)) {
     if (v.T.heli) { if (heliRay(o, d, v.x, v.y, v.z, v.h, HELI.player, best.t) < best.t) best = { t: heliHit.t, kind: 'veh', ref: v, zone: heliHit.zone }; }
@@ -2072,21 +2083,32 @@ function raycast(o, d, maxT, skip = null) { // skip: a vehicle to ignore (the on
     if (u.kind === 3) { if (!u.exploded && heliRay(o, d, u.x, u.y, u.z, u.h, HELI.police, best.t) < best.t) best = { t: heliHit.t, kind: 'cop', ref: u, zone: heliHit.zone }; continue; } // (still hittable going down)
     if (police.isDown(u)) continue;
     if (u.kind < 2) { if (near(u.v.x, u.v.z)) test(vehRay(o, d, u.v), 'cop', u); }
-    else if (u.kind === 2) { if (near(u.x, u.z)) { const uy = (u.y || 0) - (u.inCover && (u.aimT || 0) < 0.5 ? 0.5 : 0); test(raySphere(o.x, o.y, o.z, d.x, d.y, d.z, u.x, uy + 1.05, u.z, 0.48), 'cop', u, false); test(raySphere(o.x, o.y, o.z, d.x, d.y, d.z, u.x, uy + 1.72, u.z, 0.26), 'cop', u, true); } }
+    else if (u.kind === 2) { if (near(u.x, u.z)) person(u.ch, u.x, u.y || 0, u.z, 'cop', u, u.inCover && (u.aimT || 0) < 0.5); }
+  }
+  // someone crouched behind cover (a low wall, a car's bonnet): a round that would only reach them through it stops there
+  const R = best.ref;
+  if (R && (best.kind === 'player' ? R.coverLow : best.kind === 'walker' ? R.ducked && R.mode === 'hostile' : best.kind === 'cop' && R.kind === 2 && R.inCover)) {
+    const ry = R.y || 0, c = cover.blocksAt(R.x, ry, R.z, o.y + d.y * best.t - ry, o.x, o.y, o.z);
+    if (c) best = { t: Math.max(0, (c.x - o.x) * d.x + (c.y - o.y) * d.y + (c.z - o.z) * d.z), kind: 'cover', n: { x: c.nx, y: 0, z: c.nz }, metal: c.metal };
   }
   best.p = { x: o.x + d.x * best.t, y: o.y + d.y * best.t, z: o.z + d.z * best.t };
   return best;
 }
+// The same zone damage for everyone (combat.ZONE_MUL: head x2.5, arms and legs x0.75); players also get PVP_MUL
+// (their health counts for more, see damageMe). hy: the hit's height above their feet, for their flinch.
 function applyHit(hit, w, d) {
-  if (hit.kind === 'walker') { const k = hurtWalker(hit.ref, w.dmg * (hit.head ? 2.5 : 1), d.x, d.z, hit.p, w.pellets ? 2.2 : w.name === 'Rifle' ? 4.5 : 3); ui.hitMarker(k); fx.soundHitMark(k); }
+  const zm = hit.zone ? combat.ZONE_MUL[hit.zone] : 1, head = hit.zone === 'head';
+  if (hit.kind === 'walker') { const k = hurtWalker(hit.ref, w.dmg * zm, d.x, d.z, hit.p, w.pellets ? 2.2 : w.name === 'Rifle' ? 4.5 : 3); ui.hitMarker(k, head); fx.soundHitMark(k); }
   else if (hit.kind === 'player') {
-    sendEvent('hit', { to: hit.ref.uid, dmg: r1(w.dmg * (hit.head ? 2 : 1)), by: me.name, g: 1 });
-    combat.react(hit.ref.ch, hit.ref.h, d.x, d.z, hit.p.y - hit.ref.y, 0.4); // (their own screen plays it too, and sends it on)
-    fx.blood(hit.p.x, hit.p.y, hit.p.z, d.x, d.z); fx.soundHitMark(false); ui.hitMarker(false);
+    const r = hit.ref, hy = hit.p.y - r.y;
+    sendEvent('hit', { to: r.uid, dmg: r1(w.dmg * zm * combat.PVP_MUL), by: me.name, g: 1, hy: r1(hy), sx: r1(me.x), sy: r1(me.y + 1.4), sz: r1(me.z) });
+    r.myHitAt = performance.now(); // (their death in the next moment is our kill: the kill marker)
+    combat.react(r.ch, r.h, d.x, d.z, hy, 0.4); // (their own screen plays it too, and sends it on)
+    fx.blood(hit.p.x, hit.p.y, hit.p.z, d.x, d.z); fx.soundHitMark(false); ui.hitMarker(false, head);
   } else if (hit.kind === 'veh' && hit.zone) shootHeli(hit.ref, hit.zone, w);
   else if (hit.kind === 'veh') { if (!hit.ref.T.mil) cj.bulletHit(hit.ref, hit.p); damageVehicle(hit.ref, w.dmg * 0.45 * (hit.ref.mods?.bp ? 0.4 : 1) * (hit.ref.T.tank ? 0.02 : 1)); if (hit.ref.patrol) report('hitcop', hit.ref.x, hit.ref.z); } // (a tank's armour shrugs bullets off)
   else if (hit.kind === 'cop' && hit.zone) damageCopUnit(hit.ref, w.dmg * HELI_MUL[hit.zone], 'hitcop', hit.zone === 'pilot' && Math.random() < pilotChance(w.dmg));
-  else if (hit.kind === 'cop') { damageCopUnit(hit.ref, w.dmg * (hit.ref.kind === 2 ? (hit.head ? 2.5 : 1) : 0.6)); if (hit.ref.kind === 2) fx.soundHitMark(!!hit.ref.dead); }
+  else if (hit.kind === 'cop') { damageCopUnit(hit.ref, w.dmg * (hit.ref.kind === 2 ? zm : 0.6), 'hitcop', false, hit.ref.kind === 2 ? hit.p : null, head); if (hit.ref.kind === 2) fx.soundHitMark(!!hit.ref.dead || !!hit.ref.predDown); }
 }
 // A player-flown (or parked) helicopter hit by a bullet: the zone scales the damage, and a round through the
 // windscreen can kill whoever's flying it (their screen runs that: they die, and the helicopter goes down).
@@ -2125,10 +2147,20 @@ function fire(w) {
   if (!me.veh && !cover.inCover()) me.h = camYaw;
   const { o, d } = aimRay();
   const from = handPos();
+  // the round leaves the gun, not the camera: a wall between the gun and where the crosshair points stops it (the
+  // over-the-shoulder camera can see past a corner your body is still behind). Checked from the chest, which is
+  // never inside a wall, unless the gun is already round the corner (peeking out of cover).
+  const cx = me.veh ? from.x : me.x, cy = me.veh ? from.y : me.y + 1.35, cz = me.veh ? from.z : me.z;
+  const g0 = me.veh ? from : W.rayBuildings(cx, cy, cz, from.x - cx, from.y - cy, from.z - cz, 1) < Math.hypot(from.x - cx, from.y - cy, from.z - cz) ? from : { x: cx, y: cy, z: cz };
   let last = null;
   for (let i = 0; i < (w.pellets || 1); i++) {
-    const dd = spread(d, w.spread * combat.spreadMul(aiming, me.crouch || cover.inCover()) * (me.veh ? 1.6 : 1) * (blind ? 3.2 : 1) * (1 + Math.min(1, drunk.lvl) * 1.5));
-    const hit = raycast(o, dd, w.range);
+    const dd = combat.coneDir(d, w.spread * combat.spreadMul(aiming, me.crouch || cover.inCover()) * (me.veh ? 1.6 : 1) * (blind ? 3.2 : 1) * (1 + Math.min(1, drunk.lvl) * 1.5), {});
+    let hit = raycast(o, dd, w.range);
+    const gx = hit.p.x - g0.x, gy = hit.p.y - g0.y, gz = hit.p.z - g0.z, gl = Math.hypot(gx, gy, gz);
+    if (gl > 0.5) {
+      const bt = W.rayBuildings(g0.x, g0.y, g0.z, gx / gl, gy / gl, gz / gl, gl - 0.3);
+      if (bt < gl - 0.3) { const p = { x: g0.x + (gx / gl) * bt, y: g0.y + (gy / gl) * bt, z: g0.z + (gz / gl) * bt }; hit = { t: Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z), kind: 'wall', p }; }
+    }
     shootProps(o, dd, hit.t);
     applyHit(hit, w, dd);
     bulletMarks(hit, dd);
@@ -2159,6 +2191,7 @@ function bailOut(x, z, r) {
 function bulletMarks(hit, d) {
   const p = hit.p;
   if (hit.kind === 'wall') fx.impact(p, W.wallNormal(p.x, p.y, p.z), 'wall');
+  else if (hit.kind === 'cover') { fx.impact(p, hit.n, hit.metal ? 'metal' : 'wall'); if (hit.metal) fx.sparks(p.x, p.y, p.z, 4, hit.n.x, hit.n.z); }
   else if (hit.kind === 'ground') fx.impact(p, { x: 0, y: 1, z: 0 }, 'ground');
   else if (hit.kind === 'veh' || (hit.kind === 'cop' && hit.ref.kind !== 2)) fx.impact(p, { x: -d.x, y: -d.y, z: -d.z }, 'metal');
   else if (hit.kind === 'walker' || hit.kind === 'player' || hit.kind === 'cop') {
@@ -2197,7 +2230,8 @@ function meleeLand(n, mv, low) {
   }
   for (const u of police.cops.values()) if (u.kind === 2 && !u.dead && inFront(u.x, u.z)) { damageCopUnit(u, mv.dmg); landed(); return; }
   for (const r of remotes.values()) if (!r.dead && !r.veh && inFront(r.x, r.z)) {
-    sendEvent('hit', { to: r.uid, dmg: mv.dmg, by: me.name, ...(mv.down ? { ix: r1(fx_ * 7), iz: r1(fz_ * 7) } : {}) }); // a finisher knocks them over
+    sendEvent('hit', { to: r.uid, dmg: r1(mv.dmg * combat.PVP_MUL), by: me.name, m: 1, hy: r1(hy), sx: r1(me.x), sy: r1(me.y + 1.4), sz: r1(me.z), ...(mv.down ? { ix: r1(fx_ * 7), iz: r1(fz_ * 7) } : {}) }); // a finisher knocks them over
+    r.myHitAt = performance.now();
     combat.react(r.ch, r.h, fx_, fz_, hy, 0.6);
     report('assault', r.x, r.z); fx.blood(r.x, r.y + hy, r.z, fx_, fz_); landed(); return;
   }
@@ -2540,10 +2574,17 @@ function updatePlayer(dt) {
   if (!me.veh) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; }
   const w = WEAPONS[me.weapon];
   const wantFire = locked && still && (w.auto ? mouseDown : clicked);
-  clicked = false;
+  // a click a moment before the gun is ready again still fires when it is (it used to be dropped: fast clicking a
+  // pistol or the shotgun swallowed shots)
+  if (clicked && (w.auto || w.melee || !locked || performance.now() - clickAt > 250)) clicked = false;
   if (wantFire && w.melee && cover.active()) cover.leave(); // a punch from cover: step out and throw it
   if (me.veh && me.veh.T.mil && !me.seat) { if (locked && still && !me.dead) milFire(dt); } // the jet's cannon, the tank's gun (military.js)
-  else if (wantFire && (me.cd <= 0 || w.melee) && !me.dead && !me.swim && !(me.veh && w.melee)) fire(w);
+  else if (wantFire && (me.cd <= 0 || w.melee) && !me.dead && !me.swim && !(me.veh && w.melee)) {
+    clicked = false;
+    // at a low frame rate an automatic still fires at its real rate: the shots due this frame all go (up to 3)
+    let n = 0;
+    do { fire(w); n++; } while (w.auto && n < 3 && me.cd <= 0 && mouseDown && !me.dead && me.reloadT <= 0 && ammoOf(me.weapon).mag > 0);
+  }
   if (me.veh || me.swim || me.dead || !w.melee) combat.meleeCancel();
   if (me.veh && me.swim) { me.swim = false; swim.reset(); } // climbed into a boat from the water
   if (!me.swim && !(me.veh && me.veh.sinkT > 0)) swim.state.breath = Math.min(1, swim.state.breath + dt / 3.5); // air again
@@ -2943,11 +2984,14 @@ function updateRemotes(dt) {
     const k = snapRemotes ? 1 : Math.min(1, dt * 10), ox = r.x, oz = r.z;
     r.x += (tx - r.x) * k; r.y += (s[1] - r.y) * k; r.z += (tz - r.z) * k; r.h += angDiff(r.h, s[3]) * k;
     r.vx = snapRemotes ? 0 : (r.x - ox) / dt; r.vz = snapRemotes ? 0 : (r.z - oz) / dt;
-    r.speed = s[4]; r.veh = s[5] || ''; r.hp = s[6]; r.dead = s[6] <= 0; r.stars = s[7] || 0; r.weapon = s[8] || 0;
+    const wasDead = r.dead;
+    r.speed = s[4]; r.veh = s[5] || ''; r.hp = s[6]; r.dead = s[6] <= 0;
+    if (r.dead && wasDead === false && performance.now() - (r.myHitAt || -1e9) < 3000) { ui.hitMarker(true); fx.soundHitMark(true); } // our shot finished them: the kill marker r.stars = s[7] || 0; r.weapon = s[8] || 0;
     r.search = !!s[13]; r.lkx = s[14] ?? r.x; r.lkz = s[15] ?? r.z; r.down = !!s[16]; r.away = s[23] === 1;
     if (s[9] !== r.seq) {
       r.seq = s[9]; r.lastShot = performance.now();
-      fx.tracer({ x: r.x + Math.sin(r.h) * 0.6, y: r.y + 1.35, z: r.z + Math.cos(r.h) * 0.6 }, { x: s[10], y: s[11], z: s[12] });
+      const mz = !r.vehObj && muzzleOf(r.ch); // (from their gun as drawn)
+      fx.tracer(mz ? { x: mz.x, y: mz.y, z: mz.z } : { x: r.x + Math.sin(r.h) * 0.6, y: r.y + 1.35, z: r.z + Math.cos(r.h) * 0.6 }, { x: s[10], y: s[11], z: s[12] });
       fx.soundShot(WEAPONS[r.weapon]?.name === 'Sniper' ? 'sniper' : WEAPONS[r.weapon]?.snd || 'pistol', 0, r.x, r.z);
       panicNear(r.x, r.z, 30); startle(r.x, r.z, 30); scareTraffic(r.x, r.z, 60);
     }
@@ -3344,9 +3388,11 @@ function updateCamera(dt) {
     me.lockT = (me.lockT || 0) + dt;
     if (!lp) me.lockOn = null;
     else {
-      const c = camera.position, dx = lp.x - c.x, dz = lp.z - c.z, k = Math.min(1, dt * combat.lockRate(me.lockT));
-      camYaw += angDiff(camYaw, Math.atan2(dx, dz)) * k;
-      camPitch += (-Math.atan2(lp.y - c.y, Math.hypot(dx, dz)) - camPitch) * k;
+      const c = camera.position, dx = lp.x - c.x, dz = lp.z - c.z, k = Math.min(1, dt * combat.lockRate(me.lockT)), hd = Math.hypot(dx, dz);
+      const o = me.lockOff || (me.lockOff = { y: 0, p: 0 }), lim = Math.max(0.03, Math.atan2(0.6, hd)); // the nudge stays on their body
+      o.y = clamp(o.y, -lim * 0.5, lim * 0.5); o.p = clamp(o.p, -lim, lim * 0.8);
+      camYaw += angDiff(camYaw, Math.atan2(dx, dz) + o.y) * k;
+      camPitch += (-Math.atan2(lp.y - c.y, hd) + o.p - camPitch) * k;
     }
   }
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -3457,7 +3503,7 @@ setNpcContext({
     if (w && w.foeUid && w.foeUid !== net.uid) { sendEvent('hit', { to: w.foeUid, dmg: r1(dmg), by, ...(w.hostile === 'gun' ? { sx: r1(w.x), sy: r1((w.y || 0) + 1.4), sz: r1(w.z) } : {}) }); return; }
     if (w && w.hostile === 'gun' && coverSaves(w.x, (w.y || 0) + 1.4, w.z)) return;
     if (blow) { fx.soundHit(); combat.hitPause(0.03); combat.addTrauma(blow.down ? 0.3 : 0.12); }
-    damageMe(dmg, by, '', blow ? (blow.down && Math.random() < 0.6 ? { x: blow.fx * 6, y: 2, z: blow.fz * 6 } : { x: blow.fx, y: 0, z: blow.fz }) : null);
+    damageMe(dmg, by, '', blow ? (blow.down && Math.random() < 0.6 ? { x: blow.fx * 6, y: 2, z: blow.fz * 6 } : { x: blow.fx, y: 0, z: blow.fz }) : null, w ? { x: w.x, z: w.z } : null);
   },
   swish: (x, z, heavy) => { if (Math.hypot(x - me.x, z - me.z) < 20) fx.soundSwish(heavy); },
   vehicles: () => movingVehicles,
@@ -3541,7 +3587,7 @@ police.initPolice(scene, {
   extraViewers: () => patrolViewers(amb.patrolMirrors()),
   now: () => net.now(),
   vehicles: () => vehicles,
-  damagePlayer: (uid, dmg, by, from) => { if (uid === net.uid) { if (!(from && coverSaves(from.x, from.y, from.z))) damageMe(dmg, by, 'police'); } else sendEvent('hit', { to: uid, dmg: r1(dmg), by, ...(from ? { sx: r1(from.x), sy: r1(from.y), sz: r1(from.z) } : {}) }); },
+  damagePlayer: (uid, dmg, by, from) => { if (uid === net.uid) { if (!(from && coverSaves(from.x, from.y, from.z))) damageMe(dmg, by, 'police', null, from); } else sendEvent('hit', { to: uid, dmg: r1(dmg), by, ...(from ? { sx: r1(from.x), sy: r1(from.y), sz: r1(from.z) } : {}) }); },
   explode: (x, y, z, by) => boom(x, y, z, by, 'police'),
   copShot: (from, s) => { fx.tracer(from, { x: s[0], y: s[1], z: s[2] }); fx.muzzleFlash(from); fx.soundShot('pistol', 0, from.x, from.z); },
   announce: (uid, text) => { if (uid === net.uid) ui.announce(text, '', '#ff5e5b'); },
@@ -3708,7 +3754,7 @@ function update(dt, t) {
     const w = WEAPONS[me.weapon], gun = w.kind === 'gun' && !w.rocket;
     combat.tick(dt, { aiming: aiming && !me.dead && !me.swim && w.kind === 'gun', weapon: w, firing: mouseDown && gun && me.cd > -0.1, moving: (me.moveSpeed || 0) > 0.5 || !!me.veh });
     combat.tickPushes(dt, (x, z) => W.pushOutCircle(x, z, 0.4));
-    combat.crosshair(gun && !w.scope && !me.dead ? combat.spreadPx(w.spread * (w.pellets ? 1 : 1.6) * combat.spreadMul(aiming, me.crouch), camera.fov, innerHeight) + 3 : 0);
+    combat.crosshair(gun && !w.scope && !me.dead ? combat.spreadPx(w.spread * combat.spreadMul(aiming, me.crouch || cover.inCover()), camera.fov, innerHeight) + 3 : 0); // (the ticks sit at the real cone's edge)
     dt *= combat.timeScale();
   }
   if (adm.neverWanted && wanted.stars) resetWanted();

@@ -198,10 +198,23 @@ export function setSpeedo(v, station = '', nitro = 0) {
   el.speedo.innerHTML = `<b>${fmtSpeed(v.speed)}</b><small>mph</small>${station ? `<span>${station}</span>` : ''}${alt}${dm}`;
 }
 let hitT = 0;
-export function hitMarker(kill) {
+// head: a headshot (the marker flashes gold, a kill stays red)
+export function hitMarker(kill, head = false) {
+  el.crosshair.classList.remove('hit', 'kill', 'head');
+  void el.crosshair.offsetWidth;
   el.crosshair.classList.add(kill ? 'kill' : 'hit');
+  if (head && !kill) el.crosshair.classList.add('head');
   clearTimeout(hitT);
-  hitT = setTimeout(() => el.crosshair.classList.remove('hit', 'kill'), 160);
+  hitT = setTimeout(() => el.crosshair.classList.remove('hit', 'kill', 'head'), kill ? 320 : 160);
+}
+// Where a hit came from: a red arc round the crosshair pointing at the shooter (rel: radians, 0 = straight ahead,
+// + = to your left), fading over a second. Three arcs are reused round-robin.
+let arcs = null, arcI = 0;
+export function hurtFrom(rel) {
+  if (!arcs) { const box = document.getElementById('hurtDir'); if (!box) return; arcs = [0, 1, 2].map(() => box.appendChild(document.createElement('i'))); }
+  const a = arcs[arcI++ % arcs.length];
+  a.classList.remove('on'); a.style.transform = `rotate(${(-rel * 180 / Math.PI).toFixed(1)}deg)`;
+  void a.offsetWidth; a.classList.add('on');
 }
 
 // ---------- weapon wheel: a ring of slices, the hovered one lights up ----------
