@@ -251,22 +251,22 @@ export function remoteFields(r, a, dt) {
 // ---------- hitboxes ----------
 // Bullets test the body as you see it: capsules along the skeleton's bones (last frame's pose, i.e. what was drawn),
 // so crouching, cover, swimming, sitting on a bike, being knocked down or mid-stumble all move the hitbox with the
-// body. Zones: head (x ZONE_MUL.head), body, limb. A person whose skeleton isn't in the scene falls back to stacked
+// body. Zones: head (x ZONE_MUL.head), body (and arms), limb (legs). A person whose skeleton isn't in the scene falls back to stacked
 // spheres from the feet up (legs included; the old two spheres left everything below the knees unhittable and put the
 // "head" sphere mostly above the head).
-export const ZONE_MUL = { head: 2.5, body: 1, limb: 0.75 };
+export const ZONE_MUL = { head: 2.5, body: 1, limb: 0.75 }; // limb = legs
 // PvP: a player's health is worth about 2.2x everyone else's (main.js damageMe takes 0.45 of any hit); gun and melee
 // hits from another player are scaled up by this before they're sent, so a pistol kills in about 6 body shots or
 // 3 to the head instead of 11 / 5 (GTA Online-ish), while the police and townspeople hurt you as before
 export const PVP_MUL = 1.8;
 const SEGS = [ // [bone a, bone b, radius, zone]
-  ['hips', 'chest', 0.17, 'body'], ['chest', 'neck', 0.2, 'body'],
-  ['upper_armL', 'forearmL', 0.065, 'limb'], ['forearmL', 'handL', 0.055, 'limb'],
-  ['upper_armR', 'forearmR', 0.065, 'limb'], ['forearmR', 'handR', 0.055, 'limb'],
-  ['thighL', 'shinL', 0.1, 'limb'], ['shinL', 'footL', 0.075, 'limb'],
-  ['thighR', 'shinR', 0.1, 'limb'], ['shinR', 'footR', 0.075, 'limb'],
+  ['hips', 'chest', 0.17, 'body'], ['chest', 'neck', 0.16, 'body'], // (stops short of the head sphere)
+  ['upper_armL', 'forearmL', 0.065, 'body'], ['forearmL', 'handL', 0.055, 'body'], // (arms hang over the body: a body shot)
+  ['upper_armR', 'forearmR', 0.065, 'body'], ['forearmR', 'handR', 0.055, 'body'],
+  ['thighL', 'shinL', 0.11, 'limb'], ['shinL', 'footL', 0.075, 'limb'],
+  ['thighR', 'shinR', 0.11, 'limb'], ['shinR', 'footR', 0.075, 'limb'],
 ];
-const HEAD_R = 0.13, HEAD_UP = 0.12;
+const HEAD_R = 0.14, HEAD_UP = 0.12;
 const bw = (b) => b.matrixWorld.elements; // a bone's world position is elements 12-14
 // ray (o, unit d) against the segment a-b with radius r: the distance along the ray, or Infinity
 function rayCapsule(ox, oy, oz, dx, dy, dz, ax, ay, az, bx, by, bz, r) {

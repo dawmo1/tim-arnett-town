@@ -2103,7 +2103,7 @@ function raycast(o, d, maxT, skip = null) { // skip: a vehicle to ignore (the on
   best.p = { x: o.x + d.x * best.t, y: o.y + d.y * best.t, z: o.z + d.z * best.t };
   return best;
 }
-// The same zone damage for everyone (combat.ZONE_MUL: head x2.5, arms and legs x0.75); players also get PVP_MUL
+// The same zone damage for everyone (combat.ZONE_MUL: head x2.5, legs x0.75); players also get PVP_MUL
 // (their health counts for more, see damageMe). hy: the hit's height above their feet, for their flinch.
 function applyHit(hit, w, d) {
   const zm = hit.zone ? combat.ZONE_MUL[hit.zone] : 1, head = hit.zone === 'head';
