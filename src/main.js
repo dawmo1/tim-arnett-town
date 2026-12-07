@@ -410,7 +410,8 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyT') { e.preventDefault(); openChat(); }
   if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); openWheel(); }
-  if (e.code === 'KeyM') { document.exitPointerLock?.(); openPause('map'); }
+  if (e.code === 'KeyM' && me.veh && me.veh.T.jet && !me.seat && !me.dead) mil.jetMissile(me.veh); // flying the jet: M fires a missile (the map is in the pause menu)
+  else if (e.code === 'KeyM') { document.exitPointerLock?.(); openPause('map'); }
   if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!useStore()) toggleVehicle(); }
   if (e.code === 'Space' && me.sky) pullChute();
   if (e.code === 'KeyR') startReload();

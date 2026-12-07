@@ -3,6 +3,7 @@
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
   { date: '2026-12-07', title: 'Cops, combat, aircraft and house fixes', items: [
+    'In the fighter jet, M now fires a missile (right click still works too). The map is in the pause menu while you fly it.',
     'In a plane, helicopter, the fighter jet or a boat, the GPS line on the minimap and the map now goes straight to your waypoint instead of following the roads. On foot or in a car it follows the streets again.',
     'The police are dangerous again. At 1 star they still just want you in cuffs, but from 2 stars they hurt if you stand around, 3 stars can kill you in about half a minute out in the open, 4 stars in a dozen seconds or so, and at 5 stars standing still is over in a few seconds.',
     'More officers fire at once at higher wanted levels, they line up their shots quicker, and the helicopter\'s gunner actually hits things now.',
