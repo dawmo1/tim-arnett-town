@@ -2,6 +2,12 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-07', title: 'Geneseo stores you can walk into', items: [
+    "Walk into JW's Shooting Parlor on State Street for guns, ammo and body armor, and Four Seasons for clothes.",
+    "Every Geneseo gas station shop is open to walk into: Hometown Express, both Cassie's, Fillips 66, Shellco, B&P Gas and Beck's, plus Trackside Liquor. Each has its aisles, drink coolers and a clerk at the counter.",
+    'They are inside the real buildings, through the real front doors.',
+    'You can rob all of them again: aim your gun at the clerk. The silent alarm and the cops work like everywhere else.',
+  ] },
   { date: '2026-12-07', title: 'Geneseo, built 1:1', items: [
     'All of Geneseo has been rebuilt to match the real town: downtown, the north and south sides, the I-80 strip and the east and west edges, about 160 real buildings in all.',
     'Schools, churches, Hammond-Henry Hospital, City Hall, the police and fire stations, the library, the museum, the water tower, the old depot, Richmond Hill Park and the parks now look like the real ones and stand where they really are.',

@@ -3267,7 +3267,7 @@ const CLERK_PLEAS = ['Okay, okay!', "Don't shoot!", 'Take it, take it!', 'Please
 function updateRobbery(dt) {
   robberyPrompt = ''; robberyBar = null; me.robAim = false;
   const R = interior.room;
-  if (!R || !R.clerk || (R.kind !== 'rob' && R.kind !== 'casino' && R.kind !== 'bar')) return;
+  if (!R || !R.clerk || (R.kind !== 'rob' && R.kind !== 'casino' && R.kind !== 'bar' && !R.store.robbable)) return; // (robbable: Geneseo's walk-in gun and clothes shops too)
   const st = R.store, w = WEAPONS[me.weapon], c = R.clerk, casino = R.kind === 'casino', who = casino ? 'cashier' : R.kind === 'bar' ? 'bartender' : 'clerk', till = casino ? 'cage' : 'till';
   // it takes a real aim at the clerk (right mouse): everyone walks round with a gun in hand, and a corner store is also
   // where you buy rounds at the counter, the casino and the bars places you go to play and drink. Nothing happens while a
@@ -3323,7 +3323,7 @@ function leaveRoom() {
     if (st) { Object.assign(st, { alarmed: false, alarm: false, progress: 0 }); interior.room.held = false; } // walking out drops the robbery
     interior.leave();
     // the casino brings you back to its door; a storefront (e.g. passing out inside) puts you on the sidewalk outside
-    const o = me.outside || (st && st.w ? { x: st.x, z: st.z, y: W.groundHeight(st.x, st.z), h: st.face + Math.PI } : { x: me.x, z: me.z, y: W.groundHeight(me.x, me.z), h: 0 });
+    const o = me.outside || (st && (st.w || st.hall) ? { x: st.x, z: st.z, y: W.groundHeight(st.x, st.z), h: st.face + Math.PI } : { x: me.x, z: me.z, y: W.groundHeight(me.x, me.z), h: 0 });
     me.x = o.x + Math.sin(o.h) * 1.2; me.z = o.z + Math.cos(o.h) * 1.2; me.y = o.y; me.vy = 0; me.h = o.h; camYaw = o.h; me.outside = null;
     fadeEl.style.opacity = '0';
   }, 350);
@@ -3350,7 +3350,7 @@ function useStore() {
     if (useVenue(me)) return true; // bars and the casino: drinks, pool, darts, slots, blackjack, roulette
     const seat = seatNear(me); // a free bar stool or booth seat
     if (seat) { me.sitAt = seat; anim.play(seat.pose === 'coffee' ? 'stool' : 'sit', 6, { loop: true }); return true; }
-    if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { openShop('Arnett Arms', gunShopItems(), gunShopItems); return true; }
+    if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { openShop(interior.room.store.name, gunShopItems(), gunShopItems); return true; }
     if (canBuyAtCounter()) { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openShop(interior.room.store.name, clothingItems()); return true; }
     return true;

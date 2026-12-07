@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import * as W from './world.js';
 import { lots, lotHits, lotNear, pointOnEdge, TILE } from './city/data.js';
 import { realOnly, REAL_ONLY, loadRegionsNear } from './regions/index.js';
+import { doorOf } from './walkin.js';
 
 export const eco = { cash: 200, robbed: 0, jacked: 0, copCars: 0, done: new Set() };
 let scene, hooks = { announce() {}, sound() {}, feed() {} };
@@ -153,6 +154,7 @@ async function planStores(tileB, area) {
   if (REAL_ONLY.some((b) => b[0] < area.x1 && b[2] > area.x0 && b[1] < area.z1 && b[3] > area.z0)) {
     for (const r of await loadRegionsNear((area.x0 + area.x1) / 2, (area.z0 + area.z1) / 2, (area.x1 - area.x0) / 2)) for (const s of r?.stores || []) {
       if (!inA(s)) continue;
+      if (s.room) { hallStore(s); continue; } // a walk-in shop inside its real building (walkin.js; the room comes with the model)
       const f = s.door ? { x: s.door[0], z: s.door[1], face: 0 } : frontOf(s.x, s.z); // door: the ring's exact spot (a shop set back from the street)
       if (f) stores.push({ name: s.name, kind: s.kind, ...f, counter: true, cooldown: 0, progress: 0 });
     }
@@ -170,14 +172,23 @@ function markStores(list) {
   // a soft glowing ring on the sidewalk for the walk-up counters (pharmacy, body shop); walk-in stores are buildings (interiors.js)
   const ringGeo = new THREE.RingGeometry(0.7, 0.9, 28).rotateX(-Math.PI / 2);
   const COL = { body: 0x4aa3ff, meds: 0xffffff, guns: 0xe5484d, clothes: 0xd45aa0, bar: 0xffa040, mart: 0x5ad06a };
-  for (const s of list) if (!s.w && !s.ring) {
+  for (const s of list) if (!s.w && !s.hall && !s.ring) {
     const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: COL[s.kind], transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.position.set(s.x, W.groundHeight(s.x, s.z) + 0.12, s.z); scene.add(m); s.ring = m;
   }
 }
+// A region store with a room (walkin.js): one record, made by whichever comes first (planning or the model's hall); x, z
+// = the sidewalk at its door, for the map, the cops and coming out. robbable: the gun and clothes shops too (Geneseo).
+export function hallStore(s) {
+  if (s.rec) return s.rec;
+  const D = doorOf(s.room);
+  s.rec = { name: s.name, kind: s.kind, x: D.x + D.nx * 1.6, z: D.z + D.nz * 1.6, face: Math.atan2(-D.nx, -D.nz), hall: true, robbable: true, cooldown: 0, progress: 0 };
+  stores.push(s.rec);
+  return s.rec;
+}
 export function storeNear(x, z, r = 3.2) {
   let best = null, bd = r;
-  for (const s of stores) { if (s.w) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } } // walk-in stores have a real door instead
+  for (const s of stores) { if (s.w || s.hall) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } } // walk-in stores have a real door instead
   return best;
 }
 
