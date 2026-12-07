@@ -514,17 +514,23 @@ ui.el.bigmap.addEventListener('click', (e) => {
   const p = ui.bigMapToWorld(e);
   wpClickT = setTimeout(() => {
     waypoint = waypoint && Math.hypot(waypoint.x - p.x, waypoint.z - p.z) < 40 ? null : p;
-    gpsRoute = waypoint ? W.route(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, waypoint.x, waypoint.z) : null; routeT = 3;
+    gpsRoute = waypoint ? planRoute(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z) : null; routeT = 3;
     drawPauseMap();
   }, 260);
 });
 // ---------- GPS: a route along real streets to the waypoint ----------
+// (in a plane, helicopter or boat it's a straight line to the waypoint instead: no streets up there)
 let gpsRoute = null, routeT = 0;
+const gpsDirect = () => !!(me.veh && (me.veh.T.plane || me.veh.T.heli || me.veh.T.boat));
+function planRoute(x, z) { return gpsDirect() ? [[x, z], [waypoint.x, waypoint.z]] : W.route(x, z, waypoint.x, waypoint.z); }
 function updateRoute(dt) {
   if (!waypoint) { gpsRoute = null; gpsEl.hidden = true; return; }
   const x = me.veh ? me.veh.x : me.x, z = me.veh ? me.veh.z : me.z;
   routeT -= dt;
-  if (gpsRoute) {
+  const direct = gpsDirect();
+  if (direct) { gpsRoute = [[x, z], [waypoint.x, waypoint.z]]; gpsRoute.direct = true; }
+  else if (gpsRoute && gpsRoute.direct) { gpsRoute = W.route(x, z, waypoint.x, waypoint.z); routeT = 3; } // landed / got out: back to the streets
+  else if (gpsRoute) {
     // follow along: drop the points already passed, and re-plan if you leave the route
     gpsRoute[0] = [x, z];
     while (gpsRoute.length > 2 && Math.hypot(gpsRoute[2][0] - x, gpsRoute[2][1] - z) < Math.hypot(gpsRoute[2][0] - gpsRoute[1][0], gpsRoute[2][1] - gpsRoute[1][1]) + 2) gpsRoute.splice(1, 1);
@@ -540,7 +546,7 @@ let gpsTextT = 0;
 function gpsText(x, z) {
   gpsTextT -= 0.016; if (gpsTextT > 0) return; gpsTextT = 0.25;
   const R = gpsRoute;
-  if (!R || R.length < 3 || !waypoint) { gpsEl.hidden = true; return; }
+  if (!R || R.length < (R && R.direct ? 2 : 3) || !waypoint) { gpsEl.hidden = true; return; }
   let dist = Math.hypot(R[1][0] - x, R[1][1] - z), msg = null;
   for (let i = 1; i < R.length - 1; i++) {
     const ax = R[i][0] - R[i - 1][0], az = R[i][1] - R[i - 1][1], bx = R[i + 1][0] - R[i][0], bz = R[i + 1][1] - R[i][1];

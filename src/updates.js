@@ -2,6 +2,9 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-07', title: 'Straight-line GPS in the air', items: [
+    'In a plane, helicopter, the fighter jet or a boat, the GPS line on the minimap and the map now goes straight to your waypoint instead of following the roads. On foot or in a car it follows the streets again.',
+  ] },
   { date: '2026-12-05', title: 'Runs better on Chromebooks and slower computers', items: [
     'The game runs smoother on Chromebooks and older laptops: less work every frame, fewer hitches when people and cars appear, and a lighter minimap and compass.',
     'Auto graphics (the default) now checks your computer before the game starts and picks Low, Medium or High to suit it, instead of starting everyone on Medium.',
