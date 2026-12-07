@@ -46,6 +46,25 @@ export default {
     { kind: 'sign', x: 35262, z: 4690, h: E, text: 'IKES PARK - IZAAK WALTON LEAGUE', style: 'shop', w: 3.4 }, // 22870 IL 82
     { kind: 'sign', x: 35840, z: 8064, h: N, text: 'JOHN & CARLA EDWARDS AQUATIC CENTER', style: 'shop', w: 3.6 },
   ],
+  // The game's shops at real Geneseo businesses (Geneseo is a 1:1 town, regions/index.js REAL_ONLY: no Arnett Arms,
+  // Tim's Threads, made-up bars or corner stores here). x, z = the business's OSM point; economy.js puts a counter ring
+  // on the sidewalk at its front door (nothing to walk into; the building stays the real one). National chains carry
+  // the game's parody names (city/names.js PARODY). Sources: docs/geneseo-plan.md.
+  stores: [
+    { kind: 'guns', name: "JW's Shooting Parlor", x: 35138, z: 7619 }, // 207 N State St: gun shop, indoor range, gunsmith (FFL)
+    { kind: 'clothes', name: 'Four Seasons', x: 35169, z: 7840 }, // 110 S State St: women's clothing
+    { kind: 'bar', name: "Raelyn's Pub & Eatery", x: 35132, z: 7588 }, // 217 N State St
+    { kind: 'bar', name: "Leamen's Bar & Grill", x: 35136, z: 7610 }, // 209 N State St
+    { kind: 'bar', name: "Barney's Korner", x: 35179, z: 7642, door: [35167.1, 7639.4] }, // 206 N State St (OSM 707269009; door on State)
+    { kind: 'mart', name: 'Hometown Express', x: 36189, z: 7845, door: [36188.7, 7853.6] }, // 106 S Chicago St (Amoco; OSM 707480708)
+    { kind: 'mart', name: "Cassie's", x: 35037, z: 10080 }, // Casey's, 100 Bestor Dr
+    { kind: 'mart', name: "Cassie's", x: 34899, z: 6540 }, // Casey's, 837 N College Ave (IL 82)
+    { kind: 'mart', name: 'Phillup 66', x: 34418, z: 8331, door: [34420, 8339.8] }, // Phillips 66 / Mini Mart, 525 W Main St (OSM 1513285190)
+    { kind: 'mart', name: 'Shellco', x: 35286, z: 8337 }, // Shell, 425 S Oakwood Ave
+    { kind: 'mart', name: 'B&P Gas', x: 35515, z: 9240, door: [35511.9, 9245.4] }, // BP (OSM shop 1515134983: Homecity Express), on US 6 East
+    { kind: 'mart', name: "Beck's", x: 34912, z: 10066, door: [34923.6, 10059.9] }, // Beck's (BP fuel; OSM 1510425786), S Oakwood Ave at I-80
+    { kind: 'mart', name: 'Trackside Liquor', x: 35082, z: 7659 }, // W Exchange St by the railroad
+  ],
   models: [
     // City Park bandstand (OSM 706132429), white octagonal gazebo on a brick base, steps facing State St
     { file: 'bandstand', x: 35065.1, z: 8105, ground: true, load: 500, clear: [[35065.1, 8105, 5, 5]], solid: [[35065.1, 8105, 4.6, 4.6, 1]] },

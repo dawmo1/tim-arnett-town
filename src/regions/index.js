@@ -21,6 +21,12 @@ export const REGIONS = [
   ['geneseo', 33350, 4650, 37750, 10850],
   ['countryside', -12000, -11400, 38200, 13800], // the whole map: highways, rivers, Black Hawk site, locks and dams
 ];
+// Towns built strictly 1:1 (Dain, 2026-12-07: "Dont add in any fictional buildings /stores ... just make it 1:1").
+// Inside these boxes the game adds no made-up businesses: no walk-in store buildings, no invented shop names on
+// unnamed storefronts, no neon blades or painted ghost ads, no parody billboard ads. The game's shops go to real
+// businesses instead, listed in the region's `stores` (counters at their real front doors, economy.js).
+export const REAL_ONLY = [[33350, 4650, 37750, 10850]]; // geneseo
+export const realOnly = (x, z) => REAL_ONLY.some((b) => x >= b[0] && x < b[2] && z >= b[1] && z < b[3]);
 const loading = new Map(); // id -> Promise<region | null>
 export const loaded = []; // regions in, in load order
 const listeners = [];
@@ -29,7 +35,7 @@ export function onRegion(fn) { listeners.push(fn); for (const r of loaded) fn(r)
 const overlaps = (b, x0, z0, x1, z1) => b[0] < x1 && b[2] > x0 && b[1] < z1 && b[3] > z0;
 // a module's export, checked and indexed (bad entries are skipped with a warning, so one typo can't break the map)
 function prepare(id, m, box) {
-  const r = { id, name: m.name || id, bounds: Array.isArray(m.bounds) && m.bounds.length === 4 ? m.bounds : box, names: [], byId: new Map(), places: [], models: [], notes: m.notes || '' };
+  const r = { id, name: m.name || id, bounds: Array.isArray(m.bounds) && m.bounds.length === 4 ? m.bounds : box, names: [], byId: new Map(), places: [], models: [], stores: [], notes: m.notes || '' };
   for (const n of m.names || []) {
     if (!n || typeof n.name !== 'string') { console.warn(`region ${id}: name entry without a name`, n); continue; }
     if (typeof n.match === 'number' || typeof n.match === 'string') r.byId.set(String(n.match), n.name);
@@ -37,6 +43,7 @@ function prepare(id, m, box) {
     else console.warn(`region ${id}: name match must be an OSM id or {x, z, r}`, n);
   }
   for (const p of m.places || []) { if (p && typeof p.kind === 'string' && ((isFinite(p.x) && isFinite(p.z)) || Array.isArray(p.pts))) r.places.push(p); else console.warn(`region ${id}: place needs a kind and x/z (or pts)`, p); }
+  for (const s of m.stores || []) { if (s && typeof s.name === 'string' && typeof s.kind === 'string' && isFinite(s.x) && isFinite(s.z)) r.stores.push(s); else console.warn(`region ${id}: store needs name, kind, x, z`, s); }
   for (const L of m.models || []) { if (L && typeof L.file === 'string' && isFinite(L.x) && isFinite(L.z)) r.models.push({ ...L, path: `regions/${id}/${L.file}.glb`, clear: L.clear || [], solid: L.solid || [] }); else console.warn(`region ${id}: model needs file, x, z`, L); }
   return r;
 }

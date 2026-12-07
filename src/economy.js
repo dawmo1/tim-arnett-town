@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import * as W from './world.js';
 import { lots, lotHits, lotNear, pointOnEdge, TILE } from './city/data.js';
+import { realOnly, REAL_ONLY, loadRegionsNear } from './regions/index.js';
 
 export const eco = { cash: 200, robbed: 0, jacked: 0, copCars: 0, done: new Set() };
 let scene, hooks = { announce() {}, sound() {}, feed() {} };
@@ -38,7 +39,9 @@ export function goalDone(id) {
 export function checkCountGoals() { for (const g of GOALS) if (g.max && g.get() >= g.max) goalDone(g.id); }
 
 // ---------- stores ----------
-// kind: 'rob' (walk in, aim a gun at the clerk to empty the till), 'guns', 'meds', 'body', 'clothes', 'casino', 'bar' (venues.js)
+// kind: 'rob' (walk in, aim a gun at the clerk to empty the till), 'guns', 'meds', 'body', 'clothes', 'casino', 'bar' (venues.js),
+// 'mart' (a real gas station or corner store's counter: snacks, drinks, basic rounds; no robbing)
+// counter: true = a real business in a 1:1 town (regions REAL_ONLY): no walk-in building, a ring at its real front door
 export const stores = [];
 // kinds that are a real building you walk into (built by interiors.js): [width, depth] in m
 export const WALK_IN = { rob: [14, 11], guns: [16, 11], clothes: [18, 13], bar: [16, 12] };
@@ -126,11 +129,12 @@ async function planStores(tileB, area) {
   const inA = (p) => p.x >= area.x0 && p.x < area.x1 && p.z >= area.z0 && p.z < area.z1;
   const poi = W.D.index.poi.filter(inA);
   const spaced = (list, minD) => { const out = []; for (const p of list) if (!out.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < minD)) out.push(p); return out; };
-  const rob = spaced(poi.filter((p) => ROB_KINDS.includes(p.kind)).sort((a, b) => a.x - b.x || a.z - b.z), 220).slice(0, 2);
-  const bars = poi.filter((p) => p.kind === 'bar' || p.kind === 'pub');
+  const made = (p) => !realOnly(p.x, p.z); // 1:1 towns get no made-up stores (their real ones come from the region's `stores`)
+  const rob = spaced(poi.filter((p) => made(p) && ROB_KINDS.includes(p.kind)).sort((a, b) => a.x - b.x || a.z - b.z), 220).slice(0, 2);
+  const bars = poi.filter((p) => made(p) && (p.kind === 'bar' || p.kind === 'pub'));
   const fixed = FIXED.filter(([x, z]) => inA({ x, z }));
   for (const t of W.D.index.towns) {
-    if (t.name === 'Davenport' || !inA(t) || !(t.pop >= 1500 || t.place === 'city' || t.place === 'town')) continue;
+    if (t.name === 'Davenport' || !inA(t) || !made(t) || !(t.pop >= 1500 || t.place === 'city' || t.place === 'town')) continue;
     // at the real shop nearest the town's middle
     const shops = W.D.index.poi.filter((p) => p.name && Math.hypot(p.x - t.x, p.z - t.z) < Math.max(600, t.r * 0.6) && (p.kind === 'clothes' || p.kind === 'department_store' || p.kind === 'mall' || p.kind === 'hardware' || p.kind === 'supermarket' || p.kind === 'convenience'));
     const near = (k) => shops.filter((p) => !k || p.kind === k).sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0];
@@ -145,6 +149,14 @@ async function planStores(tileB, area) {
     if (WALK_IN[kind]) await place({ name, kind }, x, z, tileB, true);
     else { const f = frontOf(x, z); if (f) stores.push({ name, kind, ...f, cooldown: 0, progress: 0 }); }
   }
+  // the 1:1 towns' real shops (src/regions/<id>.js `stores`): a counter ring at the business's own front door
+  if (REAL_ONLY.some((b) => b[0] < area.x1 && b[2] > area.x0 && b[1] < area.z1 && b[3] > area.z0)) {
+    for (const r of await loadRegionsNear((area.x0 + area.x1) / 2, (area.z0 + area.z1) / 2, (area.x1 - area.x0) / 2)) for (const s of r?.stores || []) {
+      if (!inA(s)) continue;
+      const f = s.door ? { x: s.door[0], z: s.door[1], face: 0 } : frontOf(s.x, s.z); // door: the ring's exact spot (a shop set back from the street)
+      if (f) stores.push({ name: s.name, kind: s.kind, ...f, counter: true, cooldown: 0, progress: 0 });
+    }
+  }
   for (const h of W.D.index.hospitals) if (inA(h)) { const f = frontOf(h.x, h.z); if (f) stores.push({ name: 'Hospital pharmacy', kind: 'meds', ...f }); }
   // downtown bars sit door to door: a bar slides along the street past the stores and bars already placed
   for (const p of bars) await place({ name: hashPick(BAR_NAMES, p.x, p.z), kind: 'bar' }, p.x, p.z, tileB);
@@ -157,7 +169,7 @@ lots.plan = async (tileB, area) => (await planStores(tileB, area)).filter((s) =>
 function markStores(list) {
   // a soft glowing ring on the sidewalk for the walk-up counters (pharmacy, body shop); walk-in stores are buildings (interiors.js)
   const ringGeo = new THREE.RingGeometry(0.7, 0.9, 28).rotateX(-Math.PI / 2);
-  const COL = { body: 0x4aa3ff, meds: 0xffffff };
+  const COL = { body: 0x4aa3ff, meds: 0xffffff, guns: 0xe5484d, clothes: 0xd45aa0, bar: 0xffa040, mart: 0x5ad06a };
   for (const s of list) if (!s.w && !s.ring) {
     const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: COL[s.kind], transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.position.set(s.x, W.groundHeight(s.x, s.z) + 0.12, s.z); scene.add(m); s.ring = m;

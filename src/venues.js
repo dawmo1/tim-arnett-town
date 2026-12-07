@@ -37,6 +37,9 @@ function drinkMenu(R) {
   return items;
 }
 
+// a bar served at its front door (the 1:1 towns' real bars, economy.js `counter` stores): the drinks, no regulars
+export const barMenu = (store) => drinkMenu({ store });
+
 // ---------- counters in the landmark halls (arena concessions, the mall food court, the airport, the dinner theatre) ----------
 // [label, sub, price, health, booze]
 const MENUS = {

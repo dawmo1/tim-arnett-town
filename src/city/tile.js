@@ -8,6 +8,7 @@ import { M, CELL, STYLE_CELL, SIGN_NAMES } from './mats.js';
 import { Buf, face, tri, obox, panel, lin, hash, PLAIN } from './geom.js';
 import { applyArchetypes, edgeArea, coreAt, HOUSE, pointsOf } from './areas.js';
 import { nameUV, displayName, STRIP_FOOD, GHOST } from './names.js';
+import { realOnly } from '../regions/index.js';
 import { streetSigns, powerLines, parkingDetail, crops, dataPoints, dataLines, placeOff, validatePlacements, regionPlaces, roadHit } from './detail.js';
 
 // ---------- ground colours ----------
@@ -669,6 +670,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     }
     const ol = outline(pts);
     const label = name ? displayName(name) : '';
+    const real = realOnly(cx, cz); // a 1:1 town (Geneseo): real names only, no made-up signs or ads
     // canvas awnings over each shop front (the store texture repeats three 6 m shops)
     if (store && best) {
       const ux = (best.x1 - best.x0) / best.L, uz = (best.z1 - best.z0) / best.L, a0 = wallAlong[best.i];
@@ -685,7 +687,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       }
       band(B, pts, ol, baseY + 4.2, baseY + 4.5, 0.16, TRIM.map((c) => c * 0.85), pl);
       // a neon blade sign hung off the front of a downtown shop
-      if (a.area === 'core' && hash(seed + 81) < 0.5 && best.L > 5) {
+      if (a.area === 'core' && hash(seed + 81) < 0.5 && best.L > 5 && (label || !real)) {
         const s = best.L * (0.2 + hash(seed + 82) * 0.6), bx = best.x0 + ux * s + best.ox * 0.62, bz = best.z0 + uz * s + best.oz * 0.62;
         obox(B, best.x0 + ux * s + best.ox * 0.35, best.z0 + uz * s + best.oz * 0.35, best.ox, best.oz, 0.35, 0.03, baseY + 6.05, baseY + 6.12, lin(0x222222), pl);
         panel(litB, bx, baseY + 4.95, bz, ux, uz, 0.45, 2.1, nameUV('blade', label || SIGN_NAMES[Math.floor(hash(seed + 83) * SIGN_NAMES.length)], t.key), undefined, true, 1);
@@ -825,9 +827,9 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     if (store && best && hash(seed + 9) < 0.85) {
       const w = Math.min(best.L * 0.6, 9), mx = (best.x0 + best.x1) / 2 + best.ox * 0.14, mz = (best.z0 + best.z1) / 2 + best.oz * 0.14;
       const ux = (best.x1 - best.x0) / best.L, uz = (best.z1 - best.z0) / best.L, y0 = baseY + 3.25, y1 = baseY + 4.15;
-      const shopName = label || (a.area === 'strip' && fp < 650 && road && PADROAD.has(road.e.cls) ? pick(STRIP_FOOD, seed + 85) : '');
+      const shopName = label || (!real && a.area === 'strip' && fp < 650 && road && PADROAD.has(road.e.cls) ? pick(STRIP_FOOD, seed + 85) : '');
       if (shopName) panel(litB, mx, (y0 + y1) / 2, mz, best.ox, best.oz, Math.min(w, 4.2), Math.min(w, 4.2) / 4.67, nameUV('shop', shopName, t.key), null, false, 1);
-      else if (SB) {
+      else if (SB && !real) {
         const flip = ux * best.oz - uz * best.ox > 0;
         const si = Math.floor(hash(seed + 11) * 128), su = (si % 8) / 8, sv = 1 - (Math.floor(si / 8) + 1) / 16;
         const ax = mx - ux * w / 2, az = mz - uz * w / 2, bx = mx + ux * w / 2, bz = mz + uz * w / 2;
@@ -856,12 +858,12 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     if (bigBox && best) {
       const ux = (best.x1 - best.x0) / best.L, uz = (best.z1 - best.z0) / best.L, mx = (best.x0 + best.x1) / 2, mz = (best.z0 + best.z1) / 2;
       const w = Math.min(best.L * 0.42, 20), txt = label || pick(BIGBOX, seed + 87);
-      panel(litB, mx + best.ox * 0.1, Math.max(baseY + 4.6, top - 0.6 - w / 9.3), mz + best.oz * 0.1, best.ox, best.oz, w, w / 4.67, nameUV('bigbox', txt, t.key), null, false, 1);
+      if (label || !real) panel(litB, mx + best.ox * 0.1, Math.max(baseY + 4.6, top - 0.6 - w / 9.3), mz + best.oz * 0.1, best.ox, best.oz, w, w / 4.67, nameUV('bigbox', txt, t.key), null, false, 1);
       obox(B, mx + best.ox * 2.2, mz + best.oz * 2.2, ux, uz, Math.min(5, best.L * 0.15), 2.2, baseY - 0.3, baseY + 4.2, [1, 1, 1], S, 18);
       bigBoxes.push({ x: mx + best.ox * 30, z: mz + best.oz * 30 });
     }
     // downtown: a faded painted ad high on an exposed side wall of an old brick block
-    if (a.area === 'core' && cell.startsWith('brick') && hgt > 8 && !sloped && hash(seed + 80) < 0.3) {
+    if (a.area === 'core' && !real && cell.startsWith('brick') && hgt > 8 && !sloped && hash(seed + 80) < 0.3) {
       let side = -1, sl = 6;
       for (let i = 0; i < n; i++) { if (best && i === best.i) continue; const L = Math.hypot(pts[((i + 1) % n) * 2] - pts[i * 2], pts[((i + 1) % n) * 2 + 1] - pts[i * 2 + 1]); if (L > sl) { sl = L; side = i; } }
       if (side >= 0) {

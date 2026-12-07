@@ -17,7 +17,7 @@ import { initLandmarks, updateLandmarks, doors, closedCrossings, trainCars, barg
 import { updateSoundscape } from './soundscape.js';
 import * as interior from './interiors.js';
 import { standHeight, camReach, camCap, floorAt } from './modelfloors.js';
-import { initVenues, useVenue, updateVenues, seatNear } from './venues.js';
+import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
 import { initEvents, updateEvents, eventBlips, toggleJob } from './events.js';
 import { say, line } from './npc.js';
 import { initDayNight, updateDayNight, sky as weather, clockText, view as fogView, DAY_SECONDS, weatherAt } from './daynight.js';
@@ -3367,6 +3367,13 @@ function useStore() {
     const mine = () => garage.cars().map((c) => ({ label: c.name, sub: c.selected ? 'Your last ride · brought round to the street' : 'Brought round to the street', price: 0, buy: () => { closeShop(); garage.deliver(c.i); } }));
     if (!garage.cars().length) { ui.flashPrompt('Arnett Auto: your garage is empty'); return true; }
     openShop('Arnett Auto: your garage', mine());
+    return true;
+  }
+  if (st.counter) { // a real business in a 1:1 town (Geneseo): served at its front door, nothing to walk into
+    if (st.kind === 'guns') openShop(st.name, gunShopItems(), gunShopItems);
+    else if (st.kind === 'clothes') openShop(st.name, clothingItems());
+    else if (st.kind === 'bar') openShop(st.name, barMenu(st));
+    else { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(st.name, basic(), basic); }
     return true;
   }
   if (st.kind === 'casino') { enterRoom(st); return true; } // other shops are buildings you walk into (interiors.js)

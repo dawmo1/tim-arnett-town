@@ -11,7 +11,9 @@ import { TILE, C, G, tiles, terrainHeight, pointOnEdge, nearestEdge, townAt, edg
 import { makeBox } from './collide.js';
 import { face, obox, panel, lin, hash, PLAIN } from './geom.js';
 import { nameUV } from './names.js';
-import { regionsIn } from '../regions/index.js';
+import { regionsIn, realOnly } from '../regions/index.js';
+// billboards in the 1:1 towns (Geneseo) carry real local businesses' ads, not the made-up ones
+const REAL_ADS = ['CENTRAL BANK ILLINOIS', 'HAMMOND-HENRY HOSPITAL', 'GENESEO COMMUNICATIONS', 'HISTORIC DOWNTOWN GENESEO', 'WYFFELS HYBRIDS'];
 import { edgeArea, tileStats, pointsOf, linesOf, areasOf, inPoly, longAxis, isFarmClass, coreAt } from './areas.js';
 import { nodeRadius, junction } from './tile.js';
 
@@ -132,7 +134,7 @@ export function dataPoints(t, junk, lights, boxes, SB, NB, trees, posts) {
     const { h } = faceRoad(p.x, p.z, 80), y = terrainHeight(p.x, p.z), nx = Math.sin(h), nz = Math.cos(h), ux = nz, uz = -nx;
     for (const s of [-3.5, 3.5]) obox(SB, p.x + ux * s, p.z + uz * s, nx, nz, 0.25, 0.25, y - 0.3, y + 7, lin(0x6d7175), PL);
     obox(SB, p.x - nx * 0.25, p.z - nz * 0.25, ux, uz, 7.5, 0.2, y + 6.6, y + 10.2, lin(0x55595d), PL);
-    const ads = ['TIM ARNETT INJURY LAW', 'ARNETT ARMS - GUNS', "TIM'S THREADS", 'VISIT LE CLAIRE', 'QUAD CITY BANK', 'BIG MUDDY BBQ', 'RIVER CITY PAWN', 'STEAMBOAT DAYS'];
+    const ads = realOnly(p.x, p.z) ? REAL_ADS : ['TIM ARNETT INJURY LAW', 'ARNETT ARMS - GUNS', "TIM'S THREADS", 'VISIT LE CLAIRE', 'QUAD CITY BANK', 'BIG MUDDY BBQ', 'RIVER CITY PAWN', 'STEAMBOAT DAYS'];
     panel(NB, p.x + nx * 0.02, y + 8.4, p.z + nz * 0.02, nx, nz, 14.6, 3.13, nameUV('pole', ads[Math.floor(hash(p.x * 3 + p.z) * ads.length)], t.key), null, false, 1);
     boxes.push(makeBox(p.x, p.z, nx, nz, 0.3, 3.8, y - 0.5, 7));
   }
