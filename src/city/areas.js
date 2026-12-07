@@ -8,6 +8,7 @@
 //   edge flags (data.js): 2 brick, 4 gravel, 8/16/32 sidewalk both/left/right, 64 lit, 128 turn lanes (e.turn), 4096 median
 //   t.p points {key: [x, z, (v)...]}, t.l lines {key: [[x, z, ...]]}, t.a areas {key: [[x, z, ...]]} (tile-relative)
 import { TILE, C, G, terrainHeight, district, nearestEdge } from './data.js';
+import { houseRegion, houseAt } from './houses.js';
 
 const hash = (n) => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
 const M_LAT = 110574, M_LON = 111320 * Math.cos((41.5236 * Math.PI) / 180);
@@ -161,7 +162,7 @@ export function applyArchetypes(t) {
   if (t.archDone) return; t.archDone = true;
   const st = tileStats(t);
   t.b.forEach((rec, bi) => {
-    const [rel, , hgt, pitched, , name, kind = 0] = rec;
+    const [rel, , hgt, , , name, kind = 0] = rec; let pitched = rec[3];
     const tg = tagsOf(rec), ps = polyStats(rel), x = ps.cx + t.ox, z = ps.cz + t.oz, seed = t.tx * 7919 + t.tz * 104729 + bi * 31;
     const lv = num(tg.l ?? tg.levels), ht = num(tg.height), tagged = lv != null || ht != null;
     const type = tg.t || tg.type || '', roofTag = tg.r || tg.roof || '';
@@ -184,7 +185,15 @@ export function applyArchetypes(t) {
       else if (ps.area >= 70 && pitched !== 0 || type === 'house' || type === 'farm') { a.style = 'farmhouse'; }
       else if (ps.area < 70) { a.style = 'shed'; h = 3.0; }
     }
-    const garageLike = /^(garage|garages|shed)$/.test(type) || (pitched && hgt < 4.2 && !tagged);
+    // towns with the detailed houses (houses.js): a house-sized footprint in a neighbourhood the map left flat-roofed
+    // (untagged footprints over 260 m2, often a house with its garage) is a house, and the aerial imagery gives its roof colour
+    const HR = houseRegion(x, z);
+    if (HR && !pitched && !roofTag && a.area === 'res' && (kind === 0 || kind === 6) && !name && !a.shop && ps.area > 50 && ps.area < 420 && (!type || /^(house|detached|residential|semidetached_house|yes)$/.test(type))) { pitched = 1; rec[3] = 1; }
+    if (HR && !a.roofCol) { const hd = houseAt(x, z); if (hd) { a.roofCol = hd.rc; a.real = true; } }
+    // ... and an untagged outbuilding-sized footprint (under 55 m2: a one-, two- or three-car garage, a shed) is a garage, one
+    // storey, not a little house (the map gives untagged Microsoft footprints a house's height)
+    const smallOut = HR && pitched && !tagged && ps.area < 55 && a.area === 'res' && (!type || /^(yes|garage|garages|shed)$/.test(type));
+    const garageLike = smallOut || /^(garage|garages|shed)$/.test(type) || (pitched && hgt < 4.2 && !tagged);
     if (!a.style && pitched && !garageLike && ps.area < 420 && kind !== 2 && kind !== 3 && a.area !== 'core' && a.area !== 'strip') {
       // a house: its era from start_date, else the area rules; its style from era + footprint shape
       const yr = a.year ?? eraAt(x, z, roadNear(x, z));
@@ -203,6 +212,7 @@ export function applyArchetypes(t) {
     }
     if (a.canopy) { a.style = 'canopy'; h = Math.max(4.6, Math.min(6, hgt)); }
     if (garageLike && !a.style) a.style = 'garage';
+    if (smallOut && a.style === 'garage') h = ps.area < 22 ? 2.7 : 3.1;
     if (a.style && HOUSE[a.style]) h = HOUSE[a.style].eave;
     if (!tagged && a.area === 'core' && !pitched && kind !== 1 && kind !== 2 && !/(Figge|River Center|Blackhawk|Adler|Kahl|Putnam|Davenport Bank|MidAmerican)/.test(name)) {
       // storefront blocks: 2 storeys on narrow lots, 3 on wider ones (ground floor ~4.5 m, uppers ~3.8 m)
