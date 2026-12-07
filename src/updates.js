@@ -9,6 +9,11 @@ export const UPDATES = [
     'Houses look the same from far away and from up in the air as they do up close.',
   ] },
   { date: '2026-12-07', title: 'Fixes', items: [
+    'Fixed police cars showing up twice: a patrol car that joins a chase no longer leaves a second copy of itself driving on for a moment on your friends\' screens.',
+    'A patrol car you shot at before it joined the chase no longer turns into a second, empty cruiser parked in the same spot.',
+    'A police car taken from outside a station and left there no longer gets a fresh cruiser parked right on top of it.',
+    'When the player running the police comes back from another tab or leaves the game, the cops chasing you carry on as they were instead of all vanishing and a whole new set (or old ones from before) turning up.',
+    'Station cruisers stay put properly after the police change hands between players, and breaking into one of them works again.',
     'The rocket launcher is held properly now: aiming, the tube rests on your right shoulder with your head beside the sight, your right hand on the trigger grip and your left hand on the front grip.',
     'Walking around with the rocket launcher, you carry it low at your hip in both hands, pointing ahead, instead of it sticking through your body.',
     'Rockets leave from the front of the tube and fly straight to where your crosshair is, with a flash at the front and a blast of smoke out of the back.',

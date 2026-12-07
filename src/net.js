@@ -379,6 +379,7 @@ export async function clearChat() {
 const LINK = 1200, UNLINK = 1600; // hysteresis so a group doesn't flap (and drop its cops) right at the edge
 let linked = new Set();
 net.group = linked;
+const wasAway = new Set(), backAt = {}, BACK_HOLD = 3200;
 // notMe: who would host if we weren't here (a player back from another tab mirrors them for a moment first)
 export function hostUid(notMe = false) {
   const play = [];
@@ -396,11 +397,17 @@ export function hostUid(notMe = false) {
     }
   } else for (const uid of play) group.add(uid);
   linked = net.group = group;
-  // a player who has tabbed out (s[23] = 1) stays in the group but doesn't host: their game isn't running the cops
+  // a player who has tabbed out (s[23] = 1) stays in the group but doesn't host: their game isn't running the cops.
+  // Nor for BACK_HOLD ms after they come back: they mirror the stand-in host for a moment first (hostHold in main.js).
+  // Before 2026-12-07 the stand-in handed over at once and cleared its cops, so both sides watched a record nobody was
+  // writing: the stand-in showed the returning player's stale one from before they left (old cruisers popping back in)
+  // and the returning player mirrored nothing, threw every unit away and sent out a whole fresh set.
+  const now = Date.now();
+  for (const uid of group) { const a = net.players[uid].s[23] === 1; if (a) wasAway.add(uid); else if (wasAway.delete(uid)) backAt[uid] = now; }
   let best = null, bj = Infinity;
   for (const uid of group) {
     const p = net.players[uid];
-    if (uid !== net.uid && p.s[23] === 1 && group.size > 1) continue;
+    if (uid !== net.uid && (p.s[23] === 1 || now - (backAt[uid] || -1e9) < BACK_HOLD) && group.size > 1) continue;
     if (notMe && uid === net.uid) continue;
     const j = typeof p.j === 'number' ? p.j : Infinity;
     if (j < bj || (j === bj && (best === null || uid < best))) { bj = j; best = uid; }

@@ -199,6 +199,7 @@ function sync() {
     let M = mCars.get(key);
     if (!M || !ctx.vehById.get(M.v.id) || M.v !== ctx.vehById.get(M.v.id)) {
       const id = E.id[0] === 't' ? 'a' + cleanUid(E.owner) + '_' + E.id : E.id;
+      if ((gaveUp.get(id) || 0) > nowMs) continue; // just became a police unit here (claimPatrol in main.js)
       const [ti, color, patrol] = E.k.split('|').map(Number), D = unpackCar(E.d);
       let v = ctx.vehById.get(id);
       if (v && (v.mode !== 'traffic' || !v.amb) && (v === ctx.myVeh() || v.driver || v.localSim || v.mode === 'free' && v.netRec && v.netRec.d)) continue; // a player has it now
@@ -247,6 +248,10 @@ function followCars(dt) {
     alignToGround(v, dt);
   }
 }
+// A mirrored car that turned into something else here (a patrol car the host sent after a suspect: police.js now
+// draws it): its record may still come in for a moment, and must not build a second copy of it.
+const gaveUp = new Map();
+export function released(id) { const t = performance.now(); for (const [k, at] of gaveUp) if (at < t) gaveUp.delete(k); gaveUp.set(id, t + 4000); }
 // patrol cars in someone else's traffic still see your crimes (wanted.js)
 export function patrolMirrors() {
   const out = [];

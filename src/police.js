@@ -213,16 +213,28 @@ function lotOf(s) {
   const nx = Math.cos(q.h), nz = -Math.sin(q.h), side = (s.x - q.x) * nx + (s.z - q.z) * nz > 0 ? 1 : -1, off = q.e.width / 2 + 1.4;
   return (s.lot = [-6.5, 0, 6.5].map((k) => { const c = W.pushOutCircle(q.x + nx * side * off + Math.sin(q.h) * k, q.z + nz * side * off + Math.cos(q.h) * k, 1.4); return { x: c.x, z: c.z, h: q.h }; }));
 }
+// the station lot spot at (x, z), if there is one
+function parkedSpot(x, z) {
+  for (const s of stations()) {
+    if (Math.abs(s.x - x) > 200 || Math.abs(s.z - z) > 200) continue;
+    const k = lotOf(s).findIndex((q) => Math.hypot(q.x - x, q.z - z) < 4);
+    if (k >= 0) return { s, k };
+  }
+  return null;
+}
 // Parked cruisers appear while no player can see the lot and go away once everyone is far.
+// A spot stays empty while any car stands on it: a cruiser a player took and left there (kept now that shared cars
+// stay in the world) got a fresh cruiser spawned right on top of it, two of the same car in one place.
+const carOnSpot = (q) => ctx.vehicles().some((v) => !v.exploded && Math.abs(v.x - q.x) < 5 && Math.abs(v.z - q.z) < 5 && Math.hypot(v.x - q.x, v.z - q.z) < 4.5);
 function stockStations() {
   for (const s of stations()) {
     const near = Math.min(...P.map((o) => Math.hypot(o.x - s.x, o.z - s.z)));
-    if (near > 650) { for (const u of [...cops.values()]) if (u.parked === s) remove(u.id); s.gone = null; continue; }
+    if (near > 650) { for (const u of [...cops.values()]) if (u.parked === s || (u.parked === true && Math.hypot(u.v.x - s.x, u.v.z - s.z) < 200)) remove(u.id); s.gone = null; continue; }
     if (near > 450) continue;
     lotOf(s).forEach((q, k) => {
       // (a cruiser that just took the call may still be pulling out of this spot)
       // (a cruiser a player broke into leaves its spot empty until everyone has left the area: s.gone)
-      if (s.gone?.has(k) || cops.size >= MAX_UNITS || [...cops.values()].some((u) => (u.parked === s && u.slot === k) || (u.kind < 2 && Math.hypot(u.v.x - q.x, u.v.z - q.z) < 6)) || !unseen(q.x, q.z, 150)) return;
+      if (s.gone?.has(k) || cops.size >= MAX_UNITS || [...cops.values()].some((u) => (u.parked === s && u.slot === k) || (u.kind < 2 && Math.hypot(u.v.x - q.x, u.v.z - q.z) < 6)) || carOnSpot(q) || !unseen(q.x, q.z, 150)) return;
       const u = spawnCar('c' + nextId++, q.x, q.z, q.h, 0, null); u.parked = s; u.slot = k;
     });
   }
@@ -641,13 +653,19 @@ export function applyRemote(obj) {
     let u = cops.get(id);
     if (!u) {
       if (cops.size >= HARD_CAP + 12 || made++ > 60) continue; // a runaway host (an old version): don't build hundreds
-      if (kind < 2) u = spawnCar(id, a[0], a[1], a[2], kind, a[10]);
+      // (a patrol car out of the host's shared traffic that just took the call: our mirror of it becomes the unit,
+      // instead of a second cruiser on the same spot while the mirror drives on for a moment)
+      if (kind < 2) u = spawnCar(id, a[0], a[1], a[2], kind, a[10], kind === 0 && id[0] === 'c' && !a[14] ? ctx.claimPatrol?.(a[0], a[1]) || null : null);
       else if (kind === 2) u = spawnOfficer(id, a[0], a[1], a[2], a[10], '');
       else if (kind === 4) u = spawnSpike(id, a[0], a[1], a[2], a[10]);
       else u = spawnHeli(id, a[0], a[12], a[1], a[10]);
       u.seq = a[4];
     }
-    u.target = a[10]; u.parked = !!a[14];
+    u.target = a[10];
+    // parked at a station: which one and which spot, so that if we take over hosting these are the station's own
+    // cruisers (cleared when everyone leaves, sent out on a call, broken into); a plain true never matched a station
+    if (!a[14]) u.parked = null;
+    else if (!u.parked || u.parked === true) { const q = parkedSpot(a[0], a[1]); u.parked = q ? q.s : true; if (q) u.slot = q.k; }
     if (kind < 2) {
       const v = u.v;
       v.tgt = { x: a[0], z: a[1], h: a[2], y: a[12] };
@@ -784,7 +802,7 @@ export function takeParked(x, z, r) {
   for (const u of cops.values()) {
     if (!u.parked || u.kind !== 0 || isDown(u) || u.id[0] === 's' || Math.hypot(u.v.x - x, u.v.z - z) > r) continue;
     cops.delete(u.id); fx.stopFire(u.fire);
-    (u.parked.gone ||= new Set()).add(u.slot); // no fresh cruiser on its spot while players are about
+    if (u.parked !== true) (u.parked.gone ||= new Set()).add(u.slot); // no fresh cruiser on its spot while players are about
     return u.v;
   }
   return null;

@@ -1136,7 +1136,7 @@ function refreshOnline() {
 setInterval(refreshOnline, 1000);
 // Snapshots are applied once per frame, newest only: a hidden or frozen tab (no frames) otherwise works through its
 // whole backlog in one go when you come back. cops/{host}: only our group's host.
-let pendingCops = null;
+let pendingCops = null, copsEmptyAt = 0;
 const pendingVeh = new Map();
 net.handlers.cops = (all) => { pendingCops = all; };
 net.handlers.vehicle = (id, rec) => { if (rec) { rec.seen = net.now(); pendingVeh.set(id, rec); } };
@@ -1150,7 +1150,16 @@ net.handlers.cellsOff = () => { fastSt.cell = null; fastSt.last = null; for (con
 const farVeh = new Map(), NET_NEAR = 650, NET_FAR = 900;
 let netCullT = 0;
 function applyNetSnapshots(dt) {
-  if (pendingCops) { const all = pendingCops; pendingCops = null; if (!isHost) police.applyRemote(Object.values(all)[0] || {}); } // (only the host we watch: watchCops)
+  // (only the host we watch: watchCops). A record that suddenly goes empty is held for a moment: that's usually the
+  // host closing the game (its record goes with it), and whoever takes over carries on with the units we have. Before
+  // 2026-12-07 every unit vanished at once and the new host sent a whole fresh set.
+  if (pendingCops) {
+    const all = pendingCops; pendingCops = null;
+    const rec = Object.values(all)[0] || {};
+    if (!isHost) { if (Object.keys(rec).length || !police.cops.size) { copsEmptyAt = 0; police.applyRemote(rec); } else copsEmptyAt ||= performance.now(); }
+  }
+  if (isHost) copsEmptyAt = 0;
+  else if (copsEmptyAt && performance.now() - copsEmptyAt > 3000) { copsEmptyAt = 0; police.applyRemote({}); }
   const cx = camera.position.x, cz = camera.position.z;
   if (pendingVeh.size) {
     for (const [id, rec] of pendingVeh) {
@@ -2469,7 +2478,9 @@ function collideAround(v, sliding) {
       const pb = o.pending; o.pending = null;
       if (o.patrol && !sliding) {
         copBump(Math.max(2.1, i0), o.x, o.z); // any touch on a patrol car counts as a tap
-        if (isHost && wanted.stars > 0) { // it takes the call on the spot: now a police unit that chases you
+        // (only our own traffic: a mirror of someone else's patrol car stays theirs, or they keep sending it and it
+        // comes back next to the new unit)
+        if (isHost && wanted.stars > 0 && !o.amb) { // it takes the call on the spot: now a police unit that chases you
           const u = adoptPatrol(o); if (pb) applyBump(o, pb);
           const hit = v.hit; if (!best || hit.imp > best.imp) best = hit;
           crashFx(v, hit); damageZone(o, hit.cp[0], hit.cp[1], hit.imp);
@@ -2513,7 +2524,25 @@ function collideAround(v, sliding) {
   return best ? best.imp : 0;
 }
 
-function adoptPatrol(v) { const i = vehicles.indexOf(v); if (i >= 0) vehicles.splice(i, 1); vehById.delete(v.id); return police.adoptCar(v, net.uid); }
+// (a car that had a shared record (shot at, say: cj.bulletHit writes one) loses it: it's a police unit now, drawn from
+// the cop snapshot, and the record left behind came back as a second cruiser on the other screens and after a reload)
+function adoptPatrol(v) {
+  const i = vehicles.indexOf(v); if (i >= 0) vehicles.splice(i, 1); vehById.delete(v.id);
+  if (v.fst?.cell) dropVehFast(v.fst.cell, v.id);
+  v.fst = null;
+  if (v.lastWrite || v.fullAt || v.netRec) { removeVehicle(v.id); pendingVeh.delete(v.id); farVeh.delete(v.id); }
+  return police.adoptCar(v, net.uid);
+}
+// A cruiser the host just made out of its traffic (adoptPatrol) arrives in the cop snapshot: our mirror of that patrol
+// car (ambnet.js) becomes the unit, so there aren't two of it on the same spot.
+function claimPatrol(x, z) {
+  let best = null, bd = 4;
+  for (const v of vehicles) { if (!v.patrol || !v.amb || v.mode !== 'traffic' || v === me.veh) continue; const d = Math.hypot(v.x - x, v.z - z); if (d < bd) { bd = d; best = v; } }
+  if (!best) return null;
+  const i = vehicles.indexOf(best); if (i >= 0) vehicles.splice(i, 1); vehById.delete(best.id);
+  best.amb = null; best.patrol = false; best.fst = null; amb.released(best.id);
+  return best;
+}
 // Traffic: local to each player (see traffic.js). Cars stop for anyone in front of them unless that
 // person is wanted or just attacked someone, and pull over for police chasing a suspect.
 const allCars = [];
@@ -3779,6 +3808,7 @@ initLandmarks(scene, {
   horn: (x, z) => fx.soundHorn(0, x, z),
 });
 police.initPolice(scene, {
+  claimPatrol,
   extraViewers: () => patrolViewers(amb.patrolMirrors()),
   now: () => net.now(),
   vehicles: () => vehicles,
