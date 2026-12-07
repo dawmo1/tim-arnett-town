@@ -121,6 +121,50 @@ export default {
     // Steve's Nursery (garden centre), N Stewart St at the 2100th Ave corner
     { file: 'ew-steves-nursery', x: 34466.3, z: 7574.6, y: 6.05, load: 700, clear: [[34469.9, 7565.9, 1.0, 1.0], [34462.8, 7583.2, 1.0, 1.0]] },
     // --- end district ---
+    // --- district: Downtown ---
+    // Geneseo downtown, non-house buildings (docs/geneseo-downtown.md); built by assets/src/regions/geneseo/downtown.py from
+    // downtown-spec.mjs (real OSM / Microsoft footprints). Exterior shells, no interiors; collision is generated from the models.
+    // Storefront, 1xx N State; Storefront, 205 N State; JW's Shooting Parlor; Leamen's Bar & Grill; Geneseo Donut Shop; Raelyn's Pub & Eatery; Tim's Barber Shop
+    { file: 'dt-n-state-w', x: 35132.6, z: 7630.8, y: 11.4, load: 757, clear: [[35134.3, 7672.1, 0.5, 0.5], [35135.2, 7633.7, 0.5, 0.5], [35138.0, 7619.4, 0.5, 0.5], [35135.6, 7609.6, 0.5, 0.5], [35132.4, 7597.3, 0.5, 0.5], [35130.7, 7588.6, 0.5, 0.5], [35139.1, 7577.8, 0.5, 0.5]] },
+    // Barney's Korner Bar & Grill; Sam's La Roma Pizza House; Storefront, 1xx E Exchange St; Commercial building, 1xx E Exchange St; Industrial building by the tracks; Industrial building by the tracks; Storefront, 218 N State; Central Bank Pavilion
+    { file: 'dt-n-state-e', x: 35215.4, z: 7652.7, y: 12, load: 768, clear: [[35178.2, 7640.5, 0.5, 0.5], [35196.0, 7644.2, 0.5, 0.5], [35208.7, 7647.8, 0.5, 0.5], [35239.1, 7656.4, 0.5, 0.5], [35201.1, 7696.3, 0.5, 0.5], [35239.1, 7704.9, 0.5, 0.5], [35179.6, 7605.0, 0.5, 0.5]] },
+    // Kingswood
+    { file: 'dt-kingswood', x: 35181.9, z: 7563.7, y: 11.9, load: 714, clear: [[35181.9, 7563.7, 0.5, 0.5]] },
+    // Three-storey block, 1st St corner; Storefront, 1xx N State; Storefront, 1xx N State; Storefront, 1xx N State; Hair salon, 1xx N State; Music school, 1xx N State; Geneseo Communications
+    { file: 'dt-n-state-100e', x: 35208.6, z: 7752.7, y: 10.8, load: 742, clear: [[35178.1, 7774.5, 0.5, 0.5], [35178.1, 7767.8, 0.5, 0.5], [35178.0, 7761.1, 0.5, 0.5], [35178.2, 7751.5, 0.5, 0.5], [35178.2, 7742.4, 0.5, 0.5], [35178.2, 7736.0, 0.5, 0.5], [35215.6, 7752.9, 0.5, 0.5]] },
+    // Sweet Marie's; Carl's Barber Shop and The Local Motive; Apartments behind E 1st St
+    { file: 'dt-e-1st', x: 35249.3, z: 7855.5, y: 10.8, load: 759, clear: [[35240.5, 7809.4, 0.5, 0.5], [35252.9, 7803.9, 0.5, 0.5], [35254.4, 7904.7, 0.5, 0.5]] },
+    // Geneseo City Hall; Geneseo Police Department; Geneseo Fire Department
+    { file: 'dt-civic', x: 35265, z: 7910.8, y: 11.1, load: 778, clear: [[35272.4, 7842.4, 0.5, 0.5], [35281.8, 7874.0, 0.5, 0.5], [35268.4, 7961.6, 0.5, 0.5]] },
+    // Wells Fargo; Geneseo Post Office; Office building, 1xx S Center St; Geneseo Vision Center; Sunrise Cafe; Commercial building, 1xx S Center St; Commercial garage building, 1xx S Center St; Trackside Liquor
+    { file: 'dt-w-1st', x: 35053.4, z: 7771.6, y: 9.9, load: 822, clear: [[35073.1, 7756.1, 0.5, 0.5], [35067.7, 7808.0, 0.5, 0.5], [35103.8, 7816.2, 0.5, 0.5], [35082.2, 7847.1, 0.5, 0.5], [35023.5, 7830.8, 0.5, 0.5], [35022.7, 7864.8, 0.5, 0.5], [35015.7, 7883.6, 0.5, 0.5], [35082.3, 7659.0, 0.5, 0.5]] },
+    // Geneseo Historical Museum; Stees Brothers Carriage House; Stone & Palmgren; VFW Post; Daniels Family Dentistry; Fehlman Dental Practice; Hair salon, W 2nd St
+    { file: 'dt-s-state-w', x: 35098.3, z: 7988.4, y: 13.5, load: 750, clear: [[35121.7, 7955.1, 0.5, 0.5], [35068.8, 7980.9, 0.5, 0.5], [35121.0, 7981.0, 0.5, 0.5], [35134.5, 8032.3, 0.5, 0.5], [35069.4, 8004.5, 0.5, 0.5], [35070.5, 7947.0, 0.5, 0.5], [35057.6, 7947.0, 0.5, 0.5]] },
+    // Storefront, 2nd St corner; Storefront, 2xx S State; Office, 2xx S State; Commercial building; Central Schoolhouse Inn
+    { file: 'dt-s-state-e', x: 35209.6, z: 7987.9, y: 13.8, load: 750, clear: [[35186.2, 7942.3, 0.5, 0.5], [35189.1, 7962.9, 0.5, 0.5], [35186.4, 7988.1, 0.5, 0.5], [35193.0, 8017.9, 0.5, 0.5], [35234.3, 8031.1, 0.5, 0.5]] },
+    // First Presbyterian Church
+    { file: 'dt-presbyterian', x: 35279.4, z: 8039, y: 13.6, load: 716, clear: [[35279.9, 8038.0, 0.5, 0.5]] },
+    // Concordia Lutheran Church
+    { file: 'dt-concordia', x: 35352, z: 8108.5, y: 13.6, load: 722, clear: [[35357.1, 8108.1, 0.5, 0.5]] },
+    // First Lutheran Church
+    { file: 'dt-first-lutheran', x: 35214.4, z: 8412.3, y: 15.8, load: 729, clear: [[35218.0, 8411.8, 0.5, 0.5]] },
+    // Shell gas station; Shell gas station; Commercial garage, E Main St; Two-storey commercial block, E Main St; Doctors' office, E Main St; Storefront, 1xx E Main St
+    { file: 'dt-main-oakwood', x: 35233, z: 8338.6, y: 16, load: 759, clear: [[35279.4, 8341.1, 0.5, 0.5], [35288.6, 8336.5, 0.5, 0.5], [35249.0, 8297.6, 0.5, 0.5], [35224.8, 8338.6, 0.5, 0.5], [35196.3, 8333.1, 0.5, 0.5], [35184.4, 8387.2, 0.5, 0.5]] },
+    // Atkinson Hall; Office, W Main St
+    { file: 'dt-w-main', x: 35121.6, z: 8396.8, y: 16.1, load: 719, clear: [[35110.3, 8397.1, 0.5, 0.5], [35134.3, 8395.5, 0.5, 0.5]] },
+    // City Park picnic shelter; City Park restroom pavilion; City Park amphitheatre roof
+    { file: 'dt-park', x: 35060.3, z: 8264.7, y: 16.4, load: 732, clear: [[35033.8, 8264.6, 0.5, 0.5], [35082.2, 8271.0, 0.5, 0.5], [35082.1, 8260.6, 0.5, 0.5]] },
+    // Manufacturing plant, W Main St
+    { file: 'dt-w-main-plant', x: 34668.3, z: 8445.5, y: 7.6, load: 755, clear: [[34664.3, 8450.3, 0.5, 0.5]] },
+    // Union Federal Savings & Loan
+    { file: 'dt-union-federal', x: 34749.4, z: 8410.3, y: 10, load: 711, clear: [[34750.9, 8411.1, 0.5, 0.5]] },
+    // Apartment building, W Pearl St
+    { file: 'dt-apartments-w', x: 34965.1, z: 8190.2, y: 15.8, load: 718, clear: [[34965.1, 8190.2, 0.5, 0.5]] },
+    // Commercial building, N Center St; Warehouse by the tracks, W Exchange St
+    { file: 'dt-w-exchange', x: 34992.1, z: 7594.5, y: 8, load: 750, clear: [[35023.4, 7559.0, 0.5, 0.5], [34970.5, 7628.2, 0.5, 0.5]] },
+    // Wirth Plumbing Heating Cooling; Commercial building, N Oakwood Ave at the tracks; Commercial building, E Exchange St; Commercial building, N Sommers Ave
+    { file: 'dt-e-exchange', x: 35304.4, z: 7634.4, y: 12.6, load: 774, clear: [[35279.1, 7657.1, 0.5, 0.5], [35327.0, 7670.7, 0.5, 0.5], [35362.7, 7639.1, 0.5, 0.5], [35249.2, 7591.9, 0.5, 0.5]] },
+    // --- end district ---
     // add-region-model: new entries go above this line
     // --- district: North side ---
     // assets/src/regions/geneseo/north.py, docs/geneseo-north.md: basic exteriors on the real footprints (not enterable);
