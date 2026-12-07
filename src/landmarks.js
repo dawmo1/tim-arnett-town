@@ -17,6 +17,7 @@ import { addHall, removeHall } from './interiors.js';
 import { ROOMS } from './landmark-rooms.js';
 import { onRegion } from './regions/index.js';
 import { meshBoxesJob } from './modelcollide.js';
+import { floorsJob, addFloors, removeFloors } from './modelfloors.js';
 
 let scene, ctx;
 const night = [];  // [material, max emissive] lit at night
@@ -286,10 +287,10 @@ function placeModel(L, g) {
 // near level and the rooms), whatever the LOD, the 45 m room hiding or the shadows show.
 const genJobs = [];
 function meshSolid(L, root) {
-  removeBoxes('lmg-' + uidOf(L));
+  removeBoxes('lmg-' + uidOf(L)); removeFloors('lmg-' + uidOf(L));
   if (L.noGen) return;
   const file = L.path || L.file;
-  if (L.gen && L.genFile === file) { addBoxes('lmg-' + uidOf(L), L.gen); return; }
+  if (L.gen && L.genFile === file) { addBoxes('lmg-' + uidOf(L), L.gen); addFloors('lmg-' + uidOf(L), L.floors); return; }
   root.updateMatrixWorld(true);
   const meshes = [];
   root.traverse((o) => { if (o.isMesh && o.geometry?.attributes.position) { for (let p = o; p && p !== root; p = p.parent) if (/_lod1$/.test(p.name)) return; meshes.push(o); } });
@@ -312,6 +313,8 @@ function meshSolid(L, root) {
       for (let k = 1; k <= n; k++) { const q = pointOnEdge(e, (e.len * k) / n); roads.push([p.x, p.z, p.y, q.x, q.z, q.y, e.width / 2 - 0.2]); p = q; }
     }
     job.it = meshBoxesJob(meshes, { x: L.x, z: L.z, h: L.h || 0, y: L.y, halls, roads, from: L.drive || 0, pitch: L.pitch || 0 });
+    // floors, stairs, porches and ceilings (modelfloors.js) for the region houses and blocks you walk on or into
+    job.fit = !L.drive && (L.house || L.own) ? floorsJob(meshes) : null;
     if (!L.roads && roads.length && L.solid?.length) { L.roads = roads; solidify(L); } // (hand-made piers trimmed to the roads)
   });
 }
@@ -320,8 +323,13 @@ function runGenJobs(ms) {
   while (genJobs.length && performance.now() - t0 < ms) {
     const j = genJobs.find((q) => q.it || !q.L.obj) || null; if (!j) return; // (the rest wait for their road chunks)
     if (!j.L.obj || (j.L.path || j.L.file) !== j.file) { genJobs.splice(genJobs.indexOf(j), 1); continue; } // unloaded or swapped meanwhile
-    const r = j.it.next();
-    if (r.done) { genJobs.splice(genJobs.indexOf(j), 1); j.L.gen = r.value; j.L.genFile = j.file; addBoxes('lmg-' + uidOf(j.L), r.value); }
+    if (!j.boxed) {
+      const r = j.it.next();
+      if (r.done) { j.boxed = r.value; addBoxes('lmg-' + uidOf(j.L), r.value); }
+      continue;
+    }
+    const r = j.fit ? j.fit.next() : { done: true, value: null };
+    if (r.done) { genJobs.splice(genJobs.indexOf(j), 1); Object.assign(j.L, { gen: j.boxed, genFile: j.file, floors: r.value }); addFloors('lmg-' + uidOf(j.L), r.value); }
   }
 }
 // A region house's walk-in floors (tools/add-region-model.mjs: house {name, floors: [{x, z, w, d, up, ramp?}]}): one hall per
@@ -340,7 +348,7 @@ export function setModelState(id, state) {
   const ruined = state === 'destroyed'; if (!!L.ruined === ruined) return true;
   L.ruined = ruined;
   L.path = L.path.replace(/[^/]+\.glb$/, `${ruined ? L.ruin : L.file}.glb`);
-  if (L.obj) { scene.remove(L.obj); L.obj = null; L.int = null; L.onUnload?.(); removeBoxes('lmg-' + uidOf(L)); }
+  if (L.obj) { scene.remove(L.obj); L.obj = null; L.int = null; L.onUnload?.(); removeBoxes('lmg-' + uidOf(L)); removeFloors('lmg-' + uidOf(L)); }
   for (const R of L.rooms || []) removeHall(R);
   L.rooms = null; L.halls = ruined ? null : L.hallsIntact;
   L.solidIntact ??= L.solid;
@@ -364,7 +372,7 @@ function updateModels(dt, focus) {
       L.loading = true;
       loadLazy(file).then((g) => { L.loading = false; if (g && !L.obj && file === (L.path || `landmarks/${L.file}.glb`)) placeModel(L, g); });
     } else if (d > load + DROP - LOAD && L.obj) {
-      scene.remove(L.obj); L.obj = null; L.onUnload?.(); removeBoxes('lmg-' + uidOf(L));
+      scene.remove(L.obj); L.obj = null; L.onUnload?.(); removeBoxes('lmg-' + uidOf(L)); removeFloors('lmg-' + uidOf(L));
       for (const R of L.rooms || []) removeHall(R);
       L.rooms = null;
       // bridge modules share one file: free it when the last copy goes

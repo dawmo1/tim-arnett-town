@@ -16,6 +16,7 @@ import { initEmergency, updateEmergency, reportDown } from './emergency.js';
 import { initLandmarks, updateLandmarks, doors, closedCrossings, trainCars, bargeList, landmarkMats } from './landmarks.js';
 import { updateSoundscape } from './soundscape.js';
 import * as interior from './interiors.js';
+import { standHeight, camReach, camCap } from './modelfloors.js';
 import { initVenues, useVenue, updateVenues, seatNear } from './venues.js';
 import { initEvents, updateEvents, eventBlips, toggleJob } from './events.js';
 import { say, line } from './npc.js';
@@ -2697,7 +2698,7 @@ function footUpdate(dt, fwd, side) {
   me.y += me.vy * dt;
   if (land) {
     me.swim = false;
-    const gh = interior.room ? interior.room.y : W.surfaceHeight(me.x, me.z, me.y); // roofs count when you're on them
+    const gh = standHeight(me.x, me.z, me.y, interior.room ? interior.room.y : W.surfaceHeight(me.x, me.z, me.y), me.climb ??= {}, Math.hypot(me.x - ox, me.z - oz)); // roofs count when you're on them; a model's floors, stairs and porches (modelfloors.js)
     if (me.y <= gh + 0.05 && me.vy <= 0) { me.y = gh; me.vy = 0; me.grounded = true; } else me.grounded = false;
     if (me.grounded && keys.has('Space') && !me.move) { if (!tryClimb()) { me.vy = 6.5 * adm.jump; me.grounded = false; me.crouch = false; } }
   } else {
@@ -2746,7 +2747,7 @@ function coverStep(dt, fwd, side) {
   me.x = r.x; me.z = r.z;
   const aimPose = !!r.aimOut;
   me.h += angDiff(me.h, aimPose ? camYaw : r.h) * Math.min(1, dt * 14);
-  const gh = interior.room ? interior.room.y : W.surfaceHeight(me.x, me.z, me.y);
+  const gh = standHeight(me.x, me.z, me.y, interior.room ? interior.room.y : W.surfaceHeight(me.x, me.z, me.y), me.climb ??= {}, 0.05);
   me.y = gh; me.vy = 0; me.grounded = true;
   me.moveSpeed = r.speed;
   me.recoil = Math.max(0, (me.recoil || 0) - dt * 8);
@@ -3369,18 +3370,23 @@ function updateCamera(dt) {
   }
   const dist = me.veh ? (me.veh.T.heli ? 16 : me.veh.T.plane ? 9 + me.veh.T.len + Math.min(6, spd * 0.06) : 4.6 + me.veh.T.len + Math.min(4, spd * 0.09)) : me.dead ? 5 + deathSpin * 4 : 4.2 - 1.9 * ab;
   const cp = Math.cos(camPitch), dx = Math.sin(camYaw) * cp, dy = -Math.sin(camPitch), dz = Math.cos(camYaw) * cp;
-  const sh = me.veh ? 0 : 0.55 + 0.3 * ab, ax = tx - Math.cos(camYaw) * sh, az = tz + Math.sin(camYaw) * sh;
+  let sh = me.veh ? 0 : 0.55 + 0.3 * ab;
+  if (sh) sh = Math.max(0, Math.min(sh, W.rayBuildings(tx, ty, tz, -Math.cos(camYaw), 0, Math.sin(camYaw), sh + 0.35) - 0.35)); // (the shoulder never past a wall at your side)
+  const ax = tx - Math.cos(camYaw) * sh, az = tz + Math.sin(camYaw) * sh;
   let back = W.rayBuildings(ax, ty, az, -dx, -dy, -dz, dist);
+  if (!me.veh) back = Math.min(back, camReach(ax, ty, az, -dx, -dy, -dz, Math.min(dist, back - 0.3)) + 0.3); // a model's floors, ceilings and roofs (modelfloors.js): indoors it stays in the room
   // other cars between you and the camera push it in too (looking out from inside a car is a black box)
   if (me.veh) for (const v of [...vehicles, ...[...police.cops.values()].map((u) => u.v)]) if (v && v !== me.veh && !v.exploded && Math.abs(v.x - ax) < dist + 6 && Math.abs(v.z - az) < dist + 6) back = Math.min(back, vehRay({ x: ax, y: ty, z: az }, { x: -dx, y: -dy, z: -dz }, v));
   // in a car never pull in past your own bumper; snap in fast, ease back out so walls don't make it flicker
-  const minD = me.veh && !me.veh.T.heli ? me.veh.T.len * 0.5 + 1.2 : 0.8;
-  const want = Math.max(minD, Math.min(dist, back - 0.3));
+  // (on foot it may come right in to your shoulder: in a hallway or a small room, rather than behind the wall)
+  const minD = me.veh && !me.veh.T.heli ? me.veh.T.len * 0.5 + 1.2 : me.veh ? 0.8 : 0.35;
+  const want = Math.max(minD, Math.min(dist, back - (me.veh ? 0.3 : 0.4)));
   camDist = camDist === null || want < camDist ? want : camDist + (want - camDist) * Math.min(1, dt * 4);
   const d = camDist;
   const camX = ax - dx * d, camZ = az - dz * d;
   const floorY = interior.room ? interior.room.y + 0.35 : W.isLand(camX, camZ, ty) ? W.groundHeight(camX, camZ, ty) + 0.35 : diving ? W.terrainHeight(camX, camZ) + 0.3 : W.WATER_Y + 0.2;
-  camera.position.set(camX, Math.max(floorY, diving ? Math.min(W.WATER_Y - 0.12, ty - dy * d) : ty - dy * d), camZ); // diving: the camera stays under with you
+  const capY = !me.veh ? camCap(ax, ty, az, camX, camZ) : Infinity; // indoors: under the ceiling (modelfloors.js)
+  camera.position.set(camX, Math.max(floorY, Math.min(capY, diving ? Math.min(W.WATER_Y - 0.12, ty - dy * d) : ty - dy * d)), camZ); // diving: the camera stays under with you
   // recoil kicks the view (not the camera's orbit) up and a little sideways, then springs back
   const lp_ = camPitch - combat.recoilPitch(), ly_ = camYaw + combat.recoilYaw(), lc = Math.cos(lp_);
   camera.lookAt(ax + Math.sin(ly_) * lc * 20, ty - Math.sin(lp_) * 20, az + Math.cos(ly_) * lc * 20);

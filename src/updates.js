@@ -2,6 +2,11 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-07', title: 'Solid floors and a better camera in the Geneseo houses', items: [
+    'You can no longer fall through the floors of the Geneseo houses: every storey, the stairs, porches and decks hold you up, including the upstairs rooms at 121 S Vail St.',
+    'Stairs in the houses take you up and down smoothly, and you no longer pop up onto tables or counters by walking into them.',
+    'Inside a house the camera stays in the room: it no longer looks through the walls, the floor or the ceiling, and it stays under low porch roofs.',
+  ] },
   { date: '2026-12-05', title: 'Runs better on Chromebooks and slower computers', items: [
     'The game runs smoother on Chromebooks and older laptops: less work every frame, fewer hitches when people and cars appear, and a lighter minimap and compass.',
     'Auto graphics (the default) now checks your computer before the game starts and picks Low, Medium or High to suit it, instead of starting everyone on Medium.',

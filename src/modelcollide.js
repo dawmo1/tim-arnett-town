@@ -100,7 +100,7 @@ function columnsToBoxes(cols, h, opt) {
   const ca = Math.cos(h), sa = Math.sin(h), base = opt.y, mh = opt.h || 0;
   const halls = (opt.halls || []).map((H) => {
     const dx = H.x - opt.x, dz = H.z - opt.z, r = (H.rot || 0) - h;
-    return { u: dx * ca - dz * sa, v: dx * sa + dz * ca, c: Math.cos(r), s: Math.sin(r), hw: H.w / 2 + 1, hd: H.d / 2 + 1, y0: H.y - 0.3, y1: (H.y1 ?? H.y) + 2.7 };
+    return { u: dx * ca - dz * sa, v: dx * sa + dz * ca, c: Math.cos(r), s: Math.sin(r), hw: H.w / 2 + (H.ramp ? 0.2 : 1), hd: H.d / 2 + (H.ramp ? 0.2 : 1), y0: H.y - 0.3, y1: (H.y1 ?? H.y) + 2.7 };
   });
   // road pieces by 8 m square (world offsets from the anchor), for the carriageway test below
   const RB = new Map();
