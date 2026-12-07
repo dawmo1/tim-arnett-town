@@ -623,7 +623,8 @@ export function animate(ch, dt, st) {
     } else if (st.shove) { const s1 = Math.sin(clamp01(st.shove) * Math.PI); armsUp(P, 'L', -80 * s1, 0, -10, -60 + 50 * s1); armsUp(P, 'R', -80 * s1, 0, -10, -60 + 50 * s1); set(P, 'spine', 10 * s1); rate = 28; }
     else if (st.aim && st.weapon === 'gun') {
       const rifle = st.rifle;
-      if (rifle) { armsUp(P, 'R', -55 - pitch, 0, -10, -105); armsUp(P, 'L', -80 - pitch, 0, -25, -15); set(P, 'handR', 0, 0, 10); set(P, 'chest', 0, 15); set(P, 'head', -pitch * 0.3, -15); }
+      // (character.js holdLong puts long guns against the shoulder and the hands on them; the head leans to the sights)
+      if (rifle) { armsUp(P, 'R', -55 - pitch, 0, -10, -105); armsUp(P, 'L', -80 - pitch, 0, -25, -15); set(P, 'handR', 0, 0, 10); set(P, 'chest', 0, 15); set(P, 'neck', 0, 0, 6); set(P, 'head', 6 - pitch * 0.3, -12, st.wmodel === 'rpg' ? 14 : 8); }
       else { armsUp(P, 'R', -88 - pitch, 0, 8, -4); armsUp(P, 'L', -72 - pitch, 0, -32, -38); set(P, 'chest', 0, 8); set(P, 'head', -pitch * 0.4, -6); }
       set(P, 'spine', P.spine[0] - pitch * 0.3, P.spine[1] + 6);
       // the upper body leads where the camera looks while the feet catch up (st.aimYaw, radians, + = to the left)

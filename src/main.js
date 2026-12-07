@@ -5,7 +5,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as W from './world.js';
-import { makeCharacter, animateCharacter, placeCharacter, randomLook, nameTag, disposeTag, disposeCharacter, mat, initCharacters, normLook, setProp, muzzleOf, weaponModel } from './character.js';
+import { makeCharacter, animateCharacter, placeCharacter, randomLook, nameTag, disposeTag, disposeCharacter, mat, initCharacters, normLook, setProp, muzzleOf, rearOf, weaponModel } from './character.js';
 import { SKIN as SKIN_TONES, TOPS, BOTTOMS, HAIRS, HATS, CLOTH, HAIRC, SHOES, BEARDS, GLASSES, MASKS } from './people/looks.js';
 import { createAllVehicles, makeParked, makeVehicle, V, TYPES, initFarCars, farCarsBegin, farCarAdd, farCarsEnd, stepVehicle, collideVehicles, pushCharOut, circles, charVehicle, damageZone, applyDamageVisual, repair, applyBump, animateDamage, tipLift } from './vehicles.js';
 import { initTraffic, updateTraffic as tickTraffic, bumpTraffic, scareTraffic, updateSignals, traffic, patrolViewers } from './traffic.js';
@@ -1275,7 +1275,9 @@ net.handlers.event = (e) => {
     case 'pedHit': { const w = amb.pedHitEvent(e); if (w) hurtWalker(w, +e.dmg || 0, +e.dx || 0, +e.dz || 0, { x: w.x, y: (w.y || 0) + (+e.hy || 1.2), z: w.z }, +e.f || 3, false, e.from); break; } // one of ours, hurt on their screen
     case 'boom': explode(e.x, e.y, e.z, String(e.by || 'an explosion'), e.bu, false, clamp(+e.s || 1, 1, 3)); break;
     case 'mg': mil.setRemoteMg(vehById.get(e.id), e.on); break; // a jet's cannon on / off (military.js draws the tracers)
-    case 'nade': if (e.k === 'shell' || e.k === 'missile') { mil.remoteShot(e); break; } spawnNade({ x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: e.k === 'molotov' ? 6 : e.k === 'rocket' ? 4 : 2.4, mine: false, kind: e.k || 'nade' }); break;
+    case 'nade': if (e.k === 'shell' || e.k === 'missile') { mil.remoteShot(e); break; } spawnNade({ x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: e.k === 'molotov' ? 6 : e.k === 'rocket' ? 4 : 2.4, mine: false, kind: e.k || 'nade' });
+      if (e.k === 'rocket') { const l = Math.hypot(e.vx, e.vy, e.vz) || 1, f = { x: e.vx / l, y: e.vy / l, z: e.vz / l }; fx.backBlast({ x: e.x - f.x * 1.2, y: e.y - f.y * 1.2, z: e.z - f.z * 1.2 }, f); }
+      break;
     case 'kill': ui.addFeed(String(e.text || '').slice(0, 80)); if (e.ku === net.uid) report('kill'); break;
     case 'adm': if (net.admins[e.from] === true) onAdminEvent(e); break; // the rules make from = the sender's real uid
     case 'bust': if (e.to === net.uid && wanted.stars > 0) bustMe(); break; // the police host's officer cuffed me
@@ -2292,10 +2294,18 @@ function throwGrenade(kind = 'nade') {
 }
 function fireRocket() {
   me.aimT = 0.8; if (!me.veh) me.h = camYaw;
-  const { d } = aimRay(), p = handPos();
-  const g = { x: p.x + d.x, y: p.y + d.y, z: p.z + d.z, vx: d.x * 55, vy: d.y * 55, vz: d.z * 55, t: 4, mine: true, kind: 'rocket' };
+  const { o, d } = aimRay(), p = handPos();
+  // out of the front of the tube, straight at whatever the crosshair is on (not parallel to the camera's line, which
+  // passes half a metre to the side of the launcher)
+  const hit = raycast(o, d, 300), ht = Math.min(hit.t, 300);
+  const tx = o.x + d.x * ht - p.x, ty = o.y + d.y * ht - p.y, tz = o.z + d.z * ht - p.z, tl = Math.hypot(tx, ty, tz);
+  const f = tl > 2 && (tx * d.x + ty * d.y + tz * d.z) / tl > 0.7 ? { x: tx / tl, y: ty / tl, z: tz / tl } : d;
+  const g = { x: p.x + f.x * 0.2, y: p.y + f.y * 0.2, z: p.z + f.z * 0.2, vx: f.x * 55, vy: f.y * 55, vz: f.z * 55, t: 4, mine: true, kind: 'rocket' };
   spawnNade(g);
   sendEvent('nade', { x: r1(g.x), y: r1(g.y), z: r1(g.z), vx: r1(g.vx), vy: r1(g.vy), vz: r1(g.vz), k: 'rocket' });
+  fx.muzzleFlash(p, f, 2.4);
+  const rear = !me.veh && rearOf(me.ch); // the back-blast out of the back of the tube
+  fx.backBlast(rear || { x: p.x - f.x * 1.1, y: p.y - f.y * 1.1, z: p.z - f.z * 1.1 }, f);
   fx.soundShot('shotgun'); shake = Math.max(shake, 0.25);
   report('gunfire'); panicNear(me.x, me.z, 40); scareTraffic(me.x, me.z, 80);
 }
