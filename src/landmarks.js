@@ -29,7 +29,7 @@ export function initLandmarks(s, c) {
   scene = s; ctx = c;
   initTrain(); initRiver(); initFerry(); initBillboards(); initModels();
   // town modules' models (src/regions/<id>.js, files under assets/models/regions/<id>/): streamed like the ones above
-  onRegion((r) => { for (const L of r.models) { if (L.house) L.halls = L.hallsIntact = roomHalls(L); MODELS.push(L); if (!L.ground) solidify(L); } });
+  onRegion((r) => { for (const st of r.stores || []) if (st.room) walkIns.push(st.room); for (const L of r.models) { if (L.house) L.halls = L.hallsIntact = roomHalls(L); MODELS.push(L); if (!L.ground) solidify(L); } });
   W.onStream('built', (t) => tryBuild(t));
   for (const rec of W.builtTiles.values()) tryBuild(rec.t);
 }
@@ -284,6 +284,31 @@ function doorGaps(L, solid) {
   }
   return out;
 }
+// A 1:1 town's walk-in shop inside a region model (src/regions/<id>.js `stores` with a room; interiors.js builds the room
+// itself): the shop window at its door (room.door along the front, room.bay its half width) is cut out of whatever model
+// draws it (its glass and the panel under it, up to 2.95 m: the transom stays), and the model makes no collision in the
+// room or round it to head height (meshSolid halls), so the room's own walls and doorway are what you walk into.
+const walkIns = []; // the region stores' rooms
+function cutWalkIns(L, root) {
+  const cuts = walkIns.filter((r) => Math.hypot(r.x - L.x, r.z - L.z) < 400);
+  if (!cuts.length) return;
+  root.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  const inCut = (x, y, z) => cuts.some((r) => {
+    const c = Math.cos(r.rot), s = Math.sin(r.rot), dx = x - r.x, dz = z - r.z, u = dx * c - dz * s, w = dx * s + dz * c;
+    return Math.abs(u - r.door) <= r.bay + 0.08 && Math.abs(w + r.d / 2 + 0.5) <= 0.75 && y >= r.y - 0.15 && y <= r.y + 2.95;
+  });
+  root.traverse((o) => {
+    const g = o.isMesh && o.geometry, idx = g && g.index, pos = g && g.attributes.position; if (!idx || !pos) return;
+    let n = 0;
+    for (let t = 0; t < idx.count; t += 3) {
+      let all = true;
+      for (let k = 0; k < 3 && all; k++) { v.fromBufferAttribute(pos, idx.getX(t + k)).applyMatrix4(o.matrixWorld); all = inCut(v.x, v.y, v.z); }
+      if (all) { const a = idx.getX(t); idx.setX(t + 1, a); idx.setX(t + 2, a); n++; }
+    }
+    if (n) idx.needsUpdate = true;
+  });
+}
 function solidify(L) {
   if (!L.solid) return;
   removeBoxes('lm-' + uidOf(L));
@@ -329,7 +354,7 @@ function placeModel(L, g) {
   L.int = lod0 && lod0.children.find((o) => o.name.endsWith('_int')); // (hidden from a distance: updateModels)
   if (L.int && L.own) { L.int.visible = false; L.int.traverse((m) => { m.receiveShadow = true; }); }
   L.rooms = L.halls?.map((h) => addHall({ ...h, y: L.y + (h.up ?? 0.02) }));
-  openDoors(L, root);
+  openDoors(L, root); cutWalkIns(L, root);
   meshSolid(L, root);
   L.onLoad?.(root);
 }
@@ -355,6 +380,7 @@ function meshSolid(L, root) {
     // (a house with its door leaves known keeps its drawn walls solid in its rooms: modelcollide.js)
     for (const h of M.halls) halls.push({ ...h, rot: h.rot || 0, y: y + (h.up ?? 0.02), y1: y + (h.up ?? 0.02) + (h.ramp ? h.ramp[4] - h.ramp[3] : 0), walls: !!M.doors && !M.ruined });
   }
+  for (const r of walkIns) if (Math.hypot(r.x - L.x, r.z - L.z) < 400) halls.push({ x: r.x, z: r.z, w: r.w, d: r.d, rot: r.rot, y: r.y, y1: r.y + 0.6 }); // (a walk-in shop's room, its floor up to 0.6 m over the model's base: cutWalkIns)
   // the streets through and round it (their own road chunks first): a model never walls off a carriageway at road level
   let R = 0; const v = new THREE.Vector3();
   for (const m of meshes) { m.geometry.computeBoundingSphere?.(); const bs = m.geometry.boundingSphere; if (bs) { v.copy(bs.center).applyMatrix4(m.matrixWorld); R = Math.max(R, Math.hypot(v.x - L.x, v.z - L.z) + bs.radius * m.matrixWorld.getMaxScaleOnAxis()); } }
@@ -869,4 +895,4 @@ export function bargeList() { return barges.filter((b) => b.x !== undefined).map
 // The Channel Cat's position (for collisions / boarding later).
 export const channelCat = () => (ferry.g ? { x: ferry.x, z: ferry.z, h: ferry.h, T: { len: 14, wid: 4.6, hgt: 3.5, mass: 120 }, vx: 0, vz: 0, w: 0, y: WATER_Y } : null);
 // For tools/scan-models.mjs (the headless collision probe): the model list and the functions that place and solidify them.
-export const scanHooks = { MODELS, solidify, placeModel, BRIDGES, buildBridge, runGenJobs, genJobs };
+export const scanHooks = { MODELS, solidify, placeModel, BRIDGES, buildBridge, runGenJobs, genJobs, walkIns };

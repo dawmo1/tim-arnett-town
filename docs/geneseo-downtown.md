@@ -2,7 +2,8 @@
 
 The non-house buildings of downtown Geneseo, IL (map box x 34600-35700, z 7500-8500): State St from Park St to Main St,
 Exchange St, 1st and 2nd St, Center St, Oakwood Ave, City Park and the W Main St plant. They are exterior shells only,
-kept basic (Dain: "dont make them super heavy detailed just basic"), and are not enterable. There are 72 buildings in 20 files.
+kept basic (Dain: "dont make them super heavy detailed just basic"), and are not enterable, except the walk-in shops and bars
+(the three N State St bars: docs/geneseo-plan.md, *Walk-in bars*). There are 72 buildings in 20 files.
 
 ## How it's built
 

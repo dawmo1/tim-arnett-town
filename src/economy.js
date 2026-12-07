@@ -42,6 +42,7 @@ export function checkCountGoals() { for (const g of GOALS) if (g.max && g.get() 
 // kind: 'rob' (walk in, aim a gun at the clerk to empty the till), 'guns', 'meds', 'body', 'clothes', 'casino', 'bar' (venues.js),
 // 'mart' (a real gas station or corner store's counter: snacks, drinks, basic rounds; no robbing)
 // counter: true = a real business in a 1:1 town (regions REAL_ONLY): no walk-in building, a ring at its real front door
+// inside: a 1:1 town's walk-in room inside its real building (the region entry's room; see insideStore)
 export const stores = [];
 // kinds that are a real building you walk into (built by interiors.js): [width, depth] in m
 export const WALK_IN = { rob: [14, 11], guns: [16, 11], clothes: [18, 13], bar: [16, 12] };
@@ -105,7 +106,7 @@ const lotTiles = (L) => { const out = []; for (let tx = Math.floor((L.x - 230) /
 // small (under 2.5x the lot): a big block or mall next to a store stays, the store moves along the street instead
 async function fits(s, tileB) {
   const L = lotOf(s), big = 2.5 * 4 * L.hw * L.hd;
-  if (onRoad(s) || [...stores.filter((o) => o.w).map(lotOf), ...lots.extra].some((o) => overlaps(L, o))) return false;
+  if (onRoad(s) || [...stores.filter((o) => o.w && !o.inside).map(lotOf), ...lots.extra].some((o) => overlaps(L, o))) return false;
   for (const [tx, tz] of lotTiles(L)) for (const rec of await tileB(tx, tz)) if (lotHits(L, rec[0], tx * TILE, tz * TILE) && polyArea(rec[0]) > big) return false;
   return true;
 }
@@ -153,6 +154,7 @@ async function planStores(tileB, area) {
   if (REAL_ONLY.some((b) => b[0] < area.x1 && b[2] > area.x0 && b[1] < area.z1 && b[3] > area.z0)) {
     for (const r of await loadRegionsNear((area.x0 + area.x1) / 2, (area.z0 + area.z1) / 2, (area.x1 - area.x0) / 2)) for (const s of r?.stores || []) {
       if (!inA(s)) continue;
+      if (s.room) { stores.push(insideStore(s)); continue; } // a walk-in room inside the real building
       const f = s.door ? { x: s.door[0], z: s.door[1], face: 0 } : frontOf(s.x, s.z); // door: the ring's exact spot (a shop set back from the street)
       if (f) stores.push({ name: s.name, kind: s.kind, ...f, counter: true, cooldown: 0, progress: 0 });
     }
@@ -164,8 +166,14 @@ async function planStores(tileB, area) {
   if (scene) markStores(added);
   return added;
 }
+// A 1:1 town's walk-in store (a region `stores` entry with a room): the room stands inside the real building, which is a
+// region model (landmarks.js cuts the doorway into it), so it has no lot of its own. x, z: the sidewalk just outside the door.
+function insideStore(s) {
+  const r = s.room, cs = Math.cos(r.rot), sn = Math.sin(r.rot), fz = -r.d / 2 - 2; // (local z of the sidewalk spot)
+  return { name: s.name, kind: s.kind, food: s.food, x: r.x + r.door * cs + fz * sn, z: r.z - r.door * sn + fz * cs, face: r.rot, cx: r.x, cz: r.z, w: r.w, d: r.d, inside: r, cooldown: 0, progress: 0 };
+}
 // city/data.js awaits this for each chunk before building tiles near it, and drops any OSM building on these lots
-lots.plan = async (tileB, area) => (await planStores(tileB, area)).filter((s) => s.w).map(lotOf);
+lots.plan = async (tileB, area) => (await planStores(tileB, area)).filter((s) => s.w && !s.inside).map(lotOf);
 function markStores(list) {
   // a soft glowing ring on the sidewalk for the walk-up counters (pharmacy, body shop); walk-in stores are buildings (interiors.js)
   const ringGeo = new THREE.RingGeometry(0.7, 0.9, 28).rotateX(-Math.PI / 2);

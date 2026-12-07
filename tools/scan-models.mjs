@@ -39,7 +39,7 @@ const quiet = console.warn; console.warn = () => {}; // (region modules' notes a
 const scene = new THREE.Scene(); (await import(ROOT + 'src/interiors.js')).initInteriors(scene);
 LM.initLandmarks(scene, { addHeli() {}, addBoat() {}, onCasino: () => null, horn() {} });
 await loadRegionsNear(12000, 0, 1e6);
-const { MODELS, solidify, placeModel, BRIDGES, buildBridge, runGenJobs = () => {}, genJobs = [] } = LM.scanHooks; // (the last two: not in older code, for a before/after run)
+const { MODELS, solidify, placeModel, BRIDGES, buildBridge, runGenJobs = () => {}, genJobs = [], walkIns = [] } = LM.scanHooks; // (the last three: not in older code, for a before/after run)
 for (const B of BRIDGES) { await ensureRoads(...B.box); buildBridge(B); }
 console.warn = quiet;
 
@@ -125,7 +125,9 @@ async function fetchBox(x0, z0, x1, z1) {
   for (let tz = Math.floor(z0 / 200); tz <= Math.floor(z1 / 200); tz++) for (let tx = Math.floor(x0 / 200); tx <= Math.floor(x1 / 200); tx++) if (D.tileSet.has(`${tx}_${tz}`)) out.push(fetchTile(tx, tz).catch(() => null));
   await Promise.all(out);
 }
-const allHalls = () => MODELS.flatMap((L) => (L.rooms || []).map((R) => R));
+// the walk-in shops inside region models (landmarks.js walkIns: the room and its walls are built by interiors.js in the game,
+// so here the whole room reads as the doorway's room)
+const allHalls = () => [...MODELS.flatMap((L) => (L.rooms || []).map((R) => R)), ...walkIns.map((r) => ({ x: r.x, z: r.z, w: r.w, d: r.d, y: r.y, cs: Math.cos(r.rot), sn: Math.sin(r.rot) }))];
 function inHall(x, y, z) {
   for (const R of allHalls()) {
     const dx = x - R.x, dz = z - R.z;

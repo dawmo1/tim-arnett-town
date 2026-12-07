@@ -48,14 +48,22 @@ export default {
   ],
   // The game's shops at real Geneseo businesses (Geneseo is a 1:1 town, regions/index.js REAL_ONLY: no Arnett Arms,
   // Tim's Threads, made-up bars or corner stores here). x, z = the business's OSM point; economy.js puts a counter ring
-  // on the sidewalk at its front door (nothing to walk into; the building stays the real one). National chains carry
+  // on the sidewalk at its front door, or, for a store with a `room`, a walk-in room inside the real building (the model
+  // stays; its shop window at the door becomes the doorway: landmarks.js cutWalkIns, interiors.js). National chains carry
   // the game's parody names (city/names.js PARODY). Sources: docs/geneseo-plan.md.
   stores: [
     { kind: 'guns', name: "JW's Shooting Parlor", x: 35138, z: 7619 }, // 207 N State St: gun shop, indoor range, gunsmith (FFL)
     { kind: 'clothes', name: 'Four Seasons', x: 35169, z: 7840 }, // 110 S State St: women's clothing
-    { kind: 'bar', name: "Raelyn's Pub & Eatery", x: 35132, z: 7588 }, // 217 N State St
-    { kind: 'bar', name: "Leamen's Bar & Grill", x: 35136, z: 7610 }, // 209 N State St
-    { kind: 'bar', name: "Barney's Korner", x: 35179, z: 7642, door: [35167.1, 7639.4] }, // 206 N State St (OSM 707269009; door on State)
+    // The three bars are walk-in rooms inside their own buildings in the dt-n-state-w / dt-n-state-e models. room: the bar
+    // room (x, z centre, w along the front, d deep, rot as interiors.js: local -z is the front), y = the building's floor,
+    // door = where along the front the doorway is (local x), bay = half the width of the shop window it replaces
+    // (that window's glass is cut out of the model: landmarks.js walkIns). food: the grill menu on top of the drinks.
+    { kind: 'bar', name: "Raelyn's Pub & Eatery", x: 35132, z: 7588, food: 'grill', // 217 N State St (OSM 707267569; door in the setback front)
+      room: { x: 35127.95, z: 7588.09, w: 9.96, d: 20.68, rot: -1.6092, y: 11.9, door: -3.11, bay: 1.85 } },
+    { kind: 'bar', name: "Leamen's Bar & Grill", x: 35136, z: 7610, food: 'grill', // 209 N State St (OSM 707268538)
+      room: { x: 35135.5, z: 7609.65, w: 5.95, d: 21.9, rot: -1.5862, y: 12, door: -1.52, bay: 1.19 } },
+    { kind: 'bar', name: "Barney's Korner", x: 35179, z: 7642, food: 'grill', // 206 N State St (OSM 707269009; door on State)
+      room: { x: 35177, z: 7639.28, w: 18.9, d: 15.7, rot: 1.597, y: 12, door: 0.15, bay: 1.51 } },
     { kind: 'mart', name: 'Hometown Express', x: 36189, z: 7845, door: [36188.7, 7853.6] }, // 106 S Chicago St (Amoco; OSM 707480708)
     { kind: 'mart', name: "Cassie's", x: 35037, z: 10080 }, // Casey's, 100 Bestor Dr
     { kind: 'mart', name: "Cassie's", x: 34899, z: 6540 }, // Casey's, 837 N College Ave (IL 82)

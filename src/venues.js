@@ -30,9 +30,10 @@ const DRINKS = [
   ['Beer', 'Domestic, on tap', 5, 0.15], ['Whiskey', 'Neat. The cheap stuff', 12, 0.35], ['Tequila shot', 'Salt, lime, regret', 7, 0.25],
   ['Cocktail', 'Something blue with an umbrella in it', 14, 0.2], ['Mississippi Mud Bomb', 'The house special. Nobody knows what is in it', 18, 0.5],
 ];
-function drinkMenu(R) {
+function drinkMenu(R, me) {
   const items = DRINKS.map(([label, sub, price, add]) => ({ label, sub, price, buy: () => { drink(add); fx.play('clink', 0.35, { bus: 'ui' }); fx.play('gulp', 0.3, { bus: 'ui', t0: 0.7 }); } }));
   const regs = regulars.get(R.store);
+  if (R.store.food && me) items.push(...menuItems(R.store.food, me)); // a bar & grill's kitchen (a region store's food)
   if (regs) items.push({ label: 'A round for the bar', sub: 'Everyone loves you. For a minute', price: 40, ok: () => regs.some((w) => !w.dead), buy: () => { drink(0.15); for (const w of regs) say(w, pick(CHEERS), 2.5); } });
   return items;
 }
@@ -53,6 +54,7 @@ const MENUS = {
   airport: [['Turkey sandwich', 'Twelve dollars because airport', 12, 35], ['Bottled water', 'Seven dollars because airport', 7, 5], ['Beer', 'Pre-flight nerves', 9, 0, 0.15], ['Bloody Mary', "It's 5 o'clock somewhere", 11, 5, 0.25]],
   dinner: [['Dinner buffet', "Pork loin, chicken, the works. Bootleggers' choice", 35, 100], ['Dessert', 'Chocolate cake from the show menu', 8, 20], ['Cocktail', 'The show special', 10, 0, 0.2], ['Coffee', '', 3, 5]],
   cafe: [['Coffee', 'From the student-run cafe', 3, 5], ['Bagel', '', 3, 15], ['Energy drink', 'Finals week fuel', 4, 5]],
+  grill: [['Cheeseburger basket', 'With fries and a pickle spear', 11, 45], ['Pork tenderloin', 'Twice the size of the bun, as the law requires', 10, 45], ['Wings', 'A dozen, hot', 12, 35], ['Cheese curds', 'Fried, squeaky', 7, 20]],
 };
 function menuItems(key, me) {
   return (MENUS[key] || MENUS.concessions).map(([label, sub, price, hp = 0, booze = 0]) => ({
@@ -73,7 +75,7 @@ export function useVenue(me) {
   else if (best.act === 'clothes') hooks.openShop(best.title, hooks.clothingItems ? hooks.clothingItems() : []);
   else if (best.act !== 'drinks') play(best.act, R);
   else if (R.kind === 'bar' && (R.store.alarmed || R.store.cooldown > 0)) ui.flashPrompt("The bartender won't serve you");
-  else hooks.openShop(R.kind === 'casino' ? (R.hall ? 'Lone Wolf Bar' : 'Belle Bar') : R.store.name, drinkMenu(R));
+  else hooks.openShop(R.kind === 'casino' ? (R.hall ? 'Lone Wolf Bar' : 'Belle Bar') : R.store.name, drinkMenu(R, me));
   return true;
 }
 
@@ -126,6 +128,11 @@ export function updateVenues(dt, me) {
   for (const s of stores) {
     if (s.kind !== 'bar') continue;
     const regs = regulars.get(s), d = Math.hypot(s.cx - px, s.cz - pz);
+    if (!regs && s.room && d < 25 && regulars.size >= MAX_BARS) { // bars door to door (Geneseo's N State St): the one you walk up to gets the regulars
+      let far = null, fd = d;
+      for (const o of regulars.keys()) { const od = Math.hypot(o.cx - px, o.cz - pz); if (od > fd && o.room !== interior.room) { fd = od; far = o; } }
+      if (far) { for (const w of regulars.get(far)) dropScripted(w); regulars.delete(far); }
+    }
     if (!regs && s.room && d < 45 && regulars.size < MAX_BARS) regulars.set(s, fill(s.room));
     else if (regs && (d > 90 || !s.room)) { for (const w of regs) dropScripted(w); regulars.delete(s); }
   }

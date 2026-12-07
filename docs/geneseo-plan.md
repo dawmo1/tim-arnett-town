@@ -18,7 +18,7 @@ everything the game makes up there. Other towns are unchanged.
 |---|---|
 | **Arnett Arms** (gun store) and **Tim's Threads** (clothes): a walk-in fictional building near the town centre, knocking down the real building(s) on its lot (`economy.js`, every town over 1,500 people) | Skipped in Geneseo. Re-homed (see the table below) at **JW's Shooting Parlor** and **Four Seasons** |
 | **Robbable gas stations / corner stores**: up to 2 per 2 km chunk, made-up names (`ROB_NAMES`, e.g. "Geneseo Gas & Grub"), each a fictional walk-in building on a new lot | Skipped. Every real gas station / corner store / liquor store gets a counter ring at its real door under its real (or chain-parody) name: snacks, drinks, basic rounds. **No robbing in Geneseo** (robbing needs a walk-in room with a clerk, which would be a fictional building) |
-| **Bars**: the 3 real OSM bars got parody names (`BAR_NAMES`) and a fictional walk-in bar building | Real names, counter ring at the real door with the drinks menu (`venues.js` `barMenu`). No pool / darts / regulars there (those need the walk-in room) |
+| **Bars**: the 3 real OSM bars got parody names (`BAR_NAMES`) and a fictional walk-in bar building | Real names. Since 2026-12-07 (Dain: "just the stores") each is a walk-in bar inside its own building in the downtown model: see *Walk-in bars* below |
 | Unnamed storefronts: a made-up lit sign from `SIGN_NAMES` ("Tim's Diner", "Arnett Hardware", ...) | No sign unless the building has a real (OSM / region) name |
 | Strip pads with no name: a random parody fast-food sign (`STRIP_FOOD`) | No sign |
 | Unnamed big boxes: a random parody big-box name (`BIGBOX`) | No sign (the vestibule and cart corrals stay) |
@@ -59,6 +59,25 @@ Ed Morse Ford, Turpin Motors ...).
 365 US Hwy 6 E by GasBuddy/Oilmonster, not checked against the point); whether Four Seasons still trades (2026 listings
 say yes); real billboard content. Katsch Boutique (113 N State, clothing) is a second option for the clothes counter.
 Corner stores and bars could get walk-in rooms later if Dain names them (then their real building is modelled with a room).
+
+### Walk-in bars (2026-12-07)
+
+Raelyn's Pub & Eatery (217 N State), Leamen's Bar & Grill (209 N State) and Barney's Korner (206 N State) are walk-in
+rooms inside their real buildings (`dt-n-state-w`, `dt-n-state-e`), with everything the bars elsewhere have: the counter
+and drinks menu (plus a grill menu, `venues.js` MENUS.grill), stools, booths (a drink rail in narrow Leamen's), regulars,
+pool, darts, passing out, and the hold-up (a real aim at the bartender). How it works:
+
+- `src/regions/geneseo.js` `stores`: each bar has a `room` {x, z, w, d, rot, y, door, bay}: the rectangle inside the
+  footprint (inset 0.2 m from the walls, 0.5 m behind the shop front), the model's base height, and where along the front
+  the doorway is (the centre of one storefront bay of `downtown.py`'s `storefront`, bay = half its glass width).
+- `economy.js` `insideStore`: a walk-in store with no lot of its own (no ring, nothing knocked down).
+- `landmarks.js` `cutWalkIns`: that bay's glass and the panel under it are cut out of whatever model draws them, and the
+  model makes no collision in the room (+1 m) to head height (a hall in `meshSolid`).
+- `interiors.js`: the room's floor goes on top of the map's ground in there; the walls' inner faces, a ceiling at the
+  transom (3.9 m), a glazed doorway with side lights in the cut bay, then `fitBar` lays the bar out for the room's size.
+- Rooms: Leamen's 5.95 x 21.9 m (door in the north bay of its 2), Raelyn's 9.96 x 20.7 m (door in the setback front on
+  the patio side; its narrow State St front part is not part of the room), Barney's 18.9 x 15.7 m (middle bay of 5 on
+  State; the angled back wedge is not part of the room). Real interior layouts are not known; these are typical.
 
 ## 2. Building counts (built tile data, `data/tiles`, inside the region bounds)
 

@@ -2,6 +2,12 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-07', title: 'Geneseo stores you can walk into', items: [
+    "Raelyn's Pub & Eatery, Leamen's Bar & Grill and Barney's Korner on North State Street are real bars you can walk into again, inside their own downtown buildings.",
+    'Each has a bar counter with drinks and a grill menu (burgers, pork tenderloins, wings, cheese curds), stools and booths to sit in, regulars to drink with or fight, and a pool table and dartboard.',
+    'Drink too much and you wake up on the sidewalk outside.',
+    'Point a gun at the bartender to empty the till, like the bars in the other towns. The police come running.',
+  ] },
   { date: '2026-12-07', title: 'Geneseo, built 1:1', items: [
     'All of Geneseo has been rebuilt to match the real town: downtown, the north and south sides, the I-80 strip and the east and west edges, about 160 real buildings in all.',
     'Schools, churches, Hammond-Henry Hospital, City Hall, the police and fire stations, the library, the museum, the water tower, the old depot, Richmond Hill Park and the parks now look like the real ones and stand where they really are.',

@@ -95,13 +95,33 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   const cb = (lx, lz, ux, uz, hu, hv, h) => boxes.push(makeBox(wx(lx, lz), wz(lx, lz), ux * cs + uz * sn, -ux * sn + uz * cs, hu, hv, y - 1, h));
   const wall = (cx, cz, ux, uz, len) => cb(cx, cz, ux, uz, 0.4, len / 2, 6);
   // shell: floor, ceiling, four walls (the door is on the -z wall)
+  // inside: a room inside a real building (a 1:1 town's region model, economy.js insideStore): no facade of its own, just the
+  // walls' inner faces, a ceiling under the shop front's transom and a glazed doorway in the shop window cut out of the model
+  const ins = store.inside, CH = ins ? 3.9 : 4.2;
   if (!bare) {
   const floorCol = kind === 'bar' ? 0x3b2619 : kind === 'guns' ? 0x5d5348 : 0x9c958a;
-  box(g, floorCol, w, 0.2, d, 0, -0.1, 0, kind === 'casino' ? shared().carpet : null); box(g, kind === 'casino' ? 0x2a0f18 : kind === 'bar' ? 0x22170f : 0xb9b8b2, w, 0.2, d, 0, 4.2, 0);
+  box(g, floorCol, w, 0.2, d, 0, -0.1 + (ins ? 0.02 : 0), 0, kind === 'casino' ? shared().carpet : null); box(g, kind === 'casino' ? 0x2a0f18 : kind === 'bar' ? 0x22170f : 0xb9b8b2, w, 0.2, d, 0, CH, 0);
   const wallCol = kind === 'casino' ? 0x3b1222 : kind === 'bar' ? 0x5a3626 : kind === 'guns' ? 0x7a6f63 : kind === 'clothes' ? 0xc9b8cc : 0xc7c1b4;
-  box(g, wallCol, w, 4.2, 0.3, 0, 2.1, d / 2); box(g, wallCol, 0.3, 4.2, d, w / 2, 2.1, 0); box(g, wallCol, 0.3, 4.2, d, -w / 2, 2.1, 0);
-  wall(0, d / 2 + 0.4, 0, -1, w); wall(w / 2 + 0.4, 0, -1, 0, d); wall(-w / 2 - 0.4, 0, 1, 0, d);
-  if (under) {
+  box(g, wallCol, w, CH, 0.3, 0, CH / 2, d / 2); box(g, wallCol, 0.3, CH, d, w / 2, CH / 2, 0); box(g, wallCol, 0.3, CH, d, -w / 2, CH / 2, 0);
+  if (!ins) { wall(0, d / 2 + 0.4, 0, -1, w); wall(w / 2 + 0.4, 0, -1, 0, d); wall(-w / 2 - 0.4, 0, 1, 0, d); }
+  else { // thinner, round the corners, 0.2 m past the building's walls (a party wall's neighbour may be a walk-in shop too)
+    cb(0, d / 2 + 0.2, 0, 1, 0.2, w / 2 + 0.4, 6); cb(w / 2 + 0.2, -0.225, 1, 0, 0.2, d / 2 + 0.425, 6); cb(-w / 2 - 0.2, -0.225, 1, 0, 0.2, d / 2 + 0.425, 6);
+  }
+  if (ins) {
+    // the front: wall either side of the old shop window, which becomes a doorway between two glass side lights
+    const dx = ins.door, bay = ins.bay, a = dx - bay, b = dx + bay, frame = 0x2b2622, fz = -d / 2 - 0.1;
+    for (const [u0, u1] of [[-w / 2, a], [b, w / 2]]) if (u1 - u0 > 0.05) { box(g, wallCol, u1 - u0, CH, 0.3, (u0 + u1) / 2, CH / 2, -d / 2 + 0.15); cb((u0 + u1) / 2, -d / 2 - 0.15, 0, 1, 0.3, (u1 - u0) / 2, 6); }
+    box(g, wallCol, b - a, CH - 2.9, 0.3, dx, (CH + 2.9) / 2, -d / 2 + 0.15); // over the doorway and lights (the model's transom shows outside)
+    for (const side of [-1, 1]) {
+      const l0 = dx + side * 0.62, l1 = dx + side * bay, lc = (l0 + l1) / 2, lw = Math.abs(l1 - l0);
+      if (lw > 0.1) { box(g, frame, lw, 0.5, 0.12, lc, 0.25, fz); box(g, 0, lw, 2.4, 0.05, lc, 1.7, fz, GLASS); cb(lc, fz, 0, 1, 0.12, lw / 2, 6); }
+      box(g, frame, 0.1, 2.9, 0.16, l0, 1.45, fz); box(g, frame, 0.1, 2.9, 0.16, l1 - side * 0.05, 1.45, fz); // door posts, end posts
+    }
+    box(g, frame, 2 * bay, 0.12, 0.16, dx, 2.36, fz); box(g, 0, 1.14, 0.5, 0.05, dx, 2.66, fz, GLASS); // header, the glass over the door
+    const lintel = makeBox(wx(dx, fz), wz(dx, fz), sn, cs, 0.15, 0.7, y + 2.3, 3); lintel.high = true; boxes.push(lintel); // (stops the camera, not your head)
+    box(g, frame, 0.06, 2.3, 1.0, dx - 0.55, 1.15, fz + 0.62); box(g, 0, 0.02, 1.5, 0.7, dx - 0.51, 1.3, fz + 0.62, GLASS); // the door, standing open inside
+    box(g, 0x6b6b6b, 1.3, 0.03, 0.9, dx, 0.03, -d / 2 + 0.55); // door mat
+  } else if (under) {
     box(g, wallCol, w, 4.2, 0.3, 0, 2.1, -d / 2); wall(0, -d / 2 - 0.4, 0, 1, w);
     box(g, 0x37474f, 2, 2.4, 0.1, 0, 1.2, -d / 2 + 0.2); // the door you came in by
     sign(g, 'EXIT', 1, 0.3, 0, 2.7, -d / 2 + 0.2, 0, '#2e7d32', '#ffffff');
@@ -126,7 +146,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   }
   }
   // ceiling lights (bars hang dim pendants, the casino chandeliers)
-  if (kind !== 'bar' && kind !== 'casino') for (let i = -1; i <= 1; i++) box(g, 0, w * 0.25, 0.08, 0.5, i * w * 0.3, 4.05, 0, basic(0xfffbe8));
+  if (kind !== 'bar' && kind !== 'casino') for (let i = -1; i <= 1; i++) box(g, 0, w * 0.25, 0.08, 0.5, i * w * 0.3, CH - 0.15, 0, basic(0xfffbe8));
   // spots: where E does something (venues.js); seats: where the bar's regulars sit or stand (venues.js spawns them)
   const spots = [], seats = [], spot = (lx, lz, r, act) => spots.push({ x: wx(lx, lz), z: wz(lx, lz), r, act }), seat = (lx, lz, h, pose) => seats.push({ x: wx(lx, lz), z: wz(lx, lz), h: rot + h, pose });
   let spin = null;
@@ -164,6 +184,9 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     box(g, 0xb0bec5, 1.4, 2.4, 0.05, w / 2 - 0.3, 1.3, 1, MIRROR); // mirror
     sign(g, store.name.toUpperCase(), 7, 0.9, 0, 3.4, d / 2 - 0.2, Math.PI, '#ad1457', '#ffffff');
     person(randomLook(), -w / 2 + 4.5, -d / 2 + 5, 1, 'browse');
+  } else if (kind === 'bar' && ins) {
+    const f = fitBar(g, store, w, d, ins, CH, cb, spot, seat, person);
+    clerk = f.clerk; counter = { x: wx(f.cx, f.cz), z: wz(f.cx, f.cz) };
   } else if (kind === 'bar') {
     const sh = shared(), W2 = w / 2, D2 = d / 2, bx = W2 - 2.6;
     // the bar: a long counter down the right side, bottles on the back bar, the bartender between them
@@ -279,7 +302,81 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   }
   const owner = `shop_${Math.round(x)}_${Math.round(y)}_${Math.round(z)}`;
   addBoxes(owner, boxes);
-  return { kind, store, group: g, owner, x, y, z, w, d, cs, sn, clerk, people, counter, spots, seats, spin, under, exit: under ? { x: wx(0, -d / 2 + 1.4), z: wz(0, -d / 2 + 1.4) } : null };
+  return { kind, store, group: g, owner, x, y, z, w, d, cs, sn, clerk, people, counter, spots, seats, spin, under, exit: under ? { x: wx(0, -d / 2 + 1.4), z: wz(0, -d / 2 + 1.4) } : null, ly: ins ? CH - 0.4 : undefined };
+}
+// A bar fitted to a real building's room (from a 6 m wide shotgun bar to a wide corner tavern), the doorway at local x
+// ins.door on the -z wall: the counter and back bar down the right (+x) wall from just inside the door, the bartender and
+// stools; booths down the left wall where there's an aisle beside them (else a drink rail with standing room); the pool
+// table, dartboard, jukebox and restrooms at the back (in a shallow room the pool table stands in the middle and two
+// tables fill the front). The same spots and seats as the other bars (venues.js). Returns the bartender and where you
+// stand to order (room coordinates).
+function fitBar(g, store, w, d, ins, CH, cb, spot, seat, person) {
+  const sh = shared(), W2 = w / 2, D2 = d / 2, bx = W2 - 2.6, narrow = w < 9, deep = d >= 16;
+  const Lc = Math.max(5, Math.min(8, d * 0.42)), z0 = -D2 + 2.6, zc = z0 + Lc / 2, zEnd = z0 + Lc;
+  const lamp = (lx, lz) => box(g, 0, 0.3, 0.25, 0.3, lx, CH - 0.45, lz, basic(0xffb060)); // a pendant
+  // the counter, its top, the brass foot rail, beer taps; the back bar and its bottles; the bartender
+  box(g, 0, 0.8, 1.05, Lc, bx, 0.52, zc, sh.wood); box(g, 0x1c110b, 1.1, 0.08, Lc + 0.2, bx, 1.08, zc); box(g, 0, 0.06, 0.06, Lc, bx - 0.5, 0.25, zc, sh.gold);
+  for (let i = 0; i < 3; i++) box(g, 0, 0.08, 0.45, 0.08, bx + 0.1, 1.33, zc - 1.6 + i * 0.25, sh.chrome);
+  cb(bx, zc, 1, 0, 0.55, Lc / 2 + 0.1, 2.1);
+  box(g, 0x2a1a12, 0.5, 2.6, Lc, W2 - 0.3, 1.3, zc); cb(W2 - 0.3, zc, 1, 0, 0.3, Lc / 2, 3);
+  const bottles = [], nb = Math.floor((Lc - 0.4) / 0.49);
+  for (let k = 0; k < 3; k++) { box(g, 0x5d4037, 0.55, 0.05, Lc, W2 - 0.35, 1.15 + k * 0.55, zc); for (let i = 0; i < nb; i++) bottles.push([W2 - 0.6, 1.33 + k * 0.55, zc - (nb - 1) * 0.245 + i * 0.49, 0, [0x2e7d32, 0x8d5524, 0xd7ccc8, 0x1565c0, 0xb71c1c, 0xffb300][(i * 7 + k) % 6]]); }
+  inst(g, sh.bottle, sh.glow, bottles);
+  sign(g, store.name.toUpperCase(), Math.min(5, Lc - 1), 0.75, W2 - 0.17, CH - 0.55, zc, -Math.PI / 2, '#14110f', '#ffb74d');
+  const clerk = person([0xc68642, 0x212121, 0x263238, 0x1b1b1b, 8 | 64], W2 - 1.4, zc, -Math.PI / 2, 'stand');
+  spot(bx - 1, zc, 1.7, 'drinks');
+  const stoolZ = [-0.42, -0.27, 0.27, 0.42].map((k) => zc + k * Lc);
+  inst(g, sh.seat, sh.red, stoolZ.map((z) => [bx - 0.85, 0.76, z])); inst(g, sh.pole, sh.chrome, stoolZ.map((z) => [bx - 0.85, 0.36, z]));
+  for (const z of stoolZ) seat(bx - 1.2, z, Math.PI / 2, 'coffee');
+  for (let i = 0; i < Math.round(Lc / 3); i++) lamp(bx - 0.4, zc - Lc / 2 + 1.5 + i * 3);
+  // a booth against the left wall: a table between two red benches, centred at z
+  const booth = (zb) => {
+    box(g, 0x4a2a1c, 1.0, 0.06, 0.9, -W2 + 1.3, 0.75, zb); box(g, 0x222222, 0.12, 0.72, 0.12, -W2 + 1.3, 0.37, zb);
+    for (const sd of [-1, 1]) { box(g, 0, 1.8, 0.45, 0.6, -W2 + 1.0, 0.22, zb + sd * 1.0, sh.red); box(g, 0, 1.8, 1.2, 0.15, -W2 + 1.0, 0.75, zb + sd * 1.35, sh.red); }
+    cb(-W2 + 1.1, zb, 1, 0, 1.0, 1.45, 1.4);
+    seat(-W2 + 1.2, zb - 1.0, 0, 'sit'); seat(-W2 + 1.2, zb + 1.0, Math.PI, 'sit');
+    lamp(-W2 + 1.3, zb);
+  };
+  const px = narrow ? 0.6 : deep ? 0 : -1, pz = deep ? D2 - 5.8 : Math.min(D2 - 5.2, 1.5), dartX = narrow ? -W2 + 1.3 : -W2 + 3;
+  // the left wall: booths beside the counter when an aisle is left, else a drink rail; in a narrow room booths behind it
+  if (!narrow) for (let zb = z0 + 1.45; zb + 1.45 < (deep ? pz - 2.2 : D2 - 3.1); zb += 3) booth(zb);
+  else {
+    box(g, 0x3e2418, 0.3, 0.06, Lc, -W2 + 0.15, 1.1, zc, sh.wood); box(g, 0, 0.04, 0.04, Lc, -W2 + 0.3, 0.25, zc, sh.gold); // drink rail, foot rail
+    for (const k of [-0.3, 0, 0.3]) seat(-W2 + 0.7, zc + k * Lc, -Math.PI / 2, 'chat');
+    for (let zb = zEnd + 1.6; zb + 1.45 < D2 - 3.2; zb += 3) booth(zb);
+  }
+  if (!deep) for (const tx of [-W2 + 5, -W2 + 8.5]) if (tx + 1.6 < bx - 2) { // two tables with chairs in the front of a wide, shallow room
+    const tz = z0 + 0.8;
+    box(g, 0x4a2a1c, 0.9, 0.05, 0.9, tx, 0.76, tz); box(g, 0x222222, 0.1, 0.74, 0.1, tx, 0.37, tz); cb(tx, tz, 1, 0, 0.45, 0.45, 0.8);
+    for (const sd of [-1, 1]) { box(g, 0x5d4037, 0.45, 0.06, 0.45, tx + sd * 0.8, 0.46, tz); box(g, 0x5d4037, 0.06, 0.5, 0.45, tx + sd * 1.02, 0.72, tz); seat(tx + sd * 0.8, tz, sd < 0 ? Math.PI / 2 : -Math.PI / 2, 'sit'); }
+    lamp(tx, tz);
+  }
+  // the pool table under its lamp
+  box(g, 0, 1.45, 0.16, 2.6, px, 0.76, pz, sh.wood); box(g, 0, 1.2, 0.04, 2.3, px, 0.85, pz, sh.felt);
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(g, 0, 0.14, 0.7, 0.14, px + a * 0.6, 0.35, pz + b * 1.15, sh.wood);
+  inst(g, sh.ball, sh.glow, [0xffffff, 0xffd600, 0x1565c0, 0xc62828, 0x6a1b9a, 0xff6d00, 0x2e7d32, 0x111111].map((c, i) => [px - 0.3 + (i % 3) * 0.2, 0.92, pz - 0.6 + Math.floor(i / 3) * 0.45 + (i ? 0.5 : -0.3), 0, c]));
+  box(g, 0x2e5d32, 1.1, 0.15, 0.4, px, CH - 1, pz); box(g, 0, 1.0, 0.03, 0.34, px, CH - 1.08, pz, basic(0xffcf80)); box(g, 0, 0.02, 0.9, 0.02, px, CH - 0.48, pz, sh.chrome);
+  cb(px, pz, 1, 0, 0.75, 1.3, 1);
+  spot(px, pz, 2.2, 'pool');
+  seat(px + (narrow ? -1.5 : 1.7), pz + 1.9, -2.4, 'chat'); if (!narrow) seat(px - 1.6, pz - 2.1, 0.6, 'chat');
+  // the dartboard on the back wall and the throw line on the floor
+  const dart = new THREE.Mesh(sh.disc, sh.board); dart.scale.setScalar(0.24); dart.position.set(dartX, 1.73, D2 - 0.19); dart.rotation.y = Math.PI; g.add(dart);
+  box(g, 0x1c110b, 0.75, 0.75, 0.06, dartX, 1.73, D2 - 0.12); box(g, 0, 0.8, 0.01, 0.05, dartX, 0.01, D2 - 2.37, basic(0xeeeeee));
+  spot(dartX, D2 - 2.6, 1.5, 'darts');
+  seat(dartX + 1.4, D2 - 1.2, Math.PI + 0.6, 'chat');
+  // the jukebox in the back corner on the bar's side, the restrooms' door between it and the darts
+  box(g, 0x5d2f1a, 0.9, 1.5, 0.6, W2 - 0.9, 0.75, D2 - 0.45); box(g, 0, 0.7, 0.9, 0.02, W2 - 0.9, 0.95, D2 - 0.76, basic(0xff7a2a)); box(g, 0, 0.8, 0.08, 0.03, W2 - 0.9, 1.45, D2 - 0.77, basic(0x40c4ff));
+  cb(W2 - 0.9, D2 - 0.45, 1, 0, 0.5, 0.35, 1.6);
+  const r0 = dartX + 2.2, r1 = W2 - 1.5;
+  if (r1 - r0 > 1.1) { const rx = (r0 + r1) / 2; box(g, 0x3b2a20, 0.95, 2.1, 0.05, rx, 1.05, D2 - 0.17); sign(g, 'RESTROOMS', 1.1, 0.25, rx, 2.35, D2 - 0.17, Math.PI, '#1b1b1b', '#e0e0e0'); }
+  // neon beer signs: back wall, left wall, over the back bar, OPEN in the side light by the door
+  const pickN = NEONS.slice().sort(() => Math.random() - 0.5), ny = Math.min(2.6, CH - 1.2);
+  neon(g, pickN[0][0], pickN[0][1], Math.min(2.4, w * 0.3), narrow ? 0.9 : 0.6, ny, D2 - 0.16, Math.PI);
+  neon(g, pickN[1][0], pickN[1][1], 2.2, -W2 + 0.16, ny, narrow ? D2 - 4.5 : 0.2, Math.PI / 2);
+  neon(g, pickN[2][0], pickN[2][1], Math.min(2.6, Lc - 1.5), W2 - 0.17, ny + 0.4, zc - Lc / 4, -Math.PI / 2);
+  if (ins.bay > 0.9) neon(g, 'OPEN', '#ff2a2a', Math.min(0.9, ins.bay - 0.62), ins.door + (0.62 + ins.bay) / 2, 1.9, -D2 - 0.04, Math.PI);
+  for (const [lx, lz] of [[-W2 / 2, -D2 / 2], [-W2 / 2, D2 / 2], [0, 0]]) lamp(lx, lz);
+  return { clerk, cx: bx - 1, cz: zc };
 }
 function drop(R) {
   removeBoxes(R.owner);
@@ -324,6 +421,12 @@ export function leave() {
 }
 // A storefront on its lot; the floor sits on the highest ground under it, at most a step above the door.
 function storefront(s) {
+  if (s.inside) { // a room inside a real building: its floor over the ground in there (the map's ground runs on under the model), a step up at most
+    const R = s.inside, cs = Math.cos(R.rot), sn = Math.sin(R.rot);
+    let top = R.y;
+    for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { const lx = (i / 4 - 0.5) * (R.w - 0.4), lz = (j / 4 - 0.5) * (R.d - 0.4); top = Math.max(top, W.groundHeight(R.x + lx * cs + lz * sn, R.z - lx * sn + lz * cs) + 0.03); }
+    return buildRoom(s, s.cx, Math.min(top, W.groundHeight(s.x, s.z) + 0.4), s.cz, s.face, false);
+  }
   const fx = Math.sin(s.face), fz = Math.cos(s.face), at = (lx, lz) => W.groundHeight(s.cx + lx * fz + lz * fx, s.cz - lx * fx + lz * fz);
   const g0 = at(0, -s.d / 2), y = Math.min(g0 + 0.45, Math.max(g0, at(0, 0), at(-s.w / 2, s.d / 2), at(s.w / 2, s.d / 2)));
   return buildRoom(s, s.cx, y, s.cz, s.face, false);
