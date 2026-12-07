@@ -48,6 +48,7 @@ export function* meshBoxesJob(meshes, opt) {
       const d = deg90(Math.atan2(nz, nx));
       tri.push(W[a], W[a + 1], W[a + 2], W[b], W[b + 1], W[b + 2], W[c], W[c + 1], W[c + 2], d);
       hist[Math.round(d) % 90] += Math.hypot(nx, nz) / 2;
+      if (t % 30000 === 29997) yield; // (a big mesh: a breather now and then)
     }
     yield;
   }
@@ -73,12 +74,12 @@ export function* meshBoxesJob(meshes, opt) {
     // 3. this frame's triangles cut into columns (u, v in the frame: a wall facing angle phi lines up with heading -phi)
     const h = (-frames[f] * Math.PI) / 180, cols = new Map();
     yield* columnsOf(tri, own, f, h, COL, cols, null);
-    out.push(...columnsToBoxes(cols, h, opt, COL, false));
+    out.push(...(yield* columnsToBoxes(cols, h, opt, COL, false)));
     yield;
     if (!opt.col || !wh.length) continue;
     const fine = new Map();
     yield* columnsOf(tri, own, f, h, opt.col, fine, nearRooms);
-    out.push(...columnsToBoxes(fine, h, opt, opt.col, true));
+    out.push(...(yield* columnsToBoxes(fine, h, opt, opt.col, true)));
     yield;
   }
   return out;
@@ -111,7 +112,7 @@ function* columnsOf(tri, own, f, h, C, cols, keep) {
 }
 // 4. per column: merge the height ranges, cut out the bridge deck band and the walk-in rooms' doorway level, keep the ones
 // that matter; then merge columns into boxes (strips along u with the same heights, then strips of the same span along v)
-function columnsToBoxes(cols, h, opt, C, fine) {
+function* columnsToBoxes(cols, h, opt, C, fine) { // (a generator too: a big model has tens of thousands of columns)
   const ca = Math.cos(h), sa = Math.sin(h), base = opt.y, mh = opt.h || 0;
   const halls = (opt.halls || []).map((H) => {
     const dx = H.x - opt.x, dz = H.z - opt.z, r = (H.rot || 0) - h;
@@ -125,7 +126,9 @@ function columnsToBoxes(cols, h, opt, C, fine) {
   }
   const cut = (runs, lo, hi) => { const o = []; for (const [a, b] of runs) { if (b <= lo || a >= hi) o.push([a, b]); else { if (a < lo) o.push([a, lo]); if (b > hi) o.push([hi, b]); } } return o; };
   const runsOf = new Map();
+  let work = 0;
   for (const [key, c] of cols) {
+    if (++work > 1500) { work = 0; yield; }
     const i = Math.floor(key / 65536) - 32768, j = (key % 65536) - 32768, cu = (i + 0.5) * C, cv = (j + 0.5) * C;
     const iv = []; for (let k = 0; k < c.length; k += 2) iv.push([c[k], c[k + 1]]);
     iv.sort((a, b) => a[0] - b[0]);

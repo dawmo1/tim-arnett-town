@@ -2,6 +2,12 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-07', title: 'Fixes', items: [
+    'Flying the fighter jet, a plane or a helicopter, the town now loads well ahead of you along your flight path, about three times as far out as before, so streets and buildings no longer pop in right under your nose.',
+    'High up, the town below loads in a lighter version (the same streets and buildings, without the small details you can\'t see from up there), and no parked cars, traffic or people are made under you. Come back down and the full detail returns.',
+    'Fewer stutters while flying fast: big landmarks like the bridges and towers no longer freeze the game for a moment when they load in, and traffic lights no longer rebuild every time the map loads a new piece.',
+    'Driving fast, the streets ahead of you load first.',
+  ] },
   { date: '2026-12-07', title: 'Cops, combat, aircraft and house fixes', items: [
     'In the fighter jet, N now fires a missile (right click still works too).',
     'In a plane, helicopter, the fighter jet or a boat, the GPS line on the minimap and the map now goes straight to your waypoint instead of following the roads. On foot or in a car it follows the streets again.',
