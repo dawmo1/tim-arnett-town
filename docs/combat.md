@@ -27,5 +27,25 @@ Network: the `hit` event gains optional `hy` (hit height above the victim's feet
 and `m: 1` on melee (never blocked by cover). Older clients ignore them; an older shooter's hits are still cover-checked
 and do the old (lower) PvP damage.
 
-Not done: shooting a driver through the windscreen (cars still take the bullets), lag compensation beyond "what the shooter
+Not done: lag compensation beyond "what the shooter
 saw" (the remote is drawn ~0.1 s behind; that's the trusted-client trade-off).
+
+## In a vehicle (2026-12-07)
+
+Dain: "I shouldnt be getting killed this easily when in a tank or in any vehicle". Every police, townsperson and remote
+gunshot went straight to `damageMe` whatever you sat in (police `damagePlayer`, npc `hitPlayer`, the `hit` event), and a
+blast hit the crew at full strength (a rocket beside a tank took 63 HP off its driver). Now (`shotThroughVeh`,
+`blastThroughVeh`, `throughGlass` in `main.js`):
+
+| Seat | Gunfire | Blast |
+| --- | --- | --- |
+| Tank, fighter jet | all into the hull (tank x0.02, jet x0.25 of a car's share); the crew dies when it blows up | none |
+| Car, van, truck, bus | `glassChance` 0.2 (x0.25 bulletproofed) goes through a window at 0.8 damage; the rest is 0.3 x dmg on the car (engine dies, burns, blows up) | x0.35 |
+| Helicopter, plane, convertible | glass 0.35 / 0.45 | x0.6 |
+| Motorbike, scooter, e-bike, boat | as on foot | full |
+
+Blasts on vehicles (`blastVehicle`): helicopters x3, the tank x1.6 (about 6 rockets on the hull, 2-3 shells or
+missiles); a car pushed past -0.8 x its hp blows up at once. A vehicle blowing up kills whoever is inside (all but
+bikes and boats; before, cars only did a blast's 63 HP).
+PvP: our round hitting another player's car in the window band (above 0.55 x its height) goes through at them with
+`glassChance` x 2.5 (a sedan: 1 in 2); sent as a `hit` with `wg: 1`, which the receiver doesn't shield again.

@@ -3,6 +3,12 @@
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
   { date: '2026-12-07', title: 'Fixes', items: [
+    'Sitting in a vehicle protects you again. Police and street gunfire mostly hits the car body now: only the odd round through a window reaches you, so a parked car holds out for a good while, and the real danger is the car catching fire and blowing up.',
+    'The tank and the fighter jet are armoured: bullets just bounce off, and explosions only damage the vehicle. The crew is only killed when the tank or jet is destroyed.',
+    'Explosions next to a car hit the car first and hurt the people inside far less. On a motorbike, scooter, e-bike or boat you are still out in the open.',
+    'Shooting at someone in another player\'s car: rounds that hit the windows can now go through and hit them.',
+  ] },
+  { date: '2026-12-07', title: 'Fixes', items: [
     'Vehicles you spawn or get delivered (cars, planes, the fighter jet, the tank, your personal car) now show up for everyone straight away, not only once you drive them.',
     'Cars other players took and left parked no longer vanish from your screen after you drive away and come back.',
     'A parked fighter jet (or any vehicle) that someone left behind no longer says it is moving too fast to get into.',
