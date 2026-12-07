@@ -1262,7 +1262,9 @@ net.handlers.event = (e) => {
     case 'hit': {
       if (e.to !== net.uid || shotBlocked(e)) break;
       const r = !e.np && remotes.get(e.from), src = e.sx !== undefined ? { x: +e.sx, z: +e.sz, hy: e.hy } : r ? { x: r.x, z: r.z, hy: e.hy } : null;
-      damageMe(+e.dmg || 0, String(e.by || 'someone'), e.by === 'the police' ? 'police' : e.np ? '' : e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null, src);
+      // (in a vehicle, a gunshot mostly hits the vehicle: wg = the shooter already saw it go through a window)
+      const bu = e.by === 'the police' ? 'police' : e.np ? '' : e.from, dm = +e.dmg || 0;
+      damageMe(e.m || e.wg || e.ix !== undefined ? dm : shotThroughVeh(dm, bu), String(e.by || 'someone'), e.by === 'the police' ? 'police' : e.np ? '' : e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null, src);
       break;
     }
     case 'vehHit': if (me.veh && !me.seat && me.veh.id === e.id) damageVehicle(me.veh, +e.dmg || 0, e.imp ? { cp: [e.px, e.pz], imp: e.imp } : null, String(e.from || '')); break;
@@ -1614,6 +1616,12 @@ function boom(x, y, z, by, bu, size = 1) {
   sendEvent('boom', size > 1 ? { x: r1(x), y: r1(y), z: r1(z), by, bu, s: r1(size) } : { x: r1(x), y: r1(y), z: r1(z), by, bu });
 }
 // size: a bigger blast reaches further (radius 7.5 m x sqrt(size)) and looks it (fx.explosion)
+// A blast's share for a vehicle: a helicopter x3 (a rocket brings it down), the tank x1.6 (about six rockets, two or
+// three shells or missiles); a car pushed well past wrecked goes up at once, like a direct hit (its crew too).
+function blastVehicle(v, dmg, by) {
+  damageVehicle(v, dmg * (v.T.heli ? 3 : v.T.tank ? 1.6 : 1), null, by);
+  if (!v.T.mil && !v.T.heli && !v.T.plane && !v.exploded && v.hp <= -v.T.hp * 0.8 && !(v.driver && v.driver !== net.uid)) explodeVehicle(v);
+}
 function explode(x, y, z, by, bu, origin, size = 1) {
   fx.explosion(x, y, z, size);
   const dc = distCam(x, z);
@@ -1621,15 +1629,15 @@ function explode(x, y, z, by, bu, origin, size = 1) {
   shake = Math.max(shake, 1.2 * Math.sqrt(size) * (1 - dc / (60 * Math.sqrt(size))));
   const R = 7.5 * Math.sqrt(size);
   const dm = Math.hypot(me.x - x, me.z - z);
-  if (!me.dead && dm < R) damageMe(140 * (1 - dm / R), by, bu, { x: ((me.x - x) / (dm || 1)) * 14, y: 8, z: ((me.z - z) / (dm || 1)) * 14 });
-  if (me.veh && !me.seat) { const dv = Math.hypot(me.veh.x - x, me.veh.y + 1 - y, me.veh.z - z); if (dv < R) damageVehicle(me.veh, 150 * (1 - dv / R) * (me.veh.T.heli ? 3 : 1), null, bu || ''); }
+  if (!me.dead && dm < R) damageMe(140 * (1 - dm / R) * blastThroughVeh(), by, bu, { x: ((me.x - x) / (dm || 1)) * 14, y: 8, z: ((me.z - z) / (dm || 1)) * 14 });
+  if (me.veh && !me.seat) { const dv = Math.hypot(me.veh.x - x, me.veh.y + 1 - y, me.veh.z - z); if (dv < R) blastVehicle(me.veh, 150 * (1 - dv / R), bu || ''); }
   scare(x, z, 45, 'explosion'); startle(x, z, 60); scareTraffic(x, z, 90); blastProps(x, y, z, R + 1.5);
   if (origin) {
     for (const w of walkers) { if (w.dead) continue; const d = Math.hypot(w.x - x, w.z - z); if (d < R) hurtWalker(w, 200, (w.x - x) / (d || 1), (w.z - z) / (d || 1), null, 16 * (1 - d / R) + 6); }
     for (const v of vehicles) {
       if (v === me.veh || v.exploded || (v.driver && v.driver !== net.uid)) continue;
       const d = Math.hypot(v.x - x, v.y + 1 - y, v.z - z); // (a helicopter overhead is out of reach of a blast on the street)
-      if (d < R) damageVehicle(v, 150 * (1 - d / R) * (v.T.heli ? 3 : 1)); // a rocket brings a helicopter down
+      if (d < R) blastVehicle(v, 150 * (1 - d / R)); // a rocket brings a helicopter down
     }
     if ([...police.cops.values()].some((u) => copDist(u, x, y, z) < R)) report('hitcop', x, z);
     // a police helicopter caught in our blast: the host takes the damage (from the boom event), we take the credit
@@ -1716,6 +1724,49 @@ function regenHealth(dt) {
   const on = playing && !me.dead && !me.ch.rag && sinceHurt > REGEN.delay && me.hp < REGEN.cap && !(me.swim && swim.breath() <= 0);
   if (on) me.hp = Math.min(REGEN.cap, me.hp + REGEN.rate * dt);
   me.regen = on;
+}
+// ---------- sitting in a vehicle: what gets through to you (2026-12-07) ----------
+// Dain: "I shouldnt be getting killed this easily when in a tank or in any vehicle". Every police / townsperson /
+// remote gunshot used to go straight into damageMe whether you were on foot or in a car, and a blast hit the crew at
+// full strength (a rocket next to a tank took 63 HP off its driver). Now, like GTA V:
+// - tank and fighter jet: armoured, small arms only scratch the hull (vehicle hp), blasts never reach the crew; they
+//   die when it blows up (updateVehicles);
+// - cars, vans, trucks: most rounds stop in the body (the car's hp: the engine dies, then it burns and blows up); one in
+//   GLASS goes through a window at the occupant; blasts hurt the car first and the occupant a third as much;
+// - helicopters, planes, convertibles: more glass; motorbikes, scooters, e-bikes and boats: you're out in the open.
+const exposedIn = (v) => !!(v.T.bike || v.T.boat);
+function glassChance(v) {
+  const g = v.T.convertible ? 0.45 : v.T.heli || v.T.plane ? 0.35 : 0.2;
+  return g * (v.mods?.bp ? 0.25 : 1); // (Arnett Auto bulletproofing)
+}
+// A gunshot at us (dmg before the player's 0.45) while seated: returns what reaches us; the rest goes into the vehicle.
+// bu: who fired (uid, or 'police'), credited if the car burns out.
+function shotThroughVeh(dmg, bu) {
+  const v = me.veh;
+  if (!v || v.exploded || exposedIn(v) || dmg <= 0) return dmg;
+  if (v.T.mil) { damageVehicle(v, dmg * 0.45 * (v.T.tank ? 0.02 : 0.25), null, bu || ''); fx.sparks(v.x, v.y + v.T.hgt * 0.6, v.z, 3); return 0; }
+  if (Math.random() < glassChance(v)) return dmg * 0.8; // through a window (the glass takes some of it)
+  damageVehicle(v, dmg * 0.3 * (v.mods?.bp ? 0.4 : 1), null, bu || '');
+  return 0;
+}
+// Our round hit a car someone else sits in, at window height: now and then it goes through the glass at them
+// (glassChance x 2.5, as the hit is already in the window band: a sedan's window round lands one time in two).
+// Returns true when it did (they take it, the car doesn't).
+function throughGlass(v, p, w, d) {
+  if (v.T.mil || exposedIn(v) || v.exploded || p.y < v.y + v.T.hgt * 0.55) return false;
+  const inside = [...remotes.values()].filter((r) => !r.dead && r.vehObj === v);
+  if (!inside.length || Math.random() >= Math.min(0.9, glassChance(v) * 2.5)) return false;
+  let r = inside[0], bd = 1e9; for (const q of inside) { const dd = Math.hypot(q.x - p.x, q.z - p.z); if (dd < bd) { bd = dd; r = q; } } // whoever sits nearest that window
+  sendEvent('hit', { to: r.uid, dmg: r1(w.dmg * 0.8 * combat.PVP_MUL), by: me.name, g: 1, wg: 1, hy: 1.3, sx: r1(me.x), sy: r1(me.y + 1.4), sz: r1(me.z) });
+  r.myHitAt = performance.now();
+  fx.glass(p.x, p.y, p.z, 3); fx.blood(p.x, p.y, p.z, d.x, d.z); fx.soundHitMark(false); ui.hitMarker(false, false);
+  return true;
+}
+// How much of a blast reaches us in our seat (the vehicle takes its own share in explode())
+function blastThroughVeh() {
+  const v = me.veh;
+  if (!v || v.exploded || exposedIn(v)) return 1;
+  return v.T.mil ? 0 : v.T.heli || v.T.plane || v.T.convertible ? 0.6 : 0.35;
 }
 // src (optional): { x, z, hy? } where the blow came from: the red arc round the crosshair points there, and you flinch
 // away from it (hy: how high it struck, for a head / gut / leg flinch)
@@ -2141,7 +2192,7 @@ function applyHit(hit, w, d) {
     combat.react(r.ch, r.h, d.x, d.z, hy, 0.4); // (their own screen plays it too, and sends it on)
     fx.blood(hit.p.x, hit.p.y, hit.p.z, d.x, d.z); fx.soundHitMark(false); ui.hitMarker(false, head);
   } else if (hit.kind === 'veh' && hit.zone) shootHeli(hit.ref, hit.zone, w);
-  else if (hit.kind === 'veh') { if (!hit.ref.T.mil) cj.bulletHit(hit.ref, hit.p); damageVehicle(hit.ref, w.dmg * 0.45 * (hit.ref.mods?.bp ? 0.4 : 1) * (hit.ref.T.tank ? 0.02 : 1)); if (hit.ref.patrol) report('hitcop', hit.ref.x, hit.ref.z); } // (a tank's armour shrugs bullets off)
+  else if (hit.kind === 'veh') { if (!hit.ref.T.mil) cj.bulletHit(hit.ref, hit.p); if (throughGlass(hit.ref, hit.p, w, d)) return; damageVehicle(hit.ref, w.dmg * 0.45 * (hit.ref.mods?.bp ? 0.4 : 1) * (hit.ref.T.tank ? 0.02 : hit.ref.T.jet ? 0.25 : 1)); if (hit.ref.patrol) report('hitcop', hit.ref.x, hit.ref.z); } // (a tank's armour shrugs bullets off)
   else if (hit.kind === 'cop' && hit.zone) damageCopUnit(hit.ref, w.dmg * HELI_MUL[hit.zone], 'hitcop', hit.zone === 'pilot' && Math.random() < pilotChance(w.dmg));
   else if (hit.kind === 'cop') { damageCopUnit(hit.ref, w.dmg * (hit.ref.kind === 2 ? zm : 0.6), 'hitcop', false, hit.ref.kind === 2 ? hit.p : null, head); if (hit.ref.kind === 2) fx.soundHitMark(!!hit.ref.dead || !!hit.ref.predDown); }
 }
@@ -2526,7 +2577,7 @@ function updateVehicles(dt, tSec, nowMs) {
       if (v.T.heli) { const rt = v.mesh.userData.rotor; if (rt) rt.visible = false; fx.wreckDebris(v.x, v.y, v.z, v.vx || 0, v.vz || 0); v.fire = fx.startFire(v.mesh); }
       else if (v.T.plane || v.T.tank) { fx.wreckDebris(v.x, v.y, v.z, v.vx || 0, v.vz || 0); if (!(v.sinkT > 0)) v.fire = fx.startFire(v.mesh); if (v.T.tank) mil.blowTurret(v); } // a burning wreck
     }
-    if (v.exploded && me.veh === v && (v.T.heli || v.T.plane || v.T.tank) && !me.dead) damageMe(1e4, nameOf(v.burnBy), v.burnBy || ''); // nobody walks away from that
+    if (v.exploded && me.veh === v && !exposedIn(v) && !me.dead) damageMe(1e4, nameOf(v.burnBy || v.hitBy), v.burnBy || v.hitBy || ''); // nobody walks away from that (cars too since 2026-12-07: you had a burning car's 12 s to get out)
     if (v.T.heli && !v.exploded && v.hp <= 0 && v.air > 0 && Math.random() < 0.7) fx.smokePuff(v.x - Math.sin(v.h) * 2, v.y + 2, v.z - Math.cos(v.h) * 2, false, 0.9); // going down: black smoke
     if (v.doorCloseAt && performance.now() > v.doorCloseAt) { v.doorOpen = 0; v.doorCloseAt = 0; }
     const dl = v.mesh.userData.parts && v.mesh.userData.parts.doorL;
@@ -3609,7 +3660,7 @@ setNpcContext({
     if (w && w.foeUid && w.foeUid !== net.uid) { sendEvent('hit', { to: w.foeUid, dmg: r1(dmg), by, np: 1, ...(w.hostile === 'gun' ? { sx: r1(w.x), sy: r1((w.y || 0) + 1.4), sz: r1(w.z) } : {}) }); return; }
     if (w && w.hostile === 'gun' && coverSaves(w.x, (w.y || 0) + 1.4, w.z)) return;
     if (blow) { fx.soundHit(); combat.hitPause(0.03); combat.addTrauma(blow.down ? 0.3 : 0.12); }
-    damageMe(dmg, by, '', blow ? (blow.down && Math.random() < 0.6 ? { x: blow.fx * 6, y: 2, z: blow.fz * 6 } : { x: blow.fx, y: 0, z: blow.fz }) : null, w ? { x: w.x, z: w.z } : null);
+    damageMe(blow ? dmg : shotThroughVeh(dmg, ''), by, '', blow ? (blow.down && Math.random() < 0.6 ? { x: blow.fx * 6, y: 2, z: blow.fz * 6 } : { x: blow.fx, y: 0, z: blow.fz }) : null, w ? { x: w.x, z: w.z } : null);
   },
   swish: (x, z, heavy) => { if (Math.hypot(x - me.x, z - me.z) < 20) fx.soundSwish(heavy); },
   vehicles: () => movingVehicles,
@@ -3693,7 +3744,7 @@ police.initPolice(scene, {
   extraViewers: () => patrolViewers(amb.patrolMirrors()),
   now: () => net.now(),
   vehicles: () => vehicles,
-  damagePlayer: (uid, dmg, by, from) => { if (uid === net.uid) { if (!(from && coverSaves(from.x, from.y, from.z))) damageMe(dmg, by, 'police', null, from); } else sendEvent('hit', { to: uid, dmg: r1(dmg), by, np: 1, ...(from ? { sx: r1(from.x), sy: r1(from.y), sz: r1(from.z) } : {}) }); },
+  damagePlayer: (uid, dmg, by, from) => { if (uid === net.uid) { if (!(from && coverSaves(from.x, from.y, from.z))) damageMe(shotThroughVeh(dmg, 'police'), by, 'police', null, from); } else sendEvent('hit', { to: uid, dmg: r1(dmg), by, np: 1, ...(from ? { sx: r1(from.x), sy: r1(from.y), sz: r1(from.z) } : {}) }); },
   explode: (x, y, z, by) => boom(x, y, z, by, 'police'),
   copShot: (from, s) => { fx.tracer(from, { x: s[0], y: s[1], z: s[2] }); fx.muzzleFlash(from); fx.soundShot('pistol', 0, from.x, from.z); },
   announce: (uid, text) => { if (uid === net.uid) ui.announce(text, '', '#ff5e5b'); },
