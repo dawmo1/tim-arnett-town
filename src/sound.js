@@ -703,3 +703,10 @@ export function meter() {
   let pk = 0, s = 0; for (const x of d) { pk = Math.max(pk, Math.abs(x)); s += x * x; }
   return { peak: pk, rms: Math.sqrt(s / d.length) };
 }
+// a parachute opening: the rush of the canopy filling and the fabric snapping taut (x/z: someone else's, positional)
+export function soundChute(x, z) {
+  const pos = x !== undefined ? { x, z, max: 150 } : {};
+  sample('whoosh', 0.55, { ...pos, rate: 0.55 });
+  sample('whoosh', 0.45, { ...pos, rate: 1.3, t0: 0.45 });
+  if (x === undefined) { band(0.5, 0.12, 320, 1.2, 0.5, 'lowpass'); band(0.52, 0.08, 1400, 2, 0.25); } // the snap
+}

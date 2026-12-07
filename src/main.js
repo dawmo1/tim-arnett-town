@@ -33,6 +33,7 @@ import * as anim from './anim.js';
 import * as combat from './combat.js';
 import * as cover from './cover.js';
 import * as swim from './swim.js';
+import * as sky from './parachute.js';
 import { knock, flinch } from './npc.js';
 import * as police from './police.js';
 import { planeSpots, planeVisual } from './planes.js';
@@ -97,6 +98,7 @@ renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.VSMShadowMap; // blurred, soft-edged shadows
 const scene = new THREE.Scene();
+sky.initChute(scene);
 // World matrices are updated once a frame (sceneMatrices, before the composer renders) instead of by three.js inside
 // render(), and a hidden object's children are skipped: the parked and far cars keep thousands of hidden parts
 // (the merged models stand in for them), which cost about a millisecond a frame (several on a slow Chromebook).
@@ -410,6 +412,7 @@ addEventListener('keydown', (e) => {
   if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); openWheel(); }
   if (e.code === 'KeyM') { document.exitPointerLock?.(); openPause('map'); }
   if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!useStore()) toggleVehicle(); }
+  if (e.code === 'Space' && me.sky) pullChute();
   if (e.code === 'KeyR') startReload();
   if (e.code === 'KeyN' && me.veh && !me.veh.T.bike) { const st = nextStation(); ui.flashPrompt(st.sub ? `📻 ${st.name} · ${st.sub}` : st.name); }
   if (e.code === 'KeyP') callMechanic();
@@ -1702,6 +1705,7 @@ function damageMe(dmg, by, bu, imp) {
 // Knocked off your feet: physics takes over until you get back up.
 function knockMe(vel, getUp = 2.2) {
   if (me.veh) return false;
+  if (me.sky) endSky();
   if (me.ch.rag) { ragdoll(me.ch, vel); return true; }
   closeWheel(false); cancelEnter();
   return !!ragdoll(me.ch, vel, { getUp, onUp: (p, h) => { me.x = p.x; me.z = p.z; me.h = h; me.y = W.isLand(p.x, p.z) ? W.groundHeight(p.x, p.z) : W.SWIM_Y; me.vy = 0; } });
@@ -1709,6 +1713,8 @@ function knockMe(vel, getUp = 2.2) {
 function die() {
   closeWheel(false); minigames.close(); // shot at the card table: the bet on the table comes back
   me.hp = 0; me.dead = true; me.deadT = 5; me.deadAt = performance.now();
+  if (me.sky) { me.lastImpulse = { x: me.sky.vx, y: me.sky.vy, z: me.sky.vz }; endSky(); me.bail = { y0: me.y }; }
+  me.hasChute = false;
   fx.soundWasted();
   const air = me.veh && (me.veh.T.heli || me.veh.T.plane) && (me.veh.alt ?? 0) > 2 ? me.veh : null, pilot = air && !me.seat; // killed up in a helicopter or a plane
   if (pilot) air.crash = true; // nobody's flying it now: it goes down (we keep simulating it)
@@ -1788,7 +1794,7 @@ function respawn(first, sp) {
   interior.leave(); me.outside = null;
   me.x = sp.x; me.z = sp.z; me.h = sp.h; me.y = W.groundHeight(sp.x, sp.z); me.vy = 0;
   if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill}`); }
-  me.hp = 100; me.dead = false; me.busted = false; resetWanted(); resetDrunk(); me.enter = null; me.exitT = 0; me.reloadT = 0; me.swim = false; swim.reset(); cover.leave(); deathSpin = 0; me.rag = null; me.bail = null;
+  me.hp = 100; me.dead = false; me.busted = false; resetWanted(); resetDrunk(); me.enter = null; me.exitT = 0; me.reloadT = 0; me.swim = false; swim.reset(); cover.leave(); deathSpin = 0; me.rag = null; me.bail = null; if (me.sky) endSky(); me.hasChute = false;
   release(me.ch);
   me.ch.body.rotation.set(0, 0, 0); me.ch.body.position.y = 0;
   camYaw = sp.h;
@@ -1831,7 +1837,7 @@ function nearestVehicle(reach = 1.6) {
 }
 // Getting in is a short sequence: walk to the door, open it, yank out whoever's driving, climb in.
 function toggleVehicle() {
-  if (me.dead || me.rag) return;
+  if (me.dead || me.rag || me.sky) return;
   if (me.enter) { cancelEnter(); return; }
   if (me.veh) { leaveVehicle(); return; }
   const v = nearestVehicle(1.3) || cj.cruiserNear(); // (a parked cruiser outside a station: break into it)
@@ -1961,6 +1967,7 @@ function finishEnter(v) {
     const seat = freeSeat(v); // again: someone may have taken it while we walked up
     if (!seat) { ui.flashPrompt('No free seat'); return; }
     me.veh = v; me.seat = seat;
+    if (v.T.plane || v.T.heli) me.hasChute = true; // (every aircraft has a parachute aboard)
     ui.flashPrompt(`Riding with ${nameOf(v.driver)}`);
     return;
   }
@@ -1968,6 +1975,7 @@ function finishEnter(v) {
   me.enter = null;
   v.jackHold = false;
   if (!v.T.bike) { v.doorOpen = 1; v.doorCloseAt = performance.now() + 330; cj.afterEnter(v, anim.play('carShut', 0.6, { lock: false })); } else { v.doorOpen = 0; cj.afterEnter(v); } // (a broken-into car still needs hotwiring)
+  if (v.T.plane || v.T.heli) me.hasChute = true; // (every aircraft has a parachute aboard)
   me.veh = v; v.driver = net.uid; v.mode = 'free'; v.localSim = false; v.tgt = null; v.vx = v.vx || 0; v.vz = v.vz || 0;
   me.ch.g.visible = true; // you can see yourself at the wheel
   writeVeh(v, true);
@@ -1983,6 +1991,14 @@ function leaveVehicle() {
     ejectMe();
     if (pilot) { v.crash = true; v.localSim = true; }
     fallFrom(v);
+    if (sky.heightAbove(me.x, me.y, me.z) > sky.MIN_EXIT) { // high enough to skydive (src/parachute.js): the chute comes with the aircraft
+      me.bail = null; me.hasChute = true;
+      const ej = v.T.jet; // the jet's seat fires you up and clear
+      if (ej) { me.x = v.x; me.z = v.z; me.y = v.y + v.T.hgt + 1; fx.play('whoosh', 0.6, { rate: 0.8 }); }
+      sky.start(me, (v.vx || 0) * 0.85, ej ? 16 : Math.min(4, v.vy || 0), (v.vz || 0) * 0.85);
+      ui.announce(ej ? 'EJECTED' : 'BAILED OUT');
+      return;
+    }
     const bv = { x: (v.vx || 0) * 0.8 + Math.cos(v.h) * 2, y: 1, z: (v.vz || 0) * 0.8 - Math.sin(v.h) * 2 };
     if (!knockMe(bv, 3)) me.rag = { t: 3, vx: bv.x, vy: bv.y, vz: bv.z, spin: 4, landed: false };
     ui.announce('BAILED OUT');
@@ -2536,16 +2552,18 @@ function updatePlayer(dt) {
   const still = adm.frozen ? 0 : 1; // frozen by an admin: no moving or shooting
   const fwd = still * ((keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0));
   const side = still * ((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0));
-  if (me.seat) rideUpdate(dt); else if (me.veh) driveUpdate(dt, fwd, side); else if (adm.fly) flyUpdate(dt, fwd, side); else if (me.swim && !me.move && !anim.busy()) swimStep(dt, fwd, side); else footUpdate(dt, fwd, side);
+  if (me.seat) rideUpdate(dt); else if (me.veh) driveUpdate(dt, fwd, side); else if (me.sky) skyStep(dt, fwd, side); else if (adm.fly) flyUpdate(dt, fwd, side); else if (me.swim && !me.move && !anim.busy()) swimStep(dt, fwd, side); else footUpdate(dt, fwd, side);
   if (!me.veh) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; }
   const w = WEAPONS[me.weapon];
   const wantFire = locked && still && (w.auto ? mouseDown : clicked);
   clicked = false;
   if (wantFire && w.melee && cover.active()) cover.leave(); // a punch from cover: step out and throw it
   if (me.veh && me.veh.T.mil && !me.seat) { if (locked && still && !me.dead) milFire(dt); } // the jet's cannon, the tank's gun (military.js)
-  else if (wantFire && (me.cd <= 0 || w.melee) && !me.dead && !me.swim && !(me.veh && w.melee)) fire(w);
+  else if (wantFire && (me.cd <= 0 || w.melee) && !me.dead && !me.swim && !me.sky && !(me.veh && w.melee)) fire(w);
   if (me.veh || me.swim || me.dead || !w.melee) combat.meleeCancel();
   if (me.veh && me.swim) { me.swim = false; swim.reset(); } // climbed into a boat from the water
+  // a long fall with a parachute on your back (left over from an aircraft): skydive, so you can pull it
+  if (me.hasChute && !me.sky && !me.veh && !me.swim && !me.grounded && !me.move && !adm.fly && !me.dead && me.vy < -9 && sky.heightAbove(me.x, me.y, me.z) > 25) sky.start(me, me.vx, me.vy, me.vz);
   if (!me.swim && !(me.veh && me.veh.sinkT > 0)) swim.state.breath = Math.min(1, swim.state.breath + dt / 3.5); // air again
 }
 let lastDt = 1 / 60;
@@ -2601,6 +2619,61 @@ function ragdollUpdate(dt) {
   else { me.ch.body.rotation.x += r.spin * dt; me.ch.body.position.y = 0.6; }
   if (me.dead) return;
   if (r.t <= 0) { me.rag = null; me.ch.body.rotation.set(0, 0, 0); me.ch.body.position.y = 0; me.vy = 0; me.h = me.ch.g.rotation.y; }
+}
+
+// ---------- skydiving and the parachute (src/parachute.js) ----------
+function pullChute() {
+  if (!me.sky || me.dead || !me.hasChute) return;
+  if (!sky.pull(me, sky.paletteOf(net.uid))) return;
+  me.hasChute = false;
+  fx.soundChute();
+}
+function endSky() {
+  const s = me.sky; if (!s) return;
+  sky.drop(s.rig, s.vx, s.vz);
+  me.sky = null; me.netPose = 0; me.netPitch = 0; me.netK = 0;
+  fx.emitSelf('sky', 'amb_wind', 0);
+  me.ch.g.rotation.set(0, me.h, 0); me.ch.g.position.set(me.x, me.y, me.z);
+}
+function skyStep(dt, fwd, side) {
+  cover.leave(); me.crouch = false; aiming = false; me.lockOn = null;
+  if (myAct) { anim.stop(); myAct = null; }
+  if (clicked && locked && me.sky.mode === 'free') pullChute(); // (left click pulls it too)
+  const r = sky.step(dt, me, { fwd, side });
+  const s = me.sky;
+  if (performance.now() - lastMouse > 1200) camYaw += angDiff(camYaw, me.h) * Math.min(1, dt * 1.2); // the camera swings in behind
+  const spd = Math.hypot(s.vx, s.vy, s.vz);
+  fx.emitSelf('sky', 'amb_wind', s.mode === 'free' ? Math.min(1.6, spd / 30) : 0.35, s.mode === 'free' ? 0.8 + spd / 90 : 0.8);
+  me.vy = s.vy; me.grounded = false; me.moveSpeed = 0;
+  [me.netPose, me.netPitch, me.netK] = sky.netFields(me);
+  if (r) { skyLand(r, s); return; }
+  anim.holdProps(me.ch, null);
+  animateCharacter(me.ch, dt, { ...s.pose, weapon: 'none', wmodel: null });
+  sky.place(me.ch, s.rig, me.x, me.y, me.z, me.h, s.bank, s.k);
+}
+function skyLand(r, s) {
+  const open = r.mode === 'chute' && s.k > 0.7;
+  endSky();
+  if (r.land === 'water') {
+    me.y = W.SWIM_Y; me.swim = true; swim.enter(me, Math.max(-9, -r.impact));
+    if (!open && r.impact > 28) damageMe((r.impact - 28) * 11, 'a fall', '');
+    return;
+  }
+  if (r.land === 'wall') { // into a wall: the canopy folds, down you go
+    syncPhysics(me.x, me.z); me.bail = { y0: me.y };
+    damageMe(Math.max(8, (r.impact - 6) * 5), 'a wall', '');
+    if (!me.dead && !knockMe({ x: -s.vx * 0.3, y: s.vy, z: -s.vz * 0.3 }, 2.5)) me.rag = { t: 2.5, vx: -s.vx * 0.3, vy: s.vy, vz: -s.vz * 0.3, spin: 4, landed: false };
+    return;
+  }
+  me.y = r.gy; me.vy = 0;
+  const hard = open ? r.impact > 9 || Math.hypot(s.vx, s.vz) > 15 : r.impact > 7;
+  if (!hard) { me.grounded = true; fx.footstep('grass', 1.4); fx.soundBodyFall(me.x, me.z); return; } // touchdown
+  syncPhysics(me.x, me.z);
+  me.ch.g.position.set(me.x, me.y, me.z);
+  const imp = { x: s.vx * 0.5, y: 1, z: s.vz * 0.5 };
+  damageMe(open ? (r.impact - 6) * 6 : (r.impact - 6) * 6, 'a fall', '', null);
+  if (me.dead) return;
+  if (!knockMe(imp, 2.4)) me.rag = { t: 2.4, vx: imp.x, vy: 0, vz: imp.z, spin: 6, landed: true };
 }
 
 // Space in front of something: climb onto a low roof or wall top, or vault over a car / low wall.
@@ -2953,6 +3026,8 @@ function updateRemotes(dt) {
     }
     const vo = r.veh ? vehById.get(r.veh) : null;
     r.vehObj = vo;
+    const skyBits = (s[17] | 0) & 96, inSky = skyBits && !vo && !r.dead && !s[16] && !r.ch.rag; // skydiving / under a canopy (src/parachute.js)
+    if (!inSky && r.rig) sky.remoteEnd(r);
     const wk = WEAPONS[r.weapon]?.kind || 'none';
     if (vo) {
       const seat = s[20] | 0; // > 0: riding as a passenger, sat in that seat
@@ -2973,8 +3048,13 @@ function updateRemotes(dt) {
       placeCharacter(r.ch, r.x, r.y, r.z, r.h);
       const sw = r.y < W.SWIM_Y + 0.4, bits = s[17] | 0, wr = WEAPONS[r.weapon];
       const ra = anim.remoteAct(s[21], s[22]);
-      anim.holdProps(r.ch, ra);
-      if (bits & 24) animateCharacter(r.ch, dt, bits & 8 ? { climb: +s[19] || 0 } : { vault: +s[19] || 0 });
+      anim.holdProps(r.ch, inSky ? null : ra);
+      if (inSky) {
+        const had = !!r.rig, q = sky.remote(r, bits, +s[18] || 0, +s[19] || 0);
+        if (!had && r.rig) fx.soundChute(r.x, r.z);
+        animateCharacter(r.ch, dt, { ...q.pose, weapon: 'none', wmodel: null });
+        sky.place(r.ch, r.rig, r.x, r.y, r.z, r.h, q.bank, q.k);
+      } else if (bits & 24) animateCharacter(r.ch, dt, bits & 8 ? { climb: +s[19] || 0 } : { vault: +s[19] || 0 });
       else if (ra && ra.n !== 'phone' && ra.n !== 'call' && !anim.isCombat(ra.n) && !anim.isState(ra.n)) animateCharacter(r.ch, dt, { act: ra });
       else {
         const cv = ra && ra.n.startsWith('cover') ? ra : null; // in cover: k = how far they've popped out
@@ -2987,7 +3067,7 @@ function updateRemotes(dt) {
     if (r.tagT <= 0) { r.tagT = 0.3; const d = Math.hypot(r.x - camera.position.x, r.z - camera.position.z); r.tagOn = !r.dead && d < 40 && W.lineOfSight(camera.position.x, camera.position.y, camera.position.z, r.x, r.y + 2.2, r.z); }
     r.tag.visible = !!r.tagOn;
   }
-  for (const [uid, r] of remotes) if (!net.players[uid]) { scene.remove(r.ch.g); release(r.ch); disposeCharacter(r.ch); disposeTag(r.tag); remotes.delete(uid); ui.addFeed(`${r.name} left`); }
+  for (const [uid, r] of remotes) if (!net.players[uid]) { sky.remoteEnd(r); scene.remove(r.ch.g); release(r.ch); disposeCharacter(r.ch); disposeTag(r.tag); remotes.delete(uid); ui.addFeed(`${r.name} left`); }
   snapRemotes = false;
 }
 
@@ -3367,7 +3447,7 @@ function updateCamera(dt) {
   if (me.veh && !me.veh.T.tank && !me.lookBack && performance.now() - lastMouse > 1200 && Math.abs(me.veh.speed) > 3) {
     camYaw += angDiff(camYaw, me.veh.speed > 0 ? me.veh.h : me.veh.h + Math.PI) * Math.min(1, dt * (1.6 + Math.min(2.4, Math.abs(me.veh.speed) * 0.08)));
   }
-  const dist = me.veh ? (me.veh.T.heli ? 16 : me.veh.T.plane ? 9 + me.veh.T.len + Math.min(6, spd * 0.06) : 4.6 + me.veh.T.len + Math.min(4, spd * 0.09)) : me.dead ? 5 + deathSpin * 4 : 4.2 - 1.9 * ab;
+  const dist = me.veh ? (me.veh.T.heli ? 16 : me.veh.T.plane ? 9 + me.veh.T.len + Math.min(6, spd * 0.06) : 4.6 + me.veh.T.len + Math.min(4, spd * 0.09)) : me.dead ? 5 + deathSpin * 4 : me.sky ? (me.sky.mode === 'chute' ? 9 : 6) : 4.2 - 1.9 * ab;
   const cp = Math.cos(camPitch), dx = Math.sin(camYaw) * cp, dy = -Math.sin(camPitch), dz = Math.cos(camYaw) * cp;
   const sh = me.veh ? 0 : 0.55 + 0.3 * ab, ax = tx - Math.cos(camYaw) * sh, az = tz + Math.sin(camYaw) * sh;
   let back = W.rayBuildings(ax, ty, az, -dx, -dy, -dz, dist);
@@ -3762,7 +3842,7 @@ function update(dt, t) {
   cj.update(dt);
   seatPeople(dt);
   updateWantedLevel(dt);
-  updateRagdolls(dt);
+  updateRagdolls(dt); sky.updateDrops(dt);
   updateCamera(dt);
   mil.updateHud(me.veh && !me.seat && !me.dead ? me.veh : null, camera); // the jet's lock box / the tank's gun sight
   updateWorldLife(dt, nowMs, t);
@@ -3800,6 +3880,7 @@ function prewarmShaders() {
   const g = new THREE.Group(), geo = new THREE.BoxGeometry(0.01, 0.01, 0.01);
   for (const m of [...landmarkMats(), ...fx.warmMats()]) { const o = new THREE.Mesh(geo, m); o.position.copy(camera.position); o.frustumCulled = false; g.add(o); }
   scene.add(g);
+  for (const o of sky.warmObjects()) { o.position.copy(camera.position); o.scale.setScalar(0.001); o.frustumCulled = false; g.add(o); } // the parachute canopy
   const done = () => { scene.remove(g); geo.dispose(); };
   // compile just this group (with the scene's lights); a stray geometry-less object elsewhere must never block Play
   try { renderer.compileAsync(g, camera, scene).catch(() => {}).finally(done); } catch { done(); }
@@ -3822,7 +3903,7 @@ function frame(now) {
     updateVehicles(dt, nowMs / 1000, nowMs);
     farCarsEnd();
     updateWalkers(dt, nowMs / 1000, nowMs, camView());
-    updateRagdolls(dt);
+    updateRagdolls(dt); sky.updateDrops(dt);
     updateLandmarks(dt, nowMs / 1000, menuFocus, weather.night);
     menuCamera(dt);
     updateWorldLife(dt, nowMs, now / 1000);

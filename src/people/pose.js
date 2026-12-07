@@ -552,6 +552,21 @@ export function animate(ch, dt, st) {
     P.root[1] = -0.45; set(P, 'thighL', -10, 0, 4); set(P, 'thighR', -10, 0, -4); set(P, 'shinL', 100); set(P, 'shinR', 100); set(P, 'footL', 40); set(P, 'footR', 40);
     set(P, 'spine', 10); armsUp(P, 'L', -60, -18, -95); armsUp(P, 'R', -60, -18, -95);
     add(P, 'upper_armL', Math.sin(t * 6) * 6); add(P, 'upper_armR', Math.sin(t * 6) * 6); set(P, 'head', -8);
+  } else if (st.skydive) { // freefall (src/parachute.js): face down, arched, arms and legs spread; dive = head down, arms back
+    const d = st.skydive.dive || 0, tn = st.skydive.turn || 0, dv = Math.max(0, d), fl = Math.max(0, -d);
+    P.root[1] = 0.1;
+    set(P, 'hips', PRONE - 8 + 38 * dv - 6 * fl, 0, tn * 14); set(P, 'spine', -14 + 8 * dv); set(P, 'chest', -6); set(P, 'head', -40 + 15 * dv); set(P, 'neck', -10);
+    armsUp(P, 'L', -95 + 70 * dv - 25 * fl, 0, 75 - 55 * dv + tn * 15, -70 + 50 * dv); armsUp(P, 'R', -95 + 70 * dv - 25 * fl, 0, 75 - 55 * dv - tn * 15, -70 + 50 * dv);
+    const fl1 = Math.sin(t * 9) * 2; // flapping in the wind
+    set(P, 'thighL', 8 - 8 * dv, 0, 18 - 10 * dv + fl1); set(P, 'thighR', 8 - 8 * dv, 0, -18 + 10 * dv - fl1); set(P, 'shinL', 55 - 40 * dv); set(P, 'shinR', 55 - 40 * dv); set(P, 'footL', 30); set(P, 'footR', 30);
+    rate = 10;
+  } else if (st.chute) { // hanging under a canopy: hands up on the toggles; pull one to turn, both down to brake, legs forward to flare
+    const k = st.chute.k ?? 1, tn = st.chute.turn || 0, b = st.chute.brake || 0;
+    const hand = (side, pullAmt) => armsUp(P, side, -165 + 105 * pullAmt, 0, 12 + 10 * pullAmt, -25 - 40 * pullAmt);
+    hand('L', Math.min(1, b + Math.max(0, -tn) * 0.8)); hand('R', Math.min(1, b + Math.max(0, tn) * 0.8));
+    set(P, 'spine', 4 * k); set(P, 'head', -6 - 10 * b);
+    set(P, 'thighL', -12 - 45 * b, 0, 6); set(P, 'thighR', -6 - 45 * b, 0, -6); set(P, 'shinL', 18 + 10 * Math.sin(t * 1.3)); set(P, 'shinR', 12 + 10 * Math.sin(t * 1.1)); set(P, 'footL', 25); set(P, 'footR', 25);
+    rate = k < 1 ? 6 : 10; // the jolt as it opens swings the body upright
   } else if (st.swim) {
     rate = swimPose(P, ch, st.swim === true ? {} : st.swim, t, dt, sp);
   } else if (st.climb !== undefined) {
