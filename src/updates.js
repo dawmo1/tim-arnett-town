@@ -3,6 +3,13 @@
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
   { date: '2026-12-07', title: 'Fixes', items: [
+    'Fixed police cars showing up twice: a patrol car that joins a chase no longer leaves a second copy of itself driving on for a moment on your friends\' screens.',
+    'A patrol car you shot at before it joined the chase no longer turns into a second, empty cruiser parked in the same spot.',
+    'A police car taken from outside a station and left there no longer gets a fresh cruiser parked right on top of it.',
+    'When the player running the police comes back from another tab or leaves the game, the cops chasing you carry on as they were instead of all vanishing and a whole new set (or old ones from before) turning up.',
+    'Station cruisers stay put properly after the police change hands between players, and breaking into one of them works again.',
+  ] },
+  { date: '2026-12-07', title: 'Fixes', items: [
     'Vehicles you spawn or get delivered (cars, planes, the fighter jet, the tank, your personal car) now show up for everyone straight away, not only once you drive them.',
     'Cars other players took and left parked no longer vanish from your screen after you drive away and come back.',
     'A parked fighter jet (or any vehicle) that someone left behind no longer says it is moving too fast to get into.',
