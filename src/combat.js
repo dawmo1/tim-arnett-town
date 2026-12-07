@@ -66,8 +66,9 @@ export function shot(w, aiming) {
   addTrauma(f.trauma * (aiming ? 0.8 : 1));
 }
 // the spread multiplier to apply to a weapon's base spread for the next shot
+// (aimed, still and settled the first shot goes close to where the dot is; firing blooms it, as before)
 export function spreadMul(aiming, crouch) {
-  return (aiming ? 1 : 2.0) * (1 + S.move * 0.8 + S.bloom * 1.4) * (crouch ? 0.75 : 1);
+  return (aiming ? 0.6 : 1.8) * (1 + S.move * 0.9 + S.bloom * 1.9) * (crouch ? 0.75 : 1);
 }
 // time between shots, carrying the remainder so the rate doesn't depend on the frame rate
 export function nextShot(cd, w, dt) { return Math.max(cd, -dt) + 1 / w.rate; }
@@ -245,4 +246,96 @@ export function remoteFields(r, a, dt) {
   if (r.cMove !== n || a.k + 0.05 < r.cK) { r.cMove = n; r.cT = a.k * mv.dur; } else r.cT += dt;
   r.cK = a.k;
   return { melee: { n, k: Math.min(1, r.cT / mv.dur) } };
+}
+
+// ---------- hitboxes ----------
+// Bullets test the body as you see it: capsules along the skeleton's bones (last frame's pose, i.e. what was drawn),
+// so crouching, cover, swimming, sitting on a bike, being knocked down or mid-stumble all move the hitbox with the
+// body. Zones: head (x ZONE_MUL.head), body (and arms), limb (legs). A person whose skeleton isn't in the scene falls back to stacked
+// spheres from the feet up (legs included; the old two spheres left everything below the knees unhittable and put the
+// "head" sphere mostly above the head).
+export const ZONE_MUL = { head: 2.5, body: 1, limb: 0.75 }; // limb = legs
+// PvP: a player's health is worth about 2.2x everyone else's (main.js damageMe takes 0.45 of any hit); gun and melee
+// hits from another player are scaled up by this before they're sent, so a pistol kills in about 6 body shots or
+// 3 to the head instead of 11 / 5 (GTA Online-ish), while the police and townspeople hurt you as before
+export const PVP_MUL = 1.8;
+const SEGS = [ // [bone a, bone b, radius, zone]
+  ['hips', 'chest', 0.17, 'body'], ['chest', 'neck', 0.16, 'body'], // (stops short of the head sphere)
+  ['upper_armL', 'forearmL', 0.065, 'body'], ['forearmL', 'handL', 0.055, 'body'], // (arms hang over the body: a body shot)
+  ['upper_armR', 'forearmR', 0.065, 'body'], ['forearmR', 'handR', 0.055, 'body'],
+  ['thighL', 'shinL', 0.11, 'limb'], ['shinL', 'footL', 0.075, 'limb'],
+  ['thighR', 'shinR', 0.11, 'limb'], ['shinR', 'footR', 0.075, 'limb'],
+];
+const HEAD_R = 0.14, HEAD_UP = 0.12;
+const bw = (b) => b.matrixWorld.elements; // a bone's world position is elements 12-14
+// ray (o, unit d) against the segment a-b with radius r: the distance along the ray, or Infinity
+function rayCapsule(ox, oy, oz, dx, dy, dz, ax, ay, az, bx, by, bz, r) {
+  const vx = bx - ax, vy = by - ay, vz = bz - az, wx = ox - ax, wy = oy - ay, wz = oz - az;
+  const B = dx * vx + dy * vy + dz * vz, C = vx * vx + vy * vy + vz * vz, D = dx * wx + dy * wy + dz * wz, E = vx * wx + vy * wy + vz * wz;
+  const den = C - B * B;
+  let s = den > 1e-9 ? clamp((E - B * D) / den, 0, 1) : 0; // along the segment
+  let t = B * s - D; // along the ray
+  if (t < 0) { t = 0; s = C > 1e-9 ? clamp(E / C, 0, 1) : 0; }
+  const qx = wx + dx * t - vx * s, qy = wy + dy * t - vy * s, qz = wz + dz * t - vz * s, q2 = qx * qx + qy * qy + qz * qz;
+  if (q2 > r * r) return Infinity;
+  return Math.max(0, t - Math.sqrt(r * r - q2));
+}
+function raySph(ox, oy, oz, dx, dy, dz, cx, cy, cz, r) {
+  const px = cx - ox, py = cy - oy, pz = cz - oz, t = px * dx + py * dy + pz * dz;
+  if (t < -r) return Infinity;
+  const q2 = px * px + py * py + pz * pz - t * t;
+  if (q2 > r * r) return Infinity;
+  return Math.max(0, t - Math.sqrt(r * r - q2));
+}
+// is this character's skeleton drawn (so its bones are this frame's pose)?
+const live = (ch) => !!(ch && ch.bones && ch.bones.head && ch.g && ch.g.parent && ch.g.visible);
+// where to aim at a person: their chest as drawn (crouched, in cover, on a bike...), else feet + 1.2
+export function chestOf(ch, x, y, z, out) {
+  if (live(ch)) { const e = bw(ch.bones.chest); out.x = e[12]; out.y = e[13]; out.z = e[14]; }
+  else { out.x = x; out.y = y + 1.2; out.z = z; }
+  return out;
+}
+// The ray against one person. x, y, z: their feet (the fallback); low: crouched behind cover (fallback only).
+// Returns the distance along the ray (Infinity for a miss) and sets hb.zone.
+export const hb = { zone: 'body' };
+export function rayPerson(ch, x, y, z, ox, oy, oz, dx, dy, dz, maxT, low = false) {
+  if (live(ch)) {
+    const B = ch.bones, hp = bw(B.hips);
+    if (raySph(ox, oy, oz, dx, dy, dz, hp[12], hp[13] + 0.2, hp[14], 1.25) > maxT) return Infinity; // nowhere near
+    let best = Infinity;
+    const h = bw(B.head), n = bw(B.neck);
+    let ux = h[12] - n[12], uy = h[13] - n[13], uz = h[14] - n[14];
+    const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+    if (ul < 0.01) { ux = 0; uy = 1; uz = 0; }
+    const th = raySph(ox, oy, oz, dx, dy, dz, h[12] + ux * HEAD_UP, h[13] + uy * HEAD_UP, h[14] + uz * HEAD_UP, HEAD_R);
+    if (th < best) { best = th; hb.zone = 'head'; }
+    for (let i = 0; i < SEGS.length; i++) {
+      const S2 = SEGS[i], a = B[S2[0]], b = B[S2[1]];
+      if (!a || !b) continue;
+      const ea = bw(a), eb = bw(b);
+      const t = rayCapsule(ox, oy, oz, dx, dy, dz, ea[12], ea[13], ea[14], eb[12], eb[13], eb[14], S2[2]);
+      if (t < best) { best = t; hb.zone = S2[3]; }
+    }
+    return best;
+  }
+  const yy = y - (low ? 0.5 : 0);
+  let best = Infinity, t;
+  if ((t = raySph(ox, oy, oz, dx, dy, dz, x, yy + 1.62, z, 0.15)) < best) { best = t; hb.zone = 'head'; }
+  if ((t = rayCapsule(ox, oy, oz, dx, dy, dz, x, yy + 0.95, z, x, yy + 1.38, z, 0.24)) < best) { best = t; hb.zone = 'body'; }
+  if ((t = rayCapsule(ox, oy, oz, dx, dy, dz, x, yy + 0.1, z, x, yy + 0.85, z, 0.2)) < best) { best = t; hb.zone = 'limb'; }
+  return best;
+}
+// A shot's direction: a random point in a cone of half-angle ~s around d (uniform over the disc, centre-weighted a
+// little), instead of jittering each axis (a box, whose corners reach 1.7x further than its sides). out may be d.
+export function coneDir(d, s, out) {
+  if (!s) { out.x = d.x; out.y = d.y; out.z = d.z; return out; }
+  // two axes across d
+  let ax = -d.z, az = d.x, ay = 0, l = Math.hypot(ax, az);
+  if (l < 1e-4) { ax = 1; ay = 0; az = 0; l = 1; }
+  ax /= l; az /= l;
+  const bx = d.y * az - d.z * ay, by = d.z * ax - d.x * az, bz = d.x * ay - d.y * ax;
+  const r = s * Math.pow(Math.random(), 0.65), a = Math.random() * Math.PI * 2, c = Math.cos(a) * r, sn = Math.sin(a) * r;
+  const x = d.x + ax * c + bx * sn, y = d.y + ay * c + by * sn, z = d.z + az * c + bz * sn, m = Math.hypot(x, y, z);
+  out.x = x / m; out.y = y / m; out.z = z / m;
+  return out;
 }
