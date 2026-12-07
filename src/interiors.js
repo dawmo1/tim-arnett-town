@@ -332,7 +332,7 @@ function storefront(s) {
 // along the room's own x / z, from, to (metres from its centre), floor height at from, at to]) when you're on them, else
 // on the highest floor at or under your feet (an upper floor only from a step below it), else not in the house.
 function storeyAt(me) {
-  let best = null, by = -Infinity;
+  let best = null, by = -Infinity, up = null, uy = Infinity; // up: a floor over your feet you'd step up onto (from the yard)
   for (const R of halls) {
     if (!R.storey) continue;
     const dx = me.x - R.x, dz = me.z - R.z, u = dx * R.cs - dz * R.sn, v = dx * R.sn + dz * R.cs;
@@ -344,9 +344,11 @@ function storeyAt(me) {
       if (Math.abs(me.y - fy) < 0.8) { R.y = fy; return R; }
       continue;
     }
-    if (me.y < fy + 3 && (R.lvl === 0 || me.y > fy - 0.7) && fy > by) { best = R; by = fy; }
+    // the floor you're on is the highest one at or just under your feet; one further up only when there's none under you
+    // (from the yard onto a raised ground floor). main.js also stands you on the model's own drawn floors (modelfloors.js)
+    if (me.y < fy + 3 && (R.lvl === 0 || me.y > fy - 0.7)) { if (fy <= me.y + 0.6) { if (fy > by) { best = R; by = fy; } } else if (fy < uy) { up = R; uy = fy; } }
   }
-  return best;
+  return best || up;
 }
 let scanI = 0;
 // Per frame: build/remove storefronts around you, work out which shop you're standing in, animate the people.
