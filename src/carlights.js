@@ -205,6 +205,13 @@ export function updateCarLights(cars, camPos, night, mine, t) {
       flare(mesh, L.bar[0][0], L.bar[0][1], L.bar[0][2], false, 0.5, flash ? 1.3 : 0.1, flash ? 0.05 : 0.01, flash ? 0.07 : 0.01, true, glows);
       flare(mesh, L.bar[1][0], L.bar[1][1], L.bar[1][2], false, 0.5, flash ? 0.05 : 0.1, flash ? 0.14 : 0.2, flash ? 0.36 : 1.4, true, glows);
     }
+    // aircraft: nav lights (steady, seen from all sides), a red anti-collision beacon and white wingtip strobes
+    if (L.nav) {
+      const nk = 0.35 + night * 0.65, ph = (t + (v.id ? v.id.length * 0.37 : 0)) % 1.3;
+      for (const n of L.nav) flare(mesh, n[0], n[1], n[2], false, 0.55 + night * 0.35, n[3] * nk, n[4] * nk, n[5] * nk, true, glows);
+      if (L.beacon && ph < 0.12) for (const b of L.beacon) flare(mesh, b[0], b[1], b[2], false, 0.8 + night * 0.6, 1.4, 0.05, 0.03, true, glows);
+      if (L.strobe && ((ph > 0.55 && ph < 0.62) || (ph > 0.7 && ph < 0.77))) for (const b of L.strobe) flare(mesh, b[0], b[1], b[2], false, 1.6 + night, 1.6, 1.6, 1.7, true, flares);
+    }
     if (on && lit) cand.push({ c, v, d2, mine: v === mine });
   }
   // real lights: your car first, then the nearest cars in front of the camera
@@ -224,6 +231,7 @@ export function updateCarLights(cars, camPos, night, mine, t) {
       if (np >= MAX_POOLS) break;
       const lx = h[0] * 1.5, cx = v.x + fx * (v.T.len / 2 + 6) + fz * lx, cz = v.z + fz * (v.T.len / 2 + 6) - fx * lx;
       const gy = W.isLand(cx, cz) ? W.groundHeight(cx, cz) : v.y;
+      if (v.y - gy > 3) break; // (a plane in the air: no pool on the ground under it)
       p.set(cx, Math.max(gy, v.y - 0.6) + 0.06, cz);
       q.setFromAxisAngle(up, v.h); s.set(v.T.bike ? 3 : 3.4, 1, 11);
       m4.compose(p, q, s); pools.setMatrixAt(np++, m4);

@@ -3679,7 +3679,7 @@ function updateHud(dt, t) {
     const [area, street] = W.areaAt(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z); ui.showArea(area, street);
     if (waypoint && Math.hypot(waypoint.x - me.x, waypoint.z - me.z) < 25) { waypoint = null; gpsRoute = null; ui.help('You reached your waypoint.', 3, false); }
     const wk = WEAPONS[me.weapon];
-    ui.el.crosshair.classList.toggle('off', me.dead || (!!me.veh && wk.kind !== 'gun') || (!me.veh && wk.melee));
+    ui.el.crosshair.classList.toggle('off', me.dead || (!!me.veh && (wk.kind !== 'gun' || (me.veh.T.mil && !me.seat))) || (!me.veh && wk.melee)); // (the jet and tank have their own sights: military.js)
     ui.setClock(clockText(), weather.weather, weather.night > 0.5);
     if (area !== lastArea) { lastArea = area; setArea(area); } // presence: where you are, for everyone's player list
     if (!ui.el.pause.hidden) ui.setPlayers(playerRows(), net.online);
@@ -3852,7 +3852,7 @@ function update(dt, t) {
   updateWantedLevel(dt);
   updateRagdolls(dt); sky.updateDrops(dt);
   updateCamera(dt);
-  mil.updateHud(me.veh && !me.seat && !me.dead ? me.veh : null, camera); // the jet's lock box / the tank's gun sight
+  mil.updateHud(me.veh && !me.seat && !me.dead && !paused && !phone.isOpen() && !shopOpen && !minigames.isOpen() && !consoleOpen() ? me.veh : null, camera); // the jet's lock box and cannon pipper / the tank's gun sight
   updateWorldLife(dt, nowMs, t);
   waterView();
   updateEconomy(dt, me, t);

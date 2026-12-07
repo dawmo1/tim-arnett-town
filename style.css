@@ -784,8 +784,21 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 /* the Arsenal jet's missile lock box and the tank's gun sight (src/military.js places it over the target / aim point) */
 #milBox { position: fixed; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 2px solid rgba(255, 210, 63, .9); box-shadow: 0 0 0 1px rgba(0,0,0,.5); pointer-events: none; z-index: 4; }
 #milBox.lock.on { border-color: #ff3b30; box-shadow: 0 0 8px rgba(255, 59, 48, .8); }
-#milBox.sight { width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; border-color: rgba(255,255,255,.9); }
-#milBox.sight.wait { border-color: rgba(255,255,255,.3); border-style: dashed; }
+/* military.js gun sights, styled like the on-foot crosshair: tank = where the shell lands (dot, ticks, a ring that
+   fills while the gun reloads), jet = the nose cannon's pipper (a ring and dot down the nose line) */
+#milSight { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 4; --r: 360deg; }
+#milSight b { position: absolute; left: -2.5px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,.6); }
+#milSight::before { content: ""; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border-radius: 50%; box-sizing: border-box; }
+#milSight i { position: absolute; left: 0; top: 0; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+#milSight i:nth-child(-n+2) { width: 2px; height: 8px; margin-left: -1px; }
+#milSight i:nth-child(n+3) { width: 8px; height: 2px; margin-top: -1px; }
+#milSight i:nth-child(1) { transform: translateY(-21px); } #milSight i:nth-child(2) { transform: translateY(13px); }
+#milSight i:nth-child(3) { transform: translateX(-21px); } #milSight i:nth-child(4) { transform: translateX(13px); }
+#milSight.tank::before { background: conic-gradient(rgba(255,255,255,.85) var(--r), rgba(255,255,255,.18) 0); -webkit-mask: radial-gradient(circle, transparent 14px, #000 14.5px); mask: radial-gradient(circle, transparent 14px, #000 14.5px); filter: drop-shadow(0 0 1px rgba(0,0,0,.7)); }
+#milSight.tank.wait i, #milSight.tank.wait b { opacity: .45; }
+#milSight.gun i { display: none; }
+#milSight.gun::before { left: -14px; top: -14px; width: 28px; height: 28px; border: 2px solid rgba(255,255,255,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.45), inset 0 0 0 1px rgba(0,0,0,.45); }
+#milSight.gun.near::before { border-color: rgba(255, 210, 63, .95); }
 
 /* update notice (src/updater.js): a GTA-style black label, top centre under the compass */
 #updNotice { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 60; background: rgba(0,0,0,.82); color: #fff; font: 600 15px/1.3 var(--sans, sans-serif); letter-spacing: .4px; padding: 9px 16px 8px; border-left: 4px solid #f0c419; max-width: min(560px, calc(100vw - 32px)); text-align: center; pointer-events: none; }

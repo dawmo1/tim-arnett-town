@@ -15,6 +15,10 @@ export const UPDATES = [
     'Ejecting from the fighter jet fires you up and clear before the fall. The jet flies on without you until it crashes.',
     'Kept your parachute? Jumping off a tall building or a bridge lets you use it there too.',
     'Other players see you skydiving and your canopy (each player has their own colours).',
+    'The fighter jet has lights: a landing light under the nose that comes on in the dark, rain or fog like car headlights, red and green lights on the wingtips, white ones on the tails, and flashing red beacons and white strobes. Everyone sees them while someone is aboard.',
+    'The tank has a proper gun sight: it sits where the shell will really land, following the turret as it turns and the drop over long shots, and its ring fills up as the gun reloads.',
+    'The fighter jet\'s nose cannon has a sight too, showing where the rounds go. It turns yellow when there\'s something in range.',
+    'The tank\'s headlights and tail light now shine from the lamps on the tank itself.',
   ] },
   { date: '2026-12-05', title: 'Runs better on Chromebooks and slower computers', items: [
     'The game runs smoother on Chromebooks and older laptops: less work every frame, fewer hitches when people and cars appear, and a lighter minimap and compass.',

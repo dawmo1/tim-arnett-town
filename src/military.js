@@ -57,9 +57,23 @@ export function jetMesh() {
     bx(1.8, 1.4, 15, 0, 2.05, 0); bx(10, 0.15, 4, 0, 1.95, -1.5); bx(4.5, 0.12, 2, 0, 1.9, -6); bx(0.12, 2.6, 2.2, 0, 3.3, -5.6);
   }
   const head = new THREE.Object3D(); head.visible = false; body.add(head);
-  g.userData = { body, parts, driverHead: head, jet: U };
+  g.userData = { body, parts, driverHead: head, jet: U, lamps: JET_LAMPS };
   return g;
 }
+
+// Lamps for carlights.js (lampsOf): drawn while someone's aboard, on every screen (it only needs v.driver, nothing
+// extra is sent). Jet: a landing light under the nose (on with the same dark / rain / fog rule as car headlights, and
+// it gets one of the real spot lights), nav lights (red left wingtip, green right, white on the tails, lit whenever it's
+// crewed) and anti-collision strobes (a red beacon on the spine and belly, white double flashes at the wingtips).
+// Model space: +z forward, +x the left side.
+const JET_LAMPS = {
+  head: [[0, 1.42, 5.1]], tail: [], bar: null, size: 1.5,
+  nav: [[5.12, 1.84, -2.7, 1, 0.06, 0.04], [-5.12, 1.84, -2.7, 0.08, 1, 0.2], [1.42, 4.98, -6.95, 0.9, 0.9, 0.85], [-1.42, 4.98, -6.95, 0.9, 0.9, 0.85]],
+  beacon: [[0, 2.74, -1.2], [0, 1.28, 0.4]],
+  strobe: [[5.12, 1.84, -3.5], [-5.12, 1.84, -3.5]],
+};
+// the tank's two headlamps on the glacis and the one tail lamp (assets/src/military.py)
+const TANK_LAMPS = { head: [[1.0, 1.42, 3.8], [-1.0, 1.42, 3.8]], tail: [[1.0, 1.75, -3.92]], bar: null, size: 1.1 };
 
 // the tread: dark plates with lighter grousers, scrolled along each belt as it turns
 let treadTex = null;
@@ -105,7 +119,7 @@ export function tankMesh() {
     U.muzzle = new THREE.Object3D(); U.muzzle.position.set(0, 0, 5.3); U.gun.add(U.muzzle);
   }
   const head = new THREE.Object3D(); head.visible = false; body.add(head);
-  g.userData = { body, parts, driverHead: head, tank: U };
+  g.userData = { body, parts, driverHead: head, tank: U, lamps: TANK_LAMPS };
   return g;
 }
 const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.85, depthWrite: false });
@@ -383,38 +397,62 @@ const mslGeo = new THREE.CylinderGeometry(0.09, 0.09, 2.9, 8).rotateX(Math.PI / 
 const shellMat = new THREE.MeshBasicMaterial({ color: 0xffe9a8 }), mslMat = new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.5 });
 export function shotMesh(kind) { return new THREE.Mesh(kind === 'shell' ? shellGeo : mslGeo, kind === 'shell' ? shellMat : mslMat); }
 
-// ---------- HUD: the lock box (jet) and the gun sight (tank) ----------
-let box = null;
-function boxEl() {
-  if (box) return box;
-  box = document.createElement('div');
-  box.id = 'milBox';
-  box.hidden = true;
-  document.body.appendChild(box);
-  return box;
+// ---------- HUD: the lock box (jet), the gun sight (tank) and the cannon pipper (jet) ----------
+// Both are drawn in #hud (so the pause menu and map hide them with the rest of the HUD); main.js passes null while
+// the phone, a shop or a minigame is up.
+let box = null, sight = null;
+function hudEl(id) {
+  const e = document.createElement('div');
+  e.id = id; e.hidden = true;
+  if (id === 'milSight') e.innerHTML = '<i></i><i></i><i></i><i></i><b></b>';
+  (document.getElementById('hud') || document.body).appendChild(e);
+  return e;
 }
+const boxEl = () => box || (box = hudEl('milBox'));
+const sightEl = () => sight || (sight = hudEl('milSight'));
 function hideBox() { if (box && !box.hidden) box.hidden = true; }
+function hideSight() { if (sight && !sight.hidden) sight.hidden = true; }
 const _p = new THREE.Vector3();
-function place(camera, x, y, z, cls) {
-  const b = boxEl();
+// put el on the screen over world point (x, y, z); false (and hidden) when it's behind the camera or off screen
+function place(el, camera, x, y, z, cls) {
   _p.set(x, y, z).project(camera);
-  if (_p.z > 1 || Math.abs(_p.x) > 1.1 || Math.abs(_p.y) > 1.1) { hideBox(); return; }
-  b.hidden = false;
-  if (b.className !== cls) b.className = cls;
-  b.style.transform = `translate(${((_p.x + 1) / 2) * innerWidth}px, ${((1 - _p.y) / 2) * innerHeight}px)`;
+  if (_p.z > 1 || Math.abs(_p.x) > 1.1 || Math.abs(_p.y) > 1.1) { el.hidden = true; return false; }
+  el.hidden = false;
+  if (el.className !== cls) el.className = cls;
+  el.style.transform = `translate(${((_p.x + 1) / 2) * innerWidth}px, ${((1 - _p.y) / 2) * innerHeight}px)`;
+  return true;
+}
+// where a shell fired now would land: the same flight as stepShot (gravity, 5 s fuse), raycast leg by leg
+const _a = { x: 0, y: 0, z: 0 }, _ad = { x: 0, y: 0, z: 0 }, _hit = { x: 0, y: 0, z: 0 };
+function shellImpact(v) {
+  const { p, d } = muzzle(v);
+  let x = p.x, y = p.y, z = p.z, vx = d.x * SHELL_V, vy = d.y * SHELL_V, vz = d.z * SHELL_V;
+  const dt = 0.08;
+  for (let t = 0; t < 5; t += dt) {
+    vy -= 3.5 * dt;
+    const sp = Math.hypot(vx, vy, vz), step = sp * dt;
+    _a.x = x; _a.y = y; _a.z = z; _ad.x = vx / sp; _ad.y = vy / sp; _ad.z = vz / sp;
+    const h = ctx.raycast(_a, _ad, step, v);
+    if (h.t < step) { _hit.x = h.p.x; _hit.y = h.p.y; _hit.z = h.p.z; return _hit; }
+    x += _ad.x * step; y += _ad.y * step; z += _ad.z * step;
+  }
+  _hit.x = x; _hit.y = y; _hit.z = z; return _hit;
 }
 // every frame: what to show for the vehicle you're driving (null = nothing)
 export function updateHud(v, camera) {
-  if (!v || v.exploded || !(v.T.jet || v.T.tank)) { hideBox(); return; }
+  if (!v || v.exploded || v.hp <= 0 || !(v.T.jet || v.T.tank)) { hideBox(); hideSight(); return; }
   if (v.T.jet) {
     const tp = targetPos(lock.cand);
-    if (!tp) { hideBox(); return; }
-    place(camera, tp.x, tp.y, tp.z, lock.locked ? 'lock on' : 'lock');
+    if (!tp) hideBox(); else place(boxEl(), camera, tp.x, tp.y, tp.z, lock.locked ? 'lock on' : 'lock');
+    // the cannon's pipper: down the nose line to whatever it would hit (or 600 m out)
+    const o = nosePoint(v), d = noseDir(v);
+    const t = Math.min(600, W.rayBuildings(o.x, o.y, o.z, d.x, d.y, d.z, 600), W.rayGround(o.x, o.y, o.z, d.x, d.y, d.z, 600));
+    place(sightEl(), camera, o.x + d.x * t, o.y + d.y * t, o.z + d.z * t, t < 600 ? 'gun near' : 'gun');
     return;
   }
-  const { p, d } = muzzle(v);
-  const t = Math.min(600, W.rayBuildings(p.x, p.y, p.z, d.x, d.y, d.z, 600), W.rayGround(p.x, p.y, p.z, d.x, d.y, d.z, 600));
-  place(camera, p.x + d.x * t, p.y + d.y * t, p.z + d.z * t, reloadFrac(v) >= 1 ? 'sight' : 'sight wait');
+  hideBox();
+  const h = shellImpact(v), el = sightEl(), f = reloadFrac(v);
+  if (place(el, camera, h.x, h.y, h.z, f >= 1 ? 'tank' : 'tank wait')) el.style.setProperty('--r', (f * 360).toFixed(0) + 'deg');
 }
 
 const r1 = (n) => Math.round(n * 10) / 10;
