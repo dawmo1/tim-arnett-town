@@ -2,6 +2,12 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-07', title: 'The cops mean business again', items: [
+    'The police are dangerous again. At 1 star they still just want you in cuffs, but from 2 stars they hurt if you stand around, 3 stars can kill you in about half a minute out in the open, 4 stars in a dozen seconds or so, and at 5 stars standing still is over in a few seconds.',
+    'More officers fire at once at higher wanted levels, they line up their shots quicker, and the helicopter\'s gunner actually hits things now.',
+    'Keeping on the move, staying in a fast car, keeping your distance and getting behind cover all make you much harder to hit.',
+    'Fixed getting a murder on your record (and the stars that come with it) when the police chasing a friend in your group killed them.',
+  ] },
   { date: '2026-12-05', title: 'Runs better on Chromebooks and slower computers', items: [
     'The game runs smoother on Chromebooks and older laptops: less work every frame, fewer hitches when people and cars appear, and a lighter minimap and compass.',
     'Auto graphics (the default) now checks your computer before the game starts and picks Low, Medium or High to suit it, instead of starting everyone on Medium.',
