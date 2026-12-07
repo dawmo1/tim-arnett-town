@@ -2,6 +2,14 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-07', title: 'Geneseo, built 1:1', items: [
+    'All of Geneseo has been rebuilt to match the real town: downtown, the north and south sides, the I-80 strip and the east and west edges, about 160 real buildings in all.',
+    'Schools, churches, Hammond-Henry Hospital, City Hall, the police and fire stations, the library, the museum, the water tower, the old depot, Richmond Hill Park and the parks now look like the real ones and stand where they really are.',
+    'Real local shops, restaurants, banks and businesses carry their real names; national chains keep their parody names.',
+    'Every house in Geneseo now looks more like the real one: real roof colours from aerial photos, siding, windows, a front door facing the street, porches and garage doors. Windows light up at night.',
+    'No more made-up stores or signs in Geneseo. The gun counter, clothes counter, bars and corner-store counters are now at real Geneseo businesses (store hold-ups and bar games are in the other towns).',
+    'The aquatic center diving board is a normal diving platform again instead of a giant pole.',
+  ] },
   { date: '2026-12-07', title: 'House roofs', items: [
     'House roofs now sit on the walls with a small real-looking overhang, instead of hanging out over the yard.',
     'L-shaped, T-shaped and other odd-shaped houses get proper roofs that follow the house, with crossing gables where the wings meet, rather than one big roof over the whole lot.',
