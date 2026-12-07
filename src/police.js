@@ -16,18 +16,24 @@ import { moveInfo, MOVE_NAMES } from './combat.js';
 export const cops = new Map();
 // ---------- tuning: everything about how hard the police are, by wanted level (index = stars, 0-5) ----------
 // 2026-12-04 evening: toughened a notch after the big nerf (Dain: nobody died standing in the open at 2-3 stars)
+// 2026-12-07 (Dain: "insanely weak even at 5 stars"): measured standing still in the open, 5 stars did 0.6 HP/s and
+// never killed (the player takes 0.45 of every hit, and with a hit only every few seconds health regen undid it).
+// Now, counted from their first shot, standing in the open: 2 stars hurts (a minute or two), 3 kills in ~25 s, 4 in
+// ~12 s, 5 in ~6 s. Moving (moveMul), being in a car and distance cut it a lot; cover stops a shot outright (main.js).
+// (2026-12-07 before: shooters 1-4, aim 2.2-1.4 s, cdMul 1.45-1.08, acc 0.08-0.125, carAcc 0.05-0.1, heliAcc 0.06-0.07,
+// dmg 5-7)
 export const COPS = {
   cars: [0, 1, 2, 3, 3, 5], // patrol cars on the call (before 2026-12-04: 2, 2, 3, 4, 6)
   delay: [0, 10000, 7500, 5500, 4000, 2600], // ms from the report until the first unit rolls (was 6000 ... 1500)
   gap: [0, 12, 9.5, 7, 4.5, 3], // s between further units (was 10, 7, 4, 2.5, 1.5)
   officers: [0, 2, 2, 4, 6, 8], // most officers on foot at once, per suspect
-  shooters: [0, 0, 1, 2, 3, 4], // most units firing at one suspect at once (the rest hold fire)
-  aim: [0, 99, 2.2, 1.9, 1.65, 1.4], // s lined up on you before the first shot (was 1.3-1.6)
-  cdMul: [1, 1, 1.45, 1.3, 1.2, 1.08], // × the time between shots
-  acc: [0, 0, 0.08, 0.095, 0.11, 0.125], // an officer's hit chance up close (SWAT +0.04; was 0.16-0.24)
-  carAcc: [0, 0, 0.05, 0.065, 0.08, 0.1], // from a car (was 0.085-0.185)
-  heliAcc: [0, 0, 0, 0, 0.06, 0.07], // from the helicopter (was 0.09)
-  dmg: [0, 0, 5, 5.5, 6, 7], // per hit, + up to 2 (was 6-10)
+  shooters: [0, 0, 2, 3, 4, 5], // most units firing at one suspect at once (the rest hold fire)
+  aim: [0, 99, 1.8, 1.3, 1.0, 0.75], // s lined up on you before the first shot
+  cdMul: [1, 1, 0.85, 0.55, 0.45, 0.4], // × the time between shots (an officer: 1.5-2.5 s × this)
+  acc: [0, 0, 0.3, 0.4, 0.48, 0.55], // an officer's hit chance up close at a suspect standing still (SWAT +0.06)
+  carAcc: [0, 0, 0.16, 0.24, 0.3, 0.36], // from a car
+  heliAcc: [0, 0, 0, 0, 0.3, 0.4], // from the helicopter
+  dmg: [0, 0, 10, 12, 15, 18], // per hit, + up to 2 (the player takes 0.45 of it; armor soaks most of that)
   carFire: [false, false, false, true, true, true], // fire from a moving car (1-2 stars: only once stopped)
   roadblock: [0, 0, 0, 0, 40, 28], // s between roadblocks (0 = none; was every 25 s from 3 stars, 15 at 5)
   swat: [0, 0, 0, 0, 1, 2], // SWAT vans
@@ -266,6 +272,12 @@ function dispatch(pre, p, cx, cz) {
   if (!q || !hiddenSpawn(q.x, q.z) || !laneFree(q)) return null;
   const c = spawnCar(pre + nextId++, q.x, q.z, q.h, 0, p.uid); c.aimT = 0; return c;
 }
+// A moving suspect is harder to hit: walking about spoils their aim, a sprint more, a car at speed more again
+function moveMul(p) {
+  const s = p.speed || 0;
+  if (p.inVeh) return 0.6 * (s > 18 ? 0.4 : s > 10 ? 0.55 : s > 3 ? 0.8 : 1);
+  return s > 5 ? 0.45 : s > 1.5 ? 0.7 : 1;
+}
 function shoot(u, from, p, acc, dmg) {
   const hit = Math.random() < acc;
   u.seq++;
@@ -480,8 +492,7 @@ export function hostUpdate(dt, players) {
     u.aimT = canShoot ? (u.aimT || 0) + dt : 0; // they need a moment to line up a shot
     if (u.cd <= 0 && canShoot && u.aimT > COPS.aim[p.stars] + 0.3 && mayShoot(u, p, now)) {
       u.cd = (2.1 - p.stars * 0.12) * COPS.cdMul[p.stars];
-      let acc = COPS.carAcc[p.stars] * clamp(1.3 - dist / 30, 0.5, 1);
-      if (p.speed > 10) acc *= 0.5;
+      let acc = COPS.carAcc[p.stars] * clamp(1.3 - dist / 30, 0.5, 1) * moveMul(p);
       if (Math.abs(v.speed) > 5) acc *= 0.6;
       shoot(u, { x: v.x, y: v.y + 1.5, z: v.z }, p, acc, COPS.dmg[p.stars] + Math.random() * 2);
     }
@@ -587,10 +598,8 @@ function officerStep(u, dt, now, p) {
   u.aimT = canShoot ? (u.aimT || 0) + dt : 0;
   if (canShoot && u.cd <= 0 && u.aimT > COPS.aim[p.stars] && mayShoot(u, p, now)) {
     u.cd = (1.5 + Math.random() * 1) * COPS.cdMul[p.stars];
-    let acc = (COPS.acc[p.stars] + (u.swat ? 0.04 : 0)) * clamp(1.25 - tdist / 36, 0.45, 1); // worse the further off
+    let acc = (COPS.acc[p.stars] + (u.swat ? 0.06 : 0)) * clamp(1.25 - tdist / 36, 0.45, 1) * moveMul(p); // worse the further off
     if (u.inCover) acc *= 0.85;
-    if (p.inVeh) acc *= 0.6;
-    if (p.speed > 6) acc *= 0.6;
     shoot(u, { x: u.x, y: u.y + 1.4, z: u.z }, p, acc, COPS.dmg[p.stars] + Math.random() * 2);
   }
 }
@@ -615,7 +624,7 @@ function heliStep(u, dt, now, p) {
   u.aimT = canShoot ? (u.aimT || 0) + dt : 0;
   if (u.cd <= 0 && canShoot && u.aimT > COPS.aim[p.stars] && mayShoot(u, p, now)) {
     u.cd = 1.4 * COPS.cdMul[p.stars];
-    shoot(u, { x: u.x, y: u.y - 1.2, z: u.z }, p, COPS.heliAcc[p.stars] * (p.inVeh ? 0.6 : 1), COPS.dmg[p.stars] + Math.random() * 2);
+    shoot(u, { x: u.x, y: u.y - 1.2, z: u.z }, p, COPS.heliAcc[p.stars] * moveMul(p), COPS.dmg[p.stars] + Math.random() * 2);
   }
 }
 
