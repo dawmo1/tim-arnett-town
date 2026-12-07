@@ -2470,7 +2470,7 @@ function updateTraffic(dt, tSec) {
   const patrols = wanted.stars > 0 ? 0 : Math.round((q === 'low' ? 1 : q === 'medium' ? 2 : 3) * (night ? 1.5 : 1));
   const camV = { x: camera.position.x, z: camera.position.z, fx: tmpDir.x, fz: tmpDir.z }, F = amb.foci(), follow = amb.mirroring();
   F[0].cam = camV;
-  tickTraffic(dt, { x: fxp, z: fzp }, camV, obs, sirens, tSec, { radius: q === 'low' ? 200 : q === 'medium' ? 260 : 320, count: follow ? 0 : count, night, patrols: follow ? 0 : patrols, foci: F });
+  tickTraffic(dt, { x: fxp, z: fzp }, camV, obs, sirens, tSec, { radius: q === 'low' ? 200 : q === 'medium' ? 260 : 320, count: follow || skyOnly ? 0 : count, night, patrols: follow || skyOnly ? 0 : patrols, foci: F });
   // once you're wanted, the nearest patrol car out on the streets takes the call (one at a time, while the response is short)
   if (wanted.stars > 0 && isHost) {
     let best = null, bd = 420;
@@ -3601,7 +3601,7 @@ setNpcContext({
   // someone in our group who provoked one of the people we simulate (ambnet.js): they go after that player
   targetOf: (uid) => { if (uid === net.uid) return playing && !me.dead ? { x: me.veh ? me.veh.x : me.x, y: me.veh ? me.veh.y : me.y, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh } : null; const r = remotes.get(uid); return r && !r.dead ? { uid, x: r.x, y: r.y, z: r.z, dead: false, inVeh: !!r.veh } : null; },
   foci: () => amb.foci(),
-  spawnOn: () => !amb.mirroring(),
+  spawnOn: () => !amb.mirroring() && !skyOnly,
   netShot: (w) => { const from = { x: w.x + Math.sin(w.h) * 0.5, y: (w.y || 0) + 1.4, z: w.z + Math.cos(w.h) * 0.5 }; fx.tracer(from, { x: from.x + Math.sin(w.h) * 25, y: from.y, z: from.z + Math.cos(w.h) * 25 }); fx.muzzleFlash(from); fx.soundShot('pistol', 0, w.x, w.z); },
   // blow (a punch or swing landing on its contact frame, npc.js brawl): { n, down, fx, fz }: you flinch away from it, and an
   // uppercut or a bat smash can put you down
@@ -3854,6 +3854,9 @@ function poseForMinigame() {
   if (mg && MG_POSE[mg] && !me.veh) anim.play(MG_POSE[mg][0], MG_POSE[mg][1], { loop: true });
 }
 let movingVehicles = [], physT = 0, hostT = 0;
+// up in an aircraft (over 100 m, back down under 70): the streets stream as their plain far versions (stream.js), and
+// with nobody else in your group no parked cars, traffic or people are made below you (too small to see from up there)
+let aloft = false, skyOnly = false;
 function update(dt, t) {
   dt *= adm.slowmo;
   { // combat feel (combat.js): aim blend, recoil, crosshair spread and shake run on real time; a hit pause slows the rest
@@ -3873,8 +3876,11 @@ function update(dt, t) {
   flushHits(dt); // (bullet damage to other players' cars and the host's cops, a burst per event)
   const spec = adm.spectate && remotes.get(adm.spectate); // spectating: stream the streets around them
   const fxp = spec ? spec.x : me.veh ? me.veh.x : me.x, fzp = spec ? spec.z : me.veh ? me.veh.z : me.z;
+  { const v = spec ? null : me.veh, air = !!v && !me.dead && (v.T.plane || v.T.heli);
+    aloft = air && (v.alt ?? 0) > (aloft ? 70 : 100); skyOnly = aloft && amb.foci().length === 1;
+    W.setStreamMotion(v ? v.vx || 0 : 0, v ? v.vz || 0 : 0, aloft); } // (the streaming looks ahead when you're fast)
   W.updateWorld(fxp, fzp, dt);
-  manageParked(dt, fxp, fzp);
+  if (!skyOnly) manageParked(dt, fxp, fzp);
   updateRoute(dt);
   physT -= dt; if (physT <= 0) { physT = 0.5; syncPhysics(fxp, fzp); }
   const wasHost = isHost;

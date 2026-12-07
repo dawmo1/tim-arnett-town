@@ -241,3 +241,32 @@ bottleneck (dynres ignores CPU-bound frames), so a slow Chromebook stayed on Med
 - Two getProgram re-derivations a frame remain (a person's body and hair share a material but differ in morph targets).
 - Simpler (Lambert) materials on Low weren't tried: the city materials carry weather and glow shader patches.
 - Not timed on a real Chromebook.
+
+# Third pass (2026-12-07): the fighter jet ("renders too slow for the jet at some points")
+
+Measured two ways: `tools/fly-sim.mjs` (node, the streaming alone in real time at 60 frames a second with ~90 ms of
+simulated latency per fetch, flying Davenport -> Moline -> the Arsenal -> Bettendorf at 300 m) and a scripted flight in
+headless Chromium (update() only, no drawing, fixed 1/60 s steps; the jet placed on the same route every frame).
+
+- **Cause 1, the view:** the city was built out to R (400 m on Medium) whatever you were in. From a jet 300 m up you see
+  1.5 km, so everything past 400 m ahead was the far boxes, and real streets and buildings appeared only 250-400 m in
+  front: 17 of the ~21 land tiles within 800 m ahead were missing on every frame.
+- **Cause 2, hitches:** a landmark's collision job (modelcollide.js) did one model's whole column merge in one step (up to
+  60 ms in a frame); rebuildSignals walked every loaded junction on every tile built or dropped; parked cars, traffic and
+  people kept being made under the jet.
+
+Fixes: `setStreamMotion` (main.js, every frame): the wanted set reaches `ahead` m in front (2.5 s of travel, up to 60% of
+the radius) and is sorted from a point half that far ahead; above 100 m in an aircraft (down again under 70 m) the build
+radius doubles and nothing is full detail (far-LOD tiles cost ~3 ms against ~17), up to 10 fetches at once, and with
+nobody else in your group no parked cars, traffic or people are spawned. columnsToBoxes is a generator; signals rebuild at
+most twice a second.
+
+| Jet, 180 m/s, 300 m up | Before | After |
+|---|---|---|
+| Land tiles missing within 800 m ahead (mean, node) | 17.3 | 0.1 |
+| Built city straight ahead (median, node) | 400 m | 1250 m |
+| update() p99 / max (browser) | 24-29 / 88-95 ms | 11 / 35-40 ms |
+| Frames over 16 / 33 ms (2967 frames) | 52-76 / 11-21 | 9-18 / 1-2 |
+| Draw calls / triangles hovering 300 m over Moline (headless Low) | n/a | 107 / 84 k (106 / 73 k at 30 m) |
+
+A car at 60 m/s: built city ahead 400 -> 550 m median, 15 -> 18 tiles built.

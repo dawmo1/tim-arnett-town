@@ -364,10 +364,10 @@ function initSignals() {
   W.onStream('built', () => { sigDirty = true; });
   W.onStream('unloaded', () => { sigDirty = true; });
 }
-let sigDirty = false;
+let sigDirty = false, sigAt = -1e9;
 // breakables.js: the poles you can knock down ({key, kind 'signal' | 'stop', x, y, z, h, armH, armLen}) and the broken ones
 export const sigPosts = [], sigBroken = new Set();
-export function setSignalBroken(key, on) { if (on) sigBroken.add(key); else sigBroken.delete(key); sigDirty = true; }
+export function setSignalBroken(key, on) { if (on) sigBroken.add(key); else sigBroken.delete(key); sigDirty = true; sigAt = -1e9; } // (at once)
 function rebuildSignals() {
   const o = new THREE.Object3D();
   let np = 0, na = 0, nh = 0, nl = 0, ns = 0;
@@ -407,7 +407,10 @@ function rebuildSignals() {
 }
 const C_RED = new THREE.Color(0xff2a1a), C_YEL = new THREE.Color(0xffc21a), C_GRN = new THREE.Color(0x2bff6a), C_OFF = new THREE.Color(0x1d1f22);
 export function updateSignals(tSec) {
-  if (sigDirty) { sigDirty = false; rebuildSignals(); }
+  // (a rebuild walks every junction loaded: a fast car or a jet loads and drops tiles every few frames, so at most
+  // twice a second; the lights on a tile that just streamed in, 250-500 m off, come a moment later)
+  const now = performance.now();
+  if (sigDirty && now - sigAt > 500) { sigDirty = false; sigAt = now; rebuildSignals(); }
   for (const s of sigList) {
     const st = signalState(s.k, s.heading, tSec);
     sig.lamp.setColorAt(s.lamp, st === 'r' ? C_RED : C_OFF);

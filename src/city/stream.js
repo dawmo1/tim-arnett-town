@@ -374,19 +374,42 @@ function neighboursReady(tx, tz) {
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const x = tx + dx, z = tz + dz; if (inRange(x, z) && !tiles.has(tileKey(x, z))) return false; }
   return true;
 }
+// ---------- going fast, or flying ----------
+// main.js tells us how you're moving (setStreamMotion). Moving fast, the tiles you're heading for come first and the
+// built area reaches ahead of you (look-ahead `ahead` m: about 2.5 s of travel, up to 60% of the radius). Up in an aircraft
+// (`high`) nothing is built at full detail (no props, signs, yard life: you can't see them from up there), so the same
+// time builds the plain far-LOD version twice as far out, and the jet doesn't outrun the city.
+const mot = { dx: 0, dz: 0, sp: 0, ahead: 0, high: false };
+let Rw = R, RDw = RD; // this frame's build radius and full-detail radius (R and RD, or the flight versions)
+export function setStreamMotion(vx, vz, high) {
+  const sp = Math.hypot(vx, vz);
+  mot.high = !!high; mot.dx = sp > 0.1 ? vx / sp : 0; mot.dz = sp > 0.1 ? vz / sp : 0;
+  mot.sp = sp;
+}
+function applyMotion() {
+  Rw = mot.high ? R * 2 : R; RDw = mot.high ? 0 : RD;
+  mot.ahead = mot.sp > 15 ? Math.min(mot.sp * 2.5, Rw * 0.6) : 0;
+}
+export const streamRadius = () => Rw;
 let fetching = 0;
+// The tiles to have within rad: round you, and (moving fast) round the point `ahead` m in front of you. Nearest first,
+// measured from a point half that far ahead, so what you're flying into comes before what's beside and behind you.
+// d2 is from you (full detail or far LOD); r2 from the nearer of you and the point ahead (wanted / kept or not).
 function wantData(px, pz, rad) {
-  const r = Math.ceil(rad / TILE) + 1, cx = Math.floor(px / TILE), cz = Math.floor(pz / TILE), out = [];
+  const L = mot.ahead, ax = px + mot.dx * L, az = pz + mot.dz * L, bx = px + mot.dx * L * 0.5, bz = pz + mot.dz * L * 0.5;
+  const r = Math.ceil((rad + L) / TILE) + 1, cx = Math.floor(bx / TILE), cz = Math.floor(bz / TILE), out = [], rr = rad * rad;
   for (let tz = cz - r; tz <= cz + r; tz++) for (let tx = cx - r; tx <= cx + r; tx++) {
     if (!inRange(tx, tz)) continue;
-    const d2 = dist2(tx, tz, px, pz); if (d2 > rad * rad) continue;
-    out.push({ tx, tz, d2, key: tileKey(tx, tz) });
+    const d2 = dist2(tx, tz, px, pz), r2 = L ? Math.min(d2, dist2(tx, tz, ax, az)) : d2; if (r2 > rr) continue;
+    out.push({ tx, tz, d2, r2, s: L ? dist2(tx, tz, bx, bz) : d2, key: tileKey(tx, tz) });
   }
-  return out.sort((a, b) => a.d2 - b.d2);
+  return out.sort((a, b) => a.s - b.s);
 }
+const reach2 = (tx, tz, px, pz) => { const d2 = dist2(tx, tz, px, pz); return mot.ahead ? Math.min(d2, dist2(tx, tz, px + mot.dx * mot.ahead, pz + mot.dz * mot.ahead)) : d2; };
 function pumpFetch(px, pz) {
-  for (const w of wantData(px, pz, R + 340)) {
-    if (fetching >= 6) break;
+  const max = mot.high ? 10 : 6;
+  for (const w of wantData(px, pz, Rw + 340)) {
+    if (fetching >= max) break;
     if (tiles.has(w.key) || isFetching(w.key)) continue;
     fetching++;
     fetchTile(w.tx, w.tz).then(onData).catch((e) => console.warn('tile', w.key, e.message)).finally(() => { fetching--; });
@@ -424,9 +447,10 @@ function startJob(key, t, lite, deadline) {
 // a job the player has left behind (or that the tile no longer needs) is dropped; its shop names go back to the atlas
 function jobStale(px, pz) {
   const d2 = dist2(job.t.tx, job.t.tz, px, pz), have = built.get(job.key);
-  if (d2 > (R + 160) ** 2) return true;
+  if (reach2(job.t.tx, job.t.tz, px, pz) > (Rw + 160) ** 2) return true;
+  if (!job.lite && d2 > (RDw + 90) ** 2) return true; // (took off: full detail isn't wanted any more)
   if (!have) return false;
-  return job.lite ? have.lite || d2 < (RD + 90) ** 2 : !have.lite;
+  return job.lite ? have.lite || d2 < (RDw + 90) ** 2 : !have.lite;
 }
 function dropJob() { if (!job.lite) releaseNames(job.key); job = null; }
 function dropRec(key, rec) {
@@ -435,14 +459,14 @@ function dropRec(key, rec) {
   removeBoxes(key + '#d'); if (!rec.lite) releaseNames(key);
   for (const fn of listeners.unloaded) fn(rec.t, rec);
 }
-function buildOne(px, pz, deadline = Infinity) {
+function buildOne(px, pz, deadline = Infinity, want = wantData(px, pz, Rw)) {
   if (job) {
     if (jobStale(px, pz)) dropJob();
     else { runJob(deadline); return true; }
   }
-  for (const w of wantData(px, pz, R)) {
+  for (const w of want) {
     if (!D.tileSet.has(w.key)) continue;
-    const lite = w.d2 > RD * RD, have = built.get(w.key);
+    const lite = w.d2 > RDw * RDw, have = built.get(w.key);
     if (have && (lite || !have.lite)) continue; // a full tile stays full until it's well past RD (below)
     const t = tiles.get(w.key);
     if (!t || !neighboursReady(w.tx, w.tz)) continue;
@@ -450,34 +474,37 @@ function buildOne(px, pz, deadline = Infinity) {
     return true;
   }
   // full tiles left behind go back to their far LOD (hysteresis: 90 m), so a drive doesn't pile up draw calls
-  const lim = (RD + 90) ** 2;
-  for (const [key, rec] of built) { const d2 = dist2(rec.t.tx, rec.t.tz, px, pz); if (!rec.lite && d2 > lim && d2 < R * R) { startJob(key, rec.t, true, deadline); return true; } }
+  const lim = (RDw + 90) ** 2;
+  for (const [key, rec] of built) { const d2 = dist2(rec.t.tx, rec.t.tz, px, pz); if (!rec.lite && d2 > lim && reach2(rec.t.tx, rec.t.tz, px, pz) < Rw * Rw) { startJob(key, rec.t, true, deadline); return true; } }
   return false;
 }
 function unloadFar(px, pz) {
-  const lim = (R + 160) ** 2;
+  const lim = (Rw + 160) ** 2;
   for (const [key, rec] of built) {
-    if (dist2(rec.t.tx, rec.t.tz, px, pz) < lim) continue;
+    if (reach2(rec.t.tx, rec.t.tz, px, pz) < lim) continue;
     dropRec(key, rec);
     built.delete(key); hideFar(key, false); instDirty = true;
   }
   // forget tile data far away (keeps memory small on Chromebooks)
-  if (tiles.size > 260) {
-    const far = (R + 900) ** 2;
+  if (tiles.size > (mot.high ? 420 : 260)) {
+    const far = (Rw + 900) ** 2;
     for (const [key, t] of tiles) if (!built.has(key) && dist2(t.tx, t.tz, px, pz) > far) { removeBoxes(key); tiles.delete(key); }
   }
 }
 // How far from the player everything is detailed (the far terrain is hidden inside this).
-function solidRadius(px, pz) {
-  let r = R;
-  for (const w of wantData(px, pz, R)) if (D.tileSet.has(w.key) && !built.has(w.key)) { r = Math.min(r, Math.sqrt(w.d2) - TILE * 0.72); }
+function solidRadius(want) {
+  let r = Rw;
+  for (const w of want) if (w.d2 < Rw * Rw && D.tileSet.has(w.key) && !built.has(w.key)) { r = Math.min(r, Math.sqrt(w.d2) - TILE * 0.72); }
   return Math.max(0, r - 30);
 }
 const frameBudget = 4; let nameT = 0;
+export const streamStats = { ms: 0, built: 0 }; // last frame's streaming time (admin netinfo, tools/fly-sim.mjs)
 export function updateStream(px, pz, dt) {
+  const t0 = performance.now();
+  applyMotion();
   pumpFetch(px, pz);
-  const end = performance.now() + frameBudget;
-  while (performance.now() < end) if (!buildOne(px, pz, end)) break;
+  const end = performance.now() + frameBudget, want = wantData(px, pz, Rw);
+  while (performance.now() < end) if (!buildOne(px, pz, end, want)) break;
   unloadFar(px, pz);
   WIND.value += dt;
   // night life on houses and lit signs follow the town's night lighting (daynight.js drives M.signs)
@@ -487,8 +514,9 @@ export function updateStream(px, pz, dt) {
   instT -= dt;
   // small props only draw near the player: re-pick them after a walk or drive of 40 m
   if (!instDirty && (px - instAt.x) ** 2 + (pz - instAt.z) ** 2 > 1600) instDirty = true;
-  if (instDirty && instT <= 0) { instDirty = false; instT = 0.4; instAt.x = px; instAt.z = pz; rebuildInstances(); }
-  discard.center.value.set(px, pz); discard.radius.value = solidRadius(px, pz);
+  if (instDirty && instT <= 0) { instDirty = false; instT = mot.high ? 1.5 : 0.4; instAt.x = px; instAt.z = pz; rebuildInstances(); } // (up high: trees only, and seldom)
+  discard.center.value.set(px, pz); discard.radius.value = solidRadius(want);
+  streamStats.ms = performance.now() - t0; streamStats.built = built.size;
 }
 // Download (but don't build) the tiles around a point, e.g. where you'll spawn, while the menu is up.
 export function prefetch(px, pz, rad) {
@@ -501,15 +529,15 @@ export async function preload(px, pz, rad, onProgress) {
   await Promise.all(need.map((w) => fetchTile(w.tx, w.tz).then(onData).catch(() => {}).finally(() => { done++; onProgress?.(done / need.length * 0.6); })));
   const toBuild = wantData(px, pz, rad).filter((w) => D.tileSet.has(w.key));
   let b = 0, tYield = performance.now();
-  const saveR = R; R = Math.max(R, rad);
+  const saveR = R; R = Math.max(R, rad); setStreamMotion(0, 0, false); applyMotion(); // (a spawn: standing still)
   while (true) {
     if (!buildOne(px, pz)) break;
     b++; onProgress?.(0.6 + Math.min(1, b / Math.max(1, toBuild.length)) * 0.4);
     if (performance.now() - tYield > 40) { await new Promise((r) => setTimeout(r, 0)); tYield = performance.now(); } // keep the spinner turning
   }
-  R = saveR;
+  R = saveR; applyMotion();
   instAt.x = px; instAt.z = pz; rebuildInstances(); instDirty = false; flushNames();
-  discard.center.value.set(px, pz); discard.radius.value = solidRadius(px, pz);
+  discard.center.value.set(px, pz); discard.radius.value = solidRadius(wantData(px, pz, Rw));
 }
 // breakables.js: a prop's look for its debris, and a redraw once it's broken or respawned
 export const propLook = (name) => ({ geo: propGeometry(name), mat: name === 'streetlight_lens' ? LENS_MAT : PROP_MAT });

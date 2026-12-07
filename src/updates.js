@@ -6,6 +6,10 @@ export const UPDATES = [
     'Vehicles you spawn or get delivered (cars, planes, the fighter jet, the tank, your personal car) now show up for everyone straight away, not only once you drive them.',
     'Cars other players took and left parked no longer vanish from your screen after you drive away and come back.',
     'A parked fighter jet (or any vehicle) that someone left behind no longer says it is moving too fast to get into.',
+    'Flying the fighter jet, a plane or a helicopter, the town now loads well ahead of you along your flight path, about three times as far out as before, so streets and buildings no longer pop in right under your nose.',
+    'High up, the town below loads in a lighter version (the same streets and buildings, without the small details you can\'t see from up there), and no parked cars, traffic or people are made under you. Come back down and the full detail returns.',
+    'Fewer stutters while flying fast: big landmarks like the bridges and towers no longer freeze the game for a moment when they load in, and traffic lights no longer rebuild every time the map loads a new piece.',
+    'Driving fast, the streets ahead of you load first.',
   ] },
   { date: '2026-12-07', title: 'Cops, combat, aircraft and house fixes', items: [
     'In the fighter jet, N now fires a missile (right click still works too).',
