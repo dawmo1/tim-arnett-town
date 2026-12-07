@@ -515,17 +515,23 @@ ui.el.bigmap.addEventListener('click', (e) => {
   const p = ui.bigMapToWorld(e);
   wpClickT = setTimeout(() => {
     waypoint = waypoint && Math.hypot(waypoint.x - p.x, waypoint.z - p.z) < 40 ? null : p;
-    gpsRoute = waypoint ? W.route(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, waypoint.x, waypoint.z) : null; routeT = 3;
+    gpsRoute = waypoint ? planRoute(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z) : null; routeT = 3;
     drawPauseMap();
   }, 260);
 });
 // ---------- GPS: a route along real streets to the waypoint ----------
+// (in a plane, helicopter or boat it's a straight line to the waypoint instead: no streets up there)
 let gpsRoute = null, routeT = 0;
+const gpsDirect = () => !!(me.veh && (me.veh.T.plane || me.veh.T.heli || me.veh.T.boat));
+function planRoute(x, z) { return gpsDirect() ? [[x, z], [waypoint.x, waypoint.z]] : W.route(x, z, waypoint.x, waypoint.z); }
 function updateRoute(dt) {
   if (!waypoint) { gpsRoute = null; gpsEl.hidden = true; return; }
   const x = me.veh ? me.veh.x : me.x, z = me.veh ? me.veh.z : me.z;
   routeT -= dt;
-  if (gpsRoute) {
+  const direct = gpsDirect();
+  if (direct) { gpsRoute = [[x, z], [waypoint.x, waypoint.z]]; gpsRoute.direct = true; }
+  else if (gpsRoute && gpsRoute.direct) { gpsRoute = W.route(x, z, waypoint.x, waypoint.z); routeT = 3; } // landed / got out: back to the streets
+  else if (gpsRoute) {
     // follow along: drop the points already passed, and re-plan if you leave the route
     gpsRoute[0] = [x, z];
     while (gpsRoute.length > 2 && Math.hypot(gpsRoute[2][0] - x, gpsRoute[2][1] - z) < Math.hypot(gpsRoute[2][0] - gpsRoute[1][0], gpsRoute[2][1] - gpsRoute[1][1]) + 2) gpsRoute.splice(1, 1);
@@ -541,7 +547,7 @@ let gpsTextT = 0;
 function gpsText(x, z) {
   gpsTextT -= 0.016; if (gpsTextT > 0) return; gpsTextT = 0.25;
   const R = gpsRoute;
-  if (!R || R.length < 3 || !waypoint) { gpsEl.hidden = true; return; }
+  if (!R || R.length < (R && R.direct ? 2 : 3) || !waypoint) { gpsEl.hidden = true; return; }
   let dist = Math.hypot(R[1][0] - x, R[1][1] - z), msg = null;
   for (let i = 1; i < R.length - 1; i++) {
     const ax = R[i][0] - R[i - 1][0], az = R[i][1] - R[i - 1][1], bx = R[i + 1][0] - R[i][0], bz = R[i + 1][1] - R[i][1];
@@ -1241,10 +1247,13 @@ net.handlers.reconnected = () => { sendT = 0; slowAt = 0; fastSt.last = null; fo
 net.handlers.vehicleGone = (id) => { pendingVeh.delete(id); farVeh.delete(id); const v = vehById.get(id); if (!v) return; if (me.veh === v && me.seat) ejectMe(); resetVehicle(v); };
 net.handlers.event = (e) => {
   switch (e.type) {
-    case 'hit': { // (sx/sy/sz: where the shot came from, hy: how high it struck you, from 2026-12-07)
+    // (np: the police or a townsperson another player's game runs did it, not that player: nobody gets the kill. Before
+    // 2026-12-07 the group's police host was credited, and got a murder on their record, when its cops killed you.)
+    // (sx/sy/sz: where the shot came from, hy: how high it struck you: the hit-direction arc and your flinch)
+    case 'hit': {
       if (e.to !== net.uid || shotBlocked(e)) break;
-      const r = remotes.get(e.from), src = e.sx !== undefined ? { x: +e.sx, z: +e.sz, hy: e.hy } : r ? { x: r.x, z: r.z, hy: e.hy } : null;
-      damageMe(+e.dmg || 0, String(e.by || 'someone'), e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null, src);
+      const r = !e.np && remotes.get(e.from), src = e.sx !== undefined ? { x: +e.sx, z: +e.sz, hy: e.hy } : r ? { x: r.x, z: r.z, hy: e.hy } : null;
+      damageMe(+e.dmg || 0, String(e.by || 'someone'), e.by === 'the police' ? 'police' : e.np ? '' : e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null, src);
       break;
     }
     case 'vehHit': if (me.veh && !me.seat && me.veh.id === e.id) damageVehicle(me.veh, +e.dmg || 0, e.imp ? { cp: [e.px, e.pz], imp: e.imp } : null, String(e.from || '')); break;
@@ -3500,7 +3509,7 @@ setNpcContext({
   // blow (a punch or swing landing on its contact frame, npc.js brawl): { n, down, fx, fz }: you flinch away from it, and an
   // uppercut or a bat smash can put you down
   hitPlayer: (dmg, by, w, blow) => {
-    if (w && w.foeUid && w.foeUid !== net.uid) { sendEvent('hit', { to: w.foeUid, dmg: r1(dmg), by, ...(w.hostile === 'gun' ? { sx: r1(w.x), sy: r1((w.y || 0) + 1.4), sz: r1(w.z) } : {}) }); return; }
+    if (w && w.foeUid && w.foeUid !== net.uid) { sendEvent('hit', { to: w.foeUid, dmg: r1(dmg), by, np: 1, ...(w.hostile === 'gun' ? { sx: r1(w.x), sy: r1((w.y || 0) + 1.4), sz: r1(w.z) } : {}) }); return; }
     if (w && w.hostile === 'gun' && coverSaves(w.x, (w.y || 0) + 1.4, w.z)) return;
     if (blow) { fx.soundHit(); combat.hitPause(0.03); combat.addTrauma(blow.down ? 0.3 : 0.12); }
     damageMe(dmg, by, '', blow ? (blow.down && Math.random() < 0.6 ? { x: blow.fx * 6, y: 2, z: blow.fz * 6 } : { x: blow.fx, y: 0, z: blow.fz }) : null, w ? { x: w.x, z: w.z } : null);
@@ -3587,7 +3596,7 @@ police.initPolice(scene, {
   extraViewers: () => patrolViewers(amb.patrolMirrors()),
   now: () => net.now(),
   vehicles: () => vehicles,
-  damagePlayer: (uid, dmg, by, from) => { if (uid === net.uid) { if (!(from && coverSaves(from.x, from.y, from.z))) damageMe(dmg, by, 'police', null, from); } else sendEvent('hit', { to: uid, dmg: r1(dmg), by, ...(from ? { sx: r1(from.x), sy: r1(from.y), sz: r1(from.z) } : {}) }); },
+  damagePlayer: (uid, dmg, by, from) => { if (uid === net.uid) { if (!(from && coverSaves(from.x, from.y, from.z))) damageMe(dmg, by, 'police', null, from); } else sendEvent('hit', { to: uid, dmg: r1(dmg), by, np: 1, ...(from ? { sx: r1(from.x), sy: r1(from.y), sz: r1(from.z) } : {}) }); },
   explode: (x, y, z, by) => boom(x, y, z, by, 'police'),
   copShot: (from, s) => { fx.tracer(from, { x: s[0], y: s[1], z: s[2] }); fx.muzzleFlash(from); fx.soundShot('pistol', 0, from.x, from.z); },
   announce: (uid, text) => { if (uid === net.uid) ui.announce(text, '', '#ff5e5b'); },
@@ -3595,7 +3604,7 @@ police.initPolice(scene, {
   copMelee: (uid, dmg, ix, iz) => { // an officer's swing landed (police.js): a knock to the ground at 1 star, a pistol-whip after
     fx.soundHit();
     if (uid === net.uid) { if (cover.active()) cover.leave(); damageMe(dmg, 'the police', 'police', { x: ix, y: 3.5, z: iz }); }
-    else sendEvent('hit', { to: uid, dmg: r1(dmg), by: 'the police', ix: r1(ix), iz: r1(iz) });
+    else sendEvent('hit', { to: uid, dmg: r1(dmg), by: 'the police', np: 1, ix: r1(ix), iz: r1(iz) });
   },
   arrest: (uid) => { if (uid === net.uid) bustMe(); else sendEvent('bust', { to: uid }); },
 });
