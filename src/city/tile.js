@@ -419,6 +419,133 @@ function outline(pts) {
   const off = (o) => { const Q = []; for (let i = 0; i < n; i++) { const a = N[(i + n - 1) % n], b = N[i]; let mx = a[0] + b[0], mz = a[1] + b[1]; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml; const k = o / Math.max(0.35, mx * b[0] + mz * b[1]); Q.push([pts[i * 2] + mx * k, pts[i * 2 + 1] + mz * k]); } return Q; };
   return { N, off };
 }
+// ---------- pitched roofs (houses, garages, sheds, barns, churches: the detailed tile and the far LOD share these) ----------
+// The roof form: the OSM roof:shape when tagged, else the archetype's ('flat' = no pitched roof).
+function roofForm(a, pitched, fp) {
+  const RF = a.roofTag || '', HS = HOUSE[a.style];
+  const form = /flat/.test(RF) ? 'flat' : /hip|pyram/.test(RF) ? 'hip' : /gambrel|mansard/.test(RF) ? 'gambrel' : /gable|saltbox|skillion/.test(RF) ? 'gable' : /dome|round|onion|cone/.test(RF) ? 'cone' : null;
+  if (form) return form;
+  return a.round && fp < 1500 && (a.area === 'rural' || a.area === 'industrial' || a.style === 'silo' || a.style === 'bin') ? 'cone' : !pitched && a.style !== 'barn' && a.style !== 'shed_big' ? 'flat' : a.style === 'barn' ? 'gambrel' : HS ? (a.style === 'ranch' && fp > 140 ? 'hip' : HS.roof) : 'gable';
+}
+// ridge height above the eaves for a roof `span` wide (wall to wall)
+function roofRise(a, span) {
+  const HS = HOUSE[a.style], pitch = HS ? HS.pitch : a.style === 'barn' ? 0.95 : a.style === 'shed_big' ? 0.22 : a.style === 'garage' ? 0.38 : a.style === 'shed' ? 0.45 : null;
+  return pitch != null ? Math.max(0.6, Math.min(6.5, (span / 2) * pitch)) : Math.max(1.3, Math.min(3.6, span * 0.36));
+}
+const roofEave = (a) => (a.style === 'shed' || a.style === 'garage' ? 0.3 : 0.4); // how far the eaves reach past the walls
+// The footprint cut into the rectangles its roofs sit on. House outlines are nearly all square-cornered (L, T, U, jogs) in
+// the frame of their smallest bounding box: the outline's corners make a grid, and the biggest rectangles of inside cells
+// (allowed to overlap, so an L gets two crossing gables) cover it. Returns [{ x, z, ax, az, hl, hw }] (centre, ridge
+// direction, half length along the ridge and half width across it, at the walls), largest first, plus `rest`: the
+// footprint area no roof covers (it gets a flat deck). null = no pitched roof fits (odd angled outlines): flat.
+function roofParts(pts, cx, cz) {
+  const n = pts.length / 2;
+  let best = Infinity, ux = 1, uz = 0, fp = 0;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; fp += pts[i * 2] * pts[j * 2 + 1] - pts[j * 2] * pts[i * 2 + 1]; }
+  fp = Math.abs(fp) / 2;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, dx = pts[j * 2] - pts[i * 2], dz = pts[j * 2 + 1] - pts[i * 2 + 1], L = Math.hypot(dx, dz); if (L < 0.5) continue;
+    const ex = dx / L, ez = dz / L; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (let k = 0; k < n; k++) { const px = pts[k * 2] - cx, pz = pts[k * 2 + 1] - cz, u = px * ex + pz * ez, v = pz * ex - px * ez; a0 = Math.min(a0, u); a1 = Math.max(a1, u); b0 = Math.min(b0, v); b1 = Math.max(b1, v); }
+    const ar = (a1 - a0) * (b1 - b0); if (ar < best - 0.01) { best = ar; ux = ex; uz = ez; }
+  }
+  const vx = -uz, vz = ux, P = new Float32Array(n * 2);
+  for (let k = 0; k < n; k++) { const px = pts[k * 2] - cx, pz = pts[k * 2 + 1] - cz; P[k * 2] = px * ux + pz * uz; P[k * 2 + 1] = px * vx + pz * vz; }
+  const part = (u0, u1, v0, v1) => { const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, x = cx + ux * cu + vx * cv, z = cz + uz * cu + vz * cv, lu = (u1 - u0) / 2, lv = (v1 - v0) / 2; return lu >= lv ? { x, z, ax: ux, az: uz, hl: lu, hw: lv } : { x, z, ax: vx, az: vz, hl: lv, hw: lu }; };
+  let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+  for (let k = 0; k < n; k++) { a0 = Math.min(a0, P[k * 2]); a1 = Math.max(a1, P[k * 2]); b0 = Math.min(b0, P[k * 2 + 1]); b1 = Math.max(b1, P[k * 2 + 1]); }
+  const fill = fp / Math.max(1e-6, (a1 - a0) * (b1 - b0));
+  const whole = () => { const r = [part(a0, a1, b0, b1)]; r.rest = 0; return r; };
+  let square = true;
+  for (let i = 0; i < n && square; i++) { const j = (i + 1) % n, du = P[j * 2] - P[i * 2], dv = P[j * 2 + 1] - P[i * 2 + 1], L = Math.hypot(du, dv); if (L > 0.8 && Math.min(Math.abs(du), Math.abs(dv)) / L > 0.17) square = false; }
+  if (!square) return fill > 0.9 ? whole() : null; // a nearly-full box with a clipped corner still takes one roof
+  const grid = (k0) => { const s = []; for (let k = 0; k < n; k++) s.push(P[k * 2 + k0]); s.sort((p, q) => p - q); const g = [[s[0]]]; for (let k = 1; k < s.length; k++) { if (s[k] - g[g.length - 1][g[g.length - 1].length - 1] < 0.6) g[g.length - 1].push(s[k]); else g.push([s[k]]); } return g.map((c) => c.reduce((p, q) => p + q, 0) / c.length); };
+  const GU = grid(0), GV = grid(1), nu = GU.length - 1, nv = GV.length - 1;
+  if (nu < 1 || nv < 1) return null;
+  if (nu === 1 && nv === 1) return whole();
+  if (nu > 10 || nv > 10) return fill > 0.9 ? whole() : null;
+  const inC = [], cov = new Uint8Array(nu * nv), S = new Float32Array((nu + 1) * (nv + 1)), cellA = (i, j) => (GU[i + 1] - GU[i]) * (GV[j + 1] - GV[j]);
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) inC[j * nu + i] = pointInPoly((GU[i] + GU[i + 1]) / 2, (GV[j] + GV[j + 1]) / 2, P) ? 1 : 0;
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) S[(j + 1) * (nu + 1) + i + 1] = inC[j * nu + i] + S[j * (nu + 1) + i + 1] + S[(j + 1) * (nu + 1) + i] - S[j * (nu + 1) + i];
+  const full = (i0, i1, j0, j1) => S[(j1 + 1) * (nu + 1) + i1 + 1] - S[j0 * (nu + 1) + i1 + 1] - S[(j1 + 1) * (nu + 1) + i0] + S[j0 * (nu + 1) + i0] === (i1 - i0 + 1) * (j1 - j0 + 1);
+  const out = [];
+  while (out.length < 4) {
+    let bA = 0, bR = null;
+    for (let i0 = 0; i0 < nu; i0++) for (let i1 = i0; i1 < nu; i1++) for (let j0 = 0; j0 < nv; j0++) for (let j1 = j0; j1 < nv; j1++) {
+      const w = GU[i1 + 1] - GU[i0], d = GV[j1 + 1] - GV[j0], A = w * d;
+      if (A <= bA || Math.min(w, d) < 2.2 || !full(i0, i1, j0, j1)) continue;
+      let fresh = 0; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (!cov[j * nu + i]) fresh += cellA(i, j);
+      if (fresh < 3) continue;
+      bA = A; bR = [i0, i1, j0, j1];
+    }
+    if (!bR) break;
+    const [i0, i1, j0, j1] = bR; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cov[j * nu + i] = 1;
+    out.push(part(GU[i0], GU[i1 + 1], GV[j0], GV[j1 + 1]));
+  }
+  if (!out.length) return null;
+  let rest = 0; for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) if (inC[j * nu + i] && !cov[j * nu + i]) rest += cellA(i, j);
+  out.rest = rest;
+  return out;
+}
+// a flat convex polygon, its normal worked out and turned towards `hint`
+function poly(B, P, hint, tint, at, uv) {
+  let nx = 0, ny = 0, nz = 0;
+  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
+  const l = Math.hypot(nx, ny, nz); if (l < 1e-6) return;
+  nx /= l; ny /= l; nz /= l;
+  const flip = nx * hint[0] + ny * hint[1] + nz * hint[2] < 0; if (flip) { nx = -nx; ny = -ny; nz = -nz; }
+  const id = P.map((p, k) => B.v(p[0], p[1], p[2], nx, ny, nz, tint[0], tint[1], tint[2], uv[k][0], uv[k][1], at[0], at[1]));
+  for (let k = 1; k + 1 < id.length; k++) { if (flip) B.i.push(id[0], id[k + 1], id[k]); else B.i.push(id[0], id[k], id[k + 1]); }
+}
+const ROOF_T = 0.16; // roof slab thickness
+// One pitched roof over a rectangle part (roofParts): eaves `oh` past the walls all round, as a closed slab (shingled top,
+// soffit underneath, fascia boards round the edge) so it reads solid from below, and gable ends in the wall texture.
+// lite (far LOD): the same shape, top and gable ends only. Returns the eave height.
+function roofSlab(B, p, form, top, rise, oh, L) {
+  const { ax, az, hl, hw } = p, bx = -az, bz = ax, s = rise / hw;
+  const W = (pu, pv, y) => [p.x + ax * pu + bx * pv, y, p.z + az * pu + bz * pv];
+  const sl = Math.sqrt(1 + s * s), ue = hl + oh, ve = hw + oh, ye = top - s * oh;
+  const tops = [], ends = [];
+  if (form === 'hip') {
+    const rh = Math.max(0, hl - hw), yr = top + rise;
+    for (const sg of [-1, 1]) {
+      tops.push({ P: [[-ue, sg * ve, ye], [ue, sg * ve, ye], [rh, 0, yr], [-rh, 0, yr]], uv: (q) => [q[0] / 6, (ve - Math.abs(q[1])) * sl / 6] });
+      tops.push({ P: [[sg * ue, -ve, ye], [sg * ue, ve, ye], [sg * rh, 0, yr]], uv: (q) => [q[1] / 6, (ue - Math.abs(q[0])) * sl / 6] });
+    }
+  } else {
+    const prof = form === 'gambrel' ? [[0.18, 0.62], [0.5, 1], [0.82, 0.62]] : [[0.5, 1]];
+    const s0 = (prof[0][1] * rise) / (prof[0][0] * 2 * hw), y0 = top - s0 * oh;
+    const PV = [[-ve, y0], ...prof.map(([f, r]) => [-hw + f * 2 * hw, top + r * rise]), [ve, y0]];
+    let acc = 0;
+    for (let i = 0; i + 1 < PV.length; i++) {
+      const [va, ya] = PV[i], [vb, yb] = PV[i + 1], a0 = acc; acc += Math.hypot(vb - va, yb - ya);
+      tops.push({ P: [[-ue, va, ya], [ue, va, ya], [ue, vb, yb], [-ue, vb, yb]], uv: (q) => [q[0] / 6, (q[1] === va ? a0 : acc) / 6], eave: i === 0 ? -1 : i + 2 === PV.length ? 1 : 0 });
+    }
+    ends.push(PV);
+  }
+  const at3 = (q, dy = 0) => W(q[0], q[1], q[2] + dy);
+  for (const f of tops) poly(B, f.P.map((q) => at3(q)), [0, 1, 0], L.rt, L.SH, f.P.map(f.uv));
+  if (!L.lite) {
+    for (const f of tops) poly(B, f.P.map((q) => at3(q, -ROOF_T)), [0, -1, 0], L.soffit, L.pl, f.P.map((q) => [q[0] / 4, q[1] / 4]));
+    // fascia: the eave edges (and the rakes of a gable)
+    const fas = (q0, q1, hint) => poly(B, [at3(q0, -ROOF_T), at3(q1, -ROOF_T), at3(q1), at3(q0)], hint, L.fascia, L.pl, [[0, 0], [1, 0], [1, 0.05], [0, 0.05]]);
+    if (form === 'hip') {
+      for (const sg of [-1, 1]) { fas([-ue, sg * ve, ye], [ue, sg * ve, ye], [bx * sg, 0, bz * sg]); fas([sg * ue, -ve, ye], [sg * ue, ve, ye], [ax * sg, 0, az * sg]); }
+    } else {
+      const PV = ends[0];
+      for (const sg of [-1, 1]) {
+        const e = sg < 0 ? PV[0] : PV[PV.length - 1]; fas([-ue, e[0], e[1]], [ue, e[0], e[1]], [bx * sg, 0, bz * sg]);
+        for (let i = 0; i + 1 < PV.length; i++) fas([sg * ue, PV[i][0], PV[i][1]], [sg * ue, PV[i + 1][0], PV[i + 1][1]], [ax * sg, 0, az * sg]);
+      }
+    }
+  }
+  // gable ends: the wall carried up under the roof (from the wall top to the roof's underside)
+  if (ends.length) {
+    const PV = ends[0], G = [[-hw, top], ...PV.slice(1, -1).map(([v, y]) => [v, y - ROOF_T]), [hw, top]];
+    for (const sg of [-1, 1]) poly(B, G.map(([v, y]) => W(sg * hl, v, y)), [ax * sg, 0, az * sg], L.wall, L.A, G.map(([v, y]) => [(v + hw) / 16, (y - L.baseY) / 13.2]));
+  }
+  return form === 'hip' ? ye : top - ((form === 'gambrel' ? 0.62 / 0.36 : 1) * rise / hw) * oh;
+}
 // a projecting band round the building (ledge or cornice); with a parapet it also caps the roof edge
 function band(B, pts, ol, y0, y1, o, tint, at, parapet = 0) {
   const n = pts.length / 2, Q = ol.off(o), P = parapet ? ol.off(-parapet) : null;
@@ -460,11 +587,11 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     const dist = district(cx, cz), a = rec.arch || { area: 'res' }, HS = HOUSE[a.style];
     let area2 = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; area2 += pts[i * 2] * pts[j * 2 + 1] - pts[j * 2] * pts[i * 2 + 1]; }
     const fp = Math.abs(area2) / 2;
-    // roof form: the OSM roof:shape when tagged, else the archetype's
-    const RF = a.roofTag || '';
-    let form = /flat/.test(RF) ? 'flat' : /hip|pyram/.test(RF) ? 'hip' : /gambrel|mansard/.test(RF) ? 'gambrel' : /gable|saltbox|skillion/.test(RF) ? 'gable' : /dome|round|onion|cone/.test(RF) ? 'cone' : null;
-    if (!form) form = a.round && fp < 1500 && (a.area === 'rural' || a.area === 'industrial' || a.style === 'silo' || a.style === 'bin') ? 'cone' : !pitched && a.style !== 'barn' && a.style !== 'shed_big' ? 'flat' : a.style === 'barn' ? 'gambrel' : HS ? (a.style === 'ranch' && fp > 140 ? 'hip' : HS.roof) : 'gable';
-    const sloped = form !== 'flat';
+    // roof form (the OSM roof:shape when tagged, else the archetype's) and the rectangles a pitched roof sits on
+    let form = roofForm(a, pitched, fp);
+    const sloped = form !== 'flat'; // what kind of building it is (shops, cornices, ...): a pitched one even if its roof falls back to flat
+    const parts = sloped && form !== 'cone' ? roofParts(pts, cx, cz) : null;
+    if (!parts && form !== 'cone') form = 'flat';
     // facade
     let cell = STYLE_CELL[style] || 'plain';
     if (cell === 'brick') cell = dist === 'village' ? 'brick2' : hash(seed) < 0.3 ? 'brick3' : 'brick';
@@ -776,9 +903,10 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
         if (cr < 0) B.i.push(idx[ia], idx[ib], idx[ic]); else B.i.push(idx[ia], idx[ic], idx[ib]);
       }
     };
-    if (!sloped) {
+    if (form === 'flat') {
       const g = 0.8 + hash(seed + 7) * 0.25;
       flatRoof(top, R, [g, g, g * 0.98]);
+      if (sloped) { band(B, pts, ol, top - 0.25, top + 0.3, 0.08, TRIM.map((c) => c * 0.85), pl, 0.15); return; } // an odd-angled house outline no pitched roof fits: a flat roof with a trim cap
       if (kind === 1 || hgt < 4) return;
       // cornice and parapet: heavy stone ones on old brick and stone blocks, a thin metal cap on glass
       const old = cell.startsWith('brick') || cell === 'stone' || cell === 'church';
@@ -831,58 +959,27 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(B, [pts[i * 2], top, pts[i * 2 + 1]], [pts[j * 2], top, pts[j * 2 + 1]], apex, rt, R, [[0, 0], [1, 0], [0.5, 1]], inner); }
       return;
     }
-    // pitched roofs over the footprint's oriented box: gable, gambrel (barns) or hip (foursquares, bigger ranches)
-    let longest = 0, ux = 1, uz = 0;
-    for (let i = 0; i < n; i++) { const ddx = pts[((i + 1) % n) * 2] - pts[i * 2], ddz = pts[((i + 1) % n) * 2 + 1] - pts[i * 2 + 1], l = Math.hypot(ddx, ddz); if (l > longest) { longest = l; ux = ddx / l; uz = ddz / l; } }
-    const vx = -uz, vz = ux;
-    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-    for (let i = 0; i < n; i++) { const pu = (pts[i * 2] - cx) * ux + (pts[i * 2 + 1] - cz) * uz, pv = (pts[i * 2] - cx) * vx + (pts[i * 2 + 1] - cz) * vz; u0 = Math.min(u0, pu); u1 = Math.max(u1, pu); v0 = Math.min(v0, pv); v1 = Math.max(v1, pv); }
-    const oh = 0.45; u0 -= oh; u1 += oh; v0 -= oh; v1 += oh;
-    const span = v1 - v0, vm = (v0 + v1) / 2;
-    const pitch = HS ? HS.pitch : a.style === 'barn' ? 0.95 : a.style === 'shed_big' ? 0.22 : a.style === 'garage' ? 0.38 : a.style === 'shed' ? 0.45 : null;
-    const rise = pitch != null ? Math.max(0.6, Math.min(6.5, (span / 2) * pitch)) : Math.max(1.3, Math.min(3.6, span * 0.36));
-    const W = (pu, pv) => [cx + ux * pu + vx * pv, cz + uz * pu + vz * pv];
-    const ey = top - 0.15, ry = top + rise, inner = [cx, top - 1.5, cz];
-    if (road) streetSide = (road.x - cx) * vx + (road.z - cz) * vz > 0 ? 1 : -1;
-    if (form === 'hip') {
-      const hv = span / 2; let ua = u0 + hv, ub = u1 - hv; if (ua > ub) ua = ub = (u0 + u1) / 2;
-      const P = (pu, pv, y) => { const [x, z] = W(pu, pv); return [x, y, z]; };
-      const c00 = P(u0, v0, ey), c10 = P(u1, v0, ey), c11 = P(u1, v1, ey), c01 = P(u0, v1, ey), r1 = P(ua, vm, ry), r2 = P(ub, vm, ry);
-      const uv = (p) => [p[0] / 6 + p[1] / 9, p[2] / 6];
-      for (const [p, q, r] of [[c00, c10, r2], [c00, r2, r1], [c11, c01, r1], [c11, r1, r2], [c10, c11, r2], [c01, c00, r1]]) tri(B, p, q, r, rt, SH, [uv(p), uv(q), uv(r)], inner);
-    } else {
-      const prof = form === 'gambrel' ? [[0, 0], [0.18, 0.62], [0.5, 1], [0.82, 0.62], [1, 0]] : [[0, 0], [0.5, 1], [1, 0]];
-      const PV = prof.map(([f, r]) => [v0 + f * span, ey + r * rise]);
-      let acc = 0;
-      for (let i = 0; i + 1 < PV.length; i++) {
-        const [va, ya] = PV[i], [vb, yb2] = PV[i + 1], dv = vb - va, dy = yb2 - ya, sl = Math.hypot(dv, dy), nv = -dy / sl, ny = dv / sl;
-        const [xa0, za0] = W(u0, va), [xa1, za1] = W(u1, va), [xb1, zb1] = W(u1, vb), [xb0, zb0] = W(u0, vb);
-        face(B, [[xa0, ya, za0], [xa1, ya, za1], [xb1, yb2, zb1], [xb0, yb2, zb0]], [vx * nv, ny, vz * nv], rt, SH, [[u0 / 6, acc / 6], [u1 / 6, acc / 6], [u1 / 6, (acc + sl) / 6], [u0 / 6, (acc + sl) / 6]]);
-        acc += sl;
-      }
-      // gable ends in the wall texture: the profile, with its eaves pulled in to the walls, fanned from the middle
-      const endP = PV.map(([pv, y], i) => [i === 0 ? v0 + oh : i === PV.length - 1 ? v1 - oh : pv, i === 0 || i === PV.length - 1 ? top : y]);
-      for (const ua of [u0 + oh, u1 - oh]) {
-        const [mx, mz] = W(ua, vm), mid = [mx, top, mz];
-        for (let i = 0; i + 1 < endP.length; i++) {
-          const [xa, za] = W(ua, endP[i][0]), [xb, zb] = W(ua, endP[i + 1][0]), pa = [xa, endP[i][1], za], pb = [xb, endP[i + 1][1], zb];
-          const uvw = (p, pv) => [(pv - v0) / 16, (p[1] - baseY) / 13.2];
-          tri(B, mid, pa, pb, tint, A, [uvw(mid, vm), uvw(pa, endP[i][0]), uvw(pb, endP[i + 1][0])], [cx, top - 1, cz]);
-        }
-      }
-      // barns: big doors and a hayloft door on the gable end that faces the road
-      if (a.style === 'barn' && road) {
-        const ue = (road.x - cx) * ux + (road.z - cz) * uz > 0 ? u1 - oh + 0.06 : u0 + oh - 0.06, [bx, bz] = W(ue, vm), dW = span * 0.2;
-        obox(B, bx, bz, vx, vz, dW + 0.18, 0.05, baseY - 0.2, baseY + 3.75, lin(0xf0ece4), pl);
-        obox(B, bx + ux * Math.sign(ue) * 0.03, bz + uz * Math.sign(ue) * 0.03, vx, vz, dW, 0.05, baseY - 0.2, baseY + 3.55, lin(0x5e1d16), pl);
-        obox(B, bx, bz, vx, vz, 0.75, 0.05, top + 0.4, top + 1.8, lin(0xf0ece4), pl);
-      }
+    // pitched roofs, one per rectangle of the footprint (roofParts): gable, gambrel (barns) or hip (foursquares, bigger ranches)
+    const oh = roofEave(a), RL = { rt, SH, soffit: TRIM.map((c) => c * 0.92), fascia: TRIM, pl, wall: tint, A, baseY, lite: false };
+    let ey = top, rise = 0;
+    for (let k = 0; k < parts.length; k++) { const r = roofRise(a, parts[k].hw * 2), e = roofSlab(B, parts[k], form, top, r, oh, RL); if (!k) { ey = e; rise = r; } }
+    if (parts.rest > 0.5) flatRoof(top - 0.05, R, [0.7, 0.7, 0.7]); // corners of the outline no roof covers: a flat deck
+    // the main (largest) part's frame, for the dormer, lights, gutters and chimney
+    const mp = parts[0], ux = mp.ax, uz = mp.az, vx = -uz, vz = ux, span = mp.hw * 2, vm = 0, u0 = -mp.hl - oh, u1 = mp.hl + oh, v0 = -mp.hw - oh, v1 = mp.hw + oh;
+    const W = (pu, pv) => [mp.x + ux * pu + vx * pv, mp.z + uz * pu + vz * pv];
+    const ry = top + rise;
+    if (road) streetSide = (road.x - mp.x) * vx + (road.z - mp.z) * vz > 0 ? 1 : -1;
+    // barns: big doors and a hayloft door on the gable end that faces the road
+    if (a.style === 'barn' && road && form !== 'hip') {
+      const ue = (road.x - mp.x) * ux + (road.z - mp.z) * uz > 0 ? u1 - oh + 0.06 : u0 + oh - 0.06, [bx, bz] = W(ue, vm), dW = span * 0.2;
+      obox(B, bx, bz, vx, vz, dW + 0.18, 0.05, baseY - 0.2, baseY + 3.75, lin(0xf0ece4), pl);
+      obox(B, bx + ux * Math.sign(ue) * 0.03, bz + uz * Math.sign(ue) * 0.03, vx, vz, dW, 0.05, baseY - 0.2, baseY + 3.55, lin(0x5e1d16), pl);
+      obox(B, bx, bz, vx, vz, 0.75, 0.05, top + 0.4, top + 1.8, lin(0xf0ece4), pl);
     }
-    flatRoof(top - 0.2, R, [0.6, 0.6, 0.6]); // ceiling under the roof (fills odd footprints)
     if (house) {
       // dormer on the street side of foursquares and bungalows
       if (HS && HS.dormer && streetSide && span > 6 && u1 - u0 > 6.5) {
-        const dv = vm + streetSide * span * 0.2, yAt = ey + rise * (1 - Math.abs(dv - vm) / (span / 2)), [dx2, dz2] = W((u0 + u1) / 2, dv);
+        const dv = vm + streetSide * span * 0.2, yAt = top + rise * (1 - Math.abs(dv - vm) / mp.hw), [dx2, dz2] = W((u0 + u1) / 2, dv);
         obox(B, dx2, dz2, ux, uz, 1.15, 0.95, yAt - 0.5, yAt + 1.25, tint, A);
         obox(B, dx2, dz2, ux, uz, 1.35, 1.15, yAt + 1.25, yAt + 1.4, rt, SH);
       }
@@ -898,15 +995,15 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       }
       // Christmas lights along the street-side eave
       if (streetSide && hash(seed + 90) < 0.55 && form !== 'hip') {
-        const ve = streetSide > 0 ? v1 : v0, [ax, az] = W(u0, ve), [bx, bz] = W(u1, ve), L = u1 - u0, y = ey - 0.06;
+        const ve = streetSide > 0 ? v1 + 0.03 : v0 - 0.03, [ax, az] = W(u0, ve), [bx, bz] = W(u1, ve), L = u1 - u0, y = ey - 0.06;
         glowQuad(glowB, [[ax, y, az], [bx, y, bz], [bx, y + 0.08, bz], [ax, y + 0.08, az]], [vx * streetSide, 0, vz * streetSide], [1, 1, 1], 2, 0, L / 0.33);
       }
     }
     if (hgt >= 3 && (house || a.style === 'farmhouse' || a.style === 'garage')) {
       const gut = hash(seed + 51) < 0.5 ? TRIM : lin(0x6e6a64);
       if (form !== 'hip') for (const va of [v0, v1]) { const [gx, gz] = W((u0 + u1) / 2, va); obox(B, gx, gz, ux, uz, (u1 - u0) / 2, 0.07, ey - 0.16, ey - 0.02, gut, pl, 4, true); }
-      const [dx0, dz0] = W(u0 + 0.1, v0 + 0.1); obox(B, dx0, dz0, ux, uz, 0.05, 0.05, baseY, ey - 0.1, gut, pl);
-      const [dx1, dz1] = W(u1 - 0.1, v1 - 0.1); obox(B, dx1, dz1, ux, uz, 0.05, 0.05, baseY, ey - 0.1, gut, pl);
+      const [dx0, dz0] = W(-mp.hl + 0.15, -mp.hw - 0.08); obox(B, dx0, dz0, ux, uz, 0.05, 0.05, baseY, ey - 0.1, gut, pl); // downpipes down two corners
+      const [dx1, dz1] = W(mp.hl - 0.15, mp.hw + 0.08); obox(B, dx1, dz1, ux, uz, 0.05, 0.05, baseY, ey - 0.1, gut, pl);
       if (house && hash(seed + 52) < (a.year && a.year < 1950 ? 0.7 : 0.35) && u1 - u0 > 5) {
         const cu = hash(seed + 53) < 0.5 ? u0 + 1.2 : u1 - 1.2, [chx, chz] = W(cu, vm + 0.5);
         obox(B, chx, chz, ux, uz, 0.42, 0.32, top, ry + 0.9, lin(BRICK_TINTS[0]), atl(CELL.brick3), 4);
@@ -1148,7 +1245,9 @@ export function* buildTileLiteSteps(t) {
     let wc = lin(LOD_WALL[cell] ?? 0xc8c2b6);
     if (HS && cell === 'siding') wc = lin(pick(STYLE_LOOK[a.style][0], seed + 3));
     const tc = tagCol(a.col); if (tc != null) wc = lin(tc);
-    const sloped = pitched && a.style !== 'shed_big' && a.style !== 'bin' && !(a.roofTag && /flat/.test(a.roofTag));
+    let fp = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; fp += pts[i * 2] * pts[j * 2 + 1] - pts[j * 2] * pts[i * 2 + 1]; }
+    fp = Math.abs(fp) / 2;
+    let form = roofForm(a, pitched, fp);
     const top = baseY + hgt, yb = baseY - 1;
     let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += pts[i * 2]; cz += pts[i * 2 + 1]; } cx /= n; cz /= n;
     for (let i = 0; i < n; i++) {
@@ -1156,17 +1255,18 @@ export function* buildTileLiteSteps(t) {
       let ox = (z1 - z0) / L, oz = -(x1 - x0) / L; if (pointInPoly((x0 + x1) / 2 + ox * 0.3, (z0 + z1) / 2 + oz * 0.3, pts)) { ox = -ox; oz = -oz; }
       face(bB, [[x0, yb, z0], [x1, yb, z1], [x1, top, z1], [x0, top, z0]], [ox, 0, oz], wc, PLAIN, [[0, 0], [1, 0], [1, 1], [0, 1]]);
     }
-    if (sloped) { // a gable over the footprint's oriented box, like the detailed roof
-      let lb = 0, ux = 1, uz = 0; for (let i = 0; i < n; i++) { const dx = pts[((i + 1) % n) * 2] - pts[i * 2], dz = pts[((i + 1) % n) * 2 + 1] - pts[i * 2 + 1], l = Math.hypot(dx, dz); if (l > lb) { lb = l; ux = dx / l; uz = dz / l; } }
-      const vx = -uz, vz = ux; let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-      for (let i = 0; i < n; i++) { const pu = (pts[i * 2] - cx) * ux + (pts[i * 2 + 1] - cz) * uz, pv = (pts[i * 2] - cx) * vx + (pts[i * 2 + 1] - cz) * vz; u0 = Math.min(u0, pu); u1 = Math.max(u1, pu); v0 = Math.min(v0, pv); v1 = Math.max(v1, pv); }
-      const rise = Math.max(0.8, Math.min(5, (v1 - v0) / 2 * (HS ? HS.pitch : 0.5))), W = (pu, pv, y) => [cx + ux * pu + vx * pv, y, cz + uz * pu + vz * pv], vm = (v0 + v1) / 2;
-      const rc = lin(tagCol(a.roofCol) ?? (STYLE_LOOK[a.style] ? pick(STYLE_LOOK[a.style][2], seed + 8) : 0x5d5a52));
-      for (const [va, sgn] of [[v0, -1], [v1, 1]]) { const sl = Math.hypot(vm - va, rise); face(bB, [W(u0, va, top), W(u1, va, top), W(u1, vm, top + rise), W(u0, vm, top + rise)], [vx * sgn * rise / sl, Math.abs(vm - va) / sl, vz * sgn * rise / sl], rc, PLAIN, [[0, 0], [1, 0], [1, 1], [0, 1]]); }
-      for (const ue of [u0, u1]) tri(bB, W(ue, v0, top), W(ue, v1, top), W(ue, vm, top + rise), wc, PLAIN, [[0, 0], [1, 0], [0.5, 1]], [cx, top, cz]);
-    } else {
+    const rc = () => lin(tagCol(a.roofCol) ?? (STYLE_LOOK[a.style] ? pick(STYLE_LOOK[a.style][2], seed + 8) : a.style === 'silo' || a.style === 'bin' ? 0x9aa0a6 : a.style === 'shed_big' ? 0x8f9396 : ROOF_TINTS[Math.floor(hash(seed + 8) * ROOF_TINTS.length)])); // as the detailed roof
+    const parts = form !== 'flat' && form !== 'cone' ? roofParts(pts, cx, cz) : null;
+    if (form === 'cone') { // silos and bins
+      const r = Math.sqrt(fp / Math.PI), apex = [cx, top + r * (a.style === 'silo' ? 0.6 : 0.42), cz], c = rc();
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(bB, [pts[i * 2], top, pts[i * 2 + 1]], [pts[j * 2], top, pts[j * 2 + 1]], apex, c, PLAIN, [[0, 0], [1, 0], [0.5, 1]], [cx, top - 1, cz]); }
+    } else if (parts) { // the same roofs as the detailed tile (roofParts / roofSlab), top and gable ends only
+      const L = { rt: rc(), SH: PLAIN, pl: PLAIN, wall: wc, A: PLAIN, baseY, lite: true };
+      for (const p of parts) roofSlab(bB, p, form, top, roofRise(a, p.hw * 2), roofEave(a), L);
+    }
+    if (form !== 'cone' && (!parts || parts.rest > 0.5)) { // flat roofs (and the bits of an outline no pitched roof covers)
       const contour = []; for (let i = 0; i < n; i++) contour.push(new THREE.Vector2(pts[i * 2], pts[i * 2 + 1]));
-      const idx = contour.map((p) => bB.v(p.x, top, p.y, 0, 1, 0, ...FLAT, 0, 0));
+      const idx = contour.map((p) => bB.v(p.x, parts ? top - 0.05 : top, p.y, 0, 1, 0, ...FLAT, 0, 0));
       for (const [ia, ib, ic] of THREE.ShapeUtils.triangulateShape(contour, [])) { const pa = contour[ia], pb = contour[ib], pc = contour[ic], cr = (pb.x - pa.x) * (pc.y - pa.y) - (pb.y - pa.y) * (pc.x - pa.x); if (cr < 0) bB.i.push(idx[ia], idx[ib], idx[ic]); else bB.i.push(idx[ia], idx[ic], idx[ib]); }
     }
   };

@@ -2,6 +2,12 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-07', title: 'House roofs', items: [
+    'House roofs now sit on the walls with a small real-looking overhang, instead of hanging out over the yard.',
+    'L-shaped, T-shaped and other odd-shaped houses get proper roofs that follow the house, with crossing gables where the wings meet, rather than one big roof over the whole lot.',
+    'Roofs are no longer see-through from underneath: look up at the eaves and you see the underside and the trim boards along the edge.',
+    'Houses look the same from far away and from up in the air as they do up close.',
+  ] },
   { date: '2026-12-07', title: 'Fixes', items: [
     'Vehicles you spawn or get delivered (cars, planes, the fighter jet, the tank, your personal car) now show up for everyone straight away, not only once you drive them.',
     'Cars other players took and left parked no longer vanish from your screen after you drive away and come back.',
