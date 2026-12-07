@@ -165,6 +165,35 @@ export default {
     // Wirth Plumbing Heating Cooling; Commercial building, N Oakwood Ave at the tracks; Commercial building, E Exchange St; Commercial building, N Sommers Ave
     { file: 'dt-e-exchange', x: 35304.4, z: 7634.4, y: 12.6, load: 774, clear: [[35279.1, 7657.1, 0.5, 0.5], [35327.0, 7670.7, 0.5, 0.5], [35362.7, 7639.1, 0.5, 0.5], [35249.2, 7591.9, 0.5, 0.5]] },
     // --- end district ---
+    // --- district: South side and I-80 ---
+    // Basic exterior models of the south side's non-house buildings, built by assets/src/regions/geneseo/south.py (data:
+    // south_spec.py) on the map's own footprints, each set on its own ground. Buildings, addresses, sources: docs/geneseo-south.md.
+    // clear: one small box inside each replaced footprint (it catches that building only). Collision: generated (modelcollide).
+    // south-oakwood-n: Oakwood Ave at US 6: Arcadia, Walgreens, McDonald's, DQ, Scooter's, Blackhawk Bank, the State St strip, Pizza Hut, Moose
+    { file: 'south-oakwood-n', x: 35260.0, z: 9280.0, ground: true, load: 800, clear: [[35267.13, 9121.6, 2.0, 2.0], [35246.65, 9143.75, 2.0, 2.0], [35252.03, 9246.4, 2.0, 2.0], [35339.6, 9283.45, 2.0, 2.0], [35253.9, 9300.3, 2.0, 2.0], [35336.5, 9199.45, 1.17, 1.17], [35397.05, 9200.58, 2.0, 2.0], [35210.7, 9330.0, 2.0, 2.0], [35209.85, 9344.65, 2.0, 2.0], [35210.4, 9358.5, 2.0, 2.0], [35206.6, 9373.0, 2.0, 2.0], [35200.96, 9387.7, 2.0, 2.0], [35204.22, 9418.3, 2.0, 2.0], [35077.15, 9205.2, 2.0, 2.0]] },
+    // south-us6: US 6 East: Homecity Express, Central Bank, Nash Bean Ford & Brown, the Goodwill strip, O'Reilly, the dentist, Fareway
+    { file: 'south-us6', x: 35700.0, z: 9270.0, ground: true, load: 850, clear: [[35515.15, 9236.3, 2.0, 2.0], [35511.9, 9262.55, 1.76, 1.76], [35565.75, 9266.35, 2.0, 2.0], [35615.32, 9286.08, 2.0, 2.0], [35675.1, 9287.83, 2.0, 2.0], [35709.05, 9252.89, 2.0, 2.0], [35738.1, 9255.5, 2.0, 2.0], [35754.3, 9251.62, 2.0, 2.0], [35767.0, 9256.88, 2.0, 2.0], [35845.5, 9257.2, 2.0, 2.0], [35845.33, 9358.22, 2.0, 2.0], [35942.07, 9242.01, 2.0, 2.0]] },
+    // south-oakwood-s: S Oakwood: the 1225 and 1325 strips, Culver's, Best Western, Hy-Vee, the truck shed
+    { file: 'south-oakwood-s', x: 34950.0, z: 9800.0, ground: true, load: 850, clear: [[35041.6, 9634.7, 2.0, 2.0], [35032.26, 9639.3, 1.83, 1.83], [35027.89, 9645.37, 1.86, 1.86], [35026.8, 9655.55, 2.0, 2.0], [35023.57, 9666.33, 2.0, 2.0], [35017.92, 9674.83, 2.0, 2.0], [35004.93, 9675.68, 2.0, 2.0], [35000.65, 9684.6, 2.0, 2.0], [34993.13, 9694.6, 2.0, 2.0], [34977.75, 9708.45, 2.0, 2.0], [34925.5, 9801.5, 2.0, 2.0], [34889.5, 9829.85, 2.0, 2.0], [34900.46, 9840.39, 1.56, 1.56], [34903.9, 9845.75, 1.58, 1.58], [34907.48, 9851.38, 1.7, 1.7], [34916.55, 9860.35, 2.0, 2.0], [34868.96, 9894.52, 2.0, 2.0], [34881.0, 9951.7, 2.0, 2.0], [34832.5, 9979.3, 2.0, 2.0]] },
+    // south-bestor: I-80 exit 19: Beck's (BP), Casey's, Walmart, south of I-80 (old station, Los Ranchitos)
+    { file: 'south-bestor', x: 35060.0, z: 10060.0, ground: true, load: 1150, clear: [[34910.45, 10060.0, 2.0, 2.0], [34937.7, 10062.1, 2.0, 2.0], [34909.35, 10092.75, 1.65, 1.65], [35059.45, 10079.85, 2.0, 2.0], [35027.2, 10080.95, 2.0, 2.0], [35207.52, 10031.67, 2.0, 2.0], [35027.25, 9933.7, 2.0, 2.0], [35023.79, 9985.9, 2.0, 2.0], [34959.45, 10539.85, 2.0, 2.0], [34974.03, 10539.25, 2.0, 2.0], [35048.62, 10598.7, 2.0, 2.0]] },
+    // south-chicago: S Chicago St: Liberty Village, the apartments, Decorating Center, Jo-Carroll, Turpin Motors, Farm & Fleet, Farmers National Bank
+    { file: 'south-chicago', x: 36230.0, z: 9200.0, ground: true, load: 1000, clear: [[36276.39, 9033.35, 2.0, 2.0], [36173.15, 9071.39, 2.0, 2.0], [36163.84, 8999.25, 2.0, 2.0], [36257.0, 8978.63, 2.0, 2.0], [36199.27, 9212.26, 2.0, 2.0], [36221.6, 9192.84, 2.0, 2.0], [36176.45, 9099.0, 2.0, 2.0], [36182.1, 9126.6, 2.0, 2.0], [36320.0, 9133.95, 2.0, 2.0], [36258.45, 9104.1, 2.0, 2.0], [36225.5, 9106.1, 2.0, 2.0], [36280.5, 9085.3, 1.77, 1.77], [36170.99, 9262.05, 2.0, 2.0], [36205.9, 9311.2, 2.0, 2.0], [36210.9, 9377.05, 2.0, 2.0], [36252.32, 9464.82, 2.0, 2.0], [36341.06, 9442.42, 2.0, 2.0], [36162.6, 9581.02, 2.0, 2.0]] },
+    // south-chicago-n: S Chicago St north: Geneseo Township, the city garage, the steel buildings
+    { file: 'south-chicago-n', x: 36230.0, z: 8830.0, ground: true, load: 750, clear: [[36202.34, 8777.15, 2.0, 2.0], [36185.75, 8710.45, 2.0, 2.0], [36186.72, 8947.5, 2.0, 2.0], [36166.25, 8901.3, 2.0, 2.0], [36190.2, 8881.25, 2.0, 2.0], [36172.05, 8839.0, 2.0, 2.0], [36200.12, 8843.8, 2.0, 2.0], [36252.7, 8855.53, 2.0, 2.0], [36311.67, 8880.05, 2.0, 2.0], [36274.25, 8904.25, 2.0, 2.0], [36324.55, 8947.29, 2.0, 2.0], [36223.85, 8885.45, 2.0, 2.0]] },
+    // south-us6-east: US 6 east: Heritage Tractor, Geneseo Veterinary Service, Compeer Financial
+    { file: 'south-us6-east', x: 36700.0, z: 9600.0, ground: true, load: 900, clear: [[36610.12, 9581.3, 2.0, 2.0], [36627.3, 9466.0, 2.0, 2.0], [36686.25, 9545.4, 2.0, 2.0], [36547.85, 9503.25, 2.0, 2.0], [36712.85, 9657.62, 2.0, 2.0], [36954.45, 9760.85, 2.0, 2.0]] },
+    // south-southwest: Southwest Elementary School
+    { file: 'south-southwest', x: 34847.0, z: 8748.0, ground: true, load: 700, clear: [[34829.45, 8740.02, 2.0, 2.0]] },
+    // south-millikin: Millikin Elementary School
+    { file: 'south-millikin', x: 35871.0, z: 9101.0, ground: true, load: 700, clear: [[35868.25, 9105.43, 2.0, 2.0]] },
+    // south-allure: Allure of Geneseo
+    { file: 'south-allure', x: 35670.0, z: 8700.0, ground: true, load: 700, clear: [[35670.42, 8688.54, 2.0, 2.0]] },
+    // south-richmond: Richmond Hill Players
+    { file: 'south-richmond', x: 34343.0, z: 9628.0, ground: true, load: 700, clear: [[34346.55, 9636.95, 2.0, 2.0]] },
+    // south-hanford: Hanford St: Tier One Gymnastics, Pinks' Paint & Body, storage units, steel buildings, townhouses
+    { file: 'south-hanford', x: 33870.0, z: 8680.0, ground: true, load: 800, clear: [[33911.6, 8758.85, 2.0, 2.0], [33798.61, 8616.52, 2.0, 2.0], [33797.45, 8511.25, 2.0, 2.0], [33820.63, 8550.7, 2.0, 2.0], [33894.97, 8519.54, 2.0, 2.0], [33956.05, 8523.8, 2.0, 2.0], [33807.85, 8576.1, 2.0, 2.0], [33759.3, 8711.94, 2.0, 2.0], [33790.05, 8688.25, 2.0, 2.0], [33884.15, 8605.95, 2.0, 2.0], [33946.0, 8608.8, 2.0, 2.0], [33890.95, 8663.33, 2.0, 2.0], [33919.01, 8697.4, 2.0, 2.0], [33894.93, 8716.55, 2.0, 2.0], [33872.05, 8733.7, 2.0, 2.0], [33800.72, 8804.8, 2.0, 2.0], [33825.18, 8835.44, 2.0, 2.0], [33747.33, 8850.2, 2.0, 2.0], [33775.35, 8807.75, 2.0, 2.0]] },
+    // --- end district ---
     // add-region-model: new entries go above this line
     // --- district: North side ---
     // assets/src/regions/geneseo/north.py, docs/geneseo-north.md: basic exteriors on the real footprints (not enterable);
