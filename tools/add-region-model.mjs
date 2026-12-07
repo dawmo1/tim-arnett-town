@@ -21,6 +21,7 @@
 //   --tex 1024              largest texture side kept
 //   --ruin                  also write <name>-ruin.glb, a burnt-out, collapsed copy (for story-mode explosions)
 //   --sat <dir>             write a satellite check picture (sat-<name>.svg) with the footprints and the model
+//   --doors-only            only (re)write the entry's door leaves (doors), keeping its placement (no geocoding)
 //   --write                 write the GLB(s) into assets/models/regions/<region>/ and the entry into the region file
 //   --dry                   inspect and match only
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -179,6 +180,36 @@ if (stepParts.length >= 4) {
   ramps.push({ x: (S[0] + S[3]) / 2, z: (S[2] + S[5]) / 2, w: S[3] - S[0], d: S[5] - S[2], up: f0, ramp: [ax === 0 ? 'u' : 'v', r2(a0 - (S[ax] + S[ax + 3]) / 2), r2(a1 - (S[ax] + S[ax + 3]) / 2), f0, f1] }); // along the room's own x (u) or z (v), from its centre
 }
 console.log(`  floors at y ${floorsY.join(', ')}; ${solids.length} collision boxes (${nFurn} furniture), ${doors.length} doorways left open${doors.length ? ' (' + doors.map((d) => `${r1(d.x)},${r1(d.z)}`).join(' ') + ')' : ''}, ${halls.length} walk-in floors, ${ramps.length} stairs`);
+// the door leaves drawn shut in the outside walls (front, back, slider, garage side doors): the game leaves them out
+// (landmarks.js), so the doorway is open while the house's drawn walls are solid. [cx, cz, half x, half z, height, base,
+// turn (a leaf standing open at an angle: its own axes, turned from the model's)]
+// (a leaf drawn standing open at an angle in an inside wall's doorway counts too: its own thinnest direction is found)
+const leaves = [];
+for (const q of keep) {
+  if (isSite(q) || inStairs(q) || (q.int && !q.chain.some((c) => /wall|door/i.test(c))) || q.chain.some((c) => /roof|ceiling|window|garage_door/i.test(c))) continue;
+  if (dy(q) < 1.8 || dy(q) > 2.6 || !floorsY.some((f) => Math.abs(q.b[1] - f) < 0.2) || Math.max(dx(q), dz(q)) > 1.9 || Math.hypot(dx(q), dz(q)) < 0.65) continue;
+  let best = null;
+  for (let k = 0; k < 180; k++) {
+    const an = (k * Math.PI) / 180, c = Math.cos(an), sn = Math.sin(an); let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (let i = 0; i < q.pos.length; i += 3) { const x = q.pos[i], z = q.pos[i + 2], u = x * c - z * sn, v = x * sn + z * c; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; }
+    if (!best || v1 - v0 < best.t) best = { t: v1 - v0, an, u: (u0 + u1) / 2, v: (v0 + v1) / 2, len: u1 - u0 };
+  }
+  if (best.t > 0.08 || best.len < 0.65 || best.len > (q.int || best.an % (Math.PI / 2) > 0.02 ? 1.2 : 1.9)) continue;
+  const c = Math.cos(best.an), sn = Math.sin(best.an), cx = best.u * c + best.v * sn, cz = -best.u * sn + best.v * c; // (back from the leaf's own frame)
+  const square = Math.abs(Math.sin(2 * best.an)) < 0.02;
+  leaves.push(square ? [cx, cz, dx(q) / 2, dz(q) / 2, dy(q), q.b[1]] : [cx, cz, best.len / 2, best.t / 2, dy(q), q.b[1], best.an]);
+}
+console.log(`  door leaves: ${leaves.map((d) => `${r1(d[0])},${r1(d[1])} (${r1(2 * Math.max(d[2], d[3]))} m)`).join(' ') || 'none'}`);
+// --doors-only: just the door leaves, into the region entry already written (its placement as it is)
+if (flag('doors-only')) {
+  const rf = `${root}src/regions/${REGION}.js`, lines2 = readFileSync(rf, 'utf8').split('\n'), at = lines2.findIndex((l) => l.includes(`file: '${NAME}'`));
+  if (at < 0) throw new Error(`no entry for ${NAME} in ${rf}`);
+  const num = (k) => +lines2[at].match(new RegExp(`\\b${k}: (-?[\\d.]+)`))[1], ax = num('x'), az = num('z'), hh = num('h'), c = Math.cos(hh), s = Math.sin(hh);
+  const dw = leaves.map(([x, z, hx, hz, h, up, an]) => [r2(ax + x * c + z * s), r2(az - x * s + z * c), r2(hx), r2(hz), r2(h), r2(up), ...(an ? [r2(an)] : [])]);
+  lines2[at] = lines2[at].replace(/, doors: \[\[.*?\]\](?=[,}])/, '').replace(/, solid: \[/, `, doors: ${JSON.stringify(dw).replace(/,/g, ', ')}, solid: [`);
+  if (flag('write')) { writeFileSync(rf, lines2.join('\n')); console.log(`  doors written to ${rf}`); } else console.log(lines2[at].slice(0, 400));
+  process.exit(0);
+}
 
 // ---------------------------------------------------------------- 2. where is it in the real town?
 const curl = (url) => execFileSync('curl', ['-s', '-m', '40', '-A', 'tat-map-tool/1.0', url], { maxBuffer: 1 << 26 });
@@ -296,7 +327,9 @@ if (touch.length) console.log(`  note: ${touch.length} map footprint(s) still ov
 const solidW = solids.map(([x, z, hx, hz, h, up]) => { const [wx, wz] = W2(x, z); return [wx, wz, r2(hx), r2(hz), r2(h), r2(up)]; });
 const hallW = [...halls, ...ramps].map((h) => { const [wx, wz] = W2(h.x, h.z); const o = { x: wx, z: wz, w: r2(h.w), d: r2(h.d), up: h.up };
   if (h.ramp) o.ramp = h.ramp; return o; });
-const entry = { file: NAME, id: NAME, x: r2(AX), z: r2(AZ), h: r2(H), ground: true, load: 450, own: true, clear: clears, solid: solidW };
+const entry = { file: NAME, id: NAME, x: r2(AX), z: r2(AZ), h: r2(H), ground: true, load: 450, own: true, clear: clears };
+if (leaves.length) entry.doors = leaves.map(([x, z, hx, hz, h, up, an]) => { const [wx, wz] = W2(x, z); return [wx, wz, r2(hx), r2(hz), r2(h), r2(up), ...(an ? [r2(an)] : [])]; });
+entry.solid = solidW;
 if (hallW.length) entry.house = { name: LABEL, floors: hallW };
 if (flag('ruin')) entry.ruin = NAME + '-ruin';
 

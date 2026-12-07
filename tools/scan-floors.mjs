@@ -9,7 +9,8 @@
 //   stairs - every stairs (a house's ramp): walk up from the bottom and down from the top; counted when they don't arrive
 //   cam    - from those spots, the camera at 8 yaws x 3 pitches: counted when the line from the player's head to the
 //            camera crosses a drawn triangle (the camera sees through a wall, floor or ceiling)
-//   reach  - spots a walker can't get to from the yard round the house (1 m walks; stairs link their ends)
+//   reach  - spots a walker can't get to from the yard round the house (1 and 2 m walks, through a garage too; stairs
+//            link their ends)
 //   node scan-floors.mjs [--only a,b] [--old] [--json out.json] [--map] [--slice h]
 //   --old: the physics and camera without modelfloors.js (floors from the halls' rectangles and the map only), for a
 //          before / after
@@ -197,22 +198,26 @@ async function probe(L) {
   // reach: which floor spots you can walk to from the yard (a doorway walled off, a room you can't get into): links
   // between neighbouring spots (a 1 m walk), from yard spots round the house (open ground with no model floor over it)
   const good = spots.filter(([x, z, y]) => { place(me, x, y + 0.02, z); return me.y >= y - 0.4; });
-  const xs = good.map((p) => p[0]), zs = good.map((p) => p[1]), yard = [];
-  if (good.length) for (let z = Math.min(...zs) - 4; z <= Math.max(...zs) + 4; z += 1) for (let x = Math.min(...xs) - 4; x <= Math.max(...xs) + 4; x += 1) {
-    const gy = terrainHeight(x, z);
-    if (FL.floorAt(x, z, gy + 3, 0) < gy + 0.25 && FL.ceilAt(x, z, gy + 0.25) === Infinity) { place(me, x, gy + 0.02, z); if (!interior.room && Math.abs(me.y - gy) < 0.3 && Math.hypot(me.x - x, me.z - z) < 0.2) yard.push([x, z, gy]); }
+  // (and the ground under a roof outside the rooms, a garage or a carport: walked through, but not a way in by itself)
+  const xs = good.map((p) => p[0]), zs = good.map((p) => p[1]), yard = [], under = [];
+  // (the covered ground on a 0.5 m grid: a garage is narrow between its cars and benches)
+  if (good.length) for (let z = Math.min(...zs) - 8; z <= Math.max(...zs) + 8; z += 0.5) for (let x = Math.min(...xs) - 8; x <= Math.max(...xs) + 8; x += 0.5) {
+    const gy = terrainHeight(x, z), whole = Number.isInteger(z - Math.min(...zs)) && Number.isInteger(x - Math.min(...xs));
+    if (FL.floorAt(x, z, gy + 3, 0) < gy + 0.25) { const open = FL.ceilAt(x, z, gy + 0.25) === Infinity; if (open && !whole) continue; place(me, x, gy + 0.02, z); if (!interior.room && Math.abs(me.y - gy) < 0.3 && Math.hypot(me.x - x, me.z - z) < 0.2) (open ? yard : under).push([x, z, gy]); }
   }
-  const all = [...good, ...yard], link = new Map(all.map((sp) => [sp, []]));
+  const all = [...good, ...yard, ...under], link = new Map(all.map((sp) => [sp, []]));
   // the stairs: the spots by each ramp's two ends are joined (the stairs test below walks them)
   for (const sp of all) for (const [mx, mz] of DIRS) {
     place(me, sp[0], sp[2] + 0.02, sp[1]);
-    for (let s = 0; s < 10; s++) stepPlayer(me, mx, mz, 3, 1 / 30); // 1 m
-    for (const q of all) if (q !== sp && Math.abs(q[2] - me.y) < 0.5 && Math.hypot(q[0] - me.x, q[1] - me.z) < 0.75) link.get(sp).push(q);
+    for (const n of [10, 10]) { // 1 m, then on to 2 m (over a doorstep between two storey heights, where no spot is)
+      for (let s = 0; s < n; s++) stepPlayer(me, mx, mz, 3, 1 / 30);
+      for (const q of all) if (q !== sp && Math.abs(q[2] - me.y) < 0.5 && Math.hypot(q[0] - me.x, q[1] - me.z) < 0.75) link.get(sp).push(q);
+    }
   }
   for (const R of L.rooms || []) {
     if (!R.ramp) continue;
     const [ax, a, b, y0, y1] = R.ramp, end = (s2, yy) => { const u = ax === 'u' ? s2 : 0, v = ax === 'v' ? s2 : 0, x = R.x + u * R.cs + v * R.sn, z = R.z - u * R.sn + v * R.cs; let best = null, bd = 2; for (const q of good) { const d = Math.hypot(q[0] - x, q[1] - z) + Math.abs(q[2] - (R.y0 + yy - y0)); if (d < bd) { bd = d; best = q; } } return best; };
-    const lo = end(a - Math.sign(b - a) * 0.8, y0), hi = end(b + Math.sign(b - a) * 0.8, y1);
+    const lo = end(a + Math.sign(b - a) * 0.4, y0) || end(a - Math.sign(b - a) * 0.8, y0), hi = end(b + Math.sign(b - a) * 0.8, y1);
     if (lo && hi) { link.get(lo).push(hi); link.get(hi).push(lo); }
   }
   const seeds = new Set(yard), seen2 = new Set(yard), todo = [...yard];
@@ -234,12 +239,19 @@ async function probe(L) {
     const [ax, a, b, y0, y1] = R.ramp, along = (s) => { const u = ax === 'u' ? s : 0, v = ax === 'v' ? s : 0; return [R.x + u * R.cs + v * R.sn, R.z - u * R.sn + v * R.cs]; };
     const dirOf = (s0, s1) => { const [p, q] = [along(s0), along(s1)]; const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
     const base = R.y0;
+    // (a foot of the stairs against a wall is stepped onto from the side: tried too, from either side)
+    const pt = (s2, t) => { const u = ax === 'u' ? s2 : t, v = ax === 'v' ? s2 : t; return [R.x + u * R.cs + v * R.sn, R.z - u * R.sn + v * R.cs]; }, half = ax === 'u' ? R.d / 2 : R.w / 2;
     for (const [s0, s1, yS, yE] of [[a, b, y0, y1], [b, a, y1, y0]]) {
-      const dir = Math.sign(s1 - s0), [sx, sz] = along(s0 - dir * 0.6), [mx, mz] = dirOf(s0, s1);
-      place(me, sx, base + (yS - y0) + 0.05, sz); res.stairsN++;
-      const startY = me.y;
-      for (let s = 0; s < Math.ceil((Math.abs(s1 - s0) + 1.2) / 2.4 * 30); s++) { stepPlayer(me, mx, mz, 2.4, 1 / 30); }
-      const want = base + (yE - y0);
+      const dir = Math.sign(s1 - s0), [mx, mz] = dirOf(s0, s1), want = base + (yE - y0);
+      const ways = [[pt(s0 - dir * 0.6, 0), null], ...[-1, 1].map((k) => [pt(s0 + dir * 0.4, k * (half + 0.7)), pt(s0 + dir * 0.4, 0)])];
+      let startY = 0;
+      res.stairsN++;
+      for (const [[px, pz], side] of ways) {
+        place(me, px, base + (yS - y0) + 0.05, pz); if (!startY) startY = me.y;
+        if (side) { const l = Math.hypot(side[0] - px, side[1] - pz); for (let s = 0; s < Math.ceil((l / 2.4) * 30); s++) stepPlayer(me, (side[0] - px) / l, (side[1] - pz) / l, 2.4, 1 / 30); }
+        for (let s = 0; s < Math.ceil((Math.abs(s1 - s0) + 1.2) / 2.4 * 30); s++) { stepPlayer(me, mx, mz, 2.4, 1 / 30); }
+        if (Math.abs(me.y - want) <= 0.35) break;
+      }
       if (Math.abs(me.y - want) > 0.35) res.stairs.push({ from: +(startY - L.y).toFixed(2), want: +(want - L.y).toFixed(2), got: +(me.y - L.y).toFixed(2), at: [+me.x.toFixed(1), +me.z.toFixed(1)] });
     }
   }

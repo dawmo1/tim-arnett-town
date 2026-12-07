@@ -231,10 +231,63 @@ function initModels() {
 // bridge modules) and two towns each have a 'cityhall', and one copy's boxes used to replace the other's.
 let uidN = 0;
 const uidOf = (L) => (L.uid ??= ++uidN);
+// A region house's door leaves (L.doors, written by tools/add-region-model.mjs: [cx, cz, half x, half z, height, base, turn]
+// in the model's axes like solid, turned by turn for a leaf drawn standing open at an angle): is the point (x, z) in one
+// (pad m round it), at a height between its base and top?
+function inDoor(L, x, z, y, pad = 0) {
+  if (!L.doors || L.ruined || L.y === undefined) return false;
+  for (const [cx, cz, hx, hz, h, up, t = 0] of L.doors) {
+    const a = (L.h || 0) + t, c = Math.cos(a), s = Math.sin(a), dx = x - cx, dz = z - cz, u = dx * c - dz * s, v = dx * s + dz * c;
+    if (Math.abs(u) <= hx + pad && Math.abs(v) <= hz + pad && y >= L.y + up - 0.1 && y <= L.y + up + h + 0.1) return true;
+  }
+  return false;
+}
+// The door leaves are left out of the drawn model, so its doorways stand open: their triangles (every corner in the
+// leaf's box) are folded away before the collision is made from the model (a house's drawn walls are solid; see meshSolid)
+function openDoors(L, root) {
+  if (!L.doors || L.ruined) return;
+  root.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  root.traverse((o) => {
+    const g = o.isMesh && o.geometry, idx = g && g.index, pos = g && g.attributes.position; if (!idx || !pos) return;
+    let n = 0;
+    for (let t = 0; t < idx.count; t += 3) {
+      let all = true;
+      for (let k = 0; k < 3 && all; k++) { v.fromBufferAttribute(pos, idx.getX(t + k)).applyMatrix4(o.matrixWorld); all = inDoor(L, v.x, v.z, v.y, 0.03); }
+      if (all) { const a = idx.getX(t); idx.setX(t + 1, a); idx.setX(t + 2, a); n++; }
+    }
+    if (n) idx.needsUpdate = true;
+  });
+}
+// A hand-made wall piece running across a door leaf (square to the model) is cut at the doorway (0.15 m wider each side)
+function doorGaps(L, solid) {
+  if (!L.doors || L.ruined || L.y === undefined) return solid;
+  const c = Math.cos(L.h || 0), s = Math.sin(L.h || 0), out = [];
+  for (const b of solid) {
+    let parts = [b];
+    for (const [cx, cz, dhx, dhz, dh, dup, t] of L.doors) {
+      if (t) continue;
+      const next = [];
+      for (const p of parts) {
+        const [x, z, hx, hz, h, up = 0] = p, along = hx >= hz ? 0 : 1, dx = cx - x, dz = cz - z, du = dx * c - dz * s, dv = dx * s + dz * c;
+        const [da, dc, ha, hc, la] = along ? [dv, du, hz, hx, dhz] : [du, dv, hx, hz, dhx];
+        if (p.length > 6 || hc > 0.2 || Math.abs(dc) > hc + 0.2 || up > dup + 1 || up + h < dup + 0.5 || da + la + 0.15 < -ha || da - la - 0.15 > ha) { next.push(p); continue; }
+        for (const [a0, a1] of [[-ha, da - la - 0.15], [da + la + 0.15, ha]]) {
+          if (a1 - a0 < 0.1) continue;
+          const m = (a0 + a1) / 2, ou = along ? 0 : m, ov = along ? m : 0;
+          next.push([x + ou * c + ov * s, z - ou * s + ov * c, along ? hx : (a1 - a0) / 2, along ? (a1 - a0) / 2 : hz, h, up]);
+        }
+      }
+      parts = next;
+    }
+    out.push(...parts);
+  }
+  return out;
+}
 function solidify(L) {
   if (!L.solid) return;
   removeBoxes('lm-' + uidOf(L));
-  addBoxes('lm-' + uidOf(L), L.solid.map(([x, z, hx, hz, h, up = 0, a = L.h || 0]) => {
+  addBoxes('lm-' + uidOf(L), doorGaps(L, L.solid).map(([x, z, hx, hz, h, up = 0, a = L.h || 0]) => {
     const ux = Math.cos(a), uz = -Math.sin(a);
     if (!up) return trimPier(makeBox(x, z, ux, uz, hx, hz, L.y - 3, h + 3), L.roads);
     const b = makeBox(x, z, ux, uz, hx, hz, L.y + up, h); if (up >= 2) b.high = true; // (over head height: see collide.js pushOutCircle)
@@ -276,6 +329,7 @@ function placeModel(L, g) {
   L.int = lod0 && lod0.children.find((o) => o.name.endsWith('_int')); // (hidden from a distance: updateModels)
   if (L.int && L.own) { L.int.visible = false; L.int.traverse((m) => { m.receiveShadow = true; }); }
   L.rooms = L.halls?.map((h) => addHall({ ...h, y: L.y + (h.up ?? 0.02) }));
+  openDoors(L, root);
   meshSolid(L, root);
   L.onLoad?.(root);
 }
@@ -298,7 +352,8 @@ function meshSolid(L, root) {
   for (const M of MODELS) {
     if (!M.halls || Math.hypot(M.x - L.x, M.z - L.z) > 400) continue;
     const y = M.y ?? (M.ground ? terrainHeight(M.x, M.z) + (M.dy || 0) : L.y);
-    for (const h of M.halls) halls.push({ ...h, rot: h.rot || 0, y: y + (h.up ?? 0.02), y1: y + (h.up ?? 0.02) + (h.ramp ? h.ramp[4] - h.ramp[3] : 0) });
+    // (a house with its door leaves known keeps its drawn walls solid in its rooms: modelcollide.js)
+    for (const h of M.halls) halls.push({ ...h, rot: h.rot || 0, y: y + (h.up ?? 0.02), y1: y + (h.up ?? 0.02) + (h.ramp ? h.ramp[4] - h.ramp[3] : 0), walls: !!M.doors && !M.ruined });
   }
   // the streets through and round it (their own road chunks first): a model never walls off a carriageway at road level
   let R = 0; const v = new THREE.Vector3();
@@ -312,7 +367,7 @@ function meshSolid(L, root) {
       const n = Math.max(1, Math.ceil(e.len / 2)); let p = pointOnEdge(e, 0);
       for (let k = 1; k <= n; k++) { const q = pointOnEdge(e, (e.len * k) / n); roads.push([p.x, p.z, p.y, q.x, q.z, q.y, e.width / 2 - 0.2]); p = q; }
     }
-    job.it = meshBoxesJob(meshes, { x: L.x, z: L.z, h: L.h || 0, y: L.y, halls, roads, from: L.drive || 0, pitch: L.pitch || 0 });
+    job.it = meshBoxesJob(meshes, { x: L.x, z: L.z, h: L.h || 0, y: L.y, halls, roads, from: L.drive || 0, pitch: L.pitch || 0, doors: !L.ruined && L.doors, col: !L.ruined && L.doors ? 0.125 : 0 });
     // floors, stairs, porches and ceilings (modelfloors.js) for the region houses and blocks you walk on or into
     job.fit = !L.drive && (L.house || L.own) ? floorsJob(meshes) : null;
     if (!L.roads && roads.length && L.solid?.length) { L.roads = roads; solidify(L); } // (hand-made piers trimmed to the roads)
