@@ -54,11 +54,32 @@ export function syncPhysics(px, pz) {
     const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     for (const b of t.boxes) {
       q.setFromAxisAngle(up, b.rot);
-      world.createCollider(RAPIER.ColliderDesc.cuboid(b.hu, b.h / 2, b.hv).setTranslation(b.cx, b.y0 + b.h / 2, b.cz).setRotation(q).setCollisionGroups(groups(GROUP_WORLD, 0xffff)).setFriction(0.9), body);
+      const h = (b.walk ?? b.y0 + b.h) - b.y0; // (a pitched roof's wall stops at the eaves: no fence round the roof)
+      world.createCollider(RAPIER.ColliderDesc.cuboid(b.hu, h / 2, b.hv).setTranslation(b.cx, b.y0 + h / 2, b.cz).setRotation(q).setCollisionGroups(groups(GROUP_WORLD, 0xffff)).setFriction(0.9), body);
     }
     statics.set(key, body);
   }
   for (const [key, body] of statics) if (!want.has(key)) { world.removeRigidBody(body); statics.delete(key); }
+}
+
+// Roofs, landmark floors and decks aren't in this world (only the ground mesh and the walls): each ragdoll gets a small
+// slab that follows under its torso at the height of whatever surface is below it (floorFn(x, z, y): main.js, the same
+// roofs and model floors people stand on), so someone knocked down on a roof lands on it, and slides off its edge (the
+// slab drops to the ground the moment the torso is past it) instead of falling into the building.
+let floorFn = null;
+export function setFloorFn(fn) { floorFn = fn; }
+const PAD = 0.9;
+function placePad(rag) {
+  if (!floorFn || !rag.map) return;
+  const t = rag.map.body.translation(), f = floorFn(t.x, t.z, t.y);
+  const y = isFinite(f) ? f - 0.1 : -9000;
+  if (!rag.pad) {
+    rag.pad = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(t.x, y, t.z));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(PAD, 0.1, PAD).setCollisionGroups(groups(GROUP_WORLD, 0xffff)).setFriction(0.9), rag.pad);
+  } else { // re-centred by a jump, not moved along (a moving kinematic slab is a conveyor belt: it would carry the body off)
+    const c = rag.pad.translation();
+    if (Math.abs(c.y - y) > 0.01 || Math.hypot(c.x - t.x, c.z - t.z) > PAD * 0.5) rag.pad.setTranslation({ x: t.x, y, z: t.z }, true);
+  }
 }
 
 // Six bodies: torso, head, two arms, two legs, joined with hinges at the neck, shoulders and hips.
@@ -126,6 +147,7 @@ export function ragdoll(ch, vel, opts = {}) {
   rag.gOff = t0.clone().invert().multiply(ch.g.matrixWorld);
   rag.map = map;
   ch.rag = rag;
+  placePad(rag);
   active.push(rag);
   // keep the cost down: only the newest 14 ragdolls simulate
   if (active.filter((r) => !r.frozen).length > 14) freeze(active.find((r) => !r.frozen));
@@ -135,6 +157,7 @@ export function ragdoll(ch, vel, opts = {}) {
 function freeze(rag) {
   if (!rag || rag.frozen) return;
   rag.frozen = true;
+  if (rag.pad) { world.removeRigidBody(rag.pad); rag.pad = null; }
   for (const j of rag.joints) world.removeImpulseJoint(j, true);
   for (const b of rag.bodies) world.removeRigidBody(b);
   rag.joints = []; rag.bodies = [];
@@ -154,6 +177,7 @@ export function updateRagdolls(dt) {
   if (!active.length) { acc = 0; return; } // only ragdolls move in this world: with none, a step is pure overhead (~1 ms)
   acc = Math.min(acc + dt, STEP * 4);
   let steps = 0;
+  if (acc >= STEP) for (const rag of active) if (!rag.frozen) placePad(rag);
   while (acc >= STEP && steps < 4) { world.step(); acc -= STEP; steps++; }
   for (let i = active.length - 1; i >= 0; i--) {
     const rag = active[i], ch = rag.ch;
@@ -179,7 +203,7 @@ export function updateRagdolls(dt) {
 }
 function finishUp(rag) {
   const ch = rag.ch, p = rag.map && !rag.frozen ? rag.map.body.translation() : ch.g.position;
-  const pos = { x: p.x, z: p.z };
+  const pos = { x: p.x, y: p.y, z: p.z }; // (y: the torso, for what's under it: a roof, a deck)
   // which way is the torso facing on the ground? stand up facing that way
   tv2.set(0, 0, 1).applyQuaternion(ch.g.quaternion);
   const h = Math.atan2(tv2.x, tv2.z);

@@ -38,7 +38,9 @@ function tileBoxes(t) {
       const L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.5) continue;
       let ox = (z1 - z0) / L, oz = -(x1 - x0) / L;
       if (pointInPoly((x0 + x1) / 2 + ox * 0.3, (z0 + z1) / 2 + oz * 0.3, pts)) { ox = -ox; oz = -oz; }
-      boxes.push(makeBox((x0 + x1) / 2 - ox * 0.6, (z0 + z1) / 2 - oz * 0.6, ox, oz, 0.6, L / 2 + 0.05, baseY - 2.5, hgt + 2.5 + (pitched ? 1.5 : 0)));
+      const bx = makeBox((x0 + x1) / 2 - ox * 0.6, (z0 + z1) / 2 - oz * 0.6, ox, oz, 0.6, L / 2 + 0.05, baseY - 2.5, hgt + 2.5 + (pitched ? 1.5 : 0));
+      if (pitched) bx.walk = baseY + hgt; // (see collide.js pushOutCircle: you can step off the eaves)
+      boxes.push(bx);
     }
   }
   for (let i = 0; i < t.t.length; i += 4) {
