@@ -59,7 +59,7 @@ export default {
     { kind: 'mart', name: 'Hometown Express', x: 36189, z: 7845, door: [36188.7, 7853.6] }, // 106 S Chicago St (Amoco; OSM 707480708)
     { kind: 'mart', name: "Cassie's", x: 35037, z: 10080 }, // Casey's, 100 Bestor Dr
     { kind: 'mart', name: "Cassie's", x: 34899, z: 6540 }, // Casey's, 837 N College Ave (IL 82)
-    { kind: 'mart', name: 'Phillup 66', x: 34418, z: 8331, door: [34420, 8339.8] }, // Phillips 66 / Mini Mart, 525 W Main St (OSM 1513285190)
+    { kind: 'mart', name: 'Fillips 66', x: 34418, z: 8331, door: [34420, 8339.8] }, // Phillips 66 / Mini Mart, 525 W Main St (OSM 1513285190)
     { kind: 'mart', name: 'Shellco', x: 35286, z: 8337 }, // Shell, 425 S Oakwood Ave
     { kind: 'mart', name: 'B&P Gas', x: 35515, z: 9240, door: [35511.9, 9245.4] }, // BP (OSM shop 1515134983: Homecity Express), on US 6 East
     { kind: 'mart', name: "Beck's", x: 34912, z: 10066, door: [34923.6, 10059.9] }, // Beck's (BP fuel; OSM 1510425786), S Oakwood Ave at I-80
@@ -128,7 +128,7 @@ export default {
     { file: 'dt-n-state-w', x: 35132.6, z: 7630.8, y: 11.4, load: 757, clear: [[35134.3, 7672.1, 0.5, 0.5], [35135.2, 7633.7, 0.5, 0.5], [35138.0, 7619.4, 0.5, 0.5], [35135.6, 7609.6, 0.5, 0.5], [35132.4, 7597.3, 0.5, 0.5], [35130.7, 7588.6, 0.5, 0.5], [35139.1, 7577.8, 0.5, 0.5]] },
     // Barney's Korner Bar & Grill; Sam's La Roma Pizza House; Storefront, 1xx E Exchange St; Commercial building, 1xx E Exchange St; Industrial building by the tracks; Industrial building by the tracks; Storefront, 218 N State; Central Bank Pavilion
     { file: 'dt-n-state-e', x: 35215.4, z: 7652.7, y: 12, load: 768, clear: [[35178.2, 7640.5, 0.5, 0.5], [35196.0, 7644.2, 0.5, 0.5], [35208.7, 7647.8, 0.5, 0.5], [35239.1, 7656.4, 0.5, 0.5], [35201.1, 7696.3, 0.5, 0.5], [35239.1, 7704.9, 0.5, 0.5], [35179.6, 7605.0, 0.5, 0.5]] },
-    // Kingswood
+    // Kingswood Church campus building (south of the parking lot; the church itself is north-kingswood)
     { file: 'dt-kingswood', x: 35181.9, z: 7563.7, y: 11.9, load: 714, clear: [[35181.9, 7563.7, 0.5, 0.5]] },
     // Three-storey block, 1st St corner; Storefront, 1xx N State; Storefront, 1xx N State; Storefront, 1xx N State; Hair salon, 1xx N State; Music school, 1xx N State; Geneseo Communications
     { file: 'dt-n-state-100e', x: 35208.6, z: 7752.7, y: 10.8, load: 742, clear: [[35178.1, 7774.5, 0.5, 0.5], [35178.1, 7767.8, 0.5, 0.5], [35178.0, 7761.1, 0.5, 0.5], [35178.2, 7751.5, 0.5, 0.5], [35178.2, 7742.4, 0.5, 0.5], [35178.2, 7736.0, 0.5, 0.5], [35215.6, 7752.9, 0.5, 0.5]] },
@@ -193,6 +193,61 @@ export default {
     { file: 'south-richmond', x: 34343.0, z: 9628.0, ground: true, load: 700, clear: [[34346.55, 9636.95, 2.0, 2.0]] },
     // south-hanford: Hanford St: Tier One Gymnastics, Pinks' Paint & Body, storage units, steel buildings, townhouses
     { file: 'south-hanford', x: 33870.0, z: 8680.0, ground: true, load: 800, clear: [[33911.6, 8758.85, 2.0, 2.0], [33798.61, 8616.52, 2.0, 2.0], [33797.45, 8511.25, 2.0, 2.0], [33820.63, 8550.7, 2.0, 2.0], [33894.97, 8519.54, 2.0, 2.0], [33956.05, 8523.8, 2.0, 2.0], [33807.85, 8576.1, 2.0, 2.0], [33759.3, 8711.94, 2.0, 2.0], [33790.05, 8688.25, 2.0, 2.0], [33884.15, 8605.95, 2.0, 2.0], [33946.0, 8608.8, 2.0, 2.0], [33890.95, 8663.33, 2.0, 2.0], [33919.01, 8697.4, 2.0, 2.0], [33894.93, 8716.55, 2.0, 2.0], [33872.05, 8733.7, 2.0, 2.0], [33800.72, 8804.8, 2.0, 2.0], [33825.18, 8835.44, 2.0, 2.0], [33747.33, 8850.2, 2.0, 2.0], [33775.35, 8807.75, 2.0, 2.0]] },
+    // --- end district ---
+    // --- district: Gaps ---
+    // Buildings between the districts (docs/geneseo-gaps.md); built by assets/src/regions/geneseo/gaps.py from gaps-spec.mjs
+    // (real OSM / Microsoft footprints). Exterior shells; collision is generated from the models. Extra clear boxes: the
+    // footprints of demolished buildings (empty lots in the aerials) and the water tower point the model replaces.
+    // North water tower; Utility plant beside the north water tower; Commercial building, N College Ave; Hammond-Henry Hospital entrance canopy; Hammond-Henry Hospital drive-up canopy; Hammond-Henry Hospital garden gazebo
+    { file: 'gap-n-college', x: 34925.4, z: 6955.8, y: 12.3, load: 897, clear: [[34869.2, 6870.7, 0.5, 0.5], [34976.2, 6774.4, 0.5, 0.5], [34986.4, 6972.9, 0.5, 0.5], [35001.6, 7063.9, 0.5, 0.5], [35030.1, 7149.7, 0.5, 0.5], [34819, 6871.2, 3, 3], [35132.3, 6646.4, 0.5, 0.5]] },
+    // Old Rock Island Lines depot, now the Sellman Cox Agency; Red-roofed steel building and yard, E Exchange St; White-roofed building by the tracks, E Exchange St; Fourplex, E Park St
+    { file: 'gap-e-tracks', x: 35532.9, z: 7670.1, y: 12.4, load: 899, clear: [[35350.4, 7774.5, 0.5, 0.5], [35665.5, 7833.3, 0.5, 0.5], [35673.8, 7497.3, 0.5, 0.5], [35715.3, 7799.1, 0.5, 0.5], [35732.9, 7804.7, 0.5, 0.5], [35344.4, 7732.5, 0.5, 0.5], [35420.8, 7755.9, 0.5, 0.5], [35458.8, 7768.4, 0.5, 0.5]] },
+    // L-shaped building, N Center St at W Exchange St
+    { file: 'gap-n-center', x: 35023, z: 7595.7, y: 9.3, load: 720, clear: [[35023.6, 7596.0, 0.5, 0.5]] },
+    // City Park gazebo
+    { file: 'gap-city-park', x: 35082.5, z: 8318.1, y: 16.8, load: 704, clear: [[35082.5, 8318.2, 0.5, 0.5], [35012.7, 8039.6, 0.5, 0.5]] },
+    // Picnic pavilion, E North St; Gazebo, E North St
+    { file: 'gap-north-st', x: 35618.4, z: 7974.6, y: 12.6, load: 716, clear: [[35618.9, 7968.0, 0.5, 0.5], [35627.0, 7986.5, 0.5, 0.5]] },
+    // Pinks' Bus Service garages; Steel building behind the bus garages; Industrial building, S Chicago St by the railroad; Steel building, N Chicago St east side
+    { file: 'gap-east-ind', x: 36164.2, z: 7957.6, y: 11.9, load: 987, clear: [[36212.4, 8218.1, 0.5, 0.5], [36282.1, 8212.6, 0.5, 0.5], [36051.7, 7926.7, 0.5, 0.5], [36218.5, 7682.5, 0.5, 0.5]] },
+    // Steel building off US 6 east
+    { file: 'gap-se-steel', x: 36706.7, z: 8515.4, y: 13.3, load: 720, clear: [[36706.7, 8515.4, 0.5, 0.5], [36419.1, 8373.8, 0.5, 0.5]] },
+    // Gary's Hometown Deli and NOSH Good Mood Food
+    { file: 'gap-s-oakwood', x: 35344.2, z: 8822.1, y: 13.9, load: 725, clear: [[35344.1, 8821.2, 0.5, 0.5]] },
+    // Ed Morse Ford
+    { file: 'gap-ed-morse', x: 35100.6, z: 9386.6, y: 11.1, load: 726, clear: [[35102.9, 9386.1, 0.5, 0.5]] },
+    // Canopy by Millikin Elementary
+    { file: 'gap-millikin', x: 35841.4, z: 9107, y: 15.5, load: 704, clear: [[35841.4, 9107.0, 0.5, 0.5]] },
+    // Richmond Hill Park: big picnic shelter; Richmond Hill Park: picnic shelter; Richmond Hill Park: picnic shelter; Richmond Hill Park: round shelter; Richmond Hill Park: outdoor stage pavilion; Richmond Hill Park: restrooms; Richmond Hill Park: pavilion
+    { file: 'gap-richmond', x: 34435.8, z: 9567.8, y: 27.2, load: 858, clear: [[34390.6, 9576.0, 0.5, 0.5], [34314.7, 9487.8, 0.5, 0.5], [34392.6, 9518.3, 0.5, 0.5], [34289.6, 9584.6, 0.5, 0.5], [34285.0, 9525.4, 0.5, 0.5], [34479.8, 9595.3, 0.5, 0.5], [34589.4, 9648.5, 0.5, 0.5]] },
+    // Richmond Hill Park ball fields: restrooms; Richmond Hill Park ball fields: concession stand; Ball field dugout; Ball field dugout; Ball field dugout; Ball field dugout
+    { file: 'gap-richmond-ball', x: 34183.4, z: 9465.2, y: 26.7, load: 727, clear: [[34164.2, 9442.3, 0.5, 0.5], [34192.3, 9465.2, 0.5, 0.5], [34162.3, 9460.9, 0.5, 0.5], [34160.8, 9488.4, 0.5, 0.5], [34178.4, 9485.6, 0.5, 0.5], [34205.3, 9488.1, 0.5, 0.5]] },
+    // Stone Field dugout; Stone Field dugout; Stone Field pavilion
+    { file: 'gap-stone-field', x: 34066.8, z: 9249.4, y: 25.3, load: 724, clear: [[34048.2, 9240.8, 0.5, 0.5], [34087.8, 9266.4, 0.5, 0.5], [34081.0, 9231.5, 0.5, 0.5]] },
+    // Picnic shelter, west end of Richmond Hill Park
+    { file: 'gap-west-shelter', x: 33787.8, z: 9260.6, y: 28.9, load: 705, clear: [[33787.8, 9260.6, 0.5, 0.5]] },
+    // Ikes Park lodge
+    { file: 'gap-ikes', x: 35120.1, z: 4676.8, y: 2.5, load: 709, clear: [[35120.2, 4676.8, 0.5, 0.5]] },
+    // Cole Cabin
+    { file: 'gap-cole', x: 35697.7, z: 5049.5, y: 6.1, load: 708, clear: [[35697.7, 5049.5, 0.5, 0.5]] },
+    // Steel shop building; Steel building, W Elk St area
+    { file: 'gap-w-steel', x: 33719.6, z: 6989.3, y: 7.9, load: 947, clear: [[33488.8, 6950.8, 0.5, 0.5], [33957.3, 7030.3, 0.5, 0.5]] },
+    // Steel building, west edge by the fields
+    { file: 'gap-w-steel2', x: 33773.4, z: 7716.7, y: 12.2, load: 713, clear: [[33773.4, 7716.7, 0.5, 0.5]] },
+    // Steel farm building, west edge
+    { file: 'gap-w-steel3', x: 33553.6, z: 8464.1, y: 18.1, load: 710, clear: [[33553.6, 8464.1, 0.5, 0.5]] },
+    // White-roofed shop and yard, W Main St area
+    { file: 'gap-w-main-yard', x: 34585.4, z: 8319.5, y: 6.9, load: 722, clear: [[34585.7, 8318.0, 0.5, 0.5]] },
+    // Grey steel building by the railroad, west side
+    { file: 'gap-w-exchange', x: 34567.5, z: 7560.9, y: 8.2, load: 713, clear: [[34567.4, 7560.9, 0.5, 0.5]] },
+    // Steel building, north-east edge; Steel building, north-east edge; Steel farm building, north-east edge
+    { file: 'gap-ne-steel', x: 36287.8, z: 5652.3, y: 5.5, load: 794, clear: [[36365.7, 5684.5, 0.5, 0.5], [36225.1, 5704.3, 0.5, 0.5], [36204.1, 5600.2, 0.5, 0.5]] },
+    // Steel farm building by the grain bins, north edge
+    { file: 'gap-n-steel', x: 35041.4, z: 5738.4, y: 16.8, load: 710, clear: [[35041.4, 5738.4, 0.5, 0.5]] },
+    // Steel farm building, far north-east
+    { file: 'gap-far-ne', x: 36478.2, z: 4842.2, y: 4.5, load: 712, clear: [[36478.2, 4842.2, 0.5, 0.5]] },
+    // Steel farm building, south-east edge
+    { file: 'gap-far-se', x: 37363.4, z: 9893.8, y: 18.1, load: 717, clear: [[37364.8, 9890.2, 0.5, 0.5]] },
     // --- end district ---
     // add-region-model: new entries go above this line
     // --- district: North side ---

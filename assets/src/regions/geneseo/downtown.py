@@ -10,7 +10,8 @@ ROOT = os.environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/')
 exec(open(ROOT + 'assets/src/landmarks.py').read(), globals())
 LOUT = OUT + 'regions/geneseo/'
 SRC = os.environ.get('TAT_BLEND', '/tmp/tat-dt-blend/')  # .blend copies (not kept: downtown.json + this file are the source)
-J = json.load(open(ROOT + 'assets/src/regions/geneseo/downtown.json'))
+J = json.load(open(globals().get('SPEC_JSON') or ROOT + 'assets/src/regions/geneseo/downtown.json'))  # gaps.py sets SPEC_JSON
+EXTRA = globals().get('EXTRA_STYLES') or {}  # gaps.py: more styles, name -> fn(K, K1, b, P, z0, H, wall, trim, roofc, signs, main, edges)
 
 ROOF_C = lin('#56544f')
 DARK = lin('#2a2826')
@@ -123,7 +124,7 @@ def building(K, K1, b):
     main = b['main']
     signs = b['signs']
     edges = list(sides(P))
-    pitched_roof = b['roof'] in ('gable', 'hip') or b['parts']
+    pitched_roof = b['roof'] in ('gable', 'hip') or b['parts'] or b.get('oparts')
     flatc = lin(b['flat']) if b['flat'] else ROOF_C
 
     # -------- special shapes first
@@ -133,6 +134,8 @@ def building(K, K1, b):
         return shelter(K, K1, b, P, z0, H, wall, trim, roofc)
     if st == 'stage':
         return stage(K, K1, b, P, z0, H, wall, trim, signs, main, edges)
+    if st in EXTRA:
+        return EXTRA[st](K, K1, b, P, z0, H, wall, trim, roofc, signs, main, edges)
 
     for i, L0, Ln, mid in edges:
         L = oz(L0, z0)
@@ -273,9 +276,16 @@ def building(K, K1, b):
             box = rect_obb(x0, y0, x1, y1, axis)
             pitched(K, box, z0, eave, ridge, roofc, wall, kind, walls_from=H)
             pitched(K1, box, z0, eave, ridge, roofc, wall, kind, walls_from=H)
+    elif b.get('oparts'):  # pitched roofs on rotated rectangles (gaps-spec.mjs)
+        roof(K, P, z0 + H, flatc)
+        K1.prism(P, z0 - 3, z0 + H, wall, topcol=flatc)
+        for pts, eave, ridge, kind in b['oparts']:
+            box = obb([tuple(p) for p in pts])
+            pitched(K, box, z0, eave, ridge, roofc, wall, kind, walls_from=H)
+            pitched(K1, box, z0, eave, ridge, roofc, wall, kind, walls_from=H)
     elif b['roof'] in ('gable', 'hip'):
         box = obb(P)
-        ridge = H + min(box[4] * 0.75, 5.0)
+        ridge = H + (b.get('pitch') or min(box[4] * 0.75, 5.0))
         K1.prism(P, z0 - 3, z0 + H, wall, top=False)
         pitched(K, box, z0, H, ridge, roofc, wall, b['roof'])
         pitched(K1, box, z0, H, ridge, roofc, wall, b['roof'])

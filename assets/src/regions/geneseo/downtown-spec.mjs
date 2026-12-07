@@ -38,8 +38,10 @@ const SPECS = [
   { c: 'dt-n-state-e', sel: 1502551310, style: 'industrial', H: 7, wall: '#5d5a55', trim: '#8c8a84', front: 'N', doors: 2, name: 'Industrial building by the tracks (E Exchange)' },
   { c: 'dt-n-state-e', sel: 1524582535, style: 'shop', fl: 1, wall: BRICK2, trim: CREAM, front: 'W', name: 'Storefront, 218 N State', addr: '218 N State St' },
   { c: 'dt-n-state-e', sel: 1499741693, poly: [[35182.1, 7584.9], [35182, 7590], [35195.1, 7590.1], [35195.1, 7585.1]], style: 'stage', H: 5.5, wall: '#7a2a2a', trim: '#f0ece2', signs: [['CENTRAL BANK PAVILION', 0.5, 0.45]], name: 'Central Bank Pavilion (concert stage)', addr: '218 N State St' },
+  // the church-tagged building south of Kingswood's parking lot (OSM 1539355763, no name): part of the campus. Kingswood
+  // Church itself (300 N State, OSM 707265911, with its tower and sign) is north-kingswood, so no second tower or sign here
   { c: 'dt-kingswood', sel: 1539355763, style: 'church', wall: BRICK, trim: CREAM, roofc: '#3f3b38', roof: 'hip', H: 7.5, front: 'W',
-    tower: [35171.5, 7553.6, 2.6, 13, 19], signs: [['KINGSWOOD CHURCH', 0.5, 0.45]], name: 'Kingswood (United Methodist) Church', addr: '300 N State St' },
+    name: 'Kingswood Church campus building (south of the parking lot)', addr: '2xx N State St' },
   // ---- 100 N State, east side, and Geneseo Communications on E 1st St
   { c: 'dt-n-state-100e', sel: 1510720418, style: 'shop', fl: 3, wall: BRICK3, trim: CREAM, front: 'W', name: 'Three-storey block, 1st St corner (100 N State)' },
   { c: 'dt-n-state-100e', sel: 1349870535, style: 'shop', fl: 2, wall: TAN, trim: CREAM, front: 'W', name: 'Storefront, 1xx N State (east)' },

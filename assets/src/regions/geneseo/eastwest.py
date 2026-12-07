@@ -411,7 +411,8 @@ CL['ew-community-center'] = dict(note='Geneseo Community Center, indoor pool and
 ])
 
 CL['ew-aquatic'] = dict(note='John & Carla Edwards Aquatic Center buildings (bathhouse, pool office), off E North St', b=[
-    ((35818.7, 8043.3), dict(H=4.4, wall='#d7c6a3', trim='#2f6fb3', roofc='#ebebe6', par=0.4, front=[(35818, 8090)], face='win', side='win', cap=True)),
+    # this outline is the fenced pool deck with both pools (NAIP), not a building: drawn flat (gaps pass, see docs/geneseo-gaps.md)
+    ((35818.7, 8043.3), dict(H=0.12, deck=[((35806, 8028, 35821, 8044), '#3fb3d4'), ((35826, 8023, 35843, 8044), '#5cc6de')])),
     ((35853.8, 8036.0), dict(H=5.5, wall='#d7c6a3', trim='#2f6fb3', roofc='#4a4c50', par=0.4, front=[(35900, 8040)], face='win', side='plain', cap=True)),
     ((35810.1, 8015.4), dict(H=4.2, wall='#d7c6a3', trim='#2f6fb3', roofc='#5a5c60', par=0.3, front=[(35780, 8015)], face='garage', side='plain', doors=1)),
 ])
@@ -665,7 +666,14 @@ def make(name, render=False):
         s = dict(spec)
         s['front'] = [G(*t) for t in spec.get('front', [])]
         n0, n1 = len(K.faces), len(K1.faces)
-        building(K, K1, P, s, None)
+        if s.get('deck'):  # a pool deck: a low concrete slab with the pools (game x0, z0, x1, z1) on top
+            for KK in (K, K1):
+                KK.prism(P, -0.6, s['H'], lin('#cfcbc2'), topcol=lin('#dedad2'))
+                for (x0, z0, x1, z1), c in s['deck']:
+                    a, b = G(x0, z0), G(x1, z1)
+                    KK.box(min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1]), s['H'], s['H'] + 0.02, lin(c))
+        else:
+            building(K, K1, P, s, None)
         dz = f['y'] - Y0
         for KK, n in ((K, n0), (K1, n1)):
             for pts, c, m in KK.faces[n:]:

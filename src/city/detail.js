@@ -146,14 +146,35 @@ export function dataPoints(t, junk, lights, boxes, SB, NB, trees, posts) {
     if (xb) { const nx = Math.sin(h), nz = Math.cos(h); panel(NB, p.x + nx * 0.06, y + 3.0, p.z + nz * 0.06, nx, nz, 1.6, 0.34, xb); }
   }
   // silos / storage tanks, water towers (with the town's name), chimneys and masts
-  for (const p of pointsOf(t, 'sl')) { if (roadHit(p.x, p.z, (p.v || 14) >= 10 ? 2.8 : 5)) continue; const y = terrainHeight(p.x, p.z), hh = p.v || 14, r = hh >= 10 ? 2.8 : 5; lathe(SB, p.x, y, p.z, [[r, -0.5], [r, hh], [r * 0.7, hh + r * 0.35], [0.01, hh + r * 0.55]], lin(hh >= 10 ? 0xcfcabd : 0xd9dbdc)); boxes.push(makeBox(p.x, p.z, 1, 0, r, r, y - 1, hh)); }
-  for (const p of pointsOf(t, 'wt')) if (!roadHit(p.x, p.z, 1.8)) waterTower(t, SB, NB, boxes, p.x, p.z, p.v || 38, (townAt?.(p.x, p.z)?.name || t.st?.town?.name || ''));
-  for (const p of pointsOf(t, 'ch')) { if (roadHit(p.x, p.z, 1.4)) continue; const y = terrainHeight(p.x, p.z), hh = p.v || 30; lathe(SB, p.x, y, p.z, [[1.4, -0.5], [0.8, hh], [0.01, hh]], lin(hh > 60 ? 0xc8442f : 0x8a4a3a), 8); boxes.push(makeBox(p.x, p.z, 1, 0, 1.2, 1.2, y - 1, hh)); }
+  // a region model whose `clear` box holds the point draws that tower / tank / silo itself (e.g. a modelled water tower)
+  const regs = regionsIn(t.ox, t.oz, t.ox + TILE, t.oz + TILE);
+  const modelled = (p) => regs.some((r) => r.models.some((m) => m.clear.some(([x, z, hx, hz]) => Math.abs(p.x - x) < hx && Math.abs(p.z - z) < hz)));
+  for (const p of pointsOf(t, 'sl')) { if (modelled(p)) continue; if (roadHit(p.x, p.z, (p.v || 14) >= 10 ? 2.8 : 5)) continue; const y = terrainHeight(p.x, p.z), hh = p.v || 14, r = hh >= 10 ? 2.8 : 5; lathe(SB, p.x, y, p.z, [[r, -0.5], [r, hh], [r * 0.7, hh + r * 0.35], [0.01, hh + r * 0.55]], lin(hh >= 10 ? 0xcfcabd : 0xd9dbdc)); boxes.push(makeBox(p.x, p.z, 1, 0, r, r, y - 1, hh)); }
+  for (const p of pointsOf(t, 'wt')) if (!modelled(p) && !roadHit(p.x, p.z, 1.8)) waterTower(t, SB, NB, boxes, p.x, p.z, p.v || 38, (townAt?.(p.x, p.z)?.name || t.st?.town?.name || ''));
+  for (const p of pointsOf(t, 'ch')) {
+    if (modelled(p)) continue;
+    if (DIVING.some(([x, z]) => Math.abs(p.x - x) < 1.5 && Math.abs(p.z - z) < 1.5)) { divingTower(SB, boxes, p.x, p.z); continue; }
+    if (roadHit(p.x, p.z, 1.4)) continue; const y = terrainHeight(p.x, p.z), hh = p.v || 30; lathe(SB, p.x, y, p.z, [[1.4, -0.5], [0.8, hh], [0.01, hh]], lin(hh > 60 ? 0xc8442f : 0x8a4a3a), 8); boxes.push(makeBox(p.x, p.z, 1, 0, 1.2, 1.2, y - 1, hh)); }
   // OSM tree rows (windbreaks along farm fields, rows along drives)
   for (const l of linesOf(t, 'tr')) walk(l, 7, (x, z) => { if (inTile(t, x, z) && !roadHit(x, z, 0.5)) trees.push({ x, z, y: terrainHeight(x, z), kind: hash(x * 1.3 + z) < 0.35 ? 1 : 0, s: 0.85 + hash(x + z * 3) * 0.4, seed: hash(x * 3.1 + z) }); });
   return has;
 }
 // a water tower (tank on a pedestal) with the town's name round the tank
+// OSM man_made=tower + tower:type=diving points. The tile data keeps no tags (data/ was built when build-map.mjs put every
+// tower in 'ch', drawn as a 30 m mast), so they're listed by position until the next map rebuild skips them:
+// the John & Carla Edwards Aquatic Center's diving tower (OSM node 13830088487), Geneseo
+const DIVING = [[35803.6, 8031.1]];
+// a pool diving platform: two steel legs, a 1.6 x 3 m deck at 5 m with rails, a ladder at the back
+function divingTower(SB, boxes, x, z) {
+  const y = terrainHeight(x, z), top = 5, steel = lin(0xd8dcdf), blue = lin(0x2f6fb3);
+  for (const s of [-0.7, 0.7]) obox(SB, x + s, z - 1.2, 1, 0, 0.12, 0.12, y - 0.3, y + top, steel, PLAIN);
+  obox(SB, x, z, 1, 0, 0.8, 1.5, y + top - 0.25, y + top, blue, PLAIN); // deck
+  for (const s of [-0.8, 0.8]) obox(SB, x + s, z - 0.3, 1, 0, 0.03, 1.2, y + top, y + top + 1.0, steel, PLAIN); // rails
+  for (const s of [-0.35, 0.35]) obox(SB, x + s, z - 1.6, 1, 0, 0.03, 0.03, y - 0.3, y + top + 1.0, steel, PLAIN); // ladder
+  for (let k = 1; k < 10; k++) obox(SB, x, z - 1.6, 1, 0, 0.35, 0.02, y + k * 0.5, y + k * 0.5 + 0.04, steel, PLAIN);
+  boxes.push(makeBox(x, z - 0.15, 1, 0, 0.8, 1.5, y + top - 0.3, 0.3)); // the deck stands on its own (no box under it)
+}
+
 function waterTower(t, SB, NB, boxes, x, z, hh, text, col = 0xe9eef0) {
   const y = terrainHeight(x, z), tr = Math.max(6, hh * 0.22), ty = hh - tr * 1.2;
   lathe(SB, x, y, z, [[1.6, -0.5], [1.6, ty - tr * 0.4], [tr * 0.55, ty], [tr, ty + tr * 0.55], [tr * 0.95, ty + tr * 0.9], [tr * 0.5, ty + tr * 1.15], [0.01, ty + tr * 1.2]], lin(col), 18);

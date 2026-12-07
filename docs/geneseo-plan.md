@@ -43,16 +43,16 @@ and cars, no buildings); radio jokes. The OSM repair shops / police / fire / hos
 | Corner store (`mart`) | Hometown Express (Amoco) | 106 S Chicago St | 36189, 7854 | GasBuddy; IL State Fire Marshal UST list |
 | `mart` | Casey's ("Cassie's") | 100 Bestor Dr | 35036, 10044 (forecourt edge) | GasBuddy |
 | `mart` | Casey's ("Cassie's") | 837 N College Ave | 34900, 6508 (forecourt edge) | GasBuddy |
-| `mart` | Phillips 66 / Mini Mart ("Phillup 66") | 525 W Main St | 34420, 8340 | GasBuddy; OSM 1513285190 |
+| `mart` | Phillips 66 / Mini Mart ("Fillips 66") | 525 W Main St | 34420, 8340 | GasBuddy; OSM 1513285190 |
 | `mart` | Shell ("Shellco") | 425 S Oakwood Ave | 35301, 8337 | GasBuddy (state record: Gem Mart) |
 | `mart` | BP ("B&P Gas"; OSM shop "Homecity Express") | US 6 East | 35512, 9245 | OSM 1515134983 |
 | `mart` | Beck's (BP fuel) | S Oakwood Ave at I-80 | 34924, 10060 | OSM 1510425786 |
 | `mart` | Trackside Liquor | W Exchange St | 35085, 7646 | OSM |
 
-New parody names (`src/city/names.js` PARODY, national chains): Phillips 66 -> Phillup 66, Amoco -> Amogo, DQ -> Dairy
-Duchess, NAPA -> NAPPA Auto Parts, Carquest -> CarQuestion, Scooter's Coffee -> Scootin' Coffee, Best Western -> Best
+New parody names (`src/city/names.js` PARODY, national chains): Phillips 66 -> Fillips 66, Amoco -> Amogo, DQ -> Dairy
+Duchess, NAPA -> NAPPA Auto Parts, Carquest -> CarQuess Auto Parts, Scooter's Coffee -> Scootin' Coffee, Best Western -> Best
 Eastern, Edward Jones -> Edwin Jones, State Farm -> Steak Farm Insurance, American Family Insurance -> American Familia
-Insurance. Local and regional names stay real (Beck's, Blain's Farm & Fleet, Hometown Express, Central Bank Illinois,
+Insurance. Blain's Farm & Fleet -> Blane's Farm & Field, U.S. Cellular -> U.S. Cellphone. Local and regional names stay real (Beck's, Hometown Express, Central Bank Illinois,
 Ed Morse Ford, Turpin Motors ...).
 
 **Uncertain:** the BP's OSM shop name "Homecity Express" (likely a mistyped Hometown Express; the BP address is given as

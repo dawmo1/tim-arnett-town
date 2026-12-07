@@ -722,7 +722,7 @@ for (const p of pts) {
   const hh = parseH(t.height);
   if (t.man_made === 'silo' || t.man_made === 'storage_tank') { addPoint('sl', x, z, Math.round(hh || 14)); npts++; continue; }
   if (t.man_made === 'water_tower') { addPoint('wt', x, z, Math.round(hh || 38)); npts++; continue; }
-  if (t.man_made === 'chimney' || t.man_made === 'mast' || t.man_made === 'tower' || t.man_made === 'communications_tower') { addPoint('ch', x, z, Math.round(hh || 30)); npts++; continue; }
+  if (t.man_made === 'chimney' || t.man_made === 'mast' || t.man_made === 'tower' || t.man_made === 'communications_tower') { addPoint('ch', x, z, Math.round(hh || (t['tower:type'] === 'diving' ? 5 : 30))); npts++; continue; } // a pool diving tower is ~5 m, not a 30 m mast
   const k = PKEY(t); if (k) { addPoint(k, x, z); npts++; }
 }
 // lines
