@@ -3,6 +3,10 @@
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
   { date: '2026-12-07', title: 'Geneseo stores you can walk into', items: [
+    "Walk into JW's Shooting Parlor on State Street for guns, ammo and body armor, and Four Seasons for clothes.",
+    "Every Geneseo gas station shop is open to walk into: Hometown Express, both Cassie's, Fillips 66, Shellco, B&P Gas and Beck's, plus Trackside Liquor. Each has its aisles, drink coolers and a clerk at the counter.",
+    'They are inside the real buildings, through the real front doors.',
+    'You can rob all of them again: aim your gun at the clerk. The silent alarm and the cops work like everywhere else.',
     "Raelyn's Pub & Eatery, Leamen's Bar & Grill and Barney's Korner on North State Street are real bars you can walk into again, inside their own downtown buildings.",
     'Each has a bar counter with drinks and a grill menu (burgers, pork tenderloins, wings, cheese curds), stools and booths to sit in, regulars to drink with or fight, and a pool table and dartboard.',
     'Drink too much and you wake up on the sidewalk outside.',
@@ -13,7 +17,7 @@ export const UPDATES = [
     'Schools, churches, Hammond-Henry Hospital, City Hall, the police and fire stations, the library, the museum, the water tower, the old depot, Richmond Hill Park and the parks now look like the real ones and stand where they really are.',
     'Real local shops, restaurants, banks and businesses carry their real names; national chains keep their parody names.',
     'Every house in Geneseo now looks more like the real one: real roof colours from aerial photos, siding, windows, a front door facing the street, porches and garage doors. Windows light up at night.',
-    'No more made-up stores or signs in Geneseo. The gun counter, clothes counter, bars and corner-store counters are now at real Geneseo businesses (store hold-ups and bar games are in the other towns).',
+    'No more made-up stores or signs in Geneseo. The gun counter, clothes counter, bars and corner-store counters are now at real Geneseo businesses. (Update: they are walk-in again, with hold-ups and bar games.)',
     'The aquatic center diving board is a normal diving platform again instead of a giant pole.',
   ] },
   { date: '2026-12-07', title: 'House roofs', items: [

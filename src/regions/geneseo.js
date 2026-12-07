@@ -47,13 +47,19 @@ export default {
     { kind: 'sign', x: 35840, z: 8064, h: N, text: 'JOHN & CARLA EDWARDS AQUATIC CENTER', style: 'shop', w: 3.6 },
   ],
   // The game's shops at real Geneseo businesses (Geneseo is a 1:1 town, regions/index.js REAL_ONLY: no Arnett Arms,
-  // Tim's Threads, made-up bars or corner stores here). x, z = the business's OSM point; economy.js puts a counter ring
-  // on the sidewalk at its front door, or, for a store with a `room`, a walk-in room inside the real building (the model
-  // stays; its shop window at the door becomes the doorway: landmarks.js cutWalkIns, interiors.js). National chains carry
-  // the game's parody names (city/names.js PARODY). Sources: docs/geneseo-plan.md.
+  // Tim's Threads, made-up bars or corner stores here). x, z = the business's OSM point; without a room, economy.js puts
+  // a counter ring on the sidewalk at its front door. National chains carry the game's parody names (city/names.js
+  // PARODY). Sources and the walk-in shops: docs/geneseo-plan.md.
+  // A bar with a `room` but no `model` is a walk-in bar (landmarks.js cutWalkIns, interiors.js fitBar; see below).
+  // room: a walk-in store fitted inside the business's real building in region model `model` (src/walkin.js): centre,
+  // heading (local -z = the front wall, 0.3 m inside the facade), width along the front, depth, floor and ceiling height,
+  // and the door's offset along the front wall (at the model's shop front). Robbed with a real aim like any corner store
+  // (the gun and clothes shops too).
   stores: [
-    { kind: 'guns', name: "JW's Shooting Parlor", x: 35138, z: 7619 }, // 207 N State St: gun shop, indoor range, gunsmith (FFL)
-    { kind: 'clothes', name: 'Four Seasons', x: 35169, z: 7840 }, // 110 S State St: women's clothing
+    { kind: 'guns', name: "JW's Shooting Parlor", x: 35138, z: 7619, model: 'dt-n-state-w', // 207 N State St: gun shop, indoor range, gunsmith (FFL)
+      room: { x: 35140.25, z: 7619.35, rot: -1.5708, w: 12.1, d: 12.7, y: 12.2, h: 3.7, door: 0 } },
+    { kind: 'clothes', name: 'Four Seasons', x: 35169, z: 7840, model: 'geneseo-state-st', // 110 S State St: women's clothing
+      room: { x: 35173.65, z: 7838.65, rot: 1.5708, w: 8.5, d: 15.7, y: 11.75, h: 3.7, door: 0 } },
     // The three bars are walk-in rooms inside their own buildings in the dt-n-state-w / dt-n-state-e models. room: the bar
     // room (x, z centre, w along the front, d deep, rot as interiors.js: local -z is the front), y = the building's floor,
     // door = where along the front the doorway is (local x), bay = half the width of the shop window it replaces
@@ -64,14 +70,22 @@ export default {
       room: { x: 35135.5, z: 7609.65, w: 5.95, d: 21.9, rot: -1.5862, y: 12, door: -1.52, bay: 1.19 } },
     { kind: 'bar', name: "Barney's Korner", x: 35179, z: 7642, food: 'grill', // 206 N State St (OSM 707269009; door on State)
       room: { x: 35177, z: 7639.28, w: 18.9, d: 15.7, rot: 1.597, y: 12, door: 0.15, bay: 1.51 } },
-    { kind: 'mart', name: 'Hometown Express', x: 36189, z: 7845, door: [36188.7, 7853.6] }, // 106 S Chicago St (Amoco; OSM 707480708)
-    { kind: 'mart', name: "Cassie's", x: 35037, z: 10080 }, // Casey's, 100 Bestor Dr
-    { kind: 'mart', name: "Cassie's", x: 34899, z: 6540 }, // Casey's, 837 N College Ave (IL 82)
-    { kind: 'mart', name: 'Fillips 66', x: 34418, z: 8331, door: [34420, 8339.8] }, // Phillips 66 / Mini Mart, 525 W Main St (OSM 1513285190)
-    { kind: 'mart', name: 'Shellco', x: 35286, z: 8337 }, // Shell, 425 S Oakwood Ave
-    { kind: 'mart', name: 'B&P Gas', x: 35515, z: 9240, door: [35511.9, 9245.4] }, // BP (OSM shop 1515134983: Homecity Express), on US 6 East
-    { kind: 'mart', name: "Beck's", x: 34912, z: 10066, door: [34923.6, 10059.9] }, // Beck's (BP fuel; OSM 1510425786), S Oakwood Ave at I-80
-    { kind: 'mart', name: 'Trackside Liquor', x: 35082, z: 7659 }, // W Exchange St by the railroad
+    { kind: 'rob', name: 'Hometown Express', x: 36189, z: 7845, model: 'ew-hometown-express', // 106 S Chicago St (Amoco; OSM 707480708): door on the south, to the pumps
+      room: { x: 36189.15, z: 7845.41, rot: 3.0893, w: 20.4, d: 12.7, y: 14.45, h: 3.7, door: 0 } },
+    { kind: 'rob', name: "Cassie's", x: 35056, z: 10078, model: 'south-bestor', // Casey's, 100 E Bestor Dr (OSM 1510424139): door in the west bay, to the pumps
+      room: { x: 35059.09, z: 10078.01, rot: 1.6345, w: 13.5, d: 13.1, y: 17.95, h: 3.7, door: 0 } },
+    { kind: 'rob', name: "Cassie's", x: 34886, z: 6539, model: 'north-caseys', // Casey's, 837 N College Ave (IL 82; OSM 1515076801): door mid east front, to the pumps
+      room: { x: 34886.3, z: 6539.33, rot: -1.5992, w: 18, d: 11.3, y: 14.55, h: 3.7, door: 0 } },
+    { kind: 'rob', name: 'Fillips 66', x: 34418, z: 8331, model: 'ew-phillips', // Phillips 66 / Mini Mart, 525 W Main St (OSM 1513285190): door on the south, to the pumps
+      room: { x: 34418.45, z: 8331.46, rot: -2.9594, w: 26.4, d: 13.2, y: 7.55, h: 3.6, door: 0 } },
+    { kind: 'rob', name: 'Shellco', x: 35279, z: 8341, model: 'dt-main-oakwood', // Shell, 425 S Oakwood Ave (OSM 1510425790): door on the north end, the model's glass front
+      room: { x: 35279.43, z: 8341.15, rot: -0.0141, w: 6.5, d: 16.8, y: 16.8, h: 3.4, door: 0 } },
+    { kind: 'rob', name: 'B&P Gas', x: 35515, z: 9236, model: 'south-us6', // BP (OSM shop 1515134983: Homecity Express), 365 US 6 East: door on the south, to the pumps
+      room: { x: 35515.03, z: 9236.67, rot: 2.7908, w: 20, d: 14.7, y: 13.2, h: 3.7, door: 0 } },
+    { kind: 'rob', name: "Beck's", x: 34910, z: 10060, model: 'south-bestor', // Beck's (BP fuel; OSM 1510425786), 2433 S Oakwood Ave at I-80: door on the east, to the pumps
+      room: { x: 34915.4, z: 10059.98, rot: -1.5662, w: 17.1, d: 12.7, y: 17, h: 3.7, door: 0 } },
+    { kind: 'rob', name: 'Trackside Liquor', x: 35077, z: 7657, model: 'dt-w-1st', // W Exchange St by the railroad (OSM 707561941): door on the south, the model's shop front
+      room: { x: 35082.68, z: 7660.31, rot: 2.8825, w: 20.1, d: 11.7, y: 11.2, h: 3.7, door: 0 } },
   ],
   models: [
     // City Park bandstand (OSM 706132429), white octagonal gazebo on a brick base, steps facing State St

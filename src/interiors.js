@@ -9,7 +9,8 @@ import * as W from './world.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { makeCharacter, randomLook, animateCharacter, placeCharacter, mat, disposeCharacter } from './character.js';
 import { textTexture } from './util.js';
-import { stores } from './economy.js';
+import { stores, hallStore } from './economy.js';
+import { buildShop } from './walkin.js';
 
 const DEPTH = 400; // the casino room sits this far under the street
 const NEAR = 130, FAR = 170; // storefronts are built within NEAR m of you and removed past FAR
@@ -395,14 +396,21 @@ function drop(R) {
 // A plain hall can also carry spots ([x, z, r, act, title, menu]: E opens something there, venues.js) and a crowd
 // ([x, z, heading, pose, up, role]: townspeople venues.js puts there while you're near; up = floor height above h.y).
 export const halls = new Set();
+// A shop hall (h.shop: a region store with a room, walkin.js) is a whole walk-in store fitted inside a region model's building.
 export function addHall(h) {
-  const store = { name: h.name, kind: h.kind, x: h.x, z: h.z, cooldown: 0, progress: 0 };
-  const R = h.kind === 'casino' ? buildRoom(store, h.fx ?? h.x, h.y, h.fz ?? h.z, h.rot, false, true)
+  const store = h.shop ? hallStore(h.shop) : { name: h.name, kind: h.kind, x: h.x, z: h.z, cooldown: 0, progress: 0 };
+  const R = h.shop ? shopRoom(store, h) : h.kind === 'casino' ? buildRoom(store, h.fx ?? h.x, h.y, h.fz ?? h.z, h.rot, false, true)
     : { kind: h.kind, store, group: null, owner: null, people: [], seats: [],
       spots: h.spots ? h.spots.map(([x, z, r, act, title, menu]) => ({ x, z, r, act, title, menu })) : null };
   Object.assign(R, { hall: true, x: h.x, y: h.y, z: h.z, w: h.w, d: h.d, cs: Math.cos(h.rot), sn: Math.sin(h.rot), lx: h.fx ?? h.x, lz: h.fz ?? h.z, ly: h.ly ?? 3.8, light: h.light, crowd: h.crowd || null,
     storey: !!h.storey, lvl: h.lvl || 0, y0: h.y, ramp: h.ramp || null });  halls.add(R);
   return R;
+}
+function shopRoom(store, h) {
+  const P = buildShop(scene, store, h.shop), owner = `shop_${Math.round(h.x)}_${Math.round(h.y)}_${Math.round(h.z)}`;
+  addBoxes(owner, P.boxes);
+  if (h.kind === 'rob') { const t = new THREE.Sprite(new THREE.SpriteMaterial({ map: ROB_TEX, transparent: true, opacity: 0.9 })); t.scale.set(1.1, 1.1, 1); t.position.set(...P.tagAt); P.group.add(t); store.tag = t; }
+  return { kind: h.kind, store, owner, shop: true, ...P };
 }
 export function removeHall(R) {
   if (R.group) drop(R);
@@ -477,11 +485,13 @@ export function updateRoom(dt, me, threat) {
   }
   // the shop light follows the shop you're in, or the nearest one when you're outside
   let lit = room, ld = 40;
-  if (!lit) for (const R of built) { const d = Math.hypot(R.x - px, R.z - pz); if (d < ld) { ld = d; lit = R; } }
+  if (!lit) for (const set of [built, halls]) for (const R of set) { if (set === halls && !R.shop) continue; const d = Math.hypot(R.x - px, R.z - pz); if (d < ld) { ld = d; lit = R; } }
   if (lit) { light.position.set(lit.lx ?? lit.x, lit.y + (lit.ly ?? 3.8), lit.lz ?? lit.z); light.color.setHex(lit.light?.[0] ?? (lit.kind === 'casino' ? 0xffc27a : lit.kind === 'bar' ? 0xff9a4a : 0xfff4e0)); }
   light.intensity = !lit ? 0 : lit.light ? lit.light[1] : lit.kind === 'casino' ? 30 : lit.kind === 'bar' ? 7 : 12;
   if (room?.spin) room.spin.rotation.z += dt * 1.6;
-  for (const R of room?.under || room?.hall ? [room, ...built] : built) for (const p of R.people) {
+  const act = new Set(built); if (room?.under || room?.hall) act.add(room);
+  for (const R of halls) if (R.shop && Math.hypot(R.x - px, R.z - pz) < 60) act.add(R); // (the walk-in shops in region models)
+  for (const R of act) for (const p of R.people) {
     const scared = threat && Math.hypot(threat.x - p.x, threat.z - p.z) < 30;
     let st = p === R.clerk && R.held ? clerkHeldUp(R) : scared && p !== R.clerk ? { cower: true } : p.pose === 'chat' ? { chat: true } : p.pose === 'browse' ? { look: Math.sin(performance.now() / 900 + p.lx) * 0.6 } : {};
     if (p === R.clerk && R.clerkAct) { const a = clerkAct(R); if (a) st = { act: a }; } // taking your cash, handing the goods (or the bag) over

@@ -17,6 +17,7 @@ import { addHall, removeHall } from './interiors.js';
 import { ROOMS } from './landmark-rooms.js';
 import { onRegion } from './regions/index.js';
 import { meshBoxesJob } from './modelcollide.js';
+import { shopHalls, cutShopDoors } from './walkin.js';
 import { floorsJob, addFloors, removeFloors } from './modelfloors.js';
 
 let scene, ctx;
@@ -29,7 +30,7 @@ export function initLandmarks(s, c) {
   scene = s; ctx = c;
   initTrain(); initRiver(); initFerry(); initBillboards(); initModels();
   // town modules' models (src/regions/<id>.js, files under assets/models/regions/<id>/): streamed like the ones above
-  onRegion((r) => { for (const st of r.stores || []) if (st.room) walkIns.push(st.room); for (const L of r.models) { if (L.house) L.halls = L.hallsIntact = roomHalls(L); MODELS.push(L); if (!L.ground) solidify(L); } });
+  onRegion((r) => { for (const st of r.stores || []) if (st.room && !st.model) walkIns.push(st.room); for (const L of r.models) { if (L.house) L.halls = L.hallsIntact = roomHalls(L); addShops(L, r); MODELS.push(L); if (!L.ground) solidify(L); } });
   W.onStream('built', (t) => tryBuild(t));
   for (const rec of W.builtTiles.values()) tryBuild(rec.t);
 }
@@ -227,6 +228,15 @@ function initModels() {
   MODELS.push({ file: 'i74', x: 5501, z: 455, y: WATER_Y + 18, h: 0.1888, load: 2500, drive: 4.6 }); // (drive: traffic passes between the arches' feet)
   for (const L of MODELS) if (!L.ground) solidify(L);
 }
+// The region's walk-in shops in this model's buildings (walkin.js; a region store with room and model: <this file>): halls
+// with absolute floor heights, a doorway cut through the facade when it loads, and no hand-made box over their rooms
+function addShops(L, r) {
+  const shops = (r.stores || []).filter((s) => s.room && s.model === L.file);
+  if (!shops.length) return;
+  L.shops = shops; L.halls = [...(L.halls || []), ...shopHalls(shops)];
+  const a0 = L.h || 0;
+  if (L.solid) L.solid = L.solid.filter(([x, z, hx, hz, , , a = a0]) => !shops.some(({ room: q }) => { const dx = q.x - x, dz = q.z - z; return Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) < hx && Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) < hz; }));
+}
 // Collision owners are per placed model (L.uid), not per file: several entries share a file (billboards, arches, the
 // bridge modules) and two towns each have a 'cityhall', and one copy's boxes used to replace the other's.
 let uidN = 0;
@@ -353,7 +363,8 @@ function placeModel(L, g) {
   scene.add(root); L.obj = root;
   L.int = lod0 && lod0.children.find((o) => o.name.endsWith('_int')); // (hidden from a distance: updateModels)
   if (L.int && L.own) { L.int.visible = false; L.int.traverse((m) => { m.receiveShadow = true; }); }
-  L.rooms = L.halls?.map((h) => addHall({ ...h, y: L.y + (h.up ?? 0.02) }));
+  L.rooms = L.halls?.map((h) => addHall({ ...h, y: h.abs ?? L.y + (h.up ?? 0.02) }));
+  cutShopDoors(L.shops, root);
   openDoors(L, root); cutWalkIns(L, root);
   meshSolid(L, root);
   L.onLoad?.(root);
@@ -378,7 +389,7 @@ function meshSolid(L, root) {
     if (!M.halls || Math.hypot(M.x - L.x, M.z - L.z) > 400) continue;
     const y = M.y ?? (M.ground ? terrainHeight(M.x, M.z) + (M.dy || 0) : L.y);
     // (a house with its door leaves known keeps its drawn walls solid in its rooms: modelcollide.js)
-    for (const h of M.halls) halls.push({ ...h, rot: h.rot || 0, y: y + (h.up ?? 0.02), y1: y + (h.up ?? 0.02) + (h.ramp ? h.ramp[4] - h.ramp[3] : 0), walls: !!M.doors && !M.ruined });
+    for (const h of M.halls) { const hy = h.abs ?? y + (h.up ?? 0.02); halls.push({ ...h, rot: h.rot || 0, y: hy, y1: hy + (h.ramp ? h.ramp[4] - h.ramp[3] : 0), walls: !!M.doors && !M.ruined }); }
   }
   for (const r of walkIns) if (Math.hypot(r.x - L.x, r.z - L.z) < 400) halls.push({ x: r.x, z: r.z, w: r.w, d: r.d, rot: r.rot, y: r.y, y1: r.y + 0.6 }); // (a walk-in shop's room, its floor up to 0.6 m over the model's base: cutWalkIns)
   // the streets through and round it (their own road chunks first): a model never walls off a carriageway at road level

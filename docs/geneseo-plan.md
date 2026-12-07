@@ -60,6 +60,19 @@ Ed Morse Ford, Turpin Motors ...).
 say yes); real billboard content. Katsch Boutique (113 N State, clothing) is a second option for the clothes counter.
 Corner stores and bars could get walk-in rooms later if Dain names them (then their real building is modelled with a room).
 
+**Walk-in shops (Dain, 2026-12-07: "make it so you can still rob these stores", "Just the stores").** The gun shop, the
+clothes shop, every gas-station shop and Trackside Liquor are now walk-in rooms inside their real buildings (`src/walkin.js`;
+a `stores` entry with `model` and `room`). When the district model streams in, `landmarks.js` cuts a doorway through its
+facade (the near level's triangles in the facade slab are clipped round a 1.9 x 2.45 m opening) and adds the room as one
+of the model's halls, so the model's own walls make no collision at floor level round it; `interiors.js` builds the room
+(inner walls with the door gap, floor, ceiling, counter, clerk, aisles / coolers / gun racks / clothes racks). Hold-ups,
+the silent alarm, the cops and hiding inside are the corner stores' (`main.js` `updateRobbery`; `robbable` lets the gun
+and clothes shops be robbed too). The counter rings for these are gone. Doors: on the model's shop front, which faces the
+pumps at every gas station (checked on aerial photos): Hometown Express S, Cassie's Bestor Dr W (the entrance bay), Cassie's
+College Ave E, Fillips 66 S, B&P Gas S, Beck's E, Shellco N (its glass front), Trackside Liquor S (the model's front, to
+the tracks), JW's and Four Seasons on State St. Every gas-station store building was already in the models (the
+"forecourt edge" rings were only the old counter spots). The bars are a separate job.
+
 ### Walk-in bars (2026-12-07)
 
 Raelyn's Pub & Eatery (217 N State), Leamen's Bar & Grill (209 N State) and Barney's Korner (206 N State) are walk-in
