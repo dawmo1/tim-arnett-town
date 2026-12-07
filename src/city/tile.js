@@ -8,6 +8,7 @@ import { M, CELL, STYLE_CELL, SIGN_NAMES } from './mats.js';
 import { Buf, face, tri, obox, panel, lin, hash, PLAIN } from './geom.js';
 import { applyArchetypes, edgeArea, coreAt, HOUSE, pointsOf } from './areas.js';
 import { nameUV, displayName, STRIP_FOOD, GHOST } from './names.js';
+import { houseRegion, WIN, GLASS } from './houses.js';
 import { streetSigns, powerLines, parkingDetail, crops, dataPoints, dataLines, placeOff, validatePlacements, regionPlaces, roadHit } from './detail.js';
 
 // ---------- ground colours ----------
@@ -542,7 +543,7 @@ function roofSlab(B, p, form, top, rise, oh, L) {
   // gable ends: the wall carried up under the roof (from the wall top to the roof's underside)
   if (ends.length) {
     const PV = ends[0], G = [[-hw, top], ...PV.slice(1, -1).map(([v, y]) => [v, y - ROOF_T]), [hw, top]];
-    for (const sg of [-1, 1]) poly(B, G.map(([v, y]) => W(sg * hl, v, y)), [ax * sg, 0, az * sg], L.wall, L.A, G.map(([v, y]) => [(v + hw) / 16, (y - L.baseY) / 13.2]));
+    for (const sg of [-1, 1]) poly(B, G.map(([v, y]) => W(sg * hl, v, y)), [ax * sg, 0, az * sg], L.wall, L.A, G.map(([v, y]) => [(v + hw) / (L.uS || 16), (y - L.baseY) / (L.vS || 13.2)]));
   }
   return form === 'hip' ? ye : top - ((form === 'gambrel' ? 0.62 / 0.36 : 1) * rise / hw) * oh;
 }
@@ -572,6 +573,48 @@ const TRIM = lin(0xf2efe8), CONCRETE = lin(0x9d9a93), WOOD = lin(0x8a7560), GDOO
 const LANDMARK = /Figge|Conservatory|River Center|Union Station|Freight House|Adler|Blackhawk|Kahl|Putnam/;
 const PADROAD = new Set(['primary', 'secondary', 'tertiary', 'trunk']);
 
+// Real windows on a detailed house (houses.js): a trim frame, the glass and a sill, 6 triangles each, spaced along every wall
+// by the style's rhythm (closer on the street front), on each storey; none over the front door or the garage doors.
+// The street-front ones light up at night (the glow material, like the painted windows of the standard houses).
+const PLAIN_AT = PLAIN, UV4 = [[0, 0], [1, 0], [1, 1], [0, 1]];
+function houseWindows(B, glowB, pts, n, best, hgt, baseY, top, style, seed, dS, gS, gw) {
+  const Wd = WIN[style] || WIN.cottage, frame = hash(seed + 58) < 0.8 ? TRIM : lin(pick([0x3b3b38, 0x6b5a45, 0x2f3b33], seed + 59)), glass = lin(pick(GLASS, seed + 57));
+  const nFl = Math.max(1, Math.min(3, Math.floor((hgt - 0.6) / Wd.storey + 0.35)));
+  let lit = 0;
+  for (let i = 0; i < n; i++) {
+    const x0 = pts[i * 2], z0 = pts[i * 2 + 1], x1 = pts[((i + 1) % n) * 2], z1 = pts[((i + 1) % n) * 2 + 1], L = Math.hypot(x1 - x0, z1 - z0);
+    if (L < 2.2) continue;
+    const ux = (x1 - x0) / L, uz = (z1 - z0) / L; let ox = uz, oz = -ux;
+    if (pointInPoly((x0 + x1) / 2 + ox * 0.3, (z0 + z1) / 2 + oz * 0.3, pts)) { ox = -ox; oz = -oz; }
+    const front = best && i === best.i, step = front ? Wd.step : Wd.side;
+    for (let f = 0; f < nFl; f++) {
+      const y0 = baseY + Wd.sill + f * Wd.storey, y1 = y0 + Wd.h; if (y1 > top - 0.25) continue;
+      // the wall's free stretches (the front door and garage doors cut the street front's ground floor), windows spaced
+      // evenly in each; on a ranch the longest free stretch of the front gets one wide picture window
+      let segs = [[0.35, L - 0.35]];
+      if (front && f === 0) {
+        const cut = (a, b) => { segs = segs.flatMap(([p, q]) => (b <= p || a >= q ? [[p, q]] : [[p, a], [b, q]].filter(([u, v]) => v - u > 0.05))); };
+        cut(dS - 0.75, dS + 0.75); if (gS >= 0) cut(gS - gw / 2 - 0.35, gS + gw / 2 + 0.35);
+      }
+      let big = -1; if (front && f === 0 && Wd.picture) segs.forEach(([p, q], j) => { if (q - p >= Wd.picture + 0.4 && (big < 0 || q - p > segs[big][1] - segs[big][0])) big = j; });
+      const at = [];
+      segs.forEach(([p, q], j) => {
+        const g = q - p;
+        if (j === big) { at.push([(p + q) / 2, Wd.picture]); return; }
+        if (g < Wd.w + 0.3) return;
+        const k = Math.max(1, Math.floor(g / step));
+        for (let m = 0; m < k; m++) at.push([p + (g * (m + 0.5)) / k, Wd.w]);
+      });
+      for (const [s, w] of at) {
+        const cx = x0 + ux * s, cz = z0 + uz * s, P = (a, y, o) => [cx + ux * a + ox * o, y, cz + uz * a + oz * o], fw = w / 2 + 0.09, sw = fw + 0.05, N = [ox, 0, oz];
+        face(B, [P(-fw, y0 - 0.06, 0.02), P(fw, y0 - 0.06, 0.02), P(fw, y1 + 0.1, 0.02), P(-fw, y1 + 0.1, 0.02)], N, frame, PLAIN_AT, UV4);
+        face(B, [P(-w / 2, y0, 0.035), P(w / 2, y0, 0.035), P(w / 2, y1, 0.035), P(-w / 2, y1, 0.035)], N, glass, PLAIN_AT, UV4);
+        face(B, [P(-sw, y0 - 0.06, 0.02), P(sw, y0 - 0.06, 0.02), P(sw, y0 - 0.06, 0.1), P(-sw, y0 - 0.06, 0.1)], [0, 1, 0], frame, PLAIN_AT, UV4);
+        if (front && lit < 4) { lit++; glowQuad(glowB, [P(-w / 2, y0, 0.045), P(w / 2, y0, 0.045), P(w / 2, y1, 0.045), P(-w / 2, y1, 0.045)], N, [0, 0, 0], 1, hash(seed + 95 + lit * 7 + f * 3)); }
+      }
+    }
+  }
+}
 function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: yields every few buildings (stream.js spreads a tile over frames)
   const { glowB, litB, namesB, newK, bigBoxes, yards, dealers, has } = X;
   // every footprint up front (yard props must not land inside a neighbour's house)
@@ -606,7 +649,9 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     else if (/River Center/.test(name)) cell = 'office';
     else if (/Union Station|Freight House|Adler|Blackhawk|Kahl|Putnam/.test(name)) cell = 'brick2';
     const SL = STYLE_LOOK[a.style];
-    if (SL) cell = hash(seed + 13) < SL[1] ? (a.style === 'ranch' && hash(seed + 14) < 0.5 ? 'brick3' : 'brick') : 'siding';
+    // towns with the detailed houses (houses.js): mostly siding (the Quad Cities' small towns are frame houses), 3D windows
+    const HR = HS && fp < 420 ? houseRegion(cx, cz) : null;
+    if (SL) cell = hash(seed + 13) < (HR ? Math.min(SL[1], 0.2) : SL[1]) ? (a.style === 'ranch' && hash(seed + 14) < 0.5 ? 'brick3' : 'brick') : 'siding';
     if (a.style === 'barn' || a.style === 'silo') cell = 'plain';
     else if (a.style === 'shed_big' || a.style === 'bin') cell = 'metal';
     else if (a.style === 'shed') cell = 'siding';
@@ -630,6 +675,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     const atl = (c) => [c[0] / 4, 1 - (c[1] + 1) / 4];
     const A = atl(CELL[cell]), S = atl(CELL.store), R = atl(CELL.roof), SH = atl(CELL.shingle), pl = atl(CELL.plain);
     const yb = baseY - 2.5, top = baseY + hgt;
+    const CLAP = HR && cell === 'siding' ? atl(CELL.garage) : null; // (the garage cell: plain lap boards, no painted windows)
     // walls
     let along = hash(seed + 6) * 16;
     const wallAlong = [];
@@ -639,13 +685,14 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); if (L < 0.05) continue;
       let ox = dz / L, oz = -dx / L; // one of the two normals; flip so it points out
       if (pointInPoly((x0 + x1) / 2 + ox * 0.3, (z0 + z1) / 2 + oz * 0.3, pts)) { ox = -ox; oz = -oz; }
-      const wall = (ylo, yhi, at, uS, vS, vOff) => {
+      const wall = (ylo, yhi, at, uS, vS, vOff, tn = tint) => {
         const u0 = along / uS, u1 = (along + L) / uS;
-        const a0 = B.v(x0, ylo, z0, ox, 0, oz, ...tint, u0, (ylo - vOff) / vS, ...at), b0 = B.v(x1, ylo, z1, ox, 0, oz, ...tint, u1, (ylo - vOff) / vS, ...at);
-        const c0 = B.v(x1, yhi, z1, ox, 0, oz, ...tint, u1, (yhi - vOff) / vS, ...at), d0 = B.v(x0, yhi, z0, ox, 0, oz, ...tint, u0, (yhi - vOff) / vS, ...at);
+        const a0 = B.v(x0, ylo, z0, ox, 0, oz, ...tn, u0, (ylo - vOff) / vS, ...at), b0 = B.v(x1, ylo, z1, ox, 0, oz, ...tn, u1, (ylo - vOff) / vS, ...at);
+        const c0 = B.v(x1, yhi, z1, ox, 0, oz, ...tn, u1, (yhi - vOff) / vS, ...at), d0 = B.v(x0, yhi, z0, ox, 0, oz, ...tn, u0, (yhi - vOff) / vS, ...at);
         if ((x1 - x0) * oz - (z1 - z0) * ox > 0) B.quad(a0, b0, c0, d0); else B.quad(b0, a0, d0, c0);
       };
       if (store) { wall(yb, baseY + 4.2, S, 18, 4.2, baseY); wall(baseY + 4.2, top, A, 16, 13.2, baseY + 4.2); }
+      else if (CLAP) { wall(yb, baseY + 0.45, pl, 4, 4, baseY, CONCRETE); wall(baseY + 0.45, top, CLAP, 6.4, 6.4, baseY); } // concrete foundation, then 20 cm clapboard
       else wall(yb, top, A, 16, 13.2, baseY);
       along += L;
       if (L > 0.5) { const bx = makeBox((x0 + x1) / 2 - ox * 0.6, (z0 + z1) / 2 - oz * 0.6, ox, oz, 0.6, L / 2 + 0.05, yb, top - yb + (sloped ? 1.5 : 0)); if (sloped) bx.walk = top; boxes.push(bx); } // (walk: you can step off the eaves)
@@ -734,7 +781,8 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       // window glow at night: TV blue or lamp-warm in a real window of the facade texture (siding: bays 0 and 2 of every
       // 16 m, 1.6 m wide, sill 0.83 m; brick: every 4 m, 2.1 m wide), ground floor and, on two-storeys, upstairs
       const winAt = cell === 'siding' ? (s) => { const m = (((wallAlong[best.i] + s) % 16) + 16) % 16; return Math.abs(m - 2) < 0.05 || Math.abs(m - 10) < 0.05; } : null;
-      if (cell === 'siding' || cell.startsWith('brick')) {
+      if (CLAP) houseWindows(B, glowB, pts, n, best, hgt, baseYb, top, a.style, seed, dS, gS, gw);
+      else if (cell === 'siding' || cell.startsWith('brick')) {
         const step = cell === 'siding' ? 8 : 4, hwW = cell === 'siding' ? 0.78 : 1.0, a0 = wallAlong[best.i], first = (((cell === 'siding' ? 2 : 2) - a0) % step + step) % step;
         let k = 0;
         for (let s = first; s < best.L - 0.9 && k < 3; s += step) {
@@ -960,7 +1008,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       return;
     }
     // pitched roofs, one per rectangle of the footprint (roofParts): gable, gambrel (barns) or hip (foursquares, bigger ranches)
-    const oh = roofEave(a), RL = { rt, SH, soffit: TRIM.map((c) => c * 0.92), fascia: TRIM, pl, wall: tint, A, baseY, lite: false };
+    const oh = roofEave(a), RL = { rt, SH, soffit: TRIM.map((c) => c * 0.92), fascia: TRIM, pl, wall: tint, A: CLAP || A, uS: CLAP ? 6.4 : 16, vS: CLAP ? 6.4 : 13.2, baseY, lite: false };
     let ey = top, rise = 0;
     for (let k = 0; k < parts.length; k++) { const r = roofRise(a, parts[k].hw * 2), e = roofSlab(B, parts[k], form, top, r, oh, RL); if (!k) { ey = e; rise = r; } }
     if (parts.rest > 0.5) flatRoof(top - 0.05, R, [0.7, 0.7, 0.7]); // corners of the outline no roof covers: a flat deck
@@ -1001,12 +1049,13 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     }
     if (hgt >= 3 && (house || a.style === 'farmhouse' || a.style === 'garage')) {
       const gut = hash(seed + 51) < 0.5 ? TRIM : lin(0x6e6a64);
-      if (form !== 'hip') for (const va of [v0, v1]) { const [gx, gz] = W((u0 + u1) / 2, va); obox(B, gx, gz, ux, uz, (u1 - u0) / 2, 0.07, ey - 0.16, ey - 0.02, gut, pl, 4, true); }
-      const [dx0, dz0] = W(-mp.hl + 0.15, -mp.hw - 0.08); obox(B, dx0, dz0, ux, uz, 0.05, 0.05, baseY, ey - 0.1, gut, pl); // downpipes down two corners
-      const [dx1, dz1] = W(mp.hl - 0.15, mp.hw + 0.08); obox(B, dx1, dz1, ux, uz, 0.05, 0.05, baseY, ey - 0.1, gut, pl);
+      if (!HR && form !== 'hip') for (const va of [v0, v1]) { const [gx, gz] = W((u0 + u1) / 2, va); obox(B, gx, gz, ux, uz, (u1 - u0) / 2, 0.07, ey - 0.16, ey - 0.02, gut, pl, 4, true); }
+      if (!HR) { const [dx0, dz0] = W(-mp.hl + 0.15, -mp.hw - 0.08); obox(B, dx0, dz0, ux, uz, 0.05, 0.05, baseY, ey - 0.1, gut, pl); } // downpipes down two corners
+      if (!HR) { const [dx1, dz1] = W(mp.hl - 0.15, mp.hw + 0.08); obox(B, dx1, dz1, ux, uz, 0.05, 0.05, baseY, ey - 0.1, gut, pl); }
       if (house && hash(seed + 52) < (a.year && a.year < 1950 ? 0.7 : 0.35) && u1 - u0 > 5) {
         const cu = hash(seed + 53) < 0.5 ? u0 + 1.2 : u1 - 1.2, [chx, chz] = W(cu, vm + 0.5);
-        obox(B, chx, chz, ux, uz, 0.42, 0.32, top, ry + 0.9, lin(BRICK_TINTS[0]), atl(CELL.brick3), 4);
+        if (HR) obox(B, chx, chz, ux, uz, 0.42, 0.32, top, ry + 0.9, lin(pick([0x8a4434, 0x7a3a2e, 0x9a5a48, 0x8c8478], seed + 54)), pl); // (plain: the brick cell has windows painted in)
+        else obox(B, chx, chz, ux, uz, 0.42, 0.32, top, ry + 0.9, lin(BRICK_TINTS[0]), atl(CELL.brick3), 4);
         obox(B, chx, chz, ux, uz, 0.5, 0.4, ry + 0.9, ry + 1.05, lin(0x8c8a86), pl);
       }
     }
