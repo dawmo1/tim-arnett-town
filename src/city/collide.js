@@ -46,14 +46,15 @@ export function boxesNear(x, z, r, out = []) {
 const near = [];
 // Push a circle out of every wall. Returns the new position and the push normal.
 // y (optional): feet height; walls whose top is below your feet don't count (walking on roofs), nor ones that start
-// above your head (the upper storeys over a landmark's walk-in hall)
+// above your head (the upper storeys over a landmark's walk-in hall). b.walk: where someone on the roof stands, for a wall
+// box that rises past it (a pitched roof's eaves: the box goes 1.5 m higher to stop bullets and the camera, not feet)
 export function pushOutCircle(x, z, r, y = -Infinity) {
   let hit = false, nx = 0, nz = 0;
   boxesNear(x, z, r + 0.5, near);
   for (const b of near) {
     // (no height given, a walker on the ground: a pier could be under the deck it's on, and a landmark box that starts over
     // head height (b.high: a lintel, an awning, a sign, a bridge's arches, the upper storeys over a walk-in hall) is overhead)
-    if (y > b.y0 + b.h - 0.4 || (y > -1e9 && y + 2 < b.y0) || ((b.pier || b.high) && y === -Infinity)) continue;
+    if (y > (b.walk ?? b.y0 + b.h) - 0.4 || (y > -1e9 && y + 2 < b.y0) || ((b.pier || b.high) && y === -Infinity)) continue;
     const dx = x - b.cx, dz = z - b.cz;
     if (Math.abs(dx) > b.br + r || Math.abs(dz) > b.br + r) continue;
     const lu = dx * b.ux + dz * b.uz, lv = dx * b.vx + dz * b.vz;
@@ -78,7 +79,7 @@ export function pushOutCircle(x, z, r, y = -Infinity) {
 export function solidTopAt(x, z, y = Infinity, step = 0.5) {
   let top = -Infinity;
   for (const b of boxesNear(x, z, 0.01, near)) {
-    const t = b.y0 + b.h; if (t > y + step || t <= top) continue;
+    const t = b.walk ?? b.y0 + b.h; if (t > y + step || t <= top) continue;
     const dx = x - b.cx, dz = z - b.cz;
     if (Math.abs(dx * b.ux + dz * b.uz) <= b.hu && Math.abs(dx * b.vx + dz * b.vz) <= b.hv) top = t;
   }

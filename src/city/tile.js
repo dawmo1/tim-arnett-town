@@ -521,7 +521,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       if (store) { wall(yb, baseY + 4.2, S, 18, 4.2, baseY); wall(baseY + 4.2, top, A, 16, 13.2, baseY + 4.2); }
       else wall(yb, top, A, 16, 13.2, baseY);
       along += L;
-      if (L > 0.5) boxes.push(makeBox((x0 + x1) / 2 - ox * 0.6, (z0 + z1) / 2 - oz * 0.6, ox, oz, 0.6, L / 2 + 0.05, yb, top - yb + (sloped ? 1.5 : 0)));
+      if (L > 0.5) { const bx = makeBox((x0 + x1) / 2 - ox * 0.6, (z0 + z1) / 2 - oz * 0.6, ox, oz, 0.6, L / 2 + 0.05, yb, top - yb + (sloped ? 1.5 : 0)); if (sloped) bx.walk = top; boxes.push(bx); } // (walk: you can step off the eaves)
     }
     // the wall that faces the street (shop signs, awnings, front doors, porches, garage doors, barn doors)
     const garage = a.style === 'garage', farm = a.area === 'rural', ind = a.area === 'industrial' && !sloped && fp > 400;

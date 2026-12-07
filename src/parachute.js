@@ -10,6 +10,7 @@
 // s[18] bank in degrees, s[19] canopy open 0..1 / 1 + brake), see remote() below.
 import * as THREE from 'three';
 import * as W from './world.js';
+import { standHeight } from './modelfloors.js';
 
 export const MIN_EXIT = 18; // m above the ground: lower than this, bailing out is the old tumble
 export const MIN_PULL = 10; // the chute can't be pulled lower than this
@@ -174,7 +175,7 @@ export function step(dt, me, i) {
   const ox = me.x, oz = me.z;
   me.x += s.vx * dt; me.z += s.vz * dt; me.y += s.vy * dt;
   if (W.offMap(me.x, me.z)) { me.x = ox; me.z = oz; s.vx = s.vz = 0; }
-  const land = W.isLand(me.x, me.z, me.y), gy = land ? W.surfaceHeight(me.x, me.z, me.y) : W.SWIM_Y;
+  const land = W.isLand(me.x, me.z, me.y), gy = land ? standHeight(me.x, me.z, me.y, W.surfaceHeight(me.x, me.z, me.y)) : W.SWIM_Y; // (a roof, or a model's roof or deck)
   const p = W.pushOutCircle(me.x, me.z, 0.45, me.y);
   if (p.hit && me.y > gy + 1) { me.x = p.x; me.z = p.z; const hs = Math.hypot(s.vx, s.vz); return { land: 'wall', impact: hs, gy, mode: s.mode }; }
   if (me.y <= gy) { me.y = gy; return { land: land ? 'ground' : 'water', impact: -s.vy, gy, mode: s.mode }; }

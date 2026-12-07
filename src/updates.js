@@ -3,6 +3,13 @@
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
   { date: '2026-12-07', title: 'Fixes', items: [
+    'Landed on a house roof? You can walk off the edge now. Pitched roofs no longer had an invisible wall round them that kept you stuck up there.',
+    'Walking or jumping off a roof or a high wall now hurts like a real fall: a couple of storeys stings, a big drop knocks you flat, and from very high up it kills.',
+    'Knocked over on a roof (a hard landing, a shot, an explosion), you now stay on the roof and get up there, instead of dropping through it into the building and getting stuck inside its walls.',
+    'Up on a roof, you can climb over a low wall or ledge at the edge with Space.',
+    'Your parachute now lands you properly on top of the houses you can walk on.',
+  ] },
+  { date: '2026-12-07', title: 'Fixes', items: [
     'Vehicles you spawn or get delivered (cars, planes, the fighter jet, the tank, your personal car) now show up for everyone straight away, not only once you drive them.',
     'Cars other players took and left parked no longer vanish from your screen after you drive away and come back.',
     'A parked fighter jet (or any vehicle) that someone left behind no longer says it is moving too fast to get into.',

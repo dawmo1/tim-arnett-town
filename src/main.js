@@ -16,7 +16,7 @@ import { initEmergency, updateEmergency, reportDown } from './emergency.js';
 import { initLandmarks, updateLandmarks, doors, closedCrossings, trainCars, bargeList, landmarkMats } from './landmarks.js';
 import { updateSoundscape } from './soundscape.js';
 import * as interior from './interiors.js';
-import { standHeight, camReach, camCap } from './modelfloors.js';
+import { standHeight, camReach, camCap, floorAt } from './modelfloors.js';
 import { initVenues, useVenue, updateVenues, seatNear } from './venues.js';
 import { initEvents, updateEvents, eventBlips, toggleJob } from './events.js';
 import { say, line } from './npc.js';
@@ -29,7 +29,7 @@ import { loadAssets, geometryOf } from './assets.js';
 import { animateWheels, setCarLamps, freeCarMesh } from './carmodel.js';
 import { updateOccupants, emptyCar, setOccupantBudget } from './occupants.js';
 import { initCarLights, updateCarLights, setLightQuality, wetUniform } from './carlights.js';
-import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, standUp } from './ragdoll.js';
+import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, standUp, setFloorFn } from './ragdoll.js';
 import * as anim from './anim.js';
 import * as combat from './combat.js';
 import * as cover from './cover.js';
@@ -1745,7 +1745,7 @@ function knockMe(vel, getUp = 2.2) {
   if (me.sky) endSky();
   if (me.ch.rag) { ragdoll(me.ch, vel); return true; }
   closeWheel(false); cancelEnter();
-  return !!ragdoll(me.ch, vel, { getUp, onUp: (p, h) => { me.x = p.x; me.z = p.z; me.h = h; me.y = W.isLand(p.x, p.z) ? W.groundHeight(p.x, p.z) : W.SWIM_Y; me.vy = 0; } });
+  return !!ragdoll(me.ch, vel, { getUp, onUp: (p, h) => { me.x = p.x; me.z = p.z; me.h = h; me.y = underY(p.x, p.z, p.y ?? me.y); me.vy = 0; } }); // (on a roof you get up on the roof)
 }
 function die() {
   closeWheel(false); minigames.close(); // shot at the card table: the bet on the table comes back
@@ -1780,6 +1780,16 @@ function landFall(gy) {
   const h = me.bail.y0 - gy; me.bail = null;
   if (h > 5) damageMe((h - 4) * 10, 'a fall', '');
 }
+// What a body at height y over (x, z) lies or stands on: a roof, a model's floor or deck, the ground, or the water.
+function underY(x, z, y) {
+  if (interior.room) return standHeight(x, z, y, interior.room.y);
+  return W.isLand(x, z, y) ? standHeight(x, z, y, W.surfaceHeight(x, z, y)) : W.SWIM_Y;
+}
+// for ragdolls (src/ragdoll.js): a roof or model floor below a torso at y (not the ground: the physics has that)
+setFloorFn((x, z, y) => {
+  const f = Math.max(W.surfaceHeight(x, z, y - 0.75), floorAt(x, z, y - 0.05, 0));
+  return f > W.terrainHeight(x, z) + 0.5 ? f : -Infinity;
+});
 // After dying you wake up outside the nearest hospital (the streets there load first).
 let respawning = false;
 // Safety net: in play, the black fade (respawn, taxi, teleport, doors) or the pictures never stay up more than 25 s;
@@ -2556,9 +2566,10 @@ function updateVehicles(dt, tSec, nowMs) {
 function updatePlayer(dt) {
   const px = me.x, pz = me.z;
   if (me.ch.rag || me.dead || me.rag || me.enter) { combat.meleeCancel(); cover.leave(); }
+  if (me.ch.rag || me.dead || me.rag || me.enter || me.exitStep || me.veh || me.sky || me.swim || adm.fly) me.fallTop = null; // (a fall on foot starts afresh)
   if (me.ch.rag) {
     // ragdolled: the body is physics-driven; we just follow it
-    const p = ragPos(me.ch); me.x = p.x; me.z = p.z; me.y = W.isLand(p.x, p.z) ? W.groundHeight(p.x, p.z) : W.SWIM_Y;
+    const p = ragPos(me.ch); me.x = p.x; me.z = p.z; me.y = underY(p.x, p.z, p.y);
     if (me.bail && p.y - me.y < 1.1) landFall(me.y); // (down from a helicopter)
     me.ch.g.visible = true; me.moveSpeed = 0;
     if (me.dead && performance.now() - me.deadAt > 5200) beginRespawn();
@@ -2664,9 +2675,9 @@ function ragdollUpdate(dt) {
   r.t -= dt;
   r.vy -= 20 * dt;
   me.x += r.vx * dt; me.y += r.vy * dt; me.z += r.vz * dt;
-  const p = W.pushOutCircle(me.x, me.z, 0.4);
+  const p = W.pushOutCircle(me.x, me.z, 0.4, me.y);
   if (p.hit) { me.x = p.x; me.z = p.z; r.vx *= -0.3; r.vz *= -0.3; damageMe(8, 'a wall', ''); }
-  const land = W.isLand(me.x, me.z, me.y), gy = land ? W.groundHeight(me.x, me.z, me.y) : W.SWIM_Y;
+  const land = W.isLand(me.x, me.z, me.y), gy = underY(me.x, me.z, me.y); // (a roof holds you; off its edge you drop)
   if (me.y <= gy) {
     if (r.vy < -5) { fx.blood(me.x, gy + 0.3, me.z, r.vx * 0.1, r.vz * 0.1, 6); fx.soundHit(); }
     if (me.bail) landFall(gy);
@@ -2736,6 +2747,18 @@ function skyLand(r, s) {
   if (!knockMe(imp, 2.4)) me.rag = { t: 2.4, vx: imp.x, vy: 0, vz: imp.z, spin: 6, landed: true };
 }
 
+// Landing on your feet after a drop of h metres (walked off a roof, jumped off a wall): from 5 m it hurts, like a long
+// drop from a helicopter (landFall), from 7 m it also knocks you flat. True when you're down (dead or ragdolled).
+function footFall(h) {
+  if (!(h > 5) || adm.god) return false;
+  fx.soundBodyFall(me.x, me.z);
+  damageMe((h - 4) * 10, 'a fall', '');
+  if (me.dead) return true;
+  if (h < 7) return false;
+  syncPhysics(me.x, me.z);
+  if (!knockMe({ x: me.vx * 0.3 || 0, y: 0.5, z: me.vz * 0.3 || 0 }, 2)) me.rag = { t: 1.6, vx: 0, vy: 0, vz: 0, spin: 3, landed: true };
+  return true;
+}
 // Space in front of something: climb onto a low roof or wall top, or vault over a car / low wall.
 function tryClimb() {
   const fx_ = Math.sin(me.h), fz_ = Math.cos(me.h);
@@ -2752,7 +2775,8 @@ function tryClimb() {
   // a wall: is its top (a roof) within reach?
   const t = W.rayBuildings(me.x, me.y + 0.5, me.z, fx_, 0, fz_, 1.1);
   if (t > 1.05) return false;
-  const tx = me.x + fx_ * (t + 0.45), tz = me.z + fz_ * (t + 0.45), top = W.roofAt(tx, tz), rise = top - me.y;
+  const tx = me.x + fx_ * (t + 0.45), tz = me.z + fz_ * (t + 0.45), roof = W.roofAt(tx, tz), box = me.y > W.groundHeight(me.x, me.z) + 2 ? W.solidTopAt(tx, tz, me.y + 2.7, 0) : -Infinity; // (up on a roof: a parapet, a landmark's ledge, so you can get over it)
+  const top = roof - me.y > 0.6 && roof - me.y < 2.7 ? roof : box, rise = top - me.y;
   if (!(rise > 0.6 && rise < 2.7)) return false;
   me.move = { kind: rise < 1.3 ? 'vault' : 'climb', t: 0, dur: rise < 1.3 ? 0.6 : 1.1, from: { x: me.x, y: me.y, z: me.z }, to: { x: tx, y: top + 0.05, z: tz }, peak: top + 0.25 };
   return true;
@@ -2826,17 +2850,21 @@ function footUpdate(dt, fwd, side) {
     if (moved && vs > 6 && me.hitCd <= 0 && (v.mode === 'traffic')) { damageMe(vs * 2.5, 'traffic', '', { x: v.vx * 0.8, y: 3.5, z: v.vz * 0.8 }); me.hitCd = 1; }
   }
   const land = !!interior.room || W.isLand(me.x, me.z, me.y); // (off a bridge you fall past the deck into the river)
+  const wasAir = !me.grounded;
+  if (me.fallTop == null || Math.abs(me.y - (me.fallPrev ?? me.y)) > 3) me.fallTop = me.y; // (a teleport isn't a fall)
   me.vy -= 20 * adm.gravity * dt;
   me.y += me.vy * dt;
   if (land) {
     me.swim = false;
     const gh = standHeight(me.x, me.z, me.y, interior.room ? interior.room.y : W.surfaceHeight(me.x, me.z, me.y), me.climb ??= {}, Math.hypot(me.x - ox, me.z - oz)); // roofs count when you're on them; a model's floors, stairs and porches (modelfloors.js)
     if (me.y <= gh + 0.05 && me.vy <= 0) { me.y = gh; me.vy = 0; me.grounded = true; } else me.grounded = false;
+    if (me.grounded && wasAir && footFall(me.fallTop - gh)) { me.fallTop = null; return; } // off a roof or a wall: it hurts, a big one knocks you down
     if (me.grounded && keys.has('Space') && !me.move) { if (!tryClimb()) { me.vy = 6.5 * adm.jump; me.grounded = false; me.crouch = false; } }
   } else {
     if (me.y <= W.SWIM_Y) { const vy = me.vy; me.y = W.SWIM_Y; me.vy = 0; me.swim = true; me.crouch = false; cover.leave(); swim.enter(me, vy); } // in: src/swim.js takes over
     me.grounded = false;
   }
+  me.fallTop = me.grounded || me.swim ? me.y : Math.max(me.fallTop, me.y); me.fallPrev = me.y;
   me.moveSpeed = ml > 0 ? speed : 0;
   // footsteps: twice per walk cycle, a sound for the ground under you
   if (me.grounded && ml > 0) {
