@@ -4,7 +4,7 @@
 // (initMilitary) and calls in from driving, shooting, the projectile loop and the network.
 //   Jet: the prop-plane controls (planes.js stepPlane flies it, with T.jet's numbers): W / S throttle (hold W at full
 //        throttle for the afterburner), A / D bank, Space pull up, Shift nose down; G gear; left mouse the nose cannon,
-//        M or right mouse a missile (homes on whatever the lock box has gone red on: helicopters, planes, cars).
+//        N or right mouse a missile (homes on whatever the lock box has gone red on: helicopters, planes, cars).
 //   Tank: W / S drive, A / D turn on the spot; the turret follows the camera; left mouse fires the main gun (reloads).
 // Network: the turret rides in the vehicle record's p / r (main.js), gear / afterburner / missiles left in the l bits
 // (bits), shells and missiles go out as 'nade' events (k 'shell' / 'missile') and the cannon as 'mg' on / off.
