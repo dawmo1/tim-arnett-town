@@ -115,6 +115,13 @@ node add-region-model.mjs ~/Downloads/house.glb --name 412-n-state-st --address 
 #    add --ruin for a house that gets blown up in a mission (writes <name>-ruin.glb and the entry's ruin)
 ```
 
+Door leaves: the tool writes the leaves the model draws shut in its outside walls (and any drawn standing open at an
+angle in an inside doorway) as the entry's `doors`. In the game those leaves are left out of the drawn model, the
+doorways are cleared, and the house's drawn walls from each floor to over head height become solid (a second, 0.125 m
+column pass in `modelcollide.js`), so you can't walk through walls between rooms. To redo only the doors of a house
+already placed (no geocoding, placement kept): `node add-region-model.mjs <model.glb> --name <name> --doors-only --write`.
+Check with `node scan-floors.mjs` (wall crossings, rooms you can't reach, camera clips).
+
 Then add a row to the table above, a line to `src/updates.js`, and check it in the game (the tool prints the anchor:
 `tp <x> <z>` in the admin console).
 

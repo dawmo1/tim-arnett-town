@@ -31,6 +31,7 @@ export const UPDATES = [
     'Bullets come from your gun, not the camera: you can no longer shoot through the corner of a wall you are standing behind.',
     'Aimed first shots go much closer to the dot, and sustained fire still spreads out. Quick clicks with the pistol or shotgun no longer get swallowed, and automatic weapons fire at their full rate even on slower computers.',
     'Aim lock now holds on the chest of whoever you are aiming at, even when they crouch, and small mouse moves shift your aim up to the head and keep it there; a big flick still breaks the lock.',
+    'The walls inside the Geneseo houses are solid now, so you can\'t walk through them between rooms anymore. The front, back and garage doors stand open and every doorway stays walkable, and the camera stops at the walls too.',
   ] },
   { date: '2026-12-05', title: 'Runs better on Chromebooks and slower computers', items: [
     'The game runs smoother on Chromebooks and older laptops: less work every frame, fewer hitches when people and cars appear, and a lighter minimap and compass.',
