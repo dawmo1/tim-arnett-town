@@ -94,6 +94,12 @@ Each row is checked CC0 on its Freesound page ("Creative Commons 0"). Names are 
 | `eng_boat` | "boat motor.wav" by pawsound | https://freesound.org/people/pawsound/sounds/154833/ | CC0 |
 | `eng_car_hi` | "Car_interior_driving.wav" by Lydmakeren | https://freesound.org/people/Lydmakeren/sounds/510479/ | CC0 |
 | `eng_car_idle` | "Vehicle_Car_Peugeot_308_Idle_Interior_Loop_Mono_.wav" by Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/522223/ | CC0 |
+| `eng_diesel` | "Diesel engine operation" by nomerodin1 | https://freesound.org/people/nomerodin1/sounds/723104/ | CC0 |
+| `eng_jet` | "Jet Turbine Noise.flac" by qubodup | https://freesound.org/people/qubodup/sounds/205581/ | CC0 |
+| `eng_outboard` | "outboard motor boat onboard high speed.flac" by kyles | https://freesound.org/people/kyles/sounds/637744/ | CC0 |
+| `eng_tractor_hi` | "Tractor engine working" by bruno.auzet | https://freesound.org/people/bruno.auzet/sounds/718409/ | CC0 |
+| `eng_tractor_idle` | "tractor idle engine motor close1.flac" by kyles | https://freesound.org/people/kyles/sounds/637883/ | CC0 |
+| `eng_v8_hi`, `eng_v8_idle` | "Open header V8 cars idling and revving" by holderall | https://freesound.org/people/holderall/sounds/432508/ | CC0 |
 | `eng_heli` | "Helicopter Loop.flac" by qubodup | https://freesound.org/people/qubodup/sounds/187678/ | CC0 |
 | `eng_loco` | "three_diesel_locomotives_idling_loop1.wav" by themanitou | https://freesound.org/people/themanitou/sounds/146326/ | CC0 |
 | `eng_muscle_hi` | "v8 engine rev.wav" by overmedium | https://freesound.org/people/overmedium/sounds/651534/ | CC0 |
@@ -126,6 +132,8 @@ Each row is checked CC0 on its Freesound page ("Creative Commons 0"). Names are 
 | `ringtone` | "Generic Ringtone.wav" by Hupguy | https://freesound.org/people/Hupguy/sounds/138272/ | CC0 |
 | `roulette_ball` | "Casino_RouletteSound_ball-damping" by poenia | https://freesound.org/people/poenia/sounds/709623/ | CC0 |
 | `roulette_spin` | "roulette_casino_evian.aif" by f_ilippo | https://freesound.org/people/f_ilippo/sounds/59194/ | CC0 |
+| `roll_gravel` | "Tires on Gravel Road 2" by OBXJohn | https://freesound.org/people/OBXJohn/sounds/251662/ | CC0 |
+| `roll_road` | "Interior sound of a moving car" by artemditkovsky | https://freesound.org/people/artemditkovsky/sounds/860717/ | CC0 |
 | `ship_horn` | "Ship Horn.mp3" by Grotelue | https://freesound.org/people/Grotelue/sounds/64601/ | CC0 |
 | `siren_hilo` | "Two-Tone Siren Hi-Lo" by Qvantor | https://freesound.org/people/Qvantor/sounds/882917/ | CC0 |
 | `siren_wail` | "Whelen Wail.wav" by Jefflix | https://freesound.org/people/Jefflix/sounds/157867/ | CC0 |

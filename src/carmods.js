@@ -224,7 +224,7 @@ function osc(ac, out, type, f, t0, dur, vol, f2) {
 }
 export function horn(v, dist = 0, which) {
   const h = which ?? (v && v.mods && v.mods.horn) ?? 0;
-  if (!h) { fx.soundHorn(dist); return; }
+  if (!h) { fx.soundHorn(dist, undefined, undefined, !!(v && (v.T.truck || v.T.bus || v.T.cabbed)), fx.hornPitch(v)); return; }
   const { ac, out } = fx.audio(); if (!ac) return;
   const k = 0.16 * fall(dist * 1.5); if (k <= 0.01) return;
   if (h === 1) { osc(ac, out, 'sawtooth', 147, 0, 0.7, k); osc(ac, out, 'sawtooth', 185, 0, 0.7, k * 0.8); osc(ac, out, 'square', 220, 0, 0.7, k * 0.4); }

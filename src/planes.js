@@ -38,16 +38,18 @@ export function stepPlane(v, inp, dt, hitWalls) {
   }
   sp = clamp(sp, 0, T.max * (T.jet ? 1.6 : 1.3));
   const lift = smooth(T.stall * 0.7, T.stall, sp); // 0 = no lift .. 1 = flying
-  const pin = (inp.up ? 1 : 0) - (inp.down ? 1 : 0), steer = inp.steer || 0;
+  // pitch input eases in and out (about 0.2 s) so the nose doesn't jerk
+  v.pinS = (v.pinS || 0) + (((inp.up ? 1 : 0) - (inp.down ? 1 : 0)) - (v.pinS || 0)) * Math.min(1, dt * 5);
+  const pin = Math.abs(v.pinS) < 0.02 ? 0 : v.pinS, steer = inp.steer || 0;
   if (onGround) {
     // rotate for take-off once fast enough, otherwise sit level; steer the nosewheel
-    v.pitch += ((pin > 0 && lift > 0.8 ? 0.16 : 0) - v.pitch) * Math.min(1, dt * 3);
+    v.pitch += ((pin > 0.3 && lift > 0.8 ? 0.16 : 0) - v.pitch) * Math.min(1, dt * 3);
     v.roll *= Math.exp(-6 * dt);
     v.w = steer * T.turn * clamp(sp / 6, 0, 1) * (1 - 0.6 * smooth(0, T.stall, sp));
   } else {
     v.pitch += pin * (T.pitchR || 0.6) * dt * (0.35 + 0.65 * lift);
     if (!pin) v.pitch += (0.03 - v.pitch) * 0.3 * dt; // trimmed: drifts back toward level flight
-    v.pitch -= (1 - lift) * 0.9 * dt; // stall: the nose falls through
+    if (v.y - ground > 1.5 || lift > 0.6) v.pitch -= (1 - lift) * 0.9 * dt; // stall: the nose falls through (not on a hop over a bump while taxiing)
     v.pitch = clamp(v.pitch, -0.8, T.jet ? 0.9 : 0.5);
     v.roll += (-steer * (T.rollMax || 0.75) - v.roll) * Math.min(1, dt * (T.jet ? 3.2 : 2.2));
     v.w = -(9.8 * Math.tan(v.roll) / Math.max(18, sp)) * 2.2 * T.turn; // banked turn (right bank = h decreasing)
