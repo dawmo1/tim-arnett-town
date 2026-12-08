@@ -2,6 +2,16 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Vehicles overhaul', items: [
+    '26 new vehicles on the streets: a compact, a coupe, a station wagon, a luxury sedan, a supercar, a 1950s cruiser, a land yacht, an off-roader, a lifted pickup, a dually, a hearse, a motorhome, a semi truck, a parcel van and an ice cream truck.',
+    'Police now also drive a black-and-white SUV and an unmarked-style interceptor, and the county sheriff patrols the countryside in a green-and-white SUV.',
+    'Yellow school buses run on weekday mornings and afternoons, and the ice cream truck tours town on dry afternoons.',
+    'Out in the country you\'ll meet tractors and combines crawling along the roads in the daytime, and semis on the interstates.',
+    'New fun stuff: ATVs, dirt bikes and golf carts, and jet skis and pontoon boats out on the river.',
+    'Off-roaders, ATVs, dirt bikes and farm machines keep their speed on grass and dirt where normal cars bog down.',
+    'You\'ll find the new vehicles parked around town too: pickups and farm machines in the country, little compacts downtown, golf carts in the small towns.',
+    'A new website, Green Acres Implement & Powersports, sells tractors, combines, ATVs, dirt bikes and golf carts. The other car websites got the rest of the new cars, and SkyRiver sells jet skis and pontoons.',
+  ] },
   { date: '2026-12-08', title: 'Property, businesses and the new phone internet', items: [
     'The phone\'s Internet is now a full-screen web browser, like GTA V: a home page of websites sorted into sections, an address bar, back and home buttons, and pages you scroll and click. The game keeps going while you browse.',
     'The Quad City Tattler, Is The Bridge Open?, Uncle Dale\'s Truth Zone and Arnett 2028 are real websites now, with front pages, articles, a bridge webcam and a donation page.',

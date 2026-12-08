@@ -13,15 +13,31 @@ import { SHADOW_ONLY_LAYER } from './shadowcache.js';
 export const KEYS = ['sedan', 'sports', 'truck', 'van', 'bike', 'scooter', 'police', 'bus', 'boat', 'heli', 'hatch', 'suv', 'pickup', 'minivan',
   'muscle', 'convertible', 'limo', 'monster', 'taxi', 'garbage', 'tow', 'ambulance', 'fire'];
 const SECOND = { police: 0xf2f2f0, truck: 0xf2f2f0, ambulance: 0xf4f4f4, garbage: 0x2e7d32, bus: 0xf2f2f0, boat: 0xf4f4f4, heli: 0xf4f4f4, fire: 0xd8d8d8 };
+// The types added in the 2026-12-08 overhaul (TYPES 28 on) live in a second file, assets/src/cars2.py -> cars2.glb,
+// with the same parts contract (and cars.glb's shared wheel).
+KEYS.length = 28;
+KEYS.push('compact', 'coupe', 'wagon', 'luxury', 'supercar', 'classic', 'landyacht', 'offroad', 'lifted', 'dually', 'policesuv', 'interceptor',
+  'sheriff', 'hearse', 'schoolbus', 'stepvan', 'icecream', 'rv', 'semi', 'tractor', 'combine', 'atv', 'dirtbike', 'golfcart', 'jetski', 'pontoon');
+Object.assign(SECOND, { policesuv: 0xf2f2f0, interceptor: 0xf2f2f0, sheriff: 0xf2f2f0, rv: 0xf4f2ec, schoolbus: 0x1c1d20, golfcart: 0xf2f2f0, pontoon: 0xf2f2f0, jetski: 0xf2f2f0, icecream: 0xf7f3ea, compact: 0xf2f2f0, classic: 0xf2efe6, tractor: 0xf2f2f0, combine: 0xf2f2f0 });
+// liveries that don't take the car's colour: black-and-white police, the county's green, school bus yellow, the parcel van's brown
+const FIXED = { police: 0x15171b, policesuv: 0x15171b, interceptor: 0x15171b, sheriff: 0x284a2c, schoolbus: 0xf0b21a, stepvan: 0x5a3b22 };
+const POLICE_KEYS = new Set(['police', 'policesuv', 'interceptor', 'sheriff']);
+const BIKE_KEYS = new Set(['bike', 'scooter', 'dirtbike']);
+const BIG_WHEELS = new Set(['truck', 'bus', 'garbage', 'tow', 'ambulance', 'fire', 'schoolbus', 'stepvan', 'icecream', 'rv', 'semi']);
+const FARM_KEYS = new Set(['tractor', 'combine']); // yellow rims
 let T = null;
 function templates() {
-  if (T) return T;
+  if (T && T.n2) return T;
   const g = gltf('cars'); if (!g) return null;
-  T = { types: new Map(), wheel: null };
-  for (const c of g.scene.children) {
-    if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c);
-    else if (c.name === 'wheel') T.wheel = c;
+  if (!T) {
+    T = { types: new Map(), wheel: null, n2: false };
+    for (const c of g.scene.children) {
+      if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c);
+      else if (c.name === 'wheel') T.wheel = c;
+    }
   }
+  const g2 = gltf('cars2');
+  if (g2) { for (const c of g2.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n2 = true; }
   return T;
 }
 
@@ -88,6 +104,45 @@ function decals() {
   return decalTex;
 }
 const DECAL = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.1 });
+// the second atlas (cars2.py 'decal2', same box layout as its UV_* constants): school bus, sheriff, parcel van, ice cream, Doe badges
+let decal2Tex = null;
+function decals2() {
+  if (decal2Tex) return decal2Tex;
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 512);
+  const R = (u0, v0, u1, v1) => [u0 * 512, (1 - v1) * 512, (u1 - u0) * 512, (v1 - v0) * 512];
+  const word = (t, x, y, w, h, bg, fg, font, k = 0.62) => { g.fillStyle = bg; g.fillRect(x, y, w, h); g.fillStyle = fg; g.font = `${font} ${h * k}px Arial Black, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + w / 2, y + h / 2 + h * 0.04, w * 0.94); };
+  word('SCHOOL BUS', ...R(0, 0.875, 1, 1), '#f0b21a', '#111', '900');
+  word('SHERIFF', ...R(0, 0.75, 1, 0.875), '#284a2c', '#e8c35a', '900');
+  word('PDQ PARCEL', ...R(0, 0.625, 1, 0.75), '#5a3b22', '#f0c419', 'italic 900');
+  word('Mr. Scoops', ...R(0, 0.5, 0.5, 0.625), '#f7c6d9', '#c2185b', 'italic 900', 0.55);
+  let [x, y, w, h] = R(0.5, 0.5, 0.75, 0.625); // the menu board: a cone, a popsicle and prices
+  g.fillStyle = '#bfe3f5'; g.fillRect(x, y, w, h);
+  g.fillStyle = '#d9a04a'; g.beginPath(); g.moveTo(x + w * 0.2, y + h * 0.45); g.lineTo(x + w * 0.4, y + h * 0.45); g.lineTo(x + w * 0.3, y + h * 0.92); g.fill();
+  g.fillStyle = '#f48fb1'; g.beginPath(); g.arc(x + w * 0.3, y + h * 0.36, w * 0.11, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ffb74d'; g.fillRect(x + w * 0.58, y + h * 0.2, w * 0.2, h * 0.5); g.fillStyle = '#8d6e63'; g.fillRect(x + w * 0.66, y + h * 0.7, w * 0.04, h * 0.2);
+  [x, y, w, h] = R(0.75, 0.5, 1, 0.625); // Doe: a leaping deer on green
+  g.fillStyle = '#2f6b2a'; g.fillRect(x, y, w, h); g.fillStyle = '#f2c21a';
+  g.beginPath(); g.ellipse(x + w * 0.5, y + h * 0.5, w * 0.24, h * 0.13, -0.3, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.moveTo(x + w * 0.68, y + h * 0.38); g.lineTo(x + w * 0.82, y + h * 0.18); g.lineTo(x + w * 0.86, y + h * 0.26); g.lineTo(x + w * 0.74, y + h * 0.44); g.fill();
+  for (const [a, b] of [[0.32, 0.6], [0.4, 0.62], [0.58, 0.58], [0.66, 0.55]]) { g.save(); g.translate(x + w * a, y + h * b); g.rotate(a < 0.5 ? 0.7 : -0.5); g.fillRect(-w * 0.015, 0, w * 0.03, h * 0.28); g.restore(); }
+  g.font = `900 ${h * 0.2}px Arial Black, Arial`; g.textAlign = 'center'; g.fillText('DOE', x + w * 0.5, y + h * 0.92);
+  word('POLICE', ...R(0, 0.375, 1, 0.5), '#15171b', '#fff', '900');
+  word('DAVENPORT COMMUNITY SCHOOLS', ...R(0, 0.25, 1, 0.375), '#f0b21a', '#111', 'bold', 0.5);
+  [x, y, w, h] = R(0, 0, 0.25, 0.25); // STOP: white letters on a red octagon (the octagon itself is the mesh)
+  g.fillStyle = '#c62828'; g.fillRect(x, y, w, h); g.fillStyle = '#fff'; g.font = `900 ${h * 0.3}px Arial Black, Arial`; g.textAlign = 'center'; g.fillText('STOP', x + w / 2, y + h * 0.6);
+  [x, y, w, h] = R(0.25, 0, 1, 0.125); // the motorhome's swoosh with its maker
+  g.fillStyle = '#f4f2ec'; g.fillRect(x, y, w, h);
+  for (const [col, o] of [['#8d2a1e', 0], ['#c9772b', 0.22], ['#e6b84a', 0.44]]) { g.fillStyle = col; g.beginPath(); g.moveTo(x, y + h * (0.55 + o * 0.5)); g.bezierCurveTo(x + w * 0.4, y + h * (0.1 + o), x + w * 0.7, y + h * (0.9 - o * 0.3), x + w, y + h * (0.3 + o)); g.lineTo(x + w, y + h * (0.42 + o)); g.bezierCurveTo(x + w * 0.7, y + h, x + w * 0.4, y + h * (0.25 + o), x, y + h * (0.7 + o * 0.5)); g.fill(); }
+  g.fillStyle = '#5a2a1e'; g.font = `italic 900 ${h * 0.34}px Arial Black, Arial`; g.textAlign = 'left'; g.fillText('Wanderlust', x + w * 0.04, y + h * 0.32);
+  [x, y, w, h] = R(0.25, 0.125, 0.5, 0.25); // slow-moving vehicle triangle
+  g.fillStyle = '#ff6d00'; g.fillRect(x, y, w, h);
+  decal2Tex = new THREE.CanvasTexture(c); decal2Tex.colorSpace = THREE.SRGBColorSpace; decal2Tex.flipY = false; decal2Tex.anisotropy = 4;
+  return decal2Tex;
+}
+const DECAL2 = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.1 });
+const IMPLEMENT = new THREE.MeshStandardMaterial({ color: 0xf2c21a, roughness: 0.45, metalness: 0.2 });
 
 // ---------- level of detail ----------
 // High detail within lodDist metres of the camera, low beyond (with a little hysteresis so a car on the
@@ -298,7 +353,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   const key = KEYS[ti], src = t.types.get(key); if (!src) return null;
   if (!DECAL.map) DECAL.map = decals();
   const dirt = opts.dirt ?? 0;
-  if (key === 'police') color = 0x15171b; // black and white
+  if (FIXED[key] !== undefined) color = FIXED[key]; // (police: black and white)
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const root = src.clone(true);
   root.position.set(0, 0, 0);
@@ -330,6 +385,7 @@ export function buildCarMesh(ti, color, opts = {}) {
       else if (n === 'lamp_head') { m.material = LAMP.headOff; parts.lampMeshes.push([m, 'head']); }
       else if (n === 'lamp_tail') { m.material = LAMP.tailOff; parts.lampMeshes.push([m, 'tail']); }
       else if (n === 'decal' || n === 'plate') m.material = DECAL;
+      else if (n === 'decal2') { if (!DECAL2.map) DECAL2.map = decals2(); m.material = DECAL2; }
       else if (n === 'interior') m.castShadow = false;
       // small bits inside the body's own shadow (lamps, plates, chrome) skip the shadow pass: a draw call each, per car
       if (SHADOWLESS.has(n)) m.castShadow = false;
@@ -344,9 +400,9 @@ export function buildCarMesh(ti, color, opts = {}) {
   if (key === 'monster') { for (const c of root.children) c.position.y += 0.95; for (const w of parts.wheels) { w.scale.multiplyScalar(2.3); w.position.y = 0.95; w.position.x *= 1.12; } for (const k in parts.seats) parts.seats[k].y += 0.95; }
   if (P.rotor) g.userData.rotor = P.rotor;
   // light bars (police, ambulance, fire) get flare spots on the roof
-  if (key === 'police' || key === 'ambulance' || key === 'fire') {
+  if (POLICE_KEYS.has(key) || key === 'ambulance' || key === 'fire') {
     const box = new THREE.Box3().setFromObject(P.cabin || P.body || root);
-    const y = box.max.y + 0.12, z = key === 'police' ? (box.min.z + box.max.z) / 2 : box.max.z - 0.35;
+    const y = box.max.y + 0.12, z = POLICE_KEYS.has(key) ? (box.min.z + box.max.z) / 2 : box.max.z - 0.35;
     g.userData.lights = [{ color: { setHex() {} } }, { color: { setHex() {} } }]; // the old light-bar API (now drawn by carlights.js)
     parts.lamps.bar = [[0.35, y, z], [-0.35, y, z]];
   }
@@ -355,7 +411,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   g.userData.driverHead = head;
   g.userData.body = body;
   g.userData.parts = parts;
-  g.userData.lamps = { head: parts.lamps.head, tail: parts.lamps.tail, bar: parts.lamps.bar || null, size: ti === 4 || ti === 5 ? 0.9 : 1.25 };
+  g.userData.lamps = { head: parts.lamps.head, tail: parts.lamps.tail, bar: parts.lamps.bar || null, size: ti === 4 || ti === 5 || ['dirtbike', 'atv', 'golfcart', 'jetski'].includes(key) ? 0.9 : 1.25 };
   return g;
 }
 const SHADOWLESS = new Set(['lamp_head', 'lamp_tail', 'decal', 'plate', 'chrome', 'rim', 'caliper']);
@@ -365,8 +421,9 @@ function makeWheel(src, p, part, key) {
   w.add(spin); w.userData.spin = spin;
   const r = Math.max(0.2, p.y);
   let sx = r / WHEEL_R, sw = sx;
-  if (key === 'bike' || key === 'scooter') sw = 0.4;
-  else if (['truck', 'bus', 'garbage', 'tow', 'ambulance', 'fire'].includes(key)) sw = sx * 0.95;
+  if (BIKE_KEYS.has(key)) sw = 0.4;
+  else if (BIG_WHEELS.has(key)) sw = sx * 0.95;
+  else if (FARM_KEYS.has(key)) sw = sx * (p.y > 0.7 ? 0.85 : 0.8); // (big, but not as wide as they are tall)
   // the rim's face is modelled on +x (the car's left); right-side wheels are mirrored so it faces out
   spin.scale.set(p.x < -0.01 ? -sw : sw, sx, sx);
   w.position.copy(p);
@@ -376,6 +433,7 @@ function makeWheel(src, p, part, key) {
   w.userData.front = part.includes('F');
   w.userData.r = r;
   spin.traverse((m) => { if (m.isMesh) m.castShadow = !SHADOWLESS.has(m.material?.name); }); // the tyre's shadow covers the rim
+  if (FARM_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = IMPLEMENT; }); // Doe yellow wheels
   return w;
 }
 

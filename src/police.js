@@ -60,10 +60,18 @@ export const posOf = (u) => (u.kind < 2 ? u.v : u);
 export const isDown = (u) => (u.kind === 4 ? true : u.kind < 2 ? u.v.exploded || u.v.hp <= 0 : u.dead);
 
 // ---------- creation ----------
+// A unit's car type rides in its id ('c123' city cruiser, 'c123u' police SUV, 'c123i' interceptor, 'c123k' county
+// sheriff), so every player builds the same car for it: the sheriff out in the country, a mix in town.
+const COP_TYPES = { u: V.POLICE_SUV, i: V.INTERCEPTOR, k: V.SHERIFF };
+function copId(pre, x, z) {
+  if (pre === 's') return pre + nextId++;
+  const r = Math.random(), tag = W.district(x, z) === 'rural' ? (r < 0.75 ? 'k' : 'u') : r < 0.5 ? '' : r < 0.85 ? 'u' : 'i';
+  return pre + nextId++ + tag;
+}
 function spawnCar(id, x, z, h, kind, target, existing = null) {
   if (cops.has(id)) remove(id);
   const swat = id[0] === 's';
-  const v = existing || makeVehicle(id, swat ? V.VAN : POLICE, swat ? 0x15171b : 0xffffff, { x, z, h });
+  const v = existing || makeVehicle(id, swat ? V.VAN : COP_TYPES[id[id.length - 1]] ?? POLICE, swat ? 0x15171b : 0xffffff, { x, z, h });
   if (swat) { v.T = { ...v.T, siren: true, hp: 320 }; v.hp = 320; v.sirenOn = true; }
   v.mode = 'cop'; v.ag = null;
   v.mesh.userData.driverHead.visible = true;
@@ -235,7 +243,7 @@ function stockStations() {
       // (a cruiser that just took the call may still be pulling out of this spot)
       // (a cruiser a player broke into leaves its spot empty until everyone has left the area: s.gone)
       if (s.gone?.has(k) || cops.size >= MAX_UNITS || [...cops.values()].some((u) => (u.parked === s && u.slot === k) || (u.kind < 2 && Math.hypot(u.v.x - q.x, u.v.z - q.z) < 6)) || carOnSpot(q) || !unseen(q.x, q.z, 150)) return;
-      const u = spawnCar('c' + nextId++, q.x, q.z, q.h, 0, null); u.parked = s; u.slot = k;
+      const u = spawnCar(copId('c', s.x, s.z), q.x, q.z, q.h, 0, null); u.parked = s; u.slot = k;
     });
   }
 }
@@ -255,7 +263,7 @@ function dispatch(pre, p, cx, cz) {
     if (u) { u.parked = null; u.target = p.uid; u.aimT = 0; return u; }
     const q = W.roadNear(s.x, s.z, cx, cz), hid = q && hiddenSpawn(q.x, q.z);
     busy ||= !!hid; // (a station in sight of a player sends nobody out of its door: the unit comes from further off)
-    if (hid && laneFree(q)) { const c = spawnCar(pre + nextId++, q.x, q.z, q.h, 0, p.uid); c.aimT = 0; c.from = s.name; return c; }
+    if (hid && laneFree(q)) { const c = spawnCar(copId(pre, q.x, q.z), q.x, q.z, q.h, 0, p.uid); c.aimT = 0; c.from = s.name; return c; }
   }
   if (busy) return null; // the station's driveway is busy (or you're stood in it): try again in a second
   // The nearest station is far off (or its street isn't loaded): the unit set off from there a while ago and is
@@ -275,14 +283,14 @@ function dispatch(pre, p, cx, cz) {
         if (Math.hypot(x0 - cx, z0 - cz) < 300 || !hiddenSpawn(x0, z0)) continue;
         const q = { x: x0, z: z0, h: Math.atan2(x1 - x0, z1 - z0) };
         if (!laneFree(q)) continue;
-        const c = spawnCar(pre + nextId++, q.x, q.z, q.h, 0, p.uid); c.aimT = 0; c.from = st.name; return c;
+        const c = spawnCar(copId(pre, q.x, q.z), q.x, q.z, q.h, 0, p.uid); c.aimT = 0; c.from = st.name; return c;
       }
     }
   }
   // no route yet (roads still loading): a road 380-480 m off that nobody can see
   const q = W.roadSpot(cx, cz, 380, 480);
   if (!q || !hiddenSpawn(q.x, q.z) || !laneFree(q)) return null;
-  const c = spawnCar(pre + nextId++, q.x, q.z, q.h, 0, p.uid); c.aimT = 0; return c;
+  const c = spawnCar(copId(pre, q.x, q.z), q.x, q.z, q.h, 0, p.uid); c.aimT = 0; return c;
 }
 // A moving suspect is harder to hit: walking about spoils their aim, a sprint more, a car at speed more again
 function moveMul(p) {
@@ -378,7 +386,7 @@ export function hostUpdate(dt, players) {
             q = null;
           }
           if (q) {
-            for (const dd of [-1, 1]) { const o = dd * q.e.width / 4; spawnCar('r' + nextId++, q.x - Math.cos(q.h) * o, q.z + Math.sin(q.h) * o, q.h + Math.PI / 2, 1, p.uid); }
+            for (const dd of [-1, 1]) { const o = dd * q.e.width / 4; spawnCar(copId('r', q.x, q.z), q.x - Math.cos(q.h) * o, q.z + Math.sin(q.h) * o, q.h + Math.PI / 2, 1, p.uid); }
             // spikes 12 m before the block, on the side the suspect is coming from
             const tx = Math.sin(q.h), tz = Math.cos(q.h), toward = ((p.x - q.x) * tx + (p.z - q.z) * tz) > 0 ? 1 : -1;
             spawnSpike('k' + nextId++, q.x + tx * 12 * toward, q.z + tz * 12 * toward, q.h, p.uid);

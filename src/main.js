@@ -2000,7 +2000,7 @@ function toggleVehicle() {
 // ---------- passengers: me.veh with me.seat > 0 is riding in another player's car; only the driver's client simulates it ----------
 const driverPlayer = (v) => !!(v.driver && v.driver !== net.uid && net.players[v.driver]);
 // passenger seats (the driver's not counted)
-const passSeats = (T) => (T.ebike || T.mil ? 0 : T.bus ? 7 : T.limo ? 5 : T.bike || T.duster || T.truck || T.monster || T.cabbed || T.muscle || T.convertible || T.name === 'Sports car' ? 1 : 3);
+const passSeats = (T) => (T.seats !== undefined ? T.seats : T.ebike || T.mil ? 0 : T.bus ? 7 : T.limo ? 5 : T.bike || T.duster || T.truck || T.monster || T.cabbed || T.muscle || T.convertible || T.name === 'Sports car' ? 1 : 3);
 function freeSeat(v) {
   const taken = new Set();
   for (const [uid, p] of Object.entries(net.players)) if (uid !== net.uid && p && Array.isArray(p.s) && p.s[5] === v.id && p.s[20] > 0) taken.add(p.s[20]);
@@ -2049,7 +2049,7 @@ function enterUpdate(dt) {
   let pose = { speed: 0 };
   if (e.phase === 'walk') {
     const d = doorSpot(v, e.seat), dx = d.x - me.x, dz = d.z - me.z, dist = Math.hypot(dx, dz);
-    if (dist < 0.6 || e.t > 1.8) { e.phase = v.T.bike ? 'in' : cj.firstPhase(v, e.seat); e.t = 0; } // locked: try the handle first (carjack.js)
+    if (dist < 0.6 || e.t > 1.8) { e.phase = v.T.bike || v.T.open ? 'in' : cj.firstPhase(v, e.seat); e.t = 0; } // locked: try the handle first (carjack.js)
     else {
       const sp = Math.min(dist / dt, 5.5);
       me.x += (dx / dist) * sp * dt; me.z += (dz / dist) * sp * dt;
@@ -2088,7 +2088,7 @@ function enterUpdate(dt) {
 let lastGear = 0, offT = 0;
 function engineSound(v, fwd, dt) {
   if (v.T.ebike) { ebikes.ebikeSound(v, fwd, dt); return; }
-  const T = v.T, kind = T.bike ? (T.name === 'Scooter' ? 'scooter' : 'bike') : T.heli ? 'heli' : T.jet ? 'jet' : T.plane ? 'plane' : T.tank ? 'truck' : T.boat ? 'boat' : T.muscle || T.monster ? 'muscle' : T.name === 'Sports car' || T.convertible ? 'sports' : T.truck || T.bus || T.cabbed ? 'truck' : 'car';
+  const T = v.T, kind = T.snd || (T.bike ? (T.name === 'Scooter' ? 'scooter' : 'bike') : T.heli ? 'heli' : T.jet ? 'jet' : T.plane ? 'plane' : T.tank ? 'truck' : T.boat ? 'boat' : T.muscle || T.monster ? 'muscle' : T.name === 'Sports car' || T.convertible ? 'sports' : T.truck || T.bus || T.cabbed ? 'truck' : 'car');
   if (v.hp <= 0) { fx.setEngine(null); return; }
   const s = Math.min(1, Math.abs(v.speed || 0) / T.max), g = Math.min(4, Math.floor(s * 5)), frac = s * 5 - g;
   const rpm = T.heli ? (v.driver || v.y > 0.5 ? 0.6 + 0.4 * (fwd !== 0 ? 1 : 0) : 0) : T.plane ? Math.min(1, 0.15 + 0.85 * (v.thr || 0) * (v.ab ? 1.2 : 1)) : T.tank ? 0.25 + 0.6 * Math.min(1, Math.abs(v.speed || 0) / T.max) + (fwd ? 0.15 : 0) : s < 0.02 ? (fwd > 0 ? 0.35 : 0.06) : 0.2 + 0.8 * frac;
@@ -2123,7 +2123,7 @@ function finishEnter(v) {
   const wasParked = v.mode === 'parked' || (!v.driver && v.mode !== 'traffic');
   me.enter = null;
   v.jackHold = false;
-  if (!v.T.bike) { v.doorOpen = 1; v.doorCloseAt = performance.now() + 330; cj.afterEnter(v, anim.play('carShut', 0.6, { lock: false })); } else { v.doorOpen = 0; cj.afterEnter(v); } // (a broken-into car still needs hotwiring)
+  if (!v.T.bike && !v.T.open) { v.doorOpen = 1; v.doorCloseAt = performance.now() + 330; cj.afterEnter(v, anim.play('carShut', 0.6, { lock: false })); } else { v.doorOpen = 0; cj.afterEnter(v); } // (a broken-into car still needs hotwiring)
   if (v.T.plane || v.T.heli) me.hasChute = true; // (every aircraft has a parachute aboard)
   me.veh = v; v.driver = net.uid; v.mode = 'free'; v.localSim = false; v.tgt = null; v.vx = v.vx || 0; v.vz = v.vz || 0;
   me.ch.g.visible = true; // you can see yourself at the wheel
@@ -3973,7 +3973,7 @@ initEvents({
 initLandmarks(scene, {
   onCasino: (door, face) => { const st = { name: 'The Arnett Belle', kind: 'casino', x: door.x, z: door.z, face, cooldown: 0, progress: 0 }; stores.push(st); return st; },
   addHeli: (x, y, z) => { const v = makeVehicle('heli-roof', V.HELI, 0x263238, { x, z, h: 0 }); v.y = y; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
-  addBoat: (x, z, h) => { const v = makeVehicle(`boat_${Math.round(x)}_${Math.round(z)}`, V.BOAT, [0xffffff, 0xe5484d, 0x1e88e5][Math.floor(Math.random() * 3)], { x, z, h }); v.y = W.WATER_Y - 0.35; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
+  addBoat: (x, z, h) => { const bh = (Math.imul(Math.round(x) | 0, 73856093) ^ Math.imul(Math.round(z) | 0, 19349663)) >>> 0, bt = bh % 5 === 0 ? V.PONTOON : bh % 5 === 1 ? V.JETSKI : V.BOAT; const v = makeVehicle(`boat_${Math.round(x)}_${Math.round(z)}`, bt, [0xffffff, 0xe5484d, 0x1e88e5][Math.floor(Math.random() * 3)], { x, z, h }); v.y = W.WATER_Y - 0.35; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
   horn: (x, z) => fx.soundHorn(0, x, z),
 });
 police.initPolice(scene, {

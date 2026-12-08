@@ -7,7 +7,7 @@ import * as snd from './sound.js';
 const MAX_CARS = 5;
 // which engine sound a vehicle type uses (the same classes as your own engine in main.js)
 export function engineKind(T) {
-  return T.ebike ? null : T.bike ? (T.name === 'Scooter' ? 'scooter' : 'bike') : T.heli ? 'heli' : T.jet ? 'jet' : T.plane ? 'plane' : T.tank ? 'truck' : T.boat ? 'boat'
+  return T.ebike ? null : T.snd ? T.snd : T.bike ? (T.name === 'Scooter' ? 'scooter' : 'bike') : T.heli ? 'heli' : T.jet ? 'jet' : T.plane ? 'plane' : T.tank ? 'truck' : T.boat ? 'boat'
     : T.muscle || T.monster ? 'muscle' : T.name === 'Sports car' || T.convertible ? 'sports' : T.truck || T.bus || T.cabbed ? 'truck' : 'car';
 }
 // rpm from speed through five gears, like your own car

@@ -13,7 +13,7 @@ import { MeshoptEncoder } from 'meshoptimizer';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 // only the big ones are worth it (cars.glb is 5.2 MB, 1.9 MB gzipped; the next biggest is 0.7 MB)
-const DEFAULT = ['assets/models/cars.glb', 'assets/models/military.glb'];
+const DEFAULT = ['assets/models/cars.glb', 'assets/models/cars2.glb', 'assets/models/military.glb'];
 const EXT = 'EXT_meshopt_compression';
 
 function readGlb(buf) {

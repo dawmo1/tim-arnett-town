@@ -8,9 +8,10 @@ import * as THREE from 'three';
 import * as W from './world.js';
 import { G, pointOnEdge, canGo, district } from './city/data.js';
 import { nodeRadius } from './city/tile.js';
-import { makeVehicle, V, CAR_COLORS, alignToGround } from './vehicles.js';
+import { makeVehicle, V, CAR_COLORS, alignToGround, parkedColor } from './vehicles.js';
 import { angDiff } from './util.js';
 import { gltf } from './assets.js';
+import { sky, DAY_SECONDS } from './daynight.js';
 
 export const traffic = [];
 let scene, ctx;
@@ -51,14 +52,27 @@ const pick = (list, r) => { let t = 0; for (const [, w] of list) t += w; let x =
 function chooseType(x, z, night, r, e = null) {
   const d = district(x, z);
   // interstates: semis (the box truck stands in until there's a tractor-trailer type) among the cars
-  if (e && (e.cls === 'motor' || e.cls === 'trunk') && d !== 'downtown') return pick([[V.TRUCK, 7], [V.SEDAN, 6], [V.SUV, 6], [V.PICKUP, 5], [V.MINIVAN, 2], [V.VAN, 2], [V.BUS, 0.4], [V.SPORTS, 0.5]], r);
-  // country roads: pickups, farm trucks (and a tractor once vehicles.js has one), the odd car
-  if (d === 'rural') return pick([[V.PICKUP, 10], [V.TRUCK, 2.5], [V.SUV, 4], [V.SEDAN, 3], [V.VAN, 0.6], [V.MUSCLE, 0.4], [V.BIKE, 0.3]], r);
-  const everyday = [[V.SEDAN, 10], [V.HATCH, 5], [V.SUV, 8], [V.PICKUP, d === 'north' || d === 'west' ? 7 : 4], [V.MINIVAN, 3], [V.SPORTS, 1], [V.TAXI, d === 'downtown' ? 3 : 0.3], [V.VAN, 1.5], [V.TRUCK, d === 'riverfront' ? 2 : 0.7], [V.BUS, d === 'downtown' ? 1 : 0.3]];
-  const work = night ? [] : [[V.GARBAGE, 0.35], [V.TOW, 0.3]];
-  const fun = [[V.MUSCLE, 0.6], [V.CONVERTIBLE, 0.5], [V.LIMO, d === 'downtown' ? 0.4 : 0.1], [V.MONSTER, 0.08], [V.BIKE, 0.7], [V.SCOOTER, d === 'village' || d === 'downtown' ? 0.5 : 0.1]];
+  const day = !night, school = day && schoolRun();
+  if (e && (e.cls === 'motor' || e.cls === 'trunk') && d !== 'downtown') return pick([[V.SEMI, 6], [V.TRUCK, 2.5], [V.SEDAN, 6], [V.SUV, 6], [V.PICKUP, 5], [V.MINIVAN, 2], [V.VAN, 2], [V.BUS, 0.4], [V.SPORTS, 0.5],
+    [V.WAGON, 1.2], [V.COMPACT, 1], [V.LUXURY, 0.8], [V.DUALLY, 1], [V.RV, 0.8], [V.PARCEL, day ? 0.8 : 0.2], [V.SUPERCAR, 0.15], [V.COUPE, 0.6]], r);
+  // country roads: pickups, farm trucks, tractors and the odd combine (by day), quads and dirt bikes
+  if (d === 'rural') return pick([[V.PICKUP, 10], [V.TRUCK, 1.2], [V.SUV, 4], [V.SEDAN, 3], [V.VAN, 0.6], [V.MUSCLE, 0.4], [V.BIKE, 0.3],
+    [V.TRACTOR, day ? 2.5 : 0.2], [V.COMBINE, day ? 0.5 : 0], [V.DUALLY, 2.5], [V.LIFTED, 1.2], [V.OFFROAD, 1], [V.SEMI, 1.2], [V.ATV, day ? 0.5 : 0.1],
+    [V.DIRTBIKE, 0.4], [V.SCHOOLBUS, school ? 1.2 : 0], [V.WAGON, 0.8], [V.CLASSIC, 0.2], [V.RV, 0.4]], r);
+  const everyday = [[V.SEDAN, 10], [V.HATCH, 5], [V.SUV, 8], [V.PICKUP, d === 'north' || d === 'west' ? 7 : 4], [V.MINIVAN, 3], [V.SPORTS, 1], [V.TAXI, d === 'downtown' ? 3 : 0.3], [V.VAN, 1.5], [V.TRUCK, d === 'riverfront' ? 2 : 0.7], [V.BUS, d === 'downtown' ? 1 : 0.3],
+    [V.COMPACT, d === 'downtown' || d === 'village' ? 3 : 1.5], [V.WAGON, 1.5], [V.COUPE, 1.2], [V.LUXURY, d === 'hilltop' || d === 'downtown' ? 1.2 : 0.6], [V.OFFROAD, 0.9], [V.DUALLY, d === 'north' || d === 'west' || d === 'town' ? 0.8 : 0.3], [V.LIFTED, 0.4]];
+  const work = night ? [] : [[V.GARBAGE, 0.35], [V.TOW, 0.3], [V.PARCEL, 0.9], [V.SEMI, d === 'riverfront' ? 0.6 : 0.15], [V.SCHOOLBUS, school ? 1.4 : 0], [V.ICECREAM, summerAfternoon() ? 0.6 : 0.05]];
+  const fun = [[V.MUSCLE, 0.6], [V.CONVERTIBLE, 0.5], [V.LIMO, d === 'downtown' ? 0.4 : 0.1], [V.MONSTER, 0.08], [V.BIKE, 0.7], [V.SCOOTER, d === 'village' || d === 'downtown' ? 0.5 : 0.1],
+    [V.SUPERCAR, d === 'downtown' || d === 'hilltop' ? 0.25 : 0.08], [V.CLASSIC, 0.3], [V.YACHT, 0.3], [V.HEARSE, 0.06], [V.RV, 0.15], [V.DIRTBIKE, 0.15], [V.GOLFCART, d === 'village' ? 0.15 : 0]];
   return pick([...everyday, ...work, ...fun], r);
 }
+// The game clock (daynight.js, the same sky for everyone): school buses run on weekday mornings and afternoons (game
+// days 6 and 7 of each week are the weekend), the ice cream truck on afternoons.
+const gameDay = () => Math.floor(Date.now() / 1000 / DAY_SECONDS + 0.33);
+function schoolRun() { const h = sky.hour; return gameDay() % 7 < 5 && ((h >= 6.5 && h < 9) || (h >= 14.5 && h < 17)); }
+function summerAfternoon() { return sky.hour >= 12 && sky.hour < 20 && !sky.snowing && sky.rain < 0.3; }
+// police on patrol: the county sheriff out in the country, city cruisers, SUVs and the odd interceptor in town
+export function patrolType(x, z, r) { return district(x, z) === 'rural' ? (r < 0.8 ? V.SHERIFF : V.POLICE_SUV) : r < 0.5 ? V.POLICE : r < 0.85 ? V.POLICE_SUV : V.INTERCEPTOR; }
 function colorFor(ti, r) {
   if (ti === V.TAXI) return 0xf2c230;
   if (ti === V.BUS) return 0x1f5fa8;
@@ -67,7 +81,7 @@ function colorFor(ti, r) {
   if (ti === V.TOW) return 0xf9a825;
   if (ti === V.MONSTER) return [0x7cb342, 0xe53935, 0x1e88e5][Math.floor(r * 3)];
   if (ti === V.MUSCLE) return [0xc62828, 0x1565c0, 0xf9a825, 0x111111, 0x2e7d32][Math.floor(r * 5)];
-  return CAR_COLORS[Math.floor(r * CAR_COLORS.length)];
+  return parkedColor(ti, r);
 }
 
 // A parked car whose owner just got in: pull out into the nearest lane and join the traffic.
@@ -99,7 +113,7 @@ function trySpawn(fx, fz, R, cam, night, patrol = false) {
     // appear out of sight: behind the camera or far away
     if (cam && d < 220) { const dx = p.x - cam.x, dz = p.z - cam.z, l = Math.hypot(dx, dz) || 1; if ((dx * cam.fx + dz * cam.fz) / l > 0.35) continue; }
     if (ctx.vehicles().some((v) => Math.abs(v.x - p.x) < 14 && Math.abs(v.z - p.z) < 14)) continue;
-    const r = Math.random(), ti = patrol ? V.POLICE : chooseType(p.x, p.z, night, r, e);
+    const r = Math.random(), ti = patrol ? patrolType(p.x, p.z, r) : chooseType(p.x, p.z, night, r, e);
     const v = makeVehicle(ctx.newId ? ctx.newId('t') : 't' + nextId++, ti, patrol ? 0xffffff : colorFor(ti, Math.random()), { x: p.x, z: p.z, h: p.h });
     v.mode = 'traffic'; v.patrol = patrol;
     v.ag = { e, dir, lane, s, off, offT: off, speed: e.speed * 0.6, phase: 'edge', temper: 0.85 + Math.random() * 0.25, next: null, blockT: 0, honkT: 0, drunk: night && Math.random() < 0.05, ...AG_LATE };
@@ -232,6 +246,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     // ---- desired speed ----
     let v0 = (ag.phase === 'turn' ? Math.min(7, ag.e.speed) : ag.e.speed) * ag.temper;
     if (T.bus || T.cabbed || T.truck) v0 *= 0.85;
+    v0 = Math.min(v0, T.max * 0.9); // tractors, combines and golf carts trundle along at their own top speed
     const panic = (ag.panicT = Math.max(0, (ag.panicT || 0) - dt)) > 0;
     if (panic) v0 = Math.min(26, v0 * 1.5);
     let stopAt = Infinity;

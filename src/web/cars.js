@@ -96,4 +96,4 @@ export function dealerPage(id) {
   };
 }
 // the showroom colour: a bright one that suits the type
-const defaultColor = (ti) => [0xc62828, 0x1565c0, 0xf2f2f0, 0x0c0d0f, 0xe0a526, 0xb9bcbf, 0x2e7d32][ti % 7];
+const defaultColor = (ti) => TYPES[ti]?.farm ? 0x2e7d32 : TYPES[ti]?.hearse ? 0x0c0d0f : [0xc62828, 0x1565c0, 0xf2f2f0, 0x0c0d0f, 0xe0a526, 0xb9bcbf, 0x2e7d32][ti % 7];

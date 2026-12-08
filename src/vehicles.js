@@ -48,8 +48,41 @@ export const TYPES = [
   { name: 'Fighter jet', len: 16.6, wid: 3.2, hgt: 4.6, max: 125, acc: 11, turn: 2.6, grip: 2, mass: 9, hp: 320, plane: true, jet: true, mil: true, span: 10, stall: 52, ab: 1.9, pitchR: 1.05, rollMax: 1.15 },
   // a main battle tank on tracks: slow, very heavy (shoves cars aside), turns on the spot; bullets barely scratch it
   { name: 'Tank', len: 8.0, wid: 3.75, hgt: 2.9, max: 13, acc: 4.5, turn: 0.85, grip: 9, mass: 14, hp: 1400, tank: true, mil: true },
+  // ---- the 2026-12-08 overhaul (models in assets/src/cars2.py -> cars2.glb). New flags: snd (engine sound class:
+  // car, sports, muscle, truck, bike, scooter, boat), open (no doors: step straight on), offroad (keeps more speed on
+  // grass and dirt), farm (tractor and combine: slow, rural), school (school bus), hearse, sheriff (county police),
+  // seats (passenger seats, overriding the guess in main.js passSeats)
+  { name: 'Compact', len: 3.62, wid: 1.68, hgt: 1.5, max: 28, acc: 12, turn: 2.3, grip: 7.2, mass: 0.85, hp: 80, seats: 3 },
+  { name: 'Coupe', len: 4.7, wid: 1.83, hgt: 1.38, max: 39, acc: 17, turn: 2.1, grip: 8, mass: 1.25, hp: 95, seats: 1, snd: 'sports' },
+  { name: 'Station wagon', len: 4.94, wid: 1.88, hgt: 1.5, max: 32, acc: 12, turn: 1.9, grip: 7, mass: 1.4, hp: 110, seats: 3 },
+  { name: 'Luxury sedan', len: 5.26, wid: 1.92, hgt: 1.5, max: 38, acc: 15, turn: 1.9, grip: 7.6, mass: 1.6, hp: 120, seats: 3 },
+  { name: 'Supercar', len: 4.62, wid: 2.0, hgt: 1.14, max: 52, acc: 26, turn: 2.3, grip: 9.2, mass: 1.15, hp: 80, seats: 1, snd: 'sports' },
+  { name: 'Classic cruiser', len: 5.0, wid: 1.88, hgt: 1.47, max: 34, acc: 12, turn: 1.6, grip: 6.2, mass: 1.5, hp: 120, seats: 3, snd: 'muscle' },
+  { name: 'Land yacht', len: 5.85, wid: 2.03, hgt: 1.42, max: 33, acc: 11, turn: 1.4, grip: 6, mass: 1.9, hp: 140, seats: 3, snd: 'muscle' },
+  { name: 'Off-roader', len: 4.68, wid: 1.94, hgt: 1.86, max: 30, acc: 12, turn: 1.8, grip: 7.2, mass: 1.8, hp: 140, seats: 3, offroad: true },
+  { name: 'Lifted pickup', len: 5.9, wid: 2.2, hgt: 2.12, max: 35, acc: 15, turn: 1.7, grip: 7, mass: 2.1, hp: 160, seats: 3, pickup: true, offroad: true, snd: 'muscle' },
+  { name: 'Dually', len: 6.75, wid: 2.4, hgt: 2.03, max: 30, acc: 10, turn: 1.4, grip: 6.8, mass: 3, hp: 190, seats: 3, pickup: true, snd: 'truck' },
+  { name: 'Police SUV', len: 5.05, wid: 2.0, hgt: 1.8, max: 34, acc: 14, turn: 1.9, grip: 7.8, mass: 1.8, hp: 180, police: true, seats: 3 },
+  { name: 'Interceptor', len: 5.0, wid: 1.93, hgt: 1.42, max: 45, acc: 20, turn: 2.1, grip: 8.6, mass: 1.4, hp: 150, police: true, seats: 1, snd: 'muscle' },
+  { name: 'Sheriff SUV', len: 5.35, wid: 2.05, hgt: 1.93, max: 33, acc: 13, turn: 1.8, grip: 7.5, mass: 2.1, hp: 190, police: true, sheriff: true, seats: 3 },
+  { name: 'Hearse', len: 6.1, wid: 2.0, hgt: 1.62, max: 31, acc: 11, turn: 1.5, grip: 6.8, mass: 2, hp: 130, hearse: true, seats: 1 },
+  { name: 'School bus', len: 10.4, wid: 2.44, hgt: 3.2, max: 24, acc: 6, turn: 1.15, grip: 6, mass: 4.5, hp: 280, bus: true, school: true, seats: 3 },
+  { name: 'Parcel van', len: 7.0, wid: 2.34, hgt: 2.95, max: 27, acc: 8, turn: 1.4, grip: 6.3, mass: 2.8, hp: 200, truck: true, seats: 1 },
+  { name: 'Ice cream truck', len: 6.4, wid: 2.34, hgt: 3.0, max: 25, acc: 7, turn: 1.45, grip: 6.3, mass: 2.7, hp: 190, truck: true, seats: 1 },
+  { name: 'Motorhome', len: 7.6, wid: 2.44, hgt: 3.4, max: 26, acc: 7, turn: 1.2, grip: 6, mass: 4, hp: 260, truck: true, seats: 3 },
+  { name: 'Semi truck', len: 7.4, wid: 2.5, hgt: 4.0, max: 30, acc: 7, turn: 1.15, grip: 6.5, mass: 7, hp: 400, truck: true, seats: 1 },
+  { name: 'Tractor', len: 4.9, wid: 2.5, hgt: 3.0, max: 12, acc: 5, turn: 1.6, grip: 8, mass: 4, hp: 300, truck: true, farm: true, offroad: true, seats: 1 },
+  { name: 'Combine', len: 8.8, wid: 4.6, hgt: 4.2, max: 9, acc: 3, turn: 1.0, grip: 8, mass: 12, hp: 600, truck: true, farm: true, offroad: true, seats: 0 },
+  { name: 'ATV', len: 2.05, wid: 1.2, hgt: 1.2, max: 22, acc: 14, turn: 2.6, grip: 8.5, mass: 0.35, hp: 70, open: true, offroad: true, seats: 0, snd: 'bike' },
+  { name: 'Dirt bike', len: 2.15, wid: 0.8, hgt: 1.25, max: 36, acc: 19, turn: 2.8, grip: 8.5, mass: 0.32, hp: 50, bike: true, offroad: true, seats: 1 },
+  { name: 'Golf cart', len: 2.5, wid: 1.22, hgt: 1.9, max: 8, acc: 4, turn: 2.4, grip: 7.5, mass: 0.5, hp: 60, open: true, seats: 3, snd: 'scooter' },
+  { name: 'Jet ski', len: 3.3, wid: 1.22, hgt: 1.2, max: 30, acc: 15, turn: 2.0, grip: 2, mass: 0.45, hp: 70, boat: true, open: true, seats: 1 },
+  { name: 'Pontoon boat', len: 7.0, wid: 2.5, hgt: 2.4, max: 14, acc: 5, turn: 0.9, grip: 2, mass: 2.4, hp: 160, boat: true, open: true, seats: 3 },
 ];
-export const V = { SEDAN: 0, SPORTS: 1, TRUCK: 2, VAN: 3, BIKE: 4, SCOOTER: 5, POLICE: 6, BUS: 7, BOAT: 8, HELI: 9, HATCH: 10, SUV: 11, PICKUP: 12, MINIVAN: 13, MUSCLE: 14, CONVERTIBLE: 15, LIMO: 16, MONSTER: 17, TAXI: 18, GARBAGE: 19, TOW: 20, AMBULANCE: 21, FIRE: 22, PLANE: 23, DUSTER: 24, EBIKE: 25, JET: 26, TANK: 27 };
+export const V = { SEDAN: 0, SPORTS: 1, TRUCK: 2, VAN: 3, BIKE: 4, SCOOTER: 5, POLICE: 6, BUS: 7, BOAT: 8, HELI: 9, HATCH: 10, SUV: 11, PICKUP: 12, MINIVAN: 13, MUSCLE: 14, CONVERTIBLE: 15, LIMO: 16, MONSTER: 17, TAXI: 18, GARBAGE: 19, TOW: 20, AMBULANCE: 21, FIRE: 22, PLANE: 23, DUSTER: 24, EBIKE: 25, JET: 26, TANK: 27,
+  COMPACT: 28, COUPE: 29, WAGON: 30, LUXURY: 31, SUPERCAR: 32, CLASSIC: 33, YACHT: 34, OFFROAD: 35, LIFTED: 36, DUALLY: 37,
+  POLICE_SUV: 38, INTERCEPTOR: 39, SHERIFF: 40, HEARSE: 41, SCHOOLBUS: 42, PARCEL: 43, ICECREAM: 44, RV: 45, SEMI: 46,
+  TRACTOR: 47, COMBINE: 48, ATV: 49, DIRTBIKE: 50, GOLFCART: 51, JETSKI: 52, PONTOON: 53 };
 export const BUS = 7, BOAT = 8, HELI = 9;
 export const POLICE = 6;
 // real-world car colours: lots of white, black, silver and grey, some blue and red, the odd bright one
@@ -728,18 +761,18 @@ export function stepVehicle(v, inp, dt) {
   if (grounded) {
     vf -= vf * ((thr || brk) ? 0.12 : 0.7) * dt;
     if (inp.handbrake) vf -= vf * 1.4 * dt;
-    if (v.rough) vf -= vf * 0.9 * dt;
+    if (v.rough) vf -= vf * (T.offroad ? 0.25 : 0.9) * dt; // (off-road types: tractors, quads, 4x4s barely notice)
     // sideways tyre force (m/s²); it fades a little once the tyres are past the limit, so grip lets go gradually
     let cap = T.grip * sky.grip * tn.grip * F.grip * 5.5 * (1 - 0.3 * smooth(0.1, 0.45, Math.abs(slipA)));
     if (inp.handbrake) cap *= 0.15; // rear wheels locked
     else if (thr && Math.abs(slipA) > 0.12) cap *= F.loose; // power keeps a slide going
-    if (v.rough) cap *= 0.8;
+    if (v.rough && !T.offroad) cap *= 0.8;
     const cut = Math.min(Math.abs(vr), cap * dt);
     vr -= Math.sign(vr) * cut;
     vf -= Math.sign(vf) * cut * 0.12; // scrubbing sideways costs speed
   } else if (upset && !(v.air > 0)) { vf *= Math.exp(-1.6 * dt); vr *= Math.exp(-1.6 * dt); } // grinding along on a side or the roof
   // (an e-bike's assist cuts out at T.max, but it still freewheels faster down a hill)
-  const cap = T.max * tn.max * (boosting ? 1.25 : 1) * (v.rough ? 0.5 : 1) * (T.ebike && !thr ? 1.6 : 1);
+  const cap = T.max * tn.max * (boosting ? 1.25 : 1) * (v.rough ? (T.offroad ? 0.9 : 0.5) : 1) * (T.ebike && !thr ? 1.6 : 1);
   if (vf > cap) vf = cap + (vf - cap) * Math.exp(-6 * dt);
   const sp = Math.abs(vf);
   let yaw = 0;
@@ -953,9 +986,35 @@ export function pushCharOut(x, z, r, v) {
 
 // Parked cars at the given spots: [{x, z, h}]. More get added as you explore (see main.js).
 const PARKED_TYPES = [0, 0, 0, 0, 10, 10, 10, 11, 11, 11, 11, 12, 12, 12, 13, 13, 1, 14, 15, 3, 4, 5, 18, 25];
+// About a quarter of the spots get one of the newer types, picked by the area (the same for every player: r is the
+// spot's own hash): quads, tractors and work trucks out in the country, small cars downtown, nicer ones up the hill.
+// Nothing over 6.2 m long at a kerb (the spots are about a car apart); the long dually only in lots.
+const PARKED_NEW = {
+  rural: [[V.TRACTOR, 3], [V.ATV, 2.5], [V.DUALLY, 2], [V.LIFTED, 1.5], [V.OFFROAD, 1.2], [V.DIRTBIKE, 0.8], [V.WAGON, 1], [V.CLASSIC, 0.4], [V.YACHT, 0.4], [V.COMPACT, 0.4]],
+  downtown: [[V.COMPACT, 4], [V.COUPE, 2], [V.LUXURY, 2], [V.WAGON, 1], [V.SUPERCAR, 0.3], [V.HEARSE, 0.15], [V.CLASSIC, 0.3]],
+  village: [[V.COMPACT, 3], [V.COUPE, 2], [V.WAGON, 2], [V.CLASSIC, 0.6], [V.OFFROAD, 1], [V.GOLFCART, 0.4], [V.YACHT, 0.4]],
+  hilltop: [[V.LUXURY, 2], [V.WAGON, 2], [V.COUPE, 1.5], [V.OFFROAD, 1.2], [V.COMPACT, 1.5], [V.SUPERCAR, 0.25], [V.CLASSIC, 0.4], [V.YACHT, 0.5]],
+  any: [[V.COMPACT, 2], [V.WAGON, 2], [V.COUPE, 1.5], [V.OFFROAD, 1.2], [V.LIFTED, 0.8], [V.LUXURY, 1], [V.CLASSIC, 0.4], [V.YACHT, 0.6], [V.DUALLY, 0.5], [V.SUPERCAR, 0.1], [V.GOLFCART, 0.15], [V.HEARSE, 0.08]],
+};
+const pickW = (list, u) => { let t = 0; for (const [, w] of list) t += w; let x = u * t; for (const [v, w] of list) { x -= w; if (x <= 0) return v; } return list[0][0]; };
 export function makeParked(id, sp, r = Math.random) {
-  const ti = sp.ti ?? PARKED_TYPES[Math.floor(r() * PARKED_TYPES.length)];
-  return makeVehicle(id, ti, CAR_COLORS[Math.floor(r() * CAR_COLORS.length)], sp);
+  let ti = sp.ti ?? PARKED_TYPES[Math.floor(r() * PARKED_TYPES.length)];
+  if (sp.ti === undefined && r() < 0.26) {
+    const d = W.district(sp.x, sp.z), k = PARKED_NEW[d] || PARKED_NEW[d === 'north' || d === 'west' ? 'hilltop' : 'any'];
+    const t2 = pickW(k, r());
+    if (TYPES[t2].len < 6.2 || !sp.curb) ti = t2;
+  }
+  return makeVehicle(id, ti, parkedColor(ti, r()), sp);
+}
+// the newer types' usual colours (the older ones and everything else: real-world car colours)
+export function parkedColor(ti, u) {
+  if (ti === V.TRACTOR || ti === V.COMBINE) return u < 0.85 ? 0x2f6b2a : 0xb8361f; // Doe green, the odd red one
+  if (ti === V.HEARSE) return u < 0.8 ? 0x0c0d0f : 0x3a3f46;
+  if (ti === V.GOLFCART) return u < 0.6 ? 0xf2f2f0 : 0x1f3550;
+  if (ti === V.ICECREAM) return [0xf7c6d9, 0xf2f2f0, 0xbfe3f5][Math.floor(u * 3)];
+  if (ti === V.SEMI) return [0xb02a2a, 0x1f3550, 0xf2f2f0, 0x1c1d20, 0x3f5a3c, 0xd9762b][Math.floor(u * 6)];
+  if (ti === V.CLASSIC) return [0x7fc8c4, 0xc62828, 0xf2e6c8, 0x1f3550, 0xe3c33b][Math.floor(u * 5)];
+  return CAR_COLORS[Math.floor(u * CAR_COLORS.length)];
 }
 export function createAllVehicles(scene, spots = []) {
   const list = spots.map((sp, i) => makeParked('p' + i, sp));

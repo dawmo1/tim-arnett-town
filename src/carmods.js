@@ -30,7 +30,7 @@ export const armorMul = (v) => 1 - 0.1 * ((v.mods && v.mods.armor) || 0);
 // template material name of each car mesh geometry (clones share geometry, so this survives the material swaps)
 let names = null;
 function nameOf(m) {
-  if (!names) { names = new Map(); const g = gltf('cars'); if (g) g.scene.traverse((o) => { if (o.isMesh) names.set(o.geometry, o.material.name); }); }
+  if (!names) { names = new Map(); for (const f of ['cars', 'cars2']) { const g = gltf(f); if (g) g.scene.traverse((o) => { if (o.isMesh) names.set(o.geometry, o.material.name); }); } }
   return names.get(m.geometry);
 }
 const SECONDS = [0xf2f2f0, 0xf4f4f4, 0xd8d8d8, 0x2e7d32];
