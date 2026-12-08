@@ -3633,6 +3633,7 @@ function atPropertyDoor(p) {
 const RING_WAIT = 30000;
 let ringing = null; // { p, uid, name, at }: my ring, waiting
 const rings = []; // rings at the place I'm in: { from, name, p, at }
+let hostOf = null; // { uid, name, p, gone }: whose place I'm a guest in (they leave, I leave)
 function inAt(p) {
   if (!net.online || !property.hasHome(p)) return [];
   const gy = W.groundHeight(p.x, p.z), out = [];
@@ -3659,13 +3660,25 @@ function ringAnswered(e) {
   const p = ringing.p, who = ringing.name; ringing = null;
   if (!e.ok) { ui.flashPrompt(e.gone ? 'Nobody answered' : `${who} didn't let you in`); return; }
   if (me.dead || me.veh || interior.room || wanted.stars > 0 || Math.hypot(p.x - me.x, p.z - me.z) > 8) { ui.flashPrompt(`${who} opened the door, but you'd gone`); return; }
-  ui.flashPrompt(`${who} let you in`);
+  ui.flashPrompt(`${who} let you in`); hostOf = { uid: ringing?.uid ?? e.from, name: who, p, gone: 0 };
   me.crouch = false; me.move = null; cover.leave(); anim.stop(); myAct = null;
   if (!propcut.walkIn(p, 'home', me, true)) enterHome(p, 'home', -1, false, true);
 }
 // a few times a second: rings time out; one waiting at the door comes up as a choice when you're free to answer
 function checkRings() {
   const t = performance.now();
+  // a guest: once the owner has left their place (or the game), out you go too (a couple of seconds' grace for their
+  // position to arrive; going through to their garage keeps them under the same door)
+  if (hostOf) {
+    const R = interior.room;
+    if (!R?.guest || R.prop !== hostOf.p) { if (!propcut.active()) hostOf = null; }
+    else {
+      const r = remotes.get(hostOf.uid), gy = W.groundHeight(hostOf.p.x, hostOf.p.z);
+      const home = r && !r.dead && r.y < gy - 200 && Math.hypot(r.x - hostOf.p.x, r.z - hostOf.p.z) < 25;
+      hostOf.gone = home ? 0 : hostOf.gone || t;
+      if (hostOf.gone && t - hostOf.gone > 2500 && !me.dead && !shopOpen && !propcut.active()) { ui.flashPrompt(`${hostOf.name} left, so you headed out too`); hostOf = null; leaveHome(); }
+    }
+  }
   if (ringing && t - ringing.at > RING_WAIT + 5000) { ringing = null; ui.flashPrompt('Nobody answered'); }
   for (let i = rings.length - 1; i >= 0; i--) if (t - rings[i].at > RING_WAIT || interior.room?.prop !== rings[i].p) rings.splice(i, 1);
   if (!rings.length || !playing || paused || shopOpen || me.dead || me.enter || phone.isOpen() || propcut.active() || modshop.active()) return;

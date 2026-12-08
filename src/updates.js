@@ -6,6 +6,7 @@ export const UPDATES = [
     "Visit a friend: press E at their apartment's door while they're inside, and pick Ring with their name. They get asked whether to let you in.",
     'If you own a place in the same building, the door gives you all the choices at once: your apartment, your garage, or ringing whoever is home.',
     'Guests walk into the same apartment as the owner and can leave by the door whenever they like.',
+    'When the owner leaves their apartment, or the game, their guests head out too.',
   ] },
   { date: '2026-12-08', title: 'Side missions, homes and your stash', items: [
     'Side missions no longer start when you drive past. Find the orange ! on the map, walk up to the person (or stop next to them in a car) and press E to start.',
