@@ -92,12 +92,38 @@ export function updateEvents(dt, focus, cam, quiet) {
   for (const ev of [...events]) step(ev, dt);
 }
 
+// Street events wait to be started (Dain, 2026-12-08: driving past one used to start it): each one stands still,
+// marked on the map, until you walk up to one of its people (or stop next to it in a car) and press E.
+const OFFER_LIFE = 300; // s an untouched one stays up
+function offerAt(x, z, inVeh) {
+  let best = null, bd = Infinity;
+  for (const ev of events) {
+    if (ev.done || ev.seen || ev.job) continue;
+    const r = inVeh ? 7 : 3.2;
+    const pts = [...ev.people.filter((w) => !w.dead).map((w) => [w.x, w.z]), ...ev.cars.map((v) => [v.x, v.z]), [ev.x, ev.z]];
+    for (const [px, pz] of pts) { const d = Math.hypot(px - x, pz - z); if (d < r && d < bd) { bd = d; best = ev; } }
+  }
+  return best;
+}
+// the "Press E" line next to one (main.js propertyHint)
+export function offerHint(x, z, veh) { if (veh && Math.abs(veh.speed || 0) > 2) return ''; const ev = offerAt(x, z, !!veh); return ev ? `Press <kbd>E</kbd> to start: ${ev.label}` : ''; }
+// E next to one: it starts (true = E used)
+export function acceptOffer(x, z, veh) {
+  if (veh && Math.abs(veh.speed || 0) > 2) return false;
+  const ev = offerAt(x, z, !!veh); if (!ev) return false;
+  ev.seen = true; ev.seenT = ev.t; if (ev.goal) mission(ev, ev.goal);
+  return true;
+}
 function step(ev, dt) {
   ev.t += dt;
   if (!ev.done) {
     const d = dP(ev.x, ev.z);
-    if (!ev.seen && d < (ev.T.seeR || 50)) { ev.seen = true; ev.seenT = ev.t; if (ev.goal) mission(ev, ev.goal); }
     ev.st = ev.seen ? ev.t - ev.seenT : -1;
+    if (!ev.seen && !ev.job) { // waiting for you: nothing happens yet
+      if (ev.t > Math.max(OFFER_LIFE, ev.T.life || 0) || (d > 600 && ev.t > 20)) fail(ev, '');
+      else if ((ev.theme === 'chaos' || ev.theme === 'help') && ev.people.length && ev.people.every((w) => w.mode !== 'script' && w.mode !== 'hostile' && !w.held)) fail(ev, '');
+      return;
+    }
     try { ev.T.update(ev, dt); } catch (e) { console.warn('street event', ev.id, e); fail(ev, ''); }
     for (const w of ev.people) if (w.leaveNow) walkOff(ev, w, dt);
     if (!ev.done) {
@@ -173,7 +199,7 @@ export function eventBlips() {
     if (e.done) continue;
     if (e.blip) { out.push(...e.blip()); continue; } // (business jobs: their own blips, events/biz.js)
     if (e.dest) out.push({ x: e.dest.x, z: e.dest.z, type: null, color: '#ffd23f', size: 6, label: '', name: e.dest.name || e.label });
-    else if (e.label) out.push({ x: e.x, z: e.z, color: '#ff9100', size: 5, label: '!', name: e.label });
+    else if (e.label) out.push({ x: e.x, z: e.z, color: '#ff9100', size: 5, label: '!', name: e.seen ? e.label : `${e.label} (walk up and press E)` });
   }
   return out;
 }

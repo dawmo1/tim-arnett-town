@@ -18,7 +18,7 @@ import { updateSoundscape, engineKind } from './soundscape.js';
 import * as interior from './interiors.js';
 import { standHeight, camReach, camCap, floorAt } from './modelfloors.js';
 import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
-import { initEvents, updateEvents, eventBlips, toggleJob } from './events.js';
+import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer } from './events.js';
 import { say, line } from './npc.js';
 import { initDayNight, updateDayNight, sky as weather, clockText, view as fogView, DAY_SECONDS, weatherAt } from './daynight.js';
 import { createStartMap } from './startmap.js';
@@ -428,7 +428,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyT') { e.preventDefault(); openChat(); }
   if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); openWheel(); }
   if (e.code === 'KeyM') { document.exitPointerLock?.(); openPause('map'); }
-  if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!useStore() && !useAtm()) toggleVehicle(); }
+  if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!(playing && !me.dead && !interior.room && !me.seat && acceptOffer(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh)) && !useStore() && !useAtm()) toggleVehicle(); }
   if (e.code === 'Space' && me.sky) pullChute();
   if (e.code === 'KeyR') startReload();
   if (e.code === 'KeyN' && me.veh && me.veh.T.jet && !me.seat && !me.dead) mil.jetMissile(me.veh); // flying the jet: N fires a missile (not the radio)
@@ -3596,6 +3596,7 @@ function propertyHint() {
     return s?.kind === 'exit' ? 'Press <kbd>E</kbd> to leave' : '';
   }
   if (R) return biz.doorHint(me, R);
+  if (!me.seat) { const oh = offerHint(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh); if (oh) return oh; } // a street event waiting to be started
   if (me.veh) { const pp = !me.seat && property.padNear(me.veh.x, me.veh.z); return pp && pp.id !== padSkip && property.storable(me.veh) ? 'Press <kbd>E</kbd> to park in your garage' : ''; }
   if (!me.swim && modshop.hint(me.x, me.z)) return modshop.hint(me.x, me.z); // at a mod shop's door
   const pd = !me.swim && property.doorNear(me.x, me.z);
@@ -4156,6 +4157,7 @@ phone.initPhone({
   player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh, inRoom: !!interior.room, inHall: !!interior.room?.hall, speed: me.veh ? Math.abs(me.veh.speed || 0) : 0 }),
   waypoint: () => waypoint,
   mechanic: () => callMechanic(),
+  stash: () => openStash(),
   taxi: (x, z) => taxiTo(x, z),
   deliver: (ti, label) => deliverCar(ti, label),
   ammoItems: () => gunShopItems(),

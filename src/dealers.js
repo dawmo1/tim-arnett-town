@@ -95,7 +95,7 @@ export function useDealer(me) {
   if (!s) return false;
   const w = s.w;
   say(w, pick(HELLO), 2.4);
-  const items = () => DRUGS.map((D, i) => ({ label: `${D.name} (you have ${inv[i]})`, sub: D.sub, price: D.price, ok: () => inv[i] < MAX_CARRY, buy: () => { inv[i]++; ctx.dirty(); if (Math.random() < 0.3) say(w, pick(BYE), 2); } }));
+  const items = () => DRUGS.map((D, i) => ({ label: `${D.name} (you have ${inv[i]})`, sub: D.sub, price: D.price, ok: () => inv[i] < MAX_CARRY, buy: () => { inv[i]++; ctx.dirty(); ctx.feed(`${D.name} is in your stash: take it with K, or the Stash app on your phone`); if (Math.random() < 0.3) say(w, pick(BYE), 2); } }));
   ctx.openShop(s.name || 'Dealer', items(), items);
   return true;
 }
