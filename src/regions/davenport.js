@@ -7,6 +7,23 @@ export default {
   id: 'davenport',
   name: 'Davenport',
   bounds: [-9200, -11100, 7250, 1200],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [-4299.3, -4139, -0.39], // IH Mississippi Valley Credit Union
+    [-3302.8, -1622, 0.01], // Blue Grass Savings Bank
+    [-2829.6, -2489, 2.37], // Wells Fargo
+    [-163.9, -4182.1, 2.13], // U.S. Bank
+    [746.1, -5646.2, 0.01], // Wells Fargo
+    [778.9, -4133.8, 1.47], // GreenState Credit Union
+    [2585.2, -758.1, 1.58], // SENB Bank
+    [2931.2, -5669.1, 0.01], // Dutrac Community Credit Union
+    [4321.9, -5686.2, -0.04], // Fortress Bank
+    [6127.5, -2943.1, 2.41], // Bettendorf Bank and Trust
+    [6178.6, -262, 1.57], // Ascentra Credit Union
+    [6477.4, 1090.1, -2.99], // IH Mississippi Valley Credit Union
+    [6496.5, -5610.1, 0.04], // Ascentra
+    [6955.7, -2816.3, 2.35], // DuTrac Community Credit Union
+  ],
   names: [
     // hospitals (OSM hospital sites; the buildings are unnamed)
     { match: 884416903, name: 'MercyOne Genesis West Medical Center' }, // 1401 W Central Park Ave

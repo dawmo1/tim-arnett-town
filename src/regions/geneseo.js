@@ -8,6 +8,15 @@ export default {
   id: 'geneseo',
   name: 'Geneseo',
   bounds: [33350, 4650, 37750, 10850],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [34749.3, 8371.6, 3.13], // Union Federal Savings & Loan
+    [35053.8, 7755.9, -1.58], // Wells Fargo
+    [35130.7, 7780.1, -0.02], // Central Bank Illinois
+    [35386, 9242.4, -0.35], // Blackhawk Bank & Trust
+    [35630.8, 9278.1, 1.57], // Central Bank Illinois
+    [36128.8, 9585.9, -1.6], // Farmers National Bank
+  ],
   names: [
     { match: 707598411, name: 'Central Theatre' }, // 111 N State: renamed from the (New) Geneseo Theatre (1924)
   ],

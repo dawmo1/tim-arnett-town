@@ -8,10 +8,11 @@ import * as W from './world.js';
 import { eco, spend } from './economy.js';
 import { wanted } from './wanted.js';
 import { drunk } from './drunk.js';
-import { TYPES } from './vehicles.js';
 import { clockText } from './daynight.js';
 import { dispatch } from './emergency.js';
 import { fmtDist } from './util.js';
+import * as web from './web/browser.js';
+import { event as marketEvent } from './market.js';
 
 let ctx, root, scr, head, body;
 let open = false;
@@ -140,7 +141,7 @@ const REACT = {
 };
 
 // ---------- news log (the Tattler's front page) ----------
-const news = [];
+export const news = [];
 const HEAD = {
   kill: ['Body Found in {a}; Police "Pretty Sure" It Was Murder', 'Deadly Attack in {a} Ruins Everyone\'s Tuesday', '{a} Neighbors Report Killing, Also Loud Music'],
   gunfire: ['Shots Fired in {a}. Again.', 'Gunfire Startles {a}; Local Dog Unimpressed', 'Residents of {a} Now Recognize Gun Models By Sound'],
@@ -158,13 +159,14 @@ const HEAD = {
   drunk: ['Man Seen Arguing With Mailbox in {a}', 'Drunk Local in {a} Proposes to Parking Meter'],
   wanted: ['Police Chase Tears Through {a}; Footage Goes Viral', 'Wanted Suspect Last Seen in {a}, Described As "Fast"'],
 };
-const FILLER = ['Mississippi River Reported "Still Wet"', 'Mayor Arnett Cuts Ribbon; Ribbon Files Complaint', 'Bix 7 Runners Still Unsure Why They Do It', 'Local Man Finds Parking Spot Downtown, Weeps', 'Quad Cities Agree on Nothing, Again', 'Corn Prices Up; Corn Unavailable for Comment', 'Skybridge Lights Change Color; Residents Change Opinions', 'River Bandits Mascot Denies Being an Actual Bandit'];
+export const FILLER = ['Mississippi River Reported "Still Wet"', 'Mayor Arnett Cuts Ribbon; Ribbon Files Complaint', 'Bix 7 Runners Still Unsure Why They Do It', 'Local Man Finds Parking Spot Downtown, Weeps', 'Quad Cities Agree on Nothing, Again', 'Corn Prices Up; Corn Unavailable for Comment', 'Skybridge Lights Change Color; Residents Change Opinions', 'River Bandits Mascot Denies Being an Actual Bandit'];
 // main.js report() and update() below call this for crimes, robberies, deaths, crashes...
 export function log(type, x, z) {
   const area = (x !== undefined && W.areaAt(x, z)[0]) || 'Davenport', last = news[0], now = performance.now();
   if (last && last.type === type && last.area === area && now - last.at < 30000) { last.n++; last.at = now; return; }
   news.unshift({ type, area, n: 1, at: now, time: clockText() });
   news.length = Math.min(news.length, 20);
+  marketEvent(type); // the BargeX stock market reacts to what you do (src/market.js)
   const rk = type === 'hitcop' || type === 'killcop' ? 'cop' : type;
   if (REACT[rk]) react(rk);
 }
@@ -231,7 +233,9 @@ async function arnettAuto(i) {
   const g = await garage();
   if (g && g.deliver) {
     const cars = g.cars(), c = cars[i ?? cars.findIndex((x) => x.selected)];
-    if (!c) return 'No personal vehicle yet. Buy one online or save one at Arnett Auto';
+    if (!c) return 'No personal vehicle yet. Buy one online or get a tracker fitted at Arnett Auto';
+    if (c.dead) return `Your ${c.name} was destroyed. File a claim at mostlymutual.com first`;
+    if (c.kind !== 'road') { thenClose(() => g.deliver(c.i)); return c.kind === 'air' ? `Your ${c.name} is being fuelled up at Quad City International. Follow the GPS.` : `Your ${c.name} is tied up at the marina. Follow the GPS.`; }
     if (g.blips().length && c.selected) return `Your ${c.name} is already out. It's on your map`;
     if (ctx.player().inHall) return "We'll bring it round to the street. Step outside and call back."; // (deep in a mall or terminal; from a shop or the casino it comes to the street by the door)
     thenClose(() => g.deliver(c.i)); return `Arnett Auto. Your ${c.name} is on the way, follow the GPS.`;
@@ -242,7 +246,7 @@ async function arnettAuto(i) {
 async function garageMenu() {
   const g = await garage();
   if (!g || g.cars().length < 2) { dial('Arnett Auto', arnettAuto); return; }
-  push(() => ({ title: 'Arnett Auto', color: colorOf('Arnett Auto'), rows: g.cars().map((c) => ({ label: c.name, sub: c.selected ? 'Your last ride' : 'In the garage', act: () => dial('Arnett Auto', () => arnettAuto(c.i)) })) }));
+  push(() => ({ title: 'Arnett Auto', color: colorOf('Arnett Auto'), rows: g.cars().map((c) => ({ label: c.name, sub: c.dead ? 'Destroyed: claim it on Mostly Mutual' : c.selected ? 'Your last ride' : 'In the garage', act: () => dial('Arnett Auto', () => arnettAuto(c.i)) })) }));
 }
 // your Dynasty Ate agent: your places (a GPS waypoint to each), or the pitch when you don't have one
 async function agentMenu() {
@@ -316,75 +320,20 @@ function openThread(from) {
 }
 
 // ---------- internet ----------
-const SITES = [
-  { name: 'Quad City Tattler', url: 'quadcitytattler.com', color: '#7a1f1f', fn: tattler },
-  { name: "Tim's Discount Wheels", url: 'timsdiscountwheels.com', color: '#d6a82f', fn: dealer },
-  { name: 'Arnett Arms', url: 'arnettarms.com', color: '#a3261f', fn: arms },
-  { name: 'Is The Bridge Open?', url: 'isthebridgeopen.com', color: '#2b6f8f', fn: bridge },
-  { name: "Uncle Dale's Truth Zone", url: 'daletruth.net', color: '#4b6b2b', fn: dale },
-  { name: 'Arnett 2028', url: 'arnett2028.gov', color: '#2f7de1', fn: campaign },
+// The Internet app opens the full-screen browser (src/web/browser.js; its sites are src/web/sites/*.js). LEGACY: any old
+// phone-row sites still to show as browser tiles (none now).
+const LEGACY = [
 ];
-function internet() { return { title: 'Internet', color: '#5a5a5a', rows: SITES.map((s) => ({ label: s.name, sub: s.url, act: () => push(s.fn) })) }; }
-function tattler() {
-  const rows = news.slice(0, 12).map((e) => ({ label: pick2(HEAD[e.type] || HEAD.assault, e).replace('{a}', e.area) + (e.n > 1 ? ` (x${e.n})` : ''), sub: `${e.area} · ${e.time}`, wrap: true }));
-  for (const f of FILLER.slice(0, Math.max(2, 6 - rows.length))) rows.push({ label: f, sub: 'In other news', wrap: true });
-  return { title: 'Quad City Tattler', color: '#7a1f1f', rows };
-}
-// same headline each time you open the page for the same entry
+function internet() { web.openWeb('home', null, 'phone'); }
+// a Tattler headline for a news entry (the same one each time for the same entry)
+export const headline = (e) => pick2(HEAD[e.type] || HEAD.assault, e).replace('{a}', e.area);
 function pick2(a, e) { return a[(e.time.charCodeAt(4) + e.area.length) % a.length]; }
-const CARS = TYPES.map((T, ti) => ({ T, ti })).filter(({ T }) => !T.police && !T.boat && !T.heli && !T.plane && !T.mil);
-const priceOf = (T) => Math.round((T.max * 30 + T.acc * 40 + T.hp * 4) / 50) * 50;
-function dealer() {
-  return { title: "Tim's Discount Wheels", color: '#d6a82f', rows: CARS.map(({ T, ti }) => {
-    const price = priceOf(T);
-    return { label: T.name, sub: eco.cash < price ? 'Not enough cash' : 'Delivered today. No refunds. No questions.', right: '$' + price.toLocaleString('en-US'), dim: eco.cash < price, act: () => buyCar(ti, T.name, price) };
-  }) };
-}
-// Bought cars are yours to keep: saved in the garage (the profile's gar) and dropped off on the nearest street right
-// away (or when you're back outside). Call Arnett Auto to bring any of them round again.
-const PAINT = [0xc62828, 0x1565c0, 0x111214, 0xf2f2f0, 0xe0a526, 0x2e7d32, 0x6a1b9a, 0x9ea3a8];
-let buying = false;
-async function buyCar(ti, name, price) {
-  if (buying) return;
-  if (eco.cash < price) { note('Not enough cash'); return; }
-  buying = true;
-  try {
-    const g = await garage();
-    if (g && g.cars && g.cars().length >= 12) { note('Your garage is full (12 cars)'); return; }
-    if (!spend(price)) { note('Not enough cash'); return; }
-    fx.soundCash();
-    const slot = g && g.addCar ? g.addCar(ti, PAINT[Math.floor(Math.random() * PAINT.length)]) : -1;
-    if (slot < 0) { ctx.deliver(ti, name); text("Tim's Discount Wheels", `Your ${name} has been dropped off nearby. Follow the GPS. Thanks for buying from Tim!`); render(); return; }
-    if (ctx.player().inHall) { text("Tim's Discount Wheels", `Your ${name} is in your garage. Call Arnett Auto when you're outside and they'll bring it round. Thanks for buying from Tim!`); render(); return; }
-    note(`Sold! Your ${name} is on its way`);
-    thenClose(() => g.deliver(slot), 900);
-    text("Tim's Discount Wheels", `Your ${name} is parked nearby, follow the GPS. It's in your garage too: call Arnett Auto any time. Thanks for buying from Tim!`);
-  } finally { buying = false; }
-}
-function arms() {
-  return { title: 'Arnett Arms', color: '#a3261f', rows: ctx.ammoItems().map((it) => {
-    const no = eco.cash < it.price || (it.ok && !it.ok());
-    return { label: it.label, sub: it.sub, right: '$' + it.price, dim: no, act: () => { if (it.ok && !it.ok()) return note('You already have that'); if (!spend(it.price)) return note('Not enough cash'); it.buy(); fx.soundCash(); note('Shipped straight to your pockets'); render(); } };
-  }) };
-}
-function bridge() {
-  return { title: 'Is The Bridge Open?', color: '#2b6f8f', rows: [{ label: 'MAYBE.', big: true }, { label: pick(['Updated 4 minutes ago by a guy on the bridge.', 'Our reporter is on the bridge. Our reporter is also stuck on the bridge.', 'Barge sighted. Assume no.', "Tip: if you can see it, it's probably there."]), wrap: true }] };
-}
-function dale() {
-  return { title: "Dale's Truth Zone", color: '#4b6b2b', rows: ['The Skybridge Is A Radio Tower (For Birds)', 'Five Quad Cities: The Proof They Buried', 'Is Corn Listening? (Yes)', 'Barges Carrying More Barges: A Photo Essay', 'Why Has Nobody Seen The Mayor Blink?', 'Bettendorf: Real Town Or Hologram?'].map((t) => ({ label: t, sub: 'Visitors: 3 (two are Dale)', wrap: true })) };
-}
-function campaign() {
-  return { title: 'Arnett 2028', color: '#2f7de1', rows: [
-    { label: 'A River For Every Citizen', wrap: true }, { label: 'Free Parking (Somewhere)', wrap: true }, { label: 'Make Davenport Davenport Again', wrap: true },
-    { label: 'Donate $20', sub: 'Every donation gets a commemorative button.', right: '$20', act: () => { if (!spend(20)) return note('Not enough cash'); fx.soundCash(); text('Mayor Tim Arnett', 'Thank you for your donation! Your button is in the mail. The mail is also me.'); } },
-  ] };
-}
 
 // ---------- home ----------
 const APPS = [
   { name: 'Contacts', icon: '☎', fn: contacts },
   { name: 'Messages', icon: '✉', fn: messages },
-  { name: 'Internet', icon: '◎', fn: internet },
+  { name: 'Internet', icon: '◎', act: internet },
   { name: 'Taxi', icon: '🚕', act: () => dial('Quad City Cab', taxi) },
   { name: '911', icon: '✚', fn: nineOneOne },
   { name: 'Mechanic', icon: '🔧', act: () => dial('Mechanic', mechanic) },
@@ -432,6 +381,7 @@ const CSS = `
 
 export function initPhone(c) {
   ctx = c;
+  garage().then((g) => g?.setTexter?.(text)); // (Mostly Mutual texts you when a personal car is destroyed)
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
   root = document.createElement('div'); root.id = 'phone'; root.setAttribute('aria-label', 'Phone');
   root.innerHTML = '<div class="scr"><div class="bar"><i>▂▄▆█ DAV</i><i class="t"></i><i>▮▮▮▯</i></div><div class="hd"></div><div class="bd"></div><div class="note" hidden></div></div>';
@@ -440,7 +390,14 @@ export function initPhone(c) {
   const hud = document.getElementById('hud'), shop = document.getElementById('shop');
   if (shop && shop.parentNode === hud) hud.insertBefore(root, shop); else (hud || document.body).append(root); // under the pause menu
   root.addEventListener('mousedown', (e) => e.preventDefault()); // keep keyboard focus on the game
+  web.initBrowser(ctx, {
+    text,
+    legacy: () => LEGACY.map((l) => ({ ...l, open: () => { web.close(); if (!open) openPhone(); push(l.fn); } })),
+    closed: () => { if (open) render(); },
+  });
 }
+// the browser straight on a site (an ATM opens the bank: closing it goes back to the game, not the phone)
+export const openWeb = (id, arg, where = 'atm') => web.openWeb(id, arg, where);
 
 function push(fn, sel = 0) { stack.push({ fn, sel }); render(); }
 function back() {
@@ -529,10 +486,11 @@ export function key(e) {
   }
   return false;
 }
-export const isOpen = () => open;
+export const isOpen = () => open || web.isOpen(); // (the browser counts: no weapon wheel, shooting... while it's up)
 export const inCall = () => open && !!call; // (the player holds the phone to their ear: src/anim.js)
 // main.js pointerlockchange: true = the phone took this unlock, don't open the pause menu
 export function unlocked() {
+  if (web.isOpen()) return true; // the browser freed the mouse itself
   if (sameEsc()) return true;
   if (!open) return false;
   escAt = performance.now(); back(); return true;
@@ -546,10 +504,12 @@ export function update(dt) {
   if (textT <= 0) { textT = 120 + Math.random() * 180; const n = pick(NAMES); text(n, pick(CHARS[n].texts)); }
   if (open && (clockT -= dt) <= 0) { clockT = 1; root.querySelector('.t').textContent = clockText(); }
   if (open && (p.dead || busy)) close();
-  const now = { stars: wanted.stars, robbed: eco.robbed, dead: p.dead, drunk: drunk.lvl > 0.75, speed: p.inVeh ? p.speed : 0 };
+  if (web.isOpen()) { if (p.dead || busy) web.close(); else web.tick(); }
+  const now = { stars: wanted.stars, robbed: eco.robbed, copCars: eco.copCars, dead: p.dead, drunk: drunk.lvl > 0.75, speed: p.inVeh ? p.speed : 0 };
   if (last) {
     if (now.stars > 0 && last.stars === 0) log('wanted', p.x, p.z);
     if (now.robbed > last.robbed) log('robbery', p.x, p.z);
+    if (now.copCars > last.copCars) marketEvent('copcar'); // (Bluelight Fleet sells the replacements)
     if (now.dead && !last.dead) log('death', p.x, p.z);
     if (now.drunk && !last.drunk) log('drunk', p.x, p.z);
     if (last.speed - now.speed > 12 && p.inVeh) log('crash', p.x, p.z); // lost 12 m/s in one frame: hit something hard

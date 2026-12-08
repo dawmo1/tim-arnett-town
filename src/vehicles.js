@@ -294,7 +294,7 @@ export function makeVehicle(id, ti, color, home) {
 const LATE = Object.fromEntries(('vy pitch roll air frV fpV spV syV srV slip ag patrol braking signal gp gr grRate fr fp sy sr sp steerVis steerIn ' +
   'prevH touchedAt netRec remote wH wY crew sirenOn doorOpen doorAng doorCloseAt fire keep stolenOnce npcDriver jackHold mods flat ' +
   'brokenHead brokenTail netBrake netRev netPedal headFor modKey spotKey lastGh lastDy lastAir landed dock unlocked needsHotwire hotwireT ' +
-  'handsUp ko alarmUntil rough upset thr boosting pending npcOutT crankA lastStep').split(' ').map((k) => [k, undefined]));
+  'handsUp ko alarmUntil rough upset thr boosting pending npcOutT crankA lastStep personal modSpent').split(' ').map((k) => [k, undefined]));
 
 // ---------- damage you can see ----------
 const crackTex = (() => {
@@ -646,8 +646,8 @@ function stepTank(v, inp, dt) {
 // v.mods from Arnett Auto (carmods.js): upgrade levels above stock, 0 = stock. Old boolean upgrades already live in T.
 const lvl = (v, k) => { const x = v.mods && v.mods[k]; return typeof x === 'number' ? x : 0; };
 export function tuneOf(v) {
-  const e = lvl(v, 'engine'), s = lvl(v, 'suspension');
-  return { acc: 1 + 0.1 * e, max: 1 + 0.05 * e, brake: 1 + 0.2 * lvl(v, 'brakes'), grip: 1 + 0.06 * s, stiff: 1 + 0.25 * s, turbo: !!(v.mods && v.mods.turbo), armor: 1 - 0.1 * lvl(v, 'armor') };
+  const e = lvl(v, 'engine'), s = lvl(v, 'suspension'), tr = lvl(v, 'trans'); // transmission: quicker shifts, a little more pull
+  return { acc: 1 + 0.1 * e + 0.05 * tr, max: 1 + 0.05 * e + 0.01 * tr, brake: 1 + 0.2 * lvl(v, 'brakes'), grip: 1 + 0.06 * s + (lvl(v, 'spoiler') ? 0.04 : 0), stiff: 1 + 0.25 * s, turbo: !!(v.mods && v.mods.turbo), armor: 1 - 0.1 * lvl(v, 'armor') };
 }
 // per-type character: loose = rear grip left under power in a slide, grip = cornering grip, roll = body lean
 function feel(T) {

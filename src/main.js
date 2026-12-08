@@ -42,7 +42,7 @@ import * as mil from './military.js';
 import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear } from './breakables.js';
 import * as fx from './fx.js';
 import * as ui from './ui.js';
-import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
+import { net, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -50,11 +50,14 @@ import { initCompass, setCompassOn, setCompassRate, compassMarkers, compassFrame
 import { heliRay, hit as heliHit, SHAPES as HELI, MUL as HELI_MUL, pilotChance } from './heli.js';
 import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops } from './wanted.js';
 import * as cj from './carjack.js';
-import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores } from './economy.js';
+import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData } from './economy.js';
+import { initAtms, atmNear } from './atm.js';
+import * as market from './market.js';
 import { updateRadio, nextStation, currentStation } from './radio.js';
 import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSteer, swayCamera, blackedOut } from './drunk.js';
 import * as garage from './garage.js';
 import * as property from './property.js';
+import { initThumbs } from './carthumbs.js';
 import * as ebikes from './ebike.js';
 import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import * as phone from './phone.js';
@@ -415,7 +418,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyT') { e.preventDefault(); openChat(); }
   if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); openWheel(); }
   if (e.code === 'KeyM') { document.exitPointerLock?.(); openPause('map'); }
-  if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!useStore()) toggleVehicle(); }
+  if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!useStore() && !useAtm()) toggleVehicle(); }
   if (e.code === 'Space' && me.sky) pullChute();
   if (e.code === 'KeyR') startReload();
   if (e.code === 'KeyN' && me.veh && me.veh.T.jet && !me.seat && !me.dead) mil.jetMissile(me.veh); // flying the jet: N fires a missile (not the radio)
@@ -498,7 +501,7 @@ function showTab(tab) {
   if (tab === 'players') ui.setPlayers(playerRows(), net.online);
 }
 function drawStats() {
-  const rows = [['Cash', '$' + eco.cash.toLocaleString('en-US')], ['Stores robbed', eco.robbed], ['Cars jacked', eco.jacked], ['Cop cars wrecked', eco.copCars],
+  const rows = [['Cash', '$' + eco.cash.toLocaleString('en-US')], ['Bank', '$' + eco.bank.toLocaleString('en-US')], ['Stores robbed', eco.robbed], ['Cars jacked', eco.jacked], ['Cop cars wrecked', eco.copCars],
     ['Goals complete', `${eco.done.size} / ${GOALS.length}`], ['Wanted level', '★'.repeat(wanted.stars) || 'None']];
   document.getElementById('statList').innerHTML = rows.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join('');
 }
@@ -943,6 +946,14 @@ const acct = initAccount({
   signedIn: (name) => { try { localStorage.setItem('tat-name', name); } catch { /* ignore */ } },
 });
 connecting.then(() => acct.show());
+// Play as a guest: open the Character panel on its Account part first (making one keeps a guest's progress)
+function needAccount() {
+  const i = mmItems.indexOf(charBtn);
+  if (i >= 0) mmSelect(i);
+  if (mmOpen !== 'character') { if (mmOpen) mmShow(null, true); mmShow('character'); }
+  acct.show('create', 'To play, make an account or sign in. Anything you have so far comes with you.');
+  document.querySelector('#mmPanel .acForm [name="user"]')?.focus({ preventScroll: true });
+}
 // ---- Updates: everything new, newest first (src/updates.js), with a NEW tag until you've looked
 const updEl = document.getElementById('mmUpdates'), updatesBtn = document.getElementById('updatesBtn');
 let seenUpd = ''; try { seenUpd = localStorage.getItem('tat-updates-seen') || ''; } catch { /* private mode */ }
@@ -991,7 +1002,9 @@ playBtn.addEventListener('click', async () => {
   fx.soundUi('confirm');
   playBtn.disabled = true; playBtn.textContent = 'Joining…';
   await connecting; // online, named, and your saved spot known
+  const guest = net.online && account().guest && await accountsOn(); // (Dain: everyone plays on an account, so progress saves)
   playBtn.disabled = false; playBtn.textContent = 'Play';
+  if (guest) { needAccount(); return; }
   if (ui.el.menu.hidden || creator.active) return;
   mmShow(null, true);
   ui.el.menu.classList.add('picking');
@@ -1078,7 +1091,7 @@ function initNameField() {
   });
 }
 // ---------- saved profile: cash, ammo, armor, health, stats, goals, look, garage and where you were ----------
-let profileReady = false, profT = 30, dirtyT = 0, lastCash = null;
+let profileReady = false, profT = 30, dirtyT = 0, lastCash = null, lastBank = null;
 const markDirty = () => { if (!dirtyT) dirtyT = 3; }; // debounced: a burst of purchases is one write
 function applyProfile(p) {
   if (!p) return;
@@ -1088,8 +1101,9 @@ function applyProfile(p) {
   if (Array.isArray(p.done)) eco.done = new Set(p.done.filter((g) => GOALS.some((x) => x.id === g)));
   if (Array.isArray(p.ammo)) WEAPONS.forEach((w, i) => { if (!w.melee && Number.isFinite(p.ammo[i * 2])) me.ammo[i] = { mag: clamp(p.ammo[i * 2] | 0, 0, w.mag || 99), res: clamp(p.ammo[i * 2 + 1] | 0, 0, 99999) }; });
   if (p.gar) garage.setData(p.gar);
+  setBankData(p.bank); market.setInvData(p.inv); // (Quad City Bank & Rust, BargeX shares: missing in older saves)
   if (p.prop) property.setData(p.prop); // (after the garage: owned places add car slots)
-  lastCash = eco.cash;
+  lastCash = eco.cash; lastBank = eco.bank;
 }
 function profileNow() {
   // on foot on the ground: that exact spot. In a car, swimming, up on a roof or in a shop: a sidewalk near it next time
@@ -1099,14 +1113,14 @@ function profileNow() {
     savedPos = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, h: Math.round(angDiff(0, v ? v.h : me.h) * 100) / 100, s: odd ? 1 : 0 };
   }
   const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? Math.min(99999, a.res | 0) : 0); }); // (the rules allow up to 100000)
-  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), prop: property.data(interior.room?.prop?.id), t: Date.now() };
+  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), t: Date.now() };
   if (savedPos) p.pos = savedPos;
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
 }
 function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile = profileNow(); saveProfile(profile); }
 initUpdater({ playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, save: () => saveNow() }); // new builds reload everyone (src/updater.js)
 function tickProfile(dt) {
-  if (eco.cash !== lastCash) { lastCash = eco.cash; markDirty(); }
+  if (eco.cash !== lastCash || eco.bank !== lastBank) { lastCash = eco.cash; lastBank = eco.bank; markDirty(); }
   if (dirtyT > 0 && (dirtyT -= dt) <= 0) saveNow();
   if ((profT -= dt) <= 0) saveNow();
 }
@@ -1228,9 +1242,9 @@ function applyVehicle(id, rec) {
     const key = rec.c + ',' + rec.m.join(',');
     if (key !== v.modKey) {
       v.modKey = key;
-      const [c2, f, rs, rc, tint, neon, su, plate] = rec.m, m = modsOf(v), num = (c) => (typeof c === 'number' && c >= 0 ? c : null);
-      m.paint = { c1: typeof rec.c === 'number' ? rec.c : v.color, c2: num(c2), f: f | 0 }; m.rims = { s: rs | 0, c: num(rc) };
-      m.tint = tint | 0; m.neon = num(neon); m.suspension = su | 0; m.plate = String(plate || '').slice(0, 8);
+      const [c2, f, rs, rc, tint, neon, su, plate, pearl, spoiler] = rec.m, m = modsOf(v), num = (c) => (typeof c === 'number' && c >= 0 ? c : null);
+      m.paint = { c1: typeof rec.c === 'number' ? rec.c : v.color, c2: num(c2), f: f | 0, p: num(pearl) }; m.rims = { s: rs | 0, c: num(rc) };
+      m.tint = tint | 0; m.neon = num(neon); m.suspension = su | 0; m.plate = String(plate || '').slice(0, 8); m.spoiler = spoiler | 0;
       applyMods(v);
     }
   }
@@ -1378,7 +1392,7 @@ function writeVehCells(v, force, n) {
 // the looks of an Arnett Auto car (paint finish + 2nd colour, rims, tint, neon, ride height, plate); performance stays local
 function modBits(m) {
   const pt = m.paint || {}, rm = m.rims || {}, n = (c) => (typeof c === 'number' ? c : -1);
-  return [n(pt.c2), pt.f | 0, rm.s | 0, n(rm.c), m.tint | 0, n(m.neon), m.suspension | 0, String(m.plate || '').slice(0, 8)];
+  return [n(pt.c2), pt.f | 0, rm.s | 0, n(rm.c), m.tint | 0, n(m.neon), m.suspension | 0, String(m.plate || '').slice(0, 8), n(pt.p), m.spoiler | 0];
 }
 // someone near you: send at full rate; nobody near: just enough for map blips. With the cells (netsync.js) "near" is
 // anyone in the 3x3 cells around you (they listen to yours), or anyone in your police group (its host listens to you).
@@ -1549,6 +1563,7 @@ function planeCrash(v, imp) {
   const hard = imp > (v.T.jet ? 16 : 14), dead = v.hp <= 0 && (v.landed > 0 || imp > 2 || v.sinkT > 0);
   if (!hard && !dead) return false;
   explodeVehicle(v, 2);
+  if (v === me.veh && !me.seat) market.event('plane'); // QuadJet Airways takes the hit (src/market.js)
   return true;
 }
 // A tank shell or a missile went straight into a vehicle or a police unit (on top of the blast): cars go up at once.
@@ -3311,7 +3326,7 @@ function updateRobbery(dt) {
     st.progress = 0; st.cooldown = casino ? 900 : 300; st.alarm = false; R.held = false;
     addCash(take, `robbed ${st.name}`);
     R.clerkAct = { at: performance.now(), seq: [['give', 0.7]] }; anim.play('take', 0.6, { lock: false, prop: 'moneybag' }); // the bag comes over the counter
-    if (casino) goalDone('casino'); else { eco.robbed++; checkCountGoals(); }
+    if (casino) { goalDone('casino'); market.event('casino'); } else { eco.robbed++; checkCountGoals(); }
     ui.announce(casino ? 'CASINO ROBBED' : 'STORE ROBBED', `${st.name} · +$${take}`, '#8fe38a');
     fx.soundCash();
   }
@@ -3355,6 +3370,15 @@ function passOut() {
     ui.flashPrompt('You wake up with a headache');
   }, 2500);
 }
+// E at an ATM (src/atm.js): turn to the machine, the bank comes up on its screen (closing it goes straight back to the game)
+function useAtm() {
+  if (me.dead || me.veh || me.swim || me.enter || interior.room) return false;
+  const a = atmNear(me.x, me.z);
+  if (!a) return false;
+  me.h = a.h + Math.PI; fx.soundUi('click');
+  phone.openWeb('bank', 'atm', 'atm');
+  return true;
+}
 function useStore() {
   if (me.dead || me.enter) return false;
   if (me.sitAt) { standUp_(); return true; }
@@ -3377,10 +3401,10 @@ function useStore() {
   const st = storeAt(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh ? 7 : 3.2);
   if (!st) return false;
   // in a car on the ring: the first E opens the mod shop; once you've been in, E gets you out until you drive off the ring
-  if (st.kind === 'body' && me.veh && !me.seat && !me.veh.T.boat && !me.veh.T.heli && !(me.veh.modAt && Math.hypot(me.veh.x - me.veh.modAt.x, me.veh.z - me.veh.modAt.z) < 9)) { me.veh.modAt = { x: me.veh.x, z: me.veh.z }; bodyShop(me.veh); return true; }
+  if (st.kind === 'body' && me.veh && !me.seat && !me.veh.T.boat && !me.veh.T.heli && !me.veh.T.plane && !me.veh.T.mil && !(me.veh.modAt && Math.hypot(me.veh.x - me.veh.modAt.x, me.veh.z - me.veh.modAt.z) < 9)) { me.veh.modAt = { x: me.veh.x, z: me.veh.z }; bodyShop(me.veh); return true; }
   if (me.veh) return false;
   if (st.kind === 'body' && !nearestVehicle(1.3)) { // on foot at Arnett Auto (no car to get into right there): pick up a car from your garage
-    const mine = () => garage.cars().map((c) => ({ label: c.name, sub: c.selected ? 'Your last ride · brought round to the street' : 'Brought round to the street', price: 0, buy: () => { closeShop(); garage.deliver(c.i); } }));
+    const mine = () => garage.cars().filter((c) => !c.dead).map((c) => ({ label: c.name, sub: c.kind === 'air' ? 'Waiting at Quad City International' : c.kind === 'boat' ? 'Tied up at the marina' : c.selected ? 'Your last ride · brought round to the street' : 'Brought round to the street', price: 0, buy: () => { closeShop(); garage.deliver(c.i); } }));
     if (!garage.cars().length) { ui.flashPrompt('Arnett Auto: your garage is empty'); return true; }
     openShop('Arnett Auto: your garage', mine());
     return true;
@@ -3448,15 +3472,14 @@ function storeCar(p) {
   if (!property.storable(v)) { ui.flashPrompt(v.T.police || v.T.siren ? "The garage won't take that" : "That won't fit in a garage"); return; }
   if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
   if (Math.hypot(v.vx || 0, v.vz || 0) > 4) { ui.flashPrompt('Slow down'); return; }
-  const kept = garage.carsIn(p.id); // (a car of yours that's out still has its bay here)
+  const kept = garage.cars().filter((c) => c.where === p.id && !c.dead); // (a car of yours that's out still has its bay here)
   if (!kept.some((c) => c.i === v.personal) && kept.length >= p.slots) { ui.flashPrompt(`This garage is full (${p.slots} cars)`); return; }
   fadeEl.style.opacity = '1';
   setTimeout(() => {
     if (me.veh !== v) { fadeEl.style.opacity = '0'; return; }
     const slot = garage.storeCar(v, p.id);
     if (slot < 0) { fadeEl.style.opacity = '0'; ui.flashPrompt('You own as many cars as you can keep'); return; }
-    ejectMe(); removeVehicle(v.id); resetVehicle(v);
-    enterHome(p, slot, true); fadeEl.style.opacity = '0';
+    enterHome(p, slot, true); // (garage.storeCar took the car off the street) fadeEl.style.opacity = '0';
     ui.flashPrompt(`${v.T.name} stored in your garage`);
   }, 350);
 }
@@ -3464,12 +3487,12 @@ function storeCar(p) {
 function driveOut(p, slot) {
   fadeEl.style.opacity = '1';
   setTimeout(() => {
-    const at = property.outSpot(p), c = garage.carsIn(p.id).find((q) => q.i === slot);
-    if (!c) { fadeEl.style.opacity = '0'; return; }
+    const at = property.outSpot(p);
+    if (!garage.carsAt(p.id).some((q) => q.i === slot)) { fadeEl.style.opacity = '0'; return; }
     interior.leave(); me.outside = null;
-    const v = makeVehicle(newId('g'), c.ti, c.color, at);
-    v.h = at.h; v.y = W.groundHeight(at.x, at.z); scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v);
-    garage.takeOut(slot, v); padSkip = p.id;
+    const v = garage.spawnAt(slot, { x: at.x, z: at.z, h: at.h, y: W.groundHeight(at.x, at.z) });
+    if (!v) { fadeEl.style.opacity = '0'; return; }
+    v.h = at.h; padSkip = p.id;
     me.x = v.x; me.z = v.z; me.y = v.y; me.vy = 0; camYaw = v.h;
     me.enter = { v, phase: 'walk', t: 0, seat: 0 }; v.unlocked = true; finishEnter(v);
     fadeEl.style.opacity = '0';
@@ -3506,7 +3529,13 @@ function gunShopItems(basic = false) {
 function bodyShop(v) { shopOpen = true; paused = true; keys.clear(); mouseDown = false; document.exitPointerLock?.(); garage.openModShop(v); }
 // fixed in place (same mesh: plate, rims, neon stay); repair() straightens panels, refits lost parts, glass and lamps, applyMods puts the tint back
 function repairCar(v) { v.hp = v.T.hp; v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.flat = false; repair(v); applyMods(v); writeVeh(v, true); }
-garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty() });
+garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty(),
+  // a bought plane at the airport, a boat at a marina, a car in a property garage: an exact spot
+  spawnAt: (ti, c, sp) => { const v = makeVehicle(newId('d'), ti, c, sp); if (sp.y !== undefined) v.y = sp.y; v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); writeVeh(v, true); return v; },
+  scrap: (v) => { if (me.veh === v) ejectMe(); if (v.id[0] === 'k') takenSpots.add(v.id); removeVehicle(v.id); resetVehicle(v); }, // sold or put away: gone from the street
+  waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
+  player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }) });
+initThumbs(renderer, scene);
 ebikes.initEbikes({ scene, vehicles: () => vehicles, add: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }, remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, make: makeVehicle, newId, myVeh: () => (me.seat ? null : me.veh), writeVeh });
 // ---- clothing store: Tim's Threads (outfits, a barber, tattoos and masks)
 const COLS = [['White', 0], ['Black', 1], ['Grey', 2], ['Navy', 4], ['Blue', 5], ['Red', 7], ['Maroon', 8], ['Green', 9], ['Olive', 10], ['Khaki', 11], ['Brown', 12], ['Gold', 14], ['Orange', 15], ['Pink', 16], ['Purple', 17], ['Teal', 18]];
@@ -3879,6 +3908,8 @@ initEmergency(scene, {
   extinguish: (v) => { v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.hp = Math.max(v.hp, -v.T.hp * 0.3); writeVeh(v, true); },
 });
 interior.initInteriors(scene);
+initAtms(scene);
+market.setClock(() => net.now()); // BargeX prices: the same for everyone at the same (server) time
 property.initProperty(scene, {
   saved: () => markDirty(), feed: (t) => ui.addFeed(t), announce: (t, sub) => ui.announce(t, sub, '#8fe38a'), sound: (k) => (k === 'goal' ? fx.soundGoal() : fx.soundCash()),
   night: () => weather.night > 0.5, waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
@@ -3892,6 +3923,8 @@ phone.initPhone({
   deliver: (ti, label) => deliverCar(ti, label),
   ammoItems: () => gunShopItems(),
   heal: () => { me.hp = 100; },
+  name: () => me.name,
+  release: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, // the full-screen browser took over the keys
   busy: () => paused || shopOpen || !loader.hidden || !!document.querySelector('body > .mg'), // pause / shop / loading / minigame: phone goes away
 });
 initEvents({
@@ -3955,6 +3988,7 @@ function updateHud(dt, t) {
     uiT = 0.2;
     ui.setHealth(me.hp, me.regen);
     ui.setCash(eco.cash);
+    ui.setBank(eco.bank);
     ui.setArmor(me.armor);
     ui.setBreath((me.swim && swim.under() && !me.dead) || swim.breath() < 1 ? swim.breath() : null); // underwater: the breath meter takes the armor bar
     ui.setSpecial(me.veh ? me.veh.nitro ?? 1 : me.swim ? swim.stamina() : drunk.lvl); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot
@@ -3983,6 +4017,7 @@ function updateHud(dt, t) {
     for (const r of remotes.values()) if (!r.dead) blips.push({ x: r.x, z: r.z, color: '#40c4ff', size: 4.5 });
     for (const sb of storeList(false)) blips.push(sb);
     for (const e of eventBlips()) blips.push({ type: 'event', ...e });
+    garage.tick(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);
     blips.push(...garage.blips());
     blips.push(...property.blips());
     blips.push(...ebikes.blips(me.x, me.z, 400));

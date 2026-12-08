@@ -6,11 +6,16 @@
 //     url: 'www.dynastyate.com',     // shown in the address bar
 //     color: '#1d6b4a',              // theme colour for its tile and header
 //     icon: '🏠',                    // a short glyph for its home-page tile
+//     group: 'Property',             // optional: its home-page section (Money and Services, Property, Travel and Transport,
+//                                    //   Shopping, Media and News, Government and Politics, Other)
+//     side(api) { return el },       // optional: a small card for the home page's sidebar
 //     render(el, api) { ... },       // draw the page into el (a full-screen DOM element, already emptied); return
 //                                    // optional { dispose() }. Call api.rerender() after anything changes.
 //   })
-// api (built by browser.js): { close(), rerender(), go(id, arg), arg, note(text), text(from, msg), cash(), spend(n),
-//   addCash(n, why), ctx } where ctx is the phone's own context from main.js (player(), deliver(), garage...).
+// api (built by browser.js): { close(), rerender(), go(id, arg), back(), arg, note(text, bad), text(from, msg), cash(), bank(),
+//   spend(n, why) (the bank first, then cash; false if both together fall short), addCash(n, why), addBank(n, why),
+//   deposit(n), withdraw(n), eco, from ('phone' or 'atm'), ctx } where ctx is the phone's own context from main.js
+//   (player(), deliver(), garage...). Helpers any site may use: src/web/dom.js (h(), money(), lineChart()...).
 export const SITES = [];
 export function registerSite(s) {
   const i = SITES.findIndex((q) => q.id === s.id);

@@ -6,6 +6,10 @@ export default {
   id: 'port-byron',
   name: 'Port Byron',
   bounds: [13100, -12600, 26200, -2200],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [18929.9, -6146.1, 1.59], // TBK Bank
+  ],
   names: [
     // Port Byron, Main St downtown (odd numbers on the river side; split N/S at Cherry St)
     { match: { x: 20129, z: -9152, r: 12 }, name: 'Rams Riverhouse' }, // 102 S Main

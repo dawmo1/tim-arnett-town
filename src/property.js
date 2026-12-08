@@ -26,11 +26,15 @@ export const TIERS = {
 };
 export const SELL_SHARE = 0.5; // selling back pays half, like GTA
 const DEPTH = 400; // the rooms are built this far under the door, out of sight (the casino's trick)
-const MAX_SLOTS = 60; // extra garage slots from property, at most (garage.js HARD - 12)
+const MAX_SLOTS = 28; // extra garage slots from property, at most (garage.js keeps 40 cars in all: 12 + 28)
 
 // ctx (main.js): { saved(), feed(t), announce(t, sub), sound(k), night(), waypoint(x, z) }
 let scene = null, ctx = null;
-export function initProperty(s, c) { scene = s; ctx = c; }
+export function initProperty(s, c) {
+  scene = s; ctx = c;
+  // the car websites name the place a stored car is kept ('' until the listings load: they say "your garage")
+  garage.setPlaceNamer((id) => { const p = byId.get(id); const n = p ? fullName(p) : ''; return p && !n.includes(p.town) ? `${n}, ${p.town}` : n; });
+}
 
 // ---------- the catalogue and what you own ----------
 export const list = []; // every listing, by town then price
@@ -398,7 +402,7 @@ function build(p, x, y, z) {
   }
   // the cars kept here, parked in the bays (just their looks: walk up and E drives one out)
   const parked = [];
-  const mine = p.slots ? garage.carsIn(p.id).filter((c) => !c.out) : [];
+  const mine = p.slots ? garage.carsAt(p.id) : [];
   mine.slice(0, cars.length).forEach((c, k) => {
     if (!TYPES[c.ti]) return;
     const b = cars[k], v = makeVehicle(`show_${p.id}_${k}`, c.ti, c.color, { x: b.x, z: b.z, h: b.h });

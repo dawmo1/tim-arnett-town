@@ -5,6 +5,13 @@ export default {
   id: 'east-moline',
   name: 'East Moline',
   bounds: [9550, -2950, 25150, 4950],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [11576, 286.3, 2.55], // Vibrant Credit Union
+    [12239.3, 3689.6, -0.14], // Blackhawk Bank & Trust
+    [13177.1, 4020.8, -0.48], // IH Mississippi Valley Credit Union
+    [14270.3, 3011.1, 3.14], // TBK Bank
+  ],
   // OSM ids where the building has one; downtown 15th Ave storefronts are Microsoft footprints (matched by position,
   // from the street address: odd numbers on the north side, 100 numbers per block from 6th St).
   names: [

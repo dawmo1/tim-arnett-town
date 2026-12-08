@@ -1,83 +1,199 @@
 // Arnett Auto mod shop (Los Santos Customs style: drive in, the camera circles the car, browse with live
-// preview, buy with Enter) and the personal garage (saved cars in localStorage, delivered by the mechanic).
+// preview, buy with Enter) and the personal garage: the cars you own (saved in the profile's gar), delivered by
+// Arnett Auto, sold back, insured (Mostly Mutual) and stored in property garages (property agent: where / storeCar).
 import { TYPES, V } from './vehicles.js';
-import { applyMods, modsOf, newMods, horn, FINISHES, RIMS, TINTS, HORNS, PALETTE, NEONS } from './carmods.js';
-import { eco, spend } from './economy.js';
+import { applyMods, modsOf, newMods, horn, FINISHES, RIMS, TINTS, HORNS, PALETTE, NEONS, SPOILERS, spoilerOk } from './carmods.js';
+import { eco, spend, addCash } from './economy.js';
+import { priceOf, deliveryOf, sellValue, streetValue, trackerPrice, claimFee, STREET_COOLDOWN } from './carshop.js';
+import { hangarSpot } from './planes.js';
+import * as W from './world.js';
 import * as fx from './fx.js';
 import * as ui from './ui.js';
 
-// main.js fills this: { spawn(ti, color, label) -> v, remove(v), vehicles(), myVeh(), repair(v), writeVeh(v), close(), saved() }
+// main.js fills this: { spawn(ti, color, label) -> v, spawnAt(ti, color, spot, label) -> v, remove(v), scrap(v), vehicles(), myVeh(),
+//   player(), repair(v), writeVeh(v), waypoint(x, z), close(), saved() }
 let ctx = null;
 export function initGarage(c) { ctx = c; }
+let texter = null; // phone.text (phone.js sets it, so this module doesn't import the phone)
+export function setTexter(f) { texter = f; }
+const textMe = (from, msg) => (texter ? texter(from, msg) : ui.addFeed(msg));
 
 // ---------- personal garage ----------
-// MAX: the cars you can own with no property; owned garages and homes add their slots (setExtraSlots, property.js), up to HARD
-const KEY = 'tat-garage', MAX = 12, HARD = 72;
-let extra = 0;
-export const cap = () => MAX + extra;
-export function setExtraSlots(n) { extra = Math.max(0, Math.min(HARD - MAX, n | 0)); }
-let store = { cars: [], sel: 0 };
+// store.cars[i] = { ti, color, name, mods, where?, dead?, ms? }: where = the property garage it lives in (none = Arnett Auto's
+// lot), dead = destroyed (Mostly Mutual replaces it for a fee), ms = dollars spent on its mods (half comes back when sold).
+// store.sa = when you last sold Arnett Auto a street car. Room: 12 cars, plus whatever property garages add (up to 40).
+const KEY = 'tat-garage', BASE = 12, MAX = 40;
+let store = { cars: [], sel: 0 }, extra = 0;
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && Array.isArray(s.cars)) store = s; } catch { /* private mode */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ } ctx?.saved?.(); };
-// the saved profile carries the garage too (main.js); the server drops nulls, modsOf() fills them back in
-export const data = () => clone(store);
-export function setData(s) { if (s && Array.isArray(s.cars)) { store = { cars: s.cars.slice(0, HARD), sel: Math.max(0, Math.min(s.cars.length - 1, s.sel | 0)) }; try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ } } }
+export const cap = () => Math.min(MAX, BASE + extra);
+// property garages add room (agent B calls this with the total slots of the garages you own)
+export function setExtraSlots(n) { extra = Math.max(0, Math.min(MAX - BASE, n | 0)); }
+export const full = () => store.cars.length >= cap();
+// the saved profile carries the garage too (main.js); the server drops nulls, modsOf() fills them back in.
+// New fields only go in when they're used, so a garage without them still passes the older database rules.
+export function data() {
+  const d = clone(store);
+  for (const c of d.cars) {
+    const m = c.mods || {};
+    if (!m.trans) delete m.trans;
+    if (!m.spoiler) delete m.spoiler;
+    if (m.paint && (m.paint.p === null || m.paint.p === undefined)) delete m.paint.p;
+    if (!c.dead) delete c.dead;
+    if (!c.ms) delete c.ms;
+    if (!c.where) delete c.where;
+  }
+  if (!d.sa) delete d.sa;
+  return d;
+}
+export function setData(s) {
+  if (!s || !Array.isArray(s.cars)) return;
+  const cars = s.cars.filter((c) => c && TYPES[c.ti]).slice(0, MAX);
+  store = { cars, sel: Math.max(0, Math.min(cars.length - 1, s.sel | 0)) };
+  if (Number.isFinite(s.sa)) store.sa = s.sa;
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ }
+}
 const clone = (o) => JSON.parse(JSON.stringify(o));
 let live = null; // the delivered (or saved-in-the-shop) personal car out in the world
+let pending = null; // an aircraft or boat waiting at the airport / a marina: { i, x, z, h, kind } (put there once you're close)
 const alive = (v) => v && !v.exploded && ctx.vehicles().includes(v);
+export const isOut = (i) => alive(live) && live.personal === i;
 
-export const cars = () => store.cars.map((c, i) => ({ i, name: c.name, ti: c.ti, color: c.color, selected: i === store.sel }));
-// add a car to the garage (phone dealership): TYPES index, 'Sports car' or 'SPORTS'. Returns its slot, or -1 when full.
-export function addCar(type, color = 0xc62828) {
+// where a car is, for the phone and the websites
+let placeName = (id) => id; // property agent: setPlaceNamer((id) => 'Apartment 4, 320 W Kimberly Rd')
+export function setPlaceNamer(f) { placeName = f; }
+function whereText(c, i) {
+  if (c.dead) return 'Destroyed · claim it on Mostly Mutual';
+  if (isOut(i)) return live === ctx?.myVeh?.() ? "Out · you're driving it" : 'Out on the street · on your map';
+  if (pending && pending.i === i) return pending.kind === 'air' ? 'Waiting at Quad City International' : 'Waiting at the marina';
+  if (c.where) return `Stored · ${placeName(c.where) || 'your garage'}`;
+  const k = deliveryOf(c.ti);
+  return k === 'air' ? 'Hangar · Quad City International' : k === 'boat' ? 'Marina · ready to launch' : 'Arnett Auto lot · call for delivery';
+}
+export const cars = () => store.cars.map((c, i) => ({ i, name: c.name, ti: c.ti, color: c.color, selected: i === store.sel, where: c.where || '', dead: !!c.dead, out: isOut(i), driving: isOut(i) && live === ctx?.myVeh?.(), place: whereText(c, i), value: sellValue(c), fee: claimFee(c.ti), kind: deliveryOf(c.ti), mods: c.mods }));
+// add a vehicle to the garage (dealership websites): TYPES index, 'Sports car' or 'SPORTS'. Returns its slot, or -1 when full.
+export function addCar(type, color = 0xc62828, opt = {}) {
   const ti = typeof type === 'number' ? type : V[String(type).toUpperCase()] ?? TYPES.findIndex((t) => t.name.toLowerCase() === String(type).toLowerCase());
-  if (!TYPES[ti] || store.cars.length >= cap()) return -1;
-  store.sel = store.cars.push({ ti, color, name: TYPES[ti].name, mods: newMods({ color }) }) - 1;
+  if (!TYPES[ti] || full()) return -1;
+  const rec = { ti, color, name: TYPES[ti].name, mods: newMods({ color }) };
+  if (opt.where) rec.where = String(opt.where).slice(0, 24);
+  store.sel = store.cars.push(rec) - 1;
   save();
   return store.sel;
 }
-// bring a saved car to the nearest road (one out at a time). Returns the vehicle.
+// bring a saved vehicle round (one out at a time): road vehicles to the nearest street, aircraft to the airport apron,
+// boats to the nearest marina. Returns the vehicle, 'waiting' for an aircraft / boat, or null.
 export function deliver(i = store.sel) {
-  const c = store.cars[i]; if (!c || !ctx) { ui.addFeed('No personal vehicle yet: save one at Arnett Auto'); return null; }
+  const c = store.cars[i]; if (!c || !ctx) { ui.addFeed('No personal vehicle yet: buy one online or get a tracker at Arnett Auto'); return null; }
+  if (c.dead) { ui.addFeed(`Your ${c.name} was destroyed: claim it on Mostly Mutual first`); return null; }
   store.sel = i; save();
   if (alive(live) && live.personal === i && live === ctx.myVeh()) return live;
-  if (alive(live) && live !== ctx.myVeh() && !live.driver) ctx.remove(live);
-  const v = ctx.spawn(c.ti, c.color, `personal ${c.name}`);
-  v.mods = clone(c.mods); v.personal = i; v.keep = true;
+  if (alive(live) && live !== ctx.myVeh() && !live.driver) { ctx.remove(live); live = null; }
+  const kind = deliveryOf(c.ti);
+  if (kind !== 'road') {
+    const sp = kind === 'air' ? hangarSpot(0) : dockSpot();
+    if (!sp) { ui.addFeed('Nowhere to drop it off yet'); return null; }
+    pending = { i, kind, ...sp };
+    ctx.waypoint(sp.x, sp.z);
+    ui.addFeed(kind === 'air' ? `Your ${c.name} is waiting at Quad City International (follow the GPS)` : `Your ${c.name} is tied up at the marina (follow the GPS)`);
+    return 'waiting';
+  }
+  pending = null;
+  return setup(ctx.spawn(c.ti, c.color, `personal ${c.name}`), i);
+}
+function setup(v, i) {
+  const c = store.cars[i];
+  v.mods = clone(c.mods); v.personal = i; v.keep = true; v.stolenOnce = true;
   applyMods(v); ctx.writeVeh(v); // (its record again, now with the mods: everyone sees your custom car)
   return (live = v);
 }
-function remember(v) {
-  const rec = { ti: v.ti, color: v.color, name: v.T.name, mods: clone(modsOf(v)) };
-  if (v.personal !== undefined && store.cars[v.personal]) store.cars[v.personal] = rec;
-  else if (store.cars.length < cap()) v.personal = store.cars.push(rec) - 1;
+// property agent: put a stored car out at an exact spot ({ x, z, h, y? }, e.g. its own garage). Returns the vehicle or null.
+export function spawnAt(i, sp) {
+  const c = store.cars[i]; if (!c || c.dead || !ctx) return null;
+  if (isOut(i)) return live;
+  if (alive(live) && live !== ctx.myVeh() && !live.driver) ctx.remove(live);
+  pending = null; store.sel = i; save();
+  return setup(ctx.spawnAt(c.ti, c.color, sp, `personal ${c.name}`), i);
+}
+// the marinas bought boats are tied up at (Davenport's riverfront, Bettendorf): the nearest one
+const MARINAS = [[-60, 470], [2605, -561]];
+function dockSpot() {
+  const p = ctx.player ? ctx.player() : { x: 0, z: 0 }, d = (m) => Math.hypot(m[0] - p.x, m[1] - p.z);
+  const [x, z] = MARINAS.reduce((a, b) => (d(b) < d(a) ? b : a));
+  return { x, z, h: Math.PI / 2 };
+}
+// open water just off a marina (its ground is loaded by then): the first water from the dock, then a little further out
+function waterNear(x, z) {
+  for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) for (let d = 0; d < 400; d += 4) {
+    if (W.isLand(x + dx * d, z + dz * d)) continue;
+    for (const [a, b] of [[12, 12], [12, 20], [-12, 20], [0, 28]]) { const px = x + dx * (d + b) + dz * a, pz = z + dz * (d + b) + dx * a; if (!W.isLand(px, pz)) return { x: px, z: pz }; }
+    break;
+  }
+  return null;
+}
+// every 0.1 s from main.js: a waiting aircraft / boat appears once you're close; a destroyed personal car is marked
+export function tick(px, pz) {
+  if (!ctx) return;
+  if (live && live.exploded && live.personal !== undefined) {
+    const c = store.cars[live.personal];
+    if (c && !c.dead) { c.dead = 1; save(); textMe('Mostly Mutual', `So sorry about your ${c.name}. File a claim at mostlymutual.com and we'll replace it, for a small fee.`); }
+    live = null;
+  }
+  if (!pending || Math.hypot(pending.x - px, pending.z - pz) > 420 || !W.tiles.has(`${Math.floor(pending.x / 200)}_${Math.floor(pending.z / 200)}`)) return;
+  const P = pending, c = store.cars[P.i]; pending = null;
+  if (!c || c.dead) return;
+  let sp = { x: P.x, z: P.z, h: P.h };
+  if (P.kind === 'boat') { const w = waterNear(P.x, P.z); if (!w) { ui.addFeed("The marina's full. Call Arnett Auto again later"); return; } sp = { ...w, h: P.h, y: W.WATER_Y - 0.35 }; }
+  const v = setup(ctx.spawnAt(c.ti, c.color, sp, `personal ${c.name}`), P.i);
+  ctx.waypoint(v.x, v.z);
+}
+// make the car you're in one of yours (tracker at Arnett Auto; a property garage stores it); keeps its mods
+function remember(v, where) {
+  const old = v.personal !== undefined ? store.cars[v.personal] : null;
+  const rec = { ...(old || {}), ti: v.ti, color: v.color, name: v.T.name, mods: clone(modsOf(v)) };
+  if (!old && v.modSpent) rec.ms = Math.round(v.modSpent);
+  if (where !== undefined) { if (where) rec.where = String(where).slice(0, 24); else delete rec.where; }
+  if (old) store.cars[v.personal] = rec;
+  else if (!full()) v.personal = store.cars.push(rec) - 1;
   else return false;
-  store.sel = v.personal; v.stolenOnce = true; live = v; save();
+  store.sel = v.personal; v.stolenOnce = true; v.keep = true; live = v; save();
   return true;
 }
-// ---------- cars kept at a property (property.js): rec.where = the property's id; none = the Arnett Auto lot ----------
-// slots of the cars stored at a property (the one out on the street, if it's from there, isn't parked inside)
-export const carsIn = (where) => store.cars.map((c, i) => ({ i, ti: c.ti, color: c.color, name: c.name, mods: clone(modsOf({ mods: c.mods, color: c.color })), out: alive(live) && live.personal === i })).filter((c) => store.cars[c.i].where === where);
-// drive a car into a property's garage: a car you own (v.personal) moves there with its mods; any other car becomes yours.
-// Returns its slot, or -1 when you own as many cars as you can.
+// property agent: park the car you drove in into a property's garage (it leaves the street). Returns its slot or -1.
 export function storeCar(v, where) {
-  const rec = { ti: v.ti, color: v.color, name: v.T.name, mods: clone(modsOf(v)), where };
-  if (v.personal !== undefined && store.cars[v.personal]) store.cars[v.personal] = rec;
-  else if (store.cars.length < cap()) v.personal = store.cars.push(rec) - 1;
-  else return -1;
-  store.sel = v.personal; if (live === v) live = null; save();
-  return v.personal;
+  if (!v || !TYPES[v.ti] || v.T.police || v.T.mil) return -1;
+  if (!remember(v, where || '')) return -1;
+  const i = v.personal; live = null; ctx.scrap(v);
+  return i;
 }
-// a car driven out of a property's garage (main.js spawned it): it's the personal car out in the world now
-export function takeOut(i, v) {
-  const c = store.cars[i]; if (!c) return;
-  if (alive(live) && live !== v && live !== ctx.myVeh() && !live.driver) ctx.remove(live); // (one personal car out at a time)
-  v.mods = clone(c.mods); v.personal = i; v.keep = true; v.stolenOnce = true; store.sel = i; live = v;
-  applyMods(v); ctx.writeVeh(v); save();
+// the cars kept in one property's garage (to draw them there)
+export const carsAt = (where) => store.cars.map((c, i) => ({ ...c, i })).filter((c) => c.where === where && !c.dead && !isOut(c.i));
+// property agent: a sold place's cars go back to Arnett Auto's lot. Returns how many moved.
+export function evict(where) { let n = 0; for (const c of store.cars) if (where && c.where === where) { delete c.where; n++; } if (n) save(); return n; }
+export function setWhere(i, where) { const c = store.cars[i]; if (!c) return; if (where) c.where = String(where).slice(0, 24); else delete c.where; save(); }
+// sell car i (the phone's Arnett Auto page, the mod shop): half the list price plus half its mods. Returns the money, 0 if none.
+export function sellCar(i, pay = (n, why) => addCash(n, why)) {
+  const c = store.cars[i]; if (!c) return 0;
+  const val = sellValue(c);
+  if (isOut(i)) { const v = live; live = null; if (v === ctx.myVeh()) ctx.scrap(v); else if (!v.driver) ctx.remove(v); }
+  if (pending && pending.i === i) pending = null; else if (pending && pending.i > i) pending.i--;
+  store.cars.splice(i, 1);
+  for (const v of ctx.vehicles()) if (v.personal !== undefined && v.personal >= i) v.personal = v.personal === i ? undefined : v.personal - 1;
+  store.sel = Math.max(0, Math.min(store.cars.length - 1, store.sel > i ? store.sel - 1 : store.sel));
+  save();
+  if (val) pay(val, `sold your ${c.name}`);
+  return val;
 }
-// a property sold: its cars go back to the Arnett Auto lot
-export function evict(where) { let n = 0; for (const c of store.cars) if (c.where === where) { delete c.where; n++; } if (n) save(); return n; }
-// map / minimap: your personal car while it's out and you aren't in it
-export function blips() { return alive(live) && live !== ctx.myVeh() ? [{ x: live.x, z: live.z, type: 'car', name: `Personal ${live.T.name}` }] : []; }
+// Mostly Mutual: a destroyed car comes back (the caller takes the fee). True when there was something to claim.
+export function claim(i) { const c = store.cars[i]; if (!c || !c.dead) return false; delete c.dead; store.sel = i; save(); return true; }
+// Arnett Auto buys one street car every 30 minutes: ms until the next
+export const streetReadyIn = () => Math.max(0, (store.sa || 0) + STREET_COOLDOWN - Date.now());
+// map / minimap: your personal car while it's out and you aren't in it, and where a bought aircraft / boat waits
+export function blips() {
+  const b = alive(live) && live !== ctx.myVeh() ? [{ x: live.x, z: live.z, type: 'car', name: `Personal ${live.T.name}` }] : [];
+  if (pending) b.push({ x: pending.x, z: pending.z, type: 'car', name: `Your ${store.cars[pending.i]?.name || 'vehicle'}` });
+  return b;
+}
 
 // ---------- the mod shop menu ----------
 const get = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
@@ -94,6 +210,7 @@ function menu(v) {
       { label: 'Primary colour', items: PALETTE.map(([n, c]) => opt(swatch(c) + n, 'paint.c1', c, 100)) },
       { label: 'Secondary colour', items: [opt('Factory', 'paint.c2', null, 0), ...PALETTE.map(([n, c]) => opt(swatch(c) + n, 'paint.c2', c, 80))], info: 'Stripes, roof and trim on cars that have them' },
       { label: 'Finish', items: FINISHES.map((n, i) => opt(n, 'paint.f', i, [0, 150, 250, 400, 1500][i])) },
+      { label: 'Pearlescent', items: [opt('None', 'paint.p', null, 0), ...PALETTE.map(([n, c]) => opt(swatch(c) + n, 'paint.p', c, 200))], info: 'A shimmer of a second colour over gloss, metallic and pearl paint' },
     ] },
     { label: 'Wheels', view: 'side', items: [
       { label: 'Rim style', items: RIMS.map((n, i) => opt(n, 'rims.s', i, [0, 300, 350, 450, 500, 550, 400, 600][i])) },
@@ -102,17 +219,47 @@ function menu(v) {
     ] },
     !bike && { label: 'Windows', items: TINTS.map((n, i) => opt(n, 'tint', i, [0, 100, 200, 350][i])) },
     !bike && { label: 'Neon kits', view: 'low', items: [opt('None', 'neon', null, 0), ...NEONS.map(([n, c]) => opt(swatch(c) + n, 'neon', c, 500))] },
+    spoilerOk(v.T) && v.mesh.userData.parts?.model && { label: 'Spoilers', view: 'rear', items: SPOILERS.map((n, i) => opt(n, 'spoiler', i, [0, 400, 1100, 1600][i], { info: 'A touch more grip in the corners' })) },
     { label: 'Horns', items: HORNS.map((n, i) => opt(n, 'horn', i, [0, 150, 250, 300, 400, 500][i], { horn: i, info: 'H to honk while driving' })) },
     { label: 'Plate', view: 'rear', items: [{ label: 'Custom text', plate: true, price: 100, info: 'Up to 8 letters and numbers' }, opt('Standard (TIM 2026)', 'plate', '', 0)] },
     { label: 'Engine', items: levels('engine', ['Stock', 'EMS Upgrade, Level 1', 'EMS Upgrade, Level 2', 'EMS Upgrade, Level 3', 'EMS Upgrade, Level 4'], [0, 500, 1200, 2500, 4500], 'Acceleration and top speed') },
     { label: 'Brakes', items: levels('brakes', ['Stock', 'Street brakes', 'Sport brakes', 'Race brakes'], [0, 300, 700, 1400], 'Stop shorter') },
+    { label: 'Transmission', items: levels('trans', ['Stock', 'Street transmission', 'Sport transmission', 'Race transmission'], [0, 600, 1300, 2600], 'Quicker shifts: faster off the line') },
     { label: 'Suspension', view: 'side', items: levels('suspension', ['Stock', 'Lowered', 'Street', 'Sport'], [0, 250, 600, 1100], 'Sits lower, grips and rolls less') },
     { label: 'Turbo', items: [opt('None', 'turbo', 0, 0), opt('Turbo tuning', 'turbo', 1, 2000, { info: 'Much harder acceleration' })] },
     { label: 'Nitro', items: [opt('Stock tank', 'nitro', 0, 0), opt('Bigger nitro tank', 'nitro', 1, 350, { info: 'Boost lasts twice as long' })] },
     { label: 'Armor', items: levels('armor', ['None', 'Armor upgrade 20%', 'Armor upgrade 40%', 'Armor upgrade 60%', 'Armor upgrade 80%', 'Armor upgrade 100%'], [0, 500, 1000, 1800, 2800, 4000], 'Takes less damage (100% = half)') },
-    { label: v.personal !== undefined ? 'Update personal vehicle' : 'Save as personal vehicle', price: 0, info: 'Keep this car with its mods. Call it from the phone any time', act: () => { if (!remember(v)) ui.flashPrompt('Your garage is full'); else ui.flashPrompt('Saved to your garage'); } },
+    ...ownRows(v),
   ];
   return cats.filter(Boolean);
+}
+// the last rows: sell your own car, or for a street car a tracker (it becomes yours) or a no-questions sale
+const mine = (v) => v.personal !== undefined && !!store.cars[v.personal];
+const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+function ownRows(v) {
+  if (mine(v)) {
+    const val = sellValue(store.cars[v.personal]);
+    return [{ label: 'Sell vehicle', info: `Arnett Auto pays half the list price plus half of what its mods cost: $${val.toLocaleString('en-US')}`, items: [
+      { label: 'Confirm sale', gain: val, info: 'It leaves your garage for good', act: () => sellHere(v, () => sellCar(v.personal)) },
+    ] }];
+  }
+  const tp = trackerPrice(v.ti), sv = streetValue(v.ti);
+  if (!tp || v.T.police || v.T.mil || v.T.plane || v.T.siren) return [];
+  return [
+    { label: 'Tracker and insurance', price: tp, info: 'Makes this car yours: it joins your garage with its mods, Arnett Auto delivers it and Mostly Mutual insures it', no: `Your garage is full (${cap()} cars)`, ok: () => !full(), act: () => { remember(v); ui.flashPrompt('Tracker fitted: it\'s in your garage'); } },
+    { label: 'Sell vehicle', info: streetReadyIn() ? `No more street cars for now: come back in ${mmss(streetReadyIn())}` : `No papers, no problem. One street car every 30 minutes: $${sv.toLocaleString('en-US')}`, items: [
+      { label: 'Confirm sale', gain: sv, info: 'Arnett Auto takes it off your hands, no questions asked', no: 'Come back later', ok: () => !streetReadyIn(), act: () => sellHere(v, () => { store.sa = Date.now(); save(); addCash(sv, `sold a ${v.T.name}`); return sv; }) },
+    ] },
+  ];
+}
+// a sale in the shop: out of the menu, out of the car, the car's gone
+function sellHere(v, sell) {
+  closeModShop();
+  const n = sell();
+  if (!n) return;
+  if (alive(v)) ctx.scrap(v);
+  fx.soundCash(); ui.setCash(eco.cash);
+  ui.announce('VEHICLE SOLD', `+$${n.toLocaleString('en-US')}`, '#7cf29a');
 }
 
 let S = null; // { v, saved mods, stack: [{ title, items, sel, view }], yaw, el }
@@ -148,8 +295,8 @@ function render() {
   T.items.forEach((it, i) => {
     const li = document.createElement('li'); li.dataset.i = i;
     if (i === T.sel) li.className = 'sel';
-    if (it.price !== undefined && !installed(it) && (eco.cash < it.price || (it.ok && !it.ok()))) li.classList.add('off');
-    const right = it.items ? '›' : installed(it) ? '✔' : it.price ? `$${it.price}` : it.act ? '' : 'Free';
+    if ((it.price !== undefined || it.gain) && !installed(it) && (eco.cash < (it.price || 0) || (it.ok && !it.ok()))) li.classList.add('off');
+    const right = it.items ? '›' : it.gain ? `+$${it.gain.toLocaleString('en-US')}` : installed(it) ? '✔' : it.price ? `$${it.price.toLocaleString('en-US')}` : it.act ? '' : 'Free';
     li.innerHTML = `<span>${it.label}</span><span class="price">${right}</span>`;
     ul.append(li);
   });
@@ -168,8 +315,11 @@ function move(d) { const T = top(); if (!d) return; T.sel = (T.sel + d + T.items
 function buy(it, after) {
   if (it.ok && !it.ok()) { if (it.no) ui.flashPrompt(it.no); return; }
   if (it.price && !spend(it.price)) { ui.flashPrompt(`Not enough cash (need $${it.price - eco.cash} more)`); return; }
-  if (it.price) { fx.soundCash(); ui.setCash(eco.cash); }
+  if (it.price) { fx.soundCash(); ui.setCash(eco.cash); if (it.path || it.plate) S.v.modSpent = (S.v.modSpent || 0) + it.price; }
+  if (it.price && (it.path || it.plate) && mine(S.v)) store.cars[S.v.personal].ms = (store.cars[S.v.personal].ms || 0) + it.price;
   after();
+  if (!S) return; // (sold: the shop is closed)
+  if (it.price) S.stack[0].items = menu(S.v); // (the sale price counts what you just spent)
   S.saved = clone(modsOf(S.v));
   if (S.v.personal !== undefined && S.v === live) remember(S.v); // your personal car keeps its mods
   ctx.writeVeh(S.v);
@@ -178,7 +328,7 @@ function buy(it, after) {
 function choose() {
   const T = top(), it = T.items[T.sel]; if (!it) return;
   if (it.items) { S.stack.push({ title: it.label.replace(/<[^>]+>/g, ''), items: it.items, sel: Math.max(0, it.items.findIndex(installed)), view: it.view || T.view, info: it.info }); preview(); render(); return; }
-  if (it.act) { buy(it, it.act); if (it.label.includes('personal')) { S.stack[0].items = menu(S.v); render(); } return; }
+  if (it.act) { const v = S.v; buy(it, it.act); if (S) { S.stack = [{ ...S.stack[0], items: menu(v) }]; render(); } return; }
   if (it.plate) { plateInput(it); return; }
   if (installed(it)) return;
   buy(it, () => { put(modsOf(S.v), it.path, it.val); applyMods(S.v); });

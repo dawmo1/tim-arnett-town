@@ -61,6 +61,11 @@ faces the nearest road.
 Road features (`roundabout`, `miniround`, `median`, `parking`) are meant to be on the road, so they skip the off-road check.
 An unknown kind logs one warning. If you need a new kind, describe it in your report.
 
+### atms
+
+`atms: [[x, z, h], ...]`: cash machines on the sidewalk (`src/atm.js`), `h` the way the screen faces (toward the street).
+E in front of one opens the bank. Put them in front of real banks, off the road and outside buildings.
+
 ### models
 
 Models use the `landmarks.js` MODELS format. The file is `assets/models/regions/<id>/<file>.glb`.

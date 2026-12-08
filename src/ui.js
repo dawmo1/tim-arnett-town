@@ -105,6 +105,16 @@ export function setCash(n) {
   const t = '$' + n.toLocaleString('en-US');
   el.cash.textContent = t; setText(el.pauseCash, t); setText(el.shopCash, t);
 }
+// the bank balance (GTA Online style): a line under the cash with the bank's icon, shown for a few seconds when it changes
+const bankLine = $('bankLine');
+if (bankLine) bankLine.addEventListener('animationend', () => bankLine.classList.remove('on'));
+let shownBank = -1;
+export function setBank(n, show = false) {
+  if (!bankLine || (n === shownBank && !show)) return;
+  const was = shownBank; shownBank = n;
+  bankLine.lastChild.textContent = '$' + n.toLocaleString('en-US');
+  if (was >= 0 || show) replay(bankLine, 'on');
+}
 // Top-left help box: short tips, one at a time. Text may contain <kbd>X</kbd>.
 const helpQ = []; let helpT = 0;
 const seenHelp = new Set();

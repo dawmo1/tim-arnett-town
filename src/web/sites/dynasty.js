@@ -110,9 +110,9 @@ function detailView(root, api, p) {
   const acts = el('div', 'dynActs');
   if (!own) {
     const buy = el('button', 'dynBuy', `Buy for ${money(p.price)}`); buy.type = 'button';
-    const have = api.cash?.() ?? 0;
+    const have = (api.cash?.() ?? 0) + (api.bank?.() ?? 0); // (the bank first, then cash)
     buy.onclick = () => {
-      const pay = (n) => (api.spend ? api.spend(n) : false);
+      const pay = (n) => (api.spend ? api.spend(n, `bought ${P.title(p)}`) : false);
       if (P.buy(p, pay)) { state.msg = `Welcome home. ${P.title(p)} is yours: it's on your map.`; api.note?.('Property purchased'); api.text?.('Dynasty Ate', `Congratulations on ${P.fullName(p)}! Keys are under the mat. -Your Dynasty Ate agent`); }
       else state.msg = `You can't afford it yet. You have ${money(have)}.`;
       api.rerender();
@@ -123,7 +123,7 @@ function detailView(root, api, p) {
     let sure = false;
     sell.onclick = () => {
       if (!sure) { sure = true; sell.textContent = `Really sell? ${money(P.sellPrice(p))}`; return; }
-      if (P.sell(p, (n, why) => api.addCash?.(n, why))) { state.msg = `Sold. ${money(P.sellPrice(p))} paid to you.`; } else state.msg = "You can't sell the place you're standing in.";
+      if (P.sell(p, (n, why) => (api.addBank ? api.addBank(n, why) : api.addCash?.(n, why)))) { state.msg = `Sold. ${money(P.sellPrice(p))} paid into your ${api.addBank ? 'bank account' : 'pocket'}.`; } else state.msg = "You can't sell the place you're standing in.";
       api.rerender();
     };
     acts.append(sell);
@@ -148,7 +148,7 @@ function detailView(root, api, p) {
   requestAnimationFrame(draw);
 }
 registerSite({
-  id: 'dynasty', name: 'Dynasty Ate Real Estate', url: 'www.dynastyate.com', color: '#1d6b4a', icon: '🏠',
+  id: 'dynasty', name: 'Dynasty Ate Real Estate', url: 'www.dynastyate.com', color: '#1d6b4a', icon: '🏠', group: 'Property',
   render(root, api) {
     const page = el('div', 'dyn');
     const head = el('header', 'dynHead');
