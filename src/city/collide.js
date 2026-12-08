@@ -109,7 +109,7 @@ export function rayBuildings(ox, oy, oz, dx, dy, dz, maxT = 400) {
   for (let n = 0; n < 200 && tEnter < best; n++) {
     const arr = grid.get(key(i, j));
     if (arr) for (const b of arr) {
-      if (b.ray === rayId) continue; b.ray = rayId; // (a box in several cells: tested once)
+      if (b.ray === rayId || b.thru) continue; b.ray = rayId; // (a box in several cells: tested once; thru: bars, a cage, that rounds and sight pass)
       const t = rayOBB(ox, oy, oz, dx, dy, dz, b.cx, b.y0 + b.h / 2, b.cz, b.ux, b.uz, b.hu, b.h / 2, b.vx, b.vz, b.hv);
       if (t < best) { best = t; rayHit.box = b; }
     }

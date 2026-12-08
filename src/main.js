@@ -660,9 +660,18 @@ function startReload() {
 }
 // Right-click aim: snap onto the nearest threat (or person) roughly where you're looking.
 function findLockTarget() {
-  // in a shop the only target is the clerk (the casino room sits underground, so lineOfSight below would refuse it)
+  // in a shop: the clerk and the other people in the room (the casino room sits underground, so lineOfSight below would
+  // refuse them), the clerk first when they're about as close to the crosshair
   const R = interior.room;
-  if (R) return R.clerk && Math.abs(angDiff(camYaw, Math.atan2(R.clerk.x - me.x, R.clerk.z - me.z))) < 0.7 ? { ref: R.clerk, kind: 'person' } : null;
+  if (R) {
+    let pick = null, ps = 0.7;
+    for (const p of R.people || []) {
+      if (p.dead) continue;
+      const s = Math.abs(angDiff(camYaw, Math.atan2(p.x - me.x, p.z - me.z))) - (p === R.clerk ? 0.15 : 0);
+      if (s < ps && Math.hypot(p.x - me.x, p.z - me.z) > 0.8) { ps = s; pick = p; }
+    }
+    return pick ? { ref: pick, kind: 'person' } : null;
+  }
   let best = null, bs = 0.26;
   const consider = (x, y, z, ref, kind, far = 45) => {
     const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz);
@@ -1763,6 +1772,26 @@ function explode(x, y, z, by, bu, origin, size = 1) {
 function copDist(u, x, y, z) { if (u.kind === 4) return 1e9; const P = police.posOf(u); return Math.hypot(P.x - x, (u.kind < 2 ? u.v.y : u.y || 0) - y, P.z - z); }
 // force: how hard the hit shoves them (bullets ~3, bat 7, cars and explosions much more)
 // from: another player's uid when the hit came over the network (pedHit): they get the kill, and the person goes after them
+// Someone in a shop room (interiors.js: the clerk, a bartender, a dealer, a customer) shot: they flinch and plead, or go
+// down and stay there (no ragdoll: the room is a turned group, often underground). Killing one is a kill like on the
+// street; a dead clerk ends the hold-up and the counter. true = killed.
+const SHOT_PLEAS = ['Ahh!', "Don't shoot!", 'Please, no!', "I'm hit!"];
+function hurtShopper(p, dmg, dx, dz, hp) {
+  const R = interior.room;
+  if (p.dead || !R) return false;
+  p.hp = (p.hp ?? 100) - dmg;
+  fx.blood(hp.x, hp.y, hp.z, dx, dz, 10);
+  if (p.hp > 0) {
+    combat.react(p.ch, Math.atan2(R.sn, R.cs) + p.h, dx, dz, hp.y - (p.y || 0), 0.6); // (p.h is in the room's frame)
+    say(p, SHOT_PLEAS[Math.floor(Math.random() * SHOT_PLEAS.length)]);
+    return false;
+  }
+  p.dead = { t: net.now() };
+  if (p === R.clerk) { R.held = false; R.eRob = false; R.clerkAct = null; R.store.progress = 0; }
+  report('kill', p.x, p.z);
+  setTimeout(() => fx.mark('splat', { x: p.x, y: (p.y || 0) + 0.03, z: p.z }, { x: 0, y: 1, z: 0 }, 1.3), 900);
+  return true;
+}
 function hurtWalker(w, dmg, dx, dz, p, force = 3, byNpc = false, from = null) {
   if (w.dead) return;
   w.hp -= dmg;
@@ -2286,7 +2315,7 @@ function vehRay(o, d, v) {
 }
 function raycast(o, d, maxT, skip = null) { // skip: a vehicle to ignore (the one a shell or missile came from)
   let best = { t: W.rayBuildings(o.x, o.y, o.z, d.x, d.y, d.z, maxT), kind: 'wall' };
-  { const t = W.rayGround(o.x, o.y, o.z, d.x, d.y, d.z, Math.min(best.t, maxT)); if (t < best.t) best = { t, kind: 'ground' }; }
+  if (!interior.room?.under) { const t = W.rayGround(o.x, o.y, o.z, d.x, d.y, d.z, Math.min(best.t, maxT)); if (t < best.t) best = { t, kind: 'ground' }; } // (a room under the street: the casino, your place)
   const test = (t, kind, ref, head) => { if (t < best.t) best = { t, kind, ref, head }; };
   const near = (x, z) => Math.abs(x - o.x) < maxT && Math.abs(z - o.z) < maxT;
   // people: capsules along their bones as drawn (combat.rayPerson), head / body / limb
@@ -2299,6 +2328,8 @@ function raycast(o, d, maxT, skip = null) { // skip: a vehicle to ignore (the on
     if (r.dead || (r.vehObj && !r.vehObj.T.bike) || !near(r.x, r.z)) continue;
     person(r.ch, r.x, r.y, r.z, 'player', r, r.coverLow);
   }
+  const IR = interior.room; // the clerk, the bartender, the casino staff and customers in the shop you're in (interiors.js)
+  if (IR?.people) for (const p of IR.people) if (!p.dead && near(p.x, p.z)) person(p.ch, p.x, p.y || 0, p.z, 'shopper', p);
   for (const v of vehicles) if (v !== me.veh && v !== skip && !v.exploded && near(v.x, v.z)) {
     if (v.T.heli) { if (heliRay(o, d, v.x, v.y, v.z, v.h, HELI.player, best.t) < best.t) best = { t: heliHit.t, kind: 'veh', ref: v, zone: heliHit.zone }; }
     else test(vehRay(o, d, v), 'veh', v);
@@ -2322,7 +2353,8 @@ function raycast(o, d, maxT, skip = null) { // skip: a vehicle to ignore (the on
 // (their health counts for more, see damageMe). hy: the hit's height above their feet, for their flinch.
 function applyHit(hit, w, d) {
   const zm = hit.zone ? combat.ZONE_MUL[hit.zone] : 1, head = hit.zone === 'head';
-  if (hit.kind === 'walker') { const k = hurtWalker(hit.ref, w.dmg * zm, d.x, d.z, hit.p, w.pellets ? 2.2 : w.name === 'Rifle' ? 4.5 : 3); ui.hitMarker(k, head); fx.soundHitMark(k); }
+  if (hit.kind === 'shopper') { const k = hurtShopper(hit.ref, w.dmg * zm, d.x, d.z, hit.p); ui.hitMarker(k, head); fx.soundHitMark(k); }
+  else if (hit.kind === 'walker') { const k = hurtWalker(hit.ref, w.dmg * zm, d.x, d.z, hit.p, w.pellets ? 2.2 : w.name === 'Rifle' ? 4.5 : 3); ui.hitMarker(k, head); fx.soundHitMark(k); }
   else if (hit.kind === 'player') {
     const r = hit.ref, hy = hit.p.y - r.y;
     sendEvent('hit', { to: r.uid, dmg: r1(w.dmg * zm * combat.PVP_MUL), by: me.name, g: 1, hy: r1(hy), sx: r1(me.x), sy: r1(me.y + 1.4), sz: r1(me.z) });
@@ -2418,7 +2450,7 @@ function bulletMarks(hit, d) {
   else if (hit.kind === 'cover') { fx.impact(p, hit.n, hit.metal ? 'metal' : 'wall'); if (hit.metal) fx.sparks(p.x, p.y, p.z, 4, hit.n.x, hit.n.z); }
   else if (hit.kind === 'ground') fx.impact(p, { x: 0, y: 1, z: 0 }, 'ground');
   else if (hit.kind === 'veh' || (hit.kind === 'cop' && hit.ref.kind !== 2)) fx.impact(p, { x: -d.x, y: -d.y, z: -d.z }, 'metal');
-  else if (hit.kind === 'walker' || hit.kind === 'player' || hit.kind === 'cop') {
+  else if (hit.kind === 'walker' || hit.kind === 'player' || hit.kind === 'cop' || hit.kind === 'shopper') {
     const t = W.rayBuildings(p.x, p.y, p.z, d.x, d.y, d.z, 3.5);
     if (t < 3.5) { const q = { x: p.x + d.x * t, y: p.y + d.y * t, z: p.z + d.z * t }; fx.mark('splat', q, W.wallNormal(q.x, q.y, q.z), 0.8 + Math.random() * 0.5); }
     else if (Math.random() < 0.6) { const gx = p.x + d.x * 1.5, gz = p.z + d.z * 1.5; if (W.isLand(gx, gz)) fx.mark('splat', { x: gx, y: W.groundHeight(gx, gz) + 0.03, z: gz }, { x: 0, y: 1, z: 0 }, 0.7); }
@@ -3045,7 +3077,7 @@ function footUpdate(dt, fwd, side) {
     const info = combat.moveInfo(mv.n);
     if (combat.meleeWindup() && t && Math.hypot(tx, tz) > 1.05) lunge = (info.lunge / (info.dur * info.hit)) * dt;
   } else if (ml > 0 || aimPose || me.swing > 0) {
-    const target = aimPose || me.swing > 0 ? camYaw : Math.atan2(mx, mz);
+    const target = me.robFace != null && !(me.swing > 0) ? me.robFace : aimPose || me.swing > 0 ? camYaw : Math.atan2(mx, mz);
     me.h += angDiff(me.h, target) * Math.min(1, dt * 12);
   }
   const ox = me.x, oz = me.z;
@@ -3104,7 +3136,7 @@ function footUpdate(dt, fwd, side) {
   anim.holdProps(me.ch, myAct);
   animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), crouch: crouch && !aimPose, speed: aimPose ? Math.min(me.moveSpeed, 3) : me.moveSpeed, aim: aimPose, swim: me.swim,
     melee: me.swim ? null : mv, swing: me.swing > 0 ? 1 - me.swing : 0, // (swing: a grenade throw)
-    moveRel: aimPose && ml > 0 ? angDiff(me.h, Math.atan2(mx, mz)) : 0, aimYaw: aimPose ? angDiff(me.h, camYaw) : 0,
+    moveRel: aimPose && ml > 0 ? angDiff(me.h, Math.atan2(mx, mz)) : 0, aimYaw: aimPose && me.robFace == null ? angDiff(me.h, camYaw) : 0,
     weapon: me.swim ? 'none' : wk, wmodel: me.swim ? null : wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / combat.reloadTime(wpn) : 0, pitch: aimPose ? -camPitch * 57 : 0, carry: !aimPose && wpn.long });
 }
 
@@ -3131,7 +3163,7 @@ function coverStep(dt, fwd, side) {
   me.ch.g.visible = true; me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0);
   if (myAct && !anim.busy() && myAct.n !== 'phone' && myAct.n !== 'call') { anim.stop(); myAct = null; }
   anim.holdProps(me.ch, myAct);
-  animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), ...r.pose, speed: r.speed, aim: aimPose, aimYaw: aimPose ? angDiff(me.h, camYaw) : 0,
+  animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), ...r.pose, speed: r.speed, aim: aimPose, aimYaw: aimPose && me.robFace == null ? angDiff(me.h, camYaw) : 0,
     weapon: wk, wmodel: wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / combat.reloadTime(wpn) : 0, pitch: aimPose ? -camPitch * 57 : 0 });
   return true;
 }
@@ -3393,17 +3425,34 @@ function updateWantedLevel(dt) {
 // Corner stores: the clerk hits the silent alarm partway through. The casino calls it in at once.
 const ROB_SHOUTS = ['Fill the bag!', 'Empty the register!', 'Hands up! The cash, now!', "Don't try anything!", 'Move it, move it!'];
 const CLERK_PLEAS = ['Okay, okay!', "Don't shoot!", 'Take it, take it!', 'Please!'];
-function updateRobbery(dt) {
-  robberyPrompt = ''; robberyBar = null; me.robAim = false;
+// a room with someone to rob: corner stores, the casino cage, bars (robbable: Geneseo's walk-in gun and clothes shops too)
+const robbable = (R) => !!R && !!R.clerk && !R.clerk.dead && (R.kind === 'rob' || R.kind === 'casino' || R.kind === 'bar' || !!R.store.robbable);
+// E at the counter (or by the clerk) with a gun out: the hold-up starts, no aiming needed. Without a gun, E is the menu.
+function startHoldUp() {
   const R = interior.room;
-  if (!R || !R.clerk || (R.kind !== 'rob' && R.kind !== 'casino' && R.kind !== 'bar' && !R.store.robbable)) return; // (robbable: Geneseo's walk-in gun and clothes shops too)
+  if (me.veh || !robbable(R) || WEAPONS[me.weapon].kind !== 'gun') return false;
+  const c = R.clerk, st = R.store;
+  if (!interior.nearCounter(me.x, me.z) && Math.hypot(c.x - me.x, c.z - me.z) > 4.5) return false;
+  if (st.cooldown > 0) return false; // (the menu, or "won't serve you"; the prompt says when the till's full again)
+  if (!R.eRob) { R.eRob = true; R.robShot = undefined; camYaw += angDiff(camYaw, Math.atan2(c.x - me.x, c.z - me.z)); }
+  return true;
+}
+function updateRobbery(dt) {
+  robberyPrompt = ''; robberyBar = null; me.robAim = false; me.robFace = null;
+  const R = interior.room;
+  if (!robbable(R)) return;
   const st = R.store, w = WEAPONS[me.weapon], c = R.clerk, casino = R.kind === 'casino', who = casino ? 'cashier' : R.kind === 'bar' ? 'bartender' : 'clerk', till = casino ? 'cage' : 'till';
   // it takes a real aim at the clerk (right mouse): everyone walks round with a gun in hand, and a corner store is also
   // where you buy rounds at the counter, the casino and the bars places you go to play and drink. Nothing happens while a
   // table, a machine or a shop menu has you.
   const gun = w.kind === 'gun' && !me.dead && !minigames.isOpen() && !phone.isOpen() && !shopOpen, facing = Math.abs(angDiff(camYaw, Math.atan2(c.x - me.x, c.z - me.z))) < 0.6 && Math.hypot(c.x - me.x, c.z - me.z) < 16;
-  const started = (st.progress || 0) > 0, pointing = gun && facing && !(st.cooldown > 0) && aiming;
+  // or E at the counter with a gun out (startHoldUp: no right mouse on a trackpad): the gun stays on them while you
+  // keep it out and stay close
+  const eRob = !!R.eRob && gun && Math.hypot(c.x - me.x, c.z - me.z) < 9;
+  if (!eRob) R.eRob = false;
+  const started = (st.progress || 0) > 0, pointing = gun && !(st.cooldown > 0) && ((facing && aiming) || eRob);
   me.robAim = pointing;
+  if (eRob && !aiming) me.robFace = Math.atan2(c.x - me.x, c.z - me.z); // (your body turns to them, the camera stays free)
   R.held = pointing || (started && !(st.cooldown > 0));
   if (!R.held && (interior.nearExit(me.x, me.z) || canBuyAtCounter())) return; // let "E: Leave" / "E: Buy ammo" show
   if (st.cooldown > 0) { const s = Math.ceil(st.cooldown); robberyPrompt = `The ${till} is empty. Come back in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; return; }
@@ -3424,7 +3473,7 @@ function updateRobbery(dt) {
   robberyPrompt = `${st.progress < 0.5 ? `The ${who} is emptying the ${till}` : `The ${who} is filling your bag`}${pointing ? '' : `, keep your gun on the ${who}`}`; robberyBar = Math.min(1, st.progress);
   if (st.progress >= 1) {
     const take = casino ? 2500 + Math.floor(Math.random() * 2000) : 150 + Math.floor(Math.random() * 300);
-    st.progress = 0; st.cooldown = casino ? 900 : 300; st.alarm = false; R.held = false;
+    st.progress = 0; st.cooldown = casino ? 900 : 300; st.alarm = false; R.held = false; R.eRob = false;
     addCash(take, `robbed ${st.name}`);
     R.clerkAct = { at: performance.now(), seq: [['give', 0.7]] }; anim.play('take', 0.6, { lock: false, prop: 'moneybag' }); // the bag comes over the counter
     if (casino) { goalDone('casino'); market.event('casino'); } else { eco.robbed++; checkCountGoals(); }
@@ -3497,10 +3546,12 @@ function useStore() {
   if (!me.veh && !interior.room) { const pd = property.doorNear(me.x, me.z); if (pd) { atPropertyDoor(pd); return true; } }
   if (interior.room) {
     if (interior.nearExit(me.x, me.z)) { leaveRoom(); return true; }
+    if (startHoldUp()) return true; // a gun out at the counter: hold it up
     if (biz.useRoom(me, interior.room)) return true; // a business you own: the laptop (biz.js)
     if (useVenue(me)) return true; // bars and the casino: drinks, pool, darts, slots, blackjack, roulette
     const seat = seatNear(me); // a free bar stool or booth seat
     if (seat) { me.sitAt = seat; anim.play(seat.pose === 'coffee' ? 'stool' : 'sit', 6, { loop: true }); return true; }
+    if (interior.nearCounter(me.x, me.z) && interior.room.clerk?.dead) { ui.flashPrompt('Nobody is serving'); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { openShop(interior.room.store.name, gunShopItems(), gunShopItems); return true; }
     if (canBuyAtCounter()) { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openShop(interior.room.store.name, clothingItems()); return true; }
@@ -3663,7 +3714,7 @@ function counterSale() {
 const BASIC_AMMO = ['Pistol', 'SMG', 'Shotgun'];
 function canBuyAtCounter() {
   const R = interior.room;
-  return !!R && R.kind === 'rob' && !!R.clerk && interior.nearCounter(me.x, me.z) && !aiming && !(R.store.progress > 0) && !R.store.alarmed;
+  return !!R && R.kind === 'rob' && !!R.clerk && !R.clerk.dead && interior.nearCounter(me.x, me.z) && !aiming && !(R.store.progress > 0) && !R.store.alarmed;
 }
 // Everyone owns every weapon, so the shop sells ammo packs and discounted full loadouts (Arnett Arms only, with armor).
 function gunShopItems(basic = false) {

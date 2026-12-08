@@ -74,6 +74,7 @@ export function useVenue(me) {
   if (best.act === 'menu') hooks.openShop(best.title, menuItems(best.menu, me));
   else if (best.act === 'clothes') hooks.openShop(best.title, hooks.clothingItems ? hooks.clothingItems() : []);
   else if (best.act !== 'drinks') play(best.act, R);
+  else if (R.kind === 'bar' && R.clerk?.dead) ui.flashPrompt('Nobody is serving');
   else if (R.kind === 'bar' && (R.store.alarmed || R.store.cooldown > 0)) ui.flashPrompt("The bartender won't serve you");
   else hooks.openShop(R.kind === 'casino' ? (R.hall ? 'Lone Wolf Bar' : 'Belle Bar') : R.store.name, drinkMenu(R, me));
   return true;

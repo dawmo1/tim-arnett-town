@@ -292,7 +292,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     for (const z of stoolZ) if (Math.random() < 0.5) person(randomLook(), bx - 1.15, z, Math.PI / 2, 'chat');
     spot(bx - 1, -6, 1.8, 'drinks');
     // cashier cage (rob it: aim at the cashier, main.js)
-    box(g, 0x8d6e63, 10, 1.2, 1, 0, 0.6, D2 - 3); cb(0, D2 - 3, 0, 1, 0.5, 5, 3);
+    box(g, 0x8d6e63, 10, 1.2, 1, 0, 0.6, D2 - 3); cb(0, D2 - 3, 0, 1, 0.5, 5, 2.2); cb(0, D2 - 3, 0, 1, 0.5, 5, 3); boxes[boxes.length - 1].thru = true; // (the bars over the counter: bullets go through)
     for (let i = -5; i <= 5; i += 0.5) box(g, 0xffd54f, 0.04, 2.6, 0.04, i, 2.5, D2 - 3);
     box(g, 0xffd54f, 10, 0.08, 0.08, 0, 3.8, D2 - 3);
     clerk = person([0xe0ac69, 0xffffff, 0x111111, 0x3b2314, 8 | 64], 0, D2 - 1.8, Math.PI, 'stand');
@@ -486,7 +486,7 @@ export function updateRoom(dt, me, threat) {
       const dx = me.x - R.x, dz = me.z - R.z;
       if (Math.abs(dx * R.cs - dz * R.sn) < R.w / 2 && Math.abs(dx * R.sn + dz * R.cs) < R.d / 2 && me.y < R.y + 3) { inside = R; break; }
     }
-    if (room && room !== inside) { Object.assign(room.store, { alarmed: false, alarm: false, progress: 0 }); room.held = false; } // walking out drops the robbery
+    if (room && room !== inside) { Object.assign(room.store, { alarmed: false, alarm: false, progress: 0 }); room.held = false; room.eRob = false; } // walking out drops the robbery
     room = inside;
   }
   // the shop light follows the shop you're in, or the nearest one when you're outside
@@ -499,6 +499,7 @@ export function updateRoom(dt, me, threat) {
   for (const R of halls) if (R.shop && Math.hypot(R.x - px, R.z - pz) < 60) act.add(R); // (the walk-in shops in region models)
   for (const R of act) for (const p of R.people) {
     const scared = threat && Math.hypot(threat.x - p.x, threat.z - p.z) < 30;
+    if (p.dead) { animateCharacter(p.ch, dt, { dead: true }); continue; } // shot (main.js hurtShopper): lies where they fell
     let st = p === R.clerk && R.held ? clerkHeldUp(R) : scared && p !== R.clerk ? { cower: true } : p.pose === 'chat' ? { chat: true } : p.pose === 'browse' ? { look: Math.sin(performance.now() / 900 + p.lx) * 0.6 } : {};
     if (p === R.clerk && R.clerkAct) { const a = clerkAct(R); if (a) st = { act: a }; } // taking your cash, handing the goods (or the bag) over
     animateCharacter(p.ch, dt, st);
