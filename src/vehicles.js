@@ -785,17 +785,16 @@ export function stepVehicle(v, inp, dt) {
   v.rough = cls === W.C.lawn || cls === W.C.park || cls === W.C.wood || cls === W.C.cemetery || cls === W.C.sand || cls === W.C.pitch;
   v.surf = !grounded ? 0 : v.rough ? (cls === W.C.sand ? 3 : 2) : 1; // 1 road, 2 grass / dirt, 3 sand (sounds, dust)
   if (grounded) {
-    const ai = v.mode === 'cop' || v.mode === 'service' || v.npcDriver || v.mode === 'traffic';
     const cap = T.max * tn.max * (boosting ? 1.25 : 1) * (v.rough ? 0.55 + 0.4 * S.offroad : 1) * (T.ebike && !thr ? 1.6 : 1) * (1 - 0.14 * nFlat);
     driveStep(v, inp, dt, {
       mu: sky.grip * (v.rough ? 0.72 + 0.25 * S.offroad : 1) * (1 - 0.1 * nFlat), grip: tn.grip, acc: tn.acc, max: tn.max * (boosting ? 1.25 : 1), brake: tn.brake,
       alive, cap, boost: boosting, spool: v.spool, burnout: alive && v.burnout, rough: v.rough,
-      assist: inp.assist ?? (ai ? 1 : S.assist), shiftK: 1 - 0.15 * lvl(v, 'trans'),
+      shiftK: 1 - 0.15 * lvl(v, 'trans'),
+      // a flat on one side drags the car toward it (+ yaw turns left; the fronts tug harder)
+      pull: v.flats ? ((v.flats & 1) - ((v.flats >> 1) & 1)) * 0.22 + (((v.flats >> 2) & 1) - ((v.flats >> 3) & 1)) * 0.12 : 0,
     });
     vf = v.speed;
     if (vf > cap * 1.03) { const k = Math.exp(-2.5 * dt); v.vx *= k; v.vz *= k; v.speed *= k; } // over the limit here (grass, a flat): it bleeds off
-    // a flat on one side drags the car toward it (+ yaw turns left; the fronts tug harder)
-    if (v.flats && Math.abs(vf) > 1.5) { const f = v.flats, pull = ((f & 1) - ((f >> 1) & 1)) * 0.22 + (((f >> 2) & 1) - ((f >> 3) & 1)) * 0.12; v.w += pull * clamp(vf / 10, -1, 1.4) * dt * 3; }
   } else {
     if (upset && !(v.air > 0)) { vf *= Math.exp(-1.6 * dt); vr *= Math.exp(-1.6 * dt); } // grinding along on a side or the roof
     v.w = (v.w || 0) * Math.exp(-(upset ? 2 : 0.6) * dt); // airborne: the spin just dies down
@@ -812,7 +811,7 @@ export function stepVehicle(v, inp, dt) {
   v.slip = v.burnout ? 12 : grounded ? sideSlide + (v.spin || 0) * 9 * Math.min(1, 0.3 + Math.abs(v.speed) / 8) : 0;
   v.upset = upset;
   if (T.bike) { // lean into the turn (the real angle for that much cornering, a little less), a touch of wobble in a skid
-    const want = clamp(-Math.atan2(v.ay || 0, 9.8) * 0.9, -0.8, 0.8) * (grounded ? 1 : 0);
+    const want = clamp(-Math.atan2(v.ay || 0, 9.8) * 0.9, -0.65, 0.65) * (grounded ? 1 : 0);
     v.tilt = (v.tilt || 0) + (want - (v.tilt || 0)) * Math.min(1, dt * 8);
   } else v.tilt = 0;
 
@@ -875,7 +874,7 @@ export function stepVehicle(v, inp, dt) {
 function bodyMotion(v, inp, dt, tn, F, aLon, vr, alive) {
   const T = v.T, onGround = !(v.air > 0), drive = onGround && !v.upset, sp = Math.abs(v.speed);
   const k = F.roll * (T.hgt / 1.45) / tn.stiff;
-  const tr = drive ? clamp((v.ay ?? v.w * v.speed) * 0.0042 * k, -0.13, 0.13) : 0; // lean out of the turn
+  const tr = drive ? clamp((v.ay ?? v.w * v.speed) * 0.0028 * k, -0.13, 0.13) : 0; // lean out of the turn
   const tp = drive ? (v.burnout ? -0.035 : clamp(-aLon * 0.003 * k, -0.09, 0.09)) : 0; // nose dives braking, squats accelerating
   // bumps: curbs and dips jolt the body, rough ground shakes it, landings squash it
   // dg = height change this frame minus last frame's: a steady climb or descent is ~0, only a step / kink in the ground shows

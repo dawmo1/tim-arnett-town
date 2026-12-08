@@ -2128,15 +2128,16 @@ function engineSound(v, fwd, dt) {
   const load = gas ? 1 : v.brk ? 0.1 : 0.25;
   fx.setEngine(kind, rpm, load, { shift: (v.shiftT || 0) > 0, spin: v.spin || 0 });
   if (wheeled && v.shifted !== undefined && v.shifted !== lastShift) { if (v.shifted > lastShift && gas) fx.soundShift(kind); lastShift = v.shifted; }
-  // exhaust: a puff now and then, dark when it's floored at low speed
-  if (gas && s < 0.4 && Math.random() < dt * 7) vfx.exhaustPuff(v, s < 0.15 && rpm > 0.5);
-  else if (!gas && sp < 1 && Math.random() < dt * 1.5) vfx.exhaustPuff(v);
+  // exhaust: a faint puff now and then pulling away (darker from a diesel)
+  if (wheeled && kind && kind !== 'electric' && gas && sp < 5 && Math.random() < dt * 2.5) vfx.exhaustPuff(v, kind === 'diesel' || kind === 'bus');
   // lift off at high revs: crackle and pop (a flame out of the pipe on the loud ones, and when the turbo's on)
-  const loud = kind === 'muscle' || kind === 'sports' || kind === 'bike' || kind === 'v8' || v.mods?.turbo;
+  const loud = kind === 'muscle' || kind === 'sports' || kind === 'bike' || v.mods?.turbo;
   if (wheeled && wasGas && !gas && rpm > 0.62 && loud && offT <= 0) {
-    const tail = { x: v.x - Math.sin(v.h) * (T.len / 2 + 0.1), y: v.y + 0.35, z: v.z - Math.cos(v.h) * (T.len / 2 + 0.1) };
     const n = 1 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < n; i++) setTimeout(() => { fx.soundBackfire(); fx.exhaust(tail.x, tail.y, tail.z, -(v.vx || 0), -(v.vz || 0), true); }, 60 + i * (90 + Math.random() * 120));
+    for (let i = 0; i < n; i++) setTimeout(() => { // (at the pipe where it is now: the car has moved on since the lift)
+      if (v.exploded) return;
+      fx.soundBackfire(); fx.exhaust(v.x - Math.sin(v.h) * (T.len / 2 + 0.1), v.y + 0.35, v.z - Math.cos(v.h) * (T.len / 2 + 0.1), (v.vx || 0) * 4, (v.vz || 0) * 4, true);
+    }, 60 + i * (90 + Math.random() * 120));
     offT = 1.4;
   }
   offT -= dt; wasGas = gas;
@@ -2720,7 +2721,7 @@ function updateVehicles(dt, tSec, nowMs) {
     animateWheels(v, dt);
     vfx.vehicleFx(v, dt, v === me.veh || v.localSim || v.mode === 'service' ? 1 : v.tgt && v.driver ? 2 : 0); // skid marks, tyre smoke, dust, spray, a boat's wake
     if (v.T.bike && v.driver && v.tgt && !v.localSim && v !== me.veh) { // someone else's bike: lean from how it turns, their wheelie from the bits
-      v.tilt = (v.tilt || 0) + (clamp(-Math.atan2((v.w || 0) * (v.speed || 0), 9.8) * 0.9, -0.8, 0.8) - (v.tilt || 0)) * Math.min(1, dt * 6);
+      v.tilt = (v.tilt || 0) + (clamp(-Math.atan2((v.w || 0) * (v.speed || 0), 9.8) * 0.9, -0.65, 0.65) - (v.tilt || 0)) * Math.min(1, dt * 6);
       v.wh = (v.wh || 0) + ((v.netWh || 0) - (v.wh || 0)) * Math.min(1, dt * 8);
     }
     body.rotation.z = v.T.bike ? (v.driver ? v.tilt : v.dock ? 0 : 0.3) : v.T.boat ? v.tilt || 0 : 0;

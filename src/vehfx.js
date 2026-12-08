@@ -21,7 +21,7 @@ function initMarks() {
   const n = SK.n, g = new THREE.BufferGeometry();
   SK.pos = new Float32Array(n * 4 * 3); SK.born = new Float32Array(n * 4).fill(-1e6); SK.k = new Float32Array(n * 4);
   const idx = new Uint32Array(n * 6);
-  for (let i = 0; i < n; i++) { const b = i * 4; idx.set([b, b + 1, b + 2, b + 2, b + 1, b + 3], i * 6); }
+  for (let i = 0; i < n; i++) { const b = i * 4; idx.set([b, b + 2, b + 1, b + 2, b + 3, b + 1], i * 6); } // (wound to face up: the other way round they were culled and never showed)
   g.setAttribute('position', new THREE.BufferAttribute(SK.pos, 3).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('born', new THREE.BufferAttribute(SK.born, 1).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('kk', new THREE.BufferAttribute(SK.k, 1).setUsage(THREE.DynamicDrawUsage));
@@ -38,7 +38,7 @@ function initMarks() {
     fragmentShader: `varying float vA;
       #include <common>
       #include <fog_pars_fragment>
-      void main() { if (vA < 0.01) discard; gl_FragColor = vec4(0.07, 0.07, 0.075, vA * 0.62);
+      void main() { if (vA < 0.01) discard; gl_FragColor = vec4(0.07, 0.07, 0.075, vA * 0.5);
         #include <fog_fragment>
       }`,
     transparent: true, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
@@ -67,13 +67,13 @@ export function clearMarks() { if (!SK.mesh) return; SK.born.fill(-1e6); SK.dirt
 const PF = { mesh: null, n: 520, list: [], free: [], alpha: null, col: null, m: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(), p: new THREE.Vector3() };
 const KIND = {
   //        colour             alpha life grow  rise drag  gravity
-  smoke:   [[0.86, 0.86, 0.88], 0.55, 2.6, 1.15, 0.5, 1.2, 0],
-  burn:    [[0.9, 0.9, 0.92], 0.65, 3.2, 1.3, 0.35, 1.5, 0],
-  dust:    [[0.62, 0.55, 0.43], 0.42, 1.8, 1.0, 0.25, 1.8, 0],
-  sand:    [[0.8, 0.72, 0.55], 0.45, 1.6, 0.9, 0.2, 1.8, 0],
-  spray:   [[0.82, 0.86, 0.9], 0.3, 0.7, 1.4, 0.1, 2.5, 0],
-  exhaust: [[0.55, 0.56, 0.58], 0.3, 0.9, 0.9, 0.35, 1.5, 0],
-  dark:    [[0.25, 0.25, 0.26], 0.45, 1.1, 1.0, 0.4, 1.5, 0],
+  smoke:   [[0.84, 0.84, 0.86], 0.32, 1.6, 0.8, 0.35, 1.6, 0],
+  burn:    [[0.88, 0.88, 0.9], 0.55, 2.2, 1.1, 0.3, 1.6, 0],
+  dust:    [[0.6, 0.54, 0.43], 0.26, 1.2, 0.7, 0.2, 2.2, 0],
+  sand:    [[0.78, 0.7, 0.54], 0.28, 1.1, 0.65, 0.15, 2.2, 0],
+  spray:   [[0.82, 0.86, 0.9], 0.18, 0.6, 1.0, 0.1, 2.5, 0],
+  exhaust: [[0.55, 0.56, 0.58], 0.14, 0.7, 0.7, 0.3, 1.5, 0],
+  dark:    [[0.3, 0.3, 0.31], 0.25, 0.9, 0.8, 0.35, 1.5, 0],
   water:   [[0.93, 0.96, 1.0], 0.65, 0.9, 0.8, 0, 0.6, 9],
   foam:    [[0.95, 0.97, 1.0], 0.5, 4.0, 0.35, 0, 3, 0],
 };
@@ -151,8 +151,8 @@ export const vehFxStats = () => ({ marks: SK.i, puffs: PF.list.length, quality }
 
 // ---------- what one vehicle throws off this frame ----------
 // v: the vehicle. Its state (from handling.js on the driver's computer, or the network bits on everyone else's):
-//   slip (sideways slide m/s + wheelspin), spin (0..1), burnout, surf (1 road, 2 grass / dirt, 3 sand), hbT
-//   (handbrake), brk (braking), netSlide (another player's car is sliding / spinning its wheels).
+//   its velocity against its heading (the sideways slide), spin (launch wheelspin 0..1), burnout, surf (1 road,
+//   2 grass / dirt, 3 sand), netSlide (another player's car is sliding / spinning its wheels).
 const rnd = Math.random;
 // who: 1 = simulated here (its own state), 2 = another player's (the network's bits), 0 = parked / traffic (nothing).
 export function vehicleFx(v, dt, who = 1) {
@@ -161,31 +161,37 @@ export function vehicleFx(v, dt, who = 1) {
   const fx = Math.sin(v.h), fz = Math.cos(v.h), rx = Math.cos(v.h), rz = -Math.sin(v.h); // forward, left
   if (T.boat) { boatFx(v, dt, sp, fx, fz, rx, rz, R); return; }
   if (v.air > 0 || v.upset) return;
-  const remote = who === 2;
-  const slide = remote ? (v.netSlide ? 1 : 0) : Math.max(0, Math.min(1, ((v.slip || 0) - 3.2) / 6));
-  const spin = remote ? (v.netSlide ? 0.6 : 0) : v.burnout ? 1 : v.spin || 0;
+  // (2026-12-08, Dain: "the particle effects are weird"): nothing in normal driving. Rubber and smoke only in a real
+  // slide (handbrake, or sideways well past what a turn does), a burnout or a wheel-spinning launch; dust only off the
+  // road at speed; spray only on a wet road at speed. Small, short-lived, and from the rear wheels.
+  const remote = who === 2, sideways = Math.abs((v.vx || 0) * rx + (v.vz || 0) * rz); // sliding sideways, m/s
+  const slide = remote ? (v.netSlide && sp > 5 ? 0.8 : 0) : Math.max(0, Math.min(1, (sideways - 3) / 5)) * (sp > 5 ? 1 : 0);
+  const spin = remote ? (v.netSlide && sp < 4 ? 0.8 : 0) : v.burnout ? 1 : (v.spin || 0) > 0.45 && sp < 12 ? v.spin : 0; // wheelspin pulling away
   let surf = v.surf || 1; const y = v.y || 0;
-  if (remote) { const c = sp > 3 ? classAt(v.x, v.z) : -1; surf = c === C.sand ? 3 : c === C.lawn || c === C.park || c === C.wood || c === C.cemetery || c === C.pitch ? 2 : 1; }
+  if (remote) { const c = sp > 6 ? classAt(v.x, v.z) : -1; surf = c === C.sand ? 3 : c === C.lawn || c === C.park || c === C.wood || c === C.cemetery || c === C.pitch ? 2 : 1; }
   const half = T.len / 2 - (T.bike ? 0.35 : T.bus ? 2 : T.truck || T.cabbed ? 1 : 0.85), side = T.bike ? 0 : T.wid / 2 - 0.22;
-  const wheels = T.bike ? [[-half, 0], [half, 0]] : [[-half, side], [-half, -side], [half, side], [half, -side]];
-  const rearOnly = !(v.drift > 0.25) && slide < 0.5, drive = T.bike ? 'rwd' : spec(T).drive;
+  const wheels = T.bike ? [[-half, 0]] : [[-half, side], [-half, -side], [half, side], [half, -side]];
+  const drive = T.bike ? 'rwd' : spec(T).drive;
+  const dusty = surf > 1 && sp > 7, wet = surf === 1 && sky.wet > 0.4 && sp > 12;
+  if (slide <= 0 && spin <= 0 && !dusty && !wet) return;
   for (let i = 0; i < wheels.length; i++) {
-    const [lz, lx] = wheels[i], wx = v.x + fx * lz + rx * lx, wz = v.z + fz * lz + rz * lx, front = lz > 0;
-    // rubber on the road: sliding sideways marks all four, wheelspin the driven ones, a locked handbrake the rears
+    const [lz, lx] = wheels[i], front = lz > 0, wx = v.x + fx * lz + rx * lx, wz = v.z + fz * lz + rz * lx;
+    const driven = front ? drive !== 'rwd' : drive !== 'fwd';
+    // rubber on the road: a slide marks the rears (all four once it's well sideways), wheelspin the driven wheels
     let k = 0;
     if (surf === 1) {
-      if (slide > 0.05 && (!front || !rearOnly || slide > 0.6)) k = Math.min(1, 0.3 + slide);
-      if (spin > 0.35 && sp < 30 && (front ? drive !== 'rwd' : drive !== 'fwd')) k = Math.max(k, Math.min(1, spin));
-      if (!front && v.hbT > 1.1 && sp > 4) k = Math.max(k, 0.8);
-      if (v.brk > 0.9 && sp > 14 && !T.bike) k = Math.max(k, 0.22); // hard braking (ABS) leaves faint marks
+      if (slide > 0 && (!front || slide > 0.85)) k = 0.35 + 0.5 * slide;
+      if (spin > 0 && driven) k = Math.max(k, 0.3 + 0.5 * spin);
     }
-    if (k > 0.05) skidMark((v.id || 'v') + ':' + i, wx, y, wz, T.bike ? 0.16 : T.bus || T.truck || T.cabbed ? 0.32 : 0.24, k);
-    // tyre smoke: burnouts pour it, drifts and wheelspin stream it
-    const smoke = surf === 1 ? (v.burnout ? 1 : Math.max(slide - 0.25, spin - 0.3) * (front && rearOnly ? 0.3 : 1)) : 0;
-    if (smoke > 0.05 && rnd() < dt * 26 * smoke * R) puff(v.burnout ? 'burn' : 'smoke', wx + (rnd() - 0.5) * 0.3, y + 0.25, wz + (rnd() - 0.5) * 0.3, (v.vx || 0) * 0.35 + (rnd() - 0.5), 0.2, (v.vz || 0) * 0.35 + (rnd() - 0.5), 0.5 + smoke * 0.5);
-    // dust off the dirt (thicker in a slide), spray off a wet road
-    if (surf > 1 && sp > 3 && !front && rnd() < dt * (4 + sp * 0.6 + slide * 14) * R) puff(surf === 3 ? 'sand' : 'dust', wx, y + 0.2, wz, (v.vx || 0) * 0.25 + (rnd() - 0.5) * 1.5, 0.6 + rnd() * 0.6, (v.vz || 0) * 0.25 + (rnd() - 0.5) * 1.5, 0.6 + Math.min(1, sp / 20));
-    else if (surf === 1 && sky.wet > 0.3 && sp > 9 && !front && rnd() < dt * sp * 0.4 * sky.wet * R) puff('spray', wx - fx * 0.3, y + 0.15, wz - fz * 0.3, (v.vx || 0) * 0.5 + (rnd() - 0.5) * 2, 0.8, (v.vz || 0) * 0.5 + (rnd() - 0.5) * 2, 0.4);
+    if (k > 0) skidMark((v.id || 'v') + ':' + i, wx, y, wz, T.bike ? 0.16 : T.bus || T.truck || T.cabbed ? 0.3 : 0.22, k);
+    // tyre smoke: a thin trail off the rears in a slide, more off the driven wheels in a burnout (light grey, small,
+    // gone in a second or two)
+    const smoke = surf === 1 ? Math.max(front ? 0 : slide * 0.7, driven ? (v.burnout ? 1 : spin * 0.6) : 0) : 0;
+    if (smoke > 0.1 && rnd() < dt * 12 * smoke * R) puff(v.burnout ? 'burn' : 'smoke', wx + (rnd() - 0.5) * 0.3, y + 0.2, wz + (rnd() - 0.5) * 0.3, (v.vx || 0) * 0.3 + (rnd() - 0.5) * 0.6, 0.1, (v.vz || 0) * 0.3 + (rnd() - 0.5) * 0.6, 0.35 + smoke * 0.3);
+    if (front) continue;
+    // dust off the dirt at speed (more in a slide); spray off a wet road
+    if (dusty && rnd() < dt * (sp * 0.25 + slide * 6) * R) puff(surf === 3 ? 'sand' : 'dust', wx - fx * 0.3, y + 0.15, wz - fz * 0.3, (v.vx || 0) * 0.2 + (rnd() - 0.5), 0.35 + rnd() * 0.3, (v.vz || 0) * 0.2 + (rnd() - 0.5), 0.35 + Math.min(0.35, sp / 60));
+    else if (wet && rnd() < dt * sp * 0.15 * sky.wet * R) puff('spray', wx - fx * 0.3, y + 0.12, wz - fz * 0.3, (v.vx || 0) * 0.5 + (rnd() - 0.5), 0.5, (v.vz || 0) * 0.5 + (rnd() - 0.5), 0.3);
   }
 }
 function boatFx(v, dt, sp, fx, fz, rx, rz, R) {

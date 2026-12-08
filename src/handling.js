@@ -2,15 +2,15 @@
 // runs in node (tools/handling-bench.mjs). vehicles.js stepVehicle calls driveStep() for anything on wheels that's on
 // the ground; the airborne, tipping, boat, helicopter, plane and tank code stays in vehicles.js / planes.js.
 //
-// The model: a "bicycle" car (one front and one rear axle) with real tyre forces. Each axle's sideways grip comes from
-// its slip angle (how far the tyre's heading is off the way it's actually moving) up to a peak, then falls away to a
-// sliding grip, so a car can be pushed past its limit and caught again. Weight moves forward under braking and back
-// under power (more grip at that end). The driven axle shares its grip between pushing and turning (a traction
-// circle): too much throttle spins the wheels, which in a rear-drive car swings the tail out (power oversteer) and in a
-// front-drive car washes the nose wide (understeer). The handbrake locks the rear wheels (their grip just drags against
-// the way they slide), which kicks the tail out for a handbrake turn or a drift. An automatic gearbox works the rpm
-// up through the gears (it drops a gear to pull harder, holds the shift for a moment, and the engine pulls hardest in
-// the middle of the rev range), so every vehicle has its own launch, pull and top end.
+// The model (2026-12-08, after Dain's "cars slide super weird"): GTA-style arcade grip, the same as before the overhaul.
+// The tyres kill sideways motion up to a generous limit, so the car goes where it points; the turn rate eases toward
+// what the steering asks (less with speed) and the nose is pulled back toward where the car is going, so a slide
+// straightens out on its own instead of fishtailing. The handbrake drops the sideways grip and the tail comes round;
+// let go and it grips again. (The first overhaul used a slip-angle tyre model with weight transfer and a traction
+// circle: real, but at full lock on the throttle the rear-drive cars spun out, and the everyday ones wallowed.)
+// What the overhaul added and still runs here: the automatic gearbox (the rpm works up through the gears, it drops a
+// gear to pull harder, holds the shift for a moment, and the engine pulls hardest in the middle of the rev range), so
+// every vehicle has its own launch, pull and top end; launch wheelspin; bike wheelies.
 // Fixed substeps (at most 1/120 s each) keep it the same at 20 fps and 144 fps. Only the driver's computer runs it;
 // everyone else dead-reckons the car from its record (position, velocity, heading rate), exactly as before.
 //
@@ -23,17 +23,16 @@
 //   gears    forward gears (1 = no shifts: scooters' CVT, e-bikes, electric). Default 5 (6 sports / heavy, 4 muscle).
 //   shift    seconds a gear change takes (power is cut meanwhile). Default 0.25, sports 0.12, heavy 0.45.
 //   launch   pull in first gear, m/s² (before the tyres' limit). Default from acc.
-//   mu       tyre grip in g. Default from grip (sedan ~1.35, sports car ~1.5, truck ~1.05).
+//   mu       tyre grip in g for pulling away (launch wheelspin). Default from grip (sedan ~1.35, sports ~1.5, truck ~1.05).
+//   (turn and grip, the older fields every type has, set the turning rate and the sideways grip)
 //   front    share of the weight on the front wheels (0..1). Default 0.6 front-drive, 0.5 rear, 0.38 bus.
 //   cg       centre of gravity height, m (weight transfer, body roll, how easily it rolls over). Default 0.36 × hgt.
 //   wb       wheelbase, m. Default 0.6 × len (0.65 on bikes).
-//   steer    steering lock at a standstill, radians. Default 0.6 (0.5 bikes); it shrinks with speed to stay usable.
 //   brakeMul braking power (also used by the dealer sites' stat bars).
 //   offroad  0..1: how little grass, dirt and sand slow it down and loosen it (0 road car, 1 tractor / ATV).
 //   wheelie  true / false: can lift the front wheel (default: motorbikes yes, scooters a little, the rest no).
 //   tc       traction control (true: the wheels barely spin; default on for everything but sports, muscle, monster trucks
 //            and motorbikes)
-//   assist   0..1 stability help for the player (AI drivers always get lots). Default 0.3; buses / trucks more.
 
 const G = 9.8;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -65,35 +64,29 @@ export function spec(T) {
   const drag = (0.4 * topPull) / (vmax * vmax);
   const S = T._hs = {
     drive, eng, gears, shift, front, wb, mu, vg, launch, drag, vmax,
-    a: wb * (1 - front), b: wb * front, // CG to the front / rear axle
     cg: T.cg || (bike ? 0.62 : T.hgt * 0.36),
-    yawK: ((T.len * T.len + T.wid * T.wid) / 12) * 0.9,
-    steer: T.steer || (bike ? 0.5 : 0.6) * clamp((T.turn || 1.9) / 1.9, 0.85, 1.15),
-    brake: (T.brakeMul || 1) * mu * G * (heavy ? 0.9 : 1.08),
+    // brakes: strong, GTA style (100 km/h to a stop in about 17 m for a car), weaker for heavy things
+    brake: (T.brakeMul || 1) * Math.min(23, (T.acc || 10) * 2.2) * (heavy ? 0.8 : 1),
+    // the arcade sideways grip and turning (as before the overhaul): latGrip m/s² of sideways grip, turn the yaw rate
+    // the steering asks, yawGrip how quickly the yaw rate follows (heavy vehicles answer slower: massK)
+    turn: T.turn || 1.9, latGrip: (T.grip || 7) * 5.5 * feelGrip(T), yawGrip: (T.grip || 7) * 1.4,
+    massK: Math.sqrt(clamp(1.3 / (T.mass || 1.3), 0.35, 1.2)), loose: T.muscle ? 0.7 : T.name === 'Sports car' || T.convertible ? 1 : T.monster ? 0.85 : 0.9,
     offroad: T.offroad === true ? 1 : T.offroad ?? (T.monster || T.tank || T.atv || farm ? 1 : T.suv || T.pickup ? 0.5 : bike && !scooter ? 0.3 : 0),
     wheelie: T.wheelie ?? (bike && !T.ebike ? (scooter ? 0.35 : 1) : 0),
-    assist: T.assist ?? (bike ? 0.8 : heavy ? 0.75 : sporty || T.muscle ? 0.3 : 0.45),
-    peak: bike ? 0.2 : heavy ? 0.16 : 0.13, // slip angle (rad) of the tyres' peak grip
-    slide: bike ? 0.8 : 0.72, // grip left once fully sliding, as a share of the peak
     bike, heavy,
     tc: T.tc ?? !(sporty || T.muscle || T.monster || (bike && !scooter && !T.ebike)), // traction control: only a little wheelspin
   };
   return S;
 }
+const feelGrip = (T) => (T.muscle ? 0.95 : T.name === 'Sports car' || T.convertible ? 1.12 : T.bike ? 1.25 : 1);
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 // engine pull across the rev range q (0 = just into the gear, 1 = redline): strongest in the middle
 function torque(q) { q = clamp(q, 0, 1.05); return (0.7 + 0.72 * q - 0.48 * q * q) / 0.97; }
-// tyre force (share of its limit) at slip angle a: rises to the peak, then falls away to the sliding grip
-function tyre(a, peak, slide) {
-  const x = Math.abs(a) / peak;
-  const f = x <= 1 ? 1.5 * x - 0.5 * x * x * x : Math.max(slide, 1 - (1 - slide) * Math.min(1, (x - 1) / 2.5));
-  return a < 0 ? -f : f;
-}
-
 // One frame of driving on the ground. v: the vehicle ({ x, z, h, vx, vz, w } plus the handling state this keeps:
 // gearN, rpm, shiftT, steerSm, ax, ay, spin, drift, wh, whV). inp: { throttle, brake, steer (+ left), handbrake, nitro,
 // lean (bikes: lean back for a wheelie) }.
 // env: { mu (surface × weather grip), rough (on grass / dirt), alive, acc / max / brake / grip (Arnett Auto tune
-// multipliers), boost (nitro on), spool (turbo 0..1), cap (top speed allowed now), assist, burnout }.
+// multipliers), boost (nitro on), spool (turbo 0..1), cap (top speed allowed now), burnout, pull (a flat tyre's tug, yaw rad/s) }.
 // Moves the car (x, z, h) itself. Returns the forward acceleration (for the body's pitch).
 export function driveStep(v, inp, dt, env) {
   const S = spec(v.T);
@@ -111,126 +104,80 @@ export function driveStep(v, inp, dt, env) {
 
 function sub(v, inp, dt, env, S) {
   const sh = Math.sin(v.h), ch = Math.cos(v.h);
-  // car-local velocity: forward and to the LEFT (+ yaw turns left; the left of heading h is (cos h, -sin h))
-  let vf = v.vx * sh + v.vz * ch, vl = v.vx * ch - v.vz * sh, w = v.w || 0;
-  const sp = Math.hypot(vf, vl), alive = env.alive;
+  // car-local velocity: forward and to the RIGHT (+ yaw turns left; the right of heading h is (-cos h, sin h))
+  let vf = v.vx * sh + v.vz * ch, vr = -v.vx * ch + v.vz * sh, w = v.w || 0;
+  const sp = Math.abs(vf), alive = env.alive;
   const thr = alive ? clamp(inp.throttle || 0, 0, 1) : 0, brk = alive ? clamp(inp.brake || 0, 0, 1) : 0;
   const hb = alive && !!inp.handbrake && !S.bike, rearBrake = alive && !!inp.handbrake && S.bike;
-  v.hbT = hb ? 1.2 : Math.max(0, (v.hbT || 0) - dt * (inp.throttle ? 0.5 : 1)); // a drift you started stays loose while you hold it on the throttle
-  // ---- steering: eased in and out (keyboard steering is all or nothing), with less lock the faster you go ----
-  const want = alive ? clamp(inp.steer || 0, -1, 1) : 0, s0 = v.steerSm || 0;
-  const rate = Math.abs(want) > Math.abs(s0) && Math.sign(want || 1) === Math.sign(s0 || want || 1) ? 3.2 - Math.min(1.6, sp * 0.05) : 7;
-  const steerIn = s0 + clamp(want - s0, -rate * dt, rate * dt);
-  v.steerSm = steerIn;
-  const mu = S.mu * env.mu * env.grip;
-  // lock limited so that full lock asks a bit more than the tyres can give (it understeers a little, never wildly)
-  const lockGrip = (S.wb * mu * G * 1.3) / Math.max(1, vf * vf);
-  const lock = Math.min(S.steer, Math.max(0.05, lockGrip)) * (hb ? 1.25 : 1);
-  const delta = steerIn * lock;
+  v.hbT = hb ? 1.2 : Math.max(0, (v.hbT || 0) - dt);
+  const want = alive ? clamp(inp.steer || 0, -1, 1) : 0;
+  // (the front wheels on screen turn smoothly; the car itself answers the keys at once, through the yaw easing below)
+  v.steerSm = (v.steerSm || 0) + clamp(want - (v.steerSm || 0), -8 * dt, 8 * dt);
   // ---- gearbox and engine ----
   gearbox(v, S, dt, vf, thr, brk, env);
   const g = v.gearN, vg = S.vg[Math.max(0, g - 1)] * (env.max || 1);
   let drive = 0;
-  if (g === -1) drive = thr ? 0 : brk ? -S.launch * 0.55 * env.acc : 0; // reverse: S backs it up
+  if (g === -1) drive = thr ? 0 : brk && vf > -S.vmax * 0.35 ? -S.launch * 0.55 * env.acc : 0; // reverse: S backs it up
   else if (g > 0 && thr && v.shiftT <= 0) {
     const q = Math.max(0, vf) / vg;
     drive = thr * S.launch * env.acc * (S.vg[0] / S.vg[g - 1]) * torque(q) * (1 + 0.15 * (env.spool || 0)) * (env.boost ? 1.6 : 1);
     if (q > 1.01 && g === S.gears) drive = 0; // limiter in top gear
     if (vf > env.cap) drive = Math.min(drive, 0);
   }
-  if (env.burnout) drive = S.launch * 1.2; // held on the brakes: the driven wheels just spin
-  // braking (ABS: never locks): asked of both axles, 65 / 35
+  // wheelspin: more pull than the driven tyres can put down (weight shifts back under power) spins them; it only
+  // shows (sound, smoke, marks) as a short chirp pulling away in first, fading out by about 25 mph
+  let spin = 0;
+  if (drive > 0 && !env.burnout) {
+    const mu = S.mu * env.mu * env.grip, back = (clamp(v.ax || 0, -14, 14) * S.cg) / S.wb;
+    const nF = Math.max(0.08, S.front - back / G), nR = Math.max(0.08, 1 - S.front + back / G);
+    const lim = mu * G * (S.drive === 'fwd' ? nF : S.drive === 'rwd' ? nR : 1) * 1.1;
+    if (drive > lim) {
+      if (g === 1) spin = clamp(((drive - lim) / lim) * 0.6, 0, 1) * (S.tc ? 0.3 : 1) * clamp(1 - vf / 11, 0, 1);
+      drive = lim * (S.tc ? 1 : 0.92);
+    }
+  }
+  if (env.burnout) { drive = 0; spin = 1; }
+  // braking (ABS: never locks)
   let brakeF = 0;
   if (g !== -1 && brk && vf > 0.3) brakeF = S.brake * env.brake * brk;
   else if (g === -1 && thr && vf < -0.3) brakeF = S.brake * env.brake * thr; // W while reversing brakes
-  // ---- weight transfer (from last step's acceleration) ----
-  const axPrev = clamp(v.ax || 0, -14, 14);
-  let Nf = G * S.front - (axPrev * S.cg) / S.wb, Nr = G * (1 - S.front) + (axPrev * S.cg) / S.wb;
-  Nf = Math.max(G * 0.08, Nf); Nr = Math.max(G * 0.08, Nr);
-  const Ff = mu * Nf, Fr = mu * Nr * 1.12; // each axle's grip limit, as acceleration of the whole car (a little extra at the back: cars are built to push wide before they spin)
-  // ---- longitudinal forces per axle ----
-  const dirF = S.drive === 'rwd' ? 0 : S.drive === 'fwd' ? 1 : 0.4;
-  if (S.tc && drive > 0 && !env.burnout) { // leaves the grip the corner is using (last step's) for turning
-    const use = Math.min(1, dirF === 1 ? v.latF || 0 : dirF === 0 ? v.latR || 0 : Math.max(v.latF || 0, v.latR || 0));
-    const cap = mu * (dirF === 1 ? Nf : dirF === 0 ? Nr * 1.12 : Nf + Nr) * 0.95 * Math.sqrt(Math.max(0.1, 1 - use * use));
-    drive = Math.min(drive, cap);
-  }
-  let lonF = drive * dirF, lonR = drive * (1 - dirF);
+  if (rearBrake && Math.abs(vf) > 0.3) brakeF += S.brake * env.brake * 0.45; // a bike's "handbrake" is the back brake
   const bs = Math.sign(vf) || 1;
-  lonF -= bs * brakeF * 0.65; lonR -= bs * brakeF * 0.35;
-  // rolling resistance, engine braking off the throttle, air drag (all as an axle-free pull on the body)
-  let resist = 0.18 + (thr ? 0 : g > 0 ? 0.55 : 0.2) + S.drag * vf * vf;
+  // rolling resistance, engine braking off the throttle (cars slow down briskly when you let go), air drag
+  let resist = 0.18 + (thr ? 0 : g !== 0 ? 0.4 + 0.2 * sp : 0.2) + S.drag * vf * vf;
   if (env.rough) resist += (0.25 + 0.05 * sp) * (1 - 0.7 * S.offroad);
-  // ---- tyres ----
-  const a = S.a, b = S.b;
-  // front contact velocity in the wheel's frame (steered by delta)
-  const cd = Math.cos(delta), sd = Math.sin(delta);
-  const vlfA = vl + w * a; // front axle sideways (left)
-  const vfw = vf * cd + vlfA * sd, vlw = -vf * sd + vlfA * cd;
-  const eps = 1.5;
-  const af = Math.atan2(vlw, Math.abs(vfw) + eps);
-  // traction circle: what the long force uses leaves less for cornering
-  let spin = 0;
-  const circle = (lon, lim) => {
-    if (Math.abs(lon) <= lim * 0.98) return [lon, Math.sqrt(Math.max(0, lim * lim - lon * lon * 0.85))];
-    spin = Math.max(spin, Math.min(1, (Math.abs(lon) - lim) / lim + 0.25)); // wheels spinning (or locked)
-    return [Math.sign(lon) * lim * 0.85, lim * 0.32];
-  };
-  const [lf, latCapF] = circle(lonF, Ff);
-  let fyF = -tyre(af, S.peak, S.slide) * latCapF; // along the wheel's lateral axis
-  // rear: locked by the handbrake its grip just drags against the way the tyres slide
-  const vlr = vl - w * b;
-  let fxR, fyR;
-  if (rearBrake && Math.abs(vf) > 0.3) lonR -= bs * S.brake * env.brake * 0.45; // a bike's "handbrake" is the back brake: it skids, it doesn't spin
-  if (hb && Math.abs(vf) > 1) {
-    const slideSp = Math.hypot(vf, vlr) || 1, k = Fr * 0.75;
-    fxR = (-vf / slideSp) * k + lonR * 0.2; fyR = (-vlr / slideSp) * k; spin = Math.max(spin, 0.6);
-  } else {
-    const ar = Math.atan2(vlr, Math.abs(vf) + eps);
-    const [lr, latCapR] = circle(lonR, Fr);
-    fxR = lr; fyR = -tyre(ar, S.peak, S.slide) * latCapR;
+  vf += (drive - bs * Math.min(sp / dt, brakeF + resist)) * dt;
+  if (Math.sign(vf) !== bs && Math.abs(vf) < 0.6 && !drive) vf = 0; // brakes and drag can't drive it backwards
+  if (hb) vf -= vf * 1.4 * dt; // rear wheels locked
+  // ---- sideways: the arcade grip model from before the overhaul (GTA style). The tyres kill sideways motion up to a
+  // generous limit, so the car goes where it points; the handbrake drops the limit and the tail comes round ----
+  const slipA = Math.atan2(vr, Math.abs(vf) + 0.5); // + = sliding to the car's right
+  let cap = S.latGrip * env.mu * env.grip * (1 - 0.3 * smooth(0.1, 0.45, Math.abs(slipA)));
+  if (hb) cap *= 0.15;
+  else if (thr && Math.abs(slipA) > 0.12) cap *= S.loose; // power keeps a slide going
+  const cut = Math.min(Math.abs(vr), cap * dt);
+  vr -= Math.sign(vr) * cut;
+  vf -= Math.sign(vf) * cut * 0.12; // scrubbing sideways costs speed
+  // ---- turning: the yaw rate eases toward what the steering asks (calmer with speed), and the nose is pulled back
+  // toward where the car is going, so a slide straightens itself out without fishtailing ----
+  let yaw;
+  if (env.burnout) yaw = want * (S.drive === 'fwd' ? 0.5 : 1.6); // pivot on the front wheels (donuts)
+  else {
+    yaw = want * S.turn * clamp(vf / 5, -1, 1) * (1 - 0.45 * Math.min(1, sp / S.vmax)) * (hb ? 1.6 : 1);
+    if (vf > 3) yaw -= slipA * (hb ? 0.3 : 1.8);
+    if (env.pull && sp > 1.5) yaw += env.pull * clamp(vf / 10, -1, 1.4);
   }
-  // never push an axle's sideways speed past zero in one step (keeps it steady at low speed and low frame rates)
-  const kF = 1 + (a * a) / S.yawK, kR = 1 + (b * b) / S.yawK;
-  fyF = clamp(fyF, -Math.abs(vlw) / (dt * kF) - 0.01, Math.abs(vlw) / (dt * kF) + 0.01);
-  if (!hb) fyR = clamp(fyR, -Math.abs(vlr) / (dt * kR) - 0.01, Math.abs(vlr) / (dt * kR) + 0.01);
-  // how much of each axle's grip the corner is using (sliding counts as all of it): traction control leaves that alone
-  v.latF = Math.max(Math.abs(fyF) / Math.max(0.1, Ff), Math.abs(af) / S.peak); v.latR = hb ? 1 : Math.max(Math.abs(fyR) / Math.max(0.1, Fr), Math.abs(Math.atan2(vlr, Math.abs(vf) + eps)) / S.peak);
-  // forces into the car's frame (the front ones turn with the wheels)
-  const fxF = lf * cd - fyF * sd, fyFc = lf * sd + fyF * cd;
-  let axL = fxF + fxR, ayL = fyFc + fyR;
-  // resistances oppose motion (and can't reverse it)
-  const res = Math.min(Math.abs(vf) / dt, resist);
-  axL -= Math.sign(vf) * res;
-  let yawAcc = (a * fyFc - b * fyR) / S.yawK;
-  // ---- stability help: pull the turn rate toward what the steering asks (lots for AI, a little for the player) ----
-  const wk = clamp((vf * Math.tan(delta)) / S.wb, -(mu * G * 1.1) / Math.max(2, Math.abs(vf)), (mu * G * 1.1) / Math.max(2, Math.abs(vf)));
-  const assist = hb ? 0 : env.assist * (thr && spin > 0.3 && S.drive !== 'fwd' ? 0.4 : 1);
-  yawAcc += assist * (wk - w) * 7;
-  // and catch a tail that's stepping out (the car's own sideways slide), unless you're drifting it on purpose
-  const beta = Math.atan2(vl, Math.abs(vf) + 2);
-  if (!hb && Math.abs(vf) > 4) yawAcc += assist * beta * 9 * (v.hbT > 0 ? 0.25 : 1);
-  // bikes: the rider balances it, so it goes where the bars point (a back-brake skid just squirms a little)
-  if (S.bike) { yawAcc = (wk * (rearBrake ? 1.15 : 1) - w) * 12; ayL += (-vl * 6 - ayL) * 0.5; }
-  // ---- integrate ----
-  vf += axL * dt; vl += ayL * dt; w += yawAcc * dt;
-  // stopping: brakes or resistance can't drive it backwards
-  if (Math.sign(vf) !== bs && Math.abs(vf) < 0.6 && !drive) vf = 0;
-  // crawling: below walking pace the tyres just roll where they point
-  const crawl = clamp(1 - (Math.abs(vf) - 0.5) / 2.5, 0, 1);
-  if (crawl > 0) { vl *= 1 - crawl * Math.min(1, dt * 20); w += ((vf * Math.tan(delta)) / S.wb - w) * crawl * Math.min(1, dt * 20); }
-  if (env.burnout) { // pivot on the front wheels (donuts), creeping, smoke pouring off the rears
-    vf *= Math.exp(-6 * dt); vl *= Math.exp(-4 * dt);
-    w += (want * (S.drive === 'fwd' ? 0.4 : 1.7) - w) * Math.min(1, dt * 4); spin = 1;
-  }
-  // (forces act along the car as it pointed during this step; the heading then turns on its own: the tyres have to
-  // bend the path round, which is what makes it slide when they can't)
-  v.vx = sh * vf + ch * vl; v.vz = ch * vf - sh * vl;
+  const k = (hb ? 2.5 : S.yawGrip * env.mu) * S.massK;
+  w += (yaw - w) * Math.min(1, k * dt);
+  if (env.burnout) { vf *= Math.exp(-6 * dt); vr *= Math.exp(-4 * dt); }
+  // (velocity is written back along the heading it had during this step; the heading then turns, and next step's
+  // sideways grip bends the path round to follow it)
+  v.vx = sh * vf - ch * vr; v.vz = ch * vf + sh * vr;
   v.h += w * dt; v.w = w;
   v.x += v.vx * dt; v.z += v.vz * dt;
-  v.speed = v.vx * Math.sin(v.h) + v.vz * Math.cos(v.h);
-  const rearSlide = Math.abs(Math.atan2(vlr, Math.abs(vf) + 2));
-  return { ay: ayL, spin: (S.drive === 'fwd' ? spin * 0.8 : spin), drift: rearSlide };
+  v.speed = vf;
+  if (hb && sp > 4) spin = Math.max(spin, 0.5);
+  return { ay: w * vf, spin, drift: Math.abs(slipA) };
 }
 
 // Automatic gearbox: up at the top of the revs, down when it slows (or kicks down for more pull), reverse from a stop.
