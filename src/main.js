@@ -50,7 +50,9 @@ import { initCompass, setCompassOn, setCompassRate, compassMarkers, compassFrame
 import { heliRay, hit as heliHit, SHAPES as HELI, MUL as HELI_MUL, pilotChance } from './heli.js';
 import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops } from './wanted.js';
 import * as cj from './carjack.js';
-import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores } from './economy.js';
+import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData } from './economy.js';
+import { initAtms, atmNear } from './atm.js';
+import * as market from './market.js';
 import { updateRadio, nextStation, currentStation } from './radio.js';
 import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSteer, swayCamera, blackedOut } from './drunk.js';
 import * as garage from './garage.js';
@@ -413,7 +415,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyT') { e.preventDefault(); openChat(); }
   if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); openWheel(); }
   if (e.code === 'KeyM') { document.exitPointerLock?.(); openPause('map'); }
-  if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!useStore()) toggleVehicle(); }
+  if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!useStore() && !useAtm()) toggleVehicle(); }
   if (e.code === 'Space' && me.sky) pullChute();
   if (e.code === 'KeyR') startReload();
   if (e.code === 'KeyN' && me.veh && me.veh.T.jet && !me.seat && !me.dead) mil.jetMissile(me.veh); // flying the jet: N fires a missile (not the radio)
@@ -496,7 +498,7 @@ function showTab(tab) {
   if (tab === 'players') ui.setPlayers(playerRows(), net.online);
 }
 function drawStats() {
-  const rows = [['Cash', '$' + eco.cash.toLocaleString('en-US')], ['Stores robbed', eco.robbed], ['Cars jacked', eco.jacked], ['Cop cars wrecked', eco.copCars],
+  const rows = [['Cash', '$' + eco.cash.toLocaleString('en-US')], ['Bank', '$' + eco.bank.toLocaleString('en-US')], ['Stores robbed', eco.robbed], ['Cars jacked', eco.jacked], ['Cop cars wrecked', eco.copCars],
     ['Goals complete', `${eco.done.size} / ${GOALS.length}`], ['Wanted level', '★'.repeat(wanted.stars) || 'None']];
   document.getElementById('statList').innerHTML = rows.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join('');
 }
@@ -1077,7 +1079,7 @@ function initNameField() {
   });
 }
 // ---------- saved profile: cash, ammo, armor, health, stats, goals, look, garage and where you were ----------
-let profileReady = false, profT = 30, dirtyT = 0, lastCash = null;
+let profileReady = false, profT = 30, dirtyT = 0, lastCash = null, lastBank = null;
 const markDirty = () => { if (!dirtyT) dirtyT = 3; }; // debounced: a burst of purchases is one write
 function applyProfile(p) {
   if (!p) return;
@@ -1087,7 +1089,8 @@ function applyProfile(p) {
   if (Array.isArray(p.done)) eco.done = new Set(p.done.filter((g) => GOALS.some((x) => x.id === g)));
   if (Array.isArray(p.ammo)) WEAPONS.forEach((w, i) => { if (!w.melee && Number.isFinite(p.ammo[i * 2])) me.ammo[i] = { mag: clamp(p.ammo[i * 2] | 0, 0, w.mag || 99), res: clamp(p.ammo[i * 2 + 1] | 0, 0, 99999) }; });
   if (p.gar) garage.setData(p.gar);
-  lastCash = eco.cash;
+  setBankData(p.bank); market.setInvData(p.inv); // (Quad City Bank & Rust, BargeX shares: missing in older saves)
+  lastCash = eco.cash; lastBank = eco.bank;
 }
 function profileNow() {
   // on foot on the ground: that exact spot. In a car, swimming, up on a roof or in a shop: a sidewalk near it next time
@@ -1097,14 +1100,14 @@ function profileNow() {
     savedPos = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, h: Math.round(angDiff(0, v ? v.h : me.h) * 100) / 100, s: odd ? 1 : 0 };
   }
   const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? Math.min(99999, a.res | 0) : 0); }); // (the rules allow up to 100000)
-  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), t: Date.now() };
+  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), t: Date.now() };
   if (savedPos) p.pos = savedPos;
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
 }
 function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile = profileNow(); saveProfile(profile); }
 initUpdater({ playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, save: () => saveNow() }); // new builds reload everyone (src/updater.js)
 function tickProfile(dt) {
-  if (eco.cash !== lastCash) { lastCash = eco.cash; markDirty(); }
+  if (eco.cash !== lastCash || eco.bank !== lastBank) { lastCash = eco.cash; lastBank = eco.bank; markDirty(); }
   if (dirtyT > 0 && (dirtyT -= dt) <= 0) saveNow();
   if ((profT -= dt) <= 0) saveNow();
 }
@@ -1547,6 +1550,7 @@ function planeCrash(v, imp) {
   const hard = imp > (v.T.jet ? 16 : 14), dead = v.hp <= 0 && (v.landed > 0 || imp > 2 || v.sinkT > 0);
   if (!hard && !dead) return false;
   explodeVehicle(v, 2);
+  if (v === me.veh && !me.seat) market.event('plane'); // QuadJet Airways takes the hit (src/market.js)
   return true;
 }
 // A tank shell or a missile went straight into a vehicle or a police unit (on top of the blast): cars go up at once.
@@ -3309,7 +3313,7 @@ function updateRobbery(dt) {
     st.progress = 0; st.cooldown = casino ? 900 : 300; st.alarm = false; R.held = false;
     addCash(take, `robbed ${st.name}`);
     R.clerkAct = { at: performance.now(), seq: [['give', 0.7]] }; anim.play('take', 0.6, { lock: false, prop: 'moneybag' }); // the bag comes over the counter
-    if (casino) goalDone('casino'); else { eco.robbed++; checkCountGoals(); }
+    if (casino) { goalDone('casino'); market.event('casino'); } else { eco.robbed++; checkCountGoals(); }
     ui.announce(casino ? 'CASINO ROBBED' : 'STORE ROBBED', `${st.name} · +$${take}`, '#8fe38a');
     fx.soundCash();
   }
@@ -3352,6 +3356,15 @@ function passOut() {
     fadeEl.style.opacity = '0';
     ui.flashPrompt('You wake up with a headache');
   }, 2500);
+}
+// E at an ATM (src/atm.js): turn to the machine, the bank comes up on its screen (closing it goes straight back to the game)
+function useAtm() {
+  if (me.dead || me.veh || me.swim || me.enter || interior.room) return false;
+  const a = atmNear(me.x, me.z);
+  if (!a) return false;
+  me.h = a.h + Math.PI; fx.soundUi('click');
+  phone.openWeb('bank', 'atm', 'atm');
+  return true;
 }
 function useStore() {
   if (me.dead || me.enter) return false;
@@ -3803,6 +3816,8 @@ initEmergency(scene, {
   extinguish: (v) => { v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.hp = Math.max(v.hp, -v.T.hp * 0.3); writeVeh(v, true); },
 });
 interior.initInteriors(scene);
+initAtms(scene);
+market.setClock(() => net.now()); // BargeX prices: the same for everyone at the same (server) time
 initVenues({ openShop, clothingItems });
 phone.initPhone({
   player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh, inRoom: !!interior.room, inHall: !!interior.room?.hall, speed: me.veh ? Math.abs(me.veh.speed || 0) : 0 }),
@@ -3812,6 +3827,8 @@ phone.initPhone({
   deliver: (ti, label) => deliverCar(ti, label),
   ammoItems: () => gunShopItems(),
   heal: () => { me.hp = 100; },
+  name: () => me.name,
+  release: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, // the full-screen browser took over the keys
   busy: () => paused || shopOpen || !loader.hidden || !!document.querySelector('body > .mg'), // pause / shop / loading / minigame: phone goes away
 });
 initEvents({
@@ -3875,6 +3892,7 @@ function updateHud(dt, t) {
     uiT = 0.2;
     ui.setHealth(me.hp, me.regen);
     ui.setCash(eco.cash);
+    ui.setBank(eco.bank);
     ui.setArmor(me.armor);
     ui.setBreath((me.swim && swim.under() && !me.dead) || swim.breath() < 1 ? swim.breath() : null); // underwater: the breath meter takes the armor bar
     ui.setSpecial(me.veh ? me.veh.nitro ?? 1 : me.swim ? swim.stamina() : drunk.lvl); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot

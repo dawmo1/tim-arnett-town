@@ -3,6 +3,14 @@
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
   { date: '2026-12-08', title: 'Property, businesses and the new phone internet', items: [
+    'The phone\'s Internet is now a full-screen web browser, like GTA V: a home page of websites sorted into sections, an address bar, back and home buttons, and pages you scroll and click. The game keeps going while you browse.',
+    'The Quad City Tattler, Is The Bridge Open?, Uncle Dale\'s Truth Zone and Arnett 2028 are real websites now, with front pages, articles, a bridge webcam and a donation page.',
+    'New: Quad City Bank & Rust. Money in the bank is safe: when you die the hospital bill still comes out of the cash you carry, never out of the bank. Buying things on websites takes money from the bank first, then cash.',
+    'ATMs stand outside real banks across the Quad Cities and Geneseo. Walk up to one and press E to deposit, withdraw or check your statement.',
+    'Your bank balance shows under your cash for a few seconds whenever it changes.',
+    'New: BargeX, the Quad Cities stock market. Buy and sell shares in 13 local companies (tractors, the riverboat casino, pizza, an airline and more), with price charts and your gains and losses. Everyone sees the same prices.',
+    'What you do moves the market: rob corner stores and Tim-Mart\'s stock drops, wreck police cars and the cruiser maker goes up, crash a plane and the airline sinks.',
+    'Your bank balance, statement and shares are saved with the rest of your progress.',
     "Four car websites on the phone: Tim's Discount Wheels (cheap used cars), Kimberly Road Auto Plaza (trucks, SUVs, bikes and work vehicles), Levee Legends Motorsport (sports, muscle and luxury cars) and SkyRiver Air & Marine (a speedboat, planes and a helicopter).",
     'Every vehicle has a picture of the real thing, speed, acceleration, braking and handling bars, and you pick its colour before you buy.',
     'Cars come to the nearest street. Planes and the helicopter wait at Quad City International, boats at the nearest marina.',

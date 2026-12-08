@@ -6,6 +6,18 @@ export default {
   id: 'moline',
   name: 'Moline',
   bounds: [3200, 600, 12150, 11350],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [5116.5, 1956.1, 2.05], // Chase
+    [5883.8, 6109.1, -1.57], // Union Federal Savings & Loan
+    [6232, 6568.6, 0], // IH Mississippi Valley Credit Union
+    [7106, 3498.4, -0.07], // Dutrac Community Credit Union
+    [8137, 3637.8, 1.58], // IH Mississippi Valley Credit Union
+    [8966.4, 3640.2, -1.53], // U.S. Bank
+    [10016, 5726, -2.94], // Wells Fargo
+    [10147, 3679.5, -0.37], // Old National Bank
+    [10297.3, 3713.7, -0.03], // Union Federal Savings & Loan
+  ],
   // Moline Centre businesses (molinecentre.org directory, Nov 2026), matched by street address to the OSM building on
   // that block face; then campus and landmark buildings that OSM leaves unnamed or names oddly.
   names: [

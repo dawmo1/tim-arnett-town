@@ -11,6 +11,8 @@ import { drunk } from './drunk.js';
 import { clockText } from './daynight.js';
 import { dispatch } from './emergency.js';
 import { fmtDist } from './util.js';
+import * as web from './web/browser.js';
+import { event as marketEvent } from './market.js';
 
 let ctx, root, scr, head, body;
 let open = false;
@@ -137,7 +139,7 @@ const REACT = {
 };
 
 // ---------- news log (the Tattler's front page) ----------
-const news = [];
+export const news = [];
 const HEAD = {
   kill: ['Body Found in {a}; Police "Pretty Sure" It Was Murder', 'Deadly Attack in {a} Ruins Everyone\'s Tuesday', '{a} Neighbors Report Killing, Also Loud Music'],
   gunfire: ['Shots Fired in {a}. Again.', 'Gunfire Startles {a}; Local Dog Unimpressed', 'Residents of {a} Now Recognize Gun Models By Sound'],
@@ -155,13 +157,14 @@ const HEAD = {
   drunk: ['Man Seen Arguing With Mailbox in {a}', 'Drunk Local in {a} Proposes to Parking Meter'],
   wanted: ['Police Chase Tears Through {a}; Footage Goes Viral', 'Wanted Suspect Last Seen in {a}, Described As "Fast"'],
 };
-const FILLER = ['Mississippi River Reported "Still Wet"', 'Mayor Arnett Cuts Ribbon; Ribbon Files Complaint', 'Bix 7 Runners Still Unsure Why They Do It', 'Local Man Finds Parking Spot Downtown, Weeps', 'Quad Cities Agree on Nothing, Again', 'Corn Prices Up; Corn Unavailable for Comment', 'Skybridge Lights Change Color; Residents Change Opinions', 'River Bandits Mascot Denies Being an Actual Bandit'];
+export const FILLER = ['Mississippi River Reported "Still Wet"', 'Mayor Arnett Cuts Ribbon; Ribbon Files Complaint', 'Bix 7 Runners Still Unsure Why They Do It', 'Local Man Finds Parking Spot Downtown, Weeps', 'Quad Cities Agree on Nothing, Again', 'Corn Prices Up; Corn Unavailable for Comment', 'Skybridge Lights Change Color; Residents Change Opinions', 'River Bandits Mascot Denies Being an Actual Bandit'];
 // main.js report() and update() below call this for crimes, robberies, deaths, crashes...
 export function log(type, x, z) {
   const area = (x !== undefined && W.areaAt(x, z)[0]) || 'Davenport', last = news[0], now = performance.now();
   if (last && last.type === type && last.area === area && now - last.at < 30000) { last.n++; last.at = now; return; }
   news.unshift({ type, area, n: 1, at: now, time: clockText() });
   news.length = Math.min(news.length, 20);
+  marketEvent(type); // the BargeX stock market reacts to what you do (src/market.js)
   const rk = type === 'hitcop' || type === 'killcop' ? 'cop' : type;
   if (REACT[rk]) react(rk);
 }
@@ -306,39 +309,20 @@ function openThread(from) {
 }
 
 // ---------- internet ----------
-const SITES = [
-  { name: 'Quad City Tattler', url: 'quadcitytattler.com', color: '#7a1f1f', fn: tattler },
-  { name: 'Is The Bridge Open?', url: 'isthebridgeopen.com', color: '#2b6f8f', fn: bridge },
-  { name: "Uncle Dale's Truth Zone", url: 'daletruth.net', color: '#4b6b2b', fn: dale },
-  { name: 'Arnett 2028', url: 'arnett2028.gov', color: '#2f7de1', fn: campaign },
+// The Internet app opens the full-screen browser (src/web/browser.js; its sites are src/web/sites/*.js). LEGACY: any old
+// phone-row sites still to show as browser tiles (none now).
+const LEGACY = [
 ];
-function internet() { return { title: 'Internet', color: '#5a5a5a', rows: SITES.map((s) => ({ label: s.name, sub: s.url, act: () => push(s.fn) })) }; }
-function tattler() {
-  const rows = news.slice(0, 12).map((e) => ({ label: pick2(HEAD[e.type] || HEAD.assault, e).replace('{a}', e.area) + (e.n > 1 ? ` (x${e.n})` : ''), sub: `${e.area} · ${e.time}`, wrap: true }));
-  for (const f of FILLER.slice(0, Math.max(2, 6 - rows.length))) rows.push({ label: f, sub: 'In other news', wrap: true });
-  return { title: 'Quad City Tattler', color: '#7a1f1f', rows };
-}
-// same headline each time you open the page for the same entry
+function internet() { web.openWeb('home', null, 'phone'); }
+// a Tattler headline for a news entry (the same one each time for the same entry)
+export const headline = (e) => pick2(HEAD[e.type] || HEAD.assault, e).replace('{a}', e.area);
 function pick2(a, e) { return a[(e.time.charCodeAt(4) + e.area.length) % a.length]; }
-// (Tim's Discount Wheels and Arnett Arms are full pages in the browser now: src/web/sites/)
-function bridge() {
-  return { title: 'Is The Bridge Open?', color: '#2b6f8f', rows: [{ label: 'MAYBE.', big: true }, { label: pick(['Updated 4 minutes ago by a guy on the bridge.', 'Our reporter is on the bridge. Our reporter is also stuck on the bridge.', 'Barge sighted. Assume no.', "Tip: if you can see it, it's probably there."]), wrap: true }] };
-}
-function dale() {
-  return { title: "Dale's Truth Zone", color: '#4b6b2b', rows: ['The Skybridge Is A Radio Tower (For Birds)', 'Five Quad Cities: The Proof They Buried', 'Is Corn Listening? (Yes)', 'Barges Carrying More Barges: A Photo Essay', 'Why Has Nobody Seen The Mayor Blink?', 'Bettendorf: Real Town Or Hologram?'].map((t) => ({ label: t, sub: 'Visitors: 3 (two are Dale)', wrap: true })) };
-}
-function campaign() {
-  return { title: 'Arnett 2028', color: '#2f7de1', rows: [
-    { label: 'A River For Every Citizen', wrap: true }, { label: 'Free Parking (Somewhere)', wrap: true }, { label: 'Make Davenport Davenport Again', wrap: true },
-    { label: 'Donate $20', sub: 'Every donation gets a commemorative button.', right: '$20', act: () => { if (!spend(20)) return note('Not enough cash'); fx.soundCash(); text('Mayor Tim Arnett', 'Thank you for your donation! Your button is in the mail. The mail is also me.'); } },
-  ] };
-}
 
 // ---------- home ----------
 const APPS = [
   { name: 'Contacts', icon: '☎', fn: contacts },
   { name: 'Messages', icon: '✉', fn: messages },
-  { name: 'Internet', icon: '◎', fn: internet },
+  { name: 'Internet', icon: '◎', act: internet },
   { name: 'Taxi', icon: '🚕', act: () => dial('Quad City Cab', taxi) },
   { name: '911', icon: '✚', fn: nineOneOne },
   { name: 'Mechanic', icon: '🔧', act: () => dial('Mechanic', mechanic) },
@@ -395,7 +379,14 @@ export function initPhone(c) {
   const hud = document.getElementById('hud'), shop = document.getElementById('shop');
   if (shop && shop.parentNode === hud) hud.insertBefore(root, shop); else (hud || document.body).append(root); // under the pause menu
   root.addEventListener('mousedown', (e) => e.preventDefault()); // keep keyboard focus on the game
+  web.initBrowser(ctx, {
+    text,
+    legacy: () => LEGACY.map((l) => ({ ...l, open: () => { web.close(); if (!open) openPhone(); push(l.fn); } })),
+    closed: () => { if (open) render(); },
+  });
 }
+// the browser straight on a site (an ATM opens the bank: closing it goes back to the game, not the phone)
+export const openWeb = (id, arg, where = 'atm') => web.openWeb(id, arg, where);
 
 function push(fn, sel = 0) { stack.push({ fn, sel }); render(); }
 function back() {
@@ -484,10 +475,11 @@ export function key(e) {
   }
   return false;
 }
-export const isOpen = () => open;
+export const isOpen = () => open || web.isOpen(); // (the browser counts: no weapon wheel, shooting... while it's up)
 export const inCall = () => open && !!call; // (the player holds the phone to their ear: src/anim.js)
 // main.js pointerlockchange: true = the phone took this unlock, don't open the pause menu
 export function unlocked() {
+  if (web.isOpen()) return true; // the browser freed the mouse itself
   if (sameEsc()) return true;
   if (!open) return false;
   escAt = performance.now(); back(); return true;
@@ -501,10 +493,12 @@ export function update(dt) {
   if (textT <= 0) { textT = 120 + Math.random() * 180; const n = pick(NAMES); text(n, pick(CHARS[n].texts)); }
   if (open && (clockT -= dt) <= 0) { clockT = 1; root.querySelector('.t').textContent = clockText(); }
   if (open && (p.dead || busy)) close();
-  const now = { stars: wanted.stars, robbed: eco.robbed, dead: p.dead, drunk: drunk.lvl > 0.75, speed: p.inVeh ? p.speed : 0 };
+  if (web.isOpen()) { if (p.dead || busy) web.close(); else web.tick(); }
+  const now = { stars: wanted.stars, robbed: eco.robbed, copCars: eco.copCars, dead: p.dead, drunk: drunk.lvl > 0.75, speed: p.inVeh ? p.speed : 0 };
   if (last) {
     if (now.stars > 0 && last.stars === 0) log('wanted', p.x, p.z);
     if (now.robbed > last.robbed) log('robbery', p.x, p.z);
+    if (now.copCars > last.copCars) marketEvent('copcar'); // (Bluelight Fleet sells the replacements)
     if (now.dead && !last.dead) log('death', p.x, p.z);
     if (now.drunk && !last.drunk) log('drunk', p.x, p.z);
     if (last.speed - now.speed > 12 && p.inVeh) log('crash', p.x, p.z); // lost 12 m/s in one frame: hit something hard
