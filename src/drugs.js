@@ -9,13 +9,13 @@ import * as ui from './ui.js';
 // only), regen (health regen), sprint, dmg (damage taken), sat, contrast. Added up: warp, blur, chroma, hueSpin,
 // pulse, shake. tint: an RGB multiply. armor: added once when you take it. hurt: HP a second lost (down to 50).
 export const DRUGS = [
-  { id: 'weed', name: 'Kush', sub: 'Mellow: the world slows down when you aim, you heal faster', price: 40, sell: 85, dose: 0.22, dur: 120, down: 25, msg: 'Everything is sooo mellow',
+  { id: 'weed', name: 'Kush', sub: 'Slow-motion aim and faster healing', price: 40, sell: 85, dose: 0.22, dur: 120, down: 25, msg: 'Kush: slow-motion aim, faster healing',
     hi: { slow: 0.6, regen: 2.2, sprint: 0.92, sat: 1.3, tint: [0.92, 1.08, 0.86], warp: 0.35, blur: 0.45 }, lo: { sprint: 0.9, blur: 0.25 } },
-  { id: 'pills', name: 'Happy Pills', sub: 'Colours pop and you can run for days', price: 60, sell: 125, dose: 0.3, dur: 90, down: 40, msg: 'You love everybody right now',
+  { id: 'pills', name: 'Happy Pills', sub: 'Faster sprint and some healing', price: 60, sell: 125, dose: 0.3, dur: 90, down: 40, msg: 'Happy Pills: faster sprint',
     hi: { sprint: 1.22, regen: 1.4, sat: 1.7, hueSpin: 0.5, warp: 0.25, pulse: 1 }, lo: { sprint: 0.85, regen: 0.6, sat: 0.6 } },
-  { id: 'snow', name: 'Snow', sub: 'Fast, sharp, fearless: slow-mo aim and quicker feet', price: 120, sell: 240, dose: 0.35, dur: 75, down: 45, msg: 'You feel like you could fight a bear',
+  { id: 'snow', name: 'Snow', sub: 'Slow-motion aim, faster sprint, less damage taken', price: 120, sell: 240, dose: 0.35, dur: 75, down: 45, msg: 'Snow: slow-motion aim, faster sprint',
     hi: { sprint: 1.35, slow: 0.45, dmg: 0.85, contrast: 1.45, sat: 1.15, chroma: 0.6, shake: 0.5 }, lo: { sprint: 0.8, blur: 0.5, sat: 0.55, regen: 0.5 } },
-  { id: 'ice', name: 'Blue Ice', sub: 'Wired: shrugs off bullets and tops up your armor', price: 90, sell: 180, dose: 0.4, dur: 90, down: 60, msg: 'Your heart is going like a drum',
+  { id: 'ice', name: 'Blue Ice', sub: 'Much less damage taken and +35 armor', price: 90, sell: 180, dose: 0.4, dur: 90, down: 60, msg: 'Blue Ice: less damage taken, +35 armor',
     hi: { dmg: 0.6, sprint: 1.12, armor: 35, tint: [0.86, 1.0, 1.2], chroma: 0.9, shake: 1, contrast: 1.25 }, lo: { regen: 0.3, hurt: 0.6, sprint: 0.85, blur: 0.4 } },
 ];
 export const MAX_CARRY = 20;
@@ -97,7 +97,7 @@ export function update(dt, me) {
   for (let i = active.length - 1; i >= 0; i--) { const a = active[i]; a.t += dt; if (a.t > a.D.dur + a.D.down) { active.splice(i, 1); if (!active.length) ui.addFeed('The high wears off'); } }
   if (load < 0.5) warned = 0;
   if (load >= 0.55 && warned < 1) { warned = 1; ui.addFeed("You're really high"); }
-  if (load >= 0.8 && warned < 2) { warned = 2; ui.addFeed('Your heart is pounding. Maybe stop?'); }
+  if (load >= 0.8 && warned < 2) { warned = 2; ui.addFeed('Close to an overdose'); }
   if (load >= 1) { // overdose: everything turns into a come-down, and main.js blacks you out
     load = 0.45; warned = 0;
     for (const a of active) a.t = Math.max(a.t, a.D.dur);

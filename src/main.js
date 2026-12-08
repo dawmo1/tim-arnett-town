@@ -1338,7 +1338,7 @@ net.handlers.event = (e) => {
     case 'kill': ui.addFeed(String(e.text || '').slice(0, 80)); if (e.ku === net.uid) report('kill'); break;
     case 'adm': if (net.admins[e.from] === true) onAdminEvent(e); break; // the rules make from = the sender's real uid
     case 'bust': if (e.to === net.uid && wanted.stars > 0) bustMe(); break; // the police host's officer cuffed me
-    case 'jack': if (e.to === net.uid && me.veh && me.veh.id === e.id) { me.veh.driver = e.from; ejectMe(); ui.addFeed('Someone stole your ride!'); } break;
+    case 'jack': if (e.to === net.uid && me.veh && me.veh.id === e.id) { me.veh.driver = e.from; ejectMe(); ui.addFeed('Someone took your car'); } break;
   }
 };
 
@@ -3175,7 +3175,7 @@ function driveUpdate(dt, fwd, side) {
   // a wheelie held past the balance point: over the back, and you're off
   if (v.T.bike && v.looped && !v.T.ebike) { v.looped = false; v.wh = 0; v.whV = 0; ejectMe(); syncPhysics(me.x, me.z); if (!knockMe({ x: (v.vx || 0) * 0.5 - Math.sin(v.h) * 2, y: 3, z: (v.vz || 0) * 0.5 - Math.cos(v.h) * 2 }, 2.2)) me.vy = 3; return; }
   // police spike strip: tyres burst (bulletproof tyres shrug it off)
-  if (!v.flat && !v.mods?.bp && !v.T.boat && !v.T.heli && !v.T.mil && police.spikesHit(v)) { v.flat = true; fx.sparks(v.x, v.y + 0.3, v.z, 14); fx.soundBoom(30); ui.flashPrompt('Tyres blown!'); }
+  if (!v.flat && !v.mods?.bp && !v.T.boat && !v.T.heli && !v.T.mil && police.spikesHit(v)) { v.flat = true; fx.sparks(v.x, v.y + 0.3, v.z, 14); fx.soundBoom(30); ui.flashPrompt('Tyres blown'); }
   if (v.flat && Math.abs(v.speed) > 4 && Math.random() < dt * 8) fx.sparks(v.x - Math.sin(v.h) * v.T.len * 0.35, v.y + 0.1, v.z - Math.cos(v.h) * v.T.len * 0.35, 2);
   if (v.boosting) { fx.sparks(v.x - Math.sin(v.h) * v.T.len / 2, v.y + 0.4, v.z - Math.cos(v.h) * v.T.len / 2, 2, -Math.sin(v.h), -Math.cos(v.h)); if (!v.boostSnd) { fx.soundNitro(); v.boostSnd = true; } } else v.boostSnd = false;
   const wallHit = v.hit;
@@ -3384,7 +3384,7 @@ function updateRobbery(dt) {
   if (!st.alarm && (casino || st.progress > 0.35)) {
     st.alarm = true; st.alarmed = true;
     crime(casino ? 'casino' : 'robbery', st.x, me.outside ? me.outside.y : me.y, st.z);
-    ui.help(casino ? 'Casino security called it in. The whole department is coming.' : 'The clerk hit the silent alarm. Grab the cash and get out!', 4);
+    ui.help(casino ? 'Casino security called the police.' : 'The clerk hit the silent alarm. Police are on the way.', 4);
   }
   const bars = Math.round(Math.min(1, st.progress) * 10);
   robberyPrompt = `${st.progress < 0.5 ? `The ${who} is emptying the ${till}` : `The ${who} is filling your bag`}${pointing ? '' : `, keep your gun on the ${who}`}`; robberyBar = Math.min(1, st.progress);
@@ -3437,13 +3437,13 @@ function passOut() {
   drunk.lvl = 0.6; drunk.out = performance.now() + 2500;
   keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; // frozen until you come to
   fadeEl.style.opacity = '1';
-  ui.addFeed('Everything goes dark...');
+  ui.addFeed('You passed out');
   setTimeout(() => {
     if (interior.room && !me.dead) { leaveRoom(); return; }
     const a = Math.random() * Math.PI * 2, x = me.x + Math.sin(a) * 6, z = me.z + Math.cos(a) * 6;
     if (!me.dead && !me.veh && W.isLand(x, z) && !W.offMap(x, z)) { const p = W.pushOutCircle(x, z, 0.4); me.x = p.x; me.z = p.z; me.y = W.groundHeight(p.x, p.z); me.vy = 0; }
     fadeEl.style.opacity = '0';
-    ui.flashPrompt('You wake up with a headache');
+    ui.flashPrompt('You woke up');
   }, 2500);
 }
 // E at an ATM (src/atm.js): turn to the machine, the bank comes up on its screen (closing it goes straight back to the game)
@@ -3491,13 +3491,13 @@ function useStore() {
   }
   if (st.kind === 'casino') { enterRoom(st); return true; } // other shops are buildings you walk into (interiors.js)
   if (st.kind === 'food') { if (me.hp >= 100) { ui.flashPrompt("You're not hungry"); return true; } if (!spend(8)) { ui.flashPrompt('A hot dog is $8'); return true; } me.hp = Math.min(100, me.hp + 30); fx.soundCash(); ui.flashPrompt('Hot dog: +30 health'); me.h = Math.atan2(st.x - me.x, st.z - me.z); anim.play('give', 0.55).then('eat', 1.8); return true; }
-  if (st.kind === 'meds') { openShop('Hospital Pharmacy', [{ label: 'Patch me up', sub: 'Full health', price: 60, ok: () => me.hp < 100, buy: () => { me.hp = 100; } }]); return true; }
+  if (st.kind === 'meds') { openShop('Hospital Pharmacy', [{ label: 'Full heal', sub: 'Restores full health', price: 60, ok: () => me.hp < 100, buy: () => { me.hp = 100; } }]); return true; }
   return false;
 }
 function standUp_() { me.sitAt = null; anim.stop(); }
 // on foot at a mod shop (or Arnett Auto's ring): pick up a car from your garage (brought round to the street)
 function garagePickup(name) {
-  const mine = () => garage.cars().filter((c) => !c.dead).map((c) => ({ label: c.name, sub: c.kind === 'air' ? 'Waiting at Quad City International' : c.kind === 'boat' ? 'Tied up at the marina' : c.selected ? 'Your last ride · brought round to the street' : 'Brought round to the street', price: 0, buy: () => { closeShop(); garage.deliver(c.i); } }));
+  const mine = () => garage.cars().filter((c) => !c.dead).map((c) => ({ label: c.name, sub: c.kind === 'air' ? 'Waiting at Quad City International' : c.kind === 'boat' ? 'Tied up at the marina' : c.selected ? 'Last used · brought to the street' : 'Brought to the street', price: 0, buy: () => { closeShop(); garage.deliver(c.i); } }));
   if (!garage.cars().length) { ui.flashPrompt(`${name}: your garage is empty`); return; }
   openShop(`${name}: your garage`, mine());
 }
@@ -3636,13 +3636,13 @@ function gunShopItems(basic = false) {
   const items = [];
   WEAPONS.forEach((w, i) => {
     if (w.melee || (basic && !BASIC_AMMO.includes(w.name))) return;
-    const a = ammoOf(i), unit = w.grenade ? 'grenades' : 'rounds', have = UNLIMITED_AMMO ? '∞ (ammo is unlimited for now)' : w.grenade ? a.mag + a.res : a.res;
+    const a = ammoOf(i), unit = w.grenade ? 'grenades' : 'rounds', have = UNLIMITED_AMMO ? 'unlimited' : w.grenade ? a.mag + a.res : a.res;
     items.push({ label: w.grenade ? `${w.name}s` : `${w.name} ammo`, sub: `+${w.ammoPack} ${unit} · you have ${have}`, price: w.ammoPrice, buy: () => { a.res += w.ammoPack; refreshWeaponHud(); } });
     if (basic) return;
     const price = Math.round((w.ammoPrice * 2.5) / 10) * 10;
     items.push({ label: `${w.name} loadout`, sub: `${w.grenade ? '' : 'Full mag '}+${w.ammoPack * 3} ${unit} (save $${w.ammoPrice * 3 - price})`, price, buy: () => { me.owned.add(i); a.mag = w.mag; a.res += w.ammoPack * 3; refreshWeaponHud(); } });
   });
-  if (!basic) items.push({ label: 'Body armor', sub: 'Soaks up most incoming damage', price: 250, ok: () => me.armor < 100, buy: () => { me.armor = 100; } });
+  if (!basic) items.push({ label: 'Body armor', sub: 'Full armor', price: 250, ok: () => me.armor < 100, buy: () => { me.armor = 100; } });
   return items;
 }
 // Arnett Auto: the mod shop and personal cars live in garage.js, the looks and horns in carmods.js (v.mods)
@@ -3701,8 +3701,8 @@ function clothingItems() {
   put('Barber: Clean shave', 10, [16], [0]);
   put('Tattoo: Arm sleeves', 120, [17], [1], 'Shows with short sleeves');
   put('Laser tattoo removal', 60, [17], [0]);
-  put('Mask: Ski mask', 60, [18], [MASKS.indexOf('ski')], 'Witnesses can\'t describe you... well, they can describe the mask');
-  put('Mask: Tim Arnett', 80, [18], [MASKS.indexOf('tim')], 'Vote Tim');
+  put('Mask: Ski mask', 60, [18], [MASKS.indexOf('ski')], 'Covers your face');
+  put('Mask: Tim Arnett', 80, [18], [MASKS.indexOf('tim')]);
   put('Take off the mask', 0, [18], [0]);
   return items;
 }
@@ -4366,7 +4366,7 @@ function update(dt, t) {
   poseForMinigame();
   updatePlayer(dt);
   updateDrunk(dt);
-  if (drugs.update(dt, me) === 'od' && !me.veh && !me.dead) { passOut(); me.hp = Math.max(5, me.hp - 25); ui.addFeed('You overdid it'); } // (in a car: the come-down hits instead)
+  if (drugs.update(dt, me) === 'od' && !me.veh && !me.dead) { passOut(); me.hp = Math.max(5, me.hp - 25); ui.addFeed('You overdosed'); } // (in a car: the come-down hits instead)
   regenHealth(dt);
   if (drunk.lvl >= 1 && !me.veh && !me.dead && !me.enter && !me.move && !me.rag && !shopOpen) passOut();
   updateRemotes(dt);

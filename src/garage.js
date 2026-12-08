@@ -136,14 +136,14 @@ export function tick(px, pz) {
   if (!ctx) return;
   if (live && live.exploded && live.personal !== undefined) {
     const c = store.cars[live.personal];
-    if (c && !c.dead) { c.dead = 1; save(); textMe('Mostly Mutual', `So sorry about your ${c.name}. File a claim at mostlymutual.com and we'll replace it, for a small fee.`); }
+    if (c && !c.dead) { c.dead = 1; save(); textMe('Mostly Mutual', `Your ${c.name} was destroyed. File a claim at mostlymutual.com to replace it for a fee.`); }
     live = null;
   }
   if (!pending || Math.hypot(pending.x - px, pending.z - pz) > 420 || !W.tiles.has(`${Math.floor(pending.x / 200)}_${Math.floor(pending.z / 200)}`)) return;
   const P = pending, c = store.cars[P.i]; pending = null;
   if (!c || c.dead) return;
   let sp = { x: P.x, z: P.z, h: P.h };
-  if (P.kind === 'boat') { const w = waterNear(P.x, P.z); if (!w) { ui.addFeed("The marina's full. Call Arnett Auto again later"); return; } sp = { ...w, h: P.h, y: W.WATER_Y - 0.35 }; }
+  if (P.kind === 'boat') { const w = waterNear(P.x, P.z); if (!w) { ui.addFeed("No space at the marina. Try again later"); return; } sp = { ...w, h: P.h, y: W.WATER_Y - 0.35 }; }
   const v = setup(ctx.spawnAt(c.ti, c.color, sp, `personal ${c.name}`), P.i);
   ctx.waypoint(v.x, v.z);
 }
@@ -215,17 +215,17 @@ function menu(v) {
     { label: 'Wheels', view: 'side', items: [
       { label: 'Rim style', items: RIMS.map((n, i) => opt(n, 'rims.s', i, [0, 300, 350, 450, 500, 550, 400, 600][i])) },
       { label: 'Rim colour', items: [opt('Chrome', 'rims.c', null, 0), ...PALETTE.map(([n, c]) => opt(swatch(c) + n, 'rims.c', c, 120))] },
-      opt('Bulletproof tires', 'bp', 1, 500, { info: 'Gunfire and spike strips barely scratch them' }),
+      opt('Bulletproof tires', 'bp', 1, 500, { info: 'Resist gunfire and spike strips' }),
     ] },
     !bike && { label: 'Windows', items: TINTS.map((n, i) => opt(n, 'tint', i, [0, 100, 200, 350][i])) },
     !bike && { label: 'Neon kits', view: 'low', items: [opt('None', 'neon', null, 0), ...NEONS.map(([n, c]) => opt(swatch(c) + n, 'neon', c, 500))] },
-    spoilerOk(v.T) && v.mesh.userData.parts?.model && { label: 'Spoilers', view: 'rear', items: spoilerNames(v.T).map((n, i) => opt(n, 'spoiler', i, [0, 400, 1100, 1600][i], { info: 'A touch more grip in the corners' })) },
+    spoilerOk(v.T) && v.mesh.userData.parts?.model && { label: 'Spoilers', view: 'rear', items: spoilerNames(v.T).map((n, i) => opt(n, 'spoiler', i, [0, 400, 1100, 1600][i], { info: 'Slightly more cornering grip' })) },
     { label: 'Horns', items: HORNS.map((n, i) => opt(n, 'horn', i, [0, 150, 250, 300, 400, 500][i], { horn: i, info: 'H to honk while driving' })) },
     { label: 'Plate', view: 'rear', items: [{ label: 'Custom text', plate: true, price: 100, info: 'Up to 8 letters and numbers' }, opt('Standard (TIM 2026)', 'plate', '', 0)] },
     { label: 'Engine', items: levels('engine', ['Stock', 'EMS Upgrade, Level 1', 'EMS Upgrade, Level 2', 'EMS Upgrade, Level 3', 'EMS Upgrade, Level 4'], [0, 500, 1200, 2500, 4500], 'Acceleration and top speed') },
     { label: 'Brakes', items: levels('brakes', ['Stock', 'Street brakes', 'Sport brakes', 'Race brakes'], [0, 300, 700, 1400], 'Stop shorter') },
-    { label: 'Transmission', items: levels('trans', ['Stock', 'Street transmission', 'Sport transmission', 'Race transmission'], [0, 600, 1300, 2600], 'Quicker shifts: faster off the line') },
-    { label: 'Suspension', view: 'side', items: levels('suspension', ['Stock', 'Lowered', 'Street', 'Sport'], [0, 250, 600, 1100], 'Sits lower, grips and rolls less') },
+    { label: 'Transmission', items: levels('trans', ['Stock', 'Street transmission', 'Sport transmission', 'Race transmission'], [0, 600, 1300, 2600], 'Faster acceleration') },
+    { label: 'Suspension', view: 'side', items: levels('suspension', ['Stock', 'Lowered', 'Street', 'Sport'], [0, 250, 600, 1100], 'Lower ride, more grip, less body roll') },
     { label: 'Turbo', items: [opt('None', 'turbo', 0, 0), opt('Turbo tuning', 'turbo', 1, 2000, { info: 'Much harder acceleration' })] },
     { label: 'Nitro', items: [opt('Stock tank', 'nitro', 0, 0), opt('Bigger nitro tank', 'nitro', 1, 350, { info: 'Boost lasts twice as long' })] },
     { label: 'Armor', items: levels('armor', ['None', 'Armor upgrade 20%', 'Armor upgrade 40%', 'Armor upgrade 60%', 'Armor upgrade 80%', 'Armor upgrade 100%'], [0, 500, 1000, 1800, 2800, 4000], 'Takes less damage (100% = half)') },
@@ -240,15 +240,15 @@ function ownRows(v) {
   if (mine(v)) {
     const val = sellValue(store.cars[v.personal]);
     return [{ label: 'Sell vehicle', info: `Arnett Auto pays half the list price plus half of what its mods cost: $${val.toLocaleString('en-US')}`, items: [
-      { label: 'Confirm sale', gain: val, info: 'It leaves your garage for good', act: () => sellHere(v, () => sellCar(v.personal)) },
+      { label: 'Confirm sale', gain: val, info: 'Removes it from your garage', act: () => sellHere(v, () => sellCar(v.personal)) },
     ] }];
   }
   const tp = trackerPrice(v.ti), sv = streetValue(v.ti);
   if (!tp || v.T.police || v.T.mil || v.T.plane || v.T.siren) return [];
   return [
-    { label: 'Tracker and insurance', price: tp, info: 'Makes this car yours: it joins your garage with its mods, Arnett Auto delivers it and Mostly Mutual insures it', no: `Your garage is full (${cap()} cars)`, ok: () => !full(), act: () => { remember(v); ui.flashPrompt('Tracker fitted: it\'s in your garage'); } },
-    { label: 'Sell vehicle', info: streetReadyIn() ? `No more street cars for now: come back in ${mmss(streetReadyIn())}` : `No papers, no problem. One street car every 30 minutes: $${sv.toLocaleString('en-US')}`, items: [
-      { label: 'Confirm sale', gain: sv, info: 'Arnett Auto takes it off your hands, no questions asked', no: 'Come back later', ok: () => !streetReadyIn(), act: () => sellHere(v, () => { store.sa = Date.now(); save(); addCash(sv, `sold a ${v.T.name}`); return sv; }) },
+    { label: 'Tracker and insurance', price: tp, info: 'Adds this car to your garage with its mods, delivered by Arnett Auto and insured by Mostly Mutual', no: `Your garage is full (${cap()} cars)`, ok: () => !full(), act: () => { remember(v); ui.flashPrompt('Tracker fitted: it\'s in your garage'); } },
+    { label: 'Sell vehicle', info: streetReadyIn() ? `No more street cars for now: come back in ${mmss(streetReadyIn())}` : `One street car every 30 minutes: $${sv.toLocaleString('en-US')}`, items: [
+      { label: 'Confirm sale', gain: sv, info: 'Arnett Auto buys it for cash', no: 'Come back later', ok: () => !streetReadyIn(), act: () => sellHere(v, () => { store.sa = Date.now(); save(); addCash(sv, `sold a ${v.T.name}`); return sv; }) },
     ] },
   ];
 }

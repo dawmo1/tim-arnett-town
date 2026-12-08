@@ -128,7 +128,7 @@ export function offer(me) {
     w.h = Math.atan2(me.x - w.x, me.z - w.z);
     const r = Math.random(), x = me.x, z = me.z;
     if (r < 0.07) { // undercover: 2 stars on the spot, and they keep the product
-      inv[i]--; ctx.dirty(); say(w, pick(COP), 2.5); ctx.crime('undercover', x, me.y, z); ctx.feed('It was an undercover cop!');
+      inv[i]--; ctx.dirty(); say(w, pick(COP), 2.5); ctx.crime('undercover', x, me.y, z); ctx.feed('The buyer was an undercover cop');
     } else if (r < 0.55) {
       const price = Math.round((D.sell * rnd(0.8, 1.25)) / 5) * 5;
       inv[i]--; ctx.dirty(); ctx.addCash(price, `Sold ${D.name}`); ctx.sound('cash'); ctx.anim('give'); say(w, pick(YES), 2.2);

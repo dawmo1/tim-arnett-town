@@ -57,7 +57,7 @@ function finish(ev, ok, text) {
 // (back in: the objective comes back). Called each frame; false = the job's over.
 function guard(ev, v, dt, what, goal) {
   if (bizJob.cancel) { bizJob.cancel = false; finish(ev, false, 'Job called off.'); return false; }
-  if (K.P.dead) { finish(ev, false, 'You died. The job is off.'); return false; }
+  if (K.P.dead) { finish(ev, false, 'You died. Job failed.'); return false; }
   if (carGone(v) || wrecked(v)) { finish(ev, false, `The ${what} was wrecked. ${ev.J.kind === 'sell' ? 'The whole load is gone.' : 'Job failed.'}`); return false; }
   if (!ev.got) return true;
   if (K.P.veh === v) {
@@ -104,11 +104,11 @@ export default [
         if (K.P.veh !== v) return;
         ev.got = true; ev.legT = ev.t; ev.limit = 420;
         ev.leg();
-        if (ev.risk === 'cops') { crime('tipoff', v.x, v.y || 0, v.z); setTimeout(() => { if (!ev.done) mission(ev, 'Someone tipped off the cops. Lose them or just get there.', 6); setTimeout(() => { if (!ev.done && !ev.out) mission(ev, ev.line, 0); }, 6500); }, 2500); }
+        if (ev.risk === 'cops') { crime('tipoff', v.x, v.y || 0, v.z); setTimeout(() => { if (!ev.done) mission(ev, 'The police were tipped off. Lose them or reach the buyer.', 6); setTimeout(() => { if (!ev.done && !ev.out) mission(ev, ev.line, 0); }, 6500); }, 2500); }
         return;
       }
       timer(ev, timeLeft(ev));
-      if (timeLeft(ev) <= 0) { finish(ev, false, 'Too slow. The buyer walked.'); return; }
+      if (timeLeft(ev) <= 0) { finish(ev, false, 'Out of time. The buyer left.'); return; }
       const d = vDist(v, ev.drop);
       // rivals: they show up at the drop as you get close, and open up once you're there
       if (ev.risk === 'rivals' && !ev.rivals && d < 150) {
@@ -152,7 +152,7 @@ export default [
         return;
       }
       timer(ev, timeLeft(ev));
-      if (timeLeft(ev) <= 0) { finish(ev, false, 'Too slow. The supplies went bad.'); return; }
+      if (timeLeft(ev) <= 0) { finish(ev, false, 'Out of time. The supplies spoiled.'); return; }
       if (parked(v, ev.J.door, 16)) finish(ev, true);
     },
   },
@@ -183,7 +183,7 @@ export default [
         if (!ev.got) { if (K.P.veh === ev.v) { ev.got = true; ev.legT = ev.t; ev.limit = 420; ev.leg(); } return; }
       } else {
         if (bizJob.cancel) { bizJob.cancel = false; finish(ev, false, 'Job called off.'); return; }
-        if (K.P.dead) { finish(ev, false, 'You died. The job is off.'); return; }
+        if (K.P.dead) { finish(ev, false, 'You died. Job failed.'); return; }
         if (!ev.got) {
           if (dP(ev.from.x, ev.from.z) < 6 && (!K.P.veh || Math.abs(K.P.veh.speed || 0) < 3)) {
             ev.got = true; ev.legT = ev.t; ev.limit = 420;
@@ -194,7 +194,7 @@ export default [
         }
       }
       timer(ev, timeLeft(ev));
-      if (timeLeft(ev) <= 0) { finish(ev, false, 'Too slow. The buyer gave up.'); return; }
+      if (timeLeft(ev) <= 0) { finish(ev, false, 'Out of time. The buyer left.'); return; }
       const near = ev.v ? parked(ev.v, ev.drop, 12) : dP(ev.drop.x, ev.drop.z) < 7 && (!K.P.veh || Math.abs(K.P.veh.speed || 0) < 3);
       if (near) finish(ev, true);
     },

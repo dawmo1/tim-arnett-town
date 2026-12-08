@@ -22,188 +22,188 @@ const roll = (L) => { let x = Math.random() * L.reduce((n, o) => n + o[0], 0); f
 export const PTYPES = {
   ph_drop: {
     name: 'Drop Ship Happens', kind: 'Dropshipping store', icon: '📦', color: '#ff7a1a', cost: 6000, rate: 1100, life: 45,
-    blurb: "Sell junk you've never touched to people you'll never meet. The warehouse is someone else's problem.",
-    fuel: 'Stock listed', refill: { label: 'Order stock from overseas', sub: 'Fills your listings (ships in 6-8 weeks, sells today)', cost: 900 },
+    blurb: 'Online store: you list products and a supplier ships them.',
+    fuel: 'Stock listed', refill: { label: 'Order stock', sub: 'Fills your listings', cost: 900 },
     acts: [
-      { id: 'trend', label: 'Pick a trending product', sub: 'Gamble on what the algorithm wants this week', cost: 400, cd: 120, out: [
-        [3, (b) => { addK(b, 1400); return 'Self-stirring mugs are SELLING. +$1,400 in orders'; }],
-        [3, (b) => { addS(b, 30); return 'Glow-in-the-dark dog socks: steady sellers. Stock up 30%'; }],
-        [2, () => 'Nobody wanted the bluetooth toothpick. Nothing happened'],
-        [1, (b) => { addK(b, -600); return 'The "magnetic weight-loss rings" got reported. -$600 in refunds'; }],
+      { id: 'trend', label: 'Pick a trending product', sub: 'Chance of big sales or refunds', cost: 400, cd: 120, out: [
+        [3, (b) => { addK(b, 1400); return 'The product sold well: +$1,400 in orders'; }],
+        [3, (b) => { addS(b, 30); return 'Steady sales: stock up 30%'; }],
+        [2, () => 'The product did not sell. No change'],
+        [1, (b) => { addK(b, -600); return 'The product was reported: -$600 in refunds'; }],
       ] },
-      { id: 'ads', label: 'Run a TikTak ad blitz', sub: 'Pay influencers to pretend they use it', cost: 1500, cd: 240, out: [
-        [3, (b) => { addK(b, 3200); return 'The ad went off. +$3,200 in orders'; }],
-        [2, (b) => { addK(b, 1300); return 'Decent ad. +$1,300'; }],
-        [1, () => 'The influencer posted the ad upside down. Nothing'],
+      { id: 'ads', label: 'Run an ad campaign on TikTak', sub: 'Paid ads for more orders', cost: 1500, cd: 240, out: [
+        [3, (b) => { addK(b, 3200); return 'The ads worked: +$3,200 in orders'; }],
+        [2, (b) => { addK(b, 1300); return 'The ads did fine: +$1,300'; }],
+        [1, () => 'The ads did nothing'],
       ] },
     ],
     events: [
-      [2, false, (b) => { addK(b, 2500); return 'A celebrity got photographed with your LED toilet light. Orders through the roof (+$2,500)'; }],
-      [2, true, (b) => { addK(b, -900); return 'Chargeback wave. Turns out "ships in 3 days" was legally binding (-$900)'; }],
-      [2, true, (b) => { b.s *= 0.4; return 'Bad supplier: half the stock was just photos of the stock. Listings down'; }],
-      [1, true, (b) => { b.s = 0; return 'The store got suspended for "vibes". Restock to reopen'; }],
+      [2, false, (b) => { addK(b, 2500); return 'A celebrity posted one of your products: +$2,500 in orders'; }],
+      [2, true, (b) => { addK(b, -900); return 'Late shipments brought chargebacks: -$900'; }],
+      [2, true, (b) => { b.s *= 0.4; return 'A supplier fell through: listings down'; }],
+      [1, true, (b) => { b.s = 0; return 'The store was suspended. Restock to reopen'; }],
     ],
-    ups: [['Express shipping', 'Customers stop asking where it is: +50% sales'], ['Bulk contracts', 'Stock sells slower, lasts longer'], ['Fraud lawyer', 'Fewer chargebacks and bans']],
-    job: { label: 'Pick up a pallet of returns', sub: 'Collect them and flip them at the pawn counter', pick: true, pay: 1800, what: 'pallet of returns',
+    ups: [['Express shipping', '+50% sales'], ['Bulk contracts', 'Stock lasts longer'], ['Fraud lawyer', 'Fewer chargebacks and bans']],
+    job: { label: 'Pick up a pallet of returns', sub: 'Collect it and deliver it to a buyer', pick: true, pay: 1800, what: 'pallet of returns',
       lines: ['Pick up the *returns* at *{pick}*', 'Take the *returns* to the buyer on *{drop}*'] },
     contact: 'Drop Ship Happens',
   },
   ph_merch: {
     name: 'Shirt Happens', kind: 'Print-on-demand merch', icon: '👕', color: '#e04f9b', cost: 4500, rate: 800, life: 50,
-    blurb: 'Your jokes on shirts, mugs and phone cases. Somebody else prints them; you take the credit.',
-    fuel: 'Designs in the shop', refill: { label: 'Upload a fresh batch of designs', sub: 'Stolen from yourself, mostly', cost: 600 },
+    blurb: 'Merch store: your designs on shirts, mugs and phone cases, printed by a partner.',
+    fuel: 'Designs in the shop', refill: { label: 'Upload new designs', sub: 'Fills the shop', cost: 600 },
     acts: [
-      { id: 'meme', label: 'Print a meme while it is hot', sub: 'Free, and fast. Memes die quick', cost: 0, cd: 150, out: [
-        [3, (b) => { addK(b, 900); return '"I SURVIVED THE CENTENNIAL BRIDGE" shirts sold out. +$900'; }],
-        [2, (b) => { addS(b, 25); return 'Mildly funny. Designs up 25%'; }],
-        [1, () => 'The meme was already dead. Your shirt is now a time capsule'],
+      { id: 'meme', label: 'Print a trending design', sub: 'Free', cost: 0, cd: 150, out: [
+        [3, (b) => { addK(b, 900); return '"I SURVIVED THE CENTENNIAL BRIDGE" shirts sold out: +$900'; }],
+        [2, (b) => { addS(b, 25); return 'Some sales: designs up 25%'; }],
+        [1, () => 'The trend had passed. No sales'],
       ] },
-      { id: 'collab', label: 'Collab with a local celebrity', sub: 'Mayor Tim Arnett signed nothing (we asked)', cost: 2000, cd: 300, out: [
-        [2, (b) => { addK(b, 4200); return 'The "Arnett 2028" hoodies are everywhere. +$4,200'; }],
-        [2, (b) => { addK(b, 1800); return 'Solid collab. +$1,800'; }],
-        [1, (b) => { addK(b, -500); return 'The celebrity was a guy who looks like a celebrity. Refunds: -$500'; }],
+      { id: 'collab', label: 'Collab with a local celebrity', sub: 'Chance of big sales or refunds', cost: 2000, cd: 300, out: [
+        [2, (b) => { addK(b, 4200); return 'The "Arnett 2028" hoodies sold well: +$4,200'; }],
+        [2, (b) => { addK(b, 1800); return 'The collab sold: +$1,800'; }],
+        [1, (b) => { addK(b, -500); return 'The collab flopped: -$500 in refunds'; }],
       ] },
     ],
     events: [
-      [2, false, (b) => { addK(b, 1800); return 'A streamer wore your shirt live. +$1,800 in orders'; }],
-      [2, true, (b) => { b.s *= 0.5; return 'Copyright strike: a cartoon mouse wants a word. Half your designs are gone'; }],
-      [1, true, (b) => { addK(b, -700); return 'The printer misspelled DAVENPORT on 400 shirts. -$700'; }],
+      [2, false, (b) => { addK(b, 1800); return 'A streamer wore your shirt live: +$1,800 in orders'; }],
+      [2, true, (b) => { b.s *= 0.5; return 'Copyright strike: half your designs were taken down'; }],
+      [1, true, (b) => { addK(b, -700); return 'A misprinted batch had to be refunded: -$700'; }],
     ],
-    ups: [['Premium blanks', 'Shirts that survive a wash: +50% sales'], ['Design intern', 'Your shop stays stocked longer'], ['IP lawyer', 'Fewer strikes and refunds']],
+    ups: [['Premium blanks', '+50% sales'], ['Design intern', 'Designs last longer'], ['IP lawyer', 'Fewer strikes and refunds']],
     contact: 'Shirt Happens',
   },
   ph_coin: {
     name: '$TIMCOIN Rig', kind: 'Meme-coin mining', icon: '🪙', color: '#f2b705', cost: 15000, rate: 2000, life: 40,
-    blurb: 'A basement full of graphics cards mining a coin with a dog in a hard hat on it. To the moon, probably.',
-    fuel: 'Rig power', refill: { label: 'Pay the power bill', sub: 'The power company would like a word', cost: 2200 },
+    blurb: 'Crypto mining rig: graphics cards mining $TIMCOIN.',
+    fuel: 'Rig power', refill: { label: 'Pay the power bill', sub: 'Fills the rig power', cost: 2200 },
     acts: [
-      { id: 'pump', label: 'Shill it in the group chat', sub: 'Free. Rocket emojis only', cost: 0, cd: 180, out: [
-        [2, (b) => { addK(b, 1600); return '🚀🚀🚀 Price up. +$1,600 on paper. On paper!'; }],
-        [2, () => 'Your uncle Dale bought one coin. Market unmoved'],
-        [1, (b) => { addK(b, -800); return 'Someone said "rug pull" and the price fell off a cliff. -$800'; }],
+      { id: 'pump', label: 'Promote the coin online', sub: 'Free', cost: 0, cd: 180, out: [
+        [2, (b) => { addK(b, 1600); return 'The price went up: +$1,600'; }],
+        [2, () => 'The price did not move'],
+        [1, (b) => { addK(b, -800); return 'The price dropped: -$800'; }],
       ] },
-      { id: 'cards', label: 'Buy used graphics cards', sub: 'Overclock the rig (fills the power, one big hit)', cost: 5000, cd: 360, out: [
-        [3, (b) => { addS(b, 100); addK(b, 6500); return 'The cards still work! Rig maxed out, +$6,500 mined'; }],
-        [1, (b) => { addS(b, 60); return 'Half of them were melted. The rest work. Rig up 60%'; }],
+      { id: 'cards', label: 'Buy used graphics cards', sub: 'Fills the power and mines a large amount', cost: 5000, cd: 360, out: [
+        [3, (b) => { addS(b, 100); addK(b, 6500); return 'The cards work: rig at full power, +$6,500 mined'; }],
+        [1, (b) => { addS(b, 60); return 'Some of the cards were dead: rig up 60%'; }],
       ] },
     ],
     events: [
-      [2, false, (b) => { addK(b, 4000); return 'A billionaire tweeted a dog. $TIMCOIN up 400%. +$4,000'; }],
-      [2, true, (b) => { addK(b, -2000); return 'Exchange "paused withdrawals". Forever. -$2,000'; }],
-      [1, true, (b) => { b.s = 0; return 'The rig set the basement on fire. Fire department says hi. Power it back up'; }],
+      [2, false, (b) => { addK(b, 4000); return '$TIMCOIN price spiked: +$4,000'; }],
+      [2, true, (b) => { addK(b, -2000); return 'An exchange froze withdrawals: -$2,000'; }],
+      [1, true, (b) => { b.s = 0; return 'The rig caught fire and shut down. Pay the power bill to restart it'; }],
     ],
-    ups: [['Better cards', '+50% mined'], ['Solar panels on the roof', 'The power lasts longer'], ['Cold wallet', 'Hackers and crashes hurt less often']],
+    ups: [['Better cards', '+50% mined'], ['Solar panels', 'Power lasts longer'], ['Cold wallet', 'Fewer hacks and crashes']],
     contact: '$TIMCOIN Rig',
   },
   ph_kicks: {
     name: 'Sole Flip', kind: 'Sneaker reselling', icon: '👟', color: '#2fbf71', cost: 9000, rate: 1400, life: 45,
-    blurb: 'Camp the drops with a bot army, resell to teenagers at triple the price. Capitalism, baby.',
-    fuel: 'Pairs in stock', refill: { label: 'Bot the next drop', sub: '200 browser tabs and a prayer', cost: 1400 },
+    blurb: 'Sneaker resale: buy limited releases and sell them above retail.',
+    fuel: 'Pairs in stock', refill: { label: 'Buy the next release', sub: 'Fills your stock', cost: 1400 },
     acts: [
-      { id: 'raffle', label: 'Enter the Air Tims raffle', sub: 'A long shot at a grail pair', cost: 300, cd: 120, out: [
-        [1, (b) => { addK(b, 5000); return 'YOU WON THE RAFFLE. Flipped them in an hour. +$5,000'; }],
-        [3, () => 'Took an L. Better luck next drop'],
-        [2, (b) => { addS(b, 20); return 'Got a few general-release pairs. Stock up 20%'; }],
+      { id: 'raffle', label: 'Enter the Air Tims raffle', sub: 'Small chance of a rare pair', cost: 300, cd: 120, out: [
+        [1, (b) => { addK(b, 5000); return 'Won the raffle and sold the pair: +$5,000'; }],
+        [3, () => 'Lost the raffle'],
+        [2, (b) => { addS(b, 20); return 'Got some regular pairs: stock up 20%'; }],
       ] },
     ],
     events: [
-      [2, false, (b) => { addK(b, 2200); return 'A rapper wore your exact colourway. Everything sold. +$2,200'; }],
-      [2, true, (b) => { b.s *= 0.5; return 'Half a shipment turned out to be "Nikey". Into the bin'; }],
-      [1, true, (b) => { addK(b, -1000); return 'A buyer swears the box was empty. The app sided with him. -$1,000'; }],
+      [2, false, (b) => { addK(b, 2200); return 'A rapper wore a pair you stock: everything sold, +$2,200'; }],
+      [2, true, (b) => { b.s *= 0.5; return 'Half a shipment was fake: stock down by half'; }],
+      [1, true, (b) => { addK(b, -1000); return 'A buyer claimed a refund: -$1,000'; }],
     ],
-    ups: [['Bot army', 'Cop more pairs: +50% sales'], ['Storage unit', 'Stock lasts longer'], ['Legit-check guy', 'Fewer fakes and scams']],
-    job: { label: 'Deliver a rare pair to a buyer', sub: "Cash on delivery. Don't crease them", pick: false, pay: 2600, what: 'rare pair',
+    ups: [['Bot army', '+50% sales'], ['Storage unit', 'Stock lasts longer'], ['Legit-check guy', 'Fewer fakes and scams']],
+    job: { label: 'Deliver a rare pair to a buyer', sub: 'Paid on delivery', pick: false, pay: 2600, what: 'rare pair',
       lines: ['', 'Hand the *sneakers* to the buyer on *{drop}*'] },
     contact: 'Sole Flip',
   },
   ph_influ: {
     name: 'Clout Chasers', kind: 'Influencer channel', icon: '📱', color: '#9b59ff', cost: 3000, rate: 900, life: 35,
-    blurb: 'Point a phone at yourself and yell. Brands pay you to hold their energy drink.',
-    fuel: 'Buzz', refill: { label: 'Buy followers', sub: 'Real accounts. Real bots. Real engagement', cost: 1200 },
+    blurb: 'Video channel: post content and earn from brand deals.',
+    fuel: 'Buzz', refill: { label: 'Buy followers', sub: 'Fills your buzz', cost: 1200 },
     acts: [
-      { id: 'prank', label: 'Post a prank video', sub: 'Free. Risky', cost: 0, cd: 120, out: [
-        [3, (b) => { addS(b, 45); addK(b, 700); return 'Pranked a guy at the Skybridge. 2M views. Buzz way up, +$700'; }],
-        [2, (b) => { addS(b, 15); return 'Mid prank. A few likes'; }],
-        [1, (b) => { b.s = Math.max(0, b.s - 40); return 'The prank target was a cop. Comments are not kind. Buzz down'; }],
+      { id: 'prank', label: 'Post a prank video', sub: 'Free. Can backfire', cost: 0, cd: 120, out: [
+        [3, (b) => { addS(b, 45); addK(b, 700); return 'The prank at the Skybridge went viral: buzz way up, +$700'; }],
+        [2, (b) => { addS(b, 15); return 'A few views: buzz up 15%'; }],
+        [1, (b) => { b.s = Math.max(0, b.s - 40); return 'The prank went badly: buzz down'; }],
       ] },
-      { id: 'mukbang', label: 'Mukbang ten loose-meat sandwiches', sub: 'Free. Safe content', cost: 0, cd: 120, out: [
-        [4, (b) => { addS(b, 25); return 'Wholesome. Buzz up 25%'; }],
-        [1, (b) => { addS(b, 35); addK(b, 600); return 'The diner reposted it. +$600 sponsor money'; }],
+      { id: 'mukbang', label: 'Film a loose-meat sandwich mukbang', sub: 'Free. Low risk', cost: 0, cd: 120, out: [
+        [4, (b) => { addS(b, 25); return 'Buzz up 25%'; }],
+        [1, (b) => { addS(b, 35); addK(b, 600); return 'The diner shared it: +$600 sponsor money'; }],
       ] },
-      { id: 'apology', label: 'Film a crying apology video', sub: 'For something. Anything', cost: 0, cd: 300, out: [
-        [2, (b) => { addS(b, 60); return 'The apology did better than anything you ever posted. Buzz way up'; }],
-        [1, (b) => { addS(b, -20); return 'People can tell the tears are eye drops. Buzz down'; }],
+      { id: 'apology', label: 'Post an apology video', sub: 'Free', cost: 0, cd: 300, out: [
+        [2, (b) => { addS(b, 60); return 'The apology did well: buzz way up'; }],
+        [1, (b) => { addS(b, -20); return 'Viewers did not buy it: buzz down'; }],
       ] },
-      { id: 'sponsor', label: 'Take a sketchy sponsor deal', sub: 'Raid: Shadow Mobile Legends of Gambling', cost: 0, cd: 360, out: [
-        [3, (b) => { addK(b, 2500); return 'Read the ad, cashed the check. +$2,500'; }],
-        [1, (b) => { addK(b, 2500); b.s = Math.max(0, b.s - 30); return 'Paid out +$2,500, but your fans hate it. Buzz down'; }],
+      { id: 'sponsor', label: 'Take a sponsor deal', sub: 'Free. Pays, but fans may not like it', cost: 0, cd: 360, out: [
+        [3, (b) => { addK(b, 2500); return 'Sponsor paid: +$2,500'; }],
+        [1, (b) => { addK(b, 2500); b.s = Math.max(0, b.s - 30); return 'Sponsor paid +$2,500, but buzz went down'; }],
       ] },
     ],
     events: [
-      [2, false, (b) => { addK(b, 2000); addS(b, 30); return 'You went viral for a video you forgot you posted. +$2,000'; }],
-      [2, true, (b) => { b.s = 0; return 'Your account got banned for "inauthentic behaviour". It was, to be fair. Appeal by posting again'; }],
-      [1, true, (b) => { addK(b, -800); return 'A brand wants its money back. You held the can upside down. -$800'; }],
+      [2, false, (b) => { addK(b, 2000); addS(b, 30); return 'An old video went viral: +$2,000'; }],
+      [2, true, (b) => { b.s = 0; return 'Your account was banned. Buy followers to start again'; }],
+      [1, true, (b) => { addK(b, -800); return 'A brand asked for its money back: -$800'; }],
     ],
-    ups: [['Ring light', 'You look 30% less tired: +50% ad money'], ['Editor', 'Buzz lasts longer'], ['PR manager', 'Fewer bans and scandals']],
+    ups: [['Ring light', '+50% ad money'], ['Editor', 'Buzz lasts longer'], ['PR manager', 'Fewer bans and scandals']],
     contact: 'Clout Chasers',
   },
   ph_ghost: {
     name: "Tim's Totally Real Kitchen", kind: 'Ghost kitchen', icon: '🍔', color: '#e8453c', cost: 12000, rate: 1700, life: 45,
-    blurb: 'Nine restaurants on DoorDosh, one microwave in a garage. Every order is a "signature dish".',
-    fuel: 'Ingredients', refill: { label: 'Restock frozen stuff', sub: 'Bulk freezer bags from the wholesale club', cost: 1600 },
+    blurb: 'Delivery-only kitchen: several restaurant brands on DoorDosh from one kitchen.',
+    fuel: 'Ingredients', refill: { label: 'Restock ingredients', sub: 'Fills your ingredients', cost: 1600 },
     acts: [
-      { id: 'brand', label: 'Launch a new fake restaurant', sub: "Same food, new name: 'Bayou Burger Bros'", cost: 800, cd: 240, out: [
-        [3, (b) => { addK(b, 2400); return 'New brand, new customers, same nuggets. +$2,400'; }],
-        [1, () => 'Somebody noticed the address. Quiet week'],
+      { id: 'brand', label: 'Launch a new restaurant brand', sub: 'Same kitchen, new menu listing', cost: 800, cd: 240, out: [
+        [3, (b) => { addK(b, 2400); return 'The new brand brought new customers: +$2,400'; }],
+        [1, () => 'The new brand did not take off'],
       ] },
     ],
     events: [
-      [2, false, (b) => { addK(b, 2600); return 'A game at the arena ended late. Everyone wanted wings. +$2,600'; }],
-      [2, true, (b) => { addK(b, -1200); return 'Health inspector found the "kitchen". It is a garage. Fine: -$1,200'; }],
-      [1, true, (b) => { b.s *= 0.3; return 'The freezer died overnight. Most of the stock is gone'; }],
+      [2, false, (b) => { addK(b, 2600); return 'A late game at the arena brought a rush of orders: +$2,600'; }],
+      [2, true, (b) => { addK(b, -1200); return 'Health inspection fine: -$1,200'; }],
+      [1, true, (b) => { b.s *= 0.3; return 'The freezer failed overnight: most of the stock was lost'; }],
     ],
-    ups: [['Second microwave', 'Double the output, roughly: +50%'], ['Chest freezer', 'Ingredients last longer'], ['A friend at the health department', 'Fewer inspections and disasters']],
-    job: { label: 'Deliver a big catering order', sub: 'The driver quit. You are the driver now', pick: true, pay: 2000, what: 'catering order',
+    ups: [['Second microwave', '+50% sales'], ['Chest freezer', 'Ingredients last longer'], ['Health department contact', 'Fewer inspections and losses']],
+    job: { label: 'Deliver a big catering order', sub: 'Pick it up and deliver it', pick: true, pay: 2000, what: 'catering order',
       lines: ['Pick up the *order* at *{pick}*', 'Deliver the *catering order* to *{drop}*'] },
     contact: "Tim's Totally Real Kitchen",
   },
   ph_fix: {
     name: 'Cracked Screen Co.', kind: 'Phone repair side hustle', icon: '🔧', color: '#1e88e5', cost: 5000, rate: 950, life: 50,
-    blurb: 'Fix phones from your kitchen table with a hair dryer and a YouTube video. Warranty: vibes.',
-    fuel: 'Parts', refill: { label: 'Buy a box of screens online', sub: 'Probably compatible', cost: 700 },
+    blurb: 'Phone repair from home: screens, batteries and charge ports.',
+    fuel: 'Parts', refill: { label: 'Buy replacement screens', sub: 'Fills your parts', cost: 700 },
     acts: [
-      { id: 'flyers', label: 'Staple flyers to every pole', sub: 'Free, slightly illegal', cost: 0, cd: 150, out: [
-        [3, (b) => { addK(b, 800); return 'Calls coming in. +$800 of repairs'; }],
-        [1, () => "Rain. The flyers are pulp. Nobody called"],
+      { id: 'flyers', label: 'Put up flyers', sub: 'Free', cost: 0, cd: 150, out: [
+        [3, (b) => { addK(b, 800); return 'New customers called: +$800 in repairs'; }],
+        [1, () => 'Nobody called'],
       ] },
     ],
     events: [
-      [2, false, (b) => { addK(b, 1500); return 'A school dropped 30 tablets on the same day. +$1,500'; }],
-      [2, true, (b) => { addK(b, -600); return 'You put a screen in upside down. The customer has a lawyer cousin. -$600'; }],
-      [1, true, (b) => { b.s *= 0.4; return 'The box of screens was for a different phone. Most of the parts are useless'; }],
+      [2, false, (b) => { addK(b, 1500); return 'A school sent in 30 tablets: +$1,500'; }],
+      [2, true, (b) => { addK(b, -600); return 'A botched repair was refunded: -$600'; }],
+      [1, true, (b) => { b.s *= 0.4; return 'A box of parts was for the wrong phone: parts down'; }],
     ],
-    ups: [['Proper tools', 'Faster repairs: +50%'], ['Parts supplier', 'Parts last longer'], ['Liability waiver', 'Fewer refunds']],
-    job: { label: 'Pick up a bag of broken phones', sub: 'A cell shop is dumping its repairs on you', pick: true, pay: 1500, what: 'bag of phones',
+    ups: [['Proper tools', '+50% repairs'], ['Parts supplier', 'Parts last longer'], ['Liability waiver', 'Fewer refunds']],
+    job: { label: 'Pick up a bag of broken phones', sub: 'Collect them from a cell shop and deliver them', pick: true, pay: 1500, what: 'bag of phones',
       lines: ['Pick up the *broken phones* at *{pick}*', 'Drop the *fixed phones* back on *{drop}*'] },
     contact: 'Cracked Screen Co.',
   },
   ph_cars: {
     name: 'Lemon Lot Flips', kind: 'Online car flipping', icon: '🚗', color: '#5a7d9a', cost: 20000, rate: 2300, life: 50,
-    blurb: 'Buy beaters off the classifieds, wash them, call them "mint", sell them double. Sal taught you everything.',
-    fuel: 'Cars listed', refill: { label: 'Buy cheap listings', sub: '"Runs good. Some smoke."', cost: 2500 },
+    blurb: 'Car flipping: buy cheap used cars online, clean them up and resell them.',
+    fuel: 'Cars listed', refill: { label: 'Buy cheap listings', sub: 'Fills your lot', cost: 2500 },
     acts: [
-      { id: 'detail', label: 'Detail and re-list a beater', sub: 'Armor All on everything, including the engine', cost: 500, cd: 150, out: [
-        [3, (b) => { addK(b, 1500); return 'Sold as "garage kept". The garage was a field. +$1,500'; }],
-        [1, (b) => { addK(b, -400); return 'Buyer checked the oil. There was no oil. -$400'; }],
+      { id: 'detail', label: 'Detail and re-list a car', sub: 'Chance of a better sale', cost: 500, cd: 150, out: [
+        [3, (b) => { addK(b, 1500); return 'The car sold: +$1,500'; }],
+        [1, (b) => { addK(b, -400); return 'The buyer found a problem and got money back: -$400'; }],
       ] },
     ],
     events: [
-      [2, false, (b) => { addK(b, 3500); return 'A collector paid stupid money for a rusty Bronco. +$3,500'; }],
-      [2, true, (b) => { addK(b, -1500); return 'A car you sold had a lien. The bank wants it back. -$1,500'; }],
-      [1, true, (b) => { b.s *= 0.5; return 'Hail storm. Half the lot is now golf balls'; }],
+      [2, false, (b) => { addK(b, 3500); return 'A collector paid well for an old Bronco: +$3,500'; }],
+      [2, true, (b) => { addK(b, -1500); return 'A car you sold had a lien on it: -$1,500'; }],
+      [1, true, (b) => { b.s *= 0.5; return 'Hail damaged half the lot: listings down by half'; }],
     ],
-    ups: [['Pro photos', 'Every car looks hot: +50%'], ['Bigger lot', 'More cars listed for longer'], ['Title guy', 'Fewer liens and lemons']],
-    job: { label: 'Deliver a flipped car to its buyer', sub: 'Drive it over, collect the cash', car: true, pay: 3200, what: 'car',
+    ups: [['Pro photos', '+50% sales'], ['Bigger lot', 'Listings last longer'], ['Title guy', 'Fewer liens and lemons']],
+    job: { label: 'Deliver a sold car to its buyer', sub: 'Drive it over and collect the cash', car: true, pay: 3200, what: 'car',
       lines: ['Get in the *flipped car*', 'Deliver the *car* to the buyer on *{drop}*'] },
     contact: 'Lemon Lot Flips',
   },
@@ -260,9 +260,9 @@ export function update(dt) {
   for (const b of owned.values()) {
     const T = PTYPES[b.i];
     run(b, T, dt);
-    if (b.s <= 0 && !b.outSaid) { b.outSaid = true; hooks.text(T.contact, `${T.fuel} ran out. ${T.name} isn't making anything. Open the Business app to sort it out.`); }
+    if (b.s <= 0 && !b.outSaid) { b.outSaid = true; hooks.text(T.contact, `${T.fuel} ran out. ${T.name} has stopped earning. Refill it in the Business app.`); }
     if (b.s > 5) b.outSaid = false;
-    if (b.k >= K_MAX && !b.fullSaid) { b.fullSaid = true; hooks.text(T.contact, `The ${T.name} account is full (${fmt(K_MAX * K_UNIT)}). Collect it in the Business app or it stops filling.`); }
+    if (b.k >= K_MAX && !b.fullSaid) { b.fullSaid = true; hooks.text(T.contact, `The ${T.name} account is full (${fmt(K_MAX * K_UNIT)}). Collect it in the Business app to keep it filling.`); }
     if (b.k < K_MAX * 0.9) b.fullSaid = false;
   }
   if ((saveT -= dt) <= 0) { saveT = 60; dirty = true; } // (the account fills slowly: a save now and then is enough)
@@ -288,7 +288,7 @@ export function start(id, payFn = pay) {
   if (!payFn(T.cost, T.name)) return 'Not enough money';
   owned.set(id, { i: id, s: 60, k: 0, u: 0, t: Date.now() }); paidTo.set(id, Date.now()); dirty = true;
   hooks.sound('cash'); hooks.announce('BUSINESS LAUNCHED', T.name);
-  hooks.text(T.contact, `${T.name} is live. ${T.fuel} at 60%. Keep it topped up and collect the money from the Business app.`);
+  hooks.text(T.contact, `${T.name} is open. ${T.fuel} at 60%. Refill it and collect earnings in the Business app.`);
   return null;
 }
 export function close(id) { if (!owned.delete(id)) return 'Not yours'; dirty = true; return null; }

@@ -230,7 +230,7 @@ function callScreen() { return { title: call ? call.name : '', color: call ? col
 // hang up, put the phone away, then act (so overlays like the mechanic's menu aren't covered)
 const thenClose = (f, ms = 1100) => later(() => { close(); if (!ctx.player().dead) f(); }, ms);
 
-function mechanic() { thenClose(() => ctx.mechanic()); return 'Mechanic here. Which of your rides do you want dropped off?'; }
+function mechanic() { thenClose(() => ctx.mechanic()); return 'Mechanic. Which car do you want dropped off?'; }
 // bring a garage car (slot i, or the last one out) to the nearest street
 async function arnettAuto(i) {
   const g = await garage();
@@ -238,12 +238,12 @@ async function arnettAuto(i) {
     const cars = g.cars(), c = cars[i ?? cars.findIndex((x) => x.selected)];
     if (!c) return 'No personal vehicle yet. Buy one online or get a tracker fitted at Arnett Auto';
     if (c.dead) return `Your ${c.name} was destroyed. File a claim at mostlymutual.com first`;
-    if (c.kind !== 'road') { thenClose(() => g.deliver(c.i)); return c.kind === 'air' ? `Your ${c.name} is being fuelled up at Quad City International. Follow the GPS.` : `Your ${c.name} is tied up at the marina. Follow the GPS.`; }
-    if (g.blips().length && c.selected) return `Your ${c.name} is already out. It's on your map`;
-    if (ctx.player().inHall) return "We'll bring it round to the street. Step outside and call back."; // (deep in a mall or terminal; from a shop or the casino it comes to the street by the door)
-    thenClose(() => g.deliver(c.i)); return `Arnett Auto. Your ${c.name} is on the way, follow the GPS.`;
+    if (c.kind !== 'road') { thenClose(() => g.deliver(c.i)); return c.kind === 'air' ? `Your ${c.name} is waiting at Quad City International. Follow the GPS.` : `Your ${c.name} is tied up at the marina. Follow the GPS.`; }
+    if (g.blips().length && c.selected) return `Your ${c.name} is already out. It's on your map.`;
+    if (ctx.player().inHall) return 'We deliver to the street. Go outside and call back.'; // (deep in a mall or terminal; from a shop or the casino it comes to the street by the door)
+    thenClose(() => g.deliver(c.i)); return `Arnett Auto. Your ${c.name} is on the way. Follow the GPS.`;
   }
-  return "Arnett Auto: Garage coming soon. We're still sweeping the floor.";
+  return 'Arnett Auto: garage not available.';
 }
 // Arnett Auto: with more than one car in the garage, pick which one first
 async function garageMenu() {
@@ -256,29 +256,29 @@ async function agentMenu() {
   const P = await propMod(); if (!P) return;
   await P.ready();
   const mine = P.owned();
-  if (!mine.length) { dial('Dynasty Ate', () => pick(["Dynasty Ate, you're through to Chad. You don't own anything yet! Check the listings at dynastyate.com.", "Still renting? Brother. Dynastyate.com. I've got a studio in Rock Island with your name on it.", 'Every house in the Quad Cities is for sale if the price is right. Most of them are on our website.'])); return; }
+  if (!mine.length) { dial('Dynasty Ate', () => 'Dynasty Ate. You don\'t own a property yet. Listings are at dynastyate.com.'); return; }
   push(() => ({ title: 'Dynasty Ate', color: colorOf('Dynasty Ate'), rows: mine.map((p) => ({ label: P.title(p), sub: `${P.TIERS[p.tier].label} · ${p.town} · GPS to the door`, act: () => { P.gps(p); ui.flashPrompt(`Waypoint: ${P.title(p)}`); back(); } })) }));
 }
 function taxi() {
   const p = ctx.player(), wp = ctx.waypoint();
   if (!wp) return 'Quad City Cab. Set a waypoint first, then call back.';
-  if (p.inVeh) return "You're already in a car, pal. Get out and call me back.";
-  if (p.inRoom) return "I can't drive into a building. Step outside first.";
-  if (wanted.stars > 0) return 'Not with the cops on your tail. Call me when it\'s quiet.';
+  if (p.inVeh) return 'Quad City Cab. Get out of your car first, then call back.';
+  if (p.inRoom) return 'Quad City Cab. Go outside first, then call back.';
+  if (wanted.stars > 0) return 'Quad City Cab. No rides while you are wanted.';
   const d = Math.hypot(wp.x - p.x, wp.z - p.z);
-  if (d < 60) return "That's right next to you. Walk.";
+  if (d < 60) return 'Quad City Cab. Your waypoint is too close for a ride.';
   const fare = Math.round(10 + (d / 1609) * 4);
-  if (!spend(fare)) return `That's $${fare} for ${fmtDist(d)}. Cash only, and you're short.`;
+  if (!spend(fare)) return `Quad City Cab. $${fare} for ${fmtDist(d)}, cash only. Not enough cash.`;
   fx.soundCash();
   thenClose(() => ctx.taxi(wp.x, wp.z), 1600);
-  return `${fmtDist(d)} to your waypoint, that's $${fare}. Hop in.`;
+  return `Quad City Cab. ${fmtDist(d)} to your waypoint: $${fare}. Your cab is here.`;
 }
 // 911: a real unit drives to you. Calling for no reason just gets a lecture.
 const busy = {};
 function emergency(kind) {
   const now = performance.now();
-  if (busy[kind] && now - busy[kind] < 60000) return 'Dispatch: A unit is already on the way. Please hold still.';
-  if (kind === 'cop' && wanted.stars > 0) return "Dispatch: Oh, we know where you are. They're coming.";
+  if (busy[kind] && now - busy[kind] < 60000) return 'Dispatch: A unit is already on the way.';
+  if (kind === 'cop' && wanted.stars > 0) return 'Dispatch: You are wanted. Police are already after you.';
   const here = (done) => ({ get x() { return ctx.player().x; }, get z() { return ctx.player().z; }, h: 0, dead: true, burnAt: 1, call: done });
   const t = here(() => {
     busy[kind] = 0;
@@ -288,10 +288,10 @@ function emergency(kind) {
       ctx.heal();
       const bill = Math.min(eco.cash, 50); eco.cash -= bill;
       text('Dispatch', `Paramedics patched you up.${bill ? ` Bill: $${bill}.` : ''}`);
-    } else if (kind === 'cop') text('Dispatch', pick(['Officer: "Everything looks fine here. Stop calling."', 'Officer: "We checked. The only suspicious thing is you."', 'Officer: "Nothing to report. Except your outfit."']));
-    else text('Dispatch', pick(['Fire crew: "No fire. We sprayed your shoes anyway."', 'Fire crew: "False alarm. Nice to get out of the station though."']));
+    } else if (kind === 'cop') text('Dispatch', 'Police checked the area. Nothing to report.');
+    else text('Dispatch', 'Fire crew checked the area. No fire found.');
   });
-  if (!dispatch(kind, t)) return 'Dispatch: No units available. Try yelling.';
+  if (!dispatch(kind, t)) return 'Dispatch: No units available.';
   busy[kind] = now;
   return { cop: 'Dispatch: Police are on the way.', amb: 'Dispatch: An ambulance is on the way.', fire: 'Dispatch: A fire truck is on the way.' }[kind];
 }
@@ -315,7 +315,7 @@ function nineOneOne() {
 // ---------- messages app ----------
 function messages() {
   const list = [...threads.entries()].sort((a, b) => b[1].at - a[1].at);
-  if (!list.length) return { title: 'Messages', color: '#2f7de1', rows: [{ label: 'No messages yet', sub: 'People will text you. Eventually.' }] };
+  if (!list.length) return { title: 'Messages', color: '#2f7de1', rows: [{ label: 'No messages yet', sub: 'Texts you get show up here' }] };
   return { title: 'Messages', color: '#2f7de1', rows: list.map(([from, th]) => ({ label: from, av: from, sub: th.msgs[th.msgs.length - 1].msg, right: th.unread ? '●' : '', act: () => openThread(from) })) };
 }
 function openThread(from) {
