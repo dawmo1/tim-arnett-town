@@ -2,6 +2,11 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Side missions, homes and your stash', items: [
+    'Side missions no longer start when you drive past. Find the orange ! on the map, walk up to the person (or stop next to them in a car) and press E to start.',
+    'Going in and out of your house and garage plays a short scene: you walk through your front door, or the garage door rolls up and your car drives in or out.',
+    'Drugs you buy go in your stash: press K, or open the new Stash app on your phone, to take them.',
+  ] },
   { date: '2026-12-08', title: 'Store hold-ups', items: [
     'Rob a store, a bar or the casino cage by pressing E at the counter with a gun out. No aiming needed, so it works on a trackpad. Aiming at the clerk still works too.',
     'You can now shoot the clerk, the bartender and the people in shops and the casino. They flinch, plead and can be killed, and the cops treat it like any other killing.',
