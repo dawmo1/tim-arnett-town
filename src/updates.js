@@ -2,6 +2,13 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Driving and home fixes', items: [
+    'Driving grips again: cars go where you steer and straighten up on their own. The back only slides when you pull the handbrake.',
+    'Tyre smoke and skid marks only show in real slides and burnouts, dust only off-road, and exhaust puffs and backfires are toned down.',
+    'Going in and out of your apartment or house is a quick fade, and you come out on the sidewalk instead of falling through the door.',
+    'Your garage is its own room now: at your door choose Enter apartment or Enter garage, and inside choose Leave or Go to garage.',
+    'A small help box tells you which key to press at your door, at the garage and at For Sale signs.',
+  ] },
   { date: '2026-12-08', title: 'Vehicles overhaul', items: [
     '26 new vehicles on the streets: a compact, a coupe, a station wagon, a luxury sedan, a supercar, a 1950s cruiser, a land yacht, an off-roader, a lifted pickup, a dually, a hearse, a motorhome, a semi truck, a parcel van and an ice cream truck.',
     'Police now also drive a black-and-white SUV and an unmarked-style interceptor, and the county sheriff patrols the countryside in a green-and-white SUV.',
