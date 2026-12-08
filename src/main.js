@@ -60,6 +60,7 @@ import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSte
 import * as garage from './garage.js';
 import * as property from './property.js';
 import * as modshop from './modshop.js';
+import * as propcut from './propcut.js';
 import { initThumbs } from './carthumbs.js';
 import * as ebikes from './ebike.js';
 import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
@@ -2864,7 +2865,7 @@ function updatePlayer(dt) {
   const still = adm.frozen ? 0 : 1; // frozen by an admin: no moving or shooting
   const fwd = still * ((keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0));
   const side = still * ((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0));
-  if (me.seat) rideUpdate(dt); else if (me.veh) { if (!modshop.drive(me.veh, dt)) driveUpdate(dt, fwd, side); } else if (me.sky) skyStep(dt, fwd, side); else if (adm.fly) flyUpdate(dt, fwd, side); else if (me.swim && !me.move && !anim.busy()) swimStep(dt, fwd, side); else footUpdate(dt, fwd, side);
+  if (me.seat) rideUpdate(dt); else if (me.veh) { if (!modshop.drive(me.veh, dt) && !propcut.drive(me.veh, dt)) driveUpdate(dt, fwd, side); } else if (propcut.walk(dt)) { /* your door's cut-scene walks you (propcut.js) */ } else if (me.sky) skyStep(dt, fwd, side); else if (adm.fly) flyUpdate(dt, fwd, side); else if (me.swim && !me.move && !anim.busy()) swimStep(dt, fwd, side); else footUpdate(dt, fwd, side);
   if (!me.veh) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; }
   const w = WEAPONS[me.weapon];
   const wantFire = locked && still && (w.auto ? mouseDown : clicked);
@@ -3616,15 +3617,35 @@ function atPropertyDoor(p) {
   if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
   const w = property.homeWord(p);
   choose(placeTitle(p), property.fullName(p), [
-    property.hasHome(p) && { label: `Enter ${w}`, go: () => enterHome(p, 'home') },
-    property.hasGarage(p) && { label: 'Enter garage', sub: `${garage.carsAt(p.id).length} of ${p.slots} cars`, go: () => enterHome(p, 'garage') },
+    property.hasHome(p) && { label: `Enter ${w}`, go: () => walkIn(p, 'home') },
+    property.hasGarage(p) && { label: 'Enter garage', sub: `${garage.carsAt(p.id).length} of ${p.slots} cars`, go: () => walkIn(p, 'garage') },
   ]);
+}
+// in at your front door: the walk-in cut-scene (propcut.js), or just the fade
+function walkIn(p, part) {
+  if (me.dead || me.veh || interior.room) return;
+  me.crouch = false; me.move = null; cover.leave(); anim.stop(); myAct = null;
+  if (!propcut.walkIn(p, part, me)) enterHome(p, part);
+}
+// out of your place on foot: fade, then out of the front door onto the sidewalk (propcut.js), or just the fade
+function leaveHome() {
+  const p = interior.room?.prop;
+  if (!p) { leaveRoom(); return; }
+  keys.clear(); fadeEl.style.opacity = '1';
+  setTimeout(() => {
+    if (interior.room?.prop !== p) { fadeEl.style.opacity = '0'; return; }
+    outOfRoom(); me.move = null; camPitch = 0.12; camDist = null;
+    if (!me.dead && propcut.walkOut(p)) return;
+    const o = property.doorOut(p);
+    me.x = o.x; me.z = o.z; me.y = o.y; me.vy = me.vx = me.vz = 0; me.h = o.h; camYaw = o.h;
+    fadeEl.style.opacity = '0';
+  }, 350);
 }
 // the door inside: out to the street, or through to the place's other room
 function atHomeExit() {
   const R = interior.room, p = R.prop, w = property.homeWord(p);
-  if (R.part === 'garage') choose('Garage', property.fullName(p), [{ label: 'Leave on foot', go: leaveRoom }, property.hasHome(p) && { label: `Go to ${w}`, go: () => enterHome(p, 'home') }]);
-  else choose(placeTitle(p), property.fullName(p), [{ label: 'Leave', go: leaveRoom }, property.hasGarage(p) && { label: 'Go to garage', sub: `${garage.carsAt(p.id).length} of ${p.slots} cars`, go: () => enterHome(p, 'garage') }]);
+  if (R.part === 'garage') choose('Garage', property.fullName(p), [{ label: 'Leave on foot', go: leaveHome }, property.hasHome(p) && { label: `Go to ${w}`, go: () => enterHome(p, 'home') }]);
+  else choose(placeTitle(p), property.fullName(p), [{ label: 'Leave', go: leaveHome }, property.hasGarage(p) && { label: 'Go to garage', sub: `${garage.carsAt(p.id).length} of ${p.slots} cars`, go: () => enterHome(p, 'garage') }]);
 }
 function useHome() {
   const s = property.insideNear(me.x, me.z), p = interior.room.prop;
@@ -3639,7 +3660,7 @@ function useHome() {
 // Sale sign on foot, your garage spot at the wheel, the door inside your place. Also puts you back in the room if you
 // somehow end up outside its walls.
 function propertyHint() {
-  if (!playing || me.dead || paused || shopOpen || me.enter || me.sitAt || phone.isOpen()) return '';
+  if (!playing || me.dead || paused || shopOpen || me.enter || me.sitAt || phone.isOpen() || propcut.active() || modshop.active()) return '';
   const R = interior.room;
   if (R?.own) {
     const s = property.insideNear(me.x, me.z);
@@ -3677,6 +3698,7 @@ function storeCar(p) {
   const kept = garage.cars().filter((c) => c.where === p.id && !c.dead); // (a car of yours that's out still has its bay here)
   if (!kept.some((c) => c.i === v.personal) && kept.length >= p.slots) { ui.flashPrompt(`This garage is full (${p.slots} cars)`); return; }
   const go = (part) => {
+    if (me.veh === v && propcut.driveIn(p, part, v)) return; // the door goes up and in it drives (propcut.js parked() below)
     keys.clear(); fadeEl.style.opacity = '1';
     setTimeout(() => {
       if (me.veh !== v) { fadeEl.style.opacity = '0'; return; }
@@ -3701,6 +3723,7 @@ function driveOut(p, slot) {
     v.h = at.h; padSkip = p.id;
     me.x = v.x; me.z = v.z; me.y = v.y; me.vy = 0; camYaw = v.h;
     me.enter = { v, phase: 'walk', t: 0, seat: 0 }; v.unlocked = true; finishEnter(v);
+    if (me.veh === v && propcut.driveOut(p, v)) return; // out through the garage door (propcut.js fades back in)
     fadeEl.style.opacity = '0';
   }, 350);
 }
@@ -3980,7 +4003,7 @@ function updateCamera(dt) {
     camera.position.set(spec.x - Math.sin(camYaw) * cp * d, ty + Math.sin(camPitch) * d, spec.z - Math.cos(camYaw) * cp * d);
     camera.lookAt(spec.x, ty, spec.z); followSun(spec.x, spec.y, spec.z); return;
   } else if (adm.spectate && !net.players[adm.spectate]) { adm.spectate = null; ui.addFeed('Spectate ended: they left'); }
-  if (garage.shopCam(camera, dt) || modshop.cam(camera)) { followSun(me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z); return; } // Arnett Auto orbit
+  if (garage.shopCam(camera, dt) || modshop.cam(camera) || propcut.cam(camera)) { followSun(me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z); return; } // Arnett Auto orbit
   const spd = me.veh ? Math.abs(me.veh.speed) : 0;
   const aimZoom = aiming && !me.dead && WEAPONS[me.weapon].kind === 'gun';
   // aiming eases in and out (combat.js aimBlend): zoom, shoulder offset and field of view all follow one smooth blend
@@ -4197,6 +4220,21 @@ property.initProperty(scene, {
 modshop.initModshop(scene, { open: (v, o) => bodyShop(v, o), lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
   seat: (v, dt) => shopSeat(v, dt), camYaw: (h) => { camYaw = h; }, outside: (o) => { me.outside = o; }, myCar: () => (me.seat ? null : me.veh),
   place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; me.ch.g.position.set(x, y, z); }, pickup: (name) => garagePickup(name) });
+// your house and garage doors' cut-scenes (propcut.js)
+propcut.initPropcut(scene, { lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
+  pose: (x, y, z, h, speed, dt) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = 0; me.vx = me.vz = 0; me.moveSpeed = speed; me.netPose = 0; me.netK = 0; myAct = null; me.ch.g.visible = true; me.ch.g.position.set(x, y, z); me.ch.g.rotation.set(0, h, 0); animateCharacter(me.ch, dt, { speed, weapon: 'none', wmodel: null }); },
+  seat: (v, dt) => shopSeat(v, dt), myCar: () => (me.seat ? null : me.veh),
+  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; me.ch.g.position.set(x, y, z); },
+  done: (h) => { camYaw = h; camPitch = 0.12; camDist = null; me.moveSpeed = 0; },
+  inside: (p, part) => enterHome(p, part, -1, true),
+  parked: (v, p, part) => {
+    if (me.veh !== v) return false;
+    const slot = garage.storeCar(v, p.id);
+    if (slot < 0) { ui.flashPrompt('You own as many cars as you can keep'); return false; }
+    enterHome(p, part, part === 'garage' ? slot : -1, true); // (garage.storeCar took the car off the street)
+    ui.flashPrompt(`${v.T.name} stored in your garage`);
+    return true;
+  } });
 initDealers({ scene, openShop, me: () => me, cam: () => camView(), dropCash, feed: (t) => ui.addFeed(t), prompt: (t) => ui.flashPrompt(t), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundClick()),
   report: (type, x, z) => report(type, x, z), crime: (type, x, y, z) => { crime(type, x, y, z); phone.log('wanted', x, z); }, callCops: (w, x, z) => callCops(w, 1, x, z),
   addCash: (n, why) => addCash(n, why), anim: (n) => { anim.play(n, 0.55); counterSale(); }, dirty: () => { drugDirty = true; } });
@@ -4467,6 +4505,7 @@ function update(dt, t) {
   interior.updateRoom(dt, me, threatState);
   property.update(dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, !!me.veh && !me.seat);
   modshop.update(dt, me);
+  propcut.update(dt, me);
   if (padSkip && !property.padNear(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, 9)) padSkip = null;
   updateDealers(dt, me, threatState);
   biz.updateBiz(dt, me, wanted.stars);

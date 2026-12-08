@@ -15,6 +15,7 @@ import { makeVehicle, V } from './vehicles.js';
 import { freeCarMesh } from './carmodel.js';
 import { makeBox, addBoxes, removeBoxes } from './city/collide.js';
 import { wanted, resetWanted, copSees } from './wanted.js';
+import { letterbox, rollDoor, slatTex } from './cutscene.js';
 
 // [name, door x, door z, outward heading (atan2 of the face's normal), 1 = its building is a region model]
 // from `node tools/plan-modshops.mjs` (the door on the building's street side; of the 44 OSM shops one is a duplicate point)
@@ -103,17 +104,6 @@ const basic = (c) => mk(`b${c}`, () => new THREE.MeshBasicMaterial({ color: c })
 const ACCENT = [0x1f6fd1, 0xd23a2a, 0x1f9d55, 0xe0a21b, 0x7b3fc4, 0x1aa0a8];
 const accentOf = (s) => (s.name === 'Arnett Auto' ? 0x1f6fd1 : ACCENT[[...s.name].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % ACCENT.length]);
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
-// corrugated roll-up door slats (one slat per 0.25 m; the door's own repeat keeps them the right size as it rolls up)
-const slatTex = () => tex('slat', 64, 64, (g, w, h) => {
-  g.fillStyle = '#c4c9ce'; g.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 16) { g.fillStyle = '#8d949b'; g.fillRect(0, y + 13, w, 2); g.fillStyle = '#e4e7ea'; g.fillRect(0, y + 15, w, 1); g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(0, y + 6, w, 4); }
-}, true);
-// the dark inside seen through the open door: a lit strip on the ceiling, a floor fading into the dark
-const holeMat = () => mk('hole', () => new THREE.MeshBasicMaterial({ map: tex('hole', 128, 128, (g, w, h) => {
-  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#101317'); gr.addColorStop(0.6, '#07080a'); gr.addColorStop(1, '#2a2e33'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#dfe9f5'; g.fillRect(w * 0.2, 8, w * 0.6, 3); g.fillStyle = 'rgba(223,233,245,.15)'; g.fillRect(w * 0.1, 11, w * 0.8, 14);
-  g.fillStyle = '#c9a417'; g.fillRect(w * 0.47, h * 0.8, w * 0.06, h * 0.2);
-}) }));
 function signTex(s, big) {
   const a = accentOf(s);
   return tex(`sign_${s.name}_${big ? 1 : 0}`, big ? 1024 : 512, big ? 256 : 64, (g, w, h) => {
@@ -134,22 +124,8 @@ const padMat = () => mk('pad', () => new THREE.MeshBasicMaterial({ map: tex('pad
 
 // ---------- the door on the building ----------
 function buildDoor(s) {
-  const gy = W.groundHeight(s.x + s.nx * 1.5, s.z + s.nz * 1.5), g = new THREE.Group();
-  g.position.set(s.x, gy, s.z); g.rotation.y = s.h;
-  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = false; o.receiveShadow = true; g.add(o); return o; };
-  const frame = std(0x2c3036, 0.5, 0.5);
-  for (const sx of [-1, 1]) {
-    add(new THREE.BoxGeometry(0.3, DH + 0.6, 0.26), frame, sx * (DW / 2 + 0.15), (DH + 0.6) / 2, 0.13);
-    add(new THREE.BoxGeometry(0.32, 0.9, 0.28), std(0xe0b416, 0.6), sx * (DW / 2 + 0.15), 0.45, 0.13); // safety yellow at bumper height
-  }
-  add(new THREE.BoxGeometry(DW + 0.6, 0.6, 0.26), frame, 0, DH + 0.3, 0.13);
+  const gy = W.groundHeight(s.x + s.nx * 1.5, s.z + s.nz * 1.5), d = rollDoor(scene, s.x, gy, s.z, s.h, DW, DH), add = d.add;
   const sign = add(new THREE.PlaneGeometry(DW + 0.4, 0.5), new THREE.MeshBasicMaterial({ map: signTex(s, false) }), 0, DH + 0.3, 0.265); sign.castShadow = false;
-  add(new THREE.PlaneGeometry(DW, DH), holeMat(), 0, DH / 2, 0.03);
-  // the curtain: hangs from the drum, its bottom edge rises as it opens (its slats move with it)
-  const map = slatTex().clone(); map.needsUpdate = true; map.userData.keep = false;
-  const curtain = new THREE.Mesh(new THREE.PlaneGeometry(DW, DH).translate(0, -DH / 2, 0), new THREE.MeshStandardMaterial({ map, roughness: 0.55, metalness: 0.35 }));
-  curtain.position.set(0, DH, 0.08); g.add(curtain);
-  add(new THREE.CylinderGeometry(0.24, 0.24, DW + 0.1, 16).rotateZ(Math.PI / 2), std(0x9aa1a8, 0.4, 0.6), 0, DH - 0.1, 0.36);
   const pad = add(new THREE.PlaneGeometry(3.4, 5.2).rotateX(-Math.PI / 2), padMat(), 0, 0.06, 3.4); pad.receiveShadow = false;
   // no building there in the end (a walk-in store's lot took it): a small garage shed round the door, with walls
   let owner = null;
@@ -158,22 +134,14 @@ function buildDoor(s) {
     owner = `modshop_${s.i}`; const c = Math.cos(s.h), n = Math.sin(s.h);
     addBoxes(owner, [makeBox(s.x - s.nx * 3.5, s.z - s.nz * 3.5, c, -n, (DW + 2.4) / 2, 3.5, gy - 1, DH + 2.2)]);
   }
-  scene.add(g);
-  return { g, curtain, map, owner, gy };
+  return { ...d, owner };
 }
 function dropDoor(s) {
   const d = s.door; if (!d) return;
-  scene.remove(d.g); if (d.owner) removeBoxes(d.owner);
-  d.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-  d.curtain.material.dispose(); d.map.dispose();
+  d.dispose(); if (d.owner) removeBoxes(d.owner);
   s.door = null;
 }
-function setOpen(s) {
-  const d = s.door; if (!d) return;
-  const k = Math.max(0.001, 1 - s.open);
-  d.curtain.scale.y = k; d.map.repeat.set(DW / 2, (DH * k) / 0.25 / 4); // (4 slats per texture)
-  d.curtain.visible = s.open < 0.995;
-}
+function setOpen(s) { s.door?.set(s.open); }
 
 // ---------- the workshop ----------
 const RW = 22, RD = 20, RH = 6;
@@ -238,19 +206,8 @@ function buildShop(s, v) {
 
 // ---------- the drive in / out ----------
 // A = { s, v, phase: 'in' | 'shop' | 'out' | 'sold', t, ... }
-let A = null, skip = null, warnT = 0, bars = null;
+let A = null, skip = null, warnT = 0;
 export const active = () => !!A;
-function letterbox(on) {
-  if (!bars) {
-    bars = document.createElement('div');
-    bars.innerHTML = '<i></i><i></i>';
-    Object.assign(bars.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: '40' });
-    for (const [k, b] of [...bars.children].entries()) Object.assign(b.style, { position: 'absolute', left: '0', right: '0', height: '11vh', background: '#000', transition: 'transform .45s', transform: `translateY(${k ? 100 : -100}%)`, [k ? 'bottom' : 'top']: '0' });
-    document.body.append(bars);
-  }
-  for (const b of bars.children) b.style.transform = on ? 'translateY(0)' : `translateY(${b === bars.children[0] ? -100 : 100}%)`;
-  ui.el.hud.style.visibility = on ? 'hidden' : ''; // (a cut-scene: no HUD)
-}
 // every key and click goes nowhere while the car drives itself
 function swallow(e) { if (!A || A.phase === 'shop') return; e.stopImmediatePropagation(); e.preventDefault(); }
 for (const t of ['keydown', 'keyup', 'mousedown', 'pointerdown', 'wheel']) addEventListener(t, swallow, { capture: true, passive: false });
