@@ -54,6 +54,7 @@ import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, sto
 import { updateRadio, nextStation, currentStation } from './radio.js';
 import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSteer, swayCamera, blackedOut } from './drunk.js';
 import * as garage from './garage.js';
+import { initThumbs } from './carthumbs.js';
 import * as ebikes from './ebike.js';
 import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import * as phone from './phone.js';
@@ -1215,9 +1216,9 @@ function applyVehicle(id, rec) {
     const key = rec.c + ',' + rec.m.join(',');
     if (key !== v.modKey) {
       v.modKey = key;
-      const [c2, f, rs, rc, tint, neon, su, plate] = rec.m, m = modsOf(v), num = (c) => (typeof c === 'number' && c >= 0 ? c : null);
-      m.paint = { c1: typeof rec.c === 'number' ? rec.c : v.color, c2: num(c2), f: f | 0 }; m.rims = { s: rs | 0, c: num(rc) };
-      m.tint = tint | 0; m.neon = num(neon); m.suspension = su | 0; m.plate = String(plate || '').slice(0, 8);
+      const [c2, f, rs, rc, tint, neon, su, plate, pearl, spoiler] = rec.m, m = modsOf(v), num = (c) => (typeof c === 'number' && c >= 0 ? c : null);
+      m.paint = { c1: typeof rec.c === 'number' ? rec.c : v.color, c2: num(c2), f: f | 0, p: num(pearl) }; m.rims = { s: rs | 0, c: num(rc) };
+      m.tint = tint | 0; m.neon = num(neon); m.suspension = su | 0; m.plate = String(plate || '').slice(0, 8); m.spoiler = spoiler | 0;
       applyMods(v);
     }
   }
@@ -1365,7 +1366,7 @@ function writeVehCells(v, force, n) {
 // the looks of an Arnett Auto car (paint finish + 2nd colour, rims, tint, neon, ride height, plate); performance stays local
 function modBits(m) {
   const pt = m.paint || {}, rm = m.rims || {}, n = (c) => (typeof c === 'number' ? c : -1);
-  return [n(pt.c2), pt.f | 0, rm.s | 0, n(rm.c), m.tint | 0, n(m.neon), m.suspension | 0, String(m.plate || '').slice(0, 8)];
+  return [n(pt.c2), pt.f | 0, rm.s | 0, n(rm.c), m.tint | 0, n(m.neon), m.suspension | 0, String(m.plate || '').slice(0, 8), n(pt.p), m.spoiler | 0];
 }
 // someone near you: send at full rate; nobody near: just enough for map blips. With the cells (netsync.js) "near" is
 // anyone in the 3x3 cells around you (they listen to yours), or anyone in your police group (its host listens to you).
@@ -3361,10 +3362,10 @@ function useStore() {
   const st = storeAt(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh ? 7 : 3.2);
   if (!st) return false;
   // in a car on the ring: the first E opens the mod shop; once you've been in, E gets you out until you drive off the ring
-  if (st.kind === 'body' && me.veh && !me.seat && !me.veh.T.boat && !me.veh.T.heli && !(me.veh.modAt && Math.hypot(me.veh.x - me.veh.modAt.x, me.veh.z - me.veh.modAt.z) < 9)) { me.veh.modAt = { x: me.veh.x, z: me.veh.z }; bodyShop(me.veh); return true; }
+  if (st.kind === 'body' && me.veh && !me.seat && !me.veh.T.boat && !me.veh.T.heli && !me.veh.T.plane && !me.veh.T.mil && !(me.veh.modAt && Math.hypot(me.veh.x - me.veh.modAt.x, me.veh.z - me.veh.modAt.z) < 9)) { me.veh.modAt = { x: me.veh.x, z: me.veh.z }; bodyShop(me.veh); return true; }
   if (me.veh) return false;
   if (st.kind === 'body' && !nearestVehicle(1.3)) { // on foot at Arnett Auto (no car to get into right there): pick up a car from your garage
-    const mine = () => garage.cars().map((c) => ({ label: c.name, sub: c.selected ? 'Your last ride · brought round to the street' : 'Brought round to the street', price: 0, buy: () => { closeShop(); garage.deliver(c.i); } }));
+    const mine = () => garage.cars().filter((c) => !c.dead).map((c) => ({ label: c.name, sub: c.kind === 'air' ? 'Waiting at Quad City International' : c.kind === 'boat' ? 'Tied up at the marina' : c.selected ? 'Your last ride · brought round to the street' : 'Brought round to the street', price: 0, buy: () => { closeShop(); garage.deliver(c.i); } }));
     if (!garage.cars().length) { ui.flashPrompt('Arnett Auto: your garage is empty'); return true; }
     openShop('Arnett Auto: your garage', mine());
     return true;
@@ -3413,7 +3414,13 @@ function gunShopItems(basic = false) {
 function bodyShop(v) { shopOpen = true; paused = true; keys.clear(); mouseDown = false; document.exitPointerLock?.(); garage.openModShop(v); }
 // fixed in place (same mesh: plate, rims, neon stay); repair() straightens panels, refits lost parts, glass and lamps, applyMods puts the tint back
 function repairCar(v) { v.hp = v.T.hp; v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.flat = false; repair(v); applyMods(v); writeVeh(v, true); }
-garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty() });
+garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty(),
+  // a bought plane at the airport, a boat at a marina, a car in a property garage: an exact spot
+  spawnAt: (ti, c, sp) => { const v = makeVehicle(newId('d'), ti, c, sp); if (sp.y !== undefined) v.y = sp.y; v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); writeVeh(v, true); return v; },
+  scrap: (v) => { if (me.veh === v) ejectMe(); if (v.id[0] === 'k') takenSpots.add(v.id); removeVehicle(v.id); resetVehicle(v); }, // sold or put away: gone from the street
+  waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
+  player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }) });
+initThumbs(renderer, scene);
 ebikes.initEbikes({ scene, vehicles: () => vehicles, add: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }, remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, make: makeVehicle, newId, myVeh: () => (me.seat ? null : me.veh), writeVeh });
 // ---- clothing store: Tim's Threads (outfits, a barber, tattoos and masks)
 const COLS = [['White', 0], ['Black', 1], ['Grey', 2], ['Navy', 4], ['Blue', 5], ['Red', 7], ['Maroon', 8], ['Green', 9], ['Olive', 10], ['Khaki', 11], ['Brown', 12], ['Gold', 14], ['Orange', 15], ['Pink', 16], ['Purple', 17], ['Teal', 18]];
@@ -3886,6 +3893,7 @@ function updateHud(dt, t) {
     for (const r of remotes.values()) if (!r.dead) blips.push({ x: r.x, z: r.z, color: '#40c4ff', size: 4.5 });
     for (const sb of storeList(false)) blips.push(sb);
     for (const e of eventBlips()) blips.push({ type: 'event', ...e });
+    garage.tick(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);
     blips.push(...garage.blips());
     blips.push(...ebikes.blips(me.x, me.z, 400));
     for (const s of police.stations()) if (Math.abs(s.x - me.x) < 400 && Math.abs(s.z - me.z) < 400) blips.push({ x: s.x, z: s.z, type: 'police' });

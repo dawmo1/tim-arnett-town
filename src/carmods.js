@@ -1,13 +1,13 @@
 // Car mods (Arnett Auto / personal cars): how a v.mods record looks on the car and sounds.
-// v.mods = { engine 0-4, brakes 0-3, suspension 0-3, turbo 0|1, armor 0-5, bp 0|1, nitro 0|1,
-//   paint: { c1, c2, f } (c1 = v.color, c2 secondary or null = factory, f = FINISHES index),
+// v.mods = { engine 0-4, brakes 0-3, suspension 0-3, turbo 0|1, armor 0-5, bp 0|1, nitro 0|1, trans 0-3, spoiler 0-3,
+//   paint: { c1, c2, f, p } (c1 = v.color, c2 secondary or null = factory, f = FINISHES index, p pearl colour or null),
 //   rims: { s, c } (s = RIMS index, 0 stock; c = colour or null), tint 0-3, neon colour or null, horn 0-5, plate '' or text }
 // Everything is applied in place on the existing mesh, so it is safe to call again after any change.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltf } from './assets.js';
 import { paintMaterial, GLASS } from './carmodel.js';
-import { paintMat } from './vehicles.js';
+import { paintMat, TYPES } from './vehicles.js';
 import * as fx from './fx.js';
 
 export const FINISHES = ['Gloss', 'Metallic', 'Matte', 'Pearlescent', 'Chrome'];
@@ -17,6 +17,9 @@ export const HORNS = ['Stock', 'Truck', 'Sports', 'Clown', 'Musical', 'Air horn'
 export const PALETTE = [['Black', 0x0c0d0f], ['Graphite', 0x2b2e33], ['Silver', 0xb9bcbf], ['White', 0xf2f2f0], ['Arnett Red', 0xc62828], ['Wine', 0x6e1a2a],
   ['Orange', 0xe8661c], ['Cornfield Gold', 0xe0a526], ['Lime', 0x7cc322], ['Bluff Green', 0x2e7d32], ['Teal', 0x00897b], ['River Blue', 0x1565c0],
   ['Navy', 0x14254a], ['Purple', 0x5e35b1], ['Hot Pink', 0xe91e8c], ['Bronze', 0x8c6239]];
+export const SPOILERS = ['None', 'Lip spoiler', 'GT wing', 'Drag wing'];
+// cars with a boot lid or hatch a wing sits on (the GLB models; vehicles.js tuneOf adds a little grip)
+export const spoilerOk = (T) => ['Sedan', 'Sports car', 'Hatchback', 'Muscle car', 'Convertible', 'Taxi'].includes(T.name);
 export const NEONS = [['White', 0xffffff], ['Red', 0xff2a2a], ['Blue', 0x2a6bff], ['Electric blue', 0x00e5ff], ['Green', 0x2aff5a], ['Lime', 0xb6ff00], ['Yellow', 0xffd600], ['Orange', 0xff7a00], ['Purple', 0xb03aff], ['Pink', 0xff3ab8]];
 
 export const newMods = (v) => ({ engine: 0, brakes: 0, suspension: 0, turbo: 0, armor: 0, bp: 0, nitro: 0, paint: { c1: v.color, c2: null, f: 0 }, rims: { s: 0, c: null }, tint: 0, neon: null, horn: 0, plate: '' });
@@ -47,7 +50,9 @@ function slot(m, v) {
 // ---------- materials (cached, shared by every car with the same look) ----------
 const cache = new Map();
 const cached = (k, make) => { let m = cache.get(k); if (!m) cache.set(k, (m = make())); return m; };
-function finishMat(c, f) {
+function finishMat(c, f, p) {
+  if (p !== null && p !== undefined && f !== 2 && f !== 4) // pearlescent coat: a sheen of the pearl colour at grazing angles over the base paint
+    return cached(`p${c}:${f}:${p}`, () => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.3, metalness: f === 1 ? 0.55 : 0.3, clearcoat: 1, clearcoatRoughness: 0.06, sheen: 1, sheenColor: new THREE.Color(p), sheenRoughness: 0.35, envMapIntensity: 1.2 }));
   return cached(`p${c}:${f}`, () => {
     if (f === 3) return new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.28, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05, iridescence: 0.7, iridescenceIOR: 1.6, envMapIntensity: 1.2 });
     if (f === 4) return new THREE.MeshStandardMaterial({ color: new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.35), roughness: 0.05, metalness: 1, envMapIntensity: 2 });
@@ -139,13 +144,56 @@ function applyRims(v, P, m) {
   }
 }
 
+// ---------- spoilers: a few boxes on the boot lid, sized from the model's own rear deck ----------
+const deckOf = new Map(); // ti -> { y, z, w } in the model root's space (the top of the last 45 cm of painted body)
+function deck(v, root) {
+  if (deckOf.has(v.ti)) return deckOf.get(v.ti);
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), mtx = new THREE.Matrix4(), p = new THREE.Vector3(), pts = [];
+  let zMin = Infinity;
+  root.traverse((o) => {
+    if (!o.isMesh || o.userData.mn !== 'paint' || !o.geometry.attributes.position) return;
+    const P = o.geometry.attributes.position; mtx.multiplyMatrices(inv, o.matrixWorld);
+    for (let i = 0; i < P.count; i += 2) { p.fromBufferAttribute(P, i).applyMatrix4(mtx); pts.push(p.x, p.y, p.z); if (p.z < zMin) zMin = p.z; }
+  });
+  let y = -Infinity, w = 0;
+  for (let i = 0; i < pts.length; i += 3) if (pts[i + 2] < zMin + 0.45) { if (pts[i + 1] > y) y = pts[i + 1]; w = Math.max(w, Math.abs(pts[i])); }
+  const d = pts.length ? { y, z: zMin, w: w * 2 } : null;
+  deckOf.set(v.ti, d);
+  return d;
+}
+const spoilerGeos = new Map(), STRUT = new THREE.MeshStandardMaterial({ color: 0x121314, roughness: 0.5, metalness: 0.3 });
+function spoilerGeo(ti, s, D) {
+  const k = ti + ':' + s; if (spoilerGeos.has(k)) return spoilerGeos.get(k);
+  const wing = [], strut = [], W = D.w * 0.88, z0 = D.z + 0.22;
+  const B = (a, w, h, d, x, y, z, tilt = 0) => a.push(new THREE.BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z));
+  if (s === 1) B(wing, W * 0.92, 0.035, 0.2, 0, D.y + 0.025, z0 - 0.08, -0.25); // lip on the boot edge
+  else {
+    const hgt = s === 2 ? 0.22 : 0.4, ch = s === 2 ? 0.3 : 0.38;
+    B(wing, W, 0.035, ch, 0, D.y + hgt, z0, -0.12);
+    for (const x of [-1, 1]) { B(strut, 0.035, hgt, 0.1, x * W * 0.3, D.y + hgt / 2, z0); B(wing, 0.025, 0.12, ch + 0.06, x * W / 2, D.y + hgt, z0); }
+  }
+  const g = { wing: mergeGeometries(wing), strut: strut.length ? mergeGeometries(strut) : null };
+  spoilerGeos.set(k, g);
+  return g;
+}
+function applySpoiler(v, root, s, paint) {
+  const old = root.userData.spoiler; if (old) { root.remove(old); root.userData.spoiler = null; }
+  if (!s || !spoilerOk(v.T)) return;
+  const D = deck(v, root); if (!D || !Number.isFinite(D.y)) return;
+  const G = spoilerGeo(v.ti, s, D), g = new THREE.Group(), w = new THREE.Mesh(G.wing, paint); w.castShadow = true; g.add(w);
+  if (G.strut) g.add(new THREE.Mesh(G.strut, STRUT));
+  root.add(g); root.userData.spoiler = g;
+}
+
 // ---------- the one entry point ----------
 export function applyMods(v) {
   if (!v || !v.mods || !v.mesh) return;
   const m = modsOf(v), P = v.mesh.userData.parts; if (!P) return;
   if (m.nitro && !v.T.nitroMul) v.T = { ...v.T, nitroMul: 2 }; // vehicles.js reads T.nitroMul
+  else if (!m.nitro && v.T.nitroMul && TYPES[v.ti] && !TYPES[v.ti].nitroMul) v.T = TYPES[v.ti]; // (the stock tank back: the plain type again)
   const pt = m.paint || (m.paint = { c1: v.color, c2: null, f: 0 });
-  const p1 = finishMat(pt.c1, pt.f || 0), p2 = pt.c2 === null || pt.c2 === undefined ? null : finishMat(pt.c2, pt.f || 0);
+  const p1 = finishMat(pt.c1, pt.f || 0, pt.p), p2 = pt.c2 === null || pt.c2 === undefined ? null : finishMat(pt.c2, pt.f || 0, pt.p);
   v.mesh.userData.body.traverse((o) => {
     if (!o.isMesh) return;
     const s = slot(o, v);
@@ -162,6 +210,7 @@ export function applyMods(v) {
   // suspension: the shell sits lower over the wheels (3 cm a level)
   const root = P.model && v.mesh.userData.body.children[0];
   if (root) { if (root.userData.baseY === undefined) root.userData.baseY = root.position.y; root.position.y = root.userData.baseY - 0.03 * (m.suspension || 0); }
+  if (root) applySpoiler(v, root, m.spoiler | 0, p1);
   // neon: emissive strips under the sills plus one additive glow on the road (no real lights)
   if (v.mesh.userData.neon) { v.mesh.remove(v.mesh.userData.neon); v.mesh.userData.neon.traverse((o) => o.geometry && o.geometry.dispose()); v.mesh.userData.neon = null; }
   if (m.neon !== null && m.neon !== undefined && !v.exploded && !v.T.bike && !v.T.boat && !v.T.heli) {
