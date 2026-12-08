@@ -297,7 +297,7 @@ const CMDS = {
     if (!list.length) return print('Nobody online.', 'dim');
     const me = { x: C.me.x, z: C.me.z };
     list.forEach((x, i) => {
-      const q = posOf(x), where = x.uid === net.uid ? 'you' : !x.playing ? 'in the menu' : `${String(x.p.a || '').slice(0, 30)}${q ? `  ·  ${dist(q, me)} m` : ''}`;
+      const q = posOf(x), where = x.uid === net.uid ? 'you' : !x.playing ? 'in the menu' : `${String(x.p.a || '').slice(0, 30)}${q ? `  ·  ${Math.round(dist(q, me) * 3.28)} ft` : ''}`;
       print(`#${i + 1}  ${x.name}${x.raw !== x.name ? ' (typed: ' + x.raw + ')' : ''}${net.admins[x.uid] ? ' [ADMIN]' : ''}  ·  ${x.uid.slice(0, 8)}  ·  ${where}`);
     });
   } },

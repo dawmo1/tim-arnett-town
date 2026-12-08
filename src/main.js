@@ -1514,8 +1514,19 @@ function manageParked(dt, x, z, force) {
     let j = 0;
     const v = makeParked(id, c, () => spotHash(c.x + j * 7.31, c.z + j++ * 3.17));
     v.spotKey = c.key; usedSpots.add(c.key);
+    if (c.curb) kerbGap(v);
     scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); have++; made++;
   }
+}
+// A kerbside car sits with its side a hand's width off the kerb, whatever its width (the spots are baked 1.15 m in
+// from the road edge, which put wide cars' wheels on the kerb and grass). Same road data everywhere, so same spot.
+function kerbGap(v) {
+  const q = W.nearestEdge(v.x, v.z, 12); if (!q) return;
+  const d = Math.hypot(v.x - q.x, v.z - q.z); if (d < 0.5) return;
+  const want = q.e.width / 2 - ((v.T.wid || 1.9) / 2 + 0.35);
+  if (want < 0.5 || d <= want) return;
+  const k = want / d, x = q.x + (v.x - q.x) * k, z = q.z + (v.z - q.z) * k;
+  v.x = v.home.x = x; v.z = v.home.z = z; v.y = W.groundHeight(x, z); v.mesh.position.set(x, v.y, z);
 }
 function freeTraffic(v, noFlee, keepDriver) {
   if (v.mode !== 'traffic') return;

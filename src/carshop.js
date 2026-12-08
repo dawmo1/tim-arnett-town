@@ -62,7 +62,7 @@ const LIST = [
   [V.DIRTBIKE, 'farm', 4800, 'Light, loud and happiest where the pavement ends.'],
   [V.ATV, 'farm', 7500, 'Four-wheel fun for fields, ditches and the neighbour\'s yard.'],
   [V.TRACTOR, 'farm', 45000, 'Big green and ready for the back forty. Do not take it on I-74.'],
-  [V.COMBINE, 'farm', 210000, 'Twelve metres of corn-eating machine. Parking not included anywhere.'],
+  [V.COMBINE, 'farm', 210000, 'Forty feet of corn-eating machine. Parking not included anywhere.'],
   [V.JETSKI, 'sky', 9000, 'Hop the wakes behind the Channel Cat. Life jacket strongly advised.'],
   [V.PONTOON, 'sky', 32000, 'A floating living room for lazy Sundays on the Mississippi.'],
 ];

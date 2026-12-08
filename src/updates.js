@@ -6,6 +6,7 @@ export const UPDATES = [
     '26 new vehicles on the streets: a compact, a coupe, a station wagon, a luxury sedan, a supercar, a 1950s cruiser, a land yacht, an off-roader, a lifted pickup, a dually, a hearse, a motorhome, a semi truck, a parcel van and an ice cream truck.',
     'Police now also drive a black-and-white SUV and an unmarked-style interceptor, and the county sheriff patrols the countryside in a green-and-white SUV.',
     'Yellow school buses run on weekday mornings and afternoons, and the ice cream truck tours town on dry afternoons.',
+    'Cars parked along the street now sit in the parking lane, a little off the curb, instead of on the curb and the grass.',
     'Out in the country you\'ll meet tractors and combines crawling along the roads in the daytime, and semis on the interstates.',
     'New fun stuff: ATVs, dirt bikes and golf carts, and jet skis and pontoon boats out on the river.',
     'Off-roaders, ATVs, dirt bikes and farm machines keep their speed on grass and dirt where normal cars bog down.',
