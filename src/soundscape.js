@@ -3,18 +3,25 @@
 // police helicopters, freight trains (diesel, wheels on the rails, the horn at crossings), the crossing bells,
 // river barges, and car doors opening and shutting. main.js calls updateSoundscape() once a frame.
 import * as snd from './sound.js';
+import { spec } from './handling.js';
 
 const MAX_CARS = 5;
-// which engine sound a vehicle type uses (the same classes as your own engine in main.js)
+// which engine sound a vehicle type uses (yours too): the type's eng class (handling.js spec: T.eng, or worked out
+// from its flags) for anything on wheels; aircraft, boats and the tank by kind
 export function engineKind(T) {
-  return T.ebike ? null : T.bike ? (T.name === 'Scooter' ? 'scooter' : 'bike') : T.heli ? 'heli' : T.jet ? 'jet' : T.plane ? 'plane' : T.tank ? 'truck' : T.boat ? 'boat'
-    : T.muscle || T.monster ? 'muscle' : T.name === 'Sports car' || T.convertible ? 'sports' : T.truck || T.bus || T.cabbed ? 'truck' : 'car';
+  return T.ebike ? null : T.heli ? 'heli' : T.jet ? 'jet' : T.plane ? 'plane' : T.tank ? 'diesel' : T.boat ? (T.eng || 'outboard') : spec(T).eng;
 }
-// rpm from speed through five gears, like your own car
+// rpm of someone else's car: from its speed in the gear their computer says it's in (or the gear it would pick)
 function rpmOf(v) {
-  const s = Math.min(1, Math.abs(v.speed || 0) / (v.T.max || 30));
-  if (s < 0.02) return 0.05;
-  const g = Math.min(4, Math.floor(s * 5)); return 0.2 + 0.8 * (s * 5 - g);
+  const T = v.T, sp = Math.abs(v.speed || 0);
+  if (T.boat || T.tank) return Math.min(1, 0.15 + 0.85 * sp / (T.max || 30));
+  if (sp < 0.3) return 0.05;
+  const S = spec(T);
+  let g = v.netGear;
+  if (g === -1) return Math.min(1, sp / (S.vg[0] * 0.6));
+  if (!(g > 0)) { g = 1; while (g < S.gears && sp > S.vg[g - 1] * 0.92) g++; }
+  const hi = S.vg[Math.min(S.gears, g) - 1], lo = g > 1 ? S.vg[g - 2] * 0.55 : 0;
+  return Math.max(0.08, Math.min(1.02, (sp - lo) / Math.max(1, hi - lo)));
 }
 const near = [];
 const sirenMode = new WeakMap(); // vehicle -> 'wail' | 'yelp'
@@ -44,9 +51,14 @@ export function updateSoundscape(src) {
   near.sort((p, q) => p.dd - q.dd);
   for (let i = 0; i < Math.min(MAX_CARS, near.length); i++) {
     const { v } = near[i], kind = engineKind(v.T); if (!kind) continue;
-    const m = snd.engineMix(kind, rpmOf(v), v.braking ? 0.2 : 0.7), id = 'eng' + (v.id || i), V = vel(v);
-    snd.emit(id + 'a', m.a, { x: v.x, z: v.z, ...V, vol: m.ga * 0.75, rate: m.ra, max: 90 });
+    const acc = v.lastSp === undefined ? 0 : (Math.abs(v.speed || 0) - v.lastSp) * 60; v.lastSp = Math.abs(v.speed || 0);
+    const m = snd.engineMix(kind, rpmOf(v), v.braking || v.netBrake ? 0.15 : acc > 0.4 || v.netSlide ? 0.95 : 0.55), id = 'eng' + (v.id || i), V = vel(v);
+    if (m.a) snd.emit(id + 'a', m.a, { x: v.x, z: v.z, ...V, vol: m.ga * 0.75, rate: m.ra, max: 90 });
     if (m.b) snd.emit(id + 'b', m.b, { x: v.x, z: v.z, ...V, vol: m.gb * 0.75, rate: m.rb, cut: m.cut, max: 90 });
+    // tyres: a road roar at speed (all an electric car makes), and a squeal while it slides (their computer's slide bit)
+    const sp = Math.abs(v.speed || 0), wheels = !v.T.boat && !v.T.heli && !(v.T.plane && (v.y || 0) > 2);
+    if (wheels && sp > 6 && near[i].dd < 45 * 45) snd.emit(id + 'r', 'roll_road', { x: v.x, z: v.z, ...V, vol: (m.elec ? 0.5 : 0.28) * Math.min(1, sp / 25), rate: 0.75 + 0.4 * Math.min(1, sp / 30), max: 45 });
+    if (wheels && (v.netSlide || v.slip > 6) && sp > 4) snd.emit(id + 's', 'loop_squeal', { x: v.x, z: v.z, ...V, vol: 0.4, rate: 0.95 + Math.random() * 0.05, max: 110 });
   }
 
   // ---- sirens: chasing police units, ambulances and fire trucks on a call (the nearest three) ----

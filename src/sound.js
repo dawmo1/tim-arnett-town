@@ -30,7 +30,9 @@ const LOOPS = { amb_rain: 19.9959, amb_rainheavy: 12.0147, amb_rainroof: 16.0283
   amb_birds: 9.9978, amb_work: 9.9744, amb_under: 15.9865, amb_fire: 8.0294, eng_car_idle: 3.0201, eng_car_hi: 2.9784, eng_sport_idle: 2.9812, eng_sport_hi: 2.7853,
   eng_muscle_idle: 3.0182, eng_muscle_hi: 2.4037, eng_truck_idle: 3.0006, eng_truck_hi: 3.9934, eng_bike_idle: 3.0269, eng_bike_hi: 2.0006, eng_scooter: 1.99,
   eng_heli: 4.9778, eng_plane: 3.9722, eng_boat: 4.0144, eng_loco: 4.0176, train_roll: 8.0032, xing_bell: 3.7909, siren_wail: 10.094, siren_yelp: 3.0329,
-  siren_hilo: 2.8466, car_alarm: 6.0, loop_squeal: 4.0185, loop_scrape: 2.987, loop_freewheel: 2.9794 };
+  siren_hilo: 2.8466, car_alarm: 6.0, loop_squeal: 4.0185, loop_scrape: 2.987, loop_freewheel: 2.9794,
+  eng_v8_idle: 3.077, eng_v8_hi: 2.4537, eng_diesel: 3.0102, eng_outboard: 2.8768, eng_jet: 5.2321, eng_tractor_idle: 2.9894, eng_tractor_hi: 2.9724,
+  roll_gravel: 3.8384, roll_road: 5.0744 };
 const CORE_LOOPS = ['amb_rain', 'amb_rainheavy', 'amb_rainroof', 'amb_wind', 'amb_city', 'amb_river', 'amb_crowd', 'amb_birds', 'amb_under', 'siren_wail', 'siren_yelp', 'loop_squeal',
   'eng_car_idle', 'eng_car_hi'];
 // level trims in dB (measured: every one-shot brought to the same short-term loudness, every loop to the same RMS), so
@@ -38,10 +40,10 @@ const CORE_LOOPS = ['amb_rain', 'amb_rainheavy', 'amb_rainroof', 'amb_wind', 'am
 const TRIM = { amb_birds: 2, amb_city: 0, amb_crowd: 0, amb_fire: 8, amb_rain: 1, amb_rainheavy: -2, amb_rainroof: 2, amb_river: 0, amb_under: 6, amb_wind: 2, amb_work: 0, back: 3,
   backfire: -6, bat: -5, bike_bell: -4, bodyfall: 2, bolt: 4, boom: -1, bottles: 9, bubble: -1, bullet: -1, car_alarm: -2, car_lock: -4, card: 7, cash: -2, casing: 8, chatter: -2,
   chips: 5, chirp: -8, click: -2, clink: -4, coins: 3, confirm: -5, crank: -2, crash: -1, cricket: -4, dart: 4, door_close: 1, door_handle: 2, door_open: 4, dryfire: -3,
-  eng_bike_hi: 0, eng_bike_idle: 2, eng_boat: -1, eng_car_hi: 2, eng_car_idle: -1, eng_heli: -1, eng_loco: 2, eng_muscle_hi: 3, eng_muscle_idle: 3, eng_plane: 0, eng_scooter: -1,
+  eng_bike_hi: 0, eng_bike_idle: 2, eng_boat: -1, eng_diesel: 0, eng_jet: 0, eng_outboard: 0, eng_tractor_hi: 0, eng_tractor_idle: 0, eng_v8_hi: 1, eng_v8_idle: 1, eng_car_hi: 2, eng_car_idle: -1, eng_heli: -1, eng_loco: 2, eng_muscle_hi: 3, eng_muscle_idle: 3, eng_plane: 0, eng_scooter: -1,
   eng_sport_hi: 3, eng_sport_idle: 4, eng_truck_hi: -1, eng_truck_idle: -1, error: 7, glass: 0, gulp: -5, gun_pistol: 2, gun_rifle: 2, gun_shotgun: 0, gun_smg: 4, gun_sniper: 2,
   gunfar_pistol: 0, gunfar_rifle: 2, gunfar_shotgun: 0, gunfar_smg: 1, gunfar_sniper: 1, horn_car: -5, horn_truck: -9, icecream: -5, loop_freewheel: 4, loop_scrape: 0,
-  loop_squeal: -2, metal: -2, mission_pass: 2, notify: -4, pool_clack: 2, pool_hit: 4, pool_pot: 1, pump: 5, punch: -2, punchheavy: -1, radio_tune: 4, reload_pistol: 1,
+  loop_squeal: -2, metal: -2, mission_pass: 2, notify: -4, pool_clack: 2, pool_hit: 4, pool_pot: 1, pump: 5, punch: -2, punchheavy: -1, radio_tune: 4, reload_pistol: 1, roll_gravel: 0, roll_road: 2,
   reload_rifle: -3, ric: 1, ringtone: 1, roulette_ball: 12, roulette_spin: 3, ship_horn: -2, siren_hilo: -2, siren_wail: -2, siren_yelp: -2, slot_payout: 0, slot_spin: 0,
   splash: 3, start: -4, step: 1, step_gravel: 4, step_metal: 1, step_puddle: 10, step_wood: 7, stepsoft: 5, swim: 4, thunder: 0, train_horn: -8, train_roll: 1, wasted_hit: -2,
   whiz: -1, whoosh: -3, xing_bell: -2 };
@@ -349,9 +351,12 @@ export function soundBodyFall(x, z) { sample('bodyfall', 0.45, x !== undefined ?
 
 // ---------- cars ----------
 // the horn: a real one (a truck's air horn for trucks and buses)
-export function soundHorn(dist = 0, x, z, big = false) {
+// each car's own horn pitch, from its id (0.82 .. 1.2)
+export function hornPitch(v) { const id = String((v && v.id) || ''); let h = 7; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return 0.82 + (h % 39) / 100; }
+// pitch: each car's own horn (0.8 .. 1.25; vehicles get one from their id), so a jam isn't one horn copied
+export function soundHorn(dist = 0, x, z, big = false, pitch = 1) {
   const o = x !== undefined ? { x, z, max: 220 } : {};
-  if (sample(big ? 'horn_truck' : 'horn_car', x !== undefined ? 0.5 : 0.5 * Math.pow(fall(dist * 0.8), 1.5), { ...o, dur: big ? 0.9 : 0.45, rate: 1 })) return;
+  if (sample(big ? 'horn_truck' : 'horn_car', x !== undefined ? 0.5 : 0.5 * Math.pow(fall(dist * 0.8), 1.5), { ...o, dur: big ? 0.9 : 0.45, rate: pitch, exact: true })) return;
   const v = 0.18 * fall(dist * 1.5); tone('square', 392, 0.35, v); tone('square', 494, 0.35, v * 0.8);
 }
 // a car door: open (the handle and the door swinging) or shut
@@ -474,13 +479,21 @@ const ENG = {
   scooter: { one: 'eng_scooter', r0: 0.55, r1: 1.6, vol: 0.4 },
   heli: { one: 'eng_heli', r0: 0.85, r1: 1.12, vol: 0.7 },
   plane: { one: 'eng_plane', r0: 0.7, r1: 1.25, vol: 0.6 },
-  jet: { one: 'amb_wind', r0: 0.55, r1: 1.9, vol: 1.1 }, // the Arsenal's fighter: a turbine roar (wind noise pitched up with the throttle)
+  jet: { one: 'eng_jet', r0: 0.6, r1: 1.45, vol: 0.95 }, // the Arsenal's fighter: a recorded turbine, pitched up with the throttle
   boat: { one: 'eng_boat', r0: 0.75, r1: 1.7, vol: 0.55 },
+  // (2026-12-08) more classes; a type picks one with its `eng` field (see handling.js), unknown names play 'car'
+  v8: { idle: 'eng_v8_idle', hi: 'eng_v8_hi', fi: 30, fh: 58, lo: 28, top: 112, vol: 0.6 },          // police cruisers, limos, pickups
+  diesel: { idle: 'eng_diesel', hi: 'eng_truck_hi', fi: 36, fh: 40, lo: 34, top: 78, vol: 0.6 },     // trucks, garbage / fire / tow, the tank
+  bus: { idle: 'eng_diesel', hi: 'eng_truck_hi', fi: 36, fh: 40, lo: 30, top: 66, vol: 0.55 },
+  tractor: { idle: 'eng_tractor_idle', hi: 'eng_tractor_hi', fi: 28, fh: 54, lo: 26, top: 62, vol: 0.6 },
+  outboard: { idle: 'eng_boat', hi: 'eng_outboard', fi: 30, fh: 49, lo: 30, top: 62, vol: 0.6 },    // the speedboat: rattly at idle, a howl on the plane
+  electric: { elec: true },                                                                         // no loops: a motor whine (synth) under the road noise
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // gains and rates of the two loops for an rpm (0..1) and load (0..1)
 function engineMix(kind, rpm, load) {
   const P = ENG[kind] || ENG.car;
+  if (P.elec) return { a: null, ra: 1, ga: 0, b: null, elec: true };
   if (P.one) return { a: P.one, ra: P.r0 + (P.r1 - P.r0) * rpm, ga: P.vol * (0.55 + 0.45 * load), b: null };
   const hz = P.lo + (P.top - P.lo) * rpm, x = clamp((hz - P.lo * 1.3) / (P.lo * 1.3), 0, 1);
   return { a: P.idle, ra: clamp(hz / P.fi, 0.6, 2.4), ga: P.vol * Math.cos(x * Math.PI / 2), b: P.hi, rb: clamp(hz / P.fh, 0.45, 2.4), gb: P.vol * Math.sin(x * Math.PI / 2) * (0.5 + 0.5 * load), cut: 2200 + 14000 * Math.max(load, 0.15) };
@@ -490,31 +503,38 @@ const ENGINE_SYN = { // the old synth engine: [base Hz at idle, Hz at redline, w
   car: [42, 160, 'sawtooth', 900, 0, 0.11], sports: [60, 260, 'sawtooth', 1800, 0.05, 0.12], muscle: [34, 150, 'sawtooth', 700, 0.5, 0.15],
   truck: [26, 90, 'sawtooth', 500, 0.15, 0.14], bike: [70, 330, 'square', 1500, 0.2, 0.09], scooter: [110, 420, 'square', 2200, 0, 0.06],
   heli: [9, 18, 'sawtooth', 300, 0.9, 0.2], boat: [55, 210, 'square', 1200, 0.1, 0.08], plane: [28, 80, 'sawtooth', 650, 0.4, 0.15],
-  jet: [90, 320, 'sawtooth', 2600, 0, 0.1],
+  jet: [90, 320, 'sawtooth', 2600, 0, 0.1], v8: [34, 140, 'sawtooth', 800, 0.4, 0.14], diesel: [26, 80, 'sawtooth', 480, 0.2, 0.14],
+  bus: [24, 70, 'sawtooth', 450, 0.15, 0.13], tractor: [22, 60, 'sawtooth', 420, 0.5, 0.15], outboard: [55, 230, 'square', 1300, 0.1, 0.08],
+  electric: [160, 1500, 'sine', 3200, 0, 0.035],
 };
 let eng = null, engOffAt = 0, lastRpm = 0, shiftT = 0, roof = false;
-const ROOFED = new Set(['car', 'sports', 'muscle', 'truck', 'heli', 'plane', 'jet']);
+const ROOFED = new Set(['car', 'sports', 'muscle', 'truck', 'heli', 'plane', 'jet', 'v8', 'diesel', 'bus', 'electric']);
 function stopSyn(e) { if (!e || !e.syn) return; e.syn.g.gain.setTargetAtTime(0, ac.currentTime, 0.05); e.syn.lg.gain.setTargetAtTime(0, ac.currentTime, 0.05); const s = e.syn; setTimeout(() => { try { s.o1.stop(); s.o2.stop(); s.lfo.stop(); } catch { /* stopped */ } }, 400); e.syn = null; }
 function stopEng(e) { if (!e) return; stopSyn(e); for (const v of [e.va, e.vb]) if (v) { v.g.gain.setTargetAtTime(0, ac.currentTime, 0.12); try { v.s.stop(ac.currentTime + 0.8); } catch { /* stopped */ } } }
-export function setEngine(kind, rpm = 0, load = 0) {
+// opts (handling.js gearbox): shift = a gear change under way (the on-load loop dips), spin = wheelspin 0..1 (revs flare)
+export function setEngine(kind, rpm = 0, load = 0, opts = null) {
   if (!ac) return;
   if (!kind) {
     roof = false;
     if (eng) { stopEng(eng); eng = null; engOffAt = performance.now(); }
     if (loops) { setScreech(0); setScrape(0); setTurbo(0, false); }
+    setRoll(0, 0);
     return;
   }
   roof = ROOFED.has(kind);
   const now = performance.now();
   if (!eng || eng.kind !== kind) {
-    const fresh = !eng && now - engOffAt > 4000 && now - lastCatch > 3000 && rpm < 0.4 && !['heli', 'plane', 'jet', 'boat'].includes(kind);
+    const fresh = !eng && now - engOffAt > 4000 && now - lastCatch > 3000 && rpm < 0.4 && !['heli', 'plane', 'jet', 'boat', 'outboard', 'electric'].includes(kind);
     if (eng) stopEng(eng);
     eng = { kind, va: null, vb: null, syn: null, startAt: fresh ? now + 900 : now };
     if (fresh) sample('start', 0.45); // turning the key (a car that's already running just carries on)
   }
+  if (opts && opts.spin > 0.2) rpm = Math.min(1.02, rpm + 0.12 * opts.spin); // wheelspin: the revs flare
   const m = engineMix(kind, rpm, load), t = ac.currentTime, on = now >= eng.startAt ? 1 : 0;
+  if (m.elec) { synthEngine(kind, rpm, load); return; }
   // gear change: the revs fall away on the throttle; a brief dip in the on-load loop sells the shift
-  if (rpm < lastRpm - 0.22 && load > 0.5) shiftT = 0.12;
+  if (opts) { if (opts.shift && load > 0.5) shiftT = Math.max(shiftT, 0.08); }
+  else if (rpm < lastRpm - 0.22 && load > 0.5) shiftT = 0.12;
   lastRpm = rpm; shiftT = Math.max(0, shiftT - 1 / 60);
   if (!eng.va) eng.va = loopVoice(m.a);
   if (m.b && !eng.vb) eng.vb = loopVoice(m.b);
@@ -542,6 +562,32 @@ function synthEngine(kind, rpm, load) {
   e.f.frequency.setTargetAtTime(P[3] * (0.6 + 0.8 * load + rpm * 0.6), t, 0.05);
   e.lfo.frequency.setTargetAtTime(hz / 4, t, 0.05); e.lg.gain.setTargetAtTime(P[4] * P[5] * 0.6, t, 0.05);
   e.g.gain.setTargetAtTime(P[5] * (0.55 + 0.45 * load) * (0.7 + 0.3 * rpm), t, 0.05);
+}
+
+// an upshift: a clunk through the floor, and on the loud ones a blip and the odd pop
+export function soundShift(kind) {
+  if (!ac) return;
+  band(0, 0.05, 240, 1.4, 0.06);
+  if ((kind === 'sports' || kind === 'bike' || kind === 'muscle' || kind === 'v8') && Math.random() < 0.45) sample('backfire', 0.14, { rate: 1.3 + Math.random() * 0.3, dur: 0.2 });
+}
+// tyres on the road for the car you're in: a road roar that grows with speed, gravel crunch on dirt and sand
+// (surf: 1 road, 2 dirt, 3 sand, 0 = not rolling), muffled inside a closed car
+let roll = null;
+export function setRoll(sp, surf, inside = false) {
+  if (!ac) return;
+  if (!roll) { if (!sp) return; roll = { r: null, g: null }; }
+  const t = ac.currentTime, k = Math.min(1, sp / 30), rough = surf >= 2 ? Math.min(1, sp / 12) : 0;
+  if (!roll.r && sp > 0) roll.r = loopVoice('roll_road');
+  if (!roll.g && rough > 0) roll.g = loopVoice('roll_gravel');
+  if (roll.r) { setV(roll.r, (surf === 1 ? 0.34 : 0.1) * Math.pow(k, 1.2), 0.15); roll.r.s.playbackRate.setTargetAtTime(0.75 + 0.45 * k, t, 0.2); roll.r.f.frequency.setTargetAtTime(inside ? 1800 + 2000 * k : 9000, t, 0.2); }
+  if (roll.g) { setV(roll.g, 0.5 * rough, 0.12); roll.g.s.playbackRate.setTargetAtTime(0.8 + 0.4 * Math.min(1, sp / 20), t, 0.2); }
+}
+// the suspension bottoming out on a landing or a big kerb (power ~ m/s of drop)
+export function soundThud(power, x, z) {
+  if (!ac) return;
+  const v = Math.min(1, power / 12), o = x !== undefined ? { x, z, max: 60 } : {};
+  band(0, 0.14, 85, 0.9, 0.35 * v, 'lowpass'); band(0.01, 0.08, 520, 1.2, 0.12 * v);
+  if (power > 6) sample('metal', 0.18 * v, { ...o, rate: 0.55 + Math.random() * 0.15, dur: 0.3, cut: 2200 });
 }
 
 // ---------- police sirens ----------

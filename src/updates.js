@@ -2,6 +2,22 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Vehicles overhaul', items: [
+    'Every car drives on real tyres now: weight shifts forward when you brake and back when you accelerate, the tyres grip up to a limit and then slide, and front-wheel, rear-wheel and four-wheel drive cars all feel different.',
+    'Cars have automatic gearboxes. You hear and feel each gear change, a sports car pulls hard all the way up, and a bus takes its time.',
+    'Each kind of vehicle has its own acceleration, top speed and braking distance, much closer to the real thing.',
+    'Handbrake drifts: hold Space into a corner to kick the back out, then let go and steer into the slide to hold it or catch it.',
+    'Burnouts and launches: hold the gas and brake together, then let go of the brake. Rear-wheel-drive cars can light up the tyres pulling away.',
+    'Grass, dirt and sand have less grip than tarmac, and the rain makes the roads slippery.',
+    'Motorbikes lean through turns, pull wheelies (hold Shift with the gas, but go too far and you go over the back) and lift the back wheel under hard braking.',
+    'Boats climb onto the plane, lean into turns, ride the waves and throw up spray and a wake behind them.',
+    'The helicopter and planes fly more smoothly, and parked planes no longer crash while taxiing on slower computers.',
+    'New engine sounds: V8 police cruisers and pickups, diesel trucks and buses, tractors, an outboard speedboat and a real jet turbine. Every engine revs with its gears.',
+    'You can hear the tyres on the road, gravel crunching under you on dirt roads, the suspension thumping on hard landings and the tyres squealing on other cars that slide past.',
+    'Every car has its own horn.',
+    'Skid marks stay on the road and fade slowly, and there is tyre smoke, dust off dirt roads, exhaust puffs and flames from loud exhausts.',
+    'The chase camera swings out when you drift, rides smoothly over bumps and shakes a little at top speed. Press V to switch between close, far and hood views.',
+  ] },
   { date: '2026-12-08', title: 'Property, businesses and the new phone internet', items: [
     'The phone\'s Internet is now a full-screen web browser, like GTA V: a home page of websites sorted into sections, an address bar, back and home buttons, and pages you scroll and click. The game keeps going while you browse.',
     'The Quad City Tattler, Is The Bridge Open?, Uncle Dale\'s Truth Zone and Arnett 2028 are real websites now, with front pages, articles, a bridge webcam and a donation page.',

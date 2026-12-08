@@ -8,6 +8,7 @@ import { buildCarMesh, dent, crumple, unDent, GLASS } from './carmodel.js';
 import { stepPlane, planeMesh, solidTop } from './planes.js';
 import { buildEbikeMesh } from './ebikemodel.js';
 import { jetMesh, tankMesh } from './military.js';
+import { driveStep, spec as hspec } from './handling.js';
 
 // len / wid / hgt match the Blender models (assets/src/cars.py), which use real-world sizes for each class
 export const TYPES = [
@@ -294,7 +295,8 @@ export function makeVehicle(id, ti, color, home) {
 const LATE = Object.fromEntries(('vy pitch roll air frV fpV spV syV srV slip ag patrol braking signal gp gr grRate fr fp sy sr sp steerVis steerIn ' +
   'prevH touchedAt netRec remote wH wY crew sirenOn doorOpen doorAng doorCloseAt fire keep stolenOnce npcDriver jackHold mods flat ' +
   'brokenHead brokenTail netBrake netRev netPedal headFor modKey spotKey lastGh lastDy lastAir landed dock unlocked needsHotwire hotwireT ' +
-  'handsUp ko alarmUntil rough upset thr boosting pending npcOutT crankA lastStep personal modSpent').split(' ').map((k) => [k, undefined]));
+  'handsUp ko alarmUntil rough upset thr boosting pending npcOutT crankA lastStep personal modSpent ' +
+  'gearN rpm shiftT shifted steerSm ax ay spin drift wh whV hbT latF latR surf looped burnout spool nitro brk netGear netSlide netWh lastSp thrHeli planing prevSurf slam slamHeard pinS').split(' ').map((k) => [k, undefined]));
 
 // ---------- damage you can see ----------
 const crackTex = (() => {
@@ -536,16 +538,20 @@ function hitWalls(v) {
 }
 
 // Boats: drift a lot, bob on the waves, land is a wall.
+// Boats (2026-12-08): the hull ploughs and the bow rises through the "hump" (about 5-11 m/s), then it climbs onto the
+// plane, sits flatter and higher, slides wider in turns and leans into them; it rides the river's chop (the waves are
+// a function of place and time, so every screen sees the same ones) and hops off a crest at speed.
 function stepBoat(v, inp, dt) {
   const T = v.T, fx = Math.sin(v.h), fz = Math.cos(v.h), rx = -Math.cos(v.h), rz = Math.sin(v.h);
   let vf = v.vx * fx + v.vz * fz, vr = v.vx * rx + v.vz * rz;
-  const alive = v.hp > 0;
-  if (alive && inp.throttle) vf += T.acc * dt * (inp.nitro && v.nitro > 0 ? 1.7 : 1);
-  if (alive && inp.brake) vf = Math.max(-8, vf - T.acc * 0.8 * dt);
-  vf -= vf * 0.35 * dt; vr *= Math.exp(-1.6 * dt);
+  const alive = v.hp > 0, sp = Math.abs(vf);
+  const hump = Math.exp(-(((sp - 8) / 3.2) ** 2)), plane = clamp((sp - 9) / 7, 0, 1);
+  if (alive && inp.throttle) vf += T.acc * dt * (inp.nitro && v.nitro > 0 ? 1.7 : 1) * (1 - 0.35 * hump);
+  if (alive && inp.brake) vf = Math.max(-8, vf - T.acc * (vf > 0 ? 1.1 : 0.8) * dt);
+  vf -= vf * (0.3 + 0.3 * hump - 0.08 * plane) * dt; vr *= Math.exp(-(1.1 + 1.4 * (1 - plane)) * dt); // on the plane it carves wider
   if (vf > T.max) vf = T.max;
-  const yaw = alive ? (inp.steer || 0) * T.turn * clamp(vf / 6, -1, 1) : 0;
-  v.w = (v.w || 0) + (yaw - (v.w || 0)) * Math.min(1, 4 * dt); v.h += v.w * dt;
+  const yaw = alive ? (inp.steer || 0) * T.turn * clamp(vf / 6, -1, 1) * (1 - 0.2 * plane) : 0;
+  v.w = (v.w || 0) + (yaw - (v.w || 0)) * Math.min(1, 3.5 * dt); v.h += v.w * dt;
   const nfx = Math.sin(v.h), nfz = Math.cos(v.h), nrx = -Math.cos(v.h), nrz = Math.sin(v.h);
   v.vx = nfx * vf + nrx * vr; v.vz = nfz * vf + nrz * vr;
   const ox = v.x, oz = v.z;
@@ -554,9 +560,23 @@ function stepBoat(v, inp, dt) {
   let impact = 0;
   const bowX = v.x + nfx * T.len / 2, bowZ = v.z + nfz * T.len / 2;
   if (W.isLand(bowX, bowZ, v.y) || W.isLand(v.x, v.z, v.y) || W.offMap(bowX, bowZ)) { impact = Math.abs(vf); v.hit = { imp: impact, cp: [bowX, bowZ], nx: -nfx, nz: -nfz, wall: true }; v.x = ox; v.z = oz; v.vx *= -0.25; v.vz *= -0.25; }
-  v.speed = vf; v.slip = Math.abs(vr); v.sinkT = 0; v.air = 0;
-  v.y = -0.35 + Math.sin(performance.now() / 420 + v.x * 0.3) * 0.07 + Math.min(0.25, Math.abs(vf) * 0.008);
-  v.pitch = -Math.min(0.16, Math.max(0, vf) * 0.006);
+  v.speed = vf; v.slip = Math.abs(vr); v.sinkT = 0;
+  // the water: two crossing swells plus a chop; the hull rides higher once planing
+  const t = performance.now() / 1000, wave = (x, z) => Math.sin(t * 1.5 + x * 0.21 + z * 0.07) * 0.08 + Math.sin(t * 2.3 - z * 0.33 + x * 0.12) * 0.05;
+  const surf = -0.35 + wave(v.x, v.z) + 0.18 * plane + 0.06 * hump;
+  const bowW = wave(bowX, bowZ), sternW = wave(v.x - nfx * T.len / 2, v.z - nfz * T.len / 2);
+  v.vy = v.vy || 0;
+  if (v.y > surf + 0.02) { v.vy -= 14 * dt; v.y += v.vy * dt; v.air = 1; if (v.y <= surf) { v.landed = -v.vy; v.slam = Math.min(1, -v.vy / 4); v.y = surf; v.vy = 0; v.air = 0; } }
+  else {
+    const rise = (surf - (v.prevSurf ?? surf)) / Math.max(dt, 1e-3); // riding up the face of a swell fast: off the top
+    if (sp > 18 && rise > 0.7 && Math.random() < 0.5) { v.vy = rise * 0.9; v.y = surf + 0.03; v.air = 1; } else { v.y = surf; v.vy = 0; v.air = 0; }
+  }
+  v.prevSurf = surf;
+  // bow up through the hump (more on the throttle), flatter on the plane; nose follows the swell; lean into turns
+  const pt = -(0.03 + 0.13 * hump * (inp.throttle ? 1 : 0.4) + 0.035 * plane) - (bowW - sternW) * 0.6 + (v.air ? -0.05 : 0);
+  v.pitch = (v.pitch || 0) + (pt - (v.pitch || 0)) * Math.min(1, 4 * dt);
+  v.tilt = (v.tilt || 0) + (clamp(-v.w * Math.max(0, vf) * 0.022, -0.3, 0.3) + wave(v.x + 3, v.z) * 0.4 - (v.tilt || 0)) * Math.min(1, 3 * dt);
+  v.planing = plane;
   return impact;
 }
 
@@ -571,14 +591,19 @@ function stepHeli(v, inp, dt) {
   v.alt = v.y - ground;
   v.vy = v.vy || 0;
   const flying = v.y > ground + 0.4;
+  // the collective eases in and out (thrHeli -1..1) instead of switching
+  v.thrHeli = (v.thrHeli || 0) + (((alive && inp.up) ? 1 : (alive && inp.down) ? -1 : 0) - (v.thrHeli || 0)) * Math.min(1, 3.5 * dt);
   if (alive) {
-    if (inp.up) v.vy += 11 * dt; else if (inp.down) v.vy -= 11 * dt; else v.vy *= Math.exp(-2.5 * dt);
+    if (Math.abs(v.thrHeli) > 0.05) v.vy += v.thrHeli * 11 * dt; else v.vy *= Math.exp(-2.5 * dt);
     if (hurt && flying) v.vy -= 2.5 * dt; // losing lift
     v.vy = clamp(v.vy, -10, 9);
   } else if (v.y > ground) v.vy = Math.max(-24, v.vy - (v.hp <= 0 ? 12 : 9) * dt); // going down
   const fx = Math.sin(v.h), fz = Math.cos(v.h), rx = -Math.cos(v.h), rz = Math.sin(v.h);
   let vf = v.vx * fx + v.vz * fz, vr = v.vx * rx + v.vz * rz;
-  if (flying && alive) vf += ((inp.throttle ? 1 : 0) - (inp.brake ? 1 : 0)) * T.acc * dt;
+  // W / S tilt the nose (smoothly, ~0.3 s); the tilt is what pushes it along, so it builds speed and eases off
+  const pt = alive ? -((inp.throttle ? 1 : 0) - (inp.brake ? 1 : 0)) * 0.2 : flying ? 0.2 : v.pitch || 0;
+  v.pitch = (v.pitch || 0) + (pt - (v.pitch || 0)) * Math.min(1, (alive ? 3.2 : 1.5) * dt);
+  if (flying && alive) vf += (-v.pitch / 0.2) * T.acc * dt;
   vf -= vf * (flying ? 0.35 : 4) * dt; vr *= Math.exp(-1.4 * dt);
   vf = clamp(vf, -14, T.max);
   const yaw = !flying ? 0 : down ? (v.spin || (v.spin = Math.random() < 0.5 ? -5 : 5)) : (inp.steer || 0) * T.turn + (hurt ? Math.sin(performance.now() / 380) * 1.1 : 0);
@@ -590,8 +615,7 @@ function stepHeli(v, inp, dt) {
   if (v.y < ground) { v.landed = -v.vy; v.y = ground; v.vy = Math.max(0, v.vy); }
   v.y = Math.min(v.y, ground + 160);
   v.speed = vf; v.slip = 0; v.sinkT = 0; v.air = flying ? 1 : 0;
-  v.pitch = alive ? -((inp.throttle ? 1 : 0) - (inp.brake ? 1 : 0)) * 0.18 : flying ? 0.2 : v.pitch || 0;
-  v.tilt = clamp(-v.w * 0.25, -0.45, 0.45);
+  v.tilt = (v.tilt || 0) + (clamp(-v.w * 0.25 - vr * 0.02, -0.45, 0.45) - (v.tilt || 0)) * Math.min(1, 4 * dt); // banks into the turn
   v.hit = null;
   // into the side of a landmark: back out, and the speed it hit at is the impact (main.js heliCrash / damage)
   let side = 0;
@@ -687,84 +711,75 @@ function kick(v, nx, nz, imp, share) {
   v.srV = (v.srV || 0) + right * imp * 0.03; v.spV = (v.spV || 0) - fwd * imp * 0.02;
 }
 
-// Arcade car physics. inp: {throttle, brake, steer, handbrake, nitro}. Returns impact speed against walls.
-// World velocity is kept while the nose turns, so the tyres have to bend it round: grip is a sideways force
-// limit, and past it the car slides (handbrake, power on in a muscle car, ice).
+// Cars and bikes. inp: {throttle, brake, steer, handbrake, nitro (bikes: lean back), assist}. Returns impact speed
+// against walls. On the ground handling.js drives it (tyres, weight transfer, gears; see the type fields listed
+// there); in the air, or on its side / roof, it just flies or grinds along.
 export function stepVehicle(v, inp, dt) {
   v.steerIn = inp.steer || 0;
   const T = v.T;
   if (T.boat) return stepBoat(v, inp, dt);
   if (T.heli) return stepHeli(v, inp, dt);
-  if (T.plane) return stepPlane(v, inp, dt, hitWalls);
+  if (T.plane) { // fixed 1/60 s steps: at a low frame rate one long step off a bump read as a nose-in crash (the old take-off crash)
+    const n = Math.min(8, Math.max(1, Math.ceil(dt * 60 - 0.01)));
+    let imp = 0, landed = 0, hit = null;
+    for (let i = 0; i < n; i++) { imp = Math.max(imp, stepPlane(v, inp, dt / n, hitWalls) || 0); landed = Math.max(landed, v.landed || 0); hit = v.hit || hit; }
+    v.landed = landed; v.hit = hit; return imp;
+  }
   if (T.tank) return stepTank(v, inp, dt);
   // nitro: a few seconds of extra push, refills slowly
   if (v.nitro === undefined) v.nitro = 1;
   const boosting = inp.nitro && v.nitro > 0 && inp.throttle > 0 && !T.bike;
   v.boosting = boosting;
   v.nitro = boosting ? Math.max(0, v.nitro - dt / (3.5 * (T.nitroMul || 1))) : Math.min(1, v.nitro + dt / 14);
-  const tn = tuneOf(v), F = feel(T);
+  const tn = tuneOf(v), F = feel(T), S = hspec(T);
   const fx = Math.sin(v.h), fz = Math.cos(v.h), rx = -Math.cos(v.h), rz = Math.sin(v.h);
   let vf = v.vx * fx + v.vz * fz, vr = v.vx * rx + v.vz * rz;
-  const vf0 = vf;
+  const vf0 = vf, ox = v.x, oz = v.z;
   const alive = v.hp > 0 && v.sinkT === 0;
   const upset = !T.bike && (Math.abs(v.fr || 0) > 0.55 || Math.abs(v.fp || 0) > 0.6); // on its side or roof: no traction
   const grounded = !(v.air > 0) && !upset;
   const thr = alive ? inp.throttle || 0 : 0, brk = alive ? inp.brake || 0 : 0;
-  // burnout: throttle and brake together at a standstill spin the rear wheels on the spot
+  // burnout: throttle and brake together at a standstill spin the driven wheels on the spot
   v.burnout = grounded && thr > 0 && brk > 0 && Math.abs(vf) < 3;
   v.spool = tn.turbo ? clamp((v.spool || 0) + (thr && grounded ? dt * 1.4 : -dt * 3), 0, 1) : 0;
-  if (v.burnout) vf *= Math.exp(-6 * dt);
-  else if (grounded) {
-    if (thr > 0) vf += T.acc * tn.acc * (1 + 0.15 * v.spool) * thr * dt * (vf < 0 ? 2.5 : 1) * (boosting ? 1.6 : 1);
-    if (brk > 0) { if (vf > 0.5) vf -= T.acc * 2.4 * (T.brakeMul || 1) * tn.brake * dt; else if (!thr) vf = Math.max(-T.max * 0.35, vf - T.acc * 0.7 * dt); }
-  }
   // flat tyres: spikes burst all four (v.flat alone); shot ones are v.flats bits FL 1, FR 2, RL 4, RR 8 (carjack.js)
   const nFlat = v.flats ? ((v.flats & 1) + ((v.flats >> 1) & 1) + ((v.flats >> 2) & 1) + ((v.flats >> 3) & 1)) : v.flat ? 4 : 0;
-  if (nFlat) { vf = Math.min(vf, T.max * (1 - 0.14 * nFlat)); vr *= 1 + dt * 0.2 * nFlat; }
-  // grass, dirt and sand: extra drag and a much lower top speed than pavement
+  // grass, dirt and sand: looser, bumpier and slower than pavement (less so for things built for it: S.offroad)
   const cls = grounded ? W.classAt(v.x, v.z) : -1;
   v.rough = cls === W.C.lawn || cls === W.C.park || cls === W.C.wood || cls === W.C.cemetery || cls === W.C.sand || cls === W.C.pitch;
-  const slipA = Math.atan2(vr, Math.abs(vf) + 0.5); // + = sliding to the car's right
+  v.surf = !grounded ? 0 : v.rough ? (cls === W.C.sand ? 3 : 2) : 1; // 1 road, 2 grass / dirt, 3 sand (sounds, dust)
   if (grounded) {
-    vf -= vf * ((thr || brk) ? 0.12 : 0.7) * dt;
-    if (inp.handbrake) vf -= vf * 1.4 * dt;
-    if (v.rough) vf -= vf * 0.9 * dt;
-    // sideways tyre force (m/s²); it fades a little once the tyres are past the limit, so grip lets go gradually
-    let cap = T.grip * sky.grip * tn.grip * F.grip * 5.5 * (1 - 0.3 * smooth(0.1, 0.45, Math.abs(slipA)));
-    if (inp.handbrake) cap *= 0.15; // rear wheels locked
-    else if (thr && Math.abs(slipA) > 0.12) cap *= F.loose; // power keeps a slide going
-    if (v.rough) cap *= 0.8;
-    const cut = Math.min(Math.abs(vr), cap * dt);
-    vr -= Math.sign(vr) * cut;
-    vf -= Math.sign(vf) * cut * 0.12; // scrubbing sideways costs speed
-  } else if (upset && !(v.air > 0)) { vf *= Math.exp(-1.6 * dt); vr *= Math.exp(-1.6 * dt); } // grinding along on a side or the roof
-  // (an e-bike's assist cuts out at T.max, but it still freewheels faster down a hill)
-  const cap = T.max * tn.max * (boosting ? 1.25 : 1) * (v.rough ? 0.5 : 1) * (T.ebike && !thr ? 1.6 : 1);
-  if (vf > cap) vf = cap + (vf - cap) * Math.exp(-6 * dt);
-  const sp = Math.abs(vf);
-  let yaw = 0;
-  if (alive && v.burnout) yaw = (inp.steer || 0) * 1.6; // pivot on the front wheels
-  else if (alive && grounded) {
-    // steering gets calmer with speed; countersteer assist pulls the nose back toward where the car is going
-    yaw = (inp.steer || 0) * T.turn * clamp(vf / 5, -1, 1) * (1 - 0.45 * Math.min(1, sp / T.max)) * (inp.handbrake ? 1.6 : 1);
-    if (vf > 3) yaw -= slipA * (inp.handbrake ? 0.3 : 1.8);
+    const ai = v.mode === 'cop' || v.mode === 'service' || v.npcDriver || v.mode === 'traffic';
+    const cap = T.max * tn.max * (boosting ? 1.25 : 1) * (v.rough ? 0.55 + 0.4 * S.offroad : 1) * (T.ebike && !thr ? 1.6 : 1) * (1 - 0.14 * nFlat);
+    driveStep(v, inp, dt, {
+      mu: sky.grip * (v.rough ? 0.72 + 0.25 * S.offroad : 1) * (1 - 0.1 * nFlat), grip: tn.grip, acc: tn.acc, max: tn.max * (boosting ? 1.25 : 1), brake: tn.brake,
+      alive, cap, boost: boosting, spool: v.spool, burnout: alive && v.burnout, rough: v.rough,
+      assist: inp.assist ?? (ai ? 1 : S.assist), shiftK: 1 - 0.15 * lvl(v, 'trans'),
+    });
+    vf = v.speed;
+    if (vf > cap * 1.03) { const k = Math.exp(-2.5 * dt); v.vx *= k; v.vz *= k; v.speed *= k; } // over the limit here (grass, a flat): it bleeds off
     // a flat on one side drags the car toward it (+ yaw turns left; the fronts tug harder)
-    if (v.flats && Math.abs(vf) > 1.5) { const f = v.flats, pull = ((f & 1) - ((f >> 1) & 1)) * 0.22 + (((f >> 2) & 1) - ((f >> 3) & 1)) * 0.12; yaw += pull * clamp(vf / 10, -1, 1.4); }
+    if (v.flats && Math.abs(vf) > 1.5) { const f = v.flats, pull = ((f & 1) - ((f >> 1) & 1)) * 0.22 + (((f >> 2) & 1) - ((f >> 3) & 1)) * 0.12; v.w += pull * clamp(vf / 10, -1, 1.4) * dt * 3; }
+  } else {
+    if (upset && !(v.air > 0)) { vf *= Math.exp(-1.6 * dt); vr *= Math.exp(-1.6 * dt); } // grinding along on a side or the roof
+    v.w = (v.w || 0) * Math.exp(-(upset ? 2 : 0.6) * dt); // airborne: the spin just dies down
+    v.h += v.w * dt;
+    v.vx = fx * vf + rx * vr; v.vz = fz * vf + rz * vr;
+    v.x += v.vx * dt; v.z += v.vz * dt;
+    v.speed = vf; v.spin = 0; v.drift = 0;
+    if (alive && thr && !upset) v.rpm = Math.min(1.04, (v.rpm || 0) + dt * 2.5); // wheels spinning free in the air
+    v.steerSm = (v.steerSm || 0) * Math.exp(-4 * dt);
   }
-  // spin: tires pull the turn rate toward what the steering asks for (heavy vehicles answer slower); a crash can overpower that
-  if (grounded || v.burnout) {
-    const gripK = (inp.handbrake ? 2.5 : T.grip * 1.4 * sky.grip) * Math.sqrt(clamp(1.3 / T.mass, 0.35, 1.2));
-    v.w = (v.w || 0) + (yaw - (v.w || 0)) * Math.min(1, gripK * dt);
-  } else v.w = (v.w || 0) * Math.exp(-(upset ? 2 : 0.6) * dt); // airborne: the spin just dies down
-  v.h += v.w * dt;
-  v.vx = fx * vf + rx * vr; v.vz = fz * vf + rz * vr;
+  v.brk = brk; if (grounded) v.steerIn = v.steerSm; // (the front wheels show the eased steering)
   const nfx = Math.sin(v.h), nfz = Math.cos(v.h);
-  const ox = v.x, oz = v.z;
-  v.x += v.vx * dt; v.z += v.vz * dt;
-  v.speed = vf;
-  v.slip = v.burnout ? 12 : Math.abs(vr) + Math.abs(v.w - yaw) * 2;
+  const sideSlide = Math.abs(v.vx * Math.cos(v.h) - v.vz * Math.sin(v.h));
+  v.slip = v.burnout ? 12 : grounded ? sideSlide + (v.spin || 0) * 9 * Math.min(1, 0.3 + Math.abs(v.speed) / 8) : 0;
   v.upset = upset;
-  v.tilt = T.bike ? clamp(-yaw * Math.abs(vf) * 0.03, -0.5, 0.5) : 0;
+  if (T.bike) { // lean into the turn (the real angle for that much cornering, a little less), a touch of wobble in a skid
+    const want = clamp(-Math.atan2(v.ay || 0, 9.8) * 0.9, -0.8, 0.8) * (grounded ? 1 : 0);
+    v.tilt = (v.tilt || 0) + (want - (v.tilt || 0)) * Math.min(1, dt * 8);
+  } else v.tilt = 0;
+
   let impact = 0;
   v.hit = null;
   // ramps: hitting the tall end is a wall
@@ -814,7 +829,8 @@ export function stepVehicle(v, inp, dt) {
     }
   }
   if (!(v.air > 0)) alignToGround(v, dt);
-  if (!T.bike) impact = Math.max(impact, bodyMotion(v, inp, dt, tn, F, (vf - vf0) / Math.max(dt, 1e-3), vr, alive));
+  const vrNow = -v.vx * Math.cos(v.h) + v.vz * Math.sin(v.h); // sliding to the right (+)
+  if (!T.bike) impact = Math.max(impact, bodyMotion(v, inp, dt, tn, F, (v.speed - vf0) / Math.max(dt, 1e-3), vrNow, alive));
   return impact;
 }
 
@@ -823,8 +839,8 @@ export function stepVehicle(v, inp, dt) {
 function bodyMotion(v, inp, dt, tn, F, aLon, vr, alive) {
   const T = v.T, onGround = !(v.air > 0), drive = onGround && !v.upset, sp = Math.abs(v.speed);
   const k = F.roll * (T.hgt / 1.45) / tn.stiff;
-  const tr = drive ? clamp(v.w * v.speed * 0.0028 * k, -0.13, 0.13) : 0; // lean out of the turn
-  const tp = drive ? (v.burnout ? -0.03 : clamp(-aLon * 0.0022 * k, -0.09, 0.09)) : 0; // nose dives braking, squats accelerating
+  const tr = drive ? clamp((v.ay ?? v.w * v.speed) * 0.0042 * k, -0.13, 0.13) : 0; // lean out of the turn
+  const tp = drive ? (v.burnout ? -0.035 : clamp(-aLon * 0.003 * k, -0.09, 0.09)) : 0; // nose dives braking, squats accelerating
   // bumps: curbs and dips jolt the body, rough ground shakes it, landings squash it
   // dg = height change this frame minus last frame's: a steady climb or descent is ~0, only a step / kink in the ground shows
   const gh = v.y, dy = gh - (v.lastGh ?? gh), dg = drive && v.lastDy !== undefined ? dy - v.lastDy : 0; v.lastGh = gh; v.lastDy = drive ? dy : undefined;

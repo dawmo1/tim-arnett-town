@@ -14,7 +14,7 @@ import { joinTraffic } from './traffic.js';
 import { GANGS } from './gangs.js';
 import { initEmergency, updateEmergency, reportDown } from './emergency.js';
 import { initLandmarks, updateLandmarks, doors, closedCrossings, trainCars, bargeList, landmarkMats } from './landmarks.js';
-import { updateSoundscape } from './soundscape.js';
+import { updateSoundscape, engineKind } from './soundscape.js';
 import * as interior from './interiors.js';
 import { standHeight, camReach, camCap, floorAt } from './modelfloors.js';
 import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
@@ -41,6 +41,8 @@ import { planeSpots, planeVisual } from './planes.js';
 import * as mil from './military.js';
 import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear } from './breakables.js';
 import * as fx from './fx.js';
+import * as vfx from './vehfx.js';
+import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
 import { net, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
@@ -229,6 +231,7 @@ function applyQuality(q) {
   if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   scene.traverse((o) => { if (o.material && o.material.needsUpdate !== undefined && o.receiveShadow) o.material.needsUpdate = true; });
   bloom.enabled = q !== 'low';
+  vfx.setVehFxQuality(q);
   bloomScale = q === 'medium' ? 2 / 3 : 1;
   const hp = bloom.materialHighPassFilter, box = bloomScale < 1;
   if (!!hp.defines.BOX4 !== box) { if (box) hp.defines.BOX4 = 1; else delete hp.defines.BOX4; hp.needsUpdate = true; }
@@ -363,7 +366,7 @@ function spawnFor(id) {
 }
 function menuDefault(id) { spawnFor(id).then((sp) => { if (!playing) menuFocus = { x: sp.x, z: sp.z }; }); }
 menuDefault('random');
-fx.initFx(scene); fx.setListener(camera); // sounds are heard (panned, faded, doppler-shifted) from the camera
+fx.initFx(scene); vfx.initVehFx(scene); fx.setListener(camera); // sounds are heard (panned, faded, doppler-shifted) from the camera
 initWalkers(scene);
 initDayNight({ scene, sun, hemi, skyMat: scene.userData.sky.material, renderer });
 initLife(scene);
@@ -428,6 +431,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyN' && me.veh && me.veh.T.jet && !me.seat && !me.dead) mil.jetMissile(me.veh); // flying the jet: N fires a missile (not the radio)
   else if (e.code === 'KeyN' && me.veh && !me.veh.T.bike) { const st = nextStation(); ui.flashPrompt(st.sub ? `📻 ${st.name} · ${st.sub}` : st.name); }
   if (e.code === 'KeyP') callMechanic();
+  if (e.code === 'KeyV' && me.veh && !me.dead && !typing) { vcam = (vcam + 1) % 3; try { localStorage.setItem('tat-vcam', vcam); } catch { /* private window */ } } // vehicle camera
   if (e.code === 'KeyK' && !me.dead) openStash(); // the drug stash (drugs.js)
   if (e.code === 'KeyY' && !me.veh && !me.dead) offerDrugs(me); // sell to the nearest passer-by (dealers.js)
   if (e.code === 'KeyJ' && !toggleJob()) ui.flashPrompt('No side job for this ride'); // taxi, ambulance, fire truck, police car, scooter
@@ -1260,7 +1264,7 @@ function applyVehicle(id, rec) {
       applyMods(v);
     }
   }
-  if (typeof rec.l === 'number') { const l = rec.l; v.netL = l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); mil.applyBits(v, l); }
+  if (typeof rec.l === 'number') { const l = rec.l; v.netL = l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); mil.applyBits(v, l); applyDriveBits(v, l); }
   if (Array.isArray(rec.dz)) { const [f, b, l, r] = rec.dz; if (f !== Math.round(v.dz.f) || b !== Math.round(v.dz.b) || l !== Math.round(v.dz.l) || r !== Math.round(v.dz.r)) { if (f + b + l + r === 0) { repair(v); applyMods(v); } else { v.dz = { f, b, l, r }; applyDamageVisual(v); } } } // all zero = repaired at Arnett Auto
 }
 // Where a car someone else drives is heading: its spot, velocity and turn rate when they wrote it (t, on the shared
@@ -1277,7 +1281,7 @@ function applyMotion(v, rec) {
   const nt = netTarget(rec); if (v.tgt && v.tgt.t >= nt.t) return;
   v.tgt = nt; v.netRec.x = rec.x; v.netRec.z = rec.z;
   if (typeof rec.p === 'number') { if (v.T.tank) { v.tY = rec.p; v.tP = +rec.r || 0; } else { v.pitch = rec.p; v.roll = +rec.r || 0; } }
-  if (typeof rec.l === 'number' && rec.l !== v.netL) { v.netL = rec.l; const l = rec.l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); mil.applyBits(v, l); }
+  if (typeof rec.l === 'number' && rec.l !== v.netL) { v.netL = rec.l; const l = rec.l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); mil.applyBits(v, l); applyDriveBits(v, l); }
 }
 function followNet(v, dt) {
   const t = v.tgt;
@@ -1441,8 +1445,16 @@ function syncState(s, fastArr) {
 function vehBits(v) {
   const mine = v === me.veh, fwd = keys.has('KeyS') || keys.has('ArrowDown');
   const braking = mine ? (fwd && v.speed > 0.5) || keys.has('Space') : false, reversing = mine && v.speed < -0.4;
-  return (v.sirenOn ? 1 : 0) | (braking ? 2 : 0) | (reversing ? 4 : 0) | (v.doorOpen ? 8 : 0) | (v.flat ? 16 : 0) | (v.brokenHead ? 32 : 0) | (v.brokenTail ? 64 : 0) | (mine && v.T.ebike && (keys.has('KeyW') || keys.has('ArrowUp')) ? 128 : 0) | cj.bits(v) | mil.bits(v); // 128: pedalling; 256 up: carjack.js; 1 << 18 up: military.js
+  return (v.sirenOn ? 1 : 0) | (braking ? 2 : 0) | (reversing ? 4 : 0) | (v.doorOpen ? 8 : 0) | (v.flat ? 16 : 0) | (v.brokenHead ? 32 : 0) | (v.brokenTail ? 64 : 0) | (mine && v.T.ebike && (keys.has('KeyW') || keys.has('ArrowUp')) ? 128 : 0) | cj.bits(v) | mil.bits(v) | driveBits(v); // 128: pedalling; 256 up: carjack.js; 1 << 18 up: military.js; 1 << 24 up: driveBits
 }
+// how it's being driven, for the other screens (2026-12-08): the gear (bits 24-26, 7 = reverse: their engine note
+// shifts with it), sliding or spinning its wheels (27: skid marks and smoke there too), and a bike's wheelie (28-30)
+function driveBits(v) {
+  if (v.T.plane || v.T.heli || v.T.tank || v.T.boat || !v.driver) return 0;
+  const g = v.gearN === -1 ? 7 : Math.max(0, Math.min(6, v.gearN || 0)), slide = (v.slip || 0) > 5 || v.burnout || (v.spin || 0) > 0.5;
+  return (g << 24) | (slide ? 1 << 27 : 0) | (v.T.bike ? Math.max(0, Math.min(7, Math.round((v.wh || 0) / 0.2))) << 28 : 0);
+}
+function applyDriveBits(v, l) { const g = (l >> 24) & 7; v.netGear = g === 7 ? -1 : g; v.netSlide = !!(l & (1 << 27)); v.netWh = ((l >> 28) & 7) * 0.2; }
 function resetVehicle(v) {
   if (me.veh === v) return;
   if (v.fst?.cell && (v.localSim || v.driver === net.uid || !v.driver)) dropVehFast(v.fst.cell, v.id);
@@ -1519,7 +1531,7 @@ function freeTraffic(v, noFlee, keepDriver) {
   writeVeh(v, true);
 }
 const DRIVER_YELLS = ['Learn to drive!', 'Are you blind?!', 'Hey! My car!', 'Watch it, pal!', 'Seriously?!'];
-function honkYell(v) { fx.soundHorn(0, v.x, v.z, !!(v.T.truck || v.T.bus)); if (Math.random() < 0.5) say(v.yeller || (v.yeller = { ch: { g: v.mesh } }), DRIVER_YELLS[Math.floor(Math.random() * DRIVER_YELLS.length)]); }
+function honkYell(v) { fx.soundHorn(0, v.x, v.z, !!(v.T.truck || v.T.bus), fx.hornPitch(v)); if (Math.random() < 0.5) say(v.yeller || (v.yeller = { ch: { g: v.mesh } }), DRIVER_YELLS[Math.floor(Math.random() * DRIVER_YELLS.length)]); }
 // A driver whose car got hit decides what to do: floor it back into traffic, sit and yell, or get out
 // (angry ones come at you, the rest run; a knocked-out driver who comes to stumbles out and falls).
 function driverReacts(v) {
@@ -2084,22 +2096,38 @@ function enterUpdate(dt) {
   me.ch.g.rotation.set(0, me.h, 0);
   animateCharacter(me.ch, dt, pose);
 }
-// your engine: rpm climbs through five gears; muscle and sports cars pop on lift-off
-let lastGear = 0, offT = 0;
+// your engine (2026-12-08): rpm and gear come from the gearbox (handling.js), load from the throttle; a gear change
+// dips the revs and blips, lifting off at high revs crackles and pops out of sporty exhausts, the limiter bounces
+let offT = 0, lastShift = 0, wasGas = false;
 function engineSound(v, fwd, dt) {
   if (v.T.ebike) { ebikes.ebikeSound(v, fwd, dt); return; }
-  const T = v.T, kind = T.bike ? (T.name === 'Scooter' ? 'scooter' : 'bike') : T.heli ? 'heli' : T.jet ? 'jet' : T.plane ? 'plane' : T.tank ? 'truck' : T.boat ? 'boat' : T.muscle || T.monster ? 'muscle' : T.name === 'Sports car' || T.convertible ? 'sports' : T.truck || T.bus || T.cabbed ? 'truck' : 'car';
+  const T = v.T, kind = engineKind(T);
   if (v.hp <= 0) { fx.setEngine(null); return; }
-  const s = Math.min(1, Math.abs(v.speed || 0) / T.max), g = Math.min(4, Math.floor(s * 5)), frac = s * 5 - g;
-  const rpm = T.heli ? (v.driver || v.y > 0.5 ? 0.6 + 0.4 * (fwd !== 0 ? 1 : 0) : 0) : T.plane ? Math.min(1, 0.15 + 0.85 * (v.thr || 0) * (v.ab ? 1.2 : 1)) : T.tank ? 0.25 + 0.6 * Math.min(1, Math.abs(v.speed || 0) / T.max) + (fwd ? 0.15 : 0) : s < 0.02 ? (fwd > 0 ? 0.35 : 0.06) : 0.2 + 0.8 * frac;
-  fx.setEngine(kind, rpm, fwd > 0 ? 1 : 0.25);
-  const tail = { x: v.x - Math.sin(v.h) * (T.len / 2 + 0.1), y: v.y + 0.35, z: v.z - Math.cos(v.h) * (T.len / 2 + 0.1) };
-  if (fwd > 0 && s < 0.35 && Math.random() < dt * 6) fx.exhaust(tail.x, tail.y, tail.z, -(v.vx || 0), -(v.vz || 0));
-  // lift off at high revs: pop pop
-  if (fwd <= 0 && lastGear >= 0 && rpm > 0.65 && (kind === 'muscle' || kind === 'sports' || kind === 'bike') && offT <= 0 && Math.random() < 0.5) {
-    fx.soundBackfire(); fx.exhaust(tail.x, tail.y, tail.z, -(v.vx || 0), -(v.vz || 0), true); offT = 1.2;
+  const wheeled = !T.heli && !T.plane && !T.tank && !T.boat;
+  const sp = Math.abs(v.speed || 0), s = Math.min(1, sp / T.max), gas = fwd > 0;
+  let rpm;
+  if (T.heli) rpm = v.driver || v.y > 0.5 ? 0.55 + 0.25 * (v.thrHeli || 0) + 0.2 * Math.min(1, Math.abs(v.vy || 0) / 6) : 0;
+  else if (T.plane) rpm = Math.min(1, 0.15 + 0.85 * (v.thr || 0) * (v.ab ? 1.2 : 1));
+  else if (T.tank) rpm = 0.25 + 0.6 * s + (fwd ? 0.15 : 0);
+  else if (T.boat) rpm = Math.min(1.05, 0.12 + 0.75 * s + (gas ? 0.18 : 0) + (v.air > 0 ? 0.25 : 0)); // (out of the water on a wave the prop over-revs)
+  else rpm = Math.max(v.rpm || 0, gas && sp < 0.5 ? 0.3 : 0.04); // the gearbox's rpm (handling.js)
+  const limiter = wheeled && gas && rpm > 0.99 && (v.gearN || 1) >= hspec(T).gears;
+  if (limiter) rpm -= Math.random() * 0.06; // bouncing off the limiter
+  const load = gas ? 1 : v.brk ? 0.1 : 0.25;
+  fx.setEngine(kind, rpm, load, { shift: (v.shiftT || 0) > 0, spin: v.spin || 0 });
+  if (wheeled && v.shifted !== undefined && v.shifted !== lastShift) { if (v.shifted > lastShift && gas) fx.soundShift(kind); lastShift = v.shifted; }
+  // exhaust: a puff now and then, dark when it's floored at low speed
+  if (gas && s < 0.4 && Math.random() < dt * 7) vfx.exhaustPuff(v, s < 0.15 && rpm > 0.5);
+  else if (!gas && sp < 1 && Math.random() < dt * 1.5) vfx.exhaustPuff(v);
+  // lift off at high revs: crackle and pop (a flame out of the pipe on the loud ones, and when the turbo's on)
+  const loud = kind === 'muscle' || kind === 'sports' || kind === 'bike' || kind === 'v8' || v.mods?.turbo;
+  if (wheeled && wasGas && !gas && rpm > 0.62 && loud && offT <= 0) {
+    const tail = { x: v.x - Math.sin(v.h) * (T.len / 2 + 0.1), y: v.y + 0.35, z: v.z - Math.cos(v.h) * (T.len / 2 + 0.1) };
+    const n = 1 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) setTimeout(() => { fx.soundBackfire(); fx.exhaust(tail.x, tail.y, tail.z, -(v.vx || 0), -(v.vz || 0), true); }, 60 + i * (90 + Math.random() * 120));
+    offT = 1.4;
   }
-  offT -= dt; lastGear = g;
+  offT -= dt; wasGas = gas;
 }
 function yankDriver(v) {
   if (v.mode === 'traffic' || v.npcDriver) cj.yank(v); // thrown down, then they run, fight, pull a gun or call the cops; passengers bail
@@ -2678,8 +2706,17 @@ function updateVehicles(dt, tSec, nowMs) {
     if (isFar) continue;
     const body = v.mesh.userData.body;
     animateWheels(v, dt);
-    body.rotation.z = v.T.bike ? (v.driver ? v.tilt : v.dock ? 0 : 0.3) : 0;
+    vfx.vehicleFx(v, dt, v === me.veh || v.localSim || v.mode === 'service' ? 1 : v.tgt && v.driver ? 2 : 0); // skid marks, tyre smoke, dust, spray, a boat's wake
+    if (v.T.bike && v.driver && v.tgt && !v.localSim && v !== me.veh) { // someone else's bike: lean from how it turns, their wheelie from the bits
+      v.tilt = (v.tilt || 0) + (clamp(-Math.atan2((v.w || 0) * (v.speed || 0), 9.8) * 0.9, -0.8, 0.8) - (v.tilt || 0)) * Math.min(1, dt * 6);
+      v.wh = (v.wh || 0) + ((v.netWh || 0) - (v.wh || 0)) * Math.min(1, dt * 8);
+    }
+    body.rotation.z = v.T.bike ? (v.driver ? v.tilt : v.dock ? 0 : 0.3) : v.T.boat ? v.tilt || 0 : 0;
     body.rotation.x = v.T.boat || v.T.heli ? v.pitch || 0 : v.air > 0.05 ? clamp(-(v.vy || 0) * 0.025, -0.35, 0.35) + (v.gp || 0) : v.gp || 0;
+    if (v.T.bike) { // a wheelie (or a stoppie) pivots on the back (front) wheel
+      const p = v.driver ? v.wh || 0 : 0, piv = (p >= 0 ? -1 : 1) * v.T.len * 0.32;
+      body.rotation.x -= p; body.position.y = Math.abs(piv * Math.sin(p)); body.position.z = piv * (1 - Math.cos(p));
+    }
     // cars: ground slope + weight transfer / suspension (sr, sp, sy) + tipping over (fr, fp), lifted onto the lowest corner
     if (v.T.jet) mil.milVisual(v, body, dt);
     else if (v.T.plane) planeVisual(v, body, dt);
@@ -3116,11 +3153,16 @@ function driveUpdate(dt, fwd, side) {
   if (v.T.heli && heliCrash(v, imp)) return;
   if (v.T.mil) milDrive(v, dt);
   if (!cj.engine(v, dt, gas)) engineSound(v, v.burnout ? 1 : fwd, dt); // (hotwiring: cranking and sparks instead)
+  // the suspension bottoming out (and the view jolting) on a landing; a boat slapping down off a wave
+  if (v.landed > 3.5 && !v.T.heli && !v.T.plane && !v.T.boat) { fx.soundThud(v.landed); shake = Math.max(shake, Math.min(0.35, v.landed * 0.02)); }
+  if (v.T.boat && v.slam > 0.3 && v.slamHeard !== v.slam) { v.slamHeard = v.slam; fx.soundSplash(Math.min(1, v.slam * 0.8), 0); shake = Math.max(shake, v.slam * 0.12); }
+  fx.setRoll(v.T.heli || v.T.plane || v.T.boat || v.air > 0 || v.upset ? 0 : Math.abs(v.speed || 0), v.surf || 1, !v.T.bike && !v.T.convertible && !v.T.atv);
+  // a wheelie held past the balance point: over the back, and you're off
+  if (v.T.bike && v.looped && !v.T.ebike) { v.looped = false; v.wh = 0; v.whV = 0; ejectMe(); syncPhysics(me.x, me.z); if (!knockMe({ x: (v.vx || 0) * 0.5 - Math.sin(v.h) * 2, y: 3, z: (v.vz || 0) * 0.5 - Math.cos(v.h) * 2 }, 2.2)) me.vy = 3; return; }
   // police spike strip: tyres burst (bulletproof tyres shrug it off)
   if (!v.flat && !v.mods?.bp && !v.T.boat && !v.T.heli && !v.T.mil && police.spikesHit(v)) { v.flat = true; fx.sparks(v.x, v.y + 0.3, v.z, 14); fx.soundBoom(30); ui.flashPrompt('Tyres blown!'); }
   if (v.flat && Math.abs(v.speed) > 4 && Math.random() < dt * 8) fx.sparks(v.x - Math.sin(v.h) * v.T.len * 0.35, v.y + 0.1, v.z - Math.cos(v.h) * v.T.len * 0.35, 2);
   if (v.boosting) { fx.sparks(v.x - Math.sin(v.h) * v.T.len / 2, v.y + 0.4, v.z - Math.cos(v.h) * v.T.len / 2, 2, -Math.sin(v.h), -Math.cos(v.h)); if (!v.boostSnd) { fx.soundNitro(); v.boostSnd = true; } } else v.boostSnd = false;
-  if (v.T.boat && Math.abs(v.speed) > 6 && Math.random() < 0.5) fx.smokePuff(v.x - Math.sin(v.h) * v.T.len / 2, -0.1, v.z - Math.cos(v.h) * v.T.len / 2, true, 0.6);
   const wallHit = v.hit;
   if (wallHit) { crashFx(v, wallHit); if (imp > 6) damageZone(v, wallHit.cp[0], wallHit.cp[1], imp, wallHit.ly); }
   hitByCar(v); // mailboxes, hydrants, poles...
@@ -3142,6 +3184,7 @@ function driveUpdate(dt, fwd, side) {
   if (scrape > 0.05 && Math.random() < 0.8) fx.scrapeSparks(sp0[0], sp0[1], sp0[2], v.vx, v.vz, 1 + Math.round(scrape * 4));
   fx.setTurbo(v.spool || 0, gas);
   if (v.rough && land && spd > 6) shake = Math.max(shake, Math.min(0.08, spd * 0.004)); // bumpy off-road
+  if (land && spd > 30 && !v.T.plane) shake = Math.max(shake, Math.min(0.012, (spd - 30) * 0.0008)); // flat out: a faint buzz
   // through the windshield: big frontal hit with no time to brake
   const mainHit = imp >= vImp ? wallHit : vHit;
   if (mainHit && !me.dead) {
@@ -3155,14 +3198,7 @@ function driveUpdate(dt, fwd, side) {
   }
   if (v.landed > 14) total = Math.max(total, v.landed * 0.8);
   if (v.air === 0) v.lastAir = 0;
-  // skid marks and tire smoke
-  const handbrake = keys.has('Space');
-  if (v.air === 0 && v.sinkT === 0 && (v.slip > 3.5 || (handbrake && Math.abs(v.speed) > 8))) {
-    const bx = -Math.sin(v.h) * (v.T.len / 2 - 0.8), bz = -Math.cos(v.h) * (v.T.len / 2 - 0.8);
-    const sx = Math.cos(v.h) * (v.T.wid / 2 - 0.1), sz = -Math.sin(v.h) * (v.T.wid / 2 - 0.1);
-    fx.skid(v.x + bx + sx, v.z + bz + sz, v.h, v.y); if (!v.T.bike) fx.skid(v.x + bx - sx, v.z + bz - sz, v.h, v.y);
-    if (Math.random() < (v.burnout ? 0.9 : 0.3)) fx.smokePuff(v.x + bx, v.y + 0.3, v.z + bz, true, v.burnout ? 0.8 : 0.5);
-  }
+  // (skid marks, tyre smoke, dust and spray: vehfx.js vehicleFx, for every car drawn)
   if (total > 5) {
     // sedan: 13 m/s head-on into a wall ≈ 24 HP, 27 m/s ≈ 77 HP (wrecked); scrapes under 5 m/s are free
     damageVehicle(v, (total - 5) * 2 * (1 + (total - 5) / 60) * (1.3 / v.T.mass) ** 0.5);
@@ -3194,9 +3230,7 @@ function driveUpdate(dt, fwd, side) {
   me.ch.g.visible = true;
   if (v.T.ebike) { animateCharacter(me.ch, dt, { ...ebikes.rideEbike(me.ch, v, dt, fwd > 0), weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none' }); ebikes.afterRide(me.ch); }
   else if (v.T.bike) {
-    me.ch.g.position.set(v.x - Math.sin(v.h) * 0.25, v.y + 0.2, v.z - Math.cos(v.h) * 0.25);
-    me.ch.g.rotation.set(0, v.h, 0);
-    me.ch.g.rotateZ(v.tilt);
+    riderPose(me.ch, v);
     animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none' });
   } else { // at the wheel (pulling the door shut just after getting in)
     const p = seatPos(v, 0);
@@ -3205,6 +3239,12 @@ function driveUpdate(dt, fwd, side) {
   }
 }
 
+// a motorbike / scooter rider: leaning with the bike, tipped back with it in a wheelie (pivoting on the back wheel)
+function riderPose(ch, v) {
+  const p = v.wh || 0, piv = (p >= 0 ? -1 : 1) * v.T.len * 0.32, up = Math.abs(piv * Math.sin(p)), back = piv * (1 - Math.cos(p)) - 0.25;
+  ch.g.position.set(v.x + Math.sin(v.h) * back, v.y + 0.2 + up + 0.25 * Math.sin(Math.max(0, p)), v.z + Math.cos(v.h) * back);
+  ch.g.rotation.set(0, v.h, 0); ch.g.rotateZ(v.tilt || 0); if (p) ch.g.rotateX(-p);
+}
 let snapRemotes = false; // back from a hidden tab: put everyone where they are now instead of sliding them there
 function updateRemotes(dt) {
   for (const [uid, p] of Object.entries(net.players)) {
@@ -3256,7 +3296,7 @@ function updateRemotes(dt) {
       r.ch.g.visible = true;
       if (seat > 0) { const sp = seatPos(vo, seat); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, { sit: true, weapon: wk }); }
       else if (vo.T.ebike) { animateCharacter(r.ch, dt, { ...ebikes.rideEbike(r.ch, vo, dt, !!vo.netPedal), weapon: wk }); ebikes.afterRide(r.ch); }
-      else if (vo.T.bike) { r.ch.g.position.set(vo.x - Math.sin(vo.h) * 0.25, vo.y + 0.2, vo.z - Math.cos(vo.h) * 0.25); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, { sit: true, weapon: wk }); }
+      else if (vo.T.bike) { riderPose(r.ch, vo); animateCharacter(r.ch, dt, { sit: true, weapon: wk }); }
       else { const sp = seatPos(vo, 0); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, ra && ra.n === 'carShut' ? { act: ra } : { drive: true, steer: vo.steerVis || 0 }); }
     } else if (r.veh && farVeh.has(r.veh) && !r.dead) {
       r.ch.g.visible = false; // in a car too far off to be built (a speck at that range): don't stand them in the road
@@ -3709,6 +3749,9 @@ function openStash() {
 document.getElementById('shopClose').addEventListener('click', closeShop);
 
 let deathSpin = 0, camLag = null, camDist = null, baseFov = 70;
+// V cycles the vehicle camera: 0 chase, 1 far chase, 2 hood / first person (remembered in the browser)
+let vcam = 0, hoodHid = false;
+try { vcam = +localStorage.getItem('tat-vcam') || 0; } catch { /* private window */ }
 // GTA-style arrival: a high overhead shot, a few hard cuts down toward you, then a swoop into the chase cam
 let spawnCam = null;
 const SPAWN_STEPS = [420, 170, 60], SPAWN_HOLD = 0.7, SPAWN_SWOOP = 1.2;
@@ -3775,27 +3818,50 @@ function updateCamera(dt) {
   let tx = me.veh ? me.veh.x : me.x, tz = me.veh ? me.veh.z : me.z;
   const diving = me.swim && swim.under() && !me.veh;
   const ty = me.veh ? me.veh.y + 1.7 : diving ? me.y + swim.BODY + 0.35 : me.swim ? W.WATER_Y - 0.15 : me.y + 1.6 + 0.08 * ab;
+  let ty_ = ty;
   if (me.veh && !me.veh.T.heli) {
-    if (!camLag || Math.hypot(camLag.x - tx, camLag.z - tz) > 20) camLag = { x: tx, z: tz };
+    if (!camLag || Math.hypot(camLag.x - tx, camLag.z - tz) > 20 || Math.abs(camLag.y - ty) > 12) camLag = { x: tx, z: tz, y: ty };
     const k = 1 - Math.exp(-dt * 9);
     camLag.x += (tx - camLag.x) * k; camLag.z += (tz - camLag.z) * k;
-    tx = camLag.x; tz = camLag.z;
+    // up and down it follows softer, so kerbs, bumps and landings don't jolt the view (a big drop it catches up with)
+    const ky = 1 - Math.exp(-dt * (Math.abs(ty - camLag.y) > 2.5 ? 9 : 4.5));
+    camLag.y += (ty - camLag.y) * ky;
+    tx = camLag.x; tz = camLag.z; ty_ = camLag.y;
   } else camLag = null;
   // hold C to look behind you while driving
   if (me.veh && keys.has('KeyC')) camYaw = me.veh.h + Math.PI + (me.lookBack ? 0 : 0) , me.lookBack = true;
   else if (me.lookBack) { me.lookBack = false; if (me.veh) camYaw = me.veh.h; }
-  if (me.veh && !me.veh.T.tank && !me.lookBack && performance.now() - lastMouse > 1200 && Math.abs(me.veh.speed) > 3) {
-    camYaw += angDiff(camYaw, me.veh.speed > 0 ? me.veh.h : me.veh.h + Math.PI) * Math.min(1, dt * (1.6 + Math.min(2.4, Math.abs(me.veh.speed) * 0.08)));
+  const hood = me.veh && vcam === 2 && !me.dead && !spawnCam;
+  if (me.veh && !me.veh.T.tank && !me.lookBack && performance.now() - lastMouse > (hood ? 600 : 1200) && Math.abs(me.veh.speed) > 3) {
+    // in a slide the chase cam swings out between where the nose points and where the car is going (GTA style)
+    const v = me.veh, vd = Math.atan2(v.vx || 0, v.vz || 0), slide = Math.hypot(v.vx || 0, v.vz || 0) > 5 && !v.T.plane && !v.T.boat ? angDiff(v.h, vd) : 0;
+    const aim = (v.speed > 0 ? v.h : v.h + Math.PI) + (hood ? 0 : clamp(slide, -1, 1) * 0.45);
+    camYaw += angDiff(camYaw, aim) * Math.min(1, dt * (hood ? 6 : 1.6 + Math.min(2.4, Math.abs(v.speed) * 0.08)));
   }
-  const dist = me.veh ? (me.veh.T.heli ? 16 : me.veh.T.plane ? 9 + me.veh.T.len + Math.min(6, spd * 0.06) : 4.6 + me.veh.T.len + Math.min(4, spd * 0.09)) : me.dead ? 5 + deathSpin * 4 : me.sky ? (me.sky.mode === 'chute' ? 9 : 6) : 4.2 - 1.9 * ab;
+  if (hood) { // hood / first person: at the driver's eyes, the mouse looks around
+    const v = me.veh, T = v.T, f = T.bike ? 0.05 : T.heli || T.plane ? T.len * 0.25 : T.len * 0.16, sx = T.bike ? 0 : -T.wid * 0.12;
+    const hx = v.x + Math.sin(v.h) * f + Math.cos(v.h) * sx, hz = v.z + Math.cos(v.h) * f - Math.sin(v.h) * sx;
+    const hy = v.y + (T.bike ? 1.5 : T.heli ? 1.9 : Math.min(T.hgt * 0.88, 2.8));
+    camera.position.set(hx, hy, hz);
+    const lp = camPitch - 0.18 + (v.pitch || 0), lc = Math.cos(lp);
+    camera.lookAt(hx + Math.sin(camYaw) * lc * 20, hy - Math.sin(lp) * 20, hz + Math.cos(camYaw) * lc * 20);
+    if (T.bike || T.heli || T.plane || T.boat) camera.rotateZ(-(v.tilt || 0) * (T.plane ? 0 : 0.8)); // lean with the bike / bank with the heli
+    if (!hoodHid) { me.ch.g.visible = false; hoodHid = true; }
+    followSun(v.x, v.y, v.z);
+    if (shake > 0) { combat.traumaAtLeast(Math.sqrt(shake * 0.7)); shake = 0; }
+    const so = combat.shakeOffset(); if (so) { camera.translateX(so.x * 0.5); camera.translateY(so.y * 0.5); camera.rotateZ(so.roll); }
+    return;
+  }
+  if (hoodHid) { hoodHid = false; me.ch.g.visible = true; }
+  const dist = me.veh ? (vcam === 1 ? 1.45 : 1) * (me.veh.T.heli ? 16 : me.veh.T.plane ? 9 + me.veh.T.len + Math.min(6, spd * 0.06) : 4.6 + me.veh.T.len + Math.min(4.5, spd * 0.1)) : me.dead ? 5 + deathSpin * 4 : me.sky ? (me.sky.mode === 'chute' ? 9 : 6) : 4.2 - 1.9 * ab;
   const cp = Math.cos(camPitch), dx = Math.sin(camYaw) * cp, dy = -Math.sin(camPitch), dz = Math.cos(camYaw) * cp;
   let sh = me.veh ? 0 : 0.55 + 0.3 * ab;
-  if (sh) sh = Math.max(0, Math.min(sh, W.rayBuildings(tx, ty, tz, -Math.cos(camYaw), 0, Math.sin(camYaw), sh + 0.35) - 0.35)); // (the shoulder never past a wall at your side)
+  if (sh) sh = Math.max(0, Math.min(sh, W.rayBuildings(tx, ty_, tz, -Math.cos(camYaw), 0, Math.sin(camYaw), sh + 0.35) - 0.35)); // (the shoulder never past a wall at your side)
   const ax = tx - Math.cos(camYaw) * sh, az = tz + Math.sin(camYaw) * sh;
-  let back = W.rayBuildings(ax, ty, az, -dx, -dy, -dz, dist);
-  if (!me.veh) back = Math.min(back, camReach(ax, ty, az, -dx, -dy, -dz, Math.min(dist, back - 0.3)) + 0.3); // a model's floors, ceilings and roofs (modelfloors.js): indoors it stays in the room
+  let back = W.rayBuildings(ax, ty_, az, -dx, -dy, -dz, dist);
+  if (!me.veh) back = Math.min(back, camReach(ax, ty_, az, -dx, -dy, -dz, Math.min(dist, back - 0.3)) + 0.3); // a model's floors, ceilings and roofs (modelfloors.js): indoors it stays in the room
   // other cars between you and the camera push it in too (looking out from inside a car is a black box)
-  if (me.veh) for (const v of [...vehicles, ...[...police.cops.values()].map((u) => u.v)]) if (v && v !== me.veh && !v.exploded && Math.abs(v.x - ax) < dist + 6 && Math.abs(v.z - az) < dist + 6) back = Math.min(back, vehRay({ x: ax, y: ty, z: az }, { x: -dx, y: -dy, z: -dz }, v));
+  if (me.veh) for (const v of [...vehicles, ...[...police.cops.values()].map((u) => u.v)]) if (v && v !== me.veh && !v.exploded && Math.abs(v.x - ax) < dist + 6 && Math.abs(v.z - az) < dist + 6) back = Math.min(back, vehRay({ x: ax, y: ty_, z: az }, { x: -dx, y: -dy, z: -dz }, v));
   // in a car never pull in past your own bumper; snap in fast, ease back out so walls don't make it flicker
   // (on foot it may come right in to your shoulder: in a hallway or a small room, rather than behind the wall)
   const minD = me.veh && !me.veh.T.heli ? me.veh.T.len * 0.5 + 1.2 : me.veh ? 0.8 : 0.35;
@@ -3803,15 +3869,15 @@ function updateCamera(dt) {
   camDist = camDist === null || want < camDist ? want : camDist + (want - camDist) * Math.min(1, dt * 4);
   const d = camDist;
   const camX = ax - dx * d, camZ = az - dz * d;
-  const floorY = interior.room ? interior.room.y + 0.35 : W.isLand(camX, camZ, ty) ? W.groundHeight(camX, camZ, ty) + 0.35 : diving ? W.terrainHeight(camX, camZ) + 0.3 : W.WATER_Y + 0.2;
-  const capY = !me.veh ? camCap(ax, ty, az, camX, camZ) : Infinity; // indoors: under the ceiling (modelfloors.js)
-  camera.position.set(camX, Math.max(floorY, Math.min(capY, diving ? Math.min(W.WATER_Y - 0.12, ty - dy * d) : ty - dy * d)), camZ); // diving: the camera stays under with you
+  const floorY = interior.room ? interior.room.y + 0.35 : W.isLand(camX, camZ, ty_) ? W.groundHeight(camX, camZ, ty_) + 0.35 : diving ? W.terrainHeight(camX, camZ) + 0.3 : W.WATER_Y + 0.2;
+  const capY = !me.veh ? camCap(ax, ty_, az, camX, camZ) : Infinity; // indoors: under the ceiling (modelfloors.js)
+  camera.position.set(camX, Math.max(floorY, Math.min(capY, diving ? Math.min(W.WATER_Y - 0.12, ty_ - dy * d) : ty_ - dy * d)), camZ); // diving: the camera stays under with you
   // recoil kicks the view (not the camera's orbit) up and a little sideways, then springs back
   const lp_ = camPitch - combat.recoilPitch(), ly_ = camYaw + combat.recoilYaw(), lc = Math.cos(lp_);
-  camera.lookAt(ax + Math.sin(ly_) * lc * 20, ty - Math.sin(lp_) * 20, az + Math.cos(ly_) * lc * 20);
+  camera.lookAt(ax + Math.sin(ly_) * lc * 20, ty_ - Math.sin(lp_) * 20, az + Math.cos(ly_) * lc * 20);
   swayCamera(camera); drugs.swayCamera(camera);
-  if (spawnCam) spawnCamera(dt, tx, ty, tz, ax + dx * 20, ty + dy * 20, az + dz * 20);
-  followSun(tx, ty, tz);
+  if (spawnCam) spawnCamera(dt, tx, ty_, tz, ax + dx * 20, ty_ + dy * 20, az + dz * 20);
+  followSun(tx, ty_, tz);
   // shake: older code sets `shake`, it becomes combat.js trauma, which shakes smoothly (no per-frame random jumps)
   if (shake > 0) { combat.traumaAtLeast(Math.sqrt(shake * 0.7)); shake = 0; }
   const so = combat.shakeOffset();
@@ -3900,7 +3966,7 @@ initTraffic(scene, {
   vehicles: () => allCars,
   add: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
   remove: (v) => resetVehicle(v),
-  honk: (v) => fx.soundHorn(0, v.x, v.z, !!(v.T.truck || v.T.bus)),
+  honk: (v) => fx.soundHorn(0, v.x, v.z, !!(v.T.truck || v.T.bus), fx.hornPitch(v)),
 });
 amb.initAmb({
   playing: () => playing, isHost: () => isHost, hostUid: () => hostUid(), remotes: () => remotes.values(),
@@ -3964,7 +4030,7 @@ initEvents({
   vehicles: () => vehicles,
   add: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
   reward: (amount, text, title = 'GOOD SAMARITAN') => { addCash(amount); ui.announce(title, `${text} · +$${amount}`, '#7cf29a'); ui.addFeed(`${text} (+$${amount})`); fx.soundCash(); },
-  alarm: (v) => { v.alarmUntil = performance.now() / 1000 + 4.5; let n = 0; const iv = setInterval(() => { fx.soundHorn(0, v.x, v.z); if (++n > 6) clearInterval(iv); }, 600); },
+  alarm: (v) => { v.alarmUntil = performance.now() / 1000 + 4.5; let n = 0; const iv = setInterval(() => { fx.soundHorn(0, v.x, v.z, false, fx.hornPitch(v)); if (++n > 6) clearInterval(iv); }, 600); },
   // street events (src/events/*.js): the scene for markers/props, you, your aim, car removal, the fire crew's extinguish
   scene, me: () => me, threat: () => threatState, remove: (v) => resetVehicle(v), feed: (t) => ui.addFeed(t), now: () => net.now(),
   collide: (v) => collideAround(v, true), // street racers crash into traffic, free cars and you like any car
@@ -4227,7 +4293,7 @@ function update(dt, t) {
   ebikes.updateEbikes(dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);
   { const talk = updateRadio(!!me.veh && !me.veh.T.bike && !me.dead, dt); if (talk) ui.flashPrompt('📻 ' + talk); }
   if (!me.veh || me.dead) fx.setEngine(null);
-  fx.updateFx(dt);
+  fx.updateFx(dt); vfx.updateVehFx(dt);
   updateBreakables(dt, me.x, me.z);
   sendT -= dt;
   if (sendT <= 0) {
