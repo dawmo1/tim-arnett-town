@@ -8,6 +8,10 @@ export default {
   id: 'davenport-downtown',
   name: 'Davenport: downtown and the riverfront',
   bounds: [-1500, -900, 2200, 900],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [282.3, 287.4, 1.55], // CBI Bank and Trust
+  ],
   names: [
     // 200 W 3rd St, north side (Main -> Harrison)
     { match: 556300687, name: 'Me & Billy Kitchen and Bar' }, // 200 W 3rd, NW corner of 3rd & Main
@@ -199,6 +203,15 @@ export default {
   // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
   biz: [
     { id: 'dav-club', type: 'club', name: 'Club Levee', x: -653.3, z: 243.1, h: 3.13 }, // the West 2nd Street nightclub building
+  ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'dav-lafayette', name: 'Lafayette Square Apartments', unit: 'Apt 2C', addr: '625 West 4th Street', town: 'Davenport', tier: 'cheap', price: 4800, slots: 2, x: -398.8, z: 23.6, h: 0.01, car: [-398.9, 13.1, -3.13], floors: 5 },
+    { id: 'dav-mississippi', name: 'Mississippi Lofts', unit: 'Loft 604', addr: '106 East 3rd Street', town: 'Davenport', tier: 'mid', price: 18500, slots: 2, x: 315.5, z: 119.6, h: 3.14, car: [315.4, 126.7, -0.01], floors: 6 },
+    { id: 'dav-edgewater', name: 'Edgewater on Third', unit: 'Unit 405', addr: 'West 3rd Street', town: 'Davenport', tier: 'mid', price: 16000, slots: 2, x: -127.9, z: 143.3, h: 0.01, car: [-128, 134.3, 3.16], floors: 5 },
+    { id: 'dav-wells', name: 'Wells Fargo Building', unit: 'Loft 5A', addr: 'West 3rd Street', town: 'Davenport', tier: 'mid', price: 24000, slots: 2, x: 133.2, z: 139.3, h: -0.03, car: [133.1, 133.6, 3.15], floors: 5 },
+    { id: 'dav-federal', name: 'Federal Street Garage', addr: 'Federal Street', town: 'Davenport', tier: 'garage', price: 14000, slots: 8, x: 1179.9, z: -122.3, h: -0.51, car: [1183, -128, 2.66], floors: 1 },
   ],
   notes: 'Town agent pass 1 (Wave 2). Names: 16 real businesses/buildings by OSM id. Places: signs, murals, a 2nd St sculpture, riverfront trail furniture (LeClaire Park + Main Street Landing), Dillon plaza, streetscape-plan corners. Models: Kahl/Capitol, Union Station, Freight House, Dillon Memorial. Left: Main Street Landing play tower/splash pad (opened 2026, no kind for it), River Music Experience/Redstone model, wrong OSM heights (see docs).',
 };

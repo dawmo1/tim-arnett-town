@@ -44,6 +44,8 @@ function prepare(id, m, box) {
   }
   for (const p of m.places || []) { if (p && typeof p.kind === 'string' && ((isFinite(p.x) && isFinite(p.z)) || Array.isArray(p.pts))) r.places.push(p); else console.warn(`region ${id}: place needs a kind and x/z (or pts)`, p); }
   for (const s of m.stores || []) { if (s && typeof s.name === 'string' && typeof s.kind === 'string' && isFinite(s.x) && isFinite(s.z)) r.stores.push(s); else console.warn(`region ${id}: store needs name, kind, x, z`, s); }
+  r.atms = (m.atms || []).filter((a) => Array.isArray(a) && isFinite(a[0]) && isFinite(a[1])); // [x, z, h]: src/atm.js
+  for (const k of ['dealers', 'biz']) r[k] = (m[k] || []).filter((s) => s && isFinite(s.x) && isFinite(s.z)); // street dealers (dealers.js) and businesses for sale (biz.js); both read map-wide through src/spots.js
   for (const L of m.models || []) { if (L && typeof L.file === 'string' && isFinite(L.x) && isFinite(L.z)) r.models.push({ ...L, path: `regions/${id}/${L.file}.glb`, clear: L.clear || [], solid: L.solid || [] }); else console.warn(`region ${id}: model needs file, x, z`, L); }
   return r;
 }
@@ -62,6 +64,12 @@ export function loadRegionsNear(x, z, pad = 300) {
   const out = [];
   for (const e of REGIONS) if (overlaps(e.slice(1), x - pad, z - pad, x + pad, z + pad)) out.push(load(e));
   return Promise.all(out);
+}
+// Every region's property listings (a module's `props`, property.js), for the real-estate site and your owned places'
+// blips: the modules are only imported (small data files, cached for when the map loads them), not prepared.
+let propsP = null;
+export function allProps() {
+  return (propsP ||= Promise.all(REGIONS.map(([id]) => import(`./${id}.js`).then((m) => (m.default?.props || []).map((p) => ({ ...p, region: id })), (e) => { console.warn(`region ${id} props`, e); return []; }))).then((a) => a.flat()));
 }
 // The loaded regions whose bounds overlap a box.
 export const regionsIn = (x0, z0, x1, z1) => loaded.filter((r) => overlaps(r.bounds, x0, z0, x1, z1));

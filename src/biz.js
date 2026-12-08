@@ -59,8 +59,8 @@ export function initBiz(c) {
   regionSpots('biz').then((L) => { spots = L.filter((s) => TYPES[s.type] && s.id).map((s) => ({ ...s, T: TYPES[s.type] })); if (pendingData) { setData(pendingData); pendingData = null; } });
 }
 const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
-const pay = (n) => { if (ECO.payFromBank) return ECO.payFromBank(n) !== false; return ECO.spend(n); }; // bank first, then cash (agent A's economy)
-const toBank = (n, why) => { if (ECO.addBank) ECO.addBank(n, why); else ECO.addCash(n, why); };
+const pay = (n) => ECO.payFromBank(n, 'Business'); // bank first, then cash
+const toBank = (n, why) => ECO.addBank(n, why);
 const text = (msg) => import('./phone.js').then((p) => p.text?.(ASSOC, msg)).catch(() => {});
 
 // ---------- save ----------

@@ -5,6 +5,13 @@ export default {
   id: 'east-moline',
   name: 'East Moline',
   bounds: [9550, -2950, 25150, 4950],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [11576, 286.3, 2.55], // Vibrant Credit Union
+    [12239.3, 3689.6, -0.14], // Blackhawk Bank & Trust
+    [13177.1, 4020.8, -0.48], // IH Mississippi Valley Credit Union
+    [14270.3, 3011.1, 3.14], // TBK Bank
+  ],
   // OSM ids where the building has one; downtown 15th Ave storefronts are Microsoft footprints (matched by position,
   // from the street address: odd numbers on the north side, 100 numbers per block from 6th St).
   names: [
@@ -231,6 +238,13 @@ export default {
   // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
   biz: [
     { id: 'em-weed', type: 'weed', name: 'Green Acres Hydroponics', x: 11101.2, z: 1240.5, h: 1.60 }, // a warehouse off 7th Street
+  ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'em-ridgewood', name: 'Ridgewood Towers', unit: 'Apt 9F', addr: '41st Avenue', town: 'East Moline', tier: 'cheap', price: 3500, slots: 2, x: 10788.8, z: 3624.3, h: 0.01, car: [10788.8, 3618.3, -3.13], floors: 5 },
+    { id: 'em-bend', name: 'The Bend Apartments', unit: 'Unit 220', addr: 'Bend Boulevard', town: 'East Moline', tier: 'mid', price: 16500, slots: 2, x: 9938.9, z: 474.1, h: -2.26, car: [9943.5, 477.9, 0.88], floors: 5 },
+    { id: 'em-38th', addr: '1028 38th Avenue', town: 'East Moline', tier: 'house', price: 22000, slots: 2, x: 11807.3, z: 3311.8, h: 0.01, car: [11807.2, 3302.4, 3.15], floors: 2 },
   ],
   notes: 'Research + sources: docs/regions/east-moline.md. Water towers come from OSM (core draws them with the town name). '
     + 'To do: the 8th St / 15th Ave event stage (2017) and the 649 15th Ave public lot are unplaced (design / exact lot unknown); '

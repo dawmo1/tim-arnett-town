@@ -6,6 +6,10 @@ export default {
   id: 'port-byron',
   name: 'Port Byron',
   bounds: [13100, -12600, 26200, -2200],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [18929.9, -6146.1, 1.59], // TBK Bank
+  ],
   names: [
     // Port Byron, Main St downtown (odd numbers on the river side; split N/S at Cherry St)
     { match: { x: 20129, z: -9152, r: 12 }, name: 'Rams Riverhouse' }, // 102 S Main
@@ -76,6 +80,11 @@ export default {
       solid: [[13610.45, -3698.6, 4.65, 8.1, 14, 0, -0.261]] },
     // Shuler's Shady Grove Park gazebo, Rapids City riverfront (1st Ave and 11th St)
     { file: 'gazebo', x: 19646, z: -6582, ground: true, load: 400, clear: [], solid: [[19646, -6582, 2.6, 2.6, 5]] },
+  ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'pv-valley', addr: '24761 Valley Drive', town: 'Pleasant Valley', tier: 'high', price: 175000, slots: 6, x: 13123.7, z: -5169.1, h: 0.58, car: [13113.6, -5187.7, 3.64], floors: 2 },
   ],
   notes: 'Sources: docs/regions/port-byron.md. Riverdale High/Middle School (256th St N, ~25700,-10400) is outside these bounds. '
     + 'The Iowa side (Le Claire, Princeton) inside this box belongs to the le-claire and countryside agents.',

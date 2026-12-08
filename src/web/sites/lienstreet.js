@@ -16,10 +16,10 @@ function bar(label, k, color) {
 }
 
 registerSite({
-  id: 'lienstreet', name: 'Lien Street Foreclosures', url: 'www.lienstreet.com', color: '#7a1020', icon: '🏚',
+  id: 'lienstreet', name: 'Lien Street Foreclosures', url: 'www.lienstreet.com', color: '#7a1020', icon: '🏚', group: 'Property',
   render(el, api) {
     if (api.arg === 'mine' || api.arg === 'sale') tab = api.arg;
-    const pay = (n) => api.spend(n);
+    const pay = (n) => api.spend(n, 'Lien Street');
     const said = (e, ok) => { if (e) api.note(e); else { if (ok) api.note(ok); api.rerender(); } };
     const page = h('div', 'ls');
     const head = h('header', 'lsHead');

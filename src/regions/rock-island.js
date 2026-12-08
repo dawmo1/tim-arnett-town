@@ -26,6 +26,16 @@ export default {
   id: 'rock-island',
   name: 'Rock Island',
   bounds: [-11750, 100, 5100, 12000],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [444.9, 8008.3, -3.14], // Blackhawk Bank & Trust
+    [603.4, 8843.2, -0.74], // American Bank & Trust
+    [615.4, 8104.9, -1.58], // Vibrant Credit Union
+    [911.5, 8951.3, 3.1], // R.I.A Federal Credit Union
+    [1652.2, 3350.5, 3.14], // Wells Fargo
+    [3581.9, 3595.2, 1.55], // TBK Bank
+    [4279.7, 5842.1, 0.11], // TBK Bank ATM
+  ],
   names: [
     { match: { x: 287, z: 1361, r: 10 }, name: 'RIBCO' }, // Rock Island Brewing Co., 1815 2nd Ave (reopened Dec 2025)
     { match: 987174622, name: "Huckleberry's Great Pizza" }, // 223 18th St
@@ -80,6 +90,16 @@ export default {
   // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
   biz: [
     { id: 'ri-tow', type: 'tow', name: 'Hook & Holler Towing', x: -2.4, z: 1518.0, h: -1.28 }, // a big shed off 16th Street
+  ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'ri-spencer', name: 'Spencer Towers', unit: 'Apt 7D', addr: '1st Avenue', town: 'Rock Island', tier: 'cheap', price: 3800, slots: 2, x: 527.5, z: 1300.2, h: -1.14, car: [529.1, 1287.3, 3.02], floors: 3 },
+    { id: 'ri-locks', name: 'The Locks', unit: 'Unit 312', addr: '20th Street', town: 'Rock Island', tier: 'mid', price: 17500, slots: 2, x: 466.1, z: 1316.8, h: -1.58, car: [478.5, 1317.2, 1.54], floors: 5 },
+    { id: 'ri-sala', name: 'Sala Apartments', unit: 'Apt 3A', addr: '19th Street', town: 'Rock Island', tier: 'mid', price: 13500, slots: 2, x: 350.8, z: 1610.2, h: -1.58, car: [359.2, 1610.4, 1.55], floors: 4 },
+    { id: 'ri-steep', name: 'Steepmeadow Condominiums', unit: 'Unit 1001', addr: '21st Avenue', town: 'Rock Island', tier: 'high', price: 95000, slots: 4, x: -22.9, z: 3611, h: 3.12, car: [-23.1, 3617, -0.02], floors: 10 },
+    { id: 'ri-34th', addr: '3030 34th Street', town: 'Rock Island', tier: 'house', price: 24000, slots: 2, x: 2072.3, z: 4920.6, h: -1.6, car: [2083.5, 4920.8, 1.55], floors: 2 },
+    { id: 'ri-sorensen', name: 'Sorensen Garage', addr: '39th Street', town: 'Rock Island', tier: 'garage', price: 18000, slots: 10, x: 2590.9, z: 2027.4, h: -1.57, car: [2606.1, 2027.2, 1.58], floors: 1 },
   ],
   notes: 'See docs/regions/rock-island.md. Unverified: gateway arch design (modelled generic), exact RIBCO/Rozz-Tox footprints, '
     + 'water tower spots at 14th St & 42nd Ave and 36th St & 14th Ave (intersection known, corner guessed), stone-shop roof form. '

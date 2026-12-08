@@ -426,9 +426,13 @@ export function enter(store, groundY) {
   return { x: store.x, y: room.y, z: store.z - room.d / 2 + 1.6, h: 0 };
 }
 export function leave() {
-  if (room?.under) drop(room);
+  if (room?.under) { room.onLeave?.(); drop(room); }
   room = null;
 }
+// A room built elsewhere (property.js: your apartment, house or garage, out of sight under its door like the casino):
+// it becomes the room you're in until leave(). R: { under: true, group, owner (its collision boxes), people: [], store,
+// x, y, z, exit, light: [colour, intensity], lx, ly, lz, onLeave() }
+export function enterOwn(R) { leave(); room = R; }
 // A storefront on its lot; the floor sits on the highest ground under it, at most a step above the door.
 function storefront(s) {
   if (s.inside) { // a room inside a real building: its floor over the ground in there (the map's ground runs on under the model), a step up at most

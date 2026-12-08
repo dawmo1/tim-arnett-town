@@ -6,7 +6,9 @@ import { lots, lotHits, lotNear, pointOnEdge, TILE } from './city/data.js';
 import { realOnly, REAL_ONLY, loadRegionsNear } from './regions/index.js';
 import { doorOf } from './walkin.js';
 
-export const eco = { cash: 200, robbed: 0, jacked: 0, copCars: 0, done: new Set() };
+// cash: the wallet (a hospital bill or a fine comes out of it). bank: Quad City Bank & Rust, safe when you die and used
+// first for website buys; tx: its statement, newest first ({ a: amount, w: what, t: ms }). Both saved (profile `bank`).
+export const eco = { cash: 200, bank: 0, tx: [], robbed: 0, jacked: 0, copCars: 0, done: new Set() };
 let scene, hooks = { announce() {}, sound() {}, feed() {} };
 export function initEconomy(s, h) { scene = s; hooks = { ...hooks, ...h }; markStores(stores); }
 
@@ -15,6 +17,42 @@ export function addCash(n, why) {
   if (n > 0 && why) hooks.feed(`+$${n} ${why}`);
 }
 export function spend(n) { if (eco.cash < n) return false; eco.cash -= n; return true; }
+
+// ---------- bank ----------
+const TX_MAX = 30;
+export function logTx(a, w) {
+  a = Math.round(a); if (!a) return;
+  eco.tx.unshift({ a, w: String(w || '').slice(0, 24), t: Date.now() });
+  if (eco.tx.length > TX_MAX) eco.tx.length = TX_MAX;
+}
+const whole = (n) => Math.max(0, Math.floor(+n || 0));
+// cash -> bank, bank -> cash: false when there isn't that much
+export function deposit(n) { n = whole(n); if (!n || eco.cash < n || eco.bank + n > 1e9) return false; eco.cash -= n; eco.bank += n; logTx(n, 'Cash deposit'); return true; }
+export function withdraw(n) { n = whole(n); if (!n || eco.bank < n || eco.cash + n > 1e9) return false; eco.bank -= n; eco.cash += n; logTx(-n, 'Cash withdrawal'); return true; }
+// a website / card purchase: the bank first, then cash for the rest (false, nothing taken, when both together fall short)
+export function payFromBank(n, why = 'Card payment') {
+  n = Math.max(0, Math.round(+n || 0));
+  if (eco.bank + eco.cash < n) return false;
+  const b = Math.min(eco.bank, n);
+  eco.bank -= b; eco.cash -= n - b;
+  if (b) logTx(-b, why);
+  return true;
+}
+// money paid straight into the bank (business income, sold shares); a negative n takes it out (never below 0)
+export function addBank(n, why) {
+  n = Math.round(n); if (!n) return;
+  eco.bank = Math.max(0, Math.min(1e9, eco.bank + n));
+  logTx(n, why || 'Deposit');
+  if (n > 0 && why) hooks.feed(`+$${n.toLocaleString('en-US')} to your bank: ${why}`);
+}
+// the profile's `bank` record, and back
+export const bankData = () => ({ b: Math.round(eco.bank), tx: eco.tx.slice(0, TX_MAX).map((x) => ({ a: x.a, w: x.w, t: x.t })) });
+export function setBankData(d) {
+  if (!d || typeof d !== 'object') return;
+  if (Number.isFinite(d.b)) eco.bank = Math.max(0, Math.min(1e9, Math.round(d.b)));
+  const tx = Array.isArray(d.tx) ? d.tx : d.tx && typeof d.tx === 'object' ? Object.values(d.tx) : [];
+  eco.tx = tx.filter((x) => x && Number.isFinite(x.a) && Number.isFinite(x.t)).slice(0, TX_MAX).map((x) => ({ a: x.a, w: String(x.w || ''), t: x.t }));
+}
 
 // ---------- goals ----------
 export const GOALS = [

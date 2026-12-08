@@ -8,6 +8,15 @@ export default {
   id: 'geneseo',
   name: 'Geneseo',
   bounds: [33350, 4650, 37750, 10850],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [34749.3, 8371.6, 3.13], // Union Federal Savings & Loan
+    [35053.8, 7755.9, -1.58], // Wells Fargo
+    [35130.7, 7780.1, -0.02], // Central Bank Illinois
+    [35386, 9242.4, -0.35], // Blackhawk Bank & Trust
+    [35630.8, 9278.1, 1.57], // Central Bank Illinois
+    [36128.8, 9585.9, -1.6], // Farmers National Bank
+  ],
   names: [
     { match: 707598411, name: 'Central Theatre' }, // 111 N State: renamed from the (New) Geneseo Theatre (1924)
   ],
@@ -308,6 +317,12 @@ export default {
   // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
   biz: [
     { id: 'gen-laundry', type: 'laundry', name: 'RTE 6 Laundry and Dog Wash', x: 34255.3, z: 8449.0, h: -0.01 }, // the real laundromat on West Main Street (1:1 town: real name)
+  ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'gen-maple', name: 'Maple City Apartments', unit: 'Apt 4B', addr: 'East Wells Street', town: 'Geneseo', tier: 'cheap', price: 3900, slots: 2, x: 36047.3, z: 7306.6, h: 0.02, car: [36047.2, 7300.6, -3.12], floors: 7 },
+    { id: 'gen-main', addr: '896 West Main Street', town: 'Geneseo', tier: 'garage', price: 11000, slots: 8, x: 33920.1, z: 8432.6, h: -0.01, car: [33920.3, 8412.1, 3.13], floors: 1 },
   ],
   notes: 'Research and sources: docs/regions/geneseo.md. Trap range: no range inside Geneseo was found online; the nearest '
     + 'verified trap field is Bi-State Sportsman\'s, 571 Cleveland Rd, Colona (colona region). Ask Dain where the team shoots, '

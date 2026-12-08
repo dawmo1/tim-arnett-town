@@ -7,6 +7,23 @@ export default {
   id: 'davenport',
   name: 'Davenport',
   bounds: [-9200, -11100, 7250, 1200],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [-4299.3, -4139, -0.39], // IH Mississippi Valley Credit Union
+    [-3302.8, -1622, 0.01], // Blue Grass Savings Bank
+    [-2829.6, -2489, 2.37], // Wells Fargo
+    [-163.9, -4182.1, 2.13], // U.S. Bank
+    [746.1, -5646.2, 0.01], // Wells Fargo
+    [778.9, -4133.8, 1.47], // GreenState Credit Union
+    [2585.2, -758.1, 1.58], // SENB Bank
+    [2931.2, -5669.1, 0.01], // Dutrac Community Credit Union
+    [4321.9, -5686.2, -0.04], // Fortress Bank
+    [6127.5, -2943.1, 2.41], // Bettendorf Bank and Trust
+    [6178.6, -262, 1.57], // Ascentra Credit Union
+    [6477.4, 1090.1, -2.99], // IH Mississippi Valley Credit Union
+    [6496.5, -5610.1, 0.04], // Ascentra
+    [6955.7, -2816.3, 2.35], // DuTrac Community Credit Union
+  ],
   names: [
     // hospitals (OSM hospital sites; the buildings are unnamed)
     { match: 884416903, name: 'MercyOne Genesis West Medical Center' }, // 1401 W Central Park Ave
@@ -179,6 +196,15 @@ export default {
     { id: 'dav-wash', type: 'wash', name: "Squeaky Tim's Car Wash", x: -2400.0, z: -4100.7, h: 3.13 }, // the Kimberly Road car wash
     { id: 'dav-laundry', type: 'laundry', name: 'Spin Cycle Laundromat', x: -2624.1, z: 123.6, h: 1.56 }, // the West Side laundromat
     { id: 'dav-pawn', type: 'pawn', name: 'Arnett Gold & Loan', x: 849.6, z: -4349.3, h: 1.57 }, // the jewelry and loan shop
+  ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'dav-harrison', name: 'Harrison Lofts', unit: 'Loft 2B', addr: 'Harrison Street', town: 'Davenport', tier: 'mid', price: 14500, slots: 2, x: 17, z: -1177.7, h: -1.56, car: [23.3, -1177.7, 1.58], floors: 3 },
+    { id: 'dav-kimberly', name: 'Kimberly Apartments Club', unit: 'Apt 118', addr: '3308 East Kimberly Road', town: 'Davenport', tier: 'cheap', price: 4200, slots: 2, x: 4299.5, z: -3098.4, h: -1.09, car: [4304.8, -3101.2, 2.05], floors: 2 },
+    { id: 'dav-lombard', addr: '2347 East Lombard Street', town: 'Davenport', tier: 'house', price: 32000, slots: 3, x: 2929.5, z: -2083.3, h: -0.03, car: [2929.4, -2094.9, 3.15], floors: 2 },
+    { id: 'dav-jersey', addr: '2521 Jersey Ridge Road', town: 'Davenport', tier: 'house', price: 36000, slots: 4, x: 3005, z: -2355.1, h: 1.1, car: [2985.8, -2355.2, 4.71], floors: 2 },
+    { id: 'dav-highpoint', addr: '6358 High Point Court', town: 'Davenport', tier: 'high', price: 145000, slots: 6, x: -3226.2, z: -7027.8, h: -2.53, car: [-3222.8, -7022.9, 0.61], floors: 2 },
   ],
   notes: 'Research and sources: docs/regions/davenport.md. Palmer College and Central High sit inside the downtown box '
     + '(davenport-downtown). Bettendorf-side businesses in this box are left to bettendorf.js.',

@@ -2,8 +2,9 @@
 // Last location (when your save has one) and Random. Up / down walk the list, left / right hop to the next town west
 // or east on the map, Enter or a click (a tap) starts there, Esc goes back. main.js does the actual spawning.
 // ctx: { root, draw(canvas, cx, cz, s, opt) (ui.drawPickMap), towns: [{ name, x, z, sub }], last(): { x, z, sub } | null,
+//        homes(): [{ id: 'prop:<id>', name, sub, x, z }] (the places you own, property.js: you wake up inside),
 //        sound(name), hover(id) (the choice the cursor rests on: start downloading its streets), pick(id), back() }
-// Choice ids: 'last', 'random' or a town name.
+// Choice ids: 'last', 'random', 'prop:<id>' or a town name.
 export function createStartMap(ctx) {
   const R = ctx.root, list = R.querySelector('.smList'), wrap = R.querySelector('.smMap'), cv = wrap.querySelector('canvas');
   const pins = wrap.querySelector('.smPins'), infoName = R.querySelector('.smInfo b'), infoSub = R.querySelector('.smInfo span');
@@ -14,6 +15,7 @@ export function createStartMap(ctx) {
     const last = ctx.last();
     M.items = [
       ...(last ? [{ id: 'last', name: 'Last location', sub: last.sub || 'Where you left off', x: last.x, z: last.z }] : []),
+      ...(ctx.homes ? ctx.homes() : []).map((h) => ({ ...h, home: true })),
       { id: 'random', name: 'Random', sub: 'A street somewhere in one of the towns' },
       ...towns.map((t) => ({ id: t.name, name: t.name, sub: t.sub, x: t.x, z: t.z, town: true })),
     ];
@@ -21,13 +23,13 @@ export function createStartMap(ctx) {
     M.items.forEach((it, k) => {
       const b = document.createElement('button'); b.type = 'button'; b.role = 'option'; b.className = 'smRow' + (it.town ? '' : ' smExtra');
       const n = document.createElement('b'); n.textContent = it.name; b.append(n);
-      if (!it.town) { const s = document.createElement('small'); s.textContent = it.id === 'last' ? 'saved' : 'any town'; b.append(s); }
+      if (!it.town) { const s = document.createElement('small'); s.textContent = it.id === 'last' ? 'saved' : it.home ? 'yours' : 'any town'; b.append(s); }
       b.addEventListener('mouseenter', () => { if (matchMedia('(hover: hover)').matches) select(k); });
       b.addEventListener('focus', () => select(k));
       b.addEventListener('click', () => go(k));
       it.row = b; list.append(b);
       if (it.x === undefined) return;
-      const p = document.createElement('button'); p.type = 'button'; p.tabIndex = -1; p.className = 'smPin' + (it.id === 'last' ? ' smLast' : '');
+      const p = document.createElement('button'); p.type = 'button'; p.tabIndex = -1; p.className = 'smPin' + (it.id === 'last' ? ' smLast' : it.home ? ' smHome' : '');
       p.setAttribute('aria-label', it.name);
       p.addEventListener('mouseenter', () => select(k));
       p.addEventListener('click', () => go(k));

@@ -30,12 +30,13 @@ export function initAccount(ctx) {
   const go = R.querySelector('.acGo'), tabs = R.querySelector('.acTabs'), signed = R.querySelector('.acSigned'), oldL = R.querySelector('.acOld'), confL = R.querySelector('.acConfirm'); // (kept: the panel borrows these nodes)
   const f = (n) => form.elements[n];
   let mode = 'create', busy = false;
-  function show(m = mode) {
+  function show(m = mode, need = '') {
     const a = account(); mode = a.guest ? (m === 'change' ? 'create' : m) : m === 'change' ? 'change' : 'signed';
     R.dataset.mode = mode;
     status.textContent = !net.online ? MSG.offline
-      : a.guest ? "You're playing as a guest: your progress is saved on this computer only. Make an account to keep it and play from anywhere."
+      : a.guest ? "Make an account (or sign in) to play. It keeps your progress safe and lets you play from anywhere."
       : `Signed in as ${a.name}.`;
+    if (need && a.guest && net.online) status.textContent = need;
     tabs.hidden = !a.guest || !net.online; signed.hidden = a.guest || mode === 'change';
     form.hidden = !net.online || mode === 'signed';
     for (const b of tabs.querySelectorAll('button')) { b.classList.toggle('on', b.dataset.ac === mode); b.setAttribute('aria-selected', b.dataset.ac === mode); }

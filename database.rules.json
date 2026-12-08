@@ -162,22 +162,60 @@
           "s": { ".validate": "newData.isNumber()" },
           "$other": { ".validate": false }
         },
+        "bank": {
+          ".validate": "newData.hasChildren(['b'])",
+          "b": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000" },
+          "tx": {
+            ".validate": "!newData.child('30').exists()",
+            "$i": {
+              ".validate": "$i.matches(/^[0-9]{1,2}$/) && newData.hasChildren(['a', 't'])",
+              "a": { ".validate": "newData.isNumber() && newData.val() >= -2000000000 && newData.val() <= 2000000000" },
+              "w": { ".validate": "newData.isString() && newData.val().length <= 24" },
+              "t": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        },
+        "inv": {
+          "h": {
+            "$tk": {
+              ".validate": "$tk.matches(/^[A-Z]{3,4}$/) && newData.hasChildren(['n', 'c'])",
+              "n": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000000" },
+              "c": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000000" },
+              "$other": { ".validate": false }
+            }
+          },
+          "e": {
+            "$tk": {
+              ".validate": "$tk.matches(/^[A-Z]{3,4}$/) && newData.hasChildren(['d', 't'])",
+              "d": { ".validate": "newData.isNumber() && newData.val() >= -0.5 && newData.val() <= 0.5" },
+              "t": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        },
         "gar": {
-          "sel": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 12" },
+          "sel": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 40" },
+          "sa": { ".validate": "newData.isNumber()" },
           "cars": {
-            ".validate": "!newData.child('12').exists()",
+            ".validate": "!newData.child('40').exists()",
             "$i": {
               ".validate": "newData.hasChildren(['ti'])",
               "ti": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 200" },
               "color": { ".validate": "newData.isNumber()" },
               "name": { ".validate": "newData.isString() && newData.val().length <= 32" },
+              "where": { ".validate": "newData.isString() && newData.val().length <= 24" },
+              "dead": { ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1)" },
+              "ms": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000" },
               "mods": {
                 "engine": { ".validate": "newData.isNumber()" }, "brakes": { ".validate": "newData.isNumber()" }, "suspension": { ".validate": "newData.isNumber()" },
                 "turbo": { ".validate": "newData.isNumber()" }, "armor": { ".validate": "newData.isNumber()" }, "bp": { ".validate": "newData.isNumber()" },
                 "nitro": { ".validate": "newData.isNumber()" }, "tint": { ".validate": "newData.isNumber()" }, "neon": { ".validate": "newData.isNumber()" },
-                "horn": { ".validate": "newData.isNumber()" },
+                "horn": { ".validate": "newData.isNumber()" }, "trans": { ".validate": "newData.isNumber()" }, "spoiler": { ".validate": "newData.isNumber()" },
                 "plate": { ".validate": "newData.isString() && newData.val().length <= 8" },
-                "paint": { "c1": { ".validate": "newData.isNumber()" }, "c2": { ".validate": "newData.isNumber()" }, "f": { ".validate": "newData.isNumber()" }, "$other": { ".validate": false } },
+                "paint": { "c1": { ".validate": "newData.isNumber()" }, "c2": { ".validate": "newData.isNumber()" }, "f": { ".validate": "newData.isNumber()" }, "p": { ".validate": "newData.isNumber()" }, "$other": { ".validate": false } },
                 "rims": { "s": { ".validate": "newData.isNumber()" }, "c": { ".validate": "newData.isNumber()" }, "$other": { ".validate": false } },
                 "$other": { ".validate": false }
               },
@@ -201,6 +239,11 @@
             "t": { ".validate": "newData.isNumber()" },
             "$other": { ".validate": false }
           }
+        },
+        "prop": {
+          "o": { ".validate": "!newData.child('40').exists()", "$i": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" } },
+          "l": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+          "$other": { ".validate": false }
         },
         "$other": { ".validate": false }
       }

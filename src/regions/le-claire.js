@@ -5,6 +5,11 @@ export default {
   id: 'le-claire',
   name: 'Le Claire',
   bounds: [14300, -10000, 19850, -6300],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [18193.6, -7163.6, 1.95], // First Central State Bank
+    [19392.4, -7896, -1.57], // Blackhawk Bank and Trust
+  ],
   names: [
     // Cody Rd, 100 block north (Wisconsin St to Jones St). Even numbers on the west side, odd on the river side.
     { match: { x: 19478.4, z: -8195.0, r: 8 }, name: 'Wide River Winery' }, // 106 N Cody Rd tasting room
@@ -57,6 +62,11 @@ export default {
     { file: 'twilight', x: 19617.0, z: -8345.0, y: -0.75, load: 800, clear: [], solid: [[19617.0, -8344.0, 5.0, 20.2, 12]] },
     // Scott County Freedom Rock on the levee
     { file: 'freedomrock', x: 19555.0, z: -8086.0, ground: true, load: 300, clear: [], solid: [[19555.0, -8086.0, 1.5, 1.0, 1.7]] },
+  ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'lec-quarry', name: 'Quarry House', addr: '21222 Great River Road', town: 'Le Claire', tier: 'high', price: 240000, slots: 8, x: 19075.7, z: -10222.1, h: -1.57, car: [19081.7, -10222.1, 1.57], floors: 2 },
   ],
   notes: 'Research: docs/regions/le-claire.md. Models: assets/src/regions/le-claire/le_claire.py (background Blender). '
     + 'Unverified: exact lots of Wide River Winery, Cody Road Coffee and Faithful Pilot within the 100 N block, Steventon\'s footprint, '

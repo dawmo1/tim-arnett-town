@@ -6,6 +6,11 @@ export default {
   id: 'bettendorf',
   name: 'Bettendorf',
   bounds: [3750, -9800, 12700, 250],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [7355.9, -3007.3, -1.93], // The Rock Island Bank
+    [8458.9, -3437.4, 1.57], // Vibrant Credit Union
+  ],
   // Business / building names: OSM shop/amenity points that sit in (or right next to) a building with no name yet,
   // limited to the Bettendorf, Riverdale and Panorama Park city limits (the box also covers part of Davenport).
   names: [
@@ -185,6 +190,14 @@ export default {
   // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
   biz: [
     { id: 'bet-cash', type: 'cash', name: 'State Street Storage', x: 12088.6, z: -4369.9, h: 2.54 }, // the self-storage block (the presses are in the back)
+  ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'bet-middle', addr: '1611 Middle Road', town: 'Bettendorf', tier: 'house', price: 38000, slots: 4, x: 5662, z: -2187, h: 0.35, car: [5656.4, -2202.1, 3.5], floors: 2 },
+    { id: 'bet-spartina', addr: '4053 Spartina Court', town: 'Bettendorf', tier: 'house', price: 46000, slots: 4, x: 8556.9, z: -3238.5, h: 0, car: [8556.7, -3249.5, 3.16], floors: 2 },
+    { id: 'bet-idaho', addr: '5663 Idaho Drive', town: 'Bettendorf', tier: 'high', price: 120000, slots: 6, x: 9003.2, z: -6180.7, h: 1.64, car: [8990.9, -6180, -1.51], floors: 2 },
+    { id: 'bet-easthill', name: 'East Hill Carriage House', addr: 'Belmont Road', town: 'Riverdale', tier: 'garage', price: 9500, slots: 6, x: 9689.7, z: -2215.8, h: -1.9, car: [9695.4, -2213.9, 1.25], floors: 1 },
   ],
   notes: 'Sources and guesses: docs/regions/bettendorf.md. Models (assets/src/regions/bettendorf/bettendorf.py) use the OSM '
     + 'footprints; facade colours are guesses. Not done: Arconic Davenport Works massing (1.6 km mill, OSM height 12.7 m is low), '

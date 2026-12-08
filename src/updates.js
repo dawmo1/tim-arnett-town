@@ -2,7 +2,32 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { date: '2026-12-07', title: 'Property, businesses and the new phone internet', items: [
+  { date: '2026-12-08', title: 'Property, businesses and the new phone internet', items: [
+    'The phone\'s Internet is now a full-screen web browser, like GTA V: a home page of websites sorted into sections, an address bar, back and home buttons, and pages you scroll and click. The game keeps going while you browse.',
+    'The Quad City Tattler, Is The Bridge Open?, Uncle Dale\'s Truth Zone and Arnett 2028 are real websites now, with front pages, articles, a bridge webcam and a donation page.',
+    'New: Quad City Bank & Rust. Money in the bank is safe: when you die the hospital bill still comes out of the cash you carry, never out of the bank. Buying things on websites takes money from the bank first, then cash.',
+    'ATMs stand outside real banks across the Quad Cities and Geneseo. Walk up to one and press E to deposit, withdraw or check your statement.',
+    'Your bank balance shows under your cash for a few seconds whenever it changes.',
+    'New: BargeX, the Quad Cities stock market. Buy and sell shares in 13 local companies (tractors, the riverboat casino, pizza, an airline and more), with price charts and your gains and losses. Everyone sees the same prices.',
+    'What you do moves the market: rob corner stores and Tim-Mart\'s stock drops, wreck police cars and the cruiser maker goes up, crash a plane and the airline sinks.',
+    'Your bank balance, statement and shares are saved with the rest of your progress.',
+    "Four car websites on the phone: Tim's Discount Wheels (cheap used cars), Kimberly Road Auto Plaza (trucks, SUVs, bikes and work vehicles), Levee Legends Motorsport (sports, muscle and luxury cars) and SkyRiver Air & Marine (a speedboat, planes and a helicopter).",
+    'Every vehicle has a picture of the real thing, speed, acceleration, braking and handling bars, and you pick its colour before you buy.',
+    'Cars come to the nearest street. Planes and the helicopter wait at Quad City International, boats at the nearest marina.',
+    'Your garage holds 12 vehicles (more with property garages). Arnett Auto\'s website shows where each one is, brings it round and buys it back for half its price plus half of what you spent on mods.',
+    'Arnett Auto now buys a stolen street car off you, no questions asked, once every 30 minutes. Or pay for a tracker and insurance and it joins your garage.',
+    'Mostly Mutual insures every car you own: if yours gets blown up, file a claim on their website and get it back for a small fee.',
+    'New at Arnett Auto: pearlescent paint, spoilers, transmission upgrades and a Sell option. Everything you buy stays on the car.',
+    'Arnett Arms has a proper online store for ammo, loadouts and body armor.',
+    'Buy your own place: 31 apartments, lofts, houses, high-end homes and garages in real buildings across Davenport, Bettendorf, Le Claire, Pleasant Valley, Rock Island, Moline, East Moline and Geneseo.',
+    'Browse them all on the Dynasty Ate Real Estate website on your phone: pictures, prices, garage space, a map pin, filters, and a button that sets your GPS to the door. Or walk up to a For Sale sign and buy it right there.',
+    'Places you own show a green house on your map and minimap. Walk up to the door and go in: apartments get a bed, a couch and a TV, houses a fireplace and a bedroom, and the high-end homes a glass wall over the river.',
+    'Sleep in your bed to heal up and save. Playing offline you sleep until morning; online the clock belongs to everyone, so you just wake up rested.',
+    'Your wardrobe changes your clothes for free.',
+    'Every place has a garage. Pull up at the blue ring by your place in almost any car and park it inside: it is yours from then on, mods and all. Cop cars, ambulances, fire trucks, buses and military vehicles are turned away.',
+    'Walk up to a car in your garage to drive it out onto the street. Owning garages also lets you keep more cars.',
+    'Pick one of your places on the Play map to wake up inside it. If you quit while at home, Last location starts you there too.',
+    'Sell a place back on the website for half what you paid. Call your Dynasty Ate agent from your phone contacts for directions home.',
     'Backstreet dealers hang around alleys, bridges and the back of bars in Davenport, Rock Island, Moline, Bettendorf and East Moline (some only at night). Walk up and press E to buy.',
     'Press K for your stash: Kush, Happy Pills, Snow and Blue Ice each give you a buzz and a perk for a while (slow-motion aiming, faster running, tougher skin, quicker healing), then a come-down. Take too much and you pass out.',
     'Press Y next to someone to sell them what you carry. Some buy at a nice markup, some say no, some call the cops, and once in a while it is an undercover cop.',
@@ -11,6 +36,11 @@ export const UPDATES = [
     'Your businesses make product over time while supplied, even a little while you are offline. Buy supplies or steal a supply truck, then drive sell runs across town for the cash (watch out for the cops and rivals). The money goes to your bank.',
     'Walk into any business you own: each has its own room and a laptop to run it. Upgrade equipment, staff and security.',
     'Rook, your new business contact, texts you when supplies run low or the stock is full, and you can run everything from his number in your phone.',
+  ] },
+  { date: '2026-12-08', title: 'Accounts', items: [
+    'You now need an account to play, so your money, cars and progress are always saved and follow you to any computer.',
+    'Press Play as a guest and the Character panel opens on Create account. Anything you already had as a guest comes with you.',
+    'Already have an account? Use Sign in.',
   ] },
   { date: '2026-12-07', title: 'Geneseo stores you can walk into', items: [
     "Walk into JW's Shooting Parlor on State Street for guns, ammo and body armor, and Four Seasons for clothes.",

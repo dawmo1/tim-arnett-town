@@ -6,6 +6,18 @@ export default {
   id: 'moline',
   name: 'Moline',
   bounds: [3200, 600, 12150, 11350],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [5116.5, 1956.1, 2.05], // Chase
+    [5883.8, 6109.1, -1.57], // Union Federal Savings & Loan
+    [6232, 6568.6, 0], // IH Mississippi Valley Credit Union
+    [7106, 3498.4, -0.07], // Dutrac Community Credit Union
+    [8137, 3637.8, 1.58], // IH Mississippi Valley Credit Union
+    [8966.4, 3640.2, -1.53], // U.S. Bank
+    [10016, 5726, -2.94], // Wells Fargo
+    [10147, 3679.5, -0.37], // Old National Bank
+    [10297.3, 3713.7, -0.03], // Union Federal Savings & Loan
+  ],
   // Moline Centre businesses (molinecentre.org directory, Nov 2026), matched by street address to the OSM building on
   // that block face; then campus and landmark buildings that OSM leaves unnamed or names oddly.
   names: [
@@ -362,6 +374,14 @@ export default {
   biz: [
     { id: 'mol-chop', type: 'chop', name: 'Moline Salvage & Parts', x: 5364.1, z: 3010.3, h: 1.56 }, // a body shop off 16th Street
     { id: 'mol-docs', type: 'docs', name: 'Riverside Copy & Print', x: 5040.4, z: 1677.5, h: -2.69 }, // an office block on River Drive
+  ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'mol-enterprise', name: 'Moline Enterprise Lofts', unit: 'Loft 210', addr: 'River Drive', town: 'Moline', tier: 'mid', price: 19500, slots: 2, x: 5402.1, z: 1497.5, h: -2.73, car: [5404.9, 1502.6, 0.5], floors: 5 },
+    { id: 'mol-leclaire', name: 'The LeClaire', unit: 'Penthouse', addr: '19th Street', town: 'Moline', tier: 'high', price: 110000, slots: 4, x: 5528.6, z: 1699.2, h: -1.11, car: [5534.5, 1696.3, -4.26], floors: 14 },
+    { id: 'mol-28a', addr: '2935 28th Avenue A', town: 'Moline', tier: 'house', price: 26000, slots: 3, x: 6682.6, z: 4661.4, h: -2.12, car: [6684.1, 4662.5, 0.94], floors: 2 },
+    { id: 'mol-6th', name: '6th Avenue Garage', addr: '6th Avenue', town: 'Moline', tier: 'garage', price: 12000, slots: 6, x: 5685.8, z: 1822.2, h: 0.46, car: [5683.2, 1816.8, -2.68], floors: 1 },
   ],
   notes: 'Research, sources and open issues: docs/regions/moline.md. Bounds overlap East Moline / Coal Valley / Rock Island; '
     + 'only Moline-proper things are placed (x < 9550 mostly, plus Black Hawk College names). Unverified: water-tower colours, '
