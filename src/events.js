@@ -101,11 +101,12 @@ function step(ev, dt) {
     try { ev.T.update(ev, dt); } catch (e) { console.warn('street event', ev.id, e); fail(ev, ''); }
     for (const w of ev.people) if (w.leaveNow) walkOff(ev, w, dt);
     if (!ev.done) {
-      if (!ev.job && ((!ev.seen && ev.t > (ev.T.life || 100)) || (d > 320 && ev.t > 20 && !ev.dest && !ev.ride))) fail(ev, ''); // missed it
+      if (!ev.job && ((!ev.seen && ev.t > (ev.T.life || 100)) || (d > 320 && ev.t > 20 && !ev.dest && !ev.ride && !ev.keepAlive))) fail(ev, ''); // missed it
       else if (ev.job && P_dead()) fail(ev, '');
       else if ((ev.theme === 'chaos' || ev.theme === 'help') && !ev.ride && ev.people.length && ev.people.every((w) => w.mode !== 'script' && w.mode !== 'hostile' && !w.held)) fail(ev, ''); // everyone scattered (gunfire...)
     }
     if (ev.done) {
+      ev.blip = null;
       for (const mk of [...ev.marks]) dropMarker(ev, mk);
       ev.dest = null;
       if (ev.job) { jobCool = clock + (ev.ok ? 5 : 10); if (ev.ok && shift?.T === ev.T) shift.earned += ev.cash || 0; }
@@ -170,6 +171,7 @@ export function eventBlips() {
   const out = [];
   for (const e of events) {
     if (e.done) continue;
+    if (e.blip) { out.push(...e.blip()); continue; } // (business jobs: their own blips, events/biz.js)
     if (e.dest) out.push({ x: e.dest.x, z: e.dest.z, type: null, color: '#ffd23f', size: 6, label: '', name: e.dest.name || e.label });
     else if (e.label) out.push({ x: e.x, z: e.z, color: '#ff9100', size: 5, label: '!', name: e.label });
   }

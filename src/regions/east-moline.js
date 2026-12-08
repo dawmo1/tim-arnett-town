@@ -238,6 +238,9 @@ export default {
   // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
   biz: [
     { id: 'em-weed', type: 'weed', name: 'Green Acres Hydroponics', x: 11101.2, z: 1240.5, h: 1.60 }, // a warehouse off 7th Street
+    // more businesses (2026-12-08): real commercial buildings, made-up names
+    { id: 'em-wash', type: 'wash', name: "Silver Bullet Car Wash", x: 10186.8, z: 3831.9, h: 0.35 }, // the car wash on Avenue of the Cities
+    { id: 'em-pawn', type: 'pawn', name: "Avenue Pawn & Gold", x: 11771.2, z: 3855.8, h: 1.56 }, // the shop block on 11th Street off Avenue of the Cities
   ],
   // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
   // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.

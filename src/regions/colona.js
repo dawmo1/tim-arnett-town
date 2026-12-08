@@ -92,4 +92,8 @@ export default {
   notes: 'Research and sources: docs/regions/colona.md. Models: assets/src/regions/colona/colona.py (background Blender). ' +
     'Both OSM water towers (silver one at 1st Ave / 1st St, 18318,4544; the east one at 20979,6272) are already drawn by the core from OSM, so no watertower places here (they would double up). ' +
     'Not done: City Hall / main-street facades (no reference photos found), the Bi-State sporting clays course in the woods, Lavender Crest Winery sign (location unknown), the I-80/I-88 interchange (north of these bounds, z < 3600) and the Big X (I-74/I-80/I-280, just south-east).',
+  // businesses for sale (biz.js; read map-wide through src/spots.js): { id, type, name, x, z (the sidewalk at the door), h (facing in) }
+  biz: [
+    { id: 'col-wash', type: 'wash', name: "Green River Car Wash", x: 17911.4, z: 4439.2, h: -1.56 }, // the car wash on 4th Street
+  ],
 };

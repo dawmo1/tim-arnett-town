@@ -190,6 +190,10 @@ export default {
   // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
   biz: [
     { id: 'bet-cash', type: 'cash', name: 'State Street Storage', x: 12088.6, z: -4369.9, h: 2.54 }, // the self-storage block (the presses are in the back)
+    // more businesses (2026-12-08): real commercial buildings, made-up names
+    { id: 'bet-wash', type: 'wash', name: "Bubble Bandit Car Wash", x: 7876.5, z: -3856.9, h: -3.14 }, // the car wash on Towne Point
+    { id: 'bet-laundry', type: 'laundry', name: "Spruce Hills Press & Fold", x: 6602.3, z: -2681.2, h: 1.88 }, // the dry cleaner on Spruce Hills Drive
+    { id: 'bet-tow', type: 'tow', name: "Devils Glen Towing", x: 7801.0, z: -2930.9, h: -1.57 }, // the muffler shop on Devils Glen Road
   ],
   // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
   // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.

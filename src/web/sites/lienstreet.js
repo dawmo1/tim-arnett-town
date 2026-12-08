@@ -56,7 +56,7 @@ registerSite({
         info.append(h('p', 'lsMeta', `About ${fmt(st.hourly)} an hour while supplied${st.front ? ` · front income ${fmt(st.front)} an hour` : ''}`));
         const acts = h('div', 'lsActs');
         acts.append(
-          btn('Buy supplies', st.supplies >= 99 ? 'Full' : fmt(st.supplyCost), () => said(biz.buySupplies(s.id, pay), 'Supplies delivered'), st.supplies >= 99),
+          btn('Buy supplies', st.supplies >= 99 ? 'Full' : fmt(st.supplyCost), () => said(biz.buySupplies(s.id, pay), 'Supplies ordered: here in about a minute'), st.supplies >= 99),
           btn('Supply run', 'Steal a truck: free', () => { const e = biz.startSupply(s.id); if (e) api.note(e); else api.close(); }, st.supplies >= 90),
           btn(`Sell ${s.T.product}`, fmt(st.value), () => { const e = biz.startSell(s.id); if (e) api.note(e); else api.close(); }, st.stock < 3),
           btn('Map', 'Set a waypoint', () => { biz.gps(s.id); api.note('Waypoint set'); }),
