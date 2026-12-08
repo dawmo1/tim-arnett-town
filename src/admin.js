@@ -288,9 +288,9 @@ const CMDS = {
     if (!['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].includes(w)) return err('weather <clear|cloudy|rain|storm|fog|snow|auto>');
     shareWorld({ w }); ok(`Weather: ${w} (it eases in)`);
   } },
-  killpeds: { a: 1, use: '[radius]', help: 'Knock out pedestrians near you (default 60 m)', run([s]) { ok(`${C.killPeds(num(s) || 60)} down`); } },
+  killpeds: { a: 1, use: '[radius ft]', help: 'Knock out pedestrians near you (default 200 ft)', run([s]) { ok(`${C.killPeds(num(s) * 0.3048 || 60)} down`); } },
   clearcops: { a: 1, help: 'Remove the police and clear your stars', run() { C.clearCops(); ok('Cops cleared'); } },
-  cleartraffic: { a: 1, use: '[radius]', help: 'Remove traffic near you (default 150 m)', run([s]) { ok(`${C.clearTraffic(num(s) || 150)} cars removed`); } },
+  cleartraffic: { a: 1, use: '[radius ft]', help: 'Remove traffic near you (default 500 ft)', run([s]) { ok(`${C.clearTraffic(num(s) * 0.3048 || 150)} cars removed`); } },
   // ----- online moderation (receivers check net.admins[from]) -----
   players: { a: 1, help: 'Who is online, numbered (#n works wherever a player is asked for)', run() {
     const list = ordered(); shown = list.map((x) => x.uid);

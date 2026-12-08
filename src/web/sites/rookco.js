@@ -11,10 +11,11 @@ import * as biz from '../../biz.js';
 import { dealerSpots } from '../../dealers.js';
 import { atms } from '../../atm.js';
 import { inv, DRUGS } from '../../drugs.js';
+import { fmtDist } from '../../util.js';
 
 const PB = biz.PB;
 let tab = 'mine', sure = null, sureAt = 0; // (closing a hustle down asks twice)
-const fmtD = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+const fmtD = fmtDist;
 const mins = (s) => (s >= 60 ? `${Math.ceil(s / 60)} min` : `${Math.ceil(s)} s`);
 
 function btn(label, sub, on, off = false, cls = '') {
