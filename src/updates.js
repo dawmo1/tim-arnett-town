@@ -2,6 +2,11 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Original driving is back', items: [
+    'Cars drive exactly like they did before the vehicle overhaul: same grip, steering, speed and slides.',
+    'The chase camera stays behind the car again instead of swinging out in slides.',
+    'Engine sounds still change gear as you speed up.',
+  ] },
   { date: '2026-12-08', title: 'Driving and home fixes', items: [
     'Driving grips again: cars go where you steer and straighten up on their own. The back only slides when you pull the handbrake.',
     'Tyre smoke and skid marks only show in real slides and burnouts, dust only off-road, and exhaust puffs and backfires are toned down.',

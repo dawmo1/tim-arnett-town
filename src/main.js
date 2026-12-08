@@ -3913,9 +3913,8 @@ function updateCamera(dt) {
   else if (me.lookBack) { me.lookBack = false; if (me.veh) camYaw = me.veh.h; }
   const hood = me.veh && vcam === 2 && !me.dead && !spawnCam;
   if (me.veh && !me.veh.T.tank && !me.lookBack && performance.now() - lastMouse > (hood ? 600 : 1200) && Math.abs(me.veh.speed) > 3) {
-    // in a slide the chase cam swings out between where the nose points and where the car is going (GTA style)
-    const v = me.veh, vd = Math.atan2(v.vx || 0, v.vz || 0), slide = Math.hypot(v.vx || 0, v.vz || 0) > 5 && !v.T.plane && !v.T.boat ? angDiff(v.h, vd) : 0;
-    const aim = (v.speed > 0 ? v.h : v.h + Math.PI) + (hood ? 0 : clamp(slide, -1, 1) * 0.45);
+    // the chase cam settles in behind the nose (as it always did)
+    const v = me.veh, aim = v.speed > 0 ? v.h : v.h + Math.PI;
     camYaw += angDiff(camYaw, aim) * Math.min(1, dt * (hood ? 6 : 1.6 + Math.min(2.4, Math.abs(v.speed) * 0.08)));
   }
   if (hood) { // hood / first person: at the driver's eyes, the mouse looks around
