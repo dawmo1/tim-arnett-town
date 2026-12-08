@@ -718,6 +718,8 @@ export function soundWasted() {
     o.connect(lp); lp.connect(g); g.connect(uiBus); o.start(t); o.stop(t + 2.7);
   }
 }
+// a doorbell: ding-dong (someone at your door, or you ringing one)
+export function soundDoorbell() { tone('sine', 784, 0.7, 0.14, 0, uiBus); tone('sine', 622, 0.9, 0.14, 0.42, uiBus); }
 export function soundStunt() { [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, 0.18, 0.12, i * 0.08, uiBus)); }
 // wanted level up: a dispatcher's radio squelch and a burst of chatter
 export function soundWanted() {

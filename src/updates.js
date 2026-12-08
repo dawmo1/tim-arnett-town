@@ -2,6 +2,11 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Doorbells', items: [
+    "Visit a friend: press E at their apartment's door while they're inside, and pick Ring with their name. They get asked whether to let you in.",
+    'If you own a place in the same building, the door gives you all the choices at once: your apartment, your garage, or ringing whoever is home.',
+    'Guests walk into the same apartment as the owner and can leave by the door whenever they like.',
+  ] },
   { date: '2026-12-08', title: 'Side missions, homes and your stash', items: [
     'Side missions no longer start when you drive past. Find the orange ! on the map, walk up to the person (or stop next to them in a car) and press E to start.',
     'Going in and out of your house and garage plays a short scene: you walk through your front door, or the garage door rolls up and your car drives in or out.',

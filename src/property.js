@@ -433,11 +433,14 @@ function build(p, x, y, z, part) {
 }
 // Go in: build the room (part 'home' or 'garage') under the door and stand at its entry (or, having just parked, by your
 // car in the garage). Returns where to stand.
-export function enter(p, part = hasHome(p) ? 'home' : 'garage', atCar = -1) {
+// guest: let in by the owner at their doorbell (main.js): their home, never the garage (that's the guest's own cars)
+export function enter(p, part = hasHome(p) ? 'home' : 'garage', atCar = -1, guest = false) {
   interior.leave();
+  if (guest) part = 'home';
   if (part === 'garage' && !hasGarage(p)) part = 'home';
   if (part === 'home' && !hasHome(p)) part = 'garage';
   const gy = W.groundHeight(p.x, p.z), R = build(p, p.x, gy - DEPTH, p.z, part);
+  if (guest) R.guest = true;
   interior.enterOwn(R);
   const c = atCar >= 0 && R.parked.find((q) => q.slot === atCar);
   if (c) return { x: c.x + 2.2, y: R.y, z: c.z, h: Math.PI / 2 };
@@ -449,6 +452,7 @@ export function insideNear(x, z) {
   if (R.half && (Math.abs(x - R.x) > R.half[0] + 0.5 || Math.abs(z - R.z) > R.half[1] + 0.5)) return { kind: 'lost' }; // (outside the walls somehow)
   if (Math.hypot(R.exit.x - x, R.exit.z - z) < 1.6) return { kind: 'exit' };
   for (const c of R.parked) if (Math.hypot(c.x - x, c.z - z) < 3.0) return { kind: 'car', slot: c.slot, c };
+  if (R.guest) return null; // (a visitor: the way out only)
   let best = null, bd = Infinity;
   for (const s of R.spots) { const d = Math.hypot(s.x - x, s.z - z); if (d < s.r && d < bd) { bd = d; best = s; } }
   return best;

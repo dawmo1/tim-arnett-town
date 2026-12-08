@@ -226,7 +226,7 @@ function goIn() {
         C = null; letterbox(false); ctx.done(d.h); ctx.fade(false); if (c.f?.gar) c.f.gar.want = 0;
         return;
       }
-    } else ctx.inside(c.p, c.part);
+    } else ctx.inside(c.p, c.part, c.guest);
     if (c.f?.front) { c.f.front.want = 0; c.f.front.open = 0; }
     if (c.f?.gar) { c.f.gar.want = 0; c.f.gar.open = 0; }
     C = null; letterbox(false);
@@ -247,16 +247,16 @@ function skip() {
 }
 
 // On foot at your door (the door menu's "Enter apartment" / "Enter garage"): walk in. false = not now (the caller fades).
-export function walkIn(p, part, me) {
+export function walkIn(p, part, me, guest = false) {
   if (C || !scene) return false;
   const f = fixtures(p), d = f?.front?.spot;
   if (!d) { // no wall found for a door: just the walk and the fade
     const [fx, fz] = fwd(p.h);
-    start({ kind: 'walkIn', p, part, f, phase: 'walk', from: { x: me.x, z: me.z, h: me.h }, a: { x: p.x, z: p.z }, b: { x: p.x + fx * 1.4, z: p.z + fz * 1.4 }, h: p.h, gy: W.groundHeight(p.x, p.z), cam: { x: p.x - fx * 5 + fz * 2, y: W.groundHeight(p.x, p.z) + 1.7, z: p.z - fz * 5 - fx * 2, lx: p.x, lz: p.z } });
+    start({ kind: 'walkIn', p, part, guest, f, phase: 'walk', from: { x: me.x, z: me.z, h: me.h }, a: { x: p.x, z: p.z }, b: { x: p.x + fx * 1.4, z: p.z + fz * 1.4 }, h: p.h, gy: W.groundHeight(p.x, p.z), cam: { x: p.x - fx * 5 + fz * 2, y: W.groundHeight(p.x, p.z) + 1.7, z: p.z - fz * 5 - fx * 2, lx: p.x, lz: p.z } });
     return true;
   }
   const cam = d.cam;
-  start({ kind: 'walkIn', p, part, f, d, phase: 'walk', from: { x: me.x, z: me.z, h: me.h }, a: { x: d.x + d.nx * 0.75, z: d.z + d.nz * 0.75 }, b: { x: d.x - d.nx * 0.9, z: d.z - d.nz * 0.9 }, h: d.h + Math.PI, gy: d.gy,
+  start({ kind: 'walkIn', p, part, guest, f, d, phase: 'walk', from: { x: me.x, z: me.z, h: me.h }, a: { x: d.x + d.nx * 0.75, z: d.z + d.nz * 0.75 }, b: { x: d.x - d.nx * 0.9, z: d.z - d.nz * 0.9 }, h: d.h + Math.PI, gy: d.gy,
     cam: { x: cam.x, y: cam.y, z: cam.z, lx: d.x + d.nx * 0.6, lz: d.z + d.nz * 0.6 } });
   return true;
 }

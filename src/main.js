@@ -1342,6 +1342,8 @@ net.handlers.event = (e) => {
       break;
     }
     case 'copHit': if (isHost) police.damageCop(e.id, +e.dmg || 0, !!e.pk); break; // (pk: they shot a helicopter's pilot)
+    case 'ring': if (e.to === net.uid) gotRing(e); break; // someone at the door of the place we're in (doorbells, below)
+    case 'ringAns': if (e.to === net.uid) ringAnswered(e); break;
     case 'pedHit': { const w = amb.pedHitEvent(e); if (w) hurtWalker(w, +e.dmg || 0, +e.dx || 0, +e.dz || 0, { x: w.x, y: (w.y || 0) + (+e.hy || 1.2), z: w.z }, +e.f || 3, false, e.from); break; } // one of ours, hurt on their screen
     case 'boom': explode(e.x, e.y, e.z, String(e.by || 'an explosion'), e.bu, false, clamp(+e.s || 1, 1, 3)); break;
     case 'mg': mil.setRemoteMg(vehById.get(e.id), e.on); break; // a jet's cannon on / off (military.js draws the tracers)
@@ -3590,10 +3592,10 @@ function garagePickup(name) {
 // ---- property (property.js): your door, your rooms, your garage
 let padSkip = null; // the garage spot you just drove out onto: E there gets you out, until you've driven off it
 // part: 'home' or 'garage' (property.js builds one room at a time); atCar: having just parked, stand by that car
-function enterHome(p, part, atCar = -1, instant = false) {
+function enterHome(p, part, atCar = -1, instant = false, guest = false) {
   const go = () => {
     me.outside = { ...property.doorOut(p), exact: true }; // (leaving puts you on the sidewalk by the door, facing away from it)
-    const at = property.enter(p, part, atCar);
+    const at = property.enter(p, part, atCar, guest);
     if (me.swim) { me.swim = false; swim.reset(); }
     me.x = at.x; me.y = at.y; me.z = at.z; me.vy = 0; me.vx = me.vz = 0; me.h = at.h; camYaw = at.h; camPitch = 0.12; camDist = null; me.crouch = false;
     me.move = null; me.rag = null; cover.leave();
@@ -3610,8 +3612,10 @@ function choose(title, sub, opts) {
 }
 const placeTitle = (p) => (p.tier === 'garage' ? 'Garage' : property.homeWord(p) === 'house' ? 'House' : 'Apartment');
 function atPropertyDoor(p) {
-  if (!property.isOwned(p.id)) { // a For Sale sign: the listing, buy it on the spot with cash
-    openShop(`Dynasty Ate · ${property.fullName(p)}`, [{ label: `Buy ${property.title(p)}`, sub: `${property.TIERS[p.tier].label} · ${p.addr}, ${p.town} · garage for ${p.slots} cars`, price: p.price, buy: () => { property.buy(p, () => true); closeShop(); } }]);
+  const bells = inAt(p).map((r) => ({ label: `Ring ${r.name}`, sub: `${r.name} is home: ask them to let you in`, go: () => ringBell(p, r) }));
+  if (!property.isOwned(p.id)) { // a For Sale sign: the listing, buy it on the spot with cash (and the bell of anyone who's home)
+    openShop(`Dynasty Ate · ${property.fullName(p)}`, [...bells.map((b) => ({ label: b.label, sub: b.sub, tag: '', act: () => { closeShop(); b.go(); } })),
+      { label: `Buy ${property.title(p)}`, sub: `${property.TIERS[p.tier].label} · ${p.addr}, ${p.town} · garage for ${p.slots} cars`, price: p.price, buy: () => { property.buy(p, () => true); closeShop(); } }]);
     return;
   }
   if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
@@ -3619,7 +3623,54 @@ function atPropertyDoor(p) {
   choose(placeTitle(p), property.fullName(p), [
     property.hasHome(p) && { label: `Enter ${w}`, go: () => walkIn(p, 'home') },
     property.hasGarage(p) && { label: 'Enter garage', sub: `${garage.carsAt(p.id).length} of ${p.slots} cars`, go: () => walkIn(p, 'garage') },
+    ...bells,
   ]);
+}
+// ---- doorbells (Dain 2026-12-08): at a door, any player who's inside a place there right now can be rung (several people
+// can own the same apartment, GTA style). They get "Let them in?"; yes, and you walk into their place (the same room, built
+// the same way under the door on your screen, so you see each other in there). A visitor can only leave.
+// (Who's home: a player deep under the street, by this door. Their own game checks it's really this place.)
+const RING_WAIT = 30000;
+let ringing = null; // { p, uid, name, at }: my ring, waiting
+const rings = []; // rings at the place I'm in: { from, name, p, at }
+function inAt(p) {
+  if (!net.online || !property.hasHome(p)) return [];
+  const gy = W.groundHeight(p.x, p.z), out = [];
+  for (const r of remotes.values()) if (!r.away && !r.dead && r.y < gy - 200 && Math.hypot(r.x - p.x, r.z - p.z) < 25) out.push(r);
+  return out;
+}
+function ringBell(p, r) {
+  if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
+  ringing = { p, uid: r.uid, name: r.name, at: performance.now() };
+  sendEvent('ring', { to: r.uid, p: p.id, n: me.name });
+  fx.soundDoorbell(); me.h = p.h; ui.flashPrompt(`You rang ${r.name}`);
+}
+function gotRing(e) {
+  const R = interior.room, p = R?.prop;
+  if (!playing || me.dead || !p || p.id !== e.p || R.guest || !property.isOwned(p.id)) { sendEvent('ringAns', { to: e.from, p: e.p, ok: 0, n: me.name, gone: 1 }); return; }
+  const name = remotes.get(e.from)?.name || cleanName(e.n) || 'Someone';
+  for (let i = rings.length - 1; i >= 0; i--) if (rings[i].from === e.from) rings.splice(i, 1);
+  rings.push({ from: e.from, name, p, at: performance.now() });
+  fx.soundDoorbell(); ui.addFeed(`${name} is at your door`);
+}
+function answerRing(r, ok) { sendEvent('ringAns', { to: r.from, p: r.p.id, ok: ok ? 1 : 0, n: me.name }); if (ok) ui.flashPrompt(`You let ${r.name} in`); }
+function ringAnswered(e) {
+  if (!ringing || ringing.uid !== e.from || ringing.p.id !== e.p) return;
+  const p = ringing.p, who = ringing.name; ringing = null;
+  if (!e.ok) { ui.flashPrompt(e.gone ? 'Nobody answered' : `${who} didn't let you in`); return; }
+  if (me.dead || me.veh || interior.room || wanted.stars > 0 || Math.hypot(p.x - me.x, p.z - me.z) > 8) { ui.flashPrompt(`${who} opened the door, but you'd gone`); return; }
+  ui.flashPrompt(`${who} let you in`);
+  me.crouch = false; me.move = null; cover.leave(); anim.stop(); myAct = null;
+  if (!propcut.walkIn(p, 'home', me, true)) enterHome(p, 'home', -1, false, true);
+}
+// a few times a second: rings time out; one waiting at the door comes up as a choice when you're free to answer
+function checkRings() {
+  const t = performance.now();
+  if (ringing && t - ringing.at > RING_WAIT + 5000) { ringing = null; ui.flashPrompt('Nobody answered'); }
+  for (let i = rings.length - 1; i >= 0; i--) if (t - rings[i].at > RING_WAIT || interior.room?.prop !== rings[i].p) rings.splice(i, 1);
+  if (!rings.length || !playing || paused || shopOpen || me.dead || me.enter || phone.isOpen() || propcut.active() || modshop.active()) return;
+  const r = rings.shift();
+  choose('Doorbell', `${r.name} is at the door`, [{ label: 'Let them in', go: () => answerRing(r, true) }, { label: "Don't answer", go: () => answerRing(r, false) }]);
 }
 // in at your front door: the walk-in cut-scene (propcut.js), or just the fade
 function walkIn(p, part) {
@@ -3644,6 +3695,7 @@ function leaveHome() {
 // the door inside: out to the street, or through to the place's other room
 function atHomeExit() {
   const R = interior.room, p = R.prop, w = property.homeWord(p);
+  if (R.guest) { leaveHome(); return; } // a visitor: just out
   if (R.part === 'garage') choose('Garage', property.fullName(p), [{ label: 'Leave on foot', go: leaveHome }, property.hasHome(p) && { label: `Go to ${w}`, go: () => enterHome(p, 'home') }]);
   else choose(placeTitle(p), property.fullName(p), [{ label: 'Leave', go: leaveHome }, property.hasGarage(p) && { label: 'Go to garage', sub: `${garage.carsAt(p.id).length} of ${p.slots} cars`, go: () => enterHome(p, 'garage') }]);
 }
@@ -3673,7 +3725,7 @@ function propertyHint() {
   if (!me.swim && modshop.hint(me.x, me.z)) return modshop.hint(me.x, me.z); // at a mod shop's door
   const pd = !me.swim && property.doorNear(me.x, me.z);
   if (!pd && !me.swim) return biz.doorHint(me, null);
-  return !pd ? '' : property.isOwned(pd.id) ? 'Press <kbd>E</kbd> to enter' : 'Press <kbd>E</kbd> to see the listing';
+  return !pd ? '' : property.isOwned(pd.id) ? 'Press <kbd>E</kbd> to enter' : inAt(pd).length ? 'Press <kbd>E</kbd> to ring the doorbell' : 'Press <kbd>E</kbd> to see the listing';
 }
 // sleep: health back and the game saved. The clock is shared online, so only alone (offline) do you sleep till morning
 function sleepHome() {
@@ -4226,7 +4278,7 @@ propcut.initPropcut(scene, { lock: () => { keys.clear(); mouseDown = false; aimi
   seat: (v, dt) => shopSeat(v, dt), myCar: () => (me.seat ? null : me.veh),
   place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; me.ch.g.position.set(x, y, z); },
   done: (h) => { camYaw = h; camPitch = 0.12; camDist = null; me.moveSpeed = 0; },
-  inside: (p, part) => enterHome(p, part, -1, true),
+  inside: (p, part, guest) => enterHome(p, part, -1, true, guest),
   parked: (v, p, part) => {
     if (me.veh !== v) return false;
     const slot = garage.storeCar(v, p.id);
@@ -4351,7 +4403,7 @@ function updateHud(dt, t) {
     for (const sb of storeList(false)) blips.push(sb);
     for (const e of eventBlips()) blips.push({ type: 'event', ...e });
     blips.push(...cargoBlips());
-    checkSeize();
+    checkSeize(); checkRings();
     garage.tick(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);
     blips.push(...garage.blips());
     blips.push(...property.blips());
