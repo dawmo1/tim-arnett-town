@@ -78,7 +78,7 @@ export function initModshop(s, c) { scene = s; ctx = c; }
 // ---------- what may go in ----------
 function refuse(v) {
   const T = v.T;
-  if (T.police || T.siren || T.mil) return "They don't touch emergency vehicles";
+  if (T.police || T.siren || T.mil) return "Emergency vehicles can't be modded";
   if (T.plane || T.heli || T.boat) return null; // (no door for those at all)
   if (T.hgt > DH - 0.2 || T.wid > DW - 0.6) return "That won't fit through the door";
   if (v.exploded) return null;
@@ -326,7 +326,7 @@ function enterShop() {
 function bought(it) {
   if (!A || !A.hot || !wanted.stars || !String(it.path || '').startsWith('paint.')) return;
   resetWanted(); A.hot = false;
-  ui.announce('WANTED LEVEL CLEARED', 'New paint, new car as far as the cops know', '#7cf29a');
+  ui.announce('WANTED LEVEL CLEARED', 'Respray cleared your stars', '#7cf29a');
 }
 function closed() {
   if (!A) return;
