@@ -1,4 +1,4 @@
-// Quad City Bank & Rust ("Banking you can almost trust"): your bank account. Online from the phone it's a banking
+// Quad City Bank & Rust: your bank account. Online from the phone it's a banking
 // website; at an ATM in the world (src/atm.js) the same account comes up on the machine's screen. Money in the bank is
 // safe when you die or get busted (the hospital bill and fines come out of cash), and website purchases take it first.
 import { registerSite } from '../registry.js';
@@ -53,18 +53,18 @@ registerSite({
   render(el, api) {
     el.classList.add('bk');
     if (api.from === 'atm' && String(api.arg || '').startsWith('atm')) return atm(el, api);
-    const pf = portfolio(), name = api.ctx?.name?.() || 'valued customer';
+    const pf = portfolio(), name = api.ctx?.name?.() || 'customer';
     el.append(
       h('header.bk-head', logo(), h('nav', h('span', 'Accounts'), h('span', 'Transfers'), h('a', { href: '#', onclick: (e) => { e.preventDefault(); api.go('stocks'); } }, 'Investing'), h('span', 'Help')), h('span.bk-sec', '🔒 Signed in')),
-      h('div.bk-hero', h('div', h('h1', `Welcome back, ${name}.`), h('p', 'Banking you can almost trust. Member FDIC (Fairly Decent Insurance, Corn-backed).')),
+      h('div.bk-hero', h('div', h('h1', `Welcome back, ${name}.`)),
         h('div.bk-total', h('small', 'Total net worth'), h('b', money(api.bank() + api.cash() + pf.value)))),
       h('div.bk-cards',
-        h('div.bk-card.main', h('small', 'Everyday Checking ··4471'), h('b', money(api.bank())), h('p', 'Safe if you die. Spent first on website purchases.')),
-        h('div.bk-card', h('small', 'Cash on hand'), h('b', money(api.cash())), h('p', 'Pay a hospital bill or a fine from this. Deposit it to keep it.')),
+        h('div.bk-card.main', h('small', 'Everyday Checking ··4471'), h('b', money(api.bank())), h('p', 'Kept when you die. Used first for website purchases.')),
+        h('div.bk-card', h('small', 'Cash on hand'), h('b', money(api.cash())), h('p', 'Hospital bills and fines come out of cash. Deposit it to keep it safe.')),
         h('div.bk-card.link', { onclick: () => api.go('stocks') }, h('small', 'BargeX investments'), h('b', money(pf.value)), h('p', pf.cost ? `${pf.value >= pf.cost ? '▲' : '▼'} ${money(pf.value - pf.cost)} since you bought` : 'Buy shares on BargeX ›'))),
       h('div.bk-cols',
         h('section.bk-panel', h('h2', 'Move money'), transfer(api), h('p.bk-fine', 'ATMs: at banks and gas stations across the Quad Cities.')),
         h('section.bk-panel.wide', h('h2', 'Recent activity'), history(api))),
-      h('footer.bk-foot', '© Quad City Bank & Rust. Rust is a feature. Not a real bank. Your money is as safe as you are.'));
+      h('footer.bk-foot', '© Quad City Bank & Rust'));
   },
 });

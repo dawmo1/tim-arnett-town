@@ -5,19 +5,19 @@
 // rob corner stores and Tim-Mart dips, wreck cop cars and the cruiser maker climbs, crash a plane and the airline falls.
 // Holdings and those event effects are saved in the profile (`inv`).
 export const STOCKS = [
-  { tk: 'BUCK', name: 'Buck & Doe Tractor Co.', what: 'Green tractors, yellow wheels, Moline since forever', base: 412, vol: 1.0, color: '#3d8b37' },
-  { tk: 'BELL', name: 'Arnett Belle Riverboat Casino', what: 'Gaming on the Mississippi (technically moored)', base: 58, vol: 1.6, color: '#b8862b' },
+  { tk: 'BUCK', name: 'Buck & Doe Tractor Co.', what: 'Tractors and farm equipment, based in Moline', base: 412, vol: 1.0, color: '#3d8b37' },
+  { tk: 'BELL', name: 'Arnett Belle Riverboat Casino', what: 'Riverboat casino on the Mississippi', base: 58, vol: 1.6, color: '#b8862b' },
   { tk: 'KATS', name: 'Channel Kat Water Taxi Lines', what: 'Riverboats between the Quad Cities', base: 14, vol: 1.4, color: '#2f86b8' },
-  { tk: 'QCBR', name: 'Quad City Bank & Rust', what: 'Banking you can almost trust', base: 96, vol: 0.6, color: '#1f4e8c' },
+  { tk: 'QCBR', name: 'Quad City Bank & Rust', what: 'Banking and ATMs', base: 96, vol: 0.6, color: '#1f4e8c' },
   { tk: 'SAPY', name: "Sappy Joe's Pizza", what: 'Taco pizza and the birthday sundae', base: 31, vol: 1.2, color: '#d8402f' },
-  { tk: 'HIFE', name: 'Hi-Fee Supermarkets', what: 'A helpful smile in every aisle (smile fee extra)', base: 73, vol: 0.7, color: '#c62828' },
-  { tk: 'TMRT', name: 'Tim-Mart Convenience Stores', what: 'Gas, slushies and a clerk who has seen things', base: 22, vol: 1.3, color: '#e0a526' },
-  { tk: 'BLUE', name: 'Bluelight Fleet Supply', what: 'Police cruisers, sirens and spare doors', base: 47, vol: 1.1, color: '#2a5bd7' },
+  { tk: 'HIFE', name: 'Hi-Fee Supermarkets', what: 'Grocery stores', base: 73, vol: 0.7, color: '#c62828' },
+  { tk: 'TMRT', name: 'Tim-Mart Convenience Stores', what: 'Gas stations and convenience stores', base: 22, vol: 1.3, color: '#e0a526' },
+  { tk: 'BLUE', name: 'Bluelight Fleet Supply', what: 'Police vehicles and equipment', base: 47, vol: 1.1, color: '#2a5bd7' },
   { tk: 'ARMS', name: 'Arnett Arms Holdings', what: 'Firearms and ammunition, family owned', base: 88, vol: 1.2, color: '#a3261f' },
-  { tk: 'MOLI', name: 'Mutual of Moline Insurance', what: 'Car insurance that pays out (eventually)', base: 64, vol: 0.8, color: '#6a4bb5' },
-  { tk: 'QJET', name: 'QuadJet Airways', what: 'Nonstop to Chicago, mostly', base: 19, vol: 1.8, color: '#11a3a3' },
-  { tk: 'GNSK', name: 'Genesick Health System', what: 'Hospitals, bills and more bills', base: 121, vol: 0.7, color: '#0f8a6a' },
-  { tk: 'ARSD', name: 'Arsenal Island Dynamics', what: 'Defense contractor. Tanks. Do not ask.', base: 205, vol: 1.0, color: '#556b2f' },
+  { tk: 'MOLI', name: 'Mutual of Moline Insurance', what: 'Vehicle insurance', base: 64, vol: 0.8, color: '#6a4bb5' },
+  { tk: 'QJET', name: 'QuadJet Airways', what: 'Regional airline at Quad City International', base: 19, vol: 1.8, color: '#11a3a3' },
+  { tk: 'GNSK', name: 'Genesick Health System', what: 'Hospitals and clinics', base: 121, vol: 0.7, color: '#0f8a6a' },
+  { tk: 'ARSD', name: 'Arsenal Island Dynamics', what: 'Defense contractor', base: 205, vol: 1.0, color: '#556b2f' },
 ];
 export const byTk = Object.fromEntries(STOCKS.map((s) => [s.tk, s]));
 let clock = () => Date.now();

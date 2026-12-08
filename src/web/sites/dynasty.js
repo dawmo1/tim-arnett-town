@@ -80,7 +80,7 @@ function listView(root, api) {
   sort.value = state.sort; sort.onchange = () => { state.sort = sort.value; api.rerender(); };
   bar.append(town, sort); root.append(bar);
   const grid = el('div', 'dynGrid');
-  if (!items.length) grid.append(el('p', 'dynEmpty', state.f === 'mine' ? "You don't own anything yet. Every great empire starts with a studio apartment." : 'Nothing matches. Try another town.'));
+  if (!items.length) grid.append(el('p', 'dynEmpty', state.f === 'mine' ? "You don't own any property yet." : 'Nothing matches. Try another town.'));
   for (const p of items) {
     const card = el('button', 'dynCard' + (P.isOwned(p.id) ? ' owned' : '')); card.type = 'button';
     card.append(thumb(p, 260, 150));
@@ -113,7 +113,7 @@ function detailView(root, api, p) {
     const have = (api.cash?.() ?? 0) + (api.bank?.() ?? 0); // (the bank first, then cash)
     buy.onclick = () => {
       const pay = (n) => (api.spend ? api.spend(n, `bought ${P.title(p)}`) : false);
-      if (P.buy(p, pay)) { state.msg = `Welcome home. ${P.title(p)} is yours: it's on your map.`; api.note?.('Property purchased'); api.text?.('Dynasty Ate', `Congratulations on ${P.fullName(p)}! Keys are under the mat. -Your Dynasty Ate agent`); }
+      if (P.buy(p, pay)) { state.msg = `${P.title(p)} is yours. It's marked on your map.`; api.note?.('Property purchased'); api.text?.('Dynasty Ate', `Purchase complete: ${P.fullName(p)}. It's marked on your map.`); }
       else state.msg = `You can't afford it yet. You have ${money(have)}.`;
       api.rerender();
     };
@@ -122,7 +122,7 @@ function detailView(root, api, p) {
     const sell = el('button', 'dynSell', `Sell for ${money(P.sellPrice(p))}`); sell.type = 'button';
     let sure = false;
     sell.onclick = () => {
-      if (!sure) { sure = true; sell.textContent = `Really sell? ${money(P.sellPrice(p))}`; return; }
+      if (!sure) { sure = true; sell.textContent = `Confirm: sell for ${money(P.sellPrice(p))}`; return; }
       if (P.sell(p, (n, why) => (api.addBank ? api.addBank(n, why) : api.addCash?.(n, why)))) { state.msg = `Sold. ${money(P.sellPrice(p))} paid into your ${api.addBank ? 'bank account' : 'pocket'}.`; } else state.msg = "You can't sell the place you're standing in.";
       api.rerender();
     };
@@ -161,6 +161,5 @@ registerSite({
     if (api.arg && !state.open && P.byId.has(api.arg)) state.open = api.arg; // (a For Sale sign or a contact can open a listing)
     const p = state.open && P.byId.get(state.open);
     if (p) detailView(body, api, p); else listView(body, api);
-    body.append(el('footer', 'dynFoot', 'Dynasty Ate Real Estate. Prices non-negotiable. Ghosts, raccoons and river views not guaranteed.'));
   },
 });

@@ -23,7 +23,7 @@ registerSite({
     const said = (e, ok) => { if (e) api.note(e); else { if (ok) api.note(ok); api.rerender(); } };
     const page = h('div', 'ls');
     const head = h('header', 'lsHead');
-    head.append(h('b', 'lsLogo', 'LIEN STREET'), h('span', 'lsTag', 'FORECLOSURES · Somebody\'s bad year is your business opportunity'));
+    head.append(h('b', 'lsLogo', 'LIEN STREET'), h('span', 'lsTag', 'FORECLOSURES · Businesses for sale across the Quad Cities'));
     const tabs = h('nav', 'lsTabs'), mine = biz.ownedList();
     for (const [id, label] of [['sale', 'For sale'], ['mine', `My businesses (${mine.length})`]]) {
       const t = h('button', tab === id ? 'on' : '', label); t.addEventListener('click', () => { tab = id; api.rerender(); }); tabs.append(t);
@@ -65,7 +65,7 @@ registerSite({
         c.append(info, acts); list.append(c);
       }
     }
-    page.append(list, h('footer', 'lsFoot', 'Lien Street Foreclosures is not a bank. Listings change when people stop paying. All sales final.'));
+    page.append(list);
     el.append(page);
   },
 });

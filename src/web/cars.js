@@ -80,10 +80,10 @@ export function dealerPage(id) {
           if (!api.spend(l.price)) { msg.textContent = `Not enough money: you need ${money(l.price - api.cash())} more.`; return; }
           const slot = garage.addCar(l.ti, color);
           fx.soundCash?.(); refresh();
-          buy.disabled = true; buy.textContent = 'Sold!';
-          if (slot < 0) { msg.textContent = 'Something went wrong with the paperwork.'; return; }
-          api.text(D.name, k === 'air' ? `Your ${l.name} is ready at Quad City International. Follow the GPS. Thanks for flying with SkyRiver!` : k === 'boat' ? `Your ${l.name} is tied up at the marina. Follow the GPS. Mind the barges!` : `Your ${l.name} is parked nearby, follow the GPS. It's in your garage too: Arnett Auto can bring it round any time. Thanks for buying from ${D.name}!`);
-          if (k !== 'road') { garage.deliver(slot); msg.textContent = 'It\'s waiting for you: follow the GPS.'; return; }
+          buy.disabled = true; buy.textContent = 'Sold';
+          if (slot < 0) { msg.textContent = 'Purchase failed.'; return; }
+          api.text(D.name, k === 'air' ? `Your ${l.name} is at Quad City International. Follow the GPS.` : k === 'boat' ? `Your ${l.name} is at the marina. Follow the GPS.` : `Your ${l.name} is parked nearby. Follow the GPS. It's also in your garage: Arnett Auto can deliver it any time.`);
+          if (k !== 'road') { garage.deliver(slot); msg.textContent = 'Delivered. Follow the GPS.'; return; }
           const p = api.ctx?.player?.();
           if (p && (p.inHall || p.dead)) { msg.textContent = "It's in your garage. Call Arnett Auto once you're outside."; return; }
           msg.textContent = 'On its way to the nearest street.';

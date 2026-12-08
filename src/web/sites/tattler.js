@@ -1,13 +1,13 @@
-// The Quad City Tattler: the local rag. Its front page is what happened around you (phone.js logs crimes, crashes,
+// The Quad City Tattler: the local paper. Its front page is what happened around you (phone.js logs crimes, crashes,
 // robberies and deaths as they happen), padded out with filler; every story opens a full article.
 import { registerSite } from '../registry.js';
 import { h, seeded } from '../dom.js';
 import { news, FILLER, headline } from '../../phone.js';
 import { clockText } from '../../daynight.js';
 
-const BYLINES = ['Barb Kowalski', 'Doug "Scoop" Pfeiffer', 'Staff Intern (Unpaid)', 'Linda from Accounting', 'Rusty Van Dyke', 'An Anonymous Barge Captain'];
-const QUOTES = ['"I heard a noise and then I heard another noise," said one neighbor.', '"This never happens here. Well, it happens. But not on Tuesdays," a witness said.', '"I\'m just glad nobody touched my truck," said a man who asked us to mention his truck.', '"Mayor Arnett is aware," said a spokesperson for Mayor Arnett, who was not aware.', 'Police asked anyone with information to "please call, we are so bored."', '"My dog saw the whole thing," one resident offered. The dog declined to comment.'];
-const PARAS = ['Authorities arrived on the scene shortly after, or at least within the same business day.', 'The incident is the latest in a string of events that locals describe as "very Quad Cities."', 'Traffic on the nearby bridge was reportedly unaffected, mostly because it was already stuck.', 'A GoFundMe has been started. It is for the reporter\'s car, which was towed while writing this story.', 'Experts say incidents like this are up this year, citing "vibes."', 'The Tattler reached out to the police department, which put us on hold and played the same three seconds of jazz for an hour.'];
+const BYLINES = ['Barb Kowalski', 'Doug Pfeiffer', 'Staff reporter', 'Linda Hansen', 'Rusty Van Dyke', 'Mike Novak'];
+const QUOTES = ['"I heard shouting, then sirens," said one neighbor.', '"It happened fast," a witness said.', 'Police asked anyone with information to call the non-emergency line.', '"We are reviewing what happened," a city spokesperson said.'];
+const PARAS = ['Police arrived shortly after.', 'No further details have been released.', 'Traffic in the area was delayed for a time.', 'The investigation is ongoing.'];
 const PICS = { kill: ['#3a1010', '⚠'], gunfire: ['#3b2a10', '💥'], assault: ['#3b1d10', '👊'], carjack: ['#10253b', '🚗'], steal: ['#10253b', '🚗'], military: ['#22301a', '🛡'], robbery: ['#2b1b3b', '💰'], crash: ['#3b2410', '🚧'], death: ['#1b2b3b', '🚑'], drunk: ['#3b3010', '🍺'], wanted: ['#101e3b', '🚓'], copcar: ['#101e3b', '🚓'], hitcop: ['#101e3b', '🚓'], filler: ['#1e3340', '🌊'] };
 
 function stories() {
@@ -31,9 +31,8 @@ function article(el, api, s) {
     h('p.tt-kicker', s.live ? `${s.area} · Breaking` : 'In other news'),
     h('h1', s.title), h('p.tt-by', `By ${pick(BYLINES)} · ${s.time}`),
     photo(s, true),
-    h('p.tt-lede', s.live ? `${s.area.toUpperCase()} — ${pick(['Residents were left shaken', 'Locals were left mildly inconvenienced', 'Neighbors were left with questions'])} after what police are calling "an incident" earlier today.` : 'QUAD CITIES — In a development nobody asked for, the story continues.'),
-    h('p', pick(QUOTES)), h('p', pick(PARAS)), h('p', pick(PARAS.filter((x) => x))), h('p', pick(QUOTES)),
-    h('p.tt-end', 'Comments (0): Comments have been disabled after Uncle Dale found them.')));
+    h('p.tt-lede', s.live ? `${s.area.toUpperCase()} — Police are looking into an incident earlier today.` : 'QUAD CITIES — More details as they become available.'),
+    h('p', pick(QUOTES)), h('p', pick(PARAS))));
 }
 registerSite({
   id: 'tattler', name: 'Quad City Tattler', url: 'www.quadcitytattler.com', color: '#7a1f1f', icon: '📰', group: 'Media and News',
@@ -43,17 +42,16 @@ registerSite({
   },
   render(el, api) {
     el.classList.add('tt');
-    el.append(h('header.tt-mast', h('div.tt-top', h('span', 'Est. 1857 (allegedly)'), h('span', `Today · ${clockText()}`), h('span', '25¢ · Free if you steal it')),
+    el.append(h('header.tt-mast', h('div.tt-top', h('span', 'Est. 1857'), h('span', `Today · ${clockText()}`), h('span', '25¢')),
       h('h1', { onclick: () => api.go('tattler') }, 'The Quad City Tattler'),
-      h('nav', ['Local', 'Crime', 'River', 'Sports', 'Corn', 'Opinion'].map((t) => h('span', t)))));
+      h('nav', ['Local', 'Crime', 'River', 'Sports', 'Business', 'Opinion'].map((t) => h('span', t)))));
     if (api.arg && api.arg.title) return article(el, api, api.arg);
     const list = stories(), lead = list[0];
     const open = (s) => (e) => { e.preventDefault(); api.go('tattler', s); };
     el.append(h('div.tt-front',
-      h('a.tt-lead', { href: '#', onclick: open(lead) }, photo(lead, true), h('div', h('p.tt-kicker', lead.live ? `${lead.area} · ${lead.time}` : 'Top story'), h('h2', lead.title), h('p', 'Full story inside. Eyewitnesses, blurry details and a quote from a man with a truck.'))),
+      h('a.tt-lead', { href: '#', onclick: open(lead) }, photo(lead, true), h('div', h('p.tt-kicker', lead.live ? `${lead.area} · ${lead.time}` : 'Top story'), h('h2', lead.title), h('p', 'Read the full story.'))),
       h('div.tt-grid', list.slice(1).map((s) => h('a.tt-card', { href: '#', onclick: open(s) }, photo(s), h('p.tt-kicker', s.live ? `${s.area} · ${s.time}` : 'In other news'), h('h3', s.title)))),
-      h('aside.tt-aside', h('h3', 'Most read'), h('ol', ['Is The Bridge Open? (No.)', 'Ten Barges That Changed My Life', 'Local Corn: Too Tall?', 'Mayor Arnett\'s Hair: An Investigation'].map((t) => h('li', t))),
-        h('div.tt-ad', { onclick: () => api.go('dale') }, h('b', 'THEY DON\'T WANT YOU TO KNOW'), h('p', 'One weird trick the Skybridge is hiding. Click here.')),
-        h('div.tt-ad.b', { onclick: () => api.go('bridge') }, h('b', 'Stuck on the bridge?'), h('p', 'Check before you go: isthebridgeopen.com')))));
+      h('aside.tt-aside',
+        h('div.tt-ad.b', { onclick: () => api.go('bridge') }, h('b', 'Bridge status'), h('p', 'Check the river bridges before you go: isthebridgeopen.com')))));
   },
 });

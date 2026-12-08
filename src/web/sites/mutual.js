@@ -8,12 +8,12 @@ registerSite({
   id: 'mutual', name: 'Mostly Mutual Insurance', url: 'www.mostlymutual.com', color: '#2f6fb3', icon: '☂️',
   render(el, api) {
     const wrap = h('div', 'cw cw-mm'); wrap.style.setProperty('--c', '#2f6fb3'); el.append(wrap);
-    const refresh = header(wrap, 'Mostly Mutual', "We've got you mostly covered.", api);
+    const refresh = header(wrap, 'Mostly Mutual', 'Vehicle insurance', api);
     const body = h('div', 'cw-body'); wrap.append(body);
     draw();
     function draw() {
       refresh();
-      body.replaceChildren(h('p', 'cw-sub', 'Every vehicle bought from a dealer, or fitted with a tracker at Arnett Auto, is insured with us. If it gets blown up, set on fire, sunk or dropped off the Centennial Bridge, file a claim and Arnett Auto will have a new one ready. Exclusions apply. Most things are exclusions.'));
+      body.replaceChildren(h('p', 'cw-sub', 'Every vehicle bought from a dealer, or fitted with a tracker at Arnett Auto, is insured. If one is destroyed, file a claim and pay the deductible; Arnett Auto will have a replacement ready.'));
       const list = garage.cars(), dead = list.filter((c) => c.dead);
       body.append(h('h4', 'cw-h', dead.length ? 'Open claims' : 'No claims to file'));
       for (const c of dead) {
@@ -22,7 +22,7 @@ registerSite({
         b.addEventListener('click', () => {
           if (!api.spend(c.fee)) { api.note(`You need ${money(c.fee - api.cash())} more for the deductible`); return; }
           garage.claim(c.i); fx.soundCash?.();
-          api.text('Mostly Mutual', `Claim approved. Your replacement ${c.name} is at Arnett Auto: call them or use arnettauto.com and they'll bring it round.`);
+          api.text('Mostly Mutual', `Claim approved. Your replacement ${c.name} is at Arnett Auto. Call them or use arnettauto.com to have it delivered.`);
           draw();
         });
         const btns = h('div', 'cw-rbtns'); btns.append(b);
