@@ -2,6 +2,11 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Steal their supplies', items: [
+    'When a player starts driving a supply truck or a sell van, everyone gets a notice in chat and an orange truck marker on the map.',
+    'Take it off them and drive it to the fence on your GPS for cash. They lose the load.',
+    'Lost your truck to another player? Your job ends right there, so guard your loads.',
+  ] },
   { date: '2026-12-08', title: 'Your cars and the mechanic', items: [
     'The mechanic now only brings your own cars, free: call him (P or the phone) and pick one, and he drops it at the nearest street with the GPS on it.',
     'Cars you left out on the street last time are waiting at the Arnett Auto lot: the mechanic and the Arnett Auto contact list them and bring them back to you.',

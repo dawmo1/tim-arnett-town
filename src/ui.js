@@ -63,11 +63,14 @@ export function addFeed(text) {
   setTimeout(() => li.remove(), 8000);
 }
 export const adminBadge = () => Object.assign(document.createElement('i'), { className: 'admBadge', textContent: 'Admin' });
-export function addChat(name, msg, admin = false) {
+export function addChat(name, msg, admin = false, note = false) {
   const li = document.createElement('li');
-  const b = document.createElement('b'); b.textContent = name + ': ';
-  if (admin) b.prepend(adminBadge());
-  li.append(b, document.createTextNode(msg));
+  if (note) { li.className = 'note'; li.textContent = msg; } // (a notice: a supply truck on the move, and so on)
+  else {
+    const b = document.createElement('b'); b.textContent = name + ': ';
+    if (admin) b.prepend(adminBadge());
+    li.append(b, document.createTextNode(msg));
+  }
   el.chatLog.append(li);
   while (el.chatLog.children.length > 8) el.chatLog.firstChild.remove();
   setTimeout(() => li.classList.add('old'), 15000);
@@ -449,6 +452,7 @@ export const BLIP_TYPES = {
   dealer: { name: 'Dealer', color: '#5b8c32', icon: ICON.pill, tier: 1 },
   biz: { name: 'Your business', color: '#16a34a', icon: ICON.case, tier: 0 },
   mveh: { name: 'Job vehicle', color: '#2f80ed', icon: ICON.car, tier: 0 },
+  cargo: { name: 'Loaded truck (other player)', color: '#ff9800', icon: ICON.car, tier: 0 },
   mdrop: { name: 'Job drop-off', color: '#f5c400', ink: '#141414', icon: ICON.text('!'), tier: 0 },
   bizsale: { name: 'Business for sale', color: '#8a8f96', icon: ICON.case, tier: 1 },
   player: { name: 'Players', color: '#40c4ff', tier: 0 },

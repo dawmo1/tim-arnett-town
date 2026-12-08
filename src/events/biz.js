@@ -4,6 +4,8 @@
 //   (deal with them, then park up). A wrecked or abandoned van loses the whole load.
 // - bizsupply: a supply truck is parked somewhere across town (sometimes with a couple of guards). Steal it and bring it
 //   to the business door.
+// - bizseize: another player's loaded van or supply truck that you took (main.js sees v.cargo on the car you got into):
+//   drive it to a fence across town for cash. The owner's job fails as soon as you drive off with it.
 // - bizcourier: a phone business's errand (phonebiz.js): pick something up and drop it off, or deliver a car.
 // Every leg says what to do on the mission line (it stays up until the next one), puts a blip on what you're after
 // (the vehicle while you're not in it, then the drop-off) and sets the GPS waypoint there. The job vehicle is kept
@@ -48,7 +50,7 @@ function finish(ev, ok, text) {
   const J = ev.J;
   clearWp(ev); ev.aim = null;
   for (const v of ev.cars) v.mission = false;
-  if (ok) { ev.done = true; ev.ok = true; clearMission(ev); }
+  if (ok) { ev.done = true; ev.ok = true; clearMission(ev); for (const v of [ev.truck, ev.van]) if (v && v.cargo) K.ctx.cargoOff?.(v); }
   else fail(ev, text);
   if (bizJob.ev === ev) bizJob.ev = null;
   if (!ev.paid) { ev.paid = true; J.done(ok); }
@@ -59,6 +61,8 @@ function guard(ev, v, dt, what, goal) {
   if (bizJob.cancel) { bizJob.cancel = false; finish(ev, false, 'Job called off.'); return false; }
   if (K.P.dead) { finish(ev, false, 'You died. Job failed.'); return false; }
   if (carGone(v) || wrecked(v)) { finish(ev, false, `The ${what} was wrecked. ${ev.J.kind === 'sell' ? 'The whole load is gone.' : 'Job failed.'}`); return false; }
+  const me = K.ctx.uid?.(); // another player drove off with it (they can sell it to a fence: bizseize)
+  if (me && v.driver && v.driver !== me && K.P.veh !== v) { finish(ev, false, `Another player took the ${what}.`); return false; }
   if (!ev.got) return true;
   if (K.P.veh === v) {
     if (ev.out) { ev.out = false; ev.offT = 0; goal(); }
@@ -104,6 +108,7 @@ export default [
         if (K.P.veh !== v) return;
         ev.got = true; ev.legT = ev.t; ev.limit = 420;
         ev.leg();
+        K.ctx.cargoOn?.(v, 'van', ev.J.product, Math.round(ev.J.value * 0.5));
         if (ev.risk === 'cops') { crime('tipoff', v.x, v.y || 0, v.z); setTimeout(() => { if (!ev.done) mission(ev, 'The police were tipped off. Lose them or reach the buyer.', 6); setTimeout(() => { if (!ev.done && !ev.out) mission(ev, ev.line, 0); }, 6500); }, 2500); }
         return;
       }
@@ -149,11 +154,34 @@ export default [
         ev.got = true; ev.legT = ev.t; ev.limit = 480;
         crime('steal', v.x, v.y || 0, v.z); // (a witness or a cop might see it)
         ev.leg();
+        K.ctx.cargoOn?.(v, 'truck', 'supplies', ev.J.fence || 1500);
         return;
       }
       timer(ev, timeLeft(ev));
       if (timeLeft(ev) <= 0) { finish(ev, false, 'Out of time. The supplies spoiled.'); return; }
       if (parked(v, ev.J.door, 16)) finish(ev, true);
+    },
+  },
+  {
+    // J: { kind: 'seize', v, what: 'van' | 'truck', load, owner, pay, done(ok) }
+    id: 'bizseize', theme: 'biz', name: 'Stolen load', weight: 0, variants: [{}], life: 1e9, end,
+    start(ev) {
+      const J = bizJob.active; if (!J || J.kind !== 'seize') return false;
+      const v = J.v; if (carGone(v) || wrecked(v)) return false;
+      const drop = dropNear(v.x, v.z, 900, 1800) || dropNear(v.x, v.z, 500, 1500);
+      if (!drop) return false;
+      base(ev, J, 'Stolen load'); ev.drop = drop; ev.x = v.x; ev.z = v.z; ev.truck = v; v.mission = true; v.keep = true;
+      ev.got = true; ev.legT = ev.t; ev.limit = 480;
+      ev.leg = () => { line(ev, `Take ${J.owner}'s *${J.load}* to the fence on *${drop.name}*`); aim(ev, drop, `Fence: ${drop.name}`, false); };
+      ev.leg();
+      return true;
+    },
+    update(ev, dt) {
+      const v = ev.truck;
+      if (!guard(ev, v, dt, ev.J.what, ev.leg)) return;
+      timer(ev, timeLeft(ev));
+      if (timeLeft(ev) <= 0) { finish(ev, false, 'Out of time. The fence left.'); return; }
+      if (parked(v, ev.drop, 14)) { v.mission = false; finish(ev, true); }
     },
   },
   {

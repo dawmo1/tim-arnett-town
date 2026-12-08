@@ -227,10 +227,26 @@ export function startSupply(id) {
   if (b.s >= 90 || b.order) return b.order ? 'Supplies are already on the way' : 'Supplies are nearly full';
   if (ctx.me().dead) return 'Not now';
   bizJob.next = {
-    kind: 'supply', name: s.name, door: { x: s.x, z: s.z, name: s.name }, secure: !!(b.u & 4),
+    kind: 'supply', name: s.name, door: { x: s.x, z: s.z, name: s.name }, secure: !!(b.u & 4), fence: Math.max(800, Math.round(supplyCost(s.T, 0) * 0.6 / 10) * 10),
     done: (ok) => { bizJob.active = null; if (ok) { const bb = owned.get(id); if (bb) { bb.s = 100; dirty = true; } ctx.announce('SUPPLIES DELIVERED', s.name, '#7cf29a'); ctx.sound('cash'); } },
   };
   startJob('bizsupply', s, () => text(`No supply truck available near the ${s.name} right now. Try again in a minute.`));
+  return null;
+}
+// another player's loaded van or supply truck that you got into (main.js): sell it to a fence for cash.
+// c = { k: 'van' | 'truck', load, n: owner's name, val: what the fence pays }; after(ok, pay) tells main.js how it went
+export function startSeize(v, c, after) {
+  if (jobOn()) return 'Finish your own job first to sell this load';
+  if (ctx.me().dead) return 'Not now';
+  bizJob.next = {
+    kind: 'seize', v, what: c.k === 'van' ? 'van' : 'truck', load: c.load || 'supplies', owner: c.n || 'someone', name: 'Fence', value: c.val,
+    done: (ok) => {
+      bizJob.active = null; v.mission = false;
+      if (ok) { ECO.addCash(c.val, 'Sold a stolen load'); ctx.announce('LOAD SOLD', `The fence paid ${fmt(c.val)}`, '#7cf29a'); ctx.sound('cash'); }
+      after?.(ok, c.val);
+    },
+  };
+  startJob('bizseize', v, () => ctx.feed('No fence is buying right now. Try again in a minute.'));
   return null;
 }
 // The streets round the job (and the drop-off) are loaded first: a job asked for from the phone can be across the map.

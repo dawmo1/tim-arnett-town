@@ -44,7 +44,7 @@ import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
-import { net, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
+import { net, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -598,6 +598,7 @@ function mapBlips() {
   for (const p of police.stations()) b.push({ x: p.x, z: p.z, type: 'police', name: p.name });
   b.push(...storeList(true));
   for (const e of eventBlips()) b.push({ type: 'event', ...e });
+  b.push(...cargoBlips());
   b.push(...garage.blips(), ...modshop.blips());
   b.push(...property.blips());
   b.push(...ebikes.blips(me.x, me.z));
@@ -1069,11 +1070,12 @@ async function startGame(id) {
 const mmChat = document.getElementById('mmChat'), mmChatInput = document.getElementById('mmChatInput');
 net.handlers.chat = (c) => {
   if (!c) return;
-  const n = censor(String(c.n || '?').slice(0, 16)), m = censor(String(c.m || '').slice(0, 120)), admin = !!c.u && net.admins[c.u] === true;
-  ui.addChat(n, m, admin);
-  const li = document.createElement('li'), b = document.createElement('b'); b.textContent = n + ':';
-  if (admin) b.prepend(ui.adminBadge());
-  li.append(b, document.createTextNode(m)); mmChat.append(li);
+  const n = censor(String(c.n || '?').slice(0, 16)), m = censor(String(c.m || '').slice(0, 120)), admin = !!c.u && net.admins[c.u] === true, note = c.s === 1;
+  ui.addChat(n, m, admin, note);
+  const li = document.createElement('li');
+  if (note) { li.className = 'note'; li.textContent = m; }
+  else { const b = document.createElement('b'); b.textContent = n + ':'; if (admin) b.prepend(ui.adminBadge()); li.append(b, document.createTextNode(m)); }
+  mmChat.append(li);
   while (mmChat.children.length > 50) mmChat.firstChild.remove();
   mmChat.scrollTop = mmChat.scrollHeight;
 };
@@ -1254,6 +1256,7 @@ function applyVehicle(id, rec) {
   if (rec.d !== net.uid) v.fst = null; // someone else writes its motion now
   const nt = netTarget(rec); if (!(v.tgt && v.tgt.t > nt.t)) v.tgt = nt; // (a newer full-rate update may already be in)
   v.hp = rec.hp; v.driver = rec.d || ''; v.burnAt = rec.b || 0; v.burnBy = rec.bb || '';
+  v.cargo = cargoOf(rec.cg); // (a business load someone's moving: anyone can take it to a fence)
   if (!v.burnAt && v.fire) { fx.stopFire(v.fire); v.fire = null; } // put out (extinguisher or a repair) on the owner's side
   if (rec.e) v.exploded = true;
   if (typeof rec.p === 'number') { if (v.T.tank) { v.tY = rec.p; v.tP = +rec.r || 0; } else { v.pitch = rec.p; v.roll = +rec.r || 0; } } // planes: nose and bank (planeVisual); tank: turret and gun (military.js)
@@ -1356,6 +1359,35 @@ initWanted({ announce: (t) => ui.announce(t, '', '#ff5e5b'), feed: (t) => ui.add
 function nameOf(uid) { if (uid === net.uid) return me.name; if (uid === 'police') return 'the police'; return net.players[uid]?.n || 'someone'; }
 function distCam(x, z) { return Math.hypot(camera.position.x - x, camera.position.z - z); }
 
+// ---- business loads on the move (events/biz.js): a sell van or supply truck another player is driving shows on
+// everyone's map with a notice in chat; whoever drives off with it can sell it to a fence (bizseize).
+// The record's cg: [kind 'van' | 'truck', owner uid, owner name, load, fence pay]
+const cargoRec = (c) => [c.k, c.o, String(c.n || '').slice(0, 16), String(c.load || '').slice(0, 24), Math.round(c.val) || 0];
+const cargoOf = (cg) => (Array.isArray(cg) && typeof cg[1] === 'string' ? { k: cg[0] === 'van' ? 'van' : 'truck', o: cg[1], n: censor(String(cg[2] || 'someone')), load: String(cg[3] || 'supplies'), val: Math.max(0, Math.min(50000, +cg[4] || 0)) } : null);
+const cargoName = (c) => (c.k === 'van' ? 'van' : 'supply truck');
+function cargoOn(v, k, load, val) {
+  v.cargo = { k, o: net.uid, n: me.name || 'Someone', load, val }; writeVeh(v, true);
+  if (net.online) { const [area] = W.areaAt(v.x, v.z); sendNotice(me.name || 'Someone', `${me.name || 'Someone'} is moving a ${k === 'van' ? 'van of ' + load : 'supply truck'} in ${area}. Take it to a fence for cash.`); }
+}
+function cargoOff(v) { if (!v.cargo) return; v.cargo = null; writeVeh(v, true); }
+// getting in someone else's loaded truck starts the fence job (once per car)
+function checkSeize() {
+  const v = me.veh;
+  if (!v || me.seat || !v.cargo || v.cargo.o === net.uid || v.seized === net.uid || me.dead) return;
+  v.seized = net.uid;
+  const c = { ...v.cargo }, who = me.name || 'Someone';
+  const e = biz.startSeize(v, c, (ok, pay) => {
+    if (ok) { cargoOff(v); if (net.online) sendNotice(who, `${who} sold ${c.n}'s ${c.k === 'van' ? c.load : 'supplies'} to a fence for $${pay.toLocaleString('en-US')}.`); }
+  });
+  if (e) { ui.flashPrompt(e); return; }
+  if (net.online) sendNotice(who, `${who} took ${c.n}'s ${cargoName(c)}.`);
+}
+const cargoBlips = () => {
+  const out = [];
+  for (const v of vehicles) if (v.cargo && v.cargo.o !== net.uid && me.veh !== v && !v.exploded) out.push({ x: v.x, z: v.z, type: 'cargo', name: `${v.cargo.n}'s ${cargoName(v.cargo)}` });
+  for (const r of farVeh.values()) { const c = cargoOf(r.cg); if (c && c.o !== net.uid && !r.e) out.push({ x: r.x, z: r.z, type: 'cargo', name: `${c.n}'s ${cargoName(c)}` }); }
+  return out;
+};
 function writeVeh(v, force) {
   const n = performance.now();
   if (net.cells && net.online) { writeVehCells(v, force, n); return; }
@@ -1371,6 +1403,7 @@ function writeVeh(v, force) {
   if (v.T.plane || v.T.heli) { rec.p = r2(v.pitch || 0); rec.r = r2(v.roll || 0); }
   else if (v.T.tank) { rec.p = r2(v.tY || 0); rec.r = r2(v.tP || 0); }
   if (v.mods) rec.m = modBits(v.mods);
+  if (v.cargo) rec.cg = cargoRec(v.cargo);
   setVehicle(v.id, rec);
 }
 // The cells way (netsync.js): the full record in vehicles/{id} when something about the car changes (force) and
@@ -1394,6 +1427,7 @@ function writeVehCells(v, force, n) {
     const rec = { ti: v.ti, c: v.color, ...m, hp: Math.round(v.hp), d: v.driver || '', b: v.burnAt || 0, bb: v.burnBy || '', e: v.exploded ? 1 : 0, dz: [v.dz.f, v.dz.b, v.dz.l, v.dz.r].map(Math.round) };
     if (v.mode === 'traffic' && v.ag) rec.o = net.uid; // still in our traffic (ambnet.js): the others keep it in with the rest of it
     if (v.mods) rec.m = modBits(v.mods);
+    if (v.cargo) rec.cg = cargoRec(v.cargo);
     setVehicle(v.id, rec);
     st.last = m; st.at = now; // everybody gets the full record: it's the new starting point for the extrapolation too
     return;
@@ -4142,6 +4176,7 @@ initEvents({
   // business jobs (events/biz.js): the GPS to what you're after; clearing only takes the waypoint the job set
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
+  uid: () => net.uid, cargoOn, cargoOff,
   extinguish: (v) => { v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.hp = Math.max(v.hp, -v.T.hp * 0.3); writeVeh(v, true); },
 });
 initLandmarks(scene, {
@@ -4224,6 +4259,8 @@ function updateHud(dt, t) {
     for (const r of remotes.values()) if (!r.dead) blips.push({ x: r.x, z: r.z, color: '#40c4ff', size: 4.5 });
     for (const sb of storeList(false)) blips.push(sb);
     for (const e of eventBlips()) blips.push({ type: 'event', ...e });
+    blips.push(...cargoBlips());
+    checkSeize();
     garage.tick(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);
     blips.push(...garage.blips());
     blips.push(...property.blips());

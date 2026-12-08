@@ -266,6 +266,12 @@ export function sendEvent(type, data) {
   M.set(r, { ...data, type, from: net.uid, t: M.serverTimestamp() });
   setTimeout(() => M.remove(r), 8000);
 }
+// a line in everyone's chat about something you did (s: 1 = shown as a notice, not as you talking)
+export function sendNotice(name, msg) {
+  name = censor(name); msg = censor(msg).slice(0, 120);
+  if (!net.online || !roomRef) return;
+  M.push(M.child(roomRef, 'chat'), { n: name, m: msg, u: net.uid, s: 1, t: M.serverTimestamp() });
+}
 export function sendChat(name, msg) {
   name = censor(name); msg = censor(msg);
   if (!net.online || !roomRef) { net.handlers.chat({ n: name, m: msg }); return; }
