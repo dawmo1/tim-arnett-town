@@ -2,10 +2,12 @@
 // Quad Cities (the listings live in the region modules' `props`, regions/index.js allProps). Bought on the Dynasty Ate
 // website (web/sites/dynasty.js) or at a For Sale sign. Yours: a house blip on the map, a spawn choice on the Play map,
 // and E at the door takes you into an instanced room built here in code, only yours, out of sight under the street like
-// the casino (interiors.js `under`): a bed (sleep: health back, saved), a wardrobe (free outfit changes), a TV, and for
-// places with car slots a garage beside it. Pull up at the garage spot in any street car (not police, military or
-// emergency) and E stores it there: it's yours now (garage.js keeps it with its mods, `where` = this place). Walk up to
-// a stored car and E drives it out onto the street. Selling pays back half. Saved in the profile as `prop`.
+// the casino (interiors.js `under`): a bed (sleep: health back, saved), a wardrobe (free outfit changes), a TV. A place
+// with car slots also has a garage: its own room (built in the same spot, one room at a time), reached from a small menu
+// at the door ("Enter apartment" / "Enter garage", main.js) or from the other room's exit. Pull up at the garage spot in
+// any street car (not police, military or emergency) and E stores it there: it's yours now (garage.js keeps it with its
+// mods, `where` = this place). Walk up to a stored car and E drives it out onto the street. Selling pays back half.
+// Saved in the profile as `prop`.
 import * as THREE from 'three';
 import * as W from './world.js';
 import { allProps } from './regions/index.js';
@@ -90,6 +92,22 @@ export function gps(p) { ctx?.waypoint?.(p.x, p.z); }
 export function blips() { return owned().map((p) => ({ x: p.x, z: p.z, type: p.tier === 'garage' ? 'propgarage' : 'safehouse', name: fullName(p) })); }
 // the Play map's choices: your homes (garages aren't somewhere to wake up)
 export const homes = () => owned().filter((p) => p.tier !== 'garage');
+// what a place has: a home to walk into (not a garage-only place), a garage (car slots)
+export const hasHome = (p) => !!p && p.tier !== 'garage';
+export const hasGarage = (p) => !!p && (p.slots > 0 || p.tier === 'garage');
+export const homeWord = (p) => (p.tier === 'house' || (p.tier === 'high' && !p.name) ? 'house' : 'apartment'); // the menus' "Enter apartment" / "Go to house" (a high-end place with just an address is a house)
+// where you come out: on the street side of the door, facing away from it, clear of the building
+export function doorOut(p) {
+  const h = p.h + Math.PI, fx = Math.sin(h), fz = Math.cos(h);
+  for (const d of [1.3, 1.8, 2.4, 3.2, 0.8, 4.5]) {
+    const x = p.x + fx * d, z = p.z + fz * d;
+    if (W.buildingKindAt(x, z) >= 0 || !W.isLand(x, z) || W.offMap(x, z)) continue;
+    const q = W.pushOutCircle(x, z, 0.4);
+    if (W.buildingKindAt(q.x, q.z) >= 0) continue;
+    return { x: q.x, z: q.z, y: W.groundHeight(q.x, q.z), h };
+  }
+  return { x: p.x + fx * 1.3, z: p.z + fz * 1.3, y: W.groundHeight(p.x, p.z), h };
+}
 
 // ---------- in the world: For Sale signs at unowned doors, a marker at yours, the garage spot ----------
 const NEAR = 140, FAR = 180;
@@ -227,9 +245,10 @@ const LOOK = {
   high: { floor: 0xd9d6cf, wall: 0xf2f0ec, trim: 0x2a2a2a, ceil: 0xffffff, light: [0xffffff, 18], view: 'river', w: 20, d: 15 },
   garage: { floor: 0x8a8a86, wall: 0xb8b6ae, trim: 0xf2c21b, ceil: 0x9a9a96, light: [0xf2f6ff, 16], view: null },
 };
-// Build the place's room(s) at (x, y, z): the home (door on its -z wall) and, with car slots, a garage on its +x side
-// (a garage on its own: just the garage, door on its -x wall). Returns the interiors.js room.
-function build(p, x, y, z) {
+// Build one of the place's rooms at (x, y, z): part 'home' (door on its -z wall) or 'garage' (door on its -x wall).
+// Every wall is closed: the door you came in by is a door on the wall, not a hole (walking through it used to take you out
+// into the dark under the street). Returns the interiors.js room.
+function build(p, x, y, z, part) {
   const L = LOOK[p.tier], g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
   const boxes = [], owner = `prop_${p.id}`, spots = [], cars = [];
   const R = rng(p.id), night = !!ctx?.night?.();
@@ -319,9 +338,9 @@ function build(p, x, y, z) {
   const art = (lx, ly, lz, w, h, rotY) => { const cols = ['#c0392b', '#2c3e50', '#f39c12', '#16a085', '#8e44ad', '#d35400']; const k = Math.floor(R() * 6); const o = add(new THREE.PlaneGeometry(w, h), texMat(`art${k}`, 64, 48, (c, W2, H2) => { c.fillStyle = '#f2efe6'; c.fillRect(0, 0, W2, H2); c.fillStyle = cols[k]; c.fillRect(6, 6, W2 * 0.55, H2 - 12); c.fillStyle = cols[(k + 2) % 6]; c.beginPath(); c.arc(W2 * 0.7, H2 * 0.45, 12, 0, 7); c.fill(); c.strokeStyle = '#222'; c.lineWidth = 4; c.strokeRect(0, 0, W2, H2); }), lx, ly, lz); o.rotation.y = rotY; };
   // the garage (cars parked nose-out in bays along its back wall, a second row on the front wall when it's big)
   const garSize = (n) => { const per = n > 4 ? Math.ceil(n / 2) : n; return { per, w: Math.max(8, per * 3.8 + 2.4), d: n > 4 ? 18 : 11 }; };
-  function garageRoom(cx, cz, n, gapAt) { // gapAt: the doorway in its -x wall, along z from its centre
+  function garageRoom(cx, cz, n) { // (the door: on its -x wall, at its middle)
     const { per, w, d } = garSize(n), H = 3.6, Lg = LOOK.garage;
-    shell(cx, cz, w, d, H, Lg, { w: [[gapAt - 0.8, gapAt + 0.8]] });
+    shell(cx, cz, w, d, H, Lg);
     for (let k = 0; k < per; k++) for (const row of n > 4 ? [1, -1] : [1]) {
       const i = row === 1 ? k : per + k; if (i >= n) continue;
       const bxc = cx - w / 2 + 2.3 + k * 3.8, bz = cz + row * (d / 2 - 3.2);
@@ -330,22 +349,22 @@ function build(p, x, y, z) {
       num.rotation.y = row === 1 ? Math.PI : 0;
       cars.push({ x: x + bxc, z: z + bz, h: row === 1 ? Math.PI : 0 });
     }
-    for (let k = 0; k <= per; k++) bx(0.4, H, 0.4, cx - w / 2 + 0.4 + k * 3.8, H / 2, cz, std(0x9a9890, 0.9)); // columns down the middle
-    for (let k = 0; k <= per; k++) solid(cx - w / 2 + 0.4 + k * 3.8, cz, 0.2, 0.2, H);
+    for (let k = 1; k <= per; k++) bx(0.4, H, 0.4, cx - w / 2 + 0.4 + k * 3.8, H / 2, cz, std(0x9a9890, 0.9)); // columns down the middle (none in front of the door)
+    for (let k = 1; k <= per; k++) solid(cx - w / 2 + 0.4 + k * 3.8, cz, 0.2, 0.2, H);
     for (let k = 0; k < per; k++) add(new THREE.BoxGeometry(1.6, 0.06, 0.2), glow(0xe9f1ff), cx - w / 2 + 2.3 + k * 3.8, H - 0.05, cz); // strip lights
     return { w, d };
   }
-  let entry, exit, lit, ly = 3.6;
-  if (p.tier === 'garage') {
-    const n = Math.max(2, p.slots), G2 = garageRoom(0, 0, n, 0);
+  let entry, exit, lit, ly = 3.6, ceil = 3.4, half;
+  if (part === 'garage') {
+    const n = Math.max(2, p.slots), G2 = garageRoom(0, 0, n);
     frontDoor(-G2.w / 2 + 0.15, 0, Math.PI / 2);
     entry = { x: x - G2.w / 2 + 2.4, z, h: Math.PI / 2 }; exit = { x: x - G2.w / 2 + 0.7, z };
-    lit = { x, z }; ly = 3.3;
+    lit = { x, z }; ly = 3.3; half = [G2.w / 2, G2.d / 2];
   } else {
     const Wd = L.w, Dp = L.d, H = p.tier === 'high' ? 3.6 : p.tier === 'mid' ? 3.8 : 2.9, dx = -Wd / 2 + 1.6;
-    const gar = p.slots > 0 ? { x0: Wd / 2 } : null;
+    ceil = H - 0.25; half = [Wd / 2, Dp / 2];
     const view = p.tier === 'high' ? (p.floors > 3 || /river|quarry|valley|high point/i.test(p.addr + (p.name || '')) ? 'river' : 'street') : p.tier === 'house' ? 'street' : p.floors >= 5 ? 'river' : 'city';
-    shell(0, 0, Wd, Dp, H, L, { n: [[dx - 0.6, dx + 0.6]], s: [[-Wd / 2 + 1, Wd / 2 - 1]], ...(gar ? { e: [[-Dp / 2 + 1.2, -Dp / 2 + 2.8]] } : {}) });
+    shell(0, 0, Wd, Dp, H, L, { s: [[-Wd / 2 + 1, Wd / 2 - 1]] });
     frontDoor(dx, -Dp / 2 + 0.15);
     // the window wall (high-end: floor to ceiling glass)
     if (p.tier === 'high') windowS(Dp / 2, -Wd / 2 + 1, Wd / 2 - 1, 0.05, H - 0.1, view);
@@ -390,19 +409,11 @@ function build(p, x, y, z) {
       lamp(-Wd / 2 + 0.6, 4.6); lamp(Wd / 2 - 0.6, -Dp / 2 + 0.6); plant(-Wd / 2 + 0.6, Dp / 2 - 0.7); plant(0.6, Dp / 2 - 0.7); art(-Wd / 2 + 0.14, 1.9, 0, 1.6, 1.0, Math.PI / 2); art(Wd / 2 - 0.14, 1.9, 3.2, 1.6, 1.0, -Math.PI / 2);
       lit = { x, z }; ly = 3.3;
     }
-    if (gar) { // the garage next door, through the doorway in the +x wall by the front (its own -x wall 0.3 m further on)
-      const n = Math.max(2, p.slots), { w: gw, d: gd } = garSize(n), dz = -Dp / 2 + 2.0, gcz = dz + gd / 2 - 2.0, gcx = Wd / 2 + 0.3 + gw / 2;
-      garageRoom(gcx, gcz, n, dz - gcz);
-      bx(0.3, 0.2, 1.6, Wd / 2 + 0.15, -0.1, dz, std(0x8a8a86, 0.6)); // the threshold
-      bx(0.3, 1.3, 1.6, Wd / 2 + 0.15, 2.95, dz, std(L.wall, 0.9));
-      const sg = add(new THREE.PlaneGeometry(1.0, 0.3), texMat('garsign', 192, 56, (c, W2, H2) => { c.fillStyle = '#f2c21b'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#111'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('GARAGE', W2 / 2, H2 / 2 + 2); }, true), Wd / 2 - 0.14, 2.5, dz);
-      sg.rotation.y = -Math.PI / 2;
-    }
     entry = { x: x + dx, z: z - Dp / 2 + 2.4, h: 0 }; exit = { x: x + dx, z: z - Dp / 2 + 0.6 };
   }
   // the cars kept here, parked in the bays (just their looks: walk up and E drives one out)
   const parked = [];
-  const mine = p.slots ? garage.carsAt(p.id) : [];
+  const mine = part === 'garage' ? garage.carsAt(p.id) : [];
   mine.slice(0, cars.length).forEach((c, k) => {
     if (!TYPES[c.ti]) return;
     const b = cars[k], v = makeVehicle(`show_${p.id}_${k}`, c.ti, c.color, { x: b.x, z: b.z, h: b.h });
@@ -413,26 +424,29 @@ function build(p, x, y, z) {
   });
   addBoxes(owner, boxes);
   const R2 = {
-    kind: 'home', own: true, prop: p, under: true, store: { name: fullName(p), alarmed: false, alarm: false, progress: 0, cooldown: 0 },
-    group: g, owner, people: [], x, y, z, w: 60, d: 60, cs: 1, sn: 0, exit, entry, spots, parked, bays: cars,
+    kind: 'home', own: true, prop: p, part, under: true, store: { name: fullName(p), alarmed: false, alarm: false, progress: 0, cooldown: 0 },
+    group: g, owner, people: [], x, y, z, w: 60, d: 60, cs: 1, sn: 0, exit, entry, spots, parked, bays: cars, ceil, half,
     lx: lit.x, lz: lit.z, ly, light: L.light,
     onLeave() { for (const c of parked) { scene.remove(c.v.mesh); freeCarMesh(c.v.mesh); } parked.length = 0; },
   };
   return R2;
 }
-// Go in: build the room under the door and stand at its entry (or, having just parked, by your car in the garage).
-// Returns where to stand.
-export function enter(p, atCar = -1) {
+// Go in: build the room (part 'home' or 'garage') under the door and stand at its entry (or, having just parked, by your
+// car in the garage). Returns where to stand.
+export function enter(p, part = hasHome(p) ? 'home' : 'garage', atCar = -1) {
   interior.leave();
-  const gy = W.groundHeight(p.x, p.z), R = build(p, p.x, gy - DEPTH, p.z);
+  if (part === 'garage' && !hasGarage(p)) part = 'home';
+  if (part === 'home' && !hasHome(p)) part = 'garage';
+  const gy = W.groundHeight(p.x, p.z), R = build(p, p.x, gy - DEPTH, p.z, part);
   interior.enterOwn(R);
   const c = atCar >= 0 && R.parked.find((q) => q.slot === atCar);
-  if (c) { const s = { x: c.x, z: c.z, h: 0 }; s.x += 2.2; return { x: s.x, y: R.y, z: s.z, h: Math.PI / 2 }; }
+  if (c) return { x: c.x + 2.2, y: R.y, z: c.z, h: Math.PI / 2 };
   return { x: R.entry.x, y: R.y, z: R.entry.z, h: R.entry.h };
 }
 // what's within reach inside: 'exit', a bed, the wardrobe, the TV, or a parked car ({ kind: 'car', slot })
 export function insideNear(x, z) {
   const R = interior.room; if (!R?.own) return null;
+  if (R.half && (Math.abs(x - R.x) > R.half[0] + 0.5 || Math.abs(z - R.z) > R.half[1] + 0.5)) return { kind: 'lost' }; // (outside the walls somehow)
   if (Math.hypot(R.exit.x - x, R.exit.z - z) < 1.6) return { kind: 'exit' };
   for (const c of R.parked) if (Math.hypot(c.x - x, c.z - z) < 3.0) return { kind: 'car', slot: c.slot, c };
   let best = null, bd = Infinity;

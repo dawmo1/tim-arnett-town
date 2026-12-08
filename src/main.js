@@ -414,7 +414,8 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (!playing) return;
-  if (shopOpen && (e.key === 'Escape' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); closeShop(); return; }
+  if (shopOpen && (e.key === 'Escape' || e.key === 'Backspace' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); closeShop(); return; }
+  if (shopOpen && shopKey(e)) return;
   if (paused) { pauseKey(e); return; }
   if (e.code === 'Backquote' && !e.repeat && !minigames.isOpen()) { e.preventDefault(); keys.clear(); mouseDown = false; aiming = false; closeWheel(false); document.exitPointerLock?.(); openConsole(); return; }
   if (blackedOut() && e.key !== 'Escape') { e.preventDefault(); return; } // passed out: no moving, shooting or using things
@@ -1048,7 +1049,7 @@ async function startGame(id) {
   // a home picked on the Play map, or Last location when you saved inside one: you wake up in there
   const home = id.startsWith('prop:') ? property.byId.get(id.slice(5)) : id === 'last' ? property.lastInside() : null;
   const inside = !!home && property.isOwned(home.id) && Math.hypot(home.x - sp.x, home.z - sp.z) < 40;
-  if (inside) enterHome(home, -1, true);
+  if (inside) enterHome(home, 'home', -1, true);
   startPlaying();
   profileReady = true;
   await pics;
@@ -1964,7 +1965,7 @@ async function beginRespawn() {
   respawning = false;
 }
 function respawn(first, sp) {
-  interior.leave(); me.outside = null;
+  outOfRoom();
   me.x = sp.x; me.z = sp.z; me.h = sp.h; me.y = W.groundHeight(sp.x, sp.z); me.vy = 0;
   if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill}`); }
   me.hp = 100; me.dead = false; me.busted = false; resetWanted(); resetDrunk(); drugs.reset(); me.enter = null; me.exitT = 0; me.reloadT = 0; me.swim = false; swim.reset(); cover.leave(); deathSpin = 0; me.rag = null; me.bail = null; if (me.sky) endSky(); me.hasChute = false;
@@ -3412,13 +3413,22 @@ function leaveRoom() {
   fadeEl.style.opacity = '1';
   setTimeout(() => {
     const st = interior.room && interior.room.store;
-    if (st) { Object.assign(st, { alarmed: false, alarm: false, progress: 0 }); interior.room.held = false; } // walking out drops the robbery
-    interior.leave();
-    // the casino brings you back to its door; a storefront (e.g. passing out inside) puts you on the sidewalk outside
+    // the casino brings you back to its door; a storefront (e.g. passing out inside) puts you on the sidewalk outside;
+    // your own place (exact): the spot on the sidewalk property.doorOut picked, facing away from the door
     const o = me.outside || (st && (st.w || st.hall) ? { x: st.x, z: st.z, y: W.groundHeight(st.x, st.z), h: st.face + Math.PI } : { x: me.x, z: me.z, y: W.groundHeight(me.x, me.z), h: 0 });
-    me.x = o.x + Math.sin(o.h) * 1.2; me.z = o.z + Math.cos(o.h) * 1.2; me.y = o.y; me.vy = 0; me.h = o.h; camYaw = o.h; me.outside = null;
+    outOfRoom();
+    const k = o.exact ? 0 : 1.2, x = o.x + Math.sin(o.h) * k, z = o.z + Math.cos(o.h) * k;
+    me.x = x; me.z = z; me.y = W.groundHeight(x, z); me.vy = 0; me.vx = me.vz = 0; me.h = o.h; camYaw = o.h; camPitch = 0.12; camDist = null; me.move = null;
     fadeEl.style.opacity = '0';
   }, 350);
+}
+// out of whatever room you're in (casino, your place, a shop's hidden room), with everything it set: walking out drops a
+// robbery; the room's lighting, sky, minimap, police cover and sound follow interior.room on the next frame
+function outOfRoom() {
+  const R = interior.room;
+  if (R?.store) { Object.assign(R.store, { alarmed: false, alarm: false, progress: 0 }); R.held = false; }
+  if (me.sitAt) standUp_();
+  interior.leave(); me.outside = null;
 }
 // drank past the limit: black out, come to outside the store or a few steps away, half sobered
 function passOut() {
@@ -3490,33 +3500,68 @@ function useStore() {
 function standUp_() { me.sitAt = null; anim.stop(); }
 // ---- property (property.js): your door, your rooms, your garage
 let padSkip = null; // the garage spot you just drove out onto: E there gets you out, until you've driven off it
-function enterHome(p, atCar = -1, instant = false) {
+// part: 'home' or 'garage' (property.js builds one room at a time); atCar: having just parked, stand by that car
+function enterHome(p, part, atCar = -1, instant = false) {
   const go = () => {
-    me.outside = { x: p.x, z: p.z, y: W.groundHeight(p.x, p.z), h: p.h + Math.PI }; // (leaving puts you back on the step, facing the street)
-    const at = property.enter(p, atCar);
+    me.outside = { ...property.doorOut(p), exact: true }; // (leaving puts you on the sidewalk by the door, facing away from it)
+    const at = property.enter(p, part, atCar);
     if (me.swim) { me.swim = false; swim.reset(); }
-    me.x = at.x; me.y = at.y; me.z = at.z; me.vy = 0; me.h = at.h; camYaw = at.h; me.crouch = false;
+    me.x = at.x; me.y = at.y; me.z = at.z; me.vy = 0; me.vx = me.vz = 0; me.h = at.h; camYaw = at.h; camPitch = 0.12; camDist = null; me.crouch = false;
+    me.move = null; me.rag = null; cover.leave();
     if (!instant) fadeEl.style.opacity = '0';
   };
   if (instant) { go(); return; }
-  fadeEl.style.opacity = '1'; setTimeout(go, 350);
+  keys.clear(); fadeEl.style.opacity = '1'; setTimeout(go, 350);
 }
+// a small GTA V-style choice (the shop menu: arrows / mouse + Enter, Backspace / Esc to cancel); one option just happens
+function choose(title, sub, opts) {
+  opts = opts.filter(Boolean);
+  if (opts.length === 1) { opts[0].go(); return; }
+  openShop(title, opts.map((o) => ({ label: o.label, sub: o.sub || '', tag: '', act: () => { closeShop(); o.go(); } })), null, { sub, close: 'Cancel' });
+}
+const placeTitle = (p) => (p.tier === 'garage' ? 'Garage' : property.homeWord(p) === 'house' ? 'House' : 'Apartment');
 function atPropertyDoor(p) {
   if (!property.isOwned(p.id)) { // a For Sale sign: the listing, buy it on the spot with cash
     openShop(`Dynasty Ate · ${property.fullName(p)}`, [{ label: `Buy ${property.title(p)}`, sub: `${property.TIERS[p.tier].label} · ${p.addr}, ${p.town} · garage for ${p.slots} cars`, price: p.price, buy: () => { property.buy(p, () => true); closeShop(); } }]);
     return;
   }
   if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
-  enterHome(p);
+  const w = property.homeWord(p);
+  choose(placeTitle(p), property.fullName(p), [
+    property.hasHome(p) && { label: `Enter ${w}`, go: () => enterHome(p, 'home') },
+    property.hasGarage(p) && { label: 'Enter garage', sub: `${garage.carsAt(p.id).length} of ${p.slots} cars`, go: () => enterHome(p, 'garage') },
+  ]);
+}
+// the door inside: out to the street, or through to the place's other room
+function atHomeExit() {
+  const R = interior.room, p = R.prop, w = property.homeWord(p);
+  if (R.part === 'garage') choose('Garage', property.fullName(p), [{ label: 'Leave on foot', go: leaveRoom }, property.hasHome(p) && { label: `Go to ${w}`, go: () => enterHome(p, 'home') }]);
+  else choose(placeTitle(p), property.fullName(p), [{ label: 'Leave', go: leaveRoom }, property.hasGarage(p) && { label: 'Go to garage', sub: `${garage.carsAt(p.id).length} of ${p.slots} cars`, go: () => enterHome(p, 'garage') }]);
 }
 function useHome() {
   const s = property.insideNear(me.x, me.z), p = interior.room.prop;
   if (!s) return;
-  if (s.kind === 'exit') leaveRoom();
+  if (s.kind === 'exit') atHomeExit();
   else if (s.kind === 'bed') sleepHome();
   else if (s.kind === 'wardrobe') openShop('Wardrobe', clothingItems().filter((i) => !/^(Barber|Hair dye|Tattoo|Laser)/.test(i.label)).map((i) => ({ ...i, price: 0 })));
   else if (s.kind === 'tv') ui.flashPrompt(property.toggleTv(s) ? 'TV on' : 'TV off');
   else if (s.kind === 'car') driveOut(p, s.slot);
+}
+// the help box at a door (Dain 2026-12-08: he didn't know E opens them; only these spots get one): your door or a For
+// Sale sign on foot, your garage spot at the wheel, the door inside your place. Also puts you back in the room if you
+// somehow end up outside its walls.
+function propertyHint() {
+  if (!playing || me.dead || paused || shopOpen || me.enter || me.sitAt || phone.isOpen()) return '';
+  const R = interior.room;
+  if (R?.own) {
+    const s = property.insideNear(me.x, me.z);
+    if (s?.kind === 'lost') { me.x = R.entry.x; me.z = R.entry.z; me.y = R.y; me.vy = 0; return ''; }
+    return s?.kind === 'exit' ? 'Press <kbd>E</kbd> to leave' : '';
+  }
+  if (R) return '';
+  if (me.veh) { const pp = !me.seat && property.padNear(me.veh.x, me.veh.z); return pp && pp.id !== padSkip && property.storable(me.veh) ? 'Press <kbd>E</kbd> to park in your garage' : ''; }
+  const pd = !me.swim && property.doorNear(me.x, me.z);
+  return !pd ? '' : property.isOwned(pd.id) ? 'Press <kbd>E</kbd> to enter' : 'Press <kbd>E</kbd> to see the listing';
 }
 // sleep: health back and the game saved. The clock is shared online, so only alone (offline) do you sleep till morning
 function sleepHome() {
@@ -3540,14 +3585,18 @@ function storeCar(p) {
   if (Math.hypot(v.vx || 0, v.vz || 0) > 4) { ui.flashPrompt('Slow down'); return; }
   const kept = garage.cars().filter((c) => c.where === p.id && !c.dead); // (a car of yours that's out still has its bay here)
   if (!kept.some((c) => c.i === v.personal) && kept.length >= p.slots) { ui.flashPrompt(`This garage is full (${p.slots} cars)`); return; }
-  fadeEl.style.opacity = '1';
-  setTimeout(() => {
-    if (me.veh !== v) { fadeEl.style.opacity = '0'; return; }
-    const slot = garage.storeCar(v, p.id);
-    if (slot < 0) { fadeEl.style.opacity = '0'; ui.flashPrompt('You own as many cars as you can keep'); return; }
-    enterHome(p, slot, true); // (garage.storeCar took the car off the street) fadeEl.style.opacity = '0';
-    ui.flashPrompt(`${v.T.name} stored in your garage`);
-  }, 350);
+  const go = (part) => {
+    keys.clear(); fadeEl.style.opacity = '1';
+    setTimeout(() => {
+      if (me.veh !== v) { fadeEl.style.opacity = '0'; return; }
+      const slot = garage.storeCar(v, p.id);
+      if (slot < 0) { fadeEl.style.opacity = '0'; ui.flashPrompt('You own as many cars as you can keep'); return; }
+      enterHome(p, part, part === 'garage' ? slot : -1, true); // (garage.storeCar took the car off the street)
+      fadeEl.style.opacity = '0';
+      ui.flashPrompt(`${v.T.name} stored in your garage`);
+    }, 350);
+  };
+  choose('Garage', property.fullName(p), [{ label: 'Enter garage', go: () => go('garage') }, property.hasHome(p) && { label: `Enter ${property.homeWord(p)}`, sub: 'The car stays in the garage', go: () => go('home') }]);
 }
 // walk up to a car in your garage: E drives it out onto the street by the garage spot
 function driveOut(p, slot) {
@@ -3555,7 +3604,7 @@ function driveOut(p, slot) {
   setTimeout(() => {
     const at = property.outSpot(p);
     if (!garage.carsAt(p.id).some((q) => q.i === slot)) { fadeEl.style.opacity = '0'; return; }
-    interior.leave(); me.outside = null;
+    outOfRoom();
     const v = garage.spawnAt(slot, { x: at.x, z: at.z, h: at.h, y: W.groundHeight(at.x, at.z) });
     if (!v) { fadeEl.style.opacity = '0'; return; }
     v.h = at.h; padSkip = p.id;
@@ -3658,6 +3707,7 @@ async function taxiTo(x, z) {
   const sp = W.sidewalkSpot({ x, z, r: 60 });
   await preloadFade(sp.x, sp.z);
   manageParked(0, sp.x, sp.z, true);
+  outOfRoom(); // (called from inside your place: you leave it)
   me.x = sp.x; me.z = sp.z; me.h = sp.h; me.y = W.groundHeight(sp.x, sp.z); me.vy = 0; camYaw = sp.h;
   waypoint = null; gpsRoute = null;
   setTimeout(() => loading(false), 300);
@@ -3686,7 +3736,7 @@ async function teleport(x, z, exact) {
   else {
     if (me.veh) ejectMe();
     if (me.ch.rag) release(me.ch);
-    interior.leave(); me.outside = null; me.rag = null; me.move = null; me.enter = null;
+    outOfRoom(); me.rag = null; me.move = null; me.enter = null;
     me.x = sp.x; me.z = sp.z; me.y = y; me.vy = 0;
   }
   setTimeout(() => loading(false), 300);
@@ -3725,11 +3775,14 @@ initAdmin({
   closed: () => { if (playing && !paused && !shopOpen) lockMouse(); },
 });
 let shopOpen = false;
-function openShop(title, items, rebuild) { // rebuild: () => items, re-run after each purchase so counts stay current
+// opt (a choice menu, not a shop): { sub: the line under the title in place of "Items" and the cash, close: the last row's label }
+function openShop(title, items, rebuild, opt = {}) { // rebuild: () => items, re-run after each purchase so counts stay current
   shopOpen = true; paused = true; keys.clear(); mouseDown = false;
   document.exitPointerLock?.();
   const el = document.getElementById('shop'), list = document.getElementById('shopItems');
   document.getElementById('shopTitle').textContent = title;
+  document.querySelector('#shop .shopSub span').textContent = opt.sub || 'Items'; document.getElementById('shopCash').hidden = !!opt.sub;
+  document.getElementById('shopClose').textContent = opt.close || 'Leave';
   const render = () => {
     list.innerHTML = '';
     for (const it of items) {
@@ -3742,12 +3795,26 @@ function openShop(title, items, rebuild) { // rebuild: () => items, re-run after
         if (it.act) { it.act(); ui.setCash(eco.cash); if (shopOpen) { if (rebuild) items = rebuild(); render(); } return; }
         if (spend(it.price)) { it.buy(); fx.soundCash(); counterSale(); ui.setCash(eco.cash); if (rebuild) items = rebuild(); render(); }
       });
+      b.addEventListener('mouseenter', () => { if (!b.disabled) b.focus({ preventScroll: true }); }); // (one row lit: the mouse's or the keys')
       li.append(b); list.append(li);
     }
   };
   render();
   el.hidden = false;
   ui.el.pause.hidden = true;
+  list.querySelector('button:not(:disabled)')?.focus({ focusVisible: true }); // (the first row picked: Enter takes it)
+}
+// the shop / choice menus by keyboard, GTA V style: up / down picks a row, Enter takes it
+function shopKey(e) {
+  const up = e.key === 'ArrowUp' || (e.code === 'KeyW' && !e.repeat), down = e.key === 'ArrowDown' || (e.code === 'KeyS' && !e.repeat); // (W / S held from walking up to the door: no scrolling)
+  if (!up && !down && e.key !== 'Enter') return false;
+  const shop = document.getElementById('shop'), rows = [...shop.querySelectorAll('#shopItems button:not(:disabled)'), document.getElementById('shopClose')];
+  const i = rows.indexOf(document.activeElement);
+  e.preventDefault();
+  if (e.key === 'Enter') { if (!e.repeat) (rows[i] || rows[0]).click(); return true; }
+  const n = i < 0 ? (down ? 0 : rows.length - 1) : (i + (down ? 1 : -1) + rows.length) % rows.length;
+  rows[n].focus(); rows[n].scrollIntoView({ block: 'nearest' }); fx.soundUi('click');
+  return true;
 }
 function closeShop() { shopOpen = false; paused = false; document.getElementById('shop').hidden = true; lockMouse(); }
 // K: the drug stash (drugs.js): take something, see what you carry
@@ -3882,7 +3949,7 @@ function updateCamera(dt) {
   const d = camDist;
   const camX = ax - dx * d, camZ = az - dz * d;
   const floorY = interior.room ? interior.room.y + 0.35 : W.isLand(camX, camZ, ty_) ? W.groundHeight(camX, camZ, ty_) + 0.35 : diving ? W.terrainHeight(camX, camZ) + 0.3 : W.WATER_Y + 0.2;
-  const capY = !me.veh ? camCap(ax, ty_, az, camX, camZ) : Infinity; // indoors: under the ceiling (modelfloors.js)
+  const capY = !me.veh ? Math.min(camCap(ax, ty_, az, camX, camZ), interior.room?.ceil ? interior.room.y + interior.room.ceil : Infinity) : Infinity; // indoors: under the ceiling (modelfloors.js; your own place's rooms: room.ceil)
   camera.position.set(camX, Math.max(floorY, Math.min(capY, diving ? Math.min(W.WATER_Y - 0.12, ty_ - dy * d) : ty_ - dy * d)), camZ); // diving: the camera stays under with you
   // recoil kicks the view (not the camera's orbit) up and a little sideways, then springs back
   const lp_ = camPitch - combat.recoilPitch(), ly_ = camYaw + combat.recoilYaw(), lc = Math.cos(lp_);
@@ -4117,6 +4184,7 @@ function updateHud(dt, t) {
   }
   const prompt = robberyPrompt || (me.seat && me.veh ? `Passenger · ${nameOf(me.veh.driver)} is driving` : ''); // no key hints: the Controls tab explains E, Tab and the rest
   ui.setPrompt(prompt, robberyPrompt && prompt === robberyPrompt ? robberyBar : null);
+  ui.doorHint(propertyHint());
   mmT -= dt;
   if (mmT <= 0) {
     mmT = 0.1;

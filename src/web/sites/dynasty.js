@@ -103,7 +103,7 @@ function detailView(root, api, p) {
   const row = el('div', 'dynRow'); row.append(badge(p), el('span', 'dynSlots', `Garage: ${p.slots} car${p.slots === 1 ? '' : 's'}`)); side.append(row);
   side.append(el('p', 'dynBlurb', P.TIERS[p.tier].blurb));
   const feats = el('ul', 'dynFeats');
-  for (const f of p.tier === 'garage' ? [`${p.slots} parking bays`, 'Store any street car you drive in (no cop cars)', 'Raises how many cars you can own'] : ['Spawn here from the Play map', 'Sleep to heal up and save', 'Wardrobe: change your outfit for free', `Garage with ${p.slots} bays next door`]) feats.append(el('li', '', f));
+  for (const f of p.tier === 'garage' ? [`${p.slots} parking bays`, 'Store any street car you drive in (no cop cars)', 'Raises how many cars you can own'] : ['Spawn here from the Play map', 'Sleep to heal up and save', 'Wardrobe: change your outfit for free', `Its own garage for ${p.slots} cars`]) feats.append(el('li', '', f));
   side.append(feats);
   const own = P.isOwned(p.id);
   side.append(el('div', 'dynBig', own ? 'You own this' : money(p.price)));

@@ -116,8 +116,19 @@ export function setBank(n, show = false) {
   if (was >= 0 || show) replay(bankLine, 'on');
 }
 // Top-left help box: short tips, one at a time. Text may contain <kbd>X</kbd>.
-const helpQ = []; let helpT = 0;
+const helpQ = []; let helpT = 0, helpNow = '', hintNow = '';
 const seenHelp = new Set();
+// a door's key hint ("Press E to enter", main.js propertyHint): shown while you stand there, over any queued tip
+export function doorHint(html) {
+  if (html === hintNow) return;
+  hintNow = html || ''; showHelpBox();
+}
+function showHelpBox() {
+  const h = hintNow || helpNow;
+  if (!h) { el.helpbox.hidden = true; return; }
+  if (el.helpbox.innerHTML !== h) el.helpbox.innerHTML = h;
+  el.helpbox.hidden = false;
+}
 export function help(html, secs = 6, once = true) {
   if (once && seenHelp.has(html)) return;
   seenHelp.add(html); helpQ.push({ html, secs });
@@ -125,8 +136,8 @@ export function help(html, secs = 6, once = true) {
 }
 function nextHelp() {
   const h = helpQ.shift();
-  if (!h) { el.helpbox.hidden = true; helpT = 0; return; }
-  el.helpbox.innerHTML = h.html; el.helpbox.hidden = false;
+  if (!h) { helpNow = ''; showHelpBox(); helpT = 0; return; }
+  helpNow = h.html; showHelpBox();
   helpT = setTimeout(nextHelp, h.secs * 1000);
 }
 // Area + street name, shown for a few seconds when it changes.
