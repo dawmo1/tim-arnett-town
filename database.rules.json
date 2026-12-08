@@ -237,6 +237,7 @@
             "k": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
             "u": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 7" },
             "t": { ".validate": "newData.isNumber()" },
+            "c": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000" },
             "$other": { ".validate": false }
           }
         },

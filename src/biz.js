@@ -76,11 +76,11 @@ const text = (msg) => import('./phone.js').then((p) => p.text?.(ASSOC, msg)).cat
 // ---------- save ----------
 export function data() {
   const t = Date.now();
-  return [...owned.values()].map((b) => ({ i: b.i, s: Math.min(100, Math.round((b.s + (b.order ? b.order.amt : 0)) * 10) / 10), k: Math.round(b.k * 10) / 10, u: b.u | 0, t })) // (supplies on the way count as delivered)
+  return [...owned.values()].map((b) => ({ i: b.i, s: Math.min(100, Math.round((b.s + (b.order ? b.order.amt : 0)) * 10) / 10), k: Math.round(b.k * 10) / 10, u: b.u | 0, t, ...(safe.get(b.i) >= 1 ? { c: Math.min(10000000, Math.floor(safe.get(b.i))) } : {}) })) // (supplies on the way count as delivered)
     .concat(PB.data(t)).slice(0, MAX_OWN);
 }
-// The safe: front income piles up in each business's safe until you collect it (the app, the laptop, Rook). It isn't
-// part of the profile save (the rules allow no more fields), so it's kept in this browser; it holds 4 hours' worth.
+// The safe: front income piles up in each business's safe until you collect it (the app, the laptop, Rook); it holds
+// 4 hours' worth. Saved in the profile as the biz entry's `c` (whole dollars), with a copy in this browser.
 const SAFE_KEY = 'tat-biz-safe';
 const safe = new Map(); // id -> $
 function loadSafe() { try { const o = JSON.parse(localStorage.getItem(SAFE_KEY) || '{}'); for (const [k, v] of Object.entries(o)) if (isFinite(v) && v > 0) safe.set(k, +v); } catch { /* no storage */ } }
@@ -111,6 +111,7 @@ export function setData(list) {
     if (!s) continue;
     const b = { i: s.id, s: Math.max(0, Math.min(100, +e.s || 0)), k: Math.max(0, Math.min(s.T.cap, +e.k || 0)), u: (+e.u || 0) & 7, t: +e.t || Date.now() };
     owned.set(s.id, b);
+    if (isFinite(+e.c) && +e.c >= 0 && e.c !== undefined) safe.set(s.id, Math.min(safeCap(s.T), +e.c));
     const from = Math.max(b.t, paidTo.get(s.id) || 0), secs = Math.max(0, Math.min(OFFLINE_MAX, (Date.now() - from) / 1000));
     paidTo.set(s.id, Date.now());
     if (secs < 60) continue;

@@ -2,6 +2,15 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Business update', items: [
+    'New Business app on the phone: see every business you run, order supplies, start supply and sell runs, empty the safes, buy upgrades and find buildings for sale.',
+    'Phone hustles you run right from your phone: dropshipping, print-on-demand shirts, a meme-coin rig, sneaker flipping, an influencer channel, a ghost kitchen, phone repair and car flipping. They earn while you play, with random viral hits and disasters.',
+    'Business jobs now show you where to go: a GPS route, a marker on the map and a line telling you what to do at every step. The supply truck no longer vanishes before you reach it.',
+    '18 more businesses to buy across the Quad Cities: car washes, vape shops, pawn shops, tow yards, chop shops, warehouses, a laundromat and a payday loan store.',
+    'Every mechanic in town is now a drive-in mod shop: stop in front of the door, it rolls up and you drive in. Your car sits on a turntable while you mod it, then you drive back out.',
+    'Arnett Auto moved next door on West 16th Street, into a real shop building.',
+    'The mod shop door stays shut while the cops can see you; lose them first, and a respray inside clears your stars.',
+  ] },
   { date: '2026-12-08', title: 'Original driving is back', items: [
     'Cars drive exactly like they did before the vehicle overhaul: same grip, steering, speed and slides.',
     'The chase camera stays behind the car again instead of swinging out in slides.',
