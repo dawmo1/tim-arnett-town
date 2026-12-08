@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltf } from './assets.js';
-import { paintMaterial, GLASS } from './carmodel.js';
+import { paintMaterial, GLASS, finishPaint, glassMaterial, carMat } from './carmodel.js';
 import { paintMat, TYPES } from './vehicles.js';
 import * as fx from './fx.js';
 
@@ -40,7 +40,7 @@ function slot(m, v) {
   const n = nameOf(m);
   let s = n === 'paint' ? 1 : n === 'paint2' ? 2 : n === 'plate' || n === 'decal' ? 3 : 0;
   if (n === undefined) { // dented (geometry cloned) before we first saw it, or a box car: go by the material it still has
-    const mt = m.material;
+    const mt = m.material.userData?.scuffOf || m.material; // (a scraped car's own copy of the paint)
     if (mt === paintMat(v.color) || [0, 1, 2, 3].some((d) => mt === paintMaterial(v.color, d))) s = 1;
     else if (SECONDS.some((c) => [0, 1, 2, 3].some((d) => mt === paintMaterial(c, d)))) s = 2;
   }
@@ -50,18 +50,10 @@ function slot(m, v) {
 // ---------- materials (cached, shared by every car with the same look) ----------
 const cache = new Map();
 const cached = (k, make) => { let m = cache.get(k); if (!m) cache.set(k, (m = make())); return m; };
-function finishMat(c, f, p) {
-  if (p !== null && p !== undefined && f !== 2 && f !== 4) // pearlescent coat: a sheen of the pearl colour at grazing angles over the base paint
-    return cached(`p${c}:${f}:${p}`, () => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.3, metalness: f === 1 ? 0.55 : 0.3, clearcoat: 1, clearcoatRoughness: 0.06, sheen: 1, sheenColor: new THREE.Color(p), sheenRoughness: 0.35, envMapIntensity: 1.2 }));
-  return cached(`p${c}:${f}`, () => {
-    if (f === 3) return new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.28, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05, iridescence: 0.7, iridescenceIOR: 1.6, envMapIntensity: 1.2 });
-    if (f === 4) return new THREE.MeshStandardMaterial({ color: new THREE.Color(c).lerp(new THREE.Color(0xffffff), 0.35), roughness: 0.05, metalness: 1, envMapIntensity: 2 });
-    const [r, mt, e] = [[0.3, 0.12, 0.9], [0.3, 0.6, 1.3], [0.85, 0.05, 0.3]][f] || [0.3, 0.12, 0.9];
-    return new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: mt, envMapIntensity: e });
-  });
-}
-const rimMat = (c) => cached(`r${c}`, () => (c === null ? new THREE.MeshStandardMaterial({ color: 0xd8dde2, metalness: 1, roughness: 0.15, envMapIntensity: 1.6 }) : new THREE.MeshStandardMaterial({ color: c, metalness: 0.6, roughness: 0.3 })));
-const tintMat = (t) => cached(`t${t}`, () => { const g = GLASS.clone(); g.color.setHex(0x050607); g.opacity = [0.5, 0.68, 0.84, 0.95][t]; return g; });
+// paint jobs come from carmodel.js (clear coat, flake, pearl sheen, iridescence, chrome: see makePaint)
+const finishMat = (c, f, p) => finishPaint(c, f || 0, f === 2 || f === 4 ? null : p ?? null);
+const rimMat = (c) => cached(`r${c}`, () => (c === null ? carMat({ color: 0xdfe3e8, metalness: 1, roughness: 0.1, envMapIntensity: 1.6 }) : carMat({ color: c, metalness: 0.6, roughness: 0.28, envMapIntensity: 1.2 })));
+const tintMat = (t) => cached(`t${t}`, () => glassMaterial(0x050607, [0.5, 0.68, 0.84, 0.95][t]));
 let glowTex = null;
 function neonMats(c) {
   return cached(`n${c}`, () => {
@@ -174,6 +166,7 @@ function spoilerGeo(ti, s, D) {
     for (const x of [-1, 1]) { B(strut, 0.035, hgt, 0.1, x * W * 0.3, D.y + hgt / 2, z0); B(wing, 0.025, 0.12, ch + 0.06, x * W / 2, D.y + hgt, z0); }
   }
   const g = { wing: mergeGeometries(wing), strut: strut.length ? mergeGeometries(strut) : null };
+  g.wing.setAttribute('aCar', g.wing.attributes.position.clone()); // built in the car's own space (the paint shader's dirt and scrapes)
   spoilerGeos.set(k, g);
   return g;
 }

@@ -26,7 +26,7 @@ import { initAccount } from './account.js';
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
 import { loadAssets, geometryOf } from './assets.js';
-import { animateWheels, setCarLamps, freeCarMesh } from './carmodel.js';
+import { animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, setCarQuality, carWet, carWarmMats } from './carmodel.js';
 import { updateOccupants, emptyCar, setOccupantBudget } from './occupants.js';
 import { initCarLights, updateCarLights, setLightQuality, wetUniform } from './carlights.js';
 import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, standUp, setFloorFn } from './ragdoll.js';
@@ -233,7 +233,7 @@ function applyQuality(q) {
   const hp = bloom.materialHighPassFilter, box = bloomScale < 1;
   if (!!hp.defines.BOX4 !== box) { if (box) hp.defines.BOX4 = 1; else delete hp.defines.BOX4; hp.needsUpdate = true; }
   weather.moonShadows = q === 'high';
-  setLightQuality(q);
+  setLightQuality(q); setCarQuality(q);
   setOccupantBudget(q === 'low' ? 4 : q === 'medium' ? 10 : 16);
   setCompassRate(q === 'low' ? 66 : 0);
   scene.userData.sky.material.uniforms.clouds.value = q === 'low' ? 0 : 1;
@@ -366,6 +366,7 @@ menuDefault('random');
 fx.initFx(scene); fx.setListener(camera); // sounds are heard (panned, faded, doppler-shifted) from the camera
 initWalkers(scene);
 initDayNight({ scene, sun, hemi, skyMat: scene.userData.sky.material, renderer });
+initCarEnv(renderer, scene.userData.sky.material); // the street the cars' paint and glass reflect
 initLife(scene);
 initEconomy(scene, {
   announce: (t, sub, c) => ui.announce(t, sub, c || '#8fe38a'),
@@ -4070,6 +4071,7 @@ function updateHud(dt, t) {
 const lampList = [];
 function updateLamps(n, t) {
   wetUniform.value = weather.wet * (1 - weather.snow) * (0.25 + 0.75 * n);
+  carWet.value = weather.wet * (1 - weather.snow); updateCarEnv(); // wet paint in the rain; the cars' reflections follow the sky
   const on = n > 0.05 || weather.rain > 0.3 || weather.fog > 0.3;
   const chase = wanted.stars > 0 || [...remotes.values()].some((r) => r.stars > 0);
   lampList.length = 0;
@@ -4085,9 +4087,9 @@ function updateLamps(n, t) {
   }
   // lamp lenses glow on the cars that have their lights on (and dark on everything else)
   const lit = new Set();
-  for (const c of lampList) { setCarLamps(c.v, c.on, c.braking); lit.add(c.v); }
+  for (const c of lampList) { setCarLamps(c.v, c.on, c.braking, c.reversing); lit.add(c.v); }
   for (const v of vehicles) if (!lit.has(v)) setCarLamps(v, false, false);
-  for (const u of police.cops.values()) if (u.kind < 2 && !police.isDown(u)) { lampList.push({ v: u.v, on: on && !u.parked, braking: Math.abs(u.v.speed || 0) < 0.5, reversing: (u.v.speed || 0) < -0.4, signal: 0, bar: chase && !!u.target }); setCarLamps(u.v, on && !u.parked, Math.abs(u.v.speed || 0) < 0.5); }
+  for (const u of police.cops.values()) if (u.kind < 2 && !police.isDown(u)) { lampList.push({ v: u.v, on: on && !u.parked, braking: Math.abs(u.v.speed || 0) < 0.5, reversing: (u.v.speed || 0) < -0.4, signal: 0, bar: chase && !!u.target }); setCarLamps(u.v, on && !u.parked, Math.abs(u.v.speed || 0) < 0.5, (u.v.speed || 0) < -0.4); }
   updateCarLights(lampList, camera.position, Math.max(n, weather.rain * 0.5, weather.fog * 0.5), me.veh, t);
 }
 
@@ -4254,7 +4256,7 @@ function menuCamera(dt) {
 // the loading art is up, so the first landmark or gunfight doesn't hitch.
 function prewarmShaders() {
   const g = new THREE.Group(), geo = new THREE.BoxGeometry(0.01, 0.01, 0.01);
-  for (const m of [...landmarkMats(), ...fx.warmMats()]) { const o = new THREE.Mesh(geo, m); o.position.copy(camera.position); o.frustumCulled = false; g.add(o); }
+  for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats()]) { const o = new THREE.Mesh(geo, m); o.position.copy(camera.position); o.frustumCulled = false; g.add(o); }
   scene.add(g);
   for (const o of sky.warmObjects()) { o.position.copy(camera.position); o.scale.setScalar(0.001); o.frustumCulled = false; g.add(o); } // the parachute canopy
   const done = () => { scene.remove(g); geo.dispose(); };

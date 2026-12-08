@@ -2,6 +2,15 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Vehicles overhaul', items: [
+    'Every car, truck, bike and boat looks far better: real clear-coat paint that reflects the sky and the street around it, metallic flake and pearl paint jobs that sparkle, chrome that looks like chrome, and dark rubber tyres.',
+    'Windows are tinted glass you can see the inside through, turning into a mirror at an angle like real car glass.',
+    'At night the city lights reflect off the paint, brake lights flare brighter when a car slows, reverse lights come on when it backs up, and daytime running lights glow with the headlights.',
+    'In the rain cars look wet: darker, glossier paint.',
+    'Crashes show: panels dent where you hit, the paint gets scraped and sooty on that side, glass cracks into a spider web, and a car that is about to go up smokes white, then grey, then black with flames licking out from under the hood before it burns.',
+    'Other players now see the same dents on your car as you do.',
+    'Pop the hood off in a crash and there is an engine under it, and cars have a dark undertray so they never look hollow from low down.',
+  ] },
   { date: '2026-12-08', title: 'Property, businesses and the new phone internet', items: [
     'The phone\'s Internet is now a full-screen web browser, like GTA V: a home page of websites sorted into sections, an address bar, back and home buttons, and pages you scroll and click. The game keeps going while you browse.',
     'The Quad City Tattler, Is The Bridge Open?, Uncle Dale\'s Truth Zone and Arnett 2028 are real websites now, with front pages, articles, a bridge webcam and a donation page.',

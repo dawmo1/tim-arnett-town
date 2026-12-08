@@ -57,10 +57,33 @@ export function backBlast(p, d) {
     parts.push({ m: s, vx: -d.x * sp + (Math.random() - 0.5) * 1.5, vy: -d.y * sp + 0.4 + Math.random() * 0.6, vz: -d.z * sp + (Math.random() - 0.5) * 1.5, life: 0.9 + Math.random() * 0.6, kind: 'smoke' });
   }
 }
-// Gray smoke from the hood of a badly damaged vehicle.
+// Smoke from the engine of a badly damaged vehicle, worse the closer it is to going up: white steam, then grey,
+// then thick black smoke with flames licking out from under the hood.
 export function damageSmoke(v) {
-  if (Math.random() > 0.15) return;
-  smokePuff(v.x + Math.sin(v.h) * v.T.len * 0.35, v.y + v.T.hgt, v.z + Math.cos(v.h) * v.T.len * 0.35, false, 0.4);
+  const k = Math.max(0, v.hp) / (v.T.hp || 100), stage = k > 0.2 ? 0 : k > 0.08 ? 1 : 2;
+  if (Math.random() > [0.15, 0.3, 0.5][stage]) return;
+  const f = v.T.len * 0.35, x = v.x + Math.sin(v.h) * f + (Math.random() - 0.5) * 0.4, z = v.z + Math.cos(v.h) * f + (Math.random() - 0.5) * 0.4, y = v.y + v.T.hgt * 0.8;
+  smokePuff(x, y, z, stage === 0, [0.35, 0.5, 0.7][stage]);
+  if (stage === 2 && Math.random() < 0.5) flameLick(x, y - 0.15, z, 0.5 + Math.random() * 0.4);
+}
+// ---------- flames: soft additive sprites that flicker (burning cars, fires, licks from a dying engine) ----------
+let flameTex = null;
+function flameMat() {
+  if (!flameTex) {
+    const c = document.createElement('canvas'); c.width = 32; c.height = 64; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(16, 44, 1, 16, 40, 30);
+    gr.addColorStop(0, 'rgba(255,250,215,1)'); gr.addColorStop(0.25, 'rgba(255,196,80,0.95)'); gr.addColorStop(0.55, 'rgba(255,96,16,0.55)'); gr.addColorStop(1, 'rgba(180,30,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(16, 0); g.bezierCurveTo(30, 26, 32, 50, 16, 64); g.bezierCurveTo(0, 50, 2, 26, 16, 0); g.fill();
+    flameTex = new THREE.CanvasTexture(c); flameTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  return new THREE.SpriteMaterial({ map: flameTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: 0xffffff, fog: true });
+}
+let FLAME = null;
+const flame = () => FLAME || (FLAME = flameMat());
+function flameLick(x, y, z, size) {
+  if (parts.length > 260) return;
+  const s = new THREE.Sprite(flame()); s.position.set(x, y, z); s.scale.set(size * 0.6, size, 1); scene.add(s);
+  parts.push({ m: s, vx: 0, vy: 1.6, vz: 0, life: 0.3, kind: 'smoke' });
 }
 const flashMat = new THREE.MeshBasicMaterial({ color: 0xffe082 });
 const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffd54f });
@@ -270,8 +293,14 @@ export function explosion(x, y, z, size = 1) {
 
 // Fire that sits on a burning car until stopped.
 export function startFire(obj) {
-  const g = new THREE.Group();
-  for (let i = 0; i < 5; i++) { const f = new THREE.Mesh(box, fireMat); f.position.set((Math.random() - 0.5) * 1.2, 1.2, (Math.random() - 0.5) * 2); g.add(f); }
+  const g = new THREE.Group(), car = !!obj.userData.parts;
+  // a car burns hardest in the engine bay and along the cabin; anything else in a loose heap
+  for (let i = 0; i < (car ? 9 : 6); i++) {
+    const f = new THREE.Sprite(flame()), z = car ? 1.4 - i * 0.32 : (Math.random() - 0.5) * 2;
+    f.position.set((Math.random() - 0.5) * 1.1, car ? 1.0 + Math.random() * 0.3 : 0.6, z);
+    f.userData.k = car ? (i < 4 ? 1.5 : 1.0) : 1.2; f.userData.ph = Math.random() * 10; f.userData.y0 = f.position.y;
+    g.add(f);
+  }
   obj.add(g); fires.push(g);
   return g;
 }
@@ -337,7 +366,8 @@ export function updateFx(dt) {
     b.m.material.opacity = Math.max(0, 1 - bt * 2.2);
     if (bt > 0.5) { scene.remove(b.m); b.m.material.dispose(); booms.splice(i, 1); }
   }
-  for (const g of fires) g.children.forEach((f) => { const s = 0.3 + Math.random() * 0.5; f.scale.set(s, s * 1.6, s); });
+  const ft = performance.now() / 1000;
+  for (const g of fires) g.children.forEach((f) => { const k = f.userData.k || 1, ph = f.userData.ph || 0, s = k * (0.75 + 0.25 * Math.sin(ft * 11 + ph) + Math.random() * 0.25); f.scale.set(s * 0.65, s * 1.5, 1); f.position.y = (f.userData.y0 ?? 1.2) + s * 0.45; });
   // burning cars crackle (the nearest three)
   if (fires.length) {
     const near = fires.map((g) => { g.getWorldPosition(firePos); return { g, x: firePos.x, z: firePos.z }; });
