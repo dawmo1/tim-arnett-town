@@ -475,6 +475,18 @@ export async function createAccount(name, pw) {
   await M.set(M.ref(db, 'usernames/' + nameKey(name)), net.uid).catch(quiet('name reserve'));
   await savePw(name, pw);
 }
+// Are accounts switched on (the Email/Password provider)? Playing needs an account when they are; a failed sign-in to a
+// made-up name tells us without changing who's signed in (once a session). Offline or unsure: yes, unless it says off.
+let accOn = null;
+export async function accountsOn() {
+  if (accOn !== null) return accOn;
+  try { const s = sessionStorage.getItem('tat-acc-on'); if (s) return (accOn = s === '1'); } catch { /* private mode */ }
+  if (!net.online || !au) return true;
+  try { await A.signInWithEmailAndPassword(au, mail('zz_probe_' + Math.random().toString(36).slice(2, 9)), 'x' + Math.random()); accOn = true; }
+  catch (e) { if (e && e.code === 'auth/network-request-failed') return true; accOn = !(e && (e.code === 'auth/operation-not-allowed' || e.code === 'auth/admin-restricted-operation')); }
+  try { sessionStorage.setItem('tat-acc-on', accOn ? '1' : '0'); } catch { /* ignore */ }
+  return accOn;
+}
 // sign in to an account from any browser (the caller reloads the page into it)
 export async function signInAccount(name, pw) {
   needOnline();

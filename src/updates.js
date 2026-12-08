@@ -2,6 +2,11 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Accounts', items: [
+    'You now need an account to play, so your money, cars and progress are always saved and follow you to any computer.',
+    'Press Play as a guest and the Character panel opens on Create account. Anything you already had as a guest comes with you.',
+    'Already have an account? Use Sign in.',
+  ] },
   { date: '2026-12-07', title: 'Geneseo stores you can walk into', items: [
     "Walk into JW's Shooting Parlor on State Street for guns, ammo and body armor, and Four Seasons for clothes.",
     "Every Geneseo gas station shop is open to walk into: Hometown Express, both Cassie's, Fillips 66, Shellco, B&P Gas and Beck's, plus Trackside Liquor. Each has its aisles, drink coolers and a clerk at the counter.",

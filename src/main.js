@@ -42,7 +42,7 @@ import * as mil from './military.js';
 import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear } from './breakables.js';
 import * as fx from './fx.js';
 import * as ui from './ui.js';
-import { net, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
+import { net, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -937,6 +937,14 @@ const acct = initAccount({
   signedIn: (name) => { try { localStorage.setItem('tat-name', name); } catch { /* ignore */ } },
 });
 connecting.then(() => acct.show());
+// Play as a guest: open the Character panel on its Account part first (making one keeps a guest's progress)
+function needAccount() {
+  const i = mmItems.indexOf(charBtn);
+  if (i >= 0) mmSelect(i);
+  if (mmOpen !== 'character') { if (mmOpen) mmShow(null, true); mmShow('character'); }
+  acct.show('create', 'To play, make an account or sign in. Anything you have so far comes with you.');
+  document.querySelector('#mmPanel .acForm [name="user"]')?.focus({ preventScroll: true });
+}
 // ---- Updates: everything new, newest first (src/updates.js), with a NEW tag until you've looked
 const updEl = document.getElementById('mmUpdates'), updatesBtn = document.getElementById('updatesBtn');
 let seenUpd = ''; try { seenUpd = localStorage.getItem('tat-updates-seen') || ''; } catch { /* private mode */ }
@@ -984,7 +992,9 @@ playBtn.addEventListener('click', async () => {
   fx.soundUi('confirm');
   playBtn.disabled = true; playBtn.textContent = 'Joining…';
   await connecting; // online, named, and your saved spot known
+  const guest = net.online && account().guest && await accountsOn(); // (Dain: everyone plays on an account, so progress saves)
   playBtn.disabled = false; playBtn.textContent = 'Play';
+  if (guest) { needAccount(); return; }
   if (ui.el.menu.hidden || creator.active) return;
   mmShow(null, true);
   ui.el.menu.classList.add('picking');
