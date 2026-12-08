@@ -15,8 +15,8 @@
 #   wheel       one shared wheel (radius 0.33): wheel_hi, wheel_lo and caliper_hi (does not spin)
 # Blender axes: Z up, the car faces -Y, its left side is +X. Lengths in metres.
 # Material names the game recognises: paint, paint2 (second colour), glass, trim, chrome, lamp_head,
-# lamp_tail, interior, tire, rim, plate, decal. Others (lamp_amber, lamp_rev, disc, caliper) keep the
-# colours from this file.
+# lamp_tail, lamp_rev (reverse lamps), lamp_drl (daytime running lights), lamp_amber, interior, tire, rim, disc,
+# caliper, plate, decal. carmodel.js swaps each for its own game material.
 import math, os
 exec(open(os.environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/') + 'assets/src/tat.py').read(), globals())
 from mathutils import Vector, Matrix
@@ -36,6 +36,7 @@ def make_mats():
         'lamp_tail': mat('lamp_tail', (0.6, 0.02, 0.02), 0.2),
         'lamp_amber': mat('lamp_amber', (0.85, 0.38, 0.03), 0.2),
         'lamp_rev': mat('lamp_rev', (0.82, 0.82, 0.84), 0.15, 0.3),
+        'lamp_drl': mat('lamp_drl', (0.85, 0.87, 0.9), 0.1, 0.3),
         'interior': mat('interior', (0.12, 0.11, 0.1), 0.85),
         'tire': mat('tire', (0.03, 0.03, 0.03), 0.9),
         'rim': mat('rim', (0.55, 0.56, 0.58), 0.3, 0.9),
@@ -810,7 +811,7 @@ def lamps_and_trim(M, S, Sf, lo):
         if not lo:
             if H.get('drl', True):  # LED strip
                 pz = z0 + (z1 - z0) * 0.2
-                patch(M, Sf, [(sx * x0, yF, pz + sl * 0.9), (sx * x1, yF, pz - 0.01), (sx * x1, yF, pz + 0.012), (sx * x0, yF, pz + 0.012 + sl * 0.9)], d, 6, 1, 0.012, 'lamp_rev', hp)
+                patch(M, Sf, [(sx * x0, yF, pz + sl * 0.9), (sx * x1, yF, pz - 0.01), (sx * x1, yF, pz + 0.012), (sx * x0, yF, pz + 0.012 + sl * 0.9)], d, 6, 1, 0.012, 'lamp_drl', hp)
             for k in range(H.get('proj', 2)):  # projectors
                 px = lerp(x0, x1, (k + 0.5) / max(1, H.get('proj', 2)) * 0.8 + 0.1)
                 pc = Vector((sx * px, yF, (z0 + z1) / 2 + 0.01))
@@ -1062,6 +1063,39 @@ def interior(M, S, lo):
     return seats
 
 
+def underbody(M, S, lo):
+    """(in the existing dark trim material, so no extra draw calls) a dark undertray between the wheels (so the car never looks hollow from low down) and, in high detail, an engine
+    bay under the hood (block, cam cover, intake, battery, radiator) for when the hood springs open or comes off"""
+    tf, tr = axles(S)
+    xw = S['track'] / 2 - 0.15
+    z = min(curve(S['sill'], t) for t in (0.3, 0.5, 0.7)) + 0.015
+    y0, y1 = y_of(S, 0.06), y_of(S, 0.94)
+    q = [M.vert((xw, y0, z)), M.vert((xw, y1, z)), M.vert((-xw, y1, z)), M.vert((-xw, y0, z))]
+    M.face(list(reversed(q)), 'trim', 'body')  # facing down
+    if lo or not S.get('hood'):
+        return
+    h0, h1 = S['hood']
+    ya, yb = y_of(S, h0 + 0.04), y_of(S, h1 - 0.015)
+    zf = curve(S['sill'], (h0 + h1) / 2) + 0.06
+    zt = min(curve(S['belt'], h0 + 0.05), curve(S['belt'], h1)) - 0.06
+    xb = min(S['track'] / 2 - 0.2, half_w(S, (h0 + h1) / 2) - 0.12)
+    M.face([M.vert((xb, ya, zf)), M.vert((xb, yb, zf)), M.vert((-xb, yb, zf)), M.vert((-xb, ya, zf))], 'trim', 'body')  # bay floor, facing up
+    for sx in (1, -1):  # inner wings
+        f = [M.vert((sx * xb, ya, zf)), M.vert((sx * xb, yb, zf)), M.vert((sx * xb, yb, zt)), M.vert((sx * xb, ya, zt))]
+        M.face(list(reversed(f)) if sx > 0 else f, 'trim', 'body')  # facing into the bay
+    L = yb - ya
+    if L < 0.3 or zt - zf < 0.15:
+        return
+    ym, hgt = (ya + yb) / 2 + L * 0.08, min(0.42, zt - zf - 0.04)
+    ez = zf + hgt / 2
+    ew = min(0.62, xb * 1.3)
+    rbox(M, (0, ym, ez), (ew, hgt, min(0.5, L * 0.55)), (Vector((1, 0, 0)), Vector((0, 0, 1)), Vector((0, 1, 0))), 'trim', 'body', seg=(3, 2), e=0.3)  # block
+    rbox(M, (0, ym, ez + hgt / 2 + 0.02), (ew * 0.8, 0.07, min(0.42, L * 0.45)), (Vector((1, 0, 0)), Vector((0, 0, 1)), Vector((0, 1, 0))), 'chrome', 'body', seg=(3, 2), e=0.35)  # cam cover
+    cyl(M, (-ew * 0.1, ym + L * 0.12, ez + hgt / 2 + 0.06), (-xb * 0.7, ym + L * 0.3, ez + hgt / 2 + 0.03), 0.05, 8, 'trim', 'body')  # intake
+    rbox(M, (xb * 0.62, ym - L * 0.18, zf + 0.12), (0.2, 0.2, 0.16), (Vector((1, 0, 0)), Vector((0, 0, 1)), Vector((0, 1, 0))), 'trim', 'body', seg=(2, 2), e=0.3)  # battery
+    box(M, (0, ya + 0.04, (zf + zt) / 2), (xb * 1.7, zt - zf - 0.05, 0.05), RF, 'trim', 'body')  # radiator
+
+
 def make_wheel():
     """one shared wheel, radius 0.33, axle along X; outer face +X (right-side wheels are mirrored in-game)"""
     root = bpy.data.objects.new('wheel', None)
@@ -1230,6 +1264,7 @@ def build_car(key, S):
         side_details(M, S, Sf, lo)
         arches(M, S, Sf, lo)
         seats = interior(M, S, lo)
+        underbody(M, S, lo)
         if not lo:
             hiseats = seats
         if S.get('extra'):

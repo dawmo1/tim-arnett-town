@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { gltf } from './assets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHADOW_ONLY_LAYER } from './shadowcache.js';
+import { sky } from './daynight.js';
 
 export const KEYS = ['sedan', 'sports', 'truck', 'van', 'bike', 'scooter', 'police', 'bus', 'boat', 'heli', 'hatch', 'suv', 'pickup', 'minivan',
   'muscle', 'convertible', 'limo', 'monster', 'taxi', 'garbage', 'tow', 'ambulance', 'fire'];
@@ -42,37 +43,274 @@ function templates() {
 }
 
 // ---------- materials ----------
+// Every car material is the game's own (the file's materials are swapped by name): car paint with a clear coat,
+// metallic flake and pearl, glass that turns into a mirror at grazing angles, chrome, rims, tyres, lamps. They all
+// reflect a small "street" environment of their own (sky, a ring of buildings, the road: see updateCarEnv), so paint
+// picks up a city skyline the way GTA cars do instead of the plain sky. Paint also gets dirt (low down), rain (wet,
+// glossy, darker) and, once a car is hurt, scrapes and soot where it was hit (a per-car copy: scuffPaint).
+// Quality: Low has no clear coat / sheen / iridescence (a cheaper shader) and refreshes the reflections rarely.
+let carQ = 'medium', dentCap = 16;
+const carEnv = { tex: null, rt: null, pmrem: null, scene: null, every: 8, t: 0, sig: [], blocks: null, ground: null };
+const CAR_MATS = new Set(); // every material that reflects the car environment
+const PAINTS = new Set(); // paints (their clear coat follows the quality)
+export const carWet = { value: 0 }; // 0 dry .. 1 soaked (main.js sets it from the weather)
+const envd = (m) => { m.envMap = carEnv.tex; CAR_MATS.add(m); return m; };
+// a little value noise in car space, shared by the paint shaders
+const NOISE = `
+  float cH3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float cN3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(cH3(i), cH3(i + vec3(1, 0, 0)), f.x), mix(cH3(i + vec3(0, 1, 0)), cH3(i + vec3(1, 1, 0)), f.x), f.y),
+               mix(mix(cH3(i + vec3(0, 0, 1)), cH3(i + vec3(1, 0, 1)), f.x), mix(cH3(i + vec3(0, 1, 1)), cH3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
+// aCar: each vertex's place in the car's own space (x left, y up from the road, z forward), added to every car mesh by
+// carSpace() so a part's pivot doesn't matter (the hood is as high as it really is). uScuff: damage per side (f, b, l, r).
+function paintShader(m, flake, scuff) {
+  m.userData.flake = flake;
+  m.userData.u = { uDirt: { value: m.userData.dirt || 0 }, uScuff: { value: new THREE.Vector4() }, uSize: { value: new THREE.Vector2(4.6, 1.8) } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, m.userData.u, { uWet: carWet });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCar; varying vec3 vCar;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCar = aCar;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vCar; uniform float uDirt, uWet; uniform vec4 uScuff; uniform vec2 uSize;${NOISE}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      {
+        float h = vCar.y, nz = cN3(vCar * vec3(3.0, 5.0, 3.0));
+        // road grime: thick along the sills and behind the wheels, fading by the waist line
+        float dk = uDirt * (1.0 - smoothstep(0.15 + nz * 0.25, 0.85 + nz * 0.2, h)) * (0.6 + 0.4 * cN3(vCar * 11.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.26, 0.2), dk);
+        roughnessFactor = mix(roughnessFactor, 0.92, dk);
+        ${flake ? `// metallic flake: tiny facets that catch the light one by one
+        float fl = cH3(floor(vCar * 700.0));
+        roughnessFactor = clamp(roughnessFactor * (0.55 + fl * 0.9), 0.14, 1.0);
+        diffuseColor.rgb *= 0.9 + fl * 0.2;` : ''}
+        ${scuff ? `// scrapes and soot where it was hit: long scratches through to primer and bare metal, dark smudges round them
+        vec2 hs = uSize * 0.5; float zf = vCar.z / hs.x, xl = vCar.x / hs.y;
+        float wz = smoothstep(0.3, 0.9, zf) * uScuff.x + smoothstep(0.3, 0.9, -zf) * uScuff.y + smoothstep(0.4, 0.95, xl) * uScuff.z + smoothstep(0.4, 0.95, -xl) * uScuff.w;
+        wz = clamp(wz * smoothstep(0.25, 0.75, cN3(vCar * 2.5)) * 1.6, 0.0, 1.0);
+        float sc = smoothstep(0.7, 0.74, cN3(vCar * vec3(1.5, 60.0, 2.0))) * smoothstep(0.45, 0.7, cN3(vCar * 5.0 + 4.0));
+        float soot = smoothstep(0.45, 0.85, cN3(vCar * 4.0 + 9.0)) * wz;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.4, soot * 0.55);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42, 0.43, 0.42), vec3(0.72, 0.73, 0.74), cN3(vCar * 30.0)), sc * wz);
+        roughnessFactor = mix(roughnessFactor, 0.75, max(soot * 0.6, sc * wz));` : ''}
+        // rain: darker, glossier paint (and dirt), beading high up more than low down
+        float wt = uWet * (0.75 + 0.25 * smoothstep(0.3, 1.2, h));
+        diffuseColor.rgb *= 1.0 - 0.16 * wt;
+        roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.08), wt);
+      }`)
+      // a sun glint off a near-mirror facet can overflow the half-float frame (black specks after tone mapping)
+      .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(48.0));\n#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = () => 'carpaint' + (flake ? 'F' : '') + (scuff ? 'S' : '');
+  return m;
+}
+// finish: 0 gloss, 1 metallic, 2 matte, 3 pearlescent (iridescent), 4 chrome; pearl: a sheen colour over the base
+export function makePaint(color, finish = 0, pearl = null, dirt = 0) {
+  const c = new THREE.Color(color), hasPearl = pearl !== null && pearl !== undefined;
+  if (dirt) c.lerp(new THREE.Color(0x6b5a45), dirt * 0.05);
+  let m;
+  if (finish === 4) m = new THREE.MeshPhysicalMaterial({ color: c.lerp(new THREE.Color(0xffffff), 0.35), roughness: 0.06, metalness: 1, envMapIntensity: 1.6 });
+  else if (finish === 2) m = new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.62, metalness: 0.1, envMapIntensity: 0.55 });
+  else {
+    const met = finish === 1 || finish === 3 || hasPearl;
+    m = new THREE.MeshPhysicalMaterial({ color: c, roughness: met ? 0.36 : 0.42, metalness: finish === 1 ? 0.62 : finish === 3 ? 0.4 : met ? 0.3 : 0.05, envMapIntensity: 1.0 });
+    m.userData.cc = { clearcoat: 1, clearcoatRoughness: 0.035 };
+    if (hasPearl) { m.userData.cc.sheen = 1; m.sheenColor = new THREE.Color(pearl); m.sheenRoughness = 0.35; }
+    if (finish === 3) { m.userData.cc.iridescence = 0.7; m.iridescenceIOR = 1.6; }
+  }
+  m.userData.dirt = Math.min(1, dirt * 0.3); m.userData.finish = finish;
+  paintShader(m, finish === 1 || finish === 3 || hasPearl, false);
+  paintQuality(m);
+  PAINTS.add(m);
+  return envd(m);
+}
+function paintQuality(m) {
+  const cc = m.userData.cc; if (!cc) return;
+  const on = carQ !== 'low';
+  m.clearcoat = on ? cc.clearcoat : 0; m.clearcoatRoughness = cc.clearcoatRoughness;
+  m.sheen = on && cc.sheen ? cc.sheen : 0; m.iridescence = on && cc.iridescence ? cc.iridescence : 0;
+  // without the coat the base itself has to look glossy
+  if (m.userData.r0 === undefined) m.userData.r0 = m.roughness;
+  m.roughness = on ? m.userData.r0 : m.userData.r0 * 0.7;
+}
 const paints = new Map();
-// glossy paint with a little dirt: level 0 clean .. 3 grimy (darker, rougher, browner low down)
+// stock paint with a little dirt: level 0 clean .. 3 grimy (one cached material per colour and level)
 export function paintMaterial(color, dirt = 0) {
   const key = color * 4 + dirt;
   let m = paints.get(key);
-  if (!m) {
-    const c = new THREE.Color(color);
-    if (dirt) c.lerp(new THREE.Color(0x6b5a45), dirt * 0.07);
-    m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.3 + dirt * 0.12, metalness: 0.12, envMapIntensity: 0.9 - dirt * 0.15 });
-    if (dirt) {
-      const k = dirt * 0.18;
-      m.onBeforeCompile = (sh) => {
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vDirtY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDirtY = position.y;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vDirtY;')
-          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nfloat dk = ${k.toFixed(3)} * (1.0 - smoothstep(0.2, 0.75, vDirtY));\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.27, 0.2), dk);\nroughnessFactor = mix(roughnessFactor, 0.9, dk);`);
-      };
-      m.customProgramCacheKey = () => 'dirt' + dirt;
-    }
-    paints.set(key, m);
-  }
+  if (!m) paints.set(key, (m = makePaint(color, 0, null, dirt)));
   return m;
 }
-export const GLASS = new THREE.MeshStandardMaterial({ color: 0x1a232c, roughness: 0.04, metalness: 0.4, transparent: true, opacity: 0.5, envMapIntensity: 1.6, depthWrite: false });
+// A per-car copy of a paint that shows scrapes and soot on the sides it was hit (f, b, l, r: 0..1). Only damaged cars
+// get one (dropScuff frees them; repair puts the shared paint back).
+export function scuffPaint(v, src, f, b, l, r) {
+  if (src.userData.scuffOf) src = src.userData.scuffOf;
+  const C = v.scuffMats || (v.scuffMats = new Map());
+  let m = C.get(src);
+  if (!m) {
+    m = src.clone(); m.userData = { ...src.userData, scuffOf: src };
+    paintShader(m, !!src.userData.flake, true);
+    m.userData.u.uDirt.value = src.userData.dirt || 0;
+    m.userData.u.uSize.value.set(v.T.len, v.T.wid);
+    CAR_MATS.add(m); PAINTS.add(m); m.envMap = carEnv.tex; C.set(src, m);
+  }
+  m.userData.u.uScuff.value.set(f, b, l, r);
+  return m;
+}
+export function dropScuff(v) { if (!v.scuffMats) return; for (const m of v.scuffMats.values()) { CAR_MATS.delete(m); PAINTS.delete(m); m.dispose(); } v.scuffMats = null; }
+export function setCarQuality(q) {
+  carEnv.every = q === 'low' ? 40 : q === 'medium' ? 8 : 4;
+  dentCap = q === 'low' ? 6 : q === 'medium' ? 16 : 40;
+  if (q === carQ) return; carQ = q;
+  for (const m of PAINTS) paintQuality(m);
+}
+// glass: a dark tint you can see the cabin through, turning into a mirror of the street toward its edges (Fresnel)
+// cracked: a web of white cracks (cells round a few impact points, in car space so every pane breaks differently)
+export function glassMaterial(color = 0x1a232c, opacity = 0.42, cracked = false) {
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: cracked ? 0.2 : 0.03, metalness: 0.0, transparent: true, opacity, envMapIntensity: 1.5, depthWrite: false });
+  m.onBeforeCompile = (sh) => {
+    if (cracked) {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCar; varying vec3 vCar;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCar = aCar;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vCar;${NOISE}
+        // distance to the nearest cell edge (2D cells on the pane's plane, picked from the car-space position)
+        float crackEdge(vec2 p) { vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), o = vec2(cH3(vec3(i + g, 1.0)), cH3(vec3(i + g, 7.0)));
+            float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+          return d2 - d1; }`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        { vec3 an = abs(normalize(vNormal)); vec2 q = an.x > 0.6 ? vCar.zy : an.y > 0.6 ? vCar.xz : vCar.xy;
+          float e = min(crackEdge(q * 5.0), crackEdge(q * 14.0 + 3.0) + 0.06 + 0.25 * cN3(vCar * 3.0));
+          float c = 1.0 - smoothstep(0.0, 0.035, e);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.9, 0.95), c); diffuseColor.a = max(diffuseColor.a, c * 0.9); }`);
+    }
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
+      float fr = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 3.0);
+      diffuseColor.a = mix(diffuseColor.a, 1.0, fr * 0.85);
+      outgoingLight = min(outgoingLight, vec3(48.0));
+    }
+    #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => (cracked ? 'carglassX' : 'carglass');
+  return envd(m);
+}
+let crackedGlass = null;
+export const CRACKED = () => crackedGlass || (crackedGlass = glassMaterial(0x6c7a86, 0.6, true));
+export const GLASS = glassMaterial();
+const lampMat = (o) => envd(new THREE.MeshStandardMaterial(o));
+// any extra car material that should reflect the street (carmods' rims)
+export const carMat = (o) => envd(new THREE.MeshStandardMaterial(o));
 export const LAMP = {
-  headOff: new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: 0.08, metalness: 0.6, envMapIntensity: 1.5 }),
-  headOn: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2d0, emissiveIntensity: 2.2, roughness: 0.1 }),
-  tailOff: new THREE.MeshStandardMaterial({ color: 0x7a0c0c, roughness: 0.15, metalness: 0.3, envMapIntensity: 1.2 }),
-  tailOn: new THREE.MeshStandardMaterial({ color: 0xff2020, emissive: 0xff1010, emissiveIntensity: 1.1, roughness: 0.2 }),
+  headOff: lampMat({ color: 0xe6ebf0, roughness: 0.05, metalness: 0.85, envMapIntensity: 1.8 }), // a chrome reflector behind a clear lens
+  headOn: lampMat({ color: 0xffffff, emissive: 0xfff2d0, emissiveIntensity: 2.6, roughness: 0.1 }),
+  tailOff: lampMat({ color: 0x6a0a0a, roughness: 0.12, metalness: 0.35, envMapIntensity: 1.3 }),
+  tailOn: lampMat({ color: 0xff2020, emissive: 0xff1010, emissiveIntensity: 1.3, roughness: 0.2 }),
   // braking: clearly brighter than plain tail lights, so the lens itself flares up (bloom does the glow)
-  tailBrake: new THREE.MeshStandardMaterial({ color: 0xff3030, emissive: 0xff1a12, emissiveIntensity: 3.2, roughness: 0.2 }),
+  tailBrake: lampMat({ color: 0xff3030, emissive: 0xff1a12, emissiveIntensity: 4.2, roughness: 0.2 }),
+  revOff: lampMat({ color: 0xd2d4d8, roughness: 0.08, metalness: 0.6, envMapIntensity: 1.4 }),
+  revOn: lampMat({ color: 0xffffff, emissive: 0xf4f6ff, emissiveIntensity: 2.4, roughness: 0.1 }),
+  drlOn: lampMat({ color: 0xffffff, emissive: 0xeef4ff, emissiveIntensity: 3.2, roughness: 0.1 }), // daytime running lights: a crisp white strip
 };
+// the file's shared materials, swapped by name for these (the rest, like decals, are handled where they're used)
+const STOCK = {
+  chrome: () => envd(new THREE.MeshStandardMaterial({ color: 0xe8eaee, roughness: 0.07, metalness: 1, envMapIntensity: 1.5 })),
+  rim: () => envd(new THREE.MeshStandardMaterial({ color: 0xc4c8ce, roughness: 0.2, metalness: 1, envMapIntensity: 1.3 })),
+  trim: () => envd(new THREE.MeshStandardMaterial({ color: 0x232325, roughness: 0.55, metalness: 0.1, envMapIntensity: 0.8 })),
+  tire: () => envd(new THREE.MeshStandardMaterial({ color: 0x262628, roughness: 0.86, metalness: 0, envMapIntensity: 0.4 })),
+  disc: () => envd(new THREE.MeshStandardMaterial({ color: 0x77787b, roughness: 0.38, metalness: 0.9, envMapIntensity: 0.9 })),
+  caliper: () => envd(new THREE.MeshStandardMaterial({ color: 0x4a4b4f, roughness: 0.45, metalness: 0.5 })),
+  interior: () => envd(new THREE.MeshStandardMaterial({ color: 0x4b4743, roughness: 0.8, metalness: 0, envMapIntensity: 0.5 })),
+  lamp_amber: () => envd(new THREE.MeshStandardMaterial({ color: 0xe0650a, roughness: 0.12, metalness: 0.3, envMapIntensity: 1.3 })),
+  under: () => new THREE.MeshBasicMaterial({ color: 0x060606 }),
+};
+const stockMats = new Map();
+// the game's material for a file material name (null: keep the file's)
+export function stockMaterial(name) {
+  if (!STOCK[name]) return null;
+  let m = stockMats.get(name); if (!m) { stockMats.set(name, (m = STOCK[name]())); m.name = name; }
+  return m;
+}
+// adds aCar (see paintShader) to every mesh of a model, once per geometry: the vertex in the model root's space
+const carSpaced = new WeakSet();
+export function carSpace(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), mtx = new THREE.Matrix4(), p = new THREE.Vector3();
+  root.traverse((m) => {
+    if (!m.isMesh || carSpaced.has(m.geometry)) return;
+    const P = m.geometry.attributes.position, a = new Float32Array(P.count * 3);
+    mtx.multiplyMatrices(inv, m.matrixWorld);
+    for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).applyMatrix4(mtx); a[i * 3] = p.x; a[i * 3 + 1] = p.y; a[i * 3 + 2] = p.z; }
+    m.geometry.setAttribute('aCar', new THREE.BufferAttribute(a, 3));
+    carSpaced.add(m.geometry);
+  });
+}
+
+// ---------- the street the cars reflect ----------
+// A tiny scene: the game's own sky dome, a ring of city blocks (lit windows at night) with gaps for the streets, and
+// dark asphalt below, turned into a prefiltered environment map. Rebuilt only when the sky has changed enough, and at
+// most every few seconds (Low: every 40 s), so it costs nothing most frames.
+function facade(night) {
+  // broad, soft shapes: fine window grids turn into noise once blurred onto a curved panel
+  const c = document.createElement('canvas'); c.width = 32; c.height = 64;
+  const g = c.getContext('2d');
+  let s = night ? 7 : 3; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = night ? '#08090c' : '#9a9087'; g.fillRect(0, 0, 32, 64);
+  for (let y = 3; y < 62; y += 8) {
+    if (night) { for (let x = 2; x < 30; x += 7) { if (rnd() < 0.45) { g.fillStyle = rnd() < 0.6 ? '#ffc870' : '#cfdcff'; g.fillRect(x, y, 5, 4); } } }
+    else { g.fillStyle = rnd() < 0.5 ? '#4a525c' : '#5c6670'; g.fillRect(1, y, 30, 4); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+export function initCarEnv(renderer, skyMat) {
+  carEnv.pmrem = new THREE.PMREMGenerator(renderer);
+  const S = (carEnv.scene = new THREE.Scene());
+  S.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 12), skyMat));
+  carEnv.ground = new THREE.Mesh(new THREE.CircleGeometry(9.6, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2e2f33 }));
+  carEnv.ground.position.y = -0.55; S.add(carEnv.ground);
+  carEnv.day = facade(false); carEnv.night = facade(true);
+  const bm = (carEnv.blocks = new THREE.MeshBasicMaterial({ map: carEnv.day }));
+  const geos = [];
+  for (let i = 0; i < 22; i++) {
+    if (i % 6 === 2) continue; // a street running off to the horizon
+    const a = (i / 22) * Math.PI * 2 + Math.sin(i * 7.1) * 0.05;
+    const h = 1.2 + (((Math.sin(i * 12.9898) * 43758.5) % 1) + 1) % 1 * 3.6, w = 2.2 + (i % 3) * 0.5, r = 7.2 + (i % 4) * 0.5;
+    const g = new THREE.BoxGeometry(w, h, 1.2);
+    const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * w * 0.3, uv.getY(k) * h * 0.25);
+    g.translate(0, h / 2 - 0.55, 0); g.rotateY(-a + Math.PI / 2); g.translate(Math.cos(a) * r, 0, Math.sin(a) * r);
+    geos.push(g);
+  }
+  S.add(new THREE.Mesh(mergeGeometries(geos), bm));
+  carEnv.t = 0; refreshCarEnv(true);
+}
+const envCol = new THREE.Color();
+function refreshCarEnv(force) {
+  const E = carEnv; if (!E.pmrem) return;
+  const n = sky.night, sig = [n, sky.dusk, sky.cloud, sky.wet, Math.round((sky.sunDir.x + 1) * 4), Math.round((sky.sunDir.z + 1) * 4)];
+  if (!force && sig.every((x, i) => Math.abs(x - (E.sig[i] ?? -9)) < 0.03)) return;
+  E.sig = sig;
+  const day = 1 - n, dim = 0.25 + 0.75 * day * (1 - sky.cloud * 0.35);
+  E.blocks.map = n > 0.55 ? E.night : E.day;
+  E.blocks.color.setScalar(n > 0.55 ? 1 : dim);
+  E.ground.material.color.copy(envCol.setHex(0x2e2f33).multiplyScalar(0.15 + 0.85 * day).lerp(new THREE.Color(0x0c0d10), sky.wet * 0.5));
+  const rt = E.pmrem.fromScene(E.scene, 0, 0.1, 50);
+  const old = E.rt; E.rt = rt; E.tex = rt.texture;
+  for (const m of CAR_MATS) { if (!m.envMap) m.needsUpdate = true; m.envMap = E.tex; }
+  if (old) old.dispose();
+}
+// called every frame from main.js (a timer, unless the sky has changed)
+export function updateCarEnv(now = performance.now() / 1000) {
+  if (now < carEnv.t) return;
+  carEnv.t = now + carEnv.every; refreshCarEnv(false);
+}
+// materials for the shader prewarm (one of each kind)
+export const carWarmMats = () => [paintMaterial(0x808080), makePaintKind(1), GLASS, LAMP.headOff, LAMP.tailOff, ...Object.keys(STOCK).map(stockMaterial)];
+const makePaintKind = (f) => finishPaint(0x808080, f, null);
+const finishes = new Map();
+// carmods' paint jobs: one shared material per colour, finish and pearl
+export function finishPaint(c, f, p) {
+  const k = `${c}:${f}:${p ?? ''}`;
+  let m = finishes.get(k); if (!m) finishes.set(k, (m = makePaint(c, f, p)));
+  return m;
+}
 let decalTex = null;
 // one small atlas: plate, taxi sign, ambulance stripe and cross, tow hazard stripes, bus sign (glTF UVs: v=0 at the top)
 function decals() {
@@ -202,6 +440,7 @@ function bakeGeo(m, mtx) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx); g.applyMatrix4(mtx);
+  g.setAttribute('aCar', g.attributes.position.clone()); // body space = car space (paintShader)
   return g;
 }
 const classOf = (m, name) => (name === 'glass' ? 2 : m.castShadow ? 0 : 1);
@@ -354,6 +593,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   if (!DECAL.map) DECAL.map = decals();
   const dirt = opts.dirt ?? 0;
   if (FIXED[key] !== undefined) color = FIXED[key]; // (police: black and white)
+  if (!src.userData.carSpace) { src.userData.carSpace = true; carSpace(src); }
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const root = src.clone(true);
   root.position.set(0, 0, 0);
@@ -384,9 +624,11 @@ export function buildCarMesh(ti, color, opts = {}) {
       else if (n === 'glass') { m.material = glassMat; parts.glass.push(m); m.castShadow = false; m.renderOrder = 2; }
       else if (n === 'lamp_head') { m.material = LAMP.headOff; parts.lampMeshes.push([m, 'head']); }
       else if (n === 'lamp_tail') { m.material = LAMP.tailOff; parts.lampMeshes.push([m, 'tail']); }
+      else if (n === 'lamp_rev') { m.material = LAMP.revOff; parts.lampMeshes.push([m, 'rev']); }
+      else if (n === 'lamp_drl') { m.material = LAMP.revOff; parts.lampMeshes.push([m, 'drl']); }
       else if (n === 'decal' || n === 'plate') m.material = DECAL;
       else if (n === 'decal2') { if (!DECAL2.map) DECAL2.map = decals2(); m.material = DECAL2; }
-      else if (n === 'interior') m.castShadow = false;
+      else { const sm = stockMaterial(n); if (sm) m.material = sm; if (n === 'interior' || n === 'under') m.castShadow = false; }
       // small bits inside the body's own shadow (lamps, plates, chrome) skip the shadow pass: a draw call each, per car
       if (SHADOWLESS.has(n)) m.castShadow = false;
       parts.meshes.push(m);
@@ -414,7 +656,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   g.userData.lamps = { head: parts.lamps.head, tail: parts.lamps.tail, bar: parts.lamps.bar || null, size: ti === 4 || ti === 5 || ['dirtbike', 'atv', 'golfcart', 'jetski'].includes(key) ? 0.9 : 1.25 };
   return g;
 }
-const SHADOWLESS = new Set(['lamp_head', 'lamp_tail', 'decal', 'plate', 'chrome', 'rim', 'caliper']);
+const SHADOWLESS = new Set(['lamp_head', 'lamp_tail', 'lamp_rev', 'lamp_drl', 'lamp_amber', 'decal', 'plate', 'chrome', 'rim', 'caliper', 'under']);
 function makeWheel(src, p, part, key) {
   const w = new THREE.Group(); // steering pivot
   const spin = src.clone(true); spin.position.set(0, 0, 0);
@@ -432,19 +674,20 @@ function makeWheel(src, p, part, key) {
   if (cal) { spin.remove(cal); cal.scale.multiply(spin.scale); cal.userData.caliper = true; w.add(cal); }
   w.userData.front = part.includes('F');
   w.userData.r = r;
-  spin.traverse((m) => { if (m.isMesh) m.castShadow = !SHADOWLESS.has(m.material?.name); }); // the tyre's shadow covers the rim
+  spin.traverse((m) => { if (!m.isMesh) return; const n = m.material?.name; m.castShadow = !SHADOWLESS.has(n); const sm = stockMaterial(n); if (sm) m.material = sm; }); // the tyre's shadow covers the rim
+  if (cal) { const sm = stockMaterial('caliper'); if (sm) cal.material = sm; }
   if (FARM_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = IMPLEMENT; }); // Doe yellow wheels
   return w;
 }
 
 // headlights / tail lamps glow when the lights are on, brighter when braking (swapped per car only when it changes)
-export function setCarLamps(v, on, braking) {
+export function setCarLamps(v, on, braking, reversing = false) {
   const P = v.mesh.userData.parts; if (!P || !P.lampMeshes) return;
-  const hs = on ? 1 : 0, ts = braking ? 2 : on ? 1 : 0, st = hs * 3 + ts;
+  const hs = on ? 1 : 0, ts = braking ? 2 : on ? 1 : 0, rs = reversing && !v.brokenTail ? 1 : 0, st = hs * 3 + ts + rs * 9;
   if (P.lampState === st) return;
   P.lampState = st;
   const tail = v.brokenTail ? LAMP.tailOff : [LAMP.tailOff, LAMP.tailOn, LAMP.tailBrake][ts];
-  for (const [m, kind] of P.lampMeshes) m.material = kind === 'head' ? (hs && !v.brokenHead ? LAMP.headOn : LAMP.headOff) : tail;
+  for (const [m, kind] of P.lampMeshes) m.material = kind === 'head' ? (hs && !v.brokenHead ? LAMP.headOn : LAMP.headOff) : kind === 'rev' ? (rs ? LAMP.revOn : LAMP.revOff) : kind === 'drl' ? (hs && !v.brokenHead ? LAMP.drlOn : LAMP.revOff) : tail;
 }
 
 // spin the wheels and turn the front ones
@@ -466,7 +709,9 @@ export function animateWheels(v, dt) {
 // ---------- damage: dents, a crumpled hood ----------
 // A dented mesh gets its own copy of the geometry plus the factory positions / normals, so repair can undo it.
 // freeCarMesh: when a car goes for good, those copies are freed (they stayed on the GPU for every dented car before).
-export function freeCarMesh(root) { root?.traverse((o) => { if (o.userData.own) o.geometry.dispose(); }); }
+export function freeCarMesh(root) { root?.traverse((o) => { if (o.userData.own) o.geometry.dispose(); }); for (const v of dentedCars) if (v.mesh === root) dentedCars.delete(v); }
+const dentedCars = new Set();
+function pruneDented() { for (const v of dentedCars) if (!v.mesh || !v.mesh.parent || v.exploded) dentedCars.delete(v); }
 function own(m) {
   if (m.userData.pos0) return;
   m.geometry = m.geometry.clone(); m.userData.own = true;
@@ -478,6 +723,8 @@ const MAX_DENT = 0.4; // no point sinks further than this from where it started,
 // push vertices of every panel near car-local point (lx, ly, lz) inward along (nx, ny, nz), with falloff
 export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
   const P = v.mesh.userData.parts; if (!P || !P.model) return;
+  // each dented car keeps its own copy of the panels: only so many at once (fewest on Low)
+  if (!P.dented) { pruneDented(); if (dentedCars.size >= dentCap) return; P.dented = true; dentedCars.add(v); }
   const root = v.mesh.userData.body.children[0];
   root.updateWorldMatrix(true, true);
   for (const m of P.meshes) {
@@ -502,6 +749,44 @@ export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
     }
     if (moved) { pos.needsUpdate = true; m.geometry.computeVertexNormals(); }
   }
+}
+// Dents from the damage each side has taken (v.dz), for the hits this screen didn't see itself (other players' cars,
+// a car that was out of sight): a few dents spread along that side, placed from the car's id so they don't jump about.
+// damageZone counts the dents it makes itself in parts.dentZ, so a local hit isn't dented twice.
+const h01 = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return ((h >>> 0) % 10000) / 10000; };
+export function syncDents(v) {
+  const P = v.mesh.userData.parts; if (!P || !P.model || v.T.heli || v.T.boat || v.T.bike || v.T.mil || !v.mesh.visible || !v.dz) return;
+  const sum = v.dz.f + v.dz.b + v.dz.l + v.dz.r; if (sum === P.dzSeen) return;
+  P.dzSeen = sum;
+  const D = P.dentZ || (P.dentZ = { f: 0, b: 0, l: 0, r: 0 }), L = v.T.len, Wd = v.T.wid;
+  for (const z of ['f', 'b', 'l', 'r']) {
+    if ((v.dz[z] || 0) < D[z]) D[z] = v.dz[z] || 0; // (repaired)
+    for (let n = 0; n < 3 && (v.dz[z] || 0) - D[z] >= 6; n++) {
+      const step = Math.min((v.dz[z] || 0) - D[z], 30), k = String(v.id) + z + Math.round(D[z]), a = h01(k) - 0.5, b = h01(k + 'y');
+      const depth = Math.min(0.2, step * 0.006), rad = 0.75 + Math.min(0.5, step * 0.015), ly = 0.45 + b * 0.4;
+      if (z === 'f') dent(v, a * Wd * 0.7, ly, L / 2 - 0.1, 0, -1, depth, rad * 0.9);
+      else if (z === 'b') dent(v, a * Wd * 0.7, ly, -L / 2 + 0.1, 0, 1, depth, rad * 0.9);
+      else dent(v, (z === 'l' ? 1 : -1) * (Wd / 2 - 0.05), ly, a * L * 0.6, z === 'l' ? -1 : 1, 0, depth, rad);
+      D[z] += step;
+    }
+  }
+}
+// Scrapes and soot on the paint where it was hit (see scuffPaint): from about a third of the way to a crumpled side.
+export function scuffCar(v) {
+  const P = v.mesh.userData.parts; if (!P || !P.model || !v.dz) return;
+  const k = (z) => Math.min(1, Math.max(0, (v.dz[z] - 6) / 35));
+  const f = k('f'), b = k('b'), l = k('l'), r = k('r');
+  if (f + b + l + r <= 0) return;
+  for (const m of P.meshes) {
+    const mt = m.material, src = mt && (mt.userData.scuffOf || (mt.userData.u && PAINTS.has(mt) ? mt : null));
+    if (src) m.material = scuffPaint(v, src, f, b, l, r);
+  }
+}
+// back to the shared paint (repair)
+export function unScuff(v) {
+  const P = v.mesh.userData.parts; if (!P || !v.scuffMats) return;
+  v.mesh.userData.body.traverse((m) => { if (m.isMesh && m.material?.userData?.scuffOf) m.material = m.material.userData.scuffOf; });
+  dropScuff(v);
 }
 // The hood folds as the front caves in (amt 0..1, absolute): it shortens and buckles up in the middle.
 export function crumple(v, amt) {

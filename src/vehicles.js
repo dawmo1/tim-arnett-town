@@ -4,7 +4,7 @@ import * as W from './world.js';
 import { rng, clamp } from './util.js';
 import * as fx from './fx.js';
 import { sky } from './daynight.js';
-import { buildCarMesh, dent, crumple, unDent, GLASS } from './carmodel.js';
+import { buildCarMesh, dent, crumple, unDent, GLASS, CRACKED, syncDents, scuffCar, unScuff } from './carmodel.js';
 import { stepPlane, planeMesh, solidTop } from './planes.js';
 import { buildEbikeMesh } from './ebikemodel.js';
 import { jetMesh, tankMesh } from './military.js';
@@ -374,6 +374,7 @@ export function damageZone(v, px, pz, imp, ly = 0.65) {
     const depth = Math.min(0.2, imp * 0.006) * arm, rad = (0.75 + Math.min(0.5, imp * 0.015)) * (zone === 'f' || zone === 'b' ? 0.9 : 1);
     if (roof) dent(v, lx, ly, lz, 0, 0, depth, rad * 1.3, -1);
     else dent(v, lx, ly, lz, -lx / l, -lz / l, depth, rad);
+    (P.dentZ || (P.dentZ = { f: 0, b: 0, l: 0, r: 0 }))[zone] += imp * arm; // (syncDents: already dented here)
   }
   applyDamageVisual(v);
 }
@@ -432,9 +433,10 @@ function modelDamage(v, P) {
     }
   }
   const total = v.dz.f + v.dz.b + v.dz.l + v.dz.r;
+  syncDents(v); scuffCar(v); // dents from hits seen on other screens; scrapes and soot on the paint
   if (total > 30 && !P.cracked) {
     P.cracked = true;
-    const g = P.glassMat.clone(); g.map = crackTex; g.color.setHex(0xb8c4cc); g.opacity = 0.75; P.glassMat = g;
+    const g = CRACKED(); P.glassMat = g;
     for (const m of P.glass) m.material = g;
   }
   if (total > 70 && !P.shattered) {
@@ -446,7 +448,8 @@ function modelDamage(v, P) {
 // Loose bumpers sag by a corner and doors hang ajar, swinging with the car; at speed a dangling part tears off.
 // Called per frame for cars that are drawn (cheap: nothing to do on an undamaged car).
 export function animateDamage(v, dt) {
-  const P = v.mesh.userData.parts, H = P && P.hang; if (!H) return;
+  const P = v.mesh.userData.parts; if (P && P.model && P.dzSeen !== v.dz.f + v.dz.b + v.dz.l + v.dz.r) syncDents(v); // (a hurt car coming into view)
+  const H = P && P.hang; if (!H) return;
   const sp = Math.abs(v.speed || 0), t = performance.now() / 1000;
   for (const key in H) {
     const m = P[key]; if (!m) { delete H[key]; continue; }
@@ -469,7 +472,7 @@ export function repair(v) {
     const m = P[key], t0 = m && m.userData.t0;
     if (t0) { m.position.copy(t0.p); m.quaternion.copy(t0.q); m.scale.copy(t0.s); }
   }
-  unDent(v);
+  unDent(v); unScuff(v);
   if (P.model) {
     P.cracked = P.shattered = false; P.glassMat = GLASS;
     for (const m of P.glass) { m.material = GLASS; m.visible = true; }

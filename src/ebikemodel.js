@@ -5,7 +5,7 @@
 // pedal / grip spots the rider is posed against (bike-local metres, facing +Z).
 import * as THREE from 'three';
 import { loadLazy } from './assets.js';
-import { paintMaterial, GLASS, LAMP } from './carmodel.js';
+import { paintMaterial, GLASS, LAMP, stockMaterial, carSpace } from './carmodel.js';
 
 let G = null, loading = null;
 export function loadEbikeModel() {
@@ -19,6 +19,7 @@ export function loadEbikeModel() {
     }
     g.scene.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } });
     G = T.bike && T.wheel && T.dock ? T : null;
+    if (G) carSpace(G.bike); // (the paint shader's dirt and scrapes go by height)
     return G;
   });
   return loading;
@@ -55,6 +56,7 @@ export function buildEbikeMesh(color, dirt = 0) {
       else if (n === 'paint2') m.material = p2;
       else if (n === 'lamp_head') { m.material = LAMP.headOff; parts.lampMeshes.push([m, 'head']); }
       else if (n === 'lamp_tail') { m.material = LAMP.tailOff; parts.lampMeshes.push([m, 'tail']); }
+      else { const sm = stockMaterial(n); if (sm) m.material = sm; } // chrome, tyres, rims... the cars' own materials
       parts.meshes.push(m);
     });
   }
@@ -70,6 +72,7 @@ export function buildEbikeMesh(color, dirt = 0) {
 }
 function wheel(p, part) {
   const w = new THREE.Group(), spin = G.wheel.clone(true);
+  spin.traverse((m) => { if (m.isMesh) { const sm = stockMaterial(m.material.name); if (sm) m.material = sm; } });
   spin.position.set(0, 0, 0); w.add(spin); w.userData.spin = spin;
   w.position.copy(p); w.userData.front = part.includes('F'); w.userData.r = Math.max(0.2, p.y);
   return w;
