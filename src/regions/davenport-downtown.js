@@ -191,5 +191,14 @@ export default {
     // Dillon Memorial (1918) fountain at the foot of Main St, in the 1997 plaza
     { file: 'dillon', x: 167, z: 400, ground: true, load: 500, clear: [], solid: [[167, 400, 3.6, 3.6, 0.9], [167, 400, 1.5, 1.5, 13.4]] },
   ],
+  // backstreet dealers (dealers.js): where one hangs about; night = only from 8 pm to 5 am. Checked off roads and buildings.
+  dealers: [
+    { name: 'Smokey', x: 99.7, z: 196.1, h: 3.14 }, // the alley behind the 2nd Street bars
+    { name: 'Bridge Troll', x: -510.7, z: 355.4, h: 1.51, night: true }, // beside the Gaines Street ramp up to the Centennial Bridge
+  ],
+  // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
+  biz: [
+    { id: 'dav-club', type: 'club', name: 'Club Levee', x: -653.3, z: 243.1, h: 3.13 }, // the West 2nd Street nightclub building
+  ],
   notes: 'Town agent pass 1 (Wave 2). Names: 16 real businesses/buildings by OSM id. Places: signs, murals, a 2nd St sculpture, riverfront trail furniture (LeClaire Park + Main Street Landing), Dillon plaza, streetscape-plan corners. Models: Kahl/Capitol, Union Station, Freight House, Dillon Memorial. Left: Main Street Landing play tower/splash pad (opened 2026, no kind for it), River Music Experience/Redstone model, wrong OSM heights (see docs).',
 };

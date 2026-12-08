@@ -168,6 +168,18 @@ export default {
     { file: 'dvnterminal', x: -638.75, z: -9627.55, ground: true, load: 1200, clear: [[-638.75, -9627.55, 2, 2]],
       solid: [[-638.75, -9627.55, 19.2, 24.4, 12.7, 0, 0.570], [-660, -9658, 12, 9, 9], [-624, -9603, 7, 4, 5]] },
   ],
+  // backstreet dealers (dealers.js): where one hangs about; night = only from 8 pm to 5 am. Checked off roads and buildings.
+  dealers: [
+    { name: 'Lil Tim', x: -2783.3, z: 201.4, h: -0.01 }, // the alley behind the West 3rd Street taps
+    { name: 'Rookie', x: 539.8, z: -2850.0, h: -1.58, night: true }, // the alley by the bar off Brady Street
+    { name: 'Vic', x: 2660.5, z: -891.1, h: -0.01 }, // behind the East Davenport bars
+  ],
+  // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
+  biz: [
+    { id: 'dav-wash', type: 'wash', name: "Squeaky Tim's Car Wash", x: -2400.0, z: -4100.7, h: 3.13 }, // the Kimberly Road car wash
+    { id: 'dav-laundry', type: 'laundry', name: 'Spin Cycle Laundromat', x: -2624.1, z: 123.6, h: 1.56 }, // the West Side laundromat
+    { id: 'dav-pawn', type: 'pawn', name: 'Arnett Gold & Loan', x: 849.6, z: -4349.3, h: 1.57 }, // the jewelry and loan shop
+  ],
   notes: 'Research and sources: docs/regions/davenport.md. Palmer College and Central High sit inside the downtown box '
     + '(davenport-downtown). Bettendorf-side businesses in this box are left to bettendorf.js.',
 };

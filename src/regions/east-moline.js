@@ -224,6 +224,14 @@ export default {
     { file: 'emarch', x: 11078, z: 857, h: 0.099, ground: true, load: 500, clear: [], solid: [[11078.7, 864.5, 0.6, 0.6, 6], [11077.3, 849.5, 0.6, 0.6, 6]] },
     { file: 'emarch', x: 12007.4, z: 738.6, h: 0.212, ground: true, load: 500, clear: [], solid: [[12009, 746, 0.6, 0.6, 6], [12005.8, 731.2, 0.6, 0.6, 6]] }, // centred on 15th Ave (it stood 3.6 m north, one leg in the eastbound lane)
   ],
+  // backstreet dealers (dealers.js): where one hangs about; night = only from 8 pm to 5 am. Checked off roads and buildings.
+  dealers: [
+    { name: 'Ghost', x: 11823.1, z: 3825.4, h: 0 }, // the lot behind the Avenue of the Cities vape shop
+  ],
+  // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
+  biz: [
+    { id: 'em-weed', type: 'weed', name: 'Green Acres Hydroponics', x: 11101.2, z: 1240.5, h: 1.60 }, // a warehouse off 7th Street
+  ],
   notes: 'Research + sources: docs/regions/east-moline.md. Water towers come from OSM (core draws them with the town name). '
     + 'To do: the 8th St / 15th Ave event stage (2017) and the 649 15th Ave public lot are unplaced (design / exact lot unknown); '
     + 'arch design, Rust Belt brick and window details are guesses.',

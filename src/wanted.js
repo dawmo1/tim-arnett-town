@@ -67,7 +67,7 @@ function raise(lvl, x, z, spotted) {
 }
 
 // type: assault | steal | carjack | breakin | breakinQuiet | copcar | gunfire | kill | robbery | casino | drunk | aimcop
-//       | bumpcop | ramcop | hitcop | killcop | killheli | military
+//       | bumpcop | ramcop | hitcop | killcop | killheli | military | drugs | undercover | tipoff
 // Crimes against the police always count, even at 0 stars: the cop it happened to is the witness.
 export function crime(type, x, y, z) {
   const seen = copSees(x, y + 1.2, z);
@@ -101,6 +101,10 @@ export function crime(type, x, y, z) {
     }
     case 'killheli': raise(5, x, z, true); break;
     case 'military': raise(5, x, z, true); break; // a jet or a tank taken from Rock Island Arsenal (military.js)
+    // drugs (dealers.js): a street deal only counts if a cop or someone close by sees it; an undercover cop is 2 on the spot
+    case 'drugs': civ(1, { r: 22, chance: 0.5 }); break;
+    case 'undercover': raise(2, x, z, true); break;
+    case 'tipoff': raise(2, x, z, false); break; // a business sell run (events/biz.js): someone told the cops, they come looking
   }
 }
 

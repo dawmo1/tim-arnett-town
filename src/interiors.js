@@ -88,7 +88,7 @@ const NEONS = [['Cold Beer', '#ff4f9a'], ['Hawks', '#ffd23f'], ['Busch-ish Light
 // Build a store's room at (x, y, z) turned by rot (local -z is the door side). under: the casino's hidden room.
 // bare: furniture and people only (a landmark hall: the shell is modelled in the landmark's GLB).
 function buildRoom(store, x, y, z, rot, under, bare) {
-  const kind = store.kind, [w, d] = store.w ? [store.w, store.d] : SIZES[kind];
+  const kind = store.kind, [w, d] = store.w ? [store.w, store.d] : store.size || SIZES[kind]; // (size: a business room, biz.js)
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; scene.add(g);
   const cs = Math.cos(rot), sn = Math.sin(rot), wx = (lx, lz) => x + lx * cs + lz * sn, wz = (lx, lz) => z - lx * sn + lz * cs;
   const boxes = [];
@@ -300,6 +300,8 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     sign(g, store.name.toUpperCase(), 10, 1.2, 0, 3.5, D2 - 0.2, Math.PI, '#1a0033', '#ffd54f');
     sign(g, 'CASHIER', 3, 0.5, 0, 3.1, D2 - 3.1, Math.PI, '#ffd54f', '#1a0033');
     neon(g, 'Slots', '#ff4081', 3, -W2 + 0.16, 3, 0, Math.PI / 2); neon(g, 'Blackjack', '#40c4ff', 3.4, -9, 3, D2 - 0.16, Math.PI); neon(g, bare ? 'Lone Wolf' : 'Belle Bar', '#ffd54f', 3, W2 - 0.16, 3.1, -6, -Math.PI / 2);
+  } else if (store.fit) { // a room furnished by its owner module (biz.js: a business you own)
+    ({ clerk = null, counter = null } = store.fit({ g, box, cb, sign, basic, person, spot, wx, wz, w, d, CH }) || {});
   }
   const owner = `shop_${Math.round(x)}_${Math.round(y)}_${Math.round(z)}`;
   addBoxes(owner, boxes);

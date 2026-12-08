@@ -72,6 +72,15 @@ export default {
     { file: 'downtown', x: 246.4, z: 1284, ground: true, load: 600, clear: [],
       solid: [[237.2, 1284, 0.75, 0.75, 5.6], [255.6, 1284, 0.75, 0.75, 5.6], [259.5, 1372, 5.6, 0.6, 1.8, 0, 0.611]] },
   ],
+  // backstreet dealers (dealers.js): where one hangs about; night = only from 8 pm to 5 am. Checked off roads and buildings.
+  dealers: [
+    { name: 'Dex', x: -21.2, z: 1739.2, h: -2.85 }, // the District's back alley
+    { name: 'Pockets', x: 3338.0, z: 3399.5, h: 1.55, night: true }, // the alley behind the vape shop
+  ],
+  // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
+  biz: [
+    { id: 'ri-tow', type: 'tow', name: 'Hook & Holler Towing', x: -2.4, z: 1518.0, h: -1.28 }, // a big shed off 16th Street
+  ],
   notes: 'See docs/regions/rock-island.md. Unverified: gateway arch design (modelled generic), exact RIBCO/Rozz-Tox footprints, '
     + 'water tower spots at 14th St & 42nd Ave and 36th St & 14th Ave (intersection known, corner guessed), stone-shop roof form. '
     + 'Wanted from core: Arsenal Island gates.',

@@ -391,6 +391,8 @@ const ICON = {
   diamond: (g) => { g.beginPath(); g.moveTo(0, -6); g.lineTo(5, 0); g.lineTo(0, 6); g.lineTo(-5, 0); g.fill(); },
   arrow: (g) => { g.beginPath(); g.moveTo(0, -7); g.lineTo(5.5, 6); g.lineTo(0, 3); g.lineTo(-5.5, 6); g.fill(); },
   bike: (g) => { g.lineWidth = 1.5; g.beginPath(); g.arc(-3.8, 2.2, 2.9, 0, 7); g.moveTo(6.7, 2.2); g.arc(3.8, 2.2, 2.9, 0, 7); g.moveTo(-3.8, 2.2); g.lineTo(-1, -2.6); g.lineTo(3, -2.6); g.lineTo(3.8, 2.2); g.moveTo(0, 2.2); g.lineTo(-1, -2.6); g.moveTo(-2.4, -4.4); g.lineTo(0.2, -4.4); g.moveTo(3, -2.6); g.lineTo(2.2, -5); g.lineTo(4.2, -5); g.stroke(); },
+  pill: (g) => { g.save(); g.rotate(-0.7); g.beginPath(); g.arc(-2.4, 0, 2.6, Math.PI / 2, Math.PI * 1.5); g.lineTo(2.4, -2.6); g.arc(2.4, 0, 2.6, -Math.PI / 2, Math.PI / 2); g.closePath(); g.fill(); g.restore(); },
+  case: (g) => { g.fillRect(-6, -2.5, 12, 8); g.lineWidth = 1.6; g.strokeRect(-2.3, -5, 4.6, 2.8); },
   car: (g) => { g.beginPath(); g.moveTo(-6.5, 2.5); g.lineTo(-6.5, -0.5); g.lineTo(-4, -1.2); g.lineTo(-2.5, -4.5); g.lineTo(2.5, -4.5); g.lineTo(4, -1.2); g.lineTo(6.5, -0.5); g.lineTo(6.5, 2.5); g.fill(); g.beginPath(); g.arc(-3.8, 3, 1.9, 0, 7); g.fill(); g.beginPath(); g.arc(3.8, 3, 1.9, 0, 7); g.fill(); },
 };
 // legend order; tier = how far out the pause map still shows it (0 = always, 1 = mid zoom, 2 = close in).
@@ -419,6 +421,9 @@ export const BLIP_TYPES = {
   park: { name: 'Park', color: '#4f8a3e', icon: ICON.tree, tier: 2 },
   school: { name: 'School', color: '#c9a227', icon: ICON.school, tier: 2 },
   landmark: { name: 'Landmark', color: '#7c6bd0', icon: ICON.monument, tier: 1 },
+  dealer: { name: 'Dealer', color: '#5b8c32', icon: ICON.pill, tier: 1 },
+  biz: { name: 'Your business', color: '#16a34a', icon: ICON.case, tier: 0 },
+  bizsale: { name: 'Business for sale', color: '#8a8f96', icon: ICON.case, tier: 1 },
   player: { name: 'Players', color: '#40c4ff', tier: 0 },
 };
 // one blip: typed blips get their colour + glyph (grey when b.dim); untyped ones (cops, players) keep b.color / b.label

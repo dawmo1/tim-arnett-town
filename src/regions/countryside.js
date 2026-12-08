@@ -82,5 +82,9 @@ export default {
     { file: 'billboard_a', x: 29696.2, z: -5318, ground: true, h: 2.245, load: 900, clear: [], solid: [[29696.8, -5318.5, 0.7, 0.7, 17, 0, 2.245]] },
     { file: 'billboard_b', x: 30199.1, z: -5978, ground: true, h: -0.883, load: 900, clear: [], solid: [[30198.5, -5977.5, 0.7, 0.7, 17, 0, -0.883]] },
   ],
+  // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
+  biz: [
+    { id: 'cty-still', type: 'still', name: "Old Man Haskins' Barn", x: 2291.3, z: -10423.3, h: -1.57 }, // a farm barn north of Davenport, down a farm lane
+  ],
   notes: 'Research and sources: docs/regions/countryside.md. Not done: Welcome to Iowa / Illinois signs at the I-80 and I-280 river bridges (both ends sit in town boxes: le-claire / port-byron / rock-island), Iowa-side interstates (I-80 / I-280 west of Davenport are all inside the davenport box), rest areas (none inside the map), a commercial grain elevator (no co-op elevator outside the town boxes in OSM).',
 };

@@ -354,6 +354,15 @@ export default {
     { file: 'deerewiman', x: 4373.7, z: 2356.1, ground: true, load: 600, clear: [[4372, 2356, 3, 3]],
       solid: [[4371.5, 2351.7, 10, 6.2, 13], [4371.3, 2364, 7.5, 6.5, 13], [4358.5, 2355.5, 2.5, 4, 12], [4375, 2373.8, 3.4, 3.4, 7]] },
   ],
+  // backstreet dealers (dealers.js): where one hangs about; night = only from 8 pm to 5 am. Checked off roads and buildings.
+  dealers: [
+    { name: 'Moose', x: 5002.4, z: 2044.9, h: -2.69, night: true }, // behind the downtown Moline bars
+  ],
+  // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
+  biz: [
+    { id: 'mol-chop', type: 'chop', name: 'Moline Salvage & Parts', x: 5364.1, z: 3010.3, h: 1.56 }, // a body shop off 16th Street
+    { id: 'mol-docs', type: 'docs', name: 'Riverside Copy & Print', x: 5040.4, z: 1677.5, h: -2.69 }, // an office block on River Drive
+  ],
   notes: 'Research, sources and open issues: docs/regions/moline.md. Bounds overlap East Moline / Coal Valley / Rock Island; '
     + 'only Moline-proper things are placed (x < 9550 mostly, plus Black Hawk College names). Unverified: water-tower colours, '
     + 'Deere-Wiman paint colours, Wharton roof form. To do: SouthPark Mall entrance model, WIU Riverfront Hall model, '

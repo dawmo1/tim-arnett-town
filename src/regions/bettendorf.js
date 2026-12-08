@@ -177,6 +177,15 @@ export default {
     { file: 'museum', x: 6252, z: -3226, ground: true, load: 700, clear: [[6250, -3226, 34, 41.5]],
       solid: [[6237.5, -3211, 20.5, 16, 8.5], [6268, -3205, 13, 18, 11], [6262, -3248, 9, 18.5, 11], [6269, -3186, 7.5, 2.5, 13]] },
   ],
+  // backstreet dealers (dealers.js): where one hangs about; night = only from 8 pm to 5 am. Checked off roads and buildings.
+  dealers: [
+    { name: 'Shady Steve', x: 6773.4, z: -880.2, h: 1.58 }, // behind the Central Avenue tap
+    { name: 'Overpass', x: 5306.6, z: -501.2, h: -1.37, night: true }, // beside the I-74 bridge approach
+  ],
+  // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
+  biz: [
+    { id: 'bet-cash', type: 'cash', name: 'State Street Storage', x: 12088.6, z: -4369.9, h: 2.54 }, // the self-storage block (the presses are in the back)
+  ],
   notes: 'Sources and guesses: docs/regions/bettendorf.md. Models (assets/src/regions/bettendorf/bettendorf.py) use the OSM '
     + 'footprints; facade colours are guesses. Not done: Arconic Davenport Works massing (1.6 km mill, OSM height 12.7 m is low), '
     + 'Bettendorf High School model, State St two-way conversion (unconfirmed), Faye\'s Field Rotary Row instruments.',

@@ -2,6 +2,16 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-07', title: 'Property, businesses and the new phone internet', items: [
+    'Backstreet dealers hang around alleys, bridges and the back of bars in Davenport, Rock Island, Moline, Bettendorf and East Moline (some only at night). Walk up and press E to buy.',
+    'Press K for your stash: Kush, Happy Pills, Snow and Blue Ice each give you a buzz and a perk for a while (slow-motion aiming, faster running, tougher skin, quicker healing), then a come-down. Take too much and you pass out.',
+    'Press Y next to someone to sell them what you carry. Some buy at a nice markup, some say no, some call the cops, and once in a while it is an undercover cop.',
+    'Dealers can be robbed at gunpoint, but plenty of them shoot back.',
+    'Buy businesses on the new Lien Street Foreclosures website or at their For Sale signs: a car wash, laundromats, a pawn shop, a tow yard, a forgery office, a moonshine barn, a weed farm, a chop shop, a counterfeit print shop and a nightclub.',
+    'Your businesses make product over time while supplied, even a little while you are offline. Buy supplies or steal a supply truck, then drive sell runs across town for the cash (watch out for the cops and rivals). The money goes to your bank.',
+    'Walk into any business you own: each has its own room and a laptop to run it. Upgrade equipment, staff and security.',
+    'Rook, your new business contact, texts you when supplies run low or the stock is full, and you can run everything from his number in your phone.',
+  ] },
   { date: '2026-12-07', title: 'Geneseo stores you can walk into', items: [
     "Walk into JW's Shooting Parlor on State Street for guns, ammo and body armor, and Four Seasons for clothes.",
     "Every Geneseo gas station shop is open to walk into: Hometown Express, both Cassie's, Fillips 66, Shellco, B&P Gas and Beck's, plus Trackside Liquor. Each has its aisles, drink coolers and a clerk at the counter.",

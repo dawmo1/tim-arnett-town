@@ -124,7 +124,10 @@ const CHARS = {
   ] },
 };
 const NAMES = Object.keys(CHARS);
-const colorOf = (n) => CHARS[n]?.color || { 'Quad City Cab': '#f5c400', Mechanic: '#e8833a', 'Arnett Auto': '#e5484d', Dispatch: '#2f7de1', 'Quad City Tattler': '#888' }[n] || '#7a7a7a';
+// contacts other modules add (biz.js: Rook, your business associate): { name, color, menu(push, note, render) }
+const EXTRA = [];
+export function addContact(c) { if (!EXTRA.some((x) => x.name === c.name)) EXTRA.push(c); }
+const colorOf = (n) => CHARS[n]?.color || EXTRA.find((c) => c.name === n)?.color || { 'Quad City Cab': '#f5c400', Mechanic: '#e8833a', 'Arnett Auto': '#e5484d', Dispatch: '#2f7de1', 'Quad City Tattler': '#888' }[n] || '#7a7a7a';
 
 // texts sent when something happens (sender, line)
 const REACT = {
@@ -283,6 +286,7 @@ const CONTACTS = () => [
   { name: 'Mechanic', answer: mechanic },
   { name: 'Quad City Cab', answer: taxi },
   { name: '911 Emergency', menu: () => push(nineOneOne) },
+  ...EXTRA.map((c) => ({ name: c.name, menu: () => c.menu(push, note, render) })),
   ...NAMES.map((n) => ({ name: n, answer: () => pick(CHARS[n].calls) })),
 ];
 function contacts() {

@@ -305,6 +305,10 @@ export default {
     { file: 'north-roos-hill', x: 35922.55, z: 5051.67, y: 9.9, load: 500, clear: [[35918.39, 5047.97, 3, 3]], solid: [] }, // steel building on Roos Hill Rd (OSM 1505113392)
     // --- end district ---
   ],
+  // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
+  biz: [
+    { id: 'gen-laundry', type: 'laundry', name: 'RTE 6 Laundry and Dog Wash', x: 34255.3, z: 8449.0, h: -0.01 }, // the real laundromat on West Main Street (1:1 town: real name)
+  ],
   notes: 'Research and sources: docs/regions/geneseo.md. Trap range: no range inside Geneseo was found online; the nearest '
     + 'verified trap field is Bi-State Sportsman\'s, 571 Cleveland Rd, Colona (colona region). Ask Dain where the team shoots, '
     + 'then model it. Unverified looks: bandstand colours, church facade and steeple position, Civil War memorial figure.',

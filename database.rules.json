@@ -186,6 +186,22 @@
           },
           "$other": { ".validate": false }
         },
+        "drg": {
+          ".validate": "!newData.child('8').exists()",
+          "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99" }
+        },
+        "biz": {
+          ".validate": "!newData.child('16').exists()",
+          "$i": {
+            ".validate": "newData.hasChildren(['i', 's', 'k'])",
+            "i": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+            "s": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+            "k": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
+            "u": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 7" },
+            "t": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
         "$other": { ".validate": false }
       }
     }

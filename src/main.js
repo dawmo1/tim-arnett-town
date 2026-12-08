@@ -64,6 +64,9 @@ import { initDynRes, dynResFrame, setDynResBase, setDynResOn, dynResAtLowest, dy
 import { firstPick, confirmPick, autoState, autoNote, autoFrame, resetAutoWatch } from './autoquality.js';
 import { censor } from './chatfilter.js';
 import { initUpdater } from './updater.js';
+import * as drugs from './drugs.js';
+import { initDealers, updateDealers, useDealer, offer as offerDrugs, dealerBlips } from './dealers.js';
+import * as biz from './biz.js';
 
 // Unlimited ammo for everybody (Dain, 2026-12-04): magazines still empty and reload, but the reserve never runs out
 // (the HUD shows ∞; the saved reserve is left as it was). false = ammo counts again and the shops matter.
@@ -203,6 +206,7 @@ let bloomScale = 1;
   bloom.setSize = (w, h) => { hp.uniforms.uTexel.value.set(1 / w, 1 / h); size(Math.max(2, Math.round(w * bloomScale)), Math.max(2, Math.round(h * bloomScale))); };
 }
 composer.addPass(drunkPass); // after bloom so the glow warps with the scene; disabled while sober
+composer.addPass(drugs.drugPass); // the same for drugs (drugs.js); off unless you're high
 composer.addPass(new OutputPass());
 // ---------- settings (remembered in this browser only) ----------
 const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false, dynRes: true, compass: true };
@@ -418,6 +422,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyN' && me.veh && me.veh.T.jet && !me.seat && !me.dead) mil.jetMissile(me.veh); // flying the jet: N fires a missile (not the radio)
   else if (e.code === 'KeyN' && me.veh && !me.veh.T.bike) { const st = nextStation(); ui.flashPrompt(st.sub ? `📻 ${st.name} · ${st.sub}` : st.name); }
   if (e.code === 'KeyP') callMechanic();
+  if (e.code === 'KeyK' && !me.dead) openStash(); // the drug stash (drugs.js)
+  if (e.code === 'KeyY' && !me.veh && !me.dead) offerDrugs(me); // sell to the nearest passer-by (dealers.js)
   if (e.code === 'KeyJ' && !toggleJob()) ui.flashPrompt('No side job for this ride'); // taxi, ambulance, fire truck, police car, scooter
   if (e.code === 'KeyH' && me.veh && !me.seat && !me.dead) { if (me.veh.T.ebike) ebikes.bell(); else modHorn(me.veh); } // horn (carmods.js: the car's own horn mod)
   else if (e.code === 'KeyG' && me.veh && me.veh.T.jet && !me.seat && !me.dead) { if (me.veh.air > 0) { me.veh.gear = me.veh.gear === 0 ? 1 : 0; fx.soundUi('click'); writeVeh(me.veh, true); } } // jet: landing gear up / down
@@ -581,6 +587,7 @@ function mapBlips() {
   for (const e of eventBlips()) b.push({ type: 'event', ...e });
   b.push(...garage.blips());
   b.push(...ebikes.blips(me.x, me.z));
+  b.push(...dealerBlips(true, me.x, me.z), ...biz.bizBlips(true, me.x, me.z));
   for (const r of remotes.values()) if (!r.dead) b.push({ x: r.x, z: r.z, type: 'player', name: r.name });
   return b;
 }
@@ -1066,7 +1073,7 @@ function initNameField() {
   });
 }
 // ---------- saved profile: cash, ammo, armor, health, stats, goals, look, garage and where you were ----------
-let profileReady = false, profT = 30, dirtyT = 0, lastCash = null;
+let profileReady = false, profT = 30, dirtyT = 0, lastCash = null, drugDirty = false;
 const markDirty = () => { if (!dirtyT) dirtyT = 3; }; // debounced: a burst of purchases is one write
 function applyProfile(p) {
   if (!p) return;
@@ -1076,6 +1083,8 @@ function applyProfile(p) {
   if (Array.isArray(p.done)) eco.done = new Set(p.done.filter((g) => GOALS.some((x) => x.id === g)));
   if (Array.isArray(p.ammo)) WEAPONS.forEach((w, i) => { if (!w.melee && Number.isFinite(p.ammo[i * 2])) me.ammo[i] = { mag: clamp(p.ammo[i * 2] | 0, 0, w.mag || 99), res: clamp(p.ammo[i * 2 + 1] | 0, 0, 99999) }; });
   if (p.gar) garage.setData(p.gar);
+  if (Array.isArray(p.drg)) drugs.setData(p.drg);
+  if (Array.isArray(p.biz)) biz.setData(p.biz); // (and what they made while you were away)
   lastCash = eco.cash;
 }
 function profileNow() {
@@ -1088,12 +1097,15 @@ function profileNow() {
   const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? Math.min(99999, a.res | 0) : 0); }); // (the rules allow up to 100000)
   const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), t: Date.now() };
   if (savedPos) p.pos = savedPos;
+  if (drugs.held()) p.drg = drugs.data();
+  const bz = biz.data(); if (bz.length) p.biz = bz;
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
 }
 function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile = profileNow(); saveProfile(profile); }
 initUpdater({ playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, save: () => saveNow() }); // new builds reload everyone (src/updater.js)
 function tickProfile(dt) {
   if (eco.cash !== lastCash) { lastCash = eco.cash; markDirty(); }
+  if (biz.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
   if (dirtyT > 0 && (dirtyT -= dt) <= 0) saveNow();
   if ((profT -= dt) <= 0) saveNow();
 }
@@ -1733,7 +1745,7 @@ let sinceHurt = 0;
 function regenHealth(dt) {
   sinceHurt += dt;
   const on = playing && !me.dead && !me.ch.rag && sinceHurt > REGEN.delay && me.hp < REGEN.cap && !(me.swim && swim.breath() <= 0);
-  if (on) me.hp = Math.min(REGEN.cap, me.hp + REGEN.rate * dt);
+  if (on) me.hp = Math.min(REGEN.cap, me.hp + REGEN.rate * drugs.regenMul() * dt);
   me.regen = on;
 }
 // ---------- sitting in a vehicle: what gets through to you (2026-12-07) ----------
@@ -1785,7 +1797,7 @@ function damageMe(dmg, by, bu, imp, src = null) {
   if (me.dead || dmg <= 0 || adm.god) return;
   sinceHurt = 0;
   if (src) ui.hurtFrom(angDiff(camYaw, Math.atan2(src.x - me.x, src.z - me.z)));
-  dmg *= 0.45; // the player is tougher than everyone else (about 2.2x the health, bar still reads 0-100)
+  dmg *= 0.45 * drugs.dmgTaken(); // the player is tougher than everyone else (about 2.2x the health, bar still reads 0-100); high on ice: tougher still
   if (me.armor > 0) { const soak = Math.min(me.armor, dmg * 0.7); me.armor -= soak; dmg -= soak; }
   me.hp -= dmg; me.lastBy = by; me.lastByUid = bu || '';
   me.lastImpulse = imp || null;
@@ -1903,7 +1915,7 @@ function respawn(first, sp) {
   interior.leave(); me.outside = null;
   me.x = sp.x; me.z = sp.z; me.h = sp.h; me.y = W.groundHeight(sp.x, sp.z); me.vy = 0;
   if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill}`); }
-  me.hp = 100; me.dead = false; me.busted = false; resetWanted(); resetDrunk(); me.enter = null; me.exitT = 0; me.reloadT = 0; me.swim = false; swim.reset(); cover.leave(); deathSpin = 0; me.rag = null; me.bail = null; if (me.sky) endSky(); me.hasChute = false;
+  me.hp = 100; me.dead = false; me.busted = false; resetWanted(); resetDrunk(); drugs.reset(); me.enter = null; me.exitT = 0; me.reloadT = 0; me.swim = false; swim.reset(); cover.leave(); deathSpin = 0; me.rag = null; me.bail = null; if (me.sky) endSky(); me.hasChute = false;
   release(me.ch);
   me.ch.body.rotation.set(0, 0, 0); me.ch.body.position.y = 0;
   camYaw = sp.h;
@@ -2902,7 +2914,7 @@ function footUpdate(dt, fwd, side) {
   if (cover.active() && !me.swim && coverStep(dt, fwd, side)) return;
   const crouch = !!me.crouch && !me.swim;
   const mv = combat.meleeNow(); // throwing a punch / swinging: feet mostly planted
-  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint ? 8 : 4.5) * adm.speed * (mv ? combat.meleeMoveScale() : 1);
+  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint ? 8 * drugs.sprintMul() : 4.5) * adm.speed * (mv ? combat.meleeMoveScale() : 1);
   if (sprint && crouch && fwd) me.crouch = false;
   const rx = -Math.cos(camYaw), rz = Math.sin(camYaw);
   let mx = Math.sin(camYaw) * fwd + rx * side, mz = Math.cos(camYaw) * fwd + rz * side;
@@ -3347,6 +3359,7 @@ function useStore() {
   if (me.sitAt) { standUp_(); return true; }
   if (interior.room) {
     if (interior.nearExit(me.x, me.z)) { leaveRoom(); return true; }
+    if (biz.useRoom(me, interior.room)) return true; // a business you own: the laptop (biz.js)
     if (useVenue(me)) return true; // bars and the casino: drinks, pool, darts, slots, blackjack, roulette
     const seat = seatNear(me); // a free bar stool or booth seat
     if (seat) { me.sitAt = seat; anim.play(seat.pose === 'coffee' ? 'stool' : 'sit', 6, { loop: true }); return true; }
@@ -3355,6 +3368,7 @@ function useStore() {
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openShop(interior.room.store.name, clothingItems()); return true; }
     return true;
   }
+  if (useDealer(me) || biz.useDoor(me)) return true; // a backstreet dealer's menu (dealers.js), a business door (biz.js)
   // a street bench (unless a car is right there: E is for the car then)
   const bench = !me.veh && !me.seat && benchNear(me.x, me.z);
   if (bench && !nearestVehicle(1.0)) { me.sitAt = { x: bench.x - Math.sin(bench.h) * 0.12, z: bench.z - Math.cos(bench.h) * 0.12, h: bench.h, bench: bench.ref }; me.y = bench.y; me.vy = 0; anim.play('sit', 6, { loop: true }); return true; }
@@ -3546,10 +3560,14 @@ function openShop(title, items, rebuild) { // rebuild: () => items, re-run after
     list.innerHTML = '';
     for (const it of items) {
       const li = document.createElement('li'), b = document.createElement('button');
-      const broke = eco.cash < it.price;
-      b.innerHTML = `<span>${it.label}<small>${it.sub || ''}${broke ? ` · not enough cash (need $${it.price - eco.cash} more)` : ''}</small></span><span class="price">$${it.price}</span>`;
-      b.disabled = broke || (it.ok && !it.ok());
-      b.addEventListener('click', () => { if (spend(it.price)) { it.buy(); fx.soundCash(); counterSale(); ui.setCash(eco.cash); if (rebuild) items = rebuild(); render(); } });
+      // it.act: a row that does its own thing (use from the stash, a business's laptop): no price taken, `tag` in the price spot
+      const broke = !it.act && it.tag === undefined && eco.cash < it.price;
+      b.innerHTML = `<span>${it.label}<small>${it.sub || ''}${broke ? ` · not enough cash (need $${it.price - eco.cash} more)` : ''}</small></span><span class="price">${it.tag ?? '$' + it.price}</span>`;
+      b.disabled = broke || (it.ok && !it.ok()) || (it.tag !== undefined && !it.act);
+      b.addEventListener('click', () => {
+        if (it.act) { it.act(); ui.setCash(eco.cash); if (shopOpen) { if (rebuild) items = rebuild(); render(); } return; }
+        if (spend(it.price)) { it.buy(); fx.soundCash(); counterSale(); ui.setCash(eco.cash); if (rebuild) items = rebuild(); render(); }
+      });
       li.append(b); list.append(li);
     }
   };
@@ -3558,6 +3576,14 @@ function openShop(title, items, rebuild) { // rebuild: () => items, re-run after
   ui.el.pause.hidden = true;
 }
 function closeShop() { shopOpen = false; paused = false; document.getElementById('shop').hidden = true; lockMouse(); }
+// K: the drug stash (drugs.js): take something, see what you carry
+function openStash() {
+  if (shopOpen || paused || phone.isOpen()) return;
+  const items = () => drugs.DRUGS.map((D, i) => ({ label: `${D.name} · ${drugs.inv[i]} left`, sub: D.sub, tag: drugs.inv[i] ? 'Use' : 'None', ok: () => drugs.inv[i] > 0,
+    act: () => { const m = drugs.use(i, me); if (!m) return; drugDirty = true; closeShop(); ui.flashPrompt(m); if (!me.veh) anim.play('eat', 1.2); } }));
+  if (!drugs.held()) { ui.flashPrompt('Your stash is empty. Find a dealer (green pill on the map)'); return; }
+  openShop('Stash', items(), items);
+}
 document.getElementById('shopClose').addEventListener('click', closeShop);
 
 let deathSpin = 0, camLag = null, camDist = null, baseFov = 70;
@@ -3661,7 +3687,7 @@ function updateCamera(dt) {
   // recoil kicks the view (not the camera's orbit) up and a little sideways, then springs back
   const lp_ = camPitch - combat.recoilPitch(), ly_ = camYaw + combat.recoilYaw(), lc = Math.cos(lp_);
   camera.lookAt(ax + Math.sin(ly_) * lc * 20, ty - Math.sin(lp_) * 20, az + Math.cos(ly_) * lc * 20);
-  swayCamera(camera);
+  swayCamera(camera); drugs.swayCamera(camera);
   if (spawnCam) spawnCamera(dt, tx, ty, tz, ax + dx * 20, ty + dy * 20, az + dz * 20);
   followSun(tx, ty, tz);
   // shake: older code sets `shake`, it becomes combat.js trauma, which shakes smoothly (no per-frame random jumps)
@@ -3786,6 +3812,12 @@ initEmergency(scene, {
   extinguish: (v) => { v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.hp = Math.max(v.hp, -v.T.hp * 0.3); writeVeh(v, true); },
 });
 interior.initInteriors(scene);
+initDealers({ scene, openShop, me: () => me, cam: () => camView(), dropCash, feed: (t) => ui.addFeed(t), prompt: (t) => ui.flashPrompt(t), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundClick()),
+  report: (type, x, z) => report(type, x, z), crime: (type, x, y, z) => { crime(type, x, y, z); phone.log('wanted', x, z); }, callCops: (w, x, z) => callCops(w, 1, x, z),
+  addCash: (n, why) => addCash(n, why), anim: (n) => { anim.play(n, 0.55); counterSale(); }, dirty: () => { drugDirty = true; } });
+biz.initBiz({ scene, me: () => me, openShop, closeShop, enterRoom: (st) => enterRoom(st), leaveRoom: () => leaveRoom(), feed: (t) => ui.addFeed(t), prompt: (t) => ui.flashPrompt(t),
+  announce: (t, sub, col) => ui.announce(t, sub, col), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundClick()), waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; } });
+phone.addContact({ name: 'Rook', color: '#37474f', menu: (push, note, render) => biz.phoneMenu(push, note, render) }); // your business associate
 initVenues({ openShop, clothingItems });
 phone.initPhone({
   player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh, inRoom: !!interior.room, inHall: !!interior.room?.hall, speed: me.veh ? Math.abs(me.veh.speed || 0) : 0 }),
@@ -3860,7 +3892,7 @@ function updateHud(dt, t) {
     ui.setCash(eco.cash);
     ui.setArmor(me.armor);
     ui.setBreath((me.swim && swim.under() && !me.dead) || swim.breath() < 1 ? swim.breath() : null); // underwater: the breath meter takes the armor bar
-    ui.setSpecial(me.veh ? me.veh.nitro ?? 1 : me.swim ? swim.stamina() : drunk.lvl); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot
+    ui.setSpecial(me.veh ? me.veh.nitro ?? 1 : me.swim ? swim.stamina() : Math.max(drunk.lvl, drugs.loadLevel())); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot
     // drunk driving where a cop can see it: 1 star (same rule as assault: only counts if seen)
     if (me.veh && !me.seat && drunk.lvl > 0.6 && Math.abs(me.veh.speed) > 5 && wanted.stars === 0 && Math.random() < 0.1) crime('drunk', me.veh.x, me.veh.y, me.veh.z);
     if (wanted.stars >= 5 && !me.dead) { survive5 += 0.2; if (survive5 >= 60) goalDone('survive5'); } else survive5 = 0;
@@ -3888,6 +3920,7 @@ function updateHud(dt, t) {
     for (const e of eventBlips()) blips.push({ type: 'event', ...e });
     blips.push(...garage.blips());
     blips.push(...ebikes.blips(me.x, me.z, 400));
+    blips.push(...dealerBlips(false, me.x, me.z), ...biz.bizBlips(false, me.x, me.z));
     for (const s of police.stations()) if (Math.abs(s.x - me.x) < 400 && Math.abs(s.z - me.z) < 400) blips.push({ x: s.x, z: s.z, type: 'police' });
     for (const u of police.cops.values()) if (!police.isDown(u) && !u.parked) { const P = police.posOf(u); blips.push({ x: P.x, z: P.z, color: flash, size: u.kind === 3 ? 6 : u.kind === 2 ? 2.5 : 4, cop: 1 }); }
     const spd = me.veh ? Math.abs(me.veh.speed) : 0;
@@ -3994,6 +4027,7 @@ function update(dt, t) {
   }
   if (adm.neverWanted && wanted.stars) resetWanted();
   if (wheelOpen && remotes.size === 0) dt *= 0.3; // slow motion while choosing a weapon (solo only)
+  else if (aiming && !me.veh && !me.dead && remotes.size === 0) dt *= drugs.aimSlow(); // high on kush or snow: aiming slows the world (solo only)
   if (me.dead && remotes.size === 0) { const k = (performance.now() - me.deadAt) / 1000; dt *= k < 3 ? 0.28 : Math.min(1, 0.28 + (k - 3) * 0.5); }
   const nowMs = net.now(), tSec = nowMs / 1000;
   movingVehicles = vehicles.filter((v) => Math.abs(v.vx || 0) + Math.abs(v.vz || 0) > 5 && !v.sinkT);
@@ -4023,6 +4057,7 @@ function update(dt, t) {
   poseForMinigame();
   updatePlayer(dt);
   updateDrunk(dt);
+  if (drugs.update(dt, me) === 'od' && !me.veh && !me.dead) { passOut(); me.hp = Math.max(5, me.hp - 25); ui.addFeed('You overdid it'); } // (in a car: the come-down hits instead)
   regenHealth(dt);
   if (drunk.lvl >= 1 && !me.veh && !me.dead && !me.enter && !me.move && !me.rag && !shopOpen) passOut();
   updateRemotes(dt);
@@ -4031,6 +4066,8 @@ function update(dt, t) {
   updateEmergency(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), tSec);
   updateLandmarks(dt, tSec, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, weather.night);
   interior.updateRoom(dt, me, threatState);
+  updateDealers(dt, me, threatState);
+  biz.updateBiz(dt, me, wanted.stars);
   updateVenues(dt, me);
   updateEvents(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), wanted.stars > 0 || !!interior.room);
   phone.update(dt);
@@ -4116,7 +4153,7 @@ function frame(now) {
   sceneMatrices(scene, false);
   // Low (no bloom) draws straight to the screen, tone mapped in each material's shader, instead of into the composer's
   // buffer and through its clamp and output passes: two full-screen passes fewer for a weak graphics chip
-  if (activeQuality === 'low' && !drunkPass.enabled) renderer.render(scene, camera); else composer.render();
+  if (activeQuality === 'low' && !drunkPass.enabled && !drugs.drugPass.enabled) renderer.render(scene, camera); else composer.render();
   if (playing && !paused && !document.hidden) { const cpu = (performance.now() - cpu0) / 1000; dynResFrame(rawDt, cpu); watchFps(rawDt, cpu); }
 }
 requestAnimationFrame(frame);
