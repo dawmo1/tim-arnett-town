@@ -6,6 +6,11 @@ export default {
   id: 'bettendorf',
   name: 'Bettendorf',
   bounds: [3750, -9800, 12700, 250],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [7355.9, -3007.3, -1.93], // The Rock Island Bank
+    [8458.9, -3437.4, 1.57], // Vibrant Credit Union
+  ],
   // Business / building names: OSM shop/amenity points that sit in (or right next to) a building with no name yet,
   // limited to the Bettendorf, Riverdale and Panorama Park city limits (the box also covers part of Davenport).
   names: [

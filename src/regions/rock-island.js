@@ -26,6 +26,16 @@ export default {
   id: 'rock-island',
   name: 'Rock Island',
   bounds: [-11750, 100, 5100, 12000],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [444.9, 8008.3, -3.14], // Blackhawk Bank & Trust
+    [603.4, 8843.2, -0.74], // American Bank & Trust
+    [615.4, 8104.9, -1.58], // Vibrant Credit Union
+    [911.5, 8951.3, 3.1], // R.I.A Federal Credit Union
+    [1652.2, 3350.5, 3.14], // Wells Fargo
+    [3581.9, 3595.2, 1.55], // TBK Bank
+    [4279.7, 5842.1, 0.11], // TBK Bank ATM
+  ],
   names: [
     { match: { x: 287, z: 1361, r: 10 }, name: 'RIBCO' }, // Rock Island Brewing Co., 1815 2nd Ave (reopened Dec 2025)
     { match: 987174622, name: "Huckleberry's Great Pizza" }, // 223 18th St

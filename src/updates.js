@@ -2,6 +2,16 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-07', title: 'Property, businesses and the new phone internet', items: [
+    'The phone\'s Internet is now a full-screen web browser, like GTA V: a home page of websites sorted into sections, an address bar, back and home buttons, and pages you scroll and click. The game keeps going while you browse.',
+    'The Quad City Tattler, Is The Bridge Open?, Uncle Dale\'s Truth Zone and Arnett 2028 are real websites now, with front pages, articles, a bridge webcam and a donation page.',
+    'New: Quad City Bank & Rust. Money in the bank is safe: when you die the hospital bill still comes out of the cash you carry, never out of the bank. Buying things on websites takes money from the bank first, then cash.',
+    'ATMs stand outside real banks across the Quad Cities and Geneseo. Walk up to one and press E to deposit, withdraw or check your statement.',
+    'Your bank balance shows under your cash for a few seconds whenever it changes.',
+    'New: BargeX, the Quad Cities stock market. Buy and sell shares in 13 local companies (tractors, the riverboat casino, pizza, an airline and more), with price charts and your gains and losses. Everyone sees the same prices.',
+    'What you do moves the market: rob corner stores and Tim-Mart\'s stock drops, wreck police cars and the cruiser maker goes up, crash a plane and the airline sinks.',
+    'Your bank balance, statement and shares are saved with the rest of your progress.',
+  ] },
   { date: '2026-12-07', title: 'Geneseo stores you can walk into', items: [
     "Walk into JW's Shooting Parlor on State Street for guns, ammo and body armor, and Four Seasons for clothes.",
     "Every Geneseo gas station shop is open to walk into: Hometown Express, both Cassie's, Fillips 66, Shellco, B&P Gas and Beck's, plus Trackside Liquor. Each has its aisles, drink coolers and a clerk at the counter.",

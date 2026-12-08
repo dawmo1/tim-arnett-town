@@ -5,6 +5,11 @@ export default {
   id: 'le-claire',
   name: 'Le Claire',
   bounds: [14300, -10000, 19850, -6300],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [18193.6, -7163.6, 1.95], // First Central State Bank
+    [19392.4, -7896, -1.57], // Blackhawk Bank and Trust
+  ],
   names: [
     // Cody Rd, 100 block north (Wisconsin St to Jones St). Even numbers on the west side, odd on the river side.
     { match: { x: 19478.4, z: -8195.0, r: 8 }, name: 'Wide River Winery' }, // 106 N Cody Rd tasting room

@@ -8,6 +8,10 @@ export default {
   id: 'davenport-downtown',
   name: 'Davenport: downtown and the riverfront',
   bounds: [-1500, -900, 2200, 900],
+  // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
+  atms: [
+    [282.3, 287.4, 1.55], // CBI Bank and Trust
+  ],
   names: [
     // 200 W 3rd St, north side (Main -> Harrison)
     { match: 556300687, name: 'Me & Billy Kitchen and Bar' }, // 200 W 3rd, NW corner of 3rd & Main

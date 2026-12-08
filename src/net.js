@@ -432,13 +432,59 @@ export async function loadProfile() {
   if (!net.online) return loc;
   try {
     const s = await M.get(M.ref(db, 'profiles/' + net.uid)), srv = s.val();
-    const srv2 = current(srv);
-    return srv2 && (!loc || (srv2.t || 0) >= (loc.t || 0)) ? srv2 : loc;
+    return pickProfile(current(srv), loc);
   } catch (e) { console.warn('profile load failed', e); return loc; }
 }
+// Saves with fields newer than the published rules. profiles/$uid is validated strictly ($other: false), so until Dain
+// publishes the rules that allow a new key, a save holding it would be refused WHOLE and nothing (cash included) would
+// save. So: a refused save is sent again without these (and the garage trimmed to what the old rules allow), and the rest
+// of the session saves that way. The browser's copy always keeps everything, and loading takes these keys from it when
+// the server's copy has none (or the whole browser copy when it is that same save).
+export const NEWER_KEYS = ['bank', 'inv', 'prop', 'biz', 'drg'];
+let lean = false; // true: the rules refused a full save this session
+const GAR_MOD = ['engine', 'brakes', 'suspension', 'turbo', 'armor', 'bp', 'nitro', 'tint', 'neon', 'horn', 'plate', 'paint', 'rims'];
+// the garage as the 2026-12-01 rules allow it: up to 12 cars of { ti, color, name, mods } (new fields dropped)
+function oldGar(g) {
+  if (!g || typeof g !== 'object') return g;
+  const cars = (Array.isArray(g.cars) ? g.cars : []).slice(0, 12).map((c) => {
+    const o = {}; for (const k of ['ti', 'color', 'name']) if (c[k] !== undefined) o[k] = c[k];
+    if (c.mods && typeof c.mods === 'object') { o.mods = {}; for (const k of GAR_MOD) if (c.mods[k] !== undefined) o.mods[k] = c.mods[k]; }
+    return o;
+  });
+  const out = { cars };
+  if (Number.isFinite(g.sel) && g.sel >= 0 && g.sel < cars.length) out.sel = g.sel;
+  return out;
+}
+export function leanProfile(p) {
+  const o = { ...p };
+  for (const k of NEWER_KEYS) delete o[k];
+  if (o.gar) o.gar = oldGar(o.gar);
+  return o;
+}
+// server copy vs this browser's copy: the newer wins; the same save (same t) -> the browser's, which is never trimmed;
+// a newer server copy saved lean -> the newer keys it lacks from the browser's
+export function pickProfile(srv, loc) {
+  if (!srv) return loc;
+  if (!loc) return srv;
+  if ((loc.t || 0) === (srv.t || 0)) return loc;
+  if ((loc.t || 0) > (srv.t || 0)) return loc;
+  const out = { ...srv };
+  for (const k of NEWER_KEYS) if (out[k] === undefined && loc[k] !== undefined) out[k] = loc[k];
+  return out;
+}
+// put(path, value) -> Promise: the database write (a parameter so it can be tested without Firebase)
+export function writeProfile(p, put) {
+  if (lean) return put(leanProfile(p)).catch((e) => console.warn('profile save failed', e));
+  return put(p).catch((e) => {
+    if (!denied(e)) { console.warn('profile save failed', e); return; }
+    lean = true; console.warn('profile save refused (database rules not published for the newer fields): saving without them');
+    return put(leanProfile(p)).catch((e2) => console.warn('profile save failed', e2));
+  });
+}
+export const profileLean = () => lean;
 export function saveProfile(p) {
   try { localStorage.setItem(PKEY, JSON.stringify(p)); if (net.online) localStorage.setItem(PKEY + '-uid', net.uid); } catch { /* private mode */ }
-  if (net.online) M.set(M.ref(db, 'profiles/' + net.uid), p).catch((e) => console.warn('profile save failed', e));
+  if (net.online) writeProfile(p, (v) => M.set(M.ref(db, 'profiles/' + net.uid), v));
 }
 
 // ---------- accounts: an account name + password. Under the hood it's Firebase email/password sign-in with a made-up

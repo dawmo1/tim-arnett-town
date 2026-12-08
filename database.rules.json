@@ -162,6 +162,40 @@
           "s": { ".validate": "newData.isNumber()" },
           "$other": { ".validate": false }
         },
+        "bank": {
+          ".validate": "newData.hasChildren(['b'])",
+          "b": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000" },
+          "tx": {
+            ".validate": "!newData.child('30').exists()",
+            "$i": {
+              ".validate": "$i.matches(/^[0-9]{1,2}$/) && newData.hasChildren(['a', 't'])",
+              "a": { ".validate": "newData.isNumber() && newData.val() >= -2000000000 && newData.val() <= 2000000000" },
+              "w": { ".validate": "newData.isString() && newData.val().length <= 24" },
+              "t": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        },
+        "inv": {
+          "h": {
+            "$tk": {
+              ".validate": "$tk.matches(/^[A-Z]{3,4}$/) && newData.hasChildren(['n', 'c'])",
+              "n": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000000" },
+              "c": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000000" },
+              "$other": { ".validate": false }
+            }
+          },
+          "e": {
+            "$tk": {
+              ".validate": "$tk.matches(/^[A-Z]{3,4}$/) && newData.hasChildren(['d', 't'])",
+              "d": { ".validate": "newData.isNumber() && newData.val() >= -0.5 && newData.val() <= 0.5" },
+              "t": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        },
         "gar": {
           "sel": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 12" },
           "cars": {
