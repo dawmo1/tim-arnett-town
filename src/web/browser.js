@@ -11,7 +11,7 @@ let ctx = null, hooks = { text() {}, legacy: () => [] }, root, page, addr, walle
 let open = false, from = 'phone', hist = [], cur = null, view = null, noteT = 0;
 // home-page sections (a site may name its own with `group`)
 const GROUPS = ['Money and Services', 'Property', 'Travel and Transport', 'Shopping', 'Media and News', 'Government and Politics', 'Other'];
-const GROUP_OF = { bank: 0, stocks: 0, biz: 0, business: 0, dynasty: 1, property: 1, homes: 1, dealer: 2, cars: 2, bridge: 2, arms: 3, tattler: 4, arnett2028: 5 };
+const GROUP_OF = { bank: 0, stocks: 0, biz: 0, business: 0, dynasty: 1, property: 1, homes: 1, dealer: 2, cars: 2, bridge: 2, arms: 3, tattler: 4, dale: 4, arnett2028: 5 };
 const groupOf = (s) => (s.group && GROUPS.includes(s.group) ? s.group : GROUPS[GROUP_OF[s.id] ?? (/estate|propert|home|apartment|garage/i.test(s.name) ? 1 : /bank|money|invest|business|stock/i.test(s.name) ? 0 : /car|auto|motor|wheel|bike|boat|air/i.test(s.name) ? 2 : 6)]);
 
 export function initBrowser(c, hk) {

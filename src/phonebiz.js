@@ -22,7 +22,7 @@ const roll = (L) => { let x = Math.random() * L.reduce((n, o) => n + o[0], 0); f
 export const PTYPES = {
   ph_drop: {
     name: 'Drop Ship Happens', kind: 'Dropshipping store', icon: '📦', color: '#ff7a1a', cost: 6000, rate: 1100, life: 45,
-    blurb: 'Online store: you list products and a supplier ships them.',
+    blurb: 'Online store: you list products and a supplier ships them. You never touch the stock.',
     fuel: 'Stock listed', refill: { label: 'Order stock', sub: 'Fills your listings', cost: 900 },
     acts: [
       { id: 'trend', label: 'Pick a trending product', sub: 'Chance of big sales or refunds', cost: 400, cd: 120, out: [
@@ -50,7 +50,7 @@ export const PTYPES = {
   },
   ph_merch: {
     name: 'Shirt Happens', kind: 'Print-on-demand merch', icon: '👕', color: '#e04f9b', cost: 4500, rate: 800, life: 50,
-    blurb: 'Merch store: your designs on shirts, mugs and phone cases, printed by a partner.',
+    blurb: 'Merch store: your designs on shirts, mugs and phone cases. A partner prints them; you take the credit.',
     fuel: 'Designs in the shop', refill: { label: 'Upload new designs', sub: 'Fills the shop', cost: 600 },
     acts: [
       { id: 'meme', label: 'Print a trending design', sub: 'Free', cost: 0, cd: 150, out: [
@@ -74,7 +74,7 @@ export const PTYPES = {
   },
   ph_coin: {
     name: '$TIMCOIN Rig', kind: 'Meme-coin mining', icon: '🪙', color: '#f2b705', cost: 15000, rate: 2000, life: 40,
-    blurb: 'Crypto mining rig: graphics cards mining $TIMCOIN.',
+    blurb: 'Crypto mining rig: graphics cards mining $TIMCOIN around the clock. So is the power bill.',
     fuel: 'Rig power', refill: { label: 'Pay the power bill', sub: 'Fills the rig power', cost: 2200 },
     acts: [
       { id: 'pump', label: 'Promote the coin online', sub: 'Free', cost: 0, cd: 180, out: [
@@ -97,7 +97,7 @@ export const PTYPES = {
   },
   ph_kicks: {
     name: 'Sole Flip', kind: 'Sneaker reselling', icon: '👟', color: '#2fbf71', cost: 9000, rate: 1400, life: 45,
-    blurb: 'Sneaker resale: buy limited releases and sell them above retail.',
+    blurb: 'Sneaker resale: buy limited releases before anyone else can and sell them at triple retail.',
     fuel: 'Pairs in stock', refill: { label: 'Buy the next release', sub: 'Fills your stock', cost: 1400 },
     acts: [
       { id: 'raffle', label: 'Enter the Air Tims raffle', sub: 'Small chance of a rare pair', cost: 300, cd: 120, out: [
@@ -118,7 +118,7 @@ export const PTYPES = {
   },
   ph_influ: {
     name: 'Clout Chasers', kind: 'Influencer channel', icon: '📱', color: '#9b59ff', cost: 3000, rate: 900, life: 35,
-    blurb: 'Video channel: post content and earn from brand deals.',
+    blurb: 'Video channel: post content, grow followers, get paid to hold an energy drink.',
     fuel: 'Buzz', refill: { label: 'Buy followers', sub: 'Fills your buzz', cost: 1200 },
     acts: [
       { id: 'prank', label: 'Post a prank video', sub: 'Free. Can backfire', cost: 0, cd: 120, out: [
@@ -149,7 +149,7 @@ export const PTYPES = {
   },
   ph_ghost: {
     name: "Tim's Totally Real Kitchen", kind: 'Ghost kitchen', icon: '🍔', color: '#e8453c', cost: 12000, rate: 1700, life: 45,
-    blurb: 'Delivery-only kitchen: several restaurant brands on DoorDosh from one kitchen.',
+    blurb: 'Delivery-only kitchen: several restaurant brands on DoorDosh, all cooked in the same kitchen.',
     fuel: 'Ingredients', refill: { label: 'Restock ingredients', sub: 'Fills your ingredients', cost: 1600 },
     acts: [
       { id: 'brand', label: 'Launch a new restaurant brand', sub: 'Same kitchen, new menu listing', cost: 800, cd: 240, out: [
@@ -169,7 +169,7 @@ export const PTYPES = {
   },
   ph_fix: {
     name: 'Cracked Screen Co.', kind: 'Phone repair side hustle', icon: '🔧', color: '#1e88e5', cost: 5000, rate: 950, life: 50,
-    blurb: 'Phone repair from home: screens, batteries and charge ports.',
+    blurb: 'Phone repair from home: screens, batteries and charge ports, fixed at your kitchen table.',
     fuel: 'Parts', refill: { label: 'Buy replacement screens', sub: 'Fills your parts', cost: 700 },
     acts: [
       { id: 'flyers', label: 'Put up flyers', sub: 'Free', cost: 0, cd: 150, out: [
@@ -189,7 +189,7 @@ export const PTYPES = {
   },
   ph_cars: {
     name: 'Lemon Lot Flips', kind: 'Online car flipping', icon: '🚗', color: '#5a7d9a', cost: 20000, rate: 2300, life: 50,
-    blurb: 'Car flipping: buy cheap used cars online, clean them up and resell them.',
+    blurb: 'Car flipping: buy cheap used cars online, clean them up and list them as "well kept".',
     fuel: 'Cars listed', refill: { label: 'Buy cheap listings', sub: 'Fills your lot', cost: 2500 },
     acts: [
       { id: 'detail', label: 'Detail and re-list a car', sub: 'Chance of a better sale', cost: 500, cd: 150, out: [

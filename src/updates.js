@@ -7,7 +7,7 @@ export const UPDATES = [
     'Cars you left out on the street last time are waiting at the Arnett Auto lot: the mechanic and the Arnett Auto contact list them and bring them back to you.',
     'The phone shows where each of your cars is: in a garage, on the lot, out on the street or destroyed.',
     'The mod shop knows when your car came with a spoiler: it shows as the stock option, and a new wing replaces it instead of sitting on top of it.',
-    'Descriptions on the phone, the websites, shops and businesses are now short and to the point.',
+    'Descriptions for phone hustles, shops, cars and businesses are shorter and say what things do. The Tattler and Uncle Dale are unchanged.',
     'Every distance in the game is in feet and miles.',
   ] },
   { date: '2026-12-08', title: 'Business update', items: [
@@ -65,7 +65,7 @@ export const UPDATES = [
   ] },
   { date: '2026-12-08', title: 'Property, businesses and the new phone internet', items: [
     'The phone\'s Internet is now a full-screen web browser, like GTA V: a home page of websites sorted into sections, an address bar, back and home buttons, and pages you scroll and click. The game keeps going while you browse.',
-    'The Quad City Tattler, Is The Bridge Open? and Arnett 2028 are real websites now, with front pages, articles, a bridge webcam and a donation page.',
+    'The Quad City Tattler, Is The Bridge Open?, Uncle Dale\'s Truth Zone and Arnett 2028 are real websites now, with front pages, articles, a bridge webcam and a donation page.',
     'New: Quad City Bank & Rust. Money in the bank is safe: when you die the hospital bill still comes out of the cash you carry, never out of the bank. Buying things on websites takes money from the bank first, then cash.',
     'ATMs stand outside real banks across the Quad Cities and Geneseo. Walk up to one and press E to deposit, withdraw or check your statement.',
     'Your bank balance shows under your cash for a few seconds whenever it changes.',
