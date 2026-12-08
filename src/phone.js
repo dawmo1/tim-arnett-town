@@ -338,6 +338,7 @@ const APPS = [
   { name: 'Contacts', icon: '☎', fn: contacts },
   { name: 'Messages', icon: '✉', fn: messages },
   { name: 'Internet', icon: '◎', act: internet },
+  { name: 'Business', icon: '💼', act: () => web.openWeb('rookco', null, 'phone') }, // run your businesses (src/web/sites/rookco.js)
   { name: 'Taxi', icon: '🚕', act: () => dial('Quad City Cab', taxi) },
   { name: '911', icon: '✚', fn: nineOneOne },
   { name: 'Mechanic', icon: '🔧', act: () => dial('Mechanic', mechanic) },

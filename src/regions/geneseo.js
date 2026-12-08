@@ -317,6 +317,8 @@ export default {
   // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
   biz: [
     { id: 'gen-laundry', type: 'laundry', name: 'RTE 6 Laundry and Dog Wash', x: 34255.3, z: 8449.0, h: -0.01 }, // the real laundromat on West Main Street (1:1 town: real name)
+    // more businesses (2026-12-08): real commercial buildings, made-up names
+    { id: 'gen-chop', type: 'chop', name: "Maple City Body & Parts", x: 33821.5, z: 8610.7, h: -1.60 }, // the body shop on Hanford Street
   ],
   // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
   // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.

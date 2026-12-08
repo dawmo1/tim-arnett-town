@@ -3559,9 +3559,10 @@ function propertyHint() {
     if (s?.kind === 'lost') { me.x = R.entry.x; me.z = R.entry.z; me.y = R.y; me.vy = 0; return ''; }
     return s?.kind === 'exit' ? 'Press <kbd>E</kbd> to leave' : '';
   }
-  if (R) return '';
+  if (R) return biz.doorHint(me, R);
   if (me.veh) { const pp = !me.seat && property.padNear(me.veh.x, me.veh.z); return pp && pp.id !== padSkip && property.storable(me.veh) ? 'Press <kbd>E</kbd> to park in your garage' : ''; }
   const pd = !me.swim && property.doorNear(me.x, me.z);
+  if (!pd && !me.swim) return biz.doorHint(me, null);
   return !pd ? '' : property.isOwned(pd.id) ? 'Press <kbd>E</kbd> to enter' : 'Press <kbd>E</kbd> to see the listing';
 }
 // sleep: health back and the game saved. The clock is shared online, so only alone (offline) do you sleep till morning
@@ -4114,6 +4115,9 @@ initEvents({
   // street events (src/events/*.js): the scene for markers/props, you, your aim, car removal, the fire crew's extinguish
   scene, me: () => me, threat: () => threatState, remove: (v) => resetVehicle(v), feed: (t) => ui.addFeed(t), now: () => net.now(),
   collide: (v) => collideAround(v, true), // street racers crash into traffic, free cars and you like any car
+  // business jobs (events/biz.js): the GPS to what you're after; clearing only takes the waypoint the job set
+  waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
+  clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
   extinguish: (v) => { v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.hp = Math.max(v.hp, -v.T.hp * 0.3); writeVeh(v, true); },
 });
 initLandmarks(scene, {
@@ -4147,7 +4151,7 @@ function hostChores(dt, nowMs) {
   cleanT = 5;
   const anyoneNear = (v, r) => Math.hypot(me.x - v.x, me.z - v.z) < r || [...remotes.values()].some((p) => Math.hypot(p.x - v.x, p.z - v.z) < r);
   for (const v of vehicles) {
-    if (v === me.veh || v.driver || v.localSim) continue;
+    if (v === me.veh || v.driver || v.localSim || v.mission) continue; // (v.mission: a business job's van / truck, events/biz.js)
     const wrecked = v.exploded && nowMs - (v.burnAt || 0) > 60000;
     const abandoned = v.mode === 'free' && !v.exploded && nowMs - (v.touchedAt || nowMs) > 180000;
     if ((wrecked || abandoned) && !anyoneNear(v, 90)) { removeVehicle(v.id); resetVehicle(v); }

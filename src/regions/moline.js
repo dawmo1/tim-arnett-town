@@ -374,6 +374,9 @@ export default {
   biz: [
     { id: 'mol-chop', type: 'chop', name: 'Moline Salvage & Parts', x: 5364.1, z: 3010.3, h: 1.56 }, // a body shop off 16th Street
     { id: 'mol-docs', type: 'docs', name: 'Riverside Copy & Print', x: 5040.4, z: 1677.5, h: -2.69 }, // an office block on River Drive
+    // more businesses (2026-12-08): real commercial buildings, made-up names
+    { id: 'mol-vape', type: 'vape', name: "Bedrock Smoke & Vape", x: 8687.5, z: 3758.3, h: -1.56 }, // the vape shop on 45th Street
+    { id: 'mol-wash', type: 'wash', name: "Fifty-Third Street Suds", x: 9347.4, z: 3780.6, h: 1.57 }, // the car wash on 53rd Street
   ],
   // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
   // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.

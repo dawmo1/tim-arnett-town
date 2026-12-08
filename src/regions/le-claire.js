@@ -71,4 +71,8 @@ export default {
   notes: 'Research: docs/regions/le-claire.md. Models: assets/src/regions/le-claire/le_claire.py (background Blender). '
     + 'Unverified: exact lots of Wide River Winery, Cody Road Coffee and Faithful Pilot within the 100 N block, Steventon\'s footprint, '
     + 'all model colours. Left to do: Lock & Dam 14 and the I-80 bridge belong to the countryside agent; Princeton is off the map.',
+  // businesses for sale (biz.js; read map-wide through src/spots.js): { id, type, name, x, z (the sidewalk at the door), h (facing in) }
+  biz: [
+    { id: 'lc-tow', type: 'tow', name: "Cody Road Towing", x: 19470.2, z: -9051.7, h: 1.58 }, // the auto service garage on North Cody Road
+  ],
 };

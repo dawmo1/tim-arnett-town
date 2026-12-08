@@ -90,6 +90,9 @@ export default {
   // businesses you can buy (biz.js, sold on Lien Street): x, z = the sidewalk at the door, h = facing into the building
   biz: [
     { id: 'ri-tow', type: 'tow', name: 'Hook & Holler Towing', x: -2.4, z: 1518.0, h: -1.28 }, // a big shed off 16th Street
+    // more businesses (2026-12-08): real commercial buildings, made-up names
+    { id: 'ri-vape', type: 'vape', name: "Sauk Trail Smoke & Vape", x: 1367.9, z: 3321.7, h: 3.10 }, // the tobacco and vape shop on 18th Avenue
+    { id: 'ri-chop', type: 'chop', name: "38th Street Parts Exchange", x: 2483.8, z: 2970.4, h: -1.58 }, // the auto parts store on 38th Street
   ],
   // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
   // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.

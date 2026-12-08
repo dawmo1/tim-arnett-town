@@ -42,4 +42,8 @@ export default {
     + "Jumer's / Bally's casino (Rock Island), TPC Deere Run (Silvis address, but west of these bounds). 1st Ave 700-800 blocks have no "
     + 'footprints in the tile data, so the bars there (Avenue Tap 712, Torchlight / Frank\'s Pizzeria 711, Railhouse 803, '
     + "Rick and Kathy's 815) can't be renamed yet. Silvis City Hall (121 11th St) not matched to a footprint.",
+  // businesses for sale (biz.js; read map-wide through src/spots.js): { id, type, name, x, z (the sidewalk at the door), h (facing in) }
+  biz: [
+    { id: 'sil-vape', type: 'vape', name: "Silvis Smoke Shack", x: 14260.0, z: 3268.0, h: 0.00 }, // the tobacco and vape shop by 16th Avenue Court
+  ],
 };

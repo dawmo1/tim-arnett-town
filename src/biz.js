@@ -17,7 +17,9 @@ import { regionSpots } from './spots.js';
 import { randomLook } from './character.js';
 import { textTexture } from './util.js';
 import { forceEvent } from './events.js';
-import { bizJob } from './events/biz.js';
+import { bizJob, jobInfo } from './events/biz.js';
+import * as PB from './phonebiz.js';
+export { PB };
 
 // price ($), unit (what a unit of stock sells for), secs (a unit every secs at base), cap (units), life (minutes of
 // production from full supplies), front ($ an hour of front income, legit fronts only), product (what the stock is)
@@ -32,7 +34,11 @@ export const TYPES = {
   chop: { name: 'Chop shop', product: 'car parts', price: 60000, unit: 225, secs: 75, cap: 36, life: 45, front: 0, color: '#d23c30' },
   cash: { name: 'Counterfeit cash factory', product: 'fake bills', price: 75000, unit: 280, secs: 75, cap: 36, life: 45, front: 0, color: '#2e7d32' },
   club: { name: 'Nightclub', product: 'club takings', price: 95000, unit: 330, secs: 75, cap: 40, life: 50, front: 2000, color: '#d45aa0' },
+  vape: { name: 'Vape shop', product: 'bootleg carts', price: 22000, unit: 75, secs: 75, cap: 40, life: 50, front: 350, color: '#8e5bd6' },
+  loan: { name: 'Payday loan store', product: 'loan-shark collections', price: 40000, unit: 150, secs: 75, cap: 36, life: 45, front: 700, color: '#0f8b8d' },
+  storage: { name: 'Warehouse', product: 'special cargo', price: 55000, unit: 210, secs: 75, cap: 36, life: 45, front: 0, color: '#8d6e63' },
 };
+export const MAX_OWN = 16; // the save holds 16 businesses (buildings and phone ones together)
 export const UPGRADES = [
   { bit: 1, name: 'Equipment', sub: 'Better kit: makes stock 50% faster', cost: 0.45 },
   { bit: 2, name: 'Staff', sub: 'More hands: makes stock 30% faster', cost: 0.25 },
@@ -51,11 +57,15 @@ let dirty = false;
 const paidTo = new Map(); // id -> the save time offline income was last paid up to (a profile can be applied twice)
 export const takeDirty = () => { const d = dirty; dirty = false; return d; };
 export const isOwned = (id) => owned.has(id);
+export const ownedCount = () => owned.size + PB.count();
+const room = () => ownedCount() < MAX_OWN;
 export const ownedList = () => spots.filter((s) => owned.has(s.id)).map((s) => ({ ...s, b: owned.get(s.id) }));
 export const spotById = (id) => spots.find((s) => s.id === id);
 
 export function initBiz(c) {
   ctx = c; scene = c.scene;
+  PB.initPhoneBiz({ text: (from, msg) => import('./phone.js').then((p) => p.text?.(from, msg)).catch(() => {}), feed: (t) => ctx.feed(t), announce: (t, sub, col) => ctx.announce(t, sub, col), sound: (k) => ctx.sound(k), job: (J) => startCourier(J), room });
+  loadSafe();
   regionSpots('biz').then((L) => { spots = L.filter((s) => TYPES[s.type] && s.id).map((s) => ({ ...s, T: TYPES[s.type] })); if (pendingData) { setData(pendingData); pendingData = null; } });
 }
 const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
@@ -66,13 +76,34 @@ const text = (msg) => import('./phone.js').then((p) => p.text?.(ASSOC, msg)).cat
 // ---------- save ----------
 export function data() {
   const t = Date.now();
-  return [...owned.values()].map((b) => ({ i: b.i, s: Math.round(b.s * 10) / 10, k: Math.round(b.k * 10) / 10, u: b.u | 0, t }));
+  return [...owned.values()].map((b) => ({ i: b.i, s: Math.min(100, Math.round((b.s + (b.order ? b.order.amt : 0)) * 10) / 10), k: Math.round(b.k * 10) / 10, u: b.u | 0, t })) // (supplies on the way count as delivered)
+    .concat(PB.data(t)).slice(0, MAX_OWN);
+}
+// The safe: front income piles up in each business's safe until you collect it (the app, the laptop, Rook). It isn't
+// part of the profile save (the rules allow no more fields), so it's kept in this browser; it holds 4 hours' worth.
+const SAFE_KEY = 'tat-biz-safe';
+const safe = new Map(); // id -> $
+function loadSafe() { try { const o = JSON.parse(localStorage.getItem(SAFE_KEY) || '{}'); for (const [k, v] of Object.entries(o)) if (isFinite(v) && v > 0) safe.set(k, +v); } catch { /* no storage */ } }
+let safeT = 0;
+function keepSafe() { try { localStorage.setItem(SAFE_KEY, JSON.stringify(Object.fromEntries(safe))); } catch { /* no storage */ } }
+const safeCap = (T) => T.front * 4;
+function toSafe(s, n) { if (!s.T.front || n <= 0) return; safe.set(s.id, Math.min(safeCap(s.T), (safe.get(s.id) || 0) + n)); }
+export const safeOf = (id) => Math.floor(safe.get(id) || 0);
+export function collect(id) {
+  const s = spotById(id), n = safeOf(id);
+  if (!s || !owned.has(id)) return 'Not yours';
+  if (n < 1) return 'The safe is empty';
+  safe.set(id, (safe.get(id) || 0) - n); keepSafe();
+  toBank(n, `${s.name} takings`); ctx.sound('cash');
+  return null;
 }
 let pendingData = null;
 // from the profile: what you own, plus what it made while you were away (quarter speed, 8 hours at most)
 export function setData(list) {
   if (!Array.isArray(list)) return;
   if (!spots.length) { pendingData = list; return; } // (the region data is still loading)
+  PB.setData(list.filter((e) => e && PB.isPhone(e.i)));
+  list = list.filter((e) => e && !PB.isPhone(e.i));
   owned.clear();
   let made = 0, front = 0;
   for (const e of list) {
@@ -84,9 +115,9 @@ export function setData(list) {
     paidTo.set(s.id, Date.now());
     if (secs < 60) continue;
     const k0 = b.k; produce(b, s.T, secs * OFFLINE_RATE); made += b.k - k0;
-    front += (s.T.front * secs * OFFLINE_RATE) / 3600;
+    const f = (s.T.front * secs * OFFLINE_RATE) / 3600; toSafe(s, f); front += f;
   }
-  if (front >= 1) toBank(Math.round(front), 'Business income while you were away');
+  if (front >= 1) { keepSafe(); setTimeout(() => ctx?.feed(`Your fronts took ${fmt(front)} while you were away. It's in their safes: collect it in the Business app`), 4500); }
   if (made >= 1) setTimeout(() => ctx?.feed(`While you were away your businesses made ${Math.floor(made)} stock`), 4000);
 }
 
@@ -98,15 +129,19 @@ function produce(b, T, secs) {
   const units = Math.min((secs * rate(b)) / T.secs, T.cap - b.k, b.s / perUnit);
   b.k += units; b.s = Math.max(0, b.s - units * perUnit);
 }
-let frontAcc = 0, frontT = 300, raidT = 30;
+let raidT = 30;
 export function updateBiz(dt, me, stars) {
   if (!ctx) return;
   updateDoors(me);
+  PB.update(dt);
+  if (PB.takeDirty()) dirty = true;
   if (!owned.size) return;
+  if ((safeT -= dt) <= 0) { safeT = 20; keepSafe(); }
   for (const [id, b] of owned) {
     const s = spotById(id); if (!s) continue;
     produce(b, s.T, dt);
-    frontAcc += (s.T.front * dt) / 3600;
+    toSafe(s, (s.T.front * dt) / 3600);
+    if (b.order && (b.order.left -= dt) <= 0) { b.s = Math.min(100, b.s + b.order.amt); b.order = null; dirty = true; text(`Supplies dropped off at the ${s.name}. We're back in business.`); ctx.feed(`Supplies delivered to the ${s.name}`); }
     // Rook keeps you posted (once each time it happens)
     if (b.s < 15 && !b.lowSaid && b.s > 0) { b.lowSaid = true; text(`Supplies are running low at the ${s.name}. Buy some or I can point you at a truck to lift.`); }
     if (b.s >= 30) b.lowSaid = false;
@@ -115,7 +150,6 @@ export function updateBiz(dt, me, stars) {
     if (b.k >= s.T.cap && !b.fullSaid) { b.fullSaid = true; text(`The ${s.name} is full. ${fmt(b.k * s.T.unit)} of ${s.T.product} sitting there. Time to sell.`); }
     if (b.k < s.T.cap * 0.9) b.fullSaid = false;
   }
-  if ((frontT -= dt) <= 0) { frontT = 300; if (frontAcc >= 1) { toBank(Math.floor(frontAcc), 'Business income'); frontAcc -= Math.floor(frontAcc); } }
   // raids: lots of heat near one of your places, and the cops might take a look inside
   if ((raidT -= dt) <= 0) {
     raidT = 30;
@@ -123,7 +157,7 @@ export function updateBiz(dt, me, stars) {
       const s = spotById(id);
       if (!s || b.k < 2 || Math.hypot(s.x - me.x, s.z - me.z) > 250 || Math.random() > (b.u & 4 ? 0.03 : 0.08)) continue;
       const lost = Math.floor(b.k * 0.4); b.k -= lost; dirty = true;
-      text(`Cops just raided the ${s.name}. They took ${lost} stock. Lose the heat before you come back.`);
+      text(`Cops just raided the ${s.name}. They took ${lost} stock. Lose the heat before you come back.`); ctx.feed(`Police raid at the ${s.name}: ${lost} stock seized`);
     }
   }
 }
@@ -132,21 +166,27 @@ export function updateBiz(dt, me, stars) {
 export function buy(id, payFn = pay) {
   const s = spotById(id);
   if (!s || owned.has(id)) return 'You already own it';
+  if (!room()) return `You can run ${MAX_OWN} businesses at most. Close a phone one first`;
   if (!payFn(s.T.price)) return 'Not enough money';
   owned.set(id, { i: id, s: 50, k: 0, u: 0, t: Date.now() }); dirty = true;
   paidTo.set(id, Date.now());
   ctx.sound('cash');
   ctx.announce('BUSINESS ACQUIRED', s.name);
-  text(`Congrats on the ${s.name}, boss. I put half a load of supplies in to get you started. Call me if you need anything.`);
+  text(`Congrats on the ${s.name}, boss. I put half a load of supplies in to get you started. Run it from the Business app on your phone, or the laptop inside.`);
   return null;
 }
+// ordered supplies turn up a little later (ORDER_SECS); a save counts them as delivered
+export const ORDER_SECS = 75;
+export const orderLeft = (id) => { const b = owned.get(id); return b && b.order ? Math.ceil(b.order.left) : 0; };
 export function buySupplies(id, payFn = pay) {
   const s = spotById(id), b = owned.get(id);
   if (!b) return 'Not yours';
+  if (b.order) return `Supplies are on the way (${Math.ceil(b.order.left)} s)`;
   const c = supplyCost(s.T, b.s);
   if (c <= 0 || b.s >= 99.5) return 'Supplies are already full';
   if (!payFn(c)) return 'Not enough money';
-  b.s = 100; dirty = true; ctx.sound('cash');
+  b.order = { left: ORDER_SECS, amt: 100 - b.s }; dirty = true; ctx.sound('cash');
+  text(`Supplies ordered for the ${s.name}. My guys drop them off in about a minute.`);
   return null;
 }
 export function upgrade(id, bit, payFn = pay) {
@@ -157,7 +197,6 @@ export function upgrade(id, bit, payFn = pay) {
   b.u |= bit; dirty = true; ctx.sound('cash');
   return null;
 }
-const jobOn = () => !!bizJob.active;
 // a sell run: the stock goes in a van at the door, and you drive it to a buyer across town
 export function startSell(id) {
   const s = spotById(id), b = owned.get(id);
@@ -175,7 +214,8 @@ export function startSell(id) {
     },
   };
   b.k -= units; dirty = true;
-  if (!startJob('bizsell')) { b.k += units; return "Couldn't find a van, try again in a moment"; }
+  bizJob.next.undo = () => { b.k += units; dirty = true; };
+  startJob('bizsell', s, () => text(`Couldn't get a van to the ${s.name} right now. The stock's still there, try again in a minute.`));
   return null;
 }
 // a supply run: lift a supply truck somewhere out in town and bring it to the door (fills the supplies for free)
@@ -183,28 +223,51 @@ export function startSupply(id) {
   const s = spotById(id), b = owned.get(id);
   if (!b) return 'Not yours';
   if (jobOn()) return 'Finish the job you are on first';
-  if (b.s >= 90) return 'Supplies are nearly full';
+  if (b.s >= 90 || b.order) return b.order ? 'Supplies are already on the way' : 'Supplies are nearly full';
   if (ctx.me().dead) return 'Not now';
   bizJob.next = {
     kind: 'supply', name: s.name, door: { x: s.x, z: s.z, name: s.name }, secure: !!(b.u & 4),
-    done: (ok) => { bizJob.active = null; if (ok) { const bb = owned.get(id); if (bb) { bb.s = 100; dirty = true; } ctx.announce('SUPPLIES DELIVERED', s.name, '#7cf29a'); } },
+    done: (ok) => { bizJob.active = null; if (ok) { const bb = owned.get(id); if (bb) { bb.s = 100; dirty = true; } ctx.announce('SUPPLIES DELIVERED', s.name, '#7cf29a'); ctx.sound('cash'); } },
   };
-  if (!startJob('bizsupply')) return "Rook couldn't find a truck, try again in a moment";
+  startJob('bizsupply', s, () => text(`Couldn't find a truck near the ${s.name} right now. Try again in a minute.`));
   return null;
 }
-function startJob(id) {
-  bizJob.active = bizJob.next;
-  const ok = forceEvent(id);
-  bizJob.next = null;
-  if (!ok) bizJob.active = null;
-  return ok;
+// The streets round the job (and the drop-off) are loaded first: a job asked for from the phone can be across the map.
+// The job then starts (its mission line, blip and waypoint say what to do); if it can't: why(), and the job is off.
+let starting = false;
+function startJob(id, at, why) {
+  const J = bizJob.next; bizJob.next = null; starting = true;
+  const R = 2800, x = at ? at.x : ctx.me().x, z = at ? at.z : ctx.me().z;
+  let went = false;
+  const go = () => {
+    if (went) return; went = true; starting = false;
+    if (bizJob.active) return;
+    bizJob.active = J;
+    const ok = forceEvent(id);
+    if (!ok) { bizJob.active = null; J.undo?.(); why(); }
+  };
+  Promise.race([W.ensureRoads(x - R, z - R, x + R, z + R), new Promise((r) => setTimeout(r, 8000))]).then(go, go);
+}
+const jobOn = () => !!bizJob.active || starting;
+export const busy = jobOn;
+export { jobInfo };
+export function cancelJob() { if (!bizJob.ev) return 'No job on right now'; bizJob.cancel = true; return null; }
+// a phone business's errand (phonebiz.js job()): J = { name, title, what, pick, car, lines, pay, done(ok) }
+function startCourier(J) {
+  if (jobOn()) return 'Finish the job you are on first';
+  if (ctx.me().dead) return 'Not now';
+  const done = J.done;
+  bizJob.next = { kind: 'courier', ...J, door: null, done: (ok) => { bizJob.active = null; done(ok); } };
+  startJob('bizcourier', null, () => ctx.feed(`${J.name}: no job came through. Try again in a minute.`));
+  return null;
 }
 export function gps(id) { const s = spotById(id); if (s) ctx.waypoint(s.x, s.z); }
+export const gpsTo = (x, z) => ctx.waypoint(x, z);
 // one line about a business you own
 export function status(id) {
   const s = spotById(id), b = owned.get(id);
   if (!s || !b) return null;
-  return { stock: Math.floor(b.k), cap: s.T.cap, value: Math.floor(b.k) * s.T.unit, supplies: Math.round(b.s), hourly: hourly(s.T, b), front: s.T.front, u: b.u, supplyCost: supplyCost(s.T, b.s) };
+  return { stock: Math.floor(b.k), cap: s.T.cap, value: Math.floor(b.k) * s.T.unit, supplies: Math.round(b.s), hourly: hourly(s.T, b), front: s.T.front, u: b.u, supplyCost: supplyCost(s.T, b.s), order: b.order ? Math.ceil(b.order.left) : 0, safe: safeOf(id), safeCap: safeCap(s.T) };
 }
 export const where = (s) => { const [area, street] = W.areaAt(s.x, s.z); return s.addr ? `${s.addr}, ${area}` : street ? `${street}, ${area}` : area; };
 
@@ -239,9 +302,15 @@ function updateDoors(me) {
   if (!s.props && d < NEAR && W.tiles.has(`${Math.floor(s.x / 200)}_${Math.floor(s.z / 200)}`)) s.props = doorProps(s);
 }
 // E at a business door: yours = walk in; for sale = the sale menu. true = handled.
+const doorAt = (me) => (me.veh || me.dead || !spots.length ? null : spots.find((q) => Math.hypot(q.x - me.x, q.z - me.z) < 2.2));
+// the top-left help line at a business door or its laptop (main.js propertyHint; the only key hints Dain allows)
+export function doorHint(me, R) {
+  if (R) { const s = R.store && R.store.biz && spotById(R.store.biz); return s && s.laptop && !me.dead && Math.hypot(s.laptop.x - me.x, s.laptop.z - me.z) < 1.8 ? 'Press <kbd>E</kbd> to use the laptop' : ''; }
+  const s = doorAt(me);
+  return !s ? '' : owned.has(s.id) ? `Press <kbd>E</kbd> to go into the ${s.name}` : 'Press <kbd>E</kbd> to see the listing';
+}
 export function useDoor(me) {
-  if (me.veh || me.dead || !spots.length) return false;
-  const s = spots.find((q) => Math.hypot(q.x - me.x, q.z - me.z) < 2.2);
+  const s = doorAt(me);
   if (!s) return false;
   if (owned.has(s.id)) { ctx.enterRoom(roomStore(s)); return true; }
   const items = () => [
@@ -253,7 +322,7 @@ export function useDoor(me) {
 }
 
 // ---------- inside: a room of its own, built out of sight under the street (interiors.js, like the casino) ----------
-const SIZE = { club: [20, 16] };
+const SIZE = { club: [20, 16], storage: [20, 14] };
 function roomStore(s) {
   return { name: s.name, kind: 'biz', biz: s.id, x: s.x, z: s.z, face: s.h, size: SIZE[s.type] || [16, 12], cooldown: 0, progress: 0, fit: (t) => fitRoom(s, t) };
 }
@@ -280,6 +349,9 @@ function fitRoom(s, t) {
     case 'weed': for (const z of rows) { BOXY(t, 0x5d4037, 8, 0.5, 1.2, -1.5, 0.25, z); for (let i = 0; i < 7; i++) t.box(t.g, 0x2e7d32, 0.7, 0.8, 0.7, -5 + i * 1.15, 0.9, z); glow(t, 0xfff3c4, 8, 0.05, 0.3, -1.5, 3, z); } break; // grow tables under the lamps
     case 'chop': BOXY(t, 0x616161, 0.3, 2.2, 0.3, -2.5, 1.1, -1); BOXY(t, 0x616161, 0.3, 2.2, 0.3, -2.5, 1.1, 2); BOXY(t, 0xc62828, 1.9, 1.2, 4.3, -1, 1.5, 0.5); for (let i = 0; i < (eq ? 5 : 3); i++) BOXY(t, 0x37474f, 1.2, 2.2, 0.5, -W2 + 1 + i * 1.4, 1.1, D2 - 0.4); break; // a car up on the lift, parts racks
     case 'cash': for (const z of rows) { BOXY(t, 0x78909c, 2.4, 1.5, 1.2, -3, 0.75, z); BOXY(t, 0x8d6e63, 1.4, 0.15, 1, 0, 0.6, z, false); for (let i = 0; i < 4; i++) t.box(t.g, 0x4caf50, 0.5, 0.25, 0.3, -0.4 + (i % 2) * 0.6, 0.8 + Math.floor(i / 2) * 0.26, z); } break; // presses, pallets of bills
+    case 'vape': BOXY(t, 0x263238, 6, 1, 0.8, -1, 0.5, 1); for (let i = 0; i < 4; i++) { BOXY(t, 0x37474f, 1.3, 2.2, 0.4, -W2 + 1 + i * 1.5, 1.1, D2 - 0.4); glow(t, [0xff4081, 0x7c4dff, 0x18ffff, 0xb2ff59][i], 1.1, 0.05, 0.3, -W2 + 1 + i * 1.5, 1.6, D2 - 0.6); } for (const z of rows) for (let i = 0; i < 4; i++) BOXY(t, 0x8d6e63, 0.6, 0.6, 0.6, -W2 + 1 + i * 0.7, 0.3, z - 3); break; // the counter, lit shelves of flavours, boxes of carts
+    case 'loan': for (let i = 0; i < 3; i++) { BOXY(t, 0x5d4037, 1.6, 1.1, 0.7, -4 + i * 2.4, 0.55, 0); glow(t, 0xa5d6a7, 1.4, 0.6, 0.02, -4 + i * 2.4, 1.5, 0.36); } BOXY(t, 0x424242, 1.1, 1.6, 1, -W2 + 1, 0.8, D2 - 1.5); BOXY(t, 0x424242, 1.1, 1.6, 1, -W2 + 2.3, 0.8, D2 - 1.5); for (const z of rows) BOXY(t, 0x795548, 2, 0.75, 0.8, 3, 0.38, z - 2); break; // teller windows, two safes, the collectors' desks
+    case 'storage': for (const z of rows) for (let i = 0; i < 4; i++) { BOXY(t, 0x8d6e63, 1.6, 1.4, 1.2, -W2 + 1.5 + i * 2.2, 0.7, z); BOXY(t, 0x6d4c41, 1.4, 0.9, 1, -W2 + 1.5 + i * 2.2, 1.85, z); } BOXY(t, 0xffb300, 1.2, 1.2, 2.4, 3.5, 0.6, -3); break; // crates on crates, a forklift
     case 'club': { // dance floor, bar, DJ booth
       const cols = [0xff4081, 0x40c4ff, 0xffeb3b, 0x69f0ae];
       for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) glow(t, cols[(i + j) % 4], 1.4, 0.04, 1.4, -4.5 + i * 1.5, 0.03, -2 + j * 1.5);
@@ -307,10 +379,11 @@ function manageItems(id) {
   const done = (e) => { if (e) ctx.prompt(e); };
   const out = [
     { label: `Stock ${st.stock} / ${st.cap} · worth ${fmt(st.value)}`, sub: `Supplies ${st.supplies}% · makes about ${fmt(st.hourly)} an hour${st.front ? ` · front income ${fmt(st.front)} an hour` : ''}`, tag: '', ok: () => false },
-    { label: 'Buy supplies', sub: 'Fills them up right away (bank first, then cash)', tag: st.supplies >= 99 ? 'Full' : fmt(st.supplyCost), ok: () => st.supplies < 99, act: () => done(buySupplies(id)) },
-    { label: 'Steal supplies', sub: 'Rook knows where a supply truck is parked. Bring it back here', tag: 'Free', ok: () => st.supplies < 90 && !jobOn(), act: () => { const e = startSupply(id); if (e) done(e); else { ctx.closeShop(); ctx.leaveRoom(); } } },
+    { label: 'Order supplies', sub: st.order ? `On the way: here in ${st.order} s` : `Dropped off here in about a minute (bank first, then cash)`, tag: st.order ? 'Ordered' : st.supplies >= 99 ? 'Full' : fmt(st.supplyCost), ok: () => st.supplies < 99 && !st.order, act: () => done(buySupplies(id)) },
+    { label: 'Steal supplies', sub: 'Rook knows where a supply truck is parked. Bring it back here', tag: 'Free', ok: () => st.supplies < 90 && !st.order && !jobOn(), act: () => { const e = startSupply(id); if (e) done(e); else { ctx.closeShop(); ctx.leaveRoom(); } } },
     { label: `Sell ${s.T.product}`, sub: 'Load the van out front and drive it to a buyer. The money goes to your bank', tag: fmt(st.value), ok: () => st.stock >= 3 && !jobOn(), act: () => { const e = startSell(id); if (e) done(e); else { ctx.closeShop(); ctx.leaveRoom(); } } },
   ];
+  if (st.front) out.push({ label: 'Empty the safe', sub: `Front income waiting (holds up to ${fmt(st.safeCap)}). Goes into your bank`, tag: fmt(st.safe), ok: () => st.safe >= 1, act: () => done(collect(id)) });
   for (const U of UPGRADES) out.push({ label: `${U.name} upgrade`, sub: U.sub, tag: st.u & U.bit ? 'Owned' : fmt(s.T.price * U.cost), ok: () => !(st.u & U.bit), act: () => done(upgrade(id, U.bit)) });
   return out;
 }
@@ -325,15 +398,16 @@ export function phoneMenu(push, note, render = () => {}) {
     return { title: s.name, color: s.T.color, rows: [
       { label: `Stock ${st.stock} / ${st.cap}`, sub: `Worth ${fmt(st.value)}`, wrap: true },
       { label: `Supplies ${st.supplies}%`, sub: `About ${fmt(st.hourly)} an hour`, wrap: true },
-      { label: 'Buy supplies', right: st.supplies >= 99 ? 'Full' : fmt(st.supplyCost), dim: st.supplies >= 99, act: () => said(buySupplies(id), 'Supplies are on the way in') },
-      { label: 'Steal supplies', sub: 'A supply run', dim: st.supplies >= 90 || jobOn(), act: () => said(startSupply(id), 'Truck marked on your map') },
-      { label: `Sell ${s.T.product}`, right: fmt(st.value), dim: st.stock < 3 || jobOn(), act: () => said(startSell(id), 'The van is waiting out front') },
+      { label: 'Order supplies', sub: st.order ? `Here in ${st.order} s` : 'Dropped off in about a minute', right: st.order ? '' : st.supplies >= 99 ? 'Full' : fmt(st.supplyCost), dim: st.supplies >= 99 || !!st.order, act: () => said(buySupplies(id), 'Supplies ordered') },
+      { label: 'Steal supplies', sub: 'A supply run: the truck goes on your GPS', dim: st.supplies >= 90 || jobOn(), act: () => said(startSupply(id), 'Rook is finding a truck: check your GPS') },
+      { label: `Sell ${s.T.product}`, sub: 'A van at the door: it goes on your GPS', right: fmt(st.value), dim: st.stock < 3 || jobOn(), act: () => said(startSell(id), 'The van is on its way to the door: check your GPS') },
+      ...(st.front ? [{ label: 'Empty the safe', right: fmt(st.safe), dim: st.safe < 1, act: () => said(collect(id), 'Into your bank') }] : []),
       { label: 'GPS to it', act: () => { gps(id); said(null, 'Waypoint set'); } },
     ] };
   };
   push(() => {
     const L = ownedList();
-    if (!L.length) return { title: ASSOC, color: '#37474f', rows: [{ label: "You don't own a business yet, boss.", sub: 'Look on Lien Street (Internet), or for a For Sale sign', wrap: true }] };
+    if (!L.length) return { title: ASSOC, color: '#37474f', rows: [{ label: "You don't own a business yet, boss.", sub: 'Open the Business app, or look for a For Sale sign', wrap: true }] };
     return { title: ASSOC, color: '#37474f', rows: L.map((s) => { const st = status(s.id); return { label: s.name, sub: `Stock ${st.stock}/${st.cap} · supplies ${st.supplies}%`, right: fmt(st.value), act: () => push(one(s.id)) }; }) };
   });
 }

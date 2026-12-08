@@ -196,6 +196,11 @@ export default {
     { id: 'dav-wash', type: 'wash', name: "Squeaky Tim's Car Wash", x: -2400.0, z: -4100.7, h: 3.13 }, // the Kimberly Road car wash
     { id: 'dav-laundry', type: 'laundry', name: 'Spin Cycle Laundromat', x: -2624.1, z: 123.6, h: 1.56 }, // the West Side laundromat
     { id: 'dav-pawn', type: 'pawn', name: 'Arnett Gold & Loan', x: 849.6, z: -4349.3, h: 1.57 }, // the jewelry and loan shop
+    // more businesses (2026-12-08): real commercial buildings, made-up names
+    { id: 'dav-vape', type: 'vape', name: "Cloud Chaser Vapor", x: 4007.0, z: -5729.1, h: -3.14 }, // the vape shop on East 53rd Street
+    { id: 'dav-loan', type: 'loan', name: "Quick Buck Cash Advance", x: -2046.7, z: -1673.4, h: -0.82 }, // the payday loan store on Hickory Grove Road
+    { id: 'dav-storage', type: 'storage', name: "Crossroads Freight & Storage", x: -4446.1, z: -8802.9, h: -0.01 }, // the truck-parts warehouse on West 83rd Street by I-80
+    { id: 'dav-chop', type: 'chop', name: "Kimberly Tire & Parts", x: -3983.4, z: -4077.2, h: 3.13 }, // the tire shop on West Kimberly Road
   ],
   // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
   // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.

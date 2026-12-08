@@ -448,6 +448,8 @@ export const BLIP_TYPES = {
   landmark: { name: 'Landmark', color: '#7c6bd0', icon: ICON.monument, tier: 1 },
   dealer: { name: 'Dealer', color: '#5b8c32', icon: ICON.pill, tier: 1 },
   biz: { name: 'Your business', color: '#16a34a', icon: ICON.case, tier: 0 },
+  mveh: { name: 'Job vehicle', color: '#2f80ed', icon: ICON.car, tier: 0 },
+  mdrop: { name: 'Job drop-off', color: '#f5c400', ink: '#141414', icon: ICON.text('!'), tier: 0 },
   bizsale: { name: 'Business for sale', color: '#8a8f96', icon: ICON.case, tier: 1 },
   player: { name: 'Players', color: '#40c4ff', tier: 0 },
 };

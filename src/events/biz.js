@@ -4,66 +4,107 @@
 //   (deal with them, then park up). A wrecked or abandoned van loses the whole load.
 // - bizsupply: a supply truck is parked somewhere across town (sometimes with a couple of guards). Steal it and bring it
 //   to the business door.
+// - bizcourier: a phone business's errand (phonebiz.js): pick something up and drop it off, or deliver a car.
+// Every leg says what to do on the mission line (it stays up until the next one), puts a blip on what you're after
+// (the vehicle while you're not in it, then the drop-off) and sets the GPS waypoint there. The job vehicle is kept
+// (v.keep, v.mission) until the job is over; it only fails if it's wrecked, or if you get out and leave it for good.
 // biz.js hands the job over in bizJob.next: { kind, name, product, door: {x, z, name}, value, secure, done(ok) }.
 import * as W from '../world.js';
 import { V } from '../vehicles.js';
 import { crime } from '../wanted.js';
 import { provoke } from '../npc.js';
-import { K, pick, rnd, chance, dP, lane, person, pose, live, beaten, car, carGone, mission, timer, fail, goal, timeLeft, clearMission, shout } from './kit.js';
+import { K, pick, rnd, chance, dP, lane, person, pose, live, beaten, car, carGone, mission, timer, fail, timeLeft, clearMission, shout, marker, dropMarker } from './kit.js';
 
-export const bizJob = { next: null, active: null };
+export const bizJob = { next: null, active: null, ev: null, cancel: false };
 const vDist = (v, p) => Math.hypot(v.x - p.x, v.z - p.z);
-const wrecked = (v) => carGone(v) || v.exploded || v.hp <= 0;
+const wrecked = (v) => v.exploded || v.hp <= 0;
 // a sidewalk drop point r1..r2 m from (x, z), with a name to show
-function dropNear(x, z, r1, r2) {
-  for (let i = 0; i < 12; i++) {
+export function dropNear(x, z, r1, r2) {
+  for (let i = 0; i < 16; i++) {
     const a = Math.random() * Math.PI * 2, r = rnd(r1, r2), s = W.sidewalkSpot({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, r: 80 });
-    if (s && Math.hypot(s.x - x, s.z - z) > r1 * 0.7 && W.isLand(s.x, s.z)) { const [area, street] = W.areaAt(s.x, s.z); return { x: s.x, z: s.z, name: street ? `${street}, ${area}` : area }; }
+    const d = s && Math.hypot(s.x - x, s.z - z);
+    if (s && d > r1 * 0.7 && d < r2 * 1.4 && W.isLand(s.x, s.z) && !W.offMap(s.x, s.z)) { const [area, street] = W.areaAt(s.x, s.z); return { x: s.x, z: s.z, name: street ? `${street}, ${area}` : area }; }
   }
   return null;
 }
+// ---------- the objective: line, blip, waypoint ----------
+const line = (ev, text) => { ev.line = text; mission(ev, text, 0); }; // (stays up until the next one)
+// what you're after now: a vehicle (followed live) or a place (with a checkpoint)
+function aim(ev, target, name, isVeh) {
+  for (const m of [...ev.marks]) dropMarker(ev, m);
+  ev.aim = { t: target, name, veh: isVeh };
+  if (!isVeh) ev.mark = marker(ev, target.x, target.z, 0xffd23f, 3, 3);
+  setWp(ev, target.x, target.z);
+}
+function setWp(ev, x, z) { ev.wp = { x, z }; K.ctx.waypoint?.(x, z); }
+function clearWp(ev) { if (ev.wp) K.ctx.clearWaypoint?.(ev.wp.x, ev.wp.z); ev.wp = null; }
+const blip = (ev) => (ev.aim && !ev.done ? [{ x: ev.aim.t.x, z: ev.aim.t.z, type: ev.aim.veh ? 'mveh' : 'mdrop', name: ev.aim.name }] : []);
+// what's going on, for the Business app
+export const jobInfo = () => { const ev = bizJob.ev; return ev && !ev.done ? { title: ev.label, line: (ev.line || '').replace(/[*#@]/g, ''), x: ev.aim?.t.x, z: ev.aim?.t.z } : null; };
+// a job vehicle: kept until the job's over (no parked-car tidy-up, no abandoned-car sweep)
+function jobCar(ev, ti, x, z, h, color) { const v = car(ev, ti, x, z, h, color); v.mission = true; return v; }
+
 function finish(ev, ok, text) {
   const J = ev.J;
+  clearWp(ev); ev.aim = null;
+  for (const v of ev.cars) v.mission = false;
   if (ok) { ev.done = true; ev.ok = true; clearMission(ev); }
   else fail(ev, text);
+  if (bizJob.ev === ev) bizJob.ev = null;
   if (!ev.paid) { ev.paid = true; J.done(ok); }
 }
-// the van / truck must stay in one piece, and you can't wander off from it for long
-function guard(ev, v, dt, what) {
-  if (wrecked(v)) { finish(ev, false, `The ${what} was wrecked. ${ev.J.kind === 'sell' ? 'The whole load is gone.' : 'No supplies this time.'}`); return false; }
-  ev.offT = K.P.veh !== v && vDist(v, K.P) > 60 ? (ev.offT || 0) + dt : 0;
-  if (ev.offT > 45 || (ev.got && vDist(v, K.P) > 400)) { finish(ev, false, `You left the ${what} behind.`); return false; }
-  if (K.P.dead) { finish(ev, false, ''); return false; }
+// the vehicle must stay in one piece; once you've had it, you can get out, but not leave it behind
+// (back in: the objective comes back). Called each frame; false = the job's over.
+function guard(ev, v, dt, what, goal) {
+  if (bizJob.cancel) { bizJob.cancel = false; finish(ev, false, 'Job called off.'); return false; }
+  if (K.P.dead) { finish(ev, false, 'You died. The job is off.'); return false; }
+  if (carGone(v) || wrecked(v)) { finish(ev, false, `The ${what} was wrecked. ${ev.J.kind === 'sell' ? 'The whole load is gone.' : 'Job failed.'}`); return false; }
+  if (!ev.got) return true;
+  if (K.P.veh === v) {
+    if (ev.out) { ev.out = false; ev.offT = 0; goal(); }
+    return true;
+  }
+  if (!ev.out) { ev.out = true; line(ev, `Get back in the *${what}*`); aim(ev, v, `The ${what}`, true); }
+  ev.offT = vDist(v, K.P) > 50 ? (ev.offT || 0) + dt : 0;
+  if (ev.offT > 60 || vDist(v, K.P) > 500) { finish(ev, false, `You left the ${what} behind.`); return false; }
   return true;
 }
 const parked = (v, p, r = 12) => K.P.veh === v && vDist(v, p) < r && Math.abs(v.speed || 0) < 3;
+const fill = (s, J, p, d) => s.replace('{pick}', p?.name || '').replace('{drop}', d?.name || '').replace('{name}', J.name);
 
 // (cleanup calls end(): a job that ended any other way still reports back, so the next one can start)
-function end(ev) { if (ev.J && !ev.paid) { ev.paid = true; ev.J.done(false); } }
+function end(ev) {
+  clearWp(ev);
+  for (const v of ev.cars) v.mission = false;
+  if (bizJob.ev === ev) bizJob.ev = null;
+  if (ev.J && !ev.paid) { ev.paid = true; ev.J.done(false); }
+}
+const base = (ev, J, label) => { ev.J = J; ev.seen = true; ev.seenT = 0; ev.label = label; ev.keepAlive = true; ev.blip = () => blip(ev); bizJob.ev = ev; bizJob.cancel = false; };
 
 export default [
   {
     id: 'bizsell', theme: 'biz', name: 'Sell run', weight: 0, variants: [{}], life: 1e9, end,
     start(ev) {
       const J = bizJob.active; if (!J || J.kind !== 'sell') return false;
-      const l = lane(4, 90, J.door) || lane(4, 180, J.door), drop = dropNear(J.door.x, J.door.z, 1200, 2600);
+      const l = lane(4, 90, J.door) || lane(4, 180, J.door), drop = dropNear(J.door.x, J.door.z, 1200, 2600) || dropNear(J.door.x, J.door.z, 600, 1600);
       if (!l || !drop) return false;
-      ev.J = J; ev.drop = drop; ev.seen = true; ev.seenT = 0; ev.x = l.kx; ev.z = l.kz; ev.label = 'Sell run';
-      ev.van = car(ev, V.VAN, l.kx, l.kz, l.h, 0x1c1d20);
+      base(ev, J, 'Sell run'); ev.drop = drop; ev.x = l.kx; ev.z = l.kz;
+      ev.van = jobCar(ev, V.VAN, l.kx, l.kz, l.h, 0x1c1d20);
       // what goes wrong (security makes both less likely)
       const r = Math.random(), k = J.secure ? 0.5 : 1;
       ev.risk = r < 0.22 * k ? 'cops' : r < 0.22 * k + 0.25 * k ? 'rivals' : '';
-      goal(ev, { x: l.kx, z: l.kz, name: 'the van' }, `Get in the *van* outside the *${J.name}*`);
+      line(ev, `Get in the *van* outside the *${J.name}*`); aim(ev, ev.van, 'The sell van', true);
+      ev.leg = () => { line(ev, `Deliver the *${J.product}* to the buyer on *${drop.name}*`); aim(ev, drop, `Buyer: ${drop.name}`, false); };
       return true;
     },
     update(ev, dt) {
       const v = ev.van;
-      if (!guard(ev, v, dt, 'van')) return;
+      if (!guard(ev, v, dt, 'van', ev.leg)) return;
       if (!ev.got) {
         if (K.P.veh !== v) return;
-        ev.got = true;
-        goal(ev, ev.drop, `Deliver the *${ev.J.product}* to the buyer on *${ev.drop.name}*`, 420);
-        if (ev.risk === 'cops') { crime('tipoff', v.x, v.y || 0, v.z); setTimeout(() => mission(ev, 'Someone tipped off the cops. Lose them or just get there.', 6), 2500); }
+        ev.got = true; ev.legT = ev.t; ev.limit = 420;
+        ev.leg();
+        if (ev.risk === 'cops') { crime('tipoff', v.x, v.y || 0, v.z); setTimeout(() => { if (!ev.done) mission(ev, 'Someone tipped off the cops. Lose them or just get there.', 6); setTimeout(() => { if (!ev.done && !ev.out) mission(ev, ev.line, 0); }, 6500); }, 2500); }
         return;
       }
       timer(ev, timeLeft(ev));
@@ -74,7 +115,7 @@ export default [
         ev.rivals = [];
         for (let i = 0; i < 3; i++) { const a = i * 2.1, w = person(ev, 'crook', ev.drop.x + Math.cos(a) * 6, ev.drop.z + Math.sin(a) * 6, a, null, chance(0.5) ? 1 : 0); w.temper = 'gunman'; pose(w, { smoke: chance(0.5) }); ev.rivals.push(w); }
       }
-      if (ev.rivals && !ev.fight && d < 40) { ev.fight = true; for (const w of ev.rivals) { shout(w, ["That's our corner!", 'Nobody sells here but us!', 'Get him!']); provoke(w); } mission(ev, '#Rivals# were waiting at the drop. Take them out, then park up.', 8); }
+      if (ev.rivals && !ev.fight && d < 40) { ev.fight = true; for (const w of ev.rivals) { shout(w, ["That's our corner!", 'Nobody sells here but us!', 'Get him!']); provoke(w); } line(ev, '#Rivals# were waiting at the drop. Take them out, then park at the *buyer*.'); }
       if (ev.fight && ev.rivals.some((w) => !beaten(w))) return;
       if (parked(v, ev.drop)) finish(ev, true);
     },
@@ -83,31 +124,79 @@ export default [
     id: 'bizsupply', theme: 'biz', name: 'Supply run', weight: 0, variants: [{}], life: 1e9, end,
     start(ev) {
       const J = bizJob.active; if (!J || J.kind !== 'supply') return false;
-      const l = lane(700, 1500, J.door) || lane(400, 1800, J.door);
+      // somewhere 700-1500 m from the door, the nearest of a few picks to you (a run asked for from across town)
+      let l = null;
+      for (let i = 0; i < 6; i++) { const c = lane(700, 1500, J.door); if (c && (!l || dP(c.kx, c.kz) < dP(l.kx, l.kz))) l = c; }
+      l = l || lane(400, 1800, J.door) || lane(250, 900, J.door);
       if (!l) return false;
-      ev.J = J; ev.seen = true; ev.seenT = 0; ev.x = l.kx; ev.z = l.kz; ev.label = 'Supply run';
-      ev.truck = car(ev, pick([V.TRUCK, V.VAN, V.PICKUP]), l.kx, l.kz, l.h, 0xf2f2f0);
+      base(ev, J, 'Supply run'); ev.x = l.kx; ev.z = l.kz;
+      ev.truck = jobCar(ev, pick([V.TRUCK, V.VAN, V.PICKUP]), l.kx, l.kz, l.h, 0xf2f2f0);
       if (chance(J.secure ? 0.25 : 0.5)) { // a couple of guards having a smoke by it
         ev.guards = [];
         for (const side of [1, -1]) { const w = person(ev, 'crook', l.kx - Math.cos(l.h) * 3 * side, l.kz + Math.sin(l.h) * 3 * side, l.h + Math.PI / 2, null); w.temper = 'gunman'; pose(w, { smoke: true }); ev.guards.push(w); }
       }
-      goal(ev, { x: l.kx, z: l.kz, name: 'the supply truck' }, `Steal the *supply truck* for the *${J.name}*`);
+      const [area, street] = W.areaAt(l.kx, l.kz);
+      line(ev, `Steal the *supply truck* parked on *${street ? `${street}, ${area}` : area}*`); aim(ev, ev.truck, 'The supply truck', true);
+      ev.leg = () => { line(ev, `Deliver the supplies to the *${J.name}*`); aim(ev, J.door, J.name, false); };
       return true;
     },
     update(ev, dt) {
       const v = ev.truck;
-      if (!guard(ev, v, dt, 'truck')) return;
+      if (!guard(ev, v, dt, 'truck', ev.leg)) return;
       if (ev.guards && !ev.fight && dP(v.x, v.z) < 14) { ev.fight = true; for (const w of ev.guards) if (live(w)) { shout(w, ['Hey! Get away from the truck!', 'Wrong truck, buddy!']); provoke(w); } }
       if (!ev.got) {
         if (K.P.veh !== v) return;
-        ev.got = true;
+        ev.got = true; ev.legT = ev.t; ev.limit = 480;
         crime('steal', v.x, v.y || 0, v.z); // (a witness or a cop might see it)
-        goal(ev, ev.J.door, `Bring the supplies to the *${ev.J.name}*`, 480);
+        ev.leg();
         return;
       }
       timer(ev, timeLeft(ev));
       if (timeLeft(ev) <= 0) { finish(ev, false, 'Too slow. The supplies went bad.'); return; }
       if (parked(v, ev.J.door, 16)) finish(ev, true);
+    },
+  },
+  {
+    // J: { kind: 'courier', name, title, what, pick (pick something up first), car (deliver a car), lines: [pick line, drop line], pay, done(ok) }
+    id: 'bizcourier', theme: 'biz', name: 'Errand', weight: 0, variants: [{}], life: 1e9, end,
+    start(ev) {
+      const J = bizJob.active; if (!J || J.kind !== 'courier') return false;
+      const P = { x: K.P.x, z: K.P.z };
+      let from = null;
+      if (J.car) { const l = lane(60, 250, P) || lane(40, 400, P); if (!l) return false; from = { x: l.kx, z: l.kz, h: l.h }; }
+      else if (J.pick) { from = dropNear(P.x, P.z, 250, 800); if (!from) return false; }
+      const drop = dropNear(from ? from.x : P.x, from ? from.z : P.z, 700, 1600);
+      if (!drop) return false;
+      base(ev, J, J.title); ev.drop = drop; ev.from = from; ev.x = (from || P).x; ev.z = (from || P).z;
+      ev.leg = () => { line(ev, fill(J.lines[1], J, from, drop)); aim(ev, drop, drop.name, false); };
+      if (J.car) {
+        ev.v = jobCar(ev, pick([V.SEDAN, V.MUSCLE, V.CLASSIC, V.SUV, V.PICKUP, V.COUPE]), from.x, from.z, from.h);
+        line(ev, fill(J.lines[0], J, from, drop)); aim(ev, ev.v, 'The car to deliver', true);
+      } else if (J.pick) { line(ev, fill(J.lines[0], J, from, drop)); aim(ev, from, `Pick up: ${from.name}`, false); }
+      else { ev.got = true; ev.legT = 0; ev.limit = 420; ev.leg(); }
+      return true;
+    },
+    update(ev, dt) {
+      const J = ev.J;
+      if (ev.v) {
+        if (!guard(ev, ev.v, dt, 'car', ev.leg)) return;
+        if (!ev.got) { if (K.P.veh === ev.v) { ev.got = true; ev.legT = ev.t; ev.limit = 420; ev.leg(); } return; }
+      } else {
+        if (bizJob.cancel) { bizJob.cancel = false; finish(ev, false, 'Job called off.'); return; }
+        if (K.P.dead) { finish(ev, false, 'You died. The job is off.'); return; }
+        if (!ev.got) {
+          if (dP(ev.from.x, ev.from.z) < 6 && (!K.P.veh || Math.abs(K.P.veh.speed || 0) < 3)) {
+            ev.got = true; ev.legT = ev.t; ev.limit = 420;
+            K.ctx.feed?.(`Picked up the ${J.what}`);
+            ev.leg();
+          }
+          return;
+        }
+      }
+      timer(ev, timeLeft(ev));
+      if (timeLeft(ev) <= 0) { finish(ev, false, 'Too slow. The buyer gave up.'); return; }
+      const near = ev.v ? parked(ev.v, ev.drop, 12) : dP(ev.drop.x, ev.drop.z) < 7 && (!K.P.veh || Math.abs(K.P.veh.speed || 0) < 3);
+      if (near) finish(ev, true);
     },
   },
 ];

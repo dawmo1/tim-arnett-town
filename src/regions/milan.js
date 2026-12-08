@@ -52,4 +52,8 @@ export default {
   notes: 'Research and sources: docs/regions/milan.md. OSM already renders the three water towers here (named from townAt) and names'
     + ' most businesses. Left for later: Sears Dam / Steel Dam / Hennepin locks as models (countryside owns locks and dams),'
     + ' the disused Sears hydro plant and Cotton Mill Building at the Rock River (OSM buildings), Backyard Bowl interior.',
+  // businesses for sale (biz.js; read map-wide through src/spots.js): { id, type, name, x, z (the sidewalk at the door), h (facing in) }
+  biz: [
+    { id: 'mil-storage', type: 'storage', name: "Rock River Lock & Store", x: 412.9, z: 7796.7, h: 0.00 }, // the self-storage block on West 1st Avenue
+  ],
 };

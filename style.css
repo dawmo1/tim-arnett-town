@@ -844,6 +844,50 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .lsBar span { position: relative; padding: 0 8px; font-size: 12px; line-height: 20px; font-weight: 700; color: #1b1b1b; }
 .lsFoot { padding: 14px; text-align: center; font-size: 12px; color: #888; }
 @media (max-width: 560px) { .lsCard { grid-template-columns: 1fr; } .lsSide strong { text-align: left; } }
+/* ---------- phone web: Rook & Co., the Business app (src/web/sites/rookco.js) ---------- */
+.rk { --gold: #d4a017; min-height: 100%; background: #0e0f12; color: #eee; font: 500 17px/1.3 'Barlow Condensed', 'Arial Narrow', sans-serif; display: flex; flex-direction: column; }
+.rk button { font: inherit; cursor: pointer; }
+.rkHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 20px; padding: 16px max(16px, 4vw); background: linear-gradient(115deg, #1b1c20 0%, #26231a 60%, #3a2f10 100%); border-bottom: 3px solid var(--gold); }
+.rkLogo { display: block; font: 400 clamp(32px, 5vw, 50px)/1 var(--display); letter-spacing: 2px; color: var(--gold); text-shadow: 0 2px 0 #000; }
+.rkTag { font-size: 15px; font-style: italic; color: #b9b2a0; }
+.rkStats { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.rkStats > span { display: grid; text-align: right; font: 400 26px/1 var(--display); color: #a6f2a0; }
+.rkStats small { font: 600 12px/1.2 'Barlow Condensed', sans-serif; letter-spacing: 1.5px; text-transform: uppercase; color: #9a9a9a; }
+.rkJob { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin: 12px max(16px, 4vw) 0; padding: 12px 14px; background: #2a2208; border: 1px solid var(--gold); border-left: 6px solid var(--gold); border-radius: 4px; }
+.rkJob small { color: var(--gold); letter-spacing: 2px; font-weight: 700; font-size: 12px; }
+.rkJob h3 { margin: 2px 0; font: 400 26px/1.05 var(--display); letter-spacing: .5px; }
+.rkJob p { margin: 0; color: #e6dcc0; }
+.rkTabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 12px max(16px, 4vw) 0; border-bottom: 1px solid #2a2b30; }
+.rkTabs button { border: 0; background: none; color: #9a9ca3; padding: 9px 14px; font-size: 18px; letter-spacing: .5px; text-transform: uppercase; border-bottom: 3px solid transparent; }
+.rkTabs button.on { color: #fff; border-bottom-color: var(--gold); }
+.rkList { display: grid; gap: 12px; padding: 14px max(16px, 4vw) 24px; max-width: 1100px; width: 100%; box-sizing: border-box; flex: 1; }
+.rkNote { margin: 2px 0; color: #a9abb2; }
+.rkH { margin: 12px 0 0; font-size: 15px; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); }
+.rkCard { display: grid; gap: 10px; background: #18191d; border: 1px solid #26272c; border-left: 6px solid var(--c, var(--gold)); border-radius: 4px; padding: 12px 14px; }
+.rkInfo small { color: #8d9098; font-size: 12px; letter-spacing: 1.5px; font-weight: 700; }
+.rkInfo h3 { margin: 2px 0; font: 400 28px/1.05 var(--display); letter-spacing: .5px; color: #fff; }
+.rkInfo p { margin: 2px 0; color: #c6c8ce; }
+.rkInfo .rkMeta { font-size: 15px; color: #8d9098; }
+.rkBar { position: relative; height: 22px; background: #26272c; border-radius: 3px; overflow: hidden; margin: 6px 0; }
+.rkBar i { position: absolute; inset: 0 auto 0 0; opacity: .8; }
+.rkBar span { position: relative; padding: 0 8px; font-size: 15px; line-height: 22px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px #000; }
+.rkActs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.rkBtn { display: grid; gap: 2px; align-content: start; text-align: left; border: 1px solid #3a3b42; border-radius: 3px; background: #24252b; color: #fff; padding: 8px 10px; font-size: 17px; line-height: 1.1; }
+.rkBtn em { font-style: normal; font-size: 14px; color: #a9abb2; }
+.rkBtn:hover:not(:disabled) { background: #30313a; border-color: var(--gold); }
+.rkBtn.gold { background: var(--gold); border-color: var(--gold); color: #141414; }
+.rkBtn.gold em { color: #3a2f10; }
+.rkBtn.gold:hover:not(:disabled) { background: #f0bb22; }
+.rkBtn.job { border-color: #2f80ed; }
+.rkBtn.red { border-color: #7a2a2a; }
+.rkBtn.red:hover:not(:disabled) { background: #5a1c1c; border-color: #e5484d; }
+.rkBtn.off, .rkBtn:disabled { opacity: .45; cursor: default; }
+.rkRow { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #18191d; border: 1px solid #26272c; border-radius: 4px; padding: 8px 12px; }
+.rkRow span { display: grid; }
+.rkRow em { font-style: normal; color: #8d9098; font-size: 15px; }
+.rkRow .rkBtn { min-width: 70px; }
+.rkFoot { padding: 14px; text-align: center; font-size: 14px; color: #666; }
+@media (max-width: 560px) { .rkStats > span { text-align: left; } }
 /* ---------- phone web: vehicle sites (src/web/cars.js, src/web/sites: dealerships, Arnett Auto, Mostly Mutual, Arnett Arms) ---------- */
 .cw { --c: #d6a82f; --bg: #101114; --card: #1b1d22; --ink: #f2f2f2; --mut: #9aa0a8; min-height: 100%; background: var(--bg); color: var(--ink); font: 500 17px/1.3 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif; font-size-adjust: none; letter-spacing: .2px; }
 .cw button { font: inherit; cursor: pointer; }
