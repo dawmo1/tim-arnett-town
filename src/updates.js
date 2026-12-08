@@ -2,6 +2,11 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Store hold-ups', items: [
+    'Rob a store, a bar or the casino cage by pressing E at the counter with a gun out. No aiming needed, so it works on a trackpad. Aiming at the clerk still works too.',
+    'You can now shoot the clerk, the bartender and the people in shops and the casino. They flinch, plead and can be killed, and the cops treat it like any other killing.',
+    'With the clerk dead, nobody serves you at that counter until you come back later.',
+  ] },
   { date: '2026-12-08', title: 'Steal their supplies', items: [
     'When a player starts driving a supply truck or a sell van, everyone gets a notice in chat and an orange truck marker on the map.',
     'Take it off them and drive it to the fence on your GPS for cash. They lose the load.',
