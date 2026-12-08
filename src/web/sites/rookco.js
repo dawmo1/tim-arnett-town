@@ -11,10 +11,11 @@ import * as biz from '../../biz.js';
 import { dealerSpots } from '../../dealers.js';
 import { atms } from '../../atm.js';
 import { inv, DRUGS } from '../../drugs.js';
+import { fmtDist } from '../../util.js';
 
 const PB = biz.PB;
 let tab = 'mine', sure = null, sureAt = 0; // (closing a hustle down asks twice)
-const fmtD = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+const fmtD = fmtDist; // feet / miles
 const mins = (s) => (s >= 60 ? `${Math.ceil(s / 60)} min` : `${Math.ceil(s)} s`);
 
 function btn(label, sub, on, off = false, cls = '') {
@@ -43,7 +44,7 @@ registerSite({
 
     const page = h('div.rk');
     page.append(h('header.rkHead',
-      h('div', h('b.rkLogo', 'ROOK & CO.'), h('span.rkTag', 'Business management for people who don\'t ask questions')),
+      h('div', h('b.rkLogo', 'ROOK & CO.'), h('span.rkTag', 'Business management')),
       h('div.rkStats',
         h('span', h('small', 'Businesses'), `${biz.ownedCount()} / ${biz.MAX_OWN}`),
         h('span', h('small', 'Waiting to collect'), money(waiting)),
@@ -60,7 +61,7 @@ registerSite({
         h('div.rkActs',
           J.x !== undefined ? btn('GPS', 'Waypoint to the objective', () => gps(J.x, J.z, J.title)) : null,
           btn('Call it off', 'The job fails', () => said(biz.cancelJob(), 'Job called off'), false, 'red'))));
-    } else if (biz.busy()) page.append(h('section.rkJob', h('div', h('small', 'SETTING UP'), h('h3', 'Rook is on the phone...'), h('p', 'The job goes on your GPS in a moment'))));
+    } else if (biz.busy()) page.append(h('section.rkJob', h('div', h('small', 'SETTING UP'), h('h3', 'Arranging the job'), h('p', 'It goes on your GPS shortly'))));
 
     const tabs = h('nav.rkTabs');
     for (const [id, label] of [['mine', 'My businesses'], ['hustles', 'Phone hustles'], ['sale', 'Buildings for sale'], ['street', 'The street']]) {
@@ -75,7 +76,7 @@ registerSite({
       for (const s of mine) {
         const st = biz.status(s.id), busy = biz.busy();
         const c = h('article.rkCard', { style: { '--c': s.T.color } });
-        c.append(h('div.rkInfo', h('small', `${s.T.name.toUpperCase()} · ${fmtD(dist(s))} AWAY`), h('h3', s.name), h('p', biz.where(s)),
+        c.append(h('div.rkInfo', h('small', `${s.T.name.toUpperCase()} · ${fmtD(dist(s))} away`), h('h3', s.name), h('p', biz.where(s)),
           bar(`Stock ${st.stock} / ${st.cap} · worth ${money(st.value)}`, st.stock / st.cap, '#7cf29a'),
           bar(st.order ? `Supplies ${st.supplies}% · more arriving in ${st.order} s` : `Supplies ${st.supplies}%`, st.supplies / 100, '#ffd23f'),
           st.front ? bar(`Safe ${money(st.safe)} of ${money(st.safeCap)}`, st.safe / st.safeCap, '#40c4ff') : null,
@@ -83,7 +84,7 @@ registerSite({
         const acts = h('div.rkActs',
           st.front ? btn('Empty the safe', money(st.safe), () => said(biz.collect(s.id), 'Into your bank'), st.safe < 1, 'gold') : null,
           btn('Order supplies', st.order ? `Arriving in ${st.order} s` : st.supplies >= 99 ? 'Full' : `${money(st.supplyCost)} · here in about a minute`, () => said(biz.buySupplies(s.id, pay), 'Supplies ordered'), st.supplies >= 99 || !!st.order),
-          btn('Supply run', 'Steal a truck (free): it goes on your GPS', () => job(biz.startSupply(s.id), 'Rook is finding a truck: follow your GPS'), st.supplies >= 90 || !!st.order || busy),
+          btn('Supply run', 'Steal a truck (free): it goes on your GPS', () => job(biz.startSupply(s.id), 'Finding a truck: follow your GPS'), st.supplies >= 90 || !!st.order || busy),
           btn(`Sell ${s.T.product}`, st.stock < 3 ? 'Not enough stock yet' : `${money(st.value)} · a van at the door, on your GPS`, () => job(biz.startSell(s.id), 'The van is at the door: follow your GPS'), st.stock < 3 || busy),
           btn('GPS', 'Waypoint to the door', () => gps(s.x, s.z, s.name)));
         for (const U of biz.UPGRADES) acts.append(btn(U.name, st.u & U.bit ? 'Owned' : `${money(s.T.price * U.cost)} · ${U.sub}`, () => said(biz.upgrade(s.id, U.bit, pay), `${U.name} upgraded`), !!(st.u & U.bit)));
@@ -91,7 +92,7 @@ registerSite({
       }
       for (const id of phone) list.append(phoneCard(id));
     } else if (tab === 'hustles') {
-      list.append(h('p.rkNote', 'No building, no staff, no questions: these run off your phone. Keep them fuelled, try your luck with the moves, collect the money. They keep earning (slower) while you\'re away, for up to 8 hours.'));
+      list.append(h('p.rkNote', 'Phone businesses: no building needed. Keep them stocked, use the actions and collect the earnings. They keep earning at a slower rate while you\'re away, for up to 8 hours.'));
       for (const id of PB.ids) {
         if (PB.isOwned(id)) { list.append(phoneCard(id)); continue; }
         const T = PB.PTYPES[id];
@@ -105,7 +106,7 @@ registerSite({
       const L = biz.spots.filter((s) => !biz.isOwned(s.id)).sort((a, b) => dist(a) - dist(b));
       for (const s of L) {
         list.append(h('article.rkCard', { style: { '--c': s.T.color } },
-          h('div.rkInfo', h('small', `${s.T.name.toUpperCase()} · ${fmtD(dist(s))} AWAY`), h('h3', s.name), h('p', biz.where(s)),
+          h('div.rkInfo', h('small', `${s.T.name.toUpperCase()} · ${fmtD(dist(s))} away`), h('h3', s.name), h('p', biz.where(s)),
             h('p.rkMeta', `Makes about ${money(biz.hourly(s.T))} an hour of ${s.T.product}${s.T.front ? ` · front income ${money(s.T.front)} an hour` : ''}. Buy it here, or at the For Sale sign by its door`)),
           h('div.rkActs',
             btn('Buy it', money(s.T.price), () => said(biz.buy(s.id, pay), `The ${s.name} is yours`), false, 'gold'),
@@ -122,7 +123,6 @@ registerSite({
       if (!al.length) list.append(h('p.rkNote', 'No ATMs found near you yet. They stand outside the banks.'));
       for (const a of al) list.append(h('article.rkRow', h('span', h('b', 'ATM'), h('em', fmtD(dist(a)))), btn('GPS', '', () => gps(a.x, a.z, 'the ATM'))));
     }
-    page.append(h('footer.rkFoot', 'Rook & Co. is a consultancy. We consult. Whatever you heard, we didn\'t say it.'));
     el.append(page);
 
     // a phone business's card

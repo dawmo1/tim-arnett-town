@@ -20,11 +20,11 @@ import { applyMods } from './carmods.js';
 import { freeCarMesh } from './carmodel.js';
 
 export const TIERS = {
-  cheap: { label: 'Apartment', blurb: 'A roof, a bed, a TV. Neighbours included.' },
-  mid: { label: 'Condo / loft', blurb: 'Exposed brick, big windows, a kitchen island you will never cook at.' },
-  house: { label: 'House', blurb: 'A real house on a real street, with a yard and a garage.' },
-  high: { label: 'High-end', blurb: 'River views, glass walls, a bed on a platform. You have made it.' },
-  garage: { label: 'Garage', blurb: 'Somewhere to keep the cars. Lots of cars.' },
+  cheap: { label: 'Apartment', blurb: 'A small apartment with a bed and a TV.' },
+  mid: { label: 'Condo / loft', blurb: 'A condo or loft with big windows and a kitchen.' },
+  house: { label: 'House', blurb: 'A house with a yard and a garage.' },
+  high: { label: 'High-end', blurb: 'A high-end home with river or city views.' },
+  garage: { label: 'Garage', blurb: 'A garage for storing vehicles.' },
 };
 export const SELL_SHARE = 0.5; // selling back pays half, like GTA
 const DEPTH = 400; // the rooms are built this far under the door, out of sight (the casino's trick)
@@ -453,4 +453,4 @@ export function insideNear(x, z) {
   for (const s of R.spots) { const d = Math.hypot(s.x - x, s.z - z); if (d < s.r && d < bd) { bd = d; best = s; } }
   return best;
 }
-export function toggleTv(s) { const on = s.screen.material.color.getHex() !== 0x0a0a0c; s.screen.material = on ? glow(0x0a0a0c) : texMat('tvon', 128, 72, (c, w, h) => { const gr = c.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#2a6fd6'); gr.addColorStop(1, '#d63a8a'); c.fillStyle = gr; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '900 16px Arial'; c.textAlign = 'center'; c.fillText('WEAZEL-ISH NEWS', w / 2, h / 2 + 5); }, true); return !on; }
+export function toggleTv(s) { const on = s.screen.material.color.getHex() !== 0x0a0a0c; s.screen.material = on ? glow(0x0a0a0c) : texMat('tvon', 128, 72, (c, w, h) => { const gr = c.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#2a6fd6'); gr.addColorStop(1, '#d63a8a'); c.fillStyle = gr; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '900 16px Arial'; c.textAlign = 'center'; c.fillText('QC NEWS', w / 2, h / 2 + 5); }, true); return !on; }

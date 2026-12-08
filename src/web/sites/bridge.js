@@ -1,18 +1,17 @@
-// Is The Bridge Open?: one question, the river's bridges, one answer (MAYBE). The Government Bridge at the Arsenal
-// really does swing open for barges; the statuses here change every 10 minutes, the same for everyone.
+// Is The Bridge Open?: the river bridges' status. The Government Bridge at the Arsenal really does swing open for
+// barges (the big answer and the webcam follow it); the statuses change every 10 minutes, the same for everyone.
 import { registerSite } from '../registry.js';
 import { h, seeded } from '../dom.js';
 import { clockText } from '../../daynight.js';
 
 const BRIDGES = [
-  ['Government Bridge', 'Arsenal Island · swing span', ['Swung open for a barge. Again.', 'Closed. A guy is fishing off it.', 'Open (to cars). Closed (to barges). Ask again later.', 'Turning. Slowly. Majestically.']],
-  ['Centennial Bridge', 'Davenport to Rock Island · US 67', ['Open. Lights doing a rainbow thing.', 'Open, one lane, forever.', 'Open. Toll booths remember 1940.', 'Construction. It is always construction.']],
-  ['I-74 Bridge', 'Bettendorf to Moline · the new arches', ['Open. Very arch-y.', 'Wind advisory. Hold onto your hat (and car).', 'Open. Someone stopped to take a photo of the arches.', 'Slow. Everyone is looking at the arches.']],
-  ['I-280 Bridge', 'West Davenport to Rock Island', ['Open. Nobody is on it. Suspicious.', 'Open. Hit by a barge in 1998. Still mad about it.', 'Open. Speed trap at the Iowa end.']],
-  ['I-80 Bridge', 'LeClaire to Rapids City', ['Open. Semi trucks only, it feels like.', 'Open. Welcome to Iowa / Illinois (circle one).', 'Lane closed for "inspection" (a nap).']],
-  ['Crescent Rail Bridge', 'Rail only · swing span', ['A train is on it. A long one.', 'Swung open. Barges first.', 'Closed to people. It is a train bridge, Gary.']],
+  ['Government Bridge', 'Arsenal Island · swing span', null], // (follows the webcam: t % 2)
+  ['Centennial Bridge', 'Davenport to Rock Island · US 67', ['Open to traffic.', 'Open, one lane closed.', 'Open to traffic.', 'Slow: construction.']],
+  ['I-74 Bridge', 'Bettendorf to Moline', ['Open to traffic.', 'Open. Wind advisory.', 'Open to traffic.', 'Slow traffic.']],
+  ['I-280 Bridge', 'West Davenport to Rock Island', ['Open to traffic.', 'Open to traffic.', 'Open. Speed enforcement at the Iowa end.']],
+  ['I-80 Bridge', 'LeClaire to Rapids City', ['Open to traffic.', 'Open. Heavy truck traffic.', 'Open, one lane closed for inspection.']],
+  ['Crescent Rail Bridge', 'Rail only · swing span', ['Train crossing.', 'Swing span open for a barge.', 'Clear.']],
 ];
-const VERDICT = ['MAYBE.', 'PROBABLY.', 'DEPENDS.', 'ASK A BARGE.', 'YES*', 'NO?'];
 
 function cam(t) {
   const hr = +String(clockText()).split(':')[0] || 12, night = hr < 6 || hr >= 20, dusk = hr === 6 || hr === 19;
@@ -40,15 +39,14 @@ registerSite({
     const t = Math.floor(Date.now() / 600000), r = seeded('br' + t);
     el.classList.add('br');
     el.append(
-      h('header.br-head', h('p', 'The only question that matters in the Quad Cities'), h('h1', 'Is The Bridge Open?'),
-        h('div.br-answer', VERDICT[t % VERDICT.length]), h('p.br-upd', `Updated ${1 + Math.floor(r() * 9)} minutes ago by a guy on the bridge.`)),
+      h('header.br-head', h('p', 'Mississippi River bridges, Quad Cities'), h('h1', 'Is The Bridge Open?'),
+        h('div.br-answer', t % 2 ? 'NO' : 'YES'), h('p.br-upd', `Government Bridge · updated ${1 + Math.floor(r() * 9)} minutes ago`)),
       h('div.br-body',
         cam(t),
         h('div.br-list', BRIDGES.map(([name, where, says], i) => {
-          const s = says[Math.floor(seeded('b' + i + t)() * says.length)], bad = /closed|construction|wind|slow|train is|swung/i.test(s);
+          const s = says ? says[Math.floor(seeded('b' + i + t)() * says.length)] : t % 2 ? 'Closed: swing span open for a barge.' : 'Open to traffic.', bad = /closed|construction|wind|slow|train crossing|span open/i.test(s);
           return h('div.br-row', h('i.br-dot' + (bad ? '.bad' : '')), h('div', h('b', name), h('small', where)), h('span', s));
         })),
-        h('p.br-tip', ['Tip: if you can see it, it\'s probably there.', 'Our reporter is on the bridge. Our reporter is also stuck on the bridge.', 'Barge sighted. Assume no.', 'Pro tip: the river is also a road if you have a boat.'][t % 4]),
-        h('p.br-foot', 'Is The Bridge Open? is not affiliated with any bridge. Bridges have declined to partner with us.')));
+        h('p.br-foot', 'Statuses update every 10 minutes.')));
   },
 });

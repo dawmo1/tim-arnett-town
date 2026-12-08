@@ -20,7 +20,7 @@ function tape() {
 }
 // what you did lately, as market news (the effects still moving your prices)
 function movers(api) {
-  const SAY = { TMRT: ['Tim-Mart slides after a string of hold-ups', 'Tim-Mart rebounds'], BELL: ['Arnett Belle shares sink after a casino heist', 'Arnett Belle recovers'], BLUE: ['Bluelight Fleet slips', 'Bluelight Fleet climbs: the police need new cruisers'], MOLI: ['Mutual of Moline falls on a wave of car claims', 'Mutual of Moline steadies'], GNSK: ['Genesick Health eases', 'Genesick Health up: the hospitals are busy'], ARMS: ['Arnett Arms dips', 'Arnett Arms up on gunfire around town'], ARSD: ['Arsenal Island Dynamics drops after its hardware goes missing', 'Arsenal Island Dynamics up'], QJET: ['QuadJet Airways tumbles after a plane goes down', 'QuadJet recovers'], KATS: ['Channel Kat falls after a boat sinks', 'Channel Kat steadies'], QCBR: ['Quad City Bank & Rust dips on casino losses', 'Bank & Rust up'] };
+  const SAY = { TMRT: ['Tim-Mart slides after a string of hold-ups', 'Tim-Mart rebounds'], BELL: ['Arnett Belle shares sink after a casino heist', 'Arnett Belle recovers'], BLUE: ['Bluelight Fleet slips', 'Bluelight Fleet climbs on police cruiser orders'], MOLI: ['Mutual of Moline falls on a wave of car claims', 'Mutual of Moline steadies'], GNSK: ['Genesick Health eases', 'Genesick Health up on hospital admissions'], ARMS: ['Arnett Arms dips', 'Arnett Arms up on ammunition sales'], ARSD: ['Arsenal Island Dynamics drops after its hardware goes missing', 'Arsenal Island Dynamics up'], QJET: ['QuadJet Airways tumbles after a plane goes down', 'QuadJet recovers'], KATS: ['Channel Kat falls after a boat sinks', 'Channel Kat steadies'], QCBR: ['Quad City Bank & Rust dips on casino losses', 'Bank & Rust up'] };
   const list = Object.entries(M.inv.e).filter(([tk, e]) => SAY[tk] && Math.abs(e.d) > 0.004).sort((a, b) => b[1].t - a[1].t).slice(0, 5);
   if (!list.length) return null;
   return h('section.bx-news', h('h2', 'Market news'), h('ul', list.map(([tk, e]) => h('li', { onclick: () => api.go('stocks', tk) }, h('b', tk), ' ' + SAY[tk][e.d < 0 ? 0 : 1] + ' ', arrow(e.d)))));
@@ -43,7 +43,7 @@ function market(el, api) {
       h('section.bx-panel', h('h2', 'All stocks'), h('table.bx-table.all', h('thead', h('tr', h('th', 'Stock'), h('th', 'Price'), h('th', 'Today'), h('th.bx-hide', '24 hours'), h('th', 'Owned'))),
         h('tbody', M.STOCKS.map((s) => h('tr', { onclick: () => api.go('stocks', s.tk) },
           h('td', h('i.bx-dot', { style: { background: s.color } }), h('b', s.tk), h('small', s.name)), h('td', money(M.price(s.tk), true)), h('td', arrow(dayChange(s.tk))), h('td.bx-hide', spark(s.tk)), h('td', M.held(s.tk) ? String(M.held(s.tk)) : '—')))))),
-      h('p.bx-fine', 'Prices update every minute. Not financial advice. Barely financial. BargeX is not responsible for losses, gains, or barges.')));
+      h('p.bx-fine', 'Prices update every minute.')));
 }
 function stock(el, api, tk) {
   const s = M.byTk[tk], p = M.price(tk), n = M.held(tk), hold = M.inv.h[tk];

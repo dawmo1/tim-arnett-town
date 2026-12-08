@@ -11,7 +11,7 @@ let ctx = null, hooks = { text() {}, legacy: () => [] }, root, page, addr, walle
 let open = false, from = 'phone', hist = [], cur = null, view = null, noteT = 0;
 // home-page sections (a site may name its own with `group`)
 const GROUPS = ['Money and Services', 'Property', 'Travel and Transport', 'Shopping', 'Media and News', 'Government and Politics', 'Other'];
-const GROUP_OF = { bank: 0, stocks: 0, biz: 0, business: 0, dynasty: 1, property: 1, homes: 1, dealer: 2, cars: 2, bridge: 2, arms: 3, tattler: 4, dale: 4, arnett2028: 5 };
+const GROUP_OF = { bank: 0, stocks: 0, biz: 0, business: 0, dynasty: 1, property: 1, homes: 1, dealer: 2, cars: 2, bridge: 2, arms: 3, tattler: 4, arnett2028: 5 };
 const groupOf = (s) => (s.group && GROUPS.includes(s.group) ? s.group : GROUPS[GROUP_OF[s.id] ?? (/estate|propert|home|apartment|garage/i.test(s.name) ? 1 : /bank|money|invest|business|stock/i.test(s.name) ? 0 : /car|auto|motor|wheel|bike|boat|air/i.test(s.name) ? 2 : 6)]);
 
 export function initBrowser(c, hk) {
@@ -90,7 +90,7 @@ function show(scroll = 0) {
   else {
     addr.value = site.url + (cur.arg && typeof cur.arg !== 'object' ? '/' + String(cur.arg).toLowerCase().replace(/[^a-z0-9]+/g, '-') : '');
     el.style.setProperty('--site', site.color || '#333');
-    try { view = site.render(el, makeApi(site)) || null; } catch (e) { console.warn('site', site.id, e); el.replaceChildren(h('div.wb-err', h('h2', 'Something went wrong'), h('p', 'This page crashed. Even the internet has bad days.'))); }
+    try { view = site.render(el, makeApi(site)) || null; } catch (e) { console.warn('site', site.id, e); el.replaceChildren(h('div.wb-err', h('h2', 'Something went wrong'), h('p', 'This page failed to load.'))); }
   }
   root.querySelector('.wb-btn.back').disabled = !hist.length && cur.id === 'home';
   wallet.dataset.v = '';
@@ -160,11 +160,10 @@ function homePage(el) {
   };
   search.addEventListener('input', draw);
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const first = grid.querySelector('.rf-tile'); if (first) first.click(); } });
-  const hello = ['Find it. Or don\'t. We\'re a search engine, not your mom.', 'Searching the Quad Cities since the flood of \'93.', 'Now with 40% more river.', 'The web, but make it Iowa (and Illinois).'];
   el.append(
     h('header.rf-head',
       h('div.rf-logo', h('span', 'river'), h('em', 'find'), h('svg', { viewBox: '0 0 120 14', 'aria-hidden': 'true', html: '<path d="M0 7 Q10 0 20 7 T40 7 T60 7 T80 7 T100 7 T120 7" fill="none" stroke="currentColor" stroke-width="3"/>' })),
-      h('p.rf-tag', hello[Math.floor(Date.now() / 3600000) % hello.length]),
+      h('p.rf-tag', 'Quad Cities web directory'),
       h('div.rf-search', search, h('button.rf-go', { onclick: () => grid.querySelector('.rf-tile')?.click() }, 'Find'))),
     h('div.rf-body', grid, h('aside.rf-side', sideBits())));
   draw();
@@ -173,11 +172,10 @@ function homePage(el) {
 function sideBits() {
   const out = [];
   for (const s of SITES) if (s.side) { try { const n = s.side(makeApi(s)); if (n) out.push(h('div.rf-card', { style: { '--c': s.color } }, n)); } catch (e) { console.warn(e); } }
-  out.push(h('div.rf-card.rf-ad', h('b', 'Your ad here'), h('p', 'Reach dozens of Quad Citizens. Call Sal.')));
   return out;
 }
 function notFound(el) {
   el.classList.add('nf');
-  el.append(h('div.nf-box', h('h1', '404'), h('h2', 'This page has been seized'), h('p', 'by the Quad Cities Department of the Internet, a department Mayor Tim Arnett says "definitely exists".'),
+  el.append(h('div.nf-box', h('h1', '404'), h('h2', 'Page not found'),
     h('p', 'Check the address, or go back to ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); go('home'); } }, 'RiverFind'), '.')));
 }
