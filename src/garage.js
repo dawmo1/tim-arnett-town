@@ -319,6 +319,7 @@ function buy(it, after) {
   if (it.price && (it.path || it.plate) && mine(S.v)) store.cars[S.v.personal].ms = (store.cars[S.v.personal].ms || 0) + it.price;
   after();
   if (!S) return; // (sold: the shop is closed)
+  S.o?.bought?.(it);
   if (it.price) S.stack[0].items = menu(S.v); // (the sale price counts what you just spent)
   S.saved = clone(modsOf(S.v));
   if (S.v.personal !== undefined && S.v === live) remember(S.v); // your personal car keeps its mods
@@ -359,11 +360,13 @@ function onKey(e) {
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') { if (top().items[top().sel]?.items) choose(); }
   else if (e.code === 'Escape' || e.code === 'KeyE') closeModShop();
 }
-export function openModShop(v) {
+// o (modshop.js, the drive-in shops): { name: the shop's sign, bought(it): after each purchase, closed(): after leaving }
+export function openModShop(v, o = {}) {
   dom();
   v.vx = v.vz = v.speed = 0;
   const m = modsOf(v);
-  S = { v, saved: clone(m), stack: [{ title: v.T.name, items: menu(v), sel: 0 }], yaw: 0.9 };
+  S = { v, saved: clone(m), stack: [{ title: v.T.name, items: menu(v), sel: 0 }], yaw: 0.9, o };
+  root.querySelector('h2').textContent = o.name || 'Arnett Auto';
   root.hidden = false;
   addEventListener('keydown', onKey, true);
   render();
@@ -371,9 +374,11 @@ export function openModShop(v) {
 export function closeModShop() {
   if (!S) return;
   S.v.mods = clone(S.saved); applyMods(S.v);
+  const o = S.o;
   S = null; root.hidden = true;
   removeEventListener('keydown', onKey, true);
   ctx.close();
+  o?.closed?.();
 }
 // camera: a slow orbit around the car; wheels and suspension from the side, the plate from behind, neon from low
 const VIEWS = { orbit: null, side: [Math.PI / 2, 0.7, 0.85], rear: [Math.PI, 1.0, 0.8], low: [2.4, 0.35, 1.05] };

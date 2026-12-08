@@ -59,6 +59,7 @@ import { updateRadio, nextStation, currentStation } from './radio.js';
 import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSteer, swayCamera, blackedOut } from './drunk.js';
 import * as garage from './garage.js';
 import * as property from './property.js';
+import * as modshop from './modshop.js';
 import { initThumbs } from './carthumbs.js';
 import * as ebikes from './ebike.js';
 import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
@@ -597,14 +598,14 @@ function mapBlips() {
   for (const p of police.stations()) b.push({ x: p.x, z: p.z, type: 'police', name: p.name });
   b.push(...storeList(true));
   for (const e of eventBlips()) b.push({ type: 'event', ...e });
-  b.push(...garage.blips());
+  b.push(...garage.blips(), ...modshop.blips());
   b.push(...property.blips());
   b.push(...ebikes.blips(me.x, me.z));
   b.push(...dealerBlips(true, me.x, me.z), ...biz.bizBlips(true, me.x, me.z));
   for (const r of remotes.values()) if (!r.dead) b.push({ x: r.x, z: r.z, type: 'player', name: r.name });
   return b;
 }
-const STORE_TYPE = { rob: 'rob', guns: 'guns', clothes: 'clothes', body: 'garage', casino: 'casino', bar: 'bar' };
+const STORE_TYPE = { rob: 'rob', guns: 'guns', clothes: 'clothes', casino: 'casino', bar: 'bar' }; // (Arnett Auto: a mod shop, modshop.js)
 function storeList(all) {
   const out = [];
   for (const s of stores) {
@@ -619,7 +620,7 @@ function storeList(all) {
 const POI_TYPE = {
   fuel: 'gas', supermarket: 'shop', department_store: 'shop', mall: 'shop', variety_store: 'shop', convenience: 'shop', alcohol: 'shop',
   restaurant: 'food', fast_food: 'food', cafe: 'cafe', pastry: 'cafe', bar: 'bar', pub: 'bar', bank: 'bank', pharmacy: 'pharmacy', chemist: 'pharmacy',
-  park: 'park', school: 'school', college: 'school', university: 'school', car_repair: 'garage', tyres: 'garage',
+  park: 'park', school: 'school', college: 'school', university: 'school', // (car repair and tyre shops are mod shops: modshop.js)
   museum: 'landmark', attraction: 'landmark', stadium: 'landmark', theatre: 'landmark', cinema: 'landmark', gallery: 'landmark',
 };
 let poiCache = null, poiStores = 0;
@@ -629,7 +630,7 @@ function poiBlips() {
   if (!stores.length) return []; // stores aren't placed yet; try again next time
   // our own stores sit on some of these spots (Tim-Mart on a real gas station): don't double them up
   poiCache = W.D.index.poi.filter((p) => POI_TYPE[p.kind] && !stores.some((s) => s.kind !== 'meds' && (s.kind !== 'bar' || POI_TYPE[p.kind] === 'bar') && Math.hypot(s.x - p.x, s.z - p.z) < 60))
-    .map((p) => ({ x: p.x, z: p.z, type: POI_TYPE[p.kind], name: p.name, tier: POI_TYPE[p.kind] === 'garage' ? 2 : undefined })); // OSM repair shops aren't Arnett Auto: close-in only
+    .map((p) => ({ x: p.x, z: p.z, type: POI_TYPE[p.kind], name: p.name }));
   for (const f of W.places.fire) poiCache.push({ x: f.x, z: f.z, type: 'fire', name: f.name });
   return poiCache;
 }
@@ -2797,7 +2798,7 @@ function updatePlayer(dt) {
   const still = adm.frozen ? 0 : 1; // frozen by an admin: no moving or shooting
   const fwd = still * ((keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0));
   const side = still * ((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0));
-  if (me.seat) rideUpdate(dt); else if (me.veh) driveUpdate(dt, fwd, side); else if (me.sky) skyStep(dt, fwd, side); else if (adm.fly) flyUpdate(dt, fwd, side); else if (me.swim && !me.move && !anim.busy()) swimStep(dt, fwd, side); else footUpdate(dt, fwd, side);
+  if (me.seat) rideUpdate(dt); else if (me.veh) { if (!modshop.drive(me.veh, dt)) driveUpdate(dt, fwd, side); } else if (me.sky) skyStep(dt, fwd, side); else if (adm.fly) flyUpdate(dt, fwd, side); else if (me.swim && !me.move && !anim.busy()) swimStep(dt, fwd, side); else footUpdate(dt, fwd, side);
   if (!me.veh) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; }
   const w = WEAPONS[me.weapon];
   const wantFire = locked && still && (w.auto ? mouseDown : clicked);
@@ -3475,17 +3476,12 @@ function useStore() {
   // a street bench (unless a car is right there: E is for the car then)
   const bench = !me.veh && !me.seat && benchNear(me.x, me.z);
   if (bench && !nearestVehicle(1.0)) { me.sitAt = { x: bench.x - Math.sin(bench.h) * 0.12, z: bench.z - Math.cos(bench.h) * 0.12, h: bench.h, bench: bench.ref }; me.y = bench.y; me.vy = 0; anim.play('sit', 6, { loop: true }); return true; }
+  if (!me.veh && !nearestVehicle(1.3) && modshop.footE(me.x, me.z)) return true; // on foot at a mod shop's door
   const st = storeAt(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh ? 7 : 3.2);
   if (!st) return false;
   // in a car on the ring: the first E opens the mod shop; once you've been in, E gets you out until you drive off the ring
-  if (st.kind === 'body' && me.veh && !me.seat && !me.veh.T.boat && !me.veh.T.heli && !me.veh.T.plane && !me.veh.T.mil && !(me.veh.modAt && Math.hypot(me.veh.x - me.veh.modAt.x, me.veh.z - me.veh.modAt.z) < 9)) { me.veh.modAt = { x: me.veh.x, z: me.veh.z }; bodyShop(me.veh); return true; }
-  if (me.veh) return false;
-  if (st.kind === 'body' && !nearestVehicle(1.3)) { // on foot at Arnett Auto (no car to get into right there): pick up a car from your garage
-    const mine = () => garage.cars().filter((c) => !c.dead).map((c) => ({ label: c.name, sub: c.kind === 'air' ? 'Waiting at Quad City International' : c.kind === 'boat' ? 'Tied up at the marina' : c.selected ? 'Your last ride · brought round to the street' : 'Brought round to the street', price: 0, buy: () => { closeShop(); garage.deliver(c.i); } }));
-    if (!garage.cars().length) { ui.flashPrompt('Arnett Auto: your garage is empty'); return true; }
-    openShop('Arnett Auto: your garage', mine());
-    return true;
-  }
+  if (me.veh) return false; // (a car goes into a mod shop through its door: modshop.js)
+  if (st.kind === 'body' && !nearestVehicle(1.3)) { garagePickup('Arnett Auto'); return true; } // on foot at Arnett Auto's ring
   if (st.counter) { // a real business in a 1:1 town (Geneseo): served at its front door, nothing to walk into
     if (st.kind === 'guns') openShop(st.name, gunShopItems(), gunShopItems);
     else if (st.kind === 'clothes') openShop(st.name, clothingItems());
@@ -3499,6 +3495,12 @@ function useStore() {
   return false;
 }
 function standUp_() { me.sitAt = null; anim.stop(); }
+// on foot at a mod shop (or Arnett Auto's ring): pick up a car from your garage (brought round to the street)
+function garagePickup(name) {
+  const mine = () => garage.cars().filter((c) => !c.dead).map((c) => ({ label: c.name, sub: c.kind === 'air' ? 'Waiting at Quad City International' : c.kind === 'boat' ? 'Tied up at the marina' : c.selected ? 'Your last ride · brought round to the street' : 'Brought round to the street', price: 0, buy: () => { closeShop(); garage.deliver(c.i); } }));
+  if (!garage.cars().length) { ui.flashPrompt(`${name}: your garage is empty`); return; }
+  openShop(`${name}: your garage`, mine());
+}
 // ---- property (property.js): your door, your rooms, your garage
 let padSkip = null; // the garage spot you just drove out onto: E there gets you out, until you've driven off it
 // part: 'home' or 'garage' (property.js builds one room at a time); atCar: having just parked, stand by that car
@@ -3561,6 +3563,7 @@ function propertyHint() {
   }
   if (R) return '';
   if (me.veh) { const pp = !me.seat && property.padNear(me.veh.x, me.veh.z); return pp && pp.id !== padSkip && property.storable(me.veh) ? 'Press <kbd>E</kbd> to park in your garage' : ''; }
+  if (!me.swim && modshop.hint(me.x, me.z)) return modshop.hint(me.x, me.z); // at a mod shop's door
   const pd = !me.swim && property.doorNear(me.x, me.z);
   return !pd ? '' : property.isOwned(pd.id) ? 'Press <kbd>E</kbd> to enter' : 'Press <kbd>E</kbd> to see the listing';
 }
@@ -3642,7 +3645,14 @@ function gunShopItems(basic = false) {
   return items;
 }
 // Arnett Auto: the mod shop and personal cars live in garage.js, the looks and horns in carmods.js (v.mods)
-function bodyShop(v) { shopOpen = true; paused = true; keys.clear(); mouseDown = false; document.exitPointerLock?.(); garage.openModShop(v); }
+function bodyShop(v, o) { shopOpen = true; paused = true; keys.clear(); mouseDown = false; document.exitPointerLock?.(); garage.openModShop(v, o); }
+// in a mod shop's drive in / out (modshop.js moves the car): the driver sits at the wheel
+function shopSeat(v, dt) {
+  me.x = v.x; me.z = v.z; me.y = v.y; me.h = v.h; me.vx = me.vz = 0; me.moveSpeed = 0; me.ch.g.visible = true;
+  if (v.T.bike) { riderPose(me.ch, v); animateCharacter(me.ch, dt, { sit: true }); }
+  else { const p = seatPos(v, 0); me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0); animateCharacter(me.ch, dt, { drive: true, steer: 0 }); }
+  writeVeh(v);
+}
 // fixed in place (same mesh: plate, rims, neon stay); repair() straightens panels, refits lost parts, glass and lamps, applyMods puts the tint back
 function repairCar(v) { v.hp = v.T.hp; v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.flat = false; repair(v); applyMods(v); writeVeh(v, true); }
 garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty(),
@@ -3872,7 +3882,7 @@ function updateCamera(dt) {
     camera.position.set(spec.x - Math.sin(camYaw) * cp * d, ty + Math.sin(camPitch) * d, spec.z - Math.cos(camYaw) * cp * d);
     camera.lookAt(spec.x, ty, spec.z); followSun(spec.x, spec.y, spec.z); return;
   } else if (adm.spectate && !net.players[adm.spectate]) { adm.spectate = null; ui.addFeed('Spectate ended: they left'); }
-  if (garage.shopCam(camera, dt)) { followSun(me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z); return; } // Arnett Auto orbit
+  if (garage.shopCam(camera, dt) || modshop.cam(camera)) { followSun(me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z); return; } // Arnett Auto orbit
   const spd = me.veh ? Math.abs(me.veh.speed) : 0;
   const aimZoom = aiming && !me.dead && WEAPONS[me.weapon].kind === 'gun';
   // aiming eases in and out (combat.js aimBlend): zoom, shoulder offset and field of view all follow one smooth blend
@@ -4085,6 +4095,10 @@ property.initProperty(scene, {
   saved: () => markDirty(), feed: (t) => ui.addFeed(t), announce: (t, sub) => ui.announce(t, sub, '#8fe38a'), sound: (k) => (k === 'goal' ? fx.soundGoal() : fx.soundCash()),
   night: () => weather.night > 0.5, waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
 });
+// the drive-in mod shops (modshop.js): the door, the drive in and out, the workshop round the mod menu
+modshop.initModshop(scene, { open: (v, o) => bodyShop(v, o), lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
+  seat: (v, dt) => shopSeat(v, dt), camYaw: (h) => { camYaw = h; }, outside: (o) => { me.outside = o; }, myCar: () => (me.seat ? null : me.veh),
+  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; me.ch.g.position.set(x, y, z); }, pickup: (name) => garagePickup(name) });
 initDealers({ scene, openShop, me: () => me, cam: () => camView(), dropCash, feed: (t) => ui.addFeed(t), prompt: (t) => ui.flashPrompt(t), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundClick()),
   report: (type, x, z) => report(type, x, z), crime: (type, x, y, z) => { crime(type, x, y, z); phone.log('wanted', x, z); }, callCops: (w, x, z) => callCops(w, 1, x, z),
   addCash: (n, why) => addCash(n, why), anim: (n) => { anim.play(n, 0.55); counterSale(); }, dirty: () => { drugDirty = true; } });
@@ -4347,6 +4361,7 @@ function update(dt, t) {
   updateLandmarks(dt, tSec, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, weather.night);
   interior.updateRoom(dt, me, threatState);
   property.update(dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, !!me.veh && !me.seat);
+  modshop.update(dt, me);
   if (padSkip && !property.padNear(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, 9)) padSkip = null;
   updateDealers(dt, me, threatState);
   biz.updateBiz(dt, me, wanted.stars);

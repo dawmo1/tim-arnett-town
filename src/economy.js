@@ -161,7 +161,7 @@ async function place(store, px, pz, tileB, far = false) {
 // stable pick from a list by position (so a store keeps its name whatever order the map loads in)
 const hashPick = (list, x, z) => list[Math.abs(Math.floor(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453)) % list.length];
 // Davenport's hand-placed stores; every other town gets an Arnett Arms and a Tim's Threads near its middle (planned with that chunk)
-const FIXED = [[60, -330, 'Arnett Arms', 'guns'], [300, -3990, 'Arnett Arms', 'guns'], [-30, -1450, 'Arnett Auto', 'body'], [230, 40, "Tim's Threads", 'clothes'], [420, -4200, "Tim's Threads", 'clothes']];
+const FIXED = [[60, -330, 'Arnett Arms', 'guns'], [300, -3990, 'Arnett Arms', 'guns'], [1, -1396, 'Arnett Auto', 'body'], [230, 40, "Tim's Threads", 'clothes'], [420, -4200, "Tim's Threads", 'clothes']];
 const ROB_KINDS = ['fuel', 'convenience', 'alcohol'];
 // Plans the stores whose real spot lies in `area` (one 2 km road chunk; city/data.js calls this lazily as you travel).
 // Density matches Davenport's: up to 2 robbable gas/corner stores per chunk (220 m apart), every real bar, the hospital pharmacies.

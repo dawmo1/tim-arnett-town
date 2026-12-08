@@ -426,7 +426,7 @@ export const BLIP_TYPES = {
   rob: { name: 'Convenience store', color: '#2fbf4a', icon: ICON.text('$'), tier: 0 },
   guns: { name: 'Gun store', color: '#d23c30', icon: ICON.gun, tier: 0 },
   clothes: { name: 'Clothing', color: '#b45ad6', icon: ICON.shirt, tier: 1 },
-  garage: { name: 'Mechanic / garage', color: '#3f8fe0', icon: ICON.wrench, tier: 0 },
+  garage: { name: 'Mod shop', color: '#3f8fe0', icon: ICON.wrench, tier: 0 },
   safehouse: { name: 'Your property', color: '#2fa84f', icon: ICON.house, tier: 0 },
   propgarage: { name: 'Your garage', color: '#2fa84f', icon: ICON.door, tier: 0 },
   car: { name: 'Personal vehicle', color: '#2f80ed', icon: ICON.car, tier: 0 },
