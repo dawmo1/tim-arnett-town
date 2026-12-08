@@ -391,6 +391,8 @@ const ICON = {
   diamond: (g) => { g.beginPath(); g.moveTo(0, -6); g.lineTo(5, 0); g.lineTo(0, 6); g.lineTo(-5, 0); g.fill(); },
   arrow: (g) => { g.beginPath(); g.moveTo(0, -7); g.lineTo(5.5, 6); g.lineTo(0, 3); g.lineTo(-5.5, 6); g.fill(); },
   bike: (g) => { g.lineWidth = 1.5; g.beginPath(); g.arc(-3.8, 2.2, 2.9, 0, 7); g.moveTo(6.7, 2.2); g.arc(3.8, 2.2, 2.9, 0, 7); g.moveTo(-3.8, 2.2); g.lineTo(-1, -2.6); g.lineTo(3, -2.6); g.lineTo(3.8, 2.2); g.moveTo(0, 2.2); g.lineTo(-1, -2.6); g.moveTo(-2.4, -4.4); g.lineTo(0.2, -4.4); g.moveTo(3, -2.6); g.lineTo(2.2, -5); g.lineTo(4.2, -5); g.stroke(); },
+  house: (g) => { g.beginPath(); g.moveTo(0, -6.5); g.lineTo(6.5, -0.5); g.lineTo(4.5, -0.5); g.lineTo(4.5, 5.5); g.lineTo(1.4, 5.5); g.lineTo(1.4, 1.5); g.lineTo(-1.4, 1.5); g.lineTo(-1.4, 5.5); g.lineTo(-4.5, 5.5); g.lineTo(-4.5, -0.5); g.lineTo(-6.5, -0.5); g.fill(); },
+  door: (g) => { g.fillRect(-6, -2, 12, 1.6); g.beginPath(); g.moveTo(-6.5, -2); g.lineTo(0, -6.5); g.lineTo(6.5, -2); g.fill(); for (const y of [0.4, 2.6, 4.8]) g.fillRect(-4.5, y, 9, 1.4); },
   car: (g) => { g.beginPath(); g.moveTo(-6.5, 2.5); g.lineTo(-6.5, -0.5); g.lineTo(-4, -1.2); g.lineTo(-2.5, -4.5); g.lineTo(2.5, -4.5); g.lineTo(4, -1.2); g.lineTo(6.5, -0.5); g.lineTo(6.5, 2.5); g.fill(); g.beginPath(); g.arc(-3.8, 3, 1.9, 0, 7); g.fill(); g.beginPath(); g.arc(3.8, 3, 1.9, 0, 7); g.fill(); },
 };
 // legend order; tier = how far out the pause map still shows it (0 = always, 1 = mid zoom, 2 = close in).
@@ -402,6 +404,8 @@ export const BLIP_TYPES = {
   guns: { name: 'Gun store', color: '#d23c30', icon: ICON.gun, tier: 0 },
   clothes: { name: 'Clothing', color: '#b45ad6', icon: ICON.shirt, tier: 1 },
   garage: { name: 'Mechanic / garage', color: '#3f8fe0', icon: ICON.wrench, tier: 0 },
+  safehouse: { name: 'Your property', color: '#2fa84f', icon: ICON.house, tier: 0 },
+  propgarage: { name: 'Your garage', color: '#2fa84f', icon: ICON.door, tier: 0 },
   car: { name: 'Personal vehicle', color: '#2f80ed', icon: ICON.car, tier: 0 },
   ebike: { name: 'Arnett Bike dock (e-bikes)', color: '#1e6fd0', icon: ICON.bike, tier: 1 },
   casino: { name: 'Casino', color: '#d4a017', icon: ICON.diamond, tier: 0 },

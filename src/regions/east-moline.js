@@ -224,6 +224,13 @@ export default {
     { file: 'emarch', x: 11078, z: 857, h: 0.099, ground: true, load: 500, clear: [], solid: [[11078.7, 864.5, 0.6, 0.6, 6], [11077.3, 849.5, 0.6, 0.6, 6]] },
     { file: 'emarch', x: 12007.4, z: 738.6, h: 0.212, ground: true, load: 500, clear: [], solid: [[12009, 746, 0.6, 0.6, 6], [12005.8, 731.2, 0.6, 0.6, 6]] }, // centred on 15th Ave (it stood 3.6 m north, one leg in the eastbound lane)
   ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'em-ridgewood', name: 'Ridgewood Towers', unit: 'Apt 9F', addr: '41st Avenue', town: 'East Moline', tier: 'cheap', price: 3500, slots: 2, x: 10788.8, z: 3624.3, h: 0.01, car: [10788.8, 3618.3, -3.13], floors: 5 },
+    { id: 'em-bend', name: 'The Bend Apartments', unit: 'Unit 220', addr: 'Bend Boulevard', town: 'East Moline', tier: 'mid', price: 16500, slots: 2, x: 9938.9, z: 474.1, h: -2.26, car: [9943.5, 477.9, 0.88], floors: 5 },
+    { id: 'em-38th', addr: '1028 38th Avenue', town: 'East Moline', tier: 'house', price: 22000, slots: 2, x: 11807.3, z: 3311.8, h: 0.01, car: [11807.2, 3302.4, 3.15], floors: 2 },
+  ],
   notes: 'Research + sources: docs/regions/east-moline.md. Water towers come from OSM (core draws them with the town name). '
     + 'To do: the 8th St / 15th Ave event stage (2017) and the 649 15th Ave public lot are unplaced (design / exact lot unknown); '
     + 'arch design, Rust Belt brick and window details are guesses.',

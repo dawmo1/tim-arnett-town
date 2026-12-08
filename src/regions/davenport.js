@@ -168,6 +168,15 @@ export default {
     { file: 'dvnterminal', x: -638.75, z: -9627.55, ground: true, load: 1200, clear: [[-638.75, -9627.55, 2, 2]],
       solid: [[-638.75, -9627.55, 19.2, 24.4, 12.7, 0, 0.570], [-660, -9658, 12, 9, 9], [-624, -9603, 7, 4, 5]] },
   ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'dav-harrison', name: 'Harrison Lofts', unit: 'Loft 2B', addr: 'Harrison Street', town: 'Davenport', tier: 'mid', price: 14500, slots: 2, x: 17, z: -1177.7, h: -1.56, car: [23.3, -1177.7, 1.58], floors: 3 },
+    { id: 'dav-kimberly', name: 'Kimberly Apartments Club', unit: 'Apt 118', addr: '3308 East Kimberly Road', town: 'Davenport', tier: 'cheap', price: 4200, slots: 2, x: 4299.5, z: -3098.4, h: -1.09, car: [4304.8, -3101.2, 2.05], floors: 2 },
+    { id: 'dav-lombard', addr: '2347 East Lombard Street', town: 'Davenport', tier: 'house', price: 32000, slots: 3, x: 2929.5, z: -2083.3, h: -0.03, car: [2929.4, -2094.9, 3.15], floors: 2 },
+    { id: 'dav-jersey', addr: '2521 Jersey Ridge Road', town: 'Davenport', tier: 'house', price: 36000, slots: 4, x: 3005, z: -2355.1, h: 1.1, car: [2985.8, -2355.2, 4.71], floors: 2 },
+    { id: 'dav-highpoint', addr: '6358 High Point Court', town: 'Davenport', tier: 'high', price: 145000, slots: 6, x: -3226.2, z: -7027.8, h: -2.53, car: [-3222.8, -7022.9, 0.61], floors: 2 },
+  ],
   notes: 'Research and sources: docs/regions/davenport.md. Palmer College and Central High sit inside the downtown box '
     + '(davenport-downtown). Bettendorf-side businesses in this box are left to bettendorf.js.',
 };

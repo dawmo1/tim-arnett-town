@@ -163,14 +163,15 @@
           "$other": { ".validate": false }
         },
         "gar": {
-          "sel": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 12" },
+          "sel": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 72" },
           "cars": {
-            ".validate": "!newData.child('12').exists()",
+            ".validate": "!newData.child('72').exists()",
             "$i": {
               ".validate": "newData.hasChildren(['ti'])",
               "ti": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 200" },
               "color": { ".validate": "newData.isNumber()" },
               "name": { ".validate": "newData.isString() && newData.val().length <= 32" },
+              "where": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
               "mods": {
                 "engine": { ".validate": "newData.isNumber()" }, "brakes": { ".validate": "newData.isNumber()" }, "suspension": { ".validate": "newData.isNumber()" },
                 "turbo": { ".validate": "newData.isNumber()" }, "armor": { ".validate": "newData.isNumber()" }, "bp": { ".validate": "newData.isNumber()" },
@@ -184,6 +185,11 @@
               "$other": { ".validate": false }
             }
           },
+          "$other": { ".validate": false }
+        },
+        "prop": {
+          "o": { ".validate": "!newData.child('40').exists()", "$i": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" } },
+          "l": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
           "$other": { ".validate": false }
         },
         "$other": { ".validate": false }

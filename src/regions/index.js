@@ -63,6 +63,12 @@ export function loadRegionsNear(x, z, pad = 300) {
   for (const e of REGIONS) if (overlaps(e.slice(1), x - pad, z - pad, x + pad, z + pad)) out.push(load(e));
   return Promise.all(out);
 }
+// Every region's property listings (a module's `props`, property.js), for the real-estate site and your owned places'
+// blips: the modules are only imported (small data files, cached for when the map loads them), not prepared.
+let propsP = null;
+export function allProps() {
+  return (propsP ||= Promise.all(REGIONS.map(([id]) => import(`./${id}.js`).then((m) => (m.default?.props || []).map((p) => ({ ...p, region: id })), (e) => { console.warn(`region ${id} props`, e); return []; }))).then((a) => a.flat()));
+}
 // The loaded regions whose bounds overlap a box.
 export const regionsIn = (x0, z0, x1, z1) => loaded.filter((r) => overlaps(r.bounds, x0, z0, x1, z1));
 // The region name for a building: by its OSM id (tile record extra.id), else the nearest position match within its r.

@@ -72,6 +72,16 @@ export default {
     { file: 'downtown', x: 246.4, z: 1284, ground: true, load: 600, clear: [],
       solid: [[237.2, 1284, 0.75, 0.75, 5.6], [255.6, 1284, 0.75, 0.75, 5.6], [259.5, 1372, 5.6, 0.6, 1.8, 0, 0.611]] },
   ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'ri-spencer', name: 'Spencer Towers', unit: 'Apt 7D', addr: '1st Avenue', town: 'Rock Island', tier: 'cheap', price: 3800, slots: 2, x: 527.5, z: 1300.2, h: -1.14, car: [529.1, 1287.3, 3.02], floors: 3 },
+    { id: 'ri-locks', name: 'The Locks', unit: 'Unit 312', addr: '20th Street', town: 'Rock Island', tier: 'mid', price: 17500, slots: 2, x: 466.1, z: 1316.8, h: -1.58, car: [478.5, 1317.2, 1.54], floors: 5 },
+    { id: 'ri-sala', name: 'Sala Apartments', unit: 'Apt 3A', addr: '19th Street', town: 'Rock Island', tier: 'mid', price: 13500, slots: 2, x: 350.8, z: 1610.2, h: -1.58, car: [359.2, 1610.4, 1.55], floors: 4 },
+    { id: 'ri-steep', name: 'Steepmeadow Condominiums', unit: 'Unit 1001', addr: '21st Avenue', town: 'Rock Island', tier: 'high', price: 95000, slots: 4, x: -22.9, z: 3611, h: 3.12, car: [-23.1, 3617, -0.02], floors: 10 },
+    { id: 'ri-34th', addr: '3030 34th Street', town: 'Rock Island', tier: 'house', price: 24000, slots: 2, x: 2072.3, z: 4920.6, h: -1.6, car: [2083.5, 4920.8, 1.55], floors: 2 },
+    { id: 'ri-sorensen', name: 'Sorensen Garage', addr: '39th Street', town: 'Rock Island', tier: 'garage', price: 18000, slots: 10, x: 2590.9, z: 2027.4, h: -1.57, car: [2606.1, 2027.2, 1.58], floors: 1 },
+  ],
   notes: 'See docs/regions/rock-island.md. Unverified: gateway arch design (modelled generic), exact RIBCO/Rozz-Tox footprints, '
     + 'water tower spots at 14th St & 42nd Ave and 36th St & 14th Ave (intersection known, corner guessed), stone-shop roof form. '
     + 'Wanted from core: Arsenal Island gates.',

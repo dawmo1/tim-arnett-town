@@ -54,6 +54,7 @@ import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, sto
 import { updateRadio, nextStation, currentStation } from './radio.js';
 import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSteer, swayCamera, blackedOut } from './drunk.js';
 import * as garage from './garage.js';
+import * as property from './property.js';
 import * as ebikes from './ebike.js';
 import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import * as phone from './phone.js';
@@ -346,7 +347,9 @@ const spawnPs = new Map();
 let menuFocus = { x: W.places.menu.x, z: W.places.menu.z };
 function spawnFor(id) {
   if (!spawnPs.has(id)) {
-    const p = id === 'last' && savedPos ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnIn(id === 'last' || id === 'random' ? 'Random' : id);
+    const home = id.startsWith('prop:') && property.byId.get(id.slice(5));
+    const p = home ? W.spawnNear(home.x, home.z, home.h + Math.PI, true).then((sp) => ({ ...sp, x: home.x, z: home.z, h: home.h + Math.PI }))
+      : id === 'last' && savedPos ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnIn(id === 'last' || id === 'random' ? 'Random' : id);
     spawnPs.set(id, p.then((sp) => { W.prefetch(sp.x, sp.z, 260); return sp; }));
   }
   return spawnPs.get(id);
@@ -580,6 +583,7 @@ function mapBlips() {
   b.push(...storeList(true));
   for (const e of eventBlips()) b.push({ type: 'event', ...e });
   b.push(...garage.blips());
+  b.push(...property.blips());
   b.push(...ebikes.blips(me.x, me.z));
   for (const r of remotes.values()) if (!r.dead) b.push({ x: r.x, z: r.z, type: 'player', name: r.name });
   return b;
@@ -709,6 +713,8 @@ const connecting = connect().then(async (ok) => {
   if (profile && profile.pos && typeof profile.pos.x === 'number') savedPos = profile.pos;
   me.name = storedName || cleanName(profile && profile.n) || randomName();
   me.look = profile && Array.isArray(profile.look) ? normLook(profile.look) : randomLook();
+  if (profile?.prop) property.setData(profile.prop); // (your places: spawn choices on the Play map)
+  property.ready(); // the listings (property.js): For Sale signs, your blips, the Play map's homes
   if (savedPos) menuDefault('last'); // most people carry on where they left off: build those streets
   try { await joinWorld(me.name, me.look); }
   catch (e) { console.error(e); net.online = false; netStatus.textContent = "Couldn't join the online world: solo mode. (" + (e.code || e.message) + ')'; await joinWorld(me.name, me.look); }
@@ -973,6 +979,7 @@ const startMap = createStartMap({
   draw: ui.drawPickMap,
   towns: W.startTowns().map((n) => { const t = W.places.towns.find((x) => x.name === n); return { name: n, x: t.x, z: t.z, sub: IOWA_TOWNS.has(n) ? 'Iowa' : 'Illinois' }; }),
   last: () => (savedPos ? { x: savedPos.x, z: savedPos.z, sub: W.areaAt(savedPos.x, savedPos.z)[0] || 'Where you left off' } : null),
+  homes: () => property.homes().map((p) => ({ id: 'prop:' + p.id, name: property.title(p), sub: `${p.unit ? p.unit + ' · ' : ''}${p.town}`, x: p.x, z: p.z })), // your places: wake up inside
   sound: (n) => fx.soundUi(n),
   hover: (id) => { spawnFor(id); }, // resting on a choice starts downloading its streets
   pick: (id) => startGame(id),
@@ -1013,6 +1020,10 @@ async function startGame(id) {
   scene.add(me.ch.g);
   respawn(true, sp);
   if (profile && profile.hp > 0) me.hp = clamp(profile.hp, 25, 100); // respawn() just set a full bar
+  // a home picked on the Play map, or Last location when you saved inside one: you wake up in there
+  const home = id.startsWith('prop:') ? property.byId.get(id.slice(5)) : id === 'last' ? property.lastInside() : null;
+  const inside = !!home && property.isOwned(home.id) && Math.hypot(home.x - sp.x, home.z - sp.z) < 40;
+  if (inside) enterHome(home, -1, true);
   startPlaying();
   profileReady = true;
   await pics;
@@ -1020,7 +1031,8 @@ async function startGame(id) {
   setTimeout(() => ui.el.hud.classList.remove('mmHold'), 8000); // (in case it never gets there)
   ui.el.menu.hidden = true; ui.el.hud.hidden = false;
   playing = true;
-  setTimeout(() => { loading(false); startSpawnCam(); }, 250); // a few frames to settle behind the cover
+  if (inside) { ui.el.hud.classList.remove('mmHold'); setTimeout(() => loading(false), 250); } // (no swoop down from the sky into a room)
+  else setTimeout(() => { loading(false); startSpawnCam(); }, 250); // a few frames to settle behind the cover
   selectWeapon(2);
   fx.unlockAudio();
   lockMouse();
@@ -1076,6 +1088,7 @@ function applyProfile(p) {
   if (Array.isArray(p.done)) eco.done = new Set(p.done.filter((g) => GOALS.some((x) => x.id === g)));
   if (Array.isArray(p.ammo)) WEAPONS.forEach((w, i) => { if (!w.melee && Number.isFinite(p.ammo[i * 2])) me.ammo[i] = { mag: clamp(p.ammo[i * 2] | 0, 0, w.mag || 99), res: clamp(p.ammo[i * 2 + 1] | 0, 0, 99999) }; });
   if (p.gar) garage.setData(p.gar);
+  if (p.prop) property.setData(p.prop); // (after the garage: owned places add car slots)
   lastCash = eco.cash;
 }
 function profileNow() {
@@ -1086,7 +1099,7 @@ function profileNow() {
     savedPos = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, h: Math.round(angDiff(0, v ? v.h : me.h) * 100) / 100, s: odd ? 1 : 0 };
   }
   const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? Math.min(99999, a.res | 0) : 0); }); // (the rules allow up to 100000)
-  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), t: Date.now() };
+  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), prop: property.data(interior.room?.prop?.id), t: Date.now() };
   if (savedPos) p.pos = savedPos;
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
 }
@@ -3345,6 +3358,9 @@ function passOut() {
 function useStore() {
   if (me.dead || me.enter) return false;
   if (me.sitAt) { standUp_(); return true; }
+  if (interior.room?.own) { useHome(); return true; } // your own place (property.js)
+  if (me.veh && !me.seat) { const pp = property.padNear(me.veh.x, me.veh.z); if (pp && pp.id !== padSkip) { storeCar(pp); return true; } } // pulled up at your garage
+  if (!me.veh && !interior.room) { const pd = property.doorNear(me.x, me.z); if (pd) { atPropertyDoor(pd); return true; } }
   if (interior.room) {
     if (interior.nearExit(me.x, me.z)) { leaveRoom(); return true; }
     if (useVenue(me)) return true; // bars and the casino: drinks, pool, darts, slots, blackjack, roulette
@@ -3382,6 +3398,83 @@ function useStore() {
   return false;
 }
 function standUp_() { me.sitAt = null; anim.stop(); }
+// ---- property (property.js): your door, your rooms, your garage
+let padSkip = null; // the garage spot you just drove out onto: E there gets you out, until you've driven off it
+function enterHome(p, atCar = -1, instant = false) {
+  const go = () => {
+    me.outside = { x: p.x, z: p.z, y: W.groundHeight(p.x, p.z), h: p.h + Math.PI }; // (leaving puts you back on the step, facing the street)
+    const at = property.enter(p, atCar);
+    if (me.swim) { me.swim = false; swim.reset(); }
+    me.x = at.x; me.y = at.y; me.z = at.z; me.vy = 0; me.h = at.h; camYaw = at.h; me.crouch = false;
+    if (!instant) fadeEl.style.opacity = '0';
+  };
+  if (instant) { go(); return; }
+  fadeEl.style.opacity = '1'; setTimeout(go, 350);
+}
+function atPropertyDoor(p) {
+  if (!property.isOwned(p.id)) { // a For Sale sign: the listing, buy it on the spot with cash
+    openShop(`Dynasty Ate · ${property.fullName(p)}`, [{ label: `Buy ${property.title(p)}`, sub: `${property.TIERS[p.tier].label} · ${p.addr}, ${p.town} · garage for ${p.slots} cars`, price: p.price, buy: () => { property.buy(p, () => true); closeShop(); } }]);
+    return;
+  }
+  if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
+  enterHome(p);
+}
+function useHome() {
+  const s = property.insideNear(me.x, me.z), p = interior.room.prop;
+  if (!s) return;
+  if (s.kind === 'exit') leaveRoom();
+  else if (s.kind === 'bed') sleepHome();
+  else if (s.kind === 'wardrobe') openShop('Wardrobe', clothingItems().filter((i) => !/^(Barber|Hair dye|Tattoo|Laser)/.test(i.label)).map((i) => ({ ...i, price: 0 })));
+  else if (s.kind === 'tv') ui.flashPrompt(property.toggleTv(s) ? 'TV on' : 'TV off');
+  else if (s.kind === 'car') driveOut(p, s.slot);
+}
+// sleep: health back and the game saved. The clock is shared online, so only alone (offline) do you sleep till morning
+function sleepHome() {
+  keys.clear(); fadeEl.style.opacity = '1';
+  setTimeout(() => {
+    me.hp = 100; resetDrunk();
+    let msg = 'You had a nap';
+    if (!net.online && adm.clockFrozen === null) {
+      const cur = (((net.now() + adm.clockOff) / 1000 / DAY_SECONDS + 0.33) % 1 + 1) % 1;
+      adm.clockOff += ((((8 / 24 - cur) % 1) + 1) % 1) * DAY_SECONDS * 1000; msg = 'You slept until morning';
+    }
+    saveNow();
+    fadeEl.style.opacity = '0'; ui.flashPrompt(`${msg} · health restored, game saved`);
+  }, 1600);
+}
+// drive in: the car goes into this place's garage (yours from now on, with its mods) and you're inside next to it
+function storeCar(p) {
+  const v = me.veh;
+  if (!property.storable(v)) { ui.flashPrompt(v.T.police || v.T.siren ? "The garage won't take that" : "That won't fit in a garage"); return; }
+  if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
+  if (Math.hypot(v.vx || 0, v.vz || 0) > 4) { ui.flashPrompt('Slow down'); return; }
+  const kept = garage.carsIn(p.id); // (a car of yours that's out still has its bay here)
+  if (!kept.some((c) => c.i === v.personal) && kept.length >= p.slots) { ui.flashPrompt(`This garage is full (${p.slots} cars)`); return; }
+  fadeEl.style.opacity = '1';
+  setTimeout(() => {
+    if (me.veh !== v) { fadeEl.style.opacity = '0'; return; }
+    const slot = garage.storeCar(v, p.id);
+    if (slot < 0) { fadeEl.style.opacity = '0'; ui.flashPrompt('You own as many cars as you can keep'); return; }
+    ejectMe(); removeVehicle(v.id); resetVehicle(v);
+    enterHome(p, slot, true); fadeEl.style.opacity = '0';
+    ui.flashPrompt(`${v.T.name} stored in your garage`);
+  }, 350);
+}
+// walk up to a car in your garage: E drives it out onto the street by the garage spot
+function driveOut(p, slot) {
+  fadeEl.style.opacity = '1';
+  setTimeout(() => {
+    const at = property.outSpot(p), c = garage.carsIn(p.id).find((q) => q.i === slot);
+    if (!c) { fadeEl.style.opacity = '0'; return; }
+    interior.leave(); me.outside = null;
+    const v = makeVehicle(newId('g'), c.ti, c.color, at);
+    v.h = at.h; v.y = W.groundHeight(at.x, at.z); scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v);
+    garage.takeOut(slot, v); padSkip = p.id;
+    me.x = v.x; me.z = v.z; me.y = v.y; me.vy = 0; camYaw = v.h;
+    me.enter = { v, phase: 'walk', t: 0, seat: 0 }; v.unlocked = true; finishEnter(v);
+    fadeEl.style.opacity = '0';
+  }, 350);
+}
 // a purchase at a counter: you hand over the cash, the clerk hands you the goods
 function counterSale() {
   if (me.veh) return;
@@ -3786,6 +3879,10 @@ initEmergency(scene, {
   extinguish: (v) => { v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.hp = Math.max(v.hp, -v.T.hp * 0.3); writeVeh(v, true); },
 });
 interior.initInteriors(scene);
+property.initProperty(scene, {
+  saved: () => markDirty(), feed: (t) => ui.addFeed(t), announce: (t, sub) => ui.announce(t, sub, '#8fe38a'), sound: (k) => (k === 'goal' ? fx.soundGoal() : fx.soundCash()),
+  night: () => weather.night > 0.5, waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
+});
 initVenues({ openShop, clothingItems });
 phone.initPhone({
   player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh, inRoom: !!interior.room, inHall: !!interior.room?.hall, speed: me.veh ? Math.abs(me.veh.speed || 0) : 0 }),
@@ -3887,6 +3984,7 @@ function updateHud(dt, t) {
     for (const sb of storeList(false)) blips.push(sb);
     for (const e of eventBlips()) blips.push({ type: 'event', ...e });
     blips.push(...garage.blips());
+    blips.push(...property.blips());
     blips.push(...ebikes.blips(me.x, me.z, 400));
     for (const s of police.stations()) if (Math.abs(s.x - me.x) < 400 && Math.abs(s.z - me.z) < 400) blips.push({ x: s.x, z: s.z, type: 'police' });
     for (const u of police.cops.values()) if (!police.isDown(u) && !u.parked) { const P = police.posOf(u); blips.push({ x: P.x, z: P.z, color: flash, size: u.kind === 3 ? 6 : u.kind === 2 ? 2.5 : 4, cop: 1 }); }
@@ -4031,6 +4129,8 @@ function update(dt, t) {
   updateEmergency(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), tSec);
   updateLandmarks(dt, tSec, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, weather.night);
   interior.updateRoom(dt, me, threatState);
+  property.update(dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, !!me.veh && !me.seat);
+  if (padSkip && !property.padNear(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, 9)) padSkip = null;
   updateVenues(dt, me);
   updateEvents(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), wanted.stars > 0 || !!interior.room);
   phone.update(dt);

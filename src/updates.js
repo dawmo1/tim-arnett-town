@@ -2,6 +2,17 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-07', title: 'Property, businesses and the new phone internet', items: [
+    'Buy your own place: 31 apartments, lofts, houses, high-end homes and garages in real buildings across Davenport, Bettendorf, Le Claire, Pleasant Valley, Rock Island, Moline, East Moline and Geneseo.',
+    'Browse them all on the Dynasty Ate Real Estate website on your phone: pictures, prices, garage space, a map pin, filters, and a button that sets your GPS to the door. Or walk up to a For Sale sign and buy it right there.',
+    'Places you own show a green house on your map and minimap. Walk up to the door and go in: apartments get a bed, a couch and a TV, houses a fireplace and a bedroom, and the high-end homes a glass wall over the river.',
+    'Sleep in your bed to heal up and save. Playing offline you sleep until morning; online the clock belongs to everyone, so you just wake up rested.',
+    'Your wardrobe changes your clothes for free.',
+    'Every place has a garage. Pull up at the blue ring by your place in almost any car and park it inside: it is yours from then on, mods and all. Cop cars, ambulances, fire trucks, buses and military vehicles are turned away.',
+    'Walk up to a car in your garage to drive it out onto the street. Owning garages also lets you keep more cars.',
+    'Pick one of your places on the Play map to wake up inside it. If you quit while at home, Last location starts you there too.',
+    'Sell a place back on the website for half what you paid. Call your Dynasty Ate agent from your phone contacts for directions home.',
+  ] },
   { date: '2026-12-07', title: 'Geneseo stores you can walk into', items: [
     "Walk into JW's Shooting Parlor on State Street for guns, ammo and body armor, and Four Seasons for clothes.",
     "Every Geneseo gas station shop is open to walk into: Hometown Express, both Cassie's, Fillips 66, Shellco, B&P Gas and Beck's, plus Trackside Liquor. Each has its aisles, drink coolers and a clerk at the counter.",

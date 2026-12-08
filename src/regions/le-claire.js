@@ -58,6 +58,11 @@ export default {
     // Scott County Freedom Rock on the levee
     { file: 'freedomrock', x: 19555.0, z: -8086.0, ground: true, load: 300, clear: [], solid: [[19555.0, -8086.0, 1.5, 1.0, 1.7]] },
   ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'lec-quarry', name: 'Quarry House', addr: '21222 Great River Road', town: 'Le Claire', tier: 'high', price: 240000, slots: 8, x: 19075.7, z: -10222.1, h: -1.57, car: [19081.7, -10222.1, 1.57], floors: 2 },
+  ],
   notes: 'Research: docs/regions/le-claire.md. Models: assets/src/regions/le-claire/le_claire.py (background Blender). '
     + 'Unverified: exact lots of Wide River Winery, Cody Road Coffee and Faithful Pilot within the 100 N block, Steventon\'s footprint, '
     + 'all model colours. Left to do: Lock & Dam 14 and the I-80 bridge belong to the countryside agent; Princeton is off the map.',

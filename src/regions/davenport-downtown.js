@@ -191,5 +191,14 @@ export default {
     // Dillon Memorial (1918) fountain at the foot of Main St, in the 1997 plaza
     { file: 'dillon', x: 167, z: 400, ground: true, load: 500, clear: [], solid: [[167, 400, 3.6, 3.6, 0.9], [167, 400, 1.5, 1.5, 13.4]] },
   ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'dav-lafayette', name: 'Lafayette Square Apartments', unit: 'Apt 2C', addr: '625 West 4th Street', town: 'Davenport', tier: 'cheap', price: 4800, slots: 2, x: -398.8, z: 23.6, h: 0.01, car: [-398.9, 13.1, -3.13], floors: 5 },
+    { id: 'dav-mississippi', name: 'Mississippi Lofts', unit: 'Loft 604', addr: '106 East 3rd Street', town: 'Davenport', tier: 'mid', price: 18500, slots: 2, x: 315.5, z: 119.6, h: 3.14, car: [315.4, 126.7, -0.01], floors: 6 },
+    { id: 'dav-edgewater', name: 'Edgewater on Third', unit: 'Unit 405', addr: 'West 3rd Street', town: 'Davenport', tier: 'mid', price: 16000, slots: 2, x: -127.9, z: 143.3, h: 0.01, car: [-128, 134.3, 3.16], floors: 5 },
+    { id: 'dav-wells', name: 'Wells Fargo Building', unit: 'Loft 5A', addr: 'West 3rd Street', town: 'Davenport', tier: 'mid', price: 24000, slots: 2, x: 133.2, z: 139.3, h: -0.03, car: [133.1, 133.6, 3.15], floors: 5 },
+    { id: 'dav-federal', name: 'Federal Street Garage', addr: 'Federal Street', town: 'Davenport', tier: 'garage', price: 14000, slots: 8, x: 1179.9, z: -122.3, h: -0.51, car: [1183, -128, 2.66], floors: 1 },
+  ],
   notes: 'Town agent pass 1 (Wave 2). Names: 16 real businesses/buildings by OSM id. Places: signs, murals, a 2nd St sculpture, riverfront trail furniture (LeClaire Park + Main Street Landing), Dillon plaza, streetscape-plan corners. Models: Kahl/Capitol, Union Station, Freight House, Dillon Memorial. Left: Main Street Landing play tower/splash pad (opened 2026, no kind for it), River Music Experience/Redstone model, wrong OSM heights (see docs).',
 };

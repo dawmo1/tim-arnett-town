@@ -264,10 +264,12 @@ button { font: inherit; }
 .smPin:hover::before { transform: scale(1.3); }
 .smPin.on { z-index: 1; }
 .smPin.on::before { background: #9fc08a; transform: scale(1.45); }
-.smPin.on::after, #mmStart.anyTown .smPin:not(.smLast)::after { animation: smPulse 1.4s ease-out infinite; }
+.smPin.on::after, #mmStart.anyTown .smPin:not(.smLast):not(.smHome)::after { animation: smPulse 1.4s ease-out infinite; }
 .smLast::before { border-radius: 2px; transform: rotate(45deg); background: #ffd23f; }
 .smLast:hover::before { transform: rotate(45deg) scale(1.3); }
 .smLast.on::before { background: #ffd23f; transform: rotate(45deg) scale(1.5); }
+.smHome::before { border-radius: 3px; background: #2fa84f; }
+.smHome.on::before { background: #4fd06f; transform: scale(1.5); }
 @keyframes smPulse { from { opacity: .9; transform: scale(.45); } to { opacity: 0; transform: scale(1.25); } }
 .smInfo { position: absolute; left: 12px; bottom: 12px; margin: 0; display: grid; gap: 3px; max-width: calc(100% - 24px); padding: 9px 14px 8px; background: rgba(0,0,0,.82); border-left: 4px solid #9fc08a; pointer-events: none; }
 .smInfo b { font: 400 clamp(20px, 3.4vh, 26px)/1 var(--display); text-transform: uppercase; letter-spacing: .5px; }
@@ -808,3 +810,47 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 
 /* update notice (src/updater.js): a GTA-style black label, top centre under the compass */
 #updNotice { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 60; background: rgba(0,0,0,.82); color: #fff; font: 600 15px/1.3 var(--sans, sans-serif); letter-spacing: .4px; padding: 9px 16px 8px; border-left: 4px solid #f0c419; max-width: min(560px, calc(100vw - 32px)); text-align: center; pointer-events: none; }
+
+/* ---------- Dynasty Ate Real Estate (the phone browser's property site, src/web/sites/dynasty.js) ---------- */
+.dyn{min-height:100%;background:#f3f1ec;color:#1d1d1f;font:14px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif}
+.dynHead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:18px 22px 14px;background:linear-gradient(120deg,#1d6b4a,#0f3d2a 70%);color:#fff;border-bottom:4px solid #c9a23a}
+.dynLogo b{display:block;font:400 40px/0.9 var(--display);letter-spacing:1px;text-shadow:2px 2px 0 rgba(0,0,0,.35)}
+.dynLogo span{font-size:11px;letter-spacing:3px;opacity:.85}
+.dynMine{font-size:13px;opacity:.9;text-align:right}
+.dynBody{padding:14px 22px 26px;max-width:1180px;margin:0 auto}
+.dynBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.dynChip{border:1px solid #c9c4b6;background:#fff;color:#333;border-radius:16px;padding:6px 12px;font:600 13px system-ui,sans-serif;cursor:pointer}
+.dynChip.on{background:#1d6b4a;border-color:#1d6b4a;color:#fff}
+.dynSel{border:1px solid #c9c4b6;border-radius:6px;padding:6px 8px;background:#fff;font:13px system-ui,sans-serif;color:#222}
+.dynGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.dynCard{display:flex;flex-direction:column;text-align:left;padding:0;border:0;border-radius:8px;overflow:hidden;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18);cursor:pointer;color:inherit;font:inherit}
+.dynCard:hover,.dynCard:focus-visible{box-shadow:0 0 0 3px #c9a23a,0 4px 10px rgba(0,0,0,.2);outline:none}
+.dynCard canvas{width:100%!important;height:auto!important;aspect-ratio:26/15;display:block}
+.dynCard.owned{box-shadow:0 0 0 3px #2fa84f}
+.dynInfo{padding:9px 11px 11px;display:flex;flex-direction:column;gap:3px}
+.dynInfo b{font-size:15px}
+.dynInfo small{color:#666;font-size:12px}
+.dynRow{display:flex;align-items:center;gap:8px;margin-top:4px}
+.dynTier{font:700 10px system-ui,sans-serif;letter-spacing:1px;text-transform:uppercase;padding:3px 7px;border-radius:3px;color:#fff;background:#666}
+.dyn-cheap{background:#7a6a55}.dyn-mid{background:#9a4b34}.dyn-house{background:#3f7d3a}.dyn-high{background:#1d1d1f}.dyn-garage{background:#3f6f9e}
+.dynSlots{font-size:12px;color:#555}
+.dynPrice{margin-left:auto;font:400 20px var(--display);color:#1d6b4a}
+.dynCard.owned .dynPrice{color:#2fa84f}
+.dynEmpty{color:#666;padding:20px 0}
+.dynBack{border:0;background:none;color:#1d6b4a;font:700 14px system-ui,sans-serif;cursor:pointer;padding:4px 0 10px}
+.dynDetail{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px}
+.dynPic canvas{width:100%!important;height:auto!important;aspect-ratio:52/30;border-radius:8px;display:block}
+.dynSide h2{margin:0;font:400 34px/1 var(--display)}
+.dynAddr{color:#555;margin:4px 0 6px}
+.dynBlurb{margin:10px 0 6px;color:#333}
+.dynFeats{margin:0 0 10px;padding-left:18px;color:#333}
+.dynBig{font:400 38px var(--display);color:#1d6b4a;margin:4px 0 10px}
+.dynActs{display:flex;flex-wrap:wrap;gap:8px}
+.dynActs button{border:0;border-radius:6px;padding:10px 16px;font:700 14px system-ui,sans-serif;cursor:pointer}
+.dynBuy{background:#1d6b4a;color:#fff}.dynSell{background:#b23b2e;color:#fff}.dynGps{background:#e7e2d6;color:#222}
+.dynActs button:hover,.dynActs button:focus-visible{filter:brightness(1.12);outline:2px solid #c9a23a}
+.dynMsg{margin-top:10px;padding:8px 10px;background:#fff7dc;border-left:4px solid #c9a23a;font-size:13px}
+.dynMap{margin-top:18px;height:240px;border-radius:8px;overflow:hidden;background:#1b2330}
+.dynMap canvas{width:100%;height:100%;display:block}
+.dynFoot{margin-top:26px;color:#888;font-size:11px;text-align:center}
+@media (max-width:700px){.dynDetail{grid-template-columns:1fr}.dynHead{flex-direction:column;align-items:flex-start}.dynBody{padding:12px}.dynLogo b{font-size:32px}}

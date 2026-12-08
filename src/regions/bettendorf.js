@@ -177,6 +177,14 @@ export default {
     { file: 'museum', x: 6252, z: -3226, ground: true, load: 700, clear: [[6250, -3226, 34, 41.5]],
       solid: [[6237.5, -3211, 20.5, 16, 8.5], [6268, -3205, 13, 18, 11], [6262, -3248, 9, 18.5, 11], [6269, -3186, 7.5, 2.5, 13]] },
   ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'bet-middle', addr: '1611 Middle Road', town: 'Bettendorf', tier: 'house', price: 38000, slots: 4, x: 5662, z: -2187, h: 0.35, car: [5656.4, -2202.1, 3.5], floors: 2 },
+    { id: 'bet-spartina', addr: '4053 Spartina Court', town: 'Bettendorf', tier: 'house', price: 46000, slots: 4, x: 8556.9, z: -3238.5, h: 0, car: [8556.7, -3249.5, 3.16], floors: 2 },
+    { id: 'bet-idaho', addr: '5663 Idaho Drive', town: 'Bettendorf', tier: 'high', price: 120000, slots: 6, x: 9003.2, z: -6180.7, h: 1.64, car: [8990.9, -6180, -1.51], floors: 2 },
+    { id: 'bet-easthill', name: 'East Hill Carriage House', addr: 'Belmont Road', town: 'Riverdale', tier: 'garage', price: 9500, slots: 6, x: 9689.7, z: -2215.8, h: -1.9, car: [9695.4, -2213.9, 1.25], floors: 1 },
+  ],
   notes: 'Sources and guesses: docs/regions/bettendorf.md. Models (assets/src/regions/bettendorf/bettendorf.py) use the OSM '
     + 'footprints; facade colours are guesses. Not done: Arconic Davenport Works massing (1.6 km mill, OSM height 12.7 m is low), '
     + 'Bettendorf High School model, State St two-way conversion (unconfirmed), Faye\'s Field Rotary Row instruments.',

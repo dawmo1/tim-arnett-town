@@ -21,6 +21,8 @@ const later = (f, ms) => setTimeout(f, ms);
 // garage.js (car customization agent) may not exist yet
 let garageP = null;
 const garage = () => (garageP ||= import('./garage.js').catch(() => null));
+let propP = null;
+const propMod = () => (propP ||= import('./property.js').catch(() => null));
 
 // ---------- people ----------
 const CHARS = {
@@ -242,6 +244,14 @@ async function garageMenu() {
   if (!g || g.cars().length < 2) { dial('Arnett Auto', arnettAuto); return; }
   push(() => ({ title: 'Arnett Auto', color: colorOf('Arnett Auto'), rows: g.cars().map((c) => ({ label: c.name, sub: c.selected ? 'Your last ride' : 'In the garage', act: () => dial('Arnett Auto', () => arnettAuto(c.i)) })) }));
 }
+// your Dynasty Ate agent: your places (a GPS waypoint to each), or the pitch when you don't have one
+async function agentMenu() {
+  const P = await propMod(); if (!P) return;
+  await P.ready();
+  const mine = P.owned();
+  if (!mine.length) { dial('Dynasty Ate', () => pick(["Dynasty Ate, you're through to Chad. You don't own anything yet! Check the listings at dynastyate.com.", "Still renting? Brother. Dynastyate.com. I've got a studio in Rock Island with your name on it.", 'Every house in the Quad Cities is for sale if the price is right. Most of them are on our website.'])); return; }
+  push(() => ({ title: 'Dynasty Ate', color: colorOf('Dynasty Ate'), rows: mine.map((p) => ({ label: P.title(p), sub: `${P.TIERS[p.tier].label} · ${p.town} · GPS to the door`, act: () => { P.gps(p); ui.flashPrompt(`Waypoint: ${P.title(p)}`); back(); } })) }));
+}
 function taxi() {
   const p = ctx.player(), wp = ctx.waypoint();
   if (!wp) return 'Quad City Cab. Set a waypoint first, then call back.';
@@ -281,6 +291,7 @@ function emergency(kind) {
 const CONTACTS = () => [
   { name: 'Arnett Auto', menu: garageMenu },
   { name: 'Mechanic', answer: mechanic },
+  { name: 'Dynasty Ate', menu: agentMenu },
   { name: 'Quad City Cab', answer: taxi },
   { name: '911 Emergency', menu: () => push(nineOneOne) },
   ...NAMES.map((n) => ({ name: n, answer: () => pick(CHARS[n].calls) })),

@@ -354,6 +354,14 @@ export default {
     { file: 'deerewiman', x: 4373.7, z: 2356.1, ground: true, load: 600, clear: [[4372, 2356, 3, 3]],
       solid: [[4371.5, 2351.7, 10, 6.2, 13], [4371.3, 2364, 7.5, 6.5, 13], [4358.5, 2355.5, 2.5, 4, 12], [4375, 2373.8, 3.4, 3.4, 7]] },
   ],
+  // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
+  // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
+  props: [
+    { id: 'mol-enterprise', name: 'Moline Enterprise Lofts', unit: 'Loft 210', addr: 'River Drive', town: 'Moline', tier: 'mid', price: 19500, slots: 2, x: 5402.1, z: 1497.5, h: -2.73, car: [5404.9, 1502.6, 0.5], floors: 5 },
+    { id: 'mol-leclaire', name: 'The LeClaire', unit: 'Penthouse', addr: '19th Street', town: 'Moline', tier: 'high', price: 110000, slots: 4, x: 5528.6, z: 1699.2, h: -1.11, car: [5534.5, 1696.3, -4.26], floors: 14 },
+    { id: 'mol-28a', addr: '2935 28th Avenue A', town: 'Moline', tier: 'house', price: 26000, slots: 3, x: 6682.6, z: 4661.4, h: -2.12, car: [6684.1, 4662.5, 0.94], floors: 2 },
+    { id: 'mol-6th', name: '6th Avenue Garage', addr: '6th Avenue', town: 'Moline', tier: 'garage', price: 12000, slots: 6, x: 5685.8, z: 1822.2, h: 0.46, car: [5683.2, 1816.8, -2.68], floors: 1 },
+  ],
   notes: 'Research, sources and open issues: docs/regions/moline.md. Bounds overlap East Moline / Coal Valley / Rock Island; '
     + 'only Moline-proper things are placed (x < 9550 mostly, plus Black Hawk College names). Unverified: water-tower colours, '
     + 'Deere-Wiman paint colours, Wharton roof form. To do: SouthPark Mall entrance model, WIU Riverfront Hall model, '

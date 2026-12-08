@@ -11,13 +11,17 @@ let ctx = null;
 export function initGarage(c) { ctx = c; }
 
 // ---------- personal garage ----------
-const KEY = 'tat-garage', MAX = 12;
+// MAX: the cars you can own with no property; owned garages and homes add their slots (setExtraSlots, property.js), up to HARD
+const KEY = 'tat-garage', MAX = 12, HARD = 72;
+let extra = 0;
+export const cap = () => MAX + extra;
+export function setExtraSlots(n) { extra = Math.max(0, Math.min(HARD - MAX, n | 0)); }
 let store = { cars: [], sel: 0 };
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && Array.isArray(s.cars)) store = s; } catch { /* private mode */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ } ctx?.saved?.(); };
 // the saved profile carries the garage too (main.js); the server drops nulls, modsOf() fills them back in
 export const data = () => clone(store);
-export function setData(s) { if (s && Array.isArray(s.cars)) { store = { cars: s.cars.slice(0, MAX), sel: Math.max(0, Math.min(s.cars.length - 1, s.sel | 0)) }; try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ } } }
+export function setData(s) { if (s && Array.isArray(s.cars)) { store = { cars: s.cars.slice(0, HARD), sel: Math.max(0, Math.min(s.cars.length - 1, s.sel | 0)) }; try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ } } }
 const clone = (o) => JSON.parse(JSON.stringify(o));
 let live = null; // the delivered (or saved-in-the-shop) personal car out in the world
 const alive = (v) => v && !v.exploded && ctx.vehicles().includes(v);
@@ -26,7 +30,7 @@ export const cars = () => store.cars.map((c, i) => ({ i, name: c.name, ti: c.ti,
 // add a car to the garage (phone dealership): TYPES index, 'Sports car' or 'SPORTS'. Returns its slot, or -1 when full.
 export function addCar(type, color = 0xc62828) {
   const ti = typeof type === 'number' ? type : V[String(type).toUpperCase()] ?? TYPES.findIndex((t) => t.name.toLowerCase() === String(type).toLowerCase());
-  if (!TYPES[ti] || store.cars.length >= MAX) return -1;
+  if (!TYPES[ti] || store.cars.length >= cap()) return -1;
   store.sel = store.cars.push({ ti, color, name: TYPES[ti].name, mods: newMods({ color }) }) - 1;
   save();
   return store.sel;
@@ -45,11 +49,33 @@ export function deliver(i = store.sel) {
 function remember(v) {
   const rec = { ti: v.ti, color: v.color, name: v.T.name, mods: clone(modsOf(v)) };
   if (v.personal !== undefined && store.cars[v.personal]) store.cars[v.personal] = rec;
-  else if (store.cars.length < MAX) v.personal = store.cars.push(rec) - 1;
+  else if (store.cars.length < cap()) v.personal = store.cars.push(rec) - 1;
   else return false;
   store.sel = v.personal; v.stolenOnce = true; live = v; save();
   return true;
 }
+// ---------- cars kept at a property (property.js): rec.where = the property's id; none = the Arnett Auto lot ----------
+// slots of the cars stored at a property (the one out on the street, if it's from there, isn't parked inside)
+export const carsIn = (where) => store.cars.map((c, i) => ({ i, ti: c.ti, color: c.color, name: c.name, mods: clone(modsOf({ mods: c.mods, color: c.color })), out: alive(live) && live.personal === i })).filter((c) => store.cars[c.i].where === where);
+// drive a car into a property's garage: a car you own (v.personal) moves there with its mods; any other car becomes yours.
+// Returns its slot, or -1 when you own as many cars as you can.
+export function storeCar(v, where) {
+  const rec = { ti: v.ti, color: v.color, name: v.T.name, mods: clone(modsOf(v)), where };
+  if (v.personal !== undefined && store.cars[v.personal]) store.cars[v.personal] = rec;
+  else if (store.cars.length < cap()) v.personal = store.cars.push(rec) - 1;
+  else return -1;
+  store.sel = v.personal; if (live === v) live = null; save();
+  return v.personal;
+}
+// a car driven out of a property's garage (main.js spawned it): it's the personal car out in the world now
+export function takeOut(i, v) {
+  const c = store.cars[i]; if (!c) return;
+  if (alive(live) && live !== v && live !== ctx.myVeh() && !live.driver) ctx.remove(live); // (one personal car out at a time)
+  v.mods = clone(c.mods); v.personal = i; v.keep = true; v.stolenOnce = true; store.sel = i; live = v;
+  applyMods(v); ctx.writeVeh(v); save();
+}
+// a property sold: its cars go back to the Arnett Auto lot
+export function evict(where) { let n = 0; for (const c of store.cars) if (c.where === where) { delete c.where; n++; } if (n) save(); return n; }
 // map / minimap: your personal car while it's out and you aren't in it
 export function blips() { return alive(live) && live !== ctx.myVeh() ? [{ x: live.x, z: live.z, type: 'car', name: `Personal ${live.T.name}` }] : []; }
 
