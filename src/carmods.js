@@ -20,6 +20,10 @@ export const PALETTE = [['Black', 0x0c0d0f], ['Graphite', 0x2b2e33], ['Silver', 
 export const SPOILERS = ['None', 'Lip spoiler', 'GT wing', 'Drag wing'];
 // cars with a boot lid or hatch a wing sits on (the GLB models; vehicles.js tuneOf adds a little grip)
 export const spoilerOk = (T) => ['Sedan', 'Sports car', 'Hatchback', 'Muscle car', 'Convertible', 'Taxi'].includes(T.name);
+// cars that leave the factory with a spoiler on the boot (built into the model): the menu's first choice is that one, and a fitted mod replaces it
+const FACTORY = { 'Sports car': 'Stock wing', 'Muscle car': 'Stock ducktail' };
+const FACTORY_WING = new Set(['Sports car']); // a raised wing that gets taken off when another is fitted (the ducktail is part of the boot lid)
+export const spoilerNames = (T) => (FACTORY[T.name] ? [FACTORY[T.name], ...SPOILERS.slice(1)] : SPOILERS);
 export const NEONS = [['White', 0xffffff], ['Red', 0xff2a2a], ['Blue', 0x2a6bff], ['Electric blue', 0x00e5ff], ['Green', 0x2aff5a], ['Lime', 0xb6ff00], ['Yellow', 0xffd600], ['Orange', 0xff7a00], ['Purple', 0xb03aff], ['Pink', 0xff3ab8]];
 
 export const newMods = (v) => ({ engine: 0, brakes: 0, suspension: 0, turbo: 0, armor: 0, bp: 0, nitro: 0, paint: { c1: v.color, c2: null, f: 0 }, rims: { s: 0, c: null }, tint: 0, neon: null, horn: 0, plate: '' });
@@ -170,10 +174,37 @@ function spoilerGeo(ti, s, D) {
   spoilerGeos.set(k, g);
   return g;
 }
+// the factory wing lives in the boot lid's trim mesh: a copy of its index without the triangles that stand above the rear deck
+const noWing = new WeakMap(); // geometry -> the same geometry minus the wing
+function factoryWing(v, root, D, show) {
+  const trunk = v.mesh.userData.parts?.parts?.trunk; if (!trunk) return;
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), mtx = new THREE.Matrix4(), a = new THREE.Vector3();
+  trunk.traverse((m) => {
+    if (!m.isMesh || m.userData.mn !== 'trim') return;
+    if (!m.userData.stockGeo) m.userData.stockGeo = m.geometry;
+    const g0 = m.userData.stockGeo;
+    if (show) { m.geometry = g0; return; }
+    let g = noWing.get(g0);
+    if (!g) {
+      const P = g0.attributes.position, I = g0.index, n = I ? I.count : P.count, keep = [];
+      mtx.multiplyMatrices(inv, m.matrixWorld);
+      for (let t = 0; t < n; t += 3) {
+        let y = 0, z = 0;
+        for (let k = 0; k < 3; k++) { a.fromBufferAttribute(P, I ? I.getX(t + k) : t + k).applyMatrix4(mtx); y += a.y / 3; z += a.z / 3; }
+        if (!(y > D.y + 0.03 && z < D.z + 0.7)) for (let k = 0; k < 3; k++) keep.push(I ? I.getX(t + k) : t + k);
+      }
+      g = g0.clone(); g.setIndex(keep); noWing.set(g0, g);
+    }
+    m.geometry = g;
+  });
+}
 function applySpoiler(v, root, s, paint) {
   const old = root.userData.spoiler; if (old) { root.remove(old); root.userData.spoiler = null; }
-  if (!s || !spoilerOk(v.T)) return;
+  if (!spoilerOk(v.T)) return;
   const D = deck(v, root); if (!D || !Number.isFinite(D.y)) return;
+  if (FACTORY_WING.has(v.T.name)) factoryWing(v, root, D, !s);
+  if (!s) return;
   const G = spoilerGeo(v.ti, s, D), g = new THREE.Group(), w = new THREE.Mesh(G.wing, paint); w.castShadow = true; g.add(w);
   if (G.strut) g.add(new THREE.Mesh(G.strut, STRUT));
   root.add(g); root.userData.spoiler = g;

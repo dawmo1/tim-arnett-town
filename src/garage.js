@@ -2,7 +2,7 @@
 // preview, buy with Enter) and the personal garage: the cars you own (saved in the profile's gar), delivered by
 // Arnett Auto, sold back, insured (Mostly Mutual) and stored in property garages (property agent: where / storeCar).
 import { TYPES, V } from './vehicles.js';
-import { applyMods, modsOf, newMods, horn, FINISHES, RIMS, TINTS, HORNS, PALETTE, NEONS, SPOILERS, spoilerOk } from './carmods.js';
+import { applyMods, modsOf, newMods, horn, FINISHES, RIMS, TINTS, HORNS, PALETTE, NEONS, spoilerNames, spoilerOk } from './carmods.js';
 import { eco, spend, addCash } from './economy.js';
 import { priceOf, deliveryOf, sellValue, streetValue, trackerPrice, claimFee, STREET_COOLDOWN } from './carshop.js';
 import { hangarSpot } from './planes.js';
@@ -219,7 +219,7 @@ function menu(v) {
     ] },
     !bike && { label: 'Windows', items: TINTS.map((n, i) => opt(n, 'tint', i, [0, 100, 200, 350][i])) },
     !bike && { label: 'Neon kits', view: 'low', items: [opt('None', 'neon', null, 0), ...NEONS.map(([n, c]) => opt(swatch(c) + n, 'neon', c, 500))] },
-    spoilerOk(v.T) && v.mesh.userData.parts?.model && { label: 'Spoilers', view: 'rear', items: SPOILERS.map((n, i) => opt(n, 'spoiler', i, [0, 400, 1100, 1600][i], { info: 'A touch more grip in the corners' })) },
+    spoilerOk(v.T) && v.mesh.userData.parts?.model && { label: 'Spoilers', view: 'rear', items: spoilerNames(v.T).map((n, i) => opt(n, 'spoiler', i, [0, 400, 1100, 1600][i], { info: 'A touch more grip in the corners' })) },
     { label: 'Horns', items: HORNS.map((n, i) => opt(n, 'horn', i, [0, 150, 250, 300, 400, 500][i], { horn: i, info: 'H to honk while driving' })) },
     { label: 'Plate', view: 'rear', items: [{ label: 'Custom text', plate: true, price: 100, info: 'Up to 8 letters and numbers' }, opt('Standard (TIM 2026)', 'plate', '', 0)] },
     { label: 'Engine', items: levels('engine', ['Stock', 'EMS Upgrade, Level 1', 'EMS Upgrade, Level 2', 'EMS Upgrade, Level 3', 'EMS Upgrade, Level 4'], [0, 500, 1200, 2500, 4500], 'Acceleration and top speed') },

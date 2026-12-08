@@ -2,6 +2,12 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Your cars and the mechanic', items: [
+    'The mechanic now only brings your own cars, free: call him (P or the phone) and pick one, and he drops it at the nearest street with the GPS on it.',
+    'Cars you left out on the street last time are waiting at the Arnett Auto lot: the mechanic and the Arnett Auto contact list them and bring them back to you.',
+    'The phone shows where each of your cars is: in a garage, on the lot, out on the street or destroyed.',
+    'The mod shop knows when your car came with a spoiler: it shows as the stock option, and a new wing replaces it instead of sitting on top of it.',
+  ] },
   { date: '2026-12-08', title: 'Business update', items: [
     'New Business app on the phone: see every business you run, order supplies, start supply and sell runs, empty the safes, buy upgrades and find buildings for sale.',
     'Phone hustles you run right from your phone: dropshipping, print-on-demand shirts, a meme-coin rig, sneaker flipping, an influencer channel, a ghost kitchen, phone repair and car flipping. They earn while you play, with random viral hits and disasters.',

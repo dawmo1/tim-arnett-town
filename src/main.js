@@ -3707,10 +3707,21 @@ function clothingItems() {
   return items;
 }
 // ---- phone: call a mechanic to drop a car off near you
+// the mechanic only brings your own cars (garage.js): free, to the street nearest you, with the GPS on it
 function callMechanic() {
   if (!playing || me.dead || interior.room) return;
-  const car = (label, ti, price) => ({ label, sub: 'Delivered to the nearest street', price, buy: () => deliverCar(ti, label) });
-  openShop('Phone: Arnett Auto mechanic', [car('Sedan', V.SEDAN, 100), car('Hatchback', V.HATCH, 90), car('SUV', V.SUV, 150), car('Pickup', V.PICKUP, 150), car('Motorbike', V.BIKE, 120), car('E-bike', V.EBIKE, 60), car('Sports car', V.SPORTS, 300), car('Muscle car', V.MUSCLE, 400), car('Monster truck', V.MONSTER, 900)]);
+  const list = garage.cars();
+  if (!list.length) { ui.flashPrompt("Mechanic: you don't own a car yet. Buy one online at Tim's Discount Wheels"); return; }
+  openShop('Phone: mechanic, your cars', list.map((c) => ({
+    label: c.name,
+    sub: (c.place = c.place.replace(' · call for delivery', ''), c.dead) ? 'Destroyed · claim it on Mostly Mutual first' : c.driving ? "You're driving it" : c.kind === 'air' ? `${c.place} · they'll set the GPS` : c.kind === 'boat' ? `${c.place} · they'll set the GPS` : `${c.place} · dropped at the nearest street`,
+    price: 0,
+    buy: () => {
+      if (c.dead) { ui.flashPrompt(`Your ${c.name} was destroyed: claim it on Mostly Mutual`); return; }
+      if (c.driving) { ui.flashPrompt(`You're already in your ${c.name}`); return; }
+      closeShop(); garage.deliver(c.i);
+    },
+  })));
 }
 let deliverN = 0;
 // phone taxi: fade to black, stream the streets at the waypoint, step out on the sidewalk there

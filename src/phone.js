@@ -230,7 +230,7 @@ function callScreen() { return { title: call ? call.name : '', color: call ? col
 // hang up, put the phone away, then act (so overlays like the mechanic's menu aren't covered)
 const thenClose = (f, ms = 1100) => later(() => { close(); if (!ctx.player().dead) f(); }, ms);
 
-function mechanic() { thenClose(() => ctx.mechanic()); return 'Mechanic here. Which ride do you want dropped off?'; }
+function mechanic() { thenClose(() => ctx.mechanic()); return 'Mechanic here. Which of your rides do you want dropped off?'; }
 // bring a garage car (slot i, or the last one out) to the nearest street
 async function arnettAuto(i) {
   const g = await garage();
@@ -249,7 +249,7 @@ async function arnettAuto(i) {
 async function garageMenu() {
   const g = await garage();
   if (!g || g.cars().length < 2) { dial('Arnett Auto', arnettAuto); return; }
-  push(() => ({ title: 'Arnett Auto', color: colorOf('Arnett Auto'), rows: g.cars().map((c) => ({ label: c.name, sub: c.dead ? 'Destroyed: claim it on Mostly Mutual' : c.selected ? 'Your last ride' : 'In the garage', act: () => dial('Arnett Auto', () => arnettAuto(c.i)) })) }));
+  push(() => ({ title: 'Arnett Auto', color: colorOf('Arnett Auto'), rows: g.cars().map((c) => ({ label: c.name, sub: c.place, act: () => dial('Arnett Auto', () => arnettAuto(c.i)) })) }));
 }
 // your Dynasty Ate agent: your places (a GPS waypoint to each), or the pitch when you don't have one
 async function agentMenu() {
