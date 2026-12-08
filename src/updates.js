@@ -2,6 +2,16 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-08', title: 'Property, businesses and the new phone internet', items: [
+    "Four car websites on the phone: Tim's Discount Wheels (cheap used cars), Kimberly Road Auto Plaza (trucks, SUVs, bikes and work vehicles), Levee Legends Motorsport (sports, muscle and luxury cars) and SkyRiver Air & Marine (a speedboat, planes and a helicopter).",
+    'Every vehicle has a picture of the real thing, speed, acceleration, braking and handling bars, and you pick its colour before you buy.',
+    'Cars come to the nearest street. Planes and the helicopter wait at Quad City International, boats at the nearest marina.',
+    'Your garage holds 12 vehicles (more with property garages). Arnett Auto\'s website shows where each one is, brings it round and buys it back for half its price plus half of what you spent on mods.',
+    'Arnett Auto now buys a stolen street car off you, no questions asked, once every 30 minutes. Or pay for a tracker and insurance and it joins your garage.',
+    'Mostly Mutual insures every car you own: if yours gets blown up, file a claim on their website and get it back for a small fee.',
+    'New at Arnett Auto: pearlescent paint, spoilers, transmission upgrades and a Sell option. Everything you buy stays on the car.',
+    'Arnett Arms has a proper online store for ammo, loadouts and body armor.',
+  ] },
   { date: '2026-12-08', title: 'Accounts', items: [
     'You now need an account to play, so your money, cars and progress are always saved and follow you to any computer.',
     'Press Play as a guest and the Character panel opens on Create account. Anything you already had as a guest comes with you.',

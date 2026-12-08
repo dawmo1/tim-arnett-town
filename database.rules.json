@@ -163,21 +163,25 @@
           "$other": { ".validate": false }
         },
         "gar": {
-          "sel": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 12" },
+          "sel": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 40" },
+          "sa": { ".validate": "newData.isNumber()" },
           "cars": {
-            ".validate": "!newData.child('12').exists()",
+            ".validate": "!newData.child('40').exists()",
             "$i": {
               ".validate": "newData.hasChildren(['ti'])",
               "ti": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 200" },
               "color": { ".validate": "newData.isNumber()" },
               "name": { ".validate": "newData.isString() && newData.val().length <= 32" },
+              "where": { ".validate": "newData.isString() && newData.val().length <= 24" },
+              "dead": { ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1)" },
+              "ms": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000" },
               "mods": {
                 "engine": { ".validate": "newData.isNumber()" }, "brakes": { ".validate": "newData.isNumber()" }, "suspension": { ".validate": "newData.isNumber()" },
                 "turbo": { ".validate": "newData.isNumber()" }, "armor": { ".validate": "newData.isNumber()" }, "bp": { ".validate": "newData.isNumber()" },
                 "nitro": { ".validate": "newData.isNumber()" }, "tint": { ".validate": "newData.isNumber()" }, "neon": { ".validate": "newData.isNumber()" },
-                "horn": { ".validate": "newData.isNumber()" },
+                "horn": { ".validate": "newData.isNumber()" }, "trans": { ".validate": "newData.isNumber()" }, "spoiler": { ".validate": "newData.isNumber()" },
                 "plate": { ".validate": "newData.isString() && newData.val().length <= 8" },
-                "paint": { "c1": { ".validate": "newData.isNumber()" }, "c2": { ".validate": "newData.isNumber()" }, "f": { ".validate": "newData.isNumber()" }, "$other": { ".validate": false } },
+                "paint": { "c1": { ".validate": "newData.isNumber()" }, "c2": { ".validate": "newData.isNumber()" }, "f": { ".validate": "newData.isNumber()" }, "p": { ".validate": "newData.isNumber()" }, "$other": { ".validate": false } },
                 "rims": { "s": { ".validate": "newData.isNumber()" }, "c": { ".validate": "newData.isNumber()" }, "$other": { ".validate": false } },
                 "$other": { ".validate": false }
               },

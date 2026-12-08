@@ -8,7 +8,6 @@ import * as W from './world.js';
 import { eco, spend } from './economy.js';
 import { wanted } from './wanted.js';
 import { drunk } from './drunk.js';
-import { TYPES } from './vehicles.js';
 import { clockText } from './daynight.js';
 import { dispatch } from './emergency.js';
 import { fmtDist } from './util.js';
@@ -229,7 +228,9 @@ async function arnettAuto(i) {
   const g = await garage();
   if (g && g.deliver) {
     const cars = g.cars(), c = cars[i ?? cars.findIndex((x) => x.selected)];
-    if (!c) return 'No personal vehicle yet. Buy one online or save one at Arnett Auto';
+    if (!c) return 'No personal vehicle yet. Buy one online or get a tracker fitted at Arnett Auto';
+    if (c.dead) return `Your ${c.name} was destroyed. File a claim at mostlymutual.com first`;
+    if (c.kind !== 'road') { thenClose(() => g.deliver(c.i)); return c.kind === 'air' ? `Your ${c.name} is being fuelled up at Quad City International. Follow the GPS.` : `Your ${c.name} is tied up at the marina. Follow the GPS.`; }
     if (g.blips().length && c.selected) return `Your ${c.name} is already out. It's on your map`;
     if (ctx.player().inHall) return "We'll bring it round to the street. Step outside and call back."; // (deep in a mall or terminal; from a shop or the casino it comes to the street by the door)
     thenClose(() => g.deliver(c.i)); return `Arnett Auto. Your ${c.name} is on the way, follow the GPS.`;
@@ -240,7 +241,7 @@ async function arnettAuto(i) {
 async function garageMenu() {
   const g = await garage();
   if (!g || g.cars().length < 2) { dial('Arnett Auto', arnettAuto); return; }
-  push(() => ({ title: 'Arnett Auto', color: colorOf('Arnett Auto'), rows: g.cars().map((c) => ({ label: c.name, sub: c.selected ? 'Your last ride' : 'In the garage', act: () => dial('Arnett Auto', () => arnettAuto(c.i)) })) }));
+  push(() => ({ title: 'Arnett Auto', color: colorOf('Arnett Auto'), rows: g.cars().map((c) => ({ label: c.name, sub: c.dead ? 'Destroyed: claim it on Mostly Mutual' : c.selected ? 'Your last ride' : 'In the garage', act: () => dial('Arnett Auto', () => arnettAuto(c.i)) })) }));
 }
 function taxi() {
   const p = ctx.player(), wp = ctx.waypoint();
@@ -307,8 +308,6 @@ function openThread(from) {
 // ---------- internet ----------
 const SITES = [
   { name: 'Quad City Tattler', url: 'quadcitytattler.com', color: '#7a1f1f', fn: tattler },
-  { name: "Tim's Discount Wheels", url: 'timsdiscountwheels.com', color: '#d6a82f', fn: dealer },
-  { name: 'Arnett Arms', url: 'arnettarms.com', color: '#a3261f', fn: arms },
   { name: 'Is The Bridge Open?', url: 'isthebridgeopen.com', color: '#2b6f8f', fn: bridge },
   { name: "Uncle Dale's Truth Zone", url: 'daletruth.net', color: '#4b6b2b', fn: dale },
   { name: 'Arnett 2028', url: 'arnett2028.gov', color: '#2f7de1', fn: campaign },
@@ -321,41 +320,7 @@ function tattler() {
 }
 // same headline each time you open the page for the same entry
 function pick2(a, e) { return a[(e.time.charCodeAt(4) + e.area.length) % a.length]; }
-const CARS = TYPES.map((T, ti) => ({ T, ti })).filter(({ T }) => !T.police && !T.boat && !T.heli && !T.plane && !T.mil);
-const priceOf = (T) => Math.round((T.max * 30 + T.acc * 40 + T.hp * 4) / 50) * 50;
-function dealer() {
-  return { title: "Tim's Discount Wheels", color: '#d6a82f', rows: CARS.map(({ T, ti }) => {
-    const price = priceOf(T);
-    return { label: T.name, sub: eco.cash < price ? 'Not enough cash' : 'Delivered today. No refunds. No questions.', right: '$' + price.toLocaleString('en-US'), dim: eco.cash < price, act: () => buyCar(ti, T.name, price) };
-  }) };
-}
-// Bought cars are yours to keep: saved in the garage (the profile's gar) and dropped off on the nearest street right
-// away (or when you're back outside). Call Arnett Auto to bring any of them round again.
-const PAINT = [0xc62828, 0x1565c0, 0x111214, 0xf2f2f0, 0xe0a526, 0x2e7d32, 0x6a1b9a, 0x9ea3a8];
-let buying = false;
-async function buyCar(ti, name, price) {
-  if (buying) return;
-  if (eco.cash < price) { note('Not enough cash'); return; }
-  buying = true;
-  try {
-    const g = await garage();
-    if (g && g.cars && g.cars().length >= 12) { note('Your garage is full (12 cars)'); return; }
-    if (!spend(price)) { note('Not enough cash'); return; }
-    fx.soundCash();
-    const slot = g && g.addCar ? g.addCar(ti, PAINT[Math.floor(Math.random() * PAINT.length)]) : -1;
-    if (slot < 0) { ctx.deliver(ti, name); text("Tim's Discount Wheels", `Your ${name} has been dropped off nearby. Follow the GPS. Thanks for buying from Tim!`); render(); return; }
-    if (ctx.player().inHall) { text("Tim's Discount Wheels", `Your ${name} is in your garage. Call Arnett Auto when you're outside and they'll bring it round. Thanks for buying from Tim!`); render(); return; }
-    note(`Sold! Your ${name} is on its way`);
-    thenClose(() => g.deliver(slot), 900);
-    text("Tim's Discount Wheels", `Your ${name} is parked nearby, follow the GPS. It's in your garage too: call Arnett Auto any time. Thanks for buying from Tim!`);
-  } finally { buying = false; }
-}
-function arms() {
-  return { title: 'Arnett Arms', color: '#a3261f', rows: ctx.ammoItems().map((it) => {
-    const no = eco.cash < it.price || (it.ok && !it.ok());
-    return { label: it.label, sub: it.sub, right: '$' + it.price, dim: no, act: () => { if (it.ok && !it.ok()) return note('You already have that'); if (!spend(it.price)) return note('Not enough cash'); it.buy(); fx.soundCash(); note('Shipped straight to your pockets'); render(); } };
-  }) };
-}
+// (Tim's Discount Wheels and Arnett Arms are full pages in the browser now: src/web/sites/)
 function bridge() {
   return { title: 'Is The Bridge Open?', color: '#2b6f8f', rows: [{ label: 'MAYBE.', big: true }, { label: pick(['Updated 4 minutes ago by a guy on the bridge.', 'Our reporter is on the bridge. Our reporter is also stuck on the bridge.', 'Barge sighted. Assume no.', "Tip: if you can see it, it's probably there."]), wrap: true }] };
 }
@@ -421,6 +386,7 @@ const CSS = `
 
 export function initPhone(c) {
   ctx = c;
+  garage().then((g) => g?.setTexter?.(text)); // (Mostly Mutual texts you when a personal car is destroyed)
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
   root = document.createElement('div'); root.id = 'phone'; root.setAttribute('aria-label', 'Phone');
   root.innerHTML = '<div class="scr"><div class="bar"><i>▂▄▆█ DAV</i><i class="t"></i><i>▮▮▮▯</i></div><div class="hd"></div><div class="bd"></div><div class="note" hidden></div></div>';

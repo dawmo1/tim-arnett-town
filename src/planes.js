@@ -193,3 +193,15 @@ export function planeSpots(px, pz) {
   spots = spots || makeSpots();
   return spots.filter((s) => Math.hypot(s.x - px, s.z - pz) < 700 && W.tiles.has(`${Math.floor(s.x / 200)}_${Math.floor(s.z / 200)}`) && !W.offMap(s.x, s.z) && W.isLand(s.x, s.z));
 }
+// Where a bought plane or helicopter waits (garage.js): on the big airport's apron, west along the row of parked planes, k = 0, 1, ...
+export function hangarSpot(k = 0) {
+  if (!W.D.index) return null;
+  spots = spots || makeSpots();
+  // the row of the runway nearest Quad City International (the first spot of that row)
+  const mx = (MLI.x1 + MLI.x2) / 2, mz = MLI.z1, ri = (s) => s.id.split('_')[1];
+  const near = spots.filter((s) => s.id.endsWith('_0')).sort((p, q) => Math.hypot(p.x - mx, p.z - mz) - Math.hypot(q.x - mx, q.z - mz))[0];
+  if (!near) return null;
+  const a = near, b = spots.find((s) => s !== a && ri(s) === ri(a));
+  const ux = b ? (b.x - a.x) / 16 : 1, uz = b ? (b.z - a.z) / 16 : 0, d = 24 + 20 * k;
+  return { x: a.x - ux * d, z: a.z - uz * d, h: a.h };
+}
