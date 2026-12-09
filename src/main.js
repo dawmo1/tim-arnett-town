@@ -1348,7 +1348,7 @@ net.handlers.event = (e) => {
       damageMe(e.m || e.wg || e.ix !== undefined ? dm : shotThroughVeh(dm, bu), String(e.by || 'someone'), e.by === 'the police' ? 'police' : e.np ? '' : e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null, src);
       break;
     }
-    case 'vehHit': if (me.veh && !me.seat && me.veh.id === e.id) damageVehicle(me.veh, +e.dmg || 0, e.imp ? { cp: [e.px, e.pz], imp: e.imp } : null, String(e.from || '')); break;
+    case 'vehHit': if (me.veh && !me.seat && me.veh.id === e.id) damageVehicle(me.veh, +e.dmg || 0, e.imp ? { cp: [e.px, e.pz], imp: e.imp } : null, String(e.from || ''), !!e.imp); break;
     case 'bump': {
       if (me.veh && !me.seat && me.veh.id === e.id) applyBump(me.veh, e);
       else if (isHost) { const u = police.cops.get(e.id); if (u && u.kind < 2) applyBump(u.v, e); }
@@ -1599,6 +1599,8 @@ function freeTraffic(v, noFlee, keepDriver) {
     if (imp >= 13 && Math.random() < (imp > 22 ? 0.85 : 0.55)) { // knocked out cold, hazards on; a third come to and stagger out
       v.npcReact = 'ko'; v.ko = true; v.npcOutT = Math.random() < 0.35 ? 8 + Math.random() * 12 : 0; v.alarmUntil = performance.now() / 1000 + 90;
     } else v.npcReact = r < 0.25 + Math.min(0.2, (imp - 4) * 0.02) ? 'angry' : r < 0.55 ? 'flee' : imp < 13 && r < 0.78 ? 'drive' : 'stay';
+    // a rider can't sit tight on a knocked bike or quad: they come off (a hard hit leaves them down a while), then run or fight
+    if (v.T.bike || v.T.open) { v.npcOutT = 0.25; if (v.npcReact !== 'angry') v.npcReact = imp >= 13 ? 'ko' : 'flee'; }
   }
   else if (!noFlee) spawnFleeing(v.x + Math.cos(v.h) * 1.6, v.z - Math.sin(v.h) * 1.6, v.h + Math.PI / 2);
   writeVeh(v, true);
@@ -1609,15 +1611,16 @@ function honkYell(v) { fx.soundHorn(0, v.x, v.z, !!(v.T.truck || v.T.bus), fx.ho
 // (angry ones come at you, the rest run; a knocked-out driver who comes to stumbles out and falls).
 function driverReacts(v) {
   const k = v.npcReact, lx = Math.cos(v.h), lz = -Math.sin(v.h);
-  if (k === 'drive' && v.hp > 0 && joinTraffic(v)) { v.ag.panicT = 5 + Math.random() * 4; honkYell(v); writeVeh(v, true); return; }
-  if (k === 'drive' || k === 'stay') { honkYell(v); return; }
+  if (k === 'drive' && v.hp > 0 && !v.T.bike && !v.T.open && joinTraffic(v)) { v.ag.panicT = 5 + Math.random() * 4; honkYell(v); writeVeh(v, true); return; }
+  if ((k === 'drive' || k === 'stay') && !v.T.bike && !v.T.open) { honkYell(v); return; }
   v.npcDriver = false; v.doorOpen = 1; v.doorCloseAt = performance.now() + 1200;
   const n = emptyCar(v);
-  spawnFleeing(v.x + lx * 1.7, v.z + lz * 1.7, v.h + Math.PI / 2, k === 'ko' ? 1.6 : 0, k === 'angry');
+  spawnFleeing(v.x + lx * 1.7, v.z + lz * 1.7, v.h + Math.PI / 2, k === 'ko' ? (v.T.bike || v.T.open ? 4 : 1.6) : 0, k === 'angry');
   for (let i = 1; i < n; i++) spawnFleeing(v.x - lx * 1.6 + Math.sin(v.h) * (i - 1.5), v.z - lz * 1.6 + Math.cos(v.h) * (i - 1.5), v.h - Math.PI / 2, 0);
 }
 // by: who did it (a player's uid; a vehHit names its sender), for the kill when it blows up
-function damageVehicle(v, dmg, hit, by = net.uid) {
+// crash: a collision (not a weapon): a bike or quad can be wrecked by it but doesn't catch fire
+function damageVehicle(v, dmg, hit, by = net.uid, crash = false) {
   if (v.exploded || dmg <= 0) return;
   if (v.driver && v.driver !== net.uid) { // their car: they apply it (bullets add up and go as one event, queueHit)
     if (hit) sendEvent('vehHit', { id: v.id, dmg: r1(dmg), px: r1(hit.cp[0]), pz: r1(hit.cp[1]), imp: r1(hit.imp) });
@@ -1628,7 +1631,7 @@ function damageVehicle(v, dmg, hit, by = net.uid) {
   v.mode = 'free';
   if (hit) damageZone(v, hit.cp[0], hit.cp[1], hit.imp);
   dmg *= armorMul(v); // Arnett Auto armor (v.mods.armor)
-  v.hp = Math.max(-v.T.hp, v.hp - dmg);
+  v.hp = Math.max(crash && (v.T.bike || v.T.open) ? Math.min(v.hp, -v.T.hp * 0.3) : -v.T.hp, v.hp - dmg);
   if (by) v.hitBy = by;
   if (v.T.heli) { if (heliDamaged(v)) return; }
   else if (v.T.plane && (v.hp <= -v.T.hp * 0.4 || (v.hp <= 0 && !(v.air > 0)))) { explodeVehicle(v); return; } // a plane shot to pieces, or wrecked on the ground
@@ -2610,7 +2613,7 @@ function trainAndBargeHits(dt) {
   for (const o of big) {
     if (me.veh) {
       const i = me.seat ? 0 : collideVehicles(me.veh, o, false); // (a passenger's car is the driver's to collide)
-      if (i > 0) { crashFx(me.veh, me.veh.hit); if (i > 6) damageVehicle(me.veh, (i - 4) * 3, me.veh.hit); }
+      if (i > 0) { crashFx(me.veh, me.veh.hit); if (i > 6) damageVehicle(me.veh, 0.12 * (i - 4) ** 2, me.veh.hit, net.uid, true); }
     } else if (!me.ch.rag) {
       const q = pushCharOut(me.x, me.z, 0.4, o);
       if (Math.hypot(q.x - me.x, q.z - me.z) > 1e-3) {
@@ -2672,7 +2675,7 @@ function collideAround(v, sliding) {
     crashFx(v, hit);
     if (i > 6) {
       damageZone(v, hit.cp[0], hit.cp[1], i);
-      damageVehicle(o, Math.max(0, i - 8) * 1.8 * (v.T.mass / o.T.mass) ** 0.5, { cp: hit.cp, imp: i });
+      damageVehicle(o, 0.07 * Math.max(0, i - 6) ** 2 * (v.T.mass / o.T.mass) ** 0.5, { cp: hit.cp, imp: i }, net.uid, true);
     } else if (!o.driver) writeVeh(o);
   }
   for (const u of police.cops.values()) {
@@ -3300,7 +3303,7 @@ function driveUpdate(dt, fwd, side) {
     const dv = Math.hypot(v.vx - pre.vx, v.vz - pre.vz);
     const frontal = mainHit.nx * Math.sin(v.h) + mainHit.nz * Math.cos(v.h) < -0.55;
     if (frontal && !v.T.boat && !v.T.heli && !v.T.plane && (v.T.ebike ? pre.speed > 5 && dv > 4 : v.T.bike ? pre.speed > 14 && dv > 8 : pre.speed > 25 && dv > 18)) {
-      damageVehicle(v, (total - 7) * 3, mainHit);
+      damageVehicle(v, (total - 7) * 3, mainHit, net.uid, true);
       launchMe(v, pre.vx * 0.7, 4 + pre.speed * 0.08, pre.vz * 0.7);
       return;
     }
@@ -3309,8 +3312,9 @@ function driveUpdate(dt, fwd, side) {
   if (v.air === 0) v.lastAir = 0;
   // (skid marks, tyre smoke, dust and spray: vehfx.js vehicleFx, for every car drawn)
   if (total > 5) {
-    // sedan: 13 m/s head-on into a wall ≈ 24 HP, 27 m/s ≈ 77 HP (wrecked); scrapes under 5 m/s are free
-    damageVehicle(v, (total - 5) * 2 * (1 + (total - 5) / 60) * (1.3 / v.T.mass) ** 0.5);
+    // grows with the square of the hit: sedan into a wall at 8 m/s ≈ 1.5 HP, 13 m/s ≈ 10, 20 m/s ≈ 36, 27 m/s ≈ 77 (wrecked);
+    // scrapes under 5 m/s are free (Dain 2026-12-09: small knocks did nearly as much as real crashes)
+    damageVehicle(v, 0.16 * (total - 5) ** 2 * (1.3 / v.T.mass) ** 0.5, null, net.uid, true);
     if (total > 14) damageMe((total - 14) * (v.T.bike ? 4 : 2), 'a crash', '');
     if (me.dead) return;
     if (v.T.bike && total > (v.T.ebike ? 6 : 13)) { ejectMe(); syncPhysics(me.x, me.z); if (!knockMe({ x: pre.vx * 0.6, y: 4, z: pre.vz * 0.6 }, 2.2)) me.vy = 4; return; }

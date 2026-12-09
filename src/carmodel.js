@@ -876,7 +876,9 @@ function own(m) {
   if (m.geometry.attributes.normal) m.userData.nrm0 = m.geometry.attributes.normal.array.slice();
 }
 const tmp = new THREE.Vector3(), dir = new THREE.Vector3();
-const MAX_DENT = 0.4; // no point sinks further than this from where it started, however many hits
+const MAX_DENT = 0.16; // no point sinks further than this from where it started, however many hits (deeper turned
+// thin panels inside out, so you saw through the car)
+const toRoot = new THREE.Matrix4(), wv = new THREE.Vector3();
 // push vertices of every panel near car-local point (lx, ly, lz) inward along (nx, ny, nz), with falloff
 export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
   const P = v.mesh.userData.parts; if (!P || !P.model) return;
@@ -884,20 +886,33 @@ export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
   if (!P.dented) { pruneDented(); if (dentedCars.size >= dentCap) return; P.dented = true; dentedCars.add(v); }
   const root = v.mesh.userData.body.children[0];
   root.updateWorldMatrix(true, true);
+  // the wheels in the body's frame: a wing over a tyre is only pushed in as far as it stays clear of it
+  const rootInv = root.matrixWorld.clone().invert();
+  const wheels = P.wheels.filter((w) => w.userData.r).map((w) => { w.getWorldPosition(wv).applyMatrix4(rootInv); return { x: wv.x, y: wv.y, z: wv.z, r: w.userData.r }; });
   for (const m of P.meshes) {
-    if (!m.parent || m.material.name === 'interior') continue;
+    if (!m.parent || m.material.name === 'interior' || m.material.name === 'under') continue;
     tmp.set(lx, ly, lz); root.localToWorld(tmp); m.worldToLocal(tmp);
     dir.set(lx + nx, ly + ny, lz + nz); root.localToWorld(dir); m.worldToLocal(dir); dir.sub(tmp).normalize(); // push direction in this mesh's frame
     const g = m.geometry;
     if (!g.boundingSphere) g.computeBoundingSphere();
     if (g.boundingSphere.center.distanceTo(tmp) > g.boundingSphere.radius + radius) continue;
+    if (g.boundingSphere.radius < 0.3) continue; // (mirrors, handles, lamps: they'd only smear)
     own(m);
     const pos = m.geometry.attributes.position, a = pos.array, o = m.userData.pos0, r2 = radius * radius;
     let moved = false;
+    toRoot.multiplyMatrices(rootInv, m.matrixWorld);
     for (let i = 0; i < pos.count; i++) {
       const i3 = i * 3, dx = a[i3] - tmp.x, dy = a[i3 + 1] - tmp.y, dz = a[i3 + 2] - tmp.z, d2 = dx * dx + dy * dy * 0.6 + dz * dz;
       if (d2 > r2) continue;
-      const k = (1 - d2 / r2) * depth * (0.8 + Math.random() * 0.4);
+      let k = (1 - d2 / r2) * depth * (0.8 + Math.random() * 0.4);
+      // over or beside a wheel: the closer the panel's factory spot is to the tyre, the less it gives
+      wv.set(o[i3], o[i3 + 1], o[i3 + 2]).applyMatrix4(toRoot);
+      for (const w of wheels) {
+        if (Math.abs(wv.x) < Math.abs(w.x) - 0.45 || Math.sign(wv.x) !== Math.sign(w.x)) continue;
+        const gap = Math.hypot(wv.y - w.y, wv.z - w.z) - w.r;
+        if (gap < 0.3) k *= Math.max(0, gap - 0.04) / 0.26;
+      }
+      if (k <= 0) continue;
       let ex = a[i3] + dir.x * k - o[i3], ey = a[i3 + 1] + dir.y * k - o[i3 + 1], ez = a[i3 + 2] + dir.z * k - o[i3 + 2];
       const e = Math.hypot(ex, ey, ez);
       if (e > MAX_DENT) { const c = MAX_DENT / e; ex *= c; ey *= c; ez *= c; }
