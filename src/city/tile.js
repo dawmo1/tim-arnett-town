@@ -1087,7 +1087,7 @@ function canopy(B, glowB, pts, cx, cz, baseY, top, seed, junk, X) {
   const fuel = junk && fuelNear(cx, cz, 60); // a gas station (an OSM fuel point close by): a pump island at every column
   for (let k = 0; k < nc; k++) {
     const u = u0 + 2 + ((u1 - u0 - 4) * k) / (nc - 1), x = cx + ux * u, z = cz + uz * u; obox(B, x, z, ux, uz, 0.3, 0.3, Math.min(baseY, terrainHeight(x, z)) - 0.3, top - 0.9, WHITE, pl);
-    if (fuel) { const px = x + ux, pz = z + uz, py = terrainHeight(px, pz); junk.push({ kind: 'pump', placed: true, x: px, z: pz, y: py, h: Math.atan2(-uz, ux) }); X.solid?.push(makeBox(px, pz, ux, uz, 0.42, 0.3, py - 0.3, 2.6)); }
+    if (fuel) { const px = x + ux, pz = z + uz, py = terrainHeight(px, pz); const box = makeBox(px, pz, ux, uz, 0.42, 0.3, py - 0.3, 2.6); junk.push({ kind: 'pump', placed: true, x: px, z: pz, y: py, h: Math.atan2(-uz, ux), box }); X.solid?.push(box); } // (box: off while it's blown up)
   }
   const y = top - 0.92, w = (u1 - u0) / 2 - 1, vx = -uz * 2, vz = ux * 2;
   glowQuad(glowB, [[cx - ux * w - vx, y, cz - uz * w - vz], [cx + ux * w - vx, y, cz + uz * w - vz], [cx + ux * w + vx, y, cz + uz * w + vz], [cx - ux * w + vx, y, cz - uz * w + vz]], [0, -1, 0], [0.9, 0.9, 0.85], 3, 0);

@@ -144,7 +144,7 @@ function smash(e, vx, vy, vz) {
     broken.push({ ref: e.ref, kind: e.kind, at: performance.now() / 1000, x: e.x, z: e.z, tile: e.tile });
     return K.m;
   }
-  if (e.sig) setSignalBroken(e.ref.key, true); else { e.ref.broken = true; refreshProps(); }
+  if (e.sig) setSignalBroken(e.ref.key, true); else { e.ref.broken = true; if (e.ref.box) e.ref.box.off = true; refreshProps(); }
   broken.push({ ref: e.ref, kind: e.kind, at: performance.now() / 1000, x: e.x, z: e.z, tile: e.tile, sig: e.sig });
   const sp = Math.hypot(vx, vz);
   if (K.pole) topple(e, sp > 0.1 ? vx / sp : 1, sp > 0.1 ? vz / sp : 0, sp);
@@ -238,7 +238,7 @@ export function updateBreakables(dt, px, pz) {
   for (let i = broken.length - 1; i >= 0; i--) {
     const b = broken[i];
     if (now - b.at < RESPAWN || Math.hypot(b.x - px, b.z - pz) < 120) continue;
-    if (b.sig) setSignalBroken(b.ref.key, false); else { b.ref.broken = false; b.ref.glassOut = false; b.ref.hits = 0; redraw = true; }
+    if (b.sig) setSignalBroken(b.ref.key, false); else { b.ref.broken = false; b.ref.glassOut = false; b.ref.hits = 0; if (b.ref.box) b.ref.box.off = false; redraw = true; }
     broken.splice(i, 1);
   }
   if (redraw) refreshProps();
