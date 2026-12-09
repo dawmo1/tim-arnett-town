@@ -9,6 +9,26 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 // cars.glb is meshopt-compressed (tools/pack-glb.mjs); the decoder is plain JS with its WebAssembly inlined
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const store = new Map();
+// Gzipped copies (tools/gz-glb.mjs, listed in assets/models/gz.json): GitHub Pages sends .glb files uncompressed, so
+// the .gz is fetched and unpacked here instead (about 9 MB less on a first visit). Not on a local server, where a
+// model can be newer than its copy; and any failure falls back to the plain .glb.
+const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !/[?&]gz=1/.test(location.search); // (?gz=1 tests it locally)
+const gzReady = (local || typeof DecompressionStream === 'undefined') ? Promise.resolve({})
+  : fetch('assets/models/gz.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+function load(file, ok, fail) {
+  const url = `assets/models/${file}`, base = url.slice(0, url.lastIndexOf('/') + 1);
+  gzReady.then(async (l) => {
+    if (l[file]) {
+      try {
+        const r = await fetch(url + '.gz'); if (!r.ok) throw new Error(r.status);
+        const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+        loader.parse(buf, base, ok, () => loader.load(url, ok, undefined, fail));
+        return;
+      } catch (e) { console.warn('gz model failed, loading the plain one', file, e); }
+    }
+    loader.load(url, ok, undefined, fail);
+  });
+}
 
 export async function loadAssets(onProgress) {
   let list = [];
@@ -16,16 +36,16 @@ export async function loadAssets(onProgress) {
   let done = 0;
   const total = list.reduce((t, a) => t + (a.kb || 100), 0) || 1;
   await Promise.all(list.map((a) => new Promise((res) => {
-    loader.load(`assets/models/${a.file}`, (g) => {
+    load(a.file, (g) => {
       store.set(a.name, g);
       done += a.kb || 100; onProgress?.(done / total); res();
-    }, undefined, (err) => { console.warn('asset failed', a.file, err); done += a.kb || 100; res(); });
+    }, (err) => { console.warn('asset failed', a.file, err); done += a.kb || 100; res(); });
   })));
 }
 // Models fetched on demand (landmarks near you), not behind the loading screen. Resolves to the gltf, or null.
 const lazy = new Map();
 export function loadLazy(file) {
-  if (!lazy.has(file)) lazy.set(file, new Promise((res) => loader.load(`assets/models/${file}`, res, undefined, (err) => { console.warn('asset failed', file, err); lazy.delete(file); res(null); })));
+  if (!lazy.has(file)) lazy.set(file, new Promise((res) => load(file, res, (err) => { console.warn('asset failed', file, err); lazy.delete(file); res(null); })));
   return lazy.get(file);
 }
 export const dropLazy = (file) => lazy.delete(file);

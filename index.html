@@ -429,5 +429,11 @@
   </div>
 
   <script type="module" src="src/main.js"></script>
+  <script>
+    // the file cache (sw.js): repeat visits load from this computer; not on a local dev server unless ?sw=1
+    if ('serviceWorker' in navigator && (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /[?&]sw=1/.test(location.search))) {
+      addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch((e) => console.warn('file cache off', e)));
+    }
+  </script>
 </body>
 </html>
