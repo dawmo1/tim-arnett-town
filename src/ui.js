@@ -9,7 +9,7 @@ export const el = {
   ammo: $('ammo'), armorfill: $('armorfill'), cash: $('cash'), helpbox: $('helpbox'), area: $('area'), areaName: $('areaName'), streetName: $('streetName'),
   pause: $('pause'), bigmap: $('bigmap'), pauseTabs: $('pauseTabs'), resumeBtn: $('resumeBtn'), deadSub: $('deadSub'), shareHint: $('shareHint'),
   roomInfo: $('roomInfo'), playerList: $('playerList'), help: $('help'), minimap: $('minimap'), hurt: $('hurt'),
-  wheel: $('wheel'), wheelName: $('wheelName'), wheelStats: $('wheelStats'), announce: $('announce'), speedo: $('speedo'),
+  announce: $('announce'), speedo: $('speedo'),
   crosshair: $('crosshair'), clock: $('clock'),
   cashDelta: $('cashDelta'), vehName: $('vehName'), bottomleft: $('bottomleft'), pauseCash: $('pauseCash'), pauseTime: $('pauseTime'), pauseDay: $('pauseDay'), shopCash: $('shopCash'),
   spfill: $('spfill'), mmDist: $('mmDist'),
@@ -239,59 +239,6 @@ export function hurtFrom(rel) {
   const a = arcs[arcI++ % arcs.length];
   a.classList.remove('on'); a.style.transform = `rotate(${(-rel * 180 / Math.PI).toFixed(1)}deg)`;
   void a.offsetWidth; a.classList.add('on');
-}
-
-// ---------- weapon wheel: a ring of slices, the hovered one lights up ----------
-let slices = [];
-const SVGNS = 'http://www.w3.org/2000/svg';
-function sector(a0, a1, r0, r1) {
-  const p = (r, a) => `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`;
-  const large = a1 - a0 > Math.PI ? 1 : 0;
-  return `M ${p(r1, a0)} A ${r1} ${r1} 0 ${large} 1 ${p(r1, a1)} L ${p(r0, a1)} A ${r0} ${r0} 0 ${large} 0 ${p(r0, a0)} Z`;
-}
-export function buildWheel(weapons, onPick) {
-  const ring = el.wheel.querySelector('.ring');
-  const n = weapons.length, gap = 0;
-  const svg = document.createElementNS(SVGNS, 'svg');
-  svg.setAttribute('viewBox', '-100 -100 200 200'); svg.classList.add('wheelSvg');
-  const hubBg = document.createElementNS(SVGNS, 'circle');
-  hubBg.setAttribute('r', '47'); hubBg.classList.add('hubBg'); svg.append(hubBg);
-  slices = weapons.map((w, i) => {
-    const mid = -Math.PI / 2 + (i * Math.PI * 2) / n, half = Math.PI / n;
-    const g = document.createElementNS(SVGNS, 'g'); g.classList.add('slice');
-    const path = document.createElementNS(SVGNS, 'path');
-    path.setAttribute('d', sector(mid - half + gap, mid + half - gap, 58, 97));
-    // teal arc along the outer edge, shown on the selected slice
-    const arc = document.createElementNS(SVGNS, 'path');
-    arc.setAttribute('d', sector(mid - half + 0.02, mid + half - 0.02, 93.5, 97)); arc.classList.add('arc');
-    g.append(path, arc);
-    const ix = Math.cos(mid) * 77, iy = Math.sin(mid) * 77;
-    const icon = document.createElementNS(SVGNS, 'g');
-    icon.setAttribute('transform', `translate(${(ix - 17).toFixed(1)} ${(iy - 8.5).toFixed(1)}) scale(0.7)`);
-    icon.innerHTML = ICONS[w.name] || '';
-    icon.classList.add('icon'); g.append(icon);
-    g.addEventListener('pointerenter', () => wheelHighlight(i, weapons[i]));
-    g.addEventListener('click', () => onPick(i));
-    svg.append(g);
-    return { g };
-  });
-  ring.prepend(svg);
-}
-export function showWheel(on) { el.wheel.hidden = !on; }
-let wheelInfo = () => '';
-export function setWheelInfo(fn) { wheelInfo = fn; }
-export function wheelHighlight(i, w) {
-  slices.forEach((s, k) => s.g.classList.toggle('sel', k === i));
-  el.wheelName.textContent = w.name;
-  const dmg = w.grenade ? 100 : Math.min(100, (w.dmg * (w.pellets || 1)) / 0.9);
-  const rate = Math.min(100, w.rate * 8);
-  const range = w.melee ? 5 : w.grenade ? 30 : Math.min(100, w.range / 2);
-  el.wheelStats.innerHTML = `<p class="ammoLine">${wheelInfo(i)}</p>` + [['Damage', dmg], ['Fire rate', rate], ['Range', range]]
-    .map(([k, v]) => `<div><span>${k}</span><i><b style="width:${v}%"></b></i></div>`).join('');
-}
-export function wheelIndex(dx, dy, n) {
-  const a = Math.atan2(dy, dx) + Math.PI / 2;
-  return ((Math.round(a / ((Math.PI * 2) / n)) % n) + n) % n;
 }
 
 // ---------- maps ----------
