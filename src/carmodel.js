@@ -22,13 +22,26 @@ KEYS.push('compact', 'coupe', 'wagon', 'luxury', 'supercar', 'classic', 'landyac
 Object.assign(SECOND, { policesuv: 0xf2f2f0, interceptor: 0xf2f2f0, sheriff: 0xf2f2f0, rv: 0xf4f2ec, schoolbus: 0x1c1d20, golfcart: 0xf2f2f0, pontoon: 0xf2f2f0, jetski: 0xf2f2f0, icecream: 0xf7f3ea, compact: 0xf2f2f0, classic: 0xf2efe6, tractor: 0xf2f2f0, combine: 0xf2f2f0 });
 // liveries that don't take the car's colour: black-and-white police, the county's green, school bus yellow, the parcel van's brown
 const FIXED = { police: 0x15171b, policesuv: 0x15171b, interceptor: 0x15171b, sheriff: 0x284a2c, schoolbus: 0xf0b21a, stepvan: 0x5a3b22 };
+// The 0.8.00 "cars and people" types (TYPES 54 on) live in a third file, assets/src/cars3.py -> cars3.glb, loaded after the
+// menu is up (loadLate in assets.js; main.js waits for it before the first car is made), same parts contract.
+KEYS.length = 54;
+KEYS.push('hothatch', 'sedan90', 'beater', 'compsedan', 'evsedan', 'crossover', 'suv90', 'fullsuv', 'stretchsuv', 'oldpickup', 'cargovan', 'workvan',
+  'muscle70', 'pony', 'gt', 'vroadster', 'rally', 'drift', 'lowrider', 'donk', 'keitruck', 'farmtruck', 'stake', 'dump', 'mixer', 'bucket', 'rollback',
+  'shuttle', 'partybus', 'gokart', 'cruiser', 'sportbike');
+// second colours: a primer door and roof on the rust bucket, the cream vinyl top, the '70s stripes, white work bodies
+Object.assign(SECOND, { beater: 0x8b8d88, lowrider: 0xf2efe6, muscle70: 0x111214, dump: 0x3a3d40, mixer: 0xf2f2f0, bucket: 0xf2f2f0, rollback: 0x2b2e33,
+  shuttle: 0xf2f2f0, partybus: 0xf2f2f0, gokart: 0xf2f2f0, sportbike: 0x15171b, stake: 0x2b2e33, cargovan: 0xf2f2f0, workvan: 0xf2f2f0 });
+FIXED.shuttle = 0xf2f2f0; // airport shuttles are white
 const POLICE_KEYS = new Set(['police', 'policesuv', 'interceptor', 'sheriff']);
-const BIKE_KEYS = new Set(['bike', 'scooter', 'dirtbike']);
-const BIG_WHEELS = new Set(['truck', 'bus', 'garbage', 'tow', 'ambulance', 'fire', 'schoolbus', 'stepvan', 'icecream', 'rv', 'semi']);
+const BIKE_KEYS = new Set(['bike', 'scooter', 'dirtbike', 'cruiser', 'sportbike']);
+const BIG_WHEELS = new Set(['truck', 'bus', 'garbage', 'tow', 'ambulance', 'fire', 'schoolbus', 'stepvan', 'icecream', 'rv', 'semi',
+  'stake', 'dump', 'mixer', 'bucket', 'rollback', 'shuttle', 'partybus']);
+const CHROME_RIMS = new Set(['lowrider', 'donk', 'vroadster']); // wire wheels and big chrome rims
+const KART_KEYS = new Set(['gokart']); // tiny wide wheels (makeWheel)
 const FARM_KEYS = new Set(['tractor', 'combine']); // yellow rims
 let T = null;
 function templates() {
-  if (T && T.n2) return T;
+  if (T && T.n2 && T.n3) return T;
   const g = gltf('cars'); if (!g) return null;
   if (!T) {
     T = { types: new Map(), wheel: null, n2: false };
@@ -39,7 +52,9 @@ function templates() {
     if (T.wheel) wheelBacks(T.wheel);
   }
   const g2 = gltf('cars2');
-  if (g2) { for (const c of g2.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n2 = true; }
+  if (g2 && !T.n2) { for (const c of g2.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n2 = true; }
+  const g3 = !T.n3 && gltf('cars3');
+  if (g3) { for (const c of g3.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n3 = true; }
   return T;
 }
 
@@ -381,6 +396,58 @@ function decals2() {
   return decal2Tex;
 }
 const DECAL2 = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.1 });
+// the third atlas (cars3.py 'decal3', same boxes as its UV_* constants): shuttle and party bus bands, the power company,
+// the ready-mix drum, the rally livery, rust (cut out: alphaTest), the aggregate hauler, chevrons, the kart's number
+let decal3Tex = null;
+function decals3() {
+  if (decal3Tex) return decal3Tex;
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 512);
+  const R = (u0, v0, u1, v1) => [u0 * 512, (1 - v1) * 512, (u1 - u0) * 512, (v1 - v0) * 512];
+  const text = (t, x, y, w, h, fg, font, k = 0.6, cx = 0.5) => { g.fillStyle = fg; g.font = `${font} ${h * k}px Arial Black, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + w * cx, y + h / 2 + h * 0.04, w * 0.94); };
+  let [x, y, w, h] = R(0, 0.875, 1, 1); // airport shuttle: a blue band with a swoosh and the airport's name
+  g.fillStyle = '#f4f4f2'; g.fillRect(x, y, w, h); g.fillStyle = '#1d4f91'; g.fillRect(x, y + h * 0.72, w, h * 0.28); g.fillStyle = '#4fa3e0'; g.fillRect(x, y + h * 0.64, w, h * 0.06);
+  text('QUAD CITY INTL  ·  AIRPORT SHUTTLE', x, y, w, h * 0.62, '#1d4f91', 'italic 900', 0.62);
+  [x, y, w, h] = R(0, 0.75, 1, 0.875); // party bus: neon on black
+  g.fillStyle = '#0b0b10'; g.fillRect(x, y, w, h);
+  for (let k = 0; k < 40; k++) { g.fillStyle = ['#ff3ab8', '#00e5ff', '#b03aff', '#ffd600'][k % 4]; g.beginPath(); g.arc(x + ((k * 97) % w), y + ((k * 53) % h), 1.5 + (k % 3), 0, Math.PI * 2); g.fill(); }
+  g.shadowColor = '#ff3ab8'; g.shadowBlur = 12; text('PARTY BUS', x, y, w * 0.6, h, '#ff6ad0', 'italic 900', 0.7); g.shadowColor = '#00e5ff'; text('QC NIGHTS', x + w * 0.6, y, w * 0.4, h, '#7ff3ff', 'italic 900', 0.5); g.shadowBlur = 0;
+  [x, y, w, h] = R(0, 0.625, 1, 0.75); // the power company
+  g.fillStyle = '#f4f4f2'; g.fillRect(x, y, w, h); g.fillStyle = '#2e7d32';
+  g.beginPath(); g.moveTo(x + w * 0.05, y + h * 0.1); g.lineTo(x + w * 0.09, y + h * 0.1); g.lineTo(x + w * 0.07, y + h * 0.45); g.lineTo(x + w * 0.1, y + h * 0.45); g.lineTo(x + w * 0.05, y + h * 0.92); g.lineTo(x + w * 0.065, y + h * 0.55); g.lineTo(x + w * 0.04, y + h * 0.55); g.fill();
+  text('MIDRIVER POWER & LIGHT', x + w * 0.08, y, w * 0.92, h, '#2e7d32', '900', 0.55);
+  [x, y, w, h] = R(0, 0.5, 1, 0.625); // ready-mix
+  g.fillStyle = '#f4f4f2'; g.fillRect(x, y, w, h); g.fillStyle = '#c62828'; g.fillRect(x, y, w, h * 0.12); g.fillRect(x, y + h * 0.88, w, h * 0.12);
+  text('BIG RIVER READY MIX', x, y, w, h, '#1d4f91', 'italic 900', 0.56);
+  [x, y, w, h] = R(0, 0.375, 1, 0.5); // rally: front doors a number roundel and a sponsor, rear doors the stripes
+  g.fillStyle = '#f4f4f2'; g.fillRect(x, y, w, h);
+  g.fillStyle = '#1565c0'; g.fillRect(x, y + h * 0.7, w, h * 0.3); g.fillStyle = '#e0a526'; g.fillRect(x, y + h * 0.62, w, h * 0.08);
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(x + w * 0.16, y + h * 0.36, h * 0.3, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 4; g.stroke();
+  text('23', x + w * 0.02, y + h * 0.06, w * 0.28, h * 0.6, '#111', '900', 0.8);
+  text('CORNBELT', x + w * 0.3, y, w * 0.2, h * 0.6, '#c62828', 'italic 900', 0.6);
+  text('RALLY QC', x + w * 0.5, y, w * 0.5, h * 0.62, '#1565c0', 'italic 900', 0.6);
+  [x, y, w, h] = R(0, 0.25, 0.5, 0.375); // rust: a ragged patch, the rest cut away
+  g.clearRect(x, y, w, h);
+  let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 520; k++) {
+    const a = rnd() * Math.PI * 2, d = Math.pow(rnd(), 0.6), px = x + w / 2 + Math.cos(a) * d * w * 0.46, py = y + h / 2 + Math.sin(a) * d * h * 0.44;
+    g.fillStyle = ['#6b3a1c', '#8a4b22', '#54301a', '#9c5a2a', '#3f2615'][Math.floor(rnd() * 5)];
+    g.beginPath(); g.arc(px, py, 2 + rnd() * 6 * (1 - d * 0.7), 0, Math.PI * 2); g.fill();
+  }
+  [x, y, w, h] = R(0.5, 0.25, 1, 0.375); // the aggregate hauler
+  g.fillStyle = '#f2c21a'; g.fillRect(x, y, w, h); text('ROCK RIVER', x, y, w, h * 0.55, '#111', '900', 0.7); text('AGGREGATE', x, y + h * 0.48, w, h * 0.5, '#111', 'bold', 0.62);
+  [x, y, w, h] = R(0, 0.125, 0.5, 0.25); // red and white chevrons
+  g.fillStyle = '#f4f4f2'; g.fillRect(x, y, w, h); g.fillStyle = '#d32f2f';
+  for (let k = -4; k < 12; k++) { g.beginPath(); g.moveTo(x + k * 28, y + h); g.lineTo(x + k * 28 + 14, y + h); g.lineTo(x + k * 28 + 14 + h * 0.5, y + h / 2); g.lineTo(x + k * 28 + 14, y); g.lineTo(x + k * 28, y); g.lineTo(x + k * 28 + h * 0.5, y + h / 2); g.fill(); }
+  [x, y, w, h] = R(0.5, 0.125, 1, 0.25); // the kart's number board
+  g.fillStyle = '#ffd600'; g.fillRect(x, y, w, h); text('7', x, y, w, h, '#111', '900', 0.9);
+  [x, y, w, h] = R(0, 0, 0.5, 0.125); // FARM
+  g.fillStyle = '#f4f4f2'; g.fillRect(x, y, w, h); text('FARM', x, y, w, h, '#2f6b2a', '900', 0.7);
+  decal3Tex = new THREE.CanvasTexture(c); decal3Tex.colorSpace = THREE.SRGBColorSpace; decal3Tex.flipY = false; decal3Tex.anisotropy = 4;
+  return decal3Tex;
+}
+const DECAL3 = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.1, alphaTest: 0.5 });
 const IMPLEMENT = new THREE.MeshStandardMaterial({ color: 0xf2c21a, roughness: 0.45, metalness: 0.2 });
 
 // ---------- level of detail ----------
@@ -598,7 +665,7 @@ export const roomOf = (v) => v?.mesh?.userData?.parts?.room ?? Infinity;
 // a wheel's half width (as makeWheel scales the shared wheel; its tyre is 0.112 m either side of the hub)
 function wheelHalfW(key, r) {
   const sx = r / WHEEL_R;
-  return 0.112 * (BIKE_KEYS.has(key) ? 0.4 : BIG_WHEELS.has(key) ? sx * 0.95 : FARM_KEYS.has(key) ? sx * (r > 0.7 ? 0.85 : 0.8) : sx);
+  return 0.112 * (BIKE_KEYS.has(key) ? 0.4 : KART_KEYS.has(key) ? sx * 2.2 : BIG_WHEELS.has(key) ? sx * 0.95 : FARM_KEYS.has(key) ? sx * (r > 0.7 ? 0.85 : 0.8) : sx);
 }
 // the body's triangles in the model's own space (high detail, glass left out), bucketed on a 25 cm grid in x / z
 const GC = 0.25, LO_NAME = /_lo(?:_\d+)?$/;
@@ -641,7 +708,7 @@ function underside(key, src) {
   const wheels = [];
   for (const c of src.children) {
     const part = c.name.split('__')[1] || c.name;
-    if (part.startsWith('w_') && !c.children.length) { const r = Math.max(0.2, c.position.y); wheels.push({ x: c.position.x, y: c.position.y, z: c.position.z, r, hw: wheelHalfW(key, r), front: part.includes('F') }); }
+    if (part.startsWith('w_') && !c.children.length) { const r = Math.max(KART_KEYS.has(key) ? 0.1 : 0.2, c.position.y); wheels.push({ x: c.position.x, y: c.position.y, z: c.position.z, r, hw: wheelHalfW(key, r), front: part.includes('F') }); }
   }
   if (!wheels.length || key === 'monster') { archRoom.set(key, Infinity); return; } // (the monster truck's body rides 95 cm up on its own wheels)
   const G = bodyGrid(src);
@@ -742,7 +809,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   const t = templates(); if (!t) return null;
   const key = KEYS[ti], src = t.types.get(key); if (!src) return null;
   if (!DECAL.map) DECAL.map = decals();
-  const dirt = opts.dirt ?? 0;
+  const dirt = key === 'beater' ? 3 : opts.dirt ?? 0; // (the rust bucket is never clean)
   if (FIXED[key] !== undefined) color = FIXED[key]; // (police: black and white)
   if (!src.userData.carSpace) { src.userData.carSpace = true; underside(key, src); carSpace(src); }
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
@@ -780,6 +847,7 @@ export function buildCarMesh(ti, color, opts = {}) {
       else if (n === 'lamp_drl') { m.material = LAMP.revOff; parts.lampMeshes.push([m, 'drl']); }
       else if (n === 'decal' || n === 'plate') m.material = DECAL;
       else if (n === 'decal2') { if (!DECAL2.map) DECAL2.map = decals2(); m.material = DECAL2; }
+      else if (n === 'decal3') { if (!DECAL3.map) DECAL3.map = decals3(); m.material = DECAL3; m.castShadow = false; }
       else { const sm = stockMaterial(n); if (sm) m.material = sm; if (n === 'interior' || n === 'under') m.castShadow = false; }
       // small bits inside the body's own shadow (lamps, plates, chrome) skip the shadow pass: a draw call each, per car
       if (SHADOWLESS.has(n)) m.castShadow = false;
@@ -806,7 +874,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   parts.room = archRoom.get(key) ?? Infinity; // (carmods: how low the suspension can go; animateWheels: how far a bump pushes a wheel up)
   g.userData.body = body;
   g.userData.parts = parts;
-  g.userData.lamps = { head: parts.lamps.head, tail: parts.lamps.tail, bar: parts.lamps.bar || null, size: ti === 4 || ti === 5 || ['dirtbike', 'atv', 'golfcart', 'jetski'].includes(key) ? 0.9 : 1.25 };
+  g.userData.lamps = { head: parts.lamps.head, tail: parts.lamps.tail, bar: parts.lamps.bar || null, size: ti === 4 || ti === 5 || ['dirtbike', 'atv', 'golfcart', 'jetski', 'gokart', 'cruiser', 'sportbike', 'keitruck'].includes(key) ? 0.9 : 1.25 };
   return g;
 }
 const SHADOWLESS = new Set(['lamp_head', 'lamp_tail', 'lamp_rev', 'lamp_drl', 'lamp_amber', 'decal', 'plate', 'chrome', 'rim', 'caliper', 'under']);
@@ -816,9 +884,10 @@ function makeWheel(src, p, part, key) {
   const w = new THREE.Group(); // steering pivot
   const spin = src.clone(true); spin.position.set(0, 0, 0);
   w.add(spin); w.userData.spin = spin;
-  const r = Math.max(0.2, p.y);
+  const r = Math.max(KART_KEYS.has(key) ? 0.1 : 0.2, p.y);
   let sx = r / WHEEL_R, sw = sx;
   if (BIKE_KEYS.has(key)) sw = 0.4;
+  else if (KART_KEYS.has(key)) sw = sx * 2.2; // (kart slicks: about as wide as they are tall)
   else if (BIG_WHEELS.has(key)) sw = sx * 0.95;
   else if (FARM_KEYS.has(key)) sw = sx * (p.y > 0.7 ? 0.85 : 0.8); // (big, but not as wide as they are tall)
   // the rim's face is modelled on +x (the car's left); right-side wheels are mirrored so it faces out
@@ -832,6 +901,7 @@ function makeWheel(src, p, part, key) {
   spin.traverse((m) => { if (!m.isMesh) return; const n = m.material?.name; m.castShadow = !SHADOWLESS.has(n); const sm = stockMaterial(n); if (sm) m.material = sm; }); // the tyre's shadow covers the rim
   if (cal) { const sm = stockMaterial('caliper'); if (sm) cal.material = sm; }
   if (FARM_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = IMPLEMENT; }); // Doe yellow wheels
+  if (CHROME_RIMS.has(key)) { const ch = stockMaterial('chrome'); spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = ch; }); }
   // models whose wings sit lower than the stock tyre: a slightly lower-profile tyre (outer radius r - t / 2, centre down t / 2)
   // so its top sits t lower, under the wing, and it still touches the road
   const t = STOCK_TUCK[key];

@@ -48,6 +48,13 @@ export function loadLazy(file) {
   if (!lazy.has(file)) lazy.set(file, new Promise((res) => load(file, res, (err) => { console.warn('asset failed', file, err); lazy.delete(file); res(null); })));
   return lazy.get(file);
 }
+// A model kept in the store like the manifest's, but fetched after the loading screen (the newer car set): resolves
+// once it's in (or failed), so the first parked cars can wait for it.
+const late = new Map();
+export function loadLate(name, file) {
+  if (!late.has(name)) late.set(name, loadLazy(file).then((g) => { if (g) store.set(name, g); return g; }));
+  return late.get(name);
+}
 export const dropLazy = (file) => lazy.delete(file);
 export const gltf = (name) => store.get(name);
 // geometry of one named mesh in a model, for instancing

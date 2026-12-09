@@ -25,7 +25,7 @@ export const PALETTE = [['Black', 0x0c0d0f], ['Graphite', 0x2b2e33], ['Silver', 
   ['Chocolate', 0x5d3a1a], ['Gunmetal', 0x3d4450], ['Ice White', 0xe6f2ff], ['Army Green', 0x4b5320]];
 export const SPOILERS = ['None', 'Lip spoiler', 'GT wing', 'Drag wing'];
 // cars with a boot lid or hatch a wing sits on (the GLB models; vehicles.js tuneOf adds a little grip)
-export const spoilerOk = (T) => ['Sedan', 'Sports car', 'Hatchback', 'Muscle car', 'Convertible', 'Taxi'].includes(T.name);
+export const spoilerOk = (T) => ['Sedan', 'Sports car', 'Hatchback', 'Muscle car', 'Convertible', 'Taxi', 'Compact sedan', "'90s sedan", 'Electric sedan'].includes(T.name);
 // cars that leave the factory with a spoiler on the boot (built into the model): the menu's first choice is that one, and a fitted mod replaces it
 const FACTORY = { 'Sports car': 'Stock wing', 'Muscle car': 'Stock ducktail' };
 const FACTORY_WING = new Set(['Sports car']); // a raised wing that gets taken off when another is fitted (the ducktail is part of the boot lid)
@@ -38,9 +38,10 @@ export const modsOf = (v) => (v.mods = { ...newMods(v), ...(v.mods || {}) });
 export const armorMul = (v) => 1 - 0.1 * ((v.mods && v.mods.armor) || 0);
 
 // template material name of each car mesh geometry (clones share geometry, so this survives the material swaps)
-let names = null;
+let names = null, namesFrom = 0; // (built again once the late cars3 file is in)
 function nameOf(m) {
-  if (!names) { names = new Map(); for (const f of ['cars', 'cars2']) { const g = gltf(f); if (g) g.scene.traverse((o) => { if (o.isMesh) names.set(o.geometry, o.material.name); }); } }
+  const files = ['cars', 'cars2', 'cars3'].filter((f) => gltf(f));
+  if (!names || files.length !== namesFrom) { names = new Map(); namesFrom = files.length; for (const f of files) gltf(f).scene.traverse((o) => { if (o.isMesh) names.set(o.geometry, o.material.name); }); }
   return names.get(m.geometry);
 }
 const SECONDS = [0xf2f2f0, 0xf4f4f4, 0xd8d8d8, 0x2e7d32];
