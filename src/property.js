@@ -55,16 +55,32 @@ export function ready() {
 export const title = (p) => p.name || p.addr; // "Mississippi Lofts", or a house's street address
 export const fullName = (p) => (p.name ? `${p.name}${p.unit ? ', ' + p.unit : ''}` : p.addr);
 const own = new Set();
+// places whose garage has the mod shop upgrade (saved as prop.m)
+const shopIn = new Set();
+export const MODSHOP_PRICE = 25000;
+export const hasModShop = (p) => !!p && shopIn.has(p.id) && own.has(p.id);
+export function buyModShop(p, pay) {
+  if (!p || !own.has(p.id) || shopIn.has(p.id) || !hasGarage(p) || isHangar(p)) return false;
+  if (!pay(MODSHOP_PRICE)) return false;
+  shopIn.add(p.id); ctx?.announce('MOD SHOP INSTALLED', fullName(p)); ctx?.sound('goal'); ctx?.saved();
+  return true;
+}
 let lastIn = ''; // the place you were in when the game last saved: Last location wakes you up in there
 export const isOwned = (id) => own.has(id);
 export const owned = () => [...own].map((id) => byId.get(id)).filter(Boolean);
 export const sellPrice = (p) => Math.round((p.price * SELL_SHARE) / 50) * 50;
 // the profile's `prop`: { o: [ids you own], l: the place you were in }
-export function data(inside) { const d = { o: [...own].slice(0, 40) }; if (inside && own.has(inside)) d.l = inside; return d; }
+export function data(inside) {
+  const d = { o: [...own].slice(0, 40) }, m = [...shopIn].filter((id) => own.has(id)).slice(0, 40);
+  if (inside && own.has(inside)) d.l = inside;
+  if (m.length) d.m = m;
+  return d;
+}
 export function setData(d) {
   own.clear();
   if (d && Array.isArray(d.o)) for (const id of d.o.slice(0, 40)) if (typeof id === 'string') own.add(id);
   lastIn = d && typeof d.l === 'string' && own.has(d.l) ? d.l : '';
+  shopIn.clear(); if (d && Array.isArray(d.m)) for (const id of d.m.slice(0, 40)) if (typeof id === 'string' && own.has(id)) shopIn.add(id);
   slots();
 }
 export const lastInside = () => (lastIn ? byId.get(lastIn) || null : null);
@@ -81,7 +97,7 @@ export function buy(p, pay) {
 export function sell(p, addCash) {
   if (!p || !own.has(p.id)) return false;
   if (interior.room?.prop === p) return false; // (not while you're standing in it)
-  own.delete(p.id); if (lastIn === p.id) lastIn = '';
+  own.delete(p.id); shopIn.delete(p.id); if (lastIn === p.id) lastIn = '';
   const moved = garage.evict(p.id); slots(); dropMarker(p.id);
   addCash(sellPrice(p), `sold ${title(p)}`);
   if (moved) ctx?.feed(isHangar(p) ? `${moved} aircraft moved to Quad City International` : `${moved} car${moved > 1 ? 's' : ''} moved to the Arnett Auto lot`);
@@ -358,6 +374,31 @@ function build(p, x, y, z, part) {
   const art = (lx, ly, lz, w, h, rotY) => { const cols = ['#c0392b', '#2c3e50', '#f39c12', '#16a085', '#8e44ad', '#d35400']; const k = Math.floor(R() * 6); const o = add(new THREE.PlaneGeometry(w, h), texMat(`art${k}`, 64, 48, (c, W2, H2) => { c.fillStyle = '#f2efe6'; c.fillRect(0, 0, W2, H2); c.fillStyle = cols[k]; c.fillRect(6, 6, W2 * 0.55, H2 - 12); c.fillStyle = cols[(k + 2) % 6]; c.beginPath(); c.arc(W2 * 0.7, H2 * 0.45, 12, 0, 7); c.fill(); c.strokeStyle = '#222'; c.lineWidth = 4; c.strokeRect(0, 0, W2, H2); }), lx, ly, lz); o.rotation.y = rotY; };
   // the garage (cars parked nose-out in bays along its back wall, a second row on the front wall when it's big)
   const garSize = (n) => { const per = n > 4 ? Math.ceil(n / 2) : n; return { per, w: Math.max(8, per * 3.8 + 2.4), d: n > 4 ? 18 : 11 }; };
+  // the workbench by the garage door (on the -x wall at x = wx, 2 m to the side of the door). With the mod shop upgrade
+  // (Dain 2026-12-09) it's a full set: a red tool chest, a pegboard of tools, a tyre stack, a lit MOD SHOP sign and
+  // a tyre changer; E at a car then offers Customize. Without it, a bare bench (E there offers the upgrade).
+  function workshop(wx, full) {
+    const bz = -2.0, red = std(0xb3261e, 0.35, 0.4);
+    bx(0.62, 0.9, 1.8, wx + 0.45, 0.45, bz, full ? red : std(0x6d6a64, 0.7, 0.2)); bx(0.7, 0.06, 1.9, wx + 0.47, 0.93, bz, std(0x6b4a2f, 0.7));
+    solid(wx + 0.45, bz, 0.35, 0.95, 1);
+    if (full) {
+      for (let k = 0; k < 5; k++) bx(0.02, 0.1, 1.6, wx + 0.77, 0.15 + k * 0.17, bz, std(0x7d1913, 0.5, 0.3)); // drawer fronts
+      add(new THREE.PlaneGeometry(1.8, 1.0).rotateY(Math.PI / 2), texMat('pegtools', 128, 72, (c, W2, H2) => {
+        c.fillStyle = '#c8b48c'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#5a4c34'; for (let i = 4; i < W2; i += 7) for (let j = 4; j < H2; j += 7) c.fillRect(i, j, 1.5, 1.5);
+        const tools = ['#9aa0a6', '#c62828', '#1f5fa8', '#e0b416', '#9aa0a6', '#2e7d32'];
+        tools.forEach((col, i) => { c.fillStyle = col; c.fillRect(10 + i * 19, 14, 5, 30 + (i % 3) * 8); c.fillRect(6 + i * 19, 12, 13, 6); });
+      }), wx + 0.16, 1.75, bz);
+      add(new THREE.PlaneGeometry(2.0, 0.5).rotateY(Math.PI / 2), texMat('modsign', 256, 64, (c, W2, H2) => {
+        c.fillStyle = '#111'; c.fillRect(0, 0, W2, H2); c.strokeStyle = '#ff3b3b'; c.lineWidth = 4; c.strokeRect(4, 4, W2 - 8, H2 - 8);
+        c.fillStyle = '#ff5a5a'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MOD SHOP', W2 / 2, H2 / 2 + 1);
+      }, true), wx + 0.16, 2.75, bz);
+      const tyre = new THREE.TorusGeometry(0.31, 0.12, 8, 16).rotateX(Math.PI / 2);
+      for (let k = 0; k < 4; k++) add(tyre, std(0x161616, 0.9), wx + 0.6, 0.12 + k * 0.24, bz - 1.6);
+      bx(0.8, 0.9, 0.8, wx + 0.6, 0.45, bz + 1.5, std(0x37474f, 0.5, 0.4)); add(new THREE.CylinderGeometry(0.4, 0.4, 0.08, 20), std(0x9e9e9e, 0.4, 0.6), wx + 0.6, 0.94, bz + 1.5); // tyre changer
+      solid(wx + 0.6, bz - 1.6, 0.45, 0.45, 1); solid(wx + 0.6, bz + 1.5, 0.4, 0.4, 1);
+    }
+    spots.push({ kind: 'modbench', x: x + wx + 0.9, z: z + bz, r: 1.3 });
+  }
   function garageRoom(cx, cz, n) { // (the door: on its -x wall, at its middle)
     const { per, w, d } = garSize(n), H = 3.6, Lg = LOOK.garage;
     shell(cx, cz, w, d, H, Lg);
@@ -412,6 +453,7 @@ function build(p, x, y, z, part) {
     frontDoor(-G2.w / 2 + 0.15, 0, Math.PI / 2);
     entry = { x: x - G2.w / 2 + 2.4, z, h: Math.PI / 2 }; exit = { x: x - G2.w / 2 + 0.7, z };
     lit = { x, z }; ly = 3.3; half = [G2.w / 2, G2.d / 2];
+    workshop(-G2.w / 2, hasModShop(p)); // the workbench beside the door: E buys the mod shop upgrade, or (with it) the tools are in
   } else {
     const Wd = L.w, Dp = L.d, H = p.tier === 'high' ? 3.6 : p.tier === 'mid' ? 3.8 : 2.9, dx = -Wd / 2 + 1.6;
     ceil = H - 0.25; half = [Wd / 2, Dp / 2];
@@ -469,7 +511,7 @@ function build(p, x, y, z, part) {
   mine.slice(0, cars.length).forEach((c, k) => {
     if (!TYPES[c.ti]) return;
     const b = cars[k], v = makeVehicle(`show_${p.id}_${k}`, c.ti, c.color, { x: b.x, z: b.z, h: b.h });
-    v.mods = c.mods; applyMods(v);
+    v.mods = c.mods; applyMods(v); v.show = true; v.y = y;
     v.mesh.position.set(b.x, y, b.z); v.mesh.rotation.y = b.h; v.mesh.traverse((o) => { o.castShadow = false; });
     scene.add(v.mesh); parked.push({ v, slot: c.i, x: b.x, z: b.z, r: Math.max(3, Math.max(v.T.len, v.T.wid) / 2 + 1.2) });
     boxes.push(makeBox(b.x, b.z, 1, 0, v.T.wid / 2, v.T.len / 2, y - 1, 2));

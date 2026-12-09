@@ -3870,7 +3870,20 @@ function useHome() {
   else if (s.kind === 'bed') sleepHome();
   else if (s.kind === 'wardrobe') openShop('Wardrobe', clothingItems().filter((i) => !/^(Barber|Hair dye|Tattoo|Laser)/.test(i.label)).map((i) => ({ ...i, price: 0 })));
   else if (s.kind === 'tv') ui.flashPrompt(property.toggleTv(s) ? 'TV on' : 'TV off');
-  else if (s.kind === 'car') driveOut(p, s.slot);
+  else if (s.kind === 'car') {
+    if (!property.hasModShop(p)) { driveOut(p, s.slot); return; }
+    choose(s.c.v.T.name, property.fullName(p), [{ label: 'Drive it out', go: () => driveOut(p, s.slot) }, { label: 'Customize', sub: 'Your mod shop: paint, wheels, performance and more', go: () => customizeHere(p, s) }]);
+  } else if (s.kind === 'modbench') {
+    if (property.hasModShop(p)) { ui.flashPrompt('Walk up to a car and press E to customize it'); return; }
+    openShop('Garage upgrade', [{ label: 'Mod shop', sub: 'Customize your cars right here in your garage: everything the drive-in shops do', price: property.MODSHOP_PRICE,
+      buy: () => { property.buyModShop(p, () => true); closeShop(); enterHome(p, 'garage'); } }], null, { sub: property.fullName(p), close: 'Cancel' });
+  }
+}
+// the mod menu on a car standing in your garage; what you buy goes straight onto the stored car
+function customizeHere(p, s) {
+  const v = s.c.v;
+  const R = interior.room;
+  bodyShop(v, { name: `${property.fullName(p)} · Mod shop`, bounds: R?.half ? { x: R.x, z: R.z, hx: R.half[0], hz: R.half[1] } : null, closed: () => { garage.setMods(s.slot, v.mods); } });
 }
 // the help box at a door (Dain 2026-12-08: he didn't know E opens them; only these spots get one): your door or a For
 // Sale sign on foot, your garage spot at the wheel, the door inside your place. Also puts you back in the room if you

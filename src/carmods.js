@@ -12,12 +12,17 @@ import * as fx from './fx.js';
 import { applyDecals } from './decals.js';
 
 export const FINISHES = ['Gloss', 'Metallic', 'Matte', 'Pearlescent', 'Chrome'];
-export const RIMS = ['Stock', 'Five spoke', 'Multi spoke', 'Deep dish', 'Mesh', 'Turbine', 'Tri spoke', 'Split six'];
-export const TINTS = ['None', 'Light smoke', 'Dark smoke', 'Limo'];
+export const RIMS = ['Stock', 'Five spoke', 'Multi spoke', 'Deep dish', 'Mesh', 'Turbine', 'Tri spoke', 'Split six', 'Steelie', 'Wire', 'Beadlock', 'Star'];
+export const TINTS = ['None', 'Light smoke', 'Dark smoke', 'Limo', 'Green', 'Blue', 'Bronze', 'Pure black'];
+// [glass colour, opacity] per tint (TINTS index)
+const TINT_GLASS = [null, [0x050607, 0.68], [0x050607, 0.84], [0x050607, 0.95], [0x0d3a1c, 0.8], [0x0c2550, 0.8], [0x3a2410, 0.82], [0x000000, 0.985]];
 export const HORNS = ['Stock', 'Truck', 'Sports', 'Clown', 'Musical', 'Air horn'];
 export const PALETTE = [['Black', 0x0c0d0f], ['Graphite', 0x2b2e33], ['Silver', 0xb9bcbf], ['White', 0xf2f2f0], ['Arnett Red', 0xc62828], ['Wine', 0x6e1a2a],
   ['Orange', 0xe8661c], ['Cornfield Gold', 0xe0a526], ['Lime', 0x7cc322], ['Bluff Green', 0x2e7d32], ['Teal', 0x00897b], ['River Blue', 0x1565c0],
-  ['Navy', 0x14254a], ['Purple', 0x5e35b1], ['Hot Pink', 0xe91e8c], ['Bronze', 0x8c6239]];
+  ['Navy', 0x14254a], ['Purple', 0x5e35b1], ['Hot Pink', 0xe91e8c], ['Bronze', 0x8c6239],
+  ['Candy Red', 0x9b0d14], ['Sunset Orange', 0xff6f3c], ['Lemon', 0xf5e050], ['Mint', 0x8fe3c1], ['Forest', 0x1e4d2b], ['Sky Blue', 0x6fb7ff],
+  ['Royal Blue', 0x2440c8], ['Midnight Purple', 0x2a0f4a], ['Lavender', 0xb39ddb], ['Bubblegum', 0xff8fc8], ['Champagne', 0xd8c59a], ['Sand', 0xc2a878],
+  ['Chocolate', 0x5d3a1a], ['Gunmetal', 0x3d4450], ['Ice White', 0xe6f2ff], ['Army Green', 0x4b5320]];
 export const SPOILERS = ['None', 'Lip spoiler', 'GT wing', 'Drag wing'];
 // cars with a boot lid or hatch a wing sits on (the GLB models; vehicles.js tuneOf adds a little grip)
 export const spoilerOk = (T) => ['Sedan', 'Sports car', 'Hatchback', 'Muscle car', 'Convertible', 'Taxi'].includes(T.name);
@@ -25,7 +30,7 @@ export const spoilerOk = (T) => ['Sedan', 'Sports car', 'Hatchback', 'Muscle car
 const FACTORY = { 'Sports car': 'Stock wing', 'Muscle car': 'Stock ducktail' };
 const FACTORY_WING = new Set(['Sports car']); // a raised wing that gets taken off when another is fitted (the ducktail is part of the boot lid)
 export const spoilerNames = (T) => (FACTORY[T.name] ? [FACTORY[T.name], ...SPOILERS.slice(1)] : SPOILERS);
-export const NEONS = [['White', 0xffffff], ['Red', 0xff2a2a], ['Blue', 0x2a6bff], ['Electric blue', 0x00e5ff], ['Green', 0x2aff5a], ['Lime', 0xb6ff00], ['Yellow', 0xffd600], ['Orange', 0xff7a00], ['Purple', 0xb03aff], ['Pink', 0xff3ab8]];
+export const NEONS = [['White', 0xffffff], ['Red', 0xff2a2a], ['Blue', 0x2a6bff], ['Electric blue', 0x00e5ff], ['Green', 0x2aff5a], ['Lime', 0xb6ff00], ['Yellow', 0xffd600], ['Orange', 0xff7a00], ['Purple', 0xb03aff], ['Pink', 0xff3ab8], ['Mint', 0x6dffc8], ['Gold', 0xffb300], ['Ice', 0xbfe9ff], ['Magenta', 0xff00d4]];
 
 export const newMods = (v) => ({ engine: 0, brakes: 0, suspension: 0, turbo: 0, armor: 0, bp: 0, nitro: 0, paint: { c1: v.color, c2: null, f: 0 }, rims: { s: 0, c: null }, tint: 0, neon: null, horn: 0, plate: '' });
 export const modsOf = (v) => (v.mods = { ...newMods(v), ...(v.mods || {}) });
@@ -58,7 +63,7 @@ const cached = (k, make) => { let m = cache.get(k); if (!m) cache.set(k, (m = ma
 // paint jobs come from carmodel.js (clear coat, flake, pearl sheen, iridescence, chrome: see makePaint)
 const finishMat = (c, f, p) => finishPaint(c, f || 0, f === 2 || f === 4 ? null : p ?? null);
 const rimMat = (c) => cached(`r${c}`, () => (c === null ? carMat({ color: 0xdfe3e8, metalness: 1, roughness: 0.1, envMapIntensity: 1.6 }) : carMat({ color: c, metalness: 0.6, roughness: 0.28, envMapIntensity: 1.2 })));
-const tintMat = (t) => cached(`t${t}`, () => glassMaterial(0x050607, [0.5, 0.68, 0.84, 0.95][t]));
+const tintMat = (t) => cached(`t${t}`, () => { const [c, o] = TINT_GLASS[t] || TINT_GLASS[2]; return glassMaterial(c, o); });
 let glowTex = null;
 function neonMats(c) {
   return cached(`n${c}`, () => {
@@ -119,6 +124,10 @@ function rimGeo(style, F) {
     else if (style === 5) { put(cyl(R * 0.9, t * 0.6, 26), x); spokes(x, 14, R * 0.04, R * 0.3, R * 0.88, 0.1, t * 2.2); }
     else if (style === 6) spokes(x, 3, R * 0.3, R * 0.15, R * 0.92, Math.PI / 6);
     else if (style === 7) { spokes(x, 6, R * 0.07, R * 0.15, R * 0.92, -0.09); spokes(x, 6, R * 0.07, R * 0.15, R * 0.92, 0.09); }
+    else if (style === 8) { put(cyl(R * 0.88, t * 0.7, 24), x); put(new THREE.TorusGeometry(R * 0.6, R * 0.05, 4, 24).rotateY(Math.PI / 2), x); put(new THREE.TorusGeometry(R * 0.3, R * 0.06, 4, 18).rotateY(Math.PI / 2), x); } // steelie: a pressed disc
+    else if (style === 9) { spokes(x, 20, R * 0.025, R * 0.2, R * 0.92, 0, t * 0.45); spokes(x, 20, R * 0.025, R * 0.2, R * 0.92, Math.PI / 20, t * 0.45); put(cyl(R * 0.28, t * 1.8, 8), x); } // wire wheel with a knock-off hub
+    else if (style === 10) { spokes(x, 8, R * 0.12, R * 0.15, R * 0.8); put(new THREE.TorusGeometry(R * 0.86, R * 0.07, 5, 26).rotateY(Math.PI / 2), x); for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; put(cyl(R * 0.035, t * 1.4, 6), x, Math.cos(a) * R * 0.86, Math.sin(a) * R * 0.86); } } // beadlock ring and bolts
+    else if (style === 11) { spokes(x, 5, R * 0.16, R * 0.15, R * 0.92); spokes(x, 5, R * 0.05, R * 0.15, R * 0.92, Math.PI / 5, t * 0.7); } // star: five wide, five thin
   }
   const g = mergeGeometries(parts);
   if (F.axis === 'y') g.rotateZ(Math.PI / 2); else if (F.axis === 'z') g.rotateY(-Math.PI / 2);

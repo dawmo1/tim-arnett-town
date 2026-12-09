@@ -278,6 +278,7 @@
         "prop": {
           "o": { ".validate": "!newData.child('40').exists()", "$i": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" } },
           "l": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+          "m": { ".validate": "!newData.child('40').exists()", "$i": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" } },
           "$other": { ".validate": false }
         },
         "$other": { ".validate": false }

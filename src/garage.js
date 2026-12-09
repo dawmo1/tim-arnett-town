@@ -65,7 +65,7 @@ export function setData(s) {
 const clone = (o) => JSON.parse(JSON.stringify(o));
 let live = null; // the delivered (or saved-in-the-shop) personal car out in the world
 let pending = null; // an aircraft or boat waiting at the airport / a marina: { i, x, z, h, kind } (put there once you're close)
-const alive = (v) => v && !v.exploded && ctx.vehicles().includes(v);
+const alive = (v) => v && !v.exploded && (v.show || ctx.vehicles().includes(v)); // (show: a car standing in your garage room, property.js)
 export const isOut = (i) => alive(live) && live.personal === i;
 
 // where a car is, for the phone and the websites
@@ -212,6 +212,8 @@ export function sellCar(i, pay = (n, why) => addCash(n, why)) {
   return val;
 }
 // Mostly Mutual: a destroyed car comes back (the caller takes the fee). True when there was something to claim.
+// the mod shop in your own garage (property.js) customises the stored car itself
+export function setMods(i, mods) { const c = store.cars[i]; if (!c || !mods) return; c.mods = clone(mods); if (mods.paint?.c1 != null) c.color = mods.paint.c1; save(); }
 export function claim(i) { const c = store.cars[i]; if (!c || !c.dead) return false; delete c.dead; delete c.by; delete c.bn; store.sel = i; save(); return true; }
 // Arnett Auto buys one street car every 30 minutes: ms until the next
 export const streetReadyIn = () => Math.max(0, (store.sa || 0) + STREET_COOLDOWN - Date.now());
@@ -240,11 +242,11 @@ function menu(v) {
       { label: 'Pearlescent', items: [opt('None', 'paint.p', null, 0), ...PALETTE.map(([n, c]) => opt(swatch(c) + n, 'paint.p', c, 200))], info: 'A shimmer of a second colour over gloss, metallic and pearl paint' },
     ] },
     { label: 'Wheels', view: 'side', items: [
-      { label: 'Rim style', items: RIMS.map((n, i) => opt(n, 'rims.s', i, [0, 300, 350, 450, 500, 550, 400, 600][i])) },
+      { label: 'Rim style', items: RIMS.map((n, i) => opt(n, 'rims.s', i, [0, 300, 350, 450, 500, 550, 400, 600, 150, 700, 650, 500][i])) },
       { label: 'Rim colour', items: [opt('Chrome', 'rims.c', null, 0), ...PALETTE.map(([n, c]) => opt(swatch(c) + n, 'rims.c', c, 120))] },
       opt('Bulletproof tires', 'bp', 1, 500, { info: 'Resist gunfire and spike strips' }),
     ] },
-    !bike && { label: 'Windows', items: TINTS.map((n, i) => opt(n, 'tint', i, [0, 100, 200, 350][i])) },
+    !bike && { label: 'Windows', items: TINTS.map((n, i) => opt(n, 'tint', i, [0, 100, 200, 350, 250, 250, 250, 500][i])) },
     !bike && { label: 'Neon kits', view: 'low', items: [opt('None', 'neon', null, 0), ...NEONS.map(([n, c]) => opt(swatch(c) + n, 'neon', c, 500))] },
     decalsOk(v.T) && [...'whrtd'].some((s) => slotOk(v, s)) && { label: 'Decals', view: 'orbit', items: decalMenu(v), info: 'Vinyl stickers and liveries, or a picture of your own' },
     spoilerOk(v.T) && v.mesh.userData.parts?.model && { label: 'Spoilers', view: 'rear', items: spoilerNames(v.T).map((n, i) => opt(n, 'spoiler', i, [0, 400, 1100, 1600][i], { info: 'Slightly more cornering grip' })) },
@@ -483,7 +485,9 @@ export function shopCam(camera, dt) {
   if (view) S.yaw += (((view[0] - S.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 3);
   else S.yaw += dt * 0.3;
   S.yaw %= Math.PI * 2;
-  const y = view ? view[1] : 1.3, d = (v.T.len * 0.55 + 3) * (view ? view[2] : 1), a = v.h + S.yaw;
+  const y = view ? view[1] : 1.3, a = v.h + S.yaw, B = S.o?.bounds; // bounds: a small room (your garage): keep the camera inside its walls
+  let d = (v.T.len * 0.55 + 3) * (view ? view[2] : 1);
+  if (B) while (d > 1.6 && (Math.abs(v.x + Math.sin(a) * d - B.x) > B.hx - 0.4 || Math.abs(v.z + Math.cos(a) * d - B.z) > B.hz - 0.4)) d *= 0.92;
   camera.position.set(v.x + Math.sin(a) * d, v.y + y + 0.4, v.z + Math.cos(a) * d);
   camera.lookAt(v.x, v.y + 0.6, v.z);
   return true;
