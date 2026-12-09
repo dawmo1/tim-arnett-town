@@ -267,7 +267,8 @@ const CMDS = {
     const q = a.join(' ').toLowerCase();
     if (!q || q === 'list') return print(TYPES.map((t) => t.name).join(' · '));
     if (!playing()) return;
-    const ti = [TYPES.findIndex((t) => t.name.toLowerCase() === q), TYPES.findIndex((t) => t.name.toLowerCase().startsWith(q)), TYPES.findIndex((t) => t.name.toLowerCase().includes(q))].find((i) => i >= 0);
+    const k = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, ''), kq = k(q); // (spaces and hyphens don't matter: "ebike", "e-bike")
+    const ti = [TYPES.findIndex((t) => k(t.name) === kq), TYPES.findIndex((t) => k(t.name).startsWith(kq)), TYPES.findIndex((t) => k(t.name).includes(kq))].find((i) => i >= 0);
     if (ti === undefined) return err(`No vehicle "${q}" (car list)`);
     C.spawnCar(ti); ok(`Spawned a ${TYPES[ti].name}`);
   } },
