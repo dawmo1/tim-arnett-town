@@ -249,31 +249,58 @@ export function groundHeight(x, z, y = Infinity) {
   const t = terrainHeight(x, z), b = bridgeDeck(x, z, y);
   return (b !== null && b > t ? b : t) + GROUND_LIFT;
 }
+// Footprints by tile (bb: bounds, rel, roof top, kind, walled), and each tile's outer bounds (ext): a building stored in
+// one tile can reach over its edge into the next (the bake files it by where it starts), so a point is tested against
+// its own tile and any neighbour whose buildings reach it.
+function footprints(t) {
+  if (!t.bb) {
+    t.bb = t.b.map((rec) => {
+      const [rel, y, h, , , , kind] = rec; let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity, edge = 0;
+      for (let i = 0; i < rel.length; i += 2) {
+        a = Math.min(a, rel[i]); b = Math.max(b, rel[i]); c = Math.min(c, rel[i + 1]); d = Math.max(d, rel[i + 1]);
+        const j = (i + 2) % rel.length; edge = Math.max(edge, Math.hypot(rel[j] - rel[i], rel[j + 1] - rel[i + 1]));
+      }
+      return [a + t.ox, b + t.ox, c + t.oz, d + t.oz, rel, y + h, kind || 0, !(kind === 1 || rec.arch?.canopy) && edge >= 0.5]; // (walled: stream.js tileBoxes)
+    });
+    t.ext = t.bb.reduce((e, f) => [Math.min(e[0], f[0]), Math.max(e[1], f[1]), Math.min(e[2], f[2]), Math.max(e[3], f[3])], [Infinity, -Infinity, Infinity, -Infinity]);
+  }
+  return t.bb;
+}
+// the footprints containing (x, z): fn(record) for each; fn returning true stops
+const NB = [0, -1, 1];
+function eachFootAt(x, z, fn) {
+  const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE);
+  for (let k = 0; k < 9; k++) {
+    const t = tiles.get(tileKey(tx + NB[k % 3], tz + NB[(k / 3) | 0])); // (its own tile first)
+    if (!t) continue;
+    footprints(t);
+    if (k && (x < t.ext[0] || x > t.ext[1] || z < t.ext[2] || z > t.ext[3])) continue;
+    for (const f of t.bb) {
+      if (x < f[0] || x > f[1] || z < f[2] || z > f[3]) continue;
+      const rel = f[4], lx = x - t.ox, lz = z - t.oz; let inside = false;
+      for (let i = 0, j = rel.length - 2; i < rel.length; j = i, i += 2) if ((rel[i + 1] > lz) !== (rel[j + 1] > lz) && lx < ((rel[j] - rel[i]) * (lz - rel[i + 1])) / (rel[j + 1] - rel[i + 1]) + rel[i]) inside = !inside;
+      if (inside && fn(f)) return;
+    }
+  }
+}
 // Top of the building roof at (x, z), or -Infinity (for standing on roofs and landing helicopters).
 export function roofAt(x, z) {
-  const t = tiles.get(tileKey(Math.floor(x / TILE), Math.floor(z / TILE)));
-  if (!t) return -Infinity;
-  if (!t.bb) t.bb = t.b.map(([rel, y, h, , , , kind]) => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < rel.length; i += 2) { a = Math.min(a, rel[i]); b = Math.max(b, rel[i]); c = Math.min(c, rel[i + 1]); d = Math.max(d, rel[i + 1]); } return [a + t.ox, b + t.ox, c + t.oz, d + t.oz, rel, y + h, kind || 0]; });
   let top = -Infinity;
-  for (const [a, b, c, d, rel, h] of t.bb) {
-    if (x < a || x > b || z < c || z > d || h < top) continue;
-    let inside = false; const lx = x - t.ox, lz = z - t.oz;
-    for (let i = 0, j = rel.length - 2; i < rel.length; j = i, i += 2) if ((rel[i + 1] > lz) !== (rel[j + 1] > lz) && lx < ((rel[j] - rel[i]) * (lz - rel[i + 1])) / (rel[j + 1] - rel[i + 1]) + rel[i]) inside = !inside;
-    if (inside) top = h;
-  }
+  eachFootAt(x, z, (f) => { if (f[5] > top) top = f[5]; });
   return top;
 }
-// The kind of building (see the bake: 1 = parking ramp) whose footprint contains (x, z), or -1.
+// The kind of building (see the bake: 1 = parking ramp) whose footprint contains (x, z), or -1 (the tallest's).
 export function buildingKindAt(x, z) {
-  if (!isFinite(roofAt(x, z))) return -1;
-  const t = tiles.get(tileKey(Math.floor(x / TILE), Math.floor(z / TILE)));
-  for (const [a, b, c, d, rel, , kind] of t.bb) {
-    if (x < a || x > b || z < c || z > d) continue;
-    let inside = false; const lx = x - t.ox, lz = z - t.oz;
-    for (let i = 0, j = rel.length - 2; i < rel.length; j = i, i += 2) if ((rel[i + 1] > lz) !== (rel[j + 1] > lz) && lx < ((rel[j] - rel[i]) * (lz - rel[i + 1])) / (rel[j + 1] - rel[i + 1]) + rel[i]) inside = !inside;
-    if (inside) return kind;
-  }
-  return -1;
+  let top = -Infinity, kind = -1;
+  eachFootAt(x, z, (f) => { if (f[5] > top) { top = f[5]; kind = f[6]; } });
+  return kind;
+}
+// The roof top of a walled building (one stream.js gives collision walls: not a parking ramp or an open canopy) whose
+// footprint contains (x, z), or -Infinity. Standing in there below the roof is inside its walls: shut in (unstick.js).
+export function walledAt(x, z) {
+  let top = -Infinity;
+  eachFootAt(x, z, (f) => { if (f[7] && f[5] > top) top = f[5]; });
+  return top;
 }
 // What's under your feet when you're at height y: a roof you're standing on, else the ground.
 export function surfaceHeight(x, z, y) {
