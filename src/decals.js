@@ -1,9 +1,14 @@
 // Decals (the mod shops' Decals menu): sticker designs drawn on canvas and the player's own uploaded images, laid onto a
 // car's painted panels. v.mods.dec is a short code, one entry per slot: slot letter (w full livery, h hood, r roof,
 // t trunk, d doors) + design letter (a-n, DESIGNS) + colour (PALETTE index in hex), or slot + 'U' + a 6-character image
-// id (an uploaded image kept in this browser's IndexedDB). Example: "haBdg0" = white racing stripes on the hood, a
-// checkered band on the doors. Saved with the car (gar ... mods.dec) and sent in the vehicle record (dc).
-// Custom images never leave this browser: other players see the car's paint where they are.
+// id (an uploaded image). Example: "ha3db0" = white racing stripes on the hood, a checkered band on the doors. Saved
+// with the car (gar ... mods.dec) and sent in the vehicle record (dc: the code only, never a picture).
+// Custom images: the uploader's browser keeps the full-size copy (IndexedDB 'tat-decals'). A small copy (at most 40000
+// characters as a data: URL) goes to the database at decalImg/{id} the first time a car of ours is sent wearing it
+// (shareImage, from main.js writeVeh); other players fetch it once by id when a car's dc names a picture they don't have,
+// and keep it ('tat-decals-net', the newest 150). The rules let only the uploader write it (once) and let the uploader
+// or an admin delete it (console: decalimg). Until those rules are published, or for a picture an admin deleted, the
+// others just see the car's paint there.
 //
 // How a decal is laid on: for each slot the car's painted triangles that face that way (the hood part's top, the doors'
 // outsides below the windows, the roof above the glass...) are projected flat onto a rectangle, which gives them
@@ -11,6 +16,7 @@
 // The geometry is built once per car type and slot; materials once per design, colour and shape.
 import * as THREE from 'three';
 import { PALETTE } from './carmods.js';
+import { net, getDecalImg, putDecalImg, delDecalImg, decalImgOwner } from './net.js';
 
 export const SLOTS = { w: 'Full livery', h: 'Hood', r: 'Roof', t: 'Trunk', d: 'Doors' };
 const ORDER = 'whrtd';
@@ -175,36 +181,109 @@ export const designOf = (val) => (val && val[0] !== 'U' ? DESIGNS[val.charCodeAt
 export const priceOf = (d, s) => (s === 'w' ? d.price * 2 : d.price);
 export const IMAGE_PRICE = { w: 5000, h: 2500, r: 2500, t: 2500, d: 3000 };
 
-// ---------- custom images (this browser only) ----------
-// id -> { state: 'loading' | 'ok' | 'missing', img, wait: Set of cars to redo once it's in }
+// ---------- custom images ----------
+// id -> { state: 'loading' | 'ok' | 'missing', img, own (this browser uploaded it), wait: Set of cars to redo once it's in }
+// Where a picture comes from: this browser's own uploads (IndexedDB 'tat-decals', full size), else this browser's copy
+// of other players' pictures ('tat-decals-net'), else the database (decalImg/{id}, net.js getDecalImg), kept after that.
 const images = new Map();
-let dbp = null;
-function db() {
-  if (dbp) return dbp;
-  dbp = new Promise((res) => {
+const dbps = {};
+function db(name = 'tat-decals') {
+  if (dbps[name]) return dbps[name];
+  return (dbps[name] = new Promise((res) => {
     try {
-      const r = indexedDB.open('tat-decals', 1);
+      const r = indexedDB.open(name, 1);
       r.onupgradeneeded = () => r.result.createObjectStore('img');
       r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null);
     } catch { res(null); }
-  });
-  return dbp;
+  }));
 }
-async function idb(mode, f) {
-  const d = await db(); if (!d) return null;
+async function idb(mode, f, name) {
+  const d = await db(name); if (!d) return null;
   return new Promise((res) => { try { const t = d.transaction('img', mode), q = f(t.objectStore('img')); q.onsuccess = () => res(q.result ?? null); q.onerror = () => res(null); } catch { res(null); } });
 }
+const NETDB = 'tat-decals-net', isPic = (u) => typeof u === 'string' && u.startsWith('data:image/');
+// other players' pictures kept here: the newest 150 (their ids in localStorage, oldest first)
+const lsList = (k) => { try { const a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []; } catch { return []; } };
+const lsSave = (k, a) => { try { localStorage.setItem(k, JSON.stringify(a)); } catch {} };
+function keepNet(id, url) {
+  idb('readwrite', (s) => s.put(url, id), NETDB);
+  const a = lsList('tat-decal-cache').filter((x) => x !== id); a.push(id);
+  while (a.length > 150) { const old = a.shift(); idb('readwrite', (s) => s.delete(old), NETDB); }
+  lsSave('tat-decal-cache', a);
+}
+// a picture that isn't in the database (yet): its owner may be uploading it right now (the car's record and the
+// upload go out together), so look again a few times before showing paint for the rest of the session
+const RETRY = [2000, 4000, 8000, 20000, 60000];
 function loadImage(id) {
   let e = images.get(id); if (e) return e;
-  images.set(id, (e = { state: 'loading', img: null, wait: new Set() }));
-  idb('readonly', (s) => s.get(id)).then((url) => {
-    if (typeof url !== 'string' || !url.startsWith('data:image/')) { e.state = 'missing'; e.wait.clear(); return; }
+  images.set(id, (e = { state: 'loading', img: null, own: false, wait: new Set() }));
+  const show = (url) => {
     const im = new Image();
     im.onload = () => { e.img = im; e.state = 'ok'; for (const v of e.wait) if (v.mesh && v.mods?.dec?.includes('U' + id)) applyDecals(v); e.wait.clear(); };
     im.onerror = () => { e.state = 'missing'; e.wait.clear(); };
     im.src = url;
-  });
+  };
+  (async () => {
+    let url = await idb('readonly', (s) => s.get(id));
+    if (isPic(url)) { e.own = true; show(url); shareImage(id); return; } // (one of ours: make sure the others can see it)
+    url = await idb('readonly', (s) => s.get(id), NETDB);
+    if (isPic(url)) { show(url); return; }
+    for (let k = 0; ; k++) {
+      url = await getDecalImg(id);
+      if (images.get(id) !== e) return; // (forgotten meanwhile: an admin deleted it)
+      if (isPic(url) && url.length <= SHARE_MAX) { keepNet(id, url); show(url); return; }
+      if (k >= RETRY.length) { e.state = 'missing'; e.wait.clear(); return; }
+      await new Promise((r) => setTimeout(r, RETRY[k]));
+    }
+  })();
   return e;
+}
+// The copy the other players see: small, so a car's picture costs them one download of at most ~40 KB (once per browser;
+// vehicle records only ever carry the id). A full livery as a JPEG of up to 256 x 128, a panel up to 160 x 160 as WebP
+// (it keeps transparency; PNG where WebP can't be made), smaller and coarser until it fits.
+const SHARE_MAX = 40000;
+async function smallCopy(url) {
+  const im = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = url; });
+  if (!im) return null;
+  const wrap = im.naturalWidth >= im.naturalHeight * 1.5, c = document.createElement('canvas'), g = c.getContext('2d');
+  for (const k of [1, 0.75, 0.5, 0.375]) {
+    c.width = Math.round((wrap ? 256 : 160) * k); c.height = Math.round((wrap ? 128 : 160) * k);
+    g.clearRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    for (const q of [0.8, 0.6, 0.45]) {
+      let out = c.toDataURL(wrap ? 'image/jpeg' : 'image/webp', q);
+      if (!wrap && !out.startsWith('data:image/webp')) out = c.toDataURL('image/png');
+      if (out.length <= SHARE_MAX) return out;
+      if (out.startsWith('data:image/png')) break; // (no quality to turn down: smaller)
+    }
+  }
+  return null;
+}
+// Put one of this browser's uploads in the database (once: the ids already up are remembered in localStorage). Called
+// for every picture a car of ours is sent with (main.js writeVeh) and for our own pictures as they load. Refused (the
+// rules not published yet) or offline: nothing happens, the others see the paint, and it's tried again next session.
+const sharing = new Set(), markShared = (id) => lsSave('tat-decal-shared', [...lsList('tat-decal-shared').filter((x) => x !== id), id].slice(-200));
+export async function shareImage(id) {
+  if (sharing.has(id) || lsList('tat-decal-shared').includes(id)) return;
+  sharing.add(id); // (one try a session: refused stays refused until the rules are published and the game reloads)
+  const url = await idb('readonly', (s) => s.get(id)); if (!isPic(url)) return; // (not ours: somebody else's picture)
+  const who = await decalImgOwner(id);
+  if (who === undefined) { sharing.delete(id); return; } // offline: try again with the car's next write
+  if (who) { if (who === net.uid) markShared(id); return; } // already up (this save on another browser, or it was cleared here)
+  const d = await smallCopy(url); if (!d) return;
+  const r = await putDecalImg(id, d);
+  if (r) markShared(id); else if (r === undefined) sharing.delete(id);
+}
+export const shareImages = (code) => { for (const id of imageIds(code)) shareImage(id); };
+// an admin deleted these pictures (admin.js): they go from this browser's copy and the cars wearing them show paint
+// (our own uploads stay on our own screen)
+export function forgetImages(ids, cars = []) {
+  for (const id of ids) {
+    if (typeof id !== 'string' || !/^[a-z0-9]{6}$/.test(id)) continue;
+    idb('readwrite', (s) => s.delete(id), NETDB);
+    const e = images.get(id); if (e?.own) continue;
+    images.set(id, { state: 'missing', img: null, own: false, wait: new Set() });
+    for (const v of cars) if (v.mesh && v.mods?.dec?.includes('U' + id)) applyDecals(v);
+  }
 }
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 // file -> a small re-encoded copy (no metadata, nothing fetched from anywhere): a full livery 512 x 256 JPEG cut to fit,
@@ -231,15 +310,20 @@ export async function importImage(file, wrap) {
     }
     const id = newId();
     await idb('readwrite', (s) => s.put(out, id));
-    const e = { state: 'loading', img: null, wait: new Set() }; images.set(id, e);
+    const e = { state: 'loading', img: null, own: true, wait: new Set() }; images.set(id, e);
     await new Promise((res) => { const i = new Image(); i.onload = () => { e.img = i; e.state = 'ok'; res(); }; i.onerror = () => { e.state = 'missing'; res(); }; i.src = out; });
     return id;
   } finally { URL.revokeObjectURL(url); }
 }
-// drop stored images no car uses any more (ids = every image id still in the garage or on a car)
+// drop stored images no car uses any more (ids = every image id still in the garage or on a car), and their shared copies
 export async function pruneImages(ids) {
   const keys = await idb('readonly', (s) => s.getAllKeys()); if (!Array.isArray(keys)) return;
-  for (const k of keys) if (!ids.has(k)) { idb('readwrite', (s) => s.delete(k)); images.delete(k); }
+  const up = lsList('tat-decal-shared');
+  for (const k of keys) {
+    if (ids.has(k)) continue;
+    idb('readwrite', (s) => s.delete(k)); images.delete(k);
+    if (up.includes(k)) delDecalImg(k).then(() => lsSave('tat-decal-shared', lsList('tat-decal-shared').filter((x) => x !== k))).catch(() => {});
+  }
 }
 export const imageIds = (code) => Object.values(parseDec(code)).filter((x) => x[0] === 'U').map((x) => x.slice(1));
 

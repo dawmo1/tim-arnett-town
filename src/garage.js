@@ -272,7 +272,7 @@ function decalMenu(v) {
       return d.colour ? { label: d.name, info: `$${price.toLocaleString('en-US')}`, items: PALETTE.map(([n, c], i) => ({ label: swatch(c) + n, dec: [s, d.id + i.toString(16)], price })) } : { label: d.name, dec: [s, d.id + '0'], price };
     }),
   ] }));
-  const note = 'Only you see custom images: other players see your paint there';
+  const note = 'Other players see your picture too (a smaller copy is kept online)';
   rows.push({ label: 'Custom image', info: note, items: slots.map(([s, label]) => {
     const apply = { label: 'Apply this image', dec: [s, null], price: IMAGE_PRICE[s], ok: () => !!apply.dec[1], no: 'Choose an image file first', info: note };
     return { label, view: DECAL_VIEW[s], info: note, items: [
@@ -286,7 +286,7 @@ function decalMenu(v) {
 // the file picker (a click or Enter in the menu opens it); the picture is previewed on the car before you pay
 let filePick = null;
 // before every upload: the player agrees to the image rules (I agree opens the file picker, Cancel doesn't)
-const CONSENT = 'Only upload images you have the right to use. No offensive, sexual, hateful or otherwise inappropriate pictures.';
+const CONSENT = 'Only upload images you have the right to use. No offensive, sexual, hateful or otherwise inappropriate pictures. Other players will see it on your car, and admins can remove it.';
 function consent(ok) {
   const box = document.createElement('div'); box.id = 'lscConsent';
   box.innerHTML = `<div class="shopCard"><div class="shopSub"><span>Custom image</span></div><p></p><div class="row"><button data-k="ok">I agree</button><button data-k="no">Cancel</button></div></div>`;

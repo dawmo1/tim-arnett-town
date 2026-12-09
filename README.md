@@ -93,6 +93,7 @@ Press **~** and type the admin code to unlock the admin commands (`help` lists t
 - **Just you:** `noclip`, `gravity`, `car <type>`, `fix`, `flip`, `explode`, `killpeds`, `clearcops`, `cleartraffic`, `places <text>`.
 - **Everyone:** `time`, `weather`, `slowmo` (game speed), `announce`, `clearchat`.
 - **Info:** `players` (numbered, with uid and where they are), `netinfo` (shared traffic on or off, your group and who runs its police, mirrored people and cars, data received), `pw <account | list>`.
+- **Car pictures** (players' own uploaded decal images, which everyone sees): `decalimg near` (the picture ids on cars around you), `decalimg list <player|uid>`, `decalimg del <picture id|player|uid>` (cars wearing a deleted picture show their paint there).
 
 ## Free plan limits
 
