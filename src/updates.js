@@ -2,6 +2,14 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-09', title: 'Patch: walls, the riverboat, decals and crashes', items: [
+    'Fixed getting stuck inside buildings: roofs no longer have holes at the edges of some blocks, getting out of a car against a wall puts you outside, and if you ever do end up inside a building you are moved out after a second.',
+    'The Arnett Belle walkway is solid now and runs up to the boat, with the casino door at the top.',
+    'Other players now see the pictures you put on your car (admins can remove any that break the rules).',
+    'Small bumps do much less damage to cars; big crashes are as hard as before.',
+    'Dents no longer push the wings into the tyres or make cars look see-through.',
+    'Bikes, quads and golf carts no longer catch fire from crashes, and riders always come off when they are hit.',
+  ] },
   { date: '2026-12-09', title: 'Tyre patch', items: [
     'Lowered cars no longer have their tyres showing through the top of the wheel arches: lowering now gives the tyres a lower profile too.',
     'The sports car and the supercar tyres no longer poke through the front wings.',
