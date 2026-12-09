@@ -6,7 +6,7 @@ import * as P from '../../property.js';
 import { drawPickMap } from '../../ui.js';
 
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
-const FILTERS = [['all', 'All'], ['cheap', 'Apartments'], ['mid', 'Condos & lofts'], ['house', 'Houses'], ['high', 'High-end'], ['garage', 'Garages'], ['mine', 'Yours']];
+const FILTERS = [['all', 'All'], ['cheap', 'Apartments'], ['mid', 'Condos & lofts'], ['house', 'Houses'], ['high', 'High-end'], ['garage', 'Garages'], ['hangar', 'Hangars'], ['mine', 'Yours']];
 const SORTS = [['price', 'Price: low to high'], ['-price', 'Price: high to low'], ['town', 'Town'], ['-slots', 'Most garage space']];
 const state = { f: 'all', town: '', sort: 'price', open: null, msg: '' }; // (kept while the browser stays up)
 
@@ -47,6 +47,14 @@ function thumb(p, w, h) {
     const n = Math.min(4, Math.max(2, Math.ceil(p.slots / 2))), dw = (bw - 10) / n;
     for (let k = 0; k < n; k++) { const x = x0 + 5 + k * dw; g.fillStyle = '#d8d6d0'; g.fillRect(x + 3, ground - bh * 0.72, dw - 6, bh * 0.72); g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = ground - bh * 0.72 + 4; y < ground; y += 5) g.fillRect(x + 3, y, dw - 6, 1); }
     g.fillStyle = '#f2c21b'; g.fillRect(x0 + 6, ground - bh + 4, 26, 7);
+  } else if (p.tier === 'hangar') { // an airport hangar: a long low-arched shed with its doors open on a small plane, tarmac in front
+    g.fillStyle = '#7d8084'; g.fillRect(0, ground, w, h - ground); g.fillStyle = '#f2c21b'; g.fillRect(0, ground + (h - ground) * 0.45, w, 2);
+    const bw = w * 0.78, bh = h * 0.42, x0 = (w - bw) / 2;
+    g.fillStyle = pickOf(R, ['#c9ccce', '#b7bcc0', '#d6d2c8']); g.beginPath(); g.moveTo(x0, ground); g.lineTo(x0, ground - bh * 0.75); g.quadraticCurveTo(w / 2, ground - bh * 1.15, x0 + bw, ground - bh * 0.75); g.lineTo(x0 + bw, ground); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.12)'; for (let x = x0 + 6; x < x0 + bw; x += 6) g.fillRect(x, ground - bh * 0.75, 1, bh * 0.75);
+    g.fillStyle = '#2a2d31'; g.fillRect(x0 + bw * 0.12, ground - bh * 0.62, bw * 0.76, bh * 0.62); // the open doors
+    g.fillStyle = '#f4f4f4'; g.fillRect(w / 2 - bw * 0.3, ground - bh * 0.3, bw * 0.6, 4); g.fillRect(w / 2 - 6, ground - bh * 0.42, 12, bh * 0.36); g.fillRect(w / 2 - 14, ground - bh * 0.5, 28, 3); // a plane nose-on
+    g.fillStyle = '#1d4e89'; g.font = `700 ${Math.round(h * 0.07)}px Arial`; g.textAlign = 'center'; g.fillText(`HANGAR ${1 + Math.floor(R() * 9)}`, w / 2, ground - bh * 0.68);
   } else { // a house (high-end: wider, a second storey, big glass)
     const big = p.tier === 'high', bw = w * (big ? 0.66 : 0.46), bh = h * (big ? 0.3 : 0.24), x0 = (w - bw) / 2 - (big ? 0 : 14);
     const siding = big ? pickOf(R, ['#e8e4dc', '#d9d2c4', '#3c3f44']) : pickOf(R, ['#e6dccb', '#c9d6df', '#d7c8a8', '#b84a3a', '#f0ede6', '#8fa38a']);
@@ -65,6 +73,7 @@ function thumb(p, w, h) {
   return c;
 }
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const slotText = (p) => (P.isHangar(p) ? `${p.slots} aircraft` : `${p.slots} car${p.slots === 1 ? '' : 's'}`);
 function badge(p) { const b = el('span', 'dynTier dyn-' + p.tier, P.TIERS[p.tier].label); return b; }
 
 function listView(root, api) {
@@ -86,7 +95,7 @@ function listView(root, api) {
     card.append(thumb(p, 260, 150));
     const info = el('div', 'dynInfo');
     info.append(el('b', '', P.title(p)), el('small', '', `${p.unit ? p.unit + ' · ' : ''}${p.name ? p.addr + ', ' : ''}${p.town}`));
-    const row = el('div', 'dynRow'); row.append(badge(p), el('span', 'dynSlots', `${p.slots} car${p.slots === 1 ? '' : 's'}`), el('span', 'dynPrice', P.isOwned(p.id) ? 'OWNED' : money(p.price)));
+    const row = el('div', 'dynRow'); row.append(badge(p), el('span', 'dynSlots', slotText(p)), el('span', 'dynPrice', P.isOwned(p.id) ? 'OWNED' : money(p.price)));
     info.append(row); card.append(info);
     card.onclick = () => { state.open = p.id; state.msg = ''; api.rerender(); };
     grid.append(card);
@@ -100,10 +109,10 @@ function detailView(root, api, p) {
   const pic = el('div', 'dynPic'); pic.append(thumb(p, 520, 300)); top.append(pic);
   const side = el('div', 'dynSide');
   side.append(el('h2', '', P.title(p)), el('div', 'dynAddr', `${p.unit ? p.unit + ', ' : ''}${p.name ? p.addr + ', ' : ''}${p.town}`));
-  const row = el('div', 'dynRow'); row.append(badge(p), el('span', 'dynSlots', `Garage: ${p.slots} car${p.slots === 1 ? '' : 's'}`)); side.append(row);
+  const row = el('div', 'dynRow'); row.append(badge(p), el('span', 'dynSlots', P.isHangar(p) ? `Hangar: ${slotText(p)}` : `Garage: ${slotText(p)}`)); side.append(row);
   side.append(el('p', 'dynBlurb', P.TIERS[p.tier].blurb));
   const feats = el('ul', 'dynFeats');
-  for (const f of p.tier === 'garage' ? [`${p.slots} parking bays`, 'Store any street car you drive in (no cop cars)', 'Raises how many cars you can own'] : ['Spawn here from the Play map', 'Sleep to heal up and save', 'Wardrobe: change your outfit for free', `Its own garage for ${p.slots} cars`]) feats.append(el('li', '', f));
+  for (const f of P.isHangar(p) ? [`Room for ${slotText(p)}`, 'Land or taxi up to the apron spot in front of it to store a plane, helicopter, jet or tank you own', 'Roll them out from inside or from the phone', 'Spawn inside from the Play map', 'Big Muddy Defense Surplus delivers fighter jets here'] : p.tier === 'garage' ? [`${p.slots} parking bays`, 'Store any street car you drive in (no cop cars)', 'Raises how many cars you can own'] : ['Spawn here from the Play map', 'Sleep to heal up and save', 'Wardrobe: change your outfit for free', `Its own garage for ${p.slots} cars`]) feats.append(el('li', '', f));
   side.append(feats);
   const own = P.isOwned(p.id);
   side.append(el('div', 'dynBig', own ? 'You own this' : money(p.price)));

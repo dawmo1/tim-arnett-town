@@ -62,15 +62,27 @@ export const isOut = (i) => alive(live) && live.personal === i;
 // where a car is, for the phone and the websites
 let placeName = (id) => id; // property agent: setPlaceNamer((id) => 'Apartment 4, 320 W Kimberly Rd')
 export function setPlaceNamer(f) { placeName = f; }
+let hangarAt = () => null; // property.js: (id) => the apron spot { x, z, h } of a hangar you own, else null
+export function setHangars(f) { hangarAt = f; }
+export const inHangar = (c) => !!(c && c.where && hangarAt(c.where));
+// the Rock Island Arsenal depot (by the museum on Rodman Ave): where a bought tank waits when it isn't in a hangar
+const DEPOT = { x: 3030, z: 662, h: Math.atan2(3857 - 3034, 599 - 622) + Math.PI / 2 };
+const pendingText = (P) => (P.hangar ? `outside your hangar at ${placeName(P.hangar)}` : P.kind === 'air' ? 'at Quad City International' : P.kind === 'depot' ? 'at the Rock Island Arsenal depot on Rodman Avenue' : 'at the marina');
 function whereText(c, i) {
   if (c.dead) return 'Destroyed · claim it on Mostly Mutual';
   if (isOut(i)) return live === ctx?.myVeh?.() ? "Out · you're driving it" : 'Out on the street · on your map';
-  if (pending && pending.i === i) return pending.kind === 'air' ? 'Waiting at Quad City International' : 'Waiting at the marina';
+  if (pending && pending.i === i) return `Waiting ${pendingText(pending)}`;
+  if (inHangar(c)) return `In your hangar at ${placeName(c.where) || 'the airport'}`;
   if (c.where) return `Stored · ${placeName(c.where) || 'your garage'}`;
   const k = deliveryOf(c.ti);
-  return k === 'air' ? 'Hangar · Quad City International' : k === 'boat' ? 'Marina · ready to launch' : 'Arnett Auto lot · call for delivery';
+  return k === 'air' ? 'Airport · Quad City International' : k === 'boat' ? 'Marina · ready to launch' : k === 'depot' ? 'Depot · Rock Island Arsenal' : 'Arnett Auto lot · call for delivery';
 }
-export const cars = () => store.cars.map((c, i) => ({ i, name: c.name, ti: c.ti, color: c.color, selected: i === store.sel, where: c.where || '', dead: !!c.dead, out: isOut(i), driving: isOut(i) && live === ctx?.myVeh?.(), place: whereText(c, i), value: sellValue(c), fee: claimFee(c.ti), kind: deliveryOf(c.ti), mods: c.mods }));
+// what the phone says once vehicle i has been sent for (garage.deliver)
+export function waitNote(i) {
+  const c = store.cars[i]; if (!c) return '';
+  return pending && pending.i === i ? `Your ${c.name} is waiting ${pendingText(pending)}. Follow the GPS.` : `Your ${c.name} is on the way. Follow the GPS.`;
+}
+export const cars = () => store.cars.map((c, i) => ({ i, name: c.name, ti: c.ti, color: c.color, selected: i === store.sel, where: c.where || '', dead: !!c.dead, out: isOut(i), driving: isOut(i) && live === ctx?.myVeh?.(), place: whereText(c, i), value: sellValue(c), fee: claimFee(c.ti), kind: deliveryOf(c.ti), hangar: inHangar(c), mods: c.mods }));
 // add a vehicle to the garage (dealership websites): TYPES index, 'Sports car' or 'SPORTS'. Returns its slot, or -1 when full.
 export function addCar(type, color = 0xc62828, opt = {}) {
   const ti = typeof type === 'number' ? type : V[String(type).toUpperCase()] ?? TYPES.findIndex((t) => t.name.toLowerCase() === String(type).toLowerCase());
@@ -89,13 +101,15 @@ export function deliver(i = store.sel) {
   store.sel = i; save();
   if (alive(live) && live.personal === i && live === ctx.myVeh()) return live;
   if (alive(live) && live !== ctx.myVeh() && !live.driver) { ctx.remove(live); live = null; }
-  const kind = deliveryOf(c.ti);
-  if (kind !== 'road') {
-    const sp = kind === 'air' ? hangarSpot(0) : dockSpot();
+  const kind = deliveryOf(c.ti), hg = inHangar(c) ? hangarAt(c.where) : null;
+  if (kind !== 'road' || hg) {
+    // kept in a hangar of yours: it rolls out onto the apron there; otherwise aircraft wait at the airport, the tank at
+    // the Arsenal depot, boats at the nearest marina
+    const sp = hg || (kind === 'air' ? hangarSpot(0) : kind === 'depot' ? DEPOT : dockSpot());
     if (!sp) { ui.addFeed('Nowhere to drop it off yet'); return null; }
-    pending = { i, kind, ...sp };
+    pending = { i, kind, ...sp, hangar: hg ? c.where : '' };
     ctx.waypoint(sp.x, sp.z);
-    ui.addFeed(kind === 'air' ? `Your ${c.name} is waiting at Quad City International (follow the GPS)` : `Your ${c.name} is tied up at the marina (follow the GPS)`);
+    ui.addFeed(`Your ${c.name} is waiting ${pendingText(pending)} (follow the GPS)`);
     return 'waiting';
   }
   pending = null;
@@ -161,7 +175,7 @@ function remember(v, where) {
 }
 // property agent: park the car you drove in into a property's garage (it leaves the street). Returns its slot or -1.
 export function storeCar(v, where) {
-  if (!v || !TYPES[v.ti] || v.T.police || v.T.mil) return -1;
+  if (!v || !TYPES[v.ti] || v.T.police || (v.T.mil && v.personal === undefined)) return -1; // (your own jet or tank may go in a hangar)
   if (!remember(v, where || '')) return -1;
   const i = v.personal; live = null; ctx.scrap(v);
   return i;

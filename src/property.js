@@ -25,6 +25,7 @@ export const TIERS = {
   house: { label: 'House', blurb: 'A house with a yard and a garage.' },
   high: { label: 'High-end', blurb: 'A high-end home with river or city views.' },
   garage: { label: 'Garage', blurb: 'A garage for storing vehicles.' },
+  hangar: { label: 'Hangar', blurb: 'An airport hangar for planes, helicopters and military hardware.' },
 };
 export const SELL_SHARE = 0.5; // selling back pays half, like GTA
 const DEPTH = 400; // the rooms are built this far under the door, out of sight (the casino's trick)
@@ -36,6 +37,7 @@ export function initProperty(s, c) {
   scene = s; ctx = c;
   // the car websites name the place a stored car is kept ('' until the listings load: they say "your garage")
   garage.setPlaceNamer((id) => { const p = byId.get(id); const n = p ? fullName(p) : ''; return p && !n.includes(p.town) ? `${n}, ${p.town}` : n; });
+  garage.setHangars((id) => { const p = byId.get(id); return isHangar(p) && own.has(id) ? apron(p) : null; }); // (aircraft kept there roll out onto its apron)
 }
 
 // ---------- the catalogue and what you own ----------
@@ -82,19 +84,25 @@ export function sell(p, addCash) {
   own.delete(p.id); if (lastIn === p.id) lastIn = '';
   const moved = garage.evict(p.id); slots(); dropMarker(p.id);
   addCash(sellPrice(p), `sold ${title(p)}`);
-  if (moved) ctx?.feed(`${moved} car${moved > 1 ? 's' : ''} moved to the Arnett Auto lot`);
+  if (moved) ctx?.feed(isHangar(p) ? `${moved} aircraft moved to Quad City International` : `${moved} car${moved > 1 ? 's' : ''} moved to the Arnett Auto lot`);
   ctx?.saved();
   return true;
 }
 // GPS to a listing's door (the site's "Set GPS waypoint", the property manager on the phone)
 export function gps(p) { ctx?.waypoint?.(p.x, p.z); }
 // map blips: your places (house / garage icon)
-export function blips() { return owned().map((p) => ({ x: p.x, z: p.z, type: p.tier === 'garage' ? 'propgarage' : 'safehouse', name: fullName(p) })); }
-// the Play map's choices: your homes (garages aren't somewhere to wake up)
-export const homes = () => owned().filter((p) => p.tier !== 'garage');
-// what a place has: a home to walk into (not a garage-only place), a garage (car slots)
-export const hasHome = (p) => !!p && p.tier !== 'garage';
-export const hasGarage = (p) => !!p && (p.slots > 0 || p.tier === 'garage');
+export function blips() { return owned().map((p) => ({ x: p.x, z: p.z, type: p.tier === 'garage' ? 'propgarage' : p.tier === 'hangar' ? 'prophangar' : 'safehouse', name: fullName(p) })); }
+// the Play map's choices: your homes (garages aren't somewhere to wake up), and every garage and hangar you own
+export const homes = () => owned().filter((p) => hasHome(p));
+export const garages = () => owned().filter((p) => hasGarage(p));
+// what a place has: a home to walk into (not a garage-only place or a hangar), a garage (car slots) or a hangar (aircraft)
+export const isHangar = (p) => !!p && p.tier === 'hangar';
+export const hasHome = (p) => !!p && p.tier !== 'garage' && p.tier !== 'hangar';
+export const hasGarage = (p) => !!p && (p.slots > 0 || p.tier === 'garage' || p.tier === 'hangar');
+// a hangar's apron spot (the pad in front of its doors): where you land / taxi up to store, and where aircraft roll out
+export const apron = (p) => ({ x: p.car[0], z: p.car[1], h: p.car[2] });
+// the hangars you own with a free slot (the military dealer delivers the jet to one)
+export const hangarsFree = () => owned().filter((p) => isHangar(p) && garage.cars().filter((c) => c.where === p.id && !c.dead).length < p.slots);
 export const homeWord = (p) => (p.tier === 'house' || (p.tier === 'high' && !p.name) ? 'house' : 'apartment'); // the menus' "Enter apartment" / "Go to house" (a high-end place with just an address is a house)
 // where you come out: on the street side of the door, facing away from it, clear of the building
 export function doorOut(p) {
@@ -144,7 +152,7 @@ function makeMarker(p) {
   const M = shared(), g = new THREE.Group(), y = W.groundHeight(p.x, p.z);
   if (own.has(p.id)) {
     const d = new THREE.Mesh(M.doorG, M.doorM); d.position.set(p.x, y + 0.55, p.z); g.add(d); // the door: a soft green column (GTA's marker)
-    if (p.car && p.slots) { const r = new THREE.Mesh(M.padG, M.padM); r.rotation.x = -Math.PI / 2; r.position.set(p.car[0], W.groundHeight(p.car[0], p.car[1]) + 0.06, p.car[1]); g.add(r); g.userData.pad = r; }
+    if (p.car && p.slots) { const r = new THREE.Mesh(M.padG, M.padM); r.rotation.x = -Math.PI / 2; r.position.set(p.car[0], W.groundHeight(p.car[0], p.car[1]) + 0.06, p.car[1]); if (isHangar(p)) r.scale.setScalar(PAD_AIR); g.add(r); g.userData.pad = r; }
   } else {
     const s = signSpot(p); if (!s) return null;
     const sy = W.groundHeight(s.x, s.z), o = new THREE.Group(); o.position.set(s.x, sy, s.z); o.rotation.y = p.h + Math.PI; // facing the street
@@ -180,11 +188,21 @@ export function doorNear(x, z, r = 2.2) {
   for (const p of list) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
   return best;
 }
-// your garage spot under a car
+// your garage spot under a car (a hangar's apron spot is bigger: PAD_AIR times)
+const PAD_AIR = 4;
 export function padNear(x, z, r = 4.5) {
-  for (const id of own) { const p = byId.get(id); if (p?.car && p.slots && Math.hypot(p.car[0] - x, p.car[1] - z) < r) return p; }
+  for (const id of own) { const p = byId.get(id); if (p?.car && p.slots && Math.hypot(p.car[0] - x, p.car[1] - z) < r * (isHangar(p) ? PAD_AIR * 0.75 : 1)) return p; }
   return null;
 }
+// what a hangar takes: planes, helicopters, the jet and the tank (not police or emergency ones, and military hardware
+// only when it's yours: a jet or tank taken off the Arsenal has to go back the hard way)
+export function airStorable(v) {
+  const T = v.T;
+  if (!(T.plane || T.heli || T.mil) || T.police || T.siren || v.exploded || v.patrol) return false;
+  return !T.mil || v.personal !== undefined;
+}
+// may v go into place p (a hangar: aircraft; any other garage: cars)
+export const storableAt = (p, v) => (isHangar(p) ? airStorable(v) : storable(v));
 // a car that may go in a garage (GTA: no cop cars, no emergency vehicles, nothing that flies or floats, nothing huge)
 export function storable(v) {
   const T = v.T;
@@ -193,6 +211,7 @@ export function storable(v) {
 }
 // the street spot a car drives out to: on the kerb lane by the garage spot, heading with the traffic
 export function outSpot(p) {
+  if (isHangar(p)) return apron(p); // (aircraft: out on the apron, facing out)
   const [x, z, h0] = p.car, q = W.nearestEdge(x, z, 14);
   if (!q || Math.hypot(q.x - x, q.z - z) > 10) return { x, z, h: h0 };
   let h = q.h; const bx = x - q.x, bz = z - q.z;
@@ -244,6 +263,7 @@ const LOOK = {
   house: { floor: 0x9b6b42, wall: 0xe6dccb, trim: 0xf4f1ea, ceil: 0xf0ece4, light: [0xfff0d8, 12], view: 'street', w: 13, d: 12 },
   high: { floor: 0xd9d6cf, wall: 0xf2f0ec, trim: 0x2a2a2a, ceil: 0xffffff, light: [0xffffff, 18], view: 'river', w: 20, d: 15 },
   garage: { floor: 0x8a8a86, wall: 0xb8b6ae, trim: 0xf2c21b, ceil: 0x9a9a96, light: [0xf2f6ff, 16], view: null },
+  hangar: { floor: 0x9a9c9e, wall: 0xc9ccce, trim: 0xf2c21b, ceil: 0x7e8388, light: [0xf2f6ff, 70], view: null },
 };
 // Build one of the place's rooms at (x, y, z): part 'home' (door on its -z wall) or 'garage' (door on its -x wall).
 // Every wall is closed: the door you came in by is a door on the wall, not a hole (walking through it used to take you out
@@ -354,8 +374,40 @@ function build(p, x, y, z, part) {
     for (let k = 0; k < per; k++) add(new THREE.BoxGeometry(1.6, 0.06, 0.2), glow(0xe9f1ff), cx - w / 2 + 2.3 + k * 3.8, H - 0.05, cz); // strip lights
     return { w, d };
   }
+  // a hangar: a row of aircraft bays nose-on to the big doors on the +z wall, a walkway along the back, the door you
+  // came in by on the -x wall at the back (sized for the jet: about 10 m across the wings and 15 m long)
+  const HB = 22, HD = 34, HH = 10;
+  function hangarRoom(n) {
+    const w = n * HB + 6, Lh = LOOK.hangar;
+    shell(0, 0, w, HD, HH, Lh);
+    const doorM = std(0xaab0b6, 0.5, 0.4), ribM = std(0x8c939a, 0.5, 0.4);
+    bx(w - 3, HH - 1.4, 0.2, 0, (HH - 1.4) / 2, HD / 2 - 0.2, doorM); // the big sliding doors (shut)
+    for (let k = 0; k <= Math.round((w - 3) / 1.2); k++) bx(0.12, HH - 1.4, 0.12, -(w - 3) / 2 + k * 1.2, (HH - 1.4) / 2, HD / 2 - 0.34, ribM);
+    for (let k = 1; k < Math.max(2, n * 2); k++) bx(0.08, HH - 1.4, 0.3, -(w - 3) / 2 + (k * (w - 3)) / Math.max(2, n * 2), (HH - 1.4) / 2, HD / 2 - 0.4, std(0x2b2f33, 0.6)); // panel joints
+    bx(w - 3, 0.3, 0.4, 0, HH - 1.25, HD / 2 - 0.4, std(0x3a3f44, 0.5, 0.5)); // the door track
+    for (let k = 0; k < n; k++) {
+      const bxc = -w / 2 + 3 + HB / 2 + k * HB, bz = 3;
+      for (const s of [-HB / 2 + 0.6, HB / 2 - 0.6]) bx(0.18, 0.01, 24, bxc + s, 0.012, bz, std(Lh.trim, 0.7)); // the bay lines
+      bx(0.18, 0.01, 6, bxc, 0.012, bz + 9, std(0xf4f4f4, 0.7)); // the lead-in line to the doors
+      const num = add(new THREE.PlaneGeometry(1.6, 0.8), texMat(`hbay${k + 1}`, 96, 48, (c, W2, H2) => { c.fillStyle = '#f2c21b'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#111'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(k + 1), W2 / 2, H2 / 2 + 2); }, true), bxc, 4.5, -HD / 2 + 0.14);
+      num.rotation.y = 0;
+      cars.push({ x: x + bxc, z: z + bz, h: 0 });
+      // a tool chest and a fuel drum against the back wall of each bay, strip lights over it
+      bx(1.6, 1.0, 0.6, bxc - 5, 0.5, -HD / 2 + 0.6, std(0xb3261e, 0.45, 0.3)); solid(bxc - 5, -HD / 2 + 0.6, 0.8, 0.3, 1);
+      add(new THREE.CylinderGeometry(0.32, 0.32, 0.9, 14), std(0x1f5fa8, 0.5, 0.3), bxc + 5, 0.45, -HD / 2 + 0.7);
+      for (const lz of [-8, 3, 12]) add(new THREE.BoxGeometry(3.2, 0.08, 0.35), glow(0xe9f1ff), bxc, HH - 0.06, lz);
+    }
+    for (let k = 1; k < n; k++) { const cx2 = -w / 2 + 3 + k * HB; bx(0.5, HH, 0.5, cx2, HH / 2, -HD / 2 + 0.4, std(0x6b7076, 0.7, 0.3)); } // wall columns between the bays
+    for (let k = 0; k <= n; k++) bx(0.3, 0.6, HD, -w / 2 + 3 + k * HB, HH - 0.5, 0, std(0x5d6268, 0.7, 0.4)); // roof trusses
+    return { w };
+  }
   let entry, exit, lit, ly = 3.6, ceil = 3.4, half;
-  if (part === 'garage') {
+  if (part === 'garage' && isHangar(p)) {
+    const n = Math.max(1, Math.min(4, p.slots)), { w } = hangarRoom(n), dz = -HD / 2 + 3.5;
+    frontDoor(-w / 2 + 0.15, dz, Math.PI / 2);
+    entry = { x: x - w / 2 + 2.4, z: z + dz, h: Math.PI / 2 }; exit = { x: x - w / 2 + 0.7, z: z + dz };
+    lit = { x, z }; ly = HH - 1; ceil = HH - 0.4; half = [w / 2, HD / 2];
+  } else if (part === 'garage') {
     const n = Math.max(2, p.slots), G2 = garageRoom(0, 0, n);
     frontDoor(-G2.w / 2 + 0.15, 0, Math.PI / 2);
     entry = { x: x - G2.w / 2 + 2.4, z, h: Math.PI / 2 }; exit = { x: x - G2.w / 2 + 0.7, z };
@@ -419,7 +471,7 @@ function build(p, x, y, z, part) {
     const b = cars[k], v = makeVehicle(`show_${p.id}_${k}`, c.ti, c.color, { x: b.x, z: b.z, h: b.h });
     v.mods = c.mods; applyMods(v);
     v.mesh.position.set(b.x, y, b.z); v.mesh.rotation.y = b.h; v.mesh.traverse((o) => { o.castShadow = false; });
-    scene.add(v.mesh); parked.push({ v, slot: c.i, x: b.x, z: b.z });
+    scene.add(v.mesh); parked.push({ v, slot: c.i, x: b.x, z: b.z, r: Math.max(3, Math.max(v.T.len, v.T.wid) / 2 + 1.2) });
     boxes.push(makeBox(b.x, b.z, 1, 0, v.T.wid / 2, v.T.len / 2, y - 1, 2));
   });
   addBoxes(owner, boxes);
@@ -443,7 +495,7 @@ export function enter(p, part = hasHome(p) ? 'home' : 'garage', atCar = -1, gues
   if (guest) R.guest = true;
   interior.enterOwn(R);
   const c = atCar >= 0 && R.parked.find((q) => q.slot === atCar);
-  if (c) return { x: c.x + 2.2, y: R.y, z: c.z, h: Math.PI / 2 };
+  if (c) return isHangar(p) ? { x: c.x + Math.max(2.2, c.v.T.wid / 2 + 1.5), y: R.y, z: c.z - c.v.T.len / 2 + 1.5, h: -Math.PI / 2 } : { x: c.x + 2.2, y: R.y, z: c.z, h: Math.PI / 2 };
   return { x: R.entry.x, y: R.y, z: R.entry.z, h: R.entry.h };
 }
 // what's within reach inside: 'exit', a bed, the wardrobe, the TV, or a parked car ({ kind: 'car', slot })
@@ -451,7 +503,7 @@ export function insideNear(x, z) {
   const R = interior.room; if (!R?.own) return null;
   if (R.half && (Math.abs(x - R.x) > R.half[0] + 0.5 || Math.abs(z - R.z) > R.half[1] + 0.5)) return { kind: 'lost' }; // (outside the walls somehow)
   if (Math.hypot(R.exit.x - x, R.exit.z - z) < 1.6) return { kind: 'exit' };
-  for (const c of R.parked) if (Math.hypot(c.x - x, c.z - z) < 3.0) return { kind: 'car', slot: c.slot, c };
+  for (const c of R.parked) if (Math.hypot(c.x - x, c.z - z) < c.r) return { kind: 'car', slot: c.slot, c };
   if (R.guest) return null; // (a visitor: the way out only)
   let best = null, bd = Infinity;
   for (const s of R.spots) { const d = Math.hypot(s.x - x, s.z - z); if (d < s.r && d < bd) { bd = d; best = s; } }

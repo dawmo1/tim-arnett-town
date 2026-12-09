@@ -209,7 +209,11 @@ export default {
     { id: 'dav-kimberly', name: 'Kimberly Apartments Club', unit: 'Apt 118', addr: '3308 East Kimberly Road', town: 'Davenport', tier: 'cheap', price: 4200, slots: 2, x: 4299.5, z: -3098.4, h: -1.09, car: [4304.8, -3101.2, 2.05], floors: 2 },
     { id: 'dav-lombard', addr: '2347 East Lombard Street', town: 'Davenport', tier: 'house', price: 32000, slots: 3, x: 2929.5, z: -2083.3, h: -0.03, car: [2929.4, -2094.9, 3.15], floors: 2 },
     { id: 'dav-jersey', addr: '2521 Jersey Ridge Road', town: 'Davenport', tier: 'house', price: 36000, slots: 4, x: 3005, z: -2355.1, h: 1.1, car: [2985.8, -2355.2, 4.71], floors: 2 },
-    { id: 'dav-highpoint', addr: '6358 High Point Court', town: 'Davenport', tier: 'high', price: 145000, slots: 6, x: -3226.2, z: -7027.8, h: -2.53, car: [-3222.8, -7022.9, 0.61], floors: 2 },
+    { id: 'dav-highpoint', addr: '6358 High Point Court', town: 'Davenport', tier: 'high', price: 145000, slots: 6, x: -3226.2, z: -7027.8, h: -2.53, car: [-3222.8, -7022.9, 0.61], floors: 2 },    // hangars at Davenport Municipal Airport (property.js tier 'hangar'): the three box hangars east of the FBO terminal
+    // (OSM ways 37970513-15), doors facing south onto their apron; car = the apron spot aircraft are stored from / roll out to
+    { id: 'dvn-hangar-a', name: 'Davenport Municipal Hangar A', addr: 'Davenport Municipal Airport', town: 'Davenport', tier: 'hangar', price: 150000, slots: 1, x: -496.3, z: -9566.6, h: 3.14, car: [-496.3, -9545, 0], floors: 1 },
+    { id: 'dvn-hangar-b', name: 'Davenport Municipal Hangar B', addr: 'Davenport Municipal Airport', town: 'Davenport', tier: 'hangar', price: 185000, slots: 2, x: -452, z: -9567.4, h: 3.14, car: [-452, -9543, 0], floors: 1 },
+    { id: 'dvn-hangar-c', name: 'Davenport Municipal Hangar C', addr: 'Davenport Municipal Airport', town: 'Davenport', tier: 'hangar', price: 160000, slots: 1, x: -340, z: -9568.8, h: 3.14, car: [-340, -9545, 0], floors: 1 },
   ],
   notes: 'Research and sources: docs/regions/davenport.md. Palmer College and Central High sit inside the downtown box '
     + '(davenport-downtown). Bettendorf-side businesses in this box are left to bettendorf.js.',

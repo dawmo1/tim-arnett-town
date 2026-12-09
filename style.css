@@ -1257,7 +1257,7 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .dynInfo small{color:#666;font-size:12px}
 .dynRow{display:flex;align-items:center;gap:8px;margin-top:4px}
 .dynTier{font:700 10px system-ui,sans-serif;letter-spacing:1px;text-transform:uppercase;padding:3px 7px;border-radius:3px;color:#fff;background:#666}
-.dyn-cheap{background:#7a6a55}.dyn-mid{background:#9a4b34}.dyn-house{background:#3f7d3a}.dyn-high{background:#1d1d1f}.dyn-garage{background:#3f6f9e}
+.dyn-cheap{background:#7a6a55}.dyn-mid{background:#9a4b34}.dyn-house{background:#3f7d3a}.dyn-high{background:#1d1d1f}.dyn-garage{background:#3f6f9e}.dyn-hangar{background:#5b6239}
 .dynSlots{font-size:12px;color:#555}
 .dynPrice{margin-left:auto;font:400 20px var(--display);color:#1d6b4a}
 .dynCard.owned .dynPrice{color:#2fa84f}

@@ -2,9 +2,10 @@
 // Last location (when your save has one) and Random. Up / down walk the list, left / right hop to the next town west
 // or east on the map, Enter or a click (a tap) starts there, Esc goes back. main.js does the actual spawning.
 // ctx: { root, draw(canvas, cx, cz, s, opt) (ui.drawPickMap), towns: [{ name, x, z, sub }], last(): { x, z, sub } | null,
-//        homes(): [{ id: 'prop:<id>', name, sub, x, z }] (the places you own, property.js: you wake up inside),
+//        homes(): [{ id: 'prop:<id>' | 'gar:<id>', name, sub, x, z, tag? }] (the places you own, property.js: you wake up
+//        inside; gar: in one of your garages or hangars, by your vehicles; tag: the row's small label, default 'yours'),
 //        sound(name), hover(id) (the choice the cursor rests on: start downloading its streets), pick(id), back() }
-// Choice ids: 'last', 'random', 'prop:<id>' or a town name.
+// Choice ids: 'last', 'random', 'prop:<id>', 'gar:<id>' or a town name.
 export function createStartMap(ctx) {
   const R = ctx.root, list = R.querySelector('.smList'), wrap = R.querySelector('.smMap'), cv = wrap.querySelector('canvas');
   const pins = wrap.querySelector('.smPins'), infoName = R.querySelector('.smInfo b'), infoSub = R.querySelector('.smInfo span');
@@ -23,7 +24,7 @@ export function createStartMap(ctx) {
     M.items.forEach((it, k) => {
       const b = document.createElement('button'); b.type = 'button'; b.role = 'option'; b.className = 'smRow' + (it.town ? '' : ' smExtra');
       const n = document.createElement('b'); n.textContent = it.name; b.append(n);
-      if (!it.town) { const s = document.createElement('small'); s.textContent = it.id === 'last' ? 'saved' : it.home ? 'yours' : 'any town'; b.append(s); }
+      if (!it.town) { const s = document.createElement('small'); s.textContent = it.id === 'last' ? 'saved' : it.home ? it.tag || 'yours' : 'any town'; b.append(s); }
       b.addEventListener('mouseenter', () => { if (matchMedia('(hover: hover)').matches) select(k); });
       b.addEventListener('focus', () => select(k));
       b.addEventListener('click', () => go(k));
