@@ -177,10 +177,27 @@ function gridBridge(e) {
     const k = bkey(i, j), a = bgrid.get(k); if (a) a.push(e); else bgrid.set(k, [e]);
   }
 }
+// Walkways placed by landmarks.js (the Arnett Belle's gangway): a straight ramp from A (ax, az, ay) to B (bx, bz, by),
+// hw wide each side of its line, that counts as a bridge deck: land, and the ground you stand on.
+const walkways = new Map();
+export function setWalkway(id, w) { if (w) walkways.set(id, { ...w, len2: (w.bx - w.ax) ** 2 + (w.bz - w.az) ** 2 || 1 }); else walkways.delete(id); }
+function walkwayAt(x, z, y) {
+  let best = null;
+  for (const w of walkways.values()) {
+    const dx = w.bx - w.ax, dz = w.bz - w.az, t = ((x - w.ax) * dx + (z - w.az) * dz) / w.len2;
+    if (t < 0 || t > 1) continue;
+    const qx = x - w.ax - dx * t, qz = z - w.az - dz * t;
+    if (qx * qx + qz * qz > w.hw * w.hw) continue;
+    const qy = w.ay + (w.by - w.ay) * t;
+    if (qy <= y + 0.4 + HEADROOM && (best === null || qy > best)) best = qy; // (a swimmer well under it isn't on it)
+  }
+  return best;
+}
 export function bridgeDeck(x, z, y = Infinity) {
+  const ww = walkways.size ? walkwayAt(x, z, y) : null;
   const list = bgrid.get(bkey(Math.floor(x / BCELL), Math.floor(z / BCELL)));
-  if (!list) return null;
-  let best = null, bd = Infinity;
+  if (!list) return ww;
+  let best = ww, bd = Infinity;
   for (let k = 0; k < list.length; k++) {
     const e = list[k];
     if (x < e.minx || x > e.maxx || z < e.minz || z > e.maxz) continue;
