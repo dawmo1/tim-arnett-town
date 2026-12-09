@@ -163,23 +163,30 @@ export async function joinWorld(name, look) {
   const evq = M.query(M.child(roomRef, 'events'), M.orderByChild('t'), M.startAt(net.now() - 1000));
   // (a tab that was frozen in the background gets its whole backlog at once: old bangs and hits are dropped)
   M.onChildAdded(evq, (s) => { const e = s.val(); rxCount(e); if (e && e.from !== net.uid && !(typeof e.t === 'number' && net.now() - e.t > 4000)) net.handlers.event(e); });
-  M.onChildAdded(M.query(M.child(roomRef, 'chat'), M.limitToLast(30)), (s) => net.handlers.chat(s.val()));
+  // chat doesn't keep (Dain 2026-12-09): only messages under a minute old come in, each disappears a minute after it
+  // was sent, and the messages themselves are deleted once they're a minute old (anyone may: the rules)
+  M.onChildAdded(M.query(M.child(roomRef, 'chat'), M.orderByChild('t'), M.startAt(net.now() - CHAT_TTL)), (s) => {
+    const c = s.val(); if (!c) return;
+    const age = typeof c.t === 'number' ? net.now() - c.t : 0;
+    if (age < CHAT_TTL) net.handlers.chat(c, CHAT_TTL - Math.max(0, age));
+  });
   pruneChat(); pruneEvents();
-  setInterval(() => { if (hostUid() === net.uid) { pruneChat(); pruneEvents(); } }, 600000);
+  setInterval(() => { if (hostUid() === net.uid) pruneEvents(); }, 600000);
+  setInterval(pruneChat, 60000 + Math.random() * 20000);
 }
-// Chat keeps the newest 100 messages: anything older than those and over an hour old is deleted (the rules allow
-// deleting a message only once it's an hour old). shortcut: removes up to 500 per run, so a huge backlog takes a few runs.
+// Messages over a minute old are deleted (oldest 500 per run; the rules allow it from a minute old). Until the rules
+// with that are published the delete is refused, quietly: the old messages just aren't shown.
+export const CHAT_TTL = 60000;
+let chatPruneOk = true;
 async function pruneChat() {
+  if (!chatPruneOk || !net.connected || !roomRef) return;
   try {
     const chat = M.child(roomRef, 'chat');
-    const keep = await M.get(M.query(chat, M.orderByKey(), M.limitToLast(100)));
-    if (keep.size < 100) return;
-    let first = null; keep.forEach((c) => { first ??= c.key; });
-    const old = await M.get(M.query(chat, M.orderByKey(), M.endBefore(first), M.limitToFirst(500)));
-    const cut = net.now() - 3700000, del = {};
-    old.forEach((c) => { const t = c.child('t').val(); if (typeof t === 'number' && t < cut) del[c.key] = null; });
+    const old = await M.get(M.query(chat, M.orderByKey(), M.limitToFirst(500)));
+    const cut = net.now() - CHAT_TTL - 5000, del = {};
+    old.forEach((c) => { const t = c.child('t').val(); if (typeof t !== 'number' || t < cut) del[c.key] = null; });
     if (Object.keys(del).length) await M.update(chat, del);
-  } catch (e) { console.warn('chat prune failed', e); }
+  } catch (e) { if (denied(e)) chatPruneOk = false; else console.warn('chat prune failed', e); }
 }
 // Events delete themselves after 8 s, but not if the sender closed the tab first: anything over a minute old goes
 // (the rules allow deleting someone else's event once it's that old).
@@ -277,7 +284,7 @@ export function sendNotice(name, msg) {
 }
 export function sendChat(name, msg) {
   name = censor(name); msg = censor(msg);
-  if (!net.online || !roomRef) { net.handlers.chat({ n: name, m: msg }); return; }
+  if (!net.online || !roomRef) { net.handlers.chat({ n: name, m: msg }, CHAT_TTL); return; }
   M.push(M.child(roomRef, 'chat'), { n: name, m: msg, u: net.uid, t: M.serverTimestamp() });
 }
 
@@ -614,3 +621,17 @@ export async function listPasswords() {
   s.forEach((c) => { const v = c.val(); if (v) out.push(v); });
   return out.sort((a, b) => String(a.n).localeCompare(String(b.n)));
 }
+// ---------- bug reports (Settings → Report a bug) ----------
+// reports/{pushId} = { u, n: name, m: what happened (3-1000 chars), v: game version, w: where (town or "Menu"),
+// x, z (map spot, when playing), t }: anyone signed in can add one, only admins read or delete them (console: reports).
+// true = sent, false = refused (rules not published / too long), undefined = offline
+export async function sendReport(r) {
+  if (!net.online || !db || !net.connected) return undefined;
+  try { await M.push(M.ref(db, 'reports'), { ...r, u: net.uid, t: M.serverTimestamp() }); return true; } catch (e) { quiet('bug report')(e); return false; }
+}
+export async function listReports(n = 20) {
+  const s = await M.get(M.query(M.ref(db, 'reports'), M.limitToLast(n))), out = [];
+  s.forEach((c) => { const v = c.val(); if (v) out.push({ id: c.key, ...v }); });
+  return out.reverse();
+}
+export async function delReport(id) { await M.remove(M.ref(db, 'reports/' + id)); }

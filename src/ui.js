@@ -63,7 +63,7 @@ export function addFeed(text) {
   setTimeout(() => li.remove(), 8000);
 }
 export const adminBadge = () => Object.assign(document.createElement('i'), { className: 'admBadge', textContent: 'Admin' });
-export function addChat(name, msg, admin = false, note = false) {
+export function addChat(name, msg, admin = false, note = false, ttl = 60000) {
   const li = document.createElement('li');
   if (note) { li.className = 'note'; li.textContent = msg; } // (a notice: a supply truck on the move, and so on)
   else {
@@ -73,7 +73,8 @@ export function addChat(name, msg, admin = false, note = false) {
   }
   el.chatLog.append(li);
   while (el.chatLog.children.length > 8) el.chatLog.firstChild.remove();
-  setTimeout(() => li.classList.add('old'), 15000);
+  setTimeout(() => li.classList.add('old'), Math.min(15000, ttl));
+  setTimeout(() => li.remove(), ttl); // chat doesn't keep: gone a minute after it was sent
 }
 let promptHold = 0;
 // bar (0..1 or null): a GTA-style progress bar under the text (robbery bag filling)
@@ -775,7 +776,7 @@ function toggleLegend(open = !legend.classList.contains('open')) { legend.classL
 legend.inert = true;
 legendTab.addEventListener('click', () => toggleLegend());
 addEventListener('keydown', (e) => {
-  if (!mapActive() || e.target.tagName === 'INPUT') return;
+  if (!mapActive() || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
   if (PAN[e.code]) { e.preventDefault(); big.keys.add(e.code); big.za = null; kick(); }
   else if (e.code === 'KeyL' && !e.repeat) toggleLegend();
 });

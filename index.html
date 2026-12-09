@@ -317,7 +317,9 @@
             <label class="check"><input id="invertY" type="checkbox"> Invert mouse Y</label>
             <label class="check" title="A strip at the top of the screen with the compass heading and nearby map markers"><input id="compassOn" type="checkbox"> Compass</label>
           </div>
-          <footer class="verFoot"><small class="verTag"></small></footer>
+          <footer class="verFoot"><small class="verTag"></small><button type="button" class="bugBtn">Report a bug</button>
+            <form class="bugForm" hidden><textarea maxlength="1000" rows="4" placeholder="What went wrong? Where were you and what were you doing?"></textarea>
+              <div class="bugRow"><small class="bugMsg"></small><button type="button" class="bugCancel">Cancel</button><button type="submit">Send</button></div></form></footer>
         </section>
       </div>
       <div class="pauseKeys">

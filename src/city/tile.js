@@ -626,7 +626,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     const pts = fps[bi].p, n = pts.length / 2; if (n < 3) return;
     let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += pts[i * 2]; cz += pts[i * 2 + 1]; } cx /= n; cz /= n;
     const seed = t.tx * 7919 + t.tz * 104729 + bi * 31;
-    if (rec.arch?.canopy) { canopy(B, glowB, pts, cx, cz, baseY, baseY + hgt, seed); return; } // no footprint: you can stand under it
+    if (rec.arch?.canopy) { canopy(B, glowB, pts, cx, cz, baseY, baseY + hgt, seed, junk, X); return; } // no footprint: you can stand under it
     foot.push(pts);
     const dist = district(cx, cz), a = rec.arch || { area: 'res' }, HS = HOUSE[a.style];
     let area2 = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; area2 += pts[i * 2] * pts[j * 2 + 1] - pts[j * 2] * pts[i * 2 + 1]; }
@@ -1068,7 +1068,9 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
 }
 
 // A gas-station / drive-thru canopy: a slab with a coloured fascia on a row of columns, lit underneath at night.
-function canopy(B, glowB, pts, cx, cz, baseY, top, seed) {
+let fuelPts = null;
+const fuelNear = (x, z, r) => { if (!fuelPts && D.index?.poi) fuelPts = D.index.poi.filter((p) => p.kind === 'fuel'); return !!fuelPts?.some((p) => Math.hypot(p.x - x, p.z - z) < r); };
+function canopy(B, glowB, pts, cx, cz, baseY, top, seed, junk, X) {
   const n = pts.length / 2, pl = [0.75, 0.25], R = [CELL.roof[0] / 4, 1 - (CELL.roof[1] + 1) / 4];
   const fascia = lin(pick([0xd62828, 0x1f6fd1, 0x2a9d3a, 0xf2f2f2, 0xf2b705, 0x111111], seed + 1)), WHITE = lin(0xf4f4f4);
   band(B, pts, outline(pts), top - 0.9, top, 0.02, fascia, pl);
@@ -1082,7 +1084,11 @@ function canopy(B, glowB, pts, cx, cz, baseY, top, seed) {
   let L = 0, ux = 1, uz = 0; for (let i = 0; i < n; i++) { const dx = pts[((i + 1) % n) * 2] - pts[i * 2], dz = pts[((i + 1) % n) * 2 + 1] - pts[i * 2 + 1], l = Math.hypot(dx, dz); if (l > L) { L = l; ux = dx / l; uz = dz / l; } }
   let u0 = Infinity, u1 = -Infinity; for (let i = 0; i < n; i++) { const u = (pts[i * 2] - cx) * ux + (pts[i * 2 + 1] - cz) * uz; u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
   const nc = Math.max(2, Math.round((u1 - u0) / 8));
-  for (let k = 0; k < nc; k++) { const u = u0 + 2 + ((u1 - u0 - 4) * k) / (nc - 1), x = cx + ux * u, z = cz + uz * u; obox(B, x, z, ux, uz, 0.3, 0.3, Math.min(baseY, terrainHeight(x, z)) - 0.3, top - 0.9, WHITE, pl); }
+  const fuel = junk && fuelNear(cx, cz, 60); // a gas station (an OSM fuel point close by): a pump island at every column
+  for (let k = 0; k < nc; k++) {
+    const u = u0 + 2 + ((u1 - u0 - 4) * k) / (nc - 1), x = cx + ux * u, z = cz + uz * u; obox(B, x, z, ux, uz, 0.3, 0.3, Math.min(baseY, terrainHeight(x, z)) - 0.3, top - 0.9, WHITE, pl);
+    if (fuel) { const px = x + ux, pz = z + uz, py = terrainHeight(px, pz); junk.push({ kind: 'pump', placed: true, x: px, z: pz, y: py, h: Math.atan2(-uz, ux) }); X.solid?.push(makeBox(px, pz, ux, uz, 0.42, 0.3, py - 0.3, 2.6)); }
+  }
   const y = top - 0.92, w = (u1 - u0) / 2 - 1, vx = -uz * 2, vz = ux * 2;
   glowQuad(glowB, [[cx - ux * w - vx, y, cz - uz * w - vz], [cx + ux * w - vx, y, cz + uz * w - vz], [cx + ux * w + vx, y, cz + uz * w + vz], [cx - ux * w + vx, y, cz - uz * w + vz]], [0, -1, 0], [0.9, 0.9, 0.85], 3, 0);
 }

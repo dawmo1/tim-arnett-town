@@ -155,7 +155,7 @@ let instDirty = false, instT = 0;
 const instAt = { x: 0, z: 0 };
 // how far away each kind of prop is still drawn (m)
 const PROP_FAR = { fesc: 260, ac: 240, tank: 320, busstop: 220, dumpster: 150, bag: 110, picket: 150, chainlink: 150, hedge: 160, flowers: 110, bench: 140, bin: 120, newsbox: 100, hydrant: 120, meter: 90, mailbox: 110,
-  upole: 320, upolet: 320, shed: 160, swing: 120, tramp: 120, flagpole: 160, gnome: 45, corral: 140, banner: 150, planter: 110, featherflag: 150, balloons: 150, ruralbox: 100, menuboard: 100, haybale: 180 };
+  upole: 320, upolet: 320, shed: 160, swing: 120, tramp: 120, flagpole: 160, gnome: 45, corral: 140, banner: 150, planter: 110, featherflag: 150, balloons: 150, ruralbox: 100, menuboard: 100, pump: 180, haybale: 180 };
 // Blender props (assets/models/props.glb): every prop kind is one instanced mesh with baked colours.
 export const WIND = { value: 0 };
 const PROP_GEO = new Map();

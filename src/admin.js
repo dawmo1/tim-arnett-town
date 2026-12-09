@@ -4,7 +4,7 @@ import * as W from './world.js';
 import { TYPES } from './vehicles.js';
 import { sky, DAY_SECONDS } from './daynight.js';
 import * as ui from './ui.js';
-import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg } from './net.js';
+import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport } from './net.js';
 import { forgetImages, imageIds } from './decals.js';
 
 // cheat state main.js reads every frame
@@ -368,6 +368,17 @@ const CMDS = {
       forgetImages(ids, C.vehicles()); sendEvent('adm', { op: 'decaldel', to: '*', ids });
       ok(`Deleted ${ids.length} picture${ids.length === 1 ? '' : 's'}${uid ? ' of ' + who : ''}: ${ids.join(', ')} (their cars show paint there now)`);
     } catch (e) { err('Failed: ' + (/permission/i.test(e.code || e.message || '') ? 'the server refused (not an admin, or the decalImg rules are not published).' : e.code || e.message)); }
+  } },
+  reports: { a: 1, use: '[count | del <n> | clear]', help: 'Bug reports players sent from Settings (newest first)', async run([a, b]) {
+    if (!net.online) return err('Offline: bug reports are on the online server.');
+    try {
+      if (a === 'clear') { const all = await listReports(1000); for (const r of all) await delReport(r.id); return ok(`Deleted ${all.length} report${all.length === 1 ? '' : 's'}.`); }
+      if (a === 'del') { const all = await listReports(Math.max(1, +b || 0)); const r = all[(+b || 0) - 1]; if (!r) return err('reports del <n>: n from the list'); await delReport(r.id); return ok('Deleted report ' + b + '.'); }
+      const all = await listReports(Math.min(100, Math.max(1, +a || 20)));
+      if (!all.length) return print('No bug reports.', 'dim');
+      all.forEach((r, i) => print(`${i + 1}. ${r.t ? new Date(r.t).toLocaleString() : ''} · ${r.n} · v${r.v} · ${r.w}${typeof r.x === 'number' ? ` (${r.x}, ${r.z})` : ''}`) || print('   ' + r.m, 'dim'));
+      return ok(`${all.length} report${all.length === 1 ? '' : 's'} (tp to a spot with its x z)`);
+    } catch (e) { return err('Could not read reports (are the new database rules published?) ' + (e.code || e.message || '')); }
   } },
   pw: { a: 1, use: '<account name | list>', help: "A player's account password (to help someone who forgot)", async run([n]) {
     if (!net.online) return err('Offline: account passwords are on the online server.');

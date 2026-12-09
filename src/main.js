@@ -40,12 +40,12 @@ import { knock, flinch } from './npc.js';
 import * as police from './police.js';
 import { planeSpots, planeVisual } from './planes.js';
 import * as mil from './military.js';
-import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear } from './breakables.js';
+import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear, setPumpBoom } from './breakables.js';
 import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
-import { net, setIdle, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
+import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -351,6 +351,7 @@ const modelsReady = loadAssets((p) => { pModels = p; loadBar(); });
 if (settings.quality === 'auto') { const a = await confirmPick(renderer); if (a.level !== activeQuality) applyQuality(a.level); }
 await W.initWorld(scene, activeQuality);
 initBreakables(scene, activeQuality);
+setPumpBoom((x, y, z) => boom(x, y, z, me.name, net.uid, 1.6)); // a gas pump going up (shot, rammed, or caught in a blast)
 await Promise.all([modelsReady, W.prefetch(W.places.menu.x, W.places.menu.z, 320)]);
 initCharacters(activeQuality);
 fx.setCasingGeometry(geometryOf('weapons', 'casing'));
@@ -416,6 +417,7 @@ let mouseDown = false, clicked = false, clickAt = 0, locked = false, typing = fa
 let camYaw = 0, camPitch = 0.22, lastMouse = 0;
 addEventListener('keydown', (e) => {
   if (consoleOpen()) return; // its input handles its own keys
+  if (e.target.tagName === 'TEXTAREA' && e.key !== 'Escape') return; // writing a bug report
   if (typing) {
     if (e.key === 'Enter') { const m = ui.el.chatInput.value.trim(); if (m) sendChat(me.name, m.slice(0, 120)); closeChat(); }
     else if (e.key === 'Escape') closeChat();
@@ -507,7 +509,7 @@ function openPause(tab) {
 function stepTab(d) { const i = pauseTabs.findIndex((b) => b.classList.contains('on')); showTab(pauseTabs[(i + d + pauseTabs.length) % pauseTabs.length].dataset.tab); }
 // GTA keys while paused: Q/E or arrows switch tabs, Esc goes back to the game (click the game to grab the mouse again)
 function pauseKey(e) {
-  if (e.repeat || e.target.tagName === 'INPUT') return; // sliders keep their arrow keys
+  if (e.repeat || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; // sliders keep their arrow keys
   if (e.key.startsWith('Arrow') && ui.mapActive()) return; // on the map the arrows pan it (ui.js)
   if (e.code === 'KeyQ' || e.key === 'ArrowLeft') stepTab(-1);
   else if (e.code === 'KeyE' || e.key === 'ArrowRight') stepTab(1);
@@ -859,17 +861,17 @@ addEventListener('pointerdown', () => fx.unlockAudio(), { once: true });
 addEventListener('keydown', () => fx.unlockAudio(), { once: true });
 addEventListener('keydown', (e) => {
   if (ui.el.menu.hidden || playing || !document.getElementById('namePrompt').hidden || ui.el.menu.classList.contains('leaving') || creator.active) return;
-  if (e.code === 'Backquote' && !e.repeat && e.target.tagName !== 'INPUT') { e.preventDefault(); openConsole(); return; } // the ~ console works here too (admin password lookups)
+  if (e.code === 'Backquote' && !e.repeat && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); openConsole(); return; } // the ~ console works here too (admin password lookups)
   if (startMap.active) return; // the start picker has its own keys (src/startmap.js)
   if (!scEl.hidden) { scKey(e); return; }
   if (!updEl.hidden) { if (e.key === 'Escape') { e.preventDefault(); closeUpdates(); } return; }
-  if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return; // typing a chat message or your name
+  if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.key !== 'Escape') return; // typing a chat message or your name
   const i = mmIndex();
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
     let k = i; for (let n = 0; n < mmItems.length; n++) { k = (k + (e.key === 'ArrowDown' ? 1 : mmItems.length - 1)) % mmItems.length; if (!mmItems[k].disabled) break; }
     mmItems[k].focus({ preventScroll: true }); mmSelect(k); // (focus alone does nothing if the mouse had moved the highlight off it)
-  } else if (e.key === 'Enter' && e.target.tagName !== 'INPUT' && e.target !== mmItems[i]) { e.preventDefault(); mmItems[i].click(); }
+  } else if (e.key === 'Enter' && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target !== mmItems[i]) { e.preventDefault(); mmItems[i].click(); }
   else if (e.key === 'Escape') { if (mmOpen) { fx.soundUi('back'); mmShow(null); mmItems[i].focus({ preventScroll: true }); } }
 });
 // the header: you, your cash and who's on
@@ -942,7 +944,7 @@ function clearTime(nowMs, hour) {
 function showMenu() {
   const cur = loader.querySelector('.slides .slide:last-child img'); // carry on from the picture the loading screen is showing
   artAt = performance.now(); menuArt(cur && cur.getAttribute('src'));
-  ui.el.menu.hidden = false; ui.el.menu.classList.add('intro'); idleAt = performance.now();
+  ui.el.menu.hidden = false; ui.el.menu.classList.add('intro'); idleAt = Date.now(); if (idleKick) { idleKick = false; idleAt -= (IDLE_MENU - 60) * 1000; }
   mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); mmHeader();
   setTimeout(() => { loading(false); fx.setMusic(true); }, 1000); // (once the menu's own picture is in) the beat keeps playing under the menu
   setTimeout(() => ui.el.menu.classList.remove('intro'), 2200);
@@ -1023,6 +1025,25 @@ updatesBtn.addEventListener('click', openUpdates);
 updEl.querySelector('.updClose').addEventListener('click', closeUpdates);
 document.querySelector('#menu .mmScrim').addEventListener('click', () => closeUpdates());
 markUpdates();
+// ---- Report a bug (Settings footer): a short note with the version and where you are goes to reports/ (admins: reports)
+{
+  const foot = document.querySelector('.verFoot'), form = foot.querySelector('.bugForm'), ta = form.querySelector('textarea'), msg = form.querySelector('.bugMsg'), btn = foot.querySelector('.bugBtn');
+  let sentAt = 0;
+  btn.addEventListener('click', () => { form.hidden = !form.hidden; msg.textContent = ''; if (!form.hidden) ta.focus(); });
+  form.querySelector('.bugCancel').addEventListener('click', () => { form.hidden = true; });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const m = ta.value.trim();
+    if (m.length < 3) { msg.textContent = 'Write a few words about what happened.'; return; }
+    if (Date.now() - sentAt < 60000) { msg.textContent = 'Thanks! Wait a minute before sending another.'; return; }
+    const r = { n: String(me.name || 'Player').slice(0, 40), m: m.slice(0, 1000), v: UPDATES[0].v, w: 'Menu' };
+    if (playing) { r.x = Math.round(me.x); r.z = Math.round(me.z); r.w = (W.townAt(me.x, me.z)?.name || 'Out of town').slice(0, 40); }
+    msg.textContent = 'Sending…';
+    const ok = await sendReport(r);
+    if (ok) { sentAt = Date.now(); ta.value = ''; msg.textContent = 'Sent. Thanks!'; setTimeout(() => { if (msg.textContent === 'Sent. Thanks!') form.hidden = true; }, 2500); }
+    else msg.textContent = ok === false ? "Couldn't send it right now. Try again later." : 'Reports need the online connection (you are offline).';
+  });
+}
 // ---- the version you're running (the newest entry in the update log), at the bottom of Settings
 for (const el of document.querySelectorAll('.verTag')) {
   el.textContent = `Version ${UPDATES[0].v}`;
@@ -1139,7 +1160,7 @@ async function startGame(id) {
   ui.el.hud.classList.add('mmHold', 'mmReveal'); // faded in by the spawn camera's last swoop
   setTimeout(() => ui.el.hud.classList.remove('mmHold'), 8000); // (in case it never gets there)
   ui.el.menu.hidden = true; ui.el.hud.hidden = false;
-  playing = true; idleAt = performance.now(); // (the idle clock starts when you do, not during loading)
+  playing = true; idleAt = Date.now(); // (the idle clock starts when you do, not during loading)
   if (inside) { ui.el.hud.classList.remove('mmHold'); setTimeout(() => loading(false), 250); } // (no swoop down from the sky into a room)
   else setTimeout(() => { loading(false); startSpawnCam(); }, 250); // a few frames to settle behind the cover
   selectWeapon(2);
@@ -1149,14 +1170,14 @@ async function startGame(id) {
 
 // ---------- network handlers ----------
 const mmChat = document.getElementById('mmChat'), mmChatInput = document.getElementById('mmChatInput');
-net.handlers.chat = (c) => {
+net.handlers.chat = (c, ttl = 60000) => { // ttl: how long until the line goes (the message is a minute old)
   if (!c) return;
   const n = censor(String(c.n || '?').slice(0, 16)), m = censor(String(c.m || '').slice(0, 120)), admin = !!c.u && net.admins[c.u] === true, note = c.s === 1;
-  ui.addChat(n, m, admin, note);
+  ui.addChat(n, m, admin, note, ttl);
   const li = document.createElement('li');
   if (note) { li.className = 'note'; li.textContent = m; }
   else { const b = document.createElement('b'); b.textContent = n + ':'; if (admin) b.prepend(ui.adminBadge()); li.append(b, document.createTextNode(m)); }
-  mmChat.append(li);
+  mmChat.append(li); setTimeout(() => li.remove(), ttl);
   while (mmChat.children.length > 50) mmChat.firstChild.remove();
   mmChat.scrollTop = mmChat.scrollHeight;
 };
@@ -1219,27 +1240,33 @@ function profileNow() {
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
 }
 // ---- idle timeout (Dain 2026-12-09): 15 min without a key, click or mouse move in a game sends you back to the menu
-// (a minute's countdown first; anything cancels it); 10 min idle in the menu drops the online connection until you're back
-const IDLE_GAME = 15 * 60, IDLE_WARN = 60, IDLE_MENU = 10 * 60;
+// (a minute's countdown first; anything cancels it); 10 min idle in the menu drops the online connection until you're back.
+// A hidden tab (another tab in front, minimised) counts faster: 10 min in a game, 3 min in the menu. Wall-clock time,
+// so a computer that slept counts as idle too (ghost players: tabs left open on computers nobody is at).
+const IDLE_GAME = 15 * 60, IDLE_WARN = 60, IDLE_MENU = 10 * 60, HIDDEN_GAME = 10 * 60, HIDDEN_MENU = 3 * 60;
 const idleEl = document.getElementById('idleWarn');
-let idleAt = performance.now(), idleOff = false;
+let idleAt = Date.now(), idleOff = false;
+// sent back to the menu for being idle: nobody's there, so the menu drops the connection after 1 minute, not 10
+let idleKick = false; try { idleKick = Date.now() - (+localStorage.getItem('tat-idle') || 0) < 600000; } catch { /* private mode */ }
 const idleNote = () => {
   let t = 0; try { t = +localStorage.getItem('tat-idle') || 0; localStorage.removeItem('tat-idle'); } catch { /* private mode */ }
   return Date.now() - t < 10 * 60000 ? 'You were sent back to the menu after 15 minutes idle.' : '';
 };
-function stirred() {
-  idleAt = performance.now();
+function stirred(e) {
+  if (e && e.type === 'mousemove' && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) < 2) return; // (sensor jitter)
+  idleAt = Date.now();
   if (!idleEl.hidden) idleEl.hidden = true;
   if (idleOff) { idleOff = false; setIdle(false); netStatus.textContent = 'Everyone plays in one world. Chat here or with T in the game.'; refreshOnline(); }
 }
 for (const ev of ['keydown', 'pointerdown', 'mousemove', 'wheel', 'touchstart']) addEventListener(ev, stirred, { passive: true, capture: true });
 setInterval(() => {
-  const s = (performance.now() - idleAt) / 1000;
+  const s = (Date.now() - idleAt) / 1000, hid = document.hidden;
   if (playing) {
+    if (hid && s > HIDDEN_GAME) { try { localStorage.setItem('tat-idle', String(Date.now())); } catch { /* ignore */ } saveNow(); location.reload(); return; }
     const left = IDLE_GAME - s;
     if (left <= 0) { try { localStorage.setItem('tat-idle', String(Date.now())); } catch { /* ignore */ } saveNow(); location.reload(); }
     else if (left <= IDLE_WARN) { idleEl.innerHTML = `<b>Still there?</b>Back to the menu in ${Math.ceil(left)} s for being idle`; idleEl.hidden = false; }
-  } else if (!idleOff && net.online && !ui.el.menu.hidden && s > IDLE_MENU) {
+  } else if (!idleOff && net.online && !ui.el.menu.hidden && s > (hid ? HIDDEN_MENU : IDLE_MENU)) {
     idleOff = true; setIdle(true); netStatus.textContent = 'Disconnected for being idle. Press a key or click to reconnect.';
   }
 }, 1000);
@@ -1856,7 +1883,7 @@ function explode(x, y, z, by, bu, origin, size = 1) {
   const dm = Math.hypot(me.x - x, me.z - z);
   if (!me.dead && dm < R) damageMe(140 * (1 - dm / R) * blastThroughVeh(), by, bu, { x: ((me.x - x) / (dm || 1)) * 14, y: 8, z: ((me.z - z) / (dm || 1)) * 14 });
   if (me.veh && !me.seat) { const dv = Math.hypot(me.veh.x - x, me.veh.y + 1 - y, me.veh.z - z); if (dv < R) blastVehicle(me.veh, 150 * (1 - dv / R), bu || ''); }
-  scare(x, z, 45, 'explosion'); startle(x, z, 60); scareTraffic(x, z, 90); blastProps(x, y, z, R + 1.5);
+  scare(x, z, 45, 'explosion'); startle(x, z, 60); scareTraffic(x, z, 90); blastProps(x, y, z, R + 1.5, !origin);
   if (origin) {
     for (const w of walkers) { if (w.dead) continue; const d = Math.hypot(w.x - x, w.z - z); if (d < R) hurtWalker(w, 200, (w.x - x) / (d || 1), (w.z - z) / (d || 1), null, 16 * (1 - d / R) + 6); }
     for (const v of vehicles) {

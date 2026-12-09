@@ -20,6 +20,7 @@ const KIND = {
   // realism-pass props (city/propgeo.js), when they're placed as junk: utility poles (upole) stay solid
   ruralbox: { r: 0.3, m: 0.12, shot: true }, gnome: { r: 0.2, m: 0.03, shot: true }, planter: { r: 0.5, m: 0.4 },
   featherflag: { r: 0.25, m: 0.03 }, menuboard: { r: 0.5, m: 0.2 },
+  pump: { r: 0.45, m: 0.7, shot: true, boom: true, hits: 3 }, // gas pumps: a few bullets, a hard crash or a blast and they go up
   streetlight: { r: 0.2, m: 0.45, pole: 7.5 }, signal: { r: 0.2, m: 0.55, pole: 6.2 }, stop: { r: 0.12, m: 0.1, shot: true, pole: 2.6 },
 };
 const CELL = 10, RESPAWN = 180, MAX_POLES = 8, MAX_GEYSERS = 4;
@@ -27,6 +28,10 @@ const grid = new Map(); // cell -> [entry]; entry = {ref, kind, x, y, z, h, tile
 const ck = (i, j) => i * 100003 + j;
 const broken = []; // {ref, kind, at, x, z, sig}
 let scene, quality = 'medium';
+// main.js: what a gas pump going up does (a boom, sent to everyone). Only for pumps broken here; a blast from another
+// player's boom event breaks our copy quietly (their own pump booms reach us as events).
+let onPumpBoom = null, quietBlast = false;
+export function setPumpBoom(fn) { onPumpBoom = fn; }
 
 function index(t, rec) {
   const add = (ref, kind) => {
@@ -146,6 +151,7 @@ function smash(e, vx, vy, vz) {
   else throwPiece(e, vx, vy, vz);
   if (K.geyser) geyser(e.x, e.y, e.z);
   if (e.kind === 'hedge') fx.smokePuff(e.x, e.y + 0.6, e.z, true, 0.7);
+  if (K.boom && !quietBlast && onPumpBoom) { const { x, y, z } = e; setTimeout(() => onPumpBoom(x, y + 1, z), 250 + Math.random() * 450); } // (a chain down the island)
   return K.m;
 }
 
@@ -161,6 +167,7 @@ export function hitByCar(v) {
     const lf = dx * fx_ + dz * fz_, lr = dx * -fz_ + dz * fx_;
     if (Math.abs(lf) > hl + K.r || Math.abs(lr) > hw + K.r) continue;
     if (K.glass && e.ref.glassOut) continue;
+    if (K.boom && sp < 9) continue; // a slow bump just stops on it (its collision box)
     const k = 0.7 + Math.random() * 0.4;
     const m = smash(e, v.vx * k, 1.5 + sp * 0.12 + Math.random() * 2, v.vz * k);
     if (m > mass) { mass = m; cx = e.x; cz = e.z; }
@@ -173,13 +180,15 @@ export function hitByCar(v) {
   fx.soundCrunch(Math.min(0.8, mass * 2 + sp / 60), 0);
 }
 // An explosion at (x, y, z): everything within r breaks and flies outward.
-export function blast(x, y, z, r) {
+export function blast(x, y, z, r, remote = false) {
+  quietBlast = remote;
   for (const e of near(x, z, r, tmp)) {
     const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz);
     if (d > r || Math.abs(e.y - y) > r) continue;
     const f = (1 - d / r) * 14 + 3;
     smash(e, (dx / (d || 1)) * f, 4 + f * 0.5, (dz / (d || 1)) * f);
   }
+  quietBlast = false;
 }
 // A bullet from o along unit d that stops at distance maxT: breaks the first small prop it passes through.
 export function shot(o, d, maxT) {
@@ -200,6 +209,7 @@ export function shot(o, d, maxT) {
   }
   if (!best) return Infinity;
   if (best.kind === 'stop' && Math.random() < 0.6) { fx.sparks(best.x, best.y + 2.3, best.z, 4); return bt; } // takes a few
+  if (KIND[best.kind].hits && (best.ref.hits = (best.ref.hits || 0) + 1) < KIND[best.kind].hits) { fx.sparks(best.x, best.y + 1.2, best.z, 5); return bt; }
   smash(best, d.x * 6, 2 + Math.random() * 2, d.z * 6);
   return bt;
 }
@@ -228,7 +238,7 @@ export function updateBreakables(dt, px, pz) {
   for (let i = broken.length - 1; i >= 0; i--) {
     const b = broken[i];
     if (now - b.at < RESPAWN || Math.hypot(b.x - px, b.z - pz) < 120) continue;
-    if (b.sig) setSignalBroken(b.ref.key, false); else { b.ref.broken = false; b.ref.glassOut = false; redraw = true; }
+    if (b.sig) setSignalBroken(b.ref.key, false); else { b.ref.broken = false; b.ref.glassOut = false; b.ref.hits = 0; redraw = true; }
     broken.splice(i, 1);
   }
   if (redraw) refreshProps();
