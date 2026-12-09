@@ -45,7 +45,7 @@ import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
-import { net, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
+import { net, setIdle, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -745,7 +745,7 @@ function askName() {
   }));
 }
 const connecting = connect().then(async (ok) => {
-  netStatus.textContent = kickNote() || (ok ? 'Everyone plays in one world. Chat here or with T in the game.' : net.error);
+  netStatus.textContent = kickNote() || idleNote() || (ok ? 'Everyone plays in one world. Chat here or with T in the game.' : net.error);
   profile = await loadProfile();
   if (profile && profile.pos && typeof profile.pos.x === 'number') savedPos = profile.pos;
   me.name = storedName || cleanName(profile && profile.n) || randomName();
@@ -942,7 +942,7 @@ function clearTime(nowMs, hour) {
 function showMenu() {
   const cur = loader.querySelector('.slides .slide:last-child img'); // carry on from the picture the loading screen is showing
   artAt = performance.now(); menuArt(cur && cur.getAttribute('src'));
-  ui.el.menu.hidden = false; ui.el.menu.classList.add('intro');
+  ui.el.menu.hidden = false; ui.el.menu.classList.add('intro'); idleAt = performance.now();
   mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); mmHeader();
   setTimeout(() => { loading(false); fx.setMusic(true); }, 1000); // (once the menu's own picture is in) the beat keeps playing under the menu
   setTimeout(() => ui.el.menu.classList.remove('intro'), 2200);
@@ -1130,7 +1130,7 @@ async function startGame(id) {
   ui.el.hud.classList.add('mmHold', 'mmReveal'); // faded in by the spawn camera's last swoop
   setTimeout(() => ui.el.hud.classList.remove('mmHold'), 8000); // (in case it never gets there)
   ui.el.menu.hidden = true; ui.el.hud.hidden = false;
-  playing = true;
+  playing = true; idleAt = performance.now(); // (the idle clock starts when you do, not during loading)
   if (inside) { ui.el.hud.classList.remove('mmHold'); setTimeout(() => loading(false), 250); } // (no swoop down from the sky into a room)
   else setTimeout(() => { loading(false); startSpawnCam(); }, 250); // a few frames to settle behind the cover
   selectWeapon(2);
@@ -1209,6 +1209,31 @@ function profileNow() {
   const bz = biz.data(); if (bz.length) p.biz = bz;
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
 }
+// ---- idle timeout (Dain 2026-12-09): 15 min without a key, click or mouse move in a game sends you back to the menu
+// (a minute's countdown first; anything cancels it); 10 min idle in the menu drops the online connection until you're back
+const IDLE_GAME = 15 * 60, IDLE_WARN = 60, IDLE_MENU = 10 * 60;
+const idleEl = document.getElementById('idleWarn');
+let idleAt = performance.now(), idleOff = false;
+const idleNote = () => {
+  let t = 0; try { t = +localStorage.getItem('tat-idle') || 0; localStorage.removeItem('tat-idle'); } catch { /* private mode */ }
+  return Date.now() - t < 10 * 60000 ? 'You were sent back to the menu after 15 minutes idle.' : '';
+};
+function stirred() {
+  idleAt = performance.now();
+  if (!idleEl.hidden) idleEl.hidden = true;
+  if (idleOff) { idleOff = false; setIdle(false); netStatus.textContent = 'Everyone plays in one world. Chat here or with T in the game.'; refreshOnline(); }
+}
+for (const ev of ['keydown', 'pointerdown', 'mousemove', 'wheel', 'touchstart']) addEventListener(ev, stirred, { passive: true, capture: true });
+setInterval(() => {
+  const s = (performance.now() - idleAt) / 1000;
+  if (playing) {
+    const left = IDLE_GAME - s;
+    if (left <= 0) { try { localStorage.setItem('tat-idle', String(Date.now())); } catch { /* ignore */ } saveNow(); location.reload(); }
+    else if (left <= IDLE_WARN) { idleEl.innerHTML = `<b>Still there?</b>Back to the menu in ${Math.ceil(left)} s for being idle`; idleEl.hidden = false; }
+  } else if (!idleOff && net.online && !ui.el.menu.hidden && s > IDLE_MENU) {
+    idleOff = true; setIdle(true); netStatus.textContent = 'Disconnected for being idle. Press a key or click to reconnect.';
+  }
+}, 1000);
 function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile = profileNow(); saveProfile(profile); }
 initUpdater({ playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, save: () => saveNow() }); // new builds reload everyone (src/updater.js)
 function tickProfile(dt) {

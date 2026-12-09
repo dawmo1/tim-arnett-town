@@ -4,6 +4,7 @@
 export const UPDATES = [
   { date: '2026-12-09', title: 'Wednesday patch', items: [
     'Stop signs are no longer doubled up: one sign per corner, with a plain back.',
+    'Idle timeout: after 15 minutes without touching anything in a game you go back to the menu (with a minute\'s warning first), and after 10 minutes idle in the menu you\'re disconnected until you press a key or click.',
     'Fixed flickering on building windows and trim, bus and RV glass, police light bars and more, and the game downloads about 6 MB less.',
     'After a big update, a short "What\'s new" pop-up in the menu shows the biggest changes, once.',
   ], showcase: [

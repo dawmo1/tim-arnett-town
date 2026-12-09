@@ -214,6 +214,9 @@ async function dailyRefresh() {
 let activeTimer = 0;
 const stampActive = () => { if (net.online && roomRef && net.connected && !document.hidden) M.set(M.child(roomRef, 'meta/active'), M.serverTimestamp()).catch(() => {}); };
 // Story Mode pressed: j = when you started playing (the earliest player runs the police).
+// idle in the menu: drop the connection (frees a slot on the plan's 100) and come back on the next key or click.
+// Our presence goes with it (onDisconnect); on the way back .info/connected puts it back (restorePresence).
+export function setIdle(off) { if (!db || !M) return; if (off) M.goOffline(db); else M.goOnline(db); }
 export function startPlaying() {
   if (net.online && !activeTimer) { stampActive(); activeTimer = setInterval(stampActive, 60000); }
   if (net.online && meRef) M.set(M.child(meRef, 'j'), M.serverTimestamp());
