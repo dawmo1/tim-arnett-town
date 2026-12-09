@@ -2,7 +2,7 @@
 // preview, buy with Enter) and the personal garage: the cars you own (saved in the profile's gar), delivered by
 // Arnett Auto, sold back, insured (Mostly Mutual) and stored in property garages (property agent: where / storeCar).
 import { TYPES, V } from './vehicles.js';
-import { applyMods, modsOf, newMods, horn, FINISHES, RIMS, TINTS, HORNS, PALETTE, NEONS, spoilerNames, spoilerOk } from './carmods.js';
+import { applyMods, modsOf, newMods, horn, FINISHES, RIMS, TINTS, HORNS, PALETTE, NEONS, SMOKES, XENONS, spoilerNames, spoilerOk } from './carmods.js';
 import { eco, spend, addCash } from './economy.js';
 import { priceOf, deliveryOf, sellValue, streetValue, trackerPrice, claimFee, STREET_COOLDOWN } from './carshop.js';
 import { hangarSpot } from './planes.js';
@@ -248,6 +248,8 @@ function menu(v) {
     ] },
     !bike && { label: 'Windows', items: TINTS.map((n, i) => opt(n, 'tint', i, [0, 100, 200, 350, 250, 250, 250, 500][i])) },
     !bike && { label: 'Neon kits', view: 'low', items: [opt('None', 'neon', null, 0), ...NEONS.map(([n, c]) => opt(swatch(c) + n, 'neon', c, 500))] },
+    !v.T.boat && { label: 'Tyre smoke', view: 'side', items: [opt('Stock (white)', 'smoke', null, 0), ...SMOKES.map(([n, c]) => opt(swatch(c) + n, 'smoke', c, 350))], info: 'The colour of the smoke off a burnout or a slide' },
+    !v.T.boat && { label: 'Headlights', view: 'front', items: [opt('Stock', 'xenon', null, 0), ...XENONS.map(([n, c]) => opt(swatch(c) + n, 'xenon', c, 400))], info: 'Headlight colour' },
     decalsOk(v.T) && [...'whrtd'].some((s) => slotOk(v, s)) && { label: 'Decals', view: 'orbit', items: decalMenu(v), info: 'Vinyl stickers and liveries, or a picture of your own' },
     spoilerOk(v.T) && v.mesh.userData.parts?.model && { label: 'Spoilers', view: 'rear', items: spoilerNames(v.T).map((n, i) => opt(n, 'spoiler', i, [0, 400, 1100, 1600][i], { info: 'Slightly more cornering grip' })) },
     { label: 'Horns', items: HORNS.map((n, i) => opt(n, 'horn', i, [0, 150, 250, 300, 400, 500][i], { horn: i, info: 'H to honk while driving' })) },

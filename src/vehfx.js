@@ -113,14 +113,21 @@ function initPuffs() {
   PF.mesh = mesh; scene.add(mesh);
 }
 // one puff of `kind` at (x, y, z) moving (vx, vy, vz), starting `size` m across
-export function puff(kind, x, y, z, vx = 0, vy = 0, vz = 0, size = 0.6) {
+export function puff(kind, x, y, z, vx = 0, vy = 0, vz = 0, size = 0.6, col = null) {
   if (!PF.mesh) return;
   const Qq = Q[quality];
   if (PF.list.length >= Qq.puffs) return;
   const K = KIND[kind] || KIND.smoke;
-  PF.list.push({ K, x, y, z, vx, vy: vy + K[4], vz, s: size, life: K[2] * Qq.life * (0.8 + Math.random() * 0.4), age: 0 });
+  PF.list.push({ K, x, y, z, vx, vy: vy + K[4], vz, s: size, life: K[2] * Qq.life * (0.8 + Math.random() * 0.4), age: 0, col });
 }
 const wind = { x: 0.4, z: 0.25 };
+// a tyre smoke mod (v.mods.smoke, a colour): cached per car as an [r, g, b] array
+function smokeCol(v) {
+  const c = v.mods?.smoke;
+  if (c === null || c === undefined) return null;
+  if (v._smk?.[0] !== c) v._smk = [c, [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255]];
+  return v._smk[1];
+}
 function stepPuffs(dt) {
   const L = PF.list, M = PF.mesh, light = 0.3 + 0.7 * (1 - sky.night * 0.85) * (1 - 0.25 * (sky.cloud || 0));
   let n = 0;
@@ -136,7 +143,7 @@ function stepPuffs(dt) {
     if (n >= PF.n) break;
     const k = p.age / p.life, K = p.K, a = K[1] * Math.min(1, p.age * 8) * (1 - k) * (1 - k * 0.4);
     PF.s.setScalar(p.s); PF.p.set(p.x, p.y, p.z); PF.m.compose(PF.p, PF.q, PF.s);
-    M.setMatrixAt(n, PF.m); PF.alpha.array[n] = a; PF.col.array.set(K[0], n * 3);
+    M.setMatrixAt(n, PF.m); PF.alpha.array[n] = a; PF.col.array.set(p.col || K[0], n * 3);
     if (K[7]) { const c = n * 3, f = 1 / light; PF.col.array[c] *= f; PF.col.array[c + 1] *= f; PF.col.array[c + 2] *= f; } // (self-lit)
     n++;
   }
@@ -195,7 +202,7 @@ export function vehicleFx(v, dt, who = 1) {
     // tyre smoke: a thin trail off the rears in a slide, more off the driven wheels in a burnout (light grey, small,
     // gone in a second or two)
     const smoke = surf === 1 ? Math.max(front ? 0 : slide * 0.7, driven ? (v.burnout ? 1 : spin * 0.6) : 0) : 0;
-    if (smoke > 0.1 && rnd() < dt * (v.burnout ? 18 : 12) * smoke * R) puff(v.burnout ? 'burn' : 'smoke', wx + (rnd() - 0.5) * 0.3, y + 0.2, wz + (rnd() - 0.5) * 0.3, (v.vx || 0) * 0.3 + (rnd() - 0.5) * 0.6, 0.1, (v.vz || 0) * 0.3 + (rnd() - 0.5) * 0.6, v.burnout ? 0.55 + rnd() * 0.35 : 0.35 + smoke * 0.3);
+    if (smoke > 0.1 && rnd() < dt * (v.burnout ? 18 : 12) * smoke * R) puff(v.burnout ? 'burn' : 'smoke', wx + (rnd() - 0.5) * 0.3, y + 0.2, wz + (rnd() - 0.5) * 0.3, (v.vx || 0) * 0.3 + (rnd() - 0.5) * 0.6, 0.1, (v.vz || 0) * 0.3 + (rnd() - 0.5) * 0.6, v.burnout ? 0.55 + rnd() * 0.35 : 0.35 + smoke * 0.3, smokeCol(v));
     if (front) continue;
     // dust off the dirt at speed (more in a slide); spray off a wet road
     if (dusty && rnd() < dt * (sp * 0.25 + slide * 6) * R) puff(surf === 3 ? 'sand' : 'dust', wx - fx * 0.3, y + 0.15, wz - fz * 0.3, (v.vx || 0) * 0.2 + (rnd() - 0.5), 0.35 + rnd() * 0.3, (v.vz || 0) * 0.2 + (rnd() - 0.5), 0.35 + Math.min(0.35, sp / 60));

@@ -132,6 +132,14 @@ export function initCarLights(s0) {
   setLightQuality(quality);
 }
 
+// headlight colour: stock warm white, or a headlights mod (v.mods.xenon), as [r, g, b] with the brightest at 1
+const STOCK_HEAD = [1, 0.94, 0.82];
+function headCol(v) {
+  const c = v.mods?.xenon;
+  if (c === null || c === undefined) return STOCK_HEAD;
+  if (v._xen?.[0] !== c) { const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, m = Math.max(r, g, b, 1); v._xen = [c, [r / m, g / m, b / m]]; }
+  return v._xen[1];
+}
 // Real lights by graphics level: two spots per car (one per headlamp). Low: only your own car, no light-bar lights.
 export function setLightQuality(qq) {
   quality = qq;
@@ -188,7 +196,8 @@ export function updateCarLights(cars, camPos, night, mine, t) {
     mesh.updateMatrixWorld();
     const L = lampsOf(v), sz = L.size, on = c.on;
     if (on && wetUniform.value > 0.02 && d2 < 120 * 120) for (const h of L.head) streak(mesh, v, h, 0.6 * (0.3 + night), 0.56 * (0.3 + night), 0.46 * (0.3 + night));
-    if (on && !v.brokenHead) for (const h of L.head) flare(mesh, h[0], h[1], h[2], false, sz * (0.28 + night * 0.27), 0.33 + night * 0.3, 0.31 + night * 0.28, 0.27 + night * 0.23);
+    const hc = headCol(v), hk = 0.33 + night * 0.3;
+    if (on && !v.brokenHead) for (const h of L.head) flare(mesh, h[0], h[1], h[2], false, sz * (0.28 + night * 0.27), hk * hc[0], hk * hc[1], hk * hc[2]);
     const tailK = v.brokenTail ? 0 : (on ? 0.35 + night * 0.4 : 0) + (c.braking ? 0.9 : 0);
     if (tailK > 0.6 && wetUniform.value > 0.02 && d2 < 90 * 90) for (const h of L.tail) streak(mesh, v, h, 0.8 * tailK, 0.03, 0.02);
     // small and tight, dimmer by day (the lens itself glows; braking brightens it, see setCarLamps)
@@ -226,7 +235,7 @@ export function updateCarLights(cars, camPos, night, mine, t) {
       const l = spots[si++], out = Math.sign(h[0]) * 2.5;
       l.position.set(h[0], h[1] + 0.05, h[2] + 0.3).applyMatrix4(mw);
       l.target.position.set(h[0] + out, h[1] - 1.8, h[2] + 22).applyMatrix4(mw);
-      l.intensity = 170 * night * (k.mine ? 1.2 : 1);
+      l.intensity = 170 * night * (k.mine ? 1.2 : 1); l.color.setRGB(...headCol(v));
     } else if (!v.T.boat && !v.T.heli && k.d2 < 200 * 200) for (const h of L.head) {
       // painted pools for the rest: one narrow oval per headlamp, overlapping in the middle
       if (np >= MAX_POOLS) break;
@@ -235,7 +244,7 @@ export function updateCarLights(cars, camPos, night, mine, t) {
       if (v.y - gy > 3) break; // (a plane in the air: no pool on the ground under it)
       p.set(cx, Math.max(gy, v.y - 0.6) + 0.06, cz);
       q.setFromAxisAngle(up, v.h); s.set(v.T.bike ? 3 : 3.4, 1, 11);
-      m4.compose(p, q, s); pools.setMatrixAt(np, m4); col.setRGB(1, 0.945, 0.8); pools.setColorAt(np++, col);
+      m4.compose(p, q, s); pools.setMatrixAt(np, m4); col.setRGB(...headCol(v)); pools.setColorAt(np++, col);
     }
     // the tail lamps' red wash on the road behind (2026-12-10), brighter while braking
     if (np < MAX_POOLS && k.d2 < 110 * 110 && (quality !== 'low' || k.mine) && !v.T.boat && !v.T.heli && !v.T.plane && !v.brokenTail && L.tail.length) {

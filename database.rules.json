@@ -246,7 +246,7 @@
                 "engine": { ".validate": "newData.isNumber()" }, "brakes": { ".validate": "newData.isNumber()" }, "suspension": { ".validate": "newData.isNumber()" },
                 "turbo": { ".validate": "newData.isNumber()" }, "armor": { ".validate": "newData.isNumber()" }, "bp": { ".validate": "newData.isNumber()" },
                 "nitro": { ".validate": "newData.isNumber()" }, "tint": { ".validate": "newData.isNumber()" }, "neon": { ".validate": "newData.isNumber()" },
-                "horn": { ".validate": "newData.isNumber()" }, "trans": { ".validate": "newData.isNumber()" }, "spoiler": { ".validate": "newData.isNumber()" },
+                "horn": { ".validate": "newData.isNumber()" }, "trans": { ".validate": "newData.isNumber()" }, "spoiler": { ".validate": "newData.isNumber()" }, "smoke": { ".validate": "newData.isNumber()" }, "xenon": { ".validate": "newData.isNumber()" },
                 "plate": { ".validate": "newData.isString() && newData.val().length <= 8" },
                 "dec": { ".validate": "newData.isString() && newData.val().length <= 40 && newData.val().matches(/^[a-zA-Z0-9]*$/)" },
                 "paint": { "c1": { ".validate": "newData.isNumber()" }, "c2": { ".validate": "newData.isNumber()" }, "f": { ".validate": "newData.isNumber()" }, "p": { ".validate": "newData.isNumber()" }, "$other": { ".validate": false } },

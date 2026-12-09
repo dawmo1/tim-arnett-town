@@ -30,6 +30,9 @@ export const spoilerOk = (T) => ['Sedan', 'Sports car', 'Hatchback', 'Muscle car
 const FACTORY = { 'Sports car': 'Stock wing', 'Muscle car': 'Stock ducktail' };
 const FACTORY_WING = new Set(['Sports car']); // a raised wing that gets taken off when another is fitted (the ducktail is part of the boot lid)
 export const spoilerNames = (T) => (FACTORY[T.name] ? [FACTORY[T.name], ...SPOILERS.slice(1)] : SPOILERS);
+// tyre smoke and headlight colours (0.8.00): v.mods.smoke / v.mods.xenon, a colour or null (stock)
+export const SMOKES = [['Red', 0xff3030], ['Orange', 0xff8a1a], ['Yellow', 0xffe03a], ['Green', 0x3aff6a], ['Blue', 0x3a7bff], ['Purple', 0xa24bff], ['Pink', 0xff5ab8], ['Black', 0x1a1a1a]];
+export const XENONS = [['Xenon white', 0xe8f2ff], ['Ice blue', 0x9cc8ff], ['Deep blue', 0x5a86ff], ['Golden', 0xffcf6a], ['Green', 0x9cff9c], ['Purple', 0xc69cff], ['Pink', 0xff9cd6]];
 export const NEONS = [['White', 0xffffff], ['Red', 0xff2a2a], ['Blue', 0x2a6bff], ['Electric blue', 0x00e5ff], ['Green', 0x2aff5a], ['Lime', 0xb6ff00], ['Yellow', 0xffd600], ['Orange', 0xff7a00], ['Purple', 0xb03aff], ['Pink', 0xff3ab8], ['Mint', 0x6dffc8], ['Gold', 0xffb300], ['Ice', 0xbfe9ff], ['Magenta', 0xff00d4]];
 
 export const newMods = (v) => ({ engine: 0, brakes: 0, suspension: 0, turbo: 0, armor: 0, bp: 0, nitro: 0, paint: { c1: v.color, c2: null, f: 0 }, rims: { s: 0, c: null }, tint: 0, neon: null, horn: 0, plate: '' });
