@@ -198,7 +198,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     cb(bx, 1, 1, 0, 0.55, 4.1, 2.1);
     box(g, 0x2a1a12, 0.5, 2.6, 8, W2 - 0.3, 1.3, 1); cb(W2 - 0.3, 1, 1, 0, 0.3, 4, 3);
     const bottles = [];
-    for (let k = 0; k < 3; k++) { box(g, 0x5d4037, 0.55, 0.05, 8, W2 - 0.35, 1.15 + k * 0.55, 1); for (let i = 0; i < 16; i++) bottles.push([W2 - 0.4, 1.33 + k * 0.55, -2.7 + i * 0.49, 0, [0x2e7d32, 0x8d5524, 0xd7ccc8, 0x1565c0, 0xb71c1c, 0xffb300][(i * 7 + k) % 6]]); }
+    for (let k = 0; k < 3; k++) { box(g, 0x5d4037, 0.55, 0.05, 7.98, W2 - 0.35, 1.15 + k * 0.55, 1); for (let i = 0; i < 16; i++) bottles.push([W2 - 0.4, 1.33 + k * 0.55, -2.7 + i * 0.49, 0, [0x2e7d32, 0x8d5524, 0xd7ccc8, 0x1565c0, 0xb71c1c, 0xffb300][(i * 7 + k) % 6]]); }
     inst(g, sh.bottle, sh.glow, bottles);
     sign(g, store.name.toUpperCase(), 5, 0.75, W2 - 0.17, 3.3, 1, -Math.PI / 2, '#14110f', '#ffb74d');
     clerk = person([0xc68642, 0x212121, 0x263238, 0x1b1b1b, 8 | 64], W2 - 1.4, 1, -Math.PI / 2, 'stand');
@@ -298,7 +298,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     box(g, 0, 0.8, 1.05, 10, bx, 0.52, -6, sh.wood); box(g, 0, 1.1, 0.08, 10.2, bx, 1.08, -6, sh.gold);
     box(g, 0x2a1a12, 0.5, 2.6, 10, W2 - 0.3, 1.3, -6);
     const bottles = [];
-    for (let k = 0; k < 3; k++) { box(g, 0x5d4037, 0.55, 0.05, 10, W2 - 0.35, 1.15 + k * 0.55, -6); for (let i = 0; i < 20; i++) bottles.push([W2 - 0.4, 1.33 + k * 0.55, -10.7 + i * 0.49, 0, [0x2e7d32, 0x8d5524, 0xd7ccc8, 0x1565c0, 0xb71c1c, 0xffb300][(i * 5 + k) % 6]]); }
+    for (let k = 0; k < 3; k++) { box(g, 0x5d4037, 0.55, 0.05, 9.98, W2 - 0.35, 1.15 + k * 0.55, -6); for (let i = 0; i < 20; i++) bottles.push([W2 - 0.4, 1.33 + k * 0.55, -10.7 + i * 0.49, 0, [0x2e7d32, 0x8d5524, 0xd7ccc8, 0x1565c0, 0xb71c1c, 0xffb300][(i * 5 + k) % 6]]); }
     inst(g, sh.bottle, sh.glow, bottles);
     cb(bx, -6, 1, 0, 0.55, 5.1, 2.1); cb(W2 - 0.3, -6, 1, 0, 0.3, 5, 3);
     const stoolZ = [-10, -8, -4, -2];
@@ -338,7 +338,7 @@ function fitBar(g, store, w, d, ins, CH, cb, spot, seat, person) {
   cb(bx, zc, 1, 0, 0.55, Lc / 2 + 0.1, 2.1);
   box(g, 0x2a1a12, 0.5, 2.6, Lc, W2 - 0.3, 1.3, zc); cb(W2 - 0.3, zc, 1, 0, 0.3, Lc / 2, 3);
   const bottles = [], nb = Math.floor((Lc - 0.4) / 0.49);
-  for (let k = 0; k < 3; k++) { box(g, 0x5d4037, 0.55, 0.05, Lc, W2 - 0.35, 1.15 + k * 0.55, zc); for (let i = 0; i < nb; i++) bottles.push([W2 - 0.6, 1.33 + k * 0.55, zc - (nb - 1) * 0.245 + i * 0.49, 0, [0x2e7d32, 0x8d5524, 0xd7ccc8, 0x1565c0, 0xb71c1c, 0xffb300][(i * 7 + k) % 6]]); }
+  for (let k = 0; k < 3; k++) { box(g, 0x5d4037, 0.55, 0.05, Lc - 0.02, W2 - 0.35, 1.15 + k * 0.55, zc); for (let i = 0; i < nb; i++) bottles.push([W2 - 0.6, 1.33 + k * 0.55, zc - (nb - 1) * 0.245 + i * 0.49, 0, [0x2e7d32, 0x8d5524, 0xd7ccc8, 0x1565c0, 0xb71c1c, 0xffb300][(i * 7 + k) % 6]]); }
   inst(g, sh.bottle, sh.glow, bottles);
   sign(g, store.name.toUpperCase(), Math.min(5, Lc - 1), 0.75, W2 - 0.17, CH - 0.55, zc, -Math.PI / 2, '#14110f', '#ffb74d');
   const clerk = person([0xc68642, 0x212121, 0x263238, 0x1b1b1b, 8 | 64], W2 - 1.4, zc, -Math.PI / 2, 'stand');
