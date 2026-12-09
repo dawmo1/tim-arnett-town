@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { density } from './density.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -1670,8 +1671,9 @@ function manageParked(dt, x, z, force) {
   for (const t of W.tiles.values()) {
     if (Math.abs(t.ox + 100 - x) > R + 100 || Math.abs(t.oz + 100 - z) > R + 100) continue;
     for (let i = 0; i < t.k.length; i += 4) {
-      const key = t.key + ':' + i; if (usedSpots.has(key) || spotHash(t.tx * 31 + i, t.tz) > 0.42) continue;
+      const key = t.key + ':' + i; if (usedSpots.has(key)) continue;
       const px = t.k[i] + t.ox, pz = t.k[i + 1] + t.oz, d = Math.hypot(px - x, pz - z);
+      if (spotHash(t.tx * 31 + i, t.tz) > 0.42 * density(px, pz)) continue; // (fewer out in the country: density.js)
       if (d > R || (!force && d < 70)) continue; // new cars appear out of sight
       cand.push({ key, x: px, z: pz, curb: !t.k[i + 3], h: t.k[i + 2] + (spotHash(i, t.tx) < 0.5 ? 0 : Math.PI), d });
     }

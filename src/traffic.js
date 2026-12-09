@@ -5,6 +5,7 @@
 // all-way stops, respect one-way streets, turn through junctions on smooth curves, change lanes,
 // pass blockages, pull over for sirens and floor it away from gunfire.
 import * as THREE from 'three';
+import { density } from './density.js';
 import * as W from './world.js';
 import { G, pointOnEdge, canGo, district } from './city/data.js';
 import { nodeRadius } from './city/tile.js';
@@ -224,8 +225,8 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
   let groupsN = 0;
   for (let i = 0; i < F.length; i++) { let lone = true; for (let j = 0; j < i; j++) if (Math.hypot(F[i].x - F[j].x, F[i].z - F[j].z) < R * 1.5) { lone = false; break; } if (lone) groupsN++; }
   groupsN = Math.min(3, Math.max(1, groupsN));
-  // out in the country the roads are quiet
-  const want = (district(focus.x, focus.z) === 'rural' ? Math.ceil(opts.count * 0.3) : opts.count) * groupsN;
+  // how busy the roads are there (density.js: Dain's ranked map, quiet out in the country)
+  const want = Math.max(2, Math.round(opts.count * density(focus.x, focus.z))) * groupsN;
   // spawn / despawn
   spawnT -= dt;
   if (spawnT <= 0) {

@@ -8,6 +8,7 @@
 // Online in a group, the group host's crowd is everyone's crowd (ambnet.js): the others show it as 'net' walkers that
 // follow the host's updates (built from the same seed, so they look the same) instead of thinking for themselves.
 import * as THREE from 'three';
+import { density } from './density.js';
 import * as W from './world.js';
 import { G, pointOnEdge, district } from './city/data.js';
 import { nodeRadius } from './city/tile.js';
@@ -518,7 +519,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
       const own = walkers.length - netCount, spawning = ctx.spawnOn();
       if (spawning) {
         const f = F[spawnI++ % F.length];
-        if (own < want * clusters(F, R)) spawnOne(f, f.cam, R, hour);
+        if (own < Math.max(2, Math.round(want * density(f.x, f.z))) * clusters(F, R)) spawnOne(f, f.cam, R, hour); // (how busy it is there: density.js)
         manageCrowds(f, hour, 0.2);
       }
       // following the group host's crowd: our own calm leftovers go as soon as nobody in the group can see them
