@@ -4,6 +4,28 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.8.00', date: '2026-12-10', title: 'Cars and people', items: [
+    '32 new vehicles: a go-kart, a party bus, a cement mixer, a dump truck, a lowrider, a donk, a rally car, a grand tourer, a drift coupe, a pony car, \'70s muscle, an electric sedan, a stretch SUV, two new motorbikes and more. Find them at the dealers, in traffic and parked around town.',
+    'Every car model is reworked: rounded noses and tails, real headlight and tail-light clusters, grilles, wheel-arch lips and new wheels. No more flickering trim or tyres poking through bodies.',
+    'Mod shops look much better inside, and have more to buy: new rims, window tints, paint and neon colours, plus tyre smoke colours and headlight colours.',
+    'Buy a mod shop upgrade for your own garage ($25,000) and customize your cars at home.',
+    'Car effects and sounds: backfire flames from the tailpipes, engine smoke that goes from steam to black, a red glow behind braking cars at night, turbo flutter, engine crackle and downshift blips.',
+    'Better people: new faces, detailed clothes, collars, new hairstyles and body types, hands with fingers and smoother animation.',
+    'Apartments, houses, garages and business rooms are redone inside, with real furniture, floors, lighting and decor for each kind.',
+    'How busy a place is now depends on where you are: downtown Davenport is packed, small towns are quieter and country roads are nearly empty.',
+    'Chat messages fade away after a minute and are no longer kept.',
+    'Gas pumps explode when you shoot them, and can set each other off.',
+    'Report a bug from the bottom of Settings.',
+    'Faster loading: the game keeps its files between visits and downloads about 9 MB less the first time.',
+    'Players who left the game open in a background tab no longer show as online.',
+    'Fixes: a car fire mission no longer blows up before you get there, old countdowns no longer stay on screen, shop prices have commas, and the clock no longer shows through shop menus.',
+  ], showcase: [
+    { title: '32 new rides', text: 'Go-karts, party buses, cement mixers, lowriders, rally cars, grand tourers and more, at the dealers and on the streets. And every older car got a full makeover.' },
+    { title: 'Mod shops, upgraded', text: 'A whole new workshop look, more rims, tints, paint and neon, plus tyre smoke and headlight colours. Buy a mod shop for your own garage and customize at home.' },
+    { title: 'Smoke and fire', text: 'Backfire flames, engine smoke that turns black before a fire, a red glow behind braking cars at night, and turbo flutter and crackle you can hear.' },
+    { title: 'New faces', text: 'Everyone in town got new faces, clothes, hair and smoother animation.' },
+    { title: 'Home sweet home', text: 'Apartments, houses, garages and businesses are redone inside with real furniture, floors and lighting.' },
+  ] },
   { v: '0.7.04', date: '2026-12-09', title: 'Sign patch', items: [
     'Sign posts no longer stick through their signs: stop signs are bolted to the front of the pole, street name signs sit on top of their post, and the same for billboards, roadside pylons and bus stop signs.',
     'The game now has version numbers. Every update in this list shows its version, and the version you are on is at the bottom of Settings. Version 1.0 is when the story mode comes out.',

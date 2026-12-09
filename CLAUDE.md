@@ -138,7 +138,7 @@ python3 tools/serve.py 8765
 - Skim every model: nothing doubled up, flickering (z-fighting) or weird. Find optimizations that don't cost quality.
 - For future updates: when a player first gets on after an update, a pop-up showcases the big new things. (A deliberate exception to "no pop-ups": it's an update showcase, not a tutorial.)
 
-**Thursday: cars and people update**
+**Thursday: cars and people update** (built 2026-12-09 on `claude/modest-mayer-aphv17`, update entry 0.8.00 in `src/updates.js`; waiting for Dain's "push": then set the entry's date, run bump-build, push to main, and remind him to publish the rules: `reports`, chat `.indexOn` + the 60 s delete, `prop.m`, mods `smoke` / `xenon`)
 - 30+ new cars.
 - Every car model heavily improved.
 - The mod shop looks much better, with more options.
