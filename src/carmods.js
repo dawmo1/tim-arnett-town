@@ -9,6 +9,7 @@ import { gltf } from './assets.js';
 import { paintMaterial, GLASS, finishPaint, glassMaterial, carMat } from './carmodel.js';
 import { paintMat, TYPES } from './vehicles.js';
 import * as fx from './fx.js';
+import { applyDecals } from './decals.js';
 
 export const FINISHES = ['Gloss', 'Metallic', 'Matte', 'Pearlescent', 'Chrome'];
 export const RIMS = ['Stock', 'Five spoke', 'Multi spoke', 'Deep dish', 'Mesh', 'Turbine', 'Tri spoke', 'Split six'];
@@ -243,6 +244,7 @@ export function applyMods(v) {
     const q = new THREE.Mesh(new THREE.PlaneGeometry(Wd + 1.4, L + 1.2).rotateX(-Math.PI / 2).translate(0, 0.05, 0), pool);
     q.renderOrder = 1; g.add(s, q); v.mesh.add(g); v.mesh.userData.neon = g;
   }
+  applyDecals(v); // decals and custom images (decals.js: m.dec)
 }
 
 // ---------- horns (synthesized; stock one is fx's) ----------

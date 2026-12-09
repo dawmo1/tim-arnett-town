@@ -215,6 +215,7 @@
                 "nitro": { ".validate": "newData.isNumber()" }, "tint": { ".validate": "newData.isNumber()" }, "neon": { ".validate": "newData.isNumber()" },
                 "horn": { ".validate": "newData.isNumber()" }, "trans": { ".validate": "newData.isNumber()" }, "spoiler": { ".validate": "newData.isNumber()" },
                 "plate": { ".validate": "newData.isString() && newData.val().length <= 8" },
+                "dec": { ".validate": "newData.isString() && newData.val().length <= 40 && newData.val().matches(/^[a-zA-Z0-9]*$/)" },
                 "paint": { "c1": { ".validate": "newData.isNumber()" }, "c2": { ".validate": "newData.isNumber()" }, "f": { ".validate": "newData.isNumber()" }, "p": { ".validate": "newData.isNumber()" }, "$other": { ".validate": false } },
                 "rims": { "s": { ".validate": "newData.isNumber()" }, "c": { ".validate": "newData.isNumber()" }, "$other": { ".validate": false } },
                 "$other": { ".validate": false }

@@ -479,12 +479,25 @@ export function pickProfile(srv, loc) {
   return out;
 }
 // put(path, value) -> Promise: the database write (a parameter so it can be tested without Firebase)
+// Car decals (mods.dec, 2026-12-09) have a rules line of their own: a refused save is first tried without just them.
+let decOff = false;
+const hasDec = (p) => !!p.gar?.cars?.some?.((c) => c && c.mods && c.mods.dec);
+function noDec(p) {
+  if (!hasDec(p)) return p;
+  const cars = p.gar.cars.map((c) => { if (!c || !c.mods || !c.mods.dec) return c; const { dec, ...mods } = c.mods; return { ...c, mods }; });
+  return { ...p, gar: { ...p.gar, cars } };
+}
 export function writeProfile(p, put) {
   if (lean) return put(leanProfile(p)).catch((e) => console.warn('profile save failed', e));
-  return put(p).catch((e) => {
-    if (!denied(e)) { console.warn('profile save failed', e); return; }
+  const goLean = () => {
     lean = true; console.warn('profile save refused (database rules not published for the newer fields): saving without them');
     return put(leanProfile(p)).catch((e2) => console.warn('profile save failed', e2));
+  };
+  return put(decOff ? noDec(p) : p).catch((e) => {
+    if (!denied(e)) { console.warn('profile save failed', e); return; }
+    if (decOff || !hasDec(p)) return goLean();
+    decOff = true; console.warn('profile save refused: saving without the car decals (their database rule is not published yet)');
+    return put(noDec(p)).catch((e2) => (denied(e2) ? goLean() : console.warn('profile save failed', e2)));
   });
 }
 export const profileLean = () => lean;

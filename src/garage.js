@@ -6,6 +6,7 @@ import { applyMods, modsOf, newMods, horn, FINISHES, RIMS, TINTS, HORNS, PALETTE
 import { eco, spend, addCash } from './economy.js';
 import { priceOf, deliveryOf, sellValue, streetValue, trackerPrice, claimFee, STREET_COOLDOWN } from './carshop.js';
 import { hangarSpot } from './planes.js';
+import { DESIGNS, SLOTS, decalsOk, getDecal, setDecal, cleanDec, priceOf as decalPrice, IMAGE_PRICE, importImage, pruneImages, imageIds, slotOk } from './decals.js';
 import * as W from './world.js';
 import * as fx from './fx.js';
 import * as ui from './ui.js';
@@ -38,6 +39,8 @@ export function data() {
     const m = c.mods || {};
     if (!m.trans) delete m.trans;
     if (!m.spoiler) delete m.spoiler;
+    if (m.dec) m.dec = cleanDec(m.dec);
+    if (!m.dec) delete m.dec;
     if (m.paint && (m.paint.p === null || m.paint.p === undefined)) delete m.paint.p;
     if (!c.dead) delete c.dead;
     if (!c.ms) delete c.ms;
@@ -49,6 +52,8 @@ export function data() {
 export function setData(s) {
   if (!s || !Array.isArray(s.cars)) return;
   const cars = s.cars.filter((c) => c && TYPES[c.ti]).slice(0, MAX);
+  // decals this browser has that the loaded save lacks (saved while the database rules didn't take them yet)
+  cars.forEach((c, i) => { const o = store.cars[i]; if (c.mods && !c.mods.dec && o && o.ti === c.ti && o.mods?.dec) c.mods.dec = o.mods.dec; });
   store = { cars, sel: Math.max(0, Math.min(cars.length - 1, s.sel | 0)) };
   if (Number.isFinite(s.sa)) store.sa = s.sa;
   try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ }
@@ -219,6 +224,7 @@ function menu(v) {
     ] },
     !bike && { label: 'Windows', items: TINTS.map((n, i) => opt(n, 'tint', i, [0, 100, 200, 350][i])) },
     !bike && { label: 'Neon kits', view: 'low', items: [opt('None', 'neon', null, 0), ...NEONS.map(([n, c]) => opt(swatch(c) + n, 'neon', c, 500))] },
+    decalsOk(v.T) && [...'whrtd'].some((s) => slotOk(v, s)) && { label: 'Decals', view: 'orbit', items: decalMenu(v), info: 'Vinyl stickers and liveries, or a picture of your own' },
     spoilerOk(v.T) && v.mesh.userData.parts?.model && { label: 'Spoilers', view: 'rear', items: spoilerNames(v.T).map((n, i) => opt(n, 'spoiler', i, [0, 400, 1100, 1600][i], { info: 'Slightly more cornering grip' })) },
     { label: 'Horns', items: HORNS.map((n, i) => opt(n, 'horn', i, [0, 150, 250, 300, 400, 500][i], { horn: i, info: 'H to honk while driving' })) },
     { label: 'Plate', view: 'rear', items: [{ label: 'Custom text', plate: true, price: 100, info: 'Up to 8 letters and numbers' }, opt('Standard (TIM 2026)', 'plate', '', 0)] },
@@ -233,6 +239,59 @@ function menu(v) {
   ];
   return cats.filter(Boolean);
 }
+// Decals (decals.js): a list per place on the car, then a colour where the design takes one; Custom image picks a file
+const DECAL_VIEW = { w: 'orbit', h: 'front', r: 'top', t: 'rear', d: 'side' };
+function decalMenu(v) {
+  const slots = Object.entries(SLOTS).filter(([s]) => slotOk(v, s));
+  const rows = slots.map(([s, label]) => ({ label, view: DECAL_VIEW[s], items: [
+    { label: 'None', dec: [s, ''], price: 0 },
+    ...DESIGNS.filter((d) => d.slots.includes(s)).map((d) => {
+      const price = decalPrice(d, s);
+      return d.colour ? { label: d.name, info: `$${price.toLocaleString('en-US')}`, items: PALETTE.map(([n, c], i) => ({ label: swatch(c) + n, dec: [s, d.id + i.toString(16)], price })) } : { label: d.name, dec: [s, d.id + '0'], price };
+    }),
+  ] }));
+  const note = 'Only you see custom images: other players see your paint there';
+  rows.push({ label: 'Custom image', info: note, items: slots.map(([s, label]) => {
+    const apply = { label: 'Apply this image', dec: [s, null], price: IMAGE_PRICE[s], ok: () => !!apply.dec[1], no: 'Choose an image file first', info: note };
+    return { label, view: DECAL_VIEW[s], info: note, items: [
+      { label: 'Choose an image file…', pick: { s, apply }, info: (s === 'w' ? 'PNG, JPEG, WebP or GIF up to 10 MB, cut to fit both sides and the top. ' : 'PNG, JPEG, WebP or GIF up to 10 MB (transparent PNGs work as stickers). ') + note },
+      apply,
+      { label: 'Remove', dec: [s, ''], price: 0 },
+    ] };
+  }) });
+  return rows;
+}
+// the file picker (a click or Enter in the menu opens it); the picture is previewed on the car before you pay
+let filePick = null;
+// before every upload: the player agrees to the image rules (I agree opens the file picker, Cancel doesn't)
+const CONSENT = 'Only upload images you have the right to use. No offensive, sexual, hateful or otherwise inappropriate pictures.';
+function consent(ok) {
+  const box = document.createElement('div'); box.id = 'lscConsent';
+  box.innerHTML = `<div class="shopCard"><div class="shopSub"><span>Custom image</span></div><p></p><div class="row"><button data-k="ok">I agree</button><button data-k="no">Cancel</button></div></div>`;
+  box.querySelector('p').textContent = CONSENT;
+  const done = (yes) => { box.remove(); if (S) S.consent = null; if (yes && S) ok(); };
+  box.addEventListener('click', (e) => { const k = e.target.closest('button')?.dataset.k; if (k) done(k === 'ok'); });
+  root.append(box);
+  S.consent = done;
+}
+function pickImage(it) { consent(() => openPicker(it)); }
+function openPicker(it) {
+  if (!filePick) { filePick = document.createElement('input'); filePick.type = 'file'; filePick.accept = 'image/png,image/jpeg,image/webp,image/gif'; filePick.hidden = true; document.body.append(filePick); }
+  filePick.value = '';
+  filePick.onchange = async () => {
+    const f = filePick.files && filePick.files[0]; if (!f || !S) return;
+    try {
+      const id = await importImage(f, it.pick.s === 'w');
+      if (!S) return;
+      it.pick.apply.dec[1] = 'U' + id;
+      const T = top(), i = T.items.indexOf(it.pick.apply);
+      if (i >= 0) T.sel = i;
+      preview(); render();
+    } catch (e) { ui.flashPrompt(e.message || "That image couldn't be used"); }
+  };
+  filePick.click();
+}
+
 // the last rows: sell your own car, or for a street car a tracker (it becomes yours) or a no-questions sale
 const mine = (v) => v.personal !== undefined && !!store.cars[v.personal];
 const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
@@ -276,6 +335,12 @@ function dom() {
 #lscItems .sw{display:inline-block;width:13px;height:13px;margin-right:9px;vertical-align:-1px;border:1px solid rgba(255,255,255,.7)}
 #lscItems input{font:inherit;width:100%;border:0;background:transparent;color:inherit;text-transform:uppercase;outline:none}
 #lscInfo{padding:7px 14px;background:rgba(0,0,0,.85);border-top:2px solid rgba(255,255,255,.15);font:500 16px/1.3 var(--hud);color:rgba(255,255,255,.8);min-height:1.3em}
+#lscConsent{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.55);z-index:2}
+#lscConsent .shopCard{width:min(460px,90vw);background:rgba(0,0,0,.92);border-top:3px solid #fff}
+#lscConsent p{margin:0;padding:14px 16px;font:500 18px/1.35 var(--hud);color:#fff}
+#lscConsent .row{display:flex;gap:8px;padding:0 16px 14px}
+#lscConsent button{flex:1;padding:9px 0;border:0;font:600 18px var(--hud);cursor:pointer;background:var(--box);color:#fff}
+#lscConsent button[data-k=ok]{background:#fff;color:#000}
 #lscKeys{padding:5px 14px;font:500 14px var(--hud);color:rgba(255,255,255,.6);text-shadow:0 1px 2px #000}`;
   document.head.append(css);
   root = document.createElement('div'); root.id = 'lsc'; root.hidden = true;
@@ -286,7 +351,7 @@ function dom() {
   return root;
 }
 const top = () => S.stack[S.stack.length - 1];
-const installed = (it) => it.path && JSON.stringify(get(S.saved, it.path) ?? null) === JSON.stringify(it.val ?? null);
+const installed = (it) => (it.items && it.items[0]?.dec ? it.items.some(installed) : it.dec ? it.dec[1] !== null && getDecal(S.saved.dec, it.dec[0]) === it.dec[1] : it.path && JSON.stringify(get(S.saved, it.path) ?? null) === JSON.stringify(it.val ?? null));
 function render() {
   const T = top(), ul = root.querySelector('#lscItems');
   root.querySelector('#lscCat').textContent = T.title;
@@ -308,6 +373,7 @@ function render() {
 function preview() {
   const it = top().items[top().sel], m = clone(S.saved);
   if (it && it.path) put(m, it.path, it.val);
+  if (it && it.dec && it.dec[1] !== null) m.dec = setDecal(m.dec, it.dec[0], it.dec[1]);
   S.v.mods = m; applyMods(S.v);
   if (it && it.horn !== undefined) horn(S.v, 0, it.horn);
 }
@@ -315,8 +381,8 @@ function move(d) { const T = top(); if (!d) return; T.sel = (T.sel + d + T.items
 function buy(it, after) {
   if (it.ok && !it.ok()) { if (it.no) ui.flashPrompt(it.no); return; }
   if (it.price && !spend(it.price)) { ui.flashPrompt(`Not enough cash (need $${it.price - eco.cash} more)`); return; }
-  if (it.price) { fx.soundCash(); ui.setCash(eco.cash); if (it.path || it.plate) S.v.modSpent = (S.v.modSpent || 0) + it.price; }
-  if (it.price && (it.path || it.plate) && mine(S.v)) store.cars[S.v.personal].ms = (store.cars[S.v.personal].ms || 0) + it.price;
+  if (it.price) { fx.soundCash(); ui.setCash(eco.cash); if (it.path || it.plate || it.dec) S.v.modSpent = (S.v.modSpent || 0) + it.price; }
+  if (it.price && (it.path || it.plate || it.dec) && mine(S.v)) store.cars[S.v.personal].ms = (store.cars[S.v.personal].ms || 0) + it.price;
   after();
   if (!S) return; // (sold: the shop is closed)
   S.o?.bought?.(it);
@@ -331,7 +397,9 @@ function choose() {
   if (it.items) { S.stack.push({ title: it.label.replace(/<[^>]+>/g, ''), items: it.items, sel: Math.max(0, it.items.findIndex(installed)), view: it.view || T.view, info: it.info }); preview(); render(); return; }
   if (it.act) { const v = S.v; buy(it, it.act); if (S) { S.stack = [{ ...S.stack[0], items: menu(v) }]; render(); } return; }
   if (it.plate) { plateInput(it); return; }
+  if (it.pick) { pickImage(it); return; }
   if (installed(it)) return;
+  if (it.dec) { buy(it, () => { const m = modsOf(S.v); m.dec = setDecal(m.dec, it.dec[0], it.dec[1]); applyMods(S.v); }); return; }
   buy(it, () => { put(modsOf(S.v), it.path, it.val); applyMods(S.v); });
 }
 function plateInput(it) {
@@ -352,6 +420,7 @@ function back() {
 function onKey(e) {
   if (!S || e.target.matches?.('#lsc input')) return;
   e.stopImmediatePropagation(); e.preventDefault();
+  if (S.consent) { if (e.code === 'Enter' || e.code === 'NumpadEnter') S.consent(true); else if (e.code === 'Escape' || e.code === 'Backspace') S.consent(false); return; } // (the upload agreement is up)
   if (e.repeat && !/Arrow|KeyW|KeyS/.test(e.code)) return;
   if (e.code === 'ArrowUp' || e.code === 'KeyW') move(-1);
   else if (e.code === 'ArrowDown' || e.code === 'KeyS') move(1);
@@ -375,13 +444,15 @@ export function closeModShop() {
   if (!S) return;
   S.v.mods = clone(S.saved); applyMods(S.v);
   const o = S.o;
-  S = null; root.hidden = true;
+  S = null; root.hidden = true; root.querySelector('#lscConsent')?.remove();
+  // uploaded pictures nobody's car wears any more (tried and not bought, or replaced) leave this browser's storage
+  pruneImages(new Set([...store.cars.map((c) => c.mods?.dec), ...ctx.vehicles().map((v) => v.mods?.dec)].flatMap(imageIds)));
   removeEventListener('keydown', onKey, true);
   ctx.close();
   o?.closed?.();
 }
 // camera: a slow orbit around the car; wheels and suspension from the side, the plate from behind, neon from low
-const VIEWS = { orbit: null, side: [Math.PI / 2, 0.7, 0.85], rear: [Math.PI, 1.0, 0.8], low: [2.4, 0.35, 1.05] };
+const VIEWS = { orbit: null, side: [Math.PI / 2, 0.7, 0.85], rear: [Math.PI, 1.0, 0.8], low: [2.4, 0.35, 1.05], front: [0.35, 2.1, 0.8], top: [2.6, 2.8, 0.7] };
 export function shopCam(camera, dt) {
   if (!S) return false;
   const v = S.v;
