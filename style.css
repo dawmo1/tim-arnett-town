@@ -432,24 +432,71 @@ button { font: inherit; }
 #announce .sub { font-size: 22px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: #fff; text-shadow: 0 1px 2px #000; }
 @keyframes pop { 0% { opacity: 0; transform: scale(1.3); } 10% { opacity: 1; transform: none; } 82% { opacity: 1; } 100% { opacity: 0; } }
 
-/* weapon wheel: light-grey translucent ring over the game, dark icons, selected slice white with a teal outer arc */
-#wheel { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: auto; }
-#wheel .ring { position: relative; width: min(540px, 88vmin); aspect-ratio: 1; }
-.wheelSvg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.slice { cursor: pointer; }
-.hubBg { fill: none; }
-.slice > path { fill: rgba(220,220,220,.85); stroke: rgba(70,70,70,.7); stroke-width: .5; transition: fill .1s; }
-.slice > path.arc { fill: transparent; stroke: none; }
-.slice .icon { fill: #2a2a2a; }
-.slice.sel > path { fill: rgba(252,252,252,.97); }
-.slice.sel > path.arc { fill: #5fb9c9; }
-#wheel .hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 44%; text-align: center; pointer-events: none; color: #d6d6d6; text-shadow: 0 1px 2px #000, 0 0 5px rgba(0,0,0,.7); }
-#wheelName { font-size: clamp(18px, 3.2vmin, 26px); font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 4px; color: #fff; }
-.ammoLine { margin: 0 0 8px; font-size: 16px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: #cfcfcf; font-variant-numeric: tabular-nums; }
-#wheelStats div { display: grid; grid-template-columns: 70px 1fr; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; margin: 4px 0; text-align: left; }
-#wheelStats i { display: block; height: 5px; background: rgba(0,0,0,.45); overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
-#wheelStats b { display: block; height: 100%; background: #e6e6e6; }
-#wheel .hub small { display: block; margin-top: 8px; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; color: #bdbdbd; }
+/* weapon wheel (src/wheel.js): dark glass cards on a circle round a centre panel, the world blurred and tinted behind;
+   the picked card turns white and lifts, a pointer on the hub's rim swings to it. Sizes follow the ring (cqw), so it
+   fits a 640 px tall window as well as a big one. */
+#wheel { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: clamp(6px, 1.6vmin, 14px); pointer-events: auto; z-index: 6;
+  --wa: #5fb9c9; --wg: #8fe38a; --wcard: rgba(14, 18, 26, .72); --wline: rgba(255,255,255,.16);
+  background: radial-gradient(circle at 50% 52%, rgba(6,10,16,.05) 18%, rgba(6,10,16,.5) 62%, rgba(4,6,10,.78) 100%),
+              linear-gradient(135deg, rgba(255,92,150,.13), rgba(40,40,60,0) 45%, rgba(48,196,220,.13));
+  -webkit-backdrop-filter: blur(5px) saturate(1.15); backdrop-filter: blur(5px) saturate(1.15);
+  opacity: 0; transition: opacity .14s ease-out; font-family: var(--hud); font-size-adjust: none; }
+#wheel.on { opacity: 1; }
+#wheel .wRing { position: relative; width: min(560px, 78vmin, 92vw); aspect-ratio: 1; container-type: size; transform: scale(.9); transition: transform .2s cubic-bezier(.2, .9, .25, 1.15); }
+#wheel.on .wRing { transform: none; }
+.wGuide { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.wGuide circle { fill: none; stroke: rgba(255,255,255,.1); stroke-width: .6; stroke-dasharray: 1.2 2.4; }
+.wGuide circle.in { fill: rgba(8,12,18,.78); stroke: rgba(255,255,255,.18); stroke-width: .5; stroke-dasharray: none; }
+.wPtr { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; transition: transform .16s cubic-bezier(.2, .9, .25, 1); }
+.wPtr i { position: absolute; left: -2.1cqw; top: -30.2cqw; border: solid transparent; border-width: 0 2.1cqw 2.3cqw; border-bottom-color: var(--wa); }
+#wheel.isStash .wPtr i { border-bottom-color: var(--wg); }
+/* tabs over the ring: Weapons / Stash (like GTA VI's Weapons / Items) */
+.wTabs { display: flex; gap: 4px; }
+.wTabs button { font: 600 clamp(13px, 2.2vmin, 17px)/1 var(--hud); letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,.62); background: rgba(10,14,20,.6); border: 0; border-bottom: 3px solid transparent; padding: 7px 16px 6px; cursor: pointer; }
+.wTabs button.on { color: #fff; background: rgba(10,14,20,.85); border-bottom-color: var(--wa); }
+.wTabs button[data-m="stash"].on { border-bottom-color: var(--wg); }
+.wTabs b { font-weight: 600; color: var(--wg); margin-left: 3px; }
+.wTabs b:empty { display: none; }
+/* the cards */
+.wCards { position: absolute; inset: 0; }
+.wCard { position: absolute; width: 18cqw; height: 12.4cqw; transform: translate(-50%, -50%); box-sizing: border-box; border-radius: 1.4cqw; cursor: pointer;
+  background: var(--wcard); box-shadow: inset 0 0 0 1px var(--wline), 0 .6cqw 1.6cqw rgba(0,0,0,.35); color: #eef2f5; --c: var(--wa);
+  display: grid; grid-template-rows: auto 1fr auto; padding: .9cqw 1.2cqw .8cqw; transition: transform .12s ease-out, background .12s, color .12s, box-shadow .12s; }
+.wCard .r { font-size: 2.05cqw; font-weight: 600; letter-spacing: .25cqw; text-transform: uppercase; color: rgba(255,255,255,.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
+.wCard svg { width: 100%; height: 100%; min-height: 0; filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+.wCard .n { font-size: 2.3cqw; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; line-height: 1.1; min-height: 1.1em; }
+.wCard .n i, .hub .wAmmo i { font-style: normal; opacity: .55; margin-left: 1px; }
+.wCard.cur::after { content: ''; position: absolute; left: 1.2cqw; bottom: 1.1cqw; width: 1cqw; height: 1cqw; border-radius: 50%; background: var(--wa); }
+.wCard.stash { --c: var(--wg); box-shadow: inset 0 0 0 1px rgba(143,227,138,.45), 0 .6cqw 1.6cqw rgba(0,0,0,.35); }
+.wCard.stash .r, .wCard.stash .n { color: var(--wg); }
+.wCard.drug svg { color: var(--c); }
+.wCard.drug .r { letter-spacing: .1cqw; }
+.wCard.none { opacity: .45; }
+.wCard.sel { background: rgba(250,250,250,.97); color: #14181d; transform: translate(-50%, -50%) scale(1.08); z-index: 2; opacity: 1;
+  box-shadow: inset 0 -.7cqw 0 var(--c), 0 0 0 .35cqw rgba(255,255,255,.25), 0 1cqw 2.6cqw rgba(0,0,0,.55); }
+.wCard.sel .r { color: rgba(20,24,29,.6); }
+.wCard.sel svg { filter: none; }
+.wCard.drug.sel svg { color: #14181d; }
+.wCard.stash.sel .r, .wCard.stash.sel .n { color: #2f7d2b; }
+.wCards.pop .wCard { animation: wCardIn .24s cubic-bezier(.2, .9, .25, 1.2) backwards; }
+@keyframes wCardIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.6); } }
+/* the centre panel */
+#wheel .hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 46cqw; text-align: center; pointer-events: none; color: #e9edf0; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.hub .wRole { font-size: 2.4cqw; font-weight: 600; letter-spacing: .5cqw; text-transform: uppercase; color: var(--wa); min-height: 1.2em; }
+#wheel.isStash .hub .wRole, .hub.drugHub .wRole { color: var(--wg); }
+.hub .wName { font: 400 7.4cqw/1 var(--display); letter-spacing: .3cqw; color: #fff; -webkit-text-stroke: .35cqw #000; paint-order: stroke fill; margin: .4cqw 0 .8cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hub .wAmmo { font-size: 4.4cqw; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; min-height: 1em; }
+.hub .wAmmo em { font-style: normal; font-size: 2.3cqw; letter-spacing: .3cqw; text-transform: uppercase; color: rgba(255,255,255,.6); margin-left: 1cqw; }
+.hub .wStats { width: 38cqw; margin: 1.6cqw auto 0; }
+.hub .wStats div { display: grid; grid-template-columns: 15.5cqw 1fr; white-space: nowrap; gap: 1cqw; align-items: center; font-size: 2.1cqw; font-weight: 600; letter-spacing: .25cqw; text-transform: uppercase; margin: .7cqw 0; text-align: left; color: rgba(255,255,255,.75); }
+.hub .wStats i { display: block; height: .9cqw; background: rgba(255,255,255,.14); overflow: hidden; }
+.hub .wStats b { display: block; height: 100%; background: #f2f2f2; transition: width .15s ease-out; }
+.hub.drugHub .wStats b { background: var(--wg); }
+.hub .wStats p { display: flex; justify-content: space-between; margin: .35cqw 0; font-size: 2.3cqw; font-weight: 600; letter-spacing: .2cqw; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.hub .wStats p.none { opacity: .45; }
+.hub .wStats p.desc { display: block; text-transform: none; letter-spacing: .1cqw; font-weight: 500; font-size: 2.5cqw; line-height: 1.25; margin: 0 0 1cqw; color: rgba(255,255,255,.82); text-align: center; }
+.hub .wHint { display: block; margin-top: 1.4cqw; font-size: 2cqw; font-weight: 600; letter-spacing: .3cqw; text-transform: uppercase; color: rgba(255,255,255,.5); }
+@media (prefers-reduced-motion: reduce) { #wheel, #wheel .wRing, .wCard, .wPtr { transition: none; } .wCards.pop .wCard { animation: none; } }
 #hurt { position: absolute; inset: 0; }
 #hurt.on { animation: hurt .5s ease-out; }
 @keyframes hurt { from { box-shadow: inset 0 0 160px 50px rgba(190,0,0,.6); } to { box-shadow: inset 0 0 120px 30px rgba(190,0,0,0); } }

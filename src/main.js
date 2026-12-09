@@ -73,6 +73,7 @@ import { firstPick, confirmPick, autoState, autoNote, autoFrame, resetAutoWatch 
 import { censor } from './chatfilter.js';
 import { initUpdater } from './updater.js';
 import * as drugs from './drugs.js';
+import { createWheel } from './wheel.js';
 import { initDealers, updateDealers, useDealer, offer as offerDrugs, dealerBlips } from './dealers.js';
 import * as biz from './biz.js';
 
@@ -387,8 +388,9 @@ initFarCars(scene);
 await Promise.race([document.fonts.load('16px "Pricedown Bl"'), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}); // the map labels use it
 ui.drawMapBase();
 ui.setTurfs(GANGS);
-ui.buildWheel(WEAPONS, (i) => { selectWeapon(i); closeWheel(false); });
-ui.setWheelInfo((i) => { const w = WEAPONS[i]; if (w.melee) return 'Melee'; const a = ammoOf(i); return w.grenade ? `${UNLIMITED_AMMO ? '∞' : a.mag + a.res} grenades` : `${a.mag} / ${UNLIMITED_AMMO ? '∞' : a.res} rounds`; });
+// the weapon wheel (src/wheel.js), with the drug stash as one of its cards
+const wheel = createWheel({ weapons: WEAPONS, current: () => me.weapon, ammo: (i) => ammoOf(i), unlimited: UNLIMITED_AMMO, equip: (i) => selectWeapon(i),
+  take: (i) => takeDrug(i), closed: () => { wheelOpen = false; }, sound: (k) => fx.soundUi(k) });
 const vehById = new Map(vehicles.map((v) => [v.id, v]));
 const remotes = new Map();
 const grenades = [];
@@ -402,7 +404,7 @@ const me = {
 let aiming = false;
 let playing = false, isHost = true, shake = 0, lastAttack = -1e9, hostHold = 0;
 let myAct = null; // the player's current action pose { n, k, side } (src/anim.js), also sent to other players
-let wheelOpen = false, wheelSel = 0, wheelX = 0, wheelY = 0;
+let wheelOpen = false;
 
 // ---------- input ----------
 const keys = new Set();
@@ -421,13 +423,14 @@ addEventListener('keydown', (e) => {
   if (paused) { pauseKey(e); return; }
   if (e.code === 'Backquote' && !e.repeat && !minigames.isOpen()) { e.preventDefault(); keys.clear(); mouseDown = false; aiming = false; closeWheel(false); document.exitPointerLock?.(); openConsole(); return; }
   if (blackedOut() && e.key !== 'Escape') { e.preventDefault(); return; } // passed out: no moving, shooting or using things
+  if (wheelOpen && wheel.key(e)) { e.preventDefault(); return; } // wheel up: arrows step round it, Enter picks, Esc closes
   if (phone.key(e)) { e.preventDefault(); mouseDown = false; aiming = false; me.lockOn = null; return; } // phone up: arrows / Enter / Backspace / Esc belong to it; drop held fire/aim
   if (e.key === 'Escape' && !locked) { openPause(); return; }
   if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
   if (e.code === 'KeyT') { e.preventDefault(); openChat(); }
-  if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); openWheel(); }
+  if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); if (wheelOpen) closeWheel(false); else openWheel(); } // (again with the stash up: closes it)
   if (e.code === 'KeyM') { document.exitPointerLock?.(); openPause('map'); }
   if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!(playing && !me.dead && !interior.room && !me.seat && acceptOffer(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh)) && !useStore() && !useAtm()) toggleVehicle(); }
   if (e.code === 'Space' && me.sky) pullChute();
@@ -436,7 +439,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyN' && me.veh && !me.veh.T.bike) { const st = nextStation(); ui.flashPrompt(st.sub ? `📻 ${st.name} · ${st.sub}` : st.name); }
   if (e.code === 'KeyP') callMechanic();
   if (e.code === 'KeyV' && me.veh && !me.dead && !typing) { vcam = (vcam + 1) % 3; try { localStorage.setItem('tat-vcam', vcam); } catch { /* private window */ } } // vehicle camera
-  if (e.code === 'KeyK' && !me.dead) openStash(); // the drug stash (drugs.js)
+  if (e.code === 'KeyK' && !me.dead) openStash(); // the drug stash: the wheel's Stash cards (drugs.js)
   if (e.code === 'KeyY' && !me.veh && !me.dead) offerDrugs(me); // sell to the nearest passer-by (dealers.js)
   if (e.code === 'KeyJ' && !toggleJob()) ui.flashPrompt('No side job for this ride'); // taxi, ambulance, fire truck, police car, scooter
   if (e.code === 'KeyH' && me.veh && !me.seat && !me.dead) { if (me.veh.T.ebike) ebikes.bell(); else modHorn(me.veh); } // horn (carmods.js: the car's own horn mod)
@@ -458,8 +461,7 @@ document.addEventListener('pointerlockchange', () => {
 addEventListener('mousemove', (e) => {
   if (!locked) return;
   if (wheelOpen) {
-    wheelX = clamp(wheelX + e.movementX, -120, 120); wheelY = clamp(wheelY + e.movementY, -120, 120);
-    if (Math.hypot(wheelX, wheelY) > 25) { wheelSel = ui.wheelIndex(wheelX, wheelY, WEAPONS.length); ui.wheelHighlight(wheelSel, WEAPONS[wheelSel]); }
+    wheel.move(e.movementX, e.movementY);
     return;
   }
   const sens = (aiming ? (WEAPONS[me.weapon].scope ? 0.00065 : 0.0017) : 0.0034) * settings.sens;
@@ -470,12 +472,14 @@ addEventListener('mousemove', (e) => {
   lastMouse = performance.now();
 });
 addEventListener('mousedown', (e) => {
+  if (wheelOpen && locked && e.button === 0) { wheel.pick(); return; } // (unlocked, the cards take the click)
   if (!locked || wheelOpen || blackedOut() || phone.isOpen()) return; // no shooting, aiming or melee on the phone
   if (e.button === 0) { mouseDown = true; clicked = true; clickAt = performance.now(); }
   if (e.button === 2 && me.veh && me.veh.T.jet && !me.seat && !me.dead) { mil.jetMissile(me.veh); return; } // (military.js)
   if (e.button === 2) { aiming = true; me.lockOn = findLockTarget(); me.lockT = 0; me.lockOff = { y: 0, p: 0 }; combat.resetLock(); }
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2) { aiming = false; me.lockOn = null; } });
+addEventListener('wheel', (e) => { if (wheelOpen) { e.preventDefault(); wheel.scroll(e.deltaY || e.deltaX); } }, { passive: false }); // scroll / two-finger swipe steps round the wheel
 addEventListener('contextmenu', (e) => { if (playing) e.preventDefault(); });
 function openChat() {
   typing = true; keys.clear(); mouseDown = false;
@@ -697,15 +701,15 @@ function lockPos(t) {
   if (r.dead || (r.ch && r.ch.rag)) return null;
   return r.ch ? combat.chestOf(r.ch, r.x, r.y || 0, r.z, lockP) : { x: r.x, y: (r.y || 0) + 1.2, z: r.z };
 }
-function openWheel() {
+function openWheel(stash) {
   if (wheelOpen || me.dead) return;
-  wheelOpen = true; wheelSel = me.weapon; wheelX = wheelY = 0; mouseDown = false;
-  ui.wheelHighlight(wheelSel, WEAPONS[wheelSel]); ui.showWheel(true);
+  wheelOpen = true; mouseDown = false;
+  wheel.show(stash);
 }
 function closeWheel(apply) {
   if (!wheelOpen) return;
-  wheelOpen = false; ui.showWheel(false);
-  if (apply) selectWeapon(wheelSel);
+  if (apply && !wheel.release()) return; // let go on the Stash card: the wheel stays up on the stash
+  wheelOpen = false; wheel.hide();
 }
 
 // ---------- menu: one online world, joined straight from the main menu ----------
@@ -4014,13 +4018,17 @@ function shopKey(e) {
   return true;
 }
 function closeShop() { shopOpen = false; paused = false; document.getElementById('shop').hidden = true; lockMouse(); }
-// K: the drug stash (drugs.js): take something, see what you carry
+// K: the drug stash (drugs.js) on the weapon wheel; K again closes it
 function openStash() {
   if (shopOpen || paused || phone.isOpen()) return;
-  const items = () => drugs.DRUGS.map((D, i) => ({ label: `${D.name} · ${drugs.inv[i]} left`, sub: D.sub, tag: drugs.inv[i] ? 'Use' : 'None', ok: () => drugs.inv[i] > 0,
-    act: () => { const m = drugs.use(i, me); if (!m) return; drugDirty = true; closeShop(); ui.flashPrompt(m); if (!me.veh) anim.play('eat', 1.2); } }));
-  if (!drugs.held()) { ui.flashPrompt('Your stash is empty. Find a dealer (green pill on the map)'); return; }
-  openShop('Stash', items(), items);
+  if (wheelOpen && wheel.mode === 'stash') closeWheel(false);
+  else if (wheelOpen) wheel.setMode('stash');
+  else openWheel(true);
+}
+function takeDrug(i) {
+  const m = drugs.use(i, me); if (!m) return false;
+  drugDirty = true; ui.flashPrompt(m); if (!me.veh) anim.play('eat', 1.2);
+  return true;
 }
 document.getElementById('shopClose').addEventListener('click', closeShop);
 
@@ -4311,7 +4319,6 @@ phone.initPhone({
   player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh, inRoom: !!interior.room, inHall: !!interior.room?.hall, speed: me.veh ? Math.abs(me.veh.speed || 0) : 0 }),
   waypoint: () => waypoint,
   mechanic: () => callMechanic(),
-  stash: () => openStash(),
   taxi: (x, z) => taxiTo(x, z),
   deliver: (ti, label) => deliverCar(ti, label),
   ammoItems: () => gunShopItems(),

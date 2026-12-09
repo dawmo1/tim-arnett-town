@@ -13,7 +13,8 @@ Everyone plays in one shared online world: open the link and you're in. Your mon
 | WASD | Move / drive |
 | Mouse | Look and aim (click the game first) |
 | Click | Attack / shoot. Melee: keep clicking for a combo (fists: jab, cross, hook, uppercut; knife and bat have their own); at someone on the ground: stomp |
-| Hold Tab or Q | Weapon wheel: move the mouse, release to equip. It is the only way to switch weapons |
+| Hold Tab or Q | Weapon wheel: move the mouse, release to equip. It is the only way to switch weapons (scroll or the arrow keys step round it). Its Stash card opens your drug stash |
+| K | Your drug stash on the weapon wheel: click or Enter takes what's picked, Backspace goes back to weapons |
 | Right click | Aim (zooms in and locks onto nearby targets, a sharp pull of the mouse lets go; the sniper zooms further) |
 | R | Reload |
 | Shift | Sprint. Driving: nitro. Helicopter: descend (Space climbs) |
