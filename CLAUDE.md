@@ -124,6 +124,31 @@ python3 tools/serve.py 8765
 
 - **Unlimited ammo** is `UNLIMITED_AMMO` in `main.js` (the reserve isn't spent; saves still clamp it under the rules' 100000). **Health regen** is `REGEN` in `main.js` (delay, rate, cap).
 
+## Roadmap for this week (Dain, 2026-12-09): notes only, don't start until he says
+
+**Wednesday evening: patches**
+- Stop signs are doubled up: fix.
+- Skim every model: nothing doubled up, flickering (z-fighting) or weird. Find optimizations that don't cost quality.
+- For future updates: when a player first gets on after an update, a pop-up showcases the big new things. (A deliberate exception to "no pop-ups": it's an update showcase, not a tutorial.)
+
+**Thursday: cars and people update**
+- 30+ new cars.
+- Every car model heavily improved.
+- The mod shop looks much better, with more options.
+- An upgrade to add a mod shop to your own garage.
+- Better car visual effects and sounds.
+- Much better character models and animations for all players.
+
+**Friday: weapons and apartments update**
+- Condos in Geneseo.
+- Furniture and decor stores, so apartments and garages are fully customisable.
+- 15 new weapons, including a minigun and a flamethrower.
+- Everyone starts with only a pistol and buys the rest.
+- Ammo is limited again and must be bought (`UNLIMITED_AMMO` in main.js).
+- Better weapon animations, sounds and effects.
+- Better NPC reactions when hurt by weapons and vehicles.
+- A longer grenade fuse.
+
 ## Next up: PRIORITY (Dain, 2026-12-01)
 
 - **Missions start when you walk up to someone, not at random.** Today street events and side jobs (`src/events.js`, `src/events/*.js`) start on their own while you walk around. Change them so a mission is offered by a person you approach: a mission-giver standing somewhere in the world (marked on the map/minimap like GTA's mission letters), and walking up to them starts it. No tutorial pop-ups; keys stay in the Controls panel. Keep the 47 event types and the `kit.js` toolkit; story mode will reuse the same approach.
