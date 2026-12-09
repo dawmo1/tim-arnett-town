@@ -232,19 +232,21 @@ export function applyMods(v) {
   // window tint (cracked / shattered glass keeps its damage look)
   if (P.glass && !P.cracked) { const g = m.tint ? tintMat(m.tint) : GLASS; P.glassMat = g; for (const x of P.glass) x.material = g; }
   if (P.model) applyRims(v, P, m);
-  // suspension: the shell sits lower over the wheels (3 cm a level). Most arches leave only ~4 cm over the tyres
-  // (P.room: carmodel.js measures each model), so past that the wheels go low-profile (a little smaller, centred lower,
-  // still on the road: P.tuck), and the tyres never come up through the wings; animateWheels keeps bumps within the rest.
+  // suspension: the shell sits lower (3 cm a level) and the tyres go low-profile by the same amount: each tyre's outer
+  // radius shrinks by half the drop and its centre comes down with it, so it still sits on the road and its top comes
+  // down exactly as far as the body. The tyre never moves up into the wing, whatever the model's arches are like (the
+  // rims keep their size). (Dain 2026-12-09: the measured-arch version still let tyres poke through on many cars.)
   const root = P.model && v.mesh.userData.body.children[0];
   if (root) {
     if (root.userData.baseY === undefined) root.userData.baseY = root.position.y;
-    const want = 0.03 * (m.suspension || 0), room = P.room ?? Infinity, tuck = Math.min(0.06, Math.max(0, want - room));
-    P.drop = Math.min(want, room + tuck); P.tuck = tuck; root.position.y = root.userData.baseY - P.drop;
+    const drop = 0.03 * Math.max(0, Math.min(3, m.suspension || 0));
+    P.drop = drop; P.tuck = drop; root.position.y = root.userData.baseY - drop;
     for (const w of P.wheels) {
       const u = w.userData; if (!u.r) continue;
-      if (u.s0 === undefined) { u.s0 = w.scale.y; u.yb = u.y0 ?? w.position.y; }
-      const k = 1 - tuck / (2 * u.r);
-      w.scale.y = w.scale.z = u.s0 * k; u.y0 = u.yb - u.r * (1 - k); w.position.y = u.y0 - (v.sy || 0);
+      if (u.yb === undefined) u.yb = u.y0 ?? w.position.y;
+      const kt = Math.max(0.7, 1 - drop / (2 * u.r)); // (the tyre's outer radius: r -> r - drop / 2)
+      u.spin?.traverse((c) => { if (c.isMesh && c.material?.name === 'tire') { if (c.userData.sy0 === undefined) { c.userData.sy0 = c.scale.y; c.userData.sz0 = c.scale.z; } c.scale.y = c.userData.sy0 * kt; c.scale.z = c.userData.sz0 * kt; } });
+      u.y0 = u.yb - drop / 2; w.position.y = u.y0 - (v.sy || 0);
     }
   }
   if (root) applySpoiler(v, root, m.spoiler | 0, p1);

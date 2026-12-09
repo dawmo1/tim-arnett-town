@@ -2,6 +2,10 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-09', title: 'Tyre patch', items: [
+    'Lowered cars no longer have their tyres showing through the top of the wheel arches: lowering now gives the tyres a lower profile too.',
+    'The sports car and the supercar tyres no longer poke through the front wings.',
+  ] },
   { date: '2026-12-09', title: 'Casino, hangars, decals and more', items: [
     'Casino: tables show your cash, what is on the table and your session total, with bet arrows and table limits. Blackjack lets you split and double after a split, roulette has column bets, and the Isle Casino slot machines work.',
     'New Lucky Wheel by the doors of both casinos: one free spin a day for up to $25,000.',

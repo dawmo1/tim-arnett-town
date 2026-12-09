@@ -806,6 +806,8 @@ export function buildCarMesh(ti, color, opts = {}) {
   return g;
 }
 const SHADOWLESS = new Set(['lamp_head', 'lamp_tail', 'lamp_rev', 'lamp_drl', 'lamp_amber', 'decal', 'plate', 'chrome', 'rim', 'caliper', 'under']);
+// metres the tyre top is tucked in at stock height, per model (their arches sit low over the tyres)
+const STOCK_TUCK = { sports: 0.08, supercar: 0.13 };
 function makeWheel(src, p, part, key) {
   const w = new THREE.Group(); // steering pivot
   const spin = src.clone(true); spin.position.set(0, 0, 0);
@@ -826,6 +828,10 @@ function makeWheel(src, p, part, key) {
   spin.traverse((m) => { if (!m.isMesh) return; const n = m.material?.name; m.castShadow = !SHADOWLESS.has(n); const sm = stockMaterial(n); if (sm) m.material = sm; }); // the tyre's shadow covers the rim
   if (cal) { const sm = stockMaterial('caliper'); if (sm) cal.material = sm; }
   if (FARM_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = IMPLEMENT; }); // Doe yellow wheels
+  // models whose wings sit lower than the stock tyre: a slightly lower-profile tyre (outer radius r - t / 2, centre down t / 2)
+  // so its top sits t lower, under the wing, and it still touches the road
+  const t = STOCK_TUCK[key];
+  if (t) { const k = 1 - t / (2 * r); spin.traverse((m) => { if (m.isMesh && m.material?.name === 'tire') { m.scale.y *= k; m.scale.z *= k; } }); w.position.y -= t / 2; }
   return w;
 }
 
@@ -848,7 +854,7 @@ export function animateWheels(v, dt) {
   const steer = v.steerIn !== undefined && v.steerIn !== null ? -v.steerIn * 0.5 : Math.max(-0.5, Math.min(0.5, yawRate * v.T.len * 0.5 / Math.max(2, Math.abs(sp)) * Math.sign(sp || 1)));
   v.steerVis = (v.steerVis || 0) + (steer - (v.steerVis || 0)) * Math.min(1, dt * 8);
   // a bump pushes the wheels up into the arches only as far as the room left over a lowered body (a bump stop)
-  if (P.room < Infinity) { const stop = -Math.max(0, P.room + (P.tuck || 0) - (P.drop || 0)); if ((v.sy || 0) < stop) v.sy = stop; }
+  if (P.room < Infinity) { const stop = -Math.max(0, Math.min(0.03, P.room)); if ((v.sy || 0) < stop) v.sy = stop; } // (lowering takes the tyres down with the body: carmods.js)
   for (const w of P.wheels) {
     if (w.userData.y0 === undefined) w.userData.y0 = w.position.y;
     w.position.y = w.userData.y0 - (v.sy || 0); // wheels stay on the road while the body bounces
