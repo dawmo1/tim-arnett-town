@@ -1,6 +1,7 @@
 // What every vehicle costs and where it's sold: the four dealership websites (src/web/sites/*), the garage's
 // sell / insurance values and Arnett Auto's offers for street cars. Prices are list prices in dollars.
-// Not for sale anywhere: police (cars, SUVs, interceptor, sheriff), ambulance, fire truck, the Arsenal's jet and tank.
+// Not for sale anywhere: police (cars, SUVs, interceptor, sheriff), ambulance, fire truck. The jet and the tank are sold
+// (very dear) by Big Muddy Defense Surplus (web/sites/surplus.js); the ones parked at the Arsenal are still only stolen.
 import { TYPES, V } from './vehicles.js';
 
 // the dealers (one website each)
@@ -15,6 +16,8 @@ export const DEALERS = {
     tag: 'Aircraft and boats', sub: 'Aircraft wait for you at Quad City International. Boats are tied up at the nearest marina.' },
   farm: { name: 'Green Acres Implement & Powersports', url: 'www.greenacresimplement.com', color: '#3f7d2a', icon: '🚜',
     tag: 'Farm machinery and powersports', sub: 'Tractors, combines, ATVs, dirt bikes and golf carts. Delivered to the nearest road.' },
+  surplus: { name: 'Big Muddy Defense Surplus', url: 'www.bigmuddysurplus.com', color: '#5b6239', icon: '🪖',
+    tag: 'Decommissioned military hardware', sub: 'Decommissioned hardware, sold as-is. The jet goes to your hangar; the tank waits at our depot by the Rock Island Arsenal Museum.' },
 };
 // [type, dealer, price, blurb]
 const LIST = [
@@ -65,6 +68,9 @@ const LIST = [
   [V.COMBINE, 'farm', 210000, 'Combine harvester.'],
   [V.JETSKI, 'sky', 9000, 'Personal watercraft.'],
   [V.PONTOON, 'sky', 32000, 'Pontoon boat.'],
+  // Big Muddy Defense Surplus: the end-game buys (a few businesses running flat out make about $50,000 an hour)
+  [V.TANK, 'surplus', 2400000, 'Main battle tank with a turret-mounted main gun and composite armor. Small-arms fire bounces off. About 0.6 mpg.'],
+  [V.JET, 'surplus', 4200000, 'Single-seat fighter jet with a nose cannon and four homing missiles. Needs a hangar.'],
 ];
 export const LISTINGS = LIST.filter(([ti]) => TYPES[ti]).map(([ti, dealer, price, blurb]) => ({ ti, dealer, price, blurb, name: TYPES[ti].name }));
 const byType = new Map(LISTINGS.map((l) => [l.ti, l]));
@@ -72,7 +78,7 @@ export const listing = (ti) => byType.get(ti) || null;
 // a vehicle's list price (0 = never sold: police, emergency, military)
 export const priceOf = (ti) => byType.get(ti)?.price || 0;
 // where a bought vehicle turns up: road cars on the nearest street, aircraft at the airport, boats at a marina
-export const deliveryOf = (ti) => { const T = TYPES[ti]; return !T ? 'road' : T.plane || T.heli ? 'air' : T.boat ? 'boat' : 'road'; };
+export const deliveryOf = (ti) => { const T = TYPES[ti]; return !T ? 'road' : T.plane || T.heli ? 'air' : T.boat ? 'boat' : T.tank ? 'depot' : 'road'; };
 
 // selling your own car: half the list price plus half of what you spent on mods (GTA's rule)
 export const sellValue = (c) => Math.round((priceOf(c.ti) * 0.5 + (c.ms || 0) * 0.5) / 10) * 10;
@@ -87,7 +93,7 @@ export const STREET_COOLDOWN = 30 * 60 * 1000; // one street-car sale every 30 m
 // 0..1 bars for the listing cards. Road vehicles against each other; aircraft and boats on their own scale.
 export function stats(ti) {
   const T = TYPES[ti], air = T.plane || T.heli || T.boat;
-  const pool = LISTINGS.map((l) => TYPES[l.ti]).filter((t) => !!(t.plane || t.heli || t.boat) === !!air);
+  const pool = LISTINGS.map((l) => TYPES[l.ti]).filter((t) => !!(t.plane || t.heli || t.boat) === !!air && (!t.mil || T.mil)); // (the jet and tank don't squash everyone else's bars)
   const hi = (f) => Math.max(...pool.map(f)), lo = (f) => Math.min(...pool.map(f));
   const bar = (f) => { const a = lo(f), b = hi(f); return 0.12 + 0.88 * (b > a ? (f(T) - a) / (b - a) : 1); };
   return [

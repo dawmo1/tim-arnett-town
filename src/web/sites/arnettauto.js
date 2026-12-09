@@ -25,11 +25,11 @@ registerSite({
         const btns = h('div', 'cw-rbtns');
         const btn = (t, cls, f) => { const b = h('button', cls, t); b.addEventListener('click', f); btns.append(b); return b; };
         if (c.dead) btn(`Claim on Mostly Mutual`, 'cw-btn', () => api.go('mutual'));
-        else if (!c.out) btn(c.kind === 'air' ? 'Send to the airport' : c.kind === 'boat' ? 'Send to the marina' : 'Deliver', 'cw-btn main', () => {
-          const p = api.ctx?.player?.();
-          if (c.kind === 'road' && p?.inHall) { api.note('Go outside first: road vehicles are delivered to the street.'); return; }
-          api.text('Arnett Auto', c.kind === 'road' ? `Your ${c.name} is on the way, follow the GPS.` : `Your ${c.name} is ready. Follow the GPS.`);
-          if (c.kind === 'road') { api.close(); setTimeout(() => garage.deliver(c.i), 300); } else { garage.deliver(c.i); draw(); }
+        else if (!c.out) btn(c.hangar ? 'Roll out of the hangar' : c.kind === 'air' ? 'Send to the airport' : c.kind === 'boat' ? 'Send to the marina' : c.kind === 'depot' ? 'Send to the depot' : 'Deliver', 'cw-btn main', () => {
+          const p = api.ctx?.player?.(), street = c.kind === 'road' && !c.hangar;
+          if (street && p?.inHall) { api.note('Go outside first: road vehicles are delivered to the street.'); return; }
+          if (street) { api.text('Arnett Auto', `Your ${c.name} is on the way, follow the GPS.`); api.close(); setTimeout(() => garage.deliver(c.i), 300); }
+          else { garage.deliver(c.i); api.text('Arnett Auto', garage.waitNote(c.i)); draw(); }
         });
         if (c.driving) btns.append(h('span', 'cw-note', 'Get out before you sell it'));
         else if (confirm === c.i) btn(`Confirm: sell for ${money(c.value)}`, 'cw-btn sell', () => {

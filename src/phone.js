@@ -238,7 +238,7 @@ async function arnettAuto(i) {
     const cars = g.cars(), c = cars[i ?? cars.findIndex((x) => x.selected)];
     if (!c) return 'No personal vehicle yet. Buy one online or get a tracker fitted at Arnett Auto';
     if (c.dead) return `Your ${c.name} was destroyed. File a claim at mostlymutual.com first`;
-    if (c.kind !== 'road') { thenClose(() => g.deliver(c.i)); return c.kind === 'air' ? `Your ${c.name} is waiting at Quad City International. Follow the GPS.` : `Your ${c.name} is tied up at the marina. Follow the GPS.`; }
+    if (c.kind !== 'road' || c.hangar) { g.deliver(c.i); return g.waitNote(c.i); } // (aircraft, boats, the tank: they wait somewhere; garage.js says where)
     if (g.blips().length && c.selected) return `Your ${c.name} is already out. It's on your map.`;
     if (ctx.player().inHall) return 'We deliver to the street. Go outside and call back.'; // (deep in a mall or terminal; from a shop or the casino it comes to the street by the door)
     thenClose(() => g.deliver(c.i)); return `Arnett Auto. Your ${c.name} is on the way. Follow the GPS.`;

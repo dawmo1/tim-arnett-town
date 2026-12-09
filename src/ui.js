@@ -369,6 +369,7 @@ const ICON = {
   door: (g) => { g.fillRect(-6, -2, 12, 1.6); g.beginPath(); g.moveTo(-6.5, -2); g.lineTo(0, -6.5); g.lineTo(6.5, -2); g.fill(); for (const y of [0.4, 2.6, 4.8]) g.fillRect(-4.5, y, 9, 1.4); },
   tank: (g) => { g.fillRect(-6.5, 0, 13, 4); g.fillRect(-3.5, -3, 6.5, 3.4); g.fillRect(2.5, -2.2, 5, 1.3); },
   jet: (g) => { g.beginPath(); g.moveTo(0, -7); g.lineTo(1.4, -2); g.lineTo(7, 2.5); g.lineTo(7, 4); g.lineTo(1.4, 2.2); g.lineTo(1.2, 5); g.lineTo(3.2, 6.6); g.lineTo(-3.2, 6.6); g.lineTo(-1.2, 5); g.lineTo(-1.4, 2.2); g.lineTo(-7, 4); g.lineTo(-7, 2.5); g.lineTo(-1.4, -2); g.closePath(); g.fill(); },
+  plane: (g) => { g.beginPath(); for (const [x, y] of [[0, -6.5], [1.2, -4.5], [1.2, -1.5], [6.5, 1.5], [6.5, 2.8], [1.2, 1.2], [1.0, 4], [3, 5.5], [3, 6.5], [0, 5.6], [-3, 6.5], [-3, 5.5], [-1.0, 4], [-1.2, 1.2], [-6.5, 2.8], [-6.5, 1.5], [-1.2, -1.5], [-1.2, -4.5]]) g.lineTo(x, y); g.closePath(); g.fill(); },
   car: (g) => { g.beginPath(); g.moveTo(-6.5, 2.5); g.lineTo(-6.5, -0.5); g.lineTo(-4, -1.2); g.lineTo(-2.5, -4.5); g.lineTo(2.5, -4.5); g.lineTo(4, -1.2); g.lineTo(6.5, -0.5); g.lineTo(6.5, 2.5); g.fill(); g.beginPath(); g.arc(-3.8, 3, 1.9, 0, 7); g.fill(); g.beginPath(); g.arc(3.8, 3, 1.9, 0, 7); g.fill(); },
 };
 // legend order; tier = how far out the pause map still shows it (0 = always, 1 = mid zoom, 2 = close in).
@@ -382,6 +383,7 @@ export const BLIP_TYPES = {
   garage: { name: 'Mod shop', color: '#3f8fe0', icon: ICON.wrench, tier: 0 },
   safehouse: { name: 'Your property', color: '#2fa84f', icon: ICON.house, tier: 0 },
   propgarage: { name: 'Your garage', color: '#2fa84f', icon: ICON.door, tier: 0 },
+  prophangar: { name: 'Your hangar', color: '#2fa84f', icon: ICON.plane, tier: 0 },
   car: { name: 'Personal vehicle', color: '#2f80ed', icon: ICON.car, tier: 0 },
   ebike: { name: 'Arnett Bike dock (e-bikes)', color: '#1e6fd0', icon: ICON.bike, tier: 1 },
   casino: { name: 'Casino', color: '#d4a017', icon: ICON.diamond, tier: 0 },

@@ -362,7 +362,7 @@ const spawnPs = new Map();
 let menuFocus = { x: W.places.menu.x, z: W.places.menu.z };
 function spawnFor(id) {
   if (!spawnPs.has(id)) {
-    const home = id.startsWith('prop:') && property.byId.get(id.slice(5));
+    const home = /^(prop|gar):/.test(id) && property.byId.get(id.slice(id.indexOf(':') + 1)); // (gar: one of your garages or hangars)
     const p = home ? W.spawnNear(home.x, home.z, home.h + Math.PI, true).then((sp) => ({ ...sp, x: home.x, z: home.z, h: home.h + Math.PI }))
       : id === 'last' && savedPos ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnIn(id === 'last' || id === 'random' ? 'Random' : id);
     spawnPs.set(id, p.then((sp) => { W.prefetch(sp.x, sp.z, 260); return sp; }));
@@ -1022,7 +1022,9 @@ const startMap = createStartMap({
   draw: ui.drawPickMap,
   towns: W.startTowns().map((n) => { const t = W.places.towns.find((x) => x.name === n); return { name: n, x: t.x, z: t.z, sub: IOWA_TOWNS.has(n) ? 'Iowa' : 'Illinois' }; }),
   last: () => (savedPos ? { x: savedPos.x, z: savedPos.z, sub: W.areaAt(savedPos.x, savedPos.z)[0] || 'Where you left off' } : null),
-  homes: () => property.homes().map((p) => ({ id: 'prop:' + p.id, name: property.title(p), sub: `${p.unit ? p.unit + ' · ' : ''}${p.town}`, x: p.x, z: p.z })), // your places: wake up inside
+  homes: () => [...property.homes().map((p) => ({ id: 'prop:' + p.id, name: property.title(p), sub: `${p.unit ? p.unit + ' · ' : ''}${p.town}`, x: p.x, z: p.z })), // your places: wake up inside
+    ...property.garages().map((p) => ({ id: 'gar:' + p.id, name: property.hasHome(p) ? `${property.title(p)} garage` : property.title(p), tag: property.isHangar(p) ? 'hangar' : 'garage', // your garages and hangars: start by your vehicles
+      sub: `${property.isHangar(p) ? 'Hangar' : 'Garage'} · ${garage.carsAt(p.id).length} of ${p.slots} ${property.isHangar(p) ? 'aircraft' : 'cars'} · ${p.town}`, x: p.x, z: p.z }))],
   sound: (n) => fx.soundUi(n),
   hover: (id) => { spawnFor(id); }, // resting on a choice starts downloading its streets
   pick: (id) => startGame(id),
@@ -1066,9 +1068,9 @@ async function startGame(id) {
   respawn(true, sp);
   if (profile && profile.hp > 0) me.hp = clamp(profile.hp, 25, 100); // respawn() just set a full bar
   // a home picked on the Play map, or Last location when you saved inside one: you wake up in there
-  const home = id.startsWith('prop:') ? property.byId.get(id.slice(5)) : id === 'last' ? property.lastInside() : null;
+  const home = /^(prop|gar):/.test(id) ? property.byId.get(id.slice(id.indexOf(':') + 1)) : id === 'last' ? property.lastInside() : null;
   const inside = !!home && property.isOwned(home.id) && Math.hypot(home.x - sp.x, home.z - sp.z) < 40;
-  if (inside) enterHome(home, 'home', -1, true);
+  if (inside) enterHome(home, id.startsWith('gar:') ? 'garage' : 'home', id.startsWith('gar:') ? garage.carsAt(home.id)[0]?.i ?? -1 : -1, true); // (a garage: by your first car)
   startPlaying();
   profileReady = true;
   await pics;
@@ -2247,7 +2249,7 @@ function finishEnter(v) {
   me.ch.g.visible = true; // you can see yourself at the wheel
   writeVeh(v, true);
   if (wasParked && !v.stolenOnce) { v.stolenOnce = true; report('steal', v.x, v.z); }
-  if (v.T.mil && !v.milTaken) { v.milTaken = true; report('military', v.x, v.z); } // a jet or a tank off the Arsenal: everyone comes
+  if (v.T.mil && !v.milTaken && v.personal === undefined) { v.milTaken = true; report('military', v.x, v.z); } // a jet or a tank off the Arsenal (or anyone else's): everyone comes; your own bought one is fine
   if (v.T.police) goalDone('copcar');
 }
 // Getting out: slow = step out through the door, fast = bail and tumble.
@@ -3554,7 +3556,7 @@ function useStore() {
   if (me.dead || me.enter) return false;
   if (me.sitAt) { standUp_(); return true; }
   if (interior.room?.own) { useHome(); return true; } // your own place (property.js)
-  if (me.veh && !me.seat) { const pp = property.padNear(me.veh.x, me.veh.z); if (pp && pp.id !== padSkip) { storeCar(pp); return true; } } // pulled up at your garage
+  if (me.veh && !me.seat) { const pp = property.padNear(me.veh.x, me.veh.z); if (pp && pp.id !== padSkip && (!property.isHangar(pp) || me.veh.T.plane || me.veh.T.heli || me.veh.T.mil)) { storeCar(pp); return true; } } // pulled up at your garage
   if (!me.veh && !interior.room) { const pd = property.doorNear(me.x, me.z); if (pd) { atPropertyDoor(pd); return true; } }
   if (interior.room) {
     if (interior.nearExit(me.x, me.z)) { leaveRoom(); return true; }
@@ -3594,7 +3596,7 @@ function useStore() {
 function standUp_() { me.sitAt = null; anim.stop(); }
 // on foot at a mod shop (or Arnett Auto's ring): pick up a car from your garage (brought round to the street)
 function garagePickup(name) {
-  const mine = () => garage.cars().filter((c) => !c.dead).map((c) => ({ label: c.name, sub: c.kind === 'air' ? 'Waiting at Quad City International' : c.kind === 'boat' ? 'Tied up at the marina' : c.selected ? 'Last used · brought to the street' : 'Brought to the street', price: 0, buy: () => { closeShop(); garage.deliver(c.i); } }));
+  const mine = () => garage.cars().filter((c) => !c.dead).map((c) => ({ label: c.name, sub: c.kind !== 'road' || c.hangar ? c.place : c.selected ? 'Last used · brought to the street' : 'Brought to the street', price: 0, buy: () => { closeShop(); garage.deliver(c.i); } }));
   if (!garage.cars().length) { ui.flashPrompt(`${name}: your garage is empty`); return; }
   openShop(`${name}: your garage`, mine());
 }
@@ -3619,12 +3621,12 @@ function choose(title, sub, opts) {
   if (opts.length === 1) { opts[0].go(); return; }
   openShop(title, opts.map((o) => ({ label: o.label, sub: o.sub || '', tag: '', act: () => { closeShop(); o.go(); } })), null, { sub, close: 'Cancel' });
 }
-const placeTitle = (p) => (p.tier === 'garage' ? 'Garage' : property.homeWord(p) === 'house' ? 'House' : 'Apartment');
+const placeTitle = (p) => (p.tier === 'garage' ? 'Garage' : property.isHangar(p) ? 'Hangar' : property.homeWord(p) === 'house' ? 'House' : 'Apartment');
 function atPropertyDoor(p) {
   const bells = inAt(p).map((r) => ({ label: `Ring ${r.name}`, sub: `${r.name} is home: ask them to let you in`, go: () => ringBell(p, r) }));
   if (!property.isOwned(p.id)) { // a For Sale sign: the listing, buy it on the spot with cash (and the bell of anyone who's home)
     openShop(`Dynasty Ate · ${property.fullName(p)}`, [...bells.map((b) => ({ label: b.label, sub: b.sub, tag: '', act: () => { closeShop(); b.go(); } })),
-      { label: `Buy ${property.title(p)}`, sub: `${property.TIERS[p.tier].label} · ${p.addr}, ${p.town} · garage for ${p.slots} cars`, price: p.price, buy: () => { property.buy(p, () => true); closeShop(); } }]);
+      { label: `Buy ${property.title(p)}`, sub: `${property.TIERS[p.tier].label} · ${p.addr}, ${p.town} · ${property.isHangar(p) ? `room for ${p.slots} aircraft` : `garage for ${p.slots} cars`}`, price: p.price, buy: () => { property.buy(p, () => true); closeShop(); } }]);
     return;
   }
   if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
@@ -3748,7 +3750,7 @@ function propertyHint() {
   }
   if (R) return biz.doorHint(me, R);
   if (!me.seat) { const oh = offerHint(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh); if (oh) return oh; } // a street event waiting to be started
-  if (me.veh) { const pp = !me.seat && property.padNear(me.veh.x, me.veh.z); return pp && pp.id !== padSkip && property.storable(me.veh) ? 'Press <kbd>E</kbd> to park in your garage' : ''; }
+  if (me.veh) { const pp = !me.seat && property.padNear(me.veh.x, me.veh.z); return pp && pp.id !== padSkip && property.storableAt(pp, me.veh) && landed(me.veh) ? `Press <kbd>E</kbd> to park in your ${property.isHangar(pp) ? 'hangar' : 'garage'}` : ''; }
   if (!me.swim && modshop.hint(me.x, me.z)) return modshop.hint(me.x, me.z); // at a mod shop's door
   const pd = !me.swim && property.doorNear(me.x, me.z);
   if (!pd && !me.swim) return biz.doorHint(me, null);
@@ -3769,13 +3771,15 @@ function sleepHome() {
   }, 1600);
 }
 // drive in: the car goes into this place's garage (yours from now on, with its mods) and you're inside next to it
+const landed = (v) => !(v.T.plane || v.T.heli) || v.y - W.groundHeight(v.x, v.z) < 2.5; // (an aircraft over a hangar's apron spot: on the ground)
 function storeCar(p) {
-  const v = me.veh;
-  if (!property.storable(v)) { ui.flashPrompt(v.T.police || v.T.siren ? "The garage won't take that" : "That won't fit in a garage"); return; }
+  const v = me.veh, hg = property.isHangar(p), word = hg ? 'hangar' : 'garage';
+  if (!property.storableAt(p, v)) { ui.flashPrompt(v.T.police || v.T.siren ? `The ${word} won't take that` : hg ? (v.T.mil ? 'Only military hardware you own goes in your hangar' : 'The hangar is for aircraft') : "That won't fit in a garage"); return; }
+  if (!landed(v)) { ui.flashPrompt('Land first'); return; }
   if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
   if (Math.hypot(v.vx || 0, v.vz || 0) > 4) { ui.flashPrompt('Slow down'); return; }
   const kept = garage.cars().filter((c) => c.where === p.id && !c.dead); // (a car of yours that's out still has its bay here)
-  if (!kept.some((c) => c.i === v.personal) && kept.length >= p.slots) { ui.flashPrompt(`This garage is full (${p.slots} cars)`); return; }
+  if (!kept.some((c) => c.i === v.personal) && kept.length >= p.slots) { ui.flashPrompt(`This ${word} is full (${p.slots} ${hg ? 'aircraft' : 'cars'})`); return; }
   const go = (part) => {
     if (me.veh === v && propcut.driveIn(p, part, v)) return; // the door goes up and in it drives (propcut.js parked() below)
     keys.clear(); fadeEl.style.opacity = '1';
@@ -3785,10 +3789,10 @@ function storeCar(p) {
       if (slot < 0) { fadeEl.style.opacity = '0'; ui.flashPrompt('You own as many cars as you can keep'); return; }
       enterHome(p, part, part === 'garage' ? slot : -1, true); // (garage.storeCar took the car off the street)
       fadeEl.style.opacity = '0';
-      ui.flashPrompt(`${v.T.name} stored in your garage`);
+      ui.flashPrompt(`${v.T.name} stored in your ${word}`);
     }, 350);
   };
-  choose('Garage', property.fullName(p), [{ label: 'Enter garage', go: () => go('garage') }, property.hasHome(p) && { label: `Enter ${property.homeWord(p)}`, sub: 'The car stays in the garage', go: () => go('home') }]);
+  choose(hg ? 'Hangar' : 'Garage', property.fullName(p), [{ label: 'Enter garage', go: () => go('garage') }, property.hasHome(p) && { label: `Enter ${property.homeWord(p)}`, sub: 'The car stays in the garage', go: () => go('home') }]);
 }
 // walk up to a car in your garage: E drives it out onto the street by the garage spot
 function driveOut(p, slot) {
@@ -3905,7 +3909,7 @@ function callMechanic() {
   if (!list.length) { ui.flashPrompt("Mechanic: you don't own a car yet. Buy one online at Tim's Discount Wheels"); return; }
   openShop('Phone: mechanic, your cars', list.map((c) => ({
     label: c.name,
-    sub: (c.place = c.place.replace(' · call for delivery', ''), c.dead) ? 'Destroyed · claim it on Mostly Mutual first' : c.driving ? "You're driving it" : c.kind === 'air' ? `${c.place} · they'll set the GPS` : c.kind === 'boat' ? `${c.place} · they'll set the GPS` : `${c.place} · dropped at the nearest street`,
+    sub: (c.place = c.place.replace(' · call for delivery', ''), c.dead) ? 'Destroyed · claim it on Mostly Mutual first' : c.driving ? "You're driving it" : c.kind !== 'road' || c.hangar ? `${c.place} · they'll set the GPS` : `${c.place} · dropped at the nearest street`,
     price: 0,
     buy: () => {
       if (c.dead) { ui.flashPrompt(`Your ${c.name} was destroyed: claim it on Mostly Mutual`); return; }

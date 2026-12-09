@@ -175,7 +175,7 @@ function fixtures(p) {
   f = { p, front: null, gar: null };
   const fs = frontSpot(p);
   if (fs) { fs.cam = camSide(fs, 4.4, 2.6, 1.7); f.front = { spot: fs, mesh: buildFront(p, fs), open: 0, want: 0, shown: -1 }; door(f.front); }
-  if (property.hasGarage(p) && p.car && W.tiles.has(`${Math.floor(p.car[0] / 200)}_${Math.floor(p.car[1] / 200)}`)) {
+  if (property.hasGarage(p) && !property.isHangar(p) && p.car && W.tiles.has(`${Math.floor(p.car[0] / 200)}_${Math.floor(p.car[1] / 200)}`)) {
     const gs = garageSpot(p);
     f.gar = { spot: gs, mesh: buildGarage(p, gs), open: 0, want: 0, shown: -1 }; door(f.gar);
   }
