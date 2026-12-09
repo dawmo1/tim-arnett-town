@@ -2575,7 +2575,7 @@ function meleeLand(n, mv, low) {
   lastAttack = performance.now();
   const fx_ = Math.sin(me.h), fz_ = Math.cos(me.h);
   const inFront = (x, z) => { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); return d < mv.range && (dx * fx_ + dz * fz_) / (d || 1) > 0.3; };
-  const hy = low ? 0.3 : mv.react === 'head' ? 1.6 : mv.react === 'gut' ? 1.05 : 1.35;
+  const hy = low ? 0.3 : mv.react === 'head' ? 1.58 : mv.react === 'gut' ? 1.05 : 1.35;
   const landed = () => { fx.soundHit(w.kind, mv.down); combat.hitPause(mv.pause); combat.addTrauma(mv.down ? 0.38 : 0.1 + mv.dmg * 0.005); };
   for (const wk of walkers) if (!wk.dead && inFront(wk.x, wk.z)) {
     const k = hurtWalker(wk, mv.dmg, fx_, fz_, { x: wk.x, y: (wk.y || 0) + hy, z: wk.z }, mv.force);

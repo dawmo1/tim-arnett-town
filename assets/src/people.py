@@ -22,12 +22,13 @@ OUT = ROOT + 'assets/models/'
 from mathutils import Vector
 
 # ---------------- skeleton (rest pose: A-pose) ----------------
+HD = 0.025  # the head and neck sit this much lower than the first model (a shorter, chunkier PS2-era neck)
 BONES = [
     ('hips', (0, 0, 0.91), (0, 0, 1.04), None),
     ('spine', (0, 0, 1.04), (0, 0, 1.22), 'hips'),
     ('chest', (0, 0, 1.22), (0, 0, 1.43), 'spine'),
-    ('neck', (0, 0.01, 1.47), (0, 0.012, 1.56), 'chest'),
-    ('head', (0, 0.012, 1.56), (0, 0.012, 1.78), 'neck'),
+    ('neck', (0, 0.01, 1.47), (0, 0.012, 1.56 - HD), 'chest'),
+    ('head', (0, 0.012, 1.56 - HD), (0, 0.012, 1.78 - HD), 'neck'),
 ]
 J = {}  # joint positions
 for s, sx in (('L', 1), ('R', -1)):
@@ -182,7 +183,7 @@ def ruv(region, u, v):
 
 
 # ---------------- head ----------------
-HC = Vector((0, 0.012, 1.652))
+HC = Vector((0, 0.012, 1.652 - HD))
 HR = (0.0865, 0.104, 0.122)  # a head a little big for the body (PS2-era proportions)
 SEGH, RINGH = 20, 13
 
@@ -369,17 +370,17 @@ def build(kind):
     # ---- neck ----
     nk = T['neck'] * 1.1  # a thick PS2-era neck
     nrings = []
-    for i, z in enumerate((1.445, 1.49, 1.525, 1.555, 1.59)):
+    for i, z in enumerate((1.445, 1.49, 1.525 - HD * 0.6, 1.555 - HD, 1.59 - HD)):
         r = (0.074 - 0.009 * i / 4) * nk
         nrings.append((Vector((0, 0.008 + 0.006 * i / 4, z)), Vector((0, 0.1, 1)), r * 1.08, r * (0.98 if i < 2 else 0.95),
-                       blend('chest', 'neck', (z - 1.45) / 0.04) if z < 1.5 else blend('neck', 'head', (z - 1.55) / 0.06), i / 4, i / 4))
+                       blend('chest', 'neck', (z - 1.45) / 0.04) if z < 1.495 else blend('neck', 'head', (z - 1.55 + HD) / 0.06), i / 4, i / 4))
 
     def neck_r(t, th):  # adam's-apple / sternocleidomastoid hint at the front
         return 1 + (0.06 if not T.get('fem') else 0.02) * g1(th - math.pi, 0.35) * g1(t - 0.55, 0.25)
     tube(nrings[::2], 8, lambda u, v: ruv(1, 0.1 + u * 0.3, 0.2 + v * 0.3), closed_end=False, rfn=neck_r)
 
     # ---- arms + hands ----
-    ARM_P = [(-0.14, 0.064, 0.07), (0.0, 0.076, 0.078), (0.2, 0.073, 0.072), (0.44, 0.06, 0.061), (0.56, 0.061, 0.059),
+    ARM_P = [(-0.14, 0.064, 0.07), (0.0, 0.076, 0.078), (0.2, 0.073, 0.072), (0.26, 0.071, 0.07), (0.31, 0.069, 0.068), (0.44, 0.06, 0.061), (0.56, 0.061, 0.059),
              (0.8, 0.05, 0.046), (1.0, 0.041, 0.033)]
     for s, sx in (('L', 1), ('R', -1)):
         a, b, c, dtip = J['sh' + s], J['el' + s], J['wr' + s], J['ft' + s]
@@ -550,13 +551,13 @@ def build(kind):
             for k in range(NE):
                 k2 = (k + 1) % NE
                 q = [r0[k], r0[k2], r1[k2], r1[k]] if sx > 0 else [r0[k2], r0[k], r1[k], r1[k2]]
-                B.face(q, [ruv(1, 0.1 + 0.3 * (k / NE), 0.6 + 0.3 * ri / 2)] * 4)
+                B.face(q, [ruv(1, 0.1 + 0.3 * (k / NE), (0.62, 0.72)[ri])] * 4)
         last = er[-1]
         cc = sum((Vector(B.v[i]) for i in last), Vector()) / NE
         ci = B.vert(cc - Vector((sx * 0.002, 0, 0)), {'head': 1.0})
         for k in range(NE):
             k2 = (k + 1) % NE
-            B.face([last[k], last[k2], ci] if sx > 0 else [last[k2], last[k], ci], [ruv(1, 0.25, 0.75)] * 3)
+            B.face([last[k], last[k2], ci] if sx > 0 else [last[k2], last[k], ci], [ruv(1, 0.1 + 0.3 * (k / NE), 0.84)] * 3)
 
     me = bpy.data.meshes.new('person_' + kind)
     me.from_pydata(B.v, [], B.f)
@@ -935,7 +936,7 @@ def build_head_things():
     bpy.ops.object.mode_set(mode='OBJECT')
     out.append(o)
     # long styles: scalp + curtain
-    for nm, z1, fl, front, wave in (('long', 1.40, 0.03, 0.3, 0.0), ('bob', 1.575, 0.022, 0.3, 0.0), ('shoulder', 1.48, 0.025, 0.32, 0.0)):
+    for nm, z1, fl, front, wave in (('long', 1.40, 0.03, 0.3, 0.0), ('bob', 1.575 - HD, 0.022, 0.3, 0.0), ('shoulder', 1.48, 0.025, 0.32, 0.0)):
         s = hair_style(nm, 0.014, front=0.6, burns=-0.3, top=0.012, part=0.25 if nm != 'bob' else None, fringe=0.2 if nm == 'bob' else 0.0, above=0.2)
         c = curtain('c', HC.z + 0.03, z1, fl, a0=0.62 if nm != 'bob' else 0.66, wave=wave)
         out.append(join([s, c], 'hair_' + nm))
@@ -1195,7 +1196,7 @@ def build_overlays():
     out.append(sk)
     # hood: a bunched-up hood behind the neck (top colour)
     rows = []
-    for i, z in enumerate((1.56, 1.52, 1.48, 1.44, 1.41)):
+    for i, z in enumerate((1.56 - HD * 0.6, 1.52 - HD * 0.3, 1.48, 1.44, 1.41)):
         t = i / 4
         row = []
         for k in range(17):
@@ -1227,6 +1228,25 @@ def build_overlays():
     skinned(cl, lambda co: blend('chest', 'neck', (co.z - 1.47) / 0.06))
     cl.name = cl.data.name = 'top_collar'
     out.append(cl)
+    # shirt collar: a band round the neck folded over into two pointed flaps at the front (top colour, collar paint)
+    rows = []
+    NCk = 19
+    for i, (rr, zb, zf) in enumerate(((0.077, 1.497, 1.462), (0.089, 1.47, 1.43), (0.095, 1.458, 1.41))):
+        row = []
+        for k in range(NCk):
+            a = -0.9 * math.pi + 1.8 * math.pi * k / (NCk - 1)  # 0 = back; open at the front
+            f = abs(a) / (0.9 * math.pi)  # 0 at the back, 1 at the front edge
+            z = zb + (zf - zb) * f ** 1.6
+            r = rr * (1 + (0.06 * f ** 3 if i >= 1 else 0))  # the flap points spread out at the front
+            row.append(Vector((math.sin(a) * r * 1.12, 0.01 + math.cos(a) * r, z)))
+        rows.append(row)
+    sc = loft('shirtcollar', rows, 2, lambda u, v: ruv(2, 0.252, 0.968), closed=False)
+    sol = sc.modifiers.new('sol', 'SOLIDIFY')
+    sol.thickness = 0.004
+    apply_mods(sc)
+    skinned(sc, lambda co: blend('chest', 'neck', (co.z - 1.45) / 0.06))
+    sc.name = sc.data.name = 'top_shirtcollar'
+    out.append(sc)
     # tactical vest (SWAT / armour): a thick shell over the chest with pouches (fixed dark colours via the top cell)
     rows = []
     for z in (1.44, 1.39, 1.32, 1.24, 1.16, 1.08, 1.02):

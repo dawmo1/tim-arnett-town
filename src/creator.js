@@ -58,7 +58,7 @@ const ROWS = [
   { label: 'Tattoos', k: 17, vals: () => [0, 1], name: (v) => (v ? 'Arm sleeves' : 'None'), shot: 'top' },
 ];
 // camera framings: [height of the look point, distance, height of the camera]
-const SHOTS = { body: [0.95, 3.8, 1.2], face: [1.58, 1.45, 1.62], top: [1.3, 2.1, 1.4], legs: [0.65, 2.2, 0.85], feet: [0.25, 1.7, 0.55] };
+const SHOTS = { body: [0.95, 3.8, 1.2], face: [1.56, 1.45, 1.6], top: [1.3, 2.1, 1.4], legs: [0.65, 2.2, 0.85], feet: [0.25, 1.7, 0.55] };
 
 // the lineup wall: a painted canvas (height lines in feet, the plaque), drawn once
 function lineupTexture() {

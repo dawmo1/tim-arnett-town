@@ -271,7 +271,7 @@ export function nameTag(text, color = '#ffffff') {
   t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
   s.scale.set(2, 0.5, 1);
-  s.position.y = 2.35;
+  s.position.y = 2.33;
   s.renderOrder = 10;
   return s;
 }

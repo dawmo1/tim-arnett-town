@@ -485,7 +485,7 @@ const tmpO = new THREE.Object3D(), tmpCol = new THREE.Color();
 const SHIRTS = [0xe74c3c, 0x3498db, 0xf1c40f, 0x2ecc71, 0xffffff, 0x9b59b6, 0xff7f50, 0x1abc9c, 0x222222, 0xf39c12, 0x8aa1b8];
 function farMeshes() {
   farBody = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 1.5, 0.32).translate(0, 0.75, 0), new THREE.MeshStandardMaterial({ roughness: 0.85 }), 160);
-  farHead = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.36, 0.34).translate(0, 1.72, 0), new THREE.MeshStandardMaterial({ roughness: 0.85 }), 160);
+  farHead = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.36, 0.34).translate(0, 1.7, 0), new THREE.MeshStandardMaterial({ roughness: 0.85 }), 160);
   for (const m of [farBody, farHead]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
 }
 export function initWalkers(s) { scene = s; farMeshes(); }

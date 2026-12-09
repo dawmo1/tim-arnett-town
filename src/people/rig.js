@@ -52,7 +52,7 @@ export function initPeople(quality = 'medium') {
     accGeo.set(name, geo);
     o.parent.remove(o); // (they hang off the rig: keep them out of every person's clone)
   }
-  const atlas = paintAtlas(quality === 'low' ? 512 : quality === 'high' ? 2048 : 1024); // PS2-era look: small cells are plenty
+  const atlas = paintAtlas(quality === 'low' ? 768 : quality === 'high' ? 2048 : 1536); // 192 px cells at medium: faces read at 3-8 m
   T = { rig, body, bones, bi, accGeo, atlas, morph: body.morphTargetDictionary };
   return T;
 }
@@ -76,6 +76,7 @@ function makeMaterial(L) {
           float rg = floor(uv.x), lu = fract(uv.x), bv = 1.0 - uv.y; // (glTF stores v flipped)
           float inf = 0.0;
           if (rg == 2.0) inf = (lu < 0.6 || bv > 1.0 - pFit.z) ? pFit.x : 0.0;
+          if (rg == 2.0 && lu >= 0.6 && pFit.z < 0.9 && bv > 1.0 - pFit.z && bv < 1.065 - pFit.z) inf += 0.007; // a turned-up sleeve hem
           else if (rg == 3.0) inf = (bv > 0.8 || bv > pFit.w) ? pFit.y : 0.0;
           transformed += pN * inf;
         }`);
@@ -138,13 +139,15 @@ export function setExpression(ch, scared) {
 
 // hair + hat + beard + glasses (rigid on the head) and clothing overlays (skinned) merged into one geometry
 const LONG_HAIR = ['long', 'shoulder', 'pony', 'wavy', 'braids', 'mullet'];
-const OVER_TOP = { hoodie: ['top_hood'], coat: ['top_collar'], puffer: ['top_collar'], swat: ['top_vest'], police: ['bot_dutybelt'] };
+const SC = ['top_shirtcollar']; // a folded shirt collar (geometry) on the collared shirts
+const OVER_TOP = { hoodie: ['top_hood'], coat: ['top_collar'], puffer: ['top_collar'], swat: ['top_vest'], police: ['bot_dutybelt', ...SC],
+  polo: SC, shirt_s: SC, shirt_l: SC, flannel: SC, medic: SC, denim: SC, chore: SC, camo: SC };
 const OVER_BOT = { skirt: ['top_skirt'] };
 function accessoryGeometry(L) {
   const mask = MASKS[L[18]];
   const hat = HATS[L[13]];
   let hair = mask ? null : HAIRS[L[4]];
-  if (hat && hair && ['afro', 'mohawk', 'bun', 'dreads', 'manbun', 'flattop', 'spiky', 'pompadour'].includes(hair)) hair = 'short';
+  if (hat && hair && ['afro', 'mohawk', 'bun', 'dreads', 'manbun', 'flattop', 'spiky', 'pompadour', 'curly'].includes(hair)) hair = 'short';
   if (['swat', 'fire', 'hard', 'police', 'cowboy'].includes(hat)) hair = hair && LONG_HAIR.includes(hair) ? hair : hair ? 'buzz' : null;
   const parts = [hair && 'hair_' + hair, hat && 'hat_' + hat, !mask && BEARDS[L[16]] && 'beard_' + BEARDS[L[16]], GLASSES[L[15]] && 'glasses_' + GLASSES[L[15]],
     ...(OVER_TOP[TOPS[L[6]]] || []), ...(OVER_BOT[BOTTOMS[L[9]]] || [])].filter(Boolean);
