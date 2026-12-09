@@ -390,6 +390,12 @@ def y_of(S, t):
     return -S['L'] / 2 + t * S['L']
 
 
+def y_end(S, t):
+    """y of the body's real nose (t = 0) or tail (t = 1): past the loft's end by the rounding trim_ends() took off"""
+    Df, Dr = S.get('_trimmed') or (0.0, 0.0)
+    return y_of(S, t) - Df if t < 0.5 else y_of(S, t) + Dr
+
+
 def t_of(S, y):
     return (y + S['L'] / 2) / S['L']
 
@@ -408,9 +414,9 @@ def half_w(S, t):
     return hw
 
 
-NS = 14  # points per half section (hi)
+NS = 15  # points per half section (hi): 0..10 bottom centre to the shoulder seam, 11..14 the crowned top
 HI_PTS = list(range(NS))
-LO_PTS = [0, 2, 4, 6, 8, 10, 12, 13]
+LO_PTS = [0, 2, 4, 6, 8, 10, 12, 14]
 
 
 def section(S, t):
@@ -420,12 +426,15 @@ def section(S, t):
     sh = zb - curve(S.get('shdrop', 0.1), t)
     tb = curve(S.get('tumble', 0.05), t)
     rr = min(S.get('rr', 0.06), (zb - sh) * 0.6)
-    cr = S.get('crown', 0.025)
+    # hood / deck crown: real panels bow up 4-6 cm across the car (the old 2.5 cm read as flat slabs)
+    cr = max(S.get('crown', 0.025), S.get('crown_min', 0.042))
     xs = hw - tb - rr
+    cz = lambda f: zb + 0.0015 + (cr - 0.0015) * (1 - f ** 2.2)  # crown height at f = x / xs
     pts = [['under', 0, zs + 0.03], ['under', hw - 0.12, zs], ['rocker', hw - 0.04, zs + 0.02], ['side', hw - 0.014, zs + 0.09],
            ['side', hw - 0.004, lerp(zs + 0.09, sh, 0.5)], ['side', hw, sh - 0.035], ['upper', hw - 0.002, sh],
            ['upper', hw - tb * 0.55, lerp(sh, zb - rr, 0.55)], ['round', hw - tb, zb - rr], ['round', hw - tb - rr * 0.3, zb - rr * 0.3],
-           ['seam', xs, zb], ['top', xs - 0.012, zb + 0.0015], ['top', xs * 0.5, zb + cr * 0.75], ['end', 0, zb + cr]]
+           ['seam', xs, zb], ['top', xs - 0.012, zb + 0.0015], ['top', xs * 0.86, cz(0.86)],
+           ['top', xs * 0.5, cz(0.5)], ['end', 0, zb + cr]]
     # wheel arches: the lower side rises over each wheel
     y = y_of(S, t)
     Ra = S['r'] + S.get('arch_gap', 0.055)
@@ -461,13 +470,13 @@ def stations(S, lo):
     step = 0.6 if lo else S.get('step', 0.2)
     ts = set(round(i / max(1, round(L / step)), 5) for i in range(int(round(L / step)) + 1))
     Ra = S['r'] + S.get('arch_gap', 0.055)
-    na = 4 if lo else 10
+    na = 4 if lo else 7
     for ta in axles(S):
         for i in range(na + 1):
             ts.add(round(t_of(S, y_of(S, ta) - Ra + 2 * Ra * i / na), 5))
         ts.add(round(t_of(S, y_of(S, ta) - Ra - 0.06), 5))
         ts.add(round(t_of(S, y_of(S, ta) + Ra + 0.06), 5))
-    ne = 2 if lo else 4
+    ne = 2 if lo else 2
     for i in range(1, ne + 1):
         ts.add(round(0.16 / L * i / ne, 5))
         ts.add(round(1 - 0.16 / L * i / ne, 5))
@@ -593,17 +602,50 @@ def build_lower(M, S, lo):
                     M.quad(A[j], B[j], B[j + 1], A[j + 1], m, part)
                 else:
                     M.quad(A[j + 1], B[j + 1], B[j], A[j], m, part)
-    # nose and tail caps (strips between the left and right halves)
+    # Nose and tail: the last section is carried on round the corners (rounded in plan, like a real fascia: flat-ish in
+    # the middle, a ~superellipse into the sides) by end rings that narrow toward the centre line while they step out,
+    # then a cap closes what's left. Before 2026-12-10 the cap was one flat strip right across the car (a boxy nose
+    # with sharp corners).
+    def cap_part(t, z, front):
+        bz = S['bumpers'][0][1] if front else S['bumpers'][1][1]
+        part = ('bumpF' if front else 'bumpR') if z < bz and (front or S['bumpers'][1][0] <= 1) else 'body'
+        m = 'trim' if z < curve(S['sill'], t) + 0.1 else (S.get('bumper_m') or 'paint') if part != 'body' else 'paint'
+        if not front and (S.get('gate') or S.get('tg')) and z > bz and S['bumpers'][1][0] <= 1:
+            part = 'trunk'
+        if S.get('stripes') and part == 'body' and z > curve(S['belt'], t) - 0.02:
+            m = 'paint2'
+        return m, part
     for (t, pts, l, r), front in ((rings[0], True), (rings[-1], False)):
-        R = [l[0]] + r + [l[-1]]
+        D = S.get('nose_r', 0.11) if front else S.get('tail_r', 0.09)  # how far the rounding carries the ends out
+        ks = [0.95, 0.8, 0.58, 0.36] if not lo else [0.88, 0.55]
+        pe = S.get('end_pow', 2.6)
+        y0 = y_of(S, t)
+        hw = half_w(S, t)
+        sgn = -1 if front else 1
+        prevL, prevR = l, [l[0]] + r + [l[-1]]
+        for s in ks:
+            dy = D * (1 - s ** pe) ** (1 / pe)
+            L2 = [M.vert((x * s, y0 + bulge(S, t, x * s, z, hw) + sgn * dy, z)) for _, x, z in pts]
+            R2 = [L2[0]] + [M.vert((-x * s, y0 + bulge(S, t, -x * s, z, hw) + sgn * dy, z)) for _, x, z in pts[1:-1]] + [L2[-1]]
+            for A, B, side in ((prevL, L2, 1), (prevR, R2, -1)):
+                for j in range(n - 1):
+                    if A[j] == B[j] and A[j + 1] == B[j + 1]:
+                        continue
+                    z = (pts[j][2] + pts[j + 1][2]) / 2
+                    m, part = cap_part(t, z, front)
+                    f = [A[j], A[j + 1], B[j + 1], B[j]]
+                    if (side > 0) != front:
+                        f = f[::-1]
+                    if A[j] == B[j]:
+                        f = [A[j + 1], B[j + 1], B[j]] if (side > 0) == front else [B[j], B[j + 1], A[j + 1]]
+                    elif A[j + 1] == B[j + 1]:
+                        f = [A[j], A[j + 1], B[j]] if (side > 0) == front else [B[j], A[j + 1], A[j]]
+                    M.face(f, m, part)
+            prevL, prevR = L2, R2
         for j in range(n - 1):
             z = (pts[j][2] + pts[j + 1][2]) / 2
-            bz = S['bumpers'][0][1] if front else S['bumpers'][1][1]
-            part = ('bumpF' if front else 'bumpR') if z < bz and (front or S['bumpers'][1][0] <= 1) else 'body'
-            m = 'trim' if z < curve(S['sill'], t) + 0.1 else (S.get('bumper_m') or 'paint') if part != 'body' else 'paint'
-            if not front and (S.get('gate') or S.get('tg')) and z > bz and S['bumpers'][1][0] <= 1:
-                part = 'trunk'
-            f = [l[j], l[j + 1], R[j + 1], R[j]]
+            m, part = cap_part(t, z, front)
+            f = [prevL[j], prevL[j + 1], prevR[j + 1], prevR[j]]
             M.face(f if front else list(reversed(f)), m, part)
     return rings
 
@@ -777,7 +819,7 @@ def lamps_and_trim(M, S, Sf, lo):
     """headlights, tail lights, grille, plates, intakes, badges... returns lamp empties"""
     W = S['W']
     hw = W / 2
-    yF, yR = y_of(S, 0) - 0.2, y_of(S, 1) + 0.2
+    yF, yR = y_end(S, 0) - 0.2, y_end(S, 1) + 0.2
     out = {}
     nu, nv = (3, 2) if lo else (6, 3)
     H = S['head']
@@ -801,23 +843,32 @@ def lamps_and_trim(M, S, Sf, lo):
         sl = H.get('slant', 0.0)
         d = Vector((-sx * H.get('wrap', 0.25), 1, H.get('down', 0.0))).normalized()
         cs = [(sx * x0, yF, z0 + sl), (sx * x1, yF, z0), (sx * x1, yF, z1), (sx * x0, yF, z1 + sl * 0.6)]
-        if not lo:  # housing (black/chrome bezel) slightly larger, lens on top
+        if lo:
+            c = patch(M, Sf, cs, d, nu, nv, 0.006, 'lamp_head', hp)
+        else:
+            # A real lamp unit (2026-12-10): a dark housing sunk into the body, a chrome reflector bowl inside it, projector
+            # lenses in black cups with chrome rims, and a light-guide DRL along the top edge. Only the projectors and the
+            # DRL light up (the flares do the glow), so it reads as a lamp, not a white block.
             g = 0.012
-            patch(M, Sf, [(sx * (x0 - g), yF, z0 + sl - g), (sx * (x1 + g), yF, z0 - g), (sx * (x1 + g), yF, z1 + g), (sx * (x0 - g), yF, z1 + sl * 0.6 + g)],
-                  d, nu, nv, 0.004, H.get('housing', 'trim'), hp, wall=True)
-        c = patch(M, Sf, cs, d, nu, nv, 0.009 if not lo else 0.006, 'lamp_head', hp, wall=not lo)
+            c = patch(M, Sf, [(sx * (x0 - g), yF, z0 + sl - g), (sx * (x1 + g), yF, z0 - g), (sx * (x1 + g), yF, z1 + g), (sx * (x0 - g), yF, z1 + sl * 0.6 + g)],
+                      d, nu, nv, 0.004, H.get('housing', 'trim'), hp, wall=True)
+            ins = min(0.016, (z1 - z0) * 0.18)
+            patch(M, Sf, [(sx * (x0 + ins), yF, z0 + sl + ins), (sx * (x1 - ins), yF, z0 + ins), (sx * (x1 - ins), yF, z1 - ins * 1.6), (sx * (x0 + ins), yF, z1 + sl * 0.6 - ins * 1.6)],
+                  d, nu, nv, 0.0075, 'chrome', hp)
+            if H.get('drl', True):  # LED light guide just under the top edge
+                pz = z1 - ins * 1.1
+                patch(M, Sf, [(sx * x0, yF, pz - 0.011 + sl * 0.6), (sx * x1, yF, pz - 0.011), (sx * x1, yF, pz + 0.003), (sx * x0, yF, pz + 0.003 + sl * 0.6)], d, 6, 1, 0.012, 'lamp_drl', hp)
+            npj = H.get('proj', 2)
+            for k in range(npj):  # projectors
+                px = lerp(x0, x1, (k + 0.5) / max(1, npj) * 0.8 + 0.1)
+                pc = Vector((sx * px, yF, (z0 + z1) / 2 - ins * 0.4 + sl * (1 - (px - x0) / max(0.01, x1 - x0)) * 0.8))
+                pr = min(0.045, (z1 - z0) * 0.36)
+                disc_patch(M, Sf, pc, d, pr, 12, 1, 0.0105, 'chrome', hp)
+                disc_patch(M, Sf, pc, d, pr * 0.82, 12, 1, 0.012, 'trim', hp)
+                disc_patch(M, Sf, pc, d, pr * 0.58, 10, 2, 0.0135, 'lamp_head', hp)
         if c:
             out['lamp_head_' + ('L' if sx > 0 else 'R')] = c[0] + c[1] * 0.02
         if not lo:
-            if H.get('drl', True):  # LED strip
-                pz = z0 + (z1 - z0) * 0.2
-                patch(M, Sf, [(sx * x0, yF, pz + sl * 0.9), (sx * x1, yF, pz - 0.01), (sx * x1, yF, pz + 0.012), (sx * x0, yF, pz + 0.012 + sl * 0.9)], d, 6, 1, 0.012, 'lamp_drl', hp)
-            for k in range(H.get('proj', 2)):  # projectors
-                px = lerp(x0, x1, (k + 0.5) / max(1, H.get('proj', 2)) * 0.8 + 0.1)
-                pc = Vector((sx * px, yF, (z0 + z1) / 2 + 0.01))
-                pr = min(0.04, (z1 - z0) * 0.32)
-                disc_patch(M, Sf, pc, d, pr, 10, 1, 0.012, 'chrome', hp)
-                disc_patch(M, Sf, pc, d, pr * 0.6, 8, 1, 0.014, 'lamp_head', hp)
             # side marker / indicator repeater on the front fender
             mk = place(Sf, (sx * (hw + 0.4), y_of(S, axles(S)[0]) - S['r'] - 0.12, curve(S['belt'], 0.1) - 0.12), (-sx, 0, 0))
             if mk:
@@ -837,6 +888,14 @@ def lamps_and_trim(M, S, Sf, lo):
         if not lo:
             rz = lerp(z0, z1, 0.3)  # reverse lamp, inboard
             patch(M, Sf, [(sx * (x0 + 0.01), yR, rz - 0.02), (sx * lerp(x0, x1, 0.35), yR, rz - 0.02), (sx * lerp(x0, x1, 0.35), yR, rz + 0.025), (sx * (x0 + 0.01), yR, rz + 0.025)], d, 3, 1, 0.012, 'lamp_rev', tp)
+            # LED light guides: an outline-ish pair of raised strips across the lens, and a dark divider between them
+            sl2 = T.get('slant', 0)
+            for fz, mm, off in ((0.78, 'lamp_tail', 0.0125), (0.55, 'trim', 0.011), (0.32, 'lamp_tail', 0.0125)):
+                zz = lerp(z0, z1, fz)
+                if (z1 - z0) < 0.07 and mm == 'trim':
+                    continue
+                x0b = lerp(x0, x1, 0.38) if fz < 0.5 else x0 + 0.015
+                patch(M, Sf, [(sx * x0b, yR, zz - 0.006), (sx * (x1 - 0.015), yR, zz - 0.006 + sl2), (sx * (x1 - 0.015), yR, zz + 0.006 + sl2), (sx * x0b, yR, zz + 0.006)], d, 5, 1, off, mm, tp)
             if T.get('bar'):  # LED bar across the inner edge
                 patch(M, Sf, [(sx * x0, yR, z1 - 0.025), (sx * x1, yR, z1 - 0.025), (sx * x1, yR, z1 - 0.012), (sx * x0, yR, z1 - 0.012)], d, 6, 1, 0.013, 'trim', tp)
     if T and T.get('centre'):  # light bar across the tail between the lamps
@@ -857,6 +916,11 @@ def lamps_and_trim(M, S, Sf, lo):
                 z = lerp(gz0, gz1, (k + 1) / (nb + 1))
                 t = tpg * (z - gz0) / max(0.01, gz1 - gz0)
                 patch(M, Sf, [(gw - t - 0.01, yF, z - 0.007), (-gw + t + 0.01, yF, z - 0.007), (-gw + t + 0.01, yF, z + 0.007), (gw - t - 0.01, yF, z + 0.007)], (0, 1, 0), 8, 1, 0.012, G.get('bar_m', 'chrome'), part)
+            ns = G.get('slats', 9)  # vertical slats behind the bars (a grille you can see depth in, not a flat black panel)
+            for k in range(ns):
+                x = lerp(-gw, gw, (k + 0.5) / ns)
+                patch(M, Sf, [(x - 0.006, yF, gz0 + 0.012), (x + 0.006, yF, gz0 + 0.012), (x + 0.006 - tpg * x / max(0.01, gw), yF, gz1 - 0.012), (x - 0.006 - tpg * x / max(0.01, gw), yF, gz1 - 0.012)],
+                      (0, 1, 0), 1, 3, 0.0105, G.get('slat_m', 'trim'), part, wall=True)
             disc_patch(M, Sf, Vector((0, yF, (gz0 + gz1) / 2)), (0, 1, 0), 0.035, 12, 1, 0.016, 'chrome', part)  # badge
     I = S.get('intake')
     if I:
@@ -933,9 +997,10 @@ def side_details(M, S, Sf, lo):
         rbox(M, (0, y_of(S, C['r2'] - 0.03), z + 0.025), (0.06, 0.06, 0.16), RF, S.get('fin_m', 'trim'), 'cabin', seg=(3, 2), e=0.5)
     for x, rr in S.get('exhaust', [(-0.55, 0.035)]):  # exhaust tips
         z = curve(S['sill'], 0.99) + 0.03
-        yb = y_of(S, 1) - 0.06
+        yb = y_end(S, 1) - 0.06
         h = Sf.hit((x, yb + 0.5, z + 0.02), (0, -1, 0))
         y = h[0].y if h else yb
+        S.setdefault('_exh', []).append((x, y + 0.05, z + 0.02))  # exh_<n> empties: where the game puts exhaust smoke and backfire flames
         cyl(M, (x, y - 0.25, z + 0.02), (x, y + 0.03, z + 0.02), rr, 10, 'chrome', 'bumpR', caps=False)
         cyl(M, (x, y - 0.2, z + 0.02), (x, y + 0.025, z + 0.02), rr * 0.8, 10, 'trim', 'bumpR', caps=True)
     if not S.get('open') and S.get('chmsl', True) and not S.get('cargo_rear'):  # third brake light
@@ -969,7 +1034,8 @@ def arches(M, S, Sf, lo):
             for k in range(n):
                 f = [ring_i[k], ring_i[k + 1], c]
                 M.face(f if sx < 0 else list(reversed(f)), 'trim', 'body')
-            lip = S.get('lip')
+            # the arch's rolled edge: a body-colour lip on every car (cladding-coloured where the spec asks for one)
+            lip = S.get('lip', 0.013)
             if lip and not lo:
                 pts = []
                 for k in range(n + 1):
@@ -979,7 +1045,7 @@ def arches(M, S, Sf, lo):
                     if h and abs(h[0].x) > xo - 0.15:
                         pts.append((h[0].x, y, z))
                 if len(pts) > 2:
-                    tube(M, pts, lip, 5, S.get('lip_m', 'trim'), 'body')
+                    tube(M, pts, lip, 4, S.get('lip_m', 'trim' if S.get('lip') else 'paint'), 'body')
 
 
 def interior(M, S, lo):
@@ -1101,34 +1167,45 @@ def make_wheel():
     root = bpy.data.objects.new('wheel', None)
     link(root)
     M = Mesh()
-    tyre = [(-0.094, 0.214), (-0.106, 0.236), (-0.112, 0.27), (-0.108, 0.305), (-0.094, 0.323), (-0.07, 0.33),
-            (-0.03, 0.33), (-0.028, 0.321), (-0.016, 0.321), (-0.014, 0.33), (0.014, 0.33), (0.016, 0.321), (0.028, 0.321), (0.03, 0.33),
-            (0.07, 0.33), (0.094, 0.323), (0.108, 0.305), (0.112, 0.27), (0.106, 0.236), (0.094, 0.214)]
-    lathe(M, tyre, 26, 'tire', 'hi')
-    # rim barrel (seen through the spokes), outer lip, hub with centre cap
-    lathe(M, [(0.085, 0.208), (0.07, 0.2), (-0.09, 0.206), (-0.094, 0.214)], 26, 'rim', 'hi', mats=['rim', 'trim', 'rim'])
-    lathe(M, [(0.094, 0.214), (0.1, 0.212), (0.102, 0.204), (0.096, 0.196), (0.085, 0.208)], 26, 'rim', 'hi')
-    lathe(M, [(0.06, 0.068), (0.075, 0.066), (0.082, 0.052), (0.086, 0.03), (0.088, 0.0)], 14, 'rim', 'hi', mats=['rim', 'rim', 'chrome', 'chrome'])
-    # 5 split spokes (10 arms), deep at the hub and flush at the lip
+    # tyre (2026-12-10): a rounded sidewall that bulges past the rim, a bead / rim-protector ridge where it meets the
+    # rim, a squared-off shoulder and four tread grooves
+    tyre = [(-0.092, 0.214), (-0.101, 0.222), (-0.104, 0.232), (-0.109, 0.25), (-0.113, 0.272), (-0.112, 0.294), (-0.106, 0.312), (-0.095, 0.325), (-0.078, 0.33),
+            (-0.04, 0.331), (-0.037, 0.322), (-0.025, 0.322), (-0.022, 0.331), (-0.008, 0.331), (-0.006, 0.322), (0.006, 0.322), (0.008, 0.331),
+            (0.022, 0.331), (0.025, 0.322), (0.037, 0.322), (0.04, 0.331),
+            (0.078, 0.33), (0.095, 0.325), (0.106, 0.312), (0.112, 0.294), (0.113, 0.272), (0.109, 0.25), (0.104, 0.232), (0.101, 0.222), (0.092, 0.214)]
+    lathe(M, tyre, 32, 'tire', 'hi')
+    # rim barrel (seen through the spokes), a stepped outer lip, hub with a centre cap
+    lathe(M, [(0.084, 0.206), (0.07, 0.198), (-0.086, 0.204), (-0.092, 0.214)], 32, 'rim', 'hi', mats=['rim', 'trim', 'rim'])
+    lathe(M, [(0.092, 0.214), (0.099, 0.214), (0.104, 0.209), (0.103, 0.2), (0.097, 0.195), (0.084, 0.206)], 32, 'rim', 'hi')
+    lathe(M, [(0.056, 0.072), (0.07, 0.072), (0.078, 0.064), (0.082, 0.05), (0.085, 0.034), (0.088, 0.03), (0.09, 0.0)], 16, 'rim', 'hi', mats=['rim', 'rim', 'rim', 'chrome', 'trim', 'chrome'])
+    # 5 twin spokes (10 arms) with a concave face: recessed at the hub, curving out to the lip, with real depth behind
     for k in range(10):
-        a = 2 * math.pi * (k // 2) / 5 + (0.17 if k % 2 else -0.17)
-        a2 = 2 * math.pi * (k // 2) / 5 + (0.06 if k % 2 else -0.06)
-        ca, sa, ca2, sa2 = math.cos(a), math.sin(a), math.cos(a2), math.sin(a2)
-        P = lambda x, r, c, s, off: (x, c * r - s * off, s * r + c * off)
-        hw0, hw1 = 0.013, 0.017
-        f = [M.vert(p) for p in (P(0.074, 0.062, ca2, sa2, -hw0), P(0.074, 0.062, ca2, sa2, hw0), P(0.092, 0.198, ca, sa, hw1), P(0.092, 0.198, ca, sa, -hw1))]
-        b = [M.vert(p) for p in (P(0.05, 0.062, ca2, sa2, -hw0 * 0.8), P(0.05, 0.062, ca2, sa2, hw0 * 0.8), P(0.075, 0.2, ca, sa, hw1 * 0.8), P(0.075, 0.2, ca, sa, -hw1 * 0.8))]
-        for q in ([f[0], f[3], f[2], f[1]], [f[0], b[0], b[3], f[3]], [f[1], f[2], b[2], b[1]]):
-            A, B, C = Vector(M.v[q[0]]), Vector(M.v[q[1]]), Vector(M.v[q[3]])
-            mid = sum((Vector(M.v[i]) for i in q), Vector()) / 4
-            out = Vector((1, 0, 0)) if q[0] == f[0] and q[1] == f[3] else Vector((0, mid.y, mid.z)).cross(Vector((1, 0, 0))) * 0 + (mid - Vector((mid.x, ca * 0.13, sa * 0.13)))
-            if (B - A).cross(C - A).dot(out) < 0:
-                q = q[::-1]
-            M.face(q, 'rim', 'hi')
-    for k in range(5):  # lug nuts
+        base = 2 * math.pi * (k // 2) / 5
+        sg = 1 if k % 2 else -1
+        st = [(0.064, 0.071, 0.012, 0.06), (0.074, 0.13, 0.0145, 0.13), (0.093, 0.196, 0.0175, 0.2)]  # (face x, radius, half width, angle spread)
+        rings = []
+        for x, r, hw, spread in st:
+            a = base + sg * spread
+            c, s = math.cos(a), math.sin(a)
+            P = lambda xx, off: (xx, c * r - s * off, s * r + c * off)
+            rings.append([M.vert(P(x, -hw)), M.vert(P(x, hw)), M.vert(P(x - 0.026, hw * 0.75)), M.vert(P(x - 0.026, -hw * 0.75))])
+        for i in range(2):
+            A, B = rings[i], rings[i + 1]
+            for j in range(4):
+                j2 = (j + 1) % 4
+                q = [A[j], A[j2], B[j2], B[j]]
+                v0, v1, v3 = Vector(M.v[q[0]]), Vector(M.v[q[1]]), Vector(M.v[q[3]])
+                mid = sum((Vector(M.v[ii]) for ii in q), Vector()) / 4
+                ctr = sum((Vector(M.v[ii]) for ii in A + B), Vector()) / 8
+                if (v1 - v0).cross(v3 - v0).dot(mid - ctr) < 0:
+                    q = q[::-1]
+                M.face(q, 'rim', 'hi')
+    for k in range(5):  # lug nuts in a recessed ring
         a = 2 * math.pi * (k + 0.5) / 5
-        cyl(M, (0.07, math.cos(a) * 0.045, math.sin(a) * 0.045), (0.088, math.cos(a) * 0.045, math.sin(a) * 0.045), 0.009, 6, 'chrome', 'hi')
-    lathe(M, [(-0.012, 0.07), (-0.012, 0.172), (0.012, 0.172), (0.012, 0.07), (0.04, 0.07), (0.04, 0.0)], 18, 'disc', 'hi')  # brake disc
+        cyl(M, (0.066, math.cos(a) * 0.047, math.sin(a) * 0.047), (0.084, math.cos(a) * 0.047, math.sin(a) * 0.047), 0.0095, 6, 'chrome', 'hi')
+    # vented brake disc: two faces with a dark vane gap between them, a raised hat in the middle
+    lathe(M, [(-0.016, 0.075), (-0.016, 0.174), (-0.004, 0.174), (-0.004, 0.176), (0.004, 0.176), (0.004, 0.174), (0.016, 0.174), (0.016, 0.075), (0.04, 0.075), (0.042, 0.068), (0.042, 0.0)], 24, 'disc', 'hi',
+          mats=['disc', 'disc', 'trim', 'trim', 'trim', 'disc', 'disc', 'disc', 'disc', 'disc'])
     # caliper (does not spin): a curved block hugging the disc behind the top
     C = Mesh()
     rows = []
@@ -1239,7 +1316,20 @@ def clone_car(key, src, S=None):
     return root
 
 
-def build_car(key, S):
+def trim_ends(S, rear=True):
+    """the rounded nose and tail (build_lower) reach nose_r / tail_r past the loft's ends: shorten the loft by that much,
+    keeping the axles where the spec puts them, so the finished car keeps its real length (once per spec)"""
+    if S.get('_trimmed') or S.get('share'):
+        return
+    Df, Dr = S.get('nose_r', 0.11), (S.get('tail_r', 0.09) if rear else 0.0)
+    S['L'] -= Df + Dr
+    S['fo'] -= Df
+    S['_trimmed'] = (Df, Dr)
+
+
+def build_car(key, S, trim=True):
+    if trim:
+        trim_ends(S)
     if S.get('share'):
         src = BUILT.get(S['share'])
         tmp = None
@@ -1252,6 +1342,7 @@ def build_car(key, S):
             BUILT.pop(S['share'], None)
         return r
     Mh, Ml = Mesh(), Mesh()
+    S['_exh'] = []
     for M, lo in ((Mh, False), (Ml, True)):
         build_lower(M, S, lo)
         build_glass(M, S, lo)
@@ -1281,6 +1372,8 @@ def build_car(key, S):
         E(root, 'seat_' + k, p)
     for k, p in lamps.items():
         E(root, k, p)
+    for i, p in enumerate(S.get('_exh') or []):
+        E(root, 'exh_%d' % i, p)
     BUILT[key] = root
     return root
 
@@ -1294,16 +1387,16 @@ def base_spec(L, W, H, wb, fo, r, track, **kw):
 
 # mid-size sedan (Camry / Accord class): 4.88 x 1.84 x 1.44 m, wheelbase 2.82 m, 215/55R17
 SEDAN = base_spec(4.86, 1.84, 1.445, 2.82, 0.97, 0.334, 1.59,
-    belt=[(0, 0.6), (0.015, 0.7), (0.04, 0.77), (0.1, 0.835), (0.2, 0.875), (0.3, 0.925), (0.5, 0.965), (0.8, 0.99), (0.9, 1.0), (0.96, 0.985), (0.99, 0.9), (1, 0.8)],
-    sill=[(0, 0.34), (0.05, 0.24), (0.13, 0.17), (0.87, 0.17), (0.95, 0.25), (1, 0.36)],
+    belt=[(0, 0.66), (0.015, 0.735), (0.04, 0.79), (0.1, 0.84), (0.2, 0.878), (0.3, 0.925), (0.5, 0.965), (0.8, 0.99), (0.9, 1.0), (0.96, 0.985), (0.99, 0.9), (1, 0.8)],
+    sill=[(0, 0.31), (0.05, 0.23), (0.13, 0.17), (0.87, 0.17), (0.95, 0.25), (1, 0.36)],
     plan=[(0, 0.8), (0.02, 0.89), (0.06, 0.96), (0.16, 0.995), (0.5, 1.0), (0.84, 0.995), (0.95, 0.96), (0.99, 0.89), (1, 0.84)],
     shdrop=[(0, 0.07), (0.15, 0.1), (1, 0.1)], tumble=0.05, rr=0.06, crown=0.025,
     cabin=dict(a=0.305, r1=0.465, r2=0.655, c=0.835, roof=1.445, roofw=0.76, crown=0.035),
     doors=[(0.37, 0.555), (0.555, 0.735)], sideglass=[(0.33, 0.546), (0.566, 0.712), (0.722, 0.758)],
     hood=(0.035, 0.3), trunk=(0.84, 0.975), bumpers=((0.06, 0.6), (0.945, 0.68)),
-    head=dict(x0=0.36, x1=0.8, z0=0.62, z1=0.71, slant=0.03, wrap=0.35),
+    head=dict(x0=0.36, x1=0.8, z0=0.655, z1=0.74, slant=0.03, wrap=0.35),
     tail=dict(x0=0.5, x1=0.86, z0=0.79, z1=0.88, wrap=0.6, bar=True),
-    grille=dict(z0=0.48, z1=0.6, w=0.36, taper=0.04, bars=3),
+    grille=dict(z0=0.5, z1=0.63, w=0.36, taper=0.04, bars=3),
     intake=dict(z0=0.3, z1=0.42, w=0.55, fog=(0.66, 0.38)),
     plateF=(0.4, 'bumpF'), plateR=(0.62, 'bumpR'),
     exhaust=[(-0.55, 0.035)])
@@ -1362,7 +1455,7 @@ def police_kit(M, S, Sf, lo):
         rbox(M, (sx * 0.33, y, z + 0.09), (0.56, 0.075, 0.27), Rf, nm, 'details', seg=(6, 2), e=0.3)
     rbox(M, (0, y, z + 0.09), (0.1, 0.07, 0.25), Rf, 'chrome', 'details', seg=(2, 2), e=0.4)
     # push bar
-    yF = y_of(S, 0) - 0.06
+    yF = y_end(S, 0) - 0.06
     for sx in (1, -1):
         tube(M, [(sx * 0.32, yF + 0.12, 0.3), (sx * 0.32, yF - 0.02, 0.34), (sx * 0.32, yF - 0.04, 0.74), (sx * 0.32, yF + 0.04, 0.8)], 0.028, 6, 'trim', 'bumpF')
     box(M, (0, yF - 0.03, 0.62), (0.75, 0.06, 0.05), Rf, 'trim', 'bumpF')
@@ -1433,7 +1526,7 @@ def pickup_bed(M, S, Sf, lo):
         for sx in (1, -1):
             rbox(M, (sx * (xi - 0.14), ya, zf + 0.12), (0.3, 0.26, 0.9), (Vector((1, 0, 0)), Vector((0, 0, 1)), Vector((0, -1, 0))), 'trim', 'body', seg=(2, 2), e=0.3)
         # hitch and receiver
-        box(M, (0, y_of(S, 1) + 0.1, curve(S['sill'], 1) + 0.02), (0.07, 0.07, 0.3), RF, 'trim', 'bumpR')
+        box(M, (0, y_end(S, 1) + 0.1, curve(S['sill'], 1) + 0.02), (0.07, 0.07, 0.3), RF, 'trim', 'bumpR')
         # running boards
         for sx in (1, -1):
             box(M, (sx * (S['W'] / 2 - 0.08), y_of(S, (S['doors'][0][0] + S['doors'][-1][1]) / 2), curve(S['sill'], 0.5) - 0.06),
@@ -1528,7 +1621,7 @@ spec('hatch', **base_spec(4.28, 1.79, 1.46, 2.62, 0.88, 0.316, 1.55,
     sill=[(0, 0.33), (0.06, 0.24), (0.14, 0.17), (0.86, 0.17), (0.94, 0.27), (1, 0.4)],
     plan=[(0, 0.82), (0.02, 0.9), (0.07, 0.965), (0.17, 0.995), (0.5, 1), (0.85, 0.995), (0.95, 0.97), (0.99, 0.92), (1, 0.88)],
     shdrop=[(0, 0.07), (0.15, 0.1), (1, 0.1)], tumble=0.05, rr=0.06, noseb=0.05, tailb=0.03, lean_r=0.02,
-    cabin=dict(a=0.31, r1=0.49, r2=0.85, c=0.985, roof=1.46, roofw=0.8, crown=0.035, rcurve=1.2),
+    cabin=dict(a=0.31, r1=0.49, r2=0.79, c=0.975, roof=1.46, roofw=0.8, crown=0.035, rcurve=1.2),
     doors=[(0.37, 0.56), (0.56, 0.74)], sideglass=[(0.335, 0.553), (0.567, 0.725), (0.745, 0.8)], cpillar='paint',
     hood=(0.03, 0.3), trunk=(0.983, 1.0), gate=True, bumpers=((0.055, 0.6), (0.95, 0.62)),
     head=dict(x0=0.3, x1=0.8, z0=0.69, z1=0.77, slant=0.0, wrap=0.4),
@@ -1730,8 +1823,12 @@ def side_markers(M, x, ys, z, part, m='lamp_amber', sx=(1, -1)):
 
 def cab_truck(key, S, total, kind):
     """cab built by the car loft, shifted to the front of a longer vehicle; the body behind it is 'cargo'"""
-    root = build_car(key, S)
-    dy = -(total - S['L']) / 2
+    L0, fo0 = S['L'], S['fo']
+    trim_ends(S, rear=False)  # the cab's tail is hidden in the body behind it
+    root = build_car(key, S, trim=False)
+    Df = S['_trimmed'][0] if S.get('_trimmed') else 0.0
+    S['L'], S['fo'] = L0, fo0
+    dy = -(total - S['L']) / 2 + Df / 2
     for c in root.children:
         c.location.y += dy
     Mh, Ml = Mesh(), Mesh()

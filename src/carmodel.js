@@ -679,10 +679,13 @@ function underside(key, src) {
   const bits = [], by = Math.max(0.09, Math.min(axleY, y - 0.045)), zr = B.z0;
   const pairs = new Map(); for (const w of wheels) { const k = Math.round(w.z * 10); pairs.set(k, Math.max(pairs.get(k) || 0, Math.abs(w.x) - w.hw * 0.9)); }
   for (const [k, hx] of pairs) if (hx > 0.2) boxTris(bits, 0, by, k / 10, hx * 2, 0.07, 0.08);
-  const ex = Math.min(0.45, (B.x1 - B.x0) * 0.2), ey = Math.max(0.1, y - 0.05), zm = (B.z0 + B.z1) / 2;
-  boxTris(bits, ex, ey, (zm + zr) / 2 + 0.1, 0.07, 0.06, Math.max(0.3, zm - zr - 0.3)); // the pipe
-  boxTris(bits, ex, ey - 0.01, zr + 0.55, 0.3, 0.13, 0.5); // the silencer
-  boxTris(bits, ex, ey, zr + 0.12, 0.08, 0.07, 0.26); // the tailpipe
+  // (the pipe runs back to where the model's own chrome tip is (exh_ empties), and stops well inside the body without one:
+  // the bounding box's back is the bumper's top, so a pipe run out to it stuck out a hand's width under the bumper)
+  const tip = src.children.find((c) => /__exh_|^exh_/.test(c.name));
+  const ex = tip ? tip.position.x : Math.min(0.45, (B.x1 - B.x0) * 0.2), ey = Math.max(0.1, y - 0.05), zm = (B.z0 + B.z1) / 2;
+  const zEnd = tip ? tip.position.z + 0.22 : zr + 0.45;
+  boxTris(bits, ex, ey, (zm + zEnd) / 2, 0.07, 0.06, Math.max(0.2, zm - zEnd)); // the pipe
+  boxTris(bits, ex, ey - 0.01, zEnd + 0.35, 0.3, 0.13, 0.5); // the silencer
   const add = (part, tris, mat) => {
     const g = new THREE.BufferGeometry(), pos = new Float32Array(tris.length * 3);
     tris.forEach((p, i) => pos.set(p, i * 3));
@@ -746,7 +749,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   const root = src.clone(true);
   root.position.set(0, 0, 0);
   body.add(root);
-  const parts = { model: true, wheels: [], seats: {}, lamps: { head: [], tail: [] }, meshes: [], lampMeshes: [], glass: [], key, parts: {} };
+  const parts = { model: true, wheels: [], seats: {}, lamps: { head: [], tail: [] }, exhaust: [], meshes: [], lampMeshes: [], glass: [], key, parts: {} };
   const glassMat = GLASS; // replaced by a per-car copy the first time it cracks
   parts.glassMat = glassMat;
   const p1 = paintMaterial(color, dirt), p2 = paintMaterial(SECOND[key] ?? 0xf2f2f0, dirt);
@@ -759,6 +762,7 @@ export function buildCarMesh(ti, color, opts = {}) {
       else if (part.startsWith('seat_')) parts.seats[part.slice(5)] = p.clone();
       else if (part.startsWith('lamp_head')) parts.lamps.head.push([p.x, p.y, p.z]);
       else if (part.startsWith('lamp_tail')) parts.lamps.tail.push([p.x, p.y, p.z]);
+      else if (part.startsWith('exh_')) parts.exhaust.push([p.x, p.y, p.z]); // tailpipe tips (vehfx: smoke, backfire flames)
       root.remove(c);
       continue;
     }
@@ -787,7 +791,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   const P = parts.parts;
   parts.hood = P.hood; parts.trunk = P.trunk; parts.bumpF = P.bumpF; parts.bumpR = P.bumpR;
   parts.doorL = P.doorL; parts.doorR = P.doorR; parts.doorL2 = P.doorL2; parts.doorR2 = P.doorR2;
-  if (key === 'monster') { for (const c of root.children) c.position.y += 0.95; for (const w of parts.wheels) { w.scale.multiplyScalar(2.3); w.position.y = 0.95; w.position.x *= 1.12; } for (const k in parts.seats) parts.seats[k].y += 0.95; }
+  if (key === 'monster') { for (const c of root.children) c.position.y += 0.95; for (const w of parts.wheels) { w.scale.multiplyScalar(2.3); w.position.y = 0.95; w.position.x *= 1.12; } for (const k in parts.seats) parts.seats[k].y += 0.95; for (const e of [...parts.exhaust, ...parts.lamps.head, ...parts.lamps.tail]) e[1] += 0.95; }
   if (P.rotor) g.userData.rotor = P.rotor;
   // light bars (police, ambulance, fire) get flare spots on the roof
   if (POLICE_KEYS.has(key) || key === 'ambulance' || key === 'fire') {

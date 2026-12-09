@@ -122,7 +122,8 @@ export function initCarLights(s0) {
   // pool of light on the road: long soft oval, brighter near the car
   const pt = radialTex(128, [[0, 0.9], [0.35, 0.45], [0.7, 0.12], [1, 0]]);
   const pg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  pools = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: pt, color: 0xfff1cc, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, fog: true }), MAX_POOLS);
+  pools = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: pt, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, fog: true }), MAX_POOLS);
+  pools.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_POOLS * 3), 3); // warm white ahead, red behind
   pools.frustumCulled = false; pools.count = 0; pools.renderOrder = 4;
   scene.add(pools);
   streaks = makeStreakMesh(MAX_STREAKS);
@@ -234,7 +235,17 @@ export function updateCarLights(cars, camPos, night, mine, t) {
       if (v.y - gy > 3) break; // (a plane in the air: no pool on the ground under it)
       p.set(cx, Math.max(gy, v.y - 0.6) + 0.06, cz);
       q.setFromAxisAngle(up, v.h); s.set(v.T.bike ? 3 : 3.4, 1, 11);
-      m4.compose(p, q, s); pools.setMatrixAt(np++, m4);
+      m4.compose(p, q, s); pools.setMatrixAt(np, m4); col.setRGB(1, 0.945, 0.8); pools.setColorAt(np++, col);
+    }
+    // the tail lamps' red wash on the road behind (2026-12-10), brighter while braking
+    if (np < MAX_POOLS && k.d2 < 110 * 110 && (quality !== 'low' || k.mine) && !v.T.boat && !v.T.heli && !v.T.plane && !v.brokenTail && L.tail.length) {
+      const back = v.T.len / 2 + 1.1, cx = v.x - fx * back, cz = v.z - fz * back;
+      const gy = W.isLand(cx, cz) ? W.groundHeight(cx, cz) : v.y;
+      if (v.y - gy < 1.5) {
+        const b = k.c.braking ? 0.7 : 0.22;
+        p.set(cx, Math.max(gy, v.y - 0.6) + 0.05, cz); q.setFromAxisAngle(up, v.h); s.set(v.T.wid * 1.25, 1, 2.6);
+        m4.compose(p, q, s); pools.setMatrixAt(np, m4); col.setRGB(0.9 * b, 0.03 * b, 0.02 * b); pools.setColorAt(np++, col);
+      }
     }
   }
   for (let i = si; i < spots.length; i++) spots[i].intensity = 0;
@@ -249,7 +260,7 @@ export function updateCarLights(cars, camPos, night, mine, t) {
     l.intensity = 35 + night * 130;
   }
   for (const im of [flares, glows]) { im.count = im.userData.n; im.instanceMatrix.needsUpdate = true; if (im.count) im.instanceColor.needsUpdate = true; }
-  pools.count = np; pools.instanceMatrix.needsUpdate = true;
+  pools.count = np; pools.instanceMatrix.needsUpdate = true; if (np) pools.instanceColor.needsUpdate = true;
   streaks.count = ns; streaks.instanceMatrix.needsUpdate = true; if (ns) streaks.instanceColor.needsUpdate = true;
   pools.material.opacity = Math.min(1, night * 0.42); // two ovals overlap in the middle, so each is a bit fainter
 }
