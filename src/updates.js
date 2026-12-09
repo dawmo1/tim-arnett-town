@@ -4,6 +4,7 @@
 export const UPDATES = [
   { date: '2026-12-09', title: 'Wednesday patch', items: [
     'Stop signs are no longer doubled up: one sign per corner, with a plain back.',
+    'Fixed flickering on building windows and trim, bus and RV glass, police light bars and more, and the game downloads about 6 MB less.',
     'After a big update, a short "What\'s new" pop-up in the menu shows the biggest changes, once.',
   ], showcase: [
     { title: 'Casino night', text: 'Blackjack, roulette and slots got a full rework, and both casinos have a Lucky Wheel by the doors: one free spin a day for up to $25,000. The Arnett Belle walkway is solid now, with the casino door at the top.' },
