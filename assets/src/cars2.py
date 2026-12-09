@@ -91,7 +91,7 @@ def light_bar(M, S, lo, t=None, wide=1.25):
 def push_bar(M, S, lo, w=0.32, z0=0.3, z1=0.8):
     if lo:
         return
-    yF = y_of(S, 0) - 0.06
+    yF = y_end(S, 0) - 0.06
     for sx in (1, -1):
         tube(M, [(sx * w, yF + 0.12, z0), (sx * w, yF - 0.02, z0 + 0.04), (sx * w, yF - 0.04, z1 - 0.06), (sx * w, yF + 0.04, z1)], 0.028, 6, 'trim', 'bumpF')
     box(M, (0, yF - 0.03, lerp(z0, z1, 0.65)), (w * 2.3, 0.06, 0.05), RF, 'trim', 'bumpF')
@@ -202,7 +202,7 @@ def supercar_extra(M, S, Sf, lo):
         patch(M, Sf, [(sx * 2, y_of(S, t0), z0), (sx * 2, y_of(S, t0 + 0.1), z0 + 0.04), (sx * 2, y_of(S, t0 + 0.08), z0 + 0.3), (sx * 2, y_of(S, t0), z0 + 0.22)],
               (-sx, 0, 0), 4, 3, 0.004, 'trim', 'body', wall='trim')
     # front splitter
-    box(M, (0, y_of(S, 0) - 0.02, 0.12), (S['W'] - 0.25, 0.14, 0.02), RU, 'trim', 'bumpF')
+    box(M, (0, y_end(S, 0) - 0.02, 0.12), (S['W'] - 0.25, 0.14, 0.02), RU, 'trim', 'bumpF')
 
 
 # --- mid-engine supercar (Huracan / Aventador class wedge): 4.62 x 2.0 x 1.14 m, wheelbase 2.7 m
@@ -306,7 +306,7 @@ spec('landyacht', **base_spec(5.85, 2.03, 1.42, 3.3, 1.1, 0.37, 1.62,
 
 def offroad_extra(M, S, Sf, lo):
     """spare wheel on the tailgate, tube bumpers, snorkel, roof rack"""
-    yR = y_of(S, 1)
+    yR = y_end(S, 1)
     spare_tire(M, (0, yR + 0.17, 1.0), 0.39, 0.25, lo)
     if lo:
         return
@@ -327,7 +327,7 @@ def offroad_extra(M, S, Sf, lo):
     x = -(S['W'] / 2 + 0.03)
     tube(M, [(x, y_of(S, 0.2), curve(S['belt'], 0.2) - 0.05), (x, y_of(S, tA), curve(S['belt'], tA) + 0.05), (x + 0.03, y_of(S, tA + 0.03), C['roof'] - 0.02)], 0.05, 8, 'trim', 'body')
     # tube bumper front
-    yF = y_of(S, 0) - 0.08
+    yF = y_end(S, 0) - 0.08
     box(M, (0, yF, 0.55), (S['W'] - 0.1, 0.12, 0.12), RF, 'trim', 'bumpF')
     for sx in (1, -1):
         box(M, (sx * 0.6, yF - 0.06, 0.62), (0.06, 0.03, 0.05), RF, 'chrome', 'bumpF')
