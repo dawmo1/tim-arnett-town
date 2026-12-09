@@ -1019,6 +1019,13 @@ updatesBtn.addEventListener('click', openUpdates);
 updEl.querySelector('.updClose').addEventListener('click', closeUpdates);
 document.querySelector('#menu .mmScrim').addEventListener('click', () => closeUpdates());
 markUpdates();
+// ---- the build you're running (index.html's tat-build, UTC yyyymmddhhmm), in the menu footer and the pause menu
+{
+  const b = document.querySelector('meta[name="tat-build"]')?.content || '';
+  const m = b.match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)$/);
+  const when = m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  for (const el of document.querySelectorAll('.buildTag')) el.textContent = b ? `Build ${b}${when ? ' · ' + when : ''}` : '';
+}
 // ---- What's new: the newest update with a showcase gets a few big cards, once, the first time a returning player
 // sees the menu after it (Dain 2026-12-09: an update showcase, not a tutorial). Brand-new players skip it.
 const scEl = document.getElementById('mmShowcase'), SHOWCASE = UPDATES.find((u) => u.showcase?.length) || null;
