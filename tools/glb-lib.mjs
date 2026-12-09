@@ -1,5 +1,10 @@
-// GLB helpers shared by add-region-model.mjs and add-region-district.mjs: read / write a binary glTF, read an
-// accessor as floats, node matrices (column-major 4x4).
+// GLB helpers shared by the tools that read and write models (add-region-model / -district, scan-bridges, fix-zfight):
+// read / write a binary glTF, read an accessor as floats, node matrices (column-major 4x4).
+// readGlb hands back plain data even for a meshopt-packed file (pack-glb.mjs): its buffer views are decoded into one
+// plain buffer (packed: true says it was packed), so readAcc and the node walks work the same on either.
+const { MeshoptDecoder } = await import(new URL('../vendor/addons/libs/meshopt_decoder.module.js', import.meta.url).href);
+await MeshoptDecoder.ready;
+const EXT = 'EXT_meshopt_compression';
 export function readGlb(buf) {
   if (buf.readUInt32LE(0) !== 0x46546c67) throw new Error('not a GLB');
   let o = 12, json = null, bin = null;
@@ -8,7 +13,30 @@ export function readGlb(buf) {
     if (type === 0x4e4f534a) json = JSON.parse(data.toString('utf8')); else if (type === 0x004e4942) bin = data;
     o += 8 + len;
   }
-  return { json, bin };
+  const packed = (json.extensionsUsed || []).includes(EXT);
+  if (packed) bin = unpack(json, bin);
+  return { json, bin, packed };
+}
+// a packed GLB's buffer views decoded back into one plain buffer (json is changed to match)
+function unpack(json, bin) {
+  const parts = []; let off = 0;
+  for (const v of json.bufferViews) {
+    const e = v.extensions && v.extensions[EXT];
+    let data;
+    if (e) {
+      const out = new Uint8Array(e.count * e.byteStride);
+      MeshoptDecoder.decodeGltfBuffer(out, e.count, e.byteStride, bin.subarray(e.byteOffset || 0, (e.byteOffset || 0) + e.byteLength), e.mode, e.filter);
+      delete v.extensions[EXT]; if (!Object.keys(v.extensions).length) delete v.extensions;
+      if (e.mode !== 'ATTRIBUTES') delete v.byteStride;
+      data = Buffer.from(out.buffer, out.byteOffset, out.byteLength);
+    } else data = bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength);
+    v.buffer = 0; v.byteOffset = off; v.byteLength = data.length; parts.push(data); off += data.length;
+    const p = (4 - (off % 4)) % 4; if (p) { parts.push(Buffer.alloc(p)); off += p; }
+  }
+  const out = Buffer.concat(parts);
+  json.buffers = [{ byteLength: out.length }];
+  for (const k of ['extensionsUsed', 'extensionsRequired']) { if (json[k]) json[k] = json[k].filter((x) => x !== EXT); if (json[k] && !json[k].length) delete json[k]; }
+  return out;
 }
 export function writeGlb(json, bin) {
   const pad = (b, c) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, c)]);

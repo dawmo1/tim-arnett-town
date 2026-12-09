@@ -1,19 +1,19 @@
 // Meshopt-compresses a GLB's vertex and index data in place (EXT_meshopt_compression), keeping everything else exactly
 // as Blender wrote it: the same nodes, names, transforms, materials and attributes (COLOR_0 / COLOR_1 included), the
-// same float attribute types (to within a fraction of a millimetre: BITS below). Vertices are renumbered in the
+// same float attribute types (positions to a 0.5 mm step: BITS and posBits below). Vertices are renumbered in the
 // order the triangles use them and a triangle may start at another corner (same winding, same triangle order).
 // three.js decodes it at load (assets.js sets the MeshoptDecoder, vendored at
 // vendor/addons/libs/meshopt_decoder.module.js by tools/build-vendor.mjs).
-//   cd tools && npm run pack                 packs the models listed below (skips files already packed)
+//   cd tools && npm run pack                 packs every model under assets/models (skips files already packed)
 //   node pack-glb.mjs path/to/file.glb ...   packs those files
-// Run it after re-exporting a listed model from Blender (assets/src/*.py writes the plain, unpacked GLB).
-import { readFileSync, writeFileSync } from 'node:fs';
+// Run it after re-exporting a model from Blender (assets/src/*.py writes the plain, unpacked GLB), then fix-zfight.mjs.
+// Every model is packed (2026-12-09: 34.7 MB of models down to 28.5 MB, 19.1 MB to 17.1 MB gzipped).
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { MeshoptEncoder } from 'meshoptimizer';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-// only the big ones are worth it (cars.glb is 5.2 MB, 1.9 MB gzipped; the next biggest is 0.7 MB)
-const DEFAULT = ['assets/models/cars.glb', 'assets/models/cars2.glb', 'assets/models/military.glb'];
+const DEFAULT = readdirSync(root + 'assets/models', { recursive: true }).filter((f) => f.endsWith('.glb')).map((f) => 'assets/models/' + f);
 const EXT = 'EXT_meshopt_compression';
 
 function readGlb(buf) {
@@ -34,9 +34,16 @@ function writeGlb(json, bin) {
   jh.writeUInt32LE(J.length, 0); jh.writeUInt32LE(0x4e4f534a, 4); bh.writeUInt32LE(B.length, 0); bh.writeUInt32LE(0x004e4942, 4);
   return Buffer.concat([head, jh, J, bh, B]);
 }
-// mantissa bits kept per float attribute (the exponent is shared by a vertex's components): positions within 0.2 mm on
-// a 5 m car (0.7 mm on the 12 m bus), normals within 0.06 degrees, texture coordinates within 1/4096
+// mantissa bits kept per float attribute (the exponent is shared by a vertex's components): positions at least 14 (posBits),
+// normals within 0.06 degrees, texture coordinates within 1/4096
 const BITS = { POSITION: 14, NORMAL: 10, TEXCOORD: 12, COLOR: 12, TANGENT: 10 };
+// Positions far from the model's origin get more bits, so a vertex keeps to a 0.5 mm step: 14 bits is a 1 mm step on a car and
+// 6 cm 300 m out (a region district), which snaps faces together and undoes fix-zfight.mjs's few-mm lifts
+const posBits = (data, count, size) => {
+  const f = new Float32Array(Uint8Array.from(data).buffer, 0, (count * size) / 4); let m = 0;
+  for (let i = 0; i < f.length; i++) { const a = Math.abs(f[i]); if (a > m) m = a; }
+  return Math.min(24, Math.max(BITS.POSITION, Math.ceil(Math.log2(Math.max(m, 1e-3) / 0.0005)) + 1));
+};
 const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }, BYTES = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
 
 // Number each primitive's vertices in the order its triangles first use them (the triangles themselves keep their
@@ -100,7 +107,7 @@ async function pack(file) {
     if (!u || u.bad) { v.byteOffset = put(data); v.buffer = 0; return; }
     // float attributes go through the exponential filter: still 32-bit floats when decoded (so dents and crumples can
     // keep writing into them), with the low mantissa bits dropped (BITS), which is what lets them compress
-    const bits = u.float && u.mode === 'ATTRIBUTES' ? BITS[u.sem.replace(/_\d+$/, '')] : 0;
+    const bits = u.float && u.mode === 'ATTRIBUTES' ? (u.sem === 'POSITION' ? posBits(data, u.count, u.size) : BITS[u.sem.replace(/_\d+$/, '')]) : 0;
     let input = new Uint8Array(data);
     if (bits) input = MeshoptEncoder.encodeFilterExp(input, u.count, u.size, bits);
     const enc = Buffer.from(MeshoptEncoder.encodeGltfBuffer(input, u.count, u.size, u.mode));
