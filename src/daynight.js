@@ -49,11 +49,26 @@ function refreshEnvLight() {
   if (!pmrem || !envChanged()) return;
   envGround.material.color.copy(C(0x6f8a60).lerp(C(0x1a2236), sky.night).lerp(C(0x555a60), sky.cloud * 0.5));
   const rt = pmrem.fromScene(envScene, 0, 0.1, 50);
-  R.scene.environment = rt.texture;
+  if (!sky.room) R.scene.environment = rt.texture;
   if (envRT) envRT.dispose();
   envRT = rt;
 }
 
+// In a room of your own under the street (sky.room, set by main.js: your place, a business) the fill light is the room's,
+// not the sky's: a warm white from above, the floor's bounce from below (the sky and the grass tinted ceilings green)
+let roomRT = null;
+function roomEnv() {
+  if (!pmrem) return null;
+  if (!roomRT) {
+    const s = new THREE.Scene();
+    s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 12), new THREE.MeshBasicMaterial({ color: 0xb8aea2, side: THREE.BackSide })));
+    const top = new THREE.Mesh(new THREE.CircleGeometry(6, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff4e4, side: THREE.DoubleSide })); top.position.y = 6; s.add(top);
+    const bot = new THREE.Mesh(new THREE.CircleGeometry(9.5, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5e5246, side: THREE.DoubleSide })); bot.position.y = -0.5; s.add(bot);
+    roomRT = pmrem.fromScene(s, 0, 0.1, 50);
+    s.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+  }
+  return roomRT.texture;
+}
 // refs: { scene, sun, hemi, skyMat, renderer }
 // fog distances follow the graphics setting (set from main)
 export const view = { near: 260, far: 1100 };
@@ -168,6 +183,8 @@ export function updateDayNight(dt, nowMs, cam) {
   R.hemi.intensity = 0.55 + 0.55 * sky.day * (1 - 0.3 * sky.cloud) + sky.flash * 3;
   R.hemi.color.copy(C(0xffffff).lerp(C(0x8ea2e0), sky.night));
   R.hemi.groundColor.copy(C(0x99bb99).lerp(C(0x2a3550), sky.night));
+  if (sky.room) { R.hemi.intensity = 0.8; R.hemi.color.setHex(0xfff2e0); R.hemi.groundColor.setHex(0x6a5d50); R.sun.intensity *= 0.15; }
+  if (pmrem) { const want = sky.room ? roomEnv() : envRT ? envRT.texture : R.scene.environment; if (want && R.scene.environment !== want) R.scene.environment = want; }
 
   // night lighting in the town
   const n = sky.night;
