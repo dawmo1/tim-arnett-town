@@ -342,6 +342,7 @@ const APPS = [
   { name: 'Taxi', icon: '🚕', act: () => dial('Quad City Cab', taxi) },
   { name: '911', icon: '✚', fn: nineOneOne },
   { name: 'Mechanic', icon: '🔧', act: () => dial('Mechanic', mechanic) },
+  { name: 'Cash Tapp', icon: '💸', act: () => web.openWeb('cashtapp', null, 'phone') }, // send / request money (src/web/sites/cashtapp.js)
   { name: 'Stash', icon: '💊', act: () => thenClose(() => ctx.stash?.(), 150) }, // what you carry from dealers (drugs.js): take one
 ];
 const COLS = 3;

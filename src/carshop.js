@@ -80,8 +80,8 @@ export const sellValue = (c) => Math.round((priceOf(c.ti) * 0.5 + (c.ms || 0) * 
 export const streetValue = (ti) => (priceOf(ti) ? Math.min(3000, Math.max(150, Math.round((priceOf(ti) * 0.06) / 10) * 10)) : 0);
 // a tracker and insurance makes a street car yours (it goes in the garage)
 export const trackerPrice = (ti) => (priceOf(ti) ? Math.max(250, Math.round((priceOf(ti) * 0.1) / 50) * 50) : 0);
-// Mostly Mutual: replacing a destroyed personal vehicle
-export const claimFee = (ti) => Math.max(100, Math.round((priceOf(ti) * 0.05) / 10) * 10);
+// Mostly Mutual: replacing a destroyed personal vehicle (cut by 30% on 2026-12-09: 3.5% of the price, $70 at least)
+export const claimFee = (ti) => Math.max(70, Math.round((priceOf(ti) * 0.035) / 10) * 10);
 export const STREET_COOLDOWN = 30 * 60 * 1000; // one street-car sale every 30 minutes (real time, kept in the save)
 
 // 0..1 bars for the listing cards. Road vehicles against each other; aircraft and boats on their own scale.

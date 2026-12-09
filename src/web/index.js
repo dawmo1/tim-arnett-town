@@ -10,6 +10,7 @@ import './sites/arnettauto.js';
 import './sites/mutual.js';
 import './sites/arms.js';
 import './sites/bank.js';
+import './sites/cashtapp.js'; // send / request money between players (paytx.js)
 import './sites/stocks.js';
 import './sites/tattler.js';
 import './sites/bridge.js';
