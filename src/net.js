@@ -479,13 +479,19 @@ export function pickProfile(srv, loc) {
   return out;
 }
 // put(path, value) -> Promise: the database write (a parameter so it can be tested without Firebase)
-// The 2026-12-09 fields (an overdrawn bank, who destroyed a car) on rules from before them: first try the save with just
-// those softened (the bank at 0, the names dropped; the browser's copy keeps them), before going lean.
+// The 2026-12-09 fields (an overdrawn bank, who destroyed a car, car decals) on rules from before them: a refused save
+// is first tried with just those softened (the bank at 0, the names and decals dropped; the browser's copy keeps them),
+// and only then goes lean.
 let soft = false;
 export function softProfile(p) {
   const o = { ...p };
   if (o.bank && o.bank.b < 0) o.bank = { ...o.bank, b: 0 };
-  if (o.gar && Array.isArray(o.gar.cars)) o.gar = { ...o.gar, cars: o.gar.cars.map((c) => { if (!c || (c.by === undefined && c.bn === undefined)) return c; const { by, bn, ...r } = c; return r; }) };
+  if (o.gar && Array.isArray(o.gar.cars)) o.gar = { ...o.gar, cars: o.gar.cars.map((c) => {
+    if (!c) return c;
+    const { by, bn, ...r } = c;
+    if (r.mods && r.mods.dec !== undefined) { const { dec, ...mods } = r.mods; r.mods = mods; }
+    return r;
+  }) };
   return o;
 }
 export function writeProfile(p, put) {
@@ -493,7 +499,7 @@ export function writeProfile(p, put) {
   if (soft) p = softProfile(p);
   return put(p).catch((e) => {
     if (!denied(e)) { console.warn('profile save failed', e); return; }
-    if (!soft) { soft = true; console.warn('profile save refused: trying without an overdrawn bank / car destroyers (rules not published yet)'); return writeProfile(p, put); }
+    if (!soft) { soft = true; console.warn('profile save refused: trying without an overdrawn bank / car destroyers / decals (rules not published yet)'); return writeProfile(p, put); }
     lean = true; console.warn('profile save refused (database rules not published for the newer fields): saving without them');
     return put(leanProfile(p)).catch((e2) => console.warn('profile save failed', e2));
   });
