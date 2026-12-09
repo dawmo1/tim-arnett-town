@@ -2,6 +2,16 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-09', title: 'Wednesday patch', items: [
+    'Stop signs are no longer doubled up: one sign per corner, with a plain back.',
+    'After a big update, a short "What\'s new" pop-up in the menu shows the biggest changes, once.',
+  ], showcase: [
+    { title: 'Casino night', text: 'Blackjack, roulette and slots got a full rework, and both casinos have a Lucky Wheel by the doors: one free spin a day for up to $25,000. The Arnett Belle walkway is solid now, with the casino door at the top.' },
+    { title: 'Hangars and hardware', text: 'Buy a hangar at Davenport Municipal or Quad City International and keep your planes and helicopters there. Big Muddy Defense Surplus on your phone sells a tank and a fighter jet, if you have the money.' },
+    { title: 'Make it yours', text: 'Mod shops sell decals for the hood, roof, trunk, doors or a full livery, and you can put your own picture on your car. Other players see it too.' },
+    { title: 'Cash Tapp', text: 'A new phone app to send money to, or ask for money from, anyone online, up to $10,000 at a time, straight to the bank.' },
+    { title: 'New weapon wheel', text: 'The weapon wheel is redesigned, with your stash on it. Doorbells are in as well: ring a neighbour\'s apartment from their building door.' },
+  ] },
   { date: '2026-12-09', title: 'Patch: walls, the riverboat, decals and crashes', items: [
     'Fixed getting stuck inside buildings: roofs no longer have holes at the edges of some blocks, getting out of a car against a wall puts you outside, and if you ever do end up inside a building you are moved out after a second.',
     'The Arnett Belle walkway is solid now and runs up to the boat, with the casino door at the top.',

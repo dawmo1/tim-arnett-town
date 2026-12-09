@@ -861,6 +861,7 @@ addEventListener('keydown', (e) => {
   if (ui.el.menu.hidden || playing || !document.getElementById('namePrompt').hidden || ui.el.menu.classList.contains('leaving') || creator.active) return;
   if (e.code === 'Backquote' && !e.repeat && e.target.tagName !== 'INPUT') { e.preventDefault(); openConsole(); return; } // the ~ console works here too (admin password lookups)
   if (startMap.active) return; // the start picker has its own keys (src/startmap.js)
+  if (!scEl.hidden) { scKey(e); return; }
   if (!updEl.hidden) { if (e.key === 'Escape') { e.preventDefault(); closeUpdates(); } return; }
   if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return; // typing a chat message or your name
   const i = mmIndex();
@@ -945,6 +946,7 @@ function showMenu() {
   mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); mmHeader();
   setTimeout(() => { loading(false); fx.setMusic(true); }, 1000); // (once the menu's own picture is in) the beat keeps playing under the menu
   setTimeout(() => ui.el.menu.classList.remove('intro'), 2200);
+  setTimeout(maybeShowcase, 2600);
 }
 // ---- Character: the look (the creator, src/creator.js) and the account, in one panel
 const charBtn = document.getElementById('charBtn');
@@ -1017,6 +1019,55 @@ updatesBtn.addEventListener('click', openUpdates);
 updEl.querySelector('.updClose').addEventListener('click', closeUpdates);
 document.querySelector('#menu .mmScrim').addEventListener('click', () => closeUpdates());
 markUpdates();
+// ---- What's new: the newest update with a showcase gets a few big cards, once, the first time a returning player
+// sees the menu after it (Dain 2026-12-09: an update showcase, not a tutorial). Brand-new players skip it.
+const scEl = document.getElementById('mmShowcase'), SHOWCASE = UPDATES.find((u) => u.showcase?.length) || null;
+const scId = SHOWCASE ? SHOWCASE.date + '|' + SHOWCASE.title : '';
+let scSeen = ''; try { scSeen = localStorage.getItem('tat-showcase-seen') || ''; } catch { /* private mode */ }
+let scAt = 0;
+function scDraw(dir = 1) {
+  const S = SHOWCASE.showcase, c = S[scAt], card = document.createElement('div'), art = document.createElement('div'), p = document.createElement('p');
+  card.className = 'scCard' + (dir < 0 ? ' back' : ''); art.className = 'scArt'; p.className = 'scText';
+  if (c.art) { const im = document.createElement('img'); im.src = c.art; im.alt = ''; art.append(im); }
+  const n = document.createElement('b'), t = document.createElement('i'); n.textContent = String(scAt + 1).padStart(2, '0'); t.textContent = c.title; art.append(n, t);
+  p.textContent = c.text; card.append(art, p);
+  scEl.querySelector('.scCards').replaceChildren(card);
+  scEl.querySelector('.scDots').replaceChildren(...S.map((_, i) => { const d = document.createElement('i'); if (i === scAt) d.className = 'on'; return d; }));
+  scEl.querySelector('.scBack').disabled = scAt === 0;
+  scEl.querySelector('.scNext').textContent = scAt === S.length - 1 ? 'Got it' : 'Next';
+}
+function scGo(d) {
+  const n = scAt + d; if (n < 0) return;
+  if (n >= SHOWCASE.showcase.length) { closeShowcase(); return; }
+  scAt = n; fx.soundUi('click'); scDraw(d);
+}
+function openShowcase() {
+  if (!SHOWCASE || !scEl.hidden || !updEl.hidden) return;
+  scAt = 0; scEl.querySelector('#scTitle').textContent = SHOWCASE.title; scDraw();
+  scEl.hidden = false; ui.el.menu.classList.add('modal'); fx.soundUi('confirm');
+  setTimeout(() => scEl.querySelector('.scNext').focus({ preventScroll: true }), 0);
+}
+function closeShowcase(toAll) {
+  if (scEl.hidden) return;
+  scEl.hidden = true; ui.el.menu.classList.remove('modal');
+  scSeen = scId; try { localStorage.setItem('tat-showcase-seen', scId); } catch { /* ignore */ }
+  if (toAll) openUpdates(); else { fx.soundUi('back'); playBtn.focus({ preventScroll: true }); }
+}
+function scKey(e) {
+  if (e.key === 'Escape') { e.preventDefault(); closeShowcase(); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); scGo(1); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); scGo(-1); }
+}
+scEl.querySelector('.scNext').addEventListener('click', () => scGo(1));
+scEl.querySelector('.scBack').addEventListener('click', () => scGo(-1));
+scEl.querySelector('.scAll').addEventListener('click', () => closeShowcase(true));
+document.querySelector('#menu .mmScrim').addEventListener('click', () => closeShowcase());
+// shown once the menu has come in, to players who've been on before (an earlier updates visit or a saved name)
+function maybeShowcase() {
+  if (!SHOWCASE || scSeen === scId || !(seenUpd || storedName)) return;
+  if (ui.el.menu.hidden || startMap.active || creator.active || mmOpen || !document.getElementById('namePrompt').hidden) return;
+  openShowcase();
+}
 // ---- Play: a map of where you can start (src/startmap.js); picking a place drops you in there
 const IOWA_TOWNS = new Set(['Davenport', 'Bettendorf', 'Le Claire']); // the other start towns are across the river, in Illinois
 const startMap = createStartMap({

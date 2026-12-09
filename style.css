@@ -178,10 +178,10 @@ button { font: inherit; }
 /* Account panel */
 #mmPanel .acStatus { color: #fff; }
 .acTabs { display: flex; gap: 4px; margin: 4px 0 12px; }
-.acTabs button, .acBtns button, .acSigned button, .updClose, .ccBar button { font: 400 19px/1 var(--display); text-transform: uppercase; letter-spacing: .5px; color: #fff; background: rgba(255,255,255,.1); border: 0; padding: 9px 16px 7px; cursor: pointer; transition: background .15s, color .15s; }
+.acTabs button, .acBtns button, .acSigned button, .updClose, .ccBar button, #mmShowcase footer button { font: 400 19px/1 var(--display); text-transform: uppercase; letter-spacing: .5px; color: #fff; background: rgba(255,255,255,.1); border: 0; padding: 9px 16px 7px; cursor: pointer; transition: background .15s, color .15s; }
 .acTabs button { flex: 1; }
-.acTabs button.on, .acTabs button:hover, .acBtns button, .acSigned button:hover, .updClose:hover, .ccBar button:hover { background: #fff; color: #000; }
-.acTabs button:focus-visible, .acBtns button:focus-visible, .acSigned button:focus-visible, .updClose:focus-visible, .ccBar button:focus-visible { outline: 3px solid #9fc08a; outline-offset: 2px; }
+.acTabs button.on, .acTabs button:hover, .acBtns button, .acSigned button:hover, .updClose:hover, .ccBar button:hover, #mmShowcase footer button:hover, #mmShowcase .scNext { background: #fff; color: #000; }
+.acTabs button:focus-visible, .acBtns button:focus-visible, .acSigned button:focus-visible, .updClose:focus-visible, .ccBar button:focus-visible, #mmShowcase footer button:focus-visible { outline: 3px solid #9fc08a; outline-offset: 2px; }
 .acForm { display: grid; gap: 10px; }
 .acForm label { display: grid; gap: 4px; font: 600 14px/1 var(--sans); text-transform: uppercase; letter-spacing: 1px; color: #cfd6dc; }
 .acForm input { width: 100%; font: 500 18px var(--sans); padding: 8px 10px; border: 0; border-bottom: 2px solid #fff; background: rgba(0,0,0,.55); color: #fff; letter-spacing: .5px; }
@@ -202,6 +202,27 @@ button { font: inherit; }
 .updList ul { margin: 0; padding-left: 20px; display: grid; gap: 5px; font-size: 17px; line-height: 1.3; color: #e6ebef; }
 .updList li::marker { color: #9fc08a; }
 .updClose { align-self: flex-end; }
+/* What's new: the big things in the latest update, once, the first time you're back after it (src/updates.js showcase) */
+#mmShowcase { position: absolute; left: 50%; top: 50%; z-index: 6; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 2 * var(--lb) - 24px); display: flex; flex-direction: column; background: rgba(0,0,0,.94); border-top: 3px solid #fff; box-shadow: 0 18px 60px rgba(0,0,0,.6); font-family: var(--sans); animation: mmModalIn .4s var(--ez) both; }
+#mmShowcase header { padding: 16px 24px 8px; border-bottom: 2px solid #fff; }
+#mmShowcase header small { display: block; font: 700 13px/1 var(--sans); letter-spacing: 2px; text-transform: uppercase; color: #9fc08a; }
+#mmShowcase h2 { margin: 6px 0 0; font: 400 30px/1 var(--display); text-transform: uppercase; }
+.scCards { position: relative; overflow: hidden; min-height: 0; flex: 1; }
+.scCard { display: grid; grid-template-rows: auto 1fr; animation: scIn .35s var(--ez) both; }
+.scCard.back { animation-name: scInBack; }
+.scArt { position: relative; height: clamp(120px, 26vh, 260px); background: linear-gradient(135deg, #1d2a1a, #0c0f0c 60%); overflow: hidden; }
+.scArt img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scArt b { position: absolute; right: 18px; bottom: -14px; font: 400 clamp(90px, 18vh, 170px)/1 var(--display); color: rgba(159,192,138,.22); }
+.scArt i { position: absolute; left: 24px; bottom: 16px; font: normal 400 clamp(30px, 5.4vh, 46px)/1 var(--display); text-transform: uppercase; text-shadow: 2px 2px 0 #000; max-width: 80%; }
+.scText { margin: 0; padding: 16px 24px 18px; font-size: 19px; line-height: 1.35; color: #e6ebef; overflow-y: auto; }
+#mmShowcase footer { display: flex; align-items: center; gap: 10px; padding: 12px 24px 16px; border-top: 1px solid rgba(255,255,255,.14); }
+.scDots { flex: 1; display: flex; justify-content: center; gap: 7px; }
+.scDots i { width: 9px; height: 9px; background: rgba(255,255,255,.3); transform: rotate(45deg); }
+.scDots i.on { background: #fff; }
+.scBack[disabled] { visibility: hidden; }
+@keyframes scIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+@keyframes scInBack { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .scCard { animation: none; } }
 /* Character creator: the list on the left, you in the lineup on the right */
 #menu.creating .mmMain, #menu.creating .mmLogo, #menu.creating .mmArt, #menu.creating .mmGrade, #menu.creating .mmNews { visibility: hidden; }
 #creator { position: absolute; top: var(--lb); bottom: var(--lb); left: var(--mx); display: flex; align-items: center; pointer-events: none; z-index: 2; }

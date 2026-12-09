@@ -1,8 +1,8 @@
 // Street and area detail placed from data, the same way in every town (see docs/references.md):
-// - OSM points (lamps, hydrants, benches, bins, post boxes, bus stops, flagpoles, stop signs, crossings, billboards,
+// - OSM points (lamps, hydrants, benches, bins, post boxes, bus stops, flagpoles, crossings, billboards,
 //   playgrounds, level crossings, silos/tanks, water towers, chimneys) where mapped; per kind, a tile with mapped ones
 //   gets no made-up ones
-// - street-name blades (real names) and stop signs at junctions
+// - street-name blades (real names) at junctions (stop signs are traffic.js's, the ones you can knock down)
 // - utility poles and wires: OSM power lines where mapped, else local practice (down the alleys in the pre-war grid,
 //   one side of the street elsewhere, buried in post-1975 subdivisions and downtowns)
 // - OSM fences / walls / hedges (never across a carriageway), driveways, parking aisles, drive-throughs, farm tracks, tree rows
@@ -206,19 +206,7 @@ function walk(l, step, fn, start = step / 2) {
 
 // ---------- street-name blades and stop signs ----------
 export function streetSigns(t, NB, SB, boxes, posts) {
-  const N = G.nodes, stops = pointsOf(t, 'st');
-  const stopUV = nameUV('stop', 'STOP', t.key), backUV = nameUV('stopback', 'BACK', t.key);
-  const stopSign = (e, fromA, r) => {
-    const p = pointOnEdge(e, fromA ? Math.min(e.len * 0.5, r + 1.8) : Math.max(e.len * 0.5, e.len - r - 1.8));
-    const q = pointOnEdge(e, fromA ? Math.min(e.len, r + 4) : Math.max(0, e.len - r - 4));
-    let tx = p.x - q.x, tz = p.z - q.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl; // incoming travel direction
-    const o = e.width / 2 + 0.9, sp = placeOff(p.x - tz * o, p.z + tx * o, 0.15, { side: 1 }); if (!sp) return;
-    const sx = sp.x, sz = sp.z;
-    if (!inTile(t, sx, sz)) return;
-    const y = terrainHeight(sx, sz); posts?.push({ kind: 'stopsign', x: sx, z: sz });
-    obox(SB, sx, sz, 1, 0, 0.035, 0.035, y - 0.2, y + 2.3, POST, PL);
-    panel(NB, sx - tx * 0.05, y + 2.25, sz - tz * 0.05, -tx, -tz, 0.76, 0.76, sub(stopUV), sub(backUV)); // signs break, so no wall
-  };
+  const N = G.nodes;
   for (const k of nodesIn(t)) {
     const adj = G.adj[k].filter((id) => G.edges[id]); if (adj.length < 3 || adj.some((id) => G.edges[id].bridge)) continue;
     const x = N.x[k], z = N.z[k], r = nodeRadius(k);
@@ -239,21 +227,7 @@ export function streetSigns(t, NB, SB, boxes, posts) {
         panel(NB, px, y + 2.8, pz, -d1[1], d1[0], 1.4, 0.3, nameUV('street', e1.name, t.key));
       }
     }
-    // stop signs from the junction's control (mapped stop signs nearby are drawn from the points instead)
-    if (N.ctrl[k] !== 2 || stops.some((s) => Math.hypot(s.x - x, s.z - z) < 30)) continue;
-    const top = Math.max(...adj.map((id) => RANK[G.edges[id].cls] ?? 1)), allWay = adj.every((id) => (RANK[G.edges[id].cls] ?? 1) === top);
-    for (const id of adj) {
-      const e = G.edges[id], fromA = e.a === k;
-      if (!(fromA ? e.lb > 0 : e.lf > 0) || e.cls === 'motor' || e.cls === 'service' || e.cls === 'track') continue;
-      if (!allWay && (RANK[e.cls] ?? 1) === top) continue;
-      stopSign(e, fromA, r);
-    }
-  }
-  // mapped stop signs: face the traffic arriving at the nearer junction of the street they're on
-  for (const s of stops) {
-    const q = nearestEdge(s.x, s.z, 25); if (!q) continue;
-    const e = q.e, toB = q.s > e.len / 2, k = toB ? e.b : e.a;
-    stopSign(e, !toB, G.adj[k].length >= 3 ? nodeRadius(k) : 2);
+    // (stop signs: traffic.js draws one per stop approach, the one you can knock down; these used to stand beside it)
   }
 }
 

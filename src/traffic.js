@@ -368,13 +368,16 @@ const sigList = []; // {k, heading, lampIdx}
 function initSignals() {
   const housing = new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.6 });
   const mk = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; scene.add(m); return m; };
-  const stopTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#c62828'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; g.lineTo(64 + Math.cos(a) * 62, 64 + Math.sin(a) * 62); } g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#fff'; g.font = 'bold 40px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('STOP', 64, 66); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  // the face (red, STOP) and the plain grey back of the octagon, each one-sided
+  const octTex = (back) => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = back ? '#8d9094' : '#c62828'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; g.lineTo(64 + Math.cos(a) * 62, 64 + Math.sin(a) * 62); } g.fill(); if (!back) { g.strokeStyle = '#fff'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#fff'; g.font = 'bold 40px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('STOP', 64, 66); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const stopTex = octTex(false), backTex = octTex(true);
   sig = {
     pole: mk(new THREE.CylinderGeometry(0.11, 0.13, 1, 6).translate(0, 0.5, 0), housing, 600),
     arm: mk(new THREE.BoxGeometry(0.12, 0.12, 1).translate(0, 0, 0.5), housing, 600),
     head: (() => { let g = null; gltf('props')?.scene.traverse((o) => { if (!g && o.isMesh && o.name === 'p_signal') g = o.geometry; }); return g ? mk(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 }), 600) : mk(new THREE.BoxGeometry(0.42, 1.15, 0.32), housing, 600); })(),
     lamp: mk(new THREE.CircleGeometry(0.13, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }), 1800),
-    stop: mk(new THREE.PlaneGeometry(0.75, 0.75), new THREE.MeshStandardMaterial({ map: stopTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }), 800),
+    stop: mk(new THREE.PlaneGeometry(0.75, 0.75), new THREE.MeshStandardMaterial({ map: stopTex, alphaTest: 0.5, roughness: 0.6 }), 800),
+    stopBack: mk(new THREE.PlaneGeometry(0.75, 0.75).rotateY(Math.PI).translate(0, 0, -0.012), new THREE.MeshStandardMaterial({ map: backTex, alphaTest: 0.5, roughness: 0.8 }), 800),
   };
   W.onStream('built', () => { sigDirty = true; });
   W.onStream('unloaded', () => { sigDirty = true; });
@@ -413,11 +416,11 @@ function rebuildSignals() {
         for (const dy of [0.32, 0, -0.32]) { o.position.set(hx + fx, py + 5.35 + dy, hz + fz); o.rotation.set(0, face, 0); o.updateMatrix(); sig.lamp.setMatrixAt(nl++, o.matrix); }
       } else if (ctrl === 2 && ns < 800) {
         o.position.set(px, py, pz); o.rotation.set(0, 0, 0); o.scale.set(0.5, 2.6, 0.5); o.updateMatrix(); sig.pole.setMatrixAt(np++, o.matrix);
-        o.position.set(px, py + 2.3, pz); o.rotation.set(0, face, 0); o.scale.set(1, 1, 1); o.updateMatrix(); sig.stop.setMatrixAt(ns++, o.matrix);
+        o.position.set(px, py + 2.3, pz); o.rotation.set(0, face, 0); o.scale.set(1, 1, 1); o.updateMatrix(); sig.stopBack.setMatrixAt(ns, o.matrix); sig.stop.setMatrixAt(ns++, o.matrix);
       }
     }
   }
-  sig.pole.count = np; sig.arm.count = na; sig.head.count = nh; sig.lamp.count = nl; sig.stop.count = ns;
+  sig.pole.count = np; sig.arm.count = na; sig.head.count = nh; sig.lamp.count = nl; sig.stop.count = sig.stopBack.count = ns;
   for (const m of Object.values(sig)) m.instanceMatrix.needsUpdate = true;
 }
 const C_RED = new THREE.Color(0xff2a1a), C_YEL = new THREE.Color(0xffc21a), C_GRN = new THREE.Color(0x2bff6a), C_OFF = new THREE.Color(0x1d1f22);
