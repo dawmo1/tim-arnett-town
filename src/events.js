@@ -121,7 +121,9 @@ function step(ev, dt) {
     ev.st = ev.seen ? ev.t - ev.seenT : -1;
     if (!ev.seen && !ev.job) { // waiting for you: nothing happens yet
       if (ev.t > Math.max(OFFER_LIFE, ev.T.life || 0) || (d > 600 && ev.t > 20)) fail(ev, '');
-      else if ((ev.theme === 'chaos' || ev.theme === 'help') && ev.people.length && ev.people.every((w) => w.mode !== 'script' && w.mode !== 'hostile' && !w.held)) fail(ev, '');
+      else if (ev.T.waiting) ev.T.waiting(ev, dt); // (keeps the scene as it was: a burning car doesn't go up before you get there)
+      if (ev.done) return;
+      if ((ev.theme === 'chaos' || ev.theme === 'help') && ev.people.length && ev.people.every((w) => w.mode !== 'script' && w.mode !== 'hostile' && !w.held)) fail(ev, '');
       return;
     }
     try { ev.T.update(ev, dt); } catch (e) { console.warn('street event', ev.id, e); fail(ev, ''); }

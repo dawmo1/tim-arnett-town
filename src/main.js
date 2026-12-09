@@ -4172,7 +4172,7 @@ function openShop(title, items, rebuild, opt = {}) { // rebuild: () => items, re
       const li = document.createElement('li'), b = document.createElement('button');
       // it.act: a row that does its own thing (use from the stash, a business's laptop): no price taken, `tag` in the price spot
       const broke = !it.act && it.tag === undefined && eco.cash < it.price;
-      b.innerHTML = `<span>${it.label}<small>${it.sub || ''}${broke ? ` · not enough cash (need $${it.price - eco.cash} more)` : ''}</small></span><span class="price">${it.tag ?? '$' + it.price}</span>`;
+      b.innerHTML = `<span>${it.label}<small>${it.sub || ''}${broke ? ` · not enough cash (need $${(it.price - eco.cash).toLocaleString('en-US')} more)` : ''}</small></span><span class="price">${it.tag ?? '$' + (it.price?.toLocaleString('en-US') ?? it.price)}</span>`;
       b.disabled = broke || (it.ok && !it.ok()) || (it.tag !== undefined && !it.act);
       b.addEventListener('click', () => {
         if (it.act) { it.act(); ui.setCash(eco.cash); if (shopOpen) { if (rebuild) items = rebuild(); render(); } return; }

@@ -298,7 +298,9 @@ function dom() {
 }
 const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 export function mission(ev, text, secs = 7, fail = false) {
-  dom(); owner = ev;
+  dom();
+  if (owner !== ev) { timeEl.hidden = true; shownSec = -1; } // (another event's countdown doesn't stay up under this one)
+  owner = ev;
   lineEl.innerHTML = esc(text).replace(/\*(.+?)\*/g, '<b>$1</b>').replace(/#(.+?)#/g, '<i>$1</i>').replace(/@(.+?)@/g, '<u>$1</u>');
   lineEl.classList.toggle('fail', fail); lineEl.hidden = false;
   hideAt = secs ? performance.now() + secs * 1000 : Infinity;

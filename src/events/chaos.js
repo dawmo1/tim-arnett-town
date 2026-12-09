@@ -67,6 +67,7 @@ export default [
       ev.x = v.x; ev.z = v.z; ev.goal = 'Pull the @driver@ out of the burning car.';
       return true;
     },
+    waiting(ev) { if (ev.v.burnAt && !ev.v.exploded) ev.v.burnAt = K.ctx.now(); }, // (it would blow up 16 s in, long before anyone walks up)
     update(ev, dt) {
       const v = ev.v;
       if (!v.burnAt || v.exploded) return fail(ev, v.exploded ? 'The car went up in flames.' : ''); // the fire crew beat you to it

@@ -23,7 +23,7 @@ const KIND = {
   pump: { r: 0.45, m: 0.7, shot: true, boom: true, hits: 3 }, // gas pumps: a few bullets, a hard crash or a blast and they go up
   streetlight: { r: 0.2, m: 0.45, pole: 7.5 }, signal: { r: 0.2, m: 0.55, pole: 6.2 }, stop: { r: 0.12, m: 0.1, shot: true, pole: 2.6 },
 };
-const CELL = 10, RESPAWN = 180, MAX_POLES = 8, MAX_GEYSERS = 4;
+const CELL = 10, RESPAWN = 180, MAX_POLES = 8, MAX_GEYSERS = 4, CHAIN = 4;
 const grid = new Map(); // cell -> [entry]; entry = {ref, kind, x, y, z, h, tile}
 const ck = (i, j) => i * 100003 + j;
 const broken = []; // {ref, kind, at, x, z, sig}
@@ -182,10 +182,10 @@ export function hitByCar(v) {
 // An explosion at (x, y, z): everything within r breaks and flies outward.
 export function blast(x, y, z, r, remote = false) {
   quietBlast = remote;
-  for (const e of near(x, z, r, tmp)) {
+  for (const e of near(x, z, r + CHAIN, tmp)) {
     const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz);
-    if (d > r || Math.abs(e.y - y) > r) continue;
-    const f = (1 - d / r) * 14 + 3;
+    if (d > r + (KIND[e.kind]?.boom ? CHAIN : 0) || Math.abs(e.y - y) > r) continue; // (pumps a column apart, up to ~13 m, still go up in a chain)
+    const f = Math.max(0, 1 - d / r) * 14 + 3;
     smash(e, (dx / (d || 1)) * f, 4 + f * 0.5, (dz / (d || 1)) * f);
   }
   quietBlast = false;
