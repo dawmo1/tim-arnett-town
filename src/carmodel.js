@@ -36,6 +36,7 @@ function templates() {
       if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c);
       else if (c.name === 'wheel') T.wheel = c;
     }
+    if (T.wheel) wheelBacks(T.wheel);
   }
   const g2 = gltf('cars2');
   if (g2) { for (const c of g2.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n2 = true; }
@@ -585,15 +586,162 @@ function lodSwitch(g) {
   return lo.length ? new LodSwitch(hi, lo) : null;
 }
 
-// ---------- build one vehicle mesh ----------
+// ---------- the underside: a dark floor pan, axles and an exhaust; how far the body can come down over the wheels ----------
+// Worked out once per model, the first time one is built (before carSpace, so the new parts get aCar like the rest).
+// Looking up from low down (a car on its roof, on a ramp, the camera at the kerb) you saw through the hubs and into the
+// body (single-sided panels); the pan is one flat downward-facing layer under everything between the wheels, in the
+// same flat black as the models' own 'under' parts, merged into the LOD models like any other part (no extra draws).
 const WHEEL_R = 0.33;
+const NO_PAN = new Set([...BIKE_KEYS, 'boat', 'heli', 'jetski', 'pontoon', 'monster', 'tractor', 'combine', 'atv', 'golfcart']);
+const archRoom = new Map(); // key -> metres the body can come down over its wheels before a tyre shows through (Infinity: no arches)
+export const roomOf = (v) => v?.mesh?.userData?.parts?.room ?? Infinity;
+// a wheel's half width (as makeWheel scales the shared wheel; its tyre is 0.112 m either side of the hub)
+function wheelHalfW(key, r) {
+  const sx = r / WHEEL_R;
+  return 0.112 * (BIKE_KEYS.has(key) ? 0.4 : BIG_WHEELS.has(key) ? sx * 0.95 : FARM_KEYS.has(key) ? sx * (r > 0.7 ? 0.85 : 0.8) : sx);
+}
+// the body's triangles in the model's own space (high detail, glass left out), bucketed on a 25 cm grid in x / z
+const GC = 0.25, LO_NAME = /_lo(?:_\d+)?$/;
+function bodyGrid(src) {
+  src.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(src.matrixWorld).invert(), mtx = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const cells = new Map(), tris = [], box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+  src.traverse((m) => {
+    if (!m.isMesh || m.material?.name === 'glass') return;
+    for (let o = m; o && o !== src; o = o.parent) if (LO_NAME.test(o.name)) return;
+    const P = m.geometry.attributes.position, I = m.geometry.index, n = I ? I.count : P.count;
+    mtx.multiplyMatrices(inv, m.matrixWorld);
+    for (let i = 0; i + 2 < n; i += 3) {
+      a.fromBufferAttribute(P, I ? I.getX(i) : i).applyMatrix4(mtx); b.fromBufferAttribute(P, I ? I.getX(i + 1) : i + 1).applyMatrix4(mtx); c.fromBufferAttribute(P, I ? I.getX(i + 2) : i + 2).applyMatrix4(mtx);
+      const t = tris.length; tris.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+      const x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x), z0 = Math.min(a.z, b.z, c.z), z1 = Math.max(a.z, b.z, c.z);
+      box.x0 = Math.min(box.x0, x0); box.x1 = Math.max(box.x1, x1); box.z0 = Math.min(box.z0, z0); box.z1 = Math.max(box.z1, z1);
+      for (let gx = Math.floor(x0 / GC); gx <= Math.floor(x1 / GC); gx++) for (let gz = Math.floor(z0 / GC); gz <= Math.floor(z1 / GC); gz++) {
+        const k = gx * 4096 + gz; let L = cells.get(k); if (!L) cells.set(k, (L = [])); L.push(t);
+      }
+    }
+  });
+  return { cells, tris, box };
+}
+// the heights where the body crosses the vertical line through (x, z), lowest first
+function surfaces(G, x, z) {
+  const L = G.cells.get(Math.floor(x / GC) * 4096 + Math.floor(z / GC)), T = G.tris, out = [];
+  if (!L) return out;
+  for (const t of L) {
+    const ax = T[t], az = T[t + 2], bx = T[t + 3], bz = T[t + 5], cx = T[t + 6], cz = T[t + 8];
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-9) continue;
+    const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, w = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, k = 1 - u - w;
+    if (u < -1e-6 || w < -1e-6 || k < -1e-6) continue;
+    out.push(u * T[t + 1] + w * T[t + 4] + k * T[t + 7]);
+  }
+  return out.sort((p, q) => p - q);
+}
+function underside(key, src) {
+  if (archRoom.has(key)) return;
+  const wheels = [];
+  for (const c of src.children) {
+    const part = c.name.split('__')[1] || c.name;
+    if (part.startsWith('w_') && !c.children.length) { const r = Math.max(0.2, c.position.y); wheels.push({ x: c.position.x, y: c.position.y, z: c.position.z, r, hw: wheelHalfW(key, r), front: part.includes('F') }); }
+  }
+  if (!wheels.length || key === 'monster') { archRoom.set(key, Infinity); return; } // (the monster truck's body rides 95 cm up on its own wheels)
+  const G = bodyGrid(src);
+  // arches: from the top of each tyre (across its tread, along its front and back) up to the topmost skin above it
+  // (the wing, the quarter panel, a bed floor). The models' wheel-well liners sit ~5.5 cm over the tyres, and above
+  // that a tyre shows through a wing or into a truck's cab (seen through its windscreen), so never more than 5 cm.
+  // carmods.js lowers the body that far at most and makes up the rest with low-profile wheels.
+  let room = Infinity;
+  for (const w of wheels) for (const fx of [-0.6, -0.3, 0, 0.3, 0.6]) for (const fz of [-0.6, -0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45, 0.6]) {
+    const x = w.x + fx * w.hw, dz = fz * w.r, top = w.y + Math.sqrt(w.r * w.r - dz * dz);
+    const hit = surfaces(G, x, w.z + dz).pop();
+    if (hit !== undefined && hit > w.y + w.r * 0.3) room = Math.min(room, hit - top);
+  }
+  archRoom.set(key, Math.max(0, Math.min(0.05, room - 0.015))); // (a margin for the skin between the samples)
+  if (NO_PAN.has(key)) return;
+  // the pan: 20 cm cells wherever the body is overhead at every corner, clear of the tyres (the front ones as they steer)
+  const C = 0.2, B = G.box, cells = [];
+  const clear = (x0, x1, z0, z1) => wheels.every((w) => { const m = w.hw + (w.front ? 0.17 : 0.05); return x1 < w.x - m || x0 > w.x + m || z1 < w.z - w.r - 0.07 || z0 > w.z + w.r + 0.07; });
+  for (let x0 = B.x0 + 0.02; x0 + C <= B.x1 - 0.02 + 1e-6; x0 += C) for (let z0 = B.z0 + 0.02; z0 + C <= B.z1 - 0.02 + 1e-6; z0 += C) {
+    const x1 = x0 + C, z1 = z0 + C;
+    if (!clear(x0, x1, z0, z1)) continue;
+    let lo = Infinity;
+    for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]]) { const s = surfaces(G, x, z); if (!s.length) { lo = -Infinity; break; } lo = Math.min(lo, s[0]); }
+    if (lo > -Infinity) cells.push([x0, x1, z0, z1, lo]);
+  }
+  if (cells.length < 6) return;
+  const lows = cells.map((c) => c[4]).sort((p, q) => p - q), axleY = Math.min(...wheels.map((w) => w.y));
+  const y = Math.max(0.1, lows[Math.floor(lows.length * 0.45)] - 0.02);
+  const pan = [];
+  const zf = Math.max(...wheels.map((w) => w.z)), zb = Math.min(...wheels.map((w) => w.z));
+  // (beyond the axles only where the body comes down close to it: under a bumper that curves up it would stick out)
+  for (const [x0, x1, z0, z1, lo] of cells) if (lo >= y + 0.005 && ((z0 > zb && z1 < zf) || lo <= y + 0.05)) pan.push([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z0], [x1, y, z1], [x0, y, z1], [x0, y, z0], [x1, y, z1], [x1, y, z0], [x0, y, z0], [x0, y, z1], [x1, y, z1]); // (both ways: from above it's the floor seen through a pickup's bed or the windows)
+  if (pan.length < 72) return;
+  // axles (a beam between each pair of wheels, just under the pan where the hubs sit higher) and an exhaust to the back
+  const bits = [], by = Math.max(0.09, Math.min(axleY, y - 0.045)), zr = B.z0;
+  const pairs = new Map(); for (const w of wheels) { const k = Math.round(w.z * 10); pairs.set(k, Math.max(pairs.get(k) || 0, Math.abs(w.x) - w.hw * 0.9)); }
+  for (const [k, hx] of pairs) if (hx > 0.2) boxTris(bits, 0, by, k / 10, hx * 2, 0.07, 0.08);
+  const ex = Math.min(0.45, (B.x1 - B.x0) * 0.2), ey = Math.max(0.1, y - 0.05), zm = (B.z0 + B.z1) / 2;
+  boxTris(bits, ex, ey, (zm + zr) / 2 + 0.1, 0.07, 0.06, Math.max(0.3, zm - zr - 0.3)); // the pipe
+  boxTris(bits, ex, ey - 0.01, zr + 0.55, 0.3, 0.13, 0.5); // the silencer
+  boxTris(bits, ex, ey, zr + 0.12, 0.08, 0.07, 0.26); // the tailpipe
+  const add = (part, tris, mat) => {
+    const g = new THREE.BufferGeometry(), pos = new Float32Array(tris.length * 3);
+    tris.forEach((p, i) => pos.set(p, i * 3));
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const holder = new THREE.Object3D(); holder.name = `${key}__${part}`;
+    for (const d of ['hi', 'lo']) { const m = new THREE.Mesh(g, mat); m.name = `${key}__${part}_${d}`; holder.add(m); }
+    src.add(holder);
+  };
+  add('underpan', pan, new THREE.MeshBasicMaterial({ name: 'under' }));
+  add('underbits', bits, new THREE.MeshStandardMaterial({ name: 'trim' }));
+}
+// an axis-aligned box as triangles (outward faces) centred on (x, y, z), size w x h x d
+function boxTris(out, x, y, z, w, h, d) {
+  const X = [x - w / 2, x + w / 2], Y = [y - h / 2, y + h / 2], Z = [z - d / 2, z + d / 2], v = (i, j, k) => [X[i], Y[j], Z[k]];
+  const q = (a, b, c, e) => out.push(a, b, c, a, c, e);
+  q(v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1)); q(v(0, 1, 0), v(0, 1, 1), v(1, 1, 1), v(1, 1, 0)); // bottom, top
+  q(v(0, 0, 0), v(0, 0, 1), v(0, 1, 1), v(0, 1, 0)); q(v(1, 0, 0), v(1, 1, 0), v(1, 1, 1), v(1, 0, 1)); // sides
+  q(v(0, 0, 0), v(0, 1, 0), v(1, 1, 0), v(1, 0, 0)); q(v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1)); // ends
+}
+// The shared wheel is open on its inner side: from under the car you saw straight through the hub. A dark backing
+// disc (both ways round) goes into each tyre mesh, so it costs no extra draws.
+function wheelBacks(wheel) {
+  wheel.traverse((m) => {
+    if (!m.isMesh || m.material?.name !== 'tire' || m.userData.backed) return;
+    m.userData.backed = true;
+    let lo = false; for (let o = m; o; o = o.parent) if (LO_NAME.test(o.name)) lo = true;
+    const x = lo ? -0.096 : -0.086, r = lo ? 0.216 : 0.21, n = lo ? 12 : 24, tris = [];
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2, c = [x, 0, 0], p = [x, Math.cos(a0) * r, Math.sin(a0) * r], q = [x, Math.cos(a1) * r, Math.sin(a1) * r];
+      tris.push(c, p, q, c, q, p);
+    }
+    appendTris(m, tris);
+  });
+}
+// add triangles (points in the mesh's own space) to a mesh's geometry, keeping its attributes (made up for the new ones)
+function appendTris(m, tris) {
+  const g = m.geometry, n0 = g.attributes.position.count, n1 = tris.length, out = new THREE.BufferGeometry();
+  const extra = new THREE.BufferGeometry(); extra.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tris.flat()), 3)); extra.computeVertexNormals();
+  for (const name of Object.keys(g.attributes)) {
+    const A = g.attributes[name], E = extra.attributes[name], k = A.itemSize, arr = new Float32Array((n0 + n1) * k), get = [A.getX, A.getY, A.getZ, A.getW];
+    for (let i = 0; i < n0; i++) for (let j = 0; j < k; j++) arr[i * k + j] = get[j].call(A, i);
+    for (let i = 0; i < n1; i++) for (let j = 0; j < k; j++) arr[(n0 + i) * k + j] = E ? E.array[i * k + j] : arr[j];
+    out.setAttribute(name, new THREE.BufferAttribute(arr, k));
+  }
+  const idx = [];
+  if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(g.index.getX(i)); else for (let i = 0; i < n0; i++) idx.push(i);
+  for (let i = 0; i < n1; i++) idx.push(n0 + i);
+  out.setIndex(idx);
+  m.geometry = out;
+}
+
+// ---------- build one vehicle mesh ----------
 export function buildCarMesh(ti, color, opts = {}) {
   const t = templates(); if (!t) return null;
   const key = KEYS[ti], src = t.types.get(key); if (!src) return null;
   if (!DECAL.map) DECAL.map = decals();
   const dirt = opts.dirt ?? 0;
   if (FIXED[key] !== undefined) color = FIXED[key]; // (police: black and white)
-  if (!src.userData.carSpace) { src.userData.carSpace = true; carSpace(src); }
+  if (!src.userData.carSpace) { src.userData.carSpace = true; underside(key, src); carSpace(src); }
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const root = src.clone(true);
   root.position.set(0, 0, 0);
@@ -651,6 +799,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   // a stand-in for the old "driver head" (people are seated in cars by main.js now)
   const head = new THREE.Object3D(); head.visible = false; body.add(head);
   g.userData.driverHead = head;
+  parts.room = archRoom.get(key) ?? Infinity; // (carmods: how low the suspension can go; animateWheels: how far a bump pushes a wheel up)
   g.userData.body = body;
   g.userData.parts = parts;
   g.userData.lamps = { head: parts.lamps.head, tail: parts.lamps.tail, bar: parts.lamps.bar || null, size: ti === 4 || ti === 5 || ['dirtbike', 'atv', 'golfcart', 'jetski'].includes(key) ? 0.9 : 1.25 };
@@ -698,6 +847,8 @@ export function animateWheels(v, dt) {
   const sp = v.speed || 0;
   const steer = v.steerIn !== undefined && v.steerIn !== null ? -v.steerIn * 0.5 : Math.max(-0.5, Math.min(0.5, yawRate * v.T.len * 0.5 / Math.max(2, Math.abs(sp)) * Math.sign(sp || 1)));
   v.steerVis = (v.steerVis || 0) + (steer - (v.steerVis || 0)) * Math.min(1, dt * 8);
+  // a bump pushes the wheels up into the arches only as far as the room left over a lowered body (a bump stop)
+  if (P.room < Infinity) { const stop = -Math.max(0, P.room + (P.tuck || 0) - (P.drop || 0)); if ((v.sy || 0) < stop) v.sy = stop; }
   for (const w of P.wheels) {
     if (w.userData.y0 === undefined) w.userData.y0 = w.position.y;
     w.position.y = w.userData.y0 - (v.sy || 0); // wheels stay on the road while the body bounces
