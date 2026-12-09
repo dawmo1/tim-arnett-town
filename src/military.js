@@ -138,6 +138,8 @@ const SPOTS = [
   { id: 'mil_jet_1', kind: 'jet', x: 3215, z: 588, h: RODMAN_H - 0.4 },
 ];
 export const spotsList = () => SPOTS;
+// map blips: where the tanks and the jets stand (so people can find them on the island)
+export const blips = () => [{ x: 3102, z: 651, type: 'military', name: 'Tanks (Rock Island Arsenal)' }, { x: 3197, z: 589, type: 'militaryjet', name: 'Fighter jets (Rock Island Arsenal)' }];
 // the parked jets and tanks within reach whose ground is loaded (main.js spawns the ones it doesn't have yet)
 export function militarySpots(px, pz) {
   if (!W.D.index || Math.abs(px - ARSENAL.x) > ARSENAL.r || Math.abs(pz - ARSENAL.z) > ARSENAL.r) return [];

@@ -602,6 +602,7 @@ function mapBlips() {
   b.push(...cargoBlips());
   b.push(...garage.blips(), ...modshop.blips());
   b.push(...property.blips());
+  b.push(...mil.blips()); // the tanks and jets at Rock Island Arsenal
   b.push(...ebikes.blips(me.x, me.z));
   b.push(...dealerBlips(true, me.x, me.z), ...biz.bizBlips(true, me.x, me.z));
   for (const r of remotes.values()) if (!r.dead) b.push({ x: r.x, z: r.z, type: 'player', name: r.name });
@@ -4365,14 +4366,17 @@ function hostChores(dt, nowMs) {
   if (cleanT > 0) return;
   cleanT = 5;
   const anyoneNear = (v, r) => Math.hypot(me.x - v.x, me.z - v.z) < r || [...remotes.values()].some((p) => Math.hypot(p.x - v.x, p.z - v.z) < r);
+  // (a driver who quit the game while driving left their uid on the car: it counts as nobody's, or the car stayed put
+  // forever, e.g. an Arsenal tank's spot stayed empty for everyone until the daily refresh)
+  const drives = (d) => !!d && (d === net.uid || !!net.players[d]);
   for (const v of vehicles) {
-    if (v === me.veh || v.driver || v.localSim || v.mission) continue; // (v.mission: a business job's van / truck, events/biz.js)
+    if (v === me.veh || drives(v.driver) || v.localSim || v.mission) continue; // (v.mission: a business job's van / truck, events/biz.js)
     const wrecked = v.exploded && nowMs - (v.burnAt || 0) > 60000;
     const abandoned = v.mode === 'free' && !v.exploded && nowMs - (v.touchedAt || nowMs) > 180000;
     if ((wrecked || abandoned) && !anyoneNear(v, 90)) { removeVehicle(v.id); resetVehicle(v); }
   }
   for (const [id, rec] of farVeh) { // the same for the far-away ones we only hold as records
-    const wrecked = rec.e && nowMs - (rec.b || 0) > 60000, abandoned = !rec.d && !rec.e && nowMs - (rec.seen || nowMs) > 180000;
+    const wrecked = rec.e && nowMs - (rec.b || 0) > 60000, abandoned = !drives(rec.d) && !rec.e && nowMs - (rec.seen || nowMs) > 180000;
     if ((wrecked || abandoned) && !anyoneNear(rec, 90)) { farVeh.delete(id); removeVehicle(id); }
   }
 }
@@ -4412,6 +4416,7 @@ function updateHud(dt, t) {
     // minor places only nearby (they'd crowd the radar); the important ones as before
     const blips = poiBlips().filter((p) => Math.abs(p.x - me.x) < 150 && Math.abs(p.z - me.z) < 150);
     for (const h of W.places.hospitals) if (Math.abs(h.x - me.x) < 400 && Math.abs(h.z - me.z) < 400) blips.push({ x: h.x, z: h.z, type: 'hospital' });
+    for (const m of mil.blips()) if (Math.abs(m.x - me.x) < 600 && Math.abs(m.z - me.z) < 600) blips.push(m);
     for (const r of remotes.values()) if (!r.dead) blips.push({ x: r.x, z: r.z, color: '#40c4ff', size: 4.5 });
     for (const sb of storeList(false)) blips.push(sb);
     for (const e of eventBlips()) blips.push({ type: 'event', ...e });
