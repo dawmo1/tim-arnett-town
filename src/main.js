@@ -2034,7 +2034,7 @@ async function beginRespawn() {
 function respawn(first, sp) {
   outOfRoom();
   me.x = sp.x; me.z = sp.z; me.h = sp.h; me.y = W.groundHeight(sp.x, sp.z); me.vy = 0;
-  if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill}`); }
+  if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, 1000, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill}`); } // (10% of your cash, at most $1,000: Dain 2026-12-09)
   me.hp = 100; me.dead = false; me.busted = false; resetWanted(); resetDrunk(); drugs.reset(); me.enter = null; me.exitT = 0; me.reloadT = 0; me.swim = false; swim.reset(); cover.leave(); deathSpin = 0; me.rag = null; me.bail = null; if (me.sky) endSky(); me.hasChute = false;
   release(me.ch);
   me.ch.body.rotation.set(0, 0, 0); me.ch.body.position.y = 0;
