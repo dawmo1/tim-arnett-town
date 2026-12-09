@@ -4663,6 +4663,7 @@ function seatPeople(dt) {
 // Sky, weather, lights, wildlife and ambience. Runs in the menu too.
 function updateWorldLife(dt, nowMs, t) {
   weather.indoors = !!interior.room;
+  weather.room = !!interior.room?.under && (interior.room.kind === 'home' || interior.room.kind === 'biz'); // (daynight.js: indoor fill light in your own rooms)
   const thunder = updateDayNight(dt, !playing && creator.active ? creatorClk : adm.clockFrozen ?? nowMs + adm.clockOff, camera.position); // admin time cheats (local only); the creator's lineup has its own afternoon light
   if (thunder) setTimeout(() => fx.soundThunder(0.6 + Math.random() * 0.4), thunder * 1000);
   const n = weather.night;

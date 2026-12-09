@@ -148,7 +148,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   }
   // ceiling lights (bars hang dim pendants, the casino chandeliers)
   if (bare && kind === 'casino') box(g, 0, w, 0.02, d, 0, 0.012, 0, shared().carpet); // (the hall's own floor is bare stone under the tables)
-  if (kind !== 'bar' && kind !== 'casino') for (let i = -1; i <= 1; i++) box(g, 0, w * 0.25, 0.08, 0.5, i * w * 0.3, CH - 0.15, 0, basic(0xfffbe8));
+  if (kind !== 'bar' && kind !== 'casino' && kind !== 'biz') for (let i = -1; i <= 1; i++) box(g, 0, w * 0.25, 0.08, 0.5, i * w * 0.3, CH - 0.15, 0, basic(0xfffbe8)); // (a business lights itself: biz.js)
   // spots: where E does something (venues.js); seats: where the bar's regulars sit or stand (venues.js spawns them)
   // (lh: which way you face there, in room terms: venues.js turns you to the table or the machine)
   const spots = [], seats = [], spot = (lx, lz, r, act, lh) => spots.push({ x: wx(lx, lz), z: wz(lx, lz), r, act, h: lh === undefined ? undefined : rot + lh }), seat = (lx, lz, h, pose) => seats.push({ x: wx(lx, lz), z: wz(lx, lz), h: rot + h, pose });
