@@ -65,7 +65,7 @@ import * as propcut from './propcut.js';
 import { initThumbs } from './carthumbs.js';
 import * as ebikes from './ebike.js';
 import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
-import { cleanDec } from './decals.js';
+import { cleanDec, shareImages } from './decals.js';
 import * as phone from './phone.js';
 import * as pay from './paytx.js';
 import { claimFee } from './carshop.js';
@@ -1288,7 +1288,7 @@ function applyVehicle(id, rec) {
       const [c2, f, rs, rc, tint, neon, su, plate, pearl, spoiler] = rec.m, m = modsOf(v), num = (c) => (typeof c === 'number' && c >= 0 ? c : null);
       m.paint = { c1: typeof rec.c === 'number' ? rec.c : v.color, c2: num(c2), f: f | 0, p: num(pearl) }; m.rims = { s: rs | 0, c: num(rc) };
       m.tint = tint | 0; m.neon = num(neon); m.suspension = su | 0; m.plate = String(plate || '').slice(0, 8); m.spoiler = spoiler | 0;
-      m.dec = typeof rec.dc === 'string' ? cleanDec(rec.dc) : ''; // (a custom image shows only on its owner's screen)
+      m.dec = typeof rec.dc === 'string' ? cleanDec(rec.dc) : ''; // (a custom image: decals.js fetches it by id)
       applyMods(v);
     }
   }
@@ -1427,7 +1427,7 @@ function writeVeh(v, force) {
   const rec = { ti: v.ti, c: v.color, x: r2(v.x), y: r2(v.y), z: r2(v.z), h: r3(v.h), vx: still ? 0 : r2(v.vx || 0), vz: still ? 0 : r2(v.vz || 0), vy: Math.abs(vy) < 0.05 ? 0 : r2(vy), w: Math.abs(w) < 0.01 ? 0 : r3(w), t: Math.round(net.now()), hp: Math.round(v.hp), d: v.driver || '', b: v.burnAt || 0, bb: v.burnBy || '', po: v.personal !== undefined ? net.uid : v.owner || '', e: v.exploded ? 1 : 0, dz: [v.dz.f, v.dz.b, v.dz.l, v.dz.r].map(Math.round), l: vehBits(v) };
   if (v.T.plane || v.T.heli) { rec.p = r2(v.pitch || 0); rec.r = r2(v.roll || 0); }
   else if (v.T.tank) { rec.p = r2(v.tY || 0); rec.r = r2(v.tP || 0); }
-  if (v.mods) { rec.m = modBits(v.mods); if (v.mods.dec) rec.dc = cleanDec(v.mods.dec); } // (dc: decals.js)
+  if (v.mods) { rec.m = modBits(v.mods); if (v.mods.dec) { rec.dc = cleanDec(v.mods.dec); shareImages(rec.dc); } } // (dc: decals.js; only picture ids, shareImages puts our own pictures up once)
   if (v.cargo) rec.cg = cargoRec(v.cargo);
   setVehicle(v.id, rec);
 }
@@ -1451,7 +1451,7 @@ function writeVehCells(v, force, n) {
     v.fullAt = n; v.lastWrite = n; v.touchedAt = net.now();
     const rec = { ti: v.ti, c: v.color, ...m, hp: Math.round(v.hp), d: v.driver || '', b: v.burnAt || 0, bb: v.burnBy || '', po: v.personal !== undefined ? net.uid : v.owner || '', e: v.exploded ? 1 : 0, dz: [v.dz.f, v.dz.b, v.dz.l, v.dz.r].map(Math.round) };
     if (v.mode === 'traffic' && v.ag) rec.o = net.uid; // still in our traffic (ambnet.js): the others keep it in with the rest of it
-    if (v.mods) { rec.m = modBits(v.mods); if (v.mods.dec) rec.dc = cleanDec(v.mods.dec); } // (dc: decals.js)
+    if (v.mods) { rec.m = modBits(v.mods); if (v.mods.dec) { rec.dc = cleanDec(v.mods.dec); shareImages(rec.dc); } } // (dc: decals.js; only picture ids, shareImages puts our own pictures up once)
     if (v.cargo) rec.cg = cargoRec(v.cargo);
     setVehicle(v.id, rec);
     st.last = m; st.at = now; // everybody gets the full record: it's the new starting point for the extrapolation too
@@ -3995,7 +3995,7 @@ const kickNote = () => {
 };
 initAdmin({
   me, WEAPONS, eco, wanted, resetWanted, police, refreshWeaponHud, teleport, spawnCar, repairCar, explodeTarget,
-  playing: () => playing, waypoint: () => waypoint,
+  playing: () => playing, waypoint: () => waypoint, vehicles: () => vehicles,
   killMe: () => { me.lastBy = ''; me.lastByUid = ''; die(); },
   killPeds: (r) => { let n = 0; for (const w of walkers) if (!w.dead && nearMe(w, r)) { hurtWalker(w, 999, 0, 0, null, 3, true); n++; } return n; },
   clearCops: () => { police.clearAll(); resetWanted(); }, // shortcut: on a non-host the host's cops sync back in

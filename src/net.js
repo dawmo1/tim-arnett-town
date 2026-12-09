@@ -579,6 +579,33 @@ export async function lookupPassword(name) {
   const s = await M.get(M.ref(db, 'accountPw/' + id.val()));
   return s.exists() ? s.val() : { missing: 'pw' };
 }
+// ---------- shared decal pictures (decals.js) ----------
+// decalImg/{id} = { u: the uploader's uid, d: a small data: URL (at most 40000 characters), t }: written once by the
+// uploader, read one by one by anyone signed in, deleted by the uploader or an admin (the rules). Vehicle records only
+// ever carry the 6-character id (dc in writeVeh); each browser fetches a picture once and keeps it (decals.js).
+// getDecalImg: the data URL, null when there's none (or the rules refuse: not published yet), undefined while offline.
+export async function getDecalImg(id) {
+  if (!net.online || !db) return undefined;
+  try { const d = (await M.get(M.ref(db, 'decalImg/' + id + '/d'))).val(); return typeof d === 'string' ? d : null; } catch (e) { quiet('decal picture read')(e); return null; }
+}
+// who uploaded it: a uid, '' when nobody has (or the rules refuse the read), undefined while offline
+export async function decalImgOwner(id) {
+  if (!net.online || !db || !net.connected) return undefined;
+  try { const u = (await M.get(M.ref(db, 'decalImg/' + id + '/u'))).val(); return typeof u === 'string' ? u : ''; } catch { return ''; }
+}
+// true once it's up; false when refused (rules not published, too big); undefined while offline
+export async function putDecalImg(id, d) {
+  if (!net.online || !db || !net.connected) return undefined;
+  try { await M.set(M.ref(db, 'decalImg/' + id), { u: net.uid, d, t: M.serverTimestamp() }); return true; } catch (e) { quiet('decal picture upload')(e); return false; }
+}
+export async function delDecalImg(id) { if (!net.online || !db) return false; await M.remove(M.ref(db, 'decalImg/' + id)); return true; }
+// admins: the pictures one player uploaded ([{ id, t, kb }]). A query can't leave the pictures themselves out, so this
+// downloads that one player's pictures (never the whole list).
+export async function listDecalImgs(uid) {
+  const s = await M.get(M.query(M.ref(db, 'decalImg'), M.orderByChild('u'), M.equalTo(uid))), out = [];
+  s.forEach((c) => { out.push({ id: c.key, t: c.child('t').val(), kb: Math.round(String(c.child('d').val() || '').length / 1024) }); });
+  return out;
+}
 export async function listPasswords() {
   const s = await M.get(M.ref(db, 'accountPw')), out = [];
   s.forEach((c) => { const v = c.val(); if (v) out.push(v); });

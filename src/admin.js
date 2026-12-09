@@ -4,7 +4,8 @@ import * as W from './world.js';
 import { TYPES } from './vehicles.js';
 import { sky, DAY_SECONDS } from './daynight.js';
 import * as ui from './ui.js';
-import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords } from './net.js';
+import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg } from './net.js';
+import { forgetImages, imageIds } from './decals.js';
 
 // cheat state main.js reads every frame
 export const adm = { god: false, fly: false, speed: 1, jump: 1, gravity: 1, slowmo: 1, neverWanted: false, frozen: false, spectate: null, clockOff: 0, clockFrozen: null };
@@ -339,6 +340,35 @@ const CMDS = {
     if (t.uid === net.uid || !Array.isArray(t.p.s)) return err(`${t.name} isn't playing.`);
     adm.spectate = t.uid; ok(`Spectating ${t.name} (type spectate to stop)`);
   } },
+  // players' own car pictures (decals.js, decalImg/{id} in the database): the picture id is the 6 characters after the U
+  // in a car's decal code; a player can be anyone online (any [player] form) or a uid
+  decalimg: { a: 1, use: '<near | list <player|uid> | del <id|player|uid>>', help: "Players' uploaded car pictures: on cars near you, list or delete", async run([op = '', ...rest]) {
+    const q = rest.join(' '), o = op.toLowerCase();
+    if (o === 'near') {
+      const near = C.vehicles().filter((v) => v.mesh?.parent && imageIds(v.mods?.dec).length && Math.hypot(v.x - C.me.x, v.z - C.me.z) < 60);
+      if (!near.length) return print('No car with a picture within 200 ft.', 'dim');
+      for (const v of near) print(`${v.T.name}${v.owner ? ' (owner ' + (net.players[v.owner]?.n || v.owner) + ')' : ''}  ·  ${imageIds(v.mods.dec).join(', ')}  ·  ${dist(v, C.me)} m`);
+      return;
+    }
+    if (!net.online) return err('Offline: the pictures are on the online server.');
+    if ((o !== 'list' && o !== 'del' && o !== 'delete') || !q) return err('decalimg near  ·  decalimg list <player|uid>  ·  decalimg del <id|player|uid>');
+    const t = findPlayer(q, true), uid = t ? t.uid : /^[A-Za-z0-9]{10,40}$/.test(q) ? q : null, who = t ? t.name : uid;
+    try {
+      if (o === 'list') {
+        if (!uid) return err(`No player or uid "${q}" (players lists who's online)`);
+        const all = await listDecalImgs(uid);
+        if (!all.length) return print(`${who} has no pictures online.`, 'dim');
+        for (const x of all) print(`${x.id}  ·  ${x.kb} KB  ·  ${x.t ? new Date(x.t).toLocaleString() : ''}`);
+        return ok(`${who}: ${all.length} picture${all.length === 1 ? '' : 's'}`);
+      }
+      const ids = uid ? (await listDecalImgs(uid)).map((x) => x.id) : /^[a-z0-9]{6}$/.test(q) ? [q] : null;
+      if (!ids) return err(`"${q}" isn't a picture id (6 letters and digits), a player or a uid`);
+      if (!ids.length) return print(`${who} has no pictures online.`, 'dim');
+      for (const id of ids) await delDecalImg(id);
+      forgetImages(ids, C.vehicles()); sendEvent('adm', { op: 'decaldel', to: '*', ids });
+      ok(`Deleted ${ids.length} picture${ids.length === 1 ? '' : 's'}${uid ? ' of ' + who : ''}: ${ids.join(', ')} (their cars show paint there now)`);
+    } catch (e) { err('Failed: ' + (/permission/i.test(e.code || e.message || '') ? 'the server refused (not an admin, or the decalImg rules are not published).' : e.code || e.message)); }
+  } },
   pw: { a: 1, use: '<account name | list>', help: "A player's account password (to help someone who forgot)", async run([n]) {
     if (!net.online) return err('Offline: account passwords are on the online server.');
     if (!n) return err('pw <account name>  or  pw list');
@@ -462,6 +492,7 @@ function showAnnounce(msg) { msg.length <= 24 ? ui.announce(msg, 'Announcement',
 export function onAdminEvent(e, local = false) {
   if (e.op === 'announce') return showAnnounce(String(e.msg || '').slice(0, 100));
   if (e.op === 'clearchat') return C.clearChatLog();
+  if (e.op === 'decaldel') return Array.isArray(e.ids) && forgetImages(e.ids.slice(0, 200), C.vehicles());
   if (e.to !== net.uid && e.to !== '*') return;
   const by = local ? 'You' : 'An admin', feed = (t) => { ui.addFeed(t); if (local) ok(t); };
   const n = Number(e.n), on = !!e.on;
