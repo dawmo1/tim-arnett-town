@@ -2272,7 +2272,7 @@ function enterUpdate(dt) {
 }
 // your engine (2026-12-08): rpm and gear come from the gearbox (handling.js), load from the throttle; a gear change
 // dips the revs and blips, lifting off at high revs crackles and pops out of sporty exhausts, the limiter bounces
-let offT = 0, lastShift = 0, wasGas = false;
+let offT = 0, lastShift = 0, wasGas = false, lastGear = 1, blipT = 0;
 function engineSound(v, fwd, dt) {
   if (v.T.ebike) { ebikes.ebikeSound(v, fwd, dt); return; }
   const T = v.T, kind = engineKind(T);
@@ -2287,7 +2287,15 @@ function engineSound(v, fwd, dt) {
   else rpm = Math.max(v.rpm || 0, gas && sp < 0.5 ? 0.3 : 0.04); // the gearbox's rpm (handling.js)
   const limiter = wheeled && gas && rpm > 0.99 && (v.gearN || 1) >= hspec(T).gears;
   if (limiter) rpm -= Math.random() * 0.06; // bouncing off the limiter
-  const load = gas ? 1 : v.brk ? 0.1 : 0.25;
+  // gear-shift feel (2026-12-10): a rev-matching blip on each downshift; a big V8's idle lopes
+  if (wheeled) {
+    const g = v.gearN || 1;
+    if (g < lastGear && !gas && sp > 3 && kind !== 'electric') blipT = 0.18;
+    lastGear = g;
+    if (blipT > 0) { rpm = Math.min(1, rpm + 0.16 * (blipT / 0.18)); blipT -= dt; }
+    if ((kind === 'muscle' || kind === 'v8') && rpm < 0.2 && sp < 1) rpm += 0.018 * Math.sin(performance.now() * 0.011) * Math.sin(performance.now() * 0.0037);
+  }
+  const load = gas ? 1 : blipT > 0 ? 0.6 : v.brk ? 0.1 : 0.25;
   fx.setEngine(kind, rpm, load, { shift: (v.shiftT || 0) > 0, spin: v.spin || 0 });
   if (wheeled && v.shifted !== undefined && v.shifted !== lastShift) { if (v.shifted > lastShift && gas) fx.soundShift(kind); lastShift = v.shifted; }
   // exhaust: a faint puff now and then pulling away (darker from a diesel)
@@ -2298,9 +2306,13 @@ function engineSound(v, fwd, dt) {
     const n = 1 + Math.floor(Math.random() * 3);
     for (let i = 0; i < n; i++) setTimeout(() => { // (at the pipe where it is now: the car has moved on since the lift)
       if (v.exploded) return;
-      fx.soundBackfire(); fx.exhaust(v.x - Math.sin(v.h) * (T.len / 2 + 0.1), v.y + 0.35, v.z - Math.cos(v.h) * (T.len / 2 + 0.1), (v.vx || 0) * 4, (v.vz || 0) * 4, true);
+      fx.soundBackfire(); vfx.backfire(v, i ? 0.8 : 1.1);
     }, 60 + i * (90 + Math.random() * 120));
+    fx.soundCrackle(rpm, kind === 'muscle' ? 0.8 : 1); // the burble that follows
     offT = 1.4;
+  } else if (wheeled && !gas && loud && rpm > 0.45 && sp > 8 && offT <= 0 && Math.random() < dt * 0.5) { // coasting down: the odd pop
+    fx.soundCrackle(rpm * 0.6, 1); if (Math.random() < 0.3) vfx.backfire(v, 0.6);
+    offT = 0.5;
   }
   offT -= dt; wasGas = gas;
 }
@@ -2906,7 +2918,7 @@ function updateVehicles(dt, tSec, nowMs) {
       if (v.T.tank) mil.milVisual(v, body, dt); else animateDamage(v, dt);
     }
     if (v.T.heli) { body.rotation.z = v.tilt || 0; const rt = v.mesh.userData.rotor; if (rt && !v.exploded) rt.rotation.y += dt * (v.driver || v.y > 0.5 ? (v.hp > 0 ? 32 : 14) : 0); }
-    if (v.hp < v.T.hp * 0.35 && !v.exploded && (v.hp > 0 || Math.random() < 0.6) && Math.abs(v.x - camera.position.x) < 120 && Math.abs(v.z - camera.position.z) < 120) fx.damageSmoke(v);
+    if (v.hp < v.T.hp * 0.35 && !v.exploded && (v.hp > 0 || Math.random() < 0.6) && Math.abs(v.x - camera.position.x) < 120 && Math.abs(v.z - camera.position.z) < 120) { if (v.T.heli || v.T.plane || v.T.boat) fx.damageSmoke(v); else vfx.engineSmoke(v, dt); }
   }
 }
 

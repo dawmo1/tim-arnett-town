@@ -435,9 +435,29 @@ export function setScrape(a) {
 // turbo: whistle rises with boost; lifting off with boost up gives a blow-off "pssh"
 export function setTurbo(spool, throttle) {
   if (!ac) return; const L2 = loopsOn(), t = ac.currentTime;
-  if (L2.thr && !throttle && L2.spool > 0.6) band(0, 0.35, 3800, 0.8, 0.14 * L2.spool);
+  if (L2.thr && !throttle && L2.spool > 0.6) blowOff(L2.spool);
   L2.spool = spool; L2.thr = throttle;
   L2.turbo.o.frequency.setTargetAtTime(1500 + 4500 * spool, t, 0.08); L2.turbo.g.gain.setTargetAtTime(0.018 * spool * (throttle ? 1 : 0.3), t, 0.08);
+}
+// the blow-off valve when you lift with the turbo spooled (2026-12-10): a falling hiss with the compressor's flutter
+// (stu-tu-tu) under it, both synthesized
+function blowOff(k) {
+  if (!ac) return;
+  const t = ac.currentTime, src = ac.createBufferSource(); src.buffer = noise;
+  const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.1;
+  f.frequency.setValueAtTime(5200, t); f.frequency.exponentialRampToValueAtTime(1700, t + 0.45);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.13 * k, t + 0.025); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+  src.connect(f); f.connect(g); g.connect(out()); src.start(t, Math.random()); src.stop(t + 0.55);
+  for (let i = 0; i < 6; i++) band(0.05 + i * (0.042 + i * 0.004), 0.03, 820 - i * 55, 2.5, 0.07 * k * (1 - i / 7));
+}
+// overrun: a burble of small pops out of the exhaust after a lift at high revs (sports and muscle exhausts)
+export function soundCrackle(rpm = 0.8, deep = 1) {
+  if (!ac) return;
+  const n = 3 + Math.floor(Math.random() * 4 * rpm);
+  for (let i = 0, t = 0.12; i < n; i++, t += 0.04 + Math.random() * 0.11) {
+    const v = (0.05 + Math.random() * 0.08) * rpm;
+    setTimeout(() => { if (!sample('backfire', v, { rate: (1.5 + Math.random() * 0.6) * deep, dur: 0.1, cut: 3200 })) band(0, 0.03, 600 * deep, 1.2, v * 0.8); }, t * 1000);
+  }
 }
 export function soundScrape(dist = 0) {
   const now = performance.now();
