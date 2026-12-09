@@ -8,7 +8,7 @@
 // Trains, barges and the Channel Cat run on the shared clock, so every player sees them in the same place.
 import * as THREE from 'three';
 import * as W from './world.js';
-import { G, D, pointOnEdge, terrainHeight, railY, WATER_Y, lots, edgesNear } from './city/data.js';
+import { G, D, pointOnEdge, terrainHeight, railY, WATER_Y, lots, edgesNear, setWalkway } from './city/data.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { mat } from './character.js';
 import { textTexture } from './util.js';
@@ -608,33 +608,45 @@ function buildFountain(x, z) {
 
 // ---------- the Arnett Belle: a made-up riverboat casino by the riverfront ----------
 export const casino = { door: null, x: 0, z: 0 };
+const BELLE_Y = WATER_Y - 0.6, BELLE_DECK = BELLE_Y + 3; // the model's base, and its main deck (the boarding door's sill)
 function buildCasino(x0) {
   const w = waterFrom(x0, 150, 0, 1); if (!w) return false;
   const x = w.x, z = w.z + 34, h = Math.PI / 2; // moored along the bank
   // the boat (landmarks/belle.glb): sternwheeler parallel to the bank, boarding door mid-ship facing the shore
-  MODELS.push({ file: 'belle', x, z, y: WATER_Y - 0.6, load: 900, onLoad: (r) => { casino.wheel = r.getObjectByName('belle_wheel'); }, onUnload: () => { casino.wheel = null; } });
-  // hull walls (boats bump into it), and a gangway to the bank
+  MODELS.push({ file: 'belle', x, z, y: BELLE_Y, load: 900, onLoad: (r) => { casino.wheel = r.getObjectByName('belle_wheel'); }, onUnload: () => { casino.wheel = null; } });
+  // hull walls (boats bump into it, the gangway ends at it), and a gangway from the bank up to the boarding door
   const hx = Math.sin(h), hz = Math.cos(h);
-  addBoxes('casino', [makeBox(x, z, hz, -hx, 9, 35, WATER_Y - 3, 6)].map((b) => b));
-  const gw = group(x, WATER_Y + 1.2, w.z + 12, 0); box(gw, 0x8d6e63, 3, 0.3, 26, 0, 0, 0); box(gw, 0x5d4037, 0.1, 1, 26, 1.4, 0.6, 0); box(gw, 0x5d4037, 0.1, 1, 26, -1.4, 0.6, 0);
-  casino.x = x; casino.z = z; casino.door = { x: w.x, z: w.z - 3 }; casino.gw = gw;
+  addBoxes('casino', [makeBox(x, z, hz, -hx, 9, 35, WATER_Y - 3, 6)]);
+  const gw = group(x, 0, w.z + 12, 0); box(gw, 0x8d6e63, 3, 0.3, 1, 0, -0.15, 0); box(gw, 0x5d4037, 0.1, 1, 1, 1.4, 0.5, 0); box(gw, 0x5d4037, 0.1, 1, 1, -1.4, 0.5, 0);
+  casino.x = x; casino.z = z; casino.gw = gw; casino.door = { x, z: 0 };
   casino.store = ctx.onCasino?.(casino.door, 0) || null; // face 0: the boat is +z of the door, you come back out facing the shore
+  placeGangway(w.z);
   return true;
 }
+// The gangway runs from just up the bank to the hull, rising to the boarding door. It's a walkway (a deck you stand on:
+// city/data.js setWalkway, so it's land, not the river under it) with solid rails, and the casino's door (E) is at its
+// top, by the boat (it used to be a drawn plank over the water, with the door back on the grass).
+function placeGangway(bank) {
+  const x = casino.x, edge = casino.z - 9, z0 = bank - 1.5, len = Math.max(4, edge - z0);
+  const y0 = terrainHeight(x, z0), y1 = BELLE_DECK, gw = casino.gw;
+  gw.position.set(x, (y0 + y1) / 2, z0 + len / 2); gw.rotation.set(-Math.atan2(y1 - y0, len), 0, 0); gw.scale.set(1, 1, Math.hypot(len, y1 - y0));
+  setWalkway('belle', { ax: x, az: z0, ay: y0, bx: x, bz: edge + 0.2, by: y1, hw: 1.3 });
+  const lo = Math.min(y0, y1) - 1, hi = Math.max(y0, y1) + 1.1; // the rails: a wall at every height along the ramp (rounds pass)
+  addBoxes('casino-gangway', [1.45, -1.45].map((s) => Object.assign(makeBox(x + s, z0 + len / 2 + 0.75, 1, 0, 0.08, len / 2 - 0.75, lo, hi - lo), { thru: true })));
+  casino.door.z = edge - 1.2;
+  if (casino.store) { casino.store.x = x; casino.store.z = edge - 1.2; }
+}
 // The bank found at build time can be the coarse one (the detailed tiles further along weren't in yet), which left the
-// door and the gangway out in the river. Once the tiles by the boat are in, find the real bank and move them to it.
+// gangway out in the river. Once the tiles by the boat are in, find the real bank and move it there.
 function settleCasino(focus) {
   if (casino.settled || !casino.gw || !focus || Math.hypot(focus.x - casino.x, focus.z - casino.z) > 500) return;
   const x = casino.x, edge = casino.z - 9; // the boat's shore side
   for (const z of [edge, edge - 60]) if (!W.tiles.has(`${Math.floor(x / 200)}_${Math.floor(z / 200)}`)) return;
   casino.settled = true;
   let bank = edge;
-  while (bank > edge - 200 && !W.isLand(x, bank)) bank -= 0.5;
+  while (bank > edge - 200 && terrainHeight(x, bank) <= WATER_Y + 0.05) bank -= 0.5; // (the raw ground: the gangway is land too)
   if (bank <= edge - 200) return;
-  const len = Math.max(4, edge - bank + 1); // from just up the bank to the boat
-  casino.gw.position.z = bank - 1 + len / 2; casino.gw.scale.z = len / 26;
-  casino.door.x = x; casino.door.z = bank - 2;
-  if (casino.store) { casino.store.x = x; casino.store.z = bank - 2; }
+  placeGangway(bank);
 }
 
 // ---------- rooftop helicopter (stairs from the street) ----------
