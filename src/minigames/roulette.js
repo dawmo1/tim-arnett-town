@@ -1,5 +1,6 @@
 // Roulette: European single-zero wheel drawn on canvas, ball spirals in and bounces into the pocket.
-// Chips go on numbers, red/black, odd/even, 1-18/19-36 and the dozens; they're paid for when placed.
+// Chips go on numbers, red/black, odd/even, 1-18/19-36, the dozens and the columns; they're paid for when placed.
+// Real payouts (35 to 1, 2 to 1, 1 to 1), so the single zero gives the house its 2.7%.
 import { canvas, el, money, sfx, PD, BC } from './core.js';
 
 export const ORDER = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
@@ -10,10 +11,13 @@ export function returns(k, n) {
   if (k[0] === 'n') return +k.slice(1) === n ? 36 : 0;
   if (n === 0) return 0;
   const hit = { red: REDS.has(n), black: !REDS.has(n), odd: n % 2 === 1, even: n % 2 === 0, low: n <= 18, high: n >= 19,
-    d1: n <= 12, d2: n > 12 && n <= 24, d3: n > 24 }[k];
-  return hit ? (k[0] === 'd' ? 3 : 2) : 0;
+    d1: n <= 12, d2: n > 12 && n <= 24, d3: n > 24, c1: n % 3 === 1, c2: n % 3 === 2, c3: n % 3 === 0 }[k];
+  return hit ? (k[0] === 'd' || k[0] === 'c' ? 3 : 2) : 0;
 }
-const LABEL = { red: 'Red', black: 'Black', odd: 'Odd', even: 'Even', low: '1 to 18', high: '19 to 36', d1: '1st 12', d2: '2nd 12', d3: '3rd 12' };
+const LABEL = { red: 'Red', black: 'Black', odd: 'Odd', even: 'Even', low: '1 to 18', high: '19 to 36', d1: '1st 12', d2: '2nd 12', d3: '3rd 12', c1: '2 to 1', c2: '2 to 1', c3: '2 to 1' };
+// table limits: most you can have on one spot
+export const MAX_IN = 1000, MAX_OUT = 5000;
+export const spotMax = (k) => (k[0] === 'n' ? MAX_IN : MAX_OUT);
 
 const S = 440, C = S / 2, TAU = Math.PI * 2, STEP = TAU / 37;
 const R_TRACK = 194, R_NUM_OUT = 178, R_NUM_IN = 146, R_POCKET = 128, R_CONE = 108;
@@ -72,6 +76,7 @@ export default function roulette(ctx) {
   cell('n0', '0', 'green', 1, 1, 1, 3);
   for (let n = 1; n <= 36; n++) cell('n' + n, n, color(n), 2 + Math.floor((n - 1) / 3), 3 - ((n - 1) % 3));
   ['d1', 'd2', 'd3'].forEach((k, i) => cell(k, LABEL[k], 'out', 2 + i * 4, 4, 4));
+  ['c3', 'c2', 'c1'].forEach((k, i) => cell(k, LABEL[k], 'out col', 14, 1 + i));
   ['low', 'even', 'red', 'black', 'odd', 'high'].forEach((k, i) => cell(k, k === 'red' || k === 'black' ? `<i class="mg-dia ${k}"></i>` : LABEL[k], 'out', 2 + i * 2, 5, 2));
 
   const btn = (label, key, fn) => { const b = el('button', 'mg-btn', `${label} <kbd>${key}</kbd>`); b.type = 'button'; b.addEventListener('click', fn); side.append(b); return b; };
@@ -89,12 +94,17 @@ export default function roulette(ctx) {
     }
     const sum = staked();
     spinB.disabled = spinning || !sum; clearB.disabled = spinning || !sum; rebetB.disabled = spinning || !!sum || !Object.keys(lastBets).length;
-    ctx.lockBet(spinning);
+    ctx.lockBet(spinning); ctx.stake(sum);
   }
   function place(k, dir) {
     if (spinning || ctx.closed) return;
     clearResult();
-    if (dir > 0) { if (!ctx.charge(ctx.bet)) return; bets[k] = (bets[k] || 0) + ctx.bet; sfx.chip(); }
+    if (dir > 0) {
+      const room = spotMax(k) - (bets[k] || 0);
+      if (room <= 0) { ctx.say(`Table limit: ${money(spotMax(k))} on ${k[0] === 'n' ? 'a number' : 'that bet'}`, 'bad', 2000); sfx.click(); return; }
+      const add = Math.min(ctx.bet, room);
+      if (!ctx.charge(add)) return; bets[k] = (bets[k] || 0) + add; sfx.chip();
+    }
     else if (bets[k]) { const back = Math.min(bets[k], ctx.bet); bets[k] -= back; if (!bets[k]) delete bets[k]; ctx.pay(back); sfx.click(); }
     ctx.say(`On the table: <b class="mg-money">${money(staked())}</b>`);
     show();
@@ -127,8 +137,13 @@ export default function roulette(ctx) {
     cells['n' + target].classList.add('hit');
     for (const k of Object.keys(LABEL)) if (returns(k, target)) cells[k].classList.add('hit');
     const name = `<b class="mg-rt-num ${color(target)}">${target}</b> ${target ? (REDS.has(target) ? 'Red' : 'Black') : 'Green'}`;
-    if (back) { ctx.pay(back, 'Roulette'); ctx.say(`${name} · You win <b class="mg-money">${money(back)}</b>`, back > stake ? 'good' : ''); sfx.win(); }
-    else { ctx.say(`${name} · House wins ${money(stake)}`, 'bad'); sfx.lose(); }
+    ctx.result(back > stake);
+    if (back) {
+      ctx.pay(back, 'Roulette');
+      ctx.say(`${name} · ${back > stake ? `You win <b class="mg-money">+${money(back - stake)}</b>` : back === stake ? 'You break even' : `You lose ${money(stake - back)}`} <small>(paid ${money(back)} on ${money(stake)})</small>`, back > stake ? 'good' : '');
+      back > stake ? sfx.win() : sfx.click();
+      if (back >= stake * 10) for (let i = 0; i < 8; i++) sfx.coin(0.3 + i * 0.08); // a number came in
+    } else { ctx.say(`${name} · House wins ${money(stake)}`, 'bad'); sfx.lose(); }
     lastBets = bets; bets = {};
     const h = el('b', 'mg-rt-num ' + color(target), target); hist.prepend(h); while (hist.children.length > 10) hist.lastChild.remove();
     show();
@@ -174,7 +189,7 @@ export default function roulette(ctx) {
   }
 
   show();
-  ctx.say('Place your chips, then spin.');
+  ctx.say(`Place your chips, then spin. Limits: ${money(MAX_IN)} on a number, ${money(MAX_OUT)} on the outside bets.`);
   return {
     frame,
     key(e) {

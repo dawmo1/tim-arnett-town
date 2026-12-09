@@ -1,13 +1,36 @@
 // Self-check for the minigame rules and pool physics: node src/minigames/selftest.mjs
 import assert from 'node:assert/strict';
-import { payout } from './slots.js';
-import { total } from './blackjack.js';
-import { returns, ORDER } from './roulette.js';
-import { scoreAt } from './darts.js';
-import { rack, simulate, L, H, R, MAXV, BREAK, POCKETS } from './pool.js';
+import { register } from 'node:module';
+// the games' shared sound code (core.js) pulls in the game's audio (fx.js, three.js): a silent stand-in here
+const FX = 'data:text/javascript,' + encodeURIComponent('export const audio = () => ({}); export const play = () => false;');
+register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, next) { return s === '../fx.js' && c.parentURL?.endsWith('/minigames/core.js') ? { url: ${JSON.stringify(FX)}, shortCircuit: true } : next(s, c); }`));
+const { payout, rtp } = await import('./slots.js');
+const { total, settle } = await import('./blackjack.js');
+const { returns, ORDER, spotMax } = await import('./roulette.js');
+const { scoreAt } = await import('./darts.js');
+const { rack, simulate, L, H, R, MAXV, BREAK, POCKETS } = await import('./pool.js');
 assert.equal(payout(['v','v','v']), 250); assert.equal(payout(['v','v','tim']), 5); assert.equal(payout(['cherry','tim','cherry']), 2); assert.equal(payout(['tim','cash','ball']), 0);
 const c = (...r) => r.map((x) => ({ r: x, s: '♠' }));
 assert.deepEqual(total(c('A','K')), { t: 21, soft: true }); assert.equal(total(c('A','A','9')).t, 21); assert.equal(total(c('K','Q','5')).t, 25); assert.equal(total(c('A','6','K')).soft, false);
+// slots: the published paytable returns about 95%
+assert.ok(rtp() > 0.94 && rtp() < 0.96, 'slots rtp ' + rtp());
+// blackjack: 3:2 naturals, a split 21 is not a natural, busts lose even when the dealer busts, pushes return the stake
+const hd = (stake, split, ...r) => ({ stake, split, cards: c(...r) });
+assert.deepEqual(settle(hd(10, false, 'A', 'K'), c('10', '7')), { res: 'bj', back: 25 });
+assert.deepEqual(settle(hd(10, true, 'A', 'K'), c('10', '7')), { res: 'win', back: 20 });
+assert.deepEqual(settle(hd(10, true, 'A', 'K'), c('10', 'A')), { res: 'lose', back: 0 });
+assert.deepEqual(settle(hd(10, false, 'A', 'K'), c('Q', 'A')), { res: 'push', back: 10 });
+assert.deepEqual(settle(hd(10, false, '10', '6', '9'), c('10', '6', '8')), { res: 'lose', back: 0 });
+assert.deepEqual(settle(hd(20, false, '10', '8'), c('10', '6', '8')), { res: 'win', back: 40 });
+assert.deepEqual(settle(hd(10, false, '10', '7'), c('10', '7')), { res: 'push', back: 10 });
+assert.deepEqual(settle(hd(10, false, '10', '7'), c('10', '8')), { res: 'lose', back: 0 });
+// roulette: columns pay 2 to 1, and every bet type gives the house exactly 1/37
+assert.equal(returns('c1', 34), 3); assert.equal(returns('c3', 36), 3); assert.equal(returns('c2', 0), 0); assert.equal(returns('c2', 3), 0);
+for (const k of ['n7', 'red', 'black', 'odd', 'even', 'low', 'high', 'd1', 'd2', 'd3', 'c1', 'c2', 'c3']) {
+  let ev = 0; for (let n = 0; n <= 36; n++) ev += returns(k, n) / 37;
+  assert.ok(Math.abs(ev - 36 / 37) < 1e-9, 'roulette edge ' + k + ' ' + ev);
+}
+assert.equal(spotMax('n5'), 1000); assert.equal(spotMax('red'), 5000);
 assert.equal(ORDER.length, 37); assert.equal(new Set(ORDER).size, 37);
 assert.equal(returns('n17', 17), 36); assert.equal(returns('red', 0), 0); assert.equal(returns('red', 1), 2); assert.equal(returns('black', 2), 2); assert.equal(returns('d3', 25), 3); assert.equal(returns('even', 0), 0); assert.equal(returns('high', 19), 2);
 assert.equal(scoreAt(0, 0).pts, 50); assert.equal(scoreAt(0, -103).label, 'T20'); assert.equal(scoreAt(0, 103).label, 'T3'); assert.equal(scoreAt(166, 0).label, 'D6'); assert.equal(scoreAt(0, 300).label, 'MISS'); assert.equal(scoreAt(-130, 0).pts, 11);

@@ -147,9 +147,11 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   }
   }
   // ceiling lights (bars hang dim pendants, the casino chandeliers)
+  if (bare && kind === 'casino') box(g, 0, w, 0.02, d, 0, 0.012, 0, shared().carpet); // (the hall's own floor is bare stone under the tables)
   if (kind !== 'bar' && kind !== 'casino') for (let i = -1; i <= 1; i++) box(g, 0, w * 0.25, 0.08, 0.5, i * w * 0.3, CH - 0.15, 0, basic(0xfffbe8));
   // spots: where E does something (venues.js); seats: where the bar's regulars sit or stand (venues.js spawns them)
-  const spots = [], seats = [], spot = (lx, lz, r, act) => spots.push({ x: wx(lx, lz), z: wz(lx, lz), r, act }), seat = (lx, lz, h, pose) => seats.push({ x: wx(lx, lz), z: wz(lx, lz), h: rot + h, pose });
+  // (lh: which way you face there, in room terms: venues.js turns you to the table or the machine)
+  const spots = [], seats = [], spot = (lx, lz, r, act, lh) => spots.push({ x: wx(lx, lz), z: wz(lx, lz), r, act, h: lh === undefined ? undefined : rot + lh }), seat = (lx, lz, h, pose) => seats.push({ x: wx(lx, lz), z: wz(lx, lz), h: rot + h, pose });
   let spin = null;
   const people = [], person = (look, px, pz, h, pose) => { const ch = makeCharacter(look); g.add(ch.g); placeCharacter(ch, px, 0, pz, h); const p = { ch, x: wx(px, pz), z: wz(px, pz), lx: px, lz: pz, h, pose, y }; people.push(p); return p; };
   let clerk = null, counter = null;
@@ -254,8 +256,8 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     inst(g, sh.seat, sh.red, slots.map(([x, z, f]) => [x + f * 1.1, 0.62, z])); inst(g, sh.pole, sh.chrome, slots.map(([x, z, f]) => [x + f * 1.1, 0.3, z]));
     cb(-W2 + 0.8, 0, 1, 0, 0.5, 11.2, 2); cb(-12, 0, 1, 0, 1.1, 9.2, 2);
     for (const [x, z, f] of slots) {
-      spot(x + f * 1.1, z, 0.95, 'slots');
-      if (people.length < 9 && Math.random() < 0.35) person(randomLook(), x + f * 1.25, z, f > 0 ? -Math.PI / 2 : Math.PI / 2, 'stand');
+      spot(x + f * 1.1, z, 0.95, 'slots', f > 0 ? -Math.PI / 2 : Math.PI / 2);
+      if (people.length < 9 && Math.random() < 0.35) { person(randomLook(), x + f * 1.25, z, f > 0 ? -Math.PI / 2 : Math.PI / 2, 'stand'); spots[spots.length - 1].busy = true; } // (someone's playing that one)
     }
     // blackjack: half-moon tables, a dealer behind each
     const dealer = [0xffdbac, 0xffffff, 0x111111, 0x111111, 8 | 64];
@@ -266,8 +268,8 @@ function buildRoom(store, x, y, z, rot, under, bare) {
       for (let k = 0; k < 3; k++) box(g, 0, 0.12, 0.01, 0.17, tx - 0.6 + k * 0.6, 0.91, tz - 1.1, basic(0xffffff)); // cards
       cb(tx, tz - 0.8, 1, 0, 1.7, 0.85, 1.2);
       person(dealer, tx, tz + 0.6, Math.PI, 'chat');
-      for (let k = 0; k < 3; k++) if (Math.random() < 0.55) { const a = -0.9 + k * 0.9; person(randomLook(), tx + Math.sin(a) * 2.2, tz - Math.cos(a) * 2.2, -a, 'stand'); }
-      spot(tx, tz - 2.2, 1.6, 'blackjack');
+      for (const a of [-0.9, 0.9]) if (Math.random() < 0.55) person(randomLook(), tx + Math.sin(a) * 2.2, tz - Math.cos(a) * 2.2, -a, 'stand'); // (the middle seat is kept for you)
+      spot(tx, tz - 2.2, 1.6, 'blackjack', 0);
     }
     // roulette, its wheel turning
     const rx = 8, rz = 1.5;
@@ -276,8 +278,21 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     spin = new THREE.Mesh(sh.disc, sh.wheel); spin.scale.setScalar(0.6); spin.rotation.x = -Math.PI / 2; spin.position.set(rx + 1.1, 1.085, rz); g.add(spin);
     cb(rx, rz, 1, 0, 1.75, 0.85, 1.2);
     person(dealer, rx, rz + 1.3, Math.PI, 'chat');
-    for (let k = 0; k < 3; k++) if (Math.random() < 0.6) person(randomLook(), rx - 1.2 + k * 1.1, rz - 1.4, 0, 'stand');
-    spot(rx, rz - 1.5, 1.6, 'roulette');
+    for (const k of [0, 2]) if (Math.random() < 0.6) person(randomLook(), rx - 1.3 + k * 1.3, rz - 1.4, 0, 'stand');
+    spot(rx, rz - 1.5, 1.6, 'roulette', 0);
+    // the Lucky Wheel by the doors: a free spin a day (minigames/wheel.js)
+    if (!sh.lucky) sh.lucky = keep(new THREE.MeshBasicMaterial({ map: canvasTex(256, 256, (x) => {
+      const P = [25000, 100, 500, 250, 1000, 100, 2500, 250, 500, 100, 5000, 250, 1000, 100, 500, 250, 2500, 100, 1000, 500];
+      const COL = { 100: '#3b6fb8', 250: '#2e8b57', 500: '#7a3fb0', 1000: '#c46a1b', 2500: '#b8141c', 5000: '#1b8a8a', 25000: '#d4af37' }, st = 6.2832 / 20;
+      P.forEach((p, i) => { const a0 = -1.5708 + (i - 0.5) * st; x.fillStyle = COL[p]; x.beginPath(); x.moveTo(128, 128); x.arc(128, 128, 126, a0, a0 + st); x.closePath(); x.fill(); x.strokeStyle = '#f5e6b0'; x.lineWidth = 2; x.stroke(); });
+      x.fillStyle = '#d4af37'; x.beginPath(); x.arc(128, 128, 30, 0, 7); x.fill();
+    }) }));
+    const lwx = -6, lwz = -D2 + 0.45;
+    const face = new THREE.Mesh(sh.disc, sh.lucky); face.scale.setScalar(1.35); face.position.set(lwx, 2.15, lwz + 0.06); g.add(face);
+    const rim = new THREE.Mesh(sh.ring, sh.gold); rim.scale.set(1.3, 1.3, 2); rim.position.set(lwx, 2.15, lwz + 0.06); g.add(rim);
+    box(g, 0, 0.5, 0.8, 0.5, lwx, 0.4, lwz, sh.gold); box(g, 0, 0.16, 0.9, 0.1, lwx, 1.1, lwz, sh.gold); box(g, 0, 0.14, 0.3, 0.12, lwx, 3.6, lwz + 0.1, basic(0xffffff)); // stand and pointer
+    cb(lwx, lwz, 1, 0, 0.9, 0.3, 3.6);
+    spot(lwx, lwz + 1.9, 1.3, 'wheel', Math.PI);
     // the bar down the right wall
     const bx = W2 - 2.6;
     box(g, 0, 0.8, 1.05, 10, bx, 0.52, -6, sh.wood); box(g, 0, 1.1, 0.08, 10.2, bx, 1.08, -6, sh.gold);
@@ -404,6 +419,7 @@ export function addHall(h) {
   const R = h.shop ? shopRoom(store, h) : h.kind === 'casino' ? buildRoom(store, h.fx ?? h.x, h.y, h.fz ?? h.z, h.rot, false, true)
     : { kind: h.kind, store, group: null, owner: null, people: [], seats: [],
       spots: h.spots ? h.spots.map(([x, z, r, act, title, menu]) => ({ x, z, r, act, title, menu })) : null };
+  if (h.kind === 'casino' && h.spots) R.spots.push(...h.spots.map(([x, z, r, act, hh]) => ({ x, z, r, act, h: hh }))); // (the machines modelled in the hall)
   Object.assign(R, { hall: true, x: h.x, y: h.y, z: h.z, w: h.w, d: h.d, cs: Math.cos(h.rot), sn: Math.sin(h.rot), lx: h.fx ?? h.x, lz: h.fz ?? h.z, ly: h.ly ?? 3.8, light: h.light, crowd: h.crowd || null,
     storey: !!h.storey, lvl: h.lvl || 0, y0: h.y, ramp: h.ramp || null });  halls.add(R);
   return R;
@@ -498,7 +514,8 @@ export function updateRoom(dt, me, threat) {
   const act = new Set(built); if (room?.under || room?.hall) act.add(room);
   for (const R of halls) if (R.shop && Math.hypot(R.x - px, R.z - pz) < 60) act.add(R); // (the walk-in shops in region models)
   for (const R of act) for (const p of R.people) {
-    const scared = threat && Math.hypot(threat.x - p.x, threat.z - p.z) < 30;
+    // (in the casino a gun in your hand isn't enough: everyone walks round with one. Pointing it, or a robbery, is)
+    const scared = threat && Math.hypot(threat.x - p.x, threat.z - p.z) < 30 && (R.kind !== 'casino' || threat.aiming || R.held || R.store.alarm);
     if (p.dead) { animateCharacter(p.ch, dt, { dead: true }); continue; } // shot (main.js hurtShopper): lies where they fell
     let st = p === R.clerk && R.held ? clerkHeldUp(R) : scared && p !== R.clerk ? { cower: true } : p.pose === 'chat' ? { chat: true } : p.pose === 'browse' ? { look: Math.sin(performance.now() / 900 + p.lx) * 0.6 } : {};
     if (p === R.clerk && R.clerkAct) { const a = clerkAct(R); if (a) st = { act: a }; } // taking your cash, handing the goods (or the bag) over
