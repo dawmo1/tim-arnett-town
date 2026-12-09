@@ -2047,7 +2047,8 @@ async function beginRespawn() {
 }
 function respawn(first, sp) {
   outOfRoom();
-  me.x = sp.x; me.z = sp.z; me.h = sp.h; me.y = W.groundHeight(sp.x, sp.z); me.vy = 0;
+  const q = W.standSpot(sp.x, sp.z); // (a sidewalk spot inside an OSM building, a saved spot up on a roof: out in the street)
+  me.x = q.x; me.z = q.z; me.h = sp.h; me.y = W.groundHeight(q.x, q.z); me.vy = 0;
   if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, 1000, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill}`); } // (10% of your cash, at most $1,000: Dain 2026-12-09)
   me.hp = 100; me.dead = false; me.busted = false; resetWanted(); resetDrunk(); drugs.reset(); me.enter = null; me.exitT = 0; me.reloadT = 0; me.swim = false; swim.reset(); cover.leave(); deathSpin = 0; me.rag = null; me.bail = null; if (me.sky) endSky(); me.hasChute = false;
   release(me.ch);
@@ -2306,8 +2307,10 @@ function ejectMe() {
   const lx = Math.cos(v.h), lz = -Math.sin(v.h), off = v.T.wid / 2 + 0.7, seat = me.seat;
   me.seat = 0;
   const d = seat ? doorSpot(v, seat) : { x: v.x + lx * off, z: v.z + lz * off }; // passengers: out beside their own seat
-  const p = W.pushOutCircle(d.x, d.z, 0.4);
-  me.x = p.x; me.z = p.z; me.y = W.isLand(p.x, p.z) ? W.groundHeight(p.x, p.z) : W.SWIM_Y; me.vy = 0; me.h = v.h;
+  // (a door against a wall: never out into the building behind it; the other side, the ends, else the nearest clear spot)
+  const ex = Math.sin(v.h) * (v.T.len / 2 + 0.6), ez = Math.cos(v.h) * (v.T.len / 2 + 0.6);
+  const p = W.isLand(d.x, d.z) ? W.standSpot(d.x, d.z, [[v.x - lx * off, v.z - lz * off], [v.x - ex, v.z - ez], [v.x + ex, v.z + ez]], v.y) : W.pushOutCircle(d.x, d.z, 0.4);
+  me.x = p.x; me.z = p.z; me.y = W.isLand(p.x, p.z) ? underY(p.x, p.z, v.y + 0.5) : W.SWIM_Y; me.vy = 0; me.h = v.h; // (a helicopter on a roof: out onto the roof)
   me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0); // (the body was left where you got in; a ragdoll would start there)
   me.ch.g.visible = true;
   if (v.driver === net.uid) {
@@ -3125,6 +3128,8 @@ function footUpdate(dt, fwd, side) {
     const vs = Math.hypot(v.vx || 0, v.vz || 0);
     if (moved && vs > 6 && me.hitCd <= 0 && (v.mode === 'traffic')) { damageMe(vs * 2.5, 'traffic', '', { x: v.vx * 0.8, y: 3.5, z: v.vz * 0.8 }); me.hitCd = 1; }
   }
+  // never through a wall into a building (a sharp corner at a low frame rate, a car shoving you): stay where you were
+  if (!interior.room && W.walledAt(me.x, me.z) > me.y + 1 && !(W.walledAt(ox, oz) > me.y + 1)) { me.x = ox; me.z = oz; }
   const land = !!interior.room || W.isLand(me.x, me.z, me.y); // (off a bridge you fall past the deck into the river)
   const wasAir = !me.grounded;
   if (me.fallTop == null || Math.abs(me.y - (me.fallPrev ?? me.y)) > 3) me.fallTop = me.y; // (a teleport isn't a fall)
@@ -3552,7 +3557,7 @@ function passOut() {
   setTimeout(() => {
     if (interior.room && !me.dead) { leaveRoom(); return; }
     const a = Math.random() * Math.PI * 2, x = me.x + Math.sin(a) * 6, z = me.z + Math.cos(a) * 6;
-    if (!me.dead && !me.veh && W.isLand(x, z) && !W.offMap(x, z)) { const p = W.pushOutCircle(x, z, 0.4); me.x = p.x; me.z = p.z; me.y = W.groundHeight(p.x, p.z); me.vy = 0; }
+    if (!me.dead && !me.veh && W.isLand(x, z) && !W.offMap(x, z)) { const p = W.standSpot(x, z); me.x = p.x; me.z = p.z; me.y = W.groundHeight(p.x, p.z); me.vy = 0; }
     fadeEl.style.opacity = '0';
     ui.flashPrompt('You woke up');
   }, 2500);
@@ -3940,7 +3945,8 @@ async function taxiTo(x, z) {
   await preloadFade(sp.x, sp.z);
   manageParked(0, sp.x, sp.z, true);
   outOfRoom(); // (called from inside your place: you leave it)
-  me.x = sp.x; me.z = sp.z; me.h = sp.h; me.y = W.groundHeight(sp.x, sp.z); me.vy = 0; camYaw = sp.h;
+  const q = W.standSpot(sp.x, sp.z); // (never inside an OSM building's walls)
+  me.x = q.x; me.z = q.z; me.h = sp.h; me.y = W.groundHeight(q.x, q.z); me.vy = 0; camYaw = sp.h;
   waypoint = null; gpsRoute = null;
   setTimeout(() => loading(false), 300);
 }

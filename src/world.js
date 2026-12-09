@@ -1,11 +1,11 @@
 // The world: the Quad Cities (Davenport, Bettendorf, Rock Island, Moline and the towns round them), streamed in 200 m tiles (see src/city/). This file keeps the small API
 // the rest of the game uses: ground height, land/water, walls, line of sight, places and area names.
-import { D, G, tiles, loadData, roofAt, surfaceHeight, buildingKindAt, groundHeight, terrainHeight, isLand, offMap, WATER_Y, hoodAt, nearestEdge, edgesNear, sidewalkSpot, nearestHospital, route, district, classAt, C, ensureRoads, roadsReady, townAt } from './city/data.js';
+import { D, G, tiles, loadData, roofAt, surfaceHeight, buildingKindAt, walledAt, groundHeight, terrainHeight, isLand, offMap, WATER_Y, hoodAt, nearestEdge, edgesNear, sidewalkSpot, nearestHospital, route, district, classAt, C, ensureRoads, roadsReady, townAt } from './city/data.js';
 import { pushOutCircle, rayBuildings, rayGround, lineOfSight, boxesNear, wallNormal, solidTopAt } from './city/collide.js';
 import { initStream, updateStream, preload, prefetch, setDetailRadius, setPropQuality, footprintsNear, builtTiles, streamStats, setStreamMotion, streamRadius, on as onStream } from './city/stream.js';
 import { M } from './city/mats.js';
 
-export { sidewalkSpot, edgesNear, tiles, roofAt, surfaceHeight, buildingKindAt, ensureRoads, roadsReady, townAt };
+export { sidewalkSpot, edgesNear, tiles, roofAt, surfaceHeight, buildingKindAt, walledAt, ensureRoads, roadsReady, townAt };
 export { solidTopAt, wallNormal, D, G, groundHeight, terrainHeight, isLand, offMap, WATER_Y, pushOutCircle, rayBuildings, rayGround, lineOfSight, boxesNear, nearestEdge, route, district, classAt, C, preload, prefetch, footprintsNear, builtTiles, streamStats, setStreamMotion, streamRadius, onStream, setDetailRadius, setPropQuality };
 export const SWIM_Y = WATER_Y - 0.8; // where a swimmer's feet are
 // Materials the day/night + weather system tweaks at runtime.
@@ -61,6 +61,28 @@ export function hospitalSpawn(x, z) {
   return { ...s, name: h.name };
 }
 
+// Can someone on foot stand at (x, z) (feet at y; none = the ground there)? On land in the map, clear of every wall box
+// and not shut in a building's walls (W.walledAt: the footprint of a building with collision walls, below its roof).
+export function canStand(x, z, y, r = 0.4) {
+  if (!isLand(x, z) || offMap(x, z)) return false;
+  const gy = y ?? groundHeight(x, z);
+  return !(walledAt(x, z) > gy + 1) && !pushOutCircle(x, z, r, y ?? -Infinity).hit;
+}
+// Somewhere to put someone on foot at or near (x, z): the spot pushed out of the walls when that's clear, else the first
+// clear one of `alt` (other spots to try, e.g. the car's other door), else the nearest clear one round it (out to 60 m).
+// Getting out of a car parked flush to a wall, a sidewalk spot inside an OSM building: never inside a building's walls.
+export function standSpot(x, z, alt = [], y) {
+  const p = pushOutCircle(x, z, 0.4, y ?? -Infinity);
+  if (canStand(p.x, p.z, y)) return { x: p.x, z: p.z };
+  for (const [ax, az] of alt) { const q = pushOutCircle(ax, az, 0.4, y ?? -Infinity); if (canStand(q.x, q.z, y)) return { x: q.x, z: q.z }; }
+  for (let d = 0.75; d <= 60; d += d < 6 ? 0.75 : d < 20 ? 1.5 : 3) {
+    for (let k = 0, n = Math.max(8, Math.round(d * 3)); k < n; k++) {
+      const a = (k / n) * Math.PI * 2, sx = x + Math.sin(a) * d, sz = z + Math.cos(a) * d;
+      if (canStand(sx, sz, y)) return { x: sx, z: sz };
+    }
+  }
+  return { x: p.x, z: p.z };
+}
 // [area, street] for the HUD.
 export function areaAt(x, z) {
   if (!isLand(x, z)) { let best = null; for (const w of D.index.waters || []) if (x > w.box[0] && x < w.box[2] && z > w.box[1] && z < w.box[3] && (!best || w.a < best.a)) best = w; return [best ? best.name : 'Mississippi River', '']; }
