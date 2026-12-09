@@ -164,7 +164,7 @@
         },
         "bank": {
           ".validate": "newData.hasChildren(['b'])",
-          "b": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000" },
+          "b": { ".validate": "newData.isNumber() && newData.val() >= -10000000 && newData.val() <= 1000000000" },
           "tx": {
             ".validate": "!newData.child('30').exists()",
             "$i": {
@@ -209,6 +209,8 @@
               "where": { ".validate": "newData.isString() && newData.val().length <= 24" },
               "dead": { ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1)" },
               "ms": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000" },
+              "by": { ".validate": "newData.isString() && newData.val().length <= 40" },
+              "bn": { ".validate": "newData.isString() && newData.val().length <= 32" },
               "mods": {
                 "engine": { ".validate": "newData.isNumber()" }, "brakes": { ".validate": "newData.isNumber()" }, "suspension": { ".validate": "newData.isNumber()" },
                 "turbo": { ".validate": "newData.isNumber()" }, "armor": { ".validate": "newData.isNumber()" }, "bp": { ".validate": "newData.isNumber()" },

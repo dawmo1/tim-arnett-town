@@ -32,24 +32,37 @@ export function withdraw(n) { n = whole(n); if (!n || eco.bank < n || eco.cash +
 // a website / card purchase: the bank first, then cash for the rest (false, nothing taken, when both together fall short)
 export function payFromBank(n, why = 'Card payment') {
   n = Math.max(0, Math.round(+n || 0));
-  if (eco.bank + eco.cash < n) return false;
-  const b = Math.min(eco.bank, n);
+  const bk = Math.max(0, eco.bank); // (an overdrawn bank has nothing to spend: cash only)
+  if (bk + eco.cash < n) return false;
+  const b = Math.min(bk, n);
   eco.bank -= b; eco.cash -= n - b;
   if (b) logTx(-b, why);
   return true;
 }
-// money paid straight into the bank (business income, sold shares); a negative n takes it out (never below 0)
+// money paid straight into the bank (business income, sold shares; it pays off an overdraft first); a negative n takes
+// it out (never below 0, or lower than an overdraft already is)
 export function addBank(n, why) {
   n = Math.round(n); if (!n) return;
-  eco.bank = Math.max(0, Math.min(1e9, eco.bank + n));
+  eco.bank = n > 0 ? Math.min(1e9, eco.bank + n) : Math.max(Math.min(0, eco.bank), eco.bank + n);
   logTx(n, why || 'Deposit');
   if (n > 0 && why) hooks.feed(`+$${n.toLocaleString('en-US')} to your bank: ${why}`);
+}
+// a bill that must be paid (a deductible for a car you destroyed): the bank, then cash, and whatever's left puts the
+// bank in the red (Dain 2026-12-09). Returns how much was overdrawn.
+export const DEBT_MAX = 1e7;
+export function chargeDebt(n, why) {
+  n = Math.max(0, Math.round(+n || 0)); if (!n) return 0;
+  const b = Math.min(Math.max(0, eco.bank), n); eco.bank -= b;
+  const c = Math.min(eco.cash, n - b); eco.cash -= c;
+  const over = n - b - c; eco.bank = Math.max(-DEBT_MAX, eco.bank - over);
+  logTx(-(b + over), why);
+  return over;
 }
 // the profile's `bank` record, and back
 export const bankData = () => ({ b: Math.round(eco.bank), tx: eco.tx.slice(0, TX_MAX).map((x) => ({ a: x.a, w: x.w, t: x.t })) });
 export function setBankData(d) {
   if (!d || typeof d !== 'object') return;
-  if (Number.isFinite(d.b)) eco.bank = Math.max(0, Math.min(1e9, Math.round(d.b)));
+  if (Number.isFinite(d.b)) eco.bank = Math.max(-DEBT_MAX, Math.min(1e9, Math.round(d.b)));
   const tx = Array.isArray(d.tx) ? d.tx : d.tx && typeof d.tx === 'object' ? Object.values(d.tx) : [];
   eco.tx = tx.filter((x) => x && Number.isFinite(x.a) && Number.isFinite(x.t)).slice(0, TX_MAX).map((x) => ({ a: x.a, w: String(x.w || ''), t: x.t }));
 }

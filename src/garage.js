@@ -44,7 +44,7 @@ export function data() {
     if (!c.dead) delete c.dead;
     if (!c.ms) delete c.ms;
     if (!c.where) delete c.where;
-    delete c.by; delete c.bn;
+    if (!c.dead || !c.by) { delete c.by; delete c.bn; } // (who destroyed it rides in the save: their claim is free)
   }
   if (!d.sa) delete d.sa;
   return d;
@@ -52,7 +52,7 @@ export function data() {
 export function setData(s) {
   if (!s || !Array.isArray(s.cars)) return;
   const cars = s.cars.filter((c) => c && TYPES[c.ti]).slice(0, MAX);
-  cars.forEach((c, i) => { const o = store.cars[i]; if (c.dead && o && o.dead && o.ti === c.ti && o.by) { c.by = o.by; c.bn = o.bn; } }); // (who destroyed it: this browser's copy)
+  cars.forEach((c, i) => { const o = store.cars[i]; if (c.dead && !c.by && o && o.dead && o.ti === c.ti && o.by) { c.by = o.by; c.bn = o.bn; } }); // (a save from before the rules took it: this browser's copy)
   store = { cars, sel: Math.max(0, Math.min(cars.length - 1, s.sel | 0)) };
   if (Number.isFinite(s.sa)) store.sa = s.sa;
   try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ }
@@ -143,7 +143,7 @@ export function tick(px, pz) {
     if (c && !c.dead) {
       const by = ctx.destroyer?.(live); // another player who wrecked it: they pay the deductible
       c.dead = 1; if (by) { c.by = by.uid; c.bn = by.name; } save();
-      textMe('Mostly Mutual', by ? `Your ${c.name} was destroyed by ${by.name}. File a claim at mostlymutual.com: ${by.name} pays the deductible.` : `Your ${c.name} was destroyed. File a claim at mostlymutual.com to replace it for a fee.`);
+      textMe('Mostly Mutual', by ? `Your ${c.name} was destroyed by ${by.name}, so they pay the deductible. File a claim at mostlymutual.com: it's free.` : `Your ${c.name} was destroyed. File a claim at mostlymutual.com to replace it for a fee.`);
     }
     live = null;
   }

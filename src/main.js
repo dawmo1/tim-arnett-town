@@ -66,6 +66,7 @@ import * as ebikes from './ebike.js';
 import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import * as phone from './phone.js';
 import * as pay from './paytx.js';
+import { claimFee } from './carshop.js';
 import * as minigames from './minigames/index.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent, adminNote } from './admin.js';
 import { initShadowCache, placeSun } from './shadowcache.js';
@@ -1271,7 +1272,7 @@ function applyVehicle(id, rec) {
   v.mode = 'free'; v.localSim = false;
   if (rec.d !== net.uid) v.fst = null; // someone else writes its motion now
   const nt = netTarget(rec); if (!(v.tgt && v.tgt.t > nt.t)) v.tgt = nt; // (a newer full-rate update may already be in)
-  v.hp = rec.hp; v.driver = rec.d || ''; v.burnAt = rec.b || 0; v.burnBy = rec.bb || '';
+  v.hp = rec.hp; v.driver = rec.d || ''; v.burnAt = rec.b || 0; v.burnBy = rec.bb || ''; v.owner = rec.po || ''; // (po: a player's insured car: its owner)
   v.cargo = cargoOf(rec.cg); // (a business load someone's moving: anyone can take it to a fence)
   if (!v.burnAt && v.fire) { fx.stopFire(v.fire); v.fire = null; } // put out (extinguisher or a repair) on the owner's side
   if (rec.e) v.exploded = true;
@@ -1418,7 +1419,7 @@ function writeVeh(v, force) {
   v.lastWrite = n; v.wH = v.h; v.wY = v.y;
   v.touchedAt = net.now();
   const still = !v.vx && !v.vz && !w;
-  const rec = { ti: v.ti, c: v.color, x: r2(v.x), y: r2(v.y), z: r2(v.z), h: r3(v.h), vx: still ? 0 : r2(v.vx || 0), vz: still ? 0 : r2(v.vz || 0), vy: Math.abs(vy) < 0.05 ? 0 : r2(vy), w: Math.abs(w) < 0.01 ? 0 : r3(w), t: Math.round(net.now()), hp: Math.round(v.hp), d: v.driver || '', b: v.burnAt || 0, bb: v.burnBy || '', e: v.exploded ? 1 : 0, dz: [v.dz.f, v.dz.b, v.dz.l, v.dz.r].map(Math.round), l: vehBits(v) };
+  const rec = { ti: v.ti, c: v.color, x: r2(v.x), y: r2(v.y), z: r2(v.z), h: r3(v.h), vx: still ? 0 : r2(v.vx || 0), vz: still ? 0 : r2(v.vz || 0), vy: Math.abs(vy) < 0.05 ? 0 : r2(vy), w: Math.abs(w) < 0.01 ? 0 : r3(w), t: Math.round(net.now()), hp: Math.round(v.hp), d: v.driver || '', b: v.burnAt || 0, bb: v.burnBy || '', po: v.personal !== undefined ? net.uid : v.owner || '', e: v.exploded ? 1 : 0, dz: [v.dz.f, v.dz.b, v.dz.l, v.dz.r].map(Math.round), l: vehBits(v) };
   if (v.T.plane || v.T.heli) { rec.p = r2(v.pitch || 0); rec.r = r2(v.roll || 0); }
   else if (v.T.tank) { rec.p = r2(v.tY || 0); rec.r = r2(v.tP || 0); }
   if (v.mods) rec.m = modBits(v.mods);
@@ -1443,7 +1444,7 @@ function writeVehCells(v, force, n) {
   const m = vehMotion(v, n), st = v.fst || (v.fst = { cell: null, last: null, at: 0, whole: 0 }), now = n / 1000;
   if (force || !v.fullAt || (n - v.fullAt > 5000 && (m.vx || m.vz || st.last?.vx || st.last?.vz))) {
     v.fullAt = n; v.lastWrite = n; v.touchedAt = net.now();
-    const rec = { ti: v.ti, c: v.color, ...m, hp: Math.round(v.hp), d: v.driver || '', b: v.burnAt || 0, bb: v.burnBy || '', e: v.exploded ? 1 : 0, dz: [v.dz.f, v.dz.b, v.dz.l, v.dz.r].map(Math.round) };
+    const rec = { ti: v.ti, c: v.color, ...m, hp: Math.round(v.hp), d: v.driver || '', b: v.burnAt || 0, bb: v.burnBy || '', po: v.personal !== undefined ? net.uid : v.owner || '', e: v.exploded ? 1 : 0, dz: [v.dz.f, v.dz.b, v.dz.l, v.dz.r].map(Math.round) };
     if (v.mode === 'traffic' && v.ag) rec.o = net.uid; // still in our traffic (ambnet.js): the others keep it in with the rest of it
     if (v.mods) rec.m = modBits(v.mods);
     if (v.cargo) rec.cg = cargoRec(v.cargo);
@@ -3673,6 +3674,11 @@ function ringAnswered(e) {
   if (!propcut.walkIn(p, 'home', me, true)) enterHome(p, 'home', -1, false, true);
 }
 // a few times a second: rings time out; one waiting at the door comes up as a choice when you're free to answer
+// Mostly Mutual (Dain 2026-12-09): a player's insured car we destroyed (we're who it burned for): our game bills us its
+// deductible at once (paytx.js), and their claim is free
+function checkDeductibles() {
+  for (const v of vehicles) if (v.exploded && v.owner && v.owner !== net.uid && v.burnBy === net.uid) pay.selfCharge(v.owner, nameOf(v.owner), claimFee(v.ti), v.T.name, `${v.id}:${Math.round(v.burnAt || 0)}`);
+}
 function checkRings() {
   const t = performance.now();
   // a guest: once the owner has left their place (or the game), out you go too (a couple of seconds' grace for their
@@ -3841,7 +3847,7 @@ function repairCar(v) { v.hp = v.T.hp; v.burnAt = 0; v.burnBy = ''; fx.stopFire(
 pay.initPay({ send: sendEvent, uid: () => net.uid, players: () => net.players, online: () => net.online, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
 garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty(),
   // who wrecked a personal car: another player (they pay the deductible), else null (you, the police, townspeople)
-  destroyer: (v) => { const u = v.burnBy || v.hitBy || ''; return u && u !== net.uid && u !== 'police' && net.players[u] ? { uid: u, name: nameOf(u) } : null; },
+  destroyer: (v) => { const u = v.burnBy || ''; return u && u !== net.uid && u !== 'police' && net.players[u] ? { uid: u, name: nameOf(u) } : null; }, // (burnBy: the same player whose own game bills them, checkDeductibles)
   // a bought plane at the airport, a boat at a marina, a car in a property garage: an exact spot
   spawnAt: (ti, c, sp) => { const v = makeVehicle(newId('d'), ti, c, sp); if (sp.y !== undefined) v.y = sp.y; v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); writeVeh(v, true); return v; },
   scrap: (v) => { if (me.veh === v) ejectMe(); if (v.id[0] === 'k') takenSpots.add(v.id); removeVehicle(v.id); resetVehicle(v); }, // sold or put away: gone from the street
@@ -4434,7 +4440,7 @@ function updateHud(dt, t) {
     for (const sb of storeList(false)) blips.push(sb);
     for (const e of eventBlips()) blips.push({ type: 'event', ...e });
     blips.push(...cargoBlips());
-    checkSeize(); checkRings();
+    checkSeize(); checkRings(); checkDeductibles();
     garage.tick(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);
     blips.push(...garage.blips());
     blips.push(...property.blips());

@@ -5,20 +5,19 @@
 // - Send: the money leaves your account at once (bank first, then cash) and is held as pending; the receiver banks it
 //   and acks. No ack within 45 s (they left, the connection dropped): it comes back to you.
 // - Request: they get a request (a text and the app) to Pay or Decline; paying is an ordinary send.
-// - Deductible: the owner's claim costs them nothing; the charge waits in the owner's browser until the destroyer is
-//   online, then goes to them (their bank, then cash, as far as it goes) and is acked. So both players must be online
-//   at the same time at some point for it to land.
-import { eco, addBank, payFromBank } from './economy.js';
+// - Deductible: whoever destroys another player's insured car is charged its deductible by their own game, at once
+//   (selfCharge; the bank can go into the red); the owner's claim is free.
+import { eco, addBank, payFromBank, chargeDebt } from './economy.js';
 
 export const MAX = 10000; // dollars per transfer or request
 const PER_MIN = 4; // sends + requests a minute
-const SEND_TTL = 45000, RESEND = 5000, CHARGE_RESEND = 15000, REQ_TTL = 10 * 60000;
+const SEND_TTL = 45000, RESEND = 5000, REQ_TTL = 10 * 60000;
 const KEY = 'tat-pay';
 
 // main.js: { send(type, data), uid(), players() -> { uid: { n } }, online(), text(from, msg), sound(), save() }
 let ctx = null;
-let st = { out: [], dues: [], seen: [] }; // out: sends waiting for an ack; dues: deductibles others owe you; seen: ids applied
-try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) st = { out: s.out || [], dues: s.dues || [], seen: s.seen || [] }; } catch { /* private mode */ }
+let st = { out: [], seen: [] }; // out: sends waiting for an ack; seen: ids applied (and cars already billed)
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) st = { out: s.out || [], seen: s.seen || [] }; } catch { /* private mode */ }
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* ignore */ } };
 export const incoming = []; // requests to you: { id, from, n, a, t }
 export const asked = []; // your requests: { id, to, n, a, t, s: 'wait' | 'paid' | 'no' }
@@ -91,14 +90,19 @@ export function decline(id) {
   changed();
 }
 
-// Mostly Mutual (the owner's game): bill the deductible for car to the player (uid) who destroyed it
-export function charge(to, name, a, car) {
-  a = whole(a); if (!to || !(a > 0)) return;
-  const d = { id: newId(), to, n: String(name || 'Someone').slice(0, 32), a: Math.min(a, 1e7), car: String(car || 'car').slice(0, 32), t: Date.now(), last: 0 };
-  st.dues.push(d); if (st.dues.length > 30) st.dues.shift();
-  keep(); tick();
+// Mostly Mutual (Dain 2026-12-09): you destroyed another player's insured car, so your own game charges you its
+// deductible at once (their claim is free): the bank, then cash, and the rest puts your bank in the red. key: the car
+// and when it burned, so a car is only ever billed once. The owner gets a text if they're on.
+export function selfCharge(owner, ownerName, a, car, key) {
+  a = whole(a); if (!owner || !(a > 0) || saw(key)) return;
+  remember(key);
+  const who = String(ownerName || 'another player').slice(0, 32), what = String(car || 'car').slice(0, 32);
+  const over = chargeDebt(Math.min(a, 1e7), `Deductible: ${who}`.slice(0, 24));
+  saveSoon(); ctx?.sound?.();
+  ctx?.text('Mostly Mutual', over > 0 ? `You destroyed ${who}'s ${what}. The ${fmt(a)} deductible for it was charged to you. You were ${fmt(over)} short, so your bank is overdrawn until you pay it off.`
+    : `You destroyed ${who}'s ${what}. The ${fmt(a)} deductible for it was charged to you.`);
+  if (ctx?.online()) ctx.send('deductPaid', { to: owner, a, car: what });
 }
-export const dues = () => st.dues.slice();
 
 function tick() {
   if (!ctx) return;
@@ -112,7 +116,6 @@ function tick() {
       ctx.text('Cash Tapp', `Your ${fmt(o.a)} to ${o.n} didn't go through (they went offline). It's back in your bank.`);
     } else if (on && now - o.last > RESEND && isOn(o.to)) { o.last = now; ctx.send('payTx', msgOf(o)); }
   }
-  if (on) for (const d of st.dues) if (now - d.last > CHARGE_RESEND && isOn(d.to)) { d.last = now; ctx.send('deduct', { to: d.to, id: d.id, a: d.a, car: d.car }); }
   for (let i = incoming.length - 1; i >= 0; i--) if (now - incoming[i].t > REQ_TTL) { incoming.splice(i, 1); dirty = true; }
   if (dirty) { keep(); changed(); }
 }
@@ -121,7 +124,7 @@ function tick() {
 export function onEvent(e) {
   if (!ctx || !e || typeof e.type !== 'string') return false;
   const T = e.type;
-  if (T !== 'payTx' && T !== 'payAck' && T !== 'payReq' && T !== 'payNo' && T !== 'deduct' && T !== 'deductAck') return false;
+  if (T !== 'payTx' && T !== 'payAck' && T !== 'payReq' && T !== 'payNo' && T !== 'deductPaid') return false;
   if (e.to !== ctx.uid() || !e.from || typeof e.id !== 'string') return true;
   const who = nameOf(e.from);
   switch (T) {
@@ -160,24 +163,8 @@ export function onEvent(e) {
       if (r && r.s === 'wait') { r.s = 'no'; ctx.text('Cash Tapp', `${r.n} declined your request for ${fmt(r.a)}.`); changed(); }
       break;
     }
-    case 'deduct': { // we destroyed someone's insured car: the deductible is ours (bank first, then cash, as far as it goes)
-      const a = Math.min(1e7, whole(e.a));
-      let paid = 0;
-      if (!saw(e.id) && a >= 1) {
-        remember(e.id);
-        paid = Math.min(a, Math.max(0, eco.bank) + Math.max(0, eco.cash));
-        if (paid > 0) { payFromBank(paid, `Deductible: ${who}`.slice(0, 24)); saveSoon(); }
-        const car = String(e.car || 'car').slice(0, 32);
-        ctx.text('Mostly Mutual', paid >= a ? `You destroyed ${who}'s ${car}. The ${fmt(a)} deductible for their claim was charged to you.`
-          : `You destroyed ${who}'s ${car}. The ${fmt(a)} deductible for their claim was charged to you; you only had ${fmt(paid)}.`);
-      }
-      ctx.send('deductAck', { to: e.from, id: e.id, p: paid });
-      break;
-    }
-    case 'deductAck': {
-      const i = st.dues.findIndex((d) => d.id === e.id); if (i < 0) break;
-      const [d] = st.dues.splice(i, 1); keep();
-      ctx.text('Mostly Mutual', `${d.n} has been charged the ${fmt(d.a)} deductible for your ${d.car}.`);
+    case 'deductPaid': { // the player who destroyed our car was charged its deductible (their game did it)
+      ctx.text('Mostly Mutual', `${who} was charged the ${fmt(whole(e.a))} deductible for destroying your ${String(e.car || 'car').slice(0, 32)}. Your claim is free.`);
       break;
     }
   }
