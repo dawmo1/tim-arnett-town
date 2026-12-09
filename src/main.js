@@ -3899,7 +3899,10 @@ function useHome() {
 function customizeHere(p, s) {
   const v = s.c.v;
   const R = interior.room;
-  bodyShop(v, { name: `${property.fullName(p)} · Mod shop`, bounds: R?.half ? { x: R.x, z: R.z, hx: R.half[0], hz: R.half[1] } : null, closed: () => { garage.setMods(s.slot, v.mods); } });
+  // the other cars in the garage step out of the picture while you work on this one (the camera swings round it)
+  const hid = (R?.parked || []).map((c) => c.v).filter((o) => o && o !== v);
+  for (const o of hid) o.mesh.visible = false; // (garage cars are only looks, outside the vehicles loop: nothing else shows them)
+  bodyShop(v, { name: `${property.fullName(p)} · Mod shop`, bounds: R?.half ? { x: R.x, z: R.z, hx: R.half[0], hz: R.half[1] } : null, closed: () => { garage.setMods(s.slot, v.mods); for (const o of hid) if (o.mesh) o.mesh.visible = true; } });
 }
 // the help box at a door (Dain 2026-12-08: he didn't know E opens them; only these spots get one): your door or a For
 // Sale sign on foot, your garage spot at the wheel, the door inside your place. Also puts you back in the room if you

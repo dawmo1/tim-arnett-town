@@ -484,13 +484,17 @@ export function shopCam(camera, dt) {
   if (!S) return false;
   const v = S.v;
   if (!alive(v) || v.hp <= -v.T.hp * 0.4) { closeModShop(); return false; }
-  const view = VIEWS[top().view] || null;
-  if (view) S.yaw += (((view[0] - S.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 3);
-  else S.yaw += dt * 0.3;
+  const view = VIEWS[top().view] || null, B = S.o?.bounds; // bounds: a small room (your garage): keep the camera inside its walls
+  const want = (v.T.len * 0.55 + 3) * (view ? view[2] : 1);
+  // how far out the camera can go at yaw y before it meets a wall
+  const room = (yw) => { let d = want; if (B) { const a = v.h + yw; while (d > 1.6 && (Math.abs(v.x + Math.sin(a) * d - B.x) > B.hx - 0.4 || Math.abs(v.z + Math.cos(a) * d - B.z) > B.hz - 0.4)) d *= 0.92; } return d; };
+  if (view) {
+    // in a small room a side or corner view looks from whichever side has more space (a car parked by the wall)
+    const yw = B && room(-view[0]) > room(view[0]) + 0.3 ? -view[0] : view[0];
+    S.yaw += (((yw - S.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 3);
+  } else S.yaw += dt * 0.3;
   S.yaw %= Math.PI * 2;
-  const y = view ? view[1] : 1.3, a = v.h + S.yaw, B = S.o?.bounds; // bounds: a small room (your garage): keep the camera inside its walls
-  let d = (v.T.len * 0.55 + 3) * (view ? view[2] : 1);
-  if (B) while (d > 1.6 && (Math.abs(v.x + Math.sin(a) * d - B.x) > B.hx - 0.4 || Math.abs(v.z + Math.cos(a) * d - B.z) > B.hz - 0.4)) d *= 0.92;
+  const a = v.h + S.yaw, d = room(S.yaw), y = (view ? view[1] : 1.3) + (want - d) * 0.25; // (pushed in close: look from a bit higher)
   camera.position.set(v.x + Math.sin(a) * d, v.y + y + 0.4, v.z + Math.cos(a) * d);
   camera.lookAt(v.x, v.y + 0.6, v.z);
   return true;
