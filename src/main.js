@@ -25,7 +25,7 @@ import { createStartMap } from './startmap.js';
 import { initAccount } from './account.js';
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
-import { loadAssets, geometryOf } from './assets.js';
+import { loadAssets, loadLate, geometryOf } from './assets.js';
 import { animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, setCarQuality, carWet, carWarmMats } from './carmodel.js';
 import { updateOccupants, emptyCar, setOccupantBudget } from './occupants.js';
 import { initCarLights, updateCarLights, setLightQuality, wetUniform } from './carlights.js';
@@ -352,6 +352,7 @@ if (settings.quality === 'auto') { const a = await confirmPick(renderer); if (a.
 await W.initWorld(scene, activeQuality);
 initBreakables(scene, activeQuality);
 await Promise.all([modelsReady, W.prefetch(W.places.menu.x, W.places.menu.z, 320)]);
+const lateCars = loadLate('cars3', 'cars3.glb'); // (the newer cars: fetched while you're in the menu)
 initCharacters(activeQuality);
 fx.setCasingGeometry(geometryOf('weapons', 'casing'));
 await W.preload(W.places.menu.x, W.places.menu.z, 320, (p) => { pCity = p; loadBar(); });
@@ -1114,6 +1115,7 @@ async function startGame(id) {
   prewarmShaders();
   const pics = new Promise((r) => setTimeout(r, 22000)); // the pictures always get ~22 s, longer if the streets still aren't in
   await Promise.race([W.preload(sp.x, sp.z, 260, loadProgress).catch((e) => console.warn('preload', e)), new Promise((r) => setTimeout(r, 45000))]); // (never stuck on the pictures)
+  await Promise.race([lateCars, new Promise((r) => setTimeout(r, 30000))]); // (no box cars on the first street)
   manageParked(0, sp.x, sp.z, true);
   applyProfile(profile);
   me.ch = makeCharacter(me.look);

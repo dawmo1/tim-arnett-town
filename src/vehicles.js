@@ -79,11 +79,48 @@ export const TYPES = [
   { name: 'Golf cart', len: 2.5, wid: 1.22, hgt: 1.9, max: 8, acc: 4, turn: 2.4, grip: 7.5, mass: 0.5, hp: 60, open: true, seats: 3, snd: 'scooter' },
   { name: 'Jet ski', len: 3.3, wid: 1.22, hgt: 1.2, max: 30, acc: 15, turn: 2.0, grip: 2, mass: 0.45, hp: 70, boat: true, open: true, seats: 1 },
   { name: 'Pontoon boat', len: 7.0, wid: 2.5, hgt: 2.4, max: 14, acc: 5, turn: 0.9, grip: 2, mass: 2.4, hp: 160, boat: true, open: true, seats: 3 },
+  // 0.8.00 (cars3.glb, fetched after the loading screen): everyday Midwest cars, work trucks and toys
+  { name: 'Hot hatch', len: 4.26, wid: 1.8, hgt: 1.43, max: 41, acc: 19, turn: 2.3, grip: 8.4, mass: 1.15, hp: 90, seats: 3, eng: 'sports', drive: 'fwd' },
+  { name: "'90s sedan", len: 4.72, wid: 1.72, hgt: 1.39, max: 29, acc: 11, turn: 1.9, grip: 6.6, mass: 1.25, hp: 100, seats: 3 },
+  { name: 'Rust bucket', len: 5.2, wid: 1.86, hgt: 1.42, max: 28, acc: 10, turn: 1.6, grip: 6, mass: 1.6, hp: 120, seats: 3, eng: 'v8', drive: 'rwd' },
+  { name: 'Compact sedan', len: 4.65, wid: 1.8, hgt: 1.42, max: 32, acc: 13, turn: 2, grip: 7.2, mass: 1.25, hp: 100, seats: 3 },
+  { name: 'Electric sedan', len: 4.72, wid: 1.85, hgt: 1.44, max: 40, acc: 22, turn: 2.1, grip: 8.2, mass: 1.7, hp: 110, seats: 3, eng: 'electric', drive: 'awd', gears: 1 },
+  { name: 'Crossover', len: 4.62, wid: 1.86, hgt: 1.68, max: 32, acc: 12, turn: 1.95, grip: 7.1, mass: 1.55, hp: 120, seats: 3, suv: true, offroad: 0.4 },
+  { name: "'90s SUV", len: 4.25, wid: 1.79, hgt: 1.63, max: 29, acc: 11, turn: 1.9, grip: 6.8, mass: 1.6, hp: 130, seats: 3, suv: true, offroad: 0.7, drive: 'awd' },
+  { name: 'Full-size SUV', len: 5.7, wid: 2.06, hgt: 1.92, max: 33, acc: 12, turn: 1.6, grip: 6.9, mass: 2.4, hp: 170, seats: 3, suv: true, eng: 'v8' },
+  { name: 'Stretch SUV', len: 9.0, wid: 2.06, hgt: 1.92, max: 30, acc: 9, turn: 1.15, grip: 6.4, mass: 3.2, hp: 200, seats: 5, limo: true, eng: 'v8' },
+  { name: 'Classic pickup', len: 5.45, wid: 2.0, hgt: 1.84, max: 30, acc: 11, turn: 1.6, grip: 6.4, mass: 1.9, hp: 150, seats: 1, pickup: true, drive: 'rwd', eng: 'v8', offroad: 0.5 },
+  { name: 'Cargo minivan', len: 4.82, wid: 1.83, hgt: 1.86, max: 30, acc: 11, turn: 1.85, grip: 6.8, mass: 1.6, hp: 120, seats: 1, van: true, drive: 'fwd' },
+  { name: 'High-roof van', len: 5.98, wid: 2.06, hgt: 2.72, max: 28, acc: 9, turn: 1.55, grip: 6.4, mass: 2.4, hp: 160, seats: 1, van: true, eng: 'diesel' },
+  { name: "'70s muscle", len: 5.2, wid: 1.92, hgt: 1.33, max: 41, acc: 19, turn: 1.8, grip: 7, mass: 1.6, hp: 120, seats: 3, muscle: true },
+  { name: 'Pony car', len: 4.79, wid: 1.92, hgt: 1.38, max: 44, acc: 21, turn: 2.05, grip: 7.9, mass: 1.55, hp: 110, seats: 1, muscle: true },
+  { name: 'Grand tourer', len: 4.75, wid: 1.95, hgt: 1.29, max: 50, acc: 24, turn: 2.2, grip: 9, mass: 1.5, hp: 100, seats: 1, snd: 'sports', drive: 'rwd' },
+  { name: 'Vintage roadster', len: 3.96, wid: 1.52, hgt: 1.2, max: 36, acc: 14, turn: 2.3, grip: 7.6, mass: 0.95, hp: 75, seats: 1, convertible: true, eng: 'sports' },
+  { name: 'Rally car', len: 4.42, wid: 1.82, hgt: 1.5, max: 43, acc: 22, turn: 2.3, grip: 8.4, mass: 1.3, hp: 110, seats: 1, offroad: true, drive: 'awd', eng: 'sports' },
+  { name: 'Drift coupe', len: 4.52, wid: 1.7, hgt: 1.29, max: 41, acc: 19, turn: 2.35, grip: 7.6, mass: 1.25, hp: 90, seats: 1, drive: 'rwd', eng: 'sports', tc: false },
+  { name: 'Lowrider', len: 5.35, wid: 2.0, hgt: 1.3, max: 31, acc: 11, turn: 1.6, grip: 6.4, mass: 1.8, hp: 130, seats: 3, eng: 'v8', drive: 'rwd' },
+  { name: 'Donk', len: 5.6, wid: 2.03, hgt: 1.85, max: 34, acc: 14, turn: 1.5, grip: 6.2, mass: 1.9, hp: 140, seats: 3, eng: 'muscle', drive: 'rwd' },
+  { name: 'Mini truck', len: 3.4, wid: 1.48, hgt: 1.8, max: 24, acc: 10, turn: 2.4, grip: 7, mass: 0.8, hp: 90, seats: 1, drive: 'awd', offroad: 0.6 },
+  { name: 'Farm truck', len: 5.9, wid: 2.0, hgt: 2.0, max: 27, acc: 9, turn: 1.5, grip: 6.6, mass: 2.4, hp: 180, seats: 1, truck: true, offroad: 0.6, eng: 'v8' },
+  { name: 'Stake truck', len: 7.3, wid: 2.4, hgt: 2.5, max: 26, acc: 8, turn: 1.35, grip: 6.2, mass: 3.4, hp: 220, seats: 1, truck: true },
+  { name: 'Dump truck', len: 8.4, wid: 2.5, hgt: 3.15, max: 24, acc: 6.5, turn: 1.15, grip: 6.2, mass: 8, hp: 380, seats: 1, truck: true },
+  { name: 'Cement mixer', len: 9.3, wid: 2.5, hgt: 3.7, max: 22, acc: 5.5, turn: 1.05, grip: 6, mass: 10, hp: 420, seats: 1, truck: true },
+  { name: 'Bucket truck', len: 7.6, wid: 2.4, hgt: 3.0, max: 26, acc: 7.5, turn: 1.3, grip: 6.2, mass: 4, hp: 240, seats: 1, truck: true },
+  { name: 'Rollback', len: 8.6, wid: 2.44, hgt: 2.6, max: 27, acc: 7.5, turn: 1.25, grip: 6.2, mass: 4.2, hp: 240, seats: 1, truck: true },
+  { name: 'Airport shuttle', len: 7.4, wid: 2.36, hgt: 2.95, max: 27, acc: 7.5, turn: 1.35, grip: 6.2, mass: 3.6, hp: 230, seats: 3, bus: true },
+  { name: 'Party bus', len: 9.4, wid: 2.44, hgt: 3.1, max: 26, acc: 7, turn: 1.15, grip: 6, mass: 4.6, hp: 260, seats: 3, bus: true },
+  { name: 'Go-kart', len: 2.0, wid: 1.3, hgt: 0.75, max: 20, acc: 13, turn: 2.9, grip: 9, mass: 0.2, hp: 45, seats: 0, open: true, eng: 'scooter', gears: 1 },
+  { name: 'Cruiser bike', len: 2.45, wid: 0.95, hgt: 1.3, max: 40, acc: 16, turn: 2.4, grip: 8, mass: 0.4, hp: 55, bike: true, seats: 1, wheelie: false },
+  { name: 'Sport bike', len: 2.1, wid: 0.75, hgt: 1.15, max: 52, acc: 24, turn: 2.9, grip: 8.8, mass: 0.3, hp: 50, bike: true, seats: 1 },
 ];
 export const V = { SEDAN: 0, SPORTS: 1, TRUCK: 2, VAN: 3, BIKE: 4, SCOOTER: 5, POLICE: 6, BUS: 7, BOAT: 8, HELI: 9, HATCH: 10, SUV: 11, PICKUP: 12, MINIVAN: 13, MUSCLE: 14, CONVERTIBLE: 15, LIMO: 16, MONSTER: 17, TAXI: 18, GARBAGE: 19, TOW: 20, AMBULANCE: 21, FIRE: 22, PLANE: 23, DUSTER: 24, EBIKE: 25, JET: 26, TANK: 27,
   COMPACT: 28, COUPE: 29, WAGON: 30, LUXURY: 31, SUPERCAR: 32, CLASSIC: 33, YACHT: 34, OFFROAD: 35, LIFTED: 36, DUALLY: 37,
   POLICE_SUV: 38, INTERCEPTOR: 39, SHERIFF: 40, HEARSE: 41, SCHOOLBUS: 42, PARCEL: 43, ICECREAM: 44, RV: 45, SEMI: 46,
-  TRACTOR: 47, COMBINE: 48, ATV: 49, DIRTBIKE: 50, GOLFCART: 51, JETSKI: 52, PONTOON: 53 };
+  TRACTOR: 47, COMBINE: 48, ATV: 49, DIRTBIKE: 50, GOLFCART: 51, JETSKI: 52, PONTOON: 53,
+  HOTHATCH: 54, SEDAN90: 55, BEATER: 56, COMPSEDAN: 57, EVSEDAN: 58, CROSSOVER: 59, SUV90: 60, FULLSUV: 61, STRETCHSUV: 62,
+  OLDPICKUP: 63, CARGOVAN: 64, WORKVAN: 65, MUSCLE70: 66, PONY: 67, GT: 68, VROADSTER: 69, RALLY: 70, DRIFT: 71, LOWRIDER: 72,
+  DONK: 73, KEITRUCK: 74, FARMTRUCK: 75, STAKE: 76, DUMP: 77, MIXER: 78, BUCKET: 79, ROLLBACK: 80, SHUTTLE: 81, PARTYBUS: 82,
+  GOKART: 83, CRUISER: 84, SPORTBIKE: 85 };
 export const BUS = 7, BOAT = 8, HELI = 9;
 export const POLICE = 6;
 // real-world car colours: lots of white, black, silver and grey, some blue and red, the odd bright one
@@ -1047,20 +1084,26 @@ export function pushCharOut(x, z, r, v) {
 
 // Parked cars at the given spots: [{x, z, h}]. More get added as you explore (see main.js).
 const PARKED_TYPES = [0, 0, 0, 0, 10, 10, 10, 11, 11, 11, 11, 12, 12, 12, 13, 13, 1, 14, 15, 3, 4, 5, 18, 25];
-// About a quarter of the spots get one of the newer types, picked by the area (the same for every player: r is the
+// About two in five spots get one of the newer types, picked by the area (the same for every player: r is the
 // spot's own hash): quads, tractors and work trucks out in the country, small cars downtown, nicer ones up the hill.
 // Nothing over 6.2 m long at a kerb (the spots are about a car apart); the long dually only in lots.
 const PARKED_NEW = {
-  rural: [[V.TRACTOR, 3], [V.ATV, 2.5], [V.DUALLY, 2], [V.LIFTED, 1.5], [V.OFFROAD, 1.2], [V.DIRTBIKE, 0.8], [V.WAGON, 1], [V.CLASSIC, 0.4], [V.YACHT, 0.4], [V.COMPACT, 0.4]],
-  downtown: [[V.COMPACT, 4], [V.COUPE, 2], [V.LUXURY, 2], [V.WAGON, 1], [V.SUPERCAR, 0.3], [V.HEARSE, 0.15], [V.CLASSIC, 0.3]],
-  village: [[V.COMPACT, 3], [V.COUPE, 2], [V.WAGON, 2], [V.CLASSIC, 0.6], [V.OFFROAD, 1], [V.GOLFCART, 0.4], [V.YACHT, 0.4]],
-  hilltop: [[V.LUXURY, 2], [V.WAGON, 2], [V.COUPE, 1.5], [V.OFFROAD, 1.2], [V.COMPACT, 1.5], [V.SUPERCAR, 0.25], [V.CLASSIC, 0.4], [V.YACHT, 0.5]],
-  any: [[V.COMPACT, 2], [V.WAGON, 2], [V.COUPE, 1.5], [V.OFFROAD, 1.2], [V.LIFTED, 0.8], [V.LUXURY, 1], [V.CLASSIC, 0.4], [V.YACHT, 0.6], [V.DUALLY, 0.5], [V.SUPERCAR, 0.1], [V.GOLFCART, 0.15], [V.HEARSE, 0.08]],
+  rural: [[V.TRACTOR, 3], [V.ATV, 2.5], [V.DUALLY, 2], [V.LIFTED, 1.5], [V.OFFROAD, 1.2], [V.DIRTBIKE, 0.8], [V.WAGON, 1], [V.CLASSIC, 0.4], [V.YACHT, 0.4], [V.COMPACT, 0.4],
+    [V.FARMTRUCK, 2.5], [V.OLDPICKUP, 2.5], [V.BEATER, 1.5], [V.SUV90, 1.5], [V.KEITRUCK, 0.8], [V.SEDAN90, 1], [V.CROSSOVER, 1], [V.FULLSUV, 1], [V.STAKE, 0.6], [V.CRUISER, 0.5], [V.DONK, 0.2], [V.RALLY, 0.2]],
+  downtown: [[V.COMPACT, 4], [V.COUPE, 2], [V.LUXURY, 2], [V.WAGON, 1], [V.SUPERCAR, 0.3], [V.HEARSE, 0.15], [V.CLASSIC, 0.3],
+    [V.COMPSEDAN, 3], [V.EVSEDAN, 1.5], [V.CROSSOVER, 2.5], [V.HOTHATCH, 1.2], [V.CARGOVAN, 1], [V.WORKVAN, 0.6], [V.SPORTBIKE, 0.5], [V.GT, 0.3], [V.SEDAN90, 1], [V.LOWRIDER, 0.3], [V.PONY, 0.5]],
+  village: [[V.COMPACT, 3], [V.COUPE, 2], [V.WAGON, 2], [V.CLASSIC, 0.6], [V.OFFROAD, 1], [V.GOLFCART, 0.4], [V.YACHT, 0.4],
+    [V.CROSSOVER, 2.5], [V.COMPSEDAN, 2], [V.SEDAN90, 1.5], [V.OLDPICKUP, 1.2], [V.BEATER, 1], [V.SUV90, 1], [V.FULLSUV, 1], [V.HOTHATCH, 0.6], [V.MUSCLE70, 0.4], [V.CRUISER, 0.4], [V.VROADSTER, 0.2]],
+  hilltop: [[V.LUXURY, 2], [V.WAGON, 2], [V.COUPE, 1.5], [V.OFFROAD, 1.2], [V.COMPACT, 1.5], [V.SUPERCAR, 0.25], [V.CLASSIC, 0.4], [V.YACHT, 0.5],
+    [V.CROSSOVER, 2.5], [V.FULLSUV, 2], [V.EVSEDAN, 1.5], [V.GT, 0.5], [V.PONY, 0.6], [V.VROADSTER, 0.3], [V.HOTHATCH, 0.6], [V.COMPSEDAN, 1]],
+  any: [[V.COMPACT, 2], [V.WAGON, 2], [V.COUPE, 1.5], [V.OFFROAD, 1.2], [V.LIFTED, 0.8], [V.LUXURY, 1], [V.CLASSIC, 0.4], [V.YACHT, 0.6], [V.DUALLY, 0.5], [V.SUPERCAR, 0.1], [V.GOLFCART, 0.15], [V.HEARSE, 0.08],
+    [V.COMPSEDAN, 2.5], [V.CROSSOVER, 2.5], [V.SEDAN90, 1.5], [V.BEATER, 1], [V.SUV90, 1], [V.FULLSUV, 1.2], [V.OLDPICKUP, 1], [V.EVSEDAN, 0.8], [V.CARGOVAN, 0.8], [V.WORKVAN, 0.5], [V.HOTHATCH, 0.6],
+    [V.MUSCLE70, 0.3], [V.PONY, 0.5], [V.DRIFT, 0.3], [V.LOWRIDER, 0.2], [V.DONK, 0.2], [V.CRUISER, 0.3], [V.SPORTBIKE, 0.3], [V.ROLLBACK, 0.15], [V.BUCKET, 0.15]],
 };
 const pickW = (list, u) => { let t = 0; for (const [, w] of list) t += w; let x = u * t; for (const [v, w] of list) { x -= w; if (x <= 0) return v; } return list[0][0]; };
 export function makeParked(id, sp, r = Math.random) {
   let ti = sp.ti ?? PARKED_TYPES[Math.floor(r() * PARKED_TYPES.length)];
-  if (sp.ti === undefined && r() < 0.26) {
+  if (sp.ti === undefined && r() < 0.4) {
     const d = W.district(sp.x, sp.z), k = PARKED_NEW[d] || PARKED_NEW[d === 'north' || d === 'west' ? 'hilltop' : 'any'];
     const t2 = pickW(k, r());
     if (TYPES[t2].len < 6.2 || !sp.curb) ti = t2;
@@ -1075,6 +1118,15 @@ export function parkedColor(ti, u) {
   if (ti === V.ICECREAM) return [0xf7c6d9, 0xf2f2f0, 0xbfe3f5][Math.floor(u * 3)];
   if (ti === V.SEMI) return [0xb02a2a, 0x1f3550, 0xf2f2f0, 0x1c1d20, 0x3f5a3c, 0xd9762b][Math.floor(u * 6)];
   if (ti === V.CLASSIC) return [0x7fc8c4, 0xc62828, 0xf2e6c8, 0x1f3550, 0xe3c33b][Math.floor(u * 5)];
+  if (ti === V.PARTYBUS) return u < 0.7 ? 0x0c0d0f : 0xf2f2f0;
+  if (ti === V.BUCKET || ti === V.SHUTTLE || ti === V.WORKVAN || ti === V.CARGOVAN) return u < 0.75 ? 0xf2f2f0 : CAR_COLORS[Math.floor(u * 97) % CAR_COLORS.length];
+  if (ti === V.MIXER || ti === V.DUMP || ti === V.STAKE) return [0xf2f2f0, 0xd9762b, 0xe3c33b, 0x1f3550, 0xb02a2a][Math.floor(u * 5)];
+  if (ti === V.FARMTRUCK || ti === V.OLDPICKUP) return [0x8e1c1c, 0x2f4a6d, 0x3f5a3c, 0xc9b99a, 0xf2f2f0, 0x6e2b3a, 0x4a4f55][Math.floor(u * 7)];
+  if (ti === V.BEATER) return [0x6e2b3a, 0x2f4a6d, 0xc9b99a, 0x3f5a3c, 0x6b7076][Math.floor(u * 5)];
+  if (ti === V.LOWRIDER || ti === V.DONK) return [0x6e2b3a, 0x7fc8c4, 0x5b2a86, 0xd9762b, 0x1c1d20, 0x2f8fd0, 0x4fae6e][Math.floor(u * 7)];
+  if (ti === V.MUSCLE70 || ti === V.PONY) return [0xd9762b, 0xe3c33b, 0x4fae6e, 0x1c1d20, 0xb02a2a, 0x2f8fd0, 0xf2f2f0][Math.floor(u * 7)];
+  if (ti === V.RALLY) return [0x2f8fd0, 0xf2f2f0, 0xe3c33b][Math.floor(u * 3)];
+  if (ti === V.KEITRUCK) return u < 0.8 ? 0xf2f2f0 : 0x9ea3a8;
   return CAR_COLORS[Math.floor(u * CAR_COLORS.length)];
 }
 export function createAllVehicles(scene, spots = []) {
