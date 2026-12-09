@@ -21,6 +21,8 @@ const textMe = (from, msg) => (texter ? texter(from, msg) : ui.addFeed(msg));
 // ---------- personal garage ----------
 // store.cars[i] = { ti, color, name, mods, where?, dead?, ms? }: where = the property garage it lives in (none = Arnett Auto's
 // lot), dead = destroyed (Mostly Mutual replaces it for a fee), ms = dollars spent on its mods (half comes back when sold).
+// by / bn = the player (uid / name) who destroyed it: they pay the deductible (paytx.js). Kept in this browser only (the
+// profile's gar rules don't take them; data() leaves them out and setData() keeps them).
 // store.sa = when you last sold Arnett Auto a street car. Room: 12 cars, plus whatever property garages add (up to 40).
 const KEY = 'tat-garage', BASE = 12, MAX = 40;
 let store = { cars: [], sel: 0 }, extra = 0;
@@ -42,6 +44,7 @@ export function data() {
     if (!c.dead) delete c.dead;
     if (!c.ms) delete c.ms;
     if (!c.where) delete c.where;
+    delete c.by; delete c.bn;
   }
   if (!d.sa) delete d.sa;
   return d;
@@ -49,6 +52,7 @@ export function data() {
 export function setData(s) {
   if (!s || !Array.isArray(s.cars)) return;
   const cars = s.cars.filter((c) => c && TYPES[c.ti]).slice(0, MAX);
+  cars.forEach((c, i) => { const o = store.cars[i]; if (c.dead && o && o.dead && o.ti === c.ti && o.by) { c.by = o.by; c.bn = o.bn; } }); // (who destroyed it: this browser's copy)
   store = { cars, sel: Math.max(0, Math.min(cars.length - 1, s.sel | 0)) };
   if (Number.isFinite(s.sa)) store.sa = s.sa;
   try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ }
@@ -70,7 +74,7 @@ function whereText(c, i) {
   const k = deliveryOf(c.ti);
   return k === 'air' ? 'Hangar · Quad City International' : k === 'boat' ? 'Marina · ready to launch' : 'Arnett Auto lot · call for delivery';
 }
-export const cars = () => store.cars.map((c, i) => ({ i, name: c.name, ti: c.ti, color: c.color, selected: i === store.sel, where: c.where || '', dead: !!c.dead, out: isOut(i), driving: isOut(i) && live === ctx?.myVeh?.(), place: whereText(c, i), value: sellValue(c), fee: claimFee(c.ti), kind: deliveryOf(c.ti), mods: c.mods }));
+export const cars = () => store.cars.map((c, i) => ({ i, name: c.name, ti: c.ti, color: c.color, selected: i === store.sel, where: c.where || '', dead: !!c.dead, out: isOut(i), driving: isOut(i) && live === ctx?.myVeh?.(), place: whereText(c, i), value: sellValue(c), fee: claimFee(c.ti), by: (c.dead && c.by) || '', byName: (c.dead && c.bn) || '', kind: deliveryOf(c.ti), mods: c.mods }));
 // add a vehicle to the garage (dealership websites): TYPES index, 'Sports car' or 'SPORTS'. Returns its slot, or -1 when full.
 export function addCar(type, color = 0xc62828, opt = {}) {
   const ti = typeof type === 'number' ? type : V[String(type).toUpperCase()] ?? TYPES.findIndex((t) => t.name.toLowerCase() === String(type).toLowerCase());
@@ -136,7 +140,11 @@ export function tick(px, pz) {
   if (!ctx) return;
   if (live && live.exploded && live.personal !== undefined) {
     const c = store.cars[live.personal];
-    if (c && !c.dead) { c.dead = 1; save(); textMe('Mostly Mutual', `Your ${c.name} was destroyed. File a claim at mostlymutual.com to replace it for a fee.`); }
+    if (c && !c.dead) {
+      const by = ctx.destroyer?.(live); // another player who wrecked it: they pay the deductible
+      c.dead = 1; if (by) { c.by = by.uid; c.bn = by.name; } save();
+      textMe('Mostly Mutual', by ? `Your ${c.name} was destroyed by ${by.name}. File a claim at mostlymutual.com: ${by.name} pays the deductible.` : `Your ${c.name} was destroyed. File a claim at mostlymutual.com to replace it for a fee.`);
+    }
     live = null;
   }
   if (!pending || Math.hypot(pending.x - px, pending.z - pz) > 420 || !W.tiles.has(`${Math.floor(pending.x / 200)}_${Math.floor(pending.z / 200)}`)) return;
@@ -185,7 +193,7 @@ export function sellCar(i, pay = (n, why) => addCash(n, why)) {
   return val;
 }
 // Mostly Mutual: a destroyed car comes back (the caller takes the fee). True when there was something to claim.
-export function claim(i) { const c = store.cars[i]; if (!c || !c.dead) return false; delete c.dead; store.sel = i; save(); return true; }
+export function claim(i) { const c = store.cars[i]; if (!c || !c.dead) return false; delete c.dead; delete c.by; delete c.bn; store.sel = i; save(); return true; }
 // Arnett Auto buys one street car every 30 minutes: ms until the next
 export const streetReadyIn = () => Math.max(0, (store.sa || 0) + STREET_COOLDOWN - Date.now());
 // map / minimap: your personal car while it's out and you aren't in it, and where a bought aircraft / boat waits

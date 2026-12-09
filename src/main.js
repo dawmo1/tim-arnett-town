@@ -65,6 +65,7 @@ import { initThumbs } from './carthumbs.js';
 import * as ebikes from './ebike.js';
 import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import * as phone from './phone.js';
+import * as pay from './paytx.js';
 import * as minigames from './minigames/index.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent, adminNote } from './admin.js';
 import { initShadowCache, placeSun } from './shadowcache.js';
@@ -1324,6 +1325,7 @@ function followNet(v, dt) {
 net.handlers.reconnected = () => { sendT = 0; slowAt = 0; fastSt.last = null; for (const v of vehicles) if (v.fst) v.fst.last = null; if (me.veh && !me.seat) writeVeh(me.veh, true); }; // net.js already put our player record back
 net.handlers.vehicleGone = (id) => { pendingVeh.delete(id); farVeh.delete(id); const v = vehById.get(id); if (!v) return; if (me.veh === v && me.seat) ejectMe(); resetVehicle(v); };
 net.handlers.event = (e) => {
+  if (pay.onEvent(e)) return; // money between players, deductibles (src/paytx.js)
   switch (e.type) {
     // (np: the police or a townsperson another player's game runs did it, not that player: nobody gets the kill. Before
     // 2026-12-07 the group's police host was credited, and got a murder on their record, when its cops killed you.)
@@ -1731,6 +1733,7 @@ function heliDownFeed(what) { const text = `${me.name} ${what}`; ui.addFeed(text
 function explodeVehicle(v, size = 1) {
   v.exploded = true; v.hp = 0; v.burnAt = v.burnAt || net.now(); // (the wreck stays a minute)
   if (v.T.heli || v.T.plane || v.T.tank) v.burnBy = v.burnBy || v.hitBy || '';
+  else if (!v.burnBy && v.hitBy && v.hitBy !== 'police') v.burnBy = v.hitBy; // (blown up outright: who did it rides in the record, for the owner's deductible)
   if (v.T.plane && v.sinkT > 0) v.localSim = true; // (a wreck in the river goes on sinking)
   writeVeh(v, true);
   boom(v.x, v.y + 0.5, v.z, nameOf(v.burnBy), v.burnBy || '', v.T.mil || v.T.plane ? Math.max(size, 2) : size);
@@ -3831,7 +3834,10 @@ function shopSeat(v, dt) {
 }
 // fixed in place (same mesh: plate, rims, neon stay); repair() straightens panels, refits lost parts, glass and lamps, applyMods puts the tint back
 function repairCar(v) { v.hp = v.T.hp; v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.flat = false; repair(v); applyMods(v); writeVeh(v, true); }
+pay.initPay({ send: sendEvent, uid: () => net.uid, players: () => net.players, online: () => net.online, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
 garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty(),
+  // who wrecked a personal car: another player (they pay the deductible), else null (you, the police, townspeople)
+  destroyer: (v) => { const u = v.burnBy || v.hitBy || ''; return u && u !== net.uid && u !== 'police' && net.players[u] ? { uid: u, name: nameOf(u) } : null; },
   // a bought plane at the airport, a boat at a marina, a car in a property garage: an exact spot
   spawnAt: (ti, c, sp) => { const v = makeVehicle(newId('d'), ti, c, sp); if (sp.y !== undefined) v.y = sp.y; v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); writeVeh(v, true); return v; },
   scrap: (v) => { if (me.veh === v) ejectMe(); if (v.id[0] === 'k') takenSpots.add(v.id); removeVehicle(v.id); resetVehicle(v); }, // sold or put away: gone from the street
