@@ -232,9 +232,21 @@ export function applyMods(v) {
   // window tint (cracked / shattered glass keeps its damage look)
   if (P.glass && !P.cracked) { const g = m.tint ? tintMat(m.tint) : GLASS; P.glassMat = g; for (const x of P.glass) x.material = g; }
   if (P.model) applyRims(v, P, m);
-  // suspension: the shell sits lower over the wheels (3 cm a level)
+  // suspension: the shell sits lower over the wheels (3 cm a level). Most arches leave only ~4 cm over the tyres
+  // (P.room: carmodel.js measures each model), so past that the wheels go low-profile (a little smaller, centred lower,
+  // still on the road: P.tuck), and the tyres never come up through the wings; animateWheels keeps bumps within the rest.
   const root = P.model && v.mesh.userData.body.children[0];
-  if (root) { if (root.userData.baseY === undefined) root.userData.baseY = root.position.y; root.position.y = root.userData.baseY - 0.03 * (m.suspension || 0); }
+  if (root) {
+    if (root.userData.baseY === undefined) root.userData.baseY = root.position.y;
+    const want = 0.03 * (m.suspension || 0), room = P.room ?? Infinity, tuck = Math.min(0.06, Math.max(0, want - room));
+    P.drop = Math.min(want, room + tuck); P.tuck = tuck; root.position.y = root.userData.baseY - P.drop;
+    for (const w of P.wheels) {
+      const u = w.userData; if (!u.r) continue;
+      if (u.s0 === undefined) { u.s0 = w.scale.y; u.yb = u.y0 ?? w.position.y; }
+      const k = 1 - tuck / (2 * u.r);
+      w.scale.y = w.scale.z = u.s0 * k; u.y0 = u.yb - u.r * (1 - k); w.position.y = u.y0 - (v.sy || 0);
+    }
+  }
   if (root) applySpoiler(v, root, m.spoiler | 0, p1);
   // neon: emissive strips under the sills plus one additive glow on the road (no real lights)
   if (v.mesh.userData.neon) { v.mesh.remove(v.mesh.userData.neon); v.mesh.userData.neon.traverse((o) => o.geometry && o.geometry.dispose()); v.mesh.userData.neon = null; }

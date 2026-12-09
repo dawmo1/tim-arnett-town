@@ -48,7 +48,7 @@ export const TYPES = [
   // an afterburner (ab x), pitch rate, bank limit, stall in m/s; it's a single seat with retractable gear.
   { name: 'Fighter jet', len: 16.6, wid: 3.2, hgt: 4.6, max: 125, acc: 11, turn: 2.6, grip: 2, mass: 9, hp: 320, plane: true, jet: true, mil: true, span: 10, stall: 52, ab: 1.9, pitchR: 1.05, rollMax: 1.15 },
   // a main battle tank on tracks: slow, very heavy (shoves cars aside), turns on the spot; bullets barely scratch it
-  { name: 'Tank', len: 8.0, wid: 3.75, hgt: 2.9, max: 13, acc: 4.5, turn: 0.85, grip: 9, mass: 14, hp: 1400, tank: true, mil: true },
+  { name: 'Tank', len: 8.0, wid: 3.75, hgt: 2.9, max: 13, acc: 4.5, turn: 0.85, grip: 9, mass: 14, hp: 6000, tank: true, mil: true },
   // ---- the 2026-12-08 overhaul (models in assets/src/cars2.py -> cars2.glb). New flags: snd (engine sound class:
   // car, sports, muscle, truck, bike, scooter, boat), open (no doors: step straight on), offroad (keeps more speed on
   // grass and dirt), farm (tractor and combine: slow, rural), school (school bus), hearse, sheriff (county police),
@@ -860,6 +860,9 @@ export function stepVehicle(v, inp, dt) {
   v.hit = null;
   // ramps: hitting the tall end is a wall
   let gh = W.groundHeight(v.x, v.z, v.y); // (a bridge deck overhead isn't the road you're on)
+  // already tucked under a low deck (pushed or dropped under its edge): it's a roof over you there too, so you can drive
+  // out from under it (it used to be a wall every way, and the car sat stuck in the road with only its roof showing)
+  if (gh - v.y > 0.7 && W.groundHeight(ox, oz, v.y) - v.y > 0.7) gh = W.groundHeight(v.x, v.z, v.y - 5);
   if (gh - v.y > 0.7 || W.offMap(v.x + nfx * T.len / 2, v.z + nfz * T.len / 2)) {
     impact = Math.hypot(v.vx, v.vz);
     v.hit = { imp: impact, cp: [v.x + nfx * T.len / 2, v.z + nfz * T.len / 2], nx: -nfx, nz: -nfz, wall: true };

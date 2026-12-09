@@ -33,6 +33,7 @@ import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, sta
 import * as anim from './anim.js';
 import * as combat from './combat.js';
 import * as cover from './cover.js';
+import * as unstick from './unstick.js';
 import * as swim from './swim.js';
 import * as sky from './parachute.js';
 import { knock, flinch } from './npc.js';
@@ -1752,8 +1753,8 @@ function boom(x, y, z, by, bu, size = 1) {
   sendEvent('boom', size > 1 ? { x: r1(x), y: r1(y), z: r1(z), by, bu, s: r1(size) } : { x: r1(x), y: r1(y), z: r1(z), by, bu });
 }
 // size: a bigger blast reaches further (radius 7.5 m x sqrt(size)) and looks it (fx.explosion)
-// A blast's share for a vehicle: a helicopter x3 (a rocket brings it down), the tank x1.6 (about six rockets, two or
-// three shells or missiles); a car pushed well past wrecked goes up at once, like a direct hit (its crew too).
+// A blast's share for a vehicle: a helicopter x3 (a rocket brings it down), the tank x1.6 (6000 hp: about 25 rockets, eight or
+// nine shells or missiles); a car pushed well past wrecked goes up at once, like a direct hit (its crew too).
 function blastVehicle(v, dmg, by) {
   damageVehicle(v, dmg * (v.T.heli ? 3 : v.T.tank ? 1.6 : 1), null, by);
   if (!v.T.mil && !v.T.heli && !v.T.plane && !v.exploded && v.hp <= -v.T.hp * 0.8 && !(v.driver && v.driver !== net.uid)) explodeVehicle(v);
@@ -1900,7 +1901,7 @@ function glassChance(v) {
 function shotThroughVeh(dmg, bu) {
   const v = me.veh;
   if (!v || v.exploded || exposedIn(v) || dmg <= 0) return dmg;
-  if (v.T.mil) { damageVehicle(v, dmg * 0.45 * (v.T.tank ? 0.02 : 0.25), null, bu || ''); fx.sparks(v.x, v.y + v.T.hgt * 0.6, v.z, 3); return 0; }
+  if (v.T.mil) { damageVehicle(v, dmg * 0.45 * (v.T.tank ? 0.01 : 0.25), null, bu || ''); fx.sparks(v.x, v.y + v.T.hgt * 0.6, v.z, 3); return 0; }
   if (Math.random() < glassChance(v)) return dmg * 0.8; // through a window (the glass takes some of it)
   damageVehicle(v, dmg * 0.3 * (v.mods?.bp ? 0.4 : 1), null, bu || '');
   return 0;
@@ -2378,7 +2379,7 @@ function applyHit(hit, w, d) {
     combat.react(r.ch, r.h, d.x, d.z, hy, 0.4); // (their own screen plays it too, and sends it on)
     fx.blood(hit.p.x, hit.p.y, hit.p.z, d.x, d.z); fx.soundHitMark(false); ui.hitMarker(false, head);
   } else if (hit.kind === 'veh' && hit.zone) shootHeli(hit.ref, hit.zone, w);
-  else if (hit.kind === 'veh') { if (!hit.ref.T.mil) cj.bulletHit(hit.ref, hit.p); if (throughGlass(hit.ref, hit.p, w, d)) return; damageVehicle(hit.ref, w.dmg * 0.45 * (hit.ref.mods?.bp ? 0.4 : 1) * (hit.ref.T.tank ? 0.02 : hit.ref.T.jet ? 0.25 : 1)); if (hit.ref.patrol) report('hitcop', hit.ref.x, hit.ref.z); } // (a tank's armour shrugs bullets off)
+  else if (hit.kind === 'veh') { if (!hit.ref.T.mil) cj.bulletHit(hit.ref, hit.p); if (throughGlass(hit.ref, hit.p, w, d)) return; damageVehicle(hit.ref, w.dmg * 0.45 * (hit.ref.mods?.bp ? 0.4 : 1) * (hit.ref.T.tank ? 0.01 : hit.ref.T.jet ? 0.25 : 1)); if (hit.ref.patrol) report('hitcop', hit.ref.x, hit.ref.z); } // (a tank's armour shrugs bullets off)
   else if (hit.kind === 'cop' && hit.zone) damageCopUnit(hit.ref, w.dmg * HELI_MUL[hit.zone], 'hitcop', hit.zone === 'pilot' && Math.random() < pilotChance(w.dmg));
   else if (hit.kind === 'cop') { damageCopUnit(hit.ref, w.dmg * (hit.ref.kind === 2 ? zm : 0.6), 'hitcop', false, hit.ref.kind === 2 ? hit.p : null, head); if (hit.ref.kind === 2) fx.soundHitMark(!!hit.ref.dead || !!hit.ref.predDown); }
 }
@@ -2882,6 +2883,7 @@ function updatePlayer(dt) {
   const side = still * ((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0));
   if (me.seat) rideUpdate(dt); else if (me.veh) { if (!modshop.drive(me.veh, dt) && !propcut.drive(me.veh, dt)) driveUpdate(dt, fwd, side); } else if (propcut.walk(dt)) { /* your door's cut-scene walks you (propcut.js) */ } else if (me.sky) skyStep(dt, fwd, side); else if (adm.fly) flyUpdate(dt, fwd, side); else if (me.swim && !me.move && !anim.busy()) swimStep(dt, fwd, side); else footUpdate(dt, fwd, side);
   if (!me.veh) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; }
+  unstickTick(dt, fwd, side);
   const w = WEAPONS[me.weapon];
   const wantFire = locked && still && (w.auto ? mouseDown : clicked);
   // a click a moment before the gun is ready again still fires when it is (it used to be dropped: fast clicking a
@@ -2902,6 +2904,16 @@ function updatePlayer(dt) {
   if (!me.swim && !(me.veh && me.veh.sinkT > 0)) swim.state.breath = Math.min(1, swim.state.breath + dt / 3.5); // air again
 }
 let lastDt = 1 / 60;
+// stuck in the ground, or boxed in with every way out blocked: back onto open ground close by (unstick.js)
+function unstickTick(dt, fwd, side) {
+  const v = !me.seat && me.veh;
+  if (me.dead || me.seat || interior.room || propcut.active() || modshop.active() || me.rag || me.swim || me.sky || adm.fly || me.move || me.enter || me.exitStep || (!v && !me.grounded)
+    || (v && (v.T.boat || v.T.heli || v.T.plane || v.air > 0 || v.sinkT > 0 || v.exploded))) { unstick.reset(); return; }
+  const at = unstick.tick(dt, v ? { car: true, x: v.x, y: v.y, z: v.z, h: v.h, len: v.T.len, wid: v.T.wid, try: fwd } : { car: false, x: me.x, y: me.y, z: me.z, h: me.h, try: fwd || side ? 1 : 0 });
+  if (!at) return;
+  if (v) { v.x = at.x; v.z = at.z; v.y = at.y; v.vx = v.vz = v.vy = v.speed = v.w = 0; v.air = 0; me.x = v.x; me.z = v.z; writeVeh(v, true); }
+  else { me.x = at.x; me.z = at.z; me.y = at.y; me.vy = me.vx = me.vz = 0; }
+}
 
 // Out of the seat: swing the legs out, stand up beside the car (turning toward the door and back), then shove it shut.
 function exitStep(dt) {
