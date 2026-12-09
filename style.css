@@ -53,6 +53,14 @@ button { font: inherit; }
 .mmNewsTrack { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 92%, transparent); }
 #mmNewsText { display: inline-block; padding-left: 100%; font: 500 16px/1 var(--sans); letter-spacing: .5px; color: #dfe5ea; animation: mmTicker var(--dur, 60s) linear infinite; will-change: transform; }
 @keyframes mmTicker { to { transform: translateX(-100%); } }
+.verFoot { margin-top: 18px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.12); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.verFoot button { font: 600 14px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: 1px; text-transform: uppercase; color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25); padding: 6px 10px; cursor: pointer; }
+.verFoot button:hover, .verFoot button:focus-visible { background: #fff; color: #000; }
+.bugForm { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; }
+.bugForm textarea { width: 100%; box-sizing: border-box; resize: vertical; font: 15px/1.3 system-ui, sans-serif; color: #fff; background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.3); padding: 8px; }
+.bugRow { display: flex; align-items: center; gap: 6px; }
+.bugMsg { flex: 1; color: rgba(255,255,255,.7); font-size: 13px; }
+.verTag { font: 500 13px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: 1px; text-transform: uppercase; color: rgba(255,255,255,.55); }
 .mmKeys { flex: none; display: flex; gap: 18px; color: #fff; font: 600 15px/1 var(--sans); text-transform: uppercase; letter-spacing: 1px; }
 .mmKeys kbd { display: inline-block; min-width: 22px; padding: 3px 6px 2px; margin-right: 6px; border-radius: 3px; background: #fff; color: #000; font: inherit; text-align: center; }
 /* the logo, where the loading screen's sits, so it stays put as the pictures dissolve into the live city */
@@ -544,6 +552,8 @@ button { font: inherit; }
 #hud:has(> #pause:not([hidden])) > :not(#pause) { visibility: hidden; }
 /* a shop or the Arnett Auto menu on the left: the feed underneath would show through its rows */
 body:has(#shop:not([hidden])) #feed, body:has(#lsc:not([hidden])) #feed { visibility: hidden; }
+/* (and the clock, minimap and crosshair: on a short window the clock's text ran through the menu's lower rows) */
+body:has(#shop:not([hidden])) #bottomleft, body:has(#lsc:not([hidden])) #bottomleft, body:has(#shop:not([hidden])) #crosshair, body:has(#lsc:not([hidden])) #crosshair { visibility: hidden; }
 #pause { --pf: 'Barlow Condensed', 'Arial Narrow', sans-serif; position: absolute; inset: 0; pointer-events: auto; background: rgba(0,0,0,.62); display: grid; grid-template-rows: auto auto 1fr auto; padding: 5vh max(16px, 10vw) 2.5vh; gap: 5px; font: 500 17px/1.25 var(--pf); letter-spacing: .4px; text-shadow: none; }
 .pauseTop { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 6px; }
 .pauseTop h2 { font: 500 clamp(22px, 2.1vw, 30px)/1 var(--pf); letter-spacing: .5px; margin: 0; color: #fff; }

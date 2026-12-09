@@ -24,10 +24,12 @@ if (!files.length) files.push(...['cars', 'cars2', 'cars3', 'military', 'ebike']
 
 // ---- the carmodel.js rules the scan has to copy ----
 const WHEEL_R = 0.33;
-const BIKE = new Set(['bike', 'scooter', 'dirtbike', 'ebike']);
+const BIKE = new Set(['bike', 'scooter', 'dirtbike', 'cruiser', 'sportbike', 'ebike']);
+const KART = new Set(['gokart']);
 // as carmodel.js has them: the monster truck's wheels (x spread, tyre width scale) and visual steering caps
 const MON_X = +(process.env.MON_X || 1.5), MON_W = +(process.env.MON_W || 2), STEER_MAX = JSON.parse(process.env.STEER_MAX || '{"bus":0.2,"monster":0.2}');
-const BIG = new Set(['truck', 'bus', 'garbage', 'tow', 'ambulance', 'fire', 'schoolbus', 'stepvan', 'icecream', 'rv', 'semi']);
+const BIG = new Set(['truck', 'bus', 'garbage', 'tow', 'ambulance', 'fire', 'schoolbus', 'stepvan', 'icecream', 'rv', 'semi',
+  'stake', 'dump', 'mixer', 'bucket', 'rollback', 'shuttle', 'partybus']);
 const FARM = new Set(['tractor', 'combine']);
 const STOCK_TUCK = { sports: 0.08, supercar: 0.13 };
 const SHELL = /^(body|cabin|door[LR]2?|hood|trunk|bumpF|bumpR|roof|bed|box|cargo|tank|hull|deck)$/;
@@ -210,8 +212,8 @@ function scanCar(F, ni, key, wheelT) {
     const G = new Grid(hi, 0.1), wheels = [];
     for (const [nm, p] of Object.entries(empties)) {
       if (!nm.startsWith('w_')) continue;
-      let r = Math.max(0.2, p[1]), c = p.slice();
-      let sx = r / WHEEL_R, sw = BIKE.has(key) ? 0.4 : BIG.has(key) ? sx * 0.95 : FARM.has(key) ? sx * (p[1] > 0.7 ? 0.85 : 0.8) : sx;
+      let r = Math.max(KART.has(key) ? 0.1 : 0.2, p[1]), c = p.slice();
+      let sx = r / WHEEL_R, sw = BIKE.has(key) ? 0.4 : KART.has(key) ? sx * 2.2 : BIG.has(key) ? sx * 0.95 : FARM.has(key) ? sx * (p[1] > 0.7 ? 0.85 : 0.8) : sx;
       let R = wheelT.R * sx, hw = wheelT.hw * sw;
       if (key === 'monster') { sx *= 2.3; sw *= MON_W; R = wheelT.R * sx; hw = wheelT.hw * sw; c = [p[0] * MON_X, 0.95, p[2]]; r = R; }
       const tk = STOCK_TUCK[key]; if (tk) { R -= tk / 2; c[1] -= tk / 2; }

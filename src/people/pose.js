@@ -67,23 +67,43 @@ function stand(P, t, ch) {
   const ws = Math.sin(t * 0.35 + ch.seed * 3) * 1.5;
   add(P, 'hips', 0, 0, ws); add(P, 'spine', 0, 0, -ws); P.root[0] += ws * 0.004;
 }
-// walk/run cycle: phase p, blend w (0 walk .. 1 run)
-function locomote(P, p, s, w, ch) {
-  const A = 22 + 20 * w, s1 = Math.sin(p), c1 = Math.cos(p);
-  const amp = Math.min(1, s / 1.2);
+// how much a build's weight shows in the way it moves (bounce, sway, arm swing out from the body)
+const HEFT = { heavy: 1.5, dad: 1.25, curvy: 1.2, muscle: 1.1, base: 1, female: 0.95, slim: 0.85, fit: 0.9 };
+// walk/run/sprint cycle: phase p (one stride = 2 pi; the left foot strikes the ground at p = pi/2), blend w (0 walk .. 1 run),
+// spr (0 .. 1 sprint). PS2-style: big readable motion with weight: the body drops onto each heel and rises over the
+// planted foot (a run bounces the other way: up in the air, down through the stride), the pelvis tips away from the
+// standing leg and the hips shift over it, the shoulders counter-turn against the hips, the arms swing from the shoulder
+// with the elbow lagging behind, the feet roll heel to toe and the head stays steady.
+function locomote(P, p, s, w, ch, spr = 0) {
+  const A = 22 + 20 * w + 8 * spr, s1 = Math.sin(p), c1 = Math.cos(p);
+  const amp = Math.min(1, s / 1.2), hf = HEFT[ch.build] || 1;
   const th = (sg) => -sg * s1 * A * amp;
-  set(P, 'thighL', th(1) - 4 * w); set(P, 'thighR', th(-1) - 4 * w);
-  const knee = (sg) => (8 + (25 + 55 * w) * clamp01(0.5 + 0.5 * Math.cos(p + (sg > 0 ? 0 : Math.PI) - 0.9)) ** 1.5) * amp + 4;
+  set(P, 'thighL', th(1) - 4 * w - 6 * spr); set(P, 'thighR', th(-1) - 4 * w - 6 * spr);
+  // knees: a soft give on the heel strike, the big fold as the leg swings through (higher knees in a sprint)
+  const knee = (sg) => (8 + (25 + 55 * w + 22 * spr) * clamp01(0.5 + 0.5 * Math.cos(p + (sg > 0 ? 0 : Math.PI) - 0.9)) ** 1.5) * amp + 4
+    + 7 * (1 - w) * amp * Math.max(0, Math.sin(p + (sg > 0 ? 0 : Math.PI))) ** 6;
   set(P, 'shinL', knee(1)); set(P, 'shinR', knee(-1));
-  set(P, 'footL', -(P.thighL[0] + P.shinL[0]) * 0.65 + 6 * amp); set(P, 'footR', -(P.thighR[0] + P.shinR[0]) * 0.65 + 6 * amp);
-  const armA = (16 + 34 * w) * amp;
-  const ao = ch.armOut || 0;
+  // feet: level through the stride, toes up for the heel strike, toes pushing off behind
+  const roll = (sg) => { const q = sg > 0 ? p : p + Math.PI; return -12 * amp * Math.max(0, Math.sin(q)) ** 8 + (16 + 14 * w) * amp * Math.max(0, -Math.sin(q - 0.5)) ** 4; };
+  set(P, 'footL', -(P.thighL[0] + P.shinL[0]) * 0.65 + 6 * amp + roll(1)); set(P, 'footR', -(P.thighR[0] + P.shinR[0]) * 0.65 + 6 * amp + roll(-1));
+  // arms swing against the legs; the forearm lags the upper arm a little and folds up on the forward swing
+  const armA = (16 + 34 * w + 14 * spr) * amp, lag = Math.sin(p - 0.45);
+  const ao = (ch.armOut || 0) * hf;
   set(P, 'upper_armL', s1 * armA + 4 * w, 0, 7 + 4 * w + ao); set(P, 'upper_armR', -s1 * armA + 4 * w, 0, -7 - 4 * w - ao);
-  set(P, 'forearmL', -14 - 70 * w - Math.max(0, s1) * 12 * amp); set(P, 'forearmR', -14 - 70 * w - Math.max(0, -s1) * 12 * amp);
-  set(P, 'handL', -5, 0, -5); set(P, 'handR', -5, 0, 5);
-  set(P, 'hips', 0, s1 * (5 + 4 * w) * amp, 0); set(P, 'spine', 3 + 9 * w, -s1 * (6 + 5 * w) * amp, 0); set(P, 'chest', 2 + 4 * w, -s1 * 3 * amp, 0);
-  set(P, 'neck', -3 * w); set(P, 'head', -3 - 6 * w + Math.abs(c1) * 2);
-  P.root[1] = -(0.015 + 0.05 * w) * amp * Math.abs(c1) + 0.012 * w * amp;
+  set(P, 'forearmL', -14 - 70 * w - 18 * spr - Math.max(0, lag) * (14 + 10 * w) * amp); set(P, 'forearmR', -14 - 70 * w - 18 * spr - Math.max(0, -lag) * (14 + 10 * w) * amp);
+  set(P, 'handL', -5, 0, -5 - 4 * w); set(P, 'handR', -5, 0, 5 + 4 * w);
+  // pelvis: turns with the stride, tips down on the swinging side, shifts over the standing foot
+  const tip = c1 * (3.5 + 1.5 * hf) * amp * (1 - 0.5 * w);
+  set(P, 'hips', 0, s1 * (5 + 4 * w) * amp, tip);
+  add(P, 'thighL', 0, 0, -tip); add(P, 'thighR', 0, 0, -tip); // (the legs stay under the body)
+  P.root[0] = -c1 * 0.018 * hf * amp * (1 - 0.6 * w);
+  set(P, 'spine', 3 + 9 * w + 10 * spr, -s1 * (6 + 5 * w) * amp, -tip * 0.8); set(P, 'chest', 2 + 4 * w + 4 * spr, -s1 * (3 + 2 * w) * amp, -tip * 0.3);
+  // the head stays level and looks ahead (it counters the spine's pitch and twist)
+  set(P, 'neck', -3 * w - 4 * spr, s1 * 2 * amp); set(P, 'head', -3 - 6 * w - 6 * spr + Math.abs(c1) * 2, s1 * 3 * amp);
+  // vertical: a walk drops onto each heel and rises over the planted foot; a run is up in the air between strides
+  const bw = (0.014 + 0.012 * hf) * amp, br = (0.045 + 0.012 * hf + 0.02 * spr) * amp;
+  P.root[1] = (1 - w) * -bw * (1 - Math.abs(c1)) + w * (-br * Math.abs(c1) + 0.012 * amp);
+  add(P, 'chest', (1 - w) * 2.5 * hf * amp * (1 - Math.abs(c1)) + w * 3 * Math.abs(c1) * amp); // (the chest settles on impact)
   // walk styles (San Andreas-like ped groups), strongest at a walk
   const sty = ch.style, ws = (1 - w * 0.7) * amp;
   if (sty === 'gang') { // rolling swagger: lean back, shoulders roll, loose arms swung wide, a bounce
@@ -100,6 +120,69 @@ function locomote(P, p, s, w, ch) {
   } else if (sty === 'woman') { // hips sway, steps cross a little, arms close
     add(P, 'hips', 0, s1 * 4 * ws, -s1 * 6 * ws); add(P, 'spine', 0, 0, s1 * 4 * ws);
     add(P, 'thighL', 0, 0, -4 * ws); add(P, 'thighR', 0, 0, 4 * ws); add(P, 'upper_armL', 0, 0, -3 * ws); add(P, 'upper_armR', 0, 0, 3 * ws);
+  }
+  if (spr > 0) { // sprint: driving arms, fists high, torso pitched into it
+    const k = spr * amp;
+    add(P, 'upper_armL', s1 * 12 * k, 0, -4 * k); add(P, 'upper_armR', -s1 * 12 * k, 0, 4 * k);
+    add(P, 'handL', 0, 0, -6 * k); add(P, 'handR', 0, 0, 6 * k);
+  }
+}
+// crouched: a low, bent-kneed sneak (moving) or a squat on the balls of the feet (still), hands up ready
+function crouchPose(P, p, s, ch) {
+  const amp = Math.min(1, s / 1.0), s1 = Math.sin(p), c1 = Math.cos(p);
+  P.root[1] = -0.36 - 0.025 * amp * (1 - Math.abs(c1));
+  const lift = (sg) => Math.max(0, sg * Math.cos(p - 0.4)) * amp;
+  set(P, 'thighL', -62 - s1 * 24 * amp - 10 * lift(1), 0, 8); set(P, 'thighR', -62 + s1 * 24 * amp - 10 * lift(-1), 0, -8);
+  set(P, 'shinL', 92 + 18 * lift(1)); set(P, 'shinR', 92 + 18 * lift(-1));
+  set(P, 'footL', -(P.thighL[0] + P.shinL[0]) * 0.8 + 4); set(P, 'footR', -(P.thighR[0] + P.shinR[0]) * 0.8 + 4);
+  set(P, 'hips', 8, s1 * 6 * amp, c1 * 3 * amp); set(P, 'spine', 20, -s1 * 5 * amp, -c1 * 2 * amp); set(P, 'chest', 6, -s1 * 3 * amp);
+  set(P, 'neck', -6); set(P, 'head', -16, s1 * 3 * amp);
+  armsUp(P, 'L', -30 + s1 * 14 * amp, 0, 12, -55); armsUp(P, 'R', -30 - s1 * 14 * amp, 0, 12, -55);
+  set(P, 'handL', 0, 0, -8); set(P, 'handR', 0, 0, 8);
+}
+// stepping round on the spot while turning (yaw rate in rad/s, + = turning left)
+function turnStep(P, ch, rate, dt) {
+  const k = clamp01((Math.abs(rate) - 0.9) / 2.5);
+  ch.turnPh = (ch.turnPh || 0) + dt * (7 + 3 * k);
+  const ph = ch.turnPh, a = Math.max(0, Math.sin(ph)) * k, b = Math.max(0, Math.sin(ph + Math.PI)) * k, sg = Math.sign(rate);
+  add(P, 'thighL', -16 * a, 10 * a * sg); add(P, 'shinL', 26 * a); add(P, 'footL', -6 * a);
+  add(P, 'thighR', -16 * b, 10 * b * sg); add(P, 'shinR', 26 * b); add(P, 'footR', -6 * b);
+  const lead = Math.max(-1, Math.min(1, rate / 3)) * k;
+  add(P, 'hips', 0, 6 * lead); add(P, 'head', 0, 14 * lead); P.root[1] -= 0.012 * (a + b);
+}
+// in the air: tucked on the way up, reaching for the ground coming down; a long fall flails (vy in m/s, ta = time aloft)
+function airPose(P, vy, ta, t) {
+  const up = clamp01(vy / 5), down = clamp01(-vy / 6), flail = clamp01((ta - 0.9) / 0.5) * down;
+  set(P, 'thighL', -38 * up - 18 * down, 0, 4); set(P, 'shinL', 62 * up + 16 * down); set(P, 'footL', 12 - 20 * down);
+  set(P, 'thighR', -10 * up - 30 * down, 0, -4); set(P, 'shinR', 40 * up + 30 * down); set(P, 'footR', 18 - 16 * down);
+  set(P, 'spine', 6 * up - 4 * down); set(P, 'chest', 2); set(P, 'head', -6 * up + 6 * down);
+  armsUp(P, 'L', -40 * up - 70 * down, 0, 18 + 30 * down, -40); armsUp(P, 'R', -30 * up - 60 * down, 0, 22 + 26 * down, -50);
+  if (flail) { // windmilling arms and kicking legs
+    const w1 = Math.sin(t * 11), w2 = Math.sin(t * 9 + 1);
+    add(P, 'upper_armL', -60 * w1 * flail, 0, 20 * flail); add(P, 'upper_armR', 60 * w1 * flail, 0, 20 * flail);
+    add(P, 'thighL', 25 * w2 * flail); add(P, 'thighR', -25 * w2 * flail); add(P, 'shinL', 20 * flail); add(P, 'shinR', 30 * flail);
+  }
+}
+// standing about: every so often a small idle gesture (look around, scratch the head, check the time, shift the weight,
+// stretch, roll the neck, hands on hips), staggered by the person's seed so a crowd doesn't move in step
+const IDLES = ['look', 'scratch', 'watch', 'shift', 'stretch', 'neck', 'hips', 'look', 'shift'];
+const IDLE_DUR = { look: 3.2, scratch: 2.2, watch: 2.4, shift: 4, stretch: 2.6, neck: 2.2, hips: 4.5 };
+function idleGesture(P, ch, t, dt) {
+  if (!ch.idle) {
+    ch.idleWait = (ch.idleWait ?? 1.5 + (ch.seed % 4)) - dt; if (ch.idleWait > 0) return;
+    ch.idleN = (ch.idleN ?? Math.floor(ch.seed * 7)) + 1; const n = IDLES[ch.idleN % IDLES.length]; ch.idle = { n, k: 0, dur: IDLE_DUR[n] };
+  }
+  const g = ch.idle; g.k += dt / g.dur;
+  if (g.k >= 1) { ch.idle = null; ch.idleWait = 3 + ((ch.seed * 13.7 + t) % 6); return; }
+  const k = g.k, e = sm(clamp01(k / 0.2)) * sm(clamp01((1 - k) / 0.2)), ie = 1 - e;
+  switch (g.n) {
+    case 'look': { const y = Math.sin(k * Math.PI * 2) * 38 * e; add(P, 'head', -3 * e, y * 0.7); add(P, 'neck', 0, y * 0.3); add(P, 'chest', 0, y * 0.12); break; }
+    case 'scratch': armsUp(P, 'R', -150 * e + 3 * ie, 0, 30 * e + 6 * ie, -10 - 120 * e); add(P, 'forearmR', Math.sin(t * 18) * 8 * e); add(P, 'head', 8 * e, 10 * e, -8 * e); add(P, 'spine', 0, 0, 3 * e); break;
+    case 'watch': armsUp(P, 'L', -62 * e + 3 * ie, 0, -26 * e + 6 * ie, -10 - 100 * e); set(P, 'handL', 0, 30 * e, -4); add(P, 'head', 26 * e, 12 * e); add(P, 'spine', 4 * e); break;
+    case 'shift': add(P, 'hips', 0, 0, 7 * e); P.root[0] -= 0.035 * e; add(P, 'thighR', -6 * e, 0, -7 * e); add(P, 'shinR', 14 * e); add(P, 'thighL', 0, 0, -7 * e); add(P, 'spine', 0, 0, -6 * e); add(P, 'head', 0, 0, 3 * e); break;
+    case 'stretch': armsUp(P, 'L', -170 * e + 3 * ie, 0, 20, -10 - 30 * e); armsUp(P, 'R', -170 * e + 3 * ie, 0, 20, -10 - 30 * e); add(P, 'spine', -10 * e); add(P, 'chest', -6 * e); add(P, 'head', -14 * e); P.root[1] += 0.01 * e; break;
+    case 'neck': add(P, 'head', Math.sin(k * Math.PI * 2) * 14 * e, 0, Math.cos(k * Math.PI * 2) * 16 * e); break;
+    case 'hips': armsUp(P, 'L', 10 * e + 3 * ie, 0, 48 * e + 6 * ie, -10 - 80 * e); armsUp(P, 'R', 10 * e + 3 * ie, 0, 48 * e + 6 * ie, -10 - 80 * e); set(P, 'handL', 0, 0, -20 * e); set(P, 'handR', 0, 0, 20 * e); add(P, 'spine', -4 * e); add(P, 'head', 0, Math.sin(t * 0.6) * 12 * e); break;
   }
 }
 // armsUp(P, side, x, outward, elbow) or armsUp(P, side, x, twist, outward, elbow); outward > 0 lifts the arm away from the body
@@ -505,6 +588,64 @@ function reactPose(P, r) {
   }
 }
 
+// in the air? st.air = vertical speed (the local player knows it); st.inferAir: work it out from how fast the person's
+// height changes (remote players: a steep rise or a fall, sustained, not a kerb or a stair)
+function airState(ch, st, dt) {
+  if (st.air != null) return { vy: st.air };
+  if (!st.inferAir || !ch.g || dt <= 0) return null;
+  const y = ch.g.position.y;
+  if (ch.yPrev !== undefined) { const v = (y - ch.yPrev) / dt; ch.vyS = (ch.vyS || 0) + (Math.max(-30, Math.min(30, v)) - (ch.vyS || 0)) * Math.min(1, dt * 8); }
+  ch.yPrev = y;
+  const v = ch.vyS || 0;
+  return v > 2.4 || v < -3.2 ? { vy: v } : null;
+}
+
+// aiming stance per weapon model: [spine lean, chest, head, blade (hips turned, degrees), knee dip (m)]
+const STANCE = { pistol: [2, 0, 0, 8, 0.02], smg: [4, 2, 2, 18, 0.03], rifle: [5, 2, 4, 26, 0.03], shotgun: [9, 4, 3, 24, 0.045], sniper: [7, 3, 8, 30, 0.03], rpg: [2, -3, 2, 28, 0.05] };
+// reloading, by weapon (k 0..1):
+//   pistol: tip the gun in, drop the mag (left hand to the belt), slap a fresh one in, rack the slide
+//   SMG / rifle / sniper: the gun held across the chest, the old mag pulled and tossed, a new one from the vest, the
+//   charging handle (or the bolt) worked with the left hand
+//   shotgun: shells fed in from the belt one after another, then the pump racked
+function reloadPose(P, k, wm, long) {
+  const C = (base, fn) => (Q) => { copyPose(Q, P); base(Q); fn(Q); };
+  if (!long) {
+    const base = (Q) => { armsUp(Q, 'R', -50, 0, -18, -85); set(Q, 'handR', 0, 0, 25); set(Q, 'head', 18); set(Q, 'spine', 6); };
+    keys(P, k, [
+      [0, C(base, (Q) => armsUp(Q, 'L', -60, 0, -28, -70))],
+      [0.18, C(base, (Q) => { armsUp(Q, 'L', -40, 0, -10, -40); set(Q, 'handR', 0, 0, 40); })], // (flick the empty mag out)
+      [0.36, C(base, (Q) => armsUp(Q, 'L', 5, 0, 18, -25))],
+      [0.6, C(base, (Q) => armsUp(Q, 'L', -55, 0, -26, -80))],
+      [0.7, C(base, (Q) => { armsUp(Q, 'L', -50, 0, -26, -95); add(Q, 'upper_armR', -6); })], // slap it home
+      [0.84, C(base, (Q) => { armsUp(Q, 'L', -48, 0, -4, -60); set(Q, 'chest', 0, -8); })], // rack the slide
+      [1, C(base, (Q) => armsUp(Q, 'L', -60, 0, -28, -70))],
+    ]);
+    return;
+  }
+  const base = (Q) => { armsUp(Q, 'R', -38, 0, -14, -80); set(Q, 'handR', 0, 0, 20); set(Q, 'head', 20, 6); set(Q, 'spine', 8, 6); set(Q, 'chest', 2, 6); };
+  if (wm === 'shotgun') {
+    const L = [[0, C(base, (Q) => armsUp(Q, 'L', -55, 0, -30, -80))]];
+    for (let i = 0; i < 3; i++) { // three shells: hand to the belt, up into the loading port
+      const k0 = 0.06 + i * 0.22;
+      L.push([k0 + 0.08, C(base, (Q) => { armsUp(Q, 'L', 0, 0, 22, -30); add(Q, 'spine', 0, -4); })]);
+      L.push([k0 + 0.18, C(base, (Q) => { armsUp(Q, 'L', -48, 0, -22, -100); add(Q, 'head', 4); })]);
+    }
+    L.push([0.84, C(base, (Q) => armsUp(Q, 'L', -64, 0, -26, -60))], [0.92, C(base, (Q) => { armsUp(Q, 'L', -50, 0, -26, -95); add(Q, 'chest', 0, -6); })], [1, C(base, (Q) => armsUp(Q, 'L', -60, 0, -28, -70))]);
+    keys(P, k, L);
+    return;
+  }
+  keys(P, k, [
+    [0, C(base, (Q) => armsUp(Q, 'L', -55, 0, -30, -80))],
+    [0.2, C(base, (Q) => { armsUp(Q, 'L', -38, 0, -22, -70); set(Q, 'handR', 0, 0, 36); })], // grab the mag
+    [0.36, C(base, (Q) => { armsUp(Q, 'L', -20, 0, 40, -20); add(Q, 'spine', 0, -6); })], // pull it and toss it aside
+    [0.52, C(base, (Q) => armsUp(Q, 'L', -40, 0, -30, -110))], // a fresh one off the vest
+    [0.68, C(base, (Q) => { armsUp(Q, 'L', -42, 0, -24, -78); add(Q, 'upper_armR', -6); })], // seat it with a shove
+    [0.82, C(base, (Q) => { armsUp(Q, 'L', -60, 0, -38, -118); add(Q, 'chest', 0, 8); add(Q, 'head', 0, -8); })], // charging handle / bolt
+    [0.9, C(base, (Q) => { armsUp(Q, 'L', -52, 0, -34, -96); add(Q, 'chest', 0, 4); })],
+    [1, C(base, (Q) => armsUp(Q, 'L', -55, 0, -30, -80))],
+  ]);
+}
+
 // ---------- the state machine ----------
 // st: { speed, aim, weapon, swim, sit, dead, lie, cower, reach, pull, phone, handsUp, look, chat, flinch, swing,
 //       crouch, cover, smoke, drink, film, wave, point, beg, playDead, lean, preach, sign, dance, drive, climb, vault,
@@ -584,21 +725,44 @@ export function animate(ch, dt, st) {
     set(P, 'hips', 10, 0, 20 * Math.sin(k * Math.PI)); armsUp(P, 'L', -60, 30, -10); set(P, 'thighL', -70 * Math.sin(k * Math.PI)); set(P, 'thighR', -50 * Math.sin(k * Math.PI)); set(P, 'shinL', 60); set(P, 'shinR', 40);
     armsUp(P, 'R', -20, 50, -10); rate = 24;
   } else {
-    // ---- on your feet: idle / walk / run, then upper-body overlays ----
-    const run = clamp01((sp - 2.6) / 2.4);
-    if (sp > 0.25) {
+    // ---- on your feet: idle / walk / run / sprint (or the crouched sneak), then upper-body overlays ----
+    const run = clamp01((sp - 2.6) / 2.4), spr = clamp01((sp - 5.6) / 2.2);
+    // turning on the spot (the yaw rate from the body's heading) and time in the air
+    const yaw = ch.g ? ch.g.rotation.y : 0;
+    if (ch.yawPrev !== undefined && dt > 0) { let d = yaw - ch.yawPrev; d = Math.atan2(Math.sin(d), Math.cos(d)); ch.yawRate = (ch.yawRate || 0) + (d / dt - (ch.yawRate || 0)) * Math.min(1, dt * 12); }
+    ch.yawPrev = yaw;
+    const air0 = airState(ch, st, dt); // (only a real jump or fall: not the odd frame stepping down a stair)
+    ch.airPend = air0 ? (ch.airPend || 0) + dt : 0;
+    const air = air0 && (air0.vy > 1.5 || ch.airPend > 0.15) ? air0 : null;
+    if (air) { ch.airT = (ch.airT || 0) + dt; ch.airVy = air.vy; } else if (ch.airT) { // touchdown: a dip that soaks up the landing
+      if (ch.airT > 0.2) ch.land = { t: 0, mag: clamp01(-(ch.airVy || 0) / 9) * 0.8 + 0.25 };
+      ch.airT = 0;
+    }
+    if (air && !st.swim) { airPose(P, air.vy, ch.airT, t); rate = 12; }
+    else if (st.crouch) {
+      if (sp > 0.25) ch.walk = (ch.walk || 0) + dt * (2.2 + sp * 1.6);
+      crouchPose(P, ch.walk || 0, sp > 0.25 ? sp : 0, ch);
+    } else if (sp > 0.25) {
       // st.moveRel: which way the feet go relative to where the body faces (aiming: strafing / backpedalling).
       // The hips turn toward the movement (or away from it, walking backwards) and the chest turns back to the aim.
       const mr = st.moveRel || 0, back = Math.abs(mr) > 1.95;
-      ch.walk = (ch.walk || 0) + dt * (sp < 2.6 ? sp * 2.9 * (STRIDE[ch.style] || 1) : 7.5 + sp * 0.75) * (back ? -1 : 1);
-      locomote(P, ch.walk, sp, run, ch);
+      ch.walk = (ch.walk || 0) + dt * (sp < 2.6 ? sp * 2.9 * (STRIDE[ch.style] || 1) : 7.5 + sp * 0.75 - spr * 1.2) * (back ? -1 : 1);
+      locomote(P, ch.walk, sp, run, ch, back ? 0 : spr);
       if (mr) {
         let yaw = (back ? mr - Math.PI * Math.sign(mr) : mr) / DEG;
         yaw = Math.max(-62, Math.min(62, yaw));
         add(P, 'hips', 0, yaw); add(P, 'spine', 0, -yaw * 0.55); add(P, 'chest', 0, -yaw * 0.3); add(P, 'head', 0, -yaw * 0.15);
       }
-    } else stand(P, t, ch);
-    if (st.crouch) { P.root[1] -= 0.35; add(P, 'thighL', -60); add(P, 'thighR', -60); add(P, 'shinL', 85); add(P, 'shinR', 85); add(P, 'footL', -25); add(P, 'footR', -25); add(P, 'spine', 22); add(P, 'head', -12); }
+      ch.idle = null;
+    } else {
+      stand(P, t, ch);
+      if (Math.abs(ch.yawRate || 0) > 0.9 && !st.coverPose) { turnStep(P, ch, ch.yawRate, dt); ch.idle = null; }
+    }
+    if (ch.land) { // landing: knees give, the body drops and the arms come out for balance
+      const L = ch.land; L.t += dt; const k = L.t / 0.38;
+      if (k >= 1) ch.land = null;
+      else { const e = (k < 0.25 ? sm(k / 0.25) : 1 - sm((k - 0.25) / 0.75)) * L.mag; P.root[1] -= 0.16 * e; add(P, 'thighL', -34 * e); add(P, 'thighR', -30 * e); add(P, 'shinL', 60 * e); add(P, 'shinR', 56 * e); add(P, 'footL', -22 * e); add(P, 'footR', -22 * e); add(P, 'spine', 18 * e); add(P, 'head', -12 * e); add(P, 'upper_armL', -20 * e, 0, 14 * e); add(P, 'upper_armR', -20 * e, 0, -14 * e); rate = Math.max(rate, 26); }
+    }
     if (st.limp) { add(P, 'hips', 0, 0, Math.sin(ch.walk || 0) * 6); P.root[1] -= Math.max(0, Math.sin(ch.walk || 0)) * 0.04; add(P, 'thighR', 10); }
     if (st.cane) { add(P, 'spine', 14); add(P, 'chest', 6); add(P, 'head', -10); armsUp(P, 'R', -25 + Math.sin(ch.walk || 0) * 10, 6, -10); }
     if (st.skate) { P.root[1] -= 0.08; set(P, 'thighL', -10, 0, 12); set(P, 'thighR', 10, 0, -12); set(P, 'shinL', 15); set(P, 'shinR', 15); set(P, 'hips', 0, 70); set(P, 'spine', 5, -50); armsUp(P, 'L', 0, 25, -10); armsUp(P, 'R', 0, 25, -10); }
@@ -627,6 +791,18 @@ export function animate(ch, dt, st) {
       if (rifle) { armsUp(P, 'R', -55 - pitch, 0, -10, -105); armsUp(P, 'L', -80 - pitch, 0, -25, -15); set(P, 'handR', 0, 0, 10); set(P, 'chest', 0, 15); set(P, 'neck', 0, 0, 6); set(P, 'head', 6 - pitch * 0.3, -12, st.wmodel === 'rpg' ? 14 : 8); }
       else { armsUp(P, 'R', -88 - pitch, 0, 8, -4); armsUp(P, 'L', -72 - pitch, 0, -32, -38); set(P, 'chest', 0, 8); set(P, 'head', -pitch * 0.4, -6); }
       set(P, 'spine', P.spine[0] - pitch * 0.3, P.spine[1] + 6);
+      // stance by weapon class: a squared-up two-handed pistol grip; long guns bladed (the hips turned off the line, the
+      // shoulders brought back square) and leaning into the gun, more for the kick of a shotgun, down to the scope for
+      // a sniper rifle, braced under the weight of the RPG. Standing still the feet go wide and staggered, knees soft.
+      const cls = STANCE[st.wmodel] || STANCE.pistol;
+      add(P, 'spine', cls[0]); add(P, 'chest', cls[1]); add(P, 'head', cls[2]);
+      if (sp <= 0.25 && !st.crouch && !st.coverPose && !st.cover && !(ch.airT > 0)) {
+        const b = cls[3];
+        add(P, 'hips', 0, -b); add(P, 'spine', 0, b * 0.6); add(P, 'chest', 0, b * 0.4);
+        set(P, 'thighL', -12, b * 0.4, 7); set(P, 'shinL', 12); set(P, 'footL', -2);
+        set(P, 'thighR', 9, b * 0.3, -8); set(P, 'shinR', 14); set(P, 'footR', -10);
+        P.root[1] -= cls[4]; P.root[2] -= 0.02;
+      }
       // the upper body leads where the camera looks while the feet catch up (st.aimYaw, radians, + = to the left)
       if (st.aimYaw) { const y = Math.max(-50, Math.min(50, st.aimYaw / DEG)); add(P, 'spine', 0, y * 0.45); add(P, 'chest', 0, y * 0.4); add(P, 'head', 0, y * 0.15); }
       if (st.recoil > 0) { // kick: the arms snap up and the shoulders rock back, then settle
@@ -634,17 +810,7 @@ export function animate(ch, dt, st) {
         add(P, 'upper_armR', -r * 14); add(P, 'upper_armL', -r * 11); add(P, 'forearmR', -r * 10); add(P, 'chest', -r * 5); add(P, 'head', -r * 3); P.root[2] -= r * 0.02;
       }
       rate = 26;
-    } else if (st.reload > 0) {
-      // tip the gun, drop the mag (left hand to the belt), slap a fresh one in, rack it
-      const k = st.reload, base = (Q) => { armsUp(Q, 'R', -50, 0, -18, -85); set(Q, 'handR', 0, 0, 25); set(Q, 'head', 18); set(Q, 'spine', 6); };
-      const C = (fn) => (Q) => { copyPose(Q, P); base(Q); fn(Q); };
-      keys(P, k, [
-        [0, C((Q) => armsUp(Q, 'L', -60, 0, -28, -70))],
-        [0.3, C((Q) => armsUp(Q, 'L', 5, 0, 18, -25))],
-        [0.6, C((Q) => armsUp(Q, 'L', -55, 0, -26, -80))],
-        [0.78, C((Q) => { armsUp(Q, 'L', -40, 0, -10, -55); set(Q, 'chest', 0, -8); })],
-        [1, C((Q) => armsUp(Q, 'L', -60, 0, -28, -70))],
-      ]);
+    } else if (st.reload > 0) { reloadPose(P, st.reload, st.wmodel, st.rifle);
     } else if (st.coverPose) { coverArms(P, st.coverPose, st);
     } else if (st.handsUp) {
       armsUp(P, 'L', -170, 0, 22, -15); armsUp(P, 'R', -170, 0, 22, -15); set(P, 'handL', 0, 0, 20); set(P, 'handR', 0, 0, -20);
@@ -685,6 +851,9 @@ export function animate(ch, dt, st) {
       if (st.aim && st.weapon === 'bat') { armsUp(P, 'R', -100, 0, 15, -60); armsUp(P, 'L', -90, 0, -20, -70); set(P, 'spine', 5, -20); }
       if (st.carry) { armsUp(P, 'R', 5, 0, -6, -12); }
       if (st.holdSign) { armsUp(P, 'L', -80, 0, -12, -70); armsUp(P, 'R', -80, 0, -12, -70); }
+      // nothing in the hands and nothing to do: now and then an idle gesture
+      if (sp <= 0.25 && !st.crouch && !st.aim && !ch.land && !(ch.airT > 0) && Math.abs(ch.yawRate || 0) < 0.6 && !st.look && !st.phone && !st.text && !st.film && !st.smoke && !st.drink && !st.chat && !st.lean && !st.carry && !st.holdSign && !st.cover && !st.coverPose && !st.cane && !st.skate && !st.limp && (!st.weapon || st.weapon === 'none') && !st.noIdle) idleGesture(P, ch, t, dt);
+      else ch.idle = null;
     }
     if (st.clutch) { armsUp(P, 'L', -40, 0, -35, -110); add(P, 'spine', 18); }
     // look toward something (degrees relative to the body)

@@ -5,6 +5,7 @@
 // all-way stops, respect one-way streets, turn through junctions on smooth curves, change lanes,
 // pass blockages, pull over for sirens and floor it away from gunfire.
 import * as THREE from 'three';
+import { density } from './density.js';
 import * as W from './world.js';
 import { G, pointOnEdge, canGo, district } from './city/data.js';
 import { nodeRadius } from './city/tile.js';
@@ -54,16 +55,26 @@ function chooseType(x, z, night, r, e = null) {
   // interstates: semis (the box truck stands in until there's a tractor-trailer type) among the cars
   const day = !night, school = day && schoolRun();
   if (e && (e.cls === 'motor' || e.cls === 'trunk') && d !== 'downtown') return pick([[V.SEMI, 6], [V.TRUCK, 2.5], [V.SEDAN, 6], [V.SUV, 6], [V.PICKUP, 5], [V.MINIVAN, 2], [V.VAN, 2], [V.BUS, 0.4], [V.SPORTS, 0.5],
-    [V.WAGON, 1.2], [V.COMPACT, 1], [V.LUXURY, 0.8], [V.DUALLY, 1], [V.RV, 0.8], [V.PARCEL, day ? 0.8 : 0.2], [V.SUPERCAR, 0.15], [V.COUPE, 0.6]], r);
+    [V.WAGON, 1.2], [V.COMPACT, 1], [V.LUXURY, 0.8], [V.DUALLY, 1], [V.RV, 0.8], [V.PARCEL, day ? 0.8 : 0.2], [V.SUPERCAR, 0.15], [V.COUPE, 0.6],
+    [V.CROSSOVER, 4], [V.COMPSEDAN, 3], [V.FULLSUV, 2], [V.EVSEDAN, 1], [V.SEDAN90, 1], [V.WORKVAN, day ? 0.8 : 0.2], [V.CARGOVAN, 0.6], [V.DUMP, day ? 0.5 : 0],
+    [V.MIXER, day ? 0.3 : 0], [V.ROLLBACK, 0.3], [V.STAKE, day ? 0.4 : 0], [V.SHUTTLE, 0.3], [V.GT, 0.15], [V.SPORTBIKE, 0.3], [V.CRUISER, 0.3], [V.HOTHATCH, 0.4], [V.PONY, 0.3]], r);
   // country roads: pickups, farm trucks, tractors and the odd combine (by day), quads and dirt bikes
   if (d === 'rural') return pick([[V.PICKUP, 10], [V.TRUCK, 1.2], [V.SUV, 4], [V.SEDAN, 3], [V.VAN, 0.6], [V.MUSCLE, 0.4], [V.BIKE, 0.3],
     [V.TRACTOR, day ? 2.5 : 0.2], [V.COMBINE, day ? 0.5 : 0], [V.DUALLY, 2.5], [V.LIFTED, 1.2], [V.OFFROAD, 1], [V.SEMI, 1.2], [V.ATV, day ? 0.5 : 0.1],
-    [V.DIRTBIKE, 0.4], [V.SCHOOLBUS, school ? 1.2 : 0], [V.WAGON, 0.8], [V.CLASSIC, 0.2], [V.RV, 0.4]], r);
+    [V.DIRTBIKE, 0.4], [V.SCHOOLBUS, school ? 1.2 : 0], [V.WAGON, 0.8], [V.CLASSIC, 0.2], [V.RV, 0.4],
+    [V.OLDPICKUP, 4], [V.FARMTRUCK, day ? 3 : 1], [V.BEATER, 1.5], [V.SUV90, 2], [V.CROSSOVER, 2], [V.FULLSUV, 1.5], [V.SEDAN90, 1], [V.KEITRUCK, day ? 0.6 : 0.1],
+    [V.STAKE, day ? 1 : 0.1], [V.DUMP, day ? 0.6 : 0], [V.MIXER, day ? 0.3 : 0], [V.CRUISER, 0.4], [V.RALLY, 0.15], [V.DONK, 0.1]], r);
   const everyday = [[V.SEDAN, 10], [V.HATCH, 5], [V.SUV, 8], [V.PICKUP, d === 'north' || d === 'west' ? 7 : 4], [V.MINIVAN, 3], [V.SPORTS, 1], [V.TAXI, d === 'downtown' ? 3 : 0.3], [V.VAN, 1.5], [V.TRUCK, d === 'riverfront' ? 2 : 0.7], [V.BUS, d === 'downtown' ? 1 : 0.3],
-    [V.COMPACT, d === 'downtown' || d === 'village' ? 3 : 1.5], [V.WAGON, 1.5], [V.COUPE, 1.2], [V.LUXURY, d === 'hilltop' || d === 'downtown' ? 1.2 : 0.6], [V.OFFROAD, 0.9], [V.DUALLY, d === 'north' || d === 'west' || d === 'town' ? 0.8 : 0.3], [V.LIFTED, 0.4]];
-  const work = night ? [] : [[V.GARBAGE, 0.35], [V.TOW, 0.3], [V.PARCEL, 0.9], [V.SEMI, d === 'riverfront' ? 0.6 : 0.15], [V.SCHOOLBUS, school ? 1.4 : 0], [V.ICECREAM, summerAfternoon() ? 0.6 : 0.05]];
+    [V.COMPACT, d === 'downtown' || d === 'village' ? 3 : 1.5], [V.WAGON, 1.5], [V.COUPE, 1.2], [V.LUXURY, d === 'hilltop' || d === 'downtown' ? 1.2 : 0.6], [V.OFFROAD, 0.9], [V.DUALLY, d === 'north' || d === 'west' || d === 'town' ? 0.8 : 0.3], [V.LIFTED, 0.4],
+    [V.CROSSOVER, 7], [V.COMPSEDAN, d === 'downtown' || d === 'village' ? 5 : 4], [V.FULLSUV, d === 'hilltop' ? 3 : 2], [V.EVSEDAN, d === 'hilltop' || d === 'downtown' ? 1.5 : 0.8],
+    [V.SEDAN90, 2], [V.BEATER, d === 'riverfront' || d === 'town' ? 1.2 : 0.6], [V.SUV90, 1.2], [V.OLDPICKUP, d === 'north' || d === 'west' ? 1.5 : 0.6], [V.HOTHATCH, 0.8],
+    [V.CARGOVAN, 0.8], [V.WORKVAN, night ? 0.3 : 1.2]];
+  const work = night ? [] : [[V.GARBAGE, 0.35], [V.TOW, 0.3], [V.PARCEL, 0.9], [V.SEMI, d === 'riverfront' ? 0.6 : 0.15], [V.SCHOOLBUS, school ? 1.4 : 0], [V.ICECREAM, summerAfternoon() ? 0.6 : 0.05],
+    [V.DUMP, 0.35], [V.MIXER, 0.3], [V.BUCKET, 0.3], [V.ROLLBACK, 0.3], [V.STAKE, 0.3], [V.SHUTTLE, d === 'downtown' ? 0.5 : 0.15]];
   const fun = [[V.MUSCLE, 0.6], [V.CONVERTIBLE, 0.5], [V.LIMO, d === 'downtown' ? 0.4 : 0.1], [V.MONSTER, 0.08], [V.BIKE, 0.7], [V.SCOOTER, d === 'village' || d === 'downtown' ? 0.5 : 0.1],
-    [V.SUPERCAR, d === 'downtown' || d === 'hilltop' ? 0.25 : 0.08], [V.CLASSIC, 0.3], [V.YACHT, 0.3], [V.HEARSE, 0.06], [V.RV, 0.15], [V.DIRTBIKE, 0.15], [V.GOLFCART, d === 'village' ? 0.15 : 0]];
+    [V.SUPERCAR, d === 'downtown' || d === 'hilltop' ? 0.25 : 0.08], [V.CLASSIC, 0.3], [V.YACHT, 0.3], [V.HEARSE, 0.06], [V.RV, 0.15], [V.DIRTBIKE, 0.15], [V.GOLFCART, d === 'village' ? 0.15 : 0],
+    [V.MUSCLE70, 0.4], [V.PONY, 0.6], [V.GT, d === 'downtown' || d === 'hilltop' ? 0.3 : 0.1], [V.VROADSTER, 0.15], [V.RALLY, 0.1], [V.DRIFT, 0.3], [V.LOWRIDER, 0.25], [V.DONK, 0.2],
+    [V.STRETCHSUV, d === 'downtown' ? 0.25 : 0.05], [V.PARTYBUS, night ? 0.3 : 0.05], [V.CRUISER, 0.5], [V.SPORTBIKE, 0.5]];
   return pick([...everyday, ...work, ...fun], r);
 }
 // The game clock (daynight.js, the same sky for everyone): school buses run on weekday mornings and afternoons (game
@@ -214,8 +225,8 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
   let groupsN = 0;
   for (let i = 0; i < F.length; i++) { let lone = true; for (let j = 0; j < i; j++) if (Math.hypot(F[i].x - F[j].x, F[i].z - F[j].z) < R * 1.5) { lone = false; break; } if (lone) groupsN++; }
   groupsN = Math.min(3, Math.max(1, groupsN));
-  // out in the country the roads are quiet
-  const want = (district(focus.x, focus.z) === 'rural' ? Math.ceil(opts.count * 0.3) : opts.count) * groupsN;
+  // how busy the roads are there (density.js: Dain's ranked map, quiet out in the country)
+  const want = Math.max(2, Math.round(opts.count * density(focus.x, focus.z))) * groupsN;
   // spawn / despawn
   spawnT -= dt;
   if (spawnT <= 0) {
@@ -376,8 +387,8 @@ function initSignals() {
     arm: mk(new THREE.BoxGeometry(0.12, 0.12, 1).translate(0, 0, 0.5), housing, 600),
     head: (() => { let g = null; gltf('props')?.scene.traverse((o) => { if (!g && o.isMesh && o.name === 'p_signal') g = o.geometry; }); return g ? mk(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 }), 600) : mk(new THREE.BoxGeometry(0.42, 1.15, 0.32), housing, 600); })(),
     lamp: mk(new THREE.CircleGeometry(0.13, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }), 1800),
-    stop: mk(new THREE.PlaneGeometry(0.75, 0.75), new THREE.MeshStandardMaterial({ map: stopTex, alphaTest: 0.5, roughness: 0.6 }), 800),
-    stopBack: mk(new THREE.PlaneGeometry(0.75, 0.75).rotateY(Math.PI).translate(0, 0, -0.012), new THREE.MeshStandardMaterial({ map: backTex, alphaTest: 0.5, roughness: 0.8 }), 800),
+    stop: mk(new THREE.PlaneGeometry(0.75, 0.75).translate(0, 0, 0.08), new THREE.MeshStandardMaterial({ map: stopTex, alphaTest: 0.5, roughness: 0.6 }), 800),
+    stopBack: mk(new THREE.PlaneGeometry(0.75, 0.75).rotateY(Math.PI).translate(0, 0, 0.068), new THREE.MeshStandardMaterial({ map: backTex, alphaTest: 0.5, roughness: 0.8 }), 800),
   };
   W.onStream('built', () => { sigDirty = true; });
   W.onStream('unloaded', () => { sigDirty = true; });

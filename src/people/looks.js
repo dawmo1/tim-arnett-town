@@ -3,7 +3,8 @@
 //  glasses, beard, tattoo, mask, accent]
 // Colours are palette indices. Old looks ([skin, shirt, pants, hair, style] with hex colours) still work.
 
-export const BODIES = ['base', 'heavy', 'slim', 'female', 'muscle'];
+export const BODIES = ['base', 'heavy', 'slim', 'female', 'muscle', 'curvy', 'fit', 'dad']; // (shape keys in people.glb; new ones only on the end)
+export const FEMALE_BODIES = [3, 5, 6];
 export const SKIN = [0xf6d3bd, 0xeec1a0, 0xe0ac84, 0xc98e66, 0xa8714d, 0x8a5636, 0x6a3f27, 0x4a2b1b];
 export const HAIRC = [0x14110f, 0x2b1b12, 0x4a2c1a, 0x6b3f22, 0x8e5a2b, 0xc89b52, 0xe1c78f, 0x7c7c7c, 0xd8d8d8, 0x7a1f1f, 0xd84d9b, 0x2f6fd6];
 export const CLOTH = [0xf2f2f0, 0x1a1a1c, 0x5d6166, 0x9ea3a8, 0x1f2c4f, 0x2d5aa8, 0x7fb0dd, 0xb3232b, 0x6b1d2a, 0x2f7a3f, 0x5b6b34,
@@ -22,7 +23,7 @@ export const BOT_FIT = { jeans: [0.006, 0], slacks: [0.007, 0], shorts: [0.008, 
   fire: [0.022, 0], skirt: [0.003, 0.5], mascot: [0.03, 0], leggings: [0.001, 0.06], scrubs: [0.012, 0] };
 export const SHOES = ['sneaker', 'dress', 'boot'];
 export const HAIRS = [null, 'short', 'crew', 'buzz', 'curly', 'afro', 'mohawk', 'balding', 'long', 'bob', 'shoulder', 'pony', 'bun', 'dreads',
-  'sidepart', 'slick', 'fade', 'pixie', 'wavy', 'braids', 'manbun'];
+  'sidepart', 'slick', 'fade', 'pixie', 'wavy', 'braids', 'manbun', 'flattop', 'spiky', 'cornrows', 'pompadour', 'mullet'];
 export const HATS = [null, 'cap', 'beanie', 'police', 'hard', 'fire', 'swat', 'trucker', 'cowboy', 'bucket'];
 export const GLASSES = [null, 'shades', 'clear'];
 export const BEARDS = [null, 'full', 'goatee', 'mustache', 'chinstrap', 'boxed'];
@@ -36,12 +37,13 @@ const ix = (list, v) => list.indexOf(v);
 export function randomLook(r = Math.random, opts = {}) {
   const pick = R(r);
   const female = opts.female ?? r() < 0.48;
-  const body = female ? 3 : pick([0, 0, 0, 1, 1, 2, 4]);
+  const body = female ? pick([3, 3, 3, 5, 6]) : pick([0, 0, 0, 1, 1, 2, 4, 7, 7]);
   const old = opts.old ?? r() < 0.12;
   const skin = pick(8);
   const dark = skin >= 5;
   let hair = female ? pick(['long', 'long', 'bob', 'shoulder', 'pony', 'bun', 'curly', 'wavy', 'wavy', 'pixie', dark ? 'afro' : 'short', dark ? 'braids' : 'long', dark ? 'dreads' : 'shoulder'])
-    : pick(['short', 'short', 'crew', 'crew', 'buzz', 'curly', 'sidepart', 'sidepart', 'fade', 'slick', dark ? 'afro' : 'short', 'balding', old ? 'balding' : 'fade', dark ? 'dreads' : 'crew', r() < 0.1 ? 'mohawk' : r() < 0.15 ? 'manbun' : null]);
+    : pick(['short', 'short', 'crew', 'crew', 'buzz', 'curly', 'sidepart', 'sidepart', 'fade', 'slick', dark ? 'afro' : 'short', 'balding', old ? 'balding' : 'fade', dark ? 'dreads' : 'crew', r() < 0.1 ? 'mohawk' : r() < 0.15 ? 'manbun' : null,
+      dark ? 'cornrows' : 'spiky', dark ? 'flattop' : 'mullet', old ? 'pompadour' : 'spiky', r() < 0.4 ? 'pompadour' : 'flattop']);
   let hairCol = old ? pick([7, 8, 7]) : dark ? pick([0, 0, 1]) : pick([0, 1, 2, 3, 4, 5, 6, 1, 2, r() < 0.05 ? 10 : 11, 2]);
   if (r() < 0.04) hairCol = pick([9, 10, 11]);
   const top = pick(female ? ['tee', 'tank', 'blouse', 'blouse', 'sweater', 'hoodie', 'zip', 'polo', 'coat', 'shirt_l', 'varsity', 'puffer', 'denim', 'cardigan', 'graphic', 'jersey']
@@ -74,7 +76,7 @@ export function roleLook(role, r = Math.random) {
     case 'teen': L[2] = isFemale(L) ? 11 : 10; top(pick(['hoodie', 'graphic', 'tee', 'jersey', 'torn'])); bot(pick(['jeans', 'sweats', 'shorts'])); set(11, 0); set(16, 0); break;
     case 'medic': top('medic'); bot('slacks'); set(10, 4); set(11, 0); hat(null); break;
     case 'fire': top('fire'); bot('fire'); set(11, 2); set(12, 1); hat('fire'); break;
-    case 'elderly': top(pick(['sweater', 'shirt_l', 'coat', 'blouse'])); bot(pick(['slacks', 'slacks', 'skirt'])); if (L[1] !== 3 && L[9] === ix(BOTTOMS, 'skirt')) bot('slacks'); set(15, r() < 0.5 ? 2 : 0); break;
+    case 'elderly': top(pick(['sweater', 'shirt_l', 'coat', 'blouse'])); bot(pick(['slacks', 'slacks', 'skirt'])); if (!isFemale(L) && L[9] === ix(BOTTOMS, 'skirt')) bot('slacks'); set(15, r() < 0.5 ? 2 : 0); break;
     case 'preacher': top('suit'); set(7, 1); set(8, 0); bot('slacks'); set(10, 1); set(11, 1); set(12, 1); hat(null); break;
     case 'protest': top(pick(['tee', 'hoodie'])); hat(r() < 0.3 ? 'beanie' : null); break;
     case 'skater': top(pick(['hoodie', 'tee', 'tank'])); bot(pick(['shorts', 'cargo', 'jeans'])); hat(pick(['beanie', 'cap', null])); set(11, 0); break;
@@ -84,10 +86,10 @@ export function roleLook(role, r = Math.random) {
     case 'crook': top(pick(['hoodie', 'zip', 'tee'])); set(7, pick([1, 21, 2])); bot(pick(['jeans', 'sweats'])); set(10, 1); hat(pick(['beanie', null, 'cap'])); set(14, 1); break;
     default: break;
   }
-  if (L[1] === 3 && L[16]) L[16] = 0;
+  if (isFemale(L) && L[16]) L[16] = 0;
   return L;
 }
-export const isFemale = (L) => L[1] === 3;
+export const isFemale = (L) => FEMALE_BODIES.includes(L[1]);
 
 // convert an old look ([skin, shirt, pants, hair, styleBits] with hex colours) to the new kind
 const near = (pal, hex) => { let b = 0, bd = 1e9; const r = (hex >> 16) & 255, g = (hex >> 8) & 255, bl = hex & 255; pal.forEach((c, i) => { const d = (r - ((c >> 16) & 255)) ** 2 + (g - ((c >> 8) & 255)) ** 2 + (bl - (c & 255)) ** 2; if (d < bd) { bd = d; b = i; } }); return b; };

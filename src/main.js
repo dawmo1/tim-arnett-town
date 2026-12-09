@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { density } from './density.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -25,7 +26,7 @@ import { createStartMap } from './startmap.js';
 import { initAccount } from './account.js';
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
-import { loadAssets, geometryOf } from './assets.js';
+import { loadAssets, loadLate, geometryOf } from './assets.js';
 import { animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, setCarQuality, carWet, carWarmMats } from './carmodel.js';
 import { updateOccupants, emptyCar, setOccupantBudget } from './occupants.js';
 import { initCarLights, updateCarLights, setLightQuality, wetUniform } from './carlights.js';
@@ -40,12 +41,12 @@ import { knock, flinch } from './npc.js';
 import * as police from './police.js';
 import { planeSpots, planeVisual } from './planes.js';
 import * as mil from './military.js';
-import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear } from './breakables.js';
+import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear, setPumpBoom } from './breakables.js';
 import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
-import { net, setIdle, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
+import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -351,7 +352,9 @@ const modelsReady = loadAssets((p) => { pModels = p; loadBar(); });
 if (settings.quality === 'auto') { const a = await confirmPick(renderer); if (a.level !== activeQuality) applyQuality(a.level); }
 await W.initWorld(scene, activeQuality);
 initBreakables(scene, activeQuality);
+setPumpBoom((x, y, z) => boom(x, y, z, me.name, net.uid, 1.6)); // a gas pump going up (shot, rammed, or caught in a blast)
 await Promise.all([modelsReady, W.prefetch(W.places.menu.x, W.places.menu.z, 320)]);
+const lateCars = loadLate('cars3', 'cars3.glb'); // (the newer cars: fetched while you're in the menu)
 initCharacters(activeQuality);
 fx.setCasingGeometry(geometryOf('weapons', 'casing'));
 await W.preload(W.places.menu.x, W.places.menu.z, 320, (p) => { pCity = p; loadBar(); });
@@ -416,6 +419,7 @@ let mouseDown = false, clicked = false, clickAt = 0, locked = false, typing = fa
 let camYaw = 0, camPitch = 0.22, lastMouse = 0;
 addEventListener('keydown', (e) => {
   if (consoleOpen()) return; // its input handles its own keys
+  if (e.target.tagName === 'TEXTAREA' && e.key !== 'Escape') return; // writing a bug report
   if (typing) {
     if (e.key === 'Enter') { const m = ui.el.chatInput.value.trim(); if (m) sendChat(me.name, m.slice(0, 120)); closeChat(); }
     else if (e.key === 'Escape') closeChat();
@@ -507,7 +511,7 @@ function openPause(tab) {
 function stepTab(d) { const i = pauseTabs.findIndex((b) => b.classList.contains('on')); showTab(pauseTabs[(i + d + pauseTabs.length) % pauseTabs.length].dataset.tab); }
 // GTA keys while paused: Q/E or arrows switch tabs, Esc goes back to the game (click the game to grab the mouse again)
 function pauseKey(e) {
-  if (e.repeat || e.target.tagName === 'INPUT') return; // sliders keep their arrow keys
+  if (e.repeat || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; // sliders keep their arrow keys
   if (e.key.startsWith('Arrow') && ui.mapActive()) return; // on the map the arrows pan it (ui.js)
   if (e.code === 'KeyQ' || e.key === 'ArrowLeft') stepTab(-1);
   else if (e.code === 'KeyE' || e.key === 'ArrowRight') stepTab(1);
@@ -859,17 +863,17 @@ addEventListener('pointerdown', () => fx.unlockAudio(), { once: true });
 addEventListener('keydown', () => fx.unlockAudio(), { once: true });
 addEventListener('keydown', (e) => {
   if (ui.el.menu.hidden || playing || !document.getElementById('namePrompt').hidden || ui.el.menu.classList.contains('leaving') || creator.active) return;
-  if (e.code === 'Backquote' && !e.repeat && e.target.tagName !== 'INPUT') { e.preventDefault(); openConsole(); return; } // the ~ console works here too (admin password lookups)
+  if (e.code === 'Backquote' && !e.repeat && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); openConsole(); return; } // the ~ console works here too (admin password lookups)
   if (startMap.active) return; // the start picker has its own keys (src/startmap.js)
   if (!scEl.hidden) { scKey(e); return; }
   if (!updEl.hidden) { if (e.key === 'Escape') { e.preventDefault(); closeUpdates(); } return; }
-  if (e.target.tagName === 'INPUT' && e.key !== 'Escape') return; // typing a chat message or your name
+  if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.key !== 'Escape') return; // typing a chat message or your name
   const i = mmIndex();
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
     let k = i; for (let n = 0; n < mmItems.length; n++) { k = (k + (e.key === 'ArrowDown' ? 1 : mmItems.length - 1)) % mmItems.length; if (!mmItems[k].disabled) break; }
     mmItems[k].focus({ preventScroll: true }); mmSelect(k); // (focus alone does nothing if the mouse had moved the highlight off it)
-  } else if (e.key === 'Enter' && e.target.tagName !== 'INPUT' && e.target !== mmItems[i]) { e.preventDefault(); mmItems[i].click(); }
+  } else if (e.key === 'Enter' && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target !== mmItems[i]) { e.preventDefault(); mmItems[i].click(); }
   else if (e.key === 'Escape') { if (mmOpen) { fx.soundUi('back'); mmShow(null); mmItems[i].focus({ preventScroll: true }); } }
 });
 // the header: you, your cash and who's on
@@ -942,7 +946,7 @@ function clearTime(nowMs, hour) {
 function showMenu() {
   const cur = loader.querySelector('.slides .slide:last-child img'); // carry on from the picture the loading screen is showing
   artAt = performance.now(); menuArt(cur && cur.getAttribute('src'));
-  ui.el.menu.hidden = false; ui.el.menu.classList.add('intro'); idleAt = performance.now();
+  ui.el.menu.hidden = false; ui.el.menu.classList.add('intro'); idleAt = Date.now(); if (idleKick) { idleKick = false; idleAt -= (IDLE_MENU - 60) * 1000; }
   mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); mmHeader();
   setTimeout(() => { loading(false); fx.setMusic(true); }, 1000); // (once the menu's own picture is in) the beat keeps playing under the menu
   setTimeout(() => ui.el.menu.classList.remove('intro'), 2200);
@@ -992,10 +996,14 @@ function needAccount() {
 }
 // ---- Updates: everything new, newest first (src/updates.js), with a NEW tag until you've looked
 const updEl = document.getElementById('mmUpdates'), updatesBtn = document.getElementById('updatesBtn');
+// versions compare as numbers (0.7.04 -> 7004); the log used to remember the newest date seen, so an old date
+// counts as every update up to it (2026-12-09 = up to 0.7.03, the last one before versions)
+const vnum = (v) => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
 let seenUpd = ''; try { seenUpd = localStorage.getItem('tat-updates-seen') || ''; } catch { /* private mode */ }
+if (seenUpd.includes('-')) seenUpd = seenUpd >= '2026-12-09' ? '0.7.03' : (UPDATES.find((u) => u.date <= seenUpd)?.v || '');
 const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 function markUpdates() {
-  const fresh = UPDATES[0].date > seenUpd, sm = document.createElement('small'); sm.className = 'mmNew'; sm.textContent = 'New';
+  const fresh = vnum(UPDATES[0].v) > vnum(seenUpd), sm = document.createElement('small'); sm.className = 'mmNew'; sm.textContent = 'New';
   updatesBtn.replaceChildren('Updates', ...(fresh ? [sm] : []));
 }
 function openUpdates() {
@@ -1003,13 +1011,13 @@ function openUpdates() {
   const list = updEl.querySelector('.updList'); list.replaceChildren();
   for (const u of UPDATES) {
     const sec = document.createElement('section'), h = document.createElement('h3'), d = document.createElement('time'), ul = document.createElement('ul');
-    d.dateTime = u.date; d.textContent = fmtDay(u.date); h.textContent = u.title;
-    if (u.date > seenUpd && (seenUpd || u === UPDATES[0])) { const n = document.createElement('small'); n.className = 'mmNew'; n.textContent = 'New'; h.append(n); }
+    d.dateTime = u.date; d.textContent = `v${u.v} · ${fmtDay(u.date)}`; h.textContent = u.title;
+    if (vnum(u.v) > vnum(seenUpd) && (seenUpd || u === UPDATES[0])) { const n = document.createElement('small'); n.className = 'mmNew'; n.textContent = 'New'; h.append(n); }
     for (const t of u.items) { const li = document.createElement('li'); li.textContent = t; ul.append(li); }
     sec.append(d, h, ul); list.append(sec);
   }
   list.scrollTop = 0;
-  seenUpd = UPDATES[0].date; try { localStorage.setItem('tat-updates-seen', seenUpd); } catch { /* ignore */ }
+  seenUpd = UPDATES[0].v; try { localStorage.setItem('tat-updates-seen', seenUpd); } catch { /* ignore */ }
   markUpdates(); fx.soundUi('confirm');
   updEl.hidden = false; ui.el.menu.classList.add('modal');
   setTimeout(() => list.focus({ preventScroll: true }), 0);
@@ -1019,6 +1027,30 @@ updatesBtn.addEventListener('click', openUpdates);
 updEl.querySelector('.updClose').addEventListener('click', closeUpdates);
 document.querySelector('#menu .mmScrim').addEventListener('click', () => closeUpdates());
 markUpdates();
+// ---- Report a bug (Settings footer): a short note with the version and where you are goes to reports/ (admins: reports)
+{
+  const foot = document.querySelector('.verFoot'), form = foot.querySelector('.bugForm'), ta = form.querySelector('textarea'), msg = form.querySelector('.bugMsg'), btn = foot.querySelector('.bugBtn');
+  let sentAt = 0;
+  btn.addEventListener('click', () => { form.hidden = !form.hidden; msg.textContent = ''; if (!form.hidden) ta.focus(); });
+  form.querySelector('.bugCancel').addEventListener('click', () => { form.hidden = true; });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const m = ta.value.trim();
+    if (m.length < 3) { msg.textContent = 'Write a few words about what happened.'; return; }
+    if (Date.now() - sentAt < 60000) { msg.textContent = 'Thanks! Wait a minute before sending another.'; return; }
+    const r = { n: String(me.name || 'Player').slice(0, 40), m: m.slice(0, 1000), v: UPDATES[0].v, w: 'Menu' };
+    if (playing) { r.x = Math.round(me.x); r.z = Math.round(me.z); r.w = (W.townAt(me.x, me.z)?.name || 'Out of town').slice(0, 40); }
+    msg.textContent = 'Sending…';
+    const ok = await sendReport(r);
+    if (ok) { sentAt = Date.now(); ta.value = ''; msg.textContent = 'Sent. Thanks!'; setTimeout(() => { if (msg.textContent === 'Sent. Thanks!') form.hidden = true; }, 2500); }
+    else msg.textContent = ok === false ? "Couldn't send it right now. Try again later." : 'Reports need the online connection (you are offline).';
+  });
+}
+// ---- the version you're running (the newest entry in the update log), at the bottom of Settings
+for (const el of document.querySelectorAll('.verTag')) {
+  el.textContent = `Version ${UPDATES[0].v}`;
+  el.title = `Build ${document.querySelector('meta[name="tat-build"]')?.content || '?'}`;
+}
 // ---- What's new: the newest update with a showcase gets a few big cards, once, the first time a returning player
 // sees the menu after it (Dain 2026-12-09: an update showcase, not a tutorial). Brand-new players skip it.
 const scEl = document.getElementById('mmShowcase'), SHOWCASE = UPDATES.find((u) => u.showcase?.length) || null;
@@ -1114,6 +1146,7 @@ async function startGame(id) {
   prewarmShaders();
   const pics = new Promise((r) => setTimeout(r, 22000)); // the pictures always get ~22 s, longer if the streets still aren't in
   await Promise.race([W.preload(sp.x, sp.z, 260, loadProgress).catch((e) => console.warn('preload', e)), new Promise((r) => setTimeout(r, 45000))]); // (never stuck on the pictures)
+  await Promise.race([lateCars, new Promise((r) => setTimeout(r, 30000))]); // (no box cars on the first street)
   manageParked(0, sp.x, sp.z, true);
   applyProfile(profile);
   me.ch = makeCharacter(me.look);
@@ -1130,7 +1163,7 @@ async function startGame(id) {
   ui.el.hud.classList.add('mmHold', 'mmReveal'); // faded in by the spawn camera's last swoop
   setTimeout(() => ui.el.hud.classList.remove('mmHold'), 8000); // (in case it never gets there)
   ui.el.menu.hidden = true; ui.el.hud.hidden = false;
-  playing = true; idleAt = performance.now(); // (the idle clock starts when you do, not during loading)
+  playing = true; idleAt = Date.now(); // (the idle clock starts when you do, not during loading)
   if (inside) { ui.el.hud.classList.remove('mmHold'); setTimeout(() => loading(false), 250); } // (no swoop down from the sky into a room)
   else setTimeout(() => { loading(false); startSpawnCam(); }, 250); // a few frames to settle behind the cover
   selectWeapon(2);
@@ -1140,14 +1173,14 @@ async function startGame(id) {
 
 // ---------- network handlers ----------
 const mmChat = document.getElementById('mmChat'), mmChatInput = document.getElementById('mmChatInput');
-net.handlers.chat = (c) => {
+net.handlers.chat = (c, ttl = 60000) => { // ttl: how long until the line goes (the message is a minute old)
   if (!c) return;
   const n = censor(String(c.n || '?').slice(0, 16)), m = censor(String(c.m || '').slice(0, 120)), admin = !!c.u && net.admins[c.u] === true, note = c.s === 1;
-  ui.addChat(n, m, admin, note);
+  ui.addChat(n, m, admin, note, ttl);
   const li = document.createElement('li');
   if (note) { li.className = 'note'; li.textContent = m; }
   else { const b = document.createElement('b'); b.textContent = n + ':'; if (admin) b.prepend(ui.adminBadge()); li.append(b, document.createTextNode(m)); }
-  mmChat.append(li);
+  mmChat.append(li); setTimeout(() => li.remove(), ttl);
   while (mmChat.children.length > 50) mmChat.firstChild.remove();
   mmChat.scrollTop = mmChat.scrollHeight;
 };
@@ -1210,27 +1243,33 @@ function profileNow() {
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
 }
 // ---- idle timeout (Dain 2026-12-09): 15 min without a key, click or mouse move in a game sends you back to the menu
-// (a minute's countdown first; anything cancels it); 10 min idle in the menu drops the online connection until you're back
-const IDLE_GAME = 15 * 60, IDLE_WARN = 60, IDLE_MENU = 10 * 60;
+// (a minute's countdown first; anything cancels it); 10 min idle in the menu drops the online connection until you're back.
+// A hidden tab (another tab in front, minimised) counts faster: 10 min in a game, 3 min in the menu. Wall-clock time,
+// so a computer that slept counts as idle too (ghost players: tabs left open on computers nobody is at).
+const IDLE_GAME = 15 * 60, IDLE_WARN = 60, IDLE_MENU = 10 * 60, HIDDEN_GAME = 10 * 60, HIDDEN_MENU = 3 * 60;
 const idleEl = document.getElementById('idleWarn');
-let idleAt = performance.now(), idleOff = false;
+let idleAt = Date.now(), idleOff = false;
+// sent back to the menu for being idle: nobody's there, so the menu drops the connection after 1 minute, not 10
+let idleKick = false; try { idleKick = Date.now() - (+localStorage.getItem('tat-idle') || 0) < 600000; } catch { /* private mode */ }
 const idleNote = () => {
   let t = 0; try { t = +localStorage.getItem('tat-idle') || 0; localStorage.removeItem('tat-idle'); } catch { /* private mode */ }
   return Date.now() - t < 10 * 60000 ? 'You were sent back to the menu after 15 minutes idle.' : '';
 };
-function stirred() {
-  idleAt = performance.now();
+function stirred(e) {
+  if (e && e.type === 'mousemove' && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) < 2) return; // (sensor jitter)
+  idleAt = Date.now();
   if (!idleEl.hidden) idleEl.hidden = true;
   if (idleOff) { idleOff = false; setIdle(false); netStatus.textContent = 'Everyone plays in one world. Chat here or with T in the game.'; refreshOnline(); }
 }
 for (const ev of ['keydown', 'pointerdown', 'mousemove', 'wheel', 'touchstart']) addEventListener(ev, stirred, { passive: true, capture: true });
 setInterval(() => {
-  const s = (performance.now() - idleAt) / 1000;
+  const s = (Date.now() - idleAt) / 1000, hid = document.hidden;
   if (playing) {
+    if (hid && s > HIDDEN_GAME) { try { localStorage.setItem('tat-idle', String(Date.now())); } catch { /* ignore */ } saveNow(); location.reload(); return; }
     const left = IDLE_GAME - s;
     if (left <= 0) { try { localStorage.setItem('tat-idle', String(Date.now())); } catch { /* ignore */ } saveNow(); location.reload(); }
     else if (left <= IDLE_WARN) { idleEl.innerHTML = `<b>Still there?</b>Back to the menu in ${Math.ceil(left)} s for being idle`; idleEl.hidden = false; }
-  } else if (!idleOff && net.online && !ui.el.menu.hidden && s > IDLE_MENU) {
+  } else if (!idleOff && net.online && !ui.el.menu.hidden && s > (hid ? HIDDEN_MENU : IDLE_MENU)) {
     idleOff = true; setIdle(true); netStatus.textContent = 'Disconnected for being idle. Press a key or click to reconnect.';
   }
 }, 1000);
@@ -1632,8 +1671,9 @@ function manageParked(dt, x, z, force) {
   for (const t of W.tiles.values()) {
     if (Math.abs(t.ox + 100 - x) > R + 100 || Math.abs(t.oz + 100 - z) > R + 100) continue;
     for (let i = 0; i < t.k.length; i += 4) {
-      const key = t.key + ':' + i; if (usedSpots.has(key) || spotHash(t.tx * 31 + i, t.tz) > 0.42) continue;
+      const key = t.key + ':' + i; if (usedSpots.has(key)) continue;
       const px = t.k[i] + t.ox, pz = t.k[i + 1] + t.oz, d = Math.hypot(px - x, pz - z);
+      if (spotHash(t.tx * 31 + i, t.tz) > 0.42 * density(px, pz)) continue; // (fewer out in the country: density.js)
       if (d > R || (!force && d < 70)) continue; // new cars appear out of sight
       cand.push({ key, x: px, z: pz, curb: !t.k[i + 3], h: t.k[i + 2] + (spotHash(i, t.tx) < 0.5 ? 0 : Math.PI), d });
     }
@@ -1847,7 +1887,7 @@ function explode(x, y, z, by, bu, origin, size = 1) {
   const dm = Math.hypot(me.x - x, me.z - z);
   if (!me.dead && dm < R) damageMe(140 * (1 - dm / R) * blastThroughVeh(), by, bu, { x: ((me.x - x) / (dm || 1)) * 14, y: 8, z: ((me.z - z) / (dm || 1)) * 14 });
   if (me.veh && !me.seat) { const dv = Math.hypot(me.veh.x - x, me.veh.y + 1 - y, me.veh.z - z); if (dv < R) blastVehicle(me.veh, 150 * (1 - dv / R), bu || ''); }
-  scare(x, z, 45, 'explosion'); startle(x, z, 60); scareTraffic(x, z, 90); blastProps(x, y, z, R + 1.5);
+  scare(x, z, 45, 'explosion'); startle(x, z, 60); scareTraffic(x, z, 90); blastProps(x, y, z, R + 1.5, !origin);
   if (origin) {
     for (const w of walkers) { if (w.dead) continue; const d = Math.hypot(w.x - x, w.z - z); if (d < R) hurtWalker(w, 200, (w.x - x) / (d || 1), (w.z - z) / (d || 1), null, 16 * (1 - d / R) + 6); }
     for (const v of vehicles) {
@@ -2272,7 +2312,7 @@ function enterUpdate(dt) {
 }
 // your engine (2026-12-08): rpm and gear come from the gearbox (handling.js), load from the throttle; a gear change
 // dips the revs and blips, lifting off at high revs crackles and pops out of sporty exhausts, the limiter bounces
-let offT = 0, lastShift = 0, wasGas = false;
+let offT = 0, lastShift = 0, wasGas = false, lastGear = 1, blipT = 0;
 function engineSound(v, fwd, dt) {
   if (v.T.ebike) { ebikes.ebikeSound(v, fwd, dt); return; }
   const T = v.T, kind = engineKind(T);
@@ -2287,7 +2327,15 @@ function engineSound(v, fwd, dt) {
   else rpm = Math.max(v.rpm || 0, gas && sp < 0.5 ? 0.3 : 0.04); // the gearbox's rpm (handling.js)
   const limiter = wheeled && gas && rpm > 0.99 && (v.gearN || 1) >= hspec(T).gears;
   if (limiter) rpm -= Math.random() * 0.06; // bouncing off the limiter
-  const load = gas ? 1 : v.brk ? 0.1 : 0.25;
+  // gear-shift feel (2026-12-10): a rev-matching blip on each downshift; a big V8's idle lopes
+  if (wheeled) {
+    const g = v.gearN || 1;
+    if (g < lastGear && !gas && sp > 3 && kind !== 'electric') blipT = 0.18;
+    lastGear = g;
+    if (blipT > 0) { rpm = Math.min(1, rpm + 0.16 * (blipT / 0.18)); blipT -= dt; }
+    if ((kind === 'muscle' || kind === 'v8') && rpm < 0.2 && sp < 1) rpm += 0.018 * Math.sin(performance.now() * 0.011) * Math.sin(performance.now() * 0.0037);
+  }
+  const load = gas ? 1 : blipT > 0 ? 0.6 : v.brk ? 0.1 : 0.25;
   fx.setEngine(kind, rpm, load, { shift: (v.shiftT || 0) > 0, spin: v.spin || 0 });
   if (wheeled && v.shifted !== undefined && v.shifted !== lastShift) { if (v.shifted > lastShift && gas) fx.soundShift(kind); lastShift = v.shifted; }
   // exhaust: a faint puff now and then pulling away (darker from a diesel)
@@ -2298,9 +2346,13 @@ function engineSound(v, fwd, dt) {
     const n = 1 + Math.floor(Math.random() * 3);
     for (let i = 0; i < n; i++) setTimeout(() => { // (at the pipe where it is now: the car has moved on since the lift)
       if (v.exploded) return;
-      fx.soundBackfire(); fx.exhaust(v.x - Math.sin(v.h) * (T.len / 2 + 0.1), v.y + 0.35, v.z - Math.cos(v.h) * (T.len / 2 + 0.1), (v.vx || 0) * 4, (v.vz || 0) * 4, true);
+      fx.soundBackfire(); vfx.backfire(v, i ? 0.8 : 1.1);
     }, 60 + i * (90 + Math.random() * 120));
+    fx.soundCrackle(rpm, kind === 'muscle' ? 0.8 : 1); // the burble that follows
     offT = 1.4;
+  } else if (wheeled && !gas && loud && rpm > 0.45 && sp > 8 && offT <= 0 && Math.random() < dt * 0.5) { // coasting down: the odd pop
+    fx.soundCrackle(rpm * 0.6, 1); if (Math.random() < 0.3) vfx.backfire(v, 0.6);
+    offT = 0.5;
   }
   offT -= dt; wasGas = gas;
 }
@@ -2575,7 +2627,7 @@ function meleeLand(n, mv, low) {
   lastAttack = performance.now();
   const fx_ = Math.sin(me.h), fz_ = Math.cos(me.h);
   const inFront = (x, z) => { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); return d < mv.range && (dx * fx_ + dz * fz_) / (d || 1) > 0.3; };
-  const hy = low ? 0.3 : mv.react === 'head' ? 1.6 : mv.react === 'gut' ? 1.05 : 1.35;
+  const hy = low ? 0.3 : mv.react === 'head' ? 1.58 : mv.react === 'gut' ? 1.05 : 1.35;
   const landed = () => { fx.soundHit(w.kind, mv.down); combat.hitPause(mv.pause); combat.addTrauma(mv.down ? 0.38 : 0.1 + mv.dmg * 0.005); };
   for (const wk of walkers) if (!wk.dead && inFront(wk.x, wk.z)) {
     const k = hurtWalker(wk, mv.dmg, fx_, fz_, { x: wk.x, y: (wk.y || 0) + hy, z: wk.z }, mv.force);
@@ -2906,7 +2958,7 @@ function updateVehicles(dt, tSec, nowMs) {
       if (v.T.tank) mil.milVisual(v, body, dt); else animateDamage(v, dt);
     }
     if (v.T.heli) { body.rotation.z = v.tilt || 0; const rt = v.mesh.userData.rotor; if (rt && !v.exploded) rt.rotation.y += dt * (v.driver || v.y > 0.5 ? (v.hp > 0 ? 32 : 14) : 0); }
-    if (v.hp < v.T.hp * 0.35 && !v.exploded && (v.hp > 0 || Math.random() < 0.6) && Math.abs(v.x - camera.position.x) < 120 && Math.abs(v.z - camera.position.z) < 120) fx.damageSmoke(v);
+    if (v.hp < v.T.hp * 0.35 && !v.exploded && (v.hp > 0 || Math.random() < 0.6) && Math.abs(v.x - camera.position.x) < 120 && Math.abs(v.z - camera.position.z) < 120) { if (v.T.heli || v.T.plane || v.T.boat) fx.damageSmoke(v); else vfx.engineSmoke(v, dt); }
   }
 }
 
@@ -3249,7 +3301,7 @@ function footUpdate(dt, fwd, side) {
   animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), crouch: crouch && !aimPose, speed: aimPose ? Math.min(me.moveSpeed, 3) : me.moveSpeed, aim: aimPose, swim: me.swim,
     melee: me.swim ? null : mv, swing: me.swing > 0 ? 1 - me.swing : 0, // (swing: a grenade throw)
     moveRel: aimPose && ml > 0 ? angDiff(me.h, Math.atan2(mx, mz)) : 0, aimYaw: aimPose && me.robFace == null ? angDiff(me.h, camYaw) : 0,
-    weapon: me.swim ? 'none' : wk, wmodel: me.swim ? null : wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / combat.reloadTime(wpn) : 0, pitch: aimPose ? -camPitch * 57 : 0, carry: !aimPose && wpn.long });
+    weapon: me.swim ? 'none' : wk, wmodel: me.swim ? null : wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / combat.reloadTime(wpn) : 0, pitch: aimPose ? -camPitch * 57 : 0, carry: !aimPose && wpn.long, air: me.grounded || me.swim || me.move ? null : me.vy });
 }
 
 // In cover (src/cover.js works out where you are along it and how far you've popped out); false = you just left it.
@@ -3515,7 +3567,7 @@ function updateRemotes(dt) {
         const cv = ra && ra.n.startsWith('cover') ? ra : null; // in cover: k = how far they've popped out
         r.coverLow = !!cv && !cv.n.endsWith('High') && cv.k < 0.5;
         const pf = anim.poseFields(ra);
-        animateCharacter(r.ch, dt, { ...pf, ...combat.remoteFields(r, ra, dt), moveRel: wk === 'gun' && r.speed > 0.5 ? angDiff(r.h, Math.atan2(r.vx, r.vz)) : 0, speed: r.speed, aim: wk === 'gun' && !sw && (cv ? cv.k > 0.55 : !(bits & 2)), swim: pf.swim || sw, dead: r.dead, crouch: !!(bits & 1), cover: !!(bits & 2) && !cv, reload: bits & 4 ? (performance.now() / 1300) % 1 : 0, pitch: +s[18] || 0, carry: !!wr?.long && wk !== 'gun', weapon: sw ? 'none' : wk, wmodel: sw ? null : wr?.model ?? null, rifle: !!wr?.long });
+        animateCharacter(r.ch, dt, { ...pf, ...combat.remoteFields(r, ra, dt), moveRel: wk === 'gun' && r.speed > 0.5 ? angDiff(r.h, Math.atan2(r.vx, r.vz)) : 0, speed: r.speed, aim: wk === 'gun' && !sw && (cv ? cv.k > 0.55 : !(bits & 2)), swim: pf.swim || sw, dead: r.dead, crouch: !!(bits & 1), cover: !!(bits & 2) && !cv, reload: bits & 4 ? (performance.now() / 1300) % 1 : 0, pitch: +s[18] || 0, carry: !!wr?.long && wk !== 'gun', weapon: sw ? 'none' : wk, wmodel: sw ? null : wr?.model ?? null, rifle: !!wr?.long, inferAir: !sw });
       }
     }
     r.tagT = (r.tagT || 0) - dt;
@@ -3834,7 +3886,20 @@ function useHome() {
   else if (s.kind === 'bed') sleepHome();
   else if (s.kind === 'wardrobe') openShop('Wardrobe', clothingItems().filter((i) => !/^(Barber|Hair dye|Tattoo|Laser)/.test(i.label)).map((i) => ({ ...i, price: 0 })));
   else if (s.kind === 'tv') ui.flashPrompt(property.toggleTv(s) ? 'TV on' : 'TV off');
-  else if (s.kind === 'car') driveOut(p, s.slot);
+  else if (s.kind === 'car') {
+    if (!property.hasModShop(p)) { driveOut(p, s.slot); return; }
+    choose(s.c.v.T.name, property.fullName(p), [{ label: 'Drive it out', go: () => driveOut(p, s.slot) }, { label: 'Customize', sub: 'Your mod shop: paint, wheels, performance and more', go: () => customizeHere(p, s) }]);
+  } else if (s.kind === 'modbench') {
+    if (property.hasModShop(p)) { ui.flashPrompt('Walk up to a car and press E to customize it'); return; }
+    openShop('Garage upgrade', [{ label: 'Mod shop', sub: 'Customize your cars right here in your garage: everything the drive-in shops do', price: property.MODSHOP_PRICE,
+      buy: () => { property.buyModShop(p, () => true); closeShop(); enterHome(p, 'garage'); } }], null, { sub: property.fullName(p), close: 'Cancel' });
+  }
+}
+// the mod menu on a car standing in your garage; what you buy goes straight onto the stored car
+function customizeHere(p, s) {
+  const v = s.c.v;
+  const R = interior.room;
+  bodyShop(v, { name: `${property.fullName(p)} · Mod shop`, bounds: R?.half ? { x: R.x, z: R.z, hx: R.half[0], hz: R.half[1] } : null, closed: () => { garage.setMods(s.slot, v.mods); } });
 }
 // the help box at a door (Dain 2026-12-08: he didn't know E opens them; only these spots get one): your door or a For
 // Sale sign on foot, your garage spot at the wheel, the door inside your place. Also puts you back in the room if you
@@ -3966,7 +4031,7 @@ const NAMES = { tee: 'T-shirt', tank: 'Tank top', polo: 'Polo', shirt_s: 'Short-
   short: 'Short', crew: 'Crew cut', buzz: 'Buzz cut', curly: 'Curly', afro: 'Afro', mohawk: 'Mohawk', balding: 'Bald patch', long: 'Long', bob: 'Bob', shoulder: 'Shoulder length', pony: 'Ponytail', bun: 'Bun', dreads: 'Dreadlocks',
   cap: 'Baseball cap', beanie: 'Beanie', hard: 'Hard hat', full: 'Full beard', goatee: 'Goatee', mustache: 'Mustache', shades: 'Sunglasses', clear: 'Glasses', ski: 'Ski mask', tim: 'Tim Arnett mask',
   puffer: 'Puffer jacket', denim: 'Denim jacket', jersey: 'Sports jersey', scrubs: 'Scrubs', chore: 'Work jacket', graphic: 'Quad Cities tee', camo: 'Camo hunting jacket', cardigan: 'Cardigan', torn: 'Torn T-shirt', leggings: 'Leggings',
-  trucker: 'Seed cap', cowboy: 'Cowboy hat', bucket: 'Bucket hat', sidepart: 'Side part', slick: 'Slicked back', fade: 'Skin fade', pixie: 'Pixie cut', wavy: 'Long waves', braids: 'Braids', manbun: 'Man bun', chinstrap: 'Chin strap', boxed: 'Short beard' };
+  trucker: 'Seed cap', cowboy: 'Cowboy hat', bucket: 'Bucket hat', sidepart: 'Side part', slick: 'Slicked back', fade: 'Skin fade', pixie: 'Pixie cut', wavy: 'Long waves', braids: 'Braids', manbun: 'Man bun', flattop: 'Flat top', spiky: 'Spiky', cornrows: 'Cornrows', pompadour: 'Pompadour', mullet: 'Mullet', chinstrap: 'Chin strap', boxed: 'Short beard' };
 function setLook(look) {
   me.look = look;
   const g = me.ch.g, pos = g.position.clone(), rot = g.rotation.y;
@@ -3988,7 +4053,7 @@ function clothingItems() {
   put('No hat', 0, [13], [0]);
   for (const n of ['shades', 'clear']) put(NAMES[n], 20, [15], [GLASSES.indexOf(n)]);
   put('No glasses', 0, [15], [0]);
-  for (const n of ['short', 'crew', 'buzz', 'curly', 'afro', 'mohawk', 'long', 'bob', 'shoulder', 'pony', 'bun', 'dreads', 'balding', 'sidepart', 'slick', 'fade', 'pixie', 'wavy', 'braids', 'manbun']) put(`Barber: ${NAMES[n]}`, 25, [4], [HAIRS.indexOf(n)]);
+  for (const n of ['short', 'crew', 'buzz', 'curly', 'afro', 'mohawk', 'long', 'bob', 'shoulder', 'pony', 'bun', 'dreads', 'balding', 'sidepart', 'slick', 'fade', 'pixie', 'wavy', 'braids', 'manbun', 'flattop', 'spiky', 'cornrows', 'pompadour', 'mullet']) put(`Barber: ${NAMES[n]}`, 25, [4], [HAIRS.indexOf(n)]);
   put('Barber: Shave it all off', 15, [4], [0]);
   for (const [n, c] of HAIR_COLS) put(`Hair dye: ${n}`, 15, [5], [c]);
   for (const n of ['full', 'goatee', 'mustache', 'chinstrap', 'boxed']) put(`Barber: ${NAMES[n]}`, 15, [16], [BEARDS.indexOf(n)]);
@@ -4107,7 +4172,7 @@ function openShop(title, items, rebuild, opt = {}) { // rebuild: () => items, re
       const li = document.createElement('li'), b = document.createElement('button');
       // it.act: a row that does its own thing (use from the stash, a business's laptop): no price taken, `tag` in the price spot
       const broke = !it.act && it.tag === undefined && eco.cash < it.price;
-      b.innerHTML = `<span>${it.label}<small>${it.sub || ''}${broke ? ` · not enough cash (need $${it.price - eco.cash} more)` : ''}</small></span><span class="price">${it.tag ?? '$' + it.price}</span>`;
+      b.innerHTML = `<span>${it.label}<small>${it.sub || ''}${broke ? ` · not enough cash (need $${(it.price - eco.cash).toLocaleString('en-US')} more)` : ''}</small></span><span class="price">${it.tag ?? '$' + (it.price?.toLocaleString('en-US') ?? it.price)}</span>`;
       b.disabled = broke || (it.ok && !it.ok()) || (it.tag !== undefined && !it.act);
       b.addEventListener('click', () => {
         if (it.act) { it.act(); ui.setCash(eco.cash); if (shopOpen) { if (rebuild) items = rebuild(); render(); } return; }

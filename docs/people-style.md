@@ -56,20 +56,33 @@ entering cars, punching, hands up and buying snap through clear key poses with q
 
 ## How our people follow it
 
-- **Budget:** about 1,700 triangles for the body (24 bones' worth of rigid-ish rings, 4 body-type shape keys), plus a few hundred
+- **Budget:** about 2,050 triangles for the body (24 bones' worth of rigid-ish rings, 7 body-type shape keys: heavy, slim, woman, muscular, curvy, athletic woman, dad bod; exported dense and without morph normals so they pack small), plus a few hundred
   for hair, hat and overlays. Two draw calls a person (body + merged accessories), one material and one shared atlas.
-- **Proportions:** a slightly larger head, broad square shoulders, chunky mitten hands (palm and fingers as one curled block plus a
-  thumb), big blocky shoes.
+- **Proportions:** a slightly larger head sat low on a short, thick neck (lowered 2.5 cm on 2026-12-09: `HD` in people.py; the
+  hit-zone fallback, the punch-reaction height, the far-crowd head box, nametags and the creator's face shot moved with it), broad
+  shoulders rounding off at the top, chunky hands (a palm block with four
+  blocked-out, curled fingers and a thumb, all on the hand bone), big blocky shoes with a rounded toe box.
 - **Faces:** simple sculpt (brow, nose wedge, mouth block, chin, cheekbones), with eyes, brows, lips, stubble, freckles, wrinkles and
   baked shading painted per face in `src/people/paint.js`. 14 faces (6 men, 4 women, a teen boy and girl, an older man, a freckled
-  woman), each with a scared variant.
-- **Hair:** 20 chunky shells whose edge follows a real hairline (temples, sideburns, around the ears, the nape), plus curtains for
+  woman), each with a scared variant. Painted boldly so they read at 3-8 m: almond eyes with whites, a ringed iris, catch light,
+  heavy upper lid and crease; thick tapered brows; a shaded nose with wings and nostrils; two-tone lips with a dark mouth line;
+  socket, cheek, jaw and nasolabial shading; painted ears. Each face has a fixed expression (`EXPR`: smirk, scowl, grin, frown,
+  tired, raised brow, smile, pout, stern) and the women their own lipstick.
+- **Hair:** 25 chunky shells (flat top, spiky, cornrows, pompadour and mullet added 2026-12-09) whose edge follows a real hairline (temples, sideburns, around the ears, the nape), plus curtains for
   long hair and a few extra pieces (ponytail, bun, dreads, braids, man bun).
-- **Clothes:** painted regions in an 8×12 cell atlas (1024 px on medium) with baked folds. Loose clothes stand off the body in the
-  shader (`pFit`). Geometry overlays: hood, coat collar, skirt, SWAT vest, police duty belt, and caps and hats.
+- **Clothes:** painted regions in an 8×12 cell atlas (1536 px on medium, 768 low, 2048 high) with baked folds, armpit drag lines,
+  waist bunching, elbow and knee creases, seams, hems, pockets, denim twill, whiskers and back pockets, plaid lines, laces, eyelets
+  and sole tread, and original prints (the QC hoodie, the bridge "QUAD CITIES" tee). Loose clothes stand off the body in the
+  shader (`pFit`), and short sleeves get a turned-up hem (extra arm rings at the sleeve end). Geometry overlays: hood, coat collar,
+  folded shirt collar (polo, shirts, flannel, denim, chore, camo, police, medic), skirt, SWAT vest, police duty belt, and caps and hats.
+- **Atlas mips:** built by hand in `paintAtlas`: colour averaged, the mask (which tint a texel takes) by majority, ties to the lower
+  level, so prints, lids and trim don't turn into the wrong tint far off.
 - **Palette:** our `CLOTH` palette is already muted. The daylight and colour grade are not changed (people only).
-- **Animation:** SA-like walk styles per type (gang swagger, heavy waddle, old shuffle, women's walk) and readable key poses for the
-  interactive actions; see `src/people/pose.js` and `src/anim.js`.
+- **Animation:** SA-like walk styles per type (gang swagger, heavy waddle, old shuffle, women's walk) on a weighted cycle (heel
+  drop and rise, pelvis tip and shift, counter-turning shoulders, lagging elbows, heel-to-toe roll, steady head; heavier builds
+  bounce more), a sprint, a crouched sneak, stepping round when turning on the spot, jump / fall / landing poses (remote players
+  inferred from height changes), idle gestures when standing empty-handed, aiming stances and reloads per weapon class, and
+  readable key poses for the interactive actions; see `src/people/pose.js` and `src/anim.js`.
 
 ## Flynn Arnett (story lead)
 

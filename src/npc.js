@@ -8,6 +8,7 @@
 // Online in a group, the group host's crowd is everyone's crowd (ambnet.js): the others show it as 'net' walkers that
 // follow the host's updates (built from the same seed, so they look the same) instead of thinking for themselves.
 import * as THREE from 'three';
+import { density } from './density.js';
 import * as W from './world.js';
 import { G, pointOnEdge, district } from './city/data.js';
 import { nodeRadius } from './city/tile.js';
@@ -223,7 +224,7 @@ function spawnScene(role, e, s, side, p, seed = 0) {
   const fx = Math.sin(face), fz = Math.cos(face), ax = Math.cos(face), az = -Math.sin(face); // forward / along the kerb
   if (role === 'busstop') {
     const g = propGroup(p.x - fx * 0.6, p.z - fz * 0.6, face); grp.props.push(g);
-    box(g, 0x546e7a, 0.08, 2.6, 0.08, 1.4, 1.3, 0.4); box(g, 0, 0.5, 0.5, 0.04, 1.4, 2.4, 0.4, PROP.busSign);
+    box(g, 0x546e7a, 0.08, 2.6, 0.08, 1.4, 1.3, 0.4); box(g, 0, 0.5, 0.5, 0.04, 1.4, 2.4, 0.47, PROP.busSign); // on the front of the pole, not through it
     box(g, 0x6d4c41, 1.6, 0.08, 0.45, -0.2, 0.48, 0); box(g, 0x37474f, 0.06, 0.45, 0.06, -0.9, 0.24, 0); box(g, 0x37474f, 0.06, 0.45, 0.06, 0.5, 0.24, 0);
     const n = 1 + Math.floor(Math.random() * 3);
     for (let i = 0; i < n; i++) add('walk', -fx * 0.55 + ax * (i - 0.5) * 0.7, -fz * 0.55 + az * (i - 0.5) * 0.7, face, { pose: i === 0 || Math.random() < 0.4 ? 'sit' : 'phone' });
@@ -485,7 +486,7 @@ const tmpO = new THREE.Object3D(), tmpCol = new THREE.Color();
 const SHIRTS = [0xe74c3c, 0x3498db, 0xf1c40f, 0x2ecc71, 0xffffff, 0x9b59b6, 0xff7f50, 0x1abc9c, 0x222222, 0xf39c12, 0x8aa1b8];
 function farMeshes() {
   farBody = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 1.5, 0.32).translate(0, 0.75, 0), new THREE.MeshStandardMaterial({ roughness: 0.85 }), 160);
-  farHead = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.36, 0.34).translate(0, 1.72, 0), new THREE.MeshStandardMaterial({ roughness: 0.85 }), 160);
+  farHead = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.36, 0.34).translate(0, 1.7, 0), new THREE.MeshStandardMaterial({ roughness: 0.85 }), 160);
   for (const m of [farBody, farHead]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
 }
 export function initWalkers(s) { scene = s; farMeshes(); }
@@ -518,7 +519,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
       const own = walkers.length - netCount, spawning = ctx.spawnOn();
       if (spawning) {
         const f = F[spawnI++ % F.length];
-        if (own < want * clusters(F, R)) spawnOne(f, f.cam, R, hour);
+        if (own < Math.max(2, Math.round(want * density(f.x, f.z))) * clusters(F, R)) spawnOne(f, f.cam, R, hour); // (how busy it is there: density.js)
         manageCrowds(f, hour, 0.2);
       }
       // following the group host's crowd: our own calm leftovers go as soon as nobody in the group can see them

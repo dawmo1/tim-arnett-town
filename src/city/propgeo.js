@@ -72,6 +72,10 @@ export function proceduralProps() {
   G.featherflag = merge([cyl(0.02, 0.03, 4.4, 0, 2.2, 0, 0x555555, 5), box(0.02, 3.2, 0.7, 0, 2.6, 0.36, 0xd62828), box(0.021, 0.6, 0.7, 0, 3.9, 0.36, 0xfcbf49)]);
   G.balloons = merge([cyl(0.005, 0.005, 3, 0, 1.5, 0, 0xeeeeee, 3), ball(0.3, 0, 3.2, 0, 0xd62828), ball(0.3, 0.35, 3.0, 0.1, 0x1f6fd1), ball(0.3, -0.3, 3.05, -0.1, 0xf7d02c), ball(0.3, 0.05, 3.5, -0.2, 0xffffff)]);
   // rural mailbox on a post
+  // a gas pump on its island (local x along the island; the column of the canopy stands at x = -1 on it)
+  G.pump = merge([box(3.0, 0.18, 1.1, -0.9, 0.09, 0, 0xb4b4b0), box(0.75, 1.75, 0.5, 0, 1.05, 0, 0xeeeeea), box(0.85, 0.3, 0.56, 0, 2.05, 0, 0xc62828),
+    box(0.42, 0.3, 0.54, 0, 1.45, 0, 0x1a1c1e), box(0.08, 0.5, 0.6, 0.3, 1.0, 0, 0x222222), box(0.08, 0.5, 0.6, -0.3, 1.0, 0, 0x222222),
+    cyl(0.07, 0.07, 0.9, -2.3, 0.45, 0, 0xf2c200), cyl(0.07, 0.07, 0.9, 0.5, 0.45, 0, 0xf2c200)]);
   G.ruralbox = merge([box(0.1, 1.1, 0.1, 0, 0.55, 0, 0x6b5a45), box(0.24, 0.24, 0.5, 0, 1.2, 0.05, 0x2d2f31), cyl(0.12, 0.12, 0.5, 0, 1.32, 0.05, 0x2d2f31, 8, 0, Math.PI / 2)]);
   // drive-thru menu board
   G.menuboard = merge([box(0.15, 1.0, 0.15, 0, 0.5, 0, 0x333333), box(1.6, 1.3, 0.2, 0, 1.65, 0, 0x1c1c1c), box(1.45, 1.1, 0.02, 0, 1.65, 0.11, 0xe7d6a8)]);

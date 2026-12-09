@@ -5,13 +5,14 @@
 // vehicle chase / not wanted, at most 3 minutes) so nobody is yanked out mid-fight without warning.
 // The page carries its own build in <meta name="tat-build">. Bump it and version.json's "build" together with every
 // push to main (see CLAUDE.md), so a page served from an old cache notices too.
-let mine = document.querySelector('meta[name="tat-build"]')?.content || null, pending = null, ctx = null, el = null, due = 0;
+let ver = '', mine = document.querySelector('meta[name="tat-build"]')?.content || null, pending = null, ctx = null, el = null, due = 0;
 const CHECK_MS = 120000;
 async function latest() {
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) return null;
     const v = await r.json();
+    if (typeof v?.version === 'string') ver = v.version;
     return v && typeof v.build === 'string' ? v.build : null;
   } catch { return null; }
 }
@@ -50,7 +51,7 @@ async function check() {
   pending = b;
   if (!ctx.playing()) { apply(); return; }
   due = performance.now() + 60000;
-  notice('A new update is out. The game restarts in about a minute; your progress is saved.');
+  notice(`${ver ? 'Version ' + ver : 'A new update'} is out. The game restarts in about a minute; your progress is saved.`);
 }
 // ctx: { playing() -> bool, busy() -> bool (wanted, in a mission...), save() }
 export function initUpdater(c) {

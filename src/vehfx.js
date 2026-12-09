@@ -76,6 +76,13 @@ const KIND = {
   dark:    [[0.3, 0.3, 0.31], 0.25, 0.9, 0.8, 0.35, 1.5, 0],
   water:   [[0.93, 0.96, 1.0], 0.65, 0.9, 0.8, 0, 0.6, 9],
   foam:    [[0.95, 0.97, 1.0], 0.5, 4.0, 0.35, 0, 3, 0],
+  // a damaged engine: steam first, then grey, then thick black smoke (2026-12-10)
+  steam:   [[0.92, 0.93, 0.95], 0.22, 1.3, 1.1, 1.1, 1.2, 0],
+  grey:    [[0.5, 0.5, 0.52], 0.34, 2.2, 1.0, 0.9, 1.0, 0],
+  black:   [[0.13, 0.13, 0.14], 0.5, 2.8, 1.1, 1.2, 0.9, 0],
+  // flames (self-lit: not dimmed at night): a pipe's backfire, a burning engine
+  flame:   [[1.0, 0.55, 0.16], 0.85, 0.12, 2.2, 0.4, 6, 0, 1],
+  fire:    [[1.0, 0.45, 0.1], 0.6, 0.45, 0.6, 1.6, 1.5, 0, 1],
 };
 function initPuffs() {
   const geo = new THREE.PlaneGeometry(1, 1);
@@ -106,16 +113,23 @@ function initPuffs() {
   PF.mesh = mesh; scene.add(mesh);
 }
 // one puff of `kind` at (x, y, z) moving (vx, vy, vz), starting `size` m across
-export function puff(kind, x, y, z, vx = 0, vy = 0, vz = 0, size = 0.6) {
+export function puff(kind, x, y, z, vx = 0, vy = 0, vz = 0, size = 0.6, col = null) {
   if (!PF.mesh) return;
   const Qq = Q[quality];
   if (PF.list.length >= Qq.puffs) return;
   const K = KIND[kind] || KIND.smoke;
-  PF.list.push({ K, x, y, z, vx, vy: vy + K[4], vz, s: size, life: K[2] * Qq.life * (0.8 + Math.random() * 0.4), age: 0 });
+  PF.list.push({ K, x, y, z, vx, vy: vy + K[4], vz, s: size, life: K[2] * Qq.life * (0.8 + Math.random() * 0.4), age: 0, col });
 }
 const wind = { x: 0.4, z: 0.25 };
+// a tyre smoke mod (v.mods.smoke, a colour): cached per car as an [r, g, b] array
+function smokeCol(v) {
+  const c = v.mods?.smoke;
+  if (c === null || c === undefined) return null;
+  if (v._smk?.[0] !== c) v._smk = [c, [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255]];
+  return v._smk[1];
+}
 function stepPuffs(dt) {
-  const L = PF.list, M = PF.mesh;
+  const L = PF.list, M = PF.mesh, light = 0.3 + 0.7 * (1 - sky.night * 0.85) * (1 - 0.25 * (sky.cloud || 0));
   let n = 0;
   for (let i = L.length - 1; i >= 0; i--) {
     const p = L[i];
@@ -129,13 +143,14 @@ function stepPuffs(dt) {
     if (n >= PF.n) break;
     const k = p.age / p.life, K = p.K, a = K[1] * Math.min(1, p.age * 8) * (1 - k) * (1 - k * 0.4);
     PF.s.setScalar(p.s); PF.p.set(p.x, p.y, p.z); PF.m.compose(PF.p, PF.q, PF.s);
-    M.setMatrixAt(n, PF.m); PF.alpha.array[n] = a; PF.col.array.set(K[0], n * 3);
+    M.setMatrixAt(n, PF.m); PF.alpha.array[n] = a; PF.col.array.set(p.col || K[0], n * 3);
+    if (K[7]) { const c = n * 3, f = 1 / light; PF.col.array[c] *= f; PF.col.array[c + 1] *= f; PF.col.array[c + 2] *= f; } // (self-lit)
     n++;
   }
   if (!n) { PF.alpha.array[0] = 0; n = 1; } // (always one, invisible: the shader is compiled at load, not at the first burnout)
   M.count = n;
   if (n) { M.instanceMatrix.needsUpdate = true; PF.alpha.needsUpdate = true; PF.col.needsUpdate = true; }
-  M.material.uniforms.uLight.value = 0.3 + 0.7 * (1 - sky.night * 0.85) * (1 - 0.25 * (sky.cloud || 0));
+  M.material.uniforms.uLight.value = light;
 }
 
 export function initVehFx(s) { scene = s; initMarks(); initPuffs(); }
@@ -187,7 +202,7 @@ export function vehicleFx(v, dt, who = 1) {
     // tyre smoke: a thin trail off the rears in a slide, more off the driven wheels in a burnout (light grey, small,
     // gone in a second or two)
     const smoke = surf === 1 ? Math.max(front ? 0 : slide * 0.7, driven ? (v.burnout ? 1 : spin * 0.6) : 0) : 0;
-    if (smoke > 0.1 && rnd() < dt * 12 * smoke * R) puff(v.burnout ? 'burn' : 'smoke', wx + (rnd() - 0.5) * 0.3, y + 0.2, wz + (rnd() - 0.5) * 0.3, (v.vx || 0) * 0.3 + (rnd() - 0.5) * 0.6, 0.1, (v.vz || 0) * 0.3 + (rnd() - 0.5) * 0.6, 0.35 + smoke * 0.3);
+    if (smoke > 0.1 && rnd() < dt * (v.burnout ? 18 : 12) * smoke * R) puff(v.burnout ? 'burn' : 'smoke', wx + (rnd() - 0.5) * 0.3, y + 0.2, wz + (rnd() - 0.5) * 0.3, (v.vx || 0) * 0.3 + (rnd() - 0.5) * 0.6, 0.1, (v.vz || 0) * 0.3 + (rnd() - 0.5) * 0.6, v.burnout ? 0.55 + rnd() * 0.35 : 0.35 + smoke * 0.3, smokeCol(v));
     if (front) continue;
     // dust off the dirt at speed (more in a slide); spray off a wet road
     if (dusty && rnd() < dt * (sp * 0.25 + slide * 6) * R) puff(surf === 3 ? 'sand' : 'dust', wx - fx * 0.3, y + 0.15, wz - fz * 0.3, (v.vx || 0) * 0.2 + (rnd() - 0.5), 0.35 + rnd() * 0.3, (v.vz || 0) * 0.2 + (rnd() - 0.5), 0.35 + Math.min(0.35, sp / 60));
@@ -222,9 +237,41 @@ function boatFx(v, dt, sp, fx, fz, rx, rz, R) {
   // the prop's rooster tail when it's flying
   if (plane > 0.6 && rnd() < dt * 14 * R) puff('water', v.x - fx * T.len * 0.52, wy + 0.3, v.z - fz * T.len * 0.52, -fx * 2 + (rnd() - 0.5), 2.5 + rnd() * 2, -fz * 2 + (rnd() - 0.5), 0.45);
 }
-// a puff of exhaust at a vehicle's tailpipe (dark = flooring it)
+// the tailpipe tips in the world: the model's exh_N empties (carmodel.js parts.exhaust), else a guess at the back
+const PIPES = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], guess = [[0, 0, 0]];
+export function pipes(v) {
+  const T = v.T, E = v.mesh?.userData?.parts?.exhaust, s = Math.sin(v.h), c = Math.cos(v.h), y = v.y || 0;
+  const src = E && E.length ? E : (guess[0] = [-(T.bike ? 0.18 : T.wid * 0.3), T.truck || T.cabbed ? 3.2 : 0.32, -(T.len / 2 + 0.1)], guess);
+  const n = Math.min(4, src.length), out = PIPES.slice(0, n);
+  for (let i = 0; i < n; i++) { const e = src[i]; out[i][0] = v.x + e[0] * c + e[2] * s; out[i][1] = y + e[1]; out[i][2] = v.z - e[0] * s + e[2] * c; }
+  return out;
+}
+// a puff of exhaust at a vehicle's tailpipe(s) (dark = flooring it / a diesel)
 export function exhaustPuff(v, dark = false) {
-  const T = v.T, k = T.len / 2 + 0.1, x = v.x - Math.sin(v.h) * k, z = v.z - Math.cos(v.h) * k;
-  const side = T.bike ? 0.18 : T.wid * 0.3;
-  puff(dark ? 'dark' : 'exhaust', x + Math.cos(v.h) * side * -1, (v.y || 0) + (T.truck || T.cabbed ? 3.2 : 0.32), z + Math.sin(v.h) * side, -Math.sin(v.h) * 1.2 + (v.vx || 0) * 0.3, T.truck || T.cabbed ? 1.2 : 0.15, -Math.cos(v.h) * 1.2 + (v.vz || 0) * 0.3, dark ? 0.35 : 0.22);
+  const T = v.T, fx = Math.sin(v.h), fz = Math.cos(v.h), up = T.truck || T.cabbed ? 1.2 : 0.15;
+  for (const p of pipes(v)) puff(dark ? 'dark' : 'exhaust', p[0], p[1], p[2], -fx * 1.2 + (v.vx || 0) * 0.3, up, -fz * 1.2 + (v.vz || 0) * 0.3, dark ? 0.35 : 0.22);
+}
+// a backfire: a short flame out of every pipe and a puff of dark smoke after it
+export function backfire(v, big = 1) {
+  const fx = Math.sin(v.h), fz = Math.cos(v.h), vx = v.vx || 0, vz = v.vz || 0;
+  for (const p of pipes(v)) {
+    puff('flame', p[0] - fx * 0.12, p[1], p[2] - fz * 0.12, vx - fx * 3, 0, vz - fz * 3, 0.22 * big);
+    puff('flame', p[0] - fx * 0.3, p[1], p[2] - fz * 0.3, vx - fx * 4.5, 0.1, vz - fz * 4.5, 0.16 * big);
+    puff('dark', p[0] - fx * 0.25, p[1], p[2] - fz * 0.25, vx * 0.6 - fx, 0.2, vz * 0.6 - fz, 0.25);
+  }
+}
+// a damaged engine (hp below a third): steam out of the hood, then grey smoke, then black with flames licking out.
+// Rate-based (dt), so it looks the same at any frame rate; the puff cap and quality setting apply.
+export function engineSmoke(v, dt) {
+  const T = v.T; if (!T || v.exploded || T.boat) return;
+  const k = Math.max(0, v.hp) / (T.hp || 100), stage = k > 0.2 ? 0 : k > 0.08 ? 1 : 2, R = Q[quality].rate;
+  const fx = Math.sin(v.h), fz = Math.cos(v.h), f = T.len * (T.name === 'Supercar' || T.name === 'Sports car' ? -0.3 : 0.32); // (mid-engined: behind the seats)
+  const x = v.x + fx * f, z = v.z + fz * f, y = (v.y || 0) + T.hgt * (T.truck || T.cabbed || T.bus ? 0.5 : 0.62);
+  const sp = Math.hypot(v.vx || 0, v.vz || 0), drag = Math.min(1, sp / 20);
+  const rate = [5, 8, 11][stage] * R;
+  if (rnd() < dt * rate) {
+    const kind = stage === 0 ? 'steam' : stage === 1 ? 'grey' : 'black';
+    puff(kind, x + (rnd() - 0.5) * 0.5, y, z + (rnd() - 0.5) * 0.5, (v.vx || 0) * (1 - drag * 0.7) + (rnd() - 0.5) * 0.4, 0.2, (v.vz || 0) * (1 - drag * 0.7) + (rnd() - 0.5) * 0.4, [0.45, 0.55, 0.7][stage]);
+  }
+  if (stage === 2 && rnd() < dt * 6 * R) puff('fire', x + (rnd() - 0.5) * 0.4, y - 0.1, z + (rnd() - 0.5) * 0.4, (v.vx || 0) * 0.9, 0.3, (v.vz || 0) * 0.9, 0.35 + rnd() * 0.25);
 }

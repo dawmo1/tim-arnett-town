@@ -10,7 +10,7 @@ This file is the starting point for any new session working on this repo. Read i
 
 - **Push when done and tested.** Work on a branch, test in a browser, merge into `main` and push. He often asks "is it all pushed?"; answer with `git status` and the last commit.
 - **New build stamp on every push to main:** run `node tools/bump-build.mjs` first. It writes `version.json` and the `tat-build` meta in `index.html`; open games check every 2 minutes and reload into the new version (`src/updater.js`: at once in the menu, after a minute's notice in play, later if wanted or dead; at most one try per build per 10 minutes, so a stale CDN can't loop).
-- **Update log:** every pushed update adds a few plain player-facing bullets to `src/updates.js` (newest day at the top; no file names or code terms). It feeds the main menu's Updates popup and its NEW tag.
+- **Update log and version:** every pushed update adds an entry at the top of `src/updates.js` with a version `v` and a few plain player-facing bullets (no file names or code terms). Versions (Dain, 2026-12-09): `0.MINOR.PATCH` with a two-digit patch; a big update raises MINOR and resets PATCH to 00, a patch adds 1; **1.0.00 is the story-mode launch**. Thursday's cars and people update is planned as 0.8.00, Friday's weapons and apartments as 0.9.00. `UPDATES[0].v` is the game's version: it shows only at the bottom of Settings (`.verTag`), in the Updates popup per entry, and `bump-build.mjs` copies it into `version.json` (the update notice says "Version x is out"). The log feeds the Updates popup and its NEW tag (seen = newest version, localStorage `tat-updates-seen`).
 - **No tutorial pop-ups**: keys go in the Controls panel only. One exception (Dain, 2026-12-08): the top-left help box shows "Press [E] to ..." while you stand at a property door or For Sale sign, at your garage spot in a car, and at the door inside your place (`propertyHint` in `main.js`, `ui.doorHint`). No hints anywhere else.
 - **Realism:** everything as close to 1:1 with the real Quad Cities as possible (real roads, real places, real business spots with parody names for national chains). Research references before modelling a landmark.
 - **GTA V look:** Pricedown font, GTA V-style HUD, menus and loading screen. The loading screen is hands-off unless he asks for a change.
@@ -79,6 +79,7 @@ python3 tools/serve.py 8765
 - **Shader prewarm** (`prewarmShaders` in `main.js`) compiles only its own group. An object without geometry elsewhere in the scene once blocked Play.
 - **Landmark GLBs:** Blender 5.2 exports real colours in `COLOR_1`, and the repack step must keep them, or the landmarks come out all white.
 - **After re-exporting any GLB:** run `node tools/fix-zfight.mjs <file>` (lifts coplanar overlays such as windows, trim and glass off their surface so they don't flicker) and then `node tools/pack-glb.mjs <file>` (meshopt; every GLB in `assets/models` is packed). `tools/glb-lib.mjs` `readGlb` decodes packed files for the tools.
+- **File cache and compressed models (2026-12-09):** `sw.js` is a service worker (registered from `index.html`, not on localhost unless `?sw=1`): files are stamped with the page's build and served from the browser's cache while the build is the same; after a new build each is revalidated once (ETag, 304). It leaves alone other sites, `version.json`, `assets/music/` and range requests. `tools/gz-glb.mjs` writes `<model>.glb.gz` copies plus `assets/models/gz.json` (sha1 of each source); `src/assets.js` loads the `.gz` through `DecompressionStream` (GitHub Pages doesn't compress .glb; about 9 MB less on a first visit), not on localhost unless `?gz=1`. `bump-build.mjs` runs gz-glb, so the copies always match what goes live.
 - **Progress wipe:** raising `SAVE_V` in `net.js` makes every older save (Firebase and the browser copy) be ignored; it was set to 2 for Dain's fresh start on 2026-12-01.
 - **Profile saves are strictly validated** (`profiles/$uid`, `$other: false`). Any new saved field needs a rules change, published by hand.
 
@@ -125,6 +126,11 @@ python3 tools/serve.py 8765
 
 - **Unlimited ammo** is `UNLIMITED_AMMO` in `main.js` (the reserve isn't spent; saves still clamp it under the rules' 100000). **Health regen** is `REGEN` in `main.js` (delay, rate, cap).
 
+## Population density (Dain, 2026-12-09, done)
+
+- `src/density.js`: `density(x, z)` from Dain's ranked map (Davenport, Bettendorf, Moline 5; Rock Island, East Moline, Riverdale 4; Silvis, Milan, Le Claire, Port Byron, Geneseo, Panorama Park 3; Colona, Coal Valley and the villages 2; country 1; Moline's south-east fades to 4). Rank to share: 5 = 100%, 4 = 70%, 3 = 45%, 2 = 25%, 1 = 8%. Blended over rings 300 / 600 m out, never below the town's own rank; only the built-up middle of a town counts (East Moline's limits run miles into farmland). Scales walkers (`npc.js`), traffic (`traffic.js`) and parked cars (`manageParked` in `main.js`: deterministic per spot, so every client agrees).
+- Rural tiles were measured (2026-12-09): 30 s in the country downloads about 0.2 MB of map (tiles + roads, before the server's compression), against 1.3-2.9 MB in town, and draws far less; nothing worth slimming there.
+
 ## Roadmap for this week (Dain, 2026-12-09): notes only, don't start until he says
 
 **Wednesday evening: patches**
@@ -151,9 +157,9 @@ python3 tools/serve.py 8765
 - Better NPC reactions when hurt by weapons and vehicles.
 - A longer grenade fuse.
 
-## Next up: PRIORITY (Dain, 2026-12-01)
+## Done earlier (was the 2026-12-01 priority)
 
-- **Missions start when you walk up to someone, not at random.** Today street events and side jobs (`src/events.js`, `src/events/*.js`) start on their own while you walk around. Change them so a mission is offered by a person you approach: a mission-giver standing somewhere in the world (marked on the map/minimap like GTA's mission letters), and walking up to them starts it. No tutorial pop-ups; keys stay in the Controls panel. Keep the 47 event types and the `kit.js` toolkit; story mode will reuse the same approach.
+- **Missions start when you walk up to someone, not at random** (done in 0.6.08: the orange ! givers). Today street events and side jobs (`src/events.js`, `src/events/*.js`) start on their own while you walk around. Change them so a mission is offered by a person you approach: a mission-giver standing somewhere in the world (marked on the map/minimap like GTA's mission letters), and walking up to them starts it. No tutorial pop-ups; keys stay in the Controls panel. Keep the 47 event types and the `kit.js` toolkit; story mode will reuse the same approach.
 
 ## Roadmap (Dain, 2026-11-25), in no fixed order
 
@@ -176,7 +182,7 @@ python3 tools/serve.py 8765
 
 - Fountain, playground and billboard place kinds; Welcome to Iowa / Illinois bridge signs.
 - Tractor and semi-trailer vehicle types; Lock & Dam 15 lock animation; exact Channel Cat landings.
-- Future: properties and businesses that earn money from the phone; activities (golf, bowling, fishing, drive-in, tractor pulls, trap shooting at Bi-State Sportsman's in Colona).
+- **0.10.00 activities update (Dain, 2026-12-09; no date yet, after Friday's 0.9.00):** golf, bowling, fishing, the drive-in, tractor pulls, trap shooting at Bi-State Sportsman's in Colona.
 
 ### Known limits and loose ends
 

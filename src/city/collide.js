@@ -32,13 +32,14 @@ export function removeBoxes(owner) {
 // All boxes whose cells touch the square around (x, z). (A box in several cells is listed once: a query stamp, not
 // out.includes, which went quadratic next to a big model's hundreds of boxes.)
 let nearId = 0;
+// (b.off: a box switched off for now, like a blown-up gas pump's until it's rebuilt)
 export function boxesNear(x, z, r, out = []) {
   out.length = 0; nearId++;
   const i0 = Math.floor((x - r) / CELL), i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
   const one = i0 === i1 && j0 === j1;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const arr = grid.get(key(i, j)); if (!arr) continue;
-    for (const b of arr) if (Math.abs(b.cx - x) <= b.br + r && Math.abs(b.cz - z) <= b.br + r && (one || b.near !== nearId)) { b.near = nearId; out.push(b); }
+    for (const b of arr) if (!b.off && Math.abs(b.cx - x) <= b.br + r && Math.abs(b.cz - z) <= b.br + r && (one || b.near !== nearId)) { b.near = nearId; out.push(b); }
   }
   return out;
 }
