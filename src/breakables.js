@@ -106,7 +106,7 @@ function poleMesh(e) {
     const head = new THREE.Mesh(boxGeo, darkMat); head.scale.set(0.42, 1.15, 0.32); head.position.set(0, -1.22, e.ref.armLen); armG.add(head);
   } else {
     const p = new THREE.Mesh(boxGeo, darkMat); p.scale.set(0.07, 2.6, 0.07); g.add(p);
-    const s = new THREE.Mesh(stopGeo, stopMat); s.position.set(0, 2.3, 0.05); g.add(s);
+    const s = new THREE.Mesh(stopGeo, stopMat); s.position.set(0, 2.3, 0.085); g.add(s);
   }
   return g;
 }

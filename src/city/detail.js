@@ -132,7 +132,7 @@ export function dataPoints(t, junk, lights, boxes, SB, NB, trees, posts) {
   for (const p0 of pointsOf(t, 'bb')) {
     const p = placeOff(p0.x, p0.z, 1.5); if (!p) continue; posts?.push({ kind: 'billboard', x: p.x, z: p.z });
     const { h } = faceRoad(p.x, p.z, 80), y = terrainHeight(p.x, p.z), nx = Math.sin(h), nz = Math.cos(h), ux = nz, uz = -nx;
-    for (const s of [-3.5, 3.5]) obox(SB, p.x + ux * s, p.z + uz * s, nx, nz, 0.25, 0.25, y - 0.3, y + 7, lin(0x6d7175), PL);
+    for (const s of [-3.5, 3.5]) obox(SB, p.x + ux * s - nx * 0.3, p.z + uz * s - nz * 0.3, nx, nz, 0.25, 0.25, y - 0.3, y + 7, lin(0x6d7175), PL); // legs behind the face
     obox(SB, p.x - nx * 0.25, p.z - nz * 0.25, ux, uz, 7.5, 0.2, y + 6.6, y + 10.2, lin(0x55595d), PL);
     const ads = realOnly(p.x, p.z) ? REAL_ADS : ['TIM ARNETT INJURY LAW', 'ARNETT ARMS - GUNS', "TIM'S THREADS", 'VISIT LE CLAIRE', 'QUAD CITY BANK', 'BIG MUDDY BBQ', 'RIVER CITY PAWN', 'STEAMBOAT DAYS'];
     panel(NB, p.x + nx * 0.02, y + 8.4, p.z + nz * 0.02, nx, nz, 14.6, 3.13, nameUV('pole', ads[Math.floor(hash(p.x * 3 + p.z) * ads.length)], t.key), null, false, 1);
@@ -221,7 +221,10 @@ export function streetSigns(t, NB, SB, boxes, posts) {
       const off = Math.max(e0.width, e1.width) / 2 + 2.8, bp = placeOff(x + bx * off, z + bz * off, 0.15);
       if (bp) {
         const px = bp.x, pz = bp.z, y = terrainHeight(px, pz); posts?.push({ kind: 'streetblade', x: px, z: pz });
-        obox(SB, px, pz, 1, 0, 0.035, 0.035, y - 0.2, y + 3.3, POST, PL);
+        // the post stops under the blades; a cap bracket holds the lower blade and a small block sits between the two
+        obox(SB, px, pz, 1, 0, 0.035, 0.035, y - 0.2, y + 2.6, POST, PL);
+        obox(SB, px, pz, 1, 0, 0.045, 0.045, y + 2.6, y + 2.65, POST, PL);
+        obox(SB, px, pz, 1, 0, 0.03, 0.03, y + 2.95, y + 2.97, POST, PL);
         // each blade runs along its own street, readable from both sides
         panel(NB, px, y + 3.12, pz, -d0[1], d0[0], 1.4, 0.3, nameUV('street', e0.name, t.key));
         panel(NB, px, y + 2.8, pz, -d1[1], d1[0], 1.4, 0.3, nameUV('street', e1.name, t.key));

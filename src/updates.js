@@ -1,11 +1,16 @@
 // The main menu's Updates log: what changed in the game, newest first, in plain words for players.
-// Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
+// Add an entry at the TOP for every update that goes live: v = the version (0.MINOR.PATCH, two-digit patch: a big
+// update raises MINOR and resets PATCH to 00, a patch adds 1; 1.0.00 is the story-mode launch), date as YYYY-MM-DD,
+// a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { date: '2026-12-09', title: 'Wednesday patch', items: [
+  { v: '0.7.04', date: '2026-12-09', title: 'Sign patch', items: [
+    'Sign posts no longer stick through their signs: stop signs are bolted to the front of the pole, street name signs sit on top of their post, and the same for billboards, roadside pylons and bus stop signs.',
+    'The game now has version numbers. Every update in this list shows its version, and the version you are on is at the bottom of Settings. Version 1.0 is when the story mode comes out.',
+  ] },
+  { v: '0.7.03', date: '2026-12-09', title: 'Wednesday patch', items: [
     'Stop signs are no longer doubled up: one sign per corner, with a plain back.',
     'Idle timeout: after 15 minutes without touching anything in a game you go back to the menu (with a minute\'s warning first), and after 10 minutes idle in the menu you\'re disconnected until you press a key or click.',
-    'The game version you are on shows at the bottom of the main menu and in the pause menu.',
     'Fixed flickering on building windows and trim, bus and RV glass, police light bars and more, and the game downloads about 6 MB less.',
     'After a big update, a short "What\'s new" pop-up in the menu shows the biggest changes, once.',
   ], showcase: [
@@ -15,7 +20,7 @@ export const UPDATES = [
     { title: 'Cash Tapp', text: 'A new phone app to send money to, or ask for money from, anyone online, up to $10,000 at a time, straight to the bank.' },
     { title: 'New weapon wheel', text: 'The weapon wheel is redesigned, with your stash on it. Doorbells are in as well: ring a neighbour\'s apartment from their building door.' },
   ] },
-  { date: '2026-12-09', title: 'Patch: walls, the riverboat, decals and crashes', items: [
+  { v: '0.7.02', date: '2026-12-09', title: 'Patch: walls, the riverboat, decals and crashes', items: [
     'Fixed getting stuck inside buildings: roofs no longer have holes at the edges of some blocks, getting out of a car against a wall puts you outside, and if you ever do end up inside a building you are moved out after a second.',
     'The Arnett Belle walkway is solid now and runs up to the boat, with the casino door at the top.',
     'Other players now see the pictures you put on your car (admins can remove any that break the rules).',
@@ -23,11 +28,11 @@ export const UPDATES = [
     'Dents no longer push the wings into the tyres or make cars look see-through.',
     'Bikes, quads and golf carts no longer catch fire from crashes, and riders always come off when they are hit.',
   ] },
-  { date: '2026-12-09', title: 'Tyre patch', items: [
+  { v: '0.7.01', date: '2026-12-09', title: 'Tyre patch', items: [
     'Lowered cars no longer have their tyres showing through the top of the wheel arches: lowering now gives the tyres a lower profile too.',
     'The sports car and the supercar tyres no longer poke through the front wings.',
   ] },
-  { date: '2026-12-09', title: 'Casino, hangars, decals and more', items: [
+  { v: '0.7.00', date: '2026-12-09', title: 'Casino, hangars, decals and more', items: [
     'Casino: tables show your cash, what is on the table and your session total, with bet arrows and table limits. Blackjack lets you split and double after a split, roulette has column bets, and the Isle Casino slot machines work.',
     'New Lucky Wheel by the doors of both casinos: one free spin a day for up to $25,000.',
     'Buy hangars at Davenport Municipal and Quad City International and store your planes and helicopters there.',
@@ -42,28 +47,28 @@ export const UPDATES = [
     'If you get stuck in a road or under a bridge, you are put back on open ground close by.',
     'The tanks and jets at Rock Island Arsenal have map icons, and ones left abandoned now go back to their spots.',
   ] },
-  { date: '2026-12-08', title: 'Doorbells', items: [
+  { v: '0.6.09', date: '2026-12-08', title: 'Doorbells', items: [
     "Visit a friend: press E at their apartment's door while they're inside, and pick Ring with their name. They get asked whether to let you in.",
     'If you own a place in the same building, the door gives you all the choices at once: your apartment, your garage, or ringing whoever is home.',
     'Guests walk into the same apartment as the owner and can leave by the door whenever they like.',
     'When the owner leaves their apartment, or the game, their guests head out too.',
   ] },
-  { date: '2026-12-08', title: 'Side missions, homes and your stash', items: [
+  { v: '0.6.08', date: '2026-12-08', title: 'Side missions, homes and your stash', items: [
     'Side missions no longer start when you drive past. Find the orange ! on the map, walk up to the person (or stop next to them in a car) and press E to start.',
     'Going in and out of your house and garage plays a short scene: you walk through your front door, or the garage door rolls up and your car drives in or out.',
     'Drugs you buy go in your stash: press K, or open the new Stash app on your phone, to take them.',
   ] },
-  { date: '2026-12-08', title: 'Store hold-ups', items: [
+  { v: '0.6.07', date: '2026-12-08', title: 'Store hold-ups', items: [
     'Rob a store, a bar or the casino cage by pressing E at the counter with a gun out. No aiming needed, so it works on a trackpad. Aiming at the clerk still works too.',
     'You can now shoot the clerk, the bartender and the people in shops and the casino. They flinch, plead and can be killed, and the cops treat it like any other killing.',
     'With the clerk dead, nobody serves you at that counter until you come back later.',
   ] },
-  { date: '2026-12-08', title: 'Steal their supplies', items: [
+  { v: '0.6.06', date: '2026-12-08', title: 'Steal their supplies', items: [
     'When a player starts driving a supply truck or a sell van, everyone gets a notice in chat and an orange truck marker on the map.',
     'Take it off them and drive it to the fence on your GPS for cash. They lose the load.',
     'Lost your truck to another player? Your job ends right there, so guard your loads.',
   ] },
-  { date: '2026-12-08', title: 'Your cars and the mechanic', items: [
+  { v: '0.6.05', date: '2026-12-08', title: 'Your cars and the mechanic', items: [
     'The mechanic now only brings your own cars, free: call him (P or the phone) and pick one, and he drops it at the nearest street with the GPS on it.',
     'Cars you left out on the street last time are waiting at the Arnett Auto lot: the mechanic and the Arnett Auto contact list them and bring them back to you.',
     'The phone shows where each of your cars is: in a garage, on the lot, out on the street or destroyed.',
@@ -71,7 +76,7 @@ export const UPDATES = [
     'Descriptions for phone hustles, shops, cars and businesses are shorter and say what things do. The Tattler and Uncle Dale are unchanged.',
     'Every distance in the game is in feet and miles.',
   ] },
-  { date: '2026-12-08', title: 'Business update', items: [
+  { v: '0.6.04', date: '2026-12-08', title: 'Business update', items: [
     'New Business app on the phone: see every business you run, order supplies, start supply and sell runs, empty the safes, buy upgrades and find buildings for sale.',
     'Phone hustles you run right from your phone: dropshipping, print-on-demand shirts, a meme-coin rig, sneaker flipping, an influencer channel, a ghost kitchen, phone repair and car flipping. They earn while you play, with random viral hits and disasters.',
     'Business jobs now show you where to go: a GPS route, a marker on the map and a line telling you what to do at every step. The supply truck no longer vanishes before you reach it.',
@@ -80,19 +85,19 @@ export const UPDATES = [
     'Arnett Auto moved next door on West 16th Street, into a real shop building.',
     'The mod shop door stays shut while the cops can see you; lose them first, and a respray inside clears your stars.',
   ] },
-  { date: '2026-12-08', title: 'Original driving is back', items: [
+  { v: '0.6.03', date: '2026-12-08', title: 'Original driving is back', items: [
     'Cars drive exactly like they did before the vehicle overhaul: same grip, steering, speed and slides.',
     'The chase camera stays behind the car again instead of swinging out in slides.',
     'Engine sounds still change gear as you speed up.',
   ] },
-  { date: '2026-12-08', title: 'Driving and home fixes', items: [
+  { v: '0.6.02', date: '2026-12-08', title: 'Driving and home fixes', items: [
     'Driving grips again: cars go where you steer and straighten up on their own. The back only slides when you pull the handbrake.',
     'Tyre smoke and skid marks only show in real slides and burnouts, dust only off-road, and exhaust puffs and backfires are toned down.',
     'Going in and out of your apartment or house is a quick fade, and you come out on the sidewalk instead of falling through the door.',
     'Your garage is its own room now: at your door choose Enter apartment or Enter garage, and inside choose Leave or Go to garage.',
     'A small help box tells you which key to press at your door, at the garage and at For Sale signs.',
   ] },
-  { date: '2026-12-08', title: 'Vehicles overhaul', items: [
+  { v: '0.6.01', date: '2026-12-08', title: 'Vehicles overhaul', items: [
     '26 new vehicles on the streets: a compact, a coupe, a station wagon, a luxury sedan, a supercar, a 1950s cruiser, a land yacht, an off-roader, a lifted pickup, a dually, a hearse, a motorhome, a semi truck, a parcel van and an ice cream truck.',
     'Police now also drive a black-and-white SUV and an unmarked-style interceptor, and the county sheriff patrols the countryside in a green-and-white SUV.',
     'Yellow school buses run on weekday mornings and afternoons, and the ice cream truck tours town on dry afternoons.',
@@ -124,7 +129,7 @@ export const UPDATES = [
     'Skid marks stay on the road and fade slowly, and there is tyre smoke, dust off dirt roads, exhaust puffs and flames from loud exhausts.',
     'The chase camera swings out when you drift, rides smoothly over bumps and shakes a little at top speed. Press V to switch between close, far and hood views.',
   ] },
-  { date: '2026-12-08', title: 'Property, businesses and the new phone internet', items: [
+  { v: '0.6.00', date: '2026-12-08', title: 'Property, businesses and the new phone internet', items: [
     'The phone\'s Internet is now a full-screen web browser, like GTA V: a home page of websites sorted into sections, an address bar, back and home buttons, and pages you scroll and click. The game keeps going while you browse.',
     'The Quad City Tattler, Is The Bridge Open?, Uncle Dale\'s Truth Zone and Arnett 2028 are real websites now, with front pages, articles, a bridge webcam and a donation page.',
     'New: Quad City Bank & Rust. Money in the bank is safe: when you die the hospital bill still comes out of the cash you carry, never out of the bank. Buying things on websites takes money from the bank first, then cash.',
@@ -159,12 +164,12 @@ export const UPDATES = [
     'Walk into any business you own: each has its own room and a laptop to run it. Upgrade equipment, staff and security.',
     'Rook, your new business contact, texts you when supplies run low or the stock is full, and you can run everything from his number in your phone.',
   ] },
-  { date: '2026-12-08', title: 'Accounts', items: [
+  { v: '0.5.07', date: '2026-12-08', title: 'Accounts', items: [
     'You now need an account to play, so your money, cars and progress are always saved and follow you to any computer.',
     'Press Play as a guest and the Character panel opens on Create account. Anything you already had as a guest comes with you.',
     'Already have an account? Use Sign in.',
   ] },
-  { date: '2026-12-07', title: 'Geneseo stores you can walk into', items: [
+  { v: '0.5.06', date: '2026-12-07', title: 'Geneseo stores you can walk into', items: [
     "Walk into JW's Shooting Parlor on State Street for guns, ammo and body armor, and Four Seasons for clothes.",
     "Every Geneseo gas station shop is open to walk into: Hometown Express, both Cassie's, Fillips 66, Shellco, B&P Gas and Beck's, plus Trackside Liquor. Each has its aisles, drink coolers and a clerk at the counter.",
     'They are inside the real buildings, through the real front doors.',
@@ -174,7 +179,7 @@ export const UPDATES = [
     'Drink too much and you wake up on the sidewalk outside.',
     'Point a gun at the bartender to empty the till, like the bars in the other towns. The police come running.',
   ] },
-  { date: '2026-12-07', title: 'Geneseo, built 1:1', items: [
+  { v: '0.5.05', date: '2026-12-07', title: 'Geneseo, built 1:1', items: [
     'All of Geneseo has been rebuilt to match the real town: downtown, the north and south sides, the I-80 strip and the east and west edges, about 160 real buildings in all.',
     'Schools, churches, Hammond-Henry Hospital, City Hall, the police and fire stations, the library, the museum, the water tower, the old depot, Richmond Hill Park and the parks now look like the real ones and stand where they really are.',
     'Real local shops, restaurants, banks and businesses carry their real names; national chains keep their parody names.',
@@ -182,13 +187,13 @@ export const UPDATES = [
     'No more made-up stores or signs in Geneseo. The gun counter, clothes counter, bars and corner-store counters are now at real Geneseo businesses. (Update: they are walk-in again, with hold-ups and bar games.)',
     'The aquatic center diving board is a normal diving platform again instead of a giant pole.',
   ] },
-  { date: '2026-12-07', title: 'House roofs', items: [
+  { v: '0.5.04', date: '2026-12-07', title: 'House roofs', items: [
     'House roofs now sit on the walls with a small real-looking overhang, instead of hanging out over the yard.',
     'L-shaped, T-shaped and other odd-shaped houses get proper roofs that follow the house, with crossing gables where the wings meet, rather than one big roof over the whole lot.',
     'Roofs are no longer see-through from underneath: look up at the eaves and you see the underside and the trim boards along the edge.',
     'Houses look the same from far away and from up in the air as they do up close.',
   ] },
-  { date: '2026-12-07', title: 'Fixes', items: [
+  { v: '0.5.03', date: '2026-12-07', title: 'Fixes', items: [
     'Fixed police cars showing up twice: a patrol car that joins a chase no longer leaves a second copy of itself driving on for a moment on your friends\' screens.',
     'A patrol car you shot at before it joined the chase no longer turns into a second, empty cruiser parked in the same spot.',
     'A police car taken from outside a station and left there no longer gets a fresh cruiser parked right on top of it.',
@@ -216,7 +221,7 @@ export const UPDATES = [
     'Fewer stutters while flying fast: big landmarks like the bridges and towers no longer freeze the game for a moment when they load in, and traffic lights no longer rebuild every time the map loads a new piece.',
     'Driving fast, the streets ahead of you load first.',
   ] },
-  { date: '2026-12-07', title: 'Cops, combat, aircraft and house fixes', items: [
+  { v: '0.5.02', date: '2026-12-07', title: 'Cops, combat, aircraft and house fixes', items: [
     'In the fighter jet, N now fires a missile (right click still works too).',
     'In a plane, helicopter, the fighter jet or a boat, the GPS line on the minimap and the map now goes straight to your waypoint instead of following the roads. On foot or in a car it follows the streets again.',
     'The police are dangerous again. At 1 star they still just want you in cuffs, but from 2 stars they hurt if you stand around, 3 stars can kill you in about half a minute out in the open, 4 stars in a dozen seconds or so, and at 5 stars standing still is over in a few seconds.',
@@ -247,7 +252,7 @@ export const UPDATES = [
     'Aim lock now holds on the chest of whoever you are aiming at, even when they crouch, and small mouse moves shift your aim up to the head and keep it there; a big flick still breaks the lock.',
     'The walls inside the Geneseo houses are solid now, so you can\'t walk through them between rooms anymore. The front, back and garage doors stand open and every doorway stays walkable, and the camera stops at the walls too.',
   ] },
-  { date: '2026-12-05', title: 'Runs better on Chromebooks and slower computers', items: [
+  { v: '0.5.01', date: '2026-12-05', title: 'Runs better on Chromebooks and slower computers', items: [
     'The game runs smoother on Chromebooks and older laptops: less work every frame, fewer hitches when people and cars appear, and a lighter minimap and compass.',
     'Auto graphics (the default) now checks your computer before the game starts and picks Low, Medium or High to suit it, instead of starting everyone on Medium.',
     'Auto keeps an eye on things while you play: it lowers the graphics soon after the game starts to struggle, raises them again only after a long smooth stretch, and remembers what suits your computer for next time.',
@@ -257,7 +262,7 @@ export const UPDATES = [
     'No more freeze the first time someone gets knocked over in a session.',
     'The casino and bar games and the character creator load the first time you use them, so the game starts a little faster.',
   ] },
-  { date: '2026-12-04', title: 'Jets, tanks, admin powers, weaker cops and more', items: [
+  { v: '0.5.00', date: '2026-12-04', title: 'Jets, tanks, admin powers, weaker cops and more', items: [
     'Cops are a little tougher again: a bit quicker to show up, better aim and slightly harder hits, still far from the old swarms.',
     'Fixed getting stuck on a black screen after dying, getting busted, a taxi ride or a teleport: if the streets are slow to load, the game carries on anyway.',
     'The game now updates itself: when a new version is out, it tells you and restarts within a minute or two, with your progress saved, so everyone plays the same version.',
@@ -284,7 +289,7 @@ export const UPDATES = [
     'Admins can now use their commands on other players (cash, speed, health, armor, wanted level, god mode, weapons, freeze, bring, kill), or on everyone at once.',
     'Fixed admin teleports and other player commands not finding players whose names have spaces, match another name, or have starred-out words in them.',
   ] },
-  { date: '2026-12-02', title: 'Real Geneseo, helicopters come down, cleaner chat', items: [
+  { v: '0.4.02', date: '2026-12-02', title: 'Real Geneseo, helicopters come down, cleaner chat', items: [
     'Chat now hides hard slurs (swearing is still fine), in messages and player names. Some names are off limits too.',
     'You can shoot down helicopters: police helicopters, other players\' and the one on the downtown roof. Hits on the tail and the rotor do the most damage, and a lucky shot through the windscreen takes out the pilot.',
     'A badly hit helicopter smokes and struggles to hold its height, then spins down out of control and explodes where it hits. Rockets and grenades bring one down at once. Nobody aboard survives.',
@@ -299,7 +304,7 @@ export const UPDATES = [
     'Downtown Geneseo\'s State Street, between 1st and 2nd St, is rebuilt by hand: two rows of old brick storefronts with awnings and shop signs (a brewery, cafes, a bakery, a bookshop, a hardware store and more), black street lamps with hanging flower baskets, planters and benches.',
     'The new State Street follows the real hill and the real shop fronts, and you can still drive straight down the middle of it.',
   ] },
-  { date: '2026-12-01', title: 'Smoother, sounds better, shared streets', items: [
+  { v: '0.4.01', date: '2026-12-01', title: 'Smoother, sounds better, shared streets', items: [
     'Menu: hovering a button only highlights it; clicking opens its panel with a quick slide-in, and the buttons no longer shift around.',
     'A simpler main menu: Play, Online, Character, Settings, Updates and Credits. Your account now lives under Character, the controls under Settings and the legal note under Credits.',
     'Pressing Play opens a map of the Quad Cities: pick a town (or Last location, or Random) and you drop in right there.',
@@ -314,7 +319,7 @@ export const UPDATES = [
     'The radio plays real songs on five stations, including the new hip-hop station QC Beats 563.',
     'Online uses about 8 times less data, and players near each other now see the same people, traffic and parked cars.',
   ] },
-  { date: '2026-11-30', title: 'A new front end', items: [
+  { v: '0.4.00', date: '2026-11-30', title: 'A new front end', items: [
     'The main menu is new: a live, slow fly-over of the Quad Cities behind it (downtown Davenport, the Arnett Belle, the Skybridge, Government Bridge, the I-74 bridge, the Isle and the Centennial Bridge).',
     'Smoother everything: the logo stamps in after loading, the list slides in, a highlight glides between options and panels slide open.',
     'A header with your name, your cash and how many people are online, plus a newswire of (made-up) local headlines.',
@@ -326,7 +331,7 @@ export const UPDATES = [
     'A character creator: pick your body, face, skin, hair, facial hair and clothes in a police lineup, any time from the main menu.',
     'This Updates list, with a NEW tag when something has changed since you last looked.',
   ] },
-  { date: '2026-11-27', title: 'Playtest polish', items: [
+  { v: '0.3.01', date: '2026-11-27', title: 'Playtest polish', items: [
     'Police: witnesses phone in crimes, units drive out from the real police stations, and at one star officers can arrest you.',
     'Officers fight up close and run down suspects who walk off; a stolen cruiser\'s parking spot stays empty.',
     'Bridges have solid decks and piers you can hit, and nothing stands in the middle of a road any more.',
@@ -337,7 +342,7 @@ export const UPDATES = [
     'Online: no more vanishing after tabbing out, smoother passengers, and less work every frame.',
     'Fixed the Arnett Auto ring trapping you after the mod shop, and the Controls descriptions in the main menu.',
   ] },
-  { date: '2026-11-26', title: 'Car crime, combat, swimming and new people', items: [
+  { v: '0.3.00', date: '2026-11-26', title: 'Car crime, combat, swimming and new people', items: [
     'GTA-style car crime: locked cars, smashing windows, hotwiring, car alarms, drivers who react when you jack them, and holding drivers up at gunpoint.',
     'Shoot out tyres, windows and fuel tanks.',
     'Combat feels better: a smooth aiming camera, recoil, a crosshair that spreads, melee combos and hit reactions.',
@@ -350,7 +355,7 @@ export const UPDATES = [
     'Sit on street benches. A new top-right HUD with stars, cash and ammo.',
     'Online: shared admin time, weather and slow motion, and no more two people grabbing the same seat.',
   ] },
-  { date: '2026-11-20', title: 'The whole Quad Cities, online', items: [
+  { v: '0.2.00', date: '2026-11-20', title: 'The whole Quad Cities, online', items: [
     'The map grew from Davenport to the whole Quad Cities: Bettendorf, Rock Island, Moline, East Moline, Le Claire, Port Byron, Milan, Silvis, Colona, Coal Valley and Geneseo.',
     'Real building shapes, hundreds of real places on the map, landmarks you can walk into, planes and things you can break.',
     'One shared online world: see who\'s on and chat from the main menu, ride in other players\' cars, and your progress is saved.',
@@ -360,7 +365,7 @@ export const UPDATES = [
     'The Tim Arnett Town V loading screen, the main menu, all weapons unlocked and ammo shops.',
     'Fixed everyone freezing at once when the weather or daylight changed, and a ringing sound at night.',
   ] },
-  { date: '2026-11-19', title: 'Tim Arnett Town is born', items: [
+  { v: '0.1.00', date: '2026-11-19', title: 'Tim Arnett Town is born', items: [
     'Davenport, Iowa, built 1:1 from real map data: streets, terrain, the river, buildings and landmarks.',
     'Real traffic, parked cars and lots of vehicle types, with crash physics and visible damage.',
     'People on every sidewalk, wildlife, day and night, and weather.',

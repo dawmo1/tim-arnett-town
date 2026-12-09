@@ -223,7 +223,7 @@ function spawnScene(role, e, s, side, p, seed = 0) {
   const fx = Math.sin(face), fz = Math.cos(face), ax = Math.cos(face), az = -Math.sin(face); // forward / along the kerb
   if (role === 'busstop') {
     const g = propGroup(p.x - fx * 0.6, p.z - fz * 0.6, face); grp.props.push(g);
-    box(g, 0x546e7a, 0.08, 2.6, 0.08, 1.4, 1.3, 0.4); box(g, 0, 0.5, 0.5, 0.04, 1.4, 2.4, 0.4, PROP.busSign);
+    box(g, 0x546e7a, 0.08, 2.6, 0.08, 1.4, 1.3, 0.4); box(g, 0, 0.5, 0.5, 0.04, 1.4, 2.4, 0.47, PROP.busSign); // on the front of the pole, not through it
     box(g, 0x6d4c41, 1.6, 0.08, 0.45, -0.2, 0.48, 0); box(g, 0x37474f, 0.06, 0.45, 0.06, -0.9, 0.24, 0); box(g, 0x37474f, 0.06, 0.45, 0.06, 0.5, 0.24, 0);
     const n = 1 + Math.floor(Math.random() * 3);
     for (let i = 0; i < n; i++) add('walk', -fx * 0.55 + ax * (i - 0.5) * 0.7, -fz * 0.55 + az * (i - 0.5) * 0.7, face, { pose: i === 0 || Math.random() < 0.4 ? 'sit' : 'phone' });

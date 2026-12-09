@@ -895,7 +895,9 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       const nx = Math.sin(road.h), nz = Math.cos(road.h), ux = nz, uz = -nx, txt = label || pick(STRIP_FOOD, seed + 85);
       for (const s of [-1.1, 1.1]) obox(B, px + ux * s, pz + uz * s, 1, 0, 0.16, 0.16, py - 0.3, py + 7.4, lin(0x6d7175), pl);
       obox(B, px, pz, ux, uz, 1.95, 0.25, py + 7.4, py + 8.4, lin(0x2a2c2e), pl);
-      panel(litB, px, py + 7.9, pz, nx, nz, 3.7, 0.79, nameUV('pole', txt, t.key), undefined, false, 1);
+      { const uv = nameUV('pole', txt, t.key); // one face on each side of the cabinet, not buried in its middle
+        panel(litB, px + nx * 0.26, py + 7.9, pz + nz * 0.26, nx, nz, 3.7, 0.79, uv, null, false, 1);
+        panel(litB, px - nx * 0.26, py + 7.9, pz - nz * 0.26, -nx, -nz, 3.7, 0.79, uv, null, false, 1); }
       X.solid.push(makeBox(px, pz, nx, nz, 0.25, 1.3, py - 0.5, 7.5));
       // drive-through menu board along the side
       const mx = cx + ux * (Math.sqrt(fp) / 2 + 2.2), mz = cz + uz * (Math.sqrt(fp) / 2 + 2.2);

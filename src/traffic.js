@@ -376,8 +376,8 @@ function initSignals() {
     arm: mk(new THREE.BoxGeometry(0.12, 0.12, 1).translate(0, 0, 0.5), housing, 600),
     head: (() => { let g = null; gltf('props')?.scene.traverse((o) => { if (!g && o.isMesh && o.name === 'p_signal') g = o.geometry; }); return g ? mk(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 }), 600) : mk(new THREE.BoxGeometry(0.42, 1.15, 0.32), housing, 600); })(),
     lamp: mk(new THREE.CircleGeometry(0.13, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }), 1800),
-    stop: mk(new THREE.PlaneGeometry(0.75, 0.75), new THREE.MeshStandardMaterial({ map: stopTex, alphaTest: 0.5, roughness: 0.6 }), 800),
-    stopBack: mk(new THREE.PlaneGeometry(0.75, 0.75).rotateY(Math.PI).translate(0, 0, -0.012), new THREE.MeshStandardMaterial({ map: backTex, alphaTest: 0.5, roughness: 0.8 }), 800),
+    stop: mk(new THREE.PlaneGeometry(0.75, 0.75).translate(0, 0, 0.08), new THREE.MeshStandardMaterial({ map: stopTex, alphaTest: 0.5, roughness: 0.6 }), 800),
+    stopBack: mk(new THREE.PlaneGeometry(0.75, 0.75).rotateY(Math.PI).translate(0, 0, 0.068), new THREE.MeshStandardMaterial({ map: backTex, alphaTest: 0.5, roughness: 0.8 }), 800),
   };
   W.onStream('built', () => { sigDirty = true; });
   W.onStream('unloaded', () => { sigDirty = true; });

@@ -992,10 +992,14 @@ function needAccount() {
 }
 // ---- Updates: everything new, newest first (src/updates.js), with a NEW tag until you've looked
 const updEl = document.getElementById('mmUpdates'), updatesBtn = document.getElementById('updatesBtn');
+// versions compare as numbers (0.7.04 -> 7004); the log used to remember the newest date seen, so an old date
+// counts as every update up to it (2026-12-09 = up to 0.7.03, the last one before versions)
+const vnum = (v) => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
 let seenUpd = ''; try { seenUpd = localStorage.getItem('tat-updates-seen') || ''; } catch { /* private mode */ }
+if (seenUpd.includes('-')) seenUpd = seenUpd >= '2026-12-09' ? '0.7.03' : (UPDATES.find((u) => u.date <= seenUpd)?.v || '');
 const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 function markUpdates() {
-  const fresh = UPDATES[0].date > seenUpd, sm = document.createElement('small'); sm.className = 'mmNew'; sm.textContent = 'New';
+  const fresh = vnum(UPDATES[0].v) > vnum(seenUpd), sm = document.createElement('small'); sm.className = 'mmNew'; sm.textContent = 'New';
   updatesBtn.replaceChildren('Updates', ...(fresh ? [sm] : []));
 }
 function openUpdates() {
@@ -1003,13 +1007,13 @@ function openUpdates() {
   const list = updEl.querySelector('.updList'); list.replaceChildren();
   for (const u of UPDATES) {
     const sec = document.createElement('section'), h = document.createElement('h3'), d = document.createElement('time'), ul = document.createElement('ul');
-    d.dateTime = u.date; d.textContent = fmtDay(u.date); h.textContent = u.title;
-    if (u.date > seenUpd && (seenUpd || u === UPDATES[0])) { const n = document.createElement('small'); n.className = 'mmNew'; n.textContent = 'New'; h.append(n); }
+    d.dateTime = u.date; d.textContent = `v${u.v} · ${fmtDay(u.date)}`; h.textContent = u.title;
+    if (vnum(u.v) > vnum(seenUpd) && (seenUpd || u === UPDATES[0])) { const n = document.createElement('small'); n.className = 'mmNew'; n.textContent = 'New'; h.append(n); }
     for (const t of u.items) { const li = document.createElement('li'); li.textContent = t; ul.append(li); }
     sec.append(d, h, ul); list.append(sec);
   }
   list.scrollTop = 0;
-  seenUpd = UPDATES[0].date; try { localStorage.setItem('tat-updates-seen', seenUpd); } catch { /* ignore */ }
+  seenUpd = UPDATES[0].v; try { localStorage.setItem('tat-updates-seen', seenUpd); } catch { /* ignore */ }
   markUpdates(); fx.soundUi('confirm');
   updEl.hidden = false; ui.el.menu.classList.add('modal');
   setTimeout(() => list.focus({ preventScroll: true }), 0);
@@ -1019,12 +1023,10 @@ updatesBtn.addEventListener('click', openUpdates);
 updEl.querySelector('.updClose').addEventListener('click', closeUpdates);
 document.querySelector('#menu .mmScrim').addEventListener('click', () => closeUpdates());
 markUpdates();
-// ---- the build you're running (index.html's tat-build, UTC yyyymmddhhmm), in the menu footer and the pause menu
-{
-  const b = document.querySelector('meta[name="tat-build"]')?.content || '';
-  const m = b.match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)$/);
-  const when = m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-  for (const el of document.querySelectorAll('.buildTag')) el.textContent = b ? `Build ${b}${when ? ' · ' + when : ''}` : '';
+// ---- the version you're running (the newest entry in the update log), at the bottom of Settings
+for (const el of document.querySelectorAll('.verTag')) {
+  el.textContent = `Version ${UPDATES[0].v}`;
+  el.title = `Build ${document.querySelector('meta[name="tat-build"]')?.content || '?'}`;
 }
 // ---- What's new: the newest update with a showcase gets a few big cards, once, the first time a returning player
 // sees the menu after it (Dain 2026-12-09: an update showcase, not a tutorial). Brand-new players skip it.
