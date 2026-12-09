@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { initPeople, buildPerson, propMesh, setExpression, T } from './people/rig.js';
 import { initPose, animate, snapPose } from './people/pose.js';
-import { randomLook as rl, roleLook, normLook } from './people/looks.js';
+import { randomLook as rl, roleLook, normLook, isFemale, BODIES } from './people/looks.js';
 import { gltf } from './assets.js';
 
 const mats = new Map();
@@ -83,13 +83,15 @@ export function makeCharacter(look, opts = {}) {
   const g = new THREE.Group(), body = new THREE.Group();
   g.add(body); body.add(p.rig);
   const seed = Math.random() * 100;
-  const female = p.look[1] === 3;
+  const female = isFemale(p.look);
   p.rig.scale.setScalar((female ? 0.95 : 1.0) * (0.96 + (seed % 1) * 0.08));
   const B = p.bones;
   const ch = { g, body, rig: p.rig, mesh: p.body, acc: p.acc, mat: p.mat, bones: B, look: p.look, weapons: {}, held: null, heldName: null, props: {}, seed, roll: (Math.random() - 0.5) * 2, walk: 0, deadT: 0 };
-  ch.armOut = [3, 10, 0, 2, 8][p.look[1]] ?? 3; // arms clear of the hips and belly, by build
+  ch.armOut = [3, 10, 0, 2, 8, 6, 2, 6][p.look[1]] ?? 3; // arms clear of the hips and belly, by build
   // walk style (people/pose.js): heavy people waddle, women sway, grey-haired people shuffle; npc.js sets 'gang'
-  ch.style = p.look[1] === 1 ? 'fat' : female ? 'woman' : p.look[5] === 7 || p.look[5] === 8 ? 'old' : null;
+  const bt = BODIES[p.look[1]];
+  ch.style = bt === 'heavy' ? 'fat' : female ? 'woman' : p.look[5] === 7 || p.look[5] === 8 ? 'old' : null;
+  ch.build = bt; // (pose.js: heavier builds move with more weight)
   return ch;
 }
 
@@ -269,7 +271,7 @@ export function nameTag(text, color = '#ffffff') {
   t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
   s.scale.set(2, 0.5, 1);
-  s.position.y = 2.35;
+  s.position.y = 2.33;
   s.renderOrder = 10;
   return s;
 }

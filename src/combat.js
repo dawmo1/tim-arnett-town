@@ -198,7 +198,7 @@ export function react(ch, h, dx, dz, hy = 1.2, big = 0.5, kind = null) {
     if (hy < 0.75) kind = 'leg';
     else if (along > 0.55) kind = 'back';
     else if (Math.abs(side) > 0.6) kind = 'side';
-    else kind = hy > 1.45 ? 'head' : 'gut';
+    else kind = hy > 1.43 ? 'head' : 'gut';
   }
   ch.react = { kind, t: 0, dur: 0.38 + big * 0.35, mag: 0.6 + big * 0.6, sx: side >= 0 ? 1 : -1 };
   return kind;
@@ -320,7 +320,7 @@ export function rayPerson(ch, x, y, z, ox, oy, oz, dx, dy, dz, maxT, low = false
   }
   const yy = y - (low ? 0.5 : 0);
   let best = Infinity, t;
-  if ((t = raySph(ox, oy, oz, dx, dy, dz, x, yy + 1.62, z, 0.15)) < best) { best = t; hb.zone = 'head'; }
+  if ((t = raySph(ox, oy, oz, dx, dy, dz, x, yy + 1.6, z, 0.15)) < best) { best = t; hb.zone = 'head'; }
   if ((t = rayCapsule(ox, oy, oz, dx, dy, dz, x, yy + 0.95, z, x, yy + 1.38, z, 0.24)) < best) { best = t; hb.zone = 'body'; }
   if ((t = rayCapsule(ox, oy, oz, dx, dy, dz, x, yy + 0.1, z, x, yy + 0.85, z, 0.2)) < best) { best = t; hb.zone = 'limb'; }
   return best;

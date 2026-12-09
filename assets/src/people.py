@@ -22,12 +22,13 @@ OUT = ROOT + 'assets/models/'
 from mathutils import Vector
 
 # ---------------- skeleton (rest pose: A-pose) ----------------
+HD = 0.025  # the head and neck sit this much lower than the first model (a shorter, chunkier PS2-era neck)
 BONES = [
     ('hips', (0, 0, 0.91), (0, 0, 1.04), None),
     ('spine', (0, 0, 1.04), (0, 0, 1.22), 'hips'),
     ('chest', (0, 0, 1.22), (0, 0, 1.43), 'spine'),
-    ('neck', (0, 0.01, 1.47), (0, 0.012, 1.56), 'chest'),
-    ('head', (0, 0.012, 1.56), (0, 0.012, 1.78), 'neck'),
+    ('neck', (0, 0.01, 1.47), (0, 0.012, 1.56 - HD), 'chest'),
+    ('head', (0, 0.012, 1.56 - HD), (0, 0.012, 1.78 - HD), 'neck'),
 ]
 J = {}  # joint positions
 for s, sx in (('L', 1), ('R', -1)):
@@ -77,7 +78,26 @@ TYPES = {
                           (1.35, 0.220, 0.120, 0.112), (1.41, 0.212, 0.094, 0.100), (1.455, 0.160, 0.066, 0.076), (1.49, 0.068, 0.054, 0.056)],
                    pec=0.022, bust=0.0, glute=0.026, belly=0.0, blade=0.014, arm=1.28, fore=1.2, leg=1.14, calf=1.15, neck=1.28, hand=1.08,
                    jaw=0.004, brow=1.2, nose=1.05, lips=1.0, cheek=0.9, chin=1.25),
+    # (newer builds, appended to BODIES in src/people/looks.js: a curvy woman, an athletic woman, a dad bod)
+    'curvy': dict(torso=[(0.80, 0.08, 0.065, 0.08), (0.86, 0.200, 0.10, 0.132), (0.92, 0.210, 0.112, 0.140), (0.985, 0.192, 0.118, 0.122),
+                         (1.05, 0.166, 0.118, 0.102), (1.12, 0.156, 0.112, 0.096), (1.20, 0.162, 0.116, 0.098), (1.28, 0.168, 0.118, 0.100),
+                         (1.35, 0.170, 0.106, 0.100), (1.41, 0.164, 0.082, 0.086), (1.455, 0.120, 0.054, 0.060), (1.49, 0.056, 0.046, 0.048)],
+                  pec=0.0, bust=0.052, glute=0.042, belly=0.008, blade=0.003, arm=0.98, fore=0.92, leg=1.14, calf=1.06, neck=0.92, hand=0.9,
+                  jaw=-0.004, brow=0.35, nose=0.85, lips=1.3, cheek=1.45, chin=0.6, fem=1, dchin=0.6),
+    'fit': dict(torso=[(0.80, 0.07, 0.058, 0.072), (0.86, 0.172, 0.084, 0.112), (0.92, 0.178, 0.088, 0.118), (0.985, 0.156, 0.086, 0.098),
+                       (1.05, 0.128, 0.082, 0.080), (1.12, 0.122, 0.082, 0.078), (1.20, 0.138, 0.092, 0.084), (1.28, 0.154, 0.098, 0.090),
+                       (1.35, 0.166, 0.094, 0.094), (1.41, 0.162, 0.076, 0.082), (1.455, 0.118, 0.052, 0.058), (1.49, 0.054, 0.043, 0.045)],
+                pec=0.004, bust=0.026, glute=0.032, belly=0.0, blade=0.008, arm=0.92, fore=0.9, leg=1.0, calf=1.04, neck=0.88, hand=0.88,
+                jaw=-0.005, brow=0.4, nose=0.8, lips=1.2, cheek=0.9, chin=0.85, fem=1),
+    'dad': dict(torso=[(0.80, 0.075, 0.065, 0.075), (0.86, 0.170, 0.095, 0.108), (0.92, 0.182, 0.115, 0.112), (0.985, 0.180, 0.148, 0.104),
+                       (1.05, 0.176, 0.168, 0.096), (1.12, 0.172, 0.160, 0.094), (1.20, 0.170, 0.136, 0.096), (1.28, 0.172, 0.120, 0.100),
+                       (1.35, 0.180, 0.108, 0.102), (1.41, 0.172, 0.086, 0.090), (1.455, 0.134, 0.064, 0.070), (1.49, 0.066, 0.052, 0.054)],
+                pec=0.006, bust=0.006, glute=0.016, belly=0.012, blade=0.004, arm=1.06, fore=1.04, leg=1.06, calf=1.0, neck=1.12, hand=1.04,
+                jaw=0.003, brow=1.0, nose=1.05, lips=1.0, cheek=1.25, chin=0.8, dchin=0.6),
 }
+TYPES['female']['fem'] = 1
+TYPES['heavy']['dchin'] = 1.0
+MORPHS = ('heavy', 'slim', 'female', 'muscle', 'curvy', 'fit', 'dad')  # shape-key order = BODIES order in looks.js (after 'base')
 TORSO_Z = [0.80, 0.86, 0.92, 0.985, 1.06, 1.14, 1.22, 1.30, 1.37, 1.42, 1.46, 1.49]
 
 
@@ -87,9 +107,9 @@ def torso_at(kind, z):
     w *= 1 + 0.08 * (1 - sstep(1.1, 1.3, z))  # a stockier waist and hips
     df *= 1.06
     db *= 1.06
-    if z > 1.40:  # trapezius: slope from the shoulders in to the neck
+    if z > 1.40:  # trapezius: slope from the shoulders in to the neck (kept high and full: short, thick PS2-era necks)
         t = sstep(1.40, 1.49, z)
-        w *= 1 - 0.3 * t
+        w *= 1 - 0.18 * t
         df *= 1 - 0.12 * t
     if z < 0.88:  # crotch: taper smoothly between the legs (no nappy-like bulge below the hips)
         t = sstep(0.88, 0.80, z)
@@ -163,7 +183,7 @@ def ruv(region, u, v):
 
 
 # ---------------- head ----------------
-HC = Vector((0, 0.012, 1.652))
+HC = Vector((0, 0.012, 1.652 - HD))
 HR = (0.0865, 0.104, 0.122)  # a head a little big for the body (PS2-era proportions)
 SEGH, RINGH = 20, 13
 
@@ -240,8 +260,8 @@ def head_point(phi, th, kind='base', grow=0.0, features=True):
         u, v = head_u(th), 1 - phi / math.pi
         p += n * face_disp(u, v, kind)
         # heavy: a soft double chin under the jaw
-        if kind == 'heavy':
-            p += Vector((0, -0.004, -0.007)) * g1(u - 0.5, 0.12) * g1(v - 0.24, 0.06)
+        if TYPES[kind].get('dchin'):
+            p += Vector((0, -0.004, -0.007)) * TYPES[kind]['dchin'] * g1(u - 0.5, 0.12) * g1(v - 0.24, 0.06)
     return HC + p + n * grow
 
 
@@ -296,7 +316,7 @@ def build(kind):
         for k in range(NT):
             th = 2 * math.pi * k / NT
             sx, cy = math.sin(th), math.cos(th)
-            e = 0.80  # superellipse: squarer sides
+            e = 0.80 + 0.14 * sstep(1.30, 1.43, z)  # superellipse: squarer sides, rounding off over the shoulders
             px = math.copysign(abs(sx) ** e, sx) * w
             dd = db if cy > 0 else df
             py = math.copysign(abs(cy) ** e, cy) * dd
@@ -348,19 +368,19 @@ def build(kind):
         B.face([r0[k2], r0[k], ci], [(3.5, 0.8)] * 3)
 
     # ---- neck ----
-    nk = T['neck']
+    nk = T['neck'] * 1.1  # a thick PS2-era neck
     nrings = []
-    for i, z in enumerate((1.445, 1.49, 1.525, 1.555, 1.59)):
+    for i, z in enumerate((1.445, 1.49, 1.525 - HD * 0.6, 1.555 - HD, 1.59 - HD)):
         r = (0.074 - 0.009 * i / 4) * nk
         nrings.append((Vector((0, 0.008 + 0.006 * i / 4, z)), Vector((0, 0.1, 1)), r * 1.08, r * (0.98 if i < 2 else 0.95),
-                       blend('chest', 'neck', (z - 1.45) / 0.04) if z < 1.5 else blend('neck', 'head', (z - 1.55) / 0.06), i / 4, i / 4))
+                       blend('chest', 'neck', (z - 1.45) / 0.04) if z < 1.495 else blend('neck', 'head', (z - 1.55 + HD) / 0.06), i / 4, i / 4))
 
     def neck_r(t, th):  # adam's-apple / sternocleidomastoid hint at the front
-        return 1 + (0.06 if kind != 'female' else 0.02) * g1(th - math.pi, 0.35) * g1(t - 0.55, 0.25)
+        return 1 + (0.06 if not T.get('fem') else 0.02) * g1(th - math.pi, 0.35) * g1(t - 0.55, 0.25)
     tube(nrings[::2], 8, lambda u, v: ruv(1, 0.1 + u * 0.3, 0.2 + v * 0.3), closed_end=False, rfn=neck_r)
 
     # ---- arms + hands ----
-    ARM_P = [(-0.14, 0.064, 0.07), (0.0, 0.076, 0.078), (0.2, 0.073, 0.072), (0.44, 0.06, 0.061), (0.56, 0.061, 0.059),
+    ARM_P = [(-0.14, 0.064, 0.07), (0.0, 0.076, 0.078), (0.2, 0.073, 0.072), (0.26, 0.071, 0.07), (0.31, 0.069, 0.068), (0.44, 0.06, 0.061), (0.56, 0.061, 0.059),
              (0.8, 0.05, 0.046), (1.0, 0.041, 0.033)]
     for s, sx in (('L', 1), ('R', -1)):
         a, b, c, dtip = J['sh' + s], J['el' + s], J['wr' + s], J['ft' + s]
@@ -394,8 +414,10 @@ def build(kind):
             rings.append((p, ax, rx * m, ry * m, wt, t, t))
         u0 = 0.6 if s == 'L' else 0.8
         tube(rings, NA, lambda u, v, u0=u0: ruv(2, u0 + 0.2 * u, 1 - max(0, v)), closed_end=True, rfn=arm_r)
-        # hand: a chunky mitten (palm + fingers as one block, curled a little) and a thumb. Palm faces the body.
-        hm = T['hand'] * 1.3
+        # hand: a chunky palm block with four fingers blocked out (two segments each, curled a little toward the palm,
+        # index to pinky getting shorter) and a thumb standing clear in front. Palm faces the body. Everything rides on
+        # the hand bone (PS2-style: no finger bones).
+        hm = T['hand'] * 1.2
         hax = (dtip - c)
         L = hax.length
         hd = hax.normalized()
@@ -404,20 +426,24 @@ def build(kind):
         huv = lambda u, v: ruv(1, 0.55 + u * 0.4, 0.55 + v * 0.4)
         hw = {'hand.' + s: 1.0}
         pr = []
-        cur = c.copy()
-        dirn = hd.copy()
-        prev_t = 0
-        for t, wd, th_ in ((0.0, 0.032, 0.026), (0.3, 0.046, 0.022), (0.6, 0.047, 0.019), (0.85, 0.042, 0.016), (1.0, 0.03, 0.012)):
-            if t > 0.55:
-                dirn = (dirn + inward * 0.35).normalized()  # the fingers curl toward the palm
-            cur = cur + dirn * (L * (t - prev_t))
-            prev_t = t
-            pr.append((cur.copy(), dirn, th_ * hm, wd * hm, mix_w({'forearm.' + s: 1.0}, hw, min(1, t / 0.1)) if t < 0.1 else hw, t, t))
+        for t, wd, th_ in ((0.0, 0.031, 0.025), (0.22, 0.043, 0.024), (0.46, 0.047, 0.021), (0.55, 0.045, 0.018)):
+            pr.append((c + hd * (L * t), hd, th_ * hm, wd * hm, mix_w({'forearm.' + s: 1.0}, hw, min(1, t / 0.1)) if t < 0.1 else hw, t, t))
         tube(pr, 6, huv, closed_end=True, start_cap=False)
-        tb = c + hd * (L * 0.24) + fwd * (0.02 * hm) + inward * 0.006
-        tdir = (hd * 0.45 + fwd * 0.8 + inward * 0.2).normalized()  # the thumb stands clear of the mitten
-        tp = [tb, tb + tdir * 0.03 * hm, tb + tdir * 0.03 * hm + (tdir + hd * 0.6).normalized() * 0.03 * hm]
-        fr = [(tp[j], (tp[min(j + 1, 2)] - tp[max(j - 1, 0)]), (0.019 - 0.002 * j) * hm, (0.017 - 0.002 * j) * hm, hw, j / 2, j / 2) for j in range(3)]
+        kn = c + hd * (L * 0.5)  # the knuckle line
+        for fi, (off, ln) in enumerate(((0.62, 0.5), (0.2, 0.55), (-0.22, 0.51), (-0.62, 0.4))):  # index .. pinky (fwd = toward the thumb)
+            base_ = kn + fwd * (off * 0.043 * hm) + inward * 0.002
+            d1 = (hd + inward * 0.25).normalized()
+            d2 = (hd + inward * 1.0).normalized()  # the second joint bends further in
+            seg1, seg2 = L * ln * 0.55, L * ln * 0.45
+            m1 = base_ + d1 * seg1
+            tip = m1 + d2 * seg2
+            fr_ = 0.0118 * hm * (0.92 if fi == 3 else 1.0)
+            frg = [(base_, d1, fr_ * 0.95, fr_ * 1.05, hw, 0.0, 0.0), (m1, (d1 + d2).normalized(), fr_ * 0.9, fr_, hw, 0.5, 0.5), (tip, d2, fr_ * 0.78, fr_ * 0.85, hw, 1.0, 1.0)]
+            tube(frg, 5, lambda u, v, fi=fi: ruv(1, 0.57 + 0.09 * fi + u * 0.07, 0.6 + v * 0.3), closed_end=True)
+        tb = c + hd * (L * 0.2) + fwd * (0.026 * hm) + inward * 0.008
+        tdir = (hd * 0.5 + fwd * 0.75 + inward * 0.25).normalized()  # the thumb stands clear of the palm
+        tp = [tb, tb + tdir * 0.032 * hm, tb + tdir * 0.032 * hm + (tdir + hd * 0.7 + inward * 0.4).normalized() * 0.03 * hm]
+        fr = [(tp[j], (tp[min(j + 1, 2)] - tp[max(j - 1, 0)]), (0.0165 - 0.002 * j) * hm, (0.015 - 0.002 * j) * hm, hw, j / 2, j / 2) for j in range(3)]
         tube(fr, 5, huv, closed_end=True)
 
     # ---- legs + shoes ----
@@ -455,8 +481,8 @@ def build(kind):
         u0 = 0.0 if s == 'L' else 0.5
         tube(rings, NL, lambda u, v, u0=u0: ruv(3, u0 + 0.5 * u, 0.8 * (1 - max(0, v))), closed_end=True, rfn=leg_r)
         # shoe: lofted heel to toe; flat sole with a lip, rounded toe box, collar round the ankle
-        sh = [(0.085, 0.05, 0.11), (0.06, 0.064, 0.122), (0.0, 0.068, 0.10), (-0.08, 0.068, 0.078), (-0.15, 0.066, 0.066),
-              (-0.195, 0.058, 0.058), (-0.222, 0.042, 0.046), (-0.232, 0.022, 0.032)]
+        sh = [(0.09, 0.054, 0.115), (0.066, 0.068, 0.126), (0.0, 0.073, 0.106), (-0.08, 0.075, 0.086), (-0.15, 0.074, 0.075),
+              (-0.2, 0.068, 0.068), (-0.228, 0.061, 0.06), (-0.244, 0.046, 0.047), (-0.251, 0.025, 0.03)]  # big, blocky PS2-era shoes with a rounded toe box
         # section (x, z) as fractions of (w, h), going round from the middle of the sole: a flat sole with a lip, then the upper
         SEC = [(0, 0), (1.0, 0), (1.06, 0.26), (0.97, 0.62), (0.56, 1.0), (-0.56, 1.0), (-0.97, 0.62), (-1.06, 0.26), (-1.0, 0)]
         NS = len(SEC)
@@ -464,7 +490,7 @@ def build(kind):
         for y, w, h in sh:
             row = []
             for fx_, fz_ in SEC:
-                pz = fz_ * h if fz_ != 0.26 else min(0.03, 0.26 * h)  # the sole is ~3 cm thick everywhere
+                pz = fz_ * h if fz_ != 0.26 else min(0.034, 0.3 * h)  # the sole is ~3.4 cm thick everywhere
                 wv = {'foot.' + s: 1.0} if y < -0.01 else blend('shin.' + s, 'foot.' + s, 0.65)
                 row.append(B.vert((c.x + fx_ * w, c.y + y - 0.02, pz), wv))
             rows.append((row, y))
@@ -525,13 +551,13 @@ def build(kind):
             for k in range(NE):
                 k2 = (k + 1) % NE
                 q = [r0[k], r0[k2], r1[k2], r1[k]] if sx > 0 else [r0[k2], r0[k], r1[k], r1[k2]]
-                B.face(q, [ruv(1, 0.1 + 0.3 * (k / NE), 0.6 + 0.3 * ri / 2)] * 4)
+                B.face(q, [ruv(1, 0.1 + 0.3 * (k / NE), (0.62, 0.72)[ri])] * 4)
         last = er[-1]
         cc = sum((Vector(B.v[i]) for i in last), Vector()) / NE
         ci = B.vert(cc - Vector((sx * 0.002, 0, 0)), {'head': 1.0})
         for k in range(NE):
             k2 = (k + 1) % NE
-            B.face([last[k], last[k2], ci] if sx > 0 else [last[k2], last[k], ci], [ruv(1, 0.25, 0.75)] * 3)
+            B.face([last[k], last[k2], ci] if sx > 0 else [last[k2], last[k], ci], [ruv(1, 0.1 + 0.3 * (k / NE), 0.84)] * 3)
 
     me = bpy.data.meshes.new('person_' + kind)
     me.from_pydata(B.v, [], B.f)
@@ -576,7 +602,7 @@ def build_people():
     base = build('base')
     assign(base, mat('person', (0.8, 0.8, 0.8), 0.8))
     base.shape_key_add(name='Basis')
-    for kind in ('heavy', 'slim', 'female', 'muscle'):
+    for kind in MORPHS:
         o = build(kind)
         key = base.shape_key_add(name=kind)
         for i, v in enumerate(o.data.vertices):
@@ -647,7 +673,7 @@ def hairline(th, front=0.62, nape=-0.55, burns=-0.12, above=0.4):
 
 
 def hair_style(name, thick=0.012, front=0.62, nape=-0.55, burns=-0.12, puff=1.0, ridge=None, bumps=0.0, top=0.0,
-               part=None, fringe=0.0, sweep=0.0, sides=1.0, crown=0.0, seg=18, rings=6, above=0.4, chunk=1.5):
+               part=None, fringe=0.0, sweep=0.0, sides=1.0, crown=0.0, seg=18, rings=6, above=0.4, chunk=1.5, rows=0.0, flat=None):
     """A cap of hair over the skull whose edge follows the hairline exactly and thins out there.
     thick: depth at the sides; top: extra on top; sides: multiplier above the ears (fades); part: x of a side parting;
     fringe: brings the front edge down over the forehead; sweep: volume swept back off the forehead."""
@@ -674,6 +700,8 @@ def hair_style(name, thick=0.012, front=0.62, nape=-0.55, burns=-0.12, puff=1.0,
                 g += bumps * (0.5 + 0.5 * math.sin(phi * 23 + th * 3) * math.sin(th * 17))
             if ridge is not None:
                 g += 0.05 * max(0, 1 - abs(x) / ridge) * up
+            if rows:  # cornrows: ridges running front to back
+                g += rows * (0.5 + 0.5 * math.cos(x * math.pi * 9)) * sstep(-0.2, 0.2, z)
             if part is not None and up > 0.3:
                 g -= 0.005 * g1(x - part, 0.04) * max(0, -y + 0.3)
             edge = sstep(1.0, 0.75, f) if not fringe else sstep(1.0, 0.88, f)
@@ -681,6 +709,9 @@ def hair_style(name, thick=0.012, front=0.62, nape=-0.55, burns=-0.12, puff=1.0,
             p = head_point(phi, th, 'base', 0, features=False)
             n = Vector((x / HR[0], y / HR[1], z / HR[2])).normalized()
             p = p + n * g
+            if flat is not None and p.z > HC.z + flat:  # a flat top (flat-top cut)
+                k_ = min(1.0, (p.z - HC.z - flat) / 0.05)
+                p = Vector((p.x * (1 + 0.12 * k_), p.y * (1 + 0.08 * k_), HC.z + flat))
             if fringe and -y > 0.3 and f > 0.7:
                 p += Vector((0, -0.006, -0.004)) * sstep(0.7, 1.0, f) * sstep(0.3, 0.8, -y)  # bangs stand off the forehead
             V.append(tuple(p))
@@ -885,10 +916,10 @@ def brim(name, cx, cy, z, rx, ry, a0, a1, seg=8, thick=0.009, region=6, inner=0.
 def build_head_things():
     out = []
     # --- hair (names in src/people/looks.js HAIRS) ---
-    out.append(hair_style('short', 0.011, top=0.014, sides=0.7, bumps=0.002, sweep=0.006))
+    out.append(hair_style('short', 0.012, top=0.018, sides=0.7, bumps=0.003, sweep=0.009))
     out.append(hair_style('crew', 0.006, front=0.66, top=0.008, sides=0.55))
     out.append(hair_style('buzz', 0.0028, front=0.66, sides=1.0))
-    out.append(hair_style('curly', 0.02, front=0.58, top=0.014, bumps=0.007))
+    out.append(hair_style('curly', 0.022, front=0.58, top=0.018, bumps=0.009))
     out.append(hair_style('afro', 0.03, front=0.55, puff=1.5, bumps=0.005, above=0.3))
     out.append(hair_style('mohawk', 0.003, ridge=0.22))
     o = hair_style('balding', 0.008, front=0.72, nape=-0.5, sides=1.0)
@@ -905,7 +936,7 @@ def build_head_things():
     bpy.ops.object.mode_set(mode='OBJECT')
     out.append(o)
     # long styles: scalp + curtain
-    for nm, z1, fl, front, wave in (('long', 1.40, 0.03, 0.3, 0.0), ('bob', 1.575, 0.022, 0.3, 0.0), ('shoulder', 1.48, 0.025, 0.32, 0.0)):
+    for nm, z1, fl, front, wave in (('long', 1.40, 0.03, 0.3, 0.0), ('bob', 1.575 - HD, 0.022, 0.3, 0.0), ('shoulder', 1.48, 0.025, 0.32, 0.0)):
         s = hair_style(nm, 0.014, front=0.6, burns=-0.3, top=0.012, part=0.25 if nm != 'bob' else None, fringe=0.2 if nm == 'bob' else 0.0, above=0.2)
         c = curtain('c', HC.z + 0.03, z1, fl, a0=0.62 if nm != 'bob' else 0.66, wave=wave)
         out.append(join([s, c], 'hair_' + nm))
@@ -944,6 +975,25 @@ def build_head_things():
     s = hair_style('manbunb', 0.011, front=0.62, top=0.006, sweep=0.012, sides=0.8)
     b = sphere_obj('bun', HC + Vector((0, 0.095, 0.075)), 0.034, 5, uv=None, seg=8, rings=5, scale=(1.15, 1.0, 0.95))
     out.append(join([s, b], 'hair_manbun'))
+    # newer still (appended to HAIRS): flat top, spiky, cornrows, pompadour, mullet
+    out.append(hair_style('flattop', 0.006, front=0.66, top=0.06, sides=0.3, flat=0.142, rings=8))
+    s = hair_style('spikyb', 0.01, front=0.62, top=0.008, sides=0.6)
+    parts = [s]
+    for i in range(13):  # chunky gelled spikes standing out of the top and the front
+        a = i * 2.4
+        ph = 0.12 + 0.5 * ((i * 0.37) % 1.0)
+        d = Vector(head_dir(ph, math.pi + a))
+        if d.y > 0.55:
+            continue
+        root_ = HC + skull(d.x, d.y, d.z) + Vector((0, 0, 0.004))
+        tipd = (d + Vector((0, -0.25, 0.5))).normalized()
+        parts.append(tube_obj('sp', [root_ - tipd * 0.012, root_ + tipd * 0.06], [0.026, 0.003], 5, seg=5))
+    out.append(join(parts, 'hair_spiky'))
+    out.append(hair_style('cornrows', 0.004, front=0.64, top=0.002, sides=1.0, rows=0.006, chunk=1.3))
+    out.append(hair_style('pompadour', 0.009, front=0.62, top=0.016, sweep=0.05, sides=0.45, crown=0.004, rings=8))
+    s = hair_style('mulletb', 0.011, front=0.62, top=0.014, sides=0.7, sweep=0.006)
+    c = curtain('c', HC.z + 0.0, 1.46, 0.035, a0=0.36, wave=0.006, ragged=0.02)
+    out.append(join([s, c], 'hair_mullet'))
 
     # --- beards: shells over the face surface itself ---
     def beard(name, keepf, grow, bumps=0.0, seg=34, rings=30):
@@ -1092,9 +1142,10 @@ def section(kind, z, grow):
     for k in range(NT):
         th = 2 * math.pi * k / NT
         sx, cy = math.sin(th), math.cos(th)
-        px = math.copysign(abs(sx) ** 0.8, sx) * (w + grow)
+        e = 0.80 + 0.14 * sstep(1.30, 1.43, z)
+        px = math.copysign(abs(sx) ** e, sx) * (w + grow)
         dd = (db if cy > 0 else df) + grow
-        py = math.copysign(abs(cy) ** 0.8, cy) * dd
+        py = math.copysign(abs(cy) ** e, cy) * dd
         pts.append(Vector((px, py, z)))
     return pts
 
@@ -1126,7 +1177,8 @@ def build_overlays():
     rows = []
     for i, z in enumerate((0.99, 0.93, 0.86, 0.78, 0.70, 0.62)):
         t = i / 5
-        base = section('female', max(0.86, z), 0.012)
+        # (wide enough for the curviest build: overlays don't take the body-type morphs)
+        base = [a if a.length > b.length else b for a, b in zip(section('female', max(0.86, z), 0.012), section('curvy', max(0.86, z), 0.008))]
         flare = 1 + 0.12 * t + (0.0 if z >= 0.86 else 0.0)
         row = []
         for p in base:
@@ -1144,7 +1196,7 @@ def build_overlays():
     out.append(sk)
     # hood: a bunched-up hood behind the neck (top colour)
     rows = []
-    for i, z in enumerate((1.56, 1.52, 1.48, 1.44, 1.41)):
+    for i, z in enumerate((1.56 - HD * 0.6, 1.52 - HD * 0.3, 1.48, 1.44, 1.41)):
         t = i / 4
         row = []
         for k in range(17):
@@ -1176,6 +1228,25 @@ def build_overlays():
     skinned(cl, lambda co: blend('chest', 'neck', (co.z - 1.47) / 0.06))
     cl.name = cl.data.name = 'top_collar'
     out.append(cl)
+    # shirt collar: a band round the neck folded over into two pointed flaps at the front (top colour, collar paint)
+    rows = []
+    NCk = 19
+    for i, (rr, zb, zf) in enumerate(((0.077, 1.497, 1.462), (0.089, 1.47, 1.43), (0.095, 1.458, 1.41))):
+        row = []
+        for k in range(NCk):
+            a = -0.9 * math.pi + 1.8 * math.pi * k / (NCk - 1)  # 0 = back; open at the front
+            f = abs(a) / (0.9 * math.pi)  # 0 at the back, 1 at the front edge
+            z = zb + (zf - zb) * f ** 1.6
+            r = rr * (1 + (0.06 * f ** 3 if i >= 1 else 0))  # the flap points spread out at the front
+            row.append(Vector((math.sin(a) * r * 1.12, 0.01 + math.cos(a) * r, z)))
+        rows.append(row)
+    sc = loft('shirtcollar', rows, 2, lambda u, v: ruv(2, 0.252, 0.968), closed=False)
+    sol = sc.modifiers.new('sol', 'SOLIDIFY')
+    sol.thickness = 0.004
+    apply_mods(sc)
+    skinned(sc, lambda co: blend('chest', 'neck', (co.z - 1.45) / 0.06))
+    sc.name = sc.data.name = 'top_shirtcollar'
+    out.append(sc)
     # tactical vest (SWAT / armour): a thick shell over the chest with pouches (fixed dark colours via the top cell)
     rows = []
     for z in (1.44, 1.39, 1.32, 1.24, 1.16, 1.08, 1.02):
@@ -1221,12 +1292,20 @@ if os.environ.get('TAT_PREVIEW'):
     preview(pv + 'head_side.png', target=(0, 0, 1.64), dist=0.75, yaw=90, pitch=3, size=(600, 600), lens=50)
     preview(pv + 'hand.png', target=(0.58, -0.02, 0.96), dist=0.45, yaw=60, pitch=5, size=(600, 600), lens=50)
     preview(pv + 'feet.png', target=(0, -0.05, 0.08), dist=0.9, yaw=30, pitch=15, size=(600, 400), lens=50)
-    for kind in ('heavy', 'slim', 'female', 'muscle'):
+    for kind in MORPHS:
         body.data.shape_keys.key_blocks[kind].value = 1
         preview(pv + 'body_' + kind + '.png', target=(0, 0, 0.95), dist=3.2, yaw=25, pitch=5, size=(600, 900), lens=50)
         preview(pv + 'head_' + kind + '.png', target=(0, 0, 1.64), dist=0.75, yaw=30, pitch=3, size=(600, 600), lens=50)
         body.data.shape_keys.key_blocks[kind].value = 0
 
+# shape keys go out dense (not as sparse accessors) so tools/pack-glb.mjs can compress them like everything else, and
+# without their own normals (the base normals light the builds well enough, and it halves what they cost)
+_export0 = _export
+def _export(path, anims=False):
+    kw = dict(filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_yup=True, export_texcoords=True,
+              export_normals=True, export_materials='EXPORT', export_animations=anims, export_skins=True, export_extras=False,
+              export_cameras=False, export_lights=False, export_try_sparse_sk=False, export_morph_normal=False)
+    bpy.ops.export_scene.gltf(**kw)
 kb = export_glb('people', [rig, body] + accs + overlays)
 result = {'kb': kb, 'body_tris': tris(body), 'acc_tris': sum(tris(a) for a in accs), 'overlay_tris': sum(tris(a) for a in overlays), 'n': len(accs) + len(overlays)}
 print('PEOPLE', result)
