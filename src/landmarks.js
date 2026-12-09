@@ -134,6 +134,9 @@ const BOXES_LOCK = [[1147.4,597.8,111.5,3.1,13,0,0.775],[1119.3,569.2,121.5,3.3,
 // halls: walk-in interiors modelled in the GLB (<file>_int) that interiors.js treats as rooms
 // ({name, kind, x, z, w, d, rot, fx, fz}: centre, size along the room's own x/z, heading; fx/fz: where the casino
 // furniture and the pooled light go). Positions are game x/z projected from OSM (docs/landmarks-references.md).
+// the Isle's own slot banks (assets/src/landmarks.py isle(): 4 back-to-back rows of 12 machines at x 5838..5849): a stool
+// in front of every machine is a slots spot ([x, z, r, act, heading you face])
+const ISLE_SLOTS = [4, 13, 22, 31].flatMap((gz) => Array.from({ length: 12 }, (_, i) => [[5838 + i, gz - 1.2, 0.6, 'slots', 0], [5838 + i, gz + 2.2, 0.6, 'slots', Math.PI]]).flat());
 MODELS.push(
   { file: 'isle', x: 5862, z: 36, ground: true, load: 900, clear: [[5850, 40, 78, 72], [5950.5, -13, 9, 29], [5922, 105, 20, 5]],
     solid: [[5874, -4.5, 42, 0.5, 9], [5874, 38.5, 42, 0.5, 9], [5831.5, 17, 0.5, 21, 9], [5916.5, 10, 0.5, 14, 9], [5916.5, 35, 0.5, 3, 9], // casino hall walls (door: east, z 24..32)
@@ -141,7 +144,7 @@ MODELS.push(
       [5859.5, 100, 32.5, 13, 34], [5897, 100, 6, 13, 10], [5896, 45.5, 12, 3.3, 10], [5925.5, 4, 9.5, 9, 14], [5920, 13.3, 4, 0.7, 10], [5911, 41, 4, 3, 10],
       [5950.5, -12.5, 9.5, 29.5, 46], [5920.5, -5, 7.5, 7.5, 14],
       [5844, 4.5, 6.2, 1.1, 2.3], [5844, 13.5, 6.2, 1.1, 2.3], [5844, 22.5, 6.2, 1.1, 2.3], [5844, 31.5, 6.2, 1.1, 2.3], [5864, -1.2, 8, 1.6, 1.2]], // slot banks, Lone Wolf bar
-    halls: [{ name: 'Isle Casino', kind: 'casino', x: 5874, z: 17, w: 42, d: 84, rot: -Math.PI / 2, fx: 5898, fz: 17 }] },
+    halls: [{ name: 'Isle Casino', kind: 'casino', x: 5874, z: 17, w: 42, d: 84, rot: -Math.PI / 2, fx: 5898, fz: 17, spots: ISLE_SLOTS }] },
   { file: 'tbk', x: 9457, z: -7690, ground: true, load: 900, clear: [[9457, -7690, 90, 61], [9421.7, -7605, 35, 26]],
     solid: [...roomWalls(9456.5, -7689.8, 0, 175, 118.4, 15, [['s', -46.5, -30.5]]), ...roomWalls(9421.5, -7605.5, 0, 67, 50, 9.5, [['n', -11.5, 4.5], ['s', -7.5, 7.5]]),
       [9452, -7599.5, 0.6, 11, 1.2], [9421.7, -7598, 4, 0.6, 1.2]],

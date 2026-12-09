@@ -5,12 +5,14 @@ import { eco, spend, addCash } from '../economy.js';
 import { el, money, sfx } from './core.js';
 // each game's own module loads the first time it's played (most sessions never sit down at a table)
 const slots = () => import('./slots.js'), blackjack = () => import('./blackjack.js'), roulette = () => import('./roulette.js'),
-  darts = () => import('./darts.js'), pool = () => import('./pool.js');
+  darts = () => import('./darts.js'), pool = () => import('./pool.js'), wheel = () => import('./wheel.js');
 
 const GAMES = {
-  slots: { load: slots, title: 'Arnett Slots', sub: 'Riverboat Casino', bets: [10, 50, 100, 500] },
-  blackjack: { load: blackjack, title: 'Blackjack', sub: 'Riverboat Casino', bets: [10, 50, 100, 500] },
-  roulette: { load: roulette, title: 'Roulette', sub: 'Riverboat Casino · European wheel', bets: [10, 50, 100, 500], chips: true },
+  // bets: the steps the bet goes through (the first and last are the table limits)
+  slots: { load: slots, title: 'Arnett Slots', sub: 'Riverboat Casino', bets: [5, 10, 25, 50, 100, 250, 500] },
+  blackjack: { load: blackjack, title: 'Blackjack', sub: 'Riverboat Casino', bets: [10, 25, 50, 100, 250, 500, 1000, 2500, 5000] },
+  roulette: { load: roulette, title: 'Roulette', sub: 'Riverboat Casino · European wheel', bets: [5, 10, 25, 50, 100, 250, 500, 1000], chips: true },
+  wheel: { load: wheel, title: 'Lucky Wheel', sub: 'Riverboat Casino · One free spin a day', bets: [0], free: true },
   darts: { load: darts, title: 'Darts', sub: '301 · straight out', bets: [0, 10, 50, 100, 500] },
   pool: { load: pool, title: '8-Ball', sub: 'Pool · solids and stripes', bets: [0, 10, 50, 100, 500] },
 };
@@ -38,7 +40,7 @@ function open(kind, def, opts, resolve) {
   const root = el('div', 'mg', `
     <div class="mg-panel mg-k-${kind}" role="dialog" aria-label="${def.title}">
       <h2 class="mg-title"></h2>
-      <div class="mg-sub"><span class="mg-subt"></span><span class="mg-cash"></span></div>
+      <div class="mg-sub"><span class="mg-subt"></span><span class="mg-stats"><span>Cash <b class="mg-cash"></b></span><span class="mg-st-stake">On the table <b class="mg-stake"></b></span><span>Session <b class="mg-net"></b></span></span></div>
       <div class="mg-body"></div>
       <div class="mg-msg" aria-live="polite"></div>
       <div class="mg-foot"><div class="mg-bets"></div><div class="mg-keys"></div><button class="mg-leave" type="button">Leave <kbd>Esc</kbd></button></div>
@@ -46,16 +48,24 @@ function open(kind, def, opts, resolve) {
   const $ = (s) => root.querySelector(s);
   $('.mg-title').textContent = opts.title || def.title;
   $('.mg-subt').textContent = opts.sub || def.sub;
-  const cashEl = $('.mg-cash'), msgEl = $('.mg-msg'), betsEl = $('.mg-bets');
+  const cashEl = $('.mg-cash'), msgEl = $('.mg-msg'), betsEl = $('.mg-bets'), stakeEl = $('.mg-stake'), netEl = $('.mg-net');
+  const bets = def.bets, paid = bets.filter((b) => b > 0);
+  if (paid.length > 1 && !opts.title) $('.mg-subt').textContent += ` · Limits ${money(paid[0])} to ${money(paid[paid.length - 1])}`;
 
-  // ---------- bet selector ----------
-  const bets = def.bets;
-  const want = opts.bet ?? bets[1]; // closest preset to what the caller asked for
+  // ---------- bet stepper (GTA V style: < $50 >) ----------
+  const want = opts.bet ?? bets[1]; // closest step to what the caller asked for
   let betI = bets.reduce((bi, b, i) => (Math.abs(b - want) < Math.abs(bets[bi] - want) ? i : bi), 0);
-  betsEl.innerHTML = `<span>${def.chips ? 'Chip' : 'Bet'}</span>` + bets.map((b, i) => `<button type="button" data-i="${i}">${b ? money(b) : 'Free'}</button>`).join('');
-  const betBtns = [...betsEl.querySelectorAll('button')];
-  const showBet = () => betBtns.forEach((b, i) => b.classList.toggle('on', i === betI));
-  betBtns.forEach((b) => b.addEventListener('click', () => { if (!ctx.betLocked) { betI = +b.dataset.i; showBet(); sfx.chip(); ctx.onBet?.(); } }));
+  betsEl.innerHTML = `<span>${def.chips ? 'Chip' : 'Bet'}</span><button type="button" data-d="-1" aria-label="Lower">&#9664;</button><b class="mg-betv"></b><button type="button" data-d="1" aria-label="Raise">&#9654;</button>`;
+  const betV = betsEl.querySelector('.mg-betv'), [downB, upB] = betsEl.querySelectorAll('button');
+  const showBet = () => { betV.textContent = bets[betI] ? money(bets[betI]) : 'Free'; downB.disabled = betI === 0; upB.disabled = betI === bets.length - 1; };
+  const stepBet = (d) => {
+    if (ctx.betLocked) return;
+    const i = Math.max(0, Math.min(bets.length - 1, betI + d));
+    if (i === betI) return;
+    betI = i; showBet(); sfx.chip(); ctx.onBet?.();
+  };
+  downB.addEventListener('click', () => stepBet(-1)); upB.addEventListener('click', () => stepBet(1));
+  betsEl.hidden = !!def.free; // (the Lucky Wheel: nothing to bet)
   showBet();
 
   let net = 0, wins = 0, losses = 0, msgTimer = 0;
@@ -65,6 +75,7 @@ function open(kind, def, opts, resolve) {
     cash: () => eco.cash,
     charge(n) { if (n <= 0) return true; if (!spend(n)) { ctx.say(`Not enough cash (${money(n)})`, 'bad'); sfx.lose(); return false; } net -= n; return true; },
     pay(n, why) { if (n <= 0) return; addCash(n, why); net += n; },
+    stake(n) { stakeEl.textContent = money(n); stakeEl.parentNode.classList.toggle('on', n > 0); }, // what's riding on this round
     result(won) { won ? wins++ : losses++; },
     lockBet(b) { ctx.betLocked = b; betsEl.classList.toggle('locked', b); },
     keys(html) { $('.mg-keys').innerHTML = html; },
@@ -82,9 +93,7 @@ function open(kind, def, opts, resolve) {
     if (e.repeat && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     if (e.key === 'Escape') { e.preventDefault(); leave(); return; }
     if (game.key?.(e)) { e.preventDefault(); return; }
-    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !ctx.betLocked) {
-      e.preventDefault(); betI = Math.max(0, Math.min(bets.length - 1, betI + (e.key === 'ArrowLeft' ? -1 : 1))); showBet(); sfx.click(); ctx.onBet?.();
-    }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); stepBet(e.key === 'ArrowLeft' ? -1 : 1); }
     if (e.code === 'Space') e.preventDefault();
   };
   const onKeyUp = (e) => game.keyup?.(e);
@@ -102,10 +111,12 @@ function open(kind, def, opts, resolve) {
   document.body.append(root);
   root.tabIndex = -1; root.focus({ preventScroll: true });
 
-  let last = performance.now(), raf = 0, shownCash = -1;
+  let last = performance.now(), raf = 0, shownCash = -1, shownNet = NaN;
+  ctx.stake(0);
   const frame = (now) => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (eco.cash !== shownCash) { shownCash = eco.cash; cashEl.textContent = money(eco.cash); }
+    if (net !== shownNet) { shownNet = net; netEl.textContent = (net > 0 ? '+' : '') + money(net); netEl.className = 'mg-net' + (net > 0 ? ' up' : net < 0 ? ' down' : ''); }
     game.frame?.(dt, now / 1000);
     raf = requestAnimationFrame(frame);
   };
@@ -115,6 +126,8 @@ function open(kind, def, opts, resolve) {
   function leave(forced = false) {
     if (ctx.closed) return;
     if (ctx.busy && !forced) { ctx.say('Hang on, let it finish', 'bad', 1500); return; }
+    const hold = !forced && game.hold?.(); // (a hand still being played: finish it first)
+    if (hold) { ctx.say(hold, 'bad', 2000); return; }
     ctx.closed = true;
     game.close?.(forced); // refunds unplayed chips; Esc forfeits a game in progress, a forced close refunds it
     cancelAnimationFrame(raf); clearTimeout(msgTimer);

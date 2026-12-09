@@ -4191,7 +4191,7 @@ function updateThreat(dt) {
     aimCopT = cop ? aimCopT + 0.15 : 0;
     if (aimCopT > 1 && wanted.stars === 0) { report('aimcop', me.x, me.z); aimCopT = -5; }
   }
-  threatState = armed ? { x: me.x, z: me.z, armed: w.kind === 'gun', aimAt } : null;
+  threatState = armed ? { x: me.x, z: me.z, armed: w.kind === 'gun', aimAt, aiming: aiming && w.kind === 'gun' } : null;
 }
 // where the camera is and which way it looks (so people and cars appear out of sight)
 const camDir = new THREE.Vector3();
@@ -4306,7 +4306,7 @@ initDealers({ scene, openShop, me: () => me, cam: () => camView(), dropCash, fee
 biz.initBiz({ scene, me: () => me, openShop, closeShop, enterRoom: (st) => enterRoom(st), leaveRoom: () => leaveRoom(), feed: (t) => ui.addFeed(t), prompt: (t) => ui.flashPrompt(t),
   announce: (t, sub, col) => ui.announce(t, sub, col), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundClick()), waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; } });
 phone.addContact({ name: 'Rook', color: '#37474f', menu: (push, note, render) => biz.phoneMenu(push, note, render) }); // your business associate
-initVenues({ openShop, clothingItems });
+initVenues({ openShop, clothingItems, face: (h) => { me.h = h; camYaw = h; camPitch = 0.12; me.vx = me.vz = 0; me.move = null; } }); // (face: turned to the table or machine you sit down at)
 phone.initPhone({
   player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh, inRoom: !!interior.room, inHall: !!interior.room?.hall, speed: me.veh ? Math.abs(me.veh.speed || 0) : 0 }),
   waypoint: () => waypoint,

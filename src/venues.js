@@ -14,12 +14,13 @@ let hooks = { openShop() {} };
 export function initVenues(h) { hooks = { ...hooks, ...h }; }
 
 // ---------- games ----------
-const BET = { pool: 20, darts: 10, slots: 5, blackjack: 25, roulette: 25 };
+const BET = { pool: 20, darts: 10, slots: 10, blackjack: 50, roulette: 25 };
 let gaming = false;
-async function play(kind, R) {
+async function play(kind, R, spot, me) {
   if (gaming) return;
   gaming = true;
-  const sub = R.kind === 'casino' ? R.store.name + (kind === 'roulette' ? ' · European wheel' : '') : undefined; // which casino you're in
+  if (spot.h !== undefined && me) { me.x = spot.x; me.z = spot.z; hooks.face?.(spot.h); } // sit down square to the table or the machine
+  const sub = R.kind === 'casino' ? R.store.name + (kind === 'roulette' ? ' · European wheel' : kind === 'wheel' ? ' · One free spin a day' : '') : undefined; // which casino you're in
   try { await minigames.start(kind, { bet: BET[kind], sub }); }
   catch (e) { console.warn('minigame', kind, e); ui.flashPrompt('Out of order'); }
   gaming = false;
@@ -68,12 +69,17 @@ function menuItems(key, me) {
 export function useVenue(me) {
   const R = interior.room;
   if (!R || !R.spots) return false;
-  let best = null, bd = Infinity;
-  for (const s of R.spots) { const d = Math.hypot(s.x - me.x, s.z - me.z); if (d < s.r && d < bd) { bd = d; best = s; } }
+  let best = null, bd = Infinity, taken = false;
+  for (const s of R.spots) {
+    const d = Math.hypot(s.x - me.x, s.z - me.z);
+    if (d < s.r && s.busy) taken = true; // (a machine someone is already playing)
+    else if (d < s.r && d < bd) { bd = d; best = s; }
+  }
+  if (!best && taken) { ui.flashPrompt('Someone is playing this one'); return true; }
   if (!best) return false;
   if (best.act === 'menu') hooks.openShop(best.title, menuItems(best.menu, me));
   else if (best.act === 'clothes') hooks.openShop(best.title, hooks.clothingItems ? hooks.clothingItems() : []);
-  else if (best.act !== 'drinks') play(best.act, R);
+  else if (best.act !== 'drinks') play(best.act, R, best, me);
   else if (R.kind === 'bar' && R.clerk?.dead) ui.flashPrompt('Nobody is serving');
   else if (R.kind === 'bar' && (R.store.alarmed || R.store.cooldown > 0)) ui.flashPrompt("The bartender won't serve you");
   else hooks.openShop(R.kind === 'casino' ? (R.hall ? 'Lone Wolf Bar' : 'Belle Bar') : R.store.name, drinkMenu(R, me));
