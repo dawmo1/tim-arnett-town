@@ -254,7 +254,17 @@ export function applyMods(v) {
   if (v.mesh.userData.neon) { v.mesh.remove(v.mesh.userData.neon); v.mesh.userData.neon.traverse((o) => o.geometry && o.geometry.dispose()); v.mesh.userData.neon = null; }
   if (m.neon !== null && m.neon !== undefined && !v.exploded && !v.T.bike && !v.T.boat && !v.T.heli) {
     const { strip, pool } = neonMats(m.neon), L = v.T.len, Wd = v.T.wid, g = new THREE.Group();
-    const s = new THREE.Mesh(mergeGeometries([-1, 1].map((k) => new THREE.BoxGeometry(0.04, 0.03, L * 0.7).translate(k * (Wd / 2 - 0.15), 0.16, 0))), strip);
+    // the strips run between the axles, clear of the tyres (they used to pass through them)
+    let z0 = -L * 0.35, z1 = L * 0.35;
+    if (P.wheels.length) {
+      v.mesh.updateMatrixWorld(true); const wp = new THREE.Vector3(), ws = new THREE.Vector3();
+      for (const w of P.wheels) {
+        const z = v.mesh.worldToLocal(w.getWorldPosition(wp)).z, r = 0.33 * w.getWorldScale(ws).y / (v.mesh.scale.y || 1) + 0.06;
+        if (z < 0) z0 = Math.max(z0, z + r); else z1 = Math.min(z1, z - r);
+      }
+      if (z1 - z0 < 0.4) { const c = (z0 + z1) / 2; z0 = c - 0.2; z1 = c + 0.2; }
+    }
+    const s = new THREE.Mesh(mergeGeometries([-1, 1].map((k) => new THREE.BoxGeometry(0.04, 0.03, z1 - z0).translate(k * (Wd / 2 - 0.15), 0.16, (z0 + z1) / 2))), strip);
     const q = new THREE.Mesh(new THREE.PlaneGeometry(Wd + 1.4, L + 1.2).rotateX(-Math.PI / 2).translate(0, 0.05, 0), pool);
     q.renderOrder = 1; g.add(s, q); v.mesh.add(g); v.mesh.userData.neon = g;
   }

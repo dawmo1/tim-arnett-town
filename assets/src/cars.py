@@ -408,6 +408,14 @@ def half_w(S, t):
     return hw
 
 
+def well_x(S, ta):
+    """|x| of a wheel well's inner side: clear of the tyre, and for the front (steered) axle of a tyre turned to full
+    lock (0.5 rad in the game: its front and back edges swing in by about 0.78 r)"""
+    if abs(ta - axles(S)[0]) < 1e-6:
+        return S['track'] / 2 - S['r'] * 0.78 - 0.03
+    return S['track'] / 2 - 0.2
+
+
 NS = 14  # points per half section (hi)
 HI_PTS = list(range(NS))
 LO_PTS = [0, 2, 4, 6, 8, 10, 12, 13]
@@ -437,8 +445,10 @@ def section(S, t):
             for i in range(1, 6):
                 if pts[i][2] < az:
                     pts[i][2] = min(az + (i - 1) * 0.004, cap - (5 - i) * 0.004)
-                    if i <= 2:
-                        pts[i][1] = hw - 0.05 + i * 0.02
+                    if i == 1:  # the underside meets the well's inner side (it used to run out to the sill, through the tyre)
+                        pts[i][1] = min(well_x(S, ta), hw - 0.03)
+                    elif i == 2:
+                        pts[i][1] = hw - 0.01
     return pts
 
 
@@ -955,7 +965,7 @@ def arches(M, S, Sf, lo):
         yc = y_of(S, ta)
         for sx in (1, -1):
             xo = half_w(S, ta) + 0.01
-            xi = S['track'] / 2 - 0.2
+            xi = well_x(S, ta)
             ring_o, ring_i = [], []
             for k in range(n + 1):
                 a = math.radians(-100 + 200 * k / n)
@@ -1020,6 +1030,10 @@ def interior(M, S, lo):
         rbox(M, (cx, yD + 0.29 + math.sin(tilt) * (bh + 0.1), hz + math.cos(tilt) * (bh + 0.1)), (0.26, 0.17, 0.09), Rb, 'interior', part, seg=(3, 2), e=0.5)
     if yRr is not None:
         rw = hwi * 2 - 0.08
+        Ra = S['r'] + S.get('arch_gap', 0.055)
+        for ta in axles(S):  # a back seat over the rear wheels is only as wide as the space between their tubs
+            if abs(y_of(S, ta) - yRr) < Ra + 0.4 and hz - 0.11 < S['r'] + Ra + 0.01:
+                rw = min(rw, 2 * min(well_x(S, ta), hwi - 0.02) - 0.02)
         rbox(M, (0, yRr, hz - 0.05), (rw, 0.12, 0.5), RF, 'interior', part, seg=(5, 2), e=0.25)
         rbox(M, (0, yRr + 0.27 + math.sin(tilt) * 0.28, hz + math.cos(tilt) * 0.28), (rw, 0.56, 0.12), Rb, 'interior', part, seg=(5, 2), e=0.25)
         for sx in (1, -1):
@@ -1047,19 +1061,54 @@ def interior(M, S, lo):
         tube(M, [tuple(sc), tuple(p1)], 0.014, 4, 'trim', part)
     cyl(M, sc - Rw[2] * 0.01, sc + Rw[2] * 0.03, 0.055, 10, 'trim', part)
     cyl(M, sc + Rw[2] * 0.03, sc + Rw[2] * 0.3, 0.035, 8, 'trim', part, caps=False)
-    # floor, firewall, side walls and parcel shelf (inward facing)
+    # floor, firewall, side walls and back wall (inward facing). Where a wheel well reaches into the cabin (the rear
+    # wheels under the back seat, the front ones under a van's cab) it's boxed in: a tub from the well's inner side
+    # out to the wall, so no tyre shows through the floor or the walls.
     yb = yc - 0.05
     zb2 = zbelt - 0.02
-    f0 = [M.vert((hwi, ya, zfl)), M.vert((-hwi, ya, zfl)), M.vert((-hwi, yb, zfl)), M.vert((hwi, yb, zfl))]
-    M.face(f0, 'interior', part)
-    fw = [M.vert((hwi, ya + 0.05, zb2)), M.vert((-hwi, ya + 0.05, zb2))]
-    M.face([f0[1], f0[0], fw[0], fw[1]], 'interior', part)
-    for sx in (1, -1):
-        x = sx * (hwi + 0.02)
-        q = [M.vert((x, ya, zfl)), M.vert((x, yb, zfl)), M.vert((x, yb, zb2)), M.vert((x, ya, zb2))]
-        M.face(q if sx < 0 else list(reversed(q)), 'interior', part)
-    if not S.get('open') and not S.get('gate'):
-        M.face([M.vert((hwi, yb, zb2)), M.vert((-hwi, yb, zb2)), M.vert((-hwi, yb, zfl)), M.vert((hwi, yb, zfl))], 'interior', part)
+    xw = hwi + 0.02
+    Ra = S['r'] + S.get('arch_gap', 0.055)
+    wells = []
+    for ta in axles(S):
+        w0, w1, top = y_of(S, ta) - Ra - 0.01, y_of(S, ta) + Ra + 0.01, min(S['r'] + Ra + 0.01, zb2)
+        xi = min(well_x(S, ta), hwi - 0.02)
+        if w1 > ya and w0 < yb and top > zfl + 0.01 and xi < hwi:
+            wells.append((max(ya, w0), min(yb, w1), top, xi))
+    cuts = sorted({ya, yb} | {y for w in wells for y in w[:2]})
+    well_at = lambda y: next((w for w in wells if w[0] <= y < w[1]), None)
+    V = lambda x, y, z: M.vert((x, y, z))
+    for y0, y1 in zip(cuts, cuts[1:]):
+        w = well_at((y0 + y1) / 2)
+        xf = w[3] if w else hwi
+        M.face([V(-xf, y0, zfl), V(xf, y0, zfl), V(xf, y1, zfl), V(-xf, y1, zfl)], 'interior', part)  # floor, facing up
+        for sx in (1, -1):
+            z0 = w[2] if w else zfl
+            if z0 < zb2 - 0.005:
+                x = sx * xw
+                q = [V(x, y0, z0), V(x, y1, z0), V(x, y1, zb2), V(x, y0, zb2)]
+                M.face(q if sx < 0 else list(reversed(q)), 'interior', part)
+            if w:  # the tub: top, inner side, and its ends where they stand inside the cabin
+                xi, top = sx * w[3], w[2]
+                q = [V(xi, y0, top), V(sx * xw, y0, top), V(sx * xw, y1, top), V(xi, y1, top)]
+                M.face(q if sx > 0 else list(reversed(q)), 'interior', part)
+                q = [V(xi, y0, zfl), V(xi, y1, zfl), V(xi, y1, top), V(xi, y0, top)]
+                M.face(q if sx < 0 else list(reversed(q)), 'interior', part)
+                if y0 > ya + 1e-6 and y0 == w[0]:
+                    q = [V(xi, y0, zfl), V(xi, y0, top), V(sx * xw, y0, top), V(sx * xw, y0, zfl)]
+                    M.face(q if sx < 0 else list(reversed(q)), 'interior', part)
+                if y1 < yb - 1e-6 and y1 == w[1]:
+                    q = [V(xi, y1, zfl), V(sx * xw, y1, zfl), V(sx * xw, y1, top), V(xi, y1, top)]
+                    M.face(q if sx < 0 else list(reversed(q)), 'interior', part)
+    # firewall (leaning back to the dash) and the back wall: notched round a well that runs past them
+    for y, zt, back in ((ya, zb2, False), (yb, zb2, True)):
+        if back and (S.get('open') or S.get('gate')):
+            continue
+        w = well_at(y - 1e-6 if back else y)
+        yt = y if back else ya + 0.05
+        segs = [(-hwi, hwi, zfl)] if not w else [(-w[3], w[3], zfl), (w[3], hwi, w[2]), (-hwi, -w[3], w[2])]
+        for x0, x1, z0 in segs:
+            q = [V(x1, y, z0), V(x0, y, z0), V(x0, yt, zt), V(x1, yt, zt)]
+            M.face(list(reversed(q)), 'interior', part)
     return seats
 
 
@@ -1067,7 +1116,7 @@ def underbody(M, S, lo):
     """(in the existing dark trim material, so no extra draw calls) a dark undertray between the wheels (so the car never looks hollow from low down) and, in high detail, an engine
     bay under the hood (block, cam cover, intake, battery, radiator) for when the hood springs open or comes off"""
     tf, tr = axles(S)
-    xw = S['track'] / 2 - 0.15
+    xw = min(S['track'] / 2 - 0.15, well_x(S, tf) - 0.01)  # (inside the front tyres' sweep at full lock)
     z = min(curve(S['sill'], t) for t in (0.3, 0.5, 0.7)) + 0.015
     y0, y1 = y_of(S, 0.06), y_of(S, 0.94)
     q = [M.vert((xw, y0, z)), M.vert((xw, y1, z)), M.vert((-xw, y1, z)), M.vert((-xw, y0, z))]
@@ -1078,7 +1127,7 @@ def underbody(M, S, lo):
     ya, yb = y_of(S, h0 + 0.04), y_of(S, h1 - 0.015)
     zf = curve(S['sill'], (h0 + h1) / 2) + 0.06
     zt = min(curve(S['belt'], h0 + 0.05), curve(S['belt'], h1)) - 0.06
-    xb = min(S['track'] / 2 - 0.2, half_w(S, (h0 + h1) / 2) - 0.12)
+    xb = min(well_x(S, axles(S)[0]) - 0.01, half_w(S, (h0 + h1) / 2) - 0.12)
     M.face([M.vert((xb, ya, zf)), M.vert((xb, yb, zf)), M.vert((-xb, yb, zf)), M.vert((-xb, ya, zf))], 'trim', 'body')  # bay floor, facing up
     for sx in (1, -1):  # inner wings
         f = [M.vert((sx * xb, ya, zf)), M.vert((sx * xb, yb, zf)), M.vert((sx * xb, yb, zt)), M.vert((sx * xb, ya, zt))]
@@ -2131,9 +2180,10 @@ def build_bus(key):
             panel(M, (sx * (W / 2 + 0.005), 0.0, 0.42), RX(sx), L - 0.6, 0.16, 'trim', 'body')
         # doors on the curb side (right, -x): front double door and the rear door
         for (yd, wd) in ((yF + 0.85, 1.05), (yF + fo + wb - 1.3, 0.95)):
-            panel(M, (-(W / 2 + 0.006), yd, 1.5), RX(-1), wd, 2.25, 'trim', 'body')
+            # (6 mm clear of the colour stripe it crosses, so the far model doesn't flicker either)
+            panel(M, (-(W / 2 + 0.011), yd, 1.5), RX(-1), wd, 2.25, 'trim', 'body')
             for sy in (-1, 1):
-                panel(M, (-(W / 2 + 0.009), yd + sy * wd / 4, 1.6), RX(-1), wd / 2 - 0.08, 1.85, 'glass', 'body')
+                panel(M, (-(W / 2 + 0.017), yd + sy * wd / 4, 1.6), RX(-1), wd / 2 - 0.08, 1.85, 'glass', 'body')
         # front: two-piece windshield, destination sign, headlamps, bumper, bike rack
         yf = yF + 0.12
         panel(M, (0, yf - 0.005, 1.95), RF, W - 0.3, 1.55, 'glass', 'body')
@@ -2214,7 +2264,7 @@ def build_bike(key, scooter=False):
             rbox(M, (0, -0.08, 0.3), (0.3, 0.12, 0.62), RF, 'trim', 'body', seg=sg, e=0.3)  # floorboard
             rbox(M, (0, -0.48, 0.66), (0.42, 0.75, 0.16), (Vector((1, 0, 0)), Vector((0, math.sin(0.25), math.cos(0.25))), Vector((0, -math.cos(0.25), math.sin(0.25)))), 'paint', 'body', seg=sg, e=0.35)  # leg shield
             rbox(M, (0, 0.3, 0.86), (0.3, 0.1, 0.66), RF, 'interior', 'body', seg=sg, e=0.35)  # seat
-            rbox(M, (0, wf, rad + 0.16), (0.16, 0.12, 0.4), RF, 'paint', 'body', seg=(3, 2), e=0.4)  # front mudguard
+            rbox(M, (0, wf, 2 * rad + 0.08), (0.16, 0.12, 0.4), RF, 'paint', 'body', seg=(3, 2), e=0.4)  # front mudguard (over the tyre, 2 cm clear)
             cyl(M, (0, -0.62, 0.45), (0, -0.56, 1.0), 0.03, 6, 'trim', 'body')  # steering column
             rbox(M, (0, -0.58, 1.04), (0.3, 0.12, 0.2), RF, 'paint', 'body', seg=sg, e=0.4)  # headset
             tube(M, [(-0.34, -0.55, 1.06), (0.34, -0.55, 1.06)], 0.014, 5, 'trim', 'body')
@@ -2249,7 +2299,7 @@ def build_bike(key, scooter=False):
                     tube(M, [(sx * 0.1, 0.05, 0.42), (sx * 0.1, wr, rad)], 0.025, 5, 'trim', 'body')
                     box(M, (sx * 0.17, 0.05, 0.38), (0.1, 0.03, 0.03), RF, 'trim', 'body')
                 cyl(M, (0, 0.35, 0.6), (0, 0.55, 0.85), 0.03, 6, 'caliper', 'body')  # shock
-                rbox(M, (0, wf + 0.02, rad + 0.13), (0.13, 0.08, 0.42), RF, 'paint', 'body', seg=(3, 2), e=0.4)  # front fender
+                rbox(M, (0, wf + 0.02, 2 * rad + 0.06), (0.13, 0.08, 0.42), RF, 'paint', 'body', seg=(3, 2), e=0.4)  # front fender (over the tyre, 2 cm clear)
                 box(M, (0, 0.92, 0.74), (0.18, 0.008, 0.11), RB, 'plate', 'body')
                 for sx in (1, -1):
                     box(M, (sx * 0.12, 0.88, 0.8), (0.05, 0.03, 0.03), RB, 'lamp_amber', 'body')

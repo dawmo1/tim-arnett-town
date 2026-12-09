@@ -10,6 +10,10 @@
 // packed again with pack-glb.mjs.
 //   node fix-zfight.mjs [--dry] [--lift m] file.glb ...      (default lift: 8 mm for buildings, 2 mm for the rest)
 // Packed positions keep 1 mm precision however far out (pack-glb.mjs posBits), so the lifts survive packing.
+// Vehicles (cars*, military, ebike, planes: the files the game looks at from a metre off) get a wider search: faces
+// whose normals sit either side of a bucket edge or lean up to 6 degrees apart (a handle cap on a curved door, a lens on
+// a rounded wing) are compared by how far apart they really are where they overlap, not by their plane offsets. Their
+// low detail models (_lo, drawn 30-150 m off where the depth buffer's step is 1-5 mm) are lifted 6 mm instead of 2.
 // Run it again after re-exporting a model from Blender (assets/src/*.py), before pack-glb.mjs for the packed ones.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -43,9 +47,58 @@ function clip(subj, cp) {
   return out;
 }
 
+// The vehicles' search: every pair of faces in one copy whose boxes meet (a 10 cm grid), facing the same way within
+// 6 degrees, that look different; their overlap (in the first one's plane) and, at each corner of it, how far the
+// other face is along that normal. A pair within the lift (plus BEHIND) everywhere it overlaps is lifted apart.
+function widePairs(T, liftOf) {
+  const out = [], C = 0.1, cos4 = Math.cos((6 * Math.PI) / 180), byG = new Map();
+  for (const t of T) { let a = byG.get(t.pr.g); if (!a) byG.set(t.pr.g, (a = [])); a.push(t); }
+  const P = (t, k) => [t.WP[t.v[k] * 3], t.WP[t.v[k] * 3 + 1], t.WP[t.v[k] * 3 + 2]];
+  for (const [g, list] of byG) {
+    const LIFT = liftOf(g), grid = new Map();
+    list.forEach((t, i) => {
+      const p = [0, 1, 2].map((k) => P(t, k)); t.P3 = p;
+      const lo = [0, 1, 2].map((c) => Math.floor(Math.min(p[0][c], p[1][c], p[2][c]) / C)), hi = [0, 1, 2].map((c) => Math.floor(Math.max(p[0][c], p[1][c], p[2][c]) / C));
+      t.cells = [];
+      for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) { const k = x + ',' + y + ',' + z; t.cells.push(k); let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(i); }
+    });
+    const seen = new Set();
+    list.forEach((A, i) => {
+      for (const k of A.cells) for (const j of grid.get(k)) {
+        if (j <= i) continue;
+        const key = i * 1e7 + j; if (seen.has(key)) continue; seen.add(key);
+        const B = list[j];
+        if (A.n[0] * B.n[0] + A.n[1] * B.n[1] + A.n[2] * B.n[2] < cos4) continue;
+        const differ = A.pr.mi !== B.pr.mi || (A.col && B.col && Math.abs(A.col[0] - B.col[0]) + Math.abs(A.col[1] - B.col[1]) + Math.abs(A.col[2] - B.col[2]) > 0.02);
+        if (!differ) continue;
+        // quick reject: B's corners all well off A's plane on one side
+        const dB = B.P3.map((q) => A.n[0] * q[0] + A.n[1] * q[1] + A.n[2] * q[2] - A.d);
+        if (Math.min(...dB) > LIFT + BEHIND + 0.02 || Math.max(...dB) < -(LIFT + BEHIND + 0.02)) continue;
+        const [nx, ny, nz] = A.n; let u = Math.abs(nx) < 0.9 ? [0, nz, -ny] : [-nz, 0, nx]; const ul = Math.hypot(...u); u = u.map((x) => x / ul);
+        const w = [ny * u[2] - nz * u[1], nz * u[0] - nx * u[2], nx * u[1] - ny * u[0]];
+        const pp = (t) => { const r = t.P3.map((q) => [q[0] * u[0] + q[1] * u[1] + q[2] * u[2], q[0] * w[0] + q[1] * w[1] + q[2] * w[2]]); if (area2(r) < 0) r.reverse(); return r; };
+        const ov = clip(pp(A), pp(B)); if (ov.length < 3) continue;
+        const ar = Math.abs(area2(ov)); if (ar < MIN_AREA) continue;
+        // at each overlap corner (on A's plane), B's height over A along A's normal
+        const nb = B.n[0] * nx + B.n[1] * ny + B.n[2] * nz;
+        const hs = ov.map(([a, b]) => { const X = [a * u[0] + b * w[0] + nx * A.d, a * u[1] + b * w[1] + ny * A.d, a * u[2] + b * w[2] + nz * A.d]; return -(B.n[0] * X[0] + B.n[1] * X[1] + B.n[2] * X[2] - B.d) / nb; });
+        if (Math.max(...hs.map(Math.abs)) > LIFT + BEHIND) continue;
+        const ca = ar / A.area, cb = ar / B.area;
+        const top = Math.abs(ca - cb) > 0.05 ? (ca > cb ? A : B) : (A.area <= B.area ? A : B), base = top === A ? B : A;
+        const s = top === B ? Math.min(...hs) : Math.min(...hs.map((h) => -h)); // the overlay's least height over its surface
+        if (s < -BEHIND || s >= LIFT * 0.75) continue;
+        out.push({ top, base, lift: LIFT - s, ar });
+      }
+    });
+  }
+  return out;
+}
+
 function fix(file) {
   const { json, bin, packed } = readGlb(readFileSync(file)); // (a packed file comes back decoded)
   const LIFT = +arg('--lift') || (/landmarks|regions/.test(file) ? 0.008 : 0.002);
+  const WIDE = /(^|\/)(cars\w*|military|ebike|planes)\.glb$/.test(file), LIFT_LO = WIDE ? Math.max(LIFT, 0.006) : LIFT;
+  const liftOf = (g) => (/#lo/.test(g) ? LIFT_LO : LIFT);
   // every drawn primitive with its world matrix and its copy (top-level object + level of detail)
   const inst = [];
   const walk = (ni, M, chain) => {
@@ -82,6 +135,7 @@ function fix(file) {
       }
     });
   }
+  const pairs = WIDE ? widePairs(T, liftOf) : [];
   // same plane: normals in one 1/40 cell, offsets in 1 cm slabs (each pair looked at from the lower slab)
   const buckets = new Map();
   for (const t of T) {
@@ -91,8 +145,7 @@ function fix(file) {
     const k = Math.round(nx * 40) + ',' + Math.round(ny * 40) + ',' + Math.round(nz * 40) + ',' + Math.floor(d / 0.01);
     let a = buckets.get(k); if (!a) buckets.set(k, (a = [])); a.push(t);
   }
-  const pairs = [];
-  for (const [k, arr] of buckets) {
+  if (!WIDE) for (const [k, arr] of buckets) {
     const ps = k.split(','), all = arr.concat(buckets.get(ps.slice(0, 3).join(',') + ',' + (+ps[3] + 1)) || []);
     if (all.length < 2) continue;
     const [nx, ny, nz] = arr[0].cn; let u = Math.abs(nx) < 0.9 ? [0, nz, -ny] : [-nz, 0, nx]; const ul = Math.hypot(...u); u = u.map((x) => x / ul);

@@ -592,6 +592,9 @@ function lodSwitch(g) {
 // body (single-sided panels); the pan is one flat downward-facing layer under everything between the wheels, in the
 // same flat black as the models' own 'under' parts, merged into the LOD models like any other part (no extra draws).
 const WHEEL_R = 0.33;
+// the wheels' drawn steering lock where a full 0.5 rad would push a tyre through the body: the bus's front tyres sit inside
+// its skirts, and the monster truck's huge tyres swing in under the raised body (the handling is unchanged)
+const STEER_MAX = { bus: 0.2, monster: 0.2 };
 const NO_PAN = new Set([...BIKE_KEYS, 'boat', 'heli', 'jetski', 'pontoon', 'monster', 'tractor', 'combine', 'atv', 'golfcart']);
 const archRoom = new Map(); // key -> metres the body can come down over its wheels before a tyre shows through (Infinity: no arches)
 export const roomOf = (v) => v?.mesh?.userData?.parts?.room ?? Infinity;
@@ -645,14 +648,14 @@ function underside(key, src) {
   }
   if (!wheels.length || key === 'monster') { archRoom.set(key, Infinity); return; } // (the monster truck's body rides 95 cm up on its own wheels)
   const G = bodyGrid(src);
-  // arches: from the top of each tyre (across its tread, along its front and back) up to the topmost skin above it
-  // (the wing, the quarter panel, a bed floor). The models' wheel-well liners sit ~5.5 cm over the tyres, and above
-  // that a tyre shows through a wing or into a truck's cab (seen through its windscreen), so never more than 5 cm.
-  // carmods.js lowers the body that far at most and makes up the rest with low-profile wheels.
+  // arches: from the top of each tyre (across its tread, along its front and back) up to the first skin above it
+  // (the wheel-well liner or arch roof, else the wing, the quarter panel, a bed floor). The liners sit ~5.5 cm over
+  // the tyres; a low car whose wings come down past its tyre tops (the roof of the arch under the shoulder line) gets
+  // no travel at all, so a bump never pushes the tyre up through it. Never more than 5 cm.
   let room = Infinity;
   for (const w of wheels) for (const fx of [-0.6, -0.3, 0, 0.3, 0.6]) for (const fz of [-0.6, -0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45, 0.6]) {
     const x = w.x + fx * w.hw, dz = fz * w.r, top = w.y + Math.sqrt(w.r * w.r - dz * dz);
-    const hit = surfaces(G, x, w.z + dz).pop();
+    const hit = surfaces(G, x, w.z + dz).find((s) => s > w.y + w.r * 0.3);
     if (hit !== undefined && hit > w.y + w.r * 0.3) room = Math.min(room, hit - top);
   }
   archRoom.set(key, Math.max(0, Math.min(0.05, room - 0.015))); // (a margin for the skin between the samples)
@@ -787,7 +790,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   const P = parts.parts;
   parts.hood = P.hood; parts.trunk = P.trunk; parts.bumpF = P.bumpF; parts.bumpR = P.bumpR;
   parts.doorL = P.doorL; parts.doorR = P.doorR; parts.doorL2 = P.doorL2; parts.doorR2 = P.doorR2;
-  if (key === 'monster') { for (const c of root.children) c.position.y += 0.95; for (const w of parts.wheels) { w.scale.multiplyScalar(2.3); w.position.y = 0.95; w.position.x *= 1.12; } for (const k in parts.seats) parts.seats[k].y += 0.95; }
+  if (key === 'monster') { for (const c of root.children) c.position.y += 0.95; for (const w of parts.wheels) { w.scale.set(w.scale.x * 2, w.scale.y * 2.3, w.scale.z * 2.3); w.position.y = 0.95; w.position.x *= 1.5; } for (const k in parts.seats) parts.seats[k].y += 0.95; }
   if (P.rotor) g.userData.rotor = P.rotor;
   // light bars (police, ambulance, fire) get flare spots on the roof
   if (POLICE_KEYS.has(key) || key === 'ambulance' || key === 'fire') {
@@ -799,6 +802,8 @@ export function buildCarMesh(ti, color, opts = {}) {
   // a stand-in for the old "driver head" (people are seated in cars by main.js now)
   const head = new THREE.Object3D(); head.visible = false; body.add(head);
   g.userData.driverHead = head;
+  parts.noSteer = BIKE_KEYS.has(key);
+  parts.steerMax = STEER_MAX[key] ?? Infinity;
   parts.room = archRoom.get(key) ?? Infinity; // (carmods: how low the suspension can go; animateWheels: how far a bump pushes a wheel up)
   g.userData.body = body;
   g.userData.parts = parts;
@@ -859,7 +864,7 @@ export function animateWheels(v, dt) {
     if (w.userData.y0 === undefined) w.userData.y0 = w.position.y;
     w.position.y = w.userData.y0 - (v.sy || 0); // wheels stay on the road while the body bounces
     w.userData.spin.rotation.x += (sp * dt) / w.userData.r;
-    if (w.userData.front) w.rotation.y = v.steerVis;
+    if (w.userData.front && !P.noSteer) w.rotation.y = Math.max(-P.steerMax, Math.min(P.steerMax, v.steerVis)); // (a bike's fork is part of its frame: its wheel stays straight rather than turn through the fork legs)
   }
 }
 

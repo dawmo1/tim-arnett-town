@@ -1147,10 +1147,13 @@ def build_golfcart(key):
     Mh, Ml = Mesh(), Mesh()
     for M, lo in ((Mh, False), (Ml, True)):
         sg = (2, 2) if lo else (5, 3)
-        # front cowl, floor, rear body under the seats
-        rbox(M, (0, fl - 0.08, 0.55), (1.12, 0.48, 0.7), RF, 'paint', 'body', seg=sg, e=0.35)
-        slab(M, -0.58, 0.58, fl + 0.2, rl - 0.45, 0.25, 0.32, 'trim', 'body')
-        rbox(M, (0, 0.55, 0.5), (1.15, 0.5, 1.1), RF, 'paint', 'body', seg=sg, e=0.3)
+        # front cowl, floor, rear body under the seats: full width only above the tyres (and clear of the front ones
+        # turned to full lock), narrower between the wheels below that
+        rbox(M, (0, fl - 0.08, 0.65), (1.12, 0.3, 0.7), RF, 'paint', 'body', seg=sg, e=0.35)
+        rbox(M, (0, fl - 0.08, 0.43), (0.5, 0.26, 0.66), RF, 'paint', 'body', seg=sg, e=0.35)
+        slab(M, -0.58, 0.58, fl + 0.27, rl - 0.45, 0.25, 0.32, 'trim', 'body')
+        rbox(M, (0, 0.55, 0.64), (1.15, 0.28, 1.1), RF, 'paint', 'body', seg=sg, e=0.3)
+        rbox(M, (0, 0.55, 0.4), (0.66, 0.3, 1.06), RF, 'paint', 'body', seg=sg, e=0.3)
         # front bench and rear-facing back bench
         seat_block(M, (0, 0.2, 0.74), 1.0, lo, back=0.45)
         seat_block(M, (0, 0.95, 0.74), 1.0, lo, face=1, back=0.38)
