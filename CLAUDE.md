@@ -138,6 +138,7 @@ python3 tools/serve.py 8765
 - An upgrade to add a mod shop to your own garage.
 - Better car visual effects and sounds.
 - Much better character models and animations for all players.
+- Chat no longer saves: each message disappears after a minute (Dain, 2026-12-09). Today `net.js` loads the last 30 on join (`limitToLast(30)`) and prunes to 100; the rules let anyone delete a message only once it's an hour old (`chat/$m` `.write`, `t < now - 3600000`). Needs: skip messages over 60 s old on join (by server time), fade lines out of the chat box after 60 s, have clients delete messages over a minute old, and change that rule to `now - 60000` (rules publish).
 
 **Friday: weapons and apartments update**
 - Condos in Geneseo.
