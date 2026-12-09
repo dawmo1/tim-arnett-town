@@ -2,6 +2,21 @@
 // Add a new day at the TOP for every update that goes live (date as YYYY-MM-DD, a short title, a few bullets).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { date: '2026-12-09', title: 'Casino, hangars, decals and more', items: [
+    'Casino: tables show your cash, what is on the table and your session total, with bet arrows and table limits. Blackjack lets you split and double after a split, roulette has column bets, and the Isle Casino slot machines work.',
+    'New Lucky Wheel by the doors of both casinos: one free spin a day for up to $25,000.',
+    'Buy hangars at Davenport Municipal and Quad City International and store your planes and helicopters there.',
+    'Big Muddy Defense Surplus (phone) sells a tank ($2.4 million) and a fighter jet ($4.2 million). Your own tank or jet does not bring the police.',
+    'The Play map lists your garages and hangars, and starting there puts you inside next to your vehicles.',
+    'Mod shops sell decals for the hood, roof, trunk, doors or a full livery, and you can put your own picture on your car. Only you see your own pictures.',
+    'New weapon wheel with your stash on it (or press K). The Stash phone app is gone.',
+    'New Cash Tapp phone app: send money to, or request money from, players online, up to $10,000 at a time.',
+    'Deductibles are 30% cheaper. If another player destroys your car, they are charged the deductible right away (their bank can go negative) and your claim is free.',
+    'Hospital bills are capped at $1,000.',
+    'The tank is much tougher. Lowered cars no longer have tyres poking through, and cars have a solid underside.',
+    'If you get stuck in a road or under a bridge, you are put back on open ground close by.',
+    'The tanks and jets at Rock Island Arsenal have map icons, and ones left abandoned now go back to their spots.',
+  ] },
   { date: '2026-12-08', title: 'Doorbells', items: [
     "Visit a friend: press E at their apartment's door while they're inside, and pick Ring with their name. They get asked whether to let you in.",
     'If you own a place in the same building, the door gives you all the choices at once: your apartment, your garage, or ringing whoever is home.',
