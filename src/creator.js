@@ -4,11 +4,11 @@
 // network use, so nothing else changes.
 import * as THREE from 'three';
 import { makeCharacter, animateCharacter, disposeCharacter, normLook } from './character.js';
-import { BODIES, SKIN, HAIRC, CLOTH, TOPS, BOTTOMS, SHOES, HAIRS, HATS, GLASSES, BEARDS, MALE_FACES, FEMALE_FACES, randomLook } from './people/looks.js';
+import { BODIES, SKIN, HAIRC, CLOTH, TOPS, BOTTOMS, SHOES, HAIRS, HATS, GLASSES, BEARDS, MALE_FACES, FEMALE_FACES, randomLook, isFemale } from './people/looks.js';
 
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 const NAME = {
-  base: 'Average', heavy: 'Heavy', slim: 'Slim', female: 'Woman', muscle: 'Muscular',
+  base: 'Average', heavy: 'Heavy', slim: 'Slim', female: 'Woman', muscle: 'Muscular', curvy: 'Curvy', fit: 'Athletic', dad: 'Dad bod',
   tee: 'T-shirt', tank: 'Tank top', polo: 'Polo', shirt_s: 'Short-sleeve shirt', shirt_l: 'Dress shirt & tie', hoodie: 'Hoodie', zip: 'Zip jacket',
   suit: 'Suit jacket', sweater: 'Sweater', flannel: 'Flannel', track: 'Track jacket', blouse: 'Blouse', varsity: 'Varsity jacket', coat: 'Long coat',
   hivis: 'Hi-vis vest', puffer: 'Puffer jacket', denim: 'Denim jacket', jersey: 'Sports jersey', scrubs: 'Scrubs', chore: 'Work jacket',
@@ -17,7 +17,7 @@ const NAME = {
   sneaker: 'Sneakers', dress: 'Dress shoes', boot: 'Boots',
   short: 'Short', crew: 'Crew cut', buzz: 'Buzz cut', curly: 'Curly', afro: 'Afro', mohawk: 'Mohawk', balding: 'Bald patch', long: 'Long', bob: 'Bob',
   shoulder: 'Shoulder length', pony: 'Ponytail', bun: 'Bun', dreads: 'Dreadlocks', sidepart: 'Side part', slick: 'Slicked back', fade: 'Skin fade',
-  pixie: 'Pixie cut', wavy: 'Long waves', braids: 'Braids', manbun: 'Man bun',
+  pixie: 'Pixie cut', wavy: 'Long waves', braids: 'Braids', manbun: 'Man bun', flattop: 'Flat top', spiky: 'Spiky', cornrows: 'Cornrows', pompadour: 'Pompadour', mullet: 'Mullet',
   cap: 'Baseball cap', beanie: 'Beanie', hard: 'Hard hat', trucker: 'Seed cap', cowboy: 'Cowboy hat', bucket: 'Bucket hat',
   full: 'Full beard', goatee: 'Goatee', mustache: 'Mustache', chinstrap: 'Chin strap', boxed: 'Short beard', shades: 'Sunglasses', clear: 'Glasses',
 };
@@ -32,11 +32,11 @@ const BOT_OK = ['jeans', 'slacks', 'shorts', 'cargo', 'sweats', 'skirt', 'leggin
 const HAT_OK = [0, ...['cap', 'beanie', 'hard', 'trucker', 'cowboy', 'bucket'].map((n) => HATS.indexOf(n))];
 const range = (n) => [...Array(n).keys()];
 // rows: [label, look index, allowed values, value name, camera shot, colour swatch?]
-const faces = (L) => (L[1] === 3 ? FEMALE_FACES : MALE_FACES);
+const faces = (L) => (isFemale(L) ? FEMALE_FACES : MALE_FACES);
 const FACE_N = { 0: 'Face 1', 1: 'Face 2', 2: 'Face 3', 3: 'Face 4', 4: 'Face 5', 5: 'Face 6', 10: 'Young', 12: 'Older', 6: 'Face 1', 7: 'Face 2', 8: 'Face 3', 9: 'Face 4', 11: 'Young', 13: 'Older' };
 const ROWS = [
   { cat: 'Heritage' },
-  { label: 'Body', k: 1, vals: () => [0, 2, 4, 1, 3], name: (v) => NAME[BODIES[v]], shot: 'body' },
+  { label: 'Body', k: 1, vals: () => [0, 2, 4, 7, 1, 3, 6, 5], name: (v) => NAME[BODIES[v]], shot: 'body' },
   { label: 'Face', k: 2, vals: faces, name: (v) => FACE_N[v] || 'Face', shot: 'face' },
   { label: 'Skin tone', k: 3, vals: () => range(SKIN.length), name: (v) => SKIN_N[v], sw: (v) => SKIN[v], shot: 'face' },
   { cat: 'Hair' },
@@ -119,7 +119,7 @@ export function createCreator(ctx) {
     const vals = r.vals(C.L), cur = Math.max(0, vals.indexOf(C.L[r.k]));
     C.L[r.k] = vals[(cur + d + vals.length) % vals.length];
     if (r.k === 1 && !faces(C.L).includes(C.L[2])) C.L[2] = faces(C.L)[0]; // a woman's or a man's face to match the body
-    if (r.k === 1 && C.L[1] !== 3 && C.L[9] === BOTTOMS.indexOf('skirt')) C.L[9] = BOTTOMS.indexOf('jeans');
+    if (r.k === 1 && !isFemale(C.L) && C.L[9] === BOTTOMS.indexOf('skirt')) C.L[9] = BOTTOMS.indexOf('jeans');
     ctx.sound('click'); rebuild(); render();
   }
   function select(i) {
@@ -152,7 +152,7 @@ export function createCreator(ctx) {
     e.stopImmediatePropagation();
   }
   addEventListener('keydown', onKey, true);
-  function randomise() { const keep = C.L[1] === 3; C.L = randomLook(Math.random, { female: keep }); C.L[18] = 0; ctx.sound('confirm'); rebuild(); render(); }
+  function randomise() { const keep = isFemale(C.L); C.L = randomLook(Math.random, { female: keep }); C.L[18] = 0; ctx.sound('confirm'); rebuild(); render(); }
   root.querySelector('.ccRandom').addEventListener('click', randomise);
   root.querySelector('.ccSave').addEventListener('click', () => finish(true));
   root.querySelector('.ccCancel').addEventListener('click', () => finish(false));

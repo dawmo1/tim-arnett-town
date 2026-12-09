@@ -137,14 +137,14 @@ export function setExpression(ch, scared) {
 }
 
 // hair + hat + beard + glasses (rigid on the head) and clothing overlays (skinned) merged into one geometry
-const LONG_HAIR = ['long', 'shoulder', 'pony', 'wavy', 'braids'];
+const LONG_HAIR = ['long', 'shoulder', 'pony', 'wavy', 'braids', 'mullet'];
 const OVER_TOP = { hoodie: ['top_hood'], coat: ['top_collar'], puffer: ['top_collar'], swat: ['top_vest'], police: ['bot_dutybelt'] };
 const OVER_BOT = { skirt: ['top_skirt'] };
 function accessoryGeometry(L) {
   const mask = MASKS[L[18]];
   const hat = HATS[L[13]];
   let hair = mask ? null : HAIRS[L[4]];
-  if (hat && hair && ['afro', 'mohawk', 'bun', 'dreads', 'manbun'].includes(hair)) hair = 'short';
+  if (hat && hair && ['afro', 'mohawk', 'bun', 'dreads', 'manbun', 'flattop', 'spiky', 'pompadour'].includes(hair)) hair = 'short';
   if (['swat', 'fire', 'hard', 'police', 'cowboy'].includes(hat)) hair = hair && LONG_HAIR.includes(hair) ? hair : hair ? 'buzz' : null;
   const parts = [hair && 'hair_' + hair, hat && 'hat_' + hat, !mask && BEARDS[L[16]] && 'beard_' + BEARDS[L[16]], GLASSES[L[15]] && 'glasses_' + GLASSES[L[15]],
     ...(OVER_TOP[TOPS[L[6]]] || []), ...(OVER_BOT[BOTTOMS[L[9]]] || [])].filter(Boolean);

@@ -108,7 +108,7 @@ function faceBase(f) {
   for (const s of [-1, 1]) radial(0.5 + s * 0.16, 0.405, 0.06, `rgba(70,35,25,${0.28 * k})`); // under the cheekbones
   for (const s of [-1, 1]) radial(0.5 + s * 0.26, 0.58, 0.07, `rgba(70,40,30,${0.25 * k})`); // temples
   grad(0.5, 0.2, 0.5, 0.34, [[0, `rgba(60,30,20,${0.5 * k})`], [1, 'rgba(0,0,0,0)']]); // jaw and under the chin
-  shade((c) => { const gr = c.createLinearGradient(X(0.2), 0, X(0.8), 0); for (const [o, a] of [[0, 0.3], [0.22, 0.12], [0.5, 0], [0.78, 0.12], [1, 0.3]]) gr.addColorStop(o, `rgba(60,30,20,${a * k})`); c.fillStyle = gr; c.fillRect(X(0.2), Y(0.45), X(0.8) - X(0.2), Y(0.2) - Y(0.45)); }); // jaw sides
+  for (const s of [-1, 1]) radial(0.5 + s * 0.27, 0.32, 0.15, `rgba(60,30,20,${0.32 * k})`); // jaw sides (soft: no edge on the cheek)
   radial(0.5, 0.31, 0.04, 'rgba(255,255,255,0.12)'); // chin
 }
 function eye(cu, v, f, scared, s) { // small, dark and hooded: a lid shadow, a dull white and a dark iris
@@ -125,10 +125,14 @@ function eye(cu, v, f, scared, s) { // small, dark and hooded: a lid shadow, a d
   line(K, 175, [[cu - w * 0.8, v + h * 2.0], [cu + w * 0.8, v + h * 2.1]], 1.6);
   line(K, 195, [[cu - w * 0.8, v - h * 1.1], [cu + w * 0.8, v - h * 1.1]], 1.4);
 }
-function brow(cu, v, f, scared, angry, s) {
-  const t = (f.fem ? 9 : 13) * f.bt, w = 0.074;
-  const inner = scared ? 0.025 : angry ? -0.02 : 0, outer = scared ? -0.005 : angry ? 0.012 : 0.004;
-  line(B, f.fem ? 95 : 70, [[cu - s * w, v + inner], [cu, v + 0.012 + (inner + outer) / 2], [cu + s * w, v + outer]], t);
+function brow(cu, v, f, scared, angry, s) { // a tapered brow: full at the inner end, thinning to a point at the outer end
+  const t = (f.fem ? 0.0115 : 0.016) * Math.min(1.35, f.bt), w = 0.07;
+  const inner = scared ? 0.025 : angry ? -0.02 : 0, outer = scared ? -0.005 : angry ? 0.012 : 0.002;
+  const at = (k) => [cu - s * w + s * 2 * w * k, v + inner + (outer - inner) * k + 0.016 * Math.sin(k * Math.PI) * (f.fem ? 1.2 : 0.8)];
+  const top = [], bot = [];
+  for (let i = 0; i <= 6; i++) { const k = i / 6, [u, vv] = at(k), h = t * (1 - 0.7 * k ** 1.4); top.push([u, vv + h * 0.55]); bot.push([u, vv - h * 0.45]); }
+  poly(B, f.fem ? 95 : 70, [...top, ...bot.reverse()]);
+  shade((c) => { c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 1; for (let i = 0; i < 7; i++) { const [u, vv] = at(i / 7 + 0.04); c.beginPath(); c.moveTo(X(u), Y(vv - t * 0.3)); c.lineTo(X(u + s * 0.012), Y(vv + t * 0.4)); c.stroke(); } }); // hairs
 }
 function paintFace(i, scared) {
   const f = FACE[i];
