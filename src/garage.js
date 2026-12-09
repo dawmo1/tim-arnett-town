@@ -365,6 +365,7 @@ function dom() {
 #lscConsent .row{display:flex;gap:8px;padding:0 16px 14px}
 #lscConsent button{flex:1;padding:9px 0;border:0;font:600 18px var(--hud);cursor:pointer;background:var(--box);color:#fff}
 #lscConsent button[data-k=ok]{background:#fff;color:#000}
+body.lscOn #crosshair,body.lscOn #weaponBox,body.lscOn #bottomleft{visibility:hidden}
 #lscKeys{padding:5px 14px;font:500 14px var(--hud);color:rgba(255,255,255,.6);text-shadow:0 1px 2px #000}`;
   document.head.append(css);
   root = document.createElement('div'); root.id = 'lsc'; root.hidden = true;
@@ -460,7 +461,7 @@ export function openModShop(v, o = {}) {
   const m = modsOf(v);
   S = { v, saved: clone(m), stack: [{ title: v.T.name, items: menu(v), sel: 0 }], yaw: 0.9, o };
   root.querySelector('h2').textContent = o.name || 'Arnett Auto';
-  root.hidden = false;
+  root.hidden = false; document.body.classList.add('lscOn');
   addEventListener('keydown', onKey, true);
   render();
 }
@@ -468,7 +469,7 @@ export function closeModShop() {
   if (!S) return;
   S.v.mods = clone(S.saved); applyMods(S.v);
   const o = S.o;
-  S = null; root.hidden = true; root.querySelector('#lscConsent')?.remove();
+  S = null; root.hidden = true; document.body.classList.remove('lscOn'); root.querySelector('#lscConsent')?.remove();
   // uploaded pictures nobody's car wears any more (tried and not bought, or replaced) leave this browser's storage
   pruneImages(new Set([...store.cars.map((c) => c.mods?.dec), ...ctx.vehicles().map((v) => v.mods?.dec)].flatMap(imageIds)));
   removeEventListener('keydown', onKey, true);

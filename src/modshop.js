@@ -150,20 +150,65 @@ function buildShop(s, v) {
   const g = new THREE.Group(); g.position.set(s.x, y, s.z); g.rotation.y = s.h + Math.PI; // local +z: the way the car faces, the door behind it
   const add = (geo, m, x, yy, z, p = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, yy, z); o.castShadow = false; o.receiveShadow = true; p.add(o); return o; };
   const box = (sx, sy, sz, x, yy, z, m, p) => add(new THREE.BoxGeometry(sx, sy, sz), m, x, yy, z, p);
-  // shell: an epoxy floor with bay lines, ribbed walls with a painted band, a dark ceiling with strip lights
-  const floor = mk('floor', () => new THREE.MeshStandardMaterial({ color: 0x5b636c, roughness: 0.32, metalness: 0.1 }));
+  // shell: a dark speckled epoxy floor, panelled walls with a shop-colour band and LED strips, a dark ceiling with
+  // roof trusses and light panels (no extra lamps: a new light would recompile every material, so the glow is drawn)
+  const floor = mk('floor2', () => { const t = tex('floor2', 512, 512, (c, w, h) => {
+    c.fillStyle = '#3a3f46'; c.fillRect(0, 0, w, h);
+    let sd = 7; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    for (let k = 0; k < 2600; k++) { const v = rnd(); c.fillStyle = v < 0.45 ? 'rgba(20,22,26,.55)' : v < 0.85 ? 'rgba(120,128,138,.45)' : 'rgba(200,205,212,.5)'; c.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2); }
+    c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 2; c.strokeRect(0, 0, w, h); // saw cuts every 4 m
+  }, true); t.repeat.set(RW / 4, RD / 4); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.22, metalness: 0.25 }); });
   box(RW, 0.2, RD, 0, -0.1, 0, floor);
-  const wallM = mk(`wall${a}`, () => { const t = tex(`wall${a}`, 256, 256, (c, w, h) => { c.fillStyle = '#d5d8db'; c.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 16) { c.fillStyle = '#b9bdc1'; c.fillRect(x, 0, 3, h); } c.fillStyle = hex(a); c.fillRect(0, h * 0.62, w, h * 0.1); c.fillStyle = '#3a3f45'; c.fillRect(0, h * 0.72, w, h * 0.28); }, true); t.repeat.set(5, 1); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }); });
+  const wallM = mk(`wall2${a}`, () => { const t = tex(`wall2${a}`, 256, 256, (c, w, h) => {
+    c.fillStyle = '#4a5058'; c.fillRect(0, 0, w, h * 0.6); // upper: dark steel panels
+    for (let x = 0; x < w; x += 64) { c.fillStyle = '#3c4148'; c.fillRect(x, 0, 2, h * 0.6); c.fillStyle = '#596069'; c.fillRect(x + 2, 0, 1, h * 0.6); }
+    for (let y = 0; y < h * 0.6; y += 52) { c.fillStyle = '#3c4148'; c.fillRect(0, y, w, 2); }
+    c.fillStyle = hex(a); c.fillRect(0, h * 0.6, w, h * 0.12); // the shop's colour
+    c.fillStyle = 'rgba(255,255,255,.18)'; for (let x = -h; x < w; x += 28) { c.beginPath(); c.moveTo(x, h * 0.72); c.lineTo(x + 14, h * 0.72); c.lineTo(x + 14 + h * 0.12, h * 0.6); c.lineTo(x + h * 0.12, h * 0.6); c.fill(); }
+    c.fillStyle = '#23262b'; c.fillRect(0, h * 0.72, w, h * 0.28); // lower: diamond plate
+    c.fillStyle = 'rgba(160,168,178,.35)'; for (let y = h * 0.72 + 4; y < h; y += 8) for (let x = (y / 8 % 2) * 6; x < w; x += 12) c.fillRect(x, y, 5, 2);
+    c.fillStyle = '#8a9099'; c.fillRect(0, h * 0.72, w, 2);
+  }, true); t.repeat.set(5, 1); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, metalness: 0.3 }); });
   for (const [sx, sz, x, z] of [[RW, 0.3, 0, -RD / 2], [RW, 0.3, 0, RD / 2], [0.3, RD, -RW / 2, 0], [0.3, RD, RW / 2, 0]]) box(sx, RH, sz, x, RH / 2, z, wallM);
-  box(RW, 0.2, RD, 0, RH + 0.1, 0, std(0x2a2d31, 0.9));
-  for (const x of [-6, 0, 6]) for (const z of [-5, 3]) box(3.2, 0.08, 0.32, x, RH - 0.06, z, basic(0xf4f8ff));
+  box(RW, 0.2, RD, 0, RH + 0.1, 0, std(0x1c1e22, 0.9));
+  const glowA = basic(a), white = basic(0xf4f8ff);
+  // LED strips along the top of the walls and at the foot of them, in the shop colour
+  for (const [sx, sz, x, z] of [[RW - 0.4, 0.04, 0, -RD / 2 + 0.17], [RW - 0.4, 0.04, 0, RD / 2 - 0.17], [0.04, RD - 0.4, -RW / 2 + 0.17, 0], [0.04, RD - 0.4, RW / 2 - 0.17, 0]]) {
+    box(sx, 0.06, sz, x, RH - 0.35, z, glowA); box(sx, 0.04, sz, x, 0.05, z, glowA);
+  }
+  // roof trusses and light panels
+  const steel = std(0x2b2f35, 0.5, 0.6);
+  for (const x of [-7.5, -2.5, 2.5, 7.5]) { box(0.18, 0.5, RD - 0.4, x, RH - 0.3, 0, steel); box(0.1, 0.1, RD - 0.4, x, RH - 0.58, 0, steel); }
+  for (const x of [-5, 0, 5]) for (const z of [-6, -1, 4]) { box(2.8, 0.06, 0.55, x, RH - 0.12, z, steel); box(2.6, 0.04, 0.4, x, RH - 0.16, z, white); }
+  // bay lines and the turntable's hazard ring
   const line = std(0xe0b416, 0.6);
   for (const x of [-4.2, 4.2]) box(0.12, 0.01, RD - 2, x, 0.006, 0, line);
   box(8.4, 0.01, 0.12, 0, 0.006, RD / 2 - 1, line);
-  // the turntable the car stands on, its rim lit in the shop colour
+  // the turntable the car stands on: a dark plate with tread rings, a glowing shop-colour rim and a halo on the floor,
+  // a pool of light round it and a lighting rig over it
   const r = Math.max(3, v.T.len * 0.58);
-  add(new THREE.CylinderGeometry(r, r, 0.08, 48), std(0x2b2f35, 0.35, 0.6), 0, 0.04, 0);
-  add(new THREE.TorusGeometry(r, 0.05, 6, 64).rotateX(Math.PI / 2), basic(a), 0, 0.085, 0);
+  const plate = mk('plate', () => new THREE.MeshStandardMaterial({ map: tex('plate', 256, 256, (c, w, h) => {
+    c.fillStyle = '#2b2f35'; c.fillRect(0, 0, w, h);
+    for (let k = 1; k < 9; k++) { c.strokeStyle = k % 2 ? 'rgba(0,0,0,.45)' : 'rgba(150,158,168,.25)'; c.lineWidth = 2; c.beginPath(); c.arc(w / 2, h / 2, k * 14, 0, Math.PI * 2); c.stroke(); }
+    c.fillStyle = '#9aa1aa'; c.beginPath(); c.arc(w / 2, h / 2, 10, 0, Math.PI * 2); c.fill();
+  }), roughness: 0.3, metalness: 0.65 }));
+  add(new THREE.CylinderGeometry(r, r, 0.1, 64, 1, true), std(0x22252a, 0.4, 0.6), 0, 0.05, 0);
+  add(new THREE.CircleGeometry(r, 64).rotateX(-Math.PI / 2), plate, 0, 0.1, 0);
+  add(new THREE.TorusGeometry(r, 0.06, 8, 96).rotateX(Math.PI / 2), glowA, 0, 0.1, 0);
+  const halo = mk(`halo${a}`, () => new THREE.MeshBasicMaterial({ map: tex('halo', 128, 128, (c, w, h) => { const gr = c.createRadialGradient(w / 2, h / 2, w * 0.3, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.15, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, w, h); }), color: a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  add(new THREE.PlaneGeometry(r * 2.9, r * 2.9).rotateX(-Math.PI / 2), halo, 0, 0.012, 0);
+  const pool = mk('pool', () => new THREE.MeshBasicMaterial({ map: tex('pool', 128, 128, (c, w, h) => { const gr = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, w, h); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  add(new THREE.PlaneGeometry(r * 2.2, r * 2.2).rotateX(-Math.PI / 2), pool, 0, 0.11, 0);
+  g.updateMatrixWorld(true);
+  // lighting rig: a square truss over the turntable with spots aimed in
+  const rig = r + 0.6, truss = std(0x8e959e, 0.35, 0.8);
+  for (const k of [-1, 1]) { box(rig * 2, 0.16, 0.16, 0, RH - 1.1, k * rig, truss); box(0.16, 0.16, rig * 2, k * rig, RH - 1.1, 0, truss); }
+  for (const [x, z] of [[-rig, -rig], [rig, -rig], [-rig, rig], [rig, rig]]) box(0.05, 0.9, 0.05, x, RH - 0.6, z, truss);
+  const can = std(0x15171a, 0.5, 0.5), lens = basic(0xfff3d6);
+  for (const [x, z] of [[-rig, 0], [rig, 0], [0, -rig], [0, rig], [-rig, -rig], [rig, rig], [-rig, rig], [rig, -rig]]) {
+    const o = new THREE.Group(); o.position.set(x, RH - 1.35, z); g.add(o); o.updateMatrixWorld(true); o.lookAt(g.localToWorld(new THREE.Vector3(0, 0.8, 0)));
+    add(new THREE.CylinderGeometry(0.16, 0.2, 0.42, 12).rotateX(Math.PI / 2), can, 0, 0, 0, o); add(new THREE.CircleGeometry(0.15, 12), lens, 0, 0, 0.215, o);
+  }
   // the door you came in by (inside face) and the big sign on the wall the car looks at
   const slat = mk('slatM', () => { const t = slatTex().clone(); t.needsUpdate = true; t.userData.keep = true; t.repeat.set(DW / 2, DH / 0.25 / 4); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, metalness: 0.35 }); });
   add(new THREE.PlaneGeometry(DW, DH), slat, 0, DH / 2, -RD / 2 + 0.16);
@@ -190,6 +235,38 @@ function buildShop(s, v) {
   let n = 0; for (const yy of [1.48, 2.68]) for (let k = 0; k < 8; k++) { q.position.set(RW / 2 - 0.55, yy, rz - 1.4 + k * 0.4); q.rotation.set(0, Math.PI / 2, 0); q.updateMatrix(); tyres.setMatrixAt(n++, q.matrix); }
   for (let k = 0; k < 4; k++) { q.position.set(-RW / 2 + 1.2, 0.12 + k * 0.24, RD / 2 - 1.4); q.rotation.set(Math.PI / 2, 0, 0); q.updateMatrix(); tyres.setMatrixAt(n++, q.matrix); }
   tyres.count = n; tyres.position.set(0, 0, 0); g.add(tyres);
+  // the back wall either side of the sign: wheel display boards (two draw calls for all of them)
+  const board = std(0x16181c, 0.6, 0.3), wheels = [];
+  for (const sx of [-1, 1]) {
+    box(4.6, 2.6, 0.08, sx * 7.4, 2.1, RD / 2 - 0.2, board); box(4.6, 0.06, 0.1, sx * 7.4, 3.43, RD / 2 - 0.22, glowA);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) wheels.push([sx * 7.4 + (i - 1) * 1.45, 1.45 + j * 1.3]);
+  }
+  const wheelT = new THREE.CylinderGeometry(0.5, 0.5, 0.26, 24).rotateX(Math.PI / 2), wheelF = new THREE.CircleGeometry(0.37, 24);
+  const rimM = mk('rimFace', () => new THREE.MeshStandardMaterial({ map: tex('rimFace', 128, 128, (c, w, h) => {
+    c.fillStyle = '#1a1a1a'; c.fillRect(0, 0, w, h); c.translate(w / 2, h / 2);
+    const gr = c.createRadialGradient(0, 0, 4, 0, 0, 64); gr.addColorStop(0, '#f2f4f7'); gr.addColorStop(0.8, '#9aa2ad'); gr.addColorStop(1, '#dfe3e8');
+    c.fillStyle = gr; c.beginPath(); c.arc(0, 0, 62, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#1e2126'; for (let k = 0; k < 5; k++) { c.rotate(Math.PI * 2 / 5); c.beginPath(); c.moveTo(-9, 18); c.lineTo(9, 18); c.lineTo(17, 52); c.lineTo(-17, 52); c.fill(); }
+    c.fillStyle = '#c8ced6'; c.beginPath(); c.arc(0, 0, 14, 0, Math.PI * 2); c.fill();
+  }), roughness: 0.2, metalness: 0.85 }));
+  const wt = new THREE.InstancedMesh(wheelT, std(0x141414, 0.85), wheels.length), wf = new THREE.InstancedMesh(wheelF, rimM, wheels.length);
+  wheels.forEach(([x, yy], k) => { q.position.set(x, yy, RD / 2 - 0.4); q.rotation.set(0, Math.PI, 0); q.updateMatrix(); wt.setMatrixAt(k, q.matrix); q.position.z = RD / 2 - 0.54; q.updateMatrix(); wf.setMatrixAt(k, q.matrix); });
+  g.add(wt, wf);
+  // left wall, behind the lift: a paint swatch board in the shop's palette of colours
+  add(new THREE.PlaneGeometry(4.2, 2.4).rotateY(Math.PI / 2), mk('swatch', () => new THREE.MeshStandardMaterial({ map: tex('swatch', 256, 160, (c, w, h) => {
+    c.fillStyle = '#e9ecef'; c.fillRect(0, 0, w, h); c.fillStyle = '#20242a'; c.fillRect(0, 0, w, 26);
+    c.fillStyle = '#fff'; c.font = '900 18px "Arial Black", Impact, sans-serif'; c.textAlign = 'center'; c.fillText('CUSTOM PAINT', w / 2, 20);
+    const cols = ['#111', '#f2f2f2', '#9a1c1c', '#d23a2a', '#e86a17', '#e0b416', '#2e7d32', '#1aa0a8', '#1f6fd1', '#1c3f9a', '#7b3fc4', '#d14fa0', '#6b4a2f', '#8e959e', '#c0c6cc', '#3a5f3a', '#ffd36b', '#00c2ff', '#ff4f8b', '#5a2a82', '#b87333'];
+    cols.forEach((col, k) => { const x = 12 + (k % 7) * 34, y = 36 + Math.floor(k / 7) * 40; c.fillStyle = col; c.fillRect(x, y, 28, 32); c.strokeStyle = 'rgba(0,0,0,.3)'; c.strokeRect(x, y, 28, 32); });
+  }), roughness: 0.5 })), -RW / 2 + 0.17, 2.6, 5);
+  // the door wall: two hanging banners either side of the door
+  const ban = (k) => mk(`ban${k}${a}`, () => new THREE.MeshBasicMaterial({ map: tex(`ban${k}${a}`, 128, 320, (c, w, h) => {
+    c.fillStyle = '#121418'; c.fillRect(0, 0, w, h); c.fillStyle = hex(a); c.fillRect(0, 0, w, 14); c.fillRect(0, h - 14, w, 14);
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '900 30px "Arial Black", Impact, sans-serif';
+    (k ? ['PAINT', '·', 'WRAP', '·', 'TINT'] : ['TUNE', '·', 'TURBO', '·', 'NOS']).forEach((s2, i) => c.fillText(s2, w / 2, 70 + i * 50));
+    c.font = '700 14px Arial, sans-serif'; c.fillStyle = 'rgba(255,255,255,.7)'; c.fillText('SINCE 1998', w / 2, h - 26);
+  }) }));
+  for (const sx of [-1, 1]) add(new THREE.PlaneGeometry(1.5, 3.7), ban(sx > 0 ? 1 : 0), sx * 6, 3.4, -RD / 2 + 0.17);
   const drum = new THREE.CylinderGeometry(0.3, 0.3, 0.9, 16);
   for (const [x, z, c] of [[-RW / 2 + 0.6, -RD / 2 + 0.7, 0x1f5fa8], [-RW / 2 + 1.3, -RD / 2 + 0.7, 0x2e7d32], [-RW / 2 + 0.6, -RD / 2 + 1.4, 0x1f5fa8]]) add(drum, std(c, 0.5, 0.3), x, 0.45, z);
   add(new THREE.CylinderGeometry(0.35, 0.35, 1.3, 16).rotateZ(Math.PI / 2), std(0xd84315, 0.4, 0.4), RW / 2 - 1.2, 0.55, RD / 2 - 1.2); // compressor tank
@@ -199,7 +276,7 @@ function buildShop(s, v) {
   const R = {
     kind: 'modshop', under: true, group: g, owner: `modshop_room`, people: [], store: { name: s.name, alarmed: false, alarm: false, progress: 0, cooldown: 0 },
     x: s.x, y, z: s.z, w: 60, d: 60, cs: 1, sn: 0, exit: null, light: [0xf2f6ff, 34], lx: s.x, ly: RH - 0.6, lz: s.z, ceil: RH - 0.3,
-    onLeave() { scene.remove(show.mesh); freeCarMesh(show.mesh); tyreG.dispose(); drum.dispose(); },
+    onLeave() { scene.remove(show.mesh); freeCarMesh(show.mesh); tyreG.dispose(); drum.dispose(); wheelT.dispose(); wheelF.dispose(); },
   };
   return R;
 }
