@@ -126,6 +126,11 @@ python3 tools/serve.py 8765
 
 - **Unlimited ammo** is `UNLIMITED_AMMO` in `main.js` (the reserve isn't spent; saves still clamp it under the rules' 100000). **Health regen** is `REGEN` in `main.js` (delay, rate, cap).
 
+## Population density (Dain, 2026-12-09, done)
+
+- `src/density.js`: `density(x, z)` from Dain's ranked map (Davenport, Bettendorf, Moline 5; Rock Island, East Moline, Riverdale 4; Silvis, Milan, Le Claire, Port Byron, Geneseo, Panorama Park 3; Colona, Coal Valley and the villages 2; country 1; Moline's south-east fades to 4). Rank to share: 5 = 100%, 4 = 70%, 3 = 45%, 2 = 25%, 1 = 8%. Blended over rings 300 / 600 m out, never below the town's own rank; only the built-up middle of a town counts (East Moline's limits run miles into farmland). Scales walkers (`npc.js`), traffic (`traffic.js`) and parked cars (`manageParked` in `main.js`: deterministic per spot, so every client agrees).
+- Rural tiles were measured (2026-12-09): 30 s in the country downloads about 0.2 MB of map (tiles + roads, before the server's compression), against 1.3-2.9 MB in town, and draws far less; nothing worth slimming there.
+
 ## Roadmap for this week (Dain, 2026-12-09): notes only, don't start until he says
 
 **Wednesday evening: patches**
@@ -152,9 +157,9 @@ python3 tools/serve.py 8765
 - Better NPC reactions when hurt by weapons and vehicles.
 - A longer grenade fuse.
 
-## Next up: PRIORITY (Dain, 2026-12-01)
+## Done earlier (was the 2026-12-01 priority)
 
-- **Missions start when you walk up to someone, not at random.** Today street events and side jobs (`src/events.js`, `src/events/*.js`) start on their own while you walk around. Change them so a mission is offered by a person you approach: a mission-giver standing somewhere in the world (marked on the map/minimap like GTA's mission letters), and walking up to them starts it. No tutorial pop-ups; keys stay in the Controls panel. Keep the 47 event types and the `kit.js` toolkit; story mode will reuse the same approach.
+- **Missions start when you walk up to someone, not at random** (done in 0.6.08: the orange ! givers). Today street events and side jobs (`src/events.js`, `src/events/*.js`) start on their own while you walk around. Change them so a mission is offered by a person you approach: a mission-giver standing somewhere in the world (marked on the map/minimap like GTA's mission letters), and walking up to them starts it. No tutorial pop-ups; keys stay in the Controls panel. Keep the 47 event types and the `kit.js` toolkit; story mode will reuse the same approach.
 
 ## Roadmap (Dain, 2026-11-25), in no fixed order
 
@@ -177,7 +182,7 @@ python3 tools/serve.py 8765
 
 - Fountain, playground and billboard place kinds; Welcome to Iowa / Illinois bridge signs.
 - Tractor and semi-trailer vehicle types; Lock & Dam 15 lock animation; exact Channel Cat landings.
-- Future: properties and businesses that earn money from the phone; activities (golf, bowling, fishing, drive-in, tractor pulls, trap shooting at Bi-State Sportsman's in Colona).
+- **0.10.00 activities update (Dain, 2026-12-09; no date yet, after Friday's 0.9.00):** golf, bowling, fishing, the drive-in, tractor pulls, trap shooting at Bi-State Sportsman's in Colona.
 
 ### Known limits and loose ends
 
