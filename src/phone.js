@@ -107,24 +107,6 @@ const CHARS = {
     'Who is Siri and why does she keep interrupting me',
     'Remember to say please and thank you. Even to the police.',
   ] },
-  Brittany: { color: '#e5484d', calls: [
-    "Why are you calling me? ...No, keep talking, I'm screenshotting this.",
-    "I'm not mad. I'm just telling everyone.",
-    "New phone, who dis? ...Oh. It's you. Ew.",
-    "I'm at the mall with Kyle. He has a jet ski. Do you have a jet ski? Didn't think so.",
-    "If this is about the hoodie, I'm keeping it. It's emotional support.",
-  ], texts: [
-    'saw u at the gas station. u looked tired lol',
-    "not that i care but are u ok",
-    'my mom still asks about u. i told her u moved to moline',
-    "Kyle got me a puppy. what have u done lately",
-    'k',
-    'ur playlist is still on my spotify and it is BAD',
-    'heard u got arrested. jk. unless??',
-    "dont text me. unless u have a jet ski",
-    "lol who even lives in davenport anymore. me. i do",
-    'returning ur stuff: one sock and a grudge',
-  ] },
 };
 const NAMES = Object.keys(CHARS);
 // contacts other modules add (biz.js: Rook, your business associate): { name, color, menu(push, note, render) }
@@ -134,12 +116,12 @@ const colorOf = (n) => CHARS[n]?.color || EXTRA.find((c) => c.name === n)?.color
 
 // texts sent when something happens (sender, line)
 const REACT = {
-  wanted: [['Grandma', "Sweetie, why is there a police car behind you on Channel 6?"], ['Uncle Dale', 'COPS ARE LIZARDS. Head for the river. Lizards hate current.'], ['Mayor Tim Arnett', 'Please stop doing crimes in my town. It looks bad on the brochure.'], ['Brittany', 'lmaooo ur on the police scanner'], ["Sal's Pre-Owned", 'If you need a new car with a new color, real fast, you know where I am.']],
+  wanted: [['Grandma', "Sweetie, why is there a police car behind you on Channel 6?"], ['Uncle Dale', 'COPS ARE LIZARDS. Head for the river. Lizards hate current.'], ['Mayor Tim Arnett', 'Please stop doing crimes in my town. It looks bad on the brochure.'], ["Sal's Pre-Owned", 'If you need a new car with a new color, real fast, you know where I am.']],
   kill: [['Uncle Dale', "Whoever that was, they were probably a government plant. Probably."], ['Grandma', "I heard something terrible happened downtown. Please stay inside, sweetie."], ['Mayor Tim Arnett', 'Murder is NOT on the list of approved city activities.']],
-  robbery: [["Sal's Pre-Owned", 'Nice score. I can launder that for 40%. Car-wash joke. Mostly.'], ['Uncle Dale', 'Cash is the only currency they can\'t track. Except serial numbers. Burn the serial numbers.'], ['Brittany', 'so ur a robber now?? kinda hot ngl. no. forget i said that']],
-  death: [['Grandma', 'The hospital called. They said you were "fine" and "billed". Call me.'], ['Brittany', 'heard u died. can i have my hoodie back. my hoodie u have'], ['Mayor Tim Arnett', 'On behalf of the city: get well soon. On behalf of the hospital: please pay.'], ['Uncle Dale', "Death is just the government's way of saying you knew too much."]],
+  robbery: [["Sal's Pre-Owned", 'Nice score. I can launder that for 40%. Car-wash joke. Mostly.'], ['Uncle Dale', 'Cash is the only currency they can\'t track. Except serial numbers. Burn the serial numbers.']],
+  death: [['Grandma', 'The hospital called. They said you were "fine" and "billed". Call me.'], ['Mayor Tim Arnett', 'On behalf of the city: get well soon. On behalf of the hospital: please pay.'], ['Uncle Dale', "Death is just the government's way of saying you knew too much."]],
   crash: [["Sal's Pre-Owned", "Heard you totaled one. I got a guy. The guy is also me."], ['Uncle Dale', 'Cars are tracked by satellites anyway. Good riddance.'], ['Grandma', 'Were you in an accident?? Wear your seatbelt. And clean underwear.'], ['Mayor Tim Arnett', 'Whoever hit that light pole: that was a historic light pole.']],
-  drunk: [['Brittany', 'r u drunk?? u havent even texted yet and i can tell'], ['Grandma', 'Drink some water, sweetie. And eat some bread.'], ['Uncle Dale', "Beer is liquid bread. Bread is a cover-up. Keep drinking, it's research."]],
+  drunk: [['Grandma', 'Drink some water, sweetie. And eat some bread.'], ['Uncle Dale', "Beer is liquid bread. Bread is a cover-up. Keep drinking, it's research."]],
   cop: [['Uncle Dale', "Hurting cops?? Okay that's too far even for me. Mostly."], ['Mayor Tim Arnett', "The police union is going to make me buy them a new boat. Thanks a lot."]],
 };
 
@@ -187,7 +169,7 @@ export function text(from, msg) {
 let reactAt = -1e9;
 function react(kind) {
   const now = performance.now();
-  if (now - reactAt < 45000 || Math.random() > 0.6) return;
+  if (now - reactAt < 180000 || Math.random() > 0.35) return; // (at most one every 3 min, about a third of the time)
   reactAt = now;
   const [from, msg] = pick(REACT[kind]);
   later(() => text(from, msg), 2500 + Math.random() * 5000);
@@ -511,11 +493,11 @@ export function unlocked() {
 }
 
 // per-frame from main.js: random texts over time and reactions to what you do
-let textT = 60 + Math.random() * 90, clockT = 0, last = null;
+let textT = 240 + Math.random() * 240, clockT = 0, last = null;
 export function update(dt) {
   const p = ctx.player(), busy = ctx.busy(); // pause menu, shop, minigame or loading screen up
   if (!busy) textT -= dt;
-  if (textT <= 0) { textT = 120 + Math.random() * 180; const n = pick(NAMES); text(n, pick(CHARS[n].texts)); }
+  if (textT <= 0) { textT = 420 + Math.random() * 420; const n = pick(NAMES); text(n, pick(CHARS[n].texts)); } // (a text every 7-14 min: Dain 2026-12-10, was 2-5)
   if (open && (clockT -= dt) <= 0) { clockT = 1; root.querySelector('.t').textContent = clockText(); }
   if (open && (p.dead || busy)) close();
   if (web.isOpen()) { if (p.dead || busy) web.close(); else web.tick(); }

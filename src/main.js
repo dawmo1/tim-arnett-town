@@ -4878,12 +4878,23 @@ function prewarmShaders() {
   try { renderer.compileAsync(g, camera, scene).catch(() => {}).finally(done); } catch { done(); }
 }
 let last = performance.now();
+let rafPrev = 0, rafIv = [], refreshMs = 1000 / 60, rafSkip = 0, frameJudge = null;
 function frame(now) {
   requestAnimationFrame(frame);
   if (!playing && activeQuality === 'low' && now - last < 30) return; // low quality: the creator's lineup runs at ~30 fps
-  const cap = fpsCap();
-  if (cap && now - last < 1000 / cap - 2) return; // (the frame rate limit: skip this screen refresh)
-  const rawDt = (now - last) / 1000, cpu0 = performance.now();
+  // the frame rate limit draws every n-th screen refresh, n a whole number, so frames stay evenly spaced (a 144 Hz
+  // screen under a 60 limit runs at 72, a 90 Hz one isn't limited: skipping by elapsed time alternated 13 / 27 ms
+  // frames there, a judder you saw most when driving fast)
+  const iv = now - rafPrev; rafPrev = now;
+  if (iv > 2 && iv < 60) { rafIv.push(iv); if (rafIv.length >= 61) { rafIv.sort((a, b) => a - b); refreshMs = rafIv[30]; rafIv = []; } }
+  const cap = fpsCap(), every = cap ? Math.max(1, Math.floor(1000 / cap / refreshMs + 0.15)) : 1;
+  if (++rafSkip < every) return;
+  rafSkip = 0;
+  const rawDt = (now - last) / 1000;
+  // last frame's timing judged now, before this frame draws: a resolution change (dynamic resolution, auto quality)
+  // clears the canvas, and done after a draw that empty canvas reached the screen (a split-second black flash)
+  if (frameJudge) { const j = frameJudge; frameJudge = null; dynResFrame(j.dt, j.cpu); watchFps(j.dt, j.cpu); }
+  const cpu0 = performance.now();
   const dt = Math.min(0.05, rawDt);
   last = now;
   if (playing) update(dt, now / 1000);
@@ -4908,7 +4919,7 @@ function frame(now) {
   // buffer and through its clamp and output passes: two full-screen passes fewer for a weak graphics chip
   if (activeQuality === 'low' && !drunkPass.enabled && !drugs.drugPass.enabled) renderer.render(scene, camera); else composer.render();
   // (under a 30 limit a frame is meant to take 1/30 s: dynamic resolution and auto quality judge it against 1/60)
-  if (playing && !paused && !document.hidden) { const cpu = (performance.now() - cpu0) / 1000, nd = cap && cap < 60 ? rawDt * cap / 60 : rawDt; dynResFrame(nd, cpu); watchFps(nd, cpu); }
+  if (playing && !paused && !document.hidden) { const eff = 1000 / (refreshMs * every), nd = eff < 57 ? rawDt * eff / 60 : rawDt; frameJudge = { dt: nd, cpu: (performance.now() - cpu0) / 1000 }; }
 }
 requestAnimationFrame(frame);
 // let a few frames render (and shaders compile) behind the loading screen, then show the menu
