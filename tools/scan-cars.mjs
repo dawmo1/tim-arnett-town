@@ -20,7 +20,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const ONLY = arg('--only') ? new Set(arg('--only').split(',')) : null;
 const files = process.argv.slice(2).filter((a, i, l) => a.endsWith('.glb') && l[i - 1] !== '--json');
-if (!files.length) files.push(...['cars', 'cars2', 'cars3', 'military', 'ebike'].map((f) => root + 'assets/models/' + f + '.glb'));
+if (!files.length) files.push(...['cars', 'cars2', 'cars3', 'cars4', 'military', 'ebike'].map((f) => root + 'assets/models/' + f + '.glb'));
 
 // ---- the carmodel.js rules the scan has to copy ----
 const WHEEL_R = 0.33;

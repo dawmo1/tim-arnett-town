@@ -9,6 +9,9 @@ import { rayOBB, raySphere } from './util.js';
 export const SHAPES = {
   police: { body: [[0, 0, 0.3, 1.2, 0.95, 2.3], [0, 0.2, 2.4, 1.0, 0.5, 0.6]], tail: [[0, 0.3, -3.8, 0.25, 0.25, 2.25], [0, 0.9, -5.9, 0.06, 0.7, 0.4]], rotor: [0, 1.2, 0.3, 5], pilot: [0.45, 0.35, 2.15, 0.45] },
   player: { body: [[0, 1.3, 0.4, 1.2, 0.95, 2.2], [0, 1.6, 2.4, 1.05, 0.5, 0.65]], tail: [[0, 1.55, -3.9, 0.23, 0.23, 2.3], [0, 2.1, -6.0, 0.06, 0.65, 0.4]], rotor: [0, 2.4, 0.4, 5], pilot: [0.45, 1.65, 2.2, 0.45] },
+  // the Riverhawk transport (TYPES hshape 'transport', cars4.glb): cockpit and cabin, the engines on the roof, the long
+  // boom and swept fin, a 16.4 m rotor; origin on the ground under the wheels
+  transport: { body: [[0, 1.55, 2.9, 1.2, 1.0, 4.1], [0, 2.8, 1.5, 0.95, 0.35, 1.9]], tail: [[0, 2.0, -3.4, 0.4, 0.38, 2.4], [0, 3.1, -7.1, 0.12, 1.15, 0.95]], rotor: [0, 3.9, 2.4, 8.2], pilot: [0.52, 1.7, 5.05, 0.45] },
 };
 // damage multipliers by zone (a cabin hit is armoured like a cop car)
 export const MUL = { body: 0.6, tail: 1.4, rotor: 1.7, pilot: 0.6 };
