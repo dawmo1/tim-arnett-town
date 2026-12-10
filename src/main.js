@@ -2164,7 +2164,7 @@ async function bustMe() {
   if (!st) await preloadFade(sp.x, sp.z);
   manageParked(0, sp.x, sp.z, true);
   respawn(true, sp); // (no hospital bill)
-  const fine = Math.min(eco.cash, Math.max(100, Math.round(eco.cash * 0.08)));
+  const fine = Math.min(eco.cash, 1000, Math.max(100, Math.round(eco.cash * 0.08))); // (8% of your cash, at most $1,000: Dain 2026-12-10)
   eco.cash -= fine;
   ui.addFeed(`Released from ${sp.name || 'jail'}${fine ? `: fined $${fine}` : ''}`);
   setTimeout(() => { loading(false); startSpawnCam(); }, 300);
