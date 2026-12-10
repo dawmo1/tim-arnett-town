@@ -27,7 +27,7 @@ import { initAccount } from './account.js';
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
 import { loadAssets, loadLate, geometryOf } from './assets.js';
-import { animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, setCarQuality, carWet, carWarmMats } from './carmodel.js';
+import { animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, setCarQuality, carWet, carWarmMats, warmCarType, carTypeCount } from './carmodel.js';
 import { updateOccupants, emptyCar, setOccupantBudget } from './occupants.js';
 import { initCarLights, updateCarLights, setLightQuality, wetUniform } from './carlights.js';
 import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, standUp, setFloorFn } from './ragdoll.js';
@@ -1162,6 +1162,7 @@ async function startGame(id) {
   camera.clearViewOffset(); camera.position.set(sp.x, SPAWN_STEPS[0], sp.z + SPAWN_STEPS[0] * 0.12); camera.lookAt(sp.x, 0, sp.z);
   prewarmShaders();
   const pics = new Promise((r) => setTimeout(r, 22000)); // the pictures always get ~22 s, longer if the streets still aren't in
+  lateCars.then(async () => { for (let i = 0; i < carTypeCount(); i++) if (warmCarType(i)) await new Promise((r) => setTimeout(r, 0)); }); // (each car type's one-off set-up behind the pictures, not on the street)
   await Promise.race([W.preload(sp.x, sp.z, 260, loadProgress).catch((e) => console.warn('preload', e)), new Promise((r) => setTimeout(r, 45000))]); // (never stuck on the pictures)
   await Promise.race([lateCars, new Promise((r) => setTimeout(r, 30000))]); // (no box cars on the first street)
   manageParked(0, sp.x, sp.z, true);
@@ -1692,6 +1693,7 @@ function manageParked(dt, x, z, force) {
       const px = t.k[i] + t.ox, pz = t.k[i + 1] + t.oz, d = Math.hypot(px - x, pz - z);
       if (spotHash(t.tx * 31 + i, t.tz) > 0.42 * density(px, pz)) continue; // (fewer out in the country: density.js)
       if (d > R || (!force && d < 70)) continue; // new cars appear out of sight
+      if (property.blocksSpot(px, pz)) continue; // (a garage spot or a door stays clear)
       cand.push({ key, x: px, z: pz, curb: !t.k[i + 3], h: t.k[i + 2] + (spotHash(i, t.tx) < 0.5 ? 0 : Math.PI), d });
     }
   }
@@ -3784,6 +3786,33 @@ function enterHome(p, part, atCar = -1, instant = false, guest = false) {
   if (instant) { go(); return; }
   keys.clear(); fadeEl.style.opacity = '1'; setTimeout(go, 350);
 }
+// Fast travel to a place you own (Dain 2026-12-10), from the phone's Dynasty Ate contact: a fade, the streets round the
+// door load, and you're inside (the home, or the garage / hangar of a place without one). Not while wanted, dead,
+// riding with someone or in a shop; a car you were driving stays where you left it.
+let travelling = false;
+async function travelHome(p, part) {
+  if (!playing || travelling || !p || !property.isOwned(p.id)) return;
+  if (me.dead) return;
+  if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); fx.soundUi?.('error'); return; }
+  if (me.seat) { ui.flashPrompt("You can't while riding with someone"); return; }
+  if (shopOpen) closeShop();
+  travelling = true;
+  try {
+    await loading(true, p.town, 'fade');
+    if (me.veh) ejectMe();
+    if (me.ch.rag) release(me.ch);
+    if (interior.room) outOfRoom();
+    me.enter = null; me.move = null; me.rag = null;
+    const o = property.doorOut(p);
+    me.x = o.x; me.z = o.z; me.y = o.y; me.vy = 0;
+    await preloadFade(o.x, o.z);
+    manageParked(0, o.x, o.z, true);
+    enterHome(p, part || (property.hasHome(p) ? 'home' : 'garage'), -1, true);
+  } finally {
+    travelling = false;
+    setTimeout(() => loading(false), 300);
+  }
+}
 // a small GTA V-style choice (the shop menu: arrows / mouse + Enter, Backspace / Esc to cancel); one option just happens
 function choose(title, sub, opts) {
   opts = opts.filter(Boolean);
@@ -4529,6 +4558,7 @@ phone.initPhone({
   name: () => me.name,
   release: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, // the full-screen browser took over the keys
   busy: () => paused || shopOpen || !loader.hidden || !!document.querySelector('body > .mg'), // pause / shop / loading / minigame: phone goes away
+  travel: (p, part) => travelHome(p, part), // fast travel to a place you own
 });
 initEvents({
   newId,

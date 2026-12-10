@@ -323,7 +323,7 @@ export default {
   // Property for sale (property.js, the Dynasty Ate site): real buildings at real addresses (unit numbers made up). x, z, h:
   // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
   props: [
-    { id: 'gen-maple', name: 'Maple City Apartments', unit: 'Apt 4B', addr: 'East Wells Street', town: 'Geneseo', tier: 'cheap', price: 3900, slots: 2, x: 36047.3, z: 7306.6, h: 0.02, car: [36047.2, 7300.6, -3.12], floors: 7 },
+    { id: 'gen-maple', name: 'Maple City Apartments', unit: 'Apt 4B', addr: 'East Wells Street', town: 'Geneseo', tier: 'cheap', price: 3900, slots: 2, x: 36042.7, z: 7306.4, h: 0.02, car: [36043, 7298.5, -3.12], floors: 7 },
     { id: 'gen-main', addr: '896 West Main Street', town: 'Geneseo', tier: 'garage', price: 11000, slots: 8, x: 33920.1, z: 8432.6, h: -0.01, car: [33920.3, 8412.1, 3.13], floors: 1 },
   ],
   notes: 'Research and sources: docs/regions/geneseo.md. Trap range: no range inside Geneseo was found online; the nearest '

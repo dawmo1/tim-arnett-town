@@ -257,7 +257,15 @@ async function agentMenu() {
   await P.ready();
   const mine = P.owned();
   if (!mine.length) { dial('Dynasty Ate', () => 'Dynasty Ate. You don\'t own a property yet. Listings are at dynastyate.com.'); return; }
-  push(() => ({ title: 'Dynasty Ate', color: colorOf('Dynasty Ate'), rows: mine.map((p) => ({ label: P.title(p), sub: `${P.TIERS[p.tier].label} · ${p.town} · GPS to the door`, act: () => { P.gps(p); ui.flashPrompt(`Waypoint: ${P.title(p)}`); back(); } })) }));
+  // each place: go there now (fast travel: you're inside), or a GPS waypoint to its door (Dain 2026-12-10)
+  const place = (p) => {
+    const rows = [];
+    if (P.hasHome(p)) rows.push({ label: `Go to ${P.homeWord(p)}`, sub: 'Fast travel: you arrive inside', act: () => { close(); ctx.travel?.(p, 'home'); } });
+    if (P.hasGarage(p)) rows.push({ label: P.isHangar(p) ? 'Go to hangar' : 'Go to garage', sub: 'Fast travel: you arrive inside', act: () => { close(); ctx.travel?.(p, 'garage'); } });
+    rows.push({ label: 'GPS to the door', sub: `${p.addr}, ${p.town}`, act: () => { P.gps(p); ui.flashPrompt(`Waypoint: ${P.title(p)}`); back(); } });
+    push(() => ({ title: P.title(p), color: colorOf('Dynasty Ate'), rows }));
+  };
+  push(() => ({ title: 'Dynasty Ate', color: colorOf('Dynasty Ate'), rows: mine.map((p) => ({ label: P.title(p), sub: `${P.TIERS[p.tier].label} · ${p.town}`, act: () => place(p) })) }));
 }
 function taxi() {
   const p = ctx.player(), wp = ctx.waypoint();

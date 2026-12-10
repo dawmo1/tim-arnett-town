@@ -812,6 +812,15 @@ function appendTris(m, tris) {
 }
 
 // ---------- build one vehicle mesh ----------
+// the once-per-type set-up (underside, car space) done ahead, behind the loading screen, so the first car of a type
+// doesn't cost a frame when it turns up on the street
+export function warmCarType(ti) {
+  const t = templates(); if (!t) return false;
+  const key = KEYS[ti], src = t.types.get(key); if (!src || src.userData.carSpace) return false;
+  src.userData.carSpace = true; underside(key, src); carSpace(src);
+  return true;
+}
+export const carTypeCount = () => KEYS.length;
 export function buildCarMesh(ti, color, opts = {}) {
   const t = templates(); if (!t) return null;
   const key = KEYS[ti], src = t.types.get(key); if (!src) return null;

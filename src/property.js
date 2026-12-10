@@ -201,6 +201,15 @@ export function update(dt, px, pz, inCar) {
   if (S) { S.doorM.opacity = op; S.padM.opacity = inCar ? 0.6 : 0.25; }
 }
 // the door you're standing at (yours or for sale), on foot
+// a street parking spot on top of a garage spot or in front of a door stays empty (the same for every player: static data)
+export function blocksSpot(x, z) {
+  for (const p of list) {
+    if (Math.abs(p.x - x) > 40 || Math.abs(p.z - z) > 40) continue;
+    if (Math.hypot(p.x - x, p.z - z) < 4) return true;
+    if (p.car && Math.hypot(p.car[0] - x, p.car[1] - z) < 6) return true;
+  }
+  return false;
+}
 export function doorNear(x, z, r = 2.2) {
   let best = null, bd = r;
   for (const p of list) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }

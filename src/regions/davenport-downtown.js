@@ -211,7 +211,7 @@ export default {
     { id: 'dav-mississippi', name: 'Mississippi Lofts', unit: 'Loft 604', addr: '106 East 3rd Street', town: 'Davenport', tier: 'mid', price: 18500, slots: 2, x: 315.5, z: 119.6, h: 3.14, car: [315.4, 126.7, -0.01], floors: 6 },
     { id: 'dav-edgewater', name: 'Edgewater on Third', unit: 'Unit 405', addr: 'West 3rd Street', town: 'Davenport', tier: 'mid', price: 16000, slots: 2, x: -127.9, z: 143.3, h: 0.01, car: [-128, 134.3, 3.16], floors: 5 },
     { id: 'dav-wells', name: 'Wells Fargo Building', unit: 'Loft 5A', addr: 'West 3rd Street', town: 'Davenport', tier: 'mid', price: 24000, slots: 2, x: 133.2, z: 139.3, h: -0.03, car: [133.1, 133.6, 3.15], floors: 5 },
-    { id: 'dav-federal', name: 'Federal Street Garage', addr: 'Federal Street', town: 'Davenport', tier: 'garage', price: 14000, slots: 8, x: 1179.9, z: -122.3, h: -0.51, car: [1183, -128, 2.66], floors: 1 },
+    { id: 'dav-federal', name: 'Federal Street Garage', addr: 'Federal Street', town: 'Davenport', tier: 'garage', price: 14000, slots: 8, x: 1179.9, z: -122.3, h: -0.51, car: [1186.9, -126.8, 2.14], floors: 1 },
   ],
   notes: 'Town agent pass 1 (Wave 2). Names: 16 real businesses/buildings by OSM id. Places: signs, murals, a 2nd St sculpture, riverfront trail furniture (LeClaire Park + Main Street Landing), Dillon plaza, streetscape-plan corners. Models: Kahl/Capitol, Union Station, Freight House, Dillon Memorial. Left: Main Street Landing play tower/splash pad (opened 2026, no kind for it), River Music Experience/Redstone model, wrong OSM heights (see docs).',
 };
