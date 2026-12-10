@@ -4,6 +4,12 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.8.02', date: '2026-12-10', title: 'Smoother driving', items: [
+    'Smoother frames on high refresh rate screens: no more stutter when driving fast.',
+    'No more split-second black screen every now and then.',
+    'Police fines when you get busted are capped at $1,000.',
+    'Fewer texts on your phone, and Brittany has stopped texting.',
+  ] },
   { v: '0.8.01', date: '2026-12-10', title: 'Fixes and fast travel home', items: [
     'Smoother play: a new Frame rate setting in Graphics (Auto, 30, 60, Max). Auto runs at 60, or 30 on battery, to save power and heat.',
     'Fewer hitches when a car you haven\'t seen yet turns up on the street.',
