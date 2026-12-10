@@ -4,11 +4,6 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { v: '0.8.01', date: '2026-12-10', title: 'Who\'s really playing', items: [
-    'The player list now shows who is actually playing: anyone who hasn\'t touched a key for 2 minutes shows as AFK, a tabbed-out game shows as Tabbed out, and people sitting in the menu are listed last.',
-    'The online count only counts people who are actually playing.',
-    'Idle players drop off sooner: 3 minutes idle in the menu (1 minute with the tab in the background), and 5 minutes for a game left in a background tab.',
-  ] },
   { v: '0.8.00', date: '2026-12-10', title: 'Cars and people', items: [
     '32 new vehicles: a go-kart, a party bus, a cement mixer, a dump truck, a lowrider, a donk, a rally car, a grand tourer, a drift coupe, a pony car, \'70s muscle, an electric sedan, a stretch SUV, two new motorbikes and more. Find them at the dealers, in traffic and parked around town.',
     'Every car model is reworked: rounded noses and tails, real headlight and tail-light clusters, grilles, wheel-arch lips and new wheels. No more flickering trim or tyres poking through bodies.',

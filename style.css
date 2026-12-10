@@ -110,7 +110,6 @@ button { font: inherit; }
 #mmPlayers li { display: flex; justify-content: space-between; gap: 10px; background: rgba(255,255,255,.08); padding: 7px 10px 5px; font-size: 17px; }
 #mmPlayers li span { color: var(--muted); font-size: 15px; text-align: right; }
 #mmPlayers li.me b::after { content: ' (you)'; font-weight: 400; color: var(--muted); }
-#mmPlayers li.idle b, #playerList li.idle b { opacity: .55; }
 #mmChat { max-height: 26vh; overflow-y: auto; font-size: 16px; }
 #mmChat li { overflow-wrap: anywhere; }
 #mmChat li b { margin-right: 4px; }
