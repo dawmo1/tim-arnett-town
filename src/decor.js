@@ -86,6 +86,10 @@ const DRAW = {
   curtain: (g, w, h) => { g.fillStyle = '#e0e0e0'; g.fillRect(0, 0, w, h); for (let x = 0; x < w; x++) { const v = 0.5 + 0.5 * Math.sin((x / w) * Math.PI * 2 * 4); g.fillStyle = `rgba(0,0,0,${0.05 + 0.22 * v})`; g.fillRect(x, 0, 1, h); } },
   blind: (g, w, h) => { g.fillStyle = '#d8d6d0'; g.fillRect(0, 0, w, h); const n = 16, s = h / n; for (let i = 0; i < n; i++) { const gr = g.createLinearGradient(0, i * s, 0, i * s + s); gr.addColorStop(0, '#f4f3ef'); gr.addColorStop(0.8, '#cfccc4'); gr.addColorStop(1, '#8e8b84'); g.fillStyle = gr; g.fillRect(0, i * s, w, s); } },
   stone: (g, w, h, R) => { g.fillStyle = '#4a463f'; g.fillRect(0, 0, w, h); let y = 0; while (y < h) { const rh = 14 + R() * 18; let x = -R() * 30; while (x < w) { const rw = 26 + R() * 40, v = 120 + R() * 70; g.fillStyle = `rgb(${v},${v - 6},${v - 14})`; g.fillRect(x + 2, y + 2, rw - 3, rh - 3); g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(x + 2, y + rh * 0.6, rw - 3, rh * 0.4 - 1); x += rw; } y += rh; } },
+  // corrugated steel cladding (hangar walls and roof): vertical ribs with a light edge and a shadow, faint streaks
+  ribs: (g, w, h, R) => { g.fillStyle = '#c9ccce'; g.fillRect(0, 0, w, h); const n = 8, s = w / n; for (let i = 0; i < n; i++) { const x = i * s, gr = g.createLinearGradient(x, 0, x + s, 0); gr.addColorStop(0, 'rgba(255,255,255,.35)'); gr.addColorStop(0.25, 'rgba(255,255,255,0)'); gr.addColorStop(0.7, 'rgba(0,0,0,.08)'); gr.addColorStop(1, 'rgba(0,0,0,.28)'); g.fillStyle = gr; g.fillRect(x, 0, s, h); } for (let i = 0; i < 30; i++) { g.fillStyle = `rgba(90,80,60,${R() * 0.05})`; g.fillRect(R() * w, 0, 1 + R() * 2, h); } },
+  // a tool pegboard: brown board with holes, a few painted tool outlines
+  pegboard: (g, w, h) => { g.fillStyle = '#a8865c'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(40,25,10,.55)'; for (let y = 6; y < h; y += 12) for (let x = 6; x < w; x += 12) g.fillRect(x, y, 2, 2); g.strokeStyle = '#1b1b1b'; g.lineWidth = 3; for (let i = 0; i < 7; i++) { const x = 20 + i * 34; g.beginPath(); g.moveTo(x, 20); g.lineTo(x, 70 + (i % 3) * 18); g.stroke(); g.strokeRect(x - 7, 70 + (i % 3) * 18, 14, 10); } g.beginPath(); g.arc(200, 100, 18, 0, 7); g.stroke(); },
   metal: (g, w, h, R) => { g.fillStyle = '#c4c7ca'; g.fillRect(0, 0, w, h); for (let i = 0; i < 300; i++) { const v = 150 + R() * 90; g.fillStyle = `rgba(${v},${v},${v},0.25)`; g.fillRect(0, R() * h, w, 1); } },
 };
 const TEX = {
@@ -95,7 +99,7 @@ const TEX = {
   checker: [256, 256, DRAW.checker], tile: [256, 256, DRAW.tile], subway: [256, 256, DRAW.subway], plaster: [256, 256, DRAW.plaster],
   brick: [512, 512, DRAW.brick], slat: [128, 128, DRAW.slat], wainscot: [128, 128, DRAW.wainscot], drop: [128, 128, DRAW.drop], ceil: [128, 128, DRAW.ceil],
   diamond: [128, 128, DRAW.diamond], hazard: [128, 32, DRAW.hazard], mylar: [256, 256, DRAW.mylar], rubber: [128, 128, DRAW.rubber],
-  wood: [256, 256, DRAW.wood], curtain: [128, 64, DRAW.curtain], blind: [64, 128, DRAW.blind], stone: [256, 256, DRAW.stone], fabric: [64, 64, DRAW.fabric], metal: [128, 128, DRAW.metal],
+  wood: [256, 256, DRAW.wood], curtain: [128, 64, DRAW.curtain], blind: [64, 128, DRAW.blind], stone: [256, 256, DRAW.stone], fabric: [64, 64, DRAW.fabric], metal: [128, 128, DRAW.metal], ribs: [128, 128, DRAW.ribs], pegboard: [256, 128, DRAW.pegboard],
 };
 export const surfTex = (k) => { const [w, h, d] = TEX[k]; return tex(k, w, h, d); };
 
