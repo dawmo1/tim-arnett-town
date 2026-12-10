@@ -4,6 +4,16 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.8.01', date: '2026-12-10', title: 'Fixes and fast travel home', items: [
+    'Smoother play: a new Frame rate setting in Graphics (Auto, 30, 60, Max). Auto runs at 60, or 30 on battery, to save power and heat.',
+    'Fewer hitches when a car you haven\'t seen yet turns up on the street.',
+    'Fast travel home: in the phone\'s Dynasty Ate app, pick a place you own to go straight inside your apartment, house, garage or hangar.',
+    'Tidier property entrances: Maple City Apartments\' door is at its real entrance, garage spots are on the road or lot instead of lawns, and parked cars no longer block your spot.',
+    'Front wheels turn the right way when you steer.',
+    'Gas pumps blow up again when shot or rammed.',
+    'You can take the squad car that pulls up on you, and cops you drag out of it stay cops.',
+    'Lowered cars keep their tyres inside the wheel arches.',
+  ] },
   { v: '0.8.00', date: '2026-12-10', title: 'Cars and people', items: [
     '32 new vehicles: a go-kart, a party bus, a cement mixer, a dump truck, a lowrider, a donk, a rally car, a grand tourer, a drift coupe, a pony car, \'70s muscle, an electric sedan, a stretch SUV, two new motorbikes and more. Find them at the dealers, in traffic and parked around town.',
     'Every car model is reworked: rounded noses and tails, real headlight and tail-light clusters, grilles, wheel-arch lips and new wheels. No more flickering trim or tyres poking through bodies.',
