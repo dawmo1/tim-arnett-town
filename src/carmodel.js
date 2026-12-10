@@ -318,7 +318,11 @@ export function updateCarEnv(now = performance.now() / 1000) {
   carEnv.t = now + carEnv.every; refreshCarEnv(false);
 }
 // materials for the shader prewarm (one of each kind)
-export const carWarmMats = () => [paintMaterial(0x808080), makePaintKind(1), GLASS, LAMP.headOff, LAMP.tailOff, ...Object.keys(STOCK).map(stockMaterial)];
+// (2026-12-10: every lamp state and the decal sheets too: each one compiled the first time a car showed it, a hitch)
+export const carWarmMats = () => {
+  if (!DECAL.map) DECAL.map = decals(); if (!DECAL3.map) DECAL3.map = decals3();
+  return [paintMaterial(0x808080), makePaintKind(1), makePaintKind(2), GLASS, ...Object.values(LAMP), DECAL, DECAL3, ...Object.keys(STOCK).map(stockMaterial)];
+};
 const makePaintKind = (f) => finishPaint(0x808080, f, null);
 const finishes = new Map();
 // carmods' paint jobs: one shared material per colour, finish and pearl
@@ -924,13 +928,15 @@ export function setCarLamps(v, on, braking, reversing = false) {
   for (const [m, kind] of P.lampMeshes) m.material = kind === 'head' ? (hs && !v.brokenHead ? LAMP.headOn : LAMP.headOff) : kind === 'rev' ? (rs ? LAMP.revOn : LAMP.revOff) : kind === 'drl' ? (hs && !v.brokenHead ? LAMP.drlOn : LAMP.revOff) : tail;
 }
 
-// spin the wheels and turn the front ones
+// spin the wheels and turn the front ones. The models face +z with their left side on +x, so a positive rotation.y turns
+// a wheel left, the same sign as a left turn (+steer, +yaw: vehicles.js). (Before 2026-12-10 the driven car's wheels
+// turned the wrong way: -steerIn.)
 export function animateWheels(v, dt) {
   const P = v.mesh.userData.parts; if (!P || !P.model) return;
   const yawRate = v.prevH === undefined ? 0 : ((v.h - v.prevH + Math.PI * 3) % (Math.PI * 2) - Math.PI) / Math.max(dt, 1e-3);
   v.prevH = v.h;
   const sp = v.speed || 0;
-  const steer = v.steerIn !== undefined && v.steerIn !== null ? -v.steerIn * 0.5 : Math.max(-0.5, Math.min(0.5, yawRate * v.T.len * 0.5 / Math.max(2, Math.abs(sp)) * Math.sign(sp || 1)));
+  const steer = v.steerIn !== undefined && v.steerIn !== null ? v.steerIn * 0.5 : Math.max(-0.5, Math.min(0.5, yawRate * v.T.len * 0.5 / Math.max(2, Math.abs(sp)) * Math.sign(sp || 1)));
   v.steerVis = (v.steerVis || 0) + (steer - (v.steerVis || 0)) * Math.min(1, dt * 8);
   // a bump pushes the wheels up into the arches only as far as the room left over a lowered body (a bump stop)
   if (P.room < Infinity) { const stop = -Math.max(0, Math.min(0.03, P.room)); if ((v.sy || 0) < stop) v.sy = stop; } // (lowering takes the tyres down with the body: carmods.js)

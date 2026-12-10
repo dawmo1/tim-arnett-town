@@ -223,7 +223,18 @@ composer.addPass(drunkPass); // after bloom so the glow warps with the scene; di
 composer.addPass(drugs.drugPass); // the same for drugs (drugs.js); off unless you're high
 composer.addPass(new OutputPass());
 // ---------- settings (remembered in this browser only) ----------
-const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false, dynRes: true, compass: true };
+const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false, dynRes: true, compass: true, fps: 'auto' };
+// Frame rate limit (Dain 2026-12-10: "absolutely draining my battery"): the game used to draw every frame the screen
+// shows, 120 a second on a 120 Hz laptop. Auto = 60, or 30 on battery (where the browser says); 30 / 60 / Max.
+// The pause menu draws at 20 at most whatever the setting.
+let battery = null;
+navigator.getBattery?.().then((b) => { battery = b; }).catch(() => {});
+const onBattery = () => !!battery && !battery.charging;
+function fpsCap() {
+  const f = settings.fps;
+  const cap = f === 'max' ? 0 : f === '30' ? 30 : f === '60' ? 60 : onBattery() ? 30 : 60;
+  return paused && playing ? Math.min(cap || 20, 20) : cap;
+}
 try { Object.assign(settings, JSON.parse(localStorage.getItem('tat-settings') || '{}')); } catch { /* private mode etc. */ }
 const saveSettings = () => { try { localStorage.setItem('tat-settings', JSON.stringify(settings)); } catch { /* ignore */ } };
 let activeQuality = 'medium';
@@ -274,6 +285,12 @@ function initSettingsUi() {
   const cmp = document.getElementById('compassOn'); // the compass strip at the top of the screen (src/compass.js)
   if (cmp) { cmp.checked = settings.compass !== false; cmp.addEventListener('change', () => { settings.compass = cmp.checked; setCompassOn(cmp.checked); saveSettings(); }); }
   initCompass(ui.el.hud); setCompassOn(settings.compass !== false);
+  const fb = document.getElementById('fpsBtns'), fnote = document.getElementById('fpsNote');
+  const markF = () => {
+    for (const b of fb.querySelectorAll('button')) b.classList.toggle('on', b.dataset.f === (settings.fps || 'auto'));
+    if (fnote) fnote.textContent = settings.fps === 'auto' || !settings.fps ? (onBattery() ? 'On battery: 30 frames a second.' : '60 frames a second (30 on battery).') : settings.fps === 'max' ? 'As fast as your screen goes: uses the most battery.' : '';
+  };
+  if (fb) { fb.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; settings.fps = b.dataset.f; saveSettings(); markF(); }); markF(); setInterval(markF, 5000); }
   mark(); show(); fx.setVolume(settings.volume);
 }
 // Auto quality (autoquality.js): a level down when frames stay slow (after dynamic resolution, unless the CPU is the
@@ -3394,6 +3411,7 @@ function driveUpdate(dt, fwd, side) {
   const shift = keys.has('ShiftLeft') || keys.has('ShiftRight');
   // gas and brake read separately so holding both does a burnout
   const gas = keys.has('KeyW') || keys.has('ArrowUp'), brk = keys.has('KeyS') || keys.has('ArrowDown');
+  v.preSp = Math.hypot(v.vx, v.vz); // (breakables.hitByCar: the speed going into a gas pump, before its box stops the car)
   const imp = stepVehicle(v, { throttle: gas ? cj.gas(v) : 0, brake: brk ? 1 : 0, steer: drunkSteer(dt, -side), handbrake: !v.T.heli && !v.T.plane && keys.has('Space'), nitro: shift && !v.T.heli && !v.T.plane, up: keys.has('Space'), down: shift }, dt);
   if (v.T.heli && heliCrash(v, imp)) return;
   if (v.T.mil) milDrive(v, dt);
@@ -4833,6 +4851,8 @@ let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   if (!playing && activeQuality === 'low' && now - last < 30) return; // low quality: the creator's lineup runs at ~30 fps
+  const cap = fpsCap();
+  if (cap && now - last < 1000 / cap - 2) return; // (the frame rate limit: skip this screen refresh)
   const rawDt = (now - last) / 1000, cpu0 = performance.now();
   const dt = Math.min(0.05, rawDt);
   last = now;
@@ -4857,7 +4877,8 @@ function frame(now) {
   // Low (no bloom) draws straight to the screen, tone mapped in each material's shader, instead of into the composer's
   // buffer and through its clamp and output passes: two full-screen passes fewer for a weak graphics chip
   if (activeQuality === 'low' && !drunkPass.enabled && !drugs.drugPass.enabled) renderer.render(scene, camera); else composer.render();
-  if (playing && !paused && !document.hidden) { const cpu = (performance.now() - cpu0) / 1000; dynResFrame(rawDt, cpu); watchFps(rawDt, cpu); }
+  // (under a 30 limit a frame is meant to take 1/30 s: dynamic resolution and auto quality judge it against 1/60)
+  if (playing && !paused && !document.hidden) { const cpu = (performance.now() - cpu0) / 1000, nd = cap && cap < 60 ? rawDt * cap / 60 : rawDt; dynResFrame(nd, cpu); watchFps(nd, cpu); }
 }
 requestAnimationFrame(frame);
 // let a few frames render (and shaders compile) behind the loading screen, then show the menu

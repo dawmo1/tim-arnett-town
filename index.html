@@ -307,6 +307,11 @@
               </div>
               <p class="hint" id="qualityNote"></p>
               <label class="check" title="Draws a little less sharp for a moment when the game can't keep up, instead of stuttering"><input id="dynRes" type="checkbox"> Dynamic resolution</label>
+              <div class="fpsHead">Frame rate</div>
+              <div id="fpsBtns" role="radiogroup" aria-label="Frame rate limit" title="A lower limit saves battery and keeps a laptop cool">
+                <button data-f="auto">Auto</button><button data-f="30">30</button><button data-f="60">60</button><button data-f="max">Max</button>
+              </div>
+              <p class="hint" id="fpsNote"></p>
             </fieldset>
             <label for="nameField">Name <output id="nameOut"></output></label>
             <input id="nameField" type="text" maxlength="16" autocomplete="off" spellcheck="false">

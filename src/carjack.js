@@ -195,32 +195,35 @@ function personality(v) {
 // out of the driver's door: thrown down beside the car, then up and reacting; everyone else bails out the far side
 export function yank(v) {
   const d = ctx.doorSpot(v, 0), fx_ = Math.sin(v.h), fz = Math.cos(v.h), lx = Math.cos(v.h), lz = -Math.sin(v.h);
-  const p = personality(v), ko = !!v.ko;
+  const p = personality(v), ko = !!v.ko, cop = !!(v.patrol || v.copCrew || v.T.police);
+  if (cop && !ko) { p.react = 'gun'; p.gang = null; } // (a cop dragged out of a squad car is still a cop: Dain 2026-12-10, they came out as a civilian)
+  v.copCrew = false;
   ctx.freeTraffic(v, true); v.npcDriver = false; v.npcLocked = false; v.handsUp = 0;
   const n = ctx.emptyCar(v);
   const at = { x: d.x - fx_ * 0.8 + lx * 0.25, z: d.z - fz * 0.8 + lz * 0.25 };
   spawnJacked(at.x, at.z, v.h + Math.PI / 2, p.react, {
-    gang: p.gang, fall: { x: lx * 0.9 - fx_ * 0.3, y: 0.4, z: lz * 0.9 - fz * 0.3 }, down: ko ? 4 : 1 + Math.random() * 0.7,
+    gang: p.gang, role: cop ? 'police' : undefined, fall: { x: lx * 0.9 - fx_ * 0.3, y: 0.4, z: lz * 0.9 - fz * 0.3 }, down: ko ? 4 : 1 + Math.random() * 0.7,
     onCall: (w) => ctx.callCops(w),
   });
-  bailPassengers(v, n, 'flee');
+  bailPassengers(v, n, 'flee', cop);
 }
-function bailPassengers(v, n, react) {
+function bailPassengers(v, n, react, cop = false) { // (cop: a squad car's partner is an officer too)
   const fx_ = Math.sin(v.h), fz = Math.cos(v.h), lx = Math.cos(v.h), lz = -Math.sin(v.h);
   for (let i = 1; i < n; i++) {
     const s = i === 2 ? 1 : -1, back = i >= 2 ? -0.9 : 0.3; // front passenger and the right rear out the right, the left rear out the left
     const x = v.x + lx * s * (v.T.wid / 2 + 0.6) + fx_ * back, z = v.z + lz * s * (v.T.wid / 2 + 0.6) + fz * back;
-    setTimeout(() => spawnJacked(x, z, v.h + (s > 0 ? Math.PI / 2 : -Math.PI / 2), react), 250 + i * 200);
+    setTimeout(() => spawnJacked(x, z, v.h + (s > 0 ? Math.PI / 2 : -Math.PI / 2), cop ? 'gun' : react, cop ? { role: 'police' } : undefined), 250 + i * 200);
   }
 }
 // a driver at gunpoint gives it up: door open, hands up, out and backing off; the engine's left running
 function surrender(v) {
   ctx.freeTraffic(v, true); v.npcDriver = false; v.handsUp = 0; v.unlocked = true; v.needsHotwire = false;
   v.doorOpen = 1; v.doorCloseAt = 0;
+  const cop = !!(v.patrol || v.copCrew || v.T.police); v.copCrew = false;
   const n = ctx.emptyCar(v), d = ctx.doorSpot(v, 0);
   const me = ctx.me();
-  spawnJacked(d.x, d.z, Math.atan2(me.x - d.x, me.z - d.z), 'surrender');
-  bailPassengers(v, n, 'flee');
+  spawnJacked(d.x, d.z, Math.atan2(me.x - d.x, me.z - d.z), 'surrender', cop ? { role: 'police' } : undefined);
+  bailPassengers(v, n, 'flee', cop);
   ctx.writeVeh(v, true);
 }
 function floorIt(v) {
@@ -270,9 +273,14 @@ function updateHandsUp(dt) {
 // ---------- the station's parked cruisers ----------
 export function cruiserNear() {
   if (!ctx.isHost()) return null;
-  const me = ctx.me(), v = police.takeParked(me.x, me.z, 3.4);
+  const me = ctx.me();
+  let v = police.takeParked(me.x, me.z, 3.4), crewed = false, t0 = null;
+  if (!v) { const t = t0 = police.takeUnitCar(me.x, me.z, 1.3); if (t) { v = t.v; crewed = t.crewed; } } // (a squad car that pulled up)
   if (!v) return null;
   v.id = ctx.newId('pc'); v.mode = 'parked'; v.copCar = true; v.driver = ''; v.ag = null; v.sirenOn = false; v.vx = v.vz = v.w = 0;
+  if (t0) { v.unlocked = true; v.needsHotwire = false; } // (a squad car that pulled up: unlocked, keys in it)
+  if (crewed) { v.npcDriver = true; v.copCrew = true; } // an officer still at the wheel: dragged out
+  v.mesh.userData.driverHead.visible = crewed;
   ctx.addVehicle(v);
   return v;
 }

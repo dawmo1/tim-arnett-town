@@ -158,14 +158,17 @@ function smash(e, vx, vy, vz) {
 // A car (simulated here) driving into props. Call after stepVehicle.
 export function hitByCar(v) {
   const T = v.T; if (T.heli || T.boat || v.sinkT > 0) return;
-  const sp = Math.hypot(v.vx, v.vz); if (sp < 2.5) return;
+  // (sp: the speed going in. A gas pump's collision box stops the car before this runs, so v.preSp, the speed before
+  // this frame's step, counts too: otherwise a pump was never hit hard enough to go up)
+  const sp = Math.max(Math.hypot(v.vx, v.vz), v.preSp || 0); if (sp < 2.5) return;
   const fx_ = Math.sin(v.h), fz_ = Math.cos(v.h), hl = T.len / 2, hw = T.wid / 2;
   let mass = 0, cx = 0, cz = 0;
   for (const e of near(v.x, v.z, hl + 1.6, tmp)) {
     if (Math.abs(e.y - v.y) > 2.2) continue;
     const K = KIND[e.kind], dx = e.x - v.x, dz = e.z - v.z;
     const lf = dx * fx_ + dz * fz_, lr = dx * -fz_ + dz * fx_;
-    if (Math.abs(lf) > hl + K.r || Math.abs(lr) > hw + K.r) continue;
+    const pad = e.ref.box ? 0.3 : 0; // (a solid prop: the car stops touching its box, short of overlapping it)
+    if (Math.abs(lf) > hl + K.r + pad || Math.abs(lr) > hw + K.r + pad) continue;
     if (K.glass && e.ref.glassOut) continue;
     if (K.boom && sp < 9) continue; // a slow bump just stops on it (its collision box)
     const k = 0.7 + Math.random() * 0.4;
@@ -200,7 +203,7 @@ export function shot(o, d, maxT) {
       const K = KIND[e.kind]; if (!K.shot || (K.glass && e.ref.glassOut)) continue;
       // closest approach of the ray to the prop's vertical axis
       const t = ((e.x - o.x) * d.x + (e.z - o.z) * d.z) / (hd * hd);
-      if (t < 0 || t >= bt) continue;
+      if (t < 0 || t >= bt + (e.ref.box ? K.r + 0.3 : 0)) continue; // (a gas pump's own collision box stops the bullet at its face, short of its middle)
       const qx = o.x + d.x * t, qz = o.z + d.z * t, qy = o.y + d.y * t;
       if (Math.hypot(qx - e.x, qz - e.z) > K.r + 0.05 || qy < e.y || qy > e.y + (K.pole ? K.pole : K.glass ? 2.5 : 1.3)) continue;
       bt = t; best = e;
@@ -208,10 +211,10 @@ export function shot(o, d, maxT) {
     if (best) break;
   }
   if (!best) return Infinity;
-  if (best.kind === 'stop' && Math.random() < 0.6) { fx.sparks(best.x, best.y + 2.3, best.z, 4); return bt; } // takes a few
-  if (KIND[best.kind].hits && (best.ref.hits = (best.ref.hits || 0) + 1) < KIND[best.kind].hits) { fx.sparks(best.x, best.y + 1.2, best.z, 5); return bt; }
+  if (best.kind === 'stop' && Math.random() < 0.6) { fx.sparks(best.x, best.y + 2.3, best.z, 4); return Math.min(bt, maxT); } // takes a few
+  if (KIND[best.kind].hits && (best.ref.hits = (best.ref.hits || 0) + 1) < KIND[best.kind].hits) { fx.sparks(best.x, best.y + 1.2, best.z, 5); return Math.min(bt, maxT); }
   smash(best, d.x * 6, 2 + Math.random() * 2, d.z * 6);
-  return bt;
+  return Math.min(bt, maxT);
 }
 
 // Per frame: falling poles, geysers, and respawning what got broken a while ago once nobody's near.

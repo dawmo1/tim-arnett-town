@@ -815,4 +815,21 @@ export function takeParked(x, z, r) {
   }
   return null;
 }
+// A squad car that pulled up (a chasing unit, kind 0 / 1, stopped) within reach of (x, z): it leaves the roster and is
+// handed back as a plain car (Dain 2026-12-10: you couldn't get in the cop cars that come for you). Its officers out
+// on foot stay and keep fighting, on foot. Returns { v, crewed } (crewed: someone's still at the wheel, to be dragged
+// out) or null. Host only, like takeParked.
+export function takeUnitCar(x, z, reach) {
+  for (const u of cops.values()) {
+    if (u.kind > 1 || u.parked || isDown(u)) continue;
+    const v = u.v; if (Math.hypot(v.vx || 0, v.vz || 0) > 3.5) continue;
+    const dx = x - v.x, dz = z - v.z, lf = dx * Math.sin(v.h) + dz * Math.cos(v.h), lr = dx * Math.cos(v.h) - dz * Math.sin(v.h);
+    if (Math.hypot(Math.max(0, Math.abs(lr) - v.T.wid / 2), Math.max(0, Math.abs(lf) - v.T.len / 2)) > reach) continue;
+    const crewed = !u.deployed.length;
+    for (const id of u.deployed) { const o = cops.get(id); if (o) { o.car = ''; o.stray = true; } }
+    cops.delete(u.id); fx.stopFire(u.fire);
+    return { v, crewed };
+  }
+  return null;
+}
 export function clearAll() { for (const id of [...cops.keys()]) remove(id); }
