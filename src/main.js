@@ -1195,10 +1195,12 @@ function playerRows() {
   for (const [uid, p] of Object.entries(net.players)) {
     if (!p) continue;
     const s = Array.isArray(p.s) ? p.s : null, mine = uid === net.uid;
-    list.push({ name: mine ? me.name : String(p.n || '?').slice(0, 16), me: mine, playing: mine ? playing : !!s, host: !!s && host === uid, admin: net.admins[uid] === true, stars: mine ? (playing ? wanted.stars : 0) : (s && s[7]) || 0, area: String(p.a || '').slice(0, 40) });
+    const away = mine ? (!playing ? 0 : document.hidden ? 1 : Date.now() - idleAt > AFK_AFTER * 1000 ? 2 : 0) : s ? (s[23] === 1 || s[23] === 2 ? s[23] : 0) : 0;
+    list.push({ name: mine ? me.name : String(p.n || '?').slice(0, 16), me: mine, playing: mine ? playing : !!s, away, host: !!s && host === uid, admin: net.admins[uid] === true, stars: mine ? (playing ? wanted.stars : 0) : (s && s[7]) || 0, area: String(p.a || '').slice(0, 40) });
   }
   if (!list.some((p) => p.me)) list.unshift({ name: me.name, me: true, playing, host: false, admin: net.admins[net.uid] === true, stars: wanted.stars, area: '' });
-  return list.sort((a, b) => b.me - a.me || b.playing - a.playing || a.name.localeCompare(b.name));
+  const rank = (p) => (p.playing ? (p.away ? 1 : 2) : 0); // playing, then AFK / tabbed out, then in the menu
+  return list.sort((a, b) => b.me - a.me || rank(b) - rank(a) || a.name.localeCompare(b.name));
 }
 // Settings: Name (shared by the main menu and the pause menu); updates your presence live
 function initNameField() {
@@ -1243,10 +1245,12 @@ function profileNow() {
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
 }
 // ---- idle timeout (Dain 2026-12-09): 15 min without a key, click or mouse move in a game sends you back to the menu
-// (a minute's countdown first; anything cancels it); 10 min idle in the menu drops the online connection until you're back.
-// A hidden tab (another tab in front, minimised) counts faster: 10 min in a game, 3 min in the menu. Wall-clock time,
+// (a minute's countdown first; anything cancels it); 3 min idle in the menu drops the online connection until you're back.
+// A hidden tab (another tab in front, minimised) counts faster: 5 min in a game, 1 min in the menu. Wall-clock time,
 // so a computer that slept counts as idle too (ghost players: tabs left open on computers nobody is at).
-const IDLE_GAME = 15 * 60, IDLE_WARN = 60, IDLE_MENU = 10 * 60, HIDDEN_GAME = 10 * 60, HIDDEN_MENU = 3 * 60;
+// (Dain 2026-12-10, "people on but not actually playing": menu 3 min / hidden 1 min, a hidden game 5 min, and the
+// player list shows AFK after 2 min without input in a game; the counts only include people actually playing)
+const IDLE_GAME = 15 * 60, IDLE_WARN = 60, IDLE_MENU = 3 * 60, HIDDEN_GAME = 5 * 60, HIDDEN_MENU = 60, AFK_AFTER = 120;
 const idleEl = document.getElementById('idleWarn');
 let idleAt = Date.now(), idleOff = false;
 // sent back to the menu for being idle: nobody's there, so the menu drops the connection after 1 minute, not 10
@@ -1313,8 +1317,8 @@ addEventListener('pagehide', saveNow);
 const onlineBtn = document.getElementById('onlineBtn');
 function refreshOnline() {
   if (ui.el.menu.hidden) return;
-  const list = playerRows(), n = list.length;
-  onlineBtn.innerHTML = 'Online'; const sm = document.createElement('small'); sm.textContent = net.online ? `${n} on` : 'solo'; onlineBtn.append(sm);
+  const list = playerRows(), n = list.filter((p) => p.playing && !p.away && !p.me).length;
+  onlineBtn.innerHTML = 'Online'; const sm = document.createElement('small'); sm.textContent = net.online ? `${n} playing` : 'solo'; onlineBtn.append(sm);
   ui.renderPlayers(document.getElementById('mmPlayers'), list);
 }
 setInterval(refreshOnline, 1000);
@@ -4800,7 +4804,7 @@ function update(dt, t) {
   sendT -= dt;
   if (sendT <= 0) {
     sendT = crowd ? (net.cells && net.online ? 0.05 : 0.1) : 1;
-    lastState = [r1(me.x), r2(me.y), r1(me.z), r2(me.h), r1(me.moveSpeed), me.veh ? me.veh.id : '', Math.round(me.hp), wanted.stars, me.weapon, me.shotSeq, r1(me.shot[0]), r1(me.shot[1]), r1(me.shot[2]), wanted.search ? 1 : 0, r1(wanted.lk.x), r1(wanted.lk.z), me.ch.rag && !me.dead ? 1 : 0, me.netPose || 0, me.netPitch || 0, me.netK || 0, me.seat || 0, ...actNet(), 0]; // s[23]: 1 = tabbed out
+    lastState = [r1(me.x), r2(me.y), r1(me.z), r2(me.h), r1(me.moveSpeed), me.veh ? me.veh.id : '', Math.round(me.hp), wanted.stars, me.weapon, me.shotSeq, r1(me.shot[0]), r1(me.shot[1]), r1(me.shot[2]), wanted.search ? 1 : 0, r1(wanted.lk.x), r1(wanted.lk.z), me.ch.rag && !me.dead ? 1 : 0, me.netPose || 0, me.netPitch || 0, me.netK || 0, me.seat || 0, ...actNet(), Date.now() - idleAt > AFK_AFTER * 1000 ? 2 : 0]; // s[23]: 1 = tabbed out, 2 = AFK (in the game, no input)
     if (net.cells && net.online) syncState(lastState, me.veh || me.dead ? [...lastState, 0, 0] : [...lastState, r1(me.vx || 0), r1(me.vz || 0)]);
     else sendState(lastState);
   }

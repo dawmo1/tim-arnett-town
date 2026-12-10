@@ -153,7 +153,7 @@ export function showArea(name, street) {
   areaKey = key; el.areaName.textContent = name; el.streetName.textContent = street;
   el.area.classList.add('on'); clearTimeout(areaT); areaT = setTimeout(() => el.area.classList.remove('on'), 4000);
 }
-// list: [{ name, me, host, stars, area, playing }] for the pause ONLINE tab and the main menu's Online panel
+// list: [{ name, me, host, stars, area, playing, away (1 tabbed out, 2 AFK) }] for the pause ONLINE tab and the main menu's Online panel
 export function renderPlayers(ul, list) {
   ul.innerHTML = '';
   for (const p of list) {
@@ -161,13 +161,14 @@ export function renderPlayers(ul, list) {
     li.classList.toggle('me', !!p.me);
     b.textContent = p.name + (p.stars ? ' ' + '★'.repeat(p.stars) : '');
     if (p.admin) b.append(' ', adminBadge());
-    sp.textContent = p.playing ? [p.area, p.host ? 'runs the police' : ''].filter(Boolean).join(' · ') || 'Playing' : 'In the menu';
+    sp.textContent = !p.playing ? 'In the menu' : p.away === 1 ? 'Tabbed out' : p.away === 2 ? 'AFK' : [p.area, p.host ? 'runs the police' : ''].filter(Boolean).join(' · ') || 'Playing';
+    li.classList.toggle('idle', !p.playing || !!p.away);
     li.append(b, sp); ul.append(li);
   }
 }
 export function setPlayers(list, online) {
-  const n = list.filter((p) => p.playing).length;
-  el.roomInfo.textContent = online ? `Online · ${list.length} on, ${n} playing` : 'Solo mode';
+  const n = list.filter((p) => p.playing && !p.away).length, idle = list.length - n;
+  el.roomInfo.textContent = online ? `Online · ${n} playing` + (idle ? `, ${idle} AFK or in the menu` : '') : 'Solo mode';
   el.shareHint.textContent = online ? `Everyone plays in the same world. Send friends this link: ${location.origin}${location.pathname}` : 'Online play turns on once Firebase is set up (see the README).';
   renderPlayers(el.playerList, list);
 }
