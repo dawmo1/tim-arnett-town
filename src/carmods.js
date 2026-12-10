@@ -41,9 +41,9 @@ export const modsOf = (v) => (v.mods = { ...newMods(v), ...(v.mods || {}) });
 export const armorMul = (v) => 1 - 0.1 * ((v.mods && v.mods.armor) || 0);
 
 // template material name of each car mesh geometry (clones share geometry, so this survives the material swaps)
-let names = null, namesFrom = 0; // (built again once the late cars3 file is in)
+let names = null, namesFrom = 0; // (built again once the late cars3 / cars4 files are in)
 function nameOf(m) {
-  const files = ['cars', 'cars2', 'cars3'].filter((f) => gltf(f));
+  const files = ['cars', 'cars2', 'cars3', 'cars4'].filter((f) => gltf(f));
   if (!names || files.length !== namesFrom) { names = new Map(); namesFrom = files.length; for (const f of files) gltf(f).scene.traverse((o) => { if (o.isMesh) names.set(o.geometry, o.material.name); }); }
   return names.get(m.geometry);
 }

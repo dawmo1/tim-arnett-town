@@ -97,6 +97,7 @@ export function addCar(type, color = 0xc62828, opt = {}) {
   const ti = typeof type === 'number' ? type : V[String(type).toUpperCase()] ?? TYPES.findIndex((t) => t.name.toLowerCase() === String(type).toLowerCase());
   if (!TYPES[ti] || full()) return -1;
   const rec = { ti, color, name: TYPES[ti].name, mods: newMods({ color }) };
+  if (opt.finish) rec.mods.paint.f = opt.finish; // (the surplus dealer's trucks and helicopter come in matte)
   if (opt.where) rec.where = String(opt.where).slice(0, 24);
   store.sel = store.cars.push(rec) - 1;
   save();

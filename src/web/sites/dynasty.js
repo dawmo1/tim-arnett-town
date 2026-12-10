@@ -112,7 +112,7 @@ function detailView(root, api, p) {
   const row = el('div', 'dynRow'); row.append(badge(p), el('span', 'dynSlots', P.isHangar(p) ? `Hangar: ${slotText(p)}` : `Garage: ${slotText(p)}`)); side.append(row);
   side.append(el('p', 'dynBlurb', P.TIERS[p.tier].blurb));
   const feats = el('ul', 'dynFeats');
-  for (const f of P.isHangar(p) ? [`Room for ${slotText(p)}`, 'Land or taxi up to the apron spot in front of it to store a plane, helicopter, jet or tank you own', 'Roll them out from inside or from the phone', 'Spawn inside from the Play map', 'Big Muddy Defense Surplus delivers fighter jets here'] : p.tier === 'garage' ? [`${p.slots} parking bays`, 'Store any street car you drive in (no cop cars)', 'Raises how many cars you can own'] : ['Spawn here from the Play map', 'Sleep to heal up and save', 'Wardrobe: change your outfit for free', `Its own garage for ${p.slots} cars`]) feats.append(el('li', '', f));
+  for (const f of P.isHangar(p) ? [`Room for ${slotText(p)}`, 'Land or taxi up to the apron spot in front of it to store a plane, helicopter, jet, tank or military truck you own', 'Roll them out from inside or from the phone', 'Spawn inside from the Play map', 'Big Muddy Defense Surplus delivers fighter jets, transport helicopters and military trucks here'] : p.tier === 'garage' ? [`${p.slots} parking bays`, 'Store any street car you drive in (no cop cars)', 'Raises how many cars you can own'] : ['Spawn here from the Play map', 'Sleep to heal up and save', 'Wardrobe: change your outfit for free', `Its own garage for ${p.slots} cars`]) feats.append(el('li', '', f));
   side.append(feats);
   const own = P.isOwned(p.id);
   side.append(el('div', 'dynBig', own ? 'You own this' : money(p.price)));

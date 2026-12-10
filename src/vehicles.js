@@ -112,6 +112,12 @@ export const TYPES = [
   { name: 'Go-kart', len: 2.0, wid: 1.3, hgt: 0.75, max: 20, acc: 13, turn: 2.9, grip: 9, mass: 0.2, hp: 45, seats: 0, open: true, eng: 'scooter', gears: 1 },
   { name: 'Cruiser bike', len: 2.45, wid: 0.95, hgt: 1.3, max: 40, acc: 16, turn: 2.4, grip: 8, mass: 0.4, hp: 55, bike: true, seats: 1, wheelie: false },
   { name: 'Sport bike', len: 2.1, wid: 0.75, hgt: 1.15, max: 52, acc: 24, turn: 2.9, grip: 8.8, mass: 0.3, hp: 50, bike: true, seats: 1 },
+  // Big Muddy Defense Surplus's other hardware (cars4.glb; sold, never parked at the Arsenal). mil: no dents, no shot
+  // tyres or windows, whoever's inside is safe from bullets and blasts; bmul scales the bullet damage the vehicle takes
+  // (main.js). hshape: the helicopter's hit zones (heli.js SHAPES).
+  { name: 'Mudcat LTV', len: 5.0, wid: 2.18, hgt: 1.95, max: 33, acc: 11, turn: 1.7, grip: 7.4, mass: 3.4, hp: 600, mil: true, bmul: 0.2, seats: 3, offroad: true, drive: 'awd', eng: 'diesel', gears: 4 },
+  { name: 'Packmule 6x6', len: 7.0, wid: 2.44, hgt: 2.9, max: 24, acc: 6.5, turn: 1.2, grip: 6.4, mass: 5.5, hp: 700, mil: true, bmul: 0.35, truck: true, seats: 5, offroad: 0.8, drive: 'awd', eng: 'diesel' },
+  { name: 'Riverhawk UH-6', len: 15.3, wid: 2.4, hgt: 4.4, max: 46, acc: 11, turn: 1.35, grip: 2, mass: 5, hp: 480, heli: true, mil: true, bmul: 0.5, seats: 5, hshape: 'transport' },
 ];
 export const V = { SEDAN: 0, SPORTS: 1, TRUCK: 2, VAN: 3, BIKE: 4, SCOOTER: 5, POLICE: 6, BUS: 7, BOAT: 8, HELI: 9, HATCH: 10, SUV: 11, PICKUP: 12, MINIVAN: 13, MUSCLE: 14, CONVERTIBLE: 15, LIMO: 16, MONSTER: 17, TAXI: 18, GARBAGE: 19, TOW: 20, AMBULANCE: 21, FIRE: 22, PLANE: 23, DUSTER: 24, EBIKE: 25, JET: 26, TANK: 27,
   COMPACT: 28, COUPE: 29, WAGON: 30, LUXURY: 31, SUPERCAR: 32, CLASSIC: 33, YACHT: 34, OFFROAD: 35, LIFTED: 36, DUALLY: 37,
@@ -120,7 +126,7 @@ export const V = { SEDAN: 0, SPORTS: 1, TRUCK: 2, VAN: 3, BIKE: 4, SCOOTER: 5, P
   HOTHATCH: 54, SEDAN90: 55, BEATER: 56, COMPSEDAN: 57, EVSEDAN: 58, CROSSOVER: 59, SUV90: 60, FULLSUV: 61, STRETCHSUV: 62,
   OLDPICKUP: 63, CARGOVAN: 64, WORKVAN: 65, MUSCLE70: 66, PONY: 67, GT: 68, VROADSTER: 69, RALLY: 70, DRIFT: 71, LOWRIDER: 72,
   DONK: 73, KEITRUCK: 74, FARMTRUCK: 75, STAKE: 76, DUMP: 77, MIXER: 78, BUCKET: 79, ROLLBACK: 80, SHUTTLE: 81, PARTYBUS: 82,
-  GOKART: 83, CRUISER: 84, SPORTBIKE: 85 };
+  GOKART: 83, CRUISER: 84, SPORTBIKE: 85, MUDCAT: 86, PACKMULE: 87, RIVERHAWK: 88 };
 export const BUS = 7, BOAT = 8, HELI = 9;
 export const POLICE = 6;
 // real-world car colours: lots of white, black, silver and grey, some blue and red, the odd bright one

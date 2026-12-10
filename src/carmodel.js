@@ -32,16 +32,21 @@ KEYS.push('hothatch', 'sedan90', 'beater', 'compsedan', 'evsedan', 'crossover', 
 Object.assign(SECOND, { beater: 0x8b8d88, lowrider: 0xf2efe6, muscle70: 0x111214, dump: 0x3a3d40, mixer: 0xf2f2f0, bucket: 0xf2f2f0, rollback: 0x2b2e33,
   shuttle: 0xf2f2f0, partybus: 0xf2f2f0, gokart: 0xf2f2f0, sportbike: 0x15171b, stake: 0x2b2e33, cargovan: 0xf2f2f0, workvan: 0xf2f2f0 });
 FIXED.shuttle = 0xf2f2f0; // airport shuttles are white
+// Big Muddy Defense Surplus's trucks and transport helicopter (TYPES 86 on) live in a fourth file, assets/src/cars4.py ->
+// cars4.glb, loaded late like cars3. Matte paint (the surplus site's finishes recolour it), dark steel wheels.
+KEYS.length = 86;
+KEYS.push('mudcat', 'packmule', 'riverhawk');
+const MIL_KEYS = new Set(['mudcat', 'packmule', 'riverhawk']);
 const POLICE_KEYS = new Set(['police', 'policesuv', 'interceptor', 'sheriff']);
 const BIKE_KEYS = new Set(['bike', 'scooter', 'dirtbike', 'cruiser', 'sportbike']);
 const BIG_WHEELS = new Set(['truck', 'bus', 'garbage', 'tow', 'ambulance', 'fire', 'schoolbus', 'stepvan', 'icecream', 'rv', 'semi',
-  'stake', 'dump', 'mixer', 'bucket', 'rollback', 'shuttle', 'partybus']);
+  'stake', 'dump', 'mixer', 'bucket', 'rollback', 'shuttle', 'partybus', 'packmule']);
 const CHROME_RIMS = new Set(['lowrider', 'donk', 'vroadster']); // wire wheels and big chrome rims
 const KART_KEYS = new Set(['gokart']); // tiny wide wheels (makeWheel)
 const FARM_KEYS = new Set(['tractor', 'combine']); // yellow rims
 let T = null;
 function templates() {
-  if (T && T.n2 && T.n3) return T;
+  if (T && T.n2 && T.n3 && T.n4) return T;
   const g = gltf('cars'); if (!g) return null;
   if (!T) {
     T = { types: new Map(), wheel: null, n2: false };
@@ -55,6 +60,8 @@ function templates() {
   if (g2 && !T.n2) { for (const c of g2.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n2 = true; }
   const g3 = !T.n3 && gltf('cars3');
   if (g3) { for (const c of g3.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n3 = true; }
+  const g4 = !T.n4 && gltf('cars4');
+  if (g4) { for (const c of g4.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n4 = true; }
   return T;
 }
 
@@ -453,6 +460,10 @@ function decals3() {
 }
 const DECAL3 = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.1, alphaTest: 0.5 });
 const IMPLEMENT = new THREE.MeshStandardMaterial({ color: 0xf2c21a, roughness: 0.45, metalness: 0.2 });
+const MIL_RIM = new THREE.MeshStandardMaterial({ color: 0x2c2f26, roughness: 0.7, metalness: 0.25 }); // military steel wheels
+// the military vehicles' stock paint: matte (one cached material per colour)
+const milPaints = new Map();
+function milPaint(c) { let m = milPaints.get(c); if (!m) milPaints.set(c, (m = makePaint(c, 2, null, 1))); return m; }
 
 // ---------- level of detail ----------
 // High detail within lodDist metres of the camera, low beyond (with a little hysteresis so a car on the
@@ -666,7 +677,7 @@ const WHEEL_R = 0.33;
 // the wheels' drawn steering lock where a full 0.5 rad would push a tyre through the body: the bus's front tyres sit inside
 // its skirts, and the monster truck's huge tyres swing in under the raised body (the handling is unchanged)
 const STEER_MAX = { bus: 0.2, monster: 0.2 };
-const NO_PAN = new Set([...BIKE_KEYS, 'boat', 'heli', 'jetski', 'pontoon', 'monster', 'tractor', 'combine', 'atv', 'golfcart']);
+const NO_PAN = new Set([...BIKE_KEYS, 'boat', 'heli', 'jetski', 'pontoon', 'monster', 'tractor', 'combine', 'atv', 'golfcart', 'riverhawk']);
 const archRoom = new Map(); // key -> metres the body can come down over its wheels before a tyre shows through (Infinity: no arches)
 export const roomOf = (v) => v?.mesh?.userData?.parts?.room ?? Infinity;
 // a wheel's half width (as makeWheel scales the shared wheel; its tyre is 0.112 m either side of the hub)
@@ -835,7 +846,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   const parts = { model: true, wheels: [], seats: {}, lamps: { head: [], tail: [] }, exhaust: [], meshes: [], lampMeshes: [], glass: [], key, parts: {} };
   const glassMat = GLASS; // replaced by a per-car copy the first time it cracks
   parts.glassMat = glassMat;
-  const p1 = paintMaterial(color, dirt), p2 = paintMaterial(SECOND[key] ?? 0xf2f2f0, dirt);
+  const p1 = MIL_KEYS.has(key) ? milPaint(color) : paintMaterial(color, dirt), p2 = paintMaterial(SECOND[key] ?? 0xf2f2f0, dirt);
   for (const c of [...root.children]) {
     const part = c.name.split('__')[1] || c.name;
     if (!c.isMesh && !c.isGroup && c.children.length === 0) {
@@ -877,6 +888,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   parts.doorL = P.doorL; parts.doorR = P.doorR; parts.doorL2 = P.doorL2; parts.doorR2 = P.doorR2;
   if (key === 'monster') { for (const c of root.children) c.position.y += 0.95; for (const w of parts.wheels) { w.scale.set(w.scale.x * 2, w.scale.y * 2.3, w.scale.z * 2.3); w.position.y = 0.95; w.position.x *= 1.5; } for (const k in parts.seats) parts.seats[k].y += 0.95; for (const e of [...parts.exhaust, ...parts.lamps.head, ...parts.lamps.tail]) e[1] += 0.95; }
   if (P.rotor) g.userData.rotor = P.rotor;
+  if (P.tailrotor) g.userData.tailrotor = P.tailrotor; // (spun about its own x axis: main.js)
   // light bars (police, ambulance, fire) get flare spots on the roof
   if (POLICE_KEYS.has(key) || key === 'ambulance' || key === 'fire') {
     const box = new THREE.Box3().setFromObject(P.cabin || P.body || root);
@@ -919,6 +931,7 @@ function makeWheel(src, p, part, key) {
   spin.traverse((m) => { if (!m.isMesh) return; const n = m.material?.name; m.castShadow = !SHADOWLESS.has(n); const sm = stockMaterial(n); if (sm) m.material = sm; }); // the tyre's shadow covers the rim
   if (cal) { const sm = stockMaterial('caliper'); if (sm) cal.material = sm; }
   if (FARM_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = IMPLEMENT; }); // Doe yellow wheels
+  if (MIL_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = MIL_RIM; });
   if (CHROME_RIMS.has(key)) { const ch = stockMaterial('chrome'); spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = ch; }); }
   // models whose wings sit lower than the stock tyre: a slightly lower-profile tyre (outer radius r - t / 2, centre down t / 2)
   // so its top sits t lower, under the wing, and it still touches the road

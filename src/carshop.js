@@ -1,7 +1,8 @@
 // What every vehicle costs and where it's sold: the four dealership websites (src/web/sites/*), the garage's
 // sell / insurance values and Arnett Auto's offers for street cars. Prices are list prices in dollars.
-// Not for sale anywhere: police (cars, SUVs, interceptor, sheriff), ambulance, fire truck. The jet and the tank are sold
-// (very dear) by Big Muddy Defense Surplus (web/sites/surplus.js); the ones parked at the Arsenal are still only stolen.
+// Not for sale anywhere: police (cars, SUVs, interceptor, sheriff), ambulance, fire truck. The jet, the tank, the armored
+// utility truck, the 6x6 cargo truck and the transport helicopter are sold (very dear) by Big Muddy Defense Surplus
+// (web/sites/surplus.js); the jets and tanks parked at the Arsenal are still only stolen.
 import { TYPES, V } from './vehicles.js';
 
 // the dealers (one website each)
@@ -17,7 +18,7 @@ export const DEALERS = {
   farm: { name: 'Green Acres Implement & Powersports', url: 'www.greenacresimplement.com', color: '#3f7d2a', icon: '🚜',
     tag: 'Farm machinery and powersports', sub: 'Tractors, combines, ATVs, dirt bikes and golf carts. Delivered to the nearest road.' },
   surplus: { name: 'Big Muddy Defense Surplus', url: 'www.bigmuddysurplus.com', color: '#5b6239', icon: '🪖',
-    tag: 'Decommissioned military hardware', sub: 'Decommissioned hardware, sold as-is. The jet goes to your hangar; the tank waits at our depot by the Rock Island Arsenal Museum.' },
+    tag: 'Decommissioned military hardware', sub: 'Decommissioned hardware, sold as-is. Aircraft go to your hangar; ground vehicles wait at our depot by the Rock Island Arsenal Museum.' },
 };
 // [type, dealer, price, blurb]
 const LIST = [
@@ -102,6 +103,9 @@ const LIST = [
   [V.FARMTRUCK, 'farm', 19000, 'Farm truck with a flatbed.'],
   [V.GOKART, 'farm', 2200, 'Go-kart. Low, loud and fun.'],
   // Big Muddy Defense Surplus: the end-game buys (a few businesses running flat out make about $50,000 an hour)
+  [V.PACKMULE, 'surplus', 180000, 'Six-wheel-drive 2.5-ton cargo truck with a canvas cover over the bed and wooden troop benches. Seats six. Slow, but it goes anywhere.'],
+  [V.MUDCAT, 'surplus', 350000, 'Up-armored four-door utility truck with armored glass and run-flat tires. Small-arms fire mostly glances off. About 10 mpg.'],
+  [V.RIVERHAWK, 'surplus', 1600000, 'Twin-engine transport helicopter with a four-blade rotor. Two pilots up front, four seats in the cabin. Needs a hangar.'],
   [V.TANK, 'surplus', 2400000, 'Main battle tank with a turret-mounted main gun and composite armor. Small-arms fire bounces off. About 0.6 mpg.'],
   [V.JET, 'surplus', 4200000, 'Single-seat fighter jet with a nose cannon and four homing missiles. Needs a hangar.'],
 ];
@@ -110,8 +114,9 @@ const byType = new Map(LISTINGS.map((l) => [l.ti, l]));
 export const listing = (ti) => byType.get(ti) || null;
 // a vehicle's list price (0 = never sold: police, emergency, military)
 export const priceOf = (ti) => byType.get(ti)?.price || 0;
-// where a bought vehicle turns up: road cars on the nearest street, aircraft at the airport, boats at a marina
-export const deliveryOf = (ti) => { const T = TYPES[ti]; return !T ? 'road' : T.plane || T.heli ? 'air' : T.boat ? 'boat' : T.tank ? 'depot' : 'road'; };
+// where a bought vehicle turns up: road cars on the nearest street, aircraft at the airport, boats at a marina, the
+// surplus dealer's tanks and trucks at its depot
+export const deliveryOf = (ti) => { const T = TYPES[ti]; return !T ? 'road' : T.plane || T.heli ? 'air' : T.boat ? 'boat' : T.mil ? 'depot' : 'road'; }; // (military ground vehicles: the Arsenal depot)
 
 // selling your own car: half the list price plus half of what you spent on mods (GTA's rule)
 export const sellValue = (c) => Math.round((priceOf(c.ti) * 0.5 + (c.ms || 0) * 0.5) / 10) * 10;
