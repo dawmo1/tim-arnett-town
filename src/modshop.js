@@ -68,6 +68,10 @@ const SHOPS = [
 export const shops = SHOPS.map(([name, x, z, h, model], i) => ({ i, name, x, z, h, nx: Math.sin(h), nz: Math.cos(h), model: !!model, door: null, open: 0, want: 0 }));
 const DW = 4.2, DH = 3.7; // the door opening (a bus or a garbage truck fits; a semi or a combine doesn't)
 const DEPTH = 420; // the workshop is built this far under the door (property rooms: 400)
+// each player's workshop sits on its own level (10 m apart, from their id), so two players in the same shop don't
+// share one turntable: the other car is a floor or two away, out of sight and out of reach (Dain 2026-12-10)
+const LEVELS = 24, LEVEL_H = 10;
+const level = () => { const id = String(ctx?.uid?.() || ''); let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return (h >>> 0) % LEVELS; };
 const NEAR = 220, FAR = 280; // doors are built within NEAR m and dropped past FAR
 
 // main.js fills this: { open(v, o): the mod menu (garage.openModShop with the game paused), lock(): drop held keys and
@@ -146,7 +150,7 @@ function setOpen(s) { s.door?.set(s.open); }
 // ---------- the workshop ----------
 const RW = 22, RD = 20, RH = 6;
 function buildShop(s, v) {
-  const gy = s.door ? s.door.gy : W.groundHeight(s.x, s.z), y = gy - DEPTH, a = accentOf(s);
+  const gy = s.door ? s.door.gy : W.groundHeight(s.x, s.z), y = gy - DEPTH - level() * LEVEL_H, a = accentOf(s);
   const g = new THREE.Group(); g.position.set(s.x, y, s.z); g.rotation.y = s.h + Math.PI; // local +z: the way the car faces, the door behind it
   const add = (geo, m, x, yy, z, p = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, yy, z); o.castShadow = false; o.receiveShadow = true; p.add(o); return o; };
   const box = (sx, sy, sz, x, yy, z, m, p) => add(new THREE.BoxGeometry(sx, sy, sz), m, x, yy, z, p);

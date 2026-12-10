@@ -405,7 +405,7 @@ export function damageZone(v, px, pz, imp, ly = 0.65) {
   const lf = (px - v.x) * fx + (pz - v.z) * fz, lr = (px - v.x) * rx + (pz - v.z) * rz;
   const zone = Math.abs(lf) / v.T.len > Math.abs(lr) / v.T.wid ? (lf > 0 ? 'f' : 'b') : lr > 0 ? 'r' : 'l';
   const arm = tuneOf(v).armor; // armor plating dents less (the hp side is handled in main's damageVehicle)
-  v.dz[zone] += imp * arm;
+  v.dz[zone] += imp * arm * (imp < 10 ? 0.5 : 1); // (parking-lot knocks add up at half: a few of them no longer pop the hood)
   // dent the panels where it hit (car-local: +x left, +z forward)
   const P = v.mesh.userData.parts;
   if (P && P.model && !v.T.heli && !v.T.boat && v.mesh.visible) {
@@ -454,7 +454,7 @@ function modelDamage(v, P) {
   const k = (z) => Math.min(1, v.dz[z] / 45);
   const f = k('f'), b = k('b'), l = k('l'), r = k('r');
   const H = P.hang || (P.hang = {});
-  if (P.hood) { base(P.hood); P.hood.rotation.x = -0.4 * Math.max(0, f - 0.3); crumple(v, f); }
+  if (P.hood) { base(P.hood); P.hood.rotation.x = -0.5 * Math.max(0, f - 0.5); crumple(v, Math.max(0, f - 0.2) / 0.8); } // (springs up only after a real crash: from half of a wrecked front, was under a third)
   for (const [key, d] of [['bumpF', f], ['bumpR', b]]) {
     if (!P[key] || d <= 0.25) continue;
     if (d > 0.6) drop(v, P, key, 4); else { base(P[key]); H[key] = Math.min(1, (d - 0.25) / 0.3); }
