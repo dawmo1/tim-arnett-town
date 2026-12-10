@@ -4,6 +4,10 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.8.03', date: '2026-12-10', title: 'Mod shop fix', items: [
+    'Everyone gets their own mod shop workshop: two players in the same shop no longer share one turntable.',
+    'Hoods only spring open after a real crash, not a few small bumps. A repair still fixes them.',
+  ] },
   { v: '0.8.02', date: '2026-12-10', title: 'Smoother driving', items: [
     'Smoother frames on high refresh rate screens: no more stutter when driving fast.',
     'No more split-second black screen every now and then.',
