@@ -234,6 +234,13 @@ export function showcase(camera) {
   if (!R?.own || !R.half) return false;
   const [hx, hz] = R.half, top = R.y + Math.max(1.8, (R.ceil || 3) - 0.35);
   let sx = R.exit.x < R.x ? -1 : 1, sz = R.exit.z < R.z ? -1 : 1; // the door's corner
+  if (live.p?.tier === 'hangar') { // a hangar: up by the big doors on the left, looking over the floor at the office and the pilots' lounge under it
+    camera.position.set(R.x - (hx - 3), R.y + 6.5, R.z - sz * (hz - 3));
+    camera.lookAt(R.x + hx * 0.45, R.y + 1, R.z + sz * hz * 0.45);
+    camera.rotateY(0.32);
+    ctx.hideMe?.(true);
+    return true;
+  }
   if (live.part === 'garage') sx = -sx; // (the far end: the lift stands by a garage's door)
   const cx = R.x + sx * (hx - 0.6), cz = R.z + sz * (hz - 0.6);
   camera.position.set(cx, top, cz);

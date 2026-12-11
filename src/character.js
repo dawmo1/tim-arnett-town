@@ -158,7 +158,7 @@ export function animateCharacter(c, dt, st) {
   c.held.parent.getWorldQuaternion(LQ2);
   c.held.quaternion.copy(LQ2.invert().multiply(LQ));
 }
-const LONG = new Set(['smg', 'shotgun', 'rifle', 'sniper', 'rpg']), DEG = Math.PI / 180;
+const LONG = new Set(['smg', 'shotgun', 'rifle', 'sniper', 'rpg', 'autoshotgun', 'carbine', 'marksman', 'lmg', 'minigun', 'flamer', 'launcher']), DEG = Math.PI / 180;
 const LQ = new THREE.Quaternion(), LQ2 = new THREE.Quaternion(), LE = new THREE.Quaternion(), LEU = new THREE.Euler();
 
 // Long guns held properly: the gun is placed against the body (aiming: the stock in the right shoulder with the sights
@@ -173,6 +173,15 @@ const HOLD = {
   smg: { rest: [0, 0.08, -0.25], at: [0.08, 0.09, 0], fore: [0, 0, 0.19] },
   shotgun: { rest: [0, 0.04, -0.36], at: [0.08, 0.11, 0], fore: [0, 0.03, 0.32] },
   sniper: { rest: [0, 0.03, -0.44], at: [0.08, 0.12, 0], fore: [0, 0.01, 0.28] },
+  // 0.9.00
+  autoshotgun: { rest: [0, 0.05, -0.33], at: [0.08, 0.11, 0], fore: [0, 0.03, 0.3] },
+  carbine: { rest: [0, 0.07, -0.28], at: [0.08, 0.1, 0], fore: [0, 0.03, 0.3] },
+  marksman: { rest: [0, 0.05, -0.31], at: [0.08, 0.12, 0], fore: [0, 0.02, 0.33] },
+  lmg: { rest: [0, 0.07, -0.33], at: [0.08, 0.1, 0], fore: [0, 0.0, 0.36] },
+  launcher: { rest: [0, 0.07, -0.21], at: [0.08, 0.11, 0], fore: [0, 0.0, 0.3] },
+  // no stock: held low at the hip, the left hand up on the carry handle / under the wand
+  minigun: { rest: [0, 0.05, -0.05], at: [0.1, -0.34, 0.2], fore: [0, 0.03, 0.3] },
+  flamer: { rest: [0, 0.02, -0.03], at: [0.1, -0.3, 0.18], fore: [0, -0.07, 0.38] },
 };
 const GRIP = new THREE.Vector3(0, -0.085, 0.015); // where a held grip sits in the hand's canonical frame (holdWeapon)
 const QX90 = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), QX90i = QX90.clone().invert();

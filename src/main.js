@@ -1504,6 +1504,7 @@ net.handlers.event = (e) => {
       const r = !e.np && remotes.get(e.from), src = e.sx !== undefined ? { x: +e.sx, z: +e.sz, hy: e.hy } : r ? { x: r.x, z: r.z, hy: e.hy } : null;
       // (in a vehicle, a gunshot mostly hits the vehicle: wg = the shooter already saw it go through a window)
       if (e.stun) { if (!me.veh && !me.dead) { knockMe({ x: +e.ix || 0, y: 0.5, z: +e.iz || 0 }, 4.5); fx.soundTaser(); } break; } // a taser (0.9.00)
+      if (e.fire && !me.veh) burnPlayer(me.ch);
       const bu = e.by === 'the police' ? 'police' : e.np ? '' : e.from, dm = +e.dmg || 0;
       damageMe(e.m || e.wg || e.ix !== undefined ? dm : shotThroughVeh(dm, bu), String(e.by || 'someone'), e.by === 'the police' ? 'police' : e.np ? '' : e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null, src);
       break;
@@ -2768,7 +2769,15 @@ function setAlight(w, mine) {
   burning.push({ w, t: 5, fire: fx.startFire(w.ch.g), mine });
   if (!w.dead && w.mode !== 'net') { flinch(w); provoke(w); }
 }
+// a player caught in a flamethrower's stream: flames on them for a moment (on the shooter's screen and their own)
+const burnFx = new Map(); // ch -> { fire, t }
+function burnPlayer(ch, t = 2.5) {
+  const b = burnFx.get(ch);
+  if (b) { b.t = Math.max(b.t, t); return; }
+  burnFx.set(ch, { fire: fx.startFire(ch.g), t });
+}
 function updateBurning(dt) {
+  for (const [ch, b] of burnFx) { b.t -= dt; if (b.t <= 0 || !ch.g.parent) { fx.stopFire(b.fire); burnFx.delete(ch); } }
   for (let i = burning.length - 1; i >= 0; i--) {
     const b = burning[i], w = b.w; b.t -= dt;
     if (!w.dead && Math.random() < dt * 4) { if (b.mine) hurtWalker(w, 4, 0, 0, null, 0.3); else w.hp -= 4; }
@@ -2791,8 +2800,8 @@ function fireFlame(w) {
   const now = performance.now(), tick = now - flameHit > 180; if (tick) flameHit = now;
   for (const wk of walkers) if (!wk.dead && inCone(wk.x, (wk.y || 0) + 1, wk.z)) { if (tick) { if (wk.mode === 'net') amb.hitMirror(wk, 6, fx_, fz, 0.5, 1); else hurtWalker(wk, 6, fx_, fz, null, 0.4); } setAlight(wk, true); }
   if (tick) {
-    for (const u of police.cops.values()) if (u.kind === 2 && !u.dead && inCone(u.x, (u.y || 0) + 1, u.z)) damageCopUnit(u, 8);
-    for (const r of remotes.values()) if (!r.dead && !r.veh && inCone(r.x, r.y + 1, r.z)) { sendEvent('hit', { to: r.uid, dmg: r1(9 * combat.PVP_MUL), by: me.name, m: 1, fire: 1 }); r.myHitAt = now; }
+    for (const u of police.cops.values()) if (u.kind === 2 && !u.dead && inCone(u.x, (u.y || 0) + 1, u.z)) { damageCopUnit(u, 8); if (u.ch) burnPlayer(u.ch, 2); }
+    for (const r of remotes.values()) if (!r.dead && !r.veh && inCone(r.x, r.y + 1, r.z)) { sendEvent('hit', { to: r.uid, dmg: r1(9 * combat.PVP_MUL), by: me.name, m: 1, fire: 1 }); r.myHitAt = now; burnPlayer(r.ch); }
     for (const v of vehicles) if (v !== me.veh && !v.exploded && !v.burnAt && inCone(v.x, v.y + 0.8, v.z)) {
       v.heat = (v.heat || 0) + 0.18;
       if (v.heat > 2.4 && !(v.driver && v.driver !== net.uid)) { v.hp = Math.min(v.hp, -v.T.hp * 0.5); v.burnAt = net.now(); v.burnBy = net.uid; v.mode = 'free'; writeVeh(v, true); }

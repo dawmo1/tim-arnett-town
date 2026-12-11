@@ -601,7 +601,9 @@ function airState(ch, st, dt) {
 }
 
 // aiming stance per weapon model: [spine lean, chest, head, blade (hips turned, degrees), knee dip (m)]
-const STANCE = { pistol: [2, 0, 0, 8, 0.02], smg: [4, 2, 2, 18, 0.03], rifle: [5, 2, 4, 26, 0.03], shotgun: [9, 4, 3, 24, 0.045], sniper: [7, 3, 8, 30, 0.03], rpg: [2, -3, 2, 28, 0.05] };
+const STANCE = { pistol: [2, 0, 0, 8, 0.02], smg: [4, 2, 2, 18, 0.03], rifle: [5, 2, 4, 26, 0.03], shotgun: [9, 4, 3, 24, 0.045], sniper: [7, 3, 8, 30, 0.03], rpg: [2, -3, 2, 28, 0.05],
+  microsmg: [3, 1, 1, 14, 0.025], sawnoff: [6, 3, 2, 14, 0.04], autoshotgun: [9, 4, 3, 24, 0.045], carbine: [5, 2, 4, 26, 0.03], marksman: [7, 3, 8, 30, 0.03],
+  lmg: [7, 3, 3, 28, 0.05], launcher: [5, 1, 4, 26, 0.045], minigun: [10, 4, 2, 20, 0.08], flamer: [6, 3, 2, 20, 0.05] }; // (0.9.00 guns; the minigun's weight drops the knees)
 // reloading, by weapon (k 0..1):
 //   pistol: tip the gun in, drop the mag (left hand to the belt), slap a fresh one in, rack the slide
 //   SMG / rifle / sniper: the gun held across the chest, the old mag pulled and tossed, a new one from the vest, the

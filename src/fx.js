@@ -260,7 +260,7 @@ function addDecal(x, z, start, target) {
 // 0.9.00 flamethrower: a stream of flame sprites out of the nozzle that slow, swell and burn out, the tail end curling up
 export function flameJet(p, d, reach = 12, n = 3) {
   for (let i = 0; i < n && parts.length < 330; i++) {
-    const s = new THREE.Sprite(flame()), sp = reach * (2.1 + Math.random() * 0.5), j = 0.09;
+    const s = new THREE.Sprite(flame()), sp = reach * (2.1 + Math.random() * 0.5) * (i === 0 ? 0.25 : 1), j = 0.09; // (the first one slow: the stream starts right at the nozzle)
     const k = Math.random() * 0.25; s.position.set(p.x + d.x * k, p.y + d.y * k, p.z + d.z * k);
     s.scale.set(0.25, 0.3, 1); scene.add(s);
     parts.push({ m: s, vx: (d.x + (Math.random() - 0.5) * j) * sp, vy: (d.y + (Math.random() - 0.5) * j) * sp, vz: (d.z + (Math.random() - 0.5) * j) * sp, life: 0.5 + Math.random() * 0.12, kind: 'jet', g: 0.25 + Math.random() * 0.2 });

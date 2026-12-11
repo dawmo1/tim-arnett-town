@@ -147,7 +147,9 @@ python3 tools/serve.py 8765
 - Much better character models and animations for all players.
 - Chat no longer saves: each message disappears after a minute (Dain, 2026-12-09). Today `net.js` loads the last 30 on join (`limitToLast(30)`) and prunes to 100; the rules let anyone delete a message only once it's an hour old (`chat/$m` `.write`, `t < now - 3600000`). Needs: skip messages over 60 s old on join (by server time), fade lines out of the chat box after 60 s, have clients delete messages over a minute old, and change that rule to `now - 60000` (rules publish).
 
-**Friday: weapons and apartments update**
+**Friday: weapons and apartments update** (built 2026-12-11 as 0.9.00, committed on the branch, NOT pushed: Dain said hold all pushes until he says. On push: bump-build, merge, push, and tell Dain to publish `database.rules.json`: ammo up to 60 entries, `wo`, `fur`)
+- Done: 15 weapons appended to `WEAPONS` (indices 12-26; models `assets/src/weapons.py`, icons `weapon-icons.js`, hold data `HOLD` / `LONG` in `character.js`, stances `STANCE` in `people/pose.js`), `START_OWNED = [0, 2]` + saved `wo`, `UNLIMITED_AMMO = false`, class weapon wheel (`wheel.js`), `NADE_FUSE = 4`, NPC hit reactions, Geneseo condos (`regions/geneseo.js`), furniture (`furniture.js`, `furnstore.js`, `web/sites/smashley.js`, save `fur`). `net.js` `V09_KEYS` drops `wo` / `fur` and trims ammo to 40 when the rules refuse them.
+- Checked headless: every gun fires and hurts, sticky bombs, flame on people / cars / ground, taser, aim and carry poses of every new gun, remote players' new weapons (a fake `net.players` record), furniture + owned weapons surviving a reload, hangar Customize camera, both shop sites at phone width. Not checked: real frame rates, two real browsers.
 - Condos in Geneseo.
 - Furniture and decor stores, so apartments and garages are fully customisable.
 - 15 new weapons, including a minigun and a flamethrower.
