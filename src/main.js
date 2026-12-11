@@ -693,7 +693,7 @@ function drawPauseMap() { ui.drawBigMap(me, mapBlips(), waypoint, gpsRoute); }
 function lockMouse() { try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed here */ } }
 function selectWeapon(i) {
   if (!me.owned.has(i)) return; // (0.9.00: bought at Arnett Arms)
-  me.weapon = i; me.reloadT = 0; me.spin = 0; refreshWeaponHud();
+  me.weapon = i; me.reloadT = 0; if (me.spin) fx.soundSpin(0); me.spin = 0; refreshWeaponHud();
 }
 function ammoOf(i) { return me.ammo[i] || (me.ammo[i] = { mag: 0, res: 0 }); }
 // starting ammo (0.9.00): the pistol's mag and one box; everything else comes with the gun when you buy it
