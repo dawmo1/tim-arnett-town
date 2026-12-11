@@ -4,6 +4,10 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.8.04', date: '2026-12-11', title: 'Better hangars, more army surplus', items: [
+    'Hangars got a full makeover: steel walls and roof trusses, skylights, big hanging lamps, a work area in every bay, and a raised office over a pilots\' lounge.',
+    'Big Muddy Defense Surplus sells three more: the Mudcat LTV armored truck, the Packmule 6x6 cargo truck and the Riverhawk UH-6 transport helicopter (needs a hangar).',
+  ] },
   { v: '0.8.03', date: '2026-12-10', title: 'Mod shop fix', items: [
     'Everyone gets their own mod shop workshop: two players in the same shop no longer share one turntable.',
     'Hoods only spring open after a real crash, not a few small bumps. A repair still fixes them.',
