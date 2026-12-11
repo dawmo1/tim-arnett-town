@@ -275,6 +275,7 @@ export function nameTag(text, color = '#ffffff') {
   const x = c.getContext('2d');
   x.font = '38px "Pricedown Bl", Impact, sans-serif';
   x.textAlign = 'center'; x.textBaseline = 'middle';
+  const w = x.measureText(text).width; if (w > 244) x.font = `${Math.floor((38 * 244) / w)}px "Pricedown Bl", Impact, sans-serif`; // (a long name and a price: shrink to fit)
   x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.75)';
   x.strokeText(text, 128, 32);
   x.fillStyle = color; x.fillText(text, 128, 32);

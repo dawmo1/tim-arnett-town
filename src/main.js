@@ -46,7 +46,7 @@ import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
-import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket } from './net.js';
+import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -73,6 +73,8 @@ import { cleanDec, shareImages } from './decals.js';
 import * as phone from './phone.js';
 import * as pay from './paytx.js';
 import { initCarMkt } from './carmkt.js'; // Craig's Lot: the player car market
+import * as bounty from './bounty.js'; // contracts on other players' heads (the Loose Ends site)
+import { initPayouts } from './payouts.js';
 import { claimFee } from './carshop.js';
 import * as minigames from './minigames/index.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent, adminNote } from './admin.js';
@@ -661,7 +663,7 @@ function mapBlips() {
   b.push(...mil.blips()); // the tanks and jets at Rock Island Arsenal
   b.push(...ebikes.blips(me.x, me.z));
   b.push(...dealerBlips(true, me.x, me.z), ...biz.bizBlips(true, me.x, me.z));
-  for (const r of remotes.values()) if (!r.dead) b.push({ x: r.x, z: r.z, type: 'player', name: r.name });
+  for (const r of remotes.values()) if (!r.dead) b.push({ x: r.x, z: r.z, type: bounty.on(r.uid) ? 'bounty' : 'player', name: bounty.on(r.uid) ? `${r.name} (${bounty.short(bounty.amount(r.uid))})` : r.name });
   return b;
 }
 const STORE_TYPE = { rob: 'rob', guns: 'guns', clothes: 'clothes', casino: 'casino', bar: 'bar', furniture: 'furniture' }; // (Arnett Auto: a mod shop, modshop.js)
@@ -1241,7 +1243,7 @@ function playerRows() {
   for (const [uid, p] of Object.entries(net.players)) {
     if (!p) continue;
     const s = Array.isArray(p.s) ? p.s : null, mine = uid === net.uid;
-    list.push({ name: mine ? me.name : String(p.n || '?').slice(0, 16), me: mine, playing: mine ? playing : !!s, host: !!s && host === uid, admin: net.admins[uid] === true, stars: mine ? (playing ? wanted.stars : 0) : (s && s[7]) || 0, area: String(p.a || '').slice(0, 40) });
+    list.push({ name: mine ? me.name : String(p.n || '?').slice(0, 16), me: mine, playing: mine ? playing : !!s, host: !!s && host === uid, admin: net.admins[uid] === true, stars: mine ? (playing ? wanted.stars : 0) : (s && s[7]) || 0, area: String(p.a || '').slice(0, 40), bounty: bounty.amount(uid) });
   }
   if (!list.some((p) => p.me)) list.unshift({ name: me.name, me: true, playing, host: false, admin: net.admins[net.uid] === true, stars: wanted.stars, area: '' });
   return list.sort((a, b) => b.me - a.me || b.playing - a.playing || a.name.localeCompare(b.name));
@@ -2114,7 +2116,7 @@ function damageMe(dmg, by, bu, imp, src = null) {
   if (src) ui.hurtFrom(angDiff(camYaw, Math.atan2(src.x - me.x, src.z - me.z)));
   dmg *= 0.38 * drugs.dmgTaken(); // the player is tougher than everyone else (about 2.6x the health, bar still reads 0-100; buffed from 0.45 2026-12-11); high on ice: tougher still
   if (me.armor > 0) { const soak = Math.min(me.armor, dmg * 0.7); me.armor -= soak; dmg -= soak; }
-  me.hp -= dmg; me.lastBy = by; me.lastByUid = bu || '';
+  me.hp -= dmg; me.lastBy = by; me.lastByUid = bu || ''; me.lastByAt = performance.now();
   me.lastImpulse = imp || null;
   ui.flashHurt();
   fx.blood(me.x, me.y + 1.2, me.z, 0, 0, 6);
@@ -2153,6 +2155,7 @@ function die() {
   const text = !me.lastBy || me.lastByUid === net.uid ? `${me.name} died` : `${me.lastBy} killed ${me.name}`;
   ui.addFeed(text);
   sendEvent('kill', { text, ku: me.lastByUid });
+  if (me.lastByUid && performance.now() - (me.lastByAt || 0) < 20000) bounty.onMyDeath(me.lastByUid, me.lastBy); // a contract on us: the killer collects it
   ui.el.dead.hidden = false;
   canvas.classList.add('dead');
 }
@@ -3785,12 +3788,14 @@ function updateRemotes(dt) {
     }
     if (p !== r.pRef) { // (a new record arrives up to 10 times a second: name and outfit are checked then, not every frame)
       const nm = String(p.n || '?').slice(0, 16);
-      if (nm !== r.name) { r.ch.g.remove(r.tag); disposeTag(r.tag); r.tag = nameTag(nm); r.ch.g.add(r.tag); r.name = nm; } // renamed in Settings
+      if (nm !== r.name) { r.ch.g.remove(r.tag); disposeTag(r.tag); r.tag = nameTag(nm); r.ch.g.add(r.tag); r.name = nm; r.tagB = 0; } // renamed in Settings
       const lk = JSON.stringify(p.c || null);
       if (r.lookKey === undefined) r.lookKey = lk;
       else if (r.lookKey !== lk && Array.isArray(p.c) && !r.ch.rag) { r.lookKey = lk; const pos = r.ch.g.position.clone(); scene.remove(r.ch.g); disposeCharacter(r.ch); r.ch = makeCharacter(p.c); r.ch.g.add(r.tag); r.ch.g.position.copy(pos); scene.add(r.ch.g); }
       if (r.lookKey === lk || !Array.isArray(p.c)) r.pRef = p; // (in a ragdoll: try again next frame)
     }
+    const tb = bounty.amount(uid); // a contract on them: the price, in red, on their name tag
+    if ((r.tagB || 0) !== tb) { const vis = r.tag.visible; r.ch.g.remove(r.tag); disposeTag(r.tag); r.tag = nameTag(tb ? `${r.name} ${bounty.short(tb)}` : r.name, tb ? '#ff4a3d' : '#ffffff'); r.tag.visible = vis; r.ch.g.add(r.tag); r.tagB = tb; }
     // full-rate records carry their velocity (s[24], s[25]): carry them on from where they were when it was sent,
     // since a walker who keeps going straight doesn't send anything new (netsync.js)
     const age = s.length > 25 && p.sAt ? Math.min(NET_LEAD, (performance.now() - p.sAt) / 1000) : 0;
@@ -4359,6 +4364,9 @@ function shopSeat(v, dt) {
 function repairCar(v) { v.hp = v.T.hp; v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.flat = false; repair(v); applyMods(v); writeVeh(v, true); }
 pay.initPay({ send: sendEvent, uid: () => net.uid, players: () => net.players, online: () => net.online, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
 initCarMkt({ name: () => me.name, ready: () => profileReady, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
+initPayouts({ db: roomDb, uid: () => net.uid, ready: () => profileReady, save: () => saveNow() });
+bounty.initBounty({ db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
+  pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), posOf: (uid) => { const r = remotes.get(uid); return r && !r.dead ? { x: r.x, z: r.z } : null; } });
 garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty(),
   // who wrecked a personal car: another player (they pay the deductible), else null (you, the police, townspeople)
   destroyer: (v) => { const u = v.burnBy || ''; return u && u !== net.uid && u !== 'police' && net.players[u] ? { uid: u, name: nameOf(u) } : null; }, // (burnBy: the same player whose own game bills them, checkDeductibles)
@@ -4985,7 +4993,7 @@ function updateHud(dt, t) {
     const blips = poiBlips().filter((p) => Math.abs(p.x - me.x) < 150 && Math.abs(p.z - me.z) < 150);
     for (const h of W.places.hospitals) if (Math.abs(h.x - me.x) < 400 && Math.abs(h.z - me.z) < 400) blips.push({ x: h.x, z: h.z, type: 'hospital' });
     for (const m of mil.blips()) if (Math.abs(m.x - me.x) < 600 && Math.abs(m.z - me.z) < 600) blips.push(m);
-    for (const r of remotes.values()) if (!r.dead) blips.push({ x: r.x, z: r.z, color: '#40c4ff', size: 4.5 });
+    for (const r of remotes.values()) if (!r.dead) blips.push(bounty.on(r.uid) ? { x: r.x, z: r.z, type: 'bounty' } : { x: r.x, z: r.z, color: '#40c4ff', size: 4.5 });
     for (const sb of storeList(false)) blips.push(sb);
     for (const e of eventBlips()) blips.push({ type: 'event', ...e });
     blips.push(...cargoBlips());

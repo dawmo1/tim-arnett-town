@@ -131,6 +131,31 @@
             "t": { ".validate": "newData.val() === now" },
             "$other": { ".validate": false }
           }
+        },
+        "bounties": {
+          "$target": {
+            ".write": "auth != null && $room === 'WORLD' && $target.matches(/^[A-Za-z0-9_-]{1,64}$/) && (newData.exists() ? $target !== auth.uid : (auth.uid === $target || (data.child('t').isNumber() && data.child('t').val() < now - 172800000)))",
+            ".validate": "newData.hasChildren(['a', 'n', 'by', 't'])",
+            "a": { ".validate": "newData.isNumber() && newData.val() <= 250000 && newData.val() - (data.exists() ? data.val() : 0) >= 1000 && newData.val() - (data.exists() ? data.val() : 0) <= 100000 && newData.val() - (data.exists() ? data.val() : 0) === newData.parent().child('by').child(auth.uid).val() - (data.parent().child('by').child(auth.uid).exists() ? data.parent().child('by').child(auth.uid).val() : 0)" },
+            "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+            "t": { ".validate": "newData.isNumber() && newData.val() > now - 120000 && newData.val() < now + 120000" },
+            "by": { "$p": { ".validate": "newData.isNumber() && newData.val() >= 1000 && newData.val() <= 250000 && ($p === auth.uid || newData.val() === data.val())" } },
+            "$other": { ".validate": false }
+          }
+        },
+        "payouts": {
+          "$uid": {
+            "$id": {
+              ".write": "auth != null && $room === 'WORLD' && $id.matches(/^[A-Za-z0-9_-]{1,40}$/) && (newData.exists() ? !data.exists() : auth.uid === $uid)",
+              ".validate": "newData.hasChildren(['a', 'w', 'n', 't'])",
+              "a": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10000000" },
+              "w": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+              "n": { ".validate": "newData.isString() && newData.val().length <= 40" },
+              "b": { ".validate": "(newData.isString() && newData.val().length <= 40) || newData.isNumber()" },
+              "t": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            }
+          }
         }
       }
     },

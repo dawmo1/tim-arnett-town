@@ -282,6 +282,9 @@ export function watchCops(host) {
   copsHost = host;
   if (host) copsOff = M.onValue(M.child(roomRef, 'cops/' + host), (s) => { const v = s.val(); rxCount(v); if (copsHost === host) net.handlers.cops({ [host]: v || {} }); }, () => {});
 }
+// the room's database for small feature modules (bounty.js, payouts.js): { M (firebase-database), room (rooms/WORLD) }
+// once we've joined, else null
+export const roomDb = () => (net.online && roomRef && M ? { M, room: roomRef } : null);
 export function sendEvent(type, data) {
   if (!net.online || !roomRef) return;
   const r = M.push(M.child(roomRef, 'events'));
