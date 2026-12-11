@@ -160,6 +160,7 @@ export function renderPlayers(ul, list) {
     const li = document.createElement('li'), b = document.createElement('b'), sp = document.createElement('span');
     li.classList.toggle('me', !!p.me);
     b.textContent = p.name + (p.stars ? ' ' + '★'.repeat(p.stars) : '');
+    if (p.bounty) b.append(' ', Object.assign(document.createElement('i'), { className: 'bountyBadge', textContent: `$${p.bounty.toLocaleString('en-US')} contract` }));
     if (p.admin) b.append(' ', adminBadge());
     sp.textContent = p.playing ? [p.area, p.host ? 'runs the police' : ''].filter(Boolean).join(' · ') || 'Playing' : 'In the menu';
     li.append(b, sp); ul.append(li);
@@ -372,6 +373,7 @@ const ICON = {
   tank: (g) => { g.fillRect(-6.5, 0, 13, 4); g.fillRect(-3.5, -3, 6.5, 3.4); g.fillRect(2.5, -2.2, 5, 1.3); },
   jet: (g) => { g.beginPath(); g.moveTo(0, -7); g.lineTo(1.4, -2); g.lineTo(7, 2.5); g.lineTo(7, 4); g.lineTo(1.4, 2.2); g.lineTo(1.2, 5); g.lineTo(3.2, 6.6); g.lineTo(-3.2, 6.6); g.lineTo(-1.2, 5); g.lineTo(-1.4, 2.2); g.lineTo(-7, 4); g.lineTo(-7, 2.5); g.lineTo(-1.4, -2); g.closePath(); g.fill(); },
   plane: (g) => { g.beginPath(); for (const [x, y] of [[0, -6.5], [1.2, -4.5], [1.2, -1.5], [6.5, 1.5], [6.5, 2.8], [1.2, 1.2], [1.0, 4], [3, 5.5], [3, 6.5], [0, 5.6], [-3, 6.5], [-3, 5.5], [-1.0, 4], [-1.2, 1.2], [-6.5, 2.8], [-6.5, 1.5], [-1.2, -1.5], [-1.2, -4.5]]) g.lineTo(x, y); g.closePath(); g.fill(); },
+  skull: (g) => { g.beginPath(); g.arc(0, -1.2, 5, 0, 7); g.fill(); g.fillRect(-3, 2, 6, 4); g.fillStyle = '#7a1010'; g.beginPath(); g.arc(-2, -1.3, 1.5, 0, 7); g.arc(2, -1.3, 1.5, 0, 7); g.fill(); g.fillRect(-0.5, 1.2, 1, 1.4); g.fillRect(-1.9, 4, 0.8, 2); g.fillRect(1.1, 4, 0.8, 2); },
   car: (g) => { g.beginPath(); g.moveTo(-6.5, 2.5); g.lineTo(-6.5, -0.5); g.lineTo(-4, -1.2); g.lineTo(-2.5, -4.5); g.lineTo(2.5, -4.5); g.lineTo(4, -1.2); g.lineTo(6.5, -0.5); g.lineTo(6.5, 2.5); g.fill(); g.beginPath(); g.arc(-3.8, 3, 1.9, 0, 7); g.fill(); g.beginPath(); g.arc(3.8, 3, 1.9, 0, 7); g.fill(); },
 };
 // legend order; tier = how far out the pause map still shows it (0 = always, 1 = mid zoom, 2 = close in).
@@ -413,6 +415,7 @@ export const BLIP_TYPES = {
   mdrop: { name: 'Job drop-off', color: '#f5c400', ink: '#141414', icon: ICON.text('!'), tier: 0 },
   bizsale: { name: 'Business for sale', color: '#8a8f96', icon: ICON.case, tier: 1 },
   player: { name: 'Players', color: '#40c4ff', tier: 0 },
+  bounty: { name: 'Player with a contract on them', color: '#c62828', icon: ICON.skull, tier: 0 },
 };
 // one blip: typed blips get their colour + glyph (grey when b.dim); untyped ones (cops, players) keep b.color / b.label
 export function drawBlip(g, b, x, y, r) {

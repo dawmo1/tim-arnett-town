@@ -1020,6 +1020,19 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .ctChips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ctChip { border: 1px solid #3a3b42; border-radius: 14px; background: #1f2024; color: #ddd; padding: 3px 10px; font-size: 15px; }
 .ctActs { display: flex; gap: 6px; }
+/* ---------- phone web: Loose Ends, the contracts board (src/web/sites/looseends.js; built on the .rk / .ct styles) ---------- */
+.rk.le { --gold: #e5484d; }
+.le .rkHead { background: linear-gradient(115deg, #141012 0%, #22121a 60%, #4a0f14 100%); }
+.le .rkLogo { color: #f2f2f2; letter-spacing: 3px; }
+.le .ctAmtRow { color: #ffb3a8; }
+.leWarn { display: grid; gap: 2px; padding: 10px 14px; background: #3a0d10; border: 1px solid #e5484d; border-left: 6px solid #e5484d; border-radius: 4px; }
+.leWarn span { color: #f0c6c6; }
+.leRow b { overflow-wrap: anywhere; }
+.leRow.you { border-color: #7a2a2a; }
+.leAmt { flex: none; font: 400 26px/1 var(--display); color: #ff6b5e; }
+.leOn { font-style: normal; color: #ff8a7f; }
+.ctWho.on .leOn { color: #3a0d10; }
+.bountyBadge { display: inline-block; margin-left: 4px; padding: 1px 5px 0; font: 700 11px/1.4 ui-sans-serif, system-ui, sans-serif; font-style: normal; letter-spacing: .5px; text-transform: uppercase; color: #fff; background: #c62828; vertical-align: 2px; text-shadow: none; }
 /* ---------- phone web: vehicle sites (src/web/cars.js, src/web/sites: dealerships, Arnett Auto, Mostly Mutual, Arnett Arms) ---------- */
 .cw { --c: #d6a82f; --bg: #101114; --card: #1b1d22; --ink: #f2f2f2; --mut: #9aa0a8; min-height: 100%; background: var(--bg); color: var(--ink); font: 500 17px/1.3 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif; font-size-adjust: none; letter-spacing: .2px; }
 .cw button { font: inherit; cursor: pointer; }
