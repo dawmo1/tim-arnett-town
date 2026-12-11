@@ -642,3 +642,6 @@ export async function listReports(n = 20) {
   return out.reverse();
 }
 export async function delReport(id) { await M.remove(M.ref(db, 'reports/' + id)); }
+// the player car market (carmkt.js) talks to the database itself: { M: the database module, db }, null while offline.
+// (Its listings, rooms/WORLD/carmkt, are deliberately left out of dailyRefresh's wipe: they last 3 days.)
+export const fbDb = () => (net.online && db && M ? { M, db } : null);

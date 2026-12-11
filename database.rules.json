@@ -107,6 +107,35 @@
             ".validate": "newData.child('m').isString() && newData.child('m').val().length >= 1 && newData.child('m').val().length <= 120 && newData.child('n').isString() && newData.child('n').val().length >= 1 && newData.child('n').val().length <= 16",
             "u": { ".validate": "newData.val() === auth.uid" }
           }
+        },
+        "carmkt": {
+          ".indexOn": ["s"],
+          "$id": {
+            ".write": "auth != null && $room === 'WORLD' && $id.matches(/^[A-Za-z0-9_-]{6,40}$/) && (!data.exists() ? newData.child('s').val() === auth.uid : !newData.exists() && (data.child('s').val() === auth.uid || newData.parent().parent().parent().parent().child('payouts').child(data.child('s').val()).child($id).child('b').val() === auth.uid))",
+            ".validate": "newData.hasChildren(['s', 'n', 'p', 'c', 't'])",
+            "s": { ".validate": "newData.isString() && newData.val() === auth.uid" },
+            "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+            "p": { ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 5000000 && newData.val() % 1 === 0" },
+            "c": { ".validate": "newData.isString() && newData.val().length >= 10 && newData.val().length <= 2000" },
+            "t": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    },
+    "payouts": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$id": {
+          ".write": "auth != null && (data.exists() ? !newData.exists() && auth.uid === $uid : newData.exists())",
+          ".validate": "newData.hasChildren(['a', 'w', 'b', 't'])",
+          "a": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5000000" },
+          "w": { ".validate": "newData.isString() && newData.val() === 'car' && root.child('rooms/WORLD/carmkt/' + $id + '/s').val() === $uid && root.child('rooms/WORLD/carmkt/' + $id + '/p').val() === newData.parent().child('a').val() && root.child('rooms/WORLD/carmkt/' + $id + '/t').val() > now - 259200000 && !newData.parent().parent().parent().parent().child('rooms/WORLD/carmkt/' + $id).exists()" },
+          "b": { ".validate": "newData.isString() && newData.val() === auth.uid && auth.uid !== $uid" },
+          "n": { ".validate": "newData.isString() && newData.val().length <= 32" },
+          "bn": { ".validate": "newData.isString() && newData.val().length <= 16" },
+          "t": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
         }
       }
     },
