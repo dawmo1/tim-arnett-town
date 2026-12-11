@@ -54,13 +54,14 @@ import { initCompass, setCompassOn, setCompassRate, compassMarkers, compassFrame
 import { heliRay, hit as heliHit, SHAPES as HELI, MUL as HELI_MUL, pilotChance } from './heli.js';
 import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops } from './wanted.js';
 import * as cj from './carjack.js';
-import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData } from './economy.js';
+import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData, payFromBank } from './economy.js';
 import { initAtms, atmNear } from './atm.js';
 import * as market from './market.js';
 import { updateRadio, nextStation, currentStation } from './radio.js';
 import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSteer, swayCamera, blackedOut } from './drunk.js';
 import * as garage from './garage.js';
 import * as property from './property.js';
+import * as fur from './furniture.js'; // furniture and decor for your places (0.9.00)
 import * as modshop from './modshop.js';
 import * as propcut from './propcut.js';
 import { initThumbs } from './carthumbs.js';
@@ -637,14 +638,14 @@ function mapBlips() {
   for (const r of remotes.values()) if (!r.dead) b.push({ x: r.x, z: r.z, type: 'player', name: r.name });
   return b;
 }
-const STORE_TYPE = { rob: 'rob', guns: 'guns', clothes: 'clothes', casino: 'casino', bar: 'bar' }; // (Arnett Auto: a mod shop, modshop.js)
+const STORE_TYPE = { rob: 'rob', guns: 'guns', clothes: 'clothes', casino: 'casino', bar: 'bar', furniture: 'furniture' }; // (Arnett Auto: a mod shop, modshop.js)
 function storeList(all) {
   const out = [];
   for (const s of stores) {
     const type = STORE_TYPE[s.kind];
     // minimap: gun stores, garages and the casino from anywhere, robbable stores within 400 m (more would pile up on its edge),
     // clothes and bars only within 150 m; dimmed while the till is empty
-    if (type && (all || s.kind === 'guns' || s.kind === 'body' || s.kind === 'casino' || Math.hypot(s.x - me.x, s.z - me.z) < (s.kind === 'rob' ? 400 : 150))) out.push({ x: s.x, z: s.z, type, name: s.kind === 'casino' ? 'The Arnett Belle casino' : s.name, dim: s.cooldown > 0 });
+    if (type && (all || s.kind === 'guns' || s.kind === 'body' || s.kind === 'casino' || s.kind === 'furniture' || Math.hypot(s.x - me.x, s.z - me.z) < (s.kind === 'rob' ? 400 : 150))) out.push({ x: s.x, z: s.z, type, name: s.kind === 'casino' ? 'The Arnett Belle casino' : s.name, dim: s.cooldown > 0 });
   }
   return out;
 }
@@ -1242,6 +1243,7 @@ function applyProfile(p) {
   if (p.gar) garage.setData(p.gar);
   setBankData(p.bank); market.setInvData(p.inv); // (Quad City Bank & Rust, BargeX shares: missing in older saves)
   if (p.prop) property.setData(p.prop); // (after the garage: owned places add car slots)
+  fur.setData(p.fur); // (each place's furniture and decor)
   if (Array.isArray(p.drg)) drugs.setData(p.drg);
   if (Array.isArray(p.biz)) biz.setData(p.biz); // (and what they made while you were away: after the bank, it pays in)
   lastCash = eco.cash; lastBank = eco.bank;
@@ -1258,6 +1260,7 @@ function profileNow() {
   if (savedPos) p.pos = savedPos;
   if (drugs.held()) p.drg = drugs.data();
   const bz = biz.data(); if (bz.length) p.biz = bz;
+  const fd = fur.data(property.isOwned); if (fd.length) p.fur = fd;
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
 }
 // ---- idle timeout (Dain 2026-12-09): 15 min without a key, click or mouse move in a game sends you back to the menu
@@ -3740,6 +3743,7 @@ function useStore() {
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { openShop(interior.room.store.name, gunShopItems(), gunShopItems); return true; }
     if (canBuyAtCounter()) { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openShop(interior.room.store.name, clothingItems()); return true; }
+    if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'furniture') { fur.storeMenu(interior.room.store.name); return true; } // (furniture.js)
     return true;
   }
   if (useDealer(me) || biz.useDoor(me)) return true; // a backstreet dealer's menu (dealers.js), a business door (biz.js)
@@ -3923,8 +3927,9 @@ function leaveHome() {
 function atHomeExit() {
   const R = interior.room, p = R.prop, w = property.homeWord(p);
   if (R.guest) { leaveHome(); return; } // a visitor: just out
-  if (R.part === 'garage') choose('Garage', property.fullName(p), [{ label: 'Leave on foot', go: leaveHome }, property.hasHome(p) && { label: `Go to ${w}`, go: () => enterHome(p, 'home') }]);
-  else choose(placeTitle(p), property.fullName(p), [{ label: 'Leave', go: leaveHome }, property.hasGarage(p) && { label: 'Go to garage', sub: `${garage.carsAt(p.id).length} of ${p.slots} cars`, go: () => enterHome(p, 'garage') }]);
+  const custom = { label: 'Customize', sub: 'Furniture and decor: scroll an option to see it here', go: () => fur.openCustomize(p, R.part) };
+  if (R.part === 'garage') choose('Garage', property.fullName(p), [{ label: 'Leave on foot', go: leaveHome }, property.hasHome(p) && { label: `Go to ${w}`, go: () => enterHome(p, 'home') }, custom]);
+  else choose(placeTitle(p), property.fullName(p), [{ label: 'Leave', go: leaveHome }, property.hasGarage(p) && { label: 'Go to garage', sub: `${garage.carsAt(p.id).length} of ${p.slots} cars`, go: () => enterHome(p, 'garage') }, custom]);
 }
 function useHome() {
   const s = property.insideNear(me.x, me.z), p = interior.room.prop;
@@ -4209,8 +4214,10 @@ initAdmin({
 });
 let shopOpen = false;
 // opt (a choice menu, not a shop): { sub: the line under the title in place of "Items" and the cash, close: the last row's label }
+let shopGen = 0, shopOnClose = null; // (a row that opens another list: the old one mustn't redraw over it; onClose: on the way out)
 function openShop(title, items, rebuild, opt = {}) { // rebuild: () => items, re-run after each purchase so counts stay current
   shopOpen = true; paused = true; keys.clear(); mouseDown = false;
+  const gen = ++shopGen; shopOnClose = opt.onClose || null;
   document.exitPointerLock?.();
   const el = document.getElementById('shop'), list = document.getElementById('shopItems');
   document.getElementById('shopTitle').textContent = title;
@@ -4225,10 +4232,11 @@ function openShop(title, items, rebuild, opt = {}) { // rebuild: () => items, re
       b.innerHTML = `<span>${it.label}<small>${it.sub || ''}${broke ? ` · not enough cash (need $${(it.price - eco.cash).toLocaleString('en-US')} more)` : ''}</small></span><span class="price">${it.tag ?? '$' + (it.price?.toLocaleString('en-US') ?? it.price)}</span>`;
       b.disabled = broke || (it.ok && !it.ok()) || (it.tag !== undefined && !it.act);
       b.addEventListener('click', () => {
-        if (it.act) { it.act(); ui.setCash(eco.cash); if (shopOpen) { if (rebuild) items = rebuild(); render(); } return; }
+        if (it.act) { it.act(); ui.setCash(eco.cash); if (shopOpen && gen === shopGen) { if (rebuild) items = rebuild(); render(); } return; }
         if (spend(it.price)) { it.buy(); fx.soundCash(); counterSale(); ui.setCash(eco.cash); if (rebuild) items = rebuild(); render(); }
       });
       b.addEventListener('mouseenter', () => { if (!b.disabled) b.focus({ preventScroll: true }); }); // (one row lit: the mouse's or the keys')
+      if (it.peek) b.addEventListener('focus', it.peek); // (a row with a preview: Customize, furniture.js)
       li.append(b); list.append(li);
     }
   };
@@ -4249,7 +4257,7 @@ function shopKey(e) {
   rows[n].focus(); rows[n].scrollIntoView({ block: 'nearest' }); fx.soundUi('click');
   return true;
 }
-function closeShop() { shopOpen = false; paused = false; document.getElementById('shop').hidden = true; lockMouse(); }
+function closeShop() { shopOpen = false; paused = false; document.getElementById('shop').hidden = true; lockMouse(); const f = shopOnClose; shopOnClose = null; f?.(); }
 // K: the drug stash (drugs.js) on the weapon wheel; K again closes it
 function openStash() {
   if (shopOpen || paused || phone.isOpen()) return;
@@ -4521,6 +4529,9 @@ property.initProperty(scene, {
   saved: () => markDirty(), feed: (t) => ui.addFeed(t), announce: (t, sub) => ui.announce(t, sub, '#8fe38a'), sound: (k) => (k === 'goal' ? fx.soundGoal() : fx.soundCash()),
   night: () => weather.night > 0.5, waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
 });
+fur.initFurniture({ pay: (n, why) => payFromBank(n, why), saved: () => markDirty(), flash: (t) => ui.flashPrompt(t), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundUi?.(k)),
+  rebuild: () => property.rebuild(), room: () => interior.room, openShop, closeShop, hideMe: (on) => { me.ch.g.visible = !on; } });
+fur.setPlaces(() => property.owned());
 // the drive-in mod shops (modshop.js): the door, the drive in and out, the workshop round the mod menu
 modshop.initModshop(scene, { open: (v, o) => bodyShop(v, o), lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
   seat: (v, dt) => shopSeat(v, dt), camYaw: (h) => { camYaw = h; }, outside: (o) => { me.outside = o; }, myCar: () => (me.seat ? null : me.veh),
@@ -4914,6 +4925,7 @@ function frame(now) {
     updateWorldLife(dt, nowMs, now / 1000);
   }
   bloom.strength = 0.25 + weather.night * 0.55;
+  fur.showcase(camera); // (Customize in your place: the camera looks over the room)
   sceneMatrices(scene, false);
   // Low (no bloom) draws straight to the screen, tone mapped in each material's shader, instead of into the composer's
   // buffer and through its clamp and output passes: two full-screen passes fewer for a weak graphics chip

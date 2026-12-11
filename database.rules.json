@@ -258,6 +258,10 @@
           },
           "$other": { ".validate": false }
         },
+        "fur": {
+          ".validate": "!newData.child('40').exists()",
+          "$i": { ".validate": "newData.isString() && newData.val().length <= 150 && newData.val().matches(/^[a-z0-9_-]{1,24}:[0-9a-z]{0,40}:[0-9a-z]{0,80}$/)" }
+        },
         "drg": {
           ".validate": "!newData.child('8').exists()",
           "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99" }

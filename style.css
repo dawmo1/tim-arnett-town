@@ -1095,6 +1095,19 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .cw-farm .cw-top { background: linear-gradient(120deg, #2f5f1f, #3f7d2a 60%, #e0b21b); }
 .cw-farm .cw-logo { color: #ffe35a; }
 .cw-farm .cw-btn { border-color: #b9b296; }
+.cw-fur .cw-top { background: linear-gradient(120deg, #d9622b, #8a3612 70%, #3b1a0c); }
+.cw-fur .cw-logo { color: #fff4e6; }
+.cw-furTabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.cw-furTab, .cw-furCat { display: grid; gap: 2px; text-align: left; padding: 8px 12px; border: 1px solid rgba(255,255,255,.18); border-radius: 4px; background: var(--card); color: inherit; }
+.cw-furTab b, .cw-furCat b { font-size: 16px; }
+.cw-furTab span, .cw-furCat span { font-size: 13px; color: var(--mut); }
+.cw-furTab.on, .cw-furCat.on { border-color: var(--c); box-shadow: inset 4px 0 0 var(--c); }
+.cw-furCols { display: grid; grid-template-columns: minmax(180px, 240px) 1fr; gap: 14px; align-items: start; }
+.cw-furCats { display: grid; gap: 6px; }
+.cw-furMain .cw-h { margin-top: 0; }
+.cw-furSw { height: 54px; border-radius: 3px; border: 1px solid rgba(255,255,255,.2); }
+.cw-furSw.none { background: repeating-linear-gradient(45deg, #333 0 8px, #444 8px 16px); }
+@media (max-width: 640px) { .cw-furCols { grid-template-columns: 1fr; } .cw-furCats { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } }
 .cw-arms { --bg: #0d0b0b; --card: #1b1414; }
 @media (max-width: 640px) { .cw-detail { grid-template-columns: 1fr; } .cw-pic.small { width: 96px; } .cw-acct { text-align: left; } }
 /* ---------- the phone's full-screen web browser (src/web/browser.js) and its websites (src/web/sites/*.js) ---------- */

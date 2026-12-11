@@ -456,7 +456,7 @@ export async function loadProfile() {
 // save. So: a refused save is sent again without these (and the garage trimmed to what the old rules allow), and the rest
 // of the session saves that way. The browser's copy always keeps everything, and loading takes these keys from it when
 // the server's copy has none (or the whole browser copy when it is that same save).
-export const NEWER_KEYS = ['bank', 'inv', 'prop', 'biz', 'drg'];
+export const NEWER_KEYS = ['bank', 'inv', 'prop', 'biz', 'drg', 'fur'];
 let lean = false; // true: the rules refused a full save this session
 const GAR_MOD = ['engine', 'brakes', 'suspension', 'turbo', 'armor', 'bp', 'nitro', 'tint', 'neon', 'horn', 'plate', 'paint', 'rims'];
 // the garage as the 2026-12-01 rules allow it: up to 12 cars of { ti, color, name, mods } (new fields dropped)

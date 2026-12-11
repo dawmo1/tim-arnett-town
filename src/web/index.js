@@ -18,3 +18,4 @@ import './sites/bridge.js';
 import './sites/dale.js';
 import './sites/arnett2028.js';
 import './sites/dynasty.js';
+import './sites/smashley.js'; // furniture and decor for your places (furniture.js)
