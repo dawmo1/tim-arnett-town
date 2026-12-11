@@ -5,6 +5,7 @@ import { registerSite } from '../registry.js';
 import { h, esc, money } from '../cars.js';
 import * as F from '../../furniture.js';
 import * as P from '../../property.js';
+import { thumb, cancel } from '../../furnthumbs.js';
 
 const state = { room: 0, ci: -1 }; // (kept while the browser stays up)
 // a colour chip for an option: the first colour in its look (walls, floors, fabric...), as CSS
@@ -25,6 +26,7 @@ registerSite({
     draw();
     function draw() {
       acct.innerHTML = `<b>${money(api.bank() + api.cash())}</b><span>Card: bank first, then cash</span>`;
+      cancel(); // (pictures for the last page: not needed now)
       body.replaceChildren();
       const rooms = F.spots();
       if (!rooms.length) {
@@ -54,7 +56,11 @@ registerSite({
       c.o.forEach((o, oi) => {
         const inUse = F.choice(p.id, state.ci) === oi, mine = F.owns(p.id, state.ci, oi), col = chip(o[2]);
         const card = h('div', 'cw-item' + (inUse ? ' have' : ''));
-        const sw = h('div', 'cw-furSw'); if (col) sw.style.background = col; else sw.classList.add('none');
+        // a picture of it in your own room (furnthumbs.js); its colour (or stripes) until the picture's ready
+        const sw = h('div', 'cw-furSw pic'); if (col) sw.style.background = col; else sw.classList.add('none');
+        const img = document.createElement('img'); img.alt = o[0]; sw.append(img);
+        const show = (url) => { if (url) { img.src = url; img.classList.add('on'); } };
+        show(thumb(p, part, state.ci, oi, show));
         const b = h('button', 'cw-btn main', inUse ? 'In use' : mine ? 'Use this' : money(F.price(state.ci, oi))); b.disabled = inUse;
         b.addEventListener('click', () => {
           const why = F.choose(p, state.ci, oi, (n) => api.spend(n, `Smashley: ${o[0]}`.slice(0, 40)));

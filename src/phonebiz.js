@@ -284,7 +284,7 @@ export function start(id, payFn = pay) {
   const T = PTYPES[id];
   if (!T) return 'No such business';
   if (owned.has(id)) return 'You already run it';
-  if (!hooks.room()) return 'You run 16 businesses already. Close one down first';
+  if (!hooks.room()) return 'You run 16 businesses already. Sell one first';
   if (!payFn(T.cost, T.name)) return 'Not enough money';
   owned.set(id, { i: id, s: 60, k: 0, u: 0, t: Date.now() }); paidTo.set(id, Date.now()); dirty = true;
   hooks.sound('cash'); hooks.announce('BUSINESS LAUNCHED', T.name);
@@ -292,6 +292,22 @@ export function start(id, payFn = pay) {
   return null;
 }
 export function close(id) { if (!owned.delete(id)) return 'Not yours'; dirty = true; return null; }
+// selling a hustle on: its account in full plus half of what it and its upgrades cost
+export function saleValue(id) {
+  const b = owned.get(id), T = PTYPES[id];
+  if (!b || !T) return 0;
+  let ups = 0; T.ups.forEach((_, i) => { if (b.u & (1 << i)) ups += upCost(T, 1 << i); });
+  return waiting(b) + Math.round((T.cost + ups) * 0.5);
+}
+export function sell(id) {
+  const T = PTYPES[id];
+  if (!owned.has(id)) return 'Not yours';
+  const n = saleValue(id);
+  owned.delete(id); paidTo.delete(id); dirty = true;
+  if (n > 0) ECO.addBank(n, `Sold ${T.name}`);
+  hooks.sound('cash'); hooks.announce('BUSINESS SOLD', `${T.name} · ${fmt(n)} to your bank`, '#7cf29a');
+  return null;
+}
 export function refill(id, payFn = pay) {
   const b = owned.get(id), T = PTYPES[id];
   if (!b) return 'Not yours';

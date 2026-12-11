@@ -3,9 +3,15 @@
 // safe when you die or get busted (the hospital bill and fines come out of cash), and website purchases take it first.
 import { registerSite } from '../registry.js';
 import { h, money } from '../dom.js';
-import { portfolio } from '../../market.js';
+import { portfolio, now } from '../../market.js';
+import { interestFor, nextInterest, RATE, CAP } from '../../economy.js';
 
 const when = (t) => { const d = new Date(t); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
+// interest: once a game day (economy.js tickInterest)
+function interestLine(api) {
+  const n = interestFor(api.bank()), ms = nextInterest(now()), mm = Math.floor(ms / 60000), ss = String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+  return h('p.bk-int', n > 0 ? `Earns ${(RATE * 100).toFixed(1)}% a day (up to ${money(CAP)}): next ${money(n)} in ${mm}:${ss}` : n < 0 ? `Overdrawn: ${money(-n)} interest in ${mm}:${ss}` : `Earns ${(RATE * 100).toFixed(1)}% a day on what's in it`);
+}
 function history(api, n = 30) {
   const tx = api.eco.tx.slice(0, n);
   if (!tx.length) return h('p.bk-empty', 'No transactions yet. Deposit some cash to get started.');
@@ -59,7 +65,7 @@ registerSite({
       h('div.bk-hero', h('div', h('h1', `Welcome back, ${name}.`)),
         h('div.bk-total', h('small', 'Total net worth'), h('b', money(api.bank() + api.cash() + pf.value)))),
       h('div.bk-cards',
-        h('div.bk-card.main', h('small', 'Everyday Checking ··4471'), h('b', money(api.bank())), h('p', 'Kept when you die. Used first for website purchases.')),
+        h('div.bk-card.main', h('small', 'Everyday Checking ··4471'), h('b', money(api.bank())), h('p', 'Kept when you die. Used first for website purchases.'), interestLine(api)),
         h('div.bk-card', h('small', 'Cash on hand'), h('b', money(api.cash())), h('p', 'Hospital bills and fines come out of cash. Deposit it to keep it safe.')),
         h('div.bk-card.link', { onclick: () => api.go('stocks') }, h('small', 'BargeX investments'), h('b', money(pf.value)), h('p', pf.cost ? `${pf.value >= pf.cost ? '▲' : '▼'} ${money(pf.value - pf.cost)} since you bought` : 'Buy shares on BargeX ›'))),
       h('div.bk-cols',

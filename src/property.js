@@ -19,6 +19,7 @@ import { makeVehicle, TYPES } from './vehicles.js';
 import { applyMods } from './carmods.js';
 import { freeCarMesh } from './carmodel.js';
 import * as D from './decor.js';
+import { textTexture } from './util.js';
 import * as F from './furniture.js';
 const G = D.G;
 
@@ -184,6 +185,97 @@ function makeMarker(p) {
   scene.add(g);
   return g;
 }
+// ---- hangar fronts: the buildings are plain map footprints, so each hangar property gets real hangar doors on the
+// wall nearest its door spot (sliding panels, a walk-in door where the marker is, a sign, floodlights, an apron line)
+const fronts = new Map(); // id -> THREE.Group, or false while its building isn't streamed in yet
+let HM = null;
+function hangarMats() {
+  if (HM) return HM;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+  const x = c.getContext('2d'); x.fillStyle = '#c9ccce'; x.fillRect(0, 0, 64, 64);
+  for (let i = 0; i < 8; i++) { x.fillStyle = '#a9adb0'; x.fillRect(i * 8, 0, 2, 64); x.fillStyle = '#e2e4e5'; x.fillRect(i * 8 + 4, 0, 1, 64); } // corrugation
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  HM = {
+    corr: t,
+    frame: new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.6, metalness: 0.4 }),
+    band: new THREE.MeshStandardMaterial({ color: 0x1f4f8f, roughness: 0.5 }),
+    win: new THREE.MeshStandardMaterial({ color: 0x1b2430, roughness: 0.15, metalness: 0.6, emissive: 0x2a3a4a, emissiveIntensity: 0.25 }),
+    door: new THREE.MeshStandardMaterial({ color: 0x2d5b8a, roughness: 0.5, metalness: 0.3 }),
+    lamp: new THREE.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xfff1c8, emissiveIntensity: 1.6 }),
+    line: new THREE.MeshBasicMaterial({ color: 0xf2c12e, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+  };
+  for (const m of Object.values(HM)) if (m.userData) m.userData.keep = true;
+  return HM;
+}
+// the footprint wall closest to the door spot: { ax, az, ux, uz, L, nx, nz, t (door along it), top }
+function hangarWall(p) {
+  let best = null;
+  for (const f of W.footprintsNear(p.x, p.z, 30)) {
+    const n = f.length / 2; let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += f[i * 2]; cz += f[i * 2 + 1]; } cx /= n; cz /= n;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, ax = f[i * 2], az = f[i * 2 + 1], bx = f[j * 2], bz = f[j * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < 8) continue;
+      const ux = (bx - ax) / L, uz = (bz - az) / L, t = Math.max(0, Math.min(L, (p.x - ax) * ux + (p.z - az) * uz));
+      const d = Math.hypot(ax + ux * t - p.x, az + uz * t - p.z);
+      if (d > 7 || (best && d >= best.d)) continue;
+      let nx = uz, nz = -ux; if ((ax - cx) * nx + (az - cz) * nz < 0) { nx = -nx; nz = -nz; } // pointing out of the building
+      best = { d, ax, az, ux, uz, L, nx, nz, t };
+    }
+  }
+  if (best) best.top = W.roofAt(best.ax + best.ux * best.t - best.nx * 2, best.az + best.uz * best.t - best.nz * 2);
+  return best;
+}
+function makeFront(p) {
+  const w = hangarWall(p); if (!w) return false;
+  const M = hangarMats(), g = new THREE.Group(), gy = W.groundHeight(p.x, p.z);
+  const wallH = Number.isFinite(w.top) && w.top > gy + 4 ? w.top - gy : 8;
+  const DW = Math.min(w.L - 3, p.slots >= 4 ? 34 : p.slots >= 2 ? 26 : 20), DH = Math.max(4.2, Math.min(wallH - 1.2, DW * 0.42, 11));
+  // the doors' middle: on the door spot, kept inside the wall
+  const mid = Math.max(DW / 2 + 1.2, Math.min(w.L - DW / 2 - 1.2, w.t));
+  const at = (s, y, o) => new THREE.Vector3(w.ax + w.ux * s + w.nx * o, gy + y, w.az + w.uz * s + w.nz * o);
+  const yaw = Math.atan2(w.nx, w.nz);
+  const box = (sw, sh, sd, mat, s, y, o) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd), mat); m.position.copy(at(s, y, o)); m.rotation.y = yaw; g.add(m); return m; };
+  // sliding panels (alternate ones a little proud, like stacked leaves), corrugated
+  const nP = Math.max(3, Math.round(DW / 5)), pw = DW / nP;
+  for (let i = 0; i < nP; i++) {
+    const mat = new THREE.MeshStandardMaterial({ map: M.corr.clone(), roughness: 0.55, metalness: 0.35 });
+    mat.map.repeat.set(pw / 1.2, DH / 4); mat.map.needsUpdate = true;
+    box(pw - 0.04, DH, 0.12, mat, mid - DW / 2 + pw * (i + 0.5), DH / 2, 0.08 + (i % 2) * 0.1);
+  }
+  box(DW, 0.5, 0.06, M.band, mid, DH * 0.62, 0.3); // a painted band with a row of windows
+  for (let i = 0; i < nP; i++) box(pw * 0.55, 0.55, 0.06, M.win, mid - DW / 2 + pw * (i + 0.5), DH * 0.78, 0.26);
+  // the frame: two posts, a header beam, a track
+  box(0.5, DH + 0.6, 0.45, M.frame, mid - DW / 2 - 0.25, (DH + 0.6) / 2, 0.22);
+  box(0.5, DH + 0.6, 0.45, M.frame, mid + DW / 2 + 0.25, (DH + 0.6) / 2, 0.22);
+  box(DW + 1, 0.6, 0.5, M.frame, mid, DH + 0.3, 0.25);
+  box(DW + 1, 0.12, 0.3, M.frame, mid, 0.06, 0.3);
+  // the walk-in door where the marker is: in a door panel if it falls on the doors, else in the wall
+  const ws = Math.max(0.8, Math.min(w.L - 0.8, w.t)), onDoors = Math.abs(ws - mid) < DW / 2 - 0.7, wo = onDoors ? 0.32 : 0.06;
+  box(1.25, 2.35, 0.08, M.frame, ws, 1.17, wo);
+  box(1.0, 2.15, 0.1, M.door, ws, 1.08, wo + 0.02);
+  box(0.45, 0.4, 0.04, M.win, ws, 1.65, wo + 0.08);
+  box(0.06, 0.06, 0.18, M.frame, ws + 0.35, 1.05, wo + 0.12); // handle
+  box(0.4, 0.14, 0.3, M.lamp, ws, 2.55, wo + 0.12);
+  // floodlights on the header
+  for (const s of [mid - DW / 2 + 1.5, mid + DW / 2 - 1.5]) { box(0.7, 0.3, 0.6, M.frame, s, DH + 0.75, 0.6); box(0.6, 0.06, 0.5, M.lamp, s, DH + 0.58, 0.62); }
+  // the sign on the header (or on the wall above it if there's room)
+  const short = p.name.replace(/^Davenport Municipal /, '').replace(/^West Ramp /, '').replace(/^East Ramp /, '').toUpperCase();
+  const tex = textTexture([short, p.town === 'Davenport' ? 'DAVENPORT MUNICIPAL AIRPORT' : 'QUAD CITY INTERNATIONAL'], { w: 768, h: 160, bg: '#f2c12e', fg: '#16181b', size: 78 });
+  const sm = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(DW * 0.55, 10), Math.min(DW * 0.55, 10) * 160 / 768), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
+  const sy = wallH - DH > 2.4 ? DH + 1.4 + sm.geometry.parameters.height / 2 : DH + 0.3;
+  sm.position.copy(at(mid, sy, wallH - DH > 2.4 ? 0.08 : 0.52)); sm.rotation.y = yaw; g.add(sm);
+  // the apron: a yellow lead-in line from the doors' middle out to the parking pad
+  const run = p.car ? Math.max(8, Math.min(40, (p.car[0] - (w.ax + w.ux * mid)) * w.nx + (p.car[1] - (w.az + w.uz * mid)) * w.nz)) : 20;
+  const ln = new THREE.Mesh(new THREE.PlaneGeometry(0.3, run), M.line); ln.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ'); // flat, running out from the doors
+  const lc = at(mid, 0, run / 2 + 0.5); lc.y = W.groundHeight(lc.x, lc.z) + 0.04; ln.position.copy(lc); g.add(ln);
+  g.traverse((o) => { o.castShadow = false; o.receiveShadow = true; });
+  scene.add(g);
+  return g;
+}
+function dropFront(id) {
+  const g = fronts.get(id); fronts.delete(id); if (!g) return;
+  scene.remove(g);
+  g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material.map) { o.material.map.dispose(); o.material.dispose(); } } });
+}
 function dropMarker(id) { const g = markers.get(id); if (g) { scene.remove(g); markers.delete(id); } }
 let scanT = 0, pulse = 0;
 // per frame (cheap: the catalogue is scanned twice a second)
@@ -196,6 +288,7 @@ export function update(dt, px, pz, inCar) {
       const d = Math.hypot(p.x - px, p.z - pz), have = markers.has(p.id);
       if (!have && d < NEAR && W.tiles.has(`${Math.floor(p.x / 200)}_${Math.floor(p.z / 200)}`)) { const g = makeMarker(p); markers.set(p.id, g); if (!g) markers.delete(p.id); }
       else if (have && d > FAR) dropMarker(p.id);
+      if (isHangar(p)) { const f = fronts.get(p.id); if (!f && d < NEAR) fronts.set(p.id, makeFront(p)); else if (f !== undefined && d > FAR) dropFront(p.id); }
     }
   }
   const op = 0.22 + 0.1 * Math.sin(pulse * 3);
@@ -308,10 +401,13 @@ const DECOR_SPOTS = {
 // Build one of the place's rooms at (x, y, z): part 'home' (door on its -z wall) or 'garage' (door on its -x wall).
 // Every wall is closed: the door you came in by is a door on the wall, not a hole (walking through it used to take you out
 // into the dark under the street). Returns the interiors.js room.
-function build(p, x, y, z, part, guest = false) {
-  const FX = F.pick(p, part, guest); // the furniture and decor bought for this place (furniture.js; {} = as it came)
-  const L = LOOK[p.tier], g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
+// photo: { ci, oi } builds it for a shop picture instead (furnthumbs.js): that option in, not in the scene, no collision,
+// no parked cars; focus says where each piece stands, for the camera
+function build(p, x, y, z, part, guest = false, photo = null) {
+  const FX = F.pick(p, part, guest, photo); // the furniture and decor bought for this place (furniture.js; {} = as it came)
+  const L = LOOK[p.tier], g = new THREE.Group(); g.position.set(x, y, z); if (!photo) scene.add(g);
   const boxes = [], owner = `prop_${p.id}`, spots = [], cars = [];
+  const focus = {}, mark = (k, lx, ly, lz) => { if (!focus[k]) focus[k] = [x + lx, y + ly, z + lz]; };
   const R = rng(p.id), night = !!ctx?.night?.();
   const K = D.kit(g);
   const add = (geo, mt, lx, ly, lz, parent = g) => K.add(geo, mt, lx, ly, lz, parent);
@@ -381,6 +477,7 @@ function build(p, x, y, z, part, guest = false) {
   function nightstand(o, u, v, col) { bx(0.48, 0.55, 0.42, u, 0.275, v, wood(col), o); bx(0.4, 0.02, 0.01, u, 0.38, v + 0.215, std(0x1a1a1a, 0.5), o); lampOn(o, u, 0.56, v); }
   function bed(lx, lz, r, wide, col, opt = {}) {
     if (FX.bed) { col = FX.bed.lin; opt = { ...opt, frame: FX.bed.frame, soft: !!FX.bed.soft }; } // (the bed bought for the place)
+    mark('bed', lx, 0.5 + (opt.y || 0), lz);
     const ly = opt.y || 0, o = rotG(lx, lz, r, ly), w = wide ? 1.9 : 1.4, l = 2.1, frame = opt.frame ?? 0x3b2a1e;
     const fm = opt.soft ? std(frame, 0.95, 0, 'fabric') : wood(frame);
     bx(w + 0.1, 0.3, l, 0, 0.2, 0, fm, o); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(0.07, 0.06, 0.07, sx * (w / 2), 0.03, sz * (l / 2 - 0.05), std(0x1a1a1a, 0.5), o);
@@ -397,6 +494,7 @@ function build(p, x, y, z, part, guest = false) {
   }
   function couch(lx, lz, r, len, col) {
     const so = FX.sofa; if (so) col = so.col; // (a sofa bought for the place: its colour, leather or fabric)
+    mark('sofa', lx, 0.5, lz);
     const sm = (c) => (so?.leather ? std(c, 0.42, 0.05) : std(c, 0.95, 0, 'fabric'));
     const o = rotG(lx, lz, r), fab = sm(col), dk = sm(D.shadeHex(col, 0.82));
     bx(len, 0.3, 0.9, 0, 0.21, 0, dk, o); bx(len - 0.36, 0.5, 0.2, 0, 0.62, -0.35, fab, o);
@@ -428,6 +526,7 @@ function build(p, x, y, z, part, guest = false) {
   }
   function counter(lx, lz, len, r, top = 0x2c2c2c, body = 0xf4f1ea, fridge = true) {
     const kf = FX.kitchen; if (kf) { top = kf.top; body = kf.body; } // (a kitchen bought for the place)
+    mark('kitchen', lx, 1.0, lz);
     const o = rotG(lx, lz, r), cab = D.cabMat(body), tp = std(top, 0.25, 0.05, (kf ? kf.marble : top > 0xb00000) ? 'marble' : '');
     K.tbox(len, 0.84, 0.6, 0, 0.47, 0.01, cab, 0.6, o); bx(len, 0.08, 0.56, 0, 0.04, 0.02, std(0x1a1a1a, 0.6), o); // base cabinets, the kick
     K.tbox(len + 0.04, 0.05, 0.66, 0, 0.915, 0, tp, 0.6, o);
@@ -456,7 +555,7 @@ function build(p, x, y, z, part, guest = false) {
     for (let k = -1; k <= 1; k += 2) K.pendant(lx + k * len * 0.28, H, lz, Math.max(0.6, H - 2.1), p.tier === 'high' ? 0xd4af37 : 0x1b1b1b);
     K.add(D.G.sphere, std(0xf2efe8, 0.4), lx, 1.0, lz - 0.1).scale.set(0.3, 0.12, 0.3); // a bowl
   }
-  const rug = (lx, lz, w, d, c, k = Math.floor(R() * 4)) => { if (FX.rug?.none) return; if (FX.rug) [k, c] = FX.rug.rug; const o = add(G.plane, D.rugMat(k, c), lx, 0.012, lz); o.scale.set(w, d, 1); o.rotation.x = -Math.PI / 2; };
+  const rug = (lx, lz, w, d, c, k = Math.floor(R() * 4)) => { mark('rug', lx, 0, lz); if (FX.rug?.none) return; if (FX.rug) [k, c] = FX.rug.rug; const o = add(G.plane, D.rugMat(k, c), lx, 0.012, lz); o.scale.set(w, d, 1); o.rotation.x = -Math.PI / 2; };
   function chair(lx, lz, face, c = 0x5b3a26) { const o = rotG(lx, lz, face); bx(0.44, 0.05, 0.44, 0, 0.46, 0, wood(c), o); bx(0.44, 0.5, 0.05, 0, 0.73, -0.2, wood(c), o); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(0.04, 0.46, 0.04, sx * 0.19, 0.23, sz * 0.19, wood(c), o); solid(lx, lz, 0.22, 0.22, 0.9); }
   const table = (lx, lz, w, d, h, c, seats = 0, chairCol = c, topM = null) => {
     K.tbox(w, 0.05, d, lx, h, lz, topM || (h > 0.6 ? wood(c) : std(c, 0.25, 0.1)), 0.8);
@@ -470,7 +569,7 @@ function build(p, x, y, z, part, guest = false) {
   const lamp = (lx, lz) => { K.cyl(0.16, 0.03, lx, 0.015, lz, std(0x222222, 0.4, 0.6)); K.cyl(0.015, 1.5, lx, 0.75, lz, std(0x222222, 0.4, 0.6)); const sh = add(D.G.cone, D.basic(0xfff1d0), lx, 1.6, lz); sh.scale.set(0.5, 0.34, 0.5); K.pool(0.9, lx, Math.min(H - 0.03, 2.4), lz, 0xffe0b0, 0.14, 'down'); solid(lx, lz, 0.16, 0.16, 1.7); };
   const plant = (lx, lz) => { if (FX.plants?.none) return; K.plant(lx, lz, 1.2); solid(lx, lz, 0.22, 0.22, 1); };
   const tallPlant = (lx, lz) => { if (FX.plants?.none) return; K.tallPlant(lx, lz); solid(lx, lz, 0.22, 0.22, 1); };
-  const art = (lx, ly, lz, w, h, rotY) => { const k = Math.floor(R() * 6); if (FX.art?.none) return null; return D.framed(K, w, h, lx, ly, lz, rotY, FX.art ? FX.art.art : k, p.tier === 'house' ? 0x6b4a2f : 0x1b1b1b); };
+  const art = (lx, ly, lz, w, h, rotY) => { mark('art', lx, ly, lz); const k = Math.floor(R() * 6); if (FX.art?.none) return null; return D.framed(K, w, h, lx, ly, lz, rotY, FX.art ? FX.art.art : k, p.tier === 'house' ? 0x6b4a2f : 0x1b1b1b); };
   // a bookcase against a wall (facing r)
   function bookcase(lx, lz, r, w = 1.6, h = 2.0, col) {
     const o = rotG(lx, lz, r), c = col ?? (p.tier === 'high' ? 0x1e1e1e : p.tier === 'mid' ? 0x2b2622 : 0x6b4a2f);
@@ -588,6 +687,9 @@ function build(p, x, y, z, part, guest = false) {
   // the home extras at this tier's spots
   function homeExtras(Wd, Dp) {
     const S = DECOR_SPOTS[p.tier]; if (!S) return;
+    for (const k of ['aquarium', 'barcart', 'gaming', 'bookcase', 'pool', 'jukebox', 'arcade']) if (S[k]) mark(k, S[k][0], k === 'pool' ? 0.8 : 1.0, S[k][1]);
+    if (S.neon) mark('neon', S.neon[0], S.neon[1] - 0.4, S.neon[2]);
+    if (S.plants?.[0]) mark('plants', S.plants[0][0], 0.6, S.plants[0][1]);
     mood(Wd, Dp, FX.light);
     if (FX.aquarium) aquarium(...S.aquarium, FX.aquarium.fish, p.tier === 'high' ? 2.0 : 1.4);
     if (FX.barcart) barCart(...S.barcart);
@@ -656,6 +758,7 @@ function build(p, x, y, z, part, guest = false) {
   }
   function workshop(wx, full) {
     const bz = -2.0, red = benchM(0xb3261e, 0.35, 0.4);
+    mark('bench', wx + 0.45, 0.9, bz);
     bx(0.62, 0.9, 1.8, wx + 0.45, 0.45, bz, full ? red : benchM(0x6d6a64, 0.7, 0.2)); K.tbox(0.7, 0.06, 1.9, wx + 0.47, 0.93, bz, wood(0x8a6440), 0.8);
     solid(wx + 0.45, bz, 0.35, 0.95, 1);
     if (full) {
@@ -721,7 +824,8 @@ function build(p, x, y, z, part, guest = false) {
       g.children[g.children.length - 1].rotation.y = -Math.PI / 2;
       const qs = add(G.plane, D.signMat('qcspeed', ['QC SPEED', 'PARTS · TUNING · TIRES'], '#111111', '#ff3b3b', 256, 96, false, 'italic 900 46px Arial'), n <= 4 ? cx + 0.4 : cx - W2 + 0.18, 2.6, n <= 4 ? cz - D2 + 0.16 : cz + 2.4);
       qs.scale.set(2.2, 0.82, 1); qs.rotation.y = n <= 4 ? 0 : Math.PI / 2;
-    } else if (FX.gsign.text) neonSign(cx + W2 - 0.16, 2.55, cz + (FX.lounge ? (n > 4 ? 3.2 : 2.9) : n > 4 ? 2.6 : 0), -Math.PI / 2, FX.gsign.text, FX.gsign.col, 3.2); // a neon word on the end wall
+    } else if (FX.gsign.text) mark('gsign', W2 - 0.16 + cx, 2.2, cz + (FX.lounge ? (n > 4 ? 3.2 : 2.9) : n > 4 ? 2.6 : 0));
+    if (FX.gsign?.text) neonSign(cx + W2 - 0.16, 2.55, cz + (FX.lounge ? (n > 4 ? 3.2 : 2.9) : n > 4 ? 2.6 : 0), -Math.PI / 2, FX.gsign.text, FX.gsign.col, 3.2); // a neon word on the end wall
     // the front wall (a small garage: free floor there): a workbench run and shelves of boxes; a big one: shelves up high
     if (n <= 4) {
       const fz = cz - D2 + 0.45, x0 = cx - W2 + 1.7, x1 = cx + W2 - 1.4, len = x1 - x0;
@@ -736,10 +840,13 @@ function build(p, x, y, z, part, guest = false) {
     }
     for (let k = 0; k < per; k++) { // cabinets high over the back row (or a tyre rack), a tool wall under them
       const bxc = cx - W2 + 2.3 + k * 3.8, wz = cz + D2 - 0.16, tw = FX.tools;
+      mark('tools', bxc, 1.4, wz);
       if (tw?.tyres && (!tw.tools || k % 2 === 0)) tyreRack(bxc, wz); else bx(2.6, 0.6, 0.36, bxc, 3.15, cz + D2 - 0.3, cabM);
       if (tw?.tools && (!tw.tyres || k % 2 === 1 || per === 1)) toolWall(bxc, wz);
     }
+    mark('lift', cx - W2 + 2.3, 1.0, cz + D2 - 3.2);
     if (FX.lift) carLift(cx - W2 + 2.3, cz + (n > 4 ? D2 - 3.2 : D2 - 3.2));
+    mark('lounge', cx + W2 - LOUNGE / 2, 0.6, cz + D2 / 2);
     if (FX.lounge) garageLounge(cx + W2 - LOUNGE, cx + W2, cz + (n > 4 ? 0.8 : 0.4), cz + D2, FX.lounge.kind);
     return { w, d };
   }
@@ -982,7 +1089,7 @@ function build(p, x, y, z, part, guest = false) {
   D.bake(g); // one mesh per material (the TV screen stays its own: it switches)
   // the cars kept here, parked in the bays (just their looks: walk up and E drives one out)
   const parked = [];
-  const mine = part === 'garage' ? garage.carsAt(p.id) : [];
+  const mine = part === 'garage' && !photo ? garage.carsAt(p.id) : [];
   mine.slice(0, cars.length).forEach((c, k) => {
     if (!TYPES[c.ti]) return;
     const b = cars[k], v = makeVehicle(`show_${p.id}_${k}`, c.ti, c.color, { x: b.x, z: b.z, h: b.h });
@@ -991,14 +1098,20 @@ function build(p, x, y, z, part, guest = false) {
     scene.add(v.mesh); parked.push({ v, slot: c.i, x: b.x, z: b.z, r: Math.max(3, Math.max(v.T.len, v.T.wid) / 2 + 1.2) });
     boxes.push(makeBox(b.x, b.z, 1, 0, v.T.wid / 2, v.T.len / 2, y - 1, 2));
   });
-  addBoxes(owner, boxes);
+  if (!photo) addBoxes(owner, boxes);
   const R2 = {
     kind: 'home', own: true, prop: p, part, under: true, store: { name: fullName(p), alarmed: false, alarm: false, progress: 0, cooldown: 0 },
-    group: g, owner, people: [], x, y, z, w: 60, d: 60, cs: 1, sn: 0, exit, entry, spots, parked, bays: cars, ceil, half,
+    group: g, owner, people: [], x, y, z, w: 60, d: 60, cs: 1, sn: 0, exit, entry, spots, parked, bays: cars, ceil, half, focus,
     lx: lit.x, lz: lit.z, ly, light: moodLight,
     onLeave() { for (const c of parked) { scene.remove(c.v.mesh); freeCarMesh(c.v.mesh); } parked.length = 0; },
   };
   return R2;
+}
+// a shop picture of place p's room with option oi of category ci in it (furnthumbs.js): the room, built at the origin out
+// of the scene (nothing to collide with); free it with freePhoto(R)
+export const photoRoom = (p, part, ci, oi) => build(p, 0, 0, 0, part, false, { ci, oi });
+export function freePhoto(R) {
+  R.group.traverse((m) => { if (m.isSprite) m.material.dispose(); else if (m.geometry) { if (m.isInstancedMesh) m.dispose(); if (!m.geometry.userData.keep) m.geometry.dispose(); if (m.material?.map && !m.material.map.userData.keep) { m.material.map.dispose(); m.material.dispose(); } } });
 }
 // Go in: build the room (part 'home' or 'garage') under the door and stand at its entry (or, having just parked, by your
 // car in the garage). Returns where to stand.

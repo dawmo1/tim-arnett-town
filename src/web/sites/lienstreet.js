@@ -4,7 +4,7 @@ import { registerSite } from '../registry.js';
 import * as biz from '../../biz.js';
 
 const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
-let tab = 'sale';
+let tab = 'sale', sure = null, sureAt = 0; // (selling asks twice)
 const h = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
 function btn(label, sub, on, dim) {
   const b = h('button', 'lsBtn' + (dim ? ' off' : '')); b.append(h('span', '', label)); if (sub) b.append(h('em', '', sub));
@@ -60,6 +60,7 @@ registerSite({
           btn('Supply run', 'Steal a truck: free', () => { const e = biz.startSupply(s.id); if (e) api.note(e); else api.close(); }, st.supplies >= 90),
           btn(`Sell ${s.T.product}`, fmt(st.value), () => { const e = biz.startSell(s.id); if (e) api.note(e); else api.close(); }, st.stock < 3),
           btn('Map', 'Set a waypoint', () => { biz.gps(s.id); api.note('Waypoint set'); }),
+          btn('Sell it', `${fmt(biz.saleValue(s.id))} to your bank`, () => { if (sure === s.id && Date.now() - sureAt < 6000) { sure = null; said(biz.sell(s.id), `${s.name} sold`); } else { sure = s.id; sureAt = Date.now(); api.note(`Sell ${s.name} for ${fmt(biz.saleValue(s.id))}? Press again to sell`); } }, biz.busy()),
         );
         for (const U of biz.UPGRADES) acts.append(btn(`${U.name}`, st.u & U.bit ? 'Owned' : `${fmt(s.T.price * U.cost)} · ${U.sub}`, () => said(biz.upgrade(s.id, U.bit, pay), `${U.name} upgraded`), !!(st.u & U.bit)));
         c.append(info, acts); list.append(c);

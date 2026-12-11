@@ -681,6 +681,15 @@ export function animate(ch, dt, st) {
     set(P, 'spine', -4);
     if (st.drive) { armsUp(P, 'L', -55, 8, -45); armsUp(P, 'R', -55, 8, -45); set(P, 'handL', 0, 0, -20); set(P, 'handR', 0, 0, 20); if (st.steer) { add(P, 'upper_armL', st.steer * 12); add(P, 'upper_armR', -st.steer * 12); } }
     else { armsUp(P, 'L', -18, 4, -55); armsUp(P, 'R', -18, 4, -55); }
+    // aiming from a seat (a drive-by, a passenger leaning out): st.seatAim = { yaw (radians from the car's nose, + left),
+    // pitch (degrees, + up) }; the shoulders twist round (as far as a seat lets them) and the gun arm comes up
+    if (st.seatAim) {
+      const ry = st.seatAim.yaw / DEG, y = Math.max(-80, Math.min(80, ry)), pitch = st.seatAim.pitch || 0, over = Math.max(-40, Math.min(40, ry - y));
+      armsUp(P, 'R', -88 - pitch, 0, 8, -4); set(P, 'handR', 0, 0, 0);
+      add(P, 'spine', -2, y * 0.4); add(P, 'chest', 0, y * 0.35); set(P, 'head', -pitch * 0.4, y * 0.25 - 4);
+      if (over) add(P, 'upper_armR', 0, over * 0.8); // (past the twist: the arm swings the rest of the way)
+      if (!st.drive) armsUp(P, 'L', -30, 6, -60); // a passenger braces on the door; the driver keeps a hand on the wheel
+    }
     if (st.pedal) { pedalPose(P, st.pedal); rate = 40; } // riding a bicycle (ebike.js works out the leg angles from the crank)
   } else if (st.sitGround) {
     P.root[1] = -0.72; set(P, 'thighL', -85, 0, 18); set(P, 'thighR', -85, 0, -18); set(P, 'shinL', 100); set(P, 'shinR', 100); set(P, 'spine', 8); armsUp(P, 'L', -30, 15, -40); armsUp(P, 'R', -30, 15, -40);

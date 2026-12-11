@@ -389,7 +389,7 @@ export default {
     { id: 'mli-hangar-1', name: 'East Ramp Hangar 1', addr: 'Quad City International', town: 'Moline', tier: 'hangar', price: 285000, slots: 2, x: 6960, z: 7917, h: 3.14, car: [6960, 7948, 0], floors: 1 },
     { id: 'mli-hangar-2', name: 'East Ramp Hangar 2', addr: 'Quad City International', town: 'Moline', tier: 'hangar', price: 320000, slots: 2, x: 7040, z: 7918, h: 3.14, car: [7040, 7950, 0], floors: 1 },
     { id: 'mli-hangar-3', name: 'East Ramp Hangar 3', addr: 'Quad City International', town: 'Moline', tier: 'hangar', price: 420000, slots: 3, x: 7170, z: 7921, h: 3.14, car: [7170, 7952, 0], floors: 1 },
-    { id: 'mli-hangar-w', name: 'West Ramp Corporate Hangar', addr: 'Quad City International', town: 'Moline', tier: 'hangar', price: 575000, slots: 4, x: 5090, z: 7945.5, h: 3.14, car: [5095, 7982, 0], floors: 1 },
+    { id: 'mli-hangar-w', name: 'West Ramp Corporate Hangar', addr: 'Quad City International', town: 'Moline', tier: 'hangar', price: 575000, slots: 4, x: 5090, z: 7938.6, h: 3.14, car: [5095, 7975, 0], floors: 1 },
   ],
   notes: 'Research, sources and open issues: docs/regions/moline.md. Bounds overlap East Moline / Coal Valley / Rock Island; '
     + 'only Moline-proper things are placed (x < 9550 mostly, plus Black Hawk College names). Unverified: water-tower colours, '

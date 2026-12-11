@@ -702,9 +702,10 @@ export function setAmbient(v) {
   // rain: a light patter loop, a downpour loop on top as it gets heavier, and on the roof when you're in a car
   const inCar = roof && !!eng;
   const want = {
-    hum: 0.4 * v.hum, rain: (inCar ? 0.18 : 0.35) * Math.min(1, rain * 1.6), heavy: (inCar ? 0.14 : 0.4) * Math.max(0, rain - 0.4) / 0.6, roof: inCar ? 0.5 * Math.min(1, rain * 1.4) : 0,
-    waves: 0.4 * v.waves * (0.75 + 0.25 * Math.sin(t * 0.7)), crowd: 0.3 * (v.crowd || 0), wind: 0.4 * Math.min(1.2, v.wind || 0) * (0.6 + 0.4 * Math.sin(t * 0.37) * Math.sin(t * 0.91)),
-    work: 0.3 * (v.work || 0), birds: 0.22 * v.birds, under: muffled ? 0.6 : 0,
+    hum: 0.3 * v.hum, rain: (inCar ? 0.18 : 0.35) * Math.min(1, rain * 1.6), heavy: (inCar ? 0.14 : 0.4) * Math.max(0, rain - 0.4) / 0.6, roof: inCar ? 0.5 * Math.min(1, rain * 1.4) : 0,
+    waves: 0.32 * v.waves * (0.75 + 0.25 * Math.sin(t * 0.7)), crowd: 0.22 * (v.crowd || 0), wind: 0.32 * Math.min(1.2, v.wind || 0) * (0.6 + 0.4 * Math.sin(t * 0.37) * Math.sin(t * 0.91)),
+    // birds come and go in quiet spells instead of a constant chorus (toned down 2026-12-11)
+    work: 0.22 * (v.work || 0), birds: 0.07 * v.birds * Math.max(0, Math.sin(t * 0.05) * 0.6 + Math.sin(t * 0.13) * 0.4), under: muffled ? 0.6 : 0,
   };
   let fallback = false;
   for (const [k, name] of Object.entries(AMB)) {

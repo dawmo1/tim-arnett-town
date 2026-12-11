@@ -66,6 +66,7 @@ export function createWheel(ctx) { // ctx: { weapons, current(), owned(i), ammo(
     return `${a.mag}<i>/${ctx.unlimited ? '∞' : a.res}</i>`;
   };
   function cardHtml(s) {
+    if (s.k === 'w' && s.none) return ''; // a class you own nothing in: an empty slot, not a greyed-out gun
     if (s.k === 'w') { const w = ctx.weapons[s.i]; return `<span class="r">${s.r}${s.own.length > 1 ? ` <i>${s.own.indexOf(s.i) + 1}/${s.own.length}</i>` : ''}</span>${SVG(ICONS[w.name] || '')}<span class="n">${s.none ? '' : ammoText(s.i)}</span>`; }
     if (s.k === 'stash') { const n = drugs.held(); return `<span class="r">Stash</span>${SVG(XICONS.stash)}<span class="n">${n ? '×' + n : ''}</span>`; }
     if (s.k === 'back') return `<span class="r">Back</span>${SVG(XICONS.back)}<span class="n"></span>`;
@@ -79,7 +80,7 @@ export function createWheel(ctx) { // ctx: { weapons, current(), owned(i), ammo(
       const a = -Math.PI / 2 + (k * Math.PI * 2) / n;
       const c = document.createElement('div');
       c.className = 'wCard' + (s.k === 'stash' ? ' stash' : '') + (s.k === 'd' ? ' drug' : '') + (s.k === 'back' ? ' back' : '')
-        + (s.k === 'w' && s.i === ctx.current() ? ' cur' : '') + ((s.k === 'd' && !drugs.inv[s.i]) || (s.k === 'w' && s.none) ? ' none' : '');
+        + (s.k === 'w' && s.i === ctx.current() ? ' cur' : '') + (s.k === 'd' && !drugs.inv[s.i] ? ' none' : '') + (s.k === 'w' && s.none ? ' empty' : '');
       c.style.left = (50 + Math.cos(a) * R).toFixed(2) + '%'; c.style.top = (50 + Math.sin(a) * R).toFixed(2) + '%';
       if (s.k === 'd') c.style.setProperty('--c', DRUG_C[drugs.DRUGS[s.i].id] || '#fff');
       if (anim) c.style.animationDelay = (k * 14) + 'ms';
@@ -106,17 +107,17 @@ export function createWheel(ctx) { // ctx: { weapons, current(), owned(i), ammo(
     ptr.style.transform = `rotate(${ptrDeg.toFixed(1)}deg)`;
     const s = slots[k];
     let role = '', name = '', ammo = '', stats = '', hint = '';
-    if (s.k === 'w') {
+    if (s.k === 'w' && s.none) { /* empty slot: a blank hub */ }
+    else if (s.k === 'w') {
       const w = ctx.weapons[s.i];
       role = s.r; name = w.name;
-      if (s.none) ammo = '<em>Buy at Arnett Arms</em>';
-      else if (w.melee) ammo = '<em>Melee</em>';
+      if (w.melee) ammo = '<em>Melee</em>';
       else if (w.grenade || w.rocket) ammo = `${ammoText(s.i)}<em>${w.rocket ? 'rockets' : 'carried'}</em>`;
       else ammo = `${ammoText(s.i)}<em>rounds</em>`;
       const dmg = w.grenade || w.rocket || w.launcher ? 100 : w.flame ? 70 : w.taser ? 5 : (w.dmg * (w.pellets || 1)) / 0.9;
       const rows = [['Damage', dmg], ['Fire rate', w.melee ? w.rate * 30 : w.rate * 8], ['Range', w.melee ? w.range * 4 : w.grenade ? 30 : w.range / 2]];
       if (w.spread) rows.push(['Accuracy', 100 - w.spread * 1000]);
-      stats = bars(rows); hint = s.none ? '' : s.own.length > 1 ? 'Scroll to switch · release to equip' : 'Release to equip';
+      stats = bars(rows); hint = s.own.length > 1 ? 'Scroll to switch · release to equip' : 'Release to equip';
     } else if (s.k === 'stash') {
       role = 'Items'; name = 'Stash';
       const n = drugs.held();

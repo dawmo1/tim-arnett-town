@@ -9,6 +9,7 @@ import { Buf, face, tri, obox, panel, lin, hash, PLAIN } from './geom.js';
 import { applyArchetypes, edgeArea, coreAt, HOUSE, pointsOf } from './areas.js';
 import { nameUV, displayName, STRIP_FOOD, GHOST } from './names.js';
 import { realOnly } from '../regions/index.js';
+import { hangarIn } from './hangars.js';
 import { houseRegion, WIN, GLASS } from './houses.js';
 import { streetSigns, powerLines, parkingDetail, crops, dataPoints, dataLines, placeOff, validatePlacements, regionPlaces, roadHit } from './detail.js';
 
@@ -628,7 +629,9 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     const seed = t.tx * 7919 + t.tz * 104729 + bi * 31;
     if (rec.arch?.canopy) { canopy(B, glowB, pts, cx, cz, baseY, baseY + hgt, seed, junk, X); return; } // no footprint: you can stand under it
     foot.push(pts);
-    const dist = district(cx, cz), a = rec.arch || { area: 'res' }, HS = HOUSE[a.style];
+    let a = rec.arch || { area: 'res' };
+    if (hangarIn(pts, pointInPoly)) a = { ...a, style: 'shed_big', area: 'industrial', shop: null }; // an airport hangar you can own
+    const dist = district(cx, cz), HS = HOUSE[a.style];
     let area2 = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; area2 += pts[i * 2] * pts[j * 2 + 1] - pts[j * 2] * pts[i * 2 + 1]; }
     const fp = Math.abs(area2) / 2;
     // roof form (the OSM roof:shape when tagged, else the archetype's) and the rectangles a pitched roof sits on

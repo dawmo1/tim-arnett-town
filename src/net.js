@@ -244,6 +244,18 @@ export function sendState(arr) {
   if (net.online && meRef) { if (net.connected) M.set(M.child(meRef, 's'), arr).catch(quiet('state')); }
   else if (net.players[net.uid]) net.players[net.uid].s = arr;
 }
+// The shared stock market (market.js): rooms/WORLD/mkt/{ticker} = { d, t, w, n }, each player's crimes added by a
+// transaction (fade + add + clamp in market.bumped). cb(all) on every change; cb(null) if the rules refuse it (not
+// published yet): the market stays local then.
+export let mktOk = null;
+export function watchMarket(cb) {
+  if (!net.online || !roomRef) return;
+  M.onValue(M.child(roomRef, 'mkt'), (s) => { mktOk = true; cb(s.val() || {}); }, () => { mktOk = false; cb(null); });
+}
+export function bumpMarket(tk, update) {
+  if (!net.online || !roomRef || mktOk === false || !net.connected) return;
+  M.runTransaction(M.child(roomRef, 'mkt/' + tk), (cur) => update(cur)).catch(() => {});
+}
 // shared time, weather and game speed (the rules let only admins write it)
 export function setWorld(w) { if (net.online && roomRef) M.set(M.child(roomRef, 'world'), w).catch((e) => console.warn('world write failed', e)); }
 export function setVehicle(id, rec) { if (net.online && roomRef && net.connected) M.set(M.child(roomRef, 'vehicles/' + id), rec).catch(quiet('vehicle')); }

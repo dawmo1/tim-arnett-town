@@ -58,9 +58,37 @@ export function chargeDebt(n, why) {
   logTx(-(b + over), why);
   return over;
 }
+// ---------- interest (0.10, Dain 2026-12-11) ----------
+// Once a game day (24 real minutes), the first time you're playing in it: 0.2% on a positive balance (at most $2,500),
+// or 0.5% charged on an overdraft (at most $5,000). The last day paid is kept in the browser and read back from the
+// statement's last 'Interest' line, so a reload can't collect twice (no new save field: no rules change).
+export const RATE = 0.002, CAP = 2500, OD_RATE = 0.005, OD_CAP = 5000, IDAY = 1440000;
+const IKEY = 'tat-interest';
+export const interestFor = (b) => (b > 0 ? Math.min(CAP, Math.floor(b * RATE)) : b < 0 ? -Math.min(OD_CAP, Math.max(1, Math.round(-b * OD_RATE))) : 0);
+let iDay = -1;
+// call every few seconds while playing, with the shared clock (ms)
+export function tickInterest(ms) {
+  const day = Math.floor(ms / IDAY);
+  if (iDay < 0) {
+    let ls = -1; try { ls = +(localStorage.getItem(IKEY) || -1); } catch { /* private mode */ }
+    const t = eco.tx.find((x) => x.w === 'Interest' || x.w === 'Overdraft interest');
+    iDay = Math.max(ls, t ? Math.floor(t.t / IDAY) : -1);
+    if (iDay < 0) { iDay = day; keepDay(); return; } // (a brand-new account: the first payment comes with the next day)
+  }
+  if (day <= iDay) return;
+  iDay = day; keepDay();
+  const n = interestFor(eco.bank); if (!n) return;
+  if (n > 0) addBank(n, 'Interest');
+  else { eco.bank = Math.max(-DEBT_MAX, eco.bank + n); logTx(n, 'Overdraft interest'); hooks.feed(`-$${(-n).toLocaleString('en-US')} overdraft interest`); }
+  hooks.saved?.();
+}
+function keepDay() { try { localStorage.setItem(IKEY, String(iDay)); } catch { /* ignore */ } }
+// time to the next payment (ms), for the bank page
+export const nextInterest = (ms) => IDAY - (ms % IDAY);
 // the profile's `bank` record, and back
 export const bankData = () => ({ b: Math.round(eco.bank), tx: eco.tx.slice(0, TX_MAX).map((x) => ({ a: x.a, w: x.w, t: x.t })) });
 export function setBankData(d) {
+  iDay = -1; // (worked out again from this statement)
   if (!d || typeof d !== 'object') return;
   if (Number.isFinite(d.b)) eco.bank = Math.max(-DEBT_MAX, Math.min(1e9, Math.round(d.b)));
   const tx = Array.isArray(d.tx) ? d.tx : d.tx && typeof d.tx === 'object' ? Object.values(d.tx) : [];

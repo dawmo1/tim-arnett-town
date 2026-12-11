@@ -33,6 +33,8 @@ registerSite({
     const me = api.ctx?.player?.() || { x: 0, z: 0 };
     const dist = (p) => Math.hypot(p.x - me.x, p.z - me.z);
     const said = (e, ok) => { if (e) api.note(e, true); else { if (ok) api.note(ok); api.rerender(); } };
+    // selling a business asks twice: the first press shows the price
+    const sellBtn = (id, val, fn, ok, off) => btn(sure === id && Date.now() - sureAt < 6000 ? 'Press again to sell' : 'Sell the business', off ? 'Finish the job you are on first' : `${money(val)} to your bank · frees a slot`, () => { if (sure === id && Date.now() - sureAt < 6000) { sure = null; said(fn(), ok); } else { sure = id; sureAt = Date.now(); api.note(`Sell it for ${money(val)}? Press again to sell`, true); } }, off, 'red');
     // jobs: start it, close the phone, and let the mission line / GPS take over
     const job = (e, ok) => { if (e) api.note(e, true); else { api.note(ok); setTimeout(() => api.close(), 700); } };
     const gps = (x, z, what) => { biz.gpsTo(x, z); api.note(`Waypoint set: ${what}`); };
@@ -88,6 +90,7 @@ registerSite({
           btn(`Sell ${s.T.product}`, st.stock < 3 ? 'Not enough stock yet' : `${money(st.value)} · a van at the door, on your GPS`, () => job(biz.startSell(s.id), 'The van is at the door: follow your GPS'), st.stock < 3 || busy),
           btn('GPS', 'Waypoint to the door', () => gps(s.x, s.z, s.name)));
         for (const U of biz.UPGRADES) acts.append(btn(U.name, st.u & U.bit ? 'Owned' : `${money(s.T.price * U.cost)} · ${U.sub}`, () => said(biz.upgrade(s.id, U.bit, pay), `${U.name} upgraded`), !!(st.u & U.bit)));
+        acts.append(sellBtn(s.id, biz.saleValue(s.id), () => biz.sell(s.id), `${s.name} sold`, busy));
         c.append(acts); list.append(c);
       }
       for (const id of phone) list.append(phoneCard(id));
@@ -142,7 +145,7 @@ registerSite({
       }
       if (T.job) { const jl = PB.jobLeft(id); acts.append(btn(T.job.label, jl > 0 ? `Next one in ${mins(jl)}` : `${money(T.job.pay * PB.mul(b))} · ${T.job.sub}. On your GPS`, () => job(PB.job(id), 'Job on: follow your GPS'), jl > 0 || busy, 'job')); }
       T.ups.forEach(([name, sub], i) => { const bit = 1 << i; acts.append(btn(name, b.u & bit ? 'Owned' : `${money(PB.upCost(T, bit))} · ${sub}`, () => said(PB.upgrade(id, bit, pay), `${name} bought`), !!(b.u & bit))); });
-      acts.append(btn('Close it down', 'Frees a slot. No refund', () => { if (sure === id && Date.now() - sureAt < 6000) { sure = null; said(PB.close(id), `${T.name} closed`); } else { sure = id; sureAt = Date.now(); api.note('Press again to close it down for good', true); } }, false, 'red'));
+      acts.append(sellBtn(id, PB.saleValue(id), () => PB.sell(id), `${T.name} sold`, busy));
       c.append(acts);
       return c;
     }

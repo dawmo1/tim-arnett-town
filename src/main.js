@@ -46,7 +46,7 @@ import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
-import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening } from './net.js';
+import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -54,12 +54,14 @@ import { initCompass, setCompassOn, setCompassRate, compassMarkers, compassFrame
 import { heliRay, hit as heliHit, SHAPES as HELI, MUL as HELI_MUL, pilotChance } from './heli.js';
 import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops } from './wanted.js';
 import * as cj from './carjack.js';
-import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData, payFromBank } from './economy.js';
+import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData, payFromBank, tickInterest } from './economy.js';
 import { initAtms, atmNear } from './atm.js';
 import * as market from './market.js';
 import { updateRadio, nextStation, currentStation } from './radio.js';
 import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSteer, swayCamera, blackedOut } from './drunk.js';
 import * as garage from './garage.js';
+import { initFurnThumbs } from './furnthumbs.js';
+import { initWeaponThumbs, weaponThumb } from './weaponthumbs.js';
 import * as property from './property.js';
 import * as fur from './furniture.js'; // furniture and decor for your places (0.9.00)
 import * as modshop from './modshop.js';
@@ -420,7 +422,7 @@ initWalkers(scene);
 initDayNight({ scene, sun, hemi, skyMat: scene.userData.sky.material, renderer });
 initCarEnv(renderer, scene.userData.sky.material); // the street the cars' paint and glass reflect
 initLife(scene);
-initEconomy(scene, {
+initEconomy(scene, { saved: () => markDirty(),
   announce: (t, sub, c) => ui.announce(t, sub, c || '#8fe38a'),
   sound: (k) => (k === 'goal' ? fx.soundGoal() : fx.soundCash()),
   feed: (t) => ui.addFeed(t),
@@ -490,6 +492,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyY' && !me.veh && !me.dead) offerDrugs(me); // sell to the nearest passer-by (dealers.js)
   if (e.code === 'KeyJ' && !toggleJob()) ui.flashPrompt('No side job for this ride'); // taxi, ambulance, fire truck, police car, scooter
   if (e.code === 'KeyH' && me.veh && !me.seat && !me.dead) { if (me.veh.T.ebike) ebikes.bell(); else modHorn(me.veh); } // horn (carmods.js: the car's own horn mod)
+  else if (e.code === 'KeyG' && !e.repeat && me.veh && me.veh.load && !me.seat && !me.dead) { if (Math.abs(me.veh.speed || 0) < 2) dropLoad(me.veh); else ui.flashPrompt('Stop to set it down'); } // the rollback's load off the deck
   else if (e.code === 'KeyG' && me.veh && me.veh.T.jet && !me.seat && !me.dead) { if (me.veh.air > 0) { me.veh.gear = me.veh.gear === 0 ? 1 : 0; fx.soundUi('click'); writeVeh(me.veh, true); } } // jet: landing gear up / down
   else if (e.code === 'KeyG' && !me.dead && stickies.length) detonateStickies(); // sticky bombs you've placed (0.9.00)
   else if (e.code === 'KeyG' || e.code === 'KeyH') talk(e.code === 'KeyG');
@@ -737,7 +740,7 @@ function findLockTarget() {
   for (const u of police.cops.values()) if (!police.isDown(u) && !u.parked) { const P = police.posOf(u); consider(P.x, u.kind === 3 ? u.y : (P.y || 0) + 1.2, P.z, u, 'threat', u.kind === 3 ? 90 : 45); }
   for (const v of vehicles) if (v.T.heli && !v.exploded && v.air > 0 && v !== me.veh) consider(v.x, v.y + 1.4, v.z, v, 'heli', 90); // a helicopter in the air
   for (const w of walkers) if (!w.dead && !w.ch.rag) { const c = combat.chestOf(w.ch, w.x, w.y || 0, w.z, lockTmp); consider(w.x, c.y, w.z, w, w.mode === 'hostile' ? 'threat' : 'person'); }
-  for (const r of remotes.values()) if (!r.dead) { const c = combat.chestOf(r.ch, r.x, r.y, r.z, lockTmp); consider(r.x, c.y, r.z, r, 'player'); }
+  for (const r of remotes.values()) if (!r.dead && !r.hideRoom) { const c = combat.chestOf(r.ch, r.x, r.y, r.z, lockTmp); consider(r.x, c.y, r.z, r, 'player'); }
   return best;
 }
 // where the lock-on holds the crosshair: a person's chest as drawn (crouched, in cover, on a bike, swimming), so the
@@ -799,6 +802,7 @@ const connecting = connect().then(async (ok) => {
   if (savedPos) menuDefault('last'); // most people carry on where they left off: build those streets
   try { await joinWorld(me.name, me.look); }
   catch (e) { console.error(e); net.online = false; netStatus.textContent = "Couldn't join the online world: solo mode. (" + (e.code || e.message) + ')'; await joinWorld(me.name, me.look); }
+  watchMarket((m) => market.setShared(m)); // one stock market for everyone (src/market.js; null: the rules refuse it, local market)
   initNameField();
   refreshOnline();
   if (!storedName) setMyName(profile && cleanName(profile.n) ? me.name : await askName()); // asked once, on first launch
@@ -1425,6 +1429,9 @@ function applyVehicle(id, rec) {
     v.mode = 'free'; v.remote = true; scene.add(v.mesh); vehicles.push(v); vehById.set(id, v);
   }
   if (!v || !rec) return;
+  // a record of one of OUR personal cars that isn't the one out now (left behind by a new delivery, a sale or a
+  // reload): it goes, so it can't come back as a free car to sell or fit a tracker to
+  if (rec.po && rec.po === net.uid && id !== garage.liveId() && me.veh !== v) { removeVehicle(id); resetVehicle(v); return; }
   v.touchedAt = net.now(); v.netRec = rec;
   if (me.veh === v && !me.seat) { // (riding as a passenger: take the driver's updates like any remote car)
     if (rec.d && rec.d !== net.uid) { v.driver = rec.d; ejectMe(); v.tgt = netTarget(rec); }
@@ -1500,7 +1507,7 @@ net.handlers.event = (e) => {
     // 2026-12-07 the group's police host was credited, and got a murder on their record, when its cops killed you.)
     // (sx/sy/sz: where the shot came from, hy: how high it struck you: the hit-direction arc and your flinch)
     case 'hit': {
-      if (e.to !== net.uid || shotBlocked(e)) break;
+      if (e.to !== net.uid || shotBlocked(e) || me.shield > 0) break; // (spawn protection: no knockdowns, burns or taser either)
       const r = !e.np && remotes.get(e.from), src = e.sx !== undefined ? { x: +e.sx, z: +e.sz, hy: e.hy } : r ? { x: r.x, z: r.z, hy: e.hy } : null;
       // (in a vehicle, a gunshot mostly hits the vehicle: wg = the shooter already saw it go through a window)
       if (e.stun) { if (!me.veh && !me.dead) { knockMe({ x: +e.ix || 0, y: 0.5, z: +e.iz || 0 }, 4.5); fx.soundTaser(); } break; } // a taser (0.9.00)
@@ -1519,7 +1526,8 @@ net.handlers.event = (e) => {
     case 'ring': if (e.to === net.uid) gotRing(e); break; // someone at the door of the place we're in (doorbells, below)
     case 'ringAns': if (e.to === net.uid) ringAnswered(e); break;
     case 'pedHit': { const w = amb.pedHitEvent(e); if (w) hurtWalker(w, +e.dmg || 0, +e.dx || 0, +e.dz || 0, { x: w.x, y: (w.y || 0) + (+e.hy || 1.2), z: w.z }, +e.f || 3, false, e.from); break; } // one of ours, hurt on their screen
-    case 'boom': explode(e.x, e.y, e.z, String(e.by || 'an explosion'), e.bu, false, clamp(+e.s || 1, 1, 3)); dropRemoteSticky(e.x, e.y, e.z); break;
+    case 'boom': if (remotes.get(e.from)?.hideRoom) break; // (a blast in their own copy of a room, not ours)
+      explode(e.x, e.y, e.z, String(e.by || 'an explosion'), e.bu, false, clamp(+e.s || 1, 1, 3)); dropRemoteSticky(e.x, e.y, e.z); break;
     case 'mg': mil.setRemoteMg(vehById.get(e.id), e.on); break; // a jet's cannon on / off (military.js draws the tracers)
     case 'nade': if (e.k === 'shell' || e.k === 'missile') { mil.remoteShot(e); break; } spawnNade({ x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: e.k === 'molotov' ? 6 : e.k === 'rocket' || e.k === 'gl' ? 4 : e.k === 'sticky' ? 120 : NADE_FUSE, mine: false, kind: e.k || 'nade', from: e.from });
       if (e.k === 'rocket') { const l = Math.hypot(e.vx, e.vy, e.vz) || 1, f = { x: e.vx / l, y: e.vy / l, z: e.vz / l }; fx.backBlast({ x: e.x - f.x * 1.2, y: e.y - f.y * 1.2, z: e.z - f.z * 1.2 }, f); }
@@ -2100,10 +2108,10 @@ function blastThroughVeh() {
 // src (optional): { x, z, hy? } where the blow came from: the red arc round the crosshair points there, and you flinch
 // away from it (hy: how high it struck, for a head / gut / leg flinch)
 function damageMe(dmg, by, bu, imp, src = null) {
-  if (me.dead || dmg <= 0 || adm.god) return;
+  if (me.dead || dmg <= 0 || adm.god || me.shield > 0) return; // (spawn protection: nothing hurts you for 30 s, unless you shoot)
   sinceHurt = 0;
   if (src) ui.hurtFrom(angDiff(camYaw, Math.atan2(src.x - me.x, src.z - me.z)));
-  dmg *= 0.45 * drugs.dmgTaken(); // the player is tougher than everyone else (about 2.2x the health, bar still reads 0-100); high on ice: tougher still
+  dmg *= 0.38 * drugs.dmgTaken(); // the player is tougher than everyone else (about 2.6x the health, bar still reads 0-100; buffed from 0.45 2026-12-11); high on ice: tougher still
   if (me.armor > 0) { const soak = Math.min(me.armor, dmg * 0.7); me.armor -= soak; dmg -= soak; }
   me.hp -= dmg; me.lastBy = by; me.lastByUid = bu || '';
   me.lastImpulse = imp || null;
@@ -2219,6 +2227,7 @@ async function beginRespawn() {
 }
 function respawn(first, sp) {
   outOfRoom();
+  me.shield = SPAWN_SHIELD; // spawn protection (Dain 2026-12-11): ends early once you shoot
   const q = W.standSpot(sp.x, sp.z); // (a sidewalk spot inside an OSM building, a saved spot up on a roof: out in the street)
   me.x = q.x; me.z = q.z; me.h = sp.h; me.y = W.groundHeight(q.x, q.z); me.vy = 0;
   if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, 1000, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill}`); } // (10% of your cash, at most $1,000: Dain 2026-12-09)
@@ -2293,6 +2302,14 @@ function seatClash(v) {
 }
 // world spot of seat i (0 driver, 1 front passenger, then rear rows left/right): the model's seat empties, else from the car's size
 const SEAT_KEYS = ['D', 'P', 'RL', 'RR', 'R2L', 'R2R'], seatTmp = new THREE.Vector3();
+// aiming a gun from a seat (not the jet / tank gunner, not hood view): the pose fields for animateCharacter, else {}
+function seatAimFields(v) {
+  const w = WEAPONS[me.weapon];
+  if (!aiming || me.dead || w.kind !== 'gun' || vcam === 2 || v.T.plane || ((v.T.jet || v.T.tank) && !me.seat)) { me.seatAimNet = null; return {}; }
+  const yaw = angDiff(v.h, camYaw), pitch = Math.round(-camPitch * 57);
+  me.seatAimNet = [Math.round(yaw * 100) / 100, pitch];
+  return { seatAim: { yaw, pitch }, weapon: 'gun', wmodel: w.model, rifle: w.long };
+}
 function seatPos(v, i) {
   const loc = SEAT_KEYS[i] && v.mesh.userData.parts?.seats?.[SEAT_KEYS[i]], root = v.mesh.userData.body?.children[0];
   if (loc && root) { root.updateWorldMatrix(true, false); seatTmp.set(loc.x, loc.y - 0.5, loc.z); root.localToWorld(seatTmp); return { x: seatTmp.x, y: seatTmp.y, z: seatTmp.z }; }
@@ -2308,7 +2325,7 @@ function rideUpdate(dt) {
   me.x = v.x; me.z = v.z; me.y = Math.max(W.SWIM_Y, v.y); me.h = v.h; me.vx = v.vx || 0; me.vz = v.vz || 0; me.moveSpeed = 0;
   const p = seatPos(v, me.seat);
   me.ch.g.visible = true; me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
-  animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none' });
+  animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', wmodel: WEAPONS[me.weapon].kind === 'gun' ? WEAPONS[me.weapon].model : null, ...seatAimFields(v) });
 }
 function cancelEnter() {
   const e = me.enter; if (!e) return;
@@ -2529,7 +2546,7 @@ function raycast(o, d, maxT, skip = null) { // skip: a vehicle to ignore (the on
     person(w.ch, w.x, w.y || 0, w.z, 'walker', w, w.ducked && w.mode === 'hostile'); // (crouched behind cover)
   }
   for (const r of remotes.values()) {
-    if (r.dead || (r.vehObj && !r.vehObj.T.bike) || !near(r.x, r.z)) continue;
+    if (r.dead || r.hideRoom || (r.vehObj && !r.vehObj.T.bike) || !near(r.x, r.z)) continue;
     person(r.ch, r.x, r.y, r.z, 'player', r, r.coverLow);
   }
   const IR = interior.room; // the clerk, the bartender, the casino staff and customers in the shop you're in (interiors.js)
@@ -2593,11 +2610,15 @@ function shootHeli(v, zone, w) {
   ui.hitMarker(down); fx.soundHitMark(down);
 }
 function handPos() {
-  if (me.veh) return { x: me.veh.x, y: me.veh.y + 1.4, z: me.veh.z };
+  if (me.veh) { // out of your window (your seat, a hand's length towards where you aim), not the middle of the roof
+    const sp = seatPos(me.veh, me.seat || 0), T = me.veh.T;
+    return { x: sp.x + Math.sin(camYaw) * 0.55, y: sp.y + (T.bike ? 1.25 : Math.min(1.1, T.hgt * 0.6)), z: sp.z + Math.cos(camYaw) * 0.55 };
+  }
   const mz = muzzleOf(me.ch); if (mz) return { x: mz.x, y: mz.y, z: mz.z };
   return { x: me.x + Math.sin(me.h) * 0.6 - Math.cos(me.h) * 0.35, y: me.y + 1.35, z: me.z + Math.cos(me.h) * 0.6 + Math.sin(me.h) * 0.35 };
 }
 function fire(w) {
+  if (me.shield > 0) dropShield(); // shooting (or swinging) ends spawn protection
   if (w.melee) { me.cd = 0; melee(w); return; } // (combat.js paces the combo and buffers presses)
   me.cd = combat.nextShot(me.cd, w, lastDt);
   const a = ammoOf(me.weapon);
@@ -2622,7 +2643,7 @@ function fire(w) {
   const g0 = me.veh ? from : W.rayBuildings(cx, cy, cz, from.x - cx, from.y - cy, from.z - cz, 1) < Math.hypot(from.x - cx, from.y - cy, from.z - cz) ? from : { x: cx, y: cy, z: cz };
   let last = null;
   for (let i = 0; i < (w.pellets || 1); i++) {
-    const dd = combat.coneDir(d, w.spread * combat.spreadMul(aiming, me.crouch || cover.inCover()) * (me.veh ? 1.6 : 1) * (blind ? 3.2 : 1) * (1 + Math.min(1, drunk.lvl) * 1.5), {});
+    const dd = combat.coneDir(d, w.spread * combat.spreadMul(aiming, me.crouch || cover.inCover()) * (me.veh ? (aiming ? 1.15 : 1.5) : 1) * (blind ? 3.2 : 1) * (1 + Math.min(1, drunk.lvl) * 1.5), {});
     let hit = raycast(o, dd, w.range);
     const gx = hit.p.x - g0.x, gy = hit.p.y - g0.y, gz = hit.p.z - g0.z, gl = Math.hypot(gx, gy, gz);
     if (gl > 0.5) {
@@ -2676,7 +2697,7 @@ function meleeTargets() {
   const L = [];
   for (const wk of walkers) if (!wk.dead) L.push({ x: wk.x, z: wk.z, ref: wk, kind: 'walker' });
   for (const u of police.cops.values()) if (u.kind === 2 && !u.dead) L.push({ x: u.x, z: u.z, ref: u, kind: 'cop' });
-  for (const r of remotes.values()) if (!r.dead && !r.veh) L.push({ x: r.x, z: r.z, ref: r, kind: 'player' });
+  for (const r of remotes.values()) if (!r.dead && !r.veh && !r.hideRoom) L.push({ x: r.x, z: r.z, ref: r, kind: 'player' });
   return L;
 }
 function melee(w) {
@@ -2698,7 +2719,7 @@ function meleeLand(n, mv, low) {
     return;
   }
   for (const u of police.cops.values()) if (u.kind === 2 && !u.dead && inFront(u.x, u.z)) { damageCopUnit(u, mv.dmg); landed(); return; }
-  for (const r of remotes.values()) if (!r.dead && !r.veh && inFront(r.x, r.z)) {
+  for (const r of remotes.values()) if (!r.dead && !r.veh && !r.hideRoom && inFront(r.x, r.z)) {
     sendEvent('hit', { to: r.uid, dmg: r1(mv.dmg * combat.PVP_MUL), by: me.name, m: 1, hy: r1(hy), sx: r1(me.x), sy: r1(me.y + 1.4), sz: r1(me.z), ...(mv.down ? { ix: r1(fx_ * 7), iz: r1(fz_ * 7) } : {}) }); // a finisher knocks them over
     r.myHitAt = performance.now();
     combat.react(r.ch, r.h, fx_, fz_, hy, 0.6);
@@ -2801,7 +2822,7 @@ function fireFlame(w) {
   for (const wk of walkers) if (!wk.dead && inCone(wk.x, (wk.y || 0) + 1, wk.z)) { if (tick) { if (wk.mode === 'net') amb.hitMirror(wk, 6, fx_, fz, 0.5, 1); else hurtWalker(wk, 6, fx_, fz, null, 0.4); } setAlight(wk, true); }
   if (tick) {
     for (const u of police.cops.values()) if (u.kind === 2 && !u.dead && inCone(u.x, (u.y || 0) + 1, u.z)) { damageCopUnit(u, 8); if (u.ch) burnPlayer(u.ch, 2); }
-    for (const r of remotes.values()) if (!r.dead && !r.veh && inCone(r.x, r.y + 1, r.z)) { sendEvent('hit', { to: r.uid, dmg: r1(9 * combat.PVP_MUL), by: me.name, m: 1, fire: 1 }); r.myHitAt = now; burnPlayer(r.ch); }
+    for (const r of remotes.values()) if (!r.dead && !r.veh && !r.hideRoom && inCone(r.x, r.y + 1, r.z)) { sendEvent('hit', { to: r.uid, dmg: r1(9 * combat.PVP_MUL), by: me.name, m: 1, fire: 1 }); r.myHitAt = now; burnPlayer(r.ch); }
     for (const v of vehicles) if (v !== me.veh && !v.exploded && !v.burnAt && inCone(v.x, v.y + 0.8, v.z)) {
       v.heat = (v.heat || 0) + 0.18;
       if (v.heat > 2.4 && !(v.driver && v.driver !== net.uid)) { v.hp = Math.min(v.hp, -v.T.hp * 0.5); v.burnAt = net.now(); v.burnBy = net.uid; v.mode = 'free'; writeVeh(v, true); }
@@ -3038,7 +3059,7 @@ function updateTraffic(dt, tSec) {
   const obs = [];
   if (playing && !me.dead && !me.veh && !(wanted.stars > 0 || nowP - lastAttack < 15000)) obs.push({ x: me.x, z: me.z, r: 0.5, person: true });
   for (const r of remotes.values()) {
-    if (r.dead || r.vehObj || r.stars > 0 || nowP - (r.lastShot || -1e9) < 15000) continue;
+    if (r.dead || r.hideRoom || r.vehObj || r.stars > 0 || nowP - (r.lastShot || -1e9) < 15000) continue;
     obs.push({ x: r.x, z: r.z, r: 0.5, person: true });
   }
   for (const w of walkers) if (!w.dead && w.mode !== 'gone') obs.push({ x: w.x, z: w.z, r: 0.45, person: true });
@@ -3094,6 +3115,7 @@ function updateVehicles(dt, tSec, nowMs) {
       }
 
       if (v === me.veh && !me.seat) { /* driven in updatePlayer */ }
+      else if (v.towedBy) { /* on a rollback's deck: placed by carryLoad */ }
       else if (v.localSim) {
         const wi = stepVehicle(v, {}, dt);
         if (v.T.heli) heliCrash(v, wi);
@@ -3176,6 +3198,7 @@ function updatePlayer(dt) {
     return;
   }
   me.cd -= dt; me.hitCd -= dt; me.aimT = Math.max(0, me.aimT - dt); lastDt = dt;
+  if (me.shield > 0 && !paused) { me.shield -= dt; if (me.shield <= 0) dropShield(); else shieldHud(); }
   combat.tickMelee(dt);
   if (me.reloadT > 0) {
     me.reloadT -= dt;
@@ -3231,6 +3254,10 @@ function updatePlayer(dt) {
   if (!me.swim && !(me.veh && me.veh.sinkT > 0)) swim.state.breath = Math.min(1, swim.state.breath + dt / 3.5); // air again
 }
 let lastDt = 1 / 60;
+// spawn protection: SPAWN_SHIELD seconds untouchable after every spawn and respawn; firing any weapon ends it at once
+const SPAWN_SHIELD = 30;
+function shieldHud() { const el = document.getElementById('shieldTag'); if (!el) return; el.hidden = !(me.shield > 0); if (me.shield > 0) el.textContent = `Spawn protection ${Math.ceil(me.shield)}`; }
+function dropShield() { me.shield = 0; shieldHud(); if (me.ch) me.ch.g.visible = true; }
 // stuck in the ground, or boxed in with every way out blocked: back onto open ground close by (unstick.js)
 function unstickTick(dt, fwd, side) {
   const v = !me.seat && me.veh;
@@ -3581,6 +3608,44 @@ function milDrive(v, dt) {
   if (v.T.tank) { mil.aimTurret(v, camYaw, camPitch, dt); mil.tankTick(v, dt); }
   else { mil.jetTick(v, dt); mil.updateLock(v, dt); }
 }
+// ---- the rollback (flatbed tow truck): back up slowly into a vehicle and it winches onto the deck; G sets it down
+// behind (Dain 2026-12-11). The load rides on the deck as a shared record with no driver, so everyone sees it carried.
+const DECK_Y = 1.26; // the deck's top over the ground (assets/src/cars3.py rollback_body)
+const towable = (o, v) => o !== v && !o.exploded && !o.towedBy && !o.driver && !o.npcDriver && o.mode !== 'traffic' && !o.show && !o.T.heli && !o.T.plane && !o.T.boat && !o.T.mil && !o.T.bus && o.T.len <= 7.2 && !(o.load) && o.ti !== V.ROLLBACK;
+function rollback(v) {
+  if (v.load) { if (!vehById.has(v.load.id) || v.load.exploded) dropLoad(v, true); else carryLoad(v); return; }
+  if (!(v.speed < -0.3 && v.speed > -4.5)) return; // (reversing slowly)
+  const bx = v.x - Math.sin(v.h) * (v.T.len / 2), bz = v.z - Math.cos(v.h) * (v.T.len / 2); // the deck's tail
+  for (const o of vehicles) {
+    if (!towable(o, v) || Math.abs(o.x - bx) > 10 || Math.abs(o.z - bz) > 10) continue;
+    const a = angDiff(v.h, o.h), fwdIn = Math.abs(a) < 0.6, revIn = Math.abs(Math.abs(a) - Math.PI) < 0.6;
+    if (!fwdIn && !revIn) continue; // (lined up nose or tail first, more or less)
+    const ex = o.x + Math.sin(o.h) * (o.T.len / 2) * (fwdIn ? 1 : -1), ez = o.z + Math.cos(o.h) * (o.T.len / 2) * (fwdIn ? 1 : -1); // its end facing the deck
+    if (Math.hypot(ex - bx, ez - bz) > 1.6) continue;
+    v.load = o; o.towedBy = v.id; o.towRev = revIn; o.tgt = null; o.localSim = false; o.mode = 'free'; o.vx = o.vz = o.speed = 0;
+    o.stolenOnce = true; o.keep = true;
+    v.speed = 0; v.vx = v.vz = 0;
+    fx.soundCrunch?.(0.25, 0, o.x, o.z); ui.flashPrompt(`${o.T.name} loaded`);
+    carryLoad(v);
+    return;
+  }
+}
+function carryLoad(v) {
+  const o = v.load, T = v.T, dz = -T.len / 2 + Math.max(o.T.len / 2 + 0.25, 2.9); // its back end near the deck's tail
+  o.h = v.h + (o.towRev ? Math.PI : 0); o.x = v.x + Math.sin(v.h) * dz; o.z = v.z + Math.cos(v.h) * dz; o.y = v.y + DECK_Y;
+  o.vx = v.vx; o.vz = v.vz; o.speed = 0; o.pitch = v.pitch || 0; o.roll = 0; o.air = 0; o.tgt = null;
+  writeVeh(o);
+}
+function dropLoad(v, quiet = false) {
+  const o = v.load; v.load = null; if (!o) return;
+  o.towedBy = null;
+  if (!vehById.has(o.id) || o.exploded) return;
+  const back = v.T.len / 2 + o.T.len / 2 + 0.8, x = v.x - Math.sin(v.h) * back, z = v.z - Math.cos(v.h) * back;
+  o.x = x; o.z = z; o.y = W.groundHeight(x, z, v.y + 2); o.vx = o.vz = o.speed = 0;
+  writeVeh(o, true);
+  if (!quiet) { fx.soundThud?.(2); ui.flashPrompt(`${o.T.name} set down`); }
+  setTimeout(() => { if (o.personal === undefined) o.keep = false; }, 120000);
+}
 function driveUpdate(dt, fwd, side) {
   const v = me.veh;
   const pre = { vx: v.vx, vz: v.vz, speed: v.speed };
@@ -3591,6 +3656,7 @@ function driveUpdate(dt, fwd, side) {
   const imp = stepVehicle(v, { throttle: gas ? cj.gas(v) : 0, brake: brk ? 1 : 0, steer: drunkSteer(dt, -side), handbrake: !v.T.heli && !v.T.plane && keys.has('Space'), nitro: shift && !v.T.heli && !v.T.plane, up: keys.has('Space'), down: shift }, dt);
   if (v.T.heli && heliCrash(v, imp)) return;
   if (v.T.jet || v.T.tank) milDrive(v, dt);
+  if (v.ti === V.ROLLBACK) rollback(v);
   if (!cj.engine(v, dt, gas)) engineSound(v, v.burnout ? 1 : fwd, dt); // (hotwiring: cranking and sparks instead)
   // the suspension bottoming out (and the view jolting) on a landing; a boat slapping down off a wave
   if (v.landed > 3.5 && !v.T.heli && !v.T.plane && !v.T.boat) { fx.soundThud(v.landed); shake = Math.max(shake, Math.min(0.35, v.landed * 0.02)); }
@@ -3688,11 +3754,11 @@ function driveUpdate(dt, fwd, side) {
   if (v.T.ebike) { animateCharacter(me.ch, dt, { ...ebikes.rideEbike(me.ch, v, dt, fwd > 0), weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none' }); ebikes.afterRide(me.ch); }
   else if (v.T.bike) {
     riderPose(me.ch, v);
-    animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none' });
+    animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', ...seatAimFields(v) });
   } else { // at the wheel (pulling the door shut just after getting in)
     const p = seatPos(v, 0);
     me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
-    animateCharacter(me.ch, dt, myAct ? { act: myAct } : { drive: true, steer: v.steerVis || 0 });
+    animateCharacter(me.ch, dt, myAct ? { act: myAct } : { drive: true, steer: v.steerVis || 0, ...seatAimFields(v) });
   }
 }
 
@@ -3735,7 +3801,7 @@ function updateRemotes(dt) {
     r.speed = s[4]; r.veh = s[5] || ''; r.hp = s[6]; r.dead = s[6] <= 0;
     if (r.dead && wasDead === false && performance.now() - (r.myHitAt || -1e9) < 3000) { ui.hitMarker(true); fx.soundHitMark(true); } // our shot finished them: the kill marker
     r.stars = s[7] || 0; r.weapon = s[8] || 0;
-    r.search = !!s[13]; r.lkx = s[14] ?? r.x; r.lkz = s[15] ?? r.z; r.down = !!s[16]; r.away = s[23] === 1;
+    r.search = !!s[13]; r.lkx = s[14] ?? r.x; r.lkz = s[15] ?? r.z; r.down = !!s[16]; r.away = s[23] === 1; r.shield = !!((s[17] | 0) & 128); // (bit 128: spawn protection)
     if (s[9] !== r.seq) {
       r.seq = s[9]; r.lastShot = performance.now();
       const mz = !r.vehObj && muzzleOf(r.ch), rw = WEAPONS[s[8] || 0]; // (from their gun as drawn)
@@ -3755,10 +3821,12 @@ function updateRemotes(dt) {
       const seat = s[20] | 0; // > 0: riding as a passenger, sat in that seat
       const ra = anim.remoteAct(s[21], s[22]);
       r.ch.g.visible = true;
-      if (seat > 0) { const sp = seatPos(vo, seat); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, { sit: true, weapon: wk }); }
+      // (bit 256: aiming out of the vehicle, s[19] the aim's yaw from the nose, s[18] its pitch)
+      const sa = (s[17] | 0) & 256 ? { seatAim: { yaw: +s[19] || 0, pitch: +s[18] || 0 }, weapon: 'gun', wmodel: WEAPONS[r.weapon]?.model ?? null } : {};
+      if (seat > 0) { const sp = seatPos(vo, seat); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, { sit: true, weapon: wk, ...sa }); }
       else if (vo.T.ebike) { animateCharacter(r.ch, dt, { ...ebikes.rideEbike(r.ch, vo, dt, !!vo.netPedal), weapon: wk }); ebikes.afterRide(r.ch); }
-      else if (vo.T.bike) { riderPose(r.ch, vo); animateCharacter(r.ch, dt, { sit: true, weapon: wk }); }
-      else { const sp = seatPos(vo, 0); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, ra && ra.n === 'carShut' ? { act: ra } : { drive: true, steer: vo.steerVis || 0 }); }
+      else if (vo.T.bike) { riderPose(r.ch, vo); animateCharacter(r.ch, dt, { sit: true, weapon: wk, ...sa }); }
+      else { const sp = seatPos(vo, 0); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, ra && ra.n === 'carShut' ? { act: ra } : { drive: true, steer: vo.steerVis || 0, ...sa }); }
     } else if (r.veh && farVeh.has(r.veh) && !r.dead) {
       r.ch.g.visible = false; // in a car too far off to be built (a speck at that range): don't stand them in the road
     } else if ((r.dead || s[16]) && !r.ch.rag) {
@@ -3768,7 +3836,8 @@ function updateRemotes(dt) {
     } else {
       r.ch.g.visible = true;
       placeCharacter(r.ch, r.x, r.y, r.z, r.h);
-      const sw = r.y < W.SWIM_Y + 0.4, bits = s[17] | 0, wr = WEAPONS[r.weapon];
+      const sw = r.y < W.SWIM_Y + 0.4 && r.y > W.SWIM_Y - 60, // (deeper than any dive: they are in a room built under the street, not in the water)
+        bits = s[17] | 0, wr = WEAPONS[r.weapon];
       if (wr?.spin && r.ch.held?.userData.barrels && performance.now() - (r.lastShot || 0) < 500) r.ch.held.userData.barrels.rotation.z += dt * 40; // (their minigun spinning)
       const ra = anim.remoteAct(s[21], s[22]);
       anim.holdProps(r.ch, inSky ? null : ra);
@@ -3786,9 +3855,12 @@ function updateRemotes(dt) {
         animateCharacter(r.ch, dt, { ...pf, ...combat.remoteFields(r, ra, dt), moveRel: wk === 'gun' && r.speed > 0.5 ? angDiff(r.h, Math.atan2(r.vx, r.vz)) : 0, speed: r.speed, aim: wk === 'gun' && !sw && (cv ? cv.k > 0.55 : !(bits & 2)), swim: pf.swim || sw, dead: r.dead, crouch: !!(bits & 1), cover: !!(bits & 2) && !cv, reload: bits & 4 ? (performance.now() / 1300) % 1 : 0, pitch: +s[18] || 0, carry: !!wr?.long && wk !== 'gun', weapon: sw ? 'none' : wk, wmodel: sw ? null : wr?.model ?? null, rifle: !!wr?.long, inferAir: !sw });
       }
     }
+    if (r.shield && !r.dead && r.ch.g.visible) r.ch.g.visible = performance.now() % 600 < 420; // spawn protected: they flicker
+    r.hideRoom = inOtherRoom(r); // in a room under the street that isn't the one we're in: not drawn, not hittable
+    if (r.hideRoom) r.ch.g.visible = false;
     r.tagT = (r.tagT || 0) - dt;
     if (r.tagT <= 0) { r.tagT = 0.3; const d = Math.hypot(r.x - camera.position.x, r.z - camera.position.z); r.tagOn = !r.dead && d < 40 && W.lineOfSight(camera.position.x, camera.position.y, camera.position.z, r.x, r.y + 2.2, r.z); }
-    r.tag.visible = !!r.tagOn;
+    r.tag.visible = !!r.tagOn && !r.hideRoom;
   }
   for (const [uid, r] of remotes) if (!net.players[uid]) { sky.remoteEnd(r); scene.remove(r.ch.g); release(r.ch); disposeCharacter(r.ch); disposeTag(r.tag); remotes.delete(uid); ui.addFeed(`${r.name} left`); }
   snapRemotes = false;
@@ -3801,13 +3873,13 @@ function updateWantedLevel(dt) {
   if (wanted.stars === 0) peakStars = 0;
   updateRobbery(dt);
 }
-// Robbing, GTA V style: inside, point any gun (hip or aimed) roughly at the clerk, the bartender or the casino cashier.
+// Robbing, GTA V style: inside, point any gun (hip or aimed) roughly at the clerk or the bartender (never the casino).
 // Hands go up at once and the bag fills; looking away only slows it, shots near the till speed it up, walking out drops it.
-// Corner stores: the clerk hits the silent alarm partway through. The casino calls it in at once.
+// Corner stores: the clerk hits the silent alarm partway through.
 const ROB_SHOUTS = ['Fill the bag!', 'Empty the register!', 'Hands up! The cash, now!', "Don't try anything!", 'Move it, move it!'];
 const CLERK_PLEAS = ['Okay, okay!', "Don't shoot!", 'Take it, take it!', 'Please!'];
-// a room with someone to rob: corner stores, the casino cage, bars (robbable: Geneseo's walk-in gun and clothes shops too)
-const robbable = (R) => !!R && !!R.clerk && !R.clerk.dead && (R.kind === 'rob' || R.kind === 'casino' || R.kind === 'bar' || !!R.store.robbable);
+// a room with someone to rob: corner stores and bars (robbable: Geneseo's walk-in gun and clothes shops too)
+const robbable = (R) => !!R && !!R.clerk && !R.clerk.dead && (R.kind !== 'casino' && (R.kind === 'rob' || R.kind === 'bar' || !!R.store.robbable));
 // E at the counter (or by the clerk) with a gun out: the hold-up starts, no aiming needed. Without a gun, E is the menu.
 function startHoldUp() {
   const R = interior.room;
@@ -3891,6 +3963,7 @@ function leaveRoom() {
 // out of whatever room you're in (casino, your place, a shop's hidden room), with everything it set: walking out drops a
 // robbery; the room's lighting, sky, minimap, police cover and sound follow interior.room on the next frame
 function outOfRoom() {
+  myGuests.clear(); // (the guests I let in were for that visit)
   const R = interior.room;
   if (R?.store) { Object.assign(R.store, { alarmed: false, alarm: false, progress: 0 }); R.held = false; }
   if (me.sitAt) standUp_();
@@ -4040,6 +4113,20 @@ const RING_WAIT = 30000;
 let ringing = null; // { p, uid, name, at }: my ring, waiting
 const rings = []; // rings at the place I'm in: { from, name, p, at }
 let hostOf = null; // { uid, name, p, gone }: whose place I'm a guest in (they leave, I leave)
+// Rooms are built under their doors, so two players with the same apartment, garage or hangar (or one inside and one
+// on the street above) are at the same spot 400 m down, each in their own copy: they'd see each other floating in
+// the rock (drawn swimming). A player that deep is only shown to someone in the same room: a public one (the casino)
+// when we're both down there, a place of ours only between its owner and the guest they let in.
+const myGuests = new Set(); // who I let into the place I'm in (cleared when I leave it)
+function inOtherRoom(r) {
+  if (r.dead && !r.ch.rag) return false;
+  const gy = W.groundHeight(r.x, r.z);
+  if (!(r.y < gy - 200)) return false; // (not under the street)
+  const R = interior.room;
+  if (!R || !(me.y < gy - 200) || Math.hypot(r.x - me.x, r.z - me.z) > 80) return true; // we're up top, or in another room
+  if (!R.own) return false; // a public room, the same one
+  return !((R.guest && hostOf?.uid === r.uid) || (!R.guest && myGuests.has(r.uid)));
+}
 function inAt(p) {
   if (!net.online || !property.hasHome(p)) return [];
   const gy = W.groundHeight(p.x, p.z), out = [];
@@ -4060,7 +4147,7 @@ function gotRing(e) {
   rings.push({ from: e.from, name, p, at: performance.now() });
   fx.soundDoorbell(); ui.addFeed(`${name} is at your door`);
 }
-function answerRing(r, ok) { sendEvent('ringAns', { to: r.from, p: r.p.id, ok: ok ? 1 : 0, n: me.name }); if (ok) ui.flashPrompt(`You let ${r.name} in`); }
+function answerRing(r, ok) { sendEvent('ringAns', { to: r.from, p: r.p.id, ok: ok ? 1 : 0, n: me.name }); if (ok) { myGuests.add(r.from); ui.flashPrompt(`You let ${r.name} in`); } }
 function ringAnswered(e) {
   if (!ringing || ringing.uid !== e.from || ringing.p.id !== e.p) return;
   const p = ringing.p, who = ringing.name; ringing = null;
@@ -4244,16 +4331,16 @@ function gunShopItems(basic = false) {
     const own = me.owned.has(i);
     if (!own) {
       if (basic || !w.price) return;
-      guns.push({ label: w.name, sub: w.melee ? 'Melee weapon' : `Comes with ${w.grenade ? w.ammoPack + ' ' + w.name.toLowerCase() + 's' : 'a full mag and ' + w.ammoPack + ' ' + (w.flame ? 'fuel' : 'rounds')}`, price: w.price, weapon: true,
+      guns.push({ pic: w.model, picName: w.name, label: w.name, sub: w.melee ? 'Melee weapon' : `Comes with ${w.grenade ? w.ammoPack + ' ' + w.name.toLowerCase() + 's' : 'a full mag and ' + w.ammoPack + ' ' + (w.flame ? 'fuel' : 'rounds')}`, price: w.price, weapon: true,
         ok: () => !me.owned.has(i), buy: () => { me.owned.add(i); if (!w.melee) { const a = ammoOf(i); a.mag = w.grenade ? 1 : w.mag; a.res += w.grenade ? w.ammoPack - 1 : w.ammoPack; } selectWeapon(i); markDirty(); } });
       return;
     }
     if (w.melee || (basic && !BASIC_AMMO.includes(w.name))) return;
     const a = ammoOf(i), unit = w.grenade ? (w.sticky ? 'bombs' : w.name.toLowerCase() + 's') : w.flame ? 'fuel' : w.launcher ? 'grenades' : 'rounds', have = UNLIMITED_AMMO ? 'unlimited' : w.grenade ? a.mag + a.res : a.res;
-    items.push({ label: w.grenade ? `${w.name}s` : `${w.name} ${w.flame ? 'fuel' : 'ammo'}`, sub: `+${w.ammoPack} ${unit} · you have ${have}`, price: w.ammoPrice, buy: () => { a.res += w.ammoPack; refreshWeaponHud(); markDirty(); } });
+    items.push({ pic: w.model, picName: w.name, label: w.grenade ? `${w.name}s` : `${w.name} ${w.flame ? 'fuel' : 'ammo'}`, sub: `+${w.ammoPack} ${unit} · you have ${have}`, price: w.ammoPrice, buy: () => { a.res += w.ammoPack; refreshWeaponHud(); markDirty(); } });
     if (basic) return;
     const price = Math.round((w.ammoPrice * 2.5) / 10) * 10;
-    items.push({ label: `${w.grenade ? w.name : w.name + " " + (w.flame ? "fuel" : "ammo")} crate`, sub: `+${w.ammoPack * 3} ${unit} (save $${w.ammoPrice * 3 - price})`, price, buy: () => { a.res += w.ammoPack * 3; refreshWeaponHud(); markDirty(); } });
+    items.push({ pic: w.model, picName: w.name, label: `${w.grenade ? w.name : w.name + " " + (w.flame ? "fuel" : "ammo")} crate`, sub: `+${w.ammoPack * 3} ${unit} (save $${w.ammoPrice * 3 - price})`, price, buy: () => { a.res += w.ammoPack * 3; refreshWeaponHud(); markDirty(); } });
   });
   if (!basic) items.push({ label: 'Body armor', sub: 'Full armor', price: 250, ok: () => me.armor < 100, buy: () => { me.armor = 100; markDirty(); } });
   return [...guns, ...items]; // (the guns first, then ammo for the ones you have)
@@ -4275,10 +4362,11 @@ garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (
   destroyer: (v) => { const u = v.burnBy || ''; return u && u !== net.uid && u !== 'police' && net.players[u] ? { uid: u, name: nameOf(u) } : null; }, // (burnBy: the same player whose own game bills them, checkDeductibles)
   // a bought plane at the airport, a boat at a marina, a car in a property garage: an exact spot
   spawnAt: (ti, c, sp) => { const v = makeVehicle(newId('d'), ti, c, sp); if (sp.y !== undefined) v.y = sp.y; v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); writeVeh(v, true); return v; },
+  forget: (id) => { removeVehicle(id); farVeh.delete(id); pendingVeh.delete(id); const o = vehById.get(id); if (o && o !== me.veh) resetVehicle(o); }, // an old personal car, near or far
   scrap: (v) => { if (me.veh === v) ejectMe(); if (v.id[0] === 'k') takenSpots.add(v.id); removeVehicle(v.id); resetVehicle(v); }, // sold or put away: gone from the street
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }) });
-initThumbs(renderer, scene);
+initThumbs(renderer, scene); initFurnThumbs(renderer, scene); initWeaponThumbs(renderer, scene);
 ebikes.initEbikes({ scene, vehicles: () => vehicles, add: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }, remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, make: makeVehicle, newId, myVeh: () => (me.seat ? null : me.veh), writeVeh });
 // ---- clothing store: Tim's Threads (outfits, a barber, tattoos and masks)
 const COLS = [['White', 0], ['Black', 1], ['Grey', 2], ['Navy', 4], ['Blue', 5], ['Red', 7], ['Maroon', 8], ['Green', 9], ['Olive', 10], ['Khaki', 11], ['Brown', 12], ['Gold', 14], ['Orange', 15], ['Pink', 16], ['Purple', 17], ['Teal', 18]];
@@ -4439,13 +4527,23 @@ function openShop(title, items, rebuild, opt = {}) { // rebuild: () => items, re
       });
       b.addEventListener('mouseenter', () => { if (!b.disabled) b.focus({ preventScroll: true }); }); // (one row lit: the mouse's or the keys')
       if (it.peek) b.addEventListener('focus', it.peek); // (a row with a preview: Customize, furniture.js)
+      b.addEventListener('focus', () => shopPic(it)); // (a row with a picture: the gun at Arnett Arms)
       li.append(b); list.append(li);
     }
   };
+  shopPic(null);
   render();
   el.hidden = false;
   ui.el.pause.hidden = true;
   list.querySelector('button:not(:disabled)')?.focus({ focusVisible: true }); // (the first row picked: Enter takes it)
+}
+// the picture beside the shop list: the gun on the row you're on (it.pic: its model in weapons.glb)
+function shopPic(it) {
+  const box = document.getElementById('shopPic'); if (!box) return;
+  const want = it?.pic || ''; box.dataset.k = want;
+  if (!want) { box.hidden = true; return; }
+  const show = (url) => { if (box.dataset.k !== want || !url) return; box.querySelector('img').src = url; box.querySelector('b').textContent = it.picName || ''; box.hidden = false; };
+  const url = weaponThumb(want, show); if (url) show(url); else box.hidden = true;
 }
 // the shop / choice menus by keyboard, GTA V style: up / down picks a row, Enter takes it
 function shopKey(e) {
@@ -4521,6 +4619,10 @@ function updateCamera(dt) {
   if (garage.shopCam(camera, dt) || modshop.cam(camera) || propcut.cam(camera)) { followSun(me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z); return; } // Arnett Auto orbit
   const spd = me.veh ? Math.abs(me.veh.speed) : 0;
   const aimZoom = aiming && !me.dead && WEAPONS[me.weapon].kind === 'gun';
+  // aiming from a vehicle (a drive-by, or a passenger leaning out): the camera comes in over the shooter's shoulder at
+  // their seat instead of the chase cam behind the car, and stops swinging back behind the nose (not the jet or tank:
+  // their own sights; not planes)
+  const vAim = !!me.veh && aimZoom && !me.veh.T.plane && !((me.veh.T.jet || me.veh.T.tank) && !me.seat);
   // aiming eases in and out (combat.js aimBlend): zoom, shoulder offset and field of view all follow one smooth blend
   const ab = me.dead ? 0 : combat.aimBlend();
   baseFov += (70 + clamp(spd - 15, 0, 30) * 0.45 + (me.veh && me.veh.boosting ? 8 : 0) - baseFov) * Math.min(1, dt * 3);
@@ -4542,8 +4644,10 @@ function updateCamera(dt) {
   if (me.dead) { deathSpin += dt; camYaw += dt * 0.35; camPitch += (1.0 - camPitch) * Math.min(1, dt * 1.2); }
   // the chase cam trails the car a little (springy), so turns and speed read clearly
   let tx = me.veh ? me.veh.x : me.x, tz = me.veh ? me.veh.z : me.z;
+  const vab = vAim ? ab : 0, vSeat = vab > 0.01 ? seatPos(me.veh, me.seat || 0) : null; // (eases with the aim blend)
+  if (vSeat) { tx += (vSeat.x - tx) * vab; tz += (vSeat.z - tz) * vab; }
   const diving = me.swim && swim.under() && !me.veh;
-  const ty = me.veh ? me.veh.y + 1.7 : diving ? me.y + swim.BODY + 0.35 : me.swim ? W.WATER_Y - 0.15 : me.y + 1.6 + 0.08 * ab;
+  const ty = me.veh ? (vSeat ? me.veh.y + 1.7 + ((me.veh.T.bike ? vSeat.y + 1.45 : Math.max(vSeat.y + 1.25, me.veh.y + me.veh.T.hgt + 0.45)) - me.veh.y - 1.7) * vab : me.veh.y + 1.7) : diving ? me.y + swim.BODY + 0.35 : me.swim ? W.WATER_Y - 0.15 : me.y + 1.6 + 0.08 * ab;
   let ty_ = ty;
   if (me.veh && !me.veh.T.heli) {
     if (!camLag || Math.hypot(camLag.x - tx, camLag.z - tz) > 20 || Math.abs(camLag.y - ty) > 12) camLag = { x: tx, z: tz, y: ty };
@@ -4552,13 +4656,13 @@ function updateCamera(dt) {
     // up and down it follows softer, so kerbs, bumps and landings don't jolt the view (a big drop it catches up with)
     const ky = 1 - Math.exp(-dt * (Math.abs(ty - camLag.y) > 2.5 ? 9 : 4.5));
     camLag.y += (ty - camLag.y) * ky;
-    tx = camLag.x; tz = camLag.z; ty_ = camLag.y;
+    if (vab < 0.99) { tx = camLag.x + (tx - camLag.x) * vab; tz = camLag.z + (tz - camLag.z) * vab; ty_ = camLag.y + (ty - camLag.y) * vab; } // (aiming: right at the seat, no lag)
   } else camLag = null;
   // hold C to look behind you while driving
   if (me.veh && keys.has('KeyC')) camYaw = me.veh.h + Math.PI + (me.lookBack ? 0 : 0) , me.lookBack = true;
   else if (me.lookBack) { me.lookBack = false; if (me.veh) camYaw = me.veh.h; }
   const hood = me.veh && vcam === 2 && !me.dead && !spawnCam;
-  if (me.veh && !me.veh.T.tank && !me.lookBack && performance.now() - lastMouse > (hood ? 600 : 1200) && Math.abs(me.veh.speed) > 3) {
+  if (me.veh && !me.veh.T.tank && !me.lookBack && !vAim && performance.now() - lastMouse > (hood ? 600 : 1200) && Math.abs(me.veh.speed) > 3) {
     // the chase cam settles in behind the nose (as it always did)
     const v = me.veh, aim = v.speed > 0 ? v.h : v.h + Math.PI;
     camYaw += angDiff(camYaw, aim) * Math.min(1, dt * (hood ? 6 : 1.6 + Math.min(2.4, Math.abs(v.speed) * 0.08)));
@@ -4580,7 +4684,7 @@ function updateCamera(dt) {
   if (hoodHid) { hoodHid = false; me.ch.g.visible = true; }
   const dist = me.veh ? (vcam === 1 ? 1.45 : 1) * (me.veh.T.heli ? 16 + Math.max(0, me.veh.T.len - 9) * 0.9 : me.veh.T.plane ? 9 + me.veh.T.len + Math.min(6, spd * 0.06) : 4.6 + me.veh.T.len + Math.min(4.5, spd * 0.1)) : me.dead ? 5 + deathSpin * 4 : me.sky ? (me.sky.mode === 'chute' ? 9 : 6) : 4.2 - 1.9 * ab;
   const cp = Math.cos(camPitch), dx = Math.sin(camYaw) * cp, dy = -Math.sin(camPitch), dz = Math.cos(camYaw) * cp;
-  let sh = me.veh ? 0 : 0.55 + 0.3 * ab;
+  let sh = me.veh ? 0.75 * vab : 0.55 + 0.3 * ab;
   if (sh) sh = Math.max(0, Math.min(sh, W.rayBuildings(tx, ty_, tz, -Math.cos(camYaw), 0, Math.sin(camYaw), sh + 0.35) - 0.35)); // (the shoulder never past a wall at your side)
   const ax = tx - Math.cos(camYaw) * sh, az = tz + Math.sin(camYaw) * sh;
   let back = W.rayBuildings(ax, ty_, az, -dx, -dy, -dz, dist);
@@ -4589,8 +4693,9 @@ function updateCamera(dt) {
   if (me.veh) for (const v of [...vehicles, ...[...police.cops.values()].map((u) => u.v)]) if (v && v !== me.veh && !v.exploded && Math.abs(v.x - ax) < dist + 6 && Math.abs(v.z - az) < dist + 6) back = Math.min(back, vehRay({ x: ax, y: ty_, z: az }, { x: -dx, y: -dy, z: -dz }, v));
   // in a car never pull in past your own bumper; snap in fast, ease back out so walls don't make it flicker
   // (on foot it may come right in to your shoulder: in a hallway or a small room, rather than behind the wall)
-  const minD = me.veh && !me.veh.T.heli ? me.veh.T.len * 0.5 + 1.2 : me.veh ? 0.8 : 0.35;
-  const want = Math.max(minD, Math.min(dist, back - (me.veh ? 0.3 : 0.4)));
+  const minD = (me.veh && !me.veh.T.heli ? me.veh.T.len * 0.5 + 1.2 : me.veh ? 0.8 : 0.35) * (1 - vab) + 0.8 * vab;
+  const vDist = vab ? dist + ((me.veh.T.bike ? 2.2 : 2.4 + me.veh.T.wid * 0.35) - dist) * vab : dist; // (aiming: close over the shoulder)
+  const want = Math.max(minD, Math.min(vDist, back - (me.veh ? 0.3 : 0.4)));
   camDist = camDist === null || want < camDist ? want : camDist + (want - camDist) * Math.min(1, dt * 4);
   const d = camDist;
   const camX = ax - dx * d, camZ = az - dz * d;
@@ -4727,6 +4832,15 @@ initEmergency(scene, {
 interior.initInteriors(scene);
 initAtms(scene);
 market.setClock(() => net.now()); // BargeX prices: the same for everyone at the same (server) time
+// what you do moves everyone's market: added up here and sent every 8 s (gunfire alone would be a write a shot)
+const mktOut = new Map();
+market.setPusher((tk, d, kind) => { const o = mktOut.get(tk); if (o) { o.d += d; o.kind = kind; } else mktOut.set(tk, { d, kind }); });
+setInterval(() => {
+  if (!net.online) { mktOut.clear(); return; }
+  for (const [tk, o] of mktOut) bumpMarket(tk, (cur) => market.bumped(cur, o.d, net.now(), o.kind, me.name));
+  mktOut.clear();
+}, 8000);
+setInterval(() => { if (playing && !document.hidden) tickInterest(net.now()); }, 5000); // bank interest, once a game day (economy.js)
 property.initProperty(scene, {
   saved: () => markDirty(), feed: (t) => ui.addFeed(t), announce: (t, sub) => ui.announce(t, sub, '#8fe38a'), sound: (k) => (k === 'goal' ? fx.soundGoal() : fx.soundCash()),
   night: () => weather.night > 0.5, waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
@@ -5061,7 +5175,7 @@ function update(dt, t) {
   sendT -= dt;
   if (sendT <= 0) {
     sendT = crowd ? (net.cells && net.online ? 0.05 : 0.1) : 1;
-    lastState = [r1(me.x), r2(me.y), r1(me.z), r2(me.h), r1(me.moveSpeed), me.veh ? me.veh.id : '', Math.round(me.hp), wanted.stars, me.weapon, me.shotSeq, r1(me.shot[0]), r1(me.shot[1]), r1(me.shot[2]), wanted.search ? 1 : 0, r1(wanted.lk.x), r1(wanted.lk.z), me.ch.rag && !me.dead ? 1 : 0, me.netPose || 0, me.netPitch || 0, me.netK || 0, me.seat || 0, ...actNet(), 0]; // s[23]: 1 = tabbed out
+    lastState = [r1(me.x), r2(me.y), r1(me.z), r2(me.h), r1(me.moveSpeed), me.veh ? me.veh.id : '', Math.round(me.hp), wanted.stars, me.weapon, me.shotSeq, r1(me.shot[0]), r1(me.shot[1]), r1(me.shot[2]), wanted.search ? 1 : 0, r1(wanted.lk.x), r1(wanted.lk.z), me.ch.rag && !me.dead ? 1 : 0, (me.netPose || 0) | (me.shield > 0 ? 128 : 0) | (me.veh && me.seatAimNet ? 256 : 0), me.veh && me.seatAimNet ? me.seatAimNet[1] : me.netPitch || 0, me.veh && me.seatAimNet ? me.seatAimNet[0] : me.netK || 0, me.seat || 0, ...actNet(), 0]; // s[23]: 1 = tabbed out
     if (net.cells && net.online) syncState(lastState, me.veh || me.dead ? [...lastState, 0, 0] : [...lastState, r1(me.vx || 0), r1(me.vz || 0)]);
     else sendState(lastState);
   }

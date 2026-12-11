@@ -3,6 +3,7 @@
 import { registerSite } from '../registry.js';
 import { h, esc, money } from '../cars.js';
 import * as fx from '../../fx.js';
+import { weaponThumb } from '../../weaponthumbs.js';
 
 registerSite({
   id: 'arms', name: 'Arnett Arms', url: 'www.arnettarms.com', color: '#a3261f', icon: '🎯',
@@ -29,6 +30,11 @@ registerSite({
             if (!api.spend(it.price)) { api.note('Not enough money'); return; }
             it.buy(); fx.soundCash?.(); api.note('Added to your inventory'); draw();
           });
+          if (it.pic) { // the gun itself (weaponthumbs.js)
+            const pic = h('div', 'cw-armsPic'), img = document.createElement('img'); img.alt = ''; pic.append(img);
+            const show = (url) => { if (url) { img.src = url; pic.classList.add('on'); } };
+            show(weaponThumb(it.pic, show)); card.append(pic);
+          }
           card.append(h('div', 'cw-name', esc(it.label)), h('div', 'cw-where', esc(it.sub || '')), b);
           g.append(card);
         }

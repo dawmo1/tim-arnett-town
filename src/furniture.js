@@ -91,6 +91,7 @@ export const price = (ci, oi) => CATS[ci].o[oi][1] || 0;
 const st = new Map(); // place id -> { s: [choice per category], o: [bitmask per category] }
 const rec = (id) => { let r = st.get(id); if (!r) st.set(id, (r = { s: CATS.map(() => 0), o: CATS.map(() => 0) })); return r; };
 export const choice = (id, ci) => st.get(id)?.s[ci] || 0;
+export const choicesKey = (id) => (st.get(id)?.s || []).join(''); // (a place's look, for caching its pictures)
 export const owns = (id, ci, oi) => oi === 0 || !price(ci, oi) || !!((st.get(id)?.o[ci] || 0) >> oi & 1);
 let preview = null; // { id, ci, oi }: Customize showing an option before you buy it
 
@@ -98,12 +99,13 @@ let preview = null; // { id, ci, oi }: Customize showing an option before you bu
 export const roomKind = (p, part) => (part === 'garage' ? (p.tier === 'hangar' ? 'hangar' : 'garage') : 'home');
 export const fits = (ci, p, part) => { const c = CATS[ci], k = roomKind(p, part); return c.parts.includes(k) && (k !== 'home' || !c.tiers || c.tiers.includes(p.tier)); };
 // build()'s view of a place: { key: look } for every category whose choice isn't the original (preview included)
-export function pick(p, part, guest = false) {
+// over: { ci, oi } (a product photo for the shop: furnthumbs.js) shows that option in place of the choice
+export function pick(p, part, guest = false, over = null) {
   const out = {};
   if (guest || !p) return out; // (a visitor sees the place as built: their game doesn't have the owner's choices)
   CATS.forEach((c, ci) => {
     if (!fits(ci, p, part)) return;
-    const oi = preview && preview.id === p.id && preview.ci === ci ? preview.oi : choice(p.id, ci);
+    const oi = over && over.ci === ci ? over.oi : preview && preview.id === p.id && preview.ci === ci ? preview.oi : choice(p.id, ci);
     if (oi > 0 && c.o[oi]) out[c.k] = { ...(c.o[oi][2] || {}), i: oi };
   });
   return out;

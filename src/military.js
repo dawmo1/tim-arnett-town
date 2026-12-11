@@ -67,7 +67,7 @@ export function jetMesh() {
 // crewed) and anti-collision strobes (a red beacon on the spine and belly, white double flashes at the wingtips).
 // Model space: +z forward, +x the left side.
 const JET_LAMPS = {
-  head: [[0, 1.42, 5.1]], tail: [], bar: null, size: 1.5,
+  head: [[0, 1.42, 5.1]], tail: [], bar: null, size: 0.7,
   nav: [[5.12, 1.84, -2.7, 1, 0.06, 0.04], [-5.12, 1.84, -2.7, 0.08, 1, 0.2], [1.42, 4.98, -6.95, 0.9, 0.9, 0.85], [-1.42, 4.98, -6.95, 0.9, 0.9, 0.85]],
   beacon: [[0, 2.74, -1.2], [0, 1.28, 0.4]],
   strobe: [[5.12, 1.84, -3.5], [-5.12, 1.84, -3.5]],

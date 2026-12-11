@@ -218,9 +218,11 @@ export function updateCarLights(cars, camPos, night, mine, t) {
     // aircraft: nav lights (steady, seen from all sides), a red anti-collision beacon and white wingtip strobes
     if (L.nav) {
       const nk = 0.35 + night * 0.65, ph = (t + (v.id ? v.id.length * 0.37 : 0)) % 1.3;
-      for (const n of L.nav) flare(mesh, n[0], n[1], n[2], false, 0.55 + night * 0.35, n[3] * nk, n[4] * nk, n[5] * nk, true, glows);
-      if (L.beacon && ph < 0.12) for (const b of L.beacon) flare(mesh, b[0], b[1], b[2], false, 0.8 + night * 0.6, 1.4, 0.05, 0.03, true, glows);
-      if (L.strobe && ((ph > 0.55 && ph < 0.62) || (ph > 0.7 && ph < 0.77))) for (const b of L.strobe) flare(mesh, b[0], b[1], b[2], false, 1.6 + night, 1.6, 1.6, 1.7, true, flares);
+      // (small: real nav lights are bulbs, not balls; a little bigger with distance so they still read as points)
+      const far = Math.min(1, Math.sqrt(d2) / 160), ns = 0.16 + night * 0.08 + far * 0.35;
+      for (const n of L.nav) flare(mesh, n[0], n[1], n[2], false, ns, n[3] * nk, n[4] * nk, n[5] * nk, true, glows);
+      if (L.beacon && ph < 0.12) for (const b of L.beacon) flare(mesh, b[0], b[1], b[2], false, ns * 1.3, 1.4, 0.05, 0.03, true, glows);
+      if (L.strobe && ((ph > 0.55 && ph < 0.62) || (ph > 0.7 && ph < 0.77))) for (const b of L.strobe) flare(mesh, b[0], b[1], b[2], false, ns * 2.2, 1.6, 1.6, 1.7, true, flares);
     }
     if (on && lit) cand.push({ c, v, d2, mine: v === mine });
   }

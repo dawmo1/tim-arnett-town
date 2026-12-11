@@ -1,9 +1,11 @@
 // The BargeX stock exchange (the phone browser's www.bargex.com, src/web/sites/stocks.js): parody Quad Cities companies.
 // Every client sees the same prices at the same time with no network traffic: a price is a fixed function of the clock
 // (net.now(), set by main.js) in 1-minute steps, layered value noise from a fixed seed, so it wanders like a random walk
-// at every scale from minutes to weeks. On top of that, what YOU do moves your own market for a while, like GTA V:
+// at every scale from minutes to weeks. On top of that, what players do moves the market for a while, like GTA V:
 // rob corner stores and Tim-Mart dips, wreck cop cars and the cruiser maker climbs, crash a plane and the airline falls.
-// Holdings and those event effects are saved in the profile (`inv`).
+// Online it's one market for everybody (0.10: rooms/WORLD/mkt, net.js watchMarket / bumpMarket): every player's crimes
+// move everyone's prices, and the news says who did it. Offline (or with the rules unpublished) your own doings move
+// your own market as before. Holdings and your own effects are saved in the profile (`inv`).
 export const STOCKS = [
   { tk: 'BUCK', name: 'Buck & Doe Tractor Co.', what: 'Tractors and farm equipment, based in Moline', base: 412, vol: 1.0, color: '#3d8b37' },
   { tk: 'BELL', name: 'Arnett Belle Riverboat Casino', what: 'Riverboat casino on the Mississippi', base: 58, vol: 1.6, color: '#b8862b' },
@@ -40,7 +42,13 @@ function logMove(s, m) {
 // what YOU did moves your market: per ticker { d: fraction, t: ms }, fading with a 3-hour time constant
 export const inv = { h: {}, e: {} }; // h: holdings { tk: { n: shares, c: what they cost in all } }
 const TAU = 3 * 3600000;
-const effect = (tk, ms) => { const e = inv.e[tk]; return e && ms >= e.t ? e.d * Math.exp(-(ms - e.t) / TAU) : 0; }; // (none before it happened)
+const fade = (e, ms) => (e && ms >= e.t ? e.d * Math.exp(-(ms - e.t) / TAU) : 0); // (none before it happened)
+// the shared market (net.js fills it from rooms/WORLD/mkt): { tk: { d, t, w: event kind, n: who } }, null while offline
+let shared = null;
+export function setShared(m) { shared = m; }
+export const isShared = () => !!shared;
+const effect = (tk, ms) => fade(shared ? shared[tk] : inv.e[tk], ms);
+const ownEffect = (tk, ms) => fade(inv.e[tk], ms);
 // the price of a share at ms (whole minutes; 2 decimals)
 export function price(tk, ms = now()) {
   const s = byTk[tk]; if (!s) return 0;
@@ -62,10 +70,23 @@ const EVENTS = {
   kill: [['GNSK', 0.008], ['ARMS', 0.006]], gunfire: [['ARMS', 0.003]], death: [['GNSK', 0.015]], military: [['ARSD', -0.07]],
   plane: [['QJET', -0.07], ['MOLI', -0.02]], killheli: [['BLUE', 0.02], ['QJET', -0.01]],
 };
+// pusher (main.js): (tk, d, kind) adds to the shared market; batched there (gunfire would be a write a shot)
+let pusher = null;
+export function setPusher(f) { pusher = f; }
 export function event(kind) {
   const list = EVENTS[kind]; if (!list) return;
   const t = now();
-  for (const [tk, d] of list) inv.e[tk] = { d: Math.max(-0.4, Math.min(0.4, effect(tk, t) + d)), t: t - 1 };
+  for (const [tk, d] of list) { inv.e[tk] = { d: Math.max(-0.4, Math.min(0.4, ownEffect(tk, t) + d)), t: t - 1 }; pusher?.(tk, d, kind); }
+}
+// the shared record after adding d at ms (a transaction's update; same clamp and fade as your own)
+export function bumped(cur, d, ms, kind, who) {
+  const v = Math.max(-0.4, Math.min(0.4, fade(cur && Number.isFinite(cur.d) && Number.isFinite(cur.t) ? cur : null, ms) + d));
+  return { d: Math.round(v * 1e4) / 1e4, t: Math.round(ms), w: String(kind || '').slice(0, 12), n: String(who || '').slice(0, 24) };
+}
+// what's moving the market now, newest first: [{ tk, d (now), t, w, n }] (shared online, else your own)
+export function movers() {
+  const t = now(), src = shared || inv.e;
+  return Object.entries(src).map(([tk, e]) => ({ tk, d: fade(e, t), t: e.t, w: e.w || '', n: e.n || '' })).filter((m) => byTk[m.tk] && Math.abs(m.d) > 0.004).sort((a, b) => b.t - a.t);
 }
 
 // ---------- your portfolio ----------
@@ -96,7 +117,7 @@ export function portfolio() {
 // the profile's `inv` record, and back (only known tickers; effects that have faded out are dropped)
 export function invData() {
   const t = now(), e = {};
-  for (const [tk, x] of Object.entries(inv.e)) { const d = effect(tk, t); if (Math.abs(d) > 0.002) e[tk] = { d: Math.round(d * 1e4) / 1e4, t: Math.round(t) }; }
+  for (const [tk, x] of Object.entries(inv.e)) { const d = ownEffect(tk, t); if (Math.abs(d) > 0.002) e[tk] = { d: Math.round(d * 1e4) / 1e4, t: Math.round(t) }; }
   const h = {}; for (const [tk, x] of Object.entries(inv.h)) if (byTk[tk] && x.n > 0) h[tk] = { n: x.n, c: Math.round(x.c) };
   return { h, e };
 }

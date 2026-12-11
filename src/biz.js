@@ -168,7 +168,7 @@ export function updateBiz(dt, me, stars) {
 export function buy(id, payFn = pay) {
   const s = spotById(id);
   if (!s || owned.has(id)) return 'You already own it';
-  if (!room()) return `You can run ${MAX_OWN} businesses at most. Close a phone one first`;
+  if (!room()) return `You can run ${MAX_OWN} businesses at most. Sell one in the Business app first`;
   if (!payFn(s.T.price)) return 'Not enough money';
   owned.set(id, { i: id, s: 50, k: 0, u: 0, t: Date.now() }); dirty = true;
   paidTo.set(id, Date.now());
@@ -197,6 +197,24 @@ export function upgrade(id, bit, payFn = pay) {
   if (b.u & bit) return 'Already done';
   if (!payFn(Math.round(s.T.price * U.cost))) return 'Not enough money';
   b.u |= bit; dirty = true; ctx.sound('cash');
+  return null;
+}
+// selling a building back: half what it and its upgrades cost, half its stock's worth, and the safe in full
+export function saleValue(id) {
+  const s = spotById(id), b = owned.get(id);
+  if (!s || !b) return 0;
+  const ups = UPGRADES.reduce((n, U) => n + (b.u & U.bit ? Math.round(s.T.price * U.cost) : 0), 0);
+  return Math.round((s.T.price + ups) * 0.5 + Math.floor(b.k) * s.T.unit * 0.5) + safeOf(id);
+}
+export function sell(id) {
+  const s = spotById(id);
+  if (!s || !owned.has(id)) return 'Not yours';
+  if (jobOn()) return 'Finish the job you are on first';
+  const n = saleValue(id);
+  owned.delete(id); safe.delete(id); paidTo.delete(id); keepSafe(); dirty = true;
+  if (n > 0) toBank(n, `Sold ${s.name}`);
+  ctx.sound('cash');
+  ctx.announce('BUSINESS SOLD', `${s.name} · ${fmt(n)} to your bank`, '#7cf29a');
   return null;
 }
 // a sell run: the stock goes in a van at the door, and you drive it to a buyer across town

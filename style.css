@@ -413,6 +413,7 @@ button { font: inherit; }
 #mmDist { position: absolute; left: 8px; bottom: 6px; font-size: 17px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px #000, 0 0 4px rgba(0,0,0,.8); }
 #bars { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 4px; margin-top: 6px; }
 .bar { height: 8px; overflow: hidden; }
+#shieldTag { position: absolute; right: 12px; top: 12px; z-index: 2; padding: 2px 7px; background: rgba(0,0,0,.6); color: #9be6f4; font: 600 12px/1.3 var(--hud); letter-spacing: .5px; text-transform: uppercase; white-space: nowrap; }
 .bar.hp { background: #2f4a2f; } .bar.armor { background: #1d4560; } .bar.sp { background: #5e5518; }
 #hpfill { height: 100%; width: 100%; background: #6aa56a; transition: width .2s; }
 #hpfill.regen { animation: hpRegen 1.4s ease-in-out infinite; }
@@ -506,6 +507,7 @@ button { font: inherit; }
 .wCard.drug svg { color: var(--c); }
 .wCard.drug .r { letter-spacing: .1cqw; }
 .wCard.none { opacity: .45; }
+.wCard.empty { opacity: .35; }
 .wCard.sel { background: rgba(250,250,250,.97); color: #14181d; transform: translate(-50%, -50%) scale(1.08); z-index: 2; opacity: 1;
   box-shadow: inset 0 -.7cqw 0 var(--c), 0 0 0 .35cqw rgba(255,255,255,.25), 0 1cqw 2.6cqw rgba(0,0,0,.55); }
 .wCard.sel .r { color: rgba(20,24,29,.6); }
@@ -626,6 +628,11 @@ body:has(#shop:not([hidden])) #bottomleft, body:has(#lsc:not([hidden])) #bottoml
 .shopCard h2 { margin: 0; padding: 24px 18px 18px; font: 400 46px/1 var(--display); text-align: center; letter-spacing: 1px; color: #fff; -webkit-text-stroke: 2px #000; paint-order: stroke fill; text-shadow: 0 3px 6px rgba(0,0,0,.5); background: linear-gradient(125deg, #2f7a46, #133a22 70%); }
 .shopSub { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 14px; background: #000; font-size: 17px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
 #shopCash { font-weight: 600; color: #72c472; }
+/* a picture of the row you're on (Arnett Arms: the gun itself, weaponthumbs.js) */
+#shopPic { position: absolute; left: calc(3vw + min(440px, 100%) + 24px); top: calc(8vh + 90px); width: min(380px, 40vw); aspect-ratio: 2 / 1; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 60%, rgba(255,255,255,.16), rgba(0,0,0,.55) 70%); border-top: 3px solid #2f7a46; pointer-events: none; }
+#shopPic img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.6)); }
+#shopPic b { position: absolute; left: 10px; bottom: 6px; font: 400 22px/1 var(--display); color: #fff; -webkit-text-stroke: 1px #000; paint-order: stroke fill; }
+@media (max-width: 760px) { #shopPic { display: none; } }
 #shopItems { list-style: none; margin: 0; padding: 0; display: grid; max-height: 58vh; overflow: auto; }
 #shopItems button { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; text-align: left; background: var(--box); color: #fff; border: 0; padding: 8px 14px; cursor: pointer; font: 500 19px/1.2 var(--hud); }
 #shopItems button:hover:not(:disabled), #shopItems button:focus-visible { background: #fff; color: #000; outline: none; }
@@ -1108,6 +1115,12 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .cw-furMain .cw-h { margin-top: 0; }
 .cw-furSw { height: 54px; border-radius: 3px; border: 1px solid rgba(255,255,255,.2); }
 .cw-furSw.none { background: repeating-linear-gradient(45deg, #333 0 8px, #444 8px 16px); }
+.cw-armsPic { aspect-ratio: 2 / 1; background: radial-gradient(ellipse at 50% 60%, rgba(255,255,255,.12), rgba(0,0,0,.35) 75%); border-radius: 3px; display: grid; place-items: center; }
+.cw-armsPic img { width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .25s; }
+.cw-armsPic.on img { opacity: 1; }
+.cw-furSw.pic { height: auto; aspect-ratio: 16 / 10; position: relative; overflow: hidden; }
+.cw-furSw.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s; }
+.cw-furSw.pic img.on { opacity: 1; }
 @media (max-width: 640px) { .cw-furCols { grid-template-columns: 1fr; } .cw-furCats { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } }
 .cw-arms { --bg: #0d0b0b; --card: #1b1414; }
 @media (max-width: 640px) { .cw-detail { grid-template-columns: 1fr; } .cw-pic.small { width: 96px; } .cw-acct { text-align: left; } }
@@ -1357,6 +1370,8 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .bx-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: 1px; }
 .bx-ch { font-weight: 700; white-space: nowrap; } .bx-ch.up { color: #39d98a; } .bx-ch.dn { color: #ff6b6b; }
 .bx-spark { width: 110px; height: 30px; display: block; }
+.bk-int { color: #8fe38a; font-weight: 600; margin-top: 4px; }
+.bx-news .bx-who { color: #8a96a8; font-size: .85em; }
 .bx-news ul { margin: 0; padding: 0; list-style: none; } .bx-news li { padding: 6px 0; border-bottom: 1px solid #16283d; cursor: pointer; } .bx-news li b { color: #fff; margin-right: 6px; }
 .bx-fine { color: #5f7690; font-size: 12px; margin: 4px 0 0; }
 .bx-backlink { color: #8fc2ff; text-decoration: none; font-weight: 600; }

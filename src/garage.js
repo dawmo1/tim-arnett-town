@@ -67,6 +67,8 @@ let live = null; // the delivered (or saved-in-the-shop) personal car out in the
 let pending = null; // an aircraft or boat waiting at the airport / a marina: { i, x, z, h, kind } (put there once you're close)
 const alive = (v) => v && !v.exploded && (v.show || ctx.vehicles().includes(v)); // (show: a car standing in your garage room, property.js)
 export const isOut = (i) => alive(live) && live.personal === i;
+// the network id of your personal car out in the world (main.js drops any other record of yours: a stale copy)
+export const liveId = () => (live && !live.exploded ? live.id : '');
 
 // where a car is, for the phone and the websites
 let placeName = (id) => id; // property agent: setPlaceNamer((id) => 'Apartment 4, 320 W Kimberly Rd')
@@ -127,6 +129,9 @@ export function deliver(i = store.sel) {
 }
 function setup(v, i) {
   const c = store.cars[i];
+  // only one of your cars is ever out: the old one goes everywhere, even when it's streamed out far away (left in the
+  // room's records, it came back as a street car you could fit a tracker to or sell again: the dupe Dain found)
+  if (live && live !== v && live !== ctx.myVeh()) ctx.forget(live.id);
   v.mods = clone(c.mods); v.personal = i; v.keep = true; v.stolenOnce = true;
   applyMods(v); ctx.writeVeh(v); // (its record again, now with the mods: everyone sees your custom car)
   return (live = v);
@@ -203,7 +208,9 @@ export function setWhere(i, where) { const c = store.cars[i]; if (!c) return; if
 export function sellCar(i, pay = (n, why) => addCash(n, why)) {
   const c = store.cars[i]; if (!c) return 0;
   const val = sellValue(c);
-  if (isOut(i)) { const v = live; live = null; if (v === ctx.myVeh()) ctx.scrap(v); else if (!v.driver) ctx.remove(v); }
+  if (isOut(i)) { const v = live; live = null; if (v === ctx.myVeh()) ctx.scrap(v); else if (!v.driver) ctx.remove(v); else ctx.forget(v.id); }
+  else if (live && live.personal === i) { ctx.forget(live.id); live = null; } // (out but streamed away: its record goes too)
+  else if (live && live.personal > i && !ctx.vehicles().includes(live)) live.personal--;
   if (pending && pending.i === i) pending = null; else if (pending && pending.i > i) pending.i--;
   store.cars.splice(i, 1);
   for (const v of ctx.vehicles()) if (v.personal !== undefined && v.personal >= i) v.personal = v.personal === i ? undefined : v.personal - 1;
@@ -330,6 +337,7 @@ function ownRows(v) {
     ] }];
   }
   const tp = trackerPrice(v.ti), sv = streetValue(v.ti);
+  if (v.owner) return []; // another player's own car: Arnett Auto won't buy it or put it in your name
   if (!tp || v.T.police || v.T.mil || v.T.plane || v.T.siren) return [];
   return [
     { label: 'Tracker and insurance', price: tp, info: 'Adds this car to your garage with its mods, delivered by Arnett Auto and insured by Mostly Mutual', no: `Your garage is full (${cap()} cars)`, ok: () => !full(), act: () => { remember(v); ui.flashPrompt('Tracker fitted: it\'s in your garage'); } },

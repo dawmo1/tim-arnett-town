@@ -100,6 +100,17 @@
           "sm": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 1" },
           "$other": { ".validate": false }
         },
+        "mkt": {
+          "$tk": {
+            ".write": "auth != null && $room === 'WORLD' && newData.exists() && $tk.matches(/^[A-Z]{4}$/)",
+            ".validate": "newData.hasChildren(['d', 't'])",
+            "d": { ".validate": "newData.isNumber() && newData.val() >= -0.4 && newData.val() <= 0.4" },
+            "t": { ".validate": "newData.isNumber() && newData.val() <= now + 60000 && newData.val() >= now - 600000" },
+            "w": { ".validate": "newData.isString() && newData.val().length <= 12" },
+            "n": { ".validate": "newData.isString() && newData.val().length <= 24" },
+            "$other": { ".validate": false }
+          }
+        },
         "chat": {
           ".indexOn": ["t"],
           "$m": {
