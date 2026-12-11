@@ -11,6 +11,7 @@ import { makeCharacter, randomLook, animateCharacter, placeCharacter, mat, dispo
 import { textTexture } from './util.js';
 import { stores, hallStore } from './economy.js';
 import { buildShop } from './walkin.js';
+import { furnish, BRANDS } from './furnstore.js';
 
 const DEPTH = 400; // the casino room sits this far under the street
 const NEAR = 130, FAR = 170; // storefronts are built within NEAR m of you and removed past FAR
@@ -33,7 +34,7 @@ const COOLER = new THREE.MeshStandardMaterial({ color: 0x81d4fa, transparent: tr
 const MIRROR = new THREE.MeshStandardMaterial({ color: 0xcfe8ff, roughness: 0.02, metalness: 0.9 });
 const ROB_TEX = textTexture('$', { w: 128, h: 128, bg: '#2fbf4a', fg: '#ffffff', size: 100, border: '#ffffff' });
 // outside: facade, awning, sign colours
-const LOOK = { rob: [0xd8cfc0, 0xc62828, '#c62828'], guns: [0x6d5f52, 0x212121, '#b71c1c'], clothes: [0xeae2ec, 0xad1457, '#ad1457'], bar: [0x5a3a2a, 0x1b3d1f, '#14110f'] };
+const LOOK = { rob: [0xd8cfc0, 0xc62828, '#c62828'], guns: [0x6d5f52, 0x212121, '#b71c1c'], clothes: [0xeae2ec, 0xad1457, '#ad1457'], bar: [0x5a3a2a, 0x1b3d1f, '#14110f'], furniture: [0xe9e3d8, 0xd9622b, '#d9622b'] };
 // Bar and casino props shared by every build (userData.keep: drop() leaves them alone), made on first use.
 let S = null;
 const keep = (x) => { x.userData.keep = true; return x; };
@@ -102,7 +103,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   if (!bare) {
   const floorCol = kind === 'bar' ? 0x3b2619 : kind === 'guns' ? 0x5d5348 : 0x9c958a;
   box(g, floorCol, w, 0.2, d, 0, -0.1 + (ins ? 0.02 : 0), 0, kind === 'casino' ? shared().carpet : null); box(g, kind === 'casino' ? 0x2a0f18 : kind === 'bar' ? 0x22170f : 0xb9b8b2, w, 0.2, d, 0, CH, 0);
-  const wallCol = kind === 'casino' ? 0x3b1222 : kind === 'bar' ? 0x5a3626 : kind === 'guns' ? 0x7a6f63 : kind === 'clothes' ? 0xc9b8cc : 0xc7c1b4;
+  const wallCol = kind === 'casino' ? 0x3b1222 : kind === 'bar' ? 0x5a3626 : kind === 'guns' ? 0x7a6f63 : kind === 'clothes' ? 0xc9b8cc : kind === 'furniture' ? 0xefece6 : 0xc7c1b4;
   box(g, wallCol, w, CH, 0.3, 0, CH / 2, d / 2); box(g, wallCol, 0.3, CH, d, w / 2, CH / 2, 0); box(g, wallCol, 0.3, CH, d, -w / 2, CH / 2, 0);
   if (!ins) { wall(0, d / 2 + 0.4, 0, -1, w); wall(w / 2 + 0.4, 0, -1, 0, d); wall(-w / 2 - 0.4, 0, 1, 0, d); }
   else { // thinner, round the corners, 0.2 m past the building's walls (a party wall's neighbour may be a walk-in shop too)
@@ -128,7 +129,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     sign(g, 'EXIT', 1, 0.3, 0, 2.7, -d / 2 + 0.2, 0, '#2e7d32', '#ffffff');
   } else {
     // shop front: glass either side of an open doorway, a header with the sign, outer walls, roof and a foundation
-    const [ext, awn, signBg] = LOOK[kind], L = w / 2 - 1.1;
+    const [ext, awn, signBg] = (kind === 'furniture' && BRANDS[store.name]) || LOOK[kind], L = w / 2 - 1.1;
     for (const side of [-1, 1]) {
       const cx = side * (1.1 + L / 2);
       box(g, wallCol, L, 0.6, 0.3, cx, 0.3, -d / 2); box(g, 0, L, 2, 0.08, cx, 1.6, -d / 2, GLASS); box(g, wallCol, L, 1.6, 0.3, cx, 3.4, -d / 2);
@@ -155,12 +156,12 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   let spin = null;
   const people = [], person = (look, px, pz, h, pose) => { const ch = makeCharacter(look); g.add(ch.g); placeCharacter(ch, px, 0, pz, h); const p = { ch, x: wx(px, pz), z: wz(px, pz), lx: px, lz: pz, h, pose, y }; people.push(p); return p; };
   let clerk = null, counter = null;
-  if (kind === 'rob' || kind === 'guns' || kind === 'clothes') {
+  if (kind === 'rob' || kind === 'guns' || kind === 'clothes' || kind === 'furniture') {
     // counter across the back with the clerk behind it
     box(g, kind === 'guns' ? 0x4e342e : 0x8d6e63, w * 0.45, 1.05, 0.8, w * 0.18, 0.52, d / 2 - 2.6);
     box(g, 0x212121, 0.5, 0.35, 0.4, w * 0.22, 1.22, d / 2 - 2.6); // register
     cb(w * 0.18, d / 2 - 2.6, 0, 1, 0.45, w * 0.23, 2.1);
-    clerk = person([0xe0ac69, kind === 'guns' ? 0x4e342e : kind === 'clothes' ? 0xad1457 : 0xc62828, 0x263238, 0x3b2314, 8 | 64], w * 0.18, d / 2 - 1.7, Math.PI, 'stand');
+    clerk = person([0xe0ac69, kind === 'guns' ? 0x4e342e : kind === 'clothes' ? 0xad1457 : kind === 'furniture' ? 0x2b4a6b : 0xc62828, 0x263238, 0x3b2314, 8 | 64], w * 0.18, d / 2 - 1.7, Math.PI, 'stand');
     counter = { x: wx(w * 0.18, d / 2 - 3.4), z: wz(w * 0.18, d / 2 - 3.4), seg: [w * 0.18 - w * 0.225 + 0.3, w * 0.18 + w * 0.225 - 0.3, d / 2 - 3.45] }; // seg: [x0, x1, z] the line you stand on along its front
   }
   if (kind === 'rob') {
@@ -187,6 +188,9 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     box(g, 0xb0bec5, 1.4, 2.4, 0.05, w / 2 - 0.3, 1.3, 1, MIRROR); // mirror
     sign(g, store.name.toUpperCase(), 7, 0.9, 0, 3.4, d / 2 - 0.2, Math.PI, '#ad1457', '#ffffff');
     person(randomLook(), -w / 2 + 4.5, -d / 2 + 5, 1, 'browse');
+  } else if (kind === 'furniture') { // a showroom of room sets (furnstore.js)
+    furnish(g, w, d, store, (lx, lz, hx, hz, h) => cb(lx, lz, 0, 1, hz, hx, h));
+    person(randomLook(), -w / 2 + 6.5, -d / 2 + 4.2, 2.2, 'browse'); person(randomLook(), w / 2 - 6.2, -d / 2 + 5.0, -0.6, 'browse');
   } else if (kind === 'bar' && ins) {
     const f = fitBar(g, store, w, d, ins, CH, cb, spot, seat, person);
     clerk = f.clerk; counter = { x: wx(f.cx, f.cz), z: wz(f.cx, f.cz) };

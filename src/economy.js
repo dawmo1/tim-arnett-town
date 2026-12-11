@@ -97,7 +97,7 @@ export function checkCountGoals() { for (const g of GOALS) if (g.max && g.get() 
 // inside: a 1:1 town's walk-in room inside its real building (the region entry's room; see insideStore)
 export const stores = [];
 // kinds that are a real building you walk into (built by interiors.js): [width, depth] in m
-export const WALK_IN = { rob: [14, 11], guns: [16, 11], clothes: [18, 13], bar: [16, 12] };
+export const WALK_IN = { rob: [14, 11], guns: [16, 11], clothes: [18, 13], bar: [16, 12], furniture: [20, 14] };
 // Made-up names on real gas stations and corner stores across the Quad Cities.
 const ROB_NAMES = ['Tim-Mart', 'Arnett Gas', 'Big River Liquor', 'Hilltop Pantry', 'QuikTim', 'River Bend Fuel', 'Corner Tim', 'Bluff Mart', 'Lucky Arnett', 'Mississippi Mini Mart', 'Quad Stop', 'Eagle Point Liquor', 'Kimberly Quick Stop', 'Brady Street Market', 'Village Pantry', 'Northside Gas',
   'Rock River Fuel', 'Deere Country Mart', 'Avenue of the Cities Stop', 'Blackhawk Gas & Go', 'Hy-Tim', 'Lock 15 Liquors', 'Silvis Switchyard Mart', 'Geneseo Gas & Grub', 'Bettendorf Bargain Fuel', 'Barge Stop', 'Corn Belt Convenience', 'Milan Mini Mart'];
@@ -174,7 +174,11 @@ async function place(store, px, pz, tileB, far = false) {
 // stable pick from a list by position (so a store keeps its name whatever order the map loads in)
 const hashPick = (list, x, z) => list[Math.abs(Math.floor(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453)) % list.length];
 // Davenport's hand-placed stores; every other town gets an Arnett Arms and a Tim's Threads near its middle (planned with that chunk)
-const FIXED = [[60, -330, 'Arnett Arms', 'guns'], [300, -3990, 'Arnett Arms', 'guns'], [1, -1396, 'Arnett Auto', 'body'], [230, 40, "Tim's Threads", 'clothes'], [420, -4200, "Tim's Threads", 'clothes']];
+const FIXED = [[60, -330, 'Arnett Arms', 'guns'], [300, -3990, 'Arnett Arms', 'guns'], [1, -1396, 'Arnett Auto', 'body'], [230, 40, "Tim's Threads", 'clothes'], [420, -4200, "Tim's Threads", 'clothes'],
+  // the furniture stores (furnstore.js), on the real stores' spots (OSM): Ashley HomeStore on Elmore Avenue and on 16th Street
+  // in Moline (both stand 200+ m back across their car parks, so these sit on the street in front), Slumberland on East
+  // Kimberly Road, HomeGoods by Elmore and Kimberly
+  [4105, -5264, 'Smashley HomeStore', 'furniture'], [5919, 6134, 'Smashley HomeStore', 'furniture'], [954, -4097, 'Slumberbland Furniture', 'furniture'], [4393, -4364, 'HomeBads', 'furniture']];
 const ROB_KINDS = ['fuel', 'convenience', 'alcohol'];
 // Plans the stores whose real spot lies in `area` (one 2 km road chunk; city/data.js calls this lazily as you travel).
 // Density matches Davenport's: up to 2 robbable gas/corner stores per chunk (220 m apart), every real bar, the hospital pharmacies.
