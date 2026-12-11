@@ -1050,7 +1050,7 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .clRow > span { flex: 1; min-width: 0; }
 @media (max-width: 480px) { .clRow { display: grid; grid-template-columns: 96px 1fr; } .clRow .rkBtn { grid-column: 1 / -1; } .clGrid { grid-template-columns: 1fr; } .clCard { grid-template-columns: 132px 1fr; align-items: center; } .clCard .rkBtn { grid-column: 1 / -1; } .clName, .clPrice { font-size: 21px; } }
 /* ---------- phone web: Loose Ends, the contracts board (src/web/sites/looseends.js; built on the .rk / .ct styles) ---------- */
-.rk.le { --gold: #e5484d; }
+.rk.le { --gold: #e5484d; min-height: calc(100vh - 52px); }
 .le .rkHead { background: linear-gradient(115deg, #141012 0%, #22121a 60%, #4a0f14 100%); }
 .le .rkLogo { color: #f2f2f2; letter-spacing: 3px; }
 .le .ctAmtRow { color: #ffb3a8; }

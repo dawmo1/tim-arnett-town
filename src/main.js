@@ -3614,7 +3614,7 @@ function milDrive(v, dt) {
 }
 // ---- the rollback (flatbed tow truck): back up slowly into a vehicle and it winches onto the deck; G sets it down
 // behind (Dain 2026-12-11). The load rides on the deck as a shared record with no driver, so everyone sees it carried.
-const DECK_Y = 1.26; // the deck's top over the ground (assets/src/cars3.py rollback_body)
+const DECK_Y = 1.12; // the deck's top over the ground (assets/src/cars3.py rollback_body; checked side-on 2026-12-11)
 const towable = (o, v) => o !== v && !o.exploded && !o.towedBy && !o.driver && !o.npcDriver && o.mode !== 'traffic' && !o.show && !o.T.heli && !o.T.plane && !o.T.boat && !o.T.mil && !o.T.bus && o.T.len <= 7.2 && !(o.load) && o.ti !== V.ROLLBACK;
 function rollback(v) {
   if (v.load) { if (!vehById.has(v.load.id) || v.load.exploded) dropLoad(v, true); else carryLoad(v); return; }
@@ -3635,7 +3635,7 @@ function rollback(v) {
   }
 }
 function carryLoad(v) {
-  const o = v.load, T = v.T, dz = -T.len / 2 + Math.max(o.T.len / 2 + 0.25, 2.9); // its back end near the deck's tail
+  const o = v.load, T = v.T, dz = -T.len / 2 + Math.max(o.T.len / 2 - 0.5, 1.9); // its back end at the deck's tail
   o.h = v.h + (o.towRev ? Math.PI : 0); o.x = v.x + Math.sin(v.h) * dz; o.z = v.z + Math.cos(v.h) * dz; o.y = v.y + DECK_Y;
   o.vx = v.vx; o.vz = v.vz; o.speed = 0; o.pitch = v.pitch || 0; o.roll = 0; o.air = 0; o.tgt = null;
   writeVeh(o);
