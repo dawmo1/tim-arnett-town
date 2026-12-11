@@ -4,6 +4,15 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.00', date: '2026-12-11', title: 'Weapons and apartments', items: [
+    '15 new weapons: Revolver, Heavy Pistol, Micro SMG, Sawed-Off, Auto Shotgun, Carbine, Marksman Rifle, LMG, Minigun, Flamethrower, Grenade Launcher, Sticky Bombs, Machete, Golf Club and a Taser.',
+    'Everyone now starts with just a pistol. Buy the rest at Arnett Arms or on its website, and ammo is limited again, so stock up.',
+    'A new weapon wheel sorted by weapon type. Scroll or press [ and ] to switch within a type.',
+    'Hits feel heavier: people stagger, trip, limp and get knocked flat, and getting hit by a car really sends them flying.',
+    'Grenades now have a longer fuse.',
+    'Condos for sale in Geneseo: South Iowa Condos, Country Manor and Palace Row Townhomes.',
+    'Fit out your home and garage: walls, floors, lighting, sofas, beds, art, kitchens, aquariums, car lifts and more, from Smashley HomeStore, Slumberbland and HomeBads, their website, or Customize at your door.',
+  ] },
   { v: '0.8.04', date: '2026-12-11', title: 'Better hangars, more army surplus', items: [
     'Hangars got a full makeover: steel walls and roof trusses, skylights, big hanging lamps, a work area in every bay, and a raised office over a pilots\' lounge.',
     'Big Muddy Defense Surplus sells three more: the Mudcat LTV armored truck, the Packmule 6x6 cargo truck and the Riverhawk UH-6 transport helicopter (needs a hangar).',
