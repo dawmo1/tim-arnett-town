@@ -206,8 +206,14 @@ export function evict(where) { let n = 0; for (const c of store.cars) if (where 
 export function setWhere(i, where) { const c = store.cars[i]; if (!c) return; if (where) c.where = String(where).slice(0, 24); else delete c.where; save(); }
 // sell car i (the phone's Arnett Auto page, the mod shop): half the list price plus half its mods. Returns the money, 0 if none.
 export function sellCar(i, pay = (n, why) => addCash(n, why)) {
-  const c = store.cars[i]; if (!c) return 0;
+  const c = takeCar(i); if (!c) return 0;
   const val = sellValue(c);
+  if (val) pay(val, `sold your ${c.name}`);
+  return val;
+}
+// take car i out of the garage for good (sold, or put up on the player car market: carmkt.js). Returns its record.
+export function takeCar(i) {
+  const c = store.cars[i]; if (!c) return null;
   if (isOut(i)) { const v = live; live = null; if (v === ctx.myVeh()) ctx.scrap(v); else if (!v.driver) ctx.remove(v); else ctx.forget(v.id); }
   else if (live && live.personal === i) { ctx.forget(live.id); live = null; } // (out but streamed away: its record goes too)
   else if (live && live.personal > i && !ctx.vehicles().includes(live)) live.personal--;
@@ -216,8 +222,18 @@ export function sellCar(i, pay = (n, why) => addCash(n, why)) {
   for (const v of ctx.vehicles()) if (v.personal !== undefined && v.personal >= i) v.personal = v.personal === i ? undefined : v.personal - 1;
   store.sel = Math.max(0, Math.min(store.cars.length - 1, store.sel > i ? store.sel - 1 : store.sel));
   save();
-  if (val) pay(val, `sold your ${c.name}`);
-  return val;
+  return c;
+}
+// the player car market (carmkt.js): the record of car i as it is now (to find it again after a wait: slotOf), and a
+// bought or returned car into the garage (already checked for room: it may go over the property slots, never over 40)
+export const recAt = (i) => store.cars[i] || null;
+export const slotOf = (rec) => store.cars.indexOf(rec);
+export const isWaiting = (i) => !!(pending && pending.i === i);
+export function putCar(rec) {
+  if (!rec || !TYPES[rec.ti] || store.cars.length >= MAX) return -1;
+  store.sel = store.cars.push(clone(rec)) - 1;
+  save();
+  return store.sel;
 }
 // Mostly Mutual: a destroyed car comes back (the caller takes the fee). True when there was something to claim.
 // the mod shop in your own garage (property.js) customises the stored car itself

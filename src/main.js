@@ -72,6 +72,7 @@ import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import { cleanDec, shareImages } from './decals.js';
 import * as phone from './phone.js';
 import * as pay from './paytx.js';
+import { initCarMkt } from './carmkt.js'; // Craig's Lot: the player car market
 import { claimFee } from './carshop.js';
 import * as minigames from './minigames/index.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent, adminNote } from './admin.js';
@@ -4357,6 +4358,7 @@ function shopSeat(v, dt) {
 // fixed in place (same mesh: plate, rims, neon stay); repair() straightens panels, refits lost parts, glass and lamps, applyMods puts the tint back
 function repairCar(v) { v.hp = v.T.hp; v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.flat = false; repair(v); applyMods(v); writeVeh(v, true); }
 pay.initPay({ send: sendEvent, uid: () => net.uid, players: () => net.players, online: () => net.online, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
+initCarMkt({ name: () => me.name, ready: () => profileReady, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
 garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty(),
   // who wrecked a personal car: another player (they pay the deductible), else null (you, the police, townspeople)
   destroyer: (v) => { const u = v.burnBy || ''; return u && u !== net.uid && u !== 'police' && net.players[u] ? { uid: u, name: nameOf(u) } : null; }, // (burnBy: the same player whose own game bills them, checkDeductibles)
