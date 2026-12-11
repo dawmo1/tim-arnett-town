@@ -324,6 +324,10 @@ export default {
   // the spot at the door on the street side and the way you face it; car: [x, z, heading] where you pull up to store a car.
   props: [
     { id: 'gen-maple', name: 'Maple City Apartments', unit: 'Apt 4B', addr: 'East Wells Street', town: 'Geneseo', tier: 'cheap', price: 3900, slots: 2, x: 36042.7, z: 7306.4, h: 0.02, car: [36043, 7298.5, -3.12], floors: 7 },
+    // condos (0.9.00, Dain: "condos in Geneseo"): real condo / townhome addresses from 2026 listings, door on the street side
+    { id: 'gen-iowa', name: 'South Iowa Condos', unit: 'Unit 2', addr: '944 South Iowa Street', town: 'Geneseo', tier: 'house', price: 24000, slots: 2, x: 35653.5, z: 9203.3, h: 1.57, car: [35642, 9203.3, 4.71], floors: 1 },
+    { id: 'gen-ash', name: 'Country Manor Condos', unit: 'Unit 721', addr: '721 Ash Drive', town: 'Geneseo', tier: 'house', price: 27500, slots: 2, x: 36254.8, z: 6059, h: 3.14, car: [36254.6, 6070.5, 0], floors: 2 },
+    { id: 'gen-palace', name: 'Palace Row Townhomes', unit: 'Unit B', addr: '405 East Palace Row', town: 'Geneseo', tier: 'house', price: 26000, slots: 2, x: 35626, z: 7344.2, h: 3.14, car: [35626, 7359.5, 0], floors: 2 },
     { id: 'gen-main', addr: '896 West Main Street', town: 'Geneseo', tier: 'garage', price: 11000, slots: 8, x: 33920.1, z: 8432.6, h: -0.01, car: [33920.3, 8412.1, 3.13], floors: 1 },
   ],
   notes: 'Research and sources: docs/regions/geneseo.md. Trap range: no range inside Geneseo was found online; the nearest '
