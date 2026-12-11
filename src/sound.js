@@ -271,8 +271,12 @@ const GUN = { pistol: [0.6, 0.14, 3200, 95, 0.95], smg: [0.45, 0.07, 3800, 110, 
 // Gunshots: the close recording up close, the distant one (with its natural slap-back off the buildings) far away,
 // crossfaded between 40 and 110 m; far shots arrive late (sound is slow) and dull, and are panned to where they are.
 // dist: metres from the camera (x, z: where, when known)
+// 0.9.00 guns: a recording of a close relative at another speed and level (rate, volume x), so each has its own voice
+const ALIAS = { revolver: ['sniper', 1.18, 0.95], heavy: ['pistol', 0.84, 1.15], micro: ['smg', 1.16, 0.85], sawnoff: ['shotgun', 0.9, 1.15], autoshot: ['shotgun', 1.08, 0.9],
+  carbine: ['rifle', 1.07, 0.95], marksman: ['sniper', 1.06, 0.95], lmg: ['rifle', 0.9, 1.05], minigun: ['smg', 0.82, 0.8] };
 export function soundShot(kind, dist = 0, x, z) {
   if (!ac) return;
+  const al = ALIAS[kind]; if (al) kind = al[0];
   const k = GUN[kind] ? kind : 'pistol', G = GUN[k];
   let pan = 0;
   if (x !== undefined && cam) { listen(); const P = place(x, z); dist = P.d; pan = P.pan; }
@@ -280,8 +284,9 @@ export function soundShot(kind, dist = 0, x, z) {
   const far = Math.max(0, Math.min(1, (dist - 40) / 70)), base = G[4] * (dist <= 5 ? 1 : Math.pow(Math.max(0, 1 - dist / 900), 1.4) * (25 / (25 + dist)));
   const o = { cut: dist > 30 ? Math.max(1000, 14000 * Math.exp(-dist / 140)) : 0, send: echoAmount * 0.7, t0: dist / 343, pan };
   let ok = false;
-  if (far < 1) ok = sample('gun_' + k, base * (1 - far), o) || ok;
-  if (far > 0) ok = sample('gunfar_' + k, base * Math.max(far, 0.35) * 1.2, { ...o, rate: 0.97 }) || ok;
+  const ar = al ? al[1] : 1, av = al ? al[2] : 1;
+  if (far < 1) ok = sample('gun_' + k, base * av * (1 - far), { ...o, rate: ar }) || ok;
+  if (far > 0) ok = sample('gunfar_' + k, base * av * Math.max(far, 0.35) * 1.2, { ...o, rate: 0.97 * ar }) || ok;
   if (ok) return;
   const [vol, len, bright, thump] = G;
   const v = vol * Math.max(0, 1 - dist / 260), cut = bright * Math.max(0.15, 1 - dist / 180);
@@ -297,10 +302,49 @@ export function soundShot(kind, dist = 0, x, z) {
   const os = ac.createOscillator(), og = ac.createGain(); os.type = 'sine'; os.frequency.setValueAtTime(thump * 1.8, t); os.frequency.exponentialRampToValueAtTime(thump * 0.6, t + 0.12);
   og.gain.setValueAtTime(v * 0.8, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.18); os.connect(og); og.connect(out()); os.start(t); os.stop(t + 0.2);
 }
+// 0.9.00: the flamethrower's roar (call it every shot: it keeps one rumble going), the taser's crackle, the minigun winding
+// up / down (k: 0..1 spin), the grenade launcher's hollow thump
+let flameT = 0;
+export function soundFlame(x, z) {
+  if (!ac) return;
+  const now = ac.currentTime; if (now < flameT) return; flameT = now + 0.11;
+  let v = 0.32, cut = 0;
+  if (x !== undefined && cam) { listen(); const P = place(x, z); v *= att(P.d, 90); cut = airCut(P.d); }
+  if (v < 0.01) return;
+  band(0, 0.16, cut ? Math.min(cut, 380) : 380, 0.7, v, 'lowpass'); band(0, 0.13, 1400, 0.9, v * 0.35);
+  if (Math.random() < 0.25) sample('whoosh', v * 0.4, { rate: 0.5 + Math.random() * 0.2 });
+}
+export function soundTaser(x, z) {
+  if (!ac) return; let v = 0.4;
+  if (x !== undefined && cam) { listen(); v *= att(place(x, z).d, 60); }
+  for (let t = 0; t < 0.7; t += 0.045 + Math.random() * 0.03) band(t, 0.025, 3000 + Math.random() * 3000, 4, v * (0.6 + Math.random() * 0.4));
+  tone('square', 70, 0.7, v * 0.12);
+}
+let spinVoice = null;
+export function soundSpin(k) {
+  if (!ac) return;
+  if (k <= 0.01) { if (spinVoice) { const sv = spinVoice; spinVoice = null; sv.g.gain.setTargetAtTime(0, ac.currentTime, 0.08); setTimeout(() => { try { sv.o.stop(); sv.o2.stop(); } catch { /* gone */ } }, 600); } return; }
+  if (!spinVoice) {
+    const o = ac.createOscillator(), o2 = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = 'sawtooth'; o2.type = 'triangle'; f.type = 'bandpass'; f.Q.value = 1.4; g.gain.value = 0;
+    o.connect(f); o2.connect(f); f.connect(g); g.connect(out()); o.start(); o2.start(); spinVoice = { o, o2, f, g };
+  }
+  const t = ac.currentTime;
+  spinVoice.o.frequency.setTargetAtTime(40 + k * 160, t, 0.05); spinVoice.o2.frequency.setTargetAtTime(90 + k * 520, t, 0.05);
+  spinVoice.f.frequency.setTargetAtTime(300 + k * 1600, t, 0.05); spinVoice.g.gain.setTargetAtTime(0.05 + k * 0.07, t, 0.05);
+}
+export function soundLauncher(x, z) {
+  if (!ac) return; let v = 0.6;
+  if (x !== undefined && cam) { listen(); v *= att(place(x, z).d, 200); }
+  if (!sample('gun_shotgun', v * 0.55, { rate: 0.55 })) burst(0.25, 500, v);
+  tone('sine', 85, 0.22, v * 0.5);
+}
 export function tink() { tone('triangle', 3200 + Math.random() * 1500, 0.06, 0.03); }
 // reloading: the mag out and in / the shotgun pumped / the bolt worked, per gun
 export function soundReload(name = 'Pistol') {
-  const n = name.toLowerCase();
+  let n = name.toLowerCase();
+  // (0.9.00: the new guns reload like their nearest relative)
+  n = { 'auto shotgun': 'smg', 'sawed-off': 'shotgun', 'marksman rifle': 'rifle', carbine: 'rifle', lmg: 'rpg', minigun: 'rpg', 'grenade launcher': 'rpg', flamethrower: 'rpg', 'micro smg': 'smg' }[n] || n;
   if (n === 'shotgun') { if (sample('pump', 0.5, { t0: 0.1 })) { sample('pump', 0.5, { t0: 0.75 }); return; } }
   else if (n === 'sniper') { if (sample('bolt', 0.55, { t0: 0.2 })) return; }
   else if (n === 'rifle' || n === 'rpg') { if (sample('reload_rifle', 0.5, { rate: n === 'rpg' ? 0.8 : 1 })) return; }

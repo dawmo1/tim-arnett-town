@@ -257,6 +257,24 @@ function addDecal(x, z, start, target) {
   if (decals.length > 80) { const d = decals.shift(); scene.remove(d.m); }
 }
 
+// 0.9.00 flamethrower: a stream of flame sprites out of the nozzle that slow, swell and burn out, the tail end curling up
+export function flameJet(p, d, reach = 12, n = 3) {
+  for (let i = 0; i < n && parts.length < 330; i++) {
+    const s = new THREE.Sprite(flame()), sp = reach * (2.1 + Math.random() * 0.5), j = 0.09;
+    const k = Math.random() * 0.25; s.position.set(p.x + d.x * k, p.y + d.y * k, p.z + d.z * k);
+    s.scale.set(0.25, 0.3, 1); scene.add(s);
+    parts.push({ m: s, vx: (d.x + (Math.random() - 0.5) * j) * sp, vy: (d.y + (Math.random() - 0.5) * j) * sp, vz: (d.z + (Math.random() - 0.5) * j) * sp, life: 0.5 + Math.random() * 0.12, kind: 'jet', g: 0.25 + Math.random() * 0.2 });
+  }
+}
+// 0.9.00 taser: two thin blue wires to whoever it hit and a crackle of sparks there
+const wireMat = new THREE.LineBasicMaterial({ color: 0x9fd8ff });
+export function taserWire(a, b) {
+  for (const o of [-0.03, 0.03]) {
+    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x, a.y + o, a.z), new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2 - 0.15 + o, (a.z + b.z) / 2), new THREE.Vector3(b.x, b.y + o, b.z)]);
+    const l = new THREE.Line(g, wireMat); scene.add(l); tracers.push({ l, life: 1.2, frames: 2 });
+  }
+  sparks(b.x, b.y, b.z, 8);
+}
 const lineMat = new THREE.LineBasicMaterial({ color: 0xfff3a0 });
 export function tracer(a, b) {
   const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x, a.y, a.z), new THREE.Vector3(b.x, b.y, b.z)]);
@@ -310,7 +328,13 @@ export function updateFx(dt) {
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i];
     p.life -= dt;
-    if (p.kind === 'smoke') { p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt; p.m.scale.multiplyScalar(1 + dt * 0.6); }
+    if (p.kind === 'jet') { // flame: slows, swells, rises a little, burns out
+      const f = Math.exp(-dt * 3.2); p.vx *= f; p.vz *= f; p.vy = p.vy * f + dt * 9 * p.g;
+      p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
+      const k = Math.min(1, (0.62 - p.life) / 0.6); p.m.scale.set(0.25 + k * 1.9, 0.3 + k * 2.3, 1);
+      if (p.life < 0.12 && !p.sm && Math.random() < 0.35) { p.sm = 1; smokePuff(p.m.position.x, p.m.position.y + 0.3, p.m.position.z, false, 0.5); }
+    }
+    else if (p.kind === 'smoke') { p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt; p.m.scale.multiplyScalar(1 + dt * 0.6); }
     else if (p.kind === 'bubble') { // wobble up and pop at the surface
       p.ph += dt * 9; p.m.position.x += (p.vx + Math.sin(p.ph) * 0.15) * dt; p.m.position.y += p.vy * dt; p.m.position.z += (p.vz + Math.cos(p.ph) * 0.15) * dt;
       if (p.m.position.y > WATER_Y - 0.03) p.life = 0;

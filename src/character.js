@@ -33,18 +33,20 @@ export function weaponModel(name) {
   if (!src) return null;
   const m = src.clone(true);
   m.position.set(0, 0, 0); m.rotation.set(0, 0, 0);
-  m.traverse((o) => { if (o.isMesh) o.castShadow = true; if (o.name.startsWith('muzzle')) m.userData.muzzle = o; });
+  m.traverse((o) => { if (o.isMesh) o.castShadow = true; if (o.name.startsWith('muzzle')) m.userData.muzzle = o; if (o.name.startsWith('barrels')) m.userData.barrels = o; }); // (barrels: the minigun's, spun by main.js)
   return m;
 }
 export function holdWeapon(ch, name) {
   if (ch.heldName === name) return ch.held;
   if (ch.held) ch.held.visible = false;
+  if (ch.tank) ch.tank.visible = name === 'flamer'; // the flamethrower's tanks ride on your back while it's out
   ch.heldName = name; ch.held = null;
   if (!name) return null;
+  if (name === 'flamer' && !ch.tank && ch.bones?.chest) { const t = weaponModel('flamer_tank'); if (t) { canonicalChild(ch.bones.chest, 'chest', t, [0, 0.02, -0.17], [0, 0, 0]); ch.tank = t; } }
   let m = ch.weapons[name];
   if (!m) {
     m = weaponModel(name); if (!m) return null;
-    const twoHanded = ['bat', 'crowbar'].includes(name);
+    const twoHanded = ['bat', 'crowbar', 'golfclub'].includes(name);
     canonicalChild(ch.bones.handR, 'handR', m, [0, -0.085, 0.015], [Math.PI / 2, 0, 0]);
     ch.weapons[name] = m;
     if (twoHanded) m.position.y -= 0.02;

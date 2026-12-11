@@ -23,6 +23,19 @@ const FEEL = {
   Rifle: { kick: 0.02, yaw: 0.007, rec: 10, bloom: 0.22, trauma: 0.13, reload: 1.6, fov: 44 },
   Sniper: { kick: 0.075, yaw: 0.004, rec: 4, bloom: 1, trauma: 0.3, reload: 2.2, fov: 16 },
   RPG: { kick: 0.06, yaw: 0, rec: 5, bloom: 1, trauma: 0.5, reload: 2.4, fov: 50 },
+  // 0.9.00
+  Revolver: { kick: 0.07, yaw: 0.01, rec: 7, bloom: 0.8, trauma: 0.22, reload: 2.1, fov: 48 },
+  'Heavy Pistol': { kick: 0.045, yaw: 0.009, rec: 9, bloom: 0.55, trauma: 0.16, reload: 1.4, fov: 50 },
+  'Micro SMG': { kick: 0.013, yaw: 0.014, rec: 12, bloom: 0.2, trauma: 0.07, reload: 1.3, fov: 52 },
+  'Sawed-Off': { kick: 0.11, yaw: 0.02, rec: 6, bloom: 1, trauma: 0.5, reload: 1.6, fov: 54 },
+  'Auto Shotgun': { kick: 0.05, yaw: 0.012, rec: 8, bloom: 0.5, trauma: 0.3, reload: 2.2, fov: 52 },
+  Carbine: { kick: 0.017, yaw: 0.006, rec: 11, bloom: 0.18, trauma: 0.11, reload: 1.5, fov: 44 },
+  'Marksman Rifle': { kick: 0.055, yaw: 0.005, rec: 5, bloom: 0.8, trauma: 0.24, reload: 2.0, fov: 24 },
+  LMG: { kick: 0.016, yaw: 0.012, rec: 9, bloom: 0.14, trauma: 0.13, reload: 3.4, fov: 46 },
+  Minigun: { kick: 0.006, yaw: 0.01, rec: 14, bloom: 0.05, trauma: 0.12, reload: 4.0, fov: 50 },
+  Flamethrower: { kick: 0, yaw: 0, rec: 10, bloom: 0, trauma: 0.02, reload: 2.6, fov: 52 },
+  'Grenade Launcher': { kick: 0.07, yaw: 0.006, rec: 6, bloom: 1, trauma: 0.3, reload: 3.0, fov: 48 },
+  Taser: { kick: 0.02, yaw: 0, rec: 8, bloom: 0.5, trauma: 0.05, reload: 1.8, fov: 50 },
 };
 const F0 = { kick: 0.02, yaw: 0.006, rec: 9, bloom: 0.3, trauma: 0.1, reload: 1.3, fov: 50 };
 export const feel = (w) => FEEL[w.name] || F0;
@@ -124,7 +137,7 @@ const MOVES = {
 };
 export const MOVE_NAMES = Object.keys(MOVES);
 const COMBOS = { fists: ['jab', 'cross', 'hook', 'upper'], knife: ['slashR', 'slashL', 'stab'], bat: ['swingR', 'swingL', 'smash'] };
-export const styleOf = (w) => (w.name === 'Knife' ? 'knife' : w.kind === 'bat' ? 'bat' : 'fists');
+export const styleOf = (w) => (w.name === 'Knife' || w.name === 'Machete' ? 'knife' : w.kind === 'bat' ? 'bat' : 'fists');
 export const moveInfo = (n) => MOVES[n];
 
 const M = { cur: null, t: 0, i: -1, style: '', queued: false, chain: 0, hitDone: false, onHit: null, w: null, low: false };

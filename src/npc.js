@@ -444,10 +444,10 @@ function goHostile(w, kind, join = true) {
   }
 }
 // Physical hit: dead bodies flop, the living get knocked down and then get up and react.
-export function knock(w, vel, dead) {
+export function knock(w, vel, dead, getUp = 1.8 + Math.random()) { // (getUp: a taser holds them down longer)
   if (w.mode === 'net') return false;
   const r = ragdoll(w.ch, vel, dead ? { dead: true } : {
-    getUp: 1.8 + Math.random(),
+    getUp,
     onUp: (p, h) => {
       w.x = p.x; w.z = p.z; w.h = h;
       if (w.dead) return;

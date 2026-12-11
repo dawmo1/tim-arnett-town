@@ -7,9 +7,23 @@
 import { ICONS } from './weapon-icons.js';
 import * as drugs from './drugs.js';
 
-// clockwise from the top; 'stash' is the stash card
-const ORDER = ['Pistol', 'SMG', 'Shotgun', 'Rifle', 'Sniper', 'RPG', 'Grenade', 'Molotov', 'stash', 'Fists', 'Knife', 'Bat', 'Crowbar'];
-const ROLE = { Fists: 'Unarmed', Bat: 'Melee', Knife: 'Melee', Crowbar: 'Melee', Pistol: 'Sidearm', SMG: 'SMG', Shotgun: 'Shotgun', Rifle: 'Rifle', Sniper: 'Sniper', Grenade: 'Thrown', Molotov: 'Thrown', RPG: 'Heavy' };
+// 0.9.00: one card per weapon CLASS (GTA V style), clockwise from the top; a class holds every weapon of that kind you own
+// and shows the one you last picked from it; scrolling over a card (or [ / ]) switches between them. 'stash' is the stash card.
+const GROUPS = [
+  ['Sidearm', ['Pistol', 'Heavy Pistol', 'Revolver', 'Taser']],
+  ['SMG', ['SMG', 'Micro SMG']],
+  ['Shotgun', ['Shotgun', 'Sawed-Off', 'Auto Shotgun']],
+  ['Rifle', ['Rifle', 'Carbine']],
+  ['MG', ['LMG', 'Minigun']],
+  ['Sniper', ['Sniper', 'Marksman Rifle']],
+  ['Heavy', ['RPG', 'Grenade Launcher', 'Flamethrower']],
+  ['Thrown', ['Grenade', 'Molotov', 'Sticky Bomb']],
+  ['stash'],
+  ['Unarmed', ['Fists']],
+  ['Melee', ['Knife', 'Bat', 'Crowbar', 'Machete', 'Golf Club']],
+];
+const ROLE = {}; for (const [r, L] of GROUPS) if (L) for (const n of L) ROLE[n] = r;
+export const roleOf = (name) => ROLE[name] || '';
 // original silhouettes in the same 48 x 24 box as weapon-icons.js
 const XICONS = {
   stash: '<path d="M17 3.2h14a1 1 0 0 1 1 1v.8H16v-.8a1 1 0 0 1 1-1z"/><path fill-rule="evenodd" d="M15.4 6.4h17.2c.9 0 1.6.7 1.6 1.6v13.2c0 .9-.7 1.6-1.6 1.6H15.4c-.9 0-1.6-.7-1.6-1.6V8c0-.9.7-1.6 1.6-1.6zm4.2 8.6a2.6 2.6 0 0 0 0 5.2h3.2v-5.2zm4.6 0v5.2h3.2a2.6 2.6 0 0 0 0-5.2zM17 9.4v1.4h14V9.4z"/>',
@@ -21,11 +35,10 @@ const XICONS = {
 };
 const DRUG_C = { weed: '#86cf6e', pills: '#f39ac0', snow: '#e8eef5', ice: '#68c8ff' };
 const SVG = (icon) => `<svg viewBox="0 0 48 24" fill="currentColor" aria-hidden="true">${icon}</svg>`;
-// a card shows its role (GTA VI style) unless two share one: then its name (Bat / Knife / Crowbar, Grenade / Molotov)
-const label = (n) => (Object.values(ROLE).filter((r) => r === ROLE[n]).length > 1 ? n : ROLE[n] || n);
+const label = (n) => ROLE[n] || n; // a card shows its class (GTA VI style)
 const R = 40; // card centres: % of the ring's width from its middle
 
-export function createWheel(ctx) { // ctx: { weapons, current(), ammo(i), unlimited, equip(i), take(i) -> bool, closed(), sound(k) }
+export function createWheel(ctx) { // ctx: { weapons, current(), owned(i), ammo(i), unlimited, equip(i), take(i) -> bool, closed(), sound(k) }
   const root = document.getElementById('wheel');
   root.innerHTML = `<div class="wTabs"><button type="button" data-m="weapons">Weapons</button><button type="button" data-m="stash">Stash <b></b></button></div>
     <div class="wRing"><svg class="wGuide" viewBox="-100 -100 200 200" aria-hidden="true"><circle r="${R * 2}"/><circle r="56.5" class="in"/></svg><div class="wPtr"><i></i></div>
@@ -36,8 +49,14 @@ export function createWheel(ctx) { // ctx: { weapons, current(), ammo(i), unlimi
   let open = false, mode = 'weapons', slots = [], cards = [], sel = 0, mx = 0, my = 0, scrollAcc = 0, ptrDeg = 0, hideT = 0;
 
   const wIdx = (name) => ctx.weapons.findIndex((w) => w.name === name);
+  const last = {}; // class -> the weapon index last picked from it
   function buildSlots() {
-    if (mode === 'weapons') return ORDER.map((n) => (n === 'stash' ? { k: 'stash' } : { k: 'w', i: wIdx(n) })).filter((s) => s.k === 'stash' || s.i >= 0);
+    if (mode === 'weapons') return GROUPS.map(([r, L]) => {
+      if (r === 'stash') return { k: 'stash' };
+      const all = L.map(wIdx).filter((i) => i >= 0), own = all.filter((i) => !ctx.owned || ctx.owned(i));
+      const cur = ctx.current(), i = own.includes(cur) ? cur : own.includes(last[r]) ? last[r] : own[0] ?? all[0];
+      return { k: 'w', r, i, own, none: !own.length };
+    });
     return [...drugs.DRUGS.map((D, i) => ({ k: 'd', i })), { k: 'back' }];
   }
   const ammoText = (i) => {
@@ -47,7 +66,7 @@ export function createWheel(ctx) { // ctx: { weapons, current(), ammo(i), unlimi
     return `${a.mag}<i>/${ctx.unlimited ? '∞' : a.res}</i>`;
   };
   function cardHtml(s) {
-    if (s.k === 'w') { const w = ctx.weapons[s.i]; return `<span class="r">${label(w.name)}</span>${SVG(ICONS[w.name] || '')}<span class="n">${ammoText(s.i)}</span>`; }
+    if (s.k === 'w') { const w = ctx.weapons[s.i]; return `<span class="r">${s.r}${s.own.length > 1 ? ` <i>${s.own.indexOf(s.i) + 1}/${s.own.length}</i>` : ''}</span>${SVG(ICONS[w.name] || '')}<span class="n">${s.none ? '' : ammoText(s.i)}</span>`; }
     if (s.k === 'stash') { const n = drugs.held(); return `<span class="r">Stash</span>${SVG(XICONS.stash)}<span class="n">${n ? '×' + n : ''}</span>`; }
     if (s.k === 'back') return `<span class="r">Back</span>${SVG(XICONS.back)}<span class="n"></span>`;
     const D = drugs.DRUGS[s.i]; return `<span class="r">${D.name}</span>${SVG(XICONS[D.id] || XICONS.stash)}<span class="n">×${drugs.inv[s.i]}</span>`;
@@ -60,7 +79,7 @@ export function createWheel(ctx) { // ctx: { weapons, current(), ammo(i), unlimi
       const a = -Math.PI / 2 + (k * Math.PI * 2) / n;
       const c = document.createElement('div');
       c.className = 'wCard' + (s.k === 'stash' ? ' stash' : '') + (s.k === 'd' ? ' drug' : '') + (s.k === 'back' ? ' back' : '')
-        + (s.k === 'w' && s.i === ctx.current() ? ' cur' : '') + (s.k === 'd' && !drugs.inv[s.i] ? ' none' : '');
+        + (s.k === 'w' && s.i === ctx.current() ? ' cur' : '') + ((s.k === 'd' && !drugs.inv[s.i]) || (s.k === 'w' && s.none) ? ' none' : '');
       c.style.left = (50 + Math.cos(a) * R).toFixed(2) + '%'; c.style.top = (50 + Math.sin(a) * R).toFixed(2) + '%';
       if (s.k === 'd') c.style.setProperty('--c', DRUG_C[drugs.DRUGS[s.i].id] || '#fff');
       if (anim) c.style.animationDelay = (k * 14) + 'ms';
@@ -89,14 +108,15 @@ export function createWheel(ctx) { // ctx: { weapons, current(), ammo(i), unlimi
     let role = '', name = '', ammo = '', stats = '', hint = '';
     if (s.k === 'w') {
       const w = ctx.weapons[s.i];
-      role = ROLE[w.name] || ''; name = w.name;
-      if (w.melee) ammo = '<em>Melee</em>';
+      role = s.r; name = w.name;
+      if (s.none) ammo = '<em>Buy at Arnett Arms</em>';
+      else if (w.melee) ammo = '<em>Melee</em>';
       else if (w.grenade || w.rocket) ammo = `${ammoText(s.i)}<em>${w.rocket ? 'rockets' : 'carried'}</em>`;
       else ammo = `${ammoText(s.i)}<em>rounds</em>`;
-      const dmg = w.grenade || w.rocket ? 100 : (w.dmg * (w.pellets || 1)) / 0.9;
+      const dmg = w.grenade || w.rocket || w.launcher ? 100 : w.flame ? 70 : w.taser ? 5 : (w.dmg * (w.pellets || 1)) / 0.9;
       const rows = [['Damage', dmg], ['Fire rate', w.melee ? w.rate * 30 : w.rate * 8], ['Range', w.melee ? w.range * 4 : w.grenade ? 30 : w.range / 2]];
       if (w.spread) rows.push(['Accuracy', 100 - w.spread * 1000]);
-      stats = bars(rows); hint = 'Release to equip';
+      stats = bars(rows); hint = s.none ? '' : s.own.length > 1 ? 'Scroll to switch · release to equip' : 'Release to equip';
     } else if (s.k === 'stash') {
       role = 'Items'; name = 'Stash';
       const n = drugs.held();
@@ -127,7 +147,7 @@ export function createWheel(ctx) { // ctx: { weapons, current(), ammo(i), unlimi
   }
   function pick(k = sel) {
     const s = slots[k]; if (!s) return;
-    if (s.k === 'w') { ctx.equip(s.i); close(); return; }
+    if (s.k === 'w') { if (s.none) { ctx.sound?.('error'); return; } last[s.r] = s.i; ctx.equip(s.i); close(); return; }
     if (s.k === 'stash') { ctx.sound?.('confirm'); setMode('stash'); return; }
     if (s.k === 'back') { ctx.sound?.('back'); setMode('weapons', 'stash'); return; }
     if (!drugs.inv[s.i]) { ctx.sound?.('error'); return; }
@@ -152,7 +172,14 @@ export function createWheel(ctx) { // ctx: { weapons, current(), ammo(i), unlimi
     setMode,
     hide() { if (open) { open = false; show(false); } },
     // Tab / Q let go: equip what's under the cursor; on the Stash card (or in the stash) the wheel stays up
-    release() { if (mode !== 'weapons') return false; const s = slots[sel]; if (s && s.k === 'stash') { pick(); return false; } if (s) ctx.equip(s.i); return true; },
+    release() { if (mode !== 'weapons') return false; const s = slots[sel]; if (s && s.k === 'stash') { pick(); return false; } if (s && !s.none) { last[s.r] = s.i; ctx.equip(s.i); } return true; },
+    // switch between the weapons of the highlighted class (false: it has only one)
+    cycle(d) {
+      const s = slots[sel]; if (!s || s.k !== 'w' || s.own.length < 2) return false;
+      const j = s.own.indexOf(s.i), i = s.own[(((j < 0 ? 0 : j) + d) % s.own.length + s.own.length) % s.own.length];
+      last[s.r] = i; s.i = i; cards[sel].innerHTML = cardHtml(s); ctx.sound?.('click');
+      const k = sel; sel = -1; highlight(k, true); return true;
+    },
     move(dx, dy) {
       mx = Math.max(-120, Math.min(120, mx + dx)); my = Math.max(-120, Math.min(120, my + dy));
       if (Math.hypot(mx, my) < 25) return;
@@ -163,13 +190,14 @@ export function createWheel(ctx) { // ctx: { weapons, current(), ammo(i), unlimi
     scroll(dy) { // a mouse notch is ~100, a trackpad sends lots of small ones
       scrollAcc += dy;
       if (Math.abs(scrollAcc) < 45) return;
-      this.step(Math.sign(scrollAcc)); scrollAcc = 0;
+      if (!this.cycle(Math.sign(scrollAcc))) this.step(Math.sign(scrollAcc)); scrollAcc = 0;
     },
     pick: () => pick(),
     // keys while it's up; true = used
     key(e) {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { this.step(-1); return true; }
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { this.step(1); return true; }
+      if (e.key === '[' || e.key === ']') { this.cycle(e.key === ']' ? 1 : -1); return true; }
       if (e.repeat) return false;
       if (e.key === 'Enter' || (e.code === 'Space' && mode === 'stash')) { pick(); return true; }
       if (e.key === 'Backspace' && mode === 'stash') { setMode('weapons', 'stash'); return true; }

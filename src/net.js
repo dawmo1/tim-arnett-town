@@ -456,7 +456,12 @@ export async function loadProfile() {
 // save. So: a refused save is sent again without these (and the garage trimmed to what the old rules allow), and the rest
 // of the session saves that way. The browser's copy always keeps everything, and loading takes these keys from it when
 // the server's copy has none (or the whole browser copy when it is that same save).
-export const NEWER_KEYS = ['bank', 'inv', 'prop', 'biz', 'drg'];
+export const NEWER_KEYS = ['bank', 'inv', 'prop', 'biz', 'drg', 'wo', 'fur'];
+// the 0.9.00 fields (weapons you bought, furniture) and the longer ammo list (27 weapons: 54 numbers, the older rules allow
+// 40): a refused save first goes without just these, before anything older is softened or dropped
+export const V09_KEYS = ['wo', 'fur'];
+let v09 = false; // true: the rules refused the 0.9.00 fields this session
+export function oldV09(p) { const o = { ...p }; for (const k of V09_KEYS) delete o[k]; if (Array.isArray(o.ammo) && o.ammo.length > 40) o.ammo = o.ammo.slice(0, 40); return o; }
 let lean = false; // true: the rules refused a full save this session
 const GAR_MOD = ['engine', 'brakes', 'suspension', 'turbo', 'armor', 'bp', 'nitro', 'tint', 'neon', 'horn', 'plate', 'paint', 'rims'];
 // the garage as the 2026-12-01 rules allow it: up to 12 cars of { ti, color, name, mods } (new fields dropped)
@@ -472,7 +477,7 @@ function oldGar(g) {
   return out;
 }
 export function leanProfile(p) {
-  const o = { ...p };
+  const o = oldV09(p);
   for (const k of NEWER_KEYS) delete o[k];
   if (o.gar) o.gar = oldGar(o.gar);
   return o;
@@ -506,9 +511,11 @@ export function softProfile(p) {
 }
 export function writeProfile(p, put) {
   if (lean) return put(leanProfile(p)).catch((e) => console.warn('profile save failed', e));
+  if (v09) p = oldV09(p);
   if (soft) p = softProfile(p);
   return put(p).catch((e) => {
     if (!denied(e)) { console.warn('profile save failed', e); return; }
+    if (!v09) { v09 = true; console.warn('profile save refused: trying without the 0.9.00 fields (rules not published yet)'); return writeProfile(p, put); }
     if (!soft) { soft = true; console.warn('profile save refused: trying without an overdrawn bank / car destroyers / decals (rules not published yet)'); return writeProfile(p, put); }
     lean = true; console.warn('profile save refused (database rules not published for the newer fields): saving without them');
     return put(leanProfile(p)).catch((e2) => console.warn('profile save failed', e2));

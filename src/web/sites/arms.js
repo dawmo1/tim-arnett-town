@@ -1,4 +1,4 @@
-// Arnett Arms online: ammo, loadouts and body armor shipped straight to your pockets (the same stock as the stores:
+// Arnett Arms online: weapons (0.9.00), ammo, crates and body armor shipped straight to your pockets (the same stock as the stores:
 // main.js gunShopItems, reached through the phone's ctx.ammoItems()).
 import { registerSite } from '../registry.js';
 import { h, esc, money } from '../cars.js';
@@ -9,14 +9,14 @@ registerSite({
   render(el, api) {
     const wrap = h('div', 'cw cw-arms'); wrap.style.setProperty('--c', '#a3261f'); el.append(wrap);
     const top = h('header', 'cw-top'), acct = h('div', 'cw-acct');
-    top.append(h('div', 'cw-logo', 'Arnett Arms'), h('div', 'cw-tag', 'Ammo, loadouts and body armor'), acct);
+    top.append(h('div', 'cw-logo', 'Arnett Arms'), h('div', 'cw-tag', 'Weapons, ammo and body armor'), acct);
     const body = h('div', 'cw-body'); wrap.append(top, body);
     draw();
     function draw() {
       acct.innerHTML = `<b>${money(api.cash())}</b><span>Delivered to your inventory</span>`;
       const items = api.ctx?.ammoItems?.() || [];
-      body.replaceChildren(h('p', 'cw-sub', 'You already have every weapon. Buy ammo, loadouts and armor here; orders go straight to your inventory.'));
-      const groups = [['Ammo', (it) => !/loadout|armor/i.test(it.label)], ['Loadouts', (it) => /loadout/i.test(it.label)], ['Armor', (it) => /armor/i.test(it.label)]];
+      body.replaceChildren(h('p', 'cw-sub', 'Family owned since forever. Every gun ships with a full mag and a box of ammo; orders go straight to your inventory.'));
+      const groups = [['Weapons', (it) => it.weapon], ['Ammo', (it) => !it.weapon && !/crate|armor/i.test(it.label)], ['Crates', (it) => /crate/i.test(it.label)], ['Armor', (it) => /armor/i.test(it.label)]];
       for (const [title, f] of groups) {
         const list = items.filter(f); if (!list.length) continue;
         body.append(h('h4', 'cw-h', title));
