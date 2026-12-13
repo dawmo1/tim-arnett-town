@@ -4,6 +4,10 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.03', date: '2026-12-13', title: 'Choose your game', items: [
+    'Play now opens a big screen to pick Story Mode or Online.',
+    'Online is set five years after Flynn Arnett\'s story. Story Mode is still coming soon.',
+  ] },
   { v: '0.9.02', date: '2026-12-13', title: 'Story Mode is coming', items: [
     "Story Mode now has its spot in the main menu. It isn't open yet: Flynn Arnett's story is coming soon.",
   ] },

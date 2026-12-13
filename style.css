@@ -1503,3 +1503,24 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .mmList button.soon { color: rgba(255,255,255,.4); cursor: default; }
 .mmList button.soon:hover::before { background: rgba(0,0,0,.58); }
 .mmList button.soon { white-space: nowrap; }
+/* Play: the big Story Mode / Online chooser (main.js modePick) */
+#mmMode { position: absolute; z-index: 3; inset: var(--lb) 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #000; animation: mmPanelIn .42s var(--ez) both; font-family: var(--sans); }
+.mdCard { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; text-align: left; padding: 0 clamp(20px, 4vw, 56px) clamp(28px, 7vh, 70px); border: 0; color: #fff; cursor: pointer;
+  background: linear-gradient(to top, rgba(0,0,0,.92) 0%, rgba(0,0,0,.45) 38%, rgba(0,0,0,.15) 70%), var(--art) center / cover no-repeat; filter: brightness(.55) saturate(.8); transition: filter .3s, transform .5s var(--ez); }
+.mdCard.on { filter: none; }
+.mdCard::after { content: ''; position: absolute; inset: 0; border: 4px solid transparent; transition: border-color .2s; pointer-events: none; }
+.mdCard.on::after { border-color: #fff; }
+.mdCard b { font: 400 clamp(38px, 8vh, 84px)/.9 var(--display); text-transform: uppercase; letter-spacing: 1px; text-shadow: 0 4px 18px rgba(0,0,0,.7); }
+.mdTag { align-self: flex-start; padding: 4px 8px 3px; background: #fff; color: #000; font: 700 13px/1 var(--sans); text-transform: uppercase; letter-spacing: 1.5px; }
+.mdSub { max-width: 34em; font: 500 clamp(15px, 2.2vh, 19px)/1.35 var(--sans); opacity: .9; }
+.mdCount, .mdSoon { font: 700 14px/1 var(--sans); text-transform: uppercase; letter-spacing: 1.5px; color: #cfe8bf; }
+.mdSoon { display: none; color: #fff; padding: 6px 10px 5px; background: rgba(255,255,255,.18); align-self: flex-start; }
+.mdCard.soon { cursor: default; filter: grayscale(1) brightness(.4); }
+.mdCard.soon.on { filter: grayscale(1) brightness(.6); }
+.mdCard.soon .mdSoon { display: block; }
+.mdCard.soon .mdTag { background: #888; }
+.mdBack { position: absolute; top: 14px; right: 18px; display: inline-flex; align-items: center; gap: 8px; font: 600 16px/1 var(--sans); text-transform: uppercase; letter-spacing: 1px; color: #fff; background: none; border: 0; padding: 6px 4px; cursor: pointer; z-index: 1; text-shadow: 0 2px 6px #000; }
+.mdBack kbd { padding: 3px 6px 2px; border-radius: 3px; background: #fff; color: #000; font: inherit; text-shadow: none; }
+#menu.picking #mmMode { visibility: visible; }
+#menu.leaving #mmMode { transition: opacity .4s; opacity: 0; }
+@media (max-width: 640px), (max-aspect-ratio: 4/5) { #mmMode { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }

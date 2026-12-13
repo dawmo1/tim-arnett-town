@@ -4,6 +4,8 @@ Missions 1-3 are built (2026-12-13, see CLAUDE.md for the code map). This is Dai
 
 ## Decided (Dain)
 
+- Online is set five years after the story (Dain, 2026-12-13).
+
 - **Single player:** story mode is played alone, separate from the shared online world. Anything the story changes (the WaterTwerks safehouse blowing up, the rage meter) is local to the story player and never touches online.
 - **Main character:** Flynn Arnett, 17, Geneseo, IL. Tim Arnett is his dad. Based on real people, with permission; everything exaggerated GTA-style.
 - **Tone:** drama-comedy GTA satire.
