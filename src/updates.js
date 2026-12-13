@@ -4,6 +4,19 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.01', date: '2026-12-13', title: 'Contracts, car market and money', items: [
+    'Loose Ends on your phone: put a contract on another player. Whoever takes them out collects the money.',
+    "Craig's Lot on your phone: list your cars for other players to buy, or buy theirs.",
+    'Stock prices now move with what players buy and sell, and the stocks site shows who moved them.',
+    'Your bank pays a little interest every day, and an overdraft costs you.',
+    'Sell a business or phone hustle from the Business app to free up a slot.',
+    '30 seconds of spawn protection when you spawn or respawn. Firing a weapon ends it. Your health is a bit tougher too.',
+    'Back a rollback tow truck slowly into a car to load it onto the flatbed. G sets it down.',
+    'Better aiming from inside vehicles, as the driver or a passenger.',
+    'The weapon wheel only shows weapons you own, and the gun and furniture stores show what you are buying.',
+    'Airport hangars have real hangar doors now.',
+    'Fixes: personal cars can no longer be duplicated and resold, players in the casino or someone else\'s place no longer show up swimming, the casino can no longer be robbed, the fighter jet lights are fixed, and the birds are quieter.',
+  ] },
   { v: '0.9.00', date: '2026-12-11', title: 'Weapons and apartments', items: [
     '15 new weapons: Revolver, Heavy Pistol, Micro SMG, Sawed-Off, Auto Shotgun, Carbine, Marksman Rifle, LMG, Minigun, Flamethrower, Grenade Launcher, Sticky Bombs, Machete, Golf Club and a Taser.',
     'Everyone now starts with just a pistol. Buy the rest at Arnett Arms or on its website, and ammo is limited again, so stock up.',
