@@ -14,6 +14,9 @@ import * as rage from '../rage.js';
 
 // Breeze Market (economy.js names the corner store on this spot in story mode): its door, facing south onto the lot
 const BREEZE = { x: 1556, z: -1632, out: 0 };
+// Dain (2026-12-13): no long drive from Geneseo. Once Flynn's in the truck a short scene backs it out of the driveway,
+// then it's stopped at the light on 41st Avenue Drive at 38th Street in Moline (~1.5 km east of SouthPark), heading west
+const LIGHT = { x: 7758, z: 5878.5, h: Math.atan2(-68, 3) };
 const fwd = (h, d) => [Math.sin(h) * d, Math.cos(h) * d];
 const near = (a, x, z, r) => Math.hypot(a.x - x, a.z - z) < r;
 // a camera just in front of someone, looking at their face
@@ -55,7 +58,7 @@ export default {
     if (carGone(T) || T.hp <= 0) { run.fail("Tim's truck was wrecked"); return; }
     switch (run.st) {
       case 'truck':
-        if (inTruck) { run.st = 'drive'; goDrive(run); }
+        if (inTruck) backOut(run);
         return;
       case 'drive':
         if (!inTruck && !run.out) { run.out = true; run.line("Get back in *Tim's truck*."); }
@@ -134,6 +137,26 @@ export default {
 };
 const ctx_ = (run) => run.ctx;
 
+// the truck reverses down the driveway (moved by hand, the camera out by the street), a fade, and it's at the light
+function backOut(run) {
+  const { ctx } = run, T = run.truck, g = W.groundHeight(DRIVEWAY.x, DRIVEWAY.z);
+  run.st = 'busy';
+  const [bx, bz] = fwd(DRIVEWAY.h, -1), [sx, sz] = fwd(DRIVEWAY.h + Math.PI / 2, 1), x0 = DRIVEWAY.x, z0 = DRIVEWAY.z, D = 13;
+  const hold = (k) => { const e = k * k * (3 - 2 * k), x = x0 + bx * D * e, z = z0 + bz * D * e; T.x = x; T.z = z; T.y = W.groundHeight(x, z); T.h = DRIVEWAY.h + e * 0.5; T.speed = 0; T.vx = T.vz = 0; };
+  run.cut([
+    { dur: 4.2, cam: [x0 + bx * 15 + sx * 7, g + 1.9, z0 + bz * 15 + sz * 7], to: { cam: [x0 + bx * 16 + sx * 6, g + 1.7, z0 + bz * 16 + sz * 6] }, look: [x0 + bx * 7, g + 0.9, z0 + bz * 7], each: (k) => hold(k), line: ['Flynn', "Easy... Don't hit the mailbox."] },
+  ], async () => {
+    hold(1);
+    await ctx.teleport(LIGHT.x, LIGHT.z, LIGHT.h);
+    if (run.done) return;
+    T.h = LIGHT.h; T.speed = 0; T.vx = T.vz = 0;
+    const gl = W.groundHeight(LIGHT.x, LIGHT.z), [fx, fz] = fwd(LIGHT.h, 1);
+    run.cut([
+      // (from behind and to the kerb side, looking past the truck at the light it's stopped at, 22 m on)
+      { dur: 3.2, cam: [LIGHT.x - fx * 10 - fz * 4.5, gl + 2.4, LIGHT.z - fz * 10 + fx * 4.5], to: { cam: [LIGHT.x - fx * 7 - fz * 3.5, gl + 1.9, LIGHT.z - fz * 7 + fx * 3.5] }, look: [LIGHT.x + fx * 20, gl + 2.2, LIGHT.z + fz * 20], line: ['Flynn', 'Almost there. SouthPark is just up the road.'] },
+    ], () => { ctx.camBehind(LIGHT.h); run.st = 'drive'; goDrive(run); });
+  });
+}
 function goDrive(run) {
   const { ctx } = run;
   run.wp = { x: MALL_LOT.x, z: MALL_LOT.z }; ctx.waypoint(MALL_LOT.x, MALL_LOT.z);
