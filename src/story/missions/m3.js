@@ -125,14 +125,15 @@ function goBack(run) {
 // Connor
 function connor(run) {
   const { ctx } = run, me = ctx.me(), E = run.escape;
-  run.st = 'busy'; E.speed = 0;
+  run.st = 'busy'; E.speed = 0; ctx.holster();
   if (run.dest) { run.drop(run.dest); run.dest = null; }
   // he walks up to the driver's window
   const side = { x: E.x + Math.cos(E.h) * (E.T.wid / 2 + 0.8), z: E.z - Math.sin(E.h) * (E.T.wid / 2 + 0.8) };
   const from = { x: side.x + Math.sin(E.h) * 7, z: side.z + Math.cos(E.h) * 7 };
   const C = run.connor = person(run, 'teen', from.x, from.z, Math.atan2(side.x - from.x, side.z - from.z), CONNOR_LOOK.slice());
   const win = () => ({ x: E.x + Math.cos(E.h) * 0.3 + Math.sin(E.h) * 0.2, y: gy(E) + 1.25, z: E.z - Math.sin(E.h) * 0.3 + Math.cos(E.h) * 0.2 }); // (Flynn at the wheel)
-  const atC = (dist, s) => { const h = C.h, [fx, fz] = fwd(h, dist), [sx, sz] = fwd(h + Math.PI / 2, s), y = gy(C) + 1.6; return { cam: [C.x + fx + sx, y, C.z + fz + sz], look: [C.x, y - 0.05, C.z] }; };
+  // Connor's close-ups from along the car's side (in front of him is the car itself), a little out from the door
+  const atC = (dist, s) => { const out = E.h - Math.PI / 2, [fx, fz] = fwd(E.h + (s < 0 ? Math.PI : 0), dist + 0.4), [ox, oz] = fwd(out, -0.7), y = gy(C) + 1.6; return { cam: [C.x + fx + ox, y, C.z + fz + oz], look: [C.x, y - 0.05, C.z] }; };
   const atF = (s) => { const w = win(), [ox, oz] = fwd(E.h + Math.PI / 2, -2.2), [fx, fz] = fwd(E.h, 0.9 + s); return { cam: [w.x - ox * 0.0 + Math.cos(E.h) * 2.1 + fx, w.y + 0.1, w.z - Math.sin(E.h) * 2.1 + fz], look: [w.x, w.y, w.z] }; };
   run.cut([
     { dur: 3.6, cam: [E.x + Math.cos(E.h) * 6 + Math.sin(E.h) * 4, gy(E) + 2.2, E.z - Math.sin(E.h) * 6 + Math.cos(E.h) * 4], look: [side.x, gy(E) + 1.2, side.z],
@@ -228,7 +229,7 @@ function blackout(run) {
       () => ({ dur: 4.2, ...onFace(K, 2.0, 0.4), line: ['Crisp', "Going good? Lisa canned you, man! Fired from washing DISHES! That's gotta be a record!"] }),
       () => ({ dur: 2.4, ...onFace(ctx.me(), 1.6, 0), line: ['Flynn', '...'] }),
     ], () => {
-      ctx.camBehind(ctx.me().h);
+      ctx.camBehind(ctx.me().h); ctx.holster(); // (fists)
       // he hasn't hit his vape: the meter drops out from under him
       rage.start({ wreck: false, secs: 30, onEnd: () => { run.rageOver = true; } });
       K.temper = 'brawler'; K.hp = 4000; run.crispHp = K.hp; run.hits = 0; provoke(K);
