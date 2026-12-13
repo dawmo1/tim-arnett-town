@@ -119,7 +119,7 @@ python3 tools/serve.py 8765
 - **Files:** one-shots `assets/sfx/<name>_<n>.mp3` (`CORE` loads at unlock, `LAZY` on first use), loops `assets/sfx/<name>.mp3` with 0.1 s wrap padding (`LOOPS` holds each loop's length; never re-encode a loop without regenerating that). `TRIM` holds measured per-file dB trims so code volumes are comparable. The old synth plays until a file loads. Sources and licences (all CC0): `docs/audio-credits.md`.
 - **Positional:** pass x/z (`soundShot(kind, 0, x, z)`, `soundCrunch(p, d, x, z)`, `soundHorn(0, x, z)`, `fx.emit()` loops): distance fade, air low-pass, pan from the camera, speed-of-sound delay for far shots and booms, doppler on emitters. Master bus ends in a limiter; `fx.meter()` reads the final mix level.
 - **Radio:** 5 stations of FreePD (CC0) tracks in `assets/music/radio/` (64 kbps, ~21 MB total, streamed one track at a time), each station on its own clock; the old procedural music is the fallback.
-- **Loading and menu music:** `assets/music/loading.mp3` ("Friendly Evil Gangsta Synth Hip Hop" by Mesostic, CC0). `fx.setMusic()` is called from `loading()`.
+- **Loading and menu music:** `assets/music/menu.mp3`, the TATV soundtrack Dain uploaded (2026-12-13; trimmed to 2:49.8 for a clean loop, loudness matched to the old track at about -13.5 LUFS). It replaced Mesostic's CC0 "Friendly Evil Gangsta Synth Hip Hop". Its source / licence is Dain's to confirm. `fx.setMusic()` is called from `loading()`.
 - **Still synthesized on purpose:** hit marker, melee swish, turbo, hotwire sparks, gasp, WASTED chord (over a recorded hit), stunt jingle, e-bike whine, custom horns, casino win/lose jingles.
 - Night crickets are random short chirps. Don't go back to a held tone; Dain heard it as ringing.
 

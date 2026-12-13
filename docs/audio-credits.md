@@ -34,8 +34,8 @@ https://archive.org/details/abook-music-freepd-cc0).
 | `rock_4` | Careless Riot (first 3 minutes) | Kevin MacLeod | 97.3 The Other Side |
 | `rock_5` | Uberpunch | Alexander Nakarada | 97.3 The Other Side |
 
-Loading and menu music (`assets/music/loading.mp3`, unchanged): "Friendly Evil Gangsta Synth Hip Hop" by
-Mesostic, CC0.
+Loading and menu music (`assets/music/menu.mp3`): the Tim Arnett Town V soundtrack, supplied by the game's owner
+(2026-12-13). It replaced "Friendly Evil Gangsta Synth Hip Hop" by Mesostic (CC0).
 
 ## Sound effects added in the audio overhaul (`assets/sfx/`), all CC0 from Freesound
 

@@ -199,13 +199,13 @@ export function emitFlush() {
 }
 export const emitterCount = () => emitters.size;
 
-// ---------- loading / menu music: "Friendly Evil Gangsta Synth Hip Hop" by Mesostic (CC0) ----------
+// ---------- loading / menu music: the TATV soundtrack Dain supplied (2026-12-13), looped ----------
 let music = null, musicOn = false, musicFade = 0;
 export function setMusic(on) {
   musicOn = on;
   if (!music) {
     if (!on) return;
-    music = new Audio('assets/music/loading.mp3'); music.loop = true; music.volume = 0;
+    music = new Audio('assets/music/menu.mp3'); music.loop = true; music.volume = 0;
     // browsers block sound until the first click or key press
     const kick = () => { if (musicOn && music.paused) music.play().catch(() => {}); };
     addEventListener('pointerdown', kick); addEventListener('keydown', kick);
