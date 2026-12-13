@@ -415,7 +415,7 @@ let menuFocus = { x: W.places.menu.x, z: W.places.menu.z };
 function spawnFor(id) {
   if (!spawnPs.has(id)) {
     const home = /^(prop|gar):/.test(id) && property.byId.get(id.slice(id.indexOf(':') + 1)); // (gar: one of your garages or hangars)
-    const p = id === 'story' ? (savedPos ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnNear(STORY_HOME.x, STORY_HOME.z, STORY_HOME.h, true)) // (story mode: where Flynn left off, else home)
+    const p = id === 'story' ? (savedPos && !story.autoNext() ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnNear(STORY_HOME.x, STORY_HOME.z, STORY_HOME.h, true)) // (story mode: where Flynn left off, else home)
       : home ? W.spawnNear(home.x, home.z, home.h + Math.PI, true).then((sp) => ({ ...sp, x: home.x, z: home.z, h: home.h + Math.PI }))
       : id === 'last' && savedPos ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnIn(id === 'last' || id === 'random' ? 'Random' : id);
     spawnPs.set(id, p.then((sp) => { W.prefetch(sp.x, sp.z, 260); return sp; }));
@@ -1283,7 +1283,7 @@ async function startGame(id) {
   prewarmShaders();
   const pics = new Promise((r) => setTimeout(r, 22000)); // the pictures always get ~22 s, longer if the streets still aren't in
   lateCars.then(async () => { for (let i = 0; i < carTypeCount(); i++) if (warmCarType(i)) await new Promise((r) => setTimeout(r, 0)); }); // (each car type's one-off set-up behind the pictures, not on the street)
-  await Promise.race([W.preload(sp.x, sp.z, 260, loadProgress).catch((e) => console.warn('preload', e)), new Promise((r) => setTimeout(r, 45000))]); // (never stuck on the pictures)
+  await Promise.race([W.preload(sp.x, sp.z, 260, loadProgress).catch((e) => console.warn('preload', e)), new Promise((r) => setTimeout(r, 90000))]); // (the pictures stay up while the streets load; never for ever)
   await Promise.race([lateCars, new Promise((r) => setTimeout(r, 30000))]); // (no box cars on the first street)
   manageParked(0, sp.x, sp.z, true);
   applyProfile(profile);
@@ -1298,11 +1298,13 @@ async function startGame(id) {
   startPlaying();
   profileReady = true;
   await pics;
+  await settled(); // (the streets built and the frames quick again before the pictures lift)
+  const storyCut = STORY && story.autoNext(); // (a new story opens on its first cut-scene: no swoop under it)
   ui.el.hud.classList.add('mmHold', 'mmReveal'); // faded in by the spawn camera's last swoop
   setTimeout(() => ui.el.hud.classList.remove('mmHold'), 8000); // (in case it never gets there)
   ui.el.menu.hidden = true; ui.el.hud.hidden = false;
   playing = true; idleAt = Date.now(); // (the idle clock starts when you do, not during loading)
-  if (inside) { ui.el.hud.classList.remove('mmHold'); setTimeout(() => loading(false), 250); } // (no swoop down from the sky into a room)
+  if (inside || storyCut) { ui.el.hud.classList.remove('mmHold', 'mmReveal'); setTimeout(() => loading(false), 250); } // (no swoop down from the sky into a room, or under the story's opening)
   else setTimeout(() => { loading(false); startSpawnCam(); }, 250); // a few frames to settle behind the cover
   selectWeapon(2);
   fx.unlockAudio();
@@ -4692,6 +4694,14 @@ let vcam = 0, hoodHid = false;
 try { vcam = +localStorage.getItem('tat-vcam') || 0; } catch { /* private window */ }
 // GTA-style arrival: a high overhead shot, a few hard cuts down toward you, then a swoop into the chase cam
 let spawnCam = null;
+// real frame times (frame()): the game clock caps a frame at 1/20 s, so on frames that crawl while the town is still being
+// built a 3 s spawn swoop took half a minute hanging overhead (Dain, 2026-12-13). The swoop runs on real time, and the
+// loading pictures wait for a run of quick frames (calmFrames) before they lift.
+let frameRaw = 0, calmFrames = 0;
+function settled(max = 15000) {
+  const t0 = performance.now();
+  return new Promise((r) => { const tick = () => (calmFrames >= 10 || performance.now() - t0 > max ? r() : setTimeout(tick, 100)); tick(); });
+}
 const SPAWN_STEPS = [420, 170, 60], SPAWN_HOLD = 0.7, SPAWN_SWOOP = 1.2;
 // GTA-style camera pulses: hold at heights[i] (slowly pushing in) for `hold` s, then a quick eased move to the next
 function pulseHeight(t, heights, hold, move) {
@@ -4704,7 +4714,7 @@ function pulseHeight(t, heights, hold, move) {
 const startSpawnCam = () => { spawnCam = { t: 0, step: -1 }; };
 const _from = new THREE.Vector3(), _to = new THREE.Vector3(), _look = new THREE.Vector3();
 function spawnCamera(dt, tx, ty, tz, lx, ly, lz) {
-  const S = spawnCam; S.t += dt;
+  const S = spawnCam; S.t += Math.min(0.25, Math.max(dt, frameRaw)); // (real time: see frameRaw)
   const step = Math.floor(S.t / SPAWN_HOLD);
   if (step !== S.step && step <= SPAWN_STEPS.length) { S.step = step; fx.soundWhoosh(); }
   if (step < SPAWN_STEPS.length) {
@@ -5371,7 +5381,7 @@ function frame(now) {
   if (frameJudge) { const j = frameJudge; frameJudge = null; dynResFrame(j.dt, j.cpu); watchFps(j.dt, j.cpu); }
   const cpu0 = performance.now();
   const dt = Math.min(0.05, rawDt);
-  last = now;
+  last = now; frameRaw = rawDt; if (rawDt < 0.12) calmFrames++; else calmFrames = 0;
   if (playing) update(dt, now / 1000);
   else if (!ui.el.menu.hidden && !creator.active) {
     // the menu (its backdrop is the loading pictures): nothing is drawn, the streets where you'll start keep building

@@ -34,6 +34,7 @@ const GUARD_SHOUTS = ['Stop! Mall security!', 'Drop the bag!', 'Freeze, cologne 
 export default {
   id: 'm1',
   title: 'Cologne Run',
+  auto: true, // (story mode opens on this cut-scene: index.js autoNext)
   start: { x: HOME.door.x + 1.2, z: HOME.door.z }, // (on the front step)
   begin(run) {
     const { ctx } = run;

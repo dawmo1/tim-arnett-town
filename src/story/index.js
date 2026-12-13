@@ -24,6 +24,10 @@ const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(prog)); } c
 // main.js: { scene, me(), lock(), waypoint(x, z), clearWaypoint(x, z), announce(t, sub, col), feed(t), place(x, y, z, h),
 // camBehind(h), sound(k) }
 export function initStory(c) { ctx = c; cut.setSolids(() => K.ctx?.vehicles() || []); for (const M of MISSIONS) M._me = () => ctx.me(); }
+// M.auto (Mission 1): starts by itself as story mode begins, so nobody walks past the opening (Dain, 2026-12-13);
+// after a fail it's the usual marker
+let autoUsed = false;
+export const autoNext = () => { const M = nextMission(); return !!M && !!M.auto && !autoUsed && ready(M); };
 export const nextMission = () => MISSIONS.find((m) => !prog.done.includes(m.id)) || null;
 export const busy = () => !!run || cut.active();
 export const cutscene = () => cut.active();
@@ -90,6 +94,7 @@ export function updateStory(dt) {
     return;
   }
   if (M.text && prog.texted !== M.id) { prog.texted = M.id; save(); text(M.text[0], M.text[1]); }
+  if (M.auto && !autoUsed) { autoUsed = true; begin(M); return; } // (a new story opens on the first mission's cut-scene, once a session)
   const S = M.start; // (can move: Mission 2 starts where the last one left him)
   if (startMark && (startMark.userData.mid !== M.id || Math.hypot(startMark.position.x - S.x, startMark.position.z - S.z) > 3)) { dropMarker(startRun, startMark); startMark = null; }
   if (!startMark) { startRun = { marks: [] }; startMark = marker(startRun, S.x, S.z, 0xffd23f, 1.4, 2.2); startMark.userData.mid = M.id; }
