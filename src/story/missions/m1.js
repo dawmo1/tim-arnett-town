@@ -6,7 +6,8 @@
 //  5. He buys a vape inside: the rage meter starts (rage.js).
 import * as W from '../../world.js';
 import { V } from '../../vehicles.js';
-import { car, marker, carGone, person, move, shout, live } from '../../events/kit.js';
+import { car, marker, carGone, person, move, shout, live, headArrow, dropArrow } from '../../events/kit.js';
+import * as cut from '../cutscene.js';
 import { HOME, DRIVEWAY, GAVIN_LOOK, GUARD_LOOK, EAU_BRO, MALL_LOT } from '../cast.js';
 import { mount, dismount } from '../segway.js';
 import { eauBroFront } from '../props.js';
@@ -92,13 +93,21 @@ export default {
         if (!room) { run.st = 'busy'; setTimeout(() => guardsArrive(run), 500); }
         return;
       case 'chase': {
+        // the Segway cops chase him to the truck; once he drives off they radio it in and it's a real police chase
+        // (2 stars): lose the cops and the mall cops (Dain, 2026-12-13: not just driving out of an area)
         const P = me.veh || me, alive = run.guards.filter((w) => live(w));
         run.grabT = !me.veh && alive.some((w) => near(w, me.x, me.z, 1.4)) ? (run.grabT || 0) + dt : 0; // (a guard right on you for a second and a half)
         if (run.grabT > 1.5) { run.fail('Mall security caught you'); return; }
-        const far = alive.every((w) => !near(w, P.x, P.z, 130));
-        run.farT = far ? (run.farT || 0) + dt : 0;
-        if (run.farT > 4) {
-          run.st = 'lost'; ctx.feed('You lost the mall cops');
+        if (!run.called && inTruck && (run.callT = (run.callT || 0) + dt) > 1.2) {
+          run.called = true; run.calledT = run.t;
+          cut.sub('Guard', "Dispatch! Black pickup leaving SouthPark, the kid's got a whole bag of cologne!", 4);
+          setTimeout(() => { if (run.done) return; ctx.callCops(); cut.sub('Flynn', 'Real cops?! Over COLOGNE?!', 3); run.line('Lose the #cops#.'); }, 2600);
+        }
+        const far = alive.every((w) => !near(w, P.x, P.z, 130)), calm = run.called && run.t - run.calledT > 4 && !(ctx.stars() > 0); // (the stars land 2.6 s after the call)
+        run.farT = far && calm ? (run.farT || 0) + dt : 0;
+        if (run.farT > 2) {
+          run.st = 'lost'; ctx.feed('You lost the cops');
+          cut.sub('Flynn', "Lost 'em. Gavin's waiting at Breeze Market.", 3.5);
           if (!inTruck) run.line("Get back in *Tim's truck*.");
         }
         return;
@@ -114,7 +123,11 @@ export default {
       }
       case 'vape':
         if (live(run.gavin) && (run.leaveT += dt) < 14) { run.leaveH = move(run.gavin, run.leaveH, 1.4, dt); } // (Gavin heads off up the street)
-        if (run.bought) { run.st = 'busy'; run.pass('Cologne Run'); }
+        if (run.bought && !room) vapeIntro(run);
+        else if (run.bought && !run.toldOut) { run.toldOut = true; run.line('Head back outside.'); }
+        return;
+      case 'practice': // the meter's been run low: one hit of the vape (V) fills it again
+        if (rage.level() > 0.95) { run.st = 'busy'; cut.sub('Flynn', 'Better. Way better.', 3); setTimeout(() => { if (!run.done) run.pass('Cologne Run'); }, 1800); }
         return;
     }
   },
@@ -204,11 +217,12 @@ async function travel(run) {
   const [gx, gz] = fwd(BREEZE.out, 4);
   run.gavin = person(run, 'teen', BREEZE.x + gx - 2, BREEZE.z + gz, BREEZE.out, GAVIN_LOOK.slice());
   run.gavinHp = run.gavin.hp;
+  run.gavinMark = headArrow(run, run.gavin, 0x40c4ff); // (who to talk to: the arrow over his head)
   run.st = 'meet'; run.line('Give the cologne to @Gavin@.');
 }
 function talk(run) {
   const { ctx } = run, me = ctx.me(), G = run.gavin;
-  run.st = 'busy';
+  run.st = 'busy'; dropArrow(run.gavinMark); run.gavinMark = null;
   const gh = Math.atan2(me.x - G.x, me.z - G.z); G.h = gh; me.h = gh + Math.PI;
   run.cut([
     () => ({ dur: 2.8, ...overShoulder(me, G), line: ['Gavin', 'Flynn! Tell me you got it.'] }),
@@ -222,6 +236,21 @@ function talk(run) {
     ctx.camBehind(me.h);
     run.leaveH = G.h + Math.PI * 0.7; run.leaveT = 0;
     run.st = 'vape'; run.line('Buy a *vape* inside Breeze Market.');
+  });
+}
+// outside with the vape: the first hit, what it's for, then the meter run low so he learns V tops it up
+function vapeIntro(run) {
+  const { ctx } = run, me = ctx.me();
+  run.st = 'busy';
+  run.cut([
+    () => ({ dur: 3.2, ...onFace(me, 2.4, 0.5), at: () => rage.hit(), line: ['Flynn', "Ahh. That's the stuff."] }),
+    () => ({ dur: 4.0, ...onFace(me, 2.0, -0.6), line: ['Flynn', "Doc says I've got anger issues. This is the only thing that keeps me level."] }),
+    () => ({ dur: 4.0, ...onFace(me, 3.2, 0.9), line: ['Flynn', 'Go too long without it and things get broken. People get broken.'] }),
+  ], () => {
+    ctx.camBehind(me.h);
+    rage.setLevel(0.25);
+    run.st = 'practice';
+    run.line('Your *rage bar* is under the map. When it runs out, Flynn snaps. Press *V* for a hit of the vape.', 0);
   });
 }
 export { BREEZE, rage };

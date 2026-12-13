@@ -19,6 +19,7 @@ export const busy = () => !!rage;
 export const mul = () => (active() ? 6 : 1); // melee damage while raging
 export const speed = () => (active() ? 1.35 : 1);
 export function introduce() { st.on = true; st.m = 1; save(); }
+export function setLevel(m) { st.m = Math.max(0.05, Math.min(1, m)); save(); } // (Mission 1's lesson: run it low, then a hit tops it up)
 export function giveVape() { st.hits += HITS; save(); }
 // V on foot: a hit (true = it happened)
 export function hit() {

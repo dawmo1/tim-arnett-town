@@ -285,6 +285,22 @@ export function marker(ev, x, z, color = 0xffd23f, r = 3, h = 4) {
   K.ctx.scene.add(m); ev.marks.push(m);
   return m;
 }
+// a floating arrow over someone's head, pointing down at them (story: who to go and talk to). It follows them and bobs
+// (headArrow(ev, w) once; it rides on ev.props, so it goes when the event or mission ends; dropArrow to take it off early)
+let arrowGeo = null;
+export function headArrow(ev, w, color = 0xffd23f) {
+  if (!arrowGeo) arrowGeo = new THREE.ConeGeometry(0.26, 0.55, 4).rotateX(Math.PI).translate(0, 0.275, 0);
+  const m = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
+  m.renderOrder = 3; m.userData.w = w; m.onBeforeRender = () => {
+    const p = m.userData.w; if (!p) return;
+    const t = performance.now() / 1000;
+    m.position.set(p.x, (p.y ?? W.groundHeight(p.x, p.z)) + 2.25 + Math.sin(t * 3) * 0.12, p.z); m.rotation.y = t * 1.6; m.updateMatrixWorld();
+  };
+  m.position.set(w.x, (w.y ?? W.groundHeight(w.x, w.z)) + 2.25, w.z); m.frustumCulled = false;
+  K.ctx.scene.add(m); ev.props.push(m);
+  return m;
+}
+export function dropArrow(m) { if (m) { m.userData.w = null; m.parent?.remove(m); } }
 export function moveMarker(m, x, z) { m.position.set(x, W.groundHeight(x, z) - 0.2, z); }
 export function dropMarker(ev, m) { if (!m) return; m.userData.used = false; m.visible = false; m.parent && m.parent.remove(m); const i = ev.marks.indexOf(m); if (i >= 0) ev.marks.splice(i, 1); }
 export function pulseMarkers(t) { const o = 0.26 + Math.sin(t * 3) * 0.06; for (const m of marks) if (m.userData.used) m.material.opacity = o; }

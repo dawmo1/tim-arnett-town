@@ -3,23 +3,55 @@
 //    (shown under a cut-scene, so its subtitles stay on top)
 //  - roodhouse(secs): "James Roodhouse Town 5", a short playable knock-off of this game on Flynn's TV: WASD / arrows
 //    drive, grab the cash bags, keep away from the cop; Esc quits early. Resolves when it's over.
-// While one is up, the game's own keys are held (capture listeners, like the cut-scenes).
-let box = null, cv = null, g = null, raf = 0, keys = new Set(), playing = null;
+// While the game is up, the game's own keys are held (capture listeners, like the cut-scenes).
+// Both can draw on a TV in the world instead (screenMesh(): Tim's living-room TV, the one on Flynn's wall), with
+// { world: true }: nothing over the game then but the keys hint (2026-12-13: the floating TV frame looked wrong).
+import * as THREE from 'three';
+let box = null, cv = null, g = null, raf = 0, keys = new Set(), playing = null, grab = false;
+let wcv = null, wg = null, wtex = null, hint = null, world = false;
+const texUp = () => { if (world && wtex) wtex.needsUpdate = true; };
+// a flat TV: black bezel, the screen on its front (+z), w x h metres
+export function screenMesh(w = 1.6, h = 0.9) {
+  if (!wcv) {
+    wcv = Object.assign(document.createElement('canvas'), { width: 640, height: 360 }); wg = wcv.getContext('2d');
+    wg.fillStyle = '#05070a'; wg.fillRect(0, 0, 640, 360);
+    wtex = new THREE.CanvasTexture(wcv); wtex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const grp = new THREE.Group();
+  const bez = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, h + 0.08, 0.05), new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.4 }));
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: wtex, toneMapped: false }));
+  scr.position.z = 0.027; grp.add(bez, scr);
+  return grp;
+}
+function showHint(text) {
+  if (!hint) { hint = Object.assign(document.createElement('div'), { id: 'storyTvHint' }); document.body.append(hint); }
+  hint.textContent = text; hint.hidden = !text;
+}
 
 function dom(cls) {
   if (!box) {
     box = Object.assign(document.createElement('div'), { id: 'storyTv' });
-    box.innerHTML = '<div class="tvBezel"><canvas width="640" height="360"></canvas><div class="tvBrand">ROOKCO</div></div>';
-    document.body.append(box);
-    cv = box.querySelector('canvas'); g = cv.getContext('2d');
+    box.innerHTML = '<div class="tvBezel"><canvas width="640" height="360"></canvas><div class="tvBrand">ROOKCO</div></div><div class="tvHint"></div>';
+    document.body.append(box); box.hidden = true;
   }
+  cv = box.querySelector('canvas'); g = cv.getContext('2d');
   box.className = cls; box.hidden = false;
+  box.querySelector('.tvHint').textContent = cls === 'game' ? 'WASD / arrows: drive  ·  Esc: quit' : ''; // (on the screen's frame, not under it)
 }
-function hide() { cancelAnimationFrame(raf); raf = 0; if (box) box.hidden = true; playing = null; keys.clear(); }
+let closed = 0;
+export const closedAt = () => closed; // (story index.js ownsEsc)
+function hide() {
+  cancelAnimationFrame(raf); raf = 0;
+  if ((box && !box.hidden) || grab) closed = performance.now();
+  if (box) box.hidden = true;
+  if (hint) hint.hidden = true;
+  if (world && wg) { wg.setTransform(1, 0, 0, 1, 0, 0); wg.fillStyle = '#05070a'; wg.fillRect(0, 0, 640, 360); texUp(); } // (switched off)
+  playing = null; keys.clear(); grab = false; world = false;
+}
 
 // ---------- the news footage ----------
-export function tvFootage() {
-  dom('news'); cv.width = 640; cv.height = 360;
+export function tvFootage(o = {}) {
+  if (o.world && wcv) { world = true; cv = wcv; g = wg; } else { world = false; dom('news'); cv.width = 640; cv.height = 360; }
   const t0 = performance.now();
   const draw = () => {
     const t = (performance.now() - t0) / 1000, W = 640, H = 360;
@@ -58,6 +90,7 @@ export function tvFootage() {
     const tick = 'SKY 7 OVER MOLINE  •  SUSPECT DESCRIBED AS A HEAVY-SET TEEN IN A TRAP TEAM SHIRT  •  SOUTHPARK MALL COLOGNE STORE "CLEANED OUT"  •  SEGWAY GUARDS "GAVE IT EVERYTHING"  •  ';
     g.fillText(tick + tick, 14 - ((t * 70) % g.measureText(tick).width), H - 28);
     g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, H - 20, W, 20); g.fillStyle = '#ccc'; g.font = '12px Arial'; g.fillText('SKY 7 HD   4:12 PM   41°', 14, H - 6);
+    texUp();
     raf = requestAnimationFrame(draw);
   };
   function car(x, y, col, w, l, t, cop = false) {
@@ -73,8 +106,10 @@ export function tvFootage() {
 
 // ---------- James Roodhouse Town 5 ----------
 const BLOCK = 60, MAP = 12; // a 12 x 12 grid of blocks, 60 px each, streets between them
-export function roodhouse(secs = 60) {
-  dom('game'); cv.width = 480; cv.height = 270;
+export function roodhouse(secs = 60, o = {}) {
+  if (o.world && wcv) { world = true; cv = wcv; g = wg; showHint('WASD / arrows: drive   ·   Esc: quit'); }
+  else { world = false; dom('game'); cv.width = 480; cv.height = 270; }
+  grab = true;
   return new Promise((resolve) => {
     const s = { t: 0, x: BLOCK * 5 + 8, y: BLOCK * 5 + 30, h: 0, v: 0, cash: 0, bags: [], cop: { x: BLOCK * 8, y: BLOCK * 8 }, wanted: 0, msg: 'JAMES ROODHOUSE TOWN 5', msgT: 3.2, last: performance.now(), acc: 0, over: false };
     const road = (p) => { const m = ((p % BLOCK) + BLOCK) % BLOCK; return m < 16; };
@@ -107,6 +142,7 @@ export function roodhouse(secs = 60) {
       raf = requestAnimationFrame(frame);
     };
     const draw = () => {
+      g.setTransform(world ? 4 / 3 : 1, 0, 0, world ? 4 / 3 : 1, 0, 0); // (the world screen is 640 x 360)
       const W = 480, H = 270, ox = Math.round(s.x - W / 2), oy = Math.round(s.y - H / 2);
       g.fillStyle = '#3c8f3c'; g.fillRect(0, 0, W, H);
       g.save(); g.translate(-ox, -oy);
@@ -131,6 +167,7 @@ export function roodhouse(secs = 60) {
         g.textAlign = 'left';
         if (s.msg === 'CAR HIT WALL') s.msg = '';
       }
+      g.setTransform(1, 0, 0, 1, 0, 0); texUp();
     };
     cancelAnimationFrame(raf); frame();
   });
@@ -138,11 +175,11 @@ export function roodhouse(secs = 60) {
 
 // hold the game's keys while a screen is up; the mock game reads its own
 function onKey(e) {
-  if (!box || box.hidden) return;
+  if (!grab && (!box || box.hidden)) return;
   e.stopImmediatePropagation(); e.preventDefault();
   if (e.type === 'keydown') { keys.add(e.code); if (e.code === 'Escape' && playing) playing(); }
   else if (e.type === 'keyup') keys.delete(e.code);
 }
 for (const t of ['keydown', 'keyup', 'mousedown', 'mouseup', 'click', 'wheel', 'contextmenu']) window.addEventListener(t, onKey, { capture: true, passive: false });
-export const showing = () => !!box && !box.hidden;
+export const showing = () => grab || (!!box && !box.hidden);
 export { hide };

@@ -27,7 +27,7 @@ registerSite({
       tabs.append(h('button', { cls: tab === id ? 'on' : '', onclick: () => { tab = id; api.rerender(); } }, label));
     }
     page.append(tabs, list);
-    if (meUp) list.append(h('div.leWarn', h('b', `There's a ${money(meUp.a)} contract on your head.`), h('span', 'Whoever kills you collects it. Stay sharp.')));
+    if (meUp) list.append(h('div.leWarn', h('b', `There's a ${money(meUp.a)} contract on your head.`), h('span', `Whoever kills you collects it. Stay alive ${Math.ceil(bt.survivedLeft() / 60000)} more minute${Math.ceil(bt.survivedLeft() / 60000) === 1 ? '' : 's'} and it's yours.`)));
     const row = (c) => h('div.rkRow.leRow', { cls: c.me ? 'you' : '' },
       h('span', h('b', c.me ? `${c.n} (you)` : c.n), h('em', [c.on ? (c.dist !== null && !c.me ? `${fmtDist(c.dist)} away` : 'Online') : 'Offline', left(c.left), c.mine ? `you put in ${money(c.mine)}` : ''].filter(Boolean).join(' · '))),
       h('strong.leAmt', money(c.a)));

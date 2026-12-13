@@ -4,6 +4,13 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.05', date: '2026-12-13', title: 'Fixes and contract payouts', items: [
+    'Survive 15 minutes online with a contract on your head and the money is yours.',
+    'Phone taxis now have a 3-minute wait between rides.',
+    'Everyone spawns with fists out instead of holding a gun.',
+    'On a trackpad, Option + click or Ctrl + click now aims your gun, including at store counters.',
+    'Loading pictures stay up until the town has loaded, so no more getting stuck on a view from above.',
+  ] },
   { v: '0.9.04', date: '2026-12-13', title: 'New menu music', items: [
     'A brand new Tim Arnett Town V soundtrack plays on the loading screen and the menu.',
     'Picking a mode on the Play screen goes straight in, with no second click.',

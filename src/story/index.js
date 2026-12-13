@@ -11,6 +11,7 @@ import m1 from './missions/m1.js';
 import m2 from './missions/m2.js';
 import m3 from './missions/m3.js';
 import * as rage from './rage.js';
+import * as screens from './screens.js';
 import { storyPush } from '../net.js';
 
 export const MISSIONS = [m1, m2, m3];
@@ -23,13 +24,16 @@ const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(prog)); } c
 
 // main.js: { scene, me(), lock(), waypoint(x, z), clearWaypoint(x, z), announce(t, sub, col), feed(t), place(x, y, z, h),
 // camBehind(h), sound(k) }
-export function initStory(c) { ctx = c; cut.setSolids(() => K.ctx?.vehicles() || []); for (const M of MISSIONS) M._me = () => ctx.me(); }
+export function initStory(c) { ctx = c; cut.setSolids(() => K.ctx?.vehicles() || []); cut.setPeople(() => [ctx.me(), ...(run?.people || [])]); for (const M of MISSIONS) M._me = () => ctx.me(); }
 // M.auto (Mission 1): starts by itself as story mode begins, so nobody walks past the opening (Dain, 2026-12-13);
 // after a fail it's the usual marker
 let autoUsed = false;
 export const autoNext = () => { const M = nextMission(); return !!M && !!M.auto && !autoUsed && ready(M); };
 export const nextMission = () => MISSIONS.find((m) => !prog.done.includes(m.id)) || null;
 export const busy = () => !!run || cut.active();
+// a cut-scene or a TV screen has the keys: Esc there skips or quits it, and the mouse lock the browser lets go of on
+// that same Esc mustn't open the pause menu (main.js pointerlockchange)
+export const ownsEsc = () => cut.active() || screens.showing() || performance.now() - Math.max(cut.closedAt(), screens.closedAt()) < 700;
 export const cutscene = () => cut.active();
 export const cam = (camera) => cut.cam(camera);
 export const progress = () => ({ done: [...prog.done], cur: run ? run.M.id : null });
@@ -55,6 +59,7 @@ function cleanup(r) {
     if (unseen(v.x, v.z, 60)) K.ctx.remove?.(v);
   }
   for (const g of r.props) g.parent?.remove(g);
+  cut.hold(null); screens.hide(); // (failed mid-game: let go of the TV and the camera)
   for (const m of [...r.marks]) dropMarker(r, m);
   timer(r, null); clearMission(r);
   if (r.wp) ctx.clearWaypoint(r.wp.x, r.wp.z);

@@ -1,7 +1,7 @@
 // Story cut-scenes: camera shots with GTA-style subtitles under letterbox bars (docs/story.md). A scene is a list of
 // shots; each shot is { dur, cam: [x, y, z], look: [x, y, z], to?: { cam, look } (the camera eases there over the shot),
 // line?: [who, text], title?: text (the mission name, big, in the middle), at?: () => void (runs as the shot starts),
-// each?: (k, dt) => void (every frame, k = 0..1 through the shot: something moving in the shot, a car pulling up) }.
+// raw?: true (no wall checks: a shot placed by hand), each?: (k, dt) => void (every frame, k = 0..1 through the shot: something moving in the shot, a car pulling up) }.
 // A shot can also be a function returning one (worked out as it starts, e.g. from where Flynn is standing).
 // Space, Enter or Esc skips the whole scene. Every key and click is held while it plays.
 import { letterbox } from '../cutscene.js';
@@ -11,6 +11,21 @@ import { camReach, ceilAt } from '../modelfloors.js';
 let subT = 0, cur = null, subEl = null, titleEl = null, onDone = null, solids = () => [];
 // the vehicles the camera must stay out of (index.js: the game's vehicle list); a camera inside a car sees through its roof
 export function setSolids(f) { solids = f; }
+// people the camera must not sit inside (Flynn, the mission's cast): a shot of Tim framed by distance can land in Flynn's head
+let people = () => [];
+export function setPeople(f) { people = f; }
+function offPeople(c, l) {
+  for (const p of people()) {
+    if (!p || Math.hypot(p.x - l[0], p.z - l[2]) < 0.8) continue; // (the subject itself)
+    const py = p.y ?? c[1] - 1; if (c[1] < py - 0.2 || c[1] > py + 2.1) continue;
+    let dx = c[0] - p.x, dz = c[2] - p.z; const d = Math.hypot(dx, dz);
+    if (d >= 0.6) continue;
+    if (d < 0.01) { dx = l[2] - c[2]; dz = c[0] - l[0]; } // (dead centre: step sideways to the view)
+    const k = Math.hypot(dx, dz) || 1, push = 0.65 - d;
+    c = [c[0] + dx / k * push, c[1], c[2] + dz / k * push];
+  }
+  return c;
+}
 // slide the camera from (c) toward what it looks at (l) until it's clear of every vehicle's box (+0.5 m)
 const inBox = (v, p, pad) => { const dx = p[0] - v.x, dz = p[2] - v.z, s = Math.sin(v.h), co = Math.cos(v.h), y = p[1] - (v.y ?? 0); return Math.abs(dx * s + dz * co) < v.T.len / 2 + pad && Math.abs(dx * co - dz * s) < v.T.wid / 2 + pad && y < v.T.hgt + 0.4; };
 function clear(c, l) {
@@ -25,17 +40,25 @@ function clear(c, l) {
   }
   return c;
 }
-// walls, floors and ceilings between the subject (l) and the camera (c): the camera comes in to just this side of them
-// (indoors a shot set up by distance can land in the next room or outside the house)
-function inRoom(c, l) {
-  if (ceilAt(l[0], l[2], l[1], 0.02) === Infinity) return c; // (only for a subject indoors: outdoor shots of a house look at its walls)
-  let dx = c[0] - l[0], dy = c[1] - l[1], dz = c[2] - l[2]; const d = Math.hypot(dx, dy, dz); if (d < 0.3) return c;
+// walls, floors and ceilings between the subject (l) and the camera (c): the camera comes in to just this side of them.
+// Indoors a shot set up by distance can land in the next room or outside the house; outdoors one behind a house or a
+// shop sees through its walls (Dain, 2026-12-13). Outdoors the ray starts 0.9 m out from the subject, so the wall someone
+// stands against (or a shot of a door) isn't counted.
+function blocked(c, l) {
+  let dx = c[0] - l[0], dy = c[1] - l[1], dz = c[2] - l[2]; const d = Math.hypot(dx, dy, dz); if (d < 0.3) return 1;
   dx /= d; dy /= d; dz /= d;
-  let t = Math.min(d, W.rayBuildings(l[0], l[1], l[2], dx, dy, dz, d));
-  t = Math.min(t, camReach(l[0], l[1], l[2], dx, dy, dz, t));
-  if (t >= d - 0.01) return c;
-  t = Math.max(0.35, t - 0.3);
-  return [l[0] + dx * t, l[1] + dy * t, l[2] + dz * t];
+  const indoor = ceilAt(l[0], l[2], l[1], 0.02) < Infinity, t0 = indoor ? 0 : Math.min(0.9, d * 0.5);
+  const ox = l[0] + dx * t0, oy = l[1] + dy * t0, oz = l[2] + dz * t0, span = d - t0;
+  let t = Math.min(span, W.rayBuildings(ox, oy, oz, dx, dy, dz, span));
+  t = Math.min(t, camReach(ox, oy, oz, dx, dy, dz, t));
+  if (t >= span - 0.01) return 1;
+  return Math.max(0.35, t0 + t - 0.35) / d; // (the share of the way out the camera may go)
+}
+// shots without their own move drift a little (a slow push in and a slight orbit): nothing in a scene sits dead still
+function drift(s, k, i) {
+  const c = s.cam, l = s.look, dx = c[0] - l[0], dz = c[2] - l[2], a = (i % 2 ? 1 : -1) * 0.07 * k, f = 1 - 0.1 * k;
+  const ca = Math.cos(a), sa = Math.sin(a);
+  return [l[0] + (dx * ca - dz * sa) * f, c[1] + 0.12 * k, l[2] + (dx * sa + dz * ca) * f];
 }
 const WHO = { Flynn: '#6fc1ff', Tim: '#ffb34d', Gavin: '#9be37a', Lisa: '#f28bd0', Connor: '#c9a6ff', Crisp: '#ff7a6b' };
 
@@ -83,8 +106,11 @@ function next() {
   else subEl.hidden = true;
   if (cur.shot.title) { titleEl.textContent = cur.shot.title; titleEl.hidden = false; titleEl.classList.remove('on'); void titleEl.offsetWidth; titleEl.classList.add('on'); }
 }
+let closed = 0;
+export const closedAt = () => closed; // (story index.js ownsEsc)
 function finish() {
   if (!cur) return;
+  closed = performance.now();
   cur = null; subEl.hidden = true; subT = 0; titleEl.hidden = true;
   letterbox(false);
   const f = onDone; onDone = null;
@@ -99,10 +125,21 @@ export function update(dt) {
   if (cur.st >= cur.shot.dur) next();
 }
 // main.js updateCamera: true = the scene has the camera
+let reach = 1, reachShot = null, reachAt = 0;
+let held = null;
+// a fixed camera outside any scene (no bars, no input taken): the mock game on Flynn's TV. hold(null) lets go.
+export function hold(c, l) { held = c ? { c, l } : null; const h = document.getElementById('hud'); if (h) h.style.visibility = held ? 'hidden' : ''; }
 export function cam(camera) {
+  if (!cur && held) { camera.position.set(held.c[0], held.c[1], held.c[2]); camera.lookAt(held.l[0], held.l[1], held.l[2]); return true; }
   if (!cur || !cur.shot) return false;
   const s = cur.shot, k = ease(Math.min(1, cur.st / s.dur));
-  const l = s.to ? lerp3(s.look, s.to.look || s.look, k) : s.look, c = inRoom(clear(s.to ? lerp3(s.cam, s.to.cam || s.cam, k) : s.cam, l), l);
+  const l = s.to ? lerp3(s.look, s.to.look || s.look, k) : s.look;
+  let c = offPeople(clear(s.to ? lerp3(s.cam, s.to.cam || s.cam, k) : drift(s, k, cur.i), l), l);
+  // something in the way: in at once; clear again: back out gently (a ray grazing a corner frame to frame flickered)
+  const now = performance.now(), dt = Math.min(0.1, (now - reachAt) / 1000), want = s.raw ? 1 : blocked(c, l); reachAt = now; // (raw: a shot placed by hand, no wall checks)
+  if (reachShot !== s) { reachShot = s; reach = want; } else reach = want < reach ? want : Math.min(want, reach + dt * 0.8);
+  if (reach < 1) c = lerp3(l, c, reach);
+  c[1] = Math.max(c[1], W.groundHeight(c[0], c[2]) + 0.35); // (never under the lawn on a slope)
   camera.position.set(c[0], c[1], c[2]);
   camera.lookAt(l[0], l[1], l[2]);
   return true;

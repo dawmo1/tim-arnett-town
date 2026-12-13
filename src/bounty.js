@@ -15,6 +15,14 @@ import { onPayout, writePayout, newPayoutId } from './payouts.js';
 
 export const MIN = 1000, MAX = 100000, CAP = 250000; // dollars: per placement, and the most on one head
 export const TTL = 48 * 3600000; // real hours a contract stays up after the last money went in
+// Survive it (Dain, 2026-12-13): stay alive for 15 minutes of play with a contract on you and the money is yours. Only
+// time online and alive counts (the target's own game keeps it, in localStorage, per contract); then it takes the
+// contract away itself (the rules let a target delete their own) and banks the whole of it.
+export const SURVIVE = 15 * 60000;
+const SURV = 'tat-bounty-surv';
+let surv = { since: 0, ms: 0 }, survAt = 0, claiming = false;
+try { surv = { since: 0, ms: 0, ...(JSON.parse(localStorage.getItem(SURV) || 'null') || {}) }; } catch { /* private mode */ }
+const keepSurv = () => { try { localStorage.setItem(SURV, JSON.stringify(surv)); } catch { /* private mode */ } };
 const PER_MIN = 3; // placements a minute
 const OWED = 'tat-bounty-owed';
 export const SITE = 'Loose Ends'; // the phone's contracts board (src/web/sites/looseends.js)
@@ -71,6 +79,36 @@ function tick() {
   }
   if (owed.length) flushOwed(false);
   if (loaded && Date.now() > expT) { expT = Date.now() + 10 * 60000; expireOld(); }
+  if (loaded) survive(uid);
+}
+// the clock on our own head: 3 s ticks while we're online and alive, gaps (offline, a frozen tab) don't count
+function survive(me) {
+  const b = list[me], now = Date.now(), step = Math.min(10000, now - (survAt || now)); survAt = now;
+  if (!b) { if (surv.since) { surv = { since: 0, ms: 0 }; keepSurv(); } return; }
+  if (surv.since !== b.first) surv = { since: b.first, ms: 0 }; // (a new contract: from zero; a top-up keeps the clock)
+  if (!ctx.online() || ctx.alive?.() === false) { keepSurv(); return; }
+  surv.ms += step; keepSurv();
+  if (surv.ms >= SURVIVE && !claiming) claimSurvived(me);
+}
+export const survivedLeft = () => Math.max(0, SURVIVE - surv.ms); // (for the site: how long until our own contract pays us)
+async function claimSurvived(me) {
+  const d = ctx.db(); if (!d) return;
+  claiming = true;
+  let gone = null;
+  try {
+    const res = await d.M.runTransaction(d.M.child(d.room, 'bounties/' + me), (cur) => { gone = cur; return null; }, { applyLocally: false });
+    if (!res?.committed || !gone || typeof gone !== 'object') return;
+  } catch (err) { console.warn('contract survive', err); return; } finally { claiming = false; }
+  const a = Math.min(CAP, whole(gone.a));
+  surv = { since: 0, ms: 0 }; keepSurv();
+  delete list[me]; changed();
+  if (!(a > 0)) return;
+  addBank(a, 'Survived a contract');
+  try { ctx.save?.(); } catch { /* ignore */ }
+  ctx.text(SITE, `You stayed alive for ${SURVIVE / 60000} minutes with a contract on you. The ${fmt(a)} is yours, in your bank.`);
+  ctx.sound?.();
+  const text = `${String(ctx.myName() || 'Someone').slice(0, 16)} survived the ${fmt(a)} contract on them`;
+  ctx.feed(text); ctx.kill(text);
 }
 // a new copy of every bounty: feed lines for what went up, then the page
 function took(all) {
@@ -79,7 +117,7 @@ function took(all) {
   for (const [k, b] of Object.entries(all)) {
     if (!b || typeof b !== 'object' || !(whole(b.a) > 0)) { delete list[k]; continue; }
     const was = whole(list[k]?.a), now = whole(b.a);
-    list[k] = { a: now, n: String(b.n || 'Someone').slice(0, 16), by: b.by && typeof b.by === 'object' ? b.by : {}, t: +b.t || 0 };
+    list[k] = { a: now, n: String(b.n || 'Someone').slice(0, 16), by: b.by && typeof b.by === 'object' ? b.by : {}, t: +b.t || 0, first: list[k]?.first || (k === me && surv.since && was === 0 ? surv.since : +b.t || 1) };
     if (!loaded) { if (k === me) ctx.feed(`There's a ${fmt(now)} contract on your head`); continue; }
     if (now > was) ctx.feed(k === me ? `Someone put ${fmt(now - was)} on your head` : `${was ? 'The contract' : 'A contract'} on ${list[k].n} is now ${fmt(now)}`);
   }

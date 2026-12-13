@@ -515,7 +515,7 @@ document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   if (!locked) mouseDown = false;
   if (locked) closePause();
-  else if (playing && !typing && !consoleOpen() && !wheelOpen && !shopOpen && !phone.unlocked() && !minigames.isOpen()) openPause(); // Esc with the phone up only backs the phone
+  else if (playing && !typing && !consoleOpen() && !wheelOpen && !shopOpen && !phone.unlocked() && !minigames.isOpen() && !(STORY && story.ownsEsc())) openPause(); // Esc with the phone up only backs the phone
 });
 addEventListener('mousemove', (e) => {
   if (!locked) return;
@@ -533,11 +533,16 @@ addEventListener('mousemove', (e) => {
 addEventListener('mousedown', (e) => {
   if (wheelOpen && locked && e.button === 0) { wheel.pick(); return; } // (unlocked, the cards take the click)
   if (!locked || wheelOpen || blackedOut() || phone.isOpen()) return; // no shooting, aiming or melee on the phone
-  if (e.button === 0) { mouseDown = true; clicked = true; clickAt = performance.now(); }
-  if (e.button === 2 && me.veh && me.veh.T.jet && !me.seat && !me.dead) { mil.jetMissile(me.veh); return; } // (military.js)
-  if (e.button === 2) { aiming = true; me.lockOn = findLockTarget(); me.lockT = 0; me.lockOff = { y: 0, p: 0 }; combat.resetLock(); }
+  // a trackpad's right click: Option+click or Ctrl+click aims like the right button (Dain, 2026-12-13: a Mac trackpad, holding
+  // up a store counter); held until that click lets go
+  const right = e.button === 2 || (e.button === 0 && (e.altKey || e.ctrlKey));
+  if (right && e.button === 0) padAim = true;
+  else if (e.button === 0) { mouseDown = true; clicked = true; clickAt = performance.now(); }
+  if (right && me.veh && me.veh.T.jet && !me.seat && !me.dead) { mil.jetMissile(me.veh); return; } // (military.js)
+  if (right) { aiming = true; me.lockOn = findLockTarget(); me.lockT = 0; me.lockOff = { y: 0, p: 0 }; combat.resetLock(); }
 });
-addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2) { aiming = false; me.lockOn = null; } });
+let padAim = false;
+addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2 || (e.button === 0 && padAim)) { padAim = false; aiming = false; me.lockOn = null; } });
 addEventListener('wheel', (e) => { if (wheelOpen) { e.preventDefault(); wheel.scroll(e.deltaY || e.deltaX); } }, { passive: false }); // scroll / two-finger swipe steps round the wheel
 addEventListener('contextmenu', (e) => { if (playing) e.preventDefault(); });
 function openChat() {
@@ -555,6 +560,7 @@ const pauseTabs = [...ui.el.pauseTabs.querySelectorAll('[data-tab]')];
 function openPause(tab) {
   if (!playing) return;
   paused = true; keys.clear(); mouseDown = false; pausedAt = performance.now();
+  if (STORY) fx.suspendAudio(true); // (and its sound)
   document.getElementById('pauseName').textContent = me.name;
   ui.el.pause.hidden = false;
   showTab(tab || pauseTabs.find((b) => b.classList.contains('on')).dataset.tab);
@@ -568,7 +574,7 @@ function pauseKey(e) {
   else if (e.code === 'KeyE' || e.key === 'ArrowRight') stepTab(1);
   else if (e.key === 'Escape' && performance.now() - pausedAt > 400) closePause(); // the Esc that unlocked the mouse also opened this
 }
-function closePause() { if (shopOpen) { shopOpen = false; document.getElementById('shop').hidden = true; } paused = false; ui.el.pause.hidden = true; }
+function closePause() { if (shopOpen) { shopOpen = false; document.getElementById('shop').hidden = true; } if (STORY && paused) fx.suspendAudio(false); paused = false; ui.el.pause.hidden = true; }
 function showTab(tab) {
   for (const b of ui.el.pauseTabs.querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === tab);
   for (const p of ui.el.pause.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== tab;
@@ -576,6 +582,14 @@ function showTab(tab) {
   if (tab === 'goals') drawGoals();
   if (tab === 'stats') drawStats();
   if (tab === 'players') ui.setPlayers(playerRows(), net.online);
+}
+// story mode's Online tab: no player list, but the way out (Dain, 2026-12-13): straight Online (the town map), or the main
+// menu. Both reload out of story mode; the story saves on the way (pagehide: saveNow, storyPush)
+if (STORY) {
+  document.getElementById('storyLeave').hidden = false; document.getElementById('playerList').hidden = true;
+  const out = (go) => { fx.soundUi('confirm'); saveNow(); try { if (go) sessionStorage.setItem('tat-go', '1'); } catch { /* private mode */ } switchMode(false); };
+  document.getElementById('slOnline').addEventListener('click', () => out(true));
+  document.getElementById('slMenu').addEventListener('click', () => out(false));
 }
 function drawStats() {
   const rows = [['Cash', '$' + eco.cash.toLocaleString('en-US')], ['Bank', '$' + eco.bank.toLocaleString('en-US')], ['Stores robbed', eco.robbed], ['Cars jacked', eco.jacked], ['Cop cars wrecked', eco.copCars],
@@ -1287,6 +1301,10 @@ async function startGame(id) {
   await Promise.race([lateCars, new Promise((r) => setTimeout(r, 30000))]); // (no box cars on the first street)
   manageParked(0, sp.x, sp.z, true);
   applyProfile(profile);
+  if (STORY && adm.clockFrozen === null) { // story mode always opens in the late morning (Dain, 2026-12-13): single player, so only this clock
+    const cur = (((net.now() + adm.clockOff) / 1000 / DAY_SECONDS + 0.33) % 1 + 1) % 1;
+    adm.clockOff += ((((10 / 24 - cur) % 1) + 1) % 1) * DAY_SECONDS * 1000;
+  }
   me.ch = makeCharacter(me.look);
   scene.add(me.ch.g);
   respawn(true, sp);
@@ -1306,7 +1324,7 @@ async function startGame(id) {
   playing = true; idleAt = Date.now(); // (the idle clock starts when you do, not during loading)
   if (inside || storyCut) { ui.el.hud.classList.remove('mmHold', 'mmReveal'); setTimeout(() => loading(false), 250); } // (no swoop down from the sky into a room, or under the story's opening)
   else setTimeout(() => { loading(false); startSpawnCam(); }, 250); // a few frames to settle behind the cover
-  selectWeapon(2);
+  selectWeapon(0); // (fists: nobody spawns with a gun out, Dain 2026-12-13)
   fx.unlockAudio();
   lockMouse();
 }
@@ -1445,7 +1463,7 @@ function onHidden() {
 }
 function onShown() {
   clearInterval(awayTimer); awayTimer = 0;
-  fx.suspendAudio(false);
+  fx.suspendAudio(STORY && paused); // (story mode paused: stays quiet)
   last = performance.now(); fpsWarm = 0; resetAutoWatch(); // no giant first frame, and the fps watcher waits
   sendT = 0; crowdT = 0; snapRemotes = true; fastSt.last = null; slowAt = 0;
   hostHold = performance.now() + 2500; // back: mirror whoever ran the police while we were away before taking over
@@ -4471,7 +4489,7 @@ function repairCar(v) { v.hp = v.T.hp; v.burnAt = 0; v.burnBy = ''; fx.stopFire(
 pay.initPay({ send: sendEvent, uid: () => net.uid, players: () => net.players, online: () => net.online, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
 initCarMkt({ name: () => me.name, ready: () => profileReady, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
 initPayouts({ db: roomDb, uid: () => net.uid, ready: () => profileReady, save: () => saveNow() });
-bounty.initBounty({ db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
+bounty.initBounty({ alive: () => playing && !me.dead, db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
   pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), posOf: (uid) => { const r = remotes.get(uid); return r && !r.dead ? { x: r.x, z: r.z } : null; } });
 garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty(),
   // who wrecked a personal car: another player (they pay the deductible), else null (you, the police, townspeople)
@@ -5047,7 +5065,7 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, lock: () => { 
   enterRoom: (st) => enterRoom(st), leaveRoom: () => leaveRoom(), room: () => interior.room, nearExit: () => interior.nearExit(me.x, me.z),
   clearWanted: () => { police.clearAll(); resetWanted(); }, teleport: async (x, z, h) => { await teleport(x, z, true); if (me.veh) me.veh.h = h; else me.h = h; camYaw = h; },
   addCash: (n, why) => addCash(n, why), paused: () => paused || shopOpen, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
-  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), holster: () => { if (me.weapon) selectWeapon(0); } });
+  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), holster: () => { if (me.weapon) selectWeapon(0); }, throwAt: (h) => { camYaw = h; me.h = h; me.swing = 1; }, callCops: () => crime('tipoff', me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z) });
 // Flynn's rage (src/story/rage.js): the vape hit, the rage's shout, the blackout's wreckage and the cops it brings
 story.rage.initRage({ me: () => me, say: (t) => say(me, t, 2.5), fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; }, feed: (t) => ui.addFeed(t),
   sound: (k) => { if (k === 'rage') fx.soundHit('none', true); },
@@ -5382,7 +5400,7 @@ function frame(now) {
   const cpu0 = performance.now();
   const dt = Math.min(0.05, rawDt);
   last = now; frameRaw = rawDt; if (rawDt < 0.12) calmFrames++; else calmFrames = 0;
-  if (playing) update(dt, now / 1000);
+  if (playing && !(STORY && paused)) update(dt, now / 1000); // (story mode is offline: the pause menu stops the world, Dain 2026-12-13)
   else if (!ui.el.menu.hidden && !creator.active) {
     // the menu (its backdrop is the loading pictures): nothing is drawn, the streets where you'll start keep building
     updateLandmarks(dt, net.now() / 1000, menuFocus, weather.night);

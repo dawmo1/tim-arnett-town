@@ -12,9 +12,10 @@ import * as W from '../../world.js';
 import { V } from '../../vehicles.js';
 import { pointOnEdge } from '../../city/data.js';
 import { floorAt } from '../../modelfloors.js';
-import { car, marker, carGone, person, critter, stepCritter, text, drive, dropScripted } from '../../events/kit.js';
+import { car, marker, carGone, person, critter, stepCritter, text, drive, dropScripted, shout } from '../../events/kit.js';
 import { HOME, DRIVEWAY, TIM_LOOK, LISA_LOOK, GAVIN_HOUSE, ESCAPE_COLOR } from '../cast.js';
-import { tvFootage, roodhouse } from '../screens.js';
+import { tvFootage, roodhouse, screenMesh } from '../screens.js';
+import * as cut from '../cutscene.js';
 import { BREEZE } from './m1.js';
 
 const fwd = (h, d) => [Math.sin(h) * d, Math.cos(h) * d];
@@ -29,7 +30,15 @@ function overShoulder(a, b, side = 0.55) {
   return { cam: [a.x + bx + sx, gy(a) + 1.75, a.z + bz + sz], look: [b.x, gy(b) + 1.55, b.z] };
 }
 // 931 Robin Ct inside (the region model's halls: ground floor 0.52 m up, the bedrooms 3.2 m up)
-const LIVING = { x: 36316.9, z: 6345.9 }, ROOM = { x: 36317.4, z: 6351.2 }, HALL_UP = 3.2;
+const LIVING = { x: 36316.9, z: 6345.9 }, HALL_UP = 3.2;
+// Flynn's room is the blue-bed room upstairs at the front (2026-12-13: the old spot was the closet next to it, with no
+// way out). His TV hangs on the north wall over the dresser (the east wall is mostly window); the door is on the west
+// side, where Tim comes in. Floors: ground BASE + 0.5, upstairs BASE + 3.2 (measured in the house model).
+const ROOM = { x: 36316.6, z: 6347.4 }, TIM_UP = { x: 36315.0, z: 6347.45 };
+const BASE = () => W.groundHeight(36322, 6344);
+// each TV finds what's behind it (from `from`, along `dir`) and hangs just in front: the living room's sits on the cabinet
+const LIV_TV = { from: [36311.8, 2.0, 6351.85], dir: [1, 0], fall: 36314.0, w: 1.6, ht: 0.9 };
+const ROOM_TV = { from: [36316.6, HALL_UP + 1.66, 6347.3], dir: [0, -1], fall: 6345.75, w: 1.6, ht: 0.9 };
 const inside = (p) => p.x > 36314.5 && p.x < 36319 && p.z > 6342.9 && p.z < 6350.2;
 // the house's floor under (x, z) near height up (scripted people stand on the map's ground unless told: npc.js floorY)
 const floorY = (x, z, up) => { const g = W.groundHeight(x, z), f = floorAt(x, z, g + up + 0.3, 0.6); return f > g - 1 ? f : g + up; };
@@ -135,6 +144,7 @@ function stepPossum(run, dt) {
   const P = run.possum;
   if (P.dead) {
     if (run.carried) { hangFromHand(run); return; }
+    if (run.flying) return; // (thrown at Lisa: the cut-scene moves it)
     { P.g.position.set(P.x, W.groundHeight(P.x, P.z) + 0.12, P.z); P.g.rotation.set(0, P.h, Math.PI / 2); }
     return;
   }
@@ -203,7 +213,26 @@ function lisa(run) {
     () => ({ dur: 2.4, ...onFace(me, 1.9, -0.3), line: ['Flynn', 'Fuck off, Lisa.'] }),
     () => ({ dur: 2.8, ...onFace(run.lisa, 2.0, 0.2), line: ['Lisa', "...You're fired. Don't come in tonight. Or ever."] }),
     () => ({ dur: 2.4, ...overShoulder(run.lisa, me), line: ['Flynn', 'Sick.'] }),
+    // and the possum goes at Lisa (Dain, 2026-12-13): wind-up, an arc across the lawn, square in the chest
+    () => {
+      const m = ctx.me(), Ls = run.lisa, h = Math.atan2(Ls.x - m.x, Ls.z - m.z), gy = W.groundHeight(m.x, m.z);
+      const mx = (m.x + Ls.x) / 2, mz = (m.z + Ls.z) / 2, sx = Math.cos(h) * 4.2, sz = -Math.sin(h) * 4.2;
+      return { dur: 2.2, cam: [mx + sx, gy + 1.5, mz + sz], to: { cam: [mx + sx * 0.85, gy + 1.4, mz + sz * 0.85] }, look: [mx, gy + 1.2, mz], line: ['Flynn', 'Hey, Lisa. Catch.'],
+        at: () => ctx.throwAt(h),
+        each: (k) => {
+          const P = run.possum; if (!P) return;
+          if (k < 0.3) return; // (the wind-up: still in his hand)
+          if (run.carried) { run.carried = false; run.flying = true; run.from = { x: P.g.position.x, y: P.g.position.y + 0.5, z: P.g.position.z }; }
+          const f = Math.min(1, (k - 0.3) / 0.45), F = run.from, ty = (Ls.y ?? gy) + 1.25;
+          P.g.position.set(F.x + (Ls.x - F.x) * f, F.y + (ty - F.y) * f + Math.sin(f * Math.PI) * 1.4, F.z + (Ls.z - F.z) * f);
+          P.g.rotation.set(f * 9, h, f * 6); // (tumbling)
+          if (f >= 1 && !run.hitLisa) { run.hitLisa = true; shout(Ls, 'AAAAAH! FLYNN!', 2.6); }
+        } };
+    },
+    () => ({ dur: 2.8, ...onFace(run.lisa, 2.2, 0.6), at: () => { const P = run.possum; if (P) { P.x = run.lisa.x + 0.6; P.z = run.lisa.z + 0.4; run.flying = false; } }, line: ['Lisa', 'You just THREW A POSSUM AT ME?!'] }),
+    () => ({ dur: 2.6, ...onFace(me, 2.2, -0.4), line: ['Flynn', "Consider it my two weeks' notice."] }),
   ], () => {
+    run.flying = false;
     carry(run, false);
     ctx.camBehind(ctx.me().h);
     run.st = 'drive'; run.out = true;
@@ -212,7 +241,7 @@ function lisa(run) {
       if (run.done) return;
       const w = run.lisa, i = run.people.indexOf(w);
       if (w && i >= 0) { run.people.splice(i, 1); if (w.mode === 'script') dropScripted(w); }
-      run.lisa = null; drive(L, 0);
+      run.lisa = null; drive(L, 25); // (off in a hurry, possum or no possum)
     }, 1200);
   });
 }
@@ -222,7 +251,24 @@ function goHome(run) {
   if (!run.dest) run.dest = marker(run, DRIVEWAY.x, DRIVEWAY.z, 0xffd23f, 3.5, 3);
   run.line('Drive home to *931 Robin Ct*.');
 }
+function tvs(run) { // the two screens the footage and the mock game play on
+  if (run.tvs) return;
+  const rc = new THREE.Raycaster(), b = BASE();
+  rc.camera = run.ctx.camera || new THREE.PerspectiveCamera(); // (sprites in the scene need one to be hit-tested)
+  run.tvs = [LIV_TV, ROOM_TV].map((t) => {
+    const [fx, fy, fz] = t.from, [dx, dz] = t.dir;
+    rc.set(new THREE.Vector3(fx, b + fy, fz), new THREE.Vector3(dx, 0, dz)); rc.far = 4;
+    let hit = null;
+    try { hit = rc.intersectObjects(run.ctx.scene.children, true).find((h) => h.object.isMesh && !h.object.isSkinnedMesh && !h.object.userData.tv); } catch (e) { console.warn('story tv', e); }
+    const d = hit ? hit.distance - 0.035 : Math.abs(dx ? t.fall - fx : t.fall - fz) - 0.035;
+    const m = screenMesh(t.w, t.ht); m.traverse((o) => { o.userData.tv = true; });
+    m.position.set(fx + dx * d, b + fy, fz + dz * d); m.rotation.y = Math.atan2(-dx, -dz); // (the screen faces back along the ray)
+    t.at = [m.position.x, m.position.y, m.position.z];
+    run.ctx.scene.add(m); run.props.push(m); return m;
+  });
+}
 function spawnTim(run) {
+  tvs(run);
   if (run.tim) return;
   run.tim = person(run, 'dad', LIVING.x, LIVING.z, Math.PI / 2, TIM_LOOK.slice()); // (facing the front door)
   run.tim.floorY = floorY(LIVING.x, LIVING.z, 0.45);
@@ -234,16 +280,18 @@ function talkTim(run) {
   run.st = 'busy';
   T.h = Math.atan2(me.x - T.x, me.z - T.z); me.h = T.h + Math.PI;
   let stopTv = null;
-  const tvOn = () => { stopTv = tvFootage(); }, tvOff = () => { stopTv?.(); stopTv = null; };
+  tvs(run);
+  const tvOn = () => { stopTv = tvFootage({ world: true }); }, tvOff = () => { stopTv?.(); stopTv = null; };
+  const [tx, ty, tz] = LIV_TV.at, tv = (dx, dz, up, k) => ({ cam: [tx - dx, ty + up, tz + dz], look: [tx, ty - 0.02, tz], to: { cam: [tx - dx * k, ty + up * k, tz + dz * k] }, raw: true });
   run.cut([
     () => ({ dur: 3.0, ...onFace(T, 2.2, 0.5), at: () => ctx.holster(), line: ['Tim', "Hey, bud. What'd you get up to today?"] }),
     () => ({ dur: 3.4, ...onFace(me, 2.0, 0.4), line: ['Flynn', 'Nothing. Hung out with Tae at Midwestern Iron.'] }),
     () => ({ dur: 3.2, ...onFace(T, 2.2, -0.4), line: ['Tim', 'Midwestern Iron. Huh.'] }),
-    () => ({ dur: 3.6, ...onFace(T, 2.0, 0.5), line: ['Tim', 'Funny. Because Quad 7 had a different idea.'] }),
-    () => ({ dur: 4.4, ...onFace(T, 2.0, 0.5), at: tvOn, line: ['Tim', "That's MY truck, Flynn. Outrunning half the Moline police."] }),
-    () => ({ dur: 4.0, ...onFace(T, 2.0, 0.5), line: ['Tim', 'And SEGWAYS! You got chased by mall cops on Segways!'] }),
+    () => ({ dur: 3.6, ...onFace(T, 2.0, 0.5), at: tvOn, line: ['Tim', 'Funny. Because Quad 7 had a different idea.'] }),
+    () => ({ dur: 4.4, ...tv(2.1, -0.5, 0.15, 0.62), line: ['Tim', "That's MY truck, Flynn. Outrunning half the Moline police."] }),
+    () => ({ dur: 4.0, ...tv(1.25, 0.25, 0.05, 0.85), line: ['Tim', 'And SEGWAYS! You got chased by mall cops on Segways!'] }),
     () => ({ dur: 3.0, ...onFace(me, 2.0, 0.4), line: ['Flynn', '...That could be anybody\'s truck.'] }),
-    () => ({ dur: 3.4, ...onFace(T, 2.0, 0.5), line: ['Tim', "It's got my bumper sticker on it, Flynn!"] }),
+    () => ({ dur: 3.4, ...tv(1.0, -0.15, 0.0, 0.8), line: ['Tim', "It's got my bumper sticker on it, Flynn!"] }),
     () => ({ dur: 4.2, ...onFace(T, 1.9, -0.5), at: tvOff, line: ['Tim', "And don't think I didn't find the energy drink cans under your bed. And the Zyn. The ZYN, Flynn!"] }),
     () => ({ dur: 3.0, ...onFace(me, 2.2, -0.4), line: ['Flynn', "Whatever. I'm going to my room."] }),
   ], () => {
@@ -251,30 +299,30 @@ function talkTim(run) {
     ctx.fade(true);
     setTimeout(async () => {
       if (run.done) return;
-      const y = W.groundHeight(ROOM.x, ROOM.z) + HALL_UP;
-      ctx.place(ROOM.x, y, ROOM.z, Math.PI);
+      const y = BASE() + HALL_UP, [sx, sy, sz] = ROOM_TV.at;
+      ctx.place(ROOM.x, y, ROOM.z, Math.PI); // (facing the TV over the dresser)
       ctx.fade(false);
-      run.cut([{ dur: 2.6, cam: [ROOM.x + 1.6, y + 1.7, ROOM.z - 1.8], look: [ROOM.x, y + 0.9, ROOM.z], line: ['Flynn', 'James Roodhouse Town 5. Finally.'] }], async () => {
+      const over = [ROOM.x + 0.38, y + 1.74, ROOM.z + 0.32], scr = [sx, sy - 0.03, sz];
+      run.cut([
+        { dur: 2.4, cam: [ROOM.x + 1.6, y + 1.5, ROOM.z - 0.3], look: [ROOM.x - 0.2, y + 1.25, ROOM.z - 0.5], to: { cam: [ROOM.x + 1.3, y + 1.55, ROOM.z + 0.1] }, raw: true, line: ['Flynn', 'James Roodhouse Town 5. Finally.'] },
+        { dur: 1.6, cam: [ROOM.x + 1.0, y + 1.8, ROOM.z + 1.1], look: scr, to: { cam: over }, raw: true },
+      ], async () => {
         ctx.lock();
-        run.line('Play *James Roodhouse Town 5*.  (Esc to quit)', 0);
-        run.score = await roodhouse(60);
+        cut.hold(over, scr); // (the TV fills the view while he plays)
+        run.line('Play *James Roodhouse Town 5*.', 2);
+        run.score = await roodhouse(60, { world: true });
+        cut.hold(null);
         if (run.done) return;
         reveal(run, y);
       });
     }, 800);
   });
 }
-// the direction from p with the most room before a wall (somewhere to stand Tim, and space for the camera)
-function openSide(p, y) {
-  let best = 0, bd = -1;
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, d = W.rayBuildings(p.x, y + 1.3, p.z, Math.sin(a), 0, Math.cos(a), 6); if (d > bd) { bd = d; best = a; } }
-  return best;
-}
 function reveal(run, y) {
   const { ctx } = run, me = ctx.me();
   // Tim in the doorway behind him
   const T = run.tim;
-  if (T) { const o = openSide(me, y); T.x = me.x + Math.sin(o) * 1.4; T.z = me.z + Math.cos(o) * 1.4; T.y = T.floorY = me.y; T.h = Math.atan2(me.x - T.x, me.z - T.z); } // (Tim on Flynn's floor: a floor search there can land on the bed)
+  if (T) { T.x = TIM_UP.x; T.z = TIM_UP.z; T.y = T.floorY = me.y; T.h = Math.atan2(me.x - T.x, me.z - T.z); } // (Tim on Flynn's floor: a floor search there can land on the bed)
   me.h = T ? Math.atan2(T.x - me.x, T.z - me.z) : me.h;
   const say = (who, line, dur, cam) => () => ({ dur, ...(cam ? cam() : who === 'Tim' ? onFace(T, 2.0, 0.4) : onFace(me, 2.0, -0.4)), line: [who, line] });
   run.cut([

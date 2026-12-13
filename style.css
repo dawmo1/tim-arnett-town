@@ -332,6 +332,11 @@ button { font: inherit; }
   .smRow { padding: 7px 14px 5px; }
 }
 
+/* subtitles and mission captions (Dain, 2026-12-13): Chalet-NineteenSixty when it's installed on the player's computer
+   (a paid House Industries face, so it isn't bundled), else Figtree (OFL, Google Fonts), the closest free match.
+   On :root, since the story subtitles sit outside #hud */
+:root { --caption: 'Chalet-NineteenSixty', 'Chalet NineteenSixty', 'Chalet', 'Figtree', 'Helvetica Neue', Arial, sans-serif; }
+
 /* ---------- hud (GTA V: Pricedown only for hero text, a clean condensed sans for labels, black label boxes) ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.7);
   --out: #000; --cashc: #72c472; --red: #d23c30; --box: rgba(0,0,0,.65);
@@ -885,7 +890,7 @@ body:has(#shop:not([hidden])) #bottomleft, body:has(#lsc:not([hidden])) #bottoml
 
 /* ===== street events (src/events/kit.js): GTA mission line + timer, bottom centre ===== */
 #evMission { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); width: min(860px, calc(100% - 32px)); display: grid; justify-items: center; gap: 7px; pointer-events: none; font-family: var(--hud); text-align: center; }
-#evMission .evLine { font-size: 25px; font-weight: 500; line-height: 1.25; color: #fff; text-shadow: 0 0 3px #000, 0 2px 3px #000, 0 0 1px #000; text-wrap: balance; }
+#evMission .evLine { font-family: var(--caption); font-size: 23px; font-weight: 500; line-height: 1.25; color: #fff; text-shadow: 0 0 3px #000, 0 2px 3px #000, 0 0 1px #000; text-wrap: balance; }
 #evMission .evLine b { color: #f0c850; font-weight: 600; }
 #evMission .evLine i { color: #ff5e5b; font-style: normal; font-weight: 600; }
 #evMission .evLine u { color: #6cb8ff; text-decoration: none; font-weight: 600; }
@@ -1477,7 +1482,7 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .fpsHead { margin: 12px 0 6px; font-size: 15px; opacity: .8; }
 
 /* story mode cut-scenes (src/story/cutscene.js): subtitles above the bottom bar, the mission title in the middle */
-#storySub { position: fixed; left: 50%; bottom: calc(11vh + 18px); transform: translateX(-50%); width: min(900px, calc(100% - 32px)); z-index: 41; pointer-events: none; text-align: center; font: 500 24px/1.3 var(--hud); color: #fff; text-shadow: 0 0 3px #000, 0 2px 3px #000; text-wrap: balance; }
+#storySub { position: fixed; left: 50%; bottom: calc(11vh + 18px); transform: translateX(-50%); width: min(900px, calc(100% - 32px)); z-index: 42; pointer-events: none; text-align: center; font: 500 22px/1.35 var(--caption); color: #fff; text-shadow: 0 0 3px #000, 0 2px 3px #000; text-wrap: balance; }
 #storySub b { font-weight: 600; }
 #storyTitle { position: fixed; left: 0; right: 0; top: 40%; z-index: 41; pointer-events: none; text-align: center; font: 400 clamp(40px, 6vw, 80px)/1 var(--display); color: #fff; letter-spacing: 2px; -webkit-text-stroke: 2px #000; paint-order: stroke fill; text-shadow: 0 3px 8px rgba(0,0,0,.7); opacity: 0; }
 #storyTitle.on { animation: storyTitle 4s ease-out forwards; }
@@ -1524,3 +1529,14 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 #menu.picking #mmMode { visibility: visible; }
 #menu.leaving #mmMode { transition: opacity .4s; opacity: 0; }
 @media (max-width: 640px), (max-aspect-ratio: 4/5) { #mmMode { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+/* story mode's pause Online tab: the way back out (main.js) */
+#storyLeave { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 0 12px; }
+#storyLeave[hidden] { display: none; }
+#storyLeave p { flex: 1 0 100%; margin: 0 0 4px; opacity: .85; }
+#storyLeave button { font: 600 17px/1 var(--hud); text-transform: uppercase; letter-spacing: 1px; color: #fff; background: rgba(255,255,255,.12); border: 0; padding: 10px 18px 9px; cursor: pointer; }
+#storyLeave button:hover, #storyLeave button:focus-visible { background: #fff; color: #000; outline: none; }
+#storyTv .tvHint { margin-top: 12px; font: 600 15px/1 var(--caption); letter-spacing: .5px; color: #fff; text-shadow: 0 1px 3px #000; text-align: center; }
+#storyTv .tvHint:empty { display: none; }
+#storyTv { align-content: center; }
+#storyTvHint { position: fixed; left: 0; right: 0; bottom: 5vh; z-index: 41; text-align: center; font: 600 16px/1 var(--caption); letter-spacing: .5px; color: #fff; text-shadow: 0 1px 4px #000, 0 0 2px #000; pointer-events: none; }
+#storyTvHint[hidden] { display: none; }

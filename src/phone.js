@@ -249,8 +249,12 @@ async function agentMenu() {
   };
   push(() => ({ title: 'Dynasty Ate', color: colorOf('Dynasty Ate'), rows: mine.map((p) => ({ label: P.title(p), sub: `${P.TIERS[p.tier].label} · ${p.town}`, act: () => place(p) })) }));
 }
+const TAXI_WAIT = 180000; // 3 minutes between rides (Dain, 2026-12-13)
+let lastTaxi = -Infinity;
 function taxi() {
   const p = ctx.player(), wp = ctx.waypoint();
+  const left = TAXI_WAIT - (performance.now() - lastTaxi);
+  if (left > 0) { const m = Math.ceil(left / 60000), sec = Math.ceil(left / 1000); return `Quad City Cab. All our cabs are out. Call back in ${sec > 60 ? m + ' minutes' : sec + ' seconds'}.`; }
   if (!wp) return 'Quad City Cab. Set a waypoint first, then call back.';
   if (p.inVeh) return 'Quad City Cab. Get out of your car first, then call back.';
   if (p.inRoom) return 'Quad City Cab. Go outside first, then call back.';
@@ -260,6 +264,7 @@ function taxi() {
   const fare = Math.round(10 + (d / 1609) * 4);
   if (!spend(fare)) return `Quad City Cab. $${fare} for ${fmtDist(d)}, cash only. Not enough cash.`;
   fx.soundCash();
+  lastTaxi = performance.now();
   thenClose(() => ctx.taxi(wp.x, wp.z), 1600);
   return `Quad City Cab. ${fmtDist(d)} to your waypoint: $${fare}. Your cab is here.`;
 }
