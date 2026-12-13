@@ -274,7 +274,7 @@ function reveal(run, y) {
   const { ctx } = run, me = ctx.me();
   // Tim in the doorway behind him
   const T = run.tim;
-  if (T) { const o = openSide(me, y); T.x = me.x + Math.sin(o) * 1.4; T.z = me.z + Math.cos(o) * 1.4; T.y = T.floorY = floorY(T.x, T.z, HALL_UP); T.h = Math.atan2(me.x - T.x, me.z - T.z); }
+  if (T) { const o = openSide(me, y); T.x = me.x + Math.sin(o) * 1.4; T.z = me.z + Math.cos(o) * 1.4; T.y = T.floorY = me.y; T.h = Math.atan2(me.x - T.x, me.z - T.z); } // (Tim on Flynn's floor: a floor search there can land on the bed)
   me.h = T ? Math.atan2(T.x - me.x, T.z - me.z) : me.h;
   const say = (who, line, dur, cam) => () => ({ dur, ...(cam ? cam() : who === 'Tim' ? onFace(T, 2.0, 0.4) : onFace(me, 2.0, -0.4)), line: [who, line] });
   run.cut([
