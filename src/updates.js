@@ -4,6 +4,10 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.04', date: '2026-12-13', title: 'New menu music', items: [
+    'A brand new Tim Arnett Town V soundtrack plays on the loading screen and the menu.',
+    'Picking a mode on the Play screen goes straight in, with no second click.',
+  ] },
   { v: '0.9.03', date: '2026-12-13', title: 'Choose your game', items: [
     'Play now opens a big screen to pick Story Mode or Online.',
     'Story Mode is still coming soon.',
