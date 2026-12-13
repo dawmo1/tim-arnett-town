@@ -4,6 +4,9 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.02', date: '2026-12-13', title: 'Story Mode is coming', items: [
+    "Story Mode now has its spot in the main menu. It isn't open yet: Flynn Arnett's story is coming soon.",
+  ] },
   { v: '0.9.01', date: '2026-12-13', title: 'Contracts, car market and money', items: [
     'Loose Ends on your phone: put a contract on another player. Whoever takes them out collects the money.',
     "Craig's Lot on your phone: list your cars for other players to buy, or buy theirs.",

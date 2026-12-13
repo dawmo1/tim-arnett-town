@@ -1498,3 +1498,8 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 #storyTv.game canvas { image-rendering: pixelated; }
 #storyTv .tvBrand { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font: 600 11px/1 Arial, sans-serif; letter-spacing: 3px; color: #8a8c92; }
 @media (max-width: 600px) { #storyTv .tvBezel { padding: 8px 8px 22px; border-radius: 8px; } }
+
+/* Story Mode: Coming Soon (main menu, until the debug code in Settings unlocks it) */
+.mmList button.soon { color: rgba(255,255,255,.4); cursor: default; }
+.mmList button.soon:hover::before { background: rgba(0,0,0,.58); }
+.mmList button.soon { white-space: nowrap; }

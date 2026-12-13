@@ -825,7 +825,32 @@ if (STORY) {
   storyBtn.textContent = 'Online'; storyBtn.dataset.desc = 'Back to the shared online world with everyone else, as your own character.';
   playBtn.dataset.desc = "Carry on Flynn's story in the Quad Cities.";
 }
-storyBtn.addEventListener('click', () => { fx.soundUi('confirm'); storyBtn.disabled = true; storyBtn.textContent = STORY ? 'Going online…' : 'Loading story…'; setTimeout(() => switchMode(!STORY), 150); });
+// Story Mode is still being built (Dain, 2026-12-13): the button reads Coming Soon until the debug code in Settings
+// unlocks it on this browser (localStorage tat-dev-story; not a tat-story- key, so story saves never carry it)
+const DEV_KEY = 'tat-dev-story', DEV_HASH = -1280850083;
+const storyOpen = () => { try { return localStorage.getItem(DEV_KEY) === '1'; } catch { return false; } };
+const STORY_DESC = storyBtn.dataset.desc;
+function lockStory() {
+  if (STORY) return;
+  const open = storyOpen();
+  storyBtn.classList.toggle('soon', !open);
+  storyBtn.innerHTML = open ? 'Story Mode' : 'Story Mode <small>Soon</small>'; // (the menu's small tag, like Online's SOLO)
+  storyBtn.dataset.desc = open ? STORY_DESC : "Coming soon: Flynn Arnett's story, played alone, with its own missions and money.";
+}
+lockStory();
+{
+  const box = document.getElementById('devCode'), out = document.getElementById('devOut');
+  const hash = (t) => { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) | 0; return h; };
+  if (storyOpen()) out.textContent = 'Story Mode unlocked';
+  const check = () => {
+    const t = box.value.trim().toUpperCase(); if (!t) return;
+    if (hash(t) === DEV_HASH) { try { localStorage.setItem(DEV_KEY, '1'); } catch { /* private mode */ } out.textContent = 'Story Mode unlocked'; fx.soundUi('confirm'); lockStory(); box.value = ''; }
+    else { out.textContent = 'Wrong code'; fx.soundUi('error'); }
+  };
+  box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') check(); });
+  box.addEventListener('change', check);
+}
+storyBtn.addEventListener('click', () => { if (!STORY && !storyOpen()) { fx.soundUi('error'); return; } fx.soundUi('confirm'); storyBtn.disabled = true; storyBtn.textContent = STORY ? 'Going online…' : 'Loading story…'; setTimeout(() => switchMode(!STORY), 150); });
 const mmItems = [...document.querySelectorAll('.mmList button')], mmPanel = document.getElementById('mmPanel');
 const mmHi = document.querySelector('.mmHi'), mmDesc = document.querySelector('.mmDesc');
 const stillMotion = matchMedia('(prefers-reduced-motion: reduce)');
