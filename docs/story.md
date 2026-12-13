@@ -9,7 +9,15 @@ Nothing is built yet. This is Dain's outline (2026-12-02); it replaces every ear
 - **Tone:** drama-comedy GTA satire.
 - **Real people:** only what Dain tells us goes in; no online lookups of private people. Friends and their families go in this public repo by first name (Dain's rule, 2026-11-26).
 - **Locations:** real Geneseo houses Dain models himself are the backbone (list and files in `docs/geneseo-models.md`): Flynn and Tim's house is 931 Robin Ct; 313 East Pearl St is the villain WaterTwerks safehouse (later in the story, it blows up in a mission).
-- **National chains** get parody names in game, as everywhere else (Sephora and Subway below are placeholders until named).
+- **National chains** get parody names in game, as everywhere else: the cologne shop is **Eau Bro** (in SouthPark Mall, Moline) and the sandwich shop is **Subpar** (placeholder names; Dain can rename).
+- **Answers (Dain, 2026-12-13):**
+  - **Money:** story mode has its own money, separate from online.
+  - **WaterTwerks** is already a made-up name; keep it. United Township High School becomes **United Cities High School** in game.
+  - **Names:** Gavin, Connor, Dylon, Lisa and Tae stay as they are; Chris is renamed **Crisp**. First names only.
+  - **Gavin's house** is **525 H K Robinson Dr** (by Richmond Hill Park, already placed: `docs/geneseo-models.md`).
+  - **Rage mode** is pure rage (wreck everything near you), and the cops are on their way when you come to (wanted stars).
+  - **Running over two people** is cut from Mission 1.
+  - **Mission 3's freeplay wait** is about 6-7 minutes.
 
 ## Flynn
 
@@ -31,12 +39,11 @@ Nothing is built yet. This is Dain's outline (2026-12-02); it replaces every ear
 
 ## Mission 1: Cologne run
 
-1. Flynn robs the **Sephora in East Moline**, cleaning out the cologne into his Midwestern Iron duffle bag.
+1. Flynn robs **Eau Bro**, the cologne shop in **SouthPark Mall, Moline**, cleaning out the cologne into his Midwestern Iron duffle bag.
 2. He escapes in Tim's black Tacoma while **mall guards on Segways** chase him.
-3. **Essential:** on the way he runs over **two people** (a mission objective).
-4. After he loses the Segway guards (about **2 minutes**), it fast-travels him to **Breeze Market in Davenport**.
-5. Drop-off: he hands all the cologne to **Gavin**. Gavin talks about the **possum hiding in his backyard** and asks Flynn to get rid of it.
-6. After the talk Flynn walks into Breeze Market and buys a **vape**: this introduces the **rage meter**.
+3. After he loses the Segway guards (about **2 minutes**), it fast-travels him to **Breeze Market in Davenport**.
+4. Drop-off: he hands all the cologne to **Gavin**. Gavin talks about the **possum hiding in his backyard** and asks Flynn to get rid of it.
+5. After the talk Flynn walks into Breeze Market and buys a **vape**: this introduces the **rage meter**.
 
 ## Mission 2: The possum, the firing and the family business
 
@@ -46,29 +53,22 @@ Nothing is built yet. This is Dain's outline (2026-12-02); it replaces every ear
 4. Flynn drives home to **931 Robin Ct** and walks in. Tim says hi and asks what he did all day. Flynn says he was hanging out with **Tae at Midwestern Iron**.
 5. Tim flips out: he knows Flynn is lying and pulls up the **TV footage** of Tim's black Tacoma outrunning the cops and the Segway guards. He goes off about Flynn taking his truck, and about the **energy drink and Zyn cans under Flynn's bed**.
 6. Flynn says whatever, goes to his room and plays **"James Roodhouse Town 5"** (a bad copy of TAT V) for a minute or two.
-7. Tim walks in and says they need to talk. He reveals he runs the **coke operation out of United Township High School**. He's seen Flynn's successful petty heists and invites him to be his **Cocaine Cowboy**. Flynn accepts, and Tim sends him on his first job.
+7. Tim walks in and says they need to talk. He reveals he runs the **coke operation out of United Cities High School**. He's seen Flynn's successful petty heists and invites him to be his **Cocaine Cowboy**. Flynn accepts, and Tim sends him on his first job.
 
 ## Mission 3: The first drop
 
-1. After a while of freeplay, Tim **texts** Flynn the address of a drop.
+1. After about **6-7 minutes** of freeplay, Tim **texts** Flynn the address of a drop.
 2. In the garage Flynn loads **bricks of cocaine** into his **white 2009 Ford Escape**.
-3. He drives to **Subway** and meets **Connor**. He recognises Connor from school and is surprised he buys from Tim. Connor starts tweaking, is angry that Flynn is involved, and says Flynn is getting into stuff he won't be able to get out of. Flynn brushes him off, takes the money and drives back.
+3. He drives to **Subpar** and meets **Connor**. He recognises Connor from school and is surprised he buys from Tim. Connor starts tweaking, is angry that Flynn is involved, and says Flynn is getting into stuff he won't be able to get out of. Flynn brushes him off, takes the money and drives back.
 4. On the way back he sees his former job, the car detailing company **WaterTwerks**, tailing him in their **white company truck**. He thinks nothing of it, until the truck **PIT-manoeuvres** him and he **blacks out**.
-5. He wakes to **Chris**, his former boss, searching the back of the Escape: "I can't find the bricks, this is the car doing the drop, right?" Flynn gets out and asks what the hell he's doing. Chris, surprised: "We have the wrong car. Flynn can't be the one doing the drop, he's a loser."
-6. Chris mockingly asks how being a dishwasher at GBC is going; Flynn says it's going good. Chris knows he got fired and mocks him.
-7. Flynn gets pissed and, not having hit his vape, his **rage meter drops**: his vision goes red and he beats the s*** out of Chris (a fight). Chris starts crying, runs back to the company truck and tells Flynn to f*** himself as he drives away.
+5. He wakes to **Crisp**, his former boss, searching the back of the Escape: "I can't find the bricks, this is the car doing the drop, right?" Flynn gets out and asks what the hell he's doing. Crisp, surprised: "We have the wrong car. Flynn can't be the one doing the drop, he's a loser."
+6. Crisp mockingly asks how being a dishwasher at GBC is going; Flynn says it's going good. Crisp knows he got fired and mocks him.
+7. Flynn gets pissed and, not having hit his vape, his **rage meter drops**: his vision goes red and he beats the s*** out of Crisp (a fight). Crisp starts crying, runs back to the company truck and tells Flynn to f*** himself as he drives away.
 8. Flynn **calls Tim** and tells him. Tim is pissed and tells Flynn he has a lot to learn about WaterTwerks.
 
 ## Open questions for Dain
 
-- **Names:** the public repo uses first names for real people (your rule). Do you want full names in the game itself (Gavin Hintgen, Connor Webster, Chris Still, Dylon Deboof)? Do the real people know?
-- **Real businesses as villains or crime scenes:** WaterTwerks (villains), United Township High School (the coke operation), GBC, Midwestern Iron, Breeze Market. Keep the real names or use parody names like the chains?
-- **Parody names** for Sephora and Subway.
-- **Which Sephora:** is there a real one in East Moline, or should it be a store at a mall in East Moline?
-- **Gavin's house:** which address (another model coming?).
-- **Rage mode:** how big is "everything around him destroyed" (cars, people, props in a radius)? Do cops come after a rage blackout?
-- **Running over two people:** fail the mission if he doesn't, or just required to move on?
-- **Mission 3's "after a while of freeplay":** how long (a timer, or a set number of things done)?
+- Everything from the first list is answered (above). Ask about anything new the build runs into.
 
 ## Proposed code layout
 

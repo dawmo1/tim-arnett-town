@@ -124,7 +124,7 @@ python3 tools/serve.py 8765
 - **Plot:** Dain's outline of Missions 1-3 (2026-12-02) in `docs/story.md`; every older draft (including "Dead Dad Walking") is scrapped. It lists the new mechanics (rage meter + vape, mission fast travel, Segway guards, blackouts, TV footage, the "James Roodhouse Town 5" mock game) and open questions.
 - **Single player (Dain, 2026-12-02):** story mode is played alone, separate from the shared online world. Story changes (like the 313 East Pearl St WaterTwerks safehouse blowing up) are local to that player and never touch online.
 - **The plot is Dain's call.** Build what the outline says; ask him about anything it doesn't cover.
-- **Status:** no story code exists yet. Dain's earlier rule was to polish online first; check with him before starting the build.
+- **Status:** Dain answered the open questions and gave the go to start on 2026-12-13 (see `docs/story.md`). Plan: stage 1 base (Story Mode menu entry, single-player world, Flynn, own save and money, mission runner, cutscenes, phone texts), stage 2 the new mechanics, stage 3 Missions 1-3.
 
 - **Unlimited ammo** is `UNLIMITED_AMMO` in `main.js` (the reserve isn't spent; saves still clamp it under the rules' 100000). **Health regen** is `REGEN` in `main.js` (delay, rate, cap).
 
