@@ -1041,7 +1041,7 @@ function showMenu() {
   mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); mmHeader();
   setTimeout(() => { loading(false); fx.setMusic(true); }, 1000); // (once the menu's own picture is in) the beat keeps playing under the menu
   setTimeout(() => ui.el.menu.classList.remove('intro'), 2200);
-  setTimeout(maybeShowcase, 2600);
+  if (!modePick.resume()) setTimeout(maybeShowcase, 2600);
 }
 // ---- Character: the look (the creator, src/creator.js) and the account, in one panel
 const charBtn = document.getElementById('charBtn');
@@ -1188,7 +1188,7 @@ document.querySelector('#menu .mmScrim').addEventListener('click', () => closeSh
 // shown once the menu has come in, to players who've been on before (an earlier updates visit or a saved name)
 function maybeShowcase() {
   if (!SHOWCASE || scSeen === scId || !(seenUpd || storedName)) return;
-  if (ui.el.menu.hidden || startMap.active || creator.active || mmOpen || !document.getElementById('namePrompt').hidden) return;
+  if (ui.el.menu.hidden || startMap.active || modePick.active || creator.active || mmOpen || !document.getElementById('namePrompt').hidden) return;
   openShowcase();
 }
 // ---- Play: a map of where you can start (src/startmap.js); picking a place drops you in there
@@ -1223,7 +1223,13 @@ playBtn.addEventListener('click', async () => {
 const modePick = (() => {
   const el = document.getElementById('mmMode'), cards = [mdStory, mdOnline], M = { active: false, i: 1 };
   const mark = (k, snd) => { if (k !== M.i && snd) fx.soundUi('click'); M.i = k; cards.forEach((c, j) => c.classList.toggle('on', j === k)); };
-  function open() { lockStory(); refreshOnline(); M.active = true; el.hidden = false; mark(STORY ? 0 : 1); cards[M.i].focus({ preventScroll: true }); }
+  function open() {
+    lockStory(); refreshOnline(); M.active = true;
+    if (M.auto !== undefined) { const k = M.auto; M.auto = undefined; go(k); return; } // (just switched modes: carry on with the pick)
+    el.hidden = false; mark(STORY ? 0 : 1); cards[M.i].focus({ preventScroll: true });
+  }
+  // a pick that needs the other mode reloads the page (switchMode); this remembers it so the new page goes straight on
+  const GO = 'tat-go', hop = (k, story) => { try { sessionStorage.setItem(GO, String(k)); } catch { /* private mode */ } switchMode(story); };
   function close() { M.active = false; el.hidden = true; }
   function back() { fx.soundUi('back'); close(); ui.el.menu.classList.remove('picking'); mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); }
   async function go(k) {
@@ -1231,11 +1237,11 @@ const modePick = (() => {
     if (k === 0) {
       if (mdStory.classList.contains('soon')) { fx.soundUi('error'); return; }
       fx.soundUi('confirm'); close();
-      if (STORY) startGame('story'); else switchMode(true);
+      if (STORY) startGame('story'); else hop(0, true);
       return;
     }
     fx.soundUi('confirm');
-    if (STORY) { close(); switchMode(false); return; }
+    if (STORY) { close(); hop(1, false); return; }
     const guest = net.online && account().guest && await accountsOn(); // (Dain: everyone plays on an account, so progress saves)
     close();
     if (guest) { ui.el.menu.classList.remove('picking'); needAccount(); return; }
@@ -1253,7 +1259,12 @@ const modePick = (() => {
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(M.i); }
     else if (e.key === 'Escape') { e.preventDefault(); back(); }
   });
-  return Object.assign(M, { open, close });
+  function resume() { // (showMenu) the page came back from a mode switch: Play and the same pick again, no clicks
+    let k = null; try { k = sessionStorage.getItem(GO); sessionStorage.removeItem(GO); } catch { /* private mode */ }
+    if (k !== '0' && k !== '1') return false;
+    M.auto = +k; playBtn.click(); return true;
+  }
+  return Object.assign(M, { open, close, resume });
 })();
 async function startGame(id) {
   if (kickNote()) { netStatus.textContent = kickNote(); fx.soundUi('error'); startMap.unbusy(); return; }
