@@ -2,7 +2,8 @@
 // ./missions with { id, title, start: { x, z }, begin(run), step(run, dt) }; the runner gives them a run object (the
 // street-event kit's shape: people, cars, props, marks, so kit.js markers, scripted people and cars all work) plus
 // pass() / fail(reason). The next mission's start is a yellow blip with its letter; walk into the marker to start it.
-// Progress lives in this browser only (localStorage tat-story-progress), never online.
+// Progress is kept in this browser (localStorage tat-story-progress) and, with the rest of story mode's save, on your
+// account (net.js storyPush / boot.js storyPull); story mode still never joins the shared world.
 import { STORY } from './mode.js';
 import * as cut from './cutscene.js';
 import { K, dropMarker, marker, clearMission, mission as line, timer, carGone, unseen, dropScripted, text } from '../events/kit.js';
@@ -10,13 +11,14 @@ import m1 from './missions/m1.js';
 import m2 from './missions/m2.js';
 import m3 from './missions/m3.js';
 import * as rage from './rage.js';
+import { storyPush } from '../net.js';
 
 export const MISSIONS = [m1, m2, m3];
 const SAVE = 'tat-story-progress';
 let ctx = null, run = null, startMark = null, startRun = null, failT = 0, armed = false;
 let prog = { done: [], free: 0 }; // free: seconds of freeplay since the last mission passed (a mission with `wait` needs that many)
 try { const p = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (p && Array.isArray(p.done)) prog = { free: 0, ...p }; } catch { /* private mode */ }
-let saveT = 0;
+let saveT = 0, pushT = 20;
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(prog)); } catch { /* private mode */ } };
 
 // main.js: { scene, me(), lock(), waypoint(x, z), clearWaypoint(x, z), announce(t, sub, col), feed(t), place(x, y, z, h),
@@ -60,7 +62,7 @@ function end(ok, sub) {
   cleanup(r); run = null;
   if (ok) {
     if (!prog.done.includes(r.M.id)) prog.done.push(r.M.id);
-    prog.free = 0; prog.texted = null; save();
+    prog.free = 0; prog.texted = null; save(); setTimeout(storyPush, 1500); // (the pass's cash lands first)
     ctx.announce('MISSION PASSED', sub || r.M.title, '#f0c850'); ctx.sound?.('pass');
   } else {
     ctx.announce('MISSION FAILED', sub || '', '#e5484d'); ctx.feed?.(`Mission failed${sub ? ': ' + sub : ''}`);
@@ -70,6 +72,7 @@ function end(ok, sub) {
 
 export function updateStory(dt) {
   if (!STORY || !ctx) return;
+  if ((pushT -= dt) <= 0) { pushT = 20; storyPush(); } // (the account copy: only sent when something changed)
   cut.update(dt);
   const me = ctx.me(); if (!me) return;
   rage.update(dt, (!run || !!run.free) && !cut.active() && !me.dead && !ctx.paused?.());
@@ -119,3 +122,6 @@ export function forceStart(id) { const M = MISSIONS.find((m) => m.id === id); if
 export function resetProgress() { prog = { done: [], free: 0 }; save(); }
 export function skipWait() { prog.free = 1e6; } // (debug / testing)
 export const current = () => run; // (debug / testing)
+
+// leaving the page: one last upload (best effort)
+if (STORY) addEventListener('pagehide', () => storyPush());

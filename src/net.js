@@ -662,3 +662,68 @@ export async function delReport(id) { await M.remove(M.ref(db, 'reports/' + id))
 // the player car market (carmkt.js) talks to the database itself: { M: the database module, db }, null while offline.
 // (Its listings, rooms/WORLD/carmkt, are deliberately left out of dailyRefresh's wipe: they last 3 days.)
 export const fbDb = () => (net.online && db && M ? { M, db } : null);
+
+// ---------- story mode's save on your account (Dain, 2026-12-13) ----------
+// Story mode never joins the shared world, but its progress follows the account: everything it keeps in this browser
+// (the tat-story-* keys: missions done, story money and garage, the rage meter...) goes up as one copy to
+// storySaves/{uid} = { v, t, d (JSON of those keys) }. boot.js pulls it before the game's modules read their saves; the
+// newer copy wins (this browser's own copy is stamped in tat-story-cloud). Signed in as whoever this browser is (an
+// account, or the guest, whose progress comes along when they make one). Nothing here touches rooms/.
+const SC_META = 'tat-storycloud'; // { t, uid, up }: the local copy's time, whose it is, what was last uploaded (hash)
+let scDb = null, scUid = null;
+const scKeys = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('tat-story-')) o[k] = localStorage.getItem(k); } } catch { /* private mode */ } return o; };
+const scMeta = () => { try { return JSON.parse(localStorage.getItem(SC_META) || 'null') || {}; } catch { return {}; } };
+const scSetMeta = (m) => { try { localStorage.setItem(SC_META, JSON.stringify(m)); } catch { /* private mode */ } };
+const scHash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
+// sign in (no room, no presence) and bring this browser's story save up to date; resolves within `ms` either way
+export async function storyPull(ms = 6000) {
+  if (!firebaseConfig || !firebaseConfig.databaseURL) return false;
+  let late = false; // (the game started without it: a late answer must not change the save under it, nor upload over the account's)
+  const go = (async () => {
+    const [app, auth, dbm] = await Promise.all([
+      import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`),
+      import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`),
+      import(`https://www.gstatic.com/firebasejs/${V}/firebase-database.js`),
+    ]);
+    M = M || dbm;
+    const fb = app.initializeApp(firebaseConfig);
+    const a = auth.getAuth(fb);
+    const was = await new Promise((res) => { const off = auth.onAuthStateChanged(a, (u) => { off(); res(u); }, () => res(null)); });
+    const user = was || (await auth.signInAnonymously(a)).user;
+    scUid = user.uid; scDb = dbm.getDatabase(fb);
+    const meta = scMeta(), mine = !meta.uid || meta.uid === scUid;
+    let srv = null;
+    try { srv = (await dbm.get(dbm.ref(scDb, 'storySaves/' + scUid))).val(); } catch (e) { console.warn('story save: not readable (rules not published?)', e.code || e); scOff = true; return false; }
+    if (late) { scOff = true; return false; }
+    const remote = srv && typeof srv.d === 'string' && (srv.v | 0) >= 1 ? srv : null;
+    if (remote && (!mine || (remote.t || 0) > (meta.t || 0))) {
+      // the account's copy is newer (or this browser's copy is someone else's): it replaces the local one
+      let keys = {}; try { keys = JSON.parse(remote.d) || {}; } catch { keys = {}; }
+      if (!mine) scBackup(meta.uid);
+      for (const k of Object.keys(scKeys())) localStorage.removeItem(k);
+      for (const [k, v] of Object.entries(keys)) if (k.startsWith('tat-story-') && typeof v === 'string') localStorage.setItem(k, v);
+      scSetMeta({ t: remote.t, uid: scUid, up: scHash(remote.d) });
+    } else if (!mine) { // another account's story on this browser, and none on this one yet: start fresh (theirs is kept aside)
+      scBackup(meta.uid);
+      for (const k of Object.keys(scKeys())) localStorage.removeItem(k);
+      scSetMeta({ t: 0, uid: scUid, up: 0 });
+    } else scSetMeta({ ...meta, uid: scUid });
+    return true;
+  })().catch((e) => { console.warn('story save: offline', e); return false; });
+  return Promise.race([go, new Promise((r) => setTimeout(() => { late = true; r(false); }, ms))]);
+}
+function scBackup(uid) { try { localStorage.setItem('tat-storybak-' + uid, JSON.stringify(scKeys())); } catch { /* full */ } }
+// upload the story save if it changed since the last upload (story mode calls this every so often and on a mission pass)
+let scBusy = false, scOff = false;
+export function storyPush() {
+  if (!STORY || !scDb || !scUid || scBusy || scOff) return;
+  const d = JSON.stringify(scKeys()), h = scHash(d), meta = scMeta();
+  if (meta.up === h && meta.uid === scUid) return;
+  if (d.length > 200000) { console.warn('story save too big to upload', d.length); return; }
+  const t = Date.now();
+  scBusy = true;
+  M.set(M.ref(scDb, 'storySaves/' + scUid), { v: 1, t, d })
+    .then(() => scSetMeta({ t, uid: scUid, up: h }))
+    .catch((e) => { console.warn('story save refused', e.code || e); if (denied(e)) scOff = true; }) // (rules not published: this browser keeps it)
+    .finally(() => { scBusy = false; });
+}
