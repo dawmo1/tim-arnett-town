@@ -822,14 +822,14 @@ const connecting = connect().then(async (ok) => {
 const storyBtn = document.getElementById('storyBtn');
 if (STORY) {
   const park = document.createElement('div'); park.hidden = true; document.body.append(park); park.append(document.getElementById('onlineBtn'), document.getElementById('charBtn'));
-  storyBtn.textContent = 'Online'; storyBtn.dataset.desc = 'Back to the shared online world with everyone else, as your own character.';
+  storyBtn.classList.remove('soon'); storyBtn.textContent = 'Online'; storyBtn.dataset.desc = 'Back to the shared online world with everyone else, as your own character.';
   playBtn.dataset.desc = "Carry on Flynn's story in the Quad Cities.";
 }
 // Story Mode is still being built (Dain, 2026-12-13): the button reads Coming Soon until the debug code in Settings
 // unlocks it on this browser (localStorage tat-dev-story; not a tat-story- key, so story saves never carry it)
 const DEV_KEY = 'tat-dev-story', DEV_HASH = -1280850083;
 const storyOpen = () => { try { return localStorage.getItem(DEV_KEY) === '1'; } catch { return false; } };
-const STORY_DESC = storyBtn.dataset.desc;
+const STORY_DESC = storyBtn.dataset.open; // index.html ships the locked look, so a stale cached script still shows SOON
 function lockStory() {
   if (STORY) return;
   const open = storyOpen();
