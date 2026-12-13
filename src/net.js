@@ -2,6 +2,7 @@
 // One world for everyone: rooms/WORLD/players/{uid}, vehicles/{id}, cops, events/{push}, chat/{push}, and the
 // per-area fast state in cells/{cell} (see netsync.js: who listens to what, and how little gets sent).
 // Player profiles (cash, ammo, garage, last spot...) live in profiles/{uid}, with a localStorage copy.
+import { skey, STORY } from './story/mode.js';
 import { firebaseConfig } from './firebase-config.js';
 import { censor } from './chatfilter.js';
 
@@ -87,6 +88,7 @@ export function ensurePresence() {
 }
 
 export async function connect() {
+  if (STORY) { net.error = 'Story mode: played alone, offline.'; return false; } // (src/story/mode.js: never touches the shared world)
   if (!firebaseConfig || !firebaseConfig.databaseURL) { net.error = 'Firebase not set up yet: solo mode.'; return false; }
   try {
     const [app, auth, dbm] = await Promise.all([
@@ -447,7 +449,7 @@ export function hostUid(notMe = false) {
 }
 
 // ---------- profile ----------
-const PKEY = 'tat-profile';
+const PKEY = skey('tat-profile'); // (story mode: its own save, tat-story-profile)
 // (the browser's copy belongs to one uid: after signing in to another account, or out to a new guest, it isn't used.
 // A copy from before accounts has no owner and is kept by whoever loads first: the same anonymous guest as before.)
 const localProfile = () => {

@@ -10,6 +10,7 @@
 // - E at the door walks you into its own room (built out of sight like the casino's), with a laptop to run it
 // - Rook (phone contact) texts you when supplies run low or the stock is full, and runs everything from the phone
 // Saved as the profile's biz: [{ i: id, s: supplies, k: stock, u: upgrade bits, t: ms timestamp }].
+import { skey } from './story/mode.js';
 import * as THREE from 'three';
 import * as W from './world.js';
 import * as ECO from './economy.js';
@@ -82,7 +83,7 @@ export function data() {
 }
 // The safe: front income piles up in each business's safe until you collect it (the app, the laptop, Rook); it holds
 // 4 hours' worth. Saved in the profile as the biz entry's `c` (whole dollars), with a copy in this browser.
-const SAFE_KEY = 'tat-biz-safe';
+const SAFE_KEY = skey('tat-biz-safe');
 const safe = new Map(); // id -> $
 function loadSafe() { try { const o = JSON.parse(localStorage.getItem(SAFE_KEY) || '{}'); for (const [k, v] of Object.entries(o)) if (isFinite(v) && v > 0) safe.set(k, +v); } catch { /* no storage */ } }
 let safeT = 0;

@@ -1,5 +1,6 @@
 // Money, things to buy, stores to rob and the crime-spree goals. Local to each player
 // (nothing is saved between sessions).
+import { skey } from './story/mode.js';
 import * as THREE from 'three';
 import * as W from './world.js';
 import { lots, lotHits, lotNear, pointOnEdge, TILE } from './city/data.js';
@@ -63,7 +64,7 @@ export function chargeDebt(n, why) {
 // or 0.5% charged on an overdraft (at most $5,000). The last day paid is kept in the browser and read back from the
 // statement's last 'Interest' line, so a reload can't collect twice (no new save field: no rules change).
 export const RATE = 0.002, CAP = 2500, OD_RATE = 0.005, OD_CAP = 5000, IDAY = 1440000;
-const IKEY = 'tat-interest';
+const IKEY = skey('tat-interest');
 export const interestFor = (b) => (b > 0 ? Math.min(CAP, Math.floor(b * RATE)) : b < 0 ? -Math.min(OD_CAP, Math.max(1, Math.round(-b * OD_RATE))) : 0);
 let iDay = -1;
 // call every few seconds while playing, with the shared clock (ms)

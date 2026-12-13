@@ -72,6 +72,9 @@ import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import { cleanDec, shareImages } from './decals.js';
 import * as phone from './phone.js';
 import * as pay from './paytx.js';
+import { STORY, switchMode } from './story/mode.js'; // story mode: offline, its own save (docs/story.md)
+import * as story from './story/index.js';
+import { FLYNN_LOOK, HOME as STORY_HOME } from './story/cast.js';
 import { initCarMkt } from './carmkt.js'; // Craig's Lot: the player car market
 import * as bounty from './bounty.js'; // contracts on other players' heads (the Loose Ends site)
 import { initPayouts } from './payouts.js';
@@ -412,14 +415,15 @@ let menuFocus = { x: W.places.menu.x, z: W.places.menu.z };
 function spawnFor(id) {
   if (!spawnPs.has(id)) {
     const home = /^(prop|gar):/.test(id) && property.byId.get(id.slice(id.indexOf(':') + 1)); // (gar: one of your garages or hangars)
-    const p = home ? W.spawnNear(home.x, home.z, home.h + Math.PI, true).then((sp) => ({ ...sp, x: home.x, z: home.z, h: home.h + Math.PI }))
+    const p = id === 'story' ? (savedPos ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnNear(STORY_HOME.x, STORY_HOME.z, STORY_HOME.h, true)) // (story mode: where Flynn left off, else home)
+      : home ? W.spawnNear(home.x, home.z, home.h + Math.PI, true).then((sp) => ({ ...sp, x: home.x, z: home.z, h: home.h + Math.PI }))
       : id === 'last' && savedPos ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnIn(id === 'last' || id === 'random' ? 'Random' : id);
     spawnPs.set(id, p.then((sp) => { W.prefetch(sp.x, sp.z, 260); return sp; }));
   }
   return spawnPs.get(id);
 }
 function menuDefault(id) { spawnFor(id).then((sp) => { if (!playing) menuFocus = { x: sp.x, z: sp.z }; }); }
-menuDefault('random');
+menuDefault(STORY ? 'story' : 'random');
 fx.initFx(scene); vfx.initVehFx(scene); fx.setListener(camera); // sounds are heard (panned, faded, doppler-shifted) from the camera
 initWalkers(scene);
 initDayNight({ scene, sun, hemi, skyMat: scene.userData.sky.material, renderer });
@@ -657,6 +661,7 @@ function mapBlips() {
   for (const p of police.stations()) b.push({ x: p.x, z: p.z, type: 'police', name: p.name });
   b.push(...storeList(true));
   for (const e of eventBlips()) b.push({ type: 'event', ...e });
+  for (const e of story.blips()) b.push({ type: 'event', ...e });
   b.push(...cargoBlips());
   b.push(...garage.blips(), ...modshop.blips());
   b.push(...property.blips());
@@ -798,19 +803,28 @@ const connecting = connect().then(async (ok) => {
   netStatus.textContent = kickNote() || idleNote() || (ok ? 'Everyone plays in one world. Chat here or with T in the game.' : net.error);
   profile = await loadProfile();
   if (profile && profile.pos && typeof profile.pos.x === 'number') savedPos = profile.pos;
-  me.name = storedName || cleanName(profile && profile.n) || randomName();
-  me.look = profile && Array.isArray(profile.look) ? normLook(profile.look) : randomLook();
+  me.name = STORY ? 'Flynn' : storedName || cleanName(profile && profile.n) || randomName();
+  me.look = STORY ? FLYNN_LOOK.slice() : profile && Array.isArray(profile.look) ? normLook(profile.look) : randomLook();
   if (profile?.prop) property.setData(profile.prop); // (your places: spawn choices on the Play map)
   property.ready(); // the listings (property.js): For Sale signs, your blips, the Play map's homes
-  if (savedPos) menuDefault('last'); // most people carry on where they left off: build those streets
+  if (STORY) menuDefault('story');
+  else if (savedPos) menuDefault('last'); // most people carry on where they left off: build those streets
   try { await joinWorld(me.name, me.look); }
   catch (e) { console.error(e); net.online = false; netStatus.textContent = "Couldn't join the online world: solo mode. (" + (e.code || e.message) + ')'; await joinWorld(me.name, me.look); }
   watchMarket((m) => market.setShared(m)); // one stock market for everyone (src/market.js; null: the rules refuse it, local market)
   initNameField();
   refreshOnline();
-  if (!storedName) setMyName(profile && cleanName(profile.n) ? me.name : await askName()); // asked once, on first launch
+  if (!storedName && !STORY) setMyName(profile && cleanName(profile.n) ? me.name : await askName()); // asked once, on first launch
 });
 // ---------- main menu: Play / Online / Character / Settings / Updates / Credits, by mouse or arrow keys ----------
+// story mode: no Online or Character entries (Flynn is Flynn), and Story Mode becomes the way back to Online
+const storyBtn = document.getElementById('storyBtn');
+if (STORY) {
+  const park = document.createElement('div'); park.hidden = true; document.body.append(park); park.append(document.getElementById('onlineBtn'), document.getElementById('charBtn'));
+  storyBtn.textContent = 'Online'; storyBtn.dataset.desc = 'Back to the shared online world with everyone else, as your own character.';
+  playBtn.dataset.desc = "Carry on Flynn's story in the Quad Cities.";
+}
+storyBtn.addEventListener('click', () => { fx.soundUi('confirm'); storyBtn.disabled = true; storyBtn.textContent = STORY ? 'Going online…' : 'Loading story…'; setTimeout(() => switchMode(!STORY), 150); });
 const mmItems = [...document.querySelectorAll('.mmList button')], mmPanel = document.getElementById('mmPanel');
 const mmHi = document.querySelector('.mmHi'), mmDesc = document.querySelector('.mmDesc');
 const stillMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -932,7 +946,7 @@ function mmHeader() {
   mmMe.cash.textContent = '$' + Math.round(cash).toLocaleString('en-US');
   const n = Object.values(net.players).filter(Boolean).length;
   mmMe.net.classList.toggle('on', !!net.online);
-  mmMe.net.querySelector('em').textContent = net.online ? `${n} online` : 'Solo';
+  mmMe.net.querySelector('em').textContent = net.online ? `${n} online` : STORY ? 'Story' : 'Solo';
 }
 setInterval(mmHeader, 1000);
 // the bottom bar's newswire: made-up local headlines (no tips, no keys)
@@ -1168,6 +1182,7 @@ playBtn.addEventListener('click', async () => {
   fx.soundUi('confirm');
   playBtn.disabled = true; playBtn.textContent = 'Joining…';
   await connecting; // online, named, and your saved spot known
+  if (STORY) { playBtn.disabled = false; playBtn.textContent = 'Play'; if (ui.el.menu.hidden) return; mmShow(null, true); startGame('story'); return; } // (story mode: straight in, no town map)
   const guest = net.online && account().guest && await accountsOn(); // (Dain: everyone plays on an account, so progress saves)
   playBtn.disabled = false; playBtn.textContent = 'Play';
   if (guest) { needAccount(); return; }
@@ -4626,7 +4641,7 @@ function updateCamera(dt) {
     camera.position.set(spec.x - Math.sin(camYaw) * cp * d, ty + Math.sin(camPitch) * d, spec.z - Math.cos(camYaw) * cp * d);
     camera.lookAt(spec.x, ty, spec.z); followSun(spec.x, spec.y, spec.z); return;
   } else if (adm.spectate && !net.players[adm.spectate]) { adm.spectate = null; ui.addFeed('Spectate ended: they left'); }
-  if (garage.shopCam(camera, dt) || modshop.cam(camera) || propcut.cam(camera)) { followSun(me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z); return; } // Arnett Auto orbit
+  if (garage.shopCam(camera, dt) || modshop.cam(camera) || propcut.cam(camera) || story.cam(camera)) { followSun(me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z); return; } // Arnett Auto orbit
   const spd = me.veh ? Math.abs(me.veh.speed) : 0;
   const aimZoom = aiming && !me.dead && WEAPONS[me.weapon].kind === 'gun';
   // aiming from a vehicle (a drive-by, or a passenger leaning out): the camera comes in over the shooter's shoulder at
@@ -4912,6 +4927,13 @@ initEvents({
   uid: () => net.uid, cargoOn, cargoOff,
   extinguish: (v) => { v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.hp = Math.max(v.hp, -v.T.hp * 0.3); writeVeh(v, true); },
 });
+// story mode's missions and cut-scenes (src/story/index.js; nothing runs outside story mode)
+story.initStory({ scene, me: () => me, stars: () => wanted.stars, lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; },
+  waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
+  clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
+  announce: (t, sub, col) => ui.announce(t, sub, col), feed: (t) => ui.addFeed(t), sound: (k) => (k === 'pass' ? fx.soundCash() : fx.soundClick()),
+  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; me.moveSpeed = 0; me.ch.g.position.set(x, y, z); },
+  camBehind: (h) => { camYaw = h; camPitch = 0.12; camDist = null; } });
 initLandmarks(scene, {
   onCasino: (door, face) => { const st = { name: 'The Arnett Belle', kind: 'casino', x: door.x, z: door.z, face, cooldown: 0, progress: 0 }; stores.push(st); return st; },
   addHeli: (x, y, z) => { const v = makeVehicle('heli-roof', V.HELI, 0x263238, { x, z, h: 0 }); v.y = y; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
@@ -4996,6 +5018,7 @@ function updateHud(dt, t) {
     for (const r of remotes.values()) if (!r.dead) blips.push(bounty.on(r.uid) ? { x: r.x, z: r.z, type: 'bounty' } : { x: r.x, z: r.z, color: '#40c4ff', size: 4.5 });
     for (const sb of storeList(false)) blips.push(sb);
     for (const e of eventBlips()) blips.push({ type: 'event', ...e });
+    for (const e of story.blips()) blips.push({ type: 'event', ...e });
     blips.push(...cargoBlips());
     checkSeize(); checkRings(); checkDeductibles();
     garage.tick(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);
@@ -5157,7 +5180,8 @@ function update(dt, t) {
   updateDealers(dt, me, threatState);
   biz.updateBiz(dt, me, wanted.stars);
   updateVenues(dt, me);
-  updateEvents(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), wanted.stars > 0 || !!interior.room);
+  updateEvents(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), wanted.stars > 0 || !!interior.room || story.busy());
+  if (STORY) story.updateStory(dt);
   phone.update(dt);
   // hiding: inside a shop or a parking ramp they lose you faster, unless they know you're in there (you just robbed it)
   me.pinned = !!(interior.room && interior.room.store.alarmed);

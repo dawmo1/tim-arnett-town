@@ -1,6 +1,7 @@
 // Arnett Auto mod shop (Los Santos Customs style: drive in, the camera circles the car, browse with live
 // preview, buy with Enter) and the personal garage: the cars you own (saved in the profile's gar), delivered by
 // Arnett Auto, sold back, insured (Mostly Mutual) and stored in property garages (property agent: where / storeCar).
+import { skey } from './story/mode.js';
 import { TYPES, V } from './vehicles.js';
 import { applyMods, modsOf, newMods, horn, FINISHES, RIMS, TINTS, HORNS, PALETTE, NEONS, SMOKES, XENONS, spoilerNames, spoilerOk } from './carmods.js';
 import { eco, spend, addCash } from './economy.js';
@@ -25,7 +26,7 @@ const textMe = (from, msg) => (texter ? texter(from, msg) : ui.addFeed(msg));
 // by / bn = the player (uid / name) who destroyed it: they pay the deductible (paytx.js). Kept in this browser only (the
 // profile's gar rules don't take them; data() leaves them out and setData() keeps them).
 // store.sa = when you last sold Arnett Auto a street car. Room: 12 cars, plus whatever property garages add (up to 40).
-const KEY = 'tat-garage', BASE = 12, MAX = 40;
+const KEY = skey('tat-garage'), BASE = 12, MAX = 40;
 let store = { cars: [], sel: 0 }, extra = 0;
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && Array.isArray(s.cars)) store = s; } catch { /* private mode */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* ignore */ } ctx?.saved?.(); };
