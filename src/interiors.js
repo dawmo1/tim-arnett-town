@@ -26,7 +26,7 @@ export function initInteriors(s) {
 
 const box = (g, c, sx, sy, sz, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m || mat(c)); b.position.set(x, y, z); b.castShadow = false; b.receiveShadow = true; g.add(b); return b; };
 const sign = (g, text, w, h, x, y, z, ry, bg, fg) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: textTexture(text, { w: 512, h: Math.round((512 * h) / w), bg, fg, size: 56 }) })); m.position.set(x, y, z); m.rotation.y = ry; g.add(m); return m; };
-const SIZES = { casino: [40, 30] };
+const SIZES = { casino: [40, 30], cologne: [14, 12], rob: [16, 12] }; // (cologne: Eau Bro, story mode's cologne shop at SouthPark Mall)
 // shared materials (cached so building and removing shops doesn't leak them)
 const basics = new Map(), basic = (c) => basics.get(c) || basics.set(c, new THREE.MeshBasicMaterial({ color: c })).get(c);
 const GLASS = new THREE.MeshStandardMaterial({ color: 0x9fc6d8, transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0.6, depthWrite: false });
@@ -65,6 +65,7 @@ function shared() {
     cab: keep(new THREE.BoxGeometry(1, 1.9, 0.9)), screen: keep(new THREE.PlaneGeometry(0.7, 0.6)), topper: keep(new THREE.BoxGeometry(0.9, 0.25, 0.8)), seat: keep(new THREE.CylinderGeometry(0.22, 0.2, 0.08, 10)), pole: keep(new THREE.CylinderGeometry(0.04, 0.04, 0.72, 6)),
     bottle: keep(new THREE.CylinderGeometry(0.05, 0.06, 0.3, 6)), half: keep(new THREE.CylinderGeometry(1.7, 1.7, 0.1, 20, 1, false, Math.PI / 2, Math.PI)), halfBase: keep(new THREE.CylinderGeometry(1.5, 1.5, 0.8, 20, 1, false, Math.PI / 2, Math.PI)),
     disc: keep(new THREE.CircleGeometry(1, 32)),
+    scent: std({ color: 0xffffff, roughness: 0.15, metalness: 0.2, emissive: 0x111111 }), // (Eau Bro's bottles: tinted per instance)
   };
   return S;
 }
@@ -103,7 +104,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   if (!bare) {
   const floorCol = kind === 'bar' ? 0x3b2619 : kind === 'guns' ? 0x5d5348 : 0x9c958a;
   box(g, floorCol, w, 0.2, d, 0, -0.1 + (ins ? 0.02 : 0), 0, kind === 'casino' ? shared().carpet : null); box(g, kind === 'casino' ? 0x2a0f18 : kind === 'bar' ? 0x22170f : 0xb9b8b2, w, 0.2, d, 0, CH, 0);
-  const wallCol = kind === 'casino' ? 0x3b1222 : kind === 'bar' ? 0x5a3626 : kind === 'guns' ? 0x7a6f63 : kind === 'clothes' ? 0xc9b8cc : kind === 'furniture' ? 0xefece6 : 0xc7c1b4;
+  const wallCol = kind === 'casino' ? 0x3b1222 : kind === 'bar' ? 0x5a3626 : kind === 'guns' ? 0x7a6f63 : kind === 'clothes' ? 0xc9b8cc : kind === 'cologne' ? 0x2b2630 : kind === 'furniture' ? 0xefece6 : 0xc7c1b4;
   box(g, wallCol, w, CH, 0.3, 0, CH / 2, d / 2); box(g, wallCol, 0.3, CH, d, w / 2, CH / 2, 0); box(g, wallCol, 0.3, CH, d, -w / 2, CH / 2, 0);
   if (!ins) { wall(0, d / 2 + 0.4, 0, -1, w); wall(w / 2 + 0.4, 0, -1, 0, d); wall(-w / 2 - 0.4, 0, 1, 0, d); }
   else { // thinner, round the corners, 0.2 m past the building's walls (a party wall's neighbour may be a walk-in shop too)
@@ -156,12 +157,12 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   let spin = null;
   const people = [], person = (look, px, pz, h, pose) => { const ch = makeCharacter(look); g.add(ch.g); placeCharacter(ch, px, 0, pz, h); const p = { ch, x: wx(px, pz), z: wz(px, pz), lx: px, lz: pz, h, pose, y }; people.push(p); return p; };
   let clerk = null, counter = null;
-  if (kind === 'rob' || kind === 'guns' || kind === 'clothes' || kind === 'furniture') {
+  if (kind === 'rob' || kind === 'guns' || kind === 'clothes' || kind === 'furniture' || kind === 'cologne') {
     // counter across the back with the clerk behind it
-    box(g, kind === 'guns' ? 0x4e342e : 0x8d6e63, w * 0.45, 1.05, 0.8, w * 0.18, 0.52, d / 2 - 2.6);
+    box(g, kind === 'guns' ? 0x4e342e : kind === 'cologne' ? 0x111015 : 0x8d6e63, w * 0.45, 1.05, 0.8, w * 0.18, 0.52, d / 2 - 2.6);
     box(g, 0x212121, 0.5, 0.35, 0.4, w * 0.22, 1.22, d / 2 - 2.6); // register
     cb(w * 0.18, d / 2 - 2.6, 0, 1, 0.45, w * 0.23, 2.1);
-    clerk = person([0xe0ac69, kind === 'guns' ? 0x4e342e : kind === 'clothes' ? 0xad1457 : kind === 'furniture' ? 0x2b4a6b : 0xc62828, 0x263238, 0x3b2314, 8 | 64], w * 0.18, d / 2 - 1.7, Math.PI, 'stand');
+    clerk = person([0xe0ac69, kind === 'guns' ? 0x4e342e : kind === 'cologne' ? 0x111111 : kind === 'clothes' ? 0xad1457 : kind === 'furniture' ? 0x2b4a6b : 0xc62828, 0x263238, 0x3b2314, 8 | 64], w * 0.18, d / 2 - 1.7, Math.PI, 'stand');
     counter = { x: wx(w * 0.18, d / 2 - 3.4), z: wz(w * 0.18, d / 2 - 3.4), seg: [w * 0.18 - w * 0.225 + 0.3, w * 0.18 + w * 0.225 - 0.3, d / 2 - 3.45] }; // seg: [x0, x1, z] the line you stand on along its front
   }
   if (kind === 'rob') {
@@ -188,6 +189,29 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     box(g, 0xb0bec5, 1.4, 2.4, 0.05, w / 2 - 0.3, 1.3, 1, MIRROR); // mirror
     sign(g, store.name.toUpperCase(), 7, 0.9, 0, 3.4, d / 2 - 0.2, Math.PI, '#ad1457', '#ffffff');
     person(randomLook(), -w / 2 + 4.5, -d / 2 + 5, 1, 'browse');
+  } else if (kind === 'cologne') { // Eau Bro: lit wall shelves of cologne all round, glass display tables down the middle, gold trim
+    const sh = shared(), bottles = [], caps = [], COLS = [0xd4a017, 0x1565c0, 0x2e7d32, 0xb71c1c, 0x6a1b9a, 0x37474f, 0xf5f5f5, 0xff8f00, 0x00838f, 0x111111];
+    const shelf = (x0, z0, ux, uz, len, nx, nz) => { // a lit wall unit: back panel against the wall, four shelves of bottles out from it (n: into the room)
+      const n = Math.floor(len / 0.32), ry = Math.atan2(ux, uz);
+      x0 += nx * 0.12; z0 += nz * 0.12;
+      for (let k = 0; k < 4; k++) {
+        const y = 0.55 + k * 0.5;
+        box(g, 0xd9c48a, Math.abs(uz) > 0.5 ? 0.42 : len, 0.03, Math.abs(uz) > 0.5 ? len : 0.42, x0 + ux * len / 2, y, z0 + uz * len / 2); // (gold edge)
+        for (let i = 0; i < n; i++) { const t = (i + 0.5) * len / n, c = COLS[(i * 7 + k * 3) % COLS.length]; bottles.push([x0 + ux * t, y + 0.17, z0 + uz * t, ry, c]); caps.push([x0 + ux * t, y + 0.36, z0 + uz * t, ry, 0xd4af37]); }
+      }
+      box(g, 0x17151a, Math.abs(uz) > 0.5 ? 0.12 : len, 2.6, Math.abs(uz) > 0.5 ? len : 0.12, x0 + ux * len / 2 - nx * 0.27, 1.5, z0 + uz * len / 2 - nz * 0.27); // back panel
+    };
+    shelf(-w / 2 + 0.45, -d / 2 + 1.2, 0, 1, d - 4.4, 1, 0); shelf(w / 2 - 0.45, -d / 2 + 1.2, 0, 1, d - 4.4, -1, 0); shelf(-w / 2 + 1.2, d / 2 - 0.45, 1, 0, w * 0.36, 0, -1);
+    cb(-w / 2 + 0.45, 0, 1, 0, 0.35, d / 2, 3); cb(w / 2 - 0.45, 0, 1, 0, 0.35, d / 2, 3);
+    for (const [tx, tz] of [[-2.2, -1.8], [2.2, -1.8], [-2.2, 1.0], [2.2, 1.0]]) { // display tables: a black plinth, a glass box, testers on top
+      box(g, 0x111015, 1.6, 0.85, 1.0, tx, 0.43, tz); box(g, 0, 1.5, 0.4, 0.9, tx, 1.05, tz, GLASS); cb(tx, tz, 1, 0, 0.55, 0.85, 1.4);
+      for (let i = 0; i < 5; i++) { bottles.push([tx - 0.6 + i * 0.3, 1.0, tz, 0, COLS[(i + Math.round(tx)) & 7]]); bottles.push([tx - 0.6 + i * 0.3, 1.43, tz + 0.2, 0, COLS[(i + 3) % COLS.length]]); }
+    }
+    inst(g, sh.bottle, sh.scent, bottles); inst(g, sh.ball, sh.gold, caps);
+    for (const z of [-d / 2 + 2, 0, d / 2 - 3]) for (const x of [-w / 2 + 0.8, w / 2 - 0.8]) box(g, 0, 0.06, 2.4, 0.04, x, 1.5, z, basic(0xfff1c9)); // shelf strip lights
+    box(g, 0, w - 1, 0.04, 0.2, 0, CH - 0.3, -d / 2 + 0.6, sh.gold); box(g, 0, w - 1, 0.04, 0.2, 0, CH - 0.3, d / 2 - 0.6, sh.gold);
+    box(g, 0x0d0c10, 3.4, 0.02, d - 2, 0, 0.012, 0); // a black runner up the middle
+    sign(g, 'EAU BRO', 5, 0.9, w * 0.18, 3.25, d / 2 - 0.2, Math.PI, '#111015', '#d4af37');
   } else if (kind === 'furniture') { // a showroom of room sets (furnstore.js)
     furnish(g, w, d, store, (lx, lz, hx, hz, h) => cb(lx, lz, 0, 1, hz, hx, h));
     person(randomLook(), -w / 2 + 6.5, -d / 2 + 4.2, 2.2, 'browse'); person(randomLook(), w / 2 - 6.2, -d / 2 + 5.0, -0.6, 'browse');

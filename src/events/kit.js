@@ -241,6 +241,7 @@ const CRIT = { // body [w, h, len], legH, neck height, head, color, extra
   emu: { c: 0x5d4e3f, b: [0.45, 0.5, 0.6], leg: 0.9, nk: 0.7, hd: [0.13, 0.13, 0.22] },
   raccoon: { c: 0x6f6f6f, b: [0.28, 0.25, 0.5], leg: 0.15, nk: 0.0, hd: [0.22, 0.2, 0.22], face: 0x222222 },
   goose: { c: 0xf0f0f0, b: [0.3, 0.3, 0.5], leg: 0.25, nk: 0.45, hd: [0.1, 0.1, 0.2], beak: 0xff8f00 },
+  possum: { c: 0x8f8a86, b: [0.24, 0.22, 0.5], leg: 0.11, nk: 0.0, hd: [0.15, 0.14, 0.22], face: 0xeee8e0, beak: 0xf1a7b5, tail: 0xe9b8bf }, // (story mode, Mission 2)
 };
 export function critter(ev, kind, x, z) {
   const C = CRIT[kind], g = new THREE.Group(), [bw, bh, bl] = C.b, y0 = C.leg + bh / 2;
@@ -250,12 +251,14 @@ export function critter(ev, kind, x, z) {
   const hy = y0 + bh / 2 + C.nk - 0.02;
   part(C.face || C.c, C.hd[0], C.hd[1], C.hd[2], 0, hy, bl / 2 + C.hd[2] / 2 - 0.05);
   if (C.horn) { part(C.horn, 0.05, 0.18, 0.05, 0.07, hy + 0.18, bl / 2); part(C.horn, 0.05, 0.18, 0.05, -0.07, hy + 0.18, bl / 2); }
-  if (C.beak) part(C.beak, 0.08, 0.05, 0.14, 0, hy - 0.02, bl / 2 + C.hd[2]);
+  if (C.beak) part(C.beak, 0.08, 0.05, kind === 'possum' ? 0.05 : 0.14, 0, hy - 0.02, bl / 2 + C.hd[2] - (kind === 'possum' ? 0.04 : 0));
+  if (C.tail) part(C.tail, 0.035, 0.035, 0.42, 0, y0 - 0.03, -bl / 2 - 0.2);
+  if (kind === 'possum') { part(0x2a2a2a, 0.05, 0.06, 0.02, 0.06, hy + 0.08, bl / 2 + 0.02); part(0x2a2a2a, 0.05, 0.06, 0.02, -0.06, hy + 0.08, bl / 2 + 0.02); part(0x111111, 0.03, 0.03, 0.02, 0.045, hy + 0.02, bl / 2 + C.hd[2] - 0.06); part(0x111111, 0.03, 0.03, 0.02, -0.045, hy + 0.02, bl / 2 + C.hd[2] - 0.06); } // ears, eyes
   const legs = [];
   for (const [lx, lz] of [[bw / 3, bl / 3], [-bw / 3, bl / 3], [bw / 3, -bl / 3], [-bw / 3, -bl / 3]]) {
     if (kind === 'goose' || kind === 'emu') { if (lz < 0) continue; }
     const leg = new THREE.Group(); leg.position.set(lx, C.leg, kind === 'goose' || kind === 'emu' ? 0 : lz); g.add(leg);
-    part(kind === 'goose' ? 0xff8f00 : C.face || C.c, 0.07, C.leg, 0.07, 0, -C.leg / 2, 0, leg); legs.push(leg);
+    part(kind === 'goose' ? 0xff8f00 : kind === 'possum' ? 0x3a3533 : C.face || C.c, 0.07, C.leg, 0.07, 0, -C.leg / 2, 0, leg); legs.push(leg);
   }
   g.position.set(x, W.groundHeight(x, z), z);
   K.ctx.scene.add(g); ev.props.push(g);

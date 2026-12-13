@@ -1483,3 +1483,18 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 #storyTitle.on { animation: storyTitle 4s ease-out forwards; }
 @keyframes storyTitle { 0% { opacity: 0; } 20%, 75% { opacity: 1; } 100% { opacity: 0; } }
 @media (max-width: 600px) { #storySub { font-size: 18px; } }
+/* story mode rage (src/story/rage.js): red creeping in, then red vision */
+#rageFx { position: fixed; inset: 0; z-index: 38; pointer-events: none; opacity: 0; transition: opacity 1.2s; background: radial-gradient(ellipse at center, rgba(255,0,0,0) 35%, rgba(170,0,0,.85) 100%); }
+#rageFx.red { opacity: .7; }
+#rageFx.rage { opacity: 1; background: radial-gradient(ellipse at center, rgba(255,30,30,.28) 30%, rgba(150,0,0,.9) 100%); mix-blend-mode: multiply; animation: ragePulse .55s ease-in-out infinite alternate; }
+@keyframes ragePulse { from { filter: brightness(1); } to { filter: brightness(1.35); } }
+#hud .rageLow { animation: rageLow .5s steps(2) infinite; }
+@keyframes rageLow { 50% { filter: brightness(1.8) saturate(2); } }
+/* story mode: a TV over the game (src/story/screens.js): the news footage under a cut-scene, the mock game on Flynn's TV */
+#storyTv { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(0,0,0,.55); pointer-events: none; }
+#storyTv[hidden] { display: none; }
+#storyTv .tvBezel { position: relative; width: min(88vw, calc(70vh * 16 / 9)); padding: 18px 18px 30px; background: linear-gradient(#26272b, #111214); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.7), inset 0 1px 0 #444; }
+#storyTv canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 3px; }
+#storyTv.game canvas { image-rendering: pixelated; }
+#storyTv .tvBrand { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font: 600 11px/1 Arial, sans-serif; letter-spacing: 3px; color: #8a8c92; }
+@media (max-width: 600px) { #storyTv .tvBezel { padding: 8px 8px 22px; border-radius: 8px; } }

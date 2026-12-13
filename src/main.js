@@ -494,6 +494,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyN' && me.veh && me.veh.T.jet && !me.seat && !me.dead) mil.jetMissile(me.veh); // flying the jet: N fires a missile (not the radio)
   else if (e.code === 'KeyN' && me.veh && !me.veh.T.bike) { const st = nextStation(); ui.flashPrompt(st.sub ? `📻 ${st.name} · ${st.sub}` : st.name); }
   if (e.code === 'KeyP') callMechanic();
+  if (e.code === 'KeyV' && STORY && !me.veh && !me.dead && !typing && playing && !paused) story.rage.hit(); // story mode: a hit of Flynn's vape (rage.js)
   if (e.code === 'KeyV' && me.veh && !me.dead && !typing) { vcam = (vcam + 1) % 3; try { localStorage.setItem('tat-vcam', vcam); } catch { /* private window */ } } // vehicle camera
   if (e.code === 'KeyK' && !me.dead) openStash(); // the drug stash: the wheel's Stash cards (drugs.js)
   if (e.code === 'KeyY' && !me.veh && !me.dead) offerDrugs(me); // sell to the nearest passer-by (dealers.js)
@@ -2246,7 +2247,7 @@ async function beginRespawn() {
 }
 function respawn(first, sp) {
   outOfRoom();
-  me.shield = SPAWN_SHIELD; // spawn protection (Dain 2026-12-11): ends early once you shoot
+  me.shield = STORY ? 0 : SPAWN_SHIELD; // spawn protection (Dain 2026-12-11): ends early once you shoot
   const q = W.standSpot(sp.x, sp.z); // (a sidewalk spot inside an OSM building, a saved spot up on a roof: out in the street)
   me.x = q.x; me.z = q.z; me.h = sp.h; me.y = W.groundHeight(q.x, q.z); me.vy = 0;
   if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, 1000, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill}`); } // (10% of your cash, at most $1,000: Dain 2026-12-09)
@@ -2670,6 +2671,7 @@ function fire(w) {
       if (bt < gl - 0.3) { const p = { x: g0.x + (gx / gl) * bt, y: g0.y + (gy / gl) * bt, z: g0.z + (gz / gl) * bt }; hit = { t: Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z), kind: 'wall', p }; }
     }
     shootProps(o, dd, hit.t);
+    if (STORY && story.shot(o, dd, hit.t)) { ui.hitMarker(true); fx.soundHitMark(true); } // (a mission's own target: Mission 2's possum)
     applyHit(hit, w, dd);
     bulletMarks(hit, dd);
     if (i < 3) fx.tracer(from, hit.p);
@@ -2731,8 +2733,10 @@ function meleeLand(n, mv, low) {
   const inFront = (x, z) => { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); return d < mv.range && (dx * fx_ + dz * fz_) / (d || 1) > 0.3; };
   const hy = low ? 0.3 : mv.react === 'head' ? 1.58 : mv.react === 'gut' ? 1.05 : 1.35;
   const landed = () => { fx.soundHit(w.kind, mv.down); combat.hitPause(mv.pause); combat.addTrauma(mv.down ? 0.38 : 0.1 + mv.dmg * 0.005); };
+  const rm = STORY ? story.rage.mul() : 1; // (story mode: Flynn's rage hits six times as hard)
+  if (STORY && story.melee(me.x, me.z, fx_, fz_, mv.range)) { ui.hitMarker(true); landed(); return; } // (a mission's own target)
   for (const wk of walkers) if (!wk.dead && inFront(wk.x, wk.z)) {
-    const k = hurtWalker(wk, mv.dmg, fx_, fz_, { x: wk.x, y: (wk.y || 0) + hy, z: wk.z }, mv.force);
+    const k = hurtWalker(wk, mv.dmg * rm, fx_, fz_, { x: wk.x, y: (wk.y || 0) + hy, z: wk.z }, mv.force * (rm > 1 ? 3 : 1));
     if (!k) report('assault', wk.x, wk.z); ui.hitMarker(k); landed();
     if (performance.now() - lastIncident > 6000) { lastIncident = performance.now(); incident(wk.x, wk.z, 'fight'); }
     return;
@@ -2743,6 +2747,10 @@ function meleeLand(n, mv, low) {
     r.myHitAt = performance.now();
     combat.react(r.ch, r.h, fx_, fz_, hy, 0.6);
     report('assault', r.x, r.z); fx.blood(r.x, r.y + hy, r.z, fx_, fz_); landed(); return;
+  }
+  if (rm > 1) for (const v of vehicles) { // raging: fists dent cars
+    const dx = v.x - me.x, dz = v.z - me.z, d = Math.hypot(dx, dz);
+    if (v !== me.veh && d < v.T.len / 2 + 1.2 && (dx * fx_ + dz * fz_) / (d || 1) > 0.2) { damageVehicle(v, 35); landed(); return; }
   }
   fx.soundSwish(w.kind === 'bat'); // nothing there
 }
@@ -3461,7 +3469,7 @@ function footUpdate(dt, fwd, side) {
   if (cover.active() && !me.swim && coverStep(dt, fwd, side)) return;
   const crouch = !!me.crouch && !me.swim;
   const mv = combat.meleeNow(); // throwing a punch / swinging: feet mostly planted
-  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint ? 8 * drugs.sprintMul() : 4.5) * adm.speed * (mv ? combat.meleeMoveScale() : 1) * (me.swim ? 1 : WEAPONS[me.weapon].heavy || 1);
+  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint ? 8 * drugs.sprintMul() : 4.5) * adm.speed * (STORY ? story.rage.speed() : 1) * (mv ? combat.meleeMoveScale() : 1) * (me.swim ? 1 : WEAPONS[me.weapon].heavy || 1);
   if (sprint && crouch && fwd) me.crouch = false;
   const rx = -Math.cos(camYaw), rz = Math.sin(camYaw);
   let mx = Math.sin(camYaw) * fwd + rx * side, mz = Math.cos(camYaw) * fwd + rz * side;
@@ -3945,6 +3953,12 @@ function updateRobbery(dt) {
   }
   const bars = Math.round(Math.min(1, st.progress) * 10);
   robberyPrompt = `${st.progress < 0.5 ? `The ${who} is emptying the ${till}` : `The ${who} is filling your bag`}${pointing ? '' : `, keep your gun on the ${who}`}`; robberyBar = Math.min(1, st.progress);
+  if (st.progress >= 1 && st.story) { // story mode (Eau Bro): the cologne goes in Flynn's duffle; the mission (story/) takes it from there
+    st.progress = 0; st.cooldown = 99999; st.alarm = false; st.robbed = true; R.held = false; R.eRob = false;
+    R.clerkAct = { at: performance.now(), seq: [['give', 0.7]] }; anim.play('take', 0.6, { lock: false, prop: 'moneybag' });
+    ui.announce('BAG FULL', `${st.name} · cleaned out`, '#8fe38a'); fx.soundCash();
+    return;
+  }
   if (st.progress >= 1) {
     const take = casino ? 2500 + Math.floor(Math.random() * 2000) : 150 + Math.floor(Math.random() * 300);
     st.progress = 0; st.cooldown = casino ? 900 : 300; st.alarm = false; R.held = false; R.eRob = false;
@@ -4028,7 +4042,7 @@ function useStore() {
     if (seat) { me.sitAt = seat; anim.play(seat.pose === 'coffee' ? 'stool' : 'sit', 6, { loop: true }); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.clerk?.dead) { ui.flashPrompt('Nobody is serving'); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { openShop(interior.room.store.name, gunShopItems(), gunShopItems); return true; }
-    if (canBuyAtCounter()) { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
+    if (canBuyAtCounter()) { const basic = () => [...story.counterItems(), ...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openShop(interior.room.store.name, clothingItems()); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'furniture') { fur.storeMenu(interior.room.store.name); return true; } // (furniture.js)
     return true;
@@ -4050,7 +4064,7 @@ function useStore() {
     else { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(st.name, basic(), basic); }
     return true;
   }
-  if (st.kind === 'casino') { enterRoom(st); return true; } // other shops are buildings you walk into (interiors.js)
+  if (st.kind === 'casino' || st.story) { enterRoom(st); return true; } // (story mode's Eau Bro too) other shops are buildings you walk into (interiors.js)
   if (st.kind === 'food') { if (me.hp >= 100) { ui.flashPrompt("You're not hungry"); return true; } if (!spend(8)) { ui.flashPrompt('A hot dog is $8'); return true; } me.hp = Math.min(100, me.hp + 30); fx.soundCash(); ui.flashPrompt('Hot dog: +30 health'); me.h = Math.atan2(st.x - me.x, st.z - me.z); anim.play('give', 0.55).then('eat', 1.8); return true; }
   if (st.kind === 'meds') { openShop('Hospital Pharmacy', [{ label: 'Full heal', sub: 'Restores full health', price: 60, ok: () => me.hp < 100, buy: () => { me.hp = 100; } }]); return true; }
   return false;
@@ -4727,6 +4741,7 @@ function updateCamera(dt) {
   const floorY = interior.room ? interior.room.y + 0.35 : W.isLand(camX, camZ, ty_) ? W.groundHeight(camX, camZ, ty_) + 0.35 : diving ? W.terrainHeight(camX, camZ) + 0.3 : W.WATER_Y + 0.2;
   const capY = !me.veh ? Math.min(camCap(ax, ty_, az, camX, camZ), interior.room?.ceil ? interior.room.y + interior.room.ceil : Infinity) : Infinity; // indoors: under the ceiling (modelfloors.js; your own place's rooms: room.ceil)
   camera.position.set(camX, Math.max(floorY, Math.min(capY, diving ? Math.min(W.WATER_Y - 0.12, ty_ - dy * d) : ty_ - dy * d)), camZ); // diving: the camera stays under with you
+  if (!me.veh && !interior.room) camOutOfCars(camera.position); // (on foot by a car: never inside it, where its roof and doors vanish)
   // recoil kicks the view (not the camera's orbit) up and a little sideways, then springs back
   const lp_ = camPitch - combat.recoilPitch(), ly_ = camYaw + combat.recoilYaw(), lc = Math.cos(lp_);
   camera.lookAt(ax + Math.sin(ly_) * lc * 20, ty_ - Math.sin(lp_) * 20, az + Math.cos(ly_) * lc * 20);
@@ -4775,6 +4790,15 @@ function updateThreat(dt) {
 }
 // where the camera is and which way it looks (so people and cars appear out of sight)
 const camDir = new THREE.Vector3();
+// the camera inside a car's body sees through it (its faces point outward): lift it over the roof instead
+function camOutOfCars(p) {
+  for (const v of vehicles) {
+    const dx = p.x - v.x, dz = p.z - v.z;
+    if (Math.abs(dx) > 7 || Math.abs(dz) > 7) continue;
+    const s = Math.sin(v.h), c = Math.cos(v.h), top = (v.y || 0) + v.T.hgt + 0.3;
+    if (Math.abs(dx * s + dz * c) < v.T.len / 2 + 0.3 && Math.abs(dx * c - dz * s) < v.T.wid / 2 + 0.3 && p.y < top && p.y > (v.y || 0) - 0.5) p.y = top;
+  }
+}
 function camView() { camera.getWorldDirection(camDir); const l = Math.hypot(camDir.x, camDir.z) || 1; return { x: camera.position.x, z: camera.position.z, fx: camDir.x / l, fz: camDir.z / l }; }
 cover.initCover({
   vehicles: () => { const L = vehicles.slice(); for (const u of police.cops.values()) if (u.kind < 2 && u.v) L.push(u.v); return L; },
@@ -4933,7 +4957,22 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, lock: () => { 
   clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
   announce: (t, sub, col) => ui.announce(t, sub, col), feed: (t) => ui.addFeed(t), sound: (k) => (k === 'pass' ? fx.soundCash() : fx.soundClick()),
   place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; me.moveSpeed = 0; me.ch.g.position.set(x, y, z); },
-  camBehind: (h) => { camYaw = h; camPitch = 0.12; camDist = null; } });
+  camBehind: (h) => { camYaw = h; camPitch = 0.12; camDist = null; },
+  addStore: (st) => { if (!stores.includes(st)) stores.push(st); }, removeStore: (st) => { const i = stores.indexOf(st); if (i >= 0) stores.splice(i, 1); },
+  enterRoom: (st) => enterRoom(st), leaveRoom: () => leaveRoom(), room: () => interior.room, nearExit: () => interior.nearExit(me.x, me.z),
+  clearWanted: () => { police.clearAll(); resetWanted(); }, teleport: async (x, z, h) => { await teleport(x, z, true); if (me.veh) me.veh.h = h; else me.h = h; camYaw = h; },
+  addCash: (n, why) => addCash(n, why), paused: () => paused || shopOpen, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
+  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), holster: () => { if (me.weapon) selectWeapon(0); } });
+// Flynn's rage (src/story/rage.js): the vape hit, the rage's shout, the blackout's wreckage and the cops it brings
+story.rage.initRage({ me: () => me, say: (t) => say(me, t, 2.5), fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; }, feed: (t) => ui.addFeed(t),
+  sound: (k) => { if (k === 'rage') fx.soundHit('none', true); },
+  puff: () => { anim.play('eat', 1.4, { lock: false }); setTimeout(() => fx.smokePuff(me.x + Math.sin(me.h) * 0.35, me.y + 1.65, me.z + Math.cos(me.h) * 0.35, true, 0.5), 900); },
+  tipoff: () => crime('tipoff', me.x, me.y, me.z),
+  wreck: (r) => { // everything round him when he comes to: cars smashed, people on the floor, the street furniture down
+    for (const v of vehicles) { const d = Math.hypot(v.x - me.x, v.z - me.z); if (d < r && v !== me.veh && !v.T.mil) damageVehicle(v, v.T.hp * (0.55 + Math.random() * 0.4)); }
+    for (const w of [...walkers]) { const dx = w.x - me.x, dz = w.z - me.z, d = Math.hypot(dx, dz); if (d < r && d > 0.5 && !w.dead && !w.scripted) hurtWalker(w, 45 + Math.random() * 40, dx / d, dz / d, { x: w.x, y: (w.y || 0) + 1.2, z: w.z }, 6); }
+    blastProps(me.x, me.y, me.z, r * 0.6);
+  } });
 initLandmarks(scene, {
   onCasino: (door, face) => { const st = { name: 'The Arnett Belle', kind: 'casino', x: door.x, z: door.z, face, cooldown: 0, progress: 0 }; stores.push(st); return st; },
   addHeli: (x, y, z) => { const v = makeVehicle('heli-roof', V.HELI, 0x263238, { x, z, h: 0 }); v.y = y; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
@@ -4990,7 +5029,7 @@ function updateHud(dt, t) {
     ui.setBank(eco.bank);
     ui.setArmor(me.armor);
     ui.setBreath((me.swim && swim.under() && !me.dead) || swim.breath() < 1 ? swim.breath() : null); // underwater: the breath meter takes the armor bar
-    ui.setSpecial(me.veh ? me.veh.nitro ?? 1 : me.swim ? swim.stamina() : Math.max(drunk.lvl, drugs.loadLevel())); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot
+    ui.setSpecial(STORY && story.rage.on() && !me.veh && !me.swim ? story.rage.level() : me.veh ? me.veh.nitro ?? 1 : me.swim ? swim.stamina() : Math.max(drunk.lvl, drugs.loadLevel())); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot
     // drunk driving where a cop can see it: 1 star (same rule as assault: only counts if seen)
     if (me.veh && !me.seat && drunk.lvl > 0.6 && Math.abs(me.veh.speed) > 5 && wanted.stars === 0 && Math.random() < 0.1) crime('drunk', me.veh.x, me.veh.y, me.veh.z);
     if (wanted.stars >= 5 && !me.dead) { survive5 += 0.2; if (survive5 >= 60) goalDone('survive5'); } else survive5 = 0;

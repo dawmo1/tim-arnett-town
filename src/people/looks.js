@@ -12,13 +12,13 @@ export const CLOTH = [0xf2f2f0, 0x1a1a1c, 0x5d6166, 0x9ea3a8, 0x1f2c4f, 0x2d5aa8
 // (new entries only ever go on the end: looks are saved and sent as indices)
 export const TOPS = ['tee', 'tank', 'polo', 'shirt_s', 'shirt_l', 'hoodie', 'zip', 'suit', 'sweater', 'flannel', 'track', 'blouse',
   'police', 'medic', 'fire', 'swat', 'hivis', 'varsity', 'coat', 'mascot',
-  'puffer', 'denim', 'jersey', 'scrubs', 'apron', 'chore', 'graphic', 'camo', 'cardigan', 'torn'];
+  'puffer', 'denim', 'jersey', 'scrubs', 'apron', 'chore', 'graphic', 'camo', 'cardigan', 'torn', 'trap'];
 export const BOTTOMS = ['jeans', 'slacks', 'shorts', 'cargo', 'sweats', 'police', 'work', 'fire', 'skirt', 'mascot', 'leggings', 'scrubs'];
 // how clothes sit: tops [stand-off from the body in metres, sleeve length 0..1]; bottoms [stand-off, where bare leg ends (0 = full length)]
 export const TOP_FIT = { tee: [0.005, 0.3], tank: [0.003, 0], polo: [0.006, 0.3], shirt_s: [0.006, 0.3], shirt_l: [0.006, 1], hoodie: [0.016, 1], zip: [0.011, 1],
   suit: [0.01, 1], sweater: [0.012, 1], flannel: [0.009, 1], track: [0.009, 1], blouse: [0.005, 0.45], police: [0.008, 0.3], medic: [0.007, 0.3], fire: [0.024, 1],
   swat: [0.012, 1], hivis: [0.009, 0.3], varsity: [0.014, 1], coat: [0.02, 1], mascot: [0.03, 1], puffer: [0.03, 1], denim: [0.011, 1], jersey: [0.009, 0.32],
-  scrubs: [0.008, 0.3], apron: [0.006, 0.3], chore: [0.014, 1], graphic: [0.005, 0.3], camo: [0.014, 1], cardigan: [0.01, 1], torn: [0.005, 0.26] };
+  scrubs: [0.008, 0.3], apron: [0.006, 0.3], chore: [0.014, 1], graphic: [0.005, 0.3], camo: [0.014, 1], cardigan: [0.01, 1], torn: [0.005, 0.26], trap: [0.005, 0.3] };
 export const BOT_FIT = { jeans: [0.006, 0], slacks: [0.007, 0], shorts: [0.008, 0.47], cargo: [0.013, 0], sweats: [0.014, 0], police: [0.008, 0], work: [0.011, 0],
   fire: [0.022, 0], skirt: [0.003, 0.5], mascot: [0.03, 0], leggings: [0.001, 0.06], scrubs: [0.012, 0] };
 export const SHOES = ['sneaker', 'dress', 'boot'];

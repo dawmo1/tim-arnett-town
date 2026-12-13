@@ -5,19 +5,23 @@
 // Progress lives in this browser only (localStorage tat-story-progress), never online.
 import { STORY } from './mode.js';
 import * as cut from './cutscene.js';
-import { K, dropMarker, marker, clearMission, mission as line, timer, carGone, unseen, dropScripted } from '../events/kit.js';
+import { K, dropMarker, marker, clearMission, mission as line, timer, carGone, unseen, dropScripted, text } from '../events/kit.js';
 import m1 from './missions/m1.js';
+import m2 from './missions/m2.js';
+import m3 from './missions/m3.js';
+import * as rage from './rage.js';
 
-export const MISSIONS = [m1];
+export const MISSIONS = [m1, m2, m3];
 const SAVE = 'tat-story-progress';
 let ctx = null, run = null, startMark = null, startRun = null, failT = 0, armed = false;
-let prog = { done: [] };
-try { const p = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (p && Array.isArray(p.done)) prog = p; } catch { /* private mode */ }
+let prog = { done: [], free: 0 }; // free: seconds of freeplay since the last mission passed (a mission with `wait` needs that many)
+try { const p = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (p && Array.isArray(p.done)) prog = { free: 0, ...p }; } catch { /* private mode */ }
+let saveT = 0;
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(prog)); } catch { /* private mode */ } };
 
 // main.js: { scene, me(), lock(), waypoint(x, z), clearWaypoint(x, z), announce(t, sub, col), feed(t), place(x, y, z, h),
 // camBehind(h), sound(k) }
-export function initStory(c) { ctx = c; }
+export function initStory(c) { ctx = c; cut.setSolids(() => K.ctx?.vehicles() || []); for (const M of MISSIONS) M._me = () => ctx.me(); }
 export const nextMission = () => MISSIONS.find((m) => !prog.done.includes(m.id)) || null;
 export const busy = () => !!run || cut.active();
 export const cutscene = () => cut.active();
@@ -28,7 +32,7 @@ function newRun(M) {
   return { M, t: 0, st: null, people: [], cars: [], props: [], marks: [], done: false, ctx,
     cut: (shots, done) => { ctx.lock(); cut.play(shots, done); },
     line: (text, secs = 0) => line(run, text, secs),
-    pass: (sub) => end(true, sub), fail: (why) => end(false, why) };
+    drop: (m) => dropMarker(run, m), pass: (sub) => end(true, sub), fail: (why) => end(false, why) };
 }
 function begin(M) {
   if (startMark) { dropMarker(startRun, startMark); startMark = null; }
@@ -44,6 +48,7 @@ function cleanup(r) {
     if (v === K.P.veh || v.driver) continue;
     if (unseen(v.x, v.z, 60)) K.ctx.remove?.(v);
   }
+  for (const g of r.props) g.parent?.remove(g);
   for (const m of [...r.marks]) dropMarker(r, m);
   timer(r, null); clearMission(r);
   if (r.wp) ctx.clearWaypoint(r.wp.x, r.wp.z);
@@ -55,7 +60,7 @@ function end(ok, sub) {
   cleanup(r); run = null;
   if (ok) {
     if (!prog.done.includes(r.M.id)) prog.done.push(r.M.id);
-    save();
+    prog.free = 0; prog.texted = null; save();
     ctx.announce('MISSION PASSED', sub || r.M.title, '#f0c850'); ctx.sound?.('pass');
   } else {
     ctx.announce('MISSION FAILED', sub || '', '#e5484d'); ctx.feed?.(`Mission failed${sub ? ': ' + sub : ''}`);
@@ -67,6 +72,7 @@ export function updateStory(dt) {
   if (!STORY || !ctx) return;
   cut.update(dt);
   const me = ctx.me(); if (!me) return;
+  rage.update(dt, (!run || !!run.free) && !cut.active() && !me.dead && !ctx.paused?.());
   if (run) {
     run.t += dt;
     if (me.dead) { run.fail('You died'); return; }
@@ -76,20 +82,40 @@ export function updateStory(dt) {
   if (failT > 0) { failT -= dt; return; }
   const M = nextMission();
   if (!M) return;
-  if (!startMark) { startRun = { marks: [] }; startMark = marker(startRun, M.start.x, M.start.z, 0xffd23f, 1.4, 2.2); }
+  if (!ready(M)) { // (freeplay first: the clock only runs while you play, not in a cut-scene or the pause menu)
+    if (!cut.active() && !me.dead && !ctx.paused?.()) { prog.free += dt; if ((saveT -= dt) <= 0) { saveT = 10; save(); } }
+    return;
+  }
+  if (M.text && prog.texted !== M.id) { prog.texted = M.id; save(); text(M.text[0], M.text[1]); }
+  const S = M.start; // (can move: Mission 2 starts where the last one left him)
+  if (startMark && (startMark.userData.mid !== M.id || Math.hypot(startMark.position.x - S.x, startMark.position.z - S.z) > 3)) { dropMarker(startRun, startMark); startMark = null; }
+  if (!startMark) { startRun = { marks: [] }; startMark = marker(startRun, S.x, S.z, 0xffd23f, 1.4, 2.2); startMark.userData.mid = M.id; }
   // walk into it on foot (not in a car, not dead, no stars); only once you've been out of it (not right as you spawn)
-  const d = Math.hypot(me.x - M.start.x, me.z - M.start.z);
+  const d = Math.hypot(me.x - S.x, me.z - S.z);
   if (d > 2.2) armed = true;
   else if (armed && d < 1.4 && !me.veh && !me.dead && !(ctx.stars?.() > 0)) { armed = false; begin(M); }
 }
+const ready = (M) => !M.wait || prog.free >= M.wait;
 // the next mission's start: a yellow blip with Flynn's letter; during one, whatever the mission points at
 export function blips() {
   if (!STORY) return [];
   if (run) return run.M.blips?.(run) || [];
   const M = nextMission();
-  return M && failT <= 0 ? [{ x: M.start.x, z: M.start.z, color: '#ffd23f', size: 7, label: 'F', name: M.title }] : [];
+  return M && failT <= 0 && ready(M) ? [{ x: M.start.x, z: M.start.z, color: '#ffd23f', size: 7, label: 'F', name: M.title }] : [];
 }
+// the rage meter (main.js: the yellow bar under the minimap, V to hit the vape, melee damage and run speed)
+export { rage };
+// a corner store's counter in story mode: vapes (once a mission has asked for one, or once the meter's going)
+export function counterItems() {
+  if (!STORY || !(rage.on() || (run && run.M.vapeBought))) return [];
+  return [{ label: 'Vape', sub: `10 hits${rage.hits() ? ` · ${rage.hits()} left` : ''}`, price: 25, ok: () => true,
+    buy: () => { rage.giveVape(); if (!rage.on()) rage.introduce(); if (run && run.M.vapeBought) run.M.vapeBought(run); } }];
+}
+// a bullet (ray o + d * t, t = where it stopped) or a punch / swing in front of (x, z): a mission's own target (true if it hit)
+export const shot = (o, d, t) => !!(run && !run.done && run.M.shot?.(run, o, d, t));
+export const melee = (x, z, fx, fz, r) => !!(run && !run.done && run.M.melee?.(run, x, z, fx, fz, r));
 // debug / testing
 export function forceStart(id) { const M = MISSIONS.find((m) => m.id === id); if (M && !run) begin(M); return !!M; }
-export function resetProgress() { prog = { done: [] }; save(); }
+export function resetProgress() { prog = { done: [], free: 0 }; save(); }
+export function skipWait() { prog.free = 1e6; } // (debug / testing)
 export const current = () => run; // (debug / testing)

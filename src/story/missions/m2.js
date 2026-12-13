@@ -1,0 +1,291 @@
+// Mission 2, Possum Problems (docs/story.md):
+//  1. Gavin texts; a fade takes Flynn and his white Escape to Gavin's house, 525 H K Robinson Dr, Geneseo.
+//  2. He finds the possum in the backyard and puts it down (a gun or his fists), and picks it up by the tail.
+//  3. Lisa, his boss at GBC, pulls up: the warm possum, Dylon's shift, "Fuck off, Lisa", fired.
+//  4. He drives home to 931 Robin Ct and walks in. Tim asks about his day; Flynn says Tae, Midwestern Iron.
+//  5. Tim puts the news footage on (the pickup, the cops, the Segways) and goes off about the truck and the cans.
+//  6. Flynn goes up to his room and plays "James Roodhouse Town 5" (screens.js) for a minute.
+//  7. Tim comes in: he runs the coke out of United Cities High School, and wants Flynn as his Cocaine Cowboy.
+// Dialogue is a placeholder for Dain to rewrite.
+import * as THREE from 'three';
+import * as W from '../../world.js';
+import { V } from '../../vehicles.js';
+import { pointOnEdge } from '../../city/data.js';
+import { floorAt } from '../../modelfloors.js';
+import { car, marker, carGone, person, critter, stepCritter, text, drive, dropScripted } from '../../events/kit.js';
+import { HOME, DRIVEWAY, TIM_LOOK, LISA_LOOK, GAVIN_HOUSE, ESCAPE_COLOR } from '../cast.js';
+import { tvFootage, roodhouse } from '../screens.js';
+import { BREEZE } from './m1.js';
+
+const fwd = (h, d) => [Math.sin(h) * d, Math.cos(h) * d];
+const near = (a, x, z, r) => Math.hypot(a.x - x, a.z - z) < r;
+const gy = (p) => p.y ?? W.groundHeight(p.x, p.z);
+function onFace(p, dist = 2.6, side = 0.5, up = 1.6) {
+  const [fx, fz] = fwd(p.h, dist), [sx, sz] = fwd(p.h + Math.PI / 2, side), y = gy(p) + up;
+  return { cam: [p.x + fx + sx, y, p.z + fz + sz], look: [p.x, y - 0.05, p.z] };
+}
+function overShoulder(a, b, side = 0.55) {
+  const h = Math.atan2(b.x - a.x, b.z - a.z), [bx, bz] = fwd(h, -1.4), [sx, sz] = fwd(h + Math.PI / 2, side);
+  return { cam: [a.x + bx + sx, gy(a) + 1.75, a.z + bz + sz], look: [b.x, gy(b) + 1.55, b.z] };
+}
+// 931 Robin Ct inside (the region model's halls: ground floor 0.52 m up, the bedrooms 3.2 m up)
+const LIVING = { x: 36316.9, z: 6345.9 }, ROOM = { x: 36317.4, z: 6351.2 }, HALL_UP = 3.2;
+const inside = (p) => p.x > 36314.5 && p.x < 36319 && p.z > 6342.9 && p.z < 6350.2;
+// the house's floor under (x, z) near height up (scripted people stand on the map's ground unless told: npc.js floorY)
+const floorY = (x, z, up) => { const g = W.groundHeight(x, z), f = floorAt(x, z, g + up + 0.3, 0.6); return f > g - 1 ? f : g + up; };
+const OUTSIDE_GENESEO = (p) => p.x < 30000;
+
+export default {
+  id: 'm2',
+  title: 'Possum Problems',
+  // where the last mission left him (Breeze Market's lot); once he's out in Geneseo, by Gavin's house
+  // (index.js gives every mission _me)
+  get start() { const p = this._me?.(); return p && !OUTSIDE_GENESEO(p) ? { x: GAVIN_HOUSE.x + 6, z: GAVIN_HOUSE.z + 11 } : { x: BREEZE.x + 6, z: BREEZE.z + 9 }; },
+  begin(run) {
+    const { ctx } = run, me = ctx.me();
+    run.st = 'busy';
+    text('Gavin', "possum's out RIGHT NOW. it's staring at me through the back door. hurry");
+    const curb = curbSpot();
+    const go = async () => {
+      if (Math.hypot(me.x - curb.x, me.z - curb.z) > 300) {
+        ctx.fade(true);
+        await new Promise((r) => setTimeout(r, 700));
+        await ctx.teleport(curb.sx, curb.sz, curb.h + Math.PI / 2);
+      }
+      if (run.done) return;
+      run.escape = car(run, V.SUV, curb.x, curb.z, curb.h, ESCAPE_COLOR); run.escape.mission = true;
+      run.possum = critter(run, 'possum', GAVIN_HOUSE.yard.x, GAVIN_HOUSE.yard.z); run.possum.hp = 1; run.ph = 0; run.home0 = { ...GAVIN_HOUSE.yard };
+      ctx.fade(false);
+      const g = W.groundHeight(GAVIN_HOUSE.x, GAVIN_HOUSE.z + 8);
+      run.cut([
+        { dur: 4.4, title: 'Possum Problems', cam: [GAVIN_HOUSE.x - 14, g + 5, GAVIN_HOUSE.z + 20], to: { cam: [GAVIN_HOUSE.x - 8, g + 3.5, GAVIN_HOUSE.z + 15] }, look: [GAVIN_HOUSE.x, g + 3, GAVIN_HOUSE.z - 4] },
+        () => ({ dur: 3.6, ...onFace(ctx.me(), 2.6, 0.5), line: ['Flynn', "Gavin's place. Somewhere back there's a possum with a death wish."] }),
+        { dur: 3.2, cam: [GAVIN_HOUSE.yard.x + 4, g + 1.2, GAVIN_HOUSE.yard.z + 4], look: [GAVIN_HOUSE.yard.x, W.groundHeight(GAVIN_HOUSE.yard.x, GAVIN_HOUSE.yard.z) + 0.2, GAVIN_HOUSE.yard.z], line: ['Flynn', 'Come here, you little trash cat.'] },
+      ], () => { ctx.camBehind(ctx.me().h); run.st = 'find'; run.line('Kill the #possum# in Gavin\'s backyard.'); });
+    };
+    go();
+  },
+  step(run, dt) {
+    const { ctx } = run, me = ctx.me(), E = run.escape;
+    if (run.possum) stepPossum(run, dt);
+    if (run.st === 'busy') return;
+    if (E && (carGone(E) || E.hp <= 0)) { run.fail('Your Escape was wrecked'); return; }
+    switch (run.st) {
+      case 'find':
+        if (run.possum.dead) { run.st = 'pick'; run.line('Pick up the *possum*.'); }
+        return;
+      case 'pick':
+        if (!me.veh && near(me, run.possum.x, run.possum.z, 1.4)) { carry(run, true); run.st = 'hold'; run.holdT = 0; }
+        return;
+      case 'hold':
+        if ((run.holdT += dt) > 1.6) lisa(run);
+        return;
+      case 'drive':
+        if (me.veh === E && run.out) { run.out = false; goHome(run); }
+        else if (me.veh !== E && !run.out) { run.out = true; run.line('Get back in your *Escape*.'); }
+        if (near(me.veh || me, DRIVEWAY.x, DRIVEWAY.z, 14) && (!me.veh || Math.abs(me.veh.speed) < 2)) {
+          run.st = 'walkin'; if (run.dest) { run.drop(run.dest); run.dest = null; }
+          run.door = marker(run, HOME.door.x + 0.9, HOME.door.z, 0xffd23f, 0.9, 2.2);
+          run.line('Go inside.');
+          spawnTim(run);
+        }
+        return;
+      case 'walkin':
+        if (!me.veh && inside(me)) { if (run.door) { run.drop(run.door); run.door = null; } talkTim(run); }
+        return;
+    }
+  },
+  // a bullet or a swing at the possum (index.js hooks, from main.js's fire() and meleeLand())
+  shot(run, o, d, t) {
+    const P = run.possum; if (!P || P.dead || run.st !== 'find') return false;
+    const py = W.groundHeight(P.x, P.z) + 0.22, px = P.x - o.x, pyy = py - o.y, pz = P.z - o.z, k = px * d.x + pyy * d.y + pz * d.z;
+    if (k < 0 || k > t + 0.3) return false;
+    if (Math.hypot(px - d.x * k, pyy - d.y * k, pz - d.z * k) > 0.38) return false;
+    killPossum(run); return true;
+  },
+  melee(run, x, z, fx, fz, r) {
+    const P = run.possum; if (!P || P.dead || run.st !== 'find') return false;
+    const dx = P.x - x, dz = P.z - z, dd = Math.hypot(dx, dz);
+    if (dd > r + 0.5 || (dx * fx + dz * fz) / (dd || 1) < 0.2) return false;
+    killPossum(run); return true;
+  },
+  end(run) { if (run.carried) carry(run, false); },
+  blips(run) {
+    const me = run.ctx.me(), E = run.escape, out = [], Y = '#ffd23f';
+    if ((run.st === 'find') && run.possum) out.push({ x: run.possum.x, z: run.possum.z, type: null, color: '#e5484d', size: 4.5, label: '', name: 'Possum' });
+    else if (run.st === 'pick' && run.possum) out.push({ x: run.possum.x, z: run.possum.z, type: null, color: Y, size: 4.5, label: '', name: 'Possum' });
+    else if (run.st === 'drive' && E && me.veh !== E) out.push({ x: E.x, z: E.z, type: null, color: '#40c4ff', size: 5.5, label: '', name: 'Your Escape' });
+    else if (run.st === 'drive' || run.st === 'walkin') out.push({ x: HOME.door.x, z: HOME.door.z, type: null, color: Y, size: 6, label: '', name: HOME.name });
+    return out;
+  },
+};
+
+// the street in front of Gavin's house: where the Escape is parked, where Flynn stands, where Lisa pulls up
+function curbSpot() {
+  const q = W.nearestEdge(GAVIN_HOUSE.x, GAVIN_HOUSE.z + 9, 40);
+  if (!q) return { x: GAVIN_HOUSE.x - 6, z: GAVIN_HOUSE.z + 14, h: Math.PI / 2, sx: GAVIN_HOUSE.x, sz: GAVIN_HOUSE.z + 9, q: null };
+  // kerbside: 3 m off the centre line, on the house's side
+  const side = Math.sign((GAVIN_HOUSE.x - q.x) * Math.cos(q.h) - (GAVIN_HOUSE.z - q.z) * Math.sin(q.h)) || 1, ox = Math.cos(q.h) * side, oz = -Math.sin(q.h) * side;
+  const h = side > 0 ? q.h : q.h + Math.PI; // (parked the way the traffic on that side drives)
+  return { x: q.x + ox * 3 - Math.sin(q.h) * 6, z: q.z + oz * 3 - Math.cos(q.h) * 6, h, sx: q.x + ox * 6.5, sz: q.z + oz * 6.5, q, side, ox, oz };
+}
+
+// the possum: noses round the yard, and scurries off when Flynn gets close
+function stepPossum(run, dt) {
+  const P = run.possum;
+  if (P.dead) {
+    if (run.carried) { hangFromHand(run); return; }
+    { P.g.position.set(P.x, W.groundHeight(P.x, P.z) + 0.12, P.z); P.g.rotation.set(0, P.h, Math.PI / 2); }
+    return;
+  }
+  const me = run.ctx.me(), d = Math.hypot(me.x - P.x, me.z - P.z), H = run.home0;
+  let sp = 0.35;
+  if (d < 5 && run.st === 'find') { sp = 2.6; run.ph = Math.atan2(P.x - me.x, P.z - me.z) + Math.sin(run.t * 2) * 0.6; }
+  else if (Math.hypot(P.x - H.x, P.z - H.z) > 7) run.ph = Math.atan2(H.x - P.x, H.z - P.z);
+  else if (Math.random() < dt * 0.4) run.ph += (Math.random() - 0.5) * 2;
+  run.ph = stepCritter(P, run.ph, sp, dt);
+  if (d < 6 && run.st === 'find' && (run.hissT = (run.hissT || 0) - dt) <= 0) { run.hissT = 3 + Math.random() * 2; run.ctx.feed?.('*hissssss*'); }
+}
+function killPossum(run) {
+  const P = run.possum; P.dead = true;
+  run.ctx.feed?.('The possum is down');
+}
+// by the tail, in his left hand (follows the hand's world position each frame: stepPossum)
+function carry(run, on) {
+  const me = run.ctx.me(), P = run.possum;
+  if (!P) return;
+  if (on) run.carried = true;
+  else if (run.carried) { run.carried = false; P.x = me.x + Math.sin(me.h + 1.2) * 0.9; P.z = me.z + Math.cos(me.h + 1.2) * 0.9; }
+}
+const _v = new THREE.Vector3();
+function hangFromHand(run) {
+  const me = run.ctx.me(), P = run.possum, hand = me.ch?.bones?.handL;
+  if (!hand) return;
+  hand.getWorldPosition(_v);
+  P.g.rotation.set(Math.PI / 2, me.h, 0, 'YXZ'); // nose down, tail up
+  P.g.position.set(_v.x - Math.sin(me.h) * 0.22, _v.y - 0.66, _v.z - Math.cos(me.h) * 0.22); // (the tail's tip in his fist)
+}
+
+// Lisa pulls up along the street
+function lisa(run) {
+  const { ctx } = run, me = ctx.me(), c = curbSpot(), q = c.q;
+  run.st = 'busy';
+  let path = null;
+  if (q) { const s0 = Math.max(0, q.s - 45 * (c.side > 0 ? 1 : -1)), s1 = q.s + 4 * (c.side > 0 ? 1 : -1); path = { e: q.e, s0, s1 }; }
+  const at = (k) => { // a point k (0..1) along her approach, kerbside
+    if (!path) return { x: c.x + 9, z: c.z, h: c.h };
+    const p = pointOnEdge(path.e, path.s0 + (path.s1 - path.s0) * k);
+    return { x: p.x + c.ox * 2.6, z: p.z + c.oz * 2.6, h: path.s1 > path.s0 ? p.h : p.h + Math.PI };
+  };
+  const a0 = at(0);
+  run.lcar = car(run, V.CROSSOVER, a0.x, a0.z, a0.h, 0x9ea3a8);
+  const L = run.lcar, ease = (k) => 1 - (1 - k) * (1 - k);
+  const g = W.groundHeight(me.x, me.z);
+  // Flynn walks round to the front lawn with the possum while she pulls up
+  const lawn = { x: c.sx, z: c.sz };
+  run.cut([
+    { dur: 4.6, cam: [c.sx + c.ox * 3 + 3, g + 1.6, c.sz + c.oz * 3 + 3], look: [c.x, g + 1, c.z], each: (k) => {
+      const p = at(ease(k)); L.x = p.x; L.z = p.z; L.h = p.h; L.speed = 0;
+      const m = ctx.me(); if (Math.hypot(lawn.x - m.x, lawn.z - m.z) > 0.5) ctx.place(m.x + (lawn.x - m.x) * 0.08, W.groundHeight(m.x, m.z), m.z + (lawn.z - m.z) * 0.08, Math.atan2(L.x - m.x, L.z - m.z));
+    }, at: () => { ctx.holster(); ctx.place(lawn.x, W.groundHeight(lawn.x, lawn.z), lawn.z, Math.atan2(L.x - lawn.x, L.z - lawn.z)); } },
+    () => {
+      const side = { x: L.x + Math.cos(L.h) * 1.6, z: L.z - Math.sin(L.h) * 1.6 };
+      run.lisa = person(run, 'worker', side.x, side.z, Math.atan2(me.x - side.x, me.z - side.z), LISA_LOOK.slice());
+      const m = ctx.me(); m.h = Math.atan2(run.lisa.x - m.x, run.lisa.z - m.z);
+      return { dur: 3.4, ...overShoulder(m, run.lisa), line: ['Lisa', 'Flynn? Is that... why are you holding a possum?'] };
+    },
+    () => ({ dur: 3.0, ...onFace(me, 2.3, -0.4), line: ['Flynn', "It's Gavin's. Was Gavin's."] }),
+    () => ({ dur: 3.2, ...onFace(run.lisa, 2.3, 0.5), line: ['Lisa', "Is it... warm? It's still warm, isn't it."] }),
+    () => ({ dur: 3.4, ...onFace(run.lisa, 2.0, -0.4), line: ['Lisa', "You know what, never mind. I don't want to know."] }),
+    () => ({ dur: 4.0, ...overShoulder(me, run.lisa), line: ['Lisa', "Listen, I need you to cover Dylon's shift tonight. Dish pit, five to close."] }),
+    () => ({ dur: 4.4, ...onFace(me, 2.5, 0.5), line: ['Flynn', 'Dylon? Dylon is forty, Lisa. Why does he even work at GBC? Get a real job, man.'] }),
+    () => ({ dur: 3.6, ...onFace(run.lisa, 2.3, 0.4), line: ['Lisa', 'Stop complaining and help your coworkers for once.'] }),
+    () => ({ dur: 2.4, ...onFace(me, 1.9, -0.3), line: ['Flynn', 'Fuck off, Lisa.'] }),
+    () => ({ dur: 2.8, ...onFace(run.lisa, 2.0, 0.2), line: ['Lisa', "...You're fired. Don't come in tonight. Or ever."] }),
+    () => ({ dur: 2.4, ...overShoulder(run.lisa, me), line: ['Flynn', 'Sick.'] }),
+  ], () => {
+    carry(run, false);
+    ctx.camBehind(ctx.me().h);
+    run.st = 'drive'; run.out = true;
+    run.line('Get in your *Escape*.');
+    setTimeout(() => { // she gets back in and goes
+      if (run.done) return;
+      const w = run.lisa, i = run.people.indexOf(w);
+      if (w && i >= 0) { run.people.splice(i, 1); if (w.mode === 'script') dropScripted(w); }
+      run.lisa = null; drive(L, 0);
+    }, 1200);
+  });
+}
+function goHome(run) {
+  const { ctx } = run;
+  run.wp = { x: DRIVEWAY.x, z: DRIVEWAY.z }; ctx.waypoint(DRIVEWAY.x, DRIVEWAY.z);
+  if (!run.dest) run.dest = marker(run, DRIVEWAY.x, DRIVEWAY.z, 0xffd23f, 3.5, 3);
+  run.line('Drive home to *931 Robin Ct*.');
+}
+function spawnTim(run) {
+  if (run.tim) return;
+  run.tim = person(run, 'dad', LIVING.x, LIVING.z, Math.PI / 2, TIM_LOOK.slice()); // (facing the front door)
+  run.tim.floorY = floorY(LIVING.x, LIVING.z, 0.45);
+}
+
+// home: Tim, the footage, Flynn's room, the mock game, the talk
+function talkTim(run) {
+  const { ctx } = run, me = ctx.me(), T = run.tim;
+  run.st = 'busy';
+  T.h = Math.atan2(me.x - T.x, me.z - T.z); me.h = T.h + Math.PI;
+  let stopTv = null;
+  const tvOn = () => { stopTv = tvFootage(); }, tvOff = () => { stopTv?.(); stopTv = null; };
+  run.cut([
+    () => ({ dur: 3.0, ...onFace(T, 2.2, 0.5), at: () => ctx.holster(), line: ['Tim', "Hey, bud. What'd you get up to today?"] }),
+    () => ({ dur: 3.4, ...onFace(me, 2.0, 0.4), line: ['Flynn', 'Nothing. Hung out with Tae at Midwestern Iron.'] }),
+    () => ({ dur: 3.2, ...onFace(T, 2.2, -0.4), line: ['Tim', 'Midwestern Iron. Huh.'] }),
+    () => ({ dur: 3.6, ...onFace(T, 2.0, 0.5), line: ['Tim', 'Funny. Because Quad 7 had a different idea.'] }),
+    () => ({ dur: 4.4, ...onFace(T, 2.0, 0.5), at: tvOn, line: ['Tim', "That's MY truck, Flynn. Outrunning half the Moline police."] }),
+    () => ({ dur: 4.0, ...onFace(T, 2.0, 0.5), line: ['Tim', 'And SEGWAYS! You got chased by mall cops on Segways!'] }),
+    () => ({ dur: 3.0, ...onFace(me, 2.0, 0.4), line: ['Flynn', '...That could be anybody\'s truck.'] }),
+    () => ({ dur: 3.4, ...onFace(T, 2.0, 0.5), line: ['Tim', "It's got my bumper sticker on it, Flynn!"] }),
+    () => ({ dur: 4.2, ...onFace(T, 1.9, -0.5), at: tvOff, line: ['Tim', "And don't think I didn't find the energy drink cans under your bed. And the Zyn. The ZYN, Flynn!"] }),
+    () => ({ dur: 3.0, ...onFace(me, 2.2, -0.4), line: ['Flynn', "Whatever. I'm going to my room."] }),
+  ], () => {
+    tvOff();
+    ctx.fade(true);
+    setTimeout(async () => {
+      if (run.done) return;
+      const y = W.groundHeight(ROOM.x, ROOM.z) + HALL_UP;
+      ctx.place(ROOM.x, y, ROOM.z, Math.PI);
+      ctx.fade(false);
+      run.cut([{ dur: 2.6, cam: [ROOM.x + 1.6, y + 1.7, ROOM.z - 1.8], look: [ROOM.x, y + 0.9, ROOM.z], line: ['Flynn', 'James Roodhouse Town 5. Finally.'] }], async () => {
+        ctx.lock();
+        run.line('Play *James Roodhouse Town 5*.  (Esc to quit)', 0);
+        run.score = await roodhouse(60);
+        if (run.done) return;
+        reveal(run, y);
+      });
+    }, 800);
+  });
+}
+// the direction from p with the most room before a wall (somewhere to stand Tim, and space for the camera)
+function openSide(p, y) {
+  let best = 0, bd = -1;
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, d = W.rayBuildings(p.x, y + 1.3, p.z, Math.sin(a), 0, Math.cos(a), 6); if (d > bd) { bd = d; best = a; } }
+  return best;
+}
+function reveal(run, y) {
+  const { ctx } = run, me = ctx.me();
+  // Tim in the doorway behind him
+  const T = run.tim;
+  if (T) { const o = openSide(me, y); T.x = me.x + Math.sin(o) * 1.4; T.z = me.z + Math.cos(o) * 1.4; T.y = T.floorY = floorY(T.x, T.z, HALL_UP); T.h = Math.atan2(me.x - T.x, me.z - T.z); }
+  me.h = T ? Math.atan2(T.x - me.x, T.z - me.z) : me.h;
+  const say = (who, line, dur, cam) => () => ({ dur, ...(cam ? cam() : who === 'Tim' ? onFace(T, 2.0, 0.4) : onFace(me, 2.0, -0.4)), line: [who, line] });
+  run.cut([
+    say('Tim', 'Put the controller down. We need to talk.', 3.2),
+    say('Flynn', "I'm literally about to beat my high score.", 3.0),
+    say('Tim', "That cologne job. The truck. The mall cops. Stupid. But you got away with it.", 4.2),
+    say('Tim', "Truth is, I'm not just a guy with a truck. I run the coke out of United Cities High School.", 4.8),
+    say('Flynn', 'You WHAT?', 2.2),
+    say('Tim', 'Every brick that moves through the Quad Cities goes through that school. And I need someone on the road.', 4.8),
+    say('Tim', "So. How'd you like to be my Cocaine Cowboy?", 3.6),
+    say('Flynn', '...Do I get to keep the truck?', 2.8),
+    say('Tim', 'You get to keep your Escape. Keep your phone on. I\'ll text you.', 3.6),
+  ], () => { ctx.camBehind(me.h); run.st = 'busy'; run.pass('Possum Problems'); });
+}

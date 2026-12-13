@@ -1,6 +1,6 @@
 # Story mode
 
-Nothing is built yet. This is Dain's outline (2026-12-02); it replaces every earlier draft (the old "Dead Dad Walking" plot is scrapped).
+Missions 1-3 are built (2026-12-13, see CLAUDE.md for the code map). This is Dain's outline (2026-12-02); it replaces every earlier draft (the old "Dead Dad Walking" plot is scrapped).
 
 ## Decided (Dain)
 

@@ -1,64 +1,203 @@
-// Mission 1, Cologne Run (docs/story.md): the opening. Flynn takes Tim's black pickup from the driveway at 931 Robin Ct
-// and drives to SouthPark Mall in Moline. The robbery at Eau Bro, the Segway guards and the drop with Gavin follow in the
-// next stages; for now arriving at the mall passes it.
+// Mission 1, Cologne Run (docs/story.md):
+//  1. Flynn takes Tim's black pickup from the driveway at 931 Robin Ct and drives to SouthPark Mall in Moline.
+//  2. He robs Eau Bro, the mall's cologne shop, into his Midwestern Iron duffle (a hold-up: point a gun at the clerk).
+//  3. Mall security on Segways chase him out; once he's lost them, a fade takes the truck to Breeze Market in Davenport.
+//  4. He hands the cologne to Gavin, who tells him about the possum under his deck.
+//  5. He buys a vape inside: the rage meter starts (rage.js).
 import * as W from '../../world.js';
 import { V } from '../../vehicles.js';
-import { car, marker, carGone } from '../../events/kit.js';
-import { HOME, DRIVEWAY } from '../cast.js';
+import { car, marker, carGone, person, move, shout, live } from '../../events/kit.js';
+import { HOME, DRIVEWAY, GAVIN_LOOK, GUARD_LOOK, EAU_BRO, MALL_LOT } from '../cast.js';
+import { mount, dismount } from '../segway.js';
+import { eauBroFront } from '../props.js';
+import * as rage from '../rage.js';
 
-export const MALL = { name: 'SouthPark Mall', x: 6290, z: 6080, look: [6199, 9, 6239] }; // the lot by the mall's north-east doors
-
+// Breeze Market (economy.js names the corner store on this spot in story mode): its door, facing south onto the lot
+const BREEZE = { x: 1556, z: -1632, out: 0 };
 const fwd = (h, d) => [Math.sin(h) * d, Math.cos(h) * d];
+const near = (a, x, z, r) => Math.hypot(a.x - x, a.z - z) < r;
 // a camera just in front of someone, looking at their face
-function onFace(me, dist = 2.6, side = 0.5) {
-  const [fx, fz] = fwd(me.h, dist), [sx, sz] = fwd(me.h + Math.PI / 2, side), y = me.y + 1.6;
-  return { cam: [me.x + fx + sx, y, me.z + fz + sz], look: [me.x, y - 0.05, me.z] };
+function onFace(p, dist = 2.6, side = 0.5) {
+  const [fx, fz] = fwd(p.h, dist), [sx, sz] = fwd(p.h + Math.PI / 2, side), y = (p.y ?? W.groundHeight(p.x, p.z)) + 1.6;
+  return { cam: [p.x + fx + sx, y, p.z + fz + sz], look: [p.x, y - 0.05, p.z] };
 }
+// over one shoulder (a) at the other's face (b)
+function overShoulder(a, b, side = 0.55) {
+  const h = Math.atan2(b.x - a.x, b.z - a.z), [bx, bz] = fwd(h, -1.4), [sx, sz] = fwd(h + Math.PI / 2, side), ya = (a.y ?? W.groundHeight(a.x, a.z)) + 1.75, yb = (b.y ?? W.groundHeight(b.x, b.z)) + 1.55;
+  return { cam: [a.x + bx + sx, ya, a.z + bz + sz], look: [b.x, yb, b.z] };
+}
+const GUARD_SHOUTS = ['Stop! Mall security!', 'Drop the bag!', 'Freeze, cologne thief!', "You can't outrun a Segway!", 'Somebody grab that kid!', 'I am the law in this mall!'];
 
 export default {
-  id: 'm1a',
+  id: 'm1',
   title: 'Cologne Run',
   start: { x: HOME.door.x + 1.2, z: HOME.door.z }, // (on the front step)
   begin(run) {
     const { ctx } = run;
     run.truck = car(run, V.PICKUP, DRIVEWAY.x, DRIVEWAY.z, DRIVEWAY.h, 0x141414);
     run.truck.mission = true;
+    run.props.push(eauBroFront(ctx.scene, EAU_BRO.x, 6210.88, Math.PI)); // (the shopfront on the mall's north wall)
     const g = W.groundHeight(HOME.x, HOME.z), me = ctx.me(), T = run.truck;
     run.st = 'intro';
     run.cut([
-      { dur: 4.2, title: 'Cologne Run', cam: [HOME.x + 24, g + 6, HOME.z + 13], to: { cam: [HOME.x + 15, g + 3.4, HOME.z + 7] }, look: [HOME.door.x, g + 2.4, HOME.door.z],
+      { dur: 4.4, title: 'Cologne Run', cam: [HOME.x + 17, g + 4.2, HOME.z + 2], to: { cam: [HOME.x + 11, g + 2.8, HOME.z + 1] }, look: [HOME.door.x, g + 2.2, HOME.door.z - 2],
         at: () => ctx.place(HOME.x + 1, g, HOME.z, Math.PI / 2) },
       () => ({ dur: 3.2, ...onFace(me), line: ['Flynn', "Tim's at work till six."] }),
-      { dur: 3.6, cam: [T.x + 6, g + 2.2, T.z + 5.5], to: { cam: [T.x + 5, g + 1.8, T.z + 3.5] }, look: [T.x, g + 1, T.z], line: ['Flynn', "And his truck's just sitting there. Keys on the hook."] },
+      { dur: 3.6, cam: [T.x + 7, g + 2.4, T.z + 4.5], to: { cam: [T.x + 6, g + 1.9, T.z + 3] }, look: [T.x, g + 1, T.z], line: ['Flynn', "And his truck's just sitting there. Keys on the hook."] },
       () => ({ dur: 4.2, ...onFace(me, 3.4, -0.9), line: ['Flynn', 'Eau Bro at SouthPark. A whole wall of cologne and one kid at the register.'] }),
       () => ({ dur: 3.2, ...onFace(me, 2.2, 0.3), line: ['Flynn', "In and out. He'll never even know it was gone."] }),
     ], () => { ctx.camBehind(me.h); run.st = 'truck'; run.line("Get in *Tim's truck*."); });
   },
-  step(run) {
-    const { ctx } = run, me = ctx.me(), T = run.truck;
-    if (run.st === 'intro' || run.st === 'arrive') return;
+  step(run, dt) {
+    const { ctx } = run, me = ctx.me(), T = run.truck, inTruck = me.veh === T, room = ctx.room();
+    if (run.guards) stepGuards(run, dt);
+    if (run.st === 'busy') return;
     if (carGone(T) || T.hp <= 0) { run.fail("Tim's truck was wrecked"); return; }
-    const inTruck = me.veh === T;
-    if (run.st === 'truck' && inTruck) {
-      run.st = 'drive'; run.wp = { x: MALL.x, z: MALL.z }; ctx.waypoint(MALL.x, MALL.z);
-      run.dest = marker(run, MALL.x, MALL.z, 0xffd23f, 4, 3);
-      run.line('Drive to *SouthPark Mall* in Moline.'); run.out = false;
-      return;
+    switch (run.st) {
+      case 'truck':
+        if (inTruck) { run.st = 'drive'; goDrive(run); }
+        return;
+      case 'drive':
+        if (!inTruck && !run.out) { run.out = true; run.line("Get back in *Tim's truck*."); }
+        else if (inTruck && run.out) { run.out = false; goDrive(run); }
+        if (inTruck && near(T, MALL_LOT.x, MALL_LOT.z, 9) && Math.abs(T.speed) < 3) {
+          run.st = 'busy'; T.speed = 0; for (const m of [...run.marks]) run.drop(m);
+          const g = W.groundHeight(EAU_BRO.x, EAU_BRO.z);
+          run.cut([
+            { dur: 4.2, cam: [T.x - 9, g + 2.6, T.z - 9], to: { cam: [T.x - 7, g + 3.4, T.z - 6] }, look: [EAU_BRO.x, g + 3, EAU_BRO.z], line: ['Flynn', "SouthPark. Eau Bro's right inside these doors."] },
+            { dur: 3.2, cam: [T.x + 2.5, g + 1.5, T.z - 3.5], look: [T.x, g + 1.2, T.z], line: ['Flynn', 'Midwestern Iron bag. Time to fill it.'] },
+          ], () => {
+            ctx.camBehind(T.h); run.st = 'door';
+            Object.assign(EAU_BRO, { cooldown: 0, progress: 0, robbed: false, alarm: false, alarmed: false }); ctx.addStore(EAU_BRO);
+            run.doorMark = marker(run, EAU_BRO.x, EAU_BRO.z - 0.7, 0xffd23f, 1.1, 2.2);
+            run.line('Go into *Eau Bro*.');
+          });
+        }
+        return;
+      case 'door':
+        if (!me.veh && !room && near(me, EAU_BRO.x, EAU_BRO.z - 0.7, 1.3)) { run.st = 'inside'; run.told = false; ctx.enterRoom(EAU_BRO); }
+        return;
+      case 'inside':
+        if (room && room.store === EAU_BRO) {
+          if (!run.told) { run.told = true; run.line('Hold up the @clerk@: point your gun at him.'); }
+          if (EAU_BRO.robbed) { run.st = 'robbed'; run.line('Get out with the cologne.'); }
+        } else if (!room && run.told) { run.st = 'door'; run.line('Go into *Eau Bro*.'); } // (walked out without it)
+        return;
+      case 'robbed':
+        if (room && ctx.nearExit()) ctx.leaveRoom();
+        if (!room) { run.st = 'busy'; setTimeout(() => guardsArrive(run), 500); }
+        return;
+      case 'chase': {
+        const P = me.veh || me, alive = run.guards.filter((w) => live(w));
+        run.grabT = !me.veh && alive.some((w) => near(w, me.x, me.z, 1.4)) ? (run.grabT || 0) + dt : 0; // (a guard right on you for a second and a half)
+        if (run.grabT > 1.5) { run.fail('Mall security caught you'); return; }
+        const far = alive.every((w) => !near(w, P.x, P.z, 130));
+        run.farT = far ? (run.farT || 0) + dt : 0;
+        if (run.farT > 4) {
+          run.st = 'lost'; ctx.feed('You lost the mall cops');
+          if (!inTruck) run.line("Get back in *Tim's truck*.");
+        }
+        return;
+      }
+      case 'lost':
+        if (inTruck) travel(run);
+        return;
+      case 'meet': {
+        const G = run.gavin;
+        if (!live(G) || G.hp < run.gavinHp) { run.fail('You hurt Gavin'); return; }
+        if (!me.veh && near(me, G.x, G.z, 2.6)) talk(run);
+        return;
+      }
+      case 'vape':
+        if (live(run.gavin) && (run.leaveT += dt) < 14) { run.leaveH = move(run.gavin, run.leaveH, 1.4, dt); } // (Gavin heads off up the street)
+        if (run.bought) { run.st = 'busy'; run.pass('Cologne Run'); }
+        return;
     }
-    if (run.st !== 'drive') return;
-    if (!inTruck && !run.out) { run.out = true; run.line("Get back in *Tim's truck*."); }
-    else if (inTruck && run.out) { run.out = false; ctx.waypoint(MALL.x, MALL.z); run.line('Drive to *SouthPark Mall* in Moline.'); }
-    if (inTruck && Math.hypot(T.x - MALL.x, T.z - MALL.z) < 7 && Math.abs(T.speed) < 3) {
-      run.st = 'arrive'; T.speed = 0;
-      const g = W.groundHeight(MALL.x, MALL.z);
-      run.cut([
-        { dur: 4.5, cam: [T.x + 9, g + 3, T.z - 8], to: { cam: [T.x + 6, g + 4.5, T.z - 3] }, look: MALL.look, line: ['Flynn', "SouthPark. Eau Bro's right inside."] },
-      ], () => { ctx.camBehind(T.h); run.pass('Cologne Run: the opening'); });
-    }
+  },
+  // the corner store counter (main.js): the vape, while this mission waits for it
+  vapeBought(run) { if (run.st === 'vape') run.bought = true; },
+  end(run) {
+    ctx_(run).removeStore(EAU_BRO);
+    for (const w of run.guards || []) dismount(w);
   },
   blips(run) {
-    const me = run.ctx.me(), T = run.truck;
-    if (run.st === 'drive' && me.veh === T) return [{ x: MALL.x, z: MALL.z, type: null, color: '#ffd23f', size: 6, label: '', name: MALL.name }];
-    return T ? [{ x: T.x, z: T.z, type: null, color: '#40c4ff', size: 5.5, label: '', name: "Tim's truck" }] : [];
+    const me = run.ctx.me(), T = run.truck, out = [], inTruck = me.veh === T, Y = '#ffd23f';
+    const tb = () => T && out.push({ x: T.x, z: T.z, type: null, color: '#40c4ff', size: 5.5, label: '', name: "Tim's truck" });
+    if (run.st === 'truck' || ((run.st === 'drive' || run.st === 'lost') && !inTruck)) tb();
+    else if (run.st === 'drive') out.push({ x: MALL_LOT.x, z: MALL_LOT.z, type: null, color: Y, size: 6, label: '', name: MALL_LOT.name });
+    else if (run.st === 'door' || run.st === 'inside') out.push({ x: EAU_BRO.x, z: EAU_BRO.z, type: null, color: Y, size: 6, label: '', name: 'Eau Bro' });
+    else if (run.st === 'chase') for (const w of run.guards) if (live(w)) out.push({ x: w.x, z: w.z, type: null, color: '#e5484d', size: 4.5, label: '', name: 'Mall security' });
+    else if (run.st === 'meet' && run.gavin) out.push({ x: run.gavin.x, z: run.gavin.z, type: null, color: '#40c4ff', size: 5.5, label: '', name: 'Gavin' });
+    else if (run.st === 'vape') out.push({ x: BREEZE.x, z: BREEZE.z, type: null, color: Y, size: 6, label: '', name: 'Breeze Market' });
+    return out;
   },
 };
+const ctx_ = (run) => run.ctx;
+
+function goDrive(run) {
+  const { ctx } = run;
+  run.wp = { x: MALL_LOT.x, z: MALL_LOT.z }; ctx.waypoint(MALL_LOT.x, MALL_LOT.z);
+  if (!run.dest) run.dest = marker(run, MALL_LOT.x, MALL_LOT.z, 0xffd23f, 4, 3);
+  run.line('Drive to *SouthPark Mall* in Moline.');
+}
+
+// out of the shop: three mall cops on Segways come at him from along the mall front
+function guardsArrive(run) {
+  if (run.done) return;
+  const { ctx } = run, me = ctx.me(), x = EAU_BRO.x, z = EAU_BRO.z;
+  if (run.doorMark) { run.drop(run.doorMark); run.doorMark = null; }
+  run.guards = [[x - 38, z - 3], [x + 40, z - 3], [x + 8, z - 46]].map(([gx, gz]) => {
+    const w = person(run, 'police', gx, gz, Math.atan2(me.x - gx, me.z - gz), GUARD_LOOK.slice());
+    mount(w); w.hp = 120; return w;
+  });
+  run.st = 'exit';
+  const g = W.groundHeight(x, z);
+  run.cut([
+    () => ({ dur: 2.6, cam: [me.x + 3, g + 1.8, me.z - 3.5], look: [x - 38, g + 1.2, z - 3], line: ['Guard', 'HEY! Mall security! Stop right there!'] }),
+    () => ({ dur: 2.4, ...onFace(me, 2.4, 0.4), line: ['Flynn', 'Oh, come on. Segways?'] }),
+  ], () => { ctx.camBehind(me.h + Math.PI); run.st = 'chase'; run.line('Lose the #mall cops#.'); });
+}
+function stepGuards(run, dt) {
+  const me = run.ctx.me(), P = me.veh || me;
+  for (const w of run.guards) {
+    if (!live(w)) { if (w.segway) dismount(w); continue; }
+    if (run.st === 'lost' || run.st === 'meet' || run.st === 'vape' || run.st === 'busy') { w.script.speed = 0; continue; }
+    const d = Math.hypot(P.x - w.x, P.z - w.z), sp = run.st === 'exit' ? 2.2 : me.veh ? 12 : 5.6;
+    if (d > 1.0) move(w, Math.atan2(P.x - w.x, P.z - w.z), sp, dt);
+    w.script.speed = 0; w.script.pose = 'stand'; // (gliding: the legs stay still on the deck)
+    if (Math.random() < dt * 0.25 && d < 40) shout(w, GUARD_SHOUTS);
+  }
+}
+
+// lost them: a fade, and the truck is outside Breeze Market in Davenport
+async function travel(run) {
+  const { ctx } = run;
+  run.st = 'busy'; ctx.clearWanted();
+  const [ox, oz] = fwd(BREEZE.out, 16);
+  await ctx.teleport(BREEZE.x + ox + 4, BREEZE.z + oz, BREEZE.out + Math.PI / 2);
+  if (run.done) return;
+  ctx.clearWanted();
+  const [gx, gz] = fwd(BREEZE.out, 4);
+  run.gavin = person(run, 'teen', BREEZE.x + gx - 2, BREEZE.z + gz, BREEZE.out, GAVIN_LOOK.slice());
+  run.gavinHp = run.gavin.hp;
+  run.st = 'meet'; run.line('Give the cologne to @Gavin@.');
+}
+function talk(run) {
+  const { ctx } = run, me = ctx.me(), G = run.gavin;
+  run.st = 'busy';
+  const gh = Math.atan2(me.x - G.x, me.z - G.z); G.h = gh; me.h = gh + Math.PI;
+  run.cut([
+    () => ({ dur: 2.8, ...overShoulder(me, G), line: ['Gavin', 'Flynn! Tell me you got it.'] }),
+    () => ({ dur: 3.4, ...overShoulder(G, me), line: ['Flynn', 'Every bottle. Eau Bro is cleaned out.'] }),
+    () => ({ dur: 3.0, ...overShoulder(me, G), line: ['Gavin', "Legend. Here's your cut."], at: () => ctx.addCash(750, 'Gavin paid for the cologne') }),
+    () => ({ dur: 4.0, ...onFace(G, 2.4, -0.5), line: ['Gavin', "Hey, while I've got you. There's a possum living in my backyard."] }),
+    () => ({ dur: 3.8, ...onFace(G, 2.0, 0.4), line: ['Gavin', 'It hisses at me every night. Can you come get rid of it?'] }),
+    () => ({ dur: 3.0, ...overShoulder(G, me), line: ['Flynn', 'A possum. Sure. Whatever.'] }),
+    () => ({ dur: 2.6, ...overShoulder(me, G), line: ['Gavin', "I'll text you. Don't flake."] }),
+  ], () => {
+    ctx.camBehind(me.h);
+    run.leaveH = G.h + Math.PI * 0.7; run.leaveT = 0;
+    run.st = 'vape'; run.line('Buy a *vape* inside Breeze Market.');
+  });
+}
+export { BREEZE, rage };

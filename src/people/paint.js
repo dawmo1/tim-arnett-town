@@ -9,8 +9,9 @@ import * as THREE from 'three';
 // 8 x 12 cells: the first 64 are the original layout, the rest hold the newer faces, tops, bottoms and hats
 export const ROWS = 12;
 export const CELL = {
+// (tops from 30 on go in the free cells 85-95)
   face: (f, scared) => (f < 10 ? (scared ? 10 : 0) + f : 64 + (f - 10) * 2 + (scared ? 1 : 0)), ski: 20, tim: 21, mascotFace: 22, skin: 23, hair: 24, hat: 25, hatPolice: 26,
-  fixed: 27, tattoo: 28, shoeBoot: 31, top: (i) => (i < 20 ? 32 + i : 72 + i - 20), bottom: (i) => (i < 10 ? 52 + i : 82 + i - 10), shoe: (i) => (i === 2 ? 31 : 62 + i),
+  fixed: 27, tattoo: 28, shoeBoot: 31, top: (i) => (i < 20 ? 32 + i : i < 30 ? 72 + i - 20 : 85 + i - 30), bottom: (i) => (i < 10 ? 52 + i : 82 + i - 10), shoe: (i) => (i === 2 ? 31 : 62 + i),
   trucker: 84,
 };
 const S = 256, N = 8, SIZE = S * N, SIZEY = S * ROWS;
@@ -397,6 +398,15 @@ const TOP_PAINT = {
     const hem = [[0, 0]]; for (let k = 0; k <= 24; k++) hem.push([k / 40, 0.02 + rnd() * 0.06]); hem.push([0.6, 0]); poly(K, 232, hem);
     for (let k = 0; k < 14; k++) radial(rnd() * 0.6, rnd(), 0.03 + rnd() * 0.04, 'rgba(70,55,35,0.25)');
     for (const [a0, a1] of [ARM_L, ARM_R]) { const sl = []; for (let k = 0; k <= 8; k++) sl.push([a0 + (a1 - a0) * k / 8, 0.74 + rnd() * 0.03]); sl.push([a1, 0.7]); sl.push([a0, 0.7]); poly(K, 232, sl); }
+  },
+  trap: () => { // a sublimated trap-shooting team tee (story mode: Flynn's Geneseo trap team shirt): mottled print, chest badge
+    topBase(A, 214, 0.3); collar(K, 232, 0.035); line(A, 200, [[0.24, 1], [0.3, 0.955], [0.36, 1]], 4);
+    const spot = () => { const arm = rnd() < 0.2, u = arm ? 0.6 + rnd() * 0.4 : rnd() * 0.6, v = arm ? 0.72 + rnd() * 0.26 : 0.05 + rnd() * 0.9; return [u, v]; };
+    for (let k = 0; k < 260; k++) { const [u, v] = spot(); ell(B, 222, u, v, 0.004 + rnd() * 0.012, 0.004 + rnd() * 0.01, rnd() * 3); }
+    ell(F, '#14301c', 0.3, 0.7, 0.085, 0.15); ell(F, '#f2efe6', 0.3, 0.7, 0.076, 0.135); ell(F, '#1d5c2e', 0.3, 0.7, 0.068, 0.12);
+    printText('GENESEO', 0.3, 0.725, 0.06, F, '#f0c850', 'Arial Black', 0.55); printText('TRAP TEAM', 0.3, 0.66, 0.036, F, '#ffffff', 'Arial Black', 0.55);
+    ell(F, '#e0782c', 0.3, 0.79, 0.016, 0.02); // a clay target
+    for (const [a0, a1] of [ARM_L, ARM_R]) darken(a0, 0.7, a1, 0.72, 0.2);
   },
 };
 // ---------------- bottoms (pelvis band v 0.8..1 around; legs: left u 0..0.5, right 0.5..1, v 0 ankle .. 0.8 hip) ----------------
