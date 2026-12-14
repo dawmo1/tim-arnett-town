@@ -827,7 +827,7 @@ const connecting = connect().then(async (ok) => {
   profile = await loadProfile();
   if (profile && profile.pos && typeof profile.pos.x === 'number') savedPos = profile.pos;
   me.name = STORY ? 'Flynn' : storedName || cleanName(profile && profile.n) || randomName();
-  me.look = STORY ? FLYNN_LOOK.slice() : profile && Array.isArray(profile.look) ? normLook(profile.look) : randomLook();
+  me.look = STORY ? storyLook() : profile && Array.isArray(profile.look) ? normLook(profile.look) : randomLook();
   if (profile?.prop) property.setData(profile.prop); // (your places: spawn choices on the Play map)
   property.ready(); // the listings (property.js): For Sale signs, your blips, the Play map's homes
   if (STORY) menuDefault('story');
@@ -4623,8 +4623,11 @@ const NAMES = { tee: 'T-shirt', tank: 'Tank top', polo: 'Polo', shirt_s: 'Short-
   cap: 'Baseball cap', beanie: 'Beanie', hard: 'Hard hat', full: 'Full beard', goatee: 'Goatee', mustache: 'Mustache', shades: 'Sunglasses', clear: 'Glasses', ski: 'Ski mask', tim: 'Tim Arnett mask',
   puffer: 'Puffer jacket', denim: 'Denim jacket', jersey: 'Sports jersey', scrubs: 'Scrubs', chore: 'Work jacket', graphic: 'Quad Cities tee', camo: 'Camo hunting jacket', cardigan: 'Cardigan', torn: 'Torn T-shirt', leggings: 'Leggings',
   trucker: 'Seed cap', cowboy: 'Cowboy hat', bucket: 'Bucket hat', sidepart: 'Side part', slick: 'Slicked back', fade: 'Skin fade', pixie: 'Pixie cut', wavy: 'Long waves', braids: 'Braids', manbun: 'Man bun', flattop: 'Flat top', spiky: 'Spiky', cornrows: 'Cornrows', pompadour: 'Pompadour', mullet: 'Mullet', chinstrap: 'Chin strap', boxed: 'Short beard' };
+// Flynn's clothes in story mode: his own look until he buys something (a clothes store), then that, kept with the story save
+function storyLook() { try { const l = JSON.parse(localStorage.getItem('tat-story-look') || 'null'); if (Array.isArray(l) && l.length >= 19) return normLook(l); } catch { /* private mode */ } return FLYNN_LOOK.slice(); }
 function setLook(look) {
   me.look = look;
+  if (STORY) try { localStorage.setItem('tat-story-look', JSON.stringify(look)); } catch { /* private mode */ }
   const g = me.ch.g, pos = g.position.clone(), rot = g.rotation.y;
   scene.remove(g); me.ch = makeCharacter(look); scene.add(me.ch.g); me.ch.g.position.copy(pos); me.ch.g.rotation.y = rot;
   netSetLook(look); markDirty();
@@ -5196,7 +5199,11 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
   // the frame, and the colour grade of a memory
   shotFx: (from, to, kind = 'rifle') => { fx.tracer(from, to); fx.muzzleFlash(from); fx.soundShot(kind, 0, from.x, from.z); },
   hurtCar: (v, n) => damageVehicle(v, n), hideMe: (on) => { me.ch.g.visible = !on; me.hidden = !!on; },
-  grade: (css) => { renderer.domElement.style.filter = css || ''; } });
+  grade: (css) => { renderer.domElement.style.filter = css || ''; },
+  // freeplay errands (story prep.js): what he's bought, where the nearest shops are, and whether he's in a mod shop
+  ownedGuns: () => me.owned.size, armor: () => me.armor, mask: () => normLook(me.look)[18] > 0, inModShop: () => modshop.active(),
+  nearestModShop: (x, z) => { const s = modshop.nearest(x, z); return s && { x: s.x + s.nx * 3, z: s.z + s.nz * 3 }; },
+  nearestStore: (kind, x, z) => { let b = null, bd = 1e9; for (const st of stores) { if (st.kind !== kind || st.story) continue; const d = Math.hypot(st.x - x, st.z - z); if (d < bd) { bd = d; b = st; } } return b && { x: b.x, z: b.z }; } });
 // Flynn's rage (src/story/rage.js): the vape hit, the rage's shout, the blackout's wreckage and the cops it brings
 story.rage.initRage({ me: () => me, say: (t) => say(me, t, 2.5), fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; }, feed: (t) => ui.addFeed(t),
   sound: (k) => { if (k === 'rage') fx.soundHit('none', true); },

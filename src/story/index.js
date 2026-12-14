@@ -20,6 +20,7 @@ import pizza from './missions/pizza.js';
 import sickday from './missions/sickday.js';
 import gavinw from './missions/gavinw.js';
 import * as escape from './escape.js';
+import * as prep from './prep.js';
 import * as rage from './rage.js';
 import * as screens from './screens.js';
 import { storyPush } from '../net.js';
@@ -39,7 +40,7 @@ const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(prog)); } c
 
 // main.js: { scene, me(), lock(), waypoint(x, z), clearWaypoint(x, z), announce(t, sub, col), feed(t), place(x, y, z, h),
 // camBehind(h), sound(k) }
-export function initStory(c) { ctx = c; cut.setSolids(() => K.ctx?.vehicles() || []); cut.setPeople(() => [ctx.me(), ...(run?.people || [])]); for (const M of MISSIONS) M._me = () => ctx.me(); escape.initEscape(() => ctx.me()); }
+export function initStory(c) { ctx = c; cut.setSolids(() => K.ctx?.vehicles() || []); cut.setPeople(() => [ctx.me(), ...(run?.people || [])]); for (const M of MISSIONS) M._me = () => ctx.me(); escape.initEscape(() => ctx.me(), (v, n) => ctx.hurtCar?.(v, n)); }
 export { escape };
 // M.auto (Mission 1): starts by itself as story mode begins, so nobody walks past the opening (Dain, 2026-12-13);
 // after a fail it's the usual marker
@@ -144,6 +145,7 @@ export function updateStory(dt) {
   }
   if (failT > 0) { failT -= dt; return; }
   if (sideJobs(dt)) return; // (only ever between missions: never during one, a fail's retry or a cut-scene)
+  if (prep.active(prog) && !cut.active()) prep.update(dt, prog, ctx, save); // (Tim's to-do list between Missions 4 and 5)
   const M = nextMission();
   if (!M) return;
   if (!ready(M)) { // (freeplay first: the clock only runs while you play, not in a cut-scene or the pause menu)
@@ -161,7 +163,7 @@ export function updateStory(dt) {
   if (d > 2.2) armed = true;
   else if (armed && d < 1.4 && !me.veh && !me.dead && !(ctx.stars?.() > 0)) { armed = false; if (cp) restart(cp); else begin(M); }
 }
-const ready = (M) => !M.wait || prog.free >= M.wait;
+const ready = (M) => (M.ready ? M.ready(prog) : !M.wait || prog.free >= M.wait);
 // Side jobs from friends (Dain, 2026-12-14): each side module has an `offer` { from, after, before?, first?, msg, yes:
 // [you send, they answer], no: [...] }. Tae texts half a minute into the freeplay after Mission 2; Josh, Eric and Gavin W
 // text at random (1-2.5 minutes of freeplay apart) between missions. One unanswered text at a time; yes starts the job
@@ -206,7 +208,8 @@ function gpsTarget() {
   if (cut.active()) return gps; // (hold it through a cut-scene)
   if (run) return (run.M.blips?.(run) || []).find((b) => b.gps !== false) || null;
   const M = nextMission();
-  return M && failT <= 0 && !retry && !restarting && ready(M) ? M.start : null;
+  if (M && failT <= 0 && !retry && !restarting && ready(M)) return M.start;
+  return prep.active(prog) && !prep.done(prog) ? prep.target(prog, ctx) : null;
 }
 function storyGps(me) {
   const t = gpsTarget();
@@ -222,7 +225,8 @@ export function blips() {
   const car = escape.blip(), withCar = (list) => (car && !list.some((b) => b.name === car.name) ? [...list, car] : list);
   if (run) return withCar(run.M.blips?.(run) || []);
   const M = nextMission();
-  return withCar(M && failT <= 0 && !retry && !restarting && ready(M) ? [{ x: M.start.x, z: M.start.z, color: '#ffd23f', size: 7, label: 'F', name: M.title }] : []);
+  if (M && failT <= 0 && !retry && !restarting && ready(M)) return withCar([{ x: M.start.x, z: M.start.z, color: '#ffd23f', size: 7, label: 'F', name: M.title }]);
+  return withCar(prep.active(prog) && !prep.done(prog) ? prep.blips(prog, ctx) : []);
 }
 // the rage meter (main.js: the yellow bar under the minimap, V to hit the vape, melee damage and run speed)
 export { rage };
@@ -251,3 +255,4 @@ export function use() { if (run && !run.done) return !cut.active() && !!run.M.us
 // leaving the page: one last upload (best effort)
 if (STORY) addEventListener('pagehide', () => storyPush());
 export const debugState = () => ({ retry, restarting, failT }); // (debug / testing)
+export const ctxOf = () => ctx; // (debug / testing)

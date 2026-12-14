@@ -265,7 +265,7 @@ const swatch = (c) => `<i class="sw" style="background:#${c.toString(16).padStar
 // (every car that isn't yours or another player's: types with no registration price can only be sold)
 // (and never another player's: their record's owner, or a car that came out of their garage, its id made from their uid;
 // Dain 2026-12-14, "make it so people can't sell other people's cars")
-export const street = (v) => !mine(v) && !v.owner && !ctx?.othersCar?.(v);
+export const street = (v) => !mine(v) && !v.owned && !v.owner && !ctx?.othersCar?.(v); // (v.owned: Flynn's Escape in story mode)
 function menu(v) {
   if (street(v)) return ownRows(v);
   const bike = v.T.bike;
