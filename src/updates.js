@@ -4,6 +4,9 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.19', date: '2026-12-14', title: 'No hiding from contracts', items: [
+    'With a contract on you, the stay-alive countdown pauses while you\'re inside your own garage or home. Go outside to keep it.',
+  ] },
   { v: '0.9.18', date: '2026-12-14', title: 'Players are back on screen', items: [
     'Fixed other players sometimes being invisible.',
     'A contract on your head now shows a big warning and a countdown on screen.',
