@@ -482,6 +482,12 @@ export function hostUpdate(dt, players) {
     let inp = { throttle: Math.abs(ad) > 0.7 && v.speed > 13 ? 0 : 1, brake: Math.abs(ad) > 0.9 && v.speed > 15 ? 0.6 : 0, steer: clamp(ad * 2, -1, 1), handbrake: Math.abs(ad) > 1.3 && v.speed > 12 };
     if (dist < (p.sweeping ? 6 : 10 + Math.abs(v.speed) * 0.9) && (!p.inVeh || (p.stars >= 2 && (p.speed || 0) < 3 && !p.home))) inp = { throttle: 0, brake: v.speed > 0.5 ? 1 : 0, steer: inp.steer };
     if (p.home && (v.speed > 12 || dist < 15)) inp = { throttle: 0, brake: dist < 15 ? 1 : 0.3, steer: inp.steer }; // no hurry heading home
+    // a touch slower than the car allows (Dain, 2026-12-14: "they just magnet to people's cars"): 88% of the pedal, top
+    // speed held to 90%, and right behind a suspect's car no more than 3 m/s quicker than it, so they close in, not glue on
+    if (inp.throttle > 0) {
+      const cap = Math.min(v.T.max * 0.9, p.inVeh && dist < 25 && !p.home ? (p.speed || 0) + 3 : Infinity);
+      inp.throttle = Math.abs(v.speed) > cap ? 0 : inp.throttle * 0.88;
+    }
     if (u.revT > 0) { u.revT -= dt; inp = { throttle: 0, brake: 1, steer: -inp.steer }; }
     else if (inp.throttle > 0 && Math.abs(v.speed) < 1.5) {
       u.stuckT += dt;

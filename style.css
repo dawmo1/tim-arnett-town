@@ -362,6 +362,13 @@ button { font: inherit; }
 #bankLine i { width: 22px; height: 20px; background: #e8f1ff; border: 2px solid #000; clip-path: polygon(50% 0, 100% 32%, 100% 42%, 90% 42%, 90% 80%, 100% 80%, 100% 100%, 0 100%, 0 80%, 10% 80%, 10% 42%, 0 42%, 0 32%); }
 #bankLine.neg { color: #ff6b6b; }
 #bankLine.on { display: flex; animation: delta 5s ease-out forwards; }
+/* a contract on our head (Dain 2026-12-14: "make the alert bigger, a timer on their screen") */
+#bountyBox { margin: 6px 0 4px auto; padding: 7px 12px 8px; background: linear-gradient(90deg, rgba(120,0,0,.0), rgba(150,8,8,.88) 18%); border-right: 5px solid #ff3b30; text-align: right; display: flex; flex-direction: column; align-items: flex-end; animation: bountyPulse 1.6s ease-in-out infinite; }
+#bountyBox[hidden] { display: none; }
+#bountyBox b { font: 400 24px/1 var(--display); color: #fff; letter-spacing: 1.5px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+#bountyBox .amt { font: 400 30px/1.05 var(--display); color: #ff6259; letter-spacing: 1px; -webkit-text-stroke: 3.5px #000; paint-order: stroke fill; }
+#bountyBox .left { font: 600 15px/1.2 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
+@keyframes bountyPulse { 50% { box-shadow: 0 0 18px rgba(255,40,30,.55); } }
 #cashDelta { display: none; font: 400 28px/1 var(--display); color: #8fe38a; letter-spacing: 1px; -webkit-text-stroke: 3.2px #000; paint-order: stroke fill; }
 #cashDelta.down { color: #ff6259; }
 #cashDelta.on { display: block; animation: delta 3s ease-out forwards; }

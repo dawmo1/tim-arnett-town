@@ -1089,7 +1089,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   D.bake(g); // one mesh per material (the TV screen stays its own: it switches)
   // the cars kept here, parked in the bays (just their looks: walk up and E drives one out)
   const parked = [];
-  const mine = part === 'garage' && !photo ? garage.carsAt(p.id) : [];
+  const mine = part === 'garage' && !photo && !guest ? garage.carsAt(p.id) : []; // (a guest's copy: their own garage list isn't the owner's, so the bays stay empty)
   mine.slice(0, cars.length).forEach((c, k) => {
     if (!TYPES[c.ti]) return;
     const b = cars[k], v = makeVehicle(`show_${p.id}_${k}`, c.ti, c.color, { x: b.x, z: b.z, h: b.h });
@@ -1115,10 +1115,11 @@ export function freePhoto(R) {
 }
 // Go in: build the room (part 'home' or 'garage') under the door and stand at its entry (or, having just parked, by your
 // car in the garage). Returns where to stand.
-// guest: let in by the owner at their doorbell (main.js): their home, never the garage (that's the guest's own cars)
+// guest: let in by the owner at their doorbell (main.js): the room the owner is in (home or garage; a guest's garage
+// has empty bays, since only the owner's game knows their cars)
 export function enter(p, part = hasHome(p) ? 'home' : 'garage', atCar = -1, guest = false) {
   interior.leave();
-  if (guest) part = 'home';
+  if (guest && part !== 'garage') part = 'home';
   if (part === 'garage' && !hasGarage(p)) part = 'home';
   if (part === 'home' && !hasHome(p)) part = 'garage';
   const gy = W.groundHeight(p.x, p.z), R = build(p, p.x, gy - DEPTH, p.z, part, guest);

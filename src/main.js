@@ -480,6 +480,8 @@ addEventListener('keydown', (e) => {
   if (paused) { pauseKey(e); return; }
   if (e.code === 'Backquote' && !e.repeat && !minigames.isOpen()) { e.preventDefault(); keys.clear(); mouseDown = false; aiming = false; closeWheel(false); document.exitPointerLock?.(); openConsole(); return; }
   if (blackedOut() && e.key !== 'Escape') { e.preventDefault(); return; } // passed out: no moving, shooting or using things
+  // stuck in a wall or a building: K with the weapon wheel up kills you, to respawn clear of it (Dain, 2026-12-14)
+  if (wheelOpen && e.code === 'KeyK' && !e.repeat && playing && !me.dead) { e.preventDefault(); keys.clear(); me.lastBy = ''; me.lastByUid = ''; die(); return; }
   if (wheelOpen && wheel.key(e)) { e.preventDefault(); return; } // wheel up: arrows step round it, Enter picks, Esc closes
   if (phone.key(e)) { e.preventDefault(); mouseDown = false; aiming = false; me.lockOn = null; return; } // phone up: arrows / Enter / Backspace / Esc belong to it; drop held fire/aim
   if (e.key === 'Escape' && !locked) { openPause(); return; }
@@ -3972,13 +3974,15 @@ function updateRemotes(dt) {
     if (s.length <= 25 && p.sAt) {
       if (p.sAt !== r.slowAt) {
         const gap = r.slowAt ? (p.sAt - r.slowAt) / 1000 : 0;
-        if (r.slowS && gap > 0.5 && gap < 10 && !r.dead) { r.svx = (s[0] - r.slowS[0]) / gap; r.svz = (s[2] - r.slowS[2]) / gap; if (Math.hypot(r.svx, r.svz) > 90) r.svx = r.svz = 0; }
+        if (r.slowS && gap > 0.5 && gap < 10 && !r.dead) { r.svx = (s[0] - r.slowS[0]) / gap; r.svz = (s[2] - r.slowS[1]) / gap; if (Math.hypot(r.svx, r.svz) > 90) r.svx = r.svz = 0; }
         else r.svx = r.svz = 0;
         r.slowAt = p.sAt; r.slowS = [s[0], s[2]];
       }
       const sa = Math.min(4.5, (performance.now() - p.sAt) / 1000);
       if (r.svx || r.svz) { tx += r.svx * sa; tz += r.svz * sa; }
     } else r.slowAt = 0;
+    if (!Number.isFinite(tx) || !Number.isFinite(tz)) { tx = s[0]; tz = s[2]; r.svx = r.svz = 0; } // (never let a bad guess hide them)
+    if (!Number.isFinite(r.x) || !Number.isFinite(r.z) || !Number.isFinite(r.y)) { r.x = tx; r.y = s[1]; r.z = tz; }
     const k = snapRemotes ? 1 : Math.min(1, dt * 10), ox = r.x, oz = r.z;
     r.x += (tx - r.x) * k; r.y += (s[1] - r.y) * k; r.z += (tz - r.z) * k; r.h += angDiff(r.h, s[3]) * k;
     r.vx = snapRemotes ? 0 : (r.x - ox) / dt; r.vz = snapRemotes ? 0 : (r.z - oz) / dt;
@@ -4311,7 +4315,7 @@ function inOtherRoom(r) {
   return !((R.guest && hostOf?.uid === r.uid) || (!R.guest && myGuests.has(r.uid)));
 }
 function inAt(p) {
-  if (!net.online || !property.hasHome(p)) return [];
+  if (!net.online || !p) return []; // (garages and hangars too: Dain 2026-12-14, "people can't ring into other people's garages")
   const gy = W.groundHeight(p.x, p.z), out = [];
   for (const r of remotes.values()) if (!r.away && !r.dead && r.y < gy - 200 && Math.hypot(r.x - p.x, r.z - p.z) < 25) out.push(r);
   return out;
@@ -4330,7 +4334,7 @@ function gotRing(e) {
   rings.push({ from: e.from, name, p, at: performance.now() });
   fx.soundDoorbell(); ui.addFeed(`${name} is at your door`);
 }
-function answerRing(r, ok) { sendEvent('ringAns', { to: r.from, p: r.p.id, ok: ok ? 1 : 0, n: me.name }); if (ok) { myGuests.add(r.from); ui.flashPrompt(`You let ${r.name} in`); } }
+function answerRing(r, ok) { sendEvent('ringAns', { to: r.from, p: r.p.id, ok: ok ? 1 : 0, n: me.name, pt: interior.room?.part === 'garage' ? 'garage' : 'home' }); if (ok) { myGuests.add(r.from); ui.flashPrompt(`You let ${r.name} in`); } }
 function ringAnswered(e) {
   if (!ringing || ringing.uid !== e.from || ringing.p.id !== e.p) return;
   const p = ringing.p, who = ringing.name; ringing = null;
@@ -4338,7 +4342,8 @@ function ringAnswered(e) {
   if (me.dead || me.veh || interior.room || wanted.stars > 0 || Math.hypot(p.x - me.x, p.z - me.z) > 8) { ui.flashPrompt(`${who} opened the door, but you'd gone`); return; }
   ui.flashPrompt(`${who} let you in`); hostOf = { uid: ringing?.uid ?? e.from, name: who, p, gone: 0 };
   me.crouch = false; me.move = null; cover.leave(); anim.stop(); myAct = null;
-  if (!propcut.walkIn(p, 'home', me, true)) enterHome(p, 'home', -1, false, true);
+  const part = e.pt === 'garage' && property.hasGarage(p) ? 'garage' : property.hasHome(p) ? 'home' : 'garage'; // (the room they're in)
+  if (!propcut.walkIn(p, part, me, true)) enterHome(p, part, -1, false, true);
 }
 // a few times a second: rings time out; one waiting at the door comes up as a choice when you're free to answer
 // Mostly Mutual (Dain 2026-12-09): a player's insured car we destroyed (we're who it burned for): our game bills us its
@@ -4542,6 +4547,7 @@ pay.initPay({ send: sendEvent, uid: () => net.uid, players: () => net.players, o
 initCarMkt({ name: () => me.name, ready: () => profileReady, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
 initPayouts({ db: roomDb, uid: () => net.uid, ready: () => profileReady, save: () => saveNow() });
 bounty.initBounty({ alive: () => playing && !me.dead, db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
+  alert: (total, added) => { ui.announce('CONTRACT ON YOU', `${added < total ? `+$${added.toLocaleString('en-US')}: ` : ''}$${total.toLocaleString('en-US')} on your head. Stay alive ${bounty.SURVIVE / 60000} minutes and it's yours`, '#ff3b30'); fx.soundLock(true); },
   pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), posOf: (uid) => { const r = remotes.get(uid); return r && !r.dead ? { x: r.x, z: r.z } : null; } });
 garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty(),
   // who wrecked a personal car: another player (they pay the deductible), else null (you, the police, townspeople)
@@ -5194,6 +5200,7 @@ function updateHud(dt, t) {
     ui.setHealth(me.hp, me.regen);
     ui.setCash(eco.cash);
     ui.setBank(eco.bank);
+    ui.setBounty(net.online && playing ? bounty.amount(net.uid) : 0, bounty.survivedLeft(), me.dead);
     ui.setArmor(me.armor);
     ui.setBreath((me.swim && swim.under() && !me.dead) || swim.breath() < 1 ? swim.breath() : null); // underwater: the breath meter takes the armor bar
     ui.setSpecial(STORY && story.rage.on() && !me.veh && !me.swim ? story.rage.level() : me.veh ? me.veh.nitro ?? 1 : me.swim ? swim.stamina() : Math.max(drunk.lvl, drugs.loadLevel())); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot

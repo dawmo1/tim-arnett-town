@@ -1205,7 +1205,8 @@ spots = {  # model-frame spots the story code uses (m2.js / m3.js), as world x /
     'GARAGE (by the Christmas boxes)': W(10.2, -5.0), 'front door': W(1.2, 0.0), 'inside: x -8.6..3.2, z -4.6..-0.3 corners': [W(-8.6, -4.6), W(3.2, -0.3)],
     'heights': {'F0': F0, 'F1': F1, 'FG': FG, 'LIV_TV y': LIV_TV[2], 'ROOM_TV y': FLYNN_TV[2]},
 }
-entry = {'clear': [[36314.37, 6347.55, 5.35, 7.6]], 'doors': [], 'solid': solids, 'house': {'name': '931 Robin Ct', 'floors': floors}, 'spots': spots}
+# nolamp keeps the generated street light out from in front of the driveway (Dain, 2026-12-14)
+entry = {'clear': [[36314.37, 6347.55, 5.35, 7.6]], 'nolamp': [[36331, 6337, 7]], 'doors': [], 'solid': solids, 'house': {'name': '931 Robin Ct', 'floors': floors}, 'spots': spots}
 json.dump(entry, open(SCR + 'robin-ct-entry.json', 'w'))
 print('entry', SCR + 'robin-ct-entry.json', len(solids), 'solids', len(floors), 'floors')
 

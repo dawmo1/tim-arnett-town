@@ -118,7 +118,8 @@ function took(all) {
     if (!b || typeof b !== 'object' || !(whole(b.a) > 0)) { delete list[k]; continue; }
     const was = whole(list[k]?.a), now = whole(b.a);
     list[k] = { a: now, n: String(b.n || 'Someone').slice(0, 16), by: b.by && typeof b.by === 'object' ? b.by : {}, t: +b.t || 0, first: list[k]?.first || (k === me && surv.since && was === 0 ? surv.since : +b.t || 1) };
-    if (!loaded) { if (k === me) ctx.feed(`There's a ${fmt(now)} contract on your head`); continue; }
+    if (!loaded) { if (k === me) { ctx.feed(`There's a ${fmt(now)} contract on your head`); ctx.alert?.(now, now); } continue; }
+    if (now > was && k === me) ctx.alert?.(now, now - was); // the big on-screen warning (main.js)
     if (now > was) ctx.feed(k === me ? `Someone put ${fmt(now - was)} on your head` : `${was ? 'The contract' : 'A contract'} on ${list[k].n} is now ${fmt(now)}`);
   }
   if (!loaded) { loaded = true; expT = Date.now() + 5000 + Math.random() * 20000; } // (spread out: everyone joining at once mustn't all race for the refunds)

@@ -15,13 +15,14 @@ export const skey = (k) => (STORY ? k.replace(/^tat-/, 'tat-story-') : k);
 // or shown, so the online world keeps its names and nothing else needs to know. The game's own title (loading screen,
 // main menu, credits) stays.
 const PLAIN = [
-  [/Mayor Tim Arnett|Tim Arnett|Mayor Tim|Mayor Arnett/g, 'the Mayor'], [/MAYOR TIM ARNETT|TIM ARNETT|MAYOR TIM|MAYOR ARNETT/g, 'THE MAYOR'],
+  [/Mayor Tim Arnett|Mayor Tim|Mayor Arnett/g, 'the Mayor'], [/MAYOR TIM ARNETT|MAYOR TIM|MAYOR ARNETT/g, 'THE MAYOR'],
   [/Tim's Threads/g, 'Threads & Co'], [/TIM'S THREADS/g, 'THREADS & CO'],
   [/Arnett Auto/g, 'Metro Auto'], [/ARNETT AUTO/g, 'METRO AUTO'], [/ARNETT\s+AVE/g, 'MAIN ST'], [/Arnett Ave/g, 'Main St'],
   [/Tim FM/g, 'River FM'], [/Tim-Mart|Tim Mart/g, 'Mini Mart'], [/QuikTim/g, 'QuikStop'], [/Hy-Tim/g, 'Hy-Vale'],
   [/Taco Tim|Tim Taco/g, 'Taco Town'], [/Big Tim/g, 'Big Joe'],
-  [/\bArnett's\b/g, "River's"], [/\bArnett\b/g, 'River'], [/\bARNETT\b/g, 'RIVER'],
-  [/\bTim's\b/g, "Joe's"], [/\bTIM'S\b/g, "JOE'S"], [/\bTim\b/g, 'Joe'], [/\bTIM\b/g, 'JOE'],
+  // (Tim Arnett is Flynn's dad: Tim, Tim Arnett and Flynn Arnett stay as they are everywhere; Dain 2026-12-14, "it says Joe
+  // instead of Tim ... don't replace his name")
+  [/(?<!\b(?:Tim|Flynn|TIM|FLYNN)\s)\bArnett's\b/g, "River's"], [/(?<!\b(?:Tim|Flynn|TIM|FLYNN)\s)\bArnett\b/g, 'River'], [/(?<!\b(?:Tim|Flynn|TIM|FLYNN)\s)\bARNETT\b/g, 'RIVER'],
 ];
 const HAS = /tim|arnett/i;
 // story dialogue keeps its names (Dain, 2026-12-14: "i want Tim to be mentioned in dialogue and arnett, just not that

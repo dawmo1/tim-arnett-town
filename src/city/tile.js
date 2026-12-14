@@ -8,7 +8,7 @@ import { M, CELL, STYLE_CELL, SIGN_NAMES } from './mats.js';
 import { Buf, face, tri, obox, panel, lin, hash, PLAIN } from './geom.js';
 import { applyArchetypes, edgeArea, coreAt, HOUSE, pointsOf } from './areas.js';
 import { nameUV, displayName, STRIP_FOOD, GHOST } from './names.js';
-import { realOnly } from '../regions/index.js';
+import { realOnly, regionsIn } from '../regions/index.js';
 import { hangarIn } from './hangars.js';
 import { houseRegion, WIN, GLASS } from './houses.js';
 import { streetSigns, powerLines, parkingDetail, crops, dataPoints, dataLines, placeOff, validatePlacements, regionPlaces, roadHit } from './detail.js';
@@ -1099,6 +1099,9 @@ function canopy(B, glowB, pts, cx, cz, baseY, top, seed, junk, X) {
 // ---------- street lights (placed along roads, deterministic; mapped lamps replace them nearby) ----------
 function streetLights(t, junk, mapped) {
   const out = [];
+  // a region model's `nolamp` circles ([x, z, r]) keep generated lights out (the one in front of 931 Robin Ct's driveway)
+  const nolamp = [];
+  for (const r of regionsIn(t.ox, t.oz, t.ox + TILE, t.oz + TILE)) for (const m of r.models) for (const c of m.nolamp || []) nolamp.push(c);
   for (const id of t.e) {
     const e = G.edges[id]; if (!e) continue;
     const L = roadLook(e, t);
@@ -1112,7 +1115,7 @@ function streetLights(t, junk, mapped) {
       const side = (k + id) % 2 ? 1 : -1, off = e.width / 2 + 0.6;
       const q = placeOff(p.x + Math.cos(p.h) * off * side, p.z - Math.sin(p.h) * off * side, 0.2, { side }); if (!q) continue;
       const x = q.x, z = q.z;
-      if (!inTile(t, x, z) || mapped.some((m) => (m.x - x) ** 2 + (m.z - z) ** 2 < 500)) continue;
+      if (!inTile(t, x, z) || mapped.some((m) => (m.x - x) ** 2 + (m.z - z) ** 2 < 500) || nolamp.some(([cx, cz, r]) => (cx - x) ** 2 + (cz - z) ** 2 < r * r)) continue;
       const l = { x, z, y: terrainHeight(x, z), h: p.h + (side > 0 ? -Math.PI / 2 : Math.PI / 2), placed: true };
       out.push(l);
       if (core && k % 2 === 0) junk.push({ kind: 'banner', x, z, y: l.y, h: l.h }); // seasonal banners downtown

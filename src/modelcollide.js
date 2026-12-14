@@ -139,7 +139,9 @@ function* columnsToBoxes(cols, h, opt, C, fine) { // (a generator too: a big mod
     // over your head) and down higher up (an awning, a roof edge),
     // or down past the ground when it's near the base (slopes); the top up. The cuts below come after, so they're exact.
     // (overhead, an awning or a roof's edge counts however thin: nobody walks there and nothing gets stuck on it)
-    runs = runs.filter(([a, b]) => b - a >= (a > base + 2.2 ? 0.02 : 0.4)).map(([a, b]) => {
+    // (and anything that ends under 0.25 m over the base: a slab's skirt below the ground, like a driveway's, whose top
+    // rounded up to the next metre walled the slab in; Dain 2026-12-14, "it won't let you walk on the driveway")
+    runs = runs.filter(([a, b]) => b - a >= (a > base + 2.2 ? 0.02 : 0.4) && b > base + 0.25).map(([a, b]) => {
       const q = a > base + 10 ? 2 : 0.5;
       return [a < base + 0.6 && !opt.from ? Math.min(a, base - 3) : a > base + 2.7 ? Math.max(base + 2.5, Math.floor(a / q) * q) : Math.min(Math.ceil(a / q) * q, Math.floor(b / q) * q), b > base + 10 ? Math.ceil(b / 2) * 2 : Math.ceil(b)];
     }).filter(([a, b]) => b > a);
