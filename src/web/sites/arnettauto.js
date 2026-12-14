@@ -14,7 +14,7 @@ registerSite({
     draw();
     function draw() {
       refresh();
-      body.replaceChildren(h('p', 'cw-sub', 'Delivery is free. We buy vehicles back for half the list price plus half of what you spent on mods. For mods, repairs, trackers and street-car sales, drive in to the shop on Brady Street.'));
+      body.replaceChildren(h('p', 'cw-sub', 'Delivery is free. We buy vehicles back for a quarter of the list price plus a quarter of what you spent on mods. For mods, repairs, trackers and street-car sales, drive in to the shop on Brady Street.'));
       const list = garage.cars();
       if (!list.length) { body.append(h('p', 'cw-empty', "You don't own any vehicles yet. Try Tim's Discount Wheels, Kimberly Road Auto Plaza, Levee Legends or SkyRiver Air & Marine.")); return; }
       const g = h('div', 'cw-rows'); body.append(g);

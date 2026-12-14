@@ -104,7 +104,10 @@ export function crime(type, x, y, z) {
     // drugs (dealers.js): a street deal only counts if a cop or someone close by sees it; an undercover cop is 2 on the spot
     case 'drugs': civ(1, { r: 22, chance: 0.5 }); break;
     case 'undercover': raise(2, x, z, true); break;
-    case 'tipoff': raise(2, x, z, false); break; // a business sell run (events/biz.js): someone told the cops, they come looking
+    case 'tipoff': raise(2, x, z, false); break;
+    // a stolen car spotted on its way to a mod shop (main.js hotCarCheck): reported, they come looking; 2 stars for a pricey one
+    case 'hotcar': raise(1, x, z, false); break;
+    case 'hotcar2': raise(2, x, z, false); break; // a business sell run (events/biz.js): someone told the cops, they come looking
   }
 }
 

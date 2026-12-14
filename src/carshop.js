@@ -118,10 +118,10 @@ export const priceOf = (ti) => byType.get(ti)?.price || 0;
 // surplus dealer's tanks and trucks at its depot
 export const deliveryOf = (ti) => { const T = TYPES[ti]; return !T ? 'road' : T.plane || T.heli ? 'air' : T.boat ? 'boat' : T.mil ? 'depot' : 'road'; }; // (military ground vehicles: the Arsenal depot)
 
-// selling your own car: half the list price plus half of what you spent on mods (GTA's rule)
-export const sellValue = (c) => Math.round((priceOf(c.ti) * 0.5 + (c.ms || 0) * 0.5) / 10) * 10;
+// selling your own car: a quarter of the list price plus a quarter of what you spent on mods (halved from GTA's half, Dain 2026-12-14)
+export const sellValue = (c) => Math.round((priceOf(c.ti) * 0.25 + (c.ms || 0) * 0.25) / 10) * 10; // (a quarter of list and mods: halved, Dain 2026-12-14; was half)
 // Arnett Auto buys a street car (no papers) for a small share, capped; police, emergency and military: no
-export const streetValue = (ti) => (priceOf(ti) ? Math.min(3000, Math.max(150, Math.round((priceOf(ti) * 0.06) / 10) * 10)) : 0);
+export const streetValue = (ti) => (priceOf(ti) ? Math.min(1500, Math.max(75, Math.round((priceOf(ti) * 0.03) / 10) * 10)) : 0); // (halved, Dain 2026-12-14: was 6%, $150-$3,000)
 // a tracker and insurance makes a street car yours (it goes in the garage)
 // registering a street car (the tracker and insurance): by what kind of vehicle it is (Dain, 2026-12-14: was a flat 10%,
 // $250 at least): cheap runabouts ~15% + $200, everyday cars and trucks 18% + $500, sports / luxury / big rigs 22% + $1,500

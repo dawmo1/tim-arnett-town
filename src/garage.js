@@ -205,7 +205,7 @@ export const carsAt = (where) => store.cars.map((c, i) => ({ ...c, i })).filter(
 // property agent: a sold place's cars go back to Arnett Auto's lot. Returns how many moved.
 export function evict(where) { let n = 0; for (const c of store.cars) if (where && c.where === where) { delete c.where; n++; } if (n) save(); return n; }
 export function setWhere(i, where) { const c = store.cars[i]; if (!c) return; if (where) c.where = String(where).slice(0, 24); else delete c.where; save(); }
-// sell car i (the phone's Arnett Auto page, the mod shop): half the list price plus half its mods. Returns the money, 0 if none.
+// sell car i (the phone's Arnett Auto page, the mod shop): a quarter of the list price plus a quarter of its mods. Returns the money, 0 if none.
 export function sellCar(i, pay = (n, why) => addCash(n, why)) {
   const c = takeCar(i); if (!c) return 0;
   const val = sellValue(c);
@@ -261,7 +261,8 @@ const opt = (label, path, val, price, extra = {}) => ({ label, path, val, price,
 const levels = (path, names, prices, info) => names.map((n, i) => opt(n, path, i, prices[i], { info }));
 const swatch = (c) => `<i class="sw" style="background:#${c.toString(16).padStart(6, '0')}"></i>`;
 // a street car that isn't yours yet (Dain, 2026-12-14): register it or sell it, no mods until it's registered
-const street = (v) => !mine(v) && !v.owner && !!trackerPrice(v.ti) && !(v.T.police || v.T.mil || v.T.plane || v.T.siren);
+// (every car that isn't yours or another player's: types with no registration price can only be sold)
+export const street = (v) => !mine(v) && !v.owner;
 function menu(v) {
   if (street(v)) return ownRows(v);
   const bike = v.T.bike;
@@ -356,13 +357,13 @@ const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) %
 function ownRows(v) {
   if (mine(v)) {
     const val = sellValue(store.cars[v.personal]);
-    return [{ label: 'Sell vehicle', info: `Arnett Auto pays half the list price plus half of what its mods cost: $${val.toLocaleString('en-US')}`, items: [
+    return [{ label: 'Sell vehicle', info: `Arnett Auto pays a quarter of the list price plus a quarter of what its mods cost: $${val.toLocaleString('en-US')}`, items: [
       { label: 'Confirm sale', gain: val, info: 'Removes it from your garage', act: () => sellHere(v, () => sellCar(v.personal)) },
     ] }];
   }
   const tp = trackerPrice(v.ti), sv = streetValue(v.ti);
   if (v.owner) return []; // another player's own car: Arnett Auto won't buy it or put it in your name
-  if (!tp || v.T.police || v.T.mil || v.T.plane || v.T.siren) return [];
+  if (!tp || !sv || v.T.police || v.T.mil || v.T.plane || v.T.siren) return [{ label: 'No work on this one', info: "This shop won't register, buy or mod this vehicle", ok: () => false, no: "This shop won't touch it", act: () => {} }];
   const shop = S?.o?.name || 'Arnett Auto', wait = streetReadyIn(shop);
   return [
     { label: 'Register vehicle', price: tp, info: `Puts this ${v.T.name.toLowerCase()} in your name: tracker and insurance by Mostly Mutual (priced by the kind of vehicle), it joins your garage, and the mod shop opens up for it`, no: `Your garage is full (${cap()} cars)`, ok: () => !full(), act: () => { remember(v); ui.flashPrompt('Registered: it\'s in your garage, mods are open'); } },

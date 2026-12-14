@@ -79,7 +79,7 @@ import { initCarMkt } from './carmkt.js'; // Craig's Lot: the player car market
 import * as bounty from './bounty.js'; // contracts on other players' heads (the Loose Ends site)
 import { initDms, sendDm } from './dms.js'; // texts between players (the phone's Messages app)
 import { initPayouts } from './payouts.js';
-import { claimFee } from './carshop.js';
+import { claimFee, priceOf as carPrice } from './carshop.js';
 import * as minigames from './minigames/index.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent, adminNote } from './admin.js';
 import { initShadowCache, placeSun } from './shadowcache.js';
@@ -628,7 +628,7 @@ let gpsRoute = null, routeT = 0;
 const gpsDirect = () => !!(me.veh && (me.veh.T.plane || me.veh.T.heli || me.veh.T.boat));
 function planRoute(x, z) { return gpsDirect() ? [[x, z], [waypoint.x, waypoint.z]] : W.route(x, z, waypoint.x, waypoint.z); }
 function updateRoute(dt) {
-  if (!waypoint) { gpsRoute = null; gpsEl.hidden = true; return; }
+  if (!waypoint) { gpsRoute = null; gpsEl.hidden = true; gpsLift(); return; }
   const x = me.veh ? me.veh.x : me.x, z = me.veh ? me.veh.z : me.z;
   routeT -= dt;
   const direct = gpsDirect();
@@ -646,11 +646,14 @@ function updateRoute(dt) {
 // "In 120 m turn right onto Brady Street"
 const gpsEl = Object.assign(document.createElement('div'), { id: 'gpsNext', hidden: true });
 document.getElementById('hud').append(gpsEl);
-let gpsTextT = 0;
+let gpsTextT = 0, gpsHpx = -1;
+// the feed (texts, kills, notices) sits just above the directions, however many lines they take (Dain, 2026-12-14:
+// a text card covered a two-line turn)
+function gpsLift() { const h = gpsEl.hidden ? 0 : gpsEl.offsetHeight + 6; if (h !== gpsHpx) { gpsHpx = h; ui.el.hud.style.setProperty('--gpsH', h + 'px'); } }
 function gpsText(x, z) {
   gpsTextT -= 0.016; if (gpsTextT > 0) return; gpsTextT = 0.25;
   const R = gpsRoute;
-  if (!R || R.length < (R && R.direct ? 2 : 3) || !waypoint) { gpsEl.hidden = true; return; }
+  if (!R || R.length < (R && R.direct ? 2 : 3) || !waypoint) { gpsEl.hidden = true; gpsLift(); return; }
   let dist = Math.hypot(R[1][0] - x, R[1][1] - z), msg = null;
   for (let i = 1; i < R.length - 1; i++) {
     const ax = R[i][0] - R[i - 1][0], az = R[i][1] - R[i - 1][1], bx = R[i + 1][0] - R[i][0], bz = R[i + 1][1] - R[i][1];
@@ -668,7 +671,8 @@ function gpsText(x, z) {
     dist += lb;
   }
   if (!msg) msg = `<b>⚑</b>${dist < 60 ? 'Arriving at your waypoint' : `Waypoint in ${fmtDist(dist)}`}`;
-  gpsEl.innerHTML = msg; gpsEl.hidden = false;
+  if (gpsEl.innerHTML !== msg) gpsEl.innerHTML = msg;
+  gpsEl.hidden = false; gpsLift();
 }
 // map blips carry a type (icon, colour and legend row live in ui.BLIP_TYPES)
 function mapBlips() {
@@ -1659,6 +1663,24 @@ net.handlers.event = (e) => {
 };
 
 // ---------- helpers ----------
+// Driving a car that isn't yours towards a mod shop (Dain, 2026-12-14): the pricier it is, the likelier someone has
+// reported it and the cops track it down before you get there. Rolled every 5 s within 600 m of a shop while you close
+// in, once per car: a sedan about 10% over a minute's approach, a sports car about a third, a supercar over half.
+let hotT = 0;
+function hotCarCheck(dt) {
+  const v = me.veh;
+  if (!v || me.seat || STORY || wanted.stars > 0 || v.hotDone || !garage.street(v) || v.T.police || v.T.mil || v.T.plane || v.T.heli || v.T.boat) return;
+  if ((hotT -= dt) > 0) return;
+  hotT = 5;
+  const s = modshop.nearest(v.x, v.z), d = Math.hypot(s.x - v.x, s.z - v.z);
+  const closing = v.hotD !== undefined && d < v.hotD - 10; v.hotD = d;
+  if (d > 600 || !closing) return;
+  const price = carPrice(v.ti), p = 0.008 + 0.06 * Math.min(1, price / 150000);
+  if (Math.random() >= p) return;
+  v.hotDone = true;
+  report(price >= 40000 ? 'hotcar2' : 'hotcar', v.x, v.z);
+  ui.addFeed(`Someone reported the stolen ${v.T.name.toLowerCase()}: the cops are tracking it`);
+}
 function report(type, x = me.x, z = me.z) {
   lastAttack = performance.now(); crime(type, x, me.y, z); phone.log(type, x, z);
   if (isHost && wanted.stars > 0 && /cop|gunfire/.test(type)) police.alert(x, z, net.uid); // radio for backup, nearby units take the call
@@ -5191,6 +5213,7 @@ function updateHud(dt, t) {
   const prompt = robberyPrompt || (me.seat && me.veh ? `Passenger · ${nameOf(me.veh.driver)} is driving` : ''); // no key hints: the Controls tab explains E, Tab and the rest
   ui.setPrompt(prompt, robberyPrompt && prompt === robberyPrompt ? robberyBar : null);
   ui.doorHint(propertyHint());
+  hotCarCheck(dt);
   mmT -= dt;
   if (mmT <= 0) {
     mmT = 0.1;

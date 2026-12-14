@@ -389,7 +389,7 @@ button { font: inherit; }
 @keyframes wane { 50% { background: rgba(150,150,150,.55); } }
 
 /* feed: stacked black label boxes above the minimap, a small notification icon on the right */
-#feed { position: absolute; left: 22px; bottom: calc(var(--mmTop) + 44px); list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; width: calc(var(--mmw) + 16px); }
+#feed { position: absolute; left: 22px; bottom: calc(var(--mmTop) + max(44px, var(--gpsH, 0px))); list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; width: calc(var(--mmw) + 16px); }
 #feed li { position: relative; background: var(--box); padding: 7px 34px 7px 12px; font-size: 17px; font-weight: 500; line-height: 1.25; text-shadow: none; animation: feedIn .25s ease-out, feedOut .4s ease-in 7.6s forwards; }
 #feed li::after { content: ""; position: absolute; right: 11px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(circle, #fff 0 2px, transparent 2.5px); box-sizing: border-box; }
 @keyframes feedIn { from { transform: translateX(-24px); opacity: 0; } }
