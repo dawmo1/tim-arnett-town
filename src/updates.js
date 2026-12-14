@@ -4,6 +4,14 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.14', date: '2026-12-14', title: 'Texting, tougher cars, new speedometer', items: [
+    'Text other players from your phone: Messages, then New Message, picks anyone online. Texts sent while someone is offline reach them next time they play.',
+    'Cars are tougher and no longer total from a few hard knocks.',
+    'Carjacked drivers sometimes get mad, run back and pull you out of their car.',
+    'A brand new speedometer while driving, with revs, gear, nitro and damage.',
+    'Other players\' map and compass markers keep up with them now, and the pause map updates live.',
+    'The phone shows 12-hour time.',
+  ] },
   { v: '0.9.13', date: '2026-12-14', title: 'Faster start, smoother intro', items: [
     'The game no longer freezes during the title intro, so the logo slam plays smoothly.',
     'The game gets ready faster when it first opens.',
