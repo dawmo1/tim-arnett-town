@@ -30,17 +30,17 @@ function overShoulder(a, b, side = 0.55) {
   const h = Math.atan2(b.x - a.x, b.z - a.z), [bx, bz] = fwd(h, -1.4), [sx, sz] = fwd(h + Math.PI / 2, side);
   return { cam: [a.x + bx + sx, gy(a) + 1.75, a.z + bz + sz], look: [b.x, gy(b) + 1.55, b.z] };
 }
-// 931 Robin Ct inside (the region model's halls: ground floor 0.52 m up, the bedrooms 3.2 m up)
-const LIVING = { x: 36316.9, z: 6345.9 }, HALL_UP = 3.2;
-// Flynn's room is the blue-bed room upstairs at the front (2026-12-13: the old spot was the closet next to it, with no
-// way out). His TV hangs on the north wall over the dresser (the east wall is mostly window); the door is on the west
-// side, where Tim comes in. Floors: ground BASE + 0.5, upstairs BASE + 3.2 (measured in the house model).
-const ROOM = { x: 36316.6, z: 6347.4 }, TIM_UP = { x: 36315.0, z: 6347.45 };
+// 931 Robin Ct inside (assets/src/regions/geneseo/robin-ct.py, rebuilt 2026-12-14: ground floor 0.5 m up, upstairs 3.5 m up).
+// Tim waits in the open living room (south of the foyer, his wall TV on the south wall behind him).
+const LIVING = { x: 36316.62, z: 6349.15 }, HALL_UP = 3.5;
+// Flynn's room is the blue-bed room upstairs at the front. His TV hangs on the north wall (the gaming chair faces it);
+// the door is in the back (west) wall, where Tim comes in, a good 4 m from Flynn so the close-ups fit between them.
+const ROOM = { x: 36316.52, z: 6344.45 }, TIM_UP = { x: 36314.52, z: 6348.35 };
 const BASE = () => W.groundHeight(36322, 6344);
 // each TV finds what's behind it (from `from`, along `dir`) and hangs just in front: the living room's sits on the cabinet
-const LIV_TV = { from: [36311.8, 2.0, 6351.85], dir: [1, 0], fall: 36314.0, w: 1.6, ht: 0.9 };
-const ROOM_TV = { from: [36316.6, HALL_UP + 1.66, 6347.3], dir: [0, -1], fall: 6345.75, w: 1.6, ht: 0.9 };
-const inside = (p) => p.x > 36314.5 && p.x < 36319 && p.z > 6342.9 && p.z < 6350.2;
+const LIV_TV = { from: [36316.61, 1.85, 6353.15], dir: [0, 1], fall: 6354.28, w: 1.6, ht: 0.9 };
+const ROOM_TV = { from: [36316.52, HALL_UP + 1.55, 6343.95], dir: [0, -1], fall: 6342.34, w: 1.6, ht: 0.9 };
+const inside = (p) => p.x > 36314.5 && p.x < 36318.85 && p.z > 6342.35 && p.z < 6354.15; // (living room + foyer)
 // the house's floor under (x, z) near height up (scripted people stand on the map's ground unless told: npc.js floorY)
 const floorY = (x, z, up) => { const g = W.groundHeight(x, z), f = floorAt(x, z, g + up + 0.3, 0.6); return f > g - 1 ? f : g + up; };
 const OUTSIDE_GENESEO = (p) => p.x < 30000;
@@ -294,7 +294,7 @@ function tvs(run) { // the two screens the footage and the mock game play on
 function spawnTim(run) {
   tvs(run);
   if (run.tim) return;
-  run.tim = person(run, 'dad', LIVING.x, LIVING.z, Math.PI / 2, TIM_LOOK.slice()); // (facing the front door)
+  run.tim = person(run, 'dad', LIVING.x, LIVING.z, Math.atan2(HOME.door.x - LIVING.x, HOME.door.z - LIVING.z), TIM_LOOK.slice()); // (facing the front door)
   run.tim.floorY = floorY(LIVING.x, LIVING.z, 0.45);
 }
 
@@ -306,7 +306,8 @@ function talkTim(run) {
   let stopTv = null;
   tvs(run);
   const tvOn = () => { stopTv = tvFootage({ world: true }); }, tvOff = () => { stopTv?.(); stopTv = null; };
-  const [tx, ty, tz] = LIV_TV.at, tv = (dx, dz, up, k) => ({ cam: [tx - dx, ty + up, tz + dz], look: [tx, ty - 0.02, tz], to: { cam: [tx - dx * k, ty + up * k, tz + dz * k] }, raw: true });
+  const [tx, ty, tz] = LIV_TV.at, [ux, uz] = LIV_TV.dir; // (dx: out from the screen, dz: to the side)
+  const tv = (dx, dz, up, k) => { const ox = -ux * dx - uz * dz, oz = -uz * dx + ux * dz; return { cam: [tx + ox, ty + up, tz + oz], look: [tx, ty - 0.02, tz], to: { cam: [tx + ox * k, ty + up * k, tz + oz * k] }, raw: true }; };
   run.cut([
     () => ({ dur: 3.0, ...onFace(T, 2.2, 0.5), at: () => ctx.holster(), line: ['Tim', "Hey, bud. What'd you get up to today?"] }),
     () => ({ dur: 3.4, ...onFace(me, 2.0, 0.4), line: ['Flynn', 'Nothing. Hung out with Tae at Midwestern Iron.'] }),
@@ -326,7 +327,7 @@ function talkTim(run) {
       const y = BASE() + HALL_UP, [sx, sy, sz] = ROOM_TV.at;
       ctx.place(ROOM.x, y, ROOM.z, Math.PI); // (facing the TV over the dresser)
       ctx.fade(false);
-      const over = [ROOM.x + 0.38, y + 1.74, ROOM.z + 0.32], scr = [sx, sy - 0.03, sz];
+      const over = [ROOM.x + 0.5, y + 1.85, ROOM.z + 0.8], scr = [sx, sy - 0.03, sz];
       run.cut([
         { dur: 2.4, cam: [ROOM.x + 1.6, y + 1.5, ROOM.z - 0.3], look: [ROOM.x - 0.2, y + 1.25, ROOM.z - 0.5], to: { cam: [ROOM.x + 1.3, y + 1.55, ROOM.z + 0.1] }, raw: true, line: ['Flynn', 'James Roodhouse Town 5. Finally.'] },
         { dur: 1.6, cam: [ROOM.x + 1.0, y + 1.8, ROOM.z + 1.1], look: scr, to: { cam: over }, raw: true },
