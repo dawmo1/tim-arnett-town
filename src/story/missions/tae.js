@@ -22,6 +22,9 @@ export default {
   id: 'tae',
   title: 'Payback',
   side: true, // (not one of the story's missions: index.js SIDES)
+  offer: { from: 'Tae', after: 'm2', before: 'm3', first: 30, // (half a minute into the freeplay after Mission 2)
+    msg: "yo is it true lisa FIRED you?? 😭 her car's parked right out front of GBC rn. just saying 👀",
+    yes: ['lmaooo say less. on my way', 'bet 👀 make it count'], no: ["nah i'm good", 'ur loss bro 😭'] },
   begin(run) {
     const { ctx } = run;
     run.checkpoint('go');
@@ -66,5 +69,3 @@ export default {
     return out;
   },
 };
-// Tae's text (index.js sends it about half a minute into the freeplay after Mission 2): replies start it or let it go
-export const TAE_TEXT = "yo is it true lisa FIRED you?? 😭 her car's parked right out front of GBC rn. just saying 👀";

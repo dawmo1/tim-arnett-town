@@ -351,7 +351,7 @@ initDynRes((pr) => { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); res
 // It covers the whole screen, so half-built streets never show. fade: just black + spinner (respawns).
 const loader = document.getElementById('loader'), slidesEl = loader.querySelector('.slides');
 // pictures come from a shuffled bag shared with index.html (which shows the first one before this code loads)
-let artK = 0, artTimer = 0, loaderOut = 0, starting = false; // (starting: a game is loading, so the menu's own timers leave the loading pictures alone)
+let artK = 0, artTimer = 0, loaderOut = 0, starting = false, introDone = false; // (starting: a game is loading, so the menu's own timers leave the loading pictures alone)
 function nextArt() {
   const url = `assets/load/art${window.tatNextArt() + 1}.jpg`, img = new Image();
   img.src = url; img.alt = '';
@@ -385,7 +385,7 @@ function loading(on, label = '', mode = 'art') {
 }
 // streets around a fade-to-black move, but never wait more than 12 s: whatever is in by then is enough to stand on
 const preloadFade = (x, z, r = 200) => Promise.race([W.preload(x, z, r, loadProgress).catch((e) => console.warn('preload', e)), new Promise((res) => setTimeout(res, 12000))]);
-function loadProgress(p) { loader.querySelector('.bar i').style.width = Math.round(p * 100) + '%'; }
+function loadProgress(p) { loader.querySelector('.bar i').style.width = Math.round(p * 100) + '%'; const ib = document.querySelector('#intro .inBar i'); if (ib) ib.style.width = Math.round(p * 100) + '%'; }
 loading(true, 'Davenport, Iowa');
 
 // ---------- load Davenport (the menu waits for the city around the riverfront) ----------
@@ -1053,6 +1053,8 @@ function showMenu() {
   artAt = performance.now(); menuArt(cur && cur.getAttribute('src'));
   ui.el.menu.hidden = false; ui.el.menu.classList.add('intro'); idleAt = Date.now(); if (idleKick) { idleKick = false; idleAt -= (IDLE_MENU - 60) * 1000; }
   mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); mmHeader();
+  // the boot intro (index.html #intro) plays over the first menu, then fades into it and the menu runs its own entrance again
+  if (window.tatIntro?.on && !introDone) { introDone = true; window.tatIntro.done(() => { const m = ui.el.menu; m.classList.remove('intro'); void m.offsetWidth; m.classList.add('intro'); setTimeout(() => m.classList.remove('intro'), 2200); }); }
   setTimeout(() => { if (starting) return; loading(false); fx.setMusic(true); }, 1000); // (once the menu's own picture is in) the beat keeps playing under the menu; not if a game is already loading (a mode switch goes straight on: story mode's pictures once lifted after a second)
   setTimeout(() => ui.el.menu.classList.remove('intro'), 2200);
   if (!modePick.resume()) setTimeout(maybeShowcase, 2600);

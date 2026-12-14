@@ -39,7 +39,7 @@ const CRISP_TAUNTS = ['Ow! OW!', 'Okay! OKAY!', "What is WRONG with you?!", 'My 
 export default {
   id: 'm3',
   title: 'The First Drop',
-  wait: 390, // seconds of freeplay after the mission before it (index.js)
+  wait: 300, // seconds of freeplay after the mission before it (index.js; 1 minute after a side job passes)
   text: ['Tim', 'drop tonight. subpar on oakwood. bricks are in the garage behind the xmas stuff. take YOUR car. dont speed'],
   replies: [['on it 👍', 'good. dont make me regret this'], ['wait tonight?? i just started', 'u said u wanted in. this is in. go']],
   start: GARAGE,

@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com">
   <link rel="dns-prefetch" href="https://tim-arnett-town-default-rtdb.firebaseio.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Ultra&display=swap">
   <link rel="stylesheet" href="https://fonts.cdnfonts.com/css/pricedown">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600&display=swap">
@@ -149,6 +149,24 @@
   <!-- /modulepreload -->
 </head>
 <body>
+  <!-- the TATV logo (Dain, 2026-12-14: "gold heist"): shared gradients and filters, then one copy per .tatLogo -->
+  <svg class="tatDefs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+    <linearGradient id="tatGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7c2"/><stop offset=".3" stop-color="#f6cf52"/><stop offset=".55" stop-color="#9c6a12"/><stop offset=".58" stop-color="#ffe9a0"/><stop offset=".85" stop-color="#c58d1d"/><stop offset="1" stop-color="#6b4507"/></linearGradient>
+    <linearGradient id="tatShine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <filter id="tatBevel" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="3.5" result="b"/><feSpecularLighting in="b" surfaceScale="7" specularConstant="1.2" specularExponent="28" lighting-color="#fff" result="s"><feDistantLight azimuth="235" elevation="42"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/><feComposite in="SourceGraphic" in2="s2" operator="arithmetic" k2="1" k3="0.9"/></filter>
+    <filter id="tatShadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#000" flood-opacity=".75"/></filter>
+    <filter id="tatGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.5" result="a"/><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="a"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <clipPath id="tatVClip"><text x="530" y="335" font-family="Ultra, Georgia, serif" font-size="330" text-anchor="middle">V</text></clipPath>
+  </defs></svg>
+  <template id="tatLogoT"><svg viewBox="250 88 450 322" preserveAspectRatio="xMidYMid meet" overflow="visible">
+    <g class="lgV" filter="url(#tatShadow)">
+      <g class="lgExt" fill="#2a1902" stroke="#2a1902" stroke-width="6" font-family="Ultra, Georgia, serif" font-size="330" text-anchor="middle">EXT</g>
+      <text x="530" y="335" font-family="Ultra, Georgia, serif" font-size="330" text-anchor="middle" fill="url(#tatGold)" stroke="#1a0f00" stroke-width="6" paint-order="stroke" filter="url(#tatBevel)">V</text>
+      <g clip-path="url(#tatVClip)"><rect class="lgShine" x="300" y="80" width="90" height="300" fill="url(#tatShine)" transform="skewX(-18)"/></g>
+    </g>
+    <g class="lgSpark" fill="#fff8d0" filter="url(#tatGlow)"><path d="M612 120l5 14 14 5-14 5-5 14-5-14-14-5 14-5z"/><path class="s2" d="M440 300l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/></g>
+    <g class="lgTags" transform="rotate(-3 455 205)" filter="url(#tatShadow)" font-family="'Pricedown Bl', Pricedown, Impact, sans-serif" font-size="52" fill="#f6cf52">TAGS</g>
+  </svg></template>
   <canvas id="game"></canvas>
   <div id="loader">
     <div class="slides"></div>
@@ -165,11 +183,33 @@
         document.currentScript.previousElementSibling.append(s); })();
     </script>
     <div class="shade"></div>
-    <div class="logo" aria-label="Tim Arnett Town V"><div class="v">V</div><div class="words"><b>tim</b><b>arnett</b><b>town</b></div></div>
+    <div class="logo tatLogo" role="img" aria-label="Tim Arnett Town V"></div>
     <p class="tip"></p>
     <div class="spin"><i></i><span>Loading</span></div>
     <div class="bar"><i></i></div>
   </div>
+
+  <!-- the boot intro (Dain, 2026-12-14: "a loading screen before the main menu ... an actual animated one with the logo"):
+       only on the way to the main menu (a mode switch or a resumed pick goes straight to the game's own pictures) -->
+  <div id="intro" hidden>
+    <div class="inBg"></div><div class="inRays"></div><div class="inDust"></div><div class="inFlash"></div>
+    <div class="inLogo tatLogo" role="img" aria-label="Tim Arnett Town V"></div>
+    <div class="inSub">Quad Cities &middot; Iowa / Illinois</div>
+    <div class="inLoad"><i></i><span>Loading</span></div>
+    <div class="inBar"><i></i></div>
+  </div>
+  <script>
+    (() => {
+      const el = document.getElementById('intro'); let go = null; try { go = sessionStorage.getItem('tat-go'); } catch { /* private mode */ }
+      const t0 = performance.now(), MIN = 4300, on = !go;
+      el.hidden = !on;
+      // main.js calls done() once the menu is up: the intro finishes its moves (at least MIN ms), then fades into the menu
+      window.tatIntro = { on, done(cb) {
+        if (!on || el.hidden) { cb?.(); return; }
+        setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.hidden = true; cb?.(); }, 900); }, Math.max(0, MIN - (performance.now() - t0)));
+      } };
+    })();
+  </script>
 
   <div id="hud" hidden>
     <div id="helpbox" hidden></div>
@@ -349,7 +389,7 @@
       <div class="mmTitle">Tim Arnett Town <b>V</b></div>
       <div class="mmMe" aria-live="polite"><span id="mmMeName"></span><span id="mmMeCash"></span><span id="mmMeNet"><i></i><em></em></span></div>
     </header>
-    <div class="mmLogo" aria-hidden="true"><div class="v">V</div><div class="words"><b>tim</b><b>arnett</b><b>town</b></div></div>
+    <div class="mmLogo tatLogo" aria-hidden="true"></div>
     <div class="mmMain">
       <div class="mmSide">
         <nav class="mmList" aria-label="Main menu">
@@ -370,7 +410,7 @@
       <p>The Quad Cities (Davenport, Bettendorf, Rock Island, Moline and their neighbours, Iowa and Illinois) at full size, built from OpenStreetMap and Microsoft Building Footprints (ODbL).</p>
       <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Elevation from AWS Open Data Terrain Tiles. Geneseo's roof colours sampled from USDA NAIP aerial imagery (public domain, via USGS The National Map).</p>
       <p>Models built in Blender. Fonts: Pricedown by Typodermic Fonts; Figtree by Erik Kennedy (SIL Open Font License).</p>
-      <p>Menu music: the Tim Arnett Town V soundtrack by Dain. Radio music (CC0): tracks from FreePD.com by Kevin MacLeod, Frank Nora, Jason Shaw, Splintered Gypsy and Alexander Nakarada. Gator Country and QC Beats 563 play royalty-free country/folk and hip-hop mixes supplied by Dain.</p>
+      <p>Menu music: the Tim Arnett Town V main theme by Dain. Radio: Tim FM, Bayside Lo-Fi, Gator Country and QC Beats 563 play royalty-free pop, lo-fi, country/folk and hip-hop mixes supplied by Dain.</p>
       <p>Sounds (all CC0): Freesound.org recordings by qubodup, unfa, Jefflix, audible-edge, Nox_Sound, Deganoth, ibirdfilm, Mozfoo, holderall, kyles, nomerodin1, bruno.auzet, OBXJohn, artemditkovsky and 80 more (engines, rain, thunder, sirens, trains, doors, casino, footsteps and more; the full list is in docs/audio-credits.md), The Free Firearm Sound Library, Kenney Interface Sounds, Independent.nu hits &amp; punches, Fantozzi's footsteps, and rubberduck's CC0 SFX and water packs (OpenGameArt).</p>
       <h3 class="mmSub">Legal / Disclaimer</h3>
       <p>Tim Arnett Town V is a free, non-commercial work of fiction, parody and satire.</p>
@@ -455,6 +495,16 @@
     </form>
   </div>
 
+  <script>
+    // stamp the logo into every .tatLogo (the 3D depth: 16 dark copies of the V stepping down and right)
+    (() => {
+      let ext = ''; for (let i = 16; i > 0; i--) ext += `<text x="${530 + 1.2 * i}" y="${335 + 1.8 * i}">V</text>`;
+      let tags = ''; ['tim', 'arnett', 'town'].forEach((w, i) => { const wd = w.length * 52 * 0.56 + 26, y = 205 + i * 51, x = 455 - wd;
+        tags += `<g class="lgTag t${i}"><rect x="${x}" y="${y - 42.6}" width="${wd}" height="51" fill="#0b0b0b" stroke="#f6cf52" stroke-width="3"/><text x="${x + 13}" y="${y}">${w}</text></g>`; });
+      const html = document.getElementById('tatLogoT').innerHTML.replace('EXT', ext).replace('TAGS', tags);
+      document.querySelectorAll('.tatLogo').forEach((el) => { el.innerHTML = html; });
+    })();
+  </script>
   <script type="module" src="src/boot.js"></script>
   <script>
     // the file cache (sw.js): repeat visits load from this computer; not on a local dev server unless ?sw=1

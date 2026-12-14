@@ -11,27 +11,19 @@ scripts described at the bottom. The game code is in `src/sound.js` (effects, am
 
 ## Radio music (`assets/music/radio/`): CC0 from FreePD.com, plus two stations from mixes Dain supplied
 
-FreePD (Kevin MacLeod's public-domain music site, closed in 2025) published every track as CC0; the files came
-from its Internet Archive mirror, https://archive.org/details/freepd (and the CC0-labelled mirror
-https://archive.org/details/abook-music-freepd-cc0).
+All four stations play mixes Dain supplied (2026-12-14), cut into 3-minute parts and loudness-normalised to -16 LUFS.
+They were described as royalty-free / "no copyright" mixes; their sources and artists still need crediting. (The
+earlier FreePD CC0 tracks and the 97.3 The Other Side rock station were removed on 2026-12-14.)
 
-| File | Track | Artist | Station |
-|---|---|---|---|
-| `timfm_1` | City Sunshine | Kevin MacLeod | Tim FM |
-| `timfm_2` | Funshine | Kevin MacLeod | Tim FM |
-| `timfm_3` | Feel Good Feel | Jason Shaw | Tim FM |
-| `lofi_1` | Study and Relax | Kevin MacLeod | Bayside Lo-Fi |
-| `lofi_2` | Chill Beat | Frank Nora | Bayside Lo-Fi |
-| `lofi_3` | Urban Soft Groove | Frank Nora | Bayside Lo-Fi |
-| `country_1`-`country_21` | "Modern Country & Instrumental Folk (No Copyright, 1 Hour Music)", cut into 3-minute parts | supplied by Dain (2026-12-14), a "no copyright" YouTube mix; source and artists still to be credited | Gator Country |
-| `beats_1`-`beats_21` | "Non-Stop Hip-Hop For Streamers (No Copyright Worries!)", cut into 3-minute parts | supplied by Dain (2026-12-14), a "no copyright" YouTube mix; source and artists still to be credited | QC Beats 563 |
-| `rock_2` | Limit 70 (first 3 minutes) | Kevin MacLeod | 97.3 The Other Side |
-| `rock_3` | Rebel (first 3 minutes) | Splintered Gypsy | 97.3 The Other Side |
-| `rock_4` | Careless Riot (first 3 minutes) | Kevin MacLeod | 97.3 The Other Side |
-| `rock_5` | Uberpunch | Alexander Nakarada | 97.3 The Other Side |
+| File | Mix | Station |
+|---|---|---|
+| `timfm_1`-`timfm_22` | pop mix ("popradiostation") | Tim FM |
+| `lofi_1`-`lofi_34` | lo-fi mix ("Lofiradiostation") | Bayside Lo-Fi |
+| `country_1`-`country_21` | "Modern Country & Instrumental Folk (No Copyright, 1 Hour Music)" | Gator Country |
+| `beats_1`-`beats_21` | "Non-Stop Hip-Hop For Streamers (No Copyright Worries!)" | QC Beats 563 |
 
-Loading and menu music (`assets/music/menu.mp3`): the Tim Arnett Town V soundtrack, made by Dain
-(2026-12-13). It replaced "Friendly Evil Gangsta Synth Hip Hop" by Mesostic (CC0).
+Loading and menu music (`assets/music/menu.mp3`): the Tim Arnett Town V main theme, made by Dain (2026-12-14, replacing
+his 2026-12-13 soundtrack). It replaced "Friendly Evil Gangsta Synth Hip Hop" by Mesostic (CC0).
 
 ## Sound effects added in the audio overhaul (`assets/sfx/`), all CC0 from Freesound
 

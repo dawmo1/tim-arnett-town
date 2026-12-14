@@ -1,45 +1,20 @@
-// Car radio: five stations of real music streamed one track at a time from assets/music/radio/ (nothing downloads until
-// you tune in): FreePD (CC0) tracks, and on Gator Country and QC Beats 563 the hour-long royalty-free mixes Dain supplied
-// (2026-12-14), cut into 3-minute parts. Turning the radio on, getting in a car or changing station starts the station
-// at a random spot (shuffle). The sound goes through a car-speaker EQ.
-// The Illinois-side rock station also has a DJ: local news and jokes between songs (shown as text).
+// Car radio: four stations of real music streamed one track at a time from assets/music/radio/ (nothing downloads until
+// you tune in): the hour-plus royalty-free mixes Dain supplied (2026-12-14: pop, lo-fi, country, hip-hop), cut into
+// 3-minute parts. Getting in a car tunes a random station; turning it on or changing station starts at a random spot
+// (shuffle). The sound goes through a car-speaker EQ.
 // If a track can't load (offline, blocked), the old procedural music (original, made with WebAudio) plays instead.
 import { audio, play } from './fx.js';
 
 const STATIONS = [
-  { name: 'Tim FM', sub: 'River pop', tracks: [['timfm_1', 180.0, 'City Sunshine'], ['timfm_2', 165.0, 'Funshine'], ['timfm_3', 148.0, 'Feel Good Feel']],
+  { name: 'Tim FM', sub: 'Non-stop pop', tracks: [['timfm_1', 180.0, 'Part 1'], ['timfm_2', 180.0, 'Part 2'], ['timfm_3', 179.9, 'Part 3'], ['timfm_4', 180.0, 'Part 4'], ['timfm_5', 180.0, 'Part 5'], ['timfm_6', 179.9, 'Part 6'], ['timfm_7', 180.0, 'Part 7'], ['timfm_8', 179.9, 'Part 8'], ['timfm_9', 180.0, 'Part 9'], ['timfm_10', 180.0, 'Part 10'], ['timfm_11', 179.9, 'Part 11'], ['timfm_12', 180.0, 'Part 12'], ['timfm_13', 180.0, 'Part 13'], ['timfm_14', 179.9, 'Part 14'], ['timfm_15', 180.0, 'Part 15'], ['timfm_16', 179.9, 'Part 16'], ['timfm_17', 180.0, 'Part 17'], ['timfm_18', 180.0, 'Part 18'], ['timfm_19', 179.9, 'Part 19'], ['timfm_20', 180.0, 'Part 20'], ['timfm_21', 180.0, 'Part 21'], ['timfm_22', 18.6, 'Part 22']],
     bpm: 116, wave: 'square', bassWave: 'triangle', prog: [[0, 4, 7], [9, 0, 4], [5, 9, 0], [7, 11, 2]], root: 60, hat: 0.5, density: 0.7 },
-  { name: 'Bayside Lo-Fi', sub: 'Chill beats', tracks: [['lofi_1', 180.0, 'Study and Relax'], ['lofi_2', 148.2, 'Chill Beat'], ['lofi_3', 177.7, 'Urban Soft Groove']],
+  { name: 'Bayside Lo-Fi', sub: 'Chill beats', tracks: [['lofi_1', 180.0, 'Part 1'], ['lofi_2', 180.0, 'Part 2'], ['lofi_3', 179.9, 'Part 3'], ['lofi_4', 180.0, 'Part 4'], ['lofi_5', 180.0, 'Part 5'], ['lofi_6', 179.9, 'Part 6'], ['lofi_7', 180.0, 'Part 7'], ['lofi_8', 179.9, 'Part 8'], ['lofi_9', 180.0, 'Part 9'], ['lofi_10', 180.0, 'Part 10'], ['lofi_11', 179.9, 'Part 11'], ['lofi_12', 180.0, 'Part 12'], ['lofi_13', 180.0, 'Part 13'], ['lofi_14', 179.9, 'Part 14'], ['lofi_15', 180.0, 'Part 15'], ['lofi_16', 179.9, 'Part 16'], ['lofi_17', 180.0, 'Part 17'], ['lofi_18', 180.0, 'Part 18'], ['lofi_19', 179.9, 'Part 19'], ['lofi_20', 180.0, 'Part 20'], ['lofi_21', 180.0, 'Part 21'], ['lofi_22', 179.9, 'Part 22'], ['lofi_23', 180.0, 'Part 23'], ['lofi_24', 179.9, 'Part 24'], ['lofi_25', 180.0, 'Part 25'], ['lofi_26', 180.0, 'Part 26'], ['lofi_27', 179.9, 'Part 27'], ['lofi_28', 180.0, 'Part 28'], ['lofi_29', 180.0, 'Part 29'], ['lofi_30', 179.9, 'Part 30'], ['lofi_31', 180.0, 'Part 31'], ['lofi_32', 179.9, 'Part 32'], ['lofi_33', 180.0, 'Part 33'], ['lofi_34', 120.0, 'Part 34']],
     bpm: 78, wave: 'triangle', bassWave: 'sine', prog: [[2, 5, 9], [7, 11, 2], [0, 4, 7], [9, 0, 4]], root: 57, hat: 0.3, density: 0.45, swing: 0.12 },
   { name: 'Gator Country', sub: 'Boot-stompin\' hits', tracks: [['country_1', 180.0, 'Part 1'], ['country_2', 180.0, 'Part 2'], ['country_3', 179.9, 'Part 3'], ['country_4', 180.0, 'Part 4'], ['country_5', 180.0, 'Part 5'], ['country_6', 179.9, 'Part 6'], ['country_7', 180.0, 'Part 7'], ['country_8', 179.9, 'Part 8'], ['country_9', 180.0, 'Part 9'], ['country_10', 180.0, 'Part 10'], ['country_11', 179.9, 'Part 11'], ['country_12', 180.0, 'Part 12'], ['country_13', 180.0, 'Part 13'], ['country_14', 179.9, 'Part 14'], ['country_15', 180.0, 'Part 15'], ['country_16', 179.9, 'Part 16'], ['country_17', 180.0, 'Part 17'], ['country_18', 180.0, 'Part 18'], ['country_19', 179.9, 'Part 19'], ['country_20', 180.0, 'Part 20'], ['country_21', 164.4, 'Part 21']],
     bpm: 104, wave: 'sawtooth', bassWave: 'triangle', prog: [[0, 4, 7], [5, 9, 0], [7, 11, 2], [0, 4, 7]], root: 55, hat: 0.4, density: 0.6 },
   { name: 'QC Beats 563', sub: 'Quad City hip-hop', tracks: [['beats_1', 180.0, 'Part 1'], ['beats_2', 180.0, 'Part 2'], ['beats_3', 179.9, 'Part 3'], ['beats_4', 180.0, 'Part 4'], ['beats_5', 180.0, 'Part 5'], ['beats_6', 179.9, 'Part 6'], ['beats_7', 180.0, 'Part 7'], ['beats_8', 179.9, 'Part 8'], ['beats_9', 180.0, 'Part 9'], ['beats_10', 180.0, 'Part 10'], ['beats_11', 179.9, 'Part 11'], ['beats_12', 180.0, 'Part 12'], ['beats_13', 180.0, 'Part 13'], ['beats_14', 179.9, 'Part 14'], ['beats_15', 180.0, 'Part 15'], ['beats_16', 179.9, 'Part 16'], ['beats_17', 180.0, 'Part 17'], ['beats_18', 180.0, 'Part 18'], ['beats_19', 179.9, 'Part 19'], ['beats_20', 180.0, 'Part 20'], ['beats_21', 139.1, 'Part 21']],
     bpm: 90, wave: 'square', bassWave: 'sine', prog: [[0, 3, 7], [8, 0, 3], [5, 8, 0], [7, 10, 2]], root: 50, hat: 0.7, density: 0.35, swing: 0.08 },
-  { name: '97.3 The Other Side', sub: 'Illinois-side rock, news & nonsense', tracks: [['rock_2', 180.0, 'Limit 70'], ['rock_3', 180.0, 'Rebel'], ['rock_4', 180.0, 'Careless Riot'], ['rock_5', 93.7, 'Uberpunch']],
-    bpm: 122, wave: 'sawtooth', bassWave: 'square', prog: [[0, 4, 7], [10, 2, 5], [5, 9, 0], [7, 11, 2]], root: 52, hat: 0.6, density: 0.55, talk: true },
 ];
-// made-up local news and jokes for The Other Side (Rock Island, Moline, East Moline, Silvis, Milan, Geneseo...)
-const TALK = [
-  "This is 97.3 The Other Side, broadcasting from the side of the river with the better sunsets. Fight us, Davenport.",
-  'Traffic: the I-74 bridge is open, both arches are still standing, and yes, they still light up purple for no reason.',
-  'Moline news: John Deere unveils a tractor so big it now has its own zip code.',
-  'Rock Island: The District reports a record night. Police report a record number of people asking where they parked.',
-  'East Moline residents remind everyone it is "East Moline", not "Moline but further". Noted.',
-  'Silvis: the rail yard reports 400 freight cars came through today. Locals report 400 horn blasts at 3 a.m.',
-  'Geneseo is holding its annual "we are not in the Quad Cities" festival. Attendance: everyone from the Quad Cities.',
-  'The Channel Cat is running. Ten minutes across the Mississippi, two hours to decide which side has better pizza.',
-  "Lock and Dam 15 update: a barge went through. Then another barge. That's the whole update. Back to the music.",
-  "Weather: humid. Tomorrow: humid. The weekend: Mississippi-level humid. Bring a towel and a fan and a second fan.",
-  'Coal Valley: the zoo says a goat escaped and was found at a bar on John Deere Road. It had a tab.',
-  'Milan reminds drivers it is pronounced MY-lun. Italy has been notified.',
-  'Port Byron news: someone saw a bald eagle. Then everyone saw a bald eagle. Port Byron is now 40 percent eagle photographers.',
-  'Breaking: a Davenport man crossed the Centennial Bridge into Rock Island and immediately asked where the Iowa side was.',
-  'Colona: population steady, Rock River steady, corn absolutely thriving.',
-  'Coming up after the break: forty minutes of guitar solos and a man named Dale reading the grain prices.',
-  'Reminder: Quad City taco pizza is a food group. Your doctor disagrees. Your doctor is wrong.',
-  'Sports: the River Bandits won. Or lost. Either way, the Ferris wheel was nice.',
-];
-let talkT = 25, talkI = Math.floor(Math.random() * TALK.length);
 export const radio = { station: 0, on: true };
 let master = null, eq = null, timer = 0, nextNote = 0, step = 0;
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
@@ -127,7 +102,7 @@ function schedule() {
   }
 }
 
-// Call every frame: plays while you're in a car with the radio on. Returns a DJ line now and then (talk stations), else ''.
+// Call every frame: plays while you're in a car with the radio on. Returns the station's name as you get in, else ''.
 export function updateRadio(inCar, dt = 1 / 60) {
   const { ac, out } = audio();
   if (!ac) return '';
@@ -146,11 +121,9 @@ export function updateRadio(inCar, dt = 1 / 60) {
   const synth = on && !cur;
   if (synth && !timer) timer = setInterval(schedule, 100);
   if (!synth && timer) { clearInterval(timer); timer = 0; }
-  if (hello) return hello;
-  if (on && STATIONS[radio.station].talk && (talkT -= dt) <= 0) { talkT = 40 + Math.random() * 30; talkI = (talkI + 1 + Math.floor(Math.random() * 3)) % TALK.length; return TALK[talkI]; }
-  return '';
+  return hello;
 }
-// Cycle stations: Tim FM -> Lo-Fi -> Country -> QC Beats -> The Other Side -> off. Returns {name, sub}.
+// Cycle stations: Tim FM -> Lo-Fi -> Country -> QC Beats -> off. Returns {name, sub}.
 export function nextStation() {
   if (!radio.on) { radio.on = true; radio.station = 0; }
   else if (radio.station === STATIONS.length - 1) radio.on = false;

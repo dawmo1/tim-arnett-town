@@ -354,7 +354,7 @@ export function fail(ev, text) {
 }
 // texts from the phone (agent 1's phone.js); quietly nothing if there's no phone yet
 let phone;
-const CAST = new Set(['Tim', 'Gavin', 'Tae', 'Lisa', 'Connor', 'Crisp', 'Flynn']); // (story people: their names and words stay as written)
+const CAST = new Set(['Tim', 'Gavin', 'Tae', 'Lisa', 'Connor', 'Crisp', 'Flynn', 'Josh', 'Eric', 'Gavin W']); // (story people: their names and words stay as written)
 const kept = (from, s) => (CAST.has(from) ? keep(s) : s);
 export function text(from, msg, replies = null) {
   if (phone === null) return;

@@ -8,23 +8,27 @@
 // account (net.js storyPush / boot.js storyPull); story mode still never joins the shared world.
 import { STORY, keep } from './mode.js';
 import * as cut from './cutscene.js';
-import { K, dropMarker, marker, clearMission, mission as line, timer, carGone, unseen, dropScripted, text, textReply } from '../events/kit.js';
+import { K, dropMarker, marker, clearMission, mission as line, timer, carGone, unseen, dropScripted, text, textReply, answer } from '../events/kit.js';
 import m1 from './missions/m1.js';
 import m2 from './missions/m2.js';
 import m3 from './missions/m3.js';
-import tae, { TAE_TEXT } from './missions/tae.js';
+import tae from './missions/tae.js';
+import josh from './missions/josh.js';
+import eric from './missions/eric.js';
+import gavinw from './missions/gavinw.js';
 import * as escape from './escape.js';
 import * as rage from './rage.js';
 import * as screens from './screens.js';
 import { storyPush } from '../net.js';
 
 export const MISSIONS = [m1, m2, m3];
-export const SIDES = [tae]; // side jobs: started by a text reply, not a marker; they never move the story on
+export const SIDES = [tae, josh, eric, gavinw]; // side jobs: started by a text reply, not a marker; they never move the story on
 const findM = (id) => MISSIONS.find((m) => m.id === id) || SIDES.find((m) => m.id === id);
 const SAVE = 'tat-story-progress';
 let ctx = null, run = null, startMark = null, startRun = null, failT = 0, armed = false, retry = null, restarting = false;
 let prog = { done: [], free: 0 }; // free: seconds of freeplay since the last mission passed (a mission with `wait` needs that many)
 try { const p = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (p && Array.isArray(p.done)) prog = { free: 0, ...p }; } catch { /* private mode */ }
+prog.side = prog.side || {}; if (prog.tae && !prog.side.tae) prog.side.tae = prog.tae; // (side job answers; older saves kept Tae's in prog.tae)
 let saveT = 0, pushT = 20;
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(prog)); } catch { /* private mode */ } };
 
@@ -98,7 +102,10 @@ function end(ok, sub) {
   cleanup(r); run = null;
   if (ok && r.M.side) { // a side job: done, but the story's own clock and texts carry on as they were
     if (!prog.done.includes(r.M.id)) prog.done.push(r.M.id);
-    prog.cp = null; if (r.M.id === 'tae') prog.tae = 'done'; save(); setTimeout(storyPush, 1500);
+    prog.cp = null; prog.side[r.M.id] = 'done'; prog.offerT = 0; prog.offerGap = null;
+    // the next main mission's text follows a minute after a side job (Dain, 2026-12-14: "1 minute after you lose the cops")
+    const N = nextMission(); if (N?.wait && prog.done.includes(MISSIONS[MISSIONS.indexOf(N) - 1]?.id)) prog.free = Math.max(prog.free || 0, N.wait - 60);
+    save(); setTimeout(storyPush, 1500);
     ctx.announce('SIDE JOB DONE', r.M.title, '#f0c850'); ctx.sound?.('pass');
   } else if (ok) {
     if (!prog.done.includes(r.M.id)) prog.done.push(r.M.id);
@@ -130,7 +137,7 @@ export function updateStory(dt) {
     return;
   }
   if (failT > 0) { failT -= dt; return; }
-  if (sideJobs()) return; // (only ever between missions: never during one, a fail's retry or a cut-scene)
+  if (sideJobs(dt)) return; // (only ever between missions: never during one, a fail's retry or a cut-scene)
   const M = nextMission();
   if (!M) return;
   if (!ready(M)) { // (freeplay first: the clock only runs while you play, not in a cut-scene or the pause menu)
@@ -149,22 +156,39 @@ export function updateStory(dt) {
   else if (armed && d < 1.4 && !me.veh && !me.dead && !(ctx.stars?.() > 0)) { armed = false; if (cp) restart(cp); else begin(M); }
 }
 const ready = (M) => !M.wait || prog.free >= M.wait;
-// Tae's text, half a minute into the freeplay after Mission 2 (Dain, 2026-12-14): answer it and his side job starts
-let taeSent = false;
-function sideJobs() {
-  if (cut.active() || !prog.done.includes('m2') || prog.tae === 'done' || prog.tae === 'declined') return false;
-  if (prog.cp && prog.cp.m !== 'tae') return false; // (a main mission left half done: that one picks up first)
-  const cp = prog.cp && prog.cp.m === 'tae' ? prog.cp : null;
-  if (prog.tae === 'accepted') { begin(tae, cp?.id || null, cp?.data || null); return true; }
-  if (prog.done.includes('m3')) { if (!prog.tae) return false; } // (Mission 3 already played: no new offer, but an answered or resent one stands)
-  if (!prog.tae || (prog.tae === 'texted' && !taeSent)) { // (a reload loses the phone's threads: send it again)
-    if ((prog.free || 0) < 30) return false;
-    taeSent = true; prog.tae = 'texted'; save();
-    text('Tae', TAE_TEXT, [
-      { label: "lmaooo say less. on my way", act: () => { if (prog.tae !== 'texted') return; prog.tae = 'accepted'; save(); if (run) setTimeout(() => text('Tae', 'bet. when ur free 👀'), 1500); } },
-      { label: "nah i'm good", act: () => { if (prog.tae !== 'texted') return; prog.tae = 'declined'; save(); setTimeout(() => text('Tae', "ur loss bro 😭"), 1500); } },
-    ]);
-  }
+// Side jobs from friends (Dain, 2026-12-14): each side module has an `offer` { from, after, before?, first?, msg, yes:
+// [you send, they answer], no: [...] }. Tae texts half a minute into the freeplay after Mission 2; Josh, Eric and Gavin W
+// text at random (1-2.5 minutes of freeplay apart) between missions. One unanswered text at a time; yes starts the job
+// (only between missions: never during one, a fail's retry or a cut-scene, and a half-done main mission goes first).
+const sentNow = new Set(); // (a reload loses the phone's threads: an unanswered offer is sent again)
+const offerOf = (M) => M.offer;
+function sendOffer(M) {
+  const o = M.offer, id = M.id;
+  sentNow.add(id); prog.side[id] = 'texted'; save();
+  text(o.from, o.msg, [
+    { label: o.yes[0], act: () => { if (prog.side[id] !== 'texted') return; prog.side[id] = 'accepted'; prog.offerT = 0; prog.offerGap = null; save(); if (o.yes[1]) answer(o.from, o.yes[1]); } },
+    { label: o.no[0], act: () => { if (prog.side[id] !== 'texted') return; prog.side[id] = 'declined'; prog.offerT = 0; prog.offerGap = null; save(); if (o.no[1]) answer(o.from, o.no[1]); } },
+  ]);
+}
+function sideJobs(dt) {
+  if (cut.active()) return false;
+  const cpSide = prog.cp && SIDES.find((M) => M.id === prog.cp.m);
+  if (prog.cp && !cpSide) return false; // (a main mission left half done: that one picks up first)
+  // an accepted job starts now (one left half done carries on from its checkpoint)
+  const go = cpSide || SIDES.find((M) => prog.side[M.id] === 'accepted');
+  if (go) { const cp = prog.cp && prog.cp.m === go.id ? prog.cp : null; begin(go, cp?.id || null, cp?.data || null); return true; }
+  // an unanswered one: nothing new until it's answered
+  const open = SIDES.find((M) => prog.side[M.id] === 'texted');
+  if (open) { if (!sentNow.has(open.id)) sendOffer(open); return false; }
+  const me = ctx.me();
+  if (!me || me.dead || ctx.paused?.()) return false;
+  prog.offerT = (prog.offerT || 0) + dt;
+  const can = SIDES.filter((M) => { const o = offerOf(M); return o && !prog.side[M.id] && prog.done.includes(o.after) && !(o.before && prog.done.includes(o.before)); });
+  if (!can.length) return false;
+  const first = can.find((M) => M.offer.first != null && prog.free >= M.offer.first); // (Tae: half a minute after Mission 2)
+  if (first) { sendOffer(first); return false; }
+  if (prog.offerGap == null) { prog.offerGap = 60 + Math.random() * 90; save(); }
+  if (prog.offerT >= prog.offerGap && !can.some((M) => M.offer.first != null)) sendOffer(can[Math.floor(Math.random() * can.length)]);
   return false;
 }
 // the next mission's start: a yellow blip with Flynn's letter; during one, whatever the mission points at
