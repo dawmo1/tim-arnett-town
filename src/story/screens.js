@@ -106,12 +106,32 @@ export function tvFootage(o = {}) {
 
 // ---------- James Roodhouse Town 5 ----------
 const BLOCK = 60, MAP = 12; // a 12 x 12 grid of blocks, 60 px each, streets between them
+// the mock game's cop on the street grid: street centre lines run at i * BLOCK + 8 (i = 0..MAP)
+function copStep(c, s, step) {
+  const line = (p) => Math.round((p - 8) / BLOCK), at = (i) => i * BLOCK + 8;
+  const ix = line(c.x), iy = line(c.y), nx = at(ix), ny = at(iy);
+  const key = ix + ',' + iy;
+  if (Math.abs(c.x - nx) <= step + 0.5 && Math.abs(c.y - ny) <= step + 0.5 && c.node !== key) { // a corner: pick the way
+    c.x = nx; c.y = ny; c.node = key;
+    const tx = s.x - c.x, ty = s.y - c.y, ways = [];
+    const hx = [Math.sign(tx) || 1, 0], hy = [0, Math.sign(ty) || 1];
+    if (Math.abs(tx) >= Math.abs(ty)) ways.push(hx, hy); else ways.push(hy, hx);
+    ways.push([-ways[1][0], -ways[1][1]], [-ways[0][0], -ways[0][1]]);
+    const ok = ([dx, dy]) => ix + dx >= 0 && ix + dx <= MAP && iy + dy >= 0 && iy + dy <= MAP && !(dx === -c.dx && dy === -c.dy && (Math.abs(tx) > 20 || Math.abs(ty) > 20));
+    const w = ways.find(ok) || ways[0]; c.dx = w[0]; c.dy = w[1];
+  }
+  // on the same street as you and close: straight at you along it
+  if (c.dy === 0 && Math.abs(s.y - c.y) < 10 && Math.sign(s.x - c.x) !== c.dx && Math.abs(s.x - c.x) < BLOCK) c.dx = -c.dx;
+  if (c.dx === 0 && Math.abs(s.x - c.x) < 10 && Math.sign(s.y - c.y) !== c.dy && Math.abs(s.y - c.y) < BLOCK) c.dy = -c.dy;
+  c.x += c.dx * step; c.y += c.dy * step;
+  if (c.dx === 0) c.x = nx; if (c.dy === 0) c.y = ny; // (keeps to the lane)
+}
 export function roodhouse(secs = 60, o = {}) {
   if (o.world && wcv) { world = true; cv = wcv; g = wg; showHint('WASD / arrows: drive   ·   Esc: quit'); }
   else { world = false; dom('game'); cv.width = 480; cv.height = 270; }
   grab = true;
   return new Promise((resolve) => {
-    const s = { t: 0, x: BLOCK * 5 + 8, y: BLOCK * 5 + 30, h: 0, v: 0, cash: 0, bags: [], cop: { x: BLOCK * 8, y: BLOCK * 8 }, wanted: 0, msg: 'JAMES ROODHOUSE TOWN 5', msgT: 3.2, last: performance.now(), acc: 0, over: false };
+    const s = { t: 0, x: BLOCK * 5 + 8, y: BLOCK * 5 + 30, h: 0, v: 0, cash: 0, bags: [], cop: { x: BLOCK * 8 + 8, y: BLOCK * 8 + 8, dx: 0, dy: 0, node: '' }, wanted: 0, msg: 'JAMES ROODHOUSE TOWN 5', msgT: 3.2, last: performance.now(), acc: 0, over: false };
     const road = (p) => { const m = ((p % BLOCK) + BLOCK) % BLOCK; return m < 16; };
     const onRoad = (x, y) => (road(x) || road(y)) && x > 0 && y > 0 && x < BLOCK * MAP && y < BLOCK * MAP;
     const bag = () => { const i = 1 + Math.floor(Math.random() * (MAP - 2)), j = 1 + Math.floor(Math.random() * (MAP - 2)); return Math.random() < 0.5 ? { x: i * BLOCK + 8, y: j * BLOCK + 20 + Math.random() * 30 } : { x: i * BLOCK + 20 + Math.random() * 30, y: j * BLOCK + 8 }; };
@@ -132,10 +152,11 @@ export function roodhouse(secs = 60, o = {}) {
         const nx = s.x + Math.sin(s.h) * s.v * dt, ny = s.y - Math.cos(s.h) * s.v * dt;
         if (onRoad(nx, ny)) { s.x = nx; s.y = ny; } else { s.v *= -0.4; s.msg = 'CAR HIT WALL'; s.msgT = 0; }
         for (const b of s.bags) if (Math.hypot(b.x - s.x, b.y - s.y) < 12) { s.cash += 500; Object.assign(b, bag()); s.wanted = Math.min(5, s.wanted + 1); }
-        // the cop: drives straight at you through the buildings (the game's "AI")
+        // the cop: keeps to the streets (Dain, 2026-12-14: driving through the buildings looked weird), turning at each
+        // corner toward you, the longer way first
         const c = s.cop, d = Math.hypot(s.x - c.x, s.y - c.y), cs = 34 + s.wanted * 14;
-        if (s.wanted > 0 && d > 1) { c.x += (s.x - c.x) / d * cs * dt; c.y += (s.y - c.y) / d * cs * dt; }
-        if (s.wanted > 0 && d < 10) { s.msg = 'MISION FAILD'; s.msgT = 1.6; s.cash = Math.max(0, s.cash - 1000); s.wanted = 0; s.x = BLOCK * 3 + 8; s.y = BLOCK * 3 + 8; s.v = 0; c.x = BLOCK * 9; c.y = BLOCK * 9; }
+        if (s.wanted > 0 && d > 1) copStep(c, s, cs * dt);
+        if (s.wanted > 0 && d < 10) { s.msg = 'MISION FAILD'; s.msgT = 1.6; s.cash = Math.max(0, s.cash - 1000); s.wanted = 0; s.x = BLOCK * 3 + 8; s.y = BLOCK * 3 + 8; s.v = 0; Object.assign(c, { x: BLOCK * 9 + 8, y: BLOCK * 9 + 8, dx: 0, dy: 0, node: '' }); }
       }
       // drawn at 12 frames a second: it's a bad port
       if (s.acc >= 1 / 12) { s.acc = 0; draw(); }
@@ -152,7 +173,7 @@ export function roodhouse(secs = 60, o = {}) {
       g.font = 'bold 12px monospace';
       for (const b of s.bags) { g.fillStyle = '#2e7d32'; g.fillRect(b.x - 5, b.y - 5, 10, 10); g.fillStyle = '#ffeb3b'; g.fillText('$', b.x - 3, b.y + 4); }
       g.save(); g.translate(s.x, s.y); g.rotate(s.h); g.fillStyle = '#ff7f00'; g.fillRect(-5, -9, 10, 18); g.fillStyle = '#222'; g.fillRect(-4, -6, 8, 4); g.restore();
-      if (s.wanted > 0) { const c = s.cop, on = Math.floor(s.t * 6) % 2; g.fillStyle = '#eee'; g.fillRect(c.x - 5, c.y - 9, 10, 18); g.fillStyle = on ? '#f00' : '#00f'; g.fillRect(c.x - 5, c.y - 2, 10, 3); }
+      if (s.wanted > 0) { const c = s.cop, on = Math.floor(s.t * 6) % 2; g.save(); g.translate(c.x, c.y); if (c.dx) g.rotate(Math.PI / 2); g.fillStyle = '#eee'; g.fillRect(-5, -9, 10, 18); g.fillStyle = on ? '#f00' : '#00f'; g.fillRect(-5, -2, 10, 3); g.restore(); }
       g.restore();
       // the HUD, every bit of it slightly off
       g.fillStyle = '#000'; g.fillRect(W - 112, 6, 106, 20); g.fillStyle = '#7CFC00'; g.font = 'bold 14px monospace'; g.fillText(`MONIES $${s.cash}`, W - 108, 21);
