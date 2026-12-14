@@ -2686,7 +2686,10 @@ function ejectMe() {
   // (a door against a wall: never out into the building behind it; the other side, the ends, else the nearest clear spot)
   const ex = Math.sin(v.h) * (v.T.len / 2 + 0.6), ez = Math.cos(v.h) * (v.T.len / 2 + 0.6);
   // (and never through a wall: a spot on the far side of a building's wall is inside it, and you were stuck in there)
-  const reach = (x, z) => W.lineOfSight(v.x, v.y + 0.9, v.z, x, v.y + 0.9, z);
+  // (nor inside the car itself: with the doors and both ends walled off, the nearest clear spot was in its own body,
+  // where you couldn't take a step)
+  const hl = v.T.len / 2 + 0.35, hw = v.T.wid / 2 + 0.35, fx_ = Math.sin(v.h), fz_ = Math.cos(v.h);
+  const reach = (x, z) => { const dx = x - v.x, dz = z - v.z; return !(Math.abs(dx * lx + dz * lz) < hw && Math.abs(dx * fx_ + dz * fz_) < hl) && W.lineOfSight(v.x, v.y + 0.9, v.z, x, v.y + 0.9, z); };
   const p = W.isLand(d.x, d.z) ? W.standSpot(d.x, d.z, [[v.x - lx * off, v.z - lz * off], [v.x - ex, v.z - ez], [v.x + ex, v.z + ez]], v.y, reach) : W.pushOutCircle(d.x, d.z, 0.4);
   me.x = p.x; me.z = p.z; me.y = W.isLand(p.x, p.z) ? underY(p.x, p.z, v.y + 0.5) : W.SWIM_Y; me.vy = 0; me.h = v.h; // (a helicopter on a roof: out onto the roof)
   me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0); // (the body was left where you got in; a ragdoll would start there)
