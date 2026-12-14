@@ -2628,7 +2628,9 @@ function ejectMe() {
   const d = seat ? doorSpot(v, seat) : { x: v.x + lx * off, z: v.z + lz * off }; // passengers: out beside their own seat
   // (a door against a wall: never out into the building behind it; the other side, the ends, else the nearest clear spot)
   const ex = Math.sin(v.h) * (v.T.len / 2 + 0.6), ez = Math.cos(v.h) * (v.T.len / 2 + 0.6);
-  const p = W.isLand(d.x, d.z) ? W.standSpot(d.x, d.z, [[v.x - lx * off, v.z - lz * off], [v.x - ex, v.z - ez], [v.x + ex, v.z + ez]], v.y) : W.pushOutCircle(d.x, d.z, 0.4);
+  // (and never through a wall: a spot on the far side of a building's wall is inside it, and you were stuck in there)
+  const reach = (x, z) => W.lineOfSight(v.x, v.y + 0.9, v.z, x, v.y + 0.9, z);
+  const p = W.isLand(d.x, d.z) ? W.standSpot(d.x, d.z, [[v.x - lx * off, v.z - lz * off], [v.x - ex, v.z - ez], [v.x + ex, v.z + ez]], v.y, reach) : W.pushOutCircle(d.x, d.z, 0.4);
   me.x = p.x; me.z = p.z; me.y = W.isLand(p.x, p.z) ? underY(p.x, p.z, v.y + 0.5) : W.SWIM_Y; me.vy = 0; me.h = v.h; // (a helicopter on a roof: out onto the roof)
   me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0); // (the body was left where you got in; a ragdoll would start there)
   me.ch.g.visible = true;
@@ -5068,7 +5070,7 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, lock: () => { 
   enterRoom: (st) => enterRoom(st), leaveRoom: () => leaveRoom(), room: () => interior.room, nearExit: () => interior.nearExit(me.x, me.z),
   clearWanted: () => { police.clearAll(); resetWanted(); }, teleport: async (x, z, h) => { await teleport(x, z, true); if (me.veh) me.veh.h = h; else me.h = h; camYaw = h; },
   addCash: (n, why) => addCash(n, why), paused: () => paused || shopOpen, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
-  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), holster: () => { if (me.weapon) selectWeapon(0); }, throwAt: (h) => { camYaw = h; me.h = h; me.swing = 1; },
+  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), holster: () => { if (me.weapon) selectWeapon(0); }, gamePad: (st) => { if (st) { me.ch.game = st; if (!anim.playing('game')) anim.play('game', 1, { loop: true }); } else { me.ch.game = null; anim.stop('game'); } }, throwAt: (h) => { camYaw = h; me.h = h; me.swing = 1; },
   eject: () => { if (me.veh) ejectMe(); me.enter = null; me.exitStep = null; }, // (a checkpoint restart: out at once)
   seat: (v) => { // a mission checkpoint: straight in at the wheel (no walk up, no door, no hotwire)
     if (me.veh && me.veh !== v) ejectMe();

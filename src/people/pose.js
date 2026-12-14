@@ -339,6 +339,17 @@ function actPose(P, ch, a, t, st) {
         [1, S((Q) => { stand(Q, t, ch); set(Q, 'spine', 8); set(Q, 'head', 6); armsUp(Q, 'L', -55, 0, -2, -60); armsUp(Q, 'R', -125, 0, 14, -30); })],
       ]);
       rate = 18; break;
+    case 'game': { // holding a game controller at the chest, thumbs going, leaning into the turns and reacting
+      const G = ch.game || {}, lean = G.lean || 0, r = G.react, rt = G.rt || 0;
+      stand(P, t, ch);
+      armsUp(P, 'L', -42, 0, -14, -100); armsUp(P, 'R', -42, 0, -14, -100);
+      set(P, 'handL', 0, 0, -12 + Math.sin(t * 13) * 4); set(P, 'handR', 0, 0, 12 + Math.sin(t * 11 + 1) * 4);
+      set(P, 'spine', 6, lean * 8, -lean * 12); set(P, 'head', 14, lean * 6, -lean * 6);
+      if (r === 'cash' && rt > 0) { armsUp(P, 'R', -150, 0, 30, -40); set(P, 'head', -8); set(P, 'spine', -4); } // fist pump
+      if (r === 'wall' && rt > 0) { set(P, 'spine', -6, 0, 0); set(P, 'head', -10); } // flinch back
+      if (r === 'fail' && rt > 0) { armsUp(P, 'L', -10, 0, -8, -40); armsUp(P, 'R', -10, 0, -8, -40); set(P, 'head', -24); set(P, 'spine', -8); } // head back: no!
+      rate = 12; break;
+    }
     case 'sit': seated(P, t, ch, false); set(P, 'head', Math.sin(t * 0.4 + ch.seed) * 6, Math.sin(t * 0.23 + ch.seed) * 18); rate = 10; break;
     case 'stool': stool(P, t, ch); set(P, 'head', 0, Math.sin(t * 0.3 + ch.seed) * 20); rate = 10; break;
     case 'getUpFront': // face down: push up, get a knee under you, stand

@@ -35,6 +35,7 @@ const LIVING = { x: 36316.9, z: 6345.9 }, HALL_UP = 3.2;
 // Flynn's room is the blue-bed room upstairs at the front (2026-12-13: the old spot was the closet next to it, with no
 // way out). His TV hangs on the north wall over the dresser (the east wall is mostly window); the door is on the west
 // side, where Tim comes in. Floors: ground BASE + 0.5, upstairs BASE + 3.2 (measured in the house model).
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const ROOM = { x: 36316.6, z: 6347.4 }, TIM_UP = { x: 36315.0, z: 6347.45 };
 const BASE = () => W.groundHeight(36322, 6344);
 // each TV finds what's behind it (from `from`, along `dir`) and hangs just in front: the living room's sits on the cabinet
@@ -332,9 +333,15 @@ function talkTim(run) {
         { dur: 1.6, cam: [ROOM.x + 1.0, y + 1.8, ROOM.z + 1.1], look: scr, to: { cam: over }, raw: true },
       ], async () => {
         ctx.lock();
-        cut.hold(over, scr); // (the TV fills the view while he plays)
+        // (Dain, 2026-12-14: Flynn holds a controller and reacts to the game, and the camera sits far enough back to show him)
+        const pad = { lean: 0, react: null, rt: 0 }; ctx.gamePad?.(pad);
+        const back = [over[0] + (over[0] - ROOM.x) * 0.9, over[1] - 0.12, over[2] + (over[2] - ROOM.z) * 2.2];
+        cut.hold(back, scr); // (Flynn's shoulders and hands in the corner, the TV filling the rest)
         run.line('Play *James Roodhouse Town 5*.', 2);
-        run.score = await roodhouse(60, { world: true });
+        const tick = setInterval(() => { pad.rt = Math.max(0, pad.rt - 0.05); if (pad.rt <= 0) pad.react = null; }, 50);
+        run.score = await roodhouse(60, { world: true, steer: (x) => { pad.lean += (x - pad.lean) * 0.25; },
+          react: (r) => { pad.react = r; pad.rt = r === 'fail' ? 1.4 : 0.8; if (r === 'fail') cut.sub('Flynn', pick(['NO! Come on!', 'Are you kidding me?!', 'That is SO cheap!']), 1.8); else if (r === 'cash' && Math.random() < 0.4) cut.sub('Flynn', pick(["Let's GO!", 'Easy money.', 'Too easy.']), 1.4); } });
+        clearInterval(tick); ctx.gamePad?.(null);
         cut.hold(null);
         if (run.done) return;
         reveal(run, y);

@@ -150,13 +150,14 @@ export function roodhouse(secs = 60, o = {}) {
         if (k('KeyD', 'ArrowRight')) s.h += dt * 3.2;
         s.v += ((k('KeyW', 'ArrowUp') ? 150 : 0) - (k('KeyS', 'ArrowDown') ? 90 : 0) - s.v * 1.4) * dt;
         const nx = s.x + Math.sin(s.h) * s.v * dt, ny = s.y - Math.cos(s.h) * s.v * dt;
-        if (onRoad(nx, ny)) { s.x = nx; s.y = ny; } else { s.v *= -0.4; s.msg = 'CAR HIT WALL'; s.msgT = 0; }
-        for (const b of s.bags) if (Math.hypot(b.x - s.x, b.y - s.y) < 12) { s.cash += 500; Object.assign(b, bag()); s.wanted = Math.min(5, s.wanted + 1); }
+        if (onRoad(nx, ny)) { s.x = nx; s.y = ny; } else { if (Math.abs(s.v) > 25) o.react?.('wall'); s.v *= -0.4; s.msg = 'CAR HIT WALL'; s.msgT = 0; }
+        o.steer?.((k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0));
+        for (const b of s.bags) if (Math.hypot(b.x - s.x, b.y - s.y) < 12) { o.react?.('cash'); s.cash += 500; Object.assign(b, bag()); s.wanted = Math.min(5, s.wanted + 1); }
         // the cop: keeps to the streets (Dain, 2026-12-14: driving through the buildings looked weird), turning at each
         // corner toward you, the longer way first
         const c = s.cop, d = Math.hypot(s.x - c.x, s.y - c.y), cs = 34 + s.wanted * 14;
         if (s.wanted > 0 && d > 1) copStep(c, s, cs * dt);
-        if (s.wanted > 0 && d < 10) { s.msg = 'MISION FAILD'; s.msgT = 1.6; s.cash = Math.max(0, s.cash - 1000); s.wanted = 0; s.x = BLOCK * 3 + 8; s.y = BLOCK * 3 + 8; s.v = 0; Object.assign(c, { x: BLOCK * 9 + 8, y: BLOCK * 9 + 8, dx: 0, dy: 0, node: '' }); }
+        if (s.wanted > 0 && d < 10) { o.react?.('fail'); s.msg = 'MISION FAILD'; s.msgT = 1.6; s.cash = Math.max(0, s.cash - 1000); s.wanted = 0; s.x = BLOCK * 3 + 8; s.y = BLOCK * 3 + 8; s.v = 0; Object.assign(c, { x: BLOCK * 9 + 8, y: BLOCK * 9 + 8, dx: 0, dy: 0, node: '' }); }
       }
       // drawn at 12 frames a second: it's a bad port
       if (s.acc >= 1 / 12) { s.acc = 0; draw(); }

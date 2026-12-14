@@ -71,17 +71,18 @@ export function canStand(x, z, y, r = 0.4) {
 // Somewhere to put someone on foot at or near (x, z): the spot pushed out of the walls when that's clear, else the first
 // clear one of `alt` (other spots to try, e.g. the car's other door), else the nearest clear one round it (out to 60 m).
 // Getting out of a car parked flush to a wall, a sidewalk spot inside an OSM building: never inside a building's walls.
-export function standSpot(x, z, alt = [], y) {
+export function standSpot(x, z, alt = [], y, ok = null) { // ok(x, z): an extra test (e.g. reachable from the car)
+  const good = (sx, sz) => canStand(sx, sz, y) && (!ok || ok(sx, sz));
   const p = pushOutCircle(x, z, 0.4, y ?? -Infinity);
-  if (canStand(p.x, p.z, y)) return { x: p.x, z: p.z };
-  for (const [ax, az] of alt) { const q = pushOutCircle(ax, az, 0.4, y ?? -Infinity); if (canStand(q.x, q.z, y)) return { x: q.x, z: q.z }; }
+  if (good(p.x, p.z)) return { x: p.x, z: p.z };
+  for (const [ax, az] of alt) { const q = pushOutCircle(ax, az, 0.4, y ?? -Infinity); if (good(q.x, q.z)) return { x: q.x, z: q.z }; }
   for (let d = 0.75; d <= 60; d += d < 6 ? 0.75 : d < 20 ? 1.5 : 3) {
     for (let k = 0, n = Math.max(8, Math.round(d * 3)); k < n; k++) {
       const a = (k / n) * Math.PI * 2, sx = x + Math.sin(a) * d, sz = z + Math.cos(a) * d;
-      if (canStand(sx, sz, y)) return { x: sx, z: sz };
+      if (good(sx, sz)) return { x: sx, z: sz };
     }
   }
-  return { x: p.x, z: p.z };
+  return ok ? standSpot(x, z, alt, y) : { x: p.x, z: p.z };
 }
 // [area, street] for the HUD.
 export function areaAt(x, z) {

@@ -116,13 +116,32 @@ const PROP_AT = {
   cards: ['handL', [0, -0.1, 0.03], [0, 0, 0]],
   hotdog: ['handR', [0, -0.1, 0.05], [0, 0, Math.PI / 2]],
   beer: ['handR', [0, -0.09, 0.04], [0, 0, 0]],
+  pad: ['handR', [-0.07, -0.07, 0.05], [0.2, 0, 0]], // a game controller held in both hands (made here, not in people.glb)
 };
+// a game controller: a dark body with two grips, sticks and a couple of coloured buttons
+let padGeo = null;
+function padMesh() {
+  if (!padGeo) {
+    const body = new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.55 }), stick = new THREE.MeshStandardMaterial({ color: 0x2c2f36, roughness: 0.8 });
+    const g = new THREE.Group();
+    const add = (geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; g.add(o); };
+    add(new THREE.BoxGeometry(0.15, 0.03, 0.065), body, 0, 0, 0);
+    const grip = new THREE.CylinderGeometry(0.022, 0.017, 0.07, 10);
+    add(grip, body, -0.058, -0.008, 0.035, 1.25); add(grip, body, 0.058, -0.008, 0.035, 1.25);
+    const st = new THREE.CylinderGeometry(0.011, 0.011, 0.016, 10);
+    add(st, stick, -0.035, 0.02, 0.012); add(st, stick, 0.02, 0.02, -0.01);
+    const btn = new THREE.SphereGeometry(0.006, 8, 6);
+    [[0x2fbf5f, 0.05, 0.02], [0xe5484d, 0.06, 0.008], [0x3b82f6, 0.04, 0.008], [0xf0c850, 0.05, -0.004]].forEach(([c, x, z]) => add(btn, new THREE.MeshStandardMaterial({ color: c, roughness: 0.4 }), x, 0.017, z));
+    padGeo = g;
+  }
+  return padGeo.clone();
+}
 export function setProp(ch, name, on = true) {
   if (!ch.bones) return null;
   let o = ch.props[name];
   if (on && !o) {
     const at = PROP_AT[name]; if (!at) return null;
-    o = propMesh(name, ch.mat); if (!o) return null;
+    o = name === 'pad' ? padMesh() : propMesh(name, ch.mat); if (!o) return null;
     canonicalChild(ch.bones[at[0]], at[0], o, at[1], at[2]);
     ch.props[name] = o;
   }
