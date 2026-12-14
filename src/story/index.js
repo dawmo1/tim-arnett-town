@@ -130,9 +130,9 @@ export function updateStory(dt) {
     return;
   }
   if (failT > 0) { failT -= dt; return; }
+  if (sideJobs()) return; // (only ever between missions: never during one, a fail's retry or a cut-scene)
   const M = nextMission();
   if (!M) return;
-  if (sideJobs(dt, M)) return;
   if (!ready(M)) { // (freeplay first: the clock only runs while you play, not in a cut-scene or the pause menu)
     if (!cut.active() && !me.dead && !ctx.paused?.()) { prog.free += dt; if ((saveT -= dt) <= 0) { saveT = 10; save(); } }
     return;
@@ -151,10 +151,12 @@ export function updateStory(dt) {
 const ready = (M) => !M.wait || prog.free >= M.wait;
 // Tae's text, half a minute into the freeplay after Mission 2 (Dain, 2026-12-14): answer it and his side job starts
 let taeSent = false;
-function sideJobs(dt, M) {
-  if (M.id !== 'm3' || cut.active()) return false;
+function sideJobs() {
+  if (cut.active() || !prog.done.includes('m2') || prog.tae === 'done' || prog.tae === 'declined') return false;
+  if (prog.cp && prog.cp.m !== 'tae') return false; // (a main mission left half done: that one picks up first)
   const cp = prog.cp && prog.cp.m === 'tae' ? prog.cp : null;
   if (prog.tae === 'accepted') { begin(tae, cp?.id || null, cp?.data || null); return true; }
+  if (prog.done.includes('m3')) { if (!prog.tae) return false; } // (Mission 3 already played: no new offer, but an answered or resent one stands)
   if (!prog.tae || (prog.tae === 'texted' && !taeSent)) { // (a reload loses the phone's threads: send it again)
     if ((prog.free || 0) < 30) return false;
     taeSent = true; prog.tae = 'texted'; save();
@@ -171,7 +173,7 @@ export function blips() {
   const car = escape.blip(), withCar = (list) => (car && !list.some((b) => b.name === car.name) ? [...list, car] : list);
   if (run) return withCar(run.M.blips?.(run) || []);
   const M = nextMission();
-  return withCar(M && failT <= 0 && !retry && ready(M) ? [{ x: M.start.x, z: M.start.z, color: '#ffd23f', size: 7, label: 'F', name: M.title }] : []);
+  return withCar(M && failT <= 0 && !retry && !restarting && ready(M) ? [{ x: M.start.x, z: M.start.z, color: '#ffd23f', size: 7, label: 'F', name: M.title }] : []);
 }
 // the rage meter (main.js: the yellow bar under the minimap, V to hit the vape, melee damage and run speed)
 export { rage };
