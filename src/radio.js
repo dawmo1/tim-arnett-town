@@ -47,7 +47,7 @@ const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 // ---------- the streamed music ----------
 const T0 = Date.now() / 1000 - Math.random() * 3600; // the stations have been on air a while
 const OFFSET = STATIONS.map(() => Math.random() * 1000);
-let el = null, elSrc = null, cur = null, failed = new Set(), want = false, waitT = 0;
+let el = null, elSrc = null, cur = null, failed = new Set(), want = false, waitT = 0, wasIn = false;
 // which track (and how far in) a station is playing right now
 function onAir(i) {
   const st = STATIONS[i], total = st.tracks.reduce((s, t) => s + t[1], 0);
@@ -132,6 +132,10 @@ export function updateRadio(inCar, dt = 1 / 60) {
   const { ac, out } = audio();
   if (!ac) return '';
   if (!master) chain(ac, out);
+  // getting in a car tunes a random station, like hopping into someone else's ride (Dain, 2026-12-14)
+  let hello = '';
+  if (inCar && !wasIn) { radio.on = true; radio.station = Math.floor(Math.random() * STATIONS.length); if (want) { shuffle(radio.station); tune(ac); } hello = STATIONS[radio.station].name; }
+  wasIn = inCar;
   const on = inCar && radio.on;
   master.gain.setTargetAtTime(on ? 0.55 : 0, ac.currentTime, 0.3);
   if (on && !want) { want = true; shuffle(radio.station); tune(ac); }
@@ -142,6 +146,7 @@ export function updateRadio(inCar, dt = 1 / 60) {
   const synth = on && !cur;
   if (synth && !timer) timer = setInterval(schedule, 100);
   if (!synth && timer) { clearInterval(timer); timer = 0; }
+  if (hello) return hello;
   if (on && STATIONS[radio.station].talk && (talkT -= dt) <= 0) { talkT = 40 + Math.random() * 30; talkI = (talkI + 1 + Math.floor(Math.random() * 3)) % TALK.length; return TALK[talkI]; }
   return '';
 }
