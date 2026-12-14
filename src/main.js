@@ -2350,31 +2350,42 @@ async function bustMe() {
   ui.announce('BUSTED', '', '#ff5e5b');
   resetWanted(); me.busted = true; // the stars go at once (the cops stand down) while you're led off
   const st = police.stations().map((s) => [Math.hypot(s.x - me.x, s.z - me.z), s]).sort((a, b) => a[0] - b[0])[0]?.[1];
-  await new Promise((r) => setTimeout(r, 1800));
-  await loading(true, '', 'fade');
-  if (st) await preloadFade(st.x, st.z);
-  const sp = st ? { ...W.sidewalkSpot({ x: st.x, z: st.z, r: 70 }), name: st.name } : W.hospitalSpawn(me.x, me.z);
-  if (!st) await preloadFade(sp.x, sp.z);
-  manageParked(0, sp.x, sp.z, true);
-  respawn(true, sp); // (no hospital bill)
-  const fine = Math.min(eco.cash, 1000, Math.max(100, Math.round(eco.cash * 0.08))); // (8% of your cash, at most $1,000: Dain 2026-12-10)
-  eco.cash -= fine;
-  ui.addFeed(`Released from ${sp.name || 'jail'}${fine ? `: fined $${fine}` : ''}`);
-  setTimeout(() => { loading(false); startSpawnCam(); }, 300);
-  respawning = false;
+  let back = false;
+  try { // (as in beginRespawn: an error on the way must not leave you cuffed behind a black screen)
+    await new Promise((r) => setTimeout(r, 1800));
+    await loading(true, '', 'fade');
+    if (st) await preloadFade(st.x, st.z);
+    const sp = st ? { ...W.sidewalkSpot({ x: st.x, z: st.z, r: 70 }), name: st.name } : W.hospitalSpawn(me.x, me.z);
+    if (!st) await preloadFade(sp.x, sp.z);
+    manageParked(0, sp.x, sp.z, true);
+    respawn(true, sp); back = true; // (no hospital bill)
+    const fine = Math.min(eco.cash, 1000, Math.max(100, Math.round(eco.cash * 0.08))); // (8% of your cash, at most $1,000: Dain 2026-12-10)
+    eco.cash -= fine;
+    ui.addFeed(`Released from ${sp.name || 'jail'}${fine ? `: fined $${fine}` : ''}`);
+  } finally {
+    if (!back) try { respawn(true, { x: me.x, z: me.z, h: me.h }); } catch { me.busted = false; }
+    setTimeout(() => { loading(false); startSpawnCam(); }, 300);
+    respawning = false;
+  }
 }
 async function beginRespawn() {
   if (respawning) return;
   respawning = true;
-  const sp = W.hospitalSpawn(me.x, me.z);
-  await loading(true, '', 'fade'); // WASTED fades to black
-  ui.el.dead.hidden = true;
-  await preloadFade(sp.x, sp.z);
-  manageParked(0, sp.x, sp.z, true);
-  respawn(false, sp);
-  ui.addFeed(`Patched up at ${sp.name || 'the hospital'}`);
-  setTimeout(() => { loading(false); startSpawnCam(); }, 300);
-  respawning = false;
+  // (whatever goes wrong on the way, you come back and the black screen lifts: a throw here once meant dead for good)
+  let sp = null, back = false;
+  try {
+    sp = W.hospitalSpawn(me.x, me.z);
+    await loading(true, '', 'fade'); // WASTED fades to black
+    ui.el.dead.hidden = true;
+    await preloadFade(sp.x, sp.z);
+    manageParked(0, sp.x, sp.z, true);
+    respawn(false, sp); back = true;
+    ui.addFeed(`Patched up at ${sp.name || 'the hospital'}`);
+  } finally {
+    if (!back) try { respawn(false, sp || { x: me.x, z: me.z, h: me.h }); } catch { me.hp = 100; me.dead = false; ui.el.dead.hidden = true; canvas.classList.remove('dead'); }
+    setTimeout(() => { loading(false); startSpawnCam(); }, 300);
+    respawning = false;
+  }
 }
 function respawn(first, sp) {
   outOfRoom();
@@ -2676,7 +2687,10 @@ function ejectMe() {
   // (a door against a wall: never out into the building behind it; the other side, the ends, else the nearest clear spot)
   const ex = Math.sin(v.h) * (v.T.len / 2 + 0.6), ez = Math.cos(v.h) * (v.T.len / 2 + 0.6);
   // (and never through a wall: a spot on the far side of a building's wall is inside it, and you were stuck in there)
-  const reach = (x, z) => W.lineOfSight(v.x, v.y + 0.9, v.z, x, v.y + 0.9, z);
+  // (nor inside the car itself: with the doors and both ends walled off, the nearest clear spot was in its own body,
+  // where you couldn't take a step)
+  const hl = v.T.len / 2 + 0.35, hw = v.T.wid / 2 + 0.35, fx_ = Math.sin(v.h), fz_ = Math.cos(v.h);
+  const reach = (x, z) => { const dx = x - v.x, dz = z - v.z; return !(Math.abs(dx * lx + dz * lz) < hw && Math.abs(dx * fx_ + dz * fz_) < hl) && W.lineOfSight(v.x, v.y + 0.9, v.z, x, v.y + 0.9, z); };
   const p = W.isLand(d.x, d.z) ? W.standSpot(d.x, d.z, [[v.x - lx * off, v.z - lz * off], [v.x - ex, v.z - ez], [v.x + ex, v.z + ez]], v.y, reach) : W.pushOutCircle(d.x, d.z, 0.4);
   me.x = p.x; me.z = p.z; me.y = W.isLand(p.x, p.z) ? underY(p.x, p.z, v.y + 0.5) : W.SWIM_Y; me.vy = 0; me.h = v.h; // (a helicopter on a roof: out onto the roof)
   me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0); // (the body was left where you got in; a ragdoll would start there)
@@ -4657,6 +4671,9 @@ let deliverN = 0;
 // phone taxi: fade to black, stream the streets at the waypoint, step out on the sidewalk there
 async function taxiTo(x, z) {
   await loading(true, '', 'fade');
+  try { await taxiMove(x, z); } finally { setTimeout(() => loading(false), 300); } // (the black screen always lifts)
+}
+async function taxiMove(x, z) {
   const sp = W.sidewalkSpot({ x, z, r: 60 });
   await preloadFade(sp.x, sp.z);
   manageParked(0, sp.x, sp.z, true);
@@ -4664,7 +4681,6 @@ async function taxiTo(x, z) {
   const q = W.standSpot(sp.x, sp.z); // (never inside an OSM building's walls)
   me.x = q.x; me.z = q.z; me.h = sp.h; me.y = W.groundHeight(q.x, q.z); me.vy = 0; camYaw = sp.h;
   waypoint = null; gpsRoute = null;
-  setTimeout(() => loading(false), 300);
 }
 function deliverCar(ti, label, color = [0xc62828, 0x1565c0, 0x111214, 0xf2f2f0, 0xe0a526][Math.floor(Math.random() * 5)]) {
   const o = (interior.room && me.outside) || me; // (in the casino: the street by its door, not under it)
@@ -5446,7 +5462,7 @@ function update(dt, t) {
   seatPeople(dt);
   updateWantedLevel(dt);
   updateRagdolls(dt); sky.updateDrops(dt);
-  updateCamera(dt);
+  updateCamera(dt); camStepped = true;
   mil.updateHud(me.veh && !me.seat && !me.dead && !paused && !phone.isOpen() && !shopOpen && !minigames.isOpen() && !consoleOpen() ? me.veh : null, camera); // the jet's lock box and cannon pipper / the tank's gun sight
   updateWorldLife(dt, nowMs, t);
   waterView();
@@ -5488,6 +5504,20 @@ function prewarmShaders() {
   // compile just this group (with the scene's lights); a stray geometry-less object elsewhere must never block Play
   try { renderer.compileAsync(g, camera, scene).catch(() => {}).finally(done); } catch { done(); }
 }
+// One broken thing must not take the whole frame with it. An error thrown anywhere in update() used to skip everything
+// after it, the camera, the HUD and the draw included, every frame it happened (a frozen picture while the game ran
+// on). Now the camera and the HUD still run and the frame is drawn; the error is still reported, once per kind.
+let camStepped = false;
+const updFaults = new Map();
+function updateSafe(dt, t) {
+  camStepped = false;
+  try { update(dt, t); } catch (e) {
+    const k = String(e?.message ?? e), n = (updFaults.get(k) || 0) + 1; updFaults.set(k, n);
+    if (n === 1 || n % 1200 === 0) setTimeout(() => { throw e; }); // (the console and error handlers see it as before, not 60 times a second)
+    if (!camStepped) try { updateCamera(dt); } catch { /* the draw below still happens */ }
+    try { updateHud(dt, t); } catch { /* same */ }
+  }
+}
 let last = performance.now();
 let rafPrev = 0, rafIv = [], refreshMs = 1000 / 60, rafSkip = 0, frameJudge = null;
 function frame(now) {
@@ -5508,7 +5538,7 @@ function frame(now) {
   const cpu0 = performance.now();
   const dt = Math.min(0.05, rawDt);
   last = now; frameRaw = rawDt; if (rawDt < 0.12) calmFrames++; else calmFrames = 0;
-  if (playing && !(STORY && paused)) update(dt, now / 1000); // (story mode is offline: the pause menu stops the world, Dain 2026-12-13)
+  if (playing && !(STORY && paused)) updateSafe(dt, now / 1000); // (story mode is offline: the pause menu stops the world, Dain 2026-12-13)
   else if (!ui.el.menu.hidden && !creator.active) {
     // the menu (its backdrop is the loading pictures): nothing is drawn, the streets where you'll start keep building
     updateLandmarks(dt, net.now() / 1000, menuFocus, weather.night);

@@ -333,13 +333,13 @@ export function drive(v, dt) {
       if (k > 0.62 && !A.faded) { A.faded = true; ctx.fade(true); }
       if (k >= 1 && A.t > A.T1 + 0.4 && !A.inside) { A.inside = true; setTimeout(() => enterShop(), 380); }
     }
-    v.x = x; v.z = z; v.h = h; v.y = gy + 0.02; v.speed = sp || 0;
+    v.x = x; v.z = z; v.h = h; v.y = Math.max(gy, W.groundHeight(x, z)) + 0.02; v.speed = sp || 0; // (a lot that rises from the door: on it, not sunk into it)
   } else if (A.phase === 'shop') {
     v.x = A.R.x; v.z = A.R.z; v.y = A.R.y + 0.08; v.h = s.h + Math.PI; v.speed = 0;
   } else if (A.phase === 'out') {
     const L = v.T.len / 2, k = Math.max(0, Math.min(1, (A.t - 0.5) / 2.3)), e = 0.3 * k * k + 0.7 * k; // rolling out, still moving at the end
     const from = -(L + 1.2), to = L + 3.2, d = from + (to - from) * e;
-    v.x = s.x + s.nx * d; v.z = s.z + s.nz * d; v.y = gy + 0.02; v.h = s.h; v.speed = A.t > 0.5 ? ((0.6 * k + 0.7) * (to - from)) / 2.3 : 0;
+    v.x = s.x + s.nx * d; v.z = s.z + s.nz * d; v.y = Math.max(gy, W.groundHeight(v.x, v.z)) + 0.02; v.h = s.h; v.speed = A.t > 0.5 ? ((0.6 * k + 0.7) * (to - from)) / 2.3 : 0;
     if (d > L + 0.5) s.want = 0;
     if (k >= 1) { finishOut(); }
   }
