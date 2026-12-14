@@ -143,7 +143,7 @@ export default {
     if (run.st === 'truck' || ((run.st === 'drive' || run.st === 'lost') && !inTruck)) tb();
     else if (run.st === 'drive') out.push({ x: MALL_LOT.x, z: MALL_LOT.z, type: null, color: Y, size: 6, label: '', name: MALL_LOT.name });
     else if (run.st === 'door' || run.st === 'inside') out.push({ x: EAU_BRO.x, z: EAU_BRO.z, type: null, color: Y, size: 6, label: '', name: 'Eau Bro' });
-    else if (run.st === 'chase') for (const w of run.guards) if (live(w)) out.push({ x: w.x, z: w.z, type: null, color: '#e5484d', size: 4.5, label: '', name: 'Mall security' });
+    else if (run.st === 'chase') for (const w of run.guards) if (live(w)) out.push({ x: w.x, z: w.z, gps: false, type: null, color: '#e5484d', size: 4.5, label: '', name: 'Mall security' });
     else if (run.st === 'meet' && run.gavin) out.push({ x: run.gavin.x, z: run.gavin.z, type: null, color: '#40c4ff', size: 5.5, label: '', name: 'Gavin' });
     else if (run.st === 'vape') out.push({ x: BREEZE.x, z: BREEZE.z, type: null, color: Y, size: 6, label: '', name: 'Breeze Market' });
     return out;

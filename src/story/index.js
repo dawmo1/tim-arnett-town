@@ -122,6 +122,7 @@ export function updateStory(dt) {
   if ((pushT -= dt) <= 0) { pushT = 20; storyPush(); } // (the account copy: only sent when something changed)
   cut.update(dt);
   const me = ctx.me(); if (!me) return;
+  if ((gpsT -= dt) <= 0) { gpsT = 0.5; storyGps(me); }
   escape.update(dt, (x, z) => !unseen(x, z, 60), !!run);
   rage.update(dt, (!run || !!run.free) && !cut.active() && !me.dead && !ctx.paused?.());
   if (run) {
@@ -190,6 +191,25 @@ function sideJobs(dt) {
   if (prog.offerGap == null) { prog.offerGap = 60 + Math.random() * 90; save(); }
   if (prog.offerT >= prog.offerGap && !can.some((M) => M.offer.first != null)) sendOffer(can[Math.floor(Math.random() * can.length)]);
   return false;
+}
+// Always a GPS route (Dain, 2026-12-14: "there should always be waypoints"): to the next mission's start once it's ready
+// (after Tim's text too), and during a mission to the first thing it points at (a blip with gps: false is skipped, like
+// the mall cops you're running from). Set again only when the target moves 30 m+, and never from close by (main.js
+// drops a waypoint within 25 m: "You reached your waypoint").
+let gps = null, gpsT = 0;
+function gpsTarget() {
+  if (cut.active()) return gps; // (hold it through a cut-scene)
+  if (run) return (run.M.blips?.(run) || []).find((b) => b.gps !== false) || null;
+  const M = nextMission();
+  return M && failT <= 0 && !retry && !restarting && ready(M) ? M.start : null;
+}
+function storyGps(me) {
+  const t = gpsTarget();
+  if (!t) { if (gps) { ctx.clearWaypoint(gps.x, gps.z); gps = null; } return; }
+  if (gps && Math.hypot(gps.x - t.x, gps.z - t.z) < 30) return;
+  if (gps) { ctx.clearWaypoint(gps.x, gps.z); gps = null; }
+  if (Math.hypot(me.x - t.x, me.z - t.z) < 40) return;
+  ctx.waypoint(t.x, t.z); gps = { x: t.x, z: t.z };
 }
 // the next mission's start: a yellow blip with Flynn's letter; during one, whatever the mission points at
 export function blips() {

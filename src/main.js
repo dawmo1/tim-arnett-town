@@ -1650,6 +1650,7 @@ net.handlers.event = (e) => {
     case 'copHit': if (isHost) police.damageCop(e.id, +e.dmg || 0, !!e.pk); break; // (pk: they shot a helicopter's pilot)
     case 'ring': if (e.to === net.uid) gotRing(e); break; // someone at the door of the place we're in (doorbells, below)
     case 'ringAns': if (e.to === net.uid) ringAnswered(e); break;
+    case 'towed': if (e.to === net.uid) gotTowed(e); break; // someone towed our car (the tow truck / rollback)
     case 'pedHit': { const w = amb.pedHitEvent(e); if (w) hurtWalker(w, +e.dmg || 0, +e.dx || 0, +e.dz || 0, { x: w.x, y: (w.y || 0) + (+e.hy || 1.2), z: w.z }, +e.f || 3, false, e.from); break; } // one of ours, hurt on their screen
     case 'boom': if (remotes.get(e.from)?.hideRoom) break; // (a blast in their own copy of a room, not ours)
       explode(e.x, e.y, e.z, String(e.by || 'an explosion'), e.bu, false, clamp(+e.s || 1, 1, 3)); dropRemoteSticky(e.x, e.y, e.z); break;
@@ -3151,6 +3152,7 @@ function collideAround(v, sliding) {
   let best = null;
   for (const o of vehicles) {
     if (o === v || o.sinkT > 0 || Math.abs(o.x - v.x) > 8 || Math.abs(o.z - v.z) > 8) continue;
+    if (v.load === o || o.load === v) continue; // (the tow truck / rollback and what it's carrying)
     // a traffic car that gets hit becomes a real physics car
     if (o.mode === 'traffic') {
       const i0 = collideVehicles(v, o, false);
@@ -3783,7 +3785,7 @@ function milDrive(v, dt) {
 // ---- the rollback (flatbed tow truck): back up slowly into a vehicle and it winches onto the deck; G sets it down
 // behind (Dain 2026-12-11). The load rides on the deck as a shared record with no driver, so everyone sees it carried.
 const DECK_Y = 1.12; // the deck's top over the ground (assets/src/cars3.py rollback_body; checked side-on 2026-12-11)
-const towable = (o, v) => o !== v && !o.exploded && !o.towedBy && !o.driver && !o.npcDriver && o.mode !== 'traffic' && !o.show && !o.T.heli && !o.T.plane && !o.T.boat && !o.T.mil && !o.T.bus && o.T.len <= 7.2 && !(o.load) && o.ti !== V.ROLLBACK;
+const towable = (o, v) => o !== v && !o.exploded && !o.towedBy && !o.driver && !o.npcDriver && o.mode !== 'traffic' && !o.show && !o.T.heli && !o.T.plane && !o.T.boat && !o.T.mil && !o.T.bus && o.T.len <= 7.2 && !(o.load) && o.ti !== V.ROLLBACK && o.ti !== V.TOW;
 function rollback(v) {
   if (v.load) { if (!vehById.has(v.load.id) || v.load.exploded) dropLoad(v, true); else carryLoad(v); return; }
   if (!(v.speed < -0.3 && v.speed > -4.5)) return; // (reversing slowly)
@@ -3797,16 +3799,42 @@ function rollback(v) {
     v.load = o; o.towedBy = v.id; o.towRev = revIn; o.tgt = null; o.localSim = false; o.mode = 'free'; o.vx = o.vz = o.speed = 0;
     o.stolenOnce = true; o.keep = true;
     v.speed = 0; v.vx = v.vz = 0;
-    fx.soundCrunch?.(0.25, 0, o.x, o.z); ui.flashPrompt(`${o.T.name} loaded`);
+    fx.soundCrunch?.(0.25, 0, o.x, o.z); ui.flashPrompt(`${o.T.name} ${v.ti === V.TOW ? 'hooked' : 'loaded'}`);
     carryLoad(v);
+    towNotice(o, 0);
     return;
   }
 }
 function carryLoad(v) {
+  if (v.ti === V.TOW) return hangLoad(v);
   const o = v.load, T = v.T, dz = -T.len / 2 + Math.max(o.T.len / 2 - 0.5, 1.9); // its back end at the deck's tail
   o.h = v.h + (o.towRev ? Math.PI : 0); o.x = v.x + Math.sin(v.h) * dz; o.z = v.z + Math.cos(v.h) * dz; o.y = v.y + DECK_Y;
   o.vx = v.vx; o.vz = v.vz; o.speed = 0; o.pitch = v.pitch || 0; o.roll = 0; o.air = 0; o.tgt = null;
   writeVeh(o);
+}
+// the tow truck (Dain 2026-12-14): the same back-up-and-hook, but the car hangs off the wheel-lift by one end and rolls
+// behind on the other (front end hooked when it's lined up nose to the truck, else the back)
+function hangLoad(v) {
+  const o = v.load, back = v.T.len / 2 + o.T.len / 2 - 0.35, x = v.x - Math.sin(v.h) * back, z = v.z - Math.cos(v.h) * back;
+  o.h = v.h + (o.towRev ? Math.PI : 0); o.x = x; o.z = z;
+  o.y = W.groundHeight(x, z, v.y + 2) + 0.28;
+  o.gp = (o.towRev ? 1 : -1) * Math.atan2(0.6, o.T.len); // (the hooked end up: three.js x-rotation, +z is the car's front)
+  o.vx = v.vx; o.vz = v.vz; o.speed = 0; o.roll = 0; o.air = 0; o.tgt = null;
+  writeVeh(o);
+}
+// a player's car towed by someone else: tell its owner (on hooking up, and where it was left)
+function towNotice(o, left) {
+  if (!net.online || STORY) return;
+  const own = o.owner || (othersCar(o) ? remoteOwner(o.id) : '');
+  if (!own || own === net.uid) return;
+  sendEvent('towed', { to: own, n: o.T.name, by: me.name, left: left ? 1 : 0, x: Math.round(o.x), z: Math.round(o.z) });
+}
+const remoteOwner = (id) => { const tag = /^a([A-Za-z0-9]{1,28})_d/.exec(id)?.[1]; return tag ? Object.keys(net.players).find((u) => u.replace(/[^A-Za-z0-9]/g, '').slice(0, 28) === tag) || '' : ''; };
+function gotTowed(e) {
+  const by = String(e.by || 'Someone').slice(0, 24), n = String(e.n || 'car').slice(0, 30);
+  if (e.left) { ui.addFeed(`🚚 ${by} dropped your ${n} off. It's marked on your map.`); waypoint = { x: +e.x || 0, z: +e.z || 0 }; gpsRoute = null; routeT = 0; return; }
+  ui.announce('YOUR CAR WAS TOWED', `${by} hooked up your ${n}`, '#ff9f1a'); fx.soundLock?.(true);
+  ui.addFeed(`🚚 ${by} is towing your ${n}`);
 }
 function dropLoad(v, quiet = false) {
   const o = v.load; v.load = null; if (!o) return;
@@ -3814,8 +3842,9 @@ function dropLoad(v, quiet = false) {
   if (!vehById.has(o.id) || o.exploded) return;
   const back = v.T.len / 2 + o.T.len / 2 + 0.8, x = v.x - Math.sin(v.h) * back, z = v.z - Math.cos(v.h) * back;
   o.x = x; o.z = z; o.y = W.groundHeight(x, z, v.y + 2); o.vx = o.vz = o.speed = 0;
+  o.gp = 0;
   writeVeh(o, true);
-  if (!quiet) { fx.soundThud?.(2); ui.flashPrompt(`${o.T.name} set down`); }
+  if (!quiet) { fx.soundThud?.(2); ui.flashPrompt(`${o.T.name} set down`); towNotice(o, 1); }
   setTimeout(() => { if (o.personal === undefined) o.keep = false; }, 120000);
 }
 function driveUpdate(dt, fwd, side) {
@@ -3828,7 +3857,7 @@ function driveUpdate(dt, fwd, side) {
   const imp = stepVehicle(v, { throttle: gas ? cj.gas(v) : 0, brake: brk ? 1 : 0, steer: drunkSteer(dt, -side), handbrake: !v.T.heli && !v.T.plane && keys.has('Space'), nitro: shift && !v.T.heli && !v.T.plane, up: keys.has('Space'), down: shift }, dt);
   if (v.T.heli && heliCrash(v, imp)) return;
   if (v.T.jet || v.T.tank) milDrive(v, dt);
-  if (v.ti === V.ROLLBACK) rollback(v);
+  if (v.ti === V.ROLLBACK || v.ti === V.TOW) rollback(v);
   if (!cj.engine(v, dt, gas)) engineSound(v, v.burnout ? 1 : fwd, dt); // (hotwiring: cranking and sparks instead)
   // the suspension bottoming out (and the view jolting) on a landing; a boat slapping down off a wave
   if (v.landed > 3.5 && !v.T.heli && !v.T.plane && !v.T.boat) { fx.soundThud(v.landed); shake = Math.max(shake, Math.min(0.35, v.landed * 0.02)); }
