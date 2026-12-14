@@ -14,7 +14,7 @@ import { initWalkers, updateWalkers, walkers, panicNear, spawnFleeing, scare, pr
 import { joinTraffic } from './traffic.js';
 import { GANGS } from './gangs.js';
 import { initEmergency, updateEmergency, reportDown } from './emergency.js';
-import { initLandmarks, updateLandmarks, doors, closedCrossings, trainCars, bargeList, landmarkMats } from './landmarks.js';
+import { initLandmarks, updateLandmarks, doors, closedCrossings, trainCars, bargeList, landmarkMats, setModelState } from './landmarks.js';
 import { updateSoundscape, engineKind } from './soundscape.js';
 import * as interior from './interiors.js';
 import { standHeight, camReach, camCap, floorAt } from './modelfloors.js';
@@ -52,7 +52,7 @@ import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
 import { initCompass, setCompassOn, setCompassRate, compassMarkers, compassFrame } from './compass.js';
 import { heliRay, hit as heliHit, SHAPES as HELI, MUL as HELI_MUL, pilotChance } from './heli.js';
-import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops } from './wanted.js';
+import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops, holdStars } from './wanted.js';
 import * as cj from './carjack.js';
 import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData, payFromBank, tickInterest } from './economy.js';
 import { initAtms, atmNear } from './atm.js';
@@ -2438,7 +2438,7 @@ function nearestVehicle(reach = 1.6) {
 function toggleVehicle() {
   if (me.dead || me.rag || me.sky) return;
   if (me.enter) { cancelEnter(); return; }
-  if (me.veh) { leaveVehicle(); return; }
+  if (me.veh) { if (me.veh.noExit) { ui.flashPrompt('Not now'); return; } leaveVehicle(); return; } // (noExit: a story chase)
   const v = nearestVehicle(1.3) || cj.cruiserNear(); // (a parked cruiser outside a station: break into it)
   if (!v) return;
   if (Math.hypot(v.vx || 0, v.vz || 0) > 3.5) { ui.flashPrompt("It's moving too fast to grab"); return; }
@@ -2481,7 +2481,7 @@ function seatPos(v, i) {
 // sit in the seat and follow the car the driver's client sends (updateVehicles interpolates it like any remote car)
 function rideUpdate(dt) {
   const v = me.veh;
-  if (!driverPlayer(v) || v.exploded) { ejectMe(); return; } // driver got out, left the game, or the car's wrecked
+  if (!(v.storyRide || driverPlayer(v)) || v.exploded) { ejectMe(); return; } // driver got out, left the game, or the car's wrecked (storyRide: a story mission drives it)
   if (seatClash(v)) { const s = freeSeat(v); if (!s) { ejectMe(); ui.addFeed('No room in that car'); return; } me.seat = s; } // two of us took the same seat at once
   v.speed = Math.hypot(v.vx || 0, v.vz || 0); // for the speedo
   me.x = v.x; me.z = v.z; me.y = Math.max(W.SWIM_Y, v.y); me.h = v.h; me.vx = v.vx || 0; me.vz = v.vz || 0; me.moveSpeed = 0;
@@ -5200,6 +5200,22 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
   shotFx: (from, to, kind = 'rifle') => { fx.tracer(from, to); fx.muzzleFlash(from); fx.soundShot(kind, 0, from.x, from.z); },
   hurtCar: (v, n) => damageVehicle(v, n), hideMe: (on) => { me.ch.g.visible = !on; me.hidden = !!on; },
   grade: (css) => { renderer.domElement.style.filter = css || ''; },
+  // Mission 5: riding shotgun in a car the mission drives, a manhunt's stars, Tim's guns, the blast and its aftermath
+  ride: (v, seat = 1) => {
+    if (me.veh && me.veh !== v) ejectMe();
+    me.enter = null; me.exitStep = null; me.rag = null; me.move = null; me.ch.rag = null;
+    v.storyRide = true; me.veh = v; me.seat = seat; v.speed = 0; me.ch.g.visible = true; camYaw = v.h; camPitch = 0.12; camDist = null;
+  },
+  holdStars: (n) => holdStars(n),
+  giveGun: (name, ammo = 200) => { const i = WEAPONS.findIndex((w) => w.name === name); if (i < 0) return; me.owned.add(i); const a = ammoOf(i); a.mag = WEAPONS[i].mag || 1; a.res = Math.max(a.res, ammo); selectWeapon(i); },
+  boom: (x, y, z, size = 1) => boom(x, y, z, 'an explosion', '', size), explodeCar: (v, size = 1) => { if (!v.exploded) explodeVehicle(v, size); },
+  knock: (vx, vy, vz, getUp = 2.2) => knockMe({ x: vx, y: vy, z: vz }, getUp), hurtMe: (n, from) => { if (!me.dead) damageMe(n, 'WaterTwerks', 'npc', null, from || null); },
+  hp: () => me.hp, heal: () => { me.hp = 100; },
+  modelState: (id, st) => setModelState(id, st),
+  fxBoom: (x, y, z, size = 1) => { fx.explosion(x, y, z, size); const dc = distCam(x, z); fx.soundBoom(dc, x, z); shake = Math.max(shake, 1.2 * Math.sqrt(size) * Math.max(0, 1 - dc / (60 * Math.sqrt(size)))); }, // (looks and sounds like a blast, hurts nobody)
+  setHour: (h) => { const cur = (((net.now() + adm.clockOff) / 1000 / DAY_SECONDS + 0.33) % 1 + 1) % 1; adm.clockOff += ((((h / 24 - cur) % 1) + 1) % 1) * DAY_SECONDS * 1000; }, hour: () => ((((net.now() + adm.clockOff) / 1000 / DAY_SECONDS + 0.33) % 1 + 1) % 1) * 24,
+  sfx: (k, ...a) => fx['sound' + k]?.(...a), // (fx.soundLock, soundUnlock, soundDoor...)
+  fire: (obj) => fx.startFire(obj), unfire: (g) => fx.stopFire(g), smoke: (x, y, z, size) => fx.smokePuff(x, y, z, false, size),
   // freeplay errands (story prep.js): what he's bought, where the nearest shops are, and whether he's in a mod shop
   ownedGuns: () => me.owned.size, armor: () => me.armor, mask: () => normLook(me.look)[18] > 0, inModShop: () => modshop.active(),
   nearestModShop: (x, z) => { const s = modshop.nearest(x, z); return s && { x: s.x + s.nx * 3, z: s.z + s.nz * 3 }; },
@@ -5360,7 +5376,7 @@ function seatPeople(dt) {
 // Sky, weather, lights, wildlife and ambience. Runs in the menu too.
 function updateWorldLife(dt, nowMs, t) {
   weather.indoors = !!interior.room;
-  weather.room = !!interior.room?.under && (interior.room.kind === 'home' || interior.room.kind === 'biz'); // (daynight.js: indoor fill light in your own rooms)
+  weather.room = !!interior.room?.under && (interior.room.kind === 'home' || interior.room.kind === 'biz' || interior.room.kind === 'safehouse'); // (daynight.js: indoor fill light in your own rooms)
   const thunder = updateDayNight(dt, !playing && creator.active ? creatorClk : adm.clockFrozen ?? nowMs + adm.clockOff, camera.position); // admin time cheats (local only); the creator's lineup has its own afternoon light
   if (thunder) setTimeout(() => fx.soundThunder(0.6 + Math.random() * 0.4), thunder * 1000);
   const n = weather.night;

@@ -83,7 +83,7 @@ function drift(s, k, i) {
   const ca = Math.cos(a), sa = Math.sin(a);
   return [l[0] + (dx * ca - dz * sa) * f, c[1] + 0.12 * k, l[2] + (dx * sa + dz * ca) * f];
 }
-const WHO = { Flynn: '#6fc1ff', Tim: '#ffb34d', Gavin: '#9be37a', Lisa: '#f28bd0', Connor: '#c9a6ff', Crisp: '#ff7a6b', Tae: '#ffd23f', Josh: '#7ad7ff', Eric: '#ff9f43', 'Gavin W': '#b5f56b' };
+const WHO = { Flynn: '#6fc1ff', Tim: '#ffb34d', Gavin: '#9be37a', Lisa: '#f28bd0', Connor: '#c9a6ff', Crisp: '#ff7a6b', Tae: '#ffd23f', Josh: '#7ad7ff', Eric: '#ff9f43', 'Gavin W': '#b5f56b', Glenn: '#5ec8c8', Meese: '#e0c070', Guard: '#c0c0c0' };
 
 function dom() {
   if (subEl) return;
@@ -169,12 +169,13 @@ export function cam(camera) {
   if (s.fade) { const a = s.fade === 'in' || s.fade === 'both' ? Math.max(0, 1 - cur.st / 0.45) : 0, b = s.fade === 'out' || s.fade === 'both' ? Math.max(0, 1 - (s.dur - cur.st) / 0.45) : 0; fader().style.opacity = String(Math.min(1, Math.max(a, b))); }
   else if (fadeEl && fadeEl.style.opacity !== '0') fadeEl.style.opacity = '0';
   const l = s.to ? lerp3(s.look, s.to.look || s.look, k) : s.look;
-  let c = offPeople(clear(s.to ? lerp3(s.cam, s.to.cam || s.cam, k) : drift(s, k, cur.i), l), l);
+  const c0 = s.to ? lerp3(s.cam, s.to.cam || s.cam, k) : drift(s, k, cur.i);
+  let c = s.inCar ? c0 : offPeople(clear(c0, l), l); // (inCar: a camera inside a cab, placed by hand)
   // something in the way: in at once; clear again: back out gently (a ray grazing a corner frame to frame flickered)
   const now = performance.now(), dt = Math.min(0.1, (now - reachAt) / 1000), want = s.raw ? 1 : blocked(c, l); reachAt = now; // (raw: a shot placed by hand, no wall checks)
   if (reachShot !== s) { reachShot = s; reach = want; } else reach = want < reach ? want : Math.min(want, reach + dt * 0.8);
   if (reach < 1) c = lerp3(l, c, reach);
-  c[1] = Math.max(c[1], W.groundHeight(c[0], c[2]) + 0.35); // (never under the lawn on a slope)
+  const gh = W.groundHeight(c[0], c[2]); if (l[1] > gh - 50) c[1] = Math.max(c[1], gh + 0.35); // (never under the lawn on a slope; a room built under the street is left alone)
   // handheld: a slow sway (two sines per axis, never repeating quite the same), more when the shot asks for it
   const sh = s.shake ?? 0.012, T = cur.t;
   if (sh) { c = [c[0] + (Math.sin(T * 0.9) * 0.6 + Math.sin(T * 2.3 + 1) * 0.4) * sh, c[1] + (Math.sin(T * 1.3 + 2) * 0.6 + Math.sin(T * 3.1) * 0.4) * sh, c[2] + (Math.sin(T * 1.1 + 4) * 0.6 + Math.sin(T * 2.7 + 3) * 0.4) * sh]; }

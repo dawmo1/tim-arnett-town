@@ -117,6 +117,7 @@ const PROP_AT = {
   hotdog: ['handR', [0, -0.1, 0.05], [0, 0, Math.PI / 2]],
   beer: ['handR', [0, -0.09, 0.04], [0, 0, 0]],
   pad: ['handR', [-0.07, -0.07, 0.05], [0.2, 0, 0]],
+  duffelBack: ['chest', [0, 0.2, -0.27], [0, Math.PI / 2, 0]], // story M5: the same duffel strapped across his back
   duffel: ['handL', [0.02, -0.06, 0], [0, 0, 0]], // story M1: Flynn's Midwestern Iron gym duffel (made here) // a game controller held in both hands (made here, not in people.glb)
 };
 // a game controller: a dark body with two grips, sticks and a couple of coloured buttons
@@ -170,7 +171,7 @@ export function setProp(ch, name, on = true) {
   let o = ch.props[name];
   if (on && !o) {
     const at = PROP_AT[name]; if (!at) return null;
-    o = name === 'pad' ? padMesh() : name === 'duffel' ? duffelMesh() : propMesh(name, ch.mat); if (!o) return null;
+    o = name === 'pad' ? padMesh() : name === 'duffel' || name === 'duffelBack' ? duffelMesh() : propMesh(name, ch.mat); if (!o) return null;
     canonicalChild(ch.bones[at[0]], at[0], o, at[1], at[2]);
     ch.props[name] = o;
   }

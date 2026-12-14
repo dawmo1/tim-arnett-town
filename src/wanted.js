@@ -6,10 +6,13 @@ import * as police from './police.js';
 import { walkers } from './npc.js';
 import { angDiff } from './util.js';
 
-export const wanted = { stars: 0, search: false, searchT: 0, lk: { x: 0, z: 0 }, copKills: 0, callers: [] };
+export const wanted = { stars: 0, search: false, searchT: 0, lk: { x: 0, z: 0 }, copKills: 0, callers: [], hold: 0, holdT: 0 };
+// hold (story mode, Mission 5): the stars can't drop below this and the search clock never runs out; every few seconds
+// the police get a fresh fix on you (a manhunt), so the stars blink and the units keep closing in
 let hooks = { announce() {}, onRaise() {}, feed() {}, witness() {} };
 export function initWanted(h) { hooks = { ...hooks, ...h }; }
-export function resetWanted() { Object.assign(wanted, { stars: 0, search: false, searchT: 0, copKills: 0, callers: [] }); }
+export function resetWanted() { Object.assign(wanted, { stars: 0, search: false, searchT: 0, copKills: 0, callers: [], hold: 0, holdT: 0 }); }
+export function holdStars(n) { wanted.hold = n; if (n && wanted.stars < n) { wanted.stars = n; wanted.search = true; wanted.searchT = 0; hooks.onRaise(n); } }
 
 // Can police unit c see the point? Cones are blocked by buildings.
 export function sees(c, x, y, z) {
@@ -135,6 +138,13 @@ export function updateWanted(dt, me) {
     }
   }
   if (wanted.stars <= 0 || me.dead) return null;
+  if (wanted.hold) { // (a manhunt: they never give up, and a sighting or a tip every 8 s says where you are)
+    if (wanted.stars < wanted.hold) { wanted.stars = wanted.hold; hooks.onRaise(wanted.hold); }
+    wanted.searchT = 0; wanted.holdT -= dt;
+    if (wanted.holdT <= 0) { wanted.holdT = 8; wanted.lk = { x: me.x, z: me.z }; }
+    if (!copSees(me.x, me.y + 1.2, me.z)) wanted.search = true; else wanted.search = false;
+    return null;
+  }
   if (copSees(me.x, me.y + 1.2, me.z)) { wanted.search = false; wanted.searchT = 0; wanted.lk = { x: me.x, z: me.z }; return null; }
   if (!wanted.search) { wanted.search = true; wanted.searchT = 0; }
   // the clock only really runs once you're clear of where they last had you; hanging round there it barely moves

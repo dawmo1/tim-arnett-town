@@ -14,6 +14,7 @@ import m2 from './missions/m2.js';
 import { tvHint, tvPlay, tvBusy } from './missions/m2.js';
 import m3 from './missions/m3.js';
 import m4 from './missions/m4.js';
+import m5 from './missions/m5.js';
 import tae from './missions/tae.js';
 import josh from './missions/josh.js';
 import pizza from './missions/pizza.js';
@@ -25,7 +26,7 @@ import * as rage from './rage.js';
 import * as screens from './screens.js';
 import { storyPush } from '../net.js';
 
-export const MISSIONS = [m1, m2, m3, m4];
+export const MISSIONS = [m1, m2, m3, m4, m5];
 export const SIDES = [tae, josh, pizza, sickday, gavinw]; // side jobs: started by a text reply, not a marker; they never move the story on
 const findM = (id) => MISSIONS.find((m) => m.id === id) || SIDES.find((m) => m.id === id);
 const SAVE = 'tat-story-progress';
@@ -35,7 +36,7 @@ try { const p = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (p && Array
 prog.side = prog.side || {}; if (prog.tae && !prog.side.tae) prog.side.tae = prog.tae; // (side job answers; older saves kept Tae's in prog.tae)
 if (prog.side.eric && !prog.side.pizza) { prog.side.pizza = prog.side.eric; delete prog.side.eric; } // (the Pizza Run was Eric's 'eric' until 2026-12-14 evening)
 if (prog.cp?.m === 'eric') prog.cp.m = 'pizza';
-let saveT = 0, pushT = 20;
+let saveT = 0, pushT = 20, ruinSet = false;
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(prog)); } catch { /* private mode */ } };
 
 // main.js: { scene, me(), lock(), waypoint(x, z), clearWaypoint(x, z), announce(t, sub, col), feed(t), place(x, y, z, h),
@@ -127,6 +128,7 @@ export function updateStory(dt) {
   if (!STORY || !ctx) return;
   if ((pushT -= dt) <= 0) { pushT = 20; storyPush(); } // (the account copy: only sent when something changed)
   cut.update(dt);
+  if (!ruinSet && prog.done.includes('m5')) ruinSet = ctx.modelState?.('313-e-pearl-st', 'destroyed') !== false; // (the safehouse stays a ruin after Mission 5)
   const me = ctx.me(); if (!me) return;
   if ((gpsT -= dt) <= 0) { gpsT = 0.5; storyGps(me); }
   escape.update(dt, (x, z) => !unseen(x, z, 60), !!run);

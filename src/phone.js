@@ -359,6 +359,17 @@ export function typing(from, ms = 3000) {
   const th = threads.get(from); th.typing = true; clearTimeout(th.typT); th.typT = setTimeout(() => { th.typing = false; if (open) render(); }, ms);
   if (open) render();
 }
+// story set pieces (Mission 5): a text you send, open on the screen (fail: it shows Not Delivered); shut() puts the phone away
+export function showSent(to, msg, fail = false, sending = false) {
+  if (!threads.has(to)) threads.set(to, { msgs: [], unread: 0 });
+  const th = threads.get(to), m = { msg: String(msg), time: clockText(), me: true, fail, sending }; th.msgs.push(m); th.replies = null; th.at = performance.now();
+  if (!open) { open = true; root.classList.add('on'); }
+  stack.length = 0; call = null; stack.push({ fn: () => ({ home: true }), sel: HOME_SEL }); openThread(to);
+  return m; // (change m.fail / m.sending, then refresh())
+}
+export function reopen(to) { if (!threads.has(to)) return; if (!open) { open = true; root.classList.add('on'); } stack.length = 0; call = null; stack.push({ fn: () => ({ home: true }), sel: HOME_SEL }); openThread(to); }
+export function refresh() { if (open) render(); }
+export function shut() { if (open) close(); }
 export const unreadFrom = (from) => threads.get(from)?.unread || 0;
 export const repliesFor = (from) => (threads.get(from)?.replies || []).map((r) => r.label); // (debug / testing)
 export function replyTo(from, i) { const th = threads.get(from), r = th?.replies?.[i]; if (!r) return false; th.msgs.push({ msg: r.label, time: clockText(), me: true }); th.replies = null; r.act?.(); return true; } // (debug / testing)
