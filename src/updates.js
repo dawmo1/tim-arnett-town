@@ -4,6 +4,13 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.15', date: '2026-12-14', title: 'Mod shop changes', items: [
+    'A street car that isn\'t yours can only be registered or sold at a mod shop. Register it first to unlock mods.',
+    'Registering costs more for pricier vehicles, and repairs cost more the more damaged the car is.',
+    'Each mod shop buys one street car every 15 minutes, so you can sell at another shop instead of waiting.',
+    'Removed getting a car from your garage at a shop door, which could glitch you into the building.',
+    'Name tags above players are no longer blindingly bright.',
+  ] },
   { v: '0.9.14', date: '2026-12-14', title: 'Texting, tougher cars, new speedometer', items: [
     'Text other players from your phone: Messages, then New Message, picks anyone online. Texts sent while someone is offline reach them next time they play.',
     'Cars are tougher and no longer total from a few hard knocks.',
