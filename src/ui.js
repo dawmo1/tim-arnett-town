@@ -208,21 +208,76 @@ export function setClock(time) { // (main.js also passes weather and night; the 
   setText(el.pauseDay, DAYS[dayIdx]); setText(el.pauseTime, hm);
 }
 let lastVeh = null;
+// the driving cluster (bottom-right): a round dial with the speed sweep, an rpm ring that goes red at the top,
+// the gear, nitro and body bars and the station. Built once; each frame only moves numbers and dash offsets.
+const SVGNS = 'http://www.w3.org/2000/svg';
+const ARC = (r) => { // 270° from bottom-left round to bottom-right, pathLength 100 so a dash length is a percentage
+  const p = (a) => `${(100 + r * Math.cos(a)).toFixed(2)} ${(100 + r * Math.sin(a)).toFixed(2)}`, a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+  return `M ${p(a0)} A ${r} ${r} 0 1 1 ${p(a1)}`;
+};
+let sp = null;
+function buildSpeedo() {
+  el.speedo.innerHTML = `<div class="dial"><svg viewBox="0 0 200 200" aria-hidden="true">
+    <defs><linearGradient id="spGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#ffd84a"/><stop offset="1" stop-color="#ff7a2f"/></linearGradient>
+    <filter id="spGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+    <circle cx="100" cy="100" r="96" class="face"/>
+    <path d="${ARC(91)}" pathLength="100" class="rpmT"/><path d="${ARC(91)}" pathLength="100" class="rpmRed" stroke-dasharray="15 100" stroke-dashoffset="-85"/>
+    <path d="${ARC(91)}" pathLength="100" class="rpm" stroke-dasharray="0 100"/>
+    <path d="${ARC(78)}" pathLength="100" class="trk"/><path d="${ARC(78)}" pathLength="100" class="fill" stroke-dasharray="0 100"/>
+    <g class="ticks"></g><g class="ndl"><path d="M100 46 L100 26" /></g></svg>
+    <div class="mid"><b>0</b><small>MPH</small><i class="gear">N</i></div></div>
+    <div class="bars"><div class="nos" title="Nitro"><em>N₂O</em><u><i></i></u></div><div class="body" title="Damage"><em>BODY</em><u><i></i></u></div></div>
+    <div class="extra"></div>`;
+  const q = (c) => el.speedo.querySelector(c);
+  sp = { dial: q('.dial'), num: q('.mid b'), gear: q('.gear'), fill: q('.fill'), rpm: q('.rpm'), ndl: q('.ndl'), ticks: q('.ticks'),
+    nos: q('.nos'), nosI: q('.nos i'), bodyI: q('.body i'), extra: q('.extra'), top: 0, last: {} };
+}
+function dialTicks(top) { // major ticks with numbers every `step` mph, minor halfway
+  const step = top <= 60 ? 10 : top <= 160 ? 20 : 40;
+  let h = '';
+  for (let m = 0; m <= top + 0.1; m += step / 2) {
+    const a = Math.PI * 0.75 + (m / top) * Math.PI * 1.5, c = Math.cos(a), s = Math.sin(a), major = m % step === 0;
+    h += `<line x1="${(100 + 70 * c).toFixed(1)}" y1="${(100 + 70 * s).toFixed(1)}" x2="${(100 + (major ? 61 : 65) * c).toFixed(1)}" y2="${(100 + (major ? 61 : 65) * s).toFixed(1)}" class="${major ? 'mj' : ''}"/>`;
+    if (major) h += `<text x="${(100 + 50 * c).toFixed(1)}" y="${(100 + 50 * s + 4).toFixed(1)}">${m}</text>`;
+  }
+  sp.ticks.innerHTML = h;
+}
+const setIf = (k, val, fn) => { if (sp.last[k] !== val) { sp.last[k] = val; fn(val); } };
 export function setSpeedo(v, station = '', nitro = 0) {
   // vehicle name, big and bottom-right for a few seconds after getting in (GTA does this)
   if (v !== lastVeh) { lastVeh = v; if (v) { el.vehName.textContent = v.T.name; replay(el.vehName, 'on'); } }
   if (!v) { el.speedo.hidden = true; return; }
-  el.speedo.hidden = false;
-  let alt = v.T.heli || v.T.plane ? `<span>Altitude ${Math.round((v.alt ?? v.y) * FT)} ft</span>` : '';
+  if (!sp) buildSpeedo();
+  if (el.speedo.hidden) { el.speedo.hidden = false; replay(el.speedo, 'in'); }
+  const T = v.T, air = T.heli || T.plane, mph = Math.abs(v.speed || 0) * 2.23694;
+  const top = Math.max(40, Math.ceil(((T.max || 30) * 2.23694 * (air ? 1 : 1.15)) / 20) * 20);
+  if (sp.top !== top) { sp.top = top; dialTicks(top); }
+  const f = Math.min(1, mph / top);
+  sp.fill.setAttribute('stroke-dasharray', `${(f * 100).toFixed(1)} 100`);
+  sp.ndl.style.transform = `rotate(${(-135 + f * 270).toFixed(1)}deg)`;
+  setIf('n', Math.round(mph), (n) => { sp.num.textContent = n; });
+  // rpm ring and gear: cars and bikes have a gearbox (vehicles.js), boats and aircraft show a throttle-ish ring
+  const geared = v.gearN != null && !air && !T.boat, rpm = Math.max(0, Math.min(1, geared ? v.rpm || 0 : air ? v.thr || 0 : f));
+  sp.rpm.setAttribute('stroke-dasharray', `${(rpm * 100).toFixed(1)} 100`);
+  const g = !geared ? (air ? (T.heli ? 'H' : '✈') : '⚓') : v.gearN === -1 ? 'R' : mph < 1 && !(v.rpm > 0.2) ? 'N' : String(v.gearN || 1);
+  setIf('g', g, (x) => { sp.gear.textContent = x; });
+  setIf('red', geared && rpm > 0.9, (x) => sp.dial.classList.toggle('red', x));
+  setIf('boost', !!v.boosting, (x) => sp.dial.classList.toggle('boost', x));
+  // nitro (cars only) and body
+  setIf('hasN', !T.bike && !air && !T.boat, (x) => { sp.nos.hidden = !x; });
+  sp.nosI.style.width = `${Math.round(Math.max(0, Math.min(1, nitro)) * 100)}%`;
+  const hp = Math.max(0, Math.min(1, v.hp / T.hp));
+  sp.bodyI.style.width = `${Math.round(hp * 100)}%`;
+  setIf('hc', hp > 0.6 ? 'ok' : hp > 0.3 ? 'mid' : 'low', (x) => { sp.bodyI.parentNode.parentNode.className = 'body ' + x; });
+  // station, altitude and the Arsenal's extras under the dial
+  let alt = station ? `<span class="stn">${station}</span>` : '';
+  if (air) alt += `<span>Altitude ${Math.round((v.alt ?? v.y) * FT)} ft</span>`;
   // planes: a little artificial horizon (the line tilts with the bank and moves with the pitch) + throttle
-  if (v.T.plane) alt += `<span style="display:flex;align-items:center;gap:8px;justify-content:flex-end">Throttle ${Math.round((v.thr || 0) * 100)}%<i style="position:relative;display:inline-block;width:44px;height:28px;overflow:hidden;border-radius:4px;background:#2b6fb3;box-shadow:0 0 0 1px rgba(0,0,0,.6)"><i style="position:absolute;left:-30px;right:-30px;top:50%;height:60px;background:#7a5a33;transform:translateY(${Math.round(Math.max(-0.8, Math.min(0.8, v.pitch || 0)) * 30)}px) rotate(${(-(v.roll || 0)).toFixed(2)}rad);transform-origin:50% 0"></i><i style="position:absolute;left:14px;right:14px;top:13px;height:2px;background:#ffd23f"></i></i></span>`;
+  if (T.plane) alt += `<span style="display:flex;align-items:center;gap:8px;justify-content:flex-end">Throttle ${Math.round((v.thr || 0) * 100)}%<i style="position:relative;display:inline-block;width:44px;height:28px;overflow:hidden;border-radius:4px;background:#2b6fb3;box-shadow:0 0 0 1px rgba(0,0,0,.6)"><i style="position:absolute;left:-30px;right:-30px;top:50%;height:60px;background:#7a5a33;transform:translateY(${Math.round(Math.max(-0.8, Math.min(0.8, v.pitch || 0)) * 30)}px) rotate(${(-(v.roll || 0)).toFixed(2)}rad);transform-origin:50% 0"></i><i style="position:absolute;left:14px;right:14px;top:13px;height:2px;background:#ffd23f"></i></i></span>`;
   // the Arsenal's jet and tank (military.js): gear, afterburner and missiles; the main gun loading
-  if (v.T.jet) alt += `<span>${v.ab ? '<b style="color:#ff9f43;font-size:inherit">AFTERBURNER</b> · ' : ''}Gear ${v.gear === 0 ? 'up' : 'down'} · Missiles ${v.msl ?? 4}</span>`;
-  if (v.T.tank) alt += `<span>Main gun ${v.reload > 0 ? 'loading' : '<b style="color:#7cf29a;font-size:inherit">ready</b>'}</span>`;
-  // damage meter: green when healthy, red when it's about to give up
-  const hp = Math.max(0, Math.min(1, v.hp / v.T.hp)), hc = hp > 0.6 ? '#7cf29a' : hp > 0.3 ? '#ffc94a' : '#ff5e5b';
-  const dm = `<div id="vdmg" title="Damage"><i style="width:${Math.round(hp * 100)}%;background:${hc}"></i></div>`;
-  el.speedo.innerHTML = `<b>${fmtSpeed(v.speed)}</b><small>mph</small>${station ? `<span>${station}</span>` : ''}${alt}${dm}`;
+  if (T.jet) alt += `<span>${v.ab ? '<b style="color:#ff9f43">AFTERBURNER</b> · ' : ''}Gear ${v.gear === 0 ? 'up' : 'down'} · Missiles ${v.msl ?? 4}</span>`;
+  if (T.tank) alt += `<span>Main gun ${v.reload > 0 ? 'loading' : '<b style="color:#7cf29a">ready</b>'}</span>`;
+  setIf('x', alt, (x) => { sp.extra.innerHTML = x; });
 }
 let hitT = 0;
 // head: a headshot (the marker flashes gold, a kill stays red)

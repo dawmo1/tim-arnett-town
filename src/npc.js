@@ -365,7 +365,7 @@ function removeGroup(g) { for (const m of g.members) if (walkers.includes(m)) re
 // Something scary happened at (x, z). kind: 'gunfire' | 'attack' | 'explosion'
 export function scare(x, z, radius, kind = 'gunfire') {
   for (const w of walkers) {
-    if (w.dead || w.mode === 'gone' || w.mode === 'hostile' || w.mode === 'net') continue;
+    if (w.dead || w.mode === 'gone' || w.mode === 'hostile' || w.mode === 'net' || (w.mode === 'reclaim' && kind !== 'explosion')) continue;
     const d = Math.hypot(w.x - x, w.z - z);
     if (d > radius) continue;
     if (w.temper === 'gunman' && d < 30 && kind !== 'explosion' && Math.random() < 0.5) { goHostile(w, 'gun'); continue; }
@@ -410,7 +410,7 @@ function startFlee(w, x, z, short) {
 const CALM = new Set(['walk', 'link', 'fixed', 'watch', 'enter', 'tocar']);
 // A witness phoning the cops (wanted.js): backs away from (x, z) at a brisk walk, phone to the ear, for the length of the call.
 export function witnessFlee(w, x, z) {
-  if (w.dead || w.ch.rag || w.mode === 'net') return;
+  if (w.dead || w.ch.rag || w.mode === 'net' || w.mode === 'reclaim') return; // (a jacked driver going back for their car is busy)
   w.pending = null;
   if (w.mode === 'cower' || w.mode === 'flee') return; // already getting away: just dials as well
   if (Math.random() < 0.5) say(w, pick(['I\'m calling the cops!', 'Police! Hurry!', 'Hello, 911?', 'Oh my god... 911!']), 2.6);
@@ -450,7 +450,7 @@ export function knock(w, vel, dead, getUp = 1.8 + Math.random()) { // (getUp: a 
     getUp,
     onUp: (p, h) => {
       w.x = p.x; w.z = p.z; w.h = h;
-      if (w.dead) return;
+      if (w.dead || w.mode === 'reclaim') return;
       if (w.temper !== 'normal' && Math.random() < 0.8) goHostile(w, w.temper === 'gunman' ? 'gun' : 'melee');
       else startFlee(w, p.x - vel.x, p.z - vel.z);
     },
@@ -499,7 +499,7 @@ function clusters(F, R) {
   for (let i = 0; i < F.length; i++) { let lone = true; for (let j = 0; j < i; j++) if (Math.hypot(F[i].x - F[j].x, F[i].z - F[j].z) < R * 1.5) { lone = false; break; } if (lone) n++; }
   return Math.min(3, Math.max(1, n));
 }
-const freeModes = new Set(['flee', 'cower', 'hostile', 'gone', 'surrender']);
+const freeModes = new Set(['flee', 'cower', 'hostile', 'gone', 'surrender', 'reclaim']);
 // cam: {x, z, fx, fz} (position + flat look direction)
 export function updateWalkers(dt, tSec, nowMs, cam) {
   const focus = ctx.focus(), q = ctx.quality(), hour = sky.hour ?? 12;
@@ -582,6 +582,21 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
           pose = w.giveUp === 'beg' ? { beg: true } : w.giveUp === 'dead' ? { playDead: true } : { handsUp: true };
         }
         if (w.modeT <= 0) { if (Math.random() < 0.3) { w.mode = 'cower'; w.modeT = 3; w.fx = th ? th.x : w.x; w.fz = th ? th.z : w.z; } else startFlee(w, th ? th.x : w.x, th ? th.z : w.z); }
+      } else if (w.mode === 'reclaim') {
+        // a jacked driver back for their car: to the driver's door while you're still sitting there, then they haul
+        // you out and drive off in it; get moving first and they chase you on foot instead
+        const c = w.reclaim, v = c.v, d = c.door(), dx = d.x - w.x, dz = d.z - w.z, dist = Math.hypot(dx, dz), vs = Math.hypot(v.vx || 0, v.vz || 0);
+        const mine = c.mine(); if (mine) w.seenMine = true;
+        if (v.exploded || (!mine && (w.seenMine || !c.coming())) || vs > 3.5 || w.modeT <= 0) {
+          w.reclaim = null; say(w, pick(['Get back here!', "You're dead!", 'My car!']), 2.4);
+          if (c.mine() || vs > 3.5) { w.enemy = null; goHostile(w, 'melee', false); w.modeT = 12; } else startFlee(w, v.x, v.z);
+        } else if (dist < 0.9) {
+          if (c.grab()) { removeWalker(w); continue; }
+          w.reclaim = null; w.enemy = null; goHostile(w, 'melee', false); w.modeT = 12;
+        } else {
+          const p = W.pushOutCircle(w.x + (dx / dist) * 6.5 * dt, w.z + (dz / dist) * 6.5 * dt, 0.35);
+          w.x = p.x; w.z = p.z; w.h = Math.atan2(dx, dz); speed = 7;
+        }
       } else if (w.mode === 'gone') {
         w.ch.g.visible = false; if (w.dog) w.dog.g.visible = false;
         continue;
@@ -994,7 +1009,8 @@ export function spawnJacked(x, z, h, react, o = {}) {
     const f = from();
     w.fleeSp = 0; w.h = Math.atan2(f.x - w.x, f.z - w.z);
     if (react !== 'call') say(w, pick(JACK_LINES[react] || JACK_LINES.flee), 2.4);
-    if (react === 'fight') { w.enemy = null; goHostile(w, 'melee', false); w.modeT = 14; }
+    if (react === 'pull' && o.car && (o.car.mine() || o.car.coming())) { w.mode = 'reclaim'; w.modeT = 9; w.reclaim = o.car; say(w, pick(["That's MY car!", 'Get out of my car!', 'Oh, hell no!']), 2.4); }
+    else if (react === 'pull' || react === 'fight') { w.enemy = null; goHostile(w, 'melee', false); w.modeT = 14; }
     else if (react === 'gun') { w.enemy = null; goHostile(w, 'gun', false); w.modeT = 16; w.cd = 0.5; }
     else if (react === 'call') { calmDown(w); say(w, pick(JACK_LINES.call), 3.5); o.onCall?.(w); }
     else if (react === 'surrender') { w.mode = 'surrender'; w.modeT = 1.6 + Math.random(); w.heldUp = 0; w.giveUp = null; }

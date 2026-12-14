@@ -10,7 +10,10 @@ import * as W from './world.js';
 import { eco, spend } from './economy.js';
 import { wanted } from './wanted.js';
 import { drunk } from './drunk.js';
-import { clockText } from './daynight.js';
+import { clockText as clock24 } from './daynight.js';
+// the phone tells 12-hour time (Dain, 2026-12-14): "10:14 PM" on texts and the news, "10:14" in the status bar and widget
+const clockText = () => { const [h, m] = clock24().split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+const clockShort = () => clockText().replace(/ [AP]M$/, '');
 import { dispatch } from './emergency.js';
 import { fmtDist } from './util.js';
 import * as web from './web/browser.js';
@@ -584,7 +587,7 @@ function render() {
   if (!open) return;
   const top = stack[stack.length - 1], s = top.fn();
   body.innerHTML = ''; body.scrollTop = 0;
-  root.querySelector('.t').textContent = clockText();
+  root.querySelector('.t').textContent = clockShort();
   scr.classList.toggle('home', !!s.home);
   head.style.background = '';
   if (s.home) { renderHome(top); return; }
@@ -624,7 +627,7 @@ function renderHome(top) {
   top.sel = Math.max(0, Math.min(top.sel, APPS.length - 1));
   // a widget: the time, where you are, your money
   const p = ctx.player(), w = document.createElement('div'); w.className = 'wdg';
-  const tm = document.createElement('b'); tm.className = 'tm'; tm.textContent = clockText();
+  const tm = document.createElement('b'); tm.className = 'tm'; tm.textContent = clockShort();
   const pl = document.createElement('span'); pl.className = 'pl'; pl.textContent = (p && W.areaAt(p.x, p.z)[0]) || 'Quad Cities';
   const mo = document.createElement('span'); mo.className = 'mo'; mo.innerHTML = `<span>Cash <b></b></span><span>Bank <b></b></span>`;
   const [mc, mb] = mo.querySelectorAll('b'); mc.textContent = money(eco.cash); mb.textContent = money(eco.bank);
@@ -784,7 +787,7 @@ export function update(dt) {
   const p = ctx.player(), busy = ctx.busy(); // pause menu, shop, minigame or loading screen up
   if (!busy && !STORY) textT -= dt; // (story mode: no random joke texts; story characters text through events/kit.js)
   if (textT <= 0) { textT = 420 + Math.random() * 420; const n = pick(NAMES); text(n, pick(CHARS[n].texts)); } // (a text every 7-14 min: Dain 2026-12-10, was 2-5)
-  if (open && (clockT -= dt) <= 0) { clockT = 1; root.querySelector('.t').textContent = clockText(); const w = root.querySelector('.wdg .tm'); if (w) w.textContent = clockText(); }
+  if (open && (clockT -= dt) <= 0) { clockT = 1; root.querySelector('.t').textContent = clockShort(); const w = root.querySelector('.wdg .tm'); if (w) w.textContent = clockShort(); }
   if (open && (p.dead || busy)) close();
   if (web.isOpen()) { if (p.dead || busy) web.close(); else web.tick(); }
   const now = { stars: wanted.stars, robbed: eco.robbed, copCars: eco.copCars, dead: p.dead, drunk: drunk.lvl > 0.75, speed: p.inVeh ? p.speed : 0 };

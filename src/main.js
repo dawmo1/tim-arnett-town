@@ -684,7 +684,7 @@ function mapBlips() {
   b.push(...mil.blips()); // the tanks and jets at Rock Island Arsenal
   b.push(...ebikes.blips(me.x, me.z));
   b.push(...dealerBlips(true, me.x, me.z), ...biz.bizBlips(true, me.x, me.z));
-  for (const r of remotes.values()) if (!r.dead) b.push({ x: r.x, z: r.z, type: bounty.on(r.uid) ? 'bounty' : 'player', name: bounty.on(r.uid) ? `${r.name} (${bounty.short(bounty.amount(r.uid))})` : r.name });
+  for (const r of remotes.values()) if (!r.dead) b.push({ x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, type: bounty.on(r.uid) ? 'bounty' : 'player', name: bounty.on(r.uid) ? `${r.name} (${bounty.short(bounty.amount(r.uid))})` : r.name });
   return b;
 }
 const STORE_TYPE = { rob: 'rob', guns: 'guns', clothes: 'clothes', casino: 'casino', bar: 'bar', furniture: 'furniture' }; // (Arnett Auto: a mod shop, modshop.js)
@@ -1555,6 +1555,7 @@ function applyVehicle(id, rec) {
     if (rec.d && rec.d !== net.uid) { v.driver = rec.d; ejectMe(); v.tgt = netTarget(rec); }
     return;
   }
+  if (rec.o === net.uid && v.mode === 'traffic' && v.ag && !rec.d) return; // echo of a car we put back in our traffic (a driver who took it back)
   if (v.localSim && (!rec.d || rec.d === net.uid)) return; // echo of our own writes (sliding, or one from before we got out)
   if (v.mode === 'traffic' || v.mode === 'parked') { v.x = rec.x; v.z = rec.z; v.h = rec.h; }
   v.mode = 'free'; v.localSim = false;
@@ -1909,6 +1910,7 @@ function driverReacts(v) {
 }
 // by: who did it (a player's uid; a vehHit names its sender), for the kill when it blows up
 // crash: a collision (not a weapon): a bike or quad can be wrecked by it but doesn't catch fire
+const CAR_TOUGH = 0.8, CRASH_SOFT = 0.75;
 function damageVehicle(v, dmg, hit, by = net.uid, crash = false) {
   if (v.exploded || dmg <= 0) return;
   if (v.driver && v.driver !== net.uid) { // their car: they apply it (bullets add up and go as one event, queueHit)
@@ -1920,6 +1922,10 @@ function damageVehicle(v, dmg, hit, by = net.uid, crash = false) {
   v.mode = 'free';
   if (hit) damageZone(v, hit.cp[0], hit.cp[1], hit.imp);
   dmg *= armorMul(v); // Arnett Auto armor (v.mods.armor)
+  // tougher cars (Dain, 2026-12-14: "cars are way more fragile than they should be and just total"): road vehicles take
+  // a fifth less from everything and, on top, a quarter less from crashes (a sedan into a wall at 20 m/s ≈ 22 HP, was 36;
+  // wrecked from about 37 m/s, was 27). Planes, helicopters and the military hardware are left as they were.
+  if (!v.T.plane && !v.T.heli && !v.T.mil) dmg *= CAR_TOUGH * (crash ? CRASH_SOFT : 1);
   v.hp = Math.max(crash && (v.T.bike || v.T.open) ? Math.min(v.hp, -v.T.hp * 0.3) : -v.T.hp, v.hp - dmg);
   if (by) v.hitBy = by;
   if (v.T.heli) { if (heliDamaged(v)) return; }
@@ -2616,6 +2622,20 @@ function leaveVehicle() {
   if (v.T.bike || me.exitT > 0 || me.seat) { ejectMe(); return; } // (a passenger never steps the car, so no slow exit)
   me.exitT = 0.4;
   v.doorOpen = 1;
+}
+// The driver you jacked came back and hauled you out (carjack.js 'pull', npc.js 'reclaim'): thrown down beside the car,
+// they get in and floor it back into traffic.
+function takeBack(v) {
+  if (me.veh !== v || me.seat || me.dead || v.exploded) return false;
+  ejectMe(); me.enter = null;
+  const lx = Math.cos(v.h), lz = -Math.sin(v.h);
+  if (!knockMe({ x: lx * 3.4 - Math.sin(v.h) * 0.6, y: 1.8, z: lz * 3.4 - Math.cos(v.h) * 0.6 }, 2)) me.rag = { t: 1.6, vx: lx * 3, vy: 2, vz: lz * 3, spin: 3, landed: false };
+  damageMe(8, 'an angry driver', '');
+  fx.soundDoor(true, v.x, v.z); combat.addTrauma(0.5); ui.addFeed('The owner dragged you out of the car');
+  v.doorOpen = 1; v.doorCloseAt = performance.now() + 900; v.unlocked = true; v.needsHotwire = false;
+  if (joinTraffic(v)) { v.ag.panicT = 8 + Math.random() * 4; honkYell(v); } else v.npcDriver = true;
+  writeVeh(v, true);
+  return true;
 }
 function ejectMe() {
   const v = me.veh;
@@ -3896,6 +3916,7 @@ function riderPose(ch, v) {
   ch.g.position.set(v.x + Math.sin(v.h) * back, v.y + 0.2 + up + 0.25 * Math.sin(Math.max(0, p)), v.z + Math.cos(v.h) * back);
   ch.g.rotation.set(0, v.h, 0); ch.g.rotateZ(v.tilt || 0); if (p) ch.g.rotateX(-p);
 }
+let bigMapT = 0;
 let snapRemotes = false; // back from a hidden tab: put everyone where they are now instead of sliding them there
 function updateRemotes(dt) {
   for (const [uid, p] of Object.entries(net.players)) {
@@ -3923,7 +3944,19 @@ function updateRemotes(dt) {
     // full-rate records carry their velocity (s[24], s[25]): carry them on from where they were when it was sent,
     // since a walker who keeps going straight doesn't send anything new (netsync.js)
     const age = s.length > 25 && p.sAt ? Math.min(NET_LEAD, (performance.now() - p.sAt) / 1000) : 0;
-    const tx = s[0] + (age ? (+s[24] || 0) * age : 0), tz = s[2] + (age ? (+s[25] || 0) * age : 0);
+    let tx = s[0] + (age ? (+s[24] || 0) * age : 0), tz = s[2] + (age ? (+s[25] || 0) * age : 0);
+    // far off (outside our cells) only the slow copy comes, every 4 s and without a velocity: work one out from the
+    // last two copies and carry them on with it, so their blip keeps moving instead of sitting 4 s behind (Dain, 2026-12-14)
+    if (s.length <= 25 && p.sAt) {
+      if (p.sAt !== r.slowAt) {
+        const gap = r.slowAt ? (p.sAt - r.slowAt) / 1000 : 0;
+        if (r.slowS && gap > 0.5 && gap < 10 && !r.dead) { r.svx = (s[0] - r.slowS[0]) / gap; r.svz = (s[2] - r.slowS[2]) / gap; if (Math.hypot(r.svx, r.svz) > 90) r.svx = r.svz = 0; }
+        else r.svx = r.svz = 0;
+        r.slowAt = p.sAt; r.slowS = [s[0], s[2]];
+      }
+      const sa = Math.min(4.5, (performance.now() - p.sAt) / 1000);
+      if (r.svx || r.svz) { tx += r.svx * sa; tz += r.svz * sa; }
+    } else r.slowAt = 0;
     const k = snapRemotes ? 1 : Math.min(1, dt * 10), ox = r.x, oz = r.z;
     r.x += (tx - r.x) * k; r.y += (s[1] - r.y) * k; r.z += (tz - r.z) * k; r.h += angDiff(r.h, s[3]) * k;
     r.vx = snapRemotes ? 0 : (r.x - ox) / dt; r.vz = snapRemotes ? 0 : (r.z - oz) / dt;
@@ -4978,6 +5011,7 @@ cj.initCarjack({
   freeTraffic: (v, noFlee) => freeTraffic(v, noFlee), emptyCar: (v) => emptyCar(v), doorSpot: (v, seat) => doorSpot(v, seat), newId,
   addVehicle: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
   callCops: (w) => callCops(w, 1, w.x, w.z), shake: (k) => { shake = Math.max(shake, k); },
+  takeBack: (v) => takeBack(v),
 });
 initEmergency(scene, {
   newId,
@@ -5169,12 +5203,14 @@ function updateHud(dt, t) {
   mmT -= dt;
   if (mmT <= 0) {
     mmT = 0.1;
+    // the pause map stays live online: other players' blips move while it's open (it used to be drawn once)
+    if (!ui.el.pause.hidden && remotes.size && (bigMapT = (bigMapT || 0) + 1) % 3 === 0) { const mp = ui.el.pause.querySelector('[data-panel="map"]'); if (mp && !mp.hidden) drawPauseMap(); }
     const flash = Math.floor(t * 4) % 2 ? '#ff1744' : '#2979ff';
     // minor places only nearby (they'd crowd the radar); the important ones as before
     const blips = poiBlips().filter((p) => Math.abs(p.x - me.x) < 150 && Math.abs(p.z - me.z) < 150);
     for (const h of W.places.hospitals) if (Math.abs(h.x - me.x) < 400 && Math.abs(h.z - me.z) < 400) blips.push({ x: h.x, z: h.z, type: 'hospital' });
     for (const m of mil.blips()) if (Math.abs(m.x - me.x) < 600 && Math.abs(m.z - me.z) < 600) blips.push(m);
-    for (const r of remotes.values()) if (!r.dead) blips.push(bounty.on(r.uid) ? { x: r.x, z: r.z, type: 'bounty' } : { x: r.x, z: r.z, color: '#40c4ff', size: 4.5 });
+    for (const r of remotes.values()) if (!r.dead) { const x = r.vehObj ? r.vehObj.x : r.x, z = r.vehObj ? r.vehObj.z : r.z; blips.push(bounty.on(r.uid) ? { x, z, type: 'bounty' } : { x, z, color: '#40c4ff', size: 4.5 }); }
     for (const sb of storeList(false)) blips.push(sb);
     for (const e of eventBlips()) blips.push({ type: 'event', ...e });
     for (const e of story.blips()) blips.push({ type: 'event', ...e });

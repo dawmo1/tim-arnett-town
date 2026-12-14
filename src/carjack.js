@@ -197,6 +197,8 @@ export function yank(v) {
   const d = ctx.doorSpot(v, 0), fx_ = Math.sin(v.h), fz = Math.cos(v.h), lx = Math.cos(v.h), lz = -Math.sin(v.h);
   const p = personality(v), ko = !!v.ko, cop = !!(v.patrol || v.copCrew || v.T.police);
   if (cop && !ko) { p.react = 'gun'; p.gang = null; } // (a cop dragged out of a squad car is still a cop: Dain 2026-12-10, they came out as a civilian)
+  // some get up mad and go straight back for the car, to drag you out of it (Dain, 2026-12-14); gang members more often
+  else if (!ko && !v.T.bike && !v.T.open && p.react !== 'gun' && Math.random() < (p.gang ? 0.4 : 0.28)) p.react = 'pull';
   v.copCrew = false;
   ctx.freeTraffic(v, true); v.npcDriver = false; v.npcLocked = false; v.handsUp = 0;
   const n = ctx.emptyCar(v);
@@ -204,6 +206,8 @@ export function yank(v) {
   spawnJacked(at.x, at.z, v.h + Math.PI / 2, p.react, {
     gang: p.gang, role: cop ? 'police' : undefined, fall: { x: lx * 0.9 - fx_ * 0.3, y: 0.4, z: lz * 0.9 - fz * 0.3 }, down: ko ? 4 : 1 + Math.random() * 0.7,
     onCall: (w) => ctx.callCops(w),
+    car: p.react === 'pull' ? { v, door: () => ctx.doorSpot(v, 0), mine: () => ctx.me().veh === v && !ctx.me().seat, coming: () => ctx.me().enter?.v === v, // (still climbing in)
+      grab: () => ctx.takeBack(v) } : undefined,
   });
   bailPassengers(v, n, 'flee', cop);
 }
