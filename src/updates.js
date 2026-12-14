@@ -4,6 +4,9 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.09', date: '2026-12-14', title: 'Small fixes', items: [
+    'Behind-the-scenes fixes for things coming soon.',
+  ] },
   { v: '0.9.08', date: '2026-12-14', title: 'New look, new music', items: [
     'Brand new loading screen pictures.',
     'Gator Country and QC Beats 563 play all-new music, and every station now starts at a random point when you tune in.',
