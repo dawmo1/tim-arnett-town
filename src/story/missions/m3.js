@@ -21,7 +21,7 @@ import { place as ownCar } from '../escape.js'; // (Flynn's own Escape: moved wh
 const SUBPAR = { name: 'Subpar', x: 34917, z: 9860 };
 const CONNOR_LOOK = [2, 2, 10, 1, 3, 1, 5, 2, 0, 4, 21, 0, 1, 0, 0, 0, 0, 0, 0, 7]; // skinny teen, buzz cut, grey hoodie, black sweats
 const CRISP_LOOK = [2, 7, 0, 0, 7, 2, 2, 5, 0, 0, 4, 2, 13, 1, 5, 2, 2, 0, 0, 0]; // WaterTwerks polo (blue), jeans, boots, cap, shades, goatee
-const GARAGE = { x: 36321.6, z: 6333.8 }; // beside the garage door, at the end of the driveway
+const GARAGE = { x: 36314.13, z: 6335.35 }; // in the garage (north bay), by the Christmas boxes in the back corner
 const fwd = (h, d) => [Math.sin(h) * d, Math.cos(h) * d];
 const near = (a, x, z, r) => Math.hypot(a.x - x, a.z - z) < r;
 const gy = (p) => p.y ?? W.groundHeight(p.x, p.z);
@@ -48,15 +48,15 @@ export default {
     if (cp) return resume(run, cp, data);
     run.escape = ownCar(DRIVEWAY.x + 0.5, DRIVEWAY.z, DRIVEWAY.h + Math.PI); // (backed up to the garage)
     const E = run.escape, g = W.groundHeight(GARAGE.x, GARAGE.z);
-    // the bricks on the floor by the garage door, and the ones already in the back
+    // the bricks on the garage floor by the Christmas boxes, and the ones already in the back
     const stack = [];
     for (let i = 0; i < 6; i++) stack.push(prop(run, BRICK, GARAGE.x - 1.1 + (i % 3) * 0.36, GARAGE.z - 0.8 + Math.floor(i / 3) * 0.24, 0));
     run.st = 'busy';
     const rear = { x: E.x - Math.sin(E.h) * (E.T.len / 2 + 0.6), z: E.z - Math.cos(E.h) * (E.T.len / 2 + 0.6) };
     run.cut([
-      { dur: 4.2, title: 'The First Drop', cam: [GARAGE.x + 9, g + 3.2, GARAGE.z - 6], to: { cam: [GARAGE.x + 6, g + 2.4, GARAGE.z - 4] }, look: [GARAGE.x - 1, g + 1, GARAGE.z],
-        at: () => ctx.place(GARAGE.x - 0.4, g, GARAGE.z - 1.2, Math.PI) },
-      { dur: 3.4, cam: [GARAGE.x + 0.6, g + 1.3, GARAGE.z - 2.6], look: [GARAGE.x - 0.7, g + 0.15, GARAGE.z - 0.7], line: ['Flynn', 'Behind the Christmas stuff. Classic Tim.'] },
+      { dur: 4.2, title: 'The First Drop', cam: [GARAGE.x + 11, g + 2.4, GARAGE.z - 0.2], to: { cam: [GARAGE.x + 8, g + 1.9, GARAGE.z - 0.1] }, look: [GARAGE.x - 1, g + 1, GARAGE.z],
+        at: () => ctx.place(GARAGE.x - 0.4, g, GARAGE.z - 1.2, -Math.PI / 2) },
+      { dur: 3.4, cam: [GARAGE.x + 0.9, g + 1.4, GARAGE.z + 0.7], look: [GARAGE.x - 0.7, g + 0.15, GARAGE.z - 0.7], line: ['Flynn', 'Behind the Christmas stuff. Classic Tim.'] },
       { dur: 3.6, cam: [rear.x + 2.4, g + 1.7, rear.z - 2], look: [rear.x, g + 0.9, rear.z], line: ['Flynn', 'Six bricks. Under the spare. Nobody looks under the spare.'],
         at: () => { for (const s of stack) s.parent?.remove(s); ctx.place(rear.x, g, rear.z, E.h); } },
       () => ({ dur: 3.4, ...onFace(ctx.me(), 2.4, 0.5), line: ['Flynn', "Subpar. Don't speed. Don't be weird."] }),
@@ -164,7 +164,7 @@ async function resume(run, cp, data) {
   run.st = 'busy';
   const escAt = (x, z, h) => (run.escape = ownCar(x, z, h));
   if (cp === 'garage') {
-    await ctx.teleport(GARAGE.x - 0.4, GARAGE.z - 3, Math.PI); if (run.done) return;
+    await ctx.teleport(GARAGE.x + 1, GARAGE.z, Math.PI / 2); if (run.done) return;
     escAt(DRIVEWAY.x + 0.5, DRIVEWAY.z, DRIVEWAY.h + Math.PI);
     run.st = 'toEscape'; run.line('Get in your *Escape*.');
     return;
