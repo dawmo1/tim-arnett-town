@@ -1,8 +1,9 @@
-// GTA V-style phone. Up arrow raises it (bottom-right) while the game keeps running.
-// Arrows move, Enter picks, Backspace / Esc go back (Down on the bottom row of the home screen puts it away). Mouse works too.
+// The phone, GTA V-style in play but drawn like an iPhone (Dain, 2026-12-14): Up arrow raises it (bottom-right) while the
+// game keeps running. Arrows move, Enter picks, Backspace / Esc go back (Down on the dock puts it away). Mouse works too.
 // Apps: Contacts (mechanic, taxi, 911, Arnett Auto, funny locals), Messages (people text you and react to what you do),
 // Internet (parody Davenport sites). Other systems can send texts with phone.text(from, msg).
-import { plain, unkeep } from './story/mode.js'; // (story mode's plain names: the avatar letters follow them)
+// Story mode (Dain, 2026-12-14): no funny locals (no contacts, random texts or reaction texts); story characters still text.
+import { STORY, plain, unkeep } from './story/mode.js'; // (story mode's plain names: the avatar letters follow them)
 import * as ui from './ui.js';
 import * as fx from './fx.js';
 import * as W from './world.js';
@@ -171,6 +172,7 @@ export function text(from, msg, replies = null) {
 }
 let reactAt = -1e9;
 function react(kind) {
+  if (STORY) return; // (story mode: no joke texts from the locals, Dain 2026-12-14)
   const now = performance.now();
   if (now - reactAt < 180000 || Math.random() > 0.35) return; // (at most one every 3 min, about a third of the time)
   reactAt = now;
@@ -183,7 +185,8 @@ function card(from, msg) {
   const li = document.createElement('li'); li.className = 'phCard';
   const av = document.createElement('span'); av.className = 'phAv'; av.style.background = colorOf(from); av.textContent = unkeep(plain(from))[0];
   const d = document.createElement('div'), b = document.createElement('b'), p = document.createElement('p');
-  b.textContent = from; p.textContent = msg; d.append(b, p); li.append(av, d);
+  const nm = document.createElement('span'), now = document.createElement('small'); nm.textContent = from; now.textContent = 'now';
+  b.append(nm, now); p.textContent = msg; d.append(b, p); li.append(av, d);
   ui.el.feed.prepend(li);
   later(() => li.remove(), 8000);
   if (!fx.play('notify', 0.4, { bus: 'ui', exact: true })) beep([[1320, 0], [1760, 0.1]], 0.1); // the text-message chime
@@ -204,14 +207,14 @@ const ring = () => { if (!fx.play('ringtone', 0.3, { bus: 'ui', exact: true })) 
 let call = null;
 function dial(name, answer) {
   const c = (call = { name, text: 'Calling...' });
-  push(callScreen, 1); ring();
+  push(callScreen, 0); ring();
   later(async () => {
     if (call !== c) return;
     c.text = (await answer()) || '...';
     if (call === c && open) render();
   }, 1400);
 }
-function callScreen() { return { title: call ? call.name : '', color: call ? colorOf(call.name) : '#333', rows: [{ label: call ? call.text : '', big: true }, { label: 'Hang up', act: back, cls: 'hang' }] }; }
+function callScreen() { return { call: true, title: call ? call.name : '', color: call ? colorOf(call.name) : '#333', text: call && call.text !== 'Calling...' ? call.text : '', rows: [{ label: 'Hang up', act: back, cls: 'hang' }] }; }
 // hang up, put the phone away, then act (so overlays like the mechanic's menu aren't covered)
 const thenClose = (f, ms = 1100) => later(() => { close(); if (!ctx.player().dead) f(); }, ms);
 
@@ -300,7 +303,7 @@ const CONTACTS = () => [
   { name: 'Quad City Cab', answer: taxi },
   { name: '911 Emergency', menu: () => push(nineOneOne) },
   ...EXTRA.map((c) => ({ name: c.name, menu: () => c.menu(push, note, render) })),
-  ...NAMES.map((n) => ({ name: n, answer: () => pick(CHARS[n].calls) })),
+  ...(STORY ? [] : NAMES.map((n) => ({ name: n, answer: () => pick(CHARS[n].calls) }))), // (story mode: no joke locals, Dain 2026-12-14)
 ];
 function contacts() {
   return { title: 'Contacts', color: '#3b8a4a', rows: CONTACTS().map((c) => ({ label: c.name, av: c.name, act: () => (c.menu ? c.menu() : dial(c.name, c.answer)) })) };
@@ -351,80 +354,171 @@ export const headline = (e) => pick2(HEAD[e.type] || HEAD.assault, e).replace('{
 function pick2(a, e) { return a[(e.time.charCodeAt(4) + e.area.length) % a.length]; }
 
 // ---------- home ----------
+// iPhone-style home screen (Dain, 2026-12-14: "match that iphone aesthetic"): a grid of rounded-square icons with labels and
+// a dock of four. The icons are our own simple glyphs on gradients. APPS is in screen order: the grid, then the dock
+// (`dock: true`), so the arrow keys move through them the way they look.
+const svg = (inner, vb = '0 0 24 24') => `<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
+const ICON = {
+  phone: svg('<path fill="#fff" d="M7 3.6c.8-.4 1.7 0 2 .8l1.2 3c.3.7 0 1.5-.6 1.9l-1.3.9c1 2.2 2.6 3.8 4.8 4.8l.9-1.3c.4-.6 1.2-.9 1.9-.6l3 1.2c.8.3 1.2 1.2.8 2l-.9 2c-.5 1-1.6 1.6-2.7 1.3C10.6 18.3 5.7 13.4 4.5 7.9c-.3-1.1.3-2.2 1.3-2.7z"/>'),
+  chat: svg('<path fill="rgba(255,255,255,.55)" d="M15.5 8.5c3.3 0 6 2.1 6 4.8 0 1.4-.8 2.7-2 3.5l.6 2.2-2.6-1.3c-.6.2-1.3.3-2 .3-3.3 0-6-2.1-6-4.7s2.7-4.8 6-4.8z"/><path fill="#fff" d="M9.5 3.5c3.9 0 7 2.5 7 5.6s-3.1 5.6-7 5.6c-.8 0-1.6-.1-2.3-.3L3.8 16l.9-3.1C3.3 11.9 2.5 10.6 2.5 9.1c0-3.1 3.1-5.6 7-5.6z"/>'),
+  globe: svg('<g fill="none" stroke="#fff" stroke-width="1.7"><circle cx="12" cy="12" r="8.6"/><ellipse cx="12" cy="12" rx="3.7" ry="8.6"/><path d="M3.4 12h17.2M5.2 7.4h13.6M5.2 16.6h13.6"/></g>'),
+  cash: svg('<text x="12" y="17.6" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="17" fill="#fff">$</text>'),
+  case: svg('<path fill="none" stroke="#fff" stroke-width="1.8" d="M9 7V5.5c0-.6.4-1 1-1h4c.6 0 1 .4 1 1V7"/><rect x="3.5" y="7" width="17" height="12" rx="2.2" fill="#fff"/><rect x="3.5" y="11.6" width="17" height="1.4" fill="rgba(0,0,0,.35)"/><rect x="10.6" y="10.8" width="2.8" height="3" rx=".6" fill="#7a8796"/>'),
+  taxi: svg('<rect x="9.2" y="4" width="5.6" height="2.6" rx=".8" fill="#1d1d1f"/><path fill="#1d1d1f" d="M6.6 8.4c.3-.8 1-1.4 1.9-1.4h7c.9 0 1.6.6 1.9 1.4l1.4 3.6c1 .3 1.7 1.2 1.7 2.3V17c0 .6-.4 1-1 1h-1v1.2c0 .6-.4 1-1 1h-.8c-.6 0-1-.4-1-1V18H8.3v1.2c0 .6-.4 1-1 1h-.8c-.6 0-1-.4-1-1V18h-1c-.6 0-1-.4-1-1v-2.7c0-1.1.7-2 1.7-2.3z"/><path fill="#ffd60a" d="M8 11.6 9 9c.1-.3.4-.5.7-.5h4.6c.3 0 .6.2.7.5l1 2.6z"/><circle cx="7.2" cy="14.6" r="1.2" fill="#ffd60a"/><circle cx="16.8" cy="14.6" r="1.2" fill="#ffd60a"/>'),
+  sos: svg('<rect x="9.6" y="4" width="4.8" height="16" rx="1.2" fill="#fff"/><rect x="4" y="9.6" width="16" height="4.8" rx="1.2" fill="#fff"/>'),
+  wrench: svg('<g fill="none" stroke="#fff" stroke-linecap="round"><path stroke-width="3.4" d="M12.4 11.6 5.6 18.4"/><path stroke-width="3" d="M19 8.6A4.1 4.1 0 1 1 15.4 5"/></g>'),
+};
 const APPS = [
-  { name: 'Contacts', icon: '☎', fn: contacts },
-  { name: 'Messages', icon: '✉', fn: messages },
-  { name: 'Internet', icon: '◎', act: internet },
-  { name: 'Business', icon: '💼', act: () => web.openWeb('rookco', null, 'phone') }, // run your businesses (src/web/sites/rookco.js)
-  { name: 'Taxi', icon: '🚕', act: () => dial('Quad City Cab', taxi) },
-  { name: '911', icon: '✚', fn: nineOneOne },
-  { name: 'Mechanic', icon: '🔧', act: () => dial('Mechanic', mechanic) },
-  { name: 'Cash Tapp', icon: '💸', act: () => web.openWeb('cashtapp', null, 'phone') }, // send / request money (src/web/sites/cashtapp.js)
+  { name: 'Business', icon: 'case', bg: 'linear-gradient(160deg, #5f6f82, #2c3540)', act: () => web.openWeb('rookco', null, 'phone') }, // run your businesses (src/web/sites/rookco.js)
+  { name: 'Taxi', icon: 'taxi', bg: 'linear-gradient(160deg, #ffe45c, #f5b800)', act: () => dial('Quad City Cab', taxi) },
+  { name: 'Mechanic', icon: 'wrench', bg: 'linear-gradient(160deg, #ffad5c, #e8661c)', act: () => dial('Mechanic', mechanic) },
+  { name: '911', icon: 'sos', bg: 'linear-gradient(160deg, #ff6b61, #d70015)', fn: nineOneOne },
+  { name: 'Contacts', icon: 'phone', bg: 'linear-gradient(160deg, #6ce38a, #1fae4b)', fn: contacts, dock: true },
+  { name: 'Messages', icon: 'chat', bg: 'linear-gradient(160deg, #6ac4ff, #0a6cff)', fn: messages, dock: true },
+  { name: 'Internet', icon: 'globe', bg: 'linear-gradient(160deg, #3fd0c9, #136fa8)', act: internet, dock: true },
+  { name: 'Cash Tapp', icon: 'cash', bg: 'linear-gradient(160deg, #4be37c, #0b8f3d)', act: () => web.openWeb('cashtapp', null, 'phone'), dock: true }, // send / request money (src/web/sites/cashtapp.js)
 ];
-const COLS = 3;
+const COLS = 4;
+const HOME_SEL = APPS.findIndex((a) => a.name === 'Contacts'); // (where the phone opens: the dock's first app)
+const CHEV = '<svg viewBox="0 0 8 14" width="7" height="12" aria-hidden="true"><path d="M1.5 1.5 6.5 7l-5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const BACK = '<svg viewBox="0 0 12 20" width="11" height="18" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const STATUS = '<svg viewBox="0 0 18 12" width="16" height="11"><rect x="0" y="8" width="3" height="4" rx=".8"/><rect x="5" y="5.5" width="3" height="6.5" rx=".8"/><rect x="10" y="3" width="3" height="9" rx=".8"/><rect x="15" y="0" width="3" height="12" rx=".8" opacity=".35"/></svg>'
+  + '<svg viewBox="0 0 16 12" width="15" height="11"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 6.9a6.4 6.4 0 0 1 9 0l-1.4 1.4a4.4 4.4 0 0 0-6.2 0zM1.2 4.6a9.6 9.6 0 0 1 13.6 0l-1.4 1.4a7.6 7.6 0 0 0-10.8 0z"/></svg>'
+  + '<svg viewBox="0 0 27 13" width="24" height="12"><rect x=".5" y=".5" width="22" height="12" rx="3.6" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.2" y="2.2" width="15" height="8.6" rx="2"/><path d="M24.2 4.4v4.2c.9-.3 1.6-1.1 1.6-2.1s-.7-1.8-1.6-2.1z" opacity=".45"/></svg>';
+const WALL = 'radial-gradient(120% 60% at 15% 0%, #ff8a5c 0%, rgba(255,138,92,0) 60%), radial-gradient(110% 70% at 100% 45%, #b14fd8 0%, rgba(177,79,216,0) 62%), radial-gradient(130% 70% at 0% 100%, #1f6bff 0%, rgba(31,107,255,0) 65%), linear-gradient(170deg, #3a2a8c 0%, #1b1f5e 55%, #0b1236 100%)';
+const money = (n) => '$' + Math.floor(n || 0).toLocaleString('en-US');
 
 // ---------- DOM ----------
+// iOS look: a thin black bezel with a titanium edge, the island, the status bar, large titles, inset grouped lists, dark mode
+const PH_H = 'min(500px, 68vh)';
 const CSS = `
-#phone { position: absolute; right: max(24px, 4vw); bottom: 18px; width: 250px; height: min(470px, 66vh); padding: 12px 9px 14px; box-sizing: border-box; background: #0d0d0e; border-radius: 30px; box-shadow: 0 0 0 2px #2a2a2c, 0 18px 40px rgba(0,0,0,.6); pointer-events: auto; transform: translateY(calc(100% + 30px)); transition: transform .3s cubic-bezier(.2,.8,.25,1), visibility 0s .3s; font: 500 16px/1.2 var(--hud); text-shadow: none; color: #fff; visibility: hidden; }
+#phone { --ios: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro', system-ui, 'Figtree', 'Segoe UI', Roboto, sans-serif; --blue: #0a84ff; --sep: rgba(84,84,88,.6); --cell: #1c1c1e; --lab2: rgba(235,235,245,.6); --lab3: rgba(235,235,245,.3);
+  position: absolute; right: max(24px, 4vw); bottom: 18px; width: max(226px, calc(${PH_H} * .5)); height: ${PH_H}; padding: 6px; box-sizing: border-box; background: #050505; border-radius: 42px; box-shadow: 0 0 0 1.5px #5b5d62, 0 0 0 3px #222326, 0 0 0 3.5px #77797e, 0 22px 50px rgba(0,0,0,.6); pointer-events: auto; transform: translateY(calc(100% + 34px)); transition: transform .3s cubic-bezier(.2,.8,.25,1), visibility 0s .3s; font: 400 15px/1.25 var(--ios); letter-spacing: -.1px; text-shadow: none; color: #fff; visibility: hidden; -webkit-font-smoothing: antialiased; }
 #phone.on { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.2,.8,.25,1); }
+#phone::before, #phone::after { content: ''; position: absolute; width: 3px; border-radius: 2px; background: #45474b; }
+#phone::before { left: -5px; top: 22%; height: 9%; box-shadow: 0 calc(${PH_H} * .12) 0 #45474b; }
+#phone::after { right: -5px; top: 27%; height: 14%; }
 @media (prefers-reduced-motion: reduce) { #phone { transition: none; } }
-#phone .scr { position: relative; height: 100%; border-radius: 20px; overflow: hidden; display: grid; grid-template-rows: auto auto 1fr auto; background: #222 center / cover; }
-#phone .bar { display: flex; justify-content: space-between; align-items: center; padding: 5px 12px; font-size: 13px; background: rgba(0,0,0,.55); letter-spacing: .5px; }
-#phone .bar i { font-style: normal; opacity: .85; }
-#phone .hd { padding: 7px 12px 6px; font: 22px/1 var(--display); letter-spacing: .5px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#phone .bd { overflow-y: auto; scrollbar-width: none; display: grid; align-content: start; gap: 2px; padding: 2px 0; }
+#phone button { font-family: var(--ios); letter-spacing: inherit; }
+#phone .scr { position: relative; height: 100%; border-radius: 36px; overflow: hidden; display: grid; grid-template-rows: auto auto 1fr; background: #000; }
+#phone .scr.home { background: ${WALL}; }
+#phone .bar { position: relative; z-index: 3; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 34px; padding: 0 18px 0 22px; font: 600 13.5px/1 var(--ios); letter-spacing: -.2px; }
+#phone .bar .t { justify-self: center; font-variant-numeric: tabular-nums; }
+#phone .bar .isl { width: 64px; height: 20px; border-radius: 12px; background: #000; margin-top: 2px; }
+#phone .bar .ind { justify-self: center; display: flex; gap: 4px; align-items: center; fill: currentColor; color: #fff; }
+#phone .hd { min-width: 0; }
+#phone .hd.nav { padding: 2px 14px 6px; }
+#phone .phBk { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin-left: -6px; padding: 4px 6px 2px; color: var(--blue); font-size: 15px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .phBk svg { flex: none; }
+#phone .lt { margin: 4px 0 0; font: 700 26px/1.12 var(--ios); letter-spacing: .2px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#phone .bd { overflow-y: auto; scrollbar-width: none; padding: 4px 12px 26px; min-height: 0; }
 #phone .bd::-webkit-scrollbar { display: none; }
-#phone .row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; width: 100%; text-align: left; border: 0; padding: 7px 11px; background: rgba(0,0,0,.65); color: #fff; font: inherit; cursor: pointer; }
-#phone .row > span { min-width: 0; }
-#phone .row b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#phone .row.wrap b { white-space: normal; font-weight: 500; }
-#phone .row small { display: block; color: rgba(255,255,255,.62); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .grp { background: var(--cell); border-radius: 11px; overflow: hidden; }
+#phone .row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; text-align: left; border: 0; padding: 7px 12px; background: none; color: #fff; font: 400 15px/1.22 var(--ios); cursor: pointer; }
+#phone .row + .row::before { content: ''; position: absolute; top: 0; left: 12px; right: 0; border-top: .5px solid var(--sep); }
+#phone .row.hasAv + .row.hasAv::before { left: 52px; }
+#phone .row > span:not(.av) { flex: 1; min-width: 0; }
+#phone .row b { display: block; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .row.wrap b { white-space: normal; }
+#phone .row small { display: block; margin-top: 1px; color: var(--lab2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #phone .row.wrap small { white-space: normal; }
-#phone .row.big b { font: 26px/1.1 var(--display); white-space: normal; text-align: center; padding: 14px 0; }
-#phone .row em { font-style: normal; font-weight: 600; color: #72c472; font-variant-numeric: tabular-nums; }
-#phone .row.dim { color: rgba(255,255,255,.45); }
-#phone .row.dim em { color: rgba(114,196,114,.5); }
-#phone .row.hang em, #phone .row.hang b { color: #ff6b5e; }
-#phone .row.sel { background: #fff; color: #000; }
-#phone .row.sel small { color: rgba(0,0,0,.6); }
-#phone .row.sel em { color: #1f7a2a; }
-#phone .row.sel.hang b { color: #b3261e; }
-#phone .av, .phCard .phAv { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 15px; color: #fff; flex: none; }
-#phone .home { display: grid; grid-template-columns: repeat(${COLS}, 1fr); gap: 8px; padding: 10px; align-content: end; }
-#phone .app { display: grid; justify-items: center; gap: 4px; padding: 10px 2px 7px; border: 0; border-radius: 12px; background: rgba(0,0,0,.6); color: #fff; font: 500 13px/1 var(--hud); cursor: pointer; }
-#phone .app span { font-size: 26px; line-height: 1; }
-#phone .app.sel { background: #fff; color: #000; }
-#phone .clock { text-align: center; padding: 22px 0 0; font: 600 54px/1 var(--hud); text-shadow: 0 2px 8px rgba(0,0,0,.6); }
-#phone .chatHd { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 8px; padding: 7px 10px; font: 600 16px/1.1 var(--hud); letter-spacing: 0; border-bottom: 1px solid rgba(255,255,255,.08); }
-#phone .chatHd .bk { display: grid; place-items: center; color: #0a84ff; cursor: pointer; padding: 2px 2px 2px 0; background: none; }
-#phone .chatHd .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#phone .bd.chat { background: #000; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px 8px; font: 500 14px/1.28 var(--hud); }
-#phone .ts { align-self: center; margin: 8px 0 4px; font-size: 11px; color: rgba(235,235,245,.55); }
-#phone .bub { position: relative; max-width: 78%; padding: 6px 10px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; animation: phBub .22s ease-out both; }
-#phone .bub.them { align-self: flex-start; background: #3a3a3c; color: #fff; }
-#phone .bub.me { align-self: flex-end; background: #0a84ff; color: #fff; }
-#phone .bub.them.tail { border-bottom-left-radius: 5px; margin-bottom: 4px; }
-#phone .bub.me.tail { border-bottom-right-radius: 5px; margin-bottom: 4px; }
-#phone .dlv { align-self: flex-end; margin: -2px 2px 2px; font-size: 10px; color: rgba(235,235,245,.5); }
+#phone .row.big b { font: 600 18px/1.25 var(--ios); white-space: normal; text-align: center; padding: 10px 0; }
+#phone .row em { flex: none; font-style: normal; color: #30d158; font-variant-numeric: tabular-nums; font-size: 14px; }
+#phone .row .chev { flex: none; display: grid; color: var(--lab3); margin-right: -2px; }
+#phone .row.dim, #phone .row.dim small { color: var(--lab3); }
+#phone .row.dim em { color: rgba(48,209,88,.45); }
+#phone .row.hang b { color: #ff453a; text-align: center; }
+#phone .row:hover { background: #2c2c2e; }
+#phone .row.sel { background: rgba(10,132,255,.38); box-shadow: inset 3px 0 0 var(--blue); }
+#phone .row.sel::before, #phone .row.sel + .row::before { border-color: transparent; }
+#phone .row.sel small, #phone .row.sel .chev { color: rgba(255,255,255,.75); }
+#phone .av, .phCard .phAv { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 600 14px/1 var(--ios, system-ui); color: #fff; flex: none; background-image: linear-gradient(180deg, rgba(255,255,255,.28), rgba(0,0,0,.18)) !important; background-blend-mode: normal; }
+#phone .row.thr { min-height: 58px; align-items: flex-start; padding-top: 9px; }
+#phone .row.thr .av { width: 38px; height: 38px; font-size: 16px; }
+#phone .row.thr.hasAv + .row.thr.hasAv::before { left: 60px; }
+#phone .row.thr b { font-weight: 600; }
+#phone .row.thr small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13px; }
+#phone .row.thr em { color: var(--lab2); font-size: 12.5px; margin-top: 1px; }
+#phone .row.thr.unread em { color: var(--blue); font-size: 11px; }
+#phone .row.thr .chev { margin-top: 3px; }
+/* the home screen */
+#phone .bd.home { display: flex; flex-direction: column; padding: 6px 14px 22px; overflow: hidden; }
+#phone .wdg { display: grid; gap: 2px; padding: 12px 14px; border-radius: 20px; background: rgba(30,30,40,.32); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.18); }
+#phone .wdg .tm { font: 300 40px/1 var(--ios); letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+#phone .wdg .pl { font: 600 12.5px/1.2 var(--ios); color: rgba(255,255,255,.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .wdg .mo { display: flex; gap: 12px; font: 500 12px/1.2 var(--ios); color: rgba(255,255,255,.7); font-variant-numeric: tabular-nums; }
+#phone .wdg .mo b { color: #fff; font-weight: 600; }
+#phone .apps { display: grid; grid-template-columns: repeat(${COLS}, 1fr); gap: 12px 4px; margin-top: 14px; }
+#phone .dock { display: grid; grid-template-columns: repeat(${COLS}, 1fr); gap: 4px; margin-top: auto; padding: 9px 8px; border-radius: 26px; background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); }
+#phone .app { position: relative; display: grid; justify-items: center; gap: 5px; min-width: 0; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
+#phone .app .ico { position: relative; display: grid; place-items: center; width: min(46px, 100%); aspect-ratio: 1; border-radius: 23%; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.18), 0 2px 6px rgba(0,0,0,.25); transition: transform .12s, box-shadow .12s; }
+#phone .app .ico svg { width: 64%; height: 64%; }
+#phone .app small { max-width: calc(100% + 10px); font: 500 10.5px/1.1 var(--ios); letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px rgba(0,0,0,.45); }
+#phone .dock .app small { display: none; }
+#phone .app .badge { position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #ff3b30; font: 600 11.5px/18px var(--ios); text-align: center; font-style: normal; }
+#phone .app:hover .ico { transform: scale(1.05); }
+#phone .app.sel .ico { transform: scale(1.08); box-shadow: 0 0 0 2px rgba(0,0,0,.35), 0 0 0 4.5px #fff, 0 4px 12px rgba(0,0,0,.4); }
+#phone .app.sel small { font-weight: 700; }
+#phone .dock .app.sel small { display: block; position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); max-width: none; padding: 4px 9px; border-radius: 9px; background: rgba(28,28,30,.92); text-shadow: none; font-size: 11.5px; }
+/* the home indicator */
+#phone .hi { position: absolute; z-index: 3; left: 50%; bottom: 7px; width: 36%; height: 4.5px; margin-left: -18%; border-radius: 3px; background: rgba(255,255,255,.75); pointer-events: none; }
+/* a call */
+#phone .bd.call { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 18px 16px 30px; background: radial-gradient(120% 70% at 50% 0%, var(--tint, #333) 0%, rgba(0,0,0,0) 70%), #111; }
+#phone .callAv { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; font: 500 32px/1 var(--ios); background-image: linear-gradient(180deg, rgba(255,255,255,.3), rgba(0,0,0,.2)); margin-top: 6px; }
+#phone .callNm { margin-top: 12px; font: 400 23px/1.15 var(--ios); overflow-wrap: anywhere; }
+#phone .callSt { margin-top: 3px; font-size: 13px; color: var(--lab2); }
+#phone .callTx { margin-top: 14px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.1); font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; animation: phBub .22s ease-out both; }
+#phone .callEnd { margin-top: auto; display: grid; justify-items: center; gap: 6px; border: 0; background: none; color: #fff; font-size: 12.5px; cursor: pointer; padding-top: 14px; }
+#phone .callEnd i { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: #ff3b30; }
+#phone .callEnd i svg { width: 28px; height: 28px; transform: rotate(135deg); }
+#phone .callEnd.sel i { box-shadow: 0 0 0 3px #111, 0 0 0 5.5px #fff; }
+/* Messages: a conversation */
+#phone .chatHd { position: relative; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 10px 6px; background: rgba(22,22,24,.94); border-bottom: .5px solid var(--sep); }
+#phone .chatHd .phBk { justify-self: start; font-size: 14px; }
+#phone .chatHd .who { display: grid; justify-items: center; gap: 2px; min-width: 0; max-width: 130px; }
+#phone .chatHd .who .av { width: 34px; height: 34px; font-size: 15px; }
+#phone .chatHd .nm { display: flex; align-items: center; gap: 2px; max-width: 100%; font: 500 11px/1.2 var(--ios); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .chatHd .nm svg { flex: none; width: 5px; height: 9px; color: var(--lab3); }
+#phone .bd.chat { background: #000; display: flex; flex-direction: column; gap: 2px; padding: 6px 12px 24px; font: 400 14px/1.28 var(--ios); }
+#phone .ts { align-self: center; margin: 8px 0 4px; font-size: 10.5px; font-weight: 500; color: var(--lab2); }
+#phone .ts b { font-weight: 600; }
+#phone .bub { position: relative; z-index: 0; max-width: 76%; padding: 6px 11px 7px; border-radius: 17px; white-space: pre-wrap; overflow-wrap: anywhere; animation: phBub .22s ease-out both; }
+#phone .bub.them { align-self: flex-start; background: #262628; color: #fff; --bg: #262628; }
+#phone .bub.me { align-self: flex-end; background: var(--blue); color: #fff; --bg: var(--blue); }
+#phone .bub.tail { margin-bottom: 5px; }
+#phone .bub.tail::before, #phone .bub.tail::after { content: ''; position: absolute; bottom: 0; height: 17px; z-index: -1; }
+#phone .bub.them.tail::before { left: -7px; width: 20px; background: var(--bg); border-bottom-right-radius: 16px 14px; }
+#phone .bub.them.tail::after { left: -10px; width: 10px; background: #000; border-bottom-right-radius: 10px; }
+#phone .bub.me.tail::before { right: -7px; width: 20px; background: var(--bg); border-bottom-left-radius: 16px 14px; }
+#phone .bub.me.tail::after { right: -10px; width: 10px; background: #000; border-bottom-left-radius: 10px; }
+#phone .dlv { align-self: flex-end; margin: -2px 2px 2px; font-size: 10.5px; font-weight: 500; color: var(--lab2); }
 #phone .bub.typ { display: flex; gap: 4px; padding: 10px 12px; }
 #phone .bub.typ i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.55); animation: phDot 1.2s infinite ease-in-out; }
 #phone .bub.typ i:nth-child(2) { animation-delay: .15s; } #phone .bub.typ i:nth-child(3) { animation-delay: .3s; }
-#phone .rep { margin-top: auto; padding-top: 10px; display: grid; gap: 6px; }
-#phone .rep small { font-size: 11px; color: rgba(235,235,245,.55); text-transform: uppercase; letter-spacing: .6px; padding-left: 4px; }
-#phone .opt { border: 1.5px solid #0a84ff; border-radius: 16px; background: transparent; color: #4aa3ff; font: 600 13.5px/1.25 var(--hud); padding: 7px 11px; text-align: left; cursor: pointer; }
-#phone .opt.sel { background: #0a84ff; color: #fff; }
-#phone .row.thr em { color: rgba(235,235,245,.55); font-weight: 500; font-size: 12px; }
-#phone .row.thr.unread em { color: #0a84ff; font-size: 14px; }
-#phone .row.thr.unread b { font-weight: 700; }
-#phone .row.thr.sel em { color: rgba(0,0,0,.55); }
+#phone .foot { margin-top: auto; padding-top: 12px; display: grid; gap: 6px; }
+#phone .foot > small { display: block; margin-bottom: 0; font-size: 10.5px; font-weight: 600; color: var(--lab2); text-transform: uppercase; letter-spacing: .5px; padding-left: 4px; }
+#phone .opt { border: 0; border-radius: 17px; background: #1c1c1e; box-shadow: inset 0 0 0 1px rgba(10,132,255,.55); color: #4aa3ff; font: 500 13.5px/1.25 var(--ios); padding: 8px 12px; text-align: left; cursor: pointer; }
+#phone .opt:hover { background: #2c2c2e; }
+#phone .opt.sel { background: var(--blue); color: #fff; box-shadow: 0 0 0 2px #000, 0 0 0 3.5px rgba(255,255,255,.85); }
+#phone .inp { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+#phone .inp .pl { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #2c2c2e; display: grid; place-items: center; color: var(--lab2); font-size: 18px; line-height: 1; }
+#phone .inp .bx { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 12px; border-radius: 14px; border: 1px solid #3a3a3c; color: var(--lab3); font-size: 13px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes phBub { from { opacity: 0; transform: translateY(6px) scale(.97); } }
 @keyframes phDot { 0%, 60%, 100% { opacity: .35; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
-@media (prefers-reduced-motion: reduce) { #phone .bub, #phone .bub.typ i { animation: none; } }
-#phone .note { padding: 6px 11px; font-size: 13px; background: rgba(0,0,0,.8); color: #ffd23f; }
-#feed li.phCard { display: grid; grid-template-columns: auto 1fr; gap: 9px; align-items: start; padding-right: 12px; }
+@media (prefers-reduced-motion: reduce) { #phone .bub, #phone .bub.typ i, #phone .callTx { animation: none; } }
+/* a short note from an app: an iOS-style banner near the bottom of the screen */
+#phone .note { position: absolute; z-index: 4; left: 10px; right: 10px; bottom: 20px; padding: 9px 12px; border-radius: 14px; font-size: 13px; font-weight: 500; background: rgba(44,44,46,.94); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.45); animation: phBub .2s ease-out both; }
+#phone .note[hidden] { display: none; }
+/* small windows and phone-width screens */
+@media (max-height: 700px) { #phone .lt { font-size: 23px; } #phone .wdg { padding: 9px 12px; } #phone .wdg .tm { font-size: 34px; } #phone .apps { margin-top: 10px; } #phone .row { min-height: 38px; padding: 6px 11px; } }
+@media (max-width: 520px) { #phone { right: 12px; } }
+/* the text alert in the feed: an iOS-style notification banner */
+#feed li.phCard { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 9px 12px; border-radius: 16px; background: rgba(30,30,32,.86); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.12); font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Figtree', sans-serif; }
 #feed li.phCard::after { display: none; }
-.phCard b { display: block; font-weight: 600; }
-.phCard p { margin: 1px 0 0; font-size: 15px; color: rgba(255,255,255,.85); }
+.phCard .phAv { width: 34px; height: 34px; font-size: 15px; font-family: inherit; }
+.phCard b { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 14px; }
+.phCard b small { flex: none; font-weight: 400; font-size: 12px; color: rgba(235,235,245,.6); }
+.phCard p { margin: 1px 0 0; font-size: 14px; line-height: 1.3; color: rgba(255,255,255,.88); }
 `;
 
 export function initPhone(c) {
@@ -432,10 +526,9 @@ export function initPhone(c) {
   garage().then((g) => g?.setTexter?.(text)); // (Mostly Mutual texts you when a personal car is destroyed)
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
   root = document.createElement('div'); root.id = 'phone'; root.setAttribute('aria-label', 'Phone');
-  root.innerHTML = '<div class="scr"><div class="bar"><i>▂▄▆█ DAV</i><i class="t"></i><i>▮▮▮▯</i></div><div class="hd"></div><div class="bd"></div><div class="note" hidden></div></div>';
+  root.innerHTML = `<div class="scr"><div class="bar"><span class="t"></span><span class="isl"></span><span class="ind">${STATUS}</span></div><div class="hd"></div><div class="bd"></div><div class="note" hidden></div><div class="hi"></div></div>`;
   scr = root.querySelector('.scr'); head = root.querySelector('.hd'); body = root.querySelector('.bd');
-  // a plain phone wallpaper (Dain, 2026-12-14: like a stock iPhone background, not the loading pictures): soft colour waves
-  scr.style.backgroundImage = 'radial-gradient(120% 60% at 15% 0%, #ff8a5c 0%, rgba(255,138,92,0) 60%), radial-gradient(110% 70% at 100% 45%, #b14fd8 0%, rgba(177,79,216,0) 62%), radial-gradient(130% 70% at 0% 100%, #1f6bff 0%, rgba(31,107,255,0) 65%), linear-gradient(170deg, #3a2a8c 0%, #1b1f5e 55%, #0b1236 100%)';
+  // (the wallpaper, WALL: a plain one like a stock iPhone background, not the loading pictures: soft colour waves; Dain 2026-12-14)
   const hud = document.getElementById('hud'), shop = document.getElementById('shop');
   if (shop && shop.parentNode === hud) hud.insertBefore(root, shop); else (hud || document.body).append(root); // under the pause menu
   root.addEventListener('mousedown', (e) => e.preventDefault()); // keep keyboard focus on the game
@@ -455,7 +548,7 @@ function back() {
   if (!stack.length) close(); else render();
 }
 function openPhone() {
-  open = true; stack.length = 0; call = null; stack.push({ fn: () => ({ home: true }), sel: 0 });
+  open = true; stack.length = 0; call = null; stack.push({ fn: () => ({ home: true }), sel: HOME_SEL });
   root.classList.add('on'); render(); fx.soundClick();
 }
 function close() { open = false; call = null; root.classList.remove('on'); }
@@ -465,51 +558,96 @@ function note(t) { const n = root.querySelector('.note'); n.textContent = t; n.h
 function render() {
   if (!open) return;
   const top = stack[stack.length - 1], s = top.fn();
-  body.innerHTML = '';
+  body.innerHTML = ''; body.scrollTop = 0;
   root.querySelector('.t').textContent = clockText();
-  if (s.home) {
-    head.innerHTML = ''; head.style.background = 'none'; head.className = 'hd';
-    const clk = document.createElement('div'); clk.className = 'clock'; clk.textContent = clockText(); head.append(clk);
-    body.className = 'bd home';
-    top.sel = Math.min(top.sel, APPS.length - 1);
-    APPS.forEach((a, i) => {
-      const b = document.createElement('button'); b.className = 'app' + (i === top.sel ? ' sel' : '');
-      const unread = a.name === 'Messages' ? [...threads.values()].reduce((n, t) => n + t.unread, 0) : 0;
-      b.innerHTML = `<span>${a.icon}</span>${a.name}${unread ? ` (${unread})` : ''}`;
-      b.addEventListener('click', () => { top.sel = i; choose(); });
-      body.append(b);
-    });
-    return;
-  }
+  scr.classList.toggle('home', !!s.home);
+  head.style.background = '';
+  if (s.home) { renderHome(top); return; }
+  top.title = s.title;
   if (s.chat) { renderChat(top, s); return; }
-  body.className = 'bd'; head.className = 'hd';
-  head.textContent = s.title; head.style.background = s.color;
+  if (s.call) { renderCall(top, s); return; }
+  // an app screen: the back button (named after the screen it goes back to), the large title, an inset grouped list
+  head.className = 'hd nav'; head.innerHTML = '';
+  const prev = stack.length > 2 ? stack[stack.length - 2].title : '';
+  const bk = document.createElement('span'); bk.className = 'phBk'; bk.innerHTML = BACK;
+  const bl = document.createElement('span'); bl.textContent = prev || 'Home'; bk.append(bl);
+  bk.addEventListener('click', () => back());
+  const lt = document.createElement('h1'); lt.className = 'lt'; lt.textContent = s.title;
+  head.append(bk, lt);
+  body.className = 'bd';
   top.rows = s.rows;
   top.sel = Math.max(0, Math.min(top.sel, s.rows.length - 1));
+  const grp = document.createElement('div'); grp.className = 'grp';
   s.rows.forEach((r, i) => {
     const b = document.createElement('button');
-    b.className = 'row' + (r.wrap ? ' wrap' : '') + (r.big ? ' big' : '') + (r.dim ? ' dim' : '') + (r.cls ? ' ' + r.cls : '') + (i === top.sel ? ' sel' : '');
-    if (r.av) { const a = document.createElement('span'); a.className = 'av'; a.style.background = colorOf(r.av); a.textContent = unkeep(plain(r.av))[0]; b.append(a); } else b.append(document.createElement('i'));
+    b.className = 'row' + (r.av ? ' hasAv' : '') + (r.wrap ? ' wrap' : '') + (r.big ? ' big' : '') + (r.dim ? ' dim' : '') + (r.cls ? ' ' + r.cls : '') + (i === top.sel ? ' sel' : '');
+    if (r.av) { const a = document.createElement('span'); a.className = 'av'; a.style.background = colorOf(r.av); a.textContent = unkeep(plain(r.av))[0]; b.append(a); }
     const t = document.createElement('span'), l = document.createElement('b'); l.textContent = r.label; t.append(l);
     if (r.sub) { const sm = document.createElement('small'); sm.textContent = r.sub; t.append(sm); }
-    const em = document.createElement('em'); em.textContent = r.right || '';
-    b.append(t, em);
+    b.append(t);
+    if (r.right) { const em = document.createElement('em'); em.textContent = r.right; b.append(em); }
+    if (r.act && !(r.cls || '').includes('hang')) { const c = document.createElement('i'); c.className = 'chev'; c.innerHTML = CHEV; b.append(c); }
     b.addEventListener('click', () => { top.sel = i; choose(); });
-    body.append(b);
+    grp.append(b);
   });
-  body.children[top.sel]?.scrollIntoView({ block: 'nearest' });
+  body.append(grp);
+  grp.children[top.sel]?.scrollIntoView({ block: 'nearest' });
+}
+function renderHome(top) {
+  head.innerHTML = ''; head.className = 'hd';
+  body.className = 'bd home';
+  top.sel = Math.max(0, Math.min(top.sel, APPS.length - 1));
+  // a widget: the time, where you are, your money
+  const p = ctx.player(), w = document.createElement('div'); w.className = 'wdg';
+  const tm = document.createElement('b'); tm.className = 'tm'; tm.textContent = clockText();
+  const pl = document.createElement('span'); pl.className = 'pl'; pl.textContent = (p && W.areaAt(p.x, p.z)[0]) || 'Quad Cities';
+  const mo = document.createElement('span'); mo.className = 'mo'; mo.innerHTML = `<span>Cash <b></b></span><span>Bank <b></b></span>`;
+  const [mc, mb] = mo.querySelectorAll('b'); mc.textContent = money(eco.cash); mb.textContent = money(eco.bank);
+  w.append(tm, pl, mo);
+  const grid = document.createElement('div'); grid.className = 'apps';
+  const dock = document.createElement('div'); dock.className = 'dock';
+  const unread = [...threads.values()].reduce((n, t) => n + t.unread, 0);
+  APPS.forEach((a, i) => {
+    const b = document.createElement('button'); b.className = 'app' + (i === top.sel ? ' sel' : ''); b.setAttribute('aria-label', a.name);
+    const ic = document.createElement('span'); ic.className = 'ico'; ic.style.background = a.bg; ic.innerHTML = ICON[a.icon];
+    if (a.name === 'Messages' && unread) { const bd = document.createElement('i'); bd.className = 'badge'; bd.textContent = unread > 99 ? '99+' : unread; ic.append(bd); }
+    const lb = document.createElement('small'); lb.textContent = a.name;
+    b.append(ic, lb);
+    b.addEventListener('click', () => { top.sel = i; choose(); });
+    (a.dock ? dock : grid).append(b);
+  });
+  body.append(w, grid, dock);
+}
+// a call: who, the status, what they said, the red end button (Enter hangs up)
+function renderCall(top, s) {
+  head.innerHTML = ''; head.className = 'hd';
+  body.className = 'bd call'; body.style.setProperty('--tint', s.color);
+  top.rows = s.rows; top.sel = 0;
+  const av = document.createElement('div'); av.className = 'callAv'; av.style.background = s.color; av.textContent = unkeep(plain(s.title))[0] || '?';
+  const nm = document.createElement('div'); nm.className = 'callNm'; nm.textContent = s.title;
+  const st = document.createElement('div'); st.className = 'callSt'; st.textContent = s.text ? 'mobile' : 'calling…';
+  body.append(av, nm, st);
+  if (s.text) { const tx = document.createElement('div'); tx.className = 'callTx'; tx.textContent = s.text; body.append(tx); }
+  const end = document.createElement('button'); end.className = 'callEnd sel';
+  end.innerHTML = `<i>${ICON.phone}</i>End`;
+  end.addEventListener('click', () => { top.sel = 0; choose(); });
+  body.append(end);
 }
 function renderChat(top, s) {
   const th = s.th;
-  head.innerHTML = ''; head.style.background = 'rgba(28,28,30,.94)'; head.className = 'hd chatHd';
-  const back_ = document.createElement('span'); back_.className = 'bk'; back_.innerHTML = '<svg viewBox="0 0 12 20" width="11" height="18"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'; back_.addEventListener('click', () => back());
+  head.innerHTML = ''; head.className = 'hd chatHd';
+  const back_ = document.createElement('span'); back_.className = 'phBk'; back_.innerHTML = BACK; back_.addEventListener('click', () => back());
+  const unread = [...threads.values()].reduce((n, t) => n + t.unread, 0);
+  if (unread) { const u = document.createElement('span'); u.textContent = unread; back_.append(u); }
+  const who = document.createElement('span'); who.className = 'who';
   const av = document.createElement('span'); av.className = 'av'; av.style.background = s.color; av.textContent = unkeep(plain(s.title))[0];
-  const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.title;
-  head.append(back_, av, nm);
+  const nm = document.createElement('span'); nm.className = 'nm'; const nmt = document.createElement('span'); nmt.textContent = s.title; nm.append(nmt); nm.insertAdjacentHTML('beforeend', CHEV);
+  who.append(av, nm);
+  head.append(back_, who, document.createElement('span'));
   body.className = 'bd chat';
   let lastTime = '';
   th.msgs.forEach((m, i) => {
-    if (m.time !== lastTime) { const t = document.createElement('div'); t.className = 'ts'; t.textContent = m.time; body.append(t); lastTime = m.time; }
+    if (m.time !== lastTime) { const t = document.createElement('div'); t.className = 'ts'; t.textContent = `Today ${m.time}`; body.append(t); lastTime = m.time; }
     const next = th.msgs[i + 1], b = document.createElement('div');
     b.className = 'bub ' + (m.me ? 'me' : 'them') + (!next || !!next.me !== !!m.me || next.time !== m.time ? ' tail' : '');
     b.textContent = m.msg; body.append(b);
@@ -518,15 +656,20 @@ function renderChat(top, s) {
   if (lastMe && !th.typing) { const d = document.createElement('div'); d.className = 'dlv'; d.textContent = 'Delivered'; body.append(d); }
   if (th.typing) { const t = document.createElement('div'); t.className = 'bub them tail typ'; t.innerHTML = '<i></i><i></i><i></i>'; body.append(t); }
   top.rows = s.rows; top.sel = Math.max(0, Math.min(top.sel, s.rows.length - 1));
+  // the bottom: the replies you can send (arrow keys + Enter, or click), then the message box
+  const foot = document.createElement('div'); foot.className = 'foot';
   if (s.rows.length) {
-    const box = document.createElement('div'); box.className = 'rep';
-    const lab = document.createElement('small'); lab.textContent = 'Reply'; box.append(lab);
+    const lab = document.createElement('small'); lab.textContent = 'Reply'; foot.append(lab);
     s.rows.forEach((r, i) => {
       const b = document.createElement('button'); b.className = 'opt' + (i === top.sel ? ' sel' : ''); b.textContent = r.label;
-      b.addEventListener('click', () => { top.sel = i; choose(); }); box.append(b);
+      b.addEventListener('click', () => { top.sel = i; choose(); }); foot.append(b);
     });
-    body.append(box);
   }
+  const inp = document.createElement('div'); inp.className = 'inp';
+  inp.innerHTML = '<span class="pl">+</span><span class="bx"></span>';
+  inp.querySelector('.bx').textContent = s.rows.length ? s.rows[top.sel].label : 'Text Message';
+  foot.append(inp);
+  body.append(foot);
   body.scrollTop = body.scrollHeight;
 }
 function choose() {
@@ -580,9 +723,9 @@ export function unlocked() {
 let textT = 240 + Math.random() * 240, clockT = 0, last = null;
 export function update(dt) {
   const p = ctx.player(), busy = ctx.busy(); // pause menu, shop, minigame or loading screen up
-  if (!busy) textT -= dt;
+  if (!busy && !STORY) textT -= dt; // (story mode: no random joke texts; story characters text through events/kit.js)
   if (textT <= 0) { textT = 420 + Math.random() * 420; const n = pick(NAMES); text(n, pick(CHARS[n].texts)); } // (a text every 7-14 min: Dain 2026-12-10, was 2-5)
-  if (open && (clockT -= dt) <= 0) { clockT = 1; root.querySelector('.t').textContent = clockText(); }
+  if (open && (clockT -= dt) <= 0) { clockT = 1; root.querySelector('.t').textContent = clockText(); const w = root.querySelector('.wdg .tm'); if (w) w.textContent = clockText(); }
   if (open && (p.dead || busy)) close();
   if (web.isOpen()) { if (p.dead || busy) web.close(); else web.tick(); }
   const now = { stars: wanted.stars, robbed: eco.robbed, copCars: eco.copCars, dead: p.dead, drunk: drunk.lvl > 0.75, speed: p.inVeh ? p.speed : 0 };
