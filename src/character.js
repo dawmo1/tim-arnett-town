@@ -300,7 +300,8 @@ export function nameTag(text, color = '#ffffff') {
   x.fillStyle = color; x.fillText(text, 128, 32);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  // (dimmed: a pure white tag went over the bloom threshold and blazed, worst at night; Dain 2026-12-14)
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, color: 0xc8c8c8, opacity: 0.9 }));
   s.scale.set(2, 0.5, 1);
   s.position.y = 2.33;
   s.renderOrder = 10;

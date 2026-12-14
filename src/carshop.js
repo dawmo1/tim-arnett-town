@@ -126,7 +126,7 @@ export const streetValue = (ti) => (priceOf(ti) ? Math.min(3000, Math.max(150, M
 export const trackerPrice = (ti) => (priceOf(ti) ? Math.max(250, Math.round((priceOf(ti) * 0.1) / 50) * 50) : 0);
 // Mostly Mutual: replacing a destroyed personal vehicle (cut by 30% on 2026-12-09: 3.5% of the price, $70 at least)
 export const claimFee = (ti) => Math.max(70, Math.round((priceOf(ti) * 0.035) / 10) * 10);
-export const STREET_COOLDOWN = 30 * 60 * 1000; // one street-car sale every 30 minutes (real time, kept in the save)
+export const STREET_COOLDOWN = 15 * 60 * 1000; // each shop buys one street car every 15 minutes (real time; Dain 2026-12-14, was one sale anywhere every 30)
 
 // 0..1 bars for the listing cards. Road vehicles against each other; aircraft and boats on their own scale.
 export function stats(ti) {

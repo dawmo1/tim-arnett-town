@@ -76,7 +76,7 @@ const NEAR = 220, FAR = 280; // doors are built within NEAR m and dropped past F
 
 // main.js fills this: { open(v, o): the mod menu (garage.openModShop with the game paused), lock(): drop held keys and
 // the mouse, fade(on), seat(v, dt): sit the driver in the car, camYaw(h), outside(o | null): where a save puts you while
-// you're in, place(x, y, z, h): on foot there (the car was sold), pickup(name): the "your garage" menu on foot }
+// you're in, place(x, y, z, h): on foot there (the car was sold) }
 let scene = null, ctx = null;
 export function initModshop(s, c) { scene = s; ctx = c; }
 
@@ -438,9 +438,5 @@ export function cam(camera) {
 }
 // map: every shop, at all ranges
 export function blips() { return shops.map((s) => ({ x: s.x + s.nx * 2, z: s.z + s.nz * 2, type: 'garage', name: s.name })); }
-const doorAt = (x, z, r = 3) => shops.find((s) => Math.hypot(s.x + s.nx * 1.2 - x, s.z + s.nz * 1.2 - z) < r);
-// on foot at a shop's door: E brings up your garage (a car delivered round to the street); the help box says so
-export function footE(x, z) { const s = doorAt(x, z); if (!s) return false; ctx.pickup(s.name); return true; }
-export function hint(x, z) { return doorAt(x, z) ? 'Press <kbd>E</kbd> to get a car from your garage' : ''; }
 // (debug / tests) the shop nearest a point
 export const nearest = (x, z) => shops.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));

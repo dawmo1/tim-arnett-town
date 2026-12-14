@@ -240,8 +240,12 @@ export function putCar(rec) {
 // the mod shop in your own garage (property.js) customises the stored car itself
 export function setMods(i, mods) { const c = store.cars[i]; if (!c || !mods) return; c.mods = clone(mods); if (mods.paint?.c1 != null) c.color = mods.paint.c1; save(); }
 export function claim(i) { const c = store.cars[i]; if (!c || !c.dead) return false; delete c.dead; delete c.by; delete c.bn; store.sel = i; save(); return true; }
-// Arnett Auto buys one street car every 30 minutes: ms until the next
-export const streetReadyIn = () => Math.max(0, (store.sa || 0) + STREET_COOLDOWN - Date.now());
+// each shop buys one street car every 15 minutes: ms until this one will again
+// when each shop last bought a street car from you (by shop name, this browser; store.sa is the last sale anywhere, saved)
+const SOLD_KEY = skey('tat-shopsold');
+let soldAt = {}; try { soldAt = JSON.parse(localStorage.getItem(SOLD_KEY) || '{}') || {}; } catch { /* private mode */ }
+export const streetReadyIn = (shop = 'Arnett Auto') => Math.max(0, (+soldAt[shop] || 0) + STREET_COOLDOWN - Date.now());
+function soldHere(shop) { soldAt[shop] = Date.now(); for (const k in soldAt) if (Date.now() - soldAt[k] > STREET_COOLDOWN) delete soldAt[k]; soldAt[shop] = Date.now(); try { localStorage.setItem(SOLD_KEY, JSON.stringify(soldAt)); } catch { /* ignore */ } }
 // map / minimap: your personal car while it's out and you aren't in it, and where a bought aircraft / boat waits
 export function blips() {
   const b = alive(live) && live !== ctx.myVeh() ? [{ x: live.x, z: live.z, type: 'car', name: `Personal ${live.T.name}` }] : [];
@@ -256,7 +260,10 @@ const put = (o, p, val) => { const ks = p.split('.'), last = ks.pop(); ks.reduce
 const opt = (label, path, val, price, extra = {}) => ({ label, path, val, price, ...extra });
 const levels = (path, names, prices, info) => names.map((n, i) => opt(n, path, i, prices[i], { info }));
 const swatch = (c) => `<i class="sw" style="background:#${c.toString(16).padStart(6, '0')}"></i>`;
+// a street car that isn't yours yet (Dain, 2026-12-14): register it or sell it, no mods until it's registered
+const street = (v) => !mine(v) && !v.owner && !!trackerPrice(v.ti) && !(v.T.police || v.T.mil || v.T.plane || v.T.siren);
 function menu(v) {
+  if (street(v)) return ownRows(v);
   const bike = v.T.bike;
   const cats = [
     { label: 'Repair', price: 150, info: 'Fix the body, engine, tires and glass', no: 'Nothing to repair', ok: () => v.hp < v.T.hp || v.flat || v.dz.f + v.dz.b + v.dz.l + v.dz.r > 0, act: () => ctx.repair(v) },
@@ -356,10 +363,11 @@ function ownRows(v) {
   const tp = trackerPrice(v.ti), sv = streetValue(v.ti);
   if (v.owner) return []; // another player's own car: Arnett Auto won't buy it or put it in your name
   if (!tp || v.T.police || v.T.mil || v.T.plane || v.T.siren) return [];
+  const shop = S?.o?.name || 'Arnett Auto', wait = streetReadyIn(shop);
   return [
-    { label: 'Tracker and insurance', price: tp, info: 'Adds this car to your garage with its mods, delivered by Arnett Auto and insured by Mostly Mutual', no: `Your garage is full (${cap()} cars)`, ok: () => !full(), act: () => { remember(v); ui.flashPrompt('Tracker fitted: it\'s in your garage'); } },
-    { label: 'Sell vehicle', info: streetReadyIn() ? `No more street cars for now: come back in ${mmss(streetReadyIn())}` : `One street car every 30 minutes: $${sv.toLocaleString('en-US')}`, items: [
-      { label: 'Confirm sale', gain: sv, info: 'Arnett Auto buys it for cash', no: 'Come back later', ok: () => !streetReadyIn(), act: () => sellHere(v, () => { store.sa = Date.now(); save(); addCash(sv, `sold a ${v.T.name}`); return sv; }) },
+    { label: 'Register vehicle', price: tp, info: 'Puts this car in your name: tracker and insurance by Mostly Mutual, it joins your garage, and the mod shop opens up for it', no: `Your garage is full (${cap()} cars)`, ok: () => !full(), act: () => { remember(v); ui.flashPrompt('Registered: it\'s in your garage, mods are open'); } },
+    { label: 'Sell vehicle', info: wait ? `${shop} has bought a car already: come back in ${mmss(wait)}` : `${shop} buys one street car every 15 minutes: $${sv.toLocaleString('en-US')}`, items: [
+      { label: 'Confirm sale', gain: sv, info: `${shop} buys it for cash`, no: 'Come back later', ok: () => !streetReadyIn(shop), act: () => sellHere(v, () => { store.sa = Date.now(); soldHere(shop); save(); addCash(sv, `sold a ${v.T.name}`); return sv; }) },
     ] },
   ];
 }

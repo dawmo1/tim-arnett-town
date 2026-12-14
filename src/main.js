@@ -4185,12 +4185,10 @@ function useStore() {
   // a street bench (unless a car is right there: E is for the car then)
   const bench = !me.veh && !me.seat && benchNear(me.x, me.z);
   if (bench && !nearestVehicle(1.0)) { me.sitAt = { x: bench.x - Math.sin(bench.h) * 0.12, z: bench.z - Math.cos(bench.h) * 0.12, h: bench.h, bench: bench.ref }; me.y = bench.y; me.vy = 0; anim.play('sit', 6, { loop: true }); return true; }
-  if (!me.veh && !nearestVehicle(1.3) && modshop.footE(me.x, me.z)) return true; // on foot at a mod shop's door
   const st = storeAt(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh ? 7 : 3.2);
   if (!st) return false;
   // in a car on the ring: the first E opens the mod shop; once you've been in, E gets you out until you drive off the ring
   if (me.veh) return false; // (a car goes into a mod shop through its door: modshop.js)
-  if (st.kind === 'body' && !nearestVehicle(1.3)) { garagePickup('Arnett Auto'); return true; } // on foot at Arnett Auto's ring
   if (st.counter) { // a real business in a 1:1 town (Geneseo): served at its front door, nothing to walk into
     if (st.kind === 'guns') openShop(st.name, gunShopItems(), gunShopItems);
     else if (st.kind === 'clothes') openShop(st.name, clothingItems());
@@ -4204,12 +4202,6 @@ function useStore() {
   return false;
 }
 function standUp_() { me.sitAt = null; anim.stop(); }
-// on foot at a mod shop (or Arnett Auto's ring): pick up a car from your garage (brought round to the street)
-function garagePickup(name) {
-  const mine = () => garage.cars().filter((c) => !c.dead).map((c) => ({ label: c.name, sub: c.kind !== 'road' || c.hangar ? c.place : c.selected ? 'Last used · brought to the street' : 'Brought to the street', price: 0, buy: () => { closeShop(); garage.deliver(c.i); } }));
-  if (!garage.cars().length) { ui.flashPrompt(`${name}: your garage is empty`); return; }
-  openShop(`${name}: your garage`, mine());
-}
 // ---- property (property.js): your door, your rooms, your garage
 let padSkip = null; // the garage spot you just drove out onto: E there gets you out, until you've driven off it
 // part: 'home' or 'garage' (property.js builds one room at a time); atCar: having just parked, stand by that car
@@ -4419,7 +4411,6 @@ function propertyHint() {
   if (R) return biz.doorHint(me, R);
   if (!me.seat) { const oh = offerHint(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh); if (oh) return oh; } // a street event waiting to be started
   if (me.veh) { const pp = !me.seat && property.padNear(me.veh.x, me.veh.z); return pp && pp.id !== padSkip && property.storableAt(pp, me.veh) && landed(me.veh) ? `Press <kbd>E</kbd> to park in your ${property.isHangar(pp) ? 'hangar' : 'garage'}` : ''; }
-  if (!me.swim && modshop.hint(me.x, me.z)) return modshop.hint(me.x, me.z); // at a mod shop's door
   const pd = !me.swim && property.doorNear(me.x, me.z);
   if (!pd && !me.swim) return biz.doorHint(me, null);
   return !pd ? '' : property.isOwned(pd.id) ? 'Press <kbd>E</kbd> to enter' : inAt(pd).length ? 'Press <kbd>E</kbd> to ring the doorbell' : 'Press <kbd>E</kbd> to see the listing';
@@ -5043,7 +5034,7 @@ fur.setPlaces(() => property.owned());
 // the drive-in mod shops (modshop.js): the door, the drive in and out, the workshop round the mod menu
 modshop.initModshop(scene, { open: (v, o) => bodyShop(v, o), lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
   seat: (v, dt) => shopSeat(v, dt), camYaw: (h) => { camYaw = h; }, outside: (o) => { me.outside = o; }, myCar: () => (me.seat ? null : me.veh),
-  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; me.ch.g.position.set(x, y, z); }, pickup: (name) => garagePickup(name), uid: () => net.uid });
+  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; me.ch.g.position.set(x, y, z); }, uid: () => net.uid });
 // your house and garage doors' cut-scenes (propcut.js)
 propcut.initPropcut(scene, { lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
   pose: (x, y, z, h, speed, dt) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = 0; me.vx = me.vz = 0; me.moveSpeed = speed; me.netPose = 0; me.netK = 0; myAct = null; me.ch.g.visible = true; me.ch.g.position.set(x, y, z); me.ch.g.rotation.set(0, h, 0); animateCharacter(me.ch, dt, { speed, weapon: 'none', wmodel: null }); },
