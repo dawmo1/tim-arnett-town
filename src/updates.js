@@ -4,6 +4,9 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.11', date: '2026-12-14', title: 'Smoother intro', items: [
+    'The animated title intro no longer flickers or stutters, and the logo no longer jumps between fonts.',
+  ] },
   { v: '0.9.10', date: '2026-12-14', title: 'New logo, new intro, new radio', items: [
     'A brand new gold Tim Arnett Town V logo and an animated title intro before the main menu.',
     'A new main theme on the menu.',
