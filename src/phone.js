@@ -170,6 +170,15 @@ export function text(from, msg, replies = null) {
   card(from, msg);
   if (open) render();
 }
+// a text from another player (src/dms.js): their thread can be answered with anything you type
+export function playerText(uid, name, msg) {
+  const th = playerThread(uid, name); text(name, msg); // (the card plays the chime)
+  return th;
+}
+function playerThread(uid, name) {
+  if (!threads.has(name)) threads.set(name, { msgs: [], unread: 0, at: performance.now() });
+  const th = threads.get(name); th.uid = uid; th.player = true; return th;
+}
 let reactAt = -1e9;
 function react(kind) {
   if (STORY) return; // (story mode: no joke texts from the locals, Dain 2026-12-14)
@@ -315,10 +324,18 @@ function nineOneOne() {
 
 // ---------- messages app ----------
 function messages() {
-  const list = [...threads.entries()].sort((a, b) => b[1].at - a[1].at);
-  if (!list.length) return { title: 'Messages', color: '#1c1c1e', rows: [{ label: 'No messages yet', sub: 'Texts you get show up here' }] };
-  return { title: 'Messages', color: '#1c1c1e', rows: list.map(([from, th]) => { const last = th.msgs[th.msgs.length - 1];
-    return { label: from, av: from, sub: th.typing ? 'typing…' : (last.me ? 'You: ' : '') + last.msg, right: th.unread ? '●' : last.time, cls: 'thr' + (th.unread ? ' unread' : ''), act: () => openThread(from) }; }) };
+  const list = [...threads.entries()].filter(([, th]) => th.msgs.length).sort((a, b) => b[1].at - a[1].at);
+  // online: text another player (Dain, 2026-12-14: "message players and send them a personal text like GTA 5")
+  const fresh = !STORY && ctx.players ? [{ label: 'New Message', sub: 'Text someone who is online', cls: 'newMsg', act: () => push(pickPlayer) }] : [];
+  if (!list.length) return { title: 'Messages', color: '#1c1c1e', rows: [...fresh, { label: 'No messages yet', sub: 'Texts you get show up here' }] };
+  return { title: 'Messages', color: '#1c1c1e', rows: [...fresh, ...list.map(([from, th]) => { const last = th.msgs[th.msgs.length - 1];
+    return { label: from, av: from, sub: th.typing ? 'typing…' : (last.me ? 'You: ' : '') + last.msg, right: th.unread ? '●' : last.time, cls: 'thr' + (th.unread ? ' unread' : ''), act: () => openThread(from) }; })] };
+}
+// everyone online (but you), by name
+function pickPlayer() {
+  const ps = (ctx.players?.() || []).sort((a, b) => a.name.localeCompare(b.name));
+  if (!ps.length) return { title: 'New Message', color: '#1c1c1e', rows: [{ label: 'Nobody else is online', sub: 'Texts reach players who are online now' }] };
+  return { title: 'New Message', color: '#1c1c1e', rows: ps.map((p) => ({ label: p.name, av: p.name, sub: p.where || 'Online', act: () => { stack.pop(); playerThread(p.uid, p.name); openThread(p.name); } })) };
 }
 // a conversation (Dain, 2026-12-14: "make the text message thing way better"): bubbles, the time, a typing bubble while
 // they answer, Delivered under yours, and the replies you can send as buttons at the bottom
@@ -331,7 +348,7 @@ function openThread(from) {
     try { r.act?.(); } catch (e) { console.warn('reply', e); }
     render();
   };
-  push(() => { th.unread = 0; return { chat: true, title: from, color: colorOf(from), th, rows: (th.replies || []).map((r) => ({ label: r.label, act: () => reply(r) })) }; }, 0);
+  push(() => { th.unread = 0; return { chat: true, title: from, color: colorOf(from), th, rows: th.player ? [] : (th.replies || []).map((r) => ({ label: r.label, act: () => reply(r) })) }; }, 0);
 }
 // someone is answering: the typing bubble until their text arrives (or `ms` runs out)
 export function typing(from, ms = 3000) {
@@ -382,6 +399,7 @@ const COLS = 4;
 const HOME_SEL = APPS.findIndex((a) => a.name === 'Contacts'); // (where the phone opens: the dock's first app)
 const CHEV = '<svg viewBox="0 0 8 14" width="7" height="12" aria-hidden="true"><path d="M1.5 1.5 6.5 7l-5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const BACK = '<svg viewBox="0 0 12 20" width="11" height="18" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SEND = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 12V2M2.5 6.5 7 2l4.5 4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const STATUS = '<svg viewBox="0 0 18 12" width="16" height="11"><rect x="0" y="8" width="3" height="4" rx=".8"/><rect x="5" y="5.5" width="3" height="6.5" rx=".8"/><rect x="10" y="3" width="3" height="9" rx=".8"/><rect x="15" y="0" width="3" height="12" rx=".8" opacity=".35"/></svg>'
   + '<svg viewBox="0 0 16 12" width="15" height="11"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.5 6.9a6.4 6.4 0 0 1 9 0l-1.4 1.4a4.4 4.4 0 0 0-6.2 0zM1.2 4.6a9.6 9.6 0 0 1 13.6 0l-1.4 1.4a7.6 7.6 0 0 0-10.8 0z"/></svg>'
   + '<svg viewBox="0 0 27 13" width="24" height="12"><rect x=".5" y=".5" width="22" height="12" rx="3.6" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.2" y="2.2" width="15" height="8.6" rx="2"/><path d="M24.2 4.4v4.2c.9-.3 1.6-1.1 1.6-2.1s-.7-1.8-1.6-2.1z" opacity=".45"/></svg>';
@@ -495,13 +513,20 @@ const CSS = `
 #phone .bub.typ { display: flex; gap: 4px; padding: 10px 12px; }
 #phone .bub.typ i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.55); animation: phDot 1.2s infinite ease-in-out; }
 #phone .bub.typ i:nth-child(2) { animation-delay: .15s; } #phone .bub.typ i:nth-child(3) { animation-delay: .3s; }
-#phone .foot { margin-top: auto; padding-top: 12px; display: grid; gap: 6px; }
+#phone .foot { margin-top: auto; padding-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 #phone .foot > small { display: block; margin-bottom: 0; font-size: 10.5px; font-weight: 600; color: var(--lab2); text-transform: uppercase; letter-spacing: .5px; padding-left: 4px; }
 #phone .opt { border: 0; border-radius: 17px; background: #1c1c1e; box-shadow: inset 0 0 0 1px rgba(10,132,255,.55); color: #4aa3ff; font: 500 13.5px/1.25 var(--ios); padding: 8px 12px; text-align: left; cursor: pointer; }
 #phone .opt:hover { background: #2c2c2e; }
 #phone .opt.sel { background: var(--blue); color: #fff; box-shadow: 0 0 0 2px #000, 0 0 0 3.5px rgba(255,255,255,.85); }
 #phone .inp { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 #phone .inp .pl { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #2c2c2e; display: grid; place-items: center; color: var(--lab2); font-size: 18px; line-height: 1; }
+#phone .cmp { flex: 1; min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 6px; height: 30px; box-sizing: border-box; padding: 0 3px 0 12px; border-radius: 15px; border: 1px solid #3a3a3c; }
+#phone .cmp input { flex: 1; min-width: 0; width: 0; background: none; border: 0; outline: 0; color: #fff; font: inherit; font-size: 13px; padding: 0; }
+#phone .cmp input::placeholder { color: var(--lab3); }
+#phone .cmp .snd { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 0; padding: 0; background: #0a84ff; display: grid; place-items: center; cursor: pointer; }
+#phone .cmp .snd svg { width: 14px; height: 14px; }
+#phone .dlv.fail { color: #ff453a; }
+#phone .row.newMsg b { color: #0a84ff; }
 #phone .inp .bx { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 12px; border-radius: 14px; border: 1px solid #3a3a3c; color: var(--lab3); font-size: 13px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes phBub { from { opacity: 0; transform: translateY(6px) scale(.97); } }
 @keyframes phDot { 0%, 60%, 100% { opacity: .35; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
@@ -653,7 +678,7 @@ function renderChat(top, s) {
     b.textContent = m.msg; body.append(b);
   });
   const lastMe = th.msgs.length && th.msgs[th.msgs.length - 1].me;
-  if (lastMe && !th.typing) { const d = document.createElement('div'); d.className = 'dlv'; d.textContent = 'Delivered'; body.append(d); }
+  if (lastMe && !th.typing) { const lm = th.msgs[th.msgs.length - 1], d = document.createElement('div'); d.className = 'dlv' + (lm.fail ? ' fail' : ''); d.textContent = lm.fail ? 'Not Delivered' : lm.sending ? 'Sending…' : 'Delivered'; body.append(d); }
   if (th.typing) { const t = document.createElement('div'); t.className = 'bub them tail typ'; t.innerHTML = '<i></i><i></i><i></i>'; body.append(t); }
   top.rows = s.rows; top.sel = Math.max(0, Math.min(top.sel, s.rows.length - 1));
   // the bottom: the replies you can send (arrow keys + Enter, or click), then the message box
@@ -666,11 +691,45 @@ function renderChat(top, s) {
     });
   }
   const inp = document.createElement('div'); inp.className = 'inp';
-  inp.innerHTML = '<span class="pl">+</span><span class="bx"></span>';
-  inp.querySelector('.bx').textContent = s.rows.length ? s.rows[top.sel].label : 'Text Message';
+  if (th.player) inp.append(composer(th));
+  else {
+    inp.innerHTML = '<span class="pl">+</span><span class="bx"></span>';
+    inp.querySelector('.bx').textContent = s.rows.length ? s.rows[top.sel].label : 'Text Message';
+  }
   foot.append(inp);
   body.append(foot);
   body.scrollTop = body.scrollHeight;
+}
+// a player's thread: a real text box (Enter sends, Esc backs out; the game doesn't see the keys while you type)
+function composer(th) {
+  const wrap = document.createElement('div'); wrap.className = 'cmp';
+  const box = document.createElement('input'); box.type = 'text'; box.maxLength = 200; box.placeholder = 'Text Message'; box.value = th.draft || '';
+  box.setAttribute('aria-label', 'Text message');
+  const go = document.createElement('button'); go.className = 'snd'; go.setAttribute('aria-label', 'Send'); go.innerHTML = SEND;
+  const send = async () => {
+    const m = box.value.trim(); if (!m) return;
+    const rec = { msg: m, time: clockText(), me: true, sending: true };
+    th.msgs.push(rec); th.at = performance.now(); th.draft = ''; if (th.msgs.length > 40) th.msgs.shift();
+    render();
+    const r = await ctx.sendDm(th.uid, m);
+    rec.sending = false;
+    if (r === 'slow') { th.msgs.splice(th.msgs.indexOf(rec), 1); th.draft = m; note('Slow down'); }
+    else if (r !== 'ok') { rec.fail = true; note(r === 'off' ? 'You are offline' : 'Text not sent'); }
+    else fx.soundUi?.('click');
+    if (open) render();
+  };
+  box.addEventListener('input', () => { th.draft = box.value; });
+  box.addEventListener('keydown', (e) => {
+    e.stopPropagation(); // (keys go to the text, not to the phone's menu or the game)
+    if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); send(); }
+    else if (e.key === 'Escape') { e.preventDefault(); if (sameEsc()) return; escAt = performance.now(); box.blur(); back(); }
+  });
+  box.addEventListener('keyup', (e) => e.stopPropagation());
+  box.addEventListener('mousedown', (e) => e.stopPropagation()); // (the phone keeps focus on the game; this one may take it)
+  go.addEventListener('click', send);
+  wrap.append(box, go);
+  setTimeout(() => { if (box.isConnected) { box.focus({ preventScroll: true }); box.setSelectionRange(box.value.length, box.value.length); } }, 0);
+  return wrap;
 }
 function choose() {
   const top = stack[stack.length - 1];

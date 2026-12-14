@@ -77,6 +77,7 @@ import * as story from './story/index.js';
 import { FLYNN_LOOK, HOME as STORY_HOME } from './story/cast.js';
 import { initCarMkt } from './carmkt.js'; // Craig's Lot: the player car market
 import * as bounty from './bounty.js'; // contracts on other players' heads (the Loose Ends site)
+import { initDms, sendDm } from './dms.js'; // texts between players (the phone's Messages app)
 import { initPayouts } from './payouts.js';
 import { claimFee } from './carshop.js';
 import * as minigames from './minigames/index.js';
@@ -5032,6 +5033,8 @@ biz.initBiz({ scene, me: () => me, openShop, closeShop, enterRoom: (st) => enter
 phone.addContact({ name: 'Rook', color: '#37474f', menu: (push, note, render) => biz.phoneMenu(push, note, render) }); // your business associate
 initVenues({ openShop, clothingItems, face: (h) => { me.h = h; camYaw = h; camPitch = 0.12; me.vx = me.vz = 0; me.move = null; } }); // (face: turned to the table or machine you sit down at)
 phone.initPhone({
+  players: () => (net.online ? Object.entries(net.players).filter(([u]) => u !== net.uid).map(([uid, p]) => ({ uid, name: String(p?.n || 'Player') })) : null), // (for texting: online only)
+  sendDm: (to, m) => sendDm(to, m),
   player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh, inRoom: !!interior.room, inHall: !!interior.room?.hall, speed: me.veh ? Math.abs(me.veh.speed || 0) : 0 }),
   waypoint: () => waypoint,
   mechanic: () => callMechanic(),
@@ -5044,6 +5047,7 @@ phone.initPhone({
   busy: () => paused || shopOpen || !loader.hidden || !!document.querySelector('body > .mg'), // pause / shop / loading / minigame: phone goes away
   travel: (p, part) => travelHome(p, part), // fast travel to a place you own
 });
+initDms({ name: () => me.name, got: (uid, name, msg) => phone.playerText(uid, name, msg) }); // texts from other players (src/dms.js)
 initEvents({
   newId,
   vehicles: () => vehicles,

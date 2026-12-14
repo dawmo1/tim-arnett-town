@@ -235,6 +235,20 @@
         "$other": { ".validate": false }
       }
     },
+    "dms": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$id": {
+          ".write": "auth != null && $id.matches(/^[A-Za-z0-9_-]{1,40}$/) && (newData.exists() ? !data.exists() && $to !== auth.uid : (auth.uid === $to || data.child('f').val() === auth.uid))",
+          ".validate": "newData.hasChildren(['f', 'n', 'm', 't'])",
+          "f": { ".validate": "newData.isString() && newData.val() === auth.uid" },
+          "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+          "m": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200" },
+          "t": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
     "storySaves": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
