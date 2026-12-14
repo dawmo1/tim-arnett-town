@@ -8,6 +8,11 @@
 import { V } from '../vehicles.js';
 import { K, car, carGone } from '../events/kit.js';
 import { DRIVEWAY, ESCAPE_COLOR } from './cast.js';
+import * as W from '../world.js';
+import { tiles, tileKey, TILE } from '../city/data.js';
+// (the map tile under a spot is in: before it is, the ground there is only the coarse whole-map height, a metre or
+// more off, and a car built on it sat sunk into the street once the real ground came in. Dain 2026-12-14)
+const tileIn = (x, z) => tiles.has(tileKey(Math.floor(x / TILE), Math.floor(z / TILE)));
 
 const SAVE = 'tat-story-escape', LIVE = 300, HOME_SPOT = { x: DRIVEWAY.x + 1, z: DRIVEWAY.z + 3.2, h: DRIVEWAY.h }; // (beside Tim's pickup)
 let rec = null, v = null, me = () => null, wreckT = 0, saveT = 0;
@@ -26,6 +31,7 @@ function own(c) {
 }
 function build() {
   v = own(car({ cars: [] }, V.SUV, rec.x, rec.z, rec.h, ESCAPE_COLOR));
+  if (tileIn(rec.x, rec.z)) v.y = W.groundHeight(rec.x, rec.z);
   wreckT = 0;
   return v;
 }
@@ -50,12 +56,16 @@ export function update(dt, seen, busy = false) { // busy: a mission is on (it ma
       if (!busy && p.veh !== c && wreckT > 8 && !seen(c.x, c.z)) { drop(); lost(); }
       return;
     }
+    if (p.veh !== c && Math.abs(c.speed || 0) < 0.5 && tileIn(c.x, c.z)) { // parked: sat on the real ground (not driven, so nothing else lifts it)
+      const g = W.groundHeight(c.x, c.z, c.y + 2);
+      if (c.y < g - 0.2) { c.y = g; c.vy = 0; } // (only ever up out of the ground: a deck or ramp above it is left alone)
+    }
     rec.x = c.x; rec.z = c.z; rec.h = c.h;
     if ((saveT -= dt) <= 0) { saveT = 3; save(); }
     if (!busy && p.veh !== c && Math.hypot(p.x - c.x, p.z - c.z) > LIVE + 150 && !seen(c.x, c.z)) { drop(); save(); } // (far behind: put away)
     return;
   }
-  if (Math.hypot(p.x - rec.x, p.z - rec.z) < LIVE) build();
+  if (Math.hypot(p.x - rec.x, p.z - rec.z) < LIVE && tileIn(rec.x, rec.z)) build();
 }
 function lost() {
   rec = { ...HOME_SPOT }; save();

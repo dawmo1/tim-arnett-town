@@ -59,22 +59,22 @@ export function tvFootage(o = {}) {
     g.save();
     g.fillStyle = '#5d7a46'; g.fillRect(0, 0, W, H);
     g.translate(W / 2 + Math.sin(t * 1.7) * 6, H / 2 + Math.cos(t * 1.3) * 4); g.rotate(-0.35 + Math.sin(t * 0.4) * 0.03);
-    const sy = (t * 140) % 160, sx = (t * 25) % 160;
+    const sy = (t * 140) % 160, sx = 0; // (the helicopter tracks the pickup straight down its street: a sideways drift used to slide the cars across the blocks, through houses)
     for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) { // blocks: lawns, roofs, driveways
       const bx = i * 160 - sx, by = j * 160 + sy;
       g.fillStyle = (i * 7 + j * 3) % 3 ? '#6b8a4e' : '#58743f'; g.fillRect(bx + 22, by + 22, 116, 116);
       for (let k = 0; k < 4; k++) { g.fillStyle = ['#8d8a86', '#6f5a4b', '#a39b90', '#5b5f66'][(i + j + k + 12) % 4]; g.fillRect(bx + 30 + (k % 2) * 58, by + 30 + Math.floor(k / 2) * 58, 42, 38); }
     }
     g.fillStyle = '#3d3f43';
-    for (let i = -6; i <= 6; i++) { g.fillRect(i * 160 - sx - 11, -1000, 22, 2000); g.fillRect(-1000, i * 160 + sy - 11, 2000, 22); }
+    for (let i = -6; i <= 6; i++) { g.fillRect(i * 160 - sx - 17, -1000, 34, 2000); g.fillRect(-1000, i * 160 + sy - 17, 2000, 34); }
     g.fillStyle = '#d9c25a'; for (let y = -1000; y < 1000; y += 30) g.fillRect(-sx - 1, y + (sy % 30), 2, 14); // the centre line of the road they're on
     // Tim's pickup, weaving
-    const wob = Math.sin(t * 2.3) * 6;
+    const wob = Math.sin(t * 2.3) * 4; // (stays inside the 34 px road: car 14 wide)
     car(wob, -10, '#111', 14, 28, t);
     // two cruisers behind it, lights going, and three Segways well behind them
-    car(Math.sin(t * 2.3 - 0.8) * 6, 46, '#f2f2f2', 13, 27, t, true);
-    car(Math.sin(t * 2.3 - 1.4) * 5 + 4, 92, '#f2f2f2', 13, 27, t, true);
-    for (let k = 0; k < 3; k++) { const y = 150 + k * 22 + Math.sin(t * 3 + k) * 4, x = -14 + k * 14; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 3.5, 0, 6.3); g.fill(); g.fillStyle = '#222'; g.fillRect(x - 4, y + 3, 8, 3); }
+    car(Math.sin(t * 2.3 - 0.8) * 4, 46, '#f2f2f2', 13, 27, t, true);
+    car(Math.sin(t * 2.3 - 1.4) * 4 + 2, 92, '#f2f2f2', 13, 27, t, true);
+    for (let k = 0; k < 3; k++) { const y = 150 + k * 22 + Math.sin(t * 3 + k) * 4, x = -9 + k * 9; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 3.5, 0, 6.3); g.fill(); g.fillStyle = '#222'; g.fillRect(x - 4, y + 3, 8, 3); }
     g.restore();
     // the spotlight's falloff and scan lines
     const vg = g.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, 380); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)');

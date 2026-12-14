@@ -20,7 +20,7 @@ export const nameTexture = () => { init(); return NAMES.tex; };
 // Chains -> parody names (no real logos). Local QC names are kept as they are.
 const PARODY = [
   [/mcdonald/i, "McDuffy's"], [/burger king/i, 'Burger Baron'], [/wendy/i, "Windy's"], [/taco bell/i, 'Taco Bill'], [/kfc|kentucky fried/i, "Colonel Cluck's"],
-  [/subway/i, 'Subwave'], [/hy-?vee/i, 'Hi-Vue'], [/walmart|wal-mart/i, 'ValuMart'], [/target/i, 'Bullseye'], [/casey/i, "Cassie's"], [/kwik ?star|kwik ?trip/i, 'Quik Starr'],
+  [/subway/i, 'Soobway'], [/hy-?vee/i, 'Hi-Vue'], [/walmart|wal-mart/i, 'ValuMart'], [/target/i, 'Bullseye'], [/casey/i, "Cassie's"], [/kwik ?star|kwik ?trip/i, 'Quik Starr'],
   [/quik ?trip/i, 'QuickTrek'], [/menards/i, "Menardo's"], [/hobby lobby/i, 'Hobby Hut'], [/kohl/i, "Cole's"], [/culver/i, "Culvert's"], [/panera/i, 'Panero Bread'],
   [/applebee/i, "Applebottom's"], [/buffalo wild/i, 'Bison Wild Wings'], [/dairy queen/i, 'Dairy Duchess'], [/fareway/i, 'Fairaway'], [/starbucks/i, 'Starbeans'],
   [/dunkin/i, "Dunkem'"], [/arby/i, "Artie's"], [/sonic/i, 'Sonik'], [/pizza hut/i, 'Pizza Hutch'], [/domino/i, "Dom's Pizza"], [/papa john/i, "Papa Juan's"],
@@ -38,7 +38,7 @@ export function displayName(name) {
   return name;
 }
 // generic parody chains for pads with no name in the data (fast food along the strips)
-export const STRIP_FOOD = ["McDuffy's", 'Burger Baron', "Windy's", 'Taco Bill', "Culvert's", 'Dairy Duchess', "Artie's", 'Subwave', "Colonel Cluck's", "Hardy's", 'Sonik', 'Pizza Hutch'];
+export const STRIP_FOOD = ["McDuffy's", 'Burger Baron', "Windy's", 'Taco Bill', "Culvert's", 'Dairy Duchess', "Artie's", 'Soobway', "Colonel Cluck's", "Hardy's", 'Sonik', 'Pizza Hutch'];
 // period ads painted on old brick walls (made-up and parody, no real brands)
 export const GHOST = ['ARNETT DRY GOODS', 'BIX BEER - ON TAP', 'HOTEL  ROOMS $1', 'FURNITURE & STOVES', 'MISSISSIPPI FLOUR', 'FINE CIGARS 5¢', 'HARDWARE  PAINTS', 'LIVERY & FEED',
   'RIVER CITY BAKERY', 'DRINK QUAD COLA', 'BLUFF CITY LUMBER', 'PHOTOGRAPHS', 'STEAMBOAT COFFEE', 'GROCERIES MEATS', 'TIM ARNETT & SONS', 'HARNESS SHOP', 'OPERA HOUSE', 'DRUGS  SODA'];

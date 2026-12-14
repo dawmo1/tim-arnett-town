@@ -11,10 +11,12 @@ import * as cut from './cutscene.js';
 import { K, dropMarker, marker, clearMission, mission as line, timer, carGone, unseen, dropScripted, text, textReply, answer } from '../events/kit.js';
 import m1 from './missions/m1.js';
 import m2 from './missions/m2.js';
+import { tvHint, tvPlay, tvBusy } from './missions/m2.js';
 import m3 from './missions/m3.js';
 import tae from './missions/tae.js';
 import josh from './missions/josh.js';
-import eric from './missions/eric.js';
+import pizza from './missions/pizza.js';
+import sickday from './missions/sickday.js';
 import gavinw from './missions/gavinw.js';
 import * as escape from './escape.js';
 import * as rage from './rage.js';
@@ -22,13 +24,15 @@ import * as screens from './screens.js';
 import { storyPush } from '../net.js';
 
 export const MISSIONS = [m1, m2, m3];
-export const SIDES = [tae, josh, eric, gavinw]; // side jobs: started by a text reply, not a marker; they never move the story on
+export const SIDES = [tae, josh, pizza, sickday, gavinw]; // side jobs: started by a text reply, not a marker; they never move the story on
 const findM = (id) => MISSIONS.find((m) => m.id === id) || SIDES.find((m) => m.id === id);
 const SAVE = 'tat-story-progress';
 let ctx = null, run = null, startMark = null, startRun = null, failT = 0, armed = false, retry = null, restarting = false;
 let prog = { done: [], free: 0 }; // free: seconds of freeplay since the last mission passed (a mission with `wait` needs that many)
 try { const p = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (p && Array.isArray(p.done)) prog = { free: 0, ...p }; } catch { /* private mode */ }
 prog.side = prog.side || {}; if (prog.tae && !prog.side.tae) prog.side.tae = prog.tae; // (side job answers; older saves kept Tae's in prog.tae)
+if (prog.side.eric && !prog.side.pizza) { prog.side.pizza = prog.side.eric; delete prog.side.eric; } // (the Pizza Run was Eric's 'eric' until 2026-12-14 evening)
+if (prog.cp?.m === 'eric') prog.cp.m = 'pizza';
 let saveT = 0, pushT = 20;
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(prog)); } catch { /* private mode */ } };
 
@@ -124,7 +128,7 @@ export function updateStory(dt) {
   const me = ctx.me(); if (!me) return;
   if ((gpsT -= dt) <= 0) { gpsT = 0.5; storyGps(me); }
   escape.update(dt, (x, z) => !unseen(x, z, 60), !!run);
-  rage.update(dt, (!run || !!run.free) && !cut.active() && !me.dead && !ctx.paused?.());
+  rage.update(dt, (!run || !!run.free) && !cut.active() && !tvBusy() && !me.dead && !ctx.paused?.());
   if (run) {
     run.t += dt;
     if (me.dead) { run.fail('You died'); return; }
@@ -236,6 +240,12 @@ export function setProgress(p) { Object.assign(prog, p); save(); } // (debug / t
 export function resetProgress() { prog = { done: [], free: 0 }; save(); }
 export function skipWait() { prog.free = 1e6; } // (debug / testing)
 export const current = () => run; // (debug / testing)
+// freeplay things to use at home (main.js propertyHint / the E key): Flynn's TV and James Roodhouse Town 5
+const homeFree = () => !run && !cut.active() && !screens.showing() && prog.done.includes('m2');
+// and a mission's own E spots (M.hint(run, me) -> the help text, M.use(run) -> true when it took the key; a hold is
+// M.step reading ctx.key('KeyE'))
+export function hint(me) { if (run && !run.done && !cut.active()) return run.M.hint?.(run, me) || ''; return homeFree() ? tvHint(me) : ''; }
+export function use() { if (run && !run.done) return !cut.active() && !!run.M.use?.(run); return homeFree() && tvPlay(ctx); }
 
 // leaving the page: one last upload (best effort)
 if (STORY) addEventListener('pagehide', () => storyPush());

@@ -11,7 +11,7 @@ Missions 1-3 are built (2026-12-13, see CLAUDE.md for the code map). This is Dai
 - **Tone:** drama-comedy GTA satire.
 - **Real people:** only what Dain tells us goes in; no online lookups of private people. Friends and their families go in this public repo by first name (Dain's rule, 2026-11-26).
 - **Locations:** real Geneseo houses Dain models himself are the backbone (list and files in `docs/geneseo-models.md`): Flynn and Tim's house is 931 Robin Ct; 313 East Pearl St is the villain WaterTwerks safehouse (later in the story, it blows up in a mission).
-- **National chains** get parody names in game, as everywhere else: the cologne shop is **Eau Bro** (in SouthPark Mall, Moline) and the sandwich shop is **Subpar** (placeholder names; Dain can rename).
+- **National chains** get parody names in game, as everywhere else: the cologne shop is **Eau Bro** (in SouthPark Mall, Moline) and the sandwich shop is **Soobway** (placeholder names; Dain can rename).
 - **Answers (Dain, 2026-12-13):**
   - **Money:** story mode has its own money, separate from online.
   - **WaterTwerks** is already a made-up name; keep it. United Township High School becomes **United Cities High School** in game.
@@ -61,7 +61,7 @@ Missions 1-3 are built (2026-12-13, see CLAUDE.md for the code map). This is Dai
 
 1. After about **6-7 minutes** of freeplay, Tim **texts** Flynn the address of a drop.
 2. In the garage Flynn loads **bricks of cocaine** into his **white 2009 Ford Escape**.
-3. He drives to **Subpar** and meets **Connor**. He recognises Connor from school and is surprised he buys from Tim. Connor starts tweaking, is angry that Flynn is involved, and says Flynn is getting into stuff he won't be able to get out of. Flynn brushes him off, takes the money and drives back.
+3. He drives to **Soobway** and meets **Connor**. He recognises Connor from school and is surprised he buys from Tim. Connor starts tweaking, is angry that Flynn is involved, and says Flynn is getting into stuff he won't be able to get out of. Flynn brushes him off, takes the money and drives back.
 4. On the way back he sees his former job, the car detailing company **WaterTwerks**, tailing him in their **white company truck**. He thinks nothing of it, until the truck **PIT-manoeuvres** him and he **blacks out**.
 5. He wakes to **Crisp**, his former boss, searching the back of the Escape: "I can't find the bricks, this is the car doing the drop, right?" Flynn gets out and asks what the hell he's doing. Crisp, surprised: "We have the wrong car. Flynn can't be the one doing the drop, he's a loser."
 6. Crisp mockingly asks how being a dishwasher at GBC is going; Flynn says it's going good. Crisp knows he got fired and mocks him.

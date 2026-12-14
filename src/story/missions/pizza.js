@@ -1,6 +1,8 @@
-// Side job "Pizza Run" (Dain, 2026-12-14: friends who text you side missions between the main ones). Eric's car died
-// mid-shift: pick up three pizzas at Danny Boy's on W Main and get each one to its door before it goes cold. Any car;
-// stop at each customer. Dialogue is a placeholder for Dain.
+// Side job "Pizza Run" (Dain, 2026-12-14: friends who text you side missions between the main ones). Tae runs it
+// (Dain, 2026-12-14 evening: "have Tae also be in charge of the Danny Boy's thing"; it was Eric's): he's picked up shifts
+// at Danny Boy's on W Main and the driver no-showed. Pick up three pizzas and get each one to its door before it goes
+// cold. Any car; stop at each customer. Dialogue is a placeholder for Dain. (Saves knew it as 'eric': index.js moves that
+// answer over to 'pizza'.)
 import * as W from '../../world.js';
 import { marker, timer, answer, spot, person, face, pose, shout, free, live } from '../../events/kit.js';
 import * as cut from '../cutscene.js';
@@ -9,12 +11,12 @@ const SHOP = { name: "Danny Boy's", x: 34118, z: 8440 }; // 830 W Main St
 const LEG = 80, PAY = 45, TIP = 45; // seconds a pizza stays hot; per delivery, and the tip if none went cold
 
 export default {
-  id: 'eric',
+  id: 'pizza',
   title: 'Pizza Run',
   side: true,
-  offer: { from: 'Eric', after: 'm1',
-    msg: "yo my car just died and i got 3 deliveries 😩 can u run them? ill split the tips",
-    yes: ['ya i got u', "ur the goat. pizzas r at danny boy's on w main"], no: ['cant rn', 'all good 😔'] },
+  offer: { from: 'Tae', after: 'm1',
+    msg: "bro i picked up shifts at danny boy's and our driver no-showed 😩 3 deliveries sitting here. run em? ill split the tips",
+    yes: ['ya i got u', "ur the goat. pizzas r on the counter at danny boy's, w main"], no: ['cant rn', 'all good 😔 guess im walking'] },
   begin(run) {
     const { ctx } = run;
     run.checkpoint('go');
@@ -43,8 +45,8 @@ export default {
         if (run.left <= 0) run.anyCold = true;
         if (run.n >= 3) {
           const cash = PAY * 3 + (run.anyCold ? 0 : TIP);
-          ctx.addCash(cash, 'Pizza Run for Eric');
-          answer('Eric', run.anyCold ? 'ok one was cold but ur still a legend. sent u ur cut' : 'ALL HOT?? sheeesh 🔥 sent u ur cut + the tips');
+          ctx.addCash(cash, 'Pizza Run for Tae');
+          answer('Tae', run.anyCold ? 'ok one was cold but ur still a legend. sent u ur cut' : 'ALL HOT?? sheeesh 🔥 sent u ur cut + the tips');
           run.pass('Pizza Run');
           return;
         }

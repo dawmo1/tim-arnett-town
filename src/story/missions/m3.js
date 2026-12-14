@@ -1,6 +1,6 @@
 // Mission 3, The First Drop (docs/story.md):
 //  1. About 6-7 minutes of freeplay after Mission 2, Tim texts the drop. Start at the garage at 931 Robin Ct.
-//  2. Flynn loads the bricks into his white Escape and drives to Subpar on S Oakwood Ave.
+//  2. Flynn loads the bricks into his white Escape and drives to Soobway on S Oakwood Ave.
 //  3. Connor (from school) buys: he's tweaking, angry Flynn's in it, warns him he won't get out. Flynn takes the money.
 //  4. On the way back the WaterTwerks company truck tails him, then PITs him. Blackout.
 //  5. He comes to with Crisp, his old boss, going through the back of the Escape: "wrong car, Flynn's a loser",
@@ -17,8 +17,8 @@ import * as rage from '../rage.js';
 import * as cut from '../cutscene.js';
 import { place as ownCar } from '../escape.js'; // (Flynn's own Escape: moved where the story needs it, never a new one)
 
-// Subpar (the sandwich shop's parody), 1325 S Oakwood Ave, Geneseo: the shop and a spot in front of it
-const SUBPAR = { name: 'Subpar', x: 34917, z: 9860 };
+// Soobway (the sandwich shop's parody), 1325 S Oakwood Ave, Geneseo: the shop and a spot in front of it
+const SOOBWAY = { name: 'Soobway', x: 34917, z: 9860 };
 const CONNOR_LOOK = [2, 2, 10, 1, 3, 1, 5, 2, 0, 4, 21, 0, 1, 0, 0, 0, 0, 0, 0, 7]; // skinny teen, buzz cut, grey hoodie, black sweats
 const CRISP_LOOK = [2, 7, 0, 0, 7, 2, 2, 5, 0, 0, 4, 2, 13, 1, 5, 2, 2, 0, 0, 0]; // WaterTwerks polo (blue), jeans, boots, cap, shades, goatee
 const GARAGE = { x: 36314.13, z: 6335.35 }; // in the garage (north bay), by the Christmas boxes in the back corner
@@ -40,7 +40,7 @@ export default {
   id: 'm3',
   title: 'The First Drop',
   wait: 300, // seconds of freeplay after the mission before it (index.js; 1 minute after a side job passes)
-  text: ['Tim', 'drop tonight. subpar on oakwood. bricks are in the garage behind the xmas stuff. take YOUR car. dont speed'],
+  text: ['Tim', 'drop tonight. soobway on oakwood. bricks are in the garage behind the xmas stuff. take YOUR car. dont speed'],
   replies: [['on it 👍', 'good. dont make me regret this'], ['wait tonight?? i just started', 'u said u wanted in. this is in. go']],
   start: GARAGE,
   begin(run, cp, data) {
@@ -59,7 +59,7 @@ export default {
       { dur: 3.4, cam: [GARAGE.x + 0.9, g + 1.4, GARAGE.z + 0.7], look: [GARAGE.x - 0.7, g + 0.15, GARAGE.z - 0.7], line: ['Flynn', 'Behind the Christmas stuff. Classic Tim.'] },
       { dur: 3.6, cam: [rear.x + 2.4, g + 1.7, rear.z - 2], look: [rear.x, g + 0.9, rear.z], line: ['Flynn', 'Six bricks. Under the spare. Nobody looks under the spare.'],
         at: () => { for (const s of stack) s.parent?.remove(s); ctx.place(rear.x, g, rear.z, E.h); } },
-      () => ({ dur: 3.4, ...onFace(ctx.me(), 2.4, 0.5), line: ['Flynn', "Subpar. Don't speed. Don't be weird."] }),
+      () => ({ dur: 3.4, ...onFace(ctx.me(), 2.4, 0.5), line: ['Flynn', "Soobway. Don't speed. Don't be weird."] }),
     ], () => { ctx.camBehind(ctx.me().h); run.checkpoint('garage'); run.st = 'toEscape'; run.line('Get in your *Escape*.'); });
   },
   step(run, dt) {
@@ -70,11 +70,11 @@ export default {
     if (carGone(E) || (E.hp <= 0 && !run.pitted)) { run.fail('Your Escape was wrecked'); return; }
     switch (run.st) {
       case 'toEscape':
-        if (inE) { run.st = 'drive'; toSubpar(run); }
+        if (inE) { run.st = 'drive'; toSoobway(run); }
         return;
       case 'drive':
         if (!inE && !run.out) { run.out = true; run.line('Get back in your *Escape*.'); }
-        else if (inE && run.out) { run.out = false; toSubpar(run); }
+        else if (inE && run.out) { run.out = false; toSoobway(run); }
         if (inE && near(E, run.lot.x, run.lot.z, 8) && Math.abs(E.speed) < 3) connor(run);
         return;
       case 'back':
@@ -97,7 +97,7 @@ export default {
   blips(run) {
     const me = run.ctx.me(), E = run.escape, out = [], Y = '#ffd23f', inE = me.veh === E;
     if (run.st === 'toEscape' || ((run.st === 'drive' || run.st === 'back') && !inE)) out.push({ x: E.x, z: E.z, type: null, color: '#40c4ff', size: 5.5, label: '', name: 'Your Escape' });
-    else if (run.st === 'drive') out.push({ x: run.lot.x, z: run.lot.z, type: null, color: Y, size: 6, label: '', name: SUBPAR.name });
+    else if (run.st === 'drive') out.push({ x: run.lot.x, z: run.lot.z, type: null, color: Y, size: 6, label: '', name: SOOBWAY.name });
     else if (run.st === 'back') out.push({ x: DRIVEWAY.x, z: DRIVEWAY.z, type: null, color: Y, size: 6, label: '', name: HOME.name });
     if (run.tail && run.tail.v && !run.pitted) out.push({ x: run.tail.v.x, z: run.tail.v.z, type: null, color: '#e5484d', size: 4.5, label: '', name: 'WaterTwerks truck' });
     if (run.st === 'fight' && run.crisp && live(run.crisp)) out.push({ x: run.crisp.x, z: run.crisp.z, type: null, color: '#e5484d', size: 4.5, label: '', name: 'Crisp' });
@@ -105,19 +105,19 @@ export default {
   },
 };
 
-// the lot in front of Subpar: the road edge nearest the shop, a little toward it
+// the lot in front of Soobway: the road edge nearest the shop, a little toward it
 function lotSpot() {
-  const q = W.nearestEdge(SUBPAR.x, SUBPAR.z, 80, (e) => e.cls !== 'motor');
-  if (!q) return { x: SUBPAR.x, z: SUBPAR.z + 12 };
-  const dx = SUBPAR.x - q.x, dz = SUBPAR.z - q.z, d = Math.hypot(dx, dz) || 1, k = Math.min(0.55, 12 / d);
+  const q = W.nearestEdge(SOOBWAY.x, SOOBWAY.z, 80, (e) => e.cls !== 'motor');
+  if (!q) return { x: SOOBWAY.x, z: SOOBWAY.z + 12 };
+  const dx = SOOBWAY.x - q.x, dz = SOOBWAY.z - q.z, d = Math.hypot(dx, dz) || 1, k = Math.min(0.55, 12 / d);
   return { x: q.x + dx * k, z: q.z + dz * k };
 }
-function toSubpar(run) {
+function toSoobway(run) {
   const { ctx } = run;
   run.lot = run.lot || lotSpot();
   run.wp = { x: run.lot.x, z: run.lot.z }; ctx.waypoint(run.lot.x, run.lot.z);
   if (!run.dest) run.dest = marker(run, run.lot.x, run.lot.z, 0xffd23f, 3.5, 3);
-  run.line('Drive to *Subpar* on S Oakwood Ave.');
+  run.line('Drive to *Soobway* on S Oakwood Ave.');
 }
 function goBack(run) {
   const { ctx } = run;
@@ -140,7 +140,7 @@ function connor(run) {
   const atF = (s) => { const w = win(), [ox, oz] = fwd(E.h + Math.PI / 2, -2.2), [fx, fz] = fwd(E.h, 0.9 + s); return { cam: [w.x - ox * 0.0 + Math.cos(E.h) * 2.1 + fx, w.y + 0.1, w.z - Math.sin(E.h) * 2.1 + fz], look: [w.x, w.y, w.z] }; };
   run.cut([
     { dur: 3.6, cam: [E.x + Math.cos(E.h) * 6 + Math.sin(E.h) * 4, gy(E) + 2.2, E.z - Math.sin(E.h) * 6 + Math.cos(E.h) * 4], look: [side.x, gy(E) + 1.2, side.z],
-      each: (k, dt) => { goTo(C, side.x, side.z, 1.4, dt, 0.3); }, line: ['Flynn', 'Subpar. Right on time.'] },
+      each: (k, dt) => { goTo(C, side.x, side.z, 1.4, dt, 0.3); }, line: ['Flynn', 'Soobway. Right on time.'] },
     () => { C.x = side.x; C.z = side.z; C.h = Math.atan2(E.x - C.x, E.z - C.z); C.script.speed = 0; return { dur: 3.2, ...atC(1.6, 0.4), line: ['Connor', "Flynn? Flynn ARNETT? From school?"] }; },
     () => ({ dur: 3.0, ...atF(0), line: ['Flynn', 'Connor? You buy from my dad?'] }),
     () => ({ dur: 3.6, ...atC(1.4, -0.3), at: () => shout(C, 'No no no no...'), line: ['Connor', "Your DAD sent YOU? Oh no. No no no. You're in it now? You're IN it?"] }),
@@ -152,7 +152,7 @@ function connor(run) {
     ctx.feed?.(keep('Flynn took the money for Tim'));
     C.script.speed = 0; run.connorGo = true;
     // Connor walks off into the shop
-    const leave = () => { if (run.done || !live(C) || !run.connorGo) return; goTo(C, SUBPAR.x, SUBPAR.z, 1.6, 0.1); if (Math.hypot(C.x - SUBPAR.x, C.z - SUBPAR.z) > 1.5) setTimeout(leave, 100); else { dropScripted(C); } };
+    const leave = () => { if (run.done || !live(C) || !run.connorGo) return; goTo(C, SOOBWAY.x, SOOBWAY.z, 1.6, 0.1); if (Math.hypot(C.x - SOOBWAY.x, C.z - SOOBWAY.z) > 1.5) setTimeout(leave, 100); else { dropScripted(C); } };
     leave();
     run.checkpoint('back');
     run.st = 'back'; run.backT = 0; run.out = false; goBack(run);
@@ -169,7 +169,7 @@ async function resume(run, cp, data) {
     run.st = 'toEscape'; run.line('Get in your *Escape*.');
     return;
   }
-  if (cp === 'back') { // the money's in: in the Escape at Subpar, the drive home (and the WaterTwerks truck) again
+  if (cp === 'back') { // the money's in: in the Escape at Soobway, the drive home (and the WaterTwerks truck) again
     run.lot = lotSpot();
     const h = Math.atan2(DRIVEWAY.x - run.lot.x, DRIVEWAY.z - run.lot.z);
     await ctx.teleport(run.lot.x, run.lot.z, h); if (run.done) return;

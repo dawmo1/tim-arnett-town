@@ -491,6 +491,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyT') { e.preventDefault(); openChat(); }
   if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); if (wheelOpen) closeWheel(false); else openWheel(); } // (again with the stash up: closes it)
   if (e.code === 'KeyM') { document.exitPointerLock?.(); openPause('map'); }
+  if (e.code === 'KeyE' && STORY && playing && !me.dead && story.use()) return; // (story freeplay: Flynn's TV)
   if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!(playing && !me.dead && !interior.room && !me.seat && acceptOffer(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh)) && !useStore() && !useAtm()) toggleVehicle(); }
   if (e.code === 'Space' && me.sky) pullChute();
   if (e.code === 'KeyR') startReload();
@@ -4458,6 +4459,7 @@ function customizeHere(p, s) {
 // somehow end up outside its walls.
 function propertyHint() {
   if (!playing || me.dead || paused || shopOpen || me.enter || me.sitAt || phone.isOpen() || propcut.active() || modshop.active()) return '';
+  if (STORY) { const sh = story.hint(me); if (sh) return sh; } // (Flynn's TV: James Roodhouse Town 5)
   const R = interior.room;
   if (R?.own) {
     const s = property.insideNear(me.x, me.z);
@@ -5149,7 +5151,7 @@ initEvents({
   extinguish: (v) => { v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.hp = Math.max(v.hp, -v.T.hp * 0.3); writeVeh(v, true); },
 });
 // story mode's missions and cut-scenes (src/story/index.js; nothing runs outside story mode)
-story.initStory({ scene, me: () => me, stars: () => wanted.stars, lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; },
+story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => keys.has(c), lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; },
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
   announce: (t, sub, col) => ui.announce(t, sub, col), feed: (t) => ui.addFeed(t), sound: (k) => (k === 'pass' ? fx.soundCash() : fx.soundClick()),

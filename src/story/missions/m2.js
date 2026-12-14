@@ -387,3 +387,34 @@ function reveal(run, y) {
     say('Tim', 'You get to keep your Escape. Keep your phone on. I\'ll text you.', 3.6),
   ], () => { ctx.camBehind(me.h); run.st = 'busy'; run.pass('Possum Problems'); });
 }
+
+// ---------- freeplay: James Roodhouse Town 5 again (Dain, 2026-12-14: "let people go back to Flynn's TV and play it") ----------
+// Once Mission 2 is done: stand in front of the TV in Flynn's room (where the mission put him) and press E. The same
+// game, two minutes, Flynn in the gaming chair with the controller; Esc quits. Story index.js asks hint() / use().
+let free = null; // { tv, stop }
+const atTv = (me) => !me.veh && Math.hypot(me.x - ROOM.x, me.z - ROOM.z) < 1.1 && Math.abs(me.y - (BASE() + HALL_UP)) < 1.2;
+export function tvHint(me) { return !free && atTv(me) ? 'Press <kbd>E</kbd> to play James Roodhouse Town 5' : ''; }
+export function tvPlay(ctx) {
+  const me = ctx.me();
+  if (free || !atTv(me)) return false;
+  const run = { ctx, props: [] };
+  tvs(run);
+  free = run;
+  const y = BASE() + HALL_UP, [sx, sy, sz] = ROOM_TV.at, scr = [sx, sy - 0.03, sz];
+  ctx.place(ROOM.x, y, ROOM.z, Math.PI);
+  ctx.holster?.(); ctx.lock();
+  const pad = { lean: 0, react: null, rt: 0 }; ctx.gamePad?.(pad);
+  cut.hold([ROOM.x + 0.62, y + 1.98, ROOM.z + 1.35], scr);
+  const tick = setInterval(() => { pad.rt = Math.max(0, pad.rt - 0.05); if (pad.rt <= 0) pad.react = null; }, 50);
+  roodhouse(120, { world: true, steer: (x) => { pad.lean += (x - pad.lean) * 0.25; },
+    react: (r) => { pad.react = r; pad.rt = r === 'fail' ? 1.4 : 0.8; if (r === 'fail' && Math.random() < 0.6) cut.sub('Flynn', pick(['NO! Come on!', 'Are you kidding me?!', 'That is SO cheap!', 'This game is RIGGED.']), 1.8); else if (r === 'cash' && Math.random() < 0.3) cut.sub('Flynn', pick(["Let's GO!", 'Easy money.', 'Too easy.']), 1.4); } })
+    .then((cash) => { if (cash > 0) ctx.feed?.(`James Roodhouse Town 5: $${cash.toLocaleString()} (fake money)`); })
+    .finally(() => {
+      clearInterval(tick); ctx.gamePad?.(null); cut.hold(null);
+      for (const m of run.props) { m.parent?.remove(m); m.traverse?.((o) => { o.geometry?.dispose?.(); }); }
+      ctx.camBehind?.(Math.PI);
+      free = null;
+    });
+  return true;
+}
+export const tvBusy = () => !!free;
