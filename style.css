@@ -1576,6 +1576,14 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 #intro .inRays { position: absolute; left: 50%; top: 44%; width: 110vmax; height: 110vmax; margin: -55vmax 0 0 -55vmax; will-change: transform, opacity; background: repeating-conic-gradient(from 0deg, rgba(246,207,82,.09) 0 6deg, transparent 6deg 18deg); -webkit-mask: radial-gradient(circle, #000 0, transparent 70%); mask: radial-gradient(circle, #000 0, transparent 70%); opacity: 0; animation: inFade 1.2s ease-out 3.05s forwards, inRaysSpin 50s linear 3.05s infinite; }
 @keyframes inRaysSpin { to { transform: rotate(360deg); } }
 @keyframes inFade { to { opacity: 1; } }
+#intro .inFloat { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#intro .inFloat i { position: absolute; display: block; will-change: transform, opacity; animation-timing-function: linear; animation-iteration-count: infinite; animation-fill-mode: both; }
+#intro .inFloat .em { bottom: -8px; border-radius: 50%; background: radial-gradient(circle, #fff3c4 0, #f6b23a 45%, rgba(246,160,40,0) 75%); animation-name: inEmber; }
+@keyframes inEmber { 0% { opacity: 0; transform: translate(0, 0); } 12% { opacity: .9; } 70% { opacity: .7; } 100% { opacity: 0; transform: translate(var(--x), -105vh); } }
+#intro .inFloat .bl { top: -40px; width: 34px; height: 17px; perspective: 120px; animation-name: inBill; }
+#intro .inFloat .bl b { display: block; width: 100%; height: 100%; background: radial-gradient(circle, #2f4f25 0 3px, transparent 3.5px), #7aa562; box-shadow: inset 0 0 0 2px #7aa562, inset 0 0 0 3.5px #2f4f25; animation: inFlip 1s ease-in-out infinite alternate; }
+@keyframes inBill { 0% { opacity: 0; transform: translate(0, 0) rotate(0); } 8% { opacity: .85; } 85% { opacity: .85; } 100% { opacity: 0; transform: translate(var(--x), 112vh) rotate(var(--r)); } }
+@keyframes inFlip { from { transform: rotateY(-70deg) rotateX(20deg); } to { transform: rotateY(70deg) rotateX(-20deg); } }
 #intro .inFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #intro .inLogo { position: absolute; left: 50%; top: 44%; width: min(64vw, 600px, 110vh); aspect-ratio: 450 / 322; transform: translate(-50%, -50%); }
 #intro.hit .inLogo { animation: inShake .6s linear both; }

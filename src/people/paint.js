@@ -25,13 +25,24 @@ const gray = (v) => `rgb(${v},${v},${v})`;
 // each cell keeps a PAD border (filled by stretching its edge pixels) so mipmaps don't bleed in the neighbouring cell
 export const PAD = 0.06;
 const X = (u) => ox + (PAD + u * (1 - 2 * PAD)) * S, Y = (v) => oy + (PAD + (1 - v) * (1 - 2 * PAD)) * S;
+// (drawn from a snapshot: a canvas drawing onto itself copies the whole 2048 x 3072 atlas on every call, which was
+// ~400 copies and several seconds of a frozen page during the boot intro; the side pass goes first, then a fresh
+// snapshot for the top / bottom pass, so the corners come out exactly as before)
 function bleed(c, cols, rows) {
-  const p = Math.round(PAD * S), q = S - 2 * p;
+  const p = Math.round(PAD * S), q = S - 2 * p, snap = document.createElement('canvas'), sc = snap.getContext('2d');
+  snap.width = c.canvas.width; snap.height = c.canvas.height;
+  const take = () => { sc.clearRect(0, 0, snap.width, snap.height); sc.drawImage(c.canvas, 0, 0); };
+  take();
   for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
     const x = k * S, y = r * S;
-    c.drawImage(c.canvas, x + p, y, 1, S, x, y, p, S); c.drawImage(c.canvas, x + p + q - 1, y, 1, S, x + p + q, y, p, S);
-    c.drawImage(c.canvas, x, y + p, S, 1, x, y, S, p); c.drawImage(c.canvas, x, y + p + q - 1, S, 1, x, y + p + q, S, p);
+    c.drawImage(snap, x + p, y, 1, S, x, y, p, S); c.drawImage(snap, x + p + q - 1, y, 1, S, x + p + q, y, p, S);
   }
+  take();
+  for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+    const x = k * S, y = r * S;
+    c.drawImage(snap, x, y + p, S, 1, x, y, S, p); c.drawImage(snap, x, y + p + q - 1, S, 1, x, y + p + q, S, p);
+  }
+  snap.width = snap.height = 0;
 }
 function cell(i) { ox = (i % N) * S; oy = Math.floor(i / N) * S; }
 // paint a shape into both canvases: col = css colour (or grey level 0-255), lvl = mask level

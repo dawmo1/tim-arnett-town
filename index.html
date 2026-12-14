@@ -208,6 +208,7 @@
     </svg>
     <div class="inWarp"></div>
     <div class="inStreak"></div>
+    <div class="inFloat"></div>
     <canvas class="inFx"></canvas>
     <div class="inRing"></div><div class="inRing r2"></div>
     <div class="inFlash"></div>
@@ -222,8 +223,10 @@
       const el = document.getElementById('intro'); let go = null; try { go = sessionStorage.getItem('tat-go'); } catch { /* private mode */ }
       let t0 = performance.now(); const MIN = 6400, on = !go;
       el.hidden = !on;
-      window.tatIntro = { on, done() {} };
-      if (!on) return;
+      // calm: resolves once the big hits are over (boot.js waits for it before the game's heavy setup, which would
+      // otherwise freeze the page right on the V's slam)
+      let calmed; window.tatIntro = { on, done() {}, calm: new Promise((r) => { calmed = r; }) };
+      if (!on) { calmed(); return; }
       // the skyline (Davenport's blocks, seeded so it's always the same) and the twin arches of the I-74 bridge
       let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
       let d = 'M0 600 L0 470'; for (let x = 0; x < 1600;) { const w = 18 + rnd() * 46, far = Math.abs(x - 800) / 800, h = 30 + rnd() * (150 - 90 * far) + (rnd() < 0.08 ? 90 : 0); d += ` L${x} ${470 - h} L${x + w} ${470 - h}`; x += w + rnd() * 6; }
@@ -238,28 +241,27 @@
       el.querySelector('.inRiver').innerHTML = rv;
       // the subtitle, a letter at a time
       const sub = el.querySelector('.inSub'); sub.innerHTML = [...'QUAD CITIES \u00b7 IOWA / ILLINOIS'].map((c, i) => `<span style="--i:${i}">${c === ' ' ? '&nbsp;' : c}</span>`).join('');
-      // sparks, embers and cash on a canvas
+      // embers and falling cash: CSS (they keep moving while the game's loading keeps the page busy)
+      let fl = ''; for (let i = 0; i < 42; i++) { const s2 = (2 + rnd() * 4).toFixed(1); fl += `<i class="em" style="left:${(rnd() * 100).toFixed(1)}%;width:${s2}px;height:${s2}px;--x:${((rnd() - 0.5) * 120) | 0}px;animation-duration:${(4 + rnd() * 3.5).toFixed(2)}s;animation-delay:${(3.1 + rnd() * 3.5).toFixed(2)}s"></i>`; }
+      for (let i = 0; i < 12; i++) fl += `<i class="bl" style="left:${(rnd() * 96).toFixed(1)}%;--x:${((rnd() - 0.5) * 160) | 0}px;--r:${((rnd() - 0.5) * 720) | 0}deg;animation-duration:${(6.5 + rnd() * 3.5).toFixed(2)}s;animation-delay:${(4 + rnd() * 5).toFixed(2)}s"><b style="animation-duration:${(0.8 + rnd() * 0.9).toFixed(2)}s"></b></i>`;
+      el.querySelector('.inFloat').innerHTML = fl;
+      // the impact sparks on a canvas
       const cv = el.querySelector('.inFx'), g = cv.getContext('2d'), P = [];
       const size = () => { cv.width = innerWidth * Math.min(2, devicePixelRatio || 1); cv.height = innerHeight * Math.min(2, devicePixelRatio || 1); };
       size(); addEventListener('resize', size);
       const at = () => { const r = el.querySelector('.inLogo').getBoundingClientRect(), k = cv.width / innerWidth; return [(r.left + r.width * 0.62) * k, (r.top + r.height * 0.5) * k, k]; };
       const burst = (n, spd, fx = 0) => { const [x, y, k] = at(); for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = (0.3 + Math.random()) * spd * k; P.push({ x: x + fx * k, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2 * k, life: 0.6 + Math.random() * 0.9, t: 0, s: (1 + Math.random() * 2.2) * k, kind: 'spark' }); } };
-      const ember = () => { const k = cv.width / innerWidth; P.push({ x: Math.random() * cv.width, y: cv.height + 10, vx: (Math.random() - 0.5) * 0.4 * k, vy: -(0.6 + Math.random() * 1.4) * k, life: 4 + Math.random() * 3, t: 0, s: (0.8 + Math.random() * 1.8) * k, kind: 'ember' }); };
-      const bill = () => { const k = cv.width / innerWidth; P.push({ x: Math.random() * cv.width, y: -30 * k, vx: (Math.random() - 0.5) * 0.6 * k, vy: (0.8 + Math.random() * 0.8) * k, life: 9, t: 0, s: k, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.06, ph: Math.random() * 6, kind: 'bill' }); };
       let last = performance.now(), live = true, started = false;
       const step = (now) => {
         if (!live) return;
         if (!started) { requestAnimationFrame(step); return; }
-        const dt = Math.min(0.05, (now - last) / 1000), T = (now - t0) / 1000; last = now;
-        if (T > 3.1 && Math.random() < dt * 22) ember();
-        if (T > 4.0 && Math.random() < dt * 1.6) bill();
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        if (!P.length && performance.now() - t0 > 6000) { g.clearRect(0, 0, cv.width, cv.height); return; } // the sparks are done
         g.clearRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = 'lighter';
         for (let i = P.length - 1; i >= 0; i--) {
           const p = P[i]; p.t += dt; if (p.t > p.life || p.y > cv.height + 60) { P.splice(i, 1); continue; }
           const f = 1 - p.t / p.life;
           if (p.kind === 'spark') { p.vy += 9 * dt * p.s; p.vx *= 0.985; p.x += p.vx; p.y += p.vy; g.strokeStyle = `rgba(255,${190 + 60 * f | 0},${90 * f | 0},${f})`; g.lineWidth = p.s; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * 2.2, p.y - p.vy * 2.2); g.stroke(); }
-          else if (p.kind === 'ember') { p.x += p.vx + Math.sin(p.t * 2 + p.s) * 0.3; p.y += p.vy; g.fillStyle = `rgba(255,${180 + 50 * f | 0},80,${Math.min(1, p.t) * f * 0.8})`; g.beginPath(); g.arc(p.x, p.y, p.s, 0, 7); g.fill(); }
-          else { g.globalCompositeOperation = 'source-over'; p.x += p.vx + Math.sin(p.t * 1.6 + p.ph) * 0.9 * p.s; p.y += p.vy; p.r += p.vr; g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.scale(Math.cos(p.t * 2.4 + p.ph), 1); g.globalAlpha = Math.min(1, p.t) * Math.min(1, f * 3) * 0.85; g.fillStyle = '#7aa562'; g.fillRect(-16 * p.s, -8 * p.s, 32 * p.s, 16 * p.s); g.strokeStyle = '#2f4f25'; g.lineWidth = 1.4 * p.s; g.strokeRect(-14 * p.s, -6 * p.s, 28 * p.s, 12 * p.s); g.fillStyle = '#2f4f25'; g.beginPath(); g.arc(0, 0, 3.6 * p.s, 0, 7); g.fill(); g.restore(); g.globalAlpha = 1; g.globalCompositeOperation = 'lighter'; }
         }
         requestAnimationFrame(step);
       };
@@ -269,6 +271,7 @@
       // the timeline waits (paused, black) for the logo's fonts, at most 1.5 s, so the V never pops from one font to another mid-slam
       const start = () => { if (started) return; started = true; t0 = last = performance.now(); el.classList.add('go');
         when(3.05, () => { burst(170, 9); el.classList.add('hit'); });
+        when(4.4, calmed);
         when(3.5, () => burst(26, 4, -150)); when(3.68, () => burst(26, 4, -160)); when(3.86, () => burst(26, 4, -150));
         if (pend) pend(); };
       let pend = null;
