@@ -4,6 +4,13 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.10', date: '2026-12-14', title: 'New logo, new intro, new radio', items: [
+    'A brand new gold Tim Arnett Town V logo and an animated title intro before the main menu.',
+    'A new main theme on the menu.',
+    'All-new radio: Tim FM and Bayside Lo-Fi join Gator Country and QC Beats 563; the old stations are gone, and getting in a car tunes a random station.',
+    'The phone got a full makeover in the style of a modern smartphone: app grid, dock, widgets, new call screen and browser bar.',
+    'Getting out of a car right next to a building no longer leaves you stuck inside it.',
+  ] },
   { v: '0.9.09', date: '2026-12-14', title: 'Small fixes', items: [
     'Behind-the-scenes fixes for things coming soon.',
   ] },
