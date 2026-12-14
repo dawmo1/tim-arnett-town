@@ -5,7 +5,7 @@ import { skey } from './story/mode.js';
 import { TYPES, V } from './vehicles.js';
 import { applyMods, modsOf, newMods, horn, FINISHES, RIMS, TINTS, HORNS, PALETTE, NEONS, SMOKES, XENONS, spoilerNames, spoilerOk } from './carmods.js';
 import { eco, spend, addCash } from './economy.js';
-import { priceOf, deliveryOf, sellValue, streetValue, trackerPrice, claimFee, STREET_COOLDOWN } from './carshop.js';
+import { priceOf, deliveryOf, sellValue, streetValue, trackerPrice, repairPrice, claimFee, STREET_COOLDOWN } from './carshop.js';
 import { hangarSpot } from './planes.js';
 import { DESIGNS, SLOTS, decalsOk, getDecal, setDecal, cleanDec, priceOf as decalPrice, IMAGE_PRICE, importImage, pruneImages, imageIds, slotOk } from './decals.js';
 import * as W from './world.js';
@@ -266,7 +266,7 @@ function menu(v) {
   if (street(v)) return ownRows(v);
   const bike = v.T.bike;
   const cats = [
-    { label: 'Repair', price: 150, info: 'Fix the body, engine, tires and glass', no: 'Nothing to repair', ok: () => v.hp < v.T.hp || v.flat || v.dz.f + v.dz.b + v.dz.l + v.dz.r > 0, act: () => ctx.repair(v) },
+    { label: 'Repair', price: repairPrice(v), info: 'Fix the body, engine, tires and glass (the price goes by the damage)', no: 'Nothing to repair', ok: () => v.hp < v.T.hp || v.flat || v.dz.f + v.dz.b + v.dz.l + v.dz.r > 0, act: () => ctx.repair(v) },
     { label: 'Respray', view: 'orbit', items: [
       { label: 'Primary colour', items: PALETTE.map(([n, c]) => opt(swatch(c) + n, 'paint.c1', c, 100)) },
       { label: 'Secondary colour', items: [opt('Factory', 'paint.c2', null, 0), ...PALETTE.map(([n, c]) => opt(swatch(c) + n, 'paint.c2', c, 80))], info: 'Stripes, roof and trim on cars that have them' },
@@ -365,7 +365,7 @@ function ownRows(v) {
   if (!tp || v.T.police || v.T.mil || v.T.plane || v.T.siren) return [];
   const shop = S?.o?.name || 'Arnett Auto', wait = streetReadyIn(shop);
   return [
-    { label: 'Register vehicle', price: tp, info: 'Puts this car in your name: tracker and insurance by Mostly Mutual, it joins your garage, and the mod shop opens up for it', no: `Your garage is full (${cap()} cars)`, ok: () => !full(), act: () => { remember(v); ui.flashPrompt('Registered: it\'s in your garage, mods are open'); } },
+    { label: 'Register vehicle', price: tp, info: `Puts this ${v.T.name.toLowerCase()} in your name: tracker and insurance by Mostly Mutual (priced by the kind of vehicle), it joins your garage, and the mod shop opens up for it`, no: `Your garage is full (${cap()} cars)`, ok: () => !full(), act: () => { remember(v); ui.flashPrompt('Registered: it\'s in your garage, mods are open'); } },
     { label: 'Sell vehicle', info: wait ? `${shop} has bought a car already: come back in ${mmss(wait)}` : `${shop} buys one street car every 15 minutes: $${sv.toLocaleString('en-US')}`, items: [
       { label: 'Confirm sale', gain: sv, info: `${shop} buys it for cash`, no: 'Come back later', ok: () => !streetReadyIn(shop), act: () => sellHere(v, () => { store.sa = Date.now(); soldHere(shop); save(); addCash(sv, `sold a ${v.T.name}`); return sv; }) },
     ] },

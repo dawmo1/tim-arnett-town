@@ -123,7 +123,23 @@ export const sellValue = (c) => Math.round((priceOf(c.ti) * 0.5 + (c.ms || 0) * 
 // Arnett Auto buys a street car (no papers) for a small share, capped; police, emergency and military: no
 export const streetValue = (ti) => (priceOf(ti) ? Math.min(3000, Math.max(150, Math.round((priceOf(ti) * 0.06) / 10) * 10)) : 0);
 // a tracker and insurance makes a street car yours (it goes in the garage)
-export const trackerPrice = (ti) => (priceOf(ti) ? Math.max(250, Math.round((priceOf(ti) * 0.1) / 50) * 50) : 0);
+// registering a street car (the tracker and insurance): by what kind of vehicle it is (Dain, 2026-12-14: was a flat 10%,
+// $250 at least): cheap runabouts ~15% + $200, everyday cars and trucks 18% + $500, sports / luxury / big rigs 22% + $1,500
+export const trackerPrice = (ti) => {
+  const p = priceOf(ti); if (!p) return 0;
+  const [k, add] = p < 5000 ? [0.15, 200] : p < 40000 ? [0.18, 500] : [0.22, 1500];
+  return Math.max(300, Math.round((p * k + add) / 50) * 50);
+};
+// a repair at a mod shop: by how badly it's hurt (engine / body health, dents, tyres, glass, lights), dearer for dearer
+// vehicles (Dain, 2026-12-14: was a flat $150). A scrape on a hatchback ~$100; a sedan nearly wrecked ~$2,000.
+export function repairPrice(v) {
+  const T = v.T, hpLoss = Math.max(0, Math.min(1.5, 1 - v.hp / T.hp)), dz = v.dz || { f: 0, b: 0, l: 0, r: 0 };
+  const dent = (Math.min(1, dz.f / 45) + Math.min(1, dz.b / 45) + Math.min(1, dz.l / 45) + Math.min(1, dz.r / 45)) / 4;
+  const bits = (n) => { let c = 0; for (; n; n >>= 1) c += n & 1; return c; };
+  const flats = v.flats ? bits(v.flats & 15) : v.flat ? 4 : 0, wins = bits(v.win || 0);
+  const raw = 80 + hpLoss * 1400 + dent * 600 + flats * 90 + wins * 60 + (v.brokenHead ? 80 : 0) + (v.brokenTail ? 50 : 0);
+  return Math.max(50, Math.round((raw * (1 + Math.min(3, priceOf(v.ti) / 40000))) / 10) * 10);
+}
 // Mostly Mutual: replacing a destroyed personal vehicle (cut by 30% on 2026-12-09: 3.5% of the price, $70 at least)
 export const claimFee = (ti) => Math.max(70, Math.round((priceOf(ti) * 0.035) / 10) * 10);
 export const STREET_COOLDOWN = 15 * 60 * 1000; // each shop buys one street car every 15 minutes (real time; Dain 2026-12-14, was one sale anywhere every 30)
