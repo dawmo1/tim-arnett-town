@@ -6,7 +6,7 @@
 export const BODIES = ['base', 'heavy', 'slim', 'female', 'muscle', 'curvy', 'fit', 'dad']; // (shape keys in people.glb; new ones only on the end)
 export const FEMALE_BODIES = [3, 5, 6];
 export const SKIN = [0xf6d3bd, 0xeec1a0, 0xe0ac84, 0xc98e66, 0xa8714d, 0x8a5636, 0x6a3f27, 0x4a2b1b];
-export const HAIRC = [0x14110f, 0x2b1b12, 0x4a2c1a, 0x6b3f22, 0x8e5a2b, 0xc89b52, 0xe1c78f, 0x7c7c7c, 0xd8d8d8, 0x7a1f1f, 0xd84d9b, 0x2f6fd6];
+export const HAIRC = [0x14110f, 0x2b1b12, 0x4a2c1a, 0x6b3f22, 0x8e5a2b, 0xc89b52, 0xe1c78f, 0x7c7c7c, 0xd8d8d8, 0x7a1f1f, 0xd84d9b, 0x2f6fd6, 0x8f8780];
 export const CLOTH = [0xf2f2f0, 0x1a1a1c, 0x5d6166, 0x9ea3a8, 0x1f2c4f, 0x2d5aa8, 0x7fb0dd, 0xb3232b, 0x6b1d2a, 0x2f7a3f, 0x5b6b34,
   0xc2b48a, 0x8f6a45, 0x5a3b26, 0xe8c547, 0xe0782c, 0xe48bb0, 0x6a3f99, 0x24868c, 0x3a5a86, 0xd9d1c0, 0x2a2f36, 0x90a4ae, 0x8e2b8e];
 // (new entries only ever go on the end: looks are saved and sent as indices)
@@ -28,7 +28,7 @@ export const HATS = [null, 'cap', 'beanie', 'police', 'hard', 'fire', 'swat', 't
 export const GLASSES = [null, 'shades', 'clear'];
 export const BEARDS = [null, 'full', 'goatee', 'mustache', 'chinstrap', 'boxed'];
 export const MASKS = [null, 'ski', 'tim', 'mascot'];
-export const FACES = 14; // 0-5 men, 6-9 women, 10 teen boy, 11 teen girl, 12 older man, 13 woman
+export const FACES = 15; // 0-5 men, 6-9 women, 10 teen boy, 11 teen girl, 12 older man, 13 woman, 14 Tim Arnett (story mode; not in the creator or the random picks)
 export const MALE_FACES = [0, 1, 2, 3, 4, 5, 10, 12], FEMALE_FACES = [6, 7, 8, 9, 11, 13];
 
 const R = (r) => (a) => (Array.isArray(a) ? a[Math.floor(r() * a.length)] : Math.floor(r() * a));

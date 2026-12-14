@@ -357,6 +357,10 @@ export function text(from, msg, replies = null) {
   if (phone === null) return;
   (phone ? Promise.resolve(phone) : import('../phone.js')).then((m) => { phone = m; m.text?.(from, msg, replies); }).catch(() => { phone = null; });
 }
+// a text you answer with one of two (or more) replies: pairs = [[what you send, what they text back (or null)], ...]
+export function textReply(from, msg, pairs) {
+  text(from, msg, pairs.map(([label, back]) => ({ label, act: () => { if (back) setTimeout(() => text(from, back), 1500 + Math.random() * 1500); } })));
+}
 
 // ---------- sound: a little jingle (ice cream truck), built from the game's own audio context ----------
 export function jingle(dist) {

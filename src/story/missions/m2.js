@@ -12,7 +12,7 @@ import * as W from '../../world.js';
 import { V } from '../../vehicles.js';
 import { pointOnEdge } from '../../city/data.js';
 import { floorAt } from '../../modelfloors.js';
-import { car, marker, carGone, person, critter, stepCritter, text, drive, dropScripted, shout } from '../../events/kit.js';
+import { car, marker, carGone, person, critter, stepCritter, text, textReply, drive, dropScripted, shout } from '../../events/kit.js';
 import { HOME, DRIVEWAY, TIM_LOOK, LISA_LOOK, GAVIN_HOUSE, ESCAPE_COLOR, LISA_CAR } from '../cast.js';
 import { tvFootage, roodhouse, screenMesh } from '../screens.js';
 import * as cut from '../cutscene.js';
@@ -55,7 +55,7 @@ export default {
     const { ctx } = run, me = ctx.me();
     run.st = 'busy';
     if (cp === 'home' || cp === 'house') return resume(run, cp);
-    if (!cp) text('Gavin', "possum's out RIGHT NOW. it's staring at me through the back door. hurry");
+    if (!cp) textReply('Gavin', "possum's out RIGHT NOW. it's staring at me through the back door. hurry", [["omw. don't open the door", 'bro i wasnt gonna 😭'], ["it's a possum gavin. it's scared of you", "it hissed at me flynn. HISSED"]]);
     const curb = curbSpot();
     const go = async () => {
       if (Math.hypot(me.x - curb.x, me.z - curb.z) > 300) {

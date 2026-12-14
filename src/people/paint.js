@@ -10,7 +10,7 @@ import * as THREE from 'three';
 export const ROWS = 12;
 export const CELL = {
 // (tops from 30 on go in the free cells 85-95)
-  face: (f, scared) => (f < 10 ? (scared ? 10 : 0) + f : 64 + (f - 10) * 2 + (scared ? 1 : 0)), ski: 20, tim: 21, mascotFace: 22, skin: 23, hair: 24, hat: 25, hatPolice: 26,
+  face: (f, scared) => (f < 10 ? (scared ? 10 : 0) + f : f === 14 ? 29 + (scared ? 1 : 0) : 64 + (f - 10) * 2 + (scared ? 1 : 0)), ski: 20, tim: 21, mascotFace: 22, skin: 23, hair: 24, hat: 25, hatPolice: 26, // (face 14 = Tim Arnett, story mode: cells 29-30)
   fixed: 27, tattoo: 28, shoeBoot: 31, top: (i) => (i < 20 ? 32 + i : i < 30 ? 72 + i - 20 : 85 + i - 30), bottom: (i) => (i < 10 ? 52 + i : 82 + i - 10), shoe: (i) => (i === 2 ? 31 : 62 + i),
   trucker: 84,
 };
@@ -90,12 +90,15 @@ const FACE = [ // eye spacing, eye size, brow thick, nose width, lip width, lip 
   { es: 0.11, ez: 1.14, bt: 0.7, nw: 0.85, lw: 0.92, lf: 1.05, age: 0, stub: 0, iris: '#4b3524', fem: 1, teen: 1 },
   { es: 0.112, ez: 0.88, bt: 1.6, nw: 1.15, lw: 1.05, lf: 0.75, age: 1.2, stub: 0.4, iris: '#4f5a63' },
   { es: 0.112, ez: 1.05, bt: 0.8, nw: 0.9, lw: 1.0, lf: 1.1, age: 0.15, stub: 0, iris: '#4d5a38', fem: 1, freck: 1 },
+  // 14 Tim Arnett (story mode only, from Dain's photo 2026-12-14): mid-40s, thick dark brows, warm brown eyes that crinkle
+  // when he smiles, a big friendly smile, a straight nose, light stubble, a few forehead lines
+  { es: 0.109, ez: 1.0, bt: 1.45, nw: 1.08, lw: 1.25, lf: 0.78, age: 0.42, stub: 0.12, iris: '#3a2617', tim: 1 },
 ];
 for (const f of FACE) f.es = 0.112 + (f.es - 0.106) * 0.4; // eyes sit in the sculpted sockets (people.py)
 // face cell coordinates (u around the head, 0.5 = front; v up). Key heights:
 const EYE = 0.54, BROW = 0.6, NOSE = 0.45, MOUTH = 0.37, CHIN = 0.27;
 // Each face has its own fixed expression, so a crowd reads as different people (bold PS2-era caricatures)
-const EXPR = ['smirk', 'scowl', 'grin', 'frown', 'tired', 'raise', 'smile', 'pout', 'smile', 'stern', 'grin', 'smile', 'scowl', 'smirk'];
+const EXPR = ['smirk', 'scowl', 'grin', 'frown', 'tired', 'raise', 'smile', 'pout', 'smile', 'stern', 'grin', 'smile', 'scowl', 'smirk', 'grin'];
 const LIPSTICK = ['#a8384c', '#8e2b3a', '#b4524c', '#94404a', '#7f3540', '#a8384c', '#b05a5a', '#9a3c50'];
 const SH = (a) => `rgba(80,36,26,${a})`; // painted shadow (multiplied by the skin tone in the shader)
 const HI = (a) => `rgba(255,248,240,${a})`;
@@ -242,6 +245,14 @@ function paintFace(i, scared) {
   if (f.freck) for (let k = 0; k < 180 * f.freck; k++) { const u = 0.5 + (rnd() - 0.5) * 0.36, v = 0.43 + rnd() * 0.1; if (Math.abs(u - 0.5) < 0.03 && v > 0.47) continue; ell(K, 140 + rnd() * 30, u, v, 0.003, 0.003); }
   if (f.teen) radial(0.5, 0.45, 0.2, HI(0.06));
   for (const s of [-1, 1]) radial(0.5 + s * 0.12, 0.44, 0.07, f.fem ? 'rgba(215,80,85,0.32)' : 'rgba(200,90,80,0.14)'); // cheeks
+  if (f.tim && !scared) {
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 3; k++) soft([[0.5 + s * 0.165, 0.548 + (k - 1) * 0.014], [0.5 + s * 0.198, 0.552 + (k - 1) * 0.024]], SH(0.32), 1.4); // smile lines at the eyes
+      radial(0.5 + s * 0.13, 0.47, 0.05, HI(0.16)); // cheeks lifted by the smile
+      soft([[0.5 + s * 0.06, 0.505], [0.5 + s * 0.11, 0.498]], SH(0.22), 1.6); // the cheek pushing up under the eye
+    }
+    soft([[0.47, 0.285], [0.5, 0.278], [0.53, 0.285]], SH(0.25), 1.8); // the chin's cleft line
+  }
   mouth(f, i, scared, ex);
 }
 function paintSkiMask() {

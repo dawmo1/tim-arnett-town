@@ -22,7 +22,7 @@ const NAME = {
   full: 'Full beard', goatee: 'Goatee', mustache: 'Mustache', chinstrap: 'Chin strap', boxed: 'Short beard', shades: 'Sunglasses', clear: 'Glasses',
 };
 const SKIN_N = ['Porcelain', 'Fair', 'Light', 'Tan', 'Olive', 'Brown', 'Dark brown', 'Deep'];
-const HAIRC_N = ['Black', 'Dark brown', 'Brown', 'Chestnut', 'Auburn', 'Golden blonde', 'Blonde', 'Grey', 'White', 'Red', 'Pink', 'Blue'];
+const HAIRC_N = ['Black', 'Dark brown', 'Brown', 'Chestnut', 'Auburn', 'Golden blonde', 'Blonde', 'Grey', 'White', 'Red', 'Pink', 'Blue', 'Salt and pepper'];
 const CLOTH_N = ['White', 'Black', 'Charcoal', 'Grey', 'Navy', 'Blue', 'Sky blue', 'Red', 'Maroon', 'Green', 'Olive', 'Khaki', 'Tan', 'Brown', 'Gold',
   'Orange', 'Pink', 'Purple', 'Teal', 'Denim', 'Cream', 'Slate', 'Silver', 'Magenta'];
 // what the store sells (no uniforms or mascot suits)

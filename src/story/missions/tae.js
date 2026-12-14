@@ -4,7 +4,7 @@
 // Dialogue is a placeholder for Dain to rewrite.
 import * as W from '../../world.js';
 import { V } from '../../vehicles.js';
-import { car, carGone, text } from '../../events/kit.js';
+import { car, carGone, textReply } from '../../events/kit.js';
 import * as cut from '../cutscene.js';
 import { LISA_CAR } from '../cast.js';
 
@@ -53,7 +53,7 @@ export default {
         run.calmT = ctx.stars() > 0 ? 0 : (run.calmT || 0) + dt;
         if ((run.loseT += dt) > 4 && run.calmT > 2) {
           run.st = 'busy';
-          text('Tae', "LMAOOO lisa just posted her car on facebook 💀💀 'whoever did this god sees you' bro you're a LEGEND");
+          textReply('Tae', "LMAOOO lisa just posted her car on facebook 💀💀 'whoever did this god sees you' bro you're a LEGEND", [["she had it coming", 'FACTS. free flynn 🙏'], ["don't tell anybody it was me", 'my lips are sealed bro 🤐']]);
           setTimeout(() => { if (!run.done) run.pass('Payback'); }, 2500);
         }
         return;

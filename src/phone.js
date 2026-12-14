@@ -326,7 +326,7 @@ function openThread(from) {
   };
   push(() => ({ title: from, color: colorOf(from), rows: [
     ...th.msgs.map((m) => ({ label: m.me ? `You: ${m.msg}` : m.msg, sub: m.time, wrap: true })),
-    ...(th.replies || []).map((r) => ({ label: `Reply: ${r.label}`, sub: 'Tap to send', act: () => reply(r) })),
+    ...(th.replies || []).map((r) => ({ label: `Reply: ${r.label}`, sub: 'Tap to send', wrap: true, act: () => reply(r) })),
   ] }), th.msgs.length - 1 + (th.replies?.length ? 1 : 0));
 }
 export const unreadFrom = (from) => threads.get(from)?.unread || 0;
@@ -402,7 +402,8 @@ export function initPhone(c) {
   root = document.createElement('div'); root.id = 'phone'; root.setAttribute('aria-label', 'Phone');
   root.innerHTML = '<div class="scr"><div class="bar"><i>▂▄▆█ DAV</i><i class="t"></i><i>▮▮▮▯</i></div><div class="hd"></div><div class="bd"></div><div class="note" hidden></div></div>';
   scr = root.querySelector('.scr'); head = root.querySelector('.hd'); body = root.querySelector('.bd');
-  scr.style.backgroundImage = `url(assets/load/art${1 + Math.floor(Math.random() * 10)}.jpg)`;
+  // a plain phone wallpaper (Dain, 2026-12-14: like a stock iPhone background, not the loading pictures): soft colour waves
+  scr.style.backgroundImage = 'radial-gradient(120% 60% at 15% 0%, #ff8a5c 0%, rgba(255,138,92,0) 60%), radial-gradient(110% 70% at 100% 45%, #b14fd8 0%, rgba(177,79,216,0) 62%), radial-gradient(130% 70% at 0% 100%, #1f6bff 0%, rgba(31,107,255,0) 65%), linear-gradient(170deg, #3a2a8c 0%, #1b1f5e 55%, #0b1236 100%)';
   const hud = document.getElementById('hud'), shop = document.getElementById('shop');
   if (shop && shop.parentNode === hud) hud.insertBefore(root, shop); else (hud || document.body).append(root); // under the pause menu
   root.addEventListener('mousedown', (e) => e.preventDefault()); // keep keyboard focus on the game

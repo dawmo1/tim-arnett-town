@@ -2,7 +2,7 @@
 // (src/people/looks.js: [2, body, face, skin, hair, hairCol, top, topA, topB, bottom, botCol, shoes, shoeCol, hat, hatCol,
 // glasses, beard, tattoo, mask, accent]).
 export const FLYNN_LOOK = [2, 1, 10, 0, 14, 6, 30, 21, 2, 2, 22, 0, 0, 0, 0, 0, 0, 0, 0, 14]; // heavy-set white teen: blonde side-swept hair (Dain, 2026-12-14), the grey Geneseo trap team tee, light grey shorts, white sneakers (Dain's photo, 2026-12-13)
-export const TIM_LOOK = [2, 7, 12, 1, 7, 2, 9, 7, 1, 0, 4, 2, 12, 7, 1, 0, 1, 0, 0, 7]; // dad build, flannel, jeans, boots, trucker cap, full beard
+export const TIM_LOOK = [2, 0, 14, 1, 2, 12, 4, 0, 0, 0, 4, 1, 13, 0, 0, 0, 0, 0, 0, 0]; // Dain's photo (2026-12-14): his own painted face (14), short salt-and-pepper hair, light stubble, no hat or beard, an open-collar white button-up, jeans, brown dress shoes
 // 931 Robin Ct, Geneseo (docs/geneseo-models.md): the front door, and where Flynn stands outside it facing the house
 export const HOME = { name: '931 Robin Ct', door: { x: 36319.12, z: 6344.35 }, x: 36322.6, z: 6344.4, h: -Math.PI / 2 };
 // Tim's black pickup (the outline's Tacoma) in the driveway, nose to the garage (the garage is on the house's north side)

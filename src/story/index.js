@@ -8,7 +8,7 @@
 // account (net.js storyPush / boot.js storyPull); story mode still never joins the shared world.
 import { STORY } from './mode.js';
 import * as cut from './cutscene.js';
-import { K, dropMarker, marker, clearMission, mission as line, timer, carGone, unseen, dropScripted, text } from '../events/kit.js';
+import { K, dropMarker, marker, clearMission, mission as line, timer, carGone, unseen, dropScripted, text, textReply } from '../events/kit.js';
 import m1 from './missions/m1.js';
 import m2 from './missions/m2.js';
 import m3 from './missions/m3.js';
@@ -137,7 +137,7 @@ export function updateStory(dt) {
     if (!cut.active() && !me.dead && !ctx.paused?.()) { prog.free += dt; if ((saveT -= dt) <= 0) { saveT = 10; save(); } }
     return;
   }
-  if (M.text && prog.texted !== M.id) { prog.texted = M.id; save(); text(M.text[0], M.text[1]); }
+  if (M.text && prog.texted !== M.id) { prog.texted = M.id; save(); if (M.replies) textReply(M.text[0], M.text[1], M.replies); else text(M.text[0], M.text[1]); }
   const cp = prog.cp && prog.cp.m === M.id ? prog.cp : null; // (quit mid-mission last time: carry on from its checkpoint)
   if (M.auto && !autoUsed) { autoUsed = true; if (cp) restart(cp); else begin(M); return; } // (a new story opens on the first mission's cut-scene, once a session)
   const S = M.start; // (can move: Mission 2 starts where the last one left him)

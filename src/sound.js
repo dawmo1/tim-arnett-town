@@ -21,13 +21,14 @@ const CORE = {
   start: 1, bodyfall: 2, mission_pass: 1, wasted_hit: 1, chirp: 1, chatter: 1,
 };
 const LAZY = {
+  bird: 3,
   whiz: 1, door_handle: 1, car_lock: 1, crank: 1, horn_truck: 1, ringtone: 1, notify: 1, coins: 1, chips: 2, card: 2, roulette_spin: 1, roulette_ball: 1,
   slot_spin: 1, slot_payout: 1, pool_hit: 1, pool_clack: 1, pool_pot: 3, dart: 3, clink: 1, bottles: 1, gulp: 1, 
   radio_tune: 1, icecream: 1, ship_horn: 1, train_horn: 1, bike_bell: 1,
 };
 // seamless loops: name -> loop length in seconds (assets/sfx/<name>.mp3)
 const LOOPS = { amb_rain: 19.9959, amb_rainheavy: 12.0147, amb_rainroof: 16.0283, amb_wind: 24.0154, amb_city: 23.9754, amb_river: 19.9755, amb_crowd: 24.0066,
-  amb_birds: 9.9978, amb_work: 9.9744, amb_under: 15.9865, amb_fire: 8.0294, eng_car_idle: 3.0201, eng_car_hi: 2.9784, eng_sport_idle: 2.9812, eng_sport_hi: 2.7853,
+  amb_birds: 7.2478, amb_work: 9.9744, amb_under: 15.9865, amb_fire: 8.0294, eng_car_idle: 3.0201, eng_car_hi: 2.9784, eng_sport_idle: 2.9812, eng_sport_hi: 2.7853,
   eng_muscle_idle: 3.0182, eng_muscle_hi: 2.4037, eng_truck_idle: 3.0006, eng_truck_hi: 3.9934, eng_bike_idle: 3.0269, eng_bike_hi: 2.0006, eng_scooter: 1.99,
   eng_heli: 4.9778, eng_plane: 3.9722, eng_boat: 4.0144, eng_loco: 4.0176, train_roll: 8.0032, xing_bell: 3.7909, siren_wail: 10.094, siren_yelp: 3.0329,
   siren_hilo: 2.8466, car_alarm: 6.0, loop_squeal: 4.0185, loop_scrape: 2.987, loop_freewheel: 2.9794,
@@ -693,6 +694,7 @@ function loopNoise(type, freq, q = 1) {
   return g;
 }
 const AMB = { hum: 'amb_city', rain: 'amb_rain', heavy: 'amb_rainheavy', roof: 'amb_rainroof', waves: 'amb_river', crowd: 'amb_crowd', wind: 'amb_wind', work: 'amb_work', birds: 'amb_birds', under: 'amb_under' };
+let birdAt = 0;
 export function setAmbient(v) {
   if (!ac) return;
   graph();
@@ -705,7 +707,9 @@ export function setAmbient(v) {
     hum: 0.3 * v.hum, rain: (inCar ? 0.18 : 0.35) * Math.min(1, rain * 1.6), heavy: (inCar ? 0.14 : 0.4) * Math.max(0, rain - 0.4) / 0.6, roof: inCar ? 0.5 * Math.min(1, rain * 1.4) : 0,
     waves: 0.32 * v.waves * (0.75 + 0.25 * Math.sin(t * 0.7)), crowd: 0.22 * (v.crowd || 0), wind: 0.32 * Math.min(1.2, v.wind || 0) * (0.6 + 0.4 * Math.sin(t * 0.37) * Math.sin(t * 0.91)),
     // birds come and go in quiet spells instead of a constant chorus (toned down 2026-12-11)
-    work: 0.22 * (v.work || 0), birds: 0.07 * v.birds * Math.max(0, Math.sin(t * 0.05) * 0.6 + Math.sin(t * 0.13) * 0.4), under: muffled ? 0.6 : 0,
+    // birds (2026-12-14: the old loop's held whistle and a loud call every 10 s sounded off): a soft bed of distant chirps
+    // that swells and fades, and now and then one bird's call from somewhere, never the same way twice
+    work: 0.22 * (v.work || 0), birds: 0.05 * v.birds * (0.45 + 0.55 * Math.max(0, Math.sin(t * 0.05) * 0.6 + Math.sin(t * 0.13) * 0.4)), under: muffled ? 0.6 : 0,
   };
   let fallback = false;
   for (const [k, name] of Object.entries(AMB)) {
@@ -720,6 +724,10 @@ export function setAmbient(v) {
     ambSyn.rain.gain.setTargetAtTime(amb.rain ? 0 : 0.06 * rain, t, 0.5);
     ambSyn.waves.gain.setTargetAtTime(amb.waves ? 0 : 0.09 * v.waves, t, 0.4);
   } else if (ambSyn) { for (const g of Object.values(ambSyn)) g.gain.setTargetAtTime(0, t, 0.5); }
+  if (v.birds > 0.2 && !indoor && t > birdAt) {
+    birdAt = t + 7 + Math.random() * 20;
+    sample('bird', (0.025 + 0.05 * Math.random()) * v.birds, { pan: Math.random() * 1.6 - 0.8, rate: 0.85 + Math.random() * 0.3, bus: 'amb' });
+  }
   // crickets: now and then a short chirp from somewhere (never a held tone: that sounded like ringing ears)
   if (v.crickets > 0.2 && Math.random() < 0.012 * v.crickets) {
     if (!sample('cricket', (0.05 + 0.07 * Math.random()) * v.crickets, { pan: Math.random() * 1.6 - 0.8, rate: 0.9 + Math.random() * 0.25, bus: 'amb' })) {

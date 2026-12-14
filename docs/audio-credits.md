@@ -45,6 +45,7 @@ Each row is checked CC0 on its Freesound page ("Creative Commons 0"). Names are 
 | Game file(s) | Original | Source | Licence |
 |---|---|---|---|
 | `amb_birds` | "Birds Chirping 03" by swiftoid | https://freesound.org/people/swiftoid/sounds/182501/ | CC0 |
+| `bird_1`-`bird_3` | cut from the same "Birds Chirping 03" by swiftoid (the loud call, as one-shots) | https://freesound.org/people/swiftoid/sounds/182501/ | CC0 |
 | `amb_city` | "Seamless City Loop" by qubodup | https://freesound.org/people/qubodup/sounds/223093/ | CC0 |
 | `amb_crowd` | "Crowd walla" by knufds | https://freesound.org/people/knufds/sounds/504906/ | CC0 |
 | `amb_fire` | "Ambiance_Fire_Bushes_Loop_Stereo.wav" by Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/564621/ | CC0 |
