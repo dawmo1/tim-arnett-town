@@ -35,6 +35,34 @@ export const SMOKES = [['Red', 0xff3030], ['Orange', 0xff8a1a], ['Yellow', 0xffe
 export const XENONS = [['Xenon white', 0xe8f2ff], ['Ice blue', 0x9cc8ff], ['Deep blue', 0x5a86ff], ['Golden', 0xffcf6a], ['Green', 0x9cff9c], ['Purple', 0xc69cff], ['Pink', 0xff9cd6]];
 export const NEONS = [['White', 0xffffff], ['Red', 0xff2a2a], ['Blue', 0x2a6bff], ['Electric blue', 0x00e5ff], ['Green', 0x2aff5a], ['Lime', 0xb6ff00], ['Yellow', 0xffd600], ['Orange', 0xff7a00], ['Purple', 0xb03aff], ['Pink', 0xff3ab8], ['Mint', 0x6dffc8], ['Gold', 0xffb300], ['Ice', 0xbfe9ff], ['Magenta', 0xff00d4]];
 
+// the room above the tyres: the smallest gap (metres) between a tyre's top and the bodywork straight above it, over all
+// the wheels; measured once per car shape with the shell at its stock height (cached on the model's root)
+const gapRay = new THREE.Raycaster(), gapBox = new THREE.Box3(), gapV = new THREE.Vector3(), gapDown = new THREE.Vector3(0, -1, 0);
+function archGap(v, P, root) {
+  if (root.userData.archGap !== undefined) return root.userData.archGap;
+  v.mesh.updateMatrixWorld(true);
+  const wheelObjs = new Set(); for (const w of P.wheels) w.traverse((o) => wheelObjs.add(o));
+  const body = []; root.traverse((o) => { if (o.isMesh && !wheelObjs.has(o) && o.visible !== false && !(o.material?.transparent && o.material.opacity < 0.5)) body.push(o); });
+  const fx = Math.sin(v.h), fz = Math.cos(v.h), rx = Math.cos(v.h), rz = -Math.sin(v.h);
+  let gap = 0.075;
+  for (const w of P.wheels) {
+    if (!w.userData.r) continue;
+    gapBox.setFromObject(w.userData.spin || w);
+    if (gapBox.isEmpty()) continue;
+    const c = gapBox.getCenter(gapV.set(0, 0, 0)).clone(), top = gapBox.max.y, rad = (gapBox.max.y - gapBox.min.y) / 2;
+    const half = Math.abs((gapBox.max.x - gapBox.min.x) * rx) + Math.abs((gapBox.max.z - gapBox.min.z) * rz); // (the tyre's width across the car, roughly)
+    for (const [a, b] of [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.45], [0, -0.45]]) {
+      const ox = rx * half * a + fx * rad * b, oz = rz * half * a + fz * rad * b, ty = c.y + Math.sqrt(Math.max(0, rad * rad - (rad * b) ** 2));
+      gapRay.set(gapV.set(c.x + ox, top + 1.5, c.z + oz), gapDown); gapRay.far = 1.5 + (top - c.y) + 0.02;
+      const hit = gapRay.intersectObjects(body, false).find((h) => h.point.y > ty - 0.002);
+      if (!hit) continue; // (nothing above that spot: open, no wing to hit)
+      gap = Math.min(gap, hit.point.y - ty - 0.01);
+    }
+    if (v.T.bike) break;
+  }
+  return (root.userData.archGap = Math.max(0, gap));
+}
+
 export const newMods = (v) => ({ engine: 0, brakes: 0, suspension: 0, turbo: 0, armor: 0, bp: 0, nitro: 0, paint: { c1: v.color, c2: null, f: 0 }, rims: { s: 0, c: null }, tint: 0, neon: null, horn: 0, plate: '' });
 export const modsOf = (v) => (v.mods = { ...newMods(v), ...(v.mods || {}) });
 // damage the car takes (main.js damageVehicle multiplies by this): armor 5 = half
@@ -245,24 +273,25 @@ export function applyMods(v) {
   // window tint (cracked / shattered glass keeps its damage look)
   if (P.glass && !P.cracked) { const g = m.tint ? tintMat(m.tint) : GLASS; P.glassMat = g; for (const x of P.glass) x.material = g; }
   if (P.model) applyRims(v, P, m);
-  // suspension: the shell sits lower (2.5 cm a level) and the tyres go low-profile: each tyre's outer radius shrinks by
-  // the whole drop and its centre comes down by the whole drop, so it still sits on the road and its whole outline moves
-  // down exactly as the body does: the tyre stays where it was inside its arch, at every height. (Shrinking it by half,
-  // centre down by half, kept only its top under the wing: the arch's lip came down past the tyre's widest part, and
-  // the tyres poked through on lowered cars, Dain 2026-12-10.) The rims keep their size: a thinner sidewall.
+  // suspension (Dain, 2026-12-14 evening: "the tires of cars when they get lower suspension just get smaller, fix that
+  // but I don't want them to clip, I want it to look super nice"): the tyres keep their full size and stay on the road;
+  // only the shell comes down (2.5 cm a level), so they tuck up into the arches like a real lowered car. How far it can
+  // come down is measured per car: straight down onto the body over each tyre's top (across its width and a little
+  // fore and aft), the gap between the tyre and the wing above it, less 1 cm of skin. The shell never drops further
+  // than the tightest gap, so no tyre ever pokes through. (Before: the tyre's radius shrank by the whole drop.)
   const root = P.model && v.mesh.userData.body.children[0];
   if (root) {
     if (root.userData.baseY === undefined) root.userData.baseY = root.position.y;
-    let rMin = Infinity; for (const w of P.wheels) if (w.userData.r) rMin = Math.min(rMin, w.userData.r);
-    const drop = Math.min(0.025 * Math.max(0, Math.min(3, m.suspension || 0)), rMin * 0.28); // (a small tyre can't lose much)
-    P.drop = drop; P.tuck = drop; root.position.y = root.userData.baseY - drop;
-    for (const w of P.wheels) {
+    root.position.y = root.userData.baseY;
+    for (const w of P.wheels) { // (tyres back to their own size: older code shrank them)
       const u = w.userData; if (!u.r) continue;
       if (u.yb === undefined) u.yb = u.y0 ?? w.position.y;
-      const kt = 1 - drop / u.r; // (the tyre's outer radius: r -> r - drop)
-      u.spin?.traverse((c) => { if (c.isMesh && c.material?.name === 'tire') { if (c.userData.sy0 === undefined) { c.userData.sy0 = c.scale.y; c.userData.sz0 = c.scale.z; } c.scale.y = c.userData.sy0 * kt; c.scale.z = c.userData.sz0 * kt; } });
-      u.y0 = u.yb - drop; w.position.y = u.y0 - (v.sy || 0);
+      u.spin?.traverse((c) => { if (c.isMesh && c.userData.sy0 !== undefined) { c.scale.y = c.userData.sy0; c.scale.z = c.userData.sz0; } });
+      u.y0 = u.yb; w.position.y = u.y0 - (v.sy || 0);
     }
+    const want = 0.025 * Math.max(0, Math.min(3, m.suspension || 0));
+    const drop = want > 0 ? Math.min(want, archGap(v, P, root)) : 0;
+    P.drop = drop; P.tuck = drop; root.position.y = root.userData.baseY - drop;
   }
   if (root) applySpoiler(v, root, m.spoiler | 0, p1);
   // neon: emissive strips under the sills plus one additive glow on the road (no real lights)

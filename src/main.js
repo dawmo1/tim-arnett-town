@@ -2494,7 +2494,7 @@ function cancelEnter() {
   e.v.jackHold = false; e.v.doorOpen = 0; me.enter = null;
 }
 function doorSpot(v, seat = 0) {
-  const sg = seat & 1 ? -1 : 1, lx = Math.cos(v.h) * sg, lz = -Math.sin(v.h) * sg, off = v.T.bike ? 0.7 : v.T.wid / 2 + 0.55;
+  const sg = seat & 1 ? -1 : 1, lx = Math.cos(v.h) * sg, lz = -Math.sin(v.h) * sg, off = v.T.bike ? 0.7 : v.T.wid / 2 + 0.42; // (an arm's length off the door: the handle in reach)
   const fw = seat > 1 && !v.T.bike ? 0.25 - (seat >> 1) * Math.min(1.1, v.T.len * 0.2) : 0.25; // rear seats: the back door
   return { x: v.x + lx * off + Math.sin(v.h) * fw, z: v.z + lz * off + Math.cos(v.h) * fw };
 }
@@ -2507,12 +2507,15 @@ function enterUpdate(dt) {
   let pose = { speed: 0 };
   if (e.phase === 'walk') {
     const d = doorSpot(v, e.seat), dx = d.x - me.x, dz = d.z - me.z, dist = Math.hypot(dx, dz);
-    if (dist < 0.6 || e.t > 1.8) { e.phase = v.T.bike || v.T.open ? 'in' : cj.firstPhase(v, e.seat); e.t = 0; } // locked: try the handle first (carjack.js)
+    // (Dain, 2026-12-14 evening: getting in looked "super funky": from up to 0.6 m off the door spot you reached for the
+    // handle at arm's length past the car's side and then slid a metre sideways into the seat. Now you walk right up to
+    // the door (a jog from further off, a step or two close up, the legs matching the pace) and only then open it.)
+    if (dist < 0.12 || e.t > 2.4) { e.phase = v.T.bike || v.T.open ? 'in' : cj.firstPhase(v, e.seat); e.t = 0; } // locked: try the handle first (carjack.js)
     else {
-      const sp = Math.min(dist / dt, 5.5);
+      const sp = Math.min(dist / dt, dist > 2.5 ? 5 : 1.6 + dist);
       me.x += (dx / dist) * sp * dt; me.z += (dz / dist) * sp * dt;
-      me.h += angDiff(me.h, Math.atan2(dx, dz)) * Math.min(1, dt * 12);
-      pose = { speed: 5 };
+      me.h += angDiff(me.h, dist > 0.5 ? Math.atan2(dx, dz) : v.h - sg * Math.PI / 2) * Math.min(1, dt * 10); // (the last step already turning to the door)
+      pose = { speed: sp };
     }
   } else {
     if (e.phase !== 'in') me.h += angDiff(me.h, v.h - sg * Math.PI / 2) * Math.min(1, dt * 10); // face the car
@@ -2527,11 +2530,14 @@ function enterUpdate(dt) {
       pose = { pull: Math.min(1, e.t / 0.9) };
       if (e.t > 0.9) { e.phase = 'in'; e.t = 0; }
     } else if (e.phase === 'in') { // duck under the roof, then turn and slide into the seat
-      const dur = v.T.bike ? 0.45 : 0.8, k = Math.min(1, e.t / dur), u = Math.max(0, (k * k * (3 - 2 * k) - 0.3) / 0.7);
+      // turn your back to the seat first, step in under the roof, then drop into it (the old one turned, slid and sank
+      // all at once, a sideways glide)
+      const dur = v.T.bike ? 0.45 : 0.9, k = Math.min(1, e.t / dur), sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+      const uh = v.T.bike ? sm(k) : sm(k / 0.55), u = v.T.bike ? sm(k) : sm((k - 0.15) / 0.7), uy = v.T.bike ? sm(k) : sm((k - 0.4) / 0.6);
       if (!e.from) e.from = { x: me.x, y: me.y, z: me.z, h: me.h };
       const st = v.T.bike ? { x: v.x - Math.sin(v.h) * 0.25, y: v.y + 0.2, z: v.z - Math.cos(v.h) * 0.25 } : seatPos(v, e.seat);
-      me.x = e.from.x + (st.x - e.from.x) * u; me.z = e.from.z + (st.z - e.from.z) * u; me.y = e.from.y + (st.y - e.from.y) * u;
-      me.h = e.from.h + angDiff(e.from.h, v.h) * u;
+      me.x = e.from.x + (st.x - e.from.x) * u; me.z = e.from.z + (st.z - e.from.z) * u; me.y = e.from.y + (st.y - e.from.y) * uy;
+      me.h = e.from.h + angDiff(e.from.h, v.h) * uh;
       pose = v.T.bike ? { sit: k > 0.5 } : { act: { n: 'carIn', k, side: sg } };
       if (k >= 1) { finishEnter(v); return; }
     }
