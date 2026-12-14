@@ -4,6 +4,9 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.16', date: '2026-12-14', title: 'Shorter tab name', items: [
+    'The browser tab now just says TAT:V.',
+  ] },
   { v: '0.9.15', date: '2026-12-14', title: 'Mod shop changes', items: [
     'A street car that isn\'t yours can only be registered or sold at a mod shop. Register it first to unlock mods.',
     'Registering costs more for pricier vehicles, and repairs cost more the more damaged the car is.',
