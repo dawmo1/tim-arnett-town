@@ -41,7 +41,7 @@ export default {
   title: 'The First Drop',
   wait: 390, // seconds of freeplay after the mission before it (index.js)
   text: ['Tim', 'drop tonight. subpar on oakwood. bricks are in the garage behind the xmas stuff. take YOUR car. dont speed'],
-  replies: [['on it 👍', 'good. dont make me regret this'], ['why do i always have to do it', 'because i pay for your phone. go']],
+  replies: [['on it 👍', 'good. dont make me regret this'], ['wait tonight?? i just started', 'u said u wanted in. this is in. go']],
   start: GARAGE,
   begin(run, cp, data) {
     const { ctx } = run, me = ctx.me();
