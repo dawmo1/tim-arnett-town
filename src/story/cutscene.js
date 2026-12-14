@@ -5,6 +5,7 @@
 // A shot can also be a function returning one (worked out as it starts, e.g. from where Flynn is standing).
 // Space, Enter or Esc skips the whole scene. Every key and click is held while it plays.
 import { letterbox } from '../cutscene.js';
+import { keep } from './mode.js';
 import * as W from '../world.js';
 import { camReach, ceilAt } from '../modelfloors.js';
 
@@ -60,7 +61,7 @@ function drift(s, k, i) {
   const ca = Math.cos(a), sa = Math.sin(a);
   return [l[0] + (dx * ca - dz * sa) * f, c[1] + 0.12 * k, l[2] + (dx * sa + dz * ca) * f];
 }
-const WHO = { Flynn: '#6fc1ff', Dad: '#ffb34d', Gavin: '#9be37a', Lisa: '#f28bd0', Connor: '#c9a6ff', Crisp: '#ff7a6b' };
+const WHO = { Flynn: '#6fc1ff', Tim: '#ffb34d', Gavin: '#9be37a', Lisa: '#f28bd0', Connor: '#c9a6ff', Crisp: '#ff7a6b' };
 
 function dom() {
   if (subEl) return;
@@ -92,7 +93,7 @@ export const active = () => !!cur;
 // a subtitle during play (no bars, no camera: a phone call while you drive, someone shouting in a fight)
 export function sub(who, text, secs = 3.5) {
   dom(); if (cur) return;
-  subEl.innerHTML = `<b style="color:${WHO[who] || '#fff'}">${esc(who)}:</b> ${esc(text)}`; subEl.hidden = false; subT = secs;
+  subEl.innerHTML = `<b style="color:${WHO[who] || '#fff'}">${keep(esc(who))}:</b> ${keep(esc(text))}`; subEl.hidden = false; subT = secs;
 }
 
 function next() {
@@ -102,7 +103,7 @@ function next() {
   cur.shot = typeof s === 'function' ? s() : s;
   try { cur.shot.at?.(); } catch (e) { console.warn('cutscene', e); }
   const L = cur.shot.line;
-  if (L) { subEl.innerHTML = `<b style="color:${WHO[L[0]] || '#fff'}">${esc(L[0])}:</b> ${esc(L[1])}`; subEl.hidden = false; }
+  if (L) { subEl.innerHTML = `<b style="color:${WHO[L[0]] || '#fff'}">${keep(esc(L[0]))}:</b> ${keep(esc(L[1]))}`; subEl.hidden = false; }
   else subEl.hidden = true;
   if (cur.shot.title) { titleEl.textContent = cur.shot.title; titleEl.hidden = false; titleEl.classList.remove('on'); void titleEl.offsetWidth; titleEl.classList.add('on'); }
 }

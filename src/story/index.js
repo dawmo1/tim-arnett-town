@@ -6,9 +6,9 @@
 // a fail shows MISSION FAILED, then a fade restarts it at the last checkpoint (M.begin(run, id, data); id null = the top).
 // Progress is kept in this browser (localStorage tat-story-progress) and, with the rest of story mode's save, on your
 // account (net.js storyPush / boot.js storyPull); story mode still never joins the shared world.
-import { STORY } from './mode.js';
+import { STORY, keep } from './mode.js';
 import * as cut from './cutscene.js';
-import { K, dropMarker, marker, clearMission, mission as line, timer, carGone, unseen, dropScripted, text, textReply, answer } from '../events/kit.js';
+import { K, dropMarker, marker, clearMission, mission as line, timer, carGone, unseen, dropScripted, text, textReply } from '../events/kit.js';
 import m1 from './missions/m1.js';
 import m2 from './missions/m2.js';
 import m3 from './missions/m3.js';
@@ -49,7 +49,7 @@ function newRun(M) {
   return { M, t: 0, st: null, people: [], cars: [], props: [], marks: [], done: false, ctx, cp: null, cpData: null,
     checkpoint: (id, data = null) => { const r = run; if (!r || r.done) return; r.cp = id; r.cpData = data; prog.cp = { m: M.id, id, data }; save(); },
     cut: (shots, done) => { ctx.lock(); cut.play(shots, done); },
-    line: (text, secs = 0) => line(run, text, secs),
+    line: (text, secs = 0) => line(run, keep(text), secs),
     drop: (m) => dropMarker(run, m), pass: (sub) => end(true, sub), fail: (why) => end(false, why) };
 }
 function begin(M, cp = null, data = null) {
@@ -105,7 +105,7 @@ function end(ok, sub) {
     prog.free = 0; prog.texted = null; prog.cp = null; save(); setTimeout(storyPush, 1500); // (the pass's cash lands first)
     ctx.announce('MISSION PASSED', sub || r.M.title, '#f0c850'); ctx.sound?.('pass');
   } else {
-    ctx.announce('MISSION FAILED', sub || '', '#e5484d'); ctx.feed?.(`Mission failed${sub ? ': ' + sub : ''}`);
+    ctx.announce('MISSION FAILED', keep(sub || ''), '#e5484d'); ctx.feed?.(keep(`Mission failed${sub ? ': ' + sub : ''}`));
     retry = { m: r.M.id, id: r.cp, data: r.cpData, t: 3.5 }; // (updateStory: once he's back on his feet, from the checkpoint)
   }
 }
@@ -161,8 +161,8 @@ function sideJobs() {
     if ((prog.free || 0) < 30) return false;
     taeSent = true; prog.tae = 'texted'; save();
     text('Tae', TAE_TEXT, [
-      { label: "lmaooo say less. on my way", act: () => { if (prog.tae !== 'texted') return; prog.tae = 'accepted'; save(); if (run) answer('Tae', 'bet. when ur free 👀'); } },
-      { label: "nah i'm good", act: () => { if (prog.tae !== 'texted') return; prog.tae = 'declined'; save(); answer('Tae', "ur loss bro 😭"); } },
+      { label: "lmaooo say less. on my way", act: () => { if (prog.tae !== 'texted') return; prog.tae = 'accepted'; save(); if (run) setTimeout(() => text('Tae', 'bet. when ur free 👀'), 1500); } },
+      { label: "nah i'm good", act: () => { if (prog.tae !== 'texted') return; prog.tae = 'declined'; save(); setTimeout(() => text('Tae', "ur loss bro 😭"), 1500); } },
     ]);
   }
   return false;

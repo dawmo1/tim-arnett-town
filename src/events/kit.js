@@ -10,6 +10,7 @@ import { roleLook, mat } from '../character.js';
 import { angDiff } from '../util.js';
 import { stores } from '../economy.js';
 import * as fx from '../fx.js';
+import { keep } from '../story/mode.js';
 
 // ctx: hooks from main.js; P: the player this frame {x, z, veh, foot, dead, speed}; cam: camera view
 export const K = { ctx: null, P: { x: 0, z: 0, veh: null, foot: true, dead: false, speed: 0 }, cam: null };
@@ -353,8 +354,11 @@ export function fail(ev, text) {
 }
 // texts from the phone (agent 1's phone.js); quietly nothing if there's no phone yet
 let phone;
+const CAST = new Set(['Tim', 'Gavin', 'Tae', 'Lisa', 'Connor', 'Crisp', 'Flynn']); // (story people: their names and words stay as written)
+const kept = (from, s) => (CAST.has(from) ? keep(s) : s);
 export function text(from, msg, replies = null) {
   if (phone === null) return;
+  msg = kept(from, msg); if (replies) replies = replies.map((r) => ({ ...r, label: kept(from, r.label) })); from = kept(from, from);
   (phone ? Promise.resolve(phone) : import('../phone.js')).then((m) => { phone = m; m.text?.(from, msg, replies); }).catch(() => { phone = null; });
 }
 // a text you answer with one of two (or more) replies: pairs = [[what you send, what they text back (or null)], ...]
@@ -364,7 +368,7 @@ export function textReply(from, msg, pairs) {
 // they write back: a moment, the typing bubble, then the text
 export function answer(from, msg) {
   const ms = 1800 + Math.min(2500, String(msg).length * 40) * Math.random();
-  setTimeout(() => phone?.typing?.(from, ms + 400), 600); setTimeout(() => text(from, msg), 600 + ms);
+  setTimeout(() => phone?.typing?.(kept(from, from), ms + 400), 600); setTimeout(() => text(from, msg), 600 + ms);
 }
 
 // ---------- sound: a little jingle (ice cream truck), built from the game's own audio context ----------

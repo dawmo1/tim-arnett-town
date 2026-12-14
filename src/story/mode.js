@@ -24,8 +24,13 @@ const PLAIN = [
   [/\bTim's\b/g, "Joe's"], [/\bTIM'S\b/g, "JOE'S"], [/\bTim\b/g, 'Joe'], [/\bTIM\b/g, 'JOE'],
 ];
 const HAS = /tim|arnett/i;
+// story dialogue keeps its names (Dain, 2026-12-14: "i want Tim to be mentioned in dialogue and arnett, just not that
+// theme for businesses and other jokes"): keep() marks a line with an invisible word joiner and plain() leaves it alone
+export const KEEP = '\u2060';
+export const keep = (s) => (STORY && typeof s === 'string' && !s.startsWith(KEEP) ? KEEP + s : s);
+export const unkeep = (s) => (typeof s === 'string' ? s.replace(/\u2060/g, '') : s);
 export function plain(s) {
-  if (typeof s !== 'string' || !HAS.test(s)) return s;
+  if (typeof s !== 'string' || !HAS.test(s) || s.includes(KEEP)) return s;
   let o = s; for (const [re, to] of PLAIN) o = o.replace(re, to);
   return o.replace(/(^|[.!?]\s+)the Mayor/g, (m, a) => a + 'The Mayor'); // (a sentence that now starts with it)
 }

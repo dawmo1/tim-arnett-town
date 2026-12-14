@@ -2,7 +2,7 @@
 // Arrows move, Enter picks, Backspace / Esc go back (Down on the bottom row of the home screen puts it away). Mouse works too.
 // Apps: Contacts (mechanic, taxi, 911, Arnett Auto, funny locals), Messages (people text you and react to what you do),
 // Internet (parody Davenport sites). Other systems can send texts with phone.text(from, msg).
-import { plain } from './story/mode.js'; // (story mode's plain names: the avatar letters follow them)
+import { plain, unkeep } from './story/mode.js'; // (story mode's plain names: the avatar letters follow them)
 import * as ui from './ui.js';
 import * as fx from './fx.js';
 import * as W from './world.js';
@@ -181,7 +181,7 @@ function react(kind) {
 function card(from, msg) {
   if (!ui.el.feed) return;
   const li = document.createElement('li'); li.className = 'phCard';
-  const av = document.createElement('span'); av.className = 'phAv'; av.style.background = colorOf(from); av.textContent = plain(from)[0];
+  const av = document.createElement('span'); av.className = 'phAv'; av.style.background = colorOf(from); av.textContent = unkeep(plain(from))[0];
   const d = document.createElement('div'), b = document.createElement('b'), p = document.createElement('p');
   b.textContent = from; p.textContent = msg; d.append(b, p); li.append(av, d);
   ui.el.feed.prepend(li);
@@ -489,7 +489,7 @@ function render() {
   s.rows.forEach((r, i) => {
     const b = document.createElement('button');
     b.className = 'row' + (r.wrap ? ' wrap' : '') + (r.big ? ' big' : '') + (r.dim ? ' dim' : '') + (r.cls ? ' ' + r.cls : '') + (i === top.sel ? ' sel' : '');
-    if (r.av) { const a = document.createElement('span'); a.className = 'av'; a.style.background = colorOf(r.av); a.textContent = plain(r.av)[0]; b.append(a); } else b.append(document.createElement('i'));
+    if (r.av) { const a = document.createElement('span'); a.className = 'av'; a.style.background = colorOf(r.av); a.textContent = unkeep(plain(r.av))[0]; b.append(a); } else b.append(document.createElement('i'));
     const t = document.createElement('span'), l = document.createElement('b'); l.textContent = r.label; t.append(l);
     if (r.sub) { const sm = document.createElement('small'); sm.textContent = r.sub; t.append(sm); }
     const em = document.createElement('em'); em.textContent = r.right || '';
@@ -503,7 +503,7 @@ function renderChat(top, s) {
   const th = s.th;
   head.innerHTML = ''; head.style.background = 'rgba(28,28,30,.94)'; head.className = 'hd chatHd';
   const back_ = document.createElement('span'); back_.className = 'bk'; back_.innerHTML = '<svg viewBox="0 0 12 20" width="11" height="18"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'; back_.addEventListener('click', () => back());
-  const av = document.createElement('span'); av.className = 'av'; av.style.background = s.color; av.textContent = plain(s.title)[0];
+  const av = document.createElement('span'); av.className = 'av'; av.style.background = s.color; av.textContent = unkeep(plain(s.title))[0];
   const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.title;
   head.append(back_, av, nm);
   body.className = 'bd chat';

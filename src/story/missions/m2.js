@@ -308,15 +308,15 @@ function talkTim(run) {
   const tvOn = () => { stopTv = tvFootage({ world: true }); }, tvOff = () => { stopTv?.(); stopTv = null; };
   const [tx, ty, tz] = LIV_TV.at, tv = (dx, dz, up, k) => ({ cam: [tx - dx, ty + up, tz + dz], look: [tx, ty - 0.02, tz], to: { cam: [tx - dx * k, ty + up * k, tz + dz * k] }, raw: true });
   run.cut([
-    () => ({ dur: 3.0, ...onFace(T, 2.2, 0.5), at: () => ctx.holster(), line: ['Dad', "Hey, bud. What'd you get up to today?"] }),
+    () => ({ dur: 3.0, ...onFace(T, 2.2, 0.5), at: () => ctx.holster(), line: ['Tim', "Hey, bud. What'd you get up to today?"] }),
     () => ({ dur: 3.4, ...onFace(me, 2.0, 0.4), line: ['Flynn', 'Nothing. Hung out with Tae at Midwestern Iron.'] }),
-    () => ({ dur: 3.2, ...onFace(T, 2.2, -0.4), line: ['Dad', 'Midwestern Iron. Huh.'] }),
-    () => ({ dur: 3.6, ...onFace(T, 2.0, 0.5), at: tvOn, line: ['Dad', 'Funny. Because Quad 7 had a different idea.'] }),
-    () => ({ dur: 4.4, ...tv(2.1, -0.5, 0.15, 0.62), line: ['Dad', "That's MY truck, Flynn. Outrunning half the Moline police."] }),
-    () => ({ dur: 4.0, ...tv(1.25, 0.25, 0.05, 0.85), line: ['Dad', 'And SEGWAYS! You got chased by mall cops on Segways!'] }),
+    () => ({ dur: 3.2, ...onFace(T, 2.2, -0.4), line: ['Tim', 'Midwestern Iron. Huh.'] }),
+    () => ({ dur: 3.6, ...onFace(T, 2.0, 0.5), at: tvOn, line: ['Tim', 'Funny. Because Quad 7 had a different idea.'] }),
+    () => ({ dur: 4.4, ...tv(2.1, -0.5, 0.15, 0.62), line: ['Tim', "That's MY truck, Flynn. Outrunning half the Moline police."] }),
+    () => ({ dur: 4.0, ...tv(1.25, 0.25, 0.05, 0.85), line: ['Tim', 'And SEGWAYS! You got chased by mall cops on Segways!'] }),
     () => ({ dur: 3.0, ...onFace(me, 2.0, 0.4), line: ['Flynn', '...That could be anybody\'s truck.'] }),
-    () => ({ dur: 3.4, ...tv(1.0, -0.15, 0.0, 0.8), line: ['Dad', "It's got my bumper sticker on it, Flynn!"] }),
-    () => ({ dur: 4.2, ...onFace(T, 1.9, -0.5), at: tvOff, line: ['Dad', "And don't think I didn't find the energy drink cans under your bed. And the Zyn. The ZYN, Flynn!"] }),
+    () => ({ dur: 3.4, ...tv(1.0, -0.15, 0.0, 0.8), line: ['Tim', "It's got my bumper sticker on it, Flynn!"] }),
+    () => ({ dur: 4.2, ...onFace(T, 1.9, -0.5), at: tvOff, line: ['Tim', "And don't think I didn't find the energy drink cans under your bed. And the Zyn. The ZYN, Flynn!"] }),
     () => ({ dur: 3.0, ...onFace(me, 2.2, -0.4), line: ['Flynn', "Whatever. I'm going to my room."] }),
   ], () => {
     tvOff();
@@ -348,16 +348,16 @@ function reveal(run, y) {
   const T = run.tim;
   if (T) { T.x = TIM_UP.x; T.z = TIM_UP.z; T.y = T.floorY = me.y; T.h = Math.atan2(me.x - T.x, me.z - T.z); } // (Tim on Flynn's floor: a floor search there can land on the bed)
   me.h = T ? Math.atan2(T.x - me.x, T.z - me.z) : me.h;
-  const say = (who, line, dur, cam) => () => ({ dur, ...(cam ? cam() : who === 'Dad' ? onFace(T, 2.0, 0.4) : onFace(me, 2.0, -0.4)), line: [who, line] });
+  const say = (who, line, dur, cam) => () => ({ dur, ...(cam ? cam() : who === 'Tim' ? onFace(T, 2.0, 0.4) : onFace(me, 2.0, -0.4)), line: [who, line] });
   run.cut([
-    say('Dad', 'Put the controller down. We need to talk.', 3.2),
+    say('Tim', 'Put the controller down. We need to talk.', 3.2),
     say('Flynn', "I'm literally about to beat my high score.", 3.0),
-    say('Dad', "That cologne job. The truck. The mall cops. Stupid. But you got away with it.", 4.2),
-    say('Dad', "Truth is, I'm not just a guy with a truck. I run the coke out of United Cities High School.", 4.8),
+    say('Tim', "That cologne job. The truck. The mall cops. Stupid. But you got away with it.", 4.2),
+    say('Tim', "Truth is, I'm not just a guy with a truck. I run the coke out of United Cities High School.", 4.8),
     say('Flynn', 'You WHAT?', 2.2),
-    say('Dad', 'Every brick that moves through the Quad Cities goes through that school. And I need someone on the road.', 4.8),
-    say('Dad', "So. How'd you like to be my Cocaine Cowboy?", 3.6),
+    say('Tim', 'Every brick that moves through the Quad Cities goes through that school. And I need someone on the road.', 4.8),
+    say('Tim', "So. How'd you like to be my Cocaine Cowboy?", 3.6),
     say('Flynn', '...Do I get to keep the truck?', 2.8),
-    say('Dad', 'You get to keep your Escape. Keep your phone on. I\'ll text you.', 3.6),
+    say('Tim', 'You get to keep your Escape. Keep your phone on. I\'ll text you.', 3.6),
   ], () => { ctx.camBehind(me.h); run.st = 'busy'; run.pass('Possum Problems'); });
 }

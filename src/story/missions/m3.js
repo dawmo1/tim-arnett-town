@@ -7,6 +7,7 @@
 //     the GBC dishwasher dig. Flynn's rage goes off (rage.js): he beats Crisp, who cries and drives off.
 //  6. Flynn calls Tim: "you have a lot to learn about WaterTwerks".
 // Dialogue is a placeholder for Dain to rewrite.
+import { keep } from '../mode.js';
 import * as W from '../../world.js';
 import { V } from '../../vehicles.js';
 import { car, marker, carGone, person, live, drive, prop, goTo, shout } from '../../events/kit.js';
@@ -39,7 +40,7 @@ export default {
   id: 'm3',
   title: 'The First Drop',
   wait: 390, // seconds of freeplay after the mission before it (index.js)
-  text: ['Dad', 'drop tonight. subpar on oakwood. bricks are in the garage behind the xmas stuff. take YOUR car. dont speed'],
+  text: ['Tim', 'drop tonight. subpar on oakwood. bricks are in the garage behind the xmas stuff. take YOUR car. dont speed'],
   replies: [['on it 👍', 'good. dont make me regret this'], ['why do i always have to do it', 'because i pay for your phone. go']],
   start: GARAGE,
   begin(run, cp, data) {
@@ -55,7 +56,7 @@ export default {
     run.cut([
       { dur: 4.2, title: 'The First Drop', cam: [GARAGE.x + 9, g + 3.2, GARAGE.z - 6], to: { cam: [GARAGE.x + 6, g + 2.4, GARAGE.z - 4] }, look: [GARAGE.x - 1, g + 1, GARAGE.z],
         at: () => ctx.place(GARAGE.x - 0.4, g, GARAGE.z - 1.2, Math.PI) },
-      { dur: 3.4, cam: [GARAGE.x + 0.6, g + 1.3, GARAGE.z - 2.6], look: [GARAGE.x - 0.7, g + 0.15, GARAGE.z - 0.7], line: ['Flynn', 'Behind the Christmas stuff. Classic Dad.'] },
+      { dur: 3.4, cam: [GARAGE.x + 0.6, g + 1.3, GARAGE.z - 2.6], look: [GARAGE.x - 0.7, g + 0.15, GARAGE.z - 0.7], line: ['Flynn', 'Behind the Christmas stuff. Classic Tim.'] },
       { dur: 3.6, cam: [rear.x + 2.4, g + 1.7, rear.z - 2], look: [rear.x, g + 0.9, rear.z], line: ['Flynn', 'Six bricks. Under the spare. Nobody looks under the spare.'],
         at: () => { for (const s of stack) s.parent?.remove(s); ctx.place(rear.x, g, rear.z, E.h); } },
       () => ({ dur: 3.4, ...onFace(ctx.me(), 2.4, 0.5), line: ['Flynn', "Subpar. Don't speed. Don't be weird."] }),
@@ -140,7 +141,7 @@ function connor(run) {
   run.cut([
     { dur: 3.6, cam: [E.x + Math.cos(E.h) * 6 + Math.sin(E.h) * 4, gy(E) + 2.2, E.z - Math.sin(E.h) * 6 + Math.cos(E.h) * 4], look: [side.x, gy(E) + 1.2, side.z],
       each: (k, dt) => { goTo(C, side.x, side.z, 1.4, dt, 0.3); }, line: ['Flynn', 'Subpar. Right on time.'] },
-    () => { C.x = side.x; C.z = side.z; C.h = Math.atan2(E.x - C.x, E.z - C.z); C.script.speed = 0; return { dur: 3.2, ...atC(1.6, 0.4), line: ['Connor', "Flynn? Flynn from school? Is that you?"] }; },
+    () => { C.x = side.x; C.z = side.z; C.h = Math.atan2(E.x - C.x, E.z - C.z); C.script.speed = 0; return { dur: 3.2, ...atC(1.6, 0.4), line: ['Connor', "Flynn? Flynn ARNETT? From school?"] }; },
     () => ({ dur: 3.0, ...atF(0), line: ['Flynn', 'Connor? You buy from my dad?'] }),
     () => ({ dur: 3.6, ...atC(1.4, -0.3), at: () => shout(C, 'No no no no...'), line: ['Connor', "Your DAD sent YOU? Oh no. No no no. You're in it now? You're IN it?"] }),
     () => ({ dur: 4.4, ...atC(1.2, 0.3), line: ['Connor', "You have no idea what you're getting into, man. You don't get out of this. Nobody gets out."] }),
@@ -148,7 +149,7 @@ function connor(run) {
     () => ({ dur: 3.6, ...atC(1.6, -0.4), line: ['Connor', "...Here. Just don't say I didn't warn you."] }),
   ], () => {
     ctx.camBehind(E.h);
-    ctx.feed?.('Flynn took the money for Dad');
+    ctx.feed?.(keep('Flynn took the money for Tim'));
     C.script.speed = 0; run.connorGo = true;
     // Connor walks off into the shop
     const leave = () => { if (run.done || !live(C) || !run.connorGo) return; goTo(C, SUBPAR.x, SUBPAR.z, 1.6, 0.1); if (Math.hypot(C.x - SUBPAR.x, C.z - SUBPAR.z) > 1.5) setTimeout(leave, 100); else { dropScripted(C); } };
@@ -314,10 +315,10 @@ function call(run) {
     if (run.done) return;
     run.cut([
       () => ({ dur: 3.4, ...onFace(me, 2.0, 0.5), at: () => ctx.phone?.(true), line: ['Flynn', 'Dad. WaterTwerks just PIT\'d me on the way back.'] }),
-      () => ({ dur: 3.0, ...onFace(me, 2.2, -0.5), line: ['Dad', 'They WHAT? Did they get the money? The bricks?'] }),
+      () => ({ dur: 3.0, ...onFace(me, 2.2, -0.5), line: ['Tim', 'They WHAT? Did they get the money? The bricks?'] }),
       () => ({ dur: 4.4, ...onFace(me, 2.0, 0.5), line: ['Flynn', 'No. Crisp looked right at me and said I was too much of a loser to be doing a drop.'] }),
-      () => ({ dur: 3.0, ...onFace(me, 2.4, -0.4), line: ['Dad', '...Crisp. Of course it was Crisp.'] }),
-      () => ({ dur: 3.6, ...onFace(me, 1.9, 0.3), line: ['Dad', 'Get home. You have a LOT to learn about WaterTwerks.'] }),
-    ], () => { ctx.phone?.(false); ctx.camBehind(me.h); ctx.addCash(1000, "Dad's cut for the drop"); run.pass('The First Drop'); });
+      () => ({ dur: 3.0, ...onFace(me, 2.4, -0.4), line: ['Tim', '...Crisp. Of course it was Crisp.'] }),
+      () => ({ dur: 3.6, ...onFace(me, 1.9, 0.3), line: ['Tim', 'Get home. You have a LOT to learn about WaterTwerks.'] }),
+    ], () => { ctx.phone?.(false); ctx.camBehind(me.h); ctx.addCash(1000, keep("Tim's cut for the drop")); run.pass('The First Drop'); });
   }, 1500);
 }
