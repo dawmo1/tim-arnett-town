@@ -162,8 +162,8 @@
     <g class="lgV" filter="url(#tatShadow)">
       <g class="lgExt" fill="#2a1902" stroke="#2a1902" stroke-width="6" font-family="Ultra, Georgia, serif" font-size="330" text-anchor="middle">EXT</g>
       <text x="530" y="335" font-family="Ultra, Georgia, serif" font-size="330" text-anchor="middle" fill="url(#tatGold)" stroke="#1a0f00" stroke-width="6" paint-order="stroke" filter="url(#tatBevel)">V</text>
-      <g clip-path="url(#tatVClip)"><rect class="lgShine" x="300" y="80" width="90" height="300" fill="url(#tatShine)" transform="skewX(-18)"/></g>
     </g>
+    <g class="lgShineG" clip-path="url(#tatVClip)"><rect class="lgShine" x="300" y="80" width="90" height="300" fill="url(#tatShine)" transform="skewX(-18)"/></g>
     <g class="lgSpark" fill="#fff8d0" filter="url(#tatGlow)"><path d="M612 120l5 14 14 5-14 5-5 14-5-14-14-5 14-5z"/><path class="s2" d="M440 300l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/></g>
     <g class="lgTags" transform="rotate(-3 455 205)" filter="url(#tatShadow)" font-family="'Pricedown Bl', Pricedown, Impact, sans-serif" font-size="52" fill="#f6cf52">TAGS</g>
   </svg></template>
@@ -216,7 +216,7 @@
   <script>
     (() => {
       const el = document.getElementById('intro'); let go = null; try { go = sessionStorage.getItem('tat-go'); } catch { /* private mode */ }
-      const t0 = performance.now(), MIN = 6400, on = !go;
+      let t0 = performance.now(); const MIN = 6400, on = !go;
       el.hidden = !on;
       window.tatIntro = { on, done() {} };
       if (!on) return;
@@ -242,9 +242,10 @@
       const burst = (n, spd, fx = 0) => { const [x, y, k] = at(); for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = (0.3 + Math.random()) * spd * k; P.push({ x: x + fx * k, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2 * k, life: 0.6 + Math.random() * 0.9, t: 0, s: (1 + Math.random() * 2.2) * k, kind: 'spark' }); } };
       const ember = () => { const k = cv.width / innerWidth; P.push({ x: Math.random() * cv.width, y: cv.height + 10, vx: (Math.random() - 0.5) * 0.4 * k, vy: -(0.6 + Math.random() * 1.4) * k, life: 4 + Math.random() * 3, t: 0, s: (0.8 + Math.random() * 1.8) * k, kind: 'ember' }); };
       const bill = () => { const k = cv.width / innerWidth; P.push({ x: Math.random() * cv.width, y: -30 * k, vx: (Math.random() - 0.5) * 0.6 * k, vy: (0.8 + Math.random() * 0.8) * k, life: 9, t: 0, s: k, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.06, ph: Math.random() * 6, kind: 'bill' }); };
-      let last = performance.now(), live = true;
+      let last = performance.now(), live = true, started = false;
       const step = (now) => {
         if (!live) return;
+        if (!started) { requestAnimationFrame(step); return; }
         const dt = Math.min(0.05, (now - last) / 1000), T = (now - t0) / 1000; last = now;
         if (T > 3.1 && Math.random() < dt * 22) ember();
         if (T > 4.0 && Math.random() < dt * 1.6) bill();
@@ -261,14 +262,20 @@
       requestAnimationFrame(step);
       // the impacts, in step with the CSS timeline (style.css #intro)
       const when = (s, fn) => setTimeout(fn, Math.max(0, s * 1000 - (performance.now() - t0)));
-      when(3.05, () => { burst(170, 9); el.classList.add('hit'); });
-      when(3.5, () => burst(26, 4, -150)); when(3.68, () => burst(26, 4, -160)); when(3.86, () => burst(26, 4, -150));
+      // the timeline waits (paused, black) for the logo's fonts, at most 1.5 s, so the V never pops from one font to another mid-slam
+      const start = () => { if (started) return; started = true; t0 = last = performance.now(); el.classList.add('go');
+        when(3.05, () => { burst(170, 9); el.classList.add('hit'); });
+        when(3.5, () => burst(26, 4, -150)); when(3.68, () => burst(26, 4, -160)); when(3.86, () => burst(26, 4, -150));
+        if (pend) pend(); };
+      let pend = null;
+      Promise.all([document.fonts.load('330px Ultra'), document.fonts.load("52px 'Pricedown Bl'")]).catch(() => {}).then(() => requestAnimationFrame(() => requestAnimationFrame(start)));
+      setTimeout(start, 1500);
       // main.js calls done() once the menu is up: the intro plays out (at least MIN ms; a click or key skips the rest
       // once the menu is ready), then fades into the menu
       let ready = null, gone = false;
       const out = () => { if (gone || !ready) return; gone = true; el.classList.add('out'); setTimeout(() => { el.hidden = true; live = false; ready(); }, 900); };
-      window.tatIntro.done = (cb) => { ready = () => cb?.(); when(MIN / 1000, out); };
-      const skip = () => { if (ready && performance.now() - t0 > 3400) out(); };
+      window.tatIntro.done = (cb) => { ready = () => cb?.(); if (started) when(MIN / 1000, out); else pend = () => when(MIN / 1000, out); };
+      const skip = () => { if (ready && started && performance.now() - t0 > 3400) out(); };
       el.addEventListener('pointerdown', skip); addEventListener('keydown', skip, { once: false });
     })();
   </script>
@@ -564,7 +571,17 @@
       let tags = ''; ['tim', 'arnett', 'town'].forEach((w, i) => { const wd = w.length * 52 * 0.56 + 26, y = 205 + i * 51, x = 455 - wd;
         tags += `<g class="lgTag t${i}"><rect x="${x}" y="${y - 42.6}" width="${wd}" height="51" fill="#0b0b0b" stroke="#f6cf52" stroke-width="3"/><text x="${x + 13}" y="${y}">${w}</text></g>`; });
       const html = document.getElementById('tatLogoT').innerHTML.replace('EXT', ext).replace('TAGS', tags);
-      document.querySelectorAll('.tatLogo').forEach((el) => { el.innerHTML = html; });
+      document.querySelectorAll('.tatLogo:not(.inLogo)').forEach((el) => { el.innerHTML = html; });
+      // the intro's logo in layers (its own <div> each: the V, its shine, the sparks, one per tag), so the slams are
+      // plain moves of finished pictures and the heavy SVG filters are drawn once, not on every frame
+      const box = document.querySelector('#intro .inLogo'); if (box) {
+        const t = document.createElement('template'); t.innerHTML = html; const src = t.content.firstElementChild;
+        const layer = (cls, keep) => { const svg = src.cloneNode(true); keep(svg); const d = document.createElement('div'); d.className = 'ly ' + cls; d.append(svg); box.append(d); };
+        const only = (sel) => (svg) => { for (const c of [...svg.children]) if (!c.matches(sel)) c.remove(); };
+        layer('lyV', only('.lgV')); layer('lyShine', only('.lgShineG'));
+        [0, 1, 2].forEach((i) => layer('lyT t' + i, (svg) => { only('.lgTags')(svg); svg.querySelectorAll('.lgTag').forEach((g) => { if (!g.classList.contains('t' + i)) g.remove(); }); }));
+        layer('lySpark', only('.lgSpark'));
+      }
     })();
   </script>
   <script type="module" src="src/boot.js"></script>
