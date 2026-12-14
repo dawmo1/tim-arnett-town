@@ -4,6 +4,10 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.20', date: '2026-12-14', title: 'Tow trucks', items: [
+    'Tow trucks can now tow: back up slowly into a car\'s nose or tail to hook it, and press G to unhook it.',
+    'If someone tows your car, you get an alert, and your map shows where they left it.',
+  ] },
   { v: '0.9.19', date: '2026-12-14', title: 'No hiding from contracts', items: [
     'With a contract on you, the stay-alive countdown pauses while you\'re inside your own garage or home. Go outside to keep it.',
   ] },
