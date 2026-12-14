@@ -31,6 +31,22 @@ function overShoulder(a, b, side = 0.55) {
   return { cam: [a.x + bx + sx, gy(a) + 1.75, a.z + bz + sz], look: [b.x, gy(b) + 1.55, b.z] };
 }
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// A two-person talk (Dain, 2026-12-14: "it put the camera and the people in a bunch of different areas"): stage() stands
+// Flynn a set distance from the other person (who stays put) on the line he came from, the two facing each other, and
+// every line is shot over the listener's shoulder from the same side of the pair (the 180-degree rule), so the camera
+// never lands inside or behind someone and doesn't flip sides between lines.
+function stage(run, o, dist, from, yAt) {
+  const me = run.ctx.me();
+  let dx = from.x - o.x, dz = from.z - o.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+  const x = o.x + dx * dist, z = o.z + dz * dist;
+  run.ctx.place(x, yAt(x, z), z, Math.atan2(o.x - x, o.z - z));
+  o.h = Math.atan2(x - o.x, z - o.z);
+  return { px: -dz, pz: dx }; // (the side of the pair every camera keeps to)
+}
+function ots(listener, speaker, P, side = 0.6, back = 0.95) {
+  let ux = speaker.x - listener.x, uz = speaker.z - listener.z; const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
+  return { cam: [listener.x - ux * back + P.px * side, gy(listener) + 1.68, listener.z - uz * back + P.pz * side], look: [speaker.x, gy(speaker) + 1.5, speaker.z] };
+}
 // 931 Robin Ct inside (assets/src/regions/geneseo/robin-ct.py, rebuilt 2026-12-14: ground floor 0.5 m up, upstairs 3.5 m up).
 // Tim waits in the open living room (south of the foyer, his wall TV on the south wall behind him).
 const LIVING = { x: 36316.62, z: 6349.15 }, HALL_UP = 3.5;
@@ -225,18 +241,18 @@ function lisa(run) {
     () => {
       const side = { x: L.x + Math.cos(L.h) * 1.6, z: L.z - Math.sin(L.h) * 1.6 };
       run.lisa = person(run, 'worker', side.x, side.z, Math.atan2(me.x - side.x, me.z - side.z), LISA_LOOK.slice());
-      const m = ctx.me(); m.h = Math.atan2(run.lisa.x - m.x, run.lisa.z - m.z);
-      return { dur: 3.4, ...overShoulder(m, run.lisa), line: ['Lisa', 'Flynn? Is that... why are you holding a possum?'] };
+      run.P = stage(run, run.lisa, 2.3, lawn, (x, z) => W.groundHeight(x, z)); // (Flynn on the lawn, 2.3 m from her)
+      return { dur: 3.4, ...ots(ctx.me(), run.lisa, run.P), line: ['Lisa', 'Flynn? Is that... why are you holding a possum?'] };
     },
-    () => ({ dur: 3.0, ...onFace(me, 2.3, -0.4), line: ['Flynn', "It's Gavin's. Was Gavin's."] }),
-    () => ({ dur: 3.2, ...onFace(run.lisa, 2.3, 0.5), line: ['Lisa', "Is it... warm? It's still warm, isn't it."] }),
-    () => ({ dur: 3.4, ...onFace(run.lisa, 2.0, -0.4), line: ['Lisa', "You know what, never mind. I don't want to know."] }),
-    () => ({ dur: 4.0, ...overShoulder(me, run.lisa), line: ['Lisa', "Listen, I need you to cover Dylon's shift tonight. Dish pit, five to close."] }),
-    () => ({ dur: 4.4, ...onFace(me, 2.5, 0.5), line: ['Flynn', 'Dylon? Dylon is forty, Lisa. Why does he even work at GBC? Get a real job, man.'] }),
-    () => ({ dur: 3.6, ...onFace(run.lisa, 2.3, 0.4), line: ['Lisa', 'Stop complaining and help your coworkers for once.'] }),
-    () => ({ dur: 2.4, ...onFace(me, 1.9, -0.3), line: ['Flynn', 'Fuck off, Lisa.'] }),
-    () => ({ dur: 2.8, ...onFace(run.lisa, 2.0, 0.2), line: ['Lisa', "...You're fired. Don't come in tonight. Or ever."] }),
-    () => ({ dur: 2.4, ...overShoulder(run.lisa, me), line: ['Flynn', 'Sick.'] }),
+    () => ({ dur: 3.0, ...ots(run.lisa, me, run.P), line: ['Flynn', "It's Gavin's. Was Gavin's."] }),
+    () => ({ dur: 3.2, ...ots(me, run.lisa, run.P, 0.5, 0.8), line: ['Lisa', "Is it... warm? It's still warm, isn't it."] }),
+    () => ({ dur: 3.4, ...ots(me, run.lisa, run.P), line: ['Lisa', "You know what, never mind. I don't want to know."] }),
+    () => ({ dur: 4.0, ...ots(me, run.lisa, run.P, 0.7, 1.1), line: ['Lisa', "Listen, I need you to cover Dylon's shift tonight. Dish pit, five to close."] }),
+    () => ({ dur: 4.4, ...ots(run.lisa, me, run.P), line: ['Flynn', 'Dylon? Dylon is forty, Lisa. Why does he even work at GBC? Get a real job, man.'] }),
+    () => ({ dur: 3.6, ...ots(me, run.lisa, run.P, 0.5, 0.8), line: ['Lisa', 'Stop complaining and help your coworkers for once.'] }),
+    () => ({ dur: 2.4, ...ots(run.lisa, me, run.P, 0.5, 0.8), line: ['Flynn', 'Fuck off, Lisa.'] }),
+    () => ({ dur: 2.8, ...ots(me, run.lisa, run.P), line: ['Lisa', "...You're fired. Don't come in tonight. Or ever."] }),
+    () => ({ dur: 2.4, ...ots(run.lisa, me, run.P), line: ['Flynn', 'Sick.'] }),
     // and the possum goes at Lisa (Dain, 2026-12-13): wind-up, an arc across the lawn, square in the chest
     () => {
       const m = ctx.me(), Ls = run.lisa, h = Math.atan2(Ls.x - m.x, Ls.z - m.z), gy = W.groundHeight(m.x, m.z);
@@ -253,8 +269,8 @@ function lisa(run) {
           if (f >= 1 && !run.hitLisa) { run.hitLisa = true; shout(Ls, 'AAAAAH! FLYNN!', 2.6); }
         } };
     },
-    () => ({ dur: 2.8, ...onFace(run.lisa, 2.2, 0.6), at: () => { const P = run.possum; if (P) { P.x = run.lisa.x + 0.6; P.z = run.lisa.z + 0.4; run.flying = false; } }, line: ['Lisa', 'You just THREW A POSSUM AT ME?!'] }),
-    () => ({ dur: 2.6, ...onFace(me, 2.2, -0.4), line: ['Flynn', "Consider it my two weeks' notice."] }),
+    () => ({ dur: 2.8, ...ots(me, run.lisa, run.P, 0.7, 1.1), at: () => { const P = run.possum; if (P) { P.x = run.lisa.x + 0.6; P.z = run.lisa.z + 0.4; run.flying = false; } }, line: ['Lisa', 'You just THREW A POSSUM AT ME?!'] }),
+    () => ({ dur: 2.6, ...ots(run.lisa, me, run.P), line: ['Flynn', "Consider it my two weeks' notice."] }),
   ], () => {
     run.flying = false;
     carry(run, false);
@@ -303,23 +319,23 @@ function spawnTim(run) {
 function talkTim(run) {
   const { ctx } = run, me = ctx.me(), T = run.tim;
   run.st = 'busy';
-  T.h = Math.atan2(me.x - T.x, me.z - T.z); me.h = T.h + Math.PI;
+  const P = stage(run, T, 2.3, HOME.door, (x, z) => floorY(x, z, 0.45)); // (Flynn just in from the front door, 2.3 m from Tim)
   let stopTv = null;
   tvs(run);
   const tvOn = () => { stopTv = tvFootage({ world: true }); }, tvOff = () => { stopTv?.(); stopTv = null; };
   const [tx, ty, tz] = LIV_TV.at, [ux, uz] = LIV_TV.dir; // (dx: out from the screen, dz: to the side)
   const tv = (dx, dz, up, k) => { const ox = -ux * dx - uz * dz, oz = -uz * dx + ux * dz; return { cam: [tx + ox, ty + up, tz + oz], look: [tx, ty - 0.02, tz], to: { cam: [tx + ox * k, ty + up * k, tz + oz * k] }, raw: true }; };
   run.cut([
-    () => ({ dur: 3.0, ...onFace(T, 2.2, 0.5), at: () => ctx.holster(), line: ['Tim', "Hey, bud. What'd you get up to today?"] }),
-    () => ({ dur: 3.4, ...onFace(me, 2.0, 0.4), line: ['Flynn', 'Nothing. Hung out with Tae at Midwestern Iron.'] }),
-    () => ({ dur: 3.2, ...onFace(T, 2.2, -0.4), line: ['Tim', 'Midwestern Iron. Huh.'] }),
-    () => ({ dur: 3.6, ...onFace(T, 2.0, 0.5), at: tvOn, line: ['Tim', 'Funny. Because Quad 7 had a different idea.'] }),
+    () => ({ dur: 3.0, ...ots(me, T, P), at: () => ctx.holster(), line: ['Tim', "Hey, bud. What'd you get up to today?"] }),
+    () => ({ dur: 3.4, ...ots(T, me, P), line: ['Flynn', 'Nothing. Hung out with Tae at Midwestern Iron.'] }),
+    () => ({ dur: 3.2, ...ots(me, T, P, 0.5, 0.8), line: ['Tim', 'Midwestern Iron. Huh.'] }),
+    () => ({ dur: 3.6, ...ots(me, T, P), at: tvOn, line: ['Tim', 'Funny. Because Quad 7 had a different idea.'] }),
     () => ({ dur: 4.4, ...tv(2.1, -0.5, 0.15, 0.62), line: ['Tim', "That's MY truck, Flynn. Outrunning half the Moline police."] }),
     () => ({ dur: 4.0, ...tv(1.25, 0.25, 0.05, 0.85), line: ['Tim', 'And SEGWAYS! You got chased by mall cops on Segways!'] }),
-    () => ({ dur: 3.0, ...onFace(me, 2.0, 0.4), line: ['Flynn', '...That could be anybody\'s truck.'] }),
+    () => ({ dur: 3.0, ...ots(T, me, P), line: ['Flynn', '...That could be anybody\'s truck.'] }),
     () => ({ dur: 3.4, ...tv(1.0, -0.15, 0.0, 0.8), line: ['Tim', "It's got my bumper sticker on it, Flynn!"] }),
-    () => ({ dur: 4.2, ...onFace(T, 1.9, -0.5), at: tvOff, line: ['Tim', "And don't think I didn't find the energy drink cans under your bed. And the Zyn. The ZYN, Flynn!"] }),
-    () => ({ dur: 3.0, ...onFace(me, 2.2, -0.4), line: ['Flynn', "Whatever. I'm going to my room."] }),
+    () => ({ dur: 4.2, ...ots(me, T, P, 0.5, 0.8), at: tvOff, line: ['Tim', "And don't think I didn't find the energy drink cans under your bed. And the Zyn. The ZYN, Flynn!"] }),
+    () => ({ dur: 3.0, ...ots(T, me, P), line: ['Flynn', "Whatever. I'm going to my room."] }),
   ], () => {
     tvOff();
     ctx.fade(true);
@@ -356,7 +372,9 @@ function reveal(run, y) {
   const T = run.tim;
   if (T) { T.x = TIM_UP.x; T.z = TIM_UP.z; T.y = T.floorY = me.y; T.h = Math.atan2(me.x - T.x, me.z - T.z); } // (Tim on Flynn's floor: a floor search there can land on the bed)
   me.h = T ? Math.atan2(T.x - me.x, T.z - me.z) : me.h;
-  const say = (who, line, dur, cam) => () => ({ dur, ...(cam ? cam() : who === 'Tim' ? onFace(T, 2.0, 0.4) : onFace(me, 2.0, -0.4)), line: [who, line] });
+  // (the same side of the pair for every line: ots / the 180-degree rule)
+  const P = T ? (() => { let dx = T.x - me.x, dz = T.z - me.z; const d = Math.hypot(dx, dz) || 1; return { px: -dz / d, pz: dx / d }; })() : null;
+  const say = (who, line, dur, cam) => () => ({ dur, ...(cam ? cam() : !T ? onFace(me, 2.0, -0.4) : who === 'Tim' ? ots(me, T, P, 0.55, 0.7) : ots(T, me, P, 0.55, 0.9)), line: [who, line] });
   run.cut([
     say('Tim', 'Put the controller down. We need to talk.', 3.2),
     say('Flynn', "I'm literally about to beat my high score.", 3.0),

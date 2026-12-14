@@ -180,12 +180,13 @@ let showing = false;
 let bountyKey = '';
 export function setBounty(amount, left, paused) {
   const box = $('bountyBox'); if (!box) return;
-  const key = amount > 0 ? `${amount}|${Math.ceil(left / 1000)}|${paused ? 1 : 0}` : '';
+  const key = amount > 0 ? `${amount}|${Math.ceil(left / 1000)}|${paused || ''}` : '';
   if (key === bountyKey) return; bountyKey = key;
   box.hidden = !(amount > 0); if (!(amount > 0)) return;
   const s = Math.ceil(left / 1000);
   box.querySelector('.amt').textContent = '$' + Math.round(amount).toLocaleString('en-US');
-  box.querySelector('.left').textContent = s <= 0 ? 'Survived: collecting…' : `Stay alive ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} to keep it${paused ? ' (paused)' : ''}`;
+  const t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  box.querySelector('.left').textContent = s <= 0 ? 'Survived: collecting…' : paused === 'inside' ? `PAUSED ${t}: go outside to keep it` : `Stay alive ${t} to keep it${paused ? ' (paused)' : ''}`;
 }
 export function announce(text, sub = '', color = '#ffd23f') {
   if (queue.some((q) => q.text === text)) return;

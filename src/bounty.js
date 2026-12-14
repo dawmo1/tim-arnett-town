@@ -86,7 +86,7 @@ function survive(me) {
   const b = list[me], now = Date.now(), step = Math.min(10000, now - (survAt || now)); survAt = now;
   if (!b) { if (surv.since) { surv = { since: 0, ms: 0 }; keepSurv(); } return; }
   if (surv.since !== b.first) surv = { since: b.first, ms: 0 }; // (a new contract: from zero; a top-up keeps the clock)
-  if (!ctx.online() || ctx.alive?.() === false) { keepSurv(); return; }
+  if (!ctx.online() || ctx.alive?.() === false || ctx.hiding?.()) { keepSurv(); return; } // (inside a place of your own: the clock waits; Dain 2026-12-14, no hiding in the garage)
   surv.ms += step; keepSurv();
   if (surv.ms >= SURVIVE && !claiming) claimSurvived(me);
 }
