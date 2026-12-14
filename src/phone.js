@@ -157,11 +157,13 @@ export function log(type, x, z) {
 }
 
 // ---------- messages ----------
-const threads = new Map(); // from -> { msgs: [{ msg, time }], unread }
-export function text(from, msg) {
+const threads = new Map(); // from -> { msgs: [{ msg, time, me? }], unread, replies? }
+// replies (story mode): [{ label, act }] offered under the thread; picking one sends it and runs its act (Dain, 2026-12-14)
+export function text(from, msg, replies = null) {
   if (!threads.has(from)) threads.set(from, { msgs: [], unread: 0 });
   const th = threads.get(from);
   th.msgs.push({ msg: String(msg), time: clockText() }); th.unread++; th.at = performance.now();
+  if (replies) th.replies = replies;
   if (th.msgs.length > 40) th.msgs.shift();
   card(from, msg);
   if (open) render();
@@ -315,8 +317,21 @@ function messages() {
 }
 function openThread(from) {
   const th = threads.get(from); th.unread = 0;
-  push(() => ({ title: from, color: colorOf(from), rows: th.msgs.map((m) => ({ label: m.msg, sub: m.time, wrap: true })) }), th.msgs.length - 1);
+  const reply = (r) => {
+    th.msgs.push({ msg: r.label, time: clockText(), me: true }); th.replies = null; th.at = performance.now();
+    if (th.msgs.length > 40) th.msgs.shift();
+    fx.soundUi?.('click');
+    try { r.act?.(); } catch (e) { console.warn('reply', e); }
+    back(); openThread(from);
+  };
+  push(() => ({ title: from, color: colorOf(from), rows: [
+    ...th.msgs.map((m) => ({ label: m.me ? `You: ${m.msg}` : m.msg, sub: m.time, wrap: true })),
+    ...(th.replies || []).map((r) => ({ label: `Reply: ${r.label}`, sub: 'Tap to send', act: () => reply(r) })),
+  ] }), th.msgs.length - 1 + (th.replies?.length ? 1 : 0));
 }
+export const unreadFrom = (from) => threads.get(from)?.unread || 0;
+export const repliesFor = (from) => (threads.get(from)?.replies || []).map((r) => r.label); // (debug / testing)
+export function replyTo(from, i) { const th = threads.get(from), r = th?.replies?.[i]; if (!r) return false; th.msgs.push({ msg: r.label, time: clockText(), me: true }); th.replies = null; r.act?.(); return true; } // (debug / testing)
 
 // ---------- internet ----------
 // The Internet app opens the full-screen browser (src/web/browser.js; its sites are src/web/sites/*.js). LEGACY: any old

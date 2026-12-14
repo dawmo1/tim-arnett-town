@@ -16,6 +16,7 @@ import { car, marker, carGone, person, critter, stepCritter, text, drive, dropSc
 import { HOME, DRIVEWAY, TIM_LOOK, LISA_LOOK, GAVIN_HOUSE, ESCAPE_COLOR } from '../cast.js';
 import { tvFootage, roodhouse, screenMesh } from '../screens.js';
 import * as cut from '../cutscene.js';
+import { place as ownCar } from '../escape.js'; // (Flynn's own Escape: moved where the story needs it, never a new one)
 import { BREEZE } from './m1.js';
 
 const fwd = (h, d) => [Math.sin(h) * d, Math.cos(h) * d];
@@ -63,7 +64,7 @@ export default {
         await ctx.teleport(curb.sx, curb.sz, curb.h + Math.PI / 2);
       }
       if (run.done) return;
-      run.escape = car(run, V.SUV, curb.x, curb.z, curb.h, ESCAPE_COLOR); run.escape.mission = true;
+      run.escape = ownCar(curb.x, curb.z, curb.h);
       run.possum = critter(run, 'possum', GAVIN_HOUSE.yard.x, GAVIN_HOUSE.yard.z); run.possum.hp = 1; run.ph = 0; run.home0 = { ...GAVIN_HOUSE.yard };
       ctx.fade(false);
       if (cp === 'possum') { ctx.camBehind(ctx.me().h); run.st = 'find'; run.line('Kill the #possum# in Gavin\'s backyard.'); return; }
@@ -138,14 +139,14 @@ async function resume(run, cp) {
   if (cp === 'home') { // in the Escape at Gavin's kerb, heading home
     const c = curbSpot();
     await ctx.teleport(c.x, c.z, c.h); if (run.done) return;
-    run.escape = car(run, V.SUV, c.x, c.z, c.h, ESCAPE_COLOR); run.escape.mission = true;
+    run.escape = ownCar(c.x, c.z, c.h);
     ctx.seat(run.escape);
     run.st = 'drive'; run.out = false; goHome(run);
     return;
   }
   // 'house': parked in the driveway, at the front door
   await ctx.teleport(HOME.door.x + 2.6, HOME.door.z, -Math.PI / 2); if (run.done) return;
-  run.escape = car(run, V.SUV, DRIVEWAY.x, DRIVEWAY.z, DRIVEWAY.h, ESCAPE_COLOR); run.escape.mission = true;
+  run.escape = ownCar(DRIVEWAY.x, DRIVEWAY.z, DRIVEWAY.h);
   run.door = marker(run, HOME.door.x + 0.9, HOME.door.z, 0xffd23f, 0.9, 2.2);
   spawnTim(run);
   run.st = 'walkin'; run.line('Go inside.');

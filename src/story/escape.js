@@ -1,0 +1,68 @@
+// Flynn's own car in story mode: the white Escape (Dain, 2026-12-14: "make it so Flynn actually owns the Ford Escape").
+// Before this the missions made a fresh one each time and it went when the mission ended. Now it's one car, always his:
+//  - kept where he left it (localStorage tat-story-escape, so it goes up with the story save), shown on the map
+//  - built only while he's within LIVE m of it (a far-off car on unloaded ground would fall through) and put away again
+//    once he's left it far behind; the record keeps its spot
+//  - unlocked, no hotwire, no stolen-car report; wrecked or lost, it's back at 931 Robin Ct once he's out of sight of it
+//  - missions move it where the story needs it (place()) instead of making their own
+import { V } from '../vehicles.js';
+import { K, car, carGone } from '../events/kit.js';
+import { DRIVEWAY, ESCAPE_COLOR } from './cast.js';
+
+const SAVE = 'tat-story-escape', LIVE = 300, HOME_SPOT = { x: DRIVEWAY.x + 1, z: DRIVEWAY.z + 3.2, h: DRIVEWAY.h }; // (beside Tim's pickup)
+let rec = null, v = null, me = () => null, wreckT = 0, saveT = 0;
+try { const r = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (r && Number.isFinite(r.x) && Number.isFinite(r.z)) rec = { x: r.x, z: r.z, h: +r.h || 0 }; } catch { /* private mode */ }
+const save = () => { try { localStorage.setItem(SAVE, JSON.stringify({ x: Math.round(rec.x * 10) / 10, z: Math.round(rec.z * 10) / 10, h: Math.round(rec.h * 100) / 100 })); } catch { /* private mode */ } };
+if (!rec) rec = { ...HOME_SPOT };
+
+export function initEscape(getMe) { me = getMe; }
+export const vehicle = () => (v && !carGone(v) ? v : null);
+export const spot = () => rec;
+// the car as Flynn's: his to get in and drive off
+function own(c) {
+  c.keep = true; c.owned = true; c.name = 'Your Escape';
+  c.unlocked = true; c.stolenOnce = true; c.needsHotwire = false; c.locked = false;
+  return c;
+}
+function build() {
+  v = own(car({ cars: [] }, V.SUV, rec.x, rec.z, rec.h, ESCAPE_COLOR));
+  wreckT = 0;
+  return v;
+}
+function drop() { if (v && !carGone(v) && me()?.veh !== v) K.ctx?.remove?.(v); v = null; }
+// a mission wants it here (built now: the mission's going to use it)
+export function place(x, z, h) {
+  drop();
+  rec = { x, z, h }; save();
+  return build();
+}
+// back at home (lost, wrecked, or the story asks)
+export function sendHome() { drop(); rec = { ...HOME_SPOT }; save(); }
+
+// every frame from story index.js: follow it, build / put away by distance, bring it home when it's gone
+export function update(dt, seen, busy = false) { // busy: a mission is on (it may be using the car: never put away then)
+  const p = me(); if (!p || !K.ctx) return;
+  const c = vehicle();
+  if (v && !c) { v = null; if (!p.dead) lost(); return; } // (blown up and cleared, or towed off)
+  if (c) {
+    if (c.hp <= 0 || c.sunk) { // wrecked: once he's walked off and can't see it, it's back in the driveway
+      wreckT += dt;
+      if (!busy && p.veh !== c && wreckT > 8 && !seen(c.x, c.z)) { drop(); lost(); }
+      return;
+    }
+    rec.x = c.x; rec.z = c.z; rec.h = c.h;
+    if ((saveT -= dt) <= 0) { saveT = 3; save(); }
+    if (!busy && p.veh !== c && Math.hypot(p.x - c.x, p.z - c.z) > LIVE + 150 && !seen(c.x, c.z)) { drop(); save(); } // (far behind: put away)
+    return;
+  }
+  if (Math.hypot(p.x - rec.x, p.z - rec.z) < LIVE) build();
+}
+function lost() {
+  rec = { ...HOME_SPOT }; save();
+  K.ctx?.feed?.('Your Escape is back at 931 Robin Ct');
+}
+// the map: "Your Escape" while he isn't in it
+export function blip() {
+  const p = me(); if (!p || (v && p.veh === v)) return null;
+  return { x: rec.x, z: rec.z, type: null, color: '#40c4ff', size: 5.5, label: '', name: 'Your Escape' };
+}

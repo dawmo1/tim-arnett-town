@@ -14,6 +14,7 @@ import { provoke, dropScripted } from '../../npc.js';
 import { HOME, DRIVEWAY, ESCAPE_COLOR } from '../cast.js';
 import * as rage from '../rage.js';
 import * as cut from '../cutscene.js';
+import { place as ownCar } from '../escape.js'; // (Flynn's own Escape: moved where the story needs it, never a new one)
 
 // Subpar (the sandwich shop's parody), 1325 S Oakwood Ave, Geneseo: the shop and a spot in front of it
 const SUBPAR = { name: 'Subpar', x: 34917, z: 9860 };
@@ -43,8 +44,7 @@ export default {
   begin(run, cp, data) {
     const { ctx } = run, me = ctx.me();
     if (cp) return resume(run, cp, data);
-    run.escape = car(run, V.SUV, DRIVEWAY.x + 0.5, DRIVEWAY.z, DRIVEWAY.h + Math.PI, ESCAPE_COLOR); // (backed up to the garage)
-    run.escape.mission = true;
+    run.escape = ownCar(DRIVEWAY.x + 0.5, DRIVEWAY.z, DRIVEWAY.h + Math.PI); // (backed up to the garage)
     const E = run.escape, g = W.groundHeight(GARAGE.x, GARAGE.z);
     // the bricks on the floor by the garage door, and the ones already in the back
     const stack = [];
@@ -160,7 +160,7 @@ function connor(run) {
 async function resume(run, cp, data) {
   const { ctx } = run;
   run.st = 'busy';
-  const escAt = (x, z, h) => { const E = run.escape = car(run, V.SUV, x, z, h, ESCAPE_COLOR); E.mission = true; return E; };
+  const escAt = (x, z, h) => (run.escape = ownCar(x, z, h));
   if (cp === 'garage') {
     await ctx.teleport(GARAGE.x - 0.4, GARAGE.z - 3, Math.PI); if (run.done) return;
     escAt(DRIVEWAY.x + 0.5, DRIVEWAY.z, DRIVEWAY.h + Math.PI);

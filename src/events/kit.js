@@ -353,9 +353,9 @@ export function fail(ev, text) {
 }
 // texts from the phone (agent 1's phone.js); quietly nothing if there's no phone yet
 let phone;
-export function text(from, msg) {
+export function text(from, msg, replies = null) {
   if (phone === null) return;
-  (phone ? Promise.resolve(phone) : import('../phone.js')).then((m) => { phone = m; m.text?.(from, msg); }).catch(() => { phone = null; });
+  (phone ? Promise.resolve(phone) : import('../phone.js')).then((m) => { phone = m; m.text?.(from, msg, replies); }).catch(() => { phone = null; });
 }
 
 // ---------- sound: a little jingle (ice cream truck), built from the game's own audio context ----------
