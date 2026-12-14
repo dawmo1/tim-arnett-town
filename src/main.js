@@ -351,7 +351,7 @@ initDynRes((pr) => { renderer.setPixelRatio(pr); composer.setPixelRatio(pr); res
 // It covers the whole screen, so half-built streets never show. fade: just black + spinner (respawns).
 const loader = document.getElementById('loader'), slidesEl = loader.querySelector('.slides');
 // pictures come from a shuffled bag shared with index.html (which shows the first one before this code loads)
-let artK = 0, artTimer = 0, loaderOut = 0;
+let artK = 0, artTimer = 0, loaderOut = 0, starting = false; // (starting: a game is loading, so the menu's own timers leave the loading pictures alone)
 function nextArt() {
   const url = `assets/load/art${window.tatNextArt() + 1}.jpg`, img = new Image();
   img.src = url; img.alt = '';
@@ -1053,7 +1053,7 @@ function showMenu() {
   artAt = performance.now(); menuArt(cur && cur.getAttribute('src'));
   ui.el.menu.hidden = false; ui.el.menu.classList.add('intro'); idleAt = Date.now(); if (idleKick) { idleKick = false; idleAt -= (IDLE_MENU - 60) * 1000; }
   mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); mmHeader();
-  setTimeout(() => { loading(false); fx.setMusic(true); }, 1000); // (once the menu's own picture is in) the beat keeps playing under the menu
+  setTimeout(() => { if (starting) return; loading(false); fx.setMusic(true); }, 1000); // (once the menu's own picture is in) the beat keeps playing under the menu; not if a game is already loading (a mode switch goes straight on: story mode's pictures once lifted after a second)
   setTimeout(() => ui.el.menu.classList.remove('intro'), 2200);
   if (!modePick.resume()) setTimeout(maybeShowcase, 2600);
 }
@@ -1282,6 +1282,7 @@ const modePick = (() => {
 })();
 async function startGame(id) {
   if (kickNote()) { netStatus.textContent = kickNote(); fx.soundUi('error'); startMap.unbusy(); return; }
+  starting = true;
   await enginesReady;
   const sp = await spawnFor(id); // (usually ready: worked out while you were choosing)
   menuFocus = { x: sp.x, z: sp.z };

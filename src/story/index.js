@@ -8,7 +8,7 @@
 // account (net.js storyPush / boot.js storyPull); story mode still never joins the shared world.
 import { STORY } from './mode.js';
 import * as cut from './cutscene.js';
-import { K, dropMarker, marker, clearMission, mission as line, timer, carGone, unseen, dropScripted, text, textReply } from '../events/kit.js';
+import { K, dropMarker, marker, clearMission, mission as line, timer, carGone, unseen, dropScripted, text, textReply, answer } from '../events/kit.js';
 import m1 from './missions/m1.js';
 import m2 from './missions/m2.js';
 import m3 from './missions/m3.js';
@@ -161,8 +161,8 @@ function sideJobs() {
     if ((prog.free || 0) < 30) return false;
     taeSent = true; prog.tae = 'texted'; save();
     text('Tae', TAE_TEXT, [
-      { label: "lmaooo say less. on my way", act: () => { if (prog.tae !== 'texted') return; prog.tae = 'accepted'; save(); if (run) setTimeout(() => text('Tae', 'bet. when ur free 👀'), 1500); } },
-      { label: "nah i'm good", act: () => { if (prog.tae !== 'texted') return; prog.tae = 'declined'; save(); setTimeout(() => text('Tae', "ur loss bro 😭"), 1500); } },
+      { label: "lmaooo say less. on my way", act: () => { if (prog.tae !== 'texted') return; prog.tae = 'accepted'; save(); if (run) answer('Tae', 'bet. when ur free 👀'); } },
+      { label: "nah i'm good", act: () => { if (prog.tae !== 'texted') return; prog.tae = 'declined'; save(); answer('Tae', "ur loss bro 😭"); } },
     ]);
   }
   return false;

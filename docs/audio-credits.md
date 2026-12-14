@@ -9,7 +9,7 @@ Internet Archive mirror), then trimmed, made mono (sound effects), loudness-matc
 scripts described at the bottom. The game code is in `src/sound.js` (effects, ambience, engines, sirens),
 `src/soundscape.js` (positional traffic, trains, sirens, doors) and `src/radio.js` (the car radio).
 
-## Radio music (`assets/music/radio/`), all CC0 from FreePD.com
+## Radio music (`assets/music/radio/`): CC0 from FreePD.com, plus two stations from mixes Dain supplied
 
 FreePD (Kevin MacLeod's public-domain music site, closed in 2025) published every track as CC0; the files came
 from its Internet Archive mirror, https://archive.org/details/freepd (and the CC0-labelled mirror
@@ -23,12 +23,8 @@ https://archive.org/details/abook-music-freepd-cc0).
 | `lofi_1` | Study and Relax | Kevin MacLeod | Bayside Lo-Fi |
 | `lofi_2` | Chill Beat | Frank Nora | Bayside Lo-Fi |
 | `lofi_3` | Urban Soft Groove | Frank Nora | Bayside Lo-Fi |
-| `country_1` | Still Pickin' (first 3 minutes) | Kevin MacLeod | Gator Country |
-| `country_2` | Hillbilly Swing | Kevin MacLeod | Gator Country |
-| `country_3` | Del Rio Bravo (first 3 minutes) | Kevin MacLeod | Gator Country |
-| `beats_1` | Gansta Badger (first 3 minutes) | Kevin MacLeod | QC Beats 563 |
-| `beats_2` | Hip Hop Driver | Frank Nora | QC Beats 563 |
-| `beats_3` | Rap Bad Brass Groove | Frank Nora | QC Beats 563 |
+| `country_1`-`country_21` | "Modern Country & Instrumental Folk (No Copyright, 1 Hour Music)", cut into 3-minute parts | supplied by Dain (2026-12-14), a "no copyright" YouTube mix; source and artists still to be credited | Gator Country |
+| `beats_1`-`beats_21` | "Non-Stop Hip-Hop For Streamers (No Copyright Worries!)", cut into 3-minute parts | supplied by Dain (2026-12-14), a "no copyright" YouTube mix; source and artists still to be credited | QC Beats 563 |
 | `rock_2` | Limit 70 (first 3 minutes) | Kevin MacLeod | 97.3 The Other Side |
 | `rock_3` | Rebel (first 3 minutes) | Splintered Gypsy | 97.3 The Other Side |
 | `rock_4` | Careless Riot (first 3 minutes) | Kevin MacLeod | 97.3 The Other Side |

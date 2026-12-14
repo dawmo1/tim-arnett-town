@@ -1,5 +1,5 @@
 // Mission 1, Cologne Run (docs/story.md):
-//  1. Flynn takes Tim's black pickup from the driveway at 931 Robin Ct and drives to SouthPark Mall in Moline.
+//  1. Flynn takes Dad's black pickup from the driveway at 931 Robin Ct and drives to SouthPark Mall in Moline.
 //  2. He robs Eau Bro, the mall's cologne shop, into his Midwestern Iron duffle (a hold-up: point a gun at the clerk).
 //  3. Mall security on Segways chase him out; once he's lost them, a fade takes the truck to Breeze Market in Davenport.
 //  4. He hands the cologne to Gavin, who tells him about the possum under his deck.
@@ -48,23 +48,23 @@ export default {
     run.cut([
       { dur: 4.4, title: 'Cologne Run', cam: [HOME.x + 17, g + 4.2, HOME.z + 2], to: { cam: [HOME.x + 11, g + 2.8, HOME.z + 1] }, look: [HOME.door.x, g + 2.2, HOME.door.z - 2],
         at: () => ctx.place(HOME.x + 1, g, HOME.z, Math.PI / 2) },
-      () => ({ dur: 3.2, ...onFace(me), line: ['Flynn', "Tim's at work till six."] }),
+      () => ({ dur: 3.2, ...onFace(me), line: ['Flynn', "Dad's at work till six."] }),
       { dur: 3.6, cam: [T.x + 7, g + 2.4, T.z + 4.5], to: { cam: [T.x + 6, g + 1.9, T.z + 3] }, look: [T.x, g + 1, T.z], line: ['Flynn', "And his truck's just sitting there. Keys on the hook."] },
       () => ({ dur: 4.2, ...onFace(me, 3.4, -0.9), line: ['Flynn', 'Eau Bro at SouthPark. A whole wall of cologne and one kid at the register.'] }),
       () => ({ dur: 3.2, ...onFace(me, 2.2, 0.3), line: ['Flynn', "In and out. He'll never even know it was gone."] }),
-    ], () => { ctx.camBehind(me.h); run.checkpoint('truck'); run.st = 'truck'; run.line("Get in *Tim's truck*."); });
+    ], () => { ctx.camBehind(me.h); run.checkpoint('truck'); run.st = 'truck'; run.line("Get in *Dad's truck*."); });
   },
   step(run, dt) {
     const { ctx } = run, me = ctx.me(), T = run.truck, inTruck = me.veh === T, room = ctx.room();
     if (run.guards) stepGuards(run, dt);
     if (run.st === 'busy') return;
-    if (carGone(T) || T.hp <= 0) { run.fail("Tim's truck was wrecked"); return; }
+    if (carGone(T) || T.hp <= 0) { run.fail("Dad's truck was wrecked"); return; }
     switch (run.st) {
       case 'truck':
         if (inTruck) backOut(run);
         return;
       case 'drive':
-        if (!inTruck && !run.out) { run.out = true; run.line("Get back in *Tim's truck*."); }
+        if (!inTruck && !run.out) { run.out = true; run.line("Get back in *Dad's truck*."); }
         else if (inTruck && run.out) { run.out = false; goDrive(run); }
         if (inTruck && near(T, MALL_LOT.x, MALL_LOT.z, 9) && Math.abs(T.speed) < 3) {
           run.st = 'busy'; T.speed = 0; for (const m of [...run.marks]) run.drop(m);
@@ -104,7 +104,7 @@ export default {
         if (run.farT > 2) {
           run.st = 'lost'; ctx.feed('You lost the cops');
           cut.sub('Flynn', "Lost 'em. Gavin's waiting at Breeze Market.", 3.5);
-          if (!inTruck) run.line("Get back in *Tim's truck*.");
+          if (!inTruck) run.line("Get back in *Dad's truck*.");
         }
         return;
       }
@@ -135,7 +135,7 @@ export default {
   },
   blips(run) {
     const me = run.ctx.me(), T = run.truck, out = [], inTruck = me.veh === T, Y = '#ffd23f';
-    const tb = () => T && out.push({ x: T.x, z: T.z, type: null, color: '#40c4ff', size: 5.5, label: '', name: "Tim's truck" });
+    const tb = () => T && out.push({ x: T.x, z: T.z, type: null, color: '#40c4ff', size: 5.5, label: '', name: "Dad's truck" });
     if (run.st === 'truck' || ((run.st === 'drive' || run.st === 'lost') && !inTruck)) tb();
     else if (run.st === 'drive') out.push({ x: MALL_LOT.x, z: MALL_LOT.z, type: null, color: Y, size: 6, label: '', name: MALL_LOT.name });
     else if (run.st === 'door' || run.st === 'inside') out.push({ x: EAU_BRO.x, z: EAU_BRO.z, type: null, color: Y, size: 6, label: '', name: 'Eau Bro' });
@@ -166,7 +166,7 @@ async function resume(run, cp) {
     case 'truck':
       await ctx.teleport(HOME.door.x + 1.2, HOME.door.z, Math.PI / 2); if (run.done) return;
       truckAt(DRIVEWAY.x, DRIVEWAY.z, DRIVEWAY.h);
-      run.st = 'truck'; run.line("Get in *Tim's truck*.");
+      run.st = 'truck'; run.line("Get in *Dad's truck*.");
       return;
     case 'mall':
       await ctx.teleport(LIGHT.x, LIGHT.z, LIGHT.h); if (run.done) return;

@@ -60,7 +60,7 @@ function drift(s, k, i) {
   const ca = Math.cos(a), sa = Math.sin(a);
   return [l[0] + (dx * ca - dz * sa) * f, c[1] + 0.12 * k, l[2] + (dx * sa + dz * ca) * f];
 }
-const WHO = { Flynn: '#6fc1ff', Tim: '#ffb34d', Gavin: '#9be37a', Lisa: '#f28bd0', Connor: '#c9a6ff', Crisp: '#ff7a6b' };
+const WHO = { Flynn: '#6fc1ff', Dad: '#ffb34d', Gavin: '#9be37a', Lisa: '#f28bd0', Connor: '#c9a6ff', Crisp: '#ff7a6b' };
 
 function dom() {
   if (subEl) return;

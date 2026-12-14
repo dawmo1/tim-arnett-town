@@ -359,7 +359,12 @@ export function text(from, msg, replies = null) {
 }
 // a text you answer with one of two (or more) replies: pairs = [[what you send, what they text back (or null)], ...]
 export function textReply(from, msg, pairs) {
-  text(from, msg, pairs.map(([label, back]) => ({ label, act: () => { if (back) setTimeout(() => text(from, back), 1500 + Math.random() * 1500); } })));
+  text(from, msg, pairs.map(([label, back]) => ({ label, act: () => { if (back) answer(from, back); } })));
+}
+// they write back: a moment, the typing bubble, then the text
+export function answer(from, msg) {
+  const ms = 1800 + Math.min(2500, String(msg).length * 40) * Math.random();
+  setTimeout(() => phone?.typing?.(from, ms + 400), 600); setTimeout(() => text(from, msg), 600 + ms);
 }
 
 // ---------- sound: a little jingle (ice cream truck), built from the game's own audio context ----------

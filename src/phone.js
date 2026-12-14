@@ -2,6 +2,7 @@
 // Arrows move, Enter picks, Backspace / Esc go back (Down on the bottom row of the home screen puts it away). Mouse works too.
 // Apps: Contacts (mechanic, taxi, 911, Arnett Auto, funny locals), Messages (people text you and react to what you do),
 // Internet (parody Davenport sites). Other systems can send texts with phone.text(from, msg).
+import { plain } from './story/mode.js'; // (story mode's plain names: the avatar letters follow them)
 import * as ui from './ui.js';
 import * as fx from './fx.js';
 import * as W from './world.js';
@@ -162,7 +163,7 @@ const threads = new Map(); // from -> { msgs: [{ msg, time, me? }], unread, repl
 export function text(from, msg, replies = null) {
   if (!threads.has(from)) threads.set(from, { msgs: [], unread: 0 });
   const th = threads.get(from);
-  th.msgs.push({ msg: String(msg), time: clockText() }); th.unread++; th.at = performance.now();
+  th.msgs.push({ msg: String(msg), time: clockText() }); th.unread++; th.at = performance.now(); th.typing = false; clearTimeout(th.typT);
   if (replies) th.replies = replies;
   if (th.msgs.length > 40) th.msgs.shift();
   card(from, msg);
@@ -180,7 +181,7 @@ function react(kind) {
 function card(from, msg) {
   if (!ui.el.feed) return;
   const li = document.createElement('li'); li.className = 'phCard';
-  const av = document.createElement('span'); av.className = 'phAv'; av.style.background = colorOf(from); av.textContent = from[0];
+  const av = document.createElement('span'); av.className = 'phAv'; av.style.background = colorOf(from); av.textContent = plain(from)[0];
   const d = document.createElement('div'), b = document.createElement('b'), p = document.createElement('p');
   b.textContent = from; p.textContent = msg; d.append(b, p); li.append(av, d);
   ui.el.feed.prepend(li);
@@ -312,9 +313,12 @@ function nineOneOne() {
 // ---------- messages app ----------
 function messages() {
   const list = [...threads.entries()].sort((a, b) => b[1].at - a[1].at);
-  if (!list.length) return { title: 'Messages', color: '#2f7de1', rows: [{ label: 'No messages yet', sub: 'Texts you get show up here' }] };
-  return { title: 'Messages', color: '#2f7de1', rows: list.map(([from, th]) => ({ label: from, av: from, sub: th.msgs[th.msgs.length - 1].msg, right: th.unread ? '●' : '', act: () => openThread(from) })) };
+  if (!list.length) return { title: 'Messages', color: '#1c1c1e', rows: [{ label: 'No messages yet', sub: 'Texts you get show up here' }] };
+  return { title: 'Messages', color: '#1c1c1e', rows: list.map(([from, th]) => { const last = th.msgs[th.msgs.length - 1];
+    return { label: from, av: from, sub: th.typing ? 'typing…' : (last.me ? 'You: ' : '') + last.msg, right: th.unread ? '●' : last.time, cls: 'thr' + (th.unread ? ' unread' : ''), act: () => openThread(from) }; }) };
 }
+// a conversation (Dain, 2026-12-14: "make the text message thing way better"): bubbles, the time, a typing bubble while
+// they answer, Delivered under yours, and the replies you can send as buttons at the bottom
 function openThread(from) {
   const th = threads.get(from); th.unread = 0;
   const reply = (r) => {
@@ -322,12 +326,15 @@ function openThread(from) {
     if (th.msgs.length > 40) th.msgs.shift();
     fx.soundUi?.('click');
     try { r.act?.(); } catch (e) { console.warn('reply', e); }
-    back(); openThread(from);
+    render();
   };
-  push(() => ({ title: from, color: colorOf(from), rows: [
-    ...th.msgs.map((m) => ({ label: m.me ? `You: ${m.msg}` : m.msg, sub: m.time, wrap: true })),
-    ...(th.replies || []).map((r) => ({ label: `Reply: ${r.label}`, sub: 'Tap to send', wrap: true, act: () => reply(r) })),
-  ] }), th.msgs.length - 1 + (th.replies?.length ? 1 : 0));
+  push(() => { th.unread = 0; return { chat: true, title: from, color: colorOf(from), th, rows: (th.replies || []).map((r) => ({ label: r.label, act: () => reply(r) })) }; }, 0);
+}
+// someone is answering: the typing bubble until their text arrives (or `ms` runs out)
+export function typing(from, ms = 3000) {
+  if (!threads.has(from)) return;
+  const th = threads.get(from); th.typing = true; clearTimeout(th.typT); th.typT = setTimeout(() => { th.typing = false; if (open) render(); }, ms);
+  if (open) render();
 }
 export const unreadFrom = (from) => threads.get(from)?.unread || 0;
 export const repliesFor = (from) => (threads.get(from)?.replies || []).map((r) => r.label); // (debug / testing)
@@ -388,6 +395,31 @@ const CSS = `
 #phone .app span { font-size: 26px; line-height: 1; }
 #phone .app.sel { background: #fff; color: #000; }
 #phone .clock { text-align: center; padding: 22px 0 0; font: 600 54px/1 var(--hud); text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+#phone .chatHd { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 8px; padding: 7px 10px; font: 600 16px/1.1 var(--hud); letter-spacing: 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+#phone .chatHd .bk { display: grid; place-items: center; color: #0a84ff; cursor: pointer; padding: 2px 2px 2px 0; background: none; }
+#phone .chatHd .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .bd.chat { background: #000; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px 8px; font: 500 14px/1.28 var(--hud); }
+#phone .ts { align-self: center; margin: 8px 0 4px; font-size: 11px; color: rgba(235,235,245,.55); }
+#phone .bub { position: relative; max-width: 78%; padding: 6px 10px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; animation: phBub .22s ease-out both; }
+#phone .bub.them { align-self: flex-start; background: #3a3a3c; color: #fff; }
+#phone .bub.me { align-self: flex-end; background: #0a84ff; color: #fff; }
+#phone .bub.them.tail { border-bottom-left-radius: 5px; margin-bottom: 4px; }
+#phone .bub.me.tail { border-bottom-right-radius: 5px; margin-bottom: 4px; }
+#phone .dlv { align-self: flex-end; margin: -2px 2px 2px; font-size: 10px; color: rgba(235,235,245,.5); }
+#phone .bub.typ { display: flex; gap: 4px; padding: 10px 12px; }
+#phone .bub.typ i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.55); animation: phDot 1.2s infinite ease-in-out; }
+#phone .bub.typ i:nth-child(2) { animation-delay: .15s; } #phone .bub.typ i:nth-child(3) { animation-delay: .3s; }
+#phone .rep { margin-top: auto; padding-top: 10px; display: grid; gap: 6px; }
+#phone .rep small { font-size: 11px; color: rgba(235,235,245,.55); text-transform: uppercase; letter-spacing: .6px; padding-left: 4px; }
+#phone .opt { border: 1.5px solid #0a84ff; border-radius: 16px; background: transparent; color: #4aa3ff; font: 600 13.5px/1.25 var(--hud); padding: 7px 11px; text-align: left; cursor: pointer; }
+#phone .opt.sel { background: #0a84ff; color: #fff; }
+#phone .row.thr em { color: rgba(235,235,245,.55); font-weight: 500; font-size: 12px; }
+#phone .row.thr.unread em { color: #0a84ff; font-size: 14px; }
+#phone .row.thr.unread b { font-weight: 700; }
+#phone .row.thr.sel em { color: rgba(0,0,0,.55); }
+@keyframes phBub { from { opacity: 0; transform: translateY(6px) scale(.97); } }
+@keyframes phDot { 0%, 60%, 100% { opacity: .35; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { #phone .bub, #phone .bub.typ i { animation: none; } }
 #phone .note { padding: 6px 11px; font-size: 13px; background: rgba(0,0,0,.8); color: #ffd23f; }
 #feed li.phCard { display: grid; grid-template-columns: auto 1fr; gap: 9px; align-items: start; padding-right: 12px; }
 #feed li.phCard::after { display: none; }
@@ -436,7 +468,7 @@ function render() {
   body.innerHTML = '';
   root.querySelector('.t').textContent = clockText();
   if (s.home) {
-    head.innerHTML = ''; head.style.background = 'none';
+    head.innerHTML = ''; head.style.background = 'none'; head.className = 'hd';
     const clk = document.createElement('div'); clk.className = 'clock'; clk.textContent = clockText(); head.append(clk);
     body.className = 'bd home';
     top.sel = Math.min(top.sel, APPS.length - 1);
@@ -449,14 +481,15 @@ function render() {
     });
     return;
   }
-  body.className = 'bd';
+  if (s.chat) { renderChat(top, s); return; }
+  body.className = 'bd'; head.className = 'hd';
   head.textContent = s.title; head.style.background = s.color;
   top.rows = s.rows;
   top.sel = Math.max(0, Math.min(top.sel, s.rows.length - 1));
   s.rows.forEach((r, i) => {
     const b = document.createElement('button');
     b.className = 'row' + (r.wrap ? ' wrap' : '') + (r.big ? ' big' : '') + (r.dim ? ' dim' : '') + (r.cls ? ' ' + r.cls : '') + (i === top.sel ? ' sel' : '');
-    if (r.av) { const a = document.createElement('span'); a.className = 'av'; a.style.background = colorOf(r.av); a.textContent = r.av[0]; b.append(a); } else b.append(document.createElement('i'));
+    if (r.av) { const a = document.createElement('span'); a.className = 'av'; a.style.background = colorOf(r.av); a.textContent = plain(r.av)[0]; b.append(a); } else b.append(document.createElement('i'));
     const t = document.createElement('span'), l = document.createElement('b'); l.textContent = r.label; t.append(l);
     if (r.sub) { const sm = document.createElement('small'); sm.textContent = r.sub; t.append(sm); }
     const em = document.createElement('em'); em.textContent = r.right || '';
@@ -465,6 +498,36 @@ function render() {
     body.append(b);
   });
   body.children[top.sel]?.scrollIntoView({ block: 'nearest' });
+}
+function renderChat(top, s) {
+  const th = s.th;
+  head.innerHTML = ''; head.style.background = 'rgba(28,28,30,.94)'; head.className = 'hd chatHd';
+  const back_ = document.createElement('span'); back_.className = 'bk'; back_.innerHTML = '<svg viewBox="0 0 12 20" width="11" height="18"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'; back_.addEventListener('click', () => back());
+  const av = document.createElement('span'); av.className = 'av'; av.style.background = s.color; av.textContent = plain(s.title)[0];
+  const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.title;
+  head.append(back_, av, nm);
+  body.className = 'bd chat';
+  let lastTime = '';
+  th.msgs.forEach((m, i) => {
+    if (m.time !== lastTime) { const t = document.createElement('div'); t.className = 'ts'; t.textContent = m.time; body.append(t); lastTime = m.time; }
+    const next = th.msgs[i + 1], b = document.createElement('div');
+    b.className = 'bub ' + (m.me ? 'me' : 'them') + (!next || !!next.me !== !!m.me || next.time !== m.time ? ' tail' : '');
+    b.textContent = m.msg; body.append(b);
+  });
+  const lastMe = th.msgs.length && th.msgs[th.msgs.length - 1].me;
+  if (lastMe && !th.typing) { const d = document.createElement('div'); d.className = 'dlv'; d.textContent = 'Delivered'; body.append(d); }
+  if (th.typing) { const t = document.createElement('div'); t.className = 'bub them tail typ'; t.innerHTML = '<i></i><i></i><i></i>'; body.append(t); }
+  top.rows = s.rows; top.sel = Math.max(0, Math.min(top.sel, s.rows.length - 1));
+  if (s.rows.length) {
+    const box = document.createElement('div'); box.className = 'rep';
+    const lab = document.createElement('small'); lab.textContent = 'Reply'; box.append(lab);
+    s.rows.forEach((r, i) => {
+      const b = document.createElement('button'); b.className = 'opt' + (i === top.sel ? ' sel' : ''); b.textContent = r.label;
+      b.addEventListener('click', () => { top.sel = i; choose(); }); box.append(b);
+    });
+    body.append(box);
+  }
+  body.scrollTop = body.scrollHeight;
 }
 function choose() {
   const top = stack[stack.length - 1];

@@ -1,6 +1,7 @@
-// Car radio: five stations of real (public-domain, CC0) music from FreePD, streamed one track at a time from
-// assets/music/radio/ (nothing downloads until you tune in). Stations keep "playing" while you're away: each runs on
-// its own clock, so tuning back in lands mid-song like a real radio. The sound goes through a car-speaker EQ.
+// Car radio: five stations of real music streamed one track at a time from assets/music/radio/ (nothing downloads until
+// you tune in): FreePD (CC0) tracks, and on Gator Country and QC Beats 563 the hour-long royalty-free mixes Dain supplied
+// (2026-12-14), cut into 3-minute parts. Turning the radio on, getting in a car or changing station starts the station
+// at a random spot (shuffle). The sound goes through a car-speaker EQ.
 // The Illinois-side rock station also has a DJ: local news and jokes between songs (shown as text).
 // If a track can't load (offline, blocked), the old procedural music (original, made with WebAudio) plays instead.
 import { audio, play } from './fx.js';
@@ -10,9 +11,9 @@ const STATIONS = [
     bpm: 116, wave: 'square', bassWave: 'triangle', prog: [[0, 4, 7], [9, 0, 4], [5, 9, 0], [7, 11, 2]], root: 60, hat: 0.5, density: 0.7 },
   { name: 'Bayside Lo-Fi', sub: 'Chill beats', tracks: [['lofi_1', 180.0, 'Study and Relax'], ['lofi_2', 148.2, 'Chill Beat'], ['lofi_3', 177.7, 'Urban Soft Groove']],
     bpm: 78, wave: 'triangle', bassWave: 'sine', prog: [[2, 5, 9], [7, 11, 2], [0, 4, 7], [9, 0, 4]], root: 57, hat: 0.3, density: 0.45, swing: 0.12 },
-  { name: 'Gator Country', sub: 'Boot-stompin\' hits', tracks: [['country_1', 180.0, 'Still Pickin\''], ['country_2', 167.2, 'Hillbilly Swing'], ['country_3', 180.0, 'Del Rio Bravo']],
+  { name: 'Gator Country', sub: 'Boot-stompin\' hits', tracks: [['country_1', 180.0, 'Part 1'], ['country_2', 180.0, 'Part 2'], ['country_3', 179.9, 'Part 3'], ['country_4', 180.0, 'Part 4'], ['country_5', 180.0, 'Part 5'], ['country_6', 179.9, 'Part 6'], ['country_7', 180.0, 'Part 7'], ['country_8', 179.9, 'Part 8'], ['country_9', 180.0, 'Part 9'], ['country_10', 180.0, 'Part 10'], ['country_11', 179.9, 'Part 11'], ['country_12', 180.0, 'Part 12'], ['country_13', 180.0, 'Part 13'], ['country_14', 179.9, 'Part 14'], ['country_15', 180.0, 'Part 15'], ['country_16', 179.9, 'Part 16'], ['country_17', 180.0, 'Part 17'], ['country_18', 180.0, 'Part 18'], ['country_19', 179.9, 'Part 19'], ['country_20', 180.0, 'Part 20'], ['country_21', 164.4, 'Part 21']],
     bpm: 104, wave: 'sawtooth', bassWave: 'triangle', prog: [[0, 4, 7], [5, 9, 0], [7, 11, 2], [0, 4, 7]], root: 55, hat: 0.4, density: 0.6 },
-  { name: 'QC Beats 563', sub: 'Quad City hip-hop', tracks: [['beats_1', 180.0, 'Gansta Badger'], ['beats_2', 105.8, 'Hip Hop Driver'], ['beats_3', 152.6, 'Rap Bad Brass Groove']],
+  { name: 'QC Beats 563', sub: 'Quad City hip-hop', tracks: [['beats_1', 180.0, 'Part 1'], ['beats_2', 180.0, 'Part 2'], ['beats_3', 179.9, 'Part 3'], ['beats_4', 180.0, 'Part 4'], ['beats_5', 180.0, 'Part 5'], ['beats_6', 179.9, 'Part 6'], ['beats_7', 180.0, 'Part 7'], ['beats_8', 179.9, 'Part 8'], ['beats_9', 180.0, 'Part 9'], ['beats_10', 180.0, 'Part 10'], ['beats_11', 179.9, 'Part 11'], ['beats_12', 180.0, 'Part 12'], ['beats_13', 180.0, 'Part 13'], ['beats_14', 179.9, 'Part 14'], ['beats_15', 180.0, 'Part 15'], ['beats_16', 179.9, 'Part 16'], ['beats_17', 180.0, 'Part 17'], ['beats_18', 180.0, 'Part 18'], ['beats_19', 179.9, 'Part 19'], ['beats_20', 180.0, 'Part 20'], ['beats_21', 139.1, 'Part 21']],
     bpm: 90, wave: 'square', bassWave: 'sine', prog: [[0, 3, 7], [8, 0, 3], [5, 8, 0], [7, 10, 2]], root: 50, hat: 0.7, density: 0.35, swing: 0.08 },
   { name: '97.3 The Other Side', sub: 'Illinois-side rock, news & nonsense', tracks: [['rock_2', 180.0, 'Limit 70'], ['rock_3', 180.0, 'Rebel'], ['rock_4', 180.0, 'Careless Riot'], ['rock_5', 93.7, 'Uberpunch']],
     bpm: 122, wave: 'sawtooth', bassWave: 'square', prog: [[0, 4, 7], [10, 2, 5], [5, 9, 0], [7, 11, 2]], root: 52, hat: 0.6, density: 0.55, talk: true },
@@ -54,6 +55,9 @@ function onAir(i) {
   for (const t of st.tracks) { if (p < t[1]) return { file: t[0], at: p, len: t[1], title: t[2] }; p -= t[1]; }
   return { file: st.tracks[0][0], at: 0, len: st.tracks[0][1], title: st.tracks[0][2] };
 }
+// a random spot on the station's playlist (Dain, 2026-12-14): turning the radio on, getting in a car or changing station
+// never starts from the same place twice
+function shuffle(i) { const total = STATIONS[i].tracks.reduce((a, t) => a + t[1], 0); OFFSET[i] = Math.random() * total; cur = null; }
 function tune(ac) {
   const i = radio.station, A = onAir(i);
   if (failed.has(A.file)) { cur = null; return; }
@@ -130,7 +134,7 @@ export function updateRadio(inCar, dt = 1 / 60) {
   if (!master) chain(ac, out);
   const on = inCar && radio.on;
   master.gain.setTargetAtTime(on ? 0.55 : 0, ac.currentTime, 0.3);
-  if (on && !want) { want = true; tune(ac); }
+  if (on && !want) { want = true; shuffle(radio.station); tune(ac); }
   if (!on && want) { want = false; setTimeout(() => { if (!want && el) el.pause(); }, 900); }
   // a track that won't start within a few seconds: fall back to the synth for now
   if (on && cur && !cur.ok && (waitT -= dt) <= 0) { failed.add(cur.file); cur = null; }
@@ -146,7 +150,7 @@ export function nextStation() {
   if (!radio.on) { radio.on = true; radio.station = 0; }
   else if (radio.station === STATIONS.length - 1) radio.on = false;
   else radio.station++;
-  step = 0;
+  step = 0; if (radio.on) shuffle(radio.station);
   const { ac } = audio();
   play('radio_tune', 0.22, { dur: 0.35, offset: Math.random() * 1.0 }); // the dial's hiss between stations
   if (ac && master) { if (radio.on && want) tune(ac); else if (!radio.on && el) el.pause(); }
