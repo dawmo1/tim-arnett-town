@@ -8,6 +8,7 @@ import { letterbox } from '../cutscene.js';
 import { keep } from './mode.js';
 import * as W from '../world.js';
 import { camReach, ceilAt } from '../modelfloors.js';
+import { rayOBB } from '../util.js';
 
 let subT = 0, cur = null, subEl = null, titleEl = null, onDone = null, solids = () => [];
 // the vehicles the camera must stay out of (index.js: the game's vehicle list); a camera inside a car sees through its roof
@@ -49,11 +50,27 @@ function blocked(c, l) {
   let dx = c[0] - l[0], dy = c[1] - l[1], dz = c[2] - l[2]; const d = Math.hypot(dx, dy, dz); if (d < 0.3) return 1;
   dx /= d; dy /= d; dz /= d;
   const indoor = ceilAt(l[0], l[2], l[1], 0.02) < Infinity, t0 = indoor ? 0 : Math.min(0.9, d * 0.5);
+  // a camera out in the open aimed at a point inside (a house front framed on its door): the walls in between are the
+  // shot, so they don't pull it in (it used to come in through the front window and end up on the stairs)
+  // (a map building you can't walk into, framed on a point inside it, is the same: walls all round, no ceiling)
+  const wallsOk = (indoor || shut(l)) && ceilAt(c[0], c[2], c[1], 0.02) === Infinity && !shut(c);
   const ox = l[0] + dx * t0, oy = l[1] + dy * t0, oz = l[2] + dz * t0, span = d - t0;
-  let t = Math.min(span, W.rayBuildings(ox, oy, oz, dx, dy, dz, span));
-  t = Math.min(t, camReach(ox, oy, oz, dx, dy, dz, t));
+  let t = wallsOk ? span : Math.min(span, W.rayBuildings(ox, oy, oz, dx, dy, dz, span));
+  if (!wallsOk) t = Math.min(t, camReach(ox, oy, oz, dx, dy, dz, t));
+  // a parked car between the two: the camera comes in to this side of it (a shot through a car's windows, Dain 2026-12-14)
+  for (const v of solids()) {
+    if (!v || !v.T || Math.abs(v.x - (l[0] + c[0]) / 2) > d / 2 + 6 || Math.abs(v.z - (l[2] + c[2]) / 2) > d / 2 + 6 || inBox(v, l, 0.3)) continue;
+    const s = Math.sin(v.h), co = Math.cos(v.h), hy = (v.T.hgt || 1.5) / 2;
+    const tv = rayOBB(ox, oy, oz, dx, dy, dz, v.x, (v.y ?? 0) + hy, v.z, s, co, v.T.len / 2 + 0.2, hy + 0.1, co, -s, v.T.wid / 2 + 0.2);
+    if (tv < t) t = Math.max(0, tv - 0.3);
+  }
   if (t >= span - 0.01) return 1;
   return Math.max(0.35, t0 + t - 0.35) / d; // (the share of the way out the camera may go)
+}
+// walled in on all four sides within 30 m (inside a building's footprint)
+function shut(p) {
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (W.rayBuildings(p[0], p[1], p[2], dx, 0, dz, 30) >= 30) return false;
+  return true;
 }
 // shots without their own move drift a little (a slow push in and a slight orbit): nothing in a scene sits dead still
 function drift(s, k, i) {

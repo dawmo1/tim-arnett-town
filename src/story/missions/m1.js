@@ -47,10 +47,10 @@ export default {
     const g = W.groundHeight(HOME.x, HOME.z), me = ctx.me(), T = run.truck;
     run.st = 'intro';
     run.cut([
-      { dur: 4.4, title: 'Cologne Run', cam: [HOME.x + 17, g + 4.2, HOME.z + 2], to: { cam: [HOME.x + 11, g + 2.8, HOME.z + 1] }, look: [HOME.door.x, g + 2.2, HOME.door.z - 2],
+      { dur: 4.4, title: 'Cologne Run', cam: [HOME.x + 8.5, g + 3.2, HOME.z - 1.2], to: { cam: [HOME.x + 5.5, g + 2.2, HOME.z + 0.4] }, look: [HOME.door.x, g + 2.2, HOME.door.z - 2],
         at: () => ctx.place(HOME.x + 1, g, HOME.z, Math.PI / 2) },
       () => ({ dur: 3.2, ...onFace(me), line: ['Flynn', "Tim's at work till six."] }),
-      { dur: 3.6, cam: [T.x + 7, g + 2.4, T.z + 4.5], to: { cam: [T.x + 6, g + 1.9, T.z + 3] }, look: [T.x, g + 1, T.z], line: ['Flynn', "And his truck's just sitting there. Keys on the hook."] },
+      { dur: 3.6, cam: [T.x + 7, g + 2.4, T.z - 4.5], to: { cam: [T.x + 6, g + 1.9, T.z - 3.2] }, look: [T.x, g + 1, T.z], line: ['Flynn', "And his truck's just sitting there. Keys on the hook."] },
       () => ({ dur: 4.2, ...onFace(me, 3.4, -0.9), line: ['Flynn', 'Eau Bro at SouthPark. A whole wall of cologne and one kid at the register.'] }),
       () => ({ dur: 3.2, ...onFace(me, 2.2, 0.3), line: ['Flynn', "In and out. He'll never even know it was gone."] }),
     ], () => { ctx.camBehind(me.h); run.checkpoint('truck'); run.st = 'truck'; run.line("Get in *Tim's truck*."); });

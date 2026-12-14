@@ -71,7 +71,7 @@ export default {
       if (cp === 'possum') { ctx.camBehind(ctx.me().h); run.st = 'find'; run.line('Kill the #possum# in Gavin\'s backyard.'); return; }
       const g = W.groundHeight(GAVIN_HOUSE.x, GAVIN_HOUSE.z + 8);
       run.cut([
-        { dur: 4.4, title: 'Possum Problems', cam: [GAVIN_HOUSE.x - 14, g + 5, GAVIN_HOUSE.z + 20], to: { cam: [GAVIN_HOUSE.x - 8, g + 3.5, GAVIN_HOUSE.z + 15] }, look: [GAVIN_HOUSE.x, g + 3, GAVIN_HOUSE.z - 4] },
+        { dur: 4.4, title: 'Possum Problems', cam: [GAVIN_HOUSE.x - 14, g + 5, GAVIN_HOUSE.z + 20], to: { cam: [GAVIN_HOUSE.x - 8, g + 3.5, GAVIN_HOUSE.z + 15] }, look: [GAVIN_HOUSE.x, g + 3, GAVIN_HOUSE.z + 6] },
         () => ({ dur: 3.6, ...onFace(ctx.me(), 2.6, 0.5), line: ['Flynn', "Gavin's place. Somewhere back there's a possum with a death wish."] }),
         { dur: 3.2, cam: [GAVIN_HOUSE.yard.x + 4, g + 1.2, GAVIN_HOUSE.yard.z + 4], look: [GAVIN_HOUSE.yard.x, W.groundHeight(GAVIN_HOUSE.yard.x, GAVIN_HOUSE.yard.z) + 0.2, GAVIN_HOUSE.yard.z], line: ['Flynn', 'Come here, you little trash cat.'] },
       ], () => { ctx.camBehind(ctx.me().h); run.checkpoint('possum'); run.st = 'find'; run.line('Kill the #possum# in Gavin\'s backyard.'); });
