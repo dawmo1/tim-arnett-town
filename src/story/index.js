@@ -13,6 +13,7 @@ import m1 from './missions/m1.js';
 import m2 from './missions/m2.js';
 import { tvHint, tvPlay, tvBusy } from './missions/m2.js';
 import m3 from './missions/m3.js';
+import m4 from './missions/m4.js';
 import tae from './missions/tae.js';
 import josh from './missions/josh.js';
 import pizza from './missions/pizza.js';
@@ -23,7 +24,7 @@ import * as rage from './rage.js';
 import * as screens from './screens.js';
 import { storyPush } from '../net.js';
 
-export const MISSIONS = [m1, m2, m3];
+export const MISSIONS = [m1, m2, m3, m4];
 export const SIDES = [tae, josh, pizza, sickday, gavinw]; // side jobs: started by a text reply, not a marker; they never move the story on
 const findM = (id) => MISSIONS.find((m) => m.id === id) || SIDES.find((m) => m.id === id);
 const SAVE = 'tat-story-progress';

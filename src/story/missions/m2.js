@@ -418,3 +418,5 @@ export function tvPlay(ctx) {
   return true;
 }
 export const tvBusy = () => !!free;
+// (Mission 4 and later scenes in the house use the same spots and the same two-person staging)
+export { LIVING, ROOM, BASE, HALL_UP, LIV_TV, stage, ots, floorY, onFace };

@@ -167,10 +167,15 @@ function airPose(P, vy, ta, t) {
 // stretch, roll the neck, hands on hips), staggered by the person's seed so a crowd doesn't move in step
 const IDLES = ['look', 'scratch', 'watch', 'shift', 'stretch', 'neck', 'hips', 'look', 'shift'];
 const IDLE_DUR = { look: 3.2, scratch: 2.2, watch: 2.4, shift: 4, stretch: 2.6, neck: 2.2, hips: 4.5 };
+// in a story cut-scene only the quiet ones (a look round, a weight shift): nobody stretches through a dramatic line
+let calm = false;
+export function calmIdles(on) { calm = !!on; }
+const LOUD = new Set(['scratch', 'watch', 'stretch', 'neck', 'hips']);
 function idleGesture(P, ch, t, dt) {
+  if (ch.idle && calm && LOUD.has(ch.idle.n)) ch.idle = null;
   if (!ch.idle) {
     ch.idleWait = (ch.idleWait ?? 1.5 + (ch.seed % 4)) - dt; if (ch.idleWait > 0) return;
-    ch.idleN = (ch.idleN ?? Math.floor(ch.seed * 7)) + 1; const n = IDLES[ch.idleN % IDLES.length]; ch.idle = { n, k: 0, dur: IDLE_DUR[n] };
+    ch.idleN = (ch.idleN ?? Math.floor(ch.seed * 7)) + 1; let n = IDLES[ch.idleN % IDLES.length]; if (calm && LOUD.has(n)) n = ch.idleN % 2 ? 'shift' : 'look'; ch.idle = { n, k: 0, dur: IDLE_DUR[n] };
   }
   const g = ch.idle; g.k += dt / g.dur;
   if (g.k >= 1) { ch.idle = null; ch.idleWait = 3 + ((ch.seed * 13.7 + t) % 6); return; }

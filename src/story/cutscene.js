@@ -13,6 +13,7 @@ import { keep } from './mode.js';
 import * as W from '../world.js';
 import { camReach, ceilAt } from '../modelfloors.js';
 import { rayOBB } from '../util.js';
+import { calmIdles } from '../people/pose.js';
 
 let subT = 0, cur = null, subEl = null, titleEl = null, onDone = null, solids = () => [];
 // the vehicles the camera must stay out of (index.js: the game's vehicle list); a camera inside a car sees through its roof
@@ -109,13 +110,14 @@ function fader() {
   return fadeEl;
 }
 export function play(shots, done) {
-  dom();
+  dom(); calmIdles(true);
   cur = { shots, i: -1, t: 0, st: 0, shot: null };
   onDone = done || null;
   letterbox(true);
   next();
 }
 export const active = () => !!cur;
+export const where = () => (cur && cur.shot ? { i: cur.i, k: cur.st / cur.shot.dur, n: cur.shots.length } : null); // (debug / testing)
 // a subtitle during play (no bars, no camera: a phone call while you drive, someone shouting in a fight)
 export function sub(who, text, secs = 3.5) {
   dom(); if (cur) return;
@@ -138,7 +140,7 @@ export const closedAt = () => closed; // (story index.js ownsEsc)
 function finish() {
   if (!cur) return;
   closed = performance.now();
-  cur = null; subEl.hidden = true; subT = 0; titleEl.hidden = true;
+  cur = null; subEl.hidden = true; subT = 0; titleEl.hidden = true; calmIdles(false);
   if (fadeEl) fadeEl.style.opacity = '0';
   letterbox(false);
   const f = onDone; onDone = null;

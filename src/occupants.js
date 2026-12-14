@@ -46,7 +46,7 @@ export function updateOccupants(cars, cam, dt) {
       const P = v.mesh.userData.parts;
       for (let i = 0; i < crew.n; i++) {
         const seat = P.seats[SEATS[i]]; if (!seat) break;
-        const ch = makeCharacter(roleLook(i === 0 || crew.role === 'police' ? crew.role || 'x' : 'x', rnd));
+        const ch = makeCharacter(crew.looks?.[i] || roleLook(i === 0 || crew.role === 'police' ? crew.role || 'x' : 'x', rnd)); // (crew.looks: story mode's own people at the wheel)
         ch.g.position.set(seat.x, seat.y - 0.5, seat.z);
         v.mesh.userData.body.children[0].add(ch.g);
         list.push({ ch, seat: SEATS[i] });

@@ -3400,7 +3400,7 @@ function updatePlayer(dt) {
     if (me.reloadT <= 0) { const w = WEAPONS[me.weapon], a = ammoOf(me.weapon), n = UNLIMITED_AMMO ? w.mag - a.mag : Math.min(w.mag - a.mag, a.res); a.mag += n; takeRes(a, n); refreshWeaponHud(); }
   }
   myAct = anim.update(dt); // the action playing now (src/anim.js), if any
-  me.ch.g.visible = true;
+  me.ch.g.visible = !me.hidden; // (hidden: a story cut-scene somewhere he isn't)
   if (me.enter) { enterUpdate(dt); me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; me.moveSpeed = 3; return; }
   if (me.exitT > 0 && me.veh) { // still sat: push the door open
     const v = me.veh;
@@ -5191,7 +5191,12 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
     me.veh = v; me.seat = 0; v.driver = net.uid; v.mode = 'free'; v.localSim = false; v.tgt = null; v.unlocked = true; v.stolenOnce = true; v.doorOpen = 0; v.needsHotwire = false;
     v.speed = 0; v.vx = v.vz = 0; me.x = v.x; me.z = v.z; me.ch.g.visible = true; camYaw = v.h; camPitch = 0.12; camDist = null;
     writeVeh(v, true);
-  }, callCops: () => crime('tipoff', me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z) });
+  }, callCops: () => crime('tipoff', me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z),
+  // cut-scene set pieces (Mission 4's flashback, Mission 5): gunfire that only looks and sounds real, a dent, Flynn out of
+  // the frame, and the colour grade of a memory
+  shotFx: (from, to, kind = 'rifle') => { fx.tracer(from, to); fx.muzzleFlash(from); fx.soundShot(kind, 0, from.x, from.z); },
+  hurtCar: (v, n) => damageVehicle(v, n), hideMe: (on) => { me.ch.g.visible = !on; me.hidden = !!on; },
+  grade: (css) => { renderer.domElement.style.filter = css || ''; } });
 // Flynn's rage (src/story/rage.js): the vape hit, the rage's shout, the blackout's wreckage and the cops it brings
 story.rage.initRage({ me: () => me, say: (t) => say(me, t, 2.5), fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; }, feed: (t) => ui.addFeed(t),
   sound: (k) => { if (k === 'rage') fx.soundHit('none', true); },
