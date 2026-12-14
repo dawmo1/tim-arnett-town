@@ -336,7 +336,7 @@ function talkTim(run) {
         ctx.lock();
         // (Dain, 2026-12-14: Flynn holds a controller and reacts to the game, and the camera sits far enough back to show him)
         const pad = { lean: 0, react: null, rt: 0 }; ctx.gamePad?.(pad);
-        const back = [over[0] + (over[0] - ROOM.x) * 0.9, over[1] - 0.12, over[2] + (over[2] - ROOM.z) * 2.2];
+        const back = [ROOM.x + 0.62, y + 1.98, ROOM.z + 1.35]; // (just over the gaming chair's back)
         cut.hold(back, scr); // (Flynn's shoulders and hands in the corner, the TV filling the rest)
         run.line('Play *James Roodhouse Town 5*.', 2);
         const tick = setInterval(() => { pad.rt = Math.max(0, pad.rt - 0.05); if (pad.rt <= 0) pad.react = null; }, 50);
