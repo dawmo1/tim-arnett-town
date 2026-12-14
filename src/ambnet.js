@@ -197,6 +197,9 @@ function sync() {
   }
   for (const [key, E] of want.c) {
     let M = mCars.get(key);
+    // knocked loose or carjacked here since the last look (freeTraffic cleared v.amb): no longer a mirror. Its record can
+    // still come in for a moment; writing to the missing v.amb threw every sync and cut those frames short.
+    if (M && (!M.v.amb || M.v.mode !== 'traffic')) { mCars.delete(key); M = null; }
     if (!M || !ctx.vehById.get(M.v.id) || M.v !== ctx.vehById.get(M.v.id)) {
       const id = E.id[0] === 't' ? 'a' + cleanUid(E.owner) + '_' + E.id : E.id;
       if ((gaveUp.get(id) || 0) > nowMs) continue; // just became a police unit here (claimPatrol in main.js)
