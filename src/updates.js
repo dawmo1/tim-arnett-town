@@ -4,6 +4,9 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.12', date: '2026-12-14', title: 'New site icon', items: [
+    'The browser tab, bookmarks and phone home screens now show the gold V.',
+  ] },
   { v: '0.9.11', date: '2026-12-14', title: 'Smoother intro', items: [
     'The animated title intro no longer flickers or stutters, and the logo no longer jumps between fonts.',
   ] },
