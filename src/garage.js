@@ -191,6 +191,7 @@ function remember(v, where) {
   else if (!full()) v.personal = store.cars.push(rec) - 1;
   else return false;
   store.sel = v.personal; v.stolenOnce = true; v.keep = true; live = v; save();
+  ctx.writeVeh?.(v); // (its record now says it's ours at once, not only once it next moves)
   return true;
 }
 // property agent: park the car you drove in into a property's garage (it leaves the street). Returns its slot or -1.
@@ -262,7 +263,9 @@ const levels = (path, names, prices, info) => names.map((n, i) => opt(n, path, i
 const swatch = (c) => `<i class="sw" style="background:#${c.toString(16).padStart(6, '0')}"></i>`;
 // a street car that isn't yours yet (Dain, 2026-12-14): register it or sell it, no mods until it's registered
 // (every car that isn't yours or another player's: types with no registration price can only be sold)
-export const street = (v) => !mine(v) && !v.owner;
+// (and never another player's: their record's owner, or a car that came out of their garage, its id made from their uid;
+// Dain 2026-12-14, "make it so people can't sell other people's cars")
+export const street = (v) => !mine(v) && !v.owner && !ctx?.othersCar?.(v);
 function menu(v) {
   if (street(v)) return ownRows(v);
   const bike = v.T.bike;
@@ -362,7 +365,7 @@ function ownRows(v) {
     ] }];
   }
   const tp = trackerPrice(v.ti), sv = streetValue(v.ti);
-  if (v.owner) return []; // another player's own car: Arnett Auto won't buy it or put it in your name
+  if (v.owner || ctx?.othersCar?.(v)) return []; // another player's own car: Arnett Auto won't buy it or put it in your name
   if (!tp || !sv || v.T.police || v.T.mil || v.T.plane || v.T.siren) return [{ label: 'No work on this one', info: "This shop won't register, buy or mod this vehicle", ok: () => false, no: "This shop won't touch it", act: () => {} }];
   const shop = S?.o?.name || 'Arnett Auto', wait = streetReadyIn(shop);
   return [

@@ -116,7 +116,8 @@ const PROP_AT = {
   cards: ['handL', [0, -0.1, 0.03], [0, 0, 0]],
   hotdog: ['handR', [0, -0.1, 0.05], [0, 0, Math.PI / 2]],
   beer: ['handR', [0, -0.09, 0.04], [0, 0, 0]],
-  pad: ['handR', [-0.07, -0.07, 0.05], [0.2, 0, 0]], // a game controller held in both hands (made here, not in people.glb)
+  pad: ['handR', [-0.07, -0.07, 0.05], [0.2, 0, 0]],
+  duffel: ['handL', [0.02, -0.06, 0], [0, 0, 0]], // story M1: Flynn's Midwestern Iron gym duffel (made here) // a game controller held in both hands (made here, not in people.glb)
 };
 // a game controller: a dark body with two grips, sticks and a couple of coloured buttons
 let padGeo = null;
@@ -136,12 +137,40 @@ function padMesh() {
   }
   return padGeo.clone();
 }
+// a gym duffel hanging from the hand by its two straps: black, a red end panel, MIDWESTERN IRON on both sides
+let duffelGeo = null;
+function duffelMesh() {
+  if (!duffelGeo) {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#16171a'; g.fillRect(0, 0, 512, 128);
+    g.fillStyle = '#b3261e'; g.fillRect(0, 96, 512, 10);
+    g.font = 'bold 54px Impact, "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#f2f2f2'; g.fillText('MIDWESTERN IRON', 256, 52);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const black = new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.85 }), red = new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.7 });
+    const side = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
+    const grp = new THREE.Group();
+    // the body: a rounded tube along z (it hangs beside the leg, its length front to back)
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.56, 16, 1, false), black);
+    body.rotation.x = Math.PI / 2; body.position.y = -0.24; grp.add(body);
+    for (const sx of [-1, 1]) { // red end caps
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.132, 0.03, 16), red); cap.rotation.x = Math.PI / 2; cap.position.set(0, -0.24, sx * 0.28); grp.add(cap);
+      const lbl = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.115), side); lbl.position.set(sx * 0.1335, -0.24, 0); lbl.rotation.y = sx * Math.PI / 2; grp.add(lbl);
+    }
+    const strap = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.9 });
+    for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.15, 0.012), strap); st.position.set(0, -0.06, sx * 0.05); st.rotation.x = -sx * 0.35; grp.add(st); }
+    grp.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    duffelGeo = grp;
+  }
+  return duffelGeo.clone();
+}
 export function setProp(ch, name, on = true) {
   if (!ch.bones) return null;
   let o = ch.props[name];
   if (on && !o) {
     const at = PROP_AT[name]; if (!at) return null;
-    o = name === 'pad' ? padMesh() : propMesh(name, ch.mat); if (!o) return null;
+    o = name === 'pad' ? padMesh() : name === 'duffel' ? duffelMesh() : propMesh(name, ch.mat); if (!o) return null;
     canonicalChild(ch.bones[at[0]], at[0], o, at[1], at[2]);
     ch.props[name] = o;
   }

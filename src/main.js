@@ -1567,7 +1567,7 @@ function applyVehicle(id, rec) {
   v.mode = 'free'; v.localSim = false;
   if (rec.d !== net.uid) v.fst = null; // someone else writes its motion now
   const nt = netTarget(rec); if (!(v.tgt && v.tgt.t > nt.t)) v.tgt = nt; // (a newer full-rate update may already be in)
-  v.hp = rec.hp; v.driver = rec.d || ''; v.burnAt = rec.b || 0; v.burnBy = rec.bb || ''; v.owner = rec.po || ''; // (po: a player's insured car: its owner)
+  v.hp = rec.hp; v.driver = rec.d || ''; v.burnAt = rec.b || 0; v.burnBy = rec.bb || ''; v.owner = rec.po || v.owner || ''; // (po: a player's car: its owner; once known it sticks, so a record without it can't make it a free car to sell)
   v.cargo = cargoOf(rec.cg); // (a business load someone's moving: anyone can take it to a fence)
   if (!v.burnAt && v.fire) { fx.stopFire(v.fire); v.fire = null; } // put out (extinguisher or a repair) on the owner's side
   if (rec.e) v.exploded = true;
@@ -4549,7 +4549,10 @@ initPayouts({ db: roomDb, uid: () => net.uid, ready: () => profileReady, save: (
 bounty.initBounty({ alive: () => playing && !me.dead, db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
   alert: (total, added) => { ui.announce('CONTRACT ON YOU', `${added < total ? `+$${added.toLocaleString('en-US')}: ` : ''}$${total.toLocaleString('en-US')} on your head. Stay alive ${bounty.SURVIVE / 60000} minutes and it's yours`, '#ff3b30'); fx.soundLock(true); },
   pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), posOf: (uid) => { const r = remotes.get(uid); return r && !r.dead ? { x: r.x, z: r.z } : null; } });
-garage.initGarage({ spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty(),
+// a car that came out of another player's garage (deliverCar: its id is 'a' + their uid + '_d...'), even before its record says whose
+const myIdTag = () => `a${(net.uid || 'me').replace(/[^A-Za-z0-9]/g, '').slice(0, 28)}_`;
+const othersCar = (v) => !!v && typeof v.id === 'string' && /^a[A-Za-z0-9]{1,28}_d/.test(v.id) && !v.id.startsWith(myIdTag()) && v.personal === undefined;
+garage.initGarage({ othersCar, spawn: (ti, c, label) => deliverCar(ti, label, c), remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, vehicles: () => vehicles, myVeh: () => (me.seat ? null : me.veh), repair: repairCar, writeVeh: (v) => writeVeh(v, true), close: closeShop, saved: () => markDirty(),
   // who wrecked a personal car: another player (they pay the deductible), else null (you, the police, townspeople)
   destroyer: (v) => { const u = v.burnBy || ''; return u && u !== net.uid && u !== 'police' && net.players[u] ? { uid: u, name: nameOf(u) } : null; }, // (burnBy: the same player whose own game bills them, checkDeductibles)
   // a bought plane at the airport, a boat at a marina, a car in a property garage: an exact spot
@@ -5127,7 +5130,7 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, lock: () => { 
   enterRoom: (st) => enterRoom(st), leaveRoom: () => leaveRoom(), room: () => interior.room, nearExit: () => interior.nearExit(me.x, me.z),
   clearWanted: () => { police.clearAll(); resetWanted(); }, teleport: async (x, z, h) => { await teleport(x, z, true); if (me.veh) me.veh.h = h; else me.h = h; camYaw = h; },
   addCash: (n, why) => addCash(n, why), paused: () => paused || shopOpen, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
-  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), holster: () => { if (me.weapon) selectWeapon(0); }, gamePad: (st) => { if (st) { me.ch.game = st; if (!anim.playing('game')) anim.play('game', 1, { loop: true }); } else { me.ch.game = null; anim.stop('game'); } }, throwAt: (h) => { camYaw = h; me.h = h; me.swing = 1; },
+  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), carry: (name, on) => setProp(me.ch, name, on), holster: () => { if (me.weapon) selectWeapon(0); }, gamePad: (st) => { if (st) { me.ch.game = st; if (!anim.playing('game')) anim.play('game', 1, { loop: true }); } else { me.ch.game = null; anim.stop('game'); } }, throwAt: (h) => { camYaw = h; me.h = h; me.swing = 1; },
   eject: () => { if (me.veh) ejectMe(); me.enter = null; me.exitStep = null; }, // (a checkpoint restart: out at once)
   seat: (v) => { // a mission checkpoint: straight in at the wheel (no walk up, no door, no hotwire)
     if (me.veh && me.veh !== v) ejectMe();

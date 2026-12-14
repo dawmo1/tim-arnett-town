@@ -58,6 +58,8 @@ export default {
   step(run, dt) {
     const { ctx } = run, me = ctx.me(), T = run.truck, inTruck = me.veh === T, room = ctx.room();
     if (run.guards) stepGuards(run, dt);
+    // the Midwestern Iron duffel in his hand from the mall until it goes to Gavin (out of sight while he drives)
+    const bag = !!run.bag && !me.veh && !me.dead; if (bag !== !!run.bagOn) { run.bagOn = bag; ctx.carry?.('duffel', bag); }
     if (run.st === 'busy') return;
     if (carGone(T) || T.hp <= 0) { run.fail("Tim's truck was wrecked"); return; }
     switch (run.st) {
@@ -131,6 +133,7 @@ export default {
   // the corner store counter (main.js): the vape, while this mission waits for it
   vapeBought(run) { if (run.st === 'vape') run.bought = true; },
   end(run) {
+    if (run.bagOn) { run.bagOn = false; ctx_(run).carry?.('duffel', false); }
     ctx_(run).removeStore(EAU_BRO);
     for (const w of run.guards || []) dismount(w);
   },
@@ -152,7 +155,7 @@ const ctx_ = (run) => run.ctx;
 function atMall(run) {
   const { ctx } = run;
   run.checkpoint('door');
-  run.st = 'door';
+  run.st = 'door'; run.bag = true;
   Object.assign(EAU_BRO, { cooldown: 0, progress: 0, robbed: false, alarm: false, alarmed: false }); ctx.addStore(EAU_BRO);
   run.doorMark = marker(run, EAU_BRO.x, EAU_BRO.z - 0.7, 0xffd23f, 1.1, 2.2);
   run.line('Go into *Eau Bro*.');
@@ -177,7 +180,7 @@ async function resume(run, cp) {
     case 'door': case 'chase':
       await ctx.teleport(EAU_BRO.x, EAU_BRO.z - 4, 0); if (run.done) return;
       truckAt(MALL_LOT.x, MALL_LOT.z, 0);
-      if (cp === 'door') atMall(run); else guardsArrive(run);
+      if (cp === 'door') atMall(run); else { run.bag = true; guardsArrive(run); }
       return;
     case 'meet':
       await ctx.teleport(lot.x, lot.z, lot.h); if (run.done) return;
@@ -268,7 +271,7 @@ function meetGavin(run) {
   run.gavin = person(run, 'teen', BREEZE.x + gx - 2, BREEZE.z + gz, BREEZE.out, GAVIN_LOOK.slice());
   run.gavinHp = run.gavin.hp;
   run.gavinMark = headArrow(run, run.gavin, 0x40c4ff); // (who to talk to: the arrow over his head)
-  run.st = 'meet'; run.line('Give the cologne to @Gavin@.');
+  run.st = 'meet'; run.bag = true; run.line('Give the cologne to @Gavin@.');
 }
 function talk(run) {
   const { ctx } = run, me = ctx.me(), G = run.gavin;
@@ -277,7 +280,7 @@ function talk(run) {
   run.cut([
     () => ({ dur: 2.8, ...overShoulder(me, G), line: ['Gavin', 'Flynn! Tell me you got it.'] }),
     () => ({ dur: 3.4, ...overShoulder(G, me), line: ['Flynn', 'Every bottle. Eau Bro is cleaned out.'] }),
-    () => ({ dur: 3.0, ...overShoulder(me, G), line: ['Gavin', "Legend. Here's your cut."], at: () => ctx.addCash(750, 'Gavin paid for the cologne') }),
+    () => ({ dur: 3.0, ...overShoulder(me, G), line: ['Gavin', "Legend. Here's your cut."], at: () => { run.bag = false; ctx.addCash(750, 'Gavin paid for the cologne'); } }),
     () => ({ dur: 4.0, ...onFace(G, 2.4, -0.5), line: ['Gavin', "Hey, while I've got you. There's a possum living in my backyard."] }),
     () => ({ dur: 3.8, ...onFace(G, 2.0, 0.4), line: ['Gavin', 'It hisses at me every night. Can you come get rid of it?'] }),
     () => ({ dur: 3.0, ...overShoulder(G, me), line: ['Flynn', 'A possum. Sure. Whatever.'] }),
