@@ -4,6 +4,15 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.18', date: '2026-12-14', title: 'Players are back on screen', items: [
+    'Fixed other players sometimes being invisible.',
+    'A contract on your head now shows a big warning and a countdown on screen.',
+    'You can ring the doorbell at other players\' garages and hangars, and you go into whichever room they\'re in.',
+    'Nobody can sell or register a car that belongs to another player.',
+    'Stuck in a wall? Open the weapon wheel and press K to respawn.',
+    'Police cars chase a little slower, so they no longer stick to your car.',
+    'Fixed invisible walls around some driveways and walks.',
+  ] },
   { v: '0.9.17', date: '2026-12-14', title: 'Hot cars and cheaper sales', items: [
     'Mod shops only offer to register or sell a car that isn\'t yours. Register it to open up the mods.',
     'Car sale prices are halved, for street cars and your own.',
