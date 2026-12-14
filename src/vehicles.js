@@ -944,6 +944,9 @@ export function stepVehicle(v, inp, dt) {
       const step = floor - v.y;
       v.vy = dt > 0 ? step / dt : 0;
       if (step < 0.2 && !(v.lastStep > 0.06)) v.vy = Math.min(v.vy, 1.2); // a lone curb is a jolt, not a launch (ramps keep rising)
+      // (and the climb can't outrun the car: a slow car lifted in one frame, a ledge at walking pace or a car put down a
+      // little under the ground, got that frame's whole rise as speed and was thrown metres into the air)
+      v.vy = Math.min(v.vy, Math.max(1.2, Math.hypot(v.vx || 0, v.vz || 0) * 0.7));
       v.lastStep = step;
       if (v.vy < 0) v.vy = 0;
       v.y = floor;
