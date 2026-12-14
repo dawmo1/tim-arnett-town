@@ -46,13 +46,17 @@ export default {
     run.truck.mission = true;
     const g = W.groundHeight(HOME.x, HOME.z), me = ctx.me(), T = run.truck;
     run.st = 'intro';
+    // (Dain, 2026-12-14 evening: "I want those parts of the mission to be cinematic especially the intro"): the story's
+    // first picture. Down out of the sky onto Robin Ct, Flynn on the porch from the steps, the truck like an advert,
+    // a long lens on his face while he talks himself into it, the title over the wide.
+    const fx = HOME.x + 1, fz = HOME.z;
     run.cut([
-      { dur: 4.4, title: 'Cologne Run', cam: [HOME.x + 8.5, g + 3.2, HOME.z - 1.2], to: { cam: [HOME.x + 5.5, g + 2.2, HOME.z + 0.4] }, look: [HOME.door.x, g + 2.2, HOME.door.z - 2],
-        at: () => ctx.place(HOME.x + 1, g, HOME.z, Math.PI / 2) },
-      () => ({ dur: 3.2, ...onFace(me), line: ['Flynn', "Tim's at work till six."] }),
-      { dur: 3.6, cam: [T.x + 7, g + 2.4, T.z - 4.5], to: { cam: [T.x + 6, g + 1.9, T.z - 3.2] }, look: [T.x, g + 1, T.z], line: ['Flynn', "And his truck's just sitting there. Keys on the hook."] },
-      () => ({ dur: 4.2, ...onFace(me, 3.4, -0.9), line: ['Flynn', 'Eau Bro at SouthPark. A whole wall of cologne and one kid at the register.'] }),
-      () => ({ dur: 3.2, ...onFace(me, 2.2, 0.3), line: ['Flynn', "In and out. He'll never even know it was gone."] }),
+      { dur: 6.0, fade: 'in', slow: true, shake: 0, fov: 55, to: { fov: 44, cam: [HOME.x + 22, g + 6, HOME.z - 13] }, cam: [HOME.x + 50, g + 30, HOME.z - 34], look: [HOME.x - 1, g + 2.2, HOME.z - 4],
+        at: () => ctx.place(fx, g, fz, Math.PI / 2) },
+      { dur: 3.6, fov: 36, cam: [fx + 2.6, g + 0.55, fz - 1.0], to: { cam: [fx + 2.3, g + 0.6, fz - 0.6], fov: 33 }, look: [fx, g + 1.62, fz], line: ['Flynn', "Tim's at work till six."] },
+      { dur: 4.2, fov: 30, slow: true, cam: [T.x + 8.5, g + 0.5, T.z + 4.0], to: { cam: [T.x + 6.0, g + 0.6, T.z + 3.0], fov: 27 }, look: [T.x + 0.5, g + 0.95, T.z], line: ['Flynn', "And his truck's just sitting there. Keys on the hook."] },
+      () => ({ dur: 4.4, ...onFace(me, 2.9, -0.6), fov: 26, roll: -0.03, to: { fov: 23 }, slow: true, line: ['Flynn', 'Eau Bro at SouthPark. A whole wall of cologne and one kid at the register.'] }),
+      { dur: 4.4, title: 'Cologne Run', fov: 42, cam: [fx + 12, g + 1.0, (fz + T.z) / 2 + 9], to: { cam: [fx + 10, g + 1.3, (fz + T.z) / 2 + 6.5] }, look: [(fx + T.x) / 2, g + 1.2, (fz + T.z) / 2], line: ['Flynn', "In and out. He'll never even know it was gone."] },
     ], () => { ctx.camBehind(me.h); run.checkpoint('truck'); run.st = 'truck'; run.line("Get in *Tim's truck*."); });
   },
   step(run, dt) {

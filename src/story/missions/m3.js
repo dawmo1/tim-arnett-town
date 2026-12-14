@@ -7,6 +7,7 @@
 //     the GBC dishwasher dig. Flynn's rage goes off (rage.js): he beats Crisp, who cries and drives off.
 //  6. Flynn calls Tim: "you have a lot to learn about WaterTwerks".
 // Dialogue is a placeholder for Dain to rewrite.
+import * as THREE from 'three';
 import { keep } from '../mode.js';
 import * as W from '../../world.js';
 import { V } from '../../vehicles.js';
@@ -15,6 +16,7 @@ import { provoke, dropScripted } from '../../npc.js';
 import { HOME, DRIVEWAY, ESCAPE_COLOR } from '../cast.js';
 import * as rage from '../rage.js';
 import * as cut from '../cutscene.js';
+import { brickBox, brickMesh } from '../props.js';
 import { place as ownCar } from '../escape.js'; // (Flynn's own Escape: moved where the story needs it, never a new one)
 
 // Soobway (the sandwich shop's parody), 1325 S Oakwood Ave, Geneseo: the shop and a spot in front of it
@@ -33,7 +35,6 @@ function overShoulder(a, b, side = 0.55) {
   const h = Math.atan2(b.x - a.x, b.z - a.z), [bx, bz] = fwd(h, -1.4), [sx, sz] = fwd(h + Math.PI / 2, side);
   return { cam: [a.x + bx + sx, gy(a) + 1.75, a.z + bz + sz], look: [b.x, gy(b) + 1.55, b.z] };
 }
-const BRICK = [[0xf4f1ea, 0.34, 0.12, 0.22, 0, 0.06, 0], [0xc9a45c, 0.35, 0.02, 0.05, 0, 0.12, 0]]; // a taped brick
 const CRISP_TAUNTS = ['Ow! OW!', 'Okay! OKAY!', "What is WRONG with you?!", 'My shades!', 'Stop! Stop!'];
 
 export default {
@@ -48,18 +49,36 @@ export default {
     if (cp) return resume(run, cp, data);
     run.escape = ownCar(DRIVEWAY.x + 0.5, DRIVEWAY.z, DRIVEWAY.h + Math.PI); // (backed up to the garage)
     const E = run.escape, g = W.groundHeight(GARAGE.x, GARAGE.z);
-    // the bricks on the garage floor by the Christmas boxes, and the ones already in the back
-    const stack = [];
-    for (let i = 0; i < 6; i++) stack.push(prop(run, BRICK, GARAGE.x - 1.1 + (i % 3) * 0.36, GARAGE.z - 0.8 + Math.floor(i / 3) * 0.24, 0));
+    // the bricks: in a box marked XMAS LIGHTS on the garage floor in the back corner (Dain, 2026-12-14 evening: "make the
+    // bricks look way better", and the parts of the mission cinematic)
+    const bx = new THREE.Vector3(GARAGE.x - 0.9, g, GARAGE.z - 0.7);
+    const crate = brickBox(6); crate.position.copy(bx); crate.rotation.y = 0.25; ctx.scene.add(crate); run.props.push(crate);
     run.st = 'busy';
     const rear = { x: E.x - Math.sin(E.h) * (E.T.len / 2 + 0.6), z: E.z - Math.cos(E.h) * (E.T.len / 2 + 0.6) };
+    const top = [bx.x, g + 0.32, bx.z];
+    let held = null;
     run.cut([
-      { dur: 4.2, title: 'The First Drop', cam: [GARAGE.x + 11, g + 2.4, GARAGE.z - 0.2], to: { cam: [GARAGE.x + 8, g + 1.9, GARAGE.z - 0.1] }, look: [GARAGE.x - 1, g + 1, GARAGE.z],
-        at: () => ctx.place(GARAGE.x - 0.4, g, GARAGE.z - 1.2, -Math.PI / 2) },
-      { dur: 3.4, cam: [GARAGE.x + 0.9, g + 1.4, GARAGE.z + 0.7], look: [GARAGE.x - 0.7, g + 0.15, GARAGE.z - 0.7], line: ['Flynn', 'Behind the Christmas stuff. Classic Tim.'] },
-      { dur: 3.6, cam: [rear.x + 2.4, g + 1.7, rear.z - 2], look: [rear.x, g + 0.9, rear.z], line: ['Flynn', 'Six bricks. Under the spare. Nobody looks under the spare.'],
-        at: () => { for (const s of stack) s.parent?.remove(s); ctx.place(rear.x, g, rear.z, E.h); } },
-      () => ({ dur: 3.4, ...onFace(ctx.me(), 2.4, 0.5), line: ['Flynn', "Soobway. Don't speed. Don't be weird."] }),
+      // night, the garage door, a slow crane down onto it
+      { dur: 4.6, title: 'The First Drop', fade: 'in', fov: 42, to: { fov: 38, cam: [GARAGE.x + 9, g + 1.8, GARAGE.z - 0.2] }, cam: [GARAGE.x + 13, g + 5.5, GARAGE.z + 1.5], look: [GARAGE.x - 1, g + 1.1, GARAGE.z], slow: true,
+        at: () => ctx.place(GARAGE.x + 0.6, g, GARAGE.z - 0.4, -Math.PI / 2 - 0.3) },
+      // low behind the boxes: Flynn steps in
+      () => ({ dur: 3.2, fov: 50, cam: [bx.x - 0.15, g + 0.35, bx.z - 0.35], look: [ctx.me().x, g + 1.3, ctx.me().z], to: { look: [bx.x + 1.3, g + 1.2, bx.z + 0.2] }, raw: true, shake: 0.006,
+        each: (k) => { const me = ctx.me(); me.x = GARAGE.x + 0.9 - k * 0.6; me.z = GARAGE.z - 0.5 - k * 0.1; me.h = -Math.PI / 2 - 0.25; me.moveSpeed = 1.4 * (1 - k); }, line: ['Flynn', 'Behind the Christmas stuff. Classic Tim.'] }),
+      // the macro: down into the box, the stamp in the middle of the frame
+      { dur: 3.8, fov: 30, to: { fov: 22, cam: [top[0] + 0.25, top[1] + 0.45, top[2] + 0.35] }, cam: [top[0] + 0.55, top[1] + 0.75, top[2] + 0.75], look: [top[0], top[1] - 0.02, top[2]], raw: true, shake: 0.004, slow: true,
+        line: ['Flynn', '...Oh. Those are bricks. Like, BRICK bricks.'] },
+      // over his shoulder as he picks one up and turns it in the light
+      () => { const me = ctx.me(), h = me.h, [fx, fz] = fwd(h, 1), [sx, sz] = fwd(h + Math.PI / 2, 1), hy = (me.y ?? g) + 1.12;
+        const hand = { x: me.x + fx * 0.38, z: me.z + fz * 0.38 }; // (held up in front of his chest, turning it in the light)
+        return { dur: 3.4, fov: 34, cam: [me.x + fx * 1.55 + sx * 0.7, hy + 0.32, me.z + fz * 1.55 + sz * 0.7], look: [hand.x, hy + 0.18, hand.z], raw: true, shake: 0.008,
+        at: () => { held = brickMesh(); held.position.set(hand.x, hy - 0.3, hand.z); held.rotation.set(0.5, h, 0.15); ctx.scene.add(held); run.props.push(held); },
+        each: (k) => { if (held) { held.position.y = hy - 0.3 + Math.min(1, k * 3) * 0.3; held.rotation.set(0.5 - Math.min(1, k * 3) * 0.35, h + 0.3 + k * 1.2, 0.15); } },
+        line: ['Flynn', 'Tim stamped them. With a cowboy hat. Of course he did.'] }; },
+      // the duffel goes on his shoulder; at the back of the Escape
+      { dur: 3.6, fov: 44, cam: [rear.x + Math.cos(E.h) * 3.4 - Math.sin(E.h) * 1.4, g + 1.7, rear.z - Math.sin(E.h) * 3.4 - Math.cos(E.h) * 1.4], to: { cam: [rear.x + Math.cos(E.h) * 2.8 - Math.sin(E.h) * 1.0, g + 1.45, rear.z - Math.sin(E.h) * 2.8 - Math.cos(E.h) * 1.0] }, look: [rear.x, g + 1.0, rear.z], line: ['Flynn', 'Six bricks. Under the spare. Nobody looks under the spare.'],
+        at: () => { crate.parent?.remove(crate); held?.parent?.remove(held); ctx.carry?.('duffel', true); ctx.place(rear.x, g, rear.z, E.h); ctx.sound?.('thud'); } },
+      // close on him: the line, a long lens
+      () => ({ dur: 3.4, ...onFace(ctx.me(), 2.6, 0.45), fov: 32, at: () => ctx.carry?.('duffel', false), line: ['Flynn', "Soobway. Don't speed. Don't be weird."] }),
     ], () => { ctx.camBehind(ctx.me().h); run.checkpoint('garage'); run.st = 'toEscape'; run.line('Get in your *Escape*.'); });
   },
   step(run, dt) {
@@ -138,15 +157,35 @@ function connor(run) {
   // Connor's close-ups from along the car's side (in front of him is the car itself), a little out from the door
   const atC = (dist, s) => { const out = E.h - Math.PI / 2, [fx, fz] = fwd(E.h + (s < 0 ? Math.PI : 0), dist + 0.4), [ox, oz] = fwd(out, -0.7), y = gy(C) + 1.6; return { cam: [C.x + fx + ox, y, C.z + fz + oz], look: [C.x, y - 0.05, C.z] }; };
   const atF = (s) => { const w = win(), [ox, oz] = fwd(E.h + Math.PI / 2, -2.2), [fx, fz] = fwd(E.h, 0.9 + s); return { cam: [w.x - ox * 0.0 + Math.cos(E.h) * 2.1 + fx, w.y + 0.1, w.z - Math.sin(E.h) * 2.1 + fz], look: [w.x, w.y, w.z] }; };
+  // (Dain, 2026-12-14 evening: "make the interaction between Connor and Flynn better ... cinematic"): Connor comes
+  // out of the shop scanning the lot, a tracking shot as he crosses to the window, long-lens close-ups that get
+  // tighter and shakier as he loses it, a dutch tilt on the warning, the envelope through the window in close-up.
+  const rx = Math.cos(E.h), rz = -Math.sin(E.h); // (to the car's right: the driver's side here)
+  const gC = () => gy(C) + 1.58;
+  // Connor faces the car, so his face is seen from along its side: toward the front (s > 0) or the back, a little in
+  const P = (dist, s, up, fov, extra = {}) => { const k = s < 0 ? -1 : 1, fx = Math.sin(E.h) * dist * k, fz = Math.cos(E.h) * dist * k, inn = 0.35 + Math.abs(s) * 0.4; return { cam: [C.x + fx - rx * inn, gC() + up, C.z + fz - rz * inn], look: [C.x, gC() - 0.04, C.z], fov, raw: true, ...extra }; };
+  // Flynn through the windscreen, a touch to his side (Connor's at the door window)
+  const F = (fov, side = 0.25, extra = {}) => { const w = win(); return { cam: [w.x + Math.sin(E.h) * 2.7 + rx * (0.3 + side), w.y + 0.22, w.z + Math.cos(E.h) * 2.7 + rz * (0.3 + side)], look: [w.x, w.y + 0.02, w.z], fov, raw: true, ...extra }; };
+  const pose_ = (p) => { if (live(C)) C.script.pose = p; };
+  let env = null;
   run.cut([
-    { dur: 3.6, cam: [E.x + Math.cos(E.h) * 6 + Math.sin(E.h) * 4, gy(E) + 2.2, E.z - Math.sin(E.h) * 6 + Math.cos(E.h) * 4], look: [side.x, gy(E) + 1.2, side.z],
-      each: (k, dt) => { goTo(C, side.x, side.z, 1.4, dt, 0.3); }, line: ['Flynn', 'Soobway. Right on time.'] },
-    () => { C.x = side.x; C.z = side.z; C.h = Math.atan2(E.x - C.x, E.z - C.z); C.script.speed = 0; return { dur: 3.2, ...atC(1.6, 0.4), line: ['Connor', "Flynn? Flynn ARNETT? From school?"] }; },
-    () => ({ dur: 3.0, ...atF(0), line: ['Flynn', 'Connor? You buy from my dad?'] }),
-    () => ({ dur: 3.6, ...atC(1.4, -0.3), at: () => shout(C, 'No no no no...'), line: ['Connor', "Your DAD sent YOU? Oh no. No no no. You're in it now? You're IN it?"] }),
-    () => ({ dur: 4.4, ...atC(1.2, 0.3), line: ['Connor', "You have no idea what you're getting into, man. You don't get out of this. Nobody gets out."] }),
-    () => ({ dur: 2.6, ...atF(0.3), line: ['Flynn', 'Cool story. Money?'] }),
-    () => ({ dur: 3.6, ...atC(1.6, -0.4), line: ['Connor', "...Here. Just don't say I didn't warn you."] }),
+    // high and wide over the lot: the Escape idling under the sign, Connor coming out of the door
+    { dur: 4.2, fade: 'in', fov: 46, cam: [E.x + rx * 14 + Math.sin(E.h) * 9, gy(E) + 4.5, E.z + rz * 14 + Math.cos(E.h) * 9], to: { cam: [E.x + rx * 9 + Math.sin(E.h) * 6, gy(E) + 3.2, E.z + rz * 9 + Math.cos(E.h) * 6], fov: 40 }, look: [side.x, gy(E) + 1.1, side.z], slow: true,
+      each: (k, dt) => { goTo(C, side.x, side.z, 1.25, dt, 0.3); pose_({ look: Math.sin(k * 9) * 0.8 }); }, line: ['Flynn', 'Soobway. Right on time.'] },
+    // tracking low beside him as he crosses, looking over his shoulder
+    () => ({ dur: 3.0, fov: 38, shake: 0.03, cam: [C.x - Math.sin(C.h) * 2.2 + Math.cos(C.h) * 1.4, gy(C) + 0.9, C.z - Math.cos(C.h) * 2.2 - Math.sin(C.h) * 1.4], look: [C.x, gy(C) + 1.4, C.z], raw: true,
+      each: (k, dt) => { goTo(C, side.x, side.z, 1.25, dt, 0.3); pose_({ look: Math.sin(k * 12) }); } }),
+    () => { C.x = side.x; C.z = side.z; C.h = Math.atan2(E.x - C.x, E.z - C.z); C.script.speed = 0; pose_({ lean: true }); return { ...P(2.5, 0.45, 0.05, 34), dur: 3.2, line: ['Connor', 'Flynn? Flynn ARNETT? From school?'] }; },
+    () => ({ ...F(32), dur: 3.0, line: ['Flynn', 'Connor? You buy from my dad?'] }),
+    () => ({ ...P(2.3, -0.3, 0.02, 32, { shake: 0.03 }), dur: 3.4, at: () => { pose_({ chat: true, scared: true }); shout(C, 'No no no no...'); }, line: ['Connor', "Your DAD sent YOU? Oh no. No no no. You're in it now? You're IN it?"] }),
+    // the warning: tight, tilted, the handheld shaking
+    () => ({ ...P(2.0, 0.25, 0.0, 30, { shake: 0.045, roll: 0.06, to: { roll: 0.11, fov: 25 } }), dur: 4.6, slow: true, at: () => pose_({ point: true }), line: ['Connor', "You have no idea what you're getting into, man. You don't get out of this. Nobody gets out."] }),
+    () => ({ ...F(30, -0.2), dur: 2.6, line: ['Flynn', 'Cool story. Money?'] }),
+    // the envelope through the window, close
+    () => { const w = win(); return { dur: 2.6, fov: 26, cam: [w.x + Math.sin(E.h) * 1.1 + rx * 1.25, w.y + 0.12, w.z + Math.cos(E.h) * 1.1 + rz * 1.25], look: [w.x + rx * 0.75, w.y - 0.1, w.z + rz * 0.75], raw: true, shake: 0.006,
+      at: () => { pose_({ reach: true }); env = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.11), new THREE.MeshStandardMaterial({ color: 0xf3ead2, roughness: 0.8, emissive: 0x302a1c })); ctx.scene.add(env); run.props.push(env); },
+      each: (k) => { if (env) { env.position.set(w.x + rx * (1.0 - k * 0.65), w.y - 0.12, w.z + rz * (1.0 - k * 0.65)); env.rotation.y = E.h + 0.3; } } }; },
+    () => ({ ...P(2.7, -0.4, 0.05, 38), at: () => { env?.parent?.remove(env); pose_({ look: -0.6 }); }, dur: 3.4, line: ['Connor', "...Here. Just don't say I didn't warn you."] }),
   ], () => {
     ctx.camBehind(E.h);
     ctx.feed?.(keep('Flynn took the money for Tim'));

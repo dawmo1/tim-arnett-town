@@ -2,6 +2,10 @@
 // shots; each shot is { dur, cam: [x, y, z], look: [x, y, z], to?: { cam, look } (the camera eases there over the shot),
 // line?: [who, text], title?: text (the mission name, big, in the middle), at?: () => void (runs as the shot starts),
 // raw?: true (no wall checks: a shot placed by hand), each?: (k, dt) => void (every frame, k = 0..1 through the shot: something moving in the shot, a car pulling up) }.
+// Cinematic extras (Dain, 2026-12-14 evening: "all cutscenes super cinematic"): fov / to.fov (the lens in degrees:
+// 28-40 a long lens close-up, 60+ wide; eased like the move), roll (a dutch tilt in radians, to.roll), shake (handheld
+// sway in metres: every shot breathes a little, 0.012, unless set; 0 = locked off), fade ('in' | 'out' | 'both': from or
+// to black over the shot's first / last 0.45 s), slow (k eased in and out more: a slower start and stop).
 // A shot can also be a function returning one (worked out as it starts, e.g. from where Flynn is standing).
 // Space, Enter or Esc skips the whole scene. Every key and click is held while it plays.
 import { letterbox } from '../cutscene.js';
@@ -99,6 +103,11 @@ function block(e) {
 }
 for (const t of ['keydown', 'keyup', 'mousedown', 'mouseup', 'click', 'wheel', 'contextmenu']) window.addEventListener(t, block, { capture: true, passive: false });
 
+let baseFov = null, fadeEl = null;
+function fader() {
+  if (!fadeEl) { fadeEl = Object.assign(document.createElement('div'), { id: 'storyFade' }); Object.assign(fadeEl.style, { position: 'fixed', inset: '0', background: '#000', opacity: '0', pointerEvents: 'none', zIndex: '40' }); document.body.append(fadeEl); }
+  return fadeEl;
+}
 export function play(shots, done) {
   dom();
   cur = { shots, i: -1, t: 0, st: 0, shot: null };
@@ -130,6 +139,7 @@ function finish() {
   if (!cur) return;
   closed = performance.now();
   cur = null; subEl.hidden = true; subT = 0; titleEl.hidden = true;
+  if (fadeEl) fadeEl.style.opacity = '0';
   letterbox(false);
   const f = onDone; onDone = null;
   try { f?.(); } catch (e) { console.warn('cutscene done', e); }
@@ -150,7 +160,12 @@ export function hold(c, l) { held = c ? { c, l } : null; const h = document.getE
 export function cam(camera) {
   if (!cur && held) { camera.position.set(held.c[0], held.c[1], held.c[2]); camera.lookAt(held.l[0], held.l[1], held.l[2]); return true; }
   if (!cur || !cur.shot) return false;
-  const s = cur.shot, k = ease(Math.min(1, cur.st / s.dur));
+  const s = cur.shot, k0 = Math.min(1, cur.st / s.dur), k = s.slow ? ease(ease(k0)) : ease(k0);
+  if (baseFov === null || !cur.fovSet) { if (!cur.fovSet) { baseFov = camera.fov; cur.fovSet = true; } }
+  const fov = s.fov ? (s.to?.fov ? s.fov + (s.to.fov - s.fov) * k : s.fov) : baseFov;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (s.fade) { const a = s.fade === 'in' || s.fade === 'both' ? Math.max(0, 1 - cur.st / 0.45) : 0, b = s.fade === 'out' || s.fade === 'both' ? Math.max(0, 1 - (s.dur - cur.st) / 0.45) : 0; fader().style.opacity = String(Math.min(1, Math.max(a, b))); }
+  else if (fadeEl && fadeEl.style.opacity !== '0') fadeEl.style.opacity = '0';
   const l = s.to ? lerp3(s.look, s.to.look || s.look, k) : s.look;
   let c = offPeople(clear(s.to ? lerp3(s.cam, s.to.cam || s.cam, k) : drift(s, k, cur.i), l), l);
   // something in the way: in at once; clear again: back out gently (a ray grazing a corner frame to frame flickered)
@@ -158,7 +173,12 @@ export function cam(camera) {
   if (reachShot !== s) { reachShot = s; reach = want; } else reach = want < reach ? want : Math.min(want, reach + dt * 0.8);
   if (reach < 1) c = lerp3(l, c, reach);
   c[1] = Math.max(c[1], W.groundHeight(c[0], c[2]) + 0.35); // (never under the lawn on a slope)
+  // handheld: a slow sway (two sines per axis, never repeating quite the same), more when the shot asks for it
+  const sh = s.shake ?? 0.012, T = cur.t;
+  if (sh) { c = [c[0] + (Math.sin(T * 0.9) * 0.6 + Math.sin(T * 2.3 + 1) * 0.4) * sh, c[1] + (Math.sin(T * 1.3 + 2) * 0.6 + Math.sin(T * 3.1) * 0.4) * sh, c[2] + (Math.sin(T * 1.1 + 4) * 0.6 + Math.sin(T * 2.7 + 3) * 0.4) * sh]; }
   camera.position.set(c[0], c[1], c[2]);
   camera.lookAt(l[0], l[1], l[2]);
+  const roll = s.roll ? (s.to?.roll != null ? s.roll + (s.to.roll - s.roll) * k : s.roll) : 0;
+  if (roll) camera.rotateZ(roll);
   return true;
 }
