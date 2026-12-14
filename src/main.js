@@ -5065,7 +5065,15 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, lock: () => { 
   enterRoom: (st) => enterRoom(st), leaveRoom: () => leaveRoom(), room: () => interior.room, nearExit: () => interior.nearExit(me.x, me.z),
   clearWanted: () => { police.clearAll(); resetWanted(); }, teleport: async (x, z, h) => { await teleport(x, z, true); if (me.veh) me.veh.h = h; else me.h = h; camYaw = h; },
   addCash: (n, why) => addCash(n, why), paused: () => paused || shopOpen, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
-  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), holster: () => { if (me.weapon) selectWeapon(0); }, throwAt: (h) => { camYaw = h; me.h = h; me.swing = 1; }, callCops: () => crime('tipoff', me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z) });
+  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), holster: () => { if (me.weapon) selectWeapon(0); }, throwAt: (h) => { camYaw = h; me.h = h; me.swing = 1; },
+  eject: () => { if (me.veh) ejectMe(); me.enter = null; me.exitStep = null; }, // (a checkpoint restart: out at once)
+  seat: (v) => { // a mission checkpoint: straight in at the wheel (no walk up, no door, no hotwire)
+    if (me.veh && me.veh !== v) ejectMe();
+    me.enter = null; me.exitStep = null; me.rag = null; me.move = null;
+    me.veh = v; me.seat = 0; v.driver = net.uid; v.mode = 'free'; v.localSim = false; v.tgt = null; v.unlocked = true; v.stolenOnce = true; v.doorOpen = 0; v.needsHotwire = false;
+    v.speed = 0; v.vx = v.vz = 0; me.x = v.x; me.z = v.z; me.ch.g.visible = true; camYaw = v.h; camPitch = 0.12; camDist = null;
+    writeVeh(v, true);
+  }, callCops: () => crime('tipoff', me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z) });
 // Flynn's rage (src/story/rage.js): the vape hit, the rage's shout, the blackout's wreckage and the cops it brings
 story.rage.initRage({ me: () => me, say: (t) => say(me, t, 2.5), fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; }, feed: (t) => ui.addFeed(t),
   sound: (k) => { if (k === 'rage') fx.soundHit('none', true); },

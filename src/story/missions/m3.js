@@ -40,8 +40,9 @@ export default {
   wait: 390, // seconds of freeplay after the mission before it (index.js)
   text: ['Tim', 'drop tonight. subpar on oakwood. bricks are in the garage behind the xmas stuff. take YOUR car. dont speed'],
   start: GARAGE,
-  begin(run) {
+  begin(run, cp, data) {
     const { ctx } = run, me = ctx.me();
+    if (cp) return resume(run, cp, data);
     run.escape = car(run, V.SUV, DRIVEWAY.x + 0.5, DRIVEWAY.z, DRIVEWAY.h + Math.PI, ESCAPE_COLOR); // (backed up to the garage)
     run.escape.mission = true;
     const E = run.escape, g = W.groundHeight(GARAGE.x, GARAGE.z);
@@ -57,7 +58,7 @@ export default {
       { dur: 3.6, cam: [rear.x + 2.4, g + 1.7, rear.z - 2], look: [rear.x, g + 0.9, rear.z], line: ['Flynn', 'Six bricks. Under the spare. Nobody looks under the spare.'],
         at: () => { for (const s of stack) s.parent?.remove(s); ctx.place(rear.x, g, rear.z, E.h); } },
       () => ({ dur: 3.4, ...onFace(ctx.me(), 2.4, 0.5), line: ['Flynn', "Subpar. Don't speed. Don't be weird."] }),
-    ], () => { ctx.camBehind(ctx.me().h); run.st = 'toEscape'; run.line('Get in your *Escape*.'); });
+    ], () => { ctx.camBehind(ctx.me().h); run.checkpoint('garage'); run.st = 'toEscape'; run.line('Get in your *Escape*.'); });
   },
   step(run, dt) {
     const { ctx } = run, me = ctx.me(), E = run.escape, inE = me.veh === E;
@@ -151,8 +152,51 @@ function connor(run) {
     // Connor walks off into the shop
     const leave = () => { if (run.done || !live(C) || !run.connorGo) return; goTo(C, SUBPAR.x, SUBPAR.z, 1.6, 0.1); if (Math.hypot(C.x - SUBPAR.x, C.z - SUBPAR.z) > 1.5) setTimeout(leave, 100); else { dropScripted(C); } };
     leave();
+    run.checkpoint('back');
     run.st = 'back'; run.backT = 0; run.out = false; goBack(run);
   });
+}
+// starting again from a checkpoint (index.js, after a fail), behind the fade
+async function resume(run, cp, data) {
+  const { ctx } = run;
+  run.st = 'busy';
+  const escAt = (x, z, h) => { const E = run.escape = car(run, V.SUV, x, z, h, ESCAPE_COLOR); E.mission = true; return E; };
+  if (cp === 'garage') {
+    await ctx.teleport(GARAGE.x - 0.4, GARAGE.z - 3, Math.PI); if (run.done) return;
+    escAt(DRIVEWAY.x + 0.5, DRIVEWAY.z, DRIVEWAY.h + Math.PI);
+    run.st = 'toEscape'; run.line('Get in your *Escape*.');
+    return;
+  }
+  if (cp === 'back') { // the money's in: in the Escape at Subpar, the drive home (and the WaterTwerks truck) again
+    run.lot = lotSpot();
+    const h = Math.atan2(DRIVEWAY.x - run.lot.x, DRIVEWAY.z - run.lot.z);
+    await ctx.teleport(run.lot.x, run.lot.z, h); if (run.done) return;
+    ctx.seat(escAt(run.lot.x, run.lot.z, h));
+    run.st = 'back'; run.backT = 0; run.out = false; goBack(run);
+    return;
+  }
+  // 'crisp': the Escape where it spun out, the truck behind it, Crisp at the back: straight into the fight
+  const d = data || { x: DRIVEWAY.x - 60, z: DRIVEWAY.z, h: DRIVEWAY.h };
+  await ctx.teleport(d.x, d.z, d.h); if (run.done) return;
+  const E = escAt(d.x, d.z, d.h); run.pitted = true;
+  const v = car(run, V.WORKVAN, E.x - Math.sin(E.h) * (E.T.len / 2 + 5), E.z - Math.cos(E.h) * (E.T.len / 2 + 5), E.h, 0xf4f4f4); v.mission = true; v.name = 'WaterTwerks';
+  run.tail = { v, t: 0, gap: 30, close: true, trail: [] };
+  const rear = { x: E.x - Math.sin(E.h) * (E.T.len / 2 + 0.7), z: E.z - Math.cos(E.h) * (E.T.len / 2 + 0.7) };
+  const K = run.crisp = person(run, 'worker', rear.x, rear.z, E.h, CRISP_LOOK.slice());
+  const side = { x: E.x + Math.cos(E.h) * (E.T.wid / 2 + 1.2), z: E.z - Math.sin(E.h) * (E.T.wid / 2 + 1.2) };
+  ctx.place(side.x, W.groundHeight(side.x, side.z), side.z, Math.atan2(K.x - side.x, K.z - side.z));
+  K.h = Math.atan2(side.x - K.x, side.z - K.z);
+  fight(run);
+}
+// Flynn's rage goes off at Crisp (rage.js): he has to be beaten, not killed
+function fight(run) {
+  const { ctx } = run, K = run.crisp;
+  run.checkpoint('crisp', { x: run.escape.x, z: run.escape.z, h: run.escape.h });
+  ctx.camBehind(ctx.me().h); ctx.holster(); // (fists)
+  // he hasn't hit his vape: the meter drops out from under him
+  rage.start({ wreck: false, secs: 30, onEnd: () => { run.rageOver = true; } });
+  K.temper = 'brawler'; K.hp = 4000; run.crispHp = K.hp; run.hits = 0; provoke(K);
+  run.st = 'fight'; run.line('Beat up #Crisp#.');
 }
 
 // the WaterTwerks truck: it comes up behind on the road he just drove (a trail of his own positions), sits behind him for
@@ -228,13 +272,7 @@ function blackout(run) {
       () => ({ dur: 2.6, ...onFace(ctx.me(), 2.0, 0.4), line: ['Flynn', "It's going good, actually."] }),
       () => ({ dur: 4.2, ...onFace(K, 2.0, 0.4), line: ['Crisp', "Going good? Lisa canned you, man! Fired from washing DISHES! That's gotta be a record!"] }),
       () => ({ dur: 2.4, ...onFace(ctx.me(), 1.6, 0), line: ['Flynn', '...'] }),
-    ], () => {
-      ctx.camBehind(ctx.me().h); ctx.holster(); // (fists)
-      // he hasn't hit his vape: the meter drops out from under him
-      rage.start({ wreck: false, secs: 30, onEnd: () => { run.rageOver = true; } });
-      K.temper = 'brawler'; K.hp = 4000; run.crispHp = K.hp; run.hits = 0; provoke(K);
-      run.st = 'fight'; run.line('Beat up #Crisp#.');
-    });
+    ], () => fight(run));
   }, 2200);
 }
 function stepFight(run, dt) {

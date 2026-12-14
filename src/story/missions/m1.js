@@ -37,11 +37,12 @@ export default {
   title: 'Cologne Run',
   auto: true, // (story mode opens on this cut-scene: index.js autoNext)
   start: { x: HOME.door.x + 1.2, z: HOME.door.z }, // (on the front step)
-  begin(run) {
+  begin(run, cp) {
     const { ctx } = run;
+    run.props.push(eauBroFront(ctx.scene, EAU_BRO.x, 6210.88, Math.PI)); // (the shopfront on the mall's north wall)
+    if (cp) return resume(run, cp);
     run.truck = car(run, V.PICKUP, DRIVEWAY.x, DRIVEWAY.z, DRIVEWAY.h, 0x141414);
     run.truck.mission = true;
-    run.props.push(eauBroFront(ctx.scene, EAU_BRO.x, 6210.88, Math.PI)); // (the shopfront on the mall's north wall)
     const g = W.groundHeight(HOME.x, HOME.z), me = ctx.me(), T = run.truck;
     run.st = 'intro';
     run.cut([
@@ -51,7 +52,7 @@ export default {
       { dur: 3.6, cam: [T.x + 7, g + 2.4, T.z + 4.5], to: { cam: [T.x + 6, g + 1.9, T.z + 3] }, look: [T.x, g + 1, T.z], line: ['Flynn', "And his truck's just sitting there. Keys on the hook."] },
       () => ({ dur: 4.2, ...onFace(me, 3.4, -0.9), line: ['Flynn', 'Eau Bro at SouthPark. A whole wall of cologne and one kid at the register.'] }),
       () => ({ dur: 3.2, ...onFace(me, 2.2, 0.3), line: ['Flynn', "In and out. He'll never even know it was gone."] }),
-    ], () => { ctx.camBehind(me.h); run.st = 'truck'; run.line("Get in *Tim's truck*."); });
+    ], () => { ctx.camBehind(me.h); run.checkpoint('truck'); run.st = 'truck'; run.line("Get in *Tim's truck*."); });
   },
   step(run, dt) {
     const { ctx } = run, me = ctx.me(), T = run.truck, inTruck = me.veh === T, room = ctx.room();
@@ -71,12 +72,7 @@ export default {
           run.cut([
             { dur: 4.2, cam: [T.x - 9, g + 2.6, T.z - 9], to: { cam: [T.x - 7, g + 3.4, T.z - 6] }, look: [EAU_BRO.x, g + 3, EAU_BRO.z], line: ['Flynn', "SouthPark. Eau Bro's right inside these doors."] },
             { dur: 3.2, cam: [T.x + 2.5, g + 1.5, T.z - 3.5], look: [T.x, g + 1.2, T.z], line: ['Flynn', 'Midwestern Iron bag. Time to fill it.'] },
-          ], () => {
-            ctx.camBehind(T.h); run.st = 'door';
-            Object.assign(EAU_BRO, { cooldown: 0, progress: 0, robbed: false, alarm: false, alarmed: false }); ctx.addStore(EAU_BRO);
-            run.doorMark = marker(run, EAU_BRO.x, EAU_BRO.z - 0.7, 0xffd23f, 1.1, 2.2);
-            run.line('Go into *Eau Bro*.');
-          });
+          ], () => { ctx.camBehind(T.h); atMall(run); });
         }
         return;
       case 'door':
@@ -151,6 +147,54 @@ export default {
 };
 const ctx_ = (run) => run.ctx;
 
+// at the mall's door: the shop is open for the hold-up
+function atMall(run) {
+  const { ctx } = run;
+  run.checkpoint('door');
+  run.st = 'door';
+  Object.assign(EAU_BRO, { cooldown: 0, progress: 0, robbed: false, alarm: false, alarmed: false }); ctx.addStore(EAU_BRO);
+  run.doorMark = marker(run, EAU_BRO.x, EAU_BRO.z - 0.7, 0xffd23f, 1.1, 2.2);
+  run.line('Go into *Eau Bro*.');
+}
+// starting again from a checkpoint (index.js, after a fail): set the stage up behind the fade, no cut-scene
+async function resume(run, cp) {
+  const { ctx } = run;
+  run.st = 'busy';
+  const truckAt = (x, z, h) => { const T = run.truck = car(run, V.PICKUP, x, z, h, 0x141414); T.mission = true; return T; };
+  const [ox, oz] = fwd(BREEZE.out, 16), lot = { x: BREEZE.x + ox + 4, z: BREEZE.z + oz, h: BREEZE.out + Math.PI / 2 };
+  switch (cp) {
+    case 'truck':
+      await ctx.teleport(HOME.door.x + 1.2, HOME.door.z, Math.PI / 2); if (run.done) return;
+      truckAt(DRIVEWAY.x, DRIVEWAY.z, DRIVEWAY.h);
+      run.st = 'truck'; run.line("Get in *Tim's truck*.");
+      return;
+    case 'mall':
+      await ctx.teleport(LIGHT.x, LIGHT.z, LIGHT.h); if (run.done) return;
+      ctx.seat(truckAt(LIGHT.x, LIGHT.z, LIGHT.h));
+      run.st = 'drive'; goDrive(run);
+      return;
+    case 'door': case 'chase':
+      await ctx.teleport(EAU_BRO.x, EAU_BRO.z - 4, 0); if (run.done) return;
+      truckAt(MALL_LOT.x, MALL_LOT.z, 0);
+      if (cp === 'door') atMall(run); else guardsArrive(run);
+      return;
+    case 'meet':
+      await ctx.teleport(lot.x, lot.z, lot.h); if (run.done) return;
+      ctx.seat(truckAt(lot.x, lot.z, lot.h));
+      meetGavin(run);
+      return;
+    case 'vape': case 'practice':
+      await ctx.teleport(BREEZE.x, BREEZE.z + 5, Math.PI); if (run.done) return;
+      truckAt(lot.x, lot.z, lot.h);
+      run.leaveT = 99; // (Gavin's long gone)
+      if (cp === 'vape') { run.st = 'vape'; run.line('Buy a *vape* inside Breeze Market.'); return; }
+      if (!rage.hits()) rage.giveVape();
+      rage.setLevel(0.25); run.st = 'practice';
+      run.line('Your *rage bar* is under the map. When it runs out, Flynn snaps. Press *V* for a hit of the vape.', 0);
+      return;
+  }
+}
+
 // the truck reverses down the driveway (moved by hand, the camera out by the street), a fade, and it's at the light
 function backOut(run) {
   const { ctx } = run, T = run.truck, g = W.groundHeight(DRIVEWAY.x, DRIVEWAY.z);
@@ -168,7 +212,7 @@ function backOut(run) {
     run.cut([
       // (from behind and to the kerb side, looking past the truck at the light it's stopped at, 22 m on)
       { dur: 3.2, cam: [LIGHT.x - fx * 10 - fz * 4.5, gl + 2.4, LIGHT.z - fz * 10 + fx * 4.5], to: { cam: [LIGHT.x - fx * 7 - fz * 3.5, gl + 1.9, LIGHT.z - fz * 7 + fx * 3.5] }, look: [LIGHT.x + fx * 20, gl + 2.2, LIGHT.z + fz * 20], line: ['Flynn', 'Almost there. SouthPark is just up the road.'] },
-    ], () => { ctx.camBehind(LIGHT.h); run.st = 'drive'; goDrive(run); });
+    ], () => { ctx.camBehind(LIGHT.h); run.checkpoint('mall'); run.st = 'drive'; goDrive(run); });
   });
 }
 function goDrive(run) {
@@ -183,6 +227,7 @@ function guardsArrive(run) {
   if (run.done) return;
   const { ctx } = run, me = ctx.me(), x = EAU_BRO.x, z = EAU_BRO.z;
   if (run.doorMark) { run.drop(run.doorMark); run.doorMark = null; }
+  run.checkpoint('chase');
   run.guards = [[x - 38, z - 3], [x + 40, z - 3], [x + 8, z - 46]].map(([gx, gz]) => {
     const w = person(run, 'police', gx, gz, Math.atan2(me.x - gx, me.z - gz), GUARD_LOOK.slice());
     mount(w); w.hp = 120; return w;
@@ -213,7 +258,11 @@ async function travel(run) {
   const [ox, oz] = fwd(BREEZE.out, 16);
   await ctx.teleport(BREEZE.x + ox + 4, BREEZE.z + oz, BREEZE.out + Math.PI / 2);
   if (run.done) return;
-  ctx.clearWanted();
+  meetGavin(run);
+}
+function meetGavin(run) {
+  const { ctx } = run;
+  ctx.clearWanted(); run.checkpoint('meet');
   const [gx, gz] = fwd(BREEZE.out, 4);
   run.gavin = person(run, 'teen', BREEZE.x + gx - 2, BREEZE.z + gz, BREEZE.out, GAVIN_LOOK.slice());
   run.gavinHp = run.gavin.hp;
@@ -235,6 +284,7 @@ function talk(run) {
   ], () => {
     ctx.camBehind(me.h);
     run.leaveH = G.h + Math.PI * 0.7; run.leaveT = 0;
+    run.checkpoint('vape');
     run.st = 'vape'; run.line('Buy a *vape* inside Breeze Market.');
   });
 }
@@ -249,6 +299,7 @@ function vapeIntro(run) {
   ], () => {
     ctx.camBehind(me.h);
     rage.setLevel(0.25);
+    run.checkpoint('practice');
     run.st = 'practice';
     run.line('Your *rage bar* is under the map. When it runs out, Flynn snaps. Press *V* for a hit of the vape.', 0);
   });

@@ -2,6 +2,8 @@
 // ./missions with { id, title, start: { x, z }, begin(run), step(run, dt) }; the runner gives them a run object (the
 // street-event kit's shape: people, cars, props, marks, so kit.js markers, scripted people and cars all work) plus
 // pass() / fail(reason). The next mission's start is a yellow blip with its letter; walk into the marker to start it.
+// Checkpoints (Dain, 2026-12-14: a fail left you stuck): a mission calls run.checkpoint(id, data) as it reaches a stage;
+// a fail shows MISSION FAILED, then a fade restarts it at the last checkpoint (M.begin(run, id, data); id null = the top).
 // Progress is kept in this browser (localStorage tat-story-progress) and, with the rest of story mode's save, on your
 // account (net.js storyPush / boot.js storyPull); story mode still never joins the shared world.
 import { STORY } from './mode.js';
@@ -16,7 +18,7 @@ import { storyPush } from '../net.js';
 
 export const MISSIONS = [m1, m2, m3];
 const SAVE = 'tat-story-progress';
-let ctx = null, run = null, startMark = null, startRun = null, failT = 0, armed = false;
+let ctx = null, run = null, startMark = null, startRun = null, failT = 0, armed = false, retry = null, restarting = false;
 let prog = { done: [], free: 0 }; // free: seconds of freeplay since the last mission passed (a mission with `wait` needs that many)
 try { const p = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (p && Array.isArray(p.done)) prog = { free: 0, ...p }; } catch { /* private mode */ }
 let saveT = 0, pushT = 20;
@@ -39,15 +41,35 @@ export const cam = (camera) => cut.cam(camera);
 export const progress = () => ({ done: [...prog.done], cur: run ? run.M.id : null });
 
 function newRun(M) {
-  return { M, t: 0, st: null, people: [], cars: [], props: [], marks: [], done: false, ctx,
+  return { M, t: 0, st: null, people: [], cars: [], props: [], marks: [], done: false, ctx, cp: null, cpData: null,
+    checkpoint: (id, data = null) => { const r = run; if (!r || r.done) return; r.cp = id; r.cpData = data; prog.cp = { m: M.id, id, data }; save(); },
     cut: (shots, done) => { ctx.lock(); cut.play(shots, done); },
     line: (text, secs = 0) => line(run, text, secs),
     drop: (m) => dropMarker(run, m), pass: (sub) => end(true, sub), fail: (why) => end(false, why) };
 }
-function begin(M) {
+function begin(M, cp = null, data = null) {
   if (startMark) { dropMarker(startRun, startMark); startMark = null; }
-  run = newRun(M);
-  try { M.begin(run); } catch (e) { console.warn('story', M.id, e); end(false, 'Something went wrong'); }
+  if (cp && ctx.me()?.veh) ctx.eject?.(); // (a checkpoint starts on foot unless it seats him itself)
+  run = newRun(M); run.cp = cp; run.cpData = data;
+  try { return M.begin(run, cp, data); } catch (e) { console.warn('story', M.id, e); end(false, 'Something went wrong'); }
+}
+// after a fail: everything a half-played stage can leave behind goes, then the mission starts again at its checkpoint
+async function restart(R) {
+  if (restarting) return;
+  restarting = true;
+  try { await restartNow(R); } finally { restarting = false; }
+}
+async function restartNow(R) {
+  ctx.fade(true);
+  await new Promise((r) => setTimeout(r, 700));
+  cut.hold(null); screens.hide(); if (cut.active()) cut.play([], null);
+  if (rage.busy()) rage.stop();
+  if (ctx.room()) ctx.leaveRoom();
+  ctx.eject?.(); ctx.clearWanted(); ctx.lock();
+  const M = MISSIONS.find((m) => m.id === R.m);
+  if (!M || prog.done.includes(M.id) || run) { ctx.fade(false); return; }
+  try { await begin(M, R.id, R.data); } catch (e) { console.warn('story restart', e); }
+  setTimeout(() => ctx.fade(false), 400); // (a checkpoint that set itself up out of sight lifts the black now)
 }
 function cleanup(r) {
   try { r.M.end?.(r); } catch (e) { console.warn('story end', e); }
@@ -71,11 +93,11 @@ function end(ok, sub) {
   cleanup(r); run = null;
   if (ok) {
     if (!prog.done.includes(r.M.id)) prog.done.push(r.M.id);
-    prog.free = 0; prog.texted = null; save(); setTimeout(storyPush, 1500); // (the pass's cash lands first)
+    prog.free = 0; prog.texted = null; prog.cp = null; save(); setTimeout(storyPush, 1500); // (the pass's cash lands first)
     ctx.announce('MISSION PASSED', sub || r.M.title, '#f0c850'); ctx.sound?.('pass');
   } else {
     ctx.announce('MISSION FAILED', sub || '', '#e5484d'); ctx.feed?.(`Mission failed${sub ? ': ' + sub : ''}`);
-    failT = 4; // (the start blip comes back after a moment: walk in again to retry)
+    retry = { m: r.M.id, id: r.cp, data: r.cpData, t: 3.5 }; // (updateStory: once he's back on his feet, from the checkpoint)
   }
 }
 
@@ -91,6 +113,12 @@ export function updateStory(dt) {
     try { run.M.step(run, dt); } catch (e) { console.warn('story', run.M.id, e); run.fail('Something went wrong'); }
     return;
   }
+  if (restarting) return;
+  if (retry) { // a fail: wait out the banner (and the respawn, if he died), then go again
+    if (me.dead || ctx.paused?.()) return;
+    if ((retry.t -= dt) <= 0) { const R = retry; retry = null; restart(R); }
+    return;
+  }
   if (failT > 0) { failT -= dt; return; }
   const M = nextMission();
   if (!M) return;
@@ -99,14 +127,15 @@ export function updateStory(dt) {
     return;
   }
   if (M.text && prog.texted !== M.id) { prog.texted = M.id; save(); text(M.text[0], M.text[1]); }
-  if (M.auto && !autoUsed) { autoUsed = true; begin(M); return; } // (a new story opens on the first mission's cut-scene, once a session)
+  const cp = prog.cp && prog.cp.m === M.id ? prog.cp : null; // (quit mid-mission last time: carry on from its checkpoint)
+  if (M.auto && !autoUsed) { autoUsed = true; if (cp) restart(cp); else begin(M); return; } // (a new story opens on the first mission's cut-scene, once a session)
   const S = M.start; // (can move: Mission 2 starts where the last one left him)
   if (startMark && (startMark.userData.mid !== M.id || Math.hypot(startMark.position.x - S.x, startMark.position.z - S.z) > 3)) { dropMarker(startRun, startMark); startMark = null; }
   if (!startMark) { startRun = { marks: [] }; startMark = marker(startRun, S.x, S.z, 0xffd23f, 1.4, 2.2); startMark.userData.mid = M.id; }
   // walk into it on foot (not in a car, not dead, no stars); only once you've been out of it (not right as you spawn)
   const d = Math.hypot(me.x - S.x, me.z - S.z);
   if (d > 2.2) armed = true;
-  else if (armed && d < 1.4 && !me.veh && !me.dead && !(ctx.stars?.() > 0)) { armed = false; begin(M); }
+  else if (armed && d < 1.4 && !me.veh && !me.dead && !(ctx.stars?.() > 0)) { armed = false; if (cp) restart(cp); else begin(M); }
 }
 const ready = (M) => !M.wait || prog.free >= M.wait;
 // the next mission's start: a yellow blip with Flynn's letter; during one, whatever the mission points at
@@ -114,7 +143,7 @@ export function blips() {
   if (!STORY) return [];
   if (run) return run.M.blips?.(run) || [];
   const M = nextMission();
-  return M && failT <= 0 && ready(M) ? [{ x: M.start.x, z: M.start.z, color: '#ffd23f', size: 7, label: 'F', name: M.title }] : [];
+  return M && failT <= 0 && !retry && ready(M) ? [{ x: M.start.x, z: M.start.z, color: '#ffd23f', size: 7, label: 'F', name: M.title }] : [];
 }
 // the rage meter (main.js: the yellow bar under the minimap, V to hit the vape, melee damage and run speed)
 export { rage };
@@ -128,10 +157,11 @@ export function counterItems() {
 export const shot = (o, d, t) => !!(run && !run.done && run.M.shot?.(run, o, d, t));
 export const melee = (x, z, fx, fz, r) => !!(run && !run.done && run.M.melee?.(run, x, z, fx, fz, r));
 // debug / testing
-export function forceStart(id) { const M = MISSIONS.find((m) => m.id === id); if (M && !run) begin(M); return !!M; }
+export function forceStart(id, cp = null, data = null) { const M = MISSIONS.find((m) => m.id === id); retry = null; if (M && !run) begin(M, cp, data); return !!M; }
 export function resetProgress() { prog = { done: [], free: 0 }; save(); }
 export function skipWait() { prog.free = 1e6; } // (debug / testing)
 export const current = () => run; // (debug / testing)
 
 // leaving the page: one last upload (best effort)
 if (STORY) addEventListener('pagehide', () => storyPush());
+export const debugState = () => ({ retry, restarting, failT }); // (debug / testing)

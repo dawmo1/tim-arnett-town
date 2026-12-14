@@ -50,10 +50,11 @@ export default {
   // where the last mission left him (Breeze Market's lot); once he's out in Geneseo, by Gavin's house
   // (index.js gives every mission _me)
   get start() { const p = this._me?.(); return p && !OUTSIDE_GENESEO(p) ? { x: GAVIN_HOUSE.x + 6, z: GAVIN_HOUSE.z + 11 } : { x: BREEZE.x + 6, z: BREEZE.z + 9 }; },
-  begin(run) {
+  begin(run, cp) {
     const { ctx } = run, me = ctx.me();
     run.st = 'busy';
-    text('Gavin', "possum's out RIGHT NOW. it's staring at me through the back door. hurry");
+    if (cp === 'home' || cp === 'house') return resume(run, cp);
+    if (!cp) text('Gavin', "possum's out RIGHT NOW. it's staring at me through the back door. hurry");
     const curb = curbSpot();
     const go = async () => {
       if (Math.hypot(me.x - curb.x, me.z - curb.z) > 300) {
@@ -65,14 +66,15 @@ export default {
       run.escape = car(run, V.SUV, curb.x, curb.z, curb.h, ESCAPE_COLOR); run.escape.mission = true;
       run.possum = critter(run, 'possum', GAVIN_HOUSE.yard.x, GAVIN_HOUSE.yard.z); run.possum.hp = 1; run.ph = 0; run.home0 = { ...GAVIN_HOUSE.yard };
       ctx.fade(false);
+      if (cp === 'possum') { ctx.camBehind(ctx.me().h); run.st = 'find'; run.line('Kill the #possum# in Gavin\'s backyard.'); return; }
       const g = W.groundHeight(GAVIN_HOUSE.x, GAVIN_HOUSE.z + 8);
       run.cut([
         { dur: 4.4, title: 'Possum Problems', cam: [GAVIN_HOUSE.x - 14, g + 5, GAVIN_HOUSE.z + 20], to: { cam: [GAVIN_HOUSE.x - 8, g + 3.5, GAVIN_HOUSE.z + 15] }, look: [GAVIN_HOUSE.x, g + 3, GAVIN_HOUSE.z - 4] },
         () => ({ dur: 3.6, ...onFace(ctx.me(), 2.6, 0.5), line: ['Flynn', "Gavin's place. Somewhere back there's a possum with a death wish."] }),
         { dur: 3.2, cam: [GAVIN_HOUSE.yard.x + 4, g + 1.2, GAVIN_HOUSE.yard.z + 4], look: [GAVIN_HOUSE.yard.x, W.groundHeight(GAVIN_HOUSE.yard.x, GAVIN_HOUSE.yard.z) + 0.2, GAVIN_HOUSE.yard.z], line: ['Flynn', 'Come here, you little trash cat.'] },
-      ], () => { ctx.camBehind(ctx.me().h); run.st = 'find'; run.line('Kill the #possum# in Gavin\'s backyard.'); });
+      ], () => { ctx.camBehind(ctx.me().h); run.checkpoint('possum'); run.st = 'find'; run.line('Kill the #possum# in Gavin\'s backyard.'); });
     };
-    go();
+    return go();
   },
   step(run, dt) {
     const { ctx } = run, me = ctx.me(), E = run.escape;
@@ -93,6 +95,7 @@ export default {
         if (me.veh === E && run.out) { run.out = false; goHome(run); }
         else if (me.veh !== E && !run.out) { run.out = true; run.line('Get back in your *Escape*.'); }
         if (near(me.veh || me, DRIVEWAY.x, DRIVEWAY.z, 14) && (!me.veh || Math.abs(me.veh.speed) < 2)) {
+          run.checkpoint('house');
           run.st = 'walkin'; if (run.dest) { run.drop(run.dest); run.dest = null; }
           run.door = marker(run, HOME.door.x + 0.9, HOME.door.z, 0xffd23f, 0.9, 2.2);
           run.line('Go inside.');
@@ -128,6 +131,25 @@ export default {
     return out;
   },
 };
+
+// starting again from a checkpoint (index.js, after a fail), behind the fade
+async function resume(run, cp) {
+  const { ctx } = run;
+  if (cp === 'home') { // in the Escape at Gavin's kerb, heading home
+    const c = curbSpot();
+    await ctx.teleport(c.x, c.z, c.h); if (run.done) return;
+    run.escape = car(run, V.SUV, c.x, c.z, c.h, ESCAPE_COLOR); run.escape.mission = true;
+    ctx.seat(run.escape);
+    run.st = 'drive'; run.out = false; goHome(run);
+    return;
+  }
+  // 'house': parked in the driveway, at the front door
+  await ctx.teleport(HOME.door.x + 2.6, HOME.door.z, -Math.PI / 2); if (run.done) return;
+  run.escape = car(run, V.SUV, DRIVEWAY.x, DRIVEWAY.z, DRIVEWAY.h, ESCAPE_COLOR); run.escape.mission = true;
+  run.door = marker(run, HOME.door.x + 0.9, HOME.door.z, 0xffd23f, 0.9, 2.2);
+  spawnTim(run);
+  run.st = 'walkin'; run.line('Go inside.');
+}
 
 // the street in front of Gavin's house: where the Escape is parked, where Flynn stands, where Lisa pulls up
 function curbSpot() {
@@ -235,6 +257,7 @@ function lisa(run) {
     run.flying = false;
     carry(run, false);
     ctx.camBehind(ctx.me().h);
+    run.checkpoint('home');
     run.st = 'drive'; run.out = true;
     run.line('Get in your *Escape*.');
     setTimeout(() => { // she gets back in and goes
