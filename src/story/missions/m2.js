@@ -13,7 +13,7 @@ import { V } from '../../vehicles.js';
 import { pointOnEdge } from '../../city/data.js';
 import { floorAt } from '../../modelfloors.js';
 import { car, marker, carGone, person, critter, stepCritter, text, drive, dropScripted, shout } from '../../events/kit.js';
-import { HOME, DRIVEWAY, TIM_LOOK, LISA_LOOK, GAVIN_HOUSE, ESCAPE_COLOR } from '../cast.js';
+import { HOME, DRIVEWAY, TIM_LOOK, LISA_LOOK, GAVIN_HOUSE, ESCAPE_COLOR, LISA_CAR } from '../cast.js';
 import { tvFootage, roodhouse, screenMesh } from '../screens.js';
 import * as cut from '../cutscene.js';
 import { place as ownCar } from '../escape.js'; // (Flynn's own Escape: moved where the story needs it, never a new one)
@@ -211,7 +211,7 @@ function lisa(run) {
     return { x: p.x + c.ox * 2.6, z: p.z + c.oz * 2.6, h: path.s1 > path.s0 ? p.h : p.h + Math.PI };
   };
   const a0 = at(0);
-  run.lcar = car(run, V.CROSSOVER, a0.x, a0.z, a0.h, 0x9ea3a8);
+  run.lcar = car(run, V.CROSSOVER, a0.x, a0.z, a0.h, LISA_CAR); run.lcar.name = "Lisa's Equinox";
   const L = run.lcar, ease = (k) => 1 - (1 - k) * (1 - k);
   const g = W.groundHeight(me.x, me.z);
   // Flynn walks round to the front lawn with the possum while she pulls up

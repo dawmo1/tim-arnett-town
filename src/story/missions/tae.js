@@ -6,9 +6,9 @@ import * as W from '../../world.js';
 import { V } from '../../vehicles.js';
 import { car, carGone, text } from '../../events/kit.js';
 import * as cut from '../cutscene.js';
+import { LISA_CAR } from '../cast.js';
 
 const GBC = { name: 'GBC', x: 35165, z: 7826 }; // the brewery's front on State St (Four Seasons, 110 S State, is just south)
-const LISA_CAR = 0x9ea3a8; // the silver crossover she pulled up in (Mission 2)
 
 // the State St kerb in front of the brewery, on its side of the road
 function kerb() {
@@ -33,11 +33,11 @@ export default {
     const { ctx } = run, me = ctx.me(), P = me.veh || me;
     const d = Math.hypot(P.x - GBC.x, P.z - GBC.z);
     // her car: made once he's close enough for the street to be there (far-off ground isn't loaded)
-    if (!run.lcar && d < 250) { const k = kerb(); run.lcar = car(run, V.CROSSOVER, k.x, k.z, k.h, LISA_CAR); run.lcar.name = "Lisa's car"; run.hp0 = run.lcar.hp; }
+    if (!run.lcar && d < 250) { const k = kerb(); run.lcar = car(run, V.CROSSOVER, k.x, k.z, k.h, LISA_CAR); run.lcar.name = "Lisa's Equinox"; run.hp0 = run.lcar.hp; }
     const L = run.lcar;
     switch (run.st) {
       case 'go':
-        if (L && d < 30) { run.st = 'smash'; cut.sub('Flynn', "There it is. Lisa's precious crossover.", 3.5); }
+        if (L && d < 30) { run.st = 'smash'; cut.sub('Flynn', "There it is. Lisa's precious Equinox.", 3.5); }
         return;
       case 'smash': {
         const gone = !L || carGone(L) || L.sunk;

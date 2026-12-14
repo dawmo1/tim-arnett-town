@@ -20,3 +20,4 @@ export const LISA_LOOK = [2, 5, 13, 0, 11, 2, 2, 1, 1, 0, 4, 0, 1, 0, 0, 0, 0, 0
 export const GAVIN_HOUSE = { name: '525 H K Robinson Dr', x: 34541.4, z: 9597.5, yard: { x: 34551, z: 9576 } };
 // Flynn's own car, the white 2009 Escape (Missions 2-3)
 export const ESCAPE_COLOR = 0xf2f2f0;
+export const LISA_CAR = 0x141518; // Lisa's black Chevy Equinox (the crossover model; Dain, 2026-12-14)
