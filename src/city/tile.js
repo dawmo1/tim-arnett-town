@@ -10,6 +10,7 @@ import { applyArchetypes, edgeArea, coreAt, HOUSE, pointsOf } from './areas.js';
 import { nameUV, displayName, STRIP_FOOD, GHOST } from './names.js';
 import { realOnly, regionsIn } from '../regions/index.js';
 import { hangarIn } from './hangars.js';
+import { MODSHOP_DOORS } from './shopdoors.js';
 import { houseRegion, WIN, GLASS } from './houses.js';
 import { streetSigns, powerLines, parkingDetail, crops, dataPoints, dataLines, placeOff, validatePlacements, regionPlaces, roadHit } from './detail.js';
 
@@ -725,12 +726,23 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     const ol = outline(pts);
     const label = name ? displayName(name) : '';
     const real = realOnly(cx, cz); // a 1:1 town (Geneseo): real names only, no made-up signs or ads
+    // a mod shop's roll-up door on this wall (modshop.js puts it there): the stretch of wall it takes, door and frame plus
+    // a little (awnings, the shop's name board and a blade sign used to hang across the opening)
+    const shopSpans = [];
+    if (store && best) {
+      const ux = (best.x1 - best.x0) / best.L, uz = (best.z1 - best.z0) / best.L;
+      for (const [, x, z] of MODSHOP_DOORS) {
+        const dx = x - best.x0, dz = z - best.z0, s = dx * ux + dz * uz;
+        if (Math.abs(dx * best.ox + dz * best.oz) < 1 && s > -3 && s < best.L + 3) shopSpans.push([s - 2.7, s + 2.7]);
+      }
+    }
+    const clearOfShop = (a, b) => !shopSpans.some(([p, q]) => a < q && b > p);
     // canvas awnings over each shop front (the store texture repeats three 6 m shops)
     if (store && best) {
       const ux = (best.x1 - best.x0) / best.L, uz = (best.z1 - best.z0) / best.L, a0 = wallAlong[best.i];
       for (let k = Math.floor(a0 / 6); k * 6 < a0 + best.L; k++) {
         const s0 = Math.max(0.4, k * 6 - a0 + 0.35), s1 = Math.min(best.L - 0.4, k * 6 + 5.65 - a0);
-        if (s1 - s0 < 2 || hash(seed + k * 13) > 0.72) continue;
+        if (s1 - s0 < 2 || hash(seed + k * 13) > 0.72 || !clearOfShop(s0, s1)) continue;
         const tn = AWNING[Math.floor(hash(seed + k * 17) * AWNING.length)], dk = tn.map((c) => c * 0.55);
         const P = (sa, out, y) => [best.x0 + ux * sa + best.ox * out, baseY + y, best.z0 + uz * sa + best.oz * out];
         const d = 1.35, nt = [best.ox * 0.35, 0.94, best.oz * 0.35];
@@ -741,7 +753,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       }
       band(B, pts, ol, baseY + 4.2, baseY + 4.5, 0.16, TRIM.map((c) => c * 0.85), pl);
       // a neon blade sign hung off the front of a downtown shop
-      if (a.area === 'core' && hash(seed + 81) < 0.5 && best.L > 5 && (label || !real)) {
+      if (a.area === 'core' && hash(seed + 81) < 0.5 && best.L > 5 && (label || !real) && clearOfShop(best.L * (0.2 + hash(seed + 82) * 0.6) - 0.3, best.L * (0.2 + hash(seed + 82) * 0.6) + 0.3)) {
         const s = best.L * (0.2 + hash(seed + 82) * 0.6), bx = best.x0 + ux * s + best.ox * 0.62, bz = best.z0 + uz * s + best.oz * 0.62;
         obox(B, best.x0 + ux * s + best.ox * 0.35, best.z0 + uz * s + best.oz * 0.35, best.ox, best.oz, 0.35, 0.03, baseY + 6.05, baseY + 6.12, lin(0x222222), pl);
         panel(litB, bx, baseY + 4.95, bz, ux, uz, 0.45, 2.1, nameUV('blade', label || SIGN_NAMES[Math.floor(hash(seed + 83) * SIGN_NAMES.length)], t.key), undefined, true, 1);
@@ -882,7 +894,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     // car dealerships: shop=car on the building (rows of cars and flags in its lot, see detail.js)
     if (a.shop === 'car' || /\b(Motors|Auto Sales|Chevrolet|Ford|Toyota|Honda|Nissan|Hyundai|Kia|Subaru|Dodge|Jeep|Buick|GMC|Cadillac|Lexus|Mazda|Volkswagen)\b/.test(name)) dealers.push({ x: cx, z: cz });
     // a lit sign over the shop fronts on the wall facing the street: the real name when the map has one
-    if (store && best && hash(seed + 9) < 0.85) {
+    if (store && best && hash(seed + 9) < 0.85 && clearOfShop(best.L / 2 - Math.min(best.L * 0.3, 4.5), best.L / 2 + Math.min(best.L * 0.3, 4.5))) {
       const w = Math.min(best.L * 0.6, 9), mx = (best.x0 + best.x1) / 2 + best.ox * 0.14, mz = (best.z0 + best.z1) / 2 + best.oz * 0.14;
       const ux = (best.x1 - best.x0) / best.L, uz = (best.z1 - best.z0) / best.L, y0 = baseY + 3.25, y1 = baseY + 4.15;
       const shopName = label || (!real && a.area === 'strip' && fp < 650 && road && PADROAD.has(road.e.cls) ? pick(STRIP_FOOD, seed + 85) : '');

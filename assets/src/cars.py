@@ -267,20 +267,54 @@ class Surf:
             nrm = -nrm
         return loc, nrm
 
+    def hit_smooth(s, o, d, e=0.025):
+        """hit with the normal averaged over rays 2.5 cm round it: the body is faceted, and layers lifted along each
+        facet's own normal pull apart or cut into each other where they cross a crease (a lens 1 cm over the body
+        coming out 1 mm over the trim under it). The averaged normal is a smooth function of where the ray lands, so
+        every layer laid over one spot is lifted the same way."""
+        h = s.hit(o, d)
+        if not h:
+            return None
+        R = frame_from(d)
+        n = Vector(h[1])
+        for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            q = s.hit(Vector(o) + R[0] * a * e + R[1] * b * e, d)
+            if q and q[1].dot(h[1]) > 0.5:
+                n += q[1]
+        return h[0], n.normalized()
 
-def patch(M, S, corners, d, nu, nv, off, m, part, wall=0.0, uvbox=None, flipu=False, graze=0.2):
+
+def lat(a, b, n, extra=()):
+    """grid lines from a to b in n even steps, plus `extra` lines that fall inside (a patch's `us` / `vs`)"""
+    out = sorted(set([round(a + (b - a) * i / n, 6) for i in range(n + 1)] + [round(e, 6) for e in extra if a - 1e-6 <= e <= b + 1e-6]))
+    return [x for k, x in enumerate(out) if k == 0 or x - out[k - 1] > 1e-4]
+
+
+def within(L, a, b):
+    """the lines of L from a to b (a layer laid over part of another, on the same grid lines)"""
+    return [x for x in L if a - 1e-6 <= x <= b + 1e-6]
+
+
+def patch(M, S, corners, d, nu, nv, off, m, part, wall=0.0, uvbox=None, flipu=False, graze=0.2, us=None, vs=None, wall_to=-0.006):
     """A lens / panel conforming to the body: grid over the quad `corners` (c00, c10, c11, c01), ray-cast
     along d onto the surface, lifted `off` along the surface normal. `wall` adds side walls down into
-    the body so the patch reads as a solid piece. Returns the centre hit (for lamp empties)."""
+    the body so the patch reads as a solid piece, down to `wall_to` off the surface (a layer over another stops
+    at that one's face: two walls down the same edge flickered). Returns the centre hit (for lamp empties).
+    `us` / `vs` give the grid lines (0-1 across the quad, and past it to grow it) instead of nu x nv even steps:
+    layers stacked on one spot (a lamp's housing, lens and strips) are laid on the same lines, so each corner of
+    one sits right over a corner of the one under it and they keep their gap (on different grids their straight
+    edges cut across the body's curve differently, and layers 3 mm apart crossed and flickered)."""
     c00, c10, c11, c01 = [Vector(c) for c in corners]
+    uu = us if us is not None else [i / nu for i in range(nu + 1)]
+    vv = vs if vs is not None else [j / nv for j in range(nv + 1)]
+    nu, nv = len(uu) - 1, len(vv) - 1
     G = {}
-    for i in range(nu + 1):
-        for j in range(nv + 1):
-            u, v = i / nu, j / nv
+    for i, u in enumerate(uu):
+        for j, v in enumerate(vv):
             p = c00.lerp(c10, u).lerp(c01.lerp(c11, u), v)
-            h = S.hit(p, d)
+            h = S.hit_smooth(p, d)
             if h and -h[1].dot(Vector(d).normalized()) > graze:
-                G[i, j] = (h[0] + h[1] * off, h[0] - h[1] * 0.006, h[1], u, v)
+                G[i, j] = (h[0] + h[1] * off, h[0] + h[1] * wall_to, h[1], u, v)
     if not G:
         return None
     vid = {k: M.vert(g[0]) for k, g in G.items()}
@@ -321,24 +355,51 @@ def patch(M, S, corners, d, nu, nv, off, m, part, wall=0.0, uvbox=None, flipu=Fa
                 if (B - A).cross(C - A).dot(mid - cc) < 0:
                     f = list(reversed(f))
                 M.face(f, wall if isinstance(wall, str) else m, part)
+    # the centre of the quad, cast on its own: with uneven grid lines (us / vs) the middle grid point isn't the middle
+    p = c00.lerp(c10, 0.5).lerp(c01.lerp(c11, 0.5), 0.5)
+    h = S.hit(p, d)
+    if h:
+        return h[0] + h[1] * off, h[1]
     ci, cj = nu // 2, nv // 2
     g = G.get((ci, cj)) or next(iter(G.values()))
     return g[0], g[2]
 
 
-def disc_patch(M, S, c, d, rad, n, rings, off, m, part, up=(0, 0, 1), wall=None):
-    """round lens projected along d around point c"""
+def disc_patch(M, S, c, d, rad, n, rings, off, m, part, up=(0, 0, 1), wall=None, flat=False, rise_r=None):
+    """round lens projected along d around point c. `flat`: a flat disc in the surface's tangent plane at the centre
+    hit, `off` out from it (raised where the surface rises over that plane), so discs stacked on one centre stay
+    exactly parallel and their gaps are exact (`rise_r`: the stack's widest radius, so all of it rises alike) (projected discs sag between their corners on a curved panel, and
+    layers 1-2 mm apart cut through each other and flicker)"""
     R = frame_from(d, up)
     pts = []
-    for k in range(rings + 1):
-        rr = rad * k / rings
-        row = []
-        for i in range(n if k else 1):
+    if flat:
+        h0 = S.hit_smooth(Vector(c), d)
+        if not h0:
+            return
+        nrm = h0[1].normalized()
+        T = frame_from(nrm, up)
+        rise = 0.0  # how far the surface comes up over the tangent plane under the disc (a concave panel)
+        for i in range(n):
             a = 2 * math.pi * i / n
-            p = Vector(c) + R[0] * math.cos(a) * rr + R[1] * math.sin(a) * rr
-            h = S.hit(p, d)
-            row.append(M.vert(h[0] + h[1] * off) if h else None)
-        pts.append(row)
+            q = h0[0] + (T[0] * math.cos(a) + T[1] * math.sin(a)) * (rise_r or rad)
+            h = S.hit(q + nrm * 0.1, -nrm)
+            if h:
+                rise = max(rise, (h[0] - h0[0]).dot(nrm))
+        base = h0[0] + nrm * (off + rise)
+        for k in range(rings + 1):
+            rr = rad * k / rings
+            pts.append([M.vert(base + T[0] * math.cos(2 * math.pi * i / n) * rr + T[1] * math.sin(2 * math.pi * i / n) * rr) for i in range(n if k else 1)])
+        d = -nrm
+    else:
+        for k in range(rings + 1):
+            rr = rad * k / rings
+            row = []
+            for i in range(n if k else 1):
+                a = 2 * math.pi * i / n
+                p = Vector(c) + R[0] * math.cos(a) * rr + R[1] * math.sin(a) * rr
+                h = S.hit_smooth(p, d)
+                row.append(M.vert(h[0] + h[1] * off) if h else None)
+            pts.append(row)
     nd = -Vector(d).normalized()
     for k in range(rings):
         for i in range(n):
@@ -834,15 +895,19 @@ def lamps_and_trim(M, S, Sf, lo):
     nu, nv = (3, 2) if lo else (6, 3)
     H = S['head']
     hp = H.get('part', 'body')
+    lamp_in = []
     for sx in (1, -1):
         if H.get('round'):  # classic round lamps: chrome bezel + lens
             cs = []
+            G0 = S.get('grille')
             for x, z, rr in H['round']:
+                # lamps set in the grille sit on top of all its layers (the grille is built after them, 4.5-19 mm out)
+                rb = 0.02 if G0 and G0['w'] > x - rr - 0.03 and G0['z0'] < z + rr and G0['z1'] > z - rr else 0.0
                 c = Vector((sx * x, yF, z))
                 dd = Vector((-sx * H.get('wrap', 0.0), 1, 0)).normalized()
                 if not lo:
-                    disc_patch(M, Sf, c, dd, rr + 0.014, 12, 1, 0.005, H.get('housing', 'chrome'), hp, wall=0.012)
-                disc_patch(M, Sf, c, dd, rr, 12 if not lo else 6, 2 if not lo else 1, 0.01 if not lo else 0.006, 'lamp_head', hp)
+                    disc_patch(M, Sf, c, dd, rr + 0.014, 12, 1, 0.005 + rb, H.get('housing', 'chrome'), hp, wall=0.03 + rb, flat=True, rise_r=rr + 0.014)
+                disc_patch(M, Sf, c, dd, rr, 12 if not lo else 6, 2 if not lo else 1, (0.009 if not lo else 0.01) + rb, 'lamp_head', hp, flat=True, rise_r=rr + 0.014)
                 h = Sf.hit(c, dd)
                 if h:
                     cs.append(h[0] - dd * 0.03)
@@ -850,32 +915,44 @@ def lamps_and_trim(M, S, Sf, lo):
                 out['lamp_head_' + ('L' if sx > 0 else 'R')] = sum(cs, Vector()) / len(cs)
             continue
         x0, x1, z0, z1 = H['x0'], H['x1'], H['z0'], H['z1']
+        if not lo:  # about 3 x 2 cm cells (see the grille)
+            nu, nv = max(6, math.ceil((x1 - x0) / 0.03)), max(3, math.ceil((z1 - z0) / 0.02))
         sl = H.get('slant', 0.0)
         d = Vector((-sx * H.get('wrap', 0.25), 1, H.get('down', 0.0))).normalized()
         cs = [(sx * x0, yF, z0 + sl), (sx * x1, yF, z0), (sx * x1, yF, z1), (sx * x0, yF, z1 + sl * 0.6)]
+        for zz in (z0 + sl, z1 + sl * 0.6):  # where the lamp's inner edge lands (the wrap slants it inwards)
+            h = Sf.hit((sx * (x0 - 0.012), yF, zz), d)
+            if h:
+                lamp_in.append((abs(h[0].x), z0 - 0.012, z1 + 0.012 + max(0, sl)))
         if lo:
-            c = patch(M, Sf, cs, d, nu, nv, 0.006, 'lamp_head', hp)
+            c = patch(M, Sf, cs, d, nu, nv, 0.01, 'lamp_head', hp)
         else:
             # A real lamp unit (2026-12-10): a dark housing sunk into the body, a chrome reflector bowl inside it, projector
             # lenses in black cups with chrome rims, and a light-guide DRL along the top edge. Only the projectors and the
             # DRL light up (the flares do the glow), so it reads as a lamp, not a white block.
             g = 0.012
-            c = patch(M, Sf, [(sx * (x0 - g), yF, z0 + sl - g), (sx * (x1 + g), yF, z0 - g), (sx * (x1 + g), yF, z1 + g), (sx * (x0 - g), yF, z1 + sl * 0.6 + g)],
-                      d, nu, nv, 0.004, H.get('housing', 'trim'), hp, wall=True)
             ins = min(0.016, (z1 - z0) * 0.18)
-            patch(M, Sf, [(sx * (x0 + ins), yF, z0 + sl + ins), (sx * (x1 - ins), yF, z0 + ins), (sx * (x1 - ins), yF, z1 - ins * 1.6), (sx * (x0 + ins), yF, z1 + sl * 0.6 - ins * 1.6)],
-                  d, nu, nv, 0.0075, 'chrome', hp)
-            if H.get('drl', True):  # LED light guide just under the top edge
-                pz = z1 - ins * 1.1
-                patch(M, Sf, [(sx * x0, yF, pz - 0.011 + sl * 0.6), (sx * x1, yF, pz - 0.011), (sx * x1, yF, pz + 0.003), (sx * x0, yF, pz + 0.003 + sl * 0.6)], d, 6, 1, 0.012, 'lamp_drl', hp)
+            w, hh = x1 - x0, z1 - z0
+            pz = z1 - ins * 1.1  # the DRL strip, just under the top edge
+            vd0, vd1, rtop = 1 - (z1 - pz + 0.011) / hh, 1 - (z1 - pz - 0.003) / hh, 1 - ins * 1.6 / hh
+            RU = lat(ins / w, 1 - ins / w, nu)
+            RV = lat(ins / hh, rtop, nv, (vd0,))
+            HU = sorted(set([-g / w, 0, 1, 1 + g / w] + RU))
+            HV = sorted(set([-g / hh, 0, 1, 1 + g / hh, vd1] + RV))
+            # (every layer below is laid on the housing's grid lines, each 2.5 mm or more over the one under it, and
+            # the round ones are flat discs: layers on their own grids 1.5 mm apart cut through each other and flickered)
+            c = patch(M, Sf, cs, d, 0, 0, 0.006, H.get('housing', 'trim'), hp, wall=True, us=HU, vs=HV, graze=0.35)
+            patch(M, Sf, cs, d, 0, 0, 0.009, 'chrome', hp, us=RU, vs=RV, graze=0.35)  # reflector
+            if H.get('drl', True):  # LED light guide
+                patch(M, Sf, cs, d, 0, 0, 0.012, 'lamp_drl', hp, us=within(HU, 0, 1), vs=within(HV, vd0, vd1), graze=0.35)
             npj = H.get('proj', 2)
             for k in range(npj):  # projectors
                 px = lerp(x0, x1, (k + 0.5) / max(1, npj) * 0.8 + 0.1)
                 pc = Vector((sx * px, yF, (z0 + z1) / 2 - ins * 0.4 + sl * (1 - (px - x0) / max(0.01, x1 - x0)) * 0.8))
                 pr = min(0.045, (z1 - z0) * 0.36)
-                disc_patch(M, Sf, pc, d, pr, 12, 1, 0.0105, 'chrome', hp)
-                disc_patch(M, Sf, pc, d, pr * 0.82, 12, 1, 0.012, 'trim', hp)
-                disc_patch(M, Sf, pc, d, pr * 0.58, 10, 2, 0.0135, 'lamp_head', hp)
+                disc_patch(M, Sf, pc, d, pr, 12, 1, 0.0145, 'chrome', hp, flat=True, rise_r=pr)
+                disc_patch(M, Sf, pc, d, pr * 0.82, 12, 1, 0.017, 'trim', hp, flat=True, rise_r=pr)
+                disc_patch(M, Sf, pc, d, pr * 0.58, 10, 2, 0.0195, 'lamp_head', hp, flat=True, rise_r=pr)
         if c:
             out['lamp_head_' + ('L' if sx > 0 else 'R')] = c[0] + c[1] * 0.02
         if not lo:
@@ -887,60 +964,93 @@ def lamps_and_trim(M, S, Sf, lo):
     tp = T.get('part', 'body')
     for sx in ((1, -1) if T else ()):
         x0, x1, z0, z1 = T['x0'], T['x1'], T['z0'], T['z1']
+        if not lo:
+            nu, nv = max(6, math.ceil((x1 - x0) / 0.03)), max(3, math.ceil((z1 - z0) / 0.02))
         d = Vector((-sx * T.get('wrap', 0.35), -1, 0)).normalized()
         cs = [(sx * x0, yR, z0), (sx * x1, yR, z0 + T.get('slant', 0)), (sx * x1, yR, z1), (sx * x0, yR, z1)]
-        if not lo:
-            g = 0.008
-            patch(M, Sf, [(sx * (x0 - g), yR, z0 - g), (sx * (x1 + g), yR, z0 - g + T.get('slant', 0)), (sx * (x1 + g), yR, z1 + g), (sx * (x0 - g), yR, z1 + g)], d, nu, nv, 0.004, 'trim', tp, wall=True)
-        c = patch(M, Sf, cs, d, nu, nv, 0.009 if not lo else 0.006, 'lamp_tail', tp, wall=not lo)
+        if lo:
+            c = patch(M, Sf, cs, d, nu, nv, 0.01, 'lamp_tail', tp)
+        else:
+            # every layer on the lens's grid lines (see the headlamps): housing, lens, reverse lamp, strips, bar
+            g, w, hh = 0.008, x1 - x0, z1 - z0
+            rz = 0.3  # reverse lamp, inboard
+            rev = (0.01 / w, 0.35, rz - 0.02 / hh, rz + 0.025 / hh)
+            # LED light guides: an outline-ish pair of raised strips across the lens, and a dark divider between them
+            strips = [(fz, mm) for fz, mm in ((0.78, 'lamp_tail'), (0.55, 'trim'), (0.32, 'lamp_tail')) if not (hh < 0.07 and mm == 'trim')]
+            sb = {fz: (0.38 if fz < 0.5 else 0.015 / w, 1 - 0.015 / w, fz - 0.006 / hh, fz + 0.006 / hh) for fz, mm in strips}
+            bar = (0, 1, 1 - 0.025 / hh, 1 - 0.012 / hh) if T.get('bar') else None
+            boxes = [rev] + list(sb.values()) + ([bar] if bar else [])
+            LU = lat(0, 1, nu, [b[0] for b in boxes] + [b[1] for b in boxes])
+            LV = lat(0, 1, nv, [b[2] for b in boxes] + [b[3] for b in boxes])
+            patch(M, Sf, cs, d, 0, 0, 0.006, 'trim', tp, wall=True, us=[-g / w] + LU + [1 + g / w], vs=[-g / hh] + LV + [1 + g / hh], graze=0.35)
+            c = patch(M, Sf, cs, d, 0, 0, 0.0095, 'lamp_tail', tp, wall=True, us=LU, vs=LV, graze=0.35, wall_to=0.006)
+            patch(M, Sf, cs, d, 0, 0, 0.0125, 'lamp_rev', tp, us=within(LU, rev[0], rev[1]), vs=within(LV, rev[2], rev[3]), graze=0.35)
+            for fz, mm in strips:
+                b = sb[fz]
+                patch(M, Sf, cs, d, 0, 0, 0.0155, mm, tp, us=within(LU, b[0], b[1]), vs=within(LV, b[2], b[3]), graze=0.35)  # (3 mm over the reverse lamp they can cross)
+            if bar:  # LED bar across the inner edge
+                patch(M, Sf, cs, d, 0, 0, 0.0185, 'trim', tp, us=within(LU, bar[0], bar[1]), vs=within(LV, bar[2], bar[3]), graze=0.35)
         if c:
             out['lamp_tail_' + ('L' if sx > 0 else 'R')] = c[0] + c[1] * 0.02
-        if not lo:
-            rz = lerp(z0, z1, 0.3)  # reverse lamp, inboard
-            patch(M, Sf, [(sx * (x0 + 0.01), yR, rz - 0.02), (sx * lerp(x0, x1, 0.35), yR, rz - 0.02), (sx * lerp(x0, x1, 0.35), yR, rz + 0.025), (sx * (x0 + 0.01), yR, rz + 0.025)], d, 3, 1, 0.012, 'lamp_rev', tp)
-            # LED light guides: an outline-ish pair of raised strips across the lens, and a dark divider between them
-            sl2 = T.get('slant', 0)
-            for fz, mm, off in ((0.78, 'lamp_tail', 0.0125), (0.55, 'trim', 0.011), (0.32, 'lamp_tail', 0.0125)):
-                zz = lerp(z0, z1, fz)
-                if (z1 - z0) < 0.07 and mm == 'trim':
-                    continue
-                x0b = lerp(x0, x1, 0.38) if fz < 0.5 else x0 + 0.015
-                patch(M, Sf, [(sx * x0b, yR, zz - 0.006), (sx * (x1 - 0.015), yR, zz - 0.006 + sl2), (sx * (x1 - 0.015), yR, zz + 0.006 + sl2), (sx * x0b, yR, zz + 0.006)], d, 5, 1, off, mm, tp)
-            if T.get('bar'):  # LED bar across the inner edge
-                patch(M, Sf, [(sx * x0, yR, z1 - 0.025), (sx * x1, yR, z1 - 0.025), (sx * x1, yR, z1 - 0.012), (sx * x0, yR, z1 - 0.012)], d, 6, 1, 0.013, 'trim', tp)
     if T and T.get('centre'):  # light bar across the tail between the lamps
         x0, z0, z1 = T['x0'], T['z1'] - 0.05, T['z1'] - 0.015
-        patch(M, Sf, [(x0, yR, z0), (-x0, yR, z0), (-x0, yR, z1), (x0, yR, z1)], (0, -1, 0), 6 if not lo else 1, 1, 0.009, 'lamp_tail', tp)
+        patch(M, Sf, [(x0, yR, z0), (-x0, yR, z0), (-x0, yR, z1), (x0, yR, z1)], (0, -1, 0), 6 if not lo else 1, 1, 0.0095 if not lo else 0.01, 'lamp_tail', tp)
     G = S.get('grille')
     if G:
         gz0, gz1, gw = G['z0'], G['z1'], G['w']
+        # a grille stops 2 cm short of the lamps beside it (with the surround): drawn under a lamp it flickered with it
+        for xin, lz0, lz1 in lamp_in:
+            if lz0 < gz1 + 0.015 and lz1 > gz0 - 0.015:
+                gw = min(gw, xin - 0.035)
+        S['_gw'] = gw
+        # and stops 2 cm under the top of the nose: a grille running up over the edge onto the hood had its rows
+        # bent back over the edge, through the paint
+        prev = None
+        for k in range(int(((gz1 + 0.02) - (gz0 + gz1) / 2) / 0.005) + 1):
+            z = (gz0 + gz1) / 2 + k * 0.005
+            h = Sf.hit((0, yF, z), (0, 1, 0))
+            if not h or (prev is not None and h[0].y - prev > 0.015):
+                gz1 = min(gz1, z - 0.005 - 0.035)
+                break
+            prev = h[0].y
         part = G.get('part', 'body')
         tpg = G.get('taper', 0)
+        # grids about 5 x 2.5 cm (a tall grille drawn with 3 rows cut its layers into each other over the nose's crease),
+        # and every layer on the grille's grid lines (see the headlamps)
+        gu, gv = max(8, math.ceil(gw / 0.025)), max(3, math.ceil((gz1 - gz0) / 0.025))
+        gq = [(gw, yF, gz0), (-gw, yF, gz0), (-gw + tpg, yF, gz1), (gw - tpg, yF, gz1)]
+        hgh = gz1 - gz0
+        nb = G.get('bars', 3) if not lo else 0
+        ns = G.get('slats', 9) if not lo else 0
+        bars = [((k + 1) / (nb + 1) - 0.007 / hgh, (k + 1) / (nb + 1) + 0.007 / hgh) for k in range(nb)]
+        bu = 0.01 / (2 * gw)
+        slats = [((k + 0.5) / ns - 0.006 / (2 * gw), (k + 0.5) / ns + 0.006 / (2 * gw)) for k in range(ns)]
+        sv = (0.012 / hgh, 1 - 0.012 / hgh)
+        GU = lat(0, 1, gu, [bu, 1 - bu] + [a for sl in slats for a in sl])
+        GV = lat(0, 1, gv, [a for b in bars for a in b] + list(sv))
+        In = S.get('intake')  # a grille drawn inside the intake (the supercar's) sits on it, not under it
+        gb = 0.0045 if In and In['z0'] < gz1 and In['z1'] > gz0 and gw < In['w'] else 0.0
         if not lo:
-            patch(M, Sf, [(gw + 0.015, yF, gz0 - 0.015), (-gw - 0.015, yF, gz0 - 0.015), (-gw - 0.015 + tpg, yF, gz1 + 0.015), (gw + 0.015 - tpg, yF, gz1 + 0.015)],
-                  (0, 1, 0), 8, 3, 0.004, G.get('surround', 'chrome'), part, wall=True)
-        patch(M, Sf, [(gw, yF, gz0), (-gw, yF, gz0), (-gw + tpg, yF, gz1), (gw - tpg, yF, gz1)], (0, 1, 0), 8 if not lo else 2, 3 if not lo else 1, 0.007 if not lo else 0.005, 'trim', part)
+            ex, ev = 0.015 / (2 * gw), 0.015 / hgh
+            patch(M, Sf, gq, (0, 1, 0), 0, 0, 0.0045 + gb, G.get('surround', 'chrome'), part, wall=True, us=[-ex] + GU + [1 + ex], vs=[-ev] + GV + [1 + ev], graze=0.45)
+            patch(M, Sf, gq, (0, 1, 0), 0, 0, 0.009 + gb, 'trim', part, us=GU, vs=GV, graze=0.45)
+        else:
+            patch(M, Sf, gq, (0, 1, 0), 2, 1, 0.01 + gb, 'trim', part, graze=0.45)
         if not lo:
-            nb = G.get('bars', 3)
-            for k in range(nb):
-                z = lerp(gz0, gz1, (k + 1) / (nb + 1))
-                t = tpg * (z - gz0) / max(0.01, gz1 - gz0)
-                patch(M, Sf, [(gw - t - 0.01, yF, z - 0.007), (-gw + t + 0.01, yF, z - 0.007), (-gw + t + 0.01, yF, z + 0.007), (gw - t - 0.01, yF, z + 0.007)], (0, 1, 0), 8, 1, 0.012, G.get('bar_m', 'chrome'), part)
-            ns = G.get('slats', 9)  # vertical slats behind the bars (a grille you can see depth in, not a flat black panel)
-            for k in range(ns):
-                x = lerp(-gw, gw, (k + 0.5) / ns)
-                patch(M, Sf, [(x - 0.006, yF, gz0 + 0.012), (x + 0.006, yF, gz0 + 0.012), (x + 0.006 - tpg * x / max(0.01, gw), yF, gz1 - 0.012), (x - 0.006 - tpg * x / max(0.01, gw), yF, gz1 - 0.012)],
-                      (0, 1, 0), 1, 3, 0.0105, G.get('slat_m', 'trim'), part, wall=True)
-            disc_patch(M, Sf, Vector((0, yF, (gz0 + gz1) / 2)), (0, 1, 0), 0.035, 12, 1, 0.016, 'chrome', part)  # badge
+            for b0, b1 in bars:
+                patch(M, Sf, gq, (0, 1, 0), 0, 0, 0.0155 + gb, G.get('bar_m', 'chrome'), part, us=within(GU, bu, 1 - bu), vs=within(GV, b0, b1), graze=0.45)
+            for u0, u1 in slats:  # vertical slats behind the bars (a grille you can see depth in, not a flat black panel)
+                patch(M, Sf, gq, (0, 1, 0), 0, 0, 0.0125 + gb, G.get('slat_m', 'trim'), part, wall=True, us=within(GU, u0, u1), vs=within(GV, sv[0], sv[1]), graze=0.45, wall_to=0.009 + gb)
+            disc_patch(M, Sf, Vector((0, yF, (gz0 + gz1) / 2)), (0, 1, 0), 0.035, 12, 1, 0.019 + gb, 'chrome', part, flat=True)  # badge
     I = S.get('intake')
     if I:
-        patch(M, Sf, [(I['w'], yF, I['z0']), (-I['w'], yF, I['z0']), (-I['w'] + 0.03, yF, I['z1']), (I['w'] - 0.03, yF, I['z1'])], (0, 1, 0), 8 if not lo else 2, 2 if not lo else 1, 0.004, 'trim', 'bumpF', wall='trim' if not lo else False)
+        patch(M, Sf, [(I['w'], yF, I['z0']), (-I['w'], yF, I['z0']), (-I['w'] + 0.03, yF, I['z1']), (I['w'] - 0.03, yF, I['z1'])], (0, 1, 0), 8 if not lo else 2, 2 if not lo else 1, 0.006 if not lo else 0.01, 'trim', 'bumpF', wall='trim' if not lo else False)
         if not lo and I.get('fog'):
             for sx in (1, -1):
-                disc_patch(M, Sf, Vector((sx * I['fog'][0], yF, I['fog'][1])), (0, 1, 0), 0.04, 10, 1, 0.007, 'lamp_head', 'bumpF', wall=0.01)
+                disc_patch(M, Sf, Vector((sx * I['fog'][0], yF, I['fog'][1])), (0, 1, 0), 0.04, 10, 1, 0.009, 'lamp_head', 'bumpF', wall=0.015, flat=True)
     if not lo and T:  # rear diffuser / lower valance
         bz = curve(S['sill'], 1) + 0.04
-        patch(M, Sf, [(hw * 0.7, yR, bz), (-hw * 0.7, yR, bz), (-hw * 0.7, yR, bz + 0.09), (hw * 0.7, yR, bz + 0.09)], (0, -1, 0), 8, 1, 0.003, 'trim', 'bumpR')
+        patch(M, Sf, [(hw * 0.7, yR, bz), (-hw * 0.7, yR, bz), (-hw * 0.7, yR, bz + 0.09), (hw * 0.7, yR, bz + 0.09)], (0, -1, 0), 20, 1, 0.006, 'trim', 'bumpR')
     # number plates (flat, UV mapped to the decal atlas; text reads left to right) in a dark frame
     for front, P in ((True, S.get('plateF')), (False, S.get('plateR'))):
         if not P:
@@ -950,13 +1060,13 @@ def lamps_and_trim(M, S, Sf, lo):
         if not h:
             continue
         n = Vector((0, -1 if front else 1, 0))
-        c = h[0] + n * 0.012
+        c = h[0] + n * 0.016  # (4 mm over a grille or housing it may cover)
         R = frame_from(n)  # r is the viewer's right when looking at the face
         pw, ph = 0.305, 0.152
         vs = [M.vert(c + R[0] * a * pw / 2 + R[1] * b * ph / 2) for (a, b) in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         M.face(vs, 'plate', part, [(0.5 * (0.5 + 0.5 * a), 0.25 * (0.5 + 0.5 * b)) for (a, b) in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
         if not lo:
-            bk = [M.vert(c - n * 0.014 + R[0] * a * (pw / 2 + 0.012) + R[1] * b * (ph / 2 + 0.012)) for (a, b) in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            bk = [M.vert(c - n * 0.018 + R[0] * a * (pw / 2 + 0.012) + R[1] * b * (ph / 2 + 0.012)) for (a, b) in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
             fr = [M.vert(c - n * 0.001 + R[0] * a * (pw / 2 + 0.012) + R[1] * b * (ph / 2 + 0.012)) for (a, b) in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
             for k in range(4):
                 k2 = (k + 1) % 4
@@ -983,8 +1093,8 @@ def side_details(M, S, Sf, lo):
             box(M, mc, (mw, 0.1, 0.08), RF, S.get('mirror_m', 'paint'), dpart)
             continue
         rbox(M, mc, (mw, 0.115, 0.11), RF, S.get('mirror_m', 'paint'), dpart, seg=(5, 3), e=0.45)
-        box(M, mc + Vector((0, 0.052, 0)), (mw * 0.8, 0.09, 0.004), RB, 'chrome', dpart)  # mirror glass
-        box(M, base + Vector((sx * 0.04, 0.02, 0.0)), (0.09, 0.045, 0.06), RF, 'trim', dpart)
+        box(M, mc + Vector((0, 0.0615, 0)), (mw * 0.8, 0.09, 0.004), RB, 'chrome', dpart)  # mirror glass (2 mm proud of the housing's back)
+        box(M, base + Vector((sx * 0.04, 0.02, -0.004)), (0.09, 0.045, 0.06), RF, 'trim', dpart)  # (its foot 4 mm under the housing's)
         box(M, mc + Vector((sx * mw * 0.32, -0.04, -0.035)), (mw * 0.3, 0.012, 0.012), RF, 'lamp_amber', dpart)
     if lo:
         return
@@ -995,8 +1105,8 @@ def side_details(M, S, Sf, lo):
             sh = curve(S['belt'], tt) - curve(S.get('shdrop', 0.1), tt) - S.get('handle_dz', 0.04)
             p = place(Sf, (sx * (hw + 0.5), y_of(S, tt), sh), (-sx, 0, 0))
             if p:
-                rbox(M, p[0] + p[1][2] * 0.008, (0.14, 0.03, 0.022), p[1], S.get('handle_m', 'paint'), part, seg=(4, 2), e=0.4)
-                rbox(M, p[0] + p[1][2] * 0.002, (0.17, 0.045, 0.01), p[1], 'trim', part, seg=(4, 2), e=0.4)
+                rbox(M, p[0] + p[1][2] * 0.008, (0.14, 0.03, 0.012), p[1], S.get('handle_m', 'paint'), part, seg=(4, 2), e=0.4)
+                rbox(M, p[0] + p[1][2] * 0.001, (0.17, 0.045, 0.01), p[1], 'trim', part, seg=(4, 2), e=0.4)  # (its back 6 mm behind the handle's)
     a = C['a']  # wipers
     zc = curve(S['belt'], a + 0.01)
     for x in (0.42, -0.12):
@@ -1011,8 +1121,8 @@ def side_details(M, S, Sf, lo):
         h = Sf.hit((x, yb + 0.5, z + 0.02), (0, -1, 0))
         y = h[0].y if h else yb
         S.setdefault('_exh', []).append((x, y + 0.05, z + 0.02))  # exh_<n> empties: where the game puts exhaust smoke and backfire flames
-        cyl(M, (x, y - 0.25, z + 0.02), (x, y + 0.03, z + 0.02), rr, 10, 'chrome', 'bumpR', caps=False)
-        cyl(M, (x, y - 0.2, z + 0.02), (x, y + 0.025, z + 0.02), rr * 0.8, 10, 'trim', 'bumpR', caps=True)
+        cyl(M, (x, y - 0.25, z + 0.016), (x, y + 0.03, z + 0.016), rr, 10, 'chrome', 'bumpR', caps=False)  # (4 mm under the bumper)
+        cyl(M, (x, y - 0.2, z + 0.016), (x, y + 0.025, z + 0.016), rr * 0.8, 10, 'trim', 'bumpR', caps=True)
     if not S.get('open') and S.get('chmsl', True) and not S.get('cargo_rear'):  # third brake light
         if S.get('gate'):
             box(M, (0, y_of(S, C['r2']) + 0.03, C['roof'] - 0.005), (0.4, 0.04, 0.03), RB, 'lamp_tail', 'trunk')
@@ -2042,27 +2152,28 @@ def ambulance_body(M, S, total, yc, yR, lo):
     slab(M, -W / 2, W / 2, y0, yR, 0.78, 2.85, 'paint2', 'cargo', r=0.06 if not lo else 0, seg=2, mats={'bottom': 'trim'})
     if lo:
         for sx in (1, -1):
-            panel(M, (sx * (W / 2 + 0.004), (y0 + yR) / 2, 1.45), RX(sx), yR - y0 - 0.1, 0.28, 'decal', 'cargo', uv=(0.0, 0.25, 0.5, 0.5))
+            panel(M, (sx * (W / 2 + 0.008), (y0 + yR) / 2, 1.45), RX(sx), yR - y0 - 0.1, 0.28, 'decal', 'cargo', uv=(0.0, 0.25, 0.5, 0.5))
         for sx, nm in ((1, 'lamp_tail'), (-1, 'lamp_tail')):
             box(M, (sx * 0.5, y0 - 0.02, 2.75), (0.4, 0.04, 0.14), RF, nm, 'cargo')
         return {'lamp_tail_L': (0.85, yR + 0.04, 1.0), 'lamp_tail_R': (-0.85, yR + 0.04, 1.0)}
     for sx in (1, -1):
-        # red stripe with AMBULANCE text, star of life, side windows, compartment doors
-        panel(M, (sx * (W / 2 + 0.004), (y0 + yR) / 2, 1.45), RX(sx), yR - y0 - 0.2, 0.3, 'decal', 'cargo', uv=(0.0, 0.25, 0.5, 0.5))
-        panel(M, (sx * (W / 2 + 0.004), y0 + (yR - y0) * 0.62, 2.25), RX(sx), 0.75, 0.75, 'decal', 'cargo', uv=(0.5, 0.25, 0.75, 0.5))
-        panel(M, (sx * (W / 2 + 0.004), y0 + 0.55, 2.2), RX(sx), 0.6, 0.45, 'glass', 'cargo')
+        # red stripe with AMBULANCE text, star of life, side windows, compartment doors (3 mm layers: the side door
+        # 2 mm off the box, these over it, the compartment doors over the stripe)
+        panel(M, (sx * (W / 2 + 0.005), (y0 + yR) / 2, 1.45), RX(sx), yR - y0 - 0.2, 0.3, 'decal', 'cargo', uv=(0.0, 0.25, 0.5, 0.5))
+        panel(M, (sx * (W / 2 + 0.005), y0 + (yR - y0) * 0.62, 2.25), RX(sx), 0.75, 0.75, 'decal', 'cargo', uv=(0.5, 0.25, 0.75, 0.5))
+        panel(M, (sx * (W / 2 + 0.005), y0 + 0.55, 2.2), RX(sx), 0.6, 0.45, 'glass', 'cargo')
         for k, (ya, yb) in enumerate(((y0 + 0.25, y0 + 0.95), (yR - 0.95, yR - 0.25))):
             if sx < 0 and k == 0:
                 continue
-            panel(M, (sx * (W / 2 + 0.005), (ya + yb) / 2, 1.1), RX(sx), yb - ya, 0.42, 'chrome', 'cargo')
+            panel(M, (sx * (W / 2 + 0.008), (ya + yb) / 2, 1.1), RX(sx), yb - ya, 0.42, 'chrome', 'cargo')
         # warning lamps at the top corners
         for y in (y0 + 0.1, yR - 0.1):
             box(M, (sx * (W / 2 - 0.12), y, 2.88), (0.18, 0.1, 0.07), RU, 'lamp_tail', 'cargo')
         for y in (y0 + 1.2, yR - 1.2):
             box(M, (sx * (W / 2 + 0.01), y, 2.65), (0.2, 0.02, 0.1), RX(sx), 'lamp_tail', 'cargo')
     # side door (right) with a window
-    panel(M, (-(W / 2 + 0.006), y0 + 0.75, 1.8), RX(-1), 0.75, 1.9, 'trim', 'cargo')
-    panel(M, (-(W / 2 + 0.008), y0 + 0.75, 2.25), RX(-1), 0.5, 0.45, 'glass', 'cargo')
+    panel(M, (-(W / 2 + 0.002), y0 + 0.75, 1.8), RX(-1), 0.75, 1.9, 'trim', 'cargo')
+    panel(M, (-(W / 2 + 0.005), y0 + 0.75, 2.25), RX(-1), 0.5, 0.45, 'glass', 'cargo')
     # front of the module above the cab: red-white-red light bar
     for x, nm in ((0.75, 'lamp_tail'), (0.25, 'lamp_head'), (-0.25, 'lamp_head'), (-0.75, 'lamp_tail')):
         rbox(M, (x, y0 - 0.02, 2.72), (0.4, 0.12, 0.05), RF, nm, 'cargo', seg=(3, 2), e=0.3)
@@ -2288,12 +2399,12 @@ def build_bus(key):
             panel(M, (0, yf - 0.01, 1.95), RF, 0.06, 1.55, 'trim', 'body')
         panel(M, (0, yf - 0.006, 2.88), RF, W - 0.5, 0.26, 'decal', 'body', uv=(0.0, 0.5, 1.0, 0.625))
         if not lo:
-            panel(M, (0, yf - 0.004, 2.88), RF, W - 0.4, 0.34, 'trim', 'body')
+            panel(M, (0, yf - 0.004, 2.89), RF, W - 0.4, 0.32, 'trim', 'body')  # (clear of the windshield's top edge)
         for sx in (1, -1):
             box(M, (sx * (W / 2 - 0.35), yf - 0.01, 0.82), (0.42, 0.03, 0.16), RF, 'lamp_head', 'body')
             if not lo:
                 box(M, (sx * (W / 2 - 0.35), yf - 0.005, 0.82), (0.48, 0.02, 0.22), RF, 'trim', 'body')
-                box(M, (sx * (W / 2 - 0.12), yf - 0.01, 0.82), (0.1, 0.03, 0.16), RF, 'lamp_amber', 'body')
+                box(M, (sx * (W / 2 - 0.08), yf - 0.013, 0.82), (0.1, 0.03, 0.15), RF, 'lamp_amber', 'body')  # (beside the headlamp, not through it)
         slab(M, -W / 2 + 0.02, W / 2 - 0.02, yF - 0.08, yF + 0.13, 0.35, 0.62, 'trim', 'bumpF', r=0.04 if not lo else 0, seg=1)
         if not lo:
             panel(M, (0, yF - 0.085, 0.48), RF, 0.305, 0.152, 'plate', 'bumpF', uv=(0.0, 0.0, 0.5, 0.25))
@@ -2476,8 +2587,8 @@ def build_boat(key):
             sc = Vector((0.35, -0.22, 1.5))
             ring = [tuple(sc + Vector((math.cos(2 * math.pi * k / 12) * 0.16, math.sin(2 * math.pi * k / 12) * 0.16 * 0.5, math.sin(2 * math.pi * k / 12) * 0.16 * 0.85))) for k in range(12)]
             tube(M, ring, 0.014, 4, 'trim', 'details', closed=True)
-        rbox(M, (0, L / 2 + 0.22, 1.05), (0.38, 0.45, 0.62), Rf, 'trim', 'details', seg=(3, 2) if not lo else (2, 1), e=0.4)
-        box(M, (0, L / 2 + 0.3, 0.55), (0.1, 0.2, 0.6), Rf, 'trim', 'details')
+        rbox(M, (0, L / 2 + 0.228, 1.05), (0.38, 0.45, 0.62), Rf, 'trim', 'details', seg=(3, 2) if not lo else (2, 1), e=0.4)  # (clear of the transom)
+        box(M, (0, L / 2 + 0.305, 0.55), (0.1, 0.2, 0.6), Rf, 'trim', 'details')  # (its face 5 mm off the transom)
         if not lo:
             box(M, (0, L / 2 + 0.33, 0.22), (0.05, 0.14, 0.2), Rf, 'chrome', 'details')
             for sx, nm in ((1, 'lamp_tail'), (-1, 'lamp_head')):

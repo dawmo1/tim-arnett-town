@@ -110,7 +110,7 @@ function locomote(P, p, s, w, ch, spr = 0) {
   // the head stays level and looks ahead (it counters the spine's pitch and twist)
   set(P, 'neck', -3 * w - 4 * spr, s1 * 2 * amp); set(P, 'head', -3 - 6 * w - 6 * spr + Math.abs(c1) * 2, s1 * 3 * amp);
   // vertical: a walk drops onto each heel and rises over the planted foot; a run is up in the air between strides
-  const bw = (0.014 + 0.012 * hf) * amp, br = (0.045 + 0.012 * hf + 0.02 * spr) * amp;
+  const bw = (0.014 + 0.012 * hf) * amp, br = (0.045 + 0.012 * hf) * amp; // (a sprint used to sink 2 cm further: its longer stride put the heels 3.5 cm through the ground)
   P.root[1] = (1 - w) * -bw * (1 - Math.abs(c1)) + w * (-br * Math.abs(c1) + 0.012 * amp);
   add(P, 'chest', (1 - w) * 2.5 * hf * amp * (1 - Math.abs(c1)) + w * 3 * Math.abs(c1) * amp); // (the chest settles on impact)
   // walk styles (San Andreas-like ped groups), strongest at a walk
@@ -248,7 +248,7 @@ function stool(P, t, ch) { // perched on a bar stool: higher seat, feet on the r
   set(P, 'spine', 8); armsUp(P, 'L', -45, 6, -70); armsUp(P, 'R', -40, 6, -80);
 }
 function kneel(P) { // down on the right knee, left foot planted, a hand on the knee
-  P.root[1] = -0.46; set(P, 'hips', 12); set(P, 'spine', 18); set(P, 'head', -10);
+  P.root[1] = -0.41; set(P, 'hips', 12); set(P, 'spine', 18); set(P, 'head', -10); // (-0.46 put the knee 5 cm into the ground)
   set(P, 'thighL', -100, 0, 6); set(P, 'shinL', 100); set(P, 'footL', -10);
   set(P, 'thighR', -12, 0, -4); set(P, 'shinR', 100); set(P, 'footR', 40);
   armsUp(P, 'L', -55, 0, 8, -50); armsUp(P, 'R', -25, 0, 12, -30);
@@ -368,8 +368,11 @@ function actPose(P, ch, a, t, st) {
     case 'stool': stool(P, t, ch); set(P, 'head', 0, Math.sin(t * 0.3 + ch.seed) * 20); rate = 10; break;
     case 'getUpFront': // face down: push up, get a knee under you, stand
       keys(P, k, [
-        [0, S((Q) => { Q.root[1] = -0.8; set(Q, 'hips', 86); set(Q, 'head', -30); armsUp(Q, 'L', -90, 0, 30, -100); armsUp(Q, 'R', -90, 0, 30, -100); set(Q, 'shinL', 5); set(Q, 'shinR', 5); })],
-        [0.3, S((Q) => { Q.root[1] = -0.62; set(Q, 'hips', 62); set(Q, 'head', -25); armsUp(Q, 'L', -80, 0, 14, -10); armsUp(Q, 'R', -80, 0, 14, -10); set(Q, 'thighL', -40); set(Q, 'shinL', 90); set(Q, 'thighR', -10); set(Q, 'shinR', 40); })],
+        [0, S((Q) => { Q.root[1] = -0.73; set(Q, 'hips', 86); set(Q, 'head', -30); armsUp(Q, 'L', -90, 0, 30, -100); armsUp(Q, 'R', -90, 0, 30, -100); set(Q, 'shinL', 5); set(Q, 'shinR', 5); })],
+        [0.3, S((Q) => { Q.root[1] = -0.46; set(Q, 'hips', 62); set(Q, 'head', -25); armsUp(Q, 'L', -80, 0, 14, -10); armsUp(Q, 'R', -80, 0, 14, -10); set(Q, 'thighL', -40); set(Q, 'shinL', 90); set(Q, 'thighR', -10); set(Q, 'shinR', 40); })],
+        // half way to the kneel, the right knee coming down under the hips: blended straight from the push-up it swung
+        // through the floor, and the ground clamp made that a 10 cm bob
+        [0.48, S((Q) => { Q.root[1] = -0.36; set(Q, 'hips', 38); set(Q, 'spine', 8); set(Q, 'head', -18); set(Q, 'thighL', -70, 0, 3); set(Q, 'shinL', 95); set(Q, 'thighR', -11, 0, -2); set(Q, 'shinR', 70); set(Q, 'footR', 20); armsUp(Q, 'L', -68, 0, 11, -30); armsUp(Q, 'R', -52, 0, 13, -20); })],
         [0.65, S((Q) => kneel(Q))],
         [1, S((Q) => stand(Q, t, ch))],
       ]);
@@ -848,7 +851,10 @@ export function animate(ch, dt, st) {
         const r = st.recoil * (rifle ? 0.8 : 1);
         add(P, 'upper_armR', -r * 14); add(P, 'upper_armL', -r * 11); add(P, 'forearmR', -r * 10); add(P, 'chest', -r * 5); add(P, 'head', -r * 3); P.root[2] -= r * 0.02;
       }
-      rate = 26;
+      // raising the gun builds up over the first 0.15 s (at the full rate at once the hand jumped 30 cm in the first frame);
+      // shots go where the camera aims, so this costs no aim, and the arm is 97% up by 0.2 s
+      ch.aimT = (ch.aimT || 0) + dt;
+      rate = 26 * Math.min(1, 0.2 + 0.8 * ch.aimT / 0.15);
     } else if (st.reload > 0) { reloadPose(P, st.reload, st.wmodel, st.rifle);
     } else if (st.coverPose) { coverArms(P, st.coverPose, st);
     } else if (st.handsUp) {
@@ -912,23 +918,32 @@ export function animate(ch, dt, st) {
   // a low pose on the ground (crouching, kneeling, sitting on the ground, getting up, low cover, a stomp, a wide aiming
   // stance) never puts a foot, knee, hand or the seat through the floor: the body is lifted by what's under it (the
   // poses' hip drops were tuned by eye and sank feet 5-30 cm into the ground)
+  if (!(st.aim && st.weapon === 'gun')) ch.aimT = 0;
   const low = (cur.root[1] < -0.07 && !(sp > 0.25 && !st.crouch)) || st.aim || st.melee; // (not walking or running: their bob dips in and out of it)
-  groundClamp(ch, dt, low && !dead && !st.swim && !st.drive && !st.sit && !st.skydive && !st.chute && !(ch.airT > 0) && !(st.act && !GROUNDED.has(st.act.n)));
+  const want = low && !dead && !st.swim && !st.drive && !st.sit && !st.skydive && !st.chute && !(ch.airT > 0) && !(st.act && !GROUNDED.has(st.act.n));
+  // sitting down, getting into or out of a car seat: the hips drop before the thighs come round, so on the way the feet
+  // went 3-8 cm through the floor. Only the feet count here (the seat is meant to be low), and only while the pose is
+  // still on its way (a settled seat never needs it, so a driver isn't lifted off a low seat)
+  const seating = !want && !dead && !st.swim && !st.pedal && !(ch.airT > 0) && (((st.sit || st.drive) && Math.abs(cur.root[1] - P.root[1]) > 0.01) || (st.act && SEATING.has(st.act.n)));
+  groundClamp(ch, dt, want || seating, want ? CONTACT : FEET);
 }
+// acts that go into, out of or stay in a seat (their feet are checked, not the seat)
+const SEATING = new Set(['carIn', 'carOut', 'carShut', 'sit', 'stool']);
 // acts done standing or getting up off the ground (the others: in a car seat, on a chair or a stool)
 const GROUNDED = new Set(['getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts']);
 // how far each contact point's surface is from its joint (m): the sole under the ankle, the kneecap, the seat, the palm
 const CONTACT = [['footL', 0.085], ['footR', 0.085], ['shinL', 0.06], ['shinR', 0.06], ['hips', 0.1], ['handL', 0.03], ['handR', 0.03]];
+const FEET = CONTACT.slice(0, 2);
 const gv = new THREE.Vector3(), gs = new THREE.Vector3();
 // The lift goes up at once (nothing shows through the floor) and back down over a few frames (no drop when the pose
 // stops needing it).
-function groundClamp(ch, dt, want) {
+function groundClamp(ch, dt, want, pts = CONTACT) {
   const g = ch.g; if (!g) return;
   let need = 0;
   if (want) {
     g.updateMatrixWorld(true);
     let low = Infinity;
-    for (const [n, r] of CONTACT) { ch.bones[n].getWorldPosition(gv); low = Math.min(low, gv.y - r * (ch.rig?.scale.y || 1)); }
+    for (const [n, r] of pts) { ch.bones[n].getWorldPosition(gv); low = Math.min(low, gv.y - r * (ch.rig?.scale.y || 1)); }
     need = Math.max(0, g.getWorldPosition(gs).y - low);
   }
   const L = ch.gLift || 0;
