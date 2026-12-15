@@ -4,6 +4,12 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.25', date: '2026-12-15', title: 'Story fixes', items: [
+    'Story mode: coming back starts Flynn at home with his Escape in the driveway (or nearby, if you left mid-mission), and the vape meter full.',
+    'Story mode: call the mechanic on Flynn\'s phone to bring his Escape to you.',
+    'Story mode: Breeze Market can\'t be robbed.',
+    'Removed the clerk laughing at your fists in stores.',
+  ] },
   { v: '0.9.24', date: '2026-12-15', title: 'Quick fix', items: [
     'Removed the Story Mode announcement pop-up from the main menu.',
   ] },
