@@ -4,6 +4,14 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.23', date: '2026-12-15', title: 'Story Mode is out', items: [
+    'Story Mode is out as a beta for everyone: play as Flynn Arnett through Chapter 1. Pick it from Play.',
+    'The Story Mode card shows how many people are playing the story right now.',
+    'Five new loading pictures.',
+    'A clearer car health bar that always shows the right amount, with a flash of fresh damage.',
+    'Story mode: Crisp and Gavin got new looks, and fixed getting stuck at a mod shop door.',
+    'Story mode: Flynn\'s bank account holds up to $8,000.',
+  ] },
   { v: '0.9.22', date: '2026-12-15', title: 'Smoother and safer', items: [
     'The game does about a third less work each frame in town, for smoother play.',
     'Buying a property or business now shows a map of where it is.',
