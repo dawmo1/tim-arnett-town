@@ -31,6 +31,13 @@ function overShoulder(a, b, side = 0.55) {
   const h = Math.atan2(b.x - a.x, b.z - a.z), [bx, bz] = fwd(h, -1.4), [sx, sz] = fwd(h + Math.PI / 2, side), ya = (a.y ?? W.groundHeight(a.x, a.z)) + 1.75, yb = (b.y ?? W.groundHeight(b.x, b.z)) + 1.55;
   return { cam: [a.x + bx + sx, ya, a.z + bz + sz], look: [b.x, yb, b.z] };
 }
+// a two-person talk, shot over the listener's shoulder from one side of the pair (Mission 2's staging): the speaker is
+// clear of the listener's head, and the camera never crosses the line between them
+function ots(listener, speaker, P, side = 0.75, back = 1.0) {
+  let ux = speaker.x - listener.x, uz = speaker.z - listener.z; const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
+  const yl = listener.y ?? W.groundHeight(listener.x, listener.z), ys = speaker.y ?? W.groundHeight(speaker.x, speaker.z);
+  return { cam: [listener.x - ux * back + P.px * side, yl + 1.68, listener.z - uz * back + P.pz * side], look: [speaker.x, ys + 1.5, speaker.z], fov: 38 };
+}
 const GUARD_SHOUTS = ['Stop! Mall security!', 'Drop the bag!', 'Freeze, cologne thief!', "You can't outrun a Segway!", 'Somebody grab that kid!', 'I am the law in this mall!'];
 
 export default {
@@ -54,7 +61,8 @@ export default {
       { dur: 6.0, fade: 'in', slow: true, shake: 0, fov: 55, to: { fov: 44, cam: [HOME.x + 22, g + 6, HOME.z - 13] }, cam: [HOME.x + 50, g + 30, HOME.z - 34], look: [HOME.x - 1, g + 2.2, HOME.z - 4],
         at: () => ctx.place(fx, g, fz, Math.PI / 2) },
       { dur: 3.6, fov: 36, cam: [fx + 2.6, g + 0.55, fz - 1.0], to: { cam: [fx + 2.3, g + 0.6, fz - 0.6], fov: 33 }, look: [fx, g + 1.62, fz], line: ['Flynn', "Tim's at work till six."] },
-      { dur: 4.2, fov: 30, slow: true, cam: [T.x + 8.5, g + 0.5, T.z + 4.0], to: { cam: [T.x + 6.0, g + 0.6, T.z + 3.0], fov: 27 }, look: [T.x + 0.5, g + 0.95, T.z], line: ['Flynn', "And his truck's just sitting there. Keys on the hook."] },
+      // (from the north side: Flynn's Escape is parked on the south)
+      { dur: 4.2, fov: 30, slow: true, cam: [T.x + 8.5, g + 0.5, T.z - 4.0], to: { cam: [T.x + 6.0, g + 0.6, T.z - 3.0], fov: 27 }, look: [T.x + 0.5, g + 0.95, T.z], line: ['Flynn', "And his truck's just sitting there. Keys on the hook."] },
       () => ({ dur: 4.4, ...onFace(me, 2.9, -0.6), fov: 26, roll: -0.03, to: { fov: 23 }, slow: true, line: ['Flynn', 'Eau Bro at SouthPark. A whole wall of cologne and one kid at the register.'] }),
       { dur: 4.4, title: 'Cologne Run', fov: 42, cam: [fx + 12, g + 1.0, (fz + T.z) / 2 + 9], to: { cam: [fx + 10, g + 1.3, (fz + T.z) / 2 + 6.5] }, look: [(fx + T.x) / 2, g + 1.2, (fz + T.z) / 2], line: ['Flynn', "In and out. He'll never even know it was gone."] },
     ], () => { ctx.camBehind(me.h); run.checkpoint('truck'); run.st = 'truck'; run.line("Sneak into *Tim's truck*."); });
@@ -106,6 +114,7 @@ export default {
           cut.sub('Guard', "Dispatch! Black pickup leaving SouthPark, the kid's got a whole bag of cologne!", 4);
           setTimeout(() => { if (run.done) return; ctx.callCops(); cut.sub('Flynn', 'Real cops?! Over COLOGNE?!', 3); run.line('Lose the #cops#.'); }, 2600);
         }
+        if (!run.called && !inTruck && !alive.length && !run.toldTruck) { run.toldTruck = true; run.line("Get back to *Tim's truck*."); } // (every guard down: nobody left to lose)
         const far = alive.every((w) => !near(w, P.x, P.z, 130)), calm = run.called && run.t - run.calledT > 4 && !(ctx.stars() > 0); // (the stars land 2.6 s after the call)
         run.farT = far && calm ? (run.farT || 0) + dt : 0;
         if (run.farT > 2) {
@@ -148,7 +157,7 @@ export default {
     if (run.st === 'truck' || ((run.st === 'drive' || run.st === 'lost') && !inTruck)) tb();
     else if (run.st === 'drive') out.push({ x: MALL_LOT.x, z: MALL_LOT.z, type: null, color: Y, size: 6, label: '', name: MALL_LOT.name });
     else if (run.st === 'door' || run.st === 'inside') out.push({ x: EAU_BRO.x, z: EAU_BRO.z, type: null, color: Y, size: 6, label: '', name: 'Eau Bro' });
-    else if (run.st === 'chase') for (const w of run.guards) if (live(w)) out.push({ x: w.x, z: w.z, gps: false, type: null, color: '#e5484d', size: 4.5, label: '', name: 'Mall security' });
+    else if (run.st === 'chase') { for (const w of run.guards) if (live(w)) out.push({ x: w.x, z: w.z, gps: false, type: null, color: '#e5484d', size: 4.5, label: '', name: 'Mall security' }); if (!inTruck) tb(); } // (the way out is the truck)
     else if (run.st === 'meet' && run.gavin) out.push({ x: run.gavin.x, z: run.gavin.z, type: null, color: '#40c4ff', size: 5.5, label: '', name: 'Gavin' });
     else if (run.st === 'vape') out.push({ x: BREEZE.x, z: BREEZE.z, type: null, color: Y, size: 6, label: '', name: 'Breeze Market' });
     return out;
@@ -173,7 +182,7 @@ async function resume(run, cp) {
   const [ox, oz] = fwd(BREEZE.out, 16), lot = { x: BREEZE.x + ox + 4, z: BREEZE.z + oz, h: BREEZE.out + Math.PI / 2 };
   switch (cp) {
     case 'truck':
-      await ctx.teleport(HOME.door.x + 1.2, HOME.door.z, Math.PI / 2); if (run.done) return;
+      await ctx.teleport(HOME.x + 1, HOME.z, Math.PI / 2); // (on the walk, as the opening leaves him: on the porch the camera sat in a column) if (run.done) return;
       truckAt(DRIVEWAY.x, DRIVEWAY.z, DRIVEWAY.h);
       run.st = 'truck'; run.line("Sneak into *Tim's truck*.");
       return;
@@ -197,6 +206,7 @@ async function resume(run, cp) {
       truckAt(lot.x, lot.z, lot.h);
       run.leaveT = 99; // (Gavin's long gone)
       if (cp === 'vape') { run.st = 'vape'; run.line('Buy a *vape* inside Breeze Market.'); return; }
+      if (!rage.on()) rage.introduce();
       if (!rage.hits()) rage.giveVape();
       rage.setLevel(0.25); run.st = 'practice';
       run.line('Your *rage bar* is under the map. When it runs out, Flynn snaps. Press *V* for a hit of the vape.', 0);
@@ -345,8 +355,11 @@ function guardsArrive(run) {
   run.st = 'exit';
   const g = W.groundHeight(x, z);
   run.cut([
-    () => ({ dur: 2.6, cam: [me.x + 3, g + 1.8, me.z - 3.5], look: [x - 38, g + 1.2, z - 3], line: ['Guard', 'HEY! Mall security! Stop right there!'] }),
-    () => ({ dur: 2.4, ...onFace(me, 2.4, 0.4), line: ['Flynn', 'Oh, come on. Segways?'] }),
+    // a long lens on the first guard gliding in along the mall front (he was a dot 40 m off in a shot from Flynn's side)
+    () => { const w = run.guards[0], h = Math.atan2(me.x - w.x, me.z - w.z);
+      return { dur: 2.6, fov: 30, raw: true, cam: [w.x + Math.sin(h) * 7 + Math.cos(h) * 1.6, g + 1.25, w.z + Math.cos(h) * 7 - Math.sin(h) * 1.6], look: [w.x, g + 1.35, w.z], line: ['Guard', 'HEY! Mall security! Stop right there!'],
+        each: function () { this.look = [w.x, g + 1.35, w.z]; } }; },
+    () => ({ dur: 2.4, ...onFace(me, 3.4, 1.1), raw: true, fov: 40, line: ['Flynn', 'Oh, come on. Segways?'] }), // (raw: the door bollards pulled this one in onto his nose)
   ], () => { ctx.camBehind(me.h + Math.PI); run.st = 'chase'; run.line('Lose the #mall cops#.'); });
 }
 function stepGuards(run, dt) {
@@ -382,16 +395,22 @@ function meetGavin(run) {
 function talk(run) {
   const { ctx } = run, me = ctx.me(), G = run.gavin;
   run.st = 'busy'; dropArrow(run.gavinMark); run.gavinMark = null;
-  const gh = Math.atan2(me.x - G.x, me.z - G.z); G.h = gh; me.h = gh + Math.PI;
+  // Flynn 2.3 m from Gavin on the line he walked up on, the two facing each other; every camera on one side of the pair
+  let dx = me.x - G.x, dz = me.z - G.z; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+  const fx = G.x + dx * 2.3, fz = G.z + dz * 2.3;
+  ctx.place(fx, W.groundHeight(fx, fz), fz, Math.atan2(-dx, -dz)); G.h = Math.atan2(dx, dz); ctx.holster?.();
+  const P = { px: -dz, pz: dx };
+  const pay = () => { if (run.paid) return; run.paid = true; run.bag = false; ctx.addCash(750, 'Gavin paid for the cologne'); };
   run.cut([
-    () => ({ dur: 2.8, ...overShoulder(me, G), line: ['Gavin', 'Flynn! Tell me you got it.'] }),
-    () => ({ dur: 3.4, ...overShoulder(G, me), line: ['Flynn', 'Every bottle. Eau Bro is cleaned out.'] }),
-    () => ({ dur: 3.0, ...overShoulder(me, G), line: ['Gavin', "Legend. Here's your cut."], at: () => { run.bag = false; ctx.addCash(750, 'Gavin paid for the cologne'); } }),
-    () => ({ dur: 4.0, ...onFace(G, 2.4, -0.5), line: ['Gavin', "Hey, while I've got you. There's a possum living in my backyard."] }),
-    () => ({ dur: 3.8, ...onFace(G, 2.0, 0.4), line: ['Gavin', 'It hisses at me every night. Can you come get rid of it?'] }),
-    () => ({ dur: 3.0, ...overShoulder(G, me), line: ['Flynn', 'A possum. Sure. Whatever.'] }),
-    () => ({ dur: 2.6, ...overShoulder(me, G), line: ['Gavin', "I'll text you. Don't flake."] }),
+    () => ({ dur: 2.8, ...ots(me, G, P), line: ['Gavin', 'Flynn! Tell me you got it.'] }),
+    () => ({ dur: 3.4, ...ots(G, me, P), line: ['Flynn', 'Every bottle. Eau Bro is cleaned out.'] }),
+    () => ({ dur: 3.0, ...ots(me, G, P), line: ['Gavin', "Legend. Here's your cut."], at: pay }),
+    () => ({ dur: 4.0, ...ots(me, G, P, 0.5, 0.75), fov: 32, line: ['Gavin', "Hey, while I've got you. There's a possum living in my backyard."] }),
+    () => ({ dur: 3.8, ...ots(me, G, P, 0.45, 0.55), fov: 28, line: ['Gavin', 'It hisses at me every night. Can you come get rid of it?'] }),
+    () => ({ dur: 3.0, ...ots(G, me, P), line: ['Flynn', 'A possum. Sure. Whatever.'] }),
+    () => ({ dur: 2.6, ...ots(me, G, P), line: ['Gavin', "I'll text you. Don't flake."] }),
   ], () => {
+    pay(); // (the scene skipped before he paid: the money and the bag still change hands)
     ctx.camBehind(me.h);
     run.leaveH = G.h + Math.PI * 0.7; run.leaveT = 0;
     run.checkpoint('vape');

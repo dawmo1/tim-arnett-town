@@ -233,8 +233,13 @@ function lisa(run) {
   const g = W.groundHeight(me.x, me.z);
   // Flynn walks round to the front lawn with the possum while she pulls up
   const lawn = { x: c.sx, z: c.sz };
+  // the arrival, from up on the lawn past where she stops, looking back down the street: Flynn and the possum on the
+  // grass, the Equinox coming in to the kerb beyond him (the old camera sat at his knees, his legs across the frame)
+  const a1 = at(1), ox = c.ox ?? 0, oz = c.oz ?? -1;
+  let tx = a1.x - a0.x, tz = a1.z - a0.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+  const mid = [(lawn.x + a1.x) / 2, g + 1.1, (lawn.z + a1.z) / 2];
   run.cut([
-    { dur: 4.6, cam: [c.sx + c.ox * 3 + 3, g + 1.6, c.sz + c.oz * 3 + 3], look: [c.x, g + 1, c.z], each: (k) => {
+    { dur: 4.6, fov: 44, cam: [a1.x + tx * 8 + ox * 8, g + 2.1, a1.z + tz * 8 + oz * 8], to: { cam: [a1.x + tx * 6.5 + ox * 6.5, g + 1.7, a1.z + tz * 6.5 + oz * 6.5] }, look: mid, each: (k) => {
       const p = at(ease(k)); L.x = p.x; L.z = p.z; L.h = p.h; L.speed = 0;
       const m = ctx.me(); if (Math.hypot(lawn.x - m.x, lawn.z - m.z) > 0.5) ctx.place(m.x + (lawn.x - m.x) * 0.08, W.groundHeight(m.x, m.z), m.z + (lawn.z - m.z) * 0.08, Math.atan2(L.x - m.x, L.z - m.z));
     }, at: () => { ctx.holster(); ctx.place(lawn.x, W.groundHeight(lawn.x, lawn.z), lawn.z, Math.atan2(L.x - lawn.x, L.z - lawn.z)); } },
@@ -374,7 +379,8 @@ function reveal(run, y) {
   me.h = T ? Math.atan2(T.x - me.x, T.z - me.z) : me.h;
   // (the same side of the pair for every line: ots / the 180-degree rule)
   const P = T ? (() => { let dx = T.x - me.x, dz = T.z - me.z; const d = Math.hypot(dx, dz) || 1; return { px: -dz / d, pz: dx / d }; })() : null;
-  const say = (who, line, dur, cam) => () => ({ dur, ...(cam ? cam() : !T ? onFace(me, 2.0, -0.4) : who === 'Tim' ? ots(me, T, P, 0.55, 0.7) : ots(T, me, P, 0.55, 0.9)), line: [who, line] });
+  // (they stand 4.4 m apart: a longer lens brings each of them up to a size you can read, the listener's shoulder at the edge)
+  const say = (who, line, dur, cam) => () => ({ dur, fov: 38, ...(cam ? cam() : !T ? onFace(me, 2.0, -0.4) : who === 'Tim' ? ots(me, T, P, 0.4, 1.05) : ots(T, me, P, 0.4, 1.05)), line: [who, line] });
   run.cut([
     say('Tim', 'Put the controller down. We need to talk.', 3.2),
     say('Flynn', "I'm literally about to beat my high score.", 3.0),

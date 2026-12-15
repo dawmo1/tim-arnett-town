@@ -162,7 +162,14 @@ function talk(run, R) {
       at: () => { run.slap = { t: 0, hit: false }; } }),
     { dur: 1.6, fov: 40, cam: W0(-3.6, 1.8, 1.2), look: W0(-1.6, 0.1, 0.8), shake: 0.08, raw: true, line: ['Lisa', 'THAT is for the possum.'] },
     () => ({ dur: 2.6, ...ots(me, L, 0.4, 0.8), raw: true, shake: 0.05, line: ['Lisa', 'And THIS is for my car.'] }),
-  ], () => fight(run));
+  ], () => {
+    // (skipped part-way: the footage off the screen, Flynn on his mark, the possum out, no half-swung slap)
+    footage(false); run.slap = null;
+    if (Math.hypot(me.x - stand.x, me.z - stand.z) > 2.5) ctx.place(stand.x, y, stand.z, Math.PI / 2);
+    if (run.possum) run.possum.g.visible = true;
+    if (live(L) && L.mode === 'script') L.script.pose = 'stand';
+    fight(run);
+  });
 }
 // the possum by the tail in Lisa's right hand
 const _v = new THREE.Vector3();
@@ -183,7 +190,7 @@ function stepSlap(run, dt) {
   if (live(L) && L.mode === 'script') L.script.pose = { punch: { i: 2, t: Math.min(1, S.t / 1.0) } };
   if (!S.hit && S.t > 0.68) {
     S.hit = true;
-    ctx.sfx?.('Hit', 'none', true); ctx.shake?.(0.9);
+    ctx.sfx?.('Hit', 'none', true); ctx.shakeCam?.(0.9);
     ctx.knock(Math.sin(L.h) * 2.5, 2.2, Math.cos(L.h) * 2.5, 1.6);
   }
   if (S.t > 1.6) { run.slap = null; if (live(L) && L.mode === 'script') L.script.pose = 'stand'; }

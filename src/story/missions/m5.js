@@ -409,6 +409,10 @@ function arm(run) {
     { raw: true, dur: 2.6, fov: 36, cam: [P.x + 1.6, y + 1.7, P.z - 1.0], look: [P.x, y + 1.3, P.z], shake: 0.02, line: ['Flynn', "They've got a jammer. Tim doesn't know. MOVE."],
       at: () => { phone.shut(); ctx.phone(false); } },
   ], () => {
+    // (a skipped scene still arms it: the clock used to never start, and the house never blew)
+    if (!run.armed) { run.armed = true; run.bombT = 60; b.userData.led.material.color.setHex(0xff1a1a); b.userData.scr.material.color.setHex(0x40ff60); }
+    if (!m.msg) m.msg = phone.showSent(keep('Tim'), keep(TIM_TEXT), false, true);
+    m.msg.sending = false; m.msg.fail = true; phone.shut(); ctx.phone(false);
     run.st = 'out';
     run.line('*Get out of the house!* Stay close so Tim can find you.');
     // they can see him now and it doesn't matter: whoever does goes for him
@@ -591,12 +595,12 @@ async function wake(run, restarted = false) {
     { raw: true, dur: 4.4, fov: 46, cam: [F.x - 1.2, g + 0.35, F.z + 1.6], look: [H.x, g + 3, H.z], to: { look: [F.x, g + 0.4, F.z] }, slow: true, title: '' },
     { raw: true, dur: 3.6, fov: 38, cam: [H.x + 5, g + 30, H.z + 20], look: [H.x, g + 1, H.z], to: { cam: [H.x + 3, g + 22, H.z + 13] }, slow: true, line: ['Flynn', "...Oh. Oh, that's... that's the whole house."] },
     { raw: true, dur: 2.8, fov: 34, cam: [F.x + 1.8, g + 1.7, F.z + 1.2], look: [F.x, g + 1.5, F.z], line: ['Flynn', '(Phone. Phone\'s ringing.)'], at: () => { ctx.phone(true); ctx.sfx?.('Doorbell'); } },
-    { raw: true, dur: 3.2, fov: 30, cam: [F.x - 1.4, g + 1.65, F.z + 1.3], look: [F.x, g + 1.6, F.z], line: ['Tim', "Flynn?! What the hell was that? I'm three blocks off and the sky's orange!"] },
+    { raw: true, dur: 3.2, fov: 30, cam: [F.x - 1.4, g + 1.65, F.z + 1.3], look: [F.x, g + 1.6, F.z], line: ['Tim', "Flynn?! What the hell was that? I'm three blocks off and the sky's orange!"], at: () => ctx.call?.(true) },
     { raw: true, dur: 3.0, fov: 30, cam: [F.x + 1.4, g + 1.65, F.z - 1.1], look: [F.x, g + 1.6, F.z], line: ['Flynn', "They had a jammer, my text didn't— Glenn was there, and Meese went for the—"] },
     { raw: true, dur: 4.6, fov: 28, cam: [F.x - 1.2, g + 1.62, F.z + 1.0], look: [F.x, g + 1.58, F.z], shake: 0.02, line: ['Tim', "Stop. Listen. Every Henry County deputy is rolling and WaterTwerks has scouts out looking for survivors."] },
     { raw: true, dur: 4.4, fov: 30, cam: [F.x + 1.3, g + 1.62, F.z + 1.2], look: [F.x, g + 1.58, F.z], line: ['Tim', "Chicago Street, the yard behind the board fence. Get there on foot. Don't stop for anything."] },
-    { raw: true, dur: 2.2, fov: 40, cam: [F.x + 3, g + 2.0, F.z + 3], look: [F.x, g + 1.3, F.z], line: ['Flynn', 'On foot. Great. Love that.'], at: () => { ctx.phone(false); } },
-  ], () => escapeRun(run));
+    { raw: true, dur: 2.2, fov: 40, cam: [F.x + 3, g + 2.0, F.z + 3], look: [F.x, g + 1.3, F.z], line: ['Flynn', 'On foot. Great. Love that.'], at: () => { ctx.call?.(false); ctx.phone(false); } },
+  ], () => { ctx.call?.(false); ctx.phone(false); escapeRun(run); });
 }
 function escapeRun(run) {
   const { ctx } = run;

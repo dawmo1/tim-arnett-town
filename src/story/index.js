@@ -85,6 +85,10 @@ async function restartNow(R) {
   if (rage.busy()) rage.stop();
   if (ctx.room()) ctx.leaveRoom();
   ctx.eject?.(); ctx.clearWanted(); ctx.lock();
+  // what the failed try left in view goes behind the fade: its cars (the checkpoint builds its own: there used to be two
+  // of Tim's truck in the driveway, one inside the other) and anyone of its people still about
+  for (const v of R.cars || []) if (!carGone(v) && v !== K.P.veh) K.ctx.remove?.(v);
+  for (const w of R.people || []) dropScripted(w);
   const M = findM(R.m);
   if (!M || prog.done.includes(M.id) || run) { ctx.fade(false); return; }
   try { await begin(M, R.id, R.data); } catch (e) { console.warn('story restart', e); }
@@ -102,6 +106,7 @@ function cleanup(r) {
   for (const g of r.props) g.parent?.remove(g);
   cut.hold(null); screens.hide(); // (failed mid-game: let go of the TV and the camera)
   ctx.slowmo?.(1); ctx.grade?.(''); // (a blast's slow motion and colour)
+  ctx.call?.(false); ctx.phone?.(false); // (a phone call cut short)
   for (const m of [...r.marks]) dropMarker(r, m);
   timer(r, null); clearMission(r);
   if (r.wp) ctx.clearWaypoint(r.wp.x, r.wp.z);
@@ -130,7 +135,7 @@ function end(ok, sub) {
     ctx.announce('MISSION PASSED', sub || r.M.title, '#f0c850'); ctx.sound?.('pass');
   } else {
     ctx.announce('MISSION FAILED', keep(sub || ''), '#e5484d'); ctx.feed?.(keep(`Mission failed${sub ? ': ' + sub : ''}`));
-    retry = { m: r.M.id, id: r.cp, data: r.cpData, t: 3.5 }; // (updateStory: once he's back on his feet, from the checkpoint)
+    retry = { m: r.M.id, id: r.cp, data: r.cpData, t: 3.5, cars: r.cars.slice(), people: r.people.slice() }; // (updateStory: once he's back on his feet, from the checkpoint)
   }
 }
 
