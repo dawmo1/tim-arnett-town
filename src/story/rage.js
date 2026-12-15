@@ -6,6 +6,7 @@
 const SAVE = 'tat-story-rage', DRAIN = 300, HITS = 10;
 const st = { on: false, m: 1, hits: 0 };
 try { const p = JSON.parse(localStorage.getItem(SAVE) || 'null'); if (p) Object.assign(st, { on: !!p.on, m: Math.max(0.05, Math.min(1, +p.m || 1)), hits: Math.max(0, p.hits | 0) }); } catch { /* private mode */ }
+st.m = 1; // (Dain 2026-12-15: every rejoin starts with the vape meter full)
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(st)); } catch { /* private mode */ } };
 let ctx = null, rage = null, saveT = 0, el = null;
 

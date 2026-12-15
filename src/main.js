@@ -404,7 +404,7 @@ let menuFocus = { x: W.places.menu.x, z: W.places.menu.z };
 function spawnFor(id) {
   if (!spawnPs.has(id)) {
     const home = /^(prop|gar):/.test(id) && property.byId.get(id.slice(id.indexOf(':') + 1)); // (gar: one of your garages or hangars)
-    const p = id === 'story' ? (savedPos && !story.autoNext() ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnNear(STORY_HOME.x, STORY_HOME.z, STORY_HOME.h, true)) // (story mode: where Flynn left off, else home)
+    const p = id === 'story' ? (savedPos && !story.autoNext() && story.midMission() ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnNear(STORY_HOME.x, STORY_HOME.z, STORY_HOME.h, true)) // (story mode: home, or where Flynn was if a mission's half done)
       : home ? W.spawnNear(home.x, home.z, home.h + Math.PI, true).then((sp) => ({ ...sp, x: home.x, z: home.z, h: home.h + Math.PI }))
       : id === 'last' && savedPos ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnIn(id === 'last' || id === 'random' ? 'Random' : id);
     spawnPs.set(id, p.then((sp) => { W.prefetch(sp.x, sp.z, 260); return sp; }));
@@ -1319,6 +1319,7 @@ async function startGame(id) {
   const inside = !!home && property.isOwned(home.id) && Math.hypot(home.x - sp.x, home.z - sp.z) < 40;
   if (inside) enterHome(home, id.startsWith('gar:') ? 'garage' : 'home', id.startsWith('gar:') ? garage.carsAt(home.id)[0]?.i ?? -1 : -1, true); // (a garage: by your first car)
   startPlaying();
+  if (STORY) story.joined(me.x, me.z); // (the Escape: in the driveway, or by him mid-mission)
   profileReady = true;
   await pics;
   await settled(); // (the streets built and the frames quick again before the pictures lift)
@@ -4703,6 +4704,17 @@ function clothingItems() {
 // the mechanic only brings your own cars (garage.js): free, to the street nearest you, with the GPS on it
 function callMechanic() {
   if (!playing || me.dead || interior.room) return;
+  if (STORY) { // (Flynn's Escape: his only car; Dain 2026-12-15)
+    const E = story.escapeCar(), c = E.vehicle();
+    if (story.busy()) { ui.flashPrompt('Mechanic: not now'); return; }
+    if (c && me.veh === c) { ui.flashPrompt("You're already in your Escape"); return; }
+    openShop('Phone: mechanic, your car', [{ label: 'Your Escape', sub: 'dropped at the nearest street', price: 0, buy: () => {
+      closeShop(); const sp = E.parkNear(me.x, me.z, true);
+      waypoint = { x: sp.x, z: sp.z }; gpsRoute = null; routeT = 0;
+      ui.addFeed('Your Escape is parked nearby (follow the GPS)');
+    } }]);
+    return;
+  }
   const list = garage.cars();
   if (!list.length) { ui.flashPrompt("Mechanic: you don't own a car yet. Buy one online at Tim's Discount Wheels"); return; }
   openShop('Phone: mechanic, your cars', list.map((c) => ({

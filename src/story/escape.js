@@ -47,6 +47,14 @@ export function place(x, z, h) {
   rec = { ...rec, x, z, h }; save();
   return build();
 }
+// parked by the nearest street to (x, z) (a rejoin mid-mission, or the phone's mechanic); built by update() once the
+// ground under it is in, or now if build is set (the mechanic: he's right there)
+export function parkNear(x, z, now = false) {
+  const sp = W.roadSpot(x, z, 12, 60) || { x: x + 5, z, h: 0 };
+  drop(); rec = { ...rec, x: sp.x, z: sp.z, h: sp.h }; save();
+  if (now && tileIn(sp.x, sp.z)) build();
+  return sp;
+}
 // back at home (lost, wrecked, or the story asks)
 export function sendHome() { drop(); rec = { ...rec, ...HOME_SPOT }; save(); }
 // still banged up (Mission 3's PIT: the freeplay after Mission 4 has him get it fixed); fixed once a shop repairs it

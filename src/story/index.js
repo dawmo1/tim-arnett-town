@@ -52,6 +52,11 @@ let autoUsed = false;
 export const autoNext = () => { const M = nextMission(); return !!M && !!M.auto && !autoUsed && ready(M); };
 export const nextMission = () => MISSIONS.find((m) => !prog.done.includes(m.id)) || null;
 export const busy = () => !!run || cut.active();
+// a main mission left half done (Dain 2026-12-15: a rejoin puts Flynn at home with the Escape in the driveway, unless he
+// was mid-mission: then where he was, the Escape parked nearby)
+export const midMission = () => !!prog.cp && MISSIONS.some((M) => hasCp(M) && !prog.done.includes(M.id));
+export function joined(x, z) { if (midMission()) escape.parkNear(x, z); else escape.sendHome(); }
+export const escapeCar = () => escape;
 // a cut-scene or a TV screen has the keys: Esc there skips or quits it, and the mouse lock the browser lets go of on
 // that same Esc mustn't open the pause menu (main.js pointerlockchange)
 export const ownsEsc = () => cut.active() || screens.showing() || performance.now() - Math.max(cut.closedAt(), screens.closedAt()) < 700;
