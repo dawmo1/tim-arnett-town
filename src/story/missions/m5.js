@@ -68,7 +68,7 @@ export default {
     if (me.veh || run.ctx.room() || Math.hypot(me.x - S.x, me.z - S.z) > 25) return goHome(run);
     load(run);
   },
-  step(run, dt) { step(run, dt); },
+  step(run, dt) { keepNight(run, dt); step(run, dt); },
   blips(run) { return blips(run); },
   hint(run, me) { return hint(run, me); },
   use(run) { return !!hint(run, run.ctx.me()) && run.st !== 'sneak'; },
@@ -85,6 +85,17 @@ export default {
   },
 };
 
+// One night: the clock runs a game minute a second after dark, so ten minutes of play is the whole night and the chase
+// used to end in broad daylight. Each stage has its own hour; the clock is wound back (a quarter of an hour at a time:
+// nothing to see) whenever it gets more than half an hour ahead of it.
+const NIGHT = { load: 22.2, sneak: 22.5, inside: 22.9, wake: 23.4, escape: 23.5, pickup: 23.9, home: 0.3 };
+function keepNight(run, dt) {
+  if ((run.nightT = (run.nightT || 0) - dt) > 0) return;
+  run.nightT = 5;
+  const ctx = run.ctx; if (!ctx.hour || !ctx.setHour) return;
+  const base = NIGHT[run.cp || 'load'] ?? 22.2, ahead = ((ctx.hour() - base + 36) % 24) - 12; // (hours past the stage's own, -12..12)
+  if (ahead > 0.5 || ahead < -1) ctx.setHour((base + 0.25) % 24);
+}
 // started from wherever he was (autoGo): black, out of any car or room, home to the driveway, then the loading
 async function goHome(run) {
   const { ctx } = run;
@@ -198,25 +209,29 @@ async function drive(run) {
   let s = 0;
   const roll = (k, dt, sp) => { s = Math.min(150, s + sp * dt); put(v, from.x - s, from.z, DROP.h, sp); };
   const cab = (dur, who, line, sp) => { const S = { raw: true, inCar: true, shake: 0.03, dur, fov: who === 'tim' ? 30 : 34, cam: [0, 0, 0], look: [0, 0, 0], line, each: (k, dt) => { roll(k, dt, sp); cabShot(v, who, S); } }; return () => { cabShot(v, who, S); return S; }; };
+  run_fill = ctx.fill || null;
   run.cut([
     // the cab at night: the dash glow, Tim driving, Flynn with the bag on his knees
     cab(4.6, 'tim', ['Tim', "Guard out front, always. You don't go near the front. Around the side, in the back."], 9),
     cab(4.4, 'flynn', ['Tim', "Water heater's in the garage. Bag goes on it, you arm it, it goes off sixty seconds later."], 9),
-    cab(3.6, 'tim', ['Flynn', 'And you?'], 8),
-    cab(4.6, 'flynn', ['Tim', "I'm circling the block. Text me when it's planted. I'll be out front before it blows."], 7),
+    cab(3.6, 'flynn', ['Flynn', 'And you?'], 8),
+    cab(4.6, 'tim', ['Tim', "I'm circling the block. Text me when it's planted. I'll be out front before it blows."], 7),
     // the street from low ahead: the truck rolls up and stops; the house down the block, one porch light on
-    { raw: true, dur: 4.2, fov: 34, cam: [DROP.x - 22, g + 0.7, DROP.z - 3.5], look: [DROP.x + 10, g + 1, DROP.z], to: { look: [DROP.x, g + 1.1, DROP.z] },
+    { raw: true, at: () => { run_fill = null; ctx.fill?.(null); }, dur: 4.2, fov: 34, cam: [DROP.x - 22, g + 0.7, DROP.z - 3.5], look: [DROP.x + 10, g + 1, DROP.z], to: { look: [DROP.x, g + 1.1, DROP.z] },
       each: (k, dt) => { const left = 150 - s; roll(k, dt, Math.max(0, Math.min(7, left * 1.4))); } },
     () => ({ raw: true, dur: 3.2, fov: 32, cam: [H.x + 18, g + 1.6, PACE_Z + 12], look: [H.x, g + 2.2, H.z + 2], to: { fov: 26 }, slow: true, line: ['Tim', "That's it. 313. Go."],
       each: () => put(v, DROP.x, DROP.z, DROP.h) }),
-  ], () => dropOff(run));
+  ], () => { run_fill = null; ctx.fill?.(null); dropOff(run); });
 }
 // a camera inside the truck's cab: on Tim from Flynn's side, or on Flynn from Tim's
 function cabShot(v, who, S) { // (tracking alongside: through the windshield on Tim, through the passenger window on Flynn)
   const c = Math.cos(v.h), s = Math.sin(v.h), at = (lx, ly, lz) => [v.x + lx * c + lz * s, v.y + ly, v.z - lx * s + lz * c];
-  if (who === 'tim') { S.cam = at(-1.2, 1.45, 4.6); S.look = at(0.35, 1.25, 0.1); }
-  else { S.cam = at(-3.0, 1.35, 0.9); S.look = at(-0.35, 1.2, -0.1); }
+  // Tim from off the driver's front corner, level with the headlights (from straight ahead their glare filled the frame)
+  if (who === 'tim') { S.cam = at(2.5, 1.5, 2.3); S.look = at(0.35, 1.25, 0.1); } // (Tim drives on the left: +x)
+  else { S.cam = at(-2.5, 1.5, 2.3); S.look = at(-0.35, 1.25, 0.1); }
+  const L = at(0, 1.3, 0.95); run_fill?.(L[0], L[1], L[2], 3, 0xcfe0ff); // (the dash glow: the cab was black at night)
 }
+let run_fill = null;
 
 // ---------- 2. dropped off: strap the bag on, sneak round the back ----------
 function dropOff(run, restarted = false) {
@@ -697,8 +712,9 @@ function tacomaIn(run) {
     // the drift: low and wide as it slides past him, dirt and boards
     { raw: true, dur: 2.0, fov: 44, cam: [me.x - 4, g + 0.5, me.z - 4.5], look: [D[0], g + 0.9, D[1]], shake: 0.08, slow: true,
       each: (k, dt) => { put(v, D[0] + (1 - sm(k)) * 2.5, D[1] + (1 - sm(k)) * 2.5, -Math.PI * 0.95 - (1 - sm(k)) * 0.5, 6 * (1 - k)); if (Math.random() < 0.5) ctx.smoke(v.x, v.y + 0.3, v.z, 0.7); } },
-    { raw: true, dur: 2.0, fov: 30, cam: [D[0] - 2.4, g + 1.5, D[1] - 0.8], look: [D[0], g + 1.4, D[1]], shake: 0.03, line: ['Tim', 'GET IN THE TRUCK!'] },
-  ], () => pickup(run));
+    // over Flynn's shoulder at the cab, its dome light on (the old camera sat in the dark against the truck's side)
+    { raw: true, dur: 2.0, fov: 36, cam: [me.x - 0.9, g + 1.65, me.z + 0.8], look: [D[0], g + 1.35, D[1]], shake: 0.03, at: () => ctx.fill?.(D[0], g + 1.45, D[1], 1.6, 0xfff0dc), line: ['Tim', 'GET IN THE TRUCK!'] },
+  ], () => { ctx.fill?.(null); pickup(run); });
 }
 // ---------- 7. the chase ----------
 async function pickup(run, restarted = false) {

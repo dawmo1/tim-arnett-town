@@ -5241,13 +5241,14 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
   announce: (t, sub, col) => ui.announce(t, sub, col), feed: (t) => ui.addFeed(t), sound: (k) => (k === 'pass' ? fx.soundCash() : fx.soundClick()),
-  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; me.moveSpeed = 0; me.ch.g.position.set(x, y, z); },
+  place: (x, y, z, h) => { if (me.ch.rag) release(me.ch); // (still down from a blast or a hit: the body used to stay where it fell and get up there, out of every shot)
+    me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; me.moveSpeed = 0; me.ch.g.position.set(x, y, z); },
   camBehind: (h) => { camYaw = h; camPitch = 0.12; camDist = null; },
   addStore: (st) => { if (!stores.includes(st)) stores.push(st); }, removeStore: (st) => { const i = stores.indexOf(st); if (i >= 0) stores.splice(i, 1); },
   enterRoom: (st) => enterRoom(st), leaveRoom: () => leaveRoom(), room: () => interior.room, nearExit: () => interior.nearExit(me.x, me.z),
   clearWanted: () => { police.clearAll(); resetWanted(); }, teleport: async (x, z, h) => { await teleport(x, z, true); if (me.veh) me.veh.h = h; else me.h = h; camYaw = h; },
   addCash: (n, why) => addCash(n, why), paused: () => paused || shopOpen, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
-  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), call: (on) => { if (on) anim.play('call', 3600, { loop: true, lock: false }); else anim.stop('call'); }, carry: (name, on) => setProp(me.ch, name, on), holster: () => { if (me.weapon) selectWeapon(0); }, gamePad: (st) => { if (st) { me.ch.game = st; if (!anim.playing('game')) anim.play('game', 1, { loop: true }); } else { me.ch.game = null; anim.stop('game'); } }, throwAt: (h) => { camYaw = h; me.h = h; me.swing = 1; },
+  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), call: (on) => { if (on) anim.play('call', 3600, { loop: true, lock: false }); else anim.stop('call'); }, fill: (x, y, z, i, c) => interior.setFill(x, y, z, i, c), carry: (name, on) => setProp(me.ch, name, on), holster: () => { if (me.weapon) selectWeapon(0); }, gamePad: (st) => { if (st) { me.ch.game = st; if (!anim.playing('game')) anim.play('game', 1, { loop: true }); } else { me.ch.game = null; anim.stop('game'); } }, throwAt: (h) => { camYaw = h; me.h = h; me.swing = 1; },
   eject: () => { if (me.veh) ejectMe(); me.enter = null; me.exitStep = null; }, // (a checkpoint restart: out at once)
   seat: (v) => { // a mission checkpoint: straight in at the wheel (no walk up, no door, no hotwire)
     if (me.veh && me.veh !== v) ejectMe();
@@ -5433,7 +5434,7 @@ function updateLamps(n, t) {
 const seatList = [];
 function seatPeople(dt) {
   seatList.length = 0;
-  for (const v of vehicles) if (v !== me.veh && !v.driver && (v.mode === 'traffic' || v.mode === 'service' || v.npcDriver)) seatList.push({ v });
+  for (const v of vehicles) if ((v !== me.veh || (v.storyRide && me.seat > 0)) && !v.driver && (v.mode === 'traffic' || v.mode === 'service' || v.npcDriver)) seatList.push({ v }); // (a story ride-along: its driver is at the wheel, the seat used to be empty)
   for (const u of police.cops.values()) if (u.kind < 2 && !police.isDown(u) && !u.deployed?.length && !u.parked) seatList.push({ v: u.v });
   updateOccupants(seatList, camera.position, dt);
 }

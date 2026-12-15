@@ -106,7 +106,7 @@ function cleanup(r) {
   for (const g of r.props) g.parent?.remove(g);
   cut.hold(null); screens.hide(); // (failed mid-game: let go of the TV and the camera)
   ctx.slowmo?.(1); ctx.grade?.(''); // (a blast's slow motion and colour)
-  ctx.call?.(false); ctx.phone?.(false); // (a phone call cut short)
+  ctx.call?.(false); ctx.phone?.(false); ctx.fill?.(null); // (a phone call cut short, a scene's lamp)
   for (const m of [...r.marks]) dropMarker(r, m);
   timer(r, null); clearMission(r);
   if (r.wp) ctx.clearWaypoint(r.wp.x, r.wp.z);

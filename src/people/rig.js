@@ -196,5 +196,12 @@ export function buildPerson(look) {
     body.parent.add(acc);
     acc.bind(body.skeleton, body.bindMatrix);
   }
+  // Culling: three.js works a skinned mesh's bounding sphere out once, from the pose it has at that moment, and never
+  // again. The hair / hat mesh is only as big as a head, so once the person sat in a car, crouched or lay down, the
+  // head had left that sphere and a close camera culled it (bald drivers in close-ups). Both meshes get one fixed
+  // sphere big enough for any pose.
+  const gs = body.geometry.boundingSphere || (body.geometry.computeBoundingSphere(), body.geometry.boundingSphere);
+  const cull = new THREE.Sphere(gs.center.clone(), gs.radius * 2);
+  body.boundingSphere = cull; if (acc) acc.boundingSphere = cull.clone();
   return { rig, body, acc, mat, bones, look: L };
 }

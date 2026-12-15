@@ -16,6 +16,10 @@ import { furnish, BRANDS } from './furnstore.js';
 const DEPTH = 400; // the casino room sits this far under the street
 const NEAR = 130, FAR = 170; // storefronts are built within NEAR m of you and removed past FAR
 let scene = null, light = null;
+// Story scenes outdoors at night (a truck's cab) borrow the one pooled light while no room is using it: setFill(x, y, z,
+// intensity, colour) every frame it should follow something, setFill(null) to hand it back.
+let fill = null;
+export function setFill(x, y, z, i = 1, c = 0xfff0dc) { fill = x == null ? null : { x, y, z, i, c }; }
 export let room = null; // the room you're in: {kind, store, group, x, y, z, w, d, cs, sn, clerk, people, exit, counter, under}
 const built = new Set(); // storefronts standing right now
 export function initInteriors(s) {
@@ -538,6 +542,7 @@ export function updateRoom(dt, me, threat) {
   if (!lit) for (const set of [built, halls]) for (const R of set) { if (set === halls && !R.shop) continue; const d = Math.hypot(R.x - px, R.z - pz); if (d < ld) { ld = d; lit = R; } }
   if (lit) { light.position.set(lit.lx ?? lit.x, lit.y + (lit.ly ?? 3.8), lit.lz ?? lit.z); light.color.setHex(lit.light?.[0] ?? (lit.kind === 'casino' ? 0xffc27a : lit.kind === 'bar' ? 0xff9a4a : 0xfff4e0)); }
   light.intensity = !lit ? 0 : lit.light ? lit.light[1] : lit.kind === 'casino' ? 30 : lit.kind === 'bar' ? 7 : 12;
+  if (fill && !room) { light.position.set(fill.x, fill.y, fill.z); light.color.setHex(fill.c); light.intensity = fill.i; } // (a story scene's own lamp)
   if (room?.spin) room.spin.rotation.z += dt * 1.6;
   const act = new Set(built); if (room?.under || room?.hall) act.add(room);
   for (const R of halls) if (R.shop && Math.hypot(R.x - px, R.z - pz) < 60) act.add(R); // (the walk-in shops in region models)
