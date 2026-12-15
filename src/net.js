@@ -670,6 +670,18 @@ export const fbDb = () => (net.online && db && M ? { M, db } : null);
 // newer copy wins (this browser's own copy is stamped in tat-story-cloud). Signed in as whoever this browser is (an
 // account, or the guest, whose progress comes along when they make one). Nothing here touches rooms/.
 const SC_META = 'tat-storycloud'; // { t, uid, up }: the local copy's time, whose it is, what was last uploaded (hash)
+// Story progress wipe: raising STORY_V makes every older story save be ignored, the account copy (v below it) and this
+// browser's tat-story-* keys (cleared once, marked in tat-storyv). 2 = Dain's fresh start, 2026-12-15.
+const STORY_V = 2, SV_KEY = 'tat-storyv';
+function storyWipe() {
+  try {
+    if ((+localStorage.getItem(SV_KEY) || 1) >= STORY_V) return;
+    const gone = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && (k.startsWith('tat-story-') || k.startsWith('tat-storybak-') || k === SC_META)) gone.push(k); }
+    for (const k of gone) localStorage.removeItem(k);
+    localStorage.setItem(SV_KEY, String(STORY_V));
+  } catch { /* private mode */ }
+}
 let scDb = null, scUid = null;
 const scKeys = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('tat-story-')) o[k] = localStorage.getItem(k); } } catch { /* private mode */ } return o; };
 const scMeta = () => { try { return JSON.parse(localStorage.getItem(SC_META) || 'null') || {}; } catch { return {}; } };
@@ -677,6 +689,7 @@ const scSetMeta = (m) => { try { localStorage.setItem(SC_META, JSON.stringify(m)
 const scHash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
 // sign in (no room, no presence) and bring this browser's story save up to date; resolves within `ms` either way
 export async function storyPull(ms = 6000) {
+  storyWipe(); // (before anything reads the story keys, online or not)
   if (!firebaseConfig || !firebaseConfig.databaseURL) return false;
   let late = false; // (the game started without it: a late answer must not change the save under it, nor upload over the account's)
   const go = (async () => {
@@ -695,7 +708,7 @@ export async function storyPull(ms = 6000) {
     let srv = null;
     try { srv = (await dbm.get(dbm.ref(scDb, 'storySaves/' + scUid))).val(); } catch (e) { console.warn('story save: not readable (rules not published?)', e.code || e); scOff = true; return false; }
     if (late) { scOff = true; return false; }
-    const remote = srv && typeof srv.d === 'string' && (srv.v | 0) >= 1 ? srv : null;
+    const remote = srv && typeof srv.d === 'string' && (srv.v | 0) >= STORY_V ? srv : null;
     if (remote && (!mine || (remote.t || 0) > (meta.t || 0))) {
       // the account's copy is newer (or this browser's copy is someone else's): it replaces the local one
       let keys = {}; try { keys = JSON.parse(remote.d) || {}; } catch { keys = {}; }
@@ -722,7 +735,7 @@ export function storyPush() {
   if (d.length > 200000) { console.warn('story save too big to upload', d.length); return; }
   const t = Date.now();
   scBusy = true;
-  M.set(M.ref(scDb, 'storySaves/' + scUid), { v: 1, t, d })
+  M.set(M.ref(scDb, 'storySaves/' + scUid), { v: STORY_V, t, d })
     .then(() => scSetMeta({ t, uid: scUid, up: h }))
     .catch((e) => { console.warn('story save refused', e.code || e); if (denied(e)) scOff = true; }) // (rules not published: this browser keeps it)
     .finally(() => { scBusy = false; });

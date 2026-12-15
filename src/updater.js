@@ -49,17 +49,17 @@ async function check() {
   if (mine === null) { mine = b; return; } // (no build stamp in the page: take the first answer as ours)
   if (b === mine) return;
   pending = b;
-  if (!ctx.playing()) { apply(); return; }
+  if (!ctx.playing()) { if (!ctx.idle?.()) apply(); return; } // (a menu gone offline for being idle waits for someone: the interval below)
   due = performance.now() + 60000;
   notice(`${ver ? 'Version ' + ver : 'A new update'} is out. The game restarts in about a minute; your progress is saved.`);
 }
-// ctx: { playing() -> bool, busy() -> bool (wanted, in a mission...), save() }
+// ctx: { idle() -> bool (offline for being idle in the menu), playing() -> bool, busy() -> bool (wanted, in a mission...), save() }
 export function initUpdater(c) {
   ctx = c;
   check();
   setInterval(check, CHECK_MS);
   setInterval(() => {
-    if (!pending) return;
+    if (!pending || ctx.idle?.()) return; // (idle in the menu: reloading would put a nobody back online)
     const now = performance.now();
     if (!ctx.playing() || now >= due + 120000 || (now >= due && !ctx.busy())) apply();
   }, 2000);

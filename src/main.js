@@ -1059,7 +1059,7 @@ function clearTime(nowMs, hour) {
 function showMenu() {
   const cur = loader.querySelector('.slides .slide:last-child img'); // carry on from the picture the loading screen is showing
   artAt = performance.now(); menuArt(cur && cur.getAttribute('src'));
-  ui.el.menu.hidden = false; ui.el.menu.classList.add('intro'); idleAt = Date.now(); if (idleKick) { idleKick = false; idleAt -= (IDLE_MENU - 60) * 1000; }
+  ui.el.menu.hidden = false; ui.el.menu.classList.add('intro'); idleAt = idleCarried || Date.now(); idleCarried = 0; if (idleKick) { idleKick = false; idleAt -= (IDLE_MENU - 60) * 1000; }
   mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); mmHeader();
   // the boot intro (index.html #intro) plays over the first menu, then fades into it and the menu runs its own entrance again
   if (window.tatIntro?.on && !introDone) { introDone = true; window.tatIntro.done(() => { const m = ui.el.menu; m.classList.remove('intro'); void m.offsetWidth; m.classList.add('intro'); setTimeout(() => m.classList.remove('intro'), 2200); }); }
@@ -1414,10 +1414,17 @@ function profileNow() {
   return JSON.parse(JSON.stringify(p)); // no undefined anywhere (the database refuses it)
 }
 // ---- idle timeout (Dain 2026-12-09): 15 min without a key, click or mouse move in a game sends you back to the menu
-// (a minute's countdown first; anything cancels it); 10 min idle in the menu drops the online connection until you're back.
+// (a minute's countdown first; anything cancels it); 5 min idle in the menu (3 hidden) drops the online connection until you're back.
 // A hidden tab (another tab in front, minimised) counts faster: 10 min in a game, 3 min in the menu. Wall-clock time,
 // so a computer that slept counts as idle too (ghost players: tabs left open on computers nobody is at).
-const IDLE_GAME = 15 * 60, IDLE_WARN = 60, IDLE_MENU = 10 * 60, HIDDEN_GAME = 10 * 60, HIDDEN_MENU = 3 * 60;
+const IDLE_GAME = 15 * 60, IDLE_WARN = 60, IDLE_MENU = 5 * 60, HIDDEN_GAME = 10 * 60, HIDDEN_MENU = 3 * 60;
+// A reload (a new build from updater.js, the idle kick) used to start the idle clock again, so a tab nobody was at
+// came back online as a player for another 10 minutes after every push, or every 10 minutes while GitHub's cache
+// was stale (the 2026-12-15 menu ghosts). The clock is carried across reloads in this tab, and updater.js waits
+// for a key or click before reloading a menu that's gone offline for being idle.
+let idleCarried = 0;
+try { const t = +sessionStorage.getItem('tat-idlesince') || 0; sessionStorage.removeItem('tat-idlesince'); if (t > Date.now() - 7200000 && t < Date.now()) idleCarried = t; } catch { /* private mode */ }
+addEventListener('pagehide', () => { try { sessionStorage.setItem('tat-idlesince', String(idleAt)); } catch { /* private mode */ } });
 const idleEl = document.getElementById('idleWarn');
 let idleAt = Date.now(), idleOff = false;
 // sent back to the menu for being idle: nobody's there, so the menu drops the connection after 1 minute, not 10
@@ -1445,7 +1452,7 @@ setInterval(() => {
   }
 }, 1000);
 function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile = profileNow(); saveProfile(profile); }
-initUpdater({ playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, save: () => saveNow() }); // new builds reload everyone (src/updater.js)
+initUpdater({ idle: () => idleOff, playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, save: () => saveNow() }); // new builds reload everyone (src/updater.js)
 function tickProfile(dt) {
   if (eco.cash !== lastCash || eco.bank !== lastBank) { lastCash = eco.cash; lastBank = eco.bank; markDirty(); }
   if (biz.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
