@@ -1,8 +1,8 @@
-// Plans the drive-in mod shops (src/modshop.js SHOPS): every OSM car repair / tyre shop that's a real garage in a
+// Plans the drive-in mod shops (src/city/shopdoors.js MODSHOP_DOORS): every OSM car repair / tyre shop that's a real garage in a
 // commercial building, plus Arnett Auto. For each: the building it's in (or right next to), and the roll-up door on the
 // footprint face that looks onto the street (the face whose front is clear of buildings for a car's length and nearest a
 // road, a face long enough for a 3.6 m door). Shops with no building close by, a house, or no clear face are left out.
-//   node tools/plan-modshops.mjs            prints the SHOPS table to paste into src/modshop.js
+//   node tools/plan-modshops.mjs            prints the table to paste into src/city/shopdoors.js
 import { ROOT } from './headless.mjs';
 const { loadData, D, G, fetchTile, tiles, edgesNear, closestOnEdge } = await import(ROOT + 'src/city/data.js');
 await loadData();

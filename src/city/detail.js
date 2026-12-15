@@ -12,6 +12,7 @@ import { makeBox } from './collide.js';
 import { face, obox, panel, lin, hash, PLAIN } from './geom.js';
 import { nameUV } from './names.js';
 import { regionsIn, realOnly } from '../regions/index.js';
+import { doorsIn, doorHit } from './doors.js';
 // billboards in the 1:1 towns (Geneseo) carry real local businesses' ads, not the made-up ones
 const REAL_ADS = ['CENTRAL BANK ILLINOIS', 'HAMMOND-HENRY HOSPITAL', 'GENESEO COMMUNICATIONS', 'HISTORIC DOWNTOWN GENESEO', 'WYFFELS HYBRIDS'];
 import { edgeArea, tileStats, pointsOf, linesOf, areasOf, inPoly, longAxis, isFarmClass, coreAt } from './areas.js';
@@ -89,10 +90,26 @@ export function placeOff(x, z, r = 0.4, opts = {}) {
 const PROP_R = { busstop: 1.4, bench: 0.8, planter: 0.6, dumpster: 1.1, corral: 1.5, shed: 1.8, swing: 1.8, tramp: 2.1, haybale: 0.8, upole: 0.25, upolet: 0.25, hydrant: 0.3, meter: 0.15, mailbox: 0.3, ruralbox: 0.3, newsbox: 0.35, bin: 0.35, flagpole: 0.2, gnome: 0.2, flowers: 0.5, menuboard: 0.6, featherflag: 0.3, balloons: 0.4, bag: 0.3, swingset: 1.8 };
 const ON_BUILDING = new Set(['ac', 'tank', 'fesc', 'banner']); // roof / wall / pole attachments: not on the ground
 const LINEAR = new Set(['picket', 'chainlink', 'hedge']); // fence and hedge pieces: dropped, not moved
+// kept even in front of a door: yard things placed round the house's own door, and things with collision boxes or
+// wires (a bus stop's shelter box, utility poles, a gas pump, a shed)
+const KEEP_AT_DOOR = new Set(['flowers', 'gnome', 'busstop', 'upole', 'upolet', 'pump', 'shed', 'swing', 'swingset', 'tramp', 'haybale', 'corral']);
 // The last pass over a built tile: props and lights off the roads and out of buildings (moved to the kerb or dropped),
 // parked cars out of junctions, travel lanes and buildings. Returns how many were moved / dropped.
-export function validatePlacements(t, junk, lights) {
+export function validatePlacements(t, junk, lights, tileDoors = []) {
   let moved = 0, dropped = 0;
+  // doorways (city/doors.js): street furniture, street lights and parked cars in front of a door go. A bench or bin pushed
+  // aside could land in front of the next shop's door, so these are dropped, not moved. Yard things the house builder
+  // spaced round its own door, fences (they leave a gap there already) and things with collision boxes stay.
+  const DL = doorsIn(t.ox - 10, t.oz - 10, t.ox + TILE + 10, t.oz + TILE + 10).concat(tileDoors);
+  for (let i = junk.length - 1; i >= 0; i--) {
+    const j = junk[i]; if (ON_BUILDING.has(j.kind) || LINEAR.has(j.kind) || KEEP_AT_DOOR.has(j.kind)) continue;
+    if (doorHit(DL, j.x, j.z, Math.min(0.6, PROP_R[j.kind] ?? 0.4))) { junk.splice(i, 1); dropped++; }
+  }
+  for (let i = lights.length - 1; i >= 0; i--) {
+    const l = lights[i]; if (!doorHit(DL, l.x, l.z, 0.2)) continue;
+    lights.splice(i, 1); dropped++;
+    for (let k = junk.length - 1; k >= 0; k--) if (junk[k].kind === 'banner' && junk[k].x === l.x && junk[k].z === l.z) junk.splice(k, 1); // (its downtown banner goes with it)
+  }
   const fix = (o, r, opts) => { const p = placeOff(o.x, o.z, r, opts); if (!p) { dropped++; return false; } if (p.moved) { o.x = p.x; o.z = p.z; o.y = terrainHeight(p.x, p.z); moved++; } return true; };
   for (let i = junk.length - 1; i >= 0; i--) { const j = junk[i]; if (ON_BUILDING.has(j.kind) || j.placed) continue; if (!fix(j, PROP_R[j.kind] ?? 0.4, { drop: LINEAR.has(j.kind) || j.kind === 'bag' })) junk.splice(i, 1); }
   for (let i = lights.length - 1; i >= 0; i--) { const l = lights[i]; if (l.placed) continue; if (!fix(l, 0.2, {})) lights.splice(i, 1); }
@@ -108,6 +125,7 @@ export function validatePlacements(t, junk, lights) {
         if (ok) for (const id of edgesNear(x, z, 20)) { const e = G.edges[id]; if (!e || (e.flags & 1)) continue; const q = closestOnEdge(e, x, z); if (q.d < e.width / 2 - 1.6 && !(e.bridge && q.y - terrainHeight(x, z) > 3)) { ok = false; break; } }
         ok = ok && !inBuilding(x, z, 0.5);
       }
+      if (ok) ok = !doorHit(DL, x, z, 1.2, lot ? 'lot' : 'car'); // across a door (lots, driveways) or in a drive-in path (kerbs too)
       if (ok) out.push(k[i], k[i + 1], k[i + 2], k[i + 3]); else dropped++;
     }
     t.k = out;

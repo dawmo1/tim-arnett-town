@@ -6,6 +6,7 @@ import * as W from './world.js';
 import { lots, lotHits, lotNear, pointOnEdge, TILE } from './city/data.js';
 import { realOnly, REAL_ONLY, loadRegionsNear } from './regions/index.js';
 import { doorOf } from './walkin.js';
+import { addDoor } from './city/doors.js';
 
 // cash: the wallet (a hospital bill or a fine comes out of it). bank: Quad City Bank & Rust, safe when you die and used
 // first for website buys; tx: its statement, newest first ({ a: amount, w: what, t: ms }). Both saved (profile `bank`).
@@ -248,6 +249,7 @@ async function planStores(tileB, area) {
   // downtown bars sit door to door: a bar slides along the street past the stores and bars already placed
   for (const p of bars) await place({ name: hashPick(BAR_NAMES, p.x, p.z), kind: 'bar' }, p.x, p.z, tileB);
   const added = stores.slice(before);
+  for (const s of added) { addDoor(s.x, s.z, 1.3); if (s.doorX !== undefined) addDoor(s.doorX, s.doorZ, 1.5); } // street props keep clear (city/doors.js; planned before the tiles round them build)
   if (scene) markStores(added);
   return added;
 }

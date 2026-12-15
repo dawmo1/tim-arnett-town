@@ -45,6 +45,7 @@ function prepare(id, m, box) {
   for (const p of m.places || []) { if (p && typeof p.kind === 'string' && ((isFinite(p.x) && isFinite(p.z)) || Array.isArray(p.pts))) r.places.push(p); else console.warn(`region ${id}: place needs a kind and x/z (or pts)`, p); }
   for (const s of m.stores || []) { if (s && typeof s.name === 'string' && typeof s.kind === 'string' && isFinite(s.x) && isFinite(s.z)) r.stores.push(s); else console.warn(`region ${id}: store needs name, kind, x, z`, s); }
   r.atms = (m.atms || []).filter((a) => Array.isArray(a) && isFinite(a[0]) && isFinite(a[1])); // [x, z, h]: src/atm.js
+  r.props = (m.props || []).filter((p) => p && isFinite(p.x) && isFinite(p.z)); // property listings (city/doors.js keeps their doors and garage spots clear; property.js reads them through allProps)
   for (const k of ['dealers', 'biz']) r[k] = (m[k] || []).filter((s) => s && isFinite(s.x) && isFinite(s.z)); // street dealers (dealers.js) and businesses for sale (biz.js); both read map-wide through src/spots.js
   for (const L of m.models || []) { if (L && typeof L.file === 'string' && isFinite(L.x) && isFinite(L.z)) r.models.push({ ...L, path: `regions/${id}/${L.file}.glb`, clear: L.clear || [], solid: L.solid || [] }); else console.warn(`region ${id}: model needs file, x, z`, L); }
   return r;
