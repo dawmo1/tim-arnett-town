@@ -5008,6 +5008,15 @@ function updateCamera(dt) {
   const ax = tx - Math.cos(camYaw) * sh, az = tz + Math.sin(camYaw) * sh;
   let back = W.rayBuildings(ax, ty_, az, -dx, -dy, -dz, dist);
   if (!me.veh) back = Math.min(back, camReach(ax, ty_, az, -dx, -dy, -dz, Math.min(dist, back - 0.3)) + 0.3); // a model's floors, ceilings and roofs (modelfloors.js): indoors it stays in the room
+  // a story room (the safehouse, GBC's taproom): never behind its outer walls (standing at the back door, the camera
+  // sat outside the room looking at the back of the wall and the sky)
+  const sr = interior.room;
+  if (sr && sr.story && sr.half) {
+    const hx = sr.half[0] - 0.35, hz = sr.half[1] - 0.35, ox = ax - sr.x, oz = az - sr.z;
+    if (dx > 1e-4) back = Math.min(back, Math.max(0, (ox + hx) / dx)); else if (dx < -1e-4) back = Math.min(back, Math.max(0, (ox - hx) / dx));
+    if (dz > 1e-4) back = Math.min(back, Math.max(0, (oz + hz) / dz)); else if (dz < -1e-4) back = Math.min(back, Math.max(0, (oz - hz) / dz));
+    back += 0.4; // (taken off again below)
+  }
   // other cars between you and the camera push it in too (looking out from inside a car is a black box)
   if (me.veh) for (const v of [...vehicles, ...[...police.cops.values()].map((u) => u.v)]) if (v && v !== me.veh && !v.exploded && Math.abs(v.x - ax) < dist + 6 && Math.abs(v.z - az) < dist + 6) back = Math.min(back, vehRay({ x: ax, y: ty_, z: az }, { x: -dx, y: -dy, z: -dz }, v));
   // in a car never pull in past your own bumper; snap in fast, ease back out so walls don't make it flicker
@@ -5278,7 +5287,9 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
   hp: () => me.hp, heal: () => { me.hp = 100; },
   modelState: (id, st) => setModelState(id, st),
   fxBoom: (x, y, z, size = 1) => { fx.explosion(x, y, z, size); const dc = distCam(x, z); fx.soundBoom(dc, x, z); shake = Math.max(shake, 1.2 * Math.sqrt(size) * Math.max(0, 1 - dc / (60 * Math.sqrt(size)))); }, // (looks and sounds like a blast, hurts nobody)
-  setHour: (h) => { adm.clockOff += msToHour(net.now() + adm.clockOff, h); }, hour: () => todAt(net.now() + adm.clockOff) * 24,
+  setHour: (h) => { adm.clockOff += msToHour(net.now() + adm.clockOff, h); },
+  nearHour: (h) => { const d = msToHour(net.now() + adm.clockOff, h), day = DAY_SECONDS * 1000; adm.clockOff += d > day / 2 ? d - day : d; }, // (the nearest time the clock reads h: back, if that's closer, so the day stays the same)
+ hour: () => todAt(net.now() + adm.clockOff) * 24,
   sfx: (k, ...a) => fx['sound' + k]?.(...a), slowmo: (f) => { adm.slowmo = f; }, bodyPos: () => { if (!me.ch.rag) return null; const p = ragPos(me.ch); return { x: p.x, y: p.y ?? me.y + 0.5, z: p.z }; }, theme: (on) => { fx.setMusic(on); radioState.on = !on; }, // (the main theme over the opening credits, the radio off meanwhile; sfx: fx.soundLock, soundUnlock, soundDoor...)
   deafen: (secs) => fx.deafen(secs), shakeCam: (n) => { shake = Math.max(shake, n); }, // (these two sat behind that comment until 2026-12-15: no ringing ears or shake in the M5 blast)
   fire: (obj) => fx.startFire(obj), unfire: (g) => fx.stopFire(g), smoke: (x, y, z, size) => fx.smokePuff(x, y, z, false, size), tyreSmoke: (x, y, z, size) => fx.smokePuff(x, y, z, true, size), skid: (x, z, h) => fx.skid(x, z, h, W.groundHeight(x, z)), glassFx: (x, y, z, n) => fx.glass(x, y, z, n), sparksFx: (x, y, z, n) => fx.sparks(x, y, z, n),

@@ -94,7 +94,7 @@ function keepNight(run, dt) {
   run.nightT = 5;
   const ctx = run.ctx; if (!ctx.hour || !ctx.setHour) return;
   const base = NIGHT[run.cp || 'load'] ?? 22.2, ahead = ((ctx.hour() - base + 36) % 24) - 12; // (hours past the stage's own, -12..12)
-  if (ahead > 0.5 || ahead < -1) ctx.setHour((base + 0.25) % 24);
+  if (ahead > 0.5 || ahead < -1) (ctx.nearHour || ctx.setHour)((base + 0.25) % 24);
 }
 // started from wherever he was (autoGo): black, out of any car or room, home to the driveway, then the loading
 async function goHome(run) {
