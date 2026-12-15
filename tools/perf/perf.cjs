@@ -15,6 +15,7 @@ const log = (...a) => console.log(...a.map((x) => typeof x === 'string' ? x : JS
   const cdp = await page.context().newCDPSession(page);
   await page.route(/gstatic\.com\/firebasejs|firebaseio|googleapis|firebasedatabase|fonts\.g/, (r) => r.abort());
   await page.addInitScript((q) => { localStorage.setItem('tat-name', 'Tester'); localStorage.setItem('tat-settings', JSON.stringify({ quality: q, autoQ: false, dynRes: false })); sessionStorage.setItem('tat-go', ''); }, Q);
+  if (process.env.PATCH) await page.addInitScript(process.env.PATCH); // (an experiment: script run before the page's own)
   const net = { n: 0, bytes: 0, by: {}, list: [] };
   page.on('response', async (r) => {
     const u = r.url(); if (!u.startsWith(URL_)) return;
@@ -44,9 +45,11 @@ const log = (...a) => console.log(...a.map((x) => typeof x === 'string' ? x : JS
   await page.evaluate(() => {
     const D = __dbg; __ev('adm.clockOff += msToHour(net.now() + adm.clockOff, 12); adm.clockFrozen = net.now() + adm.clockOff');
     const P = window.__perf = { on: false, upd: 0, mat: 0, n: 0, calls: 0, tris: 0, frames: 0 };
-    __ev(`{ const u0 = update, m0 = sceneMatrices, P = window.__perf;
+    // (matrixPass: main.js's once-a-frame world matrix pass; before 2026-12-15 it was sceneMatrices itself)
+    __ev(`{ const u0 = update, P = window.__perf;
       update = function (dt, t) { const a = performance.now(); u0(dt, t); if (P.on) { P.upd += performance.now() - a; P.n++; } };
-      sceneMatrices = function (o, f) { if (o !== scene) return m0(o, f); const a = performance.now(); m0(o, f); if (P.on) P.mat += performance.now() - a; }; }`);
+      if (typeof matrixPass === 'function') { const m0 = matrixPass; matrixPass = function () { const a = performance.now(); m0(); if (P.on) P.mat += performance.now() - a; }; }
+      else { const m0 = sceneMatrices; sceneMatrices = function (o, f) { if (o !== scene) return m0(o, f); const a = performance.now(); m0(o, f); if (P.on) P.mat += performance.now() - a; }; } }`);
     const R = D.renderer; R.info.autoReset = false;
     if (window.__norender) { const lod = () => D.scene.traverseVisible((o) => { if (o.isLOD && o.autoUpdate) o.update(D.camera); }); R.render = lod; __ev('composer.render = () => {}'); window.__lod = lod; __ev('composer.render = window.__lod'); }
     const tick = () => { if (P.on) { P.calls += R.info.render.calls; P.tris += R.info.render.triangles; P.frames++; } R.info.reset(); requestAnimationFrame(tick); };

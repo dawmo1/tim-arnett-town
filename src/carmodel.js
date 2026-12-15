@@ -10,6 +10,7 @@ import { gltf } from './assets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHADOW_ONLY_LAYER } from './shadowcache.js';
 import { sky } from './daynight.js';
+import { setQuiet, subVersion } from './matrices.js';
 
 export const KEYS = ['sedan', 'sports', 'truck', 'van', 'bike', 'scooter', 'police', 'bus', 'boat', 'heli', 'hatch', 'suv', 'pickup', 'minivan',
   'muscle', 'convertible', 'limo', 'monster', 'taxi', 'garbage', 'tow', 'ambulance', 'fire'];
@@ -471,8 +472,9 @@ function milPaint(c) { let m = milPaints.get(c); if (!m) milPaints.set(c, (m = m
 // per-frame bookkeeping is needed elsewhere. Far cars are drawn as instanced boxes by vehicles.js anyway.
 const lodDist = 30;
 const LOD_RE = /_(hi|lo)(?:_\d+)?$/, lodTmp = new THREE.Vector3(), camTmp = new THREE.Vector3();
+let lodSeq = 0;
 class LodSwitch extends THREE.Object3D {
-  constructor(hi, lo) { super(); this.isLOD = true; this.autoUpdate = true; this.hi = hi; this.lo = lo; this.near = null; this.mode = -1; this.mg = null; }
+  constructor(hi, lo) { super(); this.isLOD = true; this.autoUpdate = true; this.hi = hi; this.lo = lo; this.near = null; this.mode = -1; this.mg = null; this.near0 = null; this.okC = false; this.tick = (lodSeq++) & 3; }
   update(camera) {
     const g = this.parent; if (!g) return;
     lodTmp.setFromMatrixPosition(g.matrixWorld); camTmp.setFromMatrixPosition(camera.matrixWorld);
@@ -487,12 +489,15 @@ class LodSwitch extends THREE.Object3D {
     // shadows hide the difference; mode 3 is that shadow with the separate detailed parts; in every merged mode it is
     // one shadow-only mesh, mg.proxy). Otherwise the parts as
     // before: detailed (0) or low detail (1).
-    const mg = this.mg, ok = mg && mergedOk(mg);
+    // (the far model's check runs every frame up close and on a change of range, every fourth frame beyond: a dent or
+    // an opened door 30 m+ away shows at most 3 frames later; lamps and paint follow every frame through syncMerged)
+    const mg = this.mg; let ok = false;
+    if (mg) { if (near || this.near0 !== near || (this.tick = (this.tick + 1) & 3) === 0) { this.near0 = near; this.okC = mergedOk(mg); } ok = this.okC; }
     if (ok && near && mg.near === undefined && readyForNear(mg)) setupNear(mg); // built the first time the car is near and as built
     let mode = near ? 0 : 1;
     if (ok) mode = !near ? 2 : !mg.near || !nearOk(mg.near) ? 3 : wheelsAtRest(mg.near) ? 5 : 4;
     if (ok) syncMerged(mg, mode >= 4);
-    if (mg) setQuiet(mg, mode);
+    if (mg) quietParts(mg, mode);
     if (mode === this.mode) return;
     const was = this.mode; this.mode = mode;
     const hiOn = mode === 0 || mode === 3, wheelOn = hiOn || mode === 4;
@@ -511,29 +516,22 @@ class LodSwitch extends THREE.Object3D {
 }
 // ---------- parts that need no world matrices while the merged model stands in ----------
 // A car is ~160 objects, and in the merged modes (2, 4, 5) every part under its model root (and, in 2 and 5, under
-// its wheels) is hidden. main.js sceneMatrices skips whatever is under an object flagged _mwQuiet, the way it skips a
-// hidden object's children (flagged if the car moved, brought up to date when the parts show again). Only for a
-// container that holds nothing but the switch's own detailed / simple parts: a car with anything else in there (a
-// mod's extra mesh) is walked as before. Object3D.add / remove count what changes under every node (_subV) and wake
-// a flagged container at once, so a part added later is never left without its matrix.
-for (const fn of ['add', 'remove']) {
-  const orig = THREE.Object3D.prototype[fn];
-  THREE.Object3D.prototype[fn] = function (...a) {
-    for (let p = this; p; p = p.parent) { p._subV = (p._subV || 0) + 1; if (p._mwQuiet === true) p._mwQuiet = false; }
-    return orig.apply(this, a);
-  };
-}
+// its wheels) is hidden. matrices.js skips whatever is under a "quiet" object, the way it skips a hidden object's
+// children (flagged if the car moved, brought up to date when the parts show again). Only for a container that holds
+// nothing but the switch's own detailed / simple parts: a car with anything else in there (a mod's extra mesh) is
+// walked as before, and adding or removing a part wakes the container at once (matrices.js).
 function pureLod(o, set) { // every mesh under o sits inside one of the switch's nodes
   if (set.has(o)) return true;
   if (o.isMesh || o.isLine || o.isPoints || o.isLight || o.isBone) return false;
   for (const c of o.children) if (!pureLod(c, set)) return false;
   return true;
 }
-function setQuiet(mg, mode) {
+function quietParts(mg, mode) {
   for (const P of mg.quiet) {
     const o = P.o;
-    if (P.v !== (o._subV || 0)) { P.v = o._subV || 0; P.ok = o.parent === mg.body && pureLod(o, mg.lodSet); }
-    o._mwQuiet = P.ok && (mode === 2 || mode === 5 || (mode === 4 && !P.wheel));
+    const sv = subVersion(o);
+    if (P.v !== sv) { P.v = sv; P.ok = o.parent === mg.body && pureLod(o, mg.lodSet); }
+    setQuiet(o, P.ok && (mode === 2 || mode === 5 || (mode === 4 && !P.wheel)));
   }
 }
 // ---------- merged far model ----------

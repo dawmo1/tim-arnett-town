@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 (async () => {
-  const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-gl=swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--autoplay-policy=no-user-gesture-required', '--js-flags=--expose-gc'] });
+  const browser = await chromium.launch({ args: [...(process.env.NOSANDBOX ? ['--no-sandbox', '--enable-logging=stderr'] : []), '--enable-unsafe-swiftshader', '--use-gl=swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--autoplay-policy=no-user-gesture-required', '--js-flags=--expose-gc' + (process.env.JSFLAGS ? ' ' + process.env.JSFLAGS : '')] });
   const page = await browser.newPage({ viewport: { width: +(process.env.VW || 128), height: +(process.env.VH || 72) } });
   await page.route(/gstatic\.com\/firebasejs|firebaseio|googleapis|firebasedatabase|fonts\.g/, (r) => r.abort());
   await page.addInitScript(([q, story]) => { localStorage.setItem('tat-name', 'Tester'); localStorage.setItem('tat-settings', JSON.stringify({ quality: q, autoQ: false, dynRes: false })); sessionStorage.setItem('tat-go', ''); if (story) sessionStorage.setItem('tat-mode', 'story'); }, [process.env.QUALITY || 'high', process.env.MODE === 'story']);

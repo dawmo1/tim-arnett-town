@@ -500,6 +500,9 @@ function clusters(F, R) {
   return Math.min(3, Math.max(1, n));
 }
 const freeModes = new Set(['flee', 'cower', 'hostile', 'gone', 'surrender', 'reclaim']);
+// the poses most walkers are in, made once (they're only read: drawWalker copies them into the animation state)
+const P_NONE = {}, P_COWER = { cower: true }, P_HANDSUP = { handsUp: true }, P_BEG = { beg: true }, P_PLAYDEAD = { playDead: true }, P_PHONE = { phone: true },
+  P_CHAT = { chat: true }, P_TEXT = { text: true }, P_CANE = { cane: true }, P_SKATE = { skate: true };
 // cam: {x, z, fx, fz} (position + flat look direction)
 export function updateWalkers(dt, tSec, nowMs, cam) {
   const focus = ctx.focus(), q = ctx.quality(), hour = sky.hour ?? 12;
@@ -535,8 +538,9 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
   }
   const target = ctx.target(), th = ctx.threat();
   farN = 0; animFrame++;
+  let plNow = null;
   for (const w of walkers) {
-    let speed = 0, pose = {};
+    let speed = 0, pose = P_NONE;
     if (w.mode === 'net') { netStep(w, dt, cam, nearR, nowMs, tSec); continue; }
     if (w.ch.rag) {
       const p = ragPos(w.ch); w.x = p.x; w.z = p.z; w.y = W.groundHeight(p.x, p.z);
@@ -563,7 +567,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
           if (d > 0.4) { const p = W.pushOutCircle(w.x + (dx / d) * 5 * dt, w.z + (dz / d) * 5 * dt, 0.35); w.x = p.x; w.z = p.z; w.h = Math.atan2(dx, dz); speed = 6; w.modeT += dt; if (d > 20) w.coverAt = null; }
           else w.coverAt = null;
         }
-        if (!w.coverAt) { w.h += angDiff(w.h, Math.atan2(w.fx - w.x, w.fz - w.z) + Math.PI) * Math.min(1, dt * 5); pose = { cower: true }; }
+        if (!w.coverAt) { w.h += angDiff(w.h, Math.atan2(w.fx - w.x, w.fz - w.z) + Math.PI) * Math.min(1, dt * 5); pose = P_COWER; }
         if (w.modeT <= 0) startFlee(w, w.fx, w.fz);
       } else if (w.mode === 'hostile') {
         const tg = w.foeUid ? ctx.targetOf(w.foeUid) : target; // (provoked by another player in the group: goes after them)
@@ -575,11 +579,11 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
       } else if (w.mode === 'surrender') {
         if (th) w.h += angDiff(w.h, Math.atan2(th.x - w.x, th.z - w.z)) * Math.min(1, dt * 6);
         if (th && th.aimAt === w) { w.modeT = Math.max(w.modeT, 1.2); w.heldUp = (w.heldUp || 0) + dt; }
-        pose = { handsUp: true };
+        pose = P_HANDSUP;
         // held at gunpoint a while: beg on their knees, throw you their wallet, or drop and play dead
         if (w.heldUp > 2.5) {
           if (!w.giveUp) { const r = Math.random(); w.giveUp = r < 0.45 ? 'beg' : r < 0.8 ? 'cash' : 'dead'; say(w, w.giveUp === 'beg' ? pick(["Please don't shoot!", 'I have kids!', 'Please!']) : w.giveUp === 'cash' ? pick(['Take it! Take it!', "Here, it's all I have!"]) : '...'); if (w.giveUp === 'cash') ctx.dropCash?.(w.x + Math.sin(w.h) * 1.2, w.z + Math.cos(w.h) * 1.2, 15 + Math.floor(Math.random() * 60)); }
-          pose = w.giveUp === 'beg' ? { beg: true } : w.giveUp === 'dead' ? { playDead: true } : { handsUp: true };
+          pose = w.giveUp === 'beg' ? P_BEG : w.giveUp === 'dead' ? P_PLAYDEAD : P_HANDSUP;
         }
         if (w.modeT <= 0) { if (Math.random() < 0.3) { w.mode = 'cower'; w.modeT = 3; w.fx = th ? th.x : w.x; w.fz = th ? th.z : w.z; } else startFlee(w, th ? th.x : w.x, th ? th.z : w.z); }
       } else if (w.mode === 'reclaim') {
@@ -626,7 +630,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
       }
       if (w.freezeT > 0) { // frozen in the road, arms up over the head
         w.freezeT -= dt; w.y = W.groundHeight(w.x, w.z);
-        drawWalker(w, cam, 0, { cower: true }, dt, nearR);
+        drawWalker(w, cam, 0, P_COWER, dt, nearR);
         continue;
       }
       // someone nearby started screaming: run (or hide, or trip over your own feet)
@@ -676,7 +680,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         }
       }
       // you: walk into people and they push back; get close and they'll say something about you
-      const pl = ctx.player();
+      const pl = plNow || (plNow = ctx.player()); // (once a frame, not once a walker)
       w.bumpCd = (w.bumpCd || 0) - dt; w.commentCd = (w.commentCd || 0) - dt;
       if (pl && !pl.dead) {
         const dx = pl.x - w.x, dz = pl.z - w.z, d = Math.hypot(dx, dz);
@@ -713,7 +717,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
       }
       w.look = Math.max(-1.1, Math.min(1.1, look));
       if (w.panic > 0) { w.panic -= dt; hurry = 2.6; }
-      if (w.call) pose = { phone: true };
+      if (w.call) pose = P_PHONE;
       else if (w.mode === 'walk') {
         w.s += w.speed * hurry * dt * w.dir;
         const k = w.dir > 0 ? w.e.b : w.e.a, end = w.dir > 0 ? w.e.len - nodeTrim(k) : nodeTrim(k);
@@ -725,10 +729,10 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         if (w.buddyOf && w.buddyOf.mode === 'walk' && w.buddyOf.e === w.e) { w.s = w.buddyOf.s; w.dir = w.buddyOf.dir; }
         if (w.mode === 'walk') { const p = walkPose(w); w.x = p.x; w.z = p.z; w.h += angDiff(w.h, p.h) * Math.min(1, dt * 8); }
         speed = w.speed * hurry * (w.role === 'jogger' ? 1.3 : 1.45);
-        if (w.chatty) pose = { chat: true };
-        if (w.texting) pose = { text: true };
-        if (w.cane) pose = { cane: true };
-        if (w.skate) pose = { skate: true };
+        if (w.chatty) pose = P_CHAT;
+        if (w.texting) pose = P_TEXT;
+        if (w.cane) pose = P_CANE;
+        if (w.skate) pose = P_SKATE;
       } else if (w.mode === 'link') {
         const L = w.link, dx = L.Q.x - w.x, dz = L.Q.z - w.z, d = Math.hypot(dx, dz);
         if (L.cross && !L.go) { // wait at the kerb for the walk signal or a gap in traffic
