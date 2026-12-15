@@ -3,7 +3,7 @@
 // Apps: Contacts (mechanic, taxi, 911, Arnett Auto, funny locals), Messages (people text you and react to what you do),
 // Internet (parody Davenport sites). Other systems can send texts with phone.text(from, msg).
 // Story mode (Dain, 2026-12-14): no funny locals (no contacts, random texts or reaction texts); story characters still text.
-import { STORY, plain, unkeep } from './story/mode.js'; // (story mode's plain names: the avatar letters follow them)
+import { STORY, plain, unkeep, skey } from './story/mode.js'; // (story mode's plain names: the avatar letters follow them)
 import * as ui from './ui.js';
 import * as fx from './fx.js';
 import * as W from './world.js';
@@ -164,19 +164,51 @@ export function log(type, x, z) {
 // ---------- messages ----------
 const threads = new Map(); // from -> { msgs: [{ msg, time, me? }], unread, replies? }
 // replies (story mode): [{ label, act }] offered under the thread; picking one sends it and runs its act (Dain, 2026-12-14)
+// Story mode keeps Flynn's texts (Dain, 2026-12-15: "there should be some sort of message history players can go through"):
+// every thread is saved in localStorage tat-story-texts (so it rides the story save to the account too, net.js storyPush)
+// and loaded when the phone starts. Each message keeps the real date (d) for the day labels in a thread.
+const KEEP_N = STORY ? 150 : 40, TEXTS_KEY = skey('tat-texts');
+function addMsg(th, m) {
+  m.d = Date.now(); th.msgs.push(m); th.at = m.d;
+  while (th.msgs.length > KEEP_N) th.msgs.shift();
+  saveTexts();
+  return m;
+}
+let saveT = 0;
+function saveTexts() {
+  if (!STORY) return;
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    const t = [...threads.entries()].filter(([, th]) => th.msgs.length && !th.player)
+      .map(([from, th]) => [from, { u: th.unread, at: th.at, m: th.msgs.map((m) => ({ s: m.msg, h: m.time, d: m.d, ...(m.me ? { me: 1 } : {}), ...(m.fail ? { f: 1 } : {}) })) }]);
+    try { localStorage.setItem(TEXTS_KEY, JSON.stringify({ v: 1, t })); } catch (e) { console.warn('texts', e); }
+  }, 400);
+}
+function loadTexts() {
+  if (!STORY) return;
+  let o = null; try { o = JSON.parse(localStorage.getItem(TEXTS_KEY) || 'null'); } catch {}
+  if (!o || o.v !== 1 || !Array.isArray(o.t)) return;
+  for (const [from, r] of o.t) {
+    if (typeof from !== 'string' || !r || !Array.isArray(r.m)) continue;
+    threads.set(from, { msgs: r.m.map((m) => ({ msg: String(m.s), time: m.h || '', d: m.d || 0, me: !!m.me, fail: !!m.f, old: true })), unread: r.u | 0, at: r.at || 0 });
+  }
+}
 export function text(from, msg, replies = null) {
   if (!threads.has(from)) threads.set(from, { msgs: [], unread: 0 });
-  const th = threads.get(from);
-  th.msgs.push({ msg: String(msg), time: clockText() }); th.unread++; th.at = performance.now(); th.typing = false; clearTimeout(th.typT);
+  const th = threads.get(from), last = th.msgs[th.msgs.length - 1];
+  th.typing = false; clearTimeout(th.typT);
   if (replies) th.replies = replies;
-  if (th.msgs.length > 40) th.msgs.shift();
+  // the same text sent again after a reload (a story offer waiting on its answer): it's already in the saved thread
+  if (last && last.old && !last.me && last.msg === String(msg)) { if (open) render(); return; }
+  addMsg(th, { msg: String(msg), time: clockText() }); th.unread++;
   card(from, msg);
   if (open) render();
 }
 // a thread that's there without a card or a chime (story mode after a reload: Tim's thread for his drops)
 export function quietThread(from, msg) {
   if (threads.has(from)) return;
-  threads.set(from, { msgs: [{ msg: String(msg), time: clockText() }], unread: 0, at: performance.now() });
+  threads.set(from, { msgs: [], unread: 0, at: Date.now() });
+  addMsg(threads.get(from), { msg: String(msg), time: clockText() });
 }
 // a reply that's always on offer in a thread when nothing else is (story mode: "Got a drop for me?" to Tim)
 const quicks = new Map();
@@ -188,7 +220,7 @@ export function playerText(uid, name, msg) {
   return th;
 }
 function playerThread(uid, name) {
-  if (!threads.has(name)) threads.set(name, { msgs: [], unread: 0, at: performance.now() });
+  if (!threads.has(name)) threads.set(name, { msgs: [], unread: 0, at: Date.now() });
   const th = threads.get(name); th.uid = uid; th.player = true; return th;
 }
 let reactAt = -1e9;
@@ -341,7 +373,7 @@ function messages() {
   const fresh = !STORY && ctx.players ? [{ label: 'New Message', sub: 'Text someone who is online', cls: 'newMsg', act: () => push(pickPlayer) }] : [];
   if (!list.length) return { title: 'Messages', color: '#1c1c1e', rows: [...fresh, { label: 'No messages yet', sub: 'Texts you get show up here' }] };
   return { title: 'Messages', color: '#1c1c1e', rows: [...fresh, ...list.map(([from, th]) => { const last = th.msgs[th.msgs.length - 1];
-    return { label: from, av: from, sub: th.typing ? 'typing…' : (last.me ? 'You: ' : '') + last.msg, right: th.unread ? '●' : last.time, cls: 'thr' + (th.unread ? ' unread' : ''), act: () => openThread(from) }; })] };
+    return { label: from, av: from, sub: th.typing ? 'typing…' : (last.me ? 'You: ' : '') + last.msg, right: th.unread ? '●' : (dayLabel(last.d) === 'Today' ? last.time : dayLabel(last.d).replace(/^\w+, /, '')), cls: 'thr' + (th.unread ? ' unread' : ''), act: () => openThread(from) }; })] };
 }
 // everyone online (but you), by name
 function pickPlayer() {
@@ -352,10 +384,9 @@ function pickPlayer() {
 // a conversation (Dain, 2026-12-14: "make the text message thing way better"): bubbles, the time, a typing bubble while
 // they answer, Delivered under yours, and the replies you can send as buttons at the bottom
 function openThread(from) {
-  const th = threads.get(from); th.unread = 0;
+  const th = threads.get(from); th.unread = 0; saveTexts();
   const reply = (r) => {
-    th.msgs.push({ msg: r.label, time: clockText(), me: true }); th.replies = null; th.at = performance.now();
-    if (th.msgs.length > 40) th.msgs.shift();
+    th.replies = null; addMsg(th, { msg: r.label, time: clockText(), me: true });
     fx.soundUi?.('click');
     try { r.act?.(); } catch (e) { console.warn('reply', e); }
     render();
@@ -371,17 +402,23 @@ export function typing(from, ms = 3000) {
 // story set pieces (Mission 5): a text you send, open on the screen (fail: it shows Not Delivered); shut() puts the phone away
 export function showSent(to, msg, fail = false, sending = false) {
   if (!threads.has(to)) threads.set(to, { msgs: [], unread: 0 });
-  const th = threads.get(to), m = { msg: String(msg), time: clockText(), me: true, fail, sending }; th.msgs.push(m); th.replies = null; th.at = performance.now();
+  const th = threads.get(to), m = addMsg(threads.get(to), { msg: String(msg), time: clockText(), me: true, fail, sending }); th.replies = null;
   if (!open) { open = true; root.classList.add('on'); }
   stack.length = 0; call = null; stack.push({ fn: () => ({ home: true }), sel: HOME_SEL }); openThread(to);
   return m; // (change m.fail / m.sending, then refresh())
 }
+// a text Flynn sends without the phone coming up (story: "done. all of it" to Tim)
+export function sent(to, msg) {
+  if (!threads.has(to)) threads.set(to, { msgs: [], unread: 0 });
+  const th = threads.get(to); th.replies = null; addMsg(th, { msg: String(msg), time: clockText(), me: true });
+  if (open) render();
+}
 export function reopen(to) { if (!threads.has(to)) return; if (!open) { open = true; root.classList.add('on'); } stack.length = 0; call = null; stack.push({ fn: () => ({ home: true }), sel: HOME_SEL }); openThread(to); }
-export function refresh() { if (open) render(); }
+export function refresh() { saveTexts(); if (open) render(); }
 export function shut() { if (open) close(); }
 export const unreadFrom = (from) => threads.get(from)?.unread || 0;
 export const repliesFor = (from) => (threads.get(from)?.replies || quickFor(from)).map((r) => r.label); // (debug / testing)
-export function replyTo(from, i) { const th = threads.get(from), r = (th?.replies || quickFor(from))[i]; if (!r) return false; th.msgs.push({ msg: r.label, time: clockText(), me: true }); th.replies = null; r.act?.(); return true; } // (debug / testing)
+export function replyTo(from, i) { const th = threads.get(from), r = (th?.replies || quickFor(from))[i]; if (!r) return false; th.replies = null; addMsg(th, { msg: r.label, time: clockText(), me: true }); r.act?.(); return true; } // (debug / testing)
 
 // ---------- internet ----------
 // The Internet app opens the full-screen browser (src/web/browser.js; its sites are src/web/sites/*.js). LEGACY: any old
@@ -571,6 +608,7 @@ const CSS = `
 
 export function initPhone(c) {
   ctx = c;
+  loadTexts(); // (story mode: Flynn's saved threads)
   garage().then((g) => g?.setTexter?.(text)); // (Mostly Mutual texts you when a personal car is destroyed)
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
   root = document.createElement('div'); root.id = 'phone'; root.setAttribute('aria-label', 'Phone');
@@ -681,6 +719,16 @@ function renderCall(top, s) {
   end.addEventListener('click', () => { top.sel = 0; choose(); });
   body.append(end);
 }
+// a thread's day labels go by the real date the text came (Today, Yesterday, a weekday this week, then the date)
+function dayLabel(d) {
+  if (!d) return 'Today';
+  const a = new Date(d), n = new Date(), mid = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((mid(n) - mid(a)) / 86400000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return a.toLocaleDateString('en-US', { weekday: 'long' });
+  return a.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
 function renderChat(top, s) {
   const th = s.th;
   head.innerHTML = ''; head.className = 'hd chatHd';
@@ -693,9 +741,10 @@ function renderChat(top, s) {
   who.append(av, nm);
   head.append(back_, who, document.createElement('span'));
   body.className = 'bd chat';
-  let lastTime = '';
+  let lastTime = '', lastDay = '';
   th.msgs.forEach((m, i) => {
-    if (m.time !== lastTime) { const t = document.createElement('div'); t.className = 'ts'; t.textContent = `Today ${m.time}`; body.append(t); lastTime = m.time; }
+    const day = dayLabel(m.d);
+    if (m.time !== lastTime || day !== lastDay) { const t = document.createElement('div'); t.className = 'ts'; t.textContent = `${day} ${m.time}`.trim(); body.append(t); lastTime = m.time; lastDay = day; }
     const next = th.msgs[i + 1], b = document.createElement('div');
     b.className = 'bub ' + (m.me ? 'me' : 'them') + (!next || !!next.me !== !!m.me || next.time !== m.time ? ' tail' : '');
     b.textContent = m.msg; body.append(b);
@@ -732,7 +781,7 @@ function composer(th) {
   const send = async () => {
     const m = box.value.trim(); if (!m) return;
     const rec = { msg: m, time: clockText(), me: true, sending: true };
-    th.msgs.push(rec); th.at = performance.now(); th.draft = ''; if (th.msgs.length > 40) th.msgs.shift();
+    addMsg(th, rec); th.draft = '';
     render();
     const r = await ctx.sendDm(th.uid, m);
     rec.sending = false;

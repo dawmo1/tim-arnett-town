@@ -56,15 +56,16 @@ const TIM_TEXT = 'bombs in. arming it now. 60 sec';
 export default {
   id: 'm5',
   title: 'Spin Cycle',
-  // after Tim's to-do list (prep.js), or 20 minutes of freeplay anyway; then a minute, then his text
-  ready: (p) => prep.done(p) ? (p.prepDoneAt ??= p.free || 0, (p.free || 0) - p.prepDoneAt >= 40) : (p.free || 0) >= prep.FALLBACK,
-  text: ['Tim', "supplies are ready. get home, we're loading up"],
-  replies: [["omw. it's go time", "it's go time. don't eat first, you'll throw up"], ['already?', "already. tonight or never. come home"]],
+  // Tim's checklist (prep.js): once it's all ticked, 15 s, then it starts by itself wherever Flynn is (Dain 2026-12-15)
+  ready: (p) => prep.done(p) && (p.prepDoneAt ??= p.free || 0, (p.free || 0) - p.prepDoneAt >= prep.GO),
+  autoGo: true,
   get start() { return { x: DRIVEWAY.x + 3.2, z: DRIVEWAY.z + 3.6 }; },
   begin(run, cp, data) {
     run.st = 'busy';
     run.ctx.setHour?.(22.2);
     if (cp) return resume(run, cp, data);
+    const me = run.ctx.me(), S = { x: DRIVEWAY.x + 3.2, z: DRIVEWAY.z + 3.6 };
+    if (me.veh || run.ctx.room() || Math.hypot(me.x - S.x, me.z - S.z) > 25) return goHome(run);
     load(run);
   },
   step(run, dt) { step(run, dt); },
@@ -83,6 +84,17 @@ export default {
     if (run.passed || run.ruined) ctx.modelState?.('313-e-pearl-st', 'destroyed');
   },
 };
+
+// started from wherever he was (autoGo): black, out of any car or room, home to the driveway, then the loading
+async function goHome(run) {
+  const { ctx } = run;
+  ctx.fade(true); ctx.eject();
+  if (ctx.room()) ctx.leaveRoom();
+  await wait(500); if (run.done) return;
+  await ctx.teleport(DRIVEWAY.x + 3.2, DRIVEWAY.z + 3.6, Math.PI); if (run.done) return;
+  await wait(900); if (run.done) return;
+  load(run); ctx.fade(false); // (the opening shot fades in on its own)
+}
 
 // ------------------------------------------------------------------------------------------------------------------
 // checkpoints: load (the top), sneak (dropped on Pearl St), inside (through the back door), wake (after the blast),

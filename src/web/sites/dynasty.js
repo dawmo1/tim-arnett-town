@@ -158,7 +158,7 @@ function detailView(root, api, p) {
   const mapWrap = el('div', 'dynMap'); mapWrap.append(map.el); root.append(mapWrap);
 }
 registerSite({
-  id: 'dynasty', name: 'Dynasty Ate Real Estate', url: 'www.dynastyate.com', color: '#1d6b4a', icon: '🏠', group: 'Property',
+  id: 'dynasty', adult: 'buy property', name: 'Dynasty Ate Real Estate', url: 'www.dynastyate.com', color: '#1d6b4a', icon: '🏠', group: 'Property',
   render(root, api) {
     const page = el('div', 'dyn');
     const head = el('header', 'dynHead');

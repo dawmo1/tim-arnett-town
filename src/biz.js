@@ -10,7 +10,7 @@
 // - E at the door walks you into its own room (built out of sight like the casino's), with a laptop to run it
 // - Rook (phone contact) texts you when supplies run low or the stock is full, and runs everything from the phone
 // Saved as the profile's biz: [{ i: id, s: supplies, k: stock, u: upgrade bits, t: ms timestamp }].
-import { skey } from './story/mode.js';
+import { skey, STORY } from './story/mode.js';
 import * as THREE from 'three';
 import * as W from './world.js';
 import * as ECO from './economy.js';
@@ -167,6 +167,7 @@ export function updateBiz(dt, me, stars) {
 
 // ---------- doing things (the website, the phone, the laptop and the sign all call these; payFn: how to pay) ----------
 export function buy(id, payFn = pay) {
+  if (STORY) return 'You have to be 18 to buy a business';
   const s = spotById(id);
   if (!s || owned.has(id)) return 'You already own it';
   if (!room()) return `You can run ${MAX_OWN} businesses at most. Sell one in the Business app first`;
@@ -350,6 +351,7 @@ export function useDoor(me) {
   const s = doorAt(me);
   if (!s) return false;
   if (owned.has(s.id)) { ctx.enterRoom(roomStore(s)); return true; }
+  if (STORY) { ctx.prompt('For sale. You have to be 18 to buy a business'); return true; } // (Flynn is 17, Dain 2026-12-15)
   const items = () => [
     { label: `${s.name}`, sub: `${s.T.name} · ${where(s)} · makes about ${fmt(hourly(s.T))} an hour${s.T.front ? ` plus ${fmt(s.T.front)} an hour front income` : ''}`, tag: '', ok: () => false },
     { label: 'Buy this business', sub: 'Paid from your bank first, then cash', tag: fmt(s.T.price), act: () => { const e = buy(s.id); if (e) ctx.prompt(e); else ctx.closeShop(); } },

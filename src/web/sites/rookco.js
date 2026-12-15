@@ -26,7 +26,7 @@ function bar(label, k, color) {
 }
 
 registerSite({
-  id: 'rookco', name: 'Rook & Co. Business Manager', url: 'www.rookandco.biz', color: '#d4a017', icon: '💼', group: 'Money and Services',
+  id: 'rookco', adult: 'own and run a business', name: 'Rook & Co. Business Manager', url: 'www.rookandco.biz', color: '#d4a017', icon: '💼', group: 'Money and Services',
   render(el, api) {
     if (['mine', 'hustles', 'sale', 'street'].includes(api.arg)) tab = api.arg;
     const pay = (n, why) => api.spend(n, why || 'Rook & Co.');

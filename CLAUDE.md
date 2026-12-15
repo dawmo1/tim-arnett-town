@@ -237,6 +237,25 @@ python3 tools/serve.py 8765
 6. **Enterable select houses:** a set of real houses you can walk into (safehouse candidates for story mode), built with the interiors system.
 7. **Story mode:** plan the plot with Dain, then build it following `docs/story.md`.
 
+- **Round of 2026-12-15 (later, local):**
+  - Flynn's texts are kept (`phone.js` `addMsg` / `saveTexts` / `loadTexts`: localStorage `tat-story-texts`, 150 per thread, rides the story save); a story text sent again after a reload is skipped if it's the thread's last saved message (`old`). Threads show day labels (Today, Yesterday, weekday, date).
+  - Flynn is 17: sites with `adult: '...'` (Dynasty Ate, Lien Street, Rook & Co. / the Business app, BargeX) show an age check in story mode (`browser.js` `ageGate`, an 18+ badge on the home tiles); `property.buy` / `biz.buy` refuse and For Sale signs / business doors say so.
+  - M3: if the WaterTwerks truck reaches Flynn out of the car (or he got out) it's the same blackout into the Crisp scene (`stepTail`); the wake-up shot is `inCar`. The Connor scene was rebuilt (passenger-seat view, the knock, over-the-shoulder reverses, a cruiser rolling past, a WaterTwerks van parked across the street).
+  - M4 flashback: every car drives a path round the StorageMart units (`road` / `driver` in m4.js: Catmull-Rom path, eased speed, slides with skid marks and smoke), a softer grade, a new escape (wheelspin, ride-along, long lens down Grand, chase cam).
+  - Tim's list (`prep.js`): Tim texts a checklist after M4, an on-screen panel (`#storyList`) ticks each errand; when all are done Flynn texts him and Mission 5 starts by itself 15 s later (`m5.js` `autoGo`, `prep.GO`; from anywhere: `goHome` fades him home first). The 20-minute fallback is gone.
+
+### Planned: Fable story-mode overhaul (Dain, 2026-12-15: go given, starts once the Fable online check (round 2) is done)
+
+- A Fable model goes through all of story mode (Missions 1-6, the freeplay between them, every side job, Tim's drops, the
+  checkpoints and restarts) to completely overhaul it, patch every bug and polish it: play each mission start to finish
+  and from every checkpoint, fail it every way it can fail, quit and resume mid-mission, and fix what breaks.
+- Polish: cut-scene staging and cameras (no clipping, people facing each other, readable framing), pacing, dialogue
+  timing, animations in scenes, mission instructions and GPS, story save sync, story-only rooms (931 Robin Ct, the
+  safehouse, GBC), the phone texts and replies.
+- The plot stays Dain's: anything the outline (`docs/story.md`) doesn't cover gets asked, not invented. Every line of
+  dialogue is still a placeholder for Dain to rewrite.
+- Ask Dain about the model and effort when it starts (he asked for Fable by name).
+
 ### Future plan: self-hosted game server (Dain, 2026-11-30, saved for later, not started)
 
 - If Firebase can't keep up, move only the live player / car / ambient updates to a Node.js WebSocket server (plain `ws` or Colyseus) on Dain's home desktop PC (32 GB DDR5, probably Windows; ask), reached through Cloudflare Tunnel (`cloudflared`, free, gives a `wss://` address so the HTTPS site can connect, no router ports, hides the home IP).

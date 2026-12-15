@@ -76,7 +76,7 @@ function stock(el, api, tk) {
   return { dispose: () => removeEventListener('resize', draw) };
 }
 registerSite({
-  id: 'stocks', name: 'BargeX Stock Exchange', url: 'www.bargex.com', color: '#0f2a4a', icon: '📈', group: 'Money and Services',
+  id: 'stocks', adult: 'open a trading account', name: 'BargeX Stock Exchange', url: 'www.bargex.com', color: '#0f2a4a', icon: '📈', group: 'Money and Services',
   side(api) {
     const top = [...M.STOCKS].map((s) => [s, dayChange(s.tk)]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4);
     return h('div', h('h3', 'BargeX movers'), h('ul.bx-sidelist', top.map(([s, f]) => h('li', { onclick: () => api.go('stocks', s.tk) }, h('b', s.tk), h('span', money(M.price(s.tk), true)), arrow(f)))));

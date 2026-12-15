@@ -136,6 +136,7 @@ function end(ok, sub) {
 
 export function updateStory(dt) {
   if (!STORY || !ctx) return;
+  prep.idle(); // (Tim's checklist goes when prep.update stops drawing it)
   if ((pushT -= dt) <= 0) { pushT = 20; storyPush(); } // (the account copy: only sent when something changed)
   cut.update(dt);
   if (!ruinSet && prog.done.includes('m5')) ruinSet = ctx.modelState?.('313-e-pearl-st', 'destroyed') !== false; // (the safehouse stays a ruin after Mission 5)
@@ -169,7 +170,8 @@ export function updateStory(dt) {
   else if (M.text && prog.texted !== M.id) { prog.texted = M.id; save(); if (M.replies) textReply(M.text[0], M.text[1], M.replies); else text(M.text[0], M.text[1]); }
   if (M.gate && !M.gate(prog)) return; // (no marker until he's answered)
   const cp = prog.cp && prog.cp.m === M.id ? prog.cp : null; // (quit mid-mission last time: carry on from its checkpoint)
-  if (M.auto && !autoUsed) { autoUsed = true; if (cp) restart(cp); else begin(M); return; } // (a new story opens on the first mission's cut-scene, once a session)
+  if (M.auto && !autoUsed) { autoUsed = true; if (cp) restart(cp); else begin(M); return; }
+  if (M.autoGo && !cp && !me.dead && !cut.active() && !(ctx.stars?.() > 0)) { begin(M); return; } // (Mission 5: 15 s after Tim's list is done, wherever he is) // (a new story opens on the first mission's cut-scene, once a session)
   const S = M.start; // (can move: Mission 2 starts where the last one left him)
   if (startMark && (startMark.userData.mid !== M.id || Math.hypot(startMark.position.x - S.x, startMark.position.z - S.z) > 3)) { dropMarker(startRun, startMark); startMark = null; }
   if (!startMark) { startRun = { marks: [] }; startMark = marker(startRun, S.x, S.z, 0xffd23f, 1.4, 2.2); startMark.userData.mid = M.id; }

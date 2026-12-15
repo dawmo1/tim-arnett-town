@@ -4344,6 +4344,7 @@ function choose(title, sub, opts) {
 const placeTitle = (p) => (p.tier === 'garage' ? 'Garage' : property.isHangar(p) ? 'Hangar' : property.homeWord(p) === 'house' ? 'House' : 'Apartment');
 function atPropertyDoor(p) {
   const bells = inAt(p).map((r) => ({ label: `Ring ${r.name}`, sub: `${r.name} is home: ask them to let you in`, go: () => ringBell(p, r) }));
+  if (!property.isOwned(p.id) && STORY && !bells.length) { ui.flashPrompt('For sale. You have to be 18 to buy property'); return; } // (Flynn is 17, Dain 2026-12-15)
   if (!property.isOwned(p.id)) { // a For Sale sign: the listing, buy it on the spot with cash (and the bell of anyone who's home)
     openShop(`Dynasty Ate · ${property.fullName(p)}`, [...bells.map((b) => ({ label: b.label, sub: b.sub, tag: '', act: () => { closeShop(); b.go(); } })),
       { label: `Buy ${property.title(p)}`, sub: `${property.TIERS[p.tier].label} · ${p.addr}, ${p.town} · ${property.isHangar(p) ? `room for ${p.slots} aircraft` : `garage for ${p.slots} cars`}`, price: p.price, buy: () => { property.buy(p, () => true); closeShop(); } }],
@@ -5277,7 +5278,7 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
   fxBoom: (x, y, z, size = 1) => { fx.explosion(x, y, z, size); const dc = distCam(x, z); fx.soundBoom(dc, x, z); shake = Math.max(shake, 1.2 * Math.sqrt(size) * Math.max(0, 1 - dc / (60 * Math.sqrt(size)))); }, // (looks and sounds like a blast, hurts nobody)
   setHour: (h) => { adm.clockOff += msToHour(net.now() + adm.clockOff, h); }, hour: () => todAt(net.now() + adm.clockOff) * 24,
   sfx: (k, ...a) => fx['sound' + k]?.(...a), slowmo: (f) => { adm.slowmo = f; }, bodyPos: () => { if (!me.ch.rag) return null; const p = ragPos(me.ch); return { x: p.x, y: p.y ?? me.y + 0.5, z: p.z }; }, theme: (on) => { fx.setMusic(on); radioState.on = !on; }, // (the main theme over the opening credits, the radio off meanwhile) deafen: (secs) => fx.deafen(secs), shakeCam: (n) => { shake = Math.max(shake, n); }, // (fx.soundLock, soundUnlock, soundDoor...)
-  fire: (obj) => fx.startFire(obj), unfire: (g) => fx.stopFire(g), smoke: (x, y, z, size) => fx.smokePuff(x, y, z, false, size),
+  fire: (obj) => fx.startFire(obj), unfire: (g) => fx.stopFire(g), smoke: (x, y, z, size) => fx.smokePuff(x, y, z, false, size), tyreSmoke: (x, y, z, size) => fx.smokePuff(x, y, z, true, size), skid: (x, z, h) => fx.skid(x, z, h, W.groundHeight(x, z)), glassFx: (x, y, z, n) => fx.glass(x, y, z, n), sparksFx: (x, y, z, n) => fx.sparks(x, y, z, n),
   // freeplay errands (story prep.js): what he's bought, where the nearest shops are, and whether he's in a mod shop
   ownedGuns: () => me.owned.size, armor: () => me.armor, mask: () => normLook(me.look)[18] > 0, inModShop: () => modshop.active(),
   nearestModShop: (x, z) => { const s = modshop.nearest(x, z); return s && { x: s.x + s.nx * 3, z: s.z + s.nz * 3 }; },

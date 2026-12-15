@@ -17,7 +17,7 @@ function bar(label, k, color) {
 }
 
 registerSite({
-  id: 'lienstreet', name: 'Lien Street Foreclosures', url: 'www.lienstreet.com', color: '#7a1020', icon: '🏚', group: 'Property',
+  id: 'lienstreet', adult: 'bid on foreclosures', name: 'Lien Street Foreclosures', url: 'www.lienstreet.com', color: '#7a1020', icon: '🏚', group: 'Property',
   render(el, api) {
     if (api.arg === 'mine' || api.arg === 'sale') tab = api.arg;
     const pay = (n) => api.spend(n, 'Lien Street');

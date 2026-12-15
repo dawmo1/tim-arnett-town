@@ -16,7 +16,7 @@ import { provoke, dropScripted } from '../../npc.js';
 import { HOME, DRIVEWAY, ESCAPE_COLOR } from '../cast.js';
 import * as rage from '../rage.js';
 import * as cut from '../cutscene.js';
-import { brickBox, brickMesh } from '../props.js';
+import { brickBox, brickMesh, wtLivery } from '../props.js';
 import { place as ownCar } from '../escape.js'; // (Flynn's own Escape: moved where the story needs it, never a new one)
 
 // Soobway (the sandwich shop's parody), 1325 S Oakwood Ave, Geneseo: the shop and a spot in front of it
@@ -151,7 +151,7 @@ function connor(run) {
   if (run.dest) { run.drop(run.dest); run.dest = null; }
   // he walks up to the driver's window
   const side = { x: E.x + Math.cos(E.h) * (E.T.wid / 2 + 0.8), z: E.z - Math.sin(E.h) * (E.T.wid / 2 + 0.8) };
-  const from = { x: side.x + Math.sin(E.h) * 7, z: side.z + Math.cos(E.h) * 7 };
+  const toShop = Math.atan2(SOOBWAY.x - side.x, SOOBWAY.z - side.z), from = { x: side.x + Math.sin(toShop) * 7, z: side.z + Math.cos(toShop) * 7 }; // (out of the shop's side)
   const C = run.connor = person(run, 'teen', from.x, from.z, Math.atan2(side.x - from.x, side.z - from.z), CONNOR_LOOK.slice());
   const win = () => ({ x: E.x + Math.cos(E.h) * 0.3 + Math.sin(E.h) * 0.2, y: gy(E) + 1.25, z: E.z - Math.sin(E.h) * 0.3 + Math.cos(E.h) * 0.2 }); // (Flynn at the wheel)
   // Connor's close-ups from along the car's side (in front of him is the car itself), a little out from the door
@@ -168,26 +168,68 @@ function connor(run) {
   const F = (fov, side = 0.25, extra = {}) => { const w = win(); return { cam: [w.x + Math.sin(E.h) * 2.7 + rx * (0.3 + side), w.y + 0.22, w.z + Math.cos(E.h) * 2.7 + rz * (0.3 + side)], look: [w.x, w.y + 0.02, w.z], fov, raw: true, ...extra }; };
   const pose_ = (p) => { if (live(C)) C.script.pose = p; };
   let env = null;
+  // (Dain 2026-12-15: "improve the connor cutscene way more"): Flynn's view of him coming across the lot from inside the
+  // car, the knock, over-the-shoulder reverses through the open window, a cruiser rolling past that freezes Connor
+  // mid-panic, the envelope, and a WaterTwerks van parked across the street the whole time (the tail that comes later)
+  const road = W.nearestEdge(E.x, E.z, 70, (e) => e.cls !== 'motor' && !e.bridge);
+  const rd = road ? { x: road.x, z: road.z, h: road.h, w: road.e?.width || 8 } : { x: E.x + rx * 18, z: E.z + rz * 18, h: E.h, w: 8 };
+  const along = (d, lane) => ({ x: rd.x + Math.sin(rd.h) * d + Math.cos(rd.h) * lane, z: rd.z + Math.cos(rd.h) * d - Math.sin(rd.h) * lane });
+  // the van: across the road from the car, 20 m down it, nose toward us
+  const vSide = (Math.cos(rd.h) * (E.x - rd.x) - Math.sin(rd.h) * (E.z - rd.z)) > 0 ? -1 : 1; // (the far side of the road from the Escape)
+  const vp = along(20, vSide * (rd.w / 2 + 1.6));
+  const van = run.watchVan = car(run, V.WORKVAN, vp.x, vp.z, rd.h + Math.PI, 0xf4f4f4); van.mission = true; van.npcDriver = true; van.name = 'WaterTwerks';
+  van.crew = { n: 1, role: null, seed: 0.77, looks: [CRISP_LOOK.slice()] }; wtLivery(van);
+  // the cruiser: rolls past slow in the near lane
+  let cop = null;
+  const copAt = (k) => { if (!cop) return; const p = along(-22 + k * 30, -vSide * rd.w / 4); cop.x = p.x; cop.z = p.z; cop.h = rd.h; cop.y = W.groundHeight(p.x, p.z); cop.speed = 7.5; cop.vx = Math.sin(rd.h) * 7.5; cop.vz = Math.cos(rd.h) * 7.5; };
+  const sideOf = (o, d) => [o.x + rx * d, o.z + rz * d];
   run.cut([
     // high and wide over the lot: the Escape idling under the sign, Connor coming out of the door
     { dur: 4.2, fade: 'in', fov: 46, cam: [E.x + rx * 14 + Math.sin(E.h) * 9, gy(E) + 4.5, E.z + rz * 14 + Math.cos(E.h) * 9], to: { cam: [E.x + rx * 9 + Math.sin(E.h) * 6, gy(E) + 3.2, E.z + rz * 9 + Math.cos(E.h) * 6], fov: 40 }, look: [side.x, gy(E) + 1.1, side.z], slow: true,
       each: (k, dt) => { goTo(C, side.x, side.z, 1.25, dt, 0.3); pose_({ look: Math.sin(k * 9) * 0.8 }); }, line: ['Flynn', 'Soobway. Right on time.'] },
-    // tracking low beside him as he crosses, looking over his shoulder
-    () => ({ dur: 3.0, fov: 38, shake: 0.03, cam: [C.x - Math.sin(C.h) * 2.2 + Math.cos(C.h) * 1.4, gy(C) + 0.9, C.z - Math.cos(C.h) * 2.2 - Math.sin(C.h) * 1.4], look: [C.x, gy(C) + 1.4, C.z], raw: true,
-      each: (k, dt) => { goTo(C, side.x, side.z, 1.25, dt, 0.3); pose_({ look: Math.sin(k * 12) }); } }),
-    () => { C.x = side.x; C.z = side.z; C.h = Math.atan2(E.x - C.x, E.z - C.z); C.script.speed = 0; pose_({ lean: true }); return { ...P(2.5, 0.45, 0.05, 34), dur: 3.2, line: ['Connor', 'Flynn? Flynn ARNETT? From school?'] }; },
-    () => ({ ...F(32), dur: 3.0, line: ['Flynn', 'Connor? You buy from my dad?'] }),
-    () => ({ ...P(2.3, -0.3, 0.02, 32, { shake: 0.03 }), dur: 3.4, at: () => { pose_({ chat: true, scared: true }); shout(C, 'No no no no...'); }, line: ['Connor', "Your DAD sent YOU? Oh no. No no no. You're in it now? You're IN it?"] }),
+    // from the passenger seat: Flynn's shoulder in the foreground, Connor crossing to the driver's window, glancing round
+    { dur: 3.4, fov: 50, inCar: true, raw: true, shake: 0.008, cam: [0, 0, 0], look: [0, 0, 0],
+      at() { this.each(0, 0); },
+      each(k, dt) { if (dt) goTo(C, side.x, side.z, 1.15, dt, 0.3); pose_({ look: Math.sin(k * 10) * 0.9 }); const [px, pz] = sideOf(E, -0.7); this.cam = [px - Math.sin(E.h) * 0.45, gy(E) + 1.12, pz - Math.cos(E.h) * 0.45]; this.look = [C.x, gy(C) + 1.45, C.z]; } },
+    // the knock: low off the front fender, along the door; two raps on the glass and the window comes down
+    () => { C.x = side.x; C.z = side.z; C.h = Math.atan2(E.x - C.x, E.z - C.z); C.script.speed = 0; pose_({ reach: true });
+      const [ox, oz] = sideOf(E, E.T.wid / 2 + 0.35), [fx, fz] = fwd(E.h, 2.3), w = win();
+      return { dur: 1.9, fov: 30, raw: true, inCar: true, shake: 0.004, cam: [ox + fx, gy(E) + 1.05, oz + fz], look: [w.x + rx * 0.7, w.y + 0.05, w.z + rz * 0.7],
+        at: () => { ctx.sfx?.('Thud', 0.35, C.x, C.z); setTimeout(() => ctx.sfx?.('Thud', 0.35, C.x, C.z), 260); } }; },
+    () => { pose_({ lean: true }); return { ...P(2.5, 0.45, 0.05, 34), dur: 3.2, line: ['Connor', 'Flynn? Flynn ARNETT? From school?'] }; },
+    // Flynn, over Connor's shoulder through the open window
+    () => { const w = win(), [bx, bz] = fwd(C.h, -0.55), [sx, sz] = fwd(C.h + Math.PI / 2, 0.32);
+      return { dur: 3.0, fov: 34, raw: true, inCar: true, cam: [C.x + bx + sx, gy(C) + 1.62, C.z + bz + sz], look: [w.x, w.y + 0.02, w.z], line: ['Flynn', 'Connor? You buy from my dad?'] }; },
+    // he backs off the door, hands up, losing it
+    () => ({ ...P(2.6, -0.3, 0.02, 34, { shake: 0.035 }), dur: 3.4, at: () => { pose_({ chat: true, scared: true }); shout(C, 'No no no no...'); },
+      line: ['Connor', "Your DAD sent YOU? Oh no. No no no. You're in it now? You're IN it?"] }),
+    // a cruiser rolls by: he freezes, hands down, all smiles, watching it go; long lens over the Escape's roof
+    () => { cop = car(run, V.POLICE, rd.x, rd.z, rd.h); cop.mission = true; cop.npcDriver = true; copAt(0);
+      // from in front of him, the road behind him: the cruiser slides through the background
+      const ax = C.x - rd.x, az = C.z - rd.z, al = Math.hypot(ax, az) || 1, cx = C.x + (ax / al) * 6.5, cz = C.z + (az / al) * 6.5;
+      return { dur: 4.0, fov: 30, raw: true, inCar: true, shake: 0.006, cam: [cx, gy(C) + 1.55, cz], look: [C.x - (ax / al) * 4, gy(C) + 1.25, C.z - (az / al) * 4], to: { fov: 26 },
+        at: () => pose_({ look: 0 }), each: (k) => { copAt(k); if (live(C) && cop) { const a = Math.atan2(cop.x - C.x, cop.z - C.z); pose_({ look: Math.max(-1.2, Math.min(1.2, ((a - C.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) }); } },
+        line: ['Connor', '...Be cool. Be cool. Be COOL.'] }; },
     // the warning: tight, tilted, the handheld shaking
-    () => ({ ...P(2.0, 0.25, 0.0, 30, { shake: 0.045, roll: 0.06, to: { roll: 0.11, fov: 25 } }), dur: 4.6, slow: true, at: () => pose_({ point: true }), line: ['Connor', "You have no idea what you're getting into, man. You don't get out of this. Nobody gets out."] }),
-    () => ({ ...F(30, -0.2), dur: 2.6, line: ['Flynn', 'Cool story. Money?'] }),
+    () => { if (cop) { cop.x += 4000; cop.speed = 0; } C.x = side.x; C.z = side.z; return { ...P(2.0, 0.25, 0.0, 30, { shake: 0.045, roll: 0.06, to: { roll: 0.11, fov: 25 } }), dur: 4.6, slow: true, at: () => pose_({ point: true }), line: ['Connor', "You have no idea what you're getting into, man. You don't get out of this. Nobody gets out."] }; },
+    // Flynn doesn't blink: tight through the window over the other shoulder
+    () => { const w = win(), [bx, bz] = fwd(C.h, -0.6), [sx, sz] = fwd(C.h + Math.PI / 2, -0.4);
+      return { dur: 2.6, fov: 26, raw: true, inCar: true, cam: [C.x + bx + sx, gy(C) + 1.68, C.z + bz + sz], look: [w.x, w.y + 0.04, w.z], to: { fov: 22 }, line: ['Flynn', 'Cool story. Money?'] }; },
     // the envelope through the window, close
-    () => { const w = win(); return { dur: 2.6, fov: 26, cam: [w.x + Math.sin(E.h) * 1.1 + rx * 1.25, w.y + 0.12, w.z + Math.cos(E.h) * 1.1 + rz * 1.25], look: [w.x + rx * 0.75, w.y - 0.1, w.z + rz * 0.75], raw: true, shake: 0.006,
+    () => { const w = win(); return { dur: 2.6, fov: 26, inCar: true, cam: [w.x + Math.sin(E.h) * 1.1 + rx * 1.25, w.y + 0.12, w.z + Math.cos(E.h) * 1.1 + rz * 1.25], look: [w.x + rx * 0.75, w.y - 0.1, w.z + rz * 0.75], raw: true, shake: 0.006,
       at: () => { pose_({ reach: true }); env = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.11), new THREE.MeshStandardMaterial({ color: 0xf3ead2, roughness: 0.8, emissive: 0x302a1c })); ctx.scene.add(env); run.props.push(env); },
       each: (k) => { if (env) { env.position.set(w.x + rx * (1.0 - k * 0.65), w.y - 0.12, w.z + rz * (1.0 - k * 0.65)); env.rotation.y = E.h + 0.3; } } }; },
-    () => ({ ...P(2.7, -0.4, 0.05, 38), at: () => { env?.parent?.remove(env); pose_({ look: -0.6 }); }, dur: 3.4, line: ['Connor', "...Here. Just don't say I didn't warn you."] }),
+    // backing off toward the shop, two fingers at his eyes, then at Flynn
+    () => ({ ...P(3.0, -0.4, 0.05, 36), at: () => { env?.parent?.remove(env); pose_({ point: true }); }, dur: 3.4,
+      each: (k, dt) => { const [bx, bz] = fwd(C.h, -1); C.x += bx * dt * 0.7; C.z += bz * dt * 0.7; }, line: ['Connor', "...Here. Just don't say I didn't warn you."] }),
+    // the last look: from behind the Escape, a slow push past it onto the white van parked across the street, idling
+    () => { const [bx, bz] = fwd(E.h, -6.5), [sx, sz] = sideOf(E, -1.2);
+      return { dur: 3.6, fov: 40, raw: true, cam: [sx + bx, gy(E) + 1.6, sz + bz], look: [van.x, gy(van) + 1.3, van.z], to: { fov: 22, cam: [sx + bx * 0.75, gy(E) + 1.55, sz + bz * 0.75] }, slow: true, shake: 0.004,
+        at: () => { pose_({ look: 0 }); C.script.speed = 0; } }; },
   ], () => {
     ctx.camBehind(E.h);
+    if (run.watchVan) { run.watchVan.x += 4000; run.watchVan.speed = 0; } // (gone while the camera's away: the van that tails him is its own)
+    if (cop) { cop.x += 4000; cop.speed = 0; }
     ctx.feed?.(keep('Flynn took the money for Tim'));
     C.script.speed = 0; run.connorGo = true;
     // Connor walks off into the shop
@@ -220,7 +262,7 @@ async function resume(run, cp, data) {
   const d = data || { x: DRIVEWAY.x - 60, z: DRIVEWAY.z, h: DRIVEWAY.h };
   await ctx.teleport(d.x, d.z, d.h); if (run.done) return;
   const E = escAt(d.x, d.z, d.h); run.pitted = true;
-  const v = car(run, V.WORKVAN, E.x - Math.sin(E.h) * (E.T.len / 2 + 5), E.z - Math.cos(E.h) * (E.T.len / 2 + 5), E.h, 0xf4f4f4); v.mission = true; v.name = 'WaterTwerks';
+  const v = car(run, V.WORKVAN, E.x - Math.sin(E.h) * (E.T.len / 2 + 5), E.z - Math.cos(E.h) * (E.T.len / 2 + 5), E.h, 0xf4f4f4); v.mission = true; v.name = 'WaterTwerks'; wtLivery(v); // (the company decals, as in M4 / M5)
   run.tail = { v, t: 0, gap: 30, close: true, trail: [] };
   const rear = { x: E.x - Math.sin(E.h) * (E.T.len / 2 + 0.7), z: E.z - Math.cos(E.h) * (E.T.len / 2 + 0.7) };
   const K = run.crisp = person(run, 'worker', rear.x, rear.z, E.h, CRISP_LOOK.slice());
@@ -246,7 +288,7 @@ function startTail(run) {
   const { ctx } = run, E = run.escape;
   run.trail = run.trail || [];
   const back = E.h + Math.PI, x = E.x + Math.sin(back) * 45, z = E.z + Math.cos(back) * 45;
-  const v = car(run, V.WORKVAN, x, z, E.h, 0xf4f4f4); v.mission = true; v.name = 'WaterTwerks';
+  const v = car(run, V.WORKVAN, x, z, E.h, 0xf4f4f4); v.mission = true; v.name = 'WaterTwerks'; wtLivery(v); // (the company decals, as in M4 / M5)
   run.tail = { v, t: 0, gap: 30, close: false, trail: [{ x: E.x, z: E.z }] };
   run.subT = 0;
 }
@@ -271,7 +313,11 @@ function stepTail(run, dt) {
     v.x += Math.sin(v.h) * sp * dt; v.z += Math.cos(v.h) * sp * dt; v.speed = sp; v.vx = Math.sin(v.h) * sp; v.vz = Math.cos(v.h) * sp;
   }
   v.y = W.groundHeight(v.x, v.z);
-  if (T.close && d < 4.6 && run.ctx.me().veh === E) pit(run);
+  // contact (Dain 2026-12-15): the truck reaching the Escape, or Flynn if he's out of it (thrown through the windscreen
+  // by a hit, or got out), goes straight to the blackout and Crisp; the PIT spin only plays with him at the wheel. It
+  // used to wait for him to be in the car, so the truck chased an empty Escape for ever.
+  const me = run.ctx.me(), inE = me.veh === E, md = Math.hypot(me.x - v.x, me.z - v.z);
+  if (T.t > 2 && (d < (T.close ? 4.6 : 5.4) || (!inE && md < 4))) { if (inE && !me.rag) pit(run); else { run.pitted = true; run.st = 'busy'; run.ctx.crunch?.(E); blackout(run); } }
 }
 function pit(run) {
   const { ctx } = run, E = run.escape, v = run.tail.v;
@@ -296,6 +342,9 @@ function blackout(run) {
   ctx.fade(true); E.speed = 0;
   setTimeout(() => {
     if (run.done) return;
+    // he comes to at the wheel whatever happened on the way (thrown out, got out): back in the seat, the car fit to drive
+    if (ctx.me().veh !== E || ctx.me().rag) ctx.seat(E);
+    E.hp = Math.max(E.hp, E.T.hp * 0.45); if (E.burnAt) { E.burnAt = 0; if (E.fire) { ctx.unfire?.(E.fire); E.fire = null; } } // (a fire from the hit goes out)
     E.speed = 0; E.vx = E.vz = 0;
     v.h = E.h; v.x = E.x - Math.sin(E.h) * (E.T.len / 2 + v.T.len / 2 + 2.5); v.z = E.z - Math.cos(E.h) * (E.T.len / 2 + v.T.len / 2 + 2.5); v.speed = 0; v.vx = v.vz = 0;
     v.y = W.groundHeight(v.x, v.z);
@@ -303,7 +352,7 @@ function blackout(run) {
     const K = run.crisp = person(run, 'worker', rear.x, rear.z, E.h, CRISP_LOOK.slice());
     K.script.pose = { point: true };
     const win = { x: E.x + Math.cos(E.h) * 0.3, y: gy(E) + 1.25, z: E.z - Math.sin(E.h) * 0.3 };
-    const wake = { dur: 4.2, cam: [win.x + Math.sin(E.h) * 0.2, win.y + 0.05, win.z + Math.cos(E.h) * 0.2], look: [rear.x, gy(E) + 1.1, rear.z], line: ['Crisp', "I can't find the bricks. This is the car doing the drop, right? White Escape?"],
+    const wake = { dur: 4.2, inCar: true, raw: true, cam: [win.x + Math.sin(E.h) * 0.2, win.y + 0.05, win.z + Math.cos(E.h) * 0.2], look: [rear.x, gy(E) + 1.1, rear.z], line: ['Crisp', "I can't find the bricks. This is the car doing the drop, right? White Escape?"],
       at: () => ctx.fade(false) };
     run.cut([
       wake,

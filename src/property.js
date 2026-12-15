@@ -9,6 +9,7 @@
 // mods, `where` = this place). Walk up to a stored car and E drives it out onto the street. Selling pays back half.
 // Saved in the profile as `prop`.
 import * as THREE from 'three';
+import { STORY } from './story/mode.js';
 import * as W from './world.js';
 import { allProps } from './regions/index.js';
 import * as interior from './interiors.js';
@@ -92,7 +93,7 @@ export const lastInside = () => (lastIn ? byId.get(lastIn) || null : null);
 function slots() { let n = 0; for (const id of own) n += byId.get(id)?.slots || 0; garage.setExtraSlots(Math.min(MAX_SLOTS, n)); }
 // buy with pay(n) (the site's api.spend: bank, then cash; a For Sale sign: cash) -> true when it's yours
 export function buy(p, pay) {
-  if (!p || own.has(p.id)) return false;
+  if (!p || own.has(p.id) || STORY) return false; // (story mode: Flynn is 17)
   if (!pay(p.price)) return false;
   own.add(p.id); slots(); markers.forEach((m, id) => { if (id === p.id) dropMarker(id); });
   ctx?.announce('PROPERTY PURCHASED', fullName(p)); ctx?.sound('goal'); ctx?.saved();

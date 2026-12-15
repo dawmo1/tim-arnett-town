@@ -28,19 +28,77 @@ const BOARD = { x: 36316.52, z: 6340.48, h: Math.PI }; // (its front faces world
 const GFLOOR = () => BASE() + 0.05;
 // the flashback: StorageMart, north Davenport: the lane between two rows of units (z -5519) out to Grand Ave (x 1031)
 const LOT = { x: 988, z: -5519 }, GRAND = { x: 1031, z: -5519 };
-const VANS = [ // where each WaterTwerks truck rolls out from, and where it stops round the Tacoma
-  { from: [935, -5519, Math.PI / 2], to: [977, -5519, Math.PI / 2] },        // up the lane behind him
-  { from: [1031, -5562, 0], to: [1007, -5522.2, -Math.PI / 2 - 0.45] },     // off Grand, across the end of the lane
-  { from: [944, -5537, Math.PI / 2 + 0.5], to: [968, -5523.2, Math.PI / 2 + 0.25] }, // round the west end of the units
+// Every car in the flashback drives a path round the units (Dain 2026-12-15: a van went through a storage building). The
+// buildings (OSM / Microsoft footprints): the row north of the lane x 953-1014, z -5548..-5528; the next row z -5595..-5570
+// (an aisle between them at z -5559); StorageMart's office block west of x 931 and south of z -5512 (east to x 1017);
+// Grand Ave runs north-south at x 1031.
+const VANS = [
+  [[938, -5519], [956, -5519], [977, -5519]], // up the lane behind him
+  [[1029.5, -5572], [1029.5, -5546], [1025, -5529], [1016, -5523], [1007, -5522.4]], // down Grand, across the end of the lane
+  [[994, -5559], [968, -5559.5], [949, -5558], [945.5, -5548], [945.5, -5533], [951, -5525], [961, -5522.8], [968.5, -5523.2]], // round the west end
 ];
-// the Tacoma's way out: past the van at the end of the lane on its south side, then south on Grand
-const OUT = [[988, -5519], [1000, -5516.6], [1024, -5516.4], [1031.5, -5510], [1032, -5480]];
-function along(path, s) { // a point and heading s metres along a polyline
-  for (let i = 0; i < path.length - 1; i++) {
-    const [ax, az] = path[i], [bx, bz] = path[i + 1], L = Math.hypot(bx - ax, bz - az);
-    if (s <= L || i === path.length - 2) { const k = Math.min(1, s / L); return { x: ax + (bx - ax) * k, z: az + (bz - az) * k, h: Math.atan2(bx - ax, bz - az) }; }
-    s -= L;
+const IN = [[953, -5519], [968, -5519], [988, -5519]]; // the Tacoma up the lane
+// the Tacoma's way out: squeezing past the van at the end of the lane, a slide out onto Grand, south flat out
+const OUT = [[988, -5519], [997, -5518.6], [1006, -5518.4], [1014, -5518], [1022, -5516.5], [1027.2, -5511], [1029, -5502], [1029, -5470], [1029, -5390]];
+
+// a path a car can drive: smoothed through its points (Catmull-Rom), measured, a point and heading any distance along it
+function road(pts) {
+  const P = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let j = 0; j < 10; j++) {
+      const t = j / 10, t2 = t * t, t3 = t2 * t;
+      const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      P.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
   }
+  P.push(pts[pts.length - 1]);
+  const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const at = (s) => {
+    s = Math.max(0, Math.min(S[S.length - 1] - 1e-3, s));
+    let i = 1; while (i < S.length - 1 && S[i] < s) i++;
+    const k = (s - S[i - 1]) / Math.max(1e-6, S[i] - S[i - 1]), [ax, az] = P[i - 1], [bx, bz] = P[i];
+    return { x: ax + (bx - ax) * k, z: az + (bz - az) * k, h: Math.atan2(bx - ax, bz - az) };
+  };
+  return { at, L: S[S.length - 1] };
+}
+// A car on a road, driven like a driver would: the speed eases toward what's asked (quick off the line, harder on the
+// brakes) and runs out right at the end; the heading follows the road plus a slide in a fast turn (the back steps out and
+// the front wheels counter-steer), skid marks and tyre smoke while it slides or spins up off the line.
+function driver(v, pts, o = {}) {
+  const R = road(pts), D = { v, R, s: 0, sp: 0, h: null, slip: 0, want: 0, acc: o.acc ?? 6, brake: o.brake ?? 9, drift: o.drift ?? 0, spin: 0, ctx: o.ctx };
+  D.step = (dt) => {
+    if (!dt) return;
+    const left = R.L - D.s, stopSp = Math.sqrt(Math.max(0, 2 * D.brake * 0.8 * (left - 0.3)));
+    const want = Math.min(D.want, stopSp), d = want - D.sp;
+    D.sp = Math.max(0, D.sp + Math.max(-D.brake * dt, Math.min(D.acc * dt, d)));
+    D.s = Math.min(R.L, D.s + D.sp * dt);
+    const p = R.at(D.s), ph = D.h ?? p.h, rate = (((p.h - ph + Math.PI * 3) % (Math.PI * 2)) - Math.PI) / dt;
+    D.h = p.h;
+    const slipTo = D.drift ? Math.max(-0.55, Math.min(0.55, rate * D.sp * D.drift)) : 0;
+    D.slip += (slipTo - D.slip) * Math.min(1, dt * (Math.abs(slipTo) > Math.abs(D.slip) ? 5 : 2.2));
+    const h = p.h + D.slip;
+    v.x = p.x; v.z = p.z; v.h = h; v.y = W.groundHeight(p.x, p.z);
+    v.speed = D.sp + D.spin; v.vx = Math.sin(p.h) * D.sp; v.vz = Math.cos(p.h) * D.sp; v.w = 0;
+    v.steerIn = Math.abs(D.slip) > 0.12 ? Math.max(-1, Math.min(1, -D.slip * 2.2)) : null;
+    const brk = d < -2.5 && D.sp > 4, sliding = Math.abs(D.slip) > 0.1 || D.spin > 3 || brk;
+    if (sliding) {
+      const [bx, bz] = fwd(h, -v.T.len * 0.32), [sx, sz] = fwd(h + Math.PI / 2, v.T.wid * 0.4);
+      for (const sg of [-1, 1]) {
+        const x = v.x + bx + sx * sg, z = v.z + bz + sz * sg;
+        D.ctx?.skid?.(x, z, h);
+        if ((D.spin > 3 || Math.abs(D.slip) > 0.18) && Math.random() < dt * 2.2) D.ctx?.tyreSmoke?.(x, v.y + 0.2, z, 0.16 + Math.random() * 0.12);
+      }
+      D.sq = (D.sq || 0) - dt; if (D.sq <= 0) { D.sq = 0.45; D.ctx?.sfx?.('Squeal', 0); }
+    }
+    return D;
+  };
+  D.to = (sp) => { D.want = sp; return D; };
+  D.done = () => D.s >= R.L - 0.05;
+  D.end = () => { const p = R.at(R.L); D.s = R.L; D.sp = 0; v.x = p.x; v.z = p.z; v.h = p.h; v.y = W.groundHeight(p.x, p.z); v.speed = 0; v.vx = v.vz = 0; v.steerIn = null; };
+  D.at = (s) => { D.s = s; const p = R.at(s); D.h = p.h; v.x = p.x; v.z = p.z; v.h = p.h; v.y = W.groundHeight(p.x, p.z); v.vx = v.vz = 0; };
+  D.at(0);
+  return D;
 }
 
 export default {
@@ -126,49 +184,75 @@ async function flashback(run) {
   await ctx.teleport(LOT.x - 30, LOT.z - 30, Math.PI / 2); if (run.done) return;
   ctx.hideMe(true); ctx.fade(true);
   const gy = (x, z) => W.groundHeight(x, z);
-  const truck = run.truck = car(run, V.PICKUP, LOT.x - 40, LOT.z, Math.PI / 2, 0x141414); truck.mission = true;
+  const truck = run.truck = car(run, V.PICKUP, IN[0][0], IN[0][1], Math.PI / 2, 0x141414); truck.mission = true;
   truck.npcDriver = true; truck.crew = { n: 1, role: null, seed: 0.31, looks: [TIM_LOOK.slice()] };
-  const vans = run.vans = VANS.map((s, i) => {
-    const v = car(run, V.WORKVAN, s.from[0], s.from[1], s.from[2], 0xf4f4f4); v.mission = true; v.name = 'WaterTwerks';
+  const vans = run.vans = VANS.map((pts, i) => {
+    const v = car(run, V.WORKVAN, pts[0][0], pts[0][1], 0, 0xf4f4f4); v.mission = true; v.name = 'WaterTwerks';
     v.npcDriver = true; v.crew = { n: 2, role: null, seed: 0.5 + i * 0.1, looks: [WT_LOOK.slice(), WT_LOOK.slice()] };
     wtLivery(v); return v;
   });
-  const put = (v, x, z, h, sp = 0) => { v.x = x; v.z = z; v.h = h; v.y = gy(x, z); v.speed = sp; v.vx = Math.sin(h) * sp; v.vz = Math.cos(h) * sp; };
-  const vanAt = (i, k) => { const s = VANS[i], kk = sm(k); put(vans[i], lerp(s.from[0], s.to[0], kk), lerp(s.from[1], s.to[1], kk), lerp(s.from[2], s.to[2], kk), k < 1 ? 6 : 0); };
-  for (let i = 0; i < 3; i++) vanAt(i, 0);
+  const vd = vans.map((v, i) => driver(v, VANS[i], { ctx, acc: 7, brake: 9 }));
+  let td = driver(truck, IN, { ctx, acc: 3, brake: 4.2 }).to(11); td.sp = 11;
+  const vanGo = (i, sp) => { if (!vd[i].want) vd[i].to(sp); };
+  const vansStep = (dt) => { for (const d of vd) d.step(dt); };
   await new Promise((r) => setTimeout(r, 700)); if (run.done) return;
-  ctx.grade('sepia(0.55) saturate(0.75) contrast(1.18) brightness(0.92)');
+  // the past in a soft, warm, lower-key look (Dain 2026-12-15: "lights are pretty bright, tone it down a smidge")
+  ctx.grade('sepia(0.45) saturate(0.72) contrast(1.06) brightness(0.8)');
   ctx.fade(false);
   const g = gy(LOT.x, LOT.z);
-  // gunfire from a van's driver window at the truck
+  // gunfire from a van's driver window at the truck (rounds that land put glass out of the cab)
   const fire = (i, spread = 1.2) => {
     const v = vans[i], [sx, sz] = fwd(v.h + Math.PI / 2, (i === 1 ? -1 : 1) * (v.T.wid / 2 + 0.2)), [fx, fz] = fwd(v.h, 0.6);
     const from = { x: v.x + sx + fx, y: v.y + 1.45, z: v.z + sz + fz }, to = { x: truck.x + (Math.random() - 0.5) * spread * 2, y: truck.y + 0.8 + Math.random() * 0.9, z: truck.z + (Math.random() - 0.5) * spread * 2 };
     ctx.shotFx(from, to, Math.random() < 0.5 ? 'rifle' : 'smg');
+    if (to.y > truck.y + 1.15 && Math.random() < 0.35) { ctx.glassFx?.(to.x, to.y, to.z, 6); if (Math.random() < 0.4) ctx.sfx?.('Glass', 6, 0.4); }
   };
   let fireT = 0, dentT = 0;
   const volley = (dt, rate, ...who) => { fireT -= dt; if (fireT <= 0) { fireT = 1 / rate; fire(who[Math.floor(Math.random() * who.length)]); } dentT -= dt; if (dentT <= 0) { dentT = 0.7; ctx.hurtCar(truck, 4); } };
-  let tk = 0; // (metres the Tacoma has come along OUT)
+  // the camera riding with the Tacoma: `side` metres off its right, `ahead` in front, `up`; it looks `lead` metres ahead
+  const ride = (side, ahead, up, lead = 0, lag = 0) => function (k, dt) {
+    const h = truck.h, [rx, rz] = fwd(h - Math.PI / 2, side), [ax, az] = fwd(h, ahead), [lx, lz] = fwd(h, lead);
+    const want = [truck.x + rx + ax, truck.y + up, truck.z + rz + az];
+    this.cam = !this.cam || !lag ? want : this.cam.map((c, i) => c + (want[i] - c) * Math.min(1, dt * lag));
+    this.look = [truck.x + lx, truck.y + 0.9, truck.z + lz];
+  };
+  let scraped = false;
+  const escape = (dt) => {
+    td.step(dt);
+    // past the van at the end of the lane: the bed clips its back corner (sparks, the crunch, a shove)
+    if (!scraped && truck.x > 1005.5) { scraped = true; ctx.crunch?.(truck); ctx.shakeCam?.(0.5); td.sp *= 0.8; }
+    if (scraped && truck.x < 1012) { const [sx, sz] = fwd(truck.h - Math.PI / 2, -truck.T.wid / 2); ctx.sparksFx?.(truck.x + sx, truck.y + 0.7, truck.z + sz, 5); }
+    td.spin = Math.max(0, td.spin - dt * 14);
+  };
   run.cut([
-    // the lot from above: the black truck rolls up the lane between the units
+    // the lot from above: the black truck rolls up the lane between the units and stops
     { raw: true, dur: 4.6, title: 'Three months ago', fov: 44, cam: [928, g + 22, -5506], look: [960, g, -5519], to: { cam: [948, g + 11, -5511], look: [LOT.x, g + 0.5, LOT.z] }, slow: true, line: ['Tim', 'Normal run. A storage unit off Grand Avenue. In and out.'],
-      each: (k) => put(truck, lerp(LOT.x - 38, LOT.x, sm(Math.min(1, k * 1.15))), LOT.z, Math.PI / 2, k < 0.87 ? 7 * (1 - k) : 0) },
+      each: (k, dt) => { td.step(dt); } },
     // low off the truck's front corner: it settles; up the lane behind it, the first van noses out
-    { raw: true, dur: 3.8, fov: 36, cam: [LOT.x + 6.5, g + 0.55, LOT.z + 2.2], look: [LOT.x - 8, g + 1.1, LOT.z - 0.3], to: { cam: [LOT.x + 6, g + 0.65, LOT.z + 1.7] }, line: ['Tim', "I'm sitting there waiting on my guy. And then I hear engines."],
-      each: (k) => { put(truck, LOT.x, LOT.z, Math.PI / 2); vanAt(0, Math.max(0, k - 0.2) * 0.75); } },
-    // from by the units on the south side: one off Grand across the end of the lane, one round the back
-    { raw: true, dur: 4.2, fov: 34, cam: [1024, g + 1.5, -5511.5], look: [1027, g + 1.2, -5545], to: { cam: [1021, g + 1.4, -5512.5], look: [1004, g + 1.2, -5521] }, line: ['Tim', 'Three WaterTwerks trucks. Out of the units, like they were waiting for me.'],
-      each: (k) => { vanAt(0, 0.6 + k * 0.4); vanAt(1, k * 1.15); vanAt(2, Math.max(0, k * 1.25 - 0.2)); } },
+    { raw: true, dur: 3.8, fov: 34, cam: [LOT.x + 5.5, g + 0.6, LOT.z + 3.9], look: [LOT.x - 16, g + 1.2, LOT.z + 0.4], to: { cam: [LOT.x + 5, g + 0.7, LOT.z + 3.5] }, line: ['Tim', "I'm sitting there waiting on my guy. And then I hear engines."],
+      at: () => td.end(), each: (k, dt) => { if (k > 0.15) vanGo(0, 6); vanGo(1, 14); vanGo(2, 13); vansStep(dt); } },
+    // from the corner of the units by Grand: one comes down Grand and swings across the end of the lane, one round the back
+    { raw: true, dur: 4.4, fov: 36, cam: [1012, g + 1.4, -5514], look: [1028, g + 1.2, -5542], to: { cam: [1013, g + 1.35, -5513.5], look: [1000, g + 1.2, -5522] }, line: ['Tim', 'Three WaterTwerks trucks. Out of the units, like they were waiting for me.'],
+      each: (k, dt) => { vanGo(0, 6); vanGo(1, 14); vanGo(2, 13); vansStep(dt); } },
     // the windows come down: the van across the lane, long lens
-    { raw: true, dur: 2.8, fov: 24, cam: [LOT.x + 3.5, g + 1.5, LOT.z + 1.2], look: [VANS[1].to[0], g + 1.55, VANS[1].to[1]], to: { fov: 19 }, shake: 0, slow: true, line: ['Tim', "Windows come down. And I'm thinking... oh no."],
-      each: () => { for (let i = 0; i < 3; i++) vanAt(i, 1); } },
+    { raw: true, dur: 2.8, fov: 24, cam: [LOT.x + 3.5, g + 1.5, LOT.z + 1.2], look: [VANS[1][VANS[1].length - 1][0], g + 1.55, VANS[1][VANS[1].length - 1][1]], to: { fov: 19 }, shake: 0, slow: true, line: ['Tim', "Windows come down. And I'm thinking... oh no."],
+      at: () => vd.forEach((d) => d.end()) },
     // they open up: by the cab, shaking, rounds coming in from both ends
-    { raw: true, dur: 3.6, fov: 52, cam: [LOT.x + 1.2, g + 1.5, LOT.z + 2.6], look: [LOT.x - 7, g + 1.2, LOT.z - 1.5], shake: 0.06, roll: 0.04, to: { roll: -0.03, look: [LOT.x + 12, g + 1.2, LOT.z - 2] }, line: ['Tim', 'They lit up the Tacoma. Every window.'],
+    { raw: true, dur: 3.4, fov: 52, cam: [LOT.x + 1.2, g + 1.5, LOT.z + 2.6], look: [LOT.x - 7, g + 1.2, LOT.z - 1.5], shake: 0.06, roll: 0.04, to: { roll: -0.03, look: [LOT.x + 12, g + 1.2, LOT.z - 2] }, line: ['Tim', 'They lit up the Tacoma. Every window.'],
       each: (k, dt) => volley(dt, 14, 0, 1, 2) },
-    // he floors it: past the van, out onto Grand, rounds going after him
-    { raw: true, dur: 4.2, fov: 40, cam: [1036.5, g + 1.1, -5527], look: [LOT.x + 6, g + 1.0, LOT.z], to: { look: [1031, g + 1.0, -5500] }, shake: 0.03, line: ['Tim', "I floored it. Didn't stop till Bettendorf."],
-      each: (k, dt) => { const sp = 3 + 19 * k; tk += sp * dt * 1.6; const p = along(OUT, tk); put(truck, p.x, p.z, p.h, sp); if (k < 0.75) volley(dt, 9, 0, 1, 2); } },
-    { raw: true, dur: 1.2, cam: [1036.5, g + 1.1, -5527], look: [1031, g + 1.0, -5490], fade: 'out', shake: 0.01, each: (k, dt) => { tk += 22 * dt; const p = along(OUT, tk); put(truck, p.x, p.z, p.h, 22); } },
+    // he floors it: down at the back wheel, the tyres light up and smoke pours off them
+    { raw: true, dur: 1.7, fov: 30, cam: [LOT.x - 7.5, g + 0.42, LOT.z + 4.2], look: [LOT.x - 1.6, g + 0.5, LOT.z + 0.9], shake: 0.03, line: ['Tim', 'I floored it.'],
+      at: () => { td = driver(truck, OUT, { ctx, acc: 7, brake: 7, drift: 0.05 }).to(4); td.spin = 16; ctx.sfx?.('Backfire', 0, truck.x, truck.z); },
+      each: (k, dt) => { if (k < 0.55) { td.spin = 16; td.to(k < 0.3 ? 0.6 : 5); } else td.to(14); escape(dt); volley(dt, 10, 0, 1, 2); } },
+    // riding along its right side as it squeezes past the van and clips it
+    { raw: true, dur: 2.4, fov: 50, shake: 0.04, cam: [0, 0, 0], look: [0, 0, 0],
+      at() { this.rideF = ride(6.2, -0.6, 1.1, 1.2, 4); this.cam = null; this.rideF(0, 0); }, each(k, dt) { td.to(15); escape(dt); volley(dt, 8, 0, 1, 2); this.rideF(k, dt); } },
+    // down Grand on a long lens: it slides out of the lane onto the avenue, rounds still chasing it
+    { raw: true, dur: 2.8, fov: 26, cam: [1026.5, g + 1.3, -5440], look: [1024, g + 1.0, -5514], to: { fov: 22, look: [1029, g + 1.0, -5490] }, shake: 0.015, line: ['Tim', 'Rounds coming through the back glass the whole way out.'],
+      each: (k, dt) => { td.to(k < 0.35 ? 12 : 24); escape(dt); if (k < 0.7) volley(dt, 7, 0, 1); } },
+    // the chase cam: low behind the bed, pulling away south on Grand
+    { raw: true, dur: 2.6, fov: 58, shake: 0.03, fade: 'out', cam: [0, 0, 0], look: [0, 0, 0], line: ['Tim', "Didn't stop till Bettendorf."],
+      at() { this.rideF = ride(0.8, -8.5, 2.2, 14, 3.2); this.cam = null; this.rideF(0, 0); }, each(k, dt) { td.to(28); escape(dt); this.rideF(k, dt); } },
   ], () => afterFlashback(run));
 }
 

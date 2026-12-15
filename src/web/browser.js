@@ -5,6 +5,7 @@
 // takes a site's address or name. While it's open every key is the browser's (none reach the game) and the mouse is free.
 import { SITES } from './registry.js';
 import { h, money } from './dom.js';
+import { STORY } from '../story/mode.js';
 import { eco, addCash, addBank, payFromBank, deposit, withdraw } from '../economy.js';
 
 let ctx = null, hooks = { text() {}, legacy: () => [] }, root, page, addr, wallet, noteEl, loaded = null;
@@ -90,7 +91,8 @@ function show(scroll = 0) {
   else {
     addr.value = site.url + (cur.arg && typeof cur.arg !== 'object' ? '/' + String(cur.arg).toLowerCase().replace(/[^a-z0-9]+/g, '-') : '');
     el.style.setProperty('--site', site.color || '#333');
-    try { view = site.render(el, makeApi(site)) || null; } catch (e) { console.warn('site', site.id, e); el.replaceChildren(h('div.wb-err', h('h2', 'Something went wrong'), h('p', 'This page failed to load.'))); }
+    if (STORY && site.adult) ageGate(el, site); // (story mode: Flynn is 17, Dain 2026-12-15)
+    else try { view = site.render(el, makeApi(site)) || null; } catch (e) { console.warn('site', site.id, e); el.replaceChildren(h('div.wb-err', h('h2', 'Something went wrong'), h('p', 'This page failed to load.'))); }
   }
   root.querySelector('.wb-btn.back').disabled = !hist.length && cur.id === 'home';
   wallet.dataset.v = '';
@@ -139,6 +141,19 @@ function onKey(e) {
   }
 }
 
+// Story mode: Flynn is 17 (Dain, 2026-12-15: "he is too young to own businesses, trade stocks, or buy property right now"),
+// so a site marked `adult` (what you need to be 18 for) shows its age check instead of the page
+function ageGate(el, site) {
+  el.classList.add('wb-age');
+  el.append(h('div.wb-ageCard',
+    h('div.wb-ageIco', site.icon || site.name[0]),
+    h('h2', site.name),
+    h('div.wb-age18', '18+'),
+    h('p', `You must be 18 or older to ${site.adult}.`),
+    h('p.wb-ageWhy', 'Date of birth on file: under 18. Come back on your 18th birthday.'),
+    h('button.wb-ageBack', { onclick: () => back() }, 'Go back')));
+}
+
 // ---------- the home page: RiverFind ----------
 function homePage(el) {
   el.classList.add('rf');
@@ -154,7 +169,7 @@ function homePage(el) {
       const items = list.filter((s) => groupOf(s) === g);
       if (!items.length) continue;
       grid.append(h('section.rf-group', h('h2', g), h('div.rf-tiles', items.map((s) => h('button.rf-tile', { style: { '--c': s.color || '#456' }, onclick: s.open },
-        h('span.rf-ico', s.icon || s.name[0]), h('b', s.name), h('small', s.url))))));
+        h('span.rf-ico', s.icon || s.name[0]), h('b', s.name), h('small', s.url), STORY && s.adult ? h('i.rf-18', '18+') : null)))));
     }
     if (!grid.children.length) grid.append(h('p.rf-none', `No results for "${search.value}". Try "bank" or "news".`));
   };
