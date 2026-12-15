@@ -79,7 +79,7 @@
         "meta": {
           "active": { ".write": "auth != null && $room === 'WORLD' && newData.val() === now" },
           "reset": {
-            ".write": "auth != null && $room === 'WORLD'",
+            ".write": "auth != null && $room === 'WORLD' && newData.exists()",
             ".validate": "newData.val() === now && (!root.child('rooms/WORLD/meta/active').exists() || root.child('rooms/WORLD/meta/active').val() < now - 300000) && (!data.exists() || data.val() < now - ((now - 21600000) % 86400000))"
           },
           "$other": { ".validate": false }
@@ -88,7 +88,7 @@
           ".write": "auth != null && $room === 'WORLD' && !newData.exists() && newData.parent().child('meta/reset').val() === now",
           ".indexOn": ["t"],
           "$e": {
-            ".write": "auth != null && $room === 'WORLD' && (newData.exists() ? newData.child('from').val() === auth.uid : (data.child('from').val() === auth.uid || (data.child('t').isNumber() && data.child('t').val() < now - 60000)))"
+            ".write": "auth != null && $room === 'WORLD' && (newData.exists() ? (!data.exists() && newData.child('from').val() === auth.uid && newData.child('t').val() === now) : (data.child('from').val() === auth.uid || (data.child('t').isNumber() && data.child('t').val() < now - 60000)))"
           }
         },
         "world": {
@@ -96,7 +96,7 @@
           ".validate": "!newData.exists() || newData.hasChildren(['off', 'w', 'sm'])",
           "off": { ".validate": "newData.isNumber()" },
           "fz": { ".validate": "newData.isNumber()" },
-          "w": { ".validate": "newData.isString() && newData.val().matches(/^(|clear|cloudy|rain|storm|fog|snow)$/)" },
+          "w": { ".validate": "newData.isString() && (newData.val() === '' || newData.val().matches(/^(clear|cloudy|rain|storm|fog|snow)$/))" },
           "sm": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 1" },
           "$other": { ".validate": false }
         },
@@ -115,8 +115,13 @@
           ".indexOn": ["t"],
           "$m": {
             ".write": "auth != null && $room === 'WORLD' && (!data.exists() || (!newData.exists() && data.child('t').isNumber() && data.child('t').val() < now - 60000) || (!newData.exists() && root.child('admins').child(auth.uid).val() === true))",
-            ".validate": "newData.child('m').isString() && newData.child('m').val().length >= 1 && newData.child('m').val().length <= 120 && newData.child('n').isString() && newData.child('n').val().length >= 1 && newData.child('n').val().length <= 16",
-            "u": { ".validate": "newData.val() === auth.uid" }
+            ".validate": "newData.child('m').isString() && newData.child('m').val().length >= 1 && newData.child('m').val().length <= 120 && newData.child('n').isString() && newData.child('n').val().length >= 1 && newData.child('n').val().length <= 16 && newData.child('u').val() === auth.uid && newData.child('t').val() === now",
+            "m": { ".validate": true },
+            "n": { ".validate": true },
+            "u": { ".validate": true },
+            "t": { ".validate": true },
+            "s": { ".validate": "newData.val() === 1" },
+            "$other": { ".validate": false }
           }
         },
         "carmkt": {

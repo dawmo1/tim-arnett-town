@@ -5219,7 +5219,8 @@ phone.initPhone({
   busy: () => paused || shopOpen || !loader.hidden || !!document.querySelector('body > .mg'), // pause / shop / loading / minigame: phone goes away
   travel: (p, part) => travelHome(p, part), // fast travel to a place you own
 });
-initDms({ name: () => me.name, got: (uid, name, msg) => phone.playerText(uid, name, msg) }); // texts from other players (src/dms.js)
+// (the name on a text is whatever its sender wrote: for someone who's online, the name everyone sees them under is used)
+initDms({ name: () => me.name, got: (uid, name, msg) => phone.playerText(uid, net.players[uid]?.n || name, msg) }); // texts from other players (src/dms.js)
 initEvents({
   newId,
   vehicles: () => vehicles,
