@@ -47,7 +47,7 @@ import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
-import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb } from './net.js';
+import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -4645,7 +4645,7 @@ function repairCar(v) { v.hp = v.T.hp; v.burnAt = 0; v.burnBy = ''; fx.stopFire(
 pay.initPay({ send: sendEvent, uid: () => net.uid, players: () => net.players, online: () => net.online, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
 initCarMkt({ name: () => me.name, ready: () => profileReady, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
 initPayouts({ db: roomDb, uid: () => net.uid, ready: () => profileReady, save: () => saveNow() });
-bounty.initBounty({ alive: () => playing && !me.dead, hiding: () => !!interior.room?.own, db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
+bounty.initBounty({ rules: probeRules, alive: () => playing && !me.dead, hiding: () => !!interior.room?.own, db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
   alert: (total, added) => { ui.announce('CONTRACT ON YOU', `${added < total ? `+$${added.toLocaleString('en-US')}: ` : ''}$${total.toLocaleString('en-US')} on your head. Stay alive ${bounty.SURVIVE / 60000} minutes and it's yours`, '#ff3b30'); fx.soundLock(true); },
   pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), posOf: (uid) => { const r = remotes.get(uid); return r && !r.dead ? { x: r.x, z: r.z } : null; } });
 // a car that came out of another player's garage (deliverCar: its id is 'a' + their uid + '_d...'), even before its record says whose

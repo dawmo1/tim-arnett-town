@@ -3,7 +3,7 @@
 //   java -jar firebase-database-emulator-v4.11.2.jar --port 9411   (the jar: ~/.cache/firebase/emulators)
 //   node tools/rules-test.mjs [rules file] [port]
 // Every line is ok (the rules did what we want) or HOLE; the exit code is the number of HOLEs. Lines marked KNOWN are
-// allowed on purpose or still open (see CLAUDE.md, "Rules review"). Signed-in requests use ?auth=<unsigned token>
+// allowed on purpose (see CLAUDE.md, "Rules review"). Signed-in requests use ?auth=<unsigned token>
 // (an Authorization: Bearer header is an owner on the emulator, whatever is in it: rules are skipped).
 import fs from 'node:fs';
 const FILE = process.argv[2] || new URL('../database.rules.json', import.meta.url).pathname, EMU = 'http://127.0.0.1:' + (process.argv[3] || 9411), NS = 'rules-test';
@@ -103,7 +103,13 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   await t('delete a 2-minute-old event (cleanup, by design)', 'ALLOW', 'DELETE', 'rooms/WORLD/events/eold');
   await t('own event', 'ALLOW', 'PUT', 'rooms/WORLD/events/e10', { from: 'evil', t: TS, type: 'x' });
   await t('own event, stamped in the future (replays to everyone who joins)', 'DENY', 'PUT', 'rooms/WORLD/events/e12', { from: 'evil', t: now + 9e9, type: 'boom' });
-  await t('KNOWN own event, 300 KB of junk (no size limit on events)', 'ALLOW', 'PUT', 'rooms/WORLD/events/e11', { from: 'evil', t: TS, type: 'x', junk: 'z'.repeat(300000) });
+  await t('own event, 300 KB of junk in a made-up field', 'DENY', 'PUT', 'rooms/WORLD/events/e11', { from: 'evil', t: TS, type: 'x', junk: 'z'.repeat(300000) });
+  await t('own event, 300 KB in a known field', 'DENY', 'PUT', 'rooms/WORLD/events/e12', { from: 'evil', t: TS, type: 'kill', text: 'z'.repeat(300000) });
+  await t('own event, nested junk', 'DENY', 'PUT', 'rooms/WORLD/events/e13', { from: 'evil', t: TS, type: 'hit', to: { a: { b: 'c' } } });
+  await t('own event: a real hit', 'ALLOW', 'PUT', 'rooms/WORLD/events/e14', { from: 'evil', t: TS, type: 'hit', to: 'vic', dmg: 12.5, by: 'Evil', g: 1, wg: 1, hy: 1.3, sx: 1, sy: 2, sz: 3, ix: 1, iz: 2 });
+  await t('own event: admin decal delete (ids list)', 'ALLOW', 'PUT', 'rooms/WORLD/events/e15', { from: 'evil', t: TS, type: 'adm', op: 'decaldel', to: '*', ids: ['abc123', 'def456'] });
+  await t('own event: admin freeze (boolean)', 'ALLOW', 'PUT', 'rooms/WORLD/events/e16', { from: 'evil', t: TS, type: 'adm', op: 'freeze', to: 'vic', on: false });
+  await t('own event: missile', 'ALLOW', 'PUT', 'rooms/WORLD/events/e17', { from: 'evil', t: TS, type: 'nade', x: 1, y: 2, z: 3, vx: 1, vy: 2, vz: 3, k: 'missile', id: 'v1', tg: '' });
   await t('chat as vic (u spoofed)', 'DENY', 'PUT', 'rooms/WORLD/chat/c9', { m: 'hi', n: 'Vic', u: 'vic', t: now });
   await t('chat with no u at all (unsigned line)', 'DENY', 'PUT', 'rooms/WORLD/chat/c8', { m: 'hi', n: 'Vic', t: now });
   await t('chat: rewrite vic\'s line', 'DENY', 'PUT', 'rooms/WORLD/chat/c1', { m: 'I said this', n: 'Vic', u: 'evil', t: now });
@@ -117,12 +123,20 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   await t('chat: admin deletes a fresh line', 'ALLOW', 'DELETE', 'rooms/WORLD/chat/c1', undefined, 'adm2');
   console.log('--- vehicles (shared by design: anyone drives / wrecks any car)');
   await t('vehicle: delete one (by design)', 'ALLOW', 'DELETE', 'rooms/WORLD/vehicles/v1');
-  await t('KNOWN vehicle: 300 KB junk field (no size limit on car records)', 'ALLOW', 'PUT', 'rooms/WORLD/vehicles/v2', { x: 1, z: 1, ti: 0, junk: 'z'.repeat(300000) });
+  await t('vehicle: 300 KB junk field', 'DENY', 'PUT', 'rooms/WORLD/vehicles/v2', { x: 1, z: 1, ti: 0, junk: 'z'.repeat(300000) });
+  await t('vehicle: 300 KB in a known field', 'DENY', 'PUT', 'rooms/WORLD/vehicles/v2', { x: 1, z: 1, ti: 0, po: 'z'.repeat(300000) });
+  await t('vehicle: a real record', 'ALLOW', 'PUT', 'rooms/WORLD/vehicles/v2', { ti: 3, c: 2, x: 1.5, y: 0.2, z: 1, h: 0.5, vx: 0, vz: 0, vy: 0, w: 0, t: now, hp: 100, d: '', b: 0, bb: '', po: '', e: 0, dz: [0, 0, 0, 0], l: 0, p: 0, r: 0, m: [-1, 0, 0, -1, 0, -1, 0, 'ABC123', -1, 0], dc: 'abc123', cg: ['a', 'b', 'Name', 'load', 5], o: 'evil' });
+  await t('cops: 300 KB junk unit', 'DENY', 'PUT', 'rooms/WORLD/cops/evil', { c1: { 0: 'z'.repeat(300000) } });
+  await t('cops: made-up unit id', 'DENY', 'PUT', 'rooms/WORLD/cops/evil', { 'junk junk': [1, 2] });
+  await t('cops: a real unit', 'ALLOW', 'PUT', 'rooms/WORLD/cops/evil', { c123: [1, 2, 0.5, 100, 0, 0, 0, 0, 0, 0, '', 0, 1, 0, 0, 0, 0, 0], o124c123: [1, 2, 0.5, 100, 0, 0, 0, 0, 2, 0, 'vic', 0, 1, 0, 0, 0, 0, 'c123'] });
   await t('vehicle: bad id', 'DENY', 'PUT', 'rooms/WORLD/vehicles/' + 'a'.repeat(60), { x: 1, z: 1, ti: 0 });
   await t('fast vehicle: junk field', 'DENY', 'PUT', 'rooms/WORLD/cells/1_1/v/v1', { x: 1, junk: 'z' });
   console.log('--- money: payouts, contracts, car market');
-  await t('KNOWN contract payout to myself, $10M, from nothing (anyone may owe anyone; own cash is client-side anyway)', 'ALLOW', 'PUT', 'rooms/WORLD/payouts/evil/px1', { a: 10000000, w: 'hit', n: 'x', t: now });
-  await t('KNOWN contract payout to vic from nothing', 'ALLOW', 'PUT', 'rooms/WORLD/payouts/vic/px2', { a: 10000000, w: 'hit', n: 'x', t: now });
+  await t('contract payout to myself, $10M, from nothing', 'DENY', 'PUT', 'rooms/WORLD/payouts/evil/px1', { a: 10000000, w: 'hit', n: 'x', t: TS });
+  await t('contract payout to vic from nothing', 'DENY', 'PUT', 'rooms/WORLD/payouts/vic/px2', { a: 10000000, w: 'hit', n: 'x', t: TS });
+  const bv = now; // vic's contract t
+  await t('contract payout claiming vic\'s contract while it stays up', 'DENY', 'PUT', 'rooms/WORLD/payouts/evil/hvic' + bv, { a: 5000, w: 'hit', n: 'Vic', t: TS, g: 'vic', bt: bv });
+  await t('contract: collect vic\'s for myself (only vic\'s death can)', 'DENY', 'PATCH', 'rooms/WORLD', { 'bounties/vic': null, 'bdone/vic': { k: 'evil', t: TS }, ['payouts/evil/hvic' + bv]: { a: 5000, w: 'hit', n: 'Vic', t: TS, g: 'vic', bt: bv } });
   await t('overwrite vic\'s payout', 'DENY', 'PUT', 'rooms/WORLD/payouts/vic/p1', { a: 1, w: 'hit', n: 'x', t: now });
   await t('delete vic\'s payout', 'DENY', 'DELETE', 'rooms/WORLD/payouts/vic/p1');
   await t('payout over $10M', 'DENY', 'PUT', 'rooms/WORLD/payouts/vic/px3', { a: 10000001, w: 'hit', n: 'x', t: now });
@@ -132,12 +146,38 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   await t('contract: add without my share', 'DENY', 'PUT', 'rooms/WORLD/bounties/vic', { a: 9000, n: 'Vic', by: { pal: 5000 }, t: now });
   await t('contract: add in pal\'s name', 'DENY', 'PUT', 'rooms/WORLD/bounties/vic', { a: 9000, n: 'Vic', by: { pal: 9000 }, t: now });
   await t('contract: over the $250k cap', 'DENY', 'PUT', 'rooms/WORLD/bounties/vic', { a: 300000, n: 'Vic', by: { pal: 5000, evil: 295000 }, t: now });
-  await t('contract: fair add', 'ALLOW', 'PUT', 'rooms/WORLD/bounties/vic', { a: 7000, n: 'Vic', by: { pal: 5000, evil: 2000 }, t: now });
-  await t('KNOWN contract: rename the target while adding', 'ALLOW', 'PUT', 'rooms/WORLD/bounties/vic', { a: 9000, n: 'Other', by: { pal: 5000, evil: 4000 }, t: now });
-  await t('KNOWN contract: drop pal\'s share from the list while adding (pal loses the refund)', 'ALLOW', 'PUT', 'rooms/WORLD/bounties/vic', { a: 10000, n: 'Vic', by: { evil: 5000 }, t: now });
-  await t('contract: delete the one on me (target may: collect / survive)', 'ALLOW', 'DELETE', 'rooms/WORLD/bounties/evil');
-  await t('contract: delete an expired one (by design)', 'ALLOW', 'DELETE', 'rooms/WORLD/bounties/oldie');
+  await t('contract: fair add written whole (top-ups go by field now)', 'DENY', 'PUT', 'rooms/WORLD/bounties/vic', { a: 7000, n: 'Vic', by: { pal: 5000, evil: 2000 }, t: now });
+  await t('contract: rename the target while adding', 'DENY', 'PUT', 'rooms/WORLD/bounties/vic', { a: 9000, n: 'Other', by: { pal: 5000, evil: 4000 }, t: now });
+  await t('contract: drop pal\'s share from the list while adding', 'DENY', 'PUT', 'rooms/WORLD/bounties/vic', { a: 10000, n: 'Vic', by: { evil: 5000 }, t: now });
+  await t('contract: rename by field', 'DENY', 'PATCH', 'rooms/WORLD/bounties/vic', { n: 'Other' });
+  await t('contract: drop pal\'s share by field', 'DENY', 'PATCH', 'rooms/WORLD/bounties/vic', { 'by/pal': null, a: 0 });
+  await t('contract: my share up, total not', 'DENY', 'PATCH', 'rooms/WORLD/bounties/vic', { 'by/evil': 2000 });
+  await t('contract: total up, no share', 'DENY', 'PATCH', 'rooms/WORLD/bounties/vic', { a: 7000, t: now });
+  await t('contract: push the clock back alone', 'DENY', 'PATCH', 'rooms/WORLD/bounties/vic', { t: now + 60000 });
+  await t('contract: fair add by field', 'ALLOW', 'PATCH', 'rooms/WORLD/bounties/vic', { a: 7000, t: now, 'by/evil': 2000 });
+  await t('contract: fair new one', 'ALLOW', 'PUT', 'rooms/WORLD/bounties/pal', { a: 2000, n: 'Pal', by: { evil: 2000 }, t: now });
+  await t('contract: new one over an existing one', 'DENY', 'PUT', 'rooms/WORLD/bounties/pal', { a: 3000, n: 'Pal', by: { evil: 3000 }, t: now });
+  // evil has a contract (pal put 5000 on him): he can't pay a friend more than it holds, or twice, or both ways
+  const be = now;
+  await t('contract on me: pay a friend more than it holds', 'DENY', 'PATCH', 'rooms/WORLD', { 'bounties/evil': null, 'bdone/evil': { k: 'buddy', t: TS }, ['payouts/buddy/hevil' + be]: { a: 50000, w: 'hit', n: 'Evil', t: TS, g: 'evil', bt: be } });
+  await t('contract on me: pay two killers', 'DENY', 'PATCH', 'rooms/WORLD', { 'bounties/evil': null, 'bdone/evil': { k: 'buddy', t: TS }, ['payouts/buddy/hevil' + be]: { a: 5000, w: 'hit', n: 'Evil', t: TS, g: 'evil', bt: be }, ['payouts/buddy2/hevil' + be]: { a: 5000, w: 'hit', n: 'Evil', t: TS, g: 'evil', bt: be } });
+  await t('contract on me: pay it to myself', 'DENY', 'PATCH', 'rooms/WORLD', { 'bounties/evil': null, 'bdone/evil': { k: 'evil', t: TS }, ['payouts/evil/hevil' + be]: { a: 5000, w: 'hit', n: 'Evil', t: TS, g: 'evil', bt: be } });
+  await t('contract on me: an expiry refund to a friend (not expired)', 'DENY', 'PATCH', 'rooms/WORLD', { 'bounties/evil': null, ['payouts/buddy/xevil' + be]: { a: 5000, w: 'refund', n: 'Evil', t: TS, g: 'evil', bt: be } });
+  await t('contract on me: a made-up payout id', 'DENY', 'PATCH', 'rooms/WORLD', { 'bounties/evil': null, 'bdone/evil': { k: 'buddy', t: TS }, 'payouts/buddy/zzz': { a: 5000, w: 'hit', n: 'Evil', t: TS, g: 'evil', bt: be } });
+  await t('contract on me: collected by my killer (the game does this)', 'ALLOW', 'PATCH', 'rooms/WORLD', { 'bounties/evil': null, 'bdone/evil': { k: 'buddy', t: TS }, ['payouts/buddy/hevil' + be]: { a: 5000, w: 'hit', n: 'Evil', t: TS, g: 'evil', bt: be } });
+  await t('contract: the same payout again after it\'s banked', 'DENY', 'PATCH', 'rooms/WORLD', { ['payouts/buddy/hevil' + be]: { a: 5000, w: 'hit', n: 'Evil', t: TS, g: 'evil', bt: be } });
+  await rest('PUT', 'rooms/WORLD/bounties/evil', { a: 9000, n: 'Evil', by: { pal: 5000, buddy: 4000 }, t: now + 1 });
+  await t('contract on me: the killer\'s own share as a hit', 'DENY', 'PATCH', 'rooms/WORLD', { 'bounties/evil': null, 'bdone/evil': { k: 'buddy', t: TS }, ['payouts/buddy/hevil' + (now + 1)]: { a: 9000, w: 'hit', n: 'Evil', t: TS, g: 'evil', bt: now + 1 } });
+  await t('contract on me: hit + own share back (the game does this)', 'ALLOW', 'PATCH', 'rooms/WORLD', { 'bounties/evil': null, 'bdone/evil': { k: 'buddy', t: TS }, ['payouts/buddy/hevil' + (now + 1)]: { a: 5000, w: 'hit', n: 'Evil', t: TS, g: 'evil', bt: now + 1 }, ['payouts/buddy/sevil' + (now + 1)]: { a: 4000, w: 'refund', b: 'self', n: 'Evil', t: TS, g: 'evil', bt: now + 1 } });
+  const bo = now - 3 * 86400000;
+  await t('expired contract: refund more than put in', 'DENY', 'PATCH', 'rooms/WORLD', { 'bounties/oldie': null, ['payouts/pal/xoldie' + bo]: { a: 9000, w: 'refund', n: 'O', t: TS, g: 'oldie', bt: bo } });
+  await t('expired contract: refund to someone who put nothing in', 'DENY', 'PATCH', 'rooms/WORLD', { 'bounties/oldie': null, ['payouts/evil/xoldie' + bo]: { a: 5000, w: 'refund', n: 'O', t: TS, g: 'oldie', bt: bo } });
+  await t('expired contract: refunds (any game does this)', 'ALLOW', 'PATCH', 'rooms/WORLD', { 'bounties/oldie': null, ['payouts/pal/xoldie' + bo]: { a: 5000, w: 'refund', n: 'O', t: TS, g: 'oldie', bt: bo } });
+  await t('contract: delete the one on me (target may: collect / survive)', 'ALLOW', 'DELETE', 'rooms/WORLD/bounties/vic', undefined, 'vic');
   await t('car market: delete vic\'s listing without paying', 'DENY', 'DELETE', 'rooms/WORLD/carmkt/listing1');
+  await t('car market: list without the rate stamp', 'DENY', 'PUT', 'rooms/WORLD/carmkt/listing8', { s: 'evil', n: 'Evil', p: 100, c: '{"ti":0,"x":1}', t: TS });
+  await t('car market: list (the game does this)', 'ALLOW', 'PATCH', '', { 'rooms/WORLD/carmkt/listing7': { s: 'evil', n: 'Evil', p: 100, c: '{"ti":0,"x":1}', t: TS }, 'rl/evil/mkt': { t: TS, i: 'listing7' } });
+  await t('car market: list again at once', 'DENY', 'PATCH', '', { 'rooms/WORLD/carmkt/listing6': { s: 'evil', n: 'Evil', p: 100, c: '{"ti":0,"x":1}', t: TS }, 'rl/evil/mkt': { t: TS, i: 'listing6' } });
   await t('car market: list as vic', 'DENY', 'PUT', 'rooms/WORLD/carmkt/listing9', { s: 'vic', n: 'Vic', p: 100, c: '{"ti":0,"x":1}', t: TS });
   await t('car market: change vic\'s price', 'DENY', 'PUT', 'rooms/WORLD/carmkt/listing1/p', 100);
   await t('car market: payout with no sale', 'DENY', 'PUT', 'payouts/vic/listing1', { a: 5000, w: 'car', b: 'evil', t: TS });
@@ -156,7 +196,24 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   await t('text: change one', 'DENY', 'PUT', 'dms/vic/m1', { f: 'evil', n: 'E', m: 'hi', t: TS });
   await t('text: delete someone else\'s in vic\'s inbox', 'DENY', 'DELETE', 'dms/vic/m1');
   await t('text: 201 characters', 'DENY', 'PUT', 'dms/vic/x2', { f: 'evil', n: 'E', m: 'x'.repeat(201), t: TS });
-  await t('text: ok', 'ALLOW', 'PUT', 'dms/vic/x3', { f: 'evil', n: 'E', m: 'hi', t: TS });
+  await t('text without the rate stamp', 'DENY', 'PUT', 'dms/vic/x3', { f: 'evil', n: 'E', m: 'hi', t: TS });
+  await t('text: ok (the game does this)', 'ALLOW', 'PATCH', '', { 'dms/vic/x3': { f: 'evil', n: 'E', m: 'hi', t: TS }, 'rl/evil/dm': { t: TS, i: 'vic/x3' } });
+  await t('text: 20 at once under one stamp', 'DENY', 'PATCH', '', Object.fromEntries([...Array(20)].map((_, i) => ['dms/pal/y' + i, { f: 'evil', n: 'E', m: 'hi', t: TS }]).concat([['rl/evil/dm', { t: TS, i: 'pal/y0' }]])));
+  await t('text: again at once', 'DENY', 'PATCH', '', { 'dms/vic/x4': { f: 'evil', n: 'E', m: 'hi', t: TS }, 'rl/evil/dm': { t: TS, i: 'vic/x4' } });
+  await rest('DELETE', 'dms/vic/x3', undefined, 'vic');
+  await t('text: the same id again after vic read it, old stamp', 'DENY', 'PUT', 'dms/vic/x3', { f: 'evil', n: 'E', m: 'hi', t: TS });
+  await t('rate stamp: delete mine (to skip the wait)', 'DENY', 'DELETE', 'rl/evil/dm');
+  await t('rate stamp: write vic\'s', 'DENY', 'PUT', 'rl/vic/dm', { t: TS, i: 'x' });
+  await t('rate stamp: made-up kind', 'DENY', 'PUT', 'rl/evil/zz', { t: TS, i: 'x' });
+  await t('rate stamp: the rules probe', 'ALLOW', 'PUT', 'rl/evil/on', { t: TS, i: 'on' });
+  await t('username without the stamp', 'DENY', 'PUT', 'usernames/evil_one', 'evil');
+  await t('username (the game does this)', 'ALLOW', 'PATCH', '', { 'usernames/evil_one': 'evil', 'rl/evil/un': { t: TS, i: 'evil_one' } });
+  await t('username: a second one at once', 'DENY', 'PATCH', '', { 'usernames/evil_two': 'evil', 'rl/evil/un': { t: TS, i: 'evil_two' } });
+  await t('decal without the stamp', 'DENY', 'PUT', 'decalImg/abc125', { u: 'evil', d: 'data:image/png;base64,AAAA', t: TS });
+  await t('decal (the game does this)', 'ALLOW', 'PATCH', '', { 'decalImg/abc126': { u: 'evil', d: 'data:image/png;base64,AAAA', t: TS }, 'rl/evil/dec': { t: TS, i: 'abc126' } });
+  await t('report without the stamp', 'DENY', 'PUT', 'reports/r3', { u: 'evil', n: 'E', m: 'bug', v: '1', w: 'x', t: TS });
+  await t('report (the game does this)', 'ALLOW', 'PATCH', '', { 'reports/r4': { u: 'evil', n: 'E', m: 'bug', v: '1', w: 'x', t: TS }, 'rl/evil/rep': { t: TS, i: 'r4' } });
+  await t('report: another at once', 'DENY', 'PATCH', '', { 'reports/r5': { u: 'evil', n: 'E', m: 'bug', v: '1', w: 'x', t: TS }, 'rl/evil/rep': { t: TS, i: 'r5' } });
   await t('decal: delete vic\'s', 'DENY', 'DELETE', 'decalImg/abc123');
   await t('decal: replace vic\'s', 'DENY', 'PUT', 'decalImg/abc123', { u: 'evil', d: 'data:image/png;base64,BBBB', t: TS });
   await t('decal: not an image', 'DENY', 'PUT', 'decalImg/abc124', { u: 'evil', d: '<script>', t: TS });

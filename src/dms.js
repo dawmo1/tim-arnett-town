@@ -3,7 +3,7 @@
 // person it's for can read their inbox; anyone signed in may drop a text in someone else's (never change one); the
 // recipient or the sender may delete it. Our game hands each text to the phone's Messages app and then deletes it, so a
 // text sent while someone is offline reaches them the next time they play. Online only (story mode is offline).
-import { net, fbDb } from './net.js';
+import { net, fbDb, stamped } from './net.js';
 import { censor } from './chatfilter.js';
 import { STORY } from './story/mode.js';
 
@@ -33,6 +33,7 @@ export async function sendDm(to, msg) {
   if (!msg) return 'fail';
   const now = performance.now(); if (now - lastSend < GAP) return 'slow'; lastSend = now;
   const name = censor(String(ctx?.name?.() || 'Player')).slice(0, 24) || 'Player';
-  try { await d.M.set(d.M.push(d.M.ref(d.db, 'dms/' + to)), { f: net.uid, n: name, m: msg, t: d.M.serverTimestamp() }); return 'ok'; }
+  const id = d.M.push(d.M.ref(d.db, 'dms/' + to)).key;
+  try { await stamped(`dms/${to}/${id}`, { f: net.uid, n: name, m: msg, t: d.M.serverTimestamp() }, 'dm', `${to}/${id}`); return 'ok'; }
   catch (e) { if (/permission/i.test(String(e?.code || e?.message))) refused = true; console.warn('dm send', e); return 'fail'; }
 }

@@ -9,7 +9,7 @@
 //     together, check the price and refuse a second buyer). Only the seller reads and deletes their payouts: their game
 //     banks each one (minus the fee) once, remembers its id in localStorage, then deletes it.
 // If the rules aren't published the first write or read is refused: the site says the market is closed, nothing moves.
-import { net, ROOM, fbDb } from './net.js';
+import { net, ROOM, fbDb, stamped, rulesV2 } from './net.js';
 import { eco, addBank, payFromBank, chargeDebt } from './economy.js';
 import { TYPES } from './vehicles.js';
 import { FINISHES, TINTS } from './carmods.js';
@@ -189,9 +189,10 @@ export async function list(i, price) {
   busy = true;
   st.pend = { id, sig: sig(rec) }; keep();
   try {
-    await M.set(M.ref(db, `${mktPath()}/${id}`), { s: net.uid, n: String(ctx?.name?.() || 'Player').slice(0, 16), p: price, c: JSON.stringify(car), t: M.serverTimestamp() });
+    await stamped(`${mktPath()}/${id}`, { s: net.uid, n: String(ctx?.name?.() || 'Player').slice(0, 16), p: price, c: JSON.stringify(car), t: M.serverTimestamp() }, 'mkt', id);
   } catch (e) {
     busy = false; st.pend = null; keep();
+    if (rulesV2 === true && /permission/i.test(String(e?.code || e?.message))) return 'Wait a few seconds between listings'; // (the rate stamp)
     if (closed(e)) return 'The market is closed right now';
     return "Couldn't list it. Try again";
   }

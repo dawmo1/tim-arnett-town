@@ -575,7 +575,7 @@ export async function createAccount(name, pw) {
   if (await nameTaken(name)) throw fail('auth/email-already-in-use');
   await A.linkWithCredential(u, A.EmailAuthProvider.credential(mail(name), pw));
   await A.updateProfile(au.currentUser, { displayName: name }).catch(() => {}); // (keeps the name's capitals for the menu)
-  await M.set(M.ref(db, 'usernames/' + nameKey(name)), net.uid).catch(quiet('name reserve'));
+  await stamped('usernames/' + nameKey(name), net.uid, 'un', nameKey(name)).catch(quiet('name reserve'));
   await savePw(name, pw);
 }
 // Are accounts switched on (the Email/Password provider)? Playing needs an account when they are; a failed sign-in to a
@@ -628,9 +628,14 @@ export async function decalImgOwner(id) {
   try { const u = (await M.get(M.ref(db, 'decalImg/' + id + '/u'))).val(); return typeof u === 'string' ? u : ''; } catch { return ''; }
 }
 // true once it's up; false when refused (rules not published, too big); undefined while offline
+let decalGate = Promise.resolve(), decalAt = 0;
 export async function putDecalImg(id, d) {
   if (!net.online || !db || !net.connected) return undefined;
-  try { await M.set(M.ref(db, 'decalImg/' + id), { u: net.uid, d, t: M.serverTimestamp() }); return true; } catch (e) { quiet('decal picture upload')(e); return false; }
+  // (one picture every 1.5 s at most: a car with several new pictures puts them up one after another)
+  const go = decalGate.then(() => new Promise((r) => setTimeout(r, Math.max(0, decalAt + 1600 - Date.now()))));
+  decalGate = go.catch(() => {});
+  await go; decalAt = Date.now();
+  try { await stamped('decalImg/' + id, { u: net.uid, d, t: M.serverTimestamp() }, 'dec', id); return true; } catch (e) { quiet('decal picture upload')(e); return false; }
 }
 export async function delDecalImg(id) { if (!net.online || !db) return false; await M.remove(M.ref(db, 'decalImg/' + id)); return true; }
 // admins: the pictures one player uploaded ([{ id, t, kb }]). A query can't leave the pictures themselves out, so this
@@ -651,7 +656,8 @@ export async function listPasswords() {
 // true = sent, false = refused (rules not published / too long), undefined = offline
 export async function sendReport(r) {
   if (!net.online || !db || !net.connected) return undefined;
-  try { await M.push(M.ref(db, 'reports'), { ...r, u: net.uid, t: M.serverTimestamp() }); return true; } catch (e) { quiet('bug report')(e); return false; }
+  const id = M.push(M.ref(db, 'reports')).key;
+  try { await stamped('reports/' + id, { ...r, u: net.uid, t: M.serverTimestamp() }, 'rep', id); return true; } catch (e) { quiet('bug report')(e); return false; }
 }
 export async function listReports(n = 20) {
   const s = await M.get(M.query(M.ref(db, 'reports'), M.limitToLast(n))), out = [];
@@ -659,6 +665,29 @@ export async function listReports(n = 20) {
   return out.reverse();
 }
 export async function delReport(id) { await M.remove(M.ref(db, 'reports/' + id)); }
+// ---------- rate stamps (database.rules.json rl/{uid}/{k} = { t: server time, i: the record's id }) ----------
+// Texts (dm), bug reports (rep), decal pictures (dec), account names (un) and car listings (mkt) each have to be written
+// in one update with a fresh stamp naming that record, and a stamp can't be renewed before its wait is over (1 s, 20 s,
+// 1.5 s, 20 s, 5 s). rulesV2: those rules (2026-12-15) are published, found by writing the probe stamp rl/{uid}/on;
+// null = not known yet. Until they're published everything is written the old way.
+export let rulesV2 = null;
+let probeAt = -1e9, probing = null;
+const PERM = (e) => /permission/i.test(String(e?.code || e?.message || e));
+export function probeRules() {
+  if (rulesV2 === true || !net.online || !db || !net.uid || !net.connected) return Promise.resolve(rulesV2);
+  if (probing) return probing;
+  if (rulesV2 === false && Date.now() - probeAt < 600000) return Promise.resolve(false); // (asked again every 10 min: published meanwhile?)
+  probeAt = Date.now();
+  const w = M.set(M.ref(db, `rl/${net.uid}/on`), { t: M.serverTimestamp(), i: 'on' }).then(() => (rulesV2 = true), (e) => { if (PERM(e)) rulesV2 = false; return rulesV2; });
+  probing = Promise.race([w, new Promise((r) => setTimeout(() => r(rulesV2), 8000))]).finally(() => { probing = null; });
+  return probing;
+}
+// write val at the root path p with its stamp (kind k, record id i) in one update. Old rules: a plain set.
+export async function stamped(p, val, k, i) {
+  if ((await probeRules()) === false) return M.set(M.ref(db, p), val);
+  try { return await M.update(M.ref(db), { [p]: val, [`rl/${net.uid}/${k}`]: { t: M.serverTimestamp(), i: String(i) } }); }
+  catch (e) { if (rulesV2 !== true && PERM(e)) { rulesV2 = false; return M.set(M.ref(db, p), val); } throw e; }
+}
 // the player car market (carmkt.js) talks to the database itself: { M: the database module, db }, null while offline.
 // (Its listings, rooms/WORLD/carmkt, are deliberately left out of dailyRefresh's wipe: they last 3 days.)
 export const fbDb = () => (net.online && db && M ? { M, db } : null);

@@ -164,21 +164,12 @@ export async function place(to, a) {
   const d = ctx.db(), me = ctx.uid(), n = nameOf(to);
   recent.push(Date.now());
   let res;
-  try {
-    res = await d.M.runTransaction(d.M.child(d.room, 'bounties/' + to), (cur) => {
-      const was = cur && typeof cur === 'object' && whole(cur.a) > 0 ? cur : null;
-      const total = (was ? whole(was.a) : 0) + a;
-      if (total > CAP) return; // (abort: someone else got there first)
-      const by = { ...(was?.by || {}) };
-      by[me] = whole(by[me]) + a;
-      return { a: total, n, by, t: Math.round(ctx.now()) };
-    }, { applyLocally: false });
-  } catch (err) {
+  try { res = await putUp(d, to, a, me, n); } catch (err) {
     console.warn('contract', err);
-    if (/permission/i.test(String(err?.code || err?.message || err))) { avail = false; changed(); return 'Contracts are unavailable right now'; }
+    if (PERM(err)) { avail = false; changed(); return 'Contracts are unavailable right now'; }
     return "The contract didn't go through. Try again";
   }
-  if (!res?.committed) return `${n} already has the most a head can carry (${fmt(CAP)})`;
+  if (res !== 'ok') return `${n} already has the most a head can carry (${fmt(CAP)})`;
   // it's up: now it's paid for (bank first, then cash; spent meanwhile and short, the rest overdraws the bank)
   if (!payFromBank(a, `Contract: ${n}`.slice(0, 24))) chargeDebt(a, `Contract: ${n}`.slice(0, 24));
   try { ctx.save?.(); } catch { /* ignore */ }
@@ -186,24 +177,73 @@ export async function place(to, a) {
   return '';
 }
 
+const PERM = (e) => /permission/i.test(String(e?.code || e?.message || e));
+// A new contract is written whole (only if there's none yet); adding to one writes just the total, the time and your own
+// share (the rules check the two go up by the same amount and that nobody else's share or the name changes). Someone
+// adding at the same moment makes ours fail the check: read it again and retry.
+async function putUp(d, to, a, me, n) {
+  const r = d.M.child(d.room, 'bounties/' + to);
+  for (let i = 0; ; i++) {
+    const cur = (await d.M.get(r)).val();
+    const was = cur && typeof cur === 'object' && whole(cur.a) > 0 ? cur : null;
+    if ((was ? +was.a : 0) + a > CAP) return 'cap';
+    try {
+      if (!was) {
+        const res = await d.M.runTransaction(r, (c) => (c ? undefined : { a, n, by: { [me]: a }, t: Math.round(ctx.now()) }), { applyLocally: false });
+        if (res?.committed) return 'ok';
+        continue; // (someone put one up first: add to theirs)
+      }
+      await d.M.update(r, { a: +was.a + a, t: Math.round(ctx.now()), ['by/' + me]: (+was.by?.[me] || 0) + a });
+      return 'ok';
+    } catch (err) { if (!PERM(err) || i >= 3) throw err; }
+  }
+}
+// The 2026-12-15 rules: the contract goes and its payouts appear in one update, which the rules check against the
+// contract as it was (the killer named once in bdone/{target}, the amounts, ids from the target and the contract's time,
+// so each can only be written once). Another player adding at the same moment fails the check: read it again.
+// payouts(B) -> { path: record } for the contract B. Resolves B (what was taken away), or null.
+async function takeAway(d, uid, payouts, still = () => true) {
+  const r = d.M.child(d.room, 'bounties/' + uid);
+  for (let i = 0; i < 4; i++) {
+    const B = (await d.M.get(r)).val();
+    if (!B || typeof B !== 'object' || !still(B)) return null;
+    try { await d.M.update(d.room, { ['bounties/' + uid]: null, ...payouts(B) }); return B; }
+    catch (err) { if (!PERM(err)) { console.warn('contract', err); return null; } }
+  }
+  return null;
+}
+const payRec = (d, B, uid, a, w, n, b) => ({ a, w, n, t: d.M.serverTimestamp(), g: uid, bt: B.t, ...(b ? { b } : {}) });
+
 // Our own death (main.js die()). killer: the uid of the player whose blow finished us ('' = nobody / the police /
 // ourselves), killerName: how the game names them. Resolves the amount paid out (0 = none).
 export async function onMyDeath(killer, killerName) {
   if (!ctx || !killer || killer === 'police' || !ctx.online()) return 0;
   const d = ctx.db(), me = ctx.uid();
   if (!d || killer === me || !on(me)) return 0;
-  let gone = null;
-  try {
-    // (null whatever is there: the value we were handed on the run that commits is what we took away)
-    const res = await d.M.runTransaction(d.M.child(d.room, 'bounties/' + me), (cur) => { gone = cur; return null; }, { applyLocally: false });
-    if (!res?.committed) return 0;
-  } catch (err) { console.warn('contract collect', err); return 0; }
-  if (!gone || typeof gone !== 'object') return 0; // (nothing there after all: someone already collected it)
-  const total = Math.min(CAP, whole(gone.a)), own = Math.min(total, whole(gone.by?.[killer]));
-  const prize = total - own, n = String(ctx.myName() || gone.n || 'Someone').slice(0, 16), t = Math.round(ctx.now());
-  if (prize > 0) owed.push({ to: killer, id: newPayoutId('h'), r: { a: prize, w: 'hit', n, t } });
-  if (own > 0) owed.push({ to: killer, id: newPayoutId('r'), r: { a: own, w: 'refund', n, b: 'self', t } });
-  keepOwed(); flushOwed();
+  let gone = null, prize = 0;
+  const n = String(ctx.myName() || list[me]?.n || 'Someone').slice(0, 16);
+  if ((await ctx.rules?.()) === true) {
+    gone = await takeAway(d, me, (B) => {
+      const own = +B.by?.[killer] || 0, win = (+B.a || 0) - own, out = { ['bdone/' + me]: { k: killer, t: d.M.serverTimestamp() } };
+      if (win > 0) out[`payouts/${killer}/h${me}${B.t}`] = payRec(d, B, me, win, 'hit', n);
+      if (own > 0) out[`payouts/${killer}/s${me}${B.t}`] = payRec(d, B, me, own, 'refund', n, 'self');
+      return out;
+    });
+    if (!gone) return 0;
+    prize = (+gone.a || 0) - (+gone.by?.[killer] || 0);
+  } else {
+    try {
+      // (null whatever is there: the value we were handed on the run that commits is what we took away)
+      const res = await d.M.runTransaction(d.M.child(d.room, 'bounties/' + me), (cur) => { gone = cur; return null; }, { applyLocally: false });
+      if (!res?.committed) return 0;
+    } catch (err) { console.warn('contract collect', err); return 0; }
+    if (!gone || typeof gone !== 'object') return 0; // (nothing there after all: someone already collected it)
+    const total = Math.min(CAP, whole(gone.a)), own = Math.min(total, whole(gone.by?.[killer])), t = Math.round(ctx.now());
+    prize = total - own;
+    if (prize > 0) owed.push({ to: killer, id: newPayoutId('h'), r: { a: prize, w: 'hit', n, t } });
+    if (own > 0) owed.push({ to: killer, id: newPayoutId('r'), r: { a: own, w: 'refund', n, b: 'self', t } });
+    keepOwed(); flushOwed();
+  }
   if (prize > 0) {
     const text = `${String(killerName || nameOf(killer)).slice(0, 16)} collected the ${fmt(prize)} contract on ${n}`;
     ctx.feed(text); ctx.kill(text);
@@ -230,6 +270,16 @@ export async function expireOld() {
   let n = 0;
   for (const [uid, b] of Object.entries(list)) {
     if (!(b.t > 0 && b.t < lim)) continue;
+    if ((await ctx.rules?.()) === true) {
+      const name = String(b.n || 'Someone').slice(0, 16);
+      const B = await takeAway(d, uid, (B) => {
+        const out = {};
+        for (const [p, a] of Object.entries(B.by || {})) if (+a > 0) out[`payouts/${p}/x${uid}${B.t}`] = payRec(d, B, uid, +a, 'refund', name);
+        return out;
+      }, (B) => +B.t < lim);
+      if (B) n++;
+      continue;
+    }
     let gone = null;
     try {
       const res = await d.M.runTransaction(d.M.child(d.room, 'bounties/' + uid), (cur) => {
