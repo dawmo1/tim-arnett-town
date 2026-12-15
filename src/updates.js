@@ -4,6 +4,9 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.24', date: '2026-12-15', title: 'Quick fix', items: [
+    'Removed the Story Mode announcement pop-up from the main menu.',
+  ] },
   { v: '0.9.23', date: '2026-12-15', title: 'Story Mode is out', items: [
     'Story Mode is out as a beta for everyone: play as Flynn Arnett through Chapter 1. Pick it from Play.',
     'The Story Mode card shows how many people are playing the story right now.',
