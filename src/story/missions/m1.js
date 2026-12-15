@@ -233,13 +233,13 @@ async function toLight(run) {
 // name cards in the corners, then the TATV logo. The truck is moved along a road line by hand (no traffic in its way).
 const GBC_ST = { x: 35165, z: 7826 }; // (through downtown, past GBC on State St)
 const CARDS = [ // [role, name, corner, white]
-  ['', 'Dain', 'bl', 0, 'presents'],
+  ['', 'Tim Arnett Studios', 'bl', 0, 'presents'],
   ['starring', 'Flynn Arnett', 'tr'],
   ['with', 'Tim Arnett', 'bl', 1],
   ['and', 'Gavin  ·  Tae  ·  Lisa  ·  Crisp', 'tr', 1],
-  ['music by', 'Dain', 'br'],
+  ['music by', 'Tim Arnett Studios', 'br'],
   ['the Quad Cities by', 'OpenStreetMap contributors', 'tl', 1],
-  ['written and directed by', 'Dain', 'bl'],
+  ['written and directed by', 'Tim Arnett Studios', 'bl'],
 ];
 function card(c) {
   let el = document.getElementById('credCard');
