@@ -158,11 +158,18 @@ function talk(run, R) {
       at: () => { run.possum.g.visible = true; run.held = true; pose(L, { point: true }); } }),
     () => ({ dur: 2.2, ...ots(L, me, 0.5, 0.9), raw: true, line: ['Flynn', "Is that the same— Lisa, that's been in a FREEZER for—"] }),
     // the slap
-    () => ({ dur: 2.0, fov: 34, cam: W0(-0.2, 2.3, 1.45), look: W0(-0.2, 0.1, 1.35), raw: true,
+    () => ({ dur: 2.0, fov: 42, cam: W0(-0.2, 3.3, 1.45), look: W0(-0.2, 0.1, 1.3), raw: true, // (both of them in frame: they were cut off at its edges)
       at: () => { run.slap = { t: 0, hit: false }; } }),
     { dur: 1.6, fov: 40, cam: W0(-3.6, 1.8, 1.2), look: W0(-1.6, 0.1, 0.8), shake: 0.08, raw: true, line: ['Lisa', 'THAT is for the possum.'] },
     () => ({ dur: 2.6, ...ots(me, L, 0.4, 0.8), raw: true, shake: 0.05, line: ['Lisa', 'And THIS is for my car.'] }),
-  ], () => fight(run));
+  ], () => {
+    // (skipped part-way: the footage off the screen, Flynn on his mark, the possum out, no half-swung slap)
+    footage(false); run.slap = null;
+    if (Math.hypot(me.x - stand.x, me.z - stand.z) > 2.5) ctx.place(stand.x, y, stand.z, Math.PI / 2);
+    if (run.possum) run.possum.g.visible = true;
+    if (live(L) && L.mode === 'script') L.script.pose = 'stand';
+    fight(run);
+  });
 }
 // the possum by the tail in Lisa's right hand
 const _v = new THREE.Vector3();
@@ -183,7 +190,7 @@ function stepSlap(run, dt) {
   if (live(L) && L.mode === 'script') L.script.pose = { punch: { i: 2, t: Math.min(1, S.t / 1.0) } };
   if (!S.hit && S.t > 0.68) {
     S.hit = true;
-    ctx.sfx?.('Hit', 'none', true); ctx.shake?.(0.9);
+    ctx.sfx?.('Hit', 'none', true); ctx.shakeCam?.(0.9);
     ctx.knock(Math.sin(L.h) * 2.5, 2.2, Math.cos(L.h) * 2.5, 1.6);
   }
   if (S.t > 1.6) { run.slap = null; if (live(L) && L.mode === 'script') L.script.pose = 'stand'; }
@@ -227,7 +234,7 @@ function beaten(run) {
   setTimeout(() => {
     if (run.done) return;
     run.cut([
-      () => ({ dur: 3.2, ...ots(me, L, 0.7, 1.0, 1.7, 0.7), raw: true, line: ['Lisa', 'OKAY! Okay! Get OFF me!'] }),
+      () => ({ dur: 3.2, ...ots(me, L, 1.5, 1.3, 1.5, 0.6), fov: 40, raw: true, line: ['Lisa', 'OKAY! Okay! Get OFF me!'] }), // (wide of his shoulder: his back filled the frame)
       () => { L.script.pose = 'stand'; return { dur: 3.8, ...ots(me, L, 0.55, 0.9), raw: true, line: ['Lisa', "You're BANNED. From GBC. For LIFE. Your picture's going on the wall."] }; },
       () => ({ dur: 3.2, ...ots(L, me, 0.55, 0.9), raw: true, line: ['Flynn', "I don't even work here anymore, Lisa."] }),
       () => ({ dur: 2.4, ...ots(L, me, 0.5, 1.1), raw: true, line: ['Flynn', 'Keep the possum.'], at: () => { me.h = Math.atan2(door.x - me.x, door.z - me.z); } }),

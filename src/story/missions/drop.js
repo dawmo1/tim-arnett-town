@@ -18,7 +18,7 @@ const BUYERS = [
   ['Buyer', "Tell your dad the last batch was clean. We'll be back."],
   ['Buyer', 'Is that a gym bag? Bro. Okay. Whatever works.'],
 ];
-const ROLES = ['crook', 'worker', 'gang:A', 'crook'];
+const ROLES = ['crook', 'worker', 'walk', 'crook']; // ('gang:A' was no crew: one drop in four broke as the buyer was made)
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const near = (a, b, r) => Math.hypot(a.x - b.x, a.z - b.z) < r;
 
@@ -70,6 +70,7 @@ export default {
     if (run.st === 'go') {
       const D = run.D, d = Math.hypot(P.x - D.x, P.z - D.z);
       run.t2 = (run.t2 || 0) + dt;
+      if (!!me.veh !== run.inV) { run.inV = !!me.veh; ctx.carry('duffel', !me.veh); } // (the bag's in his hand on foot only: it used to hang off the wheel as he drove)
       // the tip-off: a while after he sets off
       if (run.heat && !run.tipped && run.t2 > 35) { run.tipped = true; ctx.callCops(); cut.sub('Tim', 'Somebody tipped off the cops. Lose them before the drop. NOT at the buyer.', 3.2); }
       if (!D.snapped && d < 500) { run.snapT = (run.snapT || 0) + dt; snap(D, run.snapT > 6); if (D.snapped && run.mark) { run.drop(run.mark); run.mark = null; } }
@@ -103,14 +104,29 @@ function go(run) {
 function deliver(run) {
   const { ctx } = run, me = ctx.me(), b = run.buyer;
   run.st = 'busy';
-  if (me.veh) ctx.exitCar?.();
+  const car = me.veh;
+  if (car) ctx.eject?.(); // (out at once: the scene used to start with him still climbing out)
   b.script.pose = 'stand';
   const [who, msg] = pick(BUYERS), y = W.groundHeight(b.x, b.z);
-  me.h = Math.atan2(b.x - me.x, b.z - me.z); b.h = Math.atan2(me.x - b.x, me.z - b.z);
-  const side = me.h + Math.PI / 2;
+  // Flynn 2.2 m from the buyer, the two facing each other: on the line he came in on, or the nearest line round the
+  // buyer that's clear of the car he got out of (he used to be put on its hood); both cameras on one side of them
+  const clear = (x, z, r) => !car || Math.hypot(x - car.x, z - car.z) > (car.T?.len || 4.5) / 2 + r;
+  const a0 = Math.atan2(me.x - b.x, me.z - b.z);
+  let ux = Math.sin(a0), uz = Math.cos(a0), ok = false;
+  for (const da of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, Math.PI]) {
+    const x = b.x + Math.sin(a0 + da) * 2.2, z = b.z + Math.cos(a0 + da) * 2.2;
+    if (W.canStand(x, z, y) && clear(x, z, 0.9)) { ux = Math.sin(a0 + da); uz = Math.cos(a0 + da); ok = true; break; }
+  }
+  const fx = b.x + ux * 2.2, fz = b.z + uz * 2.2;
+  if (ok) ctx.place(fx, W.groundHeight(fx, fz), fz, Math.atan2(-ux, -uz)); else me.h = Math.atan2(b.x - me.x, b.z - me.z);
+  b.h = Math.atan2(me.x - b.x, me.z - b.z);
+  const mx = (me.x + b.x) / 2, mz = (me.z + b.z) / 2;
+  let px = -uz, pz = ux; if (!clear(mx + px * 3, mz + pz * 3, 0.5) && clear(mx - px * 3, mz - pz * 3, 0.5)) { px = -px; pz = -pz; } // (the side camera on the side away from the car)
   run.cut([
-    { dur: 3.0, fov: 34, cam: [b.x + Math.sin(side) * 2.4 - Math.sin(b.h) * -1.2, y + 1.6, b.z + Math.cos(side) * 2.4 - Math.cos(b.h) * -1.2], look: [b.x, y + 1.5, b.z], line: [who, msg] },
-    { dur: 2.4, fov: 30, cam: [me.x + Math.sin(side) * 1.6, y + 1.3, me.z + Math.cos(side) * 1.6], look: [(me.x + b.x) / 2, y + 1.0, (me.z + b.z) / 2],
+    // over Flynn's shoulder at the buyer
+    { dur: 3.0, fov: 38, cam: [me.x + ux * 1.0 + px * 0.75, y + 1.68, me.z + uz * 1.0 + pz * 0.75], look: [b.x, y + 1.5, b.z], line: [who, msg] },
+    // the hand-over, side-on
+    { dur: 2.4, fov: 40, cam: [mx + px * 3.0, y + 1.35, mz + pz * 3.0], look: [mx, y + 1.1, mz],
       at: () => { ctx.carry('duffel', false); pose(b, { reach: true }); }, line: ['Flynn', pick(["Pleasure doing business.", "Tim says hi. Or doesn't. I don't know.", 'Count it later. Please.'])] },
   ], () => {
     ctx.addCash(run.pay, "Tim's drop");

@@ -15,7 +15,7 @@ import { camReach, ceilAt } from '../modelfloors.js';
 import { rayOBB } from '../util.js';
 import { calmIdles } from '../people/pose.js';
 
-let subT = 0, cur = null, subEl = null, titleEl = null, onDone = null, solids = () => [];
+let subN = 0, subT = 0, cur = null, subEl = null, titleEl = null, onDone = null, solids = () => [];
 // the vehicles the camera must stay out of (index.js: the game's vehicle list); a camera inside a car sees through its roof
 export function setSolids(f) { solids = f; }
 // people the camera must not sit inside (Flynn, the mission's cast): a shot of Tim framed by distance can land in Flynn's head
@@ -116,12 +116,19 @@ export function play(shots, done) {
   letterbox(true);
   next();
 }
+function overLine() {
+  const ev = document.getElementById('evMission'), r = ev && ev.offsetHeight ? ev.getBoundingClientRect() : null;
+  subEl.style.bottom = r && r.height > 4 ? `${Math.round(innerHeight - r.top + 8)}px` : '';
+}
 export const active = () => !!cur;
 export const where = () => (cur && cur.shot ? { i: cur.i, k: cur.st / cur.shot.dur, n: cur.shots.length } : null); // (debug / testing)
 // a subtitle during play (no bars, no camera: a phone call while you drive, someone shouting in a fight)
 export function sub(who, text, secs = 3.5) {
   dom(); if (cur) return;
   subEl.innerHTML = `<b style="color:${WHO[who] || '#fff'}">${keep(esc(who))}:</b> ${keep(esc(text))}`; subEl.hidden = false; subT = secs;
+  // out of a scene the mission line is up too (bottom centre): the subtitle goes just above it, however tall it is (a
+  // two-row line used to have the subtitle printed on top of it)
+  overLine();
 }
 
 function next() {
@@ -131,7 +138,7 @@ function next() {
   cur.shot = typeof s === 'function' ? s() : s;
   try { cur.shot.at?.(); } catch (e) { console.warn('cutscene', e); }
   const L = cur.shot.line;
-  if (L) { subEl.innerHTML = `<b style="color:${WHO[L[0]] || '#fff'}">${keep(esc(L[0]))}:</b> ${keep(esc(L[1]))}`; subEl.hidden = false; }
+  if (L) { subEl.innerHTML = `<b style="color:${WHO[L[0]] || '#fff'}">${keep(esc(L[0]))}:</b> ${keep(esc(L[1]))}`; subEl.hidden = false; subEl.style.bottom = ''; }
   else subEl.hidden = true;
   if (cur.shot.title) { titleEl.textContent = cur.shot.title; titleEl.hidden = false; titleEl.classList.remove('on'); void titleEl.offsetWidth; titleEl.classList.add('on'); }
 }
@@ -148,6 +155,7 @@ function finish() {
 }
 
 export function update(dt) {
+  if (subT > 0 && !cur && ((subN = (subN + 1) % 12) === 0)) overLine(); // (the line under it changed)
   if (subT > 0 && (subT -= dt) <= 0 && !cur) subEl.hidden = true;
   if (!cur) return;
   cur.t += dt; cur.st += dt;

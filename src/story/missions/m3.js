@@ -36,6 +36,29 @@ function overShoulder(a, b, side = 0.55) {
   const h = Math.atan2(b.x - a.x, b.z - a.z), [bx, bz] = fwd(h, -1.4), [sx, sz] = fwd(h + Math.PI / 2, side);
   return { cam: [a.x + bx + sx, gy(a) + 1.75, a.z + bz + sz], look: [b.x, gy(b) + 1.55, b.z] };
 }
+// a two-person talk, as in Missions 1 and 2: every camera stays on one side of the line between them (P), over the
+// listener's shoulder, so it never ends up inside the other person or the car
+function ots(listener, speaker, P, side = 0.75, back = 1.0) {
+  let ux = speaker.x - listener.x, uz = speaker.z - listener.z; const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
+  return { cam: [listener.x - ux * back + P.px * side, gy(listener) + 1.68, listener.z - uz * back + P.pz * side], look: [speaker.x, gy(speaker) + 1.5, speaker.z], fov: 38 };
+}
+// the Crisp talk's marks: both stand along the open side of the Escape (whichever side has room), Crisp by the back
+// corner, Flynn by his door, facing each other; P points away from the car
+function crispMarks(E) {
+  const fx = Math.sin(E.h), fz = Math.cos(E.h), off = E.T.wid / 2 + 1.5, back = E.T.len / 2 + 0.4;
+  const at = (s) => { const rx = Math.cos(E.h) * s, rz = -Math.sin(E.h) * s;
+    return { P: { px: rx, pz: rz }, f: { x: E.x + rx * off + fx * 0.1, z: E.z + rz * off + fz * 0.1 }, k: { x: E.x + rx * off - fx * back, z: E.z + rz * off - fz * back } }; };
+  const ok = (m) => { const y = gy(E); return W.canStand(m.f.x, m.f.z, y) && W.canStand(m.k.x, m.k.z, y) && W.canStand(m.f.x + m.P.px * 1.2, m.f.z + m.P.pz * 1.2, y); };
+  const a = at(-1), b = at(1);
+  return ok(a) || !ok(b) ? a : b;
+}
+function stageCrisp(run) {
+  const { ctx } = run, E = run.escape, K = run.crisp, M = run.marks3 || (run.marks3 = crispMarks(E));
+  if (ctx.me().veh) ctx.eject();
+  ctx.place(M.f.x, W.groundHeight(M.f.x, M.f.z), M.f.z, Math.atan2(M.k.x - M.f.x, M.k.z - M.f.z));
+  if (K && K.script) { K.x = M.k.x; K.z = M.k.z; K.y = W.groundHeight(K.x, K.z); K.h = Math.atan2(M.f.x - K.x, M.f.z - K.z); K.script.pose = 'stand'; K.g?.position.set(K.x, K.y, K.z); }
+  return M;
+}
 const CRISP_TAUNTS = ['Ow! OW!', 'Okay! OKAY!', "What is WRONG with you?!", 'My shades!', 'Stop! Stop!'];
 
 export default {
@@ -80,7 +103,8 @@ export default {
         at: () => { crate.parent?.remove(crate); held?.parent?.remove(held); ctx.carry?.('duffel', true); ctx.place(rear.x, g, rear.z, E.h); ctx.sound?.('thud'); } },
       // close on him: the line, a long lens
       () => ({ dur: 3.4, ...onFace(ctx.me(), 2.6, 0.45), fov: 32, at: () => ctx.carry?.('duffel', false), line: ['Flynn', "Soobway. Don't speed. Don't be weird."] }),
-    ], () => { ctx.camBehind(ctx.me().h); run.checkpoint('garage'); run.st = 'toEscape'; run.line('Get in your *Escape*.'); });
+    ], () => { crate.parent?.remove(crate); held?.parent?.remove(held); ctx.carry?.('duffel', false); // (a skipped scene leaves none of its props behind)
+      ctx.camBehind(ctx.me().h); run.checkpoint('garage'); run.st = 'toEscape'; run.line('Get in your *Escape*.'); });
   },
   step(run, dt) {
     const { ctx } = run, me = ctx.me(), E = run.escape, inE = me.veh === E;
@@ -237,7 +261,7 @@ function connor(run) {
         at: () => { pose_({ look: 0 }); C.script.speed = 0; } }; },
   ], () => {
     ctx.camBehind(E.h);
-    ctx.carry?.('billsL', false); if (live(C)) setProp(C.ch, 'bills', false);
+    ctx.carry?.('billsL', false); if (live(C)) setProp(C.ch, 'bills', false); pose_({ look: 0 }); // (skipped mid-scene: no cash left in the air)
     if (run.watchVan) { run.watchVan.x += 4000; run.watchVan.speed = 0; } // (gone while the camera's away: the van that tails him is its own)
     if (cop) { cop.x += 4000; cop.speed = 0; }
     ctx.feed?.(keep('Flynn took the money for Tim'));
@@ -276,9 +300,7 @@ async function resume(run, cp, data) {
   run.tail = { v, t: 0, gap: 30, close: true, trail: [] };
   const rear = { x: E.x - Math.sin(E.h) * (E.T.len / 2 + 0.7), z: E.z - Math.cos(E.h) * (E.T.len / 2 + 0.7) };
   const K = run.crisp = person(run, 'worker', rear.x, rear.z, E.h, CRISP_LOOK.slice());
-  const side = { x: E.x + Math.cos(E.h) * (E.T.wid / 2 + 1.2), z: E.z - Math.sin(E.h) * (E.T.wid / 2 + 1.2) };
-  ctx.place(side.x, W.groundHeight(side.x, side.z), side.z, Math.atan2(K.x - side.x, K.z - side.z));
-  K.h = Math.atan2(side.x - K.x, side.z - K.z);
+  stageCrisp(run);
   fight(run);
 }
 // Flynn's rage goes off at Crisp (rage.js): he has to be beaten, not killed
@@ -361,18 +383,21 @@ function blackout(run) {
     const rear = { x: E.x - Math.sin(E.h) * (E.T.len / 2 + 0.7), z: E.z - Math.cos(E.h) * (E.T.len / 2 + 0.7) };
     const K = run.crisp = person(run, 'worker', rear.x, rear.z, E.h, CRISP_LOOK.slice());
     K.script.pose = { point: true };
-    const win = { x: E.x + Math.cos(E.h) * 0.3, y: gy(E) + 1.25, z: E.z - Math.sin(E.h) * 0.3 };
-    const wake = { dur: 4.2, inCar: true, raw: true, cam: [win.x + Math.sin(E.h) * 0.2, win.y + 0.05, win.z + Math.cos(E.h) * 0.2], look: [rear.x, gy(E) + 1.1, rear.z], line: ['Crisp', "I can't find the bricks. This is the car doing the drop, right? White Escape?"],
-      at: () => ctx.fade(false) };
+    const M = run.marks3 = crispMarks(E), g = gy(E), fx = Math.sin(E.h), fz = Math.cos(E.h), P = M.P, me = ctx.me();
+    // coming to: low by the front wheel on the open side, down the length of the car to Crisp at the back (the old
+    // view from the driver's seat was the back of a headrest)
+    const wake = { dur: 4.2, inCar: true, raw: true, fov: 46, to: { fov: 40 }, cam: [E.x + fx * (E.T.len / 2 + 1.6) + P.px * (E.T.wid / 2 + 1.5), g + 0.7, E.z + fz * (E.T.len / 2 + 1.6) + P.pz * (E.T.wid / 2 + 1.5)], look: [rear.x + P.px * 0.3, g + 1.0, rear.z + P.pz * 0.3], slow: true,
+      line: ['Crisp', "I can't find the bricks. This is the car doing the drop, right? White Escape?"], at: () => ctx.fade(false) };
+    const say = (who, l, sp, text, dur, side) => ({ dur, raw: true, ...ots(l, sp, P, side), line: [who, text] });
     run.cut([
       wake,
-      () => { ctx.exitCar(); const m = ctx.me(); m.h = Math.atan2(K.x - m.x, K.z - m.z); K.h = Math.atan2(m.x - K.x, m.z - K.z); K.script.pose = 'stand'; return { dur: 3.2, ...overShoulder(K, m), line: ['Flynn', 'What the hell are you doing in my car, Crisp?'] }; },
-      () => ({ dur: 3.6, ...onFace(K, 2.2, 0.4), line: ['Crisp', "Flynn? ...Oh. We got the wrong car. No way you're doing the drop. You're a loser."] }),
-      () => ({ dur: 3.2, ...onFace(K, 2.0, -0.4), line: ['Crisp', "So how's dishwashing at GBC going, buddy?"] }),
-      () => ({ dur: 2.6, ...onFace(ctx.me(), 2.0, 0.4), line: ['Flynn', "It's going good, actually."] }),
-      () => ({ dur: 4.2, ...onFace(K, 2.0, 0.4), line: ['Crisp', "Going good? Lisa canned you, man! Fired from washing DISHES! That's gotta be a record!"] }),
-      () => ({ dur: 2.4, ...onFace(ctx.me(), 1.6, 0), line: ['Flynn', '...'] }),
-    ], () => fight(run));
+      () => { stageCrisp(run); return say('Flynn', K, me, 'What the hell are you doing in my car, Crisp?', 3.2); },
+      () => say('Crisp', me, K, "Flynn? ...Oh. We got the wrong car. No way you're doing the drop. You're a loser.", 3.6),
+      () => say('Crisp', me, K, "So how's dishwashing at GBC going, buddy?", 3.2, 0.55),
+      () => say('Flynn', K, me, "It's going good, actually.", 2.6),
+      () => say('Crisp', me, K, "Going good? Lisa canned you, man! Fired from washing DISHES! That's gotta be a record!", 4.2),
+      () => ({ ...say('Flynn', K, me, '...', 2.4, 0.45), fov: 30 }),
+    ], () => { ctx.fade(false); if (ctx.me().veh || K.script?.pose !== 'stand') stageCrisp(run); fight(run); }); // (skipped: out of the car and on his mark all the same)
   }, 2200);
 }
 function stepFight(run, dt) {
@@ -381,6 +406,12 @@ function stepFight(run, dt) {
   if (K.hp < run.crispHp - 1) { run.hits++; run.crispHp = K.hp; if (run.hits < 5) shout(K, CRISP_TAUNTS); }
   if (me.veh) { run.line('Get out and beat up #Crisp#.'); }
   if (run.hits >= 5 || K.hp < 400) crispCries(run);
+}
+// which side of the line a -> b is the one away from car E
+function sideOf(a, b, E) {
+  let ux = b.x - a.x, uz = b.z - a.z; const d = Math.hypot(ux, uz) || 1; ux /= d; uz /= d;
+  const s = ((a.x - E.x) * -uz + (a.z - E.z) * ux) >= 0 ? 1 : -1;
+  return { px: -uz * s, pz: ux * s };
 }
 // down and crying: a new, scripted Crisp where the old one lay; he runs to the truck and goes
 function crispCries(run) {
@@ -394,8 +425,9 @@ function crispCries(run) {
     if (run.done) return;
     if (rage.busy()) rage.stop();
     run.cut([
-      () => ({ dur: 3.4, ...onFace(K, 2.0, 0.4, 1.2), line: ['Crisp', "(crying) OW! Okay! OKAY! You psycho! You broke my shades!"] }),
-      () => { K.script.pose = 'stand'; return { dur: 3.0, ...onFace(K, 2.4, -0.5), line: ['Crisp', 'Go fuck yourself, Flynn!'] }; },
+      // side-on to the two of them, from the side away from the cars (a camera in front of Crisp sat inside Flynn)
+      () => { const P = sideOf(K, me, run.escape); return { dur: 3.4, ...ots(me, K, P, 0.9, 1.2), look: [K.x, gy(K) + 0.8, K.z], line: ['Crisp', "(crying) OW! Okay! OKAY! You psycho! You broke my shades!"] }; },
+      () => { K.script.pose = 'stand'; const P = sideOf(K, me, run.escape); return { dur: 3.0, ...ots(me, K, P, 0.7, 1.0), line: ['Crisp', 'Go fuck yourself, Flynn!'] }; },
       () => ({ dur: 3.2, cam: [v.x + Math.cos(v.h) * 6, gy(v) + 2.2, v.z - Math.sin(v.h) * 6], look: [v.x, gy(v) + 1, v.z],
         each: (k, dt) => { if (k < 0.7) goTo(K, v.x + Math.cos(v.h) * 1.4, v.z - Math.sin(v.h) * 1.4, 4, dt, 0.4); else if (run.crisp) { dropScripted(K); run.crisp = null; } } }),
     ], () => {
@@ -412,11 +444,11 @@ function call(run) {
   setTimeout(() => {
     if (run.done) return;
     run.cut([
-      () => ({ dur: 3.4, ...onFace(me, 2.0, 0.5), at: () => ctx.phone?.(true), line: ['Flynn', 'Dad. WaterTwerks just PIT\'d me on the way back.'] }),
+      () => ({ dur: 3.4, ...onFace(me, 2.0, 0.5), at: () => ctx.call?.(true), line: ['Flynn', 'Dad. WaterTwerks just PIT\'d me on the way back.'] }),
       () => ({ dur: 3.0, ...onFace(me, 2.2, -0.5), line: ['Tim', 'They WHAT? Did they get the money? The bricks?'] }),
       () => ({ dur: 4.4, ...onFace(me, 2.0, 0.5), line: ['Flynn', 'No. Crisp looked right at me and said I was too much of a loser to be doing a drop.'] }),
       () => ({ dur: 3.0, ...onFace(me, 2.4, -0.4), line: ['Tim', '...Crisp. Of course it was Crisp.'] }),
       () => ({ dur: 3.6, ...onFace(me, 1.9, 0.3), line: ['Tim', 'Get home. You have a LOT to learn about WaterTwerks.'] }),
-    ], () => { ctx.phone?.(false); ctx.camBehind(me.h); ctx.addCash(1000, keep("Tim's cut for the drop")); run.pass('The First Drop'); });
+    ], () => { ctx.call?.(false); ctx.camBehind(me.h); ctx.addCash(1000, keep("Tim's cut for the drop")); run.pass('The First Drop'); });
   }, 1500);
 }

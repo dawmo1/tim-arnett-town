@@ -85,6 +85,10 @@ async function restartNow(R) {
   if (rage.busy()) rage.stop();
   if (ctx.room()) ctx.leaveRoom();
   ctx.eject?.(); ctx.clearWanted(); ctx.lock();
+  // what the failed try left in view goes behind the fade: its cars (the checkpoint builds its own: there used to be two
+  // of Tim's truck in the driveway, one inside the other) and anyone of its people still about
+  for (const v of R.cars || []) if (!carGone(v) && v !== K.P.veh) K.ctx.remove?.(v);
+  for (const w of R.people || []) dropScripted(w);
   const M = findM(R.m);
   if (!M || prog.done.includes(M.id) || run) { ctx.fade(false); return; }
   try { await begin(M, R.id, R.data); } catch (e) { console.warn('story restart', e); }
@@ -103,6 +107,7 @@ function cleanup(r) {
   cut.hold(null); screens.hide(); // (failed mid-game: let go of the TV and the camera)
   ctx.slowmo?.(1); ctx.grade?.(''); // (a blast's slow motion and colour)
   ctx.carry?.('billsL', false); // (M3's money, quit mid-hand-off)
+  ctx.call?.(false); ctx.phone?.(false); ctx.fill?.(null); // (a phone call cut short, a scene's lamp)
   for (const m of [...r.marks]) dropMarker(r, m);
   timer(r, null); clearMission(r);
   if (r.wp) ctx.clearWaypoint(r.wp.x, r.wp.z);
@@ -131,7 +136,7 @@ function end(ok, sub) {
     ctx.announce('MISSION PASSED', sub || r.M.title, '#f0c850'); ctx.sound?.('pass');
   } else {
     ctx.announce('MISSION FAILED', keep(sub || ''), '#e5484d'); ctx.feed?.(keep(`Mission failed${sub ? ': ' + sub : ''}`));
-    retry = { m: r.M.id, id: r.cp, data: r.cpData, t: 3.5 }; // (updateStory: once he's back on his feet, from the checkpoint)
+    retry = { m: r.M.id, id: r.cp, data: r.cpData, t: 3.5, cars: r.cars.slice(), people: r.people.slice() }; // (updateStory: once he's back on his feet, from the checkpoint)
   }
 }
 
@@ -163,13 +168,13 @@ export function updateStory(dt) {
   if (prep.active(prog) && !cut.active()) prep.update(dt, prog, ctx, save); // (Tim's to-do list between Missions 4 and 5)
   const M = nextMission();
   if (!M) return;
-  if (!waitOver(M)) { // (freeplay first: the clock only runs while you play, not in a cut-scene or the pause menu)
+  if (!waitOver(M) && !hasCp(M)) { // (freeplay first: the clock only runs while you play, not in a cut-scene or the pause menu)
     if (!cut.active() && !me.dead && !ctx.paused?.()) { prog.free += dt; if ((saveT -= dt) <= 0) { saveT = 10; save(); } }
     return;
   }
   if (M.sendText) M.sendText(prog, save); // (Lisa: her own text, with a yes and a no that ends in yes)
   else if (M.text && prog.texted !== M.id) { prog.texted = M.id; save(); if (M.replies) textReply(M.text[0], M.text[1], M.replies); else text(M.text[0], M.text[1]); }
-  if (M.gate && !M.gate(prog)) return; // (no marker until he's answered)
+  if (M.gate && !M.gate(prog) && !hasCp(M)) return; // (no marker until he's answered)
   const cp = prog.cp && prog.cp.m === M.id ? prog.cp : null; // (quit mid-mission last time: carry on from its checkpoint)
   if (M.auto && !autoUsed) { autoUsed = true; if (cp) restart(cp); else begin(M); return; }
   if (M.autoGo && !cp && !me.dead && !cut.active() && !(ctx.stars?.() > 0)) { begin(M); return; } // (Mission 5: 15 s after Tim's list is done, wherever he is) // (a new story opens on the first mission's cut-scene, once a session)
@@ -182,7 +187,8 @@ export function updateStory(dt) {
   else if (armed && d < 1.4 && !me.veh && !me.dead && !(ctx.stars?.() > 0)) { armed = false; if (cp) restart(cp); else begin(M); }
 }
 const waitOver = (M) => (M.ready ? M.ready(prog) : !M.wait || prog.free >= M.wait);
-const ready = (M) => waitOver(M) && (!M.gate || M.gate(prog));
+const hasCp = (M) => !!prog.cp && prog.cp.m === M.id; // (left half done last time: its marker's there at once, no waiting on a text or a clock again)
+const ready = (M) => hasCp(M) || (waitOver(M) && (!M.gate || M.gate(prog)));
 // Side jobs from friends (Dain, 2026-12-14): each side module has an `offer` { from, after, before?, first?, msg, yes:
 // [you send, they answer], no: [...] }. Tae texts half a minute into the freeplay after Mission 2; Josh, Eric and Gavin W
 // text at random (1-2.5 minutes of freeplay apart) between missions. One unanswered text at a time; yes starts the job

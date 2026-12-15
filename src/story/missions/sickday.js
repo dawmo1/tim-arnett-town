@@ -36,10 +36,13 @@ export default {
     run.line("Go to *Leamen's Bar & Grill* on N State St.");
   },
   step(run, dt) {
-    const { ctx } = run, me = ctx.me(), P = me.veh || me, B = run.back;
-    const d = Math.hypot(P.x - B.x, P.z - B.z);
+    const { ctx } = run, me = ctx.me(), P = me.veh || me;
+    // the back wall is found once the block is loaded (taken from across town the walls weren't there to measure, and
+    // the shut-off came out 20 m west of the door whatever the building)
+    if (!run.valve && Math.hypot(P.x - SHOP.x, P.z - SHOP.z) < 160) run.back = backSpot();
+    const B = run.back, d = Math.hypot(P.x - B.x, P.z - B.z);
     // the valve and the manager: made once the street's in (far-off ground isn't loaded)
-    if (!run.valve && d < 200) {
+    if (!run.valve && d < 160) {
       const y = 0;
       run.valve = prop(run, [[0x4b4f55, 0.5, 0.9, 0.35, 0, 0.45, 0], [0xc62828, 0.42, 0.06, 0.06, 0, 0.95, -0.12], [0x2e7d32, 0.1, 0.1, 0.1, 0, 1.0, 0]], B.x + 0.4, B.z + 1.6, -Math.PI / 2);
       run.boss = person(run, 'walk', B.x - 2.5, B.z - 18, 0);

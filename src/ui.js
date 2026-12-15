@@ -213,7 +213,7 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 let dayIdx = new Date().getDay(), lastHour = -1; // shortcut: weekday counts locally from today's, so players may disagree on the day; upgrade if daynight.js ever exports a day number
 export function setClock(time) { // (main.js also passes weather and night; the HUD no longer shows them)
   const [h, m] = time.split(':').map(Number);
-  if (h < lastHour) dayIdx = (dayIdx + 1) % 7;
+  if (h < lastHour - 12) dayIdx = (dayIdx + 1) % 7; // (past midnight; a clock wound back an hour, as Mission 5's night is, isn't a new day)
   lastHour = h;
   const hm = `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`, t = `${DAYS[dayIdx]} ${hm}`;
   if (el.clock.textContent !== t) el.clock.textContent = t;

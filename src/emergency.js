@@ -123,7 +123,7 @@ export function updateEmergency(dt, focus, cam, tSec) {
       }
       const workT = u.crew.length ? Math.min(...u.crew.map((c) => c.work || 0)) : 0;
       if (all && workT > (u.kind === 'amb' ? 5 : 2.5)) {
-        if (tgt.call) tgt.call(); else if (u.kind === 'amb') ctx.revive(tgt); else ctx.extinguish(tgt);
+        if (typeof tgt.call === 'function') tgt.call(); else if (u.kind === 'amb') ctx.revive(tgt); else ctx.extinguish(tgt);
         u.state = 'return'; u.t = 0;
       }
       if (u.kind === 'fire' && (tgt.exploded || !tgt.burnAt) && u.state === 'work') { u.state = 'return'; u.t = 0; }

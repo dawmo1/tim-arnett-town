@@ -5013,6 +5013,15 @@ function updateCamera(dt) {
   const ax = tx - Math.cos(camYaw) * sh, az = tz + Math.sin(camYaw) * sh;
   let back = W.rayBuildings(ax, ty_, az, -dx, -dy, -dz, dist);
   if (!me.veh) back = Math.min(back, camReach(ax, ty_, az, -dx, -dy, -dz, Math.min(dist, back - 0.3)) + 0.3); // a model's floors, ceilings and roofs (modelfloors.js): indoors it stays in the room
+  // a story room (the safehouse, GBC's taproom): never behind its outer walls (standing at the back door, the camera
+  // sat outside the room looking at the back of the wall and the sky)
+  const sr = interior.room;
+  if (sr && sr.story && sr.half) {
+    const hx = sr.half[0] - 0.35, hz = sr.half[1] - 0.35, ox = ax - sr.x, oz = az - sr.z;
+    if (dx > 1e-4) back = Math.min(back, Math.max(0, (ox + hx) / dx)); else if (dx < -1e-4) back = Math.min(back, Math.max(0, (ox - hx) / dx));
+    if (dz > 1e-4) back = Math.min(back, Math.max(0, (oz + hz) / dz)); else if (dz < -1e-4) back = Math.min(back, Math.max(0, (oz - hz) / dz));
+    back += 0.4; // (taken off again below)
+  }
   // other cars between you and the camera push it in too (looking out from inside a car is a black box)
   if (me.veh) for (const v of [...vehicles, ...[...police.cops.values()].map((u) => u.v)]) if (v && v !== me.veh && !v.exploded && Math.abs(v.x - ax) < dist + 6 && Math.abs(v.z - az) < dist + 6) back = Math.min(back, vehRay({ x: ax, y: ty_, z: az }, { x: -dx, y: -dy, z: -dz }, v));
   // in a car never pull in past your own bumper; snap in fast, ease back out so walls don't make it flicker
@@ -5246,13 +5255,14 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
   announce: (t, sub, col) => ui.announce(t, sub, col), feed: (t) => ui.addFeed(t), sound: (k) => (k === 'pass' ? fx.soundCash() : fx.soundClick()),
-  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; me.moveSpeed = 0; me.ch.g.position.set(x, y, z); },
+  place: (x, y, z, h) => { if (me.ch.rag) release(me.ch); // (still down from a blast or a hit: the body used to stay where it fell and get up there, out of every shot)
+    me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; me.moveSpeed = 0; me.ch.g.position.set(x, y, z); },
   camBehind: (h) => { camYaw = h; camPitch = 0.12; camDist = null; },
   addStore: (st) => { if (!stores.includes(st)) stores.push(st); }, removeStore: (st) => { const i = stores.indexOf(st); if (i >= 0) stores.splice(i, 1); },
   enterRoom: (st) => enterRoom(st), leaveRoom: () => leaveRoom(), room: () => interior.room, nearExit: () => interior.nearExit(me.x, me.z),
   clearWanted: () => { police.clearAll(); resetWanted(); }, teleport: async (x, z, h) => { await teleport(x, z, true); if (me.veh) me.veh.h = h; else me.h = h; camYaw = h; },
   addCash: (n, why) => addCash(n, why), paused: () => paused || shopOpen, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
-  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), act: (n, dur) => anim.play(n, dur, { lock: false }), carry: (name, on) => setProp(me.ch, name, on), holster: () => { if (me.weapon) selectWeapon(0); }, gamePad: (st) => { if (st) { me.ch.game = st; if (!anim.playing('game')) anim.play('game', 1, { loop: true }); } else { me.ch.game = null; anim.stop('game'); } }, throwAt: (h) => { camYaw = h; me.h = h; me.swing = 1; },
+  exitCar: () => { if (me.veh) { leaveVehicle(); me.exitStep = null; } }, crunch: (v) => { fx.soundCrunch(1, 0.9, v.x, v.z); combat.addTrauma(0.6); damageVehicle(v, 18); }, phone: (on) => setProp(me.ch, 'phone', on), act: (n, dur) => anim.play(n, dur, { lock: false }), call: (on) => { if (on) anim.play('call', 3600, { loop: true, lock: false }); else anim.stop('call'); }, fill: (x, y, z, i, c) => interior.setFill(x, y, z, i, c), carry: (name, on) => setProp(me.ch, name, on), holster: () => { if (me.weapon) selectWeapon(0); }, gamePad: (st) => { if (st) { me.ch.game = st; if (!anim.playing('game')) anim.play('game', 1, { loop: true }); } else { me.ch.game = null; anim.stop('game'); } }, throwAt: (h) => { camYaw = h; me.h = h; me.swing = 1; },
   eject: () => { if (me.veh) ejectMe(); me.enter = null; me.exitStep = null; }, // (a checkpoint restart: out at once)
   seat: (v) => { // a mission checkpoint: straight in at the wheel (no walk up, no door, no hotwire)
     if (me.veh && me.veh !== v) ejectMe();
@@ -5282,8 +5292,11 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
   hp: () => me.hp, heal: () => { me.hp = 100; },
   modelState: (id, st) => setModelState(id, st),
   fxBoom: (x, y, z, size = 1) => { fx.explosion(x, y, z, size); const dc = distCam(x, z); fx.soundBoom(dc, x, z); shake = Math.max(shake, 1.2 * Math.sqrt(size) * Math.max(0, 1 - dc / (60 * Math.sqrt(size)))); }, // (looks and sounds like a blast, hurts nobody)
-  setHour: (h) => { adm.clockOff += msToHour(net.now() + adm.clockOff, h); }, hour: () => todAt(net.now() + adm.clockOff) * 24,
-  sfx: (k, ...a) => fx['sound' + k]?.(...a), slowmo: (f) => { adm.slowmo = f; }, bodyPos: () => { if (!me.ch.rag) return null; const p = ragPos(me.ch); return { x: p.x, y: p.y ?? me.y + 0.5, z: p.z }; }, theme: (on) => { fx.setMusic(on); radioState.on = !on; }, // (the main theme over the opening credits, the radio off meanwhile) deafen: (secs) => fx.deafen(secs), shakeCam: (n) => { shake = Math.max(shake, n); }, // (fx.soundLock, soundUnlock, soundDoor...)
+  setHour: (h) => { adm.clockOff += msToHour(net.now() + adm.clockOff, h); },
+  nearHour: (h) => { const d = msToHour(net.now() + adm.clockOff, h), day = DAY_SECONDS * 1000; adm.clockOff += d > day / 2 ? d - day : d; }, // (the nearest time the clock reads h: back, if that's closer, so the day stays the same)
+ hour: () => todAt(net.now() + adm.clockOff) * 24,
+  sfx: (k, ...a) => fx['sound' + k]?.(...a), slowmo: (f) => { adm.slowmo = f; }, bodyPos: () => { if (!me.ch.rag) return null; const p = ragPos(me.ch); return { x: p.x, y: p.y ?? me.y + 0.5, z: p.z }; }, theme: (on) => { fx.setMusic(on); radioState.on = !on; }, // (the main theme over the opening credits, the radio off meanwhile; sfx: fx.soundLock, soundUnlock, soundDoor...)
+  deafen: (secs) => fx.deafen(secs), shakeCam: (n) => { shake = Math.max(shake, n); }, // (these two sat behind that comment until 2026-12-15: no ringing ears or shake in the M5 blast)
   fire: (obj) => fx.startFire(obj), unfire: (g) => fx.stopFire(g), smoke: (x, y, z, size) => fx.smokePuff(x, y, z, false, size), tyreSmoke: (x, y, z, size) => fx.smokePuff(x, y, z, true, size), skid: (x, z, h) => fx.skid(x, z, h, W.groundHeight(x, z)), glassFx: (x, y, z, n) => fx.glass(x, y, z, n), sparksFx: (x, y, z, n) => fx.sparks(x, y, z, n),
   // freeplay errands (story prep.js): what he's bought, where the nearest shops are, and whether he's in a mod shop
   ownedGuns: () => me.owned.size, armor: () => me.armor, mask: () => normLook(me.look)[18] > 0, inModShop: () => modshop.active(),
@@ -5437,7 +5450,7 @@ function updateLamps(n, t) {
 const seatList = [];
 function seatPeople(dt) {
   seatList.length = 0;
-  for (const v of vehicles) if (v !== me.veh && !v.driver && (v.mode === 'traffic' || v.mode === 'service' || v.npcDriver)) seatList.push({ v });
+  for (const v of vehicles) if ((v !== me.veh || (v.storyRide && me.seat > 0)) && !v.driver && (v.mode === 'traffic' || v.mode === 'service' || v.npcDriver)) seatList.push({ v }); // (a story ride-along: its driver is at the wheel, the seat used to be empty)
   for (const u of police.cops.values()) if (u.kind < 2 && !police.isDown(u) && !u.deployed?.length && !u.parked) seatList.push({ v: u.v });
   updateOccupants(seatList, camera.position, dt);
 }
