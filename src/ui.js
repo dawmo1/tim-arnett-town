@@ -220,67 +220,104 @@ export function setClock(time) { // (main.js also passes weather and night; the 
   setText(el.pauseDay, DAYS[dayIdx]); setText(el.pauseTime, hm);
 }
 let lastVeh = null;
-// the driving cluster (bottom-right): a round dial with the speed sweep, an rpm ring that goes red at the top,
-// the gear, nitro and body bars and the station. Built once; each frame only moves numbers and dash offsets.
+// The driving cluster (bottom-right; Dain 2026-12-15: "make the Car UI smoother and 100000x cooler"). Called every frame
+// (main.js updateHud): the shown speed, rpm and needle chase the real ones with a little spring (a needle with weight,
+// a touch of overshoot), so nothing steps. The dial: an LED rpm ring of 40 segments that go amber then red at the top,
+// a glowing speed sweep with a comet head, the needle, a digital readout with ghost digits, the gear (pops on a shift),
+// a shift light strip over the dial that flashes at the redline, a g-ball for the corners, and segmented nitro / body
+// bars. Built once; each frame only moves numbers, a few attributes and class flips when a count changes.
 const SVGNS = 'http://www.w3.org/2000/svg';
-const ARC = (r) => { // 270° from bottom-left round to bottom-right, pathLength 100 so a dash length is a percentage
-  const p = (a) => `${(100 + r * Math.cos(a)).toFixed(2)} ${(100 + r * Math.sin(a)).toFixed(2)}`, a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
-  return `M ${p(a0)} A ${r} ${r} 0 1 1 ${p(a1)}`;
+const A0 = Math.PI * 0.75, SWEEP = Math.PI * 1.5; // 270 degrees from bottom-left round to bottom-right
+const ARC = (r, f0 = 0, f1 = 1) => { // pathLength 100 so a dash length is a percentage
+  const p = (a) => `${(100 + r * Math.cos(a)).toFixed(2)} ${(100 + r * Math.sin(a)).toFixed(2)}`, a0 = A0 + SWEEP * f0, a1 = A0 + SWEEP * f1;
+  return `M ${p(a0)} A ${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p(a1)}`;
 };
+const SEGS = 40, RED = 0.86, AMBER = 0.72;
 let sp = null;
 function buildSpeedo() {
-  el.speedo.innerHTML = `<div class="dial"><svg viewBox="0 0 200 200" aria-hidden="true">
-    <defs><linearGradient id="spGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#ffd84a"/><stop offset="1" stop-color="#ff7a2f"/></linearGradient>
-    <filter id="spGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-    <circle cx="100" cy="100" r="96" class="face"/>
-    <path d="${ARC(91)}" pathLength="100" class="rpmT"/><path d="${ARC(91)}" pathLength="100" class="rpmRed" stroke-dasharray="15 100" stroke-dashoffset="-85"/>
-    <path d="${ARC(91)}" pathLength="100" class="rpm" stroke-dasharray="0 100"/>
-    <path d="${ARC(78)}" pathLength="100" class="trk"/><path d="${ARC(78)}" pathLength="100" class="fill" stroke-dasharray="0 100"/>
-    <g class="ticks"></g><g class="ndl"><path d="M100 46 L100 26" /></g></svg>
-    <div class="mid"><b>0</b><small>MPH</small><i class="gear">N</i></div></div>
-    <div class="bars"><div class="nos" title="Nitro"><em>N₂O</em><u><i></i></u></div><div class="body" title="Damage"><em>BODY</em><u><i></i></u></div></div>
+  let segs = '';
+  for (let i = 0; i < SEGS; i++) { const f0 = i / SEGS + 0.004, f1 = (i + 1) / SEGS - 0.004, k = (i + 0.5) / SEGS; segs += `<path d="${ARC(90, f0, f1)}" class="sg${k >= RED ? ' r' : k >= AMBER ? ' a' : ''}"/>`; }
+  el.speedo.innerHTML = `<div class="shift"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="dial"><svg viewBox="0 0 200 200" aria-hidden="true">
+    <defs><linearGradient id="spGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#3ff0ff"/><stop offset=".55" stop-color="#ffffff"/><stop offset=".8" stop-color="#ffd84a"/><stop offset="1" stop-color="#ff5a2f"/></linearGradient>
+    <radialGradient id="spFace" cx="50%" cy="42%" r="62%"><stop offset="0" stop-color="#1d232c"/><stop offset=".7" stop-color="#0b0e13"/><stop offset="1" stop-color="#05070a"/></radialGradient>
+    <filter id="spGlow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+    <circle cx="100" cy="100" r="99" class="rim"/><circle cx="100" cy="100" r="96" class="face"/>
+    <circle cx="100" cy="100" r="82" class="inner"/>
+    <g class="segs">${segs}</g>
+    <path d="${ARC(76)}" pathLength="100" class="trk"/><path d="${ARC(76)}" pathLength="100" class="fill" stroke-dasharray="0 100"/>
+    <circle r="5.5" class="comet" cx="0" cy="0"/>
+    <g class="ticks"></g>
+    <g class="ndl"><path d="M100 104 L100 30" class="nb"/><path d="M100 60 L100 30" class="nt"/><circle cx="100" cy="100" r="7"/></g></svg>
+    <div class="mid"><div class="num"><s>888</s><b>0</b></div><small>MPH</small><i class="gear">N</i></div>
+</div>
+    <div class="bars"><div class="nos" title="Nitro"><em>N₂O</em><u></u></div><div class="body" title="Damage"><em>BODY</em><u></u></div><div class="gb" title="Cornering"><em>G</em><div class="gball"><i></i></div></div></div>
     <div class="extra"></div>`;
-  const q = (c) => el.speedo.querySelector(c);
-  sp = { dial: q('.dial'), num: q('.mid b'), gear: q('.gear'), fill: q('.fill'), rpm: q('.rpm'), ndl: q('.ndl'), ticks: q('.ticks'),
-    nos: q('.nos'), nosI: q('.nos i'), bodyI: q('.body i'), extra: q('.extra'), top: 0, last: {} };
+  const q = (c) => el.speedo.querySelector(c), all = (c) => [...el.speedo.querySelectorAll(c)];
+  for (const u of all('.bars u')) for (let i = 0; i < 12; i++) u.append(document.createElement('i'));
+  sp = { box: el.speedo, dial: q('.dial'), num: q('.num b'), ghost: q('.num s'), gear: q('.gear'), fill: q('.fill'), comet: q('.comet'), ndl: q('.ndl'), ticks: q('.ticks'),
+    segs: all('.sg'), shift: all('.shift i'), ball: q('.gball i'), nos: q('.nos'), nosI: all('.nos u i'), bodyI: all('.body u i'), body: q('.body'), extra: q('.extra'),
+    top: 0, last: {}, show: 0, vel: 0, rpm: 0, gx: 0, lastH: null, lastT: 0 };
 }
-function dialTicks(top) { // major ticks with numbers every `step` mph, minor halfway
+function dialTicks(top) { // major ticks with numbers every `step` mph, minor in between
   const step = top <= 60 ? 10 : top <= 160 ? 20 : 40;
   let h = '';
-  for (let m = 0; m <= top + 0.1; m += step / 2) {
-    const a = Math.PI * 0.75 + (m / top) * Math.PI * 1.5, c = Math.cos(a), s = Math.sin(a), major = m % step === 0;
-    h += `<line x1="${(100 + 70 * c).toFixed(1)}" y1="${(100 + 70 * s).toFixed(1)}" x2="${(100 + (major ? 61 : 65) * c).toFixed(1)}" y2="${(100 + (major ? 61 : 65) * s).toFixed(1)}" class="${major ? 'mj' : ''}"/>`;
-    if (major) h += `<text x="${(100 + 50 * c).toFixed(1)}" y="${(100 + 50 * s + 4).toFixed(1)}">${m}</text>`;
+  for (let m = 0; m <= top + 0.1; m += step / 4) {
+    const a = A0 + (m / top) * SWEEP, c = Math.cos(a), s = Math.sin(a), major = m % step === 0, half = !major && m % (step / 2) === 0;
+    const r1 = major ? 60 : half ? 63 : 65;
+    h += `<line x1="${(100 + 69 * c).toFixed(1)}" y1="${(100 + 69 * s).toFixed(1)}" x2="${(100 + r1 * c).toFixed(1)}" y2="${(100 + r1 * s).toFixed(1)}" class="${major ? 'mj' : half ? 'hf' : ''}"/>`;
+    if (major && m > 0 && m < top - 0.1) h += `<text x="${(100 + 49 * c).toFixed(1)}" y="${(100 + 49 * s + 4).toFixed(1)}">${m}</text>`;
   }
   sp.ticks.innerHTML = h;
 }
 const setIf = (k, val, fn) => { if (sp.last[k] !== val) { sp.last[k] = val; fn(val); } };
-export function setSpeedo(v, station = '', nitro = 0) {
+function lit(list, n, cls = 'on') { for (let i = 0; i < list.length; i++) list[i].classList.toggle(cls, i < n); }
+export function setSpeedo(v, station = '', nitro = 0, dt = 1 / 60) {
   // vehicle name, big and bottom-right for a few seconds after getting in (GTA does this)
-  if (v !== lastVeh) { lastVeh = v; if (v) { el.vehName.textContent = v.T.name; replay(el.vehName, 'on'); } }
-  if (!v) { el.speedo.hidden = true; return; }
+  if (v !== lastVeh) { lastVeh = v; if (v) { el.vehName.textContent = v.T.name; replay(el.vehName, 'on'); } if (sp) { sp.show = 0; sp.vel = 0; sp.rpm = 0; sp.lastH = null; } }
+  if (!v) { if (!el.speedo.hidden) el.speedo.hidden = true; return; }
   if (!sp) buildSpeedo();
   if (el.speedo.hidden) { el.speedo.hidden = false; replay(el.speedo, 'in'); }
+  dt = Math.min(0.1, Math.max(0.001, dt || 1 / 60));
   const T = v.T, air = T.heli || T.plane, mph = Math.abs(v.speed || 0) * 2.23694;
   const top = Math.max(40, Math.ceil(((T.max || 30) * 2.23694 * (air ? 1 : 1.15)) / 20) * 20);
   if (sp.top !== top) { sp.top = top; dialTicks(top); }
-  const f = Math.min(1, mph / top);
-  sp.fill.setAttribute('stroke-dasharray', `${(f * 100).toFixed(1)} 100`);
-  sp.ndl.style.transform = `rotate(${(-135 + f * 270).toFixed(1)}deg)`;
-  setIf('n', Math.round(mph), (n) => { sp.num.textContent = n; });
-  // rpm ring and gear: cars and bikes have a gearbox (vehicles.js), boats and aircraft show a throttle-ish ring
-  const geared = v.gearN != null && !air && !T.boat, rpm = Math.max(0, Math.min(1, geared ? v.rpm || 0 : air ? v.thr || 0 : f));
-  sp.rpm.setAttribute('stroke-dasharray', `${(rpm * 100).toFixed(1)} 100`);
+  // the needle: a damped spring towards the real speed (a little overshoot, no steps)
+  const k = 140, c = 2 * Math.sqrt(k) * 0.72;
+  sp.vel += ((mph - sp.show) * k - sp.vel * c) * dt; sp.show += sp.vel * dt;
+  if (!Number.isFinite(sp.show)) { sp.show = mph; sp.vel = 0; }
+  const shown = Math.max(0, sp.show), f = Math.min(1.02, shown / top), fa = Math.min(1, f);
+  sp.fill.setAttribute('stroke-dasharray', `${(fa * 100).toFixed(2)} 100`);
+  const a = A0 + fa * SWEEP;
+  sp.comet.setAttribute('cx', (100 + 76 * Math.cos(a)).toFixed(2)); sp.comet.setAttribute('cy', (100 + 76 * Math.sin(a)).toFixed(2));
+  sp.comet.style.opacity = fa > 0.01 ? '1' : '0';
+  sp.ndl.style.transform = `rotate(${(-135 + f * 270).toFixed(2)}deg)`;
+  setIf('n', Math.round(mph), (n) => { sp.num.textContent = n; sp.ghost.textContent = '8'.repeat(Math.max(3, String(n).length)); });
+  // the glow of speed: the dial's halo brightens with the sweep
+  setIf('glow', Math.round(fa * 10), (x) => sp.dial.style.setProperty('--glow', (x / 10).toFixed(1)));
+  // rpm (cars and bikes have a gearbox, vehicles.js; boats and aircraft show the throttle), eased
+  const geared = v.gearN != null && !air && !T.boat, rpmT = Math.max(0, Math.min(1, geared ? v.rpm || 0 : air ? v.thr || 0 : fa));
+  sp.rpm += (rpmT - sp.rpm) * (1 - Math.exp(-dt * 22));
+  setIf('seg', Math.round(sp.rpm * SEGS), (n) => lit(sp.segs, n));
+  const red = geared && sp.rpm > 0.9;
+  setIf('shift', geared ? Math.max(0, Math.min(7, Math.round((sp.rpm - 0.62) / 0.3 * 7))) : 0, (n) => lit(sp.shift, n));
+  setIf('red', red, (x) => { sp.dial.classList.toggle('red', x); sp.box.classList.toggle('redline', x); });
   const g = !geared ? (air ? (T.heli ? 'H' : '✈') : '⚓') : v.gearN === -1 ? 'R' : mph < 1 && !(v.rpm > 0.2) ? 'N' : String(v.gearN || 1);
-  setIf('g', g, (x) => { sp.gear.textContent = x; });
-  setIf('red', geared && rpm > 0.9, (x) => sp.dial.classList.toggle('red', x));
-  setIf('boost', !!v.boosting, (x) => sp.dial.classList.toggle('boost', x));
-  // nitro (cars only) and body
+  setIf('g', g, (x) => { sp.gear.textContent = x; replay(sp.gear, 'pop'); });
+  setIf('boost', !!v.boosting, (x) => sp.box.classList.toggle('boost', x));
+  // the g-ball: sideways pull from how fast you're turning at this speed (yaw rate x speed), eased
+  const now = performance.now() / 1000, h = v.h ?? v.yaw ?? 0;
+  let lat = 0;
+  if (sp.lastH !== null && now > sp.lastT) { let dh = h - sp.lastH; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); lat = (dh / (now - sp.lastT)) * (v.speed || 0) / 9.81; }
+  sp.lastH = h; sp.lastT = now;
+  sp.gx += (Math.max(-1.2, Math.min(1.2, Number.isFinite(lat) ? lat : 0)) - sp.gx) * (1 - Math.exp(-dt * 6));
+  sp.ball.style.transform = `translateX(${(sp.gx * 52).toFixed(1)}px)`; // (the row is ~140 px wide: a full 1.2 g reaches its end)
+  // nitro (cars only) and body, as 12 blocks each
   setIf('hasN', !T.bike && !air && !T.boat, (x) => { sp.nos.hidden = !x; });
-  sp.nosI.style.width = `${Math.round(Math.max(0, Math.min(1, nitro)) * 100)}%`;
+  setIf('nb', Math.round(Math.max(0, Math.min(1, nitro)) * 12), (n) => lit(sp.nosI, n));
   const hp = Math.max(0, Math.min(1, v.hp / T.hp));
-  sp.bodyI.style.width = `${Math.round(hp * 100)}%`;
-  setIf('hc', hp > 0.6 ? 'ok' : hp > 0.3 ? 'mid' : 'low', (x) => { sp.bodyI.parentNode.parentNode.className = 'body ' + x; });
+  setIf('bb', Math.ceil(hp * 12), (n) => lit(sp.bodyI, n));
+  setIf('hc', hp > 0.6 ? 'ok' : hp > 0.3 ? 'mid' : 'low', (x) => { sp.body.className = 'body ' + x; });
   // station, altitude and the Arsenal's extras under the dial
   let alt = station ? `<span class="stn">${station}</span>` : '';
   if (air) alt += `<span>Altitude ${Math.round((v.alt ?? v.y) * FT)} ft</span>`;

@@ -3,12 +3,14 @@
 // and sorting, a map with its pin, Buy (bank first, then cash: api.spend), a GPS waypoint, and selling back what you own.
 import { registerSite } from '../registry.js';
 import * as P from '../../property.js';
-import { drawPickMap } from '../../ui.js';
+import { listingMap } from '../../listmap.js';
 
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 const FILTERS = [['all', 'All'], ['cheap', 'Apartments'], ['mid', 'Condos & lofts'], ['house', 'Houses'], ['high', 'High-end'], ['garage', 'Garages'], ['hangar', 'Hangars'], ['mine', 'Yours']];
 const SORTS = [['price', 'Price: low to high'], ['-price', 'Price: high to low'], ['town', 'Town'], ['-slots', 'Most garage space']];
-const state = { f: 'all', town: '', sort: 'price', open: null, msg: '' }; // (kept while the browser stays up)
+const state = { f: 'all', town: '', sort: 'price', open: null, msg: '', pin: null }; // (kept while the browser stays up)
+// a listing as the map (listmap.js) shows it: GTA V's Dynasty 8 map, every place for sale a blip
+const pinOf = (p) => ({ id: p.id, x: p.x, z: p.z, name: P.title(p), sub: `${p.unit ? p.unit + ' · ' : ''}${p.addr}, ${p.town}`, price: p.price, owned: P.isOwned(p.id), icon: P.isHangar(p) ? 'hangar' : p.tier === 'garage' ? 'garage' : 'house' });
 
 // seeded random per listing: the same place always gets the same picture
 function rng(id) { let s = 7; for (const ch of id) s = (s * 31 + ch.charCodeAt(0)) >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -88,16 +90,25 @@ function listView(root, api) {
   const sort = el('select', 'dynSel'); for (const [id, name] of SORTS) sort.append(new Option(name, id));
   sort.value = state.sort; sort.onchange = () => { state.sort = sort.value; api.rerender(); };
   bar.append(town, sort); root.append(bar);
+  const sel = items.some((p) => p.id === state.pin) ? state.pin : null;
+  const map = listingMap({ items: items.map(pinOf), sel, fit: !sel, zoom: 0.07, onPick: (id) => {
+    if (state.pin === id) { state.open = id; state.msg = ''; api.rerender(); return; } // (picked twice: open it)
+    state.pin = id; for (const c of grid.children) c.classList?.toggle('pin', c.dataset.id === id);
+    grid.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  } });
+  const mapBox = el('div', 'dynMapBig'); mapBox.append(map.el, el('div', 'dynMapNote', 'Click a blip to see it, click again to open the listing'));
+  root.append(mapBox);
   const grid = el('div', 'dynGrid');
   if (!items.length) grid.append(el('p', 'dynEmpty', state.f === 'mine' ? "You don't own any property yet." : 'Nothing matches. Try another town.'));
   for (const p of items) {
-    const card = el('button', 'dynCard' + (P.isOwned(p.id) ? ' owned' : '')); card.type = 'button';
+    const card = el('button', 'dynCard' + (P.isOwned(p.id) ? ' owned' : '') + (p.id === sel ? ' pin' : '')); card.type = 'button'; card.dataset.id = p.id;
+    card.onmouseenter = () => { state.pin = p.id; map.select(p.id, true); for (const c of grid.children) c.classList?.toggle('pin', c === card); }; // (the map follows the card you're on)
     card.append(thumb(p, 260, 150));
     const info = el('div', 'dynInfo');
     info.append(el('b', '', P.title(p)), el('small', '', `${p.unit ? p.unit + ' · ' : ''}${p.name ? p.addr + ', ' : ''}${p.town}`));
     const row = el('div', 'dynRow'); row.append(badge(p), el('span', 'dynSlots', slotText(p)), el('span', 'dynPrice', P.isOwned(p.id) ? 'OWNED' : money(p.price)));
     info.append(row); card.append(info);
-    card.onclick = () => { state.open = p.id; state.msg = ''; api.rerender(); };
+    card.onclick = () => { state.open = p.id; state.pin = p.id; state.msg = ''; api.rerender(); };
     grid.append(card);
   }
   root.append(grid);
@@ -142,19 +153,9 @@ function detailView(root, api, p) {
   acts.append(gps); side.append(acts);
   if (state.msg) side.append(el('div', 'dynMsg', state.msg));
   top.append(side); root.append(top);
-  // where it is: the Quad Cities map with its pin (the same map as the Play menu)
-  const mapWrap = el('div', 'dynMap'), cv = el('canvas'); mapWrap.append(cv); root.append(mapWrap);
-  const draw = () => {
-    if (!cv.isConnected) return;
-    const r = cv.getBoundingClientRect(); if (!r.width) return;
-    const Pf = drawPickMap(cv, p.x, p.z, 0.045, { names: new Set(), hl: null });
-    const g = cv.getContext('2d'), [px, py] = Pf(p.x, p.z);
-    g.fillStyle = '#2fa84f'; g.strokeStyle = '#fff'; g.lineWidth = 2.5;
-    g.beginPath(); g.arc(px, py - 14, 9, Math.PI * 0.8, Math.PI * 0.2); g.lineTo(px, py); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(px, py - 14, 3.4, 0, 7); g.fill();
-    g.font = '700 13px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(p.town, px, py + 16); g.fillStyle = '#fff'; g.fillText(p.town, px, py + 16);
-  };
-  requestAnimationFrame(draw);
+  // where it is: GTA V's map with this place's blip picked and the other listings round it (click one to open it)
+  const map = listingMap({ items: P.list.map(pinOf), sel: p.id, zoom: 0.11, onPick: (id) => { if (id !== p.id) { state.open = id; state.pin = id; state.msg = ''; api.rerender(); } } });
+  const mapWrap = el('div', 'dynMap'); mapWrap.append(map.el); root.append(mapWrap);
 }
 registerSite({
   id: 'dynasty', name: 'Dynasty Ate Real Estate', url: 'www.dynastyate.com', color: '#1d6b4a', icon: '🏠', group: 'Property',

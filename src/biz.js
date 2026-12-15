@@ -354,7 +354,8 @@ export function useDoor(me) {
     { label: `${s.name}`, sub: `${s.T.name} · ${where(s)} · makes about ${fmt(hourly(s.T))} an hour${s.T.front ? ` plus ${fmt(s.T.front)} an hour front income` : ''}`, tag: '', ok: () => false },
     { label: 'Buy this business', sub: 'Paid from your bank first, then cash', tag: fmt(s.T.price), act: () => { const e = buy(s.id); if (e) ctx.prompt(e); else ctx.closeShop(); } },
   ];
-  ctx.openShop('For Sale · Lien Street', items(), items);
+  const pin = (q) => ({ id: q.id, x: q.x, z: q.z, name: q.name, sub: `${q.T.name} · ${where(q)}`, price: q.T.price, owned: owned.has(q.id), icon: 'biz' });
+  ctx.openShop('For Sale · Lien Street', items(), items, { map: { sel: s.id, items: spots.filter((q) => q === s || Math.hypot(q.x - s.x, q.z - s.z) < 2500).map(pin) } }); // (the map beside it: listmap.js)
   return true;
 }
 

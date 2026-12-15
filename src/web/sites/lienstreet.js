@@ -2,9 +2,10 @@
 // upgrades, sell and supply runs). The data and the rules are biz.js; this is just the page.
 import { registerSite } from '../registry.js';
 import * as biz from '../../biz.js';
+import { listingMap } from '../../listmap.js';
 
 const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
-let tab = 'sale', sure = null, sureAt = 0; // (selling asks twice)
+let tab = 'sale', sure = null, sureAt = 0, pin = null; // (selling asks twice; pin: the business picked on the map)
 const h = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
 function btn(label, sub, on, dim) {
   const b = h('button', 'lsBtn' + (dim ? ' off' : '')); b.append(h('span', '', label)); if (sub) b.append(h('em', '', sub));
@@ -30,11 +31,20 @@ registerSite({
     }
     page.append(head, tabs);
     const list = h('div', 'lsList');
+    // GTA V's Maze Bank Foreclosures map: every building for sale (or yours, on that tab) a blip; picking one shows its card
+    // and scrolls the list to it, the card you're on flies the map there
+    const shown = tab === 'sale' ? biz.spots : mine;
+    const mark = (id) => { pin = id; for (const c of list.children) c.classList?.toggle('pin', c.dataset.id === id); };
+    const map = listingMap({ items: shown.map((s) => ({ id: s.id, x: s.x, z: s.z, name: s.name, sub: `${s.T.name} · ${biz.where(s)}`, price: s.T.price, owned: biz.isOwned(s.id), icon: 'biz' })),
+      sel: shown.some((s) => s.id === pin) ? pin : null, fit: !shown.some((s) => s.id === pin), zoom: 0.07,
+      onPick: (id) => { mark(id); list.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
+    if (shown.length) { const box = h('div', 'lsMap'); box.append(map.el); page.append(box); }
+    const hook = (c, s) => { c.dataset.id = s.id; if (s.id === pin) c.classList.add('pin'); c.addEventListener('mouseenter', () => { mark(s.id); map.select(s.id, true); }); };
     if (!biz.spots.length) list.append(h('p', 'lsNote', 'Loading listings...'));
     if (tab === 'sale') {
       const L = biz.spots.slice().sort((a, b) => a.T.price - b.T.price);
       for (const s of L) {
-        const own = biz.isOwned(s.id), c = h('article', 'lsCard');
+        const own = biz.isOwned(s.id), c = h('article', 'lsCard'); hook(c, s);
         c.style.setProperty('--c', s.T.color);
         const info = h('div', 'lsInfo');
         info.append(h('small', '', s.T.name.toUpperCase()), h('h3', '', s.name), h('p', '', biz.where(s)),
@@ -48,7 +58,7 @@ registerSite({
     } else {
       if (!mine.length && biz.spots.length) list.append(h('p', 'lsNote', "You don't own anything yet. Every listing on the For sale tab is a real building: buy one, then come back here to run it."));
       for (const s of mine) {
-        const st = biz.status(s.id), c = h('article', 'lsCard mine');
+        const st = biz.status(s.id), c = h('article', 'lsCard mine'); hook(c, s);
         c.style.setProperty('--c', s.T.color);
         const info = h('div', 'lsInfo');
         info.append(h('small', '', s.T.name.toUpperCase()), h('h3', '', s.name), h('p', '', biz.where(s)));

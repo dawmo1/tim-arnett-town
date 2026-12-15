@@ -443,45 +443,68 @@ button { font: inherit; }
 #area.on { opacity: 1; transform: none; }
 #areaName { display: block; font: 400 36px/1.05 var(--display); letter-spacing: 1px; color: #fff; -webkit-text-stroke: 1.8px var(--out); paint-order: stroke fill; text-shadow: 0 2px 4px rgba(0,0,0,.6); }
 #streetName { display: block; font-size: 21px; font-weight: 500; color: #ececec; text-shadow: 0 0 2px #000, 0 1px 3px #000; }
-/* the driving cluster (ui.js setSpeedo): dial + gear + nitro / body bars + station */
-#speedo { display: grid; justify-items: end; gap: 6px; line-height: 1; margin-top: 4px; }
-#speedo.in { animation: spIn .45s cubic-bezier(.2,1.4,.4,1); }
-@keyframes spIn { from { opacity: 0; transform: translateY(14px) scale(.85); } }
-#speedo .dial { position: relative; width: 168px; height: 168px; }
+/* the driving cluster (ui.js setSpeedo, 2026-12-15): LED rpm ring, glowing speed sweep with a comet head, a weighted
+   needle, digital readout with ghost digits, a gear that pops on each shift, a shift-light strip, a g-ball, segmented bars */
+#speedo { --glow: 0; display: grid; justify-items: end; gap: 5px; line-height: 1; margin-top: 4px; }
+#speedo.in { animation: spIn .55s cubic-bezier(.2,1.5,.35,1); }
+@keyframes spIn { from { opacity: 0; transform: translateY(18px) scale(.7) rotate(-8deg); filter: blur(4px); } }
+#speedo .shift { display: flex; gap: 5px; width: 184px; justify-content: center; padding-right: 0; }
+#speedo .shift i { width: 14px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); transition: background .06s, box-shadow .06s; }
+#speedo .shift i.on:nth-child(-n+3) { background: #4dff9a; box-shadow: 0 0 8px #4dff9a; }
+#speedo .shift i.on:nth-child(n+4):nth-child(-n+5) { background: #ffd84a; box-shadow: 0 0 8px #ffd84a; }
+#speedo .shift i.on:nth-child(n+6) { background: #ff3b2f; box-shadow: 0 0 10px #ff3b2f; }
+#speedo.redline .shift i { background: #3fb0ff !important; box-shadow: 0 0 12px #3fb0ff !important; animation: spBlink .12s steps(1) infinite; }
+@keyframes spBlink { 50% { opacity: .15; } }
+#speedo .dial { position: relative; width: 184px; height: 184px; border-radius: 50%;
+  box-shadow: 0 6px 22px rgba(0,0,0,.55), 0 0 calc(6px + 26px * var(--glow)) rgba(63,240,255,calc(.08 + .32 * var(--glow))); transition: box-shadow .2s; }
 #speedo svg { width: 100%; height: 100%; overflow: visible; }
-#speedo .face { fill: rgba(8,10,14,.62); stroke: rgba(255,255,255,.12); stroke-width: 1.5; }
-#speedo .rpmT, #speedo .rpm, #speedo .rpmRed, #speedo .trk, #speedo .fill { fill: none; stroke-linecap: round; }
-#speedo .rpmT { stroke: rgba(255,255,255,.1); stroke-width: 4; }
-#speedo .rpmRed { stroke: rgba(255,60,50,.55); stroke-width: 4; stroke-linecap: butt; }
-#speedo .rpm { stroke: #8fd8ff; stroke-width: 4; transition: stroke-dasharray .08s linear; }
-#speedo .trk { stroke: rgba(255,255,255,.14); stroke-width: 9; }
-#speedo .fill { stroke: url(#spGrad); stroke-width: 9; filter: url(#spGlow); }
-#speedo .ticks line { stroke: rgba(255,255,255,.45); stroke-width: 1.4; }
-#speedo .ticks line.mj { stroke: #fff; stroke-width: 2.4; }
-#speedo .ticks text { fill: rgba(255,255,255,.8); font: 600 11px Figtree, system-ui, sans-serif; text-anchor: middle; }
+#speedo .rim { fill: none; stroke: url(#spGrad); stroke-width: 1.4; opacity: calc(.35 + .5 * var(--glow)); }
+#speedo .face { fill: url(#spFace); opacity: .93; }
+#speedo .inner { fill: none; stroke: rgba(255,255,255,.06); stroke-width: 1; stroke-dasharray: 1 3; }
+#speedo .sg { fill: none; stroke: rgba(255,255,255,.09); stroke-width: 6; transition: stroke .05s; }
+#speedo .sg.r { stroke: rgba(255,60,50,.22); }
+#speedo .sg.on { stroke: #3ff0ff; filter: drop-shadow(0 0 3px #3ff0ff); }
+#speedo .sg.a.on { stroke: #ffd84a; filter: drop-shadow(0 0 3px #ffd84a); }
+#speedo .sg.r.on { stroke: #ff3b2f; filter: drop-shadow(0 0 4px #ff3b2f); }
+#speedo .trk, #speedo .fill { fill: none; stroke-linecap: round; }
+#speedo .trk { stroke: rgba(255,255,255,.08); stroke-width: 7; }
+#speedo .fill { stroke: url(#spGrad); stroke-width: 7; filter: url(#spGlow); }
+#speedo .comet { fill: #fff; filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 10px #3ff0ff); transition: opacity .2s; }
+#speedo .ticks line { stroke: rgba(255,255,255,.28); stroke-width: 1; }
+#speedo .ticks line.hf { stroke: rgba(255,255,255,.5); stroke-width: 1.4; }
+#speedo .ticks line.mj { stroke: #fff; stroke-width: 2.6; }
+#speedo .ticks text { fill: rgba(255,255,255,.85); font: 700 11px Figtree, system-ui, sans-serif; text-anchor: middle; }
 #speedo .ndl { transform-origin: 100px 100px; transform-box: view-box; }
-#speedo .ndl path { stroke: #ff4d3a; stroke-width: 3.2; stroke-linecap: round; filter: drop-shadow(0 0 3px rgba(255,77,58,.9)); }
-#speedo .ndl circle { fill: #15181d; stroke: #ff4d3a; stroke-width: 2; }
-#speedo .mid { position: absolute; left: 0; right: 0; top: 80px; display: grid; justify-items: center; gap: 1px; pointer-events: none; }
-#speedo .mid b { font: 400 34px/1 var(--display); color: #fff; -webkit-text-stroke: 1.4px var(--out); paint-order: stroke fill; letter-spacing: .5px; }
-#speedo .mid small { font: 700 10px Figtree, system-ui, sans-serif; letter-spacing: 2px; color: rgba(255,255,255,.7); margin: 0; }
-#speedo .gear { margin-top: 5px; min-width: 22px; padding: 2px 5px; border-radius: 5px;
-  font: 800 15px/1.15 Figtree, system-ui, sans-serif; font-style: normal; color: #111; background: #ffd84a; box-shadow: 0 0 8px rgba(255,216,74,.5); text-align: center; }
-#speedo .dial.red .gear { background: #ff4d3a; color: #fff; animation: spRed .18s steps(1) infinite; }
-@keyframes spRed { 50% { background: #fff; color: #ff4d3a; } }
-#speedo .dial.red .rpm { stroke: #ff4d3a; }
-#speedo .dial.boost .face { stroke: #46c8ff; stroke-width: 3; filter: drop-shadow(0 0 10px #46c8ff); }
-#speedo .dial.boost { animation: spShake .09s linear infinite; }
-@keyframes spShake { 50% { transform: translate(.6px, -.6px); } }
-#speedo .bars { display: grid; gap: 4px; width: 168px; }
-#speedo .bars > div { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 6px; }
+#speedo .ndl .nb { stroke: rgba(255,77,58,.45); stroke-width: 2; stroke-linecap: round; }
+#speedo .ndl .nt { stroke: #ff4d3a; stroke-width: 3.4; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(255,77,58,1)); }
+#speedo .ndl circle { fill: #0d1015; stroke: #ff4d3a; stroke-width: 2.2; }
+#speedo .mid { position: absolute; left: 0; right: 0; top: 114px; display: grid; justify-items: center; gap: 1px; pointer-events: none; }
+#speedo .num { position: relative; font: 400 36px/1 var(--display); letter-spacing: 1px; }
+#speedo .num s { text-decoration: none; visibility: hidden; } /* (keeps the width steady as the digits change) */
+#speedo .num b { position: absolute; right: 0; top: 0; font-weight: 400; color: #fff; text-shadow: 0 0 calc(4px + 10px * var(--glow)) rgba(63,240,255,.9); -webkit-text-stroke: 1px rgba(0,0,0,.6); paint-order: stroke fill; }
+#speedo .mid small { font: 800 9px Figtree, system-ui, sans-serif; letter-spacing: 3px; color: rgba(63,240,255,.85); margin: 0; }
+#speedo .gear { margin-top: 5px; min-width: 24px; padding: 3px 6px 2px; border-radius: 6px; font: 400 17px/1 var(--display); font-style: normal; color: #0b0e13;
+  background: linear-gradient(#fff3b0, #ffd84a); box-shadow: 0 0 10px rgba(255,216,74,.6); text-align: center; }
+#speedo .gear.pop { animation: spPop .32s cubic-bezier(.2,1.8,.4,1); }
+@keyframes spPop { from { transform: scale(1.7); filter: brightness(2); } }
+#speedo .dial.red .gear { background: #ff3b2f; color: #fff; box-shadow: 0 0 14px #ff3b2f; animation: spRed .16s steps(1) infinite; }
+@keyframes spRed { 50% { background: #fff; color: #ff3b2f; } }
+#speedo .gball { position: relative; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+#speedo .gball::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: rgba(255,255,255,.3); }
+#speedo .gball i { position: absolute; left: 50%; top: -2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #3ff0ff; }
+#speedo.boost .dial { animation: spShake .08s linear infinite; box-shadow: 0 6px 22px rgba(0,0,0,.55), 0 0 36px rgba(70,200,255,.9); }
+#speedo.boost .fill { stroke: #46c8ff; }
+@keyframes spShake { 25% { transform: translate(.7px, -.5px); } 75% { transform: translate(-.6px, .5px); } }
+#speedo .bars { display: grid; gap: 5px; width: 184px; }
+#speedo .bars > div { display: grid; grid-template-columns: 36px 1fr; align-items: center; gap: 6px; }
 #speedo .bars > div[hidden] { display: none; }
-#speedo .bars em { font: 800 10px Figtree, system-ui, sans-serif; font-style: normal; letter-spacing: 1px; color: rgba(255,255,255,.8); text-shadow: 0 1px 2px #000; text-align: right; }
-#speedo .bars u { display: block; height: 6px; border-radius: 3px; background: rgba(0,0,0,.6); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); overflow: hidden; }
-#speedo .bars u i { display: block; height: 100%; border-radius: 3px; transition: width .15s; }
-#speedo .nos u i { background: linear-gradient(90deg, #1e7bff, #46e0ff); box-shadow: 0 0 6px #46c8ff; }
-#speedo .body.ok u i { background: #7cf29a; } #speedo .body.mid u i { background: #ffc94a; }
-#speedo .body.low u i { background: #ff5e5b; animation: spRed .5s steps(1) infinite; }
+#speedo .bars em { font: 800 10px Figtree, system-ui, sans-serif; font-style: normal; letter-spacing: 1px; color: rgba(255,255,255,.85); text-shadow: 0 1px 2px #000; text-align: right; }
+#speedo .bars u { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; height: 7px; }
+#speedo .bars u i { display: block; border-radius: 1.5px; background: rgba(0,0,0,.55); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); transition: background .15s, box-shadow .15s; transform: skewX(-18deg); }
+#speedo .nos u i.on { background: linear-gradient(#8ff0ff, #1e7bff); box-shadow: 0 0 6px #46c8ff; }
+#speedo .body.ok u i.on { background: #7cf29a; box-shadow: 0 0 5px rgba(124,242,154,.6); }
+#speedo .body.mid u i.on { background: #ffc94a; box-shadow: 0 0 5px rgba(255,201,74,.6); }
+#speedo .body.low u i.on { background: #ff5e5b; box-shadow: 0 0 6px #ff5e5b; animation: spBlink .5s steps(1) infinite; }
 #speedo .extra span { display: block; font-size: 15px; font-weight: 600; margin-top: 3px; color: rgba(255,255,255,.88); text-shadow: 0 0 2px #000, 0 1px 3px #000; }
 #speedo .extra .stn::before { content: '♪ '; color: #ffd84a; }
 
@@ -753,8 +776,8 @@ body:has(#shop:not([hidden])) #bottomleft, body:has(#lsc:not([hidden])) #bottoml
   #ammo b { font-size: 21px; }
   #ammo span { font-size: 16px; }
   #bottomright { right: 14px; bottom: 14px; }
-  #speedo .dial { width: 128px; height: 128px; } #speedo .bars { width: 128px; }
-  #speedo .mid { top: 58px; } #speedo .mid b { font-size: 26px; } #speedo .gear { margin-top: 2px; font-size: 12px; }
+  #speedo .dial { width: 132px; height: 132px; } #speedo .bars, #speedo .shift { width: 132px; } #speedo .shift i { width: 10px; }
+  #speedo .mid { top: 80px; } #speedo .num { font-size: 24px; } #speedo .gear { margin-top: 2px; font-size: 13px; }
   #areaName { font-size: 24px; }
   #streetName { font-size: 16px; }
   #vehName { font-size: 30px; }
@@ -1570,11 +1593,11 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 #menu.leaving #mmMode { transition: opacity .4s; opacity: 0; }
 @media (max-width: 640px), (max-aspect-ratio: 4/5) { #mmMode { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
 /* story mode's pause Online tab: the way back out (main.js) */
-#storyLeave { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 0 12px; }
-#storyLeave[hidden] { display: none; }
+#storyLeave, #onlineLeave { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 0 12px; }
+#storyLeave[hidden], #onlineLeave[hidden] { display: none; }
 #storyLeave p { flex: 1 0 100%; margin: 0 0 4px; opacity: .85; }
-#storyLeave button { font: 600 17px/1 var(--hud); text-transform: uppercase; letter-spacing: 1px; color: #fff; background: rgba(255,255,255,.12); border: 0; padding: 10px 18px 9px; cursor: pointer; }
-#storyLeave button:hover, #storyLeave button:focus-visible { background: #fff; color: #000; outline: none; }
+#storyLeave button, #onlineLeave button { font: 600 17px/1 var(--hud); text-transform: uppercase; letter-spacing: 1px; color: #fff; background: rgba(255,255,255,.12); border: 0; padding: 10px 18px 9px; cursor: pointer; }
+#storyLeave button:hover, #storyLeave button:focus-visible, #onlineLeave button:hover, #onlineLeave button:focus-visible { background: #fff; color: #000; outline: none; }
 #storyTv .tvHint { margin-top: 12px; font: 600 15px/1 var(--caption); letter-spacing: .5px; color: #fff; text-shadow: 0 1px 3px #000; text-align: center; }
 #storyTv .tvHint:empty { display: none; }
 #storyTv { align-content: center; }
@@ -1675,3 +1698,23 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 #credFlash { position: fixed; inset: 0; z-index: 44; pointer-events: none; background: #fff; opacity: 0; }
 #credFlash.go { animation: credFlash .9s ease-out; }
 @keyframes credFlash { 0% { opacity: .95; } 100% { opacity: 0; } }
+/* ---- the listing map (src/listmap.js): GTA V's Dynasty 8 / Maze Bank Foreclosures map, blips for every listing ---- */
+.lmap { position: relative; width: 100%; height: 100%; min-height: 160px; background: #2b333d; overflow: hidden; user-select: none; }
+.lmap canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.lmap.still canvas { cursor: default; }
+.lmapZoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 4px; }
+.lmapZoom button { width: 30px; height: 30px; border: 0; border-radius: 3px; background: rgba(0,0,0,.72); color: #fff; font: 700 18px/1 system-ui, sans-serif; cursor: pointer; }
+.lmapZoom button:hover { background: #fff; color: #000; }
+.lmapKey { position: absolute; left: 10px; bottom: 8px; display: flex; gap: 10px; padding: 4px 8px; background: rgba(0,0,0,.66); color: #fff; font: 600 11px/1.2 system-ui, sans-serif; pointer-events: none; }
+.lmapKey span { display: flex; align-items: center; gap: 5px; }
+.lmapKey i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #1b1b1b; background: #fff; }
+.lmapKey i.g { background: #2fa84f; border-color: #fff; }
+.dynMapBig { margin: 4px 0 16px; height: min(360px, 48vh); border-radius: 8px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,.25); position: relative; }
+.dynMapNote { position: absolute; left: 10px; top: 10px; padding: 4px 8px; background: rgba(0,0,0,.66); color: #fff; font: 600 11px/1.2 system-ui, sans-serif; pointer-events: none; }
+.dynMap { height: min(340px, 46vh) !important; }
+.dynCard.pin { outline: 3px solid #1d6b4a; outline-offset: 2px; }
+.lsMap { height: min(320px, 42vh); max-width: 980px; width: calc(100% - 32px); margin: 14px auto 0; border-radius: 4px; overflow: hidden; box-shadow: 0 1px 6px rgba(0,0,0,.25); }
+.lsCard.pin { box-shadow: 0 0 0 3px #9b1628, 0 1px 3px rgba(0,0,0,.15); }
+#shopMap { position: absolute; left: calc(3vw + min(440px, 100%) + 24px); top: calc(8vh + 90px); width: min(460px, 44vw); aspect-ratio: 4 / 3; border-top: 3px solid #2f7a46; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+@media (max-width: 760px) { #shopMap { position: static; width: 100%; aspect-ratio: 16 / 9; margin-top: 8px; } }
+#onlineLeave button[hidden] { display: none; }

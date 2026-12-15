@@ -23,6 +23,8 @@ export function screenMesh(w = 1.6, h = 0.9) {
   scr.position.z = 0.027; grp.add(bez, scr);
   return grp;
 }
+// the texture the world screens show (a TV in a player's own place plays the game on it too: main.js playTvGame)
+export function gameTex() { if (!wcv) screenMesh(); return wtex; }
 function showHint(text) {
   if (!hint) { hint = Object.assign(document.createElement('div'), { id: 'storyTvHint' }); document.body.append(hint); }
   hint.textContent = text; hint.hidden = !text;

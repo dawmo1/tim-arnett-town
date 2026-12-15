@@ -23,6 +23,7 @@ import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer
 import { say, line } from './npc.js';
 import { initDayNight, updateDayNight, sky as weather, clockText, view as fogView, DAY_SECONDS, weatherAt, todAt, msToHour } from './daynight.js';
 import { createStartMap } from './startmap.js';
+import { listingMap } from './listmap.js';
 import { initAccount } from './account.js';
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
@@ -74,6 +75,8 @@ import * as phone from './phone.js';
 import * as pay from './paytx.js';
 import { STORY, switchMode } from './story/mode.js'; // story mode: offline, its own save (docs/story.md)
 import * as story from './story/index.js';
+import { roodhouse, gameTex, showing as tvGameUp } from './story/screens.js';
+import { hold as camHold } from './story/cutscene.js';
 import { FLYNN_LOOK, HOME as STORY_HOME } from './story/cast.js';
 import { initCarMkt } from './carmkt.js'; // Craig's Lot: the player car market
 import * as bounty from './bounty.js'; // contracts on other players' heads (the Loose Ends site)
@@ -585,15 +588,21 @@ function showTab(tab) {
   if (tab === 'map') drawPauseMap();
   if (tab === 'goals') drawGoals();
   if (tab === 'stats') drawStats();
-  if (tab === 'players') ui.setPlayers(playerRows(), net.online);
+  if (tab === 'players') { ui.setPlayers(playerRows(), net.online); if (!STORY) document.getElementById('olStory').hidden = !storyOpen(); }
 }
 // story mode's Online tab: no player list, but the way out (Dain, 2026-12-13): straight Online (the town map), or the main
 // menu. Both reload out of story mode; the story saves on the way (pagehide: saveNow, storyPush)
+// Online's own way out (Dain 2026-12-15: "leave online or leave story mode and go back to main menu instead of having to
+// refresh everything"): Main Menu, or straight into Story Mode once it's unlocked. Every way out saves first and skips
+// the boot intro on the way back (tat-go 'menu': index.html leaves the intro off, modePick.resume ignores it).
+const leaveTo = (story, go) => { fx.soundUi('confirm'); saveNow(); try { sessionStorage.setItem('tat-go', go); } catch { /* private mode */ } switchMode(story); };
 if (STORY) {
-  document.getElementById('storyLeave').hidden = false; document.getElementById('playerList').hidden = true;
-  const out = (go) => { fx.soundUi('confirm'); saveNow(); try { if (go) sessionStorage.setItem('tat-go', '1'); } catch { /* private mode */ } switchMode(false); };
-  document.getElementById('slOnline').addEventListener('click', () => out(true));
-  document.getElementById('slMenu').addEventListener('click', () => out(false));
+  document.getElementById('storyLeave').hidden = false; document.getElementById('playerList').hidden = true; document.getElementById('onlineLeave').hidden = true;
+  document.getElementById('slOnline').addEventListener('click', () => leaveTo(false, '1'));
+  document.getElementById('slMenu').addEventListener('click', () => leaveTo(false, 'menu'));
+} else {
+  document.getElementById('olMenu').addEventListener('click', () => leaveTo(false, 'menu'));
+  document.getElementById('olStory').addEventListener('click', () => leaveTo(true, '0'));
 }
 function drawStats() {
   const rows = [['Cash', '$' + eco.cash.toLocaleString('en-US')], ['Bank', '$' + eco.bank.toLocaleString('en-US')], ['Stores robbed', eco.robbed], ['Cars jacked', eco.jacked], ['Cop cars wrecked', eco.copCars],
@@ -4337,7 +4346,8 @@ function atPropertyDoor(p) {
   const bells = inAt(p).map((r) => ({ label: `Ring ${r.name}`, sub: `${r.name} is home: ask them to let you in`, go: () => ringBell(p, r) }));
   if (!property.isOwned(p.id)) { // a For Sale sign: the listing, buy it on the spot with cash (and the bell of anyone who's home)
     openShop(`Dynasty Ate · ${property.fullName(p)}`, [...bells.map((b) => ({ label: b.label, sub: b.sub, tag: '', act: () => { closeShop(); b.go(); } })),
-      { label: `Buy ${property.title(p)}`, sub: `${property.TIERS[p.tier].label} · ${p.addr}, ${p.town} · ${property.isHangar(p) ? `room for ${p.slots} aircraft` : `garage for ${p.slots} cars`}`, price: p.price, buy: () => { property.buy(p, () => true); closeShop(); } }]);
+      { label: `Buy ${property.title(p)}`, sub: `${property.TIERS[p.tier].label} · ${p.addr}, ${p.town} · ${property.isHangar(p) ? `room for ${p.slots} aircraft` : `garage for ${p.slots} cars`}`, price: p.price, buy: () => { property.buy(p, () => true); closeShop(); } }],
+      null, { map: { sel: p.id, items: property.list.filter((q) => q.id === p.id || Math.hypot(q.x - p.x, q.z - p.z) < 2500).map((q) => ({ id: q.id, x: q.x, z: q.z, name: property.title(q), sub: `${q.unit ? q.unit + ' · ' : ''}${q.addr}, ${q.town}`, price: q.price, owned: property.isOwned(q.id), icon: property.isHangar(q) ? 'hangar' : q.tier === 'garage' ? 'garage' : 'house' })) } });
     return;
   }
   if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
@@ -4455,13 +4465,45 @@ function atHomeExit() {
   if (R.part === 'garage') choose('Garage', property.fullName(p), [{ label: 'Leave on foot', go: leaveHome }, property.hasHome(p) && { label: `Go to ${w}`, go: () => enterHome(p, 'home') }, custom]);
   else choose(placeTitle(p), property.fullName(p), [{ label: 'Leave', go: leaveHome }, property.hasGarage(p) && { label: 'Go to garage', sub: `${garage.carsAt(p.id).length} of ${p.slots} cars`, go: () => enterHome(p, 'garage') }, custom]);
 }
+// Video games on the TV in your own place (Dain 2026-12-15: apartments, houses and garage lounges with a TV): the game
+// plays on that TV's screen (story/screens.js, the same one Flynn plays), you sit back with the controller (anim 'game'),
+// and the camera holds over your shoulder on the screen. Its keys are its own while it's up; Esc quits.
+let tvGame = null;
+function playTvGame(s) {
+  if (tvGame || tvGameUp()) return;
+  const scr = s.screen, P = new THREE.Vector3(), N = new THREE.Vector3();
+  scr.getWorldPosition(P); scr.getWorldDirection(N); N.y = 0; N.normalize();
+  // stand a bit back from the screen, facing it; the camera behind your head, looking at the screen
+  const d = Math.max(1.5, Math.min(2.2, Math.hypot(me.x - P.x, me.z - P.z)));
+  me.x = P.x + N.x * d; me.z = P.z + N.z * d; me.h = Math.atan2(P.x - me.x, P.z - me.z); camYaw = me.h;
+  if (me.weapon) selectWeapon(0);
+  const was = scr.material; scr.material = new THREE.MeshBasicMaterial({ map: gameTex(), toneMapped: false });
+  const pad = { lean: 0, react: null, rt: 0 }; me.ch.game = pad; anim.play('game', 1, { loop: true });
+  const back = d + 1.05; // (over the right shoulder, high and well to the side: the head stays off the screen)
+  camHold([P.x + N.x * back - N.z * 1.0, P.y + 0.85, P.z + N.z * back + N.x * 1.0], [P.x - N.z * 0.15, P.y - 0.05, P.z + N.x * 0.15]);
+  const tick = setInterval(() => { pad.rt = Math.max(0, pad.rt - 0.05); if (pad.rt <= 0) pad.react = null; }, 50);
+  tvGame = { s };
+  roodhouse(180, { world: true, steer: (x) => { pad.lean += (x - pad.lean) * 0.25; }, react: (r) => { pad.react = r; pad.rt = r === 'fail' ? 1.4 : 0.8; } })
+    .then((cash) => { if (cash > 0) ui.addFeed(`James Roodhouse Town 5: $${cash.toLocaleString('en-US')} (fake money)`); })
+    .finally(() => {
+      clearInterval(tick); camHold(null); me.ch.game = null; anim.stop('game');
+      scr.material.dispose(); scr.material = was;
+      tvGame = null;
+    });
+}
 function useHome() {
   const s = property.insideNear(me.x, me.z), p = interior.room.prop;
   if (!s) return;
   if (s.kind === 'exit') atHomeExit();
   else if (s.kind === 'bed') sleepHome();
   else if (s.kind === 'wardrobe') openShop('Wardrobe', clothingItems().filter((i) => !/^(Barber|Hair dye|Tattoo|Laser)/.test(i.label)).map((i) => ({ ...i, price: 0 })));
-  else if (s.kind === 'tv') ui.flashPrompt(property.toggleTv(s) ? 'TV on' : 'TV off');
+  else if (s.kind === 'tv') {
+    const on = s.screen.material.color?.getHex?.() !== 0x0a0a0c;
+    choose('TV', property.fullName(p), [
+      { label: 'Play James Roodhouse Town 5', sub: 'Roodhouse Games, 2026. WASD / arrows drive, grab the cash, dodge the cop. Esc quits', go: () => playTvGame(s) },
+      { label: on ? 'Turn it off' : 'Watch TV', go: () => ui.flashPrompt(property.toggleTv(s) ? 'TV on' : 'TV off') },
+    ]);
+  }
   else if (s.kind === 'car') {
     if (!property.hasModShop(p)) { driveOut(p, s.slot); return; }
     choose(s.c.v.T.name, property.fullName(p), [{ label: 'Drive it out', go: () => driveOut(p, s.slot) }, { label: 'Customize', sub: 'Your mod shop: paint, wheels, performance and more', go: () => customizeHere(p, s) }]);
@@ -4490,7 +4532,7 @@ function propertyHint() {
   if (R?.own) {
     const s = property.insideNear(me.x, me.z);
     if (s?.kind === 'lost') { me.x = R.entry.x; me.z = R.entry.z; me.y = R.y; me.vy = 0; return ''; }
-    return s?.kind === 'exit' ? 'Press <kbd>E</kbd> to leave' : '';
+    return s?.kind === 'exit' ? 'Press <kbd>E</kbd> to leave' : s?.kind === 'tv' && !tvGame ? 'Press <kbd>E</kbd> to use the TV' : ''; // (the TV: Dain 2026-12-15, video games on it)
   }
   if (R) return biz.doorHint(me, R);
   if (!me.seat) { const oh = offerHint(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh); if (oh) return oh; } // a street event waiting to be started
@@ -4788,10 +4830,22 @@ function openShop(title, items, rebuild, opt = {}) { // rebuild: () => items, re
     }
   };
   shopPic(null);
+  shopMapShow(opt.map);
   render();
   el.hidden = false;
   ui.el.pause.hidden = true;
   list.querySelector('button:not(:disabled)')?.focus({ focusVisible: true }); // (the first row picked: Enter takes it)
+}
+// the map beside a For Sale menu (Dain 2026-12-15, GTA V style): where the place is, the other listings round it
+// (opt.map = { items, sel }: listmap.js pins)
+let shopMapNow = null;
+function shopMapShow(m) {
+  const box = document.getElementById('shopMap'); if (!box) return;
+  shopMapNow?.destroy(); shopMapNow = null; box.innerHTML = '';
+  box.hidden = !m;
+  if (!m) return;
+  shopMapNow = listingMap({ items: m.items, sel: m.sel, zoom: 0.16, still: true });
+  box.append(shopMapNow.el);
 }
 // the picture beside the shop list: the gun on the row you're on (it.pic: its model in weapons.glb)
 function shopPic(it) {
@@ -4813,7 +4867,7 @@ function shopKey(e) {
   rows[n].focus(); rows[n].scrollIntoView({ block: 'nearest' }); fx.soundUi('click');
   return true;
 }
-function closeShop() { shopOpen = false; paused = false; document.getElementById('shop').hidden = true; lockMouse(); const f = shopOnClose; shopOnClose = null; f?.(); }
+function closeShop() { shopOpen = false; paused = false; document.getElementById('shop').hidden = true; shopMapShow(null); lockMouse(); const f = shopOnClose; shopOnClose = null; f?.(); }
 // K: the drug stash (drugs.js) on the weapon wheel; K again closes it
 function openStash() {
   if (shopOpen || paused || phone.isOpen()) return;
@@ -5286,6 +5340,7 @@ function hostChores(dt, nowMs) {
 let sendT = 0, uiT = 0, mmT = 0, lastArea = '';
 function updateHud(dt, t) {
   compassFrame(camYaw, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, !paused && !shopOpen && !minigames.isOpen() && !interior.room && !(spawnCam && !spawnCam.hud) && !adm.spectate); // (with the HUD on the spawn swoop)
+  ui.setSpeedo(me.veh, me.veh && !me.veh.T.bike ? currentStation().name : '', me.veh ? me.veh.nitro ?? 1 : 0, dt); // (every frame: the needle and rings ease, ui.js)
   uiT -= dt;
   if (uiT <= 0) {
     uiT = 0.2;
@@ -5300,7 +5355,6 @@ function updateHud(dt, t) {
     if (me.veh && !me.seat && drunk.lvl > 0.6 && Math.abs(me.veh.speed) > 5 && wanted.stars === 0 && Math.random() < 0.1) crime('drunk', me.veh.x, me.veh.y, me.veh.z);
     if (wanted.stars >= 5 && !me.dead) { survive5 += 0.2; if (survive5 >= 60) goalDone('survive5'); } else survive5 = 0;
     if (ui.setStars(wanted.stars, wanted.search)) fx.soundWanted(); // no banner: the stars alone show it
-    ui.setSpeedo(me.veh, me.veh && !me.veh.T.bike ? currentStation().name : '', me.veh ? me.veh.nitro ?? 1 : 0);
     const [area, street] = W.areaAt(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z); ui.showArea(area, street);
     if (waypoint && Math.hypot(waypoint.x - me.x, waypoint.z - me.z) < 25) { waypoint = null; gpsRoute = null; ui.help('You reached your waypoint.', 3, false); }
     const wk = WEAPONS[me.weapon];
