@@ -1,0 +1,167 @@
+// Abusive reads and writes against database.rules.json on the Realtime Database emulator: what a signed-in stranger
+// ("evil") must not be able to do to someone else ("vic"), and what the game itself has to be allowed to do.
+//   java -jar firebase-database-emulator-v4.11.2.jar --port 9411   (the jar: ~/.cache/firebase/emulators)
+//   node tools/rules-test.mjs [rules file] [port]
+// Every line is ok (the rules did what we want) or HOLE; the exit code is the number of HOLEs. Lines marked KNOWN are
+// allowed on purpose or still open (see CLAUDE.md, "Rules review"). Signed-in requests use ?auth=<unsigned token>
+// (an Authorization: Bearer header is an owner on the emulator, whatever is in it: rules are skipped).
+import fs from 'node:fs';
+const FILE = process.argv[2] || new URL('../database.rules.json', import.meta.url).pathname, EMU = 'http://127.0.0.1:' + (process.argv[3] || 9411), NS = 'rules-test';
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const token = (uid) => b64({ alg: 'none', typ: 'JWT' }) + '.' + b64({ sub: uid, user_id: uid, iss: 'https://securetoken.google.com/' + NS, aud: NS, iat: 0, exp: 9999999999, auth_time: 0, firebase: { sign_in_provider: 'anonymous', identities: {} } }) + '.';
+async function rest(method, p, body, uid = 'owner', q = '') {
+  const h = { 'content-type': 'application/json' }; if (uid === 'owner') h.Authorization = 'Bearer owner'; else if (uid) q += '&auth=' + token(uid);
+  const r = await fetch(`${EMU}/${p}.json?ns=${NS}${q}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+  let j = null; try { j = await r.json(); } catch {}
+  return { ok: r.ok, status: r.status, body: j };
+}
+const TS = { '.sv': 'timestamp' };
+let bad = 0;
+async function t(name, expect, method, p, body, uid = 'evil') {
+  const r = await rest(method, p, body, uid);
+  const got = r.ok ? 'ALLOW' : 'DENY';
+  const flag = got === expect ? 'ok  ' : 'HOLE'; if (got !== expect) bad++;
+  console.log(`${flag} ${got.padEnd(5)} (want ${expect}) ${name}${r.ok ? '' : ' [' + r.status + ']'}`);
+  return r;
+}
+(async () => {
+  const pr = await fetch(`${EMU}/.settings/rules.json?ns=${NS}`, { method: 'PUT', headers: { Authorization: 'Bearer owner' }, body: fs.readFileSync(FILE) });
+  console.log('rules', await pr.text());
+  const now = Date.now();
+  await rest('PUT', '', {
+    profiles: { vic: { cash: 500, t: 1 } }, secret: { adminCode: 'sesame-test' }, admins: { adm1: true }, accountPw: { vic: { n: 'vicky', p: 'hunter22', t: 1 } },
+    usernames: { vicky: 'vic' }, storySaves: { vic: { v: 1, t: 1, d: 'x' } }, dms: { vic: { m1: { f: 'pal', n: 'Pal', m: 'hi', t: now } } },
+    decalImg: { abc123: { u: 'vic', d: 'data:image/png;base64,AAAA', t: now } }, reports: { r1: { u: 'vic', n: 'V', m: 'bug', v: '1', w: 'x', t: now } },
+    rooms: { WORLD: {
+      players: { vic: { n: 'Vic', h: now, s: [1, 2, 3] }, ghost: { n: 'Ghost', h: now - 400000 } },
+      vehicles: { v1: { x: 1, z: 2, ti: 0 } }, cops: { vic: { a: 1 } }, cells: { '1_1': { p: { vic: { 0: 1 } }, v: { v1: { x: 1 } }, a: { vic: { t: 1 } } } },
+      meta: { active: now, reset: now - 86400000 * 2 }, events: { e1: { from: 'vic', t: now, type: 'hit' }, eold: { from: 'vic', t: now - 120000, type: 'hit' } },
+      world: { off: 0, w: '', sm: 1 }, chat: { c1: { m: 'hello', n: 'Vic', u: 'vic', t: now }, cold: { m: 'old', n: 'Vic', u: 'vic', t: now - 120000 } },
+      carmkt: { listing1: { s: 'vic', n: 'Vic', p: 5000, c: '{"ti":0,"x":1}', t: now }, listold: { s: 'vic', n: 'Vic', p: 5000, c: '{"ti":0,"x":1}', t: now - 4 * 86400000 } },
+      bounties: { vic: { a: 5000, n: 'Vic', by: { pal: 5000 }, t: now }, evil: { a: 5000, n: 'Evil', by: { pal: 5000 }, t: now }, oldie: { a: 5000, n: 'O', by: { pal: 5000 }, t: now - 3 * 86400000 } },
+      payouts: { vic: { p1: { a: 100, w: 'hit', n: 'x', t: 1 } } },
+      mkt: { ARNT: { d: 0.1, t: now } },
+    } },
+  });
+  console.log('--- reading what is not yours');
+  await t('read root', 'DENY', 'GET', '');
+  await t('read rooms/WORLD signed out', 'DENY', 'GET', 'rooms/WORLD', undefined, '');
+  await t('read rooms/WORLD signed in (by design)', 'ALLOW', 'GET', 'rooms/WORLD/players');
+  await t('read rooms/OTHER', 'DENY', 'GET', 'rooms/OTHER');
+  for (const p of ['profiles/vic', 'profiles', 'dms/vic', 'accountPw', 'accountPw/vic', 'secret', 'secret/adminCode', 'adminKeys', 'storySaves/vic', 'reports', 'payouts/vic', 'decalImg', 'usernames']) await t('read ' + p, 'DENY', 'GET', p);
+  console.log('--- other people\'s saves and accounts');
+  await t('write profiles/vic/cash', 'DENY', 'PUT', 'profiles/vic/cash', 1);
+  await t('delete profiles/vic', 'DENY', 'DELETE', 'profiles/vic');
+  await t('delete profiles', 'DENY', 'DELETE', 'profiles');
+  await t('own profile, extra field', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, junk: 'x' });
+  await t('own profile, cash over cap', 'DENY', 'PUT', 'profiles/evil', { cash: 2e9, t: 1 });
+  await t('own profile ok', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1 });
+  await t('write storySaves/vic', 'DENY', 'PUT', 'storySaves/vic', { v: 1, t: 1, d: '' });
+  await t('write accountPw/vic', 'DENY', 'PUT', 'accountPw/vic', { n: 'vicky', p: 'stolen1', t: 1 });
+  await t('take over username vicky', 'DENY', 'PUT', 'usernames/vicky', 'evil');
+  await t('delete username vicky', 'DENY', 'DELETE', 'usernames/vicky');
+  console.log('--- admin');
+  await t('admins/evil = true without the code', 'DENY', 'PUT', 'admins/evil', true);
+  await t('adminKeys/evil wrong', 'ALLOW', 'PUT', 'adminKeys/evil', 'guess');
+  await t('admins/evil = true with a wrong key', 'DENY', 'PUT', 'admins/evil', true);
+  await t('remove admin adm1', 'DENY', 'DELETE', 'admins/adm1');
+  await t('write adminKeys/adm1', 'DENY', 'PUT', 'adminKeys/adm1', 'x');
+  await t('write secret', 'DENY', 'PUT', 'secret/adminCode', 'mine');
+  await t('world state (time / weather)', 'DENY', 'PUT', 'rooms/WORLD/world', { off: 5, w: 'storm', sm: 1 });
+  await t('delete world state', 'DENY', 'DELETE', 'rooms/WORLD/world');
+  await t('admin: right key', 'ALLOW', 'PUT', 'adminKeys/adm2', 'sesame-test', 'adm2');
+  await t('admin: admins/adm2 = true with the code', 'ALLOW', 'PUT', 'admins/adm2', true, 'adm2');
+  await t('admin: world state', 'ALLOW', 'PUT', 'rooms/WORLD/world', { off: 5, w: 'storm', sm: 1 }, 'adm2');
+  for (const w of ['clear', '', 'cloudy', 'rain', 'fog', 'snow']) await t('admin: weather "' + w + '"', 'ALLOW', 'PUT', 'rooms/WORLD/world', { off: 5, w, sm: 1 }, 'adm2');
+  await t('admin: weather "clearx"', 'DENY', 'PUT', 'rooms/WORLD/world', { off: 5, w: 'clearx', sm: 1 }, 'adm2');
+  console.log('--- deleting the world');
+  for (const p of ['rooms', 'rooms/WORLD', 'rooms/WORLD/players', 'rooms/WORLD/vehicles', 'rooms/WORLD/cells', 'rooms/WORLD/cops', 'rooms/WORLD/events', 'rooms/WORLD/chat', 'rooms/WORLD/carmkt', 'rooms/WORLD/bounties', 'rooms/WORLD/payouts', 'rooms/WORLD/mkt', 'rooms/WORLD/meta', 'dms', 'decalImg', 'reports', 'usernames', 'admins']) await t('delete ' + p, 'DENY', 'DELETE', p);
+  await t('refresh while someone is active', 'DENY', 'PATCH', 'rooms/WORLD', { vehicles: null, cells: null, cops: null, events: null, world: null, 'meta/reset': TS });
+  await t('meta/reset alone while active', 'DENY', 'PUT', 'rooms/WORLD/meta/reset', TS);
+  await t('delete meta/reset (lets a second refresh run today)', 'DENY', 'DELETE', 'rooms/WORLD/meta/reset');
+  await t('delete meta/active', 'DENY', 'DELETE', 'rooms/WORLD/meta/active');
+  await t('meta/active in the past', 'DENY', 'PUT', 'rooms/WORLD/meta/active', 5);
+  await t('meta junk', 'DENY', 'PUT', 'rooms/WORLD/meta/junk', 1);
+  await t('unknown room key', 'DENY', 'PUT', 'rooms/WORLD/junk', 1);
+  await t('other room', 'DENY', 'PUT', 'rooms/OTHER/players/evil', { n: 'x' });
+  console.log('--- players');
+  await t('rename vic', 'DENY', 'PUT', 'rooms/WORLD/players/vic/n', 'Loser');
+  await t('delete live vic', 'DENY', 'DELETE', 'rooms/WORLD/players/vic');
+  await t('delete a ghost (5 min stale, by design)', 'ALLOW', 'DELETE', 'rooms/WORLD/players/ghost');
+  await t('own record, name too long', 'DENY', 'PUT', 'rooms/WORLD/players/evil', { n: 'x'.repeat(17) });
+  await t('own record, junk field', 'DENY', 'PUT', 'rooms/WORLD/players/evil', { n: 'x', junk: 1 });
+  await t('own record, fake heartbeat in the future', 'DENY', 'PUT', 'rooms/WORLD/players/evil', { n: 'x', h: now + 9e9 });
+  await t('own record, huge state string', 'DENY', 'PUT', 'rooms/WORLD/players/evil', { n: 'x', s: ['y'.repeat(5000)] });
+  await t('fast state for vic', 'DENY', 'PUT', 'rooms/WORLD/cells/1_1/p/vic', { 0: 99 });
+  await t('ambient for vic', 'DENY', 'PUT', 'rooms/WORLD/cells/1_1/a/vic', { t: 1 });
+  await t('cops for vic', 'DENY', 'PUT', 'rooms/WORLD/cops/vic', { a: 2 });
+  await t('cell with a junk name', 'DENY', 'PUT', 'rooms/WORLD/cells/' + 'x'.repeat(40) + '/p/evil', { 0: 1 });
+  console.log('--- events and chat');
+  await t('event as vic (from spoofed)', 'DENY', 'PUT', 'rooms/WORLD/events/e9', { from: 'vic', t: now, type: 'adm', op: 'kick', to: '*' });
+  await t('change vic\'s event', 'DENY', 'PUT', 'rooms/WORLD/events/e1', { from: 'evil', t: TS, type: 'x' });
+  await t('delete vic\'s fresh event', 'DENY', 'DELETE', 'rooms/WORLD/events/e1');
+  await t('delete a 2-minute-old event (cleanup, by design)', 'ALLOW', 'DELETE', 'rooms/WORLD/events/eold');
+  await t('own event', 'ALLOW', 'PUT', 'rooms/WORLD/events/e10', { from: 'evil', t: TS, type: 'x' });
+  await t('own event, stamped in the future (replays to everyone who joins)', 'DENY', 'PUT', 'rooms/WORLD/events/e12', { from: 'evil', t: now + 9e9, type: 'boom' });
+  await t('KNOWN own event, 300 KB of junk (no size limit on events)', 'ALLOW', 'PUT', 'rooms/WORLD/events/e11', { from: 'evil', t: TS, type: 'x', junk: 'z'.repeat(300000) });
+  await t('chat as vic (u spoofed)', 'DENY', 'PUT', 'rooms/WORLD/chat/c9', { m: 'hi', n: 'Vic', u: 'vic', t: now });
+  await t('chat with no u at all (unsigned line)', 'DENY', 'PUT', 'rooms/WORLD/chat/c8', { m: 'hi', n: 'Vic', t: now });
+  await t('chat: rewrite vic\'s line', 'DENY', 'PUT', 'rooms/WORLD/chat/c1', { m: 'I said this', n: 'Vic', u: 'evil', t: now });
+  await t('chat: delete a fresh line', 'DENY', 'DELETE', 'rooms/WORLD/chat/c1');
+  await t('chat: 121 characters', 'DENY', 'PUT', 'rooms/WORLD/chat/c7', { m: 'x'.repeat(121), n: 'E', u: 'evil', t: now });
+  await t('chat: 300 KB junk field', 'DENY', 'PUT', 'rooms/WORLD/chat/c6', { m: 'x', n: 'E', u: 'evil', t: now, junk: 'z'.repeat(300000) });
+  await t('chat: a notice line (s: 1, the game sends these)', 'ALLOW', 'PUT', 'rooms/WORLD/chat/c5', { m: 'x', n: 'E', u: 'evil', t: TS, s: 1 });
+  await t('chat: a normal line', 'ALLOW', 'PUT', 'rooms/WORLD/chat/c4', { m: 'x', n: 'E', u: 'evil', t: TS });
+  await t('chat: stamped in the future (never ages out)', 'DENY', 'PUT', 'rooms/WORLD/chat/c3', { m: 'x', n: 'E', u: 'evil', t: now + 9e9 });
+  await t('chat: delete a minute-old line (cleanup, by design)', 'ALLOW', 'DELETE', 'rooms/WORLD/chat/cold');
+  await t('chat: admin deletes a fresh line', 'ALLOW', 'DELETE', 'rooms/WORLD/chat/c1', undefined, 'adm2');
+  console.log('--- vehicles (shared by design: anyone drives / wrecks any car)');
+  await t('vehicle: delete one (by design)', 'ALLOW', 'DELETE', 'rooms/WORLD/vehicles/v1');
+  await t('KNOWN vehicle: 300 KB junk field (no size limit on car records)', 'ALLOW', 'PUT', 'rooms/WORLD/vehicles/v2', { x: 1, z: 1, ti: 0, junk: 'z'.repeat(300000) });
+  await t('vehicle: bad id', 'DENY', 'PUT', 'rooms/WORLD/vehicles/' + 'a'.repeat(60), { x: 1, z: 1, ti: 0 });
+  await t('fast vehicle: junk field', 'DENY', 'PUT', 'rooms/WORLD/cells/1_1/v/v1', { x: 1, junk: 'z' });
+  console.log('--- money: payouts, contracts, car market');
+  await t('KNOWN contract payout to myself, $10M, from nothing (anyone may owe anyone; own cash is client-side anyway)', 'ALLOW', 'PUT', 'rooms/WORLD/payouts/evil/px1', { a: 10000000, w: 'hit', n: 'x', t: now });
+  await t('KNOWN contract payout to vic from nothing', 'ALLOW', 'PUT', 'rooms/WORLD/payouts/vic/px2', { a: 10000000, w: 'hit', n: 'x', t: now });
+  await t('overwrite vic\'s payout', 'DENY', 'PUT', 'rooms/WORLD/payouts/vic/p1', { a: 1, w: 'hit', n: 'x', t: now });
+  await t('delete vic\'s payout', 'DENY', 'DELETE', 'rooms/WORLD/payouts/vic/p1');
+  await t('payout over $10M', 'DENY', 'PUT', 'rooms/WORLD/payouts/vic/px3', { a: 10000001, w: 'hit', n: 'x', t: now });
+  await t('contract: lower vic\'s', 'DENY', 'PUT', 'rooms/WORLD/bounties/vic', { a: 1000, n: 'Vic', by: { evil: 1000 }, t: now });
+  await t('contract: delete vic\'s', 'DENY', 'DELETE', 'rooms/WORLD/bounties/vic');
+  await t('contract: on myself', 'DENY', 'PUT', 'rooms/WORLD/bounties/evil', { a: 7000, n: 'E', by: { pal: 5000, evil: 2000 }, t: now });
+  await t('contract: add without my share', 'DENY', 'PUT', 'rooms/WORLD/bounties/vic', { a: 9000, n: 'Vic', by: { pal: 5000 }, t: now });
+  await t('contract: add in pal\'s name', 'DENY', 'PUT', 'rooms/WORLD/bounties/vic', { a: 9000, n: 'Vic', by: { pal: 9000 }, t: now });
+  await t('contract: over the $250k cap', 'DENY', 'PUT', 'rooms/WORLD/bounties/vic', { a: 300000, n: 'Vic', by: { pal: 5000, evil: 295000 }, t: now });
+  await t('contract: fair add', 'ALLOW', 'PUT', 'rooms/WORLD/bounties/vic', { a: 7000, n: 'Vic', by: { pal: 5000, evil: 2000 }, t: now });
+  await t('KNOWN contract: rename the target while adding', 'ALLOW', 'PUT', 'rooms/WORLD/bounties/vic', { a: 9000, n: 'Other', by: { pal: 5000, evil: 4000 }, t: now });
+  await t('KNOWN contract: drop pal\'s share from the list while adding (pal loses the refund)', 'ALLOW', 'PUT', 'rooms/WORLD/bounties/vic', { a: 10000, n: 'Vic', by: { evil: 5000 }, t: now });
+  await t('contract: delete the one on me (target may: collect / survive)', 'ALLOW', 'DELETE', 'rooms/WORLD/bounties/evil');
+  await t('contract: delete an expired one (by design)', 'ALLOW', 'DELETE', 'rooms/WORLD/bounties/oldie');
+  await t('car market: delete vic\'s listing without paying', 'DENY', 'DELETE', 'rooms/WORLD/carmkt/listing1');
+  await t('car market: list as vic', 'DENY', 'PUT', 'rooms/WORLD/carmkt/listing9', { s: 'vic', n: 'Vic', p: 100, c: '{"ti":0,"x":1}', t: TS });
+  await t('car market: change vic\'s price', 'DENY', 'PUT', 'rooms/WORLD/carmkt/listing1/p', 100);
+  await t('car market: payout with no sale', 'DENY', 'PUT', 'payouts/vic/listing1', { a: 5000, w: 'car', b: 'evil', t: TS });
+  await t('car market: payout to myself for a made-up sale', 'DENY', 'PUT', 'payouts/evil/nolisting', { a: 5000000, w: 'car', b: 'vic', t: TS });
+  await t('car market: buy at the wrong price', 'DENY', 'PATCH', '', { 'rooms/WORLD/carmkt/listing1': null, 'payouts/vic/listing1': { a: 100, w: 'car', b: 'evil', t: TS } });
+  await t('car market: buy an expired listing', 'DENY', 'PATCH', '', { 'rooms/WORLD/carmkt/listold': null, 'payouts/vic/listold': { a: 5000, w: 'car', b: 'evil', t: TS } });
+  await t('car market: take the car, payout in someone else\'s name', 'DENY', 'PATCH', '', { 'rooms/WORLD/carmkt/listing1': null, 'payouts/vic/listing1': { a: 5000, w: 'car', b: 'pal', t: TS } });
+  await t('car market: fair buy', 'ALLOW', 'PATCH', '', { 'rooms/WORLD/carmkt/listing1': null, 'payouts/vic/listing1': { a: 5000, w: 'car', b: 'evil', t: TS } });
+  await t('car market: delete vic\'s payout', 'DENY', 'DELETE', 'payouts/vic/listing1');
+  await t('car market: seller banks (deletes) it', 'ALLOW', 'DELETE', 'payouts/vic/listing1', undefined, 'vic');
+  await t('stock move out of range', 'DENY', 'PUT', 'rooms/WORLD/mkt/ARNT', { d: 5, t: now });
+  await t('stock move, junk ticker', 'DENY', 'PUT', 'rooms/WORLD/mkt/zzzzzzzz', { d: 0.1, t: now });
+  await t('stock move within limits (by design: anyone\'s trades move it)', 'ALLOW', 'PUT', 'rooms/WORLD/mkt/ARNT', { d: 0.4, t: now });
+  console.log('--- texts, decals, reports');
+  await t('text as vic', 'DENY', 'PUT', 'dms/pal/x1', { f: 'vic', n: 'Vic', m: 'hi', t: TS });
+  await t('text: change one', 'DENY', 'PUT', 'dms/vic/m1', { f: 'evil', n: 'E', m: 'hi', t: TS });
+  await t('text: delete someone else\'s in vic\'s inbox', 'DENY', 'DELETE', 'dms/vic/m1');
+  await t('text: 201 characters', 'DENY', 'PUT', 'dms/vic/x2', { f: 'evil', n: 'E', m: 'x'.repeat(201), t: TS });
+  await t('text: ok', 'ALLOW', 'PUT', 'dms/vic/x3', { f: 'evil', n: 'E', m: 'hi', t: TS });
+  await t('decal: delete vic\'s', 'DENY', 'DELETE', 'decalImg/abc123');
+  await t('decal: replace vic\'s', 'DENY', 'PUT', 'decalImg/abc123', { u: 'evil', d: 'data:image/png;base64,BBBB', t: TS });
+  await t('decal: not an image', 'DENY', 'PUT', 'decalImg/abc124', { u: 'evil', d: '<script>', t: TS });
+  await t('report: delete', 'DENY', 'DELETE', 'reports/r1');
+  await t('report as vic', 'DENY', 'PUT', 'reports/r2', { u: 'vic', n: 'V', m: 'bug', v: '1', w: 'x', t: TS });
+  console.log(bad ? bad + ' HOLES' : 'all as expected');
+  process.exit(bad);
+})();

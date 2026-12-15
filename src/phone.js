@@ -164,7 +164,11 @@ export function log(type, x, z) {
 // ---------- messages ----------
 const threads = new Map(); // from -> { msgs: [{ msg, time, me? }], unread, replies? }
 // replies (story mode): [{ label, act }] offered under the thread; picking one sends it and runs its act (Dain, 2026-12-14)
-export function text(from, msg, replies = null) {
+export function text(from, msg, replies = null, fromPlayer = false) {
+  // (a player's thread under the name the game itself texts from, e.g. someone calling themselves Loose Ends before
+  // that site ever texted you: theirs moves aside to "Name (2)", the game's own texts never land in a player's thread)
+  const cur = threads.get(from);
+  if (cur && cur.player && !fromPlayer) { let k = from; for (let i = 2; threads.has(k); i++) k = `${from} (${i})`; threads.delete(from); cur.key = k; threads.set(k, cur); }
   if (!threads.has(from)) threads.set(from, { msgs: [], unread: 0 });
   const th = threads.get(from);
   th.msgs.push({ msg: String(msg), time: clockText() }); th.unread++; th.at = performance.now(); th.typing = false; clearTimeout(th.typT);
@@ -184,12 +188,23 @@ export function quick(from, fn) { quicks.set(from, fn); }
 const quickFor = (from) => { try { return quicks.get(from)?.() || []; } catch { return []; } };
 // a text from another player (src/dms.js): their thread can be answered with anything you type
 export function playerText(uid, name, msg) {
-  const th = playerThread(uid, name); text(name, msg); // (the card plays the chime)
+  const th = playerThread(uid, name); text(th.key, msg, null, true); // (the card plays the chime)
   return th;
 }
+// Threads are found by name, and a player's name is whatever they typed: a text under the name of one of the game's
+// own contacts or sites ("Loose Ends", "Arnett Auto") used to turn that thread into a player's (its replies gone),
+// and a second player with the same name took over the first one's thread, so your answers went to whoever texted
+// last. A name that's taken by someone or something else gets a thread of its own: "Name (2)".
 function playerThread(uid, name) {
-  if (!threads.has(name)) threads.set(name, { msgs: [], unread: 0, at: performance.now() });
-  const th = threads.get(name); th.uid = uid; th.player = true; return th;
+  name = String(name || 'Player');
+  let key = name;
+  for (let i = 2; i < 50; i++) {
+    const th = threads.get(key);
+    if (th ? th.player && th.uid === uid : !CHARS[key] && !EXTRA.some((c) => c.name === key) && !CONTACTS().some((c) => c.name === key)) break;
+    key = `${name} (${i})`;
+  }
+  if (!threads.has(key)) threads.set(key, { msgs: [], unread: 0, at: performance.now() });
+  const th = threads.get(key); th.uid = uid; th.player = true; th.key = key; return th;
 }
 let reactAt = -1e9;
 function react(kind) {
@@ -347,7 +362,7 @@ function messages() {
 function pickPlayer() {
   const ps = (ctx.players?.() || []).sort((a, b) => a.name.localeCompare(b.name));
   if (!ps.length) return { title: 'New Message', color: '#1c1c1e', rows: [{ label: 'Nobody else is online', sub: 'Texts reach players who are online now' }] };
-  return { title: 'New Message', color: '#1c1c1e', rows: ps.map((p) => ({ label: p.name, av: p.name, sub: p.where || 'Online', act: () => { stack.pop(); playerThread(p.uid, p.name); openThread(p.name); } })) };
+  return { title: 'New Message', color: '#1c1c1e', rows: ps.map((p) => ({ label: p.name, av: p.name, sub: p.where || 'Online', act: () => { stack.pop(); openThread(playerThread(p.uid, p.name).key); } })) };
 }
 // a conversation (Dain, 2026-12-14: "make the text message thing way better"): bubbles, the time, a typing bubble while
 // they answer, Delivered under yours, and the replies you can send as buttons at the bottom
