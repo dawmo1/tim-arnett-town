@@ -392,7 +392,7 @@ def dually_extra(M, S, Sf, lo):
         return
     # gooseneck hitch ball in the bed, cab clearance lamps, towing mirrors
     yb = y_of(S, axles(S)[1])
-    cyl(M, (0, yb, S.get('bed_floor', 0.9)), (0, yb, S.get('bed_floor', 0.9) + 0.08), 0.035, 8, 'chrome', 'body')
+    cyl(M, (0, yb, S.get('bed_floor', 0.9) - 0.01), (0, yb, S.get('bed_floor', 0.9) + 0.08), 0.035, 8, 'chrome', 'body')  # (its foot under the floor)
     C = S['cabin']
     for x in (-0.5, -0.25, 0, 0.25, 0.5):
         box(M, (x, y_of(S, C['r1']) + 0.02, C['roof'] + 0.03), (0.08, 0.04, 0.03), RF, 'lamp_amber', 'cabin')
@@ -613,10 +613,10 @@ def build_schoolbus(key):
             slab(M, xa, xb, fl - 0.65, fl + 0.62, 1.02, 1.2, 'paint', 'body', r=0.08 if not lo else 0, seg=seg)
             if not lo:
                 slab(M, xa, xb, fl + 0.62, yW, 0.62, 1.2, 'paint', 'body', caps=(True, False))
-        panel(M, (0, yF + 0.148, 1.12), RF, 1.3, 0.62, 'trim', 'hood')
+        panel(M, (0, yF + 0.147, 1.12), RF, 1.3, 0.62, 'trim', 'hood')
         if not lo:
             for k in range(6):
-                panel(M, (0, yF + 0.145, 0.86 + k * 0.1), RF, 1.24, 0.025, 'chrome', 'hood')
+                panel(M, (0, yF + 0.144, 0.86 + k * 0.1), RF, 1.24, 0.025, 'chrome', 'hood')
         for sx in (1, -1):
             box(M, (sx * 0.78, yF + 0.13, 1.08), (0.24, 0.04, 0.2), RF, 'lamp_head', 'hood')
             if not lo:
@@ -655,9 +655,9 @@ def build_schoolbus(key):
                 rbox(M, (sx * 1.05, yF + 0.08, 1.82), (0.2, 0.08, 0.2), RF, 'chrome', 'body', seg=(2, 2), e=0.5)
             # emergency door at the back with a window, plate, SCHOOL BUS header
             panel(M, (0, yR - 0.044, 1.75), RB, 1.0, 1.95, 'trim', 'body')
-            panel(M, (0, yR - 0.047, 2.25), RB, 0.85, 0.7, 'glass', 'body')
+            panel(M, (0, yR - 0.04, 2.25), RB, 0.85, 0.7, 'glass', 'body')  # (the window and the plate 4 mm out from the door: they used to sit behind it)
             decal(M, (0, yR - 0.046, 2.95), RB, 1.3, 0.26, 'body', UV_SCHOOLBUS)
-            panel(M, (0, yR - 0.046, 1.0), RB, 0.305, 0.152, 'plate', 'body', uv=(0.0, 0.0, 0.5, 0.25))
+            panel(M, (0, yR - 0.04, 1.0), RB, 0.305, 0.152, 'plate', 'body', uv=(0.0, 0.0, 0.5, 0.25))
             for sx in (1, -1):
                 panel(M, (sx * 0.95, yR - 0.046, 2.25), RB, 0.25, 0.7, 'glass', 'body')
         for sx in (1, -1):
@@ -742,19 +742,20 @@ def build_stepvan(key, icecream=False):
                 # rear roll-up door slats
                 for k in range(10):
                     panel(M, (0, yR + 0.004, 0.75 + k * 0.2), RB, W - 0.3, 0.012, 'trim', 'body')
-                panel(M, (0, yR + 0.005, 0.7), RB, 0.305, 0.152, 'plate', 'body', uv=(0.0, 0.0, 0.5, 0.25))
+                panel(M, (0, yR + 0.008, 0.7), RB, 0.305, 0.152, 'plate', 'body', uv=(0.0, 0.0, 0.5, 0.25))  # (over the slats)
         else:
             # serving window on the curb side (right, -x) with an awning, menu boards, a giant cone on the roof
             yc = yN + 2.6
-            panel(M, (-(W / 2 + 0.004), yc, 1.75), RX(-1), 1.6, 0.85, 'glass', 'body')
-            if not lo:
-                panel(M, (-(W / 2 + 0.006), yc, 1.75), RX(-1), 1.7, 0.95, 'chrome', 'body')
+            if lo:
+                panel(M, (-(W / 2 + 0.004), yc, 1.75), RX(-1), 1.6, 0.85, 'glass', 'body')
+            else:  # (the near model has only the outer pane: two panes 4 mm apart, a frame 2 mm between them, flickered)
+                panel(M, (-(W / 2 + 0.005), yc, 1.75), RX(-1), 1.7, 0.95, 'chrome', 'body')
                 panel(M, (-(W / 2 + 0.008), yc, 1.75), RX(-1), 1.6, 0.85, 'glass', 'body')
                 Ra = (V3((0, -1, 0)), V3((-0.6, 0, 0.8)).normalized(), V3((-0.8, 0, -0.6)).normalized())
                 box(M, (-(W / 2 + 0.25), yc, 2.38), (1.9, 0.55, 0.02), Ra, 'paint2', 'body')
                 slab(M, -(W / 2 + 0.3), -(W / 2), yc - 0.85, yc + 0.85, 1.25, 1.3, 'chrome', 'body')
                 for sx in (1, -1):
-                    decal(M, (sx * (W / 2 + 0.006), yN + 1.4 if sx > 0 else yN + 1.25, 2.4), RX(sx), 1.6, 0.4, 'body', UV_SCOOPS)
+                    decal(M, (sx * (W / 2 + 0.006), yN + 1.4 if sx > 0 else yN + 1.25, 2.46), RX(sx), 1.6, 0.4, 'body', UV_SCOOPS)  # (clear of the windows)
                     decal(M, (sx * (W / 2 + 0.007), yR - 0.75, 1.75), RX(sx), 0.95, 0.95, 'body', UV_CONE)
                 decal(M, (0, yR + 0.006, 2.2), RB, 1.6, 0.4, 'body', UV_SCOOPS)
                 panel(M, (0, yR + 0.005, 0.7), RB, 0.305, 0.152, 'plate', 'body', uv=(0.0, 0.0, 0.5, 0.25))
@@ -962,7 +963,7 @@ def build_tractor(key):
             ring = [M.vert((math.cos(math.pi / 2 + 2 * math.pi * k / 3) * 0.2, cy1 + 0.13, 2.3 + math.sin(math.pi / 2 + 2 * math.pi * k / 3) * 0.2)) for k in range(3)]
             M.face(ring, 'decal2', 'cabin', [(0.375, 0.24), (0.27, 0.13), (0.48, 0.13)])
         for sx in (1, -1):
-            box(M, (sx * 0.3, yF + 0.04, 1.42), (0.16, 0.04, 0.1), RF, 'lamp_head', 'hood')
+            box(M, (sx * 0.295, yF + 0.04, 1.42), (0.16, 0.04, 0.1), RF, 'lamp_head', 'hood')  # (its side 5 mm inside the hood's)
             box(M, (sx * (tr / 2 + 0.25), rl + 0.4, 1.62), (0.12, 0.04, 0.1), RB, 'lamp_tail', 'body')
     assemble(key, root, Mh, Ml, None, pivots={'bumpF': (0, yF, 0.6), 'bumpR': (0, yR, 0.8), 'hood': (0, -0.05, 1.7)})
     E(root, 'w_FL', (tf / 2, fl, rf))
@@ -1014,7 +1015,7 @@ def build_combine(key):
         Rw = (V3((1, 0, 0)), V3((0, -0.25, 1)).normalized(), V3((0, -1, -0.25)).normalized())
         panel(M, (0, cy0 + 0.08, (cz0 + cz1) / 2), Rw, cw * 2, cz1 - cz0, 'glass', 'cabin')
         for sx in (1, -1):
-            panel(M, (sx * cw, (cy0 + cy1) / 2 + 0.05, (cz0 + cz1) / 2), RX(sx), cy1 - cy0 - 0.1, cz1 - cz0, 'glass', 'cabin')
+            panel(M, (sx * (cw + 0.003), (cy0 + cy1) / 2 + 0.05, (cz0 + cz1) / 2), RX(sx), cy1 - cy0 - 0.1, cz1 - cz0, 'glass', 'cabin')  # (3 mm out from the back pillar)
             slab(M, sx * cw - 0.04, sx * cw + 0.04, cy0 - 0.04, cy0 + 0.25, cz0, cz1, 'trim', 'cabin')
         slab(M, -cw - 0.1, cw + 0.1, cy0 - 0.15, cy1 + 0.1, cz1, cz1 + 0.16, 'paint2', 'cabin', r=0.05 if not lo else 0, seg=1)
         slab(M, -cw, cw, cy0, cy1, 1.75, cz0, 'paint', 'cabin')
@@ -1233,7 +1234,7 @@ def build_jetski(key):
             for sx in (1, -1):
                 cyl(M, (sx * 0.3, -0.21, 1.12), (sx * 0.4, -0.2, 1.13), 0.022, 6, 'rubber', 'body')
                 rbox(M, (sx * 0.38, -0.45, 1.05), (0.12, 0.03, 0.07), RF, 'trim', 'body', seg=(2, 2), e=0.5)
-                box(M, (sx * 0.3, 0.6, 0.6), (0.22, 1.1, 0.02), RU, 'trim', 'body')  # footwells
+                box(M, (sx * 0.3, 0.6, 0.62), (0.22, 1.1, 0.02), RU, 'trim', 'body')  # footwells
             box(M, (0, L / 2 - 0.02, 0.45), (0.2, 0.12, 0.12), RB, 'trim', 'body')  # jet nozzle
             box(M, (0, L / 2 - 0.05, 0.62), (0.1, 0.03, 0.04), RB, 'lamp_tail', 'body')
     assemble(key, root, Mh, Ml, None)

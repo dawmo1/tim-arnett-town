@@ -82,6 +82,18 @@ def lift(S, dz):
     return zmap(S, lambda z: z + dz)
 
 
+def off_doors(S, t0, t1):
+    """the stretches of t0..t1 that aren't on a door"""
+    out, t = [], t0
+    for d0, d1 in sorted(S['doors']):
+        if d0 > t:
+            out.append((t, min(d0, t1)))
+        t = max(t, d1)
+    if t < t1:
+        out.append((t, t1))
+    return [(a, b) for a, b in out if b - a > 0.005]
+
+
 def proj_panel(M, S, Sf, t0, t1, z0, z1, m, part_fn, uv=None, lo=False, off=0.004):
     """a decal / patch on both flanks between t0..t1, z0..z1 (projected onto the body). part_fn(sx) -> part name"""
     if lo:
@@ -161,7 +173,8 @@ def hothatch_extra(M, S, Sf, lo):
         return
     # red pinstripe across the grille, honeycomb lower intake, side skirts
     G = S['grille']
-    patch(M, Sf, [(G['w'], -3, G['z0'] + 0.01), (-G['w'], -3, G['z0'] + 0.01), (-G['w'], -3, G['z0'] + 0.022), (G['w'], -3, G['z0'] + 0.022)], (0, 1, 0), 6, 1, 0.011, 'lamp_tail', 'body')
+    gw = S.get('_gw', G['w'])  # (the grille's width once it stops short of the lamps)
+    patch(M, Sf, [(gw, -3, G['z0'] + 0.01), (-gw, -3, G['z0'] + 0.01), (-gw, -3, G['z0'] + 0.022), (gw, -3, G['z0'] + 0.022)], (0, 1, 0), 24, 1, 0.0145, 'lamp_tail', 'body', graze=0.45)  # (over the grille's slats)
     for sx in (1, -1):
         tf, tr = axles(S)
         ya, yb = y_of(S, tf) + S['r'] + 0.1, y_of(S, tr) - S['r'] - 0.1
@@ -540,9 +553,10 @@ def lowrider_extra(M, S, Sf, lo):
     spare_tire(M, (0.0, yb + 0.25, 0.55), 0.32, 0.2, lo, part='bumpR')
     cyl(M, (0, yb + 0.02, 0.55), (0, yb + 0.15, 0.55), 0.18, 12, 'chrome', 'bumpR')
     zz = curve(S['belt'], 0.5) - 0.1
-    proj_panel(M, S, Sf, 0.05, 0.95, zz, zz + 0.025, 'chrome', lambda sx: 'body', off=0.006)
+    for t0, t1 in off_doors(S, 0.05, 0.95):  # (the doors carry their own: one on the body under them cut through the handles)
+        proj_panel(M, S, Sf, t0, t1, zz, zz + 0.025, 'chrome', lambda sx: 'body', off=0.006)
     for i, (d0, d1) in enumerate(S['doors']):
-        proj_panel(M, S, Sf, d0 + 0.004, d1 - 0.002, zz, zz + 0.025, 'chrome', lambda sx, i=i: ('doorL' if sx > 0 else 'doorR') + ('' if i == 0 else '2'), off=0.009)
+        proj_panel(M, S, Sf, d0 + 0.004, d1 - 0.002, zz, zz + 0.025, 'chrome', lambda sx, i=i: ('doorL' if sx > 0 else 'doorR') + ('' if i == 0 else '2'), off=0.012)  # (clear of the handles' trim)
 
 
 spec('lowrider', **derive(lift(SPECS['landyacht'], -0.1), L=5.35, W=2.0, wb=3.02, fo=1.0, r=0.3, track=1.5, flare=0.0, arch_gap=0.04,
@@ -556,9 +570,10 @@ def donk_extra(M, S, Sf, lo):
     if lo:
         return
     zz = curve(S['belt'], 0.5) - 0.1
-    proj_panel(M, S, Sf, 0.05, 0.95, zz, zz + 0.03, 'chrome', lambda sx: 'body', off=0.006)
+    for t0, t1 in off_doors(S, 0.05, 0.95):  # (the doors carry their own: one on the body under them cut through the handles)
+        proj_panel(M, S, Sf, t0, t1, zz, zz + 0.03, 'chrome', lambda sx: 'body', off=0.006)
     for i, (d0, d1) in enumerate(S['doors']):
-        proj_panel(M, S, Sf, d0 + 0.004, d1 - 0.002, zz, zz + 0.03, 'chrome', lambda sx, i=i: ('doorL' if sx > 0 else 'doorR') + ('' if i == 0 else '2'), off=0.009)
+        proj_panel(M, S, Sf, d0 + 0.004, d1 - 0.002, zz, zz + 0.03, 'chrome', lambda sx, i=i: ('doorL' if sx > 0 else 'doorR') + ('' if i == 0 else '2'), off=0.012)  # (clear of the handles' trim)
     # lift-kit blocks and long shocks you can see under the body
     for ta in axles(S):
         for sx in (1, -1):
@@ -576,7 +591,7 @@ def deck(M, x0, x1, y0, y1, z0, z1, part, lo, m='wood', edge='steel'):
     slab(M, x0, x1, y0, y1, z0, z1, m, part)
     if not lo:
         for sx in (x0, x1):
-            slab(M, sx - 0.03, sx + 0.03, y0, y1, z0 - 0.06, z1 + 0.005, edge, part, caps=(True, True))
+            slab(M, sx - 0.03, sx + 0.03, y0 - 0.003, y1 + 0.003, z0 - 0.06, z1 + 0.005, edge, part, caps=(True, True))  # (its ends clear of the deck's)
 
 
 def tail_lamps(M, yR, z, part='cargo', x=0.95):
@@ -778,7 +793,7 @@ def rollback_body(M, S, total, yc, yR, lo):
         for k in range(8):  # light panel on the headboard
             panel(M, (-0.84 + k * 0.24, y0 - 0.004, zf0 + 0.95), RF, 0.12, 0.06, 'lamp_amber', 'cargo')
         panel(M, (0, yR + 0.004, zf1 - 0.06), RB, W - 0.2, 0.1, 'decal', 'cargo', uv=(0.75, 0.25, 1.0, 0.5))
-        slab(M, -0.9, 0.9, yR - 0.1, yR + 0.25, 0.4, 0.55, 'decal', 'cargo')
+        slab(M, -0.9, 0.9, yR - 0.095, yR + 0.25, 0.4, 0.55, 'decal', 'cargo')  # (its front clear of the chassis' rear member)
         panel(M, (0, yR + 0.004, 0.75), RB, 0.305, 0.152, 'plate', 'cargo', uv=(0.0, 0.0, 0.5, 0.25))
     return tail_lamps(M, yR, 0.88)
 
@@ -822,10 +837,11 @@ def bus_box(M, S, total, yc, yR, lo, W, zt, y0, wins, color='paint', band=None, 
                 box(M, (sx * (W / 2 + 0.01), y, zt - 0.12), (0.1, 0.05, 0.03), RX(sx), 'lamp_amber' if y < yR - 1 else 'lamp_tail', 'cargo')
     # entry door (right side, behind the cab)
     dy = door_y if door_y is not None else y0 + 0.55
-    panel(M, (-(W / 2 + 0.008), dy, (0.8 + zt - 0.2) / 2), RX(-1), 0.85, zt - 1.0, 'glass', 'cargo')
+    # (3 mm layers: the windows and their frames, the side band, the door, its glass, its centre post)
+    panel(M, (-(W / 2 + 0.012), dy, (0.8 + zt - 0.2) / 2), RX(-1), 0.85, zt - 1.0, 'glass', 'cargo')
     if not lo:
-        panel(M, (-(W / 2 + 0.006), dy, (0.8 + zt - 0.2) / 2), RX(-1), 0.95, zt - 0.9, 'trim', 'cargo')
-        panel(M, (-(W / 2 + 0.009), dy, (0.8 + zt - 0.2) / 2), RX(-1), 0.04, zt - 1.0, 'trim', 'cargo')
+        panel(M, (-(W / 2 + 0.009), dy, (0.8 + zt - 0.2) / 2), RX(-1), 0.95, zt - 0.9, 'trim', 'cargo')
+        panel(M, (-(W / 2 + 0.015), dy, (0.8 + zt - 0.2) / 2), RX(-1), 0.04, zt - 1.0, 'trim', 'cargo')
         # rear: a window, the lamps, the bumper
         panel(M, (0, yR + 0.004, zt - 0.6), RB, W - 0.5, 0.6, 'glass', 'cargo')
         panel(M, (0, yR + 0.004, 0.95), RB, 0.305, 0.152, 'plate', 'cargo', uv=(0.0, 0.0, 0.5, 0.25))
@@ -868,7 +884,7 @@ def party_body(M, S, total, yc, yR, lo):
                 box(M, (sx * 0.95, y, 3.0), (0.12, 0.12, 0.04), RU, 'lamp_tail' if k % 2 else 'lamp_amber', 'cargo')
         # a dance pole and the bar inside
         cyl(M, (0, (yc + yR) / 2, 0.9), (0, (yc + yR) / 2, 2.85), 0.025, 6, 'chrome', 'cargo')
-        box(M, (-0.85, (yc + yR) / 2, 1.2), (0.3, 2.0, 0.7), RU, 'trim', 'cargo')
+        box(M, (-0.85, (yc + yR) / 2, 1.2), (0.3, 1.96, 0.7), RU, 'trim', 'cargo')  # (its ends off the seat backs')
     out = bus_box(M, S, total, yc, yR, lo, W, 2.98, yc - 0.15, 6, 'paint', UV_PARTY, roof_bits=roof)
     return out
 
