@@ -258,6 +258,14 @@ python3 tools/serve.py 8765
   dialogue is still a placeholder for Dain to rewrite.
 - Ask Dain about the model and effort when it starts (he asked for Fable by name).
 
+### Planned next: major optimization pass (Dain, 2026-12-15: after the Fable story overhaul is merged)
+
+- Look into major optimization of the whole game: frame rate (draw calls, shadow cost, materials / shaders, instancing,
+  LODs, streaming radius, per-frame allocations, the `update()` hot paths for walkers / traffic / cops), load time and
+  download size (models, textures, map tiles, audio), memory over long sessions, and network bytes.
+- Measure first (before / after numbers, in a visible Chrome tab, not headless), keep the look; nothing that costs quality
+  without asking Dain.
+
 ### Future plan: self-hosted game server (Dain, 2026-11-30, saved for later, not started)
 
 - If Firebase can't keep up, move only the live player / car / ambient updates to a Node.js WebSocket server (plain `ws` or Colyseus) on Dain's home desktop PC (32 GB DDR5, probably Windows; ask), reached through Cloudflare Tunnel (`cloudflared`, free, gives a `wss://` address so the HTTPS site can connect, no router ports, hides the home IP).
