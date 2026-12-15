@@ -82,10 +82,11 @@ const padMat = () => mk('pad', () => new THREE.MeshBasicMaterial({ map: tex('pad
 }), transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
 
 // ---------- the door on the building ----------
-// how far the door spot is in front of (+) or behind (-) its footprint wall: plan-modshops.mjs puts it on the wall to
-// within about 6 cm, and a door a few cm behind it sank its dark opening into the wall (the curtain flickered on it)
+// how far the door spot is in front of (+) or behind (-) its footprint wall (`off`): plan-modshops.mjs puts it on the wall to
+// within about 6 cm, and a door a few cm behind it sank its dark opening into the wall (the curtain flickered on it);
+// `l` / `r`: how far that wall runs on each side of the door
 function wallOffset(s) {
-  if (s.model) return 0; // (a region model: the spot was placed on the model's own facade)
+  if (s.model) return { off: 0, l: Infinity, r: Infinity }; // (a region model: the spot was placed on the model's own facade)
   let best = null;
   for (const f of W.footprintsNear(s.x, s.z, 12)) {
     const n = f.length / 2;
@@ -94,15 +95,24 @@ function wallOffset(s) {
       const ux = (f[j * 2] - ax) / L, uz = (f[j * 2 + 1] - az) / L;
       if (Math.abs(ux * s.nx + uz * s.nz) > 0.1) continue; // (a wall the door faces out of runs across its heading)
       const t = (s.x - ax) * ux + (s.z - az) * uz; if (t < -0.5 || t > L + 0.5) continue;
-      const off = (s.x - ax) * s.nx + (s.z - az) * s.nz;
-      if (Math.abs(off) < 0.5 && (!best || Math.abs(off) < Math.abs(best))) best = off;
+      // square to the wall itself, out the side the door faces (measured along the door's heading from the wall's corner,
+      // a long wall a fraction of a degree off picked up t x sin(angle): 8 cm at Lindquist Ford, the door behind the wall)
+      const wn = uz * s.nx - ux * s.nz > 0 ? 1 : -1, off = ((s.x - ax) * uz - (s.z - az) * ux) * wn;
+      // how much of this wall runs on each side of the door, along the door's own left-right (+x: (nz, -nx))
+      const along = ux * s.nz - uz * s.nx > 0;
+      if (Math.abs(off) < 0.5 && (!best || Math.abs(off) < Math.abs(best.off))) best = { off, r: along ? L - t : t, l: along ? t : L - t };
     }
   }
-  return best ?? 0;
+  return best ?? { off: 0, l: Infinity, r: Infinity };
 }
 function buildDoor(s) {
-  const k = 0.02 - wallOffset(s), x = s.x + s.nx * k, z = s.z + s.nz * k; // the door's back 2 cm proud of the wall
+  const wo = wallOffset(s), k = 0.02 - wo.off, x = s.x + s.nx * k, z = s.z + s.nz * k; // the door's back 2 cm proud of the wall
   const gy = W.groundHeight(s.x + s.nx * 1.5, s.z + s.nz * 1.5), d = rollDoor(scene, x, gy, z, s.h, DW, DH), add = d.add;
+  // a plain steel panel on the wall round the opening, up to the top of the frame: the building's own wall has painted
+  // windows and storefronts, and they showed round the frame and through the gaps beside the curtain (kept within
+  // the wall's ends, so it never hangs past a corner)
+  const side = DW / 2 + 0.3 + 0.8, pl = Math.max(DW / 2 + 0.3, Math.min(side, wo.l - 0.05)), pr = Math.max(DW / 2 + 0.3, Math.min(side, wo.r - 0.05));
+  add(new THREE.BoxGeometry(pl + pr, DH + 0.85, 0.06), std(0x5b6168, 0.75, 0.25), (pr - pl) / 2, (DH + 0.85) / 2 - 0.3, -0.015); // (its top 5 cm under the header's)
   const sign = add(new THREE.PlaneGeometry(DW + 0.4, 0.5), new THREE.MeshBasicMaterial({ map: signTex(s, false) }), 0, DH + 0.3, 0.265); sign.castShadow = false;
   const pad = add(new THREE.PlaneGeometry(3.4, 5.2).rotateX(-Math.PI / 2), padMat(), 0, 0.06, 3.4); pad.receiveShadow = false;
   // no building there in the end (a walk-in store's lot took it): a small garage shed round the door, with walls
