@@ -20,12 +20,21 @@ import { K, pick, rnd, chance, dP, lane, person, pose, live, beaten, car, carGon
 export const bizJob = { next: null, active: null, ev: null, cancel: false };
 const vDist = (v, p) => Math.hypot(v.x - p.x, v.z - p.z);
 const wrecked = (v) => v.exploded || v.hp <= 0;
-// a sidewalk drop point r1..r2 m from (x, z), with a name to show
+// no job drive is longer than 4 miles by road (Dain, 2026-12-15)
+export const MAX_RUN = 6437;
+// the drive from a to b in metres by road (straight line x 1.4 when the streets there aren't loaded yet)
+export function roadLen(ax, az, bx, bz) {
+  const r = W.route(ax, az, bx, bz);
+  if (!r || r.length < 2) return Math.hypot(bx - ax, bz - az) * 1.4;
+  let n = 0; for (let i = 1; i < r.length; i++) n += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]);
+  return n;
+}
+// a sidewalk drop point r1..r2 m from (x, z), with a name to show (never more than MAX_RUN away by road)
 export function dropNear(x, z, r1, r2) {
   for (let i = 0; i < 16; i++) {
     const a = Math.random() * Math.PI * 2, r = rnd(r1, r2), s = W.sidewalkSpot({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, r: 80 });
     const d = s && Math.hypot(s.x - x, s.z - z);
-    if (s && d > r1 * 0.7 && d < r2 * 1.4 && W.isLand(s.x, s.z) && !W.offMap(s.x, s.z)) { const [area, street] = W.areaAt(s.x, s.z); return { x: s.x, z: s.z, name: street ? `${street}, ${area}` : area }; }
+    if (s && d > r1 * 0.7 && d < r2 * 1.4 && W.isLand(s.x, s.z) && !W.offMap(s.x, s.z) && roadLen(x, z, s.x, s.z) <= MAX_RUN) { const [area, street] = W.areaAt(s.x, s.z); return { x: s.x, z: s.z, name: street ? `${street}, ${area}` : area }; }
   }
   return null;
 }
@@ -131,8 +140,9 @@ export default [
       const J = bizJob.active; if (!J || J.kind !== 'supply') return false;
       // somewhere 700-1500 m from the door, the nearest of a few picks to you (a run asked for from across town)
       let l = null;
-      for (let i = 0; i < 6; i++) { const c = lane(700, 1500, J.door); if (c && (!l || dP(c.kx, c.kz) < dP(l.kx, l.kz))) l = c; }
-      l = l || lane(400, 1800, J.door) || lane(250, 900, J.door);
+      const near = (c) => c && roadLen(c.kx, c.kz, J.door.x, J.door.z) <= MAX_RUN ? c : null;
+      for (let i = 0; i < 6; i++) { const c = near(lane(700, 1500, J.door)); if (c && (!l || dP(c.kx, c.kz) < dP(l.kx, l.kz))) l = c; }
+      l = l || near(lane(400, 1800, J.door)) || lane(250, 900, J.door);
       if (!l) return false;
       base(ev, J, 'Supply run'); ev.x = l.kx; ev.z = l.kz;
       ev.truck = jobCar(ev, pick([V.TRUCK, V.VAN, V.PICKUP]), l.kx, l.kz, l.h, 0xf2f2f0);
