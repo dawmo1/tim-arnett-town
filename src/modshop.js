@@ -300,6 +300,7 @@ const ease = (k) => k * k * (3 - 2 * k);
 // main.js calls this instead of the driving code while a shop has the car: true = handled
 export function drive(v, dt) {
   if (!A || A.v !== v) return false;
+  A.lastDrive = performance.now();
   const s = A.s, gy = s.door ? s.door.gy : W.groundHeight(s.x, s.z);
   A.t += dt;
   if (A.phase === 'in') {
@@ -338,7 +339,7 @@ function enterShop() {
   A.R = buildShop(s, v);
   interior.enterOwn(A.R);
   ctx.outside({ x: s.x + s.nx * 3, z: s.z + s.nz * 3, y: A.s.door ? A.s.door.gy : W.groundHeight(s.x, s.z), h: s.h, exact: true });
-  A.phase = 'shop'; A.t = 0;
+  A.phase = 'shop'; A.t = 0; A.wall = 0;
   v.x = A.R.x; v.z = A.R.z; v.y = A.R.y + 0.08; v.h = s.h + Math.PI; v.vx = v.vz = v.speed = 0;
   letterbox(false);
   ctx.open(v, { name: s.name, bought, closed });
@@ -364,7 +365,7 @@ function closed() {
       A = null; s.want = 0; skip = s; ctx.fade(false);
       return;
     }
-    A.phase = 'out'; A.t = 0; A.cam = camSpot(s, v); letterbox(true);
+    A.phase = 'out'; A.t = 0; A.wall = 0; A.cam = camSpot(s, v); letterbox(true);
     drive(v, 0);
     setTimeout(() => ctx.fade(false), 80);
   }, 400);
@@ -392,7 +393,20 @@ export function update(dt, me) {
     }
   }
   for (const s of shops) if (s.door && s.open !== s.want) { s.open = s.want > s.open ? Math.min(1, s.open + dt / 1.3) : Math.max(0, s.open - dt / 1.6); setOpen(s); }
-  if (A) { if (A.phase !== 'shop' && A.phase !== 'leaving' && (me.dead || me.veh !== A.v)) abort(); return; }
+  if (A) {
+    if (A.phase !== 'shop' && A.phase !== 'leaving' && (me.dead || me.veh !== A.v)) { abort(); return; }
+    // never stuck in a drive in / out (Dain, 2026-12-15: frozen at the door in story mode): if the driving code stopped
+    // calling drive() it's driven from here, and a drive that runs long (real time) is finished outright
+    if (A.phase === 'in' || A.phase === 'out') {
+      const now = performance.now(); A.wall = A.wall || now;
+      if (now - (A.lastDrive || A.wall) > 400) drive(A.v, Math.min(0.05, dt || 0.016));
+      if (A && now - A.wall > (A.phase === 'in' ? 14000 : 10000)) {
+        if (A.phase === 'in') { if (!A.inside) { A.inside = true; ctx.fade(true); setTimeout(() => enterShop(), 200); } }
+        else finishOut();
+      }
+    }
+    return;
+  }
   if (skip && Math.hypot(skip.x - px, skip.z - pz) > 14) skip = null;
   if (!v || me.dead || interior.room) return;
   // pulled up at a door, facing it, slowly: in you go

@@ -5639,7 +5639,7 @@ function frame(now) {
   const cpu0 = performance.now();
   const dt = Math.min(0.05, rawDt);
   last = now; frameRaw = rawDt; if (rawDt < 0.12) calmFrames++; else calmFrames = 0;
-  if (playing && !(STORY && paused)) updateSafe(dt, now / 1000); // (story mode is offline: the pause menu stops the world, Dain 2026-12-13)
+  if (playing && !(STORY && paused && !modshop.active())) updateSafe(dt, now / 1000); // (story mode is offline: the pause menu stops the world, Dain 2026-12-13; a mod shop visit keeps running: its menu pauses, and the workshop and the drive in / out still have to draw)
   else if (!ui.el.menu.hidden && !creator.active) {
     // the menu (its backdrop is the loading pictures): nothing is drawn, the streets where you'll start keep building
     updateLandmarks(dt, net.now() / 1000, menuFocus, weather.night);

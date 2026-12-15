@@ -270,7 +270,7 @@ function menu(v) {
   if (street(v)) return ownRows(v);
   const bike = v.T.bike;
   const cats = [
-    { label: 'Repair', price: repairPrice(v), info: 'Fix the body, engine, tires and glass (the price goes by the damage)', no: 'Nothing to repair', ok: () => v.hp < v.T.hp || v.flat || v.dz.f + v.dz.b + v.dz.l + v.dz.r > 0, act: () => ctx.repair(v) },
+    { label: v.repairMul ? `Repair (${Math.round((1 - v.repairMul) * 100)}% off)` : 'Repair', price: Math.max(10, Math.round(repairPrice(v) * (v.repairMul || 1) / 10) * 10), info: v.repairMul ? "Fix the body, engine, tires and glass: Tim's friend knocks some off" : 'Fix the body, engine, tires and glass (the price goes by the damage)', no: 'Nothing to repair', ok: () => v.hp < v.T.hp || v.flat || v.dz.f + v.dz.b + v.dz.l + v.dz.r > 0, act: () => ctx.repair(v) },
     { label: 'Respray', view: 'orbit', items: [
       { label: 'Primary colour', items: PALETTE.map(([n, c]) => opt(swatch(c) + n, 'paint.c1', c, 100)) },
       { label: 'Secondary colour', items: [opt('Factory', 'paint.c2', null, 0), ...PALETTE.map(([n, c]) => opt(swatch(c) + n, 'paint.c2', c, 80))], info: 'Stripes, roof and trim on cars that have them' },

@@ -47,6 +47,7 @@ export function update(dt, prog, ctx, save) {
     }, 2000);
   }
   panel(prog, ctx);
+  { const E = escape.vehicle(); if (E) E.repairMul = prog.prep.car ? 0 : 0.5; } // (Tim's list: the Escape's repair is half price until it's fixed; Dain 2026-12-15)
   if (done(prog)) return;
   if (base === null) base = { guns: ctx.ownedGuns(), armor: ctx.armor(), mask: ctx.mask() };
   if ((checkT -= dt) > 0) return;
