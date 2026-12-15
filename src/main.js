@@ -532,7 +532,7 @@ addEventListener('mousemove', (e) => {
   }
   const sens = (aiming ? (WEAPONS[me.weapon].scope ? 0.00065 : 0.0017) : 0.0034) * settings.sens;
   camYaw -= e.movementX * sens;
-  camPitch = clamp(camPitch + e.movementY * sens * (settings.invertY ? -1 : 1), me.veh ? -0.5 : -1.2, 1.2); // (on foot you can look right up at a helicopter)
+  camPitch = clamp(camPitch + e.movementY * sens * (settings.invertY ? -1 : 1), me.veh ? (aiming && WEAPONS[me.weapon].kind === 'gun' ? -1.1 : -0.5) : -1.2, 1.2); // (on foot, or aiming from a seat, you can look right up at a helicopter)
   if (me.lockOn && combat.pullLock(e.movementX, e.movementY)) me.lockOn = null; // a hard pull away breaks the lock-on
   else if (me.lockOn) { me.lockOff.y -= e.movementX * sens; me.lockOff.p += e.movementY * sens * (settings.invertY ? -1 : 1); } // small moves nudge the aim on the target (up to the head) and it stays there
   lastMouse = performance.now();
@@ -2957,6 +2957,7 @@ function throwGrenade(kind = 'nade') {
   spawnNade(g);
   sendEvent('nade', { x: r1(g.x), y: r1(g.y), z: r1(g.z), vx: r1(g.vx), vy: r1(g.vy), vz: r1(g.vz), k: kind });
 }
+const ROCKET_FUSE = 4; // m: a rocket passing this close to a helicopter goes off
 function fireRocket() {
   me.aimT = 0.8; if (!me.veh) me.h = camYaw;
   const { o, d } = aimRay(), p = handPos();
@@ -3104,6 +3105,9 @@ function updateGrenades(dt) {
     if (g.kind === 'rocket') { // straight line until it hits something
       const sp = Math.hypot(g.vx, g.vy, g.vz), dx = g.vx / sp, dy = g.vy / sp, dz = g.vz / sp, step = sp * dt;
       const hit = raycast({ x: g.x, y: g.y, z: g.z }, { x: dx, y: dy, z: dz }, step);
+      // a near miss on a helicopter still gets it (a proximity fuse: it's a hard shot from a moving car)
+      const fuse = (x, y, z) => { const t = Math.max(0, Math.min(step, (x - g.x) * dx + (y - g.y) * dy + (z - g.z) * dz)); if (t < hit.t && Math.hypot(g.x + dx * t - x, g.y + dy * t - y, g.z + dz * t - z) < ROCKET_FUSE) { hit.t = t; hit.p = { x: g.x + dx * t, y: g.y + dy * t, z: g.z + dz * t }; } };
+      if (g.mine) { for (const v of vehicles) if (v.T.heli && v !== me.veh && !v.exploded && Math.abs(v.x - g.x) < step + 6 && Math.abs(v.z - g.z) < step + 6) fuse(v.x, v.y + 1.3, v.z); for (const u of police.cops.values()) if (u.kind === 3 && !u.dead && Math.abs(u.x - g.x) < step + 6 && Math.abs(u.z - g.z) < step + 6) fuse(u.x, u.y, u.z); }
       g.t -= dt;
       if (hit.t < step || g.t <= 0) { scene.remove(g.m); grenades.splice(i, 1); if (g.mine) boom(hit.p.x, hit.p.y, hit.p.z, me.name, net.uid); else fx.explosion(hit.p.x, hit.p.y, hit.p.z); continue; }
       g.x += dx * step; g.y += dy * step; g.z += dz * step;
@@ -4938,6 +4942,7 @@ function updateCamera(dt) {
   if (garage.shopCam(camera, dt) || modshop.cam(camera) || propcut.cam(camera) || story.cam(camera)) { followSun(me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z); return; } // Arnett Auto orbit
   const spd = me.veh ? Math.abs(me.veh.speed) : 0;
   const aimZoom = aiming && !me.dead && WEAPONS[me.weapon].kind === 'gun';
+  if (me.veh && !aimZoom && camPitch < -0.5) camPitch += (-0.5 - camPitch) * Math.min(1, dt * 4); // (done aiming up from a seat: back to the driving range)
   // aiming from a vehicle (a drive-by, or a passenger leaning out): the camera comes in over the shooter's shoulder at
   // their seat instead of the chase cam behind the car, and stops swinging back behind the nose (not the jet or tank:
   // their own sights; not planes)
