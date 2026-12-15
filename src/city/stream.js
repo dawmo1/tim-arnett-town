@@ -424,6 +424,8 @@ function place(key, t, rec) {
   // the city never moves: its shadows are cached (shadowcache.js), and its matrices are worked out once, not every frame
   rec.group.traverse((o) => { o.layers.set(STATIC_LAYER); o.updateMatrix(); o.matrixAutoUpdate = false; });
   scene.add(rec.group);
+  // (worked out here, once; main.js sceneMatrices then leaves what's under the group alone until something is added to it)
+  rec.group.updateMatrixWorld(true); rec.group._mwQuiet = true;
   staticChanged();
   if (old) dropRec(key, old);
   if (rec.solid?.length) addBoxes(key + '#d', rec.solid); // poles, walls, billboards, silos, sheds (tile.js)

@@ -154,22 +154,40 @@ sky.initChute(scene);
 // World matrices are updated once a frame (sceneMatrices, before the composer renders) instead of by three.js inside
 // render(), and a hidden object's children are skipped: the parked and far cars keep thousands of hidden parts
 // (the merged models stand in for them), which cost about a millisecond a frame (several on a slow Chromebook).
-// A skipped child is flagged, so it catches up the moment it shows again (skeletons are never skipped). Explicit
-// updateMatrixWorld() / getWorldPosition() calls still update everything they touch.
+// A skipped child is flagged, so it catches up the moment it shows again. Explicit updateMatrixWorld() /
+// getWorldPosition() calls still update everything they touch. A hidden person's skeleton is skipped too (2026-12-15:
+// the far-off walkers drawn as instanced figures were ~1,500 bones a frame downtown): nothing may read a bone's
+// matrixWorld of a hidden character without updating it first (combat.js checks `live`, the rest call
+// updateMatrixWorld / getWorldPosition).
 scene.matrixWorldAutoUpdate = false;
-// (a hidden node that holds a skeleton, like a person's armature, is always kept up to date: their skin follows it)
-const hasBones = (o) => o.userData.bones ?? (o.userData.bones = (() => { let b = false; o.traverse((c) => { b ||= !!c.isBone; }); return b; })());
 const OBJ_UMW = THREE.Object3D.prototype.updateMatrixWorld;
 function sceneMatrices(o, force) {
   if (o.updateMatrixWorld !== OBJ_UMW) { o.updateMatrixWorld(force); return; } // (a skinned mesh's bind matrix, a camera's inverse)
-  if (o.matrixAutoUpdate) o.updateMatrix();
+  if (o.matrixAutoUpdate) {
+    // only an object that moved, turned, changed size or changed parent since last frame gets a new matrix: nearly
+    // all of the ~15,000 objects in a busy street are car parts sitting still (2026-12-15: 3-3.7 ms a frame down to
+    // under 1 on the test machine). The last position / quaternion / scale are kept in o._trs.
+    const p = o.position, q = o.quaternion, s = o.scale; let c = o._trs;
+    if (c === undefined) { c = o._trs = new Float64Array(10); c[0] = NaN; }
+    if (c[0] !== p.x || c[1] !== p.y || c[2] !== p.z || c[3] !== q._x || c[4] !== q._y || c[5] !== q._z || c[6] !== q._w || c[7] !== s.x || c[8] !== s.y || c[9] !== s.z || o._trsP !== o.parent) {
+      c[0] = p.x; c[1] = p.y; c[2] = p.z; c[3] = q._x; c[4] = q._y; c[5] = q._z; c[6] = q._w; c[7] = s.x; c[8] = s.y; c[9] = s.z; o._trsP = o.parent;
+      o.matrix.compose(p, q, s); o.matrixWorldNeedsUpdate = true;
+    }
+  }
   if (o.matrixWorldNeedsUpdate || force) {
     if (o.parent === null) o.matrixWorld.copy(o.matrix); else o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
     o.matrixWorldNeedsUpdate = false; force = true;
   }
   const ch = o.children;
-  if (!o.visible && !hasBones(o)) { if (force) for (let i = 0; i < ch.length; i++) ch[i].matrixWorldNeedsUpdate = true; return; }
-  for (let i = 0; i < ch.length; i++) { const c = ch[i]; if (c.matrixWorldAutoUpdate === true || force) sceneMatrices(c, force); }
+  // (_mwQuiet: a car's parts while its merged model stands in for them, carmodel.js)
+  if (!o.visible || o._mwQuiet === true) { if (force) for (let i = 0; i < ch.length; i++) ch[i].matrixWorldNeedsUpdate = true; return; }
+  for (let i = 0; i < ch.length; i++) {
+    const c = ch[i];
+    // a hidden part with nothing under it (most of a car: the detailed and the simple parts its merged model stands in
+    // for) waits like a hidden object's children do: flagged if its parent moved, brought up to date when it shows
+    if (c.visible === false && c.children.length === 0 && c.isBone !== true) { if (force) c.matrixWorldNeedsUpdate = true; continue; }
+    if (c.matrixWorldAutoUpdate === true || force) sceneMatrices(c, force);
+  }
 }
 scene.background = new THREE.Color(0xa8def2);
 scene.fog = new THREE.Fog(0xa8def2, 260, 1100);

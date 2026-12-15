@@ -484,13 +484,15 @@ class LodSwitch extends THREE.Object3D {
     // per part and material: mode 2). Up close the merged high-detail body is drawn (mode 4: the wheels stay separate
     // parts so they can spin and steer; mode 5: a car whose wheels haven't turned yet, like most parked cars, has them
     // merged too), and the merged low-detail model throws the shadow in place of ~40 detailed shadow draws (soft
-    // shadows hide the difference; mode 3 is that shadow with the separate detailed parts). Otherwise the parts as
+    // shadows hide the difference; mode 3 is that shadow with the separate detailed parts; in every merged mode it is
+    // one shadow-only mesh, mg.proxy). Otherwise the parts as
     // before: detailed (0) or low detail (1).
     const mg = this.mg, ok = mg && mergedOk(mg);
     if (ok && near && mg.near === undefined && readyForNear(mg)) setupNear(mg); // built the first time the car is near and as built
     let mode = near ? 0 : 1;
     if (ok) mode = !near ? 2 : !mg.near || !nearOk(mg.near) ? 3 : wheelsAtRest(mg.near) ? 5 : 4;
     if (ok) syncMerged(mg, mode >= 4);
+    if (mg) setQuiet(mg, mode);
     if (mode === this.mode) return;
     const was = this.mode; this.mode = mode;
     const hiOn = mode === 0 || mode === 3, wheelOn = hiOn || mode === 4;
@@ -500,8 +502,38 @@ class LodSwitch extends THREE.Object3D {
     mg.holder.visible = mode >= 2;
     for (const C of mg.classes) C.mesh.visible = mode === 2;
     if (mg.near) { for (const C of mg.near.classes) C.mesh.visible = C.wheel ? mode === 5 : mode >= 4; }
-    if (mg.proxy) mg.proxy.visible = mode >= 3;
+    if (mg.proxy) mg.proxy.visible = mode >= 2;
     if ((mode >= 3) !== (was >= 3)) for (const m of mg.hiCast) m.castShadow = mode < 3;
+    // parts are about to be drawn again: their matrices now (hidden parts' aren't kept up to date, and this frame's
+    // were worked out before the switch: a car that had moved showed its parts where it used to be for a frame)
+    if (mode !== 2 && mode !== 5) g.updateMatrixWorld(true);
+  }
+}
+// ---------- parts that need no world matrices while the merged model stands in ----------
+// A car is ~160 objects, and in the merged modes (2, 4, 5) every part under its model root (and, in 2 and 5, under
+// its wheels) is hidden. main.js sceneMatrices skips whatever is under an object flagged _mwQuiet, the way it skips a
+// hidden object's children (flagged if the car moved, brought up to date when the parts show again). Only for a
+// container that holds nothing but the switch's own detailed / simple parts: a car with anything else in there (a
+// mod's extra mesh) is walked as before. Object3D.add / remove count what changes under every node (_subV) and wake
+// a flagged container at once, so a part added later is never left without its matrix.
+for (const fn of ['add', 'remove']) {
+  const orig = THREE.Object3D.prototype[fn];
+  THREE.Object3D.prototype[fn] = function (...a) {
+    for (let p = this; p; p = p.parent) { p._subV = (p._subV || 0) + 1; if (p._mwQuiet === true) p._mwQuiet = false; }
+    return orig.apply(this, a);
+  };
+}
+function pureLod(o, set) { // every mesh under o sits inside one of the switch's nodes
+  if (set.has(o)) return true;
+  if (o.isMesh || o.isLine || o.isPoints || o.isLight || o.isBone) return false;
+  for (const c of o.children) if (!pureLod(c, set)) return false;
+  return true;
+}
+function setQuiet(mg, mode) {
+  for (const P of mg.quiet) {
+    const o = P.o;
+    if (P.v !== (o._subV || 0)) { P.v = o._subV || 0; P.ok = o.parent === mg.body && pureLod(o, mg.lodSet); }
+    o._mwQuiet = P.ok && (mode === 2 || mode === 5 || (mode === 4 && !P.wheel));
   }
 }
 // ---------- merged far model ----------
@@ -581,10 +613,12 @@ function setupMerged(sw, g, body, key) {
   if (!classes) return;
   const mg = { holder, body, rec, geos: meshes.map((m) => [m, m.geometry, sw.lo.includes(m)]), classes };
   const cast = classes.find((C) => C.c === 0);
-  if (cast) { mg.proxy = new THREE.Mesh(cast.mesh.geometry, SHADOW_ONLY); mg.proxy.castShadow = true; mg.proxy.matrixAutoUpdate = false; mg.proxy.visible = false; mg.proxy.layers.set(SHADOW_ONLY_LAYER); holder.add(mg.proxy); } // (only the shadow pass draws that layer)
+  if (cast) { mg.proxy = new THREE.Mesh(cast.mesh.geometry, SHADOW_ONLY); mg.proxy.castShadow = true; mg.proxy.matrixAutoUpdate = false; mg.proxy.visible = false; mg.proxy.layers.set(SHADOW_ONLY_LAYER); holder.add(mg.proxy); cast.mesh.castShadow = false; } // (only the shadow pass draws that layer; it throws the far model's shadow too: one draw, where the model itself was one per material)
   mg.hiCast = [];
   for (const n of sw.hi) { n.userData.inWheel = inWheel(n); n.traverse((m) => { if (m.isMesh && m.castShadow) mg.hiCast.push(m); }); }
   sw.add(holder); sw.mg = mg;
+  mg.lodSet = new Set([...sw.hi, ...sw.lo]);
+  mg.quiet = body.children.filter((c) => c.children.length).map((o) => ({ o, v: -1, ok: false, wheel: inWheel(o) }));
   mg.sw = sw; mg.key = key; mg.near = undefined; // the near model waits until the car is first seen up close (most never are)
 }
 // ---------- merged near model ----------

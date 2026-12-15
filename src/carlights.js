@@ -193,7 +193,7 @@ export function updateCarLights(cars, camPos, night, mine, t) {
     if (!mesh.visible || v.exploded || v.hp <= 0) continue;
     const dx = v.x - camPos.x, dz = v.z - camPos.z, d2 = dx * dx + dz * dz;
     if (d2 > 260 * 260) continue;
-    mesh.updateMatrixWorld();
+    mesh.updateWorldMatrix(false, false); // (the car's own matrix: updateMatrixWorld() went through all ~160 parts of every lit car, every frame)
     const L = lampsOf(v), sz = L.size, on = c.on;
     if (on && wetUniform.value > 0.02 && d2 < 120 * 120) for (const h of L.head) streak(mesh, v, h, 0.6 * (0.3 + night), 0.56 * (0.3 + night), 0.46 * (0.3 + night));
     const hc = headCol(v), hk = 0.33 + night * 0.3;

@@ -3,3 +3,4 @@
 tools/node_modules/
 tools/cache/
 tools/soak/out/
+tools/perf/out/
