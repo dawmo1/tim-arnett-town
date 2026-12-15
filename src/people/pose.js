@@ -48,7 +48,16 @@ export function writePose(ch, P) {
 }
 export function blankPose() { const P = { root: [0, 0, 0] }; for (const n of BONES) P[n] = [0, 0, 0]; return P; }
 function copyPose(dst, src) { for (const k in src) { const a = src[k], b = dst[k]; b[0] = a[0]; b[1] = a[1]; b[2] = a[2]; } }
-function lerpPose(cur, tgt, k) { for (const n in tgt) { const a = cur[n], b = tgt[n]; a[0] += (b[0] - a[0]) * k; a[1] += (b[1] - a[1]) * k; a[2] += (b[2] - a[2]) * k; } }
+// (bone angles ease the short way round: the crawl stroke's arm goes 180 -> -180 at the top of each stroke, the same
+// angle, and a plain lerp swung the arm the whole way back round through the body in a frame or two)
+const wrapD = (d) => d - 360 * Math.round(d / 360);
+function lerpPose(cur, tgt, k) {
+  for (const n in tgt) {
+    const a = cur[n], b = tgt[n];
+    if (n === 'root') { a[0] += (b[0] - a[0]) * k; a[1] += (b[1] - a[1]) * k; a[2] += (b[2] - a[2]) * k; continue; }
+    for (let i = 0; i < 3; i++) { a[i] += wrapD(b[i] - a[i]) * k; if (a[i] > 540 || a[i] < -540) a[i] = wrapD(a[i]); }
+  }
+}
 const add = (P, n, x, y = 0, z = 0) => { const a = P[n]; a[0] += x; a[1] += y; a[2] += z; };
 const set = (P, n, x, y = 0, z = 0) => { const a = P[n]; a[0] = x; a[1] = y; a[2] = z; };
 const sm = (t) => t * t * (3 - 2 * t);
@@ -369,6 +378,9 @@ function actPose(P, ch, a, t, st) {
       keys(P, k, [
         [0, S((Q) => { Q.root[1] = -0.8; set(Q, 'hips', -86); set(Q, 'head', 10); armsUp(Q, 'L', -15, 0, 40, -20); armsUp(Q, 'R', -15, 0, 40, -20); set(Q, 'shinL', 8); set(Q, 'shinR', 4); })],
         [0.3, S((Q) => { Q.root[1] = -0.74; set(Q, 'hips', -6); set(Q, 'spine', 22); set(Q, 'head', 8); set(Q, 'thighL', -86); set(Q, 'thighR', -80); set(Q, 'shinL', 30); set(Q, 'shinR', 10); armsUp(Q, 'L', 35, 0, 25, -5); armsUp(Q, 'R', 35, 0, 25, -5); })],
+        // knees drawn up, heels in by the seat, leaning forward over them: the right leg folds under from here (straight
+        // from legs-out to the kneel it swung down through the floor, and the ground clamp made that a hop)
+        [0.46, S((Q) => { Q.root[1] = -0.6; set(Q, 'hips', 4); set(Q, 'spine', 34); set(Q, 'head', -6); set(Q, 'thighL', -118, 0, 10); set(Q, 'thighR', -112, 0, -10); set(Q, 'shinL', 140); set(Q, 'shinR', 150); set(Q, 'footL', -20); set(Q, 'footR', -10); armsUp(Q, 'L', -40, 0, 15, -30); armsUp(Q, 'R', -15, 0, 25, -10); })],
         [0.62, S((Q) => kneel(Q))],
         [1, S((Q) => stand(Q, t, ch))],
       ]);
@@ -708,7 +720,7 @@ export function animate(ch, dt, st) {
     }
     if (st.pedal) { pedalPose(P, st.pedal); rate = 40; } // riding a bicycle (ebike.js works out the leg angles from the crank)
   } else if (st.sitGround) {
-    P.root[1] = -0.72; set(P, 'thighL', -85, 0, 18); set(P, 'thighR', -85, 0, -18); set(P, 'shinL', 100); set(P, 'shinR', 100); set(P, 'spine', 8); armsUp(P, 'L', -30, 15, -40); armsUp(P, 'R', -30, 15, -40);
+    P.root[1] = -0.72; set(P, 'thighL', -132, 0, 18); set(P, 'thighR', -132, 0, -18); set(P, 'shinL', 128); set(P, 'shinR', 128); set(P, 'footL', 10); set(P, 'footR', 10); set(P, 'spine', 8); // (knees up, feet flat by the seat) armsUp(P, 'L', -30, 15, -40); armsUp(P, 'R', -30, 15, -40);
   } else if (st.lie) {
     P.root[1] = -0.8; set(P, 'hips', -90); armsUp(P, 'L', -160, 20, -10); armsUp(P, 'R', -160, 20, -10); set(P, 'shinL', 5); set(P, 'shinR', 5); set(P, 'head', -10);
   } else if (st.cower) {
@@ -897,6 +909,33 @@ export function animate(ch, dt, st) {
   // ease toward the target pose
   if (!ch.posed) { copyPose(cur, P); ch.posed = true; } else lerpPose(cur, P, 1 - Math.exp(-dt * rate));
   writePose(ch, cur);
+  // a low pose on the ground (crouching, kneeling, sitting on the ground, getting up, low cover, a stomp, a wide aiming
+  // stance) never puts a foot, knee, hand or the seat through the floor: the body is lifted by what's under it (the
+  // poses' hip drops were tuned by eye and sank feet 5-30 cm into the ground)
+  const low = (cur.root[1] < -0.07 && !(sp > 0.25 && !st.crouch)) || st.aim || st.melee; // (not walking or running: their bob dips in and out of it)
+  groundClamp(ch, dt, low && !dead && !st.swim && !st.drive && !st.sit && !st.skydive && !st.chute && !(ch.airT > 0) && !(st.act && !GROUNDED.has(st.act.n)));
+}
+// acts done standing or getting up off the ground (the others: in a car seat, on a chair or a stool)
+const GROUNDED = new Set(['getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts']);
+// how far each contact point's surface is from its joint (m): the sole under the ankle, the kneecap, the seat, the palm
+const CONTACT = [['footL', 0.085], ['footR', 0.085], ['shinL', 0.06], ['shinR', 0.06], ['hips', 0.1], ['handL', 0.03], ['handR', 0.03]];
+const gv = new THREE.Vector3(), gs = new THREE.Vector3();
+// The lift goes up at once (nothing shows through the floor) and back down over a few frames (no drop when the pose
+// stops needing it).
+function groundClamp(ch, dt, want) {
+  const g = ch.g; if (!g) return;
+  let need = 0;
+  if (want) {
+    g.updateMatrixWorld(true);
+    let low = Infinity;
+    for (const [n, r] of CONTACT) { ch.bones[n].getWorldPosition(gv); low = Math.min(low, gv.y - r * (ch.rig?.scale.y || 1)); }
+    need = Math.max(0, g.getWorldPosition(gs).y - low);
+  }
+  const L = ch.gLift || 0;
+  ch.gLift = need >= L ? need : L + (need - L) * (1 - Math.exp(-dt * 10));
+  if (ch.gLift < 0.0005) { ch.gLift = 0; return; }
+  const h = ch.bones.hips; h.parent.getWorldScale(gs);
+  h.position.y += ch.gLift / (gs.y || 1);
 }
 // make the pose snap (after a teleport, ragdoll release, etc.)
 export function snapPose(ch) { ch.posed = false; }

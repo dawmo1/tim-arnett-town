@@ -195,17 +195,49 @@ export function animateCharacter(c, dt, st) {
   c.animSpeed = st.speed || 0;
   setExpression(c, !!(st.cower || st.handsUp || st.beg || st.scared || st.flee));
   animate(c, dt, st);
+  supportHand(c, dt, !!(c.held && !LONG.has(c.heldName) && st.aim && st.weapon === 'gun' && !(st.reload > 0) && !st.drive && !st.sit && !st.swim && !st.act && !st.coverPose && !st.melee && !st.dead));
   if (!c.held || !LONG.has(c.heldName)) { c.gunAt = null; return; }
   c.g.updateMatrixWorld(true);
   const rpg = c.heldName === 'rpg';
   const busy = st.dead || st.sit || st.swim || st.melee || st.punch || st.swing > 0 || st.handsUp || st.act || st.phone || st.text || st.film;
-  if (!busy && (rpg ? st.aim || !st.coverPose : st.aim && !(st.reload > 0))) { holdLong(c, dt, st, rpg); return; }
-  if (c.gunAt) { c.gunAt = null; c.held.position.copy(c.held.userData.p0); c.held.scale.set(1, 1, 1); }
+  if (c.gunAt && c.gunAt.name !== c.heldName) c.gunAt = null; // (another long gun now)
+  if (!busy && (rpg ? st.aim || !st.coverPose : st.aim && !(st.reload > 0))) { if (c.gunAt) c.gunAt.out = 0; holdLong(c, dt, st, rpg); return; }
+  if (c.gunAt) { // just let go of the two-handed hold: ease out of it over a fifth of a second (it used to jump)
+    c.gunAt.out = (c.gunAt.out || 0) + dt * 5;
+    c.held.position.copy(c.held.userData.p0); c.held.scale.set(1, 1, 1);
+    if (c.gunAt.out >= 1 || st.dead) c.gunAt = null;
+  }
   // long guns point where the person faces (and aims), not along the forearm
   const tilt = st.aim ? -(st.pitch || 0) * DEG : 0.55;
   LQ.copy(c.g.quaternion).multiply(LE.setFromEuler(LEU.set(tilt, 0, 0)));
   c.held.parent.getWorldQuaternion(LQ2);
   c.held.quaternion.copy(LQ2.invert().multiply(LQ));
+  if (c.gunAt) releaseLong(c, c.gunAt);
+}
+// A pistol (or any short gun) aimed in both hands: the left hand closes round the right on the grip. The posed arm
+// alone left it open-palmed 10-15 cm behind the gun. Eased in and out with the aim.
+function supportHand(c, dt, on) {
+  c.supW = (c.supW || 0) + ((on ? 1 : 0) - (c.supW || 0)) * Math.min(1, dt * 12);
+  if (c.supW < 0.02 || !c.held) return;
+  c.g.updateMatrixWorld(true);
+  const B = c.bones, sc = B.upper_armR.getWorldScale(hv[7]).x, gq = c.held.getWorldQuaternion(hq[0]); // (the gun: +Z the barrel, +Y up)
+  const T = B.handR.getWorldPosition(hv[0]).add(hv[1].set(SUPPORT[0], SUPPORT[1], SUPPORT[2]).multiplyScalar(sc).applyQuaternion(gq));
+  reach(c, 'L', T, hq[1].copy(gq).multiply(QX90i), c.supW);
+}
+const SUPPORT = [0.055, -0.035, -0.015]; // the left wrist from the right one, in the gun's frame
+// the arms and the gun from where the two-handed hold had them (holdLong saved them) toward the pose and the carry
+const ARM_BONES = ['upper_armL', 'forearmL', 'handL', 'upper_armR', 'forearmR', 'handR'];
+function releaseLong(c, A) {
+  const k = Math.min(1, A.out), w = 1 - k * k * (3 - 2 * k), m = c.held;
+  for (const n of ARM_BONES) if (A.arm[n]) c.bones[n].quaternion.slerp(A.arm[n], w);
+  c.g.updateMatrixWorld(true);
+  const P = m.getWorldPosition(hv[0]), Q = m.getWorldQuaternion(hq[1]), sc = m.getWorldScale(hv[3]).x;
+  P.lerp(hv[1].copy(A.p).applyMatrix4(c.g.matrixWorld), w);
+  Q.slerp(c.g.getWorldQuaternion(hq[2]).multiply(A.q), w);
+  m.parent.updateMatrixWorld(true);
+  hm.copy(m.parent.matrixWorld).invert().multiply(hm2.compose(P, Q, hv[6].setScalar(sc)));
+  hm.decompose(m.position, m.quaternion, m.scale);
+  m.updateMatrixWorld(true);
 }
 const LONG = new Set(['smg', 'shotgun', 'rifle', 'sniper', 'rpg', 'autoshotgun', 'carbine', 'marksman', 'lmg', 'minigun', 'flamer', 'launcher']), DEG = Math.PI / 180;
 const LQ = new THREE.Quaternion(), LQ2 = new THREE.Quaternion(), LE = new THREE.Quaternion(), LEU = new THREE.Euler();
@@ -259,9 +291,12 @@ function holdLong(c, dt, st, rpg) {
   if (!c.gunAt) { // start from where the posed hand has it
     m.position.copy(m.userData.p0); m.quaternion.copy(m.userData.q0); m.scale.set(1, 1, 1);
     m.updateMatrixWorld(true);
-    c.gunAt = { p: m.getWorldPosition(new THREE.Vector3()).applyMatrix4(hm), q: hq[3].copy(gq).invert().multiply(m.getWorldQuaternion(new THREE.Quaternion())).clone(), k: 0 };
+    // (the grip put where the right wrist is now, so the first frame of the reach doesn't jump the hand: the carried gun
+    // is turned to point ahead, so its own grip sat a hand's length off the posed wrist and the arm snapped 30-40 cm)
+    const q0 = m.getWorldQuaternion(new THREE.Quaternion()), p0 = B.handR.getWorldPosition(new THREE.Vector3()).add(hv[1].copy(GRIP).multiplyScalar(sc).applyQuaternion(hq[3].copy(q0).multiply(QX90i)));
+    c.gunAt = { name: c.heldName, p: p0.applyMatrix4(hm), q: hq[3].copy(gq).invert().multiply(q0).clone(), k: 0, arm: {} };
   }
-  const A = c.gunAt, k = 1 - Math.exp(-dt * (aim ? 22 : 12));
+  const A = c.gunAt, k = 1 - Math.exp(-dt * (aim && A.k >= 1 ? 22 : 12)); // (raised a little slower than it then tracks the aim: it snapped up in two frames)
   A.p.lerp(lp, k); A.q.slerp(lq, k); A.k = Math.min(1, A.k + dt * 5);
   P.copy(A.p).applyMatrix4(c.g.matrixWorld); Q.copy(gq).multiply(A.q);
   // right hand on the grip
@@ -281,6 +316,7 @@ function holdLong(c, dt, st, rpg) {
   hm.copy(m.parent.matrixWorld).invert().multiply(hm2.compose(P, Q, hv[6].setScalar(sc)));
   hm.decompose(m.position, m.quaternion, m.scale);
   m.updateMatrixWorld(true);
+  for (const n of ARM_BONES) (A.arm[n] ||= new THREE.Quaternion()).copy(B[n].quaternion); // (for releaseLong)
 }
 // two-bone IK: put this arm's wrist at `T` (world) with the hand turned to canonical frame `F`; `w` blends it in
 const iv = Array.from({ length: 9 }, () => new THREE.Vector3()), iq = Array.from({ length: 3 }, () => new THREE.Quaternion());

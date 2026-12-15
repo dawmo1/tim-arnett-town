@@ -12,7 +12,7 @@ const store = new Map();
 // Gzipped copies (tools/gz-glb.mjs, listed in assets/models/gz.json): GitHub Pages sends .glb files uncompressed, so
 // the .gz is fetched and unpacked here instead (about 9 MB less on a first visit). Not on a local server, where a
 // model can be newer than its copy; and any failure falls back to the plain .glb.
-const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !/[?&]gz=1/.test(location.search); // (?gz=1 tests it locally)
+const local = typeof location === 'undefined' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !/[?&]gz=1/.test(location.search); // (?gz=1 tests it locally; no location: the map tools in node)
 const gzReady = (local || typeof DecompressionStream === 'undefined') ? Promise.resolve({})
   : fetch('assets/models/gz.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 function load(file, ok, fail) {

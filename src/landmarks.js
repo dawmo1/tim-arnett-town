@@ -686,12 +686,15 @@ function buildHelipad() {
   if (q) {
     const dx = q.x - best.x, dz = q.z - best.z, l = Math.hypot(dx, dz) || 1;
     let sx = best.x, sz = best.z; for (let d = 0; d < l; d += 0.5) { sx = best.x + (dx / l) * d; sz = best.z + (dz / l) * d; if (W.roofAt(sx, sz) < best.top - 1) break; }
+    // back to the wall itself (to 5 cm): the door stands on it, not floating out on the sidewalk
+    for (let k = 0; k < 10 && W.roofAt(sx - (dx / l) * 0.05, sz - (dz / l) * 0.05) < best.top - 1; k++) { sx -= (dx / l) * 0.05; sz -= (dz / l) * 0.05; }
+    const wx = sx + (dx / l) * 0.06, wz = sz + (dz / l) * 0.06; // (the door slab is 10 cm thick)
     sx += (dx / l) * 1.2; sz += (dz / l) * 1.2;
     const rx = best.x + (dx / l) * 7.5, rz = best.z + (dz / l) * 7.5;
     if (W.roofAt(rx, rz) >= best.top - 0.5) {
       const hut = group(rx + (dx / l) * 1.5, best.top, rz + (dz / l) * 1.5, Math.atan2(dx, dz)); box(hut, 0x9e9e9e, 2.6, 2.6, 2.2, 0, 1.3, 0); box(hut, 0x37474f, 1, 2, 0.05, 0, 1, -1.11);
       { const a = Math.atan2(dx, dz); addBoxes('helipad-hut', [makeBox(hut.position.x, hut.position.z, Math.cos(a), -Math.sin(a), 1.3, 1.1, best.top - 0.5, 3.1)]); } // (the stair hut is solid)
-      const door = group(sx, terrainHeight(sx, sz), sz, Math.atan2(-dx, -dz)); box(door, 0x37474f, 1.2, 2.2, 0.1, 0, 1.1, 0); const sg = signMesh(['ROOF ACCESS'], 1.4, 0.35, { w: 256, h: 64, bg: '#b71c1c', fg: '#fff', size: 36 }); sg.position.set(0, 2.5, 0.06); door.add(sg);
+      const door = group(wx, terrainHeight(sx, sz), wz, Math.atan2(-dx, -dz)); box(door, 0x37474f, 1.2, 2.2, 0.1, 0, 1.1, 0); const sg = signMesh(['ROOF ACCESS'], 1.4, 0.35, { w: 256, h: 64, bg: '#b71c1c', fg: '#fff', size: 36 }); sg.position.set(0, 2.5, -0.06); sg.rotation.y = Math.PI; door.add(sg); // (on the street side, reading the right way round: the group's +z looks into the building)
       doors.push({ x: sx, z: sz, y: terrainHeight(sx, sz), to: { x: rx, z: rz, y: best.top + 0.05, h: Math.atan2(-dx, -dz) }, label: 'Take the stairs to the roof' });
       doors.push({ x: rx, z: rz, y: best.top, to: { x: sx + (dx / l) * 1.5, z: sz + (dz / l) * 1.5, y: terrainHeight(sx, sz), h: Math.atan2(dx, dz) }, label: 'Take the stairs down' });
     }

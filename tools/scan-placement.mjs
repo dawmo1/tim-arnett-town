@@ -1,5 +1,7 @@
 // Placement scan: builds a sample of tiles with the game's own tile builder (headless) and counts street props, signs,
 // poles, yard items, lights, trees and parked cars that sit on a road carriageway, inside a junction, or inside a building.
+// Also counts street props, lights and parked cars standing in front of a doorway (city/doors.js: building doors, property
+// and business doors, shops, mod shop roll-up doors, hangars), within a door's keep-clear circle.
 // The tests here are independent of the builder's own placement checks (src/city/detail.js), so they check them.
 //   node scan-placement.mjs                      ~25 tiles round each town centre
 //   node scan-placement.mjs --box x0,z0,x1,z1    every tile in a box (game metres)   (--region <id>: a region's bounds)
@@ -8,6 +10,7 @@
 import { ROOT } from './headless.mjs';
 const { loadData, D, G, fetchTile, tiles, edgesNear, closestOnEdge, terrainHeight } = await import(ROOT + 'src/city/data.js');
 const tileMod = await import(ROOT + 'src/city/tile.js');
+const { doorsIn } = await import(ROOT + 'src/city/doors.js');
 const { buildTile } = tileMod;
 
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
@@ -49,8 +52,9 @@ function inBuilding(x, z) {
   }
   return false;
 }
-const V = { items: 0, road: 0, junction: 0, building: 0, byKind: {}, byTown: {}, examples: [] };
-const bad = (kind, why, x, z, town) => { V[why === 'building' ? 'building' : why === 'junction' ? 'junction' : 'road']++; V.byKind[kind] = (V.byKind[kind] || 0) + 1; V.byTown[town] = (V.byTown[town] || 0) + 1; if (V.examples.length < 25) V.examples.push(`${kind} ${why} @ ${x.toFixed(1)},${z.toFixed(1)} (${town})`); };
+const V = { items: 0, road: 0, junction: 0, building: 0, door: 0, byKind: {}, byTown: {}, examples: [] };
+const DOOR_SKIP = new Set(['flowers', 'gnome', 'busstop', 'upole', 'upolet', 'pump', 'shed', 'swing', 'swingset', 'tramp', 'haybale', 'corral', 'picket', 'chainlink', 'hedge']);
+const bad = (kind, why, x, z, town) => { V[why === 'building' ? 'building' : why === 'junction' ? 'junction' : why === 'door' ? 'door' : 'road']++; V.byKind[kind] = (V.byKind[kind] || 0) + 1; V.byTown[town] = (V.byTown[town] || 0) + 1; if (V.examples.length < 25) V.examples.push(`${kind} ${why} @ ${x.toFixed(1)},${z.toFixed(1)} (${town})`); };
 let dense = null, built = 0;
 for (const [tx, tz, town] of want) {
   await Promise.all([-1, 0, 1].flatMap((dz) => [-1, 0, 1].map((dx) => (D.tileSet.has(`${tx + dx}_${tz + dz}`) ? fetchTile(tx + dx, tz + dz).catch(() => null) : null))));
@@ -58,19 +62,22 @@ for (const [tx, tz, town] of want) {
   const rec = buildTile(t); built++;
   let tris = 0, draws = 0; rec.group.traverse((m) => { if (m.geometry) { draws++; tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; } });
   if (!dense || t.b.length > dense.n) dense = { key: t.key, n: t.b.length, tris, draws, t, junk: rec.junk.length };
-  const check = (kind, x, z, slack, bld = true) => {
+  const DL = doorsIn(t.ox - 10, t.oz - 10, t.ox + 210, t.oz + 210).concat(rec.doors || []);
+  const atDoor = (x, z, cars) => DL.some((c) => (cars === 'kerb' ? c.car : cars === 'lot' ? !c.nocar : true) && (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + (cars ? 1 : 0.2)) ** 2);
+  const check = (kind, x, z, slack, bld = true, door = null) => {
     if (x < t.ox || x >= t.ox + 200 || z < t.oz || z >= t.oz + 200) return; // counted with its own tile
     V.items++;
+    if (door !== false && atDoor(x, z, door)) return bad(kind, 'door', x, z, town);
     const r = onRoad(x, z, slack); if (r) return bad(kind, r === 'junction' ? 'junction' : 'road:' + r, x, z, town);
     if (bld && inBuilding(x, z)) bad(kind, 'building', x, z, town);
   };
-  for (const j of rec.junk) if (!ROOFY.has(j.kind)) check(j.kind, j.x, j.z, LINEAR.has(j.kind) ? 0.3 : 0.05, j.kind !== 'corral');
+  for (const j of rec.junk) if (!ROOFY.has(j.kind)) check(j.kind, j.x, j.z, LINEAR.has(j.kind) ? 0.3 : 0.05, j.kind !== 'corral', DOOR_SKIP.has(j.kind) ? false : null);
   for (const l of rec.lights) check(l.lot ? 'lotlight' : l.mapped ? 'lamp(osm)' : 'streetlight', l.x, l.z, 0.05);
   for (const p of rec.posts || []) check(p.kind, p.x, p.z, 0.05);
-  for (const tr of rec.trees) check('tree', tr.x, tr.z, 0.4, false); // trunks (OSM trees, tree rows, generated ones)
-  for (let i = 0; i < t.k.length; i += 4) check(t.k[i + 3] ? 'car(lot/drive)' : 'car(kerb)', t.k[i] + t.ox, t.k[i + 1] + t.oz, t.k[i + 3] ? 0.3 : 1.6);
+  for (const tr of rec.trees) check('tree', tr.x, tr.z, 0.4, false, false); // trunks (OSM trees, tree rows, generated ones)
+  for (let i = 0; i < t.k.length; i += 4) check(t.k[i + 3] ? 'car(lot/drive)' : 'car(kerb)', t.k[i] + t.ox, t.k[i + 1] + t.oz, t.k[i + 3] ? 0.3 : 1.6, true, t.k[i + 3] ? 'lot' : 'kerb');
 }
-console.log(`tiles built ${built} (${want.length} wanted); items checked ${V.items}; violations: road ${V.road}, junction ${V.junction}, building ${V.building}`);
+console.log(`tiles built ${built} (${want.length} wanted); items checked ${V.items}; violations: road ${V.road}, junction ${V.junction}, building ${V.building}, in front of a door ${V.door}`);
 console.log('by kind', V.byKind);
 console.log('by town', V.byTown);
 for (const s of V.examples) console.log('  ', s);

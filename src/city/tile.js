@@ -618,7 +618,7 @@ function houseWindows(B, glowB, pts, n, best, hgt, baseY, top, style, seed, dS, 
   }
 }
 function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: yields every few buildings (stream.js spreads a tile over frames)
-  const { glowB, litB, namesB, newK, bigBoxes, yards, dealers, has } = X;
+  const { glowB, litB, namesB, newK, bigBoxes, yards, dealers, has } = X, doors = X.doors || [];
   // every footprint up front (yard props must not land inside a neighbour's house)
   const fps = t.b.map((rec) => { const rel = rec[0], p = new Float32Array(rel.length); let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < rel.length; i += 2) { p[i] = rel[i] + t.ox; p[i + 1] = rel[i + 1] + t.oz; a = Math.min(a, p[i]); b = Math.max(b, p[i]); c = Math.min(c, p[i + 1]); d = Math.max(d, p[i + 1]); } return { p, a, b, c, d }; });
   const occupied = (x, z, r) => fps.some((f) => x > f.a - r && x < f.b + r && z > f.c - r && z < f.d + r && (pointInPoly(x, z, f.p) || pointInPoly(x + r, z, f.p) || pointInPoly(x - r, z, f.p) || pointInPoly(x, z + r, f.p) || pointInPoly(x, z - r, f.p)));
@@ -695,7 +695,11 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
         const c0 = B.v(x1, yhi, z1, ox, 0, oz, ...tn, u1, (yhi - vOff) / vS, ...at), d0 = B.v(x0, yhi, z0, ox, 0, oz, ...tn, u0, (yhi - vOff) / vS, ...at);
         if ((x1 - x0) * oz - (z1 - z0) * ox > 0) B.quad(a0, b0, c0, d0); else B.quad(b0, a0, d0, c0);
       };
-      if (store) { wall(yb, baseY + 4.2, S, 18, 4.2, baseY); wall(baseY + 4.2, top, A, 16, 13.2, baseY + 4.2); }
+      if (store) {
+        wall(yb, baseY + 4.2, S, 18, 4.2, baseY); wall(baseY + 4.2, top, A, 16, 13.2, baseY + 4.2);
+        // the shop doors painted on the storefront texture (one every 6 m, 4.3 m into each shop): kept clear of props
+        for (let s = (((4.29 - along) % 6) + 6) % 6; s < L - 0.5; s += 6) if (s > 0.5) doors.push({ x: x0 + (dx / L) * s + ox * 1.1, z: z0 + (dz / L) * s + oz * 1.1, r: 1.2 });
+      }
       else if (CLAP) { wall(yb, baseY + 0.45, pl, 4, 4, baseY, CONCRETE); wall(baseY + 0.45, top, CLAP, 6.4, 6.4, baseY); } // concrete foundation, then 20 cm clapboard
       else wall(yb, top, A, 16, 13.2, baseY);
       along += L;
@@ -758,6 +762,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       const ph = porch ? 0.35 : 0.15;
       obox(B, dx + ox * 0.03, dz + oz * 0.03, ux, uz, 0.62, 0.03, by + ph, by + ph + 2.3, TRIM, pl);
       obox(B, dx + ox * 0.06, dz + oz * 0.06, ux, uz, 0.48, 0.03, by + ph, by + ph + 2.12, door, pl);
+      doors.push({ x: dx + ox * ((porch ? 2.3 : 0.45) + 0.8), z: dz + oz * ((porch ? 2.3 : 0.45) + 0.8), r: 1.0 }); // the step in front of the door (city/doors.js)
       // porch lamp beside the door
       { const lx = dx + ux * 0.85 + ox * 0.09, lz = dz + uz * 0.85 + oz * 0.09, ly = by + ph + 1.95; glowQuad(glowB, [[lx - ux * 0.09, ly, lz - uz * 0.09], [lx + ux * 0.09, ly, lz + uz * 0.09], [lx + ux * 0.09, ly + 0.26, lz + uz * 0.09], [lx - ux * 0.09, ly + 0.26, lz - uz * 0.09]], [ox, 0, oz], FIXTURE, 0, hash(seed + 91)); }
       let pc = dS, hwP = 0, dep = 2.2;
@@ -779,6 +784,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
         gS = gEnd ? best.L - 0.6 - gw / 2 : 0.6 + gw / 2;
         const gx = best.x0 + ux * gS, gz = best.z0 + uz * gS, gy = Math.max(baseYb, terrainHeight(gx + ox * 1.5, gz + oz * 1.5));
         obox(B, gx + ox * 0.04, gz + oz * 0.04, ux, uz, gw / 2, 0.04, gy, gy + 2.2, GDOOR, atl(CELL.garage));
+        doors.push({ x: gx + ox * 1.6, z: gz + oz * 1.6, r: gw / 2 + 0.2, nocar: true });
         obox(B, gx + ox * 0.05, gz + oz * 0.05, ux, uz, gw / 2 + 0.12, 0.04, gy + 2.2, gy + 2.35, TRIM, pl);
       }
       // stone wainscot across the front of newer houses
@@ -858,7 +864,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     // detached garages (OSM traces them): a door on the side facing the alley or street
     if (garage && best && road) {
       const ux = (best.x1 - best.x0) / best.L, uz = (best.z1 - best.z0) / best.L, w = Math.min(best.L - 0.6, best.L >= 6.2 ? 4.9 : 2.6);
-      if (w > 1.8) { const gx = (best.x0 + best.x1) / 2, gz = (best.z0 + best.z1) / 2, gy = Math.max(baseY, terrainHeight(gx + best.ox, gz + best.oz)); obox(B, gx + best.ox * 0.04, gz + best.oz * 0.04, ux, uz, w / 2, 0.04, gy, Math.min(top - 0.1, gy + 2.15), GDOOR, atl(CELL.garage)); }
+      if (w > 1.8) { const gx = (best.x0 + best.x1) / 2, gz = (best.z0 + best.z1) / 2, gy = Math.max(baseY, terrainHeight(gx + best.ox, gz + best.oz)); obox(B, gx + best.ox * 0.04, gz + best.oz * 0.04, ux, uz, w / 2, 0.04, gy, Math.min(top - 0.1, gy + 2.15), GDOOR, atl(CELL.garage)); doors.push({ x: gx + best.ox * 1.6, z: gz + best.oz * 1.6, r: w / 2 + 0.2, nocar: true }); }
     }
     // industrial: a row of truck-dock doors (raised to trailer height, with bumpers) on the side facing the drive
     if (ind && best && best.L > 9) {
@@ -866,6 +872,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       for (let k = 0; k < nD; k++) {
         const s = (best.L - (nD - 1) * 4.6) / 2 + k * 4.6, x = best.x0 + ux * s + best.ox * 0.05, z = best.z0 + uz * s + best.oz * 0.05;
         obox(B, x, z, ux, uz, 1.5, 0.05, baseY + 1.1, Math.min(top - 0.3, baseY + 4.1), lin(0x55595d), atl(CELL.garage));
+        doors.push({ x: x + best.ox * 2.5, z: z + best.oz * 2.5, r: 2 });
         for (const sx of [-1.75, 1.75]) obox(B, x + ux * sx + best.ox * 0.12, z + uz * sx + best.oz * 0.12, ux, uz, 0.12, 0.12, baseY + 0.9, baseY + 1.4, lin(0x1c1c1c), pl);
       }
     }
@@ -1238,14 +1245,14 @@ export function* buildTileSteps(t) {
   const litB = namesB, solidB = bB;
   // boxes: the old per-prop boxes (not registered; stream.js makes walls from the data). solid: new things that block
   // (utility poles, walls, billboards, silos, towers, sheds, pylons), registered by stream.js with the tile
-  const boxes = [], solid = [], foot = [], junk = [], trees = [], wires = [], newK = [], bigBoxes = [], yards = [], dealers = [], posts = [];
+  const boxes = [], solid = [], foot = [], junk = [], trees = [], wires = [], newK = [], bigBoxes = [], yards = [], dealers = [], posts = [], doors = [];
   const deckB = new Buf(); yield* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, false, deckB, solid);
   yield;
   const lightsMapped = [];
   const has = dataPoints(t, junk, lightsMapped, solid, solidB, namesB, trees, posts);
   Object.assign(has, dataLines(t, junk, solid, solidB, lotB));
   yield;
-  yield* buildBuildings(t, bB, boxes, foot, sB, gB, junk, { glowB, litB, namesB, solidB, lotB, newK, bigBoxes, yards, dealers, has, solid, posts });
+  yield* buildBuildings(t, bB, boxes, foot, sB, gB, junk, { glowB, litB, namesB, solidB, lotB, newK, bigBoxes, yards, dealers, has, solid, posts, doors });
   const lights = [...lightsMapped, ...streetLights(t, junk, lightsMapped)];
   parkingDetail(t, markB, lights, junk, bigBoxes, dealers);
   yield;
@@ -1282,9 +1289,9 @@ export function* buildTileSteps(t) {
   }
   yield* streetProps(t, junk, boxes, has);
   yield;
-  validatePlacements(t, junk, lights); // the last word: nothing on a carriageway, in a junction or inside a building
+  validatePlacements(t, junk, lights, doors); // the last word: nothing on a carriageway, in a junction, inside a building or in front of a door
   for (const l of lights) boxes.push(makeBox(l.x, l.z, 1, 0, 0.12, 0.12, l.y - 0.5, 8));
-  return { group, boxes, solid, trees, lights, foot, junk, posts };
+  return { group, boxes, solid, trees, lights, foot, junk, posts, doors };
 }
 
 // ---------- far LOD: what a tile looks like past the full-detail radius (stream.js swaps it for buildTile up close) ----------
