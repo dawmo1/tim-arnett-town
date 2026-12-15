@@ -18,7 +18,8 @@ LIST.push('carTry', 'carSmash', 'carReach', 'hotwire', 'carHandsUp'); // vehicle
 // popped out) and swimming (src/swim.js: k = the camera pitch underwater, mapped 0..1)
 const STATES = ['coverLow', 'coverHigh', 'coverBlindLow', 'coverBlindHigh', 'swimTread', 'swimBreast', 'swimCrawl', 'swimUnder', 'swimDive'];
 LIST.push(...STATES);
-LIST.push('game'); // holding a game controller (story mode: Flynn playing James Roodhouse Town 5; ch.game = { lean, react, rt })
+LIST.push('game');
+LIST.push('carTake'); // story: Flynn takes something through the driver's window (seated) // holding a game controller (story mode: Flynn playing James Roodhouse Town 5; ch.game = { lean, react, rt })
 const STATE = new Set(STATES);
 export const isState = (n) => STATE.has(n);
 const CODE = new Map(LIST.map((n, i) => [n, i]));

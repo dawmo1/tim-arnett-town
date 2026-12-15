@@ -279,6 +279,15 @@ function actPose(P, ch, a, t, st) {
         [1, S((Q) => seated(Q, t, ch, true))],
       ]);
       rate = 18; break;
+    case 'carTake': // sat at the wheel: reach out of the open driver's window for something and bring it back in
+      keys(P, k, [
+        [0, S((Q) => seated(Q, t, ch, true))],
+        // (the arm out to the side at sill height, not forward: forward put the hand down through the door by the mirror)
+        [0.35, S((Q) => { seated(Q, t, ch, true); armsUp(Q, 'L', -18, 0, 98, -22); set(Q, 'chest', 0, 18); set(Q, 'head', -6, 32); })],
+        [0.6, S((Q) => { seated(Q, t, ch, true); armsUp(Q, 'L', -16, 0, 100, -26); set(Q, 'chest', 0, 16); set(Q, 'head', -6, 30); })],
+        [1, S((Q) => { seated(Q, t, ch, true); armsUp(Q, 'L', -35, 0, 40, -65); set(Q, 'head', 6, 8); })],
+      ]);
+      rate = 14; break;
     case 'carOut': // push the door, swing the legs out, stand up beside the car
       keys(P, k, [
         [0, S((Q) => seated(Q, t, ch, true))],
@@ -928,7 +937,7 @@ export function animate(ch, dt, st) {
   groundClamp(ch, dt, want || seating, want ? CONTACT : FEET);
 }
 // acts that go into, out of or stay in a seat (their feet are checked, not the seat)
-const SEATING = new Set(['carIn', 'carOut', 'carShut', 'sit', 'stool']);
+const SEATING = new Set(['carIn', 'carOut', 'carShut', 'carTake', 'sit', 'stool']);
 // acts done standing or getting up off the ground (the others: in a car seat, on a chair or a stool)
 const GROUNDED = new Set(['getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts']);
 // how far each contact point's surface is from its joint (m): the sole under the ankle, the kneecap, the seat, the palm

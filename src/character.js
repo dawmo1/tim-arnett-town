@@ -118,6 +118,8 @@ const PROP_AT = {
   beer: ['handR', [0, -0.09, 0.04], [0, 0, 0]],
   pad: ['handR', [-0.07, -0.07, 0.05], [0.2, 0, 0]],
   duffelBack: ['chest', [0, 0.2, -0.27], [0, Math.PI / 2, 0]], // story M5: the same duffel strapped across his back
+  bills: ['handR', [0, -0.06, 0.02], [0, 0, 0]], // story M3: a banded stack of hundreds, pinched by one end (made here)
+  billsL: ['handL', [0, -0.06, 0.02], [0, 0, 0]],
   duffel: ['handL', [0.02, -0.06, 0], [0, 0, 0]], // story M1: Flynn's Midwestern Iron gym duffel (made here) // a game controller held in both hands (made here, not in people.glb)
 };
 // a game controller: a dark body with two grips, sticks and a couple of coloured buttons
@@ -137,6 +139,38 @@ function padMesh() {
     padGeo = g;
   }
   return padGeo.clone();
+}
+// a strapped stack of hundreds: green bill faces (a portrait oval, 100s in the corners), cream-and-green paper edges, a
+// mustard band round the middle. Its length runs on from the fingers (y down the hand), so it's pinched by one end.
+let billsGeo = null;
+function billsMesh() {
+  if (!billsGeo) {
+    const tex = (w, h, draw) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    const face = tex(128, 288, (g, w, h) => {
+      g.fillStyle = '#c9d6b4'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#3d5a3a'; g.lineWidth = 5; g.strokeRect(8, 8, w - 16, h - 16);
+      g.lineWidth = 1.5; g.strokeRect(16, 16, w - 32, h - 32);
+      g.fillStyle = '#7f9a6e'; g.beginPath(); g.ellipse(w / 2, h / 2, 34, 50, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#4b6644'; g.beginPath(); g.ellipse(w / 2, h / 2 - 8, 15, 19, 0, 0, Math.PI * 2); g.fill(); g.fillRect(w / 2 - 22, h / 2 + 12, 44, 26);
+      g.fillStyle = '#2f4a2c'; g.font = 'bold 26px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const [x, y, r] of [[34, 36, 0], [w - 34, h - 36, Math.PI]]) { g.save(); g.translate(x, y); g.rotate(r); g.fillText('100', 0, 0); g.restore(); }
+      g.font = 'bold 13px Georgia, serif'; g.save(); g.translate(w / 2, h / 2 + 78); g.fillText('ONE HUNDRED', 0, 0); g.restore();
+      g.fillStyle = '#d9b14a'; g.fillRect(0, h / 2 - 22, w, 44); // the band
+      g.fillStyle = '#6b4f12'; g.font = 'bold 15px Arial, sans-serif'; g.fillText('$10,000', w / 2, h / 2 + 1);
+    });
+    const edge = tex(64, 288, (g, w, h) => {
+      for (let x = 0; x < w; x += 2) { g.fillStyle = x % 4 ? '#e8ecdc' : '#a9bd96'; g.fillRect(x, 0, 2, h); }
+      g.fillStyle = '#d9b14a'; g.fillRect(0, h / 2 - 22, w, 44);
+    });
+    const mf = new THREE.MeshStandardMaterial({ map: face, roughness: 0.9 }), me = new THREE.MeshStandardMaterial({ map: edge, roughness: 0.95 });
+    const end = new THREE.MeshStandardMaterial({ color: 0xdfe5d2, roughness: 0.95 });
+    // box faces: +x -x +y -y +z -z (z: the bill faces)
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.158, 0.028), [me, me, end, end, mf, mf]);
+    m.position.y = -0.075; m.castShadow = true;
+    const g = new THREE.Group(); g.add(m);
+    billsGeo = g;
+  }
+  return billsGeo.clone();
 }
 // a gym duffel hanging from the hand by its two straps: black, a red end panel, MIDWESTERN IRON on both sides
 let duffelGeo = null;
@@ -171,7 +205,7 @@ export function setProp(ch, name, on = true) {
   let o = ch.props[name];
   if (on && !o) {
     const at = PROP_AT[name]; if (!at) return null;
-    o = name === 'pad' ? padMesh() : name === 'duffel' || name === 'duffelBack' ? duffelMesh() : propMesh(name, ch.mat); if (!o) return null;
+    o = name === 'pad' ? padMesh() : name === 'bills' || name === 'billsL' ? billsMesh() : name === 'duffel' || name === 'duffelBack' ? duffelMesh() : propMesh(name, ch.mat); if (!o) return null;
     canonicalChild(ch.bones[at[0]], at[0], o, at[1], at[2]);
     ch.props[name] = o;
   }

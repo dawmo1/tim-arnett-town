@@ -13,6 +13,7 @@ import * as W from '../../world.js';
 import { V } from '../../vehicles.js';
 import { car, marker, carGone, person, live, drive, prop, goTo, shout } from '../../events/kit.js';
 import { provoke, dropScripted } from '../../npc.js';
+import { setProp } from '../../character.js';
 import { HOME, DRIVEWAY, ESCAPE_COLOR } from '../cast.js';
 import * as rage from '../rage.js';
 import * as cut from '../cutscene.js';
@@ -167,7 +168,6 @@ function connor(run) {
   // Flynn through the windscreen, a touch to his side (Connor's at the door window)
   const F = (fov, side = 0.25, extra = {}) => { const w = win(); return { cam: [w.x + Math.sin(E.h) * 2.7 + rx * (0.3 + side), w.y + 0.22, w.z + Math.cos(E.h) * 2.7 + rz * (0.3 + side)], look: [w.x, w.y + 0.02, w.z], fov, raw: true, ...extra }; };
   const pose_ = (p) => { if (live(C)) C.script.pose = p; };
-  let env = null;
   // (Dain 2026-12-15: "improve the connor cutscene way more"): Flynn's view of him coming across the lot from inside the
   // car, the knock, over-the-shoulder reverses through the open window, a cruiser rolling past that freezes Connor
   // mid-panic, the envelope, and a WaterTwerks van parked across the street the whole time (the tail that comes later)
@@ -215,12 +215,21 @@ function connor(run) {
     // Flynn doesn't blink: tight through the window over the other shoulder
     () => { const w = win(), [bx, bz] = fwd(C.h, -0.6), [sx, sz] = fwd(C.h + Math.PI / 2, -0.4);
       return { dur: 2.6, fov: 26, raw: true, inCar: true, cam: [C.x + bx + sx, gy(C) + 1.68, C.z + bz + sz], look: [w.x, w.y + 0.04, w.z], to: { fov: 22 }, line: ['Flynn', 'Cool story. Money?'] }; },
-    // the envelope through the window, close
-    () => { const w = win(); return { dur: 2.6, fov: 26, inCar: true, cam: [w.x + Math.sin(E.h) * 1.1 + rx * 1.25, w.y + 0.12, w.z + Math.cos(E.h) * 1.1 + rz * 1.25], look: [w.x + rx * 0.75, w.y - 0.1, w.z + rz * 0.75], raw: true, shake: 0.006,
-      at: () => { pose_({ reach: true }); env = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.11), new THREE.MeshStandardMaterial({ color: 0xf3ead2, roughness: 0.8, emissive: 0x302a1c })); ctx.scene.add(env); run.props.push(env); },
-      each: (k) => { if (env) { env.position.set(w.x + rx * (1.0 - k * 0.65), w.y - 0.12, w.z + rz * (1.0 - k * 0.65)); env.rotation.y = E.h + 0.3; } } }; },
+    // the hand-off (Dain 2026-12-15: "the money doesn't even look like money and they don't even hand it off"): from
+    // off the front fender, Connor's stack of hundreds in his hand, his arm out to the window; Flynn reaches out of it
+    // and takes it, and the stack goes from one hand to the other
+    () => { const w = win(), [fx, fz] = fwd(E.h, 1.9);
+      let swapped = false;
+      return { dur: 3.2, fov: 34, inCar: true, raw: true, shake: 0.004,
+        cam: [w.x + fx + rx * 1.35, w.y + 0.08, w.z + fz + rz * 1.35], look: [w.x + rx * 0.55, w.y - 0.12, w.z + rz * 0.55], to: { fov: 30 },
+        at: () => { pose_({ chat: true }); if (live(C)) { const [bx, bz] = fwd(C.h, -0.15); C.x += bx; C.z += bz; setProp(C.ch, 'bills', true); } }, // (a step back: arms out, his hands stop at the window)
+        each: (k) => {
+          if (k > 0.12 && k < 0.2) { pose_({ reach: true }); ctx.act?.('carTake', 2.4); }
+          if (k > 0.52 && !swapped) { swapped = true; if (live(C)) setProp(C.ch, 'bills', false); ctx.carry?.('billsL', true); }
+          if (k > 0.62) pose_({ chat: true });
+        } }; },
     // backing off toward the shop, two fingers at his eyes, then at Flynn
-    () => ({ ...P(3.0, -0.4, 0.05, 36), at: () => { env?.parent?.remove(env); pose_({ point: true }); }, dur: 3.4,
+    () => ({ ...P(3.0, -0.4, 0.05, 36), at: () => { if (live(C)) setProp(C.ch, 'bills', false); ctx.carry?.('billsL', true); pose_({ point: true }); }, dur: 3.4,
       each: (k, dt) => { const [bx, bz] = fwd(C.h, -1); C.x += bx * dt * 0.7; C.z += bz * dt * 0.7; }, line: ['Connor', "...Here. Just don't say I didn't warn you."] }),
     // the last look: from behind the Escape, a slow push past it onto the white van parked across the street, idling
     () => { const [bx, bz] = fwd(E.h, -6.5), [sx, sz] = sideOf(E, -1.2);
@@ -228,6 +237,7 @@ function connor(run) {
         at: () => { pose_({ look: 0 }); C.script.speed = 0; } }; },
   ], () => {
     ctx.camBehind(E.h);
+    ctx.carry?.('billsL', false); if (live(C)) setProp(C.ch, 'bills', false);
     if (run.watchVan) { run.watchVan.x += 4000; run.watchVan.speed = 0; } // (gone while the camera's away: the van that tails him is its own)
     if (cop) { cop.x += 4000; cop.speed = 0; }
     ctx.feed?.(keep('Flynn took the money for Tim'));

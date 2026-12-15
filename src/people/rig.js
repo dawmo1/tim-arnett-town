@@ -196,5 +196,12 @@ export function buildPerson(look) {
     body.parent.add(acc);
     acc.bind(body.skeleton, body.bindMatrix);
   }
+  // Fixed, roomy culling spheres. three.js works a skinned mesh's sphere out once, from whatever pose it's in the first
+  // time it's drawn, and keeps it: someone first seen standing then sat low in a car seat had the hair's little sphere
+  // still up at standing head height, so a close camera in the car culled it (Flynn went bald in the Connor scene).
+  if (!body.geometry.boundingSphere) body.geometry.computeBoundingSphere();
+  const bs = body.geometry.boundingSphere.clone(); bs.radius *= 1.6;
+  body.boundingSphere = bs;
+  if (acc) { body.updateMatrix(); acc.boundingSphere = bs.clone().applyMatrix4(body.matrix); }
   return { rig, body, acc, mat, bones, look: L };
 }
