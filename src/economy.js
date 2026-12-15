@@ -239,7 +239,7 @@ async function planStores(tileB, area) {
   // fetch the tiles round every spot at once (the checks below then wait on them one by one)
   await Promise.all([...rob, ...bars, ...fixed.map(([x, z]) => ({ x, z }))].flatMap((p) => lotTiles({ x: p.x, z: p.z, hw: 0, hd: 0 })).map(([tx, tz]) => tileB(tx, tz)));
   const before = stores.length;
-  for (const p of rob) await place({ name: STORY && Math.hypot(p.x - 1556, p.z + 1662) < 60 ? 'Breeze Market' : hashPick(ROB_NAMES, p.x, p.z), kind: 'rob' }, p.x, p.z, tileB); // (story mode: the corner store on Davenport's Kwik Shop spot is Breeze Market, Mission 1)
+  for (const p of rob) { const breeze = STORY && Math.hypot(p.x - 1556, p.z + 1662) < 60; await place({ name: breeze ? 'Breeze Market' : hashPick(ROB_NAMES, p.x, p.z), kind: 'rob', ...(breeze ? { noRob: true } : {}) }, p.x, p.z, tileB); } // (story mode: the corner store on Davenport's Kwik Shop spot is Breeze Market, Mission 1)
   for (const [x, z, name, kind] of fixed) {
     if (WALK_IN[kind]) await place({ name, kind }, x, z, tileB, true);
     else { const f = frontOf(x, z); if (f) stores.push({ name, kind, ...f, cooldown: 0, progress: 0 }); }

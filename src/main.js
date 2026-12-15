@@ -4126,7 +4126,8 @@ function updateWantedLevel(dt) {
 const ROB_SHOUTS = ['Fill the bag!', 'Empty the register!', 'Hands up! The cash, now!', "Don't try anything!", 'Move it, move it!'];
 const CLERK_PLEAS = ['Okay, okay!', "Don't shoot!", 'Take it, take it!', 'Please!'];
 // a room with someone to rob: corner stores and bars (robbable: Geneseo's walk-in gun and clothes shops too)
-const robbable = (R) => !!R && !!R.clerk && !R.clerk.dead && (R.kind !== 'casino' && (R.kind === 'rob' || R.kind === 'bar' || !!R.store.robbable));
+const robbable = (R) => !!R && !!R.clerk && !R.clerk.dead && !R.store?.noRob && ( // (noRob: story mode's Breeze Market, Gavin's vape shop)
+  R.kind !== 'casino' && (R.kind === 'rob' || R.kind === 'bar' || !!R.store.robbable));
 // E at the counter (or by the clerk) with a gun out: the hold-up starts, no aiming needed. Without a gun, E is the menu.
 function startHoldUp() {
   const R = interior.room;
@@ -4156,7 +4157,7 @@ function updateRobbery(dt) {
   R.held = pointing || (started && !(st.cooldown > 0));
   if (!R.held && (interior.nearExit(me.x, me.z) || canBuyAtCounter())) return; // let "E: Leave" / "E: Buy ammo" show
   if (st.cooldown > 0) { const s = Math.ceil(st.cooldown); robberyPrompt = `The ${till} is empty. Come back in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; return; }
-  if (!R.held) { robberyPrompt = facing && !gun && w.melee ? `The ${who} laughs at your ${w.name.toLowerCase()}. Point a gun.` : ''; return; }
+  if (!R.held) return;
   if (!started) { say(me, ROB_SHOUTS[Math.floor(Math.random() * ROB_SHOUTS.length)]); say(c, CLERK_PLEAS[Math.floor(Math.random() * CLERK_PLEAS.length)]); }
   // a shot landing near the clerk or the till hurries them along
   if (R.robShot !== me.shotSeq) {
