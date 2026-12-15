@@ -1750,3 +1750,25 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 #storyList i.pop span { animation: listPop .5s ease-out; }
 @keyframes listPop { 0% { transform: scale(.4); } 60% { transform: scale(1.35); } 100% { transform: scale(1); } }
 #storyList em { display: block; margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,.18); color: #ffd23f; font-style: normal; }
+/* Story Mode is out (Dain, 2026-12-15): the red RELEASED: BETA sticker on the chooser's Story card, and the one-time announcement */
+.mdBeta, .snBeta { position: absolute; top: clamp(18px, 4vh, 36px); left: clamp(20px, 4vw, 56px); z-index: 2; padding: 8px 14px 6px; background: #d0161b; color: #fff; font: 400 clamp(20px, 3vh, 28px)/1 var(--display); text-transform: uppercase; letter-spacing: 1px; transform: rotate(-4deg); box-shadow: 0 6px 18px rgba(0,0,0,.55), inset 0 0 0 2px rgba(255,255,255,.85); text-shadow: 1px 1px 0 rgba(0,0,0,.4); }
+.mdCard.on .mdBeta { animation: betaPop 1.6s var(--ez) infinite; }
+.mdCount:empty { display: none; }
+@keyframes betaPop { 0%, 100% { transform: rotate(-4deg) scale(1); } 50% { transform: rotate(-4deg) scale(1.06); } }
+#mmStoryNews { position: absolute; left: 50%; top: 50%; z-index: 6; transform: translate(-50%, -50%); width: min(820px, calc(100vw - 32px)); max-height: calc(100vh - 2 * var(--lb) - 24px); display: flex; flex-direction: column; overflow: hidden; background: rgba(0,0,0,.95); border-top: 3px solid #d0161b; box-shadow: 0 18px 60px rgba(0,0,0,.7); font-family: var(--sans); animation: mmModalIn .45s var(--ez) both; }
+.snArt { position: relative; height: clamp(150px, 34vh, 330px); flex: none; background: linear-gradient(to top, rgba(0,0,0,.95), rgba(0,0,0,.1) 55%), var(--art) center 30% / cover no-repeat; animation: snPan 14s ease-in-out infinite alternate; }
+.snLogo { position: absolute; right: 18px; bottom: -6px; width: clamp(130px, 24vh, 230px); aspect-ratio: 450 / 322; filter: drop-shadow(0 8px 18px rgba(0,0,0,.8)); }
+.snLogo svg { width: 100%; height: 100%; display: block; }
+.snBeta { top: 18px; left: 20px; }
+.snBody { padding: 6px 26px 10px; overflow-y: auto; }
+.snBody small { display: block; font: 700 14px/1 var(--sans); letter-spacing: 2px; text-transform: uppercase; color: #ff5a4e; }
+.snBody h2 { margin: 6px 0 10px; font: 400 clamp(44px, 8vh, 72px)/.9 var(--display); text-transform: uppercase; letter-spacing: 1px; }
+.snBody p { margin: 0 0 10px; font-size: 19px; line-height: 1.35; color: #e6ebef; }
+.snBody .snNote { font-size: 16px; color: var(--muted); }
+#mmStoryNews footer { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 26px 18px; border-top: 1px solid rgba(255,255,255,.14); }
+#mmStoryNews footer button { font: 400 21px/1 var(--display); text-transform: uppercase; letter-spacing: .5px; color: #fff; background: rgba(255,255,255,.1); border: 0; padding: 10px 18px 8px; cursor: pointer; transition: background .15s, color .15s; }
+#mmStoryNews footer button:hover, #mmStoryNews footer button:focus-visible { background: #fff; color: #000; }
+#mmStoryNews .snGo { background: #d0161b; }
+#mmStoryNews footer button:focus-visible { outline: 3px solid #ff8a80; outline-offset: 2px; }
+@keyframes snPan { from { background-position: center, center 25%; } to { background-position: center, center 45%; } }
+@media (prefers-reduced-motion: reduce) { .snArt, .mdCard.on .mdBeta { animation: none; } }

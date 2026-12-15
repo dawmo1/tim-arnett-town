@@ -843,10 +843,11 @@ const storyBtn = document.getElementById('storyBtn');
   if (STORY) park.append(document.getElementById('charBtn')); // (Flynn is Flynn)
   playBtn.dataset.desc = STORY ? "Carry on Flynn's story, or go back Online." : 'Choose Story Mode or Online, then drop into the Quad Cities: Davenport, Bettendorf, Rock Island, Moline and the towns around them, at full size.';
 }
-// Story Mode is still being built (Dain, 2026-12-13): the button reads Coming Soon until the debug code in Settings
-// unlocks it on this browser (localStorage tat-dev-story; not a tat-story- key, so story saves never carry it)
+// Story Mode was locked behind the debug code in Settings while it was built (Dain, 2026-12-13); it's out for everyone
+// as a beta now (Dain, 2026-12-15: STORY_OUT). Set it false to lock it again (the code then unlocks one browser).
+const STORY_OUT = true;
 const DEV_KEY = 'tat-dev-story', DEV_HASH = -1280850083;
-const storyOpen = () => { try { return localStorage.getItem(DEV_KEY) === '1'; } catch { return false; } };
+const storyOpen = () => { if (STORY_OUT) return true; try { return localStorage.getItem(DEV_KEY) === '1'; } catch { return false; } };
 const STORY_DESC = storyBtn.dataset.open; // index.html ships the locked look, so a stale cached script still shows SOON
 const mdStory = document.getElementById('mdStory'), mdOnline = document.getElementById('mdOnline');
 function lockStory() {
@@ -972,6 +973,7 @@ addEventListener('keydown', (e) => {
   if (ui.el.menu.hidden || playing || !document.getElementById('namePrompt').hidden || ui.el.menu.classList.contains('leaving') || creator.active) return;
   if (e.code === 'Backquote' && !e.repeat && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); openConsole(); return; } // the ~ console works here too (admin password lookups)
   if (startMap.active || modePick.active) return; // the start picker and the mode chooser have their own keys
+  if (!snEl.hidden) { if (e.key === 'Escape') { e.preventDefault(); closeStoryNews(); } else if (e.key === 'Enter') { e.preventDefault(); closeStoryNews(true); } return; }
   if (!scEl.hidden) { scKey(e); return; }
   if (!updEl.hidden) { if (e.key === 'Escape') { e.preventDefault(); closeUpdates(); } return; }
   if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.key !== 'Escape') return; // typing a chat message or your name
@@ -1203,8 +1205,28 @@ scEl.querySelector('.scNext').addEventListener('click', () => scGo(1));
 scEl.querySelector('.scBack').addEventListener('click', () => scGo(-1));
 scEl.querySelector('.scAll').addEventListener('click', () => closeShowcase(true));
 document.querySelector('#menu .mmScrim').addEventListener('click', () => closeShowcase());
+// ---- Story Mode is out (Dain, 2026-12-15): one big announcement, once per browser, for everyone (new players too),
+// before any update showcase. Play Story Mode goes the same way as the chooser's Story card.
+const snEl = document.getElementById('mmStoryNews'), SN_KEY = 'tat-story-news';
+let snSeen = false; try { snSeen = !!localStorage.getItem(SN_KEY); } catch { /* private mode */ }
+function openStoryNews() {
+  snEl.hidden = false; ui.el.menu.classList.add('modal'); fx.soundUi('confirm');
+  snSeen = true; try { localStorage.setItem(SN_KEY, '1'); } catch { /* ignore */ }
+  setTimeout(() => snEl.querySelector('.snGo').focus({ preventScroll: true }), 0);
+}
+function closeStoryNews(play) {
+  if (snEl.hidden) return;
+  snEl.hidden = true; ui.el.menu.classList.remove('modal');
+  if (play) { modePick.auto(0); return; }
+  fx.soundUi('back'); playBtn.focus({ preventScroll: true });
+}
+snEl.querySelector('.snGo').addEventListener('click', () => closeStoryNews(true));
+snEl.querySelector('.snLater').addEventListener('click', () => closeStoryNews());
+document.querySelector('#menu .mmScrim').addEventListener('click', () => closeStoryNews());
 // shown once the menu has come in, to players who've been on before (an earlier updates visit or a saved name)
 function maybeShowcase() {
+  if (ui.el.menu.hidden || startMap.active || modePick.active || creator.active || mmOpen || !document.getElementById('namePrompt').hidden || !updEl.hidden) return;
+  if (!snSeen && STORY_OUT) { if (STORY) { snSeen = true; try { localStorage.setItem(SN_KEY, '1'); } catch { /* ignore */ } } else { openStoryNews(); return; } }
   if (!SHOWCASE || scSeen === scId || !(seenUpd || storedName)) return;
   if (ui.el.menu.hidden || startMap.active || modePick.active || creator.active || mmOpen || !document.getElementById('namePrompt').hidden) return;
   openShowcase();
@@ -1282,7 +1304,8 @@ const modePick = (() => {
     if (k !== '0' && k !== '1') return false;
     M.auto = +k; playBtn.click(); return true;
   }
-  return Object.assign(M, { open, close, resume });
+  const auto = (k) => { M.auto = k; playBtn.click(); }; // (the Story Mode announcement's Play: Play, then that card)
+  return Object.assign(M, { open, close, resume, auto });
 })();
 async function startGame(id) {
   if (kickNote()) { netStatus.textContent = kickNote(); fx.soundUi('error'); startMap.unbusy(); return; }
@@ -1489,6 +1512,8 @@ function refreshOnline() {
   onlineBtn.innerHTML = 'Online'; const sm = document.createElement('small'); sm.textContent = net.online ? `${n} on` : 'solo'; onlineBtn.append(sm);
   mdOnline.querySelector('.mdCount').textContent = STORY ? 'Back to the shared world' : net.online ? `${n} ${n === 1 ? 'player' : 'players'} on now` : 'Playing solo (offline)';
   ui.renderPlayers(document.getElementById('mmPlayers'), list);
+  const ns = net.story; // (storyLive in net.js: everyone with Story Mode open; null when it can't be read)
+  mdStory.querySelector('.mdCount').textContent = ns == null || mdStory.classList.contains('soon') ? '' : `${ns} ${ns === 1 ? 'player' : 'players'} in story now`;
 }
 setInterval(refreshOnline, 1000);
 // Snapshots are applied once per frame, newest only: a hidden or frozen tab (no frames) otherwise works through its

@@ -115,6 +115,7 @@ export async function connect() {
       if (up && !was && meRef) { restorePresence(); net.handlers.reconnected(); }
     });
     M.onValue(M.ref(db, 'admins'), (s) => { net.admins = s.val() || {}; }, () => {}); // live: who may use admin commands (rules gate admins/{uid})
+    watchStoryLive(db, () => net.offset);
     return true;
   } catch (e) {
     console.error(e);
@@ -733,6 +734,7 @@ export async function storyPull(ms = 6000) {
     const was = await new Promise((res) => { const off = auth.onAuthStateChanged(a, (u) => { off(); res(u); }, () => res(null)); });
     const user = was || (await auth.signInAnonymously(a)).user;
     scUid = user.uid; scDb = dbm.getDatabase(fb);
+    storyBeat(); // (the "playing story" count: from now on, whether the save answers in time or not)
     const meta = scMeta(), mine = !meta.uid || meta.uid === scUid;
     let srv = null;
     try { srv = (await dbm.get(dbm.ref(scDb, 'storySaves/' + scUid))).val(); } catch (e) { console.warn('story save: not readable (rules not published?)', e.code || e); scOff = true; return false; }
@@ -768,4 +770,36 @@ export function storyPush() {
     .then(() => scSetMeta({ t, uid: scUid, up: h }))
     .catch((e) => { console.warn('story save refused', e.code || e); if (denied(e)) scOff = true; }) // (rules not published: this browser keeps it)
     .finally(() => { scBusy = false; });
+}
+
+// ---------- how many people are in Story Mode (Dain, 2026-12-15: "a count ... similar to online") ----------
+// storyLive/{uid} = server time, stamped every 30 s while a story game is open (menu or playing) and removed when it
+// closes. Both modes watch the list and count stamps under 2 minutes old (net.story; null until it reads, or when the
+// rules aren't published); any client deletes stamps over 5 minutes old, once a minute.
+net.story = null;
+const SL_LIVE = 120000, SL_GONE = 300000;
+function watchStoryLive(d, off) {
+  let all = {}, n = 0;
+  const count = () => { const now = Date.now() + off(); net.story = Object.values(all).filter((t) => typeof t === 'number' && now - t < SL_LIVE).length; };
+  M.onValue(M.ref(d, 'storyLive'), (s) => { all = s.val() || {}; count(); }, () => { net.story = null; });
+  setInterval(() => {
+    count();
+    if (++n % 2) return; // (sweep once a minute)
+    const now = Date.now() + off();
+    for (const [uid, t] of Object.entries(all)) if (typeof t !== 'number' || now - t > SL_GONE + 10000) M.remove(M.ref(d, 'storyLive/' + uid)).catch(() => {});
+  }, 30000);
+}
+let slOn = false;
+function storyBeat() {
+  if (!STORY || slOn || !scDb || !scUid) return;
+  slOn = true;
+  let off = 0;
+  M.onValue(M.ref(scDb, '.info/serverTimeOffset'), (s) => { off = s.val() || 0; });
+  const me = M.ref(scDb, 'storyLive/' + scUid);
+  const beat = () => { if (!document.hidden) M.set(me, M.serverTimestamp()).catch(() => {}); };
+  M.onValue(M.ref(scDb, '.info/connected'), (s) => { if (s.val() === true) { M.onDisconnect(me).remove().catch(() => {}); beat(); } });
+  setInterval(beat, 30000);
+  addEventListener('visibilitychange', () => { if (!document.hidden) beat(); });
+  addEventListener('pagehide', () => { M.remove(me).catch(() => {}); });
+  watchStoryLive(scDb, () => off);
 }

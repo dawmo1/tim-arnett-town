@@ -30,7 +30,7 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   const now = Date.now();
   await rest('PUT', '', {
     profiles: { vic: { cash: 500, t: 1 } }, secret: { adminCode: 'sesame-test' }, admins: { adm1: true }, accountPw: { vic: { n: 'vicky', p: 'hunter22', t: 1 } },
-    usernames: { vicky: 'vic' }, storySaves: { vic: { v: 1, t: 1, d: 'x' } }, dms: { vic: { m1: { f: 'pal', n: 'Pal', m: 'hi', t: now } } },
+    usernames: { vicky: 'vic' }, storySaves: { vic: { v: 1, t: 1, d: 'x' } }, storyLive: { vic: now, oldst: now - 400000 }, dms: { vic: { m1: { f: 'pal', n: 'Pal', m: 'hi', t: now } } },
     decalImg: { abc123: { u: 'vic', d: 'data:image/png;base64,AAAA', t: now } }, reports: { r1: { u: 'vic', n: 'V', m: 'bug', v: '1', w: 'x', t: now } },
     rooms: { WORLD: {
       players: { vic: { n: 'Vic', h: now, s: [1, 2, 3] }, ghost: { n: 'Ghost', h: now - 400000 } },
@@ -57,6 +57,17 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   await t('own profile, cash over cap', 'DENY', 'PUT', 'profiles/evil', { cash: 2e9, t: 1 });
   await t('own profile ok', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1 });
   await t('write storySaves/vic', 'DENY', 'PUT', 'storySaves/vic', { v: 1, t: 1, d: '' });
+  console.log('--- story mode player count (storyLive)');
+  await t('read storyLive signed in', 'ALLOW', 'GET', 'storyLive');
+  await t('read storyLive signed out', 'DENY', 'GET', 'storyLive', undefined, '');
+  await t('stamp own storyLive', 'ALLOW', 'PUT', 'storyLive/evil', TS);
+  await t('own storyLive, future time', 'DENY', 'PUT', 'storyLive/evil', Date.now() + 9e6);
+  await t('own storyLive, not a number', 'DENY', 'PUT', 'storyLive/evil', 'x');
+  await t('stamp storyLive/vic', 'DENY', 'PUT', 'storyLive/vic', TS);
+  await t('delete live storyLive/vic', 'DENY', 'DELETE', 'storyLive/vic');
+  await t('delete stale storyLive/oldst', 'ALLOW', 'DELETE', 'storyLive/oldst');
+  await t('delete own storyLive', 'ALLOW', 'DELETE', 'storyLive/evil');
+  await t('delete all of storyLive', 'DENY', 'DELETE', 'storyLive');
   await t('write accountPw/vic', 'DENY', 'PUT', 'accountPw/vic', { n: 'vicky', p: 'stolen1', t: 1 });
   await t('take over username vicky', 'DENY', 'PUT', 'usernames/vicky', 'evil');
   await t('delete username vicky', 'DENY', 'DELETE', 'usernames/vicky');

@@ -522,7 +522,7 @@
         <nav class="mmList" aria-label="Main menu">
           <div class="mmHi" aria-hidden="true"></div>
           <button id="playBtn" class="on" data-desc="Pick a town on the map and drop into the Quad Cities: Davenport, Bettendorf, Rock Island, Moline and the towns around them, at full size.">Play</button>
-          <button id="storyBtn" class="soon" data-open="Play as Flynn Arnett, 17, of Geneseo: missions, cutscenes and his own money. Played alone and offline, separate from your online character." data-desc="Coming soon: Flynn Arnett's story, played alone, with its own missions and money.">Story Mode <small>Soon</small></button>
+          <button id="storyBtn" data-open="Play as Flynn Arnett, 17, of Geneseo: missions, cutscenes and his own money. Played alone and offline, separate from your online character." data-desc="Play as Flynn Arnett, 17, of Geneseo: missions, cutscenes and his own money. Played alone and offline, separate from your online character.">Story Mode</button>
           <button data-mm="online" id="onlineBtn" data-desc="One shared world for everyone. See who's on and chat before you drop in.">Online</button>
           <button data-mm="character" id="charBtn" data-desc="Change how you look, and make an account (or sign in) to play from any computer.">Character</button>
           <button data-mm="settings" data-desc="Graphics, sound, mouse, your name, and the keyboard and mouse controls.">Settings</button>
@@ -573,8 +573,9 @@
     </div>
     <div id="mmMode" hidden role="dialog" aria-modal="true" aria-label="Choose a mode">
       <button type="button" class="mdCard" id="mdStory" style="--art: url(assets/load/art1.jpg)">
-        <span class="mdTag">The story</span><b>Story Mode</b>
+        <span class="mdBeta">Released: Beta</span><span class="mdTag">The story</span><b>Story Mode</b>
         <span class="mdSub">Flynn Arnett, 17, of Geneseo. Missions, cutscenes and his own money, played alone.</span>
+        <span class="mdCount"></span>
         <span class="mdSoon">Coming soon</span>
       </button>
       <button type="button" class="mdCard" id="mdOnline" style="--art: url(assets/load/art3.jpg)">
@@ -604,6 +605,16 @@
       <header><small>What's new</small><h2 id="scTitle"></h2></header>
       <div class="scCards" aria-live="polite"></div>
       <footer><button type="button" class="scAll">All updates</button><span class="scDots" aria-hidden="true"></span><button type="button" class="scBack">Back</button><button type="button" class="scNext">Next</button></footer>
+    </div>
+    <div id="mmStoryNews" hidden role="dialog" aria-modal="true" aria-labelledby="snTitle" style="--art: url(assets/load/art1.jpg)">
+      <div class="snArt"><div class="snLogo tatLogo" aria-hidden="true"></div><span class="snBeta">Released: Beta</span></div>
+      <div class="snBody">
+        <small>Out now</small>
+        <h2 id="snTitle">Story Mode</h2>
+        <p>Play as Flynn Arnett, 17, of Geneseo. Chapter 1 is here: six missions, cut-scenes, side jobs from his friends and his own money, played alone and offline.</p>
+        <p class="snNote">It's a beta: tell us what breaks. Online is set five years later.</p>
+      </div>
+      <footer><button type="button" class="snLater">Later</button><button type="button" class="snGo">Play Story Mode</button></footer>
     </div>
     <div id="creator" hidden>
       <div class="ccPanel">
