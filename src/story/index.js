@@ -15,6 +15,8 @@ import { tvHint, tvPlay, tvBusy } from './missions/m2.js';
 import m3 from './missions/m3.js';
 import m4 from './missions/m4.js';
 import m5 from './missions/m5.js';
+import m6 from './missions/m6.js';
+import drop from './missions/drop.js';
 import tae from './missions/tae.js';
 import josh from './missions/josh.js';
 import pizza from './missions/pizza.js';
@@ -25,9 +27,10 @@ import * as prep from './prep.js';
 import * as rage from './rage.js';
 import * as screens from './screens.js';
 import { storyPush } from '../net.js';
+import * as phone from '../phone.js';
 
-export const MISSIONS = [m1, m2, m3, m4, m5];
-export const SIDES = [tae, josh, pizza, sickday, gavinw]; // side jobs: started by a text reply, not a marker; they never move the story on
+export const MISSIONS = [m1, m2, m3, m4, m5, m6];
+export const SIDES = [tae, josh, pizza, sickday, gavinw, drop]; // side jobs: started by a text reply, not a marker; they never move the story on
 const findM = (id) => MISSIONS.find((m) => m.id === id) || SIDES.find((m) => m.id === id);
 const SAVE = 'tat-story-progress';
 let ctx = null, run = null, startMark = null, startRun = null, failT = 0, armed = false, retry = null, restarting = false;
@@ -107,6 +110,12 @@ function end(ok, sub) {
   const r = run; r.done = true;
   if (cut.active()) cut.play([], null); // (a fail mid-scene: the bars go)
   cleanup(r); run = null;
+  if (r.M.repeat) { // Tim's drops: done or failed, it's over (no retry); the next one is a text away
+    delete prog.side[r.M.id]; prog.cp = null; prog.dropT = ok ? 90 : 30; if (ok) prog.drops = (prog.drops || 0) + 1; save(); setTimeout(storyPush, 1500);
+    if (ok) { ctx.announce('DROP DONE', sub || r.M.title, '#f0c850'); ctx.sound?.('pass'); }
+    else { ctx.announce('DROP FAILED', keep(sub || ''), '#e5484d'); answer('Tim', "forget it. lay low and text me when you're ready for another."); }
+    return;
+  }
   if (ok && r.M.side) { // a side job: done, but the story's own clock and texts carry on as they were
     if (!prog.done.includes(r.M.id)) prog.done.push(r.M.id);
     prog.cp = null; prog.side[r.M.id] = 'done'; prog.offerT = 0; prog.offerGap = null;
@@ -146,15 +155,18 @@ export function updateStory(dt) {
     return;
   }
   if (failT > 0) { failT -= dt; return; }
+  drops(dt, me);
   if (sideJobs(dt)) return; // (only ever between missions: never during one, a fail's retry or a cut-scene)
   if (prep.active(prog) && !cut.active()) prep.update(dt, prog, ctx, save); // (Tim's to-do list between Missions 4 and 5)
   const M = nextMission();
   if (!M) return;
-  if (!ready(M)) { // (freeplay first: the clock only runs while you play, not in a cut-scene or the pause menu)
+  if (!waitOver(M)) { // (freeplay first: the clock only runs while you play, not in a cut-scene or the pause menu)
     if (!cut.active() && !me.dead && !ctx.paused?.()) { prog.free += dt; if ((saveT -= dt) <= 0) { saveT = 10; save(); } }
     return;
   }
-  if (M.text && prog.texted !== M.id) { prog.texted = M.id; save(); if (M.replies) textReply(M.text[0], M.text[1], M.replies); else text(M.text[0], M.text[1]); }
+  if (M.sendText) M.sendText(prog, save); // (Lisa: her own text, with a yes and a no that ends in yes)
+  else if (M.text && prog.texted !== M.id) { prog.texted = M.id; save(); if (M.replies) textReply(M.text[0], M.text[1], M.replies); else text(M.text[0], M.text[1]); }
+  if (M.gate && !M.gate(prog)) return; // (no marker until he's answered)
   const cp = prog.cp && prog.cp.m === M.id ? prog.cp : null; // (quit mid-mission last time: carry on from its checkpoint)
   if (M.auto && !autoUsed) { autoUsed = true; if (cp) restart(cp); else begin(M); return; } // (a new story opens on the first mission's cut-scene, once a session)
   const S = M.start; // (can move: Mission 2 starts where the last one left him)
@@ -165,7 +177,8 @@ export function updateStory(dt) {
   if (d > 2.2) armed = true;
   else if (armed && d < 1.4 && !me.veh && !me.dead && !(ctx.stars?.() > 0)) { armed = false; if (cp) restart(cp); else begin(M); }
 }
-const ready = (M) => (M.ready ? M.ready(prog) : !M.wait || prog.free >= M.wait);
+const waitOver = (M) => (M.ready ? M.ready(prog) : !M.wait || prog.free >= M.wait);
+const ready = (M) => waitOver(M) && (!M.gate || M.gate(prog));
 // Side jobs from friends (Dain, 2026-12-14): each side module has an `offer` { from, after, before?, first?, msg, yes:
 // [you send, they answer], no: [...] }. Tae texts half a minute into the freeplay after Mission 2; Josh, Eric and Gavin W
 // text at random (1-2.5 minutes of freeplay apart) between missions. One unanswered text at a time; yes starts the job
@@ -200,6 +213,29 @@ function sideJobs(dt) {
   if (prog.offerGap == null) { prog.offerGap = 60 + Math.random() * 90; save(); }
   if (prog.offerT >= prog.offerGap && !can.some((M) => M.offer.first != null)) sendOffer(can[Math.floor(Math.random() * can.length)]);
   return false;
+}
+// Tim's drops (missions/drop.js): his text 40 s into the freeplay after Mission 5, then a standing "Got a drop for me?"
+// in his thread; yes starts one when there's nothing else on (a minute and a half between them)
+const DROP_ASK = 'Got a drop for me?';
+let dropsSent = false;
+function askDrop() {
+  if (prog.side.drop) return answer('Tim', "you've already got one. finish it.");
+  if (run || cut.active() || restarting || retry) return answer('Tim', 'finish what you\'re doing first.');
+  if ((prog.dropT || 0) > 0) return answer('Tim', pick(['nothing yet. give it a few minutes.', "still cooking. couple minutes.", 'slow down, kid. few more minutes.']));
+  prog.side.drop = 'accepted'; save();
+  answer('Tim', pick(['garage. xmas box. I\'ll drop a pin for the buyer.', "bag's in the garage. buyer's waiting. don't speed.", 'same box. new buyer. go.']));
+}
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+function drops(dt, me) {
+  if (!prog.done.includes('m5')) return;
+  if (prog.dropT > 0 && !run && !me.dead) prog.dropT -= dt;
+  if (!prog.dropsOn) {
+    if (run || cut.active() || prog.free < 40) return;
+    prog.dropsOn = true; save(); dropsSent = true;
+    textReply('Tim', "lay low for a bit. but if you want cash, I've always got product moving. text me when you want a drop.", [["bet. I'll hit you up", 'good. and Flynn, no more explosions.'], ['how much we talking?', 'depends how far. a few hundred a run. more if it\'s a long one.']]);
+  }
+  if (!dropsSent) { dropsSent = true; phone.quietThread?.(keep('Tim'), keep("text me when you want a drop.")); } // (a reload: his thread is back, quietly)
+  phone.quick?.(keep('Tim'), () => [{ label: keep(DROP_ASK), act: askDrop }]);
 }
 // Always a GPS route (Dain, 2026-12-14: "there should always be waypoints"): to the next mission's start once it's ready
 // (after Tim's text too), and during a mission to the first thing it points at (a blip with gps: false is skipped, like

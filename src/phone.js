@@ -173,6 +173,15 @@ export function text(from, msg, replies = null) {
   card(from, msg);
   if (open) render();
 }
+// a thread that's there without a card or a chime (story mode after a reload: Tim's thread for his drops)
+export function quietThread(from, msg) {
+  if (threads.has(from)) return;
+  threads.set(from, { msgs: [{ msg: String(msg), time: clockText() }], unread: 0, at: performance.now() });
+}
+// a reply that's always on offer in a thread when nothing else is (story mode: "Got a drop for me?" to Tim)
+const quicks = new Map();
+export function quick(from, fn) { quicks.set(from, fn); }
+const quickFor = (from) => { try { return quicks.get(from)?.() || []; } catch { return []; } };
 // a text from another player (src/dms.js): their thread can be answered with anything you type
 export function playerText(uid, name, msg) {
   const th = playerThread(uid, name); text(name, msg); // (the card plays the chime)
@@ -351,7 +360,7 @@ function openThread(from) {
     try { r.act?.(); } catch (e) { console.warn('reply', e); }
     render();
   };
-  push(() => { th.unread = 0; return { chat: true, title: from, color: colorOf(from), th, rows: th.player ? [] : (th.replies || []).map((r) => ({ label: r.label, act: () => reply(r) })) }; }, 0);
+  push(() => { th.unread = 0; return { chat: true, title: from, color: colorOf(from), th, rows: th.player ? [] : (th.replies || quickFor(from)).map((r) => ({ label: r.label, act: () => reply(r) })) }; }, 0);
 }
 // someone is answering: the typing bubble until their text arrives (or `ms` runs out)
 export function typing(from, ms = 3000) {
@@ -371,8 +380,8 @@ export function reopen(to) { if (!threads.has(to)) return; if (!open) { open = t
 export function refresh() { if (open) render(); }
 export function shut() { if (open) close(); }
 export const unreadFrom = (from) => threads.get(from)?.unread || 0;
-export const repliesFor = (from) => (threads.get(from)?.replies || []).map((r) => r.label); // (debug / testing)
-export function replyTo(from, i) { const th = threads.get(from), r = th?.replies?.[i]; if (!r) return false; th.msgs.push({ msg: r.label, time: clockText(), me: true }); th.replies = null; r.act?.(); return true; } // (debug / testing)
+export const repliesFor = (from) => (threads.get(from)?.replies || quickFor(from)).map((r) => r.label); // (debug / testing)
+export function replyTo(from, i) { const th = threads.get(from), r = (th?.replies || quickFor(from))[i]; if (!r) return false; th.msgs.push({ msg: r.label, time: clockText(), me: true }); th.replies = null; r.act?.(); return true; } // (debug / testing)
 
 // ---------- internet ----------
 // The Internet app opens the full-screen browser (src/web/browser.js; its sites are src/web/sites/*.js). LEGACY: any old
