@@ -4,6 +4,15 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.21', date: '2026-12-15', title: 'Longer days', items: [
+    'Daytime (6am to 8pm) now lasts twice as long. Nights move at the old pace.',
+    'Selling cars pays a little more, and the police go a little easier on you.',
+    'Smoother car entry, a proper cockpit seat in the fighter jet, and lowered cars keep full-size tyres.',
+    'Cars dropped onto a slope at the mod shop no longer get thrown into the air.',
+    'Getting out of a car boxed in by walls no longer leaves you stuck inside it.',
+    'Fixed a stutter with other players around after ramming or carjacking their traffic.',
+    'Story mode (still in testing): Missions 4 to 6 and the end of Chapter 1, opening credits, side jobs and new cut-scenes.',
+  ] },
   { v: '0.9.20', date: '2026-12-14', title: 'Tow trucks', items: [
     'Tow trucks can now tow: back up slowly into a car\'s nose or tail to hook it, and press G to unhook it.',
     'If someone tows your car, you get an alert, and your map shows where they left it.',

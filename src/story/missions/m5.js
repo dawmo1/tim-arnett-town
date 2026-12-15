@@ -477,16 +477,12 @@ function blast(run) {
       },
       each: function (k, dt) { shoulder(this, me, 2.0 + k * 1.2); this.look = [H.x, g + 4 + k * 4, H.z]; stepBlast(run, dt); chain(run, k * 0.3, g); } },
     // the blast reaches Flynn: thrown off his feet, the camera riding along beside him, debris coming down around him
-    { raw: true, dur: 1.5, fov: 60, cam: [me.x + 3, g + 1.2, me.z + 3], look: [me.x, g + 0.6, me.z], shake: 0.16, roll: -0.08,
+    { raw: true, dur: 2.1, fov: 60, cam: [me.x + 3, g + 1.2, me.z + 3], look: [me.x, g + 0.6, me.z], shake: 0.16, roll: -0.08, fade: 'out',
       at: () => {
         ctx.slowmo?.(0.25); ctx.grade?.('contrast(1.1) saturate(0.8) blur(0.5px)');
         const a = Math.atan2(me.x - H.x, me.z - H.z); ctx.knock(Math.sin(a) * 11, 7, Math.cos(a) * 11, 6);
       },
       each: function (k, dt) { const a = Math.atan2(me.x - H.x, me.z - H.z) + 1.3; const b = run.ctx.bodyPos?.() || { x: me.x, y: me.y + 0.5, z: me.z }; this.cam = [b.x + Math.sin(a) * 3.6, Math.max(g + 1.2, b.y + 0.7), b.z + Math.cos(a) * 3.6]; this.look = [b.x, b.y, b.z]; stepBlast(run, dt); chain(run, 0.3 + k * 0.6, g); } },
-    // up and away: the fireball rolling into a black column over Pearl St, back to real speed
-    { raw: true, dur: 3.6, fov: 46, cam: [H.x + 18, g + 30, H.z + 34], look: [H.x, g + 4, H.z], to: { cam: [H.x + 28, g + 46, H.z + 52], look: [H.x, g + 12, H.z] }, shake: 0.08, fade: 'out',
-      at: () => { ctx.slowmo?.(1); ctx.grade?.('contrast(1.1) saturate(0.85)'); },
-      each: (k, dt) => { stepBlast(run, dt); chain(run, 0.9 + k, g); run.colT = (run.colT || 0) - dt; if (run.colT <= 0) { run.colT = 0.12; ctx.smoke(H.x + (Math.random() - 0.5) * 5, g + 4 + k * 10, H.z + (Math.random() - 0.5) * 5, 1.6 + k * 1.4); } } },
   ], () => { ctx.slowmo?.(1); ctx.grade?.(''); blackout(run); });
 }
 function flash(ctx) {
