@@ -12,7 +12,7 @@ import { nodeRadius } from './city/tile.js';
 import { makeVehicle, V, CAR_COLORS, alignToGround, parkedColor } from './vehicles.js';
 import { angDiff } from './util.js';
 import { gltf } from './assets.js';
-import { sky, DAY_SECONDS } from './daynight.js';
+import { sky, dayAt } from './daynight.js';
 
 export const traffic = [];
 let scene, ctx;
@@ -79,7 +79,7 @@ function chooseType(x, z, night, r, e = null) {
 }
 // The game clock (daynight.js, the same sky for everyone): school buses run on weekday mornings and afternoons (game
 // days 6 and 7 of each week are the weekend), the ice cream truck on afternoons.
-const gameDay = () => Math.floor(Date.now() / 1000 / DAY_SECONDS + 0.33);
+const gameDay = () => dayAt(Date.now());
 function schoolRun() { const h = sky.hour; return gameDay() % 7 < 5 && ((h >= 6.5 && h < 9) || (h >= 14.5 && h < 17)); }
 function summerAfternoon() { return sky.hour >= 12 && sky.hour < 20 && !sky.snowing && sky.rain < 0.3; }
 // police on patrol: the county sheriff out in the country, city cruisers, SUVs and the odd interceptor in town

@@ -2,7 +2,7 @@
 // database rules, never stored in this repo) unlocks the rest. main.js passes its internals in initAdmin(ctx).
 import * as W from './world.js';
 import { TYPES } from './vehicles.js';
-import { sky, DAY_SECONDS } from './daynight.js';
+import { sky, msToHour } from './daynight.js';
 import * as ui from './ui.js';
 import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport } from './net.js';
 import { forgetImages, imageIds } from './decals.js';
@@ -280,8 +280,7 @@ const CMDS = {
     if (/^freeze$/i.test(s)) return freezeTime();
     if (/^auto$/i.test(s)) { shareWorld({ off: 0, fz: null }); return ok('Clock back to the normal time'); }
     const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(s); if (!m || +m[1] > 23 || +(m[2] || 0) > 59) return err('time <hh[:mm] | freeze | auto>');
-    const now = adm.clockFrozen ?? net.now() + adm.clockOff, cur = ((now / 1000 / DAY_SECONDS + 0.33) % 1 + 1) % 1, want = (+m[1] + (+m[2] || 0) / 60) / 24;
-    const shift = (((want - cur) % 1) + 1) % 1 * DAY_SECONDS * 1000;
+    const now = adm.clockFrozen ?? net.now() + adm.clockOff, shift = msToHour(now, +m[1] + (+m[2] || 0) / 60);
     if (adm.clockFrozen !== null) shareWorld({ fz: adm.clockFrozen + shift }); else shareWorld({ off: adm.clockOff + shift });
     ok(`Time ${m[1].padStart(2, '0')}:${(m[2] || '00')}`);
   } },

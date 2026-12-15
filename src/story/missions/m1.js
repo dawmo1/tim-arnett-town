@@ -57,7 +57,7 @@ export default {
       { dur: 4.2, fov: 30, slow: true, cam: [T.x + 8.5, g + 0.5, T.z + 4.0], to: { cam: [T.x + 6.0, g + 0.6, T.z + 3.0], fov: 27 }, look: [T.x + 0.5, g + 0.95, T.z], line: ['Flynn', "And his truck's just sitting there. Keys on the hook."] },
       () => ({ dur: 4.4, ...onFace(me, 2.9, -0.6), fov: 26, roll: -0.03, to: { fov: 23 }, slow: true, line: ['Flynn', 'Eau Bro at SouthPark. A whole wall of cologne and one kid at the register.'] }),
       { dur: 4.4, title: 'Cologne Run', fov: 42, cam: [fx + 12, g + 1.0, (fz + T.z) / 2 + 9], to: { cam: [fx + 10, g + 1.3, (fz + T.z) / 2 + 6.5] }, look: [(fx + T.x) / 2, g + 1.2, (fz + T.z) / 2], line: ['Flynn', "In and out. He'll never even know it was gone."] },
-    ], () => { ctx.camBehind(me.h); run.checkpoint('truck'); run.st = 'truck'; run.line("Get in *Tim's truck*."); });
+    ], () => { ctx.camBehind(me.h); run.checkpoint('truck'); run.st = 'truck'; run.line("Sneak into *Tim's truck*."); });
   },
   step(run, dt) {
     const { ctx } = run, me = ctx.me(), T = run.truck, inTruck = me.veh === T, room = ctx.room();
@@ -137,6 +137,7 @@ export default {
   // the corner store counter (main.js): the vape, while this mission waits for it
   vapeBought(run) { if (run.st === 'vape') run.bought = true; },
   end(run) {
+    card(null); logo(false); ctx_(run).theme?.(false); // (quit during the opening credits)
     if (run.bagOn) { run.bagOn = false; ctx_(run).carry?.('duffel', false); }
     ctx_(run).removeStore(EAU_BRO);
     for (const w of run.guards || []) dismount(w);
@@ -174,7 +175,7 @@ async function resume(run, cp) {
     case 'truck':
       await ctx.teleport(HOME.door.x + 1.2, HOME.door.z, Math.PI / 2); if (run.done) return;
       truckAt(DRIVEWAY.x, DRIVEWAY.z, DRIVEWAY.h);
-      run.st = 'truck'; run.line("Get in *Tim's truck*.");
+      run.st = 'truck'; run.line("Sneak into *Tim's truck*.");
       return;
     case 'mall':
       await ctx.teleport(LIGHT.x, LIGHT.z, LIGHT.h); if (run.done) return;
@@ -211,18 +212,119 @@ function backOut(run) {
   const hold = (k) => { const e = k * k * (3 - 2 * k), x = x0 + bx * D * e, z = z0 + bz * D * e; T.x = x; T.z = z; T.y = W.groundHeight(x, z); T.h = DRIVEWAY.h + e * 0.5; T.speed = 0; T.vx = T.vz = 0; };
   run.cut([
     { dur: 4.2, cam: [x0 + bx * 15 + sx * 7, g + 1.9, z0 + bz * 15 + sz * 7], to: { cam: [x0 + bx * 16 + sx * 6, g + 1.7, z0 + bz * 16 + sz * 6] }, look: [x0 + bx * 7, g + 0.9, z0 + bz * 7], each: (k) => hold(k), line: ['Flynn', "Easy... Don't hit the mailbox."] },
-  ], async () => {
-    hold(1);
-    await ctx.teleport(LIGHT.x, LIGHT.z, LIGHT.h);
-    if (run.done) return;
-    T.h = LIGHT.h; T.speed = 0; T.vx = T.vz = 0;
-    const gl = W.groundHeight(LIGHT.x, LIGHT.z), [fx, fz] = fwd(LIGHT.h, 1);
-    run.cut([
-      // (from behind and to the kerb side, looking past the truck at the light it's stopped at, 22 m on)
-      { dur: 3.2, cam: [LIGHT.x - fx * 10 - fz * 4.5, gl + 2.4, LIGHT.z - fz * 10 + fx * 4.5], to: { cam: [LIGHT.x - fx * 7 - fz * 3.5, gl + 1.9, LIGHT.z - fz * 7 + fx * 3.5] }, look: [LIGHT.x + fx * 20, gl + 2.2, LIGHT.z + fz * 20], line: ['Flynn', 'Almost there. SouthPark is just up the road.'] },
-    ], () => { ctx.camBehind(LIGHT.h); run.checkpoint('mall'); run.st = 'drive'; goDrive(run); });
-  });
+  ], () => { hold(1); credits(run, () => toLight(run)); });
 }
+// a fade, and the truck is stopped at the light on 41st Ave Dr, SouthPark up the road
+async function toLight(run) {
+  const { ctx } = run, T = run.truck;
+  ctx.fade(true); await new Promise((r) => setTimeout(r, 600));
+  await ctx.teleport(LIGHT.x, LIGHT.z, LIGHT.h);
+  ctx.fade(false); ctx.theme?.(false); ctx.clearWanted();
+  if (run.done) return;
+  T.h = LIGHT.h; T.speed = 0; T.vx = T.vz = 0;
+  const gl = W.groundHeight(LIGHT.x, LIGHT.z), [fx, fz] = fwd(LIGHT.h, 1);
+  run.cut([
+    // (from behind and to the kerb side, looking past the truck at the light it's stopped at, 22 m on)
+    { dur: 3.2, cam: [LIGHT.x - fx * 10 - fz * 4.5, gl + 2.4, LIGHT.z - fz * 10 + fx * 4.5], to: { cam: [LIGHT.x - fx * 7 - fz * 3.5, gl + 1.9, LIGHT.z - fz * 7 + fx * 3.5] }, look: [LIGHT.x + fx * 20, gl + 2.2, LIGHT.z + fz * 20], line: ['Flynn', 'Almost there. SouthPark is just up the road.'] },
+  ], () => { ctx.camBehind(LIGHT.h); run.checkpoint('mall'); run.st = 'drive'; goDrive(run); });
+}
+
+// ---------- the opening credits (Dain, 2026-12-15): Flynn drives Tim's truck out through Geneseo to the main theme,
+// name cards in the corners, then the TATV logo. The truck is moved along a road line by hand (no traffic in its way).
+const GBC_ST = { x: 35165, z: 7826 }; // (through downtown, past GBC on State St)
+const CARDS = [ // [role, name, corner, white]
+  ['', 'Dain', 'bl', 0, 'presents'],
+  ['starring', 'Flynn Arnett', 'tr'],
+  ['with', 'Tim Arnett', 'bl', 1],
+  ['and', 'Gavin  ·  Tae  ·  Lisa  ·  Crisp', 'tr', 1],
+  ['music by', 'Dain', 'br'],
+  ['the Quad Cities by', 'OpenStreetMap contributors', 'tl', 1],
+  ['written and directed by', 'Dain', 'bl'],
+];
+function card(c) {
+  let el = document.getElementById('credCard');
+  if (!el) { el = document.createElement('div'); el.id = 'credCard'; document.body.append(el); }
+  if (!c) { el.classList.remove('on'); return; }
+  const [role, name, at, white, after] = c;
+  el.className = at + (white ? ' white' : '');
+  el.innerHTML = (role ? `<div class="cr1">${role}</div>` : '') + `<div class="cr2">${keep(name)}</div>` + (after ? `<div class="cr1" style="margin:8px 0 0">${after}</div>` : '');
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+}
+function logo(on) {
+  let el = document.getElementById('credLogo');
+  if (on === 'out') { el?.classList.add('out'); setTimeout(() => el?.remove(), 1300); return; }
+  if (!on) { el?.remove(); document.getElementById('credFlash')?.remove(); return; }
+  el = document.createElement('div'); el.id = 'credLogo';
+  const src = document.querySelector('.mmLogo.tatLogo, .tatLogo:not(.inLogo)');
+  el.innerHTML = `<div class="tatLogo">${src ? src.innerHTML : ''}</div>`; document.body.append(el);
+  const f = document.createElement('div'); f.id = 'credFlash'; document.body.append(f);
+  requestAnimationFrame(() => requestAnimationFrame(() => { el.classList.add('on'); f.classList.add('go'); }));
+}
+function laneLine(pts) {
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], h = Math.atan2(b[0] - a[0], b[1] - a[1]);
+    out.push([pts[i][0] - Math.cos(h) * 1.8, pts[i][1] + Math.sin(h) * 1.8]); // (keep right)
+  }
+  return out.filter((p, i) => i === 0 || Math.hypot(p[0] - out[i - 1][0], p[1] - out[i - 1][1]) > 1);
+}
+function along(P, s) {
+  for (let i = 0; i < P.length - 1; i++) {
+    const [ax, az] = P[i], [bx, bz] = P[i + 1], L = Math.hypot(bx - ax, bz - az);
+    if (s <= L || i === P.length - 2) { const k = Math.max(0, Math.min(1, s / (L || 1))); return { x: ax + (bx - ax) * k, z: az + (bz - az) * k, h: Math.atan2(bx - ax, bz - az) }; }
+    s -= L;
+  }
+  return { x: P[0][0], z: P[0][1], h: 0 };
+}
+const angD = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+function credits(run, done) {
+  const { ctx } = run, T = run.truck;
+  let r = null; try { r = W.route(T.x, T.z, GBC_ST.x, GBC_ST.z); } catch { r = null; }
+  if (!r || r.length < 3) { done(); return; } // (no road line: straight on to the light)
+  const P = laneLine([[T.x, T.z], ...r.map((p) => [p[0] ?? p.x, p[1] ?? p.z])]);
+  const D = { s: 0, spd: 4, h: T.h };
+  // the truck: along the line at an easy town speed, slowing for the corners
+  const drive = (dt) => {
+    const here = along(P, D.s), ahead = along(P, D.s + 12), turn = Math.abs(angD(here.h, ahead.h));
+    const want = 12 * (turn > 0.6 ? 0.5 : turn > 0.3 ? 0.72 : 1);
+    D.spd += Math.max(-6, Math.min(3, want - D.spd)) * dt; D.s += D.spd * dt;
+    const p = along(P, D.s), p2 = along(P, D.s + 3.5), h = Math.atan2(p2.x - p.x, p2.z - p.z);
+    D.h += angD(D.h, h) * Math.min(1, dt * 5);
+    T.x = p.x; T.z = p.z; T.h = D.h; T.y = W.groundHeight(p.x, p.z); T.speed = D.spd; T.vx = Math.sin(D.h) * D.spd; T.vz = Math.cos(D.h) * D.spd;
+    if (T.mesh) { T.mesh.position.set(T.x, T.y, T.z); T.mesh.rotation.y = T.h; }
+  };
+  // a point relative to the truck: f metres ahead, sd to its left (the driver's side), y up
+  const rel = (f, sd, y) => { const h = D.h; return [T.x + Math.sin(h) * f + Math.cos(h) * sd, T.y + y, T.z + Math.cos(h) * f - Math.sin(h) * sd]; };
+  let fixed = null;
+  const shot = (dur, cardI, fov, fn) => ({ raw: true, dur, fov, inCar: true, cam: rel(-8, 0, 2), look: rel(0, 0, 1),
+    at: () => { card(cardI === null ? null : CARDS[cardI]); ctx.clearWanted(); }, // (no cops joining the credits: the truck is moved by hand)
+    each: function (k, dt) { drive(dt); fn.call(this, k); if (k > 0.82) card(null); } });
+  ctx.theme?.(true);
+  run.cut([
+    // low in the road ahead, the truck coming at the lens
+    shot(5.2, 0, 34, function (k) { this.cam = rel(16 - k * 5, 2.6, 0.55); this.look = rel(0, 0, 1.0); }),
+    // alongside at the driver's window: Flynn at the wheel
+    shot(5.2, 1, 40, function (k) { this.cam = rel(1.2 + k * 0.8, 4.2, 1.5); this.look = rel(0.4, 0, 1.45); }),
+    // up high and behind, the town going by
+    shot(5.4, 2, 52, function (k) { this.cam = rel(-24 + k * 4, -6, 22 - k * 4); this.look = rel(14, 0, 0); }),
+    // a camera at the kerb: the truck comes past and away
+    shot(4.6, 3, 46, function (k) {
+      if (!fixed || k < 0.02) { const a = along(P, D.s + 30); fixed = [a.x + Math.cos(a.h) * 7.5, W.groundHeight(a.x, a.z) + 2.6, a.z - Math.sin(a.h) * 7.5]; }
+      this.cam = fixed; this.look = rel(0, 0, 1.1);
+    }),
+    // low behind, the chase car
+    shot(5.0, 4, 50, function (k) { this.cam = rel(-6.2, 0.4 * Math.sin(k * 3), 2.5); this.look = rel(10, 0, 1.2); }),
+    // a long lens on the windshield from up the road
+    shot(5.0, 5, 22, function (k) { this.cam = rel(24 - k * 4, -2.2, 1.7); this.look = rel(0.8, 0.3, 1.5); }),
+    // crane up as it pulls away down the street
+    shot(5.0, 6, 48, function (k) { if (!this.base || k < 0.02) this.base = rel(-6, 0, 1.4); const b = this.base; this.cam = [b[0], b[1] + k * k * 16, b[2]]; this.look = rel(4, 0, 1.0); }),
+    // the logo
+    { raw: true, dur: 4.6, fov: 48, inCar: true, cam: rel(-6, 0, 18), look: rel(30, 0, 0),
+      at: () => { card(null); logo(true); ctx.sfx?.('Boom', 30); ctx.shakeCam?.(0.6); },
+      each: function (k, dt) { drive(dt); if (k > 0.7 && !this.out) { this.out = true; logo('out'); } } },
+  ], () => { card(null); logo(false); done(); });
+}
+
 function goDrive(run) {
   const { ctx } = run;
   run.wp = { x: MALL_LOT.x, z: MALL_LOT.z }; ctx.waypoint(MALL_LOT.x, MALL_LOT.z);

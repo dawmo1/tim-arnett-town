@@ -1,10 +1,25 @@
 // Time of day and weather, both driven by the shared clock so every player sees the same sky.
-// One game day = 24 real minutes. Weather changes every 6 minutes.
+// The clock runs slower by day (Dain, 2026-12-15): 6:00-20:00 is 2 real seconds a game minute, 20:00-6:00 one second a
+// minute, so a game day is 38 real minutes (28 of daylight). Weather changes every 6 minutes.
 import * as THREE from 'three';
 import { env } from './world.js';
 import { WX } from './city/mats.js';
 
-export const DAY_SECONDS = 24 * 60;
+const DAY_S = 14 * 60 * 2, NIGHT_S = 10 * 60; // real seconds of day (6:00-20:00) and of night
+export const DAY_SECONDS = DAY_S + NIGHT_S; // one game day in real seconds
+const PHASE = 1000; // (real seconds into the cycle at the clock's zero: only shifts what time it is right now)
+// the time of day (0 = midnight, 0.5 = noon) at a clock reading in ms
+export function todAt(ms) {
+  const r = (((ms / 1000 + PHASE) % DAY_SECONDS) + DAY_SECONDS) % DAY_SECONDS; // 0 = 6:00
+  const h = r < DAY_S ? 6 + r / 120 : 20 + (r - DAY_S) / 60;
+  return (h % 24) / 24;
+}
+// real seconds into the cycle at which the clock reads `hour`
+function cyc(hour) { const h = ((hour % 24) + 24) % 24; return h >= 6 && h < 20 ? (h - 6) * 120 : DAY_S + ((h - 20 + 24) % 24) * 60; }
+// how many ms to add to a clock reading `ms` so it next reads `hour`
+export function msToHour(ms, hour) { return ((((cyc(hour) - cyc(todAt(ms) * 24)) % DAY_SECONDS) + DAY_SECONDS) % DAY_SECONDS) * 1000; }
+// the game-day number at a clock reading (changes at 6:00)
+export const dayAt = (ms) => Math.floor((ms / 1000 + PHASE) / DAY_SECONDS);
 export const sky = {
   hour: 12, day: 1, night: 0, dusk: 0, wet: 0, rain: 0, cloud: 0, storm: false, flash: 0, weather: 'clear', grip: 1, fog: 0, snow: 0, snowing: 0,
   sunDir: new THREE.Vector3(0.45, 0.85, 0.25),
@@ -112,7 +127,7 @@ const tmp = new THREE.Color(), tmp2 = new THREE.Color();
 
 // Returns { thunder: delaySeconds } when lightning strikes (so main can play the sound), else null.
 export function updateDayNight(dt, nowMs, cam) {
-  const tod = (nowMs / 1000 / DAY_SECONDS + 0.33) % 1; // 0 = midnight
+  const tod = todAt(nowMs); // 0 = midnight
   sky.hour = tod * 24;
   const ang = (tod - 0.25) * Math.PI * 2; // sunrise at 6:00, noon overhead, sunset 18:00
   const sunY = Math.sin(ang);

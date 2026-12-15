@@ -21,7 +21,7 @@ import { standHeight, camReach, camCap, floorAt } from './modelfloors.js';
 import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
 import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer } from './events.js';
 import { say, line } from './npc.js';
-import { initDayNight, updateDayNight, sky as weather, clockText, view as fogView, DAY_SECONDS, weatherAt } from './daynight.js';
+import { initDayNight, updateDayNight, sky as weather, clockText, view as fogView, DAY_SECONDS, weatherAt, todAt, msToHour } from './daynight.js';
 import { createStartMap } from './startmap.js';
 import { initAccount } from './account.js';
 import { UPDATES } from './updates.js';
@@ -57,7 +57,7 @@ import * as cj from './carjack.js';
 import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData, payFromBank, tickInterest } from './economy.js';
 import { initAtms, atmNear } from './atm.js';
 import * as market from './market.js';
-import { updateRadio, nextStation, currentStation } from './radio.js';
+import { updateRadio, nextStation, currentStation, radio as radioState } from './radio.js';
 import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSteer, swayCamera, blackedOut } from './drunk.js';
 import * as garage from './garage.js';
 import { initFurnThumbs } from './furnthumbs.js';
@@ -1050,9 +1050,9 @@ setInterval(() => { // a new picture every 9 s while the menu is on screen
 }, 500);
 // the clock's next moment at `hour` with clear or cloudy weather (the creator's lineup light)
 function clearTime(nowMs, hour) {
-  const day = DAY_SECONDS * 1000, into = (((hour / 24 - 0.33) % 1 + 1) % 1) * day;
-  let d = Math.floor(nowMs / day), base = d * day + into;
-  for (let n = 0; n < 60 && !['clear', 'cloudy'].includes(weatherAt(base)); n++) base = ++d * day + into;
+  const day = DAY_SECONDS * 1000;
+  let base = nowMs + msToHour(nowMs, hour);
+  for (let n = 0; n < 60 && !['clear', 'cloudy'].includes(weatherAt(base)); n++) base += day;
   return base;
 }
 // boot: the loading picture stays, the bars close in and the list slides in
@@ -1313,8 +1313,7 @@ async function startGame(id) {
   manageParked(0, sp.x, sp.z, true);
   applyProfile(profile);
   if (STORY && adm.clockFrozen === null) { // story mode always opens in the late morning (Dain, 2026-12-13): single player, so only this clock
-    const cur = (((net.now() + adm.clockOff) / 1000 / DAY_SECONDS + 0.33) % 1 + 1) % 1;
-    adm.clockOff += ((((10 / 24 - cur) % 1) + 1) % 1) * DAY_SECONDS * 1000;
+    adm.clockOff += msToHour(net.now() + adm.clockOff, 10);
   }
   me.ch = makeCharacter(me.look);
   scene.add(me.ch.g);
@@ -4500,8 +4499,7 @@ function sleepHome() {
     me.hp = 100; resetDrunk();
     let msg = 'You had a nap';
     if (!net.online && adm.clockFrozen === null) {
-      const cur = (((net.now() + adm.clockOff) / 1000 / DAY_SECONDS + 0.33) % 1 + 1) % 1;
-      adm.clockOff += ((((8 / 24 - cur) % 1) + 1) % 1) * DAY_SECONDS * 1000; msg = 'You slept until morning';
+      adm.clockOff += msToHour(net.now() + adm.clockOff, 8); msg = 'You slept until morning';
     }
     saveNow();
     fadeEl.style.opacity = '0'; ui.flashPrompt(`${msg} · health restored, game saved`);
@@ -5198,7 +5196,10 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
   // cut-scene set pieces (Mission 4's flashback, Mission 5): gunfire that only looks and sounds real, a dent, Flynn out of
   // the frame, and the colour grade of a memory
   shotFx: (from, to, kind = 'rifle') => { fx.tracer(from, to); fx.muzzleFlash(from); fx.soundShot(kind, 0, from.x, from.z); },
-  hurtCar: (v, n) => damageVehicle(v, n), hideMe: (on) => { me.ch.g.visible = !on; me.hidden = !!on; },
+  hurtCar: (v, n) => damageVehicle(v, n),
+  // a swing that lands on a car (Tae's job, the bat): a dent where it hit, the side glass if it's at window height
+  bash: (v, x, y, z, n = 14) => { damageVehicle(v, n, { cp: [x, z], imp: 9 }); cj.bulletHit(v, { x, y, z }); fx.soundCrunch(0.7, 0.8, x, z); fx.sparks(x, y, z, 4); combat.addTrauma(0.22); },
+  weaponName: () => WEAPONS[me.weapon]?.name, hideMe: (on) => { me.ch.g.visible = !on; me.hidden = !!on; },
   grade: (css) => { renderer.domElement.style.filter = css || ''; },
   // Mission 5: riding shotgun in a car the mission drives, a manhunt's stars, Tim's guns, the blast and its aftermath
   ride: (v, seat = 1) => {
@@ -5213,8 +5214,8 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
   hp: () => me.hp, heal: () => { me.hp = 100; },
   modelState: (id, st) => setModelState(id, st),
   fxBoom: (x, y, z, size = 1) => { fx.explosion(x, y, z, size); const dc = distCam(x, z); fx.soundBoom(dc, x, z); shake = Math.max(shake, 1.2 * Math.sqrt(size) * Math.max(0, 1 - dc / (60 * Math.sqrt(size)))); }, // (looks and sounds like a blast, hurts nobody)
-  setHour: (h) => { const cur = (((net.now() + adm.clockOff) / 1000 / DAY_SECONDS + 0.33) % 1 + 1) % 1; adm.clockOff += ((((h / 24 - cur) % 1) + 1) % 1) * DAY_SECONDS * 1000; }, hour: () => ((((net.now() + adm.clockOff) / 1000 / DAY_SECONDS + 0.33) % 1 + 1) % 1) * 24,
-  sfx: (k, ...a) => fx['sound' + k]?.(...a), // (fx.soundLock, soundUnlock, soundDoor...)
+  setHour: (h) => { adm.clockOff += msToHour(net.now() + adm.clockOff, h); }, hour: () => todAt(net.now() + adm.clockOff) * 24,
+  sfx: (k, ...a) => fx['sound' + k]?.(...a), slowmo: (f) => { adm.slowmo = f; }, bodyPos: () => { if (!me.ch.rag) return null; const p = ragPos(me.ch); return { x: p.x, y: p.y ?? me.y + 0.5, z: p.z }; }, theme: (on) => { fx.setMusic(on); radioState.on = !on; }, // (the main theme over the opening credits, the radio off meanwhile) deafen: (secs) => fx.deafen(secs), shakeCam: (n) => { shake = Math.max(shake, n); }, // (fx.soundLock, soundUnlock, soundDoor...)
   fire: (obj) => fx.startFire(obj), unfire: (g) => fx.stopFire(g), smoke: (x, y, z, size) => fx.smokePuff(x, y, z, false, size),
   // freeplay errands (story prep.js): what he's bought, where the nearest shops are, and whether he's in a mod shop
   ownedGuns: () => me.owned.size, armor: () => me.armor, mask: () => normLook(me.look)[18] > 0, inModShop: () => modshop.active(),

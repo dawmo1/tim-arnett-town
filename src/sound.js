@@ -84,6 +84,17 @@ export function setUnderwater(on) {
   muffled = on;
   muffle.frequency.setTargetAtTime(on ? 520 : 22000, ac.currentTime, 0.08);
 }
+// a blast right next to you (story cut-scenes): the world goes dull and a high ring fades out over `secs`
+export function deafen(secs = 5) {
+  if (!ac || !master) return;
+  const t = ac.currentTime, f = muffle.frequency;
+  f.cancelScheduledValues(t); f.setValueAtTime(320, t); f.setValueAtTime(320, t + secs * 0.35); f.exponentialRampToValueAtTime(22000, t + secs);
+  for (const [hz, v] of [[3150, 0.07], [3190, 0.05]]) { // (two close tones: the beat makes it ring, not beep)
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = hz;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.25); g.gain.setValueAtTime(v, t + secs * 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + secs);
+    o.connect(g); g.connect(uiBus); o.start(t); o.stop(t + secs + 0.1);
+  }
+}
 export function setVolume(v) { volume = v; if (master) master.gain.value = v * 0.8; if (musicOn) fadeMusic(); }
 // tabbed out: silence (engine and ambience loops would otherwise drone on, frozen at their last level)
 export function suspendAudio(on) { if (!ac) return; (on ? ac.suspend() : ac.resume()).catch(() => {}); }

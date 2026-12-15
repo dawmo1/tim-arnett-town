@@ -74,6 +74,7 @@ export default {
   end(run) {
     const { ctx } = run;
     timer(run, null); cut.hold(null);
+    for (const c of run.chunks || []) if (c.fire) ctx.unfire?.(c.fire);
     ctx.carry?.('duffelBack', false); ctx.carry?.('duffel', false); ctx.phone?.(false); phone.shut();
     ctx.holdStars?.(0);
     for (const v of [run.truck, ...(run.chasers || [])]) if (v) { v.storyRide = false; v.noExit = false; }
@@ -460,26 +461,94 @@ function blast(run) {
       each: (k, dt) => { if (live(M)) { M.x += (door.x - M.x) * Math.min(1, dt * 0.9); M.z += (door.z + 0.8 - M.z) * Math.min(1, dt * 0.9); M.script.speed = 5; } } },
     { raw: true, dur: 2.2, fov: 34, cam: [door.x + 9, g + 1.4, door.z + 12], look: [door.x + 7, g + 1.6, door.z + 9], shake: 0.06, line: ['Glenn', "MEESE! LEAVE IT! LEAVE IT, MEESE!"],
       each: (k, dt) => { if (live(G)) { G.h = Math.atan2(G.x - H.x, G.z - H.z); G.x += Math.sin(G.h) * 5 * dt; G.z += Math.cos(G.h) * 5 * dt; G.script.speed = 6; } if (live(M)) { M.x = door.x; M.z = door.z + 0.3; M.script.speed = 0; M.ch.g.visible = false; } } },
-    // the house goes: wide from across Pearl St, a white flash, the whole thing lifts
-    { raw: true, dur: 3.4, fov: 44, cam: [H.x + 6, g + 24, H.z + 17], look: [H.x, g + 2, H.z], to: { cam: [H.x + 8, g + 30, H.z + 22] }, shake: 0.0, slow: true,
+    // the beat before: over Flynn's shoulder, the house quiet, a slow push in; then, from the same place, it goes
+    { raw: true, dur: 1.5, fov: 38, cam: [me.x, g + 1.6, me.z - 2.4], look: [H.x, g + 3, H.z],
+      each: function (k) { shoulder(this, me, 2.6 - k * 0.6); } },
+    // the house goes: a white flash, the shockwave rolling at the camera, the fireballs, the street to slow motion
+    { raw: true, dur: 1.1, fov: 44, cam: [me.x, g + 1.6, me.z - 2.4], look: [H.x, g + 4, H.z], shake: 0.55, roll: 0.06,
       at: () => {
         run.ruined = true;
         ctx.fxBoom(H.x, g + 2, H.z, 4); ctx.fxBoom(H.x + 2, g + 4, H.z - 4, 2.5); ctx.fxBoom(H.x - 2, g + 1, H.z + 5, 2);
         ctx.modelState?.('313-e-pearl-st', 'destroyed');
-        flash(ctx);
+        flash(ctx); ctx.deafen?.(7); ctx.shakeCam?.(4); run.glow = 1;
+        shockwave(run, H.x, g + 0.4, H.z); houseDebris(run, H.x, g, H.z);
         if (M) dropScripted(M); run.meese = null;
-        ctx.knock(Math.sin(Math.atan2(me.x - H.x, me.z - H.z)) * 11, 7, Math.cos(Math.atan2(me.x - H.x, me.z - H.z)) * 11, 6);
+        ctx.slowmo?.(0.3);
       },
-      each: (k) => { if (k > 0.3 && !run.boom2) { run.boom2 = true; ctx.fxBoom(H.x + 1, g + 5, H.z, 3); } } },
-    // and Flynn goes with it: the camera rides along beside him as he's thrown
-    { raw: true, dur: 2.0, fov: 50, cam: [me.x + 3, g + 1.2, me.z + 3], look: [me.x, g + 0.6, me.z], shake: 0.12, fade: 'out',
-      each: function () { this.cam = [me.x + 3, me.y + 1.3, me.z + 3]; this.look = [me.x, me.y + 0.5, me.z]; } },
-  ], () => blackout(run));
+      each: function (k, dt) { shoulder(this, me, 2.0 + k * 1.2); this.look = [H.x, g + 4 + k * 4, H.z]; stepBlast(run, dt); chain(run, k * 0.3, g); } },
+    // the blast reaches Flynn: thrown off his feet, the camera riding along beside him, debris coming down around him
+    { raw: true, dur: 1.5, fov: 60, cam: [me.x + 3, g + 1.2, me.z + 3], look: [me.x, g + 0.6, me.z], shake: 0.16, roll: -0.08,
+      at: () => {
+        ctx.slowmo?.(0.25); ctx.grade?.('contrast(1.1) saturate(0.8) blur(0.5px)');
+        const a = Math.atan2(me.x - H.x, me.z - H.z); ctx.knock(Math.sin(a) * 11, 7, Math.cos(a) * 11, 6);
+      },
+      each: function (k, dt) { const a = Math.atan2(me.x - H.x, me.z - H.z) + 1.3; const b = run.ctx.bodyPos?.() || { x: me.x, y: me.y + 0.5, z: me.z }; this.cam = [b.x + Math.sin(a) * 3.6, Math.max(g + 1.2, b.y + 0.7), b.z + Math.cos(a) * 3.6]; this.look = [b.x, b.y, b.z]; stepBlast(run, dt); chain(run, 0.3 + k * 0.6, g); } },
+    // up and away: the fireball rolling into a black column over Pearl St, back to real speed
+    { raw: true, dur: 3.6, fov: 46, cam: [H.x + 18, g + 30, H.z + 34], look: [H.x, g + 4, H.z], to: { cam: [H.x + 28, g + 46, H.z + 52], look: [H.x, g + 12, H.z] }, shake: 0.08, fade: 'out',
+      at: () => { ctx.slowmo?.(1); ctx.grade?.('contrast(1.1) saturate(0.85)'); },
+      each: (k, dt) => { stepBlast(run, dt); chain(run, 0.9 + k, g); run.colT = (run.colT || 0) - dt; if (run.colT <= 0) { run.colT = 0.12; ctx.smoke(H.x + (Math.random() - 0.5) * 5, g + 4 + k * 10, H.z + (Math.random() - 0.5) * 5, 1.6 + k * 1.4); } } },
+  ], () => { ctx.slowmo?.(1); ctx.grade?.(''); blackout(run); });
 }
 function flash(ctx) {
   const el = document.createElement('div');
   el.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:1;pointer-events:none;z-index:30;transition:opacity 1.4s ease-out';
   document.body.append(el); requestAnimationFrame(() => requestAnimationFrame(() => { el.style.opacity = '0'; })); setTimeout(() => el.remove(), 1600);
+}
+// a camera over Flynn's right shoulder, `back` metres behind him, looking at the house
+function shoulder(shot, me, back) {
+  const a = Math.atan2(H.x - me.x, H.z - me.z);
+  shot.cam = [me.x - Math.sin(a) * back + Math.cos(a) * 0.75, me.y + 1.6, me.z - Math.cos(a) * back - Math.sin(a) * 0.75];
+}
+// the gas line going up after the first blast: three more, spread over the shot
+function chain(run, k, g) {
+  const ctx = run.ctx; run.chainN = run.chainN || 0;
+  const at = [0.12, 0.3, 0.55, 0.85];
+  while (run.chainN < at.length && k >= at[run.chainN]) {
+    const i = run.chainN++, a = i * 2.1;
+    ctx.fxBoom(H.x + Math.sin(a) * 4, g + 2 + i * 1.5, H.z + Math.cos(a) * 4, 2.6 - i * 0.4); ctx.shakeCam?.(1.5);
+  }
+}
+// a ring of air and dust racing out along the ground from the house
+function shockwave(run, x, y, z) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff1d6, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
+  m.position.set(x, y, z); run.ctx.scene.add(m); run.props.push(m);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+  dome.position.set(x, y, z); run.ctx.scene.add(dome); run.props.push(dome);
+  run.wave = { m, dome, t: 0 };
+}
+// the house in pieces: siding, shingles and framing thrown out and up, some of it on fire, landing in the street
+const DEBRIS_COL = [0xe8e4da, 0xdcd6c8, 0x3b3b3b, 0x2c2c2c, 0x8a6a4a, 0x6b4f35];
+function houseDebris(run, x, g, z) {
+  run.chunks = [];
+  for (let i = 0; i < 46; i++) {
+    const s = 0.25 + Math.random() ** 2 * 1.4, a = Math.random() * Math.PI * 2, sp = 7 + Math.random() * 20;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(s * (0.6 + Math.random()), s * 0.15, s * (0.5 + Math.random() * 0.8)), new THREE.MeshStandardMaterial({ color: DEBRIS_COL[i % DEBRIS_COL.length], roughness: 0.95 }));
+    m.position.set(x + Math.sin(a) * 2, g + 2 + Math.random() * 4, z + Math.cos(a) * 2); m.castShadow = true;
+    run.ctx.scene.add(m); run.props.push(m);
+    const c = { m, vx: Math.sin(a) * sp, vy: 6 + Math.random() * 16, vz: Math.cos(a) * sp, wx: (Math.random() - 0.5) * 12, wz: (Math.random() - 0.5) * 12, rest: false };
+    if (i % 9 === 0) c.fire = run.ctx.fire(m);
+    run.chunks.push(c);
+  }
+}
+function stepBlast(run, dt) {
+  if (run.glow > 0) {
+    run.glow = Math.max(0, run.glow - dt * 0.9); const k = run.glow;
+    run.ctx.grade?.(k > 0 ? `sepia(${(0.55 * k).toFixed(2)}) saturate(${(1 + 1.4 * k).toFixed(2)}) brightness(${(1 + 0.9 * k).toFixed(2)}) contrast(${(1 + 0.2 * k).toFixed(2)})` : 'contrast(1.1) saturate(0.8)');
+  }
+  const w = run.wave;
+  if (w) {
+    w.t += dt; const r = 3 + w.t * 70;
+    w.m.scale.setScalar(r); w.m.material.opacity = Math.max(0, 0.75 * (1 - w.t / 0.9));
+    w.dome.scale.set(r * 0.8, r * 0.45, r * 0.8); w.dome.material.opacity = Math.max(0, 0.35 * (1 - w.t / 0.5));
+    if (w.t > 1) { w.m.visible = w.dome.visible = false; run.wave = null; }
+  }
+  for (const c of run.chunks || []) {
+    if (c.rest) continue;
+    c.vy -= 9.8 * dt; c.m.position.x += c.vx * dt; c.m.position.y += c.vy * dt; c.m.position.z += c.vz * dt;
+    c.m.rotation.x += c.wx * dt; c.m.rotation.z += c.wz * dt;
+    const gh = gy(c.m.position.x, c.m.position.z) + 0.06;
+    if (c.m.position.y < gh) { c.m.position.y = gh; if (Math.abs(c.vy) < 3) { c.rest = true; c.m.rotation.x = 0; c.m.rotation.z = 0; } else { c.vy *= -0.3; c.vx *= 0.5; c.vz *= 0.5; c.wx *= 0.5; c.wz *= 0.5; } }
+  }
 }
 let walkersRef = null; // (npc.js walkers, for "is this person still there")
 const walkers = () => walkersRef || [];

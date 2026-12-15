@@ -1659,3 +1659,19 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 #chapterEnd .ce2 { font: 400 clamp(56px, 10vw, 128px)/1 var(--display); color: #f0c850; letter-spacing: 3px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; text-shadow: 0 6px 18px rgba(0,0,0,.75); transform: scale(1.08); transition: transform 6s ease-out; }
 #chapterEnd.on .ce2 { transform: scale(1); }
 #chapterEnd .ce3 { margin-top: 10px; font: 500 clamp(12px, 1.4vw, 16px)/1 var(--caption); color: rgba(255,255,255,.85); letter-spacing: 5px; text-shadow: 0 1px 3px #000; }
+/* Mission 1's opening credits over the drive out of Geneseo (story/missions/m1.js credits), GTA-style name cards in the corners */
+#credCard { position: fixed; z-index: 43; pointer-events: none; max-width: min(46vw, 640px); opacity: 0; transform: translateY(8px); transition: opacity .7s ease, transform 1.6s ease-out; }
+#credCard.on { opacity: 1; transform: none; }
+#credCard .cr1 { font: 600 clamp(12px, 1.3vw, 17px)/1 var(--caption); color: #fff; letter-spacing: 5px; text-transform: uppercase; text-shadow: 0 1px 4px #000, 0 0 2px #000; margin-bottom: 6px; }
+#credCard .cr2 { font: 400 clamp(34px, 5.4vw, 74px)/0.95 var(--display); color: #f0c850; letter-spacing: 2px; -webkit-text-stroke: 2px #000; paint-order: stroke fill; text-shadow: 0 5px 16px rgba(0,0,0,.7); }
+#credCard.white .cr2 { color: #fff; }
+#credCard.tl { left: 6vw; top: 16vh; } #credCard.tr { right: 6vw; top: 16vh; text-align: right; }
+#credCard.bl { left: 6vw; bottom: 18vh; } #credCard.br { right: 6vw; bottom: 18vh; text-align: right; }
+#credLogo { position: fixed; inset: 0; z-index: 43; pointer-events: none; display: flex; align-items: center; justify-content: center; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,.25), rgba(0,0,0,.75) 75%); transition: opacity .25s ease; }
+#credLogo.on { opacity: 1; }
+#credLogo .tatLogo { width: min(70vw, 760px); height: min(50vh, 540px); transform: scale(1.6); filter: brightness(2.2); transition: transform .45s cubic-bezier(.2,1.6,.4,1), filter 1.2s ease; }
+#credLogo.on .tatLogo { transform: scale(1); filter: none; }
+#credLogo.out { opacity: 0; transition: opacity 1.2s ease; }
+#credFlash { position: fixed; inset: 0; z-index: 44; pointer-events: none; background: #fff; opacity: 0; }
+#credFlash.go { animation: credFlash .9s ease-out; }
+@keyframes credFlash { 0% { opacity: .95; } 100% { opacity: 0; } }

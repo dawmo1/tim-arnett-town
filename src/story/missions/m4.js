@@ -3,7 +3,7 @@
 //  2. Tim: WaterTwerks is a front for the Mormon Mexican Cartel, his direct rival pushing coke to Utah and Texas.
 //  3. Flynn asks how he knows. The flashback: Tim's drop in Davenport, three WaterTwerks trucks roll out of the storage
 //     units by him (StorageMart off Grand Ave) and shoot the Tacoma up; he gets away.
-//  4. He dug into them: the owner, Adam Snooder, goes by The Mormon. Flynn is angry they get away with it.
+//  4. He dug into them: the owner, Adam Snooder, goes by The Morman. Flynn is angry they get away with it.
 //  5. Tim has been planning: in the garage he rips the posters off a planning board for the WaterTwerks safehouse at
 //     313 East Pearl St. When Flynn's ready, they blow it up and send the MMC a message. Flynn is pumped.
 // It's all cut-scenes (Dain: "I want all cutscenes to be super cinematic"). Dialogue is a placeholder for Dain to rewrite.
@@ -190,7 +190,7 @@ async function afterFlashback(run) {
   run.cut(pinned([
     () => ({ ...close(T, 1.5, 32), dur: 4.2, fade: 'in', to: close(T, 1.3, 30), line: ['Tim', 'After that I dug in. Business filings. Plates. Who signs the checks.'] }),
     say('Tim', 'Every WaterTwerks in the Quad Cities belongs to one man. Adam Snooder.', 4.2, { at: () => { T.script.pose = { chat: true }; } }),
-    () => ({ ...close(T, 1.2, 26, -0.25), dur: 3.8, shake: 0, slow: true, line: ['Tim', 'Except nobody calls him that. On the street, he\'s The Mormon.'], at: () => { T.script.pose = 'stand'; } }),
+    () => ({ ...close(T, 1.2, 26, -0.25), dur: 3.8, shake: 0, slow: true, line: ['Tim', 'Except nobody calls him that. On the street, he\'s The Morman.'], at: () => { T.script.pose = 'stand'; } }),
     say('Flynn', "They PIT'd me. They shot up your truck. Crisp went through my car like it was his!", 4.4, { shake: 0.02 }),
     () => ({ ...close(me, 1.35, 34, -0.3), dur: 3.4, shake: 0.025, roll: -0.03, line: ['Flynn', 'And they just get to walk around like nothing happened?'] }),
     say('Tim', "No. They don't.", 2.4),
@@ -234,7 +234,7 @@ function garage(run) {
     // the macro dolly across it: the map, the house, the van
     { raw: true, dur: 4.4, fov: 34, cam: onBoard(-1.0, 0.3, 1.35), look: onBoard(-0.87, 0.27, 0), to: { cam: onBoard(-0.25, 0.25, 1.25), look: onBoard(-0.2, 0.21, 0) }, at: () => { T.x = bx + 2.0; T.z = bz - 0.65; T.h = Math.atan2(me.x - T.x, me.z - T.z); }, /* (he steps aside for the close-ups, by the board's end) */ slow: true, shake: 0.004, line: ['Tim', "313 East Pearl. Right here in Geneseo. A WaterTwerks safehouse."] },
     { raw: true, dur: 3.6, fov: 34, cam: onBoard(-0.75, -0.2, 1.3), look: onBoard(-0.7, -0.24, 0), to: { cam: onBoard(0.15, -0.2, 1.25), look: onBoard(0.1, -0.24, 0) }, slow: true, shake: 0.004, line: ['Tim', "A guard out front, all day. A water heater by the garage. Cash and product under one roof."] },
-    // The Mormon's photo, the question mark
+    // The Morman's photo, the question mark
     { raw: true, dur: 3.6, fov: 30, cam: onBoard(0.85, 0.2, 1.4), look: onBoard(0.96, 0.18, 0), to: { fov: 22 }, shake: 0, slow: true, line: ['Tim', "Snooder doesn't know I know. Not yet."] },
     // over Flynn's shoulder: the plan
     () => ({ dur: 4.4, ...ots(me, T, P, 0.55, 0.9), at: () => { T.h = Math.atan2(me.x - T.x, me.z - T.z); T.script.pose = { chat: true }; }, line: ['Tim', "When you're ready, we take it off its foundation. Blow it sky high."] }),
