@@ -260,6 +260,8 @@ python3 tools/serve.py 8765
 
 ### Planned next: major optimization pass (Dain, 2026-12-15: after the Fable story overhaul is merged)
 
+- Run on a Fable model (Dain asked for Fable by name).
+
 - Look into major optimization of the whole game: frame rate (draw calls, shadow cost, materials / shaders, instancing,
   LODs, streaming radius, per-frame allocations, the `update()` hot paths for walkers / traffic / cops), load time and
   download size (models, textures, map tiles, audio), memory over long sessions, and network bytes.
