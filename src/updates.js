@@ -4,6 +4,19 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.22', date: '2026-12-15', title: 'Smoother and safer', items: [
+    'The game does about a third less work each frame in town, for smoother play.',
+    'Buying a property or business now shows a map of where it is.',
+    'Play video games on the TV in your home or garage lounge, starting with James Roodhouse Town 5.',
+    'A smoother, much cooler car speedometer.',
+    'Leave Online or Story Mode from the pause menu straight back to the main menu.',
+    'Fixed ghost players piling up from people left sitting in the menu.',
+    'Business job drives are never longer than 4 miles.',
+    'Rockets now go off when they pass close to a helicopter, and you can aim higher from a car seat.',
+    'Fixed flickering lights and trim on cars and doors, benches and parked cars in front of doors, and feet through the floor.',
+    'Online safety: stops faked contract payouts and message spam.',
+    'Story mode (still in testing): a big polish and bug-fix pass over every mission.',
+  ] },
   { v: '0.9.21', date: '2026-12-15', title: 'Longer days', items: [
     'Daytime (6am to 8pm) now lasts twice as long. Nights move at the old pace.',
     'Selling cars pays a little more, and the police go a little easier on you.',
