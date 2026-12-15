@@ -8,7 +8,7 @@ export const HOME = { name: '931 Robin Ct', door: { x: 36319.12, z: 6344.35 }, x
 // Tim's black pickup (the outline's Tacoma) in the driveway, nose to the garage (the garage is on the house's north side)
 export const DRIVEWAY = { x: 36325, z: 6337.3, h: -Math.PI / 2 };
 // Gavin (Flynn's buyer, Missions 1-2): a teen in a green hoodie, jeans and a cap
-export const GAVIN_LOOK = [2, 0, 10, 1, 1, 1, 5, 9, 0, 0, 4, 0, 0, 1, 1, 0, 0, 0, 0, 7];
+export const GAVIN_LOOK = [2, 2, 10, 0, 1, 4, 4, 22, 1, 1, 21, 1, 1, 0, 0, 2, 0, 0, 0, 7]; // Dain's photo (2026-12-15): slim, short auburn hair, glasses, a big smile, grey long-sleeve dress shirt and a black tie, dark slacks, dress shoes
 // SouthPark Mall security: white short-sleeve shirt, black slacks and cap
 export const GUARD_LOOK = [2, 7, 0, 2, 2, 0, 3, 0, 1, 1, 1, 1, 1, 1, 1, 0, 3, 0, 0, 14];
 // Eau Bro (story mode's cologne shop) at SouthPark Mall's north doors, Moline; the lot in front of them

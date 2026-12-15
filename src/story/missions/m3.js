@@ -23,7 +23,7 @@ import { place as ownCar } from '../escape.js'; // (Flynn's own Escape: moved wh
 // Soobway (the sandwich shop's parody), 1325 S Oakwood Ave, Geneseo: the shop and a spot in front of it
 const SOOBWAY = { name: 'Soobway', x: 34917, z: 9860 };
 const CONNOR_LOOK = [2, 2, 10, 1, 3, 1, 5, 2, 0, 4, 21, 0, 1, 0, 0, 0, 0, 0, 0, 7]; // skinny teen, buzz cut, grey hoodie, black sweats
-const CRISP_LOOK = [2, 7, 0, 0, 7, 2, 2, 5, 0, 0, 4, 2, 13, 1, 5, 2, 2, 0, 0, 0]; // WaterTwerks polo (blue), jeans, boots, cap, shades, goatee
+const CRISP_LOOK = [2, 0, 10, 2, 4, 2, 2, 0, 0, 0, 4, 0, 0, 0, 0, 0, 2, 0, 0, 7]; // Dain's photo (2026-12-15): young, messy dark-brown curls, olive skin, a big grin, a thin goatee, a white polo, jeans, sneakers
 const GARAGE = { x: 36314.13, z: 6335.35 }; // in the garage (north bay), by the Christmas boxes in the back corner
 const fwd = (h, d) => [Math.sin(h) * d, Math.cos(h) * d];
 const near = (a, x, z, r) => Math.hypot(a.x - x, a.z - z) < r;

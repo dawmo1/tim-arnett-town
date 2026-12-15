@@ -496,15 +496,25 @@ button { font: inherit; }
 #speedo.boost .fill { stroke: #46c8ff; }
 @keyframes spShake { 25% { transform: translate(.7px, -.5px); } 75% { transform: translate(-.6px, .5px); } }
 #speedo .bars { display: grid; gap: 5px; width: 184px; }
-#speedo .bars > div { display: grid; grid-template-columns: 36px 1fr; align-items: center; gap: 6px; }
+#speedo .bars > div { display: grid; grid-template-columns: 36px 1fr 34px; align-items: center; gap: 6px; }
+#speedo .bars > div > u:last-child, #speedo .gb > .gball { grid-column: 2 / 4; }
 #speedo .bars > div[hidden] { display: none; }
 #speedo .bars em { font: 800 10px Figtree, system-ui, sans-serif; font-style: normal; letter-spacing: 1px; color: rgba(255,255,255,.85); text-shadow: 0 1px 2px #000; text-align: right; }
 #speedo .bars u { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; height: 7px; }
 #speedo .bars u i { display: block; border-radius: 1.5px; background: rgba(0,0,0,.55); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); transition: background .15s, box-shadow .15s; transform: skewX(-18deg); }
 #speedo .nos u i.on { background: linear-gradient(#8ff0ff, #1e7bff); box-shadow: 0 0 6px #46c8ff; }
-#speedo .body.ok u i.on { background: #7cf29a; box-shadow: 0 0 5px rgba(124,242,154,.6); }
-#speedo .body.mid u i.on { background: #ffc94a; box-shadow: 0 0 5px rgba(255,201,74,.6); }
-#speedo .body.low u i.on { background: #ff5e5b; box-shadow: 0 0 6px #ff5e5b; animation: spBlink .5s steps(1) infinite; }
+#speedo .bars u.hpbar { position: relative; display: block; height: 8px; border-radius: 2px; overflow: hidden; transform: skewX(-18deg); background: rgba(0,0,0,.55);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+#speedo .hpbar b { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(1); }
+#speedo .hpbar .lag { background: rgba(255,255,255,.85); }
+#speedo .hpbar .val { background: #7cf29a; box-shadow: 0 0 6px rgba(124,242,154,.6); transition: background .3s; }
+#speedo .hpbar::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 12 - 2px), rgba(5,7,10,.85) calc(100% / 12 - 2px) calc(100% / 12)); }
+#speedo .body .pct { font: 800 10px Figtree, system-ui, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; text-align: right; font-variant-numeric: tabular-nums; }
+#speedo .body.mid .hpbar .val { background: #ffc94a; box-shadow: 0 0 6px rgba(255,201,74,.6); }
+#speedo .body.low .hpbar .val { background: #ff5e5b; box-shadow: 0 0 7px #ff5e5b; }
+#speedo .body.low .pct, #speedo .body.low em { color: #ff8a87; animation: spBlink .5s steps(1) infinite; }
+#speedo .body.dead em, #speedo .body.dead .pct { color: #ff5e2f; animation: spBlink .35s steps(1) infinite; }
+#speedo .body.dead .hpbar { box-shadow: inset 0 0 0 1px rgba(255,94,47,.8), 0 0 8px rgba(255,94,47,.6); }
 #speedo .extra span { display: block; font-size: 15px; font-weight: 600; margin-top: 3px; color: rgba(255,255,255,.88); text-shadow: 0 0 2px #000, 0 1px 3px #000; }
 #speedo .extra .stn::before { content: '♪ '; color: #ffd84a; }
 

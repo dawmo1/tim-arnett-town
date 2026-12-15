@@ -255,6 +255,8 @@ python3 tools/serve.py 8765
   - Tim's drops: the buyer role `gang:A` was no crew and broke one drop in four; the hand-over is staged clear of the car you came in.
   - Test scripts aren't in the repo (they need the TEMP-DBG hooks: `window.__story = { story }`, then `story.forceStart(id, cp)`, `current()`, `setProgress`, `debugState()`).
 
+- **Later 2026-12-15 (local):** Crisp and Gavin look like Dain's photos (`CRISP_LOOK` in m3.js, `GAVIN_LOOK` in cast.js; Gavin's glasses are the stock clear pair, not his thick black frames). Story mode caps Flynn's bank at $8,000 (`economy.js` `BANK_MAX` / `bankRoom`: deposits past it are refused, money paid into the bank past it comes as cash). The car HUD's BODY row is a smooth bar (`ui.js` `hpOf`, eased, a white trail of fresh damage, a percentage, FIRE / WRECK) instead of 12 blocks; a car record without a finite `hp` no longer wipes the car's health (`applyVehicle`).
+
 ### Planned: Fable story-mode overhaul (Dain, 2026-12-15: go given, starts once the Fable online check (round 2) is done)
 
 - A Fable model goes through all of story mode (Missions 1-6, the freeplay between them, every side job, Tim's drops, the

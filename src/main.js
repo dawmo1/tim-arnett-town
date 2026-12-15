@@ -1568,7 +1568,7 @@ function applyVehicle(id, rec) {
   v.mode = 'free'; v.localSim = false;
   if (rec.d !== net.uid) v.fst = null; // someone else writes its motion now
   const nt = netTarget(rec); if (!(v.tgt && v.tgt.t > nt.t)) v.tgt = nt; // (a newer full-rate update may already be in)
-  v.hp = rec.hp; v.driver = rec.d || ''; v.burnAt = rec.b || 0; v.burnBy = rec.bb || ''; v.owner = rec.po || v.owner || ''; // (po: a player's car: its owner; once known it sticks, so a record without it can't make it a free car to sell)
+  if (Number.isFinite(rec.hp)) v.hp = rec.hp; v.driver = rec.d || ''; v.burnAt = rec.b || 0; v.burnBy = rec.bb || ''; v.owner = rec.po || v.owner || ''; // (po: a player's car: its owner; once known it sticks, so a record without it can't make it a free car to sell)
   v.cargo = cargoOf(rec.cg); // (a business load someone's moving: anyone can take it to a fence)
   if (!v.burnAt && v.fire) { fx.stopFire(v.fire); v.fire = null; } // put out (extinguisher or a repair) on the owner's side
   if (rec.e) v.exploded = true;

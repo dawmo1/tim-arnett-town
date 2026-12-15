@@ -29,7 +29,10 @@ export function logTx(a, w) {
 }
 const whole = (n) => Math.max(0, Math.floor(+n || 0));
 // cash -> bank, bank -> cash: false when there isn't that much
-export function deposit(n) { n = whole(n); if (!n || eco.cash < n || eco.bank + n > 1e9) return false; eco.cash -= n; eco.bank += n; logTx(n, 'Cash deposit'); return true; }
+// story mode: Flynn's account holds at most $8,000 (Dain, 2026-12-15); money paid in past that comes as cash
+export const BANK_MAX = STORY ? 8000 : 1e9;
+export const bankRoom = () => Math.max(0, BANK_MAX - Math.max(0, eco.bank));
+export function deposit(n) { n = whole(n); if (!n || eco.cash < n || eco.bank + n > BANK_MAX) return false; eco.cash -= n; eco.bank += n; logTx(n, 'Cash deposit'); return true; }
 export function withdraw(n) { n = whole(n); if (!n || eco.bank < n || eco.cash + n > 1e9) return false; eco.bank -= n; eco.cash += n; logTx(-n, 'Cash withdrawal'); return true; }
 // a website / card purchase: the bank first, then cash for the rest (false, nothing taken, when both together fall short)
 export function payFromBank(n, why = 'Card payment') {
@@ -45,7 +48,12 @@ export function payFromBank(n, why = 'Card payment') {
 // it out (never below 0, or lower than an overdraft already is)
 export function addBank(n, why) {
   n = Math.round(n); if (!n) return;
-  eco.bank = n > 0 ? Math.min(1e9, eco.bank + n) : Math.max(Math.min(0, eco.bank), eco.bank + n);
+  if (n > 0 && eco.bank + n > BANK_MAX) { // (over the cap: the rest is paid out in cash)
+    const over = Math.min(n, eco.bank + n - BANK_MAX); n -= over; eco.cash = Math.min(1e9, eco.cash + over);
+    hooks.feed(`+$${over.toLocaleString('en-US')} cash${STORY ? ': your bank account is full ($8,000 max)' : ''}`);
+    if (!n) return;
+  }
+  eco.bank = n > 0 ? Math.min(BANK_MAX, eco.bank + n) : Math.max(Math.min(0, eco.bank), eco.bank + n);
   logTx(n, why || 'Deposit');
   if (n > 0 && why) hooks.feed(`+$${n.toLocaleString('en-US')} to your bank: ${why}`);
 }
@@ -92,7 +100,7 @@ export const bankData = () => ({ b: Math.round(eco.bank), tx: eco.tx.slice(0, TX
 export function setBankData(d) {
   iDay = -1; // (worked out again from this statement)
   if (!d || typeof d !== 'object') return;
-  if (Number.isFinite(d.b)) eco.bank = Math.max(-DEBT_MAX, Math.min(1e9, Math.round(d.b)));
+  if (Number.isFinite(d.b)) eco.bank = Math.max(-DEBT_MAX, Math.min(BANK_MAX, Math.round(d.b)));
   const tx = Array.isArray(d.tx) ? d.tx : d.tx && typeof d.tx === 'object' ? Object.values(d.tx) : [];
   eco.tx = tx.filter((x) => x && Number.isFinite(x.a) && Number.isFinite(x.t)).slice(0, TX_MAX).map((x) => ({ a: x.a, w: String(x.w || ''), t: x.t }));
 }

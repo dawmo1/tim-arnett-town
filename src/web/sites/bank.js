@@ -4,7 +4,9 @@
 import { registerSite } from '../registry.js';
 import { h, money } from '../dom.js';
 import { portfolio, now } from '../../market.js';
-import { interestFor, nextInterest, RATE, CAP } from '../../economy.js';
+import { interestFor, nextInterest, RATE, CAP, bankRoom } from '../../economy.js';
+import { STORY } from '../../story/mode.js';
+const FULL = 'Your account is full ($8,000 max)';
 
 const when = (t) => { const d = new Date(t); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
 // interest: once a game day (economy.js tickInterest)
@@ -24,7 +26,7 @@ function transfer(api) {
   const val = () => Math.floor(+amt.value || 0);
   const act = (fn, ok, bad) => () => {
     const n = val(); if (n < 1) return api.note('Enter an amount', true);
-    if (!fn(n)) return api.note(bad, true);
+    if (!fn(n)) return api.note(typeof bad === 'function' ? bad() : bad, true);
     api.note(ok.replace('$', money(n))); api.rerender();
   };
   const chip = (label, f) => h('button.bk-chip', { onclick: () => { amt.value = String(Math.max(0, Math.floor(f()))); amt.focus(); } }, label);
@@ -32,7 +34,7 @@ function transfer(api) {
     h('div.bk-amtrow', h('span', '$'), amt),
     h('div.bk-chips', chip('$100', () => 100), chip('$500', () => 500), chip('$1,000', () => 1000), chip('All cash', () => api.cash()), chip('All bank', () => api.bank())),
     h('div.bk-acts',
-      h('button.bk-btn', { onclick: act(api.deposit, 'Deposited $', 'You don\'t have that much cash') }, 'Deposit cash'),
+      h('button.bk-btn', { onclick: act(api.deposit, 'Deposited $', () => (STORY && val() > bankRoom() ? FULL : 'You don\'t have that much cash')) }, 'Deposit cash'),
       h('button.bk-btn.alt', { onclick: act(api.withdraw, 'Withdrew $', 'Not enough in your account') }, 'Withdraw cash')));
 }
 const logo = () => h('div.bk-logo', h('svg', { viewBox: '0 0 40 40', 'aria-hidden': 'true', html: '<path d="M20 3 L37 13 V16 H3 V13 Z" fill="currentColor"/><rect x="6" y="18" width="4" height="13" fill="currentColor"/><rect x="14" y="18" width="4" height="13" fill="currentColor"/><rect x="22" y="18" width="4" height="13" fill="currentColor"/><rect x="30" y="18" width="4" height="13" fill="#c96a2b"/><rect x="3" y="33" width="34" height="4" fill="currentColor"/>' }),
@@ -49,7 +51,7 @@ function atm(el, api) {
     mode === 'log' ? h('div.atm-log', h('h2', 'Recent transactions'), history(api, 12), h('button.atm-btn.wide', { onclick: () => api.back() }, '‹ Back'))
       : h('div.atm-main',
         h('h2', 'Withdraw'), h('div.atm-grid', [20, 100, 500, 1000, 5000].map(quick), h('button.atm-btn', { disabled: api.bank() < 1, onclick: () => { const n = api.bank(); if (api.withdraw(n)) { api.note(`Withdrew ${money(n)}`); api.rerender(); } } }, 'All')),
-        h('h2', 'Deposit'), h('div.atm-grid', h('button.atm-btn.dep', { disabled: api.cash() < 1, onclick: () => { const n = api.cash(); if (api.deposit(n)) { api.note(`Deposited ${money(n)}`); api.rerender(); } } }, 'Deposit all cash')),
+        h('h2', 'Deposit'), h('div.atm-grid', h('button.atm-btn.dep', { disabled: api.cash() < 1, onclick: () => { const n = Math.min(api.cash(), bankRoom()); if (n < 1) return api.note(FULL, true); if (api.deposit(n)) { api.note(`Deposited ${money(n)}`); api.rerender(); } } }, 'Deposit all cash')),
         h('h2', 'Other amount'), transfer(api),
         h('div.atm-grid', h('button.atm-btn.wide', { onclick: () => api.go('bank', 'atm-log') }, 'Transaction log'), h('button.atm-btn.wide.exit', { onclick: () => api.close() }, 'Take card · Exit')))));
 }

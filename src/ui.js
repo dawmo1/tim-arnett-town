@@ -251,13 +251,13 @@ function buildSpeedo() {
     <g class="ndl"><path d="M100 104 L100 30" class="nb"/><path d="M100 60 L100 30" class="nt"/><circle cx="100" cy="100" r="7"/></g></svg>
     <div class="mid"><div class="num"><s>888</s><b>0</b></div><small>MPH</small><i class="gear">N</i></div>
 </div>
-    <div class="bars"><div class="nos" title="Nitro"><em>N₂O</em><u></u></div><div class="body" title="Damage"><em>BODY</em><u></u></div><div class="gb" title="Cornering"><em>G</em><div class="gball"><i></i></div></div></div>
+    <div class="bars"><div class="nos" title="Nitro"><em>N₂O</em><u></u></div><div class="body ok" title="Damage"><em>BODY</em><u class="hpbar"><b class="lag"></b><b class="val"></b></u><span class="pct">100%</span></div><div class="gb" title="Cornering"><em>G</em><div class="gball"><i></i></div></div></div>
     <div class="extra"></div>`;
   const q = (c) => el.speedo.querySelector(c), all = (c) => [...el.speedo.querySelectorAll(c)];
-  for (const u of all('.bars u')) for (let i = 0; i < 12; i++) u.append(document.createElement('i'));
+  for (const u of all('.bars u:not(.hpbar)')) for (let i = 0; i < 12; i++) u.append(document.createElement('i'));
   sp = { box: el.speedo, dial: q('.dial'), num: q('.num b'), ghost: q('.num s'), gear: q('.gear'), fill: q('.fill'), comet: q('.comet'), ndl: q('.ndl'), ticks: q('.ticks'),
-    segs: all('.sg'), shift: all('.shift i'), ball: q('.gball i'), nos: q('.nos'), nosI: all('.nos u i'), bodyI: all('.body u i'), body: q('.body'), extra: q('.extra'),
-    top: 0, last: {}, show: 0, vel: 0, rpm: 0, gx: 0, lastH: null, lastT: 0 };
+    segs: all('.sg'), shift: all('.shift i'), ball: q('.gball i'), nos: q('.nos'), nosI: all('.nos u i'), hpVal: q('.body .val'), hpLag: q('.body .lag'), hpPct: q('.body .pct'), hpLbl: q('.body em'), body: q('.body'), extra: q('.extra'),
+    top: 0, last: {}, show: 0, vel: 0, rpm: 0, gx: 0, lastH: null, lastT: 0, hp: 1, lag: 1, lagT: 0 };
 }
 function dialTicks(top) { // major ticks with numbers every `step` mph, minor in between
   const step = top <= 60 ? 10 : top <= 160 ? 20 : 40;
@@ -271,10 +271,12 @@ function dialTicks(top) { // major ticks with numbers every `step` mph, minor in
   sp.ticks.innerHTML = h;
 }
 const setIf = (k, val, fn) => { if (sp.last[k] !== val) { sp.last[k] = val; fn(val); } };
+// a vehicle's health as 0..1 (a missing or broken number reads as full, never as an empty bar)
+function hpOf(v) { const m = v.T?.hp, h = v.hp; return m > 0 && Number.isFinite(h) ? Math.max(0, Math.min(1, h / m)) : 1; }
 function lit(list, n, cls = 'on') { for (let i = 0; i < list.length; i++) list[i].classList.toggle(cls, i < n); }
 export function setSpeedo(v, station = '', nitro = 0, dt = 1 / 60) {
   // vehicle name, big and bottom-right for a few seconds after getting in (GTA does this)
-  if (v !== lastVeh) { lastVeh = v; if (v) { el.vehName.textContent = v.T.name; replay(el.vehName, 'on'); } if (sp) { sp.show = 0; sp.vel = 0; sp.rpm = 0; sp.lastH = null; } }
+  if (v !== lastVeh) { lastVeh = v; if (v) { el.vehName.textContent = v.T.name; replay(el.vehName, 'on'); } if (sp) { sp.show = 0; sp.vel = 0; sp.rpm = 0; sp.lastH = null; sp.hp = sp.lag = hpOf(v); sp.lagT = 0; } }
   if (!v) { if (!el.speedo.hidden) el.speedo.hidden = true; return; }
   if (!sp) buildSpeedo();
   if (el.speedo.hidden) { el.speedo.hidden = false; replay(el.speedo, 'in'); }
@@ -315,9 +317,18 @@ export function setSpeedo(v, station = '', nitro = 0, dt = 1 / 60) {
   // nitro (cars only) and body, as 12 blocks each
   setIf('hasN', !T.bike && !air && !T.boat, (x) => { sp.nos.hidden = !x; });
   setIf('nb', Math.round(Math.max(0, Math.min(1, nitro)) * 12), (n) => lit(sp.nosI, n));
-  const hp = Math.max(0, Math.min(1, v.hp / T.hp));
-  setIf('bb', Math.ceil(hp * 12), (n) => lit(sp.bodyI, n));
-  setIf('hc', hp > 0.6 ? 'ok' : hp > 0.3 ? 'mid' : 'low', (x) => { sp.body.className = 'body ' + x; });
+  // body: a smooth bar that eases to the car's health, with a white trail of the damage just taken (it holds a moment,
+  // then drains), the percentage, and FIRE / WRECKED once the engine has gone (health under 0 means it's burning)
+  const hp = hpOf(v);
+  if (hp < sp.lag - 0.001) { if (sp.lag - sp.hp < 0.002) sp.lagT = 0.55; } else sp.lag = Math.max(sp.lag, hp);
+  sp.hp += (hp - sp.hp) * (1 - Math.exp(-dt * (hp > sp.hp ? 4 : 14)));
+  if (sp.lagT > 0) sp.lagT -= dt; else sp.lag += (sp.hp - sp.lag) * (1 - Math.exp(-dt * 3.5));
+  if (sp.lag < sp.hp) sp.lag = sp.hp;
+  setIf('hv', Math.round(sp.hp * 400), (x) => { sp.hpVal.style.transform = `scaleX(${(x / 400).toFixed(4)})`; });
+  setIf('hl', Math.round(sp.lag * 400), (x) => { sp.hpLag.style.transform = `scaleX(${(x / 400).toFixed(4)})`; });
+  const dead = v.exploded || (Number.isFinite(v.hp) && v.hp <= 0) || !!v.burnAt;
+  setIf('hp', dead ? (v.exploded ? 'WRECK' : 'FIRE') : Math.ceil(hp * 100) + '%', (x) => { sp.hpPct.textContent = x; });
+  setIf('hc', dead ? 'dead' : hp > 0.6 ? 'ok' : hp > 0.3 ? 'mid' : 'low', (x) => { sp.body.className = 'body ' + x; });
   // station, altitude and the Arsenal's extras under the dial
   let alt = station ? `<span class="stn">${station}</span>` : '';
   if (air) alt += `<span>Altitude ${Math.round((v.alt ?? v.y) * FT)} ft</span>`;
