@@ -40,7 +40,7 @@ python3 tools/serve.py 8765
 
 ## Architecture (plain ES modules, no build step)
 
-- `index.html`: the loading screen (the `tatNextArt(n = 7)` shuffle bag over `assets/load/art1-7.jpg`: Dain's seven story illustrations, 2026-12-14, replacing the old ten), the main menu and the panels.
+- `index.html`: the loading screen (the `tatNextArt(n = 12)` shuffle bag over `assets/load/art1-12.jpg`: Dain's story illustrations, seven on 2026-12-14 replacing the old ten, five more on 2026-12-15; the bag is localStorage `tat-bag12`), the main menu and the panels.
 - **Main menu** (`#menu`; code in `main.js` from `mmItems` / `mmShow` to `startGame`): Play, Online, Character (creator + account), Settings (Settings / Controls tabs, borrowed from the pause menu and handed back by `giveBack`), Updates, Credits (with the legal text). `MM_PANELS` says what each panel borrows. The backdrop is the loading art (`.mmArt`, same `tatNextArt` bag, Ken Burns + crossfade); nothing 3D is drawn behind the menu (`frame()` only streams the streets round `menuFocus`, the likely spawn), except the creator's lineup. Play opens `src/startmap.js` (a map of `W.startTowns()` drawn by `ui.drawPickMap`, plus Last location and Random); a pick runs `startGame(id)` with `spawnFor(id)`.
 - `style.css`: all UI styling.
 - `vendor/`: bundled three.js r160 and Rapier. Rebuild with `cd tools && npm run vendor`.

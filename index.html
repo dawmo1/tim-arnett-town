@@ -224,10 +224,10 @@
     <div class="slides"></div>
     <script>
       // pictures come out of a shuffled bag (kept between visits), so you see them all, in a new order, before any repeats
-      window.tatNextArt = (n = 7) => {
-        let bag = []; try { bag = JSON.parse(localStorage.getItem('tat-bag') || '[]').filter((i) => i < n); } catch { /* private mode */ }
+      window.tatNextArt = (n = 12) => {
+        let bag = []; try { bag = JSON.parse(localStorage.getItem('tat-bag12') || '[]').filter((i) => i < n); } catch { /* private mode */ }
         if (!bag.length) { bag = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; } }
-        const i = bag.shift(); try { localStorage.setItem('tat-bag', JSON.stringify(bag)); } catch { /* ignore */ }
+        const i = bag.shift(); try { localStorage.setItem('tat-bag12', JSON.stringify(bag)); } catch { /* ignore */ }
         return i;
       };
       (() => { const i = tatNextArt(), u = `assets/load/art${i + 1}.jpg`, s = document.createElement('div'); s.className = 'slide on';
