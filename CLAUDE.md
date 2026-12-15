@@ -267,6 +267,61 @@ python3 tools/serve.py 8765
   dialogue is still a placeholder for Dain to rewrite.
 - Ask Dain about the model and effort when it starts (he asked for Fable by name).
 
+### Optimization pass (2026-12-15, local, not pushed)
+
+First round of the pass planned below: CPU time per frame, measured headless (so nothing here says what a real graphics
+chip gains). Nothing changes how the game looks or plays.
+
+- **Measuring (`tools/perf/`):** `NODE_PATH=... node perf.cjs <name>` loads the game with Firebase blocked, goes into play
+  at noon and stands in Davenport, Moline and Geneseo: requests and bytes to the menu and into play, `update()` and
+  matrix-pass ms a frame, garbage a frame, draw calls, programs, objects. `NORENDER=1` stubs the draw so it runs at a real
+  60 fps (the CPU numbers; software drawing does ~1.5 fps), without it you get the draw calls. `PROFILE=1` / `ALLOC=1`
+  write a CPU / allocation profile, `URL=` points it at another build for an A/B. `probe.cjs` runs a snippet in the page at
+  a spot. Both need the `tools/soak/hooks.txt` lines in `src/main.js`. Run-to-run noise is about 10%; two browsers at once
+  slow both.
+- **World matrices (`src/matrices.js`; main.js `matrixPass`):** was 2.8 / 1.9 / 2.1 ms a frame (more than the whole
+  `update()` at times), now 0.7 / 0.7 / 0.8. An object is recomposed only when its position / rotation / scale / parent
+  changed; hidden objects' children and hidden leaves are skipped (flagged, they catch up when shown); children of a
+  "quiet" object are skipped. Rules that follow from it:
+  - **A hidden character's bones are not updated** (far walkers drawn as instanced figures). Code that reads a bone's
+    `matrixWorld` must check the character is shown (`combat.js` `live`) or call `updateMatrixWorld` /
+    `getWorldPosition` first.
+  - **Quiet objects** (`setQuiet(o, true)`): a placed map tile's group (`stream.js`: the tile must not move afterwards;
+    anything added to it wakes it, and nothing puts it back to quiet) and a car's part groups while its merged model
+    stands in for them (`carmodel.js` `quietParts`, modes 2 / 5, and 4 except the wheels). `Object3D.add` / `remove` are
+    wrapped to wake quiet parents and bump `subVersion(o)`; a part that is *moved* (not added) under a quiet group needs
+    the car out of its merged mode first, which `mergedOk` already does for doors, damage and so on.
+  - Each object's bookkeeping is one record, `o._mw` (direct references to its position / quaternion / scale / matrices /
+    children). Never replace an object's `matrix`, `matrixWorld` or `children` with another object (nothing does).
+  - Explicit `updateMatrixWorld()` calls work as before; when a car leaves a merged mode `LodSwitch` updates it at once.
+- **Far cars' shadows:** a car in the far merged mode cast its shadow with its 3 merged meshes; it now uses the one
+  shadow-only proxy mesh the near modes already used (1 shadow draw a car instead of 3: about 100 fewer shadow draws
+  in a street of parked cars). `castShadow` is set once when the merged model is built, never toggled.
+- **`Math.hypot` (`src/boot.js`):** replaced before main.js loads by plain arithmetic for 2 and 3 arguments (the built-in
+  isn't inlined by V8 and was the top line of every profile: ~600 call sites). Other argument counts go to the built-in.
+- **Car LOD check:** `mergedOk` (does the merged model still match the parts) runs every 4th frame for a car beyond 30 m,
+  every frame up close or when it changes range (0.7 -> 0.2 ms a frame).
+- **Walkers:** `ctx.player()` once a frame instead of once a walker; shared pose constants instead of new objects.
+- **Preload list:** `index.html` listed about 115 of the 162 modules; `cd tools && npm run preload` after adding a module (the
+  rest were found a level of imports at a time).
+- **Numbers** (no drawing, 60 fps, Davenport / Moline / Geneseo, before -> after): `update()` 3.97 / 3.00 / 2.42 ->
+  2.52 / 2.41 / 1.98 ms; matrices 2.83 / 1.93 / 2.07 -> 0.69 / 0.72 / 0.77 ms; garbage 505 / 475 / 252 -> 392 / 367 /
+  215 KB a frame. Draw calls in the main pass are unchanged (~450-550 on high in town).
+- **Checked:** soak `drive`, `foot`, `misc` and story checkpoints (M1 chase / practice, M2 house, M3 Crisp, M5 inside /
+  escape, M6 fight): no page errors, no growth in objects / geometries / textures / timers. The flags that came up
+  ("could not get back in", mod shop "exit went wrong" / "car will not move", a boat "below ground" under a bridge) come
+  up the same way on the build before the pass: they're the harness (it walks 5 m off and then presses E; the menu keys
+  sell the car). A story soak with `PROG=` also needs `LS='{"tat-storyv":"2"}'`, or `storyWipe` in net.js clears the
+  progress it was given. Geneseo's first load hitches (0.5-2 s frames, headless) before and after.
+- **Looked at, left alone:** downloads (34 MB to the menu on localhost, less on the live site with the `.gz` models
+  and the server's compression: the theme 6.5 MB streamed, car models 6.5 MB gz, Rapier 4.3 MB, two textured Geneseo
+  houses 3.7 + 2.8 MB); the network code (already cell-based and dead-reckoned; no safe win found without touching record
+  formats); the minimap (2.4 ms a redraw, already at 10 Hz).
+- **Still open for a later round (needs Dain's say or a real graphics chip):** a far merged car is still ~10 draws in the
+  main pass (one per material: merging them into one vertex-coloured material would cut ~250 draws in a busy street but
+  changes how paint, glass and chrome shine at 30-95 m); e-bikes cast 16 shadow draws each; the two textured houses and
+  the theme could be re-encoded smaller; frame rates on a real machine were never measured.
+
 ### Planned next: major optimization pass (Dain, 2026-12-15: after the Fable story overhaul is merged)
 
 - Run on a Fable model (Dain asked for Fable by name).
