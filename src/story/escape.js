@@ -40,10 +40,17 @@ function build() {
   wreckT = 0;
   return v;
 }
-function drop() { if (v && !carGone(v) && me()?.veh !== v) K.ctx?.remove?.(v); v = null; }
+// (never while Flynn's in it or getting in: the car can't be taken from under him, and forgetting it here left it in the
+// world as a second Escape next to the one build() made; 2026-12-17)
+const held = () => { const p = me(); return !!(v && !carGone(v) && p && (p.veh === v || p.enter?.v === v)); };
+function drop() { if (held()) return false; if (v && !carGone(v)) K.ctx?.remove?.(v); v = null; return true; }
 // a mission wants it here (built now: the mission's going to use it)
 export function place(x, z, h) {
-  drop();
+  if (!drop()) { // he's in it: the same car, moved
+    v.x = x; v.z = z; v.h = h; v.vx = v.vz = v.speed = 0; if (tileIn(x, z)) v.y = W.groundHeight(x, z);
+    rec = { ...rec, x, z, h }; save();
+    return v;
+  }
   rec = { ...rec, x, z, h }; save();
   return build();
 }
@@ -51,12 +58,13 @@ export function place(x, z, h) {
 // ground under it is in, or now if build is set (the mechanic: he's right there)
 export function parkNear(x, z, now = false) {
   const sp = W.roadSpot(x, z, 12, 60) || { x: x + 5, z, h: 0 };
-  drop(); rec = { ...rec, x: sp.x, z: sp.z, h: sp.h }; save();
+  if (!drop()) return { x: v.x, z: v.z, h: v.h }; // (he's in it already)
+  rec = { ...rec, x: sp.x, z: sp.z, h: sp.h }; save();
   if (now && tileIn(sp.x, sp.z)) build();
   return sp;
 }
 // back at home (lost, wrecked, or the story asks)
-export function sendHome() { drop(); rec = { ...rec, ...HOME_SPOT }; save(); }
+export function sendHome() { if (!drop()) return; rec = { ...rec, ...HOME_SPOT }; save(); }
 // still banged up (Mission 3's PIT: the freeplay after Mission 4 has him get it fixed); fixed once a shop repairs it
 let modsJ = 'null';
 export function hurt(n) { rec.hurt = n; save(); if (vehicle()) hurtFn?.(v, n); }
@@ -71,7 +79,7 @@ export function update(dt, seen, busy = false) { // busy: a mission is on (it ma
   if (c) {
     if (c.hp <= 0 || c.sunk) { // wrecked: once he's walked off and can't see it, it's back in the driveway
       wreckT += dt;
-      if (!busy && p.veh !== c && wreckT > 8 && !seen(c.x, c.z)) { drop(); lost(); }
+      if (!busy && p.veh !== c && wreckT > 8 && !seen(c.x, c.z) && drop()) lost();
       return;
     }
     if (p.veh !== c && Math.abs(c.speed || 0) < 0.5 && tileIn(c.x, c.z)) { // parked: sat on the real ground (not driven, so nothing else lifts it)

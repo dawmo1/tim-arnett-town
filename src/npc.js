@@ -575,7 +575,8 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         speed = w.spd || 0;
         pose = w.fpose || { aim: true, weapon: 'gun' };
         const foe = w.enemy || tg;
-        if (w.modeT <= 0 || !foe || foe.dead || Math.hypot(foe.x - w.x, foe.z - w.z) > 70) { if (w.gang) { w.mode = 'gone'; w.modeT = 30; calmDown(w); } else startFlee(w, foe ? foe.x : w.x, foe ? foe.z : w.z); }
+        if (w.soldier && (w.modeT <= 0 || !foe || foe.dead)) { w.mode = 'script'; w.enemy = null; w.foeUid = null; }
+        else if (!w.soldier && (w.modeT <= 0 || !foe || foe.dead || Math.hypot(foe.x - w.x, foe.z - w.z) > 70)) { if (w.gang) { w.mode = 'gone'; w.modeT = 30; calmDown(w); } else startFlee(w, foe ? foe.x : w.x, foe ? foe.z : w.z); }
       } else if (w.mode === 'surrender') {
         if (th) w.h += angDiff(w.h, Math.atan2(th.x - w.x, th.z - w.z)) * Math.min(1, dt * 6);
         if (th && th.aimAt === w) { w.modeT = Math.max(w.modeT, 1.2); w.heldUp = (w.heldUp || 0) + dt; }
@@ -967,6 +968,7 @@ function gunStep(w, dt, t) {
     if (cd > 0.3) { move = 5.5; mx = cx / cd; mz = cz / cd; } else inCov = true;
     if (cd > 20) w.cov = null;
   } else move = d > 16 ? 4.5 : d < 7 ? -2 : 0;
+  if (w.anchor) { move = 0; w.cov = null; inCov = false; } // (a guard on a tower: stays up there; arsenal.js)
   if (move) { stepTo(w, mx * Math.sign(move), mz * Math.sign(move), Math.abs(move) * dt); w.spd = Math.abs(move) + 1; }
   w.h += angDiff(w.h, move > 0 && !inCov ? Math.atan2(mx, mz) : Math.atan2(dx, dz)) * Math.min(1, dt * 8);
   // in cover: duck, pop up for a few shots, duck again
@@ -974,15 +976,18 @@ function gunStep(w, dt, t) {
   else w.up = true;
   w.ducked = inCov && !w.up && !w.cov.high;
   w.fpose = inCov && !w.up ? (w.cov.high ? { weapon: 'gun' } : { cover: true, weapon: 'gun' }) : move > 0 && !inCov ? { weapon: 'gun' } : { aim: true, weapon: 'gun' };
+  if (w.rifle) w.fpose = { ...w.fpose, wmodel: 'carbine', rifle: true, carry: !w.fpose.aim && !w.fpose.cover };
   w.cd -= dt;
   if (w.cd > 0 || !w.up || (move > 0 && !inCov)) return;
-  if (d < 35 && W.lineOfSight(w.x, wy + 1.4, w.z, t.x, (t.y || 0) + 1.2, t.z)) {
-    w.cd = 1.1 + Math.random() * 0.7;
-    const hit = Math.random() < (t.inVeh ? 0.12 : 0.25), ty = (t.y || 0) + 1.2;
+  if (d < (w.rifle ? 70 : 35) && W.lineOfSight(w.x, wy + 1.4, w.z, t.x, (t.y || 0) + 1.2, t.z)) {
+    // (soldiers: carbines, short bursts, further and a bit better aimed; arsenal.js)
+    w.burst = w.rifle ? ((w.burst || 0) + 1) % 4 : 0;
+    w.cd = w.rifle ? (w.burst ? 0.13 : 0.9 + Math.random() * 0.8) : 1.1 + Math.random() * 0.7;
+    const hit = Math.random() < (t.inVeh ? (w.rifle ? 0.2 : 0.12) : w.rifle ? Math.max(0.12, 0.34 - d / 400) : 0.25), ty = (t.y || 0) + 1.2;
     ctx.shot(w, hit ? { x: t.x, y: ty, z: t.z } : { x: t.x + (Math.random() - 0.5) * 4, y: ty, z: t.z + (Math.random() - 0.5) * 4 });
     if (Math.random() < 0.5) scare(w.x, w.z, 28);
     if (hit && t === w.enemy) ctx.hurtNpc?.(t, 12 + Math.random() * 8, dx / d, dz / d, 3);
-    else if (hit) ctx.hitPlayer(7 + Math.random() * 4, 'an armed local', w);
+    else if (hit) ctx.hitPlayer(w.rifle ? 6 + Math.random() * 4 : 7 + Math.random() * 4, w.rifle ? 'an Arsenal soldier' : 'an armed local', w);
   }
 }
 
@@ -1080,6 +1085,12 @@ export function addScripted(role, x, z, h, look) {
   if (look) { scene.remove(w.ch.g); disposeCharacter(w.ch); w.ch = makeCharacter(look); scene.add(w.ch.g); }
   w.mode = 'script'; w.script = { speed: 0, pose: {} }; w.scripted = true;
   return w;
+}
+// Arsenal soldiers (arsenal.js): a scripted walker that opens fire with a carbine, then back to its post (script)
+export function soldierFight(w, foe) {
+  if (w.dead || w.mode === 'hostile') return;
+  w.soldier = true; w.rifle = true; w.gang = w.gang || 'army'; w.temper = 'gunman'; w.enemy = foe || null;
+  goHostile(w, 'gun', false); w.modeT = 1e9;
 }
 export function dropScripted(w) { if (walkers.includes(w)) removeWalker(w); }
 export function freeScripted(w, fromX, fromZ) { if (w.mode === 'script') startFlee(w, fromX, fromZ); }

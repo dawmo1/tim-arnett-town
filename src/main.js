@@ -42,6 +42,8 @@ import { knock, flinch } from './npc.js';
 import * as police from './police.js';
 import { planeSpots, planeVisual } from './planes.js';
 import * as mil from './military.js';
+import { initArsenal, updateArsenal, inBase, outsideSpot } from './arsenal.js';
+const MIL_KIND = { jet: V.JET, tank: V.TANK, humvee: V.OFFROAD, truck: V.STAKE, heli: V.HELI }; // (military.js spot kinds)
 import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear, setPumpBoom } from './breakables.js';
 import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
@@ -435,7 +437,7 @@ ui.drawMapBase();
 ui.setTurfs(GANGS);
 // the weapon wheel (src/wheel.js), with the drug stash as one of its cards
 const wheel = createWheel({ weapons: WEAPONS, current: () => me.weapon, owned: (i) => me.owned.has(i), ammo: (i) => ammoOf(i), unlimited: UNLIMITED_AMMO, equip: (i) => selectWeapon(i),
-  take: (i) => takeDrug(i), closed: () => { wheelOpen = false; }, sound: (k) => fx.soundUi(k) });
+  take: (i) => takeDrug(i), closed: () => { wheelOpen = false; }, sound: (k) => fx.soundUi(k), wardrobe: () => wardrobeItems(), wear: (id) => wearToggle(id) });
 const vehById = new Map(vehicles.map((v) => [v.id, v]));
 const remotes = new Map();
 const grenades = [];
@@ -470,7 +472,11 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Backquote' && !e.repeat && !minigames.isOpen()) { e.preventDefault(); keys.clear(); mouseDown = false; aiming = false; closeWheel(false); document.exitPointerLock?.(); openConsole(); return; }
   if (blackedOut() && e.key !== 'Escape') { e.preventDefault(); return; } // passed out: no moving, shooting or using things
   // stuck in a wall or a building: K with the weapon wheel up kills you, to respawn clear of it (Dain, 2026-12-14)
-  if (wheelOpen && e.code === 'KeyK' && !e.repeat && playing && !me.dead) { e.preventDefault(); keys.clear(); me.lastBy = ''; me.lastByUid = ''; die(); return; }
+  if (wheelOpen && e.code === 'KeyK' && !e.repeat && playing && !me.dead) { // (a second K within 3 s confirms: Dain, 2026-12-17)
+    e.preventDefault();
+    if (performance.now() - killArm > 3000) { killArm = performance.now(); ui.flashPrompt('Kill yourself? Press K again to confirm'); return; }
+    killArm = 0; keys.clear(); me.lastBy = ''; me.lastByUid = ''; die(); return;
+  }
   if (wheelOpen && wheel.key(e)) { e.preventDefault(); return; } // wheel up: arrows step round it, Enter picks, Esc closes
   if (phone.key(e)) { e.preventDefault(); mouseDown = false; aiming = false; me.lockOn = null; return; } // phone up: arrows / Enter / Backspace / Esc belong to it; drop held fire/aim
   if (e.key === 'Escape' && !locked) { openPause(); return; }
@@ -1525,6 +1531,10 @@ function applyNetSnapshots(dt) {
   const cx = camera.position.x, cz = camera.position.z;
   if (pendingVeh.size) {
     for (const [id, rec] of pendingVeh) {
+      // a record of one of OUR personal cars that isn't the one out now (left from before a reload, a newer delivery or
+      // a sale), however far off: it goes now. applyVehicle only did that for ones built near us, so a far-off copy
+      // stayed on everyone else's screens beside the car we'd called for since (2026-12-17)
+      if (rec.po && rec.po === net.uid && id !== garage.liveId() && !vehById.has(id) && me.veh?.id !== id) { farVeh.delete(id); removeVehicle(id); continue; }
       if (!vehById.has(id) && Number.isFinite(+rec.x) && Math.hypot(rec.x - cx, rec.z - cz) > NET_NEAR) farVeh.set(id, rec);
       else { farVeh.delete(id); applyVehicle(id, rec); }
     }
@@ -1557,6 +1567,7 @@ function applyVehicle(id, rec) {
     v = makeVehicle(id, rec.ti, typeof rec.c === 'number' ? rec.c : 0xffffff, { x: +rec.x || 0, z: +rec.z || 0, h: +rec.h || 0 });
     for (const o of [...vehicles]) if (o.mode === 'parked' && !o.keep && Math.hypot(o.x - v.x, o.z - v.z) < 3) resetVehicle(o); // our copy of the same kerb car
     v.mode = 'free'; v.remote = true; scene.add(v.mesh); vehicles.push(v); vehById.set(id, v);
+    garage.relink(v); // (our own car out there, built again after it was streamed out: still that garage car of ours)
   }
   if (!v || !rec) return;
   // a record of one of OUR personal cars that isn't the one out now (left behind by a new delivery, a sale or a
@@ -1699,6 +1710,7 @@ function copBump(i, x, z) {
   if (i <= 2 || performance.now() - (copBump.t || 0) < 1000) return;
   copBump.t = performance.now(); report(i > 7 ? 'ramcop' : 'bumpcop', x, z);
 }
+initArsenal({ scene, me: () => me, vehicles: () => vehicles, storyBusy: () => story.busy(), inRoom: () => !!interior.room, holdStars: (n) => holdStars(n), holdLevel: () => wanted.hold, night: () => weather.night, announce: (t, sub) => ui.announce(t, sub, '#ff5e5b') });
 initWanted({ announce: (t) => ui.announce(t, '', '#ff5e5b'), feed: (t) => ui.addFeed(t), witness: witnessFlee });
 function nameOf(uid) { if (uid === net.uid) return me.name; if (uid === 'police') return 'the police'; return net.players[uid]?.n || 'someone'; }
 function distCam(x, z) { return Math.hypot(camera.position.x - x, camera.position.z - z); }
@@ -1861,8 +1873,8 @@ function manageParked(dt, x, z, force) {
   parkT -= dt; if (parkT > 0 && !force) return; parkT = 2.5;
   // planes parked at the airport / farm strips once their ground is loaded (free to take: no stars for flying)
   for (const s of planeSpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id)) { const v = makeVehicle(s.id, s.kind === 'duster' ? V.DUSTER : V.PLANE, s.color, s); v.keep = true; v.stolenOnce = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
-  // the fighter jets and tanks at Rock Island Arsenal (military.js): taking one is a crime (finishEnter)
-  for (const s of mil.militarySpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id)) { const v = makeVehicle(s.id, s.kind === 'jet' ? V.JET : V.TANK, s.kind === 'jet' ? 0x8a939c : 0x5b6239, s); v.keep = true; v.stolenOnce = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
+  // the fighter jets, tanks, humvees, trucks and helicopters at Rock Island Arsenal (military.js): taking one is a crime (finishEnter)
+  for (const s of mil.militarySpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id)) { const v = makeVehicle(s.id, MIL_KIND[s.kind], s.kind === 'jet' ? 0x8a939c : s.kind === 'tank' ? 0x5b6239 : 0x4b5320, s); v.keep = true; v.stolenOnce = true; v.milBase = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
   const R = activeQuality === 'low' ? 170 : 240, want = activeQuality === 'low' ? 18 : activeQuality === 'medium' ? 32 : 44;
   for (const v of [...vehicles]) {
     if (v === me.veh || v.driver || v.localSim || v.keep || v.remote || (v.mode === 'free' && v.netRec)) continue; // (shared ones: applyNetSnapshots keeps their record when they go)
@@ -2627,7 +2639,7 @@ function finishEnter(v) {
   me.ch.g.visible = true; // you can see yourself at the wheel
   writeVeh(v, true);
   if (wasParked && !v.stolenOnce) { v.stolenOnce = true; report('steal', v.x, v.z); }
-  if (v.T.mil && !v.milTaken && v.personal === undefined) { v.milTaken = true; report('military', v.x, v.z); } // a jet or a tank off the Arsenal (or anyone else's): everyone comes; your own bought one is fine
+  if ((v.T.mil || v.milBase) && !v.milTaken && v.personal === undefined) { v.milTaken = true; report('military', v.x, v.z); } // a jet or a tank off the Arsenal (or anyone else's): everyone comes; your own bought one is fine
   if (v.T.police) goalDone('copcar');
 }
 // Getting out: slow = step out through the door, fast = bail and tumble.
@@ -4733,13 +4745,36 @@ function callMechanic() {
   })));
 }
 let deliverN = 0;
+// ---------- the wheel's Wardrobe: mask, hat and glasses off and back on (Dain, 2026-12-17) ----------
+// What's taken off is remembered (look slot -> value) so it goes back on as it was; kept in the browser.
+const WARD = [{ id: 'mask', slot: 18, label: 'Mask', icon: 'mask' }, { id: 'hat', slot: 13, label: 'Hat', icon: 'hat' }, { id: 'glasses', slot: 15, label: 'Glasses', icon: 'glasses' }];
+const stowKey = () => (STORY ? 'tat-story-stowed' : 'tat-stowed');
+function stowed() { try { const o = JSON.parse(localStorage.getItem(stowKey()) || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } }
+function wardrobeItems() {
+  const L = normLook(me.look), st = stowed();
+  return WARD.map((w) => ({ id: w.id, label: w.label, icon: w.icon, on: L[w.slot] > 0, have: L[w.slot] > 0 || st[w.slot] > 0 }));
+}
+function wearToggle(id) {
+  const w = WARD.find((o) => o.id === id); if (!w || !playing || me.dead) return false;
+  if (me.veh || me.swim || me.ch?.rag) { ui.flashPrompt(me.veh ? 'Get out of the vehicle first' : "Can't do that now"); return false; }
+  const L = normLook(me.look).slice(), st = stowed();
+  if (L[w.slot] > 0) { st[w.slot] = L[w.slot]; L[w.slot] = 0; }
+  else if (st[w.slot] > 0) { L[w.slot] = st[w.slot]; delete st[w.slot]; }
+  else return false;
+  try { localStorage.setItem(stowKey(), JSON.stringify(st)); } catch { /* private mode */ }
+  setLook(L);
+  return true;
+}
+let killArm = 0; // the wheel's K (kill yourself): armed by the first press
 // phone taxi: fade to black, stream the streets at the waypoint, step out on the sidewalk there
 async function taxiTo(x, z) {
   await loading(true, '', 'fade');
   try { await taxiMove(x, z); } finally { setTimeout(() => loading(false), 300); } // (the black screen always lifts)
 }
 async function taxiMove(x, z) {
-  const sp = W.sidewalkSpot({ x, z, r: 60 });
+  if (inBase(x, z)) ({ x, z } = outsideSpot(x, z)); // (no cabs onto Rock Island Arsenal: dropped outside the nearest gate)
+  let sp = W.sidewalkSpot({ x, z, r: 60 });
+  if (inBase(sp.x, sp.z)) { const o = outsideSpot(sp.x, sp.z); sp = { x: o.x, z: o.z, h: sp.h }; }
   await preloadFade(sp.x, sp.z);
   manageParked(0, sp.x, sp.z, true);
   outOfRoom(); // (called from inside your place: you leave it)
@@ -5229,6 +5264,7 @@ phone.initPhone({
   waypoint: () => waypoint,
   mechanic: () => callMechanic(),
   taxi: (x, z) => taxiTo(x, z),
+  inBase: (x, z) => inBase(x, z),
   deliver: (ti, label) => deliverCar(ti, label),
   ammoItems: () => gunShopItems(),
   heal: () => { me.hp = 100; },
@@ -5585,6 +5621,7 @@ function update(dt, t) {
   updateCamera(dt); camStepped = true;
   mil.updateHud(me.veh && !me.seat && !me.dead && !paused && !phone.isOpen() && !shopOpen && !minigames.isOpen() && !consoleOpen() ? me.veh : null, camera); // the jet's lock box and cannon pipper / the tank's gun sight
   updateWorldLife(dt, nowMs, t);
+  updateArsenal(dt, nowMs); // Rock Island Arsenal: the base, its soldiers, 5 stars on the island (arsenal.js)
   waterView();
   updateEconomy(dt, me, t);
   ebikes.updateEbikes(dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);

@@ -40,32 +40,57 @@ const MIN = 60000, SEED = 1121; // fixed seed: every client gets the same market
 
 // ---------- the price model ----------
 const hash = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7 + SEED * 74.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; }; // -1..1
-// smooth value noise at integer knots (cosine eased)
-function noise(x, k) { const i = Math.floor(x), f = x - i, u = (1 - Math.cos(f * Math.PI)) / 2; return hash(i, k) * (1 - u) + hash(i + 1, k) * u; }
-// [period in minutes, size]: minute jitter up to multi-week swings
-const LAYERS = [[1, 0.003], [6, 0.008], [40, 0.02], [240, 0.045], [1440, 0.08], [10080, 0.16]];
+// smooth value noise: a Catmull-Rom curve through random knots, so the slope never stops dead at a knot (the old
+// cosine easing did, which made every layer move in stop-start steps with flat little plateaus between them)
+function noise(x, k) {
+  const i = Math.floor(x), f = x - i, a = hash(i - 1, k), b = hash(i, k), c = hash(i + 1, k), d = hash(i + 2, k);
+  return 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f * f * f) * 0.8;
+}
+// [period in minutes, size, clustered]: a few minutes' ticks up to multi-week trends (Dain, 2026-12-17: "more realistic,
+// smoother"). The short layers are 'clustered': a slow volatility envelope makes them busy for an hour or two, then
+// quiet (idle stretches where the price just drifts), the way real tickers go through calm and choppy spells.
+const LAYERS = [[3, 0.0018, 1], [11, 0.004, 1], [37, 0.009, 1], [130, 0.017, 1], [480, 0.028, 0], [1440, 0.042, 0], [4320, 0.07, 0], [14400, 0.13, 0]];
+const tkKey = (tk) => tk.charCodeAt(0) * 7 + tk.charCodeAt(1) * 13 + tk.charCodeAt(2) * 31 + (tk.charCodeAt(3) || 0) * 3;
 function logMove(s, m) {
-  const k = s.tk.charCodeAt(0) * 7 + s.tk.charCodeAt(1) * 13 + s.tk.charCodeAt(2) * 31 + (s.tk.charCodeAt(3) || 0) * 3;
+  const k = tkKey(s.tk), busy = 0.35 + 1.3 * Math.abs(noise(m / 700 + k * 0.11, k * 10 + 97)); // the volatility envelope
   let v = 0;
-  LAYERS.forEach(([p, a], j) => { v += a * noise(m / p + k * 0.37, k * 10 + j); });
+  for (let j = 0; j < LAYERS.length; j++) { const [p, a, c] = LAYERS[j]; v += a * (c ? busy : 1) * noise(m / p + k * 0.37, k * 10 + j); }
   return v * s.vol;
 }
 // what YOU did moves your market: per ticker { d: fraction, t: ms }, fading with a 3-hour time constant
 export const inv = { h: {}, e: {}, s: {} }; // h: holdings { tk: { n: shares, c: what they cost in all } }; s: shorts (below)
 const TAU = 3 * 3600000;
 const fade = (e, ms) => (e && ms >= e.t ? e.d * Math.exp(-(ms - e.t) / TAU) : 0); // (none before it happened)
+// How the price takes a piece of news: not a jump in one tick, but a fast move over the first few minutes, a small
+// overshoot, then it settles at the new level (and fades out over hours, TAU). Only the latest event's own share
+// eases in: what earlier events had already done stays put (the record keeps the running total, rules-checked).
+const REACT = 4 * MIN;
+const react = (dt) => (1 - Math.exp(-dt / REACT)) + 0.28 * (Math.exp(-dt / (3.5 * REACT)) - Math.exp(-dt / REACT));
+const incOf = (tk, w) => { const l = EVENTS[w]; if (!l) return 0; for (const [t, d] of l) if (t === tk) return d; return 0; };
+function shown(tk, e, ms) {
+  if (!e || !(ms >= e.t)) return 0;
+  const inc = incOf(tk, e.w), dt = ms - e.t, k = Math.exp(-dt / TAU);
+  return (e.d - inc) * k + inc * k * react(dt);
+}
 // the shared market (net.js fills it from rooms/WORLD/mkt): { tk: { d, t, w: event kind, n: who } }, null while offline
 let shared = null;
 export function setShared(m) { shared = m; }
 export const isShared = () => !!shared;
-const effect = (tk, ms) => fade(shared ? shared[tk] : inv.e[tk], ms);
+const effect = (tk, ms) => shown(tk, shared ? shared[tk] : inv.e[tk], ms); // (what the price shows: news eased in)
 const ownEffect = (tk, ms) => fade(inv.e[tk], ms);
-// the price of a share at ms (whole minutes; 2 decimals)
+// Stocks' swings are squeezed smoothly (Dain, 2026-12-17: "spikes of 15-20, dips of 20-25"): the combined move (noise
+// plus players' doings) is eased into about +18% / -24% of the stock's normal level, so the big swings that used to
+// reach 30%+ flatten out at the top and bottom instead of being cut off. (s.crypto: coins swing as wide as they like.)
+const UP = 0.17, DOWN = 0.27; // log space: e^0.17 = +18.5%, e^-0.27 = -23.7%
+const soft = (L) => (L > 0 ? UP * Math.tanh(L / UP) : DOWN * Math.tanh(L / DOWN));
+// the price of a share at ms (2 decimals)
 export function price(tk, ms = now()) {
   const s = byTk[tk]; if (!s) return 0;
-  const m = Math.floor(ms / MIN);
+  const m = ms / MIN; // (continuous: it glides between minutes instead of stepping once a minute)
   if (s.crypto) return cryptoPrice(s, m, ms);
-  return Math.max(0.5, Math.round(s.base * Math.exp(logMove(s, m)) * (1 + effect(tk, ms)) * 100) / 100);
+  let L = logMove(s, m) + Math.log(Math.max(0.05, 1 + effect(tk, ms)));
+  if (!s.crypto) L = soft(L);
+  return Math.max(0.5, Math.round(s.base * Math.exp(L) * 100) / 100);
 }
 // crypto: its own layers (bigger at every scale) times vol, plus the shared crypto wave; 4 decimals under $1
 const CLAYERS = [[1, 0.006], [6, 0.015], [40, 0.035], [240, 0.07], [1440, 0.12], [10080, 0.22]];
@@ -97,7 +122,7 @@ export function setPusher(f) { pusher = f; }
 export function event(kind) {
   const list = EVENTS[kind]; if (!list) return;
   const t = now();
-  for (const [tk, d] of list) { inv.e[tk] = { d: Math.max(-0.4, Math.min(0.4, ownEffect(tk, t) + d)), t: t - 1 }; pusher?.(tk, d, kind); }
+  for (const [tk, d] of list) { inv.e[tk] = { d: Math.max(-0.4, Math.min(0.4, ownEffect(tk, t) + d)), t: t - 1, w: kind }; pusher?.(tk, d, kind); }
 }
 // the shared record after adding d at ms (a transaction's update; same clamp and fade as your own)
 export function bumped(cur, d, ms, kind, who) {
@@ -130,7 +155,7 @@ const KIND = { buy: 'buy', sell: 'sell', short: 'short', cover: 'cover' };
 // move tk by d now (your own record, and the shared one's local copy online); push: send it to everyone
 function move(tk, d, kind, push) {
   const t = now();
-  inv.e[tk] = { d: Math.max(-0.4, Math.min(0.4, ownEffect(tk, t) + d)), t: t - 1 };
+  inv.e[tk] = { d: Math.max(-0.4, Math.min(0.4, ownEffect(tk, t) + d)), t: t - 1, w: kind };
   if (shared) shared[tk] = bumped(shared[tk], d, t - 1, kind, who());
   if (push) pusher?.(tk, d, kind);
 }

@@ -205,7 +205,15 @@ export async function list(i, price) {
   return '';
 }
 // take a listing down: the car comes back to the garage. quiet: an expired one going back on its own
+// (one take-down per listing at a time: the expiry check from the timer and the one when the site opens could both be
+// waiting on the same delete, and each put the car back: two of it; 2026-12-17)
+const cancelling = new Set();
 export async function cancel(id, quiet = false) {
+  if (cancelling.has(id)) return 'One moment...';
+  cancelling.add(id);
+  try { return await cancelOne(id, quiet); } finally { cancelling.delete(id); }
+}
+async function cancelOne(id, quiet) {
   const l = all.get(id);
   if (!l || l.s !== net.uid) return 'That listing is gone';
   if (!online()) return 'The market only works when you play online';
