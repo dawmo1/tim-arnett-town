@@ -1015,6 +1015,11 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 #milSight.gun i { display: none; }
 #milSight.gun::before { left: -14px; top: -14px; width: 28px; height: 28px; border: 2px solid rgba(255,255,255,.85); box-shadow: 0 0 0 1px rgba(0,0,0,.45), inset 0 0 0 1px rgba(0,0,0,.45); }
 #milSight.gun.near::before { border-color: rgba(255, 210, 63, .95); }
+#milSight em { display: none; position: absolute; left: 24px; top: -7px; white-space: nowrap; font: 700 12px/14px var(--ui, sans-serif); font-style: normal; letter-spacing: .06em; color: #fff; text-shadow: 0 0 2px #000, 0 1px 2px #000; }
+#milSight.gun em { display: block; }
+#milSight.gun.low em { color: #ffd23f; }
+#milSight.gun.dry em { color: #ff5a4a; }
+#milSight.gun.dry::before { border-color: rgba(255, 90, 74, .9); }
 
 /* update notice (src/updater.js): a GTA-style black label, top centre under the compass */
 #updNotice { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 60; background: rgba(0,0,0,.82); color: #fff; font: 600 15px/1.3 var(--sans, sans-serif); letter-spacing: .4px; padding: 9px 16px 8px; border-left: 4px solid #f0c419; max-width: min(560px, calc(100vw - 32px)); text-align: center; pointer-events: none; }

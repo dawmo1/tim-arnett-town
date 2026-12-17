@@ -248,14 +248,21 @@ export const reloadFrac = (v) => 1 - (v.reload || 0) / RELOAD;
 
 // ---------- the jet ----------
 const CANNON = { name: 'Cannon', dmg: 24, spread: 0, snd: 'rifle', range: 1400 };
-// the nose cannon: called every frame the trigger's held (25 rounds a second)
+// the nose cannon: called every frame the trigger's held (25 rounds a second). Limited (Dain, 2026-12-17): GUN_MAX
+// rounds, 20 s of trigger; it reloads on the ground, stopped (or nearly), in about REARM seconds.
+export const GUN_MAX = 500;
+const REARM = 12;
+export const gunLeft = (v) => Math.floor(v.gun ?? GUN_MAX);
 export function jetCannon(v, dt, lockRef) {
   v.gunT = (v.gunT || 0) - dt;
   if (v.hp <= 0) return;
+  if (v.gun === undefined) v.gun = GUN_MAX;
+  if (v.gun < 1) { v.gunT = 0; jetCannonStop(v); if (performance.now() - (v.dryAt || 0) > 600) { v.dryAt = performance.now(); fx.soundDryFire?.(); } return; }
   if (!v.mgOn) { v.mgOn = true; ctx.sendEvent('mg', { id: v.id, on: 1 }); }
   v.mgAt = performance.now();
   while (v.gunT <= 0) {
-    v.gunT += 0.04;
+    if (v.gun < 1) { v.gunT = 0; break; }
+    v.gunT += 0.04; v.gun--;
     const o = nosePoint(v), d = noseDir(v);
     // boresight help: rounds bend onto a target close to the nose line
     if (lockRef) {
@@ -354,6 +361,7 @@ export function jetMissile(v) {
   return true;
 }
 export function jetTick(v, dt) {
+  if ((v.gun ?? GUN_MAX) < GUN_MAX && !(v.air > 0) && Math.abs(v.speed || 0) < 3) v.gun = Math.min(GUN_MAX, v.gun + GUN_MAX / REARM * dt); // (rearming on the ground)
   if ((v.msl ?? 4) < 4 && (v.mslT = (v.mslT || 0) - dt) <= 0) { v.msl = (v.msl ?? 4) + 1; v.mslT = 15; }
   if (v.mgOn && performance.now() - (v.mgAt || 0) > 150) jetCannonStop(v);
 }
@@ -420,7 +428,7 @@ let box = null, sight = null;
 function hudEl(id) {
   const e = document.createElement('div');
   e.id = id; e.hidden = true;
-  if (id === 'milSight') e.innerHTML = '<i></i><i></i><i></i><i></i><b></b>';
+  if (id === 'milSight') e.innerHTML = '<i></i><i></i><i></i><i></i><b></b><em></em>';
   (document.getElementById('hud') || document.body).appendChild(e);
   return e;
 }
@@ -463,7 +471,11 @@ export function updateHud(v, camera) {
     // the cannon's pipper: down the nose line to whatever it would hit (or 600 m out)
     const o = nosePoint(v), d = noseDir(v);
     const t = Math.min(600, W.rayBuildings(o.x, o.y, o.z, d.x, d.y, d.z, 600), W.rayGround(o.x, o.y, o.z, d.x, d.y, d.z, 600));
-    place(sightEl(), camera, o.x + d.x * t, o.y + d.y * t, o.z + d.z * t, t < 600 ? 'gun near' : 'gun');
+    const n = gunLeft(v), el = sightEl();
+    place(el, camera, o.x + d.x * t, o.y + d.y * t, o.z + d.z * t, (t < 600 ? 'gun near' : 'gun') + (n < 1 ? ' dry' : n < GUN_MAX * 0.2 ? ' low' : ''));
+    // rounds left and missiles on the rails, beside the pipper (REARMING while it fills on the ground)
+    const txt = (n < GUN_MAX && !(v.air > 0) && Math.abs(v.speed || 0) < 3 ? 'REARMING ' : 'GUN ') + n + ' \u00b7 MSL ' + (v.msl ?? 4);
+    const em = el.lastChild; if (em.textContent !== txt) em.textContent = txt;
     return;
   }
   hideBox();
