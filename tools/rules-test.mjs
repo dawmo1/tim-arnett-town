@@ -250,6 +250,102 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   await t('coin: a coin dead for 3 days dies (anyone)', 'ALLOW', 'DELETE', W + 'coins/DEAD');
   await t('coin: its trade log goes too', 'ALLOW', 'DELETE', W + 'coinTx/DEAD');
   await t('coin: relaunch into the dead coin\'s slot', 'ALLOW', 'PATCH', '', launch('PSUM', {}, {}, 'vic'), 'vic');
+  console.log('--- crews, turf and wars');
+  {
+    const now2 = Date.now(), C = W + 'crews/', V = 'cVICCREW', RV = 'cRIVALSS';
+    const mem = (r, n, o = {}) => ({ r, n, t: now2 - 5000, ...o });
+    await rest('PATCH', '', {
+      [C + V]: { n: 'Vics', k: 'VIC', c: '#3366ff', by: 'vic', t: now2 - 9000, mc: 3, bk: 20000, bt: now2 - 600000, w: now2 - 30 * 3600000, m: { vic: mem(2, 'Vic'), off1: mem(1, 'Off'), pal: mem(0, 'Pal') } },
+      [C + RV]: { n: 'Rivals', k: 'RIV', c: '#ff3300', by: 'riv', t: now2 - 9000, mc: 2, bk: 10000, bt: now2 - 600000, m: { riv: mem(2, 'Riv'), riv2: mem(0, 'Riv2') } },
+      [W + 'crewNames/vics']: V, [W + 'crewNames/rivals']: RV,
+      [W + 'crewOf/vic']: V, [W + 'crewOf/off1']: V, [W + 'crewOf/pal']: V, [W + 'crewOf/riv']: RV, [W + 'crewOf/riv2']: RV,
+      [W + 'turf/hilltop']: { c: V, t: now2 - 9000 },
+      [W + 'caps/gold-coast']: { c: 'cEVILCRW', t: now2 - 120000, u: 'evil' },
+    });
+    const create = (who, id, name, key, o = {}) => ({ [C + id]: { n: name, k: 'EV', c: '#00aa00', by: who, t: TS, mc: 1, bk: 0, bt: TS, m: { [who]: { r: 2, n: 'E', t: TS } }, ...o }, [W + 'crewNames/' + key]: id, [W + 'crewOf/' + who]: id, ['rl/' + who + '/cr']: { t: TS, i: id } });
+    await t('crew: create without reserving the name', 'DENY', 'PATCH', '', Object.fromEntries(Object.entries(create('evil', 'cEVILCRW', 'Evil Ones', 'evilones')).filter(([k]) => !k.includes('crewNames'))));
+    await t('crew: create with a name that is taken (Vics)', 'DENY', 'PATCH', '', create('evil', 'cEVILCRW', 'Vics', 'vics'));
+    await t('crew: create with a made-up member', 'DENY', 'PATCH', '', create('evil', 'cEVILCRW', 'Evil Ones', 'evilones', { mc: 2, m: { evil: { r: 2, n: 'E', t: TS }, vic: { r: 0, n: 'V', t: TS } } }));
+    await t('crew: create (the game does this)', 'ALLOW', 'PATCH', '', create('evil', 'cEVILCRW', 'Evil Ones', 'evilones'));
+    await t('crew: a second crew at once (stamp)', 'DENY', 'PATCH', '', create('evil', 'cEVILTWO', 'Evil Two', 'eviltwo'));
+    await t('crew: change another crew\'s tag', 'DENY', 'PUT', C + V + '/k', 'EVL');
+    await t('crew: the leader changes the tag', 'ALLOW', 'PUT', C + V + '/k', 'VICS', 'vic');
+    await t('crew: a member changes the tag', 'DENY', 'PUT', C + V + '/c', '#000000', 'pal');
+    await t('crew: rename someone\'s crew', 'DENY', 'PUT', C + V + '/n', 'Losers');
+    await t('crew: the leader renames it (names are for good)', 'DENY', 'PUT', C + V + '/n', 'Vics Two', 'vic');
+    await t('crew: disband someone else\'s crew', 'DENY', 'DELETE', C + V);
+    await t('crew: an officer disbands it', 'DENY', 'DELETE', C + V, undefined, 'off1');
+    await t('crew: take over the leader seat', 'DENY', 'PATCH', C + V, { by: 'evil' });
+    await t('crew: join without an invite', 'DENY', 'PATCH', '', { [C + V + '/m/joe']: { r: 0, n: 'Joe', t: TS }, [C + V + '/mc']: 4, [W + 'crewOf/joe']: V }, 'joe');
+    await t('crew: a member sends an invite', 'DENY', 'PUT', C + V + '/inv/joe', { by: 'pal', t: TS }, 'pal');
+    await t('crew: invite in someone else\'s name', 'DENY', 'PUT', C + V + '/inv/joe', { by: 'vic', t: TS }, 'off1');
+    await t('crew: an officer invites (the game does this)', 'ALLOW', 'PUT', C + V + '/inv/joe', { by: 'off1', t: TS }, 'off1');
+    await t('crew: join as an officer', 'DENY', 'PATCH', '', { [C + V + '/m/joe']: { r: 1, n: 'Joe', t: TS }, [C + V + '/mc']: 4, [C + V + '/inv/joe']: null, [W + 'crewOf/joe']: V }, 'joe');
+    await t('crew: join without counting yourself in', 'DENY', 'PATCH', '', { [C + V + '/m/joe']: { r: 0, n: 'Joe', t: TS }, [C + V + '/inv/joe']: null, [W + 'crewOf/joe']: V }, 'joe');
+    await t('crew: join with the invite (the game does this)', 'ALLOW', 'PATCH', '', { [C + V + '/m/joe']: { r: 0, n: 'Joe', t: TS }, [C + V + '/mc']: 4, [C + V + '/inv/joe']: null, [W + 'crewOf/joe']: V }, 'joe');
+    await t('crew: say you are in a crew you are not in', 'DENY', 'PUT', W + 'crewOf/evil2', V, 'evil2');
+    await t('crew: change someone else\'s crewOf', 'DENY', 'DELETE', W + 'crewOf/vic');
+    await t('crew: a member promotes themselves', 'DENY', 'PATCH', C + V + '/m/pal', { r: 1 }, 'pal');
+    await t('crew: a member kicks an officer', 'DENY', 'PATCH', '', { [C + V + '/m/off1']: null, [C + V + '/mc']: 3, [W + 'crewOf/off1']: null }, 'pal');
+    await t('crew: an officer kicks the leader', 'DENY', 'PATCH', '', { [C + V + '/m/vic']: null, [C + V + '/mc']: 3, [W + 'crewOf/vic']: null }, 'off1');
+    await t('crew: the leader leaves without handing over', 'DENY', 'PATCH', '', { [C + V + '/m/vic']: null, [C + V + '/mc']: 3, [W + 'crewOf/vic']: null }, 'vic');
+    await t('crew: an officer kicks a member (the game does this)', 'ALLOW', 'PATCH', '', { [C + V + '/m/joe']: null, [C + V + '/mc']: 3, [W + 'crewOf/joe']: null }, 'off1');
+    await t('crew: the leader lets a member start captures', 'ALLOW', 'PATCH', C + V + '/m/pal', { p: true }, 'vic');
+    await t('crew: the leader makes a member leader without stepping down', 'DENY', 'PATCH', C + V + '/m/pal', { r: 2 }, 'vic');
+    console.log('--- turf');
+    await t('turf: take another crew\'s turf with no war', 'DENY', 'PATCH', '', { [W + 'turf/hilltop']: { c: 'cEVILCRW', t: TS }, ['rl/evil/tf']: { t: TS, i: 'hilltop' } });
+    await t('turf: take a free zone without starting a capture', 'DENY', 'PATCH', '', { [W + 'turf/eagle-point']: { c: 'cEVILCRW', t: TS }, ['rl/evil/tf']: { t: TS, i: 'eagle-point' } });
+    await t('turf: start a capture on another crew\'s turf', 'DENY', 'PATCH', '', { [W + 'caps/hilltop']: { c: 'cEVILCRW', t: TS, u: 'evil' }, ['rl/evil/cs']: { t: TS, i: 'hilltop' } });
+    await t('turf: start a capture for a crew you are not in', 'DENY', 'PATCH', '', { [W + 'caps/eagle-point']: { c: V, t: TS, u: 'evil' }, ['rl/evil/cs']: { t: TS, i: 'eagle-point' } });
+    await t('turf: start a capture (the game does this)', 'ALLOW', 'PATCH', '', { [W + 'caps/eagle-point']: { c: 'cEVILCRW', t: TS, u: 'evil' }, ['rl/evil/cs']: { t: TS, i: 'eagle-point' } });
+    await t('turf: a plain member starts one (not allowed by the leader)', 'DENY', 'PATCH', '', { [W + 'caps/west-end']: { c: RV, t: TS, u: 'riv2' }, ['rl/riv2/cs']: { t: TS, i: 'west-end' } }, 'riv2');
+    await t('turf: take it the moment the capture started', 'DENY', 'PATCH', '', { [W + 'turf/eagle-point']: { c: 'cEVILCRW', t: TS }, [W + 'caps/eagle-point']: null, ['rl/evil/tf']: { t: TS, i: 'eagle-point' } });
+    await t('turf: take a zone after the capture ran (the game does this)', 'ALLOW', 'PATCH', '', { [W + 'turf/gold-coast']: { c: 'cEVILCRW', t: TS }, [W + 'caps/gold-coast']: null, ['rl/evil/tf']: { t: TS, i: 'gold-coast' } });
+    await t('turf: release someone else\'s zone', 'DENY', 'DELETE', W + 'turf/hilltop');
+    console.log('--- wars');
+    const war = (by, a, o, extra = {}) => ({ [W + 'wars/' + a]: { o, a, s: TS, sc: 0 }, [W + 'wars/' + o]: { o: a, a, s: TS, sc: 0 }, [C + a + '/w']: TS, ...extra });
+    await t('war: a plain member declares it', 'DENY', 'PATCH', '', war('riv2', RV, V), 'riv2');
+    await t('war: declare it for another crew', 'DENY', 'PATCH', '', war('evil', RV, V));
+    await t('war: only one side written', 'DENY', 'PATCH', '', { [W + 'wars/' + RV]: { o: V, a: RV, s: TS, sc: 0 }, [C + RV + '/w']: TS }, 'riv');
+    await t('war: start with points already on the board', 'DENY', 'PATCH', '', { ...war('riv', RV, V), [W + 'wars/' + RV]: { o: V, a: RV, s: TS, sc: 50 } }, 'riv');
+    await t('war: the leader declares war (the game does this)', 'ALLOW', 'PATCH', '', war('riv', RV, V), 'riv');
+    await t('war: declare again at once', 'DENY', 'PATCH', '', war('riv', RV, V), 'riv');
+    await t('war: the other side declares back over it', 'DENY', 'PATCH', '', war('vic', V, RV), 'vic');
+    await t('war: settle a war that is still on', 'DENY', 'PATCH', '', { [W + 'wars/' + RV + '/st']: TS, [W + 'wars/' + V + '/st']: TS });
+    await t('war: score a point for your own crew (a fake kill)', 'DENY', 'PATCH', '', { [W + 'wars/' + RV + '/sc']: 1, ['rl/riv/wk']: { t: TS, i: RV } }, 'riv');
+    await t('war: an outsider scores a point', 'DENY', 'PATCH', '', { [W + 'wars/' + V + '/sc']: 1, ['rl/evil/wk']: { t: TS, i: V } });
+    await t('war: score without the stamp', 'DENY', 'PUT', W + 'wars/' + V + '/sc', 1, 'riv2');
+    await t('war: score 5 at once', 'DENY', 'PATCH', '', { [W + 'wars/' + V + '/sc']: 5, ['rl/riv2/wk']: { t: TS, i: V } }, 'riv2');
+    await t('war: the victim gives the killer\'s crew the point (the game does this)', 'ALLOW', 'PATCH', '', { [W + 'wars/' + V + '/sc']: 1, ['rl/riv2/wk']: { t: TS, i: V } }, 'riv2');
+    await t('war: change who the war is against', 'DENY', 'PATCH', W + 'wars/' + V, { o: 'cEVILCRW' }, 'vic');
+    await t('war: 3 points without taking a zone', 'DENY', 'PATCH', '', { [W + 'wars/' + V + '/sc']: 4, ['rl/off1/tf']: { t: TS, i: 'hilltop' } }, 'off1');
+    await t('war: an outsider takes their turf', 'DENY', 'PATCH', '', { [W + 'turf/hilltop']: { c: 'cEVILCRW', t: TS }, ['rl/evil2/tf']: { t: TS, i: 'hilltop' } }, 'evil2');
+    await t('war: surrender for the other crew', 'DENY', 'PATCH', '', { [W + 'wars/' + RV + '/x']: TS, [W + 'wars/' + RV + '/sr']: RV, [W + 'wars/' + V + '/x']: TS, [W + 'wars/' + V + '/sr']: RV }, 'vic');
+    const forced = { [W + 'wars/' + RV + '/x']: TS, [W + 'wars/' + RV + '/sr']: V, [W + 'wars/' + V + '/x']: TS, [W + 'wars/' + V + '/sr']: V };
+    await t('war: a plain member of theirs makes them surrender', 'DENY', 'PATCH', '', forced, 'riv2');
+    await t('war: force their surrender without taking a zone', 'DENY', 'PATCH', '', { ...forced, ['rl/riv2/tf']: { t: TS, i: 'hilltop' } }, 'riv2');
+    await t('war: take the rival\'s last zone, 3 points, and they surrender (the game does this)', 'ALLOW', 'PATCH', '', { [W + 'turf/hilltop']: { c: RV, t: TS }, ['rl/riv2/tf']: { t: TS, i: 'hilltop' }, [W + 'wars/' + RV + '/sc']: 3, ...forced }, 'riv2');
+    await t('war: surrender again once it is over', 'DENY', 'PATCH', '', forced, 'vic');
+    await t('war: settle without paying the winner', 'DENY', 'PATCH', '', { [W + 'wars/' + RV + '/st']: TS, [W + 'wars/' + V + '/st']: TS }, 'evil');
+    await t('war: settle and take the whole treasury', 'DENY', 'PATCH', '', { [W + 'wars/' + RV + '/st']: TS, [W + 'wars/' + V + '/st']: TS, [C + V + '/bk']: 0, [C + RV + '/bk']: 30000 }, 'evil');
+    await t('war: settle, 35% to the winner (anyone\'s game does this)', 'ALLOW', 'PATCH', '', { [W + 'wars/' + RV + '/st']: TS, [W + 'wars/' + V + '/st']: TS, [C + V + '/bk']: 13000, [C + RV + '/bk']: 17000 }, 'evil');
+    await t('war: settle it a second time', 'DENY', 'PATCH', '', { [W + 'wars/' + RV + '/st']: TS, [W + 'wars/' + V + '/st']: TS, [C + V + '/bk']: 8450, [C + RV + '/bk']: 21550 }, 'evil');
+    await t('war: declare a new one inside the cooldown', 'DENY', 'PATCH', '', war('riv', RV, V), 'riv');
+    console.log('--- crew treasury');
+    await t('treasury: a member adds a million', 'DENY', 'PATCH', C + V, { bk: 1013000, bt: TS }, 'pal');
+    await t('treasury: an outsider adds turf income', 'DENY', 'PATCH', C + V, { bk: 13100, bt: TS });
+    await t('treasury: a member banks 10 minutes of turf income (the game does this)', 'ALLOW', 'PATCH', C + V, { bk: 13600, bt: TS }, 'pal');
+    await t('treasury: a member takes money out', 'DENY', 'PATCH', '', { [C + V + '/bk']: 12600, [W + 'crewPay/pal/pay0001']: { a: 1000, c: V, n: 'Vics', t: TS }, ['rl/pal/cy']: { t: TS, i: 'pal/pay0001' } }, 'pal');
+    await t('treasury: the leader pays out more than leaves', 'DENY', 'PATCH', '', { [C + V + '/bk']: 12600, [W + 'crewPay/pal/pay0002']: { a: 5000, c: V, n: 'Vics', t: TS }, ['rl/vic/cy']: { t: TS, i: 'pal/pay0002' } }, 'vic');
+    await t('treasury: the leader pays a member (the game does this)', 'ALLOW', 'PATCH', '', { [C + V + '/bk']: 12600, [W + 'crewPay/pal/pay0003']: { a: 1000, c: V, n: 'Vics', t: TS }, ['rl/vic/cy']: { t: TS, i: 'pal/pay0003' } }, 'vic');
+    await t('treasury: delete someone else\'s pay', 'DENY', 'DELETE', W + 'crewPay/pal/pay0003');
+    await t('treasury: the member collects it', 'ALLOW', 'DELETE', W + 'crewPay/pal/pay0003', undefined, 'pal');
+    await t('crew: hand over leadership (the game does this)', 'ALLOW', 'PATCH', C + V, { by: 'off1', 'm/off1/r': 2, 'm/vic/r': 1 }, 'vic');
+    await t('crew: the old leader disbands it', 'DENY', 'DELETE', C + V, undefined, 'vic');
+    await t('crew: a member leaves (the game does this)', 'ALLOW', 'PATCH', '', { [C + V + '/m/pal']: null, [C + V + '/mc']: 2, [W + 'crewOf/pal']: null }, 'pal');
+    await t('crew: the leader disbands it (the game does this)', 'ALLOW', 'PATCH', '', { [C + 'cEVILCRW']: null, [W + 'crewNames/evilones']: null, [W + 'crewOf/evil']: null, [W + 'turf/gold-coast']: null, [W + 'caps/eagle-point']: null });
+    await t('crew: the freed name can be taken again', 'ALLOW', 'PATCH', '', create('nob', 'cNOBCREW', 'Evil Ones', 'evilones'), 'nob');
+  }
   console.log('--- texts, decals, reports');
   await t('text as vic', 'DENY', 'PUT', 'dms/pal/x1', { f: 'vic', n: 'Vic', m: 'hi', t: TS });
   await t('text: change one', 'DENY', 'PUT', 'dms/vic/m1', { f: 'evil', n: 'E', m: 'hi', t: TS });

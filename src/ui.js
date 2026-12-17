@@ -160,6 +160,7 @@ export function renderPlayers(ul, list) {
     const li = document.createElement('li'), b = document.createElement('b'), sp = document.createElement('span');
     li.classList.toggle('me', !!p.me);
     b.textContent = p.name + (p.stars ? ' ' + '★'.repeat(p.stars) : '');
+    if (p.crew) b.prepend(Object.assign(document.createElement('i'), { className: 'crewBadge' + (p.crew.rival ? ' rival' : ''), textContent: p.crew.k, style: `--c: ${p.crew.c}` }), ' '); // their crew's tag (src/crews.js)
     if (p.bounty) b.append(' ', Object.assign(document.createElement('i'), { className: 'bountyBadge', textContent: `$${p.bounty.toLocaleString('en-US')} contract` }));
     if (p.admin) b.append(' ', adminBadge());
     sp.textContent = p.playing ? [p.area, p.host ? 'runs the police' : ''].filter(Boolean).join(' · ') || 'Playing' : 'In the menu';
@@ -187,6 +188,27 @@ export function setBounty(amount, left, paused) {
   box.querySelector('.amt').textContent = '$' + Math.round(amount).toLocaleString('en-US');
   const t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   box.querySelector('.left').textContent = s <= 0 ? 'Survived: collecting…' : paused === 'inside' ? `PAUSED ${t}: go outside to keep it` : `Stay alive ${t} to keep it${paused ? ' (paused)' : ''}`;
+}
+// crews (src/crews.js): the zone you just walked into, a capture's bar, and the war score while your crew is at war.
+// h: { line, cap: { name, pct, contested, war } | null, war: { them, color, us, they, left } | null } or null (all hidden)
+let crewKey = '';
+export function setCrewHud(h) {
+  const box = $('crewHud'), wb = $('warBox'); if (!box || !wb) return;
+  const key = JSON.stringify(h ? [h.line, h.cap && [h.cap.name, Math.floor(h.cap.pct * 100), h.cap.contested, h.cap.war], h.war && [h.war.them, h.war.us, h.war.they, Math.ceil(h.war.left / 60000)]] : null);
+  if (key === crewKey) return; crewKey = key;
+  const cap = h?.cap, line = h?.line || '';
+  box.hidden = !(cap || line);
+  if (!box.hidden) {
+    box.querySelector('.ln').textContent = cap ? (cap.contested ? `CONTESTED: ${cap.name}` : `${cap.war ? 'TAKING RIVAL TURF' : 'TAKING TURF'}: ${cap.name}`) : line;
+    const bar = box.querySelector('.bar'); bar.hidden = !cap;
+    if (cap) { bar.firstElementChild.style.width = `${Math.round(cap.pct * 100)}%`; bar.classList.toggle('stall', !!cap.contested); }
+  }
+  const w = h?.war; wb.hidden = !w;
+  if (w) {
+    wb.querySelector('.vs').textContent = `WAR vs ${w.them}`; wb.style.setProperty('--c', w.color);
+    wb.querySelector('.sc').textContent = `${w.us} - ${w.they}`;
+    const m = Math.ceil(w.left / 60000); wb.querySelector('.left').textContent = `${Math.floor(m / 60)} h ${m % 60} min left`;
+  }
 }
 export function announce(text, sub = '', color = '#ffd23f') {
   if (queue.some((q) => q.text === text)) return;
@@ -443,6 +465,33 @@ function drawRoute(g, route, pxPerM, from = 0) {
 // gang turf: faint coloured circles on both maps
 let turfs = [];
 export function setTurfs(list) { turfs = list; }
+// The pause map's TURF view (Dain, 2026-12-17: crew turf only shows when you switch it on, never on the normal map or
+// the minimap): a button on the map (or T) toggles it while you play online. src(): crews.turfMap(), on(): online.
+let turfSrc = null, turfOn = () => false;
+export function setTurfSource(src, on) { turfSrc = src; turfOn = on; }
+function drawCrewTurf(c, s, P, free) {
+  if (!big.turf || !turfSrc || !turfOn()) return;
+  const all = turfSrc();
+  c.save(); c.translate(big.w / 2, big.h / 2); c.scale(s, s); c.translate(-big.cx, -big.cz);
+  for (const t of all) {
+    const p = t.z.pts, col = t.color || '#9aa3ad';
+    c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath();
+    for (const h of t.z.holes) { c.moveTo(h[0] + h[2], h[1]); c.arc(h[0], h[1], h[2], 0, Math.PI * 2, true); }
+    c.fillStyle = t.color ? col + (t.mine ? '66' : '4d') : 'rgba(154,163,173,.16)'; c.fill('evenodd');
+    c.lineWidth = (t.mine || t.war || t.cap ? 3 : 1.6) / s; c.strokeStyle = t.war ? '#ff3b30' : t.cap ? t.cap.color : t.color ? col : 'rgba(255,255,255,.55)';
+    c.setLineDash(t.cap ? [8 / s, 6 / s] : []); c.stroke(); c.setLineDash([]);
+  }
+  c.restore();
+  c.font = `600 14px ${MAP_FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)';
+  for (const t of all) {
+    const [x, y] = P(t.z.x, t.z.z), a = s > 0.12 ? t.z.name : '', b = t.tag ? `[${t.tag}]` : s > 0.2 ? 'Unclaimed' : '';
+    if (x < -60 || y < -30 || x > big.w + 60 || y > big.h + 30) continue;
+    const w = Math.max(c.measureText(a).width, c.measureText(b).width);
+    if (!free([x - w / 2 - 2, y - 17, x + w / 2 + 2, y + 17])) continue;
+    c.fillStyle = '#fff'; if (a) { c.strokeText(a, x, y - 8); c.fillText(a, x, y - 8); }
+    c.fillStyle = t.color || '#cfd8dc'; if (b) { c.strokeText(b, x, y + 8); c.fillText(b, x, y + 8); }
+  }
+}
 function drawTurfs(c, lineW) {
   for (const g of turfs) {
     c.fillStyle = g.color + '22'; c.strokeStyle = g.color + '88'; c.lineWidth = lineW;
@@ -509,18 +558,8 @@ export const BLIP_TYPES = {
   casino: { name: 'Casino', color: '#d4a017', icon: ICON.diamond, tier: 0 },
   hospital: { name: 'Hospital', color: '#fff', ink: '#d23c30', icon: ICON.cross, tier: 0 },
   police: { name: 'Police', color: '#2f6fdc', icon: ICON.star, tier: 0 },
-  fire: { name: 'Fire station', color: '#e8622c', icon: ICON.flame, tier: 1 },
   event: { name: 'Event', color: '#ff9100', icon: ICON.text('!'), tier: 0 },
-  gas: { name: 'Gas station', color: '#7d8a97', icon: ICON.pump, tier: 1 },
-  shop: { name: 'Shop', color: '#23a090', icon: ICON.cart, tier: 2 },
-  food: { name: 'Restaurant', color: '#e0962c', icon: ICON.food, tier: 2 },
-  cafe: { name: 'Cafe', color: '#9a6a45', icon: ICON.cup, tier: 2 },
   bar: { name: 'Bar', color: '#b8427c', icon: ICON.glass, tier: 1 },
-  bank: { name: 'Bank', color: '#3d8a5a', icon: ICON.bank, tier: 1 },
-  pharmacy: { name: 'Pharmacy', color: '#3fae6a', icon: ICON.cross, tier: 2 },
-  park: { name: 'Park', color: '#4f8a3e', icon: ICON.tree, tier: 2 },
-  school: { name: 'School', color: '#c9a227', icon: ICON.school, tier: 2 },
-  landmark: { name: 'Landmark', color: '#7c6bd0', icon: ICON.monument, tier: 1 },
   dealer: { name: 'Dealer', color: '#5b8c32', icon: ICON.pill, tier: 1 },
   biz: { name: 'Your business', color: '#16a34a', icon: ICON.case, tier: 0 },
   mveh: { name: 'Job vehicle', color: '#2f80ed', icon: ICON.car, tier: 0 },
@@ -530,12 +569,14 @@ export const BLIP_TYPES = {
   mdrop: { name: 'Job drop-off', color: '#f5c400', ink: '#141414', icon: ICON.text('!'), tier: 0 },
   bizsale: { name: 'Business for sale', color: '#8a8f96', icon: ICON.case, tier: 1 },
   player: { name: 'Players', color: '#40c4ff', tier: 0 },
+  crew: { name: 'Your crew', color: '#40c4ff', tier: 0 }, // (drawn in the crew's own colour: b.tint)
+  rival: { name: 'Rival crew (at war)', color: '#e53935', icon: ICON.skull, tier: 0 },
   bounty: { name: 'Player with a contract on them', color: '#c62828', icon: ICON.skull, tier: 0 },
 };
 // one blip: typed blips get their colour + glyph (grey when b.dim); untyped ones (cops, players) keep b.color / b.label
 export function drawBlip(g, b, x, y, r) {
   const T = BLIP_TYPES[b.type];
-  g.fillStyle = b.dim ? '#7a7f87' : T ? T.color : b.color; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.4, r * 0.24);
+  g.fillStyle = b.dim ? '#7a7f87' : b.tint || (T ? T.color : b.color); g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.4, r * 0.24);
   g.beginPath();
   if (!T && b.shape === 'square') g.rect(x - r, y - r, r * 2, r * 2); else g.arc(x, y, r, 0, 7);
   g.fill(); g.stroke();
@@ -742,6 +783,7 @@ function streetLabels(g, P, s, Wd, Ht, free) {
 }
 export function drawBigMap(me, blips, waypoint, route) {
   big.last = [me, blips, waypoint, route];
+  if (turfTab) { const on = turfOn(); turfTab.hidden = !on; if (!on) big.turf = false; } // (the TURF view: online only)
   // match the buffer to the on-screen size (sharp on hi-dpi); a hidden tab keeps the last size
   const r = el.bigmap.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 1.5);
   if (r.width && r.height) {
@@ -768,6 +810,7 @@ export function drawBigMap(me, blips, waypoint, route) {
   bm.restore();
   const P = (x, z) => [Wd / 2 + (x - big.cx) * s, Ht / 2 + (z - big.cz) * s];
   const boxes = [], free = (b) => { if (boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) return false; boxes.push(b); return true; };
+  drawCrewTurf(bm, s, P, free); // (crew turf, when the TURF view is on)
   regionLabels(bm, P, s, Wd, Ht, free);
   // blips by tier (further out only the important ones); minor underneath; hovering a legend row shows that type at any zoom
   const shown = [];
@@ -895,10 +938,15 @@ const legend = $('mapLegend'), legendTab = $('mapLegendTab');
 function toggleLegend(open = !legend.classList.contains('open')) { legend.classList.toggle('open', open); legend.inert = !open; legendTab.setAttribute('aria-expanded', String(open)); }
 legend.inert = true;
 legendTab.addEventListener('click', () => toggleLegend());
+const turfTab = $('mapTurfTab');
+function toggleTurf(on = !big.turf) { if (!turfOn()) on = false; big.turf = on; turfTab?.setAttribute('aria-pressed', String(on)); redraw(); }
+turfTab?.addEventListener('click', () => toggleTurf());
+export function turfTabShown(on) { if (turfTab) turfTab.hidden = !on; if (!on && big.turf) toggleTurf(false); }
 addEventListener('keydown', (e) => {
   if (!mapActive() || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
   if (PAN[e.code]) { e.preventDefault(); big.keys.add(e.code); big.za = null; kick(); }
   else if (e.code === 'KeyL' && !e.repeat) toggleLegend();
+  else if (e.code === 'KeyT' && !e.repeat && turfOn()) toggleTurf();
 });
 addEventListener('keyup', (e) => { big.keys.delete(e.code); });
 addEventListener('blur', () => { big.keys.clear(); });

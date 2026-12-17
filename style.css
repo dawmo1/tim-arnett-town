@@ -365,6 +365,19 @@ button { font: inherit; }
 /* a contract on our head (Dain 2026-12-14: "make the alert bigger, a timer on their screen") */
 #bountyBox { margin: 6px 0 4px auto; padding: 7px 12px 8px; background: linear-gradient(90deg, rgba(120,0,0,.0), rgba(150,8,8,.88) 18%); border-right: 5px solid #ff3b30; text-align: right; display: flex; flex-direction: column; align-items: flex-end; animation: bountyPulse 1.6s ease-in-out infinite; }
 #bountyBox[hidden] { display: none; }
+/* crews (src/crews.js): the war score and the turf line / capture bar under the cash */
+#warBox { margin: 6px 0 4px auto; padding: 6px 12px 7px; background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.78) 18%); border-right: 5px solid var(--c, #e53935); text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+#warBox[hidden], #crewHud[hidden], #crewHud .bar[hidden] { display: none; }
+#warBox .vs { font: 400 20px/1 var(--display); color: #fff; letter-spacing: 1px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+#warBox .sc { font: 400 30px/1.05 var(--display); color: #ff6259; letter-spacing: 1px; -webkit-text-stroke: 3.5px #000; paint-order: stroke fill; }
+#warBox .left { font: 600 14px/1.2 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
+#crewHud { margin: 6px 0 4px auto; padding: 6px 12px 8px; min-width: 220px; background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.7) 14%); border-right: 5px solid #ffd23f; text-align: right; }
+#crewHud .ln { display: block; font: 400 18px/1.1 var(--display); color: #fff; letter-spacing: 1px; -webkit-text-stroke: 2.5px #000; paint-order: stroke fill; }
+#crewHud .bar { height: 8px; margin-top: 5px; background: rgba(255,255,255,.18); }
+#crewHud .bar i { display: block; height: 100%; width: 0; background: #ffd23f; transition: width .25s linear; }
+#crewHud .bar.stall i { background: #e53935; }
+.crewBadge { font-style: normal; font-weight: 700; color: var(--c, #fff); border: 1px solid var(--c, #fff); padding: 0 4px; border-radius: 3px; font-size: .85em; }
+.crewBadge.rival { color: #ff3b30; border-color: #ff3b30; }
 #bountyBox b { font: 400 24px/1 var(--display); color: #fff; letter-spacing: 1.5px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
 #bountyBox .amt { font: 400 30px/1.05 var(--display); color: #ff6259; letter-spacing: 1px; -webkit-text-stroke: 3.5px #000; paint-order: stroke fill; }
 #bountyBox .left { font: 600 15px/1.2 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
@@ -660,6 +673,12 @@ body:has(#shop:not([hidden])) #bottomleft, body:has(#lsc:not([hidden])) #bottoml
 #mapLegendTab:hover, #mapLegendTab:focus-visible { background: #fff; color: #000; outline: 0; }
 #mapLegend.open ~ #mapLegendTab { right: calc(min(210px, 62vw) + 16px); }
 #mapLegendTab kbd { font: inherit; opacity: .55; margin-left: 4px; }
+#mapTurfTab { position: absolute; top: 48px; right: 10px; padding: 7px 12px 6px; background: rgba(0,0,0,.72); color: #fff; border: 0; font: 600 15px/1 var(--pf); letter-spacing: 1.4px; text-transform: uppercase; cursor: pointer; }
+#mapTurfTab[hidden] { display: none; }
+#mapTurfTab[aria-pressed="true"] { background: #e53935; }
+#mapTurfTab:hover, #mapTurfTab:focus-visible { outline: 2px solid #fff; }
+#mapTurfTab kbd { font: inherit; opacity: .55; margin-left: 4px; }
+#mapLegend.open ~ #mapTurfTab { right: calc(min(210px, 62vw) + 16px); }
 #mapLegend h3 { margin: 0 12px 6px; font: 600 15px/1 var(--pf); letter-spacing: 1.4px; text-transform: uppercase; color: #fff; }
 #mapLegend ul { list-style: none; margin: 0; padding: 0; }
 #mapLegend button, #mapLegend div { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 12px; background: none; border: 0; color: #fff; font: 500 16px/1.1 var(--pf); letter-spacing: .4px; text-align: left; }
@@ -1091,6 +1110,15 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .rkRow .rkBtn { min-width: 70px; }
 .rkFoot { padding: 14px; text-align: center; font-size: 14px; color: #666; }
 @media (max-width: 560px) { .rkStats > span { text-align: left; } }
+/* ---------- phone web: the Crew app (src/web/sites/crews.js; built on the .rk styles) ---------- */
+.rk.cr { --gold: #e53935; }
+.cr .rkHead { background: linear-gradient(115deg, #1a1414 0%, #2a1212 60%, #4a0e0e 100%); }
+.crTag { color: var(--c); border: 1px solid var(--c); border-radius: 3px; padding: 0 5px; font-size: .8em; letter-spacing: 1px; }
+.crIn { width: min(320px, 100%); }
+.crTagIn { width: 120px; text-transform: uppercase; }
+.crCols { display: flex; flex-wrap: wrap; gap: 6px; }
+.crCol { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #3a3b42; }
+.crCol.on { border-color: #fff; box-shadow: 0 0 0 2px #000 inset; }
 /* ---------- phone web: Cash Tapp (src/web/sites/cashtapp.js; built on the .rk styles) ---------- */
 .rk.ct { --gold: #2fbf71; }
 .ct .rkHead { background: linear-gradient(115deg, #15191a 0%, #16261d 60%, #12402a 100%); }

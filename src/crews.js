@@ -1,0 +1,518 @@
+// Crews: player factions with turf and wars (Dain, 2026-12-17: "add crews and make it like factions and make it so
+// factions can declare war on each other for turf"). Online only (story mode never shows any of it).
+// Run from the phone's Crew app (src/web/sites/crews.js); turf shows on the pause map's TURF view (ui.js).
+//
+// Database (rooms/WORLD, rules in database.rules.json, abuse cases in tools/rules-test.mjs):
+//   crews/{cid} = { n: name (for good), k: tag, c: colour, by: leader uid, t: founded, mc: member count,
+//                   m: { uid: { r: 0 member / 1 officer / 2 leader, n: name, t: joined, p?: true = may start captures } },
+//                   inv: { uid: { by, t } }, w: last war declared, bk: treasury ($), bt: when turf income was last banked }
+//   crewNames/{name lower case, no spaces} = cid   (one crew per name; freed when the crew goes)
+//   crewOf/{uid} = cid                             (one crew per player; only true while crews/{cid}/m/{uid} exists)
+//   turf/{zone} = { c: cid, t }                    (zones: src/turf.js)
+//   caps/{zone} = { c: cid, t, u }                 (a capture someone started on a free zone: everyone is told)
+//   wars/{cid} = { o: the other crew, a: who declared, s: start, sc: points, x?: ended early, sr?: who surrendered,
+//                  st?: settled }                   (both crews' records are written together)
+//   crewPay/{uid}/{id} = { a, c, n, t }            (the leader paid a member out of the treasury)
+// Rate stamps rl/{uid}/cr (founding), cs (starting a capture), tf (taking a zone), wk (a war kill), cy (a pay-out),
+// cp (the probe: are these rules published?). Until they are, every write is refused: the app says crews are unavailable.
+//
+// How it plays:
+// - Founding costs FEE from the bank. Officers invite online players; the leader promotes, lets members start captures,
+//   hands over or disbands. Crewmates can't hurt each other (main.js drops their hits).
+// - Turf: a leader, officer or allowed member standing in a free zone starts a capture; every other crew online is told;
+//   the bar fills while crewmates are in the zone (faster with more), stalls while anyone from another crew is there,
+//   and a rival crew can start its own capture over it. Done (CAP_TIME alone) and the zone is yours. Held turf pays
+//   RATE a minute per zone into the treasury (banked every few minutes by whichever member is online).
+// - War: an officer declares it on a crew that holds turf (WAR_FEE from their bank, one declaration per 6 hours). It
+//   lasts 24 hours. Rival members show red; a kill scores 1 (the victim's game reports it: you can't score for
+//   yourself), a zone taken from them 3, and their turf is taken just by holding it (no capture to start). A crew that
+//   loses all its turf surrenders. At the end (or a surrender) the first game online settles it, once: the winner
+//   takes SPOILS of the loser's treasury.
+import { net, ROOM, fbDb, probeRules } from './net.js';
+import { censor } from './chatfilter.js';
+import { STORY } from './story/mode.js';
+import { eco, payFromBank, addBank } from './economy.js';
+import { ZONES, byId, zoneAt } from './turf.js';
+
+export const FEE = 25000, WAR_FEE = 10000, MAX_MEMBERS = 16, MAX_TURF = 6, WAR_TURF_MAX = 10;
+export const RATE = 60; // $ a minute per zone held, into the treasury (the rules allow up to 6 zones' worth)
+export const CAP_TIME = 150; // s to take a zone alone; each extra crewmate in the zone adds half again
+export const tune = { capTime: CAP_TIME }; // (tests shorten it; the rules still want a capture to run 60 s)
+export const WAR_DUR = 86400000, WAR_GAP = 6 * 3600000, SPOILS = 0.35, KILL_PTS = 1, TURF_PTS = 3;
+export const COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#1e88e5', '#8e24aa', '#d81b60', '#6d4c41', '#eceff1'];
+const CAP_TTL = 3600000, INV_TTL = 3600000, BANK_EVERY = 300000;
+const W = `rooms/${ROOM}/`;
+const TS = () => fbDb().M.serverTimestamp();
+const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
+
+// main.js: { name(), pos() -> { x, z }, playing() (in the world, alive or not), dead(), inside() (in a room),
+//   others() -> [{ uid, x, z, dead }], feed(t), announce(title, sub, color), text(from, msg), sound(), save(), waypoint(x, z) }
+let ctx = null, timer = 0, offs = [], uidOn = '';
+export const S = { crews: {}, crewOf: {}, turf: {}, caps: {}, wars: {}, loaded: 0 };
+export let avail = null; // null: not known yet, true: the rules are published, false: refused (crews unavailable)
+let listener = null;
+export function setListener(f) { listener = f; }
+const changed = () => { try { listener?.(); } catch { /* the page went away */ } };
+const denied = (e) => /permission/i.test(String(e?.code || e?.message || ''));
+const seenKey = 'tat-crew-seen';
+let seen = {}; try { seen = JSON.parse(localStorage.getItem(seenKey) || '{}') || {}; } catch { seen = {}; }
+const keepSeen = () => { try { localStorage.setItem(seenKey, JSON.stringify(seen)); } catch { /* private mode */ } };
+
+export function initCrews(c) {
+  ctx = c;
+  if (STORY) return;
+  clearInterval(timer); timer = setInterval(tick, 1000);
+}
+export const online = () => !STORY && !!fbDb() && !!net.uid;
+export const ready = () => S.loaded >= 5;
+
+// ---------- who's who ----------
+export const crew = (cid) => (cid && S.crews[cid] && typeof S.crews[cid] === 'object' ? S.crews[cid] : null);
+// a player's crew id (only if the crew really has them)
+export function crewIdOf(uid) { const c = S.crewOf[uid]; return c && crew(c)?.m?.[uid] ? c : null; }
+export const myId = () => crewIdOf(net.uid);
+export const mine = () => crew(myId());
+export const rank = (cid, uid) => +(crew(cid)?.m?.[uid]?.r ?? -1);
+export const myRank = () => rank(myId(), net.uid);
+export const canCapture = () => { const c = mine(); const m = c?.m?.[net.uid]; return !!m && (m.r >= 1 || m.p === true); };
+const warEnd = (w) => (w.x ? w.x : w.s + WAR_DUR);
+export const warActive = (w) => !!w && typeof w.s === 'number' && !w.x && net.now() < w.s + WAR_DUR;
+// my crew's war (active or waiting to be settled), with both records
+export function myWar() {
+  const id = myId(), w = id && S.wars[id];
+  if (!w || w.st) return null;
+  const o = S.wars[w.o];
+  return { id, w, o: w.o, ow: o, active: warActive(w) };
+}
+export function atWar(a, b) { const w = a && S.wars[a]; return !!(w && w.o === b && warActive(w)); }
+export const mate = (uid) => !!uid && uid !== net.uid && !!myId() && crewIdOf(uid) === myId();
+export const rival = (uid) => { const c = crewIdOf(uid); return !!c && atWar(myId(), c); };
+// what to put by a name: { k: tag, c: colour, mate, rival } or null
+export function tagOf(uid) {
+  const id = crewIdOf(uid), c = crew(id);
+  if (!c) return null;
+  return { k: String(c.k || '').slice(0, 4), c: c.c || '#ffffff', mate: id === myId(), rival: atWar(myId(), id), name: c.n };
+}
+export const zonesOf = (cid) => Object.keys(S.turf).filter((z) => S.turf[z]?.c === cid && byId.has(z));
+const holder = (z) => { const c = S.turf[z]?.c; return crew(c) ? c : null; };
+const capOf = (z) => { const k = S.caps[z]; return k && crew(k.c) && net.now() - (+k.t || 0) < CAP_TTL ? k : null; };
+const label = (cid) => { const c = crew(cid); return c ? `[${c.k}] ${c.n}` : 'a crew'; };
+export const members = (cid) => Object.entries(crew(cid)?.m || {}).map(([uid, m]) => ({ uid, r: +m.r || 0, n: String(m.n || 'Player').slice(0, 16), p: m.p === true, on: !!net.players[uid] })).sort((a, b) => b.r - a.r || b.on - a.on || a.n.localeCompare(b.n));
+export const invites = () => Object.entries(S.crews).filter(([, c]) => c?.inv?.[net.uid] && net.now() - (+c.inv[net.uid].t || 0) < INV_TTL).map(([id, c]) => ({ id, n: c.n, k: c.k, c: c.c, by: String(c.m?.[c.inv[net.uid].by]?.n || 'Someone') }));
+export const list = () => Object.entries(S.crews).filter(([, c]) => c && typeof c === 'object' && c.n).map(([id, c]) => ({ id, n: c.n, k: c.k, c: c.c, mc: +c.mc || 0, on: Object.keys(c.m || {}).filter((u) => net.players[u]).length, zones: zonesOf(id).length, war: S.wars[id] && !S.wars[id].st ? S.wars[id] : null })).sort((a, b) => b.zones - a.zones || b.mc - a.mc);
+
+// ---------- listening ----------
+function listen() {
+  const d = fbDb(); if (!d || !net.uid) return;
+  if (uidOn === net.uid && offs.length) return;
+  offs.forEach((f) => f()); offs = []; uidOn = net.uid; S.loaded = 0;
+  for (const k of ['crews', 'crewOf', 'turf', 'caps', 'wars']) {
+    let first = true;
+    offs.push(d.M.onValue(d.M.ref(d.db, W + k), (s) => {
+      const v = s.val() || {}, was = S[k];
+      S[k] = typeof v === 'object' ? v : {};
+      if (first) { first = false; S.loaded++; } else news(k, was, S[k]);
+      changed();
+    }, () => { avail = false; changed(); }));
+  }
+  offs.push(d.M.onChildAdded(d.M.ref(d.db, W + 'crewPay/' + net.uid), (s) => {
+    const r = s.val(), id = s.key; d.M.remove(s.ref).catch(() => {});
+    if (!r || seen['pay' + id] || !(+r.a >= 1)) return;
+    seen['pay' + id] = Date.now(); keepSeen();
+    addBank(Math.floor(+r.a), 'Crew payout');
+    ctx.text?.('Crew', `${String(r.n || 'Your crew').slice(0, 24)} paid you ${fmt(+r.a)} from the crew treasury. It's in your bank.`);
+    ctx.sound?.(); ctx.save?.();
+  }, () => {}));
+}
+// feed lines and alerts from what changed
+function news(k, was, now) {
+  if (!ready()) return;
+  const me = myId();
+  if (k === 'turf') {
+    for (const z of Object.keys(now)) {
+      const c = now[z]?.c, o = was[z]?.c, zn = byId.get(z);
+      if (!zn || c === o || !crew(c)) continue;
+      ctx.feed?.(`${label(c)} took ${zn.name}${o && crew(o) ? ` from ${label(o)}` : ''}`);
+      if (me && o === me) ctx.announce?.('TURF LOST', `${label(c)} took ${zn.name}`, '#e53935');
+      else if (me && c === me) ctx.announce?.('TURF TAKEN', zn.name, crew(me).c || '#ffd23f');
+    }
+  } else if (k === 'caps') {
+    for (const z of Object.keys(now)) {
+      const p = now[z], q = was[z], zn = byId.get(z);
+      if (!zn || !p || !crew(p.c) || (q && q.c === p.c && q.t === p.t)) continue;
+      if (p.c === me) { if (p.u !== net.uid) ctx.feed?.(`Your crew started taking ${zn.name}`); continue; }
+      ctx.feed?.(`${label(p.c)} is taking ${zn.name}`);
+      if (me) ctx.announce?.('TURF CONTESTED', `${label(p.c)} is taking ${zn.name}`, crew(p.c).c || '#ffd23f');
+    }
+  } else if (k === 'wars') {
+    for (const [cid, w] of Object.entries(now)) {
+      const q = was[cid];
+      if (!w || !crew(cid)) continue;
+      if (w.a === cid && (!q || q.s !== w.s) && warActive(w)) ctx.feed?.(`${label(cid)} declared war on ${label(w.o)}`);
+      if (cid === me && (!q || q.s !== w.s) && warActive(w)) ctx.announce?.('WAR DECLARED', `${label(w.a === me ? w.o : w.a)}${w.a === me ? '' : ' declared war on your crew'}`, '#e53935');
+    }
+  } else if (k === 'crews') {
+    // an invite for us, or we were kicked / the crew went
+    for (const [id, c] of Object.entries(now)) {
+      const inv = c?.inv?.[net.uid];
+      if (inv && !was[id]?.inv?.[net.uid] && net.now() - (+inv.t || 0) < INV_TTL) {
+        ctx.text?.('Crew', `${String(c.m?.[inv.by]?.n || 'Someone')} invited you to join ${label(id)}. Open the Crew app to answer.`);
+        ctx.sound?.();
+      }
+    }
+    const had = Object.entries(was).find(([, c]) => c?.m?.[net.uid])?.[0];
+    if (had && !now[had]?.m?.[net.uid] && !leaving) ctx.feed?.(now[had] ? `You're no longer in ${label(had)}` : `${String(was[had].n)} was disbanded`);
+  }
+}
+
+// ---------- the probe: are the crew rules published? ----------
+let probeAt = 0;
+async function probe() {
+  if (avail === true || Date.now() - probeAt < (avail === false ? 600000 : 15000)) return;
+  probeAt = Date.now();
+  const d = fbDb(); if (!d) return;
+  if ((await probeRules()) === false) { avail = false; changed(); return; } // (the 2026-12-15 rules aren't even published)
+  try { await d.M.set(d.M.ref(d.db, `rl/${net.uid}/cp`), { t: TS(), i: 'cp' }); avail = true; } catch (e) { if (denied(e)) avail = false; }
+  changed();
+}
+
+// ---------- actions (each returns '' when done, else why not) ----------
+const up = (o) => fbDb().M.update(fbDb().M.ref(fbDb().db), o);
+let busy = false, leaving = false;
+async function act(fn) {
+  if (!online()) return 'Crews only work when you play online';
+  if (avail === false) return 'Crews are unavailable right now';
+  if (avail !== true || !ready()) return 'One moment...';
+  if (busy) return 'One moment...';
+  busy = true;
+  try { return await fn(); } catch (e) { console.warn('crew', e); return denied(e) ? "That didn't go through. Try again in a few seconds" : "Couldn't reach the server. Try again"; } finally { busy = false; changed(); }
+}
+const newId = (p) => p + net.uid.replace(/[^A-Za-z0-9]/g, '').slice(0, 6) + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+export const nameKey = (n) => String(n || '').toLowerCase().replace(/ /g, '');
+export function checkName(n) {
+  n = String(n || '').trim().replace(/\s+/g, ' ');
+  if (!/^[A-Za-z0-9][A-Za-z0-9 ]{1,18}[A-Za-z0-9]$/.test(n)) return 'A name is 3 to 20 letters, numbers and spaces';
+  if (censor(n) !== n) return 'Pick another name';
+  return '';
+}
+export function checkTag(k) {
+  k = String(k || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{2,4}$/.test(k)) return 'A tag is 2 to 4 letters or numbers';
+  if (censor(k) !== k) return 'Pick another tag';
+  return '';
+}
+export const create = (name, tag, color) => act(async () => {
+  name = String(name || '').trim().replace(/\s+/g, ' '); tag = String(tag || '').trim().toUpperCase();
+  const bad = checkName(name) || checkTag(tag); if (bad) return bad;
+  if (!COLORS.includes(color)) color = COLORS[0];
+  if (myId()) return 'Leave your crew first';
+  if (Math.max(0, eco.bank) < FEE) return `Founding a crew costs ${fmt(FEE)} from your bank`;
+  const d = fbDb(), key = nameKey(name), taken = (await d.M.get(d.M.ref(d.db, W + 'crewNames/' + key))).val();
+  if (taken && crew(taken)) return 'That name is taken';
+  const id = newId('c'), me = String(ctx.name?.() || 'Player').slice(0, 16);
+  await up({
+    [W + 'crews/' + id]: { n: name, k: tag, c: color, by: net.uid, t: TS(), mc: 1, bk: 0, bt: TS(), m: { [net.uid]: { r: 2, n: censor(me) || 'Player', t: TS() } } },
+    [W + 'crewNames/' + key]: id, [W + 'crewOf/' + net.uid]: id, [`rl/${net.uid}/cr`]: { t: TS(), i: id },
+  });
+  payFromBank(FEE, 'Crew founded');
+  ctx.save?.();
+  ctx.announce?.('CREW FOUNDED', `[${tag}] ${name}`, color);
+  return '';
+});
+export const invite = (uid) => act(async () => {
+  const id = myId(), c = mine();
+  if (!c || myRank() < 1) return 'Only the leader and officers can invite';
+  if (!net.players[uid]) return "They're not online";
+  if (crewIdOf(uid)) return "They're already in a crew";
+  if ((+c.mc || 0) >= MAX_MEMBERS) return `A crew has at most ${MAX_MEMBERS} members`;
+  await up({ [W + `crews/${id}/inv/${uid}`]: { by: net.uid, t: TS() } });
+  return '';
+});
+export const accept = (cid) => act(async () => {
+  const c = crew(cid);
+  if (!c?.inv?.[net.uid]) return 'That invite is gone';
+  if (myId()) return 'Leave your crew first';
+  if ((+c.mc || 0) >= MAX_MEMBERS) return 'That crew is full';
+  await up({ [W + `crews/${cid}/m/${net.uid}`]: { r: 0, n: censor(String(ctx.name?.() || 'Player')).slice(0, 16) || 'Player', t: TS() }, [W + `crews/${cid}/inv/${net.uid}`]: null, [W + `crews/${cid}/mc`]: (+c.mc || 0) + 1, [W + 'crewOf/' + net.uid]: cid });
+  ctx.announce?.('CREW JOINED', label(cid), c.c);
+  return '';
+});
+export const decline = (cid) => act(async () => { await up({ [W + `crews/${cid}/inv/${net.uid}`]: null }); return ''; });
+export const leave = () => act(async () => {
+  const id = myId(), c = mine(); if (!c) return "You're not in a crew";
+  if (myRank() === 2) return (+c.mc || 1) > 1 ? 'Hand the crew over first, or disband it' : disbandNow(id);
+  leaving = true;
+  try { await up({ [W + `crews/${id}/m/${net.uid}`]: null, [W + `crews/${id}/mc`]: (+c.mc || 1) - 1, [W + 'crewOf/' + net.uid]: null }); } finally { leaving = false; }
+  ctx.feed?.(`You left ${label(id)}`);
+  return '';
+});
+export const kick = (uid) => act(async () => {
+  const id = myId(), c = mine();
+  if (!c?.m?.[uid] || uid === net.uid) return 'Pick a member';
+  if (myRank() < 1 || myRank() <= rank(id, uid)) return "You can't kick them";
+  await up({ [W + `crews/${id}/m/${uid}`]: null, [W + `crews/${id}/mc`]: (+c.mc || 1) - 1, [W + 'crewOf/' + uid]: null });
+  return '';
+});
+// r: 0 member, 1 officer (leader only)
+export const setRank = (uid, r) => act(async () => {
+  const id = myId(); if (myRank() !== 2 || uid === net.uid || !mine()?.m?.[uid]) return 'Only the leader can do that';
+  await up({ [W + `crews/${id}/m/${uid}/r`]: r ? 1 : 0 });
+  return '';
+});
+// let a member start turf captures (leader only)
+export const setCap = (uid, on) => act(async () => {
+  const id = myId(); if (myRank() !== 2 || !mine()?.m?.[uid]) return 'Only the leader can do that';
+  await up({ [W + `crews/${id}/m/${uid}/p`]: on ? true : null });
+  return '';
+});
+export const handOver = (uid) => act(async () => {
+  const id = myId(); if (myRank() !== 2 || uid === net.uid || !mine()?.m?.[uid]) return 'Pick a member';
+  await up({ [W + `crews/${id}/by`]: uid, [W + `crews/${id}/m/${uid}/r`]: 2, [W + `crews/${id}/m/${net.uid}/r`]: 1 });
+  return '';
+});
+export const setLook = (tag, color) => act(async () => {
+  const id = myId(); if (myRank() !== 2) return 'Only the leader can do that';
+  tag = String(tag || '').trim().toUpperCase(); const bad = checkTag(tag); if (bad) return bad;
+  if (!COLORS.includes(color)) return 'Pick a colour';
+  await up({ [W + `crews/${id}/k`]: tag, [W + `crews/${id}/c`]: color });
+  return '';
+});
+async function disbandNow(id) {
+  const c = crew(id), o = {};
+  o[W + 'crews/' + id] = null; o[W + 'crewNames/' + nameKey(c.n)] = null; o[W + 'crewOf/' + net.uid] = null;
+  for (const z of zonesOf(id)) o[W + 'turf/' + z] = null;
+  for (const [z, k] of Object.entries(S.caps)) if (k?.c === id) o[W + 'caps/' + z] = null;
+  const w = S.wars[id]; if (w) { o[W + 'wars/' + id] = null; if (S.wars[w.o]?.o === id) o[W + 'wars/' + w.o] = null; }
+  leaving = true;
+  try { await up(o); } finally { leaving = false; }
+  ctx.feed?.(`You disbanded ${c.n}`);
+  return '';
+}
+export const disband = () => act(async () => { const id = myId(); if (myRank() !== 2) return 'Only the leader can disband the crew'; return disbandNow(id); });
+// pay a member out of the treasury (leader only)
+export const payOut = (uid, a) => act(async () => {
+  const id = myId(), c = mine(); a = Math.floor(+a || 0);
+  if (myRank() !== 2) return 'Only the leader can pay out';
+  if (!c.m?.[uid]) return 'Pick a member';
+  if (!(a >= 1) || a > (+c.bk || 0)) return `The treasury has ${fmt(+c.bk || 0)}`;
+  const pid = newId('p');
+  await up({ [W + `crews/${id}/bk`]: (+c.bk || 0) - a, [W + `crewPay/${uid}/${pid}`]: { a, c: id, n: String(c.n).slice(0, 24), t: TS() }, [`rl/${net.uid}/cy`]: { t: TS(), i: `${uid}/${pid}` } });
+  return '';
+});
+
+// ---------- turf ----------
+let here = null, hereAt = 0, lineT = 0;
+const prog = new Map(); // zone -> 0..1 (our own bar)
+export const zoneHere = () => here;
+// can my crew start a capture where I stand? '' or why not
+export function captureBlock() {
+  const id = myId(), z = here;
+  if (!id) return 'Join a crew first';
+  if (!canCapture()) return 'Your leader has to let you start captures';
+  if (!z) return 'Stand in a turf zone (pause map, TURF view)';
+  const h = holder(z.id);
+  if (h === id) return 'Your crew already holds this zone';
+  if (h) return atWar(id, h) ? 'You are at war with them: hold the zone to take it' : `${label(h)} holds it. Only a crew at war with them can take it`;
+  if (capOf(z.id)?.c === id) return 'Your crew is already taking it';
+  if (zonesOf(id).length >= MAX_TURF) return `A crew can hold ${MAX_TURF} zones`;
+  return '';
+}
+export const startCapture = () => act(async () => {
+  const bad = captureBlock(); if (bad) return bad;
+  const z = here.id;
+  await up({ [W + 'caps/' + z]: { c: myId(), t: TS(), u: net.uid }, [`rl/${net.uid}/cs`]: { t: TS(), i: z } });
+  prog.set(z, 0);
+  return '';
+});
+// is my crew taking zone z right now (a capture we started, or the rival's turf at war)?
+function taking(id, z) {
+  const h = holder(z);
+  if (h === id) return false;
+  if (h) return atWar(id, h) && zonesOf(id).length < WAR_TURF_MAX;
+  return capOf(z)?.c === id;
+}
+let commitAt = 0, hud = { line: '', cap: null }, alerted = {};
+function turfTick(dt) {
+  const p = ctx.pos?.(), id = myId();
+  const z = ctx.playing?.() && !ctx.inside?.() && p ? zoneAt(p.x, p.z) : null;
+  if (z !== here) { here = z; hereAt = performance.now(); if (z && id) lineT = 6; for (const k of prog.keys()) if (!z || k !== z.id) prog.delete(k); changed(); }
+  lineT = Math.max(0, lineT - dt);
+  hud = { line: '', cap: null };
+  if (!id || !z) { if (id) alertTurf(id); return; }
+  const h = holder(z.id);
+  if (lineT > 0) hud.line = `TURF: ${z.name} - ${h ? label(h) : 'Unclaimed'}`;
+  // who's in the zone
+  let mates = ctx.dead?.() ? 0 : 1, rivals = 0;
+  for (const o of ctx.others?.() || []) {
+    if (o.dead || zoneAt(o.x, o.z) !== z) continue;
+    const c = crewIdOf(o.uid);
+    if (c === id) mates++; else if (c) rivals++;
+  }
+  if (taking(id, z.id) && mates > 0) {
+    const war = !!h;
+    let k = prog.get(z.id) || 0;
+    if (!rivals) k = Math.min(1, k + (dt * (1 + 0.5 * (mates - 1))) / tune.capTime);
+    prog.set(z.id, k);
+    hud.cap = { name: z.name, pct: k, contested: rivals > 0, war };
+    if (k >= 1 && performance.now() - commitAt > 5000) { commitAt = performance.now(); takeZone(z.id, h); }
+  }
+  alertTurf(id);
+}
+async function takeZone(z, h) {
+  const id = myId(); if (!id || avail !== true) return;
+  const o = { [W + 'turf/' + z]: { c: id, t: TS() }, [`rl/${net.uid}/tf`]: { t: TS(), i: z } };
+  if (S.caps[z]) o[W + 'caps/' + z] = null;
+  const w = S.wars[id];
+  if (h && atWar(id, h)) {
+    o[W + `wars/${id}/sc`] = (+w.sc || 0) + TURF_PTS;
+    if (zonesOf(h).length <= 1) { // their last zone: they surrender
+      for (const c of [id, h]) { o[W + `wars/${c}/x`] = TS(); o[W + `wars/${c}/sr`] = h; }
+    }
+  }
+  try { await up(o); prog.delete(z); } catch (e) { console.warn('turf take', e); commitAt = performance.now() + 15000; }
+}
+// rival crew members standing in our turf while at war: tell us (once a minute per zone)
+function alertTurf(id) {
+  const war = myWar(); if (!war?.active) return;
+  const now = performance.now();
+  for (const z of zonesOf(id)) {
+    if ((alerted[z] || 0) > now) continue;
+    const zn = byId.get(z);
+    if ((ctx.others?.() || []).some((o) => !o.dead && crewIdOf(o.uid) === war.o && zoneAt(o.x, o.z) === zn)) {
+      alerted[z] = now + 60000;
+      ctx.announce?.('TURF UNDER ATTACK', `${label(war.o)} are in ${zn.name}`, '#e53935');
+    }
+  }
+}
+
+// ---------- war ----------
+export function warBlock(target) {
+  const id = myId(), c = mine(), t = crew(target);
+  if (!c) return 'Join a crew first';
+  if (myRank() < 1) return 'Only the leader and officers can declare war';
+  if (!t || target === id) return 'Pick a crew';
+  const w = S.wars[id];
+  if (w && !w.st) return warActive(w) ? 'Your crew is already at war' : 'Your last war is being settled';
+  const tw = S.wars[target];
+  if (tw && !tw.st) return 'They are already at war';
+  if (!zonesOf(target).length) return 'They hold no turf to fight over';
+  if (net.now() - (+c.w || 0) < WAR_GAP) return `Your crew can declare war again in ${Math.ceil((WAR_GAP - (net.now() - c.w)) / 3600000)} h`;
+  if (Math.max(0, eco.bank) < WAR_FEE) return `Declaring war costs ${fmt(WAR_FEE)} from your bank`;
+  return '';
+}
+export const declareWar = (target) => act(async () => {
+  const bad = warBlock(target); if (bad) return bad;
+  const id = myId();
+  await up({ [W + 'wars/' + id]: { o: target, a: id, s: TS(), sc: 0 }, [W + 'wars/' + target]: { o: id, a: id, s: TS(), sc: 0 }, [W + `crews/${id}/w`]: TS() });
+  payFromBank(WAR_FEE, 'War declared');
+  ctx.save?.();
+  return '';
+});
+export const surrender = () => act(async () => {
+  const war = myWar(); if (!war?.active) return "You're not at war";
+  if (myRank() < 1) return 'Only the leader and officers can surrender';
+  const id = war.id, o = {};
+  for (const c of [id, war.o]) { o[W + `wars/${c}/x`] = TS(); o[W + `wars/${c}/sr`] = id; }
+  await up(o);
+  return '';
+});
+// our own death: a rival at war killed us, so their crew scores (only the victim's game can give that point)
+export function onMyDeath(killer) {
+  if (!killer || killer === net.uid || avail !== true) return;
+  const id = myId(), kc = crewIdOf(killer);
+  if (!id || !kc || !atWar(id, kc)) return;
+  const send = async (n) => {
+    const w = S.wars[kc]; if (!w || !warActive(w)) return;
+    try { await up({ [W + `wars/${kc}/sc`]: (+w.sc || 0) + KILL_PTS, [`rl/${net.uid}/wk`]: { t: TS(), i: kc } }); }
+    catch (e) { if (n > 0) setTimeout(() => send(n - 1), 1500); } // (someone else scored at the same moment: try with the new score)
+  };
+  send(2);
+}
+// who won a finished war: { win: cid | null, lose: cid | null } (null, null: a draw)
+export function result(a) {
+  const w = S.wars[a], b = w && S.wars[w.o];
+  if (!w) return { win: null, lose: null };
+  if (w.sr) return { win: w.sr === a ? w.o : a, lose: w.sr };
+  const sa = +w.sc || 0, sb = +(b?.sc) || 0;
+  return sa === sb ? { win: null, lose: null } : sa > sb ? { win: a, lose: w.o } : { win: w.o, lose: a };
+}
+// finished wars get settled by the first game that sees them (the rules let it happen once)
+let settleAt = 0;
+async function settle() {
+  if (Date.now() - settleAt < 20000 || avail !== true) return;
+  for (const [a, w] of Object.entries(S.wars)) {
+    if (!w || w.st || warActive(w) || typeof w.s !== 'number') continue;
+    const b = w.o, bw = S.wars[b];
+    settleAt = Date.now();
+    try {
+      if (!crew(a) || !crew(b) || !bw || bw.o !== a) { await up({ [W + 'wars/' + a]: null, ...(bw?.o === a ? { [W + 'wars/' + b]: null } : {}) }); return; }
+      const { win, lose } = result(a), o = { [W + `wars/${a}/st`]: TS(), [W + `wars/${b}/st`]: TS() };
+      const lb = +crew(lose)?.bk || 0, x = Math.floor(lb * SPOILS);
+      if (win && x > 0) { o[W + `crews/${lose}/bk`] = lb - x; o[W + `crews/${win}/bk`] = (+crew(win).bk || 0) + x; }
+      await up(o);
+    } catch (e) { console.warn('war settle', e); }
+    return; // (one a go)
+  }
+  // settled over an hour ago: tidy up
+  for (const [a, w] of Object.entries(S.wars)) if (w?.st && net.now() - w.st > 3600000 + 60000) { up({ [W + 'wars/' + a]: null }).catch(() => {}); break; }
+}
+// tell our crew how its war went (once per war)
+function warNews() {
+  const id = myId(), w = id && S.wars[id];
+  if (!w || warActive(w) || !w.s) return;
+  const key = `w${id}${w.s}`;
+  if (seen[key]) return;
+  if (!w.st) return; // (settled first, so the treasury line is right)
+  seen[key] = Date.now(); keepSeen();
+  const { win } = result(id), them = label(w.o);
+  if (!win) ctx.announce?.('WAR DRAWN', `Your war with ${them} ended level`, '#cfd8dc');
+  else if (win === id) ctx.announce?.('WAR WON', `${them}${w.sr === w.o ? ' surrendered' : ''}: a share of their treasury is yours`, '#43a047');
+  else ctx.announce?.('WAR LOST', `${them} won${w.sr === id ? ': your crew surrendered' : ''}`, '#e53935');
+}
+
+// ---------- turf income into the treasury ----------
+let bankTry = 0;
+async function bankIncome() {
+  const id = myId(), c = mine();
+  if (!c || avail !== true || Date.now() - bankTry < 60000) return;
+  const n = zonesOf(id).length, since = net.now() - (+c.bt || net.now());
+  if (!n || since < BANK_EVERY) return;
+  bankTry = Date.now();
+  const el = Math.min(since, WAR_DUR) - 5000, a = Math.floor(Math.min(n, 6) * RATE * (el / 60000));
+  if (a < 1) return;
+  try { await up({ [W + `crews/${id}/bk`]: (+c.bk || 0) + a, [W + `crews/${id}/bt`]: TS() }); } catch { /* another member just did it */ }
+}
+
+// ---------- the loop ----------
+let last = 0;
+function tick() {
+  if (!ctx || !online()) return;
+  listen(); probe();
+  const now = performance.now(), dt = last ? Math.min(3, (now - last) / 1000) : 1; last = now;
+  if (!ready()) return;
+  // a stale crewOf of ours (kicked while away, crew gone): clear it so we can join another
+  const c = S.crewOf[net.uid];
+  if (c && !crew(c)?.m?.[net.uid] && avail === true && !busy) { busy = true; up({ [W + 'crewOf/' + net.uid]: null }).catch(() => {}).finally(() => { busy = false; }); }
+  turfTick(dt);
+  settle(); warNews(); bankIncome();
+}
+
+// ---------- for the HUD and the map ----------
+// { line: the zone you just walked into, cap: { name, pct, contested, war } | null, war: { tag, them, us, they, left, color } | null }
+export function hudState() {
+  if (!online() || !ready()) return { line: '', cap: null, war: null };
+  const war = myWar();
+  let wv = null;
+  if (war?.active) wv = { them: label(war.o), color: crew(war.o)?.c || '#e53935', us: +war.w.sc || 0, they: +(war.ow?.sc) || 0, left: Math.max(0, warEnd(war.w) - net.now()) };
+  return { ...hud, war: wv };
+}
+// the pause map's TURF view: every zone with its holder (and a capture going on)
+export function turfMap() {
+  const id = myId();
+  return ZONES.map((z) => {
+    const h = holder(z.id), k = capOf(z.id), c = crew(h);
+    return { z, h, color: c?.c || null, tag: c ? c.k : '', crewName: c?.n || '', mine: !!h && h === id, war: !!h && atWar(id, h), cap: k ? { color: crew(k.c)?.c || '#fff', tag: crew(k.c)?.k || '' } : null };
+  });
+}
+export const turfOf = holder;
+export const gps = (x, z) => ctx?.waypoint?.(x, z);

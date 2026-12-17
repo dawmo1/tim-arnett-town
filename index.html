@@ -136,6 +136,7 @@
   <link rel="modulepreload" href="src/unstick.js">
   <link rel="modulepreload" href="src/swim.js">
   <link rel="modulepreload" href="src/parachute.js">
+  <link rel="modulepreload" href="src/arsenal.js">
   <link rel="modulepreload" href="src/vehfx.js">
   <link rel="modulepreload" href="src/ambnet.js">
   <link rel="modulepreload" href="src/compass.js">
@@ -189,6 +190,8 @@
   <link rel="modulepreload" href="src/bounty.js">
   <link rel="modulepreload" href="src/payouts.js">
   <link rel="modulepreload" href="src/dms.js">
+  <link rel="modulepreload" href="src/crews.js">
+  <link rel="modulepreload" href="src/turf.js">
   <link rel="modulepreload" href="src/admin.js">
   <link rel="modulepreload" href="src/dynres.js">
   <link rel="modulepreload" href="src/autoquality.js">
@@ -345,6 +348,8 @@
       <div id="bankLine" aria-label="Bank balance"><i></i><span>$0</span></div>
       <div id="cashDelta"></div>
       <div id="bountyBox" hidden><b>CONTRACT ON YOU</b><span class="amt"></span><span class="left"></span></div>
+      <div id="warBox" hidden><b class="vs"></b><span class="sc"></span><span class="left"></span></div>
+      <div id="crewHud" hidden><span class="ln"></span><div class="bar" hidden><i></i></div></div>
       <div id="weaponBox"><div id="ammo"></div><div id="weaponIcon"></div><div id="weapon"></div></div>
     </div>
 
@@ -417,6 +422,7 @@
           <p id="mapLoc" hidden></p>
           <aside id="mapLegend" aria-label="Map legend: click a row to show or hide it"><h3>Legend</h3><ul></ul></aside>
           <button id="mapLegendTab" aria-controls="mapLegend" aria-expanded="false">Legend <kbd>L</kbd></button>
+          <button id="mapTurfTab" aria-pressed="false" hidden>Turf <kbd>T</kbd></button>
         </section>
         <section data-panel="stats" hidden><ul id="statList"></ul></section>
         <section data-panel="goals" hidden><ul id="goalList"></ul><p class="hint">Rewards are paid in cash. Your cash, ammo, armor, garage, goals and last spot are saved.</p></section>
@@ -457,7 +463,8 @@
             <dt>Rollback tow truck</dt><dd>Back up slowly into a car or truck to winch it onto the flatbed · G: set it down behind you (stopped)</dd>
             <dt>Tow truck</dt><dd>Back up slowly into a car's nose or tail to hook it up and tow it · G: unhook it (stopped)</dd>
             <dt>N</dt><dd>Change radio station (in the fighter jet: fire a missile)</dd>
-            <dt>T</dt><dd>Chat</dd>
+            <dt>T</dt><dd>Chat · on the pause map (online): switch the crew TURF view on and off</dd>
+            <dt>Crews (phone: Crew app, online)</dt><dd>Found a crew or join one you're invited to · leaders and officers invite, promote, kick and declare war · stand in a turf zone (pause map, TURF view) and press Start capturing, then stay in it with your crew · crewmates can't hurt each other</dd>
             <dt>~</dt><dd>Console: type help · Tab completes · ↑ ↓ history · Esc closes</dd>
             <dt>E (in bars, casino)</dt><dd>Drinks at the counter · play pool, darts, slots, blackjack, roulette · the casino's Lucky Wheel by the doors (one free spin a day)</dd>
             <dt>Minigames</dt><dd>Space spin / throw / deal · H hit, S stand, D double, P split · R rebet, C clear · Shift steady aim · ← → bet · Esc leave</dd>
