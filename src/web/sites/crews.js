@@ -32,7 +32,7 @@ if (!STORY) registerSite({
     if (C.avail === false) { list.append(h('p.rkNote', 'Crews are unavailable right now. Nothing has been charged.')); return done(); }
     if (!C.ready() || C.avail !== true) { list.append(h('p.rkNote', 'Loading...')); return done(); }
     const tabs = h('nav.rkTabs');
-    const T = my ? [['crew', 'Crew'], ['biz', 'Business'], ['turf', 'Turf'], ['war', 'War'], ['all', 'All crews']] : [['crew', 'Start a crew'], ['all', 'All crews']];
+    const T = my ? [['crew', 'Crew'], ['biz', 'Business'], ['turf', 'Turf'], ['war', 'War'], ['allies', C.allyRequests().length && r === 2 ? `Allies (${C.allyRequests().length})` : 'Allies'], ['all', 'All crews']] : [['crew', 'Start a crew'], ['all', 'All crews']];
     if (!T.some(([k]) => k === tab)) tab = 'crew';
     for (const [k, label] of T) tabs.append(h('button', { cls: tab === k ? 'on' : '', onclick: () => { tab = k; api.rerender(); } }, label));
     page.append(tabs);
@@ -72,6 +72,9 @@ if (!STORY) registerSite({
         if (!free.length) list.append(h('p.rkNote', 'Nobody online without a crew right now.'));
         else list.append(h('div.ctPeople', free.map(([u, p]) => h('button.ctWho', { onclick: () => said(C.invite(u), `Invite sent to ${String(p.n || 'them').slice(0, 16)}`) }, String(p.n || 'Player').slice(0, 16)))));
       }
+      list.append(h('h4.rkH', 'Crew settings'));
+      list.append(h('div.rkCard', C.SETTINGS.map(([k, label, sub]) => { const on = C.setting(k); return h('div.rkRow', h('span', h('b', label), h('em', sub)), r === 2 ? btn(on ? 'Allowed' : 'Off', on ? 'Tap to turn off' : 'Tap to allow', () => said(C.setSetting(k, !on), `${label}: ${on ? 'off' : 'allowed'}`), false, on ? 'gold' : '') : h('em', on ? 'Allowed' : 'Off')); }),
+        r === 2 ? null : h('p.rkNote', 'Only the leader changes these.')));
       if (r === 2) {
         list.append(h('h4.rkH', 'Message to the crew'));
         const sm = h('textarea.ctAmt.crIn.crShoutIn', { maxlength: String(C.SHOUT_MAX), rows: '3', placeholder: 'Everyone in the crew gets it once, when they come online', 'aria-label': 'Message to the crew', oninput: (e) => { shm = e.target.value; } }, shm);
@@ -109,6 +112,20 @@ if (!STORY) registerSite({
       const mineZ = C.zonesOf(id);
       if (mineZ.length) list.append(h('h4.rkH', 'Your turf'));
       for (const z of mineZ.map((k) => byId.get(k)).filter(Boolean)) list.append(h('div.rkRow', h('span', h('b', z.name), h('em', `${fmtDist(Math.hypot(z.x - me.x, z.z - me.z))} away`)), btn('GPS', '', () => { C.gps(z.x, z.z); api.note(`Waypoint set: ${z.name}`); })));
+    } else if (tab === 'allies') {
+      const al = C.alliesOf(id), req = C.allyRequests();
+      list.append(h('p.rkNote', `Up to ${C.MAX_ALLIES} allied crews. Allies show on your map, can't be declared war on, don't stall each other's captures, and are protected like crewmates by your crew's settings. The leader makes and ends alliances.`));
+      if (req.length) {
+        list.append(h('h4.rkH', 'Requests'));
+        for (const q of req) { const c = C.crew(q.id); list.append(h('div.rkRow', h('span', h('b', tagEl(c.k, c.c), ' ', c.n), h('em', `${C.memberCount(q.id)} members · ${C.zonesOf(q.id).length} zones`)), r === 2 ? h('div.rkActs', btn('Accept', '', () => said(C.acceptAlly(q.id), `Allied with ${c.n}`), false, 'gold'), btn('Decline', '', () => said(C.declineAlly(q.id), 'Declined'))) : h('em', 'Your leader answers'))); }
+      }
+      list.append(h('h4.rkH', `Allies (${al.length} / ${C.MAX_ALLIES})`));
+      if (!al.length) list.append(h('p.rkNote', 'No allies yet.'));
+      for (const a of al) { const c = C.crew(a); list.append(h('div.rkRow', h('span', h('b', tagEl(c.k, c.c), ' ', c.n), h('em', `${C.memberCount(a)} members · ${C.playingNow(a)} playing`)), r === 2 ? twice('unal' + a, 'End alliance', '', () => C.breakAlly(a), 'Alliance ended') : null)); }
+      if (r === 2 && al.length < C.MAX_ALLIES) {
+        list.append(h('h4.rkH', 'Ask a crew'));
+        for (const c of C.list().filter((c) => c.id !== id && !al.includes(c.id))) { const b = C.allyBlock(c.id); list.append(h('div.rkRow', h('span', h('b', tagEl(c.k, c.c), ' ', c.n), h('em', `${c.mc} members · ${c.zones} zones`)), btn('Ask to ally', b || 'Goes to their leader', () => said(C.askAlly(c.id), 'Request sent to their leader'), !!b))); }
+      }
     } else if (tab === 'war') {
       if (war?.active) {
         list.append(h('p.rkNote', `Kills on their members score ${C.KILL_PTS}, a zone taken from them ${C.TURF_PTS}. Their turf is yours just by holding it. Lose all your turf and your crew surrenders. When the war ends the winner takes ${Math.round(C.SPOILS * 100)}% of the loser's treasury.`));

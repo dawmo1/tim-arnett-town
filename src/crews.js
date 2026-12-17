@@ -55,7 +55,7 @@ const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
 // main.js: { name(), pos() -> { x, z }, playing() (in the world, alive or not), dead(), inside() (in a room),
 //   others() -> [{ uid, x, z, dead }], feed(t), announce(title, sub, color), text(from, msg), sound(), save(), waypoint(x, z) }
 let ctx = null, timer = 0, offs = [], uidOn = '';
-export const S = { crews: {}, crewOf: {}, turf: {}, caps: {}, wars: {}, loaded: 0 };
+export const S = { crews: {}, crewOf: {}, turf: {}, caps: {}, wars: {}, allies: {}, allyReq: {}, loaded: 0 };
 export let avail = null; // null: not known yet, true: the rules are published, false: refused (crews unavailable)
 let listener = null;
 export function setListener(f) { listener = f; }
@@ -73,7 +73,7 @@ export function initCrews(c) {
   clearInterval(timer); timer = setInterval(tick, 1000);
 }
 export const online = () => !STORY && !!fbDb() && !!net.uid;
-export const ready = () => S.loaded >= 5;
+export const ready = () => S.loaded >= 7;
 
 // ---------- who's who ----------
 export const crew = (cid) => (cid && S.crews[cid] && typeof S.crews[cid] === 'object' ? S.crews[cid] : null);
@@ -96,11 +96,75 @@ export function myWar() {
 export function atWar(a, b) { const w = a && S.wars[a]; return !!(w && w.o === b && warActive(w)); }
 export const mate = (uid) => !!uid && uid !== net.uid && !!myId() && crewIdOf(uid) === myId();
 export const rival = (uid) => { const c = crewIdOf(uid); return !!c && atWar(myId(), c); };
+// ---------- alliances (Dain 2026-12-17: up to two allied crews) and the crew's settings ----------
+export const MAX_ALLIES = 2;
+// allies/{cid}/{0|1} = the allied crew (both crews' records written together); allyReq/{to}/{from} = { t, n, by }
+export const alliesOf = (cid) => Object.values(S.allies[cid] || {}).filter((o) => typeof o === 'string' && crew(o) && Object.values(S.allies[o] || {}).includes(cid));
+export const allied = (a, b) => !!a && !!b && a !== b && alliesOf(a).includes(b);
+export const ally = (uid) => { const c = crewIdOf(uid); return !!c && allied(myId(), c); };
+// settings: ff = crewmates can hurt each other, af = allies can, ct = contracts on crewmates / allies, pv = carjacking and
+// towing crewmates' / allies' cars. All off unless the leader turns them on.
+export const SETTINGS = [['ff', 'Friendly fire', 'Crewmates can hurt each other'], ['af', 'Ally fire', 'Members of allied crews can hurt you'], ['ct', 'Contracts on our own', 'Members can put contracts on crewmates and allies'], ['pv', 'Car theft between friends', 'Carjacking and towing crewmates\' and allies\' cars']];
+export const setting = (k, cid = myId()) => crew(cid)?.st?.[k] === true;
+// may the player uid do this to me? kind: 'hurt' | 'contract' | 'car' (crewmates and allies are protected unless allowed)
+export function allowed(uid, kind) {
+  if (!uid || uid === net.uid || !myId()) return true;
+  const m = mate(uid), a = !m && ally(uid);
+  if (!m && !a) return true;
+  if (kind === 'hurt') return m ? setting('ff') : setting('af');
+  if (kind === 'contract') return setting('ct');
+  if (kind === 'car') return setting('pv');
+  return true;
+}
+export const setSetting = (k, on) => act(async () => {
+  const id = myId(); if (myRank() !== 2) return 'Only the leader can change the settings';
+  if (!SETTINGS.some(([kk]) => kk === k)) return 'No such setting';
+  await up({ [W + `crews/${id}/st/${k}`]: !!on });
+  return '';
+});
+export function allyBlock(target) {
+  const id = myId(), t = crew(target);
+  if (myRank() !== 2) return 'Only the leader can make alliances';
+  if (!t || target === id) return 'Pick a crew';
+  if (allied(id, target)) return 'You are already allies';
+  if (atWar(id, target) || atWar(target, id)) return 'You are at war with them';
+  if (alliesOf(id).length >= MAX_ALLIES) return `A crew can have ${MAX_ALLIES} allies at most`;
+  if (alliesOf(target).length >= MAX_ALLIES) return `They already have ${MAX_ALLIES} allies`;
+  if (S.allyReq[target]?.[id]) return 'Your request is waiting for their leader';
+  return '';
+}
+export const askAlly = (target) => act(async () => {
+  const bad = allyBlock(target); if (bad) return bad;
+  if (S.allyReq[myId()]?.[target]) return acceptAlly(target);
+  await up({ [W + `allyReq/${target}/${myId()}`]: { t: TS(), n: String(mine().n).slice(0, 24), by: net.uid }, [`rl/${net.uid}/al`]: { t: TS(), i: target } });
+  return '';
+});
+const freeSlot = (cid) => ['0', '1'].find((k) => !(S.allies[cid]?.[k] && crew(S.allies[cid][k])));
+export const acceptAlly = (from) => act(async () => {
+  const id = myId(); if (myRank() !== 2) return 'Only the leader can answer';
+  if (!S.allyReq[id]?.[from] || !crew(from)) return 'That request is gone';
+  if (alliesOf(id).length >= MAX_ALLIES) return `A crew can have ${MAX_ALLIES} allies at most`;
+  if (alliesOf(from).length >= MAX_ALLIES) return `They already have ${MAX_ALLIES} allies`;
+  const a = freeSlot(id), b = freeSlot(from);
+  await up({ [W + `allies/${id}/${a}`]: from, [W + `allies/${from}/${b}`]: id, [W + `allyReq/${id}/${from}`]: null, [W + `allyReq/${from}/${id}`]: null });
+  return '';
+});
+export const declineAlly = (from) => act(async () => { await up({ [W + `allyReq/${myId()}/${from}`]: null }); return ''; });
+export const breakAlly = (other) => act(async () => {
+  const id = myId(); if (myRank() !== 2) return 'Only the leader can end an alliance';
+  const o = {};
+  for (const [k, v] of Object.entries(S.allies[id] || {})) if (v === other) o[W + `allies/${id}/${k}`] = null;
+  for (const [k, v] of Object.entries(S.allies[other] || {})) if (v === id) o[W + `allies/${other}/${k}`] = null;
+  if (!Object.keys(o).length) return 'You are not allies';
+  await up(o);
+  return '';
+});
+export const allyRequests = () => Object.entries(S.allyReq[myId()] || {}).filter(([f, r]) => r && crew(f)).map(([f, r]) => ({ id: f, t: +r.t || 0 }));
 // what to put by a name: { k: tag, c: colour, mate, rival } or null
 export function tagOf(uid) {
   const id = crewIdOf(uid), c = crew(id);
   if (!c) return null;
-  return { k: String(c.k || '').slice(0, 4), c: c.c || '#ffffff', mate: id === myId(), rival: atWar(myId(), id), name: c.n };
+  return { k: String(c.k || '').slice(0, 4), c: c.c || '#ffffff', mate: id === myId(), ally: allied(myId(), id), rival: atWar(myId(), id), name: c.n };
 }
 export const zonesOf = (cid) => Object.keys(S.turf).filter((z) => S.turf[z]?.c === cid && byId.has(z));
 const holder = (z) => { const c = S.turf[z]?.c; return crew(c) ? c : null; };
@@ -117,7 +181,7 @@ function listen() {
   const d = fbDb(); if (!d || !net.uid) return;
   if (uidOn === net.uid && offs.length) return;
   offs.forEach((f) => f()); offs = []; uidOn = net.uid; S.loaded = 0;
-  for (const k of ['crews', 'crewOf', 'turf', 'caps', 'wars']) {
+  for (const k of ['crews', 'crewOf', 'turf', 'caps', 'wars', 'allies', 'allyReq']) {
     let first = true;
     offs.push(d.M.onValue(d.M.ref(d.db, W + k), (s) => {
       const v = s.val() || {}, was = S[k];
@@ -163,6 +227,14 @@ function news(k, was, now) {
       if (!w || !crew(cid)) continue;
       if (w.a === cid && (!q || q.s !== w.s) && warActive(w)) ctx.feed?.(`${label(cid)} declared war on ${label(w.o)}`);
       if (cid === me && (!q || q.s !== w.s) && warActive(w)) ctx.announce?.('WAR DECLARED', `${label(w.a === me ? w.o : w.a)}${w.a === me ? '' : ' declared war on your crew'}`, '#e53935');
+    }
+  } else if (k === 'allies' && me) {
+    const pair = (S0, a, b) => Object.values(S0[a] || {}).includes(b) && Object.values(S0[b] || {}).includes(a);
+    for (const c of Object.keys(S.crews)) {
+      if (c === me || !crew(c)) continue;
+      const was0 = pair(was, me, c), now0 = pair(now, me, c);
+      if (!was0 && now0) ctx.announce?.('ALLIANCE FORMED', label(c), crew(c).c || '#ffd23f');
+      else if (was0 && !now0) ctx.feed?.(`Your crew is no longer allied with ${label(c)}`);
     }
   } else if (k === 'crews') {
     // an invite for us, or we were kicked / the crew went
@@ -344,6 +416,8 @@ async function disbandNow(id) {
   for (const z of zonesOf(id)) o[W + 'turf/' + z] = null;
   hooks.disband?.(id, o); // its businesses (crewbiz.js) go with it
   for (const [z, k] of Object.entries(S.caps)) if (k?.c === id) o[W + 'caps/' + z] = null;
+  for (const k of Object.keys(S.allies[id] || {})) o[W + `allies/${id}/${k}`] = null; for (const a of Object.keys(S.allies)) for (const [k, v] of Object.entries(S.allies[a] || {})) if (v === id) o[W + `allies/${a}/${k}`] = null;
+  o[W + 'allyReq/' + id] = null; for (const t of Object.keys(S.allyReq)) if (S.allyReq[t]?.[id]) o[W + `allyReq/${t}/${id}`] = null;
   const w = S.wars[id]; if (w) { o[W + 'wars/' + id] = null; if (S.wars[w.o]?.o === id) o[W + 'wars/' + w.o] = null; }
   leaving = true;
   try { await up(o); } finally { leaving = false; }
@@ -382,6 +456,24 @@ export const shout = (m) => act(async () => {
   await up({ [W + `crews/${id}/sh`]: { m, t: TS(), n: String(ctx.name?.() || 'Leader').slice(0, 24) }, [`rl/${net.uid}/sh`]: { t: TS(), i: id } });
   return '';
 });
+// the leader's inbox (Dain 2026-12-17): each alliance request once, when they're next playing (or at once)
+function inboxCheck() {
+  if (myRank() !== 2 || !ctx.playing?.()) return;
+  for (const r of allyRequests()) {
+    const k = 'ar' + r.id + ':' + r.t;
+    if (seen[k]) continue;
+    seen[k] = Date.now(); keepSeen();
+    ctx.announce?.('ALLIANCE REQUEST', label(r.id), crew(r.id).c || '#ffd23f');
+    ctx.text?.('Crew', `${label(r.id)} want to be allies with your crew. Open the Crew app (Allies) to answer.`);
+    ctx.sound?.();
+  }
+  const now = alliesOf(myId()).sort().join(','), was = seen['al' + myId()];
+  if (was !== undefined && was !== now) {
+    for (const a of alliesOf(myId())) if (!String(was).split(',').includes(a)) ctx.text?.('Crew', `${label(a)} are now allies of your crew.`);
+    for (const a of String(was).split(',').filter(Boolean)) if (!now.split(',').includes(a)) ctx.text?.('Crew', `The alliance with ${crew(a) ? label(a) : 'a crew'} is over.`);
+  }
+  if (was !== now) { seen['al' + myId()] = now; keepSeen(); }
+}
 function shoutCheck() {
   const id = myId(), sh = mine()?.sh;
   if (!id || !sh || typeof sh.t !== 'number' || !ctx.playing?.()) return;
@@ -464,7 +556,7 @@ function turfTick(dt) {
     for (const c of capturers(zn.id)) {
       const key = zn.id + '|' + c, ours = heads.get(c) || 0;
       if (lock) { if (zn === z && c === id && ours > 0) hud.line = `${label(h)} are offline: you can take one of their zones a day (next in ${hm(lock)})`; continue; }
-      let rivals = 0; for (const [cc, n] of heads) if (cc !== c) rivals += n;
+      let rivals = 0; for (const [cc, n] of heads) if (cc !== c && !allied(c, cc)) rivals += n;
       let k = prog.get(key);
       if (k === undefined) { const cr = !h && capOf(zn.id); k = cr ? Math.min(0.9, Math.max(0, (net.now() - (+cr.t || 0)) / 1000 / tune.capTime)) : 0; }
       if (ours > 0 && !rivals) k = Math.min(1, k + (dt * (1 + 0.5 * (ours - 1))) / tune.capTime);
@@ -518,6 +610,7 @@ export function warBlock(target) {
   if (!c) return 'Join a crew first';
   if (myRank() < 1) return 'Only the leader and officers can declare war';
   if (!t || target === id) return 'Pick a crew';
+  if (allied(id, target)) return 'They are your allies';
   const w = S.wars[id];
   if (w && !w.st) return warActive(w) ? 'Your crew is already at war' : 'Your last war is being settled';
   const tw = S.wars[target];
@@ -623,7 +716,7 @@ function tick() {
   const c = S.crewOf[net.uid];
   if (c && !crew(c)?.m?.[net.uid] && avail === true && !busy) { busy = true; up({ [W + 'crewOf/' + net.uid]: null }).catch(() => {}).finally(() => { busy = false; }); }
   turfTick(dt);
-  settle(); warNews(); bankIncome(); shoutCheck();
+  settle(); warNews(); bankIncome(); shoutCheck(); inboxCheck();
 }
 
 // ---------- for the HUD and the map ----------

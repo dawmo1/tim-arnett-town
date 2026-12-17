@@ -149,6 +149,7 @@ function check(to, a) {
   if (!ctx?.online()) return 'Contracts only work when you play online';
   if (!available()) return 'Contracts are unavailable right now';
   if (to === ctx.uid()) return "You can't put a contract on yourself";
+  if (ctx.noContract?.(to)) return ctx.noContract(to); // a crewmate or an ally, and the crew doesn't allow it (src/crews.js)
   if (!isOn(to)) return "They aren't online right now";
   if (!(a >= MIN)) return `${fmt(MIN)} at least`;
   if (a > MAX) return `${fmt(MAX)} at most per contract`;

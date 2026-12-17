@@ -497,6 +497,31 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t('message: officer deletes it', 'DENY', 'DELETE', W + 'crews/cDPAAAAA/sh', null, 'dpoff');
     await t('message: extra field', 'DENY', 'PATCH', '', { [W + 'crews/cDPAAAAA/sh']: { m: 'x', t: TS, n: 'L', z: 1 }, 'rl/dplead2/sh': { t: TS, i: 'x' } }, 'dplead');
   }
+  { // alliances and settings (2026-12-17): a leader asks (allyReq/{to}/{from} with the al stamp), the other leader
+    // accepts by writing both crews' slots in one update; either leader ends it; only the leader changes the settings
+    console.log('--- crew alliances and settings');
+    const W = 'rooms/WORLD/', cr = (n, by) => ({ n, k: 'ALY', c: '#e53935', by, t: now, mc: 1, bk: 0, bt: now, m: { [by]: { r: 2, n: 'X', t: now }, [by + 'o']: { r: 1, n: 'Y', t: now } } });
+    await rest('PATCH', '', { [W + 'crews/cALAAAAA']: cr('Ally A', 'alA'), [W + 'crews/cALBBBBB']: cr('Ally B', 'alB'), [W + 'crews/cALCCCCC']: cr('Ally C', 'alC') });
+    const ask = (from, to, who, stamp = true) => { const o = { [W + `allyReq/${to}/${from}`]: { t: TS, n: 'Ally', by: who } }; if (stamp) o[`rl/${who}/al`] = { t: TS, i: to }; return o; };
+    await t('ally ask: an officer', 'DENY', 'PATCH', '', ask('cALAAAAA', 'cALBBBBB', 'alAo'), 'alAo');
+    await t('ally ask: leader without the stamp', 'DENY', 'PATCH', '', ask('cALAAAAA', 'cALBBBBB', 'alA', false), 'alA');
+    await t('ally ask: in another crew\'s name', 'DENY', 'PATCH', '', ask('cALCCCCC', 'cALBBBBB', 'alA'), 'alA');
+    await t('ally ask: leader (the game does this)', 'ALLOW', 'PATCH', '', ask('cALAAAAA', 'cALBBBBB', 'alA'), 'alA');
+    const acc = (a, b) => ({ [W + `allies/${a}/0`]: b, [W + `allies/${b}/0`]: a, [W + `allyReq/${a}/${b}`]: null });
+    await t('ally: without a request (C and B)', 'DENY', 'PATCH', '', acc('cALBBBBB', 'cALCCCCC'), 'alB');
+    await t("ally: the asker accepts their own request", 'DENY', 'PATCH', '', { [W + 'allies/cALAAAAA/0']: 'cALBBBBB', [W + 'allies/cALBBBBB/0']: 'cALAAAAA' }, 'alA');
+    await t('ally: one side only', 'DENY', 'PATCH', '', { [W + 'allies/cALBBBBB/0']: 'cALAAAAA' }, 'alB');
+    await t('ally: an outsider accepts', 'DENY', 'PATCH', '', acc('cALBBBBB', 'cALAAAAA'));
+    await t('ally: slot 2 (a third ally)', 'DENY', 'PATCH', '', { [W + 'allies/cALBBBBB/2']: 'cALAAAAA', [W + 'allies/cALAAAAA/0']: 'cALBBBBB' }, 'alB');
+    await t('ally: the asked leader accepts (the game does this)', 'ALLOW', 'PATCH', '', acc('cALBBBBB', 'cALAAAAA'), 'alB');
+    await t('ally: an outsider ends it', 'DENY', 'PATCH', '', { [W + 'allies/cALAAAAA/0']: null, [W + 'allies/cALBBBBB/0']: null });
+    await t('ally: overwrite a live slot', 'DENY', 'PATCH', '', { [W + 'allies/cALAAAAA/0']: 'cALCCCCC' }, 'alA');
+    await t('ally: a leader ends it', 'ALLOW', 'PATCH', '', { [W + 'allies/cALAAAAA/0']: null, [W + 'allies/cALBBBBB/0']: null }, 'alA');
+    await t('settings: an officer', 'DENY', 'PUT', W + 'crews/cALAAAAA/st/ff', true, 'alAo');
+    await t('settings: unknown key', 'DENY', 'PUT', W + 'crews/cALAAAAA/st/zz', true, 'alA');
+    await t('settings: not a boolean', 'DENY', 'PUT', W + 'crews/cALAAAAA/st/ff', 'yes', 'alA');
+    await t('settings: the leader', 'ALLOW', 'PUT', W + 'crews/cALAAAAA/st/ff', true, 'alA');
+  }
   console.log(bad ? bad + ' HOLES' : 'all as expected');
   process.exit(bad);
 })();
