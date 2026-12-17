@@ -25,9 +25,22 @@ const A = [
   // Moline, East Moline, Silvis, Carbon Cliff, Coal Valley, Colona
   ['Downtown Moline', 4980, 1850, 520], ['Stephens Park', 4008, 2620, 360], ['Karstens Park', 3990, 3706, 380], ['Avenue of the Cities', 8285, 4400, 480],
   ['SouthPark', 6020, 5882, 480], ['Downtown East Moline', 11228, 916, 480], ['Silvis', 13409, 1260, 430], ['Carbon Cliff', 15144, 2091, 380],
-  ['Coal Valley', 9665, 8884, 430], ['Colona', 18357, 5888, 430],
+  ['Coal Valley', 9665, 8884, 430],
+  // Colona (Dain, 2026-12-17: "way more zones"): city hall and the post office, the old town by the Green River, the
+  // parks, the west side and the I-80 truck stops at both exits
+  ['Downtown Colona', 18330, 5950, 320], ['Central Colona', 18350, 5250, 260], ['Gailliaert Park', 18450, 4550, 260],
+  ['Old Colona', 19110, 4640, 300], ['Greenwood Park', 19200, 5780, 300], ['West Colona', 17620, 5500, 300],
+  ['Colona Truck Stops', 17800, 4420, 260], ['I-80 Exit 7', 20240, 4150, 260],
   // up the river and out east
-  ['Le Claire', 19190, -8208, 430], ['Port Byron', 20146, -8989, 380], ['Downtown Geneseo', 35272, 7842, 520],
+  ['Le Claire', 19190, -8208, 430], ['Port Byron', 20146, -8989, 380],
+  // Geneseo (Dain, 2026-12-17: "way more zones"): downtown round City Hall and State St, City Park, the Route 6 strip
+  // (Hy-Vee, Culver's), Richmond Hill, the west end (Danny Boy's), the north-west, the north side by
+  // Hammond-Henry, the high school, St Malachy's and the library, Lodge Park, Champion Park, East Chicago St,
+  // the south-east (Farm & Fleet, Liberty Village) and the Water Tower / aquatic centre
+  ['Downtown Geneseo', 35200, 7820, 400], ['Route 6 Strip', 35050, 9650, 380], ['Richmond Hill', 34200, 9600, 340],
+  ['West Geneseo', 34050, 8450, 380], ['Northwest Geneseo', 34400, 7250, 340], ['North Side', 35250, 6650, 340],
+  ['St. Malachy\'s', 36150, 6750, 320], ['Lodge Park', 36700, 5900, 340], ['Champion Park', 36550, 7450, 300],
+  ['East Chicago Street', 36250, 8300, 320], ['Anderson Park', 35500, 8850, 300], ['Southeast Geneseo', 36300, 9400, 380],
 ].map(([name, x, z, r]) => ({ name, x, z, r }));
 
 const REGIONS = fs.readdirSync(ROOT + 'src/regions').filter((f) => f.endsWith('.js') && !/^(_|index|example)/.test(f));

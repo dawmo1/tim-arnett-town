@@ -34,8 +34,13 @@ import { STORY } from './story/mode.js';
 import { eco, payFromBank, addBank } from './economy.js';
 import { ZONES, byId, zoneAt } from './turf.js';
 
-export const FEE = 25000, WAR_FEE = 10000, MAX_MEMBERS = 16, MAX_TURF = 6, WAR_TURF_MAX = 10;
-export const RATE = 60; // $ a minute per zone held, into the treasury (the rules allow up to 6 zones' worth)
+export const FEE = 25000, WAR_FEE = 10000, MAX_MEMBERS = 16;
+// zones a crew can hold: 1 for every 2 members (Dain, 2026-12-17), so at most MAX_MEMBERS / 2. Wars aren't capped: a crew
+// at war takes the rival's zones past its cap (a war has to be able to end with one side losing all its turf).
+export const PER_ZONE = 2, MAX_TURF = MAX_MEMBERS / PER_ZONE;
+export const memberCount = (id) => { const c = S.crews[id]; return c ? Object.keys(c.m || {}).length || (+c.mc || 0) : 0; };
+export const turfCap = (id) => Math.min(MAX_TURF, Math.floor(memberCount(id) / PER_ZONE));
+export const RATE = 60; // $ a minute per zone held, into the treasury (the rules allow up to MAX_TURF zones' worth)
 export const CAP_TIME = 150; // s to take a zone alone; each extra crewmate in the zone adds half again
 export const tune = { capTime: CAP_TIME }; // (tests shorten it; the rules still want a capture to run 60 s)
 export const WAR_DUR = 86400000, WAR_GAP = 6 * 3600000, SPOILS = 0.35, KILL_PTS = 1, TURF_PTS = 3;
@@ -314,7 +319,9 @@ export function captureBlock() {
   if (h === id) return 'Your crew already holds this zone';
   if (h) return atWar(id, h) ? 'You are at war with them: hold the zone to take it' : `${label(h)} holds it. Only a crew at war with them can take it`;
   if (capOf(z.id)?.c === id) return 'Your crew is already taking it';
-  if (zonesOf(id).length >= MAX_TURF) return `A crew can hold ${MAX_TURF} zones`;
+  const cap = turfCap(id), n = memberCount(id);
+  if (cap < 1) return `A crew needs ${PER_ZONE} members to hold turf (1 zone for every ${PER_ZONE} members)`;
+  if (zonesOf(id).length >= cap) return `With ${n} members your crew can hold ${cap} zone${cap === 1 ? '' : 's'} (1 for every ${PER_ZONE} members)`;
   return '';
 }
 export const startCapture = () => act(async () => {
@@ -328,7 +335,7 @@ export const startCapture = () => act(async () => {
 function taking(id, z) {
   const h = holder(z);
   if (h === id) return false;
-  if (h) return atWar(id, h) && zonesOf(id).length < WAR_TURF_MAX;
+  if (h) return atWar(id, h);
   return capOf(z)?.c === id;
 }
 let commitAt = 0, hud = { line: '', cap: null }, alerted = {};
@@ -395,6 +402,7 @@ export function warBlock(target) {
   if (w && !w.st) return warActive(w) ? 'Your crew is already at war' : 'Your last war is being settled';
   const tw = S.wars[target];
   if (tw && !tw.st) return 'They are already at war';
+  if (!zonesOf(id).length) return 'Your crew needs to hold turf before it can declare war';
   if (!zonesOf(target).length) return 'They hold no turf to fight over';
   if (net.now() - (+c.w || 0) < WAR_GAP) return `Your crew can declare war again in ${Math.ceil((WAR_GAP - (net.now() - c.w)) / 3600000)} h`;
   if (Math.max(0, eco.bank) < WAR_FEE) return `Declaring war costs ${fmt(WAR_FEE)} from your bank`;
@@ -478,7 +486,7 @@ async function bankIncome() {
   const n = zonesOf(id).length, since = net.now() - (+c.bt || net.now());
   if (!n || since < BANK_EVERY) return;
   bankTry = Date.now();
-  const el = Math.min(since, WAR_DUR) - 5000, a = Math.floor(Math.min(n, 6) * RATE * (el / 60000));
+  const el = Math.min(since, WAR_DUR) - 5000, a = Math.floor(Math.min(n, MAX_TURF) * RATE * (el / 60000));
   if (a < 1) return;
   try { await up({ [W + `crews/${id}/bk`]: (+c.bk || 0) + a, [W + `crews/${id}/bt`]: TS() }); } catch { /* another member just did it */ }
 }
