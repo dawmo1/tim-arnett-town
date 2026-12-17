@@ -272,7 +272,7 @@ function dialTicks(top) { // major ticks with numbers every `step` mph, minor in
 }
 const setIf = (k, val, fn) => { if (sp.last[k] !== val) { sp.last[k] = val; fn(val); } };
 // a vehicle's health as 0..1 (a missing or broken number reads as full, never as an empty bar)
-function hpOf(v) { const m = v.T?.hp, h = v.hp; return m > 0 && Number.isFinite(h) ? Math.max(0, Math.min(1, h / m)) : 1; }
+function hpOf(v) { const m = v?.T?.hp, h = v?.hp; return m > 0 && Number.isFinite(h) ? Math.max(0, Math.min(1, h / m)) : 1; }
 function lit(list, n, cls = 'on') { for (let i = 0; i < list.length; i++) list[i].classList.toggle(cls, i < n); }
 export function setSpeedo(v, station = '', nitro = 0, dt = 1 / 60) {
   // vehicle name, big and bottom-right for a few seconds after getting in (GTA does this)

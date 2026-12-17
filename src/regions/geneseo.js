@@ -329,6 +329,12 @@ export default {
     { id: 'gen-ash', name: 'Country Manor Condos', unit: 'Unit 721', addr: '721 Ash Drive', town: 'Geneseo', tier: 'house', price: 27500, slots: 2, x: 36254.8, z: 6059, h: 3.14, car: [36254.6, 6070.5, 0], floors: 2 },
     { id: 'gen-palace', name: 'Palace Row Townhomes', unit: 'Unit B', addr: '405 East Palace Row', town: 'Geneseo', tier: 'house', price: 26000, slots: 2, x: 35626, z: 7344.2, h: 3.14, car: [35626, 7359.5, 0], floors: 2 },
     { id: 'gen-main', addr: '896 West Main Street', town: 'Geneseo', tier: 'garage', price: 11000, slots: 8, x: 33920.1, z: 8432.6, h: -0.01, car: [33920.3, 8412.1, 3.13], floors: 1 },
+    // a hangar (property.js tier 'hangar'; door spot in src/city/hangars.js). Geneseo has no airfield inside the map:
+    // Gen-Airpark (FAA 3G8, the turf strip 2 mi SE of town) lies ~450 m past the map's east edge, and the City of Geneseo
+    // Heliport (24IL, game ~34987, 5097) is an open field with no building. So, like a farm strip: the 27.6 x 16.3 m shed
+    // (Microsoft footprint) at the south end of the farm yard off Ford Rd on the east edge of town (the steel building
+    // north of it is the gap-se-steel model), its long south wall onto open farmland: no trees or buildings for 200 m+.
+    { id: 'gen-hangar', name: 'Ford Road Hangar', addr: 'Ford Road', town: 'Geneseo', tier: 'hangar', price: 140000, slots: 2, x: 36703.5, z: 8555.2, h: 3.14, car: [36703.5, 8576, 0], floors: 1, sign: 'Hangar 1', field: 'GENESEO, ILLINOIS' },
   ],
   notes: 'Research and sources: docs/regions/geneseo.md. Trap range: no range inside Geneseo was found online; the nearest '
     + 'verified trap field is Bi-State Sportsman\'s, 571 Cleveland Rd, Colona (colona region). Ask Dain where the team shoots, '
