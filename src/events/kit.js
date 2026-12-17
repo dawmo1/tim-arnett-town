@@ -134,6 +134,7 @@ export const stopped = (w) => !w || !walkers.includes(w) || !!w.dead || !!w.ch.r
 export const beaten = (w) => !w || !walkers.includes(w) || !!w.dead || !!w.ch.rag || w.hp < 25 || KO.has(w.mode) || w.held;
 // aim a gun at a scripted crook for a moment and they give up
 export function caught(w, dt) {
+  if (w) w.fair = true; // (the crook you're out to stop: tackling them isn't a crime, so nobody calls the cops on you; main.js skips the report)
   if (stopped(w)) return true;
   const th = K.ctx.threat && K.ctx.threat();
   if (th && th.aimAt === w && w.mode === 'script') { w.aimT = (w.aimT || 0) + dt; if (w.aimT > 0.8) { w.held = true; w.script.pose = { handsUp: true }; w.script.speed = 0; say(w, fresh(["Don't shoot!", 'OK, OK!', "I give up!", 'Easy! Easy!', "It's not what it looks like!"])); return true; } }

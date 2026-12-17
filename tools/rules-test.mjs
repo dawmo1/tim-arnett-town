@@ -475,6 +475,28 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t("rename: admin changes a crew's tag", 'ALLOW', 'PUT', W + 'crews/cRNBBBBB/k', 'OK', 'rnadm');
     await t("rename: outsider changes a crew's tag", 'DENY', 'PUT', W + 'crews/cRNBBBBB/k', 'BAD');
   }
+  { // deposits and the leader's message (2026-12-17): leaders and officers put money in with the dp stamp; only the
+    // leader posts sh (with the sh stamp, 1-200 characters); turf may say which crew it was taken from while offline
+    console.log('--- crew deposits and messages');
+    const W = 'rooms/WORLD/';
+    await rest('PATCH', '', { [W + 'crews/cDPAAAAA']: { n: 'Deposit Crew', k: 'DEP', c: '#e53935', by: 'dplead', t: now, mc: 3, bk: 1000, bt: now, m: { dplead: { r: 2, n: 'L', t: now }, dpoff: { r: 1, n: 'O', t: now }, dpmem: { r: 0, n: 'M', t: now } } } });
+    const dp = (who, to, stamp = true) => { const o = { [W + 'crews/cDPAAAAA/bk']: to }; if (stamp) o[`rl/${who}/dp`] = { t: TS, i: 'cDPAAAAA' }; return o; };
+    await t('deposit: member (rank 0)', 'DENY', 'PATCH', '', dp('dpmem', 2000), 'dpmem');
+    await t('deposit: outsider', 'DENY', 'PATCH', '', dp('evil', 2000));
+    await t('deposit: officer without the stamp', 'DENY', 'PATCH', '', dp('dpoff', 2000, false), 'dpoff');
+    await t('deposit: officer taking money out', 'DENY', 'PATCH', '', dp('dpoff', 500), 'dpoff');
+    await t('deposit: officer (the game does this)', 'ALLOW', 'PATCH', '', dp('dpoff', 2000), 'dpoff');
+    await t('deposit: again within 3 s', 'DENY', 'PATCH', '', dp('dpoff', 3000), 'dpoff');
+    await t('deposit: leader, over $5M at once', 'DENY', 'PATCH', '', dp('dplead', 6000000), 'dplead');
+    await t('deposit: leader', 'ALLOW', 'PATCH', '', dp('dplead', 5000), 'dplead');
+    const sh = (who, m, stamp = true) => { const o = { [W + 'crews/cDPAAAAA/sh']: { m, t: TS, n: 'L' } }; if (stamp) o[`rl/${who}/sh`] = { t: TS, i: 'cDPAAAAA' }; return o; };
+    await t('message: officer', 'DENY', 'PATCH', '', sh('dpoff', 'hi'), 'dpoff');
+    await t('message: leader without the stamp', 'DENY', 'PATCH', '', sh('dplead', 'hi', false), 'dplead');
+    await t('message: leader, 201 characters', 'DENY', 'PATCH', '', sh('dplead', 'x'.repeat(201)), 'dplead');
+    await t('message: leader (the game does this)', 'ALLOW', 'PATCH', '', sh('dplead', 'War tonight at 8, be on'), 'dplead');
+    await t('message: officer deletes it', 'DENY', 'DELETE', W + 'crews/cDPAAAAA/sh', null, 'dpoff');
+    await t('message: extra field', 'DENY', 'PATCH', '', { [W + 'crews/cDPAAAAA/sh']: { m: 'x', t: TS, n: 'L', z: 1 }, 'rl/dplead2/sh': { t: TS, i: 'x' } }, 'dplead');
+  }
   console.log(bad ? bad + ' HOLES' : 'all as expected');
   process.exit(bad);
 })();

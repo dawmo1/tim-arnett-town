@@ -732,8 +732,12 @@ function storeList(all) {
     // clothes and bars only within 150 m; dimmed while the till is empty
     if (type && (all || s.kind === 'guns' || s.kind === 'body' || s.kind === 'casino' || s.kind === 'furniture' || Math.hypot(s.x - me.x, s.z - me.z) < (s.kind === 'rob' ? 400 : 150))) out.push({ x: s.x, z: s.z, type, name: s.kind === 'casino' ? 'The Arnett Belle casino' : s.name, dim: s.cooldown > 0 });
   }
+  // the casinos only join the store list once their building streams in (the Arnett Belle with the riverfront tile, the
+  // Isle Casino with its landmark), so from across town their icons were missing: a fixed spot until the real one exists
+  for (const c of CASINO_SPOTS) if (!stores.some((s) => s.kind === 'casino' && Math.hypot(s.x - c.x, s.z - c.z) < 400)) out.push({ x: c.x, z: c.z, type: 'casino', name: c.name });
   return out;
 }
+const CASINO_SPOTS = [{ name: 'The Arnett Belle casino', x: 520, z: 486 }, { name: 'Isle Casino', x: 5898, z: 17 }];
 // real Davenport places from OSM -> blip type (churches, salons and the like stay off to keep the map readable)
 // Map blips for real places you can do nothing at (OSM gas stations, shops, restaurants, cafes, banks, pharmacies,
 // parks, schools, museums / theatres, fire stations) are gone (Dain, 2026-12-17: "the map has a lot going on"): the map
@@ -2224,7 +2228,7 @@ function hurtWalker(w, dmg, dx, dz, p, force = 3, byNpc = false, from = null) {
     w.dead = { x: r1(w.x), z: r1(w.z), h: r2(w.h), t: net.now() };
     if (force >= 6 || byNpc) setTimeout(() => incident(w.x, w.z, 'down'), 1500);
     setTimeout(() => { const p = w.ch.rag ? ragPos(w.ch) : w; fx.bloodPool(p.x, p.z, 1.4); }, 1300); // pool forms where the body comes to rest
-    if (!byNpc && !w.foeUid) { report('kill', w.x, w.z); if (Math.random() < 0.75) dropCash(w.x, w.z, 5 + Math.floor(Math.random() * 40)); }
+    if (!byNpc && !w.foeUid && !w.fair) { report('kill', w.x, w.z); if (Math.random() < 0.75) dropCash(w.x, w.z, 5 + Math.floor(Math.random() * 40)); }
     reportDown(w);
     return true;
   }
@@ -2527,7 +2531,8 @@ function seatAimFields(v) {
 }
 function seatPos(v, i) {
   const loc = SEAT_KEYS[i] && v.mesh.userData.parts?.seats?.[SEAT_KEYS[i]], root = v.mesh.userData.body?.children[0];
-  if (loc && root) { root.updateWorldMatrix(true, false); seatTmp.set(loc.x, loc.y - 0.5, loc.z); root.localToWorld(seatTmp); return { x: seatTmp.x, y: seatTmp.y, z: seatTmp.z }; }
+  if (loc && root) { v.mesh.position.set(v.x, v.y, v.z); v.mesh.rotation.y = v.h; root.updateWorldMatrix(true, false); // (the car may have moved since updateVehicles placed its model this frame: the driver used to trail a frame behind, floating beside the seat at speed)
+    seatTmp.set(loc.x, loc.y - 0.5, loc.z); root.localToWorld(seatTmp); return { x: seatTmp.x, y: seatTmp.y, z: seatTmp.z }; }
   const T = v.T, sx = T.bike ? 0 : (i & 1 ? -1 : 1) * T.wid * 0.22, sz = T.bike ? -0.65 : T.len * 0.05 - (i >> 1) * Math.min(1.1, T.len * 0.2);
   return { x: v.x + Math.cos(v.h) * sx + Math.sin(v.h) * sz, y: v.y + (T.bike ? 0.25 : T.hgt * 0.1), z: v.z - Math.sin(v.h) * sx + Math.cos(v.h) * sz };
 }
@@ -2957,8 +2962,8 @@ function meleeLand(n, mv, low) {
   if (STORY && story.melee(me.x, me.z, fx_, fz_, mv.range)) { ui.hitMarker(true); landed(); return; } // (a mission's own target)
   for (const wk of walkers) if (!wk.dead && inFront(wk.x, wk.z)) {
     const k = hurtWalker(wk, mv.dmg * rm, fx_, fz_, { x: wk.x, y: (wk.y || 0) + hy, z: wk.z }, mv.force * (rm > 1 ? 3 : 1));
-    if (!k) report('assault', wk.x, wk.z); ui.hitMarker(k); landed();
-    if (performance.now() - lastIncident > 6000) { lastIncident = performance.now(); incident(wk.x, wk.z, 'fight'); }
+    if (!k && !wk.fair) report('assault', wk.x, wk.z); ui.hitMarker(k); landed(); // (fair: a street event's thief you're chasing down, nobody calls that in)
+    if (!wk.fair && performance.now() - lastIncident > 6000) { lastIncident = performance.now(); incident(wk.x, wk.z, 'fight'); }
     return;
   }
   for (const u of police.cops.values()) if (u.kind === 2 && !u.dead && inFront(u.x, u.z)) { damageCopUnit(u, mv.dmg); landed(); return; }
@@ -3092,7 +3097,7 @@ function fireTaser(w) {
   if (hit.kind === 'walker') {
     const wk = hit.ref, vel = { x: d.x * 1.5, y: 0.5, z: d.z * 1.5 };
     if (wk.mode === 'net') amb.hitMirror(wk, 1, d.x, d.z, 6, 1); else if (knock(wk, vel, false, 5 + Math.random() * 2)) { flinch(wk); wk.foeUid = null; }
-    ui.hitMarker(false); fx.soundHitMark(false); report('assault', wk.x, wk.z);
+    ui.hitMarker(false); fx.soundHitMark(false); if (!wk.fair) report('assault', wk.x, wk.z);
   } else if (hit.kind === 'player') { const r = hit.ref; sendEvent('hit', { to: r.uid, dmg: 1, by: me.name, m: 1, ix: r1(d.x * 2), iz: r1(d.z * 2), stun: 1 }); r.myHitAt = performance.now(); ui.hitMarker(false); }
   else if (hit.kind === 'cop' && hit.ref.kind === 2) { damageCopUnit(hit.ref, 2); }
   else if (hit.kind === 'shopper') { hurtShopper(hit.ref, 1, d.x, d.z, hit.p); }
@@ -5687,6 +5692,7 @@ function update(dt, t) {
   updateVehicles(dt, tSec, nowMs);
   poseForMinigame();
   updatePlayer(dt);
+  if (me.veh?.mesh) { me.veh.mesh.position.set(me.veh.x, me.veh.y, me.veh.z); me.veh.mesh.rotation.y = me.veh.h; } // (driving moved it after updateVehicles placed its model: draw the car where it is now, with you in it)
   updateDrunk(dt);
   if (drugs.update(dt, me) === 'od' && !me.veh && !me.dead) { passOut(); me.hp = Math.max(5, me.hp - 25); ui.addFeed('You overdosed'); } // (in a car: the come-down hits instead)
   regenHealth(dt);

@@ -362,6 +362,38 @@ export const payOut = (uid, a) => act(async () => {
   return '';
 });
 
+// leaders and officers put their own money in (Dain 2026-12-17), from their bank
+export const deposit = (a) => act(async () => {
+  const id = myId(), c = mine(); a = Math.floor(+a || 0);
+  if (myRank() < 1) return 'Only the leader and officers can put money in';
+  if (!(a >= 1)) return 'How much?';
+  if (a > 5000000) return 'At most $5,000,000 at a time';
+  if (a > Math.max(0, eco.bank)) return `You have ${fmt(Math.max(0, eco.bank))} in your bank`;
+  await up({ [W + `crews/${id}/bk`]: (+c.bk || 0) + a, [`rl/${net.uid}/dp`]: { t: TS(), i: id } });
+  payFromBank(a, 'Crew treasury'); ctx.save?.();
+  return '';
+});
+// the leader's message to the crew (Dain 2026-12-17): every member gets it once, as they come online (or at once)
+export const SHOUT_MAX = 200;
+export const shout = (m) => act(async () => {
+  const id = myId(); if (myRank() !== 2) return 'Only the leader can post a message';
+  m = censor(String(m || '').trim().replace(/\s+/g, ' ')).slice(0, SHOUT_MAX);
+  if (!m) return 'Write something first';
+  await up({ [W + `crews/${id}/sh`]: { m, t: TS(), n: String(ctx.name?.() || 'Leader').slice(0, 24) }, [`rl/${net.uid}/sh`]: { t: TS(), i: id } });
+  return '';
+});
+function shoutCheck() {
+  const id = myId(), sh = mine()?.sh;
+  if (!id || !sh || typeof sh.t !== 'number' || !ctx.playing?.()) return;
+  const k = 'sh' + id;
+  if (seen[k] === sh.t) return;
+  const first = seen[k] === undefined && crew(id).by === net.uid; // (our own post, on this browser)
+  seen[k] = sh.t; keepSeen();
+  if (first) return;
+  ctx.announce?.('CREW MESSAGE', `${label(id)}`, crew(id).c || '#ffd23f');
+  ctx.text?.(`[${crew(id).k}] ${String(sh.n || 'Leader').slice(0, 16)}`, String(sh.m).slice(0, SHOUT_MAX));
+  ctx.sound?.();
+}
 // ---------- turf ----------
 let here = null, hereAt = 0, lineT = 0;
 const prog = new Map(); // `${zone}|${crew}` -> 0..1 (a capture bar, ours or another crew's)
@@ -389,6 +421,16 @@ export const startCapture = () => act(async () => {
   return '';
 });
 let commitAt = 0, hud = { line: '', cap: null }, alerted = {};
+// A crew with nobody online and playing (Dain 2026-12-17) loses at most one zone a day to a rival, unless it's their
+// last. Turf taken that way carries o = the crew it came from; ms until another may go, or 0.
+export const OFFLINE_GAP = 86400000;
+export function offlineLock(h) {
+  if (!h || playingNow(h) > 0 || zonesOf(h).length <= 1) return 0;
+  let last = 0;
+  for (const r of Object.values(S.turf)) if (r && r.o === h && typeof r.t === 'number' && r.t > last) last = r.t;
+  return Math.max(0, last + OFFLINE_GAP - net.now());
+}
+const hm = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 // crews taking zone z right now: the crew whose capture record it is (a free zone), or the holder's enemy at war
 function capturers(z) {
   const h = holder(z), out = [];
@@ -418,8 +460,10 @@ function turfTick(dt) {
   }
   for (const zn of watch) {
     const h = holder(zn.id), heads = inZone.get(zn) || new Map();
+    const lock = h ? offlineLock(h) : 0;
     for (const c of capturers(zn.id)) {
       const key = zn.id + '|' + c, ours = heads.get(c) || 0;
+      if (lock) { if (zn === z && c === id && ours > 0) hud.line = `${label(h)} are offline: you can take one of their zones a day (next in ${hm(lock)})`; continue; }
       let rivals = 0; for (const [cc, n] of heads) if (cc !== c) rivals += n;
       let k = prog.get(key);
       if (k === undefined) { const cr = !h && capOf(zn.id); k = cr ? Math.min(0.9, Math.max(0, (net.now() - (+cr.t || 0)) / 1000 / tune.capTime)) : 0; }
@@ -436,7 +480,7 @@ function turfTick(dt) {
   }
   for (const [key, t] of progAt) if (now - t > 30000) { progAt.delete(key); prog.delete(key); } // zones nobody we can see is in
   if (!z) { if (id) alertTurf(id); return; }
-  if (id && lineT > 0 && !hud.cap) { const h = holder(z.id); hud.line = `TURF: ${z.name} - ${h ? label(h) : 'Unclaimed'}`; }
+  if (id && lineT > 0 && !hud.cap && !hud.line) { const h = holder(z.id); hud.line = `TURF: ${z.name} - ${h ? label(h) : 'Unclaimed'}`; }
   if (id) alertTurf(id);
 }
 async function takeZone(z, h) {
@@ -444,6 +488,8 @@ async function takeZone(z, h) {
   const o = { [W + 'turf/' + z]: { c: id, t: TS() }, [`rl/${net.uid}/tf`]: { t: TS(), i: z } };
   if (S.caps[z]) o[W + 'caps/' + z] = null;
   const w = S.wars[id];
+  if (h && offlineLock(h)) return;
+  if (h && playingNow(h) === 0) o[W + 'turf/' + z].o = h; // (taken while they were all offline: counts towards the one a day)
   if (h && atWar(id, h)) {
     o[W + `wars/${id}/sc`] = (+w.sc || 0) + TURF_PTS;
     if (zonesOf(h).length <= 1) { // their last zone: they surrender
@@ -577,7 +623,7 @@ function tick() {
   const c = S.crewOf[net.uid];
   if (c && !crew(c)?.m?.[net.uid] && avail === true && !busy) { busy = true; up({ [W + 'crewOf/' + net.uid]: null }).catch(() => {}).finally(() => { busy = false; }); }
   turfTick(dt);
-  settle(); warNews(); bankIncome();
+  settle(); warNews(); bankIncome(); shoutCheck();
 }
 
 // ---------- for the HUD and the map ----------

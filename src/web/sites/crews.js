@@ -9,7 +9,7 @@ import { fmtDist } from '../../util.js';
 import { net } from '../../net.js';
 import { STORY } from '../../story/mode.js';
 
-let tab = 'crew', nm = '', tg = '', rnm = '', col = C.COLORS[5], payWho = '', payAmt = '', sure = '', sureAt = 0;
+let tab = 'crew', nm = '', tg = '', rnm = '', dep = '', shm = '', col = C.COLORS[5], payWho = '', payAmt = '', sure = '', sureAt = 0;
 const RANK = ['Member', 'Officer', 'Leader'];
 const left = (ms) => { const hr = Math.floor(ms / 3600000), m = Math.ceil((ms % 3600000) / 60000); return hr ? `${hr} h ${m} min` : `${m} min`; };
 const tagEl = (k, c) => h('b.crTag', { style: { '--c': c || '#fff' } }, k);
@@ -54,6 +54,7 @@ if (!STORY) registerSite({
         h('p.rkNote', `Names are for good (3 to 20 letters, numbers and spaces). The tag shows by your name. Up to ${C.MAX_MEMBERS} members. You lead it; invite people who are online.`)));
     } else if (tab === 'crew') {
       const ms = C.members(id);
+      if (my.sh?.m) list.append(h('div.rkCard.crShout', { style: { '--c': my.c } }, h('small', `Message from ${String(my.sh.n || 'the leader').slice(0, 16)}${typeof my.sh.t === 'number' ? ' · ' + new Date(my.sh.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}`), h('p', String(my.sh.m))));
       list.append(h('div.rkCard', { style: { '--c': my.c } }, h('div.rkInfo', h('small', `${RANK[r]} · ${ms.length} / ${C.MAX_MEMBERS} members · ${C.zonesOf(id).length} zones`), h('h3', tagEl(my.k, my.c), ' ', my.n))));
       for (const m of ms) {
         const acts = [];
@@ -72,7 +73,18 @@ if (!STORY) registerSite({
         else list.append(h('div.ctPeople', free.map(([u, p]) => h('button.ctWho', { onclick: () => said(C.invite(u), `Invite sent to ${String(p.n || 'them').slice(0, 16)}`) }, String(p.n || 'Player').slice(0, 16)))));
       }
       if (r === 2) {
-        list.append(h('h4.rkH', 'Treasury'));
+        list.append(h('h4.rkH', 'Message to the crew'));
+        const sm = h('textarea.ctAmt.crIn.crShoutIn', { maxlength: String(C.SHOUT_MAX), rows: '3', placeholder: 'Everyone in the crew gets it once, when they come online', 'aria-label': 'Message to the crew', oninput: (e) => { shm = e.target.value; } }, shm);
+        list.append(h('div.rkCard', sm, h('div.rkActs', btn('Post it', my.sh?.m ? 'Replaces the last one' : 'Every member is told once', () => said(C.shout(shm).then((e) => { if (!e) shm = ''; return e; }), 'Posted'), false, 'gold'))));
+      }
+      if (r >= 1) {
+        list.append(h('h4.rkH', r === 2 ? 'Treasury' : 'Put money in'));
+        const da = h('input.ctAmt', { type: 'number', min: '1', step: '100', placeholder: '0', inputmode: 'numeric', value: dep, 'aria-label': 'Amount to put in', oninput: (e) => { dep = e.target.value; } });
+        list.append(h('div.rkCard', h('p.rkNote', `${money(+my.bk || 0)} in the treasury. Put money in from your bank (${money(api.bank())}).`), h('div.ctAmtRow', h('span', '$'), da),
+          h('div.rkActs', btn('Put it in', 'From your bank', () => said(C.deposit(dep).then((e) => { if (!e) dep = ''; return e; }), 'Money put in'), false, 'gold'))));
+      }
+      if (r === 2) {
+        list.append(h('h4.rkH', 'Pay out'));
         const amt = h('input.ctAmt', { type: 'number', min: '1', step: '100', placeholder: '0', inputmode: 'numeric', value: payAmt, 'aria-label': 'Amount', oninput: (e) => { payAmt = e.target.value; } });
         list.append(h('div.rkCard', h('p.rkNote', `${money(+my.bk || 0)} in the treasury. Turf pays ${money(C.RATE)} a minute per zone into it; a war won takes ${Math.round(C.SPOILS * 100)}% of the loser's.`),
           h('div.ctPeople', ms.map((m) => h('button.ctWho', { cls: payWho === m.uid ? 'on' : '', onclick: () => { payWho = m.uid; api.rerender(); } }, m.n))), h('div.ctAmtRow', h('span', '$'), amt),

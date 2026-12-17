@@ -1917,3 +1917,8 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .mdCount:empty { display: none; }
 @keyframes betaPop { 0%, 100% { transform: rotate(-4deg) scale(1); } 50% { transform: rotate(-4deg) scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .mdCard.on .mdBeta { animation: none; } }
+/* the crew leader's message (Crew app, top of the crew tab) */
+.rkCard.crShout { background: linear-gradient(90deg, color-mix(in srgb, var(--c, #ffd23f) 16%, #18191d), #18191d 70%); }
+.rkCard.crShout small { color: #b9bcc4; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+.rkCard.crShout p { margin: 0; font-size: 15px; line-height: 1.4; color: #f2f2f2; white-space: pre-wrap; overflow-wrap: anywhere; }
+.crShoutIn { resize: vertical; min-height: 64px; font: inherit; }
