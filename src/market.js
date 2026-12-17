@@ -200,7 +200,7 @@ export function sell(tk, n) {
 export function portfolio() {
   let value = 0, cost = 0;
   for (const [tk, h] of Object.entries(inv.h)) { value += price(tk) * h.n; cost += h.c; }
-  for (const [tk, x] of Object.entries(inv.s)) { value += shortEquity(tk); cost += x.c; } // (a short counts as what closing it pays back)
+  for (const [tk, x] of Object.entries(inv.s)) { value += shortPayout(tk); cost += x.c; } // (a short counts as what closing it pays back)
   return { value: Math.round(value), cost: Math.round(cost) };
 }
 
@@ -220,6 +220,8 @@ export const shortOf = (tk) => inv.s[tk] || null;
 const feeOf = (tk, x, ms) => x.p * x.n * shortRate(tk) * Math.max(0, ms - x.t) / DAY;
 // what closing the whole short at ms would pay back (can be negative before the clamp)
 export function shortEquity(tk, ms = now(), p = price(tk, ms)) { const x = inv.s[tk]; return x ? x.m + (x.p - p) * x.n - feeOf(tk, x, ms) : 0; }
+// what closing it all right now would really pay back (buying back moves the price up and pays the commission)
+export function shortPayout(tk) { const x = inv.s[tk]; if (!x) return 0; const f = fill(tk, x.n, 1); return Math.max(0, Math.floor(shortEquity(tk, now(), f.p * (1 + COMM)))); }
 export const shortFee = (tk, ms = now()) => (inv.s[tk] ? feeOf(tk, inv.s[tk], ms) : 0);
 const settle = (tk, x, ms) => { x.m -= feeOf(tk, x, ms); x.t = ms; };
 // open (or add to) a short of n at today's price; pay(amount, why) takes the collateral. Returns the collateral or false

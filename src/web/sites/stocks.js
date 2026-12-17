@@ -44,9 +44,9 @@ function shortsPanel(api) {
   const list = Object.keys(M.inv.s).filter((tk) => M.byTk[tk]);
   if (!list.length) return null;
   return h('section.bx-panel.bx-shorts', h('h2', 'Your shorts'), h('table.bx-table', h('thead', h('tr', h('th', 'Short'), h('th', 'Entry / now'), h('th', 'P / L'), h('th', ''))),
-    h('tbody', list.map((tk) => { const x = M.inv.s[tk], eq = M.shortEquity(tk), pl = eq - x.c, call = M.SHORT.keep * M.price(tk) * x.n;
+    h('tbody', list.map((tk) => { const x = M.inv.s[tk], eq = M.shortPayout(tk), pl = eq - x.c, call = M.SHORT.keep * M.price(tk) * x.n;
       return h('tr', { onclick: () => api.go('stocks', tk) }, h('td', h('b', tk), h('small', `${x.n.toLocaleString('en-US')} short`)), h('td', `${px(x.p)} → ${px(M.price(tk))}`),
-        h('td', h('span.bx-ch' + (pl >= 0 ? '.up' : '.dn'), (pl >= 0 ? '+' : '') + money(pl)), h('small.bx-margin', eq - call < x.c * 0.25 ? 'near a margin call' : `collateral ${money(eq)}`)),
+        h('td', h('span.bx-ch' + (pl >= 0 ? '.up' : '.dn'), (pl >= 0 ? '+' : '') + money(pl)), h('small.bx-margin', M.shortEquity(tk) - call < x.c * 0.25 ? 'near a margin call' : `collateral ${money(eq)}`)),
         h('td', h('button.bx-close', { onclick: (e) => { e.stopPropagation(); const got = M.closeShort(tk); if (got) api.addBank(got, `Covered ${tk}`); api.note(`Short closed: ${money(got)} back to your bank (${pl >= 0 ? 'made' : 'lost'} about ${money(Math.abs(pl))})`); api.rerender(); } }, 'Close')));
     }))),
     h('p.bx-fine', `A short pays you when the price falls. You put up ${Math.round(M.SHORT.margin * 100)}% of it as collateral; borrowing costs ${M.SHORT.fee * 100}% a day (${M.SHORT.cfee * 100}% for crypto). If losses eat the collateral down to ${M.SHORT.keep * 100}% of the position it's closed for you (a margin call).`));
@@ -84,7 +84,7 @@ function stock(el, api, tk) {
   const sell = () => { const q = Math.floor(+qty.value || 0); if (q < 1 || q > n) return api.note(n ? `You own ${n} shares` : 'You don\'t own any', true); const got = M.sell(tk, q); api.addBank(got, `Sold ${q} ${tk}`); api.note(`Sold ${q} ${tk} for ${money(got)} (paid into your bank)`); api.rerender(); };
   const sh = M.shortOf(tk);
   const short = () => { const q = Math.floor(+qty.value || 0); if (q < 1) return api.note('Enter a number to short', true); const c = M.openShort(tk, q, (amt, why) => api.spend(amt, why)); if (!c) return api.note('Not enough money for the collateral', true); api.note(`Shorted ${q} ${tk}: ${money(c)} put up as collateral`); api.rerender(); };
-  const cover = () => { const x = M.shortOf(tk); if (!x) return; const pl = M.shortEquity(tk) - x.c, got = M.closeShort(tk); if (got) api.addBank(got, `Covered ${tk}`); api.note(`Short closed: ${money(got)} back to your bank (${pl >= 0 ? 'made' : 'lost'} about ${money(Math.abs(pl))})`); api.rerender(); };
+  const cover = () => { const x = M.shortOf(tk); if (!x) return; const pl = M.shortPayout(tk) - x.c, got = M.closeShort(tk); if (got) api.addBank(got, `Covered ${tk}`); api.note(`Short closed: ${money(got)} back to your bank (${pl >= 0 ? 'made' : 'lost'} about ${money(Math.abs(pl))})`); api.rerender(); };
   const maxBuy = () => { qty.value = String(Math.max(0, Math.floor((api.bank() + api.cash()) / p))); upd(); };
   el.append(...header(api),
     h('div.bx-body',
@@ -97,8 +97,8 @@ function stock(el, api, tk) {
           h('div.bx-pos', h('small', 'Your position'), h('b', n ? `${n.toLocaleString('en-US')} ${s.crypto ? tk : 'shares'} · ${money(p * n)}` : 'None'), hold ? h('span.bx-ch' + (p * n >= hold.c ? '.up' : '.dn'), `${p * n >= hold.c ? '+' : ''}${money(p * n - hold.c)} (paid ${money(hold.c)})`) : null),
           h('div.bx-order', h('label', s.crypto ? 'Coins ' : 'Shares ', qty), h('button.bx-mini', { onclick: maxBuy }, 'Max'), n ? h('button.bx-mini', { onclick: () => { qty.value = String(n); upd(); } }, 'All mine') : null, cost),
           h('div.bx-btns', h('button.bx-buy', { onclick: buy }, 'Buy'), h('button.bx-sell', { disabled: !n, onclick: sell }, 'Sell'), h('button.bx-sell.bx-short', { onclick: short }, 'Short'))),
-        sh ? h('div.bx-pos.bx-shortpos', h('small', 'Your short'), h('b', `${sh.n.toLocaleString('en-US')} at ${px(sh.p)} · collateral ${money(M.shortEquity(tk))}`),
-          h('span.bx-ch' + (M.shortEquity(tk) >= sh.c ? '.up' : '.dn'), `${M.shortEquity(tk) >= sh.c ? '+' : ''}${money(M.shortEquity(tk) - sh.c)} (put up ${money(sh.c)}, borrow fees so far ${money(M.shortFee(tk))})`), h('button.bx-close', { onclick: cover }, 'Close short')) : null,
+        sh ? h('div.bx-pos.bx-shortpos', h('small', 'Your short'), h('b', `${sh.n.toLocaleString('en-US')} at ${px(sh.p)} · closing pays ${money(M.shortPayout(tk))}`),
+          h('span.bx-ch' + (M.shortPayout(tk) >= sh.c ? '.up' : '.dn'), `${M.shortPayout(tk) >= sh.c ? '+' : ''}${money(M.shortPayout(tk) - sh.c)} (put up ${money(sh.c)}, borrow fees so far ${money(M.shortFee(tk))})`), h('button.bx-close', { onclick: cover }, 'Close short')) : null,
         h('p.bx-fine', s.crypto ? 'Crypto trades around the clock and can swing 10-30% in a day. Bank first, then cash; sales go into your bank. Big orders move the price for everyone; 0.25% commission.' : 'Buying uses your bank balance first, then cash. Sales are paid into your bank. Big orders move the price for everyone; 0.25% commission.'))));
   requestAnimationFrame(draw);
   addEventListener('resize', draw);

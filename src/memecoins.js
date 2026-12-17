@@ -20,7 +20,7 @@
 //   rooms/WORLD/coinSlot/{uid}/{0-2} = TK: three live coins each; a slot is free again once its coin has died
 // A coin with no trade for 3 days dies: any game deletes it and its log (bags in it are worth nothing, like a dead coin).
 // With the rules unpublished every write is refused: the site says the launchpad is closed and nothing moves.
-import { net, ROOM, fbDb, probeRules } from './net.js';
+import { net, ROOM, fbDb } from './net.js';
 import { eco, addBank, payFromBank, chargeDebt } from './economy.js';
 import { byTk as OFFICIAL } from './market.js';
 import { censor } from './chatfilter.js';
@@ -67,9 +67,10 @@ export function quoteBuy(c, dollars, y = c.y) {
   if (!(net$ > 0)) return null;
   let tokens = Math.floor(y - K(c) / (K(c) / y + net$));
   tokens = Math.min(tokens, Math.floor(y - c.s / 4));
-  if (tokens < 1) return null;
-  const y2 = y - tokens, cost = K(c) / y2 - K(c) / y, fee = Math.ceil(cost * FEE);
-  return { tokens, cost, fee, total: Math.ceil(cost) + fee + GAS, y: y2 };
+  const at = (n) => { const y2 = y - n, cost = K(c) / y2 - K(c) / y, fee = Math.ceil(cost * FEE); return { tokens: n, cost, fee, total: Math.ceil(cost) + fee + GAS, y: y2 }; };
+  let q = tokens >= 1 ? at(tokens) : null;
+  for (let i = 0; q && q.total > dollars && i < 40; i++) { tokens -= Math.max(1, Math.ceil(tokens * 1e-5)); q = tokens >= 1 ? at(tokens) : null; } // (rounding: never over what you asked to spend)
+  return q;
 }
 // put `tokens` back: { tokens, got (from the curve), fee, out (to your bank), y } or null
 export function quoteSell(c, tokens, y = c.y) {
@@ -99,13 +100,25 @@ function parse(tk, v) {
     t: num(v.t) ? v.t : 0, y: v.y, hd, la: num(v.la) ? v.la : 0, v: num(v.v) ? v.v : 0, nt: num(v.nt) ? v.nt : 0, sl: String(v.sl || '0'),
   };
 }
+// are the launchpad's rules published? Writing a bare trade stamp (rl/{uid}/ct) is refused by older rules. Asked once
+// a session (again after a refusal, in case it was only the 1.5 s wait between trades)
+let probed = null;
+async function probe() {
+  if (probed !== null) return probed;
+  const f = fbDb(); if (!f) return null;
+  for (let i = 0; i < 2; i++) {
+    try { await f.M.set(f.M.ref(f.db, `rl/${me()}/ct`), { t: f.M.serverTimestamp(), i: 'probe' }); lastTrade = Date.now(); return (probed = true); }
+    catch (e) { if (!denied(e)) return null; await wait(TRADE_GAP + 200); }
+  }
+  return (probed = false);
+}
 // the site watches every coin while it's open (one listener, kept a few seconds after it closes)
 export function watch() {
   const f = fbDb(); if (!f) return () => {};
   users++; clearTimeout(stopT);
   if (!unsub) {
     const { M, db } = f;
-    probeRules().then((v) => { if (v === false) close(); });
+    probe().then((v) => { if (v === false) close(); });
     unsub = M.onValue(M.ref(db, W + 'coins'), (s) => {
       const next = new Map();
       s.forEach((ch) => { const c = parse(ch.key, ch.val()); if (c) next.set(c.tk, c); });
@@ -203,7 +216,7 @@ export async function launch(o) {
   } catch (e) {
     busy = false;
     if (denied(e)) {
-      if ((await probeRules()) === false) { close(); return 'The launchpad is closed right now'; }
+      if ((await probe()) === false) { close(); return 'The launchpad is closed right now'; }
       return 'You can launch one coin every 10 minutes. Try again soon';
     }
     return "Couldn't launch it. Try again";
@@ -251,7 +264,7 @@ export async function trade(tk, buy, amount) {
         // refused: someone traded first (the curve moved: quote again), or the rules aren't published
         const now = (await M.get(M.ref(db, W + `coins/${tk}/y`))).val();
         if (now !== c.y) continue;
-        if ((await probeRules()) === false) { close(); return { err: 'The launchpad is closed right now' }; }
+        if ((await probe()) === false) { close(); return { err: 'The launchpad is closed right now' }; }
         await wait(TRADE_GAP); continue;
       }
       lastTrade = Date.now();
