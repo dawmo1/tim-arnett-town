@@ -1530,6 +1530,10 @@ function applyNetSnapshots(dt) {
   const cx = camera.position.x, cz = camera.position.z;
   if (pendingVeh.size) {
     for (const [id, rec] of pendingVeh) {
+      // a record of one of OUR personal cars that isn't the one out now (left from before a reload, a newer delivery or
+      // a sale), however far off: it goes now. applyVehicle only did that for ones built near us, so a far-off copy
+      // stayed on everyone else's screens beside the car we'd called for since (2026-12-17)
+      if (rec.po && rec.po === net.uid && id !== garage.liveId() && !vehById.has(id) && me.veh?.id !== id) { farVeh.delete(id); removeVehicle(id); continue; }
       if (!vehById.has(id) && Number.isFinite(+rec.x) && Math.hypot(rec.x - cx, rec.z - cz) > NET_NEAR) farVeh.set(id, rec);
       else { farVeh.delete(id); applyVehicle(id, rec); }
     }
@@ -1562,6 +1566,7 @@ function applyVehicle(id, rec) {
     v = makeVehicle(id, rec.ti, typeof rec.c === 'number' ? rec.c : 0xffffff, { x: +rec.x || 0, z: +rec.z || 0, h: +rec.h || 0 });
     for (const o of [...vehicles]) if (o.mode === 'parked' && !o.keep && Math.hypot(o.x - v.x, o.z - v.z) < 3) resetVehicle(o); // our copy of the same kerb car
     v.mode = 'free'; v.remote = true; scene.add(v.mesh); vehicles.push(v); vehById.set(id, v);
+    garage.relink(v); // (our own car out there, built again after it was streamed out: still that garage car of ours)
   }
   if (!v || !rec) return;
   // a record of one of OUR personal cars that isn't the one out now (left behind by a new delivery, a sale or a

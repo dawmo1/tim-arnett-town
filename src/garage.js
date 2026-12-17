@@ -65,11 +65,28 @@ export function setData(s) {
 }
 const clone = (o) => JSON.parse(JSON.stringify(o));
 let live = null; // the delivered (or saved-in-the-shop) personal car out in the world
+let stale = null; // a personal car you were sitting in when another one of yours came out: put away once you're out of it
 let pending = null; // an aircraft or boat waiting at the airport / a marina: { i, x, z, h, kind } (put there once you're close)
 const alive = (v) => v && !v.exploded && (v.show || ctx.vehicles().includes(v)); // (show: a car standing in your garage room, property.js)
 export const isOut = (i) => alive(live) && live.personal === i;
 // the network id of your personal car out in the world (main.js drops any other record of yours: a stale copy)
 export const liveId = () => (live && !live.exploded ? live.id : '');
+// only one of your cars is ever out (the duplicate-car reports, 2026-12-17): whenever another one becomes the live one,
+// the old one goes everywhere (its record too, even streamed out far away), or, if you're sitting in it, as soon as
+// you're out of it. Before this a car registered at a shop or driven into a garage left the one that was out behind,
+// still yours, so delivering that one again made a second copy of it.
+function retire(nu) {
+  if (!live || live === nu) return;
+  if (live === ctx.myVeh()) stale = live; else ctx.forget(live.id);
+}
+// main.js: your live car was streamed out far away and its record just built it again (a new object, without
+// v.personal): it's still that car of yours, not a stranger's to store or register as another garage car
+export function relink(v) {
+  if (!live || live === v || live.exploded || !v || v.id !== live.id || ctx.vehicles().includes(live)) return;
+  const c = store.cars[live.personal]; if (!c) return;
+  v.personal = live.personal; v.keep = true; v.stolenOnce = true; v.mods = clone(c.mods); applyMods(v);
+  live = v;
+}
 
 // where a car is, for the phone and the websites
 let placeName = (id) => id; // property agent: setPlaceNamer((id) => 'Apartment 4, 320 W Kimberly Rd')
@@ -113,6 +130,8 @@ export function deliver(i = store.sel) {
   if (c.dead) { ui.addFeed(`Your ${c.name} was destroyed: claim it on Mostly Mutual first`); return null; }
   store.sel = i; save();
   if (alive(live) && live.personal === i && live === ctx.myVeh()) return live;
+  const mv = ctx.myVeh(); // (you're sitting in this very car, an older live one: it's the one out again, not a second copy)
+  if (mv && mv.personal === i && !mv.exploded) { if (stale === mv) stale = null; pending = null; return setup(mv, i); }
   if (alive(live) && live !== ctx.myVeh() && !live.driver) { ctx.remove(live); live = null; }
   const kind = deliveryOf(c.ti), hg = inHangar(c) ? hangarAt(c.where) : null;
   if (kind !== 'road' || hg) {
@@ -132,7 +151,8 @@ function setup(v, i) {
   const c = store.cars[i];
   // only one of your cars is ever out: the old one goes everywhere, even when it's streamed out far away (left in the
   // room's records, it came back as a street car you could fit a tracker to or sell again: the dupe Dain found)
-  if (live && live !== v && live !== ctx.myVeh()) ctx.forget(live.id);
+  retire(v);
+  if (stale === v) stale = null;
   v.mods = clone(c.mods); v.personal = i; v.keep = true; v.stolenOnce = true;
   applyMods(v); ctx.writeVeh(v); // (its record again, now with the mods: everyone sees your custom car)
   return (live = v);
@@ -164,6 +184,7 @@ function waterNear(x, z) {
 // every 0.1 s from main.js: a waiting aircraft / boat appears once you're close; a destroyed personal car is marked
 export function tick(px, pz) {
   if (!ctx) return;
+  if (stale && stale !== ctx.myVeh()) { const o = stale; stale = null; if (o !== live) ctx.forget(o.id); } // (out of the old one now)
   if (live && live.exploded && live.personal !== undefined) {
     const c = store.cars[live.personal];
     if (c && !c.dead) {
@@ -190,6 +211,7 @@ function remember(v, where) {
   if (old) store.cars[v.personal] = rec;
   else if (!full()) v.personal = store.cars.push(rec) - 1;
   else return false;
+  retire(v); if (stale === v) stale = null;
   store.sel = v.personal; v.stolenOnce = true; v.keep = true; live = v; save();
   ctx.writeVeh?.(v); // (its record now says it's ours at once, not only once it next moves)
   return true;
