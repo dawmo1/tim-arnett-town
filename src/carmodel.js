@@ -914,6 +914,14 @@ export function buildCarMesh(ti, color, opts = {}) {
     });
   }
   for (const w of parts.wheels) body.add(w);
+  // the monster truck shares the pickup's body, whose bed floor is only drawn from above where the underside pan
+  // (skipped for the monster: its body rides up on its own wheels) hides the gaps beside the wheel tubs; seen from
+  // its raised height you looked straight through to the ground. A solid floor plate closes the bed (Dain, 2026-12-17).
+  if (key === 'monster' && parts.parts.body) {
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.08, 1.82), stockMaterial('trim') || new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.8 }));
+    plate.name = 'bedfloor'; plate.userData.mn = 'trim'; plate.position.set(0, 0.88, -1.93); plate.castShadow = true;
+    parts.parts.body.add(plate); parts.meshes.push(plate);
+  }
   const sw = lodSwitch(g); if (sw) { g.add(sw); parts.lod = sw; setupMerged(sw, g, body, key); }
   const P = parts.parts;
   parts.hood = P.hood; parts.trunk = P.trunk; parts.bumpF = P.bumpF; parts.bumpR = P.bumpR;
