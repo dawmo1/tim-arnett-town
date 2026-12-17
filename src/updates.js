@@ -4,6 +4,17 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.26', date: '2026-12-17', title: 'Arsenal, crypto and big rigs', items: [
+    'Rock Island Arsenal is a real military base: guarded gates at every bridge, a motor pool, a flight line with helicopters, and soldiers who open fire. Set foot on the island and you get 5 stars until you leave.',
+    'Crypto on BargeX, and Moonbarge: make your own meme coin, watch it pump when people buy, and sell before it dumps.',
+    'Short stocks and crypto to profit when prices fall, and big trades by players now move the price for everyone.',
+    'Smoother, more realistic stock prices with smaller spikes and dips.',
+    'Semis fit in your garage, and semis, tanks and jets can be modded (jets in your hangar).',
+    'A hangar for sale in Geneseo.',
+    'Weapon wheel Wardrobe: take your mask, hat or glasses off and put them back on.',
+    'Killing yourself from the wheel now asks you to press K again, taxis wait 90 seconds between rides, and taxis won\'t drive onto the Arsenal.',
+    'Fixed cars duplicating, and the monster truck bed being see-through.',
+  ] },
   { v: '0.9.25', date: '2026-12-15', title: 'Story fixes', items: [
     'Story mode: coming back starts Flynn at home with his Escape in the driveway (or nearby, if you left mid-mission), and the vape meter full.',
     'Story mode: call the mechanic on Flynn\'s phone to bring his Escape to you.',
