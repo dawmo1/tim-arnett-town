@@ -323,7 +323,7 @@ async function agentMenu() {
   };
   push(() => ({ title: 'Dynasty Ate', color: colorOf('Dynasty Ate'), rows: mine.map((p) => ({ label: P.title(p), sub: `${P.TIERS[p.tier].label} · ${p.town}`, act: () => place(p) })) }));
 }
-const TAXI_WAIT = 180000; // 3 minutes between rides (Dain, 2026-12-13)
+const TAXI_WAIT = 90000; // 90 s between rides (Dain, 2026-12-17; was 3 minutes)
 let lastTaxi = -Infinity;
 function taxi() {
   const p = ctx.player(), wp = ctx.waypoint();
@@ -333,6 +333,7 @@ function taxi() {
   if (p.inVeh) return 'Quad City Cab. Get out of your car first, then call back.';
   if (p.inRoom) return 'Quad City Cab. Go outside first, then call back.';
   if (wanted.stars > 0) return 'Quad City Cab. No rides while you are wanted.';
+  if (ctx.inBase?.(wp.x, wp.z)) return "Quad City Cab. We don't drive onto the Arsenal. Pick somewhere off the island.";
   const d = Math.hypot(wp.x - p.x, wp.z - p.z);
   if (d < 60) return 'Quad City Cab. Your waypoint is too close for a ride.';
   const fare = Math.round(10 + (d / 1609) * 4);

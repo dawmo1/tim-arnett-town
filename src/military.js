@@ -140,6 +140,16 @@ const SPOTS = [
   { id: 'mil_tank_1', kind: 'tank', x: 3132, z: 650, h: RODMAN_H + Math.PI / 2 },
   { id: 'mil_jet_0', kind: 'jet', x: 3180, z: 590, h: RODMAN_H - 0.4 },
   { id: 'mil_jet_1', kind: 'jet', x: 3215, z: 588, h: RODMAN_H - 0.4 },
+  // the motor pool and flight line round them (arsenal.js builds the base): humvees, trucks, helicopters
+  { id: 'mil_hmv_0', kind: 'humvee', x: 3092, z: 709, h: Math.PI },
+  { id: 'mil_hmv_1', kind: 'humvee', x: 3100, z: 709, h: Math.PI },
+  { id: 'mil_hmv_2', kind: 'humvee', x: 3108, z: 709, h: Math.PI },
+  { id: 'mil_hmv_3', kind: 'humvee', x: 3178, z: 704, h: Math.PI },
+  { id: 'mil_trk_0', kind: 'truck', x: 3128, z: 708, h: Math.PI },
+  { id: 'mil_trk_1', kind: 'truck', x: 3138, z: 708, h: Math.PI },
+  { id: 'mil_trk_2', kind: 'truck', x: 3188, z: 704, h: Math.PI },
+  { id: 'mil_heli_0', kind: 'heli', x: 3140, z: 572, h: RODMAN_H },
+  { id: 'mil_heli_1', kind: 'heli', x: 3250, z: 575, h: RODMAN_H },
 ];
 export const spotsList = () => SPOTS;
 // map blips: where the tanks and the jets stand (so people can find them on the island)

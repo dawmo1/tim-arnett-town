@@ -32,7 +32,7 @@ const hash = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7 + SEED * 74.7)
 // smooth value noise at integer knots (cosine eased)
 function noise(x, k) { const i = Math.floor(x), f = x - i, u = (1 - Math.cos(f * Math.PI)) / 2; return hash(i, k) * (1 - u) + hash(i + 1, k) * u; }
 // [period in minutes, size]: minute jitter up to multi-week swings
-const LAYERS = [[1, 0.003], [6, 0.008], [40, 0.02], [240, 0.045], [1440, 0.08], [10080, 0.16]];
+const LAYERS = [[1, 0.003], [6, 0.007], [40, 0.016], [240, 0.03], [1440, 0.05], [10080, 0.16]]; // (2026-12-17: the hours-to-a-day layers calmed, so a day moves 15-20% at most)
 function logMove(s, m) {
   const k = s.tk.charCodeAt(0) * 7 + s.tk.charCodeAt(1) * 13 + s.tk.charCodeAt(2) * 31 + (s.tk.charCodeAt(3) || 0) * 3;
   let v = 0;
@@ -49,11 +49,18 @@ export function setShared(m) { shared = m; }
 export const isShared = () => !!shared;
 const effect = (tk, ms) => fade(shared ? shared[tk] : inv.e[tk], ms);
 const ownEffect = (tk, ms) => fade(inv.e[tk], ms);
+// Stocks' swings are squeezed smoothly (Dain, 2026-12-17: "spikes of 15-20, dips of 20-25"): the combined move (noise
+// plus players' doings) is eased into about +18% / -24% of the stock's normal level, so the big swings that used to
+// reach 30%+ flatten out at the top and bottom instead of being cut off. (s.crypto: coins swing as wide as they like.)
+const UP = 0.17, DOWN = 0.27; // log space: e^0.17 = +18.5%, e^-0.27 = -23.7%
+const soft = (L) => (L > 0 ? UP * Math.tanh(L / UP) : DOWN * Math.tanh(L / DOWN));
 // the price of a share at ms (whole minutes; 2 decimals)
 export function price(tk, ms = now()) {
   const s = byTk[tk]; if (!s) return 0;
   const m = Math.floor(ms / MIN);
-  return Math.max(0.5, Math.round(s.base * Math.exp(logMove(s, m)) * (1 + effect(tk, ms)) * 100) / 100);
+  let L = logMove(s, m) + Math.log(Math.max(0.05, 1 + effect(tk, ms)));
+  if (!s.crypto) L = soft(L);
+  return Math.max(0.5, Math.round(s.base * Math.exp(L) * 100) / 100);
 }
 // n prices ending now, `span` minutes apart
 export function history(tk, n, span = 1) {
