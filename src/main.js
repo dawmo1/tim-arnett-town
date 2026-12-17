@@ -25,6 +25,7 @@ import { initDayNight, updateDayNight, sky as weather, clockText, view as fogVie
 import { createStartMap } from './startmap.js';
 import { listingMap } from './listmap.js';
 import { initAccount } from './account.js';
+import { initWelcome } from './welcome.js';
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
 import { loadAssets, loadLate, geometryOf } from './assets.js';
@@ -824,19 +825,14 @@ function setMyName(n) {
   for (const el of [document.getElementById('nameField')]) if (el && document.activeElement !== el) el.value = n;
   if (me.ch && playing) markDirty();
 }
-// first launch: a small GTA-style modal, centred over the dimmed menu
-function askName() {
-  const f = document.getElementById('namePrompt'), inp = document.getElementById('nameAsk'), err = document.getElementById('nameErr');
-  inp.value = randomName(); f.hidden = false; ui.el.menu.classList.add('asking');
-  setTimeout(() => { inp.focus(); inp.select(); }, 0);
-  return new Promise((res) => f.addEventListener('submit', function ok(e) {
-    e.preventDefault();
-    const n = cleanName(inp.value);
-    if (!n) { err.textContent = 'Pick a name (1 to 16 letters or numbers).'; fx.soundUi('error'); return; }
-    f.removeEventListener('submit', ok); f.hidden = true; ui.el.menu.classList.remove('asking'); fx.soundUi('confirm');
-    if (!playing) mmItems[mmIndex()].focus({ preventScroll: true });
-    res(n);
-  }));
+// the welcome box (src/welcome.js): make an account or sign in on a first launch (or just a name, offline)
+const welcome = initWelcome({ sound: (n) => fx.soundUi(n), cleanName, randomName, menu: ui.el.menu, focusMenu: () => { if (!playing && !ui.el.menu.hidden) mmItems[mmIndex()]?.focus({ preventScroll: true }); } });
+// what the welcome box gave: a name (a new account's name is the player name), and the creator for a new account
+function welcomed(r) {
+  if (r?.name) setMyName(r.name);
+  else if (!storedName) setMyName(me.name || randomName());
+  if (r?.created) { acct.show(); setTimeout(() => openCreator('Create your character'), 400); }
+  return !!r?.created;
 }
 const connecting = connect().then(async (ok) => {
   netStatus.textContent = kickNote() || idleNote() || (ok ? 'Everyone plays in one world. Chat here or with T in the game.' : net.error);
@@ -853,7 +849,10 @@ const connecting = connect().then(async (ok) => {
   watchMarket((m) => market.setShared(m)); // one stock market for everyone (src/market.js; null: the rules refuse it, local market)
   initNameField();
   refreshOnline();
-  if (!storedName && !STORY) setMyName(profile && cleanName(profile.n) ? me.name : await askName()); // asked once, on first launch
+  if (!storedName && !STORY) { // asked once, on first launch: make an account (or sign in) right here
+    if (profile && cleanName(profile.n)) setMyName(me.name);
+    else welcomed(await welcome.open({ accounts: net.online && account().guest && await accountsOn() }));
+  }
 });
 // ---------- main menu: Play / Online / Character / Settings / Updates / Credits, by mouse or arrow keys ----------
 // story mode: no Online or Character entries (Flynn is Flynn), and Story Mode becomes the way back to Online
@@ -1119,12 +1118,9 @@ const acct = initAccount({
 });
 connecting.then(() => acct.show());
 // Play as a guest: open the Character panel on its Account part first (making one keeps a guest's progress)
-function needAccount() {
-  const i = mmItems.indexOf(charBtn);
-  if (i >= 0) mmSelect(i);
-  if (mmOpen !== 'character') { if (mmOpen) mmShow(null, true); mmShow('character'); }
-  acct.show('create', 'To play, make an account or sign in. Anything you have so far comes with you.');
-  document.querySelector('#mmPanel .acForm [name="user"]')?.focus({ preventScroll: true });
+async function needAccount() {
+  if (mmOpen) mmShow(null, true);
+  welcomed(await welcome.open({ accounts: true, name: storedName || me.name, need: 'To play online, make an account or sign in. Your money, cars and homes on this computer come with you.' }));
 }
 // ---- Updates: everything new, newest first (src/updates.js), with a NEW tag until you've looked
 const updEl = document.getElementById('mmUpdates'), updatesBtn = document.getElementById('updatesBtn');

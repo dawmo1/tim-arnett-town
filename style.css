@@ -115,13 +115,36 @@ button { font: inherit; }
 /* first launch: a centred modal over a dimmed menu */
 .mmScrim { position: absolute; inset: 0; z-index: 4; background: rgba(0,0,0,.6); opacity: 0; pointer-events: none; transition: opacity .35s; }
 #menu.asking .mmScrim { opacity: 1; pointer-events: auto; }
-#namePrompt { position: absolute; left: 50%; top: 50%; z-index: 5; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 32px)); background: rgba(0,0,0,.92); padding: 20px 24px 22px; border-top: 3px solid #fff; box-shadow: 0 18px 60px rgba(0,0,0,.6); font-family: var(--sans); animation: mmModalIn .4s var(--ez) both; }
+#namePrompt { position: absolute; left: 50%; top: 50%; z-index: 5; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; background: rgba(0,0,0,.92); padding: 20px 24px 22px; border-top: 3px solid #fff; box-shadow: 0 18px 60px rgba(0,0,0,.6); font-family: var(--sans); animation: mmModalIn .4s var(--ez) both; }
 @keyframes mmModalIn { from { opacity: 0; transform: translate(-50%, -46%) scale(.97); } }
 #namePrompt h2 { margin: 0 0 8px; font: 400 28px var(--display); text-transform: uppercase; border-bottom: 2px solid #fff; padding-bottom: 6px; }
 #namePrompt p { margin: 0 0 12px; color: #dfe5ea; font-size: 17px; line-height: 1.3; }
 #namePrompt .err { color: #ff8a80; min-height: 1.2em; margin: 6px 0; }
-#namePrompt button { font: 400 22px var(--display); text-transform: uppercase; background: #fff; color: #000; border: 0; padding: 8px 26px 6px; cursor: pointer; }
-#namePrompt button:focus-visible { outline: 3px solid #9fc08a; outline-offset: 3px; }
+#namePrompt .wlHead small { display: block; font: 600 13px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: #ffd23f; margin-bottom: 2px; }
+#namePrompt .wlHead h2 { margin-bottom: 12px; }
+#namePrompt .wlLead { font-size: 17px; }
+#namePrompt .wlTabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 4px 0 14px; border: 2px solid rgba(255,255,255,.35); }
+#namePrompt .wlTabs[hidden] { display: none; }
+#namePrompt .wlTabs button { font: 600 18px var(--sans); text-transform: uppercase; letter-spacing: .04em; background: transparent; color: #cfd6dc; border: 0; padding: 9px 6px 8px; cursor: pointer; }
+#namePrompt .wlTabs button.on { background: #fff; color: #000; }
+#namePrompt .wlTabs button:not(.on):hover { background: rgba(255,255,255,.1); color: #fff; }
+#namePrompt .wlField { display: block; position: relative; margin: 0 0 10px; }
+#namePrompt .wlField[hidden] { display: none; }
+#namePrompt .wlLab { display: block; font: 600 14px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: #aab4bd; margin-bottom: 4px; }
+#namePrompt .wlField input { padding-right: 70px; }
+#namePrompt .wlCheck { position: absolute; right: 10px; bottom: 9px; font: normal 600 14px var(--sans); color: #8a949c; pointer-events: none; }
+#namePrompt .wlCheck.ok { color: #7cf29a; } #namePrompt .wlCheck.bad { color: #ff8a80; }
+#namePrompt .wlEye { position: absolute; right: 6px; bottom: 6px; font: 600 13px var(--sans); text-transform: uppercase; background: rgba(255,255,255,.12); color: #fff; border: 0; padding: 5px 9px; cursor: pointer; }
+#namePrompt .wlHint { font-size: 14px; color: #9aa5ae; margin: 2px 0 0; }
+#namePrompt .wlBtns { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 4px; }
+#namePrompt .wlGo[disabled] { opacity: .6; cursor: wait; }
+#namePrompt .wlLater { font: 600 16px var(--sans); text-transform: uppercase; letter-spacing: .04em; background: none; border: 0; color: #aab4bd; padding: 8px 4px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+#namePrompt .wlLater:hover { color: #fff; }
+#namePrompt .wlLater[hidden] { display: none; }
+#namePrompt .wlFoot { font-size: 14px; color: #8a949c; margin: 14px 0 0; border-top: 1px solid rgba(255,255,255,.15); padding-top: 10px; }
+#namePrompt .wlFoot:empty { display: none; }
+#namePrompt .wlGo { font: 400 22px var(--display); text-transform: uppercase; background: #fff; color: #000; border: 0; padding: 8px 26px 6px; cursor: pointer; }
+#namePrompt button:focus-visible, #namePrompt input:focus-visible { outline: 3px solid #9fc08a; outline-offset: 3px; }
 /* boot: the bars close in, the logo stamps, the list slides in a row at a time */
 #menu.intro .mmTop { animation: mmDown .8s var(--ez) .05s both; }
 #menu.intro .mmBot { animation: mmUp .8s var(--ez) .05s both; }

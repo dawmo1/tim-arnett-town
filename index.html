@@ -130,6 +130,7 @@
   <link rel="modulepreload" href="src/net.js">
   <link rel="modulepreload" href="src/firebase-config.js">
   <link rel="modulepreload" href="src/chatfilter.js">
+  <link rel="modulepreload" href="src/welcome.js">
   <link rel="modulepreload" href="src/updates.js">
   <link rel="modulepreload" href="src/life.js">
   <link rel="modulepreload" href="src/occupants.js">
@@ -625,12 +626,18 @@
       </div>
     </div>
     <div class="mmScrim" aria-hidden="true"></div>
-    <form id="namePrompt" hidden role="dialog" aria-modal="true" aria-labelledby="nameTitle">
-      <h2 id="nameTitle">Choose your name</h2>
-      <p>Other players see it above your head and in chat. You can change it later in Settings.</p>
-      <input id="nameAsk" maxlength="16" autocomplete="off" spellcheck="false" aria-label="Your name">
+    <form id="namePrompt" hidden role="dialog" aria-modal="true" aria-labelledby="nameTitle" autocomplete="on" novalidate>
+      <header class="wlHead"><small>Tim Arnett Town V · Online</small><h2 id="nameTitle">Welcome</h2></header>
+      <p class="wlLead"></p>
+      <div class="wlTabs" role="tablist"><button type="button" data-w="new" role="tab">New here</button><button type="button" data-w="in" role="tab">I have an account</button></div>
+      <label class="wlField wlUser"><span class="wlLab">Player name</span><input name="user" maxlength="16" autocomplete="username" spellcheck="false" autocapitalize="off"><i class="wlCheck" aria-live="polite"></i></label>
+      <label class="wlField wlName"><span class="wlLab">Your name</span><input id="nameAsk" maxlength="16" autocomplete="off" spellcheck="false"></label>
+      <label class="wlField wlPw"><span class="wlLab">Password</span><input name="pw" type="password" maxlength="64" autocomplete="new-password"><button type="button" class="wlEye" aria-label="Show password">Show</button></label>
+      <label class="wlField wlPw2"><span class="wlLab">Password again</span><input name="pw2" type="password" maxlength="64" autocomplete="new-password"></label>
+      <p class="wlHint"></p>
       <p class="err" id="nameErr" role="alert"></p>
-      <button type="submit">OK</button>
+      <div class="wlBtns"><button type="submit" class="wlGo">Create account</button><button type="button" class="wlLater">Not now</button></div>
+      <p class="wlFoot"></p>
     </form>
   </div>
 
