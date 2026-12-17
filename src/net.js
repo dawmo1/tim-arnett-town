@@ -10,7 +10,7 @@ const V = '10.12.2';
 export const ROOM = 'WORLD';
 export const net = {
   online: false, connected: false, uid: 'me', offset: 0, room: ROOM, players: {}, admins: {}, error: '',
-  handlers: { player() {}, playerGone() {}, vehicle() {}, vehicleGone() {}, cops() {}, event() {}, chat() {}, world() {}, reconnected() {}, banned() {}, fastVeh() {}, amb() {}, cellsOff() {} },
+  handlers: { player() {}, playerGone() {}, vehicle() {}, vehicleGone() {}, cops() {}, event() {}, chat() {}, crewChat() {}, world() {}, reconnected() {}, banned() {}, fastVeh() {}, amb() {}, cellsOff() {} },
   // cells: the fast per-area state is on (false once the database refuses a write there: the rules that allow it
   // aren't published yet, so everything goes back to the old full-rate players/vehicles writes)
   cells: true,
@@ -868,4 +868,36 @@ function storyBeat() {
   addEventListener('visibilitychange', () => { if (!document.hidden) beat(); });
   addEventListener('pagehide', () => { M.remove(me).catch(() => {}); });
   watchStoryLive(scDb, () => off);
+}
+
+// ---------- crew chat (Dain 2026-12-17) ----------
+// crewChat/{cid}/{id} = { u, n, m, t }: only the crew's members read it or write to it (rules), and like the room's chat
+// it doesn't keep: lines under a minute old come in, and any member deletes lines over a minute old.
+let crewChatOn = null, crewChatOff = null;
+export function watchCrewChat(cid) {
+  cid = cid || null;
+  if (cid === crewChatOn) return;
+  try { crewChatOff?.(); } catch { /* already gone */ }
+  crewChatOff = null; crewChatOn = cid;
+  if (!cid || !db || !net.online) return;
+  const ref = M.ref(db, 'crewChat/' + cid);
+  crewChatOff = M.onChildAdded(M.query(ref, M.orderByChild('t'), M.startAt(net.now() - CHAT_TTL)), (s) => {
+    const c = s.val(); if (!c) return;
+    const age = typeof c.t === 'number' ? net.now() - c.t : 0;
+    if (age < CHAT_TTL) net.handlers.crewChat(c, CHAT_TTL - Math.max(0, age));
+    if (c.u === net.uid) setTimeout(() => M.remove(s.ref).catch(() => {}), CHAT_TTL + 2000);
+  }, () => { crewChatOn = null; crewChatOff = null; });
+  // lines left behind by members who closed the tab before theirs went (the rules allow it once a minute old)
+  M.get(M.query(ref, M.orderByKey(), M.limitToFirst(200))).then((all) => {
+    const cut = net.now() - CHAT_TTL - 5000, del = {};
+    all.forEach((c) => { const t = c.child('t').val(); if (typeof t !== 'number' || t < cut) del[c.key] = null; });
+    if (Object.keys(del).length) return M.update(ref, del);
+  }).catch(() => {});
+}
+export async function sendCrewChat(cid, name, msg) {
+  if (!cid || !db || !net.online) return false;
+  try {
+    await M.push(M.ref(db, 'crewChat/' + cid), { n: censor(name).slice(0, 16), m: censor(msg).slice(0, 120), u: net.uid, t: M.serverTimestamp() });
+    return true;
+  } catch { return false; }
 }

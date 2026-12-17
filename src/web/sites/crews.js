@@ -95,7 +95,7 @@ if (!STORY) registerSite({
         list.append(h('p.rkNote', `Kills on their members score ${C.KILL_PTS}, a zone taken from them ${C.TURF_PTS}. Their turf is yours just by holding it. Lose all your turf and your crew surrenders. When the war ends the winner takes ${Math.round(C.SPOILS * 100)}% of the loser's treasury.`));
         if (r >= 1) list.append(h('div.rkActs', twice('surr', 'Surrender', 'They win the war now', () => C.surrender(), 'Your crew surrendered')));
       } else {
-        list.append(h('p.rkNote', `A war lasts 24 hours. Pick a crew that holds turf. ${money(C.WAR_FEE)} from your bank, and your crew can declare once every ${C.WAR_GAP / 3600000} hours.`));
+        list.append(h('p.rkNote', `A war lasts 24 hours. Pick a crew that holds turf and has a member online and playing. ${money(C.WAR_FEE)} from your bank, and your crew can declare once every ${C.WAR_GAP / 3600000} hours.`));
         for (const c of C.list().filter((c) => c.id !== id)) {
           const b = C.warBlock(c.id);
           list.append(h('div.rkRow', h('span', h('b', tagEl(c.k, c.c), ' ', c.n), h('em', `${c.zones} zones · ${c.mc} members · ${c.on} online${c.war ? ' · at war' : ''}`)), r >= 1 ? twice('war' + c.id, 'Declare war', b || money(C.WAR_FEE), () => C.declareWar(c.id), `War declared on ${c.n}`) : null));

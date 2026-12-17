@@ -549,6 +549,21 @@
         "$other": { ".validate": false }
       }
     },
+    "crewChat": {
+      "$cid": {
+        ".read": "auth != null && root.child('rooms/WORLD/crews/' + $cid + '/m/' + auth.uid).exists()",
+        ".indexOn": ["t"],
+        "$m": {
+          ".write": "auth != null && $m.matches(/^[A-Za-z0-9_-]{1,40}$/) && (!data.exists() ? root.child('rooms/WORLD/crews/' + $cid + '/m/' + auth.uid).exists() : !newData.exists() && (data.child('u').val() === auth.uid || (root.child('rooms/WORLD/crews/' + $cid + '/m/' + auth.uid).exists() && data.child('t').isNumber() && data.child('t').val() < now - 60000) || root.child('admins').child(auth.uid).val() === true))",
+          ".validate": "(!root.child('bans').child(auth.uid).child('u').isNumber() || root.child('bans').child(auth.uid).child('u').val() <= now) && newData.hasChildren(['n', 'm', 'u', 't'])",
+          "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+          "m": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 120" },
+          "u": { ".validate": "newData.val() === auth.uid" },
+          "t": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
     "dms": {
       "$to": {
         ".read": "auth != null && auth.uid === $to",

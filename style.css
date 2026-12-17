@@ -376,6 +376,11 @@ button { font: inherit; }
 #crewHud .bar { height: 8px; margin-top: 5px; background: rgba(255,255,255,.18); }
 #crewHud .bar i { display: block; height: 100%; width: 0; background: #ffd23f; transition: width .25s linear; }
 #crewHud .bar.stall i { background: #e53935; }
+#crewHud .who { display: block; font: 700 13px var(--hud); color: #fff; opacity: .85; margin-top: 2px; }
+#crewHud .who[hidden] { display: none; }
+#crewHud.enemy { border-right-color: var(--ec, #e53935); }
+#crewHud.enemy .bar i { background: var(--ec, #e53935); }
+#crewHud.enemy .bar.stall i { background: #9e9e9e; }
 .crewBadge { font-style: normal; font-weight: 700; color: var(--c, #fff); border: 1px solid var(--c, #fff); padding: 0 4px; border-radius: 3px; font-size: .85em; }
 .crewBadge.rival { color: #ff3b30; border-color: #ff3b30; }
 #bountyBox b { font: 400 24px/1 var(--display); color: #fff; letter-spacing: 1.5px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
@@ -419,6 +424,12 @@ button { font: inherit; }
 #chatLog { list-style: none; margin: 0 0 6px; padding: 0; font-size: 17px; display: grid; gap: 2px; }
 #chatLog li { background: var(--box); padding: 4px 8px; width: max-content; max-width: 100%; overflow-wrap: anywhere; transition: opacity 1s; text-shadow: none; }
 #chatLog li.old { opacity: 0; }
+#chatLog li.crew { border-left: 3px solid var(--crew, #43a047); }
+#chatLog li.crew b { color: var(--crew, #43a047); }
+#chatLog .crewTag { font-style: normal; font-size: 12px; font-weight: 800; letter-spacing: .06em; background: var(--crew, #43a047); color: #000; padding: 0 4px; margin-right: 5px; vertical-align: 2px; }
+#chatMode { display: inline-block; pointer-events: none; font: 800 13px var(--hud); letter-spacing: .08em; padding: 3px 8px; margin-bottom: 3px; background: #fff; color: #000; }
+#chatMode.crew { background: var(--crew, #43a047); }
+#chatMode[hidden] { display: none; }
 #chatLog li.note, #mmChat li.note { color: #ffb74d; }
 #chatInput { pointer-events: auto; width: 100%; font: 500 17px var(--hud); padding: 8px 10px; border: 2px solid #fff; background: rgba(0,0,0,.8); color: var(--text); }
 

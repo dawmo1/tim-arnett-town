@@ -32,7 +32,9 @@ import { net, ROOM, fbDb, probeRules } from './net.js';
 import { censor, hateName } from './chatfilter.js';
 import { STORY } from './story/mode.js';
 import { eco, payFromBank, addBank } from './economy.js';
-import { ZONES, byId, zoneAt } from './turf.js';
+import { ZONES, byId, zoneAt as zoneAt0 } from './turf.js';
+import { inBase } from './arsenal.js';
+const zoneAt = (x, z) => (inBase(x, z) ? null : zoneAt0(x, z)); // Rock Island Arsenal is never turf (Dain 2026-12-17)
 
 export const FEE = 25000, WAR_FEE = 10000, MAX_MEMBERS = 16;
 // zones a crew can hold: 1 for every 2 members (Dain, 2026-12-17), so at most MAX_MEMBERS / 2. Wars aren't capped: a crew
@@ -40,7 +42,7 @@ export const FEE = 25000, WAR_FEE = 10000, MAX_MEMBERS = 16;
 export const PER_ZONE = 2, MAX_TURF = MAX_MEMBERS / PER_ZONE;
 export const memberCount = (id) => { const c = S.crews[id]; return c ? Object.keys(c.m || {}).length || (+c.mc || 0) : 0; };
 export const turfCap = (id) => Math.min(MAX_TURF, Math.floor(memberCount(id) / PER_ZONE));
-export const RATE = 60; // $ a minute per zone held, into the treasury (the rules allow up to MAX_TURF zones' worth)
+export const RATE = 45; // $ a minute per zone held, into the treasury (the rules allow up to MAX_TURF zones' worth)
 export const CAP_TIME = 150; // s to take a zone alone; each extra crewmate in the zone adds half again
 export const tune = { capTime: CAP_TIME }; // (tests shorten it; the rules still want a capture to run 60 s)
 export const WAR_DUR = 86400000, WAR_GAP = 6 * 3600000, SPOILS = 0.35, KILL_PTS = 1, TURF_PTS = 3;
@@ -102,6 +104,8 @@ export const zonesOf = (cid) => Object.keys(S.turf).filter((z) => S.turf[z]?.c =
 const holder = (z) => { const c = S.turf[z]?.c; return crew(c) ? c : null; };
 const capOf = (z) => { const k = S.caps[z]; return k && crew(k.c) && net.now() - (+k.t || 0) < CAP_TTL ? k : null; };
 const label = (cid) => { const c = crew(cid); return c ? `[${c.k}] ${c.n}` : 'a crew'; };
+// members of a crew in the online world right now (in play, not sitting in the menu)
+export const playingNow = (cid) => Object.keys(crew(cid)?.m || {}).filter((u) => u !== net.uid && Array.isArray(net.players[u]?.s)).length;
 export const members = (cid) => Object.entries(crew(cid)?.m || {}).map(([uid, m]) => ({ uid, r: +m.r || 0, n: String(m.n || 'Player').slice(0, 16), p: m.p === true, on: !!net.players[uid] })).sort((a, b) => b.r - a.r || b.on - a.on || a.n.localeCompare(b.n));
 export const invites = () => Object.entries(S.crews).filter(([, c]) => c?.inv?.[net.uid] && net.now() - (+c.inv[net.uid].t || 0) < INV_TTL).map(([id, c]) => ({ id, n: c.n, k: c.k, c: c.c, by: String(c.m?.[c.inv[net.uid].by]?.n || 'Someone') }));
 export const list = () => Object.entries(S.crews).filter(([, c]) => c && typeof c === 'object' && c.n).map(([id, c]) => ({ id, n: c.n, k: c.k, c: c.c, mc: +c.mc || 0, on: Object.keys(c.m || {}).filter((u) => net.players[u]).length, zones: zonesOf(id).length, war: S.wars[id] && !S.wars[id].st ? S.wars[id] : null })).sort((a, b) => b.zones - a.zones || b.mc - a.mc);
@@ -309,7 +313,7 @@ export const payOut = (uid, a) => act(async () => {
 
 // ---------- turf ----------
 let here = null, hereAt = 0, lineT = 0;
-const prog = new Map(); // zone -> 0..1 (our own bar)
+const prog = new Map(); // `${zone}|${crew}` -> 0..1 (a capture bar, ours or another crew's)
 export const zoneHere = () => here;
 // can my crew start a capture where I stand? '' or why not
 export function captureBlock() {
@@ -330,42 +334,59 @@ export const startCapture = () => act(async () => {
   const bad = captureBlock(); if (bad) return bad;
   const z = here.id;
   await up({ [W + 'caps/' + z]: { c: myId(), t: TS(), u: net.uid }, [`rl/${net.uid}/cs`]: { t: TS(), i: z } });
-  prog.set(z, 0);
+  prog.set(z + '|' + myId(), 0);
   return '';
 });
-// is my crew taking zone z right now (a capture we started, or the rival's turf at war)?
-function taking(id, z) {
-  const h = holder(z);
-  if (h === id) return false;
-  if (h) return atWar(id, h);
-  return capOf(z)?.c === id;
-}
 let commitAt = 0, hud = { line: '', cap: null }, alerted = {};
+// crews taking zone z right now: the crew whose capture record it is (a free zone), or the holder's enemy at war
+function capturers(z) {
+  const h = holder(z), out = [];
+  if (!h) { const k = capOf(z); if (k) out.push(k.c); } else { const w = S.wars[h]; if (w && warActive(w) && crew(w.o)) out.push(w.o); }
+  return out;
+}
+// Every game works out the bars itself from who stands where (Dain 2026-12-17: a crewmate walking into a zone the crew
+// is taking, or anyone walking into a zone another crew is taking, sees the bar in the corner too). It's tracked for
+// the zone you're in and every zone a crewmate is in, so you walk in on the bar where it stands; one you've never
+// watched starts from how long ago the capture began (free zones only, a rough guess until you've seen it run).
+const progAt = new Map(); // `${zone}|${crew}` -> last time it was worked out
 function turfTick(dt) {
-  const p = ctx.pos?.(), id = myId();
+  const p = ctx.pos?.(), id = myId(), now = performance.now();
   const z = ctx.playing?.() && !ctx.inside?.() && p ? zoneAt(p.x, p.z) : null;
-  if (z !== here) { here = z; hereAt = performance.now(); if (z && id) lineT = 6; for (const k of prog.keys()) if (!z || k !== z.id) prog.delete(k); changed(); }
+  if (z !== here) { here = z; hereAt = now; if (z && id) lineT = 6; changed(); }
   lineT = Math.max(0, lineT - dt);
   hud = { line: '', cap: null };
-  if (!id || !z) { if (id) alertTurf(id); return; }
-  const h = holder(z.id);
-  if (lineT > 0) hud.line = `TURF: ${z.name} - ${h ? label(h) : 'Unclaimed'}`;
-  // who's in the zone
-  let mates = ctx.dead?.() ? 0 : 1, rivals = 0;
+  // who's where: zone -> crew -> head count
+  const inZone = new Map(), count = (zn, c) => { if (!zn || !c) return; let m = inZone.get(zn); if (!m) inZone.set(zn, (m = new Map())); m.set(c, (m.get(c) || 0) + 1); };
+  if (z && id && !ctx.dead?.()) count(z, id);
+  const watch = new Set(z ? [z] : []);
   for (const o of ctx.others?.() || []) {
-    if (o.dead || zoneAt(o.x, o.z) !== z) continue;
-    const c = crewIdOf(o.uid);
-    if (c === id) mates++; else if (c) rivals++;
+    if (o.dead) continue;
+    const oz = zoneAt(o.x, o.z), c = crewIdOf(o.uid);
+    count(oz, c);
+    if (oz && id && c === id) watch.add(oz);
   }
-  if (taking(id, z.id) && mates > 0) {
-    const war = !!h;
-    let k = prog.get(z.id) || 0;
-    if (!rivals) k = Math.min(1, k + (dt * (1 + 0.5 * (mates - 1))) / tune.capTime);
-    prog.set(z.id, k);
-    hud.cap = { name: z.name, pct: k, contested: rivals > 0, war };
-    if (k >= 1 && performance.now() - commitAt > 5000) { commitAt = performance.now(); takeZone(z.id, h); }
+  for (const zn of watch) {
+    const h = holder(zn.id), heads = inZone.get(zn) || new Map();
+    for (const c of capturers(zn.id)) {
+      const key = zn.id + '|' + c, ours = heads.get(c) || 0;
+      let rivals = 0; for (const [cc, n] of heads) if (cc !== c) rivals += n;
+      let k = prog.get(key);
+      if (k === undefined) { const cr = !h && capOf(zn.id); k = cr ? Math.min(0.9, Math.max(0, (net.now() - (+cr.t || 0)) / 1000 / tune.capTime)) : 0; }
+      if (ours > 0 && !rivals) k = Math.min(1, k + (dt * (1 + 0.5 * (ours - 1))) / tune.capTime);
+      prog.set(key, k); progAt.set(key, now);
+      if (zn !== z) continue;
+      if (c === id) {
+        if (ours > 0 || k > 0) hud.cap = { name: zn.name, pct: k, contested: rivals > 0, war: !!h };
+        if (ours > 0 && k >= 1 && now - commitAt > 5000) { commitAt = now; takeZone(zn.id, h); }
+      } else if (!hud.cap && (ours > 0 || !h)) {
+        hud.cap = { name: zn.name, pct: k, contested: rivals > 0, war: !!h, enemy: label(c), color: crew(c)?.c || '#e53935', mine: h === id };
+      }
+    }
   }
-  alertTurf(id);
+  for (const [key, t] of progAt) if (now - t > 30000) { progAt.delete(key); prog.delete(key); } // zones nobody we can see is in
+  if (!z) { if (id) alertTurf(id); return; }
+  if (id && lineT > 0 && !hud.cap) { const h = holder(z.id); hud.line = `TURF: ${z.name} - ${h ? label(h) : 'Unclaimed'}`; }
+  if (id) alertTurf(id);
 }
 async function takeZone(z, h) {
   const id = myId(); if (!id || avail !== true) return;
@@ -378,7 +399,7 @@ async function takeZone(z, h) {
       for (const c of [id, h]) { o[W + `wars/${c}/x`] = TS(); o[W + `wars/${c}/sr`] = h; }
     }
   }
-  try { await up(o); prog.delete(z); } catch (e) { console.warn('turf take', e); commitAt = performance.now() + 15000; }
+  try { await up(o); prog.delete(z + '|' + id); } catch (e) { console.warn('turf take', e); commitAt = performance.now() + 15000; }
 }
 // rival crew members standing in our turf while at war: tell us (once a minute per zone)
 function alertTurf(id) {
@@ -406,6 +427,7 @@ export function warBlock(target) {
   if (tw && !tw.st) return 'They are already at war';
   if (!zonesOf(id).length) return 'Your crew needs to hold turf before it can declare war';
   if (!zonesOf(target).length) return 'They hold no turf to fight over';
+  if (!playingNow(target)) return 'None of their members are online and playing right now'; // (Dain 2026-12-17: no wars on empty crews)
   if (net.now() - (+c.w || 0) < WAR_GAP) return `Your crew can declare war again in ${Math.ceil((WAR_GAP - (net.now() - c.w)) / 3600000)} h`;
   if (Math.max(0, eco.bank) < WAR_FEE) return `Declaring war costs ${fmt(WAR_FEE)} from your bank`;
   return '';

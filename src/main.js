@@ -49,7 +49,7 @@ import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
-import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules } from './net.js';
+import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -462,8 +462,9 @@ addEventListener('keydown', (e) => {
   if (consoleOpen()) return; // its input handles its own keys
   if (e.target.tagName === 'TEXTAREA' && e.key !== 'Escape') return; // writing a bug report
   if (typing) {
-    if (e.key === 'Enter') { const m = ui.el.chatInput.value.trim(); if (m) sendChat(me.name, m.slice(0, 120)); closeChat(); }
+    if (e.key === 'Enter') { const m = ui.el.chatInput.value.trim(); if (m) sayChat(m.slice(0, 120)); closeChat(); }
     else if (e.key === 'Escape') closeChat();
+    else if (e.key === 'Tab') { e.preventDefault(); setChatMode(!crewChat); } // Tab: everyone <-> your crew
     return;
   }
   if (!playing) return;
@@ -545,14 +546,37 @@ let padAim = false;
 addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2 || (e.button === 0 && padAim)) { padAim = false; aiming = false; me.lockOn = null; } });
 addEventListener('wheel', (e) => { if (wheelOpen) { e.preventDefault(); wheel.scroll(e.deltaY || e.deltaX); } }, { passive: false }); // scroll / two-finger swipe steps round the wheel
 addEventListener('contextmenu', (e) => { if (playing) e.preventDefault(); });
+// crew chat (Dain 2026-12-17): Tab in the chat box switches between everyone and your crew; it stays on what you
+// picked (localStorage tat-chat-crew) and falls back to everyone when you're not in a crew
+let crewChat = false; try { crewChat = localStorage.getItem('tat-chat-crew') === '1'; } catch { /* private mode */ }
+const chatMode = document.getElementById('chatMode');
+const canCrewChat = () => net.online && !STORY && !!crews.myId();
+function setChatMode(on) {
+  if (on && !canCrewChat()) { ui.addFeed(net.online && !STORY ? "You're not in a crew" : 'Crew chat is online only'); on = false; }
+  crewChat = on; try { localStorage.setItem('tat-chat-crew', on ? '1' : '0'); } catch { /* private mode */ }
+  showChatMode();
+}
+function showChatMode() {
+  const crew = crewChat && canCrewChat(), c = crew ? crews.mine() : null;
+  chatMode.hidden = ui.el.chatInput.hidden;
+  chatMode.textContent = crew ? `CREW${c?.k ? ' [' + c.k + ']' : ''}` : 'ALL';
+  chatMode.classList.toggle('crew', crew); chatMode.style.setProperty('--crew', c?.c || '#43a047');
+  ui.el.chatInput.placeholder = crew ? 'Say something to your crew · Tab: everyone · Enter to send' : 'Say something · Tab: crew chat · Enter to send · Esc to cancel';
+}
+function sayChat(m) {
+  if (crewChat && canCrewChat()) {
+    sendCrewChat(crews.myId(), me.name, m).then((ok) => { if (!ok) ui.addFeed("Crew chat isn't available"); });
+  } else sendChat(me.name, m);
+}
+setInterval(() => watchCrewChat(canCrewChat() ? crews.myId() : null), 2000); // join / leave a crew: follow its chat
 function openChat() {
   typing = true; keys.clear(); mouseDown = false;
-  ui.el.chatInput.hidden = false;
+  ui.el.chatInput.hidden = false; showChatMode();
   document.exitPointerLock?.();
   setTimeout(() => ui.el.chatInput.focus(), 0);
 }
 function closeChat() {
-  typing = false; ui.el.chatInput.value = ''; ui.el.chatInput.hidden = true; ui.el.chatInput.blur();
+  typing = false; ui.el.chatInput.value = ''; ui.el.chatInput.hidden = true; ui.el.chatInput.blur(); chatMode.hidden = true;
 }
 // ---------- pause menu, map and waypoint ----------
 let paused = false, waypoint = null, pausedAt = 0;
@@ -1344,6 +1368,11 @@ net.handlers.chat = (c, ttl = 60000) => { // ttl: how long until the line goes (
   mmChat.append(li); setTimeout(() => li.remove(), ttl);
   while (mmChat.children.length > 50) mmChat.firstChild.remove();
   mmChat.scrollTop = mmChat.scrollHeight;
+};
+net.handlers.crewChat = (c, ttl = 60000) => {
+  if (!c || !crews.myId()) return;
+  const n = censor(String(c.n || '?').slice(0, 16)), m = censor(String(c.m || '').slice(0, 120));
+  ui.addChat(n, m, !!c.u && net.admins[c.u] === true, false, ttl, crews.mine()?.c || '#43a047');
 };
 mmChatInput.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;

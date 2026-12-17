@@ -63,12 +63,14 @@ export function addFeed(text) {
   setTimeout(() => li.remove(), 8000);
 }
 export const adminBadge = () => Object.assign(document.createElement('i'), { className: 'admBadge', textContent: 'Admin' });
-export function addChat(name, msg, admin = false, note = false, ttl = 60000) {
+export function addChat(name, msg, admin = false, note = false, ttl = 60000, crew = null) {
   const li = document.createElement('li');
+  if (crew) { li.className = 'crew'; li.style.setProperty('--crew', crew); } // crew chat: its own colour and a CREW tag
   if (note) { li.className = 'note'; li.textContent = msg; } // (a notice: a supply truck on the move, and so on)
   else {
     const b = document.createElement('b'); b.textContent = name + ': ';
     if (admin) b.prepend(adminBadge());
+    if (crew) { const t = document.createElement('i'); t.className = 'crewTag'; t.textContent = 'CREW'; b.prepend(t); }
     li.append(b, document.createTextNode(msg));
   }
   el.chatLog.append(li);
@@ -194,12 +196,17 @@ export function setBounty(amount, left, paused) {
 let crewKey = '';
 export function setCrewHud(h) {
   const box = $('crewHud'), wb = $('warBox'); if (!box || !wb) return;
-  const key = JSON.stringify(h ? [h.line, h.cap && [h.cap.name, Math.floor(h.cap.pct * 100), h.cap.contested, h.cap.war], h.war && [h.war.them, h.war.us, h.war.they, Math.ceil(h.war.left / 60000)]] : null);
+  const key = JSON.stringify(h ? [h.line, h.cap && [h.cap.name, Math.floor(h.cap.pct * 100), h.cap.contested, h.cap.war, h.cap.enemy], h.war && [h.war.them, h.war.us, h.war.they, Math.ceil(h.war.left / 60000)]] : null);
   if (key === crewKey) return; crewKey = key;
   const cap = h?.cap, line = h?.line || '';
   box.hidden = !(cap || line);
   if (!box.hidden) {
-    box.querySelector('.ln').textContent = cap ? (cap.contested ? `CONTESTED: ${cap.name}` : `${cap.war ? 'TAKING RIVAL TURF' : 'TAKING TURF'}: ${cap.name}`) : line;
+    box.querySelector('.ln').textContent = !cap ? line
+      : cap.enemy ? `${cap.contested ? 'CONTESTED' : cap.mine ? 'YOUR TURF UNDER ATTACK' : 'BEING TAKEN'}: ${cap.name}` // another crew's capture
+      : cap.contested ? `CONTESTED: ${cap.name}` : `${cap.war ? 'TAKING RIVAL TURF' : 'TAKING TURF'}: ${cap.name}`;
+    let who = box.querySelector('.who'); if (!who) { who = document.createElement('span'); who.className = 'who'; box.querySelector('.ln').after(who); }
+    who.hidden = !cap?.enemy; who.textContent = cap?.enemy ? `by ${cap.enemy}` : '';
+    box.classList.toggle('enemy', !!cap?.enemy); box.style.setProperty('--ec', cap?.color || '#e53935');
     const bar = box.querySelector('.bar'); bar.hidden = !cap;
     if (cap) { bar.firstElementChild.style.width = `${Math.round(cap.pct * 100)}%`; bar.classList.toggle('stall', !!cap.contested); }
   }
