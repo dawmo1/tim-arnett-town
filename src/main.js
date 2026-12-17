@@ -4851,6 +4851,51 @@ async function teleport(x, z, exact) {
   }
   setTimeout(() => loading(false), 300);
 }
+// Admin goto (Dain 2026-12-17: "if there is an open seat in their car i just hop in the passenger, and if they are in a
+// building i go into the building too"): a free seat in the car they're in (driven by a player), else the room under the
+// street they're in (a shop / the casino by its door, a player's place as a guest: an adm 'guest' event lets their game
+// show us), else ''. The caller falls back to standing next to them.
+async function joinPlayer(uid) {
+  const r = remotes.get(uid);
+  if (!r || !playing || me.dead || r.away) return '';
+  const v = r.vehObj;
+  if (v && !v.exploded && v.driver && v.driver !== net.uid && net.players[v.driver]) {
+    const seat = freeSeat(v);
+    if (seat) {
+      if (me.veh) ejectMe();
+      await teleport(v.x + 3, v.z + 3, true);
+      if (v.exploded || !driverPlayer(v)) return '';
+      const s2 = freeSeat(v); if (!s2) return '';
+      me.enter = null; me.exitStep = null; me.rag = null; me.move = null;
+      me.veh = v; me.seat = s2; me.ch.g.visible = true; camYaw = v.h; camDist = null;
+      if (v.T.plane || v.T.heli) me.hasChute = true;
+      ui.flashPrompt(`Riding with ${nameOf(v.driver)}`);
+      return 'seat';
+    }
+  }
+  if (!(r.y < W.groundHeight(r.x, r.z) - 200)) return ''; // up top: just go stand by them
+  const p = property.doorNear(r.x, r.z, 30);
+  if (p) {
+    if (me.veh) ejectMe();
+    if (interior.room) outOfRoom();
+    await teleport(p.x, p.z, true);
+    sendEvent('adm', { op: 'guest', to: uid });
+    hostOf = { uid, name: r.name, p, gone: 0 };
+    property.setGuestBig('');
+    enterHome(p, property.hasHome(p) ? 'home' : 'garage', -1, false, true);
+    return 'place';
+  }
+  let st = null, bd = 60;
+  for (const s of stores) { const d = Math.hypot(s.x - r.x, s.z - r.z); if (d < bd) { bd = d; st = s; } }
+  if (st && (st.kind === 'casino' || st.hall)) {
+    if (me.veh) ejectMe();
+    if (interior.room) outOfRoom();
+    await teleport(st.x, st.z, true);
+    enterRoom(st);
+    return 'room';
+  }
+  return '';
+}
 function spawnCar(ti) {
   const d = 3 + TYPES[ti].len / 2, x = me.x + Math.sin(camYaw) * d, z = me.z + Math.cos(camYaw) * d;
   const v = makeVehicle(newId('d'), ti, [0xc62828, 0x1565c0, 0x111214, 0xf2f2f0, 0xe0a526][Math.floor(Math.random() * 5)], { x, z, h: camYaw });
@@ -4874,6 +4919,7 @@ const kickNote = () => {
 initAdmin({
   me, WEAPONS, eco, wanted, resetWanted, police, refreshWeaponHud, teleport, spawnCar, repairCar, explodeTarget,
   playing: () => playing, waypoint: () => waypoint, vehicles: () => vehicles,
+  joinPlayer: (uid) => joinPlayer(uid), addGuest: (uid) => { const R = interior.room; if (R?.own && !R.guest) myGuests.add(uid); },
   killMe: () => { me.lastBy = ''; me.lastByUid = ''; die(); },
   killPeds: (r) => { let n = 0; for (const w of walkers) if (!w.dead && nearMe(w, r)) { hurtWalker(w, 999, 0, 0, null, 3, true); n++; } return n; },
   clearCops: () => { police.clearAll(); resetWanted(); }, // shortcut: on a non-host the host's cops sync back in

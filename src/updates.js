@@ -4,6 +4,16 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.28', date: '2026-12-17', title: 'Crew chat and crew businesses', items: [
+    'Crew chat: press Tab in the chat box to switch between everyone and just your crew.',
+    'Crew businesses: crew leaders can buy a print shop, a drug lab or a smuggling dock for the crew. Bigger money, bigger risk: supply runs, big sales in several vans, upkeep, police raids and raids by rival crews. Crewmates who help get a bonus.',
+    'Capture bars show for everyone in the zone: crewmates see your progress, and anyone walking into a zone being taken sees who\'s taking it.',
+    'You can only declare war on a crew that has someone online and playing, and Rock Island Arsenal is no longer turf.',
+    'Turf now pays $45 a minute per zone.',
+    'Leaders can rename their crew for $10,000 (once an hour).',
+    'A much clearer welcome screen: make an account with your player name and a password right away, or sign in.',
+    'Fixed more players showing as online when they weren\'t.',
+  ] },
   { v: '0.9.27', date: '2026-12-17', title: 'Crews and turf wars', items: [
     'Crews: found your own crew in the new Crew app on your phone ($25,000), pick a tag and colour, and invite up to 16 people. Your tag shows by your name.',
     'Turf: 60 neighbourhood zones across the Quad Cities (see them on the pause map\'s TURF view). Start a capture, hold the zone with your crew, and it pays into your crew\'s treasury. Your crew can hold 1 zone for every 2 members.',

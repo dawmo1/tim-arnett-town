@@ -134,7 +134,13 @@ const toggle = (k, label) => { adm[k] = !adm[k]; ok(`${label} ${adm[k] ? 'ON' : 
 const playing = () => { if (!C.playing()) { err('Start playing first.'); return false; } return true; };
 const myCar = () => { const v = C.me.veh; if (!v || C.me.seat) { err("You're not driving anything."); return null; } return v; };
 const dist = (a, b) => Math.round(Math.hypot(a.x - b.x, a.z - b.z));
-function tpPlayer(t) { const q = posOf(t); if (!q) return err(`${t.name} is in the menu.`); C.teleport(q.x + 2, q.z + 2, true); ok(`Teleported to ${t.name}`); }
+async function tpPlayer(t) {
+  const q = posOf(t); if (!q) return err(`${t.name} is in the menu.`);
+  const how = await C.joinPlayer?.(t.uid); // a free seat in their car, or into the room they're in (Dain 2026-12-17)
+  if (how === 'seat') return ok(`In ${t.name}'s car`);
+  if (how) return ok(`In with ${t.name}`);
+  C.teleport(q.x + 2, q.z + 2, true); ok(`Teleported to ${t.name}`);
+}
 
 // ---------- commands ----------
 // a: admin only. run(args, line) -> nothing; print what happened. args: the words after the command ("quoted words"
@@ -616,6 +622,7 @@ export function onAdminEvent(e, local = false) {
     case 'boost': { const v = C.me.veh; if (v && !C.me.seat && !v.exploded) { v.nitro = 1; v.vx += Math.sin(v.h) * 15; v.vz += Math.cos(v.h) * 15; feed(local ? 'Boost!' : 'An admin boosted your car'); } break; }
     case 'reset': Object.assign(adm, { god: false, neverWanted: false, speed: 1, jump: 1, frozen: false }); feed(local ? 'Back to normal' : 'An admin put you back to normal'); break;
     case 'bring': if (C.playing() && Number.isFinite(+e.x) && Number.isFinite(+e.z)) { C.teleport(+e.x + 2, +e.z + 2, true); ui.addFeed(e.who ? `${by} sent you to ${String(e.who).slice(0, 16)}` : `${by} brought you to them`); } break;
+    case 'guest': if (!local) C.addGuest?.(e.from); break; // an admin's goto landed them in our place: show them
     case 'kick': if (local) { err("You can't kick yourself."); break; } if (e.to === net.uid) C.kick(String(e.reason || '').slice(0, 80)); break;
   }
 }
