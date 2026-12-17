@@ -84,6 +84,7 @@ import { initCarMkt } from './carmkt.js'; // Craig's Lot: the player car market
 import { initCoins } from './memecoins.js'; // Moonbarge: player meme coins
 import * as bounty from './bounty.js'; // contracts on other players' heads (the Loose Ends site)
 import { initDms, sendDm } from './dms.js'; // texts between players (the phone's Messages app)
+import * as crews from './crews.js'; // crews, turf and wars (the phone's Crew app, the pause map's TURF view)
 import { initPayouts } from './payouts.js';
 import { claimFee, priceOf as carPrice } from './carshop.js';
 import * as minigames from './minigames/index.js';
@@ -692,7 +693,7 @@ function mapBlips() {
   b.push(...mil.blips()); // the tanks and jets at Rock Island Arsenal
   b.push(...ebikes.blips(me.x, me.z));
   b.push(...dealerBlips(true, me.x, me.z), ...biz.bizBlips(true, me.x, me.z));
-  for (const r of remotes.values()) if (!r.dead) b.push({ x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, type: bounty.on(r.uid) ? 'bounty' : 'player', name: bounty.on(r.uid) ? `${r.name} (${bounty.short(bounty.amount(r.uid))})` : r.name });
+  for (const r of remotes.values()) if (!r.dead) { const ct = crews.tagOf(r.uid), nm = (ct ? `[${ct.k}] ` : '') + r.name; b.push({ x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, type: bounty.on(r.uid) ? 'bounty' : ct?.rival ? 'rival' : ct?.mate ? 'crew' : 'player', tint: !bounty.on(r.uid) && ct?.mate ? ct.c : undefined, name: bounty.on(r.uid) ? `${nm} (${bounty.short(bounty.amount(r.uid))})` : nm }); }
   return b;
 }
 const STORE_TYPE = { rob: 'rob', guns: 'guns', clothes: 'clothes', casino: 'casino', bar: 'bar', furniture: 'furniture' }; // (Arnett Auto: a mod shop, modshop.js)
@@ -707,23 +708,11 @@ function storeList(all) {
   return out;
 }
 // real Davenport places from OSM -> blip type (churches, salons and the like stay off to keep the map readable)
-const POI_TYPE = {
-  fuel: 'gas', supermarket: 'shop', department_store: 'shop', mall: 'shop', variety_store: 'shop', convenience: 'shop', alcohol: 'shop',
-  restaurant: 'food', fast_food: 'food', cafe: 'cafe', pastry: 'cafe', bar: 'bar', pub: 'bar', bank: 'bank', pharmacy: 'pharmacy', chemist: 'pharmacy',
-  park: 'park', school: 'school', college: 'school', university: 'school', // (car repair and tyre shops are mod shops: modshop.js)
-  museum: 'landmark', attraction: 'landmark', stadium: 'landmark', theatre: 'landmark', cinema: 'landmark', gallery: 'landmark',
-};
-let poiCache = null, poiStores = 0;
-function poiBlips() {
-  if (poiCache && poiStores === stores.length) return poiCache; // stores are planned town by town as you travel
-  poiStores = stores.length;
-  if (!stores.length) return []; // stores aren't placed yet; try again next time
-  // our own stores sit on some of these spots (Tim-Mart on a real gas station): don't double them up
-  poiCache = W.D.index.poi.filter((p) => POI_TYPE[p.kind] && !stores.some((s) => s.kind !== 'meds' && (s.kind !== 'bar' || POI_TYPE[p.kind] === 'bar') && Math.hypot(s.x - p.x, s.z - p.z) < 60))
-    .map((p) => ({ x: p.x, z: p.z, type: POI_TYPE[p.kind], name: p.name }));
-  for (const f of W.places.fire) poiCache.push({ x: f.x, z: f.z, type: 'fire', name: f.name });
-  return poiCache;
-}
+// Map blips for real places you can do nothing at (OSM gas stations, shops, restaurants, cafes, banks, pharmacies,
+// parks, schools, museums / theatres, fire stations) are gone (Dain, 2026-12-17: "the map has a lot going on"): the map
+// only shows places with something to do (our stores, bars, mod shops, property, businesses, ATMs, jobs...). The
+// walk-in stores, venues and everything else come from their own lists (storeList, garage, property, biz...).
+function poiBlips() { return []; }
 function drawPauseMap() { ui.drawBigMap(me, mapBlips(), waypoint, gpsRoute); }
 
 function lockMouse() { try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed here */ } }
@@ -1346,7 +1335,8 @@ async function startGame(id) {
 const mmChat = document.getElementById('mmChat'), mmChatInput = document.getElementById('mmChatInput');
 net.handlers.chat = (c, ttl = 60000) => { // ttl: how long until the line goes (the message is a minute old)
   if (!c) return;
-  const n = censor(String(c.n || '?').slice(0, 16)), m = censor(String(c.m || '').slice(0, 120)), admin = !!c.u && net.admins[c.u] === true, note = c.s === 1;
+  const ct = c.u ? crews.tagOf(c.u) : null; // (their crew's tag in front of the name)
+  const n = (ct ? `[${ct.k}] ` : '') + censor(String(c.n || '?').slice(0, 16)), m = censor(String(c.m || '').slice(0, 120)), admin = !!c.u && net.admins[c.u] === true, note = c.s === 1;
   ui.addChat(n, m, admin, note, ttl);
   const li = document.createElement('li');
   if (note) { li.className = 'note'; li.textContent = m; }
@@ -1366,7 +1356,7 @@ function playerRows() {
   for (const [uid, p] of Object.entries(net.players)) {
     if (!p) continue;
     const s = Array.isArray(p.s) ? p.s : null, mine = uid === net.uid;
-    list.push({ name: mine ? me.name : String(p.n || '?').slice(0, 16), me: mine, playing: mine ? playing : !!s, host: !!s && host === uid, admin: net.admins[uid] === true, stars: mine ? (playing ? wanted.stars : 0) : (s && s[7]) || 0, area: String(p.a || '').slice(0, 40), bounty: bounty.amount(uid) });
+    list.push({ name: mine ? me.name : String(p.n || '?').slice(0, 16), me: mine, playing: mine ? playing : !!s, host: !!s && host === uid, admin: net.admins[uid] === true, stars: mine ? (playing ? wanted.stars : 0) : (s && s[7]) || 0, area: String(p.a || '').slice(0, 40), bounty: bounty.amount(uid), crew: crews.tagOf(uid) });
   }
   if (!list.some((p) => p.me)) list.unshift({ name: me.name, me: true, playing, host: false, admin: net.admins[net.uid] === true, stars: wanted.stars, area: '' });
   return list.sort((a, b) => b.me - a.me || b.playing - a.playing || a.name.localeCompare(b.name));
@@ -1657,6 +1647,7 @@ net.handlers.event = (e) => {
     case 'hit': {
       if (e.to !== net.uid || shotBlocked(e) || me.shield > 0) break; // (spawn protection: no knockdowns, burns or taser either)
       if (casinoSafe(e.by === 'the police' ? 'police' : e.np ? '' : e.from)) break; // (no player fights in a casino)
+      if (!e.np && crews.mate(e.from)) break; // no friendly fire in a crew (src/crews.js)
       const r = !e.np && remotes.get(e.from), src = e.sx !== undefined ? { x: +e.sx, z: +e.sz, hy: e.hy } : r ? { x: r.x, z: r.z, hy: e.hy } : null;
       // (in a vehicle, a gunshot mostly hits the vehicle: wg = the shooter already saw it go through a window)
       if (e.stun) { if (!me.veh && !me.dead) { knockMe({ x: +e.ix || 0, y: 0.5, z: +e.iz || 0 }, 4.5); fx.soundTaser(); } break; } // a taser (0.9.00)
@@ -2331,6 +2322,7 @@ function die() {
   ui.addFeed(text);
   sendEvent('kill', { text, ku: me.lastByUid });
   if (me.lastByUid && performance.now() - (me.lastByAt || 0) < 20000) bounty.onMyDeath(me.lastByUid, me.lastBy); // a contract on us: the killer collects it
+  if (me.lastByUid && performance.now() - (me.lastByAt || 0) < 20000) crews.onMyDeath(me.lastByUid); // at war: their crew scores the kill
   ui.el.dead.hidden = false;
   canvas.classList.add('dead');
 }
@@ -4039,14 +4031,15 @@ function updateRemotes(dt) {
     }
     if (p !== r.pRef) { // (a new record arrives up to 10 times a second: name and outfit are checked then, not every frame)
       const nm = String(p.n || '?').slice(0, 16);
-      if (nm !== r.name) { r.ch.g.remove(r.tag); disposeTag(r.tag); r.tag = nameTag(nm); r.ch.g.add(r.tag); r.name = nm; r.tagB = 0; } // renamed in Settings
+      if (nm !== r.name) { r.ch.g.remove(r.tag); disposeTag(r.tag); r.tag = nameTag(nm); r.ch.g.add(r.tag); r.name = nm; r.tagB = ''; } // renamed in Settings
       const lk = JSON.stringify(p.c || null);
       if (r.lookKey === undefined) r.lookKey = lk;
       else if (r.lookKey !== lk && Array.isArray(p.c) && !r.ch.rag) { r.lookKey = lk; const pos = r.ch.g.position.clone(); scene.remove(r.ch.g); disposeCharacter(r.ch); r.ch = makeCharacter(p.c); r.ch.g.add(r.tag); r.ch.g.position.copy(pos); scene.add(r.ch.g); }
       if (r.lookKey === lk || !Array.isArray(p.c)) r.pRef = p; // (in a ragdoll: try again next frame)
     }
-    const tb = bounty.amount(uid); // a contract on them: the price, in red, on their name tag
-    if ((r.tagB || 0) !== tb) { const vis = r.tag.visible; r.ch.g.remove(r.tag); disposeTag(r.tag); r.tag = nameTag(tb ? `${r.name} ${bounty.short(tb)}` : r.name, tb ? '#ff4a3d' : '#ffffff'); r.tag.visible = vis; r.ch.g.add(r.tag); r.tagB = tb; }
+    const tb = bounty.amount(uid), ct = crews.tagOf(uid); // a contract on them: the price, in red, on their name tag; their crew's tag (crewmates in the crew colour, rivals at war in red)
+    const tk = `${tb}|${ct ? ct.k + ct.c + ct.mate + ct.rival : ''}`;
+    if ((r.tagB || '0|') !== tk) { const vis = r.tag.visible; r.ch.g.remove(r.tag); disposeTag(r.tag); r.tag = nameTag((ct ? `[${ct.k}] ` : '') + (tb ? `${r.name} ${bounty.short(tb)}` : r.name), tb || ct?.rival ? '#ff4a3d' : ct?.mate ? ct.c : '#ffffff'); r.tag.visible = vis; r.ch.g.add(r.tag); r.tagB = tk; }
     // full-rate records carry their velocity (s[24], s[25]): carry them on from where they were when it was sent,
     // since a walker who keeps going straight doesn't send anything new (netsync.js)
     const age = s.length > 25 && p.sAt ? Math.min(NET_LEAD, (performance.now() - p.sAt) / 1000) : 0;
@@ -5288,6 +5281,13 @@ phone.initPhone({
   travel: (p, part) => travelHome(p, part), // fast travel to a place you own
 });
 // (the name on a text is whatever its sender wrote: for someone who's online, the name everyone sees them under is used)
+crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode)
+  name: () => me.name, pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), playing: () => playing && net.online, dead: () => me.dead, inside: () => !!interior.room,
+  others: () => [...remotes.values()].map((r) => ({ uid: r.uid, x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, dead: !!r.dead })),
+  feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
+  waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
+});
+ui.setTurfSource(() => crews.turfMap(), () => net.online && !STORY && crews.online());
 initDms({ name: () => me.name, got: (uid, name, msg) => phone.playerText(uid, net.players[uid]?.n || name, msg) }); // texts from other players (src/dms.js)
 initEvents({
   newId,
@@ -5422,6 +5422,7 @@ function updateHud(dt, t) {
     ui.setCash(eco.cash);
     ui.setBank(eco.bank);
     ui.setBounty(net.online && playing ? bounty.amount(net.uid) : 0, bounty.survivedLeft(), me.dead ? 'dead' : interior.room?.own ? 'inside' : '');
+    ui.setCrewHud(net.online && playing && !STORY ? crews.hudState() : null); // turf line, capture bar, war score (src/crews.js)
     ui.setArmor(me.armor);
     ui.setBreath((me.swim && swim.under() && !me.dead) || swim.breath() < 1 ? swim.breath() : null); // underwater: the breath meter takes the armor bar
     ui.setSpecial(STORY && story.rage.on() && !me.veh && !me.swim ? story.rage.level() : me.veh ? me.veh.nitro ?? 1 : me.swim ? swim.stamina() : Math.max(drunk.lvl, drugs.loadLevel())); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot
@@ -5451,7 +5452,7 @@ function updateHud(dt, t) {
     const blips = poiBlips().filter((p) => Math.abs(p.x - me.x) < 150 && Math.abs(p.z - me.z) < 150);
     for (const h of W.places.hospitals) if (Math.abs(h.x - me.x) < 400 && Math.abs(h.z - me.z) < 400) blips.push({ x: h.x, z: h.z, type: 'hospital' });
     for (const m of mil.blips()) if (Math.abs(m.x - me.x) < 600 && Math.abs(m.z - me.z) < 600) blips.push(m);
-    for (const r of remotes.values()) if (!r.dead) { const x = r.vehObj ? r.vehObj.x : r.x, z = r.vehObj ? r.vehObj.z : r.z; blips.push(bounty.on(r.uid) ? { x, z, type: 'bounty' } : { x, z, color: '#40c4ff', size: 4.5 }); }
+    for (const r of remotes.values()) if (!r.dead) { const x = r.vehObj ? r.vehObj.x : r.x, z = r.vehObj ? r.vehObj.z : r.z; const ct = crews.tagOf(r.uid); blips.push(bounty.on(r.uid) ? { x, z, type: 'bounty' } : ct?.rival ? { x, z, type: 'rival' } : { x, z, color: ct?.mate ? ct.c : '#40c4ff', size: 4.5 }); }
     for (const sb of storeList(false)) blips.push(sb);
     for (const e of eventBlips()) blips.push({ type: 'event', ...e });
     for (const e of story.blips()) blips.push({ type: 'event', ...e });

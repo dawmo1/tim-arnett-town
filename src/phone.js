@@ -459,6 +459,7 @@ const ICON = {
   case: svg('<path fill="none" stroke="#fff" stroke-width="1.8" d="M9 7V5.5c0-.6.4-1 1-1h4c.6 0 1 .4 1 1V7"/><rect x="3.5" y="7" width="17" height="12" rx="2.2" fill="#fff"/><rect x="3.5" y="11.6" width="17" height="1.4" fill="rgba(0,0,0,.35)"/><rect x="10.6" y="10.8" width="2.8" height="3" rx=".6" fill="#7a8796"/>'),
   taxi: svg('<rect x="9.2" y="4" width="5.6" height="2.6" rx=".8" fill="#1d1d1f"/><path fill="#1d1d1f" d="M6.6 8.4c.3-.8 1-1.4 1.9-1.4h7c.9 0 1.6.6 1.9 1.4l1.4 3.6c1 .3 1.7 1.2 1.7 2.3V17c0 .6-.4 1-1 1h-1v1.2c0 .6-.4 1-1 1h-.8c-.6 0-1-.4-1-1V18H8.3v1.2c0 .6-.4 1-1 1h-.8c-.6 0-1-.4-1-1V18h-1c-.6 0-1-.4-1-1v-2.7c0-1.1.7-2 1.7-2.3z"/><path fill="#ffd60a" d="M8 11.6 9 9c.1-.3.4-.5.7-.5h4.6c.3 0 .6.2.7.5l1 2.6z"/><circle cx="7.2" cy="14.6" r="1.2" fill="#ffd60a"/><circle cx="16.8" cy="14.6" r="1.2" fill="#ffd60a"/>'),
   sos: svg('<rect x="9.6" y="4" width="4.8" height="16" rx="1.2" fill="#fff"/><rect x="4" y="9.6" width="16" height="4.8" rx="1.2" fill="#fff"/>'),
+  crew: svg('<path fill="#fff" d="M12 2.8 19.5 5.6v5.6c0 4.6-3.1 8.3-7.5 10-4.4-1.7-7.5-5.4-7.5-10V5.6z"/><path fill="#b71c1c" d="M8.4 8.2 12 15.6l3.6-7.4h-2.1L12 11.6l-1.5-3.4z"/>'),
   wrench: svg('<g fill="none" stroke="#fff" stroke-linecap="round"><path stroke-width="3.4" d="M12.4 11.6 5.6 18.4"/><path stroke-width="3" d="M19 8.6A4.1 4.1 0 1 1 15.4 5"/></g>'),
 };
 const APPS = [
@@ -466,6 +467,7 @@ const APPS = [
   { name: 'Taxi', icon: 'taxi', bg: 'linear-gradient(160deg, #ffe45c, #f5b800)', act: () => dial('Quad City Cab', taxi) },
   { name: 'Mechanic', icon: 'wrench', bg: 'linear-gradient(160deg, #ffad5c, #e8661c)', act: () => dial('Mechanic', mechanic) },
   { name: '911', icon: 'sos', bg: 'linear-gradient(160deg, #ff6b61, #d70015)', fn: nineOneOne },
+  ...(STORY ? [] : [{ name: 'Crew', icon: 'crew', bg: 'linear-gradient(160deg, #e53935, #6d0f0f)', act: () => web.openWeb('crews', null, 'phone') }]), // crews, turf and wars (src/web/sites/crews.js; online only)
   { name: 'Contacts', icon: 'phone', bg: 'linear-gradient(160deg, #6ce38a, #1fae4b)', fn: contacts, dock: true },
   { name: 'Messages', icon: 'chat', bg: 'linear-gradient(160deg, #6ac4ff, #0a6cff)', fn: messages, dock: true },
   { name: 'Internet', icon: 'globe', bg: 'linear-gradient(160deg, #3fd0c9, #136fa8)', act: internet, dock: true },
