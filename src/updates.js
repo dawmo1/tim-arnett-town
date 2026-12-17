@@ -4,6 +4,15 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.27', date: '2026-12-17', title: 'Crews and turf wars', items: [
+    'Crews: found your own crew in the new Crew app on your phone ($25,000), pick a tag and colour, and invite up to 16 people. Your tag shows by your name.',
+    'Turf: 60 neighbourhood zones across the Quad Cities (see them on the pause map\'s TURF view). Start a capture, hold the zone with your crew, and it pays into your crew\'s treasury. Your crew can hold 1 zone for every 2 members.',
+    'Crew wars: once your crew holds turf, declare war on another crew for 24 hours. Kills and stolen turf score points, a crew that loses all its turf surrenders, and the winner takes a chunk of the loser\'s treasury.',
+    'Crewmates can\'t hurt each other, and casinos are now safe: other players can\'t hurt you inside.',
+    'Fighter jet cannons now have 500 rounds and rearm when you land and stop.',
+    'A cleaner map: icons for places you can\'t do anything at are gone.',
+    'Fixed players going invisible to everyone after their laptop went to sleep, and players showing as online when they weren\'t.',
+  ] },
   { v: '0.9.26', date: '2026-12-17', title: 'Arsenal, crypto and big rigs', items: [
     'Rock Island Arsenal is a real military base: guarded gates at every bridge, a motor pool, a flight line with helicopters, and soldiers who open fire. Set foot on the island and you get 5 stars until you leave.',
     'Crypto on BargeX, and Moonbarge: make your own meme coin, watch it pump when people buy, and sell before it dumps.',
