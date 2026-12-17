@@ -276,7 +276,7 @@ function hpOf(v) { const m = v.T?.hp, h = v.hp; return m > 0 && Number.isFinite(
 function lit(list, n, cls = 'on') { for (let i = 0; i < list.length; i++) list[i].classList.toggle(cls, i < n); }
 export function setSpeedo(v, station = '', nitro = 0, dt = 1 / 60) {
   // vehicle name, big and bottom-right for a few seconds after getting in (GTA does this)
-  if (v !== lastVeh) { lastVeh = v; if (v) { el.vehName.textContent = v.T.name; replay(el.vehName, 'on'); } if (sp) { sp.show = 0; sp.vel = 0; sp.rpm = 0; sp.lastH = null; sp.hp = sp.lag = hpOf(v); sp.lagT = 0; } }
+  if (v !== lastVeh) { lastVeh = v; if (v) { el.vehName.textContent = v.T.name; replay(el.vehName, 'on'); } if (sp) { sp.show = 0; sp.vel = 0; sp.rpm = 0; sp.lastH = null; sp.hp = sp.lag = v ? hpOf(v) : 1; sp.lagT = 0; } } // (v null: just got out)
   if (!v) { if (!el.speedo.hidden) el.speedo.hidden = true; return; }
   if (!sp) buildSpeedo();
   if (el.speedo.hidden) { el.speedo.hidden = false; replay(el.speedo, 'in'); }

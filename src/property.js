@@ -406,6 +406,8 @@ const DECOR_SPOTS = {
 // no parked cars; focus says where each piece stands, for the camera
 function build(p, x, y, z, part, guest = false, photo = null) {
   const FX = F.pick(p, part, guest, photo); // the furniture and decor bought for this place (furniture.js; {} = as it came)
+  // the biggest vehicle kept in this garage sets its bays (garSize); a guest gets the owner's from the doorbell answer
+  const B = part === 'garage' && !isHangar(p) && !photo ? (guest ? guestBig : bigOf(garage.carsAt(p.id).slice(0, Math.max(2, p.slots)))) : null;
   const L = LOOK[p.tier], g = new THREE.Group(); g.position.set(x, y, z); if (!photo) scene.add(g);
   const boxes = [], owner = `prop_${p.id}`, spots = [], cars = [];
   const focus = {}, mark = (k, lx, ly, lz) => { if (!focus[k]) focus[k] = [x + lx, y + ly, z + lz]; };
@@ -703,7 +705,17 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     if (FX.plants?.extra) S.plants.slice(0, FX.plants.extra).forEach(([qx, qz], i) => { if (i % 2) { K.tallPlant(qx, qz); solid(qx, qz, 0.22, 0.22, 1); } else { K.plant(qx, qz, 1.1); solid(qx, qz, 0.22, 0.22, 1); } });
   }
   // the garage (cars parked nose-out in bays along its back wall, a second row on the front wall when it's big)
-  const garSize = (n) => { const per = n > 4 ? Math.ceil(n / 2) : n; return { per, w: Math.max(8, per * 3.8 + 2.4), d: n > 4 ? 18 : 11 }; };
+  // Bays fit the biggest vehicle kept here (Dain, 2026-12-17: "semis flicker through garage walls ... they need to fit
+  // better but without shrinking the semi"): B = { len, wid, hgt } of it (bigOf; a guest is told the owner's by the
+  // doorbell answer, so both see the same room). Stock: 5.2 m bays 3.8 m apart under a 3.6 m ceiling. A longer one
+  // makes every bay longer (hb: half a bay) and the room deeper; a single row grows away from the door (zc: the room's
+  // centre, the door stays at z = 0 in front of the bays); a taller one raises the ceiling (hg), a wider one spreads
+  // the bays (pitch).
+  const garSize = (n, B) => {
+    const per = n > 4 ? Math.ceil(n / 2) : n, pitch = Math.max(3.8, (B?.wid || 0) + 1.3), hb = Math.max(2.6, (B?.len || 0) / 2 + 0.35);
+    const d = n > 4 ? 2 * (0.6 + 2 * hb) + 6.4 : 2 * hb + 5.8, zc = n > 4 ? 0 : hb - 2.6;
+    return { per, pitch, hb, zc, w: Math.max(8, per * pitch + 2.4), d, hg: Math.max(3.6, Math.ceil(((B?.hgt || 0) + 0.8) * 10) / 10) };
+  };
   // the workbench by the garage door (on the -x wall at x = wx, 2 m to the side of the door). With the mod shop upgrade
   // (Dain 2026-12-09) it's a full set: a red tool chest, a pegboard of tools, a tyre stack, a lit MOD SHOP sign and
   // a tyre changer; E at a car then offers Customize. Without it, a bare bench (E there offers the upgrade).
@@ -727,14 +739,14 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     bx(2.5, 0.05, 0.05, bxc, 1.45, wz - 0.04, std(0x3a3f44, 0.5, 0.6)); bx(2.5, 0.05, 0.05, bxc, 2.65, wz - 0.04, std(0x3a3f44, 0.5, 0.6));
   }
   // a two-post car lift at the bay centred (bxc, bz): posts either side, arms on the floor, a beam over the top
-  function carLift(bxc, bz) {
+  function carLift(bxc, bz, lh = 3.2, px = 1.62) { // (lh: the posts' height, px: how far out they stand: a tall or wide vehicle in the bay fits under and between)
     const post = std(0xb3261e, 0.4, 0.4), steel = std(0x5d6268, 0.5, 0.6);
     for (const s of [-1, 1]) {
-      bx(0.32, 3.2, 0.32, bxc + s * 1.62, 1.6, bz, post); bx(0.6, 0.04, 0.6, bxc + s * 1.62, 0.02, bz, steel); solid(bxc + s * 1.62, bz, 0.18, 0.18, 3.3);
-      for (const a of [-1, 1]) { const dx = -s * 0.92, dz = a * 1.0, arm = K.box(Math.hypot(dx, dz), 0.06, 0.12, bxc + s * 1.62 + dx / 2, 0.12, bz + dz / 2, steel); arm.rotation.y = Math.atan2(-dz, dx); } // (the arms swing in under the car)
-      bx(0.06, 2.2, 0.06, bxc + s * 1.45, 1.4, bz + 0.16, std(0x9aa0a6, 0.3, 0.8)); // the cable
+      bx(0.32, lh, 0.32, bxc + s * px, lh / 2, bz, post); bx(0.6, 0.04, 0.6, bxc + s * px, 0.02, bz, steel); solid(bxc + s * px, bz, 0.18, 0.18, lh + 0.1);
+      for (const a of [-1, 1]) { const dx = -s * (px - 0.7), dz = a * 1.0, arm = K.box(Math.hypot(dx, dz), 0.06, 0.12, bxc + s * px + dx / 2, 0.12, bz + dz / 2, steel); arm.rotation.y = Math.atan2(-dz, dx); } // (the arms swing in under the car)
+      bx(0.06, lh - 1.0, 0.06, bxc + s * (px - 0.17), 1.4 + (lh - 3.2) / 2, bz + 0.16, std(0x9aa0a6, 0.3, 0.8)); // the cable
     }
-    bx(3.6, 0.22, 0.26, bxc, 3.32, bz, post); add(G.plane, D.signMat('liftcap', ['4,000 KG'], '#f2c21b', '#111111', 128, 32, false, '900 22px Arial'), bxc, 3.32, bz - 0.135).scale.set(0.6, 0.16, 1);
+    bx(2 * px + 0.36, 0.22, 0.26, bxc, lh + 0.12, bz, post); add(G.plane, D.signMat('liftcap', ['4,000 KG'], '#f2c21b', '#111111', 128, 32, false, '900 22px Arial'), bxc, lh + 0.12, bz - 0.135).scale.set(0.6, 0.16, 1);
     g.children[g.children.length - 1].rotation.y = Math.PI;
   }
   // the lounge corner in the extra length at the +x end, x0..x1, z0..z1: a sofa facing a TV on the end wall, a rug and
@@ -786,39 +798,41 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     }
     spots.push({ kind: 'modbench', x: x + wx + 0.9, z: z + bz, r: 1.3 });
   }
-  function garageRoom(cx, cz, n) { // (the door: on its -x wall, at its middle)
+  function garageRoom(cx, cz0, n, B) { // (the door: on its -x wall, at z = cz0)
     // (furniture.js: a lounge corner makes the room LOUNGE m longer at its +x end, beyond the last bay)
-    const gs = garSize(n), per = gs.per, d = gs.d, w = gs.w + (FX.lounge ? LOUNGE : 0), Hg = 3.6, W2 = w / 2, D2 = d / 2;
+    const gs = garSize(n, B), per = gs.per, d = gs.d, w = gs.w + (FX.lounge ? LOUNGE : 0), Hg = gs.hg, W2 = w / 2, D2 = d / 2, P = gs.pitch, hb = gs.hb, cz = cz0 + gs.zc;
+    const bayX = (k) => cx - W2 + 0.4 + P * (k + 0.5); // (bay k's middle; 3.8 m bays: the old 2.3 + k x 3.8)
+    const mz = n > 4 ? cz : cz0; // the columns' line: between the two rows, or along the front of the one row (by the door)
     const Lg = { ...LOOK.garage, floor: FX.gfloor?.floor || LOOK.garage.floor, wall: FX.gwall?.wall || LOOK.garage.wall }, stripC = FX.glight?.strip ?? 0xeef4ff;
     shell(cx, cz, w, d, Hg, Lg);
     // the walls: grey slatwall up to 1.2 m, a red stripe over it (round the door on the -x wall)
     const slat = std(FX.gwall?.slat ?? 0xffffff, 0.6, 0.1, 'slat'), stripe = std(FX.gwall?.stripe ?? 0xb3261e, 0.5);
     for (const sz of [-1, 1]) { K.tbox(w - 0.3, 1.2, 0.03, cx, 0.6, cz + sz * (D2 - 0.16), slat, 1.2); bx(w - 0.3, 0.12, 0.03, cx, 1.28, cz + sz * (D2 - 0.16), stripe); }
     K.tbox(0.03, 1.2, d - 0.3, cx + W2 - 0.16, 0.6, cz, slat, 1.2); bx(0.03, 0.12, d - 0.3, cx + W2 - 0.16, 1.28, cz, stripe);
-    for (const s of [-1, 1]) { const l = D2 - 0.85; K.tbox(0.03, 1.2, l, cx - W2 + 0.16, 0.6, cz + s * (0.7 + l / 2), slat, 1.2); bx(0.03, 0.12, l, cx - W2 + 0.16, 1.28, cz + s * (0.7 + l / 2), stripe); }
+    for (const s of [-1, 1]) { const l = D2 + s * gs.zc - 0.85; K.tbox(0.03, 1.2, l, cx - W2 + 0.16, 0.6, cz0 + s * (0.7 + l / 2), slat, 1.2); bx(0.03, 0.12, l, cx - W2 + 0.16, 1.28, cz0 + s * (0.7 + l / 2), stripe); } // (either side of the door)
     for (let k = 0; k < per; k++) for (const row of n > 4 ? [1, -1] : [1]) {
       const i = row === 1 ? k : per + k; if (i >= n) continue;
-      const bxc = cx - W2 + 2.3 + k * 3.8, bz = cz + row * (D2 - 3.2);
-      for (const s of [-1.8, 1.8]) bx(0.1, 0.01, 5.2, bxc + s, 0.012, bz, std(Lg.trim, 0.7)); // the bay lines
-      const num = add(new THREE.PlaneGeometry(0.7, 0.35), texMat(`bay${i + 1}`, 96, 48, (c, W3, H3) => { c.fillStyle = '#f2c21b'; c.fillRect(0, 0, W3, H3); c.fillStyle = '#111'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), W3 / 2, H3 / 2 + 2); }, true), bxc, 2.6, bz + row * 2.95);
+      const bxc = bayX(k), bz = cz + row * (D2 - 0.6 - hb);
+      for (const s of [-1, 1]) bx(0.1, 0.01, 2 * hb, bxc + s * (P / 2 - 0.1), 0.012, bz, std(Lg.trim, 0.7)); // the bay lines
+      const num = add(new THREE.PlaneGeometry(0.7, 0.35), texMat(`bay${i + 1}`, 96, 48, (c, W3, H3) => { c.fillStyle = '#f2c21b'; c.fillRect(0, 0, W3, H3); c.fillStyle = '#111'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), W3 / 2, H3 / 2 + 2); }, true), bxc, 2.6, cz + row * (D2 - 0.25));
       num.rotation.y = row === 1 ? Math.PI : 0;
-      const fn = add(G.plane, texMat(`fbay${i + 1}`, 64, 64, (c, W3, H3) => { c.clearRect(0, 0, W3, H3); c.fillStyle = '#f2c21b'; c.font = '900 52px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), W3 / 2, H3 / 2 + 3); }, true), bxc, 0.014, bz - row * 2.9); // its number painted on the floor
+      const fn = add(G.plane, texMat(`fbay${i + 1}`, 64, 64, (c, W3, H3) => { c.clearRect(0, 0, W3, H3); c.fillStyle = '#f2c21b'; c.font = '900 52px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), W3 / 2, H3 / 2 + 3); }, true), bxc, 0.014, bz - row * (hb + 0.3)); // its number painted on the floor
       fn.material.transparent = true; fn.scale.set(0.8, 0.8, 1); fn.rotation.x = -Math.PI / 2; fn.rotation.z = row === 1 ? 0 : Math.PI;
       K.strip(3.6, bxc, Hg, bz, true, stripC); // a strip light over each bay
-      if (FX.glight?.glow) { const gc = FX.glight.glow[i % 2]; K.pool(2.4, bxc, 0.03, bz, gc, 0.22, 'up'); const ug = add(G.plane, D.glowMat(gc, 0.18), bxc, 0.025, bz); ug.scale.set(2.6, 5.0, 1); ug.rotation.x = -Math.PI / 2; ug.renderOrder = 2; } // underglow under each bay
+      if (FX.glight?.glow) { const gc = FX.glight.glow[i % 2]; K.pool(2.4, bxc, 0.03, bz, gc, 0.22, 'up'); const ug = add(G.plane, D.glowMat(gc, 0.18), bxc, 0.025, bz); ug.scale.set(P - 1.2, 2 * hb - 0.2, 1); ug.rotation.x = -Math.PI / 2; ug.renderOrder = 2; } // underglow under each bay
       cars.push({ x: x + bxc, z: z + bz, h: row === 1 ? Math.PI : 0 });
     }
     const haz = std(0xffffff, 0.6, 0, 'hazard');
-    for (let k = 1; k <= per; k++) { const ccx = cx - W2 + 0.4 + k * 3.8; K.tbox(0.4, Hg, 0.4, ccx, Hg / 2, cz, std(0xb4b6b8, 0.85, 0, 'concrete'), 2); K.tbox(0.42, 0.9, 0.42, ccx, 0.45, cz, haz, 0.5); } // columns down the middle (none in front of the door)
-    for (let k = 1; k <= per; k++) solid(cx - W2 + 0.4 + k * 3.8, cz, 0.2, 0.2, Hg);
-    for (let k = 0; k < per; k++) K.strip(1.6, cx - W2 + 2.3 + k * 3.8, Hg, cz, false, stripC); // strip lights down the aisle
-    for (let k = 0; k < per; k += 2) { const dr = add(G.plane, std(0x2a2c2e, 0.5, 0.6, 'diamond'), cx - W2 + 2.3 + k * 3.8, 0.013, cz + 1.2); dr.scale.set(0.5, 0.5, 1); dr.rotation.x = -Math.PI / 2; } // floor drains
+    for (let k = 1; k <= per; k++) { const ccx = cx - W2 + 0.4 + k * P; K.tbox(0.4, Hg, 0.4, ccx, Hg / 2, mz, std(0xb4b6b8, 0.85, 0, 'concrete'), 2); K.tbox(0.42, 0.9, 0.42, ccx, 0.45, mz, haz, 0.5); } // columns down the middle (none in front of the door)
+    for (let k = 1; k <= per; k++) solid(cx - W2 + 0.4 + k * P, mz, 0.2, 0.2, Hg);
+    for (let k = 0; k < per; k++) K.strip(1.6, bayX(k), Hg, mz, false, stripC); // strip lights down the aisle
+    for (let k = 0; k < per; k += 2) { const dr = add(G.plane, std(0x2a2c2e, 0.5, 0.6, 'diamond'), bayX(k), 0.013, mz + 1.2); dr.scale.set(0.5, 0.5, 1); dr.rotation.x = -Math.PI / 2; } // floor drains
     // the +x wall (beside the last bay): tall cabinets, a roll cabinet, a tyre rack, a fire extinguisher
-    const ex = cx + W2 - 0.45, cabM = D.cabMat(0x2f3a45), rz0 = n > 4 ? -2.6 : -D2 + 1.2;
+    const ex = cx + W2 - 0.45, cabM = D.cabMat(0x2f3a45), rz0 = cz + (n > 4 ? -2.6 : -D2 + 1.2);
     K.tbox(0.6, 2.0, 1.2, ex, 1.0, rz0, cabM, 0.6); solid(ex, rz0, 0.3, 0.6, 2);
     bx(0.6, 1.0, 1.0, ex, 0.5, rz0 + 1.3, std(0x1f5fa8, 0.35, 0.4)); for (let k = 0; k < 5; k++) bx(0.02, 0.012, 0.8, ex - 0.31, 0.2 + k * 0.17, rz0 + 1.3, std(0xd8dadc, 0.25, 0.9)); bx(0.62, 0.04, 1.02, ex, 1.02, rz0 + 1.3, std(0x1a1a1a, 0.6)); solid(ex, rz0 + 1.3, 0.3, 0.5, 1);
     if (n <= 4) { K.tyres(ex - 0.05, rz0 + 2.6, 3); K.tyres(ex - 0.05, rz0 + 3.4, 2); solid(ex - 0.05, rz0 + 3.0, 0.45, 0.85, 1); }
-    K.cyl(0.08, 0.5, ex + 0.2, 0.95, rz0 - 0.85, std(0xc62828, 0.35, 0.3)); bx(0.02, 0.3, 0.22, cx + W2 - 0.16, 1.6, cz + rz0 - 0.85, D.signMat('fire', ['FIRE'], '#c62828', '#ffffff', 96, 128, false));
+    K.cyl(0.08, 0.5, ex + 0.2, 0.95, rz0 - 0.85, std(0xc62828, 0.35, 0.3)); bx(0.02, 0.3, 0.22, cx + W2 - 0.16, 1.6, rz0 - 0.85, D.signMat('fire', ['FIRE'], '#c62828', '#ffffff', 96, 128, false));
     // signs: a parody oil brand and a speed shop banner high on the walls
     if (!FX.gsign) {
       add(G.plane, D.signMat('glug', ['GLUG', 'MOTOR OIL · SINCE 1961'], '#1b3a6b', '#ffd23f', 256, 96, false, '900 44px Arial'), cx + W2 - 0.16, 2.6, cz + (n > 4 ? 2.6 : 0)).scale.set(1.8, 0.68, 1);
@@ -837,19 +851,19 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       bx(0.12, 0.14, 0.2, bxc2 - bl / 2 + 0.25, 1.0, fz, std(0x1f5fa8, 0.4, 0.5)); // a vice
       K.drum(bxc2 + bl / 2 + 0.05, fz + 0.9, 0x1f5fa8); solid(bxc2 + bl / 2 + 0.05, fz + 0.9, 0.3, 0.3, 1);
     } else {
-      for (let k = 0; k < per; k++) bx(2.6, 0.6, 0.36, cx - W2 + 2.3 + k * 3.8, 3.15, cz - D2 + 0.3, cabM);
+      for (let k = 0; k < per; k++) bx(2.6, 0.6, 0.36, bayX(k), 3.15, cz - D2 + 0.3, cabM);
     }
     for (let k = 0; k < per; k++) { // cabinets high over the back row (or a tyre rack), a tool wall under them
-      const bxc = cx - W2 + 2.3 + k * 3.8, wz = cz + D2 - 0.16, tw = FX.tools;
+      const bxc = bayX(k), wz = cz + D2 - 0.16, tw = FX.tools;
       mark('tools', bxc, 1.4, wz);
       if (tw?.tyres && (!tw.tools || k % 2 === 0)) tyreRack(bxc, wz); else bx(2.6, 0.6, 0.36, bxc, 3.15, cz + D2 - 0.3, cabM);
       if (tw?.tools && (!tw.tyres || k % 2 === 1 || per === 1)) toolWall(bxc, wz);
     }
-    mark('lift', cx - W2 + 2.3, 1.0, cz + D2 - 3.2);
-    if (FX.lift) carLift(cx - W2 + 2.3, cz + (n > 4 ? D2 - 3.2 : D2 - 3.2));
+    mark('lift', bayX(0), 1.0, cz + D2 - 0.6 - hb);
+    if (FX.lift) carLift(bayX(0), cz + D2 - 0.6 - hb, Math.max(3.2, Hg - 0.45), Math.max(1.62, P / 2 - 0.28));
     mark('lounge', cx + W2 - LOUNGE / 2, 0.6, cz + D2 / 2);
     if (FX.lounge) garageLounge(cx + W2 - LOUNGE, cx + W2, cz + (n > 4 ? 0.8 : 0.4), cz + D2, FX.lounge.kind);
-    return { w, d };
+    return { w, d, zc: gs.zc, hg: Hg };
   }
   // a hangar: a row of aircraft bays nose-on to the big doors on the +z wall, a walkway along the back, the door you
   // came in by on the -x wall at the back (sized for the jet: about 10 m across the wings and 15 m long).
@@ -980,7 +994,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     add(new THREE.PlaneGeometry(0.9, 0.6), texMat('nosmoke', 96, 64, (c, W2, H2) => { c.fillStyle = '#fff'; c.fillRect(0, 0, W2, H2); c.strokeStyle = '#c62828'; c.lineWidth = 6; c.beginPath(); c.arc(W2 / 2, 26, 18, 0, 7); c.stroke(); c.beginPath(); c.moveTo(W2 / 2 - 13, 13); c.lineTo(W2 / 2 + 13, 39); c.stroke(); c.fillStyle = '#111'; c.fillRect(W2 / 2 - 12, 24, 22, 5); c.font = '900 11px Arial'; c.textAlign = 'center'; c.fillText('NO SMOKING', W2 / 2, 58); }, true), -w / 2 + 0.16, 2.0, BZ + 6).rotation.y = Math.PI / 2;
     return { w };
   }
-  let entry, exit, lit, ly = 3.6, ceil = 3.4, half;
+  let entry, exit, lit, ly = 3.6, ceil = 3.4, half, zc = 0; // (zc: a garage room's middle is this far from its door: it grew back for a long vehicle)
   if (part === 'garage' && isHangar(p)) {
     H = HH;
     const n = Math.max(1, Math.min(4, p.slots)), { w } = hangarRoom(n), dz = -HD / 2 + 3.5;
@@ -988,11 +1002,11 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     entry = { x: x - w / 2 + 2.4, z: z + dz, h: Math.PI / 2 }; exit = { x: x - w / 2 + 0.7, z: z + dz };
     lit = { x, z }; ly = HH - 1; ceil = HH - 0.4; half = [w / 2, HD / 2];
   } else if (part === 'garage') {
-    H = 3.6;
-    const n = Math.max(2, p.slots), G2 = garageRoom(0, 0, n);
+    const n = Math.max(2, p.slots), G2 = garageRoom(0, 0, n, B);
+    H = G2.hg; zc = G2.zc; ceil = G2.hg - 0.2;
     frontDoor(-G2.w / 2 + 0.15, 0, Math.PI / 2);
     entry = { x: x - G2.w / 2 + 2.4, z, h: Math.PI / 2 }; exit = { x: x - G2.w / 2 + 0.7, z };
-    lit = { x, z }; ly = 3.3; half = [G2.w / 2, G2.d / 2];
+    lit = { x, z: z + zc }; ly = G2.hg - 0.3; half = [G2.w / 2, G2.d / 2];
     workshop(-G2.w / 2, hasModShop(p)); // the workbench beside the door: E buys the mod shop upgrade, or (with it) the tools are in
   } else {
     const Wd = L.w, Dp = L.d, dx = -Wd / 2 + 1.6;
@@ -1102,11 +1116,24 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   if (!photo) addBoxes(owner, boxes);
   const R2 = {
     kind: 'home', own: true, prop: p, part, under: true, store: { name: fullName(p), alarmed: false, alarm: false, progress: 0, cooldown: 0 },
-    group: g, owner, people: [], x, y, z, w: 60, d: 60, cs: 1, sn: 0, exit, entry, spots, parked, bays: cars, ceil, half, focus,
+    group: g, owner, people: [], x, y, z: z + zc, w: 60, d: 60, cs: 1, sn: 0, exit, entry, spots, parked, bays: cars, ceil, half, focus, // (z: the room's middle)
+    big: B ? [B.len, B.wid, B.hgt].join(',') : '', // (sent to a guest let in at the door: main.js answerRing)
     lx: lit.x, lz: lit.z, ly, light: moodLight,
     onLeave() { for (const c of parked) { scene.remove(c.v.mesh); freeCarMesh(c.v.mesh); } parked.length = 0; },
   };
   return R2;
+}
+// the biggest of some garage records' vehicles, { len, wid, hgt } (each the largest of any of them), or null
+function bigOf(list) {
+  let B = null;
+  for (const c of list) { const T = TYPES[c.ti]; if (!T) continue; B = B || { len: 0, wid: 0, hgt: 0 }; B.len = Math.max(B.len, T.len); B.wid = Math.max(B.wid, T.wid); B.hgt = Math.max(B.hgt, T.hgt); }
+  return B;
+}
+// a guest's garage (main.js ringAnswered, before going in): the owner's room's big ('len,wid,hgt' or '')
+let guestBig = null;
+export function setGuestBig(str) {
+  const a = String(str || '').split(',').map(Number);
+  guestBig = a.length === 3 && a.every((n) => Number.isFinite(n) && n >= 0 && n < 20) ? { len: a[0], wid: a[1], hgt: a[2] } : null;
 }
 // a shop picture of place p's room with option oi of category ci in it (furnthumbs.js): the room, built at the origin out
 // of the scene (nothing to collide with); free it with freePhoto(R)

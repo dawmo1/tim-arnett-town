@@ -710,8 +710,9 @@ function stepTank(v, inp, dt) {
   const fx = Math.sin(v.h), fz = Math.cos(v.h), rx = -Math.cos(v.h), rz = Math.sin(v.h);
   let vf = v.vx * fx + v.vz * fz, vr = v.vx * rx + v.vz * rz;
   const thr = alive ? (inp.throttle ? 1 : 0) - (inp.brake ? 1 : 0) : 0;
-  const want = thr > 0 ? T.max : thr < 0 ? -T.max * 0.45 : 0;
-  vf += clamp(want - vf, -T.acc * (thr ? 1 : 1.6) * dt, T.acc * dt);
+  const tn = tuneOf(v), vmax = T.max * tn.max, acc = T.acc * tn.acc; // (an engine upgrade from the mod shop)
+  const want = thr > 0 ? vmax : thr < 0 ? -vmax * 0.45 : 0;
+  vf += clamp(want - vf, -acc * (thr ? 1 : 1.6) * dt, acc * dt);
   vr *= Math.exp(-9 * dt);
   const steer = alive ? inp.steer || 0 : 0;
   const yaw = steer * T.turn * (vf < -0.5 ? -1 : 1) * (1 - 0.35 * Math.min(1, Math.abs(vf) / T.max));

@@ -31,12 +31,15 @@ export function stepPlane(v, inp, dt, hitWalls) {
   v.ab = ab > 1 ? 1 : 0;
   if (onGround || v.gear === undefined) v.gear = 1;
   const drag = T.jet && v.gear ? 1.2 : 1; // gear down: draggy
-  sp += ((alive ? v.thr * T.acc * ab : 0) - T.acc * drag * (sp / T.max) ** 2 - 9.8 * Math.sin(v.pitch)) * dt;
+  // an engine tune bought in a hangar (garage.js mod menu, v.mods.engine 0-4): more thrust (+8% a level) and a top
+  // speed that settles higher (+4% a level)
+  const eng = (v.mods && v.mods.engine) | 0, thrust = T.acc * (1 + 0.08 * eng), vmax = T.max * (1 + 0.04 * eng);
+  sp += ((alive ? v.thr * thrust * ab : 0) - thrust * drag * (sp / vmax) ** 2 - 9.8 * Math.sin(v.pitch)) * dt;
   if (onGround) {
     const rough = land && [W.C.lawn, W.C.park, W.C.wood, W.C.sand, W.C.cemetery].includes(W.classAt(v.x, v.z));
     sp -= (0.4 + (rough ? 1.2 : 0) + (inp.brake && v.thr === 0 ? 6 : 0)) * dt;
   }
-  sp = clamp(sp, 0, T.max * (T.jet ? 1.6 : 1.3));
+  sp = clamp(sp, 0, vmax * (T.jet ? 1.6 : 1.3));
   const lift = smooth(T.stall * 0.7, T.stall, sp); // 0 = no lift .. 1 = flying
   // pitch input eases in and out (about 0.2 s) so the nose doesn't jerk
   v.pinS = (v.pinS || 0) + (((inp.up ? 1 : 0) - (inp.down ? 1 : 0)) - (v.pinS || 0)) * Math.min(1, dt * 5);

@@ -4395,7 +4395,8 @@ function gotRing(e) {
   rings.push({ from: e.from, name, p, at: performance.now() });
   fx.soundDoorbell(); ui.addFeed(`${name} is at your door`);
 }
-function answerRing(r, ok) { sendEvent('ringAns', { to: r.from, p: r.p.id, ok: ok ? 1 : 0, n: me.name, pt: interior.room?.part === 'garage' ? 'garage' : 'home' }); if (ok) { myGuests.add(r.from); ui.flashPrompt(`You let ${r.name} in`); } }
+// (sz: the garage's bays, sized for the biggest car in it: the guest builds the same room)
+function answerRing(r, ok) { sendEvent('ringAns', { to: r.from, p: r.p.id, ok: ok ? 1 : 0, n: me.name, pt: interior.room?.part === 'garage' ? 'garage' : 'home', sz: interior.room?.big || '' }); if (ok) { myGuests.add(r.from); ui.flashPrompt(`You let ${r.name} in`); } }
 function ringAnswered(e) {
   if (!ringing || ringing.uid !== e.from || ringing.p.id !== e.p) return;
   const p = ringing.p, who = ringing.name; ringing = null;
@@ -4404,6 +4405,7 @@ function ringAnswered(e) {
   ui.flashPrompt(`${who} let you in`); hostOf = { uid: ringing?.uid ?? e.from, name: who, p, gone: 0 };
   me.crouch = false; me.move = null; cover.leave(); anim.stop(); myAct = null;
   const part = e.pt === 'garage' && property.hasGarage(p) ? 'garage' : property.hasHome(p) ? 'home' : 'garage'; // (the room they're in)
+  property.setGuestBig(e.sz);
   if (!propcut.walkIn(p, part, me, true)) enterHome(p, part, -1, false, true);
 }
 // a few times a second: rings time out; one waiting at the door comes up as a choice when you're free to answer
@@ -4500,8 +4502,9 @@ function useHome() {
     ]);
   }
   else if (s.kind === 'car') {
-    if (!property.hasModShop(p)) { driveOut(p, s.slot); return; }
-    choose(s.c.v.T.name, property.fullName(p), [{ label: 'Drive it out', go: () => driveOut(p, s.slot) }, { label: 'Customize', sub: 'Your mod shop: paint, wheels, performance and more', go: () => customizeHere(p, s) }]);
+    const hangarMod = property.isHangar(p) && s.c.v.T.mil; // (your jet or tank: a hangar's crew does its mods, no upgrade needed)
+    if (!property.hasModShop(p) && !hangarMod) { driveOut(p, s.slot); return; }
+    choose(s.c.v.T.name, property.fullName(p), [{ label: 'Drive it out', go: () => driveOut(p, s.slot) }, { label: 'Customize', sub: hangarMod ? 'Hangar crew: paint, engine and armor' : 'Your mod shop: paint, wheels, performance and more', go: () => customizeHere(p, s) }]);
   } else if (s.kind === 'modbench') {
     if (property.hasModShop(p)) { ui.flashPrompt('Walk up to a car and press E to customize it'); return; }
     openShop('Garage upgrade', [{ label: 'Mod shop', sub: 'Customize your cars right here in your garage: everything the drive-in shops do', price: property.MODSHOP_PRICE,
@@ -4515,7 +4518,7 @@ function customizeHere(p, s) {
   // the other cars in the garage step out of the picture while you work on this one (the camera swings round it)
   const hid = (R?.parked || []).map((c) => c.v).filter((o) => o && o !== v);
   for (const o of hid) o.mesh.visible = false; // (garage cars are only looks, outside the vehicles loop: nothing else shows them)
-  bodyShop(v, { name: `${property.fullName(p)} · Mod shop`, bounds: R?.half ? { x: R.x, z: R.z, hx: R.half[0], hz: R.half[1] } : null, closed: () => { garage.setMods(s.slot, v.mods); for (const o of hid) if (o.mesh) o.mesh.visible = true; } });
+  bodyShop(v, { name: `${property.fullName(p)} · Mod shop`, bounds: R?.half ? { x: R.x, z: R.z, hx: R.half[0], hz: R.half[1], top: R.y + (R.ceil || 3.4) } : null, closed: () => { garage.setMods(s.slot, v.mods); for (const o of hid) if (o.mesh) o.mesh.visible = true; } });
 }
 // the help box at a door (Dain 2026-12-08: he didn't know E opens them; only these spots get one): your door or a For
 // Sale sign on foot, your garage spot at the wheel, the door inside your place. Also puts you back in the room if you
