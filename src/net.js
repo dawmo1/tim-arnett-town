@@ -10,7 +10,7 @@ const V = '10.12.2';
 export const ROOM = 'WORLD';
 export const net = {
   online: false, connected: false, uid: 'me', offset: 0, room: ROOM, players: {}, admins: {}, error: '',
-  handlers: { player() {}, playerGone() {}, vehicle() {}, vehicleGone() {}, cops() {}, event() {}, chat() {}, world() {}, reconnected() {}, fastVeh() {}, amb() {}, cellsOff() {} },
+  handlers: { player() {}, playerGone() {}, vehicle() {}, vehicleGone() {}, cops() {}, event() {}, chat() {}, world() {}, reconnected() {}, banned() {}, fastVeh() {}, amb() {}, cellsOff() {} },
   // cells: the fast per-area state is on (false once the database refuses a write there: the rules that allow it
   // aren't published yet, so everything goes back to the old full-rate players/vehicles writes)
   cells: true,
@@ -132,7 +132,15 @@ export async function connect() {
       const t = setTimeout(res, 3000);
       M.onValue(M.ref(db, '.info/serverTimeOffset'), (s) => { net.offset = s.val() || 0; clearTimeout(t); res(); });
     });
+    // banned (admin console ban / kick, bans/{uid}): solo mode with the reason; the rules refuse a banned account's
+    // presence, chat, events and texts anyway, so a modified client gets nowhere either
+    try {
+      const b = (await M.get(M.ref(db, 'bans/' + net.uid))).val();
+      if (b && b.u > Date.now() + net.offset) { net.banned = b; net.error = banText(b); return false; }
+    } catch { /* rules not published yet: no bans */ }
     net.online = true;
+    // a ban that comes in while we're on: main.js sends us back to the menu (the line above takes it from there)
+    M.onValue(M.ref(db, 'bans/' + net.uid), (s) => { const b = s.val(); if (b && b.u > Date.now() + net.offset) { net.banned = b; net.handlers.banned(b); } }, () => {});
     M.onValue(M.ref(db, '.info/connected'), (s) => {
       const up = s.val() === true, was = net.connected;
       net.connected = up;
@@ -580,6 +588,27 @@ export function saveProfile(p) {
 // a name (case-insensitive); accountPw/{uid} keeps the password where only admins can read it, so they can tell a
 // player who forgot. A guest who makes an account keeps the same uid, so their progress comes along.
 const DOMAIN = '@players.tim-arnett-town.local';
+// ---------- bans and kicks (Dain, 2026-12-17: "ban or kick accounts") ----------
+// bans/{uid} = { u: until (server ms; PERMA for good), r: reason, n: their name, b: the admin's uid, t: now }. Only
+// admins write it (rules); the player reads their own. A kick is a 2-minute ban, so it holds on a modified client too.
+// A guest who clears their browser gets a new uid: an account (name + password) keeps its uid, so bans stick to it.
+export const PERMA = 9e15;
+export function banText(b) {
+  const left = b.u - (Date.now() + net.offset), why = b.r ? ' (' + String(b.r).slice(0, 120) + ')' : '';
+  if (b.u >= PERMA) return 'This account is banned from online play' + why + '. Solo play still works.';
+  const m = Math.ceil(left / 60000), t = m < 90 ? m + ' minute' + (m === 1 ? '' : 's') : m < 2880 ? Math.round(m / 60) + ' hours' : Math.round(m / 1440) + ' days';
+  return 'Banned from online play for ' + t + why + '. Solo play still works.';
+}
+export async function banUser(uid, mins, reason, name) {
+  await M.set(M.ref(db, 'bans/' + uid), { u: mins ? Math.round(Date.now() + net.offset + mins * 60000) : PERMA, r: String(reason || '').slice(0, 120), n: String(name || '').slice(0, 24), b: net.uid, t: M.serverTimestamp() });
+  M.remove(M.ref(db, 'rooms/' + ROOM + '/players/' + uid)).catch(() => {}); // off the list for everyone at once
+}
+export const unbanUser = (uid) => M.remove(M.ref(db, 'bans/' + uid));
+export async function listBans() {
+  const all = (await M.get(M.ref(db, 'bans'))).val() || {}, now = Date.now() + net.offset;
+  return Object.entries(all).filter(([, b]) => b && b.u > now).map(([uid, b]) => ({ uid, ...b }));
+}
+export async function uidOfAccount(name) { const id = await M.get(M.ref(db, 'usernames/' + nameKey(name))); return id.exists() ? id.val() : null; }
 export const nameKey = (n) => String(n || '').trim().toLowerCase();
 export const validAccountName = (n) => /^[a-z0-9_]{3,16}$/.test(nameKey(n));
 const mail = (n) => nameKey(n) + DOMAIN;

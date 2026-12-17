@@ -1645,6 +1645,7 @@ function followNet(v, dt) {
   v.vx = t.vx; v.vz = t.vz;
   v.speed = t.vx * Math.sin(v.h) + t.vz * Math.cos(v.h); // wheels, speedo, the passenger's camera
 }
+net.handlers.banned = () => { saveNow(); location.reload(); }; // banned while on (admin console): back to the menu, which shows why (net.js connect)
 net.handlers.reconnected = () => { sendT = 0; slowAt = 0; fastSt.last = null; for (const v of vehicles) if (v.fst) v.fst.last = null; if (me.veh && !me.seat) writeVeh(me.veh, true); }; // net.js already put our player record back
 net.handlers.vehicleGone = (id) => { pendingVeh.delete(id); farVeh.delete(id); const v = vehById.get(id); if (!v) return; if (me.veh === v && me.seat) ejectMe(); resetVehicle(v); };
 net.handlers.event = (e) => {
@@ -1655,6 +1656,7 @@ net.handlers.event = (e) => {
     // (sx/sy/sz: where the shot came from, hy: how high it struck you: the hit-direction arc and your flinch)
     case 'hit': {
       if (e.to !== net.uid || shotBlocked(e) || me.shield > 0) break; // (spawn protection: no knockdowns, burns or taser either)
+      if (casinoSafe(e.by === 'the police' ? 'police' : e.np ? '' : e.from)) break; // (no player fights in a casino)
       const r = !e.np && remotes.get(e.from), src = e.sx !== undefined ? { x: +e.sx, z: +e.sz, hy: e.hy } : r ? { x: r.x, z: r.z, hy: e.hy } : null;
       // (in a vehicle, a gunshot mostly hits the vehicle: wg = the shooter already saw it go through a window)
       if (e.stun) { if (!me.veh && !me.dead) { knockMe({ x: +e.ix || 0, y: 0.5, z: +e.iz || 0 }, 4.5); fx.soundTaser(); } break; } // a taser (0.9.00)
@@ -2279,8 +2281,12 @@ function blastThroughVeh() {
 }
 // src (optional): { x, z, hy? } where the blow came from: the red arc round the crosshair points there, and you flinch
 // away from it (hy: how high it struck, for a head / gut / leg flinch)
+// Casinos are no-kill zones between players (Dain, 2026-12-17): while you're inside one (the Arnett Belle's floor or a
+// casino hall: interior kind 'casino') nothing another player does hurts you. Checked on your own screen, where every
+// player hit lands, so the shooter's game can't get round it. Police and townspeople still can.
+const casinoSafe = (bu) => !!bu && bu !== 'police' && bu !== net.uid && interior.room?.kind === 'casino';
 function damageMe(dmg, by, bu, imp, src = null) {
-  if (me.dead || dmg <= 0 || adm.god || me.shield > 0) return; // (spawn protection: nothing hurts you for 30 s, unless you shoot)
+  if (me.dead || dmg <= 0 || adm.god || me.shield > 0 || casinoSafe(bu)) return; // (spawn protection: nothing hurts you for 30 s, unless you shoot)
   sinceHurt = 0;
   if (src) ui.hurtFrom(angDiff(camYaw, Math.atan2(src.x - me.x, src.z - me.z)));
   dmg *= 0.38 * drugs.dmgTaken(); // the player is tougher than everyone else (about 2.6x the health, bar still reads 0-100; buffed from 0.45 2026-12-11); high on ice: tougher still

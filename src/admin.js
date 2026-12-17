@@ -4,7 +4,7 @@ import * as W from './world.js';
 import { TYPES } from './vehicles.js';
 import { sky, msToHour } from './daynight.js';
 import * as ui from './ui.js';
-import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport } from './net.js';
+import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport, banUser, unbanUser, listBans, uidOfAccount, PERMA } from './net.js';
 import { forgetImages, imageIds } from './decals.js';
 
 // cheat state main.js reads every frame
@@ -95,6 +95,14 @@ function findPlayer(q, quiet = false) {
 }
 // The target at the start of args (a name may run over several words: the longest run that is exactly someone's name
 // wins), or 'all'. Returns { t, all, rest } or null after saying why.
+// ban / unban: someone online (any way the console matches players), else an account name, else a raw uid
+async function anyone(args) {
+  for (let k = args.length; k >= 1; k--) { const hit = matchPlayers(args.slice(0, k).join(' '), true); if (hit.length === 1) return { uid: hit[0].uid, name: hit[0].raw, rest: args.slice(k) }; }
+  const q = args[0]; if (!q) return null;
+  const u = await uidOfAccount(q).catch(() => null); if (u) return { uid: u, name: q, rest: args.slice(1) };
+  if (/^[A-Za-z0-9]{20,40}$/.test(q)) return { uid: q, name: '', rest: args.slice(1) };
+  return null;
+}
 function takeTarget(args, allowAll = true) {
   if (!args.length) { findPlayer(''); return null; }
   if (ALL.test(args[0])) { if (!allowAll) { err("That one can't go to everyone at once."); return null; } return { all: true, rest: args.slice(1) }; }
@@ -315,7 +323,46 @@ const CMDS = {
   kick: { a: 1, use: '<player> [reason]', help: 'Send a player to the menu (2 min block)', run(a) {
     const r = takeTarget(a, false); if (!r) return;
     if (r.t.uid === net.uid) return err("You can't kick yourself.");
-    remote('kick', r, { reason: r.rest.join(' ').slice(0, 80) }, 'kicked');
+    const reason = r.rest.join(' ').slice(0, 80);
+    remote('kick', r, { reason }, 'kicked');
+    // (and a 2-minute ban on the server, so a modified client can't just stay or come straight back)
+    banUser(r.t.uid, 2, reason ? 'kicked: ' + reason : 'kicked', r.t.raw).catch(() => print('(the 2-minute block needs the new database rules published; the kick still went out)', 'dim'));
+  } },
+  ban: { a: 1, use: '<player | account name | uid> [30m | 12h | 7d | perm] [reason]', help: 'Ban an account from online play (default: for good)', async run(a) {
+    if (!net.online) return err('Offline: bans are on the online server.');
+    const r = await anyone(a); if (!r) return err('ban <player | account name | uid> [30m | 12h | 7d | perm] [reason]  (no online player, account or uid matches)');
+    if (r.uid === net.uid) return err("You can't ban yourself.");
+    if (net.admins[r.uid] === true) return err("That's an admin: take their admin away first.");
+    let mins = 0, rest = r.rest;
+    const d = /^(\d+)(m|h|d)$|^(perm|forever|permanent)$/i.exec(rest[0] || '');
+    if (d) { mins = d[3] ? 0 : +d[1] * { m: 1, h: 60, d: 1440 }[d[2].toLowerCase()]; rest = rest.slice(1); }
+    const reason = rest.join(' ').slice(0, 120);
+    try {
+      await banUser(r.uid, mins, reason, r.name);
+      const on = playersList().find((x) => x.uid === r.uid);
+      if (on) sendEvent('adm', { op: 'kick', to: r.uid, reason: 'banned' + (reason ? ': ' + reason : '') });
+      ok(`${r.name || r.uid} banned ${mins ? 'for ' + d[0] : 'for good'}${reason ? ' (' + reason + ')' : ''}${on ? ', and kicked' : ''}`);
+    } catch (e) { err('Ban failed: ' + (/permission/i.test(e.code || e.message || '') ? 'refused (are the new database rules published? are you an admin?)' : e.code || e.message)); }
+  } },
+  unban: { a: 1, use: '<account name | uid | name from bans>', help: 'Lift a ban', async run(a) {
+    if (!net.online) return err('Offline: bans are on the online server.');
+    const q = a.join(' '); if (!q) return err('unban <account name | uid>');
+    try {
+      const all = await listBans(), l = q.toLowerCase();
+      let hit = all.find((b) => b.uid === q) || all.find((b) => String(b.n || '').toLowerCase() === l);
+      if (!hit) { const u = await uidOfAccount(q).catch(() => null); hit = u && all.find((b) => b.uid === u); }
+      if (!hit) return err(`No active ban for "${q}" (bans lists them).`);
+      await unbanUser(hit.uid); ok(`${hit.n || hit.uid} unbanned`);
+    } catch (e) { err('Unban failed: ' + (e.code || e.message)); }
+  } },
+  bans: { a: 1, help: 'List active bans', async run() {
+    if (!net.online) return err('Offline: bans are on the online server.');
+    try {
+      const all = await listBans();
+      if (!all.length) return print('No active bans.', 'dim');
+      for (const b of all) print(`${b.n || '?'}  ·  ${b.u >= PERMA ? 'for good' : 'until ' + new Date(b.u - net.offset).toLocaleString()}${b.r ? '  ·  ' + b.r : ''}  ·  ${b.uid}`);
+      ok(`${all.length} ban${all.length === 1 ? '' : 's'}`);
+    } catch (e) { err('Could not read bans (are the new database rules published?) ' + (e.code || e.message || '')); }
   } },
   kill: { a: 1, use: '[player|all]', help: 'Kill a player (or yourself)', run(a) { const r = targetOnly(a); if (!r) return; if (r.self) { if (playing()) C.killMe(); return; } remote('kill', r, {}, 'killed'); } },
   freeze: { a: 1, use: '<player|all|time> [on|off]', help: 'Freeze a player in place (again to let go), or the clock', run(a) {
