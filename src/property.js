@@ -259,8 +259,9 @@ function makeFront(p) {
   // floodlights on the header
   for (const s of [mid - DW / 2 + 1.5, mid + DW / 2 - 1.5]) { box(0.7, 0.3, 0.6, M.frame, s, DH + 0.75, 0.6); box(0.6, 0.06, 0.5, M.lamp, s, DH + 0.58, 0.62); }
   // the sign on the header (or on the wall above it if there's room)
-  const short = p.name.replace(/^Davenport Municipal /, '').replace(/^West Ramp /, '').replace(/^East Ramp /, '').toUpperCase();
-  const tex = textTexture([short, p.town === 'Davenport' ? 'DAVENPORT MUNICIPAL AIRPORT' : 'QUAD CITY INTERNATIONAL'], { w: 768, h: 160, bg: '#f2c12e', fg: '#16181b', size: 78 });
+  const short = (p.sign || p.name.replace(/^Davenport Municipal /, '').replace(/^West Ramp /, '').replace(/^East Ramp /, '')).toUpperCase();
+  const field = p.field || (p.town === 'Davenport' ? 'DAVENPORT MUNICIPAL AIRPORT' : 'QUAD CITY INTERNATIONAL'); // (a hangar off the airports names its own field)
+  const tex = textTexture([short, field], { w: 768, h: 160, bg: '#f2c12e', fg: '#16181b', size: 78 });
   const sm = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(DW * 0.55, 10), Math.min(DW * 0.55, 10) * 160 / 768), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
   const sy = wallH - DH > 2.4 ? DH + 1.4 + sm.geometry.parameters.height / 2 : DH + 0.3;
   sm.position.copy(at(mid, sy, wallH - DH > 2.4 ? 0.08 : 0.52)); sm.rotation.y = yaw; g.add(sm);
