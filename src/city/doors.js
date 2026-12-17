@@ -6,10 +6,11 @@
 // - the tile's own buildings: house front doors, garage doors, the painted doors of storefronts, truck docks (tile.js)
 // - the region modules: property doors and garage spots (`props`), businesses (`biz`), the 1:1 towns' real shops (`stores`),
 //   the spot in front of each ATM (`atms`)
-// - the mod shops' roll-up doors (shopdoors.js) and the airport hangars (hangars.js)
+// - the mod shops' roll-up doors (shopdoors.js), the airport hangars (hangars.js) and the crew businesses (crewspots.js)
 // - anything registered at run time with addDoor (economy.js: the walk-in stores it plans before the tiles round them build)
 import { HANGAR_DOORS } from './hangars.js';
 import { MODSHOP_DOORS } from './shopdoors.js';
+import { SPOTS as CREW_BIZ } from './crewspots.js';
 import { regionsIn } from '../regions/index.js';
 
 const extra = [];
@@ -25,6 +26,8 @@ function fixed() {
   // mod shops: the door is 4.2 m wide and cars drive straight in, so the lot in front of it stays clear for 8 m
   for (const [, x, z, h] of MODSHOP_DOORS) for (const d of [1.2, 3.8, 6.4]) out(statics, x, z, h, d, 2.8, true);
   for (const [x, z] of HANGAR_DOORS) statics.push({ x, z, r: 6, car: true });
+  // crew businesses (crewspots.js): the door and the yard in front of it, where the jobs' vans pull up
+  for (const s of CREW_BIZ) { statics.push({ x: s.x, z: s.z, r: 1.6 }); for (const d of [3, 7]) out(statics, s.x, s.z, s.h + Math.PI, d, 3, true); }
   return statics;
 }
 

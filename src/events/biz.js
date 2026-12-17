@@ -102,20 +102,21 @@ export default [
       const l = lane(4, 90, J.door) || lane(4, 180, J.door), drop = dropNear(J.door.x, J.door.z, 1200, 2600) || dropNear(J.door.x, J.door.z, 600, 1600);
       if (!l || !drop) return false;
       base(ev, J, 'Sell run'); ev.drop = drop; ev.x = l.kx; ev.z = l.kz;
-      ev.van = jobCar(ev, V.VAN, l.kx, l.kz, l.h, 0x1c1d20);
+      ev.what = J.what || 'van'; // (a crew business's job can bring its own vehicle and risk: crewbiz.js)
+      ev.van = jobCar(ev, J.ti ?? V.VAN, l.kx, l.kz, l.h, 0x1c1d20);
       // what goes wrong (security makes both less likely)
       const r = Math.random(), k = J.secure ? 0.5 : 1;
-      ev.risk = r < 0.22 * k ? 'cops' : r < 0.22 * k + 0.25 * k ? 'rivals' : '';
-      line(ev, `Get in the *van* outside the *${J.name}*`); aim(ev, ev.van, 'The sell van', true);
+      ev.risk = J.risk ?? (r < 0.22 * k ? 'cops' : r < 0.22 * k + 0.25 * k ? 'rivals' : '');
+      line(ev, `Get in the *${ev.what}* outside the *${J.name}*`); aim(ev, ev.van, `The sell ${ev.what}`, true);
       ev.leg = () => { line(ev, `Deliver the *${J.product}* to the buyer on *${drop.name}*`); aim(ev, drop, `Buyer: ${drop.name}`, false); };
       return true;
     },
     update(ev, dt) {
       const v = ev.van;
-      if (!guard(ev, v, dt, 'van', ev.leg)) return;
+      if (!guard(ev, v, dt, ev.what, ev.leg)) return;
       if (!ev.got) {
         if (K.P.veh !== v) return;
-        ev.got = true; ev.legT = ev.t; ev.limit = 420;
+        ev.got = true; ev.legT = ev.t; ev.limit = ev.J.limit || 420;
         ev.leg();
         K.ctx.cargoOn?.(v, 'van', ev.J.product, Math.round(ev.J.value * 0.5));
         if (ev.risk === 'cops') { crime('tipoff', v.x, v.y || 0, v.z); setTimeout(() => { if (!ev.done) mission(ev, 'The police were tipped off. Lose them or reach the buyer.', 6); setTimeout(() => { if (!ev.done && !ev.out) mission(ev, ev.line, 0); }, 6500); }, 2500); }

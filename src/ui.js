@@ -199,7 +199,7 @@ export function setCrewHud(h) {
   const cap = h?.cap, line = h?.line || '';
   box.hidden = !(cap || line);
   if (!box.hidden) {
-    box.querySelector('.ln').textContent = cap ? (cap.contested ? `CONTESTED: ${cap.name}` : `${cap.war ? 'TAKING RIVAL TURF' : 'TAKING TURF'}: ${cap.name}`) : line;
+    box.querySelector('.ln').textContent = cap ? (cap.raid ? (cap.contested ? `GUARDED: ${cap.name.replace(/^RAIDING /, '')}` : cap.name) : cap.contested ? `CONTESTED: ${cap.name}` : `${cap.war ? 'TAKING RIVAL TURF' : 'TAKING TURF'}: ${cap.name}`) : line;
     const bar = box.querySelector('.bar'); bar.hidden = !cap;
     if (cap) { bar.firstElementChild.style.width = `${Math.round(cap.pct * 100)}%`; bar.classList.toggle('stall', !!cap.contested); }
   }
@@ -571,6 +571,9 @@ export const BLIP_TYPES = {
   player: { name: 'Players', color: '#40c4ff', tier: 0 },
   crew: { name: 'Your crew', color: '#40c4ff', tier: 0 }, // (drawn in the crew's own colour: b.tint)
   rival: { name: 'Rival crew (at war)', color: '#e53935', icon: ICON.skull, tier: 0 },
+  cbiz: { name: 'Crew business', color: '#ffb300', icon: ICON.case, tier: 0 }, // (drawn in the crew's own colour: b.tint)
+  cbizr: { name: 'Rival crew business (at war)', color: '#e53935', icon: ICON.case, tier: 0 },
+  cbizsale: { name: 'Building for a crew business', color: '#8a8f96', icon: ICON.case, tier: 1 },
   bounty: { name: 'Player with a contract on them', color: '#c62828', icon: ICON.skull, tier: 0 },
 };
 // one blip: typed blips get their colour + glyph (grey when b.dim); untyped ones (cops, players) keep b.color / b.label

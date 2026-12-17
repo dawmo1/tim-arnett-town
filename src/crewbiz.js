@@ -1,0 +1,461 @@
+// Crew businesses (Dain, 2026-12-17: "make it so leaders can start a crewwide business that are bigger businesses that
+// cost a bit more money with more risk but in return drive even bigger profits"). Online only, run from the Crew app's
+// Business tab (src/web/sites/crews.js). A crew can own one of each kind, each in a real building (SPOTS) it picks:
+// - the leader buys it from the crew treasury; it makes stock from supplies while someone in the crew is online
+//   (KINDS: a unit every `secs` seconds), and every sale's money goes back into the treasury
+// - supplies: a supply run (any member: steal a truck and bring it to the door) or bought from the treasury (officers)
+// - upkeep: a day's running cost from the treasury (paid automatically when it's due, if the treasury has it; up to
+//   3 days ahead by hand). Unpaid, production stops
+// - sell mission (officers start it): the stock goes into up to 4 vans; each crew member drives one to a buyer across
+//   town (events/biz.js bizsell, the cops are always told). A van that's lost loses its share
+// - heat: making and selling stock builds it. High heat brings a police raid: 3 minutes' warning, and unless someone
+//   from the crew is at the door when it lands, half the stock is seized
+// - rival crews at war with you can raid it: stand at the door for RAID_SECS with nobody from the owning crew close and
+//   they steal RAID_CUT of the stock, fenced at half price into their own treasury (once every RAID_GAP per business)
+// - whoever does a job for it (supply run, a van delivered, defending a raid) gets a small bonus into their own bank,
+//   paid by their own game (BONUS: it never touches the treasury), and is listed as a helper
+//
+// Database (rooms/WORLD, rules in database.rules.json, abuse cases in tools/rules-test.mjs):
+//   cbiz/{cid}/{kind} = { b: spot id, t: bought, u: upkeep paid until, sp: supplies, s: stock, pt: produced up to,
+//                         h: heat 0-100, pr?: police raid start, rx?: last rival raid, ot?: sale start,
+//                         o?: units still on the road, sl?: { 0-3: { n: units, u?: driver, c?: when they took it } },
+//                         hp?: { uid: { n, c: jobs done, t } } }
+// Treasury moves the rules tie to these: buying (bn stamp: the price), upkeep (bu: u moves on a day), supplies bought
+// (bs: sp to full, cost per unit), a van delivered (bd, i = kind + share: n x unit, the share gone, o down by n, taken
+// 60 s+ before), a rival raid (bx, i = cid/kind: half the stolen units' value). Production is bounded by time (a unit
+// per secs since pt) and supplies; the stamps are rl/{uid}/bp (probe) bn bu bs br (supply run) bd bx.
+import { net, fbDb, probeRules } from './net.js';
+import { STORY } from './story/mode.js';
+import { addBank } from './economy.js';
+import * as C from './crews.js';
+import { V } from './vehicles.js';
+import { startCrewJob, busy as bizBusy } from './biz.js';
+import { SPOTS } from './city/crewspots.js';
+
+// price / upkeep (a day) from the treasury; cap: units of stock (and of supplies); unit: what a unit sells for;
+// secs: a unit every secs while someone's online; supc: a unit of supplies bought; run: supplies a supply run brings;
+// heat: how fast it draws the police
+export const KINDS = {
+  print: { name: 'Counterfeit print shop', short: 'Print shop', product: 'fake bills', price: 150000, upkeep: 2000, cap: 60, unit: 1000, secs: 90, supc: 250, run: 30, heat: 0.8, ti: V.VAN, what: 'van', sell: 'Wash run', color: '#43a047' },
+  lab: { name: 'Drug lab', short: 'Drug lab', product: 'product', price: 250000, upkeep: 3500, cap: 80, unit: 1400, secs: 90, supc: 350, run: 40, heat: 1, ti: V.VAN, what: 'van', sell: 'Sell mission', color: '#8e24aa' },
+  dock: { name: 'Smuggling dock', short: 'Smuggling dock', product: 'smuggled cargo', price: 400000, upkeep: 5000, cap: 100, unit: 2000, secs: 108, supc: 500, run: 50, heat: 1.2, ti: V.TRUCK, what: 'truck', sell: 'Cargo run', color: '#1e88e5' },
+};
+export const ORDER = ['print', 'lab', 'dock'];
+export { SPOTS };
+export const spotById = (id) => SPOTS.find((s) => s.id === id);
+export const DAY = 86400000, PREPAY = 3; // upkeep is paid a day at a time, at most 3 days ahead
+export const MIN_SELL = 10, SHARE = 25, MAX_SHARES = 4; // a sale needs 10 units; a van carries up to 25 (at most 4 vans)
+export const SALE_TTL = 45 * 60000, MIN_DRIVE = 60000; // vans not delivered in 45 min are lost; a van takes 60 s+
+export const RAID_WARN = 180000, DEFEND_R = 70, SEIZE = 0.5; // police raid: 3 min warning; a member this close holds it
+export const HEAT_UNIT = 0.5, HEAT_SALE = 20, HEAT_RUN = 4, HEAT_DECAY = 6, HEAT_RAID = 50; // per unit, per sale, per run, an hour, raids from
+export const RAID_SECS = 45, RAID_R = 25, RAID_CUT = 0.25, RAID_GAP = 2 * 3600000; // rival raid
+export const BONUS = { supply: 1500, sell: 0.04, defend: 2500, raid: 0.1 }; // helpers' own pay: $, share of value, $, share of the take
+const OFFLINE_CUT = 15 * 60000; // production only counts while someone's on: a gap longer than this is skipped
+
+const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
+const W = C.db.W, TS = () => C.db.TS(), up = (o) => C.db.up(o);
+let ctx = null, timer = 0, off = null, uidOn = '';
+export const S = { all: {}, loaded: false };
+export let avail = null; // the crew business rules: null not known, true published, false refused
+let listener = null;
+export function setListener(f) { listener = f; }
+const changed = () => { try { listener?.(); } catch { /* page gone */ } C.poke?.(); };
+
+// main.js: { name(), pos(), playing(), dead(), inside(), others() -> [{ uid, x, z, dead }], feed, announce, text, sound,
+//   save, waypoint(x, z), crime(type, x, z) }
+export function initCrewBiz(c) {
+  ctx = c;
+  if (STORY) return;
+  clearInterval(timer); timer = setInterval(tick, 1000);
+  C.hooks.disband = (id, o) => { if (avail === true && S.all[id]) o[`${W}cbiz/${id}`] = null; };
+}
+export const online = () => !STORY && !!fbDb() && !!net.uid;
+export const ready = () => online() && S.loaded && C.ready();
+// my crew's business of a kind, or null
+export const mineOf = (k, cid = C.myId()) => { const r = cid && S.all[cid]?.[k]; return r && typeof r === 'object' && KINDS[k] ? r : null; };
+export const owned = (cid = C.myId()) => ORDER.filter((k) => mineOf(k, cid));
+const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
+export const upkeepLeft = (r) => num(r.u) - net.now();
+export const value = (k, n) => Math.floor(n) * KINDS[k].unit;
+// units a share of n units, for a sale of total
+export function shares(total) {
+  const n = Math.min(MAX_SHARES, Math.max(1, Math.ceil(total / SHARE))), out = [];
+  for (let i = 0; i < n; i++) out.push(Math.floor(total / n) + (i < total % n ? 1 : 0));
+  return out;
+}
+export const saleOn = (r) => !!r && (typeof r.o === 'number' || !!r.sl);
+export const raidOn = (r) => !!r && typeof r.pr === 'number';
+export const helpers = (r) => Object.entries(r?.hp || {}).map(([uid, h]) => ({ uid, n: String(h?.n || 'Player').slice(0, 16), c: num(h?.c) })).sort((a, b) => b.c - a.c);
+
+// ---------- listening ----------
+function listen() {
+  const d = fbDb(); if (!d || !net.uid) return;
+  if (uidOn === net.uid && off) return;
+  off?.(); uidOn = net.uid; S.loaded = false;
+  let first = true;
+  off = d.M.onValue(d.M.ref(d.db, W + 'cbiz'), (s) => {
+    const v = s.val(), was = S.all;
+    S.all = v && typeof v === 'object' ? v : {};
+    if (first) { first = false; S.loaded = true; mineAtLoad(); } else news(was, S.all);
+    changed();
+  }, () => { avail = false; S.loaded = true; changed(); });
+}
+// a share we took before a reload (the job went with the page): hand it back
+function mineAtLoad() {
+  const id = C.myId(); if (!id) return;
+  for (const k of owned(id)) for (const [i, sh] of Object.entries(mineOf(k)?.sl || {})) if (sh?.u === net.uid && !(job && job.k === k && job.i === +i)) up({ [`${W}cbiz/${id}/${k}/sl/${i}/u`]: null, [`${W}cbiz/${id}/${k}/sl/${i}/c`]: null }).catch(() => {});
+}
+function news(was, now) {
+  const id = C.myId(); if (!id || !C.ready()) return;
+  const a = was[id] || {}, b = now[id] || {};
+  for (const k of ORDER) {
+    const p = a[k], q = b[k], K = KINDS[k];
+    if (!q || typeof q !== 'object') { if (p) ctx.feed?.(`Your crew's ${K.short.toLowerCase()} was shut down`); continue; }
+    if (!p) { ctx.announce?.('CREW BUSINESS', `${K.name}: ${spotById(q.b)?.name || ''}`, K.color); continue; }
+    if (raidOn(q) && !raidOn(p)) {
+      ctx.announce?.('POLICE RAID', `Your ${K.short.toLowerCase()} is about to be raided. Get there to defend it`, '#e53935');
+      ctx.text?.('Crew', `The cops are about to raid your crew's ${K.name} at ${spotById(q.b)?.name}. Get there in 3 minutes or they take half the stock.`);
+      ctx.sound?.();
+    }
+    if (raidOn(p) && !raidOn(q)) {
+      const lost = num(p.s) - num(q.s);
+      if (lost > 0) ctx.announce?.('STOCK SEIZED', `The police took ${lost} units from your ${K.short.toLowerCase()}`, '#e53935');
+      else {
+        ctx.announce?.('RAID HELD OFF', `Your crew kept the police out of the ${K.short.toLowerCase()}`, '#43a047');
+        const sp = spotById(q.b), me = ctx.pos?.();
+        if (sp && me && !ctx.dead?.() && Math.hypot(me.x - sp.x, me.z - sp.z) < DEFEND_R + 10) { reward(k, BONUS.defend, 'Defended the crew business'); helped(k); }
+      }
+    }
+    if (typeof q.rx === 'number' && !(typeof p.rx === 'number' && Math.abs(q.rx - p.rx) < 60000)) { // (server time lands a moment after our guess)
+      ctx.announce?.('BUSINESS RAIDED', `A rival crew stole ${Math.max(0, num(p.s) - num(q.s))} units from your ${K.short.toLowerCase()}`, '#e53935');
+    }
+    if (q.ot && !p.ot) {
+      const n = Object.keys(q.sl || {}).length;
+      ctx.announce?.(K.sell.toUpperCase(), `${n} ${K.what}${n === 1 ? '' : 's'} of ${K.product} to deliver. Open the Crew app to drive one`, K.color);
+    }
+    const ps = Object.keys(p.sl || {}).length, qs = Object.keys(q.sl || {}).length;
+    if (p.ot && q.ot && qs < ps) ctx.feed?.(qs ? `${K.sell}: ${qs} ${K.what}${qs === 1 ? '' : 's'} still out` : `${K.sell} over`);
+  }
+}
+
+// ---------- the probe ----------
+let probeAt = 0;
+async function probe() {
+  if (avail === true || Date.now() - probeAt < (avail === false ? 600000 : 15000)) return;
+  probeAt = Date.now();
+  const d = fbDb(); if (!d) return;
+  if ((await probeRules()) === false) { avail = false; changed(); return; }
+  try { await d.M.set(d.M.ref(d.db, `rl/${net.uid}/bp`), { t: TS(), i: 'bp' }); avail = true; } catch (e) { if (C.db.denied(e)) avail = false; }
+  changed();
+}
+
+// ---------- actions (each returns '' when done, else why not) ----------
+let busy = false;
+async function act(fn) {
+  if (!online()) return 'Crew businesses only work online';
+  if (avail === false || C.avail === false) return 'Crew businesses are unavailable right now';
+  if (avail !== true || !ready()) return 'One moment...';
+  if (busy) return 'One moment...';
+  busy = true;
+  try { return await fn(); } catch (e) { console.warn('crew biz', e); return C.db.denied(e) ? "That didn't go through. Try again in a few seconds" : "Couldn't reach the server. Try again"; } finally { busy = false; changed(); }
+}
+const P = (k, f = '') => `${W}cbiz/${C.myId()}/${k}${f ? '/' + f : ''}`;
+const stamp = (k, i) => ({ [`rl/${net.uid}/${k}`]: { t: TS(), i } });
+const bank = () => num(C.mine()?.bk);
+const myName = () => String(ctx?.name?.() || 'Player').slice(0, 16) || 'Player';
+function reward(k, a, why) { a = Math.round(a); if (a < 1) return; addBank(a, why); ctx.feed?.(`${why}: +${fmt(a)} to your bank`); ctx.save?.(); }
+// count a job done for the business (the helpers list)
+function helped(k) {
+  const r = mineOf(k); if (!r) return;
+  const h = r.hp?.[net.uid];
+  up({ [P(k, 'hp/' + net.uid)]: { n: myName(), c: Math.min(100000, num(h?.c) + 1), t: TS() } }).catch(() => {});
+}
+
+export function buyBlock(k, spot) {
+  const K = KINDS[k], sp = spotById(spot);
+  if (!C.mine()) return 'Join a crew first';
+  if (C.myRank() !== 2) return 'Only the leader can start a crew business';
+  if (!K || !sp || sp.k !== k) return 'Pick a building';
+  if (mineOf(k)) return `Your crew already runs a ${K.short.toLowerCase()}`;
+  if (bank() < K.price) return `It costs ${fmt(K.price)} from the treasury (it has ${fmt(bank())})`;
+  return '';
+}
+export const buy = (k, spot) => act(async () => {
+  const bad = buyBlock(k, spot); if (bad) return bad;
+  const id = C.myId(), K = KINDS[k];
+  await up({
+    [P(k)]: { b: spot, t: TS(), u: Math.round(net.now()) - 30000 + DAY, sp: 0, s: 0, pt: TS(), h: 0 }, // (u: the rules give 2 min of slack)
+    [`${W}crews/${id}/bk`]: bank() - K.price, ...stamp('bn', k),
+  });
+  return '';
+});
+// the leader shuts it down (nothing back)
+export const close = (k) => act(async () => {
+  if (C.myRank() !== 2) return 'Only the leader can do that';
+  if (!mineOf(k)) return 'Nothing to shut down';
+  await up({ [P(k)]: null });
+  return '';
+});
+export const upkeepBlock = (k) => {
+  const r = mineOf(k), K = KINDS[k];
+  if (!r) return 'No business';
+  if (C.myRank() < 1) return 'The leader and officers pay the upkeep';
+  if (upkeepLeft(r) > (PREPAY - 1) * DAY) return `Paid ${PREPAY} days ahead already`;
+  if (bank() < K.upkeep) return `The treasury needs ${fmt(K.upkeep)}`;
+  return '';
+};
+// a day on from when it runs out; one that ran out starts again from now (the rules give a lapsed one 2 minutes of
+// slack, since a client can't write the server's now + a day exactly)
+export const payUpkeep = (k) => act(async () => {
+  const bad = upkeepBlock(k); if (bad) return bad;
+  const r = mineOf(k), K = KINDS[k], now = net.now();
+  const u = num(r.u) > now + 5000 ? num(r.u) + DAY : num(r.u) < now - 5000 ? Math.round(now) - 30000 + DAY : null;
+  if (u === null) return 'Try again in a few seconds';
+  await up({ [P(k, 'u')]: u, [`${W}crews/${C.myId()}/bk`]: bank() - K.upkeep, ...stamp('bu', k) });
+  return '';
+});
+export const suppliesCost = (k) => { const r = mineOf(k); return r ? (KINDS[k].cap - num(r.sp)) * KINDS[k].supc : 0; };
+export function suppliesBlock(k) {
+  const r = mineOf(k), K = KINDS[k];
+  if (!r) return 'No business';
+  if (C.myRank() < 1) return 'The leader and officers buy supplies';
+  if (num(r.sp) >= K.cap) return 'Supplies are full';
+  if (bank() < suppliesCost(k)) return `The treasury needs ${fmt(suppliesCost(k))}`;
+  return '';
+}
+export const buySupplies = (k) => act(async () => {
+  const bad = suppliesBlock(k); if (bad) return bad;
+  const id = C.myId(), K = KINDS[k];
+  await up({ [P(k, 'sp')]: K.cap, [`${W}crews/${id}/bk`]: bank() - suppliesCost(k), ...stamp('bs', k) });
+  return '';
+});
+
+// ---------- jobs (one at a time, on this player's game) ----------
+let job = null; // { k, i (share) | -1 (supply run) }
+export const myJob = () => job;
+export function runBlock(k) {
+  const r = mineOf(k), K = KINDS[k];
+  if (!r) return 'No business';
+  if (job || bizBusy()) return 'Finish the job you are on first';
+  if (ctx.dead?.()) return 'Not now';
+  if (num(r.sp) + K.run > K.cap) return 'Supplies are nearly full';
+  if (runAt[k] && Date.now() - runAt[k] < 240000) return 'Another supply run in a few minutes';
+  return '';
+}
+const runAt = {};
+export const supplyRun = (k) => act(async () => {
+  const bad = runBlock(k); if (bad) return bad;
+  const K = KINDS[k], sp = spotById(mineOf(k).b), id = C.myId();
+  job = { k, i: -1 };
+  const why = startCrewJob('supply', { name: sp.name, door: { x: sp.x, z: sp.z, name: sp.name }, secure: false, fence: 1500, done: async (ok) => {
+    job = null;
+    if (!ok) { ctx.feed?.('Supply run failed'); return; }
+    runAt[k] = Date.now();
+    const r = mineOf(k, id); if (!r) return;
+    const add = Math.min(K.run, K.cap - num(r.sp));
+    try {
+      await up({ [`${W}cbiz/${id}/${k}/sp`]: num(r.sp) + add, [`${W}cbiz/${id}/${k}/h`]: Math.min(100, num(r.h) + HEAT_RUN * K.heat), ...stamp('br', `${id}/${k}`) });
+      ctx.announce?.('SUPPLIES DELIVERED', `${K.short}: +${add} supplies`, '#7cf29a'); ctx.sound?.();
+      reward(k, BONUS.supply, 'Crew supply run'); helped(k);
+    } catch (e) { console.warn('crew supplies', e); ctx.feed?.("The supplies didn't make it into the books. Try another run in a few minutes"); }
+  } }, sp, () => { job = null; ctx.feed?.(`No supply truck near the ${sp.name} right now. Try again in a minute.`); });
+  if (why) { job = null; return why; }
+  return '';
+});
+export function saleBlock(k) {
+  const r = mineOf(k);
+  if (!r) return 'No business';
+  if (C.myRank() < 1) return 'The leader and officers start sales';
+  if (saleOn(r)) return 'A sale is already on the road';
+  if (raidOn(r)) return 'Not during a raid';
+  if (num(r.s) < MIN_SELL) return `Needs ${MIN_SELL} units of stock`;
+  return '';
+}
+export const startSale = (k) => act(async () => {
+  const bad = saleBlock(k); if (bad) return bad;
+  const r = mineOf(k), K = KINDS[k], total = Math.floor(num(r.s)), sl = {};
+  shares(total).forEach((n, i) => { sl[i] = { n }; });
+  await up({ [P(k, 's')]: 0, [P(k, 'o')]: total, [P(k, 'ot')]: TS(), [P(k, 'sl')]: sl, [P(k, 'h')]: Math.min(100, num(r.h) + HEAT_SALE * K.heat) });
+  return '';
+});
+export function claimBlock(k, i) {
+  const r = mineOf(k), sh = r?.sl?.[i];
+  if (!sh) return 'That one is gone';
+  if (sh.u) return sh.u === net.uid ? 'You are driving it' : 'Someone is driving it';
+  if (job || bizBusy()) return 'Finish the job you are on first';
+  if (ctx.dead?.()) return 'Not now';
+  return '';
+}
+// take a van of a sale and drive it to a buyer
+export const claim = (k, i) => act(async () => {
+  const bad = claimBlock(k, i); if (bad) return bad;
+  const id = C.myId(), K = KINDS[k], sp = spotById(mineOf(k).b), n = num(mineOf(k).sl[i].n);
+  await up({ [P(k, `sl/${i}/u`)]: net.uid, [P(k, `sl/${i}/c`)]: TS() });
+  job = { k, i };
+  const back = () => { job = null; up({ [`${W}cbiz/${id}/${k}/sl/${i}/u`]: null, [`${W}cbiz/${id}/${k}/sl/${i}/c`]: null }).catch(() => {}); };
+  const why = startCrewJob('sell', { name: sp.name, product: K.product, door: { x: sp.x, z: sp.z, name: sp.name }, value: value(k, n), secure: false, risk: 'cops', ti: K.ti, what: K.what, limit: 540, done: (ok) => { job = null; finishShare(id, k, i, n, ok); } },
+    sp, () => { back(); ctx.feed?.(`No ${K.what} free at the ${sp.name} right now. Try again in a minute.`); });
+  if (why) { back(); return why; }
+  return '';
+});
+// a van delivered (money into the treasury) or lost; retried while other vans land at the same moment
+async function finishShare(id, k, i, n, ok, tries = 6) {
+  const K = KINDS[k], r = mineOf(k, id), crewNow = C.crew(id);
+  if (!r?.sl?.[i] || !crewNow) return;
+  const o = { [`${W}cbiz/${id}/${k}/sl/${i}`]: null, [`${W}cbiz/${id}/${k}/o`]: Math.max(0, num(r.o) - n) };
+  if (ok) Object.assign(o, { [`${W}crews/${id}/bk`]: num(crewNow.bk) + value(k, n), ...stamp('bd', k + i) });
+  try {
+    await up(o);
+    if (ok) {
+      ctx.announce?.('DELIVERED', `${fmt(value(k, n))} of ${K.product} into the crew treasury`, '#7cf29a'); ctx.sound?.();
+      reward(k, value(k, n) * BONUS.sell, 'Crew delivery'); helped(k);
+    } else ctx.feed?.(`That ${K.what} of ${K.product} is lost`);
+  } catch (e) {
+    if (tries > 0) setTimeout(() => finishShare(id, k, i, n, ok, tries - 1), 1500 + Math.random() * 1500);
+    else console.warn('crew delivery', e);
+  }
+}
+
+// ---------- the loop ----------
+let last = 0, slow = 0;
+const onCrew = (id) => { const c = C.crew(id); return Object.keys(c?.m || {}).filter((u) => u === net.uid || net.players[u]).sort(); };
+// one game in the crew does the bookkeeping: the online member with the lowest uid
+const runner = (id) => onCrew(id)[0] === net.uid;
+function tick() {
+  if (!ctx || !online()) return;
+  listen(); probe();
+  const now = performance.now(), dt = last ? Math.min(3, (now - last) / 1000) : 1; last = now;
+  if (!ready() || avail !== true) { raidHud = null; return; }
+  const id = C.myId();
+  rivalRaid(dt);
+  if (!id) { policeHud = null; return; }
+  policeWatch();
+  if (now - slow < 20000) return;
+  slow = now;
+  if (runner(id)) for (const k of owned(id)) keepBooks(id, k).catch((e) => console.warn('crew biz books', e));
+  alertAttack(id);
+}
+// production, upkeep, heat, police raids, stale sales (the runner's game)
+async function keepBooks(id, k) {
+  const r = mineOf(k, id), K = KINDS[k], now = net.now(), P2 = (f) => `${W}cbiz/${id}/${k}/${f}`;
+  if (!r) return;
+  // upkeep: paid when it's about to run out, if the treasury has it
+  if (upkeepLeft(r) < 10 * 60000 && upkeepLeft(r) > 5000 && bank() >= K.upkeep) {
+    await up({ [P2('u')]: num(r.u) + DAY, [`${W}crews/${id}/bk`]: bank() - K.upkeep, ...stamp('bu', k) }).catch(() => {});
+    return;
+  }
+  if (upkeepLeft(r) <= 0 && !warned[k + 'u']) { warned[k + 'u'] = 1; ctx.text?.('Crew', `The upkeep on your crew's ${K.name} wasn't paid. Production has stopped until it is (Crew app, Business).`); }
+  if (upkeepLeft(r) > 0) warned[k + 'u'] = 0;
+  const o = {};
+  // stale sale: vans not delivered in time are lost
+  if (r.ot && now - num(r.ot) > SALE_TTL) Object.assign(o, { [P2('sl')]: null, [P2('o')]: null, [P2('ot')]: null });
+  else if (typeof r.o === 'number' && !r.sl) Object.assign(o, { [P2('o')]: null, [P2('ot')]: null });
+  // police raid: lands after RAID_WARN; held if someone from the crew is at the door
+  if (raidOn(r)) {
+    if (now - num(r.pr) >= RAID_WARN) {
+      const sp = spotById(r.b), me = ctx.pos?.(), near = (x, z) => sp && Math.hypot(x - sp.x, z - sp.z) < DEFEND_R;
+      const held = (me && !ctx.dead?.() && near(me.x, me.z)) || (ctx.others?.() || []).some((p) => !p.dead && C.crewIdOf(p.uid) === id && near(p.x, p.z));
+      Object.assign(o, held ? { [P2('pr')]: null, [P2('h')]: 20 } : { [P2('pr')]: null, [P2('s')]: Math.floor(num(r.s) * (1 - SEIZE)), [P2('h')]: 10 });
+    }
+  } else if (num(r.h) >= HEAT_RAID && num(r.s) >= 5 && Math.random() < ((num(r.h) - 40) / 1500) * K.heat * (1 / 3)) o[P2('pr')] = TS(); // (a check every 20 s)
+  // production while the upkeep's paid
+  const lim = Math.min(num(r.u), now - 3000), msU = K.secs * 1000;
+  let h = num(r.h);
+  if (lim > num(r.pt)) {
+    const gap = lim - num(r.pt);
+    let units = Math.floor(gap / msU);
+    units = Math.max(0, Math.min(units, num(r.sp), K.cap - num(r.s)));
+    if (gap > OFFLINE_CUT) { if (num(r.u) > now + 2000) o[P2('pt')] = TS(); } // (nobody was on: start the clock again)
+    else if (units >= 1) { o[P2('s')] = num(r.s) + units; o[P2('sp')] = num(r.sp) - units; o[P2('pt')] = num(r.pt) + units * msU; h += units * HEAT_UNIT * K.heat; }
+    else if (num(r.sp) < 1 || num(r.s) >= K.cap) { if (gap > 120000 && num(r.u) > now + 2000) o[P2('pt')] = TS(); } // idle: don't bank time
+  }
+  // heat cools off slowly
+  if (!decayAt[k]) decayAt[k] = Date.now();
+  else if (Date.now() - decayAt[k] > 600000) { decayAt[k] = Date.now(); h -= HEAT_DECAY / 6; } // (an hour's worth in six steps)
+  if (o[P2('h')] === undefined) { h = Math.max(0, Math.min(100, Math.round(h * 10) / 10)); if (h !== num(r.h)) o[P2('h')] = h; }
+  if (num(r.sp) <= 2 && !warned[k + 's'] && !saleOn(r)) { warned[k + 's'] = 1; ctx.text?.('Crew', `Your crew's ${K.name} is out of supplies. Do a supply run or buy some (Crew app, Business).`); }
+  if (num(r.sp) > 10) warned[k + 's'] = 0;
+  if (num(r.s) >= K.cap && !warned[k + 'f']) { warned[k + 'f'] = 1; ctx.text?.('Crew', `Your crew's ${K.name} is full: ${fmt(value(k, r.s))} of ${K.product} ready to sell.`); }
+  if (num(r.s) < K.cap) warned[k + 'f'] = 0;
+  if (Object.keys(o).length) await up(o);
+}
+const warned = {}, decayAt = {};
+// a police raid on one of ours: whoever turns up gets the cops (3 stars), and the HUD counts down
+let policeHud = null, starred = {};
+function policeWatch() {
+  const id = C.myId(); policeHud = null;
+  for (const k of owned(id)) {
+    const r = mineOf(k); if (!raidOn(r)) continue;
+    const left = Math.max(0, RAID_WARN - (net.now() - num(r.pr))), sp = spotById(r.b), me = ctx.pos?.();
+    policeHud = { line: `POLICE RAID: ${KINDS[k].short} ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}` };
+    if (sp && me && Math.hypot(me.x - sp.x, me.z - sp.z) < 120 && starred[k] !== r.pr) { starred[k] = r.pr; ctx.crime?.('raid', sp.x, sp.z); }
+  }
+}
+// rivals at war near one of our businesses: tell the crew (once a minute each)
+const attackAt = {};
+function alertAttack(id) {
+  const w = C.myWar(); if (!w?.active) return;
+  for (const k of owned(id)) {
+    const sp = spotById(mineOf(k).b); if (!sp || (attackAt[k] || 0) > Date.now()) continue;
+    if ((ctx.others?.() || []).some((p) => !p.dead && C.crewIdOf(p.uid) === w.o && Math.hypot(p.x - sp.x, p.z - sp.z) < 80)) {
+      attackAt[k] = Date.now() + 60000;
+      ctx.announce?.('BUSINESS UNDER ATTACK', `${C.crew(w.o)?.n || 'A rival crew'} at your ${KINDS[k].short.toLowerCase()}`, '#e53935');
+    }
+  }
+}
+// raiding a rival's business (we're at war): stand at its door with none of theirs close
+let raidHud = null, raidK = '', raidPct = 0, raidTry = 0;
+function rivalRaid(dt) {
+  raidHud = null;
+  const w = C.myWar(), me = ctx.pos?.();
+  if (!w?.active || !me || ctx.dead?.() || ctx.inside?.() || !ctx.playing?.()) { raidK = ''; raidPct = 0; return; }
+  const them = w.o;
+  for (const k of owned(them)) {
+    const r = mineOf(k, them), sp = spotById(r.b);
+    if (!sp || Math.hypot(me.x - sp.x, me.z - sp.z) > RAID_R) continue;
+    const key = them + k;
+    if (raidK !== key) { raidK = key; raidPct = 0; }
+    const cool = typeof r.rx === 'number' && net.now() - r.rx < RAID_GAP, empty = num(r.s) < 4;
+    if (cool || empty) { raidHud = { line: `${C.crew(them)?.k ? `[${C.crew(them).k}] ` : ''}${KINDS[k].short}: ${empty ? 'nothing worth taking' : 'raided not long ago'}` }; return; }
+    const guarded = (ctx.others?.() || []).some((p) => !p.dead && C.crewIdOf(p.uid) === them && Math.hypot(p.x - sp.x, p.z - sp.z) < DEFEND_R);
+    if (!guarded) raidPct = Math.min(1, raidPct + dt / RAID_SECS);
+    raidHud = { cap: { name: `RAIDING ${KINDS[k].short}`, pct: raidPct, contested: guarded, war: true, raid: true } };
+    if (raidPct >= 1 && Date.now() - raidTry > 8000) { raidTry = Date.now(); steal(them, k); }
+    return;
+  }
+  raidK = ''; raidPct = 0;
+}
+async function steal(them, k) {
+  const id = C.myId(), r = mineOf(k, them), K = KINDS[k];
+  if (!id || !r || avail !== true) return;
+  const x = Math.max(1, Math.floor(num(r.s) * RAID_CUT)), take = Math.floor(x * K.unit / 2);
+  try {
+    await up({ [`${W}cbiz/${them}/${k}/s`]: num(r.s) - x, [`${W}cbiz/${them}/${k}/rx`]: TS(), [`${W}crews/${id}/bk`]: bank() + take, ...stamp('bx', `${them}/${k}`) });
+    raidPct = 0;
+    ctx.announce?.('RAID COMPLETE', `${x} units of ${K.product}: ${fmt(take)} into your crew's treasury`, '#43a047'); ctx.sound?.();
+    reward(k, take * BONUS.raid, 'Raided a rival business');
+  } catch (e) { console.warn('crew raid', e); }
+}
+
+// ---------- for the HUD and the map ----------
+// adds the raid bar / police raid line to crews.hudState()
+export function hud(h) {
+  if (!h) return h;
+  if (raidHud?.cap) return { ...h, cap: raidHud.cap };
+  if (raidHud?.line && !h.cap) return { ...h, line: raidHud.line };
+  if (policeHud && !h.cap) return { ...h, line: policeHud.line };
+  return h;
+}
+// blips: my crew's businesses (its colour), rivals' at war (red), and for the leader the buildings still free
+export function blips(all) {
+  if (!ready() || avail !== true) return [];
+  const id = C.myId(), out = [];
+  if (!id) return out;
+  const tint = C.mine()?.c;
+  for (const k of owned(id)) { const r = mineOf(k), sp = spotById(r.b); if (sp) out.push({ x: sp.x, z: sp.z, type: 'cbiz', tint, name: `Crew ${KINDS[k].short.toLowerCase()}${raidOn(r) ? ' (POLICE RAID)' : ''}` }); }
+  const w = C.myWar();
+  if (w?.active) for (const k of owned(w.o)) { const sp = spotById(mineOf(k, w.o).b); if (sp) out.push({ x: sp.x, z: sp.z, type: 'cbizr', name: `${C.crew(w.o)?.n || 'Rival'}: ${KINDS[k].short.toLowerCase()}` }); }
+  if (all && C.myRank() === 2) for (const sp of SPOTS) if (!mineOf(sp.k)) out.push({ x: sp.x, z: sp.z, type: 'cbizsale', name: `${KINDS[sp.k].name}: ${sp.name} (${fmt(KINDS[sp.k].price)})` });
+  return out;
+}
+export const gps = (x, z) => ctx?.waypoint?.(x, z);

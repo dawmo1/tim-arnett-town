@@ -3,6 +3,7 @@
 import { registerSite } from '../registry.js';
 import { h, money } from '../dom.js';
 import * as C from '../../crews.js';
+import * as CB from '../../crewbiz.js';
 import { byId } from '../../turf.js';
 import { fmtDist } from '../../util.js';
 import { net } from '../../net.js';
@@ -31,7 +32,7 @@ if (!STORY) registerSite({
     if (C.avail === false) { list.append(h('p.rkNote', 'Crews are unavailable right now. Nothing has been charged.')); return done(); }
     if (!C.ready() || C.avail !== true) { list.append(h('p.rkNote', 'Loading...')); return done(); }
     const tabs = h('nav.rkTabs');
-    const T = my ? [['crew', 'Crew'], ['turf', 'Turf'], ['war', 'War'], ['all', 'All crews']] : [['crew', 'Start a crew'], ['all', 'All crews']];
+    const T = my ? [['crew', 'Crew'], ['biz', 'Business'], ['turf', 'Turf'], ['war', 'War'], ['all', 'All crews']] : [['crew', 'Start a crew'], ['all', 'All crews']];
     if (!T.some(([k]) => k === tab)) tab = 'crew';
     for (const [k, label] of T) tabs.append(h('button', { cls: tab === k ? 'on' : '', onclick: () => { tab = k; api.rerender(); } }, label));
     page.append(tabs);
@@ -82,6 +83,8 @@ if (!STORY) registerSite({
           h('div.rkActs', btn('Save tag and colour', '', () => said(C.setLook(tg || my.k, col || my.c), 'Saved')))));
       }
       list.append(h('div.rkActs', r === 2 ? twice('disband', 'Disband the crew', 'Its turf goes free; the treasury is lost', () => C.disband(), 'Crew disbanded') : twice('leave', 'Leave the crew', '', () => C.leave(), 'You left')));
+    } else if (tab === 'biz') {
+      bizPage(list, btn, said, twice, api, r);
     } else if (tab === 'turf') {
       const here = C.zoneHere(), block = C.captureBlock(), me = api.ctx?.player?.() || { x: 0, z: 0 };
       list.append(h('div.rkCard', h('div.rkInfo', h('small', here ? 'YOU ARE IN' : 'NOT IN A ZONE'), h('h3', here ? here.name : 'Find a zone on the pause map (TURF view)'), here ? h('p', C.turfOf(here.id) ? `Held by [${C.crew(C.turfOf(here.id)).k}] ${C.crew(C.turfOf(here.id)).n}` : 'Unclaimed') : null),
@@ -109,3 +112,49 @@ if (!STORY) registerSite({
     return done();
   },
 });
+
+// the Business tab: the crew's businesses (src/crewbiz.js), one of each kind
+const hm = (ms) => { if (ms <= 0) return 'overdue'; const d = Math.floor(ms / 86400000), hr = Math.floor((ms % 86400000) / 3600000), m = Math.floor((ms % 3600000) / 60000); return d ? `${d} d ${hr} h` : hr ? `${hr} h ${m} min` : `${m} min`; };
+const meter = (label, n, cap, color, note = '') => h('div.cbMeter', h('div.cbMeterTop', h('span', label), h('b', note || `${Math.floor(n)} / ${cap}`)), h('div.cbBar', h('i', { style: { width: `${Math.max(0, Math.min(100, (n / cap) * 100))}%`, background: color } })));
+function bizPage(list, btn, said, twice, api, r) {
+  if (CB.avail === false) { list.append(h('p.rkNote', 'Crew businesses are unavailable right now. Nothing has been charged.')); return; }
+  if (!CB.ready() || CB.avail !== true) { list.append(h('p.rkNote', 'Loading...')); return; }
+  const my = C.mine();
+  list.append(h('p.rkNote', `Bigger operations run by the whole crew. The leader buys them from the treasury (${money(+my.bk || 0)}) and every sale goes back into it. Anyone in the crew who does a job for one gets a bonus. They make stock while someone in the crew is online, cost upkeep every day, draw police raids as the heat builds, and crews at war with you can raid them.`));
+  const job = CB.myJob();
+  for (const k of CB.ORDER) {
+    const K = CB.KINDS[k], b = CB.mineOf(k);
+    if (!b) {
+      list.append(h('h4.rkH', K.name));
+      const batch = K.cap * K.unit, hrs = (K.cap * K.secs) / 3600;
+      list.append(h('div.rkCard', h('p.rkNote', `${money(K.price)} from the treasury, ${money(K.upkeep)} a day upkeep. Makes ${K.product}: up to ${K.cap} units worth ${money(batch)} a full batch (about ${Math.round(hrs * 10) / 10} h of making it, supplies ${money(K.cap * K.supc)}).`),
+        r === 2 ? h('div.rkActs', CB.SPOTS.filter((sp) => sp.k === k).map((sp) => { const bad = CB.buyBlock(k, sp.id); return twice('buy' + sp.id, sp.name, bad || `${sp.area} · ${money(K.price)}`, () => CB.buy(k, sp.id), `${K.name} is up and running`); })) : h('p.rkNote', 'Your leader can start one from the treasury.')));
+      continue;
+    }
+    const sp = CB.spotById(b.b), left = CB.upkeepLeft(b), stock = Math.floor(+b.s || 0);
+    list.append(h('h4.rkH', `${K.name} · ${sp?.name || ''}`));
+    const card = h('div.rkCard', { style: { '--c': K.color } });
+    if (CB.raidOn(b)) card.append(h('p.cbAlert', 'POLICE RAID: get someone from the crew to the door before it lands, or half the stock is seized.'));
+    card.append(meter('Stock', stock, K.cap, K.color, `${stock} / ${K.cap} · ${money(CB.value(k, stock))}`), meter('Supplies', +b.sp || 0, K.cap, '#90a4ae'), meter('Heat', +b.h || 0, 100, (+b.h || 0) >= CB.HEAT_RAID ? '#e53935' : '#ffb300', `${Math.round(+b.h || 0)}%`));
+    card.append(h('p.rkNote', left > 0 ? `Upkeep paid for ${hm(left)} (${money(K.upkeep)} a day, taken from the treasury when it's due).` : `Upkeep unpaid: production has stopped. ${money(K.upkeep)} gets it going again.`));
+    const acts = [btn('GPS', sp?.area || '', () => { CB.gps(sp.x, sp.z); api.note(`Waypoint set: ${sp.name}`); })];
+    if (CB.saleOn(b)) {
+      const sl = Object.entries(b.sl || {});
+      card.append(h('p.rkNote', `${K.sell}: ${sl.length} ${K.what}${sl.length === 1 ? '' : 's'} still to deliver, ${hm(CB.SALE_TTL - (net.now() - (+b.ot || net.now())))} left.`));
+      for (const [i, s] of sl) {
+        const who = s.u ? (C.mine()?.m?.[s.u]?.n || 'Someone') : '';
+        const bad = CB.claimBlock(k, i);
+        acts.push(s.u ? btn(`${K.what[0].toUpperCase() + K.what.slice(1)} ${+i + 1}: ${s.n} units`, s.u === net.uid ? 'You are driving it' : `${who} is driving it`, () => {}, true) : btn(`Drive ${K.what} ${+i + 1}`, bad || `${s.n} units · ${money(CB.value(k, s.n))}`, () => said(CB.claim(k, +i), `Go to the ${sp.name}`), !!bad, 'gold'));
+      }
+    } else acts.push(btn(K.sell, CB.saleBlock(k) || `${stock} units · ${money(CB.value(k, stock))} into the treasury`, () => said(CB.startSale(k), `${K.sell} started`), !!CB.saleBlock(k), 'gold'));
+    acts.push(btn('Supply run', CB.runBlock(k) || `+${K.run} supplies · a bonus for you`, () => said(CB.supplyRun(k), 'Supply run started'), !!CB.runBlock(k)));
+    acts.push(btn('Buy supplies', CB.suppliesBlock(k) || `${money(CB.suppliesCost(k))} from the treasury`, () => said(CB.buySupplies(k), 'Supplies bought'), !!CB.suppliesBlock(k)));
+    acts.push(btn('Pay upkeep', CB.upkeepBlock(k) || `${money(K.upkeep)} for a day`, () => said(CB.payUpkeep(k), 'Upkeep paid'), !!CB.upkeepBlock(k)));
+    card.append(h('div.rkActs', acts));
+    const hp = CB.helpers(b);
+    if (hp.length) card.append(h('p.rkNote', 'Helped run it: ' + hp.slice(0, 6).map((x) => `${x.n} (${x.c})`).join(', ')));
+    if (r === 2) card.append(h('div.rkActs', twice('close' + k, 'Shut it down', 'Nothing comes back', () => CB.close(k), `${K.name} shut down`)));
+    list.append(card);
+  }
+  if (job) list.append(h('p.rkNote', 'You are on a job for the crew: follow the mission line.'));
+}
