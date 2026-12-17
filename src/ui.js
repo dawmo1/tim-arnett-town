@@ -183,6 +183,14 @@ const queue = [];
 let showing = false;
 // the contract on our own head: amount and how long until surviving it pays us (ms; null = clock not running)
 let bountyKey = '';
+// the combat log's timer (main.js): hurt by another player, leaving in the next 20 s costs a quarter of your money
+let combatKey = '';
+export function setCombat(left) {
+  const box = $('combatBox'); if (!box) return;
+  const k = left > 0 ? String(Math.ceil(left / 1000)) : '';
+  if (k === combatKey) return; combatKey = k;
+  box.hidden = !k; if (k) box.querySelector('span').textContent = `Leave now and lose 25% · ${k}s`;
+}
 export function setBounty(amount, left, paused) {
   const box = $('bountyBox'); if (!box) return;
   const key = amount > 0 ? `${amount}|${Math.ceil(left / 1000)}|${paused || ''}` : '';
@@ -484,17 +492,22 @@ function drawCrewTurf(c, s, P, free) {
   const all = turfSrc();
   c.save(); c.translate(big.w / 2, big.h / 2); c.scale(s, s); c.translate(-big.cx, -big.cz);
   for (const t of all) {
-    const p = t.z.pts, col = t.color || '#9aa3ad';
-    c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath();
-    for (const h of t.z.holes) { c.moveTo(h[0] + h[2], h[1]); c.arc(h[0], h[1], h[2], 0, Math.PI * 2, true); }
-    c.fillStyle = t.color ? col + (t.mine ? '66' : '4d') : 'rgba(154,163,173,.16)'; c.fill('evenodd');
+    // the outline minus every hole: clip to the outline, then clip out one hole at a time (an even-odd fill filled
+    // the bits of a hole poking out past the edge, and where two holes overlap)
+    const p = t.z.pts, col = t.color || '#9aa3ad', zr = t.z.r + 120;
+    const outline = () => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); };
+    c.save(); outline(); c.clip();
+    for (const h of t.z.holes) { c.beginPath(); c.rect(t.z.x - zr, t.z.z - zr, zr * 2, zr * 2); c.moveTo(h[0] + h[2], h[1]); c.arc(h[0], h[1], h[2], 0, Math.PI * 2, true); c.clip('evenodd'); }
+    c.fillStyle = t.color ? col + (t.mine ? '66' : '4d') : 'rgba(154,163,173,.16)'; c.fillRect(t.z.x - zr, t.z.z - zr, zr * 2, zr * 2);
     c.lineWidth = (t.mine || t.war || t.cap ? 3 : 1.6) / s; c.strokeStyle = t.war ? '#ff3b30' : t.cap ? t.cap.color : t.color ? col : 'rgba(255,255,255,.55)';
-    c.setLineDash(t.cap ? [8 / s, 6 / s] : []); c.stroke(); c.setLineDash([]);
+    c.setLineDash(t.cap ? [8 / s, 6 / s] : []);
+    for (const h of t.z.holes) { c.beginPath(); c.arc(h[0], h[1], h[2], 0, Math.PI * 2); c.stroke(); } // hole edges, inside the zone only
+    c.restore(); c.save(); c.setLineDash(t.cap ? [8 / s, 6 / s] : []); outline(); c.stroke(); c.restore();
   }
   c.restore();
   c.font = `600 14px ${MAP_FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)';
   for (const t of all) {
-    const [x, y] = P(t.z.x, t.z.z), a = s > 0.12 ? t.z.name : '', b = t.tag ? `[${t.tag}]` : s > 0.2 ? 'Unclaimed' : '';
+    const [x, y] = P(t.z.ax ?? t.z.x, t.z.az ?? t.z.z), a = s > 0.12 ? t.z.name : '', b = t.tag ? `[${t.tag}]` : s > 0.2 ? 'Unclaimed' : '';
     if (x < -60 || y < -30 || x > big.w + 60 || y > big.h + 30) continue;
     const w = Math.max(c.measureText(a).width, c.measureText(b).width);
     if (!free([x - w / 2 - 2, y - 17, x + w / 2 + 2, y + 17])) continue;

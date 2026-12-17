@@ -111,7 +111,7 @@ if (!STORY) registerSite({
       list.append(h('p.rkNote', `Your crew holds ${C.zonesOf(id).length} of ${C.turfCap(id)} zones (1 for every ${C.PER_ZONE} members, at most ${C.MAX_TURF}; a war isn't capped). You need turf of your own to declare war. A capture fills while your crew is in the zone (about ${Math.round(C.CAP_TIME / 60 * 10) / 10} min alone, faster together) and stalls while anyone from another crew is in it. Held turf can only be taken by a crew at war with its holder.`));
       const mineZ = C.zonesOf(id);
       if (mineZ.length) list.append(h('h4.rkH', 'Your turf'));
-      for (const z of mineZ.map((k) => byId.get(k)).filter(Boolean)) list.append(h('div.rkRow', h('span', h('b', z.name), h('em', `${fmtDist(Math.hypot(z.x - me.x, z.z - me.z))} away`)), btn('GPS', '', () => { C.gps(z.x, z.z); api.note(`Waypoint set: ${z.name}`); })));
+      for (const z of mineZ.map((k) => byId.get(k)).filter(Boolean)) list.append(h('div.rkRow', h('span', h('b', z.name), h('em', `${fmtDist(Math.hypot(z.x - me.x, z.z - me.z))} away`)), btn('GPS', '', () => { C.gps(z.ax, z.az); api.note(`Waypoint set: ${z.name}`); })));
     } else if (tab === 'allies') {
       const al = C.alliesOf(id), req = C.allyRequests();
       list.append(h('p.rkNote', `Up to ${C.MAX_ALLIES} allied crews. Allies show on your map, can't be declared war on, don't stall each other's captures, and are protected like crewmates by your crew's settings. The leader makes and ends alliances.`));

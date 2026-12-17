@@ -388,6 +388,10 @@ button { font: inherit; }
 /* a contract on our head (Dain 2026-12-14: "make the alert bigger, a timer on their screen") */
 #bountyBox { margin: 6px 0 4px auto; padding: 7px 12px 8px; background: linear-gradient(90deg, rgba(120,0,0,.0), rgba(150,8,8,.88) 18%); border-right: 5px solid #ff3b30; text-align: right; display: flex; flex-direction: column; align-items: flex-end; animation: bountyPulse 1.6s ease-in-out infinite; }
 #bountyBox[hidden] { display: none; }
+#combatBox { margin: 6px 0 4px auto; padding: 6px 12px 7px; background: linear-gradient(90deg, rgba(0,0,0,0), rgba(20,20,20,.85) 18%); border-right: 5px solid #ff3b30; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+#combatBox[hidden] { display: none; }
+#combatBox b { font: 400 22px/1 var(--display); color: #ff3b30; letter-spacing: 1.5px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+#combatBox span { font: 600 13px/1.3 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; }
 /* crews (src/crews.js): the war score and the turf line / capture bar under the cash */
 #warBox { margin: 6px 0 4px auto; padding: 6px 12px 7px; background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.78) 18%); border-right: 5px solid var(--c, #e53935); text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
 #warBox[hidden], #crewHud[hidden], #crewHud .bar[hidden] { display: none; }

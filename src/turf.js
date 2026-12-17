@@ -85,4 +85,16 @@ export function zoneAt(x, z) {
   return null;
 }
 // the nearest zone's middle (for the crew app's list and GPS)
+// A spot inside each zone for its map label and the crew app's GPS: the middle, or the nearest point to it that's
+// really turf (Downtown Davenport's middle sits in the hole round a home you can buy, so the GPS led into no turf).
+for (const zn of ZONES) {
+  zn.ax = zn.x; zn.az = zn.z;
+  if (zoneAt(zn.x, zn.z) === zn) continue;
+  let best = null;
+  for (let r = 10; r <= zn.r && !best; r += 10) for (let a = 0; a < 24; a++) {
+    const x = Math.round(zn.x + Math.cos(a * Math.PI / 12) * r), z = Math.round(zn.z + Math.sin(a * Math.PI / 12) * r);
+    if (zoneAt(x, z) === zn && zoneAt(x + 25, z) === zn && zoneAt(x - 25, z) === zn && zoneAt(x, z + 25) === zn && zoneAt(x, z - 25) === zn) { best = [x, z]; break; }
+  }
+  if (best) [zn.ax, zn.az] = best;
+}
 export const nearest = (x, z) => ZONES.reduce((b, zn) => (!b || Math.hypot(zn.x - x, zn.z - z) < Math.hypot(b.x - x, b.z - z) ? zn : b), null);

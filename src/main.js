@@ -1341,6 +1341,7 @@ async function startGame(id) {
   const inside = !!home && property.isOwned(home.id) && Math.hypot(home.x - sp.x, home.z - sp.z) < 40;
   if (inside) enterHome(home, id.startsWith('gar:') ? 'garage' : 'home', id.startsWith('gar:') ? garage.carsAt(home.id)[0]?.i ?? -1 : -1, true); // (a garage: by your first car)
   startPlaying();
+  combatStart();
   if (STORY) story.joined(me.x, me.z); // (the Escape: in the driveway, or by him mid-mission)
   lastCash = eco.cash; lastBank = eco.bank; takeLogged(); cashLogOn(true); // (the cash log starts from what you came in with)
   profileReady = true;
@@ -1482,7 +1483,7 @@ setInterval(() => {
   }
 }, 1000);
 function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile = profileNow(); saveProfile(profile); }
-initUpdater({ idle: () => idleOff, playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, save: () => saveNow() }); // new builds reload everyone (src/updater.js)
+initUpdater({ idle: () => idleOff, playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead || inCombat(), save: () => { noFine = true; saveNow(); } }); // new builds reload everyone (not the player's doing: no combat-log fine) (src/updater.js)
 function tickProfile(dt) {
   if (eco.cash !== lastCash || eco.bank !== lastBank) { const done = takeLogged(); if (eco.cash !== lastCash && profileReady && lastCash !== null) logCash(eco.cash - lastCash - done); lastCash = eco.cash; lastBank = eco.bank; markDirty(); } // (addCash logs its own change at once; this catches the rest)
   if (biz.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
@@ -1672,7 +1673,7 @@ function followNet(v, dt) {
   v.vx = t.vx; v.vz = t.vz;
   v.speed = t.vx * Math.sin(v.h) + t.vz * Math.cos(v.h); // wheels, speedo, the passenger's camera
 }
-net.handlers.banned = () => { saveNow(); location.reload(); }; // banned while on (admin console): back to the menu, which shows why (net.js connect)
+net.handlers.banned = () => { noFine = true; saveNow(); location.reload(); }; // banned while on (admin console): back to the menu, which shows why (net.js connect)
 net.handlers.reconnected = () => { sendT = 0; slowAt = 0; fastSt.last = null; for (const v of vehicles) if (v.fst) v.fst.last = null; if (me.veh && !me.seat) writeVeh(me.veh, true); }; // net.js already put our player record back
 net.handlers.vehicleGone = (id) => { pendingVeh.delete(id); farVeh.delete(id); const v = vehById.get(id); if (!v) return; if (me.veh === v && me.seat) ejectMe(); resetVehicle(v); };
 net.handlers.event = (e) => {
@@ -2258,6 +2259,34 @@ function shotBlocked(e) {
 // (those hurt you, which restarts the wait anyway). Armor never comes back by itself.
 const REGEN = { delay: 5.5, rate: 5, cap: 100 };
 let sinceHurt = 0;
+// Combat log (Dain, 2026-12-17): hurt by another player, you're in combat for 20 s since the last hit; leaving the game
+// in that time (closing the tab, Leave Online, a reload) costs 25% of your cash and 25% of your bank. The fine is taken
+// as the page goes; a flag in this browser (tat-combat) catches a page that never got to run that (a killed tab, a
+// crash) and fines it on the next start. Dying ends the fight; an admin's kick or ban isn't your doing (noFine).
+const COMBAT_MS = 20000, COMBAT_FINE = 0.25, CL_KEY = 'tat-combat', CL_FINED = 'tat-combat-fined';
+let combatUntil = 0, noFine = false;
+const inCombat = () => !STORY && net.online && playing && !me.dead && Date.now() < combatUntil;
+function markCombat() {
+  combatUntil = Date.now() + COMBAT_MS;
+  try { localStorage.setItem(CL_KEY, String(combatUntil)); } catch { /* private mode */ }
+}
+function endCombat() { combatUntil = 0; try { localStorage.removeItem(CL_KEY); } catch { /* private mode */ } }
+function combatFine(why = 'Left during a fight') {
+  const c = Math.floor(Math.max(0, eco.cash) * COMBAT_FINE), b = Math.floor(Math.max(0, eco.bank) * COMBAT_FINE);
+  if (c > 0) addCash(-c, why);
+  if (b > 0) payFromBank(b, why);
+  endCombat();
+  try { localStorage.setItem(CL_FINED, String(c + b)); } catch { /* private mode */ }
+  return c + b;
+}
+addEventListener('pagehide', () => { if (noFine) endCombat(); else if (inCombat()) { combatFine(); saveNow(); } }, { capture: true }); // (before the saveNow listener)
+function combatStart() { // (from startGame, once the profile is in: a page that closed mid-fight without paying)
+  let left = null, fined = 0;
+  try { left = localStorage.getItem(CL_KEY); fined = +localStorage.getItem(CL_FINED) || 0; localStorage.removeItem(CL_FINED); } catch { /* private mode */ }
+  if (left && !STORY && net.online) { fined = combatFine(); saveNow(); try { localStorage.removeItem(CL_FINED); } catch { /* private mode */ } }
+  else if (left) endCombat();
+  if (fined > 0) setTimeout(() => ui.announce?.('COMBAT LOGGED', `You left during a fight: -$${fined.toLocaleString('en-US')}`, '#e53935'), 4000);
+}
 function regenHealth(dt) {
   sinceHurt += dt;
   const on = playing && !me.dead && !me.ch.rag && sinceHurt > REGEN.delay && me.hp < REGEN.cap && !(me.swim && swim.breath() <= 0);
@@ -2320,6 +2349,7 @@ function damageMe(dmg, by, bu, imp, src = null) {
   dmg *= 0.38 * drugs.dmgTaken(); // the player is tougher than everyone else (about 2.6x the health, bar still reads 0-100; buffed from 0.45 2026-12-11); high on ice: tougher still
   if (me.armor > 0) { const soak = Math.min(me.armor, dmg * 0.7); me.armor -= soak; dmg -= soak; }
   me.hp -= dmg; me.lastBy = by; me.lastByUid = bu || ''; me.lastByAt = performance.now();
+  if (bu && bu !== 'police' && bu !== net.uid && remotes.has(bu)) markCombat(); // another player hurt you: in combat (the combat log)
   me.lastImpulse = imp || null;
   ui.flashHurt();
   fx.blood(me.x, me.y + 1.2, me.z, 0, 0, 6);
@@ -2342,6 +2372,7 @@ function knockMe(vel, getUp = 2.2) {
   return !!ragdoll(me.ch, vel, { getUp, onUp: (p, h) => { me.x = p.x; me.z = p.z; me.h = h; me.y = underY(p.x, p.z, p.y ?? me.y); me.vy = 0; } }); // (on a roof you get up on the roof)
 }
 function die() {
+  endCombat(); // (the fight's over)
   closeWheel(false); minigames.close(); // shot at the card table: the bet on the table comes back
   me.hp = 0; me.dead = true; me.deadT = 5; me.deadAt = performance.now();
   if (me.sky) { me.lastImpulse = { x: me.sky.vx, y: me.sky.vy, z: me.sky.vz }; endSky(); me.bail = { y0: me.y }; }
@@ -4935,7 +4966,7 @@ initAdmin({
   clearTraffic: (r) => { let n = 0; for (const v of [...vehicles]) if (v.mode === 'traffic' && v !== me.veh && nearMe(v, r)) { v.mode = 'free'; resetVehicle(v); n++; } return n; },
   clearChatLog: () => { ui.el.chatLog.innerHTML = ''; mmChat.innerHTML = ''; },
   // shortcut: the block lives in this browser's localStorage, so a modified client or cleared storage gets around it
-  kick: (reason) => { try { localStorage.setItem('tat-kick', JSON.stringify({ until: Date.now() + 120000, reason })); } catch { /* private mode */ } saveNow(); location.reload(); },
+  kick: (reason) => { noFine = true; try { localStorage.setItem('tat-kick', JSON.stringify({ until: Date.now() + 120000, reason })); } catch { /* private mode */ } saveNow(); location.reload(); },
   closed: () => { if (playing && !paused && !shopOpen) lockMouse(); },
 });
 let shopOpen = false;
@@ -5515,6 +5546,8 @@ function updateHud(dt, t) {
     ui.setHealth(me.hp, me.regen);
     ui.setCash(eco.cash);
     ui.setBank(eco.bank);
+    if (combatUntil && Date.now() >= combatUntil) endCombat(); // (20 s without a hit: out of combat)
+    ui.setCombat(inCombat() ? combatUntil - Date.now() : 0);
     ui.setBounty(net.online && playing ? bounty.amount(net.uid) : 0, bounty.survivedLeft(), me.dead ? 'dead' : interior.room?.own ? 'inside' : '');
     ui.setCrewHud(net.online && playing && !STORY ? crewbiz.hud(crews.hudState()) : null); // turf line, capture bar, war score (src/crews.js)
     ui.setArmor(me.armor);

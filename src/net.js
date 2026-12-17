@@ -35,7 +35,7 @@ const quiet = (what) => (e) => { if (warned++ < 5) console.warn(what + ' failed'
 function restorePresence() {
   if (!meRef || !mine.n) return;
   M.onDisconnect(meRef).remove();
-  copsCleanup = false; lastCops = ''; // re-armed and re-sent on the next setCops
+  copsCleanup = false; lastCops = ''; copsSent = null; lastS = null; vehSent.clear(); // re-armed and re-sent whole on the next write
   armed.clear(); // the server ran our onDisconnects for the cells too: re-arm them on the next write there
   const rec = { ...mine };
   if (typeof myJ === 'number') rec.j = myJ; else delete rec.j;
@@ -189,15 +189,8 @@ export async function joinWorld(name, look) {
     // connection we already replaced). Put it back.
     if (s.key === net.uid) setTimeout(() => { if (net.connected && !net.players[net.uid]) restorePresence(); }, 500);
   });
-  const vh = M.child(roomRef, 'vehicles');
-  const vUp = (s) => { const v = s.val(); rxCount(v); net.handlers.vehicle(s.key, v); };
-  M.onChildAdded(vh, vUp);
-  M.onChildChanged(vh, vUp);
-  M.onChildRemoved(vh, (s) => net.handlers.vehicleGone(s.key));
   M.onValue(M.child(roomRef, 'world'), (s) => net.handlers.world(s.val() || {}), () => {}); // admin time, weather, game speed
-  const evq = M.query(M.child(roomRef, 'events'), M.orderByChild('t'), M.startAt(net.now() - 1000));
-  // (a tab that was frozen in the background gets its whole backlog at once: old bangs and hits are dropped)
-  M.onChildAdded(evq, (s) => { const e = s.val(); rxCount(e); if (e && e.from !== net.uid && !(typeof e.t === 'number' && net.now() - e.t > 4000)) net.handlers.event(e); });
+  if (wantPlay) listenPlay();
   // chat doesn't keep (Dain 2026-12-09): only messages under a minute old come in, each disappears a minute after it
   // was sent, and the messages themselves are deleted once they're a minute old (anyone may: the rules)
   M.onChildAdded(M.query(M.child(roomRef, 'chat'), M.orderByChild('t'), M.startAt(net.now() - CHAT_TTL)), (s) => {
@@ -259,7 +252,28 @@ const stampActive = () => { if (net.online && roomRef && net.connected && !docum
 // idle in the menu: drop the connection (frees a slot on the plan's 100) and come back on the next key or click.
 // Our presence goes with it (onDisconnect); on the way back .info/connected puts it back (restorePresence).
 export function setIdle(off) { if (!db || !M) return; idleNet = !!off; if (off) M.goOffline(db); else M.goOnline(db); }
+// Cars and events only matter in play: a game sitting in the menu (Bandwidth, 2026-12-17: every moving car's record
+// and every bang on the map went to every open menu) starts listening when it starts playing.
+let playListen = false, wantPlay = false; // (wantPlay: play began before the room was joined)
+function listenPlay() {
+  if (playListen || !roomRef) return;
+  playListen = true;
+  const vh = M.child(roomRef, 'vehicles');
+  const vUp = (s) => {
+    const v = s.val(); rxCount(v);
+    const was = vehSent.get(s.key); // someone else wrote it: our next write is the whole record
+    if (was && (!v || Object.keys(v).some((k) => JSON.stringify(v[k]) !== was[k]) || Object.keys(was).some((k) => !(k in v)))) vehSent.delete(s.key);
+    net.handlers.vehicle(s.key, v);
+  };
+  M.onChildAdded(vh, vUp);
+  M.onChildChanged(vh, vUp);
+  M.onChildRemoved(vh, (s) => { vehSent.delete(s.key); net.handlers.vehicleGone(s.key); });
+  const evq = M.query(M.child(roomRef, 'events'), M.orderByChild('t'), M.startAt(net.now() - 1000));
+  // (a tab that was frozen in the background gets its whole backlog at once: old bangs and hits are dropped)
+  M.onChildAdded(evq, (s) => { const e = s.val(); rxCount(e); if (e && e.from !== net.uid && !(typeof e.t === 'number' && net.now() - e.t > 4000)) net.handlers.event(e); });
+}
 export function startPlaying() {
+  wantPlay = true; if (net.online) listenPlay();
   if (net.online && !activeTimer) { stampActive(); activeTimer = setInterval(stampActive, 60000); }
   if (net.online && meRef) M.set(M.child(meRef, 'j'), M.serverTimestamp());
   else if (net.players[net.uid]) net.players[net.uid].j = 0;
@@ -274,9 +288,21 @@ export const setName = (name) => setMine('n', name);
 export const setArea = (area) => setMine('a', String(area).slice(0, 40));
 // While the socket is down nothing is queued: the SDK would replay every 10 Hz write in one burst on reconnect.
 // restorePresence() sends the latest state instead.
+// Bandwidth (2026-12-17, the free plan's 10 GB a month): every player downloads every other player's copy, so only
+// the entries that changed go up (the rest stay as they were on the server); the whole array on the first write and
+// after a failed one or a reconnect.
+let lastS = null;
 export function sendState(arr) {
   mine.s = arr;
-  if (net.online && meRef) { if (net.connected) M.set(M.child(meRef, 's'), arr).catch(quiet('state')); }
+  if (net.online && meRef) {
+    if (!net.connected) return;
+    const fail = (e) => { lastS = null; quiet('state')(e); };
+    if (!lastS || lastS.length !== arr.length) { lastS = arr.slice(); M.set(M.child(meRef, 's'), arr).catch(fail); return; }
+    const d = {};
+    for (let i = 0; i < arr.length; i++) if (arr[i] !== lastS[i]) d[i] = arr[i] ?? null;
+    lastS = arr.slice();
+    if (Object.keys(d).length) M.update(M.child(meRef, 's'), d).catch(fail);
+  }
   else if (net.players[net.uid]) net.players[net.uid].s = arr;
 }
 // The shared stock market (market.js): rooms/WORLD/mkt/{ticker} = { d, t, w, n }, each player's crimes added by a
@@ -293,11 +319,29 @@ export function bumpMarket(tk, update) {
 }
 // shared time, weather and game speed (the rules let only admins write it)
 export function setWorld(w) { if (net.online && roomRef) M.set(M.child(roomRef, 'world'), w).catch((e) => console.warn('world write failed', e)); }
-export function setVehicle(id, rec) { if (net.online && roomRef && net.connected) M.set(M.child(roomRef, 'vehicles/' + id), rec).catch(quiet('vehicle')); }
-export function removeVehicle(id) { if (net.online && roomRef) M.remove(M.child(roomRef, 'vehicles/' + id)); }
+// Car records go to everyone on the map: only the fields that changed since our last write go up. Anyone may write a
+// car's record, so what we last sent is forgotten as soon as a copy comes in that isn't ours (vUp), and the next
+// write is the whole record again.
+const vehSent = new Map(); // id -> JSON of each field as we last wrote it
+export function setVehicle(id, rec) {
+  if (!(net.online && roomRef && net.connected)) return;
+  const r = M.child(roomRef, 'vehicles/' + id), was = vehSent.get(id), now = {};
+  for (const k in rec) if (rec[k] !== undefined) now[k] = JSON.stringify(rec[k]);
+  const fail = (e) => { vehSent.delete(id); quiet('vehicle')(e); };
+  vehSent.set(id, now);
+  if (!was) { M.set(r, rec).catch(fail); return; }
+  const d = {};
+  for (const k in now) if (now[k] !== was[k]) d[k] = rec[k];
+  for (const k in was) if (!(k in now)) d[k] = null;
+  if (Object.keys(d).length) M.update(r, d).catch(fail);
+}
+export function removeVehicle(id) { vehSent.delete(id); if (net.online && roomRef) M.remove(M.child(roomRef, 'vehicles/' + id)); }
 // each group host writes its own units to cops/{uid} (null clears them when it stops hosting). The same
 // snapshot twice in a row (no cops around: {} every 0.2 s) isn't sent again.
-let lastCops = '';
+// Bandwidth (2026-12-17): the whole snapshot five times a second was half of what a wanted player downloaded, so
+// after the first write only the numbers that changed go up (a parked cruiser sends nothing; a moving one its
+// position and heading). The whole snapshot again after a failed write or a reconnect.
+let lastCops = '', copsSent = null;
 export function setCops(obj) {
   if (!net.online || !roomRef || !net.connected) return;
   const js = JSON.stringify(obj ?? null);
@@ -305,8 +349,21 @@ export function setCops(obj) {
   lastCops = js;
   const r = M.child(roomRef, 'cops/' + net.uid);
   if (!copsCleanup) { copsCleanup = true; M.onDisconnect(r).remove(); }
+  const fail = (e) => { lastCops = ''; copsSent = null; quiet('cops')(e); };
   // (the SDK throws at once on a bad value, NaN say: that must not stop the host's frame, and the next try resends)
-  try { M.set(r, obj).catch((e) => { lastCops = ''; quiet('cops')(e); }); } catch (e) { lastCops = ''; quiet('cops')(e); }
+  try {
+    const was = copsSent;
+    copsSent = obj ? JSON.parse(js) : null;
+    if (!obj || !was) { M.set(r, obj).catch(fail); return; }
+    const d = {};
+    for (const id in obj) {
+      const a = obj[id], b = was[id];
+      if (!b || !Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) { d[id] = a; continue; }
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d[id + '/' + i] = a[i];
+    }
+    for (const id in was) if (!(id in obj)) d[id] = null;
+    if (Object.keys(d).length) M.update(r, d).catch(fail);
+  } catch (e) { fail(e); }
 }
 // Listen to our group's host only (cops/{host}), not the whole cops node: every host on the map writes theirs
 // five times a second, and each client used to download all of them. null = we host (or play alone): no listener.
