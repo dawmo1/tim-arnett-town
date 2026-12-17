@@ -6,7 +6,9 @@
 // property rooms' trick, through interiors.enterOwn) with the car on a turntable and the mod menu (garage.js) open.
 // Leaving the menu: fade, the door rolls up and the car drives out onto the lot facing away from the building.
 // Wanted: the door stays shut while the cops can see you; go in once they've lost sight of you and a respray
-// (any paint) clears the stars, like GTA. Police, emergency and military vehicles, aircraft and boats aren't serviced.
+// (any paint) clears the stars, like GTA. Police and emergency vehicles, aircraft and boats aren't serviced; your own
+// tank and a semi are (Dain, 2026-12-17), through a door built taller where the building is tall enough (doorSize).
+// A jet gets its mods in your hangar (property.js, Customize at the jet).
 import * as THREE from 'three';
 import * as W from './world.js';
 import * as ui from './ui.js';
@@ -20,8 +22,10 @@ import { MODSHOP_DOORS } from './city/shopdoors.js';
 
 // the doors: city/shopdoors.js (plain data, also read by the tile builder to keep the lot in front clear)
 const SHOPS = MODSHOP_DOORS;
-export const shops = SHOPS.map(([name, x, z, h, model], i) => ({ i, name, x, z, h, nx: Math.sin(h), nz: Math.cos(h), model: !!model, door: null, open: 0, want: 0 }));
-const DW = 4.2, DH = 3.7; // the door opening (a bus or a garbage truck fits; a semi or a combine doesn't)
+// the door opening (a bus, a garbage truck or a tank fits; a combine doesn't). A semi needs more height: where the
+// building's roof allows it (all but a few, measured 2026-12-17) the door is built up to TALL_H high (s.dh).
+const DW = 4.2, DH = 3.7, TALL_H = 4.4;
+export const shops = SHOPS.map(([name, x, z, h, model], i) => ({ i, name, x, z, h, nx: Math.sin(h), nz: Math.cos(h), model: !!model, door: null, open: 0, want: 0, dw: DW, dh: DH }));
 const DEPTH = 420; // the workshop is built this far under the door (property rooms: 400)
 // each player's workshop sits on its own level (10 m apart, from their id), so two players in the same shop don't
 // share one turntable: the other car is a floor or two away, out of sight and out of reach (Dain 2026-12-10)
@@ -36,11 +40,14 @@ let scene = null, ctx = null;
 export function initModshop(s, c) { scene = s; ctx = c; }
 
 // ---------- what may go in ----------
-function refuse(v) {
+function refuse(v, s) {
   const T = v.T;
-  if (T.police || T.siren || T.mil) return "Emergency vehicles can't be modded";
-  if (T.plane || T.heli || T.boat) return null; // (no door for those at all)
-  if (T.hgt > DH - 0.2 || T.wid > DW - 0.6) return "That won't fit through the door";
+  if (T.police || T.siren) return "Emergency vehicles can't be modded";
+  if (T.plane || T.heli || T.boat) return T.jet ? 'Jets get their mods in your hangar' : null; // (no door for those at all)
+  if (T.mil && v.personal === undefined) return "This shop won't touch stolen military hardware";
+  // (the drive in is scripted square through the middle of the door, so a few cm a side is room enough; the roller
+  // drum hangs 0.34 m into the top of the opening)
+  if (T.hgt > s.dh - 0.3 || T.wid > s.dw - 0.4) return T.hgt > DH - 0.3 ? "That's too tall for this shop's door: try another shop" : "That won't fit through the door";
   if (v.exploded) return null;
   return '';
 }
@@ -105,9 +112,19 @@ function wallOffset(s) {
   }
   return best ?? { off: 0, l: Infinity, r: Infinity };
 }
+// how tall the door is built: a tall one (for a semi) where the building behind it is tall enough for the frame, the
+// steel panel and the sign over it (their top is 0.6 m over the opening) to stay 0.4 m under its roof
+function doorSize(s, gy, shed) {
+  if (shed) return [DW, TALL_H]; // (our own little shed: built round whatever door it has)
+  if (s.model) return [DW, DH]; // (a region model's facade: its windows and signs are drawn round the usual door)
+  const roof = W.roofAt(s.x - s.nx * 1.2, s.z - s.nz * 1.2) - gy;
+  return [DW, Number.isFinite(roof) ? Math.max(DH, Math.min(TALL_H, Math.floor((roof - 1.0) * 10) / 10)) : DH];
+}
 function buildDoor(s) {
   const wo = wallOffset(s), k = 0.02 - wo.off, x = s.x + s.nx * k, z = s.z + s.nz * k; // the door's back 2 cm proud of the wall
-  const gy = W.groundHeight(s.x + s.nx * 1.5, s.z + s.nz * 1.5), d = rollDoor(scene, x, gy, z, s.h, DW, DH), add = d.add;
+  const gy = W.groundHeight(s.x + s.nx * 1.5, s.z + s.nz * 1.5), shed = !s.model && W.buildingKindAt(s.x - s.nx * 1.2, s.z - s.nz * 1.2) < 0;
+  const [DW, DH] = doorSize(s, gy, shed); s.dw = DW; s.dh = DH; // (this door's own opening: the names shadow the defaults below)
+  const d = rollDoor(scene, x, gy, z, s.h, DW, DH), add = d.add;
   // a plain steel panel on the wall round the opening, up to the top of the frame: the building's own wall has painted
   // windows and storefronts, and they showed round the frame and through the gaps beside the curtain (kept within
   // the wall's ends, so it never hangs past a corner)
@@ -117,7 +134,7 @@ function buildDoor(s) {
   const pad = add(new THREE.PlaneGeometry(3.4, 5.2).rotateX(-Math.PI / 2), padMat(), 0, 0.06, 3.4); pad.receiveShadow = false;
   // no building there in the end (a walk-in store's lot took it): a small garage shed round the door, with walls
   let owner = null;
-  if (!s.model && W.buildingKindAt(s.x - s.nx * 1.2, s.z - s.nz * 1.2) < 0) {
+  if (shed) {
     add(new THREE.BoxGeometry(DW + 2.4, DH + 1.2, 7), std(0x8e959b, 0.85), 0, (DH + 1.2) / 2, -3.52);
     owner = `modshop_${s.i}`; const c = Math.cos(s.h), n = Math.sin(s.h);
     addBoxes(owner, [makeBox(s.x - s.nx * 3.5, s.z - s.nz * 3.5, c, -n, (DW + 2.4) / 2, 3.5, gy - 1, DH + 2.2)]);
@@ -198,16 +215,18 @@ function buildShop(s, v) {
     add(new THREE.CylinderGeometry(0.16, 0.2, 0.42, 12).rotateX(Math.PI / 2), can, 0, 0, 0, o); add(new THREE.CircleGeometry(0.15, 12), lens, 0, 0, 0.215, o);
   }
   // the door you came in by (inside face) and the big sign on the wall the car looks at
-  const slat = mk('slatM', () => { const t = slatTex().clone(); t.needsUpdate = true; t.userData.keep = true; t.repeat.set(DW / 2, DH / 0.25 / 4); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, metalness: 0.35 }); });
-  add(new THREE.PlaneGeometry(DW, DH), slat, 0, DH / 2, -RD / 2 + 0.16);
-  for (const sx of [-1, 1]) box(0.3, DH + 0.3, 0.2, sx * (DW / 2 + 0.15), (DH + 0.3) / 2, -RD / 2 + 0.2, std(0xe0b416, 0.6));
+  const dw = s.dw || DW, dh = s.dh || DH; // (this shop's own door)
+  const slat = mk(`slatM${dh}`, () => { const t = slatTex().clone(); t.needsUpdate = true; t.userData.keep = true; t.repeat.set(dw / 2, dh / 0.25 / 4); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, metalness: 0.35 }); });
+  add(new THREE.PlaneGeometry(dw, dh), slat, 0, dh / 2, -RD / 2 + 0.16);
+  for (const sx of [-1, 1]) box(0.3, dh + 0.3, 0.2, sx * (dw / 2 + 0.15), (dh + 0.3) / 2, -RD / 2 + 0.2, std(0xe0b416, 0.6));
   add(new THREE.PlaneGeometry(9, 2.25).rotateY(Math.PI), new THREE.MeshBasicMaterial({ map: signTex(s, true) }), 0, 4.1, RD / 2 - 0.16);
   // left: a two-post lift with a car up on it
   const post = std(0xc62828, 0.5, 0.3);
-  for (const pz of [-1, 1]) { box(0.38, 4.4, 0.38, -7.2 + pz * 1.75, 2.2, -1, post); box(0.12, 0.08, 1.8, -7.2 + pz * 1.15, 1.62, -1, std(0x333333, 0.5, 0.5)); }
-  box(3.9, 0.2, 0.3, -7.2, 4.35, -1, post);
+  const LX = -7.9; // (its middle: far enough out that the camera circling a semi or a tank on the turntable passes inside its posts)
+  for (const pz of [-1, 1]) { box(0.38, 4.4, 0.38, LX + pz * 1.75, 2.2, -1, post); box(0.12, 0.08, 1.8, LX + pz * 1.15, 1.62, -1, std(0x333333, 0.5, 0.5)); }
+  box(3.9, 0.2, 0.3, LX, 4.35, -1, post);
   const showTi = [V.MUSCLE, V.SPORTS, V.SUV, V.HATCH, V.PICKUP][s.i % 5], show = makeVehicle(`modshow_${s.i}`, showTi, [0x2d2d2d, 0xe8e8e8, 0x9a1c1c, 0x1c3f9a][s.i % 4], { x: 0, z: 0, h: 0 });
-  g.updateMatrixWorld(true); show.mesh.position.copy(g.localToWorld(new THREE.Vector3(-7.2, 1.68, -1))); show.mesh.rotation.y = g.rotation.y;
+  g.updateMatrixWorld(true); show.mesh.position.copy(g.localToWorld(new THREE.Vector3(LX, 1.68, -1))); show.mesh.rotation.y = g.rotation.y;
   show.mesh.traverse((o) => { o.castShadow = false; }); scene.add(show.mesh);
   // right wall: tool chests, a bench, the tyre rack; oil drums and a compressor in the corners
   const red = std(0xb3261e, 0.35, 0.4), drawers = mk('drawers', () => new THREE.MeshStandardMaterial({ map: tex('drawers', 64, 64, (c, w, h) => { c.fillStyle = '#b3261e'; c.fillRect(0, 0, w, h); for (let k = 0; k < 6; k++) { c.fillStyle = '#7d1913'; c.fillRect(0, k * 11 + 9, w, 2); c.fillStyle = '#d9d9d9'; c.fillRect(w * 0.3, k * 11 + 4, w * 0.4, 2); } }), roughness: 0.35, metalness: 0.4 }));
@@ -329,6 +348,7 @@ export function drive(v, dt) {
     if (k >= 1) { finishOut(); }
   }
   v.vx = v.vz = 0;
+  if (v.T.tank) { const k = Math.min(1, dt * 3); v.tY = (v.tY || 0) * (1 - k); v.tP = (v.tP || 0) * (1 - k); } // (a tank's gun swung round dead ahead: through the door, onto the turntable)
   ctx.seat(v, dt);
   return true;
 }
@@ -416,7 +436,7 @@ export function update(dt, me) {
     if (out < L - 0.5 || out > L + 7 || Math.abs(lat) > 2.4) continue;
     const [fx, fz] = fwd(v.h);
     if (-(fx * s.nx + fz * s.nz) < 0.55 || Math.abs(v.speed || 0) > 9 || (v.speed || 0) < -1) continue;
-    const why = refuse(v);
+    const why = refuse(v, s);
     if (why === null) continue;
     if (why || (wanted.stars > 0 && (!wanted.search || copSees(v.x, v.y + 1, v.z)))) {
       if (performance.now() > warnT) { warnT = performance.now() + 4000; ui.flashPrompt(why || 'Lose the cops first'); }

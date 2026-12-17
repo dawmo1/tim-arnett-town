@@ -3,7 +3,7 @@
 // Arnett Auto, sold back, insured (Mostly Mutual) and stored in property garages (property agent: where / storeCar).
 import { skey } from './story/mode.js';
 import { TYPES, V } from './vehicles.js';
-import { applyMods, modsOf, newMods, horn, FINISHES, RIMS, TINTS, HORNS, PALETTE, NEONS, SMOKES, XENONS, spoilerNames, spoilerOk } from './carmods.js';
+import { applyMods, modsOf, newMods, horn, FINISHES, RIMS, TINTS, HORNS, PALETTE, NEONS, SMOKES, XENONS, spoilerNames, spoilerOk, LIVERY } from './carmods.js';
 import { eco, spend, addCash } from './economy.js';
 import { priceOf, deliveryOf, sellValue, streetValue, trackerPrice, repairPrice, claimFee, STREET_COOLDOWN } from './carshop.js';
 import { hangarSpot } from './planes.js';
@@ -287,39 +287,47 @@ const swatch = (c) => `<i class="sw" style="background:#${c.toString(16).padStar
 // (every car that isn't yours or another player's: types with no registration price can only be sold)
 // (and never another player's: their record's owner, or a car that came out of their garage, its id made from their uid;
 // Dain 2026-12-14, "make it so people can't sell other people's cars")
-export const street = (v) => !mine(v) && !v.owned && !v.owner && !ctx?.othersCar?.(v); // (v.owned: Flynn's Escape in story mode)
+// (v.show: a car standing in your own garage or hangar, property.js: yours, though it isn't out on the street)
+export const street = (v) => !mine(v) && !v.owned && !v.show && !v.owner && !ctx?.othersCar?.(v); // (v.owned: Flynn's Escape in story mode)
+// the mods a vehicle can take (Dain, 2026-12-17: "add it so people can mod semis, tanks, and jets"): military hardware
+// has no wheels, glass, plate or lamps to change, so it gets a livery (its factory paint or a custom one), the engine and
+// armor; a jet doesn't honk. Big hardware costs more to work on (k: the price multiplier).
 function menu(v) {
   if (street(v)) return ownRows(v);
-  const bike = v.T.bike;
+  const T = v.T, bike = T.bike, mil = !!T.mil, jet = !!T.jet, glass = !!v.mesh?.userData?.parts?.glass;
+  const k = mil ? 6 : T.len > 6.5 && T.truck ? 2 : 1, px = (n) => Math.round((n * k) / 10) * 10;
+  const lv = mil ? [[LIVERY, 1]] : null; // (a colour bought for the jet or tank also switches it to a custom livery)
+  const paintRow = (label, path, val, price) => opt(label, path, val, price, lv ? { also: lv } : {});
   const cats = [
     { label: v.repairMul ? `Repair (${Math.round((1 - v.repairMul) * 100)}% off)` : 'Repair', price: Math.max(10, Math.round(repairPrice(v) * (v.repairMul || 1) / 10) * 10), info: v.repairMul ? "Fix the body, engine, tires and glass: Tim's friend knocks some off" : 'Fix the body, engine, tires and glass (the price goes by the damage)', no: 'Nothing to repair', ok: () => v.hp < v.T.hp || v.flat || v.dz.f + v.dz.b + v.dz.l + v.dz.r > 0, act: () => ctx.repair(v) },
     { label: 'Respray', view: 'orbit', items: [
-      { label: 'Primary colour', items: PALETTE.map(([n, c]) => opt(swatch(c) + n, 'paint.c1', c, 100)) },
-      { label: 'Secondary colour', items: [opt('Factory', 'paint.c2', null, 0), ...PALETTE.map(([n, c]) => opt(swatch(c) + n, 'paint.c2', c, 80))], info: 'Stripes, roof and trim on cars that have them' },
-      { label: 'Finish', items: FINISHES.map((n, i) => opt(n, 'paint.f', i, [0, 150, 250, 400, 1500][i])) },
-      { label: 'Pearlescent', items: [opt('None', 'paint.p', null, 0), ...PALETTE.map(([n, c]) => opt(swatch(c) + n, 'paint.p', c, 200))], info: 'A shimmer of a second colour over gloss, metallic and pearl paint' },
-    ] },
-    { label: 'Wheels', view: 'side', items: [
+      mil && { label: 'Livery', items: [opt('Factory livery', LIVERY, 0, 0, { info: 'The paint it left the factory in' }), opt('Custom paint', LIVERY, 1, px(100), { info: 'The colours chosen below' })] },
+      { label: 'Primary colour', items: PALETTE.map(([n, c]) => paintRow(swatch(c) + n, 'paint.c1', c, px(100))) },
+      { label: 'Secondary colour', items: [paintRow('Factory', 'paint.c2', null, 0), ...PALETTE.map(([n, c]) => paintRow(swatch(c) + n, 'paint.c2', c, px(80)))], info: mil ? 'The darker panels' : 'Stripes, roof and trim on cars that have them' },
+      { label: 'Finish', items: FINISHES.map((n, i) => paintRow(n, 'paint.f', i, px([0, 150, 250, 400, 1500][i]))) },
+      { label: 'Pearlescent', items: [paintRow('None', 'paint.p', null, 0), ...PALETTE.map(([n, c]) => paintRow(swatch(c) + n, 'paint.p', c, px(200)))], info: 'A shimmer of a second colour over gloss, metallic and pearl paint' },
+    ].filter(Boolean) },
+    !mil && { label: 'Wheels', view: 'side', items: [
       { label: 'Rim style', items: RIMS.map((n, i) => opt(n, 'rims.s', i, [0, 300, 350, 450, 500, 550, 400, 600, 150, 700, 650, 500][i])) },
       { label: 'Rim colour', items: [opt('Chrome', 'rims.c', null, 0), ...PALETTE.map(([n, c]) => opt(swatch(c) + n, 'rims.c', c, 120))] },
       opt('Bulletproof tires', 'bp', 1, 500, { info: 'Resist gunfire and spike strips' }),
     ] },
-    !bike && { label: 'Windows', items: TINTS.map((n, i) => opt(n, 'tint', i, [0, 100, 200, 350, 250, 250, 250, 500][i])) },
-    !bike && { label: 'Neon kits', view: 'low', items: [opt('None', 'neon', null, 0), ...NEONS.map(([n, c]) => opt(swatch(c) + n, 'neon', c, 500))] },
-    !v.T.boat && { label: 'Tyre smoke', view: 'side', items: [opt('Stock (white)', 'smoke', null, 0), ...SMOKES.map(([n, c]) => opt(swatch(c) + n, 'smoke', c, 350))], info: 'The colour of the smoke off a burnout or a slide' },
-    !v.T.boat && { label: 'Headlights', view: 'front', items: [opt('Stock', 'xenon', null, 0), ...XENONS.map(([n, c]) => opt(swatch(c) + n, 'xenon', c, 400))], info: 'Headlight colour' },
+    !bike && glass && !mil && { label: 'Windows', items: TINTS.map((n, i) => opt(n, 'tint', i, [0, 100, 200, 350, 250, 250, 250, 500][i])) },
+    !bike && !mil && { label: 'Neon kits', view: 'low', items: [opt('None', 'neon', null, 0), ...NEONS.map(([n, c]) => opt(swatch(c) + n, 'neon', c, 500))] },
+    !v.T.boat && !mil && { label: 'Tyre smoke', view: 'side', items: [opt('Stock (white)', 'smoke', null, 0), ...SMOKES.map(([n, c]) => opt(swatch(c) + n, 'smoke', c, 350))], info: 'The colour of the smoke off a burnout or a slide' },
+    !v.T.boat && !mil && { label: 'Headlights', view: 'front', items: [opt('Stock', 'xenon', null, 0), ...XENONS.map(([n, c]) => opt(swatch(c) + n, 'xenon', c, 400))], info: 'Headlight colour' },
     decalsOk(v.T) && [...'whrtd'].some((s) => slotOk(v, s)) && { label: 'Decals', view: 'orbit', items: decalMenu(v), info: 'Vinyl stickers and liveries, or a picture of your own' },
     spoilerOk(v.T) && v.mesh.userData.parts?.model && { label: 'Spoilers', view: 'rear', items: spoilerNames(v.T).map((n, i) => opt(n, 'spoiler', i, [0, 400, 1100, 1600][i], { info: 'Slightly more cornering grip' })) },
-    { label: 'Horns', items: HORNS.map((n, i) => opt(n, 'horn', i, [0, 150, 250, 300, 400, 500][i], { horn: i, info: 'H to honk while driving' })) },
-    { label: 'Plate', view: 'rear', items: [{ label: 'Custom text', plate: true, price: 100, info: 'Up to 8 letters and numbers' }, opt('Standard (TIM 2026)', 'plate', '', 0)] },
-    { label: 'Engine', items: levels('engine', ['Stock', 'EMS Upgrade, Level 1', 'EMS Upgrade, Level 2', 'EMS Upgrade, Level 3', 'EMS Upgrade, Level 4'], [0, 500, 1200, 2500, 4500], 'Acceleration and top speed') },
-    { label: 'Brakes', items: levels('brakes', ['Stock', 'Street brakes', 'Sport brakes', 'Race brakes'], [0, 300, 700, 1400], 'Stop shorter') },
-    { label: 'Transmission', items: levels('trans', ['Stock', 'Street transmission', 'Sport transmission', 'Race transmission'], [0, 600, 1300, 2600], 'Faster acceleration') },
-    { label: 'Suspension', view: 'side', items: levels('suspension', ['Stock', 'Lowered', 'Street', 'Sport'], [0, 250, 600, 1100], 'Lower ride, more grip, less body roll') },
-    { label: 'Turbo', items: [opt('None', 'turbo', 0, 0), opt('Turbo tuning', 'turbo', 1, 2000, { info: 'Much harder acceleration' })] },
-    { label: 'Nitro', items: [opt('Stock tank', 'nitro', 0, 0), opt('Bigger nitro tank', 'nitro', 1, 350, { info: 'Boost lasts twice as long' })] },
-    { label: 'Armor', items: levels('armor', ['None', 'Armor upgrade 20%', 'Armor upgrade 40%', 'Armor upgrade 60%', 'Armor upgrade 80%', 'Armor upgrade 100%'], [0, 500, 1000, 1800, 2800, 4000], 'Takes less damage (100% = half)') },
-    ...ownRows(v),
+    !jet && { label: 'Horns', items: HORNS.map((n, i) => opt(n, 'horn', i, [0, 150, 250, 300, 400, 500][i], { horn: i, info: 'H to honk while driving' })) },
+    !mil && { label: 'Plate', view: 'rear', items: [{ label: 'Custom text', plate: true, price: 100, info: 'Up to 8 letters and numbers' }, opt('Standard (TIM 2026)', 'plate', '', 0)] },
+    { label: 'Engine', items: levels('engine', jet ? ['Stock', 'Engine tune, Level 1', 'Engine tune, Level 2', 'Engine tune, Level 3', 'Engine tune, Level 4'] : ['Stock', 'EMS Upgrade, Level 1', 'EMS Upgrade, Level 2', 'EMS Upgrade, Level 3', 'EMS Upgrade, Level 4'], [0, 500, 1200, 2500, 4500].map(px), jet ? 'More thrust: quicker off the runway, a higher top speed' : 'Acceleration and top speed') },
+    !mil && { label: 'Brakes', items: levels('brakes', ['Stock', 'Street brakes', 'Sport brakes', 'Race brakes'], [0, 300, 700, 1400].map(px), 'Stop shorter') },
+    !mil && { label: 'Transmission', items: levels('trans', ['Stock', 'Street transmission', 'Sport transmission', 'Race transmission'], [0, 600, 1300, 2600].map(px), 'Faster acceleration') },
+    !mil && { label: 'Suspension', view: 'side', items: levels('suspension', ['Stock', 'Lowered', 'Street', 'Sport'], [0, 250, 600, 1100].map(px), 'Lower ride, more grip, less body roll') },
+    !mil && { label: 'Turbo', items: [opt('None', 'turbo', 0, 0), opt('Turbo tuning', 'turbo', 1, px(2000), { info: 'Much harder acceleration' })] },
+    !mil && { label: 'Nitro', items: [opt('Stock tank', 'nitro', 0, 0), opt('Bigger nitro tank', 'nitro', 1, px(350), { info: 'Boost lasts twice as long' })] },
+    { label: 'Armor', items: levels('armor', ['None', 'Armor upgrade 20%', 'Armor upgrade 40%', 'Armor upgrade 60%', 'Armor upgrade 80%', 'Armor upgrade 100%'], [0, 500, 1000, 1800, 2800, 4000].map(px), 'Takes less damage (100% = half)') },
+    ...(v.show ? [] : ownRows(v)), // (a car standing in your garage: sold from the phone, not from here)
   ];
   return cats.filter(Boolean);
 }
@@ -438,7 +446,10 @@ body.lscOn #crosshair,body.lscOn #weaponBox,body.lscOn #bottomleft{visibility:hi
   return root;
 }
 const top = () => S.stack[S.stack.length - 1];
-const installed = (it) => (it.items && it.items[0]?.dec ? it.items.some(installed) : it.dec ? it.dec[1] !== null && getDecal(S.saved.dec, it.dec[0]) === it.dec[1] : it.path && JSON.stringify(get(S.saved, it.path) ?? null) === JSON.stringify(it.val ?? null));
+const same = (path, val) => JSON.stringify(get(S.saved, path) ?? null) === JSON.stringify(val ?? null);
+// it.also: more [path, value] pairs the option sets with its own (a jet's or tank's colour also makes its livery custom)
+const installed = (it) => (it.items && it.items[0]?.dec ? it.items.some(installed) : it.dec ? it.dec[1] !== null && getDecal(S.saved.dec, it.dec[0]) === it.dec[1] : it.path && same(it.path, it.val) && (!it.also || it.also.every(([p, x]) => same(p, x))));
+const setOpt = (m, it) => { put(m, it.path, it.val); for (const [p, x] of it.also || []) put(m, p, x); };
 function render() {
   const T = top(), ul = root.querySelector('#lscItems');
   root.querySelector('#lscCat').textContent = T.title;
@@ -459,7 +470,7 @@ function render() {
 // live preview: whatever row is highlighted is shown on the car until you back out
 function preview() {
   const it = top().items[top().sel], m = clone(S.saved);
-  if (it && it.path) put(m, it.path, it.val);
+  if (it && it.path) setOpt(m, it);
   if (it && it.dec && it.dec[1] !== null) m.dec = setDecal(m.dec, it.dec[0], it.dec[1]);
   S.v.mods = m; applyMods(S.v);
   if (it && it.horn !== undefined) horn(S.v, 0, it.horn);
@@ -487,7 +498,7 @@ function choose() {
   if (it.pick) { pickImage(it); return; }
   if (installed(it)) return;
   if (it.dec) { buy(it, () => { const m = modsOf(S.v); m.dec = setDecal(m.dec, it.dec[0], it.dec[1]); applyMods(S.v); }); return; }
-  buy(it, () => { put(modsOf(S.v), it.path, it.val); applyMods(S.v); });
+  buy(it, () => { setOpt(modsOf(S.v), it); applyMods(S.v); });
 }
 function plateInput(it) {
   const li = root.querySelector('#lscItems').children[top().sel];
@@ -552,10 +563,19 @@ export function shopCam(camera, dt) {
     // in a small room a side or corner view looks from whichever side has more space (a car parked by the wall)
     const yw = B && room(-view[0]) > room(view[0]) + 0.3 ? -view[0] : view[0];
     S.yaw += (((yw - S.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 3);
+  } else if (B) { // in your garage (parked nose-out, its back to a wall): swing to and fro round the front, where the room is
+    if (S.side === undefined) S.side = room(-1) > room(1) ? -1 : 1; // (the open side, away from a wall beside it)
+    S.t = (S.t || 0) + dt; const yw = S.side * 0.6 + Math.sin(S.t * 0.28) * 0.75;
+    S.yaw += (((yw - S.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 2);
   } else S.yaw += dt * 0.3;
   S.yaw %= Math.PI * 2;
-  const a = v.h + S.yaw, d = room(S.yaw), y = (view ? view[1] : 1.3) + (want - d) * 0.25; // (pushed in close: look from a bit higher)
+  // a tall one (a semi, the jet, the tank) is looked at higher up, from higher up; never above the room's ceiling
+  const tall = Math.max(0, v.T.hgt - 1.6), ceil = B?.top ? B.top - 0.3 : Infinity;
+  const a = v.h + S.yaw, d = room(S.yaw);
+  // a wall too close to stand back from it (the camera would be inside the car): look down on it from over its roof
+  const reach = Math.abs(Math.cos(S.yaw)) * v.T.len / 2 + Math.abs(Math.sin(S.yaw)) * v.T.wid / 2 + 0.5, over = d < reach ? Math.min(1, (reach - d) / 1.2) * (v.T.hgt + 0.7) : 0;
+  const y = Math.min(ceil - v.y - 0.4, Math.max(over, (view ? view[1] : 1.3) + (want - d) * 0.25 + tall * 0.45)); // (pushed in close: look from a bit higher)
   camera.position.set(v.x + Math.sin(a) * d, v.y + y + 0.4, v.z + Math.cos(a) * d);
-  camera.lookAt(v.x, v.y + 0.6, v.z);
+  camera.lookAt(v.x, v.y + 0.6 + tall * 0.35, v.z);
   return true;
 }

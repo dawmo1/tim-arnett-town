@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gltf } from './assets.js';
-import { paintMaterial, GLASS, finishPaint, glassMaterial, carMat } from './carmodel.js';
+import { paintMaterial, GLASS, finishPaint, glassMaterial, carMat, carSpace } from './carmodel.js';
 import { paintMat, TYPES } from './vehicles.js';
 import * as fx from './fx.js';
 import { applyDecals } from './decals.js';
@@ -63,6 +63,12 @@ function archGap(v, P, root) {
   return (root.userData.archGap = Math.max(0, gap));
 }
 
+// Military hardware (the fighter jet and the tank, military.js) comes in a factory livery: its model's own jet_ / tank_
+// paint. A respray only shows once the livery is set to custom. That choice rides in rims.s (those models have no
+// wheels, so the field is free; it keeps the saved garage record and the network record in their existing format):
+// 0 = the factory livery, 1 = custom paint (paint.c1 / c2 / f / p as on a car).
+export const LIVERY = 'rims.s';
+export const liveryCustom = (v) => !!(v.T.mil && v.mods && v.mods.rims && v.mods.rims.s);
 export const newMods = (v) => ({ engine: 0, brakes: 0, suspension: 0, turbo: 0, armor: 0, bp: 0, nitro: 0, paint: { c1: v.color, c2: null, f: 0 }, rims: { s: 0, c: null }, tint: 0, neon: null, horn: 0, plate: '' });
 export const modsOf = (v) => (v.mods = { ...newMods(v), ...(v.mods || {}) });
 // damage the car takes (main.js damageVehicle multiplies by this): armor 5 = half
@@ -75,12 +81,14 @@ function nameOf(m) {
   if (!names || files.length !== namesFrom) { names = new Map(); namesFrom = files.length; for (const f of files) gltf(f).scene.traverse((o) => { if (o.isMesh) names.set(o.geometry, o.material.name); }); }
   return names.get(m.geometry);
 }
+// military.glb's materials: the body colour and the darker panels (radome, walkways, the tank's darker camo parts)
+const MIL_SLOT = { jet_paint: 1, tank_paint: 1, jet_dark: 2, tank_dark: 2 };
 const SECONDS = [0xf2f2f0, 0xf4f4f4, 0xd8d8d8, 0x2e7d32];
 // 1 primary paint, 2 secondary paint, 3 plate/decal, 0 anything else; remembered on the mesh the first time
 function slot(m, v) {
   if (m.userData.slot !== undefined) return m.userData.slot;
-  const n = nameOf(m);
-  let s = n === 'paint' ? 1 : n === 'paint2' ? 2 : n === 'plate' || n === 'decal' ? 3 : 0;
+  const n = nameOf(m) ?? MIL_SLOT[(m.userData.orig || m.material)?.name];
+  let s = typeof n === 'number' ? n : n === 'paint' ? 1 : n === 'paint2' ? 2 : n === 'plate' || n === 'decal' ? 3 : 0;
   if (n === undefined) { // dented (geometry cloned) before we first saw it, or a box car: go by the material it still has
     const mt = m.material.userData?.scuffOf || m.material; // (a scraped car's own copy of the paint)
     if (mt === paintMat(v.color) || [0, 1, 2, 3].some((d) => mt === paintMaterial(v.color, d))) s = 1;
@@ -260,11 +268,14 @@ export function applyMods(v) {
   else if (!m.nitro && v.T.nitroMul && TYPES[v.ti] && !TYPES[v.ti].nitroMul) v.T = TYPES[v.ti]; // (the stock tank back: the plain type again)
   const pt = m.paint || (m.paint = { c1: v.color, c2: null, f: 0 });
   const p1 = finishMat(pt.c1, pt.f || 0, pt.p), p2 = pt.c2 === null || pt.c2 === undefined ? null : finishMat(pt.c2, pt.f || 0, pt.p);
+  const mil = !!v.T.mil, own = !mil || liveryCustom(v); // (military hardware: its factory livery until a custom one is bought)
+  if (mil && own) { const r = v.mesh.userData.body.children[0]; if (r && !r.userData.carSpaced) { carSpace(r); r.userData.carSpaced = true; } } // (the car paint's grime and rain read each vertex's place: aCar)
   v.mesh.userData.body.traverse((o) => {
     if (!o.isMesh) return;
     const s = slot(o, v);
     if (s === 0) return;
     if (!o.userData.orig) o.userData.orig = o.material;
+    if (mil && s !== 3) { o.material = own ? (s === 1 ? p1 : p2 || o.userData.orig) : o.userData.orig; return; }
     if (s === 1) o.material = p1;
     else if (s === 2) o.material = p2 || o.userData.orig;
     else if (s === 3) o.material = m.plate ? plateMat(m.plate, o.userData.orig) : o.userData.orig;
@@ -272,7 +283,7 @@ export function applyMods(v) {
   v.color = pt.c1; // after the slots are known (they may go by the old colour); writeVeh sends it, so other players see the primary
   // window tint (cracked / shattered glass keeps its damage look)
   if (P.glass && !P.cracked) { const g = m.tint ? tintMat(m.tint) : GLASS; P.glassMat = g; for (const x of P.glass) x.material = g; }
-  if (P.model) applyRims(v, P, m);
+  if (P.model && !mil) applyRims(v, P, m);
   // suspension (Dain, 2026-12-14 evening: "the tires of cars when they get lower suspension just get smaller, fix that
   // but I don't want them to clip, I want it to look super nice"): the tyres keep their full size and stay on the road;
   // only the shell comes down (2.5 cm a level), so they tuck up into the arches like a real lowered car. How far it can
