@@ -29,7 +29,7 @@
 //   loses all its turf surrenders. At the end (or a surrender) the first game online settles it, once: the winner
 //   takes SPOILS of the loser's treasury.
 import { net, ROOM, fbDb, probeRules } from './net.js';
-import { censor } from './chatfilter.js';
+import { censor, hateName } from './chatfilter.js';
 import { STORY } from './story/mode.js';
 import { eco, payFromBank, addBank } from './economy.js';
 import { ZONES, byId, zoneAt } from './turf.js';
@@ -116,6 +116,8 @@ function listen() {
     offs.push(d.M.onValue(d.M.ref(d.db, W + k), (s) => {
       const v = s.val() || {}, was = S[k];
       S[k] = typeof v === 'object' ? v : {};
+      // (a name or tag that got past checkName / checkTag, say from a modified game, is shown as a plain one here)
+      if (k === 'crews') for (const c of Object.values(S[k])) if (c && typeof c === 'object') { if (hateName(c.n)) c.n = 'Crew'; if (hateName(c.k)) c.k = '---'; }
       if (first) { first = false; S.loaded++; } else news(k, was, S[k]);
       changed();
     }, () => { avail = false; changed(); }));
@@ -197,13 +199,13 @@ export const nameKey = (n) => String(n || '').toLowerCase().replace(/ /g, '');
 export function checkName(n) {
   n = String(n || '').trim().replace(/\s+/g, ' ');
   if (!/^[A-Za-z0-9][A-Za-z0-9 ]{1,18}[A-Za-z0-9]$/.test(n)) return 'A name is 3 to 20 letters, numbers and spaces';
-  if (censor(n) !== n) return 'Pick another name';
+  if (censor(n) !== n || hateName(n)) return 'Pick another name';
   return '';
 }
 export function checkTag(k) {
   k = String(k || '').trim().toUpperCase();
   if (!/^[A-Z0-9]{2,4}$/.test(k)) return 'A tag is 2 to 4 letters or numbers';
-  if (censor(k) !== k) return 'Pick another tag';
+  if (censor(k) !== k || hateName(k)) return 'Pick another tag';
   return '';
 }
 export const create = (name, tag, color) => act(async () => {

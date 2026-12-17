@@ -25,3 +25,22 @@ export function censor(text) {
   if (!hit) return s;
   return chars.map((c, i) => (mark[i] && /\S/.test(c) ? '*' : c)).join('');
 }
+
+// ---------- hate groups in names (Dain, 2026-12-17: crews can't be called KKK, Nazis, ISIS "or anything like that") ----------
+// hateName(s): true when a name or tag names a hate or terror group or its symbols. Checked on a squashed copy (lower
+// case, look-alike digits as letters, only letters kept; again with repeats squeezed, so "Naaazi" and "N.a.z.i" count).
+// SUB matches anywhere; WORD only as a whole word or the whole name (isis is in "crisis", ss in "boss"); NUM on the
+// digits as typed (1488, 88 alone).
+const SUB = ['nazi', 'kukluxklan', 'kkk', 'hitler', 'siegheil', 'heilhitler', 'reich', 'gestapo', 'swastika', 'aryan', 'whitepower', 'whitepride', 'whitesupremac', 'skinhead', 'nationalsocialist', 'atomwaffen', 'proudboy', 'boogaloo', 'oathkeeper', 'patriotfront', 'alqaeda', 'alqaida', 'taliban', 'daesh', 'jihad', 'hezbollah', 'hizbollah', 'bokoharam', 'alshabaab', 'lashkar', 'waffenss', 'fourteenwords', 'ethniccleans', 'genocide', 'holocaust'];
+const WORD = ['isis', 'isil', 'ss', 'kkk', 'klan', 'klans', 'heil', 'hamas', 'wpww', 'nsdap'];
+const NUM = /1488|14\s*88|14\s*words|(^|[^0-9])88([^0-9]|$)/;
+const squash = (s) => norm(String(s ?? '')).replace(/[^a-z ]+/g, '');
+export function hateName(text) {
+  const raw = String(text ?? '');
+  if (!raw) return false;
+  if (NUM.test(raw.toLowerCase())) return true;
+  const sp = squash(raw), words = sp.split(/\s+/).filter(Boolean), flat = words.join('');
+  const sq = (w) => w.replace(/(.)\1+/g, '$1'), flat1 = sq(flat);
+  if (SUB.some((w) => flat.includes(w) || (sq(w).length >= 4 && flat1.includes(sq(w))))) return true;
+  return words.some((w) => WORD.includes(w)) || WORD.includes(flat);
+}
