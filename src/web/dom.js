@@ -33,7 +33,7 @@ export function lineChart(cv, data, opts = {}) {
   const X = (i) => pad.l + (i / Math.max(1, data.length - 1)) * (W - pad.l - pad.r), Y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b);
   if (opts.grid) {
     g.strokeStyle = opts.grid; g.lineWidth = 1; g.fillStyle = opts.text || '#667'; g.font = '11px Arial, sans-serif'; g.textBaseline = 'middle';
-    for (let k = 0; k <= 4; k++) { const v = lo + ((hi - lo) * k) / 4, y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(pad.l, y); g.lineTo(W - pad.r, y); g.stroke(); if (opts.labels) g.fillText(v.toFixed(2), W - pad.r + 6, y); }
+    for (let k = 0; k <= 4; k++) { const v = lo + ((hi - lo) * k) / 4, y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(pad.l, y); g.lineTo(W - pad.r, y); g.stroke(); if (opts.labels) g.fillText(v.toFixed(opts.dp ?? 2), W - pad.r + 6, y); }
     if (opts.labels) { g.textBaseline = 'alphabetic'; opts.labels.forEach((t, k, a) => { const x = pad.l + (k / Math.max(1, a.length - 1)) * (W - pad.l - pad.r); g.textAlign = k === 0 ? 'left' : k === a.length - 1 ? 'right' : 'center'; g.fillText(t, x, H - 4); }); g.textAlign = 'left'; }
   }
   const col = opts.color || (data[data.length - 1] >= data[0] ? '#1aa260' : '#d93b30');
