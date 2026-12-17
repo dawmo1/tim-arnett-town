@@ -57,7 +57,7 @@ import { initCompass, setCompassOn, setCompassRate, compassMarkers, compassFrame
 import { heliRay, hit as heliHit, SHAPES as HELI, MUL as HELI_MUL, pilotChance } from './heli.js';
 import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops, holdStars } from './wanted.js';
 import * as cj from './carjack.js';
-import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData, payFromBank, tickInterest, addBank } from './economy.js';
+import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData, payFromBank, tickInterest, addBank, noteWhy, logCash, takeLogged, cashLogOn, cashLog, setCashLog } from './economy.js';
 import { initAtms, atmNear } from './atm.js';
 import * as market from './market.js';
 import { updateRadio, nextStation, currentStation, radio as radioState } from './radio.js';
@@ -1340,6 +1340,7 @@ async function startGame(id) {
   if (inside) enterHome(home, id.startsWith('gar:') ? 'garage' : 'home', id.startsWith('gar:') ? garage.carsAt(home.id)[0]?.i ?? -1 : -1, true); // (a garage: by your first car)
   startPlaying();
   if (STORY) story.joined(me.x, me.z); // (the Escape: in the driveway, or by him mid-mission)
+  lastCash = eco.cash; lastBank = eco.bank; takeLogged(); cashLogOn(true); // (the cash log starts from what you came in with)
   profileReady = true;
   await pics;
   await settled(); // (the streets built and the frames quick again before the pictures lift)
@@ -1413,7 +1414,7 @@ function applyProfile(p) {
   if (Array.isArray(p.wo)) { me.owned = new Set([...START_OWNED, ...p.wo.filter((i) => Number.isInteger(i) && i >= 0 && i < WEAPONS.length)]); if (!me.owned.has(me.weapon)) selectWeapon(2); } // (0.9.00: weapons you bought)
   if (Array.isArray(p.ammo)) WEAPONS.forEach((w, i) => { if (!w.melee && Number.isFinite(p.ammo[i * 2])) me.ammo[i] = { mag: clamp(p.ammo[i * 2] | 0, 0, w.mag || 99), res: clamp(p.ammo[i * 2 + 1] | 0, 0, 99999) }; });
   if (p.gar) garage.setData(p.gar);
-  setBankData(p.bank); market.setInvData(p.inv); // (Quad City Bank & Rust, BargeX shares: missing in older saves)
+  setBankData(p.bank); setCashLog(p.cl); market.setInvData(p.inv); // (Quad City Bank & Rust, BargeX shares: missing in older saves)
   if (p.prop) property.setData(p.prop); // (after the garage: owned places add car slots)
   fur.setData(p.fur); // (each place's furniture and decor)
   if (Array.isArray(p.drg)) drugs.setData(p.drg);
@@ -1428,7 +1429,7 @@ function profileNow() {
     savedPos = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, h: Math.round(angDiff(0, v ? v.h : me.h) * 100) / 100, s: odd ? 1 : 0 };
   }
   const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? Math.min(99999, a.res | 0) : 0); }); // (the rules allow up to 100000)
-  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), t: Date.now() };
+  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), cl: cashLog(), t: Date.now() };
   if (savedPos) p.pos = savedPos;
   if (drugs.held()) p.drg = drugs.data();
   const bz = biz.data(); if (bz.length) p.biz = bz;
@@ -1476,7 +1477,7 @@ setInterval(() => {
 function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile = profileNow(); saveProfile(profile); }
 initUpdater({ idle: () => idleOff, playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, save: () => saveNow() }); // new builds reload everyone (src/updater.js)
 function tickProfile(dt) {
-  if (eco.cash !== lastCash || eco.bank !== lastBank) { lastCash = eco.cash; lastBank = eco.bank; markDirty(); }
+  if (eco.cash !== lastCash || eco.bank !== lastBank) { const done = takeLogged(); if (eco.cash !== lastCash && profileReady && lastCash !== null) logCash(eco.cash - lastCash - done); lastCash = eco.cash; lastBank = eco.bank; markDirty(); } // (addCash logs its own change at once; this catches the rest)
   if (biz.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
   if (dirtyT > 0 && (dirtyT -= dt) <= 0) saveNow();
   if ((profT -= dt) <= 0) saveNow();
@@ -5310,6 +5311,7 @@ phone.initPhone({
   travel: (p, part) => travelHome(p, part), // fast travel to a place you own
 });
 // (the name on a text is whatever its sender wrote: for someone who's online, the name everyone sees them under is used)
+ui.setFeedHook((t) => noteWhy(String(t).replace(/\s*\(?[+-]?\$[\d,]+\)?/g, ' ').replace(/\s+/g, ' ').trim())); // feed lines name what cash changes were for
 crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode)
   name: () => me.name, pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), playing: () => playing && net.online, dead: () => me.dead, inside: () => !!interior.room,
   others: () => [...remotes.values()].map((r) => ({ uid: r.uid, x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, dead: !!r.dead })),

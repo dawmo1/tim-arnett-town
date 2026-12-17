@@ -513,6 +513,8 @@ export const V09_KEYS = ['wo', 'fur'];
 let v09 = false; // true: the rules refused the 0.9.00 fields this session
 // short positions (inv.s, 2026-12-17): the first thing a refused save goes without (the browser's copy keeps them)
 let noShorts = false;
+// the cash log (cl, 2026-12-17): dropped from a refused save before anything else (the browser's copy keeps it)
+let noCl = false;
 export function oldShorts(p) { if (!p.inv || !p.inv.s) return p; const { s, ...inv } = p.inv; return { ...p, inv }; }
 export function oldV09(p) { const o = { ...p }; for (const k of V09_KEYS) delete o[k]; if (Array.isArray(o.ammo) && o.ammo.length > 40) o.ammo = o.ammo.slice(0, 40); return o; }
 let lean = false; // true: the rules refused a full save this session
@@ -544,6 +546,7 @@ export function pickProfile(srv, loc) {
   if ((loc.t || 0) > (srv.t || 0)) return loc;
   const out = { ...srv };
   for (const k of NEWER_KEYS) if (out[k] === undefined && loc[k] !== undefined) out[k] = loc[k];
+  if (out.cl === undefined && loc.cl !== undefined) out.cl = loc.cl;
   if (out.inv && !out.inv.s && loc.inv && loc.inv.s) out.inv = { ...out.inv, s: loc.inv.s }; // (a server copy saved without shorts)
   return out;
 }
@@ -564,12 +567,14 @@ export function softProfile(p) {
   return o;
 }
 export function writeProfile(p, put) {
-  if (lean) return put(leanProfile(p)).catch((e) => console.warn('profile save failed', e));
+  if (lean) { const q = { ...p }; delete q.cl; return put(leanProfile(q)).catch((e) => console.warn('profile save failed', e)); }
+  if (noCl && p.cl) { p = { ...p }; delete p.cl; }
   if (noShorts) p = oldShorts(p);
   if (v09) p = oldV09(p);
   if (soft) p = softProfile(p);
   return put(p).catch((e) => {
     if (!denied(e)) { console.warn('profile save failed', e); return; }
+    if (!noCl && p.cl) { noCl = true; console.warn('profile save refused: trying without the cash log (rules not published yet)'); return writeProfile(p, put); }
     if (!noShorts && p.inv && p.inv.s) { noShorts = true; console.warn('profile save refused: trying without short positions (rules not published yet)'); return writeProfile(p, put); }
     if (!v09) { v09 = true; console.warn('profile save refused: trying without the 0.9.00 fields (rules not published yet)'); return writeProfile(p, put); }
     if (!soft) { soft = true; console.warn('profile save refused: trying without an overdrawn bank / car destroyers / decals (rules not published yet)'); return writeProfile(p, put); }
@@ -608,6 +613,8 @@ export async function listBans() {
   const all = (await M.get(M.ref(db, 'bans'))).val() || {}, now = Date.now() + net.offset;
   return Object.entries(all).filter(([, b]) => b && b.u > now).map(([uid, b]) => ({ uid, ...b }));
 }
+// an admin reads someone's last save (console balance; the rules let admins read profiles)
+export async function readProfile(uid) { return (await M.get(M.ref(db, 'profiles/' + uid))).val(); }
 export async function uidOfAccount(name) { const id = await M.get(M.ref(db, 'usernames/' + nameKey(name))); return id.exists() ? id.val() : null; }
 export const nameKey = (n) => String(n || '').trim().toLowerCase();
 export const validAccountName = (n) => /^[a-z0-9_]{3,16}$/.test(nameKey(n));

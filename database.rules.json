@@ -598,7 +598,7 @@
     },
     "profiles": {
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
+        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).val() === true)",
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['cash', 't'])",
         "v": { ".validate": "newData.isNumber()" },
@@ -619,6 +619,16 @@
           "h": { ".validate": "newData.isNumber() && newData.val() >= -100 && newData.val() <= 100" },
           "s": { ".validate": "newData.isNumber()" },
           "$other": { ".validate": false }
+        },
+        "cl": {
+          ".validate": "!newData.child('30').exists()",
+          "$i": {
+            ".validate": "$i.matches(/^[0-9]{1,2}$/) && newData.hasChildren(['a', 't'])",
+            "a": { ".validate": "newData.isNumber() && newData.val() >= -2000000000 && newData.val() <= 2000000000" },
+            "w": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "t": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
         },
         "bank": {
           ".validate": "newData.hasChildren(['b'])",

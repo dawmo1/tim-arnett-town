@@ -4,7 +4,7 @@ import * as W from './world.js';
 import { TYPES } from './vehicles.js';
 import { sky, msToHour } from './daynight.js';
 import * as ui from './ui.js';
-import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport, banUser, unbanUser, listBans, uidOfAccount, PERMA } from './net.js';
+import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport, banUser, unbanUser, listBans, uidOfAccount, PERMA, readProfile } from './net.js';
 import { forgetImages, imageIds } from './decals.js';
 
 // cheat state main.js reads every frame
@@ -354,6 +354,31 @@ const CMDS = {
       if (!hit) return err(`No active ban for "${q}" (bans lists them).`);
       await unbanUser(hit.uid); ok(`${hit.n || hit.uid} unbanned`);
     } catch (e) { err('Unban failed: ' + (e.code || e.message)); }
+  } },
+  balance: { a: 1, use: '<player | account name | uid> [how many moves]', help: "A player's cash, bank and recent money in / out (from their last save)", async run(a) {
+    if (!net.online) return err('Offline: saves are on the online server.');
+    const r = await anyone(a); if (!r) return err('balance <player | account name | uid>');
+    try {
+      const p = await readProfile(r.uid);
+      if (!p) return err(`No online save for ${r.name || r.uid}.`);
+      const cash = +p.cash || 0, bank = +p.bank?.b || 0, held = Object.keys(p.inv?.h || {}).length, shorts = Object.keys(p.inv?.s || {}).length;
+      const on = playersList().some((x) => x.uid === r.uid), when = typeof p.t === 'number' ? new Date(p.t).toLocaleString() : '?';
+      print(`${String(p.n || r.name || '?').slice(0, 16)}  ·  ${r.uid}${on ? '  ·  online now' : ''}`);
+      print(`Cash ${fmtCash(cash)}  ·  Bank ${fmtCash(bank)}  ·  Total ${fmtCash(cash + bank)}`);
+      if (held || shorts) print(`Investments: ${held} holding${held === 1 ? '' : 's'}${shorts ? `, ${shorts} short${shorts === 1 ? '' : 's'}` : ''}`, 'dim');
+      // money in and out, newest first: the bank statement (bank.tx) and the cash log (cl), side by side
+      const arr = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []).filter((x) => x && Number.isFinite(+x.a) && Number.isFinite(+x.t));
+      const rows = [...arr(p.bank?.tx).map((x) => ({ ...x, k: 'Bank' })), ...arr(p.cl).map((x) => ({ ...x, k: 'Cash' }))].sort((x, y) => y.t - x.t);
+      const n = Math.max(1, Math.min(60, parseInt(r.rest[0], 10) || 20));
+      if (rows.length) {
+        print(`Last ${Math.min(n, rows.length)} of ${rows.length} money moves (balance ${r.name || 'player'} <n> for more):`, 'dim');
+        for (const x of rows.slice(0, n)) {
+          const d = new Date(+x.t), ago = Math.max(0, Date.now() - x.t), ts = ago < 864e5 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+          print(`${ts.padEnd(15)} ${x.k}  ${(x.a >= 0 ? '+' : '-') + fmtCash(Math.abs(x.a))}  ${String(x.w || (x.k === 'Cash' ? '(no reason given)' : '')).slice(0, 40)}`, x.a >= 0 ? 'ok' : 'err');
+        }
+      } else print('No money moves saved yet (the cash log starts with this update).', 'dim');
+      ok(`Last saved ${when}${on ? ' (they save about every 30 s while playing)' : ''}`);
+    } catch (e) { err('Could not read their save: ' + (/permission/i.test(e.code || e.message || '') ? 'refused (are the new database rules published? are you an admin?)' : e.code || e.message)); }
   } },
   bans: { a: 1, help: 'List active bans', async run() {
     if (!net.online) return err('Offline: bans are on the online server.');

@@ -56,7 +56,9 @@ export function setStars(n, searching) {
   lastStars = n;
   return up;
 }
+let feedHook = null; export const setFeedHook = (f) => { feedHook = f; }
 export function addFeed(text) {
+  try { feedHook?.(text); } catch { /* the hook is only a note */ }
   const li = document.createElement('li'); li.textContent = text;
   el.feed.prepend(li);
   while (el.feed.children.length > 5) el.feed.lastChild.remove();

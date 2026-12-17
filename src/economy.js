@@ -10,12 +10,32 @@ import { addDoor } from './city/doors.js';
 
 // cash: the wallet (a hospital bill or a fine comes out of it). bank: Quad City Bank & Rust, safe when you die and used
 // first for website buys; tx: its statement, newest first ({ a: amount, w: what, t: ms }). Both saved (profile `bank`).
-export const eco = { cash: 200, bank: 0, tx: [], robbed: 0, jacked: 0, copCars: 0, done: new Set() };
+export const eco = { cash: 200, bank: 0, tx: [], cl: [], robbed: 0, jacked: 0, copCars: 0, done: new Set() };
 let scene, hooks = { announce() {}, sound() {}, feed() {} };
 export function initEconomy(s, h) { scene = s; hooks = { ...hooks, ...h }; markStores(stores); }
 
+// cash log (Dain 2026-12-17: admins see where someone's money came from and went, console balance): main.js logs each
+// change of cash with the latest reason given within a few seconds (noteWhy: addCash's why, a bank move, a feed line)
+let why0 = '', whyAt = 0;
+export function noteWhy(w) { if (w) { why0 = String(w).slice(0, 40); whyAt = performance.now(); } }
+export function logCash(a, why) {
+  a = Math.round(a); if (!a) return;
+  const w = why ? String(why).slice(0, 40) : performance.now() - whyAt < 4000 ? why0 : '';
+  const top = eco.cl[0];
+  if (top && top.w === w && Date.now() - top.t < 3000 && Math.sign(top.a) === Math.sign(a)) { top.a += a; top.t = Date.now(); return; } // (one sale paid in pieces)
+  eco.cl.unshift({ a, w, t: Date.now() });
+  if (eco.cl.length > 30) eco.cl.length = 30;
+}
+let logged = 0, logOn = false;
+export const cashLogOn = (on) => { logOn = !!on; }; // cash changes addCash already logged since main.js last looked
+export function takeLogged() { const n = logged; logged = 0; return n; }
+export const cashLog = () => eco.cl.map((c) => ({ a: c.a, w: c.w, t: c.t }));
+export function setCashLog(l) { eco.cl = (Array.isArray(l) ? l : l && typeof l === 'object' ? Object.values(l) : []).filter((c) => c && Number.isFinite(c.a) && Number.isFinite(c.t)).slice(0, 30).map((c) => ({ a: Math.round(c.a), w: String(c.w || '').slice(0, 40), t: c.t })); }
 export function addCash(n, why) {
+  if (why) noteWhy(why);
+  const was = eco.cash;
   eco.cash = Math.max(0, Math.round(eco.cash + n));
+  if (eco.cash !== was && logOn) { logCash(eco.cash - was, why); logged += eco.cash - was; }
   if (n > 0 && why) hooks.feed(`+$${n} ${why}`);
 }
 export function spend(n) { if (eco.cash < n) return false; eco.cash -= n; return true; }
@@ -24,6 +44,7 @@ export function spend(n) { if (eco.cash < n) return false; eco.cash -= n; return
 const TX_MAX = 30;
 export function logTx(a, w) {
   a = Math.round(a); if (!a) return;
+  noteWhy(w);
   eco.tx.unshift({ a, w: String(w || '').slice(0, 24), t: Date.now() });
   if (eco.tx.length > TX_MAX) eco.tx.length = TX_MAX;
 }
