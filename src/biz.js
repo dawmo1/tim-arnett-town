@@ -288,6 +288,16 @@ function startJob(id, at, why) {
 }
 const jobOn = () => !!bizJob.active || starting;
 export const busy = jobOn;
+// a crew business's job (crewbiz.js): kind 'sell' (J: name, product, door, value, risk, ti, what, limit) or 'supply'
+// (J: name, door, fence); done(ok) when it's over, why() if it couldn't start. '' or why not.
+export function startCrewJob(kind, J, at, why) {
+  if (jobOn()) return 'Finish the job you are on first';
+  if (ctx.me().dead) return 'Not now';
+  const done = J.done;
+  bizJob.next = { ...J, kind, done: (ok) => { bizJob.active = null; done(ok); } };
+  startJob(kind === 'sell' ? 'bizsell' : 'bizsupply', at, why);
+  return '';
+}
 export { jobInfo };
 export function cancelJob() { if (!bizJob.ev) return 'No job on right now'; bizJob.cancel = true; return null; }
 // a phone business's errand (phonebiz.js job()): J = { name, title, what, pick, car, lines, pay, done(ok) }

@@ -198,12 +198,13 @@ export function setBounty(amount, left, paused) {
 let crewKey = '';
 export function setCrewHud(h) {
   const box = $('crewHud'), wb = $('warBox'); if (!box || !wb) return;
-  const key = JSON.stringify(h ? [h.line, h.cap && [h.cap.name, Math.floor(h.cap.pct * 100), h.cap.contested, h.cap.war, h.cap.enemy], h.war && [h.war.them, h.war.us, h.war.they, Math.ceil(h.war.left / 60000)]] : null);
+  const key = JSON.stringify(h ? [h.line, h.cap && [h.cap.name, Math.floor(h.cap.pct * 100), h.cap.contested, h.cap.war, h.cap.enemy, h.cap.raid], h.war && [h.war.them, h.war.us, h.war.they, Math.ceil(h.war.left / 60000)]] : null);
   if (key === crewKey) return; crewKey = key;
   const cap = h?.cap, line = h?.line || '';
   box.hidden = !(cap || line);
   if (!box.hidden) {
     box.querySelector('.ln').textContent = !cap ? line
+      : cap.raid ? (cap.contested ? `GUARDED: ${cap.name.replace(/^RAIDING /, '')}` : cap.name) // a crew business raid (crewbiz.js)
       : cap.enemy ? `${cap.contested ? 'CONTESTED' : cap.mine ? 'YOUR TURF UNDER ATTACK' : 'BEING TAKEN'}: ${cap.name}` // another crew's capture
       : cap.contested ? `CONTESTED: ${cap.name}` : `${cap.war ? 'TAKING RIVAL TURF' : 'TAKING TURF'}: ${cap.name}`;
     let who = box.querySelector('.who'); if (!who) { who = document.createElement('span'); who.className = 'who'; box.querySelector('.ln').after(who); }
@@ -580,6 +581,9 @@ export const BLIP_TYPES = {
   player: { name: 'Players', color: '#40c4ff', tier: 0 },
   crew: { name: 'Your crew', color: '#40c4ff', tier: 0 }, // (drawn in the crew's own colour: b.tint)
   rival: { name: 'Rival crew (at war)', color: '#e53935', icon: ICON.skull, tier: 0 },
+  cbiz: { name: 'Crew business', color: '#ffb300', icon: ICON.case, tier: 0 }, // (drawn in the crew's own colour: b.tint)
+  cbizr: { name: 'Rival crew business (at war)', color: '#e53935', icon: ICON.case, tier: 0 },
+  cbizsale: { name: 'Building for a crew business', color: '#8a8f96', icon: ICON.case, tier: 1 },
   bounty: { name: 'Player with a contract on them', color: '#c62828', icon: ICON.skull, tier: 0 },
 };
 // one blip: typed blips get their colour + glyph (grey when b.dim); untyped ones (cops, players) keep b.color / b.label

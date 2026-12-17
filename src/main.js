@@ -85,6 +85,7 @@ import { initCoins } from './memecoins.js'; // Moonbarge: player meme coins
 import * as bounty from './bounty.js'; // contracts on other players' heads (the Loose Ends site)
 import { initDms, sendDm } from './dms.js'; // texts between players (the phone's Messages app)
 import * as crews from './crews.js'; // crews, turf and wars (the phone's Crew app, the pause map's TURF view)
+import * as crewbiz from './crewbiz.js'; // crew businesses (the Crew app's Business tab)
 import { initPayouts } from './payouts.js';
 import { claimFee, priceOf as carPrice } from './carshop.js';
 import * as minigames from './minigames/index.js';
@@ -717,6 +718,7 @@ function mapBlips() {
   b.push(...mil.blips()); // the tanks and jets at Rock Island Arsenal
   b.push(...ebikes.blips(me.x, me.z));
   b.push(...dealerBlips(true, me.x, me.z), ...biz.bizBlips(true, me.x, me.z));
+  b.push(...crewbiz.blips(true)); // crew businesses (src/crewbiz.js)
   for (const r of remotes.values()) if (!r.dead) { const ct = crews.tagOf(r.uid), nm = (ct ? `[${ct.k}] ` : '') + r.name; b.push({ x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, type: bounty.on(r.uid) ? 'bounty' : ct?.rival ? 'rival' : ct?.mate ? 'crew' : 'player', tint: !bounty.on(r.uid) && ct?.mate ? ct.c : undefined, name: bounty.on(r.uid) ? `${nm} (${bounty.short(bounty.amount(r.uid))})` : nm }); }
   return b;
 }
@@ -5318,6 +5320,12 @@ crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode)
   feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
 });
+crewbiz.initCrewBiz({ // crew businesses (src/crewbiz.js; nothing in story mode)
+  name: () => me.name, pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), playing: () => playing && net.online, dead: () => me.dead, inside: () => !!interior.room,
+  others: () => [...remotes.values()].map((r) => ({ uid: r.uid, x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, dead: !!r.dead })),
+  feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
+  waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; }, crime: (type, x, z) => crime(type, x, 0, z),
+});
 ui.setTurfSource(() => crews.turfMap(), () => net.online && !STORY && crews.online());
 initDms({ name: () => me.name, got: (uid, name, msg) => phone.playerText(uid, net.players[uid]?.n || name, msg) }); // texts from other players (src/dms.js)
 initEvents({
@@ -5453,7 +5461,7 @@ function updateHud(dt, t) {
     ui.setCash(eco.cash);
     ui.setBank(eco.bank);
     ui.setBounty(net.online && playing ? bounty.amount(net.uid) : 0, bounty.survivedLeft(), me.dead ? 'dead' : interior.room?.own ? 'inside' : '');
-    ui.setCrewHud(net.online && playing && !STORY ? crews.hudState() : null); // turf line, capture bar, war score (src/crews.js)
+    ui.setCrewHud(net.online && playing && !STORY ? crewbiz.hud(crews.hudState()) : null); // turf line, capture bar, war score (src/crews.js)
     ui.setArmor(me.armor);
     ui.setBreath((me.swim && swim.under() && !me.dead) || swim.breath() < 1 ? swim.breath() : null); // underwater: the breath meter takes the armor bar
     ui.setSpecial(STORY && story.rage.on() && !me.veh && !me.swim ? story.rage.level() : me.veh ? me.veh.nitro ?? 1 : me.swim ? swim.stamina() : Math.max(drunk.lvl, drugs.loadLevel())); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot
@@ -5494,6 +5502,7 @@ function updateHud(dt, t) {
     blips.push(...property.blips());
     blips.push(...ebikes.blips(me.x, me.z, 400));
     blips.push(...dealerBlips(false, me.x, me.z), ...biz.bizBlips(false, me.x, me.z));
+    blips.push(...crewbiz.blips(false));
     for (const s of police.stations()) if (Math.abs(s.x - me.x) < 400 && Math.abs(s.z - me.z) < 400) blips.push({ x: s.x, z: s.z, type: 'police' });
     for (const u of police.cops.values()) if (!police.isDown(u) && !u.parked) { const P = police.posOf(u); blips.push({ x: P.x, z: P.z, color: flash, size: u.kind === 3 ? 6 : u.kind === 2 ? 2.5 : 4, cop: 1 }); }
     const spd = me.veh ? Math.abs(me.veh.speed) : 0;

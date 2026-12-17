@@ -60,6 +60,8 @@ export let avail = null; // null: not known yet, true: the rules are published, 
 let listener = null;
 export function setListener(f) { listener = f; }
 const changed = () => { try { listener?.(); } catch { /* the page went away */ } };
+export const hooks = { disband: null }; // crewbiz.js adds its own deletes to a disband
+export const poke = changed; // (crewbiz.js: its data changed, redraw the app)
 const denied = (e) => /permission/i.test(String(e?.code || e?.message || ''));
 const seenKey = 'tat-crew-seen';
 let seen = {}; try { seen = JSON.parse(localStorage.getItem(seenKey) || '{}') || {}; } catch { seen = {}; }
@@ -198,7 +200,9 @@ async function act(fn) {
   busy = true;
   try { return await fn(); } catch (e) { console.warn('crew', e); return denied(e) ? "That didn't go through. Try again in a few seconds" : "Couldn't reach the server. Try again"; } finally { busy = false; changed(); }
 }
-const newId = (p) => p + net.uid.replace(/[^A-Za-z0-9]/g, '').slice(0, 6) + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+export const newId = (p) => p + net.uid.replace(/[^A-Za-z0-9]/g, '').slice(0, 6) + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+// for crewbiz.js (the crew businesses): the same writes, server time, room path and refusal test
+export const db = { up: (o) => up(o), TS: () => TS(), W, denied: (e) => denied(e) };
 export const nameKey = (n) => String(n || '').toLowerCase().replace(/ /g, '');
 export function checkName(n) {
   n = String(n || '').trim().replace(/\s+/g, ' ');
@@ -292,6 +296,7 @@ async function disbandNow(id) {
   const c = crew(id), o = {};
   o[W + 'crews/' + id] = null; o[W + 'crewNames/' + nameKey(c.n)] = null; o[W + 'crewOf/' + net.uid] = null;
   for (const z of zonesOf(id)) o[W + 'turf/' + z] = null;
+  hooks.disband?.(id, o); // its businesses (crewbiz.js) go with it
   for (const [z, k] of Object.entries(S.caps)) if (k?.c === id) o[W + 'caps/' + z] = null;
   const w = S.wars[id]; if (w) { o[W + 'wars/' + id] = null; if (S.wars[w.o]?.o === id) o[W + 'wars/' + w.o] = null; }
   leaving = true;

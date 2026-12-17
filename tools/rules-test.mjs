@@ -346,6 +346,90 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t('crew: the leader disbands it (the game does this)', 'ALLOW', 'PATCH', '', { [C + 'cEVILCRW']: null, [W + 'crewNames/evilones']: null, [W + 'crewOf/evil']: null, [W + 'turf/gold-coast']: null, [W + 'caps/eagle-point']: null });
     await t('crew: the freed name can be taken again', 'ALLOW', 'PATCH', '', create('nob', 'cNOBCREW', 'Evil Ones', 'evilones'), 'nob');
   }
+  console.log('--- crew businesses (cbiz)');
+  {
+    const n3 = Date.now(), C = W + 'crews/', B = 'cBIZCREW', R = 'cBIZRIVL', DAY = 86400000, L = W + 'cbiz/' + B + '/lab';
+    const mem = (r, n) => ({ r, n, t: n3 - 5000 });
+    await rest('PATCH', '', {
+      [C + B]: { n: 'Bizzers', k: 'BIZ', c: '#3366ff', by: 'bl', t: n3 - 9000, mc: 3, bk: 1000000, bt: n3 - 60000, m: { bl: mem(2, 'Bl'), bo: mem(1, 'Bo'), bm: mem(0, 'Bm') } },
+      [C + R]: { n: 'Raiders', k: 'RAID', c: '#ff3300', by: 'rl1', t: n3 - 9000, mc: 2, bk: 0, bt: n3 - 60000, w: n3 - 1000, m: { rl1: mem(2, 'Rl1'), rl2: mem(0, 'Rl2') } },
+      [W + 'crewNames/bizzers']: B, [W + 'crewNames/raiders']: R,
+      [W + 'crewOf/bl']: B, [W + 'crewOf/bo']: B, [W + 'crewOf/bm']: B, [W + 'crewOf/rl1']: R, [W + 'crewOf/rl2']: R,
+      [W + 'wars/' + R]: { o: B, a: R, s: n3 - 1000, sc: 0 }, [W + 'wars/' + B]: { o: R, a: R, s: n3 - 1000, sc: 0 },
+    });
+    const lab = (o = {}) => ({ b: 'lab-dav', t: TS, u: Date.now() - 30000 + DAY, sp: 0, s: 0, pt: TS, h: 0, ...o });
+    const buy = (who, rec, bk, i = 'lab', path = L) => ({ [path]: rec, [C + B + '/bk']: bk, ['rl/' + who + '/bn']: { t: TS, i } });
+    await t('cbiz: a member buys one', 'DENY', 'PATCH', '', buy('bm', lab(), 750000), 'bm');
+    await t('cbiz: the leader buys one without paying', 'DENY', 'PATCH', '', { [L]: lab(), ['rl/bl/bn']: { t: TS, i: 'lab' } }, 'bl');
+    await t('cbiz: the leader pays less than the price', 'DENY', 'PATCH', '', buy('bl', lab(), 900000), 'bl');
+    await t('cbiz: a drug lab in the dock building', 'DENY', 'PATCH', '', buy('bl', lab({ b: 'dock-ri' }), 750000), 'bl');
+    await t('cbiz: start it with stock in it', 'DENY', 'PATCH', '', buy('bl', lab({ s: 80 }), 750000), 'bl');
+    await t('cbiz: start it with a week of upkeep', 'DENY', 'PATCH', '', buy('bl', lab({ u: Date.now() + 7 * DAY }), 750000), 'bl');
+    await t('cbiz: an outsider buys one for them', 'DENY', 'PATCH', '', buy('evil', lab(), 750000));
+    await t('cbiz: money into the treasury with a purchase stamp', 'DENY', 'PATCH', '', { [C + B + '/bk']: 1250000, ['rl/bl/bn']: { t: TS, i: 'lab' } }, 'bl');
+    await t('cbiz: the leader buys a drug lab (the game does this)', 'ALLOW', 'PATCH', '', buy('bl', lab(), 750000), 'bl');
+    await t('cbiz: buy the same kind again', 'DENY', 'PATCH', '', buy('bl', lab(), 500000), 'bl');
+    // 15 minutes of production banked: 10 units at most
+    await rest('PATCH', L, { pt: n3 - 900000, sp: 40 });
+    await t('cbiz: 20 units in 15 minutes', 'DENY', 'PATCH', L, { s: 20, sp: 20, pt: n3 }, 'bm');
+    await t('cbiz: stock without using supplies', 'DENY', 'PATCH', L, { s: 10, pt: n3 }, 'bm');
+    await t('cbiz: an outsider adds stock', 'DENY', 'PATCH', L, { s: 10, sp: 30, pt: n3 });
+    await t('cbiz: production time in the future', 'DENY', 'PATCH', L, { s: 10, sp: 30, pt: Date.now() + 600000 }, 'bm');
+    await t('cbiz: 10 units in 15 minutes (the game does this)', 'ALLOW', 'PATCH', L, { s: 10, sp: 30, pt: n3 }, 'bm');
+    await t('cbiz: a supply run brings 60 (most is 40)', 'DENY', 'PATCH', '', { [L + '/sp']: 90, ['rl/bm/br']: { t: TS, i: B + '/lab' } }, 'bm');
+    await t('cbiz: supplies without a run', 'DENY', 'PUT', L + '/sp', 70, 'bm');
+    await t('cbiz: a supply run (the game does this)', 'ALLOW', 'PATCH', '', { [L + '/sp']: 70, ['rl/bm/br']: { t: TS, i: B + '/lab' } }, 'bm');
+    await t('cbiz: another supply run at once', 'DENY', 'PATCH', '', { [L + '/sp']: 80, ['rl/bm/br']: { t: TS, i: B + '/lab' } }, 'bm');
+    await t('cbiz: a plain member buys supplies', 'DENY', 'PATCH', '', { [L + '/sp']: 80, [C + B + '/bk']: 746500, ['rl/bm/bs']: { t: TS, i: 'lab' } }, 'bm');
+    await t('cbiz: supplies bought for less', 'DENY', 'PATCH', '', { [L + '/sp']: 80, [C + B + '/bk']: 749000, ['rl/bo/bs']: { t: TS, i: 'lab' } }, 'bo');
+    await t('cbiz: an officer buys supplies (the game does this)', 'ALLOW', 'PATCH', '', { [L + '/sp']: 80, [C + B + '/bk']: 746500, ['rl/bo/bs']: { t: TS, i: 'lab' } }, 'bo');
+    const u0 = (await rest('GET', L + '/u')).body;
+    await t('cbiz: upkeep moved on without paying', 'DENY', 'PATCH', '', { [L + '/u']: u0 + DAY, ['rl/bo/bu']: { t: TS, i: 'lab' } }, 'bo');
+    await t('cbiz: upkeep, two days for the price of one', 'DENY', 'PATCH', '', { [L + '/u']: u0 + 2 * DAY, [C + B + '/bk']: 743000, ['rl/bo/bu']: { t: TS, i: 'lab' } }, 'bo');
+    await t('cbiz: an outsider pays their upkeep', 'DENY', 'PATCH', '', { [L + '/u']: u0 + DAY, [C + B + '/bk']: 743000, ['rl/evil/bu']: { t: TS, i: 'lab' } });
+    await t('cbiz: a day of upkeep (the game does this)', 'ALLOW', 'PATCH', '', { [L + '/u']: u0 + DAY, [C + B + '/bk']: 743000, ['rl/bo/bu']: { t: TS, i: 'lab' } }, 'bo');
+    await t('cbiz: a third day ahead (the game does this)', 'ALLOW', 'PATCH', '', { [L + '/u']: u0 + 2 * DAY, [C + B + '/bk']: 739500, ['rl/bl/bu']: { t: TS, i: 'lab' } }, 'bl');
+    await t('cbiz: a fourth day ahead', 'DENY', 'PATCH', '', { [L + '/u']: u0 + 3 * DAY, [C + B + '/bk']: 736000, ['rl/bm/bu']: { t: TS, i: 'lab' } }, 'bm');
+    // a sale: the 10 units go on the road in one van
+    await t('cbiz: put more on the road than the stock', 'DENY', 'PATCH', L, { s: 0, o: 50, ot: TS, sl: { 0: { n: 50 } } }, 'bo');
+    await t('cbiz: put it on the road and keep the stock', 'DENY', 'PATCH', L, { o: 10, ot: TS, sl: { 0: { n: 10 } } }, 'bo');
+    await t('cbiz: an outsider starts their sale', 'DENY', 'PATCH', L, { s: 0, o: 10, ot: TS, sl: { 0: { n: 10 } } });
+    await t('cbiz: start a sale (the game does this)', 'ALLOW', 'PATCH', L, { s: 0, o: 10, ot: TS, sl: { 0: { n: 10 } }, h: 20 }, 'bo');
+    await t('cbiz: add another van to a sale on the road', 'DENY', 'PATCH', L + '/sl/1', { n: 10 }, 'bo');
+    await t('cbiz: make a van bigger', 'DENY', 'PATCH', L + '/sl/0', { n: 100 }, 'bo');
+    await t('cbiz: take the van for someone else', 'DENY', 'PATCH', L + '/sl/0', { u: 'bo', c: TS }, 'bm');
+    await t('cbiz: a member takes the van (the game does this)', 'ALLOW', 'PATCH', L + '/sl/0', { u: 'bm', c: TS }, 'bm');
+    await t('cbiz: another member takes it too', 'DENY', 'PATCH', L + '/sl/0', { u: 'bo', c: TS }, 'bo');
+    const deliver = (who, bk, o = 0, i = 'lab0') => ({ [L + '/sl/0']: null, [L + '/o']: o, [C + B + '/bk']: bk, ['rl/' + who + '/bd']: { t: TS, i } });
+    await t('cbiz: deliver the moment it was taken', 'DENY', 'PATCH', '', deliver('bm', 753500), 'bm');
+    await rest('PATCH', L + '/sl/0', { c: Date.now() - 120000 });
+    await t('cbiz: deliver for double', 'DENY', 'PATCH', '', deliver('bm', 767500), 'bm');
+    await t('cbiz: deliver and keep the units on the road', 'DENY', 'PATCH', '', deliver('bm', 753500, 10), 'bm');
+    await t('cbiz: deliver someone else\'s van', 'DENY', 'PATCH', '', deliver('bo', 753500), 'bo');
+    await t('cbiz: deliver as another kind', 'DENY', 'PATCH', '', deliver('bm', 759500, 0, 'dock0'), 'bm');
+    await t('cbiz: deliver the van (the game does this)', 'ALLOW', 'PATCH', '', deliver('bm', 753500), 'bm');
+    await t('cbiz: deliver it again', 'DENY', 'PATCH', '', deliver('bl', 767500), 'bl');
+    await t('cbiz: clear the finished sale (the game does this)', 'ALLOW', 'PATCH', L, { o: null, ot: null }, 'bm');
+    // police raids and rival raids
+    await rest('PATCH', L, { s: 40 });
+    await t('cbiz: a member starts a police raid clock (the game does this)', 'ALLOW', 'PATCH', L, { pr: TS }, 'bm');
+    await t('cbiz: an outsider steals stock', 'DENY', 'PATCH', '', { [L + '/s']: 30, [L + '/rx']: TS, ['rl/evil/bx']: { t: TS, i: B + '/lab' } });
+    await t('cbiz: a rival at war steals half', 'DENY', 'PATCH', '', { [L + '/s']: 20, [L + '/rx']: TS, [C + R + '/bk']: 14000, ['rl/rl2/bx']: { t: TS, i: B + '/lab' } }, 'rl2');
+    await t('cbiz: a rival fences it at full price', 'DENY', 'PATCH', '', { [L + '/s']: 30, [L + '/rx']: TS, [C + R + '/bk']: 14000, ['rl/rl2/bx']: { t: TS, i: B + '/lab' } }, 'rl2');
+    await t('cbiz: a rival takes money without taking stock', 'DENY', 'PATCH', '', { [C + R + '/bk']: 7000, ['rl/rl2/bx']: { t: TS, i: B + '/lab' } }, 'rl2');
+    await t('cbiz: a rival at war raids it (the game does this)', 'ALLOW', 'PATCH', '', { [L + '/s']: 30, [L + '/rx']: TS, [C + R + '/bk']: 7000, ['rl/rl2/bx']: { t: TS, i: B + '/lab' } }, 'rl2');
+    await t('cbiz: raid it again at once', 'DENY', 'PATCH', '', { [L + '/s']: 25, [L + '/rx']: TS, [C + R + '/bk']: 10500, ['rl/rl1/bx']: { t: TS, i: B + '/lab' } }, 'rl1');
+    await t('cbiz: the police raid lands and seizes half (the game does this)', 'ALLOW', 'PATCH', L, { pr: null, s: 15, h: 10 }, 'bm');
+    await t('cbiz: write someone else\'s helper record', 'DENY', 'PUT', L + '/hp/bo', { n: 'Bo', c: 1, t: TS }, 'bm');
+    await t('cbiz: a helper record with a junk field', 'DENY', 'PUT', L + '/hp/bm', { n: 'Bm', c: 1, t: TS, x: 1 }, 'bm');
+    await t('cbiz: count your own job (the game does this)', 'ALLOW', 'PUT', L + '/hp/bm', { n: 'Bm', c: 1, t: TS }, 'bm');
+    await t('cbiz: heat over 100', 'DENY', 'PUT', L + '/h', 500, 'bm');
+    await t('cbiz: a member shuts it down', 'DENY', 'DELETE', L, undefined, 'bo');
+    await t('cbiz: an outsider deletes the crew\'s businesses', 'DENY', 'DELETE', W + 'cbiz/' + B);
+    await t('cbiz: the leader shuts it down (the game does this)', 'ALLOW', 'DELETE', L, undefined, 'bl');
+    await rest('PUT', W + 'cbiz/cGONECREW/print', { b: 'print-dav', t: 1, u: 1, sp: 0, s: 0, pt: 1, h: 0 });
+    await t('cbiz: tidy up a gone crew\'s business', 'ALLOW', 'DELETE', W + 'cbiz/cGONECREW');
+  }
   console.log('--- texts, decals, reports');
   await t('text as vic', 'DENY', 'PUT', 'dms/pal/x1', { f: 'vic', n: 'Vic', m: 'hi', t: TS });
   await t('text: change one', 'DENY', 'PUT', 'dms/vic/m1', { f: 'evil', n: 'E', m: 'hi', t: TS });

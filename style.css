@@ -1114,6 +1114,13 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .rkBtn em { font-style: normal; font-size: 14px; color: #a9abb2; }
 .rkBtn:hover:not(:disabled) { background: #30313a; border-color: var(--gold); }
 .rkBtn.gold { background: var(--gold); border-color: var(--gold); color: #141414; }
+/* crew businesses (the Crew app's Business tab, src/crewbiz.js) */
+.cbMeter { display: grid; gap: 4px; }
+.cbMeterTop { display: flex; justify-content: space-between; font-size: 14px; color: #a9abb2; }
+.cbMeterTop b { color: #fff; font-weight: 600; }
+.cbBar { height: 8px; background: #2a2b31; border-radius: 2px; overflow: hidden; }
+.cbBar i { display: block; height: 100%; }
+.cbAlert { margin: 0; padding: 8px 10px; background: #5a1010; border-left: 4px solid #e53935; color: #fff; font-weight: 700; }
 .rkBtn.gold em { color: #3a2f10; }
 .rkBtn.gold:hover:not(:disabled) { background: #f0bb22; }
 .rkBtn.job { border-color: #2f80ed; }
