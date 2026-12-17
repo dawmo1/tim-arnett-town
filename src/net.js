@@ -49,7 +49,7 @@ function restorePresence() {
 // that allow it are published), those count as gone when they haven't changed for QUIET_OLD. If the rules aren't
 // published (net.hb false) nobody has a heartbeat: a playing record that hasn't changed for QUIET_NOHB is hidden
 // (nothing is deleted), and records in the menu stay.
-const STALE = 120000, GONE = 300000, QUIET_OLD = 180000, QUIET_NOHB = 600000;
+const STALE = 120000, GONE = 300000, QUIET_OLD = 180000, QUIET_NOHB = 600000, QUIET_MENU = 900000;
 net.hb = null; // null: not known yet, true: our heartbeat is accepted, false: refused (rules not published)
 const raw = {}, changedAt = new Map();
 function alive(uid, v) {
@@ -58,14 +58,38 @@ function alive(uid, v) {
   if (typeof v.h === 'number') return net.now() - v.h < STALE;
   const still = performance.now() - (changedAt.get(uid) || 0);
   if (net.hb === true) return still < QUIET_OLD;
-  return !(net.hb === false && Array.isArray(v.s) && still > QUIET_NOHB);
+  // (menu records too, after longer: a phone or laptop that froze in the menu kept its socket and stayed listed for good)
+  return !(net.hb === false && still > (Array.isArray(v.s) ? QUIET_NOHB : QUIET_MENU));
 }
 function beat() {
   if (!net.online || !meRef || !net.connected || net.hb === false || !raw[net.uid]) return;
-  M.set(M.child(meRef, 'h'), M.serverTimestamp()).then(() => { net.hb = true; }, (e) => {
+  const sent = performance.now(); let acked = false;
+  M.set(M.child(meRef, 'h'), M.serverTimestamp()).then(() => { acked = true; net.hb = true; }, (e) => {
+    acked = true;
     if (denied(e) && raw[net.uid] && net.hb !== true) { net.hb = false; console.warn('presence heartbeat refused: the database rules are not published yet (players who left are only hidden, not removed)'); }
   });
+  // (no answer from the server: the socket is dead but the SDK hasn't noticed, see kick below)
+  setTimeout(() => { if (!acked && net.connected && sent > kickAt) kick('heartbeat not answered'); }, ACK_WAIT);
 }
+// A laptop closed with the game open (Dain, 2026-12-17: "they don't show up in online but can still play"): while it
+// sleeps the server times the socket out and runs our onDisconnect (the player record and cells go). On waking the
+// browser can keep the dead socket for minutes: the SDK still says connected, every write lands only in its local
+// cache (so our own game looks fine) and .info/connected never flips, so restorePresence never runs. Two checks put
+// us back: a jump in the wall clock (the computer slept) and a heartbeat the server doesn't answer. Both drop the
+// connection and open a new one; .info/connected then runs restorePresence and handlers.reconnected (a full resend).
+const ACK_WAIT = 20000;
+let kickAt = 0, idleNet = false, tickAt = Date.now();
+function kick(why) {
+  if (!db || !M || idleNet || performance.now() - kickAt < 15000) return;
+  kickAt = performance.now();
+  console.info('reconnecting to the online world: ' + why);
+  M.goOffline(db);
+  setTimeout(() => { if (!idleNet) M.goOnline(db); }, 400);
+}
+setInterval(() => {
+  const now = Date.now(), gap = now - tickAt; tickAt = now;
+  if (gap > 20000 && net.online && meRef) { kick('the computer slept for ' + Math.round(gap / 1000) + ' s'); setTimeout(beat, 3000); }
+}, 2000);
 // every few seconds: hide whoever went quiet, show whoever came back, and (rules permitting) delete long-dead records
 let sweepN = 0;
 function sweep() {
@@ -226,7 +250,7 @@ const stampActive = () => { if (net.online && roomRef && net.connected && !docum
 // Story Mode pressed: j = when you started playing (the earliest player runs the police).
 // idle in the menu: drop the connection (frees a slot on the plan's 100) and come back on the next key or click.
 // Our presence goes with it (onDisconnect); on the way back .info/connected puts it back (restorePresence).
-export function setIdle(off) { if (!db || !M) return; if (off) M.goOffline(db); else M.goOnline(db); }
+export function setIdle(off) { if (!db || !M) return; idleNet = !!off; if (off) M.goOffline(db); else M.goOnline(db); }
 export function startPlaying() {
   if (net.online && !activeTimer) { stampActive(); activeTimer = setInterval(stampActive, 60000); }
   if (net.online && meRef) M.set(M.child(meRef, 'j'), M.serverTimestamp());
@@ -802,7 +826,14 @@ function storyBeat() {
   let off = 0;
   M.onValue(M.ref(scDb, '.info/serverTimeOffset'), (s) => { off = s.val() || 0; });
   const me = M.ref(scDb, 'storyLive/' + scUid);
-  const beat = () => { if (!document.hidden) M.set(me, M.serverTimestamp()).catch(() => {}); };
+  // (only while someone's at it: a story tab left open on a computer nobody is at stops counting after 5 minutes idle)
+  let stir = Date.now(), gone = false;
+  for (const ev of ['keydown', 'pointerdown', 'mousemove', 'wheel', 'touchstart']) addEventListener(ev, () => { stir = Date.now(); if (gone) { gone = false; beat(); } }, { passive: true, capture: true });
+  const beat = () => {
+    if (document.hidden) return;
+    if (Date.now() - stir > 300000) { if (!gone) { gone = true; M.remove(me).catch(() => {}); } return; }
+    M.set(me, M.serverTimestamp()).catch(() => {});
+  };
   M.onValue(M.ref(scDb, '.info/connected'), (s) => { if (s.val() === true) { M.onDisconnect(me).remove().catch(() => {}); beat(); } });
   setInterval(beat, 30000);
   addEventListener('visibilitychange', () => { if (!document.hidden) beat(); });

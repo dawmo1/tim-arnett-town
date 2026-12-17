@@ -1469,8 +1469,12 @@ let awayTimer = 0, lastState = null;
 const awayState = () => { if (!lastState) return null; const s = lastState.slice(); s[23] = 1; s[4] = 0; awayFast(); return s; };
 // (the full-rate copy in our cell says so too: it wins over the slow one on the screens around us)
 function awayFast() { if (fastSt.cell && net.cells) { writeFast(fastSt.cell, { 4: 0, 23: 1, 24: 0, 25: 0 }, false); fastSt.last = null; } }
+let hidOff = false; // (the menu went offline because the tab was hidden: back on as soon as it's shown)
 function onHidden() {
   saveNow();
+  // In the menu: drop the connection at once. Phones and laptops freeze a hidden tab's timers, so the 3-minute hidden
+  // timer below never ran and the frozen tab stayed listed as online (menu ghosts).
+  if (!playing && !STORY && net.online && !idleOff) { idleOff = true; hidOff = true; setIdle(true); }
   if (!playing) return;
   fx.suspendAudio(true);
   keys.clear(); mouseDown = false; // the key-up events go to the other tab
@@ -1482,6 +1486,7 @@ function onHidden() {
   awayTimer = setInterval(() => { if (!document.hidden) return; ensurePresence(); const a = awayState(); if (a) sendState(a); }, 5000);
 }
 function onShown() {
+  if (hidOff) { hidOff = false; if (idleOff) { idleAt = Date.now(); idleOff = false; setIdle(false); refreshOnline(); } }
   clearInterval(awayTimer); awayTimer = 0;
   fx.suspendAudio(STORY && paused); // (story mode paused: stays quiet)
   last = performance.now(); fpsWarm = 0; resetAutoWatch(); // no giant first frame, and the fps watcher waits
