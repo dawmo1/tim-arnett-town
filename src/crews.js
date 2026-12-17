@@ -36,7 +36,7 @@ import { ZONES, byId, zoneAt as zoneAt0 } from './turf.js';
 import { inBase } from './arsenal.js';
 const zoneAt = (x, z) => (inBase(x, z) ? null : zoneAt0(x, z)); // Rock Island Arsenal is never turf (Dain 2026-12-17)
 
-export const FEE = 25000, WAR_FEE = 10000, MAX_MEMBERS = 16;
+export const FEE = 25000, WAR_FEE = 10000, MAX_MEMBERS = 16, RENAME_FEE = 10000;
 // zones a crew can hold: 1 for every 2 members (Dain, 2026-12-17), so at most MAX_MEMBERS / 2. Wars aren't capped: a crew
 // at war takes the rival's zones past its cap (a war has to be able to end with one side losing all its turf).
 export const PER_ZONE = 2, MAX_TURF = MAX_MEMBERS / PER_ZONE;
@@ -292,6 +292,52 @@ export const setLook = (tag, color) => act(async () => {
   await up({ [W + `crews/${id}/k`]: tag, [W + `crews/${id}/c`]: color });
   return '';
 });
+// a new name (Dain 2026-12-17): the leader, $10,000 from their bank, once an hour (rules: the rn stamp); the old name is
+// freed and the new one reserved in the same update. Admins rename any crew for nothing (rule breakers): adminRename.
+async function renameTo(id, name, stamp) {
+  const c = crew(id); if (!c) return 'No such crew';
+  name = String(name || '').trim().replace(/\s+/g, ' ');
+  if (name === c.n) return 'That is already its name';
+  const d = fbDb(), key = nameKey(name), taken = (await d.M.get(d.M.ref(d.db, W + 'crewNames/' + key))).val();
+  if (taken && taken !== id && crew(taken)) return 'That name is taken';
+  const o = { [W + `crews/${id}/n`]: name, [W + 'crewNames/' + key]: id };
+  if (nameKey(c.n) !== key) o[W + 'crewNames/' + nameKey(c.n)] = null;
+  if (stamp) o[`rl/${net.uid}/rn`] = { t: TS(), i: id };
+  await up(o);
+  return '';
+}
+export const rename = (name) => act(async () => {
+  const id = myId(); if (myRank() !== 2) return 'Only the leader can rename the crew';
+  const bad = checkName(name); if (bad) return bad;
+  if (Math.max(0, eco.bank) < RENAME_FEE) return `Renaming the crew costs ${fmt(RENAME_FEE)} from your bank`;
+  let last = 0; try { last = +localStorage.getItem('tat-crew-rn') || 0; } catch { /* private mode */ }
+  if (net.now() - last < 3600000) return `You can rename the crew again in ${Math.ceil((3600000 - (net.now() - last)) / 60000)} min`;
+  const was = crew(id).n, e = await renameTo(id, name, true); if (e) return e;
+  payFromBank(RENAME_FEE, 'Crew renamed'); ctx.save?.();
+  try { localStorage.setItem('tat-crew-rn', String(net.now())); } catch { /* private mode */ }
+  ctx.feed?.(`${was} is now ${String(name).trim().replace(/\s+/g, ' ')}`);
+  return '';
+});
+// admins (console crewname / crewtag): any crew, no fee, no stamp; the rules let admins write a crew's name and tag
+export async function adminRename(id, name) {
+  name = String(name || '').trim().replace(/\s+/g, ' ');
+  if (!/^[A-Za-z0-9][A-Za-z0-9 ]{1,18}[A-Za-z0-9]$/.test(name)) return 'A name is 3 to 20 letters, numbers and spaces';
+  try { return await renameTo(id, name, false); } catch (e) { return denied(e) ? 'Refused (are the new database rules published? are you an admin?)' : String(e?.code || e?.message || e); }
+}
+export async function adminTag(id, tag) {
+  tag = String(tag || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{2,4}$/.test(tag)) return 'A tag is 2 to 4 letters or numbers';
+  if (!crew(id)) return 'No such crew';
+  try { await up({ [W + `crews/${id}/k`]: tag }); return ''; } catch (e) { return denied(e) ? 'Refused (are the new database rules published? are you an admin?)' : String(e?.code || e?.message || e); }
+}
+// a crew by tag, name or id (console)
+export function findCrew(q) {
+  q = String(q || '').trim(); if (!q) return [];
+  const k = nameKey(q), uq = q.toUpperCase();
+  const all = Object.entries(S.crews).filter(([, c]) => c && typeof c === 'object' && c.n);
+  const exact = all.filter(([id, c]) => id === q || nameKey(c.n) === k || String(c.k).toUpperCase() === uq);
+  return (exact.length ? exact : all.filter(([, c]) => nameKey(c.n).includes(k))).map(([id, c]) => ({ id, n: c.n, k: c.k, mc: +c.mc || 0, by: c.by }));
+}
 async function disbandNow(id) {
   const c = crew(id), o = {};
   o[W + 'crews/' + id] = null; o[W + 'crewNames/' + nameKey(c.n)] = null; o[W + 'crewOf/' + net.uid] = null;

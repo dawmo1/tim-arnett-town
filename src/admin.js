@@ -6,6 +6,7 @@ import { sky, msToHour } from './daynight.js';
 import * as ui from './ui.js';
 import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport, banUser, unbanUser, listBans, uidOfAccount, PERMA, readProfile } from './net.js';
 import { forgetImages, imageIds } from './decals.js';
+import * as crews from './crews.js';
 
 // cheat state main.js reads every frame
 export const adm = { god: false, fly: false, speed: 1, jump: 1, gravity: 1, slowmo: 1, neverWanted: false, frozen: false, spectate: null, clockOff: 0, clockFrozen: null };
@@ -379,6 +380,26 @@ const CMDS = {
       } else print('No money moves saved yet (the cash log starts with this update).', 'dim');
       ok(`Last saved ${when}${on ? ' (they save about every 30 s while playing)' : ''}`);
     } catch (e) { err('Could not read their save: ' + (/permission/i.test(e.code || e.message || '') ? 'refused (are the new database rules published? are you an admin?)' : e.code || e.message)); }
+  } },
+  crews: { a: 1, use: '[part of a name]', help: 'List crews: tag, name, members, id', run(a) {
+    const l = a.length ? crews.findCrew(a.join(' ')) : crews.list().map((c) => ({ id: c.id, n: c.n, k: c.k, mc: c.mc }));
+    if (!l.length) return print(crews.ready() ? 'No crews found.' : 'Crews are still loading (or unavailable).', 'dim');
+    for (const c of l) print(`[${c.k}] ${c.n}  ·  ${c.mc} member${c.mc === 1 ? '' : 's'}  ·  ${c.id}`);
+    ok(`${l.length} crew${l.length === 1 ? '' : 's'}`);
+  } },
+  // rule-breaking crews (Dain 2026-12-17): rename it / change its tag, free, any crew
+  crewname: { a: 1, use: '<tag | crew id> <new name>', help: "Rename a crew (for names that break the rules)", async run(a) {
+    if (a.length < 2) return err('crewname <tag | crew id> <new name>   (crews lists them)');
+    const hit = crews.findCrew(a[0]); if (hit.length !== 1) return err(hit.length ? `"${a[0]}" matches ${hit.length} crews: use its id (crews lists them).` : `No crew "${a[0]}" (crews lists them).`);
+    const name = a.slice(1).join(' '), e = await crews.adminRename(hit[0].id, name);
+    if (e) return err(e);
+    ok(`[${hit[0].k}] ${hit[0].n} is now ${name.trim().replace(/\s+/g, ' ')}`);
+  } },
+  crewtag: { a: 1, use: '<tag | crew id> <new tag>', help: "Change a crew's tag (2 to 4 letters or numbers)", async run(a) {
+    if (a.length !== 2) return err('crewtag <tag | crew id> <new tag>');
+    const hit = crews.findCrew(a[0]); if (hit.length !== 1) return err(hit.length ? `"${a[0]}" matches ${hit.length} crews: use its id.` : `No crew "${a[0]}".`);
+    const e = await crews.adminTag(hit[0].id, a[1]); if (e) return err(e);
+    ok(`${hit[0].n}: tag [${hit[0].k}] is now [${a[1].toUpperCase()}]`);
   } },
   bans: { a: 1, help: 'List active bans', async run() {
     if (!net.online) return err('Offline: bans are on the online server.');

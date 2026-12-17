@@ -458,6 +458,23 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   await t('decal: not an image', 'DENY', 'PUT', 'decalImg/abc124', { u: 'evil', d: '<script>', t: TS });
   await t('report: delete', 'DENY', 'DELETE', 'reports/r1');
   await t('report as vic', 'DENY', 'PUT', 'reports/r2', { u: 'vic', n: 'V', m: 'bug', v: '1', w: 'x', t: TS });
+  { // crew renames (2026-12-17): the leader with the rn stamp (once an hour), the new name reserved and the old one freed
+    // in the same update; admins rename / retag any crew
+    console.log('--- crew renames');
+    const W = 'rooms/WORLD/', cr = (n, by) => ({ n, k: 'AAA', c: '#e53935', by, t: now, mc: 1, bk: 0, bt: now, m: { [by]: { r: 2, n: 'X', t: now } } });
+    await rest('PATCH', '', { 'admins/rnadm': true, [W + 'crews/cRNAAAAA']: cr('Old Name', 'rnlead'), [W + 'crews/cRNBBBBB']: cr('Other Crew', 'rnlead2'), [W + 'crewNames/oldname']: 'cRNAAAAA', [W + 'crewNames/othercrew']: 'cRNBBBBB' });
+    const ren = (id, from, to, who, stamp = true) => { const o = { [W + `crews/${id}/n`]: to, [W + 'crewNames/' + to.toLowerCase().replace(/ /g, '')]: id, [W + 'crewNames/' + from.toLowerCase().replace(/ /g, '')]: null }; if (stamp) o[`rl/${who}/rn`] = { t: TS, i: id }; return o; };
+    await t('rename: leader without the stamp', 'DENY', 'PATCH', '', ren('cRNAAAAA', 'Old Name', 'New Name', 'rnlead', false), 'rnlead');
+    await t('rename: not the leader', 'DENY', 'PATCH', '', ren('cRNAAAAA', 'Old Name', 'New Name', 'evil'));
+    await t("rename: onto another crew's name", 'DENY', 'PATCH', '', ren('cRNAAAAA', 'Old Name', 'Other Crew', 'rnlead'), 'rnlead');
+    await t('rename: keeping the old name reserved', 'DENY', 'PATCH', '', { [W + 'crews/cRNAAAAA/n']: 'New Name', [W + 'crewNames/newname']: 'cRNAAAAA', 'rl/rnlead/rn': { t: TS, i: 'cRNAAAAA' } }, 'rnlead');
+    await t('rename: leader (the game does this)', 'ALLOW', 'PATCH', '', ren('cRNAAAAA', 'Old Name', 'New Name', 'rnlead'), 'rnlead');
+    await t('rename: again within the hour', 'DENY', 'PATCH', '', ren('cRNAAAAA', 'New Name', 'Third Name', 'rnlead'), 'rnlead');
+    await t("rename: delete a live crew's name", 'DENY', 'DELETE', W + 'crewNames/othercrew');
+    await t('rename: admin, any crew, no stamp', 'ALLOW', 'PATCH', '', ren('cRNBBBBB', 'Other Crew', 'Clean Crew', 'rnadm', false), 'rnadm');
+    await t("rename: admin changes a crew's tag", 'ALLOW', 'PUT', W + 'crews/cRNBBBBB/k', 'OK', 'rnadm');
+    await t("rename: outsider changes a crew's tag", 'DENY', 'PUT', W + 'crews/cRNBBBBB/k', 'BAD');
+  }
   console.log(bad ? bad + ' HOLES' : 'all as expected');
   process.exit(bad);
 })();

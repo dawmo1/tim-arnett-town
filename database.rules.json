@@ -270,10 +270,11 @@
             ".write": "auth != null && $room === 'WORLD' && $cid.matches(/^c[A-Za-z0-9]{6,24}$/) && (!data.exists() ? newData.child('by').val() === auth.uid : (!newData.exists() && data.child('by').val() === auth.uid))",
             ".validate": "newData.hasChildren(['n', 'k', 'c', 'by', 't', 'mc', 'm', 'bk', 'bt']) && (data.exists() || (newData.child('m/' + auth.uid + '/r').val() === 2 && newData.child('mc').val() === 1 && newData.parent().parent().child('crewNames/' + newData.child('n').val().toLowerCase().replace(' ', '')).val() === $cid && newData.parent().parent().child('crewOf/' + auth.uid).val() === $cid && newData.parent().parent().parent().parent().child('rl/' + auth.uid + '/cr/i').val() === $cid && newData.parent().parent().parent().parent().child('rl/' + auth.uid + '/cr/t').val() === now))",
             "n": {
-              ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9][A-Za-z0-9 ]{1,18}[A-Za-z0-9]$/) && !newData.val().contains('  ') && (!data.exists() || newData.val() === data.val())"
+              ".write": "auth != null && data.exists() && newData.exists() && (root.child('admins').child(auth.uid).val() === true || (data.parent().child('by').val() === auth.uid && newData.parent().parent().parent().parent().parent().child('rl/' + auth.uid + '/rn/i').val() === $cid && newData.parent().parent().parent().parent().parent().child('rl/' + auth.uid + '/rn/t').val() === now))",
+              ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9][A-Za-z0-9 ]{1,18}[A-Za-z0-9]$/) && !newData.val().contains('  ') && (!data.exists() || newData.val() === data.val() || (newData.parent().parent().parent().child('crewNames/' + newData.val().toLowerCase().replace(' ', '')).val() === $cid && (newData.val().toLowerCase().replace(' ', '') === data.val().toLowerCase().replace(' ', '') || !newData.parent().parent().parent().child('crewNames/' + data.val().toLowerCase().replace(' ', '')).exists())))"
             },
             "k": {
-              ".write": "auth != null && data.exists() && newData.exists() && data.parent().child('by').val() === auth.uid",
+              ".write": "auth != null && data.exists() && newData.exists() && (data.parent().child('by').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)",
               ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9]{2,4}$/)"
             },
             "c": {
@@ -346,8 +347,8 @@
         },
         "crewNames": {
           "$k": {
-            ".write": "auth != null && $room === 'WORLD' && (newData.exists() ? (!data.exists() || !newData.parent().parent().child('crews/' + data.val()).exists()) : !newData.parent().parent().child('crews/' + data.val()).exists())",
-            ".validate": "newData.isString() && $k.matches(/^[a-z0-9]{3,20}$/) && newData.parent().parent().child('crews/' + newData.val() + '/by').val() === auth.uid && newData.parent().parent().child('crews/' + newData.val() + '/n').val().toLowerCase().replace(' ', '') === $k"
+            ".write": "auth != null && $room === 'WORLD' && (newData.exists() ? (!data.exists() || !newData.parent().parent().child('crews/' + data.val()).exists()) : (!newData.parent().parent().child('crews/' + data.val()).exists() || !newData.parent().parent().child('crews/' + data.val()).child('n').isString() || newData.parent().parent().child('crews/' + data.val()).child('n').val().toLowerCase().replace(' ', '') !== $k))",
+            ".validate": "newData.isString() && $k.matches(/^[a-z0-9]{3,20}$/) && (newData.parent().parent().child('crews/' + newData.val() + '/by').val() === auth.uid || root.child('admins').child(auth.uid).val() === true) && newData.parent().parent().child('crews/' + newData.val() + '/n').val().toLowerCase().replace(' ', '') === $k"
           }
         },
         "crewOf": {
@@ -557,8 +558,8 @@
     "rl": {
       "$uid": {
         "$k": {
-          ".write": "auth != null && auth.uid === $uid && newData.exists() && $k.matches(/^(on|dm|rep|dec|un|mkt|cl|ct|cr|tf|cs|wk|cy|cp|bp|bn|bu|bs|br|bd|bx)$/)",
-          ".validate": "newData.hasChildren(['t', 'i']) && newData.child('t').val() === now && (!data.exists() || data.child('t').val() < now - ($k === 'dm' ? 1000 : $k === 'rep' ? 20000 : $k === 'dec' ? 1500 : $k === 'un' ? 20000 : $k === 'mkt' ? 5000 : $k === 'cl' ? 600000 : $k === 'ct' ? 1500 : $k === 'cr' ? 60000 : $k === 'tf' ? 20000 : $k === 'cs' ? 30000 : $k === 'wk' ? 8000 : $k === 'cy' ? 3000 : $k === 'bn' ? 60000 : $k === 'bu' ? 3000 : $k === 'bs' ? 3000 : $k === 'br' ? 240000 : $k === 'bd' ? 15000 : $k === 'bx' ? 60000 : -1))",
+          ".write": "auth != null && auth.uid === $uid && newData.exists() && $k.matches(/^(on|dm|rep|dec|un|mkt|cl|ct|cr|tf|cs|wk|cy|cp|bp|bn|bu|bs|br|bd|bx|rn)$/)",
+          ".validate": "newData.hasChildren(['t', 'i']) && newData.child('t').val() === now && (!data.exists() || data.child('t').val() < now - ($k === 'dm' ? 1000 : $k === 'rep' ? 20000 : $k === 'dec' ? 1500 : $k === 'un' ? 20000 : $k === 'mkt' ? 5000 : $k === 'cl' ? 600000 : $k === 'ct' ? 1500 : $k === 'cr' ? 60000 : $k === 'tf' ? 20000 : $k === 'cs' ? 30000 : $k === 'wk' ? 8000 : $k === 'cy' ? 3000 : $k === 'bn' ? 60000 : $k === 'bu' ? 3000 : $k === 'bs' ? 3000 : $k === 'br' ? 240000 : $k === 'bd' ? 15000 : $k === 'bx' ? 60000 : $k === 'rn' ? 3600000 : -1))",
           "t": { ".validate": true },
           "i": { ".validate": "newData.isString() && newData.val().length <= 100" },
           "$other": { ".validate": false }

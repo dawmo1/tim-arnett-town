@@ -9,7 +9,7 @@ import { fmtDist } from '../../util.js';
 import { net } from '../../net.js';
 import { STORY } from '../../story/mode.js';
 
-let tab = 'crew', nm = '', tg = '', col = C.COLORS[5], payWho = '', payAmt = '', sure = '', sureAt = 0;
+let tab = 'crew', nm = '', tg = '', rnm = '', col = C.COLORS[5], payWho = '', payAmt = '', sure = '', sureAt = 0;
 const RANK = ['Member', 'Officer', 'Leader'];
 const left = (ms) => { const hr = Math.floor(ms / 3600000), m = Math.ceil((ms % 3600000) / 60000); return hr ? `${hr} h ${m} min` : `${m} min`; };
 const tagEl = (k, c) => h('b.crTag', { style: { '--c': c || '#fff' } }, k);
@@ -81,6 +81,10 @@ if (!STORY) registerSite({
         const tag = h('input.ctAmt.crIn.crTagIn', { maxlength: '4', value: tg || my.k, 'aria-label': 'Crew tag', oninput: (e) => { tg = e.target.value.toUpperCase(); e.target.value = tg; } });
         list.append(h('div.rkCard', tag, h('div.crCols', C.COLORS.map((c) => h('button.crCol', { cls: c === (col || my.c) ? 'on' : '', style: { background: c }, 'aria-label': 'Colour ' + c, onclick: () => { col = c; api.rerender(); } }))),
           h('div.rkActs', btn('Save tag and colour', '', () => said(C.setLook(tg || my.k, col || my.c), 'Saved')))));
+        list.append(h('h4.rkH', 'Name'));
+        const rn = h('input.ctAmt.crIn', { maxlength: '20', value: rnm, placeholder: my.n, 'aria-label': 'New crew name', oninput: (e) => { rnm = e.target.value; } });
+        list.append(h('div.rkCard', h('p.rkNote', `Renaming the crew costs ${money(C.RENAME_FEE)} from your bank, once an hour at most.`), rn,
+          h('div.rkActs', twice('rename', 'Rename the crew', money(C.RENAME_FEE), () => C.rename(rnm).then((e) => { if (!e) rnm = ''; return e; }), 'Crew renamed'))));
       }
       list.append(h('div.rkActs', r === 2 ? twice('disband', 'Disband the crew', 'Its turf goes free; the treasury is lost', () => C.disband(), 'Crew disbanded') : twice('leave', 'Leave the crew', '', () => C.leave(), 'You left')));
     } else if (tab === 'biz') {
