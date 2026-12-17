@@ -1472,6 +1472,11 @@ setInterval(() => {
     const left = IDLE_GAME - s;
     if (left <= 0) { try { localStorage.setItem('tat-idle', String(Date.now())); } catch { /* ignore */ } saveNow(); location.reload(); }
     else if (left <= IDLE_WARN) { idleEl.innerHTML = `<b>Still there?</b>Back to the menu in ${Math.ceil(left)} s for being idle`; idleEl.hidden = false; }
+  } else if (hid && !starting && !STORY && net.online && !idleOff) {
+    // A tab that loaded while hidden (a new build's reload, the idle kick's reload, a restored session) never gets a
+    // visibilitychange to 'hidden', so onHidden never took it offline: it sat in the menu beating its heartbeat for
+    // good (Dain 2026-12-17, ghosts after every update). Off at once, back on when it's shown.
+    idleOff = true; hidOff = true; setIdle(true);
   } else if (!idleOff && net.online && !ui.el.menu.hidden && s > (hid ? HIDDEN_MENU : IDLE_MENU)) {
     idleOff = true; setIdle(true); netStatus.textContent = 'Disconnected for being idle. Press a key or click to reconnect.';
   }
