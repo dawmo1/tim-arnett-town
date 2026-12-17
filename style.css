@@ -1508,6 +1508,93 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .bx-sidelist li { display: grid; grid-template-columns: 52px 1fr auto; gap: 6px; padding: 5px 0; border-bottom: 1px solid #eee; cursor: pointer; font-size: 13px; }
 .rf-card .bx-ch.up { color: #1a9e5f; } .rf-card .bx-ch.dn { color: #d33; }
 @media (max-width: 760px) { .bx-trade { grid-template-columns: 1fr; } .bx-hide { display: none; } .bx-price { text-align: left; } .bx-table td small { display: block; } }
+/* BargeX crypto board */
+.bx-coin { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; margin-right: 8px; font-size: 13px; vertical-align: -5px; }
+.bx-coin.big { width: 38px; height: 38px; font-size: 22px; margin: 0; }
+.bx-crypto { border-color: #3b2d63; background: linear-gradient(160deg, #141a33, #101f31 60%); }
+.bx-moon { display: grid; gap: 2px; width: 100%; margin-top: 12px; padding: 12px 14px; border: 1px solid #2f8f5b; border-radius: 10px; background: #0d2a1c; color: #c9ffe0; text-align: left; cursor: pointer; }
+.bx-moon b { font-size: 16px; color: #6dffb0; } .bx-moon span { font-size: 13px; color: #8fbfa3; }
+.bx-short { background: #ffb020; color: #2a1a00; } .bx-short:disabled { opacity: .35; cursor: default; }
+.bx-shorts td .bx-ch { display: block; } .bx-close { border: 1px solid #ffb020; background: #2a1d05; color: #ffcf70; border-radius: 6px; height: 30px; padding: 0 10px; font-weight: 700; }
+.bx-margin { color: #ffcf70; font-size: 12px; }
+.bx-shortpos { margin-top: 10px; padding: 10px 12px; border: 1px solid #5a4210; border-radius: 8px; background: #1d1708; display: grid; gap: 4px; justify-items: start; }
+@media (max-width: 760px) { .bx-btns { flex-wrap: wrap; } .bx-buy, .bx-sell { flex: 1; min-width: 80px; } }
+/* ---------- Moonbarge (src/web/sites/moonbarge.js): the meme coin launchpad ---------- */
+.mb { min-height: 100%; background: #0e1a13; color: #e6efe9; font: 14px/1.4 'Courier New', ui-monospace, monospace; }
+.mb button { font: inherit; cursor: pointer; }
+.mbHead { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid #1f3a2a; background: #0a140e; }
+.mbBrand { cursor: pointer; } .mbBrand b { font: 700 26px/1 'Courier New', monospace; color: #86efac; letter-spacing: -1px; } .mbBrand span { color: #4ade80; font-weight: 700; }
+.mbWallet { display: flex; gap: 8px; } .mbWallet span { background: #13261b; border: 1px solid #24432f; border-radius: 6px; padding: 4px 10px; font-weight: 700; }
+.mbWallet small { display: block; font-size: 10px; color: #6b9a7d; font-weight: 400; }
+.mbBody { max-width: 1100px; margin: 0 auto; padding: 14px 16px 40px; display: grid; gap: 12px; }
+.mbStart { justify-self: center; background: none; border: 0; color: #fff; font-size: 22px !important; font-weight: 700; padding: 6px; }
+.mbStart:hover { color: #86efac; text-decoration: underline; }
+.mbKing h3, .mbList h3, .mbEdit h3 { margin: 0 0 6px; color: #fde047; font-size: 14px; }
+.mbTabs, .mbSeg, .mbSide { display: flex; gap: 6px; flex-wrap: wrap; }
+.mbTabs button, .mbSeg button, .mbSide button, .mbPre button { background: #13261b; border: 1px solid #24432f; color: #a7c9b3; border-radius: 6px; padding: 5px 12px; }
+.mbTabs button.on, .mbSeg button.on { background: #86efac; color: #052e16; border-color: #86efac; font-weight: 700; }
+.mbGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.mbCard { display: flex; gap: 10px; padding: 10px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; background: #12211a; min-width: 0; }
+.mbCard:hover { border-color: #4ade80; } .mbCard.king { border-color: #fde047; background: #1d2414; }
+.mbLogo { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 8px; font-size: 36px; }
+.mbLogo.big { width: 80px; height: 80px; font-size: 46px; }
+.mbInfo { min-width: 0; display: grid; gap: 2px; } .mbInfo p { margin: 2px 0 0; color: #b7cbbe; font-size: 13px; overflow-wrap: anywhere; }
+.mbName b { color: #fff; margin-right: 6px; } .mbName em { color: #86efac; font-style: normal; font-weight: 700; }
+.mbInfo small, .mbTop small { color: #7fa58e; } .mbInfo u, .mbTop u { color: #93c5fd; text-decoration: none; }
+.mbCap { color: #86efac; font-size: 13px; } .mbCap b { color: #4ade80; } .mbCap span { color: #7fa58e; }
+.mbTag { font-style: normal; font-size: 11px; border-radius: 4px; padding: 1px 6px; margin-left: 4px; white-space: nowrap; }
+.mbTag.king { background: #fde047; color: #3a2f00; } .mbTag.grad { background: #a78bfa; color: #1e1037; }
+.mbBar { height: 7px; background: #1f3a2a; border-radius: 4px; overflow: hidden; } .mbBar i { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #86efac); }
+.mbNote { color: #9db8a7; text-align: center; padding: 18px 0; margin: 0; }
+.mbFine { color: #5f8670; font-size: 12px; margin: 0; }
+.mbBagSum { color: #b7cbbe; } .mbBagSum b { color: #4ade80; }
+.mbBack { color: #fff; text-decoration: none; font-weight: 700; justify-self: start; } .mbBack:hover { text-decoration: underline; }
+.mbForm { max-width: 520px; } .mbForm h1 { margin: 0; color: #86efac; font-size: 22px; }
+.mbForm label, .mbLbl { display: grid; gap: 4px; color: #86b897; font-weight: 700; font-size: 13px; }
+.mbIn { width: 100%; box-sizing: border-box; background: #0a140e; border: 1px solid #2a4a36; border-radius: 6px; color: #fff; font: 15px 'Courier New', monospace; padding: 9px 10px; resize: vertical; }
+.mbIn:focus { outline: 2px solid #4ade80; border-color: transparent; }
+.mbTk { display: flex; align-items: center; gap: 6px; } .mbTk span { color: #86efac; font-weight: 700; }
+.mbHint { font-weight: 400; font-size: 12px; } .mbHint.ok { color: #4ade80; } .mbHint.bad { color: #f87171; }
+.mbPick { display: flex; flex-wrap: wrap; gap: 6px; } .mbPick button { width: 40px; height: 40px; border-radius: 8px; border: 2px solid transparent; font-size: 22px; padding: 0; }
+.mbPick.col button { width: 30px; height: 30px; border-radius: 50%; } .mbPick button.on { border-color: #fff; box-shadow: 0 0 0 2px #4ade80; }
+.mbPreview { display: flex; gap: 12px; align-items: center; background: #12211a; border-radius: 8px; padding: 10px; }
+.mbPreview div { display: grid; } .mbPreview b { color: #fff; font-size: 18px; } .mbPreview em { color: #86efac; font-style: normal; font-weight: 700; } .mbPreview small { color: #7fa58e; }
+.mbSum { display: grid; gap: 4px; background: #0a140e; border: 1px dashed #2a4a36; border-radius: 8px; padding: 10px; }
+.mbSum div { display: flex; justify-content: space-between; gap: 10px; } .mbSum span { color: #86b897; } .mbSum b { color: #fff; text-align: right; }
+.mbSum .tot { border-top: 1px solid #24432f; padding-top: 4px; } .mbSum .tot b { color: #4ade80; font-size: 16px; }
+.mbGo { height: 46px; border: 0; border-radius: 8px; background: #4ade80; color: #052e16; font-weight: 700 !important; font-size: 17px !important; }
+.mbGo.sell { background: #f87171; color: #3b0808; } .mbGo:disabled { opacity: .5; cursor: default; }
+.mbMint { display: flex; align-items: center; gap: 10px; background: #13261b; border: 1px solid #4ade80; border-radius: 8px; padding: 10px; }
+.mbMint b { color: #86efac; } .mbMint small { color: #7fa58e; margin-left: auto; }
+.mbSpin { display: inline-block; font-size: 28px; animation: mbSpin 0.9s linear infinite; }
+@keyframes mbSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mbSpin { animation: none; } }
+.mbCoin { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+.mbCoin > .mbBack, .mbTop, .mbStats, .mbFlag { grid-column: 1 / -1; }
+.mbTop { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } .mbTop > div:nth-child(2) { flex: 1; min-width: 180px; }
+.mbTop h1 { margin: 0; font-size: 22px; color: #fff; } .mbTop h1 em { color: #86efac; font-style: normal; } .mbTop p { margin: 4px 0 0; color: #b7cbbe; overflow-wrap: anywhere; }
+.mbPx { text-align: right; } .mbPx b { display: block; color: #4ade80; font-size: 22px; } .mbPx small { color: #86b897; }
+.mbStats { display: flex; gap: 8px; flex-wrap: wrap; } .mbStats span { flex: 1; min-width: 90px; background: #12211a; border-radius: 6px; padding: 6px 10px; font-weight: 700; color: #fff; }
+.mbStats small { display: block; color: #6b9a7d; font-weight: 400; font-size: 11px; }
+.mbFlag { background: #3b1111; border: 1px solid #f87171; color: #fecaca; border-radius: 6px; padding: 6px 10px; font-weight: 700; }
+.mbChart { width: 100%; height: clamp(170px, 32vh, 300px); display: block; background: #0a140e; border-radius: 8px; grid-column: 1; }
+.mbCurve { grid-column: 1; display: grid; gap: 4px; } .mbCurve > div:first-child { display: flex; justify-content: space-between; color: #b7cbbe; } .mbCurve b { color: #c4b5fd; } .mbCurve small { color: #7fa58e; }
+.mbTrade { grid-column: 2; grid-row: 4 / span 3; display: grid; gap: 8px; background: #12211a; border: 1px solid #24432f; border-radius: 10px; padding: 12px; }
+.mbSide button { flex: 1; font-weight: 700; } .mbSide button.on.buy { background: #4ade80; color: #052e16; } .mbSide button.on.sell { background: #f87171; color: #3b0808; }
+.mbAmt { display: flex; align-items: center; gap: 6px; } .mbAmt span { color: #86efac; font-weight: 700; font-size: 18px; }
+.mbPre { display: flex; gap: 6px; flex-wrap: wrap; } .mbPre button { padding: 3px 9px; font-size: 12px; }
+.mbQuote { color: #9db8a7; font-size: 12px; min-height: 2.6em; } .mbMine { color: #b7cbbe; font-size: 12px; border-top: 1px solid #24432f; padding-top: 6px; }
+.mbEdit { grid-column: 2; display: grid; gap: 6px; } .mbMiniBtn { justify-self: start; background: #13261b; border: 1px solid #2a4a36; color: #86efac; border-radius: 6px; padding: 4px 10px; }
+.mbList { grid-column: 1; background: #12211a; border-radius: 8px; padding: 10px 12px; }
+.mbList ol { margin: 0; padding-left: 20px; } .mbList li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; color: #b7cbbe; } .mbList li b { color: #fff; }
+.mbCurveRow { display: flex; justify-content: space-between; color: #c4b5fd; border-top: 1px solid #24432f; margin-top: 4px; padding-top: 4px; }
+.mbTx { width: 100%; border-collapse: collapse; font-size: 12px; } .mbTx td { padding: 4px 4px; border-bottom: 1px solid #1a3024; color: #b7cbbe; }
+.mbTx td.up { color: #4ade80; font-weight: 700; } .mbTx td.dn { color: #f87171; font-weight: 700; }
+@media (max-width: 760px) {
+  .mbCoin { grid-template-columns: minmax(0, 1fr); } .mbTrade, .mbEdit, .mbList, .mbChart, .mbCurve { grid-column: 1; grid-row: auto; }
+  .mbTrade { order: -1; } .mbCoin > .mbBack { order: -5; } .mbTop { order: -4; } .mbStats { order: -3; } .mbFlag { order: -3; } .mbChart { order: -2; } .mbCurve { order: -2; }
+  .mbGrid { grid-template-columns: minmax(0, 1fr); } .mbPx { text-align: left; }
+}
 /* ---------- Dynasty Ate Real Estate (the phone browser's property site, src/web/sites/dynasty.js) ---------- */
 .dyn{min-height:100%;background:#f3f1ec;color:#1d1d1f;font:14px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif}
 .dynHead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:18px 22px 14px;background:linear-gradient(120deg,#1d6b4a,#0f3d2a 70%);color:#fff;border-bottom:4px solid #c9a23a}

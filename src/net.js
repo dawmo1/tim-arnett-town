@@ -479,6 +479,9 @@ export const NEWER_KEYS = ['bank', 'inv', 'prop', 'biz', 'drg', 'wo', 'fur'];
 // 40): a refused save first goes without just these, before anything older is softened or dropped
 export const V09_KEYS = ['wo', 'fur'];
 let v09 = false; // true: the rules refused the 0.9.00 fields this session
+// short positions (inv.s, 2026-12-17): the first thing a refused save goes without (the browser's copy keeps them)
+let noShorts = false;
+export function oldShorts(p) { if (!p.inv || !p.inv.s) return p; const { s, ...inv } = p.inv; return { ...p, inv }; }
 export function oldV09(p) { const o = { ...p }; for (const k of V09_KEYS) delete o[k]; if (Array.isArray(o.ammo) && o.ammo.length > 40) o.ammo = o.ammo.slice(0, 40); return o; }
 let lean = false; // true: the rules refused a full save this session
 const GAR_MOD = ['engine', 'brakes', 'suspension', 'turbo', 'armor', 'bp', 'nitro', 'tint', 'neon', 'horn', 'plate', 'paint', 'rims'];
@@ -509,6 +512,7 @@ export function pickProfile(srv, loc) {
   if ((loc.t || 0) > (srv.t || 0)) return loc;
   const out = { ...srv };
   for (const k of NEWER_KEYS) if (out[k] === undefined && loc[k] !== undefined) out[k] = loc[k];
+  if (out.inv && !out.inv.s && loc.inv && loc.inv.s) out.inv = { ...out.inv, s: loc.inv.s }; // (a server copy saved without shorts)
   return out;
 }
 // put(path, value) -> Promise: the database write (a parameter so it can be tested without Firebase)
@@ -529,10 +533,12 @@ export function softProfile(p) {
 }
 export function writeProfile(p, put) {
   if (lean) return put(leanProfile(p)).catch((e) => console.warn('profile save failed', e));
+  if (noShorts) p = oldShorts(p);
   if (v09) p = oldV09(p);
   if (soft) p = softProfile(p);
   return put(p).catch((e) => {
     if (!denied(e)) { console.warn('profile save failed', e); return; }
+    if (!noShorts && p.inv && p.inv.s) { noShorts = true; console.warn('profile save refused: trying without short positions (rules not published yet)'); return writeProfile(p, put); }
     if (!v09) { v09 = true; console.warn('profile save refused: trying without the 0.9.00 fields (rules not published yet)'); return writeProfile(p, put); }
     if (!soft) { soft = true; console.warn('profile save refused: trying without an overdrawn bank / car destroyers / decals (rules not published yet)'); return writeProfile(p, put); }
     lean = true; console.warn('profile save refused (database rules not published for the newer fields): saving without them');
