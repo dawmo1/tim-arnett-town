@@ -4,6 +4,9 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.10.06', date: '2026-12-18', title: 'Safer saves', items: [
+    'If the game can\'t reach the server when you load in, your progress is kept on this device until it can, and a fresh start on another device can no longer replace your real save.',
+  ] },
   { v: '0.10.05', date: '2026-12-18', title: 'Poker fixes, no hiding under the map', items: [
     'Walking up to a poker table now lets you pick the low stakes table ($1,000 to $10,000 buy-in) or the high rollers table ($20,000 and up).',
     'You can only buy in with chips you actually have: the buy-in slider stops at your chip balance, and a table you can\'t afford tells you to visit the cashier cage.',
