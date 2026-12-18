@@ -4,7 +4,7 @@ import * as W from './world.js';
 import { TYPES } from './vehicles.js';
 import { sky, msToHour } from './daynight.js';
 import * as ui from './ui.js';
-import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport, banUser, unbanUser, listBans, uidOfAccount, PERMA, readProfile } from './net.js';
+import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport, banUser, unbanUser, listBans, uidOfAccount, PERMA, readProfile, richest } from './net.js';
 import { forgetImages, imageIds } from './decals.js';
 import * as crews from './crews.js';
 
@@ -386,6 +386,18 @@ const CMDS = {
       } else print('No money moves saved yet (the cash log starts with this update).', 'dim');
       ok(`Last saved ${when}${on ? ' (they save about every 30 s while playing)' : ''}`);
     } catch (e) { err('Could not read their save: ' + (/permission/i.test(e.code || e.message || '') ? 'refused (are the new database rules published? are you an admin?)' : e.code || e.message)); }
+  } },
+  baltop: { a: 1, use: '[how many]', help: 'The richest players (cash + bank + chips, from their last saves; admins left out)', async run(a) {
+    if (!net.online) return err('Offline: saves are on the online server.');
+    const n = Math.max(1, Math.min(50, parseInt(a[0], 10) || 10));
+    print('Reading saves...', 'dim');
+    try {
+      const rows = await richest(n);
+      if (!rows.length) return print('No saves found.', 'dim');
+      const on = new Set(playersList().map((x) => x.uid));
+      rows.forEach((r, i) => print(`${String(i + 1).padStart(2)}. ${r.n.slice(0, 16).padEnd(16)} ${fmtCash(r.total).padStart(14)}   cash ${fmtCash(r.cash)} · bank ${fmtCash(r.bank)}${r.chips ? ' · chips ' + fmtCash(r.chips) : ''}${on.has(r.uid) ? '  · online' : ''}`, i < 3 ? 'ok' : undefined));
+      ok(`Top ${rows.length} (balance <name> for one player's money moves)`);
+    } catch (e) { err('Could not read the saves: ' + (/permission|index/i.test(e.code || e.message || '') ? 'refused (publish the new database rules: admins need to read the saves list)' : e.code || e.message)); }
   } },
   crews: { a: 1, use: '[part of a name]', help: 'List crews: tag, name, members, id', run(a) {
     const l = a.length ? crews.findCrew(a.join(' ')) : crews.list().map((c) => ({ id: c.id, n: c.n, k: c.k, mc: c.mc }));

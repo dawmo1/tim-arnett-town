@@ -690,6 +690,9 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t('snap: anyone tidies a week-old post', 'ALLOW', 'PATCH', '', { 'snaps/snapOLD111': null, 'snapImg/snapOLD111': null, 'snapLk/snapOLD111': null, 'snapCm/snapOLD111': null }, 'snapC');
     await t('snap: the owner deletes their own post', 'ALLOW', 'PATCH', '', { 'snaps/snapNEW111': null, 'snapImg/snapNEW111': null }, 'snapA');
   }
+  console.log('--- rich list (admins read the saves list)');
+  await t('rich list: an admin reads the saves by cash', 'ALLOW', 'GET', 'profiles', undefined, 'adm1');
+  await t('rich list: a player reads everyone\'s saves', 'DENY', 'GET', 'profiles', undefined, 'evil');
   console.log('--- poker and chips');
   {
     const PK = 'rooms/WORLD/poker/isle1low/';

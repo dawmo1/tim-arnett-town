@@ -684,6 +684,22 @@ export async function listBans() {
 }
 // an admin reads someone's last save (console balance; the rules let admins read profiles)
 export async function readProfile(uid) { return (await M.get(M.ref(db, 'profiles/' + uid))).val(); }
+// an admin's rich list (console baltop): the top saves by cash, by bank and by chips (indexed, so only those come down),
+// merged and ranked by the three together; admins left out
+export async function richest(n = 10) {
+  const k = Math.min(100, n + 10 + Object.keys(net.admins || {}).length), got = new Map();
+  for (const f of ['cash', 'bank/b', 'chp']) {
+    const s = await M.get(M.query(M.ref(db, 'profiles'), M.orderByChild(f), M.limitToLast(k)));
+    s.forEach((c) => { got.set(c.key, c.val()); });
+  }
+  const rows = [];
+  for (const [uid, p] of got) {
+    if (!p || net.admins?.[uid] === true) continue;
+    const cash = +p.cash || 0, bank = +p.bank?.b || 0, chips = +p.chp || 0;
+    rows.push({ uid, n: String(p.n || '?'), cash, bank, chips, total: cash + bank + chips, t: p.t });
+  }
+  return rows.sort((a, b) => b.total - a.total).slice(0, n);
+}
 export async function uidOfAccount(name) { const id = await M.get(M.ref(db, 'usernames/' + nameKey(name))); return id.exists() ? id.val() : null; }
 export const nameKey = (n) => String(n || '').trim().toLowerCase();
 export const validAccountName = (n) => /^[a-z0-9_]{3,16}$/.test(nameKey(n));
