@@ -54,7 +54,7 @@ const OFFLINE_CUT = 15 * 60000; // production only counts while someone's on: a 
 
 const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
 const W = C.db.W, TS = () => C.db.TS(), up = (o) => C.db.up(o);
-let ctx = null, timer = 0, off = null, uidOn = '';
+let ctx = null, timer = 0, uidOn = '';
 export const S = { all: {}, loaded: false };
 export let avail = null; // the crew business rules: null not known, true published, false refused
 let listener = null;
@@ -88,17 +88,31 @@ export const raidOn = (r) => !!r && typeof r.pr === 'number';
 export const helpers = (r) => Object.entries(r?.hp || {}).map(([uid, h]) => ({ uid, n: String(h?.n || 'Player').slice(0, 16), c: num(h?.c) })).sort((a, b) => b.c - a.c);
 
 // ---------- listening ----------
+// Only our own crew's businesses and, during a war, the rival's (for raids and blips): never the whole cbiz tree, so a
+// crew's 20 s bookkeeping isn't sent to every player online.
+const subs = new Map(); // cid -> unsubscribe
+let gotMine = '';
 function listen() {
   const d = fbDb(); if (!d || !net.uid) return;
-  if (uidOn === net.uid && off) return;
-  off?.(); uidOn = net.uid; S.loaded = false;
-  let first = true;
-  off = d.M.onValue(d.M.ref(d.db, W + 'cbiz'), (s) => {
-    const v = s.val(), was = S.all;
-    S.all = v && typeof v === 'object' ? v : {};
-    if (first) { first = false; S.loaded = true; mineAtLoad(); } else news(was, S.all);
-    changed();
-  }, () => { avail = false; S.loaded = true; changed(); });
+  if (uidOn !== net.uid) { for (const f of subs.values()) f(); subs.clear(); S.all = {}; S.loaded = false; gotMine = ''; uidOn = net.uid; }
+  if (!C.ready()) return;
+  const mine = C.myId() || '', w = C.myWar(), want = new Set();
+  if (mine) want.add(mine);
+  if (w?.active && w.o) want.add(w.o);
+  for (const [cid, f] of subs) if (!want.has(cid)) { f(); subs.delete(cid); delete S.all[cid]; }
+  if (!mine) { S.loaded = true; gotMine = ''; }
+  else if (gotMine !== mine) S.loaded = subs.has(mine) && S.loaded;
+  for (const cid of want) {
+    if (subs.has(cid)) continue;
+    let first = true;
+    subs.set(cid, d.M.onValue(d.M.ref(d.db, W + 'cbiz/' + cid), (s) => {
+      const v = s.val(), was = S.all;
+      S.all = { ...S.all, [cid]: v && typeof v === 'object' ? v : undefined };
+      if (!S.all[cid]) delete S.all[cid];
+      if (first) { first = false; if (cid === C.myId()) { S.loaded = true; gotMine = cid; mineAtLoad(); } } else news(was, S.all);
+      changed();
+    }, () => { avail = false; S.loaded = true; changed(); }));
+  }
 }
 // a share we took before a reload (the job went with the page): hand it back
 function mineAtLoad() {
