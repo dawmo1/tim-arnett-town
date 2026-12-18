@@ -3484,6 +3484,7 @@ function updateVehicles(dt, tSec, nowMs) {
 
 function updatePlayer(dt) {
   const px = me.x, pz = me.z;
+  voidTick(dt);
   if (me.ch.rag || me.dead || me.rag || me.enter) { combat.meleeCancel(); cover.leave(); }
   if (me.ch.rag || me.dead || me.rag || me.enter || me.exitStep || me.veh || me.sky || me.swim || adm.fly) me.fallTop = null; // (a fall on foot starts afresh)
   if (me.ch.rag) {
@@ -3573,6 +3574,30 @@ let lastDt = 1 / 60;
 const SPAWN_SHIELD = 30;
 function shieldHud() { const el = document.getElementById('shieldTag'); if (!el) return; el.hidden = !(me.shield > 0); if (me.shield > 0) el.textContent = `Spawn protection ${Math.ceil(me.shield)}`; }
 function dropShield() { me.shield = 0; shieldHud(); if (me.ch) me.ch.g.visible = true; }
+// Under the map (Dain, 2026-12-18: "people are able to get under the map and hide from their contract"): more than 4 m
+// under the raw ground and in no room (property rooms, the casino, the vault, mod shops are all built down there on
+// purpose). The contract clock stops while you're down there (bounty.js ctx.hiding), and after 1.5 s you're put back
+// on the ground close by, on foot or with the car you're driving: whatever got you there (a fall through a seam, a
+// ragdoll, a car wedged under the road), unstick.js skips falls, swims and cars in the air.
+let voidT = 0;
+function underMap() {
+  if (!playing || STORY || me.dead || respawning || adm.fly || interior.room || modshop.active() || propcut.active()) return false;
+  const v = me.veh, x = v ? v.x : me.x, z = v ? v.z : me.z, y = v ? v.y : me.y;
+  if (!Number.isFinite(y) || !W.tiles.has(`${Math.floor(x / 200)}_${Math.floor(z / 200)}`)) return false; // (the ground isn't loaded: can't tell)
+  return y < W.terrainHeight(x, z) - 4;
+}
+function voidTick(dt) {
+  voidT = underMap() ? voidT + dt : 0;
+  if (voidT < 1.5 || me.rag || me.ch?.rag) return; // (a ragdoll lands first: it's put back once it's up)
+  voidT = 0;
+  const v = !me.seat && me.veh;
+  if (me.seat) return; // (a passenger goes where the driver's car goes: the driver's game puts it back)
+  const x = v ? v.x : me.x, z = v ? v.z : me.z, at = W.standSpot(x, z, [], undefined) || { x, z }, gy = W.groundHeight(at.x, at.z);
+  if (v) { v.x = at.x; v.z = at.z; v.y = gy + 0.2; v.vx = v.vz = v.vy = v.speed = v.w = 0; v.air = 0; me.x = v.x; me.z = v.z; me.y = v.y; writeVeh(v, true); }
+  else { me.x = at.x; me.z = at.z; me.y = gy + 0.05; me.vy = me.vx = me.vz = 0; me.grounded = true; me.fallTop = null; }
+  unstick.reset();
+  console.warn('under the map: put back on the ground', Math.round(x), Math.round(z));
+}
 // stuck in the ground, or boxed in with every way out blocked: back onto open ground close by (unstick.js)
 function unstickTick(dt, fwd, side) {
   const v = !me.seat && me.veh;
@@ -4774,7 +4799,7 @@ initPayouts({ db: roomDb, uid: () => net.uid, ready: () => profileReady, save: (
 initPoker({ name: () => me.name });
 let pokerChk = 0;
 setInterval(() => { if (net.online && profileReady && playing && !STORY && (pokerChk++ % 12 === 0)) recoverPoker().then((n) => { if (n) { ui.addFeed(`+$${n.toLocaleString('en-US')} in chips from the poker table`); saveNow(); } }).catch(() => {}); }, 45000);
-bounty.initBounty({ noContract: (uid) => (crews.allowed(uid, 'contract') ? '' : crews.mate(uid) ? 'Your crew doesn\'t allow contracts on crewmates' : 'Your crew doesn\'t allow contracts on allies'), rules: probeRules, alive: () => playing && !me.dead, hiding: () => !!interior.room?.own, db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
+bounty.initBounty({ noContract: (uid) => (crews.allowed(uid, 'contract') ? '' : crews.mate(uid) ? 'Your crew doesn\'t allow contracts on crewmates' : 'Your crew doesn\'t allow contracts on allies'), rules: probeRules, alive: () => playing && !me.dead, hiding: () => !!interior.room?.own || underMap(), db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
   alert: (total, added) => { ui.announce('CONTRACT ON YOU', `${added < total ? `+$${added.toLocaleString('en-US')}: ` : ''}$${total.toLocaleString('en-US')} on your head. Stay alive ${bounty.SURVIVE / 60000} minutes and it's yours`, '#ff3b30'); fx.soundLock(true); },
   pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), posOf: (uid) => { const r = remotes.get(uid); return r && !r.dead ? { x: r.x, z: r.z } : null; } });
 // a car that came out of another player's garage (deliverCar: its id is 'a' + their uid + '_d...'), even before its record says whose
@@ -5423,7 +5448,7 @@ initDealers({ scene, openShop, me: () => me, cam: () => camView(), dropCash, fee
 biz.initBiz({ scene, me: () => me, openShop, closeShop, enterRoom: (st) => enterRoom(st), leaveRoom: () => leaveRoom(), feed: (t) => ui.addFeed(t), prompt: (t) => ui.flashPrompt(t),
   announce: (t, sub, col) => ui.announce(t, sub, col), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundClick()), waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; } });
 phone.addContact({ name: 'Rook', color: '#37474f', menu: (push, note, render) => biz.phoneMenu(push, note, render) }); // your business associate
-initVenues({ openShop, clothingItems, face: (h) => { me.h = h; camYaw = h; camPitch = 0.12; me.vx = me.vz = 0; me.move = null; } }); // (face: turned to the table or machine you sit down at)
+initVenues({ openShop, closeShop, clothingItems, face: (h) => { me.h = h; camYaw = h; camPitch = 0.12; me.vx = me.vz = 0; me.move = null; } }); // (face: turned to the table or machine you sit down at)
 phone.initPhone({
   players: () => (net.online ? Object.entries(net.players).filter(([u]) => u !== net.uid).map(([uid, p]) => ({ uid, name: String(p?.n || 'Player') })) : null), // (for texting: online only)
   sendDm: (to, m) => sendDm(to, m),

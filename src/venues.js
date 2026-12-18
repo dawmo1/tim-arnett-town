@@ -22,6 +22,13 @@ const slug = (n) => String(n || 'casino').toLowerCase().replace(/[^a-z0-9]/g, ''
 let gaming = false;
 async function play(kind, R, spot, me) {
   if (gaming) return;
+  if ((kind === 'poker' || kind === 'pokerhi') && !spot.picked) { // either poker table: pick the stakes first (Dain, 2026-12-18: "poker is a minimum of 20k")
+    if (!net.online) { ui.flashPrompt('Poker is played against other players: go online'); return; }
+    const { TABLES } = await import('./poker.js');
+    const row = (k, label) => { const t = TABLES[k]; return { label, sub: `Blinds ${fmt(t.sb)} / ${fmt(t.bb)} · buy in ${fmt(t.min)} to ${fmt(t.max)}` + (eco.chips < t.min ? ` · you have ${fmt(eco.chips)} in chips` : ''), tag: eco.chips >= t.min ? 'Sit down' : 'Watch', act: () => { hooks.closeShop?.(); play(k === 'low' ? 'poker' : 'pokerhi', R, { ...spot, picked: true }, me); } }; };
+    hooks.openShop("Texas Hold'em", [row('low', 'Low stakes table'), row('high', 'High rollers table')], null, { sub: 'Pick a table' });
+    return;
+  }
   gaming = true;
   if (spot.h !== undefined && me) { me.x = spot.x; me.z = spot.z; hooks.face?.(spot.h); } // sit down square to the table or the machine
   const sub = R.kind === 'casino' ? R.store.name + (kind === 'roulette' ? ' · European wheel' : kind === 'wheel' ? ' · One free spin a day' : '') : undefined; // which casino you're in

@@ -26,7 +26,7 @@ export default function make(ctx) {
   const $ = (s) => ctx.body.querySelector(s);
   const seatsEl = $('.pk-seats'), boardEl = $('.pk-board'), potEl = $('.pk-pot'), wsEl = $('.pk-ws'), ctl = $('.pk-ctl');
   ctx.keys('<kbd>F</kbd> Fold · <kbd>C</kbd> Check / Call · <kbd>R</kbd> Raise');
-  let buy = Math.min(conf.max, Math.max(conf.min, Math.min(eco.chips, conf.min * 4)));
+  let buy = Math.max(conf.min, Math.min(conf.max, Math.floor(eco.chips), conf.min * 4));
   let seatBoxes = [], lastMine = -2, raiseTo = 0, lastId = '', lastTurn = -1, lastWs = '', leaveArm = 0, sitting = false;
   if (!P.watch(conf.id, conf, () => draw())) ctx.say('Poker needs you to be playing online', 'bad');
 
@@ -79,11 +79,17 @@ export default function make(ctx) {
 
   function controls(T, h, mine) {
     if (mine < 0) {
-      if (ctl.dataset.m === 'buy' && ctl.querySelector('input') === document.activeElement) return;
-      ctl.dataset.m = 'buy';
-      ctl.innerHTML = `<label>Buy-in <input type="range" min="${conf.min}" max="${conf.max}" step="${conf.bb}" value="${buy}"></label><b class="pk-buy">${money(buy)}</b><span class="pk-have">You have ${money(eco.chips)} in chips</span>`;
+      const have = Math.floor(eco.chips), top = Math.min(conf.max, have), key = 'buy' + top;
+      if (ctl.dataset.m === key) return; // (only rebuilt when your chips change: dragging the slider stays smooth)
+      ctl.dataset.m = key;
+      if (have < conf.min) {
+        ctl.innerHTML = `<span class="pk-wait">You need at least ${money(conf.min)} in chips to sit here (you have ${money(have)}). Buy chips at the cashier cage.</span>`;
+        return;
+      }
+      buy = Math.max(conf.min, Math.min(top, buy || conf.min));
+      ctl.innerHTML = `<label>Buy-in <input type="range" min="${conf.min}" max="${top}" step="${conf.bb}" value="${buy}"></label><b class="pk-buy">${money(buy)}</b><span class="pk-have">You have ${money(have)} in chips</span>`;
       const r = ctl.querySelector('input'), b = ctl.querySelector('.pk-buy');
-      r.addEventListener('input', () => { buy = +r.value; b.textContent = money(buy); });
+      r.addEventListener('input', () => { buy = Math.min(+r.value, Math.floor(eco.chips)); b.textContent = money(buy); });
       return;
     }
     const my = P.seats()[mine], turn = h && h.ph !== 'end' && h.tn === mine;
@@ -110,14 +116,21 @@ export default function make(ctx) {
     P.act(k, k === 'r' ? raiseTo : 0); sfx.chip(); ctl.dataset.m = ''; ctl.innerHTML = '<span class="pk-wait">...</span>';
   }
   async function sitAt(i) {
-    if (sitting) return; sitting = true;
+    if (sitting) return;
+    if (eco.chips < conf.min) { ctx.say(`You need at least ${money(conf.min)} in chips: buy them at the cashier cage`, 'bad', 3000); sfx.lose(); return; }
+    buy = Math.max(conf.min, Math.min(buy, conf.max, Math.floor(eco.chips)));
+    sitting = true;
     const e = await P.sit(i, buy); sitting = false;
     if (e) { ctx.say(e, 'bad', 3000); sfx.lose(); } else sfx.chip();
     draw();
   }
   let tick = 0;
   return {
-    frame(dt) { tick += dt; if (tick > 0.25) { tick = 0; draw(); } },
+    frame(dt) {
+      tick += dt; if (tick > 1) { tick = 0; draw(); } // (data changes redraw at once through the watcher; this is for the clocks)
+      const h = P.hand(); // the turn clock glides every frame instead of jumping
+      if (h && h.ph !== 'end' && h.tn >= 0) for (const box of seatBoxes) if (box._i === h.tn) { const i = box.querySelector('.pk-timer i'); if (i) i.style.width = (Math.max(0, 1 - (net.now() - h.tt) / P.TURN) * 100).toFixed(1) + '%'; }
+    },
     key(e) {
       if (e.target?.tagName === 'INPUT' && e.key !== 'Escape') return false;
       const k = e.key.toLowerCase();

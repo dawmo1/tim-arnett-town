@@ -4,6 +4,12 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.10.05', date: '2026-12-18', title: 'Poker fixes, no hiding under the map', items: [
+    'Walking up to a poker table now lets you pick the low stakes table ($1,000 to $10,000 buy-in) or the high rollers table ($20,000 and up).',
+    'You can only buy in with chips you actually have: the buy-in slider stops at your chip balance, and a table you can\'t afford tells you to visit the cashier cage.',
+    'The poker table screen is smoother: the turn clock glides instead of jumping, and the screen no longer flickers while you play.',
+    'Players who slip under the map are put back on the ground within a couple of seconds, and the contract clock doesn\'t count while they\'re down there, so you can\'t hide from a contract under the world any more.',
+  ] },
   { v: '0.10.04', date: '2026-12-18', title: 'Casino night: player poker and chips, plus bank heist fixes', items: [
     'Texas Hold\'em against other players: both casinos have a poker table ($25 / $50 blinds, buy in $1,000-$10,000) and a roped-off high rollers\' table ($500 / $1,000 blinds, buy in $20,000-$250,000). Up to six at a table, no limit, side pots, and the cards are dealt so nobody can peek at yours.',
     'Casinos play with chips now: buy them at the cashier cage (bank card first, then cash) and cash them back in to your pocket or straight to the bank. Your chip balance shows under your money while you\'re inside a casino.',

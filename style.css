@@ -2061,7 +2061,7 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .pk-bet { position: absolute; left: 50%; top: -22px; transform: translateX(-50%); padding: 2px 8px; border-radius: 10px; background: #ffd54f; color: #000; font: 700 13px "Barlow Condensed", sans-serif; white-space: nowrap; }
 .pk-p3 .pk-bet, .pk-p2 .pk-bet, .pk-p4 .pk-bet { top: auto; bottom: -22px; }
 .pk-won { margin-top: 3px; color: #69f0ae; font: 700 13px "Barlow Condensed", sans-serif; }
-.pk-timer { height: 4px; margin-top: 5px; background: rgba(255,255,255,.15); border-radius: 2px; overflow: hidden; } .pk-timer i { display: block; height: 100%; background: #69f0ae; transition: width .25s linear; }
+.pk-timer { height: 4px; margin-top: 5px; background: rgba(255,255,255,.15); border-radius: 2px; overflow: hidden; } .pk-timer i { display: block; height: 100%; background: #69f0ae; }
 .pk-ctl { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; min-height: 46px; }
 .pk-ctl label { display: flex; align-items: center; gap: 8px; font: 600 15px "Barlow Condensed", sans-serif; color: #ddd; } .pk-ctl input[type=range] { width: min(300px, 50vw); accent-color: #ffd54f; }
 .pk-buy { font: 400 24px var(--display); color: #ffd54f; } .pk-have { color: #aaa; font: 500 13px "Barlow Condensed", sans-serif; }
