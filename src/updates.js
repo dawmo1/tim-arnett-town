@@ -4,6 +4,17 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.9.29', date: '2026-12-18', title: 'Crew alliances and the combat log', items: [
+    'Crew alliances: leaders can ally with up to 2 other crews. Allies show in your crew colour, can\'t declare war on each other and don\'t block each other\'s captures.',
+    'Crew settings: leaders choose whether friendly fire, ally fire, contracts on crewmates and stealing crewmates\' cars are allowed (all off to start).',
+    'Leaders and officers can put money from their bank into the crew treasury.',
+    'Leaders can post a crew message that every member sees once the next time they play.',
+    'A crew with nobody online can lose at most one zone a day to rivals (never their last one).',
+    'Combat log: after another player hurts you, you\'re in combat for 20 seconds. Leave the game then and you lose 25% of your cash and bank.',
+    'Downtown Davenport\'s turf now covers the whole area, and the turf map draws properly.',
+    'Smoother online play that uses much less data.',
+    'Fixed: the driver lagging behind the car at speed, having to fight the thief in thief side jobs, and casino icons not always showing on the map.',
+  ] },
   { v: '0.9.28', date: '2026-12-17', title: 'Crew chat and crew businesses', items: [
     'Crew chat: press Tab in the chat box to switch between everyone and just your crew.',
     'Crew businesses: crew leaders can buy a print shop, a drug lab or a smuggling dock for the crew. Bigger money, bigger risk: supply runs, big sales in several vans, upkeep, police raids and raids by rival crews. Crewmates who help get a bonus.',
