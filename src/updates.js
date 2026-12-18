@@ -4,6 +4,11 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.10.07', date: '2026-12-18', title: 'Lighter online, honest player counts', items: [
+    'Online play sends less data, so the servers stay up as more people play.',
+    'The menu\'s player count now shows who is actually in the world, with people still in the menu counted apart, so the list no longer looks full of players you can\'t find.',
+    'A one-time notice about the December 18 server outage: if any progress or money looks off, tell an admin in chat.',
+  ] },
   { v: '0.10.06', date: '2026-12-18', title: 'Safer saves', items: [
     'If the game can\'t reach the server when you load in, your progress is kept on this device until it can, and a fresh start on another device can no longer replace your real save.',
   ] },
