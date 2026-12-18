@@ -571,7 +571,7 @@ let v09 = false; // true: the rules refused the 0.9.00 fields this session
 // short positions (inv.s, 2026-12-17): the first thing a refused save goes without (the browser's copy keeps them)
 let noShorts = false;
 // the cash log (cl, 2026-12-17): dropped from a refused save before anything else (the browser's copy keeps it)
-let noCl = false, noSc = false;
+let noCl = false, noSc = false, noChp = false;
 // the street-car flag on garage cars (sc, 2026-12-18): dropped from a save the rules refuse
 const hasSc = (p) => !!(p.gar && p.gar.cars && Object.values(p.gar.cars).some((c) => c && c.sc));
 function oldSc(p) {
@@ -635,11 +635,13 @@ export function writeProfile(p, put) {
   if (lean) { const q = { ...p }; delete q.cl; return put(leanProfile(q)).catch((e) => console.warn('profile save failed', e)); }
   if (noCl && p.cl) { p = { ...p }; delete p.cl; }
   if (noSc) p = oldSc(p);
+  if (noChp && p.chp !== undefined) { p = { ...p }; delete p.chp; } // (the browser copy keeps the chips)
   if (noShorts) p = oldShorts(p);
   if (v09) p = oldV09(p);
   if (soft) p = softProfile(p);
   return put(p).catch((e) => {
     if (!denied(e)) { console.warn('profile save failed', e); return; }
+    if (!noChp && p.chp !== undefined) { noChp = true; console.warn('profile save refused: trying without casino chips (rules not published yet)'); return writeProfile(p, put); }
     if (!noSc && hasSc(p)) { noSc = true; console.warn('profile save refused: trying without the street-car flags (rules not published yet)'); return writeProfile(p, put); }
     if (!noCl && p.cl) { noCl = true; console.warn('profile save refused: trying without the cash log (rules not published yet)'); return writeProfile(p, put); }
     if (!noShorts && p.inv && p.inv.s) { noShorts = true; console.warn('profile save refused: trying without short positions (rules not published yet)'); return writeProfile(p, put); }

@@ -9,6 +9,7 @@ import * as W from './world.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { makeCharacter, randomLook, animateCharacter, placeCharacter, mat, disposeCharacter } from './character.js';
 import { textTexture } from './util.js';
+import { buildCarMesh, freeCarMesh } from './carmodel.js';
 import { stores, hallStore } from './economy.js';
 import { buildShop } from './walkin.js';
 import { furnish, BRANDS } from './furnstore.js';
@@ -72,6 +73,32 @@ function shared() {
     scent: std({ color: 0xffffff, roughness: 0.15, metalness: 0.2, emissive: 0x111111 }), // (Eau Bro's bottles: tinted per instance)
   };
   return S;
+}
+// the casino's moving parts, each frame while you're inside one (venues.js): LED strips cycling colour, the poker
+// tables' rings, the roulette wheel turning, and the progressive jackpot board (the same climbing number for everyone:
+// it's worked out from the clock)
+let jpT = 0;
+export function animateCasino(R, dt) {
+  const sh = S; if (!sh) return;
+  const t = performance.now() / 1000;
+  sh.led2?.color.setHSL((t * 0.04) % 1, 1, 0.55);
+  sh.led?.color.setHSL((t * 0.04 + 0.5) % 1, 0.9, 0.5);
+  if (R?.spin) R.spin.rotation.z += dt * 0.6;
+  if (R?.fx) {
+    if (R.fx.turn) R.fx.turn.rotation.y += dt * 0.35;
+    for (const b of R.fx.beams) { const a = t * b.s + b.p; b.m.rotation.set(Math.sin(a) * 0.55, 0, Math.cos(a * 0.8) * 0.55); }
+    if (sh.beamMats) sh.beamMats.forEach((m, i) => { m.opacity = 0.08 + 0.07 * (0.5 + 0.5 * Math.sin(t * 1.3 + i)); });
+  }
+  jpT -= dt;
+  if (sh.jpCv && jpT <= 0) {
+    jpT = 0.25;
+    const x = sh.jpCv.getContext('2d'), n = 250000 + Math.floor((Date.now() / 1000) % 86400 * 11.7);
+    x.fillStyle = '#0a0014'; x.fillRect(0, 0, 512, 128);
+    x.strokeStyle = (Math.floor(t * 2) % 2) ? '#ffd54f' : '#ff4081'; x.lineWidth = 6; x.strokeRect(5, 5, 502, 118);
+    x.textAlign = 'center'; x.fillStyle = '#ff4081'; x.font = '700 30px "Barlow Condensed", "Arial Narrow", sans-serif'; x.fillText('PROGRESSIVE JACKPOT', 256, 40);
+    x.fillStyle = '#ffd54f'; x.font = '400 62px "Pricedown Bl", Pricedown, Impact, sans-serif'; x.fillText('$' + n.toLocaleString('en-US'), 256, 106);
+    sh.jpTex.needsUpdate = true;
+  }
 }
 // many copies of one shape in one draw call: at = [[lx, ly, lz, rotY, colour?], ...]
 function inst(g, geo, m, at) {
@@ -158,7 +185,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   // spots: where E does something (venues.js); seats: where the bar's regulars sit or stand (venues.js spawns them)
   // (lh: which way you face there, in room terms: venues.js turns you to the table or the machine)
   const spots = [], seats = [], spot = (lx, lz, r, act, lh) => spots.push({ x: wx(lx, lz), z: wz(lx, lz), r, act, h: lh === undefined ? undefined : rot + lh }), seat = (lx, lz, h, pose) => seats.push({ x: wx(lx, lz), z: wz(lx, lz), h: rot + h, pose });
-  let spin = null;
+  let spin = null, fx = null; // fx: the casino's moving show (prize car, light beams), animateCasino
   const people = [], person = (look, px, pz, h, pose) => { const ch = makeCharacter(look); g.add(ch.g); placeCharacter(ch, px, 0, pz, h); const p = { ch, x: wx(px, pz), z: wz(px, pz), lx: px, lz: pz, h, pose, y }; people.push(p); return p; };
   let clerk = null, counter = null;
   if (kind === 'rob' || kind === 'guns' || kind === 'clothes' || kind === 'furniture' || kind === 'cologne') {
@@ -338,6 +365,82 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     person([0xc68642, 0x111111, 0x111111, 0x1b1b1b, 8 | 64], W2 - 1.4, -6, -Math.PI / 2, 'stand');
     for (const z of stoolZ) if (Math.random() < 0.5) person(randomLook(), bx - 1.15, z, Math.PI / 2, 'chat');
     spot(bx - 1, -6, 1.8, 'drinks');
+    // poker: two oval tables for player vs player hold'em (src/poker.js), the high-roller one behind a velvet rope
+    if (!sh.pkTop) {
+      sh.pkTop = keep(new THREE.CylinderGeometry(1, 1, 0.08, 32)); sh.pkRim = keep(new THREE.TorusGeometry(1, 0.09, 8, 40));
+      const std2 = (o) => keep(new THREE.MeshStandardMaterial(o));
+      sh.pkFelt = std2({ color: 0x0f5a3a, roughness: 1 }); sh.pkFeltHi = std2({ color: 0x5a0f1f, roughness: 1 });
+      sh.pkLeather = std2({ color: 0x1b1110, roughness: 0.55 }); sh.chip = keep(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 10));
+      sh.led = keep(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    }
+    const pk = (tx, tz, hi) => {
+      const top = new THREE.Mesh(sh.pkTop, hi ? sh.pkFeltHi : sh.pkFelt); top.scale.set(1.55, 1, 0.95); top.position.set(tx, 0.82, tz); g.add(top);
+      const rim = new THREE.Mesh(sh.pkRim, sh.pkLeather); rim.scale.set(1.55, 0.95, 1); rim.rotation.x = Math.PI / 2; rim.position.set(tx, 0.86, tz); g.add(rim);
+      const glow = new THREE.Mesh(sh.pkRim, sh.led); glow.scale.set(1.5, 0.9, 0.25); glow.rotation.x = Math.PI / 2; glow.position.set(tx, 0.62, tz); g.add(glow); // (an LED ring under the rail)
+      box(g, 0, 0.9, 0.7, 0.5, tx, 0.4, tz, sh.wood);
+      box(g, 0, 1.2, 0.05, 0.4, tx, 0.88, tz + 0.55, sh.gold); // the dealer's chip rack
+      const chips = []; for (let k = 0; k < 18; k++) chips.push([tx - 0.5 + (k % 6) * 0.2, 0.9 + Math.floor(k / 6) * 0.022, tz + 0.55, 0, [0xc62828, 0x1565c0, 0x2e7d32, 0x111111, 0x6a1b9a, 0xffb300][k % 6]]);
+      inst(g, sh.chip, sh.glow, chips);
+      const seatsAt = [[-1.25, -0.2], [-0.75, -0.85], [0, -1.0], [0.75, -0.85], [1.25, -0.2]];
+      inst(g, sh.seat, sh.red, seatsAt.map(([a, b]) => [tx + a * 1.35, 0.62, tz + b * 1.3])); inst(g, sh.pole, sh.chrome, seatsAt.map(([a, b]) => [tx + a * 1.35, 0.3, tz + b * 1.3]));
+      cb(tx, tz, 1, 0, 1.6, 1.0, 1.1);
+      person([0xf1c27d, 0xffffff, 0x111111, 0x111111, 8 | 64], tx, tz + 1.35, Math.PI, 'chat'); // the dealer
+      spot(tx, tz - 1.55, 1.8, hi ? 'pokerhi' : 'poker', 0);
+      if (hi) { // velvet rope posts
+        const posts = [[-2.2, -1.9], [-1.1, -2.3], [1.1, -2.3], [2.2, -1.9]];
+        for (const [a, b] of posts) { box(g, 0, 0.08, 1, 0.08, tx + a, 0.5, tz + b, sh.gold); box(g, 0, 0.16, 0.06, 0.16, tx + a, 1.02, tz + b, sh.gold); }
+        for (let k = 0; k < 3; k++) if (k !== 1) { const [a0, b0] = posts[k], [a1, b1] = posts[k + 1], mx = (a0 + a1) / 2, mz = (b0 + b1) / 2, len = Math.hypot(a1 - a0, b1 - b0); const r = box(g, 0, len, 0.05, 0.05, tx + mx, 0.85, tz + mz, sh.red); r.rotation.y = -Math.atan2(b1 - b0, a1 - a0); }
+      }
+    };
+    pk(-4, 6.4, false); pk(9.5, 7.6, true);
+    neon(g, 'Poker', '#69f0ae', 3, -4, 3.05, D2 - 0.16, Math.PI); neon(g, 'High Rollers', '#ff5252', 3.6, 9.5, 3.05, D2 - 0.16, Math.PI);
+    // LED strips along the top of every wall, slowly cycling colour (venues: updateCasino) and a jackpot board over the slots
+    const strip = (len, x, z, ry) => { const m = box(g, 0, len, 0.08, 0.06, x, 3.95, z, sh.led2 || (sh.led2 = keep(new THREE.MeshBasicMaterial({ color: 0xff2bd6 })))); m.rotation.y = ry; return m; };
+    strip(w - 0.4, 0, D2 - 0.1, 0); strip(w - 0.4, 0, -D2 + 0.1, 0); strip(d - 0.4, -W2 + 0.1, 0, Math.PI / 2); strip(d - 0.4, W2 - 0.1, 0, Math.PI / 2);
+    if (!sh.jpTex) { sh.jpCv = document.createElement('canvas'); sh.jpCv.width = 512; sh.jpCv.height = 128; sh.jpTex = new THREE.CanvasTexture(sh.jpCv); sh.jpTex.colorSpace = THREE.SRGBColorSpace; sh.jpMat = keep(new THREE.MeshBasicMaterial({ map: sh.jpTex })); }
+    const jp = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.3), sh.jpMat); jp.position.set(-W2 + 0.18, 3.15, -4); jp.rotation.y = Math.PI / 2; g.add(jp);
+    box(g, 0, 0.1, 1.45, 5.35, -W2 + 0.12, 3.15, -4, sh.gold);
+    // ---- the show ----
+    if (!sh.beam) {
+      sh.beam = keep(new THREE.ConeGeometry(1.1, 4, 20, 1, true)); sh.beam.translate(0, -2, 0); // (apex at the origin, pointing down)
+      sh.beamMats = [0xff2bd6, 0x40c4ff, 0xffd54f, 0x69f0ae].map((c) => keep(new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
+      sh.halo = keep(new THREE.TorusGeometry(1, 0.06, 6, 64)); sh.star = keep(new THREE.SphereGeometry(0.035, 5, 4));
+      sh.turn = keep(new THREE.CylinderGeometry(2.3, 2.45, 0.32, 40)); sh.turnTop = keep(new THREE.CylinderGeometry(2.2, 2.2, 0.02, 40));
+      sh.mirror = keep(new THREE.MeshStandardMaterial({ color: 0x111116, roughness: 0.15, metalness: 0.9 }));
+    }
+    fx = { beams: [], car: null, turn: null };
+    // a starry ceiling: hundreds of tiny lights, and a big LED halo round the middle chandelier
+    if (!bare) { // (a landmark hall has its own ceiling and walls)
+    const stars = []; for (let i = 0; i < 320; i++) stars.push([(Math.random() - 0.5) * (w - 1), 4.12, (Math.random() - 0.5) * (d - 1), 0, [0xffffff, 0xfff1c4, 0xffd54f, 0xff80df][i % 4]]);
+    inst(g, sh.star, sh.glow, stars);
+    for (const [r, y] of [[6.5, 3.98], [4.6, 3.9]]) { const h = new THREE.Mesh(sh.halo, r > 5 ? sh.led2 : sh.led); h.scale.set(r, r, 1.4); h.rotation.x = Math.PI / 2; h.position.set(0, y, 0); g.add(h); }
+    // gold pilasters with wall lights down both long walls and the back
+    const lamps = [];
+    for (let x = -16; x <= 16; x += 4) for (const zz of [-D2 + 0.12, D2 - 0.12]) { if (zz > 0 && Math.abs(x) < 6) continue; box(g, 0, 0.32, 4, 0.12, x, 2, zz, sh.gold); lamps.push([x, 2.6, zz + (zz > 0 ? -0.12 : 0.12), 0, 0xffe0a0]); }
+    for (let z = -12; z <= 12; z += 4) { box(g, 0, 0.12, 4, 0.32, W2 - 0.12, 2, z, sh.gold); }
+    inst(g, sh.bulb, sh.glow, lamps);
+    // sweeping light beams from the ceiling
+    for (const [bx, bz, k] of [[-10, -9, 0], [10, -9, 1], [-10, 9, 2], [10, 9, 3], [0, -11, 1], [0, 11, 0]]) {
+      const b = new THREE.Mesh(sh.beam, sh.beamMats[k]); b.position.set(bx, 4.15, bz); b.renderOrder = 5; g.add(b);
+      fx.beams.push({ m: b, p: Math.random() * 6.28, s: 0.35 + Math.random() * 0.3 });
+    }
+    }
+    // car of the week on a turntable, with glowing aisle lines round it
+    const px = -5.5, pz = -3;
+    const turn = new THREE.Mesh(sh.turn, sh.mirror); turn.position.set(px, 0.16, pz); g.add(turn);
+    const ring = new THREE.Mesh(sh.halo, sh.led2); ring.scale.set(2.5, 2.5, 1.5); ring.rotation.x = Math.PI / 2; ring.position.set(px, 0.05, pz); g.add(ring);
+    const ring2 = new THREE.Mesh(sh.halo, sh.gold); ring2.scale.set(2.27, 2.27, 1.2); ring2.rotation.x = Math.PI / 2; ring2.position.set(px, 0.33, pz); g.add(ring2);
+    fx.turn = new THREE.Group(); fx.turn.position.set(px, 0.33, pz); g.add(fx.turn);
+    const top = new THREE.Mesh(sh.turnTop, sh.mirror); fx.turn.add(top);
+    try {
+      const day = Math.floor(Date.now() / 86400000), COLS = [0xd4af37, 0xc8102e, 0x111111, 0xffffff, 0x1e5bd8, 0xff6d00, 0x7b1fa2];
+      const car = buildCarMesh(32, COLS[day % COLS.length]); // (the supercar, a new colour each day)
+      if (car) { car.position.y = 0.01; fx.turn.add(car); fx.car = car; }
+    } catch (e) { console.warn('casino car', e); }
+    cb(px, pz, 1, 0, 2.5, 2.5, 1.6);
+    neon(g, 'Car of the Week', '#ffd54f', 3.6, px, 3.2, pz - 0.01, 0);
+    neon(g, 'Car of the Week', '#ffd54f', 3.6, px, 3.2, pz + 0.01, Math.PI);
+    for (const [ax, az, len, ry] of [[px, pz - 3.4, 6, 0], [px, pz + 3.4, 6, 0], [px - 3.4, pz, 6, Math.PI / 2], [px + 3.4, pz, 6, Math.PI / 2]]) { const m = box(g, 0, len, 0.012, 0.07, ax, 0.02, az, sh.led); m.rotation.y = ry; }
     // cashier cage (rob it: aim at the cashier, main.js)
     box(g, 0x8d6e63, 10, 1.2, 1, 0, 0.6, D2 - 3); cb(0, D2 - 3, 0, 1, 0.5, 5, 2.2); cb(0, D2 - 3, 0, 1, 0.5, 5, 3); boxes[boxes.length - 1].thru = true; // (the bars over the counter: bullets go through)
     for (let i = -5; i <= 5; i += 0.5) box(g, 0xffd54f, 0.04, 2.6, 0.04, i, 2.5, D2 - 3);
@@ -345,14 +448,15 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     clerk = person([0xe0ac69, 0xffffff, 0x111111, 0x3b2314, 8 | 64], 0, D2 - 1.8, Math.PI, 'stand');
     counter = { x: wx(0, D2 - 4), z: wz(0, D2 - 4), seg: [-4.6, 4.6, D2 - 3.9] };
     sign(g, store.name.toUpperCase(), 10, 1.2, 0, 3.5, D2 - 0.2, Math.PI, '#1a0033', '#ffd54f');
-    sign(g, 'CASHIER', 3, 0.5, 0, 3.1, D2 - 3.1, Math.PI, '#ffd54f', '#1a0033');
+    sign(g, 'CASHIER · CHIPS', 4.4, 0.6, 0, 0.66, D2 - 3.53, Math.PI, '#ffd54f', '#1a0033'); // (on the counter front: up on the bars it sat over the casino's name)
+    spot(0, D2 - 4.1, 2.4, 'cage', 0); // buy and cash in chips (venues.js)
     neon(g, 'Slots', '#ff4081', 3, -W2 + 0.16, 3, 0, Math.PI / 2); neon(g, 'Blackjack', '#40c4ff', 3.4, -9, 3, D2 - 0.16, Math.PI); neon(g, bare ? 'Lone Wolf' : 'Belle Bar', '#ffd54f', 3, W2 - 0.16, 3.1, -6, -Math.PI / 2);
   } else if (store.fit) { // a room furnished by its owner module (biz.js: a business you own)
     ({ clerk = null, counter = null } = store.fit({ g, box, cb, sign, basic, person, spot, wx, wz, w, d, CH }) || {});
   }
   const owner = `shop_${Math.round(x)}_${Math.round(y)}_${Math.round(z)}`;
   addBoxes(owner, boxes);
-  return { kind, store, group: g, owner, x, y, z, w, d, cs, sn, clerk, people, counter, spots, seats, spin, under, exit: under ? { x: wx(0, -d / 2 + 1.4), z: wz(0, -d / 2 + 1.4) } : null, ly: ins ? CH - 0.4 : undefined };
+  return { kind, store, group: g, owner, x, y, z, w, d, cs, sn, clerk, people, counter, spots, seats, spin, fx, under, exit: under ? { x: wx(0, -d / 2 + 1.4), z: wz(0, -d / 2 + 1.4) } : null, ly: ins ? CH - 0.4 : undefined };
 }
 // A bar fitted to a real building's room (from a 6 m wide shotgun bar to a wide corner tavern), the doorway at local x
 // ins.door on the -z wall: the counter and back bar down the right (+x) wall from just inside the door, the bartender and
@@ -430,6 +534,7 @@ function fitBar(g, store, w, d, ins, CH, cb, spot, seat, person) {
 }
 function drop(R) {
   removeBoxes(R.owner);
+  if (R.fx?.car) { R.fx.car.parent?.remove(R.fx.car); freeCarMesh(R.fx.car); R.fx.car = null; } // (shared car geometry and materials: not the room's to dispose)
   for (const p of R.people) { disposeCharacter(p.ch); R.group.remove(p.ch.g); }
   scene.remove(R.group);
   // free what this shop made: box geometry, sign textures, the $ sprite's material (shared materials and the $ texture stay)

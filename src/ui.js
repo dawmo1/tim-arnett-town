@@ -100,6 +100,15 @@ export function setBreath(f) {
 // yellow bar under the minimap (GTA's special ability slot): nitro in a car, how drunk you are on foot (0..1)
 export function setSpecial(f) { el.spfill.style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%'; }
 let shownCash = -1, deltaSum = 0, deltaUntil = 0;
+// casino chips under the bank line: only while you're in a casino (null hides it)
+let shownChips = null;
+export function setChips(n) {
+  if (n === shownChips) return;
+  const e = document.getElementById('chipLine'); if (!e) return;
+  if (n === null) { e.hidden = true; shownChips = null; return; }
+  if (shownChips !== null) { e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); }
+  e.hidden = false; e.querySelector('span').textContent = Math.round(n).toLocaleString('en-US'); shownChips = n;
+}
 export function setCash(n) {
   if (n === shownCash) return;
   if (shownCash >= 0) {

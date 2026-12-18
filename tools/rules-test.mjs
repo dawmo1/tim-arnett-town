@@ -690,6 +690,33 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t('snap: anyone tidies a week-old post', 'ALLOW', 'PATCH', '', { 'snaps/snapOLD111': null, 'snapImg/snapOLD111': null, 'snapLk/snapOLD111': null, 'snapCm/snapOLD111': null }, 'snapC');
     await t('snap: the owner deletes their own post', 'ALLOW', 'PATCH', '', { 'snaps/snapNEW111': null, 'snapImg/snapNEW111': null }, 'snapA');
   }
+  console.log('--- poker and chips');
+  {
+    const PK = 'rooms/WORLD/poker/isle1low/';
+    await t('chips: own profile with chips', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1, chp: 5000 });
+    await t('chips: over the cap', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, chp: 2e9 });
+    await t('poker: sit down', 'ALLOW', 'PUT', PK + 's/0', { u: 'pkA', n: 'Ann', st: 1000, t: 1 }, 'pkA');
+    await t('poker: sit someone else down', 'DENY', 'PUT', PK + 's/1', { u: 'pkC', n: 'Cat', st: 1000, t: 1 }, 'pkB');
+    await t('poker: take a taken seat', 'DENY', 'PUT', PK + 's/0', { u: 'pkB', n: 'Bob', st: 1000, t: 1 }, 'pkB');
+    await t('poker: seat 6 (no such seat)', 'DENY', 'PUT', PK + 's/6', { u: 'pkB', n: 'Bob', st: 1000, t: 1 }, 'pkB');
+    await t('poker: seat with a junk field', 'DENY', 'PUT', PK + 's/2', { u: 'pkB', n: 'Bob', st: 1000, t: 1, x: 1 }, 'pkB');
+    await t('poker: the host updates a stack', 'ALLOW', 'PUT', PK + 's/0/st', 950, 'pkB');
+    await t('poker: a bad table id', 'DENY', 'PUT', 'rooms/WORLD/poker/BAD..ID/s/0', { u: 'pkB', n: 'Bob', st: 1, t: 1 }, 'pkB');
+    await t('poker: another room', 'DENY', 'PUT', 'rooms/OTHER/poker/isle1low/s/0', { u: 'pkB', n: 'Bob', st: 1, t: 1 }, 'pkB');
+    await t('poker: my action', 'ALLOW', 'PUT', PK + 'a/pkA', { k: 'r', v: 200, id: 'h1', t: TS }, 'pkA');
+    await t('poker: act for someone else', 'DENY', 'PUT', PK + 'a/pkA', { k: 'f', v: 0, id: 'h1', t: TS }, 'pkB');
+    await t('poker: an unknown action', 'DENY', 'PUT', PK + 'a/pkB', { k: 'x', v: 0, id: 'h1', t: TS }, 'pkB');
+    await t('poker: junk at the table', 'DENY', 'PUT', PK + 'junk', 1, 'pkB');
+    await t('poker: hole cards dealt', 'ALLOW', 'PUT', 'pokerHole/pkA/isle1low', { id: 'h1', c: 'AsKd' }, 'pkB');
+    await t('poker: hole cards that aren\'t cards', 'DENY', 'PUT', 'pokerHole/pkA/isle1low', { id: 'h1', c: '<b>' }, 'pkB');
+    await t('poker: peek at someone\'s cards', 'DENY', 'GET', 'pokerHole/pkA', undefined, 'pkB');
+    await t('poker: read my own cards', 'ALLOW', 'GET', 'pokerHole/pkA', undefined, 'pkA');
+    await t('poker: a cleared seat paid back', 'ALLOW', 'PUT', 'pokerRet/pkA/isle1low/123', 900, 'pkB');
+    await t('poker: change a payback', 'DENY', 'PUT', 'pokerRet/pkA/isle1low/123', 90000, 'pkB');
+    await t('poker: delete someone\'s payback', 'DENY', 'DELETE', 'pokerRet/pkA/isle1low/123', undefined, 'pkB');
+    await t('poker: read someone\'s paybacks', 'DENY', 'GET', 'pokerRet/pkA', undefined, 'pkB');
+    await t('poker: collect my payback', 'ALLOW', 'DELETE', 'pokerRet/pkA/isle1low/123', undefined, 'pkA');
+  }
   console.log(bad ? bad + ' HOLES' : 'all as expected');
   process.exit(bad);
 })();

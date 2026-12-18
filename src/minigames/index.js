@@ -1,18 +1,20 @@
 // Minigames: slots, blackjack, roulette, darts and pool as full-screen GTA-style overlays.
 // start(kind, opts) -> Promise<{ won, net }>. While one is open it owns the keyboard and mouse;
 // the world keeps rendering behind a dim backdrop. Money goes through economy.js (spend / addCash).
-import { eco, spend, addCash } from '../economy.js';
+import { eco, spend, addCash, spendChips, addChips } from '../economy.js';
 import { el, money, sfx } from './core.js';
 // each game's own module loads the first time it's played (most sessions never sit down at a table)
 const slots = () => import('./slots.js'), blackjack = () => import('./blackjack.js'), roulette = () => import('./roulette.js'),
-  darts = () => import('./darts.js'), pool = () => import('./pool.js'), wheel = () => import('./wheel.js');
+  darts = () => import('./darts.js'), pool = () => import('./pool.js'), wheel = () => import('./wheel.js'), poker = () => import('./poker.js');
 
 const GAMES = {
   // bets: the steps the bet goes through (the first and last are the table limits)
-  slots: { load: slots, title: 'Arnett Slots', sub: 'Riverboat Casino', bets: [5, 10, 25, 50, 100, 250, 500] },
-  blackjack: { load: blackjack, title: 'Blackjack', sub: 'Riverboat Casino', bets: [10, 25, 50, 100, 250, 500, 1000, 2500, 5000] },
-  roulette: { load: roulette, title: 'Roulette', sub: 'Riverboat Casino · European wheel', bets: [5, 10, 25, 50, 100, 250, 500, 1000], chips: true },
+  // (table limits raised, Dain 2026-12-18: "increase the cap of the amount people can gamble")
+  slots: { load: slots, title: 'Arnett Slots', sub: 'Riverboat Casino', bets: [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000] },
+  blackjack: { load: blackjack, title: 'Blackjack', sub: 'Riverboat Casino', bets: [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000] },
+  roulette: { load: roulette, title: 'Roulette', sub: 'Riverboat Casino · European wheel', bets: [5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000, 25000, 50000, 100000], chips: true },
   wheel: { load: wheel, title: 'Lucky Wheel', sub: 'Riverboat Casino · One free spin a day', bets: [0], free: true },
+  poker: { load: poker, title: "Texas Hold'em", sub: 'Player vs player · No limit', bets: [0], free: true }, // (src/poker.js: real players at one table)
   darts: { load: darts, title: 'Darts', sub: '301 · straight out', bets: [0, 10, 50, 100, 500] },
   pool: { load: pool, title: '8-Ball', sub: 'Pool · solids and stripes', bets: [0, 10, 50, 100, 500] },
 };
@@ -40,7 +42,7 @@ function open(kind, def, opts, resolve) {
   const root = el('div', 'mg', `
     <div class="mg-panel mg-k-${kind}" role="dialog" aria-label="${def.title}">
       <h2 class="mg-title"></h2>
-      <div class="mg-sub"><span class="mg-subt"></span><span class="mg-stats"><span>Cash <b class="mg-cash"></b></span><span class="mg-st-stake">On the table <b class="mg-stake"></b></span><span>Session <b class="mg-net"></b></span></span></div>
+      <div class="mg-sub"><span class="mg-subt"></span><span class="mg-stats"><span><span class="mg-wal">Cash</span> <b class="mg-cash"></b></span><span class="mg-st-stake">On the table <b class="mg-stake"></b></span><span>Session <b class="mg-net"></b></span></span></div>
       <div class="mg-body"></div>
       <div class="mg-msg" aria-live="polite"></div>
       <div class="mg-foot"><div class="mg-bets"></div><div class="mg-keys"></div><button class="mg-leave" type="button">Leave <kbd>Esc</kbd></button></div>
@@ -68,13 +70,16 @@ function open(kind, def, opts, resolve) {
   betsEl.hidden = !!def.free; // (the Lucky Wheel: nothing to bet)
   showBet();
 
+  // in a casino every bet is in chips (bought at the cashier cage); the bars' pool and darts are played for cash
+  const CH = !!opts.chips, wallet = () => (CH ? eco.chips : eco.cash);
+  if (CH) $('.mg-wal').textContent = 'Chips';
   let net = 0, wins = 0, losses = 0, msgTimer = 0;
   const ctx = {
     kind, opts, root, body: $('.mg-body'), busy: false, betLocked: false, closed: false,
     get bet() { return bets[betI]; },
-    cash: () => eco.cash,
-    charge(n) { if (n <= 0) return true; if (!spend(n)) { ctx.say(`Not enough cash (${money(n)})`, 'bad'); sfx.lose(); return false; } net -= n; return true; },
-    pay(n, why) { if (n <= 0) return; addCash(n, why); net += n; },
+    cash: wallet,
+    charge(n) { if (n <= 0) return true; if (!(CH ? spendChips(n) : spend(n))) { ctx.say(CH ? `Not enough chips (${money(n)}): buy more at the cashier cage` : `Not enough cash (${money(n)})`, 'bad'); sfx.lose(); return false; } net -= n; return true; },
+    pay(n, why) { if (n <= 0) return; if (CH) addChips(n); else addCash(n, why); net += n; },
     stake(n) { stakeEl.textContent = money(n); stakeEl.parentNode.classList.toggle('on', n > 0); }, // what's riding on this round
     result(won) { won ? wins++ : losses++; },
     lockBet(b) { ctx.betLocked = b; betsEl.classList.toggle('locked', b); },
@@ -115,7 +120,7 @@ function open(kind, def, opts, resolve) {
   ctx.stake(0);
   const frame = (now) => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (eco.cash !== shownCash) { shownCash = eco.cash; cashEl.textContent = money(eco.cash); }
+    if (wallet() !== shownCash) { shownCash = wallet(); cashEl.textContent = money(shownCash); }
     if (net !== shownNet) { shownNet = net; netEl.textContent = (net > 0 ? '+' : '') + money(net); netEl.className = 'mg-net' + (net > 0 ? ' up' : net < 0 ? ' down' : ''); }
     game.frame?.(dt, now / 1000);
     raf = requestAnimationFrame(frame);

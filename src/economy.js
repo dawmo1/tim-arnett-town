@@ -10,7 +10,7 @@ import { addDoor } from './city/doors.js';
 
 // cash: the wallet (a hospital bill or a fine comes out of it). bank: Quad City Bank & Rust, safe when you die and used
 // first for website buys; tx: its statement, newest first ({ a: amount, w: what, t: ms }). Both saved (profile `bank`).
-export const eco = { cash: 200, bank: 0, tx: [], cl: [], robbed: 0, jacked: 0, copCars: 0, done: new Set() };
+export const eco = { cash: 200, bank: 0, chips: 0, tx: [], cl: [], robbed: 0, jacked: 0, copCars: 0, done: new Set() };
 let scene, hooks = { announce() {}, sound() {}, feed() {} };
 export function initEconomy(s, h) { scene = s; hooks = { ...hooks, ...h }; markStores(stores); }
 
@@ -39,6 +39,25 @@ export function addCash(n, why) {
   if (n > 0 && why) hooks.feed(`+$${n} ${why}`);
 }
 export function spend(n) { if (eco.cash < n) return false; eco.cash -= n; return true; }
+
+// ---------- casino chips (Dain, 2026-12-18: "people have to buy chips to gamble and then can exchange their chips") ----------
+// Bought at a casino's cashier cage with cash or the bank card, one chip = $1; every casino game bets and pays in chips;
+// cashed back in at the cage, into cash or the bank. Kept between visits (profile field chp).
+export const CHIPS_MAX = 1e9;
+export function buyChips(n) {
+  n = Math.max(0, Math.round(+n || 0));
+  if (!n || eco.chips + n > CHIPS_MAX || !payFromBank(n, 'Casino chips')) return false;
+  eco.chips += n; noteWhy('Casino chips'); return true;
+}
+export function cashChips(n, toBank = false) {
+  n = Math.min(eco.chips, Math.max(0, Math.round(+n || 0))); if (!n) return 0;
+  eco.chips -= n;
+  if (toBank) addBank(n, 'Casino chips cashed'); else addCash(n, 'cashed in chips');
+  return n;
+}
+export const spendChips = (n) => { n = Math.round(n); if (!(n >= 0) || eco.chips < n) return false; eco.chips -= n; return true; };
+export const addChips = (n) => { n = Math.round(n); if (n > 0) eco.chips = Math.min(CHIPS_MAX, eco.chips + n); };
+export const setChips = (n) => { eco.chips = Number.isFinite(n) ? Math.max(0, Math.min(CHIPS_MAX, Math.round(n))) : 0; };
 
 // ---------- bank ----------
 const TX_MAX = 30;

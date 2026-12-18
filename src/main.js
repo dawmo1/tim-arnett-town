@@ -59,7 +59,7 @@ import { initCompass, setCompassOn, setCompassRate, compassMarkers, compassFrame
 import { heliRay, hit as heliHit, SHAPES as HELI, MUL as HELI_MUL, pilotChance } from './heli.js';
 import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops, holdStars } from './wanted.js';
 import * as cj from './carjack.js';
-import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData, payFromBank, tickInterest, addBank, noteWhy, logCash, takeLogged, cashLogOn, cashLog, setCashLog } from './economy.js';
+import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData, payFromBank, tickInterest, addBank, noteWhy, logCash, takeLogged, cashLogOn, cashLog, setCashLog, setChips } from './economy.js';
 import { initAtms, atmNear } from './atm.js';
 import * as market from './market.js';
 import { updateRadio, nextStation, currentStation, radio as radioState } from './radio.js';
@@ -92,6 +92,7 @@ import * as heist from './heist.js'; // crew bank heists (the Crew app's Heists 
 import * as snap from './snap.js'; // Instasnap: the phone's camera and photo feed (the app: src/web/sites/instasnap.js)
 import { scoutHint } from './events/heist.js';
 import { initPayouts } from './payouts.js';
+import { initPoker, recover as recoverPoker } from './poker.js';
 import { claimFee, priceOf as carPrice } from './carshop.js';
 import * as minigames from './minigames/index.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent, adminNote } from './admin.js';
@@ -1422,6 +1423,7 @@ const markDirty = () => { if (!dirtyT) dirtyT = 3; }; // debounced: a burst of p
 function applyProfile(p) {
   if (!p) return;
   if (Number.isFinite(p.cash)) eco.cash = clamp(Math.round(p.cash), 0, 1e9);
+  setChips(p.chp); // (casino chips: missing in older saves = none)
   if (Number.isFinite(p.armor)) me.armor = clamp(p.armor, 0, 100);
   if (Array.isArray(p.st)) { eco.robbed = +p.st[0] || 0; eco.jacked = +p.st[1] || 0; eco.copCars = +p.st[2] || 0; }
   if (Array.isArray(p.done)) eco.done = new Set(p.done.filter((g) => GOALS.some((x) => x.id === g)));
@@ -1445,6 +1447,7 @@ function profileNow() {
   const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? Math.min(99999, a.res | 0) : 0); }); // (the rules allow up to 100000)
   const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), cl: cashLog(), t: Date.now() };
   if (savedPos) p.pos = savedPos;
+  if (eco.chips > 0) p.chp = eco.chips;
   if (drugs.held()) p.drg = drugs.data();
   const bz = biz.data(); if (bz.length) p.biz = bz;
   const fd = fur.data(property.isOwned); if (fd.length) p.fur = fd;
@@ -4228,7 +4231,7 @@ function updateRemotes(dt) {
     r.hideRoom = inOtherRoom(r); // in a room under the street that isn't the one we're in: not drawn, not hittable
     if (r.hideRoom) r.ch.g.visible = false;
     r.tagT = (r.tagT || 0) - dt;
-    if (r.tagT <= 0) { r.tagT = 0.3; const d = Math.hypot(r.x - camera.position.x, r.z - camera.position.z); r.tagOn = !r.dead && d < 40 && W.lineOfSight(camera.position.x, camera.position.y, camera.position.z, r.x, r.y + 2.2, r.z); }
+    if (r.tagT <= 0) { r.tagT = 0.3; const d = Math.hypot(r.x - camera.position.x, r.z - camera.position.z); r.tagOn = !r.dead && d < 40 && ((interior.room?.kind === 'casino' && !r.hideRoom) || W.lineOfSight(camera.position.x, camera.position.y, camera.position.z, r.x, r.y + 2.2, r.z)); } // (in a casino: the room is under the street, so the ground blocked every tag; Dain 2026-12-18)
     r.tag.visible = !!r.tagOn && !r.hideRoom;
   }
   for (const [uid, r] of remotes) if (!net.players[uid]) { sky.remoteEnd(r); scene.remove(r.ch.g); release(r.ch); disposeCharacter(r.ch); disposeTag(r.tag); remotes.delete(uid); ui.addFeed(`${r.name} left`); }
@@ -4767,6 +4770,10 @@ initCarMkt({ name: () => me.name, ready: () => profileReady, text: (f, m) => pho
 initCoins({ name: () => me.name, ready: () => profileReady, sound: () => fx.soundCash(), save: () => saveNow() });
 market.watchShorts({ addBank, name: () => me.name, text: (f, m) => phone.text(f, m), save: () => saveNow() }); // short positions' margin calls; trades credited to you in the news
 initPayouts({ db: roomDb, uid: () => net.uid, ready: () => profileReady, save: () => saveNow() });
+// poker: a seat left behind when the game closed mid-table, or one the dealer cleared, comes back as chips (src/poker.js)
+initPoker({ name: () => me.name });
+let pokerChk = 0;
+setInterval(() => { if (net.online && profileReady && playing && !STORY && (pokerChk++ % 12 === 0)) recoverPoker().then((n) => { if (n) { ui.addFeed(`+$${n.toLocaleString('en-US')} in chips from the poker table`); saveNow(); } }).catch(() => {}); }, 45000);
 bounty.initBounty({ noContract: (uid) => (crews.allowed(uid, 'contract') ? '' : crews.mate(uid) ? 'Your crew doesn\'t allow contracts on crewmates' : 'Your crew doesn\'t allow contracts on allies'), rules: probeRules, alive: () => playing && !me.dead, hiding: () => !!interior.room?.own, db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
   alert: (total, added) => { ui.announce('CONTRACT ON YOU', `${added < total ? `+$${added.toLocaleString('en-US')}: ` : ''}$${total.toLocaleString('en-US')} on your head. Stay alive ${bounty.SURVIVE / 60000} minutes and it's yours`, '#ff3b30'); fx.soundLock(true); },
   pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), posOf: (uid) => { const r = remotes.get(uid); return r && !r.dead ? { x: r.x, z: r.z } : null; } });
@@ -5607,6 +5614,7 @@ function updateHud(dt, t) {
     ui.setHealth(me.hp, me.regen);
     ui.setCash(eco.cash);
     ui.setBank(eco.bank);
+    ui.setChips(interior.room?.kind === 'casino' ? eco.chips : null); // (only inside a casino)
     if (combatUntil && Date.now() >= combatUntil) endCombat(); // (20 s without a hit: out of combat)
     ui.setCombat(inCombat() ? combatUntil - Date.now() : 0);
     ui.setBounty(net.online && playing ? bounty.amount(net.uid) : 0, bounty.survivedLeft(), me.dead ? 'dead' : interior.room?.own ? 'inside' : '');

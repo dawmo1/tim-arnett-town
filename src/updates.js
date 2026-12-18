@@ -4,7 +4,13 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { v: '0.10.04', date: '2026-12-18', title: 'Bank heist fixes, a grander bank, coins you can close', items: [
+  { v: '0.10.04', date: '2026-12-18', title: 'Casino night: player poker and chips, plus bank heist fixes', items: [
+    'Texas Hold\'em against other players: both casinos have a poker table ($25 / $50 blinds, buy in $1,000-$10,000) and a roped-off high rollers\' table ($500 / $1,000 blinds, buy in $20,000-$250,000). Up to six at a table, no limit, side pots, and the cards are dealt so nobody can peek at yours.',
+    'Casinos play with chips now: buy them at the cashier cage (bank card first, then cash) and cash them back in to your pocket or straight to the bank. Your chip balance shows under your money while you\'re inside a casino.',
+    'Much higher limits: slots up to $25,000 a spin, blackjack up to $250,000 a hand, and roulette chips up to $100,000.',
+    'You can see other players\' name tags inside the casinos.',
+    'The casino floor got a makeover: glowing LED strips that change colour, neon signs over the poker tables, and a progressive jackpot board that keeps climbing.',
+    'Leave a poker table mid-game and your stack comes back as chips. If your game closes while you\'re sitting, your chips are paid back next time you play.',
     'Bank heist: a crewmate who dies drops their bag where they fell, and anyone in the crew can pick it up (on foot, or by rolling up slowly in the getaway car). A dropped bag stays for two minutes, and the mission line shows where it is and how long it has left.',
     'Bank heist: a crewmate who disconnects with a bag drops it where they last were instead of losing the cash, and your bag shows on your back again after you change clothes or respawn.',
     'The Davenport Bank has a proper front entrance: granite columns, bronze lanterns, a gold DAVENPORT BANK sign, flags and planters, and a marble lobby you can see into. No more tree in the doorway.',

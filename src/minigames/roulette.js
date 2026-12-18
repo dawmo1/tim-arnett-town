@@ -16,7 +16,7 @@ export function returns(k, n) {
 }
 const LABEL = { red: 'Red', black: 'Black', odd: 'Odd', even: 'Even', low: '1 to 18', high: '19 to 36', d1: '1st 12', d2: '2nd 12', d3: '3rd 12', c1: '2 to 1', c2: '2 to 1', c3: '2 to 1' };
 // table limits: most you can have on one spot
-export const MAX_IN = 1000, MAX_OUT = 5000;
+export const MAX_IN = 25000, MAX_OUT = 100000; // (raised, Dain 2026-12-18: was $1,000 / $5,000)
 export const spotMax = (k) => (k[0] === 'n' ? MAX_IN : MAX_OUT);
 
 const S = 440, C = S / 2, TAU = Math.PI * 2, STEP = TAU / 37;

@@ -196,6 +196,29 @@
             "$other": { ".validate": false }
           }
         },
+        "poker": {
+          "$t": {
+            ".write": "auth != null && $room === 'WORLD' && $t.matches(/^[a-z0-9]{3,20}$/)",
+            "s": {
+              "$i": {
+                ".validate": "$i.matches(/^[0-5]$/) && newData.hasChildren(['u', 'n', 'st', 't']) && ((!data.exists() && newData.child('u').val() === auth.uid) || (data.exists() && newData.child('u').val() === data.child('u').val()))",
+                "u": { ".validate": "newData.isString() && newData.val().length <= 40" },
+                "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && !newData.val().matches(/[<>]/)" },
+                "st": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000" },
+                "t": { ".validate": "newData.isNumber()" },
+                "$other": { ".validate": false }
+              }
+            },
+            "h": { ".validate": "newData.hasChildren(['id', 'ph']) && newData.child('id').isString() && newData.child('id').val().length <= 24" },
+            "a": {
+              "$u": {
+                ".validate": "$u === auth.uid && newData.hasChildren(['k', 'id', 't']) && newData.child('k').val().matches(/^[fcr]$/) && newData.child('v').isNumber() && newData.child('t').val() === now",
+                "$other": { ".validate": "$other === 'k' || $other === 'v' || $other === 'id' || $other === 't'" }
+              }
+            },
+            "$other": { ".validate": false }
+          }
+        },
         "coins": {
           "$tk": {
             ".write": "auth != null && $room === 'WORLD' && $tk.matches(/^[A-Z]{3,6}$/) && !$tk.matches(/^(BUCK|BELL|KATS|QCBR|SAPY|HIFE|TMRT|BLUE|ARMS|MOLI|QJET|GNSK|ARSD|CORN|ETHN|SOYA|DAWG|TOAD|USD|USDT|BTC|ETH)$/) && (!data.exists() ? newData.child('by').val() === auth.uid : (!newData.exists() && (data.child('la').val() < now - 259200000 || (data.child('by').val() === auth.uid && !data.child('hd').exists()))))",
@@ -949,6 +972,27 @@
         }
       }
     },
+    "pokerHole": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$t": {
+          ".write": "auth != null && $t.matches(/^[a-z0-9]{3,20}$/)",
+          ".validate": "newData.hasChildren(['id', 'c']) && newData.child('id').isString() && newData.child('id').val().length <= 24 && newData.child('c').isString() && newData.child('c').val().matches(/^([2-9TJQKA][shdc]){2}$/)",
+          "$other": { ".validate": "$other === 'id' || $other === 'c'" }
+        }
+      }
+    },
+    "pokerRet": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$t": {
+          "$k": {
+            ".write": "auth != null && (newData.exists() ? !data.exists() : auth.uid === $uid)",
+            ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 1000000000"
+          }
+        }
+      }
+    },
     "dms": {
       "$to": {
         ".read": "auth != null && auth.uid === $to",
@@ -990,6 +1034,7 @@
         "t": { ".validate": "newData.isNumber()" },
         "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && !newData.val().matches(/[<>]/)" },
         "cash": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000" },
+        "chp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000" },
         "armor": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
         "hp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
         "ammo": { ".validate": "!newData.child('60').exists()", "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000" } },

@@ -4,10 +4,11 @@
 // Games run through src/minigames/index.js start(kind, { bet }); the minigame takes the bet and pays out.
 import * as interior from './interiors.js';
 import * as minigames from './minigames/index.js';
-import { stores } from './economy.js';
+import { stores, eco, buyChips, cashChips, CHIPS_MAX } from './economy.js';
 import * as fx from './fx.js';
 import { drink } from './drunk.js';
 import { addScripted, dropScripted, say } from './npc.js';
+import { net } from './net.js';
 import * as ui from './ui.js';
 
 let hooks = { openShop() {} };
@@ -15,15 +16,40 @@ export function initVenues(h) { hooks = { ...hooks, ...h }; }
 
 // ---------- games ----------
 const BET = { pool: 20, darts: 10, slots: 10, blackjack: 50, roulette: 25 };
+const CASINO_GAMES = new Set(['slots', 'blackjack', 'roulette', 'wheel', 'poker']);
+// the poker tables: one shared table per casino and stake (src/poker.js), named after the casino
+const slug = (n) => String(n || 'casino').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'casino';
 let gaming = false;
 async function play(kind, R, spot, me) {
   if (gaming) return;
   gaming = true;
   if (spot.h !== undefined && me) { me.x = spot.x; me.z = spot.z; hooks.face?.(spot.h); } // sit down square to the table or the machine
   const sub = R.kind === 'casino' ? R.store.name + (kind === 'roulette' ? ' · European wheel' : kind === 'wheel' ? ' · One free spin a day' : '') : undefined; // which casino you're in
-  try { await minigames.start(kind, { bet: BET[kind], sub }); }
+  let table = null;
+  if (kind === 'poker' || kind === 'pokerhi') {
+    const { TABLES } = await import('./poker.js'), k = kind === 'poker' ? 'low' : 'high';
+    if (!net.online) { ui.flashPrompt('Poker is played against other players: go online'); gaming = false; return; }
+    table = { id: slug(R.store.name) + k, ...TABLES[k] }; kind = 'poker';
+  }
+  const chips = R.kind === 'casino' && CASINO_GAMES.has(kind); // (casino games are played with chips from the cage)
+  try { await minigames.start(kind, { bet: BET[kind], sub: table ? R.store.name + ' · ' + table.name : sub, chips, table }); }
   catch (e) { console.warn('minigame', kind, e); ui.flashPrompt('Out of order'); }
   gaming = false;
+}
+
+// ---------- the cashier cage: chips ----------
+const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
+const CHIP_BUYS = [100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000];
+function cageItems() {
+  const have = eco.chips, pay = Math.max(0, eco.bank) + eco.cash;
+  const out = [{ label: 'Your chips', sub: have ? 'Spend them at any table or machine, cash them in here any time' : 'Buy chips to play the tables and machines', tag: fmt(have) }];
+  for (const n of CHIP_BUYS) out.push({ label: `Buy ${fmt(n)} in chips`, sub: 'Bank card first, then cash', tag: fmt(n), ok: () => Math.max(0, eco.bank) + eco.cash >= n, act: () => { if (buyChips(n)) { fx.soundCash?.(); ui.flashPrompt(`+${fmt(n)} in chips`); } } });
+  if (pay >= 100) out.push({ label: 'Buy chips with everything', sub: `Cash and bank: ${fmt(pay)}`, tag: fmt(Math.min(pay, CHIPS_MAX - have)), act: () => { if (buyChips(Math.min(pay, CHIPS_MAX - have))) fx.soundCash?.(); } });
+  if (have) {
+    out.push({ label: 'Cash in all chips', sub: 'Paid out in cash', tag: '+' + fmt(have), act: () => { const n = cashChips(eco.chips); if (n) { fx.soundCash?.(); ui.flashPrompt(`Cashed in ${fmt(n)}`); } } });
+    out.push({ label: 'Cash in all chips to your bank', sub: 'Quad City Bank & Rust: safe if you die on the way home', tag: '+' + fmt(have), act: () => { const n = cashChips(eco.chips, true); if (n) { fx.soundCash?.(); ui.flashPrompt(`${fmt(n)} into your bank`); } } });
+  }
+  return out;
 }
 
 // ---------- drinks ----------
@@ -79,6 +105,7 @@ export function useVenue(me) {
   if (!best) return false;
   if (best.act === 'menu') hooks.openShop(best.title, menuItems(best.menu, me));
   else if (best.act === 'clothes') hooks.openShop(best.title, hooks.clothingItems ? hooks.clothingItems() : []);
+  else if (best.act === 'cage') { if (R.store.alarm || R.held) ui.flashPrompt('The cage is shut'); else hooks.openShop('Cashier', cageItems(), cageItems, { sub: 'Chips' }); }
   else if (best.act !== 'drinks') play(best.act, R, best, me);
   else if (R.kind === 'bar' && R.clerk?.dead) ui.flashPrompt('Nobody is serving');
   else if (R.kind === 'bar' && (R.store.alarmed || R.store.cooldown > 0)) ui.flashPrompt("The bartender won't serve you");
@@ -148,6 +175,7 @@ export function updateVenues(dt, me) {
     if (w.drunk && !w.dead && w.mode === 'fixed' && w.ch.g.visible && !w.ch.rag) w.ch.g.rotation.z = Math.sin(t * 1.3 + w.ph) * 0.06 + Math.sin(t * 3.1 + w.ph) * 0.02;
   }
   updateCrowds(me, px, pz);
+  if (interior.room?.kind === 'casino') interior.animateCasino(interior.room, dt);
 }
 
 // ---------- the people in the landmark halls (fans, shoppers, travellers, diners, students) ----------
