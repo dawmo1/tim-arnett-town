@@ -13,6 +13,12 @@ export const UPDATES = [
     'Instasnap, a new phone app: take a photo of whatever you\'re looking at or a selfie (F), add a caption and post it to the feed. Like, comment, and follow other players to see their posts in your Following feed.',
     'Crew settings no longer treat allies differently: to the rules, an ally is like anyone else.',
     'After a war, a crew holding more zones than its member count allows gives back its newest zones until it\'s at its cap.',
+  ], showcase: [
+    { art: 'assets/showcase/heist-vault.svg', title: 'The Davenport Bank job', text: 'Get 2 to 4 of your crew together and rob the vault under the Davenport Bank for up to $560,000. Plan it from the Heists tab in the phone\'s Crew app.' },
+    { art: 'assets/showcase/heist-setup.svg', title: 'Set it up first', text: 'Steal a getaway car, take a vault drill from a guarded construction site, and scout the bank\'s cameras, guard, staff door and power box.' },
+    { art: 'assets/showcase/heist-quiet.svg', title: 'Quiet or loud', text: 'Cut the power and slip past the guards and cameras, or storm the hall, hold the hostages and fight off SWAT. Get spotted and quiet turns loud.' },
+    { art: 'assets/showcase/heist-run.svg', title: 'Bag it and run', text: 'Drill the vault, keep it going when it jams, fill your bags from the trolleys and get them to the drop-off once you\'ve lost the police. The leader sets everyone\'s cut.' },
+    { art: 'assets/showcase/instasnap.svg', title: 'Instasnap', text: 'A new phone app: snap whatever you\'re looking at or take a selfie, add a caption and post it. Like, comment and follow other players.' },
   ] },
   { v: '0.9.29', date: '2026-12-18', title: 'Crew alliances and the combat log', items: [
     'Crew alliances: leaders can ally with up to 2 other crews. Allies show in your crew colour, can\'t declare war on each other and don\'t block each other\'s captures.',
