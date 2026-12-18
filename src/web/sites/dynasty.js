@@ -79,7 +79,7 @@ const slotText = (p) => (P.isHangar(p) ? `${p.slots} aircraft` : `${p.slots} car
 function badge(p) { const b = el('span', 'dynTier dyn-' + p.tier, P.TIERS[p.tier].label); return b; }
 
 function listView(root, api) {
-  const items = P.list.filter((p) => (state.f === 'all' || (state.f === 'mine' ? P.isOwned(p.id) : p.tier === state.f)) && (!state.town || p.town === state.town));
+  const items = P.list.filter((p) => P.listed(p) && (state.f === 'all' || (state.f === 'mine' ? P.isOwned(p.id) : p.tier === state.f)) && (!state.town || p.town === state.town));
   const k = state.sort.replace('-', ''), dir = state.sort.startsWith('-') ? -1 : 1;
   items.sort((a, b) => (k === 'town' ? a.town.localeCompare(b.town) || a.price - b.price : (a[k] - b[k]) * dir || a.price - b.price));
   const bar = el('div', 'dynBar');
@@ -154,7 +154,7 @@ function detailView(root, api, p) {
   if (state.msg) side.append(el('div', 'dynMsg', state.msg));
   top.append(side); root.append(top);
   // where it is: GTA V's map with this place's blip picked and the other listings round it (click one to open it)
-  const map = listingMap({ items: P.list.map(pinOf), sel: p.id, zoom: 0.11, onPick: (id) => { if (id !== p.id) { state.open = id; state.pin = id; state.msg = ''; api.rerender(); } } });
+  const map = listingMap({ items: P.list.filter(P.listed).map(pinOf), sel: p.id, zoom: 0.11, onPick: (id) => { if (id !== p.id) { state.open = id; state.pin = id; state.msg = ''; api.rerender(); } } });
   const mapWrap = el('div', 'dynMap'); mapWrap.append(map.el); root.append(mapWrap);
 }
 registerSite({

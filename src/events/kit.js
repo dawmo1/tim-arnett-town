@@ -290,10 +290,10 @@ export function marker(ev, x, z, color = 0xffd23f, r = 3, h = 4) {
 // a floating arrow over someone's head, pointing down at them (story: who to go and talk to). It follows them and bobs
 // (headArrow(ev, w) once; it rides on ev.props, so it goes when the event or mission ends; dropArrow to take it off early)
 let arrowGeo = null;
-export function headArrow(ev, w, color = 0xffd23f) {
+export function headArrow(ev, w, color = 0xffd23f, size = 1) {
   if (!arrowGeo) arrowGeo = new THREE.ConeGeometry(0.26, 0.55, 4).rotateX(Math.PI).translate(0, 0.275, 0);
   const m = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false }));
-  m.renderOrder = 3; m.userData.w = w; m.onBeforeRender = () => {
+  m.scale.setScalar(size); m.renderOrder = 3; m.userData.w = w; m.onBeforeRender = () => {
     const p = m.userData.w; if (!p) return;
     const t = performance.now() / 1000;
     m.position.set(p.x, (p.y ?? W.groundHeight(p.x, p.z)) + 2.25 + Math.sin(t * 3) * 0.12, p.z); m.rotation.y = t * 1.6; m.updateMatrixWorld();

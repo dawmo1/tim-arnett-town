@@ -11,7 +11,7 @@ import * as W from '../world.js';
 import { V } from '../vehicles.js';
 import { crime } from '../wanted.js';
 import { provoke } from '../npc.js';
-import { K, dP, lane, person, pose, live, beaten, car, carGone, mission, fail, clearMission, marker, dropMarker, prop, PROPS, shout, fx } from './kit.js';
+import { K, dP, lane, person, pose, live, beaten, car, carGone, mission, fail, clearMission, marker, dropMarker, prop, PROPS, shout, fx, headArrow, dropArrow } from './kit.js';
 import { bizJob, roadLen, MAX_RUN } from './biz.js';
 import * as B from '../heistbank.js';
 
@@ -167,16 +167,26 @@ export default [
       }
       if (!near) return;
       // what's left to photograph
-      const T = [
+      let T = [
         { k: 'cam1', x: B.HALL_CAMS[0][0], z: B.HALL_CAMS[0][1], y: hy + B.HALL_CAMS[0][3], name: 'door camera', long: 'the security camera by the door', inside: true },
         { k: 'cam2', x: B.HALL_CAMS[1][0], z: B.HALL_CAMS[1][1], y: hy + B.HALL_CAMS[1][3], name: 'back camera', long: 'the security camera at the back', inside: true },
         { k: 'guard', x: ev.guard?.x ?? 147, z: ev.guard?.z ?? 146.6, y: hy + 1.4, name: 'guard', long: 'the guard', inside: true },
         { k: 'door', x: B.STAIRS.x, z: B.HALL.z1 - 0.1, y: hy + 1.3, name: 'staff door', long: 'the staff door', inside: true },
         { k: 'power', x: B.POWER.x + 0.3, z: B.POWER.z, y: W.groundHeight(B.POWER_AT.x, B.POWER_AT.z) + 1.1, name: 'power box (Main St wall)', long: 'the power box on the Main St wall', inside: false },
-      ].filter((t) => !ev.shots.has(t.k));
+      ];
+      // a yellow arrow over each thing still to photograph (the cameras and the staff door are easy to miss)
+      ev.arrows ||= {};
+      for (const t of T) {
+        const m = ev.arrows[t.k], done = ev.shots.has(t.k);
+        if (done) { if (m) { dropArrow(m); ev.arrows[t.k] = null; } continue; }
+        const o = t.k === 'guard' && live(ev.guard) ? ev.guard : { x: t.x, z: t.z, y: t.y - 2.25 + 0.7 };
+        if (!m) ev.arrows[t.k] = headArrow(ev, o, 0xffd23f, t.k === 'guard' ? 1.3 : 2.2);
+        else if (o === ev.guard || m.userData.w === ev.guard) m.userData.w = o; else Object.assign(m.userData.w, o);
+      }
+      T = T.filter((t) => !ev.shots.has(t.k));
       if (!T.length) { finish(ev, true); return; }
       const left = T.map((t) => t.name).join(', ');
-      if (ev.left !== left) { ev.left = left; line(ev, `Photograph (hold *E*, look at it): *${left}*.`); aim(ev, inside || T.some((t) => t.inside) ? B.DOOR : B.POWER_AT, inside ? 'Davenport Bank' : T[0].inside ? 'Davenport Bank' : 'Power box', false); }
+      if (ev.left !== left) { ev.left = left; line(ev, T.some((t) => t.inside) ? `Walk in the front door. Photograph (hold *E*, look at the yellow arrows): *${left}*.` : `Photograph (hold *E*, look at the yellow arrow): *${left}*.`); aim(ev, inside || T.some((t) => t.inside) ? B.DOOR : B.POWER_AT, inside ? 'Davenport Bank' : T[0].inside ? 'Davenport Bank' : 'Power box', false); }
       // looking at one, close enough
       const cam = K.cam; let at = null;
       if (cam && P.foot) for (const t of T) {

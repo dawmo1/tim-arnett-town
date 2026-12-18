@@ -73,7 +73,7 @@ const MODELS = [
   { file: 'figge', x: 109, z: 340, y: 3.4, clear: [[109, 340, 46, 18]], solid: [[109, 340, 46, 18, 19, 7], [66, 340, 4, 18, 7], [152, 340, 4, 18, 7],
     ...roomWalls(109, 340, 0, 78, 36, 7, [['n', -3, 3]]), [141.5, 350, 2.5, 6, 3, 0]] }, // grand lobby (figge_int) from 2nd St; the stair
   { file: 'banktower', x: 141, z: 164.7, y: 8.0, clear: [[141, 164.7, 13.5, 21]], solid: [[141, 164.7, 15.2, 22.9, 68, 14], [141, 179, 15.2, 8.6, 14],
-    ...roomWalls(141, 157, 0, 27, 26, 14, [['n', -2, 2]])] }, // banking hall (banktower_int) from 3rd St
+    ...roomWalls(141, 157, 0, 27, 26, 14, [['n', -2, 2]])], open: [[141, 142.4, 2, 1.9]] }, // banking hall (banktower_int) from 3rd St (open: the front door's way in, kept clear of the model's own collision)
   { file: 'putnam', x: 189.5, z: 215.7, y: 6.3, clear: [[189.5, 215.7, 8.5, 20.5]], solid: [[189.5, 215.7, 10.2, 22.1, 49]] },
   { file: 'cityhall', x: 81.5, z: -27.5, y: 12.6, clear: [[81.7, -27.5, 21, 15]], solid: [[81.7, -27.5, 22.9, 17.2, 46, 5], [81.5, -12.85, 3.8, 3.8, 31, 5], [60.2, -27.5, 1.4, 17.2, 6],
     [103, -27.5, 1.6, 17.2, 6], [81.7, -43, 22.9, 1.7, 6], [68.55, -13.4, 9.75, 3.1, 6], [94.65, -13.4, 9.95, 3.1, 6],
@@ -379,6 +379,15 @@ function placeModel(L, g) {
 // the ruin swap and reloads don't redo it. Collision never depends on what's drawn: it's made from the full model (the
 // near level and the rooms), whatever the LOD, the 45 m room hiding or the shadows show.
 const genJobs = [];
+// L.open: [[cx, cz, half x, half z]] doorways the model's own (generated) collision must leave clear up to head height
+// (the Davenport Bank's front door had a post of it in the middle: you couldn't walk in)
+function openGaps(L, boxes) {
+  if (!L.open?.length || !boxes) return boxes;
+  return boxes.filter((b) => b.y0 > L.y + 3 || !L.open.some(([cx, cz, hx, hz]) => {
+    const ex = Math.abs(b.ux) * b.hu + Math.abs(b.vx) * b.hv, ez = Math.abs(b.uz) * b.hu + Math.abs(b.vz) * b.hv;
+    return Math.abs(b.cx - cx) < ex + hx && Math.abs(b.cz - cz) < ez + hz;
+  }));
+}
 function meshSolid(L, root) {
   removeBoxes('lmg-' + uidOf(L)); removeFloors('lmg-' + uidOf(L));
   if (L.noGen) return;
@@ -420,7 +429,7 @@ function runGenJobs(ms) {
     if (!j.L.obj || (j.L.path || j.L.file) !== j.file) { genJobs.splice(genJobs.indexOf(j), 1); continue; } // unloaded or swapped meanwhile
     if (!j.boxed) {
       const r = j.it.next();
-      if (r.done) { j.boxed = r.value; addBoxes('lmg-' + uidOf(j.L), r.value); }
+      if (r.done) { j.boxed = openGaps(j.L, r.value); addBoxes('lmg-' + uidOf(j.L), j.boxed); }
       continue;
     }
     const r = j.fit ? j.fit.next() : { done: true, value: null };

@@ -60,6 +60,8 @@ export function ready() {
 export const title = (p) => p.name || p.addr; // "Mississippi Lofts", or a house's street address
 export const fullName = (p) => (p.name ? `${p.name}${p.unit ? ', ' + p.unit : ''}` : p.addr);
 const own = new Set();
+// a listing taken off the market (nosale) is shown only to whoever already owns it
+export const listed = (p) => !!p && (!p.nosale || own.has(p.id));
 // places whose garage has the mod shop upgrade (saved as prop.m)
 const shopIn = new Set();
 export const MODSHOP_PRICE = 25000;
@@ -93,7 +95,7 @@ export const lastInside = () => (lastIn ? byId.get(lastIn) || null : null);
 function slots() { let n = 0; for (const id of own) n += byId.get(id)?.slots || 0; garage.setExtraSlots(Math.min(MAX_SLOTS, n)); }
 // buy with pay(n) (the site's api.spend: bank, then cash; a For Sale sign: cash) -> true when it's yours
 export function buy(p, pay) {
-  if (!p || own.has(p.id) || STORY) return false; // (story mode: Flynn is 17)
+  if (!p || own.has(p.id) || STORY || p.nosale) return false; // (story mode: Flynn is 17)
   if (!pay(p.price)) return false;
   own.add(p.id); slots(); markers.forEach((m, id) => { if (id === p.id) dropMarker(id); });
   ctx?.announce('PROPERTY PURCHASED', fullName(p)); ctx?.sound('goal'); ctx?.saved();
@@ -288,7 +290,7 @@ export function update(dt, px, pz, inCar) {
     scanT = 0.5;
     for (const p of list) {
       const d = Math.hypot(p.x - px, p.z - pz), have = markers.has(p.id);
-      if (!have && d < NEAR && W.tiles.has(`${Math.floor(p.x / 200)}_${Math.floor(p.z / 200)}`)) { const g = makeMarker(p); markers.set(p.id, g); if (!g) markers.delete(p.id); }
+      if (!have && d < NEAR && listed(p) && W.tiles.has(`${Math.floor(p.x / 200)}_${Math.floor(p.z / 200)}`)) { const g = makeMarker(p); markers.set(p.id, g); if (!g) markers.delete(p.id); }
       else if (have && d > FAR) dropMarker(p.id);
       if (isHangar(p)) { const f = fronts.get(p.id); if (!f && d < NEAR) fronts.set(p.id, makeFront(p)); else if (f !== undefined && d > FAR) dropFront(p.id); }
     }
@@ -308,7 +310,7 @@ export function blocksSpot(x, z) {
 }
 export function doorNear(x, z, r = 2.2) {
   let best = null, bd = r;
-  for (const p of list) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
+  for (const p of list) { if (!listed(p)) continue; const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
   return best;
 }
 // your garage spot under a car (a hangar's apron spot is bigger: PAD_AIR times)

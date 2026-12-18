@@ -4441,7 +4441,7 @@ function atPropertyDoor(p) {
   if (!property.isOwned(p.id)) { // a For Sale sign: the listing, buy it on the spot with cash (and the bell of anyone who's home)
     openShop(`Dynasty Ate · ${property.fullName(p)}`, [...bells.map((b) => ({ label: b.label, sub: b.sub, tag: '', act: () => { closeShop(); b.go(); } })),
       { label: `Buy ${property.title(p)}`, sub: `${property.TIERS[p.tier].label} · ${p.addr}, ${p.town} · ${property.isHangar(p) ? `room for ${p.slots} aircraft` : `garage for ${p.slots} cars`}`, price: p.price, buy: () => { property.buy(p, () => true); closeShop(); } }],
-      null, { map: { sel: p.id, items: property.list.filter((q) => q.id === p.id || Math.hypot(q.x - p.x, q.z - p.z) < 2500).map((q) => ({ id: q.id, x: q.x, z: q.z, name: property.title(q), sub: `${q.unit ? q.unit + ' · ' : ''}${q.addr}, ${q.town}`, price: q.price, owned: property.isOwned(q.id), icon: property.isHangar(q) ? 'hangar' : q.tier === 'garage' ? 'garage' : 'house' })) } });
+      null, { map: { sel: p.id, items: property.list.filter((q) => q.id === p.id || property.listed(q) && Math.hypot(q.x - p.x, q.z - p.z) < 2500).map((q) => ({ id: q.id, x: q.x, z: q.z, name: property.title(q), sub: `${q.unit ? q.unit + ' · ' : ''}${q.addr}, ${q.town}`, price: q.price, owned: property.isOwned(q.id), icon: property.isHangar(q) ? 'hangar' : q.tier === 'garage' ? 'garage' : 'house' })) } });
     return;
   }
   if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
