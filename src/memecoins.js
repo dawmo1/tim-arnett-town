@@ -17,11 +17,12 @@
 //   rooms/WORLD/coins/{TK} = { n, d, e (emoji logo), c (#rrggbb), s (supply), by, bn (creator), t, y, hd: { uid: tokens },
 //     la (last trade, server time), v (dollar volume), nt (number of trades), sl (the creator's slot '0'-'2') }
 //   rooms/WORLD/coinTx/{TK}/{id} = { u, n, b (true = buy), a (tokens), d (dollars), y (after), t }: the trade log / chart
-//   rooms/WORLD/coinSlot/{uid}/{0-2} = TK: three live coins each; a slot is free again once its coin has died
+//   rooms/WORLD/coinSlot/{uid}/{0-2} = TK: three live coins each; a slot is free again once its coin has died or been
+//     handed on (closeCoin: the owner sells out and the biggest holder takes the coin, or it's deleted if nobody holds any)
 // A coin with no trade for 3 days dies: any game deletes it and its log (bags in it are worth nothing, like a dead coin).
 // With the rules unpublished every write is refused: the site says the launchpad is closed and nothing moves.
 import { net, ROOM, fbDb } from './net.js';
-import { eco, addBank, payFromBank, chargeDebt } from './economy.js';
+import { eco, addBank, payFromBank, payUpTo } from './economy.js';
 import { byTk as OFFICIAL } from './market.js';
 import { censor } from './chatfilter.js';
 
@@ -164,7 +165,7 @@ export function watchTx(tk, cb) {
 // ---------- launching and trading ----------
 const newId = () => (me() || 'x').slice(0, 6).replace(/[^A-Za-z0-9]/g, 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const canPay = (n) => Math.max(0, eco.bank) + eco.cash >= n;
-const pay = (n, why) => { if (!payFromBank(n, why)) chargeDebt(n, why); }; // (spent meanwhile: the bank goes red)
+const pay = (n, why) => { if (!payFromBank(n, why)) payUpTo(n, why); }; // (spent meanwhile: whatever's left, never into the red)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export function checkTicker(tk) {
   tk = String(tk || '').toUpperCase();
@@ -202,7 +203,7 @@ export async function launch(o) {
       const old = slots[i];
       if (!old) { sl = i; break; }
       const v = (await M.get(M.ref(db, W + 'coins/' + old))).val();
-      if (!v) sl = i;
+      if (!v || v.by !== me()) sl = i; // gone, or handed on to another holder
       else if (net.now() - (+v.la || 0) > DEAD + 60000) { sl = i; gone = old; }
     }
     if (sl < 0) { busy = false; return `You can have ${SLOTS} live coins at once. One has to die first (3 days with no trades)`; }
@@ -275,6 +276,76 @@ export async function trade(tk, buy, amount) {
     }
     return { err: 'The price keeps moving. Try again' };
   } finally { busy = false; }
+}
+// the owner closes their coin (Dain, 2026-12-18): their whole bag is sold back into the curve (a bag too small to clear
+// the gas goes back for nothing), then the coin is handed to the biggest other holder (by / bn change; their name from
+// the online list or the trade log), or, with nobody else holding any, deleted with its log. The owner's launch slot is
+// freed either way. Resolves { err } or { out (dollars from the sale), to (new owner's name) | closed: true }
+export async function closeCoin(tk) {
+  if (!online()) return { err: 'Moonbarge only works when you play online' };
+  if (state.closed) return { err: 'The launchpad is closed right now' };
+  if (busy) return { err: 'One moment...' };
+  const { M, db } = fbDb();
+  busy = true;
+  let out = 0;
+  try {
+    for (let tries = 0; tries < 6; tries++) {
+      const v = (await M.get(M.ref(db, W + 'coins/' + tk))).val(), c = parse(tk, v);
+      if (!c) return { err: 'That coin is already gone' };
+      if (c.by !== me()) return { err: 'Only the owner can close it' };
+      const mine = bag(c);
+      if (mine > 0) {
+        const gap = TRADE_GAP - (Date.now() - lastTrade);
+        if (gap > 0) await wait(gap);
+        const q = quoteSell(c, mine) || { tokens: mine, got: 0, out: 0, y: c.y + mine };
+        const id = newId(), TS = M.serverTimestamp();
+        try {
+          await M.update(M.ref(db), {
+            [W + `coins/${tk}/y`]: q.y, [W + `coins/${tk}/hd/${me()}`]: null, [W + `coins/${tk}/la`]: TS,
+            [W + `coins/${tk}/nt`]: c.nt + 1, [W + `coins/${tk}/v`]: Math.round(c.v + q.got),
+            [W + `coinTx/${tk}/${id}`]: { u: me(), n: myName(), b: false, a: q.tokens, d: Math.round(q.got), y: q.y, t: TS },
+            [`rl/${me()}/ct`]: { t: TS, i: id },
+          });
+        } catch (e) {
+          if (!denied(e)) return { err: "Couldn't sell your bag. Try again" };
+          if ((await probe()) === false) { close(); return { err: 'The launchpad is closed right now' }; }
+          await wait(TRADE_GAP); continue; // someone traded first: quote again
+        }
+        lastTrade = Date.now();
+        if (q.out > 0) { out += q.out; addBank(q.out, `Sold $${tk}`.slice(0, 24)); }
+        saveSoon(); continue; // read it again before handing it on
+      }
+      const slot = (await M.get(M.ref(db, W + `coinSlot/${me()}/${c.sl}`))).val();
+      const upd = slot === tk ? { [W + `coinSlot/${me()}/${c.sl}`]: null } : {};
+      const next = Object.entries(c.hd).filter(([u]) => u !== me()).sort((a, b) => b[1] - a[1])[0];
+      let to = '';
+      if (next) {
+        to = await holderNameOf(tk, next[0]);
+        upd[W + `coins/${tk}/by`] = next[0]; upd[W + `coins/${tk}/bn`] = to;
+      } else { upd[W + 'coins/' + tk] = null; upd[W + 'coinTx/' + tk] = null; }
+      try { await M.update(M.ref(db), upd); } catch (e) {
+        if (!denied(e)) return { err: "Couldn't close it. Try again" };
+        if ((await probe()) === false) { close(); return { err: 'The launchpad is closed right now' }; }
+        await wait(600); continue; // someone bought in meanwhile: hand it to them instead
+      }
+      ctx?.sound?.(); changed();
+      return next ? { out, to } : { out, closed: true };
+    }
+    return { err: 'The price keeps moving. Try again' };
+  } finally { busy = false; }
+}
+// a holder's name: online now, else their latest trade on this coin
+async function holderNameOf(tk, uid) {
+  const clean = (n) => String(n || '').replace(/[<>]/g, '').trim().slice(0, 16);
+  const p = net.players?.[uid];
+  if (p && clean(p.rn || p.n)) return clean(p.rn || p.n);
+  try {
+    const { M, db } = fbDb();
+    const s = (await M.get(M.query(M.ref(db, W + 'coinTx/' + tk), M.limitToLast(300)))).val() || {};
+    const t = Object.values(s).filter((x) => x && x.u === uid).sort((a, b) => (+b.t || 0) - (+a.t || 0))[0];
+    if (t && clean(t.n)) return clean(t.n);
+  } catch { /* fall through */ }
+  return 'Holder';
 }
 // the creator rewrites the description / logo
 export async function edit(tk, d, e) {

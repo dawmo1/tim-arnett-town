@@ -222,11 +222,21 @@ function lmMats() {
   LM = { lm_body: new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), lm_glass: new THREE.MeshStandardMaterial({ ...base, roughness: 0.12 }), lm_lit: lit, lm_neon: neon };
   // the same four for the far levels (_lod1), which get no shadows: a material drawn both with and without shadows
   // makes three.js work out its shader settings again at every switch between the two (each frame, downtown)
+  for (const k in LM) { LM[k].clippingPlanes = CUT; LM[k].clipIntersection = true; LM[k].clipShadows = true; } // (one cut box, see setLandmarkCut)
   LMF = {};
-  for (const k in LM) { const c = LM[k].clone(); c.onBeforeCompile = LM[k].onBeforeCompile; LMF[k] = c; const nt = night.find((e) => e[0] === LM[k]); if (nt) night.push([c, nt[1]]); }
+  for (const k in LM) { const c = LM[k].clone(); c.onBeforeCompile = LM[k].onBeforeCompile; c.clippingPlanes = CUT; LMF[k] = c; const nt = night.find((e) => e[0] === LM[k]); if (nt) night.push([c, nt[1]]); }
   return LM;
 }
 let LMF = null;
+// A box cut out of every landmark model (world space; only one at a time): the Davenport Bank's front door, where the
+// model's facade runs straight across the doorway (heistbank.js buildFront sets it while the entrance is built). The
+// planes are always there (no shader recompile when it moves); with no cut they enclose a box far off the map.
+const CUT = [new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0), new THREE.Plane(new THREE.Vector3(1, 0, 0), 0), new THREE.Plane(new THREE.Vector3(0, 0, -1), 0), new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)];
+export function setLandmarkCut(b) { // { x0, x1, y0, y1, z0, z1 } or null
+  const o = b || { x0: 1e7, x1: 1e7 + 1, y0: 1e7, y1: 1e7 + 1, z0: 1e7, z1: 1e7 + 1 };
+  CUT[0].constant = o.x0; CUT[1].constant = -o.x1; CUT[2].constant = o.z0; CUT[3].constant = -o.z1; CUT[4].constant = o.y0; CUT[5].constant = -o.y1;
+}
+setLandmarkCut(null);
 export const landmarkMats = () => [...Object.values(lmMats()), ...Object.values(LMF)]; // for main.js's shader prewarm
 function initModels() {
   // the I-74 twin basket-handle arches over the main span (landmarks/i74.glb): centre and heading from OSM (the

@@ -245,6 +245,7 @@ const jamsOf = (sd) => [0.28 + ((sd % 997) / 997) * 0.14, 0.62 + ((Math.floor(sd
 export const drillProg = (dr, now = net.now()) => { if (!obj(dr)) return 0; return dr.j ? num(dr.p) : Math.min(1, num(dr.p) + (now - num(dr.t)) / 1000 / (num(dr.d) || 90)); };
 const isLoud = (f) => f.a === 'l' || !!f.al;
 const bags = (f) => Object.entries(obj(f.b) || {}).filter(([, b]) => obj(b) && num(b.a) > 0);
+const r1 = (v) => Math.round(v * 10) / 10;
 const takenSet = (f) => new Set(Object.keys(obj(f.tk) || {}).map(Number));
 const delivered = (f) => Object.values(obj(f.dl) || {}).reduce((s, v) => s + num(v), 0);
 const escaped = (f) => Object.keys(obj(f.hs) || {}).length;
@@ -262,7 +263,7 @@ const hallNear = (p, hy) => B.inHall(p.x, p.z) && Math.abs(p.y - hy) < 3.5;
 
 function newLocal(f) {
   return { id: f.t, ev: { people: [], cars: [], marks: [], done: false }, hg: new Map(), vg: new Map(), hos: new Map(), swat: new Map(), susp: 0, camT: 0, hold: null, holdT: 0,
-    starHeld: false, shot: ctx.shots?.() ?? 0, hostT: 0, deadT: 0, awayT: 0, line: '', told: {}, carTry: 0, lastSeen: {}, bagOn: false, bagMeshes: new Map(), seenOut: false, lostLocal: false, writing: {} };
+    starHeld: false, shot: ctx.shots?.() ?? 0, hostT: 0, deadT: 0, awayT: 0, line: '', told: {}, carTry: 0, lastSeen: {}, lastPos: {}, bagOn: false, bagMeshes: new Map(), seenOut: false, lostLocal: false, writing: {} };
 }
 function dropLocal() {
   if (!L) return;
@@ -523,21 +524,27 @@ async function getaway(f, dBank) {
 // bags: my own on my back, the crew's on theirs, dropped ones on the floor (picked up by walking over them)
 function bagsTick(f, me, closer, ons) {
   const all = obj(f.b) || {}, mine = myBag(f);
-  if (mine > 0 && !L.bagOn) { L.bagOn = true; ctx.carry?.(true); }
-  if (!(mine > 0) && L.bagOn) { L.bagOn = false; ctx.carry?.(false); }
+  // (set every frame: a character rebuilt by a look change, a respawn or a player streaming back in had lost the bag)
+  L.bagOn = mine > 0 && !me.dead; ctx.carry?.(L.bagOn);
   L.remoteBag = L.remoteBag || {};
   for (const u of Object.keys(obj(f.p) || {})) {
     if (u === net.uid) continue;
     const on = !!obj(all[u]) && !all[u].d && num(all[u].a) > 0;
-    if (!!L.remoteBag[u] !== on) { L.remoteBag[u] = on; ctx.remoteBag?.(u, on); }
+    L.remoteBag[u] = on; ctx.remoteBag?.(u, on);
   }
+  // where everyone in the job was last seen (a bag on someone who drops out is left there for the crew)
+  for (const p of crewPos(f)) if (p.uid !== net.uid && Number.isFinite(p.x) && Number.isFinite(p.z)) L.lastPos[p.uid] = { x: p.x, y: p.y, z: p.z };
   // dropped bags: a mesh where each lies, picked up by walking over it
   for (const [u, b] of Object.entries(all)) {
     if (!obj(b) || !b.d) { const m = L.bagMeshes.get(u); if (m) { m.parent?.remove(m); L.bagMeshes.delete(u); } continue; }
     let m = L.bagMeshes.get(u);
     if (!m) { m = bagMesh(); ctx.scene.add(m); L.bagMeshes.set(u, m); }
-    m.position.set(num(b.x), num(b.y) + 0.18, num(b.z));
-    if (!me.dead && !me.veh && Math.hypot(me.x - num(b.x), me.z - num(b.z)) < 1.8 && Math.abs(me.y - num(b.y)) < 2.5) pickUp(u, b);
+    const k = performance.now() / 1000;
+    m.position.set(num(b.x), num(b.y) + 0.3 + Math.sin(k * 2.4) * 0.08, num(b.z)); m.rotation.y = k * 1.4;
+    // walking over it, or rolling up slowly in a car (the getaway: no need to get out under fire)
+    const v = me.veh, px = v ? v.x : me.x, pz = v ? v.z : me.z, py = v ? (v.y ?? me.y) : me.y;
+    const reach = v ? 3.6 : 1.9, slow = !v || Math.abs(v.speed || 0) < 6;
+    if (!me.dead && slow && Math.hypot(px - num(b.x), pz - num(b.z)) < reach && Math.abs(py - num(b.y)) < (deep(num(b.y)) ? 2.5 : 4)) pickUp(u, b);
   }
   // the closer: a dropped bag left too long, a bag on someone who's gone
   if (!closer) return;
@@ -545,18 +552,30 @@ function bagsTick(f, me, closer, ons) {
     if (!obj(b) || !(num(b.a) > 0)) continue;
     const online = ons.includes(u);
     if (online) L.lastSeen[u] = Date.now(); else if (!L.lastSeen[u]) L.lastSeen[u] = Date.now();
-    const gone = b.d ? net.now() - num(b.t) > DROP_TTL : !online && Date.now() - L.lastSeen[u] > OFF_TTL;
-    if (gone) once('ls' + u, { [P('f/b/' + u)]: null, [P('f/ls')]: num(f.ls) + num(b.a) });
+    if (b.d) { if (net.now() - num(b.t) > DROP_TTL) once('ls' + u, { [P('f/b/' + u)]: null, [P('f/ls')]: num(f.ls) + num(b.a) }); continue; }
+    if (online || Date.now() - L.lastSeen[u] < OFF_TTL) continue;
+    // someone with a bag dropped out (closed the game, lost the connection): it lies where they were last seen and the
+    // crew has the usual 2 minutes for it (it used to be lost at once)
+    const lp = L.lastPos[u];
+    if (lp) once('ls' + u, { [P('f/b/' + u)]: { a: num(b.a), d: 1, x: r1(lp.x), y: r1(lp.y), z: r1(lp.z), t: TS() } });
+    else once('ls' + u, { [P('f/b/' + u)]: null, [P('f/ls')]: num(f.ls) + num(b.a) });
   }
 }
 async function pickUp(u, b) {
   if (L.writing['pk' + u]) return;
   L.writing['pk' + u] = 1;
-  const got = await tx(P('f/b/' + u), (cur) => (cur && cur.d && cur.a > 0 ? null : undefined));
-  if (got && L) { // (committed: the bag's ours now)
-    const f = fin();
-    try { await up({ [P('f/b/' + net.uid)]: { a: (u === net.uid ? 0 : ownAll(f)) + num(b.a) } }); ctx.feed?.(`Picked up a bag: ${fmt(b.a)}`); ctx.sound?.(); } catch (e) { console.warn('heist pick', e); }
+  let amt = 0, spot = null;
+  const got = await tx(P('f/b/' + u), (cur) => { if (cur && cur.d && cur.a > 0) { amt = num(cur.a); spot = cur; return null; } return undefined; });
+  if (got && L && amt > 0) { // (committed: the bag's ours now; the amount is the server's, not this frame's copy)
+    let ok = false;
+    for (let i = 0; i < 3 && !ok && L; i++) {
+      const f = fin(), mineNow = obj(obj(f?.b)?.[net.uid]), add = u === net.uid || !mineNow ? 0 : num(mineNow.a);
+      try { await up({ [P('f/b/' + net.uid)]: { a: Math.min(560000, add + amt) } }); ok = true; } catch (e) { console.warn('heist pick', e); await new Promise((r) => setTimeout(r, 600)); }
+    }
+    if (ok) { ctx.feed?.(`Picked up a bag: ${fmt(amt)}`); ctx.sound?.(); }
+    else if (L) up({ [P('f/b/' + u)]: { a: amt, d: 1, x: num(spot.x), y: num(spot.y), z: num(spot.z), t: TS() } }).catch(() => {}); // (put it back down rather than lose it)
   }
+  void b;
   setTimeout(() => { if (L) L.writing['pk' + u] = 0; }, 1500);
 }
 let bagParts = null; // (shared by every dropped bag: nothing to free when one goes)
@@ -652,10 +671,13 @@ async function grab(f, i) {
   try { await up({ [P('f/b/' + net.uid)]: { a: ownAll(fin()) + v } }); ctx.feed?.(`+${fmt(v)} in your bag`); ctx.sound?.(); } catch (e) { console.warn('heist grab', e); }
 }
 // main.js: when I die (my bag drops where I fell) or get busted (the police take it)
-export function onMyDeath() {
+// p: where it lands (main.js: under you, out of the car or plane you died in; on the water if you died in the river)
+export function onMyDeath(p) {
   const f = fin(), a = myBag(f); if (!L || !inJob(f) || !(a > 0)) return;
-  const me = ctx.me();
-  up({ [P('f/b/' + net.uid)]: { a, d: 1, x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, z: Math.round(me.z * 10) / 10, t: TS() } }).catch(() => {});
+  const me = ctx.me(), at = p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z) ? p : { x: me.veh ? me.veh.x : me.x, y: me.y, z: me.veh ? me.veh.z : me.z };
+  L.bagOn = false; ctx.carry?.(false);
+  const o = { [P('f/b/' + net.uid)]: { a, d: 1, x: r1(at.x), y: r1(at.y), z: r1(at.z), t: TS() } };
+  up(o).catch(() => setTimeout(() => { if (L) up(o).catch(() => {}); }, 1500)); // (one more try: a refused drop left the cash on a dead player)
   ctx.feed?.('You dropped your bag. Your crew has 2 minutes to pick it up');
 }
 export function onBusted() {
@@ -688,7 +710,8 @@ function closerTick(f, dt, crew, taken) {
 let goal = null; // { x, z, name } for blips()
 function objective(f, me, hy, inHallNow, inVault, taken, mine, dBank) {
   const loud = isLoud(f), st = ctx.stars?.() || 0, all = obj(f.b) || {};
-  const dropped = Object.entries(all).find(([, b]) => obj(b) && b.d);
+  const mx = me.veh ? me.veh.x : me.x, mz = me.veh ? me.veh.z : me.z;
+  const dropped = Object.entries(all).filter(([, b]) => obj(b) && b.d).sort((p, q) => Math.hypot(num(p[1].x) - mx, num(p[1].z) - mz) - Math.hypot(num(q[1].x) - mx, num(q[1].z) - mz))[0];
   let text = '', g = null;
   if (me.dead) text = '';
   else if (mine > 0) {
@@ -696,7 +719,11 @@ function objective(f, me, hy, inHallNow, inVault, taken, mine, dBank) {
     else if (inHallNow) { text = `Get out of the bank with the *cash*.`; g = { ...B.DOOR, name: 'Front door' }; }
     else if (st > 0) { text = `Lose the *police*, then take the bag to the drop-off.`; g = null; }
     else { text = `Take the *${fmt(mine)}* to the drop-off: *${f.hd?.n || 'the drop-off'}*.`; g = f.hd ? { x: f.hd.x, z: f.hd.z, name: 'Drop-off' } : null; }
-  } else if (dropped) { text = 'Pick up the *dropped bag* before it\'s gone.'; g = { x: num(dropped[1].x), z: num(dropped[1].z), name: 'Dropped bag' }; }
+  } else if (dropped) {
+    const db = dropped[1], left = Math.max(0, Math.ceil((DROP_TTL - (net.now() - num(db.t))) / 1000)), who = dropped[0] === net.uid ? 'your' : `${obj(f.p)?.[dropped[0]] || 'a crewmate'}'s`;
+    if (deep(num(db.y)) && !inVault) { text = `Go back *down to the vault* for ${who} *dropped bag* (${fmt(db.a)}, ${left}s).`; g = inHallNow ? { ...B.STAIRS, name: 'Stairs down' } : { ...B.DOOR, name: 'Davenport Bank' }; }
+    else { text = `Pick up ${who} *dropped bag* (${fmt(db.a)}) before it's gone: ${left}s.`; g = { x: num(db.x), z: num(db.z), name: 'Dropped bag' }; }
+  }
   else if (!f.pw && !loud && !f.dg) { text = 'Cut the *power box* on the back of the bank (Main St side). Stay out of sight.'; g = { ...B.POWER_AT, name: 'Power box' }; }
   else if (!f.dg) { text = loud ? 'Storm the *Davenport Bank* and crack the *staff door* at the back of the hall.' : 'Get into the bank and crack the *staff door* at the back of the hall. Keep out of the guards\' sight.'; g = inHallNow ? { ...B.STAIRS, name: 'Staff door' } : { ...B.DOOR, name: 'Davenport Bank' }; }
   else if (!f.vo) {

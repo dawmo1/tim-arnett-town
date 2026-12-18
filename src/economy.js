@@ -81,6 +81,16 @@ export function addBank(n, why) {
 // a bill that must be paid (a deductible for a car you destroyed): the bank, then cash, and whatever's left puts the
 // bank in the red (Dain 2026-12-09). Returns how much was overdrawn.
 export const DEBT_MAX = 1e7;
+// a purchase that already went through (a car bought off the market, a coin, a contract) but the money was spent
+// meanwhile: take what's there, never into the red. Buying never puts you in debt; only bills do (Dain 2026-12-18:
+// "people can go into debt but not from buying stuff, from like destroying others cars")
+export function payUpTo(n, why) {
+  n = Math.max(0, Math.round(+n || 0)); if (!n) return 0;
+  const b = Math.min(Math.max(0, eco.bank), n); eco.bank -= b;
+  const c = Math.min(eco.cash, n - b); eco.cash -= c;
+  if (b) logTx(-b, why);
+  return b + c;
+}
 export function chargeDebt(n, why) {
   n = Math.max(0, Math.round(+n || 0)); if (!n) return 0;
   const b = Math.min(Math.max(0, eco.bank), n); eco.bank -= b;

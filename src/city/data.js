@@ -569,6 +569,11 @@ export function route(fx, fz, tx, tz, opts = {}) {
 const PLAY = { x0: -3300, x1: 2600, z0: -4300, z1: 250 }; // where random spawns land (the busy part of town)
 export function inPlay(x, z) { return x > PLAY.x0 && x < PLAY.x1 && z > PLAY.z0 && z < PLAY.z1; }
 // A sidewalk spot beside a road. near: optional {x, z, r} to search around.
+// ground nothing should be sent to (Rock Island Arsenal: main.js sets it from arsenal.js): no drop-off, buyer, mission
+// spot or spawn on it (Dain 2026-12-18)
+let noGoFn = null;
+export function setNoGo(fn) { noGoFn = fn; }
+export const noGo = (x, z) => !!noGoFn && noGoFn(x, z);
 export function sidewalkSpot(near = null, rnd = Math.random) {
   const ok = (e) => !e.bridge && ['residential', 'tertiary', 'secondary', 'primary', 'minor'].includes(e.cls) && e.len > 25;
   for (let tries = 0; tries < 400; tries++) {
@@ -581,7 +586,7 @@ export function sidewalkSpot(near = null, rnd = Math.random) {
     if (!near && tries < 300 && !inPlay(p.x, p.z)) continue;
     const side = rnd() < 0.5 ? 1 : -1, off = e.width / 2 + 1.4;
     const x = p.x + Math.cos(p.h) * off * side, z = p.z - Math.sin(p.h) * off * side;
-    if (!isLand(x, z) || offMap(x, z)) continue;
+    if (!isLand(x, z) || offMap(x, z) || (tries < 390 && noGo(x, z))) continue;
     return { x, z, h: p.h + (rnd() < 0.5 ? 0 : Math.PI) };
   }
   return { x: 0, z: -150, h: 0 };

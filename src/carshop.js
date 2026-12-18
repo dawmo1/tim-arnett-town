@@ -119,9 +119,11 @@ export const priceOf = (ti) => byType.get(ti)?.price || 0;
 export const deliveryOf = (ti) => { const T = TYPES[ti]; return !T ? 'road' : T.plane || T.heli ? 'air' : T.boat ? 'boat' : T.mil ? 'depot' : 'road'; }; // (military ground vehicles: the Arsenal depot)
 
 // selling your own car: a quarter of the list price plus a quarter of what you spent on mods (halved from GTA's half, Dain 2026-12-14)
-export const sellValue = (c) => Math.round((priceOf(c.ti) * 0.3 + (c.ms || 0) * 0.3) / 10) * 10; // (30% of list and mods: a tad up again, Dain 2026-12-14 evening; a quarter of list and mods: halved, Dain 2026-12-14; was half)
+// a car that came off the street (sc: registered at a shop or driven into your garage, never bought) sells for the street
+// price plus its mods, so stealing cars to register and sell them never pays (Dain, 2026-12-18)
+export const sellValue = (c) => Math.round(((c.sc ? streetValue(c.ti) : priceOf(c.ti) * 0.4) + (c.ms || 0) * 0.4) / 10) * 10; // (40% of list and mods: up again, Dain 2026-12-18 "they are pretty low"; 30%: a tad up again, Dain 2026-12-14 evening; a quarter of list and mods: halved, Dain 2026-12-14; was half)
 // Arnett Auto buys a street car (no papers) for a small share, capped; police, emergency and military: no
-export const streetValue = (ti) => (priceOf(ti) ? Math.min(1800, Math.max(90, Math.round((priceOf(ti) * 0.036) / 10) * 10)) : 0); // (3.6%, $90-$1,800: a tad up, Dain 2026-12-14 evening; halved, Dain 2026-12-14: was 6%, $150-$3,000)
+export const streetValue = (ti) => (priceOf(ti) ? Math.min(2500, Math.max(120, Math.round((priceOf(ti) * 0.05) / 10) * 10)) : 0); // (5%, $120-$2,500: up, Dain 2026-12-18; 3.6%, $90-$1,800: a tad up, Dain 2026-12-14 evening; halved, Dain 2026-12-14: was 6%, $150-$3,000)
 // a tracker and insurance makes a street car yours (it goes in the garage)
 // registering a street car (the tracker and insurance): by what kind of vehicle it is (Dain, 2026-12-14: was a flat 10%,
 // $250 at least): cheap runabouts ~15% + $200, everyday cars and trucks 18% + $500, sports / luxury / big rigs 22% + $1,500

@@ -44,6 +44,7 @@ import * as police from './police.js';
 import { planeSpots, planeVisual } from './planes.js';
 import * as mil from './military.js';
 import { initArsenal, updateArsenal, inBase, outsideSpot } from './arsenal.js';
+W.setNoGo(inBase); // (no drop-off, buyer, mission spot or spawn on Rock Island Arsenal: city/data.js noGo)
 const MIL_KIND = { jet: V.JET, tank: V.TANK, humvee: V.OFFROAD, truck: V.STAKE, heli: V.HELI }; // (military.js spot kinds)
 import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear, setPumpBoom } from './breakables.js';
 import * as fx from './fx.js';
@@ -154,6 +155,7 @@ const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100
 // ---------- renderer & scene ----------
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.localClippingEnabled = true; // (landmarks.js setLandmarkCut: the Davenport Bank's doorway cut out of its model)
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
@@ -2382,7 +2384,10 @@ function knockMe(vel, getUp = 2.2) {
 }
 function die() {
   endCombat(); // (the fight's over)
-  try { heist.onMyDeath(); } catch (e) { console.warn('heist death', e); } // (a heist bag drops where you fell)
+  try { // (a heist bag drops where you fell: out of the car or plane you were in, on the floor under you, on the river)
+    const bx = me.veh ? me.veh.x : me.x, bz = me.veh ? me.veh.z : me.z, by0 = me.veh ? (me.veh.y ?? me.y) + 1 : me.y + 0.5;
+    heist.onMyDeath({ x: bx, z: bz, y: underY(bx, bz, by0) });
+  } catch (e) { console.warn('heist death', e); }
   closeWheel(false); minigames.close(); // shot at the card table: the bet on the table comes back
   me.hp = 0; me.dead = true; me.deadT = 5; me.deadAt = performance.now();
   if (me.sky) { me.lastImpulse = { x: me.sky.vx, y: me.sky.vy, z: me.sky.vz }; endSky(); me.bail = { y0: me.y }; }

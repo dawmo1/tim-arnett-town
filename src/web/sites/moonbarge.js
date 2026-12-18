@@ -133,7 +133,7 @@ function coinPage(el, api, tk) {
   const curvePct = Math.min(100, C.reserve(c) / C.GRAD * 100);
   el.append(head(api), h('div.mbBody.mbCoin',
     h('a.mbBack', { href: '#', onclick: (e) => { e.preventDefault(); api.go('moonbarge'); } }, '[go back]'),
-    h('div.mbTop', logo(c, '.big'), h('div', h('h1', c.n, h('em', ' $' + c.tk)), h('small', 'created by ', h('u', c.bn), c.by === C.myUid() ? ' (you)' : '', ` · ${ago(c.t)}`), c.d ? h('p', c.d) : null),
+    h('div.mbTop', logo(c, '.big'), h('div', h('h1', c.n, h('em', ' $' + c.tk)), h('small', 'run by ', h('u', c.bn), c.by === C.myUid() ? ' (you)' : '', ` · ${ago(c.t)}`), c.d ? h('p', c.d) : null),
       h('div.mbPx', h('b', px(p)), h('small', 'market cap ' + usd(C.mcap(c))))),
     h('div.mbStats',
       h('span', h('small', 'reserve'), usd(C.reserve(c))), h('span', h('small', 'holders'), String(C.holders(c))),
@@ -148,7 +148,8 @@ function coinPage(el, api, tk) {
       h('div.mbPre', presets), q, btn,
       h('div.mbMine', mine ? `your bag: ${mine.toLocaleString('en-US')} $${tk} (${(mine / c.s * 100).toFixed(2)}%) · worth ${money(sellAll ? sellAll.out : 0)}` : `you don't hold any $${tk}`)),
     c.by === C.myUid() ? h('section.mbEdit', h('h3', 'edit your coin'), h('textarea.mbIn', { rows: '2', maxlength: '140', id: 'mbEditD' }, c.d),
-      h('button.mbMiniBtn', { onclick: async () => { const e = await C.edit(tk, document.getElementById('mbEditD')?.value, c.e); api.note(e || 'Saved', !!e); } }, 'save description')) : null,
+      h('button.mbMiniBtn', { onclick: async () => { const e = await C.edit(tk, document.getElementById('mbEditD')?.value, c.e); api.note(e || 'Saved', !!e); } }, 'save description'),
+      closeBox(api, c)) : null,
     h('section.mbList', h('h3', 'holder distribution'), top.length ? h('ol', top.map(([u, n]) => h('li', h('span', u === c.by ? `${c.bn} (dev)` : u === C.myUid() ? 'you' : holderName(u)), h('b', (n / c.s * 100).toFixed(2) + '%')))) : h('p.mbNote', 'nobody holds it yet'),
       h('div.mbCurveRow', h('span', 'bonding curve'), h('b', ((c.y - c.s / 4) / c.s * 100).toFixed(2) + '%'))),
     h('section.mbList', h('h3', 'trades'), txs.length ? h('table.mbTx', h('tbody', [...txs].reverse().slice(0, 30).map((t) => h('tr', h('td', t.n), h('td', { cls: t.b ? 'up' : 'dn' }, t.b ? 'buy' : 'sell'), h('td', money(t.d)), h('td', big(t.a)), h('td', ago(t.t)))))) : h('p.mbNote', 'no trades yet'))));
@@ -158,6 +159,27 @@ function coinPage(el, api, tk) {
   return { dispose: () => removeEventListener('resize', draw) };
 }
 // who a holder is: their name from the trade log (else a short wallet address, like a real explorer)
+// the owner's close button: sells their whole bag, then hands the coin to the biggest other holder (or deletes it if
+// nobody else holds any). Two presses: the first says what will happen
+let closeArm = '', closing = false;
+function closeBox(api, c) {
+  const others = Object.entries(c.hd).filter(([u]) => u !== C.myUid()).sort((a, b) => b[1] - a[1]);
+  const mine = C.bag(c), q = mine ? C.quoteSell(c, mine) : null;
+  const what = (mine ? `Sells your bag${q ? ` (about ${money(q.out)})` : ' (too small to clear the gas)'}, then ` : '')
+    + (others.length ? `hands $${c.tk} to its biggest holder, ${holderName(others[0][0])}.` : `deletes $${c.tk} for good (nobody else holds any).`);
+  const armed = closeArm === c.tk;
+  return h('div.mbClose', h('h3', 'close your coin'), armed ? h('p.mbFine', what) : null,
+    h('button.mbMiniBtn.sell', { disabled: closing, onclick: async () => {
+      if (!armed) { closeArm = c.tk; api.rerender(); return; }
+      closing = true; api.rerender();
+      const r = await C.closeCoin(c.tk);
+      closing = false; closeArm = '';
+      if (r.err) { api.note(r.err, true); api.rerender(); return; }
+      const sold = r.out ? `Sold your bag for ${money(r.out)}. ` : '';
+      api.note(r.closed ? `${sold}$${c.tk} is closed` : `${sold}$${c.tk} now belongs to ${r.to}`);
+      if (r.closed) api.go('moonbarge'); else api.rerender();
+    } }, closing ? 'closing…' : armed ? 'yes, close it' : 'close coin'));
+}
 function holderName(u) { const t = [...txs].reverse().find((x) => x.u === u); return t ? t.n : u.slice(0, 4) + '…' + u.slice(-4); }
 
 registerSite({

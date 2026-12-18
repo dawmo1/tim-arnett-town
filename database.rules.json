@@ -198,7 +198,7 @@
         },
         "coins": {
           "$tk": {
-            ".write": "auth != null && $room === 'WORLD' && $tk.matches(/^[A-Z]{3,6}$/) && !$tk.matches(/^(BUCK|BELL|KATS|QCBR|SAPY|HIFE|TMRT|BLUE|ARMS|MOLI|QJET|GNSK|ARSD|CORN|ETHN|SOYA|DAWG|TOAD|USD|USDT|BTC|ETH)$/) && (!data.exists() ? newData.child('by').val() === auth.uid : (!newData.exists() && data.child('la').val() < now - 259200000))",
+            ".write": "auth != null && $room === 'WORLD' && $tk.matches(/^[A-Z]{3,6}$/) && !$tk.matches(/^(BUCK|BELL|KATS|QCBR|SAPY|HIFE|TMRT|BLUE|ARMS|MOLI|QJET|GNSK|ARSD|CORN|ETHN|SOYA|DAWG|TOAD|USD|USDT|BTC|ETH)$/) && (!data.exists() ? newData.child('by').val() === auth.uid : (!newData.exists() && (data.child('la').val() < now - 259200000 || (data.child('by').val() === auth.uid && !data.child('hd').exists()))))",
             ".validate": "data.exists() || (newData.hasChildren(['n', 'd', 'e', 'c', 's', 'by', 'bn', 't', 'y', 'la', 'v', 'nt', 'sl']) && newData.child('y').val() + (newData.child('hd/' + auth.uid).exists() ? newData.child('hd/' + auth.uid).val() : 0) === newData.child('s').val() * 1.25 && (newData.child('hd/' + auth.uid).exists() ? newData.child('hd/' + auth.uid).val() : 0) <= newData.child('s').val() / 5 && newData.parent().parent().child('coinSlot/' + auth.uid + '/' + newData.child('sl').val()).val() === $tk && newData.parent().parent().parent().parent().child('rl/' + auth.uid + '/cl/i').val() === $tk && newData.parent().parent().parent().parent().child('rl/' + auth.uid + '/cl/t').val() === now)",
             "n": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24 && !newData.val().matches(/[<>]/) && (!data.exists() || newData.val() === data.val())" },
             "d": {
@@ -211,8 +211,14 @@
             },
             "c": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/) && (!data.exists() || newData.val() === data.val())" },
             "s": { ".validate": "(newData.val() === 1000000 || newData.val() === 10000000 || newData.val() === 100000000 || newData.val() === 1000000000) && (!data.exists() || newData.val() === data.val())" },
-            "by": { ".validate": "newData.isString() && newData.val() === auth.uid && !data.exists()" },
-            "bn": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && !newData.val().matches(/[<>]/) && !data.exists()" },
+            "by": {
+              ".write": "auth != null && data.exists() && newData.exists() && data.val() === auth.uid",
+              ".validate": "newData.isString() && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && newData.val() !== auth.uid && newData.parent().child('hd/' + newData.val()).exists() && !newData.parent().child('hd/' + auth.uid).exists()))"
+            },
+            "bn": {
+              ".write": "auth != null && data.exists() && newData.exists() && data.parent().child('by').val() === auth.uid",
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && !newData.val().matches(/[<>]/) && (!data.exists() || newData.parent().child('by').val() !== data.parent().child('by').val())"
+            },
             "t": { ".validate": "newData.val() === now && !data.exists()" },
             "sl": { ".validate": "newData.isString() && newData.val().matches(/^[0-2]$/) && !data.exists()" },
             "y": {
@@ -260,8 +266,8 @@
         "coinSlot": {
           "$uid": {
             "$s": {
-              ".write": "auth != null && $room === 'WORLD' && auth.uid === $uid && $s.matches(/^[0-2]$/) && (newData.exists() || !newData.parent().parent().parent().child('coins/' + data.val()).exists())",
-              ".validate": "newData.isString() && newData.parent().parent().parent().child('coins/' + newData.val() + '/by').val() === auth.uid && newData.parent().parent().parent().child('coins/' + newData.val() + '/sl').val() === $s && !root.child('rooms/WORLD/coins/' + newData.val()).exists() && (!data.exists() || !newData.parent().parent().parent().child('coins/' + data.val()).exists())"
+              ".write": "auth != null && $room === 'WORLD' && auth.uid === $uid && $s.matches(/^[0-2]$/) && (newData.exists() || !newData.parent().parent().parent().child('coins/' + data.val()).exists() || newData.parent().parent().parent().child('coins/' + data.val() + '/by').val() !== auth.uid)",
+              ".validate": "newData.isString() && newData.parent().parent().parent().child('coins/' + newData.val() + '/by').val() === auth.uid && newData.parent().parent().parent().child('coins/' + newData.val() + '/sl').val() === $s && !root.child('rooms/WORLD/coins/' + newData.val()).exists() && (!data.exists() || !newData.parent().parent().parent().child('coins/' + data.val()).exists() || newData.parent().parent().parent().child('coins/' + data.val() + '/by').val() !== auth.uid)"
             }
           }
         },
@@ -1068,6 +1074,7 @@
               "where": { ".validate": "newData.isString() && newData.val().length <= 24" },
               "dead": { ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1)" },
               "ms": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000" },
+              "sc": { ".validate": "newData.val() === 1" },
               "by": { ".validate": "newData.isString() && newData.val().length <= 40" },
               "bn": { ".validate": "newData.isString() && newData.val().length <= 32" },
               "mods": {

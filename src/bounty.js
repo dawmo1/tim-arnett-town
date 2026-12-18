@@ -10,7 +10,7 @@
 //   still owed are kept in localStorage until they're written, so a dropped connection retries them.
 // - Expiry: TTL after the last money went in, any game may take an expired bounty away (again a transaction, so only
 //   one does) and refund every placer through payouts.
-import { eco, payFromBank, chargeDebt, addBank } from './economy.js';
+import { eco, payFromBank, payUpTo, addBank } from './economy.js';
 import { onPayout, writePayout, newPayoutId } from './payouts.js';
 
 export const MIN = 1000, MAX = 100000, CAP = 250000; // dollars: per placement, and the most on one head
@@ -172,7 +172,7 @@ export async function place(to, a) {
   }
   if (res !== 'ok') return `${n} already has the most a head can carry (${fmt(CAP)})`;
   // it's up: now it's paid for (bank first, then cash; spent meanwhile and short, the rest overdraws the bank)
-  if (!payFromBank(a, `Contract: ${n}`.slice(0, 24))) chargeDebt(a, `Contract: ${n}`.slice(0, 24));
+  if (!payFromBank(a, `Contract: ${n}`.slice(0, 24))) payUpTo(a, `Contract: ${n}`.slice(0, 24));
   try { ctx.save?.(); } catch { /* ignore */ }
   changed();
   return '';

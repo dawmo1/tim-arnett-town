@@ -51,7 +51,7 @@ export function spot(min = 60, max = 150, at = null) {
     if (!q || q.e.len < 30) continue;
     const off = q.e.width / 2 + 1.2, side = Math.random() < 0.5 ? 1 : -1;
     const x = q.x - Math.cos(q.h) * off * side, z = q.z + Math.sin(q.h) * off * side;
-    if (!W.isLand(x, z) || W.pushOutCircle(x, z, 0.5).hit) continue;
+    if (!W.isLand(x, z) || W.noGo(x, z) || W.pushOutCircle(x, z, 0.5).hit) continue;
     if (!at && !unseen(x, z)) continue;
     return { x, z, h: q.h, e: q.e, q, side, nx: -Math.cos(q.h) * side, nz: Math.sin(q.h) * side }; // n: from the road toward the sidewalk
   }
@@ -67,15 +67,16 @@ export function lane(min = 70, max = 160, at = null) {
     let h = q.h, dir = 1;
     if (q.e.lf === 0 || (q.e.lb > 0 && Math.random() < 0.5)) { h += Math.PI; dir = -1; }
     const l = q.e.width / 4, x = q.x - Math.cos(h) * l, z = q.z + Math.sin(h) * l; // right of the heading
-    if (!W.isLand(x, z) || (!at && !unseen(x, z)) || K.ctx.vehicles().some((v) => Math.abs(v.x - x) < 9 && Math.abs(v.z - z) < 9)) continue;
+    if (!W.isLand(x, z) || W.noGo(x, z) || (!at && !unseen(x, z)) || K.ctx.vehicles().some((v) => Math.abs(v.x - x) < 9 && Math.abs(v.z - z) < 9)) continue;
     return { x, z, h, q, dir, kx: x - Math.cos(h) * l * 0.6, kz: z + Math.sin(h) * l * 0.6 }; // k: parked at the kerb beside it
   }
   return null;
 }
 // the sidewalk in front of a real place (POI), the door toward the building
 export function frontOf(px, pz) {
+  if (W.noGo(px, pz)) return null; // (never on Rock Island Arsenal)
   const q = W.nearestEdge(px, pz, 80, SIDEWALK);
-  if (!q) return null;
+  if (!q || W.noGo(q.x, q.z)) return null;
   const dx = px - q.x, dz = pz - q.z, l = Math.hypot(dx, dz) || 1, off = q.e.width / 2 + 1.6;
   const x = q.x + (dx / l) * off, z = q.z + (dz / l) * off;
   return { x, z, doorX: x + (dx / l) * 2.2, doorZ: z + (dz / l) * 2.2, face: Math.atan2(dx, dz), h: q.h, name: '' };
@@ -102,7 +103,7 @@ export function storefront(kinds, min, max, name) {
   return { x: p.x, z: p.z, doorX: p.x + p.nx * 1.5, doorZ: p.z + p.nz * 1.5, face: Math.atan2(p.nx, p.nz), h: p.h, name };
 }
 export function storeNear(kind, min, max) {
-  const list = stores.filter((s) => s.kind === kind && dP(s.x, s.z) > min && dP(s.x, s.z) < max && unseen(s.x, s.z));
+  const list = stores.filter((s) => s.kind === kind && !W.noGo(s.x, s.z) && dP(s.x, s.z) > min && dP(s.x, s.z) < max && unseen(s.x, s.z));
   return list.length ? pick(list) : null;
 }
 export const LANDMARKS = ['museum', 'theatre', 'attraction', 'park', 'hotel', 'university', 'college', 'stadium', 'artwork', 'department_store'];
@@ -113,7 +114,7 @@ export function destination(min, max, kinds = null) {
   for (let i = 0; i < 8; i++) {
     const a = Math.random() * Math.PI * 2, r = rnd(min, max);
     const s = W.sidewalkSpot({ x: K.P.x + Math.cos(a) * r, z: K.P.z + Math.sin(a) * r, r: 80 });
-    if (s && dP(s.x, s.z) > min * 0.7) { const [area, street] = W.areaAt(s.x, s.z); return { x: s.x, z: s.z, name: street || area }; }
+    if (s && dP(s.x, s.z) > min * 0.7 && !W.noGo(s.x, s.z)) { const [area, street] = W.areaAt(s.x, s.z); return { x: s.x, z: s.z, name: street || area }; }
   }
   return null;
 }

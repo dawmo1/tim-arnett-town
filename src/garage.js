@@ -207,6 +207,7 @@ function remember(v, where) {
   const old = v.personal !== undefined ? store.cars[v.personal] : null;
   const rec = { ...(old || {}), ti: v.ti, color: v.color, name: v.T.name, mods: clone(modsOf(v)) };
   if (!old && v.modSpent) rec.ms = Math.round(v.modSpent);
+  if (!old) rec.sc = 1; // (off the street, not bought: sells for the street price, carshop.js sellValue)
   if (where !== undefined) { if (where) rec.where = String(where).slice(0, 24); else delete rec.where; }
   if (old) store.cars[v.personal] = rec;
   else if (!full()) v.personal = store.cars.push(rec) - 1;
@@ -228,7 +229,7 @@ export const carsAt = (where) => store.cars.map((c, i) => ({ ...c, i })).filter(
 // property agent: a sold place's cars go back to Arnett Auto's lot. Returns how many moved.
 export function evict(where) { let n = 0; for (const c of store.cars) if (where && c.where === where) { delete c.where; n++; } if (n) save(); return n; }
 export function setWhere(i, where) { const c = store.cars[i]; if (!c) return; if (where) c.where = String(where).slice(0, 24); else delete c.where; save(); }
-// sell car i (the phone's Arnett Auto page, the mod shop): a quarter of the list price plus a quarter of its mods. Returns the money, 0 if none.
+// sell car i (the phone's Arnett Auto page, the mod shop): 40% of the list price plus 40% of its mods (a car off the street: the street price plus 40% of its mods). Returns the money, 0 if none.
 export function sellCar(i, pay = (n, why) => addCash(n, why)) {
   const c = takeCar(i); if (!c) return 0;
   const val = sellValue(c);
@@ -390,7 +391,7 @@ const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) %
 function ownRows(v) {
   if (mine(v)) {
     const val = sellValue(store.cars[v.personal]);
-    return [{ label: 'Sell vehicle', info: `Arnett Auto pays a quarter of the list price plus a quarter of what its mods cost: $${val.toLocaleString('en-US')}`, items: [
+    return [{ label: 'Sell vehicle', info: store.cars[v.personal].sc ? `It came off the street, so Arnett Auto pays the street price plus 40% of what its mods cost: $${val.toLocaleString('en-US')}` : `Arnett Auto pays 40% of the list price plus 40% of what its mods cost: $${val.toLocaleString('en-US')}`, items: [
       { label: 'Confirm sale', gain: val, info: 'Removes it from your garage', act: () => sellHere(v, () => sellCar(v.personal)) },
     ] }];
   }

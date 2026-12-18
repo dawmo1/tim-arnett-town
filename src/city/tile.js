@@ -11,6 +11,7 @@ import { nameUV, displayName, STRIP_FOOD, GHOST } from './names.js';
 import { realOnly, regionsIn } from '../regions/index.js';
 import { hangarIn } from './hangars.js';
 import { MODSHOP_DOORS } from './shopdoors.js';
+import { doorsIn, doorHit } from './doors.js';
 import { houseRegion, WIN, GLASS } from './houses.js';
 import { streetSigns, powerLines, parkingDetail, crops, dataPoints, dataLines, placeOff, validatePlacements, regionPlaces, roadHit } from './detail.js';
 
@@ -1294,8 +1295,10 @@ export function* buildTileSteps(t) {
   if (wires.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); g.computeBoundingSphere(); const w = new THREE.LineSegments(g, M.wire); w.matrixAutoUpdate = false; group.add(w); }
   const rB = new Buf(); buildRail(t, rB); add(rB.geometry(), M.rail, false);
   yield;
+  const DLt = doorsIn(t.ox - 10, t.oz - 10, t.ox + TILE + 10, t.oz + TILE + 10).concat(doors); // (a street tree isn't planted in front of a door either: the Davenport Bank had one in its doorway)
   for (let i = 0; i < t.t.length; i += 4) {
     const x = t.t[i] + t.ox, z = t.t[i + 1] + t.oz;
+    if (doorHit(DLt, x, z, 0.6)) continue;
     trees.push({ x, z, y: terrainHeight(x, z), kind: t.t[i + 2], s: t.t[i + 3] / 10, seed: hash(x * 3.1 + z) });
     boxes.push(makeBox(x, z, 1, 0, 0.22 * t.t[i + 3] / 10, 0.22 * t.t[i + 3] / 10, terrainHeight(x, z) - 1, 6));
   }

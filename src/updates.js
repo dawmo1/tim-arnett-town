@@ -4,8 +4,16 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { v: '0.10.04', date: '2026-12-18', title: 'GPS stays off Arsenal Island', items: [
+  { v: '0.10.04', date: '2026-12-18', title: 'Bank heist fixes, a grander bank, coins you can close', items: [
+    'Bank heist: a crewmate who dies drops their bag where they fell, and anyone in the crew can pick it up (on foot, or by rolling up slowly in the getaway car). A dropped bag stays for two minutes, and the mission line shows where it is and how long it has left.',
+    'Bank heist: a crewmate who disconnects with a bag drops it where they last were instead of losing the cash, and your bag shows on your back again after you change clothes or respawn.',
+    'The Davenport Bank has a proper front entrance: granite columns, bronze lanterns, a gold DAVENPORT BANK sign, flags and planters, and a marble lobby you can see into. No more tree in the doorway.',
+    'The vault door is a real round vault door now: a thick steel drum on a big hinge, with locking bolts and a spinning wheel that turns before it swings open.',
+    'Missions, deliveries, buyers, street events and heist drop-offs never send you onto Rock Island Arsenal any more.',
     'Waypoint directions no longer send you across Rock Island Arsenal (5 stars and armed soldiers): they take the long way round by another bridge, unless your waypoint is on the island.',
+    'Moonbarge: the owner of a coin can close it. Their bag is sold, and the coin goes to its biggest holder, or it closes for good if nobody else holds any.',
+    'Arnett Auto pays more for cars: 40% of the price plus 40% of the mods for your own cars, and more for street cars too. A car you took off the street and registered sells for the street price plus its mods.',
+    'Buying things never puts you in debt now. Only bills do, like the deductible for wrecking another player\'s car.',
   ] },
   { v: '0.10.03', date: '2026-12-18', title: 'Crew hangouts, tank crews, fewer flying bodies', items: [
     'Crew hangouts are open: a crew leader can buy a clubhouse for the crew in Davenport, Rock Island, Moline or Bettendorf (Crew app, Business tab). A green ring and your crew tag mark the door; press E to walk in.',

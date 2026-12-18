@@ -10,7 +10,7 @@
 //     banks each one (minus the fee) once, remembers its id in localStorage, then deletes it.
 // If the rules aren't published the first write or read is refused: the site says the market is closed, nothing moves.
 import { net, ROOM, fbDb, stamped, rulesV2 } from './net.js';
-import { eco, addBank, payFromBank, chargeDebt } from './economy.js';
+import { eco, addBank, payFromBank, payUpTo } from './economy.js';
 import { TYPES } from './vehicles.js';
 import { FINISHES, TINTS } from './carmods.js';
 import * as garage from './garage.js';
@@ -43,6 +43,7 @@ export function cleanCar(o) {
   if (!o || !num(o.ti) || o.ti < 0 || o.ti >= 200 || !TYPES[o.ti]) return null;
   const c = { ti: o.ti, color: num(o.color) ? o.color : 0xc62828, name: TYPES[o.ti].name.slice(0, 32) };
   if (num(o.ms) && o.ms > 0) c.ms = Math.min(1e7, Math.round(o.ms));
+  if (o.sc === 1) c.sc = 1; // (a car off the street stays one when it changes hands)
   const m = o.mods || {}, mods = {};
   for (const k of NUMS) if (num(m[k])) mods[k] = m[k];
   if (typeof m.plate === 'string') mods.plate = m.plate.slice(0, 8);
@@ -254,7 +255,7 @@ export async function buy(id) {
     return "Couldn't buy it. Try again";
   }
   busy = false;
-  if (!payFromBank(l.p, `Bought: ${l.c.name}`.slice(0, 24))) chargeDebt(l.p, `Bought: ${l.c.name}`.slice(0, 24)); // (spent meanwhile: the bank goes red)
+  if (!payFromBank(l.p, `Bought: ${l.c.name}`.slice(0, 24))) payUpTo(l.p, `Bought: ${l.c.name}`.slice(0, 24)); // (spent meanwhile: whatever's left, never into the red)
   all.delete(id);
   garage.putCar(l.c);
   text(`You bought ${l.n}'s ${l.c.name} for ${fmt(l.p)}. It's in your garage: Arnett Auto can deliver it.`);

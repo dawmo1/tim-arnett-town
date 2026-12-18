@@ -244,6 +244,19 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   await t('coin: delete the trade log of a live coin', 'DENY', 'DELETE', W + 'coinTx/MOON');
   await t('coin: delete my slot while the coin lives (to launch a 4th)', 'DENY', 'DELETE', W + 'coinSlot/dev/0', undefined, 'dev');
   await t('coin: point my slot at someone else\'s coin', 'DENY', 'PUT', W + 'coinSlot/evil/0', 'MOON');
+  // closing a coin (Dain, 2026-12-18): the owner, holding nothing, hands it to a holder, or deletes it once nobody holds any
+  await t('coin close: stranger takes the coin over', 'DENY', 'PATCH', '', { [W + 'coins/MOON/by']: 'evil', [W + 'coins/MOON/bn']: 'Evil' }, 'evil');
+  await t('coin close: a holder makes themselves the owner', 'DENY', 'PATCH', '', { [W + 'coins/MOON/by']: 'pal', [W + 'coins/MOON/bn']: 'Pal' }, 'pal');
+  await t('coin close: owner hands it to someone who holds none', 'DENY', 'PATCH', '', { [W + 'coins/MOON/by']: 'vic', [W + 'coins/MOON/bn']: 'Vic' }, 'dev');
+  await t('coin close: owner renames themselves (bn alone)', 'DENY', 'PUT', W + 'coins/MOON/bn', 'Kingpin', 'dev');
+  await t('coin close: owner deletes it while others still hold', 'DENY', 'DELETE', W + 'coins/MOON', undefined, 'dev');
+  await t('coin close: owner hands it to the holder and frees the slot (the game does this)', 'ALLOW', 'PATCH', '', { [W + 'coins/MOON/by']: 'pal', [W + 'coins/MOON/bn']: 'Pal', [W + 'coinSlot/dev/0']: null }, 'dev');
+  await t('coin close: old owner edits the description', 'DENY', 'PUT', W + 'coins/MOON/d', 'mine again', 'dev');
+  await t('coin close: new owner edits the description', 'ALLOW', 'PUT', W + 'coins/MOON/d', 'under new management', 'pal');
+  await t('coin close: new owner hands it on while still holding', 'DENY', 'PATCH', '', { [W + 'coins/MOON/by']: 'dev', [W + 'coins/MOON/bn']: 'Dev' }, 'pal');
+  await rest('PATCH', '', { [W + 'coins/EMPT']: coin({ by: 'own2', bn: 'Own', hd: null, y: 1250000 }), [W + 'coinSlot/own2/1']: 'EMPT', [W + 'coinTx/EMPT/tx1']: { u: 'own2', n: 'Own', b: false, a: 1, d: 1, y: 1250000, t: now } });
+  await t('coin close: stranger deletes an empty live coin', 'DENY', 'DELETE', W + 'coins/EMPT', undefined, 'evil');
+  await t('coin close: owner deletes it with nobody holding (coin, log, slot)', 'ALLOW', 'PATCH', '', { [W + 'coins/EMPT']: null, [W + 'coinTx/EMPT']: null, [W + 'coinSlot/own2/1']: null }, 'own2');
   await rest('PUT', W + 'coins/DEAD', coin({ la: now - 4 * 86400000, t: now - 5 * 86400000, by: 'vic', hd: { vic: 100000 } }));
   await rest('PUT', W + 'coinSlot/vic/0', 'DEAD');
   await rest('PUT', W + 'coinTx/DEAD/old1', { u: 'vic', n: 'V', b: true, a: 1, d: 1, y: 1, t: now - 4 * 86400000 });

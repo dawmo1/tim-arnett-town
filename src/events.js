@@ -39,6 +39,8 @@ function launch(T) {
   const ev = { T, V: T.variants[vi], vi, id: T.id, theme: T.theme, label: T.name, t: 0, st: -1, x: K.P.x, z: K.P.z, people: [], cars: [], props: [], marks: [], done: false, doneT: 0, seen: false, job: !!T.trigger, goal: '' };
   let ok = false;
   try { ok = T.start(ev); } catch (e) { console.warn('street event', T.id, e); }
+  // (nothing on Rock Island Arsenal, Dain 2026-12-18: a person, car or marker that landed there throws the event away)
+  if (ok && [[ev.x, ev.z], ...ev.people.map((w) => [w.x, w.z]), ...ev.cars.map((v) => [v.x, v.z]), ...ev.marks.map((m) => [m.position.x, m.position.z])].some(([x, z]) => W.noGo(x, z))) ok = false;
   if (!ok) { cleanup(ev); return false; }
   events.push(ev);
   recent.push(T.id); if (recent.length > RECENT) recent.shift();

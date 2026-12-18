@@ -28,6 +28,8 @@ function fixed() {
   for (const [x, z] of HANGAR_DOORS) statics.push({ x, z, r: 6, car: true });
   // crew businesses (crewspots.js): the door and the yard in front of it, where the jobs' vans pull up
   for (const s of CREW_BIZ) { statics.push({ x: s.x, z: s.z, r: 1.6 }); for (const d of [3, 7]) out(statics, s.x, s.z, s.h + Math.PI, d, 3, true); }
+  // the Davenport Bank's front door on 3rd St (a landmark model: no tile door of its own; heistbank.js builds the entrance)
+  statics.push({ x: 141, z: 140.4, r: 2.8 });
   return statics;
 }
 
