@@ -327,6 +327,15 @@ const CMDS = {
     rxSample(5000).then((b) => print(`received ≈ ${(b / 1024 / 5).toFixed(1)} KB/s (${(b / 1024).toFixed(0)} KB in 5 s)`));
     for (const n of notes) print(n, 'err');
   } },
+  ghosts: { a: 1, help: 'Every player record online, and why each one is or isn\'t on your screen', run() {
+    const rows = C.ghosts();
+    if (!rows.length) return print('No other player records.');
+    print(`heartbeat = seconds since their game last checked in (hidden after 120)  ·  still = seconds since their record last changed`, 'dim');
+    for (const p of rows.sort((a, b) => b.shown - a.shown || a.n.localeCompare(b.n))) {
+      const why = !p.shown ? 'HIDDEN (heartbeat too old: a ghost record, deleted after 5 min)' : !p.playing ? 'in the menu or loading (no character)' : p.room ? 'inside a room (not drawn up here)' : !p.made ? 'playing but NO CHARACTER on your screen' : p.drawn ? 'on your screen' : `playing, not drawn${p.dist != null ? ` (${p.dist} m away)` : ''}`;
+      print(`${p.n} (${p.uid.slice(0, 6)}): ${why}  ·  heartbeat ${p.hAge ?? 'none'}  ·  still ${p.still}${p.away ? '  ·  tabbed out' : ''}${p.playing && !p.fast ? '  ·  slow copy only' : ''}`, p.shown && p.playing && !p.made ? 'err' : p.shown ? '' : 'dim');
+    }
+  } },
   kick: { a: 1, use: '<player> [reason]', help: 'Send a player to the menu (2 min block)', run(a) {
     const r = takeTarget(a, false); if (!r) return;
     if (r.t.uid === net.uid) return err("You can't kick yourself.");

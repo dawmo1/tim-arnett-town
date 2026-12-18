@@ -104,6 +104,15 @@ function sweep() {
     if (uid !== net.uid && typeof h === 'number' && net.now() - h > GONE + 10000) M.remove(M.child(roomRef, 'players/' + uid)).catch(() => {});
   }
 }
+// every presence record we hold (shown or hidden as a ghost), for the admin console's ghosts command
+export function presence() {
+  return Object.entries(raw).filter(([, v]) => v).map(([uid, v]) => ({
+    uid, n: String(v.n || '?').slice(0, 16), shown: !!net.players[uid], playing: Array.isArray(v.s),
+    hAge: typeof v.h === 'number' ? Math.round((net.now() - v.h) / 1000) : null,
+    still: Math.round((performance.now() - (changedAt.get(uid) || performance.now())) / 1000),
+    away: Array.isArray(v.s) && v.s[23] === 1, fast: fast.has(uid),
+  }));
+}
 // back from a hidden tab: make sure our record is still on the server (it may have been removed while we were away)
 export function ensurePresence() {
   if (!net.online || !meRef || !net.connected) return;

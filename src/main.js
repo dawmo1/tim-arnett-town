@@ -51,7 +51,7 @@ import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
-import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules } from './net.js';
+import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules, presence } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -1555,9 +1555,11 @@ addEventListener('pagehide', saveNow);
 const onlineBtn = document.getElementById('onlineBtn');
 function refreshOnline() {
   if (ui.el.menu.hidden) return;
-  const list = playerRows(), n = list.length;
-  onlineBtn.innerHTML = 'Online'; const sm = document.createElement('small'); sm.textContent = net.online ? `${n} on` : 'solo'; onlineBtn.append(sm);
-  mdOnline.querySelector('.mdCount').textContent = STORY ? 'Back to the shared world' : net.online ? `${n} ${n === 1 ? 'player' : 'players'} on now` : 'Playing solo (offline)';
+  // (Dain, 2026-12-18: "ghost players", names listed but nobody in the world: the count used to add everyone sitting
+  // in the menu or on the loading screen; it now counts only players in the world, the menu ones after it)
+  const list = playerRows(), n = list.filter((p) => p.playing && !p.me).length, m = list.filter((p) => !p.playing && !p.me).length;
+  onlineBtn.innerHTML = 'Online'; const sm = document.createElement('small'); sm.textContent = net.online ? `${n} playing` : 'solo'; onlineBtn.append(sm);
+  mdOnline.querySelector('.mdCount').textContent = STORY ? 'Back to the shared world' : net.online ? `${n} ${n === 1 ? 'player' : 'players'} in the world${m ? ` · ${m} in the menu` : ''}` : 'Playing solo (offline)';
   ui.renderPlayers(document.getElementById('mmPlayers'), list);
   const ns = net.story; // (storyLive in net.js: everyone with Story Mode open; null when it can't be read)
   mdStory.querySelector('.mdCount').textContent = ns == null || mdStory.classList.contains('soon') ? '' : `${ns} ${ns === 1 ? 'player' : 'players'} in story now`;
@@ -5043,6 +5045,8 @@ initAdmin({
   killPeds: (r) => { let n = 0; for (const w of walkers) if (!w.dead && nearMe(w, r)) { hurtWalker(w, 999, 0, 0, null, 3, true); n++; } return n; },
   clearCops: () => { police.clearAll(); resetWanted(); }, // shortcut: on a non-host the host's cops sync back in
   netInfo: () => ({ group: [...net.group], host: hostUid(), isHost, amb: amb.stats(), cops: police.cops.size, cells: listening().length }),
+  // the ghosts command: each presence record next to what our screen does with that player
+  ghosts: () => presence().filter((p) => p.uid !== net.uid).map((p) => { const r = remotes.get(p.uid); return { ...p, drawn: !!(r && r.ch?.g?.visible && !r.hideRoom), room: !!r?.hideRoom, made: !!r, dist: r ? Math.round(Math.hypot(r.x - me.x, r.z - me.z)) : null }; }),
   clearTraffic: (r) => { let n = 0; for (const v of [...vehicles]) if (v.mode === 'traffic' && v !== me.veh && nearMe(v, r)) { v.mode = 'free'; resetVehicle(v); n++; } return n; },
   clearChatLog: () => { ui.el.chatLog.innerHTML = ''; mmChat.innerHTML = ''; },
   // shortcut: the block lives in this browser's localStorage, so a modified client or cleared storage gets around it
