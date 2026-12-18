@@ -64,7 +64,8 @@ const out = A.filter((a) => a.r >= 180).map((a) => {
   const r = Math.round(a.r), N = 14, pts = [];
   for (let i = 0; i < N; i++) { const t = (i / N) * Math.PI * 2 + (rnd() - 0.5) * 0.25, k = 0.74 + rnd() * 0.26; let kk = k; while (kk > 0.2 && inBase(a.x + Math.sin(t) * r * kk, a.z - Math.cos(t) * r * kk)) kk -= 0.02; // pulled back off the island
     pts.push(Math.round(a.x + Math.sin(t) * r * kk), Math.round(a.z - Math.cos(t) * r * kk)); }
-  const holes = props.filter((p) => Math.hypot(p.x - a.x, p.z - a.z) < r + HOLE).map((p) => [Math.round(p.x), Math.round(p.z), HOLE]);
+  // Downtown Davenport keeps its apartments inside the turf (Dain, 2026-12-18: the one exception)
+  const holes = a.name === 'Downtown Davenport' ? [] : props.filter((p) => Math.hypot(p.x - a.x, p.z - a.z) < r + HOLE).map((p) => [Math.round(p.x), Math.round(p.z), HOLE]);
   const id = a.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return { id, name: a.name, x: a.x, z: a.z, r, pts, holes };
 });
