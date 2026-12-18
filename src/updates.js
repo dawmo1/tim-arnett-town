@@ -4,6 +4,9 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.10.04', date: '2026-12-18', title: 'GPS stays off Arsenal Island', items: [
+    'Waypoint directions no longer send you across Rock Island Arsenal (5 stars and armed soldiers): they take the long way round by another bridge, unless your waypoint is on the island.',
+  ] },
   { v: '0.10.03', date: '2026-12-18', title: 'Crew hangouts, tank crews, fewer flying bodies', items: [
     'Crew hangouts are open: a crew leader can buy a clubhouse for the crew in Davenport, Rock Island, Moline or Bettendorf (Crew app, Business tab). A green ring and your crew tag mark the door; press E to walk in.',
     'Tanks take a crew of three: the driver on the main gun, a gunner up in the roof hatch on a heavy machine gun that aims wherever they look, and a rider on the back deck.',

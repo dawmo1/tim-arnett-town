@@ -663,21 +663,23 @@ ui.el.bigmap.addEventListener('click', (e) => {
 // (in a plane, helicopter or boat it's a straight line to the waypoint instead: no streets up there)
 let gpsRoute = null, routeT = 0;
 const gpsDirect = () => !!(me.veh && (me.veh.T.plane || me.veh.T.heli || me.veh.T.boat));
-function planRoute(x, z) { return gpsDirect() ? [[x, z], [waypoint.x, waypoint.z]] : W.route(x, z, waypoint.x, waypoint.z); }
+// the GPS keeps you off Arsenal Island (5 stars and soldiers) unless you start or end there (Dain, 2026-12-18)
+const streetRoute = (x, z) => W.route(x, z, waypoint.x, waypoint.z, inBase(x, z) || inBase(waypoint.x, waypoint.z) ? {} : { avoid: inBase });
+function planRoute(x, z) { return gpsDirect() ? [[x, z], [waypoint.x, waypoint.z]] : streetRoute(x, z); }
 function updateRoute(dt) {
   if (!waypoint) { gpsRoute = null; gpsEl.hidden = true; gpsLift(); return; }
   const x = me.veh ? me.veh.x : me.x, z = me.veh ? me.veh.z : me.z;
   routeT -= dt;
   const direct = gpsDirect();
   if (direct) { gpsRoute = [[x, z], [waypoint.x, waypoint.z]]; gpsRoute.direct = true; }
-  else if (gpsRoute && gpsRoute.direct) { gpsRoute = W.route(x, z, waypoint.x, waypoint.z); routeT = 3; } // landed / got out: back to the streets
+  else if (gpsRoute && gpsRoute.direct) { gpsRoute = streetRoute(x, z); routeT = 3; } // landed / got out: back to the streets
   else if (gpsRoute) {
     // follow along: drop the points already passed, and re-plan if you leave the route
     gpsRoute[0] = [x, z];
     while (gpsRoute.length > 2 && Math.hypot(gpsRoute[2][0] - x, gpsRoute[2][1] - z) < Math.hypot(gpsRoute[2][0] - gpsRoute[1][0], gpsRoute[2][1] - gpsRoute[1][1]) + 2) gpsRoute.splice(1, 1);
     const off = Math.hypot(gpsRoute[1][0] - x, gpsRoute[1][1] - z) > 45;
-    if (routeT <= 0 && off) { gpsRoute = W.route(x, z, waypoint.x, waypoint.z); routeT = 3; }
-  } else if (routeT <= 0) { gpsRoute = W.route(x, z, waypoint.x, waypoint.z); routeT = 3; }
+    if (routeT <= 0 && off) { gpsRoute = streetRoute(x, z); routeT = 3; }
+  } else if (routeT <= 0) { gpsRoute = streetRoute(x, z); routeT = 3; }
   gpsText(x, z);
 }
 // "In 120 m turn right onto Brady Street"

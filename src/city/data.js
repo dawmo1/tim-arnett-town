@@ -518,7 +518,10 @@ export function route(fx, fz, tx, tz, opts = {}) {
   const push = (node, f) => { heap.push([f, node]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
   const hx = (k) => Math.hypot(N.x[k] - B.x, N.z[k] - B.z);
-  const cost = (e) => e.len / Math.max(5, e.speed) * (e.cls === 'service' ? 3 : 1); // seconds, roughly
+  // opts.avoid(x, z): ground to keep out of (the GPS and Arsenal Island): a road with any point on it costs 40x, so a
+  // route only goes through when there's no other way (worked out once per edge: e._av)
+  const av = opts.avoid, inAv = (e) => { if (e._avF !== av) { let hit = false; const P = e.pts; for (let i = 0; i < P.length && !hit; i += 2) hit = av(P[i], P[i + 1]); e._avF = av; e._av = hit; } return e._av; };
+  const cost = (e) => e.len / Math.max(5, e.speed) * (e.cls === 'service' ? 3 : 1) * (av && inAv(e) ? 40 : 1); // seconds, roughly
   const start = (node, c) => { if (c < g.get(node)) { G0.set(node, c); push(node, c + hx(node) / 15); } };
   const ea = A.e, none = !(ea.lf > 0) && !(ea.lb > 0) || opts.any;
   // turning around costs time: penalise the end of the road behind you
