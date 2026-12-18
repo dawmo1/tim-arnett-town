@@ -46,9 +46,9 @@ export const TYPES = [
   { name: 'E-bike', len: 1.85, wid: 0.6, hgt: 1.1, max: 8.9, acc: 4.2, turn: 3.2, grip: 8, mass: 0.12, hp: 60, bike: true, ebike: true },
   // Rock Island Arsenal (military.js). The jet flies on planes.js's stepPlane with its own numbers: thrust (acc) with
   // an afterburner (ab x), pitch rate, bank limit, stall in m/s; it's a single seat with retractable gear.
-  { name: 'Fighter jet', len: 16.6, wid: 3.2, hgt: 4.6, max: 125, acc: 11, turn: 2.6, grip: 2, mass: 9, hp: 320, plane: true, jet: true, mil: true, span: 10, stall: 52, ab: 1.9, pitchR: 1.05, rollMax: 1.15 },
+  { name: 'Fighter jet', len: 16.6, wid: 3.2, hgt: 4.6, max: 125, acc: 11, turn: 2.6, grip: 2, mass: 9, hp: 320, plane: true, jet: true, mil: true, seats: 1, span: 10, stall: 52, ab: 1.9, pitchR: 1.05, rollMax: 1.15 },
   // a main battle tank on tracks: slow, very heavy (shoves cars aside), turns on the spot; bullets barely scratch it
-  { name: 'Tank', len: 8.0, wid: 3.75, hgt: 2.9, max: 13, acc: 4.5, turn: 0.85, grip: 9, mass: 14, hp: 6000, tank: true, mil: true },
+  { name: 'Tank', len: 8.0, wid: 3.75, hgt: 2.9, max: 13, acc: 4.5, turn: 0.85, grip: 9, mass: 14, hp: 6000, tank: true, mil: true, seats: 2 },
   // ---- the 2026-12-08 overhaul (models in assets/src/cars2.py -> cars2.glb). New flags: snd (engine sound class:
   // car, sports, muscle, truck, bike, scooter, boat), open (no doors: step straight on), offroad (keeps more speed on
   // grass and dirt), farm (tractor and combine: slow, rural), school (school bus), hearse, sheriff (county police),

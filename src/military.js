@@ -42,7 +42,7 @@ export function jetMesh() {
   // the model, main.js seatPos guessed one like a car's, low and out by the wing root, so the pilot sat under the
   // fuselage with his legs hanging out). Canopy centre in the model: (0, JZ + 0.62, 4.1), JZ = 2.05; seatPos takes 0.5
   // off y for the hips.
-  const parts = { wheels: [], segL: 1, glassMat: null, seats: { D: new THREE.Vector3(0, 2.6, 3.85) } };
+  const parts = { wheels: [], segL: 1, glassMat: null, seats: { D: new THREE.Vector3(0, 2.6, 3.85), P: new THREE.Vector3(0, 2.66, 2.95) } }; // (P: the back seat, right behind the pilot under the rear of the canopy)
   const src = rootOf('mil_jet');
   const U = { gear: [], flame: null, msl: [], gearT: 1, muzzle: new THREE.Vector3(0.62, 2.3, 4.2) };
   if (src) {
@@ -122,9 +122,48 @@ export function tankMesh() {
     bx(U.gun, 0.26, 0.26, 5.2, 0, 0, 2.6);
     U.muzzle = new THREE.Object3D(); U.muzzle.position.set(0, 0, 5.3); U.gun.add(U.muzzle);
   }
+  roofGun(body, U, parts);
   const head = new THREE.Object3D(); head.visible = false; body.add(head);
   g.userData = { body, parts, driverHead: head, tank: U, lamps: TANK_LAMPS };
   return g;
+}
+// The tank's crew seats (Dain, 2026-12-18: "multiple people can get in a tank ... passengers in tanks can control
+// different weapons like a mini turret"): seat 1 is the commander's hatch on the turret roof with a heavy machine gun
+// on a ring mount (it swings on its own, wherever that player's camera looks: tankMG), seat 2 rides on the back deck
+// (and can shoot their own gun from there like any passenger). Both sit on the hull, not the turret, so they don't
+// swing round with the main gun; the hatch is near the turret's pivot, so it stays on the roof. Placed from the
+// turret's own box so they fit the GLB (or the plain fallback).
+const mgMat = new THREE.MeshStandardMaterial({ color: 0x23251f, roughness: 0.55, metalness: 0.6 });
+function roofGun(body, U, parts) {
+  body.updateMatrixWorld(true);
+  const bx = U.turret ? new THREE.Box3().setFromObject(U.turret) : new THREE.Box3(new THREE.Vector3(-1.6, 1.86, -2), new THREE.Vector3(1.6, 2.7, 2.4));
+  if (!Number.isFinite(bx.max.y) || bx.max.y < 1) bx.set(new THREE.Vector3(-1.6, 1.86, -2), new THREE.Vector3(1.6, 2.7, 2.4));
+  const pz = U.turret ? U.turret.getWorldPosition(new THREE.Vector3()).z : -0.2;
+  const hx = Math.min(0.62, bx.max.x - 0.5), hz = pz - 0.45; // (the hatch: left of the pivot, a little back)
+  // the roof's real height at the hatch (the turret's box also holds the gun and any aerials): a ray down onto its own
+  // meshes, not the gun's
+  let top = Math.min(bx.max.y, 3.2);
+  if (U.turret) {
+    const meshes = []; U.turret.traverse((o) => { if (o.isMesh) { let p = o, gun = false; while (p && p !== U.turret) { if (p === U.gun) gun = true; p = p.parent; } if (!gun) meshes.push(o); } });
+    const rc = new THREE.Raycaster(new THREE.Vector3(hx, 12, hz), new THREE.Vector3(0, -1, 0), 0, 20);
+    const h = rc.intersectObjects(meshes, false)[0];
+    if (h && h.point.y > 1) top = h.point.y;
+  }
+  parts.seats = { P: new THREE.Vector3(hx, top + 0.18, hz), RL: new THREE.Vector3(-0.85, bx.min.y + 0.55, Math.max(-3.4, bx.min.z - 0.7)) };
+  // the mount: a ring on the roof, a post, and the gun on a pivot (yaw on the pivot, pitch on the cradle)
+  const add = (p, sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(BOX, mgMat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true; p.add(m); return m; };
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 6, 18), mgMat); ring.rotation.x = Math.PI / 2; ring.position.set(hx, top + 0.04, hz); body.add(ring);
+  const pivot = new THREE.Group(); pivot.position.set(hx, top + 0.05, hz + 0.55); body.add(pivot);
+  add(pivot, 0.09, 0.42, 0.09, 0, 0.21, 0);
+  const cradle = new THREE.Group(); cradle.position.set(0, 0.46, 0); pivot.add(cradle);
+  add(cradle, 0.16, 0.18, 0.62, 0, 0, 0.02); // receiver
+  add(cradle, 0.06, 0.06, 0.95, 0, 0.02, 0.78); // barrel
+  add(cradle, 0.1, 0.1, 0.2, 0, 0.02, 1.2); // flash hider
+  add(cradle, 0.14, 0.16, 0.2, 0.15, -0.04, -0.02); // ammo can
+  add(cradle, 0.5, 0.34, 0.03, 0, 0.12, 0.3); // gun shield
+  add(cradle, 0.04, 0.1, 0.2, 0, -0.03, -0.38); // spade grips
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.02, 1.32); cradle.add(muzzle);
+  U.mg = { pivot, cradle, muzzle };
 }
 const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.85, depthWrite: false });
 
@@ -191,6 +230,7 @@ export function milVisual(v, body, dt) {
   if (v.T.tank) {
     const T = U.tank;
     if (T.turret) T.turret.rotation.y = v.tY || 0;
+    if (T.mg) { T.mg.pivot.rotation.y = v.mgY || 0; T.mg.cradle.rotation.x = -(v.mgP || 0); if (v.mgFire > 0) { v.mgFire -= dt; if (v !== ctx.myVeh() || ctx.mySeat() !== 1) remoteMG(v, dt); } }
     T.recoil = Math.max(0, T.recoil - dt * 2.2);
     if (T.gun) { T.gun.rotation.x = -(v.tP || 0); T.gun.position.z = (T.gun.userData.z0 ?? (T.gun.userData.z0 = T.gun.position.z)) - T.recoil * 0.45; }
     // the belts move with the ground under them (a pivot turn runs them opposite ways)
@@ -243,6 +283,61 @@ function gunFx(v, p, d, mine) {
   if (mine) ctx.shake(0.45); else ctx.shake(Math.max(0, 0.6 * (1 - dist / 80)));
   ctx.panic(p.x, p.z);
 }
+// the roof machine gun (seat 1): aimed where that player's camera looks, 11 rounds a second, no ammo to run out of
+const MG = { name: 'Roof MG', dmg: 15, spread: 0, snd: 'rifle', range: 700 };
+const _g = new THREE.Vector3();
+function mgMuzzle(v) {
+  const M = v.mesh.userData.tank?.mg;
+  if (!M) { _g.set(v.x, v.y + 3.2, v.z); return _g; }
+  v.mesh.updateMatrixWorld(true); return M.muzzle.getWorldPosition(_g);
+}
+// point the gun (hull-relative yaw, pitch up +) at a world target point, a little at a time
+export function aimMG(v, tx, ty, tz, dt) {
+  const M = v.mesh.userData.tank?.mg; if (!M) return;
+  const p = M.pivot.getWorldPosition(_g), dx = tx - p.x, dy = ty - p.y - 0.46, dz = tz - p.z;
+  const yaw = angDiff(v.h, Math.atan2(dx, dz)), pitch = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.35, 0.9);
+  v.mgY = (v.mgY || 0) + clamp(angDiff(v.mgY || 0, yaw), -4 * dt, 4 * dt);
+  v.mgP = (v.mgP || 0) + clamp(pitch - (v.mgP || 0), -3 * dt, 3 * dt);
+}
+const _gd = { x: 0, y: 0, z: 1 };
+function mgDir(v) { const yaw = v.h + (v.mgY || 0), p = v.mgP || 0; _gd.x = Math.sin(yaw) * Math.cos(p); _gd.y = Math.sin(p); _gd.z = Math.cos(yaw) * Math.cos(p); return _gd; }
+// held trigger, every frame. Returns the last round's end point (for the shot others see) or null.
+export function tankMG(v, dt) {
+  v.mgT = (v.mgT || 0) - dt;
+  if (v.hp <= 0 || v.exploded) return null;
+  let last = null;
+  while (v.mgT <= 0) {
+    v.mgT += 0.09;
+    const o = mgMuzzle(v), d = mgDir(v), oo = { x: o.x, y: o.y, z: o.z };
+    const dd = { x: d.x + (Math.random() - 0.5) * 0.016, y: d.y + (Math.random() - 0.5) * 0.016, z: d.z + (Math.random() - 0.5) * 0.016 };
+    const hit = ctx.raycast(oo, dd, MG.range, v);
+    ctx.applyHit(hit, MG, dd); ctx.bulletMarks(hit, dd);
+    v.rounds = (v.rounds || 0) + 1;
+    if (v.rounds % 2 === 0) fx.tracer(oo, hit.p);
+    fx.soundShot('rifle', 0, oo.x, oo.z);
+    if (hit.kind === 'ground' || hit.kind === 'wall') fx.smokePuff(hit.p.x, hit.p.y, hit.p.z, true, 0.4);
+    last = hit.p;
+  }
+  fx.muzzleFlash(mgMuzzle(v), mgDir(v), 0.9);
+  v.mgFire = 0.25;
+  if (performance.now() - (v.repAt || 0) > 1000) { v.repAt = performance.now(); ctx.report('gunfire', v.x, v.z); }
+  return last;
+}
+// someone else on the roof gun: tracers and the sound along where it points (their screen deals the damage)
+function remoteMG(v, dt) {
+  v.mgT = (v.mgT || 0) - dt;
+  if (v.mgT > 0) return;
+  v.mgT = 0.09;
+  const o = mgMuzzle(v), d = mgDir(v), oo = { x: o.x, y: o.y, z: o.z };
+  v.rounds = (v.rounds || 0) + 1;
+  if (v.rounds % 2 === 0) {
+    const t = Math.min(W.rayBuildings(oo.x, oo.y, oo.z, d.x, d.y, d.z, 600), 600);
+    fx.tracer(oo, { x: oo.x + d.x * t, y: oo.y + d.y * t, z: oo.z + d.z * t });
+  }
+  fx.muzzleFlash(oo, d, 0.9); fx.soundShot('rifle', 0, oo.x, oo.z);
+}
+// another player's gunner fired (their shot counter moved): keep the gun going a moment
+export function mgHeard(v) { v.mgFire = 0.3; }
 export function tankTick(v, dt) { if (v.reload > 0) v.reload = Math.max(0, v.reload - dt); }
 export const reloadFrac = (v) => 1 - (v.reload || 0) / RELOAD;
 

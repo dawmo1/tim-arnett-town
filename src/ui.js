@@ -376,7 +376,7 @@ export function setSpeedo(v, station = '', nitro = 0, dt = 1 / 60) {
   if (T.plane) alt += `<span style="display:flex;align-items:center;gap:8px;justify-content:flex-end">Throttle ${Math.round((v.thr || 0) * 100)}%<i style="position:relative;display:inline-block;width:44px;height:28px;overflow:hidden;border-radius:4px;background:#2b6fb3;box-shadow:0 0 0 1px rgba(0,0,0,.6)"><i style="position:absolute;left:-30px;right:-30px;top:50%;height:60px;background:#7a5a33;transform:translateY(${Math.round(Math.max(-0.8, Math.min(0.8, v.pitch || 0)) * 30)}px) rotate(${(-(v.roll || 0)).toFixed(2)}rad);transform-origin:50% 0"></i><i style="position:absolute;left:14px;right:14px;top:13px;height:2px;background:#ffd23f"></i></i></span>`;
   // the Arsenal's jet and tank (military.js): gear, afterburner and missiles; the main gun loading
   if (T.jet) alt += `<span>${v.ab ? '<b style="color:#ff9f43">AFTERBURNER</b> · ' : ''}Gear ${v.gear === 0 ? 'up' : 'down'} · Missiles ${v.msl ?? 4}</span>`;
-  if (T.tank) alt += `<span>Main gun ${v.reload > 0 ? 'loading' : '<b style="color:#7cf29a">ready</b>'}</span>`;
+  if (T.tank) alt += v.uiSeat === 1 ? '<span>Roof gun <b style="color:#7cf29a">ready</b></span>' : v.uiSeat > 1 ? '' : `<span>Main gun ${v.reload > 0 ? 'loading' : '<b style="color:#7cf29a">ready</b>'}</span>`; // (v.uiSeat: our own seat, main.js)
   setIf('x', alt, (x) => { sp.extra.innerHTML = x; });
 }
 let hitT = 0;

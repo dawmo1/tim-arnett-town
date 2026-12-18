@@ -4,6 +4,11 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.10.03', date: '2026-12-18', title: 'Tank crews, a jet back seat, fewer flying bodies', items: [
+    'Tanks take a crew of three: the driver on the main gun, a gunner up in the roof hatch on a heavy machine gun that aims wherever they look, and a rider on the back deck.',
+    'The fighter jet has a back seat for a passenger.',
+    'People no longer get flung across the map: shooting or bumping someone already on the ground used to launch them hundreds of feet into the air. Car hits and blasts still knock people flying, just not quite as far.',
+  ] },
   { v: '0.10.02', date: '2026-12-18', title: 'A better Davenport Bank, smoother landings, crew business fixes', items: [
     'Business jobs finish when you pull up out front: businesses set back from the street (strip malls, buildings in their own lot) never counted the delivery, so the job hung until it failed.',
     'Landing planes and the fighter jet is much more forgiving: a little steering on final, a firm touchdown or a slightly steep approach no longer blows you up, and the jet lowers its landing gear by itself if you forget. Real nose-dives still crash.',

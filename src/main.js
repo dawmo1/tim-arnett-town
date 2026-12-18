@@ -2565,6 +2565,7 @@ function seatClash(v) {
 const SEAT_KEYS = ['D', 'P', 'RL', 'RR', 'R2L', 'R2R'], seatTmp = new THREE.Vector3();
 // aiming a gun from a seat (not the jet / tank gunner, not hood view): the pose fields for animateCharacter, else {}
 function seatAimFields(v) {
+  if (v.T.tank && me.seat === 1) { me.seatAimNet = [Math.round((v.mgY || 0) * 100) / 100, Math.round((v.mgP || 0) * 57)]; return {}; } // the roof gunner: the gun's aim goes out instead (remotes swing it)
   const w = WEAPONS[me.weapon];
   if (!aiming || me.dead || w.kind !== 'gun' || vcam === 2 || v.T.plane || ((v.T.jet || v.T.tank) && !me.seat)) { me.seatAimNet = null; return {}; }
   const yaw = angDiff(v.h, camYaw), pitch = Math.round(-camPitch * 57);
@@ -2587,6 +2588,7 @@ function rideUpdate(dt) {
   me.x = v.x; me.z = v.z; me.y = Math.max(W.SWIM_Y, v.y); me.h = v.h; me.vx = v.vx || 0; me.vz = v.vz || 0; me.moveSpeed = 0;
   const p = seatPos(v, me.seat);
   me.ch.g.visible = true; me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
+  if (v.T.tank && me.seat === 1) { aimRoofGun(v, dt); animateCharacter(me.ch, dt, { sit: true, weapon: 'none', ...seatAimFields(v) }); return; }
   animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', wmodel: WEAPONS[me.weapon].kind === 'gun' ? WEAPONS[me.weapon].model : null, ...seatAimFields(v) });
 }
 function cancelEnter() {
@@ -3540,6 +3542,10 @@ function updatePlayer(dt) {
   if (clicked && (w.auto || w.melee || !locked || performance.now() - clickAt > 250)) clicked = false;
   if (wantFire && w.melee && cover.active()) cover.leave(); // a punch from cover: step out and throw it
   if (me.veh && (me.veh.T.jet || me.veh.T.tank) && !me.seat) { if (locked && still && !me.dead) milFire(dt); } // the jet's cannon, the tank's gun (military.js)
+  else if (me.veh && me.veh.T.tank && me.seat === 1) { // the tank's roof machine gun
+    if (locked && still && !me.dead && mouseDown) { const p = mil.tankMG(me.veh, dt); if (p) { me.shotSeq++; me.shot = [r1(p.x), r1(p.y), r1(p.z)]; combat.shot(WEAPONS[me.weapon], false); } }
+    clicked = false;
+  }
   else if (wantFire && (me.cd <= 0 || w.melee) && !me.dead && !me.swim && !me.sky && !(me.veh && w.melee)) {
     clicked = false;
     // at a low frame rate an automatic still fires at its real rate: the shots due this frame all go (up to 3)
@@ -3898,6 +3904,11 @@ function flyUpdate(dt, fwd, side) {
   me.ch.g.visible = true; me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0);
   animateCharacter(me.ch, dt, { speed: 0, weapon: WEAPONS[me.weapon].kind, wmodel: WEAPONS[me.weapon].model });
 }
+// the tank's roof gun follows the crosshair: whatever the camera's ray meets (or 300 m out)
+function aimRoofGun(v, dt) {
+  const { o, d } = aimRay(), hit = raycast(o, d, 400, v), t = hit.kind === 'none' ? 300 : Math.max(8, hit.t);
+  mil.aimMG(v, o.x + d.x * t, o.y + d.y * t, o.z + d.z * t, dt);
+}
 // the jet and the tank's weapons and gear, each frame you drive one (military.js)
 function milFire(dt) {
   const v = me.veh;
@@ -4082,7 +4093,8 @@ function driveUpdate(dt, fwd, side) {
   if (v.T.ebike) { animateCharacter(me.ch, dt, { ...ebikes.rideEbike(me.ch, v, dt, fwd > 0), weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none' }); ebikes.afterRide(me.ch); }
   else if (v.T.bike) {
     riderPose(me.ch, v);
-    animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', ...seatAimFields(v) });
+    if (v.T.tank && me.seat === 1) { aimRoofGun(v, dt); animateCharacter(me.ch, dt, { sit: true, weapon: 'none', ...seatAimFields(v) }); return; }
+  animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', ...seatAimFields(v) });
   } else { // at the wheel (pulling the door shut just after getting in)
     const p = seatPos(v, 0);
     me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
@@ -4150,6 +4162,8 @@ function updateRemotes(dt) {
     r.search = !!s[13]; r.lkx = s[14] ?? r.x; r.lkz = s[15] ?? r.z; r.down = !!s[16]; r.away = s[23] === 1; r.shield = !!((s[17] | 0) & 128); // (bit 128: spawn protection)
     if (s[9] !== r.seq) {
       r.seq = s[9]; r.lastShot = performance.now();
+      const gv = (s[20] | 0) === 1 ? vehById.get(s[5]) : null;
+      if (gv && gv.T.tank) { mil.mgHeard(gv); panicNear(r.x, r.z, 30); startle(r.x, r.z, 30); scareTraffic(r.x, r.z, 60); } else {
       const mz = !r.vehObj && muzzleOf(r.ch), rw = WEAPONS[s[8] || 0]; // (from their gun as drawn)
       const a0 = mz ? { x: mz.x, y: mz.y, z: mz.z } : { x: r.x + Math.sin(r.h) * 0.6, y: r.y + 1.35, z: r.z + Math.cos(r.h) * 0.6 };
       if (rw?.flame) { const dx = s[10] - a0.x, dy = s[11] - a0.y, dz = s[12] - a0.z, l = Math.hypot(dx, dy, dz) || 1; for (let k = 0; k < 4; k++) fx.flameJet(a0, { x: dx / l, y: dy / l, z: dz / l }, 12, 3); fx.soundFlame(r.x, r.z); }
@@ -4157,6 +4171,7 @@ function updateRemotes(dt) {
       else if (rw?.launcher) fx.soundLauncher(r.x, r.z);
       else { fx.tracer(a0, { x: s[10], y: s[11], z: s[12] }); fx.soundShot(rw?.name === 'Sniper' ? 'sniper' : rw?.snd || 'pistol', 0, r.x, r.z); }
       panicNear(r.x, r.z, 30); startle(r.x, r.z, 30); scareTraffic(r.x, r.z, 60);
+      }
     }
     const vo = r.veh ? vehById.get(r.veh) : null;
     r.vehObj = vo;
@@ -4169,7 +4184,8 @@ function updateRemotes(dt) {
       r.ch.g.visible = true;
       // (bit 256: aiming out of the vehicle, s[19] the aim's yaw from the nose, s[18] its pitch)
       const sa = (s[17] | 0) & 256 ? { seatAim: { yaw: +s[19] || 0, pitch: +s[18] || 0 }, weapon: 'gun', wmodel: WEAPONS[r.weapon]?.model ?? null } : {};
-      if (seat > 0) { const sp = seatPos(vo, seat); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, { sit: true, weapon: wk, ...sa }); }
+      if (seat === 1 && vo.T.tank) { if ((s[17] | 0) & 256) { vo.mgY = +s[19] || 0; vo.mgP = (+s[18] || 0) / 57; } const sp = seatPos(vo, 1); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, { sit: true, weapon: 'none' }); } // (on the roof gun)
+      else if (seat > 0) { const sp = seatPos(vo, seat); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, { sit: true, weapon: wk, ...sa }); }
       else if (vo.T.ebike) { animateCharacter(r.ch, dt, { ...ebikes.rideEbike(r.ch, vo, dt, !!vo.netPedal), weapon: wk }); ebikes.afterRide(r.ch); }
       else if (vo.T.bike) { riderPose(r.ch, vo); animateCharacter(r.ch, dt, { sit: true, weapon: wk, ...sa }); }
       else { const sp = seatPos(vo, 0); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, ra && ra.n === 'carShut' ? { act: ra } : { drive: true, steer: vo.steerVis || 0, ...sa }); }
@@ -5118,7 +5134,7 @@ function updateCamera(dt) {
   if (garage.shopCam(camera, dt) || modshop.cam(camera) || propcut.cam(camera) || story.cam(camera)) { followSun(me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z); return; } // Arnett Auto orbit
   const spd = me.veh ? Math.abs(me.veh.speed) : 0;
   const aimZoom = aiming && !me.dead && WEAPONS[me.weapon].kind === 'gun';
-  if (me.veh && !aimZoom && camPitch < -0.5) camPitch += (-0.5 - camPitch) * Math.min(1, dt * 4); // (done aiming up from a seat: back to the driving range)
+  if (me.veh && !aimZoom && !(me.veh.T.tank && me.seat === 1) && camPitch < -0.5) camPitch += (-0.5 - camPitch) * Math.min(1, dt * 4); // (done aiming up from a seat: back to the driving range)
   // aiming from a vehicle (a drive-by, or a passenger leaning out): the camera comes in over the shooter's shoulder at
   // their seat instead of the chase cam behind the car, and stops swinging back behind the nose (not the jet or tank:
   // their own sights; not planes)
@@ -5330,7 +5346,7 @@ mil.initMilitary({
   shake: (s) => { shake = Math.max(shake, s); },
   panic: (x, z) => { panicNear(x, z, 50); startle(x, z, 70); scareTraffic(x, z, 90); },
   vehicles: () => vehicles, cops: () => police.cops.values(), hasVeh: (id) => vehById.has(id), vehById: (id) => vehById.get(id), copById: (id) => police.cops.get(id),
-  writeVeh: (v) => writeVeh(v, true), myVeh: () => me.veh,
+  writeVeh: (v) => writeVeh(v, true), myVeh: () => me.veh, mySeat: () => me.seat || 0,
 });
 cj.initCarjack({
   me: () => me, uid: () => net.uid, netNow: () => net.now(), isHost: () => isHost, vehicles, anim,
@@ -5576,6 +5592,7 @@ function hostChores(dt, nowMs) {
 let sendT = 0, uiT = 0, mmT = 0, lastArea = '';
 function updateHud(dt, t) {
   compassFrame(camYaw, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, !paused && !shopOpen && !minigames.isOpen() && !interior.room && !(spawnCam && !spawnCam.hud) && !adm.spectate); // (with the HUD on the spawn swoop)
+  if (me.veh) me.veh.uiSeat = me.seat || 0;
   ui.setSpeedo(me.veh, me.veh && !me.veh.T.bike ? currentStation().name : '', me.veh ? me.veh.nitro ?? 1 : 0, dt); // (every frame: the needle and rings ease, ui.js)
   uiT -= dt;
   if (uiT <= 0) {
@@ -5597,7 +5614,7 @@ function updateHud(dt, t) {
     const [area, street] = W.areaAt(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z); ui.showArea(area, street);
     if (waypoint && Math.hypot(waypoint.x - me.x, waypoint.z - me.z) < 25) { waypoint = null; gpsRoute = null; ui.help('You reached your waypoint.', 3, false); }
     const wk = WEAPONS[me.weapon];
-    ui.el.crosshair.classList.toggle('off', me.dead || (!!me.veh && (wk.kind !== 'gun' || ((me.veh.T.jet || me.veh.T.tank) && !me.seat))) || (!me.veh && wk.melee)); // (the jet and tank have their own sights: military.js)
+    ui.el.crosshair.classList.toggle('off', me.dead || (!!me.veh && !(me.veh.T.tank && me.seat === 1) && (wk.kind !== 'gun' || ((me.veh.T.jet || me.veh.T.tank) && !me.seat))) || (!me.veh && wk.melee)); // (the jet and tank have their own sights: military.js)
     ui.setClock(clockText(), weather.weather, weather.night > 0.5);
     if (area !== lastArea) { lastArea = area; setArea(area); } // presence: where you are, for everyone's player list
     if (!ui.el.pause.hidden) ui.setPlayers(playerRows(), net.online);

@@ -72,7 +72,8 @@ const PAD = 0.9;
 function placePad(rag) {
   if (!floorFn || !rag.map) return;
   const t = rag.map.body.translation(), f = floorFn(t.x, t.z, t.y);
-  const y = isFinite(f) ? f - 0.1 : -9000;
+  let y = isFinite(f) ? f - 0.1 : -9000;
+  if (y > t.y - 0.25) y = -9000; // (a floor at or over the torso, a ledge it's sliding past: no slab inside the body, it would fire it off)
   if (!rag.pad) {
     rag.pad = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(t.x, y, t.z));
     world.createCollider(RAPIER.ColliderDesc.cuboid(PAD, 0.1, PAD).setCollisionGroups(groups(GROUP_WORLD, 0xffff)).setFriction(0.9), rag.pad);
@@ -94,18 +95,39 @@ const Y = new THREE.Vector3(0, 1, 0), tm = new THREE.Matrix4(), ts = new THREE.V
 
 // Knock a character over. vel = {x,y,z} launch velocity; spin = extra tumble.
 // opts: { dead: stays down, getUp: seconds before standing (alive), onUp(pos, heading) }
+// How hard a body can be thrown (Dain, 2026-12-18: "people get flung from stuff tweak physics a little bit"). A launch is
+// held to LAUNCH_H across and LAUNCH_UP up; once it's flopping, no body goes faster than its launch (at least CAP_MIN)
+// or up faster than CAP_UP, so a body pushed into a wall, a kerb or the floor slab can't be shot off by the solver.
+const LAUNCH_H = 15, LAUNCH_UP = 6, CAP_MIN = 7, CAP_UP = 6;
+function tame(vel) {
+  const h = Math.hypot(vel.x, vel.z), k = h > LAUNCH_H ? LAUNCH_H / h : 1;
+  return { x: (vel.x || 0) * k, y: Math.min(LAUNCH_UP, vel.y || 0), z: (vel.z || 0) * k };
+}
+function capBody(b, lim) {
+  const v = b.linvel(), h = Math.hypot(v.x, v.z);
+  let x = v.x, y = v.y, z = v.z, ch = false;
+  if (h > lim) { x *= lim / h; z *= lim / h; ch = true; }
+  if (y > CAP_UP) { y = CAP_UP; ch = true; }
+  if (ch) b.setLinvel({ x, y, z }, true);
+  const w = b.angvel(), wl = Math.hypot(w.x, w.y, w.z);
+  if (wl > 14) b.setAngvel({ x: w.x * 14 / wl, y: w.y * 14 / wl, z: w.z * 14 / wl }, true);
+}
 export function ragdoll(ch, vel, opts = {}) {
   if (!ready || !ch.bones) return null;
-  if (ch.rag) { // already flopping: just add the push
-    for (const b of ch.rag.bodies) b.applyImpulse({ x: vel.x * 0.4, y: vel.y * 0.4, z: vel.z * 0.4 }, true);
-    if (opts.dead) ch.rag.dead = true;
-    return ch.rag;
+  vel = tame(vel);
+  if (ch.rag) { // already flopping: add the push as a change of speed (an impulse on a limb that weighs a few grams threw
+    // the whole body across the street: a shot or a bump on someone already down)
+    const r = ch.rag;
+    for (const b of r.bodies) { const v = b.linvel(); b.setLinvel({ x: v.x + vel.x * 0.4, y: v.y + vel.y * 0.4, z: v.z + vel.z * 0.4 }, true); }
+    r.lim = Math.max(r.lim || CAP_MIN, Math.hypot(vel.x, vel.z) * 0.5);
+    if (opts.dead) r.dead = true;
+    return r;
   }
   ch.g.updateMatrixWorld(true);
   const q0 = new THREE.Quaternion(); ch.g.getWorldQuaternion(q0);
   const q0i = q0.clone().invert();
   const B = ch.bones;
-  const rag = { ch, bodies: [], joints: [], dead: !!opts.dead, t: 0, still: 0, getUp: opts.getUp ?? 2.2, onUp: opts.onUp, frozen: false, parts: [] };
+  const rag = { ch, bodies: [], joints: [], dead: !!opts.dead, t: 0, lim: Math.max(CAP_MIN, Math.hypot(vel.x, vel.z) + 1), still: 0, getUp: opts.getUp ?? 2.2, onUp: opts.onUp, frozen: false, parts: [] };
   const map = {};
   const pos = (b) => b.getWorldPosition(new THREE.Vector3());
   const hipsP = pos(B.hips), neckP = pos(B.neck);
@@ -115,7 +137,7 @@ export function ragdoll(ch, vel, opts = {}) {
     const s = key === 'body' ? 1 : 0.95 + Math.random() * 0.1;
     body.setLinvel({ x: vel.x * s, y: vel.y * s, z: vel.z * s }, true);
     const sp = opts.spin ?? 1.2, hv = Math.hypot(vel.x, vel.z) || 1;
-    body.setAngvel({ x: (vel.z / hv) * Math.min(4, hv * 0.5) + (Math.random() - 0.5) * sp, y: (Math.random() - 0.5) * sp * 0.5, z: -(vel.x / hv) * Math.min(4, hv * 0.5) + (Math.random() - 0.5) * sp }, true);
+    body.setAngvel({ x: (vel.z / hv) * Math.min(3, hv * 0.4) + (Math.random() - 0.5) * sp, y: (Math.random() - 0.5) * sp * 0.5, z: -(vel.x / hv) * Math.min(3, hv * 0.4) + (Math.random() - 0.5) * sp }, true);
     map[key] = body; rag.bodies.push(body);
     return body;
   };
@@ -178,7 +200,10 @@ export function updateRagdolls(dt) {
   acc = Math.min(acc + dt, STEP * 4);
   let steps = 0;
   if (acc >= STEP) for (const rag of active) if (!rag.frozen) placePad(rag);
-  while (acc >= STEP && steps < 4) { world.step(); acc -= STEP; steps++; }
+  while (acc >= STEP && steps < 4) {
+    world.step(); acc -= STEP; steps++;
+    for (const rag of active) if (!rag.frozen) { for (const b of rag.bodies) capBody(b, rag.lim); rag.lim = Math.max(CAP_MIN, rag.lim - STEP * 6); } // (the launch allowance fades to CAP_MIN)
+  }
   for (let i = active.length - 1; i >= 0; i--) {
     const rag = active[i], ch = rag.ch;
     rag.t += dt;
