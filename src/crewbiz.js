@@ -494,7 +494,7 @@ export const gps = (x, z) => ctx?.waypoint?.(x, z);
 // bank), at one of the k 'hq' SPOTS; rooms/WORLD/crewHq/{cid} = { b: spot id, t, by } (rules: the leader writes).
 export const HQ_PRICE = 150000;
 // off until the crewHq rules (tools/rules-hq.mjs) are published: then true (Dain, 2026-12-18: push only what needs no Firebase change)
-export const HQ_ON = false;
+export const HQ_ON = true;
 const ROOM = { print: 'cash', lab: 'weed', dock: 'storage', hq: 'club' };
 export const hqSpots = () => SPOTS.filter((s) => s.k === 'hq');
 let hq = null, hqSub = null, hqFor = '';
