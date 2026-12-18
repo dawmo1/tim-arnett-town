@@ -4,7 +4,7 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { v: '0.10.00', date: '2026-12-19', title: 'The Davenport Bank heist and Instasnap', items: [
+  { v: '0.10.00', date: '2026-12-18', title: 'The Davenport Bank heist and Instasnap', items: [
     'Crew heists: 2 to 4 crewmates rob the vault under the Davenport Bank for $480,000 to $560,000. Plan it in the phone\'s Crew app (Heists tab).',
     'Three setups first: steal the getaway car, take the vault drill from a guarded construction site, and scout the bank (photograph the cameras, the guard, the staff door and the power box).',
     'Go in quiet (cut the power, slip past the guards and cameras, 2 stars) or loud (storm it, hold the hostages, fight SWAT, 4 stars). Quiet turns loud if you\'re spotted.',
