@@ -413,7 +413,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     if (!bare) { // (a landmark hall has its own ceiling and walls)
     const stars = []; for (let i = 0; i < 320; i++) stars.push([(Math.random() - 0.5) * (w - 1), 4.12, (Math.random() - 0.5) * (d - 1), 0, [0xffffff, 0xfff1c4, 0xffd54f, 0xff80df][i % 4]]);
     inst(g, sh.star, sh.glow, stars);
-    for (const [r, y] of [[6.5, 3.98], [4.6, 3.9]]) { const h = new THREE.Mesh(sh.halo, r > 5 ? sh.led2 : sh.led); h.scale.set(r, r, 1.4); h.rotation.x = Math.PI / 2; h.position.set(0, y, 0); g.add(h); }
+    for (const [r, y] of [[6.5, 3.98], [4.6, 3.9]]) { const h = new THREE.Mesh(new THREE.TorusGeometry(r, 0.045, 6, 96), r > 5 ? sh.led2 : sh.led); h.rotation.x = Math.PI / 2; h.position.set(0, y, 0); g.add(h); }
     // gold pilasters with wall lights down both long walls and the back
     const lamps = [];
     for (let x = -16; x <= 16; x += 4) for (const zz of [-D2 + 0.12, D2 - 0.12]) { if (zz > 0 && Math.abs(x) < 6) continue; box(g, 0, 0.32, 4, 0.12, x, 2, zz, sh.gold); lamps.push([x, 2.6, zz + (zz > 0 ? -0.12 : 0.12), 0, 0xffe0a0]); }
@@ -428,8 +428,8 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     // car of the week on a turntable, with glowing aisle lines round it
     const px = -5.5, pz = -3;
     const turn = new THREE.Mesh(sh.turn, sh.mirror); turn.position.set(px, 0.16, pz); g.add(turn);
-    const ring = new THREE.Mesh(sh.halo, sh.led2); ring.scale.set(2.5, 2.5, 1.5); ring.rotation.x = Math.PI / 2; ring.position.set(px, 0.05, pz); g.add(ring);
-    const ring2 = new THREE.Mesh(sh.halo, sh.gold); ring2.scale.set(2.27, 2.27, 1.2); ring2.rotation.x = Math.PI / 2; ring2.position.set(px, 0.33, pz); g.add(ring2);
+    const ring = new THREE.Mesh(sh.halo, sh.led2); ring.scale.set(2.5, 2.5, 0.6); ring.rotation.x = Math.PI / 2; ring.position.set(px, 0.05, pz); g.add(ring);
+    const ring2 = new THREE.Mesh(sh.halo, sh.gold); ring2.scale.set(2.27, 2.27, 0.5); ring2.rotation.x = Math.PI / 2; ring2.position.set(px, 0.33, pz); g.add(ring2);
     fx.turn = new THREE.Group(); fx.turn.position.set(px, 0.33, pz); g.add(fx.turn);
     const top = new THREE.Mesh(sh.turnTop, sh.mirror); fx.turn.add(top);
     try {
