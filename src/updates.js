@@ -4,6 +4,12 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.10.02', date: '2026-12-18', title: 'A better Davenport Bank', items: [
+    'The bank has real front doors now: bronze-framed glass doors that swing open as you walk up.',
+    'No more walking through things in the banking hall: the columns, the teller counter and the writing desks are solid.',
+    'The staff door swings open onto the stairs down, instead of sliding into the wall.',
+    'The vault level is rebuilt: wood panelling, marble pillars, ceiling beams, a proper stairwell, a heavy steel frame round the vault door, a barred gate behind it that slides open, steel columns and caged lights inside.',
+  ] },
   { v: '0.10.01', date: '2026-12-18', title: 'Bank door fix', items: [
     'You can walk into the Davenport Bank again: something invisible was blocking its front door, so the scouting setup and the heist couldn\'t get inside.',
     'Scouting the bank: yellow arrows now float over each thing you still need to photograph.',

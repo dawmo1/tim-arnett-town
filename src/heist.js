@@ -32,7 +32,7 @@ import * as B from './heistbank.js';
 import * as interior from './interiors.js';
 import { V, makeVehicle } from './vehicles.js';
 import { K as EK, person, pose, mission, clearMission, marker, dropMarker, moveMarker, live, beaten, say } from './events/kit.js';
-import { knock, provoke, dropScripted } from './npc.js';
+import { knock, provoke, dropScripted, walkers } from './npc.js';
 import { dropNear } from './events/biz.js';
 import * as W from './world.js';
 
@@ -60,7 +60,7 @@ const changed = () => { try { listener?.(); } catch { /* page gone */ } C.poke?.
 // main.js: { scene, me(), name(), playing(), key(code), others() -> [{ uid, x, y, z, dead }], feed, announce(t, sub, c),
 //   text(from, msg), sound(), place(x, y, z, h), fade(on), camBehind(h), crime(type, x, y, z), holdStars(n), holdLevel(),
 //   stars(), waypoint(x, z), clearWaypoint(x, z), carry(on), remoteBag(uid, on), shots(), save(), busted() }
-export function initHeist(c) { ctx = c; C.hooks.disband.push((id, o) => { if (avail === true && S.rec && onCid === id) o[`${W0}heist/${id}`] = null; }); }
+export function initHeist(c) { ctx = c; B.setWalkers(() => walkers); C.hooks.disband.push((id, o) => { if (avail === true && S.rec && onCid === id) o[`${W0}heist/${id}`] = null; }); }
 export const online = () => !STORY && !!fbDb() && !!net.uid;
 export const ready = () => online() && C.ready() && S.loaded;
 const P = (f = '') => `${W0}heist/${C.myId()}${f ? '/' + f : ''}`;
@@ -312,7 +312,9 @@ async function endWrite(f, id, ok, why) {
 // ---------- each frame (main.js) ----------
 let lastT = 0, slowT = 0;
 export function update(dt) {
-  if (!ctx || STORY) return;
+  if (!ctx) return;
+  try { const me = ctx.me(); B.frontTick(ctx.scene, me, dt, others()); } catch (e) { console.warn('bank door', e); } // (the bank's front doors: always, story too)
+  if (STORY) return;
   const now = performance.now();
   if (now - slowT > 1000) { slowT = now; if (online()) { listen(); probe(); } staleCheck(); const g = fin(); if (g && obj(g.x) && !ending && C.ready() && S.loaded) settle(g); } // (a finished job we haven't settled: offline when it ended, crews not loaded yet, a refused mark)
   const f = fin();
@@ -349,7 +351,7 @@ function run(f, dt) {
   const taken = takenSet(f), mine = myBag(f), K = ctx.key || (() => false);
   propsFor(f);
   if (!inVault && B.vaultRoom() && interior.room !== B.vaultRoom()) B.leaveVault(); // (respawned or pushed out of the room)
-  B.hallState(t, { power: !!f.pw || loud, door: !!f.dg, cones: !f.pw && !loud && !!obj(rec().s)?.scout });
+  B.hallState(t, { dt, power: !!f.pw || loud, door: !!f.dg, cones: !f.pw && !loud && !!obj(rec().s)?.scout });
   B.vaultState(t, dt, { power: !!f.pw || loud, open: !!f.vo, drill: obj(f.dr) && !f.vo ? { jam: !!f.dr.j } : null, taken, cones: !f.pw && !loud });
   // ---- announcements as the job moves on ----
   if (f.al && !L.told.al) { L.told.al = 1; if (f.a !== 'l') { ctx.announce?.('ALARM', 'The bank went loud. The police are on their way', '#e53935'); ctx.sound?.(); } }

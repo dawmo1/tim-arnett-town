@@ -73,7 +73,11 @@ const MODELS = [
   { file: 'figge', x: 109, z: 340, y: 3.4, clear: [[109, 340, 46, 18]], solid: [[109, 340, 46, 18, 19, 7], [66, 340, 4, 18, 7], [152, 340, 4, 18, 7],
     ...roomWalls(109, 340, 0, 78, 36, 7, [['n', -3, 3]]), [141.5, 350, 2.5, 6, 3, 0]] }, // grand lobby (figge_int) from 2nd St; the stair
   { file: 'banktower', x: 141, z: 164.7, y: 8.0, clear: [[141, 164.7, 13.5, 21]], solid: [[141, 164.7, 15.2, 22.9, 68, 14], [141, 179, 15.2, 8.6, 14],
-    ...roomWalls(141, 157, 0, 27, 26, 14, [['n', -2, 2]])], open: [[141, 142.4, 2, 1.9]] }, // banking hall (banktower_int) from 3rd St (open: the front door's way in, kept clear of the model's own collision)
+    ...roomWalls(141, 157, 0, 27, 26, 14, [['n', -2, 2]]),
+    // what stands in the hall (the model makes no collision inside its walk-in rooms): the four columns, the teller counter
+    // with its iron cage, the three writing desks
+    [136.5, 150, 0.62, 0.62, 13.5], [136.5, 164, 0.62, 0.62, 13.5], [148.5, 150, 0.62, 0.62, 13.5], [148.5, 164, 0.62, 0.62, 13.5],
+    [131, 158.5, 0.52, 8.5, 2.7], [140.5, 152, 1.52, 0.52, 1.1], [140.6, 157, 1.52, 0.52, 1.1], [140.7, 162, 1.52, 0.52, 1.1]], open: [[141, 142.4, 2, 1.9]] }, // banking hall (banktower_int) from 3rd St (open: the front door's way in, kept clear of the model's own collision)
   { file: 'putnam', x: 189.5, z: 215.7, y: 6.3, clear: [[189.5, 215.7, 8.5, 20.5]], solid: [[189.5, 215.7, 10.2, 22.1, 49]] },
   { file: 'cityhall', x: 81.5, z: -27.5, y: 12.6, clear: [[81.7, -27.5, 21, 15]], solid: [[81.7, -27.5, 22.9, 17.2, 46, 5], [81.5, -12.85, 3.8, 3.8, 31, 5], [60.2, -27.5, 1.4, 17.2, 6],
     [103, -27.5, 1.6, 17.2, 6], [81.7, -43, 22.9, 1.7, 6], [68.55, -13.4, 9.75, 3.1, 6], [94.65, -13.4, 9.95, 3.1, 6],

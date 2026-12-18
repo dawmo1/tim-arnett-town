@@ -38,7 +38,7 @@ export function hallY() { for (const R of interior.halls) if (R.store?.name === 
 // a beat: points [x, z, wait s, look heading while waiting]; walked at 1.3 m/s, round and round
 export const HALL_GUARDS = [
   [[132.8, 147.2, 3, Math.PI * 0.75], [151.5, 147.2, 2.5, -Math.PI * 0.75], [151.5, 156.5, 3, -Math.PI / 2], [151.5, 147.2, 0]],
-  [[133.8, 152.5, 2.5, Math.PI], [133.8, 167.4, 3, Math.PI / 2], [145.2, 167.4, 2, 0], [145.2, 157, 3.5, Math.PI], [133.8, 157, 0]],
+  [[133.8, 152.5, 2.5, Math.PI], [133.8, 167.4, 3, Math.PI / 2], [145.2, 167.4, 2, 0], [145.2, 159.6, 3.5, Math.PI], [133.8, 159.6, 0]],
 ];
 export const VAULT_GUARDS = [[[-4.6, -8.4, 3, 0], [4.6, -8.4, 2.5, 0], [4.6, -1.8, 3, Math.PI], [-4.6, -1.8, 2.5, Math.PI]]];
 // loud: the people in the hall when you storm it (tellers behind the counter, customers out front), and where they kneel
@@ -111,6 +111,17 @@ function tex() {
     red: new THREE.MeshBasicMaterial({ color: 0xff2a2a }), green: new THREE.MeshBasicMaterial({ color: 0x2aff6a }), lamp: new THREE.MeshBasicMaterial({ color: 0xfff3d6 }),
     cone: new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide }),
     sign: new THREE.MeshBasicMaterial({ map: textTexture(['STAFF ONLY', 'VAULT LEVEL'], { w: 256, h: 128, bg: '#b71c1c', fg: '#ffffff', size: 40 }) }),
+    well: new THREE.MeshBasicMaterial({ map: canvasTex(128, 256, (x, w, h) => { // a stairwell going down, lit from below
+      const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#2a2c2f'); gr.addColorStop(1, '#8d8a80'); x.fillStyle = gr; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < 9; i++) { const yy = 90 + i * 19, sh = 40 + i * 14; x.fillStyle = `rgb(${sh},${sh},${sh - 6})`; x.fillRect(8 + i * 2, yy, w - 16 - i * 4, 7); }
+      x.fillStyle = '#ffe9a8'; x.fillRect(50, 20, 28, 8); x.fillStyle = '#2c2c2c'; x.fillRect(4, 60, 6, h); x.fillRect(w - 10, 60, 6, h);
+    }) }),
+    glass: new THREE.MeshStandardMaterial({ color: 0xa9c8d2, transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide }),
+    bronze: new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: 0.35, metalness: 0.85 }),
+    walnut: new THREE.MeshStandardMaterial({ color: 0x4a2e1a, roughness: 0.55 }),
+    marble: new THREE.MeshStandardMaterial({ color: 0xe6dcc8, roughness: 0.3 }),
+    plaque: new THREE.MeshBasicMaterial({ map: textTexture(['DAVENPORT BANK'], { w: 512, h: 96, bg: '#1d1a14', fg: '#e3c26a', size: 52 }) }),
+    vsign: new THREE.MeshBasicMaterial({ map: textTexture(['STREET LEVEL', 'EXIT'], { w: 256, h: 128, bg: '#1b5e20', fg: '#ffffff', size: 38 }) }),
     pbox: new THREE.MeshBasicMaterial({ map: textTexture(['DANGER', 'HIGH VOLTAGE'], { w: 256, h: 160, bg: '#fdd835', fg: '#111111', size: 44, border: '#111111' }) }),
   };
   for (const m of Object.values(T)) if (m.map) m.map.userData.keep = true; // (shared: a room's drop() leaves them be)
@@ -146,9 +157,11 @@ export function buildHall(scene) {
   const t = tex(), boxes = [];
   // the staff door in the south wall's east end: a steel door in a frame, a keypad, the sign
   const dz = HALL.z1 - 0.06;
-  bx(g, t.dark, 1.7, 2.6, 0.14, STAIRS.x, y, dz);
-  const door = bx(g, t.steel, 1.3, 2.3, 0.08, STAIRS.x, y, dz - 0.1);
-  bx(g, 0x222222, 0.04, 0.3, 0.05, STAIRS.x - 0.5, y + 1.0, dz - 0.15);
+  bx(g, t.dark, 0.2, 2.6, 0.22, STAIRS.x - 0.75, y, dz - 0.05); bx(g, t.dark, 0.2, 2.6, 0.22, STAIRS.x + 0.75, y, dz - 0.05); bx(g, t.dark, 1.7, 0.25, 0.22, STAIRS.x, y + 2.35, dz - 0.05); // the frame
+  const well = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.35), t.well); well.position.set(STAIRS.x, y + 1.175, dz - 0.01); well.rotation.y = Math.PI; g.add(well); // the stairs down behind it
+  const door = new THREE.Group(); door.position.set(STAIRS.x + 0.65, y, dz - 0.1); g.add(door); // (hinged on its east side, opens into the hall)
+  bx(door, t.steel, 1.3, 2.33, 0.08, -0.65, 0, 0); bx(door, 0x6f767d, 1.1, 0.06, 0.1, -0.65, 1.0, 0); bx(door, 0x222222, 0.06, 0.06, 0.24, -1.15, 1.0, -0.05); // the leaf, a kick rail, the handle
+  bx(g, 0x222222, 0.04, 0.3, 0.05, STAIRS.x - 0.5, y + 1.0, dz - 0.25);
   const pad = bx(g, 0x1b1d20, 0.16, 0.24, 0.05, STAIRS.x + 1.05, y + 1.2, dz - 0.1);
   const padLed = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), t.red); padLed.position.set(STAIRS.x + 1.05, y + 1.4, dz - 0.14); g.add(padLed);
   const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.5), t.sign); sg.position.set(STAIRS.x, y + 2.85, dz - 0.16); sg.rotation.y = Math.PI; g.add(sg);
@@ -178,7 +191,8 @@ export function hallState(t, o) {
   H.plamp.material = o.power ? tex().red : tex().green;
   H.pdoor.rotation.y = o.power ? -1.2 : 0;
   H.padLed.material = o.door ? tex().green : tex().red;
-  H.door.position.x = STAIRS.x + (o.door ? 1.15 : 0); // (slides aside into the wall)
+  H.doorK = (H.doorK || 0) + ((o.door ? 1 : 0) - (H.doorK || 0)) * Math.min(1, (o.dt || 0.016) * 3);
+  H.door.rotation.y = -H.doorK * 1.6; // (swings open into the hall)
 }
 
 // ---------- the vault level ----------
@@ -220,7 +234,7 @@ export function buildVault(scene) {
   wall(-VW + 0.6, (VDOOR + VZ1) / 2, 0.9, VZ1 - VDOOR, vc); wall(VW - 0.6, (VDOOR + VZ1) / 2, 0.9, VZ1 - VDOOR, vc);
   wall(0, VZ1 + 0.3, VW * 2, 0.6, vc);
   // deposit boxes lining the vault walls
-  const dbm = t.boxes.clone(); dbm.map = t.boxes.map.clone(); dbm.map.userData = {}; dbm.map.needsUpdate = true; // (its own copy: freed with the room, unlike the shared one) dbm.map.repeat.set(5, 2);
+  const dbm = t.boxes.clone(); dbm.map = t.boxes.map.clone(); dbm.map.userData = {}; dbm.map.needsUpdate = true; dbm.map.repeat.set(5, 2); // (its own copy: freed with the room, unlike the shared one)
   const dep = new THREE.Mesh(new THREE.PlaneGeometry(VZ1 - VDOOR - 1, 2.6), dbm);
   for (const sgn of [-1, 1]) { const m = dep.clone(); m.position.set(sgn * (VW - 1.06), 1.5, (VDOOR + VZ1) / 2 + 0.2); m.rotation.y = -sgn * Math.PI / 2; g.add(m); }
   const back = new THREE.Mesh(new THREE.PlaneGeometry(VW * 2 - 2.4, 2.6), dbm); back.position.set(0, 1.5, VZ1 - 0.01); back.rotation.y = Math.PI; g.add(back);
@@ -252,17 +266,47 @@ export function buildVault(scene) {
   bx(g, 0x5a4636, 3.0, 0.9, 0.8, 0, 0, VZ1 - 0.9); solid(0, VZ1 - 0.9, 3.0, 0.8, 0.9);
   for (let i = 0; i < 10; i++) bx(g, t.gold, 0.26, 0.09, 0.12, -1.2 + (i % 5) * 0.6, 0.9 + Math.floor(i / 5) * 0.09, VZ1 - 0.9);
   // the antechamber: a guard's desk with monitors, a bench, a fire extinguisher, the camera
-  bx(g, 0x4e3b2b, 1.8, 0.78, 0.8, -4.4, 0, -6.0); solid(-4.4, -6.0, 1.8, 0.8, 0.85);
-  for (const dx of [-0.45, 0.45]) { bx(g, 0x111317, 0.6, 0.38, 0.06, -4.4 + dx, 0.85, -6.3); }
-  bx(g, 0x6b5b4b, 0.5, 0.45, 2.4, VW - 0.4, 0, -6.5); solid(VW - 0.4, -6.5, 0.5, 2.4, 0.5);
+  bx(g, 0x4e3b2b, 0.8, 0.78, 1.8, -VW + 0.55, 0, -5.1); solid(-VW + 0.55, -5.1, 0.8, 1.8, 0.85);
+  for (const dz of [-0.45, 0.45]) { const mon = bx(g, 0x111317, 0.06, 0.38, 0.6, -VW + 0.3, 0.85, -5.1 + dz); void mon; const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.3), t.green); scr.material = new THREE.MeshBasicMaterial({ color: 0x2d6a8a }); scr.position.set(-VW + 0.34, 1.04, -5.1 + dz); scr.rotation.y = Math.PI / 2; g.add(scr); }
+  bx(g, 0x222428, 0.5, 0.5, 0.5, -VW + 1.3, 0, -5.1); // the chair
+  bx(g, 0x6b5b4b, 0.5, 0.45, 2.0, VW - 0.4, 0, -5.0); solid(VW - 0.4, -5.0, 0.5, 2.0, 0.5);
   bx(g, 0xc62828, 0.18, 0.55, 0.18, -VW + 0.25, 0.4, -2.0);
   const cams = VAULT_CAMS.map(([x, z, h, ch]) => ({ sw: camMesh(g, x, ch, z, h), cone: coneMesh(g, x, 0, z) }));
   for (const [lx, lz] of [[-3, -8], [3, -8], [-3, -3], [3, -3], [0, 5.3]]) bx(g, t.lamp, 0.6, 0.04, 0.6, lx, VCH - 0.06, lz);
+  // ---- structure (Dain 2026-12-18: "the vault has zero structure") ----
+  // the antechamber: walnut wainscot with a brass rail, marble pilasters, beams across the ceiling, a border and a seal in the floor
+  for (const sgn of [-1, 1]) {
+    bx(g, t.walnut, 0.06, 1.1, VDOOR - VZ0 - 0.3, sgn * (VW - 0.03), 0, (VZ0 + VDOOR) / 2);
+    bx(g, t.bronze, 0.08, 0.05, VDOOR - VZ0 - 0.3, sgn * (VW - 0.04), 1.1, (VZ0 + VDOOR) / 2);
+    for (const z of [-9.5, -6.5, -3.5, -0.6]) { bx(g, t.marble, 0.3, VCH, 0.6, sgn * (VW - 0.15), 0, z); solid(sgn * (VW - 0.15), z, 0.3, 0.6, VCH); }
+  }
+  for (const sgn of [-1, 1]) { bx(g, t.walnut, VW - 1.8, 1.1, 0.06, sgn * (VW / 2 + 0.9), 0, VZ0 + 0.03); bx(g, t.walnut, VW - 1.7, 1.1, 0.06, sgn * (VW / 2 + 0.85), 0, VDOOR - 0.48); }
+  for (const z of [-9.5, -6.5, -3.5, -0.6]) bx(g, 0xcfc4ad, VW * 2, 0.35, 0.4, 0, VCH - 0.35, z);
+  bx(g, 0x8a7d66, VW * 2 - 0.6, 0.012, 0.18, 0, 0.0, VZ0 + 0.5); bx(g, 0x8a7d66, VW * 2 - 0.6, 0.012, 0.18, 0, 0.0, VDOOR - 1.2);
+  for (const sgn of [-1, 1]) bx(g, 0x8a7d66, 0.18, 0.012, VDOOR - VZ0 - 1.7, sgn * (VW - 0.55), 0.0, (VZ0 + VDOOR) / 2 - 0.35);
+  const seal = new THREE.Mesh(new THREE.CircleGeometry(1.3, 40), t.plate); seal.rotation.x = -Math.PI / 2; seal.position.set(0, 0.015, -5.6); g.add(seal);
+  // the stairwell: side walls you can't walk through, a rail each side, the exit sign
+  solid(-1.1, VZ0 - 1.3, 0.2, 2.6, VCH); solid(1.1, VZ0 - 1.3, 0.2, 2.6, VCH);
+  for (const sgn of [-1, 1]) for (let i = 0; i < 3; i++) bx(g, t.bronze, 0.05, 0.05, 2.4, sgn * 0.85, 0.95 + i * 0.6, VZ0 - 1.3);
+  const es = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), t.vsign); es.position.set(0, VCH - 0.45, VZ0 + 0.02); g.add(es);
+  // the vault door's surround: a square steel frame round the ring with bolt heads, and a lamp over it
+  bx(g, t.steel, 4.4, 0.4, 0.3, 0, 3.25, VDOOR - 0.62); bx(g, t.steel, 0.45, 3.25, 0.3, -2.0, 0, VDOOR - 0.62); bx(g, t.steel, 0.45, 3.25, 0.3, 2.0, 0, VDOOR - 0.62);
+  for (let k = 0; k < 10; k++) { const yy = 0.3 + k * 0.32; for (const xx of [-2.0, 2.0]) bx(g, t.dark, 0.08, 0.08, 0.05, xx, yy, VDOOR - 0.79); }
+  const dl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), t.red); dl.position.set(0, 3.5, VDOOR - 0.8); g.add(dl);
+  // the day gate behind the round door: steel bars that slide aside once the door's open
+  const gate = new THREE.Group(); gate.position.set(0, 0, VDOOR + 0.55); g.add(gate);
+  bx(gate, t.dark, 3.3, 0.08, 0.08, 0, 0.05, 0); bx(gate, t.dark, 3.3, 0.08, 0.08, 0, 3.05, 0); bx(gate, t.dark, 3.3, 0.06, 0.06, 0, 1.55, 0);
+  for (let k = 0; k < 13; k++) bx(gate, t.steel, 0.045, 3.0, 0.045, -1.6 + k * 0.267, 0.1, 0);
+  // inside the vault: steel columns in the corners, beams, caged lights, tread-plate seams
+  for (const [x, z] of [[-VW + 1.35, VDOOR + 0.85], [VW - 1.35, VDOOR + 0.85], [-VW + 1.35, VZ1 - 0.4], [VW - 1.35, VZ1 - 0.4]]) { bx(g, t.steel, 0.4, VCH, 0.4, x, 0, z); solid(x, z, 0.4, 0.4, VCH); }
+  for (const z of [3.0, 6.0, 9.0]) bx(g, 0x5e646a, VW * 2 - 2, 0.3, 0.25, 0, VCH - 0.3, z);
+  for (const z of [2.4, 4.8, 7.2]) bx(g, 0x63696f, VW * 2 - 2.2, 0.01, 0.05, 0, 0.001, z);
+  for (const [lx, lz] of [[-3, 4.5], [3, 4.5], [-3, 8], [3, 8]]) { bx(g, t.lamp, 0.5, 0.05, 0.5, lx, VCH - 0.42, lz); bx(g, t.dark, 0.55, 0.22, 0.03, lx, VCH - 0.62, lz - 0.27); bx(g, t.dark, 0.55, 0.22, 0.03, lx, VCH - 0.62, lz + 0.27); }
   addBoxes(owner, boxes);
   R = { kind: 'heistvault', under: true, store: { name: 'Bank vault', alarmed: false, alarm: false, progress: 0, cooldown: 0 },
     group: g, owner, people: [], x: VAULT.x, y, z: VAULT.z, w: VW * 2, d: VZ1 - VZ0, cs: 1, sn: 0, exit: null, ceil: VCH - 0.2, half: [VW, (VZ1 - VZ0) / 2], story: true,
     lx: VAULT.x, ly: 3.0, lz: VAULT.z - 2, light: [0xfff1dc, 16],
-    hinge, drill, bit, dled, carts, cams, doorOpen: 0,
+    hinge, drill, bit, dled, carts, cams, gate, dl, doorOpen: 0,
     onLeave() { removeBoxes(owner); removeBoxes(owner + '-door'); R = null; } };
   return R;
 }
@@ -276,6 +320,7 @@ export function vaultState(t, dt, o) {
   if (R.doorOpen !== want) {
     R.doorOpen = want ? Math.min(1, R.doorOpen + dt * 0.25) : 0;
     R.hinge.rotation.y = -R.doorOpen * 1.75;
+    R.gate.position.x = Math.max(0, Math.min(1, (R.doorOpen - 0.15) / 0.3)) * 3.2; R.dl.material = R.doorOpen > 0.3 ? tex().green : tex().red;
     if (R.doorOpen >= 0.35 && want) { removeBoxes(R.owner + '-door'); const i = VBLOCK.findIndex((b) => b[1] === VDOOR - 0.45); if (i >= 0) VBLOCK.splice(i, 1); }
   }
   R.drill.visible = !!o.drill && R.doorOpen < 0.05;
@@ -283,4 +328,45 @@ export function vaultState(t, dt, o) {
   R.carts.forEach((c, i) => { c.cash.visible = !o.taken.has(i); });
 }
 // open at once (a game that joins after the vault was opened)
-export function vaultOpenNow() { if (!R) return; R.doorOpen = 1; R.hinge.rotation.y = -1.75; removeBoxes(R.owner + '-door'); const i = VBLOCK.findIndex((b) => b[1] === VDOOR - 0.45); if (i >= 0) VBLOCK.splice(i, 1); }
+export function vaultOpenNow() { if (!R) return; R.doorOpen = 1; R.hinge.rotation.y = -1.75; R.gate.position.x = 3.2; R.dl.material = tex().green; removeBoxes(R.owner + '-door'); const i = VBLOCK.findIndex((b) => b[1] === VDOOR - 0.45); if (i >= 0) VBLOCK.splice(i, 1); }
+
+// ---------- the front doors (3rd St): bronze-framed glass double doors that swing in as anyone walks up ----------
+// Built whenever you're near the bank (heist.js update, every mode), not only during a job.
+let FD = null;
+const FRONT_Z = HALL.z0; // the hall's north wall (inside face): the doors hang in its 4 m opening, x 139-143
+function buildFront(scene) {
+  const t = tex(), y = hallY(), g = new THREE.Group(); scene.add(g);
+  const leaf = (sgn) => { // sgn -1: the west leaf (hinged at x 139), +1: the east one (hinged at 143)
+    const p = new THREE.Group(); p.position.set(141 + sgn * 2, y, FRONT_Z + 0.05); g.add(p);
+    const o = -sgn; // (the leaf runs from the hinge towards the middle)
+    bx(p, t.bronze, 0.09, 3.0, 0.07, o * 0.045, 0, 0); bx(p, t.bronze, 0.09, 3.0, 0.07, o * 1.935, 0, 0); // stiles
+    bx(p, t.bronze, 1.98, 0.12, 0.07, o * 0.99, 0, 0); bx(p, t.bronze, 1.98, 0.09, 0.07, o * 0.99, 2.91, 0); bx(p, t.bronze, 1.98, 0.3, 0.075, o * 0.99, 0.12, 0); // rails, kick plate
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.5), t.glass); gl.position.set(o * 0.99, 1.67, 0); p.add(gl);
+    for (const dz of [-0.07, 0.07]) bx(p, t.bronze, 0.04, 0.9, 0.04, o * 1.75, 0.6, dz); // pull handles, both sides
+    return p;
+  };
+  const L = leaf(-1), Rl = leaf(1);
+  // the frame round the opening, the transom over the doors and the name plaque outside
+  bx(g, t.bronze, 0.16, 4.0, 0.2, 138.92, y, FRONT_Z); bx(g, t.bronze, 0.16, 4.0, 0.2, 143.08, y, FRONT_Z); bx(g, t.bronze, 4.32, 0.14, 0.2, 141, y + 3.0, FRONT_Z); bx(g, t.bronze, 4.32, 0.12, 0.2, 141, y + 3.9, FRONT_Z);
+  const tr = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 0.76), t.glass); tr.position.set(141, y + 3.52, FRONT_Z); g.add(tr);
+  for (const x of [140, 141, 142]) bx(g, t.bronze, 0.04, 0.76, 0.06, x, y + 3.14, FRONT_Z);
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.62), t.plaque); pl.position.set(141, y + 4.45, FRONT_Z - 0.62); pl.rotation.y = Math.PI; g.add(pl);
+  const gy = W.groundHeight(141, FRONT_Z - 1.2);
+  bx(g, 0x3a2a22, 3.6, 0.03, 1.4, 141, Math.max(gy, y) + 0.005, FRONT_Z - 1.0); // a doormat outside
+  return { g, L, R: Rl, y, k: 0 };
+}
+function dropFront() { if (!FD) return; FD.g.parent?.remove(FD.g); FD.g.traverse((m) => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); }); FD = null; }
+export function frontTick(scene, me, dt, others = []) {
+  const mx = me.veh ? me.veh.x : me.x, mz = me.veh ? me.veh.z : me.z;
+  if (!scene || Math.hypot(mx - 141, mz - FRONT_Z) > 150 || me.y < W.groundHeight(BANK.x, BANK.z) - 100) { dropFront(); return; }
+  if (FD && Math.abs(FD.y - hallY()) > 0.3) dropFront(); // (the hall loaded after: its floor height)
+  if (!FD) FD = buildFront(scene);
+  const by = (p) => p && Math.abs(p.x - 141) < 3.4 && Math.abs(p.z - FRONT_Z) < 3.6 && Math.abs((p.y ?? FD.y) - FD.y) < 3;
+  let want = !me.veh && by(me);
+  if (!want) for (const o of others) if (by(o)) { want = true; break; }
+  if (!want) for (const w of walkersNear()) if (by(w)) { want = true; break; }
+  FD.k += ((want ? 1 : 0) - FD.k) * Math.min(1, dt * 4.5);
+  FD.L.rotation.y = -FD.k * 1.45; FD.R.rotation.y = FD.k * 1.45; // (both swing in, into the hall)
+}
+let walkersNear = () => [];
+export function setWalkers(fn) { walkersNear = fn; }
