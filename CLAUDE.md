@@ -8,6 +8,7 @@ This file is the starting point for any new session working on this repo. Read i
 
 ## Working with Dain
 
+- **Online only from now on (Dain, 2026-12-18: "i don't care much about the story mode anymore i wanna focus fully on online"):** new work goes into online; the planned Fable story overhaul is shelved. Story mode stays in the game as it is (beta), with no new story work unless he asks.
 - **Pushes (Dain, 2026-12-13):** he asked to hold pushes while story mode is being built, then said "push all" for 0.9.05. Commit locally and push only when he says so.
 - **Story Mode released as a beta (Dain, 2026-12-15, local):** `STORY_OUT = true` in main.js opens it for everyone (false locks it behind the debug code again); `index.html` now ships it open. The chooser's Story card has a red RELEASED: BETA sticker (`.mdBeta`) and a count of people in Story Mode (`net.story`, from `storyLive/{uid}` = server time, stamped every 30 s by story games (`storyBeat` in net.js, after `storyPull` signs in), counted under 2 min old, stale over 5 min deleted by anyone; needs the `storyLive` rule published). (A one-time release pop-up shipped in 0.9.23 and was pulled at Dain's ask.)
 - **Story Mode lock (Dain, 2026-12-13, live in 0.9.02; lifted 2026-12-15, see above):** Story Mode is greyed out with SOON until the Debug code box in Settings gets ##### (checked as a hash, `DEV_HASH` in main.js; unlocks this browser via localStorage `tat-dev-story`). `index.html` ships the locked look so a stale cached script can't show it open. The repo is public, so anything pushed (story mode included) can be read by anyone.
@@ -292,7 +293,7 @@ python3 tools/serve.py 8765
 
 - **Story rejoin (Dain, 2026-12-15):** every load starts with the vape meter full (`rage.js`). Flynn spawns at 931 Robin Ct with the Escape in the driveway (`story.joined` from `startGame` → `escape.sendHome`), unless a main mission is half done (`story.midMission()`: `prog.cp`), then where he was with the Escape parked on the nearest street (`escape.parkNear`). The phone's Mechanic in story mode brings the Escape (`callMechanic`'s STORY branch; refused during a mission or cut-scene).
 
-### Planned: Fable story-mode overhaul (Dain, 2026-12-15: go given, starts once the Fable online check (round 2) is done)
+### Shelved (Dain, 2026-12-18: online only): Fable story-mode overhaul (was planned 2026-12-15)
 
 - A Fable model goes through all of story mode (Missions 1-6, the freeplay between them, every side job, Tim's drops, the
   checkpoints and restarts) to completely overhaul it, patch every bug and polish it: play each mission start to finish
