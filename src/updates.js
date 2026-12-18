@@ -4,7 +4,12 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { v: '0.10.02', date: '2026-12-18', title: 'A better Davenport Bank', items: [
+  { v: '0.10.02', date: '2026-12-18', title: 'A better Davenport Bank, smoother landings, crew business fixes', items: [
+    'Business jobs finish when you pull up out front: businesses set back from the street (strip malls, buildings in their own lot) never counted the delivery, so the job hung until it failed.',
+    'Landing planes and the fighter jet is much more forgiving: a little steering on final, a firm touchdown or a slightly steep approach no longer blows you up, and the jet lowers its landing gear by itself if you forget. Real nose-dives still crash.',
+    'Crews can own more than one crew business again (a print shop, a drug lab and a dock together), and buying one always uses the treasury\'s up-to-date balance.',
+    'You can walk into your crew\'s businesses now: a green ring and a sign with your crew tag mark the door, press E to go in.',
+    'Insurance is cheaper: registering a vehicle costs about a quarter less, and Mostly Mutual claims on a destroyed car are cheaper too.',
     'The bank has real front doors now: bronze-framed glass doors that swing open as you walk up.',
     'No more walking through things in the banking hall: the columns, the teller counter and the writing desks are solid.',
     'The staff door swings open onto the stairs down, instead of sliding into the wall.',

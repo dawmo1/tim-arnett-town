@@ -248,4 +248,16 @@ function bizPage(list, btn, said, twice, api, r) {
     list.append(card);
   }
   if (job) list.append(h('p.rkNote', 'You are on a job for the crew: follow the mission line.'));
+  // the crew hangout: one building per crew, bought by the leader from their own bank, a club room to meet in
+  if (!CB.HQ_ON) return;
+  const hq = CB.myHq(), hs = hq && CB.spotById(hq.b);
+  list.append(h('h4.rkH', hs ? `Crew hangout · ${hs.name}` : 'Crew hangout'));
+  const hc = h('div.rkCard', h('p.rkNote', hs ? `Your crew's own club in ${hs.area}. Anyone in the crew walks in at the door (E).` : `A club of your own for the crew to meet in: bar, lounge, music. The leader buys it from their own bank for ${money(CB.HQ_PRICE)}, no upkeep.`));
+  const ha = [];
+  if (hs) ha.push(btn('GPS', hs.area, () => { CB.gps(hs.x, hs.z); api.note(`Waypoint set: ${hs.name}`); }));
+  if (r === 2) for (const sp of CB.hqSpots()) if (sp.id !== hq?.b) { const bad = CB.hqBlock(sp.id); ha.push(twice('hq' + sp.id, (hs ? 'Move to ' : '') + sp.name, bad || `${sp.area} · ${money(CB.HQ_PRICE)} from your bank`, () => CB.buyHq(sp.id), 'The crew hangout is yours')); }
+  if (r === 2 && hs) ha.push(twice('hqsell', 'Give it up', 'Nothing comes back', () => CB.sellHq(), 'Hangout given up'));
+  if (r !== 2 && !hs) hc.append(h('p.rkNote', 'Your leader can buy one.'));
+  if (ha.length) hc.append(h('div.rkActs', ha));
+  list.append(hc);
 }

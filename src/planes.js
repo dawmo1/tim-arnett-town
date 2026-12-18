@@ -37,7 +37,7 @@ export function stepPlane(v, inp, dt, hitWalls) {
   sp += ((alive ? v.thr * thrust * ab : 0) - thrust * drag * (sp / vmax) ** 2 - 9.8 * Math.sin(v.pitch)) * dt;
   if (onGround) {
     const rough = land && [W.C.lawn, W.C.park, W.C.wood, W.C.sand, W.C.cemetery].includes(W.classAt(v.x, v.z));
-    sp -= (0.4 + (rough ? 1.2 : 0) + (inp.brake && v.thr === 0 ? 6 : 0)) * dt;
+    sp -= (0.4 + (rough ? 1.2 : 0) + (inp.brake && v.thr === 0 ? (T.jet ? 11 : 6) : 0)) * dt;
   }
   sp = clamp(sp, 0, vmax * (T.jet ? 1.6 : 1.3));
   const lift = smooth(T.stall * 0.7, T.stall, sp); // 0 = no lift .. 1 = flying
@@ -54,14 +54,18 @@ export function stepPlane(v, inp, dt, hitWalls) {
     if (!pin) v.pitch += (0.03 - v.pitch) * 0.3 * dt; // trimmed: drifts back toward level flight
     if (v.y - ground > 1.5 || lift > 0.6) v.pitch -= (1 - lift) * 0.9 * dt; // stall: the nose falls through (not on a hop over a bump while taxiing)
     v.pitch = clamp(v.pitch, -0.8, T.jet ? 0.9 : 0.5);
-    v.roll += (-steer * (T.rollMax || 0.75) - v.roll) * Math.min(1, dt * (T.jet ? 3.2 : 2.2));
+    const low = v.y - ground < 8 ? 0.3 : 1; // close to the ground the bank stays shallow, so a steering touch on final can't dip a wing in
+    v.roll += (-steer * (T.rollMax || 0.75) * low - v.roll) * Math.min(1, dt * (T.jet ? 3.2 : 2.2));
     v.w = -(9.8 * Math.tan(v.roll) / Math.max(18, sp)) * 2.2 * T.turn; // banked turn (right bank = h decreasing)
   }
   if (!alive) v.w *= 0.3;
   v.h += v.w * dt;
   // where it goes: along the nose with lift, sinking without
   const want = sp * Math.sin(v.pitch) * lift - (1 - lift) * 9 - (1 - Math.cos(v.roll)) * 5 * lift;
-  const cushion = !onGround && v.y - ground < 5 && v.pitch > -0.15 && sp > T.stall * 0.6; // ground effect: a shallow approach settles softly
+  const cushion = !onGround && v.y - ground < 6 && v.pitch > -0.3 && sp > T.stall * 0.6;
+  if (cushion && !pin && v.pitch < 0.02) v.pitch += (0.02 - v.pitch) * Math.min(1, dt * 1.5); // a gentle flare on its own over the runway
+  // the jet lowers its gear by itself when it's sinking near the ground (a forgotten G was a belly landing and a fireball)
+  if (T.jet && !onGround && !v.gear && v.y - ground < 30 && v.vy < -0.5 && sp < T.stall * 1.8) v.gear = 1; // ground effect: a shallow approach settles softly
   v.vy += ((cushion ? Math.max(want, -2.5) : want) - v.vy) * Math.min(1, dt * (onGround ? 10 : 3));
   if (onGround && v.vy < 0) v.vy = 0;
   const fx = Math.sin(v.h), fz = Math.cos(v.h), hs = sp * Math.cos(v.pitch);
@@ -82,9 +86,9 @@ export function stepPlane(v, inp, dt, hitWalls) {
   if (v.y <= g2) {
     if (!onGround) {
       const down = -v.vy; v.landed = down;
-      let crash = down > 4.5 ? down * 2.5 : 0;
-      if (Math.abs(v.roll) > 0.45 || v.pitch < -0.2) crash += sp * 1.3; // cartwheel / nose-in
-      if (T.jet && !v.gear) crash += 10 + sp * 0.6; // belly landing
+      let crash = down > (T.jet ? 7.5 : 6.5) ? down * 2.5 : 0; // the gear soaks up a firm landing; a drop over ~6.5 m/s (the jet's 7.5) is a crash
+      if (Math.abs(v.roll) > 0.7 || (v.pitch < -0.35 && down > 2)) crash += sp * 1.3; // wing tip in / nose dug in
+      if (T.jet && !v.gear && sp > T.stall * 1.2) crash += 10 + sp * 0.6; // a fast belly landing (a slow one scrapes to a stop)
       if (crash) { impact = Math.max(impact, crash); v.hit = { imp: crash, cp: [v.x + fx * T.len * 0.4, v.z + fz * T.len * 0.4], nx: -fx, nz: -fz, wall: true }; sp *= 0.4; }
     }
     if (!W.isLand(v.x, v.z)) { v.sinkT = (v.sinkT || 0) + dt; sp *= Math.exp(-2.5 * dt); v.y = g2 - Math.min(2.2, v.sinkT * 0.7); }

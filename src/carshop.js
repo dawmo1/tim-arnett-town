@@ -127,8 +127,8 @@ export const streetValue = (ti) => (priceOf(ti) ? Math.min(1800, Math.max(90, Ma
 // $250 at least): cheap runabouts ~15% + $200, everyday cars and trucks 18% + $500, sports / luxury / big rigs 22% + $1,500
 export const trackerPrice = (ti) => {
   const p = priceOf(ti); if (!p) return 0;
-  const [k, add] = p < 5000 ? [0.15, 200] : p < 40000 ? [0.18, 500] : [0.22, 1500];
-  return Math.max(300, Math.round((p * k + add) / 50) * 50);
+  const [k, add] = p < 5000 ? [0.12, 150] : p < 40000 ? [0.14, 400] : [0.17, 1200]; // (about a quarter cheaper, Dain 2026-12-18: was 15% + $200 / 18% + $500 / 22% + $1,500, $300 at least)
+  return Math.max(250, Math.round((p * k + add) / 50) * 50);
 };
 // a repair at a mod shop: by how badly it's hurt (engine / body health, dents, tyres, glass, lights), dearer for dearer
 // vehicles (Dain, 2026-12-14: was a flat $150). A scrape on a hatchback ~$100; a sedan nearly wrecked ~$2,000.
@@ -140,8 +140,9 @@ export function repairPrice(v) {
   const raw = 80 + hpLoss * 1400 + dent * 600 + flats * 90 + wins * 60 + (v.brokenHead ? 80 : 0) + (v.brokenTail ? 50 : 0);
   return Math.max(50, Math.round((raw * (1 + Math.min(3, priceOf(v.ti) / 40000))) / 10) * 10);
 }
-// Mostly Mutual: replacing a destroyed personal vehicle (cut by 30% on 2026-12-09: 3.5% of the price, $70 at least)
-export const claimFee = (ti) => Math.max(70, Math.round((priceOf(ti) * 0.035) / 10) * 10);
+// Mostly Mutual: replacing a destroyed personal vehicle (cut by 30% on 2026-12-09: 3.5% of the price, $70 at least;
+// cheaper again on 2026-12-18, Dain: 2.5%, $50 at least)
+export const claimFee = (ti) => Math.max(50, Math.round((priceOf(ti) * 0.025) / 10) * 10);
 export const STREET_COOLDOWN = 15 * 60 * 1000; // each shop buys one street car every 15 minutes (real time; Dain 2026-12-14, was one sale anywhere every 30)
 
 // 0..1 bars for the listing cards. Road vehicles against each other; aircraft and boats on their own scale.

@@ -566,6 +566,24 @@
             }
           }
         },
+        "crewHq": {
+          "$cid": {
+            ".write": "auth != null && $room === 'WORLD' && (root.child('rooms/WORLD/crews/' + $cid + '/by').val() === auth.uid || (!newData.exists() && !root.child('rooms/WORLD/crews/' + $cid).exists()))",
+            ".validate": "!newData.exists() || newData.hasChildren(['b', 't', 'by'])",
+            "b": {
+              ".validate": "newData.isString() && (newData.val() === 'hq-dav' || newData.val() === 'hq-ri' || newData.val() === 'hq-mol' || newData.val() === 'hq-bet')"
+            },
+            "t": {
+              ".validate": "newData.isNumber() && (newData.val() === now || newData.val() === data.val())"
+            },
+            "by": {
+              ".validate": "newData.val() === auth.uid"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
         "heist": {
           "$cid": {
             ".write": "auth != null && $room === 'WORLD' && !newData.exists() && !newData.parent().parent().child('crews/' + $cid).exists()",

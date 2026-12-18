@@ -31,6 +31,9 @@ import * as C from './crews.js';
 import { V } from './vehicles.js';
 import { startCrewJob, busy as bizBusy } from './biz.js';
 import { SPOTS } from './city/crewspots.js';
+import * as THREE from 'three';
+import * as Wd from './world.js';
+import { textTexture } from './util.js';
 
 // price / upkeep (a day) from the treasury; cap: units of stock (and of supplies); unit: what a unit sells for;
 // secs: a unit every secs while someone's online; supc: a unit of supplies bought; run: supplies a supply run brings;
@@ -176,6 +179,10 @@ async function act(fn) {
 const P = (k, f = '') => `${W}cbiz/${C.myId()}/${k}${f ? '/' + f : ''}`;
 const stamp = (k, i) => ({ [`rl/${net.uid}/${k}`]: { t: TS(), i } });
 const bank = () => num(C.mine()?.bk);
+// the treasury as the server has it right now (a write right after another one used to go out with a stale copy and be
+// refused: the rules want the exact amount taken off: Dain 2026-12-18 "people aren't able to own multiple crew businesses")
+async function liveBank(id = C.myId()) { const d = fbDb(); return num((await d.M.get(d.M.ref(d.db, `${W}crews/${id}/bk`))).val()); }
+let boughtAt = 0; // (the rules allow one purchase a minute)
 const myName = () => String(ctx?.name?.() || 'Player').slice(0, 16) || 'Player';
 function reward(k, a, why) { a = Math.round(a); if (a < 1) return; addBank(a, why); ctx.feed?.(`${why}: +${fmt(a)} to your bank`); ctx.save?.(); }
 // count a job done for the business (the helpers list)
@@ -191,16 +198,19 @@ export function buyBlock(k, spot) {
   if (C.myRank() !== 2) return 'Only the leader can start a crew business';
   if (!K || !sp || sp.k !== k) return 'Pick a building';
   if (mineOf(k)) return `Your crew already runs a ${K.short.toLowerCase()}`;
+  if (Date.now() - boughtAt < 62000) return `You just started one. Wait ${Math.ceil((62000 - (Date.now() - boughtAt)) / 1000)} s for the next`;
   if (bank() < K.price) return `It costs ${fmt(K.price)} from the treasury (it has ${fmt(bank())})`;
   return '';
 }
 export const buy = (k, spot) => act(async () => {
   const bad = buyBlock(k, spot); if (bad) return bad;
-  const id = C.myId(), K = KINDS[k];
+  const id = C.myId(), K = KINDS[k], bk = await liveBank(id);
+  if (bk < K.price) return `It costs ${fmt(K.price)} from the treasury (it has ${fmt(bk)})`;
   await up({
     [P(k)]: { b: spot, t: TS(), u: Math.round(net.now()) - 30000 + DAY, sp: 0, s: 0, pt: TS(), h: 0 }, // (u: the rules give 2 min of slack)
-    [`${W}crews/${id}/bk`]: bank() - K.price, ...stamp('bn', k),
+    [`${W}crews/${id}/bk`]: bk - K.price, ...stamp('bn', k),
   });
+  boughtAt = Date.now();
   return '';
 });
 // the leader shuts it down (nothing back)
@@ -225,7 +235,7 @@ export const payUpkeep = (k) => act(async () => {
   const r = mineOf(k), K = KINDS[k], now = net.now();
   const u = num(r.u) > now + 5000 ? num(r.u) + DAY : num(r.u) < now - 5000 ? Math.round(now) - 30000 + DAY : null;
   if (u === null) return 'Try again in a few seconds';
-  await up({ [P(k, 'u')]: u, [`${W}crews/${C.myId()}/bk`]: bank() - K.upkeep, ...stamp('bu', k) });
+  { const bk = await liveBank(); if (bk < K.upkeep) return `The treasury needs ${fmt(K.upkeep)}`; await up({ [P(k, 'u')]: u, [`${W}crews/${C.myId()}/bk`]: bk - K.upkeep, ...stamp('bu', k) }); }
   return '';
 });
 export const suppliesCost = (k) => { const r = mineOf(k); return r ? (KINDS[k].cap - num(r.sp)) * KINDS[k].supc : 0; };
@@ -240,7 +250,7 @@ export function suppliesBlock(k) {
 export const buySupplies = (k) => act(async () => {
   const bad = suppliesBlock(k); if (bad) return bad;
   const id = C.myId(), K = KINDS[k];
-  await up({ [P(k, 'sp')]: K.cap, [`${W}crews/${id}/bk`]: bank() - suppliesCost(k), ...stamp('bs', k) });
+  { const bk = await liveBank(id), c = suppliesCost(k); if (bk < c) return `The treasury needs ${fmt(c)}`; await up({ [P(k, 'sp')]: K.cap, [`${W}crews/${id}/bk`]: bk - c, ...stamp('bs', k) }); }
   return '';
 });
 
@@ -336,6 +346,8 @@ const onCrew = (id) => { const c = C.crew(id); return Object.keys(c?.m || {}).fi
 // one game in the crew does the bookkeeping: the online member with the lowest uid
 const runner = (id) => onCrew(id)[0] === net.uid;
 function tick() {
+  if (online()) listenHq();
+  try { doorMarks(); } catch (e) { console.warn('crew doors', e); }
   if (!ctx || !online()) return;
   listen(); probe();
   const now = performance.now(), dt = last ? Math.min(3, (now - last) / 1000) : 1; last = now;
@@ -355,7 +367,8 @@ async function keepBooks(id, k) {
   if (!r) return;
   // upkeep: paid when it's about to run out, if the treasury has it
   if (upkeepLeft(r) < 10 * 60000 && upkeepLeft(r) > 5000 && bank() >= K.upkeep) {
-    await up({ [P2('u')]: num(r.u) + DAY, [`${W}crews/${id}/bk`]: bank() - K.upkeep, ...stamp('bu', k) }).catch(() => {});
+    const bk = await liveBank(id).catch(() => -1);
+    if (bk >= K.upkeep) await up({ [P2('u')]: num(r.u) + DAY, [`${W}crews/${id}/bk`]: bk - K.upkeep, ...stamp('bu', k) }).catch(() => {});
     return;
   }
   if (upkeepLeft(r) <= 0 && !warned[k + 'u']) { warned[k + 'u'] = 1; ctx.text?.('Crew', `The upkeep on your crew's ${K.name} wasn't paid. Production has stopped until it is (Crew app, Business).`); }
@@ -444,7 +457,7 @@ async function steal(them, k) {
   if (!id || !r || avail !== true) return;
   const x = Math.max(1, Math.floor(num(r.s) * RAID_CUT)), take = Math.floor(x * K.unit / 2);
   try {
-    await up({ [`${W}cbiz/${them}/${k}/s`]: num(r.s) - x, [`${W}cbiz/${them}/${k}/rx`]: TS(), [`${W}crews/${id}/bk`]: bank() + take, ...stamp('bx', `${them}/${k}`) });
+    await up({ [`${W}cbiz/${them}/${k}/s`]: num(r.s) - x, [`${W}cbiz/${them}/${k}/rx`]: TS(), [`${W}crews/${id}/bk`]: (await liveBank(id)) + take, ...stamp('bx', `${them}/${k}`) });
     raidPct = 0;
     ctx.announce?.('RAID COMPLETE', `${x} units of ${K.product}: ${fmt(take)} into your crew's treasury`, '#43a047'); ctx.sound?.();
     reward(k, take * BONUS.raid, 'Raided a rival business');
@@ -469,7 +482,95 @@ export function blips(all) {
   for (const k of owned(id)) { const r = mineOf(k), sp = spotById(r.b); if (sp) out.push({ x: sp.x, z: sp.z, type: 'cbiz', tint, name: `Crew ${KINDS[k].short.toLowerCase()}${raidOn(r) ? ' (POLICE RAID)' : ''}` }); }
   const w = C.myWar();
   if (w?.active) for (const k of owned(w.o)) { const sp = spotById(mineOf(k, w.o).b); if (sp) out.push({ x: sp.x, z: sp.z, type: 'cbizr', name: `${C.crew(w.o)?.n || 'Rival'}: ${KINDS[k].short.toLowerCase()}` }); }
-  if (all && C.myRank() === 2) for (const sp of SPOTS) if (!mineOf(sp.k)) out.push({ x: sp.x, z: sp.z, type: 'cbizsale', name: `${KINDS[sp.k].name}: ${sp.name} (${fmt(KINDS[sp.k].price)})` });
+  { const sp = hq && spotById(hq.b); if (sp) out.push({ x: sp.x, z: sp.z, type: 'cbiz', tint, name: 'Crew hangout' }); }
+  if (all && C.myRank() === 2) for (const sp of SPOTS) if (KINDS[sp.k] && !mineOf(sp.k)) out.push({ x: sp.x, z: sp.z, type: 'cbizsale', name: `${KINDS[sp.k].name}: ${sp.name} (${fmt(KINDS[sp.k].price)})` });
   return out;
 }
 export const gps = (x, z) => ctx?.waypoint?.(x, z);
+
+// ---------- walking in (Dain 2026-12-18: "you can't enter your crew businesses") and the crew hangout ----------
+// Every crew business door and the crew's hangout let its members walk in: a room built under the door (biz.js
+// crewRoomStore, like a player's own business). The hangout: one per crew, the leader buys it (HQ_PRICE from their own
+// bank), at one of the k 'hq' SPOTS; rooms/WORLD/crewHq/{cid} = { b: spot id, t, by } (rules: the leader writes).
+export const HQ_PRICE = 150000;
+// off until the crewHq rules (tools/rules-hq.mjs) are published: then true (Dain, 2026-12-18: push only what needs no Firebase change)
+export const HQ_ON = false;
+const ROOM = { print: 'cash', lab: 'weed', dock: 'storage', hq: 'club' };
+export const hqSpots = () => SPOTS.filter((s) => s.k === 'hq');
+let hq = null, hqSub = null, hqFor = '';
+function listenHq() {
+  if (!HQ_ON) return;
+  const d = fbDb(), id = (C.ready() && C.myId()) || '';
+  if (id === hqFor) return;
+  hqSub?.(); hqSub = null; hq = null; hqFor = id;
+  if (!d || !id) return;
+  hqSub = d.M.onValue(d.M.ref(d.db, `${W}crewHq/${id}`), (s) => { const v = s.val(); hq = v && typeof v === 'object' && spotById(v.b) ? v : null; changed(); }, () => { hq = null; });
+}
+export const myHq = () => hq;
+export function hqBlock(spot) {
+  if (!HQ_ON) return 'Crew hangouts are coming soon';
+  if (!online()) return 'Crew hangouts only work online';
+  if (!C.mine()) return 'Join a crew first';
+  if (C.myRank() !== 2) return 'Only the leader can buy the hangout';
+  const sp = spotById(spot); if (!sp || sp.k !== 'hq') return 'Pick a building';
+  if (hq?.b === spot) return 'This is your hangout';
+  if ((ctx.bank?.() || 0) < HQ_PRICE) return `It costs ${fmt(HQ_PRICE)} from your bank`;
+  return '';
+}
+export async function buyHq(spot) {
+  const bad = hqBlock(spot); if (bad) return bad;
+  if (!ctx.payBank?.(HQ_PRICE, 'Crew hangout')) return `It costs ${fmt(HQ_PRICE)} from your bank`;
+  try { await up({ [`${W}crewHq/${C.myId()}`]: { b: spot, t: TS(), by: net.uid } }); }
+  catch (e) { addBank(HQ_PRICE, 'Crew hangout refunded'); return C.db.denied(e) ? 'Crew hangouts are unavailable right now. Nothing was charged' : "Couldn't reach the server. Nothing was charged"; }
+  ctx.save?.(); ctx.announce?.('CREW HANGOUT', spotById(spot).name); ctx.sound?.('goal'); changed();
+  return '';
+}
+export async function sellHq() {
+  if (C.myRank() !== 2 || !hq) return 'Only the leader can do that';
+  try { await up({ [`${W}crewHq/${C.myId()}`]: null }); } catch { return "That didn't go through"; }
+  changed(); return '';
+}
+// the crew building door you're standing at (yours, or another crew's)
+function crewDoor(me) {
+  if (!me || me.veh || me.dead) return null;
+  return SPOTS.find((q) => Math.abs(q.x - me.x) < 2.4 && Math.abs(q.z - me.z) < 2.4 && Math.hypot(q.x - me.x, q.z - me.z) < 2.2) || null;
+}
+const isMine = (sp) => !!sp && (sp.k === 'hq' ? hq?.b === sp.id : mineOf(sp.k)?.b === sp.id);
+export function doorHint(me) {
+  if (!online()) return '';
+  const sp = crewDoor(me); if (!sp) return '';
+  return isMine(sp) ? `Press <kbd>E</kbd> to go into ${sp.k === 'hq' ? 'the crew hangout' : `the ${KINDS[sp.k].short.toLowerCase()}`}` : '';
+}
+export function useDoor(me) {
+  if (!online()) return false;
+  const sp = crewDoor(me); if (!sp || !isMine(sp)) return false;
+  const c = C.mine(), name = sp.k === 'hq' ? `${c?.n || 'Crew'} hangout` : `${c?.k ? '[' + c.k + '] ' : ''}${KINDS[sp.k].short}`;
+  ctx.enterRoom?.({ id: sp.id, type: ROOM[sp.k], name, color: sp.k === 'hq' ? (c?.c || '#e0b84a') : KINDS[sp.k].color, x: sp.x, z: sp.z, h: sp.h });
+  return true;
+}
+
+// the doors of the crew's own buildings: a green ring on the ground and a sign with the crew's tag, within 140 m
+const marks = new Map(); // spot id -> { g, key }
+const ringGeo = new THREE.RingGeometry(0.7, 0.9, 28).rotateX(-Math.PI / 2), signGeo = new THREE.PlaneGeometry(1.8, 0.9);
+function dropMark(id) {
+  const m = marks.get(id); if (!m) return; marks.delete(id); m.g.parent?.remove(m.g);
+  m.g.traverse((o) => { if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
+}
+function doorMarks() {
+  const sc = ctx?.scene, p = ctx?.pos?.(), c = online() && C.ready() ? C.mine() : null;
+  for (const sp of SPOTS) {
+    const mine = !!c && isMine(sp), near = mine && p && Math.hypot(sp.x - p.x, sp.z - p.z) < 140;
+    const key = near ? `${c.k}|${c.c}|${sp.k}` : '', m = marks.get(sp.id);
+    if (m && m.key === key) continue;
+    dropMark(sp.id);
+    if (!key || !sc) continue;
+    const g = new THREE.Group(), y = Wd.groundHeight(sp.x, sp.z), col = sp.k === 'hq' ? (c.c || '#e0b84a') : KINDS[sp.k].color;
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x7cf29a, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+    ring.position.set(sp.x, y + 0.12, sp.z); g.add(ring);
+    const tex = textTexture([c.k ? `[${c.k}]` : 'CREW', sp.k === 'hq' ? 'HANGOUT' : KINDS[sp.k].short.toUpperCase()], { w: 512, h: 256, bg: '#111111', fg: col, size: 84, border: col });
+    const sign = new THREE.Mesh(signGeo, new THREE.MeshBasicMaterial({ map: tex }));
+    const fx = Math.sin(sp.h), fz = Math.cos(sp.h); // h faces into the building: the sign hangs on the wall over the door
+    sign.position.set(sp.x + fx * 0.55, y + 3.1, sp.z + fz * 0.55); sign.rotation.y = sp.h + Math.PI; g.add(sign);
+    sc.add(g); marks.set(sp.id, { g, key });
+  }
+}

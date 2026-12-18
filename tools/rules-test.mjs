@@ -369,6 +369,27 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t('cbiz: money into the treasury with a purchase stamp', 'DENY', 'PATCH', '', { [C + B + '/bk']: 1250000, ['rl/bl/bn']: { t: TS, i: 'lab' } }, 'bl');
     await t('cbiz: the leader buys a drug lab (the game does this)', 'ALLOW', 'PATCH', '', buy('bl', lab(), 750000), 'bl');
     await t('cbiz: buy the same kind again', 'DENY', 'PATCH', '', buy('bl', lab(), 500000), 'bl');
+    await t('cbiz: a second kind within a minute', 'DENY', 'PATCH', '', buy('bl', lab({ b: 'print-dav' }), 600000, 'print', W + 'cbiz/' + B + '/print'), 'bl');
+    await rest('PATCH', 'rl/bl/bn', { t: n3 - 120000 });
+    await t('cbiz: the leader buys a second kind, a print shop (the game does this)', 'ALLOW', 'PATCH', '', buy('bl', lab({ b: 'print-dav' }), 600000, 'print', W + 'cbiz/' + B + '/print'), 'bl');
+    await rest('PATCH', 'rl/bl/bn', { t: n3 - 120000 });
+    await t('cbiz: and a third, the dock (the game does this)', 'ALLOW', 'PATCH', '', buy('bl', lab({ b: 'dock-ri' }), 200000, 'dock', W + 'cbiz/' + B + '/dock'), 'bl');
+    await rest('PATCH', '', { [W + 'cbiz/' + B + '/print']: null, [W + 'cbiz/' + B + '/dock']: null, [C + B + '/bk']: 750000 });
+    // crew hangout: rooms/WORLD/crewHq/{cid}, the leader only, a known spot
+    const HQ = W + 'crewHq/' + B;
+    await t('crewHq: a member buys the hangout', 'DENY', 'PUT', HQ, { b: 'hq-dav', t: TS, by: 'bm' }, 'bm');
+    await t('crewHq: an outsider buys it for them', 'DENY', 'PUT', HQ, { b: 'hq-dav', t: TS, by: 'evil' });
+    await t('crewHq: a spot that is not a hangout', 'DENY', 'PUT', HQ, { b: 'print-dav', t: TS, by: 'bl' }, 'bl');
+    await t('crewHq: in someone else\'s name', 'DENY', 'PUT', HQ, { b: 'hq-dav', t: TS, by: 'bm' }, 'bl');
+    await t('crewHq: an extra field', 'DENY', 'PUT', HQ, { b: 'hq-dav', t: TS, by: 'bl', x: 1 }, 'bl');
+    await t('crewHq: a made-up time', 'DENY', 'PUT', HQ, { b: 'hq-dav', t: 5, by: 'bl' }, 'bl');
+    await t('crewHq: the leader buys it (the game does this)', 'ALLOW', 'PUT', HQ, { b: 'hq-dav', t: TS, by: 'bl' }, 'bl');
+    await t('crewHq: the leader moves it (the game does this)', 'ALLOW', 'PUT', HQ, { b: 'hq-mol', t: TS, by: 'bl' }, 'bl');
+    await t('crewHq: a member sells it', 'DENY', 'DELETE', HQ, null, 'bm');
+    await t('crewHq: an outsider deletes it', 'DENY', 'DELETE', HQ, null);
+    await t('crewHq: the leader sells it (the game does this)', 'ALLOW', 'DELETE', HQ, null, 'bl');
+    await rest('PUT', W + 'crewHq/cGoneCrew1', { b: 'hq-ri', t: 1, by: 'x' });
+    await t('crewHq: anyone tidies up a gone crew\'s hangout', 'ALLOW', 'DELETE', W + 'crewHq/cGoneCrew1', null);
     // 15 minutes of production banked: 10 units at most
     await rest('PATCH', L, { pt: n3 - 900000, sp: 40 });
     await t('cbiz: 20 units in 15 minutes', 'DENY', 'PATCH', L, { s: 20, sp: 20, pt: n3 }, 'bm');

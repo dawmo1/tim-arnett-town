@@ -387,6 +387,12 @@ const SIZE = { club: [20, 16], storage: [20, 14] };
 function roomStore(s) {
   return { name: s.name, kind: 'biz', biz: s.id, x: s.x, z: s.z, face: s.h, size: SIZE[s.type] || [16, 12], cooldown: 0, progress: 0, fit: (t) => fitRoom(s, t) };
 }
+// a crew building's room (crewbiz.js: a crew business or the crew hangout), dressed like one of these types, fully kitted
+// out (u: every upgrade). o: { id, type, name, color, x, z, h }
+export function crewRoomStore(o) {
+  const s = { id: 'crew:' + o.id, type: o.type, name: o.name, T: { color: o.color || '#e0b84a' }, x: o.x, z: o.z, h: o.h, u: 7 };
+  return { name: o.name, kind: 'biz', crew: o.id, x: o.x, z: o.z, face: o.h, size: SIZE[o.type] || [16, 12], cooldown: 0, progress: 0, fit: (t) => fitRoom(s, t) };
+}
 // Each type's room, dressed like the real thing (2026-12-09: decor.js surfaces and props; room coordinates: the door is
 // on the -z wall at x = 0, x across). Every room has the office corner (desk, laptop, filing cabinet) at the back right.
 // Upgrades show: equipment doubles the kit, staff adds workers, security a guard. The props go in their own group, baked
@@ -419,7 +425,7 @@ const STAFF = {
   club: [[-0.9, 0.25, 1.57], [-0.2, -0.3, 0.5], [-0.35, -0.05, 2.6], [0.1, -0.15, 3.9], [-0.05, 0.15, 5.3], [0.62, 0.05, 4.7], [0.66, 0.42, 4.2]],
 };
 function fitRoom(s, t) {
-  const b = owned.get(s.id) || { u: 0 }, { w, d } = t, W2 = w / 2, D2 = d / 2, eq = b.u & 1, CH = t.CH || 4.2;
+  const b = owned.get(s.id) || { u: s.u || 0 }, { w, d } = t, W2 = w / 2, D2 = d / 2, eq = b.u & 1, CH = t.CH || 4.2;
   const dg = new THREE.Group(); t.g.add(dg);
   const K = D.kit(dg), solid = (x, z, hx, hz, h) => t.cb(x, z, 0, 1, hz, hx, h + 0.3);
   const box = (sx, sy, sz, x, y, z, m, sol = false) => { const o = K.box(sx, sy, sz, x, y, z, m); if (sol) solid(x, z, sx / 2, sz / 2, y + sy / 2); return o; };

@@ -82,7 +82,13 @@ function guard(ev, v, dt, what, goal) {
   if (ev.offT > 60 || vDist(v, K.P) > 500) { finish(ev, false, `You left the ${what} behind.`); return false; }
   return true;
 }
-const parked = (v, p, r = 12) => K.P.veh === v && vDist(v, p) < r && Math.abs(v.speed || 0) < 3;
+// stopped (in it) near a drop-off. A door set back from the street (a strip-mall unit, a building in its own lot) counts
+// from the road out front: the reach is the door's distance to the nearest road plus a margin (worked out once a place)
+const reachOf = (p, r) => {
+  if (p.reach === undefined) { const q = W.nearestEdge(p.x, p.z, 120); p.reach = q ? Math.min(60, Math.hypot(q.x - p.x, q.z - p.z) + 12) : 0; }
+  return Math.max(r, p.reach);
+};
+const parked = (v, p, r = 12) => K.P.veh === v && vDist(v, p) < reachOf(p, r) && Math.abs(v.speed || 0) < 3;
 const fill = (s, J, p, d) => s.replace('{pick}', p?.name || '').replace('{drop}', d?.name || '').replace('{name}', J.name);
 
 // (cleanup calls end(): a job that ended any other way still reports back, so the next one can start)
