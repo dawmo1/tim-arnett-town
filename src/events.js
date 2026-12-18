@@ -14,9 +14,10 @@ import crime from './events/crime.js';
 import chaos from './events/chaos.js';
 import help from './events/help.js';
 import jobs from './events/jobs.js';
+import heist from './events/heist.js'; // bank heist setups (heist.js starts them through biz.js)
 import biz from './events/biz.js'; // business sell / supply runs (biz.js starts them)
 
-const TYPES = [...crime, ...chaos, ...help, ...jobs, ...biz];
+const TYPES = [...crime, ...chaos, ...help, ...jobs, ...biz, ...heist];
 const RECENT = 12; // a type can't come back until this many others have played
 const events = [];
 let nextT = 25, clock = 0, jobCool = 0, trigT = 0;

@@ -67,7 +67,7 @@ export function initCrewBiz(c) {
   ctx = c;
   if (STORY) return;
   clearInterval(timer); timer = setInterval(tick, 1000);
-  C.hooks.disband = (id, o) => { if (avail === true && S.all[id]) o[`${W}cbiz/${id}`] = null; };
+  C.hooks.disband.push((id, o) => { if (avail === true && S.all[id]) o[`${W}cbiz/${id}`] = null; });
 }
 export const online = () => !STORY && !!fbDb() && !!net.uid;
 export const ready = () => online() && S.loaded && C.ready();

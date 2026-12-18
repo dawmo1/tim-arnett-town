@@ -60,7 +60,7 @@ export let avail = null; // null: not known yet, true: the rules are published, 
 let listener = null;
 export function setListener(f) { listener = f; }
 const changed = () => { try { listener?.(); } catch { /* the page went away */ } };
-export const hooks = { disband: null }; // crewbiz.js adds its own deletes to a disband
+export const hooks = { disband: [] }; // crewbiz.js and heist.js add their own deletes to a disband
 export const poke = changed; // (crewbiz.js: its data changed, redraw the app)
 const denied = (e) => /permission/i.test(String(e?.code || e?.message || ''));
 const seenKey = 'tat-crew-seen';
@@ -104,14 +104,14 @@ export const allied = (a, b) => !!a && !!b && a !== b && alliesOf(a).includes(b)
 export const ally = (uid) => { const c = crewIdOf(uid); return !!c && allied(myId(), c); };
 // settings: ff = crewmates can hurt each other, af = allies can, ct = contracts on crewmates / allies, pv = carjacking and
 // towing crewmates' / allies' cars. All off unless the leader turns them on.
-export const SETTINGS = [['ff', 'Friendly fire', 'Crewmates can hurt each other'], ['af', 'Ally fire', 'Members of allied crews can hurt you'], ['ct', 'Contracts on our own', 'Members can put contracts on crewmates and allies'], ['pv', 'Car theft between friends', 'Carjacking and towing crewmates\' and allies\' cars']];
+// (allies don't count for any of these: to them you're anyone else. Dain, 2026-12-18)
+export const SETTINGS = [['ff', 'Friendly fire', 'Crewmates can hurt each other'], ['ct', 'Contracts on our own', 'Members can put contracts on crewmates'], ['pv', 'Car theft between crewmates', 'Carjacking and towing crewmates\' cars']];
 export const setting = (k, cid = myId()) => crew(cid)?.st?.[k] === true;
 // may the player uid do this to me? kind: 'hurt' | 'contract' | 'car' (crewmates and allies are protected unless allowed)
 export function allowed(uid, kind) {
   if (!uid || uid === net.uid || !myId()) return true;
-  const m = mate(uid), a = !m && ally(uid);
-  if (!m && !a) return true;
-  if (kind === 'hurt') return m ? setting('ff') : setting('af');
+  if (!mate(uid)) return true;
+  if (kind === 'hurt') return setting('ff');
   if (kind === 'contract') return setting('ct');
   if (kind === 'car') return setting('pv');
   return true;
@@ -414,7 +414,7 @@ async function disbandNow(id) {
   const c = crew(id), o = {};
   o[W + 'crews/' + id] = null; o[W + 'crewNames/' + nameKey(c.n)] = null; o[W + 'crewOf/' + net.uid] = null;
   for (const z of zonesOf(id)) o[W + 'turf/' + z] = null;
-  hooks.disband?.(id, o); // its businesses (crewbiz.js) go with it
+  for (const f of hooks.disband) f(id, o); // its businesses (crewbiz.js) and heist plan (heist.js) go with it
   for (const [z, k] of Object.entries(S.caps)) if (k?.c === id) o[W + 'caps/' + z] = null;
   for (const k of Object.keys(S.allies[id] || {})) o[W + `allies/${id}/${k}`] = null; for (const a of Object.keys(S.allies)) for (const [k, v] of Object.entries(S.allies[a] || {})) if (v === id) o[W + `allies/${a}/${k}`] = null;
   o[W + 'allyReq/' + id] = null; for (const t of Object.keys(S.allyReq)) if (S.allyReq[t]?.[id]) o[W + `allyReq/${t}/${id}`] = null;
@@ -705,6 +705,23 @@ async function bankIncome() {
   try { await up({ [W + `crews/${id}/bk`]: (+c.bk || 0) + a, [W + `crews/${id}/bt`]: TS() }); } catch { /* another member just did it */ }
 }
 
+// over the turf cap (zones taken past it in a war, or members gone): once no war is on, an officer's game lets the
+// newest zones go until the crew is back at its cap (Dain, 2026-12-18: wars mustn't leave a crew over the cap)
+let trimAt = 0;
+async function capTrim() {
+  const id = myId();
+  if (!id || myRank() < 1 || avail !== true || Date.now() - trimAt < 5000) return;
+  const w = S.wars[id]; if (w && !w.st) return; // (a war on, or not settled yet: the zones count for it)
+  const zs = zonesOf(id), cap = turfCap(id);
+  if (zs.length <= cap) return;
+  trimAt = Date.now();
+  const z = zs.sort((a, b) => (+S.turf[b]?.t || 0) - (+S.turf[a]?.t || 0))[0];
+  try {
+    await up({ [W + 'turf/' + z]: null });
+    ctx.feed?.(`${byId.get(z)?.name || 'A zone'} went free: your crew is over its turf cap (${cap} zone${cap === 1 ? '' : 's'} with ${memberCount(id)} members)`);
+  } catch (e) { console.warn('turf trim', e); }
+}
+
 // ---------- the loop ----------
 let last = 0;
 function tick() {
@@ -716,6 +733,7 @@ function tick() {
   const c = S.crewOf[net.uid];
   if (c && !crew(c)?.m?.[net.uid] && avail === true && !busy) { busy = true; up({ [W + 'crewOf/' + net.uid]: null }).catch(() => {}).finally(() => { busy = false; }); }
   turfTick(dt);
+  capTrim();
   settle(); warNews(); bankIncome(); shoutCheck(); inboxCheck();
 }
 

@@ -108,7 +108,8 @@ export function crime(type, x, y, z) {
     case 'drugs': civ(1, { r: 22, chance: 0.5 }); break;
     case 'undercover': raise(2, x, z, true); break;
     case 'tipoff': raise(2, x, z, false); break;
-    case 'raid': raise(3, x, z, false); break; // a police raid on a crew business (crewbiz.js): turning up to defend it
+    case 'raid': raise(3, x, z, false); break;
+    case 'heist': raise(4, x, z, false); break; // the bank heist's alarm (heist.js): every unit in the city // a police raid on a crew business (crewbiz.js): turning up to defend it
     // a stolen car spotted on its way to a mod shop (main.js hotCarCheck): reported, they come looking; 2 stars for a pricey one
     case 'hotcar': raise(1, x, z, false); break;
     case 'hotcar2': raise(2, x, z, false); break; // a business sell run (events/biz.js): someone told the cops, they come looking

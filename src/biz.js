@@ -290,6 +290,17 @@ const jobOn = () => !!bizJob.active || starting;
 export const busy = jobOn;
 // a crew business's job (crewbiz.js): kind 'sell' (J: name, product, door, value, risk, ti, what, limit) or 'supply'
 // (J: name, door, fence); done(ok) when it's over, why() if it couldn't start. '' or why not.
+// a bank heist setup (heist.js): kind 'car' | 'drill' | 'scout'; done(ok) when it's over, why() if it couldn't
+// start. '' or why not. The streets round the bank are loaded (every setup ends up near it).
+const HEIST_EV = { car: 'heistcar', drill: 'heistdrill', scout: 'heistscout' };
+export function startHeistJob(kind, done, why, at) {
+  if (jobOn()) return 'Finish the job you are on first';
+  if (ctx.me().dead) return 'Not now';
+  if (!HEIST_EV[kind]) return 'Unknown setup';
+  bizJob.next = { kind: 'h' + kind, name: 'Heist setup', done: (ok) => { bizJob.active = null; done(ok); } };
+  startJob(HEIST_EV[kind], at, why);
+  return '';
+}
 export function startCrewJob(kind, J, at, why) {
   if (jobOn()) return 'Finish the job you are on first';
   if (ctx.me().dead) return 'Not now';

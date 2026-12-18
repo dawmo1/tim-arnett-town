@@ -398,6 +398,25 @@ button { font: inherit; }
 #warBox .vs { font: 400 20px/1 var(--display); color: #fff; letter-spacing: 1px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
 #warBox .sc { font: 400 30px/1.05 var(--display); color: #ff6259; letter-spacing: 1px; -webkit-text-stroke: 3.5px #000; paint-order: stroke fill; }
 #warBox .left { font: 600 14px/1.2 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
+/* the bank heist box (src/heist.js hud) */
+#heistBox { margin: 6px 0 4px auto; padding: 7px 12px 8px; min-width: 230px; max-width: 280px; background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.8) 14%); border-right: 5px solid #e0b84a; text-align: right; font: 600 13px/1.35 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; }
+#heistBox[hidden] { display: none; }
+#heistBox .hbHead { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 3px; }
+#heistBox .hbHead b { font: 400 21px/1 var(--display); color: #e0b84a; letter-spacing: 1px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+#heistBox .hbQuiet, #heistBox .hbLoud { font: 800 11px var(--hud, sans-serif); letter-spacing: 1px; padding: 1px 6px; border-radius: 3px; }
+#heistBox .hbQuiet { background: #263238; color: #b0bec5; }
+#heistBox .hbLoud { background: #c62828; color: #fff; animation: bountyPulse 1.6s ease-in-out infinite; }
+#heistBox .hbRow { display: flex; justify-content: space-between; gap: 12px; }
+#heistBox .hbRow span { opacity: .8; }
+#heistBox .hbRow b { font-variant-numeric: tabular-nums; }
+#heistBox .hbRow.low b { color: #ff6259; }
+#heistBox .hbBar { position: relative; height: 16px; margin: 4px 0; background: rgba(255,255,255,.16); overflow: hidden; }
+#heistBox .hbBar i { position: absolute; inset: 0 auto 0 0; background: #e0b84a; transition: width .25s linear; }
+#heistBox .hbBar.jam i { background: #e53935; }
+#heistBox .hbBar.det i { background: #ff9800; }
+#heistBox .hbBar span { position: relative; display: block; font: 800 11px/16px var(--hud, sans-serif); letter-spacing: 1px; text-align: center; }
+#heistBox .hbCrew { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px; margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,.18); font-size: 12px; }
+#heistBox .hbCrew .off { opacity: .45; text-decoration: line-through; }
 #crewHud { margin: 6px 0 4px auto; padding: 6px 12px 8px; min-width: 220px; background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.7) 14%); border-right: 5px solid #ffd23f; text-align: right; }
 #crewHud .ln { display: block; font: 400 18px/1.1 var(--display); color: #fff; letter-spacing: 1px; -webkit-text-stroke: 2.5px #000; paint-order: stroke fill; }
 #crewHud .bar { height: 8px; margin-top: 5px; background: rgba(255,255,255,.18); }

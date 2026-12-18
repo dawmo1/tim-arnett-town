@@ -435,7 +435,7 @@ function drop(R) {
   // free what this shop made: box geometry, sign textures, the $ sprite's material (shared materials and the $ texture stay)
   R.group.traverse((m) => {
     if (m.isSprite) m.material.dispose();
-    else if (m.geometry) { if (m.isInstancedMesh) m.dispose(); if (!m.geometry.userData.keep) m.geometry.dispose(); if (m.material.map && !m.material.map.userData.keep) { m.material.map.dispose(); m.material.dispose(); } }
+    else if (m.geometry) { if (m.isInstancedMesh) m.dispose(); if (!m.geometry.userData.keep) m.geometry.dispose(); for (const mt of Array.isArray(m.material) ? m.material : [m.material]) if (mt?.map && !mt.map.userData.keep) { mt.map.dispose(); mt.dispose(); } }
   });
   if (R.store.tag?.parent === R.group) R.store.tag = null;
 }

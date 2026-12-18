@@ -87,6 +87,8 @@ import * as bounty from './bounty.js'; // contracts on other players' heads (the
 import { initDms, sendDm } from './dms.js'; // texts between players (the phone's Messages app)
 import * as crews from './crews.js'; // crews, turf and wars (the phone's Crew app, the pause map's TURF view)
 import * as crewbiz from './crewbiz.js'; // crew businesses (the Crew app's Business tab)
+import * as heist from './heist.js'; // crew bank heists (the Crew app's Heists tab; the bank: src/heistbank.js)
+import { scoutHint } from './events/heist.js';
 import { initPayouts } from './payouts.js';
 import { claimFee, priceOf as carPrice } from './carshop.js';
 import * as minigames from './minigames/index.js';
@@ -491,6 +493,7 @@ addEventListener('keydown', (e) => {
   if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); if (wheelOpen) closeWheel(false); else openWheel(); } // (again with the stash up: closes it)
   if (e.code === 'KeyM') { document.exitPointerLock?.(); openPause('map'); }
   if (e.code === 'KeyE' && STORY && playing && !me.dead && story.use()) return; // (story freeplay: Flynn's TV)
+  if (e.code === 'KeyE' && !STORY && playing && !me.dead && !typing && heist.use()) return; // (the bank heist: stairs, takedowns, hold-E spots)
   if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!(playing && !me.dead && !interior.room && !me.seat && acceptOffer(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh)) && !useStore() && !useAtm()) toggleVehicle(); }
   if (e.code === 'Space' && me.sky) pullChute();
   if (e.code === 'KeyR') startReload();
@@ -720,6 +723,7 @@ function mapBlips() {
   b.push(...ebikes.blips(me.x, me.z));
   b.push(...dealerBlips(true, me.x, me.z), ...biz.bizBlips(true, me.x, me.z));
   b.push(...crewbiz.blips(true)); // crew businesses (src/crewbiz.js)
+  b.push(...heist.blips()); // the bank heist on (src/heist.js)
   for (const r of remotes.values()) if (!r.dead) { const ct = crews.tagOf(r.uid), nm = (ct ? `[${ct.k}] ` : '') + r.name; b.push({ x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, type: bounty.on(r.uid) ? 'bounty' : ct?.rival ? 'rival' : (ct?.mate || ct?.ally) ? 'crew' : 'player', tint: !bounty.on(r.uid) && (ct?.mate || ct?.ally) ? ct.c : undefined, name: bounty.on(r.uid) ? `${nm} (${bounty.short(bounty.amount(r.uid))})` : nm }); }
   return b;
 }
@@ -1483,7 +1487,7 @@ setInterval(() => {
   }
 }, 1000);
 function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile = profileNow(); saveProfile(profile); }
-initUpdater({ idle: () => idleOff, playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead || inCombat(), save: () => { noFine = true; saveNow(); } }); // new builds reload everyone (not the player's doing: no combat-log fine) (src/updater.js)
+initUpdater({ idle: () => idleOff, playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead || inCombat() || heist.busy(), save: () => { noFine = true; saveNow(); } }); // new builds reload everyone (not the player's doing: no combat-log fine) (src/updater.js)
 function tickProfile(dt) {
   if (eco.cash !== lastCash || eco.bank !== lastBank) { const done = takeLogged(); if (eco.cash !== lastCash && profileReady && lastCash !== null) logCash(eco.cash - lastCash - done); lastCash = eco.cash; lastBank = eco.bank; markDirty(); } // (addCash logs its own change at once; this catches the rest)
   if (biz.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
@@ -1685,7 +1689,7 @@ net.handlers.event = (e) => {
     case 'hit': {
       if (e.to !== net.uid || shotBlocked(e) || me.shield > 0) break; // (spawn protection: no knockdowns, burns or taser either)
       if (casinoSafe(e.by === 'the police' ? 'police' : e.np ? '' : e.from)) break; // (no player fights in a casino)
-      if (!e.np && !crews.allowed(e.from, 'hurt')) break; // no friendly fire in a crew or from its allies, unless the leader allows it (src/crews.js)
+      if (!e.np && !crews.allowed(e.from, 'hurt')) break; // no friendly fire in a crew unless the leader allows it (allies count as anyone) (src/crews.js)
       const r = !e.np && remotes.get(e.from), src = e.sx !== undefined ? { x: +e.sx, z: +e.sz, hy: e.hy } : r ? { x: r.x, z: r.z, hy: e.hy } : null;
       // (in a vehicle, a gunshot mostly hits the vehicle: wg = the shooter already saw it go through a window)
       if (e.stun) { if (!me.veh && !me.dead) { knockMe({ x: +e.ix || 0, y: 0.5, z: +e.iz || 0 }, 4.5); fx.soundTaser(); } break; } // a taser (0.9.00)
@@ -2373,6 +2377,7 @@ function knockMe(vel, getUp = 2.2) {
 }
 function die() {
   endCombat(); // (the fight's over)
+  try { heist.onMyDeath(); } catch (e) { console.warn('heist death', e); } // (a heist bag drops where you fell)
   closeWheel(false); minigames.close(); // shot at the card table: the bet on the table comes back
   me.hp = 0; me.dead = true; me.deadT = 5; me.deadAt = performance.now();
   if (me.sky) { me.lastImpulse = { x: me.sky.vx, y: me.sky.vy, z: me.sky.vz }; endSky(); me.bail = { y0: me.y }; }
@@ -2436,6 +2441,7 @@ async function bustMe() {
   if (me.veh) ejectMe();
   cancelEnter(); closeWheel(false); minigames.close();
   ui.announce('BUSTED', '', '#ff5e5b');
+  try { heist.onBusted(); } catch (e) { console.warn('heist bust', e); } // (the police take a heist bag)
   resetWanted(); me.busted = true; // the stars go at once (the cops stand down) while you're led off
   const st = police.stations().map((s) => [Math.hypot(s.x - me.x, s.z - me.z), s]).sort((a, b) => a[0] - b[0])[0]?.[1];
   let back = false;
@@ -3732,7 +3738,8 @@ function footUpdate(dt, fwd, side) {
   if (cover.active() && !me.swim && coverStep(dt, fwd, side)) return;
   const crouch = !!me.crouch && !me.swim;
   const mv = combat.meleeNow(); // throwing a punch / swinging: feet mostly planted
-  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint ? 8 * drugs.sprintMul() : 4.5) * adm.speed * (STORY ? story.rage.speed() : 1) * (mv ? combat.meleeMoveScale() : 1) * (me.swim ? 1 : WEAPONS[me.weapon].heavy || 1);
+  const bag = !STORY && heist.heavy(); // (a heist cash bag: slower, no sprint)
+  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint && !bag ? 8 * drugs.sprintMul() : 4.5) * (bag ? 0.82 : 1) * adm.speed * (STORY ? story.rage.speed() : 1) * (mv ? combat.meleeMoveScale() : 1) * (me.swim ? 1 : WEAPONS[me.weapon].heavy || 1);
   if (sprint && crouch && fwd) me.crouch = false;
   const rx = -Math.cos(camYaw), rz = Math.sin(camYaw);
   let mx = Math.sin(camYaw) * fwd + rx * side, mz = Math.cos(camYaw) * fwd + rz * side;
@@ -4615,6 +4622,7 @@ function customizeHere(p, s) {
 function propertyHint() {
   if (!playing || me.dead || paused || shopOpen || me.enter || me.sitAt || phone.isOpen() || propcut.active() || modshop.active()) return '';
   if (STORY) { const sh = story.hint(me); if (sh) return sh; } // (Flynn's TV: James Roodhouse Town 5)
+  else { const hh = heist.hint() || scoutHint(); if (hh) return hh; } // (the bank heist and its scouting setup)
   const R = interior.room;
   if (R?.own) {
     const s = property.insideNear(me.x, me.z);
@@ -5412,6 +5420,19 @@ crewbiz.initCrewBiz({ // crew businesses (src/crewbiz.js; nothing in story mode)
   feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; }, crime: (type, x, z) => crime(type, x, 0, z),
 });
+heist.initHeist({ // crew bank heists (src/heist.js; nothing in story mode)
+  scene, me: () => me, name: () => me.name, playing: () => playing && net.online && !STORY, dead: () => me.dead, busted: () => !!me.busted, key: (c) => keys.has(c) && !typing && !paused && !phone.isOpen(),
+  others: () => [...remotes.values()].map((r) => ({ uid: r.uid, x: r.vehObj ? r.vehObj.x : r.x, y: r.y || 0, z: r.vehObj ? r.vehObj.z : r.z, dead: !!r.dead })),
+  vehicles: () => vehicles, feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), sfx: () => fx.soundClick(), save: () => saveNow(),
+  place: (x, y, z, h) => { if (me.ch.rag) release(me.ch); me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; me.moveSpeed = 0; me.crouch = false; me.ch.g.position.set(x, y, z); },
+  fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; }, camBehind: (h) => { camYaw = h; camPitch = 0.12; camDist = null; },
+  crime: (type, x, y, z) => crime(type, x, y, z), holdStars: (n) => holdStars(n), holdLevel: () => wanted.hold || 0, stars: () => wanted.stars,
+  waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
+  clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
+  carry: (on) => setProp(me.ch, 'duffelBack', on), remoteBag: (uid, on) => { const r = remotes.get(uid); if (r?.ch) setProp(r.ch, 'duffelBack', on); },
+  shots: () => me.shotSeq, swing: () => { me.swing = 1; }, busyJob: () => biz.busy(),
+  startJob: (k, done) => biz.startHeistJob(k, done, () => ui.addFeed("The setup couldn't start here. Try again in a moment")),
+});
 ui.setTurfSource(() => crews.turfMap(), () => net.online && !STORY && crews.online());
 initDms({ name: () => me.name, got: (uid, name, msg) => phone.playerText(uid, net.players[uid]?.n || name, msg) }); // texts from other players (src/dms.js)
 initEvents({
@@ -5427,6 +5448,9 @@ initEvents({
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
   uid: () => net.uid, cargoOn, cargoOff,
+  // bank heist setups (events/heist.js): the bank's props while scouting, a held key, a gun out, the stars, a photo flash
+  heistNeed: () => heist.need(), key: (c) => keys.has(c) && !typing && !paused && !phone.isOpen(), armed: () => !me.veh && !!me.weapon && WEAPONS[me.weapon]?.kind !== 'none',
+  stars: () => wanted.stars, flash: () => { fadeEl.style.transition = 'none'; fadeEl.style.background = '#fff'; fadeEl.style.opacity = '0.55'; requestAnimationFrame(() => { fadeEl.style.transition = 'opacity .35s'; fadeEl.style.opacity = '0'; setTimeout(() => { fadeEl.style.background = '#000'; }, 400); }); },
   extinguish: (v) => { v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.hp = Math.max(v.hp, -v.T.hp * 0.3); writeVeh(v, true); },
 });
 // story mode's missions and cut-scenes (src/story/index.js; nothing runs outside story mode)
@@ -5590,7 +5614,7 @@ function updateHud(dt, t) {
     blips.push(...property.blips());
     blips.push(...ebikes.blips(me.x, me.z, 400));
     blips.push(...dealerBlips(false, me.x, me.z), ...biz.bizBlips(false, me.x, me.z));
-    blips.push(...crewbiz.blips(false));
+    blips.push(...crewbiz.blips(false), ...heist.blips());
     for (const s of police.stations()) if (Math.abs(s.x - me.x) < 400 && Math.abs(s.z - me.z) < 400) blips.push({ x: s.x, z: s.z, type: 'police' });
     for (const u of police.cops.values()) if (!police.isDown(u) && !u.parked) { const P = police.posOf(u); blips.push({ x: P.x, z: P.z, color: flash, size: u.kind === 3 ? 6 : u.kind === 2 ? 2.5 : 4, cop: 1 }); }
     const spd = me.veh ? Math.abs(me.veh.speed) : 0;
@@ -5746,7 +5770,8 @@ function update(dt, t) {
   updateDealers(dt, me, threatState);
   biz.updateBiz(dt, me, wanted.stars);
   updateVenues(dt, me);
-  updateEvents(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), wanted.stars > 0 || !!interior.room || story.busy());
+  updateEvents(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), wanted.stars > 0 || !!interior.room || story.busy() || heist.busy());
+  heist.update(dt); // the bank heist (src/heist.js)
   if (STORY) story.updateStory(dt);
   phone.update(dt);
   // hiding: inside a shop or a parking ramp they lose you faster, unless they know you're in there (you just robbed it)
