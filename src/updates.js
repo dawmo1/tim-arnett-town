@@ -4,12 +4,13 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { v: '0.10.00', date: '2026-12-19', title: 'The Davenport Bank heist', items: [
+  { v: '0.10.00', date: '2026-12-19', title: 'The Davenport Bank heist and Instasnap', items: [
     'Crew heists: 2 to 4 crewmates rob the vault under the Davenport Bank for $480,000 to $560,000. Plan it in the phone\'s Crew app (Heists tab).',
     'Three setups first: steal the getaway car, take the vault drill from a guarded construction site, and scout the bank (photograph the cameras, the guard, the staff door and the power box).',
     'Go in quiet (cut the power, slip past the guards and cameras, 2 stars) or loud (storm it, hold the hostages, fight SWAT, 4 stars). Quiet turns loud if you\'re spotted.',
     'Drill the vault, keep it running when it jams, bag the cash from the trolleys and carry the bags to the drop-off once you\'ve lost the police. A bag drops when you go down: your crew has 2 minutes to grab it.',
     'The leader sets everyone\'s cut and the crew treasury\'s share. Fail and you can try again in 30 minutes with your setups kept; a finished heist can run again after 4 hours.',
+    'Instasnap, a new phone app: take a photo of whatever you\'re looking at or a selfie (F), add a caption and post it to the feed. Like, comment, and follow other players to see their posts in your Following feed.',
     'Crew settings no longer treat allies differently: to the rules, an ally is like anyone else.',
     'After a war, a crew holding more zones than its member count allows gives back its newest zones until it\'s at its cap.',
   ] },

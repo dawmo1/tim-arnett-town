@@ -88,6 +88,7 @@ import { initDms, sendDm } from './dms.js'; // texts between players (the phone'
 import * as crews from './crews.js'; // crews, turf and wars (the phone's Crew app, the pause map's TURF view)
 import * as crewbiz from './crewbiz.js'; // crew businesses (the Crew app's Business tab)
 import * as heist from './heist.js'; // crew bank heists (the Crew app's Heists tab; the bank: src/heistbank.js)
+import * as snap from './snap.js'; // Instasnap: the phone's camera and photo feed (the app: src/web/sites/instasnap.js)
 import { scoutHint } from './events/heist.js';
 import { initPayouts } from './payouts.js';
 import { claimFee, priceOf as carPrice } from './carshop.js';
@@ -472,6 +473,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (!playing) return;
+  if (snap.cameraOn() && snap.key(e)) { keys.clear(); return; } // (the Instasnap camera: F, Enter / Space, Esc; no walking off)
   if (shopOpen && (e.key === 'Escape' || e.key === 'Backspace' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); closeShop(); return; }
   if (shopOpen && shopKey(e)) return;
   if (paused) { pauseKey(e); return; }
@@ -537,6 +539,7 @@ addEventListener('mousemove', (e) => {
   lastMouse = performance.now();
 });
 addEventListener('mousedown', (e) => {
+  if (snap.cameraOn()) { if (locked && e.button === 0) snap.click(); return; } // (a click takes the photo; the first one only grabs the mouse)
   if (wheelOpen && locked && e.button === 0) { wheel.pick(); return; } // (unlocked, the cards take the click)
   if (!locked || wheelOpen || blackedOut() || phone.isOpen()) return; // no shooting, aiming or melee on the phone
   // a trackpad's right click: Option+click or Ctrl+click aims like the right button (Dain, 2026-12-13: a Mac trackpad, holding
@@ -5111,6 +5114,7 @@ function updateCamera(dt) {
     camera.position.set(spec.x - Math.sin(camYaw) * cp * d, ty + Math.sin(camPitch) * d, spec.z - Math.cos(camYaw) * cp * d);
     camera.lookAt(spec.x, ty, spec.z); followSun(spec.x, spec.y, spec.z); return;
   } else if (adm.spectate && !net.players[adm.spectate]) { adm.spectate = null; ui.addFeed('Spectate ended: they left'); }
+  if (snap.camera(camera, dt, camYaw, camPitch)) { followSun(me.x, me.y, me.z); return; } // (Instasnap: from the eyes, or a selfie)
   if (garage.shopCam(camera, dt) || modshop.cam(camera) || propcut.cam(camera) || story.cam(camera)) { followSun(me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z); return; } // Arnett Auto orbit
   const spd = me.veh ? Math.abs(me.veh.speed) : 0;
   const aimZoom = aiming && !me.dead && WEAPONS[me.weapon].kind === 'gun';
@@ -5419,6 +5423,13 @@ crewbiz.initCrewBiz({ // crew businesses (src/crewbiz.js; nothing in story mode)
   others: () => [...remotes.values()].map((r) => ({ uid: r.uid, x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, dead: !!r.dead })),
   feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; }, crime: (type, x, z) => crime(type, x, 0, z),
+});
+snap.initSnap({ // Instasnap (src/snap.js; online only)
+  me: () => me, name: () => me.name, playing: () => playing && net.online && !STORY,
+  closePhone: () => phone.shut(), setCam: (y, p) => { camYaw = y; camPitch = p; }, face: (h) => { me.h = h; },
+  hud: (on) => ui.el.hud.classList.toggle('snapOff', !on), phoneProp: (on) => setProp(me.ch, 'phone', on),
+  release: () => { keys.clear(); mouseDown = false; aiming = false; padAim = false; }, sound: () => fx.soundClick(), feed: (t) => ui.addFeed(t),
+  reopen: () => phone.openWeb('instasnap', null, 'phone'), openApp: (w) => phone.openWeb('instasnap', w === 'me' ? { u: net.uid, n: 'You' } : null, 'phone'),
 });
 heist.initHeist({ // crew bank heists (src/heist.js; nothing in story mode)
   scene, me: () => me, name: () => me.name, playing: () => playing && net.online && !STORY, dead: () => me.dead, busted: () => !!me.busted, key: (c) => keys.has(c) && !typing && !paused && !phone.isOpen(),
@@ -5886,6 +5897,7 @@ function frame(now) {
   // Low (no bloom) draws straight to the screen, tone mapped in each material's shader, instead of into the composer's
   // buffer and through its clamp and output passes: two full-screen passes fewer for a weak graphics chip
   if (activeQuality === 'low' && !drunkPass.enabled && !drugs.drugPass.enabled) renderer.render(scene, camera); else composer.render();
+  if (snap.wantShot()) snap.capture(renderer.domElement); // (right after the draw, while the canvas still holds the frame)
   // (under a 30 limit a frame is meant to take 1/30 s: dynamic resolution and auto quality judge it against 1/60)
   if (playing && !paused && !document.hidden) { const eff = 1000 / (refreshMs * every), nd = eff < 57 ? rawDt * eff / 60 : rawDt; frameJudge = { dt: nd, cpu: (performance.now() - cpu0) / 1000 }; }
 }

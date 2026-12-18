@@ -617,6 +617,45 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await rest('PUT', W + 'heist/cGONEHEIST', { a: 'q' });
     await t('heist: tidy up a gone crew\'s heist', 'ALLOW', 'DELETE', W + 'heist/cGONEHEIST');
   }
+  console.log('--- instasnap');
+  {
+    const IMG = 'data:image/jpeg;base64,/9j/AAAA';
+    const P = (id, u, extra = {}) => ({ [`snaps/${id}`]: { u, n: 'Snapper', c: 'hi', t: TS }, [`snapImg/${id}`]: IMG, [`rl/${u}/sn`]: { t: TS, i: id }, ...extra });
+    await t('snap: post (the game does this)', 'ALLOW', 'PATCH', '', P('snapAAA111', 'snapA'), 'snapA');
+    await t('snap: post again at once', 'DENY', 'PATCH', '', P('snapAAA222', 'snapA'), 'snapA');
+    await t('snap: post as someone else', 'DENY', 'PATCH', '', P('snapBBB111', 'snapB'), 'snapC');
+    await t('snap: post without the picture', 'DENY', 'PATCH', '', { 'snaps/snapCCC111': { u: 'snapC', n: 'C', c: '', t: TS }, 'rl/snapC/sn': { t: TS, i: 'snapCCC111' } }, 'snapC');
+    await t('snap: a picture with no post', 'DENY', 'PUT', 'snapImg/snapDDD111', IMG, 'snapC');
+    await t('snap: a picture that isn\'t a JPEG', 'DENY', 'PATCH', '', { ...P('snapEEE111', 'snapE'), 'snapImg/snapEEE111': '<script>' }, 'snapE');
+    await t('snap: a huge picture', 'DENY', 'PATCH', '', { ...P('snapFFF111', 'snapF'), 'snapImg/snapFFF111': IMG + 'A'.repeat(80000) }, 'snapF');
+    await t('snap: a caption over 150', 'DENY', 'PATCH', '', { ...P('snapGGG111', 'snapG'), 'snaps/snapGGG111': { u: 'snapG', n: 'G', c: 'x'.repeat(151), t: TS } }, 'snapG');
+    await t('snap: replace someone\'s picture', 'DENY', 'PUT', 'snapImg/snapAAA111', IMG + 'BB', 'snapB');
+    await t('snap: edit someone\'s caption', 'DENY', 'PUT', 'snaps/snapAAA111/c', 'pwned', 'snapB');
+    await t('snap: read the feed signed in', 'ALLOW', 'GET', 'snaps', undefined, 'snapB');
+    await t('snap: read the feed signed out', 'DENY', 'GET', 'snaps', undefined, null);
+    await t('snap: like it', 'ALLOW', 'PUT', 'snapLk/snapAAA111/snapB', true, 'snapB');
+    await t('snap: like it as someone else', 'DENY', 'PUT', 'snapLk/snapAAA111/snapC', true, 'snapB');
+    await t('snap: like a post that doesn\'t exist', 'DENY', 'PUT', 'snapLk/nopost999/snapB', true, 'snapB');
+    await t('snap: unlike', 'ALLOW', 'DELETE', 'snapLk/snapAAA111/snapB', undefined, 'snapB');
+    await t('snap: wipe all its likes', 'DENY', 'DELETE', 'snapLk/snapAAA111', undefined, 'snapB');
+    await t('snap: comment', 'ALLOW', 'PATCH', '', { 'snapCm/snapAAA111/cmt111111': { u: 'snapB', n: 'B', m: 'nice', t: TS }, 'rl/snapB/sc': { t: TS, i: 'snapAAA111/cmt111111' } }, 'snapB');
+    await t('snap: comment again at once', 'DENY', 'PATCH', '', { 'snapCm/snapAAA111/cmt222222': { u: 'snapB', n: 'B', m: 'nice', t: TS }, 'rl/snapB/sc': { t: TS, i: 'snapAAA111/cmt222222' } }, 'snapB');
+    await t('snap: comment as someone else', 'DENY', 'PATCH', '', { 'snapCm/snapAAA111/cmt333333': { u: 'snapA', n: 'A', m: 'fake', t: TS }, 'rl/snapC/sc': { t: TS, i: 'snapAAA111/cmt333333' } }, 'snapC');
+    await t('snap: delete someone else\'s comment', 'DENY', 'DELETE', 'snapCm/snapAAA111/cmt111111', undefined, 'snapC');
+    await t('snap: the poster deletes a comment on their post', 'ALLOW', 'DELETE', 'snapCm/snapAAA111/cmt111111', undefined, 'snapA');
+    await t('snap: follow without the mirror', 'DENY', 'PUT', 'follows/snapB/snapA', true, 'snapB');
+    await t('snap: follow', 'ALLOW', 'PATCH', '', { 'follows/snapB/snapA': true, 'followers/snapA/snapB': true }, 'snapB');
+    await t('snap: make someone else follow', 'DENY', 'PATCH', '', { 'follows/snapC/snapA': true, 'followers/snapA/snapC': true }, 'snapB');
+    await t('snap: follow yourself', 'DENY', 'PATCH', '', { 'follows/snapB/snapB': true, 'followers/snapB/snapB': true }, 'snapB');
+    await t('snap: unfollow one side only', 'DENY', 'DELETE', 'follows/snapB/snapA', undefined, 'snapB');
+    await t('snap: unfollow', 'ALLOW', 'PATCH', '', { 'follows/snapB/snapA': null, 'followers/snapA/snapB': null }, 'snapB');
+    await t('snap: delete someone else\'s post', 'DENY', 'PATCH', '', { 'snaps/snapAAA111': null, 'snapImg/snapAAA111': null }, 'snapB');
+    await t('snap: delete just the picture', 'DENY', 'DELETE', 'snapImg/snapAAA111', undefined, 'snapA');
+    await t('snap: an admin deletes a post', 'ALLOW', 'PATCH', '', { 'snaps/snapAAA111': null, 'snapImg/snapAAA111': null, 'snapLk/snapAAA111': null, 'snapCm/snapAAA111': null }, 'adm1');
+    await rest('PATCH', '', { 'snaps/snapOLD111': { u: 'snapA', n: 'A', c: '', t: Date.now() - 8 * 86400000 }, 'snapImg/snapOLD111': IMG, 'snaps/snapNEW111': { u: 'snapA', n: 'A', c: '', t: Date.now() }, 'snapImg/snapNEW111': IMG });
+    await t('snap: anyone tidies a week-old post', 'ALLOW', 'PATCH', '', { 'snaps/snapOLD111': null, 'snapImg/snapOLD111': null, 'snapLk/snapOLD111': null, 'snapCm/snapOLD111': null }, 'snapC');
+    await t('snap: the owner deletes their own post', 'ALLOW', 'PATCH', '', { 'snaps/snapNEW111': null, 'snapImg/snapNEW111': null }, 'snapA');
+  }
   console.log(bad ? bad + ' HOLES' : 'all as expected');
   process.exit(bad);
 })();

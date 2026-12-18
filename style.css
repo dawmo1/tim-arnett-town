@@ -1945,3 +1945,78 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .rkCard.crShout small { color: #b9bcc4; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
 .rkCard.crShout p { margin: 0; font-size: 15px; line-height: 1.4; color: #f2f2f2; white-space: pre-wrap; overflow-wrap: anywhere; }
 .crShoutIn { resize: vertical; min-height: 64px; font: inherit; }
+
+/* ---------- Instasnap (src/snap.js camera, src/web/sites/instasnap.js feed) ---------- */
+#hud.snapOff { opacity: 0; pointer-events: none; }
+#snapCam { position: fixed; inset: 0; z-index: 60; pointer-events: none; font-family: var(--ui, system-ui, sans-serif); color: #fff; }
+#snapCam.shooting .snapFrame { position: absolute; left: 50%; top: 50%; width: min(78vh, 78vw); aspect-ratio: 1; transform: translate(-50%, -50%); box-shadow: 0 0 0 100vmax rgba(0,0,0,.42); }
+#snapCam .snapFrame i { position: absolute; width: 34px; height: 34px; border: 3px solid rgba(255,255,255,.92); }
+#snapCam .snapFrame i:nth-child(1) { left: -2px; top: -2px; border-right: 0; border-bottom: 0; border-radius: 10px 0 0 0; }
+#snapCam .snapFrame i:nth-child(2) { right: -2px; top: -2px; border-left: 0; border-bottom: 0; border-radius: 0 10px 0 0; }
+#snapCam .snapFrame i:nth-child(3) { left: -2px; bottom: -2px; border-right: 0; border-top: 0; border-radius: 0 0 0 10px; }
+#snapCam .snapFrame i:nth-child(4) { right: -2px; bottom: -2px; border-left: 0; border-top: 0; border-radius: 0 0 10px 0; }
+#snapCam .snapTop { position: absolute; top: 16px; left: 0; right: 0; display: flex; justify-content: center; gap: 12px; align-items: baseline; text-shadow: 0 1px 3px #000; }
+#snapCam .snapTop b { font: italic 700 26px/1 'Pacifico', 'Brush Script MT', cursive; letter-spacing: .5px; }
+#snapCam .snapTop span { font-size: 13px; text-transform: uppercase; letter-spacing: 2px; opacity: .85; }
+#snapCam .snapBar { position: absolute; left: 0; right: 0; bottom: 22px; display: flex; justify-content: center; align-items: center; gap: 36px; font-size: 14px; text-shadow: 0 1px 3px #000; }
+#snapCam .snapBar kbd { display: inline-block; min-width: 20px; padding: 1px 6px; margin-right: 4px; border: 1px solid rgba(255,255,255,.7); border-radius: 4px; font: 600 12px/1.4 var(--ui, system-ui, sans-serif); background: rgba(0,0,0,.35); }
+#snapCam .snapShutter { pointer-events: auto; width: 66px; height: 66px; border-radius: 50%; border: 5px solid #fff; background: rgba(255,255,255,.25); cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+#snapCam .snapShutter:hover { background: rgba(255,255,255,.5); }
+#snapCam .snapFlash { position: absolute; inset: 0; background: #fff; animation: snapFlash .45s ease-out forwards; }
+@keyframes snapFlash { from { opacity: .95; } to { opacity: 0; } }
+#snapCam.composing { pointer-events: auto; background: rgba(0,0,0,.6); display: grid; place-items: center; padding: 16px; }
+#snapCam .snapCard { width: min(420px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: #121214; border: 1px solid #2c2c30; border-radius: 14px; padding: 12px; display: grid; gap: 10px; }
+#snapCam .snapHead b { font-size: 16px; }
+#snapCam .snapCard img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #000; }
+#snapCam textarea { width: 100%; min-height: 64px; resize: vertical; box-sizing: border-box; background: #1c1c20; color: #fff; border: 1px solid #333; border-radius: 8px; padding: 8px 10px; font: 15px/1.35 var(--ui, system-ui, sans-serif); }
+#snapCam .snapCount { font-size: 12px; color: #8e8e93; text-align: right; margin-top: -6px; }
+#snapCam .snapBtns { display: flex; gap: 8px; justify-content: flex-end; }
+#snapCam .snapBtns button { padding: 9px 18px; border-radius: 8px; border: 0; font: 600 15px/1 var(--ui, system-ui, sans-serif); cursor: pointer; }
+#snapCam .snapRetake { background: #2c2c30; color: #fff; }
+#snapCam .snapPost { background: linear-gradient(45deg, #fa7e1e, #d62976 55%, #962fbf); color: #fff; }
+#snapCam .snapMsg { margin: 0; min-height: 1em; font-size: 13px; color: #ff9f9f; }
+.is { min-height: 100vh; background: #000; color: #f5f5f5; font-family: var(--ui, system-ui, sans-serif); }
+.isHead { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: rgba(0,0,0,.92); border-bottom: 1px solid #262626; }
+.isLogo { font: italic 700 26px/1.1 'Pacifico', 'Brush Script MT', cursive; background: linear-gradient(45deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.isHeadBtns { display: flex; align-items: center; gap: 10px; }
+.isNew { padding: 8px 14px; border-radius: 8px; border: 0; background: linear-gradient(45deg, #fa7e1e, #d62976 55%, #962fbf); color: #fff; font: 600 14px/1 var(--ui, system-ui, sans-serif); cursor: pointer; }
+.isIcon { padding: 0; border: 0; background: none; cursor: pointer; }
+.isAv { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font: 700 14px/1 var(--ui, system-ui, sans-serif); color: #fff; flex: none; }
+.isAv.big { width: 76px; height: 76px; font-size: 30px; }
+.isBody { max-width: 520px; margin: 0 auto; padding-bottom: 30px; }
+.isNote { color: #a8a8a8; text-align: center; padding: 26px 18px; margin: 0; line-height: 1.4; }
+.isTabs { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid #262626; }
+.isTabs button { flex: 1; padding: 8px; border: 0; background: none; color: #a8a8a8; font: 600 14px/1 var(--ui, system-ui, sans-serif); border-bottom: 2px solid transparent; cursor: pointer; }
+.isTabs button.on { color: #fff; border-bottom-color: #fff; }
+.isTabs .isRefresh { flex: none; width: 40px; font-size: 18px; color: #fff; }
+.isCard { border-bottom: 1px solid #262626; padding-bottom: 10px; }
+.isTop { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+.isWho, .isWhoTxt { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: #fff; font: 600 14px/1 var(--ui, system-ui, sans-serif); cursor: pointer; }
+.isAgo { color: #8e8e8e; font-size: 13px; }
+.isMore { margin-left: auto; padding: 4px 8px; border: 1px solid #3a3a3a; border-radius: 6px; background: none; color: #ff6b81; font: 500 12px/1 var(--ui, system-ui, sans-serif); cursor: pointer; }
+.isPic { aspect-ratio: 1; background: #111; display: grid; place-items: center; overflow: hidden; }
+.isPic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.isLoading { color: #666; font-size: 13px; }
+.isActs { display: flex; gap: 12px; padding: 8px 12px 2px; }
+.isActs button { padding: 0; border: 0; background: none; color: #fff; cursor: pointer; line-height: 0; }
+.isCount { display: block; padding: 4px 12px 0; font-size: 14px; min-height: 1.2em; }
+.isCap { margin: 4px 12px 0; font-size: 14px; line-height: 1.4; word-wrap: break-word; }
+.isView { padding: 4px 12px 0; border: 0; background: none; color: #8e8e8e; font: 14px/1.2 var(--ui, system-ui, sans-serif); cursor: pointer; }
+.isCms { padding: 6px 12px; display: grid; gap: 10px; }
+.isCmRow { display: flex; gap: 8px; align-items: flex-start; }
+.isCmRow p { margin: 3px 0 0; font-size: 14px; line-height: 1.4; flex: 1; word-wrap: break-word; }
+.isCmRow small { color: #8e8e8e; }
+.isX { padding: 0 4px; border: 0; background: none; color: #8e8e8e; font-size: 18px; cursor: pointer; }
+.isCmBox { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid #262626; }
+.isInput { flex: 1; min-width: 0; background: #121212; color: #fff; border: 1px solid #333; border-radius: 20px; padding: 9px 14px; font: 14px/1 var(--ui, system-ui, sans-serif); }
+.isSend { border: 0; background: none; color: #4ca6ff; font: 600 14px/1 var(--ui, system-ui, sans-serif); cursor: pointer; }
+.isProf { display: flex; gap: 18px; align-items: center; padding: 18px 16px; border-bottom: 1px solid #262626; }
+.isProf h2 { margin: 0 0 8px; font-size: 20px; }
+.isStats { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 14px; color: #ddd; }
+.isStats b { color: #fff; }
+.isFollow { padding: 7px 18px; border-radius: 8px; border: 0; background: #0095f6; color: #fff; font: 600 14px/1 var(--ui, system-ui, sans-serif); cursor: pointer; }
+.isFollow.on { background: #262626; }
+.isGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.isCell { aspect-ratio: 1; padding: 0; border: 0; background: #111; cursor: pointer; overflow: hidden; }
+.isCell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.isGrid > .isNote { grid-column: 1 / -1; }

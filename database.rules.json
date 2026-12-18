@@ -828,8 +828,8 @@
     "rl": {
       "$uid": {
         "$k": {
-          ".write": "auth != null && auth.uid === $uid && newData.exists() && $k.matches(/^(on|dm|rep|dec|un|mkt|cl|ct|cr|tf|cs|wk|cy|cp|rn|dp|sh|al|bp|bn|bu|bs|br|bd|bx|hq|hz)$/)",
-          ".validate": "newData.hasChildren(['t', 'i']) && newData.child('t').val() === now && (!data.exists() || data.child('t').val() < now - ($k === 'dm' ? 1000 : $k === 'rep' ? 20000 : $k === 'dec' ? 1500 : $k === 'un' ? 20000 : $k === 'mkt' ? 5000 : $k === 'cl' ? 600000 : $k === 'ct' ? 1500 : $k === 'cr' ? 60000 : $k === 'tf' ? 20000 : $k === 'cs' ? 30000 : $k === 'wk' ? 8000 : $k === 'cy' ? 3000 : $k === 'rn' ? 3600000 : $k === 'dp' ? 3000 : $k === 'sh' ? 60000 : $k === 'al' ? 10000 : $k === 'bn' ? 60000 : $k === 'bu' ? 3000 : $k === 'bs' ? 3000 : $k === 'br' ? 240000 : $k === 'bd' ? 15000 : $k === 'bx' ? 60000 : $k === 'hz' ? 60000 : -1))",
+          ".write": "auth != null && auth.uid === $uid && newData.exists() && $k.matches(/^(on|dm|rep|dec|un|mkt|cl|ct|cr|tf|cs|wk|cy|cp|rn|dp|sh|al|bp|bn|bu|bs|br|bd|bx|sn|sc|hq|hz)$/)",
+          ".validate": "newData.hasChildren(['t', 'i']) && newData.child('t').val() === now && (!data.exists() || data.child('t').val() < now - ($k === 'dm' ? 1000 : $k === 'rep' ? 20000 : $k === 'dec' ? 1500 : $k === 'un' ? 20000 : $k === 'mkt' ? 5000 : $k === 'cl' ? 600000 : $k === 'ct' ? 1500 : $k === 'cr' ? 60000 : $k === 'tf' ? 20000 : $k === 'cs' ? 30000 : $k === 'wk' ? 8000 : $k === 'cy' ? 3000 : $k === 'rn' ? 3600000 : $k === 'dp' ? 3000 : $k === 'sh' ? 60000 : $k === 'al' ? 10000 : $k === 'bn' ? 60000 : $k === 'bu' ? 3000 : $k === 'bs' ? 3000 : $k === 'br' ? 240000 : $k === 'bd' ? 15000 : $k === 'bx' ? 60000 : $k === 'sn' ? 120000 : $k === 'sc' ? 3000 : $k === 'hz' ? 60000 : -1))",
           "t": { ".validate": true },
           "i": { ".validate": "newData.isString() && newData.val().length <= 100" },
           "$other": { ".validate": false }
@@ -1096,6 +1096,91 @@
           "$other": { ".validate": false }
         },
         "$other": { ".validate": false }
+      }
+    },
+    "snaps": {
+      ".read": "auth != null",
+      ".indexOn": [
+        "u"
+      ],
+      "$id": {
+        ".write": "auth != null && (newData.exists() ? !data.exists() && (!root.child('bans').child(auth.uid).child('u').isNumber() || root.child('bans').child(auth.uid).child('u').val() <= now) : (data.child('u').val() === auth.uid || root.child('admins/' + auth.uid).val() === true || (data.child('t').isNumber() && data.child('t').val() < now - 604800000)))",
+        ".validate": "$id.matches(/^[A-Za-z0-9_-]{6,40}$/) && newData.hasChildren(['u', 'n', 'c', 't']) && newData.parent().parent().child('snapImg/' + $id).exists() && newData.parent().parent().child('rl/' + auth.uid + '/sn/t').val() === now && newData.parent().parent().child('rl/' + auth.uid + '/sn/i').val() === $id",
+        "u": {
+          ".validate": "newData.val() === auth.uid"
+        },
+        "n": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+        },
+        "c": {
+          ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 150"
+        },
+        "t": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "snapImg": {
+      "$id": {
+        ".read": "auth != null",
+        ".write": "auth != null && (newData.exists() ? !data.exists() && newData.parent().parent().child('snaps/' + $id + '/u').val() === auth.uid && !root.child('snaps/' + $id).exists() : !newData.parent().parent().child('snaps/' + $id).exists())",
+        ".validate": "newData.isString() && newData.val().length <= 70000 && newData.val().beginsWith('data:image/jpeg;base64,')"
+      }
+    },
+    "snapLk": {
+      "$id": {
+        ".read": "auth != null",
+        ".write": "auth != null && !newData.exists() && !newData.parent().parent().child('snaps/' + $id).exists()",
+        "$u": {
+          ".write": "auth != null && $u === auth.uid && (!newData.exists() || root.child('snaps/' + $id).exists())",
+          ".validate": "newData.val() === true"
+        }
+      }
+    },
+    "snapCm": {
+      "$id": {
+        ".read": "auth != null",
+        ".write": "auth != null && !newData.exists() && !newData.parent().parent().child('snaps/' + $id).exists()",
+        "$c": {
+          ".write": "auth != null && (newData.exists() ? !data.exists() && root.child('snaps/' + $id).exists() && (!root.child('bans').child(auth.uid).child('u').isNumber() || root.child('bans').child(auth.uid).child('u').val() <= now) : (data.child('u').val() === auth.uid || root.child('snaps/' + $id + '/u').val() === auth.uid || root.child('admins/' + auth.uid).val() === true))",
+          ".validate": "$c.matches(/^[A-Za-z0-9_-]{6,40}$/) && newData.hasChildren(['u', 'n', 'm', 't']) && newData.parent().parent().parent().child('rl/' + auth.uid + '/sc/t').val() === now && newData.parent().parent().parent().child('rl/' + auth.uid + '/sc/i').val() === $id + '/' + $c",
+          "u": {
+            ".validate": "newData.val() === auth.uid"
+          },
+          "n": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+          },
+          "m": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 150"
+          },
+          "t": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "follows": {
+      "$u": {
+        ".read": "auth != null",
+        "$t": {
+          ".write": "auth != null && $u === auth.uid && $t !== $u && (newData.exists() || !newData.parent().parent().parent().child('followers/' + $t + '/' + $u).exists())",
+          ".validate": "newData.val() === true && newData.parent().parent().parent().child('followers/' + $t + '/' + $u).val() === true"
+        }
+      }
+    },
+    "followers": {
+      "$t": {
+        ".read": "auth != null",
+        "$u": {
+          ".write": "auth != null && $u === auth.uid && $t !== $u && (newData.exists() ? newData.parent().parent().parent().child('follows/' + $u + '/' + $t).val() === true : !newData.parent().parent().parent().child('follows/' + $u + '/' + $t).exists())",
+          ".validate": "newData.val() === true"
+        }
       }
     }
   }
