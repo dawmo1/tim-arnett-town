@@ -2071,3 +2071,10 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .pk-btn kbd { opacity: .7; font-size: 12px; }
 .pk-raise { display: inline-flex; gap: 5px; align-items: center; } .pk-raise > button:not(.pk-btn) { padding: 7px 9px; border-radius: 6px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #eee; font: 600 13px "Barlow Condensed", sans-serif; cursor: pointer; }
 @media (max-width: 700px) { .pk-seat { width: 104px; padding: 4px; } .pk-card { width: 32px; height: 46px; } .pk-seat .pk-card { width: 26px; height: 38px; } .pk-name { font-size: 13px; } }
+
+/* outage notice (main.js outageNote, 2026-12-18) */
+#outageNote { position: fixed; z-index: 40; top: 14vh; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 18px 15px; background: rgba(12,12,12,.9); border-left: 5px solid #ffb020; display: flex; flex-direction: column; gap: 6px; pointer-events: none; animation: outageIn .4s ease both; transition: opacity 1s; }
+#outageNote.out { opacity: 0; }
+#outageNote b { font: 400 26px/1 var(--display); color: #ffb020; letter-spacing: 1.5px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+#outageNote span { font: 600 14px/1.4 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; }
+@keyframes outageIn { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }

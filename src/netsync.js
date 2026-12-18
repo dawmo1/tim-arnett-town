@@ -49,11 +49,11 @@ export function playerDelta(st, s, now, inVeh) {
   if (!L) return null; // (the caller sends the whole array first)
   const age = Math.min(LEAD, now - st.at);
   let due = false;
-  if (now - st.at < 0.1) return null; // 10 Hz at most
+  if (now - st.at < 0.125) return null; // 8 Hz at most (bandwidth, 2026-12-18: was 10)
   if (inVeh) { if (Math.abs(s[0] - L[0]) > 6 || Math.abs(s[2] - L[2]) > 6) due = true; } // the car carries them: its own record moves it
   else {
     const px = L[0] + (L[24] || 0) * age, pz = L[2] + (L[25] || 0) * age;
-    if (Math.hypot(s[0] - px, s[2] - pz) > 0.3) due = true;
+    if (Math.hypot(s[0] - px, s[2] - pz) > 0.4) due = true;
   }
   if (!due) for (let i = 1; i < s.length; i++) {
     if (i === 2) continue;
@@ -82,10 +82,10 @@ const VKEYS = ['x', 'y', 'z', 'h', 'vx', 'vz', 'vy', 'w', 't', 'l', 'p', 'r'];
 export function vehDelta(st, rec, now) {
   const L = st.last;
   if (!L) return null;
-  if (now - st.at < 0.1) return null;
+  if (now - st.at < 0.125) return null;
   const P = vehPredict(L, now - st.at);
   const moving = rec.vx || rec.vz || rec.w;
-  let due = Math.hypot(rec.x - P.x, rec.z - P.z) > 0.35 || Math.abs(rec.h - P.h) > 0.05 || Math.abs(rec.y - L.y) > 0.5 ||
+  let due = Math.hypot(rec.x - P.x, rec.z - P.z) > 0.5 || Math.abs(rec.h - P.h) > 0.065 || Math.abs(rec.y - L.y) > 0.5 ||
     rec.l !== L.l || Math.hypot(rec.vx - L.vx, rec.vz - L.vz) > 1 || (!moving && (L.vx || L.vz || L.w)) ||
     (rec.p !== undefined && (Math.abs(rec.p - (L.p || 0)) > 0.05 || Math.abs(rec.r - (L.r || 0)) > 0.05));
   if (!due && moving && now - st.at > LEAD * 0.9) due = true;
@@ -122,17 +122,17 @@ export function pedDue(last, now, age) {
   if (!last) return true;
   if (last.pose !== now.pose || last.flags !== now.flags || last.shots !== now.shots) return true;
   const P = pedPredict(last, age);
-  if (Math.hypot(now.x - P.x, now.z - P.z) > 0.6) return true;
-  if (Math.hypot(now.vx - last.vx, now.vz - last.vz) > 0.7) return true;
+  if (Math.hypot(now.x - P.x, now.z - P.z) > 1.2) return true; // (bandwidth, 2026-12-18: was 0.6 / 0.7)
+  if (Math.hypot(now.vx - last.vx, now.vz - last.vz) > 1.0) return true;
   return Math.abs(Math.atan2(Math.sin(now.h - last.h), Math.cos(now.h - last.h))) > 0.6 && Math.hypot(now.vx, now.vz) < 0.2; // turned on the spot
 }
 export function carDue(last, now, age) {
   if (!last) return true;
   if (last.bits !== now.bits) return true;
   const P = carPredict(last, age);
-  if (Math.hypot(now.x - P.x, now.z - P.z) > 0.9) return true;
-  if (Math.abs(Math.atan2(Math.sin(now.h - P.h), Math.cos(now.h - P.h))) > 0.08) return true;
-  return Math.abs(now.sp - last.sp) > 1.2 || Math.abs(now.w - last.w) > 0.08;
+  if (Math.hypot(now.x - P.x, now.z - P.z) > 1.4) return true; // (bandwidth, 2026-12-18: was 0.9 / 0.08 / 1.2 / 0.08)
+  if (Math.abs(Math.atan2(Math.sin(now.h - P.h), Math.cos(now.h - P.h))) > 0.11) return true;
+  return Math.abs(now.sp - last.sp) > 1.8 || Math.abs(now.w - last.w) > 0.11;
 }
 
 // A seeded Math.random for the length of fn(): every client that builds a person or a street scene from the same

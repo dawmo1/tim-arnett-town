@@ -56,6 +56,9 @@ const pubCars = new Map(); // vehicle -> { key, cell, last, at, ph }
 const pubGroups = new Map(); // group -> { gid, cell }
 const cellsUsed = new Map(); // cell -> heartbeat time
 let pubT = 0, nidN = 0, wasSharing = false;
+// how often what we simulate is looked at for sending: 0.5 s (bandwidth, 2026-12-18: was 0.25; each look is one write
+// per cell, and the message's path costs about as much as what's in it, so fewer, fuller writes)
+const PUB_TICK = 0.5;
 const shotsOf = (w) => w.shots || 0;
 function poseBits(p) { let b = 0; if (p) for (let i = 0; i < POSE_KEYS.length; i++) if (p[POSE_KEYS[i]]) b |= 1 << i; return b; }
 function pedFlags(w) {
@@ -82,7 +85,7 @@ function publish(dt) {
   }
   wasSharing = true;
   if ((pubT -= dt) > 0) return;
-  const tick = 0.25 - pubT; pubT = 0.25;
+  const tick = PUB_TICK - pubT; pubT = PUB_TICK;
   const now = performance.now() / 1000, upd = new Map(); // cell -> {path: value}
   const put = (cell, path, val) => { let u = upd.get(cell); if (!u) upd.set(cell, (u = {})); u[path] = val; };
   // street scenes

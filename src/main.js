@@ -1369,6 +1369,20 @@ async function startGame(id) {
   selectWeapon(0); // (fists: nobody spawns with a gun out, Dain 2026-12-13)
   fx.unlockAudio();
   lockMouse();
+  if (!STORY && net.online) setTimeout(outageNote, 7000);
+}
+// Outage notice (Dain, 2026-12-18): the database went over its free limit and was off for a while, so some saves may
+// not have reached the server. A card under the top of the screen on the first two times in online play after it
+// (localStorage tat-note-outage1 = how many times shown); it fades out by itself, nothing to click.
+function outageNote() {
+  let n = 0; try { n = +localStorage.getItem('tat-note-outage1') || 0; } catch { /* private mode */ }
+  if (n >= 2 || !playing || document.getElementById('outageNote')) return;
+  try { localStorage.setItem('tat-note-outage1', String(n + 1)); } catch { /* private mode */ }
+  const el = document.createElement('div'); el.id = 'outageNote';
+  el.innerHTML = '<b>SERVER NOTICE</b><span>The online servers went down for a while on December 18. Some progress and money from around then may not have saved properly.</span><span>If something looks off, tell an admin in chat (T) and it\'ll be sorted. Your browser keeps a backup, so playing on the same browser you used then gives your progress the best chance of coming back.</span>';
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add('out'), 22000);
+  setTimeout(() => el.remove(), 23000);
 }
 
 // ---------- network handlers ----------
@@ -1813,7 +1827,7 @@ function writeVeh(v, force) {
   setVehicle(v.id, rec);
 }
 // The cells way (netsync.js): the full record in vehicles/{id} when something about the car changes (force) and
-// every 5 s while it moves (far players' map and the farVeh records), and its motion in cells/{cell}/v/{id} for the
+// every 10 s while it moves (bandwidth, 2026-12-18: was 5; far players' map and the farVeh records), and its motion in cells/{cell}/v/{id} for the
 // players around it, only when their extrapolation would be off.
 function vehMotion(v, n) {
   const gap = (n - (v.mAt || 0)) / 1000, ok = gap > 0.02 && gap < 1.5 && v.mH !== undefined;
@@ -1828,7 +1842,7 @@ function vehMotion(v, n) {
 function writeVehCells(v, force, n) {
   if (!force && n - (v.mAt || 0) < 50) return; // (heading rate measured over at least 50 ms)
   const m = vehMotion(v, n), st = v.fst || (v.fst = { cell: null, last: null, at: 0, whole: 0 }), now = n / 1000;
-  if (force || !v.fullAt || (n - v.fullAt > 5000 && (m.vx || m.vz || st.last?.vx || st.last?.vz))) {
+  if (force || !v.fullAt || (n - v.fullAt > 10000 && (m.vx || m.vz || st.last?.vx || st.last?.vz))) {
     v.fullAt = n; v.lastWrite = n; v.touchedAt = net.now();
     const rec = { ti: v.ti, c: v.color, ...m, hp: Math.round(v.hp), d: v.driver || '', b: v.burnAt || 0, bb: v.burnBy || '', po: v.personal !== undefined ? net.uid : v.owner || '', e: v.exploded ? 1 : 0, dz: [v.dz.f, v.dz.b, v.dz.l, v.dz.r].map(Math.round) };
     if (v.mode === 'traffic' && v.ag) rec.o = net.uid; // still in our traffic (ambnet.js): the others keep it in with the rest of it
@@ -1840,7 +1854,7 @@ function writeVehCells(v, force, n) {
   }
   if (!crowd) { if (st.cell) { dropVehFast(st.cell, v.id); st.cell = null; } return; } // nobody close enough to need it
   const cell = stickyCell(st.cell, v.x, v.z);
-  if (cell !== st.cell || !st.last || now - st.whole > 5) {
+  if (cell !== st.cell || !st.last || now - st.whole > 10) {
     if (st.cell && st.cell !== cell) dropVehFast(st.cell, v.id);
     st.cell = cell; st.whole = now; writeVehFast(cell, v.id, m, true); st.last = m; st.at = now;
     return;
@@ -1868,12 +1882,12 @@ function updateCrowd(dt) {
   setInterest(keys);
 }
 // Our state at full rate in cells/{cell}/p/{uid} (deltas, when the others' extrapolation would be off), and a slow copy
-// in players/{uid}/s every 4 s or when something that matters far away changes (car, death, stars, seat, away).
+// in players/{uid}/s every 8 s or when something that matters far away changes (car, death, stars, seat, away).
 const fastSt = { cell: null, last: null, at: 0 };
 let slowAt = 0, slowLast = null;
 function syncState(s, fastArr) {
   const n = performance.now() / 1000;
-  if (!slowLast || n - slowAt > 4 || [5, 7, 20, 23].some((i) => s[i] !== slowLast[i]) || (s[6] <= 0) !== (slowLast[6] <= 0)) { slowAt = n; slowLast = s; sendState(s); }
+  if (!slowLast || n - slowAt > 8 || [5, 7, 20, 23].some((i) => s[i] !== slowLast[i]) || (s[6] <= 0) !== (slowLast[6] <= 0)) { slowAt = n; slowLast = s; sendState(s); }
   if (!crowd) { if (fastSt.cell) { dropFast(fastSt.cell); fastSt.cell = null; fastSt.last = null; } return; }
   const cell = stickyCell(fastSt.cell, s[0], s[2]);
   if (cell !== fastSt.cell || !fastSt.last) {
@@ -4173,16 +4187,16 @@ function updateRemotes(dt) {
     // since a walker who keeps going straight doesn't send anything new (netsync.js)
     const age = s.length > 25 && p.sAt ? Math.min(NET_LEAD, (performance.now() - p.sAt) / 1000) : 0;
     let tx = s[0] + (age ? (+s[24] || 0) * age : 0), tz = s[2] + (age ? (+s[25] || 0) * age : 0);
-    // far off (outside our cells) only the slow copy comes, every 4 s and without a velocity: work one out from the
+    // far off (outside our cells) only the slow copy comes, every 8 s and without a velocity: work one out from the
     // last two copies and carry them on with it, so their blip keeps moving instead of sitting 4 s behind (Dain, 2026-12-14)
     if (s.length <= 25 && p.sAt) {
       if (p.sAt !== r.slowAt) {
         const gap = r.slowAt ? (p.sAt - r.slowAt) / 1000 : 0;
-        if (r.slowS && gap > 0.5 && gap < 10 && !r.dead) { r.svx = (s[0] - r.slowS[0]) / gap; r.svz = (s[2] - r.slowS[1]) / gap; if (Math.hypot(r.svx, r.svz) > 90) r.svx = r.svz = 0; }
+        if (r.slowS && gap > 0.5 && gap < 18 && !r.dead) { r.svx = (s[0] - r.slowS[0]) / gap; r.svz = (s[2] - r.slowS[1]) / gap; if (Math.hypot(r.svx, r.svz) > 90) r.svx = r.svz = 0; }
         else r.svx = r.svz = 0;
         r.slowAt = p.sAt; r.slowS = [s[0], s[2]];
       }
-      const sa = Math.min(4.5, (performance.now() - p.sAt) / 1000);
+      const sa = Math.min(8.5, (performance.now() - p.sAt) / 1000);
       if (r.svx || r.svz) { tx += r.svx * sa; tz += r.svz * sa; }
     } else r.slowAt = 0;
     if (!Number.isFinite(tx) || !Number.isFinite(tz)) { tx = s[0]; tz = s[2]; r.svx = r.svz = 0; } // (never let a bad guess hide them)

@@ -528,7 +528,7 @@ export function hostUpdate(dt, players) {
 
   syncT -= dt;
   if (syncT <= 0) {
-    syncT = 0.2;
+    syncT = 0.33; // (bandwidth, 2026-12-18: was 0.2)
     const obj = {};
     for (const u of cops.values()) {
       const P = posOf(u), y = u.kind < 2 ? u.v.y : u.y;
