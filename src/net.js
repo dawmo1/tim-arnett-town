@@ -550,13 +550,29 @@ const localProfile = () => {
 // (the browser copy too, which would otherwise be uploaded again). 2 = the fresh start of 2026-12-01.
 export const SAVE_V = 2;
 const current = (p) => (p && (p.v || 0) >= SAVE_V ? p : null);
+// Server unreachable (2026-12-18: the free plan ran over its limit and the database was switched off): if the server copy
+// can't be read, this session saves to the browser only (srvOk false), so a blank start on a new device can't overwrite
+// the real save once the database is back. A browser copy made that way (no copy here before: '-blank') loses to the
+// server's copy next time; a real browser copy played on through the outage is newer and wins as usual.
+let srvOk = true;
+const BLANK = PKEY + '-blank';
+export const profileServerOk = () => srvOk;
 export async function loadProfile() {
   const loc = current(localProfile());
   if (!net.online) return loc;
   try {
-    const s = await M.get(M.ref(db, 'profiles/' + net.uid)), srv = s.val();
-    return pickProfile(current(srv), loc);
-  } catch (e) { console.warn('profile load failed', e); return loc; }
+    const s = await Promise.race([M.get(M.ref(db, 'profiles/' + net.uid)), new Promise((_, no) => setTimeout(() => no(new Error('profile load timed out')), 12000))]);
+    const srv = current(s.val());
+    let blank = false; try { blank = localStorage.getItem(BLANK) === net.uid; localStorage.removeItem(BLANK); } catch { /* private mode */ }
+    srvOk = true;
+    if (blank && srv) return srv;
+    return pickProfile(srv, loc);
+  } catch (e) {
+    console.warn('profile load failed: saving to this browser only this session', e);
+    srvOk = false;
+    if (!loc) try { localStorage.setItem(BLANK, net.uid); } catch { /* private mode */ }
+    return loc;
+  }
 }
 // Saves with fields newer than the published rules. profiles/$uid is validated strictly ($other: false), so until Dain
 // publishes the rules that allow a new key, a save holding it would be refused WHOLE and nothing (cash included) would
@@ -654,7 +670,7 @@ export function writeProfile(p, put) {
 export const profileLean = () => lean;
 export function saveProfile(p) {
   try { localStorage.setItem(PKEY, JSON.stringify(p)); if (net.online) localStorage.setItem(PKEY + '-uid', net.uid); } catch { /* private mode */ }
-  if (net.online) writeProfile(p, (v) => M.set(M.ref(db, 'profiles/' + net.uid), v));
+  if (net.online && srvOk) writeProfile(p, (v) => M.set(M.ref(db, 'profiles/' + net.uid), v));
 }
 
 // ---------- accounts: an account name + password. Under the hood it's Firebase email/password sign-in with a made-up
