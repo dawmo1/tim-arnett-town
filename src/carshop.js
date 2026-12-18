@@ -141,8 +141,8 @@ export function repairPrice(v) {
   return Math.max(50, Math.round((raw * (1 + Math.min(3, priceOf(v.ti) / 40000))) / 10) * 10);
 }
 // Mostly Mutual: replacing a destroyed personal vehicle (cut by 30% on 2026-12-09: 3.5% of the price, $70 at least;
-// cheaper again on 2026-12-18, Dain: 2.5%, $50 at least)
-export const claimFee = (ti) => Math.max(50, Math.round((priceOf(ti) * 0.025) / 10) * 10);
+// cheaper again on 2026-12-18, Dain: 2.5%, $50 at least; 1.5% later that day)
+export const claimFee = (ti) => Math.max(50, Math.round((priceOf(ti) * 0.015) / 10) * 10);
 export const STREET_COOLDOWN = 15 * 60 * 1000; // each shop buys one street car every 15 minutes (real time; Dain 2026-12-14, was one sale anywhere every 30)
 
 // 0..1 bars for the listing cards. Road vehicles against each other; aircraft and boats on their own scale.

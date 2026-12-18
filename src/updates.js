@@ -7,6 +7,7 @@ export const UPDATES = [
   { v: '0.10.03', date: '2026-12-18', title: 'Tank crews, a jet back seat, fewer flying bodies', items: [
     'Tanks take a crew of three: the driver on the main gun, a gunner up in the roof hatch on a heavy machine gun that aims wherever they look, and a rider on the back deck.',
     'The fighter jet has a back seat for a passenger.',
+    'Mostly Mutual insurance claims are cheaper: the deductible is now 1.5% of the vehicle\'s price ($50 at least).',
     'People no longer get flung across the map: shooting or bumping someone already on the ground used to launch them hundreds of feet into the air. Car hits and blasts still knock people flying, just not quite as far.',
   ] },
   { v: '0.10.02', date: '2026-12-18', title: 'A better Davenport Bank, smoother landings, crew business fixes', items: [
