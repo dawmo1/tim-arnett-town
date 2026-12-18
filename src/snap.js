@@ -17,7 +17,7 @@ import { STORY } from './story/mode.js';
 export const FRAME = 0.78; // the viewfinder's share of the screen's short side (style.css #snapCam .snapFrame)
 export const POST_GAP = 120000, CAP = 150, KEEP = 7 * 86400000, SIZE = 360, QUALITY = 0.62;
 let ctx = null;
-export function initSnap(c) { ctx = c; }
+export function initSnap(c) { ctx = c; setInterval(() => { if (cam && !ctx.playing?.()) stopCamera(); }, 1000); } // (left the game with the camera up: no viewfinder over the menu)
 export const online = () => !STORY && !!fbDb() && !!net.uid;
 const TS = () => fbDb()?.M.serverTimestamp();
 const myName = () => String(ctx?.name?.() || 'Player').slice(0, 24) || 'Player';
