@@ -39,7 +39,21 @@ const FEEL = {
 };
 const F0 = { kick: 0.02, yaw: 0.006, rec: 9, bloom: 0.3, trauma: 0.1, reload: 1.3, fov: 50 };
 export const feel = (w) => FEEL[w.name] || F0;
-export const reloadTime = (w) => feel(w).reload;
+const NOMOD = { kick: 1, yaw: 1, bloom: 1, trauma: 1, aimRate: 1, adsSpread: 1, hipSpread: 1, reload: 1, move: 1, zoom: 0 };
+const modOf = (w) => (w && w.mod) || NOMOD; // (gun store parts: src/gunmods.js statsFor)
+// tactical: there's still a round in the gun, so no slide / bolt to work: a fifth quicker
+export const reloadTime = (w, tactical = false) => feel(w).reload * modOf(w).reload * (tactical ? 0.82 : 1);
+// the field of view while aimed: a 4x / 8x scope zooms that much from a 70 degree view; a red dot / holo a touch closer
+// than iron sights; the sniper's and marksman rifle's own scopes as before
+export function aimFov(w) {
+  const m = modOf(w), f = feel(w).fov;
+  if (m.zoom >= 4) return 70 / m.zoom;
+  return m.zoom > 0 ? f * m.zoom : f;
+}
+// mouse speed while aimed: slower the further you're zoomed in (iron sights at about 46 degrees = 0.0017 as before)
+export const aimSens = (w) => Math.max(0.00028, 0.0017 * aimFov(w) / 46);
+// the extra field of view a shot punches in (degrees), easing back
+export const fovPunch = () => S.fk;
 
 const S = {
   aim: 0, // 0..1 aim blend (camera zoom / shoulder / fov)
@@ -49,7 +63,13 @@ const S = {
   trauma: 0, shakeT: 0, // camera shake
   pause: 0, pauseScale: 1, // hit pause (real seconds left)
   lockPull: 0, // how hard you've pulled away from the lock-on
+  burst: 0, since: 9, // shots in this burst (the recoil pattern) and seconds since the last shot
+  fk: 0, // field-of-view punch from the last shots
+  swayT: 0, sp: 0, sy: 0, // scope sway: its clock and the pitch / yaw it adds now
 };
+// a per-gun recoil pattern: each gun pulls its own way through a burst (a sideways wander with a little noise), and climbs
+// harder over the first few shots before it levels off, like a real one. phase: where on the wander each gun starts.
+const phase = (w) => { let h = 7; for (const ch of w.name) h = (h * 31 + ch.charCodeAt(0)) % 997; return h / 997 * Math.PI * 2; };
 
 // once per frame, with the real (unscaled) dt
 export function tick(dt, o) {
@@ -57,7 +77,15 @@ export function tick(dt, o) {
   S.aim += ((o.aiming ? 1 : 0) - S.aim) * ease(o.aiming ? 14 : 9, dt);
   if (Math.abs(S.aim - (o.aiming ? 1 : 0)) < 0.002) S.aim = o.aiming ? 1 : 0;
   // recoil: the kick is a velocity that dies fast, the offset springs back to rest
-  const f = o.weapon ? feel(o.weapon) : F0;
+  const f = o.weapon ? feel(o.weapon) : F0, mod = modOf(o.weapon);
+  if (o.aiming && mod.aimRate !== 1) S.aim += ((1 - S.aim) * ease(14 * (mod.aimRate - 1), dt)); // (an angled grip / holo: up faster; a scope / drum: slower)
+  S.since += dt; if (S.since > 0.35) S.burst = 0;
+  S.fk *= Math.exp(-dt * 12);
+  // scope sway: a slow figure of eight while you look through a scope, less crouched, more on the move
+  S.swayT += dt;
+  const sw = o.scoped && S.aim > 0.6 ? 0.0028 * (o.crouch ? 0.35 : 1) * (1 + S.move * 2.5) * (mod.zoom >= 8 || (o.weapon && o.weapon.base && o.weapon.base.scope) ? 1.25 : 1) : 0;
+  S.sp += (Math.sin(S.swayT * 1.3) * Math.cos(S.swayT * 0.7) * sw - S.sp) * ease(6, dt);
+  S.sy += (Math.sin(S.swayT * 0.65) * sw * 1.3 - S.sy) * ease(6, dt);
   S.rp += S.rv * dt; S.rv *= Math.exp(-dt * 28); S.rp *= Math.exp(-dt * f.rec * (o.firing ? 0.35 : 1));
   S.ry += S.ryv * dt; S.ryv *= Math.exp(-dt * 28); S.ry *= Math.exp(-dt * f.rec);
   // spread: firing blooms it, standing still settles it
@@ -69,19 +97,25 @@ export function tick(dt, o) {
 }
 export const aimBlend = () => S.aim;
 // the view offset recoil adds right now (radians: pitch up, yaw)
-export const recoilPitch = () => S.rp, recoilYaw = () => S.ry;
-// a shot went off: kick the view, bloom the crosshair, shake a little
+export const recoilPitch = () => S.rp + S.sp, recoilYaw = () => S.ry + S.sy;
+// a shot went off: kick the view (along the gun's own pattern), bloom the crosshair, shake a little, punch the view in
 export function shot(w, aiming) {
-  const f = feel(w), k = aiming ? 1 : 0.7;
-  S.rv += f.kick * 28 * k * (0.85 + Math.random() * 0.3);
-  S.ryv += (Math.random() - 0.5) * 2 * f.yaw * 28;
-  S.bloom = Math.min(1, S.bloom + f.bloom);
-  addTrauma(f.trauma * (aiming ? 0.8 : 1));
+  const f = feel(w), m = modOf(w), k = aiming ? 1 : 0.7, n = S.burst;
+  const climb = 1 + 0.45 * Math.min(n, 5) / 5;
+  S.rv += f.kick * m.kick * 28 * k * climb * (0.9 + Math.random() * 0.2);
+  const wander = Math.sin(n * 0.62 + phase(w)) * 0.85 + (Math.random() - 0.5) * 0.7;
+  S.ryv += wander * f.yaw * m.yaw * 28 * (n === 0 ? 0.4 : 1);
+  S.bloom = Math.min(1, S.bloom + f.bloom * m.bloom);
+  addTrauma(f.trauma * m.trauma * (aiming ? 0.8 : 1));
+  S.fk = Math.min(4, S.fk + f.trauma * m.trauma * (aiming ? 3 : 5));
+  S.burst = n + 1; S.since = 0;
 }
 // the spread multiplier to apply to a weapon's base spread for the next shot
 // (aimed, still and settled the first shot goes close to where the dot is; firing blooms it, as before)
-export function spreadMul(aiming, crouch) {
-  return (aiming ? 0.6 : 1.8) * (1 + S.move * 0.9 + S.bloom * 1.9) * (crouch ? 0.75 : 1);
+// w (optional): its gun store parts (a sight steadies aimed shots, a laser hip shots)
+export function spreadMul(aiming, crouch, w) {
+  const m = modOf(w), first = aiming && S.burst === 0 && S.bloom < 0.05 && S.move < 0.15 ? 0.35 : 1; // (a careful first shot)
+  return (aiming ? 0.6 * m.adsSpread : 1.8 * m.hipSpread) * (1 + S.move * 0.9 + S.bloom * 1.9) * (crouch ? 0.75 : 1) * first;
 }
 // time between shots, carrying the remainder so the rate doesn't depend on the frame rate
 export function nextShot(cd, w, dt) { return Math.max(cd, -dt) + 1 / w.rate; }

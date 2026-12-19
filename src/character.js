@@ -33,7 +33,7 @@ export function weaponModel(name) {
   if (!src) return null;
   const m = src.clone(true);
   m.position.set(0, 0, 0); m.rotation.set(0, 0, 0);
-  m.traverse((o) => { if (o.isMesh) o.castShadow = true; if (o.name.startsWith('muzzle')) m.userData.muzzle = o; if (o.name.startsWith('barrels')) m.userData.barrels = o; }); // (barrels: the minigun's, spun by main.js)
+  m.traverse((o) => { if (o.isMesh) o.castShadow = true; if (o.name.startsWith('muzzle')) m.userData.muzzle = o; if (o.name.startsWith('barrels')) m.userData.barrels = o; if (o.name.startsWith('mag_')) m.userData.mag = o.position; if (o.name.startsWith('rail_')) m.userData.rail = o.position; }); // (barrels: the minigun's, spun by main.js; mag / rail: where a reload's hand goes, src/gunmods.js mount points)
   return m;
 }
 export function holdWeapon(ch, name) {
@@ -235,7 +235,11 @@ export function animateCharacter(c, dt, st) {
   const rpg = c.heldName === 'rpg';
   const busy = st.dead || st.sit || st.swim || st.melee || st.punch || st.swing > 0 || st.handsUp || st.act || st.phone || st.text || st.film;
   if (c.gunAt && c.gunAt.name !== c.heldName) c.gunAt = null; // (another long gun now)
-  if (!busy && (rpg ? st.aim || !st.coverPose : st.aim && !(st.reload > 0))) { if (c.gunAt) c.gunAt.out = 0; holdLong(c, dt, st, rpg); return; }
+  // 2026-12-19 gun overhaul: a long gun is held in both hands all the time, not only aimed: carried at a low ready across
+  // the body (higher and further across at a run), and reloaded in front of the chest with the left hand going to the mag
+  const free = !st.coverPose && !st.cover && !st.climb && !st.vault && !st.getUp && !st.lie && !st.cower && !st.skate && !st.drive && !st.flee;
+  const mode = busy ? null : rpg ? (st.aim || !st.coverPose ? 'aim' : null) : st.aim && !(st.reload > 0) ? 'aim' : st.reload > 0 && !st.coverPose ? 'reload' : free ? 'carry' : null;
+  if (mode) { if (c.gunAt) c.gunAt.out = 0; holdLong(c, dt, st, rpg, mode); return; }
   if (c.gunAt) { // just let go of the two-handed hold: ease out of it over a fifth of a second (it used to jump)
     c.gunAt.out = (c.gunAt.out || 0) + dt * 5;
     c.held.position.copy(c.held.userData.p0); c.held.scale.set(1, 1, 1);
@@ -301,8 +305,10 @@ const HOLD = {
 const GRIP = new THREE.Vector3(0, -0.085, 0.015); // where a held grip sits in the hand's canonical frame (holdWeapon)
 const QX90 = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), QX90i = QX90.clone().invert();
 const hv = Array.from({ length: 8 }, () => new THREE.Vector3()), hq = Array.from({ length: 4 }, () => new THREE.Quaternion()), hm = new THREE.Matrix4(), hm2 = new THREE.Matrix4();
-function holdLong(c, dt, st, rpg) {
+const ss = (t) => t * t * (3 - 2 * t);
+function holdLong(c, dt, st, rpg, mode = 'aim') {
   const H = HOLD[c.heldName], B = c.bones, m = c.held, aim = st.aim && !(st.reload > 0);
+  const hip = c.heldName === 'minigun' || c.heldName === 'flamer'; // (held low at the hip anyway)
   const sc = B.upper_armR.getWorldScale(hv[7]).x;
   const gq = c.g.getWorldQuaternion(hq[0]);
   // where the gun wants to be (world): position of its grip `P`, orientation `Q`
@@ -313,11 +319,21 @@ function holdLong(c, dt, st, rpg) {
     B.upper_armR.getWorldPosition(P); // the shoulder joint
     P.add(hv[1].set(H.at[0], H.at[1], H.at[2] - kick * 0.05).multiplyScalar(sc).applyQuaternion(gq));
     P.sub(hv[1].set(...H.rest).multiplyScalar(sc).applyQuaternion(Q));
-  } else { // the RPG carried low at the right hip, the muzzle ahead and down, a little across the body
+  } else if (rpg) { // the RPG carried low at the right hip, the muzzle ahead and down, a little across the body
     const up = st.reload > 0 ? Math.sin(Math.min(1, st.reload) * Math.PI) : 0; // reloading: tipped up to load the front
     Q.copy(gq).multiply(LE.setFromEuler(LEU.set((0.28 - up * 0.7), 0.18, 0)));
     B.thighR.getWorldPosition(P);
     P.add(hv[1].set(-0.14, 0.02 + up * 0.15, 0.2).multiplyScalar(sc).applyQuaternion(gq));
+  } else if (mode === 'reload') { // in front of the chest, canted over so the mag well faces the left hand, muzzle a touch up
+    const r = Math.min(1, st.reload || 0), bob = Math.sin(r * Math.PI * 2) * 0.012;
+    Q.copy(gq).multiply(LE.setFromEuler(LEU.set(-0.18, 0.42, hip ? 0.1 : 0.55)));
+    B.upper_armR.getWorldPosition(P);
+    P.add(hv[1].set(0.1, (hip ? -0.3 : -0.16) + bob, hip ? 0.22 : 0.26).multiplyScalar(sc).applyQuaternion(gq));
+  } else { // carried: a low ready across the body, the muzzle down and to the left; at a run it comes up and across
+    const run = Math.min(1, Math.max(0, ((st.speed || 0) - 4.8) / 2.5)), t = (c.time || 0), sway = (st.speed || 0) > 0.5 ? Math.sin(t * 8) * 0.012 : Math.sin(t * 1.6) * 0.004;
+    Q.copy(gq).multiply(LE.setFromEuler(LEU.set(hip ? 0.18 : 0.62 - run * 0.25, hip ? 0.12 : 0.5 + run * 0.35, hip ? 0 : 0.18 + run * 0.1)));
+    B.upper_armR.getWorldPosition(P);
+    P.add(hv[1].set(hip ? 0.04 : 0.09 + run * 0.06, (hip ? -0.36 : -0.27 + run * 0.1) + sway, hip ? 0.2 : 0.16).multiplyScalar(sc).applyQuaternion(gq));
   }
   // ease between holds (kept in the person's own space, so walking doesn't drag it)
   hm.copy(c.g.matrixWorld).invert();
@@ -338,6 +354,19 @@ function holdLong(c, dt, st, rpg) {
   reach(c, 'R', hv[3].copy(GRIP).multiplyScalar(sc).applyQuaternion(F).negate().add(P), F, 1);
   // left hand on the fore-end (reloading: down to the belt for a rocket, then up to push it in the front)
   const fore = hv[4].set(...H.fore).multiplyScalar(sc).applyQuaternion(Q).add(P);
+  if (mode === 'reload' && !rpg) { // the left hand: to the mag, out and down to the belt, a fresh one up and in, then the charging handle
+    const r = Math.min(1, st.reload || 0), home = hv[7].copy(fore), belt = B.thighL.getWorldPosition(hv[5]).add(hv[1].set(0.06, 0.18, 0.1).multiplyScalar(sc).applyQuaternion(gq));
+    const mp = m.userData.mag, rl = m.userData.rail;
+    const mag = hv[6].set(mp ? mp.x : -0.03, mp ? mp.y * 0.6 : 0.02, mp ? mp.z : 0.05).multiplyScalar(sc).applyQuaternion(Q).add(P);
+    if (c.heldName === 'shotgun' || c.heldName === 'autoshotgun' && !mp) { // shells into the port, three trips, then work the pump
+      const port = hv[6].set(0, 0.035, 0.08).multiplyScalar(sc).applyQuaternion(Q).add(P), k = r < 0.8 ? (r / 0.8) * 3 % 1 : 0;
+      if (r < 0.8) { fore.copy(belt).lerp(port, k < 0.5 ? ss(k * 2) : ss(2 - k * 2)); } else { const pk = (r - 0.8) / 0.2; fore.copy(home).add(hv[1].set(0, 0, -0.09 * Math.sin(pk * Math.PI)).multiplyScalar(sc).applyQuaternion(Q)); }
+    } else {
+      const ch = hv[3].set(-0.03, rl ? rl.y + 0.01 : 0.12, rl ? rl.z - 0.12 : -0.05).multiplyScalar(sc).applyQuaternion(Q).add(P);
+      const seg = [[0, home], [0.14, mag], [0.32, belt], [0.46, belt], [0.62, mag], [0.68, mag], [0.82, ch], [1, home]];
+      for (let i = 1; i < seg.length; i++) if (r <= seg[i][0]) { const a = seg[i - 1], b = seg[i], k = (r - a[0]) / Math.max(1e-3, b[0] - a[0]); fore.copy(a[1]).lerp(b[1], ss(Math.min(1, k))); break; }
+    }
+  }
   if (rpg && st.reload > 0) {
     const r = st.reload, home = hv[7].copy(fore), belt = B.thighL.getWorldPosition(hv[5]).add(hv[1].set(0.05, 0.12, 0.08).multiplyScalar(sc).applyQuaternion(gq));
     const front = hv[6].set(0, 0.13, 0.62).multiplyScalar(sc).applyQuaternion(Q).add(P);

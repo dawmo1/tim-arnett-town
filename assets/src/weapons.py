@@ -58,14 +58,22 @@ def cyl(r, depth, loc, m, rot=(math.pi / 2, 0, 0), verts=12, r2=None):
     return o
 
 
-def weapon(name, parts, muzzle, off=(0, 0, 0)):
-    """Join parts into w_<name>; `off` shifts the whole model (and its muzzle) so the grip sits at the origin."""
+def weapon(name, parts, muzzle, off=(0, 0, 0), mag=None):
+    """Join parts into w_<name>; `off` shifts the whole model (and its muzzle) so the grip sits at the origin.
+    `mag`: the magazine's parts, kept as their own child mesh magbody_<name> (a drum mag hides it: src/gunmods.js)."""
     o = join(parts, 'w_' + name)
     o.location = o.location + Vector(off)
     select_only([o])
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)  # grip at the origin, no leftover rotation
     shade_auto(o, 35)
     e = empty('muzzle_' + name, tuple(muzzle[i] + off[i] for i in range(3)), o)
+    if mag:
+        m = join(mag, 'magbody_' + name)
+        m.location = m.location + Vector(off)
+        select_only([m])
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        shade_auto(m, 35)
+        m.parent = o
     return o
 
 
@@ -137,60 +145,217 @@ def bezier(a, b, c, d, n):
 
 
 out = []
-# pistol: slide, frame, raked grip, trigger guard
-p = [box((0.03, 0.19, 0.032), (0, -0.075, 0.075), 'metal', 0.004),
-     box((0.028, 0.14, 0.022), (0, -0.05, 0.048), 'poly', 0.003),
-     box((0.028, 0.045, 0.11), (0, 0.01, -0.0), 'grip', 0.006, rot=(-0.28, 0, 0)),
-     box((0.006, 0.04, 0.004), (0, -0.045, 0.02), 'poly'),
-     box((0.006, 0.004, 0.025), (0, -0.065, 0.03), 'poly'),
-     cyl(0.006, 0.012, (0, -0.172, 0.078), 'metal')]
-out.append(weapon('pistol', p, (0, -0.18, 0.078)))
-# SMG: compact receiver, long mag, short barrel, stub stock, front grip
-p = [box((0.04, 0.3, 0.07), (0, -0.08, 0.07), 'metal', 0.006),
-     box((0.03, 0.05, 0.16), (0, -0.07, -0.03), 'poly', 0.004),
-     box((0.032, 0.045, 0.1), (0, 0.04, 0.0), 'grip', 0.006, rot=(-0.25, 0, 0)),
-     cyl(0.012, 0.09, (0, -0.27, 0.08), 'metal'),
-     box((0.02, 0.18, 0.02), (0, 0.17, 0.08), 'metal'),
-     box((0.025, 0.03, 0.07), (0, -0.19, 0.01), 'poly', 0.004),
-     box((0.012, 0.03, 0.02), (0, -0.14, 0.115), 'metal')]
-out.append(weapon('smg', p, (0, -0.32, 0.08)))
-# shotgun: long barrel + tube mag, pump, receiver, wood stock
-p = [cyl(0.014, 0.62, (0, -0.42, 0.09), 'metal'),
-     cyl(0.012, 0.5, (0, -0.36, 0.06), 'metal'),
-     cyl(0.024, 0.18, (0, -0.32, 0.065), 'wood', verts=10),
-     box((0.044, 0.2, 0.07), (0, -0.04, 0.07), 'metal', 0.006),
-     box((0.04, 0.32, 0.07), (0, 0.22, 0.03), 'wood', 0.01, rot=(0.12, 0, 0)),
-     box((0.03, 0.06, 0.09), (0, 0.06, -0.01), 'wood', 0.008, rot=(-0.35, 0, 0))]
-out.append(weapon('shotgun', p, (0, -0.73, 0.09)))
-# assault rifle: receiver, handguard, curved mag, stock, rail sight
-p = [box((0.045, 0.3, 0.075), (0, -0.06, 0.08), 'metal', 0.006),
-     box((0.05, 0.25, 0.06), (0, -0.33, 0.085), 'poly', 0.008),
-     cyl(0.01, 0.2, (0, -0.55, 0.09), 'metal'),
-     box((0.03, 0.06, 0.18), (0, -0.12, -0.03), 'poly', 0.005, rot=(0.25, 0, 0)),
-     box((0.032, 0.045, 0.1), (0, 0.04, 0.0), 'grip', 0.006, rot=(-0.3, 0, 0)),
-     box((0.04, 0.24, 0.08), (0, 0.24, 0.06), 'poly', 0.01, rot=(0.08, 0, 0)),
-     box((0.02, 0.2, 0.02), (0, -0.08, 0.13), 'metal'),
-     box((0.012, 0.02, 0.04), (0, -0.42, 0.13), 'metal')]
-out.append(weapon('rifle', p, (0, -0.66, 0.09)))
-# sniper: long barrel, wood stock, bolt, scope
-p = [cyl(0.011, 0.8, (0, -0.52, 0.09), 'metal'),
-     box((0.045, 0.24, 0.07), (0, -0.02, 0.075), 'metal', 0.006),
-     box((0.045, 0.6, 0.075), (0, -0.05, 0.045), 'wood', 0.012),
-     box((0.04, 0.26, 0.11), (0, 0.33, 0.03), 'wood', 0.012, rot=(0.1, 0, 0)),
-     cyl(0.022, 0.3, (0, -0.06, 0.15), 'metal', verts=14),
-     cyl(0.03, 0.06, (0, -0.22, 0.15), 'metal', verts=14),
-     cyl(0.026, 0.05, (0, 0.11, 0.15), 'metal', verts=14),
-     cyl(0.024, 0.005, (0, -0.25, 0.15), 'lens', verts=14),
-     box((0.04, 0.012, 0.012), (0.03, 0.04, 0.095), 'steel')]
-out.append(weapon('sniper', p, (0, -0.93, 0.09)))
-# RPG: tube with grips and a warhead in front
-p = [cyl(0.045, 1.0, (0, -0.15, 0.13), 'olive', verts=14),
-     cyl(0.055, 0.12, (0, 0.33, 0.13), 'olive', verts=14),
-     cyl(0.05, 0.18, (0, -0.72, 0.13), 'olive', verts=14, r2=0.012),
-     cyl(0.058, 0.08, (0, -0.6, 0.13), 'olive', verts=14),
-     box((0.03, 0.045, 0.1), (0, 0.0, 0.04), 'grip', 0.006, rot=(-0.2, 0, 0)),
-     box((0.03, 0.045, 0.1), (0, -0.3, 0.04), 'grip', 0.006, rot=(-0.1, 0, 0)),
-     box((0.02, 0.05, 0.05), (0.06, -0.15, 0.17), 'metal')]
+H = math.pi / 2
+
+
+def mounts(o, **pts):
+    """Attachment points for the gun store's mods (src/gunmods.js): empties named <kind>_<weapon> under the model.
+    rail: where an optic's base sits; under: an under-barrel grip's top; side: a light / laser; mag / maga: the bottom of
+    the magazine and a point higher up it (the direction a longer mag grows)."""
+    n = o.name[2:]
+    for k, v in pts.items():
+        empty(k + '_' + n, v, o)
+
+
+def curved_mag(y0, z0, m='poly', w=0.026, n=4, bend=0.1, h=0.056):
+    """A curved box magazine hanging from (y0, z0), each section bent a little further forward (sections butt end to end)."""
+    p, a = [], -0.08
+    dn = lambda a: (math.sin(a), -math.cos(a))  # a section's own "down", tilted by a about X
+    d = dn(a)
+    y, z = y0 + d[0] * h / 2, z0 + d[1] * h / 2
+    for i in range(n):
+        p.append(box((w, 0.058, h + 0.006), (0, y, z), m, 0.003, rot=(a, 0, 0)))
+        if i == n - 1:
+            break
+        a2 = a - bend
+        d, d2 = dn(a), dn(a2)
+        y += (d[0] + d2[0]) * h / 2
+        z += (d[1] + d2[1]) * h / 2
+        a = a2
+    d = dn(a)
+    return p, (0, y + d[0] * h / 2, z + d[1] * h / 2)
+
+
+# pistol: a modern striker pistol: serrated slide with an ejection port, sights, polymer frame with an accessory rail,
+# raked textured grip with a backstrap and beavertail, slide stop, takedown pin, mag base plate
+p = [box((0.03, 0.205, 0.033), (0, -0.074, 0.0795), 'metal', 0.004),
+     box((0.004, 0.045, 0.015), (0.0145, -0.05, 0.087), 'poly'),
+     box((0.014, 0.04, 0.004), (0.006, -0.05, 0.0945), 'steel'),
+     box((0.004, 0.008, 0.006), (0, -0.165, 0.099), 'metal'),
+     box((0.008, 0.01, 0.008), (-0.008, 0.018, 0.1), 'metal'),
+     box((0.008, 0.01, 0.008), (0.008, 0.018, 0.1), 'metal'),
+     cyl(0.0068, 0.006, (0, -0.178, 0.078), 'steel', verts=10),
+     cyl(0.0045, 0.002, (0, -0.1815, 0.078), 'poly', verts=8),
+     box((0.028, 0.15, 0.024), (0, -0.06, 0.051), 'poly', 0.003),
+     box((0.022, 0.055, 0.009), (0, -0.115, 0.035), 'poly', 0.002),
+     box((0.03, 0.048, 0.115), (0, 0.012, -0.01), 'grip', 0.007, rot=(0.3, 0, 0)),
+     box((0.022, 0.014, 0.09), (0, 0.035, -0.004), 'poly', 0.004, rot=(0.3, 0, 0)),
+     box((0.024, 0.022, 0.01), (0, 0.033, 0.061), 'poly', 0.003),
+     box((0.031, 0.052, 0.01), (0, 0.03, -0.068), 'poly', 0.003, rot=(0.3, 0, 0)),
+     box((0.004, 0.026, 0.005), (0.0155, -0.025, 0.062), 'metal'),
+     cyl(0.003, 0.004, (0.0155, -0.058, 0.056), 'metal', rot=(0, H, 0), verts=8)]
+for i in range(6):
+    p.append(box((0.0315, 0.0024, 0.024), (0, 0.022 - i * 0.006, 0.081), 'poly'))
+for i in range(4):
+    p.append(box((0.0315, 0.0024, 0.018), (0, -0.142 - i * 0.006, 0.083), 'poly'))
+for i in range(3):
+    p.append(box((0.024, 0.004, 0.003), (0, -0.1 - i * 0.012, 0.0302), 'metal'))
+for i in range(4):  # grip texture bands
+    p.append(box((0.0315, 0.006, 0.04), (0, 0.004 + i * 0.002, 0.02 - i * 0.022), 'poly', rot=(0.3, 0, 0)))
+p += guard(-0.04, 0.032, 'poly', 0.017)
+o = weapon('pistol', p, (0, -0.182, 0.078))
+mounts(o, rail=(0, -0.045, 0.096), side=(0, -0.118, 0.029), mag=(0, 0.032, -0.074), maga=(0, 0.016, -0.02))
+out.append(o)
+
+# SMG: a roller-delayed style SMG: ribbed upper with a top rail, handguard, threaded barrel with a hooded front post,
+# curved mag, collapsed twin-rod stock
+p = [box((0.042, 0.26, 0.06), (0, -0.07, 0.085), 'metal', 0.006),
+     box((0.022, 0.16, 0.008), (0, -0.06, 0.119), 'metal'),
+     box((0.046, 0.1, 0.05), (0, -0.25, 0.083), 'poly', 0.008),
+     cyl(0.0095, 0.07, (0, -0.335, 0.088), 'metal', verts=10),
+     cyl(0.011, 0.02, (0, -0.375, 0.088), 'steel', verts=10),
+     cyl(0.005, 0.002, (0, -0.386, 0.088), 'poly', verts=8),
+     box((0.02, 0.014, 0.03), (0, -0.29, 0.124), 'metal', 0.003),
+     box((0.02, 0.016, 0.022), (0, 0.04, 0.128), 'metal', 0.003),
+     box((0.006, 0.014, 0.022), (-0.026, -0.205, 0.1), 'metal'),
+     box((0.034, 0.05, 0.03), (0, -0.11, 0.048), 'metal', 0.004),
+     box((0.032, 0.046, 0.1), (0, 0.02, 0.0), 'grip', 0.006, rot=(0.3, 0, 0)),
+     box((0.038, 0.13, 0.025), (0, -0.02, 0.045), 'poly', 0.004),
+     box((0.044, 0.03, 0.05), (0, 0.065, 0.085), 'metal', 0.004),
+     box((0.044, 0.014, 0.07), (0, 0.215, 0.075), 'grip', 0.004),
+     box((0.004, 0.012, 0.012), (0.022, -0.0, 0.07), 'steel'),
+     box((0.004, 0.04, 0.016), (0.0215, -0.11, 0.098), 'poly')]
+for x in (-0.016, 0.016):
+    p.append(box((0.008, 0.16, 0.008), (x, 0.13, 0.092), 'metal'))
+for i in range(8):
+    p.append(box((0.024, 0.004, 0.004), (0, 0.01 - i * 0.02, 0.1235), 'metal'))
+for i in range(4):
+    for x in (-0.0235, 0.0235):
+        p.append(box((0.002, 0.014, 0.024), (x, -0.215 - i * 0.022, 0.083), 'metal'))
+mg, mb = curved_mag(-0.112, 0.036, n=3, bend=0.12)
+p += guard(-0.03, 0.03, 'poly', 0.017)
+o = weapon('smg', p, (0, -0.387, 0.088), mag=mg)
+mounts(o, rail=(0, -0.07, 0.1235), under=(0, -0.25, 0.058), side=(0.025, -0.255, 0.083), mag=mb, maga=(0, -0.11, 0.02))
+out.append(o)
+
+# shotgun: pump action with a vent rib and bead, mag tube with a cap, grooved wooden pump, machined receiver with the
+# ports, a classic wooden stock with a rubber pad
+p = [cyl(0.013, 0.5, (0, -0.43, 0.095), 'metal', verts=14),
+     box((0.008, 0.48, 0.004), (0, -0.42, 0.1105), 'metal'),
+     ball(0.0032, (0, -0.66, 0.1145), 'brass', seg=8, rings=6),
+     cyl(0.0115, 0.42, (0, -0.38, 0.066), 'metal', verts=12),
+     cyl(0.0132, 0.02, (0, -0.6, 0.066), 'steel', verts=12),
+     cyl(0.022, 0.15, (0, -0.33, 0.07), 'wood', verts=12),
+     box((0.042, 0.22, 0.068), (0, -0.06, 0.075), 'metal', 0.006),
+     box((0.004, 0.06, 0.022), (0.0205, -0.07, 0.089), 'poly'),
+     box((0.02, 0.07, 0.004), (0, -0.08, 0.0405), 'poly'),
+     cyl(0.009, 0.003, (0, -0.6815, 0.095), 'poly', verts=10),
+     prism([(0.05, 0.106, 0.02), (0.36, 0.088, 0.021), (0.37, 0.088, 0.021), (0.37, -0.028, 0.022), (0.355, -0.034, 0.022),
+            (0.17, 0.028, 0.019), (0.085, 0.026, 0.017), (0.05, 0.045, 0.018)], 'wood'),
+     box((0.043, 0.014, 0.122), (0, 0.377, 0.03), 'grip', 0.004),
+     cyl(0.004, 0.008, (0, 0.045, 0.111), 'steel', rot=(0, 0, 0), verts=8),
+     box((0.044, 0.06, 0.01), (0, 0.06, 0.104), 'metal', 0.003)]
+for i in range(5):
+    p.append(cyl(0.0226, 0.004, (0, -0.27 - i * 0.025, 0.07), 'poly', verts=12))
+p += guard(-0.005, 0.032, 'metal', 0.018)
+o = weapon('shotgun', p, (0, -0.682, 0.095))
+mounts(o, rail=(0, -0.07, 0.109), side=(0.02, -0.52, 0.08), mag=(0, -0.61, 0.066), maga=(0, -0.5, 0.066))
+out.append(o)
+
+# assault rifle: piston rifle with a full-length top rail, vented free-float handguard, flash hider, folding sights,
+# 30-round curved mag, skeleton stock with a rubber pad
+p = [box((0.044, 0.22, 0.05), (0, -0.06, 0.1), 'metal', 0.004),
+     box((0.024, 0.5, 0.008), (0, -0.2, 0.129), 'metal'),
+     box((0.04, 0.17, 0.04), (0, -0.05, 0.058), 'metal', 0.004),
+     box((0.036, 0.065, 0.04), (0, -0.105, 0.035), 'metal', 0.003),
+     box((0.046, 0.3, 0.05), (0, -0.32, 0.1), 'poly', 0.006),
+     cyl(0.0095, 0.13, (0, -0.53, 0.098), 'metal', verts=10),
+     box((0.02, 0.026, 0.03), (0, -0.48, 0.094), 'metal', 0.003),
+     cyl(0.0125, 0.045, (0, -0.615, 0.098), 'steel', verts=8),
+     cyl(0.005, 0.003, (0, -0.639, 0.098), 'poly', verts=8),
+     box((0.012, 0.012, 0.022), (0, -0.43, 0.144), 'metal'),
+     box((0.02, 0.014, 0.02), (0, 0.03, 0.144), 'metal'),
+     box((0.03, 0.012, 0.008), (0, 0.045, 0.121), 'metal'),
+     box((0.032, 0.045, 0.1), (0, 0.012, 0.0), 'grip', 0.006, rot=(0.35, 0, 0)),
+     box((0.006, 0.065, 0.005), (0, -0.04, 0.022), 'metal'),
+     box((0.005, 0.006, 0.02), (0, -0.035, 0.032), 'metal', rot=(-0.3, 0, 0)),
+     cyl(0.015, 0.12, (0, 0.11, 0.098), 'metal'),
+     prism([(0.07, 0.125, 0.019), (0.3, 0.12, 0.019), (0.32, 0.11, 0.02), (0.32, -0.01, 0.021), (0.3, -0.02, 0.021), (0.27, 0.0, 0.019),
+            (0.22, 0.05, 0.016), (0.1, 0.07, 0.017), (0.07, 0.078, 0.018)], 'poly'),
+     box((0.05, 0.012, 0.135), (0, 0.326, 0.055), 'grip', 0.004),
+     box((0.006, 0.02, 0.012), (-0.022, -0.08, 0.06), 'steel'),
+     box((0.004, 0.05, 0.018), (0.0225, -0.05, 0.1), 'poly'),
+     box((0.006, 0.02, 0.012), (0.024, -0.13, 0.06), 'steel')]
+for i in range(16):
+    p.append(box((0.026, 0.004, 0.005), (0, 0.04 - i * 0.03, 0.1335), 'metal'))
+for i in range(5):
+    for x in (-0.0235, 0.0235):
+        p.append(box((0.002, 0.03, 0.014), (x, -0.22 - i * 0.055, 0.1), 'metal'))
+for i in range(3):
+    p.append(box((0.026, 0.003, 0.006), (0, -0.605 - i * 0.008, 0.112), 'poly'))
+mg, mb = curved_mag(-0.106, 0.02, n=4, bend=0.11)
+o = weapon('rifle', p, (0, -0.64, 0.098), mag=mg)
+mounts(o, rail=(0, -0.05, 0.1335), under=(0, -0.36, 0.075), side=(0.024, -0.4, 0.1), mag=mb, maga=(0, -0.1, 0.01))
+out.append(o)
+
+# sniper: bolt-action on an olive chassis: tapered heavy barrel, a braked muzzle, the bolt and knob, cheek rest, folded
+# bipod and monopod, detachable box mag, a big scope on rings over a rail
+p = [cyl(0.013, 0.62, (0, -0.56, 0.095), 'metal', verts=12, r2=0.0095),
+     box((0.03, 0.06, 0.03), (0, -0.9, 0.095), 'metal', 0.005),
+     box((0.034, 0.008, 0.016), (0, -0.89, 0.095), 'poly'),
+     box((0.034, 0.008, 0.016), (0, -0.91, 0.095), 'poly'),
+     cyl(0.005, 0.003, (0, -0.9305, 0.095), 'poly', verts=8),
+     cyl(0.02, 0.2, (0, -0.06, 0.1), 'metal', verts=14),
+     seg((0.016, 0.03, 0.105), (0.045, 0.04, 0.085), 0.005, 0, 'steel', verts=8),
+     ball(0.009, (0.047, 0.042, 0.083), 'poly'),
+     box((0.05, 0.4, 0.05), (0, -0.3, 0.07), 'olive', 0.012),
+     box((0.05, 0.16, 0.04), (0, -0.03, 0.062), 'olive', 0.008),
+     prism([(0.05, 0.1, 0.022), (0.42, 0.11, 0.022), (0.44, 0.1, 0.023), (0.44, -0.03, 0.024), (0.42, -0.04, 0.024), (0.3, 0.0, 0.021),
+            (0.15, 0.035, 0.02), (0.05, 0.045, 0.022)], 'olive'),
+     box((0.03, 0.14, 0.02), (0, 0.28, 0.12), 'olive', 0.006),
+     box((0.05, 0.016, 0.155), (0, 0.45, 0.035), 'grip', 0.004),
+     cyl(0.006, 0.06, (0, 0.38, -0.05), 'metal', rot=(0, 0, 0), verts=8),
+     box((0.032, 0.045, 0.1), (0, 0.012, 0.0), 'grip', 0.006, rot=(0.3, 0, 0)),
+     box((0.034, 0.06, 0.05), (0, -0.09, 0.025), 'metal', 0.004),
+     box((0.022, 0.3, 0.008), (0, -0.06, 0.124), 'metal'),
+     cyl(0.016, 0.3, (0, -0.06, 0.165), 'metal', verts=16),
+     cyl(0.016, 0.06, (0, -0.24, 0.165), 'metal', verts=16, r2=0.028),
+     cyl(0.028, 0.04, (0, -0.29, 0.165), 'metal', verts=16),
+     cyl(0.025, 0.003, (0, -0.3115, 0.165), 'lens', verts=16),
+     cyl(0.02, 0.05, (0, 0.11, 0.165), 'metal', verts=16, r2=0.016),
+     cyl(0.017, 0.003, (0, 0.1365, 0.165), 'lens', verts=14),
+     cyl(0.011, 0.024, (0, -0.06, 0.19), 'metal', rot=(0, 0, 0), verts=10),
+     cyl(0.011, 0.024, (0.024, -0.06, 0.165), 'metal', rot=(0, H, 0), verts=10)]
+for y in (0.03, -0.15):
+    p += [torus(0.0175, 0.004, (0, y, 0.165), 'metal', rot=(H, 0, 0), seg=14, mseg=5),
+          box((0.02, 0.016, 0.03), (0, y, 0.138), 'metal')]
+for x in (-0.012, 0.012):
+    p += [box((0.008, 0.18, 0.008), (x, -0.42, 0.038), 'metal'),
+          cyl(0.006, 0.012, (x, -0.33, 0.038), 'grip', verts=8)]
+p += guard(-0.03, 0.03, 'metal', 0.017)
+o = weapon('sniper', p, (0, -0.93, 0.095))
+mounts(o, side=(0.026, -0.36, 0.07), mag=(0, -0.09, 0.0), maga=(0, -0.09, 0.05))
+out.append(o)
+
+# RPG: tube with a wooden heat guard and metal bands, flared exhaust, the bulb warhead with its nose cone and fuze,
+# two grips, folding iron sights and a side optic
+p = [cyl(0.042, 0.95, (0, -0.15, 0.13), 'olive', verts=18),
+     cyl(0.058, 0.12, (0, 0.37, 0.13), 'olive', verts=18, r2=0.042),
+     cyl(0.047, 0.25, (0, -0.05, 0.13), 'wood', verts=18),
+     cyl(0.022, 0.06, (0, -0.63, 0.13), 'olive', verts=12),
+     cyl(0.042, 0.12, (0, -0.72, 0.13), 'olive', verts=16),
+     cyl(0.042, 0.13, (0, -0.84, 0.13), 'olive', verts=16, r2=0.012),
+     cyl(0.008, 0.03, (0, -0.915, 0.13), 'steel', verts=8),
+     box((0.03, 0.045, 0.1), (0, 0.0, 0.05), 'grip', 0.006, rot=(0.25, 0, 0)),
+     box((0.03, 0.04, 0.09), (0, -0.25, 0.055), 'grip', 0.006, rot=(-0.1, 0, 0)),
+     box((0.02, 0.07, 0.04), (0.058, -0.1, 0.17), 'metal', 0.004),
+     cyl(0.012, 0.004, (0.058, -0.137, 0.175), 'lens', verts=10),
+     box((0.03, 0.03, 0.012), (0.036, -0.1, 0.152), 'metal'),
+     box((0.006, 0.012, 0.04), (0, -0.48, 0.18), 'metal'),
+     box((0.016, 0.012, 0.03), (0, -0.12, 0.178), 'metal')]
+for y in (0.25, -0.18, -0.55):
+    p.append(cyl(0.0445, 0.012, (0, y, 0.13), 'metal', verts=18))
+p += guard(-0.04, 0.08, 'metal', 0.017)
 out.append(weapon('rpg', p, (0, -0.82, 0.13)))
 # bat: tapered wood with a knob; the grip is at the origin and it points forward (-Y)
 p = [cyl(0.018, 0.4, (0, -0.15, 0), 'batwood', verts=12, r2=0.024),
@@ -240,7 +405,6 @@ c.data.name = 'casing'
 out.append(c)
 
 # ---- 0.9.00 weapons (same frame: grip at the origin, barrel along -Y, top = +Z) ----
-H = math.pi / 2
 # revolver: long stainless barrel with a full underlug, fluted six-shot cylinder, wooden grips
 p = [cyl(0.0105, 0.2, (0, -0.18, 0.085), 'steel'),
      box((0.017, 0.19, 0.016), (0, -0.185, 0.07), 'steel', 0.003),
@@ -265,7 +429,9 @@ for i in range(6):
     p.append(cyl(0.0045, 0.04, (math.sin(a) * 0.0215, -0.042, 0.08 + math.cos(a) * 0.0215), 'metal', verts=6))
     a = math.radians(60 * i)
     p.append(cyl(0.0042, 0.003, (math.sin(a) * 0.012, -0.0705, 0.08 + math.cos(a) * 0.012), 'poly', verts=8))
-out.append(weapon('revolver', p, (0, -0.283, 0.085), off=(0, -0.018, 0.0)))
+o = weapon('revolver', p, (0, -0.283, 0.085), off=(0, -0.018, 0.0))
+mounts(o, rail=(0, -0.058, 0.1145), side=(0, -0.2, 0.061))
+out.append(o)
 
 # heavy pistol: tall slide with serrations, ported front, rail, beavertail, flared grip
 p = [box((0.034, 0.23, 0.04), (0, -0.09, 0.082), 'metal', 0.005),
@@ -289,7 +455,9 @@ p = [box((0.034, 0.23, 0.04), (0, -0.09, 0.082), 'metal', 0.005),
      box((0.006, 0.02, 0.006), (0.019, -0.03, 0.058), 'steel')]
 for i in range(5):
     p.append(box((0.036, 0.003, 0.024), (0, 0.012 - i * 0.007, 0.086), 'poly'))
-out.append(weapon('heavypistol', p, (0, -0.237, 0.08)))
+o = weapon('heavypistol', p, (0, -0.237, 0.08))
+mounts(o, rail=(0, -0.07, 0.1025), side=(0, -0.13, 0.029), mag=(0, 0.03, -0.072), maga=(0, 0.015, -0.02))
+out.append(o)
 
 # micro SMG: boxy receiver, stick mag through the grip, threaded stub barrel, folded wire stock
 p = [box((0.04, 0.2, 0.06), (0, -0.06, 0.075), 'metal', 0.005),
@@ -310,7 +478,9 @@ p = [box((0.04, 0.2, 0.06), (0, -0.06, 0.075), 'metal', 0.005),
      box((0.008, 0.012, 0.042), (-0.024, -0.138, 0.076), 'grip'),
      cyl(0.008, 0.012, (-0.024, 0.052, 0.076), 'metal', rot=(0, H, 0), verts=8)]
 p += guard(-0.042, 0.025, 'poly', 0.016)
-out.append(weapon('microsmg', p, (0, -0.226, 0.08)))
+o = weapon('microsmg', p, (0, -0.226, 0.08))
+mounts(o, rail=(0, -0.06, 0.113), side=(0, -0.18, 0.068), mag=(0, 0.026, -0.184), maga=(0, 0.017, -0.11))
+out.append(o)
 
 # sawed-off: side-by-side barrels cut short, wooden fore-end, cut-down pistol-grip stock
 p = [box((0.008, 0.33, 0.006), (0, -0.255, 0.1), 'metal'),
@@ -353,16 +523,14 @@ p = [box((0.05, 0.32, 0.08), (0, -0.07, 0.08), 'metal', 0.008),
      box((0.03, 0.035, 0.08), (0, -0.31, 0.025), 'grip', 0.006),
      box((0.008, 0.03, 0.012), (0.028, -0.12, 0.095), 'steel')]
 p += guard(-0.034, 0.028, 'metal', 0.018)
-out.append(weapon('autoshotgun', p, (0, -0.562, 0.088)))
+o = weapon('autoshotgun', p, (0, -0.562, 0.088))
+mounts(o, rail=(0, -0.07, 0.14), side=(0.03, -0.36, 0.088))
+out.append(o)
 
 # carbine: flat-top upper, octagonal handguard, flash hider, curved mag, collapsible stock
 p = [box((0.042, 0.2, 0.05), (0, -0.06, 0.1), 'metal', 0.004),
      box((0.04, 0.17, 0.04), (0, -0.05, 0.058), 'metal', 0.004),
      box((0.036, 0.06, 0.04), (0, -0.1, 0.035), 'metal', 0.003),
-     box((0.03, 0.06, 0.062), (0, -0.1, -0.005), 'poly', 0.003, rot=(-0.1, 0, 0)),
-     box((0.03, 0.06, 0.062), (0, -0.11, -0.064), 'poly', 0.003, rot=(-0.25, 0, 0)),
-     box((0.03, 0.06, 0.062), (0, -0.13, -0.121), 'poly', 0.003, rot=(-0.4, 0, 0)),
-     box((0.034, 0.066, 0.008), (0, -0.143, -0.153), 'poly', 0.002, rot=(-0.4, 0, 0)),
      cyl(0.025, 0.25, (0, -0.285, 0.095), 'poly', verts=8),
      box((0.022, 0.44, 0.008), (0, -0.18, 0.129), 'metal'),
      cyl(0.0085, 0.1, (0, -0.46, 0.09), 'metal', verts=10),
@@ -384,13 +552,14 @@ for i in range(14):
 for i in range(3):
     for x in (-0.024, 0.024):
         p.append(box((0.004, 0.03, 0.01), (x, -0.2 - i * 0.07, 0.095), 'metal'))
-out.append(weapon('carbine', p, (0, -0.557, 0.09)))
+cm = [box((0.03, 0.06, 0.062), (0, -0.1, -0.005), 'poly', 0.003, rot=(-0.1, 0, 0)), box((0.03, 0.06, 0.062), (0, -0.11, -0.064), 'poly', 0.003, rot=(-0.25, 0, 0)), box((0.03, 0.06, 0.062), (0, -0.13, -0.121), 'poly', 0.003, rot=(-0.4, 0, 0)), box((0.034, 0.066, 0.008), (0, -0.143, -0.153), 'poly', 0.002, rot=(-0.4, 0, 0))]
+o = weapon('carbine', p, (0, -0.557, 0.09), mag=cm)
+mounts(o, rail=(0, -0.17, 0.136), under=(0, -0.3, 0.07), side=(0.026, -0.33, 0.095), mag=(0, -0.143, -0.157), maga=(0, -0.1, 0.0))
+out.append(o)
 
 # marksman rifle: long tan handguard, braked barrel, mid-size scope on rings, folded bipod, cheek-riser stock
 p = [box((0.044, 0.22, 0.052), (0, -0.06, 0.1), 'metal', 0.004),
      box((0.042, 0.18, 0.042), (0, -0.05, 0.057), 'metal', 0.004),
-     box((0.032, 0.07, 0.1), (0, -0.11, 0.0), 'metal', 0.004, rot=(-0.06, 0, 0)),
-     box((0.036, 0.075, 0.008), (0, -0.113, -0.052), 'poly', 0.002, rot=(-0.06, 0, 0)),
      cyl(0.027, 0.36, (0, -0.35, 0.095), 'tan', verts=8),
      box((0.022, 0.58, 0.008), (0, -0.24, 0.131), 'metal'),
      cyl(0.01, 0.24, (0, -0.65, 0.09), 'metal', verts=10),
@@ -421,7 +590,10 @@ for y in (0.03, -0.15):
 for x in (-0.012, 0.012):
     p += [box((0.008, 0.18, 0.008), (x, -0.42, 0.062), 'metal'),
           cyl(0.006, 0.012, (x, -0.33, 0.062), 'grip', verts=8)]
-out.append(weapon('marksman', p, (0, -0.832, 0.09)))
+mm = [box((0.032, 0.07, 0.1), (0, -0.11, 0.0), 'metal', 0.004, rot=(-0.06, 0, 0)), box((0.036, 0.075, 0.008), (0, -0.113, -0.052), 'poly', 0.002, rot=(-0.06, 0, 0))]
+o = weapon('marksman', p, (0, -0.832, 0.09), mag=mm)
+mounts(o, side=(0.028, -0.38, 0.095), mag=(0, -0.114, -0.056), maga=(0, -0.11, 0.0))
+out.append(o)
 
 # LMG: wide receiver with a feed cover, heavy barrel, carry handle, folded bipod, side ammo box and belt
 p = [box((0.06, 0.32, 0.085), (0, -0.06, 0.085), 'metal', 0.006),
@@ -454,7 +626,9 @@ for x, _, z in (bezier((-0.055, 0, 0.05), (-0.065, 0, 0.08), (-0.05, 0, 0.1), (-
     p += [cyl(0.0055, 0.04, (x, -0.075, z), 'brass', verts=8),
           cyl(0.0048, 0.014, (x, -0.102, z), 'brass', verts=8, r2=0.0012),
           box((0.004, 0.012, 0.014), (x - 0.002, -0.065, z), 'metal')]
-out.append(weapon('lmg', p, (0, -0.782, 0.09)))
+o = weapon('lmg', p, (0, -0.782, 0.09))
+mounts(o, rail=(0, -0.06, 0.153), under=(0, -0.3, 0.064), side=(0.027, -0.3, 0.09))
+out.append(o)
 
 # minigun: motor housing on a rear pistol grip, carry handle, ammo box with a feed chute, and a
 # separate spinning six-barrel cluster ("barrels", pivot on the barrel axis)

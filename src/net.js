@@ -629,6 +629,8 @@ let v09 = false; // true: the rules refused the 0.9.00 fields this session
 let noShorts = false;
 // the cash log (cl, 2026-12-17): dropped from a refused save before anything else (the browser's copy keeps it)
 let noCl = false, noSc = false, noChp = false;
+// gun store parts (gm, 2026-12-19): dropped from a save the rules refuse (the browser's copy keeps them)
+let noGm = false;
 // the street-car flag on garage cars (sc, 2026-12-18): dropped from a save the rules refuse
 const hasSc = (p) => !!(p.gar && p.gar.cars && Object.values(p.gar.cars).some((c) => c && c.sc));
 function oldSc(p) {
@@ -674,6 +676,7 @@ export function pickProfile(srv, loc) {
   const out = { ...srv };
   for (const k of NEWER_KEYS) if (out[k] === undefined && loc[k] !== undefined) out[k] = loc[k];
   if (out.cl === undefined && loc.cl !== undefined) out.cl = loc.cl;
+  if (out.gm === undefined && loc.gm !== undefined) out.gm = loc.gm; // (a server copy saved without the gun store parts)
   if (out.inv && !out.inv.s && loc.inv && loc.inv.s) out.inv = { ...out.inv, s: loc.inv.s }; // (a server copy saved without shorts)
   // (a server copy saved without leverage / bonds: it has no dividend stamp, which the game always writes along with them)
   if (out.inv && loc.inv && out.inv.dv === undefined && loc.inv.dv !== undefined) { const { l, b, dv } = loc.inv; out.inv = { ...out.inv, dv, ...(l ? { l } : {}), ...(b ? { b } : {}) }; }
@@ -701,11 +704,13 @@ export function writeProfile(p, put) {
   if (noSc) p = oldSc(p);
   if (noChp && p.chp !== undefined) { p = { ...p }; delete p.chp; } // (the browser copy keeps the chips)
   if (noInv2) p = oldInv2(p);
+  if (noGm && p.gm !== undefined) { p = { ...p }; delete p.gm; }
   if (noShorts) p = oldShorts(p);
   if (v09) p = oldV09(p);
   if (soft) p = softProfile(p);
   return put(p).catch((e) => {
     if (!denied(e)) { console.warn('profile save failed', e); return; }
+    if (!noGm && p.gm !== undefined) { noGm = true; console.warn('profile save refused: trying without the gun store parts (rules not published yet)'); return writeProfile(p, put); }
     if (!noChp && p.chp !== undefined) { noChp = true; console.warn('profile save refused: trying without casino chips (rules not published yet)'); return writeProfile(p, put); }
     if (!noSc && hasSc(p)) { noSc = true; console.warn('profile save refused: trying without the street-car flags (rules not published yet)'); return writeProfile(p, put); }
     if (!noCl && p.cl) { noCl = true; console.warn('profile save refused: trying without the cash log (rules not published yet)'); return writeProfile(p, put); }
