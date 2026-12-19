@@ -11,7 +11,7 @@ import * as drugs from './drugs.js';
 // 0.9.00: one card per weapon CLASS (GTA V style), clockwise from the top; a class holds every weapon of that kind you own
 // and shows the one you last picked from it; scrolling over a card (or [ / ]) switches between them. 'stash' is the stash card.
 const GROUPS = [
-  ['Sidearm', ['Pistol', 'Heavy Pistol', 'Revolver', 'Taser']],
+  ['Sidearm', ['Pistol', 'Heavy Pistol', 'Revolver', 'Taser', 'Raygun']],
   ['SMG', ['SMG', 'Micro SMG']],
   ['Shotgun', ['Shotgun', 'Sawed-Off', 'Auto Shotgun']],
   ['Rifle', ['Rifle', 'Carbine']],
@@ -69,6 +69,7 @@ export function createWheel(ctx) { // ctx: { weapons, current(), owned(i), ammo(
   }
   const ammoText = (i) => {
     const w = ctx.weapons[i]; if (w.melee) return '';
+    if (w.inf) return '∞'; // (the raygun)
     const a = ctx.ammo(i);
     if (w.grenade || w.rocket) return ctx.unlimited ? '∞' : String(a.mag + a.res);
     return `${a.mag}<i>/${ctx.unlimited ? '∞' : a.res}</i>`;
