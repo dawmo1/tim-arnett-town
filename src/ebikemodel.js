@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { loadLazy } from './assets.js';
 import { paintMaterial, GLASS, LAMP, stockMaterial, carSpace } from './carmodel.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SHADOW_ONLY_LAYER } from './shadowcache.js';
 
 let G = null, loading = null;
 export function loadEbikeModel() {
@@ -62,6 +64,15 @@ export function buildEbikeMesh(color, dirt = 0) {
   }
   if (parts.seats.D) RIG.seat.copy(parts.seats.D);
   for (const w of parts.wheels) body.add(w);
+  // One shadow-only mesh throws the whole bike's shadow (2026-12-19: it was 16 shadow draws a bike, one per part and
+  // material, and a dock holds several). It is the bike as built, wheels and cranks included: their turning doesn't
+  // show in a soft shadow. castShadow is set here, once, never toggled.
+  const proxyGeo = shadowGeo(body);
+  if (proxyGeo) {
+    body.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+    const px = new THREE.Mesh(proxyGeo, SHADOW_MAT); px.castShadow = true; px.receiveShadow = false; px.layers.set(SHADOW_ONLY_LAYER); px.name = 'ebike_shadow';
+    body.add(px);
+  }
   parts.crank = parts.parts.crank || null;
   const head = new THREE.Object3D(); head.visible = false; body.add(head);
   g.userData.driverHead = head;
@@ -69,6 +80,30 @@ export function buildEbikeMesh(color, dirt = 0) {
   g.userData.parts = parts;
   g.userData.lamps = { head: parts.lamps.head, tail: parts.lamps.tail, bar: null, size: 0.7 };
   return g;
+}
+const SHADOW_MAT = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+let SHADOW_GEO;
+// every shadow-casting mesh of a freshly built bike, in the body's space, as one position-only geometry (shared by all bikes)
+function shadowGeo(body) {
+  if (SHADOW_GEO !== undefined) return SHADOW_GEO;
+  SHADOW_GEO = null;
+  try {
+    body.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), geos = [], m4 = new THREE.Matrix4();
+    body.traverse((m) => {
+      if (!m.isMesh || !m.castShadow || !m.geometry?.attributes.position) return;
+      // plain floats (a packed model's positions can be quantized, and transforming those in place would clamp them)
+      const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, pa = src.attributes.position, n = pa.count;
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { arr[i * 3] = pa.getX(i); arr[i * 3 + 1] = pa.getY(i); arr[i * 3 + 2] = pa.getZ(i); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      g.applyMatrix4(m4.multiplyMatrices(inv, m.matrixWorld));
+      geos.push(g);
+    });
+    if (geos.length) SHADOW_GEO = mergeGeometries(geos, false);
+  } catch (e) { console.warn('e-bike shadow', e); }
+  return SHADOW_GEO;
 }
 function wheel(p, part) {
   const w = new THREE.Group(), spin = G.wheel.clone(true);
