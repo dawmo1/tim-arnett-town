@@ -1130,6 +1130,14 @@ def side_details(M, S, Sf, lo):
             box(M, (0, y_of(S, C['r2']) + 0.09, C['roof'] - 0.025), (0.28, 0.02, 0.025), RB, 'lamp_tail', 'cabin')
 
 
+def under_skin(Sf, x, y, z, gap=0.012):
+    """z, or lower: no higher than gap under the first body surface straight above (x, y)"""
+    h = Sf.hit((x, y, 3.0), (0, 0, -1), 6.0)
+    if h and h[0].z > z - 0.3:
+        return min(z, h[0].z - gap)
+    return z
+
+
 def arches(M, S, Sf, lo):
     """dark wheel-well liners (so you can't see through the body) and optional cladding lips"""
     Ra = S['r'] + S.get('arch_gap', 0.055)
@@ -1145,8 +1153,12 @@ def arches(M, S, Sf, lo):
             for k in range(n + 1):
                 a = math.radians(-100 + 200 * k / n)
                 y, z = yc + math.sin(a) * Ra, S['r'] + math.cos(a) * Ra
-                ring_o.append(M.vert((sx * min(xo, half_w(S, clamp(t_of(S, y), 0, 1)) - 0.015), y, z)))
-                ring_i.append(M.vert((sx * xi, y, z)))
+                x_o = sx * min(xo, half_w(S, clamp(t_of(S, y), 0, 1)) - 0.015)
+                # (2026-12-19, Dain: "the bucket around the wheel pokes through") on a low car the shoulder over the front
+                # wheel sits lower than the tyre top + the gap, so the liner's dome stuck out above the wing: each
+                # point is held 1.2 cm under the skin straight above it
+                ring_o.append(M.vert((x_o, y, under_skin(Sf, x_o, y, z))))
+                ring_i.append(M.vert((sx * xi, y, under_skin(Sf, sx * xi, y, z))))
             for k in range(n):
                 f = [ring_o[k], ring_o[k + 1], ring_i[k + 1], ring_i[k]]
                 M.face(f if sx > 0 else list(reversed(f)), 'trim', 'body')

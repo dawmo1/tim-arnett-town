@@ -301,7 +301,8 @@ export function applyMods(v) {
       u.y0 = u.yb; w.position.y = u.y0 - (v.sy || 0);
     }
     const want = 0.025 * Math.max(0, Math.min(3, m.suspension || 0));
-    const drop = want > 0 ? Math.min(want, archGap(v, P, root)) : 0;
+    const gap = archGap(v, P, root), drop = want > 0 ? Math.min(want, gap) : 0;
+    P.gap = gap; // (carmodel.js animateWheels: a bump only pushes a tyre up into what's left of this gap)
     P.drop = drop; P.tuck = drop; root.position.y = root.userData.baseY - drop;
   }
   if (root) applySpoiler(v, root, m.spoiler | 0, p1);

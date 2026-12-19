@@ -785,24 +785,26 @@ function underside(key, src) {
     if (lo > -Infinity) cells.push([x0, x1, z0, z1, lo]);
   }
   if (cells.length < 6) return;
-  const lows = cells.map((c) => c[4]).sort((p, q) => p - q), axleY = Math.min(...wheels.map((w) => w.y));
+  const lows = cells.map((c) => c[4]).sort((p, q) => p - q);
   const y = Math.max(0.1, lows[Math.floor(lows.length * 0.45)] - 0.02);
   const pan = [];
   const zf = Math.max(...wheels.map((w) => w.z)), zb = Math.min(...wheels.map((w) => w.z));
   // (beyond the axles only where the body comes down close to it: under a bumper that curves up it would stick out)
   for (const [x0, x1, z0, z1, lo] of cells) if (lo >= y + 0.005 && ((z0 > zb && z1 < zf) || lo <= y + 0.05)) pan.push([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z0], [x1, y, z1], [x0, y, z1], [x0, y, z0], [x1, y, z1], [x1, y, z0], [x0, y, z0], [x0, y, z1], [x1, y, z1]); // (both ways: from above it's the floor seen through a pickup's bed or the windows)
   if (pan.length < 72) return;
-  // axles (a beam between each pair of wheels, just under the pan where the hubs sit higher) and an exhaust to the back
-  const bits = [], by = Math.max(0.09, Math.min(axleY, y - 0.045)), zr = B.z0;
-  const pairs = new Map(); for (const w of wheels) { const k = Math.round(w.z * 10); pairs.set(k, Math.max(pairs.get(k) || 0, Math.abs(w.x) - w.hw * 0.9)); }
-  for (const [k, hx] of pairs) if (hx > 0.2) boxTris(bits, 0, by, k / 10, hx * 2, 0.07, 0.08);
-  // (the pipe runs back to where the model's own chrome tip is (exh_ empties), and stops well inside the body without one:
-  // the bounding box's back is the bumper's top, so a pipe run out to it stuck out a hand's width under the bumper)
-  const tip = src.children.find((c) => /__exh_|^exh_/.test(c.name));
-  const ex = tip ? tip.position.x : Math.min(0.45, (B.x1 - B.x0) * 0.2), ey = Math.max(0.1, y - 0.05), zm = (B.z0 + B.z1) / 2;
-  const zEnd = tip ? tip.position.z + 0.22 : zr + 0.45;
-  boxTris(bits, ex, ey, (zm + zEnd) / 2, 0.07, 0.06, Math.max(0.2, zm - zEnd)); // the pipe
-  boxTris(bits, ex, ey - 0.01, zEnd + 0.35, 0.3, 0.13, 0.5); // the silencer
+  // (no axle beams since 2026-12-19: from a low angle behind a lowered car they showed as black bars under the bumper)
+  const bits = [];
+  // the exhaust: a pipe along the floor from the middle of the car back to each side's tailpipe tip (the model's own chrome
+  // tips, exh_ empties), stopping a hand's width short of the tip so it never shows past the bumper. (Before 2026-12-19
+  // a flat 30 x 50 cm silencer box hung near the ground under the back and the pipe guessed its end: it looked like a
+  // brick under the bumper from behind.) No tips (electric, trucks with a stack): no pipe.
+  const tips = src.children.filter((c) => (c.name.split('__')[1] || c.name).startsWith('exh_') && !c.children.length);
+  const ey = Math.max(0.1, y - 0.04), zm = (B.z0 + B.z1) / 2, sides = new Map();
+  for (const t of tips) { const k = Math.sign(t.position.x) || 1, o = sides.get(k); if (o) { o.x += t.position.x; o.n++; o.z = Math.min(o.z, t.position.z); } else sides.set(k, { x: t.position.x, z: t.position.z, n: 1 }); }
+  for (const o of sides.values()) {
+    const x = o.x / o.n, z0 = o.z + 0.3, len = zm - z0;
+    if (len > 0.3) boxTris(bits, x, ey, (zm + z0) / 2, 0.06, 0.06, len);
+  }
   const add = (part, tris, mat) => {
     const g = new THREE.BufferGeometry(), pos = new Float32Array(tris.length * 3);
     tris.forEach((p, i) => pos.set(p, i * 3));
@@ -1013,14 +1015,18 @@ export function animateWheels(v, dt, ground = null) {
   const steer = v.steerIn !== undefined && v.steerIn !== null ? v.steerIn * 0.5 : Math.max(-0.5, Math.min(0.5, yawRate * v.T.len * 0.5 / Math.max(2, Math.abs(sp)) * Math.sign(sp || 1)));
   v.steerVis = (v.steerVis || 0) + (steer - (v.steerVis || 0)) * Math.min(1, dt * 8);
   // a bump pushes the wheels up into the arches only as far as the room left over a lowered body (a bump stop)
-  if (P.room < Infinity) { const stop = -Math.max(0, Math.min(0.03, P.room)); if ((v.sy || 0) < stop) v.sy = stop; } // (lowering takes the tyres down with the body: carmods.js)
+  // What's left above the tyres: the arch gap carmods.js measured (P.gap, falling back to P.room) less however far the
+  // body was lowered (P.drop). A lowered car used to keep 3 cm of travel at least, on top of a drop that had already
+  // used up the gap, so a bump, a lean or a kerb pushed the tyre up through the wing (Dain, 2026-12-19).
+  const room = Math.max(0, (P.gap ?? P.room) - (P.drop || 0)); // (Infinity: no arches)
+  if (room < Infinity) { const stop = -Math.min(0.03, room); if ((v.sy || 0) < stop) v.sy = stop; }
   // The springs lean, dive and squat the body (v.sr roll, v.sp pitch, v.sy heave) and the wheels hang off the body, so
   // a lean used to push the outside tyres into the road and lift the inside ones off it. Each wheel now moves the other
   // way in the body by as much, so it stays on the road and the body moves over it (up into the arch only as far as
   // the arch has room). Tipping over (fr / fp) and flying don't count: then the wheels do leave the ground.
   const car = !v.T.bike && !v.T.boat && !v.T.heli && !v.T.plane, air = v.air > 0 || v.upset;
   const sr = car && !air ? v.sr || 0 : 0, spp = car && !air ? v.sp || 0 : 0, sy = v.sy || 0;
-  const upMax = P.room < Infinity ? Math.max(0.03, Math.min(0.14, P.room + 0.03)) : 0.14;
+  const upMax = room < Infinity ? Math.min(0.14, room) : 0.14;
   const probe = ground && car && !air && v.y !== undefined, ch = Math.cos(v.h), sh = Math.sin(v.h), gp = v.gp || 0, gr = v.gr || 0;
   for (const w of P.wheels) {
     if (w.userData.y0 === undefined) w.userData.y0 = w.position.y;
