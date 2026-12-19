@@ -32,7 +32,7 @@ function atlas(mode, size = N * 4) {
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
       const ox = i * 128, oy = j * 128;
       if (opts.skip && opts.skip(i, j)) continue;
-      if (lit) { if (r() < (opts.litP ?? 0.42)) { g.fillStyle = litColor(); g.fillRect(ox + wx, oy + wy, ww, wh); g.fillStyle = '#000'; g.fillRect(ox + wx + ww / 2 - 2, oy + wy, 4, wh); } continue; }
+      if (lit) { if (r() < (opts.litP ?? 0.62)) { g.fillStyle = litColor(); g.fillRect(ox + wx, oy + wy, ww, wh); g.fillStyle = '#000'; g.fillRect(ox + wx + ww / 2 - 2, oy + wy, 4, wh); } continue; }
       if (H) {
         // reveal: a dark recess round the glass, then the frame, then the glass further back
         fill('#3a3a3a', ox + wx - 7, oy + wy - 7, ww + 14, wh + 14);
@@ -89,7 +89,7 @@ function atlas(mode, size = N * 4) {
     if (DAY) { g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, N, N); for (let y = 0; y < N; y += 11) { g.fillStyle = 'rgba(0,0,0,.13)'; g.fillRect(0, y, N, 2); } }
     else if (H) { for (let y = 0; y < N; y += 11) { const gr = g.createLinearGradient(0, y, 0, y + 11); gr.addColorStop(0, '#5a5a5a'); gr.addColorStop(1, '#a8a8a8'); g.fillStyle = gr; g.fillRect(0, y, N, 11); } }
     else if (O) fill(ormC(0.7, 0), 0, 0, N, N);
-    windows(38, 30, 52, 66, '#fafafa', ['#6d8aa0', '#344a5c'], null, { skip: (i) => i === 1 || i === 3, litP: 0.5 });
+    windows(38, 30, 52, 66, '#fafafa', ['#6d8aa0', '#344a5c'], null, { skip: (i) => i === 1 || i === 3, litP: 0.7 });
     if (DAY) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (i % 2 === 0) { g.fillStyle = '#2f3b33'; g.fillRect(i * 128 + 18, j * 128 + 28, 14, 70); g.fillRect(i * 128 + 96, j * 128 + 28, 14, 70); }
     if (H) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (i % 2 === 0) { fill('#a0a0a0', i * 128 + 18, j * 128 + 28, 14, 70); fill('#a0a0a0', i * 128 + 96, j * 128 + 28, 14, 70); }
   });
@@ -98,20 +98,20 @@ function atlas(mode, size = N * 4) {
     if (DAY) { const grd = g.createLinearGradient(0, 0, N, N); grd.addColorStop(0, '#7fa6c2'); grd.addColorStop(1, '#2f5068'); g.fillStyle = grd; g.fillRect(0, 0, N, N); g.fillStyle = '#c8d3db'; for (let x = 0; x < N; x += 64) g.fillRect(x, 0, 5, N); for (let y = 0; y < N; y += 128) g.fillRect(0, y, N, 9); }
     else if (H) { fill('#404040', 0, 0, N, N); for (let x = 0; x < N; x += 64) fill('#b0b0b0', x, 0, 5, N); for (let y = 0; y < N; y += 128) fill('#b0b0b0', 0, y, N, 9); }
     else if (O) { fill(ormC(0.04, 0.85), 0, 0, N, N); for (let x = 0; x < N; x += 64) fill(ormC(0.35, 0.8), x, 0, 5, N); for (let y = 0; y < N; y += 128) fill(ormC(0.35, 0.8), 0, y, N, 9); }
-    else for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) if (r() < 0.35) { g.fillStyle = litColor(); g.fillRect(i * 64 + 6, j * 128 + 12, 54, 112); }
+    else for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) if (r() < 0.55) { g.fillStyle = litColor(); g.fillRect(i * 64 + 6, j * 128 + 12, 54, 112); }
   });
   cell('office', () => {
     if (DAY) { g.fillStyle = '#b8bcbf'; g.fillRect(0, 0, N, N); g.fillStyle = '#2d4356'; for (let j = 0; j < 4; j++) g.fillRect(0, j * 128 + 30, N, 64); g.fillStyle = '#9aa3a8'; for (let x = 0; x < N; x += 42) g.fillRect(x, 0, 4, N); }
     else if (H) { fill('#909090', 0, 0, N, N); for (let j = 0; j < 4; j++) fill('#303030', 0, j * 128 + 30, N, 64); for (let x = 0; x < N; x += 42) fill('#a8a8a8', x, 0, 4, N); }
     else if (O) { fill(ormC(0.6, 0.2), 0, 0, N, N); for (let j = 0; j < 4; j++) fill(ormC(0.05, 0.8), 0, j * 128 + 30, N, 64); }
-    else for (let i = 0; i < 12; i++) for (let j = 0; j < 4; j++) if (r() < 0.4) { g.fillStyle = litColor(); g.fillRect(i * 42 + 5, j * 128 + 30, 34, 64); }
+    else for (let i = 0; i < 12; i++) for (let j = 0; j < 4; j++) if (r() < 0.6) { g.fillStyle = litColor(); g.fillRect(i * 42 + 5, j * 128 + 30, 34, 64); }
   });
   // strip-mall stucco / EIFS
   cell('stucco', () => {
     if (DAY) { g.fillStyle = '#e6dcc8'; g.fillRect(0, 0, N, N); noise('120,100,80', 900, 0.08); g.fillStyle = '#c9b99c'; for (let j = 0; j < 4; j++) g.fillRect(0, j * 128 + 118, N, 10); }
     else if (H) { fill('#808080', 0, 0, N, N); for (let j = 0; j < 4; j++) fill('#a8a8a8', 0, j * 128 + 118, N, 10); }
     else if (O) fill(ormC(0.92, 0), 0, 0, N, N);
-    windows(40, 40, 48, 40, '#776c5c', ['#5e7487', '#36495a'], null, { litP: 0.3 });
+    windows(40, 40, 48, 40, '#776c5c', ['#5e7487', '#36495a'], null, { litP: 0.5 });
   });
   // corrugated metal
   cell('metal', () => {
@@ -192,19 +192,32 @@ function atlasPatch(m) {
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvAtlas = atlas; vAUv = uv;');
     const sample = (tex) => `textureGrad(${tex}, fract(vAUv) * 0.234 + vAtlas + 0.008, dFdx(vAUv) * 0.234, dFdy(vAUv) * 0.234)`;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vAtlas;\nvarying vec2 vAUv;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vAtlas;\nvarying vec2 vAUv;\nuniform float uLate;')
+      .replace('#include <uv_pars_fragment>', `#include <uv_pars_fragment>
+        // one number per window (4 bays x 4 floors in a cell) and building (its vertex tint), so the atlas's lit pattern
+        // doesn't repeat cell after cell up a tower, and fewer windows stay lit as the night goes on
+        // (everything floored first: interpolated per-vertex values wobble in the last bits from pixel to pixel)
+        float winHash() { vec2 w = floor(vAUv * 4.0) + floor(vAtlas * 4.0 + 0.5) * 17.0;
+          #ifdef USE_COLOR
+            w += floor(vColor.rg * 48.0 + 0.5) * vec2(7.0, 13.0);
+          #endif
+          vec3 p3 = fract(vec3(w.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }`)
       .replace('#include <map_fragment>', `diffuseColor *= ${sample('map')};`)
-      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance *= ${sample('emissiveMap')}.rgb;`);
+      .replace('#include <emissivemap_fragment>', `{ float wh = winHash(); totalEmissiveRadiance *= ${sample('emissiveMap')}.rgb * step(wh, 0.78 - 0.42 * uLate) * (0.55 + 0.9 * fract(wh * 7.31)); }`);
+    sh.uniforms.uLate = WX.late;
     if (m.userData.orm) {
       // roughness (G) and metalness (B) per atlas cell: glass and frames shine, brick stays matte
       sh.uniforms.ormMap = { value: m.userData.orm };
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform sampler2D ormMap;')
-        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n{ vec4 ormT = ${sample('ormMap')}; roughnessFactor *= ormT.g / 0.88; metalnessFactor = ormT.b; }`);
+        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n{ vec4 ormT = ${sample('ormMap')}; roughnessFactor *= ormT.g / 0.88; metalnessFactor = ormT.b;
+          // glass: each window its own shade (blinds, curtains, a different pane) and gloss
+          float gl = smoothstep(0.55, 0.7, ormT.b), wh = winHash();
+          diffuseColor.rgb *= mix(1.0, 0.7 + 0.65 * wh, gl); roughnessFactor = mix(roughnessFactor, roughnessFactor * (0.5 + fract(wh * 5.3)), gl); }`);
     }
     if (m.normalMap) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv )', sample('normalMap')));
   };
-  m.customProgramCacheKey = () => 'atlas2' + (m.normalMap ? 'n' : '') + (m.userData.orm ? 'o' : '');
+  m.customProgramCacheKey = () => 'atlas3' + (m.normalMap ? 'n' : '') + (m.userData.orm ? 'o' : '');
   return m;
 }
 
@@ -251,7 +264,28 @@ function graffitiAtlas() {
 }
 // Weather on the city's surfaces: wet roads go dark and glossy with puddles that mirror the sky and
 // headlights; snow settles on anything facing up (roofs, lawns, and a thinner, slushy layer on roads).
-export const WX = { wet: { value: 0 }, snow: { value: 0 }, puddles: { value: null } };
+export const WX = { wet: { value: 0 }, snow: { value: 0 }, puddles: { value: null }, macro: { value: null }, time: { value: 0 }, late: { value: 0 } };
+// (WX.macro: a soft tileable noise for large-scale variation on the ground, roads and water; WX.time: seconds, for the
+// water's ripples; WX.late: 0 in the evening -> 1 in the small hours, as windows go dark. daynight.js moves them.)
+// Tileable value-noise fbm (R: broad 4-octave, G: finer 3-octave), grey levels round 0.5. 256 px, made once.
+function macroTex() {
+  const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d'), img = g.createImageData(n, n), d = img.data, r = rng(123);
+  const grid = (cells) => { const a = new Float32Array(cells * cells); for (let i = 0; i < a.length; i++) a[i] = r(); return a; };
+  const val = (a, cells, x, y) => {
+    const fx = x * cells / n, fy = y * cells / n, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), I = (i, j) => a[((j % cells + cells) % cells) * cells + ((i % cells + cells) % cells)];
+    return (I(ix, iy) * (1 - sx) + I(ix + 1, iy) * sx) * (1 - sy) + (I(ix, iy + 1) * (1 - sx) + I(ix + 1, iy + 1) * sx) * sy;
+  };
+  const O1 = [4, 8, 16, 32].map((k) => [k, grid(k)]), O2 = [16, 32, 64].map((k) => [k, grid(k)]);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let a = 0, w = 0.5, t = 0; for (const [k, gr] of O1) { a += val(gr, k, x, y) * w; t += w; w *= 0.5; }
+    let b = 0; w = 0.5; let tb = 0; for (const [k, gr] of O2) { b += val(gr, k, x, y) * w; tb += w; w *= 0.5; }
+    const i = (y * n + x) * 4; d[i] = Math.round(Math.min(1, Math.max(0, (a / t - 0.5) * 1.8 + 0.5)) * 255); d[i + 1] = Math.round(Math.min(1, Math.max(0, (b / tb - 0.5) * 1.8 + 0.5)) * 255); d[i + 2] = 128; d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; return t;
+}
 function puddleTex() {
   const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
   const g = c.getContext('2d'), r = rng(91);
@@ -263,21 +297,40 @@ function puddleTex() {
   }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; return t;
 }
+// Large-scale variation (graphics pass, 2026-12-19): lawns and fields get drier / lusher patches and a finer mottle,
+// asphalt gets darker repaired strips and lighter worn stretches, sidewalks and lots a few stains, so a tiled texture
+// doesn't read as one flat colour for a whole block. Two samples of the small macro noise in world space.
+const MACRO = {
+  ground: `{ vec2 mc = vec2(texture2D(wxMac, vWxP * 0.0021).r, texture2D(wxMac, vWxP * 0.019).g);
+    float m1 = mc.x - 0.5, m2 = mc.y - 0.5, green = up * smoothstep(0.0, 0.06, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
+    diffuseColor.rgb *= 1.0 + m1 * 0.3 + m2 * 0.16;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 1.04, 0.72), smoothstep(0.05, 0.4, m1) * 0.55 * green); // (grass only: drier,
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 1.02, 0.9), smoothstep(-0.05, -0.35, m1) * 0.6 * green); } // lusher)`,
+  road: `{ vec2 mc = vec2(texture2D(wxMac, vWxP * 0.006).r, texture2D(wxMac, vWxP * 0.045).g);
+    diffuseColor.rgb *= 1.0 + (mc.x - 0.5) * 0.26 + (mc.y - 0.5) * 0.12;
+    roughnessFactor *= 1.0 - (mc.y - 0.5) * 0.18; }`,
+  // buildings: each facade and roof a slightly different shade (weathering, repairs), roofs patchier from above
+  roof: `{ float mc = texture2D(wxMac, vWxP * 0.017).g - 0.5;
+    diffuseColor.rgb *= 1.0 + mc * mix(0.16, 0.34, up); }`,
+  walk: `{ vec2 mc = vec2(texture2D(wxMac, vWxP * 0.011).r, texture2D(wxMac, vWxP * 0.07).g);
+    diffuseColor.rgb *= 1.0 + (mc.x - 0.5) * 0.16 + (mc.y - 0.5) * 0.1; }`,
+};
 function weatherPatch(m, kind) {
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
   m.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(m, sh, r);
-    sh.uniforms.wxWet = WX.wet; sh.uniforms.wxSnow = WX.snow; sh.uniforms.wxPud = WX.puddles;
+    sh.uniforms.wxWet = WX.wet; sh.uniforms.wxSnow = WX.snow; sh.uniforms.wxPud = WX.puddles; sh.uniforms.wxMac = WX.macro;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWxN; varying vec2 vWxP;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvWxN = normalize(mat3(modelMatrix) * objectNormal);')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxP = (modelMatrix * vec4(position, 1.0)).xz;');
     const road = kind === 'road', walk = kind === 'walk';
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float wxWet; uniform float wxSnow; uniform sampler2D wxPud; varying vec3 vWxN; varying vec2 vWxP;')
+      .replace('#include <common>', '#include <common>\nuniform float wxWet; uniform float wxSnow; uniform sampler2D wxPud; uniform sampler2D wxMac; varying vec3 vWxN; varying vec2 vWxP;')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         {
           float up = smoothstep(0.55, 0.9, normalize(vWxN).y);
+          ${MACRO[kind] || ''}
           ${road || walk ? `
           float pud = texture2D(wxPud, vWxP * 0.045).r;
           float wk = wxWet * (1.0 - wxSnow) * (${road ? '0.6 + 0.4 * pud' : '0.45 + 0.3 * pud'});
@@ -333,6 +386,37 @@ function glowMaterial() {
   m.customProgramCacheKey = () => 'houseGlow';
   return m;
 }
+// The river (graphics pass, 2026-12-19): two layers of ripples drifting different ways (one small normal map sampled
+// twice in world space) catch the sky and the sun; they fade out with distance, where they would only shimmer, and the
+// surface gets a touch rougher there so the far river is a soft sheen rather than a mirror. Low: the plain surface.
+function waveNormals() {
+  const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d'), img = g.createImageData(n, n), d = img.data, r = rng(321);
+  const W = []; for (let k = 0; k < 14; k++) { const a = r() * Math.PI * 2, f = 1 + Math.floor(r() * (k < 5 ? 4 : 11)); W.push([Math.round(Math.cos(a) * f), Math.round(Math.sin(a) * f), r() * 6.28, 1 / (1 + 0.6 * Math.hypot(Math.cos(a) * f, Math.sin(a) * f))]); }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let h = 0; for (const [kx, ky, ph, a] of W) { const t = ((kx * x + ky * y) / n) * Math.PI * 2 + ph; h += Math.sin(t) * a + Math.sin(t * 2.0 + ph) * a * 0.25; }
+    const v = Math.round(Math.min(1, Math.max(0, 0.5 + h * 0.14)) * 255), i = (y * n + x) * 4; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(heightToNormal(c, 3.2)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4;
+  return t;
+}
+function waterMaterial(quality) {
+  const m = new THREE.MeshStandardMaterial({ color: 0x3f6f7a, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.93 });
+  if (quality === 'low') return m;
+  m.normalMap = waveNormals(); m.normalScale.set(0.3, 0.3); m.envMapIntensity = 0.7;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.wTime = WX.time;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWaterP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWaterP = (modelMatrix * vec4(position, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWaterP; uniform float wTime;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat wDist = length(vViewPosition); roughnessFactor = mix(roughnessFactor, 0.2, smoothstep(80.0, 900.0, wDist));')
+      .replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', `(texture2D(normalMap, vWaterP * 0.031 + vec2(wTime * 0.011, wTime * 0.004)).xyz + texture2D(normalMap, vWaterP * vec2(-0.057, 0.049) + vec2(-wTime * 0.006, wTime * 0.013)).xyz - 1.0)`)
+      .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - 0.8 * smoothstep(40.0, 500.0, wDist));');
+  };
+  m.customProgramCacheKey = () => 'river2';
+  return m;
+}
 export const M = {};
 export function initMaterials(quality = 'medium') {
   if (M.building) return M;
@@ -353,7 +437,7 @@ export function initMaterials(quality = 'medium') {
   M.signs = new THREE.MeshStandardMaterial({ map: signAtlas(false), emissiveMap: signAtlas(true), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   M.graffiti = new THREE.MeshStandardMaterial({ map: graffitiAtlas(), transparent: true, alphaTest: 0.3, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   M.rail = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -24 });
-  M.water = new THREE.MeshStandardMaterial({ color: 0x3f6f7a, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.93 });
+  M.water = waterMaterial(quality);
   M.far = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   M.farBox = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, emissive: 0xffc070, emissiveIntensity: 0 });
   // area-realism detail (src/city/areas.js): merged per tile, one draw call each
@@ -368,7 +452,7 @@ export function initMaterials(quality = 'medium') {
   M.names.customProgramCacheKey = () => 'namesGlow';
   M.namesLit = M.names;
   M.glow = glowMaterial();
-  WX.puddles.value = puddleTex();
+  WX.puddles.value = puddleTex(); WX.macro.value = macroTex();
   weatherPatch(M.crop, 'ground'); weatherPatch(M.building, 'roof'); weatherPatch(M.terrain, 'ground'); weatherPatch(M.road, 'road'); weatherPatch(M.roadLo, 'road'); weatherPatch(M.lot, 'road'); weatherPatch(M.lod, 'roof'); weatherPatch(M.walk, 'walk'); weatherPatch(M.far, 'ground'); weatherPatch(M.farBox, 'roof');
   return M;
 }

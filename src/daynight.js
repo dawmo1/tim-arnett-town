@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { env } from './world.js';
 import { WX } from './city/mats.js';
+import { grade } from './grade.js';
 
 const DAY_S = 14 * 60 * 2, NIGHT_S = 10 * 60; // real seconds of day (6:00-20:00) and of night
 export const DAY_SECONDS = DAY_S + NIGHT_S; // one game day in real seconds
@@ -87,8 +88,46 @@ function roomEnv() {
 // refs: { scene, sun, hemi, skyMat, renderer }
 // fog distances follow the graphics setting (set from main)
 export const view = { near: 260, far: 1100 };
+// The sky (graphics pass, 2026-12-19): the same gradient, sun and drifting clouds as before, plus a glow round the
+// sun matching the fog's (grade.js: the far end of a street towards the sun and the sky behind it warm up together),
+// clouds with a fourth level of detail, lit sides and shaded bellies (a second look at the noise a step towards the
+// sun), a silver edge near the sun, and a band of haze over the horizon.
+const SKY_FRAG = `
+  uniform vec3 top, bottom, sunDir, sunCol, cloudCol; uniform float cloud, time, sunVis, dusk, clouds, glow; varying vec3 vD;
+  float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+  float fbm(vec2 uv){ return n2(uv) * 0.5 + n2(uv * 2.3 + 7.0) * 0.27 + n2(uv * 5.1 + 3.0) * 0.15 + n2(uv * 11.3 + 1.7) * 0.08; }
+  void main(){
+    vec3 d = normalize(vD); float h = d.y;
+    vec3 col = mix(bottom, top, clamp(pow(max(h, 0.0), 0.55), 0.0, 1.0));
+    vec3 sdir = normalize(sunDir);
+    float sd = max(dot(d, sdir), 0.0);
+    float low = 1.0 - smoothstep(0.0, 0.35, h);
+    // haze over the horizon: a little paler than the fog line, fading up into the blue
+    col = mix(col, bottom * 1.06 + vec3(0.015), (1.0 - smoothstep(0.0, 0.16, abs(h))) * 0.35);
+    col += sunCol * dusk * pow(sd, 6.0) * low * 0.8;
+    col += sunCol * glow * pow(sd, 8.0) * (1.0 - smoothstep(0.0, 0.5, h)); // (as the fog's in-scatter, grade.js)
+    col += sunCol * sunVis * (pow(sd, 400.0) * 6.0 + pow(sd, 24.0) * 0.35);
+    if (clouds > 0.5 && h > 0.0) {
+      vec2 uv = d.xz / (h + 0.12) * 1.6 + vec2(time * 0.006, time * 0.002);
+      float c = fbm(uv);
+      float cov = mix(0.62, 0.28, cloud);
+      float a = smoothstep(cov, cov + 0.22, c) * smoothstep(0.0, 0.18, h) * (0.55 + 0.45 * cloud);
+      float c2 = fbm(uv + sdir.xz * 0.35);
+      float lit = clamp(0.5 + (c - c2) * 2.6, 0.0, 1.0); // thinner towards the sun = lit side
+      vec3 cc = cloudCol * (0.72 + 0.42 * lit) + sunCol * pow(sd, 8.0) * 0.4 * sunVis;
+      cc += sunCol * sunVis * pow(sd, 18.0) * (1.0 - smoothstep(cov, cov + 0.3, c)) * 1.2; // silver edge
+      cc = mix(cc, bottom, (1.0 - smoothstep(0.0, 0.25, h)) * 0.55); // far clouds sink into the haze
+      col = mix(col, cc, a);
+    }
+    gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
 export function initDayNight(refs) {
   R = refs;
+  if (R.skyMat && R.skyMat.uniforms.sunDir) { R.skyMat.uniforms.glow = { value: 0 }; R.skyMat.fragmentShader = SKY_FRAG; R.skyMat.needsUpdate = true; }
   if (R.renderer) initEnvLight();
   const sp = [];
   for (let i = 0; i < 700; i++) {
@@ -134,7 +173,7 @@ export function updateDayNight(dt, nowMs, cam) {
   sky.day = sm(-0.1, 0.25, sunY);
   sky.night = 1 - sm(-0.25, 0.05, sunY);
   sky.dusk = Math.max(0, 1 - Math.abs(sunY) / 0.3) * (1 - sky.night * 0.6);
-  sky.sunDir.set(Math.cos(ang) * 0.9, Math.max(0.05, sunY), 0.35).normalize();
+  sky.sunDir.set(Math.cos(ang) * 0.9, Math.max(0.05, sunY), 0.72).normalize(); // (noon ~54 deg up in the south, as in the Quad Cities in spring / autumn: longer shadows than straight down)
 
   // weather eases toward the current period's type
   sky.weather = sky.force || weatherAt(nowMs);
@@ -175,6 +214,7 @@ export function updateDayNight(dt, nowMs, cam) {
     U.dusk.value = sky.dusk * (1 - sky.cloud * 0.6);
     U.cloud.value = sky.cloud;
     U.cloudCol.value.copy(C(0xffffff).lerp(C(0x8c939c), sky.cloud * 0.7).lerp(C(0xffb48a), sky.dusk * 0.6).lerp(C(0x2a3350), sky.night));
+    if (U.glow) U.glow.value = 0.055 * (2.4 * sky.day * (1 - 0.6 * sky.cloud)) * (1 - sky.fog * 0.5); // = the sun light's intensity x the fog's in-scatter
   }
   R.scene.fog.color.copy(bot);
   R.scene.background.copy(bot);
@@ -195,7 +235,7 @@ export function updateDayNight(dt, nowMs, cam) {
   const sc = R.sun.shadow.camera, far = shadowsOn ? 300 : sc.near + 0.01;
   if (sc.far !== far) { sc.far = far; sc.updateProjectionMatrix(); }
   if (sky.night > 0.5) sky.sunDir.set(-sky.sunDir.x, Math.max(0.35, -Math.sin(ang)), sky.sunDir.z).normalize();
-  R.hemi.intensity = 0.55 + 0.55 * sky.day * (1 - 0.3 * sky.cloud) + sky.flash * 3;
+  R.hemi.intensity = 0.55 - 0.08 * sky.day + 0.53 * sky.day * (1 - 0.3 * sky.cloud) + sky.cloud * 0.1 + sky.flash * 3; // (a bit less flat fill than before by day: shade reads as shade; nights as before)
   R.hemi.color.copy(C(0xffffff).lerp(C(0x8ea2e0), sky.night));
   R.hemi.groundColor.copy(C(0x99bb99).lerp(C(0x2a3550), sky.night));
   if (sky.room) { R.hemi.intensity = 0.8; R.hemi.color.setHex(0xfff2e0); R.hemi.groundColor.setHex(0x6a5d50); R.sun.intensity *= 0.15; }
@@ -203,6 +243,23 @@ export function updateDayNight(dt, nowMs, cam) {
 
   // night lighting in the town
   const n = sky.night;
+  // ripples on the river; windows going dark from 22:00 to 3:00
+  WX.time.value = (nowMs / 1000) % 4000;
+  { const h = sky.hour; WX.late.value = h >= 22 ? (h - 22) / 5 : h < 3 ? (h + 2) / 5 : h < 7 ? 1 : 0; }
+  // colour grade (grade.js): a touch warm by day, warmer at sunset, cooler and a bit less saturated at night,
+  // flatter in rain and fog; neutral in your own rooms
+  { const dk = sky.dusk * (1 - sky.cloud * 0.5), gloom = Math.max(sky.cloud * 0.8, sky.fog, sky.rain);
+    if (sky.room) { grade.tint.value.setRGB(1, 0.99, 0.97); grade.lift.value.setRGB(0, 0, 0); grade.sat.value = 1.05; grade.con.value = 1.04; grade.exp.value = 1; grade.shadow.value.setRGB(1, 1, 1); grade.high.value.setRGB(1, 1, 1); }
+    else {
+      grade.tint.value.setRGB(1.0 + 0.05 * dk - 0.04 * n, 0.995 - 0.015 * dk - 0.01 * n, 0.975 - 0.07 * dk + 0.06 * n);
+      grade.lift.value.setRGB(0.008 * n, 0.011 * n, 0.022 * n);
+      grade.sat.value = 1.13 + 0.05 * dk - 0.15 * n - 0.12 * gloom;
+      grade.con.value = 1.1 - 0.05 * gloom - 0.1 * n; // (no crushed blacks at night)
+      grade.exp.value = 1 + 0.07 * sky.day + 0.12 * n;
+      const st = (1 - n) * (1 - gloom * 0.6); // split tone by day, softer in dull weather; at night all cool
+      grade.shadow.value.setRGB(1 - 0.015 * st - 0.04 * n, 1 - 0.01 * n, 1 + 0.02 * st + 0.06 * n);
+      grade.high.value.setRGB(1 + 0.035 * st + 0.03 * dk, 1 + 0.005 * st, 1 - 0.05 * st - 0.04 * dk);
+    } }
   if (env.buildings) env.buildings.emissiveIntensity = n * 0.95;
   if (env.lampMat) env.lampMat.color.setScalar(0.75 + n * 0.25).multiply(C(0xfff3c4));
   if (env.poolMat) env.poolMat.opacity = n * 0.32;

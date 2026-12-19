@@ -12,6 +12,7 @@ import { G, D, pointOnEdge, terrainHeight, railY, WATER_Y, lots, edgesNear, setW
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { mat } from './character.js';
 import { textTexture } from './util.js';
+import { WX } from './city/mats.js';
 import { loadLazy, dropLazy } from './assets.js';
 import { addHall, removeHall } from './interiors.js';
 import { ROOMS } from './landmark-rooms.js';
@@ -208,6 +209,24 @@ MODELS.push(
 const LOAD = 700, DROP = 900;
 for (const L of MODELS) for (const [x, z, hw, hd] of L.clear) lots.extra.push({ x, z, fx: 0, fz: 1, hw, hd });
 let LM = null; // the four shared landmark materials, swapped in by name
+// Weathering on the landmarks' painted walls (graphics pass, 2026-12-19): flat vertex colours get faint rain streaks
+// down the walls and broad blotches (shared macro noise in world space); the glass reflects a bit more of the sky.
+function weathered(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.lmMac = WX.macro;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLmW; varying vec3 vLmN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmW = (modelMatrix * vec4(position, 1.0)).xyz; vLmN = mat3(modelMatrix) * normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D lmMac; varying vec3 vLmW; varying vec3 vLmN;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        { vec3 nn = normalize(vLmN); float side = 1.0 - smoothstep(0.35, 0.75, abs(nn.y));
+          float along = abs(nn.x) > abs(nn.z) ? vLmW.z : vLmW.x;
+          float st = texture2D(lmMac, vec2(along * 0.09, vLmW.y * 0.012)).g - 0.5; // streaks: stretched up the wall
+          float bl = texture2D(lmMac, vLmW.xz * 0.004).r - 0.5;
+          diffuseColor.rgb *= 1.0 + (st * 0.13 + bl * 0.14) * side + bl * 0.1 * (1.0 - side); }`);
+  };
+  m.customProgramCacheKey = () => 'lmWeather';
+  return m;
+}
 function lmMats() {
   if (LM) return LM;
   const base = { vertexColors: true, flatShading: true };
@@ -215,12 +234,12 @@ function lmMats() {
   const neon = new THREE.MeshStandardMaterial({ ...base, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 });
   neon.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;'); };
   night.push([lit, 1.2], [neon, 2.5]);
-  LM = { lm_body: new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), lm_glass: new THREE.MeshStandardMaterial({ ...base, roughness: 0.12 }), lm_lit: lit, lm_neon: neon };
+  LM = { lm_body: weathered(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 })), lm_glass: new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.25 }), lm_lit: lit, lm_neon: neon };
   // the same four for the far levels (_lod1), which get no shadows: a material drawn both with and without shadows
   // makes three.js work out its shader settings again at every switch between the two (each frame, downtown)
   for (const k in LM) { LM[k].clippingPlanes = CUT; LM[k].clipIntersection = true; LM[k].clipShadows = true; } // (one cut box, see setLandmarkCut)
   LMF = {};
-  for (const k in LM) { const c = LM[k].clone(); c.onBeforeCompile = LM[k].onBeforeCompile; c.clippingPlanes = CUT; LMF[k] = c; const nt = night.find((e) => e[0] === LM[k]); if (nt) night.push([c, nt[1]]); }
+  for (const k in LM) { const c = LM[k].clone(); c.onBeforeCompile = LM[k].onBeforeCompile; c.customProgramCacheKey = LM[k].customProgramCacheKey; c.clippingPlanes = CUT; LMF[k] = c; const nt = night.find((e) => e[0] === LM[k]); if (nt) night.push([c, nt[1]]); }
   return LM;
 }
 let LMF = null;
