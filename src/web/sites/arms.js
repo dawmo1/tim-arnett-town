@@ -12,11 +12,19 @@ registerSite({
     const top = h('header', 'cw-top'), acct = h('div', 'cw-acct');
     top.append(h('div', 'cw-logo', 'Arnett Arms'), h('div', 'cw-tag', 'Weapons, ammo and body armor'), acct);
     const body = h('div', 'cw-body'); wrap.append(top, body);
+    let work = null; // the workshop: null = the shop, -1 = pick a gun, n = gun index n
     draw();
     function draw() {
       acct.innerHTML = `<b>${money(api.cash())}</b><span>Delivered to your inventory</span>`;
-      const items = api.ctx?.ammoItems?.() || [];
+      const gm = api.ctx?.gunMods?.();
+      if (gm && work !== null) { workshop(gm); return; }
+      const items = (api.ctx?.ammoItems?.() || []).filter((it) => !it.act);
       body.replaceChildren(h('p', 'cw-sub', 'Family owned since forever. Every gun ships with a full mag and a box of ammo; orders go straight to your inventory.'));
+      if (gm && gm.guns().length) { // the workshop: parts for the guns you own (src/gunmods.js through main.js gunModsApi)
+        const b = h('button', 'cw-btn main', 'Customize your guns'); b.addEventListener('click', () => { work = -1; draw(); });
+        const box = h('div', 'cw-item cw-armsWs'); box.append(h('div', 'cw-name', 'Gunsmith'), h('div', 'cw-where', 'Suppressors, red dots, holo sights and scopes, grips, bigger mags, lights and lasers, tracer colours, camo, gold and chrome. Fitted the moment you pay.'), b);
+        body.append(box);
+      }
       const groups = [['Weapons', (it) => it.weapon], ['Ammo', (it) => !it.weapon && !/crate|armor/i.test(it.label)], ['Crates', (it) => /crate/i.test(it.label)], ['Armor', (it) => /armor/i.test(it.label)]];
       for (const [title, f] of groups) {
         const list = items.filter(f); if (!list.length) continue;
@@ -37,6 +45,45 @@ registerSite({
           }
           card.append(h('div', 'cw-name', esc(it.label)), h('div', 'cw-where', esc(it.sub || '')), b);
           g.append(card);
+        }
+      }
+    }
+    function pic(model) {
+      const p = h('div', 'cw-armsPic'), img = document.createElement('img'); img.alt = ''; p.append(img);
+      const show = (url) => { if (url) { img.src = url; p.classList.add('on'); } };
+      show(weaponThumb(model, show)); return p;
+    }
+    function workshop(gm) {
+      const back = h('button', 'cw-btn', work === -1 ? '‹ Back to the shop' : '‹ All your guns');
+      back.addEventListener('click', () => { work = work === -1 ? null : -1; draw(); });
+      body.replaceChildren(back);
+      if (work === -1) {
+        body.append(h('h4', 'cw-h', 'Pick a gun to customize'));
+        const g = h('div', 'cw-shop'); body.append(g);
+        for (const it of gm.guns()) {
+          const card = h('div', 'cw-item'), b = h('button', 'cw-btn main', 'Customize');
+          b.addEventListener('click', () => { work = it.i; draw(); });
+          card.append(pic(it.pic), h('div', 'cw-name', esc(it.name)), h('div', 'cw-where', esc(it.desc)), b); g.append(card);
+        }
+        return;
+      }
+      const gun = gm.guns().find((x) => x.i === work);
+      if (!gun) { work = -1; draw(); return; }
+      const head = h('div', 'cw-item cw-armsWs'); head.append(pic(gun.pic), h('div', 'cw-name', esc(gun.name)), h('div', 'cw-where', esc(gun.desc)));
+      body.append(head);
+      for (const c of gm.cats(work)) {
+        body.append(h('h4', 'cw-h', esc(c.name)));
+        const g = h('div', 'cw-shop'); body.append(g);
+        for (const o of c.opts) {
+          const card = h('div', 'cw-item' + (o.state === 'fitted' ? ' have' : ''));
+          const label = o.state === 'fitted' ? 'Fitted' : o.state === 'owned' ? 'Fit it' : money(o.price);
+          const b = h('button', 'cw-btn main', label); b.disabled = o.state === 'fitted';
+          b.addEventListener('click', () => {
+            if (o.state === 'buy' && !api.spend(o.price)) { api.note('Not enough money'); return; }
+            if (!gm.take(work, c.k, o.j)) { api.note('That doesn\'t fit this gun'); return; }
+            fx.soundCash?.(); api.note(o.state === 'buy' ? 'Bought and fitted' : 'Fitted'); draw();
+          });
+          card.append(h('div', 'cw-name', esc(o.n)), h('div', 'cw-where', esc(o.d)), b); g.append(card);
         }
       }
     }

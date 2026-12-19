@@ -314,6 +314,22 @@ export function soundShot(kind, dist = 0, x, z) {
   const os = ac.createOscillator(), og = ac.createGain(); os.type = 'sine'; os.frequency.setValueAtTime(thump * 1.8, t); os.frequency.exponentialRampToValueAtTime(thump * 0.6, t + 0.12);
   og.gain.setValueAtTime(v * 0.8, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.18); os.connect(og); og.connect(out()); os.start(t); os.stop(t + 0.2);
 }
+// a suppressed shot (gun store mods, src/gunmods.js): the gun's own recording, quiet, dull and a touch faster, plus the
+// sharp "thwip" of the gas and the action cycling. Carries about 120 m instead of 900.
+export function soundShotSup(kind, x, z) {
+  if (!ac) return;
+  const al = ALIAS[kind]; let k = al ? al[0] : kind; k = GUN[k] ? k : 'pistol';
+  let v = 0.28 * (al ? al[2] : 1), pan = 0, cut = 1700, d = 0;
+  if (x !== undefined && cam) { listen(); const P = place(x, z); d = P.d; pan = P.pan; v *= att(d, 120); cut = Math.min(cut, airCut(d) || cut); }
+  if (v < 0.01) return;
+  sample('gun_' + k, v * GUN[k][4], { cut, pan, rate: 1.25 * (al ? al[1] : 1), send: echoAmount * 0.15 });
+  const t = ac.currentTime, src = ac.createBufferSource(); src.buffer = noise;
+  const hp = ac.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 2400; hp.Q.value = 0.8;
+  const g = ac.createGain(); g.gain.setValueAtTime(v * 1.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+  let n = g; if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); n = p; }
+  src.connect(hp); hp.connect(g); n.connect(out()); src.start(t, Math.random() * 0.5); src.stop(t + 0.08);
+  if (d < 25) { const c = ac.createBufferSource(); c.buffer = noise; const f2 = ac.createBiquadFilter(); f2.type = 'highpass'; f2.frequency.value = 4500; const cg = ac.createGain(); cg.gain.setValueAtTime(v * 0.5, t + 0.05); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.075); c.connect(f2); f2.connect(cg); cg.connect(out()); c.start(t + 0.05); c.stop(t + 0.08); } // (the slide / bolt)
+}
 // 0.9.00: the flamethrower's roar (call it every shot: it keeps one rumble going), the taser's crackle, the minigun winding
 // up / down (k: 0..1 spin), the grenade launcher's hollow thump
 let flameT = 0;

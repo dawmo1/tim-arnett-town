@@ -698,6 +698,12 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     const PK = 'rooms/WORLD/poker/isle1low/';
     await t('chips: own profile with chips', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1, chp: 5000 });
     await t('chips: over the cap', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, chp: 2e9 });
+    await t('gun parts: own profile with gun store parts', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1, gm: [0, 0, 0, 0, 5, 7, 1234, 536870911] });
+    await t('gun parts: a number over 2^30', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, gm: [0, 1073741824] });
+    await t('gun parts: a negative number', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, gm: [-1] });
+    await t('gun parts: a string', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, gm: ['x'] });
+    await t('gun parts: too long a list', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, gm: new Array(65).fill(1) });
+    await t('gun parts: someone else\'s profile', 'DENY', 'PUT', 'profiles/vic', { cash: 1, t: 1, gm: [1, 1] });
     await t('poker: sit down', 'ALLOW', 'PUT', PK + 's/0', { u: 'pkA', n: 'Ann', st: 1000, t: 1 }, 'pkA');
     await t('poker: sit someone else down', 'DENY', 'PUT', PK + 's/1', { u: 'pkC', n: 'Cat', st: 1000, t: 1 }, 'pkB');
     await t('poker: take a taken seat', 'DENY', 'PUT', PK + 's/0', { u: 'pkB', n: 'Bob', st: 1000, t: 1 }, 'pkB');

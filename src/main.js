@@ -106,6 +106,7 @@ import * as drugs from './drugs.js';
 import { createWheel } from './wheel.js';
 import { initDealers, updateDealers, useDealer, offer as offerDrugs, dealerBlips } from './dealers.js';
 import * as biz from './biz.js';
+import * as gunmods from './gunmods.js';
 
 // Unlimited ammo for everybody was on from 2026-12-04; 0.9.00 (Dain, 2026-12-09): ammo is limited again and bought
 // (Arnett Arms, corner stores, the Arnett Arms site). true = the reserve never runs out (the HUD shows ∞).
@@ -150,6 +151,7 @@ const W_MODEL = { Fists: null, Bat: 'bat', Pistol: 'pistol', SMG: 'smg', Shotgun
   LMG: 'lmg', Minigun: 'minigun', Flamethrower: 'flamer', 'Grenade Launcher': 'launcher', 'Sticky Bomb': 'sticky', Machete: 'machete', 'Golf Club': 'golfclub', Taser: 'taser' };
 const TWO_HANDED = new Set(['SMG', 'Shotgun', 'Rifle', 'Sniper', 'RPG', 'Auto Shotgun', 'Carbine', 'Marksman Rifle', 'LMG', 'Minigun', 'Flamethrower', 'Grenade Launcher']);
 for (const w of WEAPONS) { w.model = W_MODEL[w.name]; w.long = TWO_HANDED.has(w.name); }
+gunmods.applyStats(WEAPONS); // (gun store parts change mag / spread / range / damage / scope: src/gunmods.js)
 const pickOne = (a) => a[(Math.random() * a.length) | 0];
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100; const r3 = (n) => Math.round(n * 1000) / 1000;
 
@@ -534,7 +536,7 @@ addEventListener('mousemove', (e) => {
     wheel.move(e.movementX, e.movementY);
     return;
   }
-  const sens = (aiming ? (WEAPONS[me.weapon].scope ? 0.00065 : 0.0017) : 0.0034) * settings.sens;
+  const sens = (aiming ? combat.aimSens(WEAPONS[me.weapon]) : 0.0034) * settings.sens;
   camYaw -= e.movementX * sens;
   camPitch = clamp(camPitch + e.movementY * sens * (settings.invertY ? -1 : 1), me.veh ? (aiming && WEAPONS[me.weapon].kind === 'gun' ? -1.1 : -0.5) : -1.2, 1.2); // (on foot, or aiming from a seat, you can look right up at a helicopter)
   if (me.lockOn && combat.pullLock(e.movementX, e.movementY)) me.lockOn = null; // a hard pull away breaks the lock-on
@@ -732,7 +734,7 @@ function mapBlips() {
   b.push(...dealerBlips(true, me.x, me.z), ...biz.bizBlips(true, me.x, me.z));
   b.push(...crewbiz.blips(true)); // crew businesses (src/crewbiz.js)
   b.push(...heist.blips()); // the bank heist on (src/heist.js)
-  for (const r of remotes.values()) if (!r.dead) { const ct = crews.tagOf(r.uid), nm = (ct ? `[${ct.k}] ` : '') + r.name; b.push({ x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, type: bounty.on(r.uid) ? 'bounty' : ct?.rival ? 'rival' : (ct?.mate || ct?.ally) ? 'crew' : 'player', tint: !bounty.on(r.uid) && (ct?.mate || ct?.ally) ? ct.c : undefined, name: bounty.on(r.uid) ? `${nm} (${bounty.short(bounty.amount(r.uid))})` : nm }); }
+  for (const r of remotes.values()) if (!r.dead) { const ct = crews.tagOf(r.uid), nm = (ct ? `[${ct.k}] ` : '') + r.name; b.push({ x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, type: bounty.on(r.uid) ? 'bounty' : ct?.rival ? 'rival' : (ct?.mate || ct?.ally) ? 'crew' : 'player', tint: !bounty.on(r.uid) && (ct?.mate || ct?.ally) ? ct.c : performance.now() - (r.loudAt || -1e9) < 5000 ? '#ff3b30' : undefined, name: bounty.on(r.uid) ? `${nm} (${bounty.short(bounty.amount(r.uid))})` : nm }); }
   return b;
 }
 const STORE_TYPE = { rob: 'rob', guns: 'guns', clothes: 'clothes', casino: 'casino', bar: 'bar', furniture: 'furniture' }; // (Arnett Auto: a mod shop, modshop.js)
@@ -777,7 +779,7 @@ function refreshWeaponHud() {
 function startReload() {
   const w = WEAPONS[me.weapon], a = ammoOf(me.weapon);
   if (w.melee || w.grenade || me.reloadT > 0 || a.mag >= w.mag || !hasRes(a)) return;
-  me.reloadT = combat.reloadTime(w); fx.soundReload(w.name); refreshWeaponHud();
+  me.reloadT = me.reloadDur = combat.reloadTime(w, a.mag > 0); fx.soundReload(w.name); refreshWeaponHud();
 }
 // Right-click aim: snap onto the nearest threat (or person) roughly where you're looking.
 function findLockTarget() {
@@ -1442,6 +1444,7 @@ function applyProfile(p) {
   if (Array.isArray(p.st)) { eco.robbed = +p.st[0] || 0; eco.jacked = +p.st[1] || 0; eco.copCars = +p.st[2] || 0; }
   if (Array.isArray(p.done)) eco.done = new Set(p.done.filter((g) => GOALS.some((x) => x.id === g)));
   if (Array.isArray(p.wo)) { me.owned = new Set([...START_OWNED, ...p.wo.filter((i) => Number.isInteger(i) && i >= 0 && i < WEAPONS.length)]); if (!me.owned.has(me.weapon)) selectWeapon(2); } // (0.9.00: weapons you bought)
+  if (p.gm !== undefined) setGunMods(p.gm); // (gun store parts, before the ammo: a bigger mag holds more)
   if (Array.isArray(p.ammo)) WEAPONS.forEach((w, i) => { if (!w.melee && Number.isFinite(p.ammo[i * 2])) me.ammo[i] = { mag: clamp(p.ammo[i * 2] | 0, 0, w.mag || 99), res: clamp(p.ammo[i * 2 + 1] | 0, 0, 99999) }; });
   if (p.gar) garage.setData(p.gar);
   setBankData(p.bank); setCashLog(p.cl); market.setInvData(p.inv); // (Quad City Bank & Rust, BargeX shares: missing in older saves)
@@ -1462,6 +1465,7 @@ function profileNow() {
   const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), cl: cashLog(), t: Date.now() };
   if (savedPos) p.pos = savedPos;
   if (eco.chips > 0) p.chp = eco.chips;
+  { const gm = gunmods.data(); if (gm.length) p.gm = gm; } // (gun store parts)
   if (drugs.held()) p.drg = drugs.data();
   const bz = biz.data(); if (bz.length) p.biz = bz;
   const fd = fur.data(property.isOwned); if (fd.length) p.fur = fd;
@@ -2958,7 +2962,7 @@ function fire(w) {
   const g0 = me.veh ? from : W.rayBuildings(cx, cy, cz, from.x - cx, from.y - cy, from.z - cz, 1) < Math.hypot(from.x - cx, from.y - cy, from.z - cz) ? from : { x: cx, y: cy, z: cz };
   let last = null;
   for (let i = 0; i < (w.pellets || 1); i++) {
-    const dd = combat.coneDir(d, w.spread * combat.spreadMul(aiming, me.crouch || cover.inCover()) * (me.veh ? (aiming ? 1.15 : 1.5) : 1) * (blind ? 3.2 : 1) * (1 + Math.min(1, drunk.lvl) * 1.5), {});
+    const dd = combat.coneDir(d, w.spread * combat.spreadMul(aiming, me.crouch || cover.inCover(), w) * (me.veh ? (aiming ? 1.15 : 1.5) : 1) * (blind ? 3.2 : 1) * (1 + Math.min(1, drunk.lvl) * 1.5), {});
     let hit = raycast(o, dd, w.range);
     const gx = hit.p.x - g0.x, gy = hit.p.y - g0.y, gz = hit.p.z - g0.z, gl = Math.hypot(gx, gy, gz);
     if (gl > 0.5) {
@@ -2969,19 +2973,20 @@ function fire(w) {
     if (STORY && story.shot(o, dd, hit.t)) { ui.hitMarker(true); fx.soundHitMark(true); } // (a mission's own target: Mission 2's possum)
     applyHit(hit, w, dd);
     bulletMarks(hit, dd);
-    if (i < 3) fx.tracer(from, hit.p);
+    if (i < 3) fx.tracer(from, hit.p, w.mod?.tracer);
     last = hit.p;
   }
   me.shotSeq++; me.shot = [last.x, last.y, last.z];
-  fx.muzzleFlash(from, d, w.flash || (w.pellets || w.name === 'Sniper' ? 1.5 : w.name === 'Pistol' ? 0.85 : 1));
-  fx.soundShot(w.name === 'Sniper' ? 'sniper' : w.snd);
+  const sup = !!w.mod?.sup; // (a suppressor: no flash, a quiet shot, and fewer people notice)
+  if (!sup) fx.muzzleFlash(from, d, w.flash || (w.pellets || w.name === 'Sniper' ? 1.5 : w.name === 'Pistol' ? 0.85 : 1));
+  if (sup) fx.soundShotSup(w.name === 'Sniper' ? 'sniper' : w.snd); else fx.soundShot(w.name === 'Sniper' ? 'sniper' : w.snd);
   me.recoil = 1; combat.shot(w, aiming);
   if (!w.rocket && !me.veh && w.name !== 'Revolver' && w.name !== 'Sawed-Off') fx.casing({ x: from.x - Math.sin(me.h) * 0.25, y: from.y + 0.03, z: from.z - Math.cos(me.h) * 0.25 }, { x: -Math.cos(me.h), z: Math.sin(me.h) });
   if (w.auto && w.rate > 9 && (me.heat = (me.heat || 0) + 1) % 6 === 0) fx.smokePuff(from.x, from.y + 0.05, from.z, true, 0.25); // a long burst: the barrel smokes
   if (performance.now() - lastAttack > 1000) report('gunfire'); else lastAttack = performance.now();
   if (a.mag <= 0 && hasRes(a)) startReload();
   refreshWeaponHud();
-  panicNear(me.x, me.z, 30); startle(me.x, me.z, 30); scareTraffic(me.x, me.z, 60); bailOut(me.x, me.z, 22);
+  if (sup) { panicNear(me.x, me.z, 9); startle(me.x, me.z, 9); scareTraffic(me.x, me.z, 12); } else { panicNear(me.x, me.z, 30); startle(me.x, me.z, 30); scareTraffic(me.x, me.z, 60); bailOut(me.x, me.z, 22); }
 }
 // Gunfire next to a car stuck in traffic: some drivers jump out and run, leaving the door open.
 function bailOut(x, z, r) {
@@ -3799,7 +3804,7 @@ function footUpdate(dt, fwd, side) {
   const crouch = !!me.crouch && !me.swim;
   const mv = combat.meleeNow(); // throwing a punch / swinging: feet mostly planted
   const bag = !STORY && heist.heavy(); // (a heist cash bag: slower, no sprint)
-  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint && !bag ? 8 * drugs.sprintMul() : 4.5) * (bag ? 0.82 : 1) * adm.speed * (STORY ? story.rage.speed() : 1) * (mv ? combat.meleeMoveScale() : 1) * (me.swim ? 1 : WEAPONS[me.weapon].heavy || 1);
+  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint && !bag ? 8 * drugs.sprintMul() : 4.5) * (bag ? 0.82 : 1) * adm.speed * (STORY ? story.rage.speed() : 1) * (mv ? combat.meleeMoveScale() : 1) * (me.swim ? 1 : (WEAPONS[me.weapon].heavy || 1) * (WEAPONS[me.weapon].mod?.move || 1));
   if (sprint && crouch && fwd) me.crouch = false;
   const rx = -Math.cos(camYaw), rz = Math.sin(camYaw);
   let mx = Math.sin(camYaw) * fwd + rx * side, mz = Math.cos(camYaw) * fwd + rz * side;
@@ -3878,7 +3883,7 @@ function footUpdate(dt, fwd, side) {
   animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), crouch: crouch && !aimPose, speed: aimPose ? Math.min(me.moveSpeed, 3) : me.moveSpeed, aim: aimPose, swim: me.swim,
     melee: me.swim ? null : mv, swing: me.swing > 0 ? 1 - me.swing : 0, // (swing: a grenade throw)
     moveRel: aimPose && ml > 0 ? angDiff(me.h, Math.atan2(mx, mz)) : 0, aimYaw: aimPose && me.robFace == null ? angDiff(me.h, camYaw) : 0,
-    weapon: me.swim ? 'none' : wk, wmodel: me.swim ? null : wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / combat.reloadTime(wpn) : 0, pitch: aimPose ? -camPitch * 57 : 0, carry: !aimPose && wpn.long, air: me.grounded || me.swim || me.move ? null : me.vy });
+    weapon: me.swim ? 'none' : wk, wmodel: me.swim ? null : wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / (me.reloadDur || combat.reloadTime(wpn)) : 0, pitch: aimPose ? -camPitch * 57 : 0, carry: !aimPose && wpn.long, air: me.grounded || me.swim || me.move ? null : me.vy });
 }
 
 // In cover (src/cover.js works out where you are along it and how far you've popped out); false = you just left it.
@@ -3905,7 +3910,7 @@ function coverStep(dt, fwd, side) {
   if (myAct && !anim.busy() && myAct.n !== 'phone' && myAct.n !== 'call') { anim.stop(); myAct = null; }
   anim.holdProps(me.ch, myAct);
   animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), ...r.pose, speed: r.speed, aim: aimPose, aimYaw: aimPose && me.robFace == null ? angDiff(me.h, camYaw) : 0,
-    weapon: wk, wmodel: wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / combat.reloadTime(wpn) : 0, pitch: aimPose ? -camPitch * 57 : 0 });
+    weapon: wk, wmodel: wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / (me.reloadDur || combat.reloadTime(wpn)) : 0, pitch: aimPose ? -camPitch * 57 : 0 });
   return true;
 }
 // In the water (src/swim.js does the strokes, diving, breath and climbing out).
@@ -4209,19 +4214,19 @@ function updateRemotes(dt) {
     const wasDead = r.dead;
     r.speed = s[4]; r.veh = s[5] || ''; r.hp = s[6]; r.dead = s[6] <= 0;
     if (r.dead && wasDead === false && performance.now() - (r.myHitAt || -1e9) < 3000) { ui.hitMarker(true); fx.soundHitMark(true); } // our shot finished them: the kill marker
-    r.stars = s[7] || 0; r.weapon = s[8] || 0;
+    r.stars = s[7] || 0; r.weapon = (s[8] | 0) & 63; r.gm = Math.floor((s[8] || 0) / 64); // (s[8]: weapon + 64 x its gun store parts, src/gunmods.js)
     r.search = !!s[13]; r.lkx = s[14] ?? r.x; r.lkz = s[15] ?? r.z; r.down = !!s[16]; r.away = s[23] === 1; r.shield = !!((s[17] | 0) & 128); // (bit 128: spawn protection)
     if (s[9] !== r.seq) {
       r.seq = s[9]; r.lastShot = performance.now();
       const gv = (s[20] | 0) === 1 ? vehById.get(s[5]) : null;
       if (gv && gv.T.tank) { mil.mgHeard(gv); panicNear(r.x, r.z, 30); startle(r.x, r.z, 30); scareTraffic(r.x, r.z, 60); } else {
-      const mz = !r.vehObj && muzzleOf(r.ch), rw = WEAPONS[s[8] || 0]; // (from their gun as drawn)
+      const mz = !r.vehObj && muzzleOf(r.ch), rw = WEAPONS[r.weapon], rl = gunmods.remoteLook(r.gm); // (from their gun as drawn)
       const a0 = mz ? { x: mz.x, y: mz.y, z: mz.z } : { x: r.x + Math.sin(r.h) * 0.6, y: r.y + 1.35, z: r.z + Math.cos(r.h) * 0.6 };
       if (rw?.flame) { const dx = s[10] - a0.x, dy = s[11] - a0.y, dz = s[12] - a0.z, l = Math.hypot(dx, dy, dz) || 1; for (let k = 0; k < 4; k++) fx.flameJet(a0, { x: dx / l, y: dy / l, z: dz / l }, 12, 3); fx.soundFlame(r.x, r.z); }
       else if (rw?.taser) { fx.taserWire(a0, { x: s[10], y: s[11], z: s[12] }); fx.soundTaser(r.x, r.z); }
       else if (rw?.launcher) fx.soundLauncher(r.x, r.z);
-      else { fx.tracer(a0, { x: s[10], y: s[11], z: s[12] }); fx.soundShot(rw?.name === 'Sniper' ? 'sniper' : rw?.snd || 'pistol', 0, r.x, r.z); }
-      panicNear(r.x, r.z, 30); startle(r.x, r.z, 30); scareTraffic(r.x, r.z, 60);
+      else { fx.tracer(a0, { x: s[10], y: s[11], z: s[12] }, rl.tracer); if (rl.sup) fx.soundShotSup(rw?.name === 'Sniper' ? 'sniper' : rw?.snd || 'pistol', r.x, r.z); else { fx.soundShot(rw?.name === 'Sniper' ? 'sniper' : rw?.snd || 'pistol', 0, r.x, r.z); r.loudAt = performance.now(); } }
+      if (!rl.sup || rw?.flame || rw?.launcher) { panicNear(r.x, r.z, 30); startle(r.x, r.z, 30); scareTraffic(r.x, r.z, 60); }
       }
     }
     const vo = r.veh ? vehById.get(r.veh) : null;
@@ -4268,6 +4273,7 @@ function updateRemotes(dt) {
         animateCharacter(r.ch, dt, { ...pf, ...combat.remoteFields(r, ra, dt), moveRel: wk === 'gun' && r.speed > 0.5 ? angDiff(r.h, Math.atan2(r.vx, r.vz)) : 0, speed: r.speed, aim: wk === 'gun' && !sw && (cv ? cv.k > 0.55 : !(bits & 2)), swim: pf.swim || sw, dead: r.dead, crouch: !!(bits & 1), cover: !!(bits & 2) && !cv, reload: bits & 4 ? (performance.now() / 1300) % 1 : 0, pitch: +s[18] || 0, carry: !!wr?.long && wk !== 'gun', weapon: sw ? 'none' : wk, wmodel: sw ? null : wr?.model ?? null, rifle: !!wr?.long, inferAir: !sw });
       }
     }
+    if (r.ch.held) gunmods.dress(r.ch.held, r.ch.heldName, r.gm), gunmods.beams(r.ch.held, weather.night, null);
     if (r.shield && !r.dead && r.ch.g.visible) r.ch.g.visible = performance.now() % 600 < 420; // spawn protected: they flicker
     r.hideRoom = inOtherRoom(r); // in a room under the street that isn't the one we're in: not drawn, not hittable
     if (r.hideRoom) r.ch.g.visible = false;
@@ -4426,7 +4432,7 @@ function useStore() {
     const seat = seatNear(me); // a free bar stool or booth seat
     if (seat) { me.sitAt = seat; anim.play(seat.pose === 'coffee' ? 'stool' : 'sit', 6, { loop: true }); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.clerk?.dead) { ui.flashPrompt('Nobody is serving'); return true; }
-    if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { openShop(interior.room.store.name, gunShopItems(), gunShopItems); return true; }
+    if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { gunStore = interior.room.store.name; openShop(gunStore, gunShopItems(), gunShopItems); return true; }
     if (canBuyAtCounter()) { const basic = () => [...story.counterItems(), ...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openShop(interior.room.store.name, clothingItems()); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'furniture') { fur.storeMenu(interior.room.store.name); return true; } // (furniture.js)
@@ -4441,7 +4447,7 @@ function useStore() {
   // in a car on the ring: the first E opens the mod shop; once you've been in, E gets you out until you drive off the ring
   if (me.veh) return false; // (a car goes into a mod shop through its door: modshop.js)
   if (st.counter) { // a real business in a 1:1 town (Geneseo): served at its front door, nothing to walk into
-    if (st.kind === 'guns') openShop(st.name, gunShopItems(), gunShopItems);
+    if (st.kind === 'guns') { gunStore = st.name; openShop(st.name, gunShopItems(), gunShopItems); }
     else if (st.kind === 'clothes') openShop(st.name, clothingItems());
     else if (st.kind === 'bar') openShop(st.name, barMenu(st));
     else { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(st.name, basic(), basic); }
@@ -4793,7 +4799,60 @@ function gunShopItems(basic = false) {
     items.push({ pic: w.model, picName: w.name, label: `${w.grenade ? w.name : w.name + " " + (w.flame ? "fuel" : "ammo")} crate`, sub: `+${w.ammoPack * 3} ${unit} (save $${w.ammoPrice * 3 - price})`, price, buy: () => { a.res += w.ammoPack * 3; refreshWeaponHud(); markDirty(); } });
   });
   if (!basic) items.push({ label: 'Body armor', sub: 'Full armor', price: 250, ok: () => me.armor < 100, buy: () => { me.armor = 100; markDirty(); } });
-  return [...guns, ...items]; // (the guns first, then ammo for the ones you have)
+  const ws = !basic && gunStore && gunModGuns().length ? [{ label: 'Customize your guns', sub: 'Suppressors, sights and scopes, grips, mags, lights and lasers, tracers, paint', tag: '›', act: () => workshopMenu(gunStore) }] : []; // (at a gun store's counter; the site has its own workshop)
+  return [...ws, ...guns, ...items]; // (the guns first, then ammo for the ones you have)
+}
+// ---------- gun store mods (src/gunmods.js): the workshop at the counter and on the Arnett Arms site ----------
+let gunStore = null; // the gun store whose counter you're at (the workshop row)
+let gmPreview = null; // { i, c }: a part shown on the gun in your hands while its row is picked in the workshop
+const gmCode = (i) => (gmPreview && gmPreview.i === i ? gmPreview.c : gunmods.code(i));
+function setGunMods(a) {
+  gunmods.setData(a, WEAPONS.length); gunmods.applyStats(WEAPONS);
+  WEAPONS.forEach((w, i) => { const am = me.ammo[i]; if (am && !w.melee && !w.grenade && am.mag > w.mag) { am.res += am.mag - w.mag; am.mag = w.mag; } }); // (a smaller mag fitted: the spare rounds go back in the box)
+}
+function gunModsChanged(i) { setGunMods(gunmods.data()); if (i === me.weapon) { me.reloadT = 0; refreshWeaponHud(); } markDirty(); }
+const laserRay = (o, d) => raycast(o, d, 60).t; // (your laser stops on what it hits)
+// once a frame: the scope view (4x / 8x and the built-in scopes) and the red dot / holo crosshair
+function gunView(w, gun) {
+  const on = aiming && gun && !me.dead && !me.veh && !me.swim;
+  gunmods.scopeView(on ? combat.aimBlend() : 0, w.scope ? (w.mod?.zoom >= 8 || (w.base?.scope && w.name === 'Sniper' && !(w.mod?.zoom >= 4)) ? '8' : '4') : '');
+  gunmods.crosshairKind(on && w.mod?.sight === 1 ? 'dot' : on && w.mod?.sight === 2 ? 'holo' : '');
+}
+// what the workshop offers on gun i: [{ k, name, opts: [{ j, n, d, price, state: fitted | owned | buy }] }]
+function gunModCats(i) {
+  const w = WEAPONS[i], f = gunmods.fits(w.model); if (!f) return [];
+  return gunmods.CATS.filter((C) => f[C.k]).map((C) => ({ k: C.k, name: C.name, opts: [0, ...f[C.k]].map((j) => ({ j, n: C.opts[j].n, d: C.opts[j].d || '', price: gunmods.price(w, C.k, j),
+    state: gunmods.part(gunmods.code(i), C.k) === j ? 'fitted' : gunmods.owned(i, C.k, j) ? 'owned' : 'buy' })) }));
+}
+const gunModGuns = () => WEAPONS.map((w, i) => ({ i, w })).filter(({ i, w }) => me.owned.has(i) && gunmods.fits(w.model)).map(({ i, w }) => ({ i, name: w.name, pic: w.model, desc: gunmods.describe(w.model, gunmods.code(i)) }));
+// fit a part (buying it first if needed: the price is taken by the caller); returns false if it can't go on
+function gunModTake(i, k, j) {
+  if (!me.owned.has(i) || !gunmods.canFit(WEAPONS[i].model, k, j)) return false;
+  if (gunmods.owned(i, k, j)) gunmods.fit(i, k, j); else gunmods.buy(i, k, j);
+  gunModsChanged(i); return true;
+}
+const gunModsApi = { guns: gunModGuns, cats: gunModCats, take: gunModTake, owned: (i, k, j) => gunmods.owned(i, k, j) };
+function workshopMenu(store) {
+  const back = { label: 'Back', sub: 'Guns and ammo', tag: '‹', act: () => openShop(store, gunShopItems(), gunShopItems) };
+  const rows = gunModGuns().map((g) => ({ pic: g.pic, picName: g.name, label: g.name, sub: g.desc, tag: '›', act: () => { selectWeapon(g.i); gunModMenu(store, g.i); } }));
+  openShop(store, [...rows, back], null, { sub: 'Customize · pick a gun', close: 'Leave', onClose: () => { gmPreview = null; } });
+}
+function gunModMenu(store, i) {
+  const w = WEAPONS[i];
+  const rows = () => [...gunModCats(i).map((c) => ({ pic: w.model, picName: w.name, label: c.name, sub: c.opts.find((o) => o.state === 'fitted')?.n || '', tag: '›', act: () => gunModCat(store, i, c.k) })),
+    { label: 'Back', sub: 'Your guns', tag: '‹', act: () => workshopMenu(store) }];
+  gmPreview = null;
+  openShop(store, rows(), rows, { sub: `Customize · ${w.name}`, close: 'Leave', onClose: () => { gmPreview = null; } });
+}
+function gunModCat(store, i, k) {
+  const w = WEAPONS[i];
+  const rows = () => [...(gunModCats(i).find((c) => c.k === k)?.opts || []).map((o) => {
+    const peek = () => { gmPreview = { i, c: (gunmods.code(i) & ~(((1 << gunmods.CAT[k].w) - 1) << gunmods.CAT[k].b)) | (o.j << gunmods.CAT[k].b) }; if (me.ch.held && me.weapon === i) gunmods.dress(me.ch.held, me.ch.heldName, gmCode(i)); };
+    if (o.state === 'fitted') return { label: o.n, sub: o.d, tag: 'Fitted', act: () => {}, peek };
+    if (o.state === 'owned') return { label: o.n, sub: o.d, tag: 'Owned · fit it', act: () => { gunModTake(i, k, o.j); fx.soundCash(); }, peek };
+    return { label: o.n, sub: o.d, price: o.price, ok: () => me.owned.has(i), buy: () => gunModTake(i, k, o.j), peek };
+  }), { label: 'Back', sub: w.name, tag: '‹', act: () => gunModMenu(store, i) }];
+  openShop(store, rows(), rows, { sub: `${w.name} · ${gunmods.CAT[k].name}`, close: 'Leave', onClose: () => { gmPreview = null; } });
 }
 // Arnett Auto: the mod shop and personal cars live in garage.js, the looks and horns in carmods.js (v.mods)
 function bodyShop(v, o) { shopOpen = true; paused = true; keys.clear(); mouseDown = false; document.exitPointerLock?.(); garage.openModShop(v, o); }
@@ -5120,7 +5179,7 @@ function shopKey(e) {
   rows[n].focus(); rows[n].scrollIntoView({ block: 'nearest' }); fx.soundUi('click');
   return true;
 }
-function closeShop() { shopOpen = false; paused = false; document.getElementById('shop').hidden = true; shopMapShow(null); lockMouse(); const f = shopOnClose; shopOnClose = null; f?.(); }
+function closeShop() { shopOpen = false; paused = false; gunStore = null; document.getElementById('shop').hidden = true; shopMapShow(null); lockMouse(); const f = shopOnClose; shopOnClose = null; f?.(); }
 // K: the drug stash (drugs.js) on the weapon wheel; K again closes it
 function openStash() {
   if (shopOpen || paused || phone.isOpen()) return;
@@ -5199,7 +5258,7 @@ function updateCamera(dt) {
   // aiming eases in and out (combat.js aimBlend): zoom, shoulder offset and field of view all follow one smooth blend
   const ab = me.dead ? 0 : combat.aimBlend();
   baseFov += (70 + clamp(spd - 15, 0, 30) * 0.45 + (me.veh && me.veh.boosting ? 8 : 0) - baseFov) * Math.min(1, dt * 3);
-  const fov = baseFov + (combat.feel(WEAPONS[me.weapon]).fov - baseFov) * ab;
+  const aFov = combat.aimFov(WEAPONS[me.weapon]), fov = baseFov + (aFov - baseFov) * ab + combat.fovPunch() * Math.min(1, aFov / 45);
   // soft lock-on: eases onto your target (quickly at first, then sticky) while you hold aim; pulling away breaks it
   if (aimZoom && me.lockOn) {
     const lp = lockPos(me.lockOn);
@@ -5477,6 +5536,7 @@ phone.initPhone({
   inBase: (x, z) => inBase(x, z),
   deliver: (ti, label) => deliverCar(ti, label),
   ammoItems: () => gunShopItems(),
+  gunMods: () => gunModsApi, // (the Arnett Arms site's workshop)
   heal: () => { me.hp = 100; },
   name: () => me.name,
   release: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, // the full-screen browser took over the keys
@@ -5804,9 +5864,10 @@ function update(dt, t) {
   dt *= adm.slowmo;
   { // combat feel (combat.js): aim blend, recoil, crosshair spread and shake run on real time; a hit pause slows the rest
     const w = WEAPONS[me.weapon], gun = w.kind === 'gun' && !w.rocket;
-    combat.tick(dt, { aiming: aiming && !me.dead && !me.swim && w.kind === 'gun', weapon: w, firing: mouseDown && gun && me.cd > -0.1, moving: (me.moveSpeed || 0) > 0.5 || !!me.veh });
+    combat.tick(dt, { aiming: aiming && !me.dead && !me.swim && w.kind === 'gun', weapon: w, firing: mouseDown && gun && me.cd > -0.1, moving: (me.moveSpeed || 0) > 0.5 || !!me.veh, scoped: !!w.scope && !me.veh, crouch: me.crouch || cover.inCover() });
     combat.tickPushes(dt, (x, z) => W.pushOutCircle(x, z, 0.4));
-    combat.crosshair(gun && !w.scope && !me.dead ? combat.spreadPx(w.spread * combat.spreadMul(aiming, me.crouch || cover.inCover()), camera.fov, innerHeight) + 3 : 0); // (the ticks sit at the real cone's edge)
+    combat.crosshair(gun && !w.scope && !me.dead ? combat.spreadPx(w.spread * combat.spreadMul(aiming, me.crouch || cover.inCover(), w), camera.fov, innerHeight) + 3 : 0); // (the ticks sit at the real cone's edge)
+    gunView(w, gun);
     dt *= combat.timeScale();
   }
   if (adm.neverWanted && wanted.stars) resetWanted();
@@ -5840,6 +5901,7 @@ function update(dt, t) {
   updateVehicles(dt, tSec, nowMs);
   poseForMinigame();
   updatePlayer(dt);
+  if (me.ch.held) { gunmods.dress(me.ch.held, me.ch.heldName, gmCode(me.weapon)); gunmods.beams(me.ch.held, weather.night, laserRay, scene); }
   if (me.veh?.mesh) { me.veh.mesh.position.set(me.veh.x, me.veh.y, me.veh.z); me.veh.mesh.rotation.y = me.veh.h; } // (driving moved it after updateVehicles placed its model: draw the car where it is now, with you in it)
   updateDrunk(dt);
   if (drugs.update(dt, me) === 'od' && !me.veh && !me.dead) { passOut(); me.hp = Math.max(5, me.hp - 25); ui.addFeed('You overdosed'); } // (in a car: the come-down hits instead)
@@ -5889,7 +5951,7 @@ function update(dt, t) {
   sendT -= dt;
   if (sendT <= 0) {
     sendT = crowd ? (net.cells && net.online ? 0.05 : 0.1) : 1;
-    lastState = [r1(me.x), r2(me.y), r1(me.z), r2(me.h), r1(me.moveSpeed), me.veh ? me.veh.id : '', Math.round(me.hp), wanted.stars, me.weapon, me.shotSeq, r1(me.shot[0]), r1(me.shot[1]), r1(me.shot[2]), wanted.search ? 1 : 0, r1(wanted.lk.x), r1(wanted.lk.z), me.ch.rag && !me.dead ? 1 : 0, (me.netPose || 0) | (me.shield > 0 ? 128 : 0) | (me.veh && me.seatAimNet ? 256 : 0), me.veh && me.seatAimNet ? me.seatAimNet[1] : me.netPitch || 0, me.veh && me.seatAimNet ? me.seatAimNet[0] : me.netK || 0, me.seat || 0, ...actNet(), 0]; // s[23]: 1 = tabbed out
+    lastState = [r1(me.x), r2(me.y), r1(me.z), r2(me.h), r1(me.moveSpeed), me.veh ? me.veh.id : '', Math.round(me.hp), wanted.stars, me.weapon + 64 * gunmods.code(me.weapon), me.shotSeq, r1(me.shot[0]), r1(me.shot[1]), r1(me.shot[2]), wanted.search ? 1 : 0, r1(wanted.lk.x), r1(wanted.lk.z), me.ch.rag && !me.dead ? 1 : 0, (me.netPose || 0) | (me.shield > 0 ? 128 : 0) | (me.veh && me.seatAimNet ? 256 : 0), me.veh && me.seatAimNet ? me.seatAimNet[1] : me.netPitch || 0, me.veh && me.seatAimNet ? me.seatAimNet[0] : me.netK || 0, me.seat || 0, ...actNet(), 0]; // s[23]: 1 = tabbed out
     if (net.cells && net.online) syncState(lastState, me.veh || me.dead ? [...lastState, 0, 0] : [...lastState, r1(me.vx || 0), r1(me.vz || 0)]);
     else sendState(lastState);
   }

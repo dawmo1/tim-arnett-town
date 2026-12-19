@@ -276,10 +276,14 @@ export function taserWire(a, b) {
   sparks(b.x, b.y, b.z, 8);
 }
 const lineMat = new THREE.LineBasicMaterial({ color: 0xfff3a0 });
-export function tracer(a, b) {
+// color: a tracer colour bought at the gun store (src/gunmods.js), which also lingers a little longer so it reads
+const tracerMats = new Map();
+export function tracer(a, b, color) {
   const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x, a.y, a.z), new THREE.Vector3(b.x, b.y, b.z)]);
-  const l = new THREE.Line(g, lineMat);
-  scene.add(l); tracers.push({ l, life: 0.06, frames: 2 });
+  let m = lineMat;
+  if (color) { m = tracerMats.get(color); if (!m) { m = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }); tracerMats.set(color, m); } }
+  const l = new THREE.Line(g, m);
+  scene.add(l); tracers.push({ l, life: color ? 0.1 : 0.06, frames: color ? 4 : 2 });
 }
 
 // size: 1 a car or a rocket; a crashing plane, a tank shell or a missile are bigger (a larger, longer fireball, more
