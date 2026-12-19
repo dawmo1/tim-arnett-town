@@ -1098,6 +1098,31 @@
               "$other": { ".validate": false }
             }
           },
+          "l": {
+            "$tk": {
+              ".validate": "$tk.matches(/^[A-Z]{3,4}$/) && newData.hasChildren(['n', 'p', 'x', 'm', 'd', 't'])",
+              "n": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 1000000000" },
+              "p": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000000" },
+              "x": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 5" },
+              "m": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000000" },
+              "d": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000000" },
+              "t": { ".validate": "newData.isNumber()" },
+              "k": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "b": {
+            "$id": {
+              ".validate": "$id.matches(/^(TRES|MUNI|CORP|JUNK)[0-9a-z]{6,10}$/) && newData.hasChildren(['k', 'n', 'p', 't', 'c'])",
+              "k": { ".validate": "newData.isString() && newData.val().matches(/^(TRES|MUNI|CORP|JUNK)$/)" },
+              "n": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 2000" },
+              "p": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000" },
+              "t": { ".validate": "newData.isNumber()" },
+              "c": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+              "$other": { ".validate": false }
+            }
+          },
+          "dv": { ".validate": "newData.isNumber()" },
           "e": {
             "$tk": {
               ".validate": "$tk.matches(/^[A-Z]{3,4}$/) && newData.hasChildren(['d', 't'])",

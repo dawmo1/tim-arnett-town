@@ -606,6 +606,11 @@ function oldSc(p) {
   return { ...p, gar: { ...p.gar, cars } };
 }
 export function oldShorts(p) { if (!p.inv || !p.inv.s) return p; const { s, ...inv } = p.inv; return { ...p, inv }; }
+// BargeX leverage, bonds and the dividend stamp (inv.l / inv.b / inv.dv, 2026-12-19): dropped from a save the rules refuse
+// (before the shorts; the browser's copy keeps them)
+let noInv2 = false;
+const hasInv2 = (p) => !!(p.inv && (p.inv.l || p.inv.b || p.inv.dv !== undefined));
+export function oldInv2(p) { if (!hasInv2(p)) return p; const { l, b, dv, ...inv } = p.inv; return { ...p, inv }; }
 export function oldV09(p) { const o = { ...p }; for (const k of V09_KEYS) delete o[k]; if (Array.isArray(o.ammo) && o.ammo.length > 40) o.ammo = o.ammo.slice(0, 40); return o; }
 let lean = false; // true: the rules refused a full save this session
 const GAR_MOD = ['engine', 'brakes', 'suspension', 'turbo', 'armor', 'bp', 'nitro', 'tint', 'neon', 'horn', 'plate', 'paint', 'rims'];
@@ -638,6 +643,8 @@ export function pickProfile(srv, loc) {
   for (const k of NEWER_KEYS) if (out[k] === undefined && loc[k] !== undefined) out[k] = loc[k];
   if (out.cl === undefined && loc.cl !== undefined) out.cl = loc.cl;
   if (out.inv && !out.inv.s && loc.inv && loc.inv.s) out.inv = { ...out.inv, s: loc.inv.s }; // (a server copy saved without shorts)
+  // (a server copy saved without leverage / bonds: it has no dividend stamp, which the game always writes along with them)
+  if (out.inv && loc.inv && out.inv.dv === undefined && loc.inv.dv !== undefined) { const { l, b, dv } = loc.inv; out.inv = { ...out.inv, dv, ...(l ? { l } : {}), ...(b ? { b } : {}) }; }
   return out;
 }
 // put(path, value) -> Promise: the database write (a parameter so it can be tested without Firebase)
@@ -661,6 +668,7 @@ export function writeProfile(p, put) {
   if (noCl && p.cl) { p = { ...p }; delete p.cl; }
   if (noSc) p = oldSc(p);
   if (noChp && p.chp !== undefined) { p = { ...p }; delete p.chp; } // (the browser copy keeps the chips)
+  if (noInv2) p = oldInv2(p);
   if (noShorts) p = oldShorts(p);
   if (v09) p = oldV09(p);
   if (soft) p = softProfile(p);
@@ -669,6 +677,7 @@ export function writeProfile(p, put) {
     if (!noChp && p.chp !== undefined) { noChp = true; console.warn('profile save refused: trying without casino chips (rules not published yet)'); return writeProfile(p, put); }
     if (!noSc && hasSc(p)) { noSc = true; console.warn('profile save refused: trying without the street-car flags (rules not published yet)'); return writeProfile(p, put); }
     if (!noCl && p.cl) { noCl = true; console.warn('profile save refused: trying without the cash log (rules not published yet)'); return writeProfile(p, put); }
+    if (!noInv2 && hasInv2(p)) { noInv2 = true; console.warn('profile save refused: trying without leveraged positions / bonds (rules not published yet)'); return writeProfile(p, put); }
     if (!noShorts && p.inv && p.inv.s) { noShorts = true; console.warn('profile save refused: trying without short positions (rules not published yet)'); return writeProfile(p, put); }
     if (!v09) { v09 = true; console.warn('profile save refused: trying without the 0.9.00 fields (rules not published yet)'); return writeProfile(p, put); }
     if (!soft) { soft = true; console.warn('profile save refused: trying without an overdrawn bank / car destroyers / decals (rules not published yet)'); return writeProfile(p, put); }
