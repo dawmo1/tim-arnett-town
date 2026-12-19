@@ -328,9 +328,35 @@ function exitBlocked(v, ag, nx) {
 // it's a person, and a stopped non-traffic vehicle to pass. A small function of its own so V8 optimises it early (this
 // loop runs ~2,000 times a frame downtown; in the big per-car loop its numbers were boxed: ~120 KB of garbage a frame).
 const AHEAD = { gap: 60.5, lead: 0.5, person: false, blocker: null, obj: null };
-function aheadOf(v, ag, others, obs) {
+// Vehicles bucketed into 64 m cells once a frame (parked cars included there are hundreds of them), so each car only
+// looks at the cells its 55 m look-ahead crosses instead of every vehicle (same result: anything whose middle is in that
+// strip is in those cells). The arrays are reused frame to frame.
+const GCELL = 64, grid = new Map(), near = [];
+function gridKey(cx, cz) { return (cx + 32768) * 65536 + (cz + 32768); }
+function buildGrid(list) {
+  if (grid.size > 600) grid.clear(); else for (const a of grid.values()) a.length = 0;
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i], k = gridKey(Math.floor(o.x / GCELL), Math.floor(o.z / GCELL));
+    let a = grid.get(k); if (!a) grid.set(k, (a = []));
+    a.push(o);
+  }
+}
+// everything in the cells round the strip from (x0, z0) to (x1, z1), widened by m
+function gatherNear(x0, z0, x1, z1, m) {
+  near.length = 0;
+  const ax = Math.floor((Math.min(x0, x1) - m) / GCELL), bx = Math.floor((Math.max(x0, x1) + m) / GCELL);
+  const az = Math.floor((Math.min(z0, z1) - m) / GCELL), bz = Math.floor((Math.max(z0, z1) + m) / GCELL);
+  for (let cx = ax; cx <= bx; cx++) for (let cz = az; cz <= bz; cz++) {
+    const a = grid.get(gridKey(cx, cz)); if (!a) continue;
+    for (let i = 0; i < a.length; i++) near.push(a[i]);
+  }
+  return near;
+}
+function aheadOf(v, ag, all, obs) {
   const T = v.T, fx = Math.sin(v.h), fz = Math.cos(v.h), vx = v.x, vz = v.z, vh = v.h, halfW = T.wid / 2, halfL = T.len / 2;
   let gap = 60, lead = 0, person = false, blocker = null, obj = null;
+  // (the lateral test below lets a middle through up to halfW + half the other's diagonal + 0.12 off the line: 12 m covers a bus)
+  const others = gatherNear(vx, vz, vx + fx * 55, vz + fz * 55, 12);
   for (let i = 0; i < others.length; i++) {
     const o = others[i];
     if (o === v || o.sinkT > 0) continue;
@@ -394,6 +420,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     }
   }
   const others = ctx.vehicles();
+  buildGrid(others);
   for (const v of traffic) {
     const ag = v.ag; if (!ag) continue;
     const T = v.T;
