@@ -15,7 +15,6 @@ export const UPDATES = [
     'Townspeople react properly to getting hit (they stagger, hold their face, get knocked down and get up dazed), and they browse shop windows, take calls, greet each other and sit on benches.',
     'Better graphics: a new colour grade, sky and water, real street trees again and lit windows at night.',
     'The tank\'s roof gun aims right where you point it, with a close camera for the gunner.',
-    'Uncle Dale might be onto something. Keep an eye on his website.',
     'Faster and lighter online: less data sent, smoother play with more people around.',
   ] },
   { v: '0.10.07', date: '2026-12-18', title: 'Lighter online, honest player counts', items: [

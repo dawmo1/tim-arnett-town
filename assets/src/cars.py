@@ -1116,13 +1116,26 @@ def side_details(M, S, Sf, lo):
         z = C['roof'] + C.get('crown', 0.045)
         rbox(M, (0, y_of(S, C['r2'] - 0.03), z + 0.025), (0.06, 0.06, 0.16), RF, S.get('fin_m', 'trim'), 'cabin', seg=(3, 2), e=0.5)
     for x, rr in S.get('exhaust', [(-0.55, 0.035)]):  # exhaust tips
-        z = curve(S['sill'], 0.99) + 0.03
+        # (Dain, 2026-12-19: "the exhausts are super weird, they hang off or are flat"): each tip is tucked up under the
+        # bumper's lower edge (its top a little inside the bumper, so it never hangs in mid-air), sticks out 5 cm past the
+        # bumper's face, and is a proper pipe end: a polished outer tube, a rolled lip and a dark bore 6 cm deep.
+        zs = curve(S['sill'], 0.99) + 0.03
         yb = y_end(S, 1) - 0.06
-        h = Sf.hit((x, yb + 0.5, z + 0.02), (0, -1, 0))
-        y = h[0].y if h else yb
-        S.setdefault('_exh', []).append((x, y + 0.05, z + 0.02))  # exh_<n> empties: where the game puts exhaust smoke and backfire flames
-        cyl(M, (x, y - 0.25, z + 0.016), (x, y + 0.03, z + 0.016), rr, 10, 'chrome', 'bumpR', caps=False)  # (4 mm under the bumper)
-        cyl(M, (x, y - 0.2, z + 0.016), (x, y + 0.025, z + 0.016), rr * 0.8, 10, 'trim', 'bumpR', caps=True)
+        h = Sf.hit((x, yb + 0.5, zs + 0.02), (0, -1, 0))
+        yf = h[0].y if h else yb
+        u = Sf.hit((x, yf - 0.08, -0.5), (0, 0, 1))  # the bumper's underside just in front of its face
+        zb = u[0].z if u and zs - 0.02 < u[0].z < zs + 0.3 else zs + 0.02
+        ro = rr * 1.1
+        z = zb - ro * 0.45  # (the top of the tip 55% of its radius up inside the bumper)
+        h = Sf.hit((x, yb + 0.5, min(z + ro * 0.8, zb + 0.02)), (0, -1, 0))
+        y = h[0].y if h else yf
+        S.setdefault('_exh', []).append((x, y + 0.08, z))  # exh_<n> empties: where the game puts exhaust smoke and backfire flames
+        n = 16
+        cyl(M, (x, y - 0.2, z), (x, y + 0.045, z), ro, n, 'chrome', 'bumpR', caps=False)  # outer tube
+        cyl(M, (x, y + 0.045, z), (x, y + 0.055, z), ro, n, 'chrome', 'bumpR', caps=False, r1=ro * 0.97)  # the roll
+        cyl(M, (x, y + 0.055, z), (x, y + 0.052, z), ro * 0.97, n, 'chrome', 'bumpR', caps=False, r1=ro * 0.82)  # lip face
+        cyl(M, (x, y - 0.005, z), (x, y + 0.052, z), ro * 0.82, n, 'trim', 'bumpR', caps=False)  # the bore
+        cyl(M, (x, y - 0.006, z), (x, y - 0.005, z), ro * 0.82, n, 'trim', 'bumpR', caps=True)  # its dark end
     if not S.get('open') and S.get('chmsl', True) and not S.get('cargo_rear'):  # third brake light
         if S.get('gate'):
             box(M, (0, y_of(S, C['r2']) + 0.03, C['roof'] - 0.005), (0.4, 0.04, 0.03), RB, 'lamp_tail', 'trunk')

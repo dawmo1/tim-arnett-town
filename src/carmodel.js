@@ -789,22 +789,12 @@ function underside(key, src) {
   const y = Math.max(0.1, lows[Math.floor(lows.length * 0.45)] - 0.02);
   const pan = [];
   const zf = Math.max(...wheels.map((w) => w.z)), zb = Math.min(...wheels.map((w) => w.z));
-  // (beyond the axles only where the body comes down close to it: under a bumper that curves up it would stick out)
-  for (const [x0, x1, z0, z1, lo] of cells) if (lo >= y + 0.005 && ((z0 > zb && z1 < zf) || lo <= y + 0.05)) pan.push([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z0], [x1, y, z1], [x0, y, z1], [x0, y, z0], [x1, y, z1], [x1, y, z0], [x0, y, z0], [x0, y, z1], [x1, y, z1]); // (both ways: from above it's the floor seen through a pickup's bed or the windows)
+  // (only between the axles and 30 cm past them: further out, under a bumper that curves up, it showed as a flat grey
+  // plate behind the car; Dain 2026-12-19)
+  for (const [x0, x1, z0, z1, lo] of cells) if (lo >= y + 0.005 && z0 > zb - 0.3 && z1 < zf + 0.3) pan.push([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z0], [x1, y, z1], [x0, y, z1], [x0, y, z0], [x1, y, z1], [x1, y, z0], [x0, y, z0], [x0, y, z1], [x1, y, z1]); // (both ways: from above it's the floor seen through a pickup's bed or the windows)
   if (pan.length < 72) return;
-  // (no axle beams since 2026-12-19: from a low angle behind a lowered car they showed as black bars under the bumper)
-  const bits = [];
-  // the exhaust: a pipe along the floor from the middle of the car back to each side's tailpipe tip (the model's own chrome
-  // tips, exh_ empties), stopping a hand's width short of the tip so it never shows past the bumper. (Before 2026-12-19
-  // a flat 30 x 50 cm silencer box hung near the ground under the back and the pipe guessed its end: it looked like a
-  // brick under the bumper from behind.) No tips (electric, trucks with a stack): no pipe.
-  const tips = src.children.filter((c) => (c.name.split('__')[1] || c.name).startsWith('exh_') && !c.children.length);
-  const ey = Math.max(0.1, y - 0.04), zm = (B.z0 + B.z1) / 2, sides = new Map();
-  for (const t of tips) { const k = Math.sign(t.position.x) || 1, o = sides.get(k); if (o) { o.x += t.position.x; o.n++; o.z = Math.min(o.z, t.position.z); } else sides.set(k, { x: t.position.x, z: t.position.z, n: 1 }); }
-  for (const o of sides.values()) {
-    const x = o.x / o.n, z0 = o.z + 0.3, len = zm - z0;
-    if (len > 0.3) boxTris(bits, x, ey, (zm + z0) / 2, 0.06, 0.06, len);
-  }
+  // (no axle beams, pipes or silencer since 2026-12-19: from behind they showed as black bars hanging under the bumper;
+  // the tailpipes are the model's own tips, cars.py)
   const add = (part, tris, mat) => {
     const g = new THREE.BufferGeometry(), pos = new Float32Array(tris.length * 3);
     tris.forEach((p, i) => pos.set(p, i * 3));
@@ -814,15 +804,6 @@ function underside(key, src) {
     src.add(holder);
   };
   add('underpan', pan, new THREE.MeshBasicMaterial({ name: 'under' }));
-  add('underbits', bits, new THREE.MeshStandardMaterial({ name: 'trim' }));
-}
-// an axis-aligned box as triangles (outward faces) centred on (x, y, z), size w x h x d
-function boxTris(out, x, y, z, w, h, d) {
-  const X = [x - w / 2, x + w / 2], Y = [y - h / 2, y + h / 2], Z = [z - d / 2, z + d / 2], v = (i, j, k) => [X[i], Y[j], Z[k]];
-  const q = (a, b, c, e) => out.push(a, b, c, a, c, e);
-  q(v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1)); q(v(0, 1, 0), v(0, 1, 1), v(1, 1, 1), v(1, 1, 0)); // bottom, top
-  q(v(0, 0, 0), v(0, 0, 1), v(0, 1, 1), v(0, 1, 0)); q(v(1, 0, 0), v(1, 1, 0), v(1, 1, 1), v(1, 0, 1)); // sides
-  q(v(0, 0, 0), v(0, 1, 0), v(1, 1, 0), v(1, 0, 0)); q(v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1)); // ends
 }
 // The shared wheel is open on its inner side: from under the car you saw straight through the hub. A dark backing
 // disc (both ways round) goes into each tyre mesh, so it costs no extra draws.
