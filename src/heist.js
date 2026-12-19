@@ -185,6 +185,7 @@ export function launchBlock() {
   if (!C.mine()) return 'Join a crew first';
   if (C.myRank() < 1) return 'The leader or an officer launches it';
   if (running()) return 'The job is on';
+  if (ctx?.otherJob?.()) return 'Your crew is on the casino job';
   if (!allSetups()) return 'Finish the setups first';
   if (cooldownLeft() > 0) return `The bank's on alert: ${hm(cooldownLeft())}`;
   if (retryLeft() > 0) return `Lie low for ${hm(retryLeft())} after the last try`;

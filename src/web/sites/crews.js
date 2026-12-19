@@ -4,7 +4,8 @@ import { registerSite } from '../registry.js';
 import { h, money } from '../dom.js';
 import * as C from '../../crews.js';
 import * as CB from '../../crewbiz.js';
-import * as HS from '../../heist.js';
+import * as BK from '../../heist.js';
+import * as CH from '../../cheist.js'; // the casino heist (The Lucky Arnett)
 import { byId } from '../../turf.js';
 import { fmtDist } from '../../util.js';
 import { net } from '../../net.js';
@@ -20,7 +21,7 @@ const tagEl = (k, c) => h('b.crTag', { style: { '--c': c || '#fff' } }, k);
 if (!STORY) registerSite({
   id: 'crews', name: 'Crew', url: 'www.crews.qc', color: '#c62828', icon: '⚔️', group: 'Other',
   render(el, api) {
-    C.setListener(() => api.rerender()); HS.setListener(() => api.rerender());
+    C.setListener(() => api.rerender()); BK.setListener(() => api.rerender()); CH.setListener(() => api.rerender());
     const page = h('div.rk.cr'), list = h('div.rkList');
     const btn = (label, sub, on, off = false, cls = '') => h('button.rkBtn', { cls: cls + (off ? ' off' : ''), disabled: off, onclick: on }, h('span', label), sub ? h('em', sub) : null);
     const said = (p, ok) => p.then((e) => { if (e) api.note(e, true); else if (ok) api.note(ok); api.rerender(); });
@@ -30,12 +31,12 @@ if (!STORY) registerSite({
     page.append(h('header.rkHead',
       h('div', h('b.rkLogo', 'CREWS'), h('span.rkTag', 'Run with a crew. Hold turf. Go to war.')),
       h('div.rkStats', my ? h('span', h('small', 'Your crew'), `[${my.k}] ${my.n}`) : null, my ? h('span', h('small', 'Treasury'), money(+my.bk || 0)) : h('span', h('small', 'Bank'), money(api.bank())))));
-    const done = () => { page.append(list, h('footer.rkFoot', 'Crews · Quad Cities')); el.append(page); return { dispose() { C.setListener(null); HS.setListener(null); } }; };
+    const done = () => { page.append(list, h('footer.rkFoot', 'Crews · Quad Cities')); el.append(page); return { dispose() { C.setListener(null); BK.setListener(null); CH.setListener(null); } }; };
     if (!C.online()) { list.append(h('p.rkNote', 'Crews only work when you play online.')); return done(); }
     if (C.avail === false) { list.append(h('p.rkNote', 'Crews are unavailable right now. Nothing has been charged.')); return done(); }
     if (!C.ready() || C.avail !== true) { list.append(h('p.rkNote', 'Loading...')); return done(); }
     const tabs = h('nav.rkTabs');
-    const T = my ? [['crew', 'Crew'], ['heist', HS.running() ? 'Heist ●' : 'Heists'], ['biz', 'Business'], ['turf', 'Turf'], ['war', 'War'], ['allies', C.allyRequests().length && r === 2 ? `Allies (${C.allyRequests().length})` : 'Allies'], ['all', 'All crews']] : [['crew', 'Start a crew'], ['all', 'All crews']];
+    const T = my ? [['crew', 'Crew'], ['heist', BK.running() || CH.running() ? 'Heist ●' : 'Heists'], ['biz', 'Business'], ['turf', 'Turf'], ['war', 'War'], ['allies', C.allyRequests().length && r === 2 ? `Allies (${C.allyRequests().length})` : 'Allies'], ['all', 'All crews']] : [['crew', 'Start a crew'], ['all', 'All crews']];
     if (!T.some(([k]) => k === tab)) tab = 'crew';
     for (const [k, label] of T) tabs.append(h('button', { cls: tab === k ? 'on' : '', onclick: () => { tab = k; api.rerender(); } }, label));
     page.append(tabs);
@@ -155,27 +156,45 @@ if (!STORY) registerSite({
 const hm = (ms) => { if (ms <= 0) return 'overdue'; const d = Math.floor(ms / 86400000), hr = Math.floor((ms % 86400000) / 3600000), m = Math.floor((ms % 3600000) / 60000); return d ? `${d} d ${hr} h` : hr ? `${hr} h ${m} min` : `${m} min`; };
 const meter = (label, n, cap, color, note = '') => h('div.cbMeter', h('div.cbMeterTop', h('span', label), h('b', note || `${Math.floor(n)} / ${cap}`)), h('div.cbBar', h('i', { style: { width: `${Math.max(0, Math.min(100, (n / cap) * 100))}%`, background: color } })));
 // the bank heist (src/heist.js): setups, the plan, the crew and their cuts, launch, and how the job's going
+// Two jobs share the page: a chooser at the top (a job that's on is picked for you), then that job's own text (HEISTS).
+let heistWhich = 'bank';
+const HEISTS = {
+  bank: { M: BK, small: 'THE BIG ONE', title: 'Davenport Bank Vault', place: 'Davenport Bank', town: 'Davenport', setupPre: 'heist',
+    about: () => `2 to ${BK.MAX_CREW} of the crew take the vault under the Davenport Bank on 3rd St. ${money(BK.TROLLEY.l * 8)} to ${money(BK.MAX_TAKE)} in eight trolleys, carried out in bags to a drop-off once the police are lost. Once every 4 hours.`,
+    alert: 'The bank is on alert after your last job.', go: 'The heist is on: get to the bank',
+    quiet: 'Cut the power, slip past the guards, 2 stars · $70k a trolley', loud: 'Storm it, hold the hostages, fight SWAT, 4 stars · $60k a trolley',
+    tip: 'Quiet goes loud if a guard or camera spots you, or a shot is fired. Scouting the bank shows the guards on your map and the cameras\' view on the floor.' },
+  casino: { M: CH, small: 'THE BIGGER ONE', title: 'The Lucky Arnett Vault', place: 'The Lucky Arnett', town: 'Bettendorf', setupPre: 'cheist',
+    about: () => `2 to ${CH.MAX_CREW} of the crew hit the vault under The Lucky Arnett casino in Bettendorf: through the staff door, past the security room and the laser curtain, into a vault of cash carts, the counting room, gold and the Golden Horseshoe itself. ${money(CH.MIN_TAKE)} to ${money(CH.MAX_TAKE)}, out by boat. Once every 4 hours.`,
+    alert: 'The casino is on alert after your last job.', go: 'The heist is on: get to The Lucky Arnett',
+    quiet: 'Stolen keycard, hack the cameras, two-person vault swipe, 2 stars · the full take',
+    loud: 'Breach charge, thermal charges on the vault, 4 stars · about 15% less',
+    tip: 'Quiet goes loud if a guard, a camera or the laser curtain catches you, or a shot is fired. The vault opens with two keycard swipes at once, so quiet needs two of you at the readers. Hack the security room first or the Golden Horseshoe trips the alarm.' },
+};
 function heistPage(list, btn, said, twice, api, r) {
+  if (BK.running()) heistWhich = 'bank'; else if (CH.running()) heistWhich = 'casino';
+  const D = HEISTS[heistWhich], HS = D.M;
+  if (!BK.running() && !CH.running()) list.append(h('div.rkActs', ['bank', 'casino'].map((k) => btn((heistWhich === k ? '● ' : '') + HEISTS[k].title, HEISTS[k].town, () => { heistWhich = k; api.rerender(); }, false, heistWhich === k ? 'gold' : ''))));
   if (HS.avail === false) { list.append(h('p.rkNote', 'Heists are unavailable right now.')); return; }
   if (!HS.ready() || HS.avail !== true) { list.append(h('p.rkNote', 'Loading...')); return; }
   const f = HS.fin(), on = HS.running(f), mineIn = HS.inJob(f), my = C.mine(), q = HS.approach();
-  list.append(h('div.rkCard.hsTop', h('div.rkInfo', h('small', 'THE BIG ONE'), h('h3', 'Davenport Bank Vault'),
-    h('p', `2 to ${HS.MAX_CREW} of the crew take the vault under the Davenport Bank on 3rd St. ${money(HS.TROLLEY.l * 8)} to ${money(HS.MAX_TAKE)} in eight trolleys, carried out in bags to a drop-off once the police are lost. Once every 4 hours.`))));
+  list.append(h('div.rkCard.hsTop', h('div.rkInfo', h('small', D.small), h('h3', D.title),
+    h('p', D.about()))));
   if (on) {
     const crew = Object.entries(f.p || {}).map(([u, n]) => `${n}${(f.c || {})[u] !== undefined ? ` (${f.c[u]}%)` : ''}`).join(', ');
     list.append(h('section.rkJob', h('div', h('small', f.a === 'l' || f.al ? 'HEIST ON · LOUD' : 'HEIST ON · QUIET'), h('h3', HS.status()), h('p', `Crew: ${crew} · treasury ${f.tr || 0}%`),
-      h('div.rkActs', btn('GPS to the bank', mineIn ? 'Follow the mission line' : 'You are not in this one', () => { HS.gpsBank(); api.note('Waypoint set: Davenport Bank'); }),
+      h('div.rkActs', btn('GPS there', mineIn ? 'Follow the mission line' : 'You are not in this one', () => { HS.gpsBank(); api.note(`Waypoint set: ${D.place}`); }),
         r >= 1 ? twice('habort', 'Call it off', 'It counts as a failed try', () => HS.abort(), 'Heist called off') : null))));
     return;
   }
   // a setup you're running: what it is, and a way out (a drill job whose police you can't lose shouldn't need dying)
-  const sj = bizJob.ev && String(bizJob.ev.id || '').startsWith('heist') && !bizJob.ev.done ? bizJob.ev : null;
+  const sj = bizJob.ev && String(bizJob.ev.id || '').startsWith(D.setupPre) && !bizJob.ev.done ? bizJob.ev : null;
   if (sj) list.append(h('section.rkJob', h('div', h('small', 'SETUP ON'), h('h3', sj.label || 'Heist setup'), h('p', String(sj.line || '').replace(/\*/g, '')),
     h('div.rkActs', twice('hsetup', 'Call it off', 'You can start it again', () => cancelJob() || '', 'Setup called off')))));
   const x = f?.x; // the last one
   if (x && net.now() - (+x.t || 0) < 6 * 3600000) list.append(h('p.rkNote', x.k === 'ok' ? `Last job: ${money(+x.tot || 0)} taken.` : `Last try failed: ${String(x.why || '').slice(0, 80)}`));
   const cd = HS.cooldownLeft(), rt = HS.retryLeft();
-  if (cd > 0) list.append(h('p.cbAlert', `The bank is on alert after your last job. Next one in ${HS.hm(cd)}.`));
+  if (cd > 0) list.append(h('p.cbAlert', `${D.alert} Next one in ${HS.hm(cd)}.`));
   else if (rt > 0) list.append(h('p.cbAlert', `Lie low after the failed try: ${HS.hm(rt)}. The setups are kept.`));
   // setups
   list.append(h('h4.rkH', `Setups (${HS.SETUPS.filter((s) => HS.setupDone(s.k)).length} / 3)`));
@@ -187,8 +206,8 @@ function heistPage(list, btn, said, twice, api, r) {
   // the approach
   list.append(h('h4.rkH', 'Approach'));
   const ap = (k, label, sub) => btn((q === k ? '● ' : '') + label, sub, () => { if (q !== k) said(HS.setApproach(k)); }, r < 1, q === k ? 'gold' : ''); // (the picked one stays bright, not greyed out)
-  list.append(h('div.rkCard', h('div.rkActs', ap('q', 'Quiet', 'Cut the power, slip past the guards, 2 stars · $70k a trolley'), ap('l', 'Loud', 'Storm it, hold the hostages, fight SWAT, 4 stars · $60k a trolley')),
-    h('p.rkNote', r < 1 ? 'The leader or an officer picks the approach.' : 'Quiet goes loud if a guard or camera spots you, or a shot is fired. Scouting the bank shows the guards on your map and the cameras\' view on the floor.')));
+  list.append(h('div.rkCard', h('div.rkActs', ap('q', 'Quiet', D.quiet), ap('l', 'Loud', D.loud)),
+    h('p.rkNote', r < 1 ? 'The leader or an officer picks the approach.' : D.tip)));
   // the crew and the cuts
   const ready = HS.readyList(), cuts = HS.cutsFor(ready), tr = HS.treasury(), raw = HS.rec().c || {};
   list.append(h('h4.rkH', `The crew (${ready.length} / ${HS.MAX_CREW} ready)`));
@@ -205,7 +224,7 @@ function heistPage(list, btn, said, twice, api, r) {
   list.append(card);
   const isR = HS.isReady(), lb = HS.launchBlock();
   list.append(h('div.rkActs', btn(isR ? 'Not ready' : 'Ready up', isR ? 'You are in the next job' : 'For 10 minutes', () => said(HS.setReady(!isR), isR ? '' : 'You are ready'), false, isR ? '' : 'gold'),
-    r >= 1 ? btn('Launch the heist', lb || `${ready.length} going · ${q === 'l' ? 'loud' : 'quiet'}`, () => said(HS.launch(), 'The heist is on: get to the bank'), !!lb, 'gold') : null));
+    r >= 1 ? btn('Launch the heist', lb || `${ready.length} going · ${q === 'l' ? 'loud' : 'quiet'}`, () => said(HS.launch(), D.go), !!lb, 'gold') : null));
 }
 function bizPage(list, btn, said, twice, api, r) {
   if (CB.avail === false) { list.append(h('p.rkNote', 'Crew businesses are unavailable right now. Nothing has been charged.')); return; }

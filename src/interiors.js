@@ -552,7 +552,7 @@ function drop(R) {
 export const halls = new Set();
 // A shop hall (h.shop: a region store with a room, walkin.js) is a whole walk-in store fitted inside a region model's building.
 export function addHall(h) {
-  const store = h.shop ? hallStore(h.shop) : { name: h.name, kind: h.kind, x: h.x, z: h.z, cooldown: 0, progress: 0 };
+  const store = h.shop ? hallStore(h.shop) : { name: h.name, kind: h.kind, x: h.x, z: h.z, cooldown: 0, progress: 0, pid: h.pid }; // (pid: a casino's poker table ids, kept when its name changes)
   const R = h.shop ? shopRoom(store, h) : h.kind === 'casino' ? buildRoom(store, h.fx ?? h.x, h.y, h.fz ?? h.z, h.rot, false, true)
     : { kind: h.kind, store, group: null, owner: null, people: [], seats: [],
       spots: h.spots ? h.spots.map(([x, z, r, act, title, menu]) => ({ x, z, r, act, title, menu })) : null };

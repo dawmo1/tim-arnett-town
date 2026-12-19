@@ -52,3 +52,7 @@ Setups are saved for the crew. A failed finale doesn't lose them.
 - Shared state: `rooms/WORLD/heist/{cid}` (setups done, approach, cuts, players, finale stage, bags). New rules are needed: officers write the plan, the treasury share is tied to the payout like the crew business deliveries, rate stamps go under `rl/`, and cases go in `tools/rules-test.mjs`.
 - The finale's guards, hostages and vault are run by the starter's game (handed to another player if the starter leaves). Other players mirror them through events, like the shared townspeople.
 - Reuse: `events/kit.js` (markers, scripted people and cars, banner), `events/biz.js` (GPS, mission vehicles), `wanted.js` (`holdStars`), the interiors room system, the guard sight cones and suspicion meter from story M5, `crews.js` / `crewbiz.js` (treasury writes, stamps, the Crew app).
+
+## The Lucky Arnett (casino, 2026-12-19)
+
+The second heist: the vault under The Lucky Arnett casino in Bettendorf (the Isle Casino, renamed in game). Same crew rules, cooldowns and cuts as the bank. Setups: steal the floor manager's keycard (limo chase), steal the getaway boat, scout the casino. Quiet: keycard + camera timing, operator takedown, console hack, laser curtain, two-person reader swipe. Loud: breach charge, thermal charges, SWAT. Out by boat. See CLAUDE.md for the code map.

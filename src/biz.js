@@ -292,7 +292,7 @@ export const busy = jobOn;
 // (J: name, door, fence); done(ok) when it's over, why() if it couldn't start. '' or why not.
 // a bank heist setup (heist.js): kind 'car' | 'drill' | 'scout'; done(ok) when it's over, why() if it couldn't
 // start. '' or why not. The streets round the bank are loaded (every setup ends up near it).
-const HEIST_EV = { car: 'heistcar', drill: 'heistdrill', scout: 'heistscout' };
+const HEIST_EV = { car: 'heistcar', drill: 'heistdrill', scout: 'heistscout', ccard: 'cheistcard', cboat: 'cheistboat', cscout: 'cheistscout' }; // (c...: the casino heist's, events/cheist.js)
 export function startHeistJob(kind, done, why, at) {
   if (jobOn()) return 'Finish the job you are on first';
   if (ctx.me().dead) return 'Not now';

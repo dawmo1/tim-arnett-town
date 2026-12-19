@@ -91,7 +91,7 @@ export function inCone(ax, az, h, bx, bz, range, half) {
 // ---------- shared textures / materials ----------
 let T = null;
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
-function tex() {
+export function tex() {
   if (T) return T;
   const cash = canvasTex(64, 32, (x) => { x.fillStyle = '#5f8f5a'; x.fillRect(0, 0, 64, 32); x.fillStyle = '#d9e6c8'; x.fillRect(26, 0, 12, 32); x.strokeStyle = '#2e4a2a'; x.strokeRect(2, 2, 60, 28); });
   const boxes = canvasTex(128, 128, (x) => {
@@ -140,9 +140,9 @@ function tex() {
   return T;
 }
 const geo = { box: new THREE.BoxGeometry(1, 1, 1) }; geo.box.userData.keep = true;
-function bx(g, m, sx, sy, sz, x, y, z) { const b = new THREE.Mesh(geo.box, typeof m === 'number' ? mat(m) : m); b.scale.set(sx, sy, sz); b.position.set(x, y + sy / 2, z); b.receiveShadow = true; g.add(b); return b; }
+export function bx(g, m, sx, sy, sz, x, y, z) { const b = new THREE.Mesh(geo.box, typeof m === 'number' ? mat(m) : m); b.scale.set(sx, sy, sz); b.position.set(x, y + sy / 2, z); b.receiveShadow = true; g.add(b); return b; }
 // a security camera: a bracket, a body, a red light; turns about y (returns the swivel)
-function camMesh(g, x, y, z, wallH) {
+export function camMesh(g, x, y, z, wallH) {
   const t = tex(), arm = new THREE.Group(); arm.position.set(x, y, z); g.add(arm);
   bx(arm, t.dark, 0.08, 0.3, 0.08, 0, 0, 0);
   const sw = new THREE.Group(); sw.position.y = -0.05; arm.add(sw);
@@ -153,7 +153,7 @@ function camMesh(g, x, y, z, wallH) {
   return sw;
 }
 // the view cone on the floor in front of a camera (shown while it's live)
-function coneMesh(g, x, y, z) {
+export function coneMesh(g, x, y, z) {
   const m = new THREE.Mesh(new THREE.CircleGeometry(CAM_RANGE, 20, Math.PI / 2 - CAM_HALF, CAM_HALF * 2), tex().cone);
   m.rotation.x = -Math.PI / 2; const piv = new THREE.Group(); piv.position.set(x, y + 0.03, z); piv.add(m); g.add(piv);
   m.rotation.z = 0; return piv;

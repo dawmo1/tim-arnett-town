@@ -36,7 +36,7 @@ async function play(kind, R, spot, me) {
   if (kind === 'poker' || kind === 'pokerhi') {
     const { TABLES } = await import('./poker.js'), k = kind === 'poker' ? 'low' : 'high';
     if (!net.online) { ui.flashPrompt('Poker is played against other players: go online'); gaming = false; return; }
-    table = { id: slug(R.store.name) + k, ...TABLES[k] }; kind = 'poker';
+    table = { id: (R.store.pid || slug(R.store.name)) + k, ...TABLES[k] }; kind = 'poker';
   }
   const chips = R.kind === 'casino' && CASINO_GAMES.has(kind); // (casino games are played with chips from the cage)
   try { await minigames.start(kind, { bet: BET[kind], sub: table ? R.store.name + ' · ' + table.name : sub, chips, table }); }
