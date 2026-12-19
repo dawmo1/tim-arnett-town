@@ -4,6 +4,10 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.10.10', date: '2026-12-19', title: 'Smoother driving', items: [
+    'Fewer stutters when driving into new streets: the game no longer stops to rebuild its graphics as new areas, cars and people appear.',
+    'Shadows and shop signs update with less work while you drive, so loading new areas is smoother.',
+  ] },
   { v: '0.10.09', date: '2026-12-19', title: 'Cleaner car exhausts', items: [
     'Every car\'s exhaust is now a proper round chrome tip tucked under the back bumper, with no pipes, boxes or plates hanging underneath.',
   ] },
