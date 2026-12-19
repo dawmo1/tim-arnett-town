@@ -59,6 +59,12 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   await t('own profile with a short position (inv.s)', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1, inv: { h: { CORN: { n: 2, c: 9000 } }, e: {}, s: { TMRT: { n: 100, p: 21.5, m: 3225, c: 3225, t: 1, k: 1 } } } });
   await t('own profile, short with a junk field', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, inv: { s: { TMRT: { n: 100, p: 21.5, m: 3225, t: 1, x: 1 } } } });
   await t('own profile, short on a junk ticker', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, inv: { s: { tmrt99: { n: 100, p: 21.5, m: 3225, t: 1 } } } });
+  await t('own profile with leverage, bonds, dividend stamp (inv.l / b / dv)', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1, inv: { h: { QCBR: { n: 10, c: 960 } }, e: {}, l: { KATS: { n: 2000, p: 13.4, x: 5, m: 5400, d: 21500, t: 1, k: 1 } }, b: { JUNKmj3k9a2b: { k: 'JUNK', n: 50, p: 1003.2, t: 1, c: 2 } }, dv: 1 } });
+  await t('own profile, leverage over 5x', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, inv: { l: { KATS: { n: 2000, p: 13.4, x: 20, m: 5400, d: 21500, t: 1 } } } });
+  await t('own profile, leverage with a junk field', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, inv: { l: { KATS: { n: 2000, p: 13.4, x: 2, m: 5400, d: 21500, t: 1, z: 1 } } } });
+  await t('own profile, bond of an unknown kind', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, inv: { b: { FAKEmj3k9a2b: { k: 'FAKE', n: 50, p: 1000, t: 1, c: 0 } } } });
+  await t('own profile, bond lot too big', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, inv: { b: { TRESmj3k9a2b: { k: 'TRES', n: 999999, p: 1000, t: 1, c: 0 } } } });
+  await t('own profile, dividend stamp not a number', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, inv: { dv: 'x' } });
   await t('write storySaves/vic', 'DENY', 'PUT', 'storySaves/vic', { v: 1, t: 1, d: '' });
   console.log('--- story mode player count (storyLive)');
   await t('read storyLive signed in', 'ALLOW', 'GET', 'storyLive');
