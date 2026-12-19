@@ -2076,5 +2076,8 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 #outageNote { position: fixed; z-index: 40; top: 14vh; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 18px 15px; background: rgba(12,12,12,.9); border-left: 5px solid #ffb020; display: flex; flex-direction: column; gap: 6px; pointer-events: none; animation: outageIn .4s ease both; transition: opacity 1s; }
 #outageNote.out { opacity: 0; }
 #outageNote b { font: 400 26px/1 var(--display); color: #ffb020; letter-spacing: 1.5px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+#outageNote b em { float: right; font: 600 13px/26px var(--ui, sans-serif); font-style: normal; color: #ccc; letter-spacing: 0; -webkit-text-stroke: 0; }
+#outageNote i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #ffb020; transform-origin: left; animation: outageBar linear both; }
+@keyframes outageBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 #outageNote span { font: 600 14px/1.4 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; }
 @keyframes outageIn { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }

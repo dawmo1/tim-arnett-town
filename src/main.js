@@ -1379,10 +1379,16 @@ function outageNote() {
   if (n >= 2 || !playing || document.getElementById('outageNote')) return;
   try { localStorage.setItem('tat-note-outage1', String(n + 1)); } catch { /* private mode */ }
   const el = document.createElement('div'); el.id = 'outageNote';
-  el.innerHTML = '<b>SERVER NOTICE</b><span>The online servers went down for a while on December 18. Some progress and money from around then may not have saved properly.</span><span>If something looks off, tell an admin in chat (T) and it\'ll be sorted. Your browser keeps a backup, so playing on the same browser you used then gives your progress the best chance of coming back.</span>';
+  const SHOW = 12; // seconds on screen, counted down in the corner with a shrinking bar
+  el.innerHTML = '<b>SERVER NOTICE<em>Closes in ' + SHOW + '</em></b><span>The online servers went down for a while on December 18. Some progress and money from around then may not have saved properly.</span><span>If something looks off, tell an admin in chat (T) and it\'ll be sorted. Your browser keeps a backup, so playing on the same browser you used then gives your progress the best chance of coming back.</span><i style="animation-duration:' + SHOW + 's"></i>';
   document.body.appendChild(el);
-  setTimeout(() => el.classList.add('out'), 22000);
-  setTimeout(() => el.remove(), 23000);
+  const em = el.querySelector('em'), t0 = performance.now();
+  const tick = setInterval(() => {
+    const left = Math.max(0, Math.ceil(SHOW - (performance.now() - t0) / 1000));
+    em.textContent = `Closes in ${left}`;
+    if (left > 0) return;
+    clearInterval(tick); el.classList.add('out'); setTimeout(() => el.remove(), 1000);
+  }, 250);
 }
 
 // ---------- network handlers ----------
