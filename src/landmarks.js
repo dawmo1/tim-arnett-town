@@ -19,6 +19,7 @@ import { onRegion } from './regions/index.js';
 import { meshBoxesJob } from './modelcollide.js';
 import { shopHalls, cutShopDoors } from './walkin.js';
 import { floorsJob, addFloors, removeFloors } from './modelfloors.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 let scene, ctx;
 const night = [];  // [material, max emissive] lit at night
@@ -237,7 +238,7 @@ export function setLandmarkCut(b) { // { x0, x1, y0, y1, z0, z1 } or null
   CUT[0].constant = o.x0; CUT[1].constant = -o.x1; CUT[2].constant = o.z0; CUT[3].constant = -o.z1; CUT[4].constant = o.y0; CUT[5].constant = -o.y1;
 }
 setLandmarkCut(null);
-export const landmarkMats = () => [...Object.values(lmMats()), ...Object.values(LMF)]; // for main.js's shader prewarm
+export const landmarkMats = () => [...Object.values(lmMats()), ...Object.values(LMF), chaseMat(true), chaseMat(false)]; // for main.js's shader prewarm
 function initModels() {
   // the I-74 twin basket-handle arches over the main span (landmarks/i74.glb): centre and heading from OSM (the
   // carriageways cross the main span at x 5482 / 5520, z 455, bearing 169 deg). The map's bridge profiles hold the deck
@@ -630,20 +631,47 @@ function buildFountain(x, z) {
 }
 
 // ---------- the Arnett Belle: a made-up riverboat casino by the riverfront ----------
+// The boat is landmarks/belle.glb (a showboat sternwheeler: decks, stacks, the marquee, the landing pontoon, the
+// paddlewheel node belle_wheel and the marquee bulbs belle_chase). Drawn here: the gangway with its striped canopy and
+// lanterns, the landing on the bank (red carpet, velvet ropes, the marquee gate, ticket booth, valet stand, lamps) and two
+// searchlights sweeping the sky at night. The bulbs (the GLB's belle_chase and the gate's) share one chasing material.
 export const casino = { door: null, x: 0, z: 0 };
 const BELLE_Y = WATER_Y - 0.6, BELLE_DECK = BELLE_Y + 3; // the model's base, and its main deck (the boarding door's sill)
+let chaseMats = null, chaseT = { value: 0 };
+function chaseMat(vc) { // bulbs that chase along the marquee (a wave of light running through them), lit day and night
+  if (!chaseMats) {
+    const mk = (v) => {
+      const m = new THREE.MeshStandardMaterial({ color: v ? 0xffffff : 0xfff2cc, vertexColors: v, flatShading: true, roughness: 0.4, emissive: v ? 0xffffff : 0xffe7a8, emissiveIntensity: 1 });
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uChase = chaseT;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vChase;').replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvChase = (position.x + position.y + position.z) * 1.6;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vChase;\nuniform float uChase;')
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= ${v ? 'vColor.rgb * ' : ''}(0.25 + 0.75 * step(0.5, fract(vChase * 0.5 - uChase)));`);
+      };
+      m.customProgramCacheKey = () => 'chase' + (v ? 1 : 0);
+      return m;
+    };
+    chaseMats = [mk(false), mk(true)];
+  }
+  return chaseMats[vc ? 1 : 0];
+}
 function buildCasino(x0) {
   const w = waterFrom(x0, 150, 0, 1); if (!w) return false;
   const x = w.x, z = w.z + 34, h = Math.PI / 2; // moored along the bank
   // the boat (landmarks/belle.glb): sternwheeler parallel to the bank, boarding door mid-ship facing the shore
-  MODELS.push({ file: 'belle', x, z, y: BELLE_Y, load: 900, onLoad: (r) => { casino.wheel = r.getObjectByName('belle_wheel'); }, onUnload: () => { casino.wheel = null; } });
-  // hull walls (boats bump into it, the gangway ends at it), and a gangway from the bank up to the boarding door
+  MODELS.push({ file: 'belle', x, z, y: BELLE_Y, load: 900, onLoad: (r) => {
+    casino.wheel = r.getObjectByName('belle_wheel');
+    r.getObjectByName('belle_chase')?.traverse((o) => { if (o.isMesh) { o.material = chaseMat(true); o.castShadow = false; } });
+  }, onUnload: () => { casino.wheel = null; } });
+  // hull walls (boats bump into it, the gangway ends at it): the hull with the wheel and its arch astern (to x - 46.5) and
+  // the landing pontoon on the shore side (z - 9.3 to z - 13); and a gangway from the bank up to the boarding door
   const hx = Math.sin(h), hz = Math.cos(h);
-  addBoxes('casino', [makeBox(x, z, hz, -hx, 9, 35, WATER_Y - 3, 6)]);
+  addBoxes('casino', [makeBox(x - 5.25, z, hz, -hx, 9, 41.25, WATER_Y - 3, 6), makeBox(x, z - 11.1, 1, 0, 18, 1.85, WATER_Y - 3, 3.9)]);
   const gw = group(x, 0, w.z + 12, 0); box(gw, 0x8d6e63, 3, 0.3, 1, 0, -0.15, 0); box(gw, 0x5d4037, 0.1, 1, 1, 1.4, 0.5, 0); box(gw, 0x5d4037, 0.1, 1, 1, -1.4, 0.5, 0);
   casino.x = x; casino.z = z; casino.gw = gw; casino.door = { x, z: 0 };
   casino.store = ctx.onCasino?.(casino.door, 0) || null; // face 0: the boat is +z of the door, you come back out facing the shore
   placeGangway(w.z);
+  buildBeams(x, z);
   return true;
 }
 // The gangway runs from just up the bank to the hull, rising to the boarding door. It's a walkway (a deck you stand on:
@@ -655,9 +683,157 @@ function placeGangway(bank) {
   gw.position.set(x, (y0 + y1) / 2, z0 + len / 2); gw.rotation.set(-Math.atan2(y1 - y0, len), 0, 0); gw.scale.set(1, 1, Math.hypot(len, y1 - y0));
   setWalkway('belle', { ax: x, az: z0, ay: y0, bx: x, bz: edge + 0.2, by: y1, hw: 1.3 });
   const lo = Math.min(y0, y1) - 1, hi = Math.max(y0, y1) + 1.1; // the rails: a wall at every height along the ramp (rounds pass)
+  removeBoxes('casino-gangway');
   addBoxes('casino-gangway', [1.45, -1.45].map((s) => Object.assign(makeBox(x + s, z0 + len / 2 + 0.75, 1, 0, 0.08, len / 2 - 0.75, lo, hi - lo), { thru: true })));
   casino.door.z = edge - 1.2;
   if (casino.store) { casino.store.x = x; casino.store.z = edge - 1.2; }
+  buildLanding(x, z0, y0, edge + 0.2, y1);
+}
+// ---- the canopy over the gangway and the landing on the bank (rebuilt whenever the gangway moves) ----
+let landMats = null;
+function landingMats() {
+  if (landMats) return landMats;
+  const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
+  landMats = {
+    gold: std(0xd9a93a, { metalness: 0.7, roughness: 0.32 }), red: std(0xb71c1c, { roughness: 0.55 }), velvet: std(0x8e1520, { roughness: 0.9 }),
+    white: std(0xf4f0e6), black: std(0x1b1b1d, { roughness: 0.45 }), carpet: std(0xc0202a, { roughness: 0.9 }),
+    awnR: std(0xc62828, { side: THREE.DoubleSide, roughness: 0.8 }), awnW: std(0xf6f1e4, { side: THREE.DoubleSide, roughness: 0.8 }),
+    glass: glow(0xffe1a0, 1.4), lamp: glow(0xfff1c4, 2.6),
+  };
+  landMats.glass.emissive.set(0xffcf80); landMats.lamp.emissive.set(0xffe7b0);
+  return landMats;
+}
+function partSet() { // geometries gathered per material, merged into one mesh each
+  const by = new Map(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+  const put = (k, g) => { (by.get(k) || by.set(k, []).get(k)).push(g.index ? g.toNonIndexed() : g); };
+  const add = (k, g, x, y, z, ry = 0, rx = 0, rz = 0) => { e.set(rx, ry, rz); g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromEuler(e), one)); put(k, g); };
+  return {
+    box: (k, sx, sy, sz, x, y, z, ry, rx, rz) => add(k, new THREE.BoxGeometry(sx, sy, sz), x, y, z, ry, rx, rz),
+    cyl: (k, r0, r1, hgt, x, y, z, seg = 8) => add(k, new THREE.CylinderGeometry(r1, r0, hgt, seg), x, y + hgt / 2, z),
+    ball: (k, r, x, y, z) => add(k, new THREE.SphereGeometry(r, 8, 6), x, y, z),
+    rod: (k, a, b, r, seg = 5) => { const d = new THREE.Vector3().subVectors(b, a), l = d.length(); if (l < 1e-3) return; const g = new THREE.CylinderGeometry(r, r, l, seg); g.applyMatrix4(new THREE.Matrix4().compose(a.clone().addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(up, d.normalize()), one)); put(k, g); },
+    tris: (k, pts) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array((pts.length / 3) * 2).fill(0), 2)); g.computeVertexNormals(); put(k, g); },
+    done(g, mats) {
+      for (const [k, arr] of by) {
+        const geo = mergeGeometries(arr, false); for (const a of arr) a.dispose();
+        const m = mats[k] === 'chase' ? chaseMat(false) : mats[k];
+        const mesh = new THREE.Mesh(geo, m); mesh.castShadow = !['glass', 'lamp', 'chase'].includes(k); mesh.receiveShadow = true; g.add(mesh);
+      }
+    },
+  };
+}
+function buildLanding(x, z0, y0, z1, y1) {
+  if (casino.deco) { scene.remove(casino.deco); casino.deco.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); for (const s of casino.signs || []) { s.material.map?.dispose(); s.material.emissiveMap?.dispose(); const i = night.findIndex((n) => n[0] === s.material); if (i >= 0) night.splice(i, 1); s.material.dispose(); } }
+  const M = landingMats(), P = partSet(), V = (a, b, c) => new THREE.Vector3(a, b, c);
+  const g = new THREE.Group(); scene.add(g); casino.deco = g; casino.signs = [];
+  const len = z1 - z0, rise = y1 - y0, at = (t) => [z0 + len * t, y0 + rise * t]; // a point up the gangway (z, walkway y)
+  const pitch = Math.atan2(rise, len), L = Math.hypot(len, rise);
+  // red carpet up the gangway, gold handrails
+  P.box('carpet', 1.6, 0.03, L, x, (y0 + y1) / 2 + 0.03, z0 + len / 2, 0, -pitch);
+  for (const s of [1.38, -1.38]) P.box('gold', 0.07, 0.07, L, x + s, (y0 + y1) / 2 + 1.0, z0 + len / 2, 0, -pitch);
+  // canopy: posts both sides, a pitched awning in red and white stripes with a scalloped valance, lanterns at the posts
+  const n = Math.max(3, Math.round(len / 3.2));
+  for (let k = 0; k <= n; k++) {
+    const [z, y] = at(k / n);
+    for (const s of [1.5, -1.5]) {
+      P.box('gold', 0.11, 2.75, 0.11, x + s, y + 1.375, z); P.box('gold', 0.2, 0.18, 0.2, x + s, y + 0.09, z);
+      P.box('black', 0.05, 0.36, 0.05, x + s * 0.88, y + 2.36, z); P.box('glass', 0.2, 0.28, 0.2, x + s * 0.88, y + 2.08, z); P.box('black', 0.26, 0.05, 0.26, x + s * 0.88, y + 2.24, z);
+    }
+  }
+  const stripes = Math.max(4, Math.round(len / 0.9)), ridge = 3.25, eave = 2.7, ew = 1.72;
+  for (let j = 0; j < stripes; j++) {
+    const [za, ya] = at(j / stripes), [zb, yb] = at((j + 1) / stripes), k = j % 2 ? 'awnW' : 'awnR';
+    for (const s of [1, -1]) {
+      P.tris(k, [x, ya + ridge, za, x + s * ew, ya + eave, za, x + s * ew, yb + eave, zb, x, ya + ridge, za, x + s * ew, yb + eave, zb, x, yb + ridge, zb]);
+      const zm = (za + zb) / 2, ym = (ya + yb) / 2; // valance scallop
+      P.tris(j % 2 ? 'awnR' : 'awnW', [x + s * ew, ya + eave, za, x + s * ew, yb + eave, zb, x + s * ew, ym + eave - 0.32, zm]);
+    }
+    if (j % 2 === 0) P.box('lamp', 0.09, 0.09, 0.09, x, (ya + yb) / 2 + ridge - 0.12, (za + zb) / 2); // a string of bulbs under the ridge
+  }
+  for (const s of [1, -1]) P.box('gold', 0.06, 0.06, L, x + s * ew, (y0 + y1) / 2 + eave - 0.02, z0 + len / 2, 0, -pitch);
+  P.box('gold', 0.06, 0.06, L, x, (y0 + y1) / 2 + ridge + 0.02, z0 + len / 2, 0, -pitch);
+  // the landing on the bank: red carpet to the gangway, velvet ropes on brass posts, the marquee gate, booth, valet, lamps
+  const ground = (px, pz) => terrainHeight(px, pz);
+  const cz0 = z0 - 11, steps = 11;
+  for (let k = 0; k < steps; k++) {
+    const za = cz0 + k, zb = za + 1, ya = ground(x, za) + 0.035, yb = ground(x, zb) + 0.035;
+    P.tris('carpet', [x - 1.1, ya, za, x - 1.1, yb, zb, x + 1.1, yb, zb, x - 1.1, ya, za, x + 1.1, yb, zb, x + 1.1, ya, za]);
+    P.tris('gold', [x - 1.18, ya - 0.005, za, x - 1.18, yb - 0.005, zb, x - 1.1, yb, zb, x - 1.18, ya - 0.005, za, x - 1.1, yb, zb, x - 1.1, ya, za]);
+    P.tris('gold', [x + 1.1, ya, za, x + 1.1, yb, zb, x + 1.18, yb - 0.005, zb, x + 1.1, ya, za, x + 1.18, yb - 0.005, zb, x + 1.18, ya - 0.005, za]);
+  }
+  for (const s of [1.55, -1.55]) {
+    let prev = null;
+    for (let zz = cz0 + 1.6; zz <= z0 - 0.4; zz += 1.7) {
+      const y = ground(x + s, zz);
+      P.cyl('gold', 0.16, 0.13, 0.06, x + s, y, zz, 10); P.cyl('gold', 0.035, 0.035, 0.92, x + s, y, zz, 6); P.ball('gold', 0.07, x + s, y + 0.97, zz);
+      const top = V(x + s, y + 0.86, zz);
+      if (prev) { const mid = prev.clone().lerp(top, 0.5); mid.y -= 0.18; P.rod('velvet', prev, mid, 0.03); P.rod('velvet', mid, top, 0.03); }
+      prev = top;
+    }
+  }
+  const boxes = [];
+  // the gate: red and gold pillars with lamps, and a lit marquee over the carpet
+  const gz = cz0 + 0.3;
+  for (const s of [2.3, -2.3]) {
+    const y = ground(x + s, gz);
+    P.box('red', 0.62, 4.6, 0.62, x + s, y + 2.3, gz); P.box('gold', 0.8, 0.3, 0.8, x + s, y + 0.15, gz); P.box('gold', 0.78, 0.22, 0.78, x + s, y + 4.65, gz);
+    P.box('gold', 0.66, 0.1, 0.66, x + s, y + 1.2, gz); P.ball('lamp', 0.26, x + s, y + 5.95, gz); P.cyl('gold', 0.12, 0.06, 0.9, x + s, y + 4.76, gz, 6);
+    boxes.push(makeBox(x + s, gz, 1, 0, 0.4, 0.4, y - 1, 7));
+  }
+  const gy = Math.max(ground(x + 2.3, gz), ground(x - 2.3, gz));
+  P.box('red', 5.2, 1.55, 0.3, x, gy + 4.2, gz); P.box('gold', 5.4, 0.14, 0.4, x, gy + 5.02, gz); P.box('gold', 5.4, 0.14, 0.4, x, gy + 3.38, gz);
+  for (let k = 0; k < 20; k++) for (const sz of [0.17, -0.17]) { P.box('chase', 0.1, 0.1, 0.05, x - 2.45 + k * 4.9 / 19, gy + 5.18, gz + sz); P.box('chase', 0.1, 0.1, 0.05, x - 2.45 + k * 4.9 / 19, gy + 3.22, gz + sz); }
+  for (const sz of [1, -1]) {
+    const sg = signMesh(['THE ARNETT BELLE', 'RIVERBOAT CASINO · BOARD HERE'], 4.8, 1.3, { w: 1024, h: 278, bg: '#6e0c10', fg: '#ffd54f', size: 92, border: '#d9a93a', glow: 0.9 });
+    sg.material.side = THREE.FrontSide; sg.position.set(x, gy + 4.2, gz + sz * 0.18); if (sz > 0) sg.rotation.y = 0; else sg.rotation.y = Math.PI;
+    g.add(sg); casino.signs.push(sg);
+  }
+  // ticket booth (east of the carpet): a round kiosk, glazed, under a gilt dome
+  const bx = x + 4.6, bz = cz0 + 5.5, by = ground(bx, bz);
+  P.cyl('red', 1.15, 1.15, 1.05, bx, by, bz, 12); P.cyl('gold', 1.2, 1.2, 0.08, bx, by + 1.05, bz, 12); P.cyl('glass', 1.05, 1.05, 1.05, bx, by + 1.13, bz, 12);
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; P.box('gold', 0.08, 1.05, 0.08, bx + Math.cos(a) * 1.08, by + 1.65, bz + Math.sin(a) * 1.08); }
+  P.cyl('white', 1.3, 1.3, 0.3, bx, by + 2.18, bz, 12); P.cyl('gold', 1.25, 0.15, 0.9, bx, by + 2.48, bz, 12); P.ball('gold', 0.16, bx, by + 3.5, bz);
+  boxes.push(makeBox(bx, bz, 1, 0, 1.2, 1.2, by - 1, 4.5));
+  const tk = signMesh(['TICKETS · CHIPS'], 2.0, 0.34, { w: 512, h: 88, bg: '#14213d', fg: '#ffd54f', size: 56, border: '#d9a93a', glow: 0.8 });
+  tk.position.set(bx - 1.32, by + 2.18, bz); tk.rotation.y = -Math.PI / 2; g.add(tk); casino.signs.push(tk);
+  // valet stand (west of the carpet): a podium with a striped umbrella and a sign
+  const vx = x - 4.2, vz = cz0 + 6.5, vy = ground(vx, vz);
+  P.box('black', 0.8, 1.1, 0.55, vx, vy + 0.55, vz); P.box('gold', 0.9, 0.06, 0.65, vx, vy + 1.13, vz);
+  P.cyl('black', 0.03, 0.03, 2.4, vx + 0.6, vy, vz, 6);
+  for (let k = 0; k < 8; k++) { const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2; P.tris(k % 2 ? 'awnW' : 'awnR', [vx + 0.6, vy + 2.65, vz, vx + 0.6 + Math.cos(a0) * 1.2, vy + 2.2, vz + Math.sin(a0) * 1.2, vx + 0.6 + Math.cos(a1) * 1.2, vy + 2.2, vz + Math.sin(a1) * 1.2]); }
+  const vs = signMesh(['VALET'], 0.9, 0.32, { w: 256, h: 92, bg: '#6e0c10', fg: '#ffd54f', size: 64, border: '#d9a93a', glow: 0.8 });
+  vs.position.set(vx + 0.41, vy + 0.75, vz); vs.rotation.y = Math.PI / 2; g.add(vs); casino.signs.push(vs);
+  boxes.push(makeBox(vx, vz, 1, 0, 0.5, 0.35, vy - 1, 2.2));
+  // Victorian lamp posts by the gangway's foot and the gate
+  for (const [lx, lz] of [[x + 2.3, z0 - 0.6], [x - 2.3, z0 - 0.6], [x + 2.6, cz0 + 5.5], [x - 2.6, cz0 + 5.5]]) {
+    const ly = ground(lx, lz);
+    P.cyl('black', 0.2, 0.16, 0.5, lx, ly, lz); P.cyl('black', 0.07, 0.06, 3.4, lx, ly + 0.5, lz, 6);
+    P.box('black', 0.9, 0.06, 0.06, lx, ly + 3.75, lz); for (const s of [0.42, -0.42]) { P.ball('lamp', 0.2, lx + s, ly + 3.55, lz); P.cyl('black', 0.16, 0.03, 0.14, lx + s, ly + 3.75, lz, 6); }
+    boxes.push(makeBox(lx, lz, 1, 0, 0.18, 0.18, ly - 1, 4));
+  }
+  P.done(g, { ...M, chase: 'chase' });
+  removeBoxes('casino-landing'); addBoxes('casino-landing', boxes);
+}
+// two searchlights on the texas deck's aft corners sweeping the sky at night (additive cones fading out with height)
+function buildBeams(x, z) {
+  const geo = new THREE.CylinderGeometry(7, 0.35, 150, 18, 6, true).translate(0, 75, 0), pos = geo.attributes.position, col = [];
+  for (let i = 0; i < pos.count; i++) { const f = Math.pow(1 - pos.getY(i) / 150, 1.6); col.push(f, f * 0.96, f * 0.85); }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  casino.beams = [];
+  for (const [bx, by, ph] of [[-17.5, 5.4, 0], [-17.5, -5.4, Math.PI]]) {
+    const piv = group(x + bx, BELLE_Y + 16.0, z - by), beam = new THREE.Mesh(geo, m);
+    beam.rotation.z = 0.42; beam.frustumCulled = false; piv.add(beam); piv.userData.ph = ph; casino.beams.push(piv);
+  }
+  casino.beamMat = m;
+}
+function updateCasino(dt, tSec, n) {
+  chaseT.value = (tSec * 1.4) % 1000;
+  if (chaseMats) { const k = 1.1 + n * 2.0; chaseMats[0].emissiveIntensity = chaseMats[1].emissiveIntensity = k; }
+  if (casino.beams) {
+    const vis = n > 0.05; casino.beamMat.opacity = n * 0.12;
+    for (const b of casino.beams) { b.visible = vis; if (vis) { b.rotation.y = tSec * 0.35 + b.userData.ph; b.children[0].rotation.z = 0.38 + Math.sin(tSec * 0.23 + b.userData.ph) * 0.14; } }
+  }
 }
 // The bank found at build time can be the coarse one (the detailed tiles further along weren't in yet), which left the
 // gangway out in the river. Once the tiles by the boat are in, find the real bank and move it there.
@@ -899,6 +1075,7 @@ export function updateLandmarks(dt, tSec, focus, n) {
   if (ferris) { ferris.rotation.z += dt * 0.12; for (const c of ferris.children) if (c.userData.gondola) c.rotation.z = -ferris.rotation.z; }
   if (fountain) { fountain.scale.y = 0.85 + Math.sin(tSec * 2.1) * 0.15; }
   if (casino.wheel) casino.wheel.rotation.z += dt * 0.6;
+  updateCasino(dt, tSec, n);
   settleCasino(focus);
   updateFerry(tSec, focus);
   // barges

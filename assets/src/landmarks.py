@@ -1187,106 +1187,476 @@ def rail(K, pts, z, h, col, post=2.0, closed=True):
 
 
 # ================================================================ THE ARNETT BELLE (made-up riverboat casino)
-# A Mississippi sternwheeler moored parallel to the bank: hull, three white decks with railings and lit
-# windows, twin feathered stacks, pilot house, neon name boards and the red paddlewheel (node belle_wheel,
-# axle along z in the game) at the stern (west, -x). Boarding door mid-ship on the shore (+Y, game -z) side.
+# A Mississippi showboat sternwheeler moored parallel to the bank (after the classic layout of the big Ohio / Mississippi
+# packets and the 1990s riverboat casinos: black hull with a red boot stripe, main deck, boiler deck and texas deck in
+# white with turned posts and gingerbread arcades, a pilothouse with a fringed roof on top, twin tall black stacks with
+# feathered gold crowns and an ornament on the spreader, the landing stage hoisted on its derrick at the bow, the red
+# and white paddlewheel at the stern). Original design, parody name only.
+# Nodes: belle_lod0 / belle_lod1, belle_wheel (the paddlewheel, pivot on its axle, the game turns it about game z) and
+# belle_chase (marquee bulbs: the game gives it a chasing-light material). Bow at +x, stern and wheel at -x; the
+# boarding door is mid-ship on the shore side (+Y, game -z) at the main deck (z = 3, the door sill); the landing
+# pontoon runs along the shore side under the gangway (the game draws the gangway, its canopy and the landing on the bank).
 def belle(render=True):
     K = Kit(81, ao=0)
-    white, red, black, gold, wood = lin('#f4f2ec'), lin('#b3201c'), lin('#1b1b1d'), lin('#d4a63a'), lin('#8a6a48')
-    trimc = lin('#c9c4b8')
-    # hull: rounded bow at +x, square stern at -x
-    hull = ccw([(-34, -9)] + [(28 + math.sin(math.pi * k / 10) * 8, -math.cos(math.pi * k / 10) * 9) for k in range(11)] + [(-34, 9)])
-    K.prism(hull, -1.5, 1.4, black, top=False)
-    K.prism(hull, 1.4, 2.6, red, top=False)
-    K.prism(hull, 2.6, 3.0, white, topcol=wood)
-    # deck 1: casino saloon with lit arched windows, promenade + railing
+    C = Kit(84, ao=0)  # chasing marquee bulbs
+    white, red, black, gold, wood = lin('#f6f3ea'), lin('#b3201c'), lin('#18181a'), lin('#d9a93a'), lin('#8a6a48')
+    cream, dred, navy, steel = lin('#efe6cf'), lin('#6e0c10'), lin('#14213d'), lin('#59626b')
+    bulb, bulbw = lin('#ffd27a'), lin('#fff2cc')
+
+    def hullpts(dx=0.0, sc=1.0):
+        return ccw([(-34 - dx, -(9 + dx) * sc)] + [(28 + math.sin(math.pi * k / 12) * (8 + dx), -math.cos(math.pi * k / 12) * (9 + dx) * sc) for k in range(13)] + [(-34 - dx, (9 + dx) * sc)])
+    hull = hullpts()
+
+    def dbl(pts, col, m=BODY):  # a thin flat piece seen from both sides
+        K.face(pts, col, m)
+        K.face(pts[::-1], col, m)
+
+    # ---------------------------------------------------------------- hull
+    K.prism(hull, -1.5, 1.25, black, top=False)
+    K.prism(hullpts(0.02), 1.25, 1.6, red, top=False)
+    K.prism(hull, 1.6, 2.75, white, top=False)
+    K.prism(hullpts(0.03), 2.12, 2.22, gold, top=False)  # pinstripe
+    K.prism(hullpts(0.12), 2.75, 3.0, wood, topcol=wood)  # rub rail / guard
+    K.prism(hull, 2.99, 3.0, wood, sides=False)
+    for sgn in (1, -1):  # hull name (lit at night) and port of call
+        Lh = (lambda u, h, d: (-u, 9.02 + d, h)) if sgn > 0 else (lambda u, h, d: (u, -9.02 - d, h))
+        K.text('ARNETT BELLE', Lh, -17 * sgn, 1.85, 0.03, 0.62, gold, NEON, 0.05, front=True)
+        K.text('DAVENPORT  IOWA', Lh, 24 * sgn, 1.9, 0.03, 0.42, gold, BODY, 0.04, front=True)
+    # anchors on the bow
+    for sgn in (1, -1):
+        y = 7.4 * sgn
+        K.box(30.6, 31.4, y - 0.05 * sgn, y + 0.6 * sgn, 1.6, 2.6, black, BODY, ())
+
+    # ---------------------------------------------------------------- pieces
+    def balus(P, z, h, col, sp=0.32, closed=True, skip=None):
+        """balustrade along polyline P: top and bottom rails, posts every 2 m, balusters (seen from both sides)"""
+        n = len(P)
+        for i in range(n if closed else n - 1):
+            a_, b_ = P[i], P[(i + 1) % n]
+            L, Ln = frame(a_, b_)
+            if Ln < 0.05:
+                continue
+            for u0, u1 in runs(L, Ln, skip):
+                K.obox(L, u0, u1, z + h - 0.1, z + h, -0.06, 0.06, col, BODY, ('h-',))
+                K.obox(L, u0, u1, z + 0.08, z + 0.16, -0.03, 0.03, col, BODY, ())
+                k = 0
+                while k * sp <= u1 - u0:
+                    u = u0 + k * sp
+                    dbl([L(u - 0.025, z + 0.16, 0), L(u + 0.025, z + 0.16, 0), L(u + 0.025, z + h - 0.1, 0), L(u - 0.025, z + h - 0.1, 0)], col)
+                    k += 1
+                for u in [u0] + [u0 + 2.0 * j for j in range(1, int((u1 - u0) / 2.0) + 1)] + [u1]:
+                    K.obox(L, u - 0.06, u + 0.06, z, z + h + 0.05, -0.06, 0.06, col, BODY, ('h-',))
+
+    def runs(L, Ln, skip):
+        if not skip:
+            return [(0, Ln)]
+        out, st, u, step = [], None, 0.0, 0.1
+        while u <= Ln + 1e-6:
+            p = L(u, 0, 0)
+            ok = not skip(p[0], p[1])
+            if ok and st is None:
+                st = u
+            if not ok and st is not None:
+                out.append((st, u - step))
+                st = None
+            u += step
+        if st is not None:
+            out.append((st, Ln))
+        return [r for r in out if r[1] - r[0] > 0.2]
+
+    def arcade(a_, b_, us, z0, ztop, col, drop=0.9, fasc=0.42, pw=0.13, bulbs=True, bead=gold):
+        """turned posts at u in us along edge a->b from z0 up to the deck above (ztop), with gingerbread arches between
+        them under a fascia band (bulb string along it, lit at night)"""
+        L, Ln = frame(a_, b_)
+        top = ztop - fasc
+        for u in us:
+            K.obox(L, u - pw / 2, u + pw / 2, z0, top, -pw / 2, pw / 2, col, BODY, ('h-', 'h+'))
+            K.obox(L, u - pw, u + pw, z0, z0 + 0.25, -pw, pw, col, BODY, ('h-',))  # plinth
+            K.obox(L, u - pw * 0.9, u + pw * 0.9, top - 0.32, top - 0.18, -pw * 0.9, pw * 0.9, bead, BODY, ('h-',))  # gilt collar
+        K.obox(L, us[0] - 0.2, us[-1] + 0.2, top, ztop, -0.08, 0.1, col, BODY, ('h-',))
+        K.quad(L, us[0] - 0.2, us[-1] + 0.2, top + 0.15, top + 0.2, 0.11, bead)
+        seg = 8
+        for j in range(len(us) - 1):
+            ua, ub = us[j] + pw / 2, us[j + 1] - pw / 2
+            if ub - ua < 0.6:
+                continue
+            dr = min(drop, (ub - ua) * 0.35)
+            pts = []
+            for k in range(seg + 1):
+                t = k / seg
+                pts.append((ua + (ub - ua) * t, top - dr * (1 - math.sin(math.pi * t)) ** 1.6))
+            for k in range(seg):
+                (u1_, h1_), (u2_, h2_) = pts[k], pts[k + 1]
+                dbl([L(u1_, h1_, 0.02), L(u2_, h2_, 0.02), L(u2_, top, 0.02), L(u1_, top, 0.02)], col)
+                K.face([L(u1_, h1_ - 0.05, 0.05), L(u2_, h2_ - 0.05, 0.05), L(u2_, h2_ + 0.02, 0.05), L(u1_, h1_ + 0.02, 0.05)], bead)
+            # a pierced roundel in each spandrel corner (fretwork)
+            for uc in (ua + 0.28, ub - 0.28):
+                hc = top - dr * 0.38
+                rr = min(0.11, dr * 0.18)
+                K.face([L(uc + math.cos(2 * math.pi * q / 6) * rr, hc + math.sin(2 * math.pi * q / 6) * rr, 0.035) for q in range(6)], dred)
+            K.obox(L, (ua + ub) / 2 - 0.05, (ua + ub) / 2 + 0.05, top - 0.28, top, 0.0, 0.08, bead, BODY, ())  # drop finial
+        if bulbs:
+            k = 0
+            while us[0] + k * 0.55 <= us[-1]:
+                u = us[0] + k * 0.55
+                K.quad(L, u - 0.07, u + 0.07, top + 0.06, top + 0.2 - 0.06, 0.12, bulbw if k % 2 else bulb, NEON)
+                k += 1
+
+    def posts_along(lo, hi, gap_c=None, gap_w=2.2, bay=3.0):
+        """post positions lo..hi (edge-local u), every ~bay; with gap_c, posts stand clear either side of it"""
+        if gap_c is None:
+            n = max(1, round((hi - lo) / bay))
+            return [lo + (hi - lo) * k / n for k in range(n + 1)]
+        left = posts_along(lo, gap_c - gap_w, None, None, bay)
+        right = posts_along(gap_c + gap_w, hi, None, None, bay)
+        return left + right
+
+    # ---------------------------------------------------------------- main deck: the casino saloon
     D1 = rect(-32, 26, -7.6, 7.6)
     for i, L, Ln, mid in sides(D1):
         nb = max(1, round(Ln / 2.6))
-        windows(K, L, 0.4, Ln - 0.4, 3.0, 4.0, 1, nb, white, wf=0.6, hf=0.62, rec=0.1, lit=0.85, edge=0.4)
+        if i == 2:  # shore side: leave the doorway (mid-ship) to the entrance below
+            half = Ln / 2
+            for (u0, u1) in ((0.4, half - 3.1), (half + 3.1, Ln - 0.4)):
+                nbb = max(1, round((u1 - u0) / 2.6))
+                windows(K, L, u0, u1, 3.0, 4.0, 1, nbb, white, wf=0.6, hf=0.62, rec=0.1, lit=0.9, edge=0.4)
+                arch_heads(K, L, u0, u1, nbb, 3.0 + (4 - 4 * 0.62) * 0.42 + 4 * 0.62, (u1 - u0) / nbb * 0.6, gold, 0.01, 4)
+            K.quad(L, half - 2.7, half + 2.7, 3.0, 7.0, 0, white)
+            continue
+        windows(K, L, 0.4, Ln - 0.4, 3.0, 4.0, 1, nb, white, wf=0.6, hf=0.62, rec=0.1, lit=0.9, edge=0.4)
         arch_heads(K, L, 0.4, Ln - 0.4, nb, 3.0 + (4 - 4 * 0.62) * 0.42 + 4 * 0.62, (Ln - 0.8) / nb * 0.6, gold, 0.01, 4)
-    rail(K, [(x, y * 8.7 / 9) for x, y in hull], 3.0, 1.1, white, 2.0)
-    # deck 2
+    # wainscot band along the saloon's foot
+    for i, L, Ln, mid in sides(D1):
+        K.quad(L, 0, Ln, 3.0, 3.35, 0.04, dred)
+    # the entrance: glowing double doors in a gilt frame with pilasters, a fanlight, and the CASINO marquee under deck 2
+    E = lambda u, h, d: (-u, 7.6 + d, h)
+    K.quad(E, -1.6, 1.6, 3.0, 5.6, 0.05, lin('#ffe1a0'), LIT)
+    K.obox(E, -0.05, 0.05, 3.0, 5.6, 0.05, 0.12, gold, BODY, ('h-',))
+    for u in (-1.6, 1.6):
+        K.obox(E, u - 0.12, u + 0.12, 3.0, 5.6, 0.0, 0.14, gold, BODY, ('h-',))
+    for u in (-2.4, 2.4):
+        K.obox(E, u - 0.22, u + 0.22, 3.0, 6.4, 0.0, 0.3, red, BODY, ('h-',))
+        K.obox(E, u - 0.28, u + 0.28, 6.3, 6.5, 0.0, 0.36, gold, BODY, ('h-',))
+        K.obox(E, u - 0.28, u + 0.28, 3.0, 3.3, 0.0, 0.36, gold, BODY, ('h-',))
+    for k in range(9):  # fanlight
+        a0, a1 = math.pi * k / 9, math.pi * (k + 1) / 9
+        K.face([E(0, 5.6, 0.06), E(math.cos(a0) * 1.6, 5.6 + math.sin(a0) * 0.8, 0.06), E(math.cos(a1) * 1.6, 5.6 + math.sin(a1) * 0.8, 0.06)][::-1], lin('#ffd890'), LIT)
+    K.box(-2.0, 2.0, 7.62, 8.75, 3.0, 3.04, red, BODY, ('h-',))  # carpet from the rail gap to the door
+    # the marquee hanging under deck 2's guard, over the gangway's top
+    M = lambda u, h, d: (-u, 9.0 + d, h)
+    K.obox(M, -3.4, 3.4, 5.55, 6.75, -0.35, 0.0, dred, BODY, ())
+    K.obox(M, -3.55, 3.55, 6.75, 6.85, -0.4, 0.04, gold, BODY, ())
+    K.obox(M, -3.55, 3.55, 5.45, 5.55, -0.4, 0.04, gold, BODY, ())
+    K.text('CASINO', M, 0, 5.82, 0.03, 0.72, lin('#ffd54f'), NEON, 0.06, bold=0.01)
+    for k in range(25):
+        u = -3.3 + k * 6.6 / 24
+        for h in (5.62, 6.68):
+            C.quad(M, u - 0.06, u + 0.06, h - 0.06, h + 0.06, 0.06, bulbw)
+    for u in (-3.45, 3.45):
+        for k in range(4):
+            h = 5.75 + k * 0.27
+            C.quad(M, u - 0.06, u + 0.06, h - 0.06, h + 0.06, 0.06, bulbw)
+    for u in (-3.0, 3.0):  # hangers
+        K.obox(M, u - 0.03, u + 0.03, 6.85, 7.0, -0.2, -0.14, gold, BODY, ())
+
+    # main deck railing round the hull (a gap at the boarding door), posts + arcade under deck 2
+    gapd = lambda x, y: y > 0 and abs(x) < 1.9
+    balus([(x, y * 8.72 / 9) for x, y in hull], 3.0, 1.05, white, skip=gapd)
+    D2E = rect(-34, 30, -8.85, 8.85)  # deck 2's edge (its posts stand on the guard)
+    for i, L, Ln, mid in sides(D2E):
+        if i == 0:   # river side, stern -> bow
+            us = posts_along(0.0, Ln, 34.0, 2.2)
+        elif i == 2:  # shore side, bow -> stern: the boarding door (x = 0) is 30 m along
+            us = posts_along(0.0, Ln, 30.0, 2.2)
+        else:
+            us = posts_along(0.0, Ln)
+        arcade(D2E[i], D2E[(i + 1) % 4], us, 3.0, 7.0, white)
+    # deck 2 floor (the guard over the promenade)
     K.prism(rect(-34, 30, -9, 9), 7.0, 7.4, white, topcol=wood)
+    for i, L, Ln, mid in sides(rect(-34, 30, -9, 9)):
+        K.quad(L, 0, Ln, 7.12, 7.2, 0.01, gold)
+
+    # ---------------------------------------------------------------- deck 2 (boiler deck): the high-limit saloon
     D2 = rect(-28, 22, -6.6, 6.6)
     for i, L, Ln, mid in sides(D2):
-        windows(K, L, 0.4, Ln - 0.4, 7.4, 3.6, 1, max(1, round(Ln / 2.4)), white, wf=0.55, hf=0.6, rec=0.1, lit=0.7, edge=0.4)
-    rail(K, rect(-33.6, 29.6, -8.6, 8.6), 7.4, 1.1, white, 1.6)
-    # gingerbread fascia + chaser lights under each deck edge
-    for z in (7.0, 11.0):
-        for i, L, Ln, mid in sides(rect(-34, 30, -9, 9) if z == 7.0 else rect(-29, 23, -7.4, 7.4)):
-            K.obox(L, 0, Ln, z - 0.5, z, 0, 0.1, trimc, BODY, ('d-',))
-            for k in range(int(Ln / 1.2)):
-                c = lin(['#ffe066', '#ff4fa0', '#4fd2ff'][k % 3])
-                K.quad(L, k * 1.2 + 0.4, k * 1.2 + 0.7, z - 0.4, z - 0.1, 0.12, c, NEON)
-    # deck 3 (texas) and pilot house
+        nb = max(1, round(Ln / 2.4))
+        windows(K, L, 0.4, Ln - 0.4, 7.4, 3.6, 1, nb, white, wf=0.55, hf=0.6, rec=0.1, lit=0.8, edge=0.4)
+        arch_heads(K, L, 0.4, Ln - 0.4, nb, 7.4 + (3.6 - 3.6 * 0.6) * 0.42 + 3.6 * 0.6, (Ln - 0.8) / nb * 0.55, gold, 0.01, 4)
+    balus(rect(-33.7, 29.7, -8.7, 8.7), 7.4, 1.05, white)
+    D3E = rect(-29, 23, -7.25, 7.25)
+    for i, L, Ln, mid in sides(D3E):
+        arcade(D3E[i], D3E[(i + 1) % 4], posts_along(0.0, Ln, None, 2.2, 2.6), 7.4, 11.0, white, drop=0.75)
     K.prism(rect(-29, 23, -7.4, 7.4), 11.0, 11.4, white, topcol=wood)
+    for i, L, Ln, mid in sides(rect(-29, 23, -7.4, 7.4)):
+        K.quad(L, 0, Ln, 11.12, 11.2, 0.01, gold)
+
+    # ---------------------------------------------------------------- texas deck, pilothouse
     D3 = rect(-18, 12, -5, 5)
     for i, L, Ln, mid in sides(D3):
-        windows(K, L, 0.4, Ln - 0.4, 11.4, 3.0, 1, max(1, round(Ln / 2.2)), white, wf=0.55, hf=0.55, rec=0.1, lit=0.6, edge=0.4)
-    K.prism(rect(-19, 13, -6, 6), 14.4, 14.7, white, topcol=lin('#a8a49a'))
-    rail(K, rect(-28.6, 22.6, -7.0, 7.0), 11.4, 1.0, white, 1.6)
-    PH = rect(10, 17, -3.2, 3.2)
+        windows(K, L, 0.4, Ln - 0.4, 11.4, 3.0, 1, max(1, round(Ln / 2.2)), white, wf=0.55, hf=0.55, rec=0.1, lit=0.7, edge=0.4)
+    balus(rect(-28.7, 22.7, -7.1, 7.1), 11.4, 1.0, white)
+    TR = rect(-19, 13, -5.9, 5.9)
+    for i, L, Ln, mid in sides(TR):
+        arcade(TR[i], TR[(i + 1) % 4], posts_along(0.0, Ln, None, 2.2, 2.4), 11.4, 14.4, white, drop=0.6, fasc=0.36)
+    K.prism(rect(-19, 13, -6, 6), 14.4, 14.7, white, topcol=lin('#b5afa3'))
+    balus(rect(-18.8, 12.8, -5.8, 5.8), 14.7, 0.8, white, sp=0.4)
+    for i, L, Ln, mid in sides(rect(-19, 13, -6, 6)):  # roof-edge bulbs
+        k = 0
+        while k * 0.55 < Ln:
+            K.quad(L, k * 0.55 - 0.07, k * 0.55 + 0.07, 14.5, 14.62, 0.02, bulb if k % 2 else bulbw, NEON)
+            k += 1
+    # pilothouse: panelled base, glazed all round, a deep fringed roof, a gilt lantern and finial on top
+    PH = rect(4, 10, -3.0, 3.0)
     for i, L, Ln, mid in sides(PH):
-        K.quad(L, 0, Ln, 14.7, 15.6, 0, white)
-        K.quad(L, 0, Ln, 15.6, 17.4, 0, GLASS_C, GLASS)
-        for k in range(5):
-            K.obox(L, k * Ln / 4 - 0.06, k * Ln / 4 + 0.06, 15.6, 17.4, 0, 0.08, white, BODY, ('d-',))
-    K.prism(rect(9.5, 17.5, -3.7, 3.7), 17.4, 17.7, white, topcol=lin('#a8a49a'))
-    K.cyl(13.5, 0, 0.5, 17.7, 18.6, gold, BODY, 8, r1=0.2)
-    # twin stacks with feathered crowns, forward of the pilot house
-    for y in (-3.6, 3.6):
-        K.cyl(20, y, 0.9, 11.4, 25, black, BODY, 10)
-        for k in range(10):
-            a = 2 * math.pi * k / 10
-            K.face([(20 + math.cos(a) * 0.9, y + math.sin(a) * 0.9, 25), (20 + math.cos(a + 0.63) * 0.9, y + math.sin(a + 0.63) * 0.9, 25),
-                    (20 + math.cos(a + 0.5) * 1.6, y + math.sin(a + 0.5) * 1.6, 27.0), (20 + math.cos(a + 0.13) * 1.6, y + math.sin(a + 0.13) * 1.6, 27.4)], gold)
-        K.rod((20, y, 25), (20, -y * 0.2, 24), 0.05, black)
-    # neon name boards on both sides, and CASINO over the gangway door
+        K.quad(L, 0, Ln, 14.7, 15.7, 0, white)
+        K.quad(L, 0, Ln, 15.05, 15.12, 0.02, gold)
+        K.quad(L, 0, Ln, 15.7, 17.5, 0, GLASS_C, GLASS)
+        for k in range(6):
+            K.obox(L, k * Ln / 5 - 0.07, k * Ln / 5 + 0.07, 15.7, 17.5, 0, 0.09, white, BODY, ('d-',))
+        K.obox(L, 0, Ln, 15.62, 15.72, 0, 0.12, white, BODY, ('d-',))
+    K.prism(rect(3.3, 10.7, -3.7, 3.7), 17.5, 17.8, white, topcol=lin('#b5afa3'))
+    for i, L, Ln, mid in sides(rect(3.3, 10.7, -3.7, 3.7)):  # scalloped roof fringe
+        n = int(Ln / 0.4)
+        for k in range(n):
+            u0, u1 = k * Ln / n, (k + 1) * Ln / n
+            dbl([L(u0, 17.5, 0.01), L((u0 + u1) / 2, 17.22, 0.01), L(u1, 17.5, 0.01)], white)
+        K.quad(L, 0, Ln, 17.6, 17.68, 0.01, gold)
+    K.cyl(7, 0, 0.75, 17.8, 18.7, white, BODY, 8)
+    K.cyl(7, 0, 0.6, 18.0, 18.6, lin('#ffe6a6'), LIT, 8, top=False)
+    K.cyl(7, 0, 0.95, 18.7, 18.9, gold, BODY, 8)
+    K.cyl(7, 0, 0.9, 18.9, 19.6, gold, BODY, 8, r1=0.12)
+    K.cyl(7, 0, 0.18, 19.6, 20.0, gold, BODY, 6, r1=0.02)
+    # searchlights on the texas roof's aft corners (the game sweeps their beams over the sky at night)
+    for y in (-5.4, 5.4):
+        K.cyl(-17.5, y, 0.35, 14.7, 15.0, black, BODY, 8)
+        K.cyl(-17.5, y, 0.12, 15.0, 15.5, black, BODY, 6)
+        K.cyl(-17.5, y, 0.42, 15.5, 16.0, steel, BODY, 10)
+        K.cyl(-17.5, y, 0.36, 16.0, 16.02, lin('#fff6dc'), NEON, 10)
+    # bell on its frame forward of the pilothouse
+    for y in (-0.6, 0.6):
+        K.box(11.4, 11.55, y - 0.06, y + 0.06, 14.7, 16.1, black, BODY, ())
+    K.box(11.3, 11.65, -0.7, 0.7, 16.1, 16.22, black, BODY, ())
+    K.cyl(11.47, 0, 0.42, 15.25, 16.05, gold, BODY, 8, r1=0.2)
+
+    # ---------------------------------------------------------------- the marquee: ARNETT BELLE on the texas roof
+    SG = 1.6  # the sign's plane (y): a little towards the shore so the cabin roof doesn't hide its foot from the bank
     for sgn in (1, -1):
-        L = (lambda u, h, d: (-u, 6.0 + d, h)) if sgn > 0 else (lambda u, h, d: (u, -6.0 - d, h))
-        K.obox(L, -11.5, 11.5, 14.7, 19.2, -0.2, 0.0, lin('#1a0033'), BODY, ('d-',))
-        for h in (14.9, 18.85):
-            K.quad(L, -11.4, 11.4, h, h + 0.2, 0.01, lin('#ff4081'), NEON)
-        K.text('THE ARNETT BELLE', L, 0, 16.9, 0.02, 1.6, lin('#ffd54f'), NEON, 0.08, bold=0.01)
-        K.text('CASINO  -  OPEN 24 HOURS', L, 0, 15.4, 0.02, 0.9, lin('#ff80c0'), NEON, 0.06)
-    door = lambda u, h, d: (-u, 7.6 + d, h)
-    K.quad(door, -2.0, 2.0, 3.0, 6.2, 0.02, lin('#ffe1a0'), LIT)
-    K.obox(door, -3, 3, 6.2, 6.6, 0, 1.4, red, BODY, ())
-    K.text('CASINO', door, 0, 6.65, 0.4, 0.6, lin('#ffd54f'), NEON, 0.06)
-    # bow: flagstaff and capstans
-    K.cyl(34, 0, 0.12, 3.0, 13, white, BODY, 6)
-    K.quad(lambda u, h, d: (34 + u, d, h), 0.1, 2.4, 11.4, 12.9, 0.0, lin('#2050a0'))
-    for y in (-3, 3):
-        K.cyl(31, y, 0.4, 3.0, 3.7, black, BODY, 8)
-    # stern wheel housing: side frames and pitman arms
-    for y in (-7.4, 7.4):
-        K.box(-44.5, -34, y - 0.2, y + 0.2, 4.5, 5.0, white, BODY, ())
+        S = (lambda u, h, d: (-6.5 - u, SG + 0.18 + d, h)) if sgn > 0 else (lambda u, h, d: (-6.5 + u, SG - 0.18 - d, h))
+        top = lambda u: 21.2 + 1.3 * math.cos(math.pi * u / 20) ** 2 if abs(u) < 10 else 21.2
+        # red board with an arched crest
+        n = 20
+        for k in range(n):
+            u0, u1 = -10 + 20 * k / n, -10 + 20 * (k + 1) / n
+            K.face([S(u0, 16.3, 0), S(u1, 16.3, 0), S(u1, top(u1), 0), S(u0, top(u0), 0)], dred)
+            K.face([S(u0, top(u0), 0.0), S(u1, top(u1), 0.0), S(u1, top(u1) + 0.25, 0.0), S(u0, top(u0) + 0.25, 0.0)], gold)
+            K.face([S(u0, top(u0) + 0.25, 0.0), S(u1, top(u1) + 0.25, 0.0), S(u1, top(u1) + 0.25, -0.18), S(u0, top(u0) + 0.25, -0.18)], gold)
+            if k % 2 == 0:
+                um = (u0 + u1) / 2
+                C.quad(S, um - 0.09, um + 0.09, top(um) - 0.32, top(um) - 0.14, 0.03, bulbw)
+        K.quad(S, -10, 10, 16.05, 16.3, 0.0, gold)
+        for u in (-10, 10):
+            K.obox(S, u - 0.25 if u < 0 else u, u if u < 0 else u + 0.25, 16.05, 21.45, -0.18, 0.0, gold, BODY, ())
+        for k in range(33):
+            u = -9.6 + k * 19.2 / 32
+            C.quad(S, u - 0.09, u + 0.09, 16.48, 16.66, 0.03, bulbw)
+        for k in range(12):
+            h = 16.9 + k * 0.35
+            for u in (-9.65, 9.65):
+                C.quad(S, u - 0.09, u + 0.09, h - 0.09, h + 0.09, 0.03, bulbw)
+        K.quad(S, -9.2, 9.2, 19.85, 19.95, 0.02, gold)
+        K.quad(S, -9.2, 9.2, 17.15, 17.25, 0.02, gold)
+        K.text('ARNETT BELLE', S, 0, 17.6, 0.04, 2.55, lin('#ffd54f'), NEON, 0.1, bold=0.015)
+        K.text('RIVERBOAT  CASINO', S, 0, 16.74, 0.04, 0.5, lin('#ffffff'), NEON, 0.05)
+        K.text('OPEN 24 HOURS', S, 0, 20.3, 0.04, 0.72, lin('#ff7ab8'), NEON, 0.05)
+        # a gold star in the crest
+        st = [(math.cos(math.pi / 2 + math.pi * q / 5) * (0.55 if q % 2 == 0 else 0.23), math.sin(math.pi / 2 + math.pi * q / 5) * (0.55 if q % 2 == 0 else 0.23)) for q in range(10)]
+        K.face([S(u, 21.75 + h, 0.05) for u, h in st], lin('#ffe082'), NEON)
+    K.box(-16.6, 3.6, SG - 0.18, SG + 0.18, 16.05, 16.3, gold, BODY, ())
+    for x in (-15.5, -11, -6.5, -2, 2.5):  # legs on the texas roof
+        K.box(x - 0.12, x + 0.12, SG - 0.12, SG + 0.12, 14.7, 16.05, black, BODY, ())
+        K.rod((x, SG, 15.9), (x, SG - 1.6, 14.7), 0.05, black)
+
+    # ---------------------------------------------------------------- twin stacks, spreader and its ornament
+    for y in (-3.8, 3.8):
+        K.cyl(19, y, 1.15, 11.4, 12.4, black, BODY, 12)
+        K.cyl(19, y, 0.95, 12.4, 26.6, black, BODY, 12)
+        for zz in (16.0, 22.0, 26.2):
+            K.cyl(19, y, 1.0, zz, zz + 0.35, gold, BODY, 12)
+        for k in range(12):  # feathered crown
+            a = 2 * math.pi * k / 12
+            c = lambda a_, r, z: (19 + math.cos(a_) * r, y + math.sin(a_) * r, z)
+            K.face([c(a, 0.95, 26.6), c(a + 0.52, 0.95, 26.6), c(a + 0.42, 1.75, 28.6), c(a + 0.1, 1.75, 29.1)], gold)
+            K.face([c(a + 0.1, 1.68, 29.1), c(a + 0.42, 1.68, 28.6), c(a + 0.52, 0.9, 26.6), c(a, 0.9, 26.6)], black)
+        K.rod((19, y, 24), (19, -y * 0.15, 22), 0.05, black)
+        K.rod((19, y, 20.5), (23, y * 0.8, 11.4), 0.04, black)  # guys
+        K.rod((19, y, 20.5), (15, y * 0.8, 11.4), 0.04, black)
+    K.rod((19, -2.9, 24.4), (19, 2.9, 24.4), 0.1, gold, seg=6)
+    K.rod((19, -2.9, 25.6), (19, 2.9, 25.6), 0.07, gold, seg=6)
+    for y in (-1.6, 1.6):
+        K.rod((19, y, 24.4), (19, y * 0.5, 25.6), 0.05, gold)
+    for k in range(4):  # the red diamond (an octahedron), lit
+        a0, a1 = math.pi / 2 * k, math.pi / 2 * (k + 1)
+        p0, p1 = (19 + math.cos(a0) * 0.85, math.sin(a0) * 0.85, 25.0), (19 + math.cos(a1) * 0.85, math.sin(a1) * 0.85, 25.0)
+        K.face([p0, p1, (19, 0, 26.7)], lin('#ff2a3a'), NEON)
+        K.face([p1, p0, (19, 0, 23.3)], lin('#c8102e'), NEON)
+
+    # ---------------------------------------------------------------- bow: jackstaff, capstans, landing stage on its derrick
+    K.cyl(35.6, 0, 0.1, 3.0, 14.5, white, BODY, 6)
+    K.cyl(35.6, 0, 0.2, 14.5, 14.8, gold, BODY, 6)
+    pen = [(35.7, 0, 14.3), (41.0, 0, 13.6), (35.7, 0, 13.0)]
+    dbl(pen, red)
+    for y in (-3.2, 3.2):
+        K.cyl(31.5, y, 0.42, 3.0, 3.75, black, BODY, 10)
+        K.cyl(31.5, y, 0.5, 3.75, 3.9, gold, BODY, 10)
+    # derrick mast and boom; the stage hinged at the bow, hoisted at 28 degrees, hung from the boom by its falls
+    K.cyl(27.5, 0, 0.22, 3.0, 15.5, white, BODY, 8)
+    K.cyl(27.5, 0, 0.3, 15.5, 15.8, gold, BODY, 8)
+    ang = math.radians(28)
+    s0 = (33.2, 0.0, 3.2)
+    sl = 13.0
+    sx = lambda t: s0[0] + math.cos(ang) * t
+    sz = lambda t: s0[2] + math.sin(ang) * t
+    STG = lambda u, h, d: (sx(u) - math.sin(ang) * h, d, sz(u) + math.cos(ang) * h)
+    K.obox(STG, 0, sl, -0.15, 0.1, -1.1, 1.1, wood, BODY, ())
+    for d in (-1.05, 1.05):
+        K.obox(STG, 0, sl, 0.85, 0.95, d - 0.04, d + 0.04, white, BODY, ())
+        for k in range(int(sl / 1.0) + 1):
+            K.obox(STG, k * 1.0 - 0.03, k * 1.0 + 0.03, 0.1, 0.85, d - 0.03, d + 0.03, white, BODY, ())
+    K.rod((27.5, 0, 14.8), (sx(sl * 0.62), 0, sz(sl * 0.62) + 0.9), 0.14, white)  # boom
+    for d in (-1.0, 1.0):
+        K.rod((sx(sl * 0.62), 0, sz(sl * 0.62) + 0.9), (sx(sl * 0.9), d, sz(sl * 0.9) + 0.1), 0.03, black)
+        K.rod((27.5, 0, 15.3), (sx(sl * 0.62), d * 0.2, sz(sl * 0.62) + 0.9), 0.03, black)
+
+    # ---------------------------------------------------------------- lifeboats on davits (texas deck aft)
+    for sgn in (1, -1):
+        for x in (-26.0, -21.5):
+            yb, zb = 8.05 * sgn, 12.35
+            bp = [(x - 1.9, 0), (x - 1.4, 0.55), (x + 1.2, 0.6), (x + 1.9, 0.0), (x + 1.2, -0.6), (x - 1.4, -0.55)]
+            pts = [(px, yb + py) for px, py in bp]
+            sh = [(px, yb + py * 0.6) for px, py in bp]
+            for i in range(6):
+                a_, b_ = pts[i], pts[(i + 1) % 6]
+                c_, d_ = sh[i], sh[(i + 1) % 6]
+                K.oface([Vector((*c_, zb - 0.45)), Vector((*d_, zb - 0.45)), Vector((*b_, zb + 0.2)), Vector((*a_, zb + 0.2))], Vector((x, yb, zb)), lin('#e8641c'))
+            K.face([(px, py, zb + 0.2) for px, py in ccw(pts)], white)
+            K.face([(px, py, zb + 0.32) for px, py in ccw([(p[0], yb + (p[1] - yb) * 0.75) for p in pts])], lin('#e6e1d6'))
+            for xd in (x - 1.3, x + 1.3):
+                K.rod((xd, 7.1 * sgn, 11.4), (xd, 7.2 * sgn, 13.6), 0.07, white)
+                K.rod((xd, 7.2 * sgn, 13.6), (xd, 8.05 * sgn, 13.9), 0.07, white)
+                K.rod((xd, 8.05 * sgn, 13.9), (xd, 8.05 * sgn, zb + 0.32), 0.02, black)
+
+    # ---------------------------------------------------------------- stern: flagstaff, wheel frame, the name arch
+    K.cyl(-33.6, 0, 0.09, 7.4, 16.0, white, BODY, 6)
+    K.cyl(-33.6, 0, 0.18, 16.0, 16.3, gold, BODY, 6)
+    for k in range(4):  # swallowtail house flag: navy with a gold band
+        z0, z1 = 15.8 - k * 0.3, 15.8 - (k + 1) * 0.3
+        w0 = math.sin(k * 1.1) * 0.15
+        dbl([(-33.7, 0, z0), (-33.7, 0, z1), (-36.5, w0, z1), (-36.5, w0, z0)], navy if k in (0, 3) else gold)
+    dbl([(-36.5, 0, 15.8), (-36.5, 0, 14.6), (-37.6, 0.1, 14.8)], navy)
+    dbl([(-36.5, 0, 15.8), (-37.6, 0.1, 15.6), (-36.5, 0, 15.2)], navy)
+    for y in (-7.5, 7.5):
+        K.box(-44.5, -34, y - 0.22, y + 0.22, 4.4, 5.0, white, BODY, ())
+        K.box(-44.5, -34, y - 0.22, y + 0.22, 6.6, 7.0, white, BODY, ())
+        for xx in (-36, -39, -42):
+            K.rod((xx, y, 5.0), (xx - 2.6, y, 6.6), 0.09, white)
         K.rod((-34, y, 7.0), (-44, y, 5.5), 0.2, white)
         K.rod((-30, y, 4.0), (-40, y, 5.2), 0.18, red)
+        K.box(-46.2, -45.8, y - 0.25, y + 0.25, 3.6, 13.4, white, BODY, ())  # arch posts
+        K.box(-46.3, -45.7, y - 0.3, y + 0.3, 13.0, 13.4, gold, BODY, ())
+        K.rod((-46.0, y, 7.0), (-44.5, y, 4.8), 0.12, white)
+    AR = lambda u, h, d: (-46.0 - d, -u, h)  # facing aft (-x)
+    seg = 18
+    for k in range(seg):
+        a0, a1 = math.pi * k / seg, math.pi * (k + 1) / seg
+        p = lambda a, r: (math.cos(a) * r, 5.2 + math.sin(a) * r)
+        q = [p(a0, 6.2), p(a1, 6.2), p(a1, 7.0), p(a0, 7.0)]
+        K.face([AR(u, h, 0.0) for u, h in q][::-1], white)
+        K.face([AR(u, h, -0.3) for u, h in q], white)
+        K.face([AR(u, h, 0.02) for u, h in (p(a0, 6.75), p(a1, 6.75), p(a1, 6.85), p(a0, 6.85))][::-1], gold)
+        um, hm = p((a0 + a1) / 2, 6.45)
+        C.quad(AR, um - 0.1, um + 0.1, hm - 0.1, hm + 0.1, 0.03, bulbw)
+    K.obox(AR, -6.4, 6.4, 12.3, 13.7, -0.2, 0.0, dred, BODY, ())
+    K.obox(AR, -6.55, 6.55, 13.7, 13.85, -0.25, 0.04, gold, BODY, ())
+    K.obox(AR, -6.55, 6.55, 12.15, 12.3, -0.25, 0.04, gold, BODY, ())
+    K.text('ARNETT BELLE', AR, 0, 12.58, 0.03, 0.85, lin('#ffd54f'), NEON, 0.06, bold=0.01)
+    for k in range(21):
+        C.quad(AR, -6.2 + k * 0.62 - 0.08, -6.2 + k * 0.62 + 0.08, 13.92, 14.08, 0.03, bulbw)
+    K.obox(AR, -7.5, 7.5, 12.0, 12.15, -0.3, 0.0, white, BODY, ())
+
+    # ---------------------------------------------------------------- bunting: jackstaff -> stacks -> pilothouse -> stern staff
+    flagc = [lin('#c8102e'), lin('#ffffff'), lin('#1f4e9c'), lin('#f2c230')]
+    def bunting(a_, b_, sag, n_):
+        a_, b_ = Vector(a_), Vector(b_)
+        P = [a_.lerp(b_, t / n_) - Vector((0, 0, sag * 4 * (t / n_) * (1 - t / n_))) for t in range(n_ + 1)]
+        for k in range(n_):
+            K.rod(P[k], P[k + 1], 0.015, black, seg=3)
+            if 0 < k:
+                m_ = P[k]
+                dv = (P[k + 1] - P[k]).normalized() * 0.22
+                dbl([m_ - dv, m_ + dv, m_ - Vector((0, 0, 0.5))], flagc[k % 4])
+    for y in (-3.8, 3.8):
+        bunting((35.6, 0, 14.4), (19.6, y, 28.6), 1.1, 26)
+        bunting((18.4, y, 28.6), (7.0, 0, 19.8), 0.9, 16)
+    bunting((7.0, 0, 19.8), (-33.6, 0, 16.0), 2.0, 50)
+
+    # ---------------------------------------------------------------- landing pontoon along the shore side, under the gangway
+    PN = rect(-18, 18, 9.35, 12.9)
+    K.prism(PN, -0.4, 1.35, steel, topcol=wood)
+    K.prism(rect(-18.1, 18.1, 9.25, 13.0), 1.0, 1.1, black, sides=True, top=False)
+    for i, L, Ln, mid in sides(PN):
+        n = int(Ln / 1.6)
+        for k in range(n):
+            K.obox(L, k * Ln / n + 0.3, k * Ln / n + 0.9, 0.55, 1.2, 0.0, 0.18, black, BODY, ())  # fenders
+    for x in (-15, -9, 9, 15):
+        for y in (9.7, 12.55):
+            K.cyl(x, y, 0.22, 1.35, 1.85, black, BODY, 8)
+            K.cyl(x, y, 0.3, 1.85, 1.95, black, BODY, 8)
+        K.rod((x, 9.7, 1.8), (x + 1.2, 8.95, 3.0), 0.04, lin('#d8cfb0'))  # mooring lines to the boat
+    for x in (-13, -5, 5, 13):  # Victorian lamp posts
+        K.cyl(x, 12.5, 0.16, 1.35, 1.7, black, BODY, 8)
+        K.cyl(x, 12.5, 0.07, 1.7, 4.6, black, BODY, 6)
+        K.cyl(x, 12.5, 0.12, 4.6, 4.7, gold, BODY, 6)
+        K.cyl(x, 12.5, 0.26, 4.7, 5.25, lin('#fff1c4'), NEON, 8, r1=0.3)
+        K.cyl(x, 12.5, 0.32, 5.25, 5.45, black, BODY, 8, r1=0.05)
+    for x in (-10.5, 10.5):  # life rings
+        for k in range(10):
+            a0, a1 = 2 * math.pi * k / 10, 2 * math.pi * (k + 1) / 10
+            c = lambda a, r: (x + math.cos(a) * r, 12.85, 2.1 + math.sin(a) * r)
+            dbl([c(a0, 0.28), c(a1, 0.28), c(a1, 0.42), c(a0, 0.42)], lin('#ff6a1a') if k % 2 else white)
+        K.box(x - 0.05, x + 0.05, 12.8, 12.9, 1.35, 2.6, black, BODY, ())
+
     lod0 = K.obj('belle_lod0')
-    # the paddlewheel: its own node so the game can turn it (pivot on the axle)
+    chase = C.obj('belle_chase')
+
+    # ---------------------------------------------------------------- the paddlewheel (pivot on the axle)
     W = Kit(83, ao=0)
     ax = (-40.0, 0.0, 5.2)
-    R, half = 5.4, 7.0
-    for y in (-half, half):
+    R = 5.4
+    for y in (-7.0, 0.0, 7.0):
         for k in range(24):
             a, b = 2 * math.pi * k / 24, 2 * math.pi * (k + 1) / 24
             p = lambda a_, r: (ax[0] + math.cos(a_) * r, y, ax[2] + math.sin(a_) * r)
             W.face([p(a, R - 0.3), p(b, R - 0.3), p(b, R), p(a, R)], red)
             W.face([p(a, R), p(b, R), p(b, R - 0.3), p(a, R - 0.3)], red)
-        for k in range(8):
-            a = 2 * math.pi * k / 8
-            W.rod((ax[0], y, ax[2]), (ax[0] + math.cos(a) * R, y, ax[2] + math.sin(a) * R), 0.12, red)
-    for k in range(16):
-        a = 2 * math.pi * k / 16
-        c = (ax[0] + math.cos(a) * (R - 0.6), ax[2] + math.sin(a) * (R - 0.6))
+            W.face([p(a, 1.1), p(b, 1.1), p(b, 0.8), p(a, 0.8)], gold)
+            W.face([p(a, 0.8), p(b, 0.8), p(b, 1.1), p(a, 1.1)], gold)
+        for k in range(12):
+            a = 2 * math.pi * (k + 0.5) / 12
+            W.rod((ax[0] + math.cos(a) * 0.9, y, ax[2] + math.sin(a) * 0.9), (ax[0] + math.cos(a) * R, y, ax[2] + math.sin(a) * R), 0.1, red)
+    for k in range(18):
+        a = 2 * math.pi * k / 18
+        c = (ax[0] + math.cos(a) * (R - 0.55), ax[2] + math.sin(a) * (R - 0.55))
         WL = lambda u, h, d, a=a, c=c: (c[0] + math.cos(a) * h - math.sin(a) * d, u, c[1] + math.sin(a) * h + math.cos(a) * d)
-        W.obox(WL, -half, half, -0.8, 0.9, -0.08, 0.08, lin('#7a1512'), BODY, ())
-    W.rod((ax[0], -half - 0.5, ax[2]), (ax[0], half + 0.5, ax[2]), 0.3, black, seg=8)
+        W.obox(WL, -7.0, 7.0, -0.75, 0.85, -0.07, 0.07, white if k % 2 else red, BODY, ())
+        W.obox(WL, -7.0, 7.0, 0.85, 0.95, -0.09, 0.09, red, BODY, ())
+    W.rod((ax[0], -7.6, ax[2]), (ax[0], 7.6, ax[2]), 0.32, black, seg=8)
     wheel = W.obj('belle_wheel', ax)
+
+    # ---------------------------------------------------------------- far level
     K1 = Kit(82, ao=0)
-    K1.prism(hull, -1.5, 3.0, red, topcol=wood)
+    K1.prism(hull, -1.5, 1.25, black, top=False)
+    K1.prism(hull, 1.25, 1.6, red, top=False)
+    K1.prism(hull, 1.6, 3.0, white, topcol=wood)
     K1.prism(D1, 3.0, 7.0, white, top=False)
     K1.prism(rect(-34, 30, -9, 9), 7.0, 7.4, white)
     K1.prism(D2, 7.4, 11.0, white, top=False)
@@ -1294,12 +1664,21 @@ def belle(render=True):
     for P_, h0 in ((D1, 4.0), (D2, 8.4)):
         for i, L, Ln, mid in sides(P_):
             K1.quad(L, 0.5, Ln - 0.5, h0, h0 + 2.2, 0.03, LIT_C, LIT)
+    for P_, z in ((rect(-34, 30, -9, 9), 6.6), (rect(-29, 23, -7.4, 7.4), 10.6), (rect(-19, 13, -6, 6), 14.45)):
+        for i, L, Ln, mid in sides(P_):
+            K1.quad(L, 0, Ln, z, z + 0.2, 0.03, bulb, NEON)
     K1.prism(D3, 11.4, 14.7, white)
-    for y in (-3.6, 3.6):
-        K1.cyl(20, y, 0.9, 11.4, 26, black, BODY, 6)
-    K1.box(-11.5, 11.5, -6.2, 6.2, 14.7, 19.2, lin('#1a0033'), NEON, ())
+    K1.prism(rect(4, 10, -3, 3), 14.7, 17.8, white)
+    for y in (-3.8, 3.8):
+        K1.cyl(19, y, 0.95, 11.4, 27, black, BODY, 6)
+        K1.cyl(19, y, 0.95, 27, 29, gold, BODY, 6, r1=1.7)
+    K1.box(-16.5, 3.5, SG - 0.2, SG + 0.2, 16.1, 21.6, dred, BODY, ())
+    for sgn in (1, -1):
+        S = (lambda u, h, d: (-6.5 - u, SG + 0.2 + d, h)) if sgn > 0 else (lambda u, h, d: (-6.5 + u, SG - 0.2 - d, h))
+        K1.quad(S, -9, 9, 17.6, 19.8, 0.02, lin('#ffd54f'), NEON)
+    K1.prism(PN, -0.4, 1.35, steel, topcol=wood)
     lod1 = K1.obj('belle_lod1')
-    res = finish('belle', [lod0, lod1, wheel], None)
+    res = finish('belle', [lod0, lod1, wheel, chase], None)
     if render:
         res['png'] = shots('belle', (0, 0, 8), 95, lod1, views=((160, 12), (20, 20)))
     return res
