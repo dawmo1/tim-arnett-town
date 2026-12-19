@@ -4,6 +4,9 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.10.09', date: '2026-12-19', title: 'Cleaner car exhausts', items: [
+    'Every car\'s exhaust is now a proper round chrome tip tucked under the back bumper, with no pipes, boxes or plates hanging underneath.',
+  ] },
   { v: '0.10.08', date: '2026-12-19', title: 'The Lucky Arnett heist, a rebuilt bank, and a big overhaul', items: [
     'New crew heist: The Lucky Arnett in Bettendorf. Steal the floor manager\'s keycard, a getaway boat and photos of the place, then go in quiet (time the cameras, take down the operator, hack the security console, swipe both vault readers together) or loud (breach charges, thermal charges, hostages, SWAT). Up to $1.19 million, out by boat.',
     'The Davenport Bank is completely rebuilt inside: marble floor, teller windows, chandeliers, arched windows, and no more ground poking through the floor. The power box is bolted to the wall and the vault door seals properly.',
