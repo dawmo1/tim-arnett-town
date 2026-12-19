@@ -4,6 +4,20 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.10.08', date: '2026-12-19', title: 'The Lucky Arnett heist, a rebuilt bank, and a big overhaul', items: [
+    'New crew heist: The Lucky Arnett in Bettendorf. Steal the floor manager\'s keycard, a getaway boat and photos of the place, then go in quiet (time the cameras, take down the operator, hack the security console, swipe both vault readers together) or loud (breach charges, thermal charges, hostages, SWAT). Up to $1.19 million, out by boat.',
+    'The Davenport Bank is completely rebuilt inside: marble floor, teller windows, chandeliers, arched windows, and no more ground poking through the floor. The power box is bolted to the wall and the vault door seals properly.',
+    'The Arnett Belle is now a proper showboat: lit marquees, paddlewheel, searchlights at night and a red-carpet landing on the bank.',
+    'BargeX overhaul: calmer, more realistic prices, company news and earnings that move each stock, penny stocks, dividends, bonds and leverage, with candle charts and a portfolio page.',
+    'Gunsmith: fit suppressors, scopes and sights, grips, extended mags and drums, lights and lasers, tracer colours and finishes to every gun, at the gun store counter or on the Arnett Arms site. Each part changes how the gun handles.',
+    'Traffic drives much better: proper turns, stop signs and lights, giving way, and no more cars spawning inside each other.',
+    'Cars look better: no see-through panels, wheels follow the road, the black wheel wells no longer poke through the bodywork, and the exhausts are cleaned up.',
+    'Townspeople react properly to getting hit (they stagger, hold their face, get knocked down and get up dazed), and they browse shop windows, take calls, greet each other and sit on benches.',
+    'Better graphics: a new colour grade, sky and water, real street trees again and lit windows at night.',
+    'The tank\'s roof gun aims right where you point it, with a close camera for the gunner.',
+    'Uncle Dale might be onto something. Keep an eye on his website.',
+    'Faster and lighter online: less data sent, smoother play with more people around.',
+  ] },
   { v: '0.10.07', date: '2026-12-18', title: 'Lighter online, honest player counts', items: [
     'Online play sends less data, so the servers stay up as more people play.',
     'The menu\'s player count now shows who is actually in the world, with people still in the menu counted apart, so the list no longer looks full of players you can\'t find.',
