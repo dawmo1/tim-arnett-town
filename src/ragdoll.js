@@ -12,9 +12,22 @@ const GROUP_WORLD = 0x0001, GROUP_RAG = 0x0002;
 const groups = (member, filter) => (member << 16) | filter;
 
 let RAPIER = null; // the 4 MB physics engine downloads once the menu is up (initPhysics), not before the first frame
+// Its WebAssembly is a file of its own (tools/split-rapier.mjs): the gzipped copy unpacked here (GitHub Pages may send
+// .wasm uncompressed), the plain one if that fails.
+async function wasmBytes() {
+  const url = new URL('../vendor/rapier.wasm', import.meta.url).href;
+  if (typeof DecompressionStream !== 'undefined') {
+    try { const r = await fetch(url + '.gz'); if (r.ok) return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
+    catch (e) { console.warn('rapier.wasm.gz failed, loading the plain one', e); }
+  }
+  return (await fetch(url)).arrayBuffer();
+}
 export async function initPhysics() {
-  RAPIER = (await import('../vendor/rapier.js')).default;
+  const [mod, bytes] = await Promise.all([import('../vendor/rapier.js'), wasmBytes()]);
+  RAPIER = mod.default;
+  globalThis.__rapierWasm = bytes;
   await RAPIER.init();
+  delete globalThis.__rapierWasm;
   world = new RAPIER.World({ x: 0, y: -14, z: 0 });
   warmUp();
   ready = true;

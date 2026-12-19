@@ -56,9 +56,10 @@ const pubCars = new Map(); // vehicle -> { key, cell, last, at, ph }
 const pubGroups = new Map(); // group -> { gid, cell }
 const cellsUsed = new Map(); // cell -> heartbeat time
 let pubT = 0, nidN = 0, wasSharing = false;
-// how often what we simulate is looked at for sending: 0.5 s (bandwidth, 2026-12-18: was 0.25; each look is one write
-// per cell, and the message's path costs about as much as what's in it, so fewer, fuller writes)
-const PUB_TICK = 0.5;
+// how often what we simulate is looked at for sending: 0.7 s (bandwidth: 0.25 until 2026-12-18, 0.5 until 2026-12-19;
+// each look is one write per cell, with its ~45-byte ack, and the message's path costs about as much as what's in it,
+// so fewer, fuller writes)
+const PUB_TICK = 0.7;
 const shotsOf = (w) => w.shots || 0;
 function poseBits(p) { let b = 0; if (p) for (let i = 0; i < POSE_KEYS.length; i++) if (p[POSE_KEYS[i]]) b |= 1 << i; return b; }
 function pedFlags(w) {
@@ -76,6 +77,16 @@ function pedStatic(w) {
 }
 function carKey(v) { const pre = 'a' + cleanUid(net.uid) + '_t'; return v.id.startsWith(pre) ? 't' + v.id.slice(pre.length) : v.id; }
 function carBits(v) { return (v.braking ? 1 : 0) | (v.signal < 0 ? 2 : v.signal > 0 ? 4 : 0) | ((v.alarmUntil || 0) > performance.now() / 1000 ? 8 : 0); }
+// How loose an update may be for something at x, z: 1 within 70 m of another player in the group, rising to 5 from
+// 320 m (an error of a metre or two there is a pixel or two on their screen; bandwidth 2026-12-19)
+let near = [];
+const wrapH = (h) => Math.atan2(Math.sin(h), Math.cos(h)); // (headings kept in -pi..pi: a car that circled a few blocks sent 7.853)
+function farK(x, z) {
+  let d2 = Infinity;
+  for (const p of near) { const dx = p.x - x, dz = p.z - z, q = dx * dx + dz * dz; if (q < d2) d2 = q; }
+  const d = Math.sqrt(d2);
+  return d < 70 ? 1 : d > 320 ? 5 : 1 + (d - 70) * 4 / 250;
+}
 function publish(dt) {
   const on = sharing();
   if (!on) {
@@ -88,6 +99,8 @@ function publish(dt) {
   const tick = PUB_TICK - pubT; pubT = PUB_TICK;
   const now = performance.now() / 1000, upd = new Map(); // cell -> {path: value}
   const put = (cell, path, val) => { let u = upd.get(cell); if (!u) upd.set(cell, (u = {})); u[path] = val; };
+  near = [];
+  for (const r of ctx.remotes()) if (net.group.has(r.uid) && !r.dead && !r.away && Number.isFinite(r.x)) near.push({ x: r.x, z: r.z });
   // street scenes
   for (const g of groupsList()) {
     if (g.net || !g.desc) continue;
@@ -101,7 +114,7 @@ function publish(dt) {
     if (w.mode === 'net' || w.scripted || w.mode === 'script') continue;
     alive.add(w);
     let P = pubPeds.get(w);
-    const cur = { x: w.x, z: w.z, h: w.h, vx: 0, vz: 0, pose: poseBits(w.np), flags: pedFlags(w), shots: shotsOf(w) % 36 };
+    const cur = { x: w.x, z: w.z, h: wrapH(w.h), vx: 0, vz: 0, pose: poseBits(w.np), flags: pedFlags(w), shots: shotsOf(w) % 36 };
     if (P) { cur.vx = (w.x - P.px) / tick; cur.vz = (w.z - P.pz) / tick; if (Math.hypot(cur.vx, cur.vz) < 0.15 || Math.hypot(cur.vx, cur.vz) > 12) cur.vx = cur.vz = 0; }
     if (!P) { P = { nid: (++nidN).toString(36), cell: null, last: null, at: 0, px: w.x, pz: w.z }; pubPeds.set(w, P); w.nid = P.nid; }
     P.px = w.x; P.pz = w.z;
@@ -110,7 +123,7 @@ function publish(dt) {
       if (P.cell) put(P.cell, 'p/' + P.nid, null);
       P.cell = cell; P.last = cur; P.at = now;
       put(cell, 'p/' + P.nid, { k: pedStatic(w), d: packPed(cur.x, cur.z, cur.h, cur.vx, cur.vz, cur.pose, cur.flags, cur.shots) });
-    } else if (pedDue(P.last, roundPed(cur), now - P.at)) {
+    } else if (pedDue(P.last, roundPed(cur), now - P.at, farK(w.x, w.z))) {
       P.last = roundPed(cur); P.at = now;
       put(cell, 'p/' + P.nid + '/d', packPed(cur.x, cur.z, cur.h, cur.vx, cur.vz, cur.pose, cur.flags, cur.shots));
     }
@@ -124,13 +137,13 @@ function publish(dt) {
     let C = pubCars.get(v);
     if (!C) { C = { key: carKey(v), cell: null, last: null, at: 0, ph: v.h }; pubCars.set(v, C); }
     const w = angDiff(C.ph, v.h) / tick; C.ph = v.h;
-    const cur = { x: r1(v.x), z: r1(v.z), h: +v.h.toFixed(3), sp: r1(v.speed || 0), w: Math.abs(w) < 0.02 ? 0 : +w.toFixed(3), bits: carBits(v) };
+    const cur = { x: r1(v.x), z: r1(v.z), h: +wrapH(v.h).toFixed(3), sp: r1(v.speed || 0), w: Math.abs(w) < 0.02 ? 0 : +w.toFixed(3), bits: carBits(v) };
     const cell = stickyCell(C.cell, v.x, v.z);
     if (cell !== C.cell) {
       if (C.cell) put(C.cell, 'c/' + C.key, null);
       C.cell = cell; C.last = cur; C.at = now;
       put(cell, 'c/' + C.key, { k: `${v.ti}|${v.color}|${v.patrol ? 1 : 0}`, d: packCar(cur.x, cur.z, cur.h, cur.sp, cur.w, cur.bits) });
-    } else if (carDue(C.last, cur, now - C.at)) {
+    } else if (carDue(C.last, cur, now - C.at, farK(v.x, v.z))) {
       C.last = cur; C.at = now;
       put(cell, 'c/' + C.key + '/d', packCar(cur.x, cur.z, cur.h, cur.sp, cur.w, cur.bits));
     }
@@ -141,6 +154,8 @@ function publish(dt) {
   for (const P of pubPeds.values()) inUse.add(P.cell);
   for (const C of pubCars.values()) inUse.add(C.cell);
   for (const G of pubGroups.values()) inUse.add(G.cell);
+  // (only into a cell nothing else was written to for 3 s: any write there keeps us fresh on the others' screens)
+  for (const c of upd.keys()) if (inUse.has(c) && cellsUsed.has(c)) cellsUsed.set(c, now);
   for (const c of inUse) if (!cellsUsed.has(c) || now - cellsUsed.get(c) > 3) { cellsUsed.set(c, now); put(c, 't', Math.round(net.now())); }
   for (const c of [...cellsUsed.keys()]) if (!inUse.has(c) && !upd.has(c)) { dropAmb(c); cellsUsed.delete(c); }
   for (const [cell, u] of upd) writeAmb(cell, u);

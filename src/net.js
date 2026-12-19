@@ -386,11 +386,24 @@ export function watchCops(host) {
 // the room's database for small feature modules (bounty.js, payouts.js): { M (firebase-database), room (rooms/WORLD) }
 // once we've joined, else null
 export const roomDb = () => (net.online && roomRef && M ? { M, room: roomRef } : null);
+// Our events go again once they're 8 s old, a batch at a time (bandwidth, 2026-12-19): one remove per event was a
+// write with its own ack for us and a message for every player listening; now it's one update every 10 s and one
+// message with all the keys in it.
+const myEv = [];
+let evT = 0;
 export function sendEvent(type, data) {
   if (!net.online || !roomRef) return;
   const r = M.push(M.child(roomRef, 'events'));
   M.set(r, { ...data, type, from: net.uid, t: M.serverTimestamp() });
-  setTimeout(() => M.remove(r), 8000);
+  myEv.push([r.key, performance.now()]);
+  if (!evT) evT = setTimeout(dropEvents, 10000);
+}
+function dropEvents() {
+  evT = 0;
+  const now = performance.now(), del = {};
+  while (myEv.length && now - myEv[0][1] > 8000) del[myEv.shift()[0]] = null;
+  if (Object.keys(del).length && roomRef) M.update(M.child(roomRef, 'events'), del).catch(quiet('event cleanup'));
+  if (myEv.length) evT = setTimeout(dropEvents, 10000);
 }
 // a line in everyone's chat about something you did (s: 1 = shown as a notice, not as you talking)
 export function sendNotice(name, msg) {
@@ -415,6 +428,11 @@ function cellsFailed(what) {
 }
 function arm(r) { if (!armed.has(r._path)) { armed.add(r._path); M.onDisconnect(r.ref).remove().catch(() => {}); } }
 const cref = (path) => ({ ref: M.child(roomRef, 'cells/' + path), _path: path });
+// Everything under ref but our own child, as two key ranges. The server sends every write back to the writer when the
+// writer listens there (measured on the emulator, 2026-12-19), so listening to all of cells/{cell}/p and /a downloaded
+// every one of our own fast-state and townspeople / traffic writes again: a third of what a player in a group of
+// three received, half in a group of two. The ranges are filtered on the server.
+const notMine = (ref) => [M.query(ref, M.orderByKey(), M.endBefore(net.uid)), M.query(ref, M.orderByKey(), M.startAfter(net.uid))];
 // Listen to exactly these cells (plus the ones we left in the last few seconds, so a player walking along a cell
 // edge doesn't make us drop and re-download a cell every few steps).
 export function setInterest(keys) {
@@ -432,24 +450,37 @@ export function setInterest(keys) {
       const p = net.players[s.key]; if (p) { p.s = v; p.sAt = performance.now(); }
     };
     const pGone = (s) => { const f = fast.get(s.key); if (f && f.cell === k) dropFastOf(s.key); };
-    offs.push(M.onChildAdded(pRef, pUp), M.onChildChanged(pRef, pUp), M.onChildRemoved(pRef, pGone));
+    for (const q of notMine(pRef)) offs.push(M.onChildAdded(q, pUp), M.onChildChanged(q, pUp), M.onChildRemoved(q, pGone));
     const vUp = (s) => { const v = s.val(); rxCount(v); if (v && typeof v === 'object') net.handlers.fastVeh(s.key, v, k); };
-    offs.push(M.onChildAdded(vRef, vUp), M.onChildChanged(vRef, vUp));
     const aUp = (s) => { if (s.key === net.uid) return; const v = s.val(); rxCount(v); owners.add(s.key); net.handlers.amb(k, s.key, v); };
-    offs.push(M.onChildAdded(aRef, aUp), M.onChildChanged(aRef, aUp), M.onChildRemoved(aRef, (s) => { owners.delete(s.key); net.handlers.amb(k, s.key, null); }));
-    subs.set(k, { offs, drop: 0, owners });
+    const aGone = (s) => { owners.delete(s.key); net.handlers.amb(k, s.key, null); };
+    for (const q of notMine(aRef)) offs.push(M.onChildAdded(q, aUp), M.onChildChanged(q, aUp), M.onChildRemoved(q, aGone));
+    const S = { offs, drop: 0, owners, vRef, vUp, voffs: [] };
+    subs.set(k, S); vListen(S);
   }
+  // (we stopped driving it: someone else may now. Dropped and not written again for 1.5 s, or a minute without a write)
+  if (vSkip && (vDropAt > vSkipAt && now - vDropAt > 1500 || now - vSkipAt > 60000)) setVSkip(null);
   for (const [k, sub] of subs) {
     if (keys.has(k)) continue;
     if (!sub.drop) { sub.drop = now + 5000; continue; }
     if (now < sub.drop) continue;
-    for (const off of sub.offs) if (typeof off === 'function') off();
+    for (const off of sub.offs.concat(sub.voffs)) if (typeof off === 'function') off();
     for (const [uid, f] of fast) if (f.cell === k) dropFastOf(uid);
     for (const o of sub.owners) net.handlers.amb(k, o, null);
     subs.delete(k);
   }
 }
 export const listening = () => [...subs.keys()];
+// The car whose motion we write (we drive it) is left out of our cells/{cell}/v listeners, the same way as our own
+// player record (notMine): a driver in a crowd got every one of its own car's updates back, up to 8 a second.
+let vSkip = null, vSkipAt = 0, vDropAt = 0;
+function vListen(sub) {
+  for (const off of sub.voffs) if (typeof off === 'function') off();
+  sub.voffs = [];
+  const qs = vSkip ? [M.query(sub.vRef, M.orderByKey(), M.endBefore(vSkip)), M.query(sub.vRef, M.orderByKey(), M.startAfter(vSkip))] : [sub.vRef];
+  for (const q of qs) sub.voffs.push(M.onChildAdded(q, sub.vUp), M.onChildChanged(q, sub.vUp));
+}
+function setVSkip(id) { if (id === vSkip) return; vSkip = id; for (const sub of subs.values()) vListen(sub); }
 function dropFastOf(uid) {
   fast.delete(uid);
   const p = net.players[uid];
@@ -466,9 +497,10 @@ export function dropFast(cell) { if (net.online && roomRef && net.cells) M.remov
 export function writeVehFast(cell, id, data, whole) {
   if (!net.cells || !net.online || !roomRef || !net.connected) return;
   const r = cref(cell + '/v/' + id); arm(r);
+  vSkipAt = performance.now(); if (id !== vSkip) setVSkip(id);
   (whole ? M.set(r.ref, data) : M.update(r.ref, data)).catch(cellsFailed('car'));
 }
-export function dropVehFast(cell, id) { if (net.online && roomRef && net.cells) M.remove(M.child(roomRef, 'cells/' + cell + '/v/' + id)).catch(() => {}); }
+export function dropVehFast(cell, id) { if (id === vSkip) vDropAt = performance.now(); if (net.online && roomRef && net.cells) M.remove(M.child(roomRef, 'cells/' + cell + '/v/' + id)).catch(() => {}); }
 // The people and traffic we simulate for our group, in cells/{cell}/a/{uid} (ambnet.js): one multi-path update per tick
 export function writeAmb(cell, upd) {
   if (!net.cells || !net.online || !roomRef || !net.connected) return;

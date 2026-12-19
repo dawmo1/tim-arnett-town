@@ -528,17 +528,47 @@ export function hostUpdate(dt, players) {
 
   syncT -= dt;
   if (syncT <= 0) {
+    const tick = 0.33 - syncT;
     syncT = 0.33; // (bandwidth, 2026-12-18: was 0.2)
-    const obj = {};
+    const obj = {}, nowS = performance.now() / 1000;
     for (const u of cops.values()) {
       const P = posOf(u), y = u.kind < 2 ? u.v.y : u.y;
       const dead = u.kind < 2 ? (u.v.exploded ? 1 : 0) : u.exploded ? 2 : u.dead ? 1 : 0; // (a helicopter: 1 going down, 2 blown up)
+      // Dead reckoning (bandwidth, 2026-12-19): a unit's pose goes with its velocity (a[18], a[19]) and is only sent
+      // again when the others' guess (pose + velocity x age, capped at CLEAD) is off, so a cruiser on a straight road
+      // or an officer jogging after you sends every second or so instead of three times a second. S: as last sent.
+      const S = u.ns || (u.ns = { px: P.x, pz: P.z });
+      // (velocity from the last two looks, smoothed: a car nudging about at a roadblock gave a new one every look)
+      let vx = (P.x - S.px) / tick, vz = (P.z - S.pz) / tick; S.px = P.x; S.pz = P.z;
+      if (!(Math.hypot(vx, vz) < 90)) vx = vz = 0;
+      vx = S.ex = S.ex === undefined ? vx : S.ex * 0.4 + vx * 0.6; vz = S.ez = S.ez === undefined ? vz : S.ez * 0.4 + vz * 0.6;
+      if (Math.hypot(vx, vz) < 0.6) vx = vz = 0;
+      const age = Math.min(CLEAD, nowS - (S.at || 0)), moving = vx || vz;
+      // each part only when it's off: the position (with its velocity) when the guess drifts 0.6 m, the speed changes
+      // by 2.5 m/s, it stops or starts, or the guess is about to run out; the heading and the height on their own
+      if (S.x === undefined || Math.hypot(P.x - (S.x + S.vx * age), P.z - (S.z + S.vz * age)) > 0.6 || Math.abs(Math.hypot(vx, vz) - Math.hypot(S.vx, S.vz)) > 2.5 ||
+        !moving !== !(S.vx || S.vz) || (moving && nowS - S.at > CLEAD * 0.9)) Object.assign(S, { x: r1(P.x), z: r1(P.z), vx: r1(vx), vz: r1(vz), at: nowS });
+      const h = r2(Math.atan2(Math.sin(P.h), Math.cos(P.h)));
+      if (S.h === undefined || Math.abs(angDiff(S.h, h)) > 0.12) S.h = h;
+      if (S.y === undefined || Math.abs((y || 0) - S.y) > 0.4) S.y = r1(y || 0);
       // (every field a plain number or string: a spike strip has no health, and its NaN once made the database
       // refuse the whole snapshot, so nobody but the host saw any police while a roadblock was out)
-      obj[u.id] = [r1(P.x), r1(P.z), r2(P.h), Math.round((u.kind < 2 ? u.v.hp : u.hp) || 0), u.seq || 0, r1(u.shot[0]), r1(u.shot[1]), r1(u.shot[2]), u.kind, dead, u.target || '', (u.kind < 2 ? u.v.burnAt : 0) || 0, r1(y || 0), r1(u.spd || 0), u.parked ? 1 : 0, u.mv ? MOVE_NAMES.indexOf(u.mv.n) + 1 : 0, u.mvSeq || 0, u.kind === 2 ? u.car || '' : 0];
+      obj[u.id] = [S.x, S.z, S.h, Math.round((u.kind < 2 ? u.v.hp : u.hp) || 0), u.seq || 0, r1(u.shot[0]), r1(u.shot[1]), r1(u.shot[2]), u.kind, dead, u.target || '', (u.kind < 2 ? u.v.burnAt : 0) || 0, S.y, Math.round((u.spd || 0) * 2) / 2, u.parked ? 1 : 0, u.mv ? MOVE_NAMES.indexOf(u.mv.n) + 1 : 0, u.mvSeq || 0, u.kind === 2 ? u.car || '' : 0, S.vx, S.vz];
     }
     ctx.sync(obj);
   }
+}
+// how long the others carry a unit on at its last velocity (s); the host's resend check assumes the same
+const CLEAD = 1.6;
+// the pose to steer a mirrored unit to: the last one sent, carried on at its velocity (an older host sends none)
+const tgtG = { x: 0, z: 0 };
+const tgtNow = (T) => { const a = Math.min(CLEAD, (performance.now() - T.at) / 1000); tgtG.x = T.x + T.vx * a; tgtG.z = T.z + T.vz * a; return tgtG; };
+function setTgt(o, a) {
+  const T = o.tgt, vx = +a[18] || 0, vz = +a[19] || 0;
+  // (the snapshot comes again whenever anything in it changed: a position that didn't change keeps its age, since
+  // the heading and height are sent on their own)
+  if (T && T.x === a[0] && T.z === a[1] && T.vx === vx && T.vz === vz) { T.h = a[2]; T.y = a[12]; return; }
+  o.tgt = { x: a[0], z: a[1], h: a[2], y: a[12], vx, vz, at: performance.now() };
 }
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100;
 
@@ -684,11 +714,11 @@ export function applyRemote(obj) {
     else if (!u.parked || u.parked === true) { const q = parkedSpot(a[0], a[1]); u.parked = q ? q.s : true; if (q) u.slot = q.k; }
     if (kind < 2) {
       const v = u.v;
-      v.tgt = { x: a[0], z: a[1], h: a[2], y: a[12] };
+      setTgt(v, a);
       v.hp = a[3]; v.burnAt = a[11];
       if (a[9] && !v.exploded) v.exploded = true;
     } else {
-      u.tgt = { x: a[0], z: a[1], h: a[2], y: a[12] };
+      setTgt(u, a);
       u.hp = a[3]; u.spd = a[13];
       if (kind === 2) u.car = typeof a[17] === 'string' ? a[17] : '';
       if (a[15] && a[16] !== u.mvSeq) { u.mvSeq = a[16]; u.mv = { n: MOVE_NAMES[a[15] - 1], t: 0, done: true }; } // (swings: host side; this just shows it)
@@ -756,8 +786,8 @@ export function render(dt, isHost, t, cam = null, farDist = 1e9) {
     if (u.kind < 2) {
       const v = u.v;
       if (!isHost && v.tgt) {
-        const k = Math.min(1, dt * 8);
-        v.x += (v.tgt.x - v.x) * k; v.z += (v.tgt.z - v.z) * k; v.h += angDiff(v.h, v.tgt.h) * k; v.y = v.tgt.y || 0;
+        const k = Math.min(1, dt * 8), G = v.tgt.at ? tgtNow(v.tgt) : v.tgt;
+        v.x += (G.x - v.x) * k; v.z += (G.z - v.z) * k; v.h += angDiff(v.h, v.tgt.h) * k; v.y = v.tgt.y || 0;
       }
       v.mesh.position.set(v.x, v.y, v.z);
       v.mesh.rotation.y = v.h;
@@ -776,8 +806,8 @@ export function render(dt, isHost, t, cam = null, farDist = 1e9) {
       continue;
     }
     if (!isHost && u.tgt) {
-      const k = Math.min(1, dt * 8);
-      u.x += (u.tgt.x - u.x) * k; u.z += (u.tgt.z - u.z) * k; u.h += angDiff(u.h, u.tgt.h) * k; u.y += ((u.tgt.y || 0) - u.y) * k;
+      const k = Math.min(1, dt * 8), G = u.tgt.at ? tgtNow(u.tgt) : u.tgt;
+      u.x += (G.x - u.x) * k; u.z += (G.z - u.z) * k; u.h += angDiff(u.h, u.tgt.h) * k; u.y += ((u.tgt.y || 0) - u.y) * k;
     }
     if (u.kind === 2) {
       if (u.dead && !u.ragged) { u.ragged = true; const k = u.hitDir || { x: 0, z: 0 }; ragdoll(u.ch, { x: k.x * 4, y: 2, z: k.z * 4 }, { dead: true }); }
