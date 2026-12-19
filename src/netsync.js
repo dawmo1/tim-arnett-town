@@ -97,7 +97,8 @@ export function vehDelta(st, rec, now) {
 
 // ---------- ambient people and traffic (ambnet.js) ----------
 // A person: "x,z,h,vx,vz,pose,flags,shots". pose: bitmask over POSE_KEYS (base 36). flags: FL below.
-export const POSE_KEYS = ['sit', 'chat', 'phone', 'handsUp', 'lean', 'smoke', 'drink', 'sweep', 'wash', 'stretch', 'preach', 'sign', 'dance', 'cower', 'aim', 'beg', 'playDead', 'text', 'cane', 'skate', 'film', 'point', 'clap', 'clutch', 'cover', 'cheer'];
+export const POSE_KEYS = ['sit', 'chat', 'phone', 'handsUp', 'lean', 'smoke', 'drink', 'sweep', 'wash', 'stretch', 'preach', 'sign', 'dance', 'cower', 'aim', 'beg', 'playDead', 'text', 'cane', 'skate', 'film', 'point', 'clap', 'clutch', 'cover', 'cheer',
+  'holdFace', 'browse', 'reel', 'panic']; // (2026-12-19, appended: older clients read only the first 26 bits; keep the total at 31 or fewer)
 export const FL = { dead: 1, down: 2, gone: 4, swing: 8, gun: 16, bat: 32 };
 export function packPed(x, z, h, vx, vz, pose, flags, shots) {
   return r1(x) + ',' + r1(z) + ',' + r2(h) + ',' + r1(vx) + ',' + r1(vz) + ',' + pose.toString(36) + ',' + flags + ',' + (shots % 36).toString(36);

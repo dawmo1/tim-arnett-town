@@ -39,7 +39,7 @@ import * as cover from './cover.js';
 import * as unstick from './unstick.js';
 import * as swim from './swim.js';
 import * as sky from './parachute.js';
-import { knock, flinch } from './npc.js';
+import { knock, flinch, hitReact, startleNear } from './npc.js';
 import * as police from './police.js';
 import { planeSpots, planeVisual } from './planes.js';
 import * as mil from './military.js';
@@ -510,7 +510,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyK' && !me.dead) openStash(); // the drug stash: the wheel's Stash cards (drugs.js)
   if (e.code === 'KeyY' && !me.veh && !me.dead) offerDrugs(me); // sell to the nearest passer-by (dealers.js)
   if (e.code === 'KeyJ' && !toggleJob()) ui.flashPrompt('No side job for this ride'); // taxi, ambulance, fire truck, police car, scooter
-  if (e.code === 'KeyH' && me.veh && !me.seat && !me.dead) { if (me.veh.T.ebike) ebikes.bell(); else modHorn(me.veh); } // horn (carmods.js: the car's own horn mod)
+  if (e.code === 'KeyH' && me.veh && !me.seat && !me.dead) { if (me.veh.T.ebike) ebikes.bell(); else { modHorn(me.veh); startleNear(me.veh.x, me.veh.z); } } // horn (carmods.js: the car's own horn mod)
   else if (e.code === 'KeyG' && !e.repeat && me.veh && me.veh.load && !me.seat && !me.dead) { if (Math.abs(me.veh.speed || 0) < 2) dropLoad(me.veh); else ui.flashPrompt('Stop to set it down'); } // the rollback's load off the deck
   else if (e.code === 'KeyG' && me.veh && me.veh.T.jet && !me.seat && !me.dead) { if (me.veh.air > 0) { me.veh.gear = me.veh.gear === 0 ? 1 : 0; fx.soundUi('click'); writeVeh(me.veh, true); } } // jet: landing gear up / down
   else if (e.code === 'KeyG' && !me.dead && stickies.length) detonateStickies(); // sticky bombs you've placed (0.9.00)
@@ -2238,21 +2238,7 @@ function hurtWalker(w, dmg, dx, dz, p, force = 3, byNpc = false, from = null) {
   if (!byNpc) w.foeUid = from && from !== net.uid ? from : null;
   if (w.hp > 0) {
     if (force >= 6) knock(w, vel, false);
-    else {
-      flinch(w); w.ch.flinch = 0; if (!byNpc) provoke(w);
-      // flinch the way the blow pushes them (combat.js react), a solid one shoves them back a step;
-      // a leg hit makes them limp, a body hit makes them clutch the wound
-      const hy = hp.y - (w.y || 0);
-      combat.react(w.ch, w.h, dx, dz, hy, Math.min(1, force / 6));
-      if (force >= 2.5) combat.push(w, dx, dz, 0.12 * force);
-      if (hy < 0.8) w.limp = 30; else if (hy < 1.5 && Math.random() < 0.6) w.clutch = 12;
-      // 0.9.00 reactions: badly hurt, they often go down and stay down a while before limping off clutching the wound;
-      // shot in the leg while running, they trip
-      const running = w.mode === 'flee' || (w.fleeSp || 0) > 2;
-      if (!byNpc && ((w.hp < 15 && Math.random() < 0.55) || (hy < 0.8 && running && Math.random() < 0.6))) {
-        if (knock(w, { x: dx * 1.2, y: 0.6, z: dz * 1.2 }, false, w.hp < 15 ? 3.5 + Math.random() * 4 : 1.4 + Math.random())) { w.limp = 45; w.clutch = 30; }
-      }
-    }
+    else hitReact(w, dx, dz, hp.y - (w.y || 0), force, dmg, byNpc); // (npc.js: the flinch, stagger, knockdown and how they react)
   }
   else knock(w, vel, true);
   if (w.hp <= 0) {
@@ -2539,7 +2525,7 @@ function talk(nice) {
   setTimeout(() => {
     if (best.dead) return;
     best.h = Math.atan2(me.x - best.x, me.z - best.z);
-    if (nice) say(best, line('greet'));
+    if (nice) { say(best, line('greet')); best.waveT = 1.4; } // (a wave back, npc.js)
     else if (best.temper !== 'normal' && Math.random() < 0.6) provoke(best);
     else say(best, line('insulted'));
   }, 500);
