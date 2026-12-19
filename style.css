@@ -1479,6 +1479,19 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .dz-gif span { font-size: 30px; display: inline-block; animation: dzBlink 1.4s steps(1) infinite; }
 .dz-gif span:nth-child(2) { animation-delay: .7s; }
 .dz-foot { text-align: center; padding: 10px 16px 30px; color: #ff0; font-size: 13px; }
+/* Uncle Dale's easter egg (src/daleegg.js): the counter you can click, the number box, the landing post */
+.dz-count.dz-click { cursor: pointer; }
+.dz-count.dz-click:hover { color: #ff5; box-shadow: 0 0 0 2px #f00 inset; }
+.dz-form { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.dz-form input { font: 700 18px 'Courier New', monospace; background: #000; color: #0f0; border: 2px inset #c0c0c0; padding: 4px 6px; text-align: center; width: 100%; box-sizing: border-box; }
+.dz-form button, .dz-gps { font: 700 14px 'Comic Sans MS', 'Comic Neue', cursive; background: #c0c0c0; color: #000; border: 3px outset #fff; padding: 5px 10px; cursor: pointer; }
+.dz-form button:active, .dz-gps:active { border-style: inset; }
+.dz-msg { font-size: 12px; color: #ff0; }
+.dz-post.dz-new { border: 4px dashed #f0f; background: rgba(30,0,40,.9); }
+.dz-post.dz-new h2 { color: #ff5; }
+.dz-new .dz-blink { margin: 0 0 6px; }
+.dz-gps { margin-top: 8px; }
+.dz-post.dz-gone p { color: #888; font-style: italic; }
 @media (max-width: 760px) { .dz-body { grid-template-columns: 1fr; } .dz-eye { display: none; } }
 @media (prefers-reduced-motion: reduce) { .dz-marq span, .dz-blink, .dz-eye, .dz-gif span { animation: none; } .dz-marq span { padding-left: 0; } }
 

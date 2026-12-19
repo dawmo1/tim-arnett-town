@@ -106,6 +106,8 @@ import * as drugs from './drugs.js';
 import { createWheel } from './wheel.js';
 import { initDealers, updateDealers, useDealer, offer as offerDrugs, dealerBlips } from './dealers.js';
 import * as biz from './biz.js';
+import * as egg from './daleegg.js'; // Uncle Dale's alien easter egg + the raygun
+import * as ray from './raygun.js';
 
 // Unlimited ammo for everybody was on from 2026-12-04; 0.9.00 (Dain, 2026-12-09): ammo is limited again and bought
 // (Arnett Arms, corner stores, the Arnett Arms site). true = the reserve never runs out (the HUD shows ∞).
@@ -143,11 +145,13 @@ const WEAPONS = [
   { name: 'Machete', melee: true, dmg: 40, range: 2.0, rate: 2.2, kind: 'bat', price: 120, force: 4 },
   { name: 'Golf Club', melee: true, dmg: 28, range: 2.5, rate: 1.6, kind: 'bat', price: 90, force: 8 },
   { name: 'Taser', taser: true, dmg: 0, rate: 0.8, spread: 0.01, range: 10, kind: 'gun', price: 300, mag: 1, ammoPack: 10, ammoPrice: 60 },
+  // Uncle Dale's easter egg (src/daleegg.js): never sold, unlimited charge (inf), a glowing bolt (ray); saved in 'wo' like any gun
+  { name: 'Raygun', ray: true, inf: true, force: 5, dmg: 48, rate: 3.2, spread: 0.004, range: 170, kind: 'gun', price: 0, mag: 24, ammoPack: 0, ammoPrice: 0 },
 ];
 const START_OWNED = [0, 2]; // fists and the pistol
 const W_MODEL = { Fists: null, Bat: 'bat', Pistol: 'pistol', SMG: 'smg', Shotgun: 'shotgun', Rifle: 'rifle', Grenade: 'grenade', Knife: 'knife', Crowbar: 'crowbar', Sniper: 'sniper', Molotov: 'molotov', RPG: 'rpg',
   Revolver: 'revolver', 'Heavy Pistol': 'heavypistol', 'Micro SMG': 'microsmg', 'Sawed-Off': 'sawnoff', 'Auto Shotgun': 'autoshotgun', Carbine: 'carbine', 'Marksman Rifle': 'marksman',
-  LMG: 'lmg', Minigun: 'minigun', Flamethrower: 'flamer', 'Grenade Launcher': 'launcher', 'Sticky Bomb': 'sticky', Machete: 'machete', 'Golf Club': 'golfclub', Taser: 'taser' };
+  LMG: 'lmg', Minigun: 'minigun', Flamethrower: 'flamer', 'Grenade Launcher': 'launcher', 'Sticky Bomb': 'sticky', Machete: 'machete', 'Golf Club': 'golfclub', Taser: 'taser', Raygun: 'raygun' };
 const TWO_HANDED = new Set(['SMG', 'Shotgun', 'Rifle', 'Sniper', 'RPG', 'Auto Shotgun', 'Carbine', 'Marksman Rifle', 'LMG', 'Minigun', 'Flamethrower', 'Grenade Launcher']);
 for (const w of WEAPONS) { w.model = W_MODEL[w.name]; w.long = TWO_HANDED.has(w.name); }
 const pickOne = (a) => a[(Math.random() * a.length) | 0];
@@ -724,6 +728,7 @@ function mapBlips() {
   b.push(...storeList(true));
   for (const e of eventBlips()) b.push({ type: 'event', ...e });
   for (const e of story.blips()) b.push({ type: 'event', ...e });
+  b.push(...egg.blips());
   b.push(...cargoBlips());
   b.push(...garage.blips(), ...modshop.blips());
   b.push(...property.blips());
@@ -772,11 +777,11 @@ function startAmmo() {
 }
 function refreshWeaponHud() {
   const w = WEAPONS[me.weapon], a = ammoOf(me.weapon);
-  ui.setWeapon(w.name, w.melee ? '' : w.grenade ? `× ${UNLIMITED_AMMO ? '∞' : a.mag + a.res}${w.sticky && stickies.length ? ` · ${stickies.length} set` : ''}` : me.reloadT > 0 ? 'Reloading…' : `${a.mag} / ${UNLIMITED_AMMO ? '∞' : a.res}`);
+  ui.setWeapon(w.name, w.melee ? '' : w.inf ? '∞' : w.grenade ? `× ${UNLIMITED_AMMO ? '∞' : a.mag + a.res}${w.sticky && stickies.length ? ` · ${stickies.length} set` : ''}` : me.reloadT > 0 ? 'Reloading…' : `${a.mag} / ${UNLIMITED_AMMO ? '∞' : a.res}`);
 }
 function startReload() {
   const w = WEAPONS[me.weapon], a = ammoOf(me.weapon);
-  if (w.melee || w.grenade || me.reloadT > 0 || a.mag >= w.mag || !hasRes(a)) return;
+  if (w.melee || w.grenade || w.inf || me.reloadT > 0 || a.mag >= w.mag || !hasRes(a)) return;
   me.reloadT = combat.reloadTime(w); fx.soundReload(w.name); refreshWeaponHud();
 }
 // Right-click aim: snap onto the nearest threat (or person) roughly where you're looking.
@@ -2172,6 +2177,7 @@ function explode(x, y, z, by, bu, origin, size = 1) {
   fx.soundBoom(dc, x, z);
   shake = Math.max(shake, 1.2 * Math.sqrt(size) * (1 - dc / (60 * Math.sqrt(size))));
   const R = 7.5 * Math.sqrt(size);
+  egg.blast(x, y, z, R);
   const dm = Math.hypot(me.x - x, me.z - z);
   if (!me.dead && dm < R) damageMe(140 * (1 - dm / R) * blastThroughVeh(), by, bu, { x: ((me.x - x) / (dm || 1)) * 14, y: 8, z: ((me.z - z) / (dm || 1)) * 14 });
   if (me.veh && !me.seat) { const dv = Math.hypot(me.veh.x - x, me.veh.y + 1 - y, me.veh.z - z); if (dv < R) blastVehicle(me.veh, 150 * (1 - dv / R), bu || ''); }
@@ -2937,6 +2943,7 @@ function fire(w) {
   if (w.melee) { me.cd = 0; melee(w); return; } // (combat.js paces the combo and buffers presses)
   me.cd = combat.nextShot(me.cd, w, lastDt);
   const a = ammoOf(me.weapon);
+  if (w.inf) { a.mag = w.mag + 1; me.reloadT = 0; } // (the raygun never runs dry)
   if (me.reloadT > 0) return;
   if (a.mag <= 0) { if (hasRes(a)) { if (w.grenade) { a.mag = 1; takeRes(a, 1); refreshWeaponHud(); } else startReload(); } else { fx.soundDryFire(); ui.flashPrompt('Out of ammo. Buy more at Arnett Arms (red ⌖ on the map), a corner store, or on your phone.'); } return; }
   a.mag--;
@@ -2965,18 +2972,18 @@ function fire(w) {
       const bt = W.rayBuildings(g0.x, g0.y, g0.z, gx / gl, gy / gl, gz / gl, gl - 0.3);
       if (bt < gl - 0.3) { const p = { x: g0.x + (gx / gl) * bt, y: g0.y + (gy / gl) * bt, z: g0.z + (gz / gl) * bt }; hit = { t: Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z), kind: 'wall', p }; }
     }
+    const eh = egg.shot(o, dd, hit.t, w); if (eh) { hit = { t: eh.t, kind: 'egg', p: eh.p }; if (!eh.dale) { ui.hitMarker(eh.kill); fx.soundHitMark(eh.kill); } } // (Uncle Dale's aliens)
     shootProps(o, dd, hit.t);
     if (STORY && story.shot(o, dd, hit.t)) { ui.hitMarker(true); fx.soundHitMark(true); } // (a mission's own target: Mission 2's possum)
     applyHit(hit, w, dd);
     bulletMarks(hit, dd);
-    if (i < 3) fx.tracer(from, hit.p);
+    if (w.ray) ray.bolt(from, hit.p); else if (i < 3) fx.tracer(from, hit.p);
     last = hit.p;
   }
   me.shotSeq++; me.shot = [last.x, last.y, last.z];
-  fx.muzzleFlash(from, d, w.flash || (w.pellets || w.name === 'Sniper' ? 1.5 : w.name === 'Pistol' ? 0.85 : 1));
-  fx.soundShot(w.name === 'Sniper' ? 'sniper' : w.snd);
+  if (w.ray) ray.zap(); else { fx.muzzleFlash(from, d, w.flash || (w.pellets || w.name === 'Sniper' ? 1.5 : w.name === 'Pistol' ? 0.85 : 1)); fx.soundShot(w.name === 'Sniper' ? 'sniper' : w.snd); }
   me.recoil = 1; combat.shot(w, aiming);
-  if (!w.rocket && !me.veh && w.name !== 'Revolver' && w.name !== 'Sawed-Off') fx.casing({ x: from.x - Math.sin(me.h) * 0.25, y: from.y + 0.03, z: from.z - Math.cos(me.h) * 0.25 }, { x: -Math.cos(me.h), z: Math.sin(me.h) });
+  if (!w.rocket && !w.ray && !me.veh && w.name !== 'Revolver' && w.name !== 'Sawed-Off') fx.casing({ x: from.x - Math.sin(me.h) * 0.25, y: from.y + 0.03, z: from.z - Math.cos(me.h) * 0.25 }, { x: -Math.cos(me.h), z: Math.sin(me.h) });
   if (w.auto && w.rate > 9 && (me.heat = (me.heat || 0) + 1) % 6 === 0) fx.smokePuff(from.x, from.y + 0.05, from.z, true, 0.25); // a long burst: the barrel smokes
   if (performance.now() - lastAttack > 1000) report('gunfire'); else lastAttack = performance.now();
   if (a.mag <= 0 && hasRes(a)) startReload();
@@ -3030,6 +3037,7 @@ function meleeLand(n, mv, low) {
   const landed = () => { fx.soundHit(w.kind, mv.down); combat.hitPause(mv.pause); combat.addTrauma(mv.down ? 0.38 : 0.1 + mv.dmg * 0.005); };
   const rm = STORY ? story.rage.mul() : 1; // (story mode: Flynn's rage hits six times as hard)
   if (STORY && story.melee(me.x, me.z, fx_, fz_, mv.range)) { ui.hitMarker(true); landed(); return; } // (a mission's own target)
+  if (egg.melee(me.x, me.z, fx_, fz_, mv.range, mv.dmg * rm)) { landed(); return; } // (Uncle Dale's aliens)
   for (const wk of walkers) if (!wk.dead && inFront(wk.x, wk.z)) {
     const k = hurtWalker(wk, mv.dmg * rm, fx_, fz_, { x: wk.x, y: (wk.y || 0) + hy, z: wk.z }, mv.force * (rm > 1 ? 3 : 1));
     if (!k && !wk.fair) report('assault', wk.x, wk.z); ui.hitMarker(k); landed(); // (fair: a street event's thief you're chasing down, nobody calls that in)
@@ -4220,6 +4228,7 @@ function updateRemotes(dt) {
       if (rw?.flame) { const dx = s[10] - a0.x, dy = s[11] - a0.y, dz = s[12] - a0.z, l = Math.hypot(dx, dy, dz) || 1; for (let k = 0; k < 4; k++) fx.flameJet(a0, { x: dx / l, y: dy / l, z: dz / l }, 12, 3); fx.soundFlame(r.x, r.z); }
       else if (rw?.taser) { fx.taserWire(a0, { x: s[10], y: s[11], z: s[12] }); fx.soundTaser(r.x, r.z); }
       else if (rw?.launcher) fx.soundLauncher(r.x, r.z);
+      else if (rw?.ray) { ray.bolt(a0, { x: s[10], y: s[11], z: s[12] }); ray.zap(r.x, r.z); }
       else { fx.tracer(a0, { x: s[10], y: s[11], z: s[12] }); fx.soundShot(rw?.name === 'Sniper' ? 'sniper' : rw?.snd || 'pistol', 0, r.x, r.z); }
       panicNear(r.x, r.z, 30); startle(r.x, r.z, 30); scareTraffic(r.x, r.z, 60);
       }
@@ -4785,7 +4794,7 @@ function gunShopItems(basic = false) {
         ok: () => !me.owned.has(i), buy: () => { me.owned.add(i); if (!w.melee) { const a = ammoOf(i); a.mag = w.grenade ? 1 : w.mag; a.res += w.grenade ? w.ammoPack - 1 : w.ammoPack; } selectWeapon(i); markDirty(); } });
       return;
     }
-    if (w.melee || (basic && !BASIC_AMMO.includes(w.name))) return;
+    if (w.melee || w.inf || (basic && !BASIC_AMMO.includes(w.name))) return;
     const a = ammoOf(i), unit = w.grenade ? (w.sticky ? 'bombs' : w.name.toLowerCase() + 's') : w.flame ? 'fuel' : w.launcher ? 'grenades' : 'rounds', have = UNLIMITED_AMMO ? 'unlimited' : w.grenade ? a.mag + a.res : a.res;
     items.push({ pic: w.model, picName: w.name, label: w.grenade ? `${w.name}s` : `${w.name} ${w.flame ? 'fuel' : 'ammo'}`, sub: `+${w.ammoPack} ${unit} · you have ${have}`, price: w.ammoPrice, buy: () => { a.res += w.ammoPack; refreshWeaponHud(); markDirty(); } });
     if (basic) return;
@@ -5521,6 +5530,16 @@ heist.initHeist({ // crew bank heists (src/heist.js; nothing in story mode)
 });
 ui.setTurfSource(() => crews.turfMap(), () => net.online && !STORY && crews.online());
 initDms({ name: () => me.name, got: (uid, name, msg) => phone.playerText(uid, net.players[uid]?.n || name, msg) }); // texts from other players (src/dms.js)
+// Uncle Dale's alien easter egg (src/daleegg.js): his site's visitor counter, the landing site, the aliens, the raygun
+const RAYGUN = WEAPONS.findIndex((w) => w.name === 'Raygun');
+egg.initDale({ scene, raygunMesh: () => weaponModel('raygun'), announce: (t, sub, col) => ui.announce(t, sub, col),
+  player: () => ({ x: me.veh ? me.veh.x : me.x, y: me.y, z: me.veh ? me.veh.z : me.z, dead: me.dead || respawning, veh: me.veh, vehSpeed: me.veh ? me.veh.speed || 0 : 0 }),
+  online: () => playing && !STORY && !interior.room, busyUi: () => paused || shopOpen || phone.isOpen() || !!me.enter || adm.fly,
+  hurt: (n, from) => { if (!me.dead) damageMe(n, 'an alien', 'alien', null, from || null); },
+  hasRaygun: () => me.owned.has(RAYGUN), giveRaygun: () => { me.owned.add(RAYGUN); selectWeapon(RAYGUN); markDirty(); saveNow(); },
+  waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
+  place: (x, y, z, h) => { if (me.ch.rag) release(me.ch); me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; me.moveSpeed = 0; camYaw = h; me.ch.g.position.set(x, y, z); },
+  lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; } });
 initEvents({
   newId,
   vehicles: () => vehicles,
@@ -5858,8 +5877,9 @@ function update(dt, t) {
   updateDealers(dt, me, threatState);
   biz.updateBiz(dt, me, wanted.stars);
   updateVenues(dt, me);
-  updateEvents(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), wanted.stars > 0 || !!interior.room || story.busy() || heist.busy());
+  updateEvents(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), wanted.stars > 0 || !!interior.room || story.busy() || heist.busy() || egg.busy());
   heist.update(dt); // the bank heist (src/heist.js)
+  egg.tickDale(dt); // Uncle Dale's aliens (src/daleegg.js)
   if (STORY) story.updateStory(dt);
   phone.update(dt);
   // hiding: inside a shop or a parking ramp they lose you faster, unless they know you're in there (you just robbed it)

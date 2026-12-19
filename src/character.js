@@ -6,6 +6,7 @@ import { initPeople, buildPerson, propMesh, setExpression, T } from './people/ri
 import { initPose, animate, snapPose } from './people/pose.js';
 import { randomLook as rl, roleLook, normLook, isFemale, BODIES } from './people/looks.js';
 import { gltf } from './assets.js';
+import { raygunModel } from './raygun.js';
 
 const mats = new Map();
 export function mat(c) {
@@ -27,7 +28,8 @@ export function weaponModel(name) {
   let src = WEAPON_SRC.get(name);
   if (src === undefined) {
     const g = gltf('weapons'); src = null;
-    if (g) g.scene.traverse((o) => { if (!src && o.name === 'w_' + name) src = o; });
+    if (name === 'raygun') src = raygunModel(); // (built in three.js: src/raygun.js)
+    else if (g) g.scene.traverse((o) => { if (!src && o.name === 'w_' + name) src = o; });
     WEAPON_SRC.set(name, src);
   }
   if (!src) return null;
@@ -105,6 +107,7 @@ const PROP_AT = {
   guitar: ['chest', [0, -0.05, 0.17], [0, 0, 0.9]],
   cane: ['handR', [0, -0.05, 0.02], [0, 0, 0]],
   phone: ['handL', [0, -0.08, 0.03], [0, 0, 0]],
+  foil: ['head', [0, 0.17, 0], [0, 0, 0]], // Uncle Dale's tinfoil hat (src/daleegg.js)
   cig: ['handR', [0, -0.1, 0.02], [0, 0, 0]],
   coffee: ['handL', [0, -0.09, 0.03], [0, 0, 0]],
   sign: ['handR', [0, -0.04, 0], [Math.PI, 0, 0]],
@@ -200,12 +203,23 @@ function duffelMesh() {
   }
   return duffelGeo.clone();
 }
+let foilGeo = null;
+function foilMesh() { // a crumpled foil cone (a jittered cone, flat-shaded)
+  if (!foilGeo) {
+    const geo = new THREE.ConeGeometry(0.13, 0.2, 9, 3); const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const k = Math.sin(i * 12.9898) * 43758.5453; const j = (k - Math.floor(k) - 0.5) * 0.022; p.setXYZ(i, p.getX(i) + j, p.getY(i) + j * 0.5, p.getZ(i) - j); }
+    geo.computeVertexNormals(); geo.translate(0, 0.08, 0);
+    foilGeo = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xd8dde2, metalness: 0.9, roughness: 0.28, flatShading: true }));
+    foilGeo.castShadow = true;
+  }
+  return foilGeo.clone();
+}
 export function setProp(ch, name, on = true) {
   if (!ch.bones) return null;
   let o = ch.props[name];
   if (on && !o) {
     const at = PROP_AT[name]; if (!at) return null;
-    o = name === 'pad' ? padMesh() : name === 'bills' || name === 'billsL' ? billsMesh() : name === 'duffel' || name === 'duffelBack' ? duffelMesh() : propMesh(name, ch.mat); if (!o) return null;
+    o = name === 'foil' ? foilMesh() : name === 'pad' ? padMesh() : name === 'bills' || name === 'billsL' ? billsMesh() : name === 'duffel' || name === 'duffelBack' ? duffelMesh() : propMesh(name, ch.mat); if (!o) return null;
     canonicalChild(ch.bones[at[0]], at[0], o, at[1], at[2]);
     ch.props[name] = o;
   }
