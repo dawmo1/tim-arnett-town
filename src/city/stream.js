@@ -159,34 +159,67 @@ const PROP_FAR = { fesc: 260, ac: 240, tank: 320, busstop: 220, dumpster: 150, b
   upole: 320, upolet: 320, shed: 160, swing: 120, tramp: 120, flagpole: 160, gnome: 45, corral: 140, banner: 150, planter: 110, featherflag: 150, balloons: 150, ruralbox: 100, menuboard: 100, pump: 180, haybale: 180 };
 // Blender props (assets/models/props.glb): every prop kind is one instanced mesh with baked colours.
 export const WIND = { value: 0 };
-const PROP_GEO = new Map();
+// (A stand-in shape, FALLBACK, is used only until props.glb has loaded: the map data usually arrives first, and the
+// stand-ins used to be kept for good, so the street trees were plain low-poly balls instead of the modelled canopies.
+// Once the file is in, the answer is final and the instanced meshes swap to it at their next rebuild, see ensure.)
+const PROP_GEO = new Map(), FALLBACK = new Map();
 function propGeometry(name) {
   if (PROP_GEO.has(name)) return PROP_GEO.get(name);
-  if (name.endsWith('_trunk_far')) { const g = propGeometry(name.replace('_far', '')); PROP_GEO.set(name, g); return g; }
-  let geo = null; const g = gltf('props');
-  if (g) g.scene.traverse((o) => { if (!geo && o.isMesh && o.name === 'p_' + name) geo = o.geometry; });
+  if (name.endsWith('_trunk_far')) { const g = propGeometry(name.replace('_far', '')); if (gltf('props')) PROP_GEO.set(name, g); return g; }
+  const g = gltf('props');
+  if (!g) return FALLBACK.get(name) || null;
+  let geo = null;
+  g.scene.traverse((o) => { if (!geo && o.isMesh && o.name === 'p_' + name) geo = o.geometry; });
+  geo = geo || FALLBACK.get(name) || null;
   PROP_GEO.set(name, geo);
+  if (geo && FALLBACK.has(name) && geo !== FALLBACK.get(name)) instDirty = true;
   return geo;
 }
 // leaves sway with the wind: the higher up the tree, the more it moves; each tree on its own phase
-function swayPatch(m, amt) {
+// Canopy shading (graphics pass, 2026-12-19): the leaves' normals lean out from the crown's middle (a round, soft
+// crown instead of a faceted ball), the underside and the inside of the crown are darker, the sunny top a little
+// lighter and yellower, and each tree gets its own small shift of hue. `crown` = the geometry's middle and half-size
+// (one material per leaf geometry, all sharing one program). All in the vertex shader.
+function swayPatch(m, amt, crown = null) {
+  const uCrown = { value: crown || new THREE.Vector4(0, 5, 0, 3) };
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = WIND;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;')
+    sh.uniforms.uWind = WIND; sh.uniforms.uCrown = uCrown;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind; uniform vec4 uCrown;')
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        { vec3 cd = (position - uCrown.xyz) / vec3(uCrown.w, uCrown.w * 1.15, uCrown.w);
+          objectNormal = normalize(mix(objectNormal, normalize(cd + vec3(0.0, 0.25, 0.0)), 0.9)); }`)
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        #ifdef USE_INSTANCING
+        { vec3 cd = (position - uCrown.xyz) / uCrown.w; vec3 ip = instanceMatrix[3].xyz;
+          float th = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
+          float up = clamp(cd.y * 0.5 + 0.5, 0.0, 1.0), out_ = clamp(length(cd), 0.0, 1.2);
+          vColor.rgb *= (0.58 + 0.42 * up) * (0.72 + 0.32 * out_);
+          vColor.rgb *= mix(vec3(0.92, 1.0, 0.94), vec3(1.08, 1.04, 0.86), th) * (1.0 + 0.12 * up * up);
+          vColor.rgb *= 0.86 + 0.28 * fract(sin(dot(floor(position * 1.7), vec3(12.9898, 78.233, 37.719))) * 43758.5453); // leaf clumps
+        }
+        #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         { float h = max(0.0, position.y - 1.5); vec3 ip = instanceMatrix[3].xyz; float ph = ip.x * 0.13 + ip.z * 0.11;
           float sw = sin(uWind * 1.3 + ph) * 0.6 + sin(uWind * 2.9 + ph * 1.7) * 0.25;
           transformed.x += sw * ${amt} * h; transformed.z += cos(uWind * 1.05 + ph) * ${amt * 0.7} * h;
-          transformed += normal * sin(uWind * 7.0 + dot(position, vec3(3.1, 2.3, 2.7))) * 0.04; }`);
+          transformed += normalize(position - uCrown.xyz + vec3(0.0, 0.001, 0.0)) * sin(uWind * 7.0 + dot(position, vec3(3.1, 2.3, 2.7))) * 0.04; }`); // (out from the crown, not along each face: faces never part)
   };
-  m.customProgramCacheKey = () => 'sway' + amt;
+  m.customProgramCacheKey = () => 'sway2' + amt;
   return m;
 }
-let PROP_MAT, LEAF_MAT, LENS_MAT;
+let PROP_MAT, LENS_MAT;
+const LEAF_MATS = new Map();
+function leafMat(geo) {
+  let m = LEAF_MATS.get(geo); if (m) return m;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
+  m = swayPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), 0.012, new THREE.Vector4(c.x, c.y, c.z, Math.max(0.5, Math.max(sz.x, sz.z) * 0.5)));
+  LEAF_MATS.set(geo, m); return m;
+}
 const SHADOW = new Set(['dumpster', 'tank', 'fesc', 'busstop', 'streetlight', 'bench', 'ac', 'upole', 'upolet', 'shed', 'swing', 'tramp', 'corral', 'haybale']);
 function propMesh(name, cap = 16) {
   const geo = propGeometry(name); if (!geo) return null;
-  const leaves = name.includes('_leaves'), mat = leaves ? LEAF_MAT : name === 'streetlight_lens' ? LENS_MAT : PROP_MAT;
+  const leaves = name.includes('_leaves'), mat = leaves ? leafMat(geo) : name === 'streetlight_lens' ? LENS_MAT : PROP_MAT;
   const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0;
   m.castShadow = leaves || name.endsWith('_trunk') || SHADOW.has(name); m.receiveShadow = !leaves; m.frustumCulled = false; m.layers.set(STATIC_LAYER);
   scene.add(m); inst[name] = m;
@@ -194,7 +227,6 @@ function propMesh(name, cap = 16) {
 }
 function makeInstanced() {
   PROP_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.15 });
-  LEAF_MAT = swayPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), 0.012);
   M.lamp = M.lamp || new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
   LENS_MAT = M.lamp;
   const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
@@ -214,10 +246,10 @@ function makeInstanced() {
     bag: new THREE.IcosahedronGeometry(0.4, 0).scale(1, 0.75, 1).translate(0, 0.28, 0), dumpster: new THREE.BoxGeometry(1.9, 1.3, 1.1).translate(0, 0.65, 0),
   };
   fb.maple_trunk = fb.oak_trunk; fb.maple_leaves = fb.oak_leaves;
-  for (const [k, g] of Object.entries(fb)) if (!propGeometry(k)) { g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(k.endsWith('_trunk') ? 0.3 : k === 'dumpster' ? 0.2 : 0.8), 3)); PROP_GEO.set(k, g); }
+  for (const [k, g] of Object.entries(fb)) { g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(k.endsWith('_trunk') ? 0.3 : k === 'dumpster' ? 0.2 : 0.8), 3)); FALLBACK.set(k, g); }
   void leafMat;
   // procedural prop kit (yard life, utility poles, lot and downtown furniture) unless props.glb has its own
-  for (const [k, g] of Object.entries(proceduralProps())) if (!propGeometry(k)) PROP_GEO.set(k, g);
+  for (const [k, g] of Object.entries(proceduralProps())) FALLBACK.set(k, g);
 }
 // The sun's shadow box only covers ~70 m around you, so the shadow pass draws just the instances that can reach it:
 // every list is sorted nearest first and the shadow pass draws its first nearN (the main pass still draws them all).
@@ -235,6 +267,7 @@ function nearFirst(m, list) { // (a partition, not a sort: the order within each
 function ensure(name, n) {
   let m = inst[name] || propMesh(name);
   if (!m) return null;
+  { const geo = propGeometry(name); if (geo && m.geometry !== geo && m.geometry === FALLBACK.get(name.replace('_far', ''))) { m.geometry = geo; if (name.includes('_leaves')) m.material = leafMat(geo); } } // (props.glb arrived)
   if (m.instanceMatrix.count < n) {
     const cap = Math.ceil(n * 1.4);
     const nm = new THREE.InstancedMesh(m.geometry, m.material, cap);

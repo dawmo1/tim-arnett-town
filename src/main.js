@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { gradedOutputPass } from './grade.js'; // (also patches the fog chunks: import before anything compiles)
 import * as W from './world.js';
 import { makeCharacter, animateCharacter, placeCharacter, randomLook, nameTag, disposeTag, disposeCharacter, mat, initCharacters, normLook, setProp, muzzleOf, rearOf, weaponModel } from './character.js';
 import { SKIN as SKIN_TONES, TOPS, BOTTOMS, HAIRS, HATS, CLOTH, HAIRC, SHOES, BEARDS, GLASSES, MASKS } from './people/looks.js';
@@ -252,7 +252,7 @@ let bloomScale = 1;
 }
 composer.addPass(drunkPass); // after bloom so the glow warps with the scene; disabled while sober
 composer.addPass(drugs.drugPass); // the same for drugs (drugs.js); off unless you're high
-composer.addPass(new OutputPass());
+composer.addPass(gradedOutputPass()); // tone mapping + sRGB + the colour grade (grade.js)
 // ---------- settings (remembered in this browser only) ----------
 const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false, dynRes: true, compass: true, fps: 'auto' };
 // Frame rate limit (Dain 2026-12-10: "absolutely draining my battery"): the game used to draw every frame the screen
