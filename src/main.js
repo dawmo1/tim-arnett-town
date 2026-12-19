@@ -1862,7 +1862,10 @@ function vehMotion(v, n) {
 function writeVehCells(v, force, n) {
   if (!force && n - (v.mAt || 0) < 50) return; // (heading rate measured over at least 50 ms)
   const m = vehMotion(v, n), st = v.fst || (v.fst = { cell: null, last: null, at: 0, whole: 0 }), now = n / 1000;
-  if (force || !v.fullAt || (n - v.fullAt > 10000 && (m.vx || m.vz || st.last?.vx || st.last?.vz))) {
+  // (bandwidth, 2026-12-19: the refresh while it moves goes to every player in the world, but anyone close enough to
+  // see the car has its motion from the cells, and far away it's only a farVeh record; so every 30 s, 10 s for a
+  // business load, which shows on everyone's map)
+  if (force || !v.fullAt || (n - v.fullAt > (v.cargo ? 10000 : 30000) && (m.vx || m.vz || st.last?.vx || st.last?.vz))) {
     v.fullAt = n; v.lastWrite = n; v.touchedAt = net.now();
     const rec = { ti: v.ti, c: v.color, ...m, hp: Math.round(v.hp), d: v.driver || '', b: v.burnAt || 0, bb: v.burnBy || '', po: v.personal !== undefined ? net.uid : v.owner || '', e: v.exploded ? 1 : 0, dz: [v.dz.f, v.dz.b, v.dz.l, v.dz.r].map(Math.round) };
     if (v.mode === 'traffic' && v.ag) rec.o = net.uid; // still in our traffic (ambnet.js): the others keep it in with the rest of it
@@ -2042,7 +2045,7 @@ const CAR_TOUGH = 0.8, CRASH_SOFT = 0.75;
 function damageVehicle(v, dmg, hit, by = net.uid, crash = false) {
   if (v.exploded || dmg <= 0) return;
   if (v.driver && v.driver !== net.uid) { // their car: they apply it (bullets add up and go as one event, queueHit)
-    if (hit) sendEvent('vehHit', { id: v.id, dmg: r1(dmg), px: r1(hit.cp[0]), pz: r1(hit.cp[1]), imp: r1(hit.imp) });
+    if (hit) sendEvent('vehHit', { id: v.id, dmg: r1(dmg), px: r1(hit.cp[0]), pz: r1(hit.cp[1]), imp: r1(hit.imp), ...(v.driver ? { to: v.driver } : {}) }); // (to: net.js sends it to the driver alone)
     else queueHit(vehQ, v.id, dmg, false);
     return;
   }
@@ -2119,7 +2122,7 @@ function flushHits(dt) {
   if ((hitQT -= dt) > 0 || (!copQ.size && !vehQ.size)) return;
   hitQT = 0.25;
   for (const [id, q] of copQ) sendEvent('copHit', q.pk ? { id, dmg: r1(q.dmg), pk: 1 } : { id, dmg: r1(q.dmg) });
-  for (const [id, q] of vehQ) sendEvent('vehHit', { id, dmg: r1(q.dmg) });
+  for (const [id, q] of vehQ) { const d = vehById.get(id)?.driver; sendEvent('vehHit', d ? { id, dmg: r1(q.dmg), to: d } : { id, dmg: r1(q.dmg) }); }
   copQ.clear(); vehQ.clear();
 }
 let lastIncident = 0;
@@ -2893,6 +2896,19 @@ function raycast(o, d, maxT, skip = null) { // skip: a vehicle to ignore (the on
   best.p = { x: o.x + d.x * best.t, y: o.y + d.y * best.t, z: o.z + d.z * best.t };
   return best;
 }
+// A shotgun's pellets that hit the same player in one shot go as one hit event (bandwidth, 2026-12-19: one each
+// before), added up once the frame's shooting is done.
+const shotQ = new Map();
+function shotHit(uid, dmg, hy) {
+  const q = shotQ.get(uid);
+  if (q) { q.dmg += dmg; return; }
+  if (!shotQ.size) queueMicrotask(flushShots);
+  shotQ.set(uid, { dmg, hy });
+}
+function flushShots() {
+  for (const [uid, q] of shotQ) sendEvent('hit', { to: uid, dmg: r1(q.dmg), by: me.name, g: 1, hy: r1(q.hy), sx: r1(me.x), sy: r1(me.y + 1.4), sz: r1(me.z) });
+  shotQ.clear();
+}
 // The same zone damage for everyone (combat.ZONE_MUL: head x2.5, legs x0.75); players also get PVP_MUL
 // (their health counts for more, see damageMe). hy: the hit's height above their feet, for their flinch.
 function applyHit(hit, w, d) {
@@ -2906,7 +2922,7 @@ function applyHit(hit, w, d) {
   }
   else if (hit.kind === 'player') {
     const r = hit.ref, hy = hit.p.y - r.y;
-    sendEvent('hit', { to: r.uid, dmg: r1(w.dmg * zm * combat.PVP_MUL), by: me.name, g: 1, hy: r1(hy), sx: r1(me.x), sy: r1(me.y + 1.4), sz: r1(me.z) });
+    shotHit(r.uid, w.dmg * zm * combat.PVP_MUL, hy);
     r.myHitAt = performance.now(); // (their death in the next moment is our kill: the kill marker)
     combat.react(r.ch, r.h, d.x, d.z, hy, 0.4); // (their own screen plays it too, and sends it on)
     fx.blood(hit.p.x, hit.p.y, hit.p.z, d.x, d.z); fx.soundHitMark(false); ui.hitMarker(false, head);
@@ -5992,7 +6008,9 @@ function update(dt, t) {
   sendT -= dt;
   if (sendT <= 0) {
     sendT = crowd ? (net.cells && net.online ? 0.05 : 0.1) : 1;
-    lastState = [r1(me.x), r2(me.y), r1(me.z), r2(me.h), r1(me.moveSpeed), me.veh ? me.veh.id : '', Math.round(me.hp), wanted.stars, me.weapon + 64 * gunmods.code(me.weapon), me.shotSeq, r1(me.shot[0]), r1(me.shot[1]), r1(me.shot[2]), wanted.search ? 1 : 0, r1(wanted.lk.x), r1(wanted.lk.z), me.ch.rag && !me.dead ? 1 : 0, (me.netPose || 0) | (me.shield > 0 ? 128 : 0) | (me.veh && me.seatAimNet ? 256 : 0), me.veh && me.seatAimNet ? me.seatAimNet[1] : me.netPitch || 0, me.veh && me.seatAimNet ? me.seatAimNet[0] : me.netK || 0, me.seat || 0, ...actNet(), 0]; // s[23]: 1 = tabbed out
+    // (s[14], s[15]: the last-known spot only matters while the cops search for you; seen, it is where you are, and it
+    // went with nearly every update: 0 then. Bandwidth, 2026-12-19)
+    lastState = [r1(me.x), r2(me.y), r1(me.z), r2(me.h), r1(me.moveSpeed), me.veh ? me.veh.id : '', Math.round(me.hp), wanted.stars, me.weapon + 64 * gunmods.code(me.weapon), me.shotSeq, r1(me.shot[0]), r1(me.shot[1]), r1(me.shot[2]), wanted.search ? 1 : 0, wanted.search ? r1(wanted.lk.x) : 0, wanted.search ? r1(wanted.lk.z) : 0, me.ch.rag && !me.dead ? 1 : 0, (me.netPose || 0) | (me.shield > 0 ? 128 : 0) | (me.veh && me.seatAimNet ? 256 : 0), me.veh && me.seatAimNet ? me.seatAimNet[1] : me.netPitch || 0, me.veh && me.seatAimNet ? me.seatAimNet[0] : me.netK || 0, me.seat || 0, ...actNet(), 0]; // s[23]: 1 = tabbed out
     if (net.cells && net.online) syncState(lastState, me.veh || me.dead ? [...lastState, 0, 0] : [...lastState, r1(me.vx || 0), r1(me.vz || 0)]);
     else sendState(lastState);
   }

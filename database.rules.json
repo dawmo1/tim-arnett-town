@@ -103,6 +103,17 @@
             "$f": { ".validate": "$f.matches(/^(type|from|t|to|op|msg|on|n|rel|reason|who|x|y|z|o|id|dmg|dx|dz|f|hy|px|pz|imp|pk|jx|jz|jw|text|by|bu|s|g|wg|sx|sy|sz|ku|m|ix|iz|fire|stun|k|tg|left|p|ok|gone|pt|np|a|car|rq|vx|vy|vz)$/) && (newData.isNumber() || newData.isBoolean() || (newData.isString() && newData.val().length <= 200))" }
           }
         },
+        "evto": {
+          ".write": "auth != null && $room === 'WORLD' && !newData.exists() && newData.parent().child('meta/reset').val() === now",
+          "$to": {
+            "$e": {
+              ".write": "auth != null && $room === 'WORLD' && (newData.exists() ? (!data.exists() && newData.child('from').val() === auth.uid && newData.child('t').val() === now && (!root.child('bans').child(auth.uid).child('u').isNumber() || root.child('bans').child(auth.uid).child('u').val() <= now)) : (data.child('from').val() === auth.uid || auth.uid === $to || (data.child('t').isNumber() && data.child('t').val() < now - 60000)))",
+              ".validate": "newData.child('type').isString() && newData.child('type').val().length <= 16",
+              "ids": { ".validate": "!newData.child('64').exists()", "$i": { ".validate": "newData.isString() && newData.val().length <= 16" } },
+              "$f": { ".validate": "$f.matches(/^(type|from|t|to|op|msg|on|n|rel|reason|who|x|y|z|o|id|dmg|dx|dz|f|hy|px|pz|imp|pk|jx|jz|jw|text|by|bu|s|g|wg|sx|sy|sz|ku|m|ix|iz|fire|stun|k|tg|left|p|ok|gone|pt|np|a|car|rq|vx|vy|vz)$/) && (newData.isNumber() || newData.isBoolean() || (newData.isString() && newData.val().length <= 200))" }
+            }
+          }
+        },
         "world": {
           ".write": "auth != null && $room === 'WORLD' && (root.child('admins').child(auth.uid).val() === true || (!newData.exists() && newData.parent().child('meta/reset').val() === now))",
           ".validate": "!newData.exists() || newData.hasChildren(['off', 'w', 'sm'])",

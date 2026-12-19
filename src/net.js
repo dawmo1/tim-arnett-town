@@ -61,12 +61,21 @@ function alive(uid, v) {
   // (menu records too, after longer: a phone or laptop that froze in the menu kept its socket and stayed listed for good)
   return !(net.hb === false && still > (Array.isArray(v.s) ? QUIET_NOHB : QUIET_MENU));
 }
-function beat() {
+// (bandwidth, 2026-12-19: a playing record's slow copy carries the heartbeat when one is due, in the same write, so
+// everyone gets one message instead of two; the 30 s timer then only beats for a record whose copy didn't change)
+let beatAt = -1e9, piggyOk = true;
+function beat(timer) {
   if (!net.online || !meRef || !net.connected || net.hb === false || !raw[net.uid]) return;
+  if (timer === true && performance.now() - beatAt < 25000) return;
+  beatAt = performance.now();
+  watchBeat(M.set(M.child(meRef, 'h'), M.serverTimestamp()));
+}
+function watchBeat(p, onFail) {
   const sent = performance.now(); let acked = false;
-  M.set(M.child(meRef, 'h'), M.serverTimestamp()).then(() => { acked = true; net.hb = true; }, (e) => {
+  p.then(() => { acked = true; net.hb = true; }, (e) => {
     acked = true;
-    if (denied(e) && raw[net.uid] && net.hb !== true) { net.hb = false; console.warn('presence heartbeat refused: the database rules are not published yet (players who left are only hidden, not removed)'); }
+    if (onFail) onFail(e);
+    else if (denied(e) && raw[net.uid] && net.hb !== true) { net.hb = false; console.warn('presence heartbeat refused: the database rules are not published yet (players who left are only hidden, not removed)'); }
   });
   // (no answer from the server: the socket is dead but the SDK hasn't noticed, see kick below)
   setTimeout(() => { if (!acked && net.connected && sent > kickAt) kick('heartbeat not answered'); }, ACK_WAIT);
@@ -189,7 +198,7 @@ export async function joinWorld(name, look) {
   };
   M.onChildAdded(pl, up);
   M.onChildChanged(pl, up);
-  setInterval(beat, 30000); beat();
+  setInterval(() => beat(true), 30000); beat();
   setInterval(sweep, 5000);
   M.onChildRemoved(pl, (s) => {
     delete raw[s.key]; changedAt.delete(s.key);
@@ -251,7 +260,10 @@ async function dailyRefresh() {
     // published yet, the refresh goes ahead without them
     const ghosts = {};
     (await M.get(M.child(roomRef, 'players'))).forEach((c) => { const h = c.child('h').val(); if (typeof h !== 'number' || h < now - GONE) ghosts['players/' + c.key] = null; });
-    try { await M.update(roomRef, { ...wipe, ...ghosts }); } catch (e) { if (!Object.keys(ghosts).length) throw e; await M.update(roomRef, wipe); }
+    // (evto: leftovers of events for one player; rules from before it was added refuse it, so then without it)
+    try { await M.update(roomRef, { ...wipe, ...ghosts, evto: null }); } catch {
+      try { await M.update(roomRef, { ...wipe, ...ghosts }); } catch (e) { if (!Object.keys(ghosts).length) throw e; await M.update(roomRef, wipe); }
+    }
     console.info('world refreshed: nobody had played for 5 minutes');
   } catch (e) { /* someone else just did it, or the rules aren't published yet */ }
 }
@@ -280,9 +292,16 @@ function listenPlay() {
   const evq = M.query(M.child(roomRef, 'events'), M.orderByChild('t'), M.startAt(net.now() - 1000));
   // (a tab that was frozen in the background gets its whole backlog at once: old bangs and hits are dropped)
   M.onChildAdded(evq, (s) => { const e = s.val(); rxCount(e); if (e && e.from !== net.uid && !(typeof e.t === 'number' && net.now() - e.t > 4000)) net.handlers.event(e); });
+  // events meant for us alone (evto, below); one left over by a sender who closed the game goes once it's a minute old
+  M.onChildAdded(M.child(roomRef, 'evto/' + net.uid), (s) => {
+    const e = s.val(); rxCount(e);
+    if (e && typeof e.t === 'number' && net.now() - e.t > 60000) { M.remove(s.ref).catch(() => {}); return; }
+    if (e && e.from !== net.uid && !(typeof e.t === 'number' && net.now() - e.t > 4000)) net.handlers.event(e);
+  }, () => {});
 }
 export function startPlaying() {
   wantPlay = true; if (net.online) listenPlay();
+  slStop?.(); slStop = null;
   if (net.online && !activeTimer) { stampActive(); activeTimer = setInterval(stampActive, 60000); }
   if (net.online && meRef) M.set(M.child(meRef, 'j'), M.serverTimestamp());
   else if (net.players[net.uid]) net.players[net.uid].j = 0;
@@ -310,7 +329,15 @@ export function sendState(arr) {
     const d = {};
     for (let i = 0; i < arr.length; i++) if (arr[i] !== lastS[i]) d[i] = arr[i] ?? null;
     lastS = arr.slice();
-    if (Object.keys(d).length) M.update(M.child(meRef, 's'), d).catch(fail);
+    if (!Object.keys(d).length) return;
+    if (piggyOk && net.hb === true && raw[net.uid] && performance.now() - beatAt > 20000) {
+      const u = { h: M.serverTimestamp() };
+      for (const k in d) u['s/' + k] = d[k];
+      beatAt = performance.now();
+      watchBeat(M.update(meRef, u), (e) => { piggyOk = false; beatAt = -1e9; fail(e); });
+      return;
+    }
+    M.update(M.child(meRef, 's'), d).catch(fail);
   }
   else if (net.players[net.uid]) net.players[net.uid].s = arr;
 }
@@ -389,20 +416,41 @@ export const roomDb = () => (net.online && roomRef && M ? { M, room: roomRef } :
 // Our events go again once they're 8 s old, a batch at a time (bandwidth, 2026-12-19): one remove per event was a
 // write with its own ack for us and a message for every player listening; now it's one update every 10 s and one
 // message with all the keys in it.
+// Events for one player (bandwidth, 2026-12-19): a hit, a pedHit, a carjack, a bust, a tow, a doorbell, ... only
+// matter to the player they're for, but rooms/WORLD/events goes to everyone in the world (a fight with an automatic
+// gun was a dozen events a second to every player on the map). They go to rooms/WORLD/evto/{to}/{id} instead, which
+// only that player listens to. Rules that don't have evto yet refuse the first one: it goes the old way, and so does
+// everything after it this session.
+const TO_TYPES = new Set(['hit', 'jack', 'bust', 'towed', 'ring', 'ringAns', 'vehHit']);
+let evtoOk = null;
 const myEv = [];
 let evT = 0;
 export function sendEvent(type, data) {
   if (!net.online || !roomRef) return;
+  const to = type === 'pedHit' ? data.o : TO_TYPES.has(type) || (type === 'adm' && data.to !== '*') ? data.to : null;
+  const rec = { ...data, type, from: net.uid, t: M.serverTimestamp() };
+  if (evtoOk !== false && typeof to === 'string' && to && to !== net.uid && /^[A-Za-z0-9_-]{1,64}$/.test(to)) {
+    const r = M.push(M.child(roomRef, 'evto/' + to));
+    M.set(r, rec).then(() => { evtoOk = true; }, (e) => {
+      if (denied(e) && evtoOk !== true) { evtoOk = false; plain(rec); } // (the rules aren't published yet)
+      else quiet('event')(e);
+    });
+    myEv.push(['evto/' + to + '/' + r.key, performance.now()]);
+  } else plain(rec);
+  if (!evT) evT = setTimeout(dropEvents, 10000);
+}
+function plain(rec) {
   const r = M.push(M.child(roomRef, 'events'));
-  M.set(r, { ...data, type, from: net.uid, t: M.serverTimestamp() });
-  myEv.push([r.key, performance.now()]);
+  M.set(r, rec).catch(quiet('event'));
+  myEv.push(['events/' + r.key, performance.now()]);
   if (!evT) evT = setTimeout(dropEvents, 10000);
 }
 function dropEvents() {
   evT = 0;
-  const now = performance.now(), del = {};
-  while (myEv.length && now - myEv[0][1] > 8000) del[myEv.shift()[0]] = null;
+  const now = performance.now(), del = {}, delTo = {};
+  while (myEv.length && now - myEv[0][1] > 8000) { const k = myEv.shift()[0]; if (k.startsWith('events/')) del[k.slice(7)] = null; else delTo[k] = null; }
   if (Object.keys(del).length && roomRef) M.update(M.child(roomRef, 'events'), del).catch(quiet('event cleanup'));
+  if (Object.keys(delTo).length && roomRef) M.update(roomRef, delTo).catch(quiet('event cleanup'));
   if (myEv.length) evT = setTimeout(dropEvents, 10000);
 }
 // a line in everyone's chat about something you did (s: 1 = shown as a notice, not as you talking)
@@ -1000,11 +1048,16 @@ export function storyPush() {
 // rules aren't published); any client deletes stamps over 5 minutes old, once a minute.
 net.story = null;
 const SL_LIVE = 120000, SL_GONE = 300000;
+// (bandwidth, 2026-12-19: the count only shows in the Play chooser, so an online game stops listening once it starts
+// playing; every story player's 30 s stamp used to reach every player in the world)
+let slStop = null;
 function watchStoryLive(d, off) {
-  let all = {}, n = 0;
+  let all = {}, n = 0, unsub = null;
   const count = () => { const now = Date.now() + off(); net.story = Object.values(all).filter((t) => typeof t === 'number' && now - t < SL_LIVE).length; };
-  M.onValue(M.ref(d, 'storyLive'), (s) => { all = s.val() || {}; count(); }, () => { net.story = null; });
+  unsub = M.onValue(M.ref(d, 'storyLive'), (s) => { all = s.val() || {}; count(); }, () => { net.story = null; });
+  if (!STORY) slStop = () => { if (unsub) { unsub(); unsub = null; all = {}; net.story = null; } };
   setInterval(() => {
+    if (!unsub) return;
     count();
     if (++n % 2) return; // (sweep once a minute)
     const now = Date.now() + off();

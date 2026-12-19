@@ -36,6 +36,7 @@ async function t(name, expect, method, p, body, uid = 'evil') {
       players: { vic: { n: 'Vic', h: now, s: [1, 2, 3] }, ghost: { n: 'Ghost', h: now - 400000 } },
       vehicles: { v1: { x: 1, z: 2, ti: 0 } }, cops: { vic: { a: 1 } }, cells: { '1_1': { p: { vic: { 0: 1 } }, v: { v1: { x: 1 } }, a: { vic: { t: 1 } } } },
       meta: { active: now, reset: now - 86400000 * 2 }, events: { e1: { from: 'vic', t: now, type: 'hit' }, eold: { from: 'vic', t: now - 120000, type: 'hit' } },
+      evto: { vic: { t1: { from: 'pal', t: now, type: 'hit', to: 'vic' }, told: { from: 'pal', t: now - 120000, type: 'hit', to: 'vic' } }, evil: { t2: { from: 'pal', t: now, type: 'hit', to: 'evil' } } },
       world: { off: 0, w: '', sm: 1 }, chat: { c1: { m: 'hello', n: 'Vic', u: 'vic', t: now }, cold: { m: 'old', n: 'Vic', u: 'vic', t: now - 120000 } },
       carmkt: { listing1: { s: 'vic', n: 'Vic', p: 5000, c: '{"ti":0,"x":1}', t: now }, listold: { s: 'vic', n: 'Vic', p: 5000, c: '{"ti":0,"x":1}', t: now - 4 * 86400000 } },
       bounties: { vic: { a: 5000, n: 'Vic', by: { pal: 5000 }, t: now }, evil: { a: 5000, n: 'Evil', by: { pal: 5000 }, t: now }, oldie: { a: 5000, n: 'O', by: { pal: 5000 }, t: now - 3 * 86400000 } },
@@ -129,6 +130,18 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   await t('own event: a real hit', 'ALLOW', 'PUT', 'rooms/WORLD/events/e14', { from: 'evil', t: TS, type: 'hit', to: 'vic', dmg: 12.5, by: 'Evil', g: 1, wg: 1, hy: 1.3, sx: 1, sy: 2, sz: 3, ix: 1, iz: 2 });
   await t('own event: admin decal delete (ids list)', 'ALLOW', 'PUT', 'rooms/WORLD/events/e15', { from: 'evil', t: TS, type: 'adm', op: 'decaldel', to: '*', ids: ['abc123', 'def456'] });
   await t('own event: admin freeze (boolean)', 'ALLOW', 'PUT', 'rooms/WORLD/events/e16', { from: 'evil', t: TS, type: 'adm', op: 'freeze', to: 'vic', on: false });
+  console.log('--- events for one player (evto)');
+  await t('evto: a hit for vic, from spoofed', 'DENY', 'PUT', 'rooms/WORLD/evto/vic/x1', { from: 'vic', t: TS, type: 'hit', to: 'vic', dmg: 5 });
+  await t('evto: a hit for vic', 'ALLOW', 'PUT', 'rooms/WORLD/evto/vic/x2', { from: 'evil', t: TS, type: 'hit', to: 'vic', dmg: 12.5, by: 'Evil', g: 1, hy: 1.3, sx: 1, sy: 2, sz: 3 });
+  await t('evto: stamped in the future', 'DENY', 'PUT', 'rooms/WORLD/evto/vic/x3', { from: 'evil', t: now + 9e9, type: 'hit' });
+  await t('evto: junk field', 'DENY', 'PUT', 'rooms/WORLD/evto/vic/x4', { from: 'evil', t: TS, type: 'hit', junk: 1 });
+  await t('evto: overwrite someone else\'s', 'DENY', 'PUT', 'rooms/WORLD/evto/vic/t1', { from: 'evil', t: TS, type: 'hit' });
+  await t('evto: delete a fresh one for someone else', 'DENY', 'DELETE', 'rooms/WORLD/evto/vic/t1');
+  await t('evto: delete my own (the sender)', 'ALLOW', 'DELETE', 'rooms/WORLD/evto/vic/x2');
+  await t('evto: delete one for me (the recipient)', 'ALLOW', 'DELETE', 'rooms/WORLD/evto/evil/t2');
+  await t('evto: delete a 2-minute-old one (cleanup)', 'ALLOW', 'DELETE', 'rooms/WORLD/evto/vic/told');
+  await t('evto: delete all of vic\'s', 'DENY', 'DELETE', 'rooms/WORLD/evto/vic');
+  await t('evto: delete the lot', 'DENY', 'DELETE', 'rooms/WORLD/evto');
   await t('own event: missile', 'ALLOW', 'PUT', 'rooms/WORLD/events/e17', { from: 'evil', t: TS, type: 'nade', x: 1, y: 2, z: 3, vx: 1, vy: 2, vz: 3, k: 'missile', id: 'v1', tg: '' });
   await t('chat as vic (u spoofed)', 'DENY', 'PUT', 'rooms/WORLD/chat/c9', { m: 'hi', n: 'Vic', u: 'vic', t: now });
   await t('chat with no u at all (unsigned line)', 'DENY', 'PUT', 'rooms/WORLD/chat/c8', { m: 'hi', n: 'Vic', t: now });
@@ -805,6 +818,12 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t('poker: delete someone\'s payback', 'DENY', 'DELETE', 'pokerRet/pkA/isle1low/123', undefined, 'pkB');
     await t('poker: read someone\'s paybacks', 'DENY', 'GET', 'pokerRet/pkA', undefined, 'pkB');
     await t('poker: collect my payback', 'ALLOW', 'DELETE', 'pokerRet/pkA/isle1low/123', undefined, 'pkA');
+  }
+  console.log('--- the daily refresh takes evto too');
+  {
+    const now2 = Date.now();
+    await rest('PATCH', 'rooms/WORLD', { 'meta/active': now2 - 3600000, 'meta/reset': now2 - 86400000 * 2, 'evto/vic/r1': { from: 'pal', t: now2, type: 'hit' } });
+    await t('refresh with evto, nobody active', 'ALLOW', 'PATCH', 'rooms/WORLD', { vehicles: null, cells: null, cops: null, events: null, world: null, evto: null, 'meta/reset': TS });
   }
   console.log(bad ? bad + ' HOLES' : 'all as expected');
   process.exit(bad);
