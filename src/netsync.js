@@ -40,8 +40,9 @@ export const r3 = (v) => Math.round(v * 1000) / 1000;
 // s[0..23] as before (x, y, z, h, speed, vehicle, hp, stars, weapon, shot seq, shot x/y/z, search, last-known x/z,
 // down, pose bits, pitch, K, seat, act, act k, away); fast records add s[24] = vx, s[25] = vz.
 // How far each entry may drift before it's worth sending (0 = any change). x/z (0, 2) are checked against the
-// receivers' extrapolation instead.
-const TOL = [0, 0.4, 0, 0.12, 0.8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0.15, 0, 0, 0.15, 0, 0.8, 0.8];
+// receivers' extrapolation instead. Health (6) only matters to the others as alive or dead (bandwidth, 2026-12-19:
+// regen sent a whole update every second or two): 10, and dying or coming back always goes (lifeChanged).
+const TOL = [0, 0.4, 0, 0.12, 0.8, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0.15, 0, 0, 0.15, 0, 0.8, 0.8];
 export const LEAD = 1.5; // receivers extrapolate at most this long (s; 2026-12-19: was 1.0, so a walker or car going straight sent every 0.9 s)
 // st: {last: array as sent, at: seconds}. Returns the delta {index: value} to send now, or null.
 export function playerDelta(st, s, now, inVeh) {
@@ -55,6 +56,8 @@ export function playerDelta(st, s, now, inVeh) {
     const px = L[0] + (L[24] || 0) * age, pz = L[2] + (L[25] || 0) * age;
     if (Math.hypot(s[0] - px, s[2] - pz) > 0.5) due = true; // (2026-12-19: was 0.4; the receivers ease the correction in)
   }
+  const life = (s[6] <= 0) !== (L[6] <= 0);
+  if (life) due = true;
   if (!due) for (let i = 1; i < s.length; i++) {
     if (i === 2) continue;
     const t = TOL[i] ?? 0, a = s[i], b = L[i];
@@ -72,7 +75,7 @@ export function playerDelta(st, s, now, inVeh) {
   for (let i = 0; i < s.length; i++) {
     if (s[i] === L[i]) continue;
     const t = i === 0 || i === 2 ? 0 : TOL[i] ?? 0;
-    if (t && typeof s[i] === 'number' && typeof L[i] === 'number' && Math.abs(s[i] - L[i]) <= t * 0.5) { s[i] = L[i]; continue; }
+    if (t && typeof s[i] === 'number' && typeof L[i] === 'number' && Math.abs(s[i] - L[i]) <= t * 0.5 && !(i === 6 && life)) { s[i] = L[i]; continue; }
     d[i] = s[i]; n++;
   }
   return n ? d : null;

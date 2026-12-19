@@ -550,7 +550,15 @@ export function hostUpdate(dt, players) {
         !moving !== !(S.vx || S.vz) || (moving && nowS - S.at > CLEAD * 0.9)) Object.assign(S, { x: r1(P.x), z: r1(P.z), vx: r1(vx), vz: r1(vz), at: nowS });
       const h = r2(Math.atan2(Math.sin(P.h), Math.cos(P.h)));
       if (S.h === undefined || Math.abs(angDiff(S.h, h)) > 0.12) S.h = h;
-      if (S.y === undefined || Math.abs((y || 0) - S.y) > 0.4) S.y = r1(y || 0);
+      // The height: a helicopter's when it changes; a car's or an officer's only when its height over the ground does
+      // (bandwidth, 2026-12-19: a cruiser on a hill sent a new height every snapshot, a fifth of what the police sent).
+      // The others put it on their own ground plus that offset (yo in setTgt), so it goes with the position it was
+      // measured at.
+      if (u.kind === 3 || u.kind === 4) { if (S.y === undefined || Math.abs((y || 0) - S.y) > 0.4) S.y = r1(y || 0); }
+      else {
+        const yo = (y || 0) - W.groundHeight(P.x, P.z, (y || 0) + 2);
+        if (S.y === undefined || !(Math.abs(yo - S.yo) <= 0.4)) { S.y = r1(y || 0); S.yo = yo; Object.assign(S, { x: r1(P.x), z: r1(P.z), vx: r1(vx), vz: r1(vz), at: nowS }); }
+      }
       // (every field a plain number or string: a spike strip has no health, and its NaN once made the database
       // refuse the whole snapshot, so nobody but the host saw any police while a roadblock was out)
       obj[u.id] = [S.x, S.z, S.h, Math.round((u.kind < 2 ? u.v.hp : u.hp) || 0), u.seq || 0, r1(u.shot[0]), r1(u.shot[1]), r1(u.shot[2]), u.kind, dead, u.target || '', (u.kind < 2 ? u.v.burnAt : 0) || 0, S.y, Math.round((u.spd || 0) * 2) / 2, u.parked ? 1 : 0, u.mv ? MOVE_NAMES.indexOf(u.mv.n) + 1 : 0, u.mvSeq || 0, u.kind === 2 ? u.car || '' : 0, S.vx, S.vz];
@@ -567,9 +575,14 @@ function setTgt(o, a) {
   const T = o.tgt, vx = +a[18] || 0, vz = +a[19] || 0;
   // (the snapshot comes again whenever anything in it changed: a position that didn't change keeps its age, since
   // the heading and height are sent on their own)
-  if (T && T.x === a[0] && T.z === a[1] && T.vx === vx && T.vz === vz) { T.h = a[2]; T.y = a[12]; return; }
-  o.tgt = { x: a[0], z: a[1], h: a[2], y: a[12], vx, vz, at: performance.now() };
+  // yo: a car's or an officer's height over the ground where the host measured it (the host only sends a new height
+  // when that changes; a helicopter's is used as it is)
+  const kind = a[8], yo = kind === 3 || kind === 4 ? undefined : T && T.y === a[12] ? T.yo : (+a[12] || 0) - W.groundHeight(a[0], a[1], (+a[12] || 0) + 2);
+  if (T && T.x === a[0] && T.z === a[1] && T.vx === vx && T.vz === vz) { T.h = a[2]; T.y = a[12]; T.yo = yo; return; }
+  o.tgt = { x: a[0], z: a[1], h: a[2], y: a[12], yo, vx, vz, at: performance.now() };
 }
+// where a mirrored car or officer stands: its own ground here plus its offset (or the height as sent)
+const tgtY = (T, x, z, y) => (T.yo === undefined || !Number.isFinite(T.yo) ? T.y || 0 : W.groundHeight(x, z, (y || 0) + 2) + T.yo);
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100;
 
 function officerStep(u, dt, now, p) {
@@ -787,7 +800,7 @@ export function render(dt, isHost, t, cam = null, farDist = 1e9) {
       const v = u.v;
       if (!isHost && v.tgt) {
         const k = Math.min(1, dt * 8), G = v.tgt.at ? tgtNow(v.tgt) : v.tgt;
-        v.x += (G.x - v.x) * k; v.z += (G.z - v.z) * k; v.h += angDiff(v.h, v.tgt.h) * k; v.y = v.tgt.y || 0;
+        v.x += (G.x - v.x) * k; v.z += (G.z - v.z) * k; v.h += angDiff(v.h, v.tgt.h) * k; v.y = tgtY(v.tgt, v.x, v.z, v.y);
       }
       v.mesh.position.set(v.x, v.y, v.z);
       v.mesh.rotation.y = v.h;
@@ -807,7 +820,7 @@ export function render(dt, isHost, t, cam = null, farDist = 1e9) {
     }
     if (!isHost && u.tgt) {
       const k = Math.min(1, dt * 8), G = u.tgt.at ? tgtNow(u.tgt) : u.tgt;
-      u.x += (G.x - u.x) * k; u.z += (G.z - u.z) * k; u.h += angDiff(u.h, u.tgt.h) * k; u.y += ((u.tgt.y || 0) - u.y) * k;
+      u.x += (G.x - u.x) * k; u.z += (G.z - u.z) * k; u.h += angDiff(u.h, u.tgt.h) * k; u.y += (tgtY(u.tgt, u.x, u.z, u.y) - u.y) * k;
     }
     if (u.kind === 2) {
       if (u.dead && !u.ragged) { u.ragged = true; const k = u.hitDir || { x: 0, z: 0 }; ragdoll(u.ch, { x: k.x * 4, y: 2, z: k.z * 4 }, { dead: true }); }
