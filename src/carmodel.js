@@ -908,6 +908,7 @@ export function buildCarMesh(ti, color, opts = {}) {
       else if (n === 'decal2') { if (!DECAL2.map) DECAL2.map = decals2(); m.material = DECAL2; }
       else if (n === 'decal3') { if (!DECAL3.map) DECAL3.map = decals3(); m.material = DECAL3; m.castShadow = false; }
       else { const sm = stockMaterial(n); if (sm) m.material = sm; if (n === 'interior' || n === 'under') m.castShadow = false; }
+      twoSided(m.material, n);
       // small bits inside the body's own shadow (lamps, plates, chrome) skip the shadow pass: a draw call each, per car
       if (SHADOWLESS.has(n)) m.castShadow = false;
       parts.meshes.push(m);
@@ -947,6 +948,15 @@ export function buildCarMesh(ti, color, opts = {}) {
   g.userData.lamps = { head: parts.lamps.head, tail: parts.lamps.tail, bar: parts.lamps.bar || null, size: ti === 4 || ti === 5 || ['dirtbike', 'atv', 'golfcart', 'jetski', 'gokart', 'cruiser', 'sportbike', 'keitruck'].includes(key) ? 0.9 : 1.25 };
   return g;
 }
+// The car files mark every material double-sided (cars.py's panels are single sheets: a wing, a door skin, a bed
+// side, the inside of a wheel arch), but the game swaps them for its own materials, which drew one side only, so a
+// panel seen from behind (through a window, under a wheel arch, inside a bed or a van's open back) vanished and you
+// saw straight through the car. Opaque car materials draw both sides again (decals and glass stay one-sided).
+const ONE_SIDED = new Set(['glass', 'decal', 'decal2', 'decal3', 'plate', 'under']);
+function twoSided(mt, n) {
+  if (!mt || mt.transparent || mt.side === THREE.DoubleSide || ONE_SIDED.has(n)) return;
+  mt.side = THREE.DoubleSide; mt.needsUpdate = true;
+}
 const SHADOWLESS = new Set(['lamp_head', 'lamp_tail', 'lamp_rev', 'lamp_drl', 'lamp_amber', 'decal', 'plate', 'chrome', 'rim', 'caliper', 'under']);
 // metres the tyre top is tucked in at stock height, per model (their arches sit low over the tyres)
 const STOCK_TUCK = { sports: 0.08, supercar: 0.13 };
@@ -968,7 +978,7 @@ function makeWheel(src, p, part, key) {
   if (cal) { spin.remove(cal); cal.scale.multiply(spin.scale); cal.userData.caliper = true; w.add(cal); }
   w.userData.front = part.includes('F');
   w.userData.r = r;
-  spin.traverse((m) => { if (!m.isMesh) return; const n = m.material?.name; m.castShadow = !SHADOWLESS.has(n); const sm = stockMaterial(n); if (sm) m.material = sm; }); // the tyre's shadow covers the rim
+  spin.traverse((m) => { if (!m.isMesh) return; const n = m.material?.name; m.castShadow = !SHADOWLESS.has(n); const sm = stockMaterial(n); if (sm) m.material = sm; twoSided(m.material, n); }); // the tyre's shadow covers the rim
   if (cal) { const sm = stockMaterial('caliper'); if (sm) cal.material = sm; }
   if (FARM_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = IMPLEMENT; }); // Doe yellow wheels
   if (MIL_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = MIL_RIM; });
@@ -993,7 +1003,9 @@ export function setCarLamps(v, on, braking, reversing = false) {
 // spin the wheels and turn the front ones. The models face +z with their left side on +x, so a positive rotation.y turns
 // a wheel left, the same sign as a left turn (+steer, +yaw: vehicles.js). (Before 2026-12-10 the driven car's wheels
 // turned the wrong way: -steerIn.)
-export function animateWheels(v, dt) {
+// ground(x, z, y): pass the world's ground height for a car near the camera, and each wheel follows the road under
+// itself (a crown, a dip, the change of slope at the top of a hill) instead of the body's average plane.
+export function animateWheels(v, dt, ground = null) {
   const P = v.mesh.userData.parts; if (!P || !P.model) return;
   const yawRate = v.prevH === undefined ? 0 : ((v.h - v.prevH + Math.PI * 3) % (Math.PI * 2) - Math.PI) / Math.max(dt, 1e-3);
   v.prevH = v.h;
@@ -1002,9 +1014,26 @@ export function animateWheels(v, dt) {
   v.steerVis = (v.steerVis || 0) + (steer - (v.steerVis || 0)) * Math.min(1, dt * 8);
   // a bump pushes the wheels up into the arches only as far as the room left over a lowered body (a bump stop)
   if (P.room < Infinity) { const stop = -Math.max(0, Math.min(0.03, P.room)); if ((v.sy || 0) < stop) v.sy = stop; } // (lowering takes the tyres down with the body: carmods.js)
+  // The springs lean, dive and squat the body (v.sr roll, v.sp pitch, v.sy heave) and the wheels hang off the body, so
+  // a lean used to push the outside tyres into the road and lift the inside ones off it. Each wheel now moves the other
+  // way in the body by as much, so it stays on the road and the body moves over it (up into the arch only as far as
+  // the arch has room). Tipping over (fr / fp) and flying don't count: then the wheels do leave the ground.
+  const car = !v.T.bike && !v.T.boat && !v.T.heli && !v.T.plane, air = v.air > 0 || v.upset;
+  const sr = car && !air ? v.sr || 0 : 0, spp = car && !air ? v.sp || 0 : 0, sy = v.sy || 0;
+  const upMax = P.room < Infinity ? Math.max(0.03, Math.min(0.14, P.room + 0.03)) : 0.14;
+  const probe = ground && car && !air && v.y !== undefined, ch = Math.cos(v.h), sh = Math.sin(v.h), gp = v.gp || 0, gr = v.gr || 0;
   for (const w of P.wheels) {
     if (w.userData.y0 === undefined) w.userData.y0 = w.position.y;
-    w.position.y = w.userData.y0 - (v.sy || 0); // wheels stay on the road while the body bounces
+    let dy = -sy + w.position.z * spp - w.position.x * sr;
+    if (probe) { // the road right under this tyre, against where the body's plane puts it
+      const wx = v.x + sh * w.position.z + ch * w.position.x, wz = v.z + ch * w.position.z - sh * w.position.x;
+      const want = ground(wx, wz, v.y + 1) - (v.y - w.position.z * gp + w.position.x * gr);
+      const d = Math.abs(want) < 0.4 ? want : 0; // (a ledge or a wall foot isn't something the wheel drops onto)
+      w.userData.gd = (w.userData.gd || 0) + (d - (w.userData.gd || 0)) * Math.min(1, dt * 14);
+      dy += w.userData.gd;
+    } else if (w.userData.gd) w.userData.gd = 0;
+    w.position.y = w.userData.y0 + Math.max(-0.16, Math.min(upMax, dy)); // wheels stay on the road while the body moves on its springs
+    if (car) { w.rotation.x = -spp; w.rotation.z = -sr; } // (and stay upright on it)
     w.userData.spin.rotation.x += (sp * dt) / w.userData.r;
     if (w.userData.front && !P.noSteer) w.rotation.y = Math.max(-P.steerMax, Math.min(P.steerMax, v.steerVis)); // (a bike's fork is part of its frame: its wheel stays straight rather than turn through the fork legs)
   }

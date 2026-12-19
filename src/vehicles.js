@@ -1111,13 +1111,14 @@ const PARKED_NEW = {
     [V.MUSCLE70, 0.3], [V.PONY, 0.5], [V.DRIFT, 0.3], [V.LOWRIDER, 0.2], [V.DONK, 0.2], [V.CRUISER, 0.3], [V.SPORTBIKE, 0.3], [V.ROLLBACK, 0.15], [V.BUCKET, 0.15]],
 };
 const pickW = (list, u) => { let t = 0; for (const [, w] of list) t += w; let x = u * t; for (const [v, w] of list) { x -= w; if (x <= 0) return v; } return list[0][0]; };
-export function makeParked(id, sp, r = Math.random) {
+export function makeParked(id, sp, r = Math.random, fits = null) {
   let ti = sp.ti ?? PARKED_TYPES[Math.floor(r() * PARKED_TYPES.length)];
   if (sp.ti === undefined && r() < 0.4) {
     const d = W.district(sp.x, sp.z), k = PARKED_NEW[d] || PARKED_NEW[d === 'north' || d === 'west' ? 'hilltop' : 'any'];
     const t2 = pickW(k, r());
     if (TYPES[t2].len < 6.2 || !sp.curb) ti = t2;
   }
+  if (fits && !fits(ti)) return null; // (no room for this one: carspace.js)
   return makeVehicle(id, ti, parkedColor(ti, r()), sp);
 }
 // the newer types' usual colours (the older ones and everything else: real-world car colours)

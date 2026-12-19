@@ -385,6 +385,8 @@ function closed() {
       A = null; s.want = 0; skip = s; ctx.fade(false);
       return;
     }
+    // the drive-out lane (inside the door to a few metres past the apron) is cleared of parked / passing townspeople's cars
+    { const L = v.T.len / 2, mid = (L + 3.2 - (L + 1.2)) / 2 + 1; ctx.clear?.(s.x + s.nx * mid, s.z + s.nz * mid, s.h, { len: 2 * L + 6.5, wid: v.T.wid + 0.6 }, v); }
     A.phase = 'out'; A.t = 0; A.wall = 0; A.cam = camSpot(s, v); letterbox(true);
     drive(v, 0);
     setTimeout(() => ctx.fade(false), 80);
