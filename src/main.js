@@ -2140,8 +2140,10 @@ function flushBump(o) {
   if (!b) return;
   o.pending = null;
   if (o === me.veh && !me.seat) { applyBump(o, b); return; }
-  if (o.mode === 'cop') { if (isHost) applyBump(o, b); else sendEvent('bump', { id: o.id, jx: r2(b.jx), jz: r2(b.jz), jw: r2(b.jw) }); return; }
-  if (o.driver && o.driver !== net.uid) sendEvent('bump', { id: o.id, jx: r2(b.jx), jz: r2(b.jz), jw: r2(b.jw) });
+  // (to: the one game that applies it, so net.js sends it to that player alone: a car leaning on another sends one
+  // every frame of contact, which went to everyone in the world)
+  if (o.mode === 'cop') { if (isHost) applyBump(o, b); else sendEvent('bump', { id: o.id, jx: r2(b.jx), jz: r2(b.jz), jw: r2(b.jw), to: hostUid() }); return; }
+  if (o.driver && o.driver !== net.uid) sendEvent('bump', { id: o.id, jx: r2(b.jx), jz: r2(b.jz), jw: r2(b.jw), to: o.driver });
   else { applyBump(o, b); o.localSim = true; }
 }
 // pilot: a round through a police helicopter's windscreen killed the pilot (it goes down whatever its health)
