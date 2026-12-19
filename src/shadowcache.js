@@ -14,12 +14,19 @@ import * as THREE from 'three';
 export const STATIC_LAYER = 2;
 export const SHADOW_ONLY_LAYER = 3;
 const SNAP = 8; // m: the shadow box (±70 m) moves in steps this big, so the static map is redrawn about once per 8 m
+const SNAP_FAST = 16; // m: the step while you're moving fast (driving: 4 redraws a second at 30 m/s with 8 m steps)
+let snap = SNAP; const last = { x: 0, z: 0, t: 0, v: 0 };
 const TURN = 0.004; // rad: the sun's shadow direction follows the clock in steps this big
 const MAX_AGE = 5000; // ms: redraw the static map at least this often anyway
 
 let R = null, sun = null, scene = null, on = false;
 let version = 0; // bumped by stream.js whenever the static city changes
 export function staticChanged() { version++; }
+// The same for a change inside a box (a tile built or dropped): it only counts when the box reaches into what the
+// static map last drew. Driving, most tiles are built 250-400 m out, far past the ±70 m shadow box; each one used to
+// redraw the whole static map. Anything outside is drawn anyway the next time the map is redrawn for another reason.
+const lastFr = new THREE.Frustum(), frM = new THREE.Matrix4(); let frOk = false;
+export function staticChangedIn(box) { if (!frOk || lastFr.intersectsBox(box)) version++; }
 const stat = { shadow: null, ver: -1, at: 0, far: 0, size: 0, pos: new THREE.Vector3(), dirty: true };
 const dirUsed = new THREE.Vector3(0, 1, 0);
 let blit = null;
@@ -56,7 +63,14 @@ export function initShadowCache(renderer, sc, camera, light) {
 // (the light's direction also lights everything, but a quarter of a degree now and then can't be seen).
 export function placeSun(x, y, z, dir, dist) {
   if (dirUsed.dot(dir) < Math.cos(TURN)) dirUsed.copy(dir);
-  if (on) { x = Math.round(x / SNAP) * SNAP; y = Math.round(y / SNAP) * SNAP; z = Math.round(z / SNAP) * SNAP; }
+  if (on) {
+    // how fast the point moves (smoothed), with some hysteresis between the two step sizes
+    const t = performance.now(), dt = (t - last.t) / 1000;
+    if (dt > 0 && dt < 0.5) { const v = Math.hypot(x - last.x, z - last.z) / dt; last.v += (Math.min(v, 120) - last.v) * Math.min(1, dt * 2); }
+    last.x = x; last.z = z; last.t = t;
+    snap = last.v > 14 ? SNAP_FAST : last.v < 9 ? SNAP : snap;
+    x = Math.round(x / snap) * snap; y = Math.round(y / SNAP) * SNAP; z = Math.round(z / snap) * snap;
+  }
   sun.position.set(x + dirUsed.x * dist, y + dirUsed.y * dist, z + dirUsed.z * dist);
   sun.target.position.set(x, y, z);
 }
@@ -100,5 +114,6 @@ function renderStatic(render, lights, cam) {
   let n = 0;
   R.clear = function (...a) { if (n++ > 0) return; return clear.apply(this, a); };
   try { render(lights, scene, cam); } finally { R.renderBufferDirect = rbd; R.clear = clear; sun.shadow = real; cam.layers.mask = mask; }
+  S.camera.updateMatrixWorld(); frM.multiplyMatrices(S.camera.projectionMatrix, S.camera.matrixWorldInverse); lastFr.setFromProjectionMatrix(frM); frOk = true;
   stats.staticDraws++;
 }

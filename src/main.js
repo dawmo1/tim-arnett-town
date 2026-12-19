@@ -30,7 +30,7 @@ import { initWelcome } from './welcome.js';
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
 import { loadAssets, loadLate, geometryOf } from './assets.js';
-import { animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, setCarQuality, carWet, carWarmMats, warmCarType, carTypeCount } from './carmodel.js';
+import { buildCarMesh, animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, setCarQuality, carWet, carWarmMats, warmCarType, carTypeCount } from './carmodel.js';
 import { updateOccupants, emptyCar, setOccupantBudget } from './occupants.js';
 import { initCarLights, updateCarLights, setLightQuality, wetUniform } from './carlights.js';
 import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, standUp, setFloorFn } from './ragdoll.js';
@@ -112,6 +112,9 @@ import * as biz from './biz.js';
 import * as gunmods from './gunmods.js';
 import * as egg from './daleegg.js'; // Uncle Dale's alien easter egg + the raygun
 import * as ray from './raygun.js';
+import { keepPrograms } from './progkeep.js';
+import { M as cityMats } from './city/mats.js';
+import { setNamesRenderer } from './city/names.js';
 
 // Unlimited ammo for everybody was on from 2026-12-04; 0.9.00 (Dain, 2026-12-09): ammo is limited again and bought
 // (Arnett Arms, corner stores, the Arnett Arms site). true = the reserve never runs out (the HUD shows ∞).
@@ -165,6 +168,8 @@ const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100
 // ---------- renderer & scene ----------
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+setNamesRenderer(renderer); // (shop / street name slots go up one by one: city/names.js)
+keepPrograms(renderer); // (shaders compile once a session, never again for the next townsperson or car of a kind)
 renderer.localClippingEnabled = true; // (landmarks.js setLandmarkCut: the Davenport Bank's doorway cut out of its model)
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1346,7 +1351,7 @@ async function startGame(id) {
   camera.clearViewOffset(); camera.position.set(sp.x, SPAWN_STEPS[0], sp.z + SPAWN_STEPS[0] * 0.12); camera.lookAt(sp.x, 0, sp.z);
   prewarmShaders();
   const pics = new Promise((r) => setTimeout(r, 22000)); // the pictures always get ~22 s, longer if the streets still aren't in
-  lateCars.then(async () => { for (let i = 0; i < carTypeCount(); i++) if (warmCarType(i)) await new Promise((r) => setTimeout(r, 0)); }); // (each car type's one-off set-up behind the pictures, not on the street)
+  lateCars.then(async () => { for (let i = 0; i < carTypeCount(); i++) if (warmCarType(i)) await new Promise((r) => setTimeout(r, 0)); prewarmCars(); }); // (each car type's one-off set-up behind the pictures, not on the street)
   await Promise.race([W.preload(sp.x, sp.z, 260, loadProgress).catch((e) => console.warn('preload', e)), new Promise((r) => setTimeout(r, 90000))]); // (the pictures stay up while the streets load; never for ever)
   await Promise.race([lateCars, new Promise((r) => setTimeout(r, 30000))]); // (no box cars on the first street)
   manageParked(0, sp.x, sp.z, true);
@@ -6030,16 +6035,42 @@ function menuCamera(dt) {
   W.updateWorld(menuFocus.x, menuFocus.z, dt);
 }
 
-// Compile the shaders that otherwise first show up mid-game (landmark models, explosions, fire, blood, glass) while
-// the loading art is up, so the first landmark or gunfight doesn't hitch.
+// Compile the shaders that otherwise first show up mid-game (landmark models, explosions, fire, blood, glass, the city's
+// own materials a tile only uses now and then, like graffiti) while the loading art is up, so the first landmark or
+// gunfight doesn't hitch.
 function prewarmShaders() {
   const g = new THREE.Group(), geo = new THREE.BoxGeometry(0.01, 0.01, 0.01);
-  for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats()]) { const o = new THREE.Mesh(geo, m); o.position.copy(camera.position); o.frustumCulled = false; g.add(o); }
+  // vertex-coloured materials get a box with RGB and one with RGBA colours too: three.js compiles a separate program
+  // when the colours carry alpha (the landmark and region models' Blender colours do), so the bare box missed them
+  const geo3 = geo.clone(), geo4 = geo.clone(), nv = geo.attributes.position.count;
+  geo3.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 3).fill(1), 3));
+  geo4.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4).fill(1), 4));
+  for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats).filter((m) => m?.isMaterial)]) for (const gg of m.vertexColors ? [geo, geo3, geo4] : [geo]) g.add(new THREE.Mesh(gg, m));
+  for (const o of sky.warmObjects()) { o.scale.setScalar(0.001); g.add(o); } // the parachute canopy
+  warmUp(g, () => { geo.dispose(); geo3.dispose(); geo4.dispose(); });
+}
+// Every car type once, at rest and with the rust-bucket dirt (a few types' materials only show up that way), once the
+// car models are in: the first beater or dump truck down the street used to compile its paint there and then.
+function prewarmCars() {
+  const g = new THREE.Group();
+  for (let i = 0; i < carTypeCount(); i++) for (const dirt of [0, 3]) { const m = buildCarMesh(i, 0x808080, { dirt }); if (m) g.add(m); }
+  warmUp(g, () => { for (const m of g.children) freeCarMesh(m); });
+}
+// Puts a group at the camera for one draw: compiled first in the background (three.js compileAsync, aimed at the
+// render target the game draws into, so the programs it makes are the ones the game uses), then one real draw, which
+// also makes what compile() leaves out (the landmarks' clipping planes). A stray geometry-less object elsewhere must
+// never block Play, and the loading screen must never stop over this.
+function warmUp(g, after, tries = 0) {
+  // the sky's reflection map is part of every lit material's program: warmed before daynight.js has made it, all of
+  // them were the no-reflection versions and the real ones compiled mid-game anyway (it comes a frame or two in)
+  if (!scene.environment && tries < 40) { setTimeout(() => warmUp(g, after, tries + 1), 250); return; }
+  g.traverse((o) => { o.frustumCulled = false; });
+  g.position.copy(camera.position);
   scene.add(g);
-  for (const o of sky.warmObjects()) { o.position.copy(camera.position); o.scale.setScalar(0.001); o.frustumCulled = false; g.add(o); } // the parachute canopy
-  const done = () => { scene.remove(g); geo.dispose(); };
-  // compile just this group (with the scene's lights); a stray geometry-less object elsewhere must never block Play
-  try { renderer.compileAsync(g, camera, scene).catch(() => {}).finally(done); } catch { done(); }
+  const done = () => { scene.remove(g); try { after?.(); } catch { /* (only tidying up) */ } };
+  const draw = () => { try { composer.render(); } catch { /* see above */ } done(); };
+  const rt = renderer.getRenderTarget();
+  try { renderer.setRenderTarget(composer.readBuffer); renderer.compileAsync(g, camera, scene).catch(() => {}).finally(draw); } catch { draw(); } finally { renderer.setRenderTarget(rt); }
 }
 // One broken thing must not take the whole frame with it. An error thrown anywhere in update() used to skip everything
 // after it, the camera, the HUD and the draw included, every frame it happened (a frozen picture while the game ran

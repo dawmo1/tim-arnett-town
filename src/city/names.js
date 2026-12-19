@@ -9,6 +9,9 @@ export const NAMES = { tex: null, dirty: false };
 const slots = new Map(); // key -> {i, refs:Set}
 const lru = []; // keys with no refs, oldest first (still drawn, so they can come back for free)
 let next = 0;
+const fresh = new Set(); // slots drawn since the last upload
+let renderer = null, slotCanvas = null, slotTex = null;
+export function setNamesRenderer(r) { renderer = r; }
 function init() {
   if (canvas) return;
   canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
@@ -103,7 +106,7 @@ export function nameUV(style, text, owner) {
     if (next < N) i = next++;
     else { const old = lru.shift(); if (old === undefined) return null; i = slots.get(old).i; slots.delete(old); }
     s = { i, refs: new Set() }; slots.set(key, s);
-    draw(i, style, text); NAMES.dirty = true;
+    draw(i, style, text); NAMES.dirty = true; fresh.add(i);
   }
   if (!s.refs.size) { const k = lru.indexOf(key); if (k >= 0) lru.splice(k, 1); }
   s.refs.add(owner);
@@ -113,5 +116,23 @@ export function nameUV(style, text, owner) {
 export function releaseNames(owner) {
   for (const [key, s] of slots) if (s.refs.delete(owner) && !s.refs.size) lru.push(key);
 }
-// upload the canvas at most this often (a whole-texture upload; slots change only when tiles build)
-export function flushNames() { if (NAMES.dirty && NAMES.tex) { NAMES.tex.needsUpdate = true; NAMES.dirty = false; } }
+// Upload the new slots at most this often. Once the texture is on the graphics chip only the slots drawn since the last
+// upload go up (256 x 64 each, then one mipmap pass), not the whole 1024 x 2048 canvas (8 MB and its mipmaps), which
+// used to go up every half second or so while driving into new streets: a hitch on a weak graphics chip.
+export function flushNames() {
+  if (!NAMES.dirty || !NAMES.tex) return;
+  NAMES.dirty = false;
+  const tex = NAMES.tex, p = renderer?.properties.get(tex);
+  if (!p || !p.__webglInit || p.__version !== tex.version || fresh.size > 24) { fresh.clear(); tex.needsUpdate = true; return; } // (first time, or a lot at once)
+  if (!slotCanvas) { slotCanvas = document.createElement('canvas'); slotCanvas.width = SW; slotCanvas.height = SH; slotTex = new THREE.CanvasTexture(slotCanvas); }
+  const sg = slotCanvas.getContext('2d'), mip = tex.generateMipmaps, pos = new THREE.Vector2();
+  let n = fresh.size;
+  try {
+    for (const i of fresh) {
+      const x = (i % COLS) * SW, y = Math.floor(i / COLS) * SH;
+      sg.globalCompositeOperation = 'copy'; sg.drawImage(canvas, x, y, SW, SH, 0, 0, SW, SH);
+      tex.generateMipmaps = mip && --n === 0; // (the mipmaps once, after the last slot)
+      renderer.copyTextureToTexture(pos.set(x, tex.flipY ? H - y - SH : y), slotTex, tex); // (flipped: rows count from the bottom)
+    }
+  } catch { tex.needsUpdate = true; } finally { tex.generateMipmaps = mip; fresh.clear(); }
+}

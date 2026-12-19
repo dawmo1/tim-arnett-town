@@ -10,7 +10,7 @@ import { applyArchetypes } from './areas.js';
 import { proceduralProps } from './propgeo.js';
 import { releaseNames, flushNames } from './names.js';
 import { gltf } from '../assets.js';
-import { STATIC_LAYER, staticChanged } from '../shadowcache.js';
+import { STATIC_LAYER, staticChanged, staticChangedIn } from '../shadowcache.js';
 import { setQuiet } from '../matrices.js';
 
 let scene;
@@ -451,6 +451,10 @@ function pumpFetch(px, pz) {
     fetchTile(w.tx, w.tz).then(onData).catch((e) => console.warn('tile', w.key, e.message)).finally(() => { fetching--; });
   }
 }
+// a tile's room in the world, for the shadow cache: its ground square plus 25 m round it (eaves, signs, trees), and up
+// past the tallest towers
+const tbox = new THREE.Box3();
+const tileBox = (t) => tbox.set(tbox.min.set(t.ox - 25, -60, t.oz - 25), tbox.max.set(t.ox + TILE + 25, 400, t.oz + TILE + 25));
 // Swap a finished tile (full detail or its far LOD) in for the version that was there, in the same frame.
 function place(key, t, rec) {
   const old = built.get(key);
@@ -460,7 +464,7 @@ function place(key, t, rec) {
   scene.add(rec.group);
   // (worked out here, once; matrices.js then leaves what's under the group alone until something is added to it)
   rec.group.updateMatrixWorld(true); setQuiet(rec.group, true);
-  staticChanged();
+  staticChangedIn(tileBox(t));
   if (old) dropRec(key, old);
   if (rec.solid?.length) addBoxes(key + '#d', rec.solid); // poles, walls, billboards, silos, sheds (tile.js)
   built.set(key, rec);
@@ -492,7 +496,7 @@ function jobStale(px, pz) {
 }
 function dropJob() { if (!job.lite) releaseNames(job.key); job = null; }
 function dropRec(key, rec) {
-  scene.remove(rec.group); staticChanged();
+  scene.remove(rec.group); staticChangedIn(tileBox(rec.t));
   rec.group.traverse((m) => { if (m.geometry) m.geometry.dispose(); });
   removeBoxes(key + '#d'); if (!rec.lite) releaseNames(key);
   for (const fn of listeners.unloaded) fn(rec.t, rec);
