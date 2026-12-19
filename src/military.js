@@ -296,8 +296,20 @@ export function aimMG(v, tx, ty, tz, dt) {
   const M = v.mesh.userData.tank?.mg; if (!M) return;
   const p = M.pivot.getWorldPosition(_g), dx = tx - p.x, dy = ty - p.y - 0.46, dz = tz - p.z;
   const yaw = angDiff(v.h, Math.atan2(dx, dz)), pitch = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.35, 0.9);
-  v.mgY = (v.mgY || 0) + clamp(angDiff(v.mgY || 0, yaw), -4 * dt, 4 * dt);
-  v.mgP = (v.mgP || 0) + clamp(pitch - (v.mgP || 0), -3 * dt, 3 * dt);
+  // (Dain 2026-12-19: "make aim for passengers in tanks better": it swung at 4 rad/s and lagged well behind the
+  // crosshair, and the rounds went down the barrel, not at the crosshair) a quick, eased swing, and the aim point kept
+  // for the rounds
+  const ky = 1 - Math.exp(-16 * dt), ry = angDiff(v.mgY || 0, yaw);
+  v.mgY = (v.mgY || 0) + clamp(ry * ky, -9 * dt, 9 * dt);
+  v.mgP = (v.mgP || 0) + clamp((pitch - (v.mgP || 0)) * ky, -7 * dt, 7 * dt);
+  (v.mgTgt ||= { x: 0, y: 0, z: 0 }); v.mgTgt.x = tx; v.mgTgt.y = ty; v.mgTgt.z = tz; v.mgOn = Math.abs(angDiff(v.mgY, yaw)) < 0.2 && Math.abs(pitch - v.mgP) < 0.2;
+}
+// the direction a round leaves in: straight at the crosshair's point once the gun is on it, else down the barrel
+const _fd = { x: 0, y: 0, z: 1 };
+function fireDir(v, o) {
+  const T = v.mgTgt;
+  if (T && v.mgOn) { const dx = T.x - o.x, dy = T.y - o.y, dz = T.z - o.z, L = Math.hypot(dx, dy, dz); if (L > 1) { _fd.x = dx / L; _fd.y = dy / L; _fd.z = dz / L; return _fd; } }
+  return mgDir(v);
 }
 const _gd = { x: 0, y: 0, z: 1 };
 function mgDir(v) { const yaw = v.h + (v.mgY || 0), p = v.mgP || 0; _gd.x = Math.sin(yaw) * Math.cos(p); _gd.y = Math.sin(p); _gd.z = Math.cos(yaw) * Math.cos(p); return _gd; }
@@ -308,8 +320,8 @@ export function tankMG(v, dt) {
   let last = null;
   while (v.mgT <= 0) {
     v.mgT += 0.09;
-    const o = mgMuzzle(v), d = mgDir(v), oo = { x: o.x, y: o.y, z: o.z };
-    const dd = { x: d.x + (Math.random() - 0.5) * 0.016, y: d.y + (Math.random() - 0.5) * 0.016, z: d.z + (Math.random() - 0.5) * 0.016 };
+    const o = mgMuzzle(v), oo = { x: o.x, y: o.y, z: o.z }, d = fireDir(v, oo);
+    const dd = { x: d.x + (Math.random() - 0.5) * 0.009, y: d.y + (Math.random() - 0.5) * 0.009, z: d.z + (Math.random() - 0.5) * 0.009 };
     const hit = ctx.raycast(oo, dd, MG.range, v);
     ctx.applyHit(hit, MG, dd); ctx.bulletMarks(hit, dd);
     v.rounds = (v.rounds || 0) + 1;
@@ -319,7 +331,7 @@ export function tankMG(v, dt) {
     last = hit.p;
   }
   fx.muzzleFlash(mgMuzzle(v), mgDir(v), 0.9);
-  v.mgFire = 0.25;
+  v.mgFire = 0.25; ctx.shake?.(0.06);
   if (performance.now() - (v.repAt || 0) > 1000) { v.repAt = performance.now(); ctx.report('gunfire', v.x, v.z); }
   return last;
 }

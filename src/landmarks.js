@@ -73,11 +73,7 @@ const MODELS = [
   { file: 'figge', x: 109, z: 340, y: 3.4, clear: [[109, 340, 46, 18]], solid: [[109, 340, 46, 18, 19, 7], [66, 340, 4, 18, 7], [152, 340, 4, 18, 7],
     ...roomWalls(109, 340, 0, 78, 36, 7, [['n', -3, 3]]), [141.5, 350, 2.5, 6, 3, 0]] }, // grand lobby (figge_int) from 2nd St; the stair
   { file: 'banktower', x: 141, z: 164.7, y: 8.0, clear: [[141, 164.7, 13.5, 21]], solid: [[141, 164.7, 15.2, 22.9, 68, 14], [141, 179, 15.2, 8.6, 14],
-    ...roomWalls(141, 157, 0, 27, 26, 14, [['n', -2, 2]]),
-    // what stands in the hall (the model makes no collision inside its walk-in rooms): the four columns, the teller counter
-    // with its iron cage, the three writing desks
-    [136.5, 150, 0.62, 0.62, 13.5], [136.5, 164, 0.62, 0.62, 13.5], [148.5, 150, 0.62, 0.62, 13.5], [148.5, 164, 0.62, 0.62, 13.5],
-    [131, 158.5, 0.52, 8.5, 2.7], [140.5, 152, 1.52, 0.52, 1.1], [140.6, 157, 1.52, 0.52, 1.1], [140.7, 162, 1.52, 0.52, 1.1]], open: [[141, 142.4, 2, 1.9]] }, // banking hall (banktower_int) from 3rd St (open: the front door's way in, kept clear of the model's own collision)
+    ...roomWalls(141, 157, 0, 27, 26, 14, [['n', -2, 2]])], open: [[141, 142.4, 2, 1.9]] }, // the banking hall (bankhall.js builds it and what stands in it) from 3rd St (open: the front door's way in, kept clear of the model's own collision)
   { file: 'putnam', x: 189.5, z: 215.7, y: 6.3, clear: [[189.5, 215.7, 8.5, 20.5]], solid: [[189.5, 215.7, 10.2, 22.1, 49]] },
   { file: 'cityhall', x: 81.5, z: -27.5, y: 12.6, clear: [[81.7, -27.5, 21, 15]], solid: [[81.7, -27.5, 22.9, 17.2, 46, 5], [81.5, -12.85, 3.8, 3.8, 31, 5], [60.2, -27.5, 1.4, 17.2, 6],
     [103, -27.5, 1.6, 17.2, 6], [81.7, -43, 22.9, 1.7, 6], [68.55, -13.4, 9.75, 3.1, 6], [94.65, -13.4, 9.95, 3.1, 6],
@@ -126,7 +122,7 @@ MODELS.push(
   INT('blackhawk_int', 451.6, 96.5, 7.5, [['Hotel Blackhawk', 451.6, 109.2, 24, 18.4, 8.5]]),
   INT('adler_int', 342.4, 91.2, 8.6, [['Adler Theatre', 342.4, 104.7, 20, 9.4, 5.8], ['Adler Theatre', 342.4, 86.05, 37.8, 25.1, 14]]),
   INT('figge_int', 109, 340, 3.4, [['Figge Art Museum', 109, 340, 78, 36, 6]]),
-  INT('banktower_int', 141, 164.7, 8.0, [['Davenport Bank', 141, 157, 27, 26, 11]]),
+  // (the Davenport Bank's hall is built by bankhall.js now: its floor over the ground, Dain 2026-12-19)
   INT('cityhall_int', 81.5, -27.5, 12.6, [['City Hall', 81.5, -12.85, 5.6, 7.3, 4], ['City Hall', 81.5, -28.75, 39, 24.5, 4]]),
   INT('rivercenter_int', 461, 172, 5.1, [['RiverCenter', 415.5, 155.25, 29, 25.5, 12], ['RiverCenter', 465, 172, 70, 54, 10]]),
   INT('ambrose_int', -287, -1693, 45.7, [['Ambrose Hall', -292.15, -1706.1, 4.5, 10.4, 4], ['Ambrose Hall', -289.4, -1694.45, 21.8, 12.9, 4], ['Ambrose Hall', -297.55, -1685.75, 62.1, 4.5, 3.8]]),

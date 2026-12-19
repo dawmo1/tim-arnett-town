@@ -856,7 +856,7 @@ const connecting = connect().then(async (ok) => {
   if (profile && profile.pos && typeof profile.pos.x === 'number') savedPos = profile.pos;
   me.name = STORY ? 'Flynn' : storedName || cleanName(profile && profile.n) || randomName();
   me.look = STORY ? storyLook() : profile && Array.isArray(profile.look) ? normLook(profile.look) : randomLook();
-  if (profile?.prop) property.setData(profile.prop); // (your places: spawn choices on the Play map)
+  if (profile?.prop) property.setData(profile.prop, false); // (your places: spawn choices on the Play map; nothing refunded yet)
   property.ready(); // the listings (property.js): For Sale signs, your blips, the Play map's homes
   if (STORY) menuDefault('story');
   else if (savedPos) menuDefault('last'); // most people carry on where they left off: build those streets
@@ -2454,6 +2454,8 @@ function underY(x, z, y) {
 }
 // for ragdolls (src/ragdoll.js): a roof or model floor below a torso at y (not the ground: the physics has that)
 setFloorFn((x, z, y) => {
+  const r = interior.room; // (a hall's floor can stand over the ground: the Davenport Bank's does)
+  if (r?.hall && !r.storey && Math.abs(y - r.y) < 2.5 && r.y > W.terrainHeight(x, z) + 0.05) return r.y;
   const f = Math.max(W.surfaceHeight(x, z, y - 0.75), floorAt(x, z, y - 0.05, 0));
   return f > W.terrainHeight(x, z) + 0.5 ? f : -Infinity;
 });
@@ -5201,7 +5203,10 @@ function updateCamera(dt) {
   // aiming from a vehicle (a drive-by, or a passenger leaning out): the camera comes in over the shooter's shoulder at
   // their seat instead of the chase cam behind the car, and stops swinging back behind the nose (not the jet or tank:
   // their own sights; not planes)
-  const vAim = !!me.veh && aimZoom && !me.veh.T.plane && !((me.veh.T.jet || me.veh.T.tank) && !me.seat);
+  // the tank's roof gunner always looks over the gun's shoulder, close and steady (Dain 2026-12-19: "aim for passengers
+  // in tanks ... its pretty bad": it used to be the driver's springy chase cam 14 m behind the turret)
+  const gunner = !!me.veh && me.veh.T.tank && me.seat === 1 && !me.dead;
+  const vAim = gunner || (!!me.veh && aimZoom && !me.veh.T.plane && !((me.veh.T.jet || me.veh.T.tank) && !me.seat));
   // aiming eases in and out (combat.js aimBlend): zoom, shoulder offset and field of view all follow one smooth blend
   const ab = me.dead ? 0 : combat.aimBlend();
   baseFov += (70 + clamp(spd - 15, 0, 30) * 0.45 + (me.veh && me.veh.boosting ? 8 : 0) - baseFov) * Math.min(1, dt * 3);
@@ -5223,7 +5228,7 @@ function updateCamera(dt) {
   if (me.dead) { deathSpin += dt; camYaw += dt * 0.35; camPitch += (1.0 - camPitch) * Math.min(1, dt * 1.2); }
   // the chase cam trails the car a little (springy), so turns and speed read clearly
   let tx = me.veh ? me.veh.x : me.x, tz = me.veh ? me.veh.z : me.z;
-  const vab = vAim ? ab : 0, vSeat = vab > 0.01 ? seatPos(me.veh, me.seat || 0) : null; // (eases with the aim blend)
+  const vab = gunner ? 1 : vAim ? ab : 0, vSeat = vab > 0.01 ? seatPos(me.veh, me.seat || 0) : null; // (eases with the aim blend)
   if (vSeat) { tx += (vSeat.x - tx) * vab; tz += (vSeat.z - tz) * vab; }
   const diving = me.swim && swim.under() && !me.veh;
   const ty = me.veh ? (vSeat ? me.veh.y + 1.7 + ((me.veh.T.bike ? vSeat.y + 1.45 : Math.max(vSeat.y + 1.25, me.veh.y + me.veh.T.hgt + 0.45)) - me.veh.y - 1.7) * vab : me.veh.y + 1.7) : diving ? me.y + swim.BODY + 0.35 : me.swim ? W.WATER_Y - 0.15 : me.y + 1.6 + 0.08 * ab;
@@ -5441,7 +5446,7 @@ setInterval(() => {
 }, 8000);
 setInterval(() => { if (playing && !document.hidden) tickInterest(net.now()); }, 5000); // bank interest, once a game day (economy.js)
 property.initProperty(scene, {
-  saved: () => markDirty(), feed: (t) => ui.addFeed(t), announce: (t, sub) => ui.announce(t, sub, '#8fe38a'), sound: (k) => (k === 'goal' ? fx.soundGoal() : fx.soundCash()),
+  saved: () => markDirty(), feed: (t) => ui.addFeed(t), announce: (t, sub) => ui.announce(t, sub, '#8fe38a'), refund: (n, why) => addBank(n, why), sound: (k) => (k === 'goal' ? fx.soundGoal() : fx.soundCash()),
   night: () => weather.night > 0.5, waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
 });
 fur.initFurniture({ pay: (n, why) => payFromBank(n, why), saved: () => markDirty(), flash: (t) => ui.flashPrompt(t), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundUi?.(k)),

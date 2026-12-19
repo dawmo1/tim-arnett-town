@@ -1,5 +1,5 @@
 // The bank heist's place (src/heist.js runs the job): the Davenport Bank Building's banking hall on 3rd St at Main (the
-// landmark's own walk-in hall, landmarks.js banktower_int: 27 x 26 m, the door in the middle of the north wall, the
+// hall bankhall.js builds: 27 x 26 m, the door in the middle of the north wall, the
 // teller line down the west side, four columns and three writing desks), plus what the heist adds to it:
 // - a steel staff door in the south-east corner ("STAFF ONLY"): the stairs down to the vault
 // - two security cameras high in the corners, and the power box outside on the Main St wall (cut it: cameras off)
@@ -16,17 +16,17 @@ import { mat } from './character.js';
 import { textTexture } from './util.js';
 import * as interior from './interiors.js';
 import { setLandmarkCut } from './landmarks.js';
+import * as hall from './bankhall.js';
 
 export const BANK = { x: 141, z: 157, name: 'Davenport Bank' };
 export const HALL = { x0: 127.5, x1: 154.5, z0: 144, z1: 170 };
 export const DOOR = { x: 141, z: 143.2 };     // just outside the front door (3rd St)
 export const INSIDE = { x: 141, z: 145.6 };   // just inside it
 export const STAIRS = { x: 151.6, z: 168.9 }; // in front of the staff door (inside the hall)
-export const POWER = { x: 156.95, z: 176.5 }; // the power box on the Main St wall (outside), and where you stand to cut it
-export const POWER_AT = { x: 157.9, z: 176.5 };
+export const POWER = { x: 156.22, z: 176.5 }; // the power box on the Main St wall (outside: x = the wall's face), and where you stand to cut it
+export const POWER_AT = { x: 157.4, z: 176.5 };
 export const CAR = { x: 161.5, z: 160 };      // the getaway car waits round here (Main St, beside the bank)
 export const NEAR = 180;                      // the heist's props are built within this of the bank
-const CH = 13.5;                              // the hall's ceiling
 // what blocks a guard's or a camera's view in the hall (columns full height; the counter and desks only when you crouch)
 const COLS = [[136.5, 150], [136.5, 164], [148.5, 150], [148.5, 164]];
 const HBLOCK = COLS.map(([x, z]) => [x - 0.6, z - 0.6, x + 0.6, z + 0.6]);
@@ -159,6 +159,32 @@ function coneMesh(g, x, y, z) {
   m.rotation.z = 0; return piv;
 }
 
+// ---------- the power box on the Main St wall (always there; the heist cuts it) ----------
+let PB = null;
+function buildPower(scene) {
+  const t = tex(), pg = new THREE.Group(); scene.add(pg);
+  // the power box on the Main St wall outside, bolted to it: a backplate, the cabinet, its door (swings open when it's
+  // cut), conduit up the wall and into it, a meter, the warning sign, a status lamp
+  const py = W.groundHeight(POWER_AT.x, POWER_AT.z), wx = POWER.x, pz = POWER.z;
+  bx(pg, 0x3a3f43, 0.04, 1.75, 1.3, wx + 0.02, py + 0.25, pz); // backplate
+  bx(pg, 0x5f6a70, 0.34, 1.35, 1.0, wx + 0.04 + 0.17, py + 0.45, pz); // cabinet
+  bx(pg, 0x4b5459, 0.38, 0.06, 1.06, wx + 0.04 + 0.19, py + 1.8, pz); // its hood
+  const pdoor = new THREE.Group(); pdoor.position.set(wx + 0.39, py + 0.5, pz + 0.48); pg.add(pdoor); // (hinged on its south edge)
+  bx(pdoor, 0x6f7b82, 0.04, 1.25, 0.94, 0.0, 0, -0.47); bx(pdoor, 0x222222, 0.06, 0.12, 0.04, 0.03, 0.6, -0.85); // the leaf, the handle
+  const ps = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.38), t.pbox); ps.position.set(0.025, 0.85, -0.47); ps.rotation.y = Math.PI / 2; pdoor.add(ps);
+  bx(pg, 0x22272b, 0.3, 1.2, 0.86, wx + 0.2, py + 0.52, pz); // the inside (seen with the door open): breakers
+  for (let i = 0; i < 6; i++) bx(pg, i % 2 ? 0xb71c1c : 0x2e7d32, 0.04, 0.12, 0.08, wx + 0.36, py + 0.75 + (i >> 1) * 0.3, pz - 0.2 + (i % 2) * 0.4);
+  bx(pg, 0x3a3f43, 0.1, 2.9, 0.1, wx + 0.05, py + 1.85, pz - 0.32); bx(pg, 0x3a3f43, 0.1, 2.9, 0.1, wx + 0.05, py + 1.85, pz + 0.32); // conduit up the wall
+  bx(pg, 0x3a3f43, 0.16, 0.06, 0.16, wx + 0.05, py + 4.6, pz - 0.32); bx(pg, 0x3a3f43, 0.16, 0.06, 0.16, wx + 0.05, py + 4.6, pz + 0.32); // (into the wall)
+  bx(pg, 0x8e959c, 0.12, 0.3, 0.3, wx + 0.06, py + 2.1, pz + 0.75); const mf = new THREE.Mesh(new THREE.CircleGeometry(0.1, 16), t.glass); mf.position.set(wx + 0.125, py + 2.25, pz + 0.75); mf.rotation.y = Math.PI / 2; pg.add(mf); // the meter
+  for (const dy of [0.5, 1.6]) bx(pg, 0x2b2f33, 0.06, 0.06, 1.16, wx + 0.03, py + dy, pz); // the brackets
+  const plamp = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), t.green); plamp.position.set(wx + 0.42, py + 1.66, pz - 0.3); pg.add(plamp);
+  addBoxes('bank-power', [makeBox(wx + 0.2, pz, 1, 0, 0.2, 0.55, py - 1, 3)]);
+  PB = { g: pg, pdoor, plamp, py };
+}
+function dropPower() { if (!PB) return; removeBoxes('bank-power'); PB.g.parent?.remove(PB.g); PB.g.traverse((m) => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); }); PB = null; }
+export function powerState(cut) { if (!PB) return; PB.plamp.material = cut ? tex().red : tex().green; PB.pdoor.rotation.y = cut ? 1.9 : 0; } // (the door swings out on its south hinge)
+
 // ---------- the hall's additions (built near the bank while a heist or a scouting job needs them) ----------
 let H = null;
 export const hallBuilt = () => !!H;
@@ -180,19 +206,12 @@ export function buildHall(scene) {
   void pad;
   // cameras up in two corners, with their cones
   const cams = HALL_CAMS.map(([x, z, h, ch]) => ({ sw: camMesh(g, x, y + ch, z, h), cone: coneMesh(g, x, y, z) }));
-  // the power box on the Main St wall outside
-  const py = W.groundHeight(POWER_AT.x, POWER_AT.z);
-  bx(g, 0x5f6a70, 0.35, 1.3, 1.0, POWER.x + 0.1, py + 0.5, POWER.z);
-  const pdoor = bx(g, 0x6f7b82, 0.05, 1.2, 0.92, POWER.x + 0.3, py + 0.55, POWER.z);
-  const ps = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.38), t.pbox); ps.position.set(POWER.x + 0.335, py + 1.35, POWER.z); ps.rotation.y = Math.PI / 2; g.add(ps);
-  bx(g, 0x3a3f43, 0.12, 2.6, 0.12, POWER.x + 0.12, py + 1.8, POWER.z - 0.3); // conduit up the wall
-  const plamp = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), t.green); plamp.position.set(POWER.x + 0.34, py + 1.62, POWER.z + 0.3); g.add(plamp);
-  boxes.push(makeBox(POWER.x + 0.1, POWER.z, 1, 0, 0.2, 0.5, py - 1, 3));
   addBoxes('heist-hall', boxes);
-  H = { g, door, padLed, cams, pdoor, plamp, y };
+  H = { g, door, padLed, cams, y };
+  hall.staffDoor(false);
   return H;
 }
-export function dropHall() { if (!H) return; removeBoxes('heist-hall'); H.g.parent?.remove(H.g); H.g.traverse((m) => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); }); H = null; }
+export function dropHall() { if (!H) return; hall.staffDoor(true); powerState(false); removeBoxes('heist-hall'); H.g.parent?.remove(H.g); H.g.traverse((m) => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); }); H = null; }
 // each frame: t (s since the job began), what's on (power cut, door open, cameras live)
 export function hallState(t, o) {
   if (!H) return;
@@ -200,8 +219,7 @@ export function hallState(t, o) {
     const live = !o.power, h = camHeading(HALL_CAMS[i], t, i);
     c.sw.rotation.y = h; c.cone.rotation.y = h; c.cone.visible = live && o.cones; c.sw.userData.led.material = live ? tex().red : tex().dark;
   });
-  H.plamp.material = o.power ? tex().red : tex().green;
-  H.pdoor.rotation.y = o.power ? -1.2 : 0;
+  powerState(o.power);
   H.padLed.material = o.door ? tex().green : tex().red;
   H.doorK = (H.doorK || 0) + ((o.door ? 1 : 0) - (H.doorK || 0)) * Math.min(1, (o.dt || 0.016) * 3);
   H.door.rotation.y = -H.doorK * 1.6; // (swings open into the hall)
@@ -260,9 +278,9 @@ export function buildVault(scene) {
   const face = new THREE.Mesh(new THREE.ExtrudeGeometry(holed(-2.75, 2.75, VCH - 0.36, HR), { depth: 0.12, bevelEnabled: false, curveSegments: 40 }), t.vplate); face.position.set(0, 0, FZ); g.add(face);
   bx(g, t.vplate, 5.5, 0.36, 0.2, 0, VCH - 0.36, FZ + 0.06); // (the band over it, under the ceiling)
   const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(HR, HR, 1.05, 48, 1, true), t.vsleeve); sleeve.rotation.x = Math.PI / 2; sleeve.position.set(0, CY, VDOOR - 0.02); g.add(sleeve);
-  for (const [r, tb, z] of [[HR + 0.05, 0.11, FZ - 0.01], [HR + 0.3, 0.035, FZ - 0.005]]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(r, tb, 10, 56), t.steel); ring.position.set(0, CY, z); g.add(ring); }
+  for (const [r, tb, z] of [[HR + 0.32, 0.09, FZ - 0.01], [HR + 0.5, 0.035, FZ - 0.005]]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(r, tb, 10, 56), t.steel); ring.position.set(0, CY, z); g.add(ring); }
   const rivet = new THREE.CylinderGeometry(0.045, 0.05, 0.05, 10);
-  for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2, m = new THREE.Mesh(rivet, t.steel); m.rotation.x = Math.PI / 2; m.position.set(Math.cos(a) * (HR + 0.45), CY + Math.sin(a) * (HR + 0.45), FZ - 0.02); if (m.position.y > 0.12 && m.position.y < VCH - 0.42) g.add(m); }
+  for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2, m = new THREE.Mesh(rivet, t.steel); m.rotation.x = Math.PI / 2; m.position.set(Math.cos(a) * (HR + 0.66), CY + Math.sin(a) * (HR + 0.66), FZ - 0.02); if (m.position.y > 0.12 && m.position.y < VCH - 0.42) g.add(m); }
   for (const xx of [-2.55, 2.55]) for (let k = 0; k < 9; k++) { const m = new THREE.Mesh(rivet, t.steel); m.rotation.x = Math.PI / 2; m.position.set(xx, 0.25 + k * 0.35, FZ - 0.02); g.add(m); }
   const np = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.24), t.vname); np.position.set(0, VCH - 0.18, FZ + 0.06 - 0.101); np.rotation.y = Math.PI; g.add(np);
   // the hinge: two knuckles on the wall (they stay), arms on the door (they swing)
@@ -279,6 +297,12 @@ export function buildVault(scene) {
   for (let k = 0; k < 7; k++) { const grv = new THREE.Mesh(new THREE.TorusGeometry(DR + 0.001, 0.012, 4, 56), t.dark); grv.position.z = -DT / 2 + 0.1 + k * 0.07; door.add(grv); } // (machined grooves round the rim)
   const front = new THREE.Mesh(new THREE.CircleGeometry(DR - 0.08, 56), t.vdoor); front.position.z = -DT / 2 - 0.035; front.rotation.y = Math.PI; door.add(front);
   const lip = new THREE.Mesh(new THREE.TorusGeometry(DR - 0.06, 0.05, 8, 56), t.steel); lip.position.z = -DT / 2 - 0.01; door.add(lip);
+  // the door's front flange: wider than the opening, so shut it seals the ring round the drum (Dain 2026-12-19: "the vault
+  // door has edges around it that let you see in the vault"); a stepped bezel on it, a dark seal behind
+  const flange = new THREE.Mesh(new THREE.RingGeometry(DR - 0.1, HR + 0.2, 64), t.steel); flange.position.z = -DT / 2 - 0.004; flange.rotation.y = Math.PI; door.add(flange);
+  const dseal = new THREE.Mesh(new THREE.RingGeometry(DR - 0.1, HR + 0.2, 64), t.dark); dseal.position.z = -DT / 2 + 0.03; door.add(dseal);
+  const bez = new THREE.Mesh(new THREE.TorusGeometry(HR + 0.17, 0.045, 8, 64), t.steel); bez.position.z = -DT / 2 - 0.03; door.add(bez);
+  for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2, rv = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.04, 8), t.steel); rv.rotation.x = Math.PI / 2; rv.position.set(Math.cos(a) * (HR + 0.05), Math.sin(a) * (HR + 0.05), -DT / 2 - 0.02); door.add(rv); }
   const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 1.02, 0.05, 48), t.steel); boss.rotation.x = Math.PI / 2; boss.position.z = -DT / 2 - 0.06; door.add(boss);
   for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2, b = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.3, 12), t.steel); b.position.set(Math.cos(a) * (DR + 0.1), Math.sin(a) * (DR + 0.1), 0.05); b.rotation.z = a - Math.PI / 2; door.add(b); } // locking bolts
   // the wheel: a hub and six spokes with knobs; a combination dial above it; the arms back to the hinge
@@ -349,6 +373,17 @@ export function buildVault(scene) {
   for (const z of [3.0, 6.0, 9.0]) bx(g, 0x5e646a, VW * 2 - 2, 0.3, 0.25, 0, VCH - 0.3, z);
   for (const z of [2.4, 4.8, 7.2]) bx(g, 0x63696f, VW * 2 - 2.2, 0.01, 0.05, 0, 0.001, z);
   for (const [lx, lz] of [[-3, 4.5], [3, 4.5], [-3, 8], [3, 8]]) { bx(g, t.lamp, 0.5, 0.05, 0.5, lx, VCH - 0.42, lz); bx(g, t.dark, 0.55, 0.22, 0.03, lx, VCH - 0.62, lz - 0.27); bx(g, t.dark, 0.55, 0.22, 0.03, lx, VCH - 0.62, lz + 0.27); }
+  // the antechamber dressed like the hall upstairs: checkered marble, ashlar over the wainscot, a coffered ceiling;
+  // the vault itself gets a polished steel floor
+  { const HM = hall.mats(), pl = (m, w, h, x, yy, z, ry, rx, su, sv) => { const ge = new THREE.PlaneGeometry(w, h), a = ge.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * su, a.getY(i) * sv); const me = new THREE.Mesh(ge, m); me.position.set(x, yy, z); me.rotation.set(rx, ry, 0, 'YXZ'); me.receiveShadow = true; g.add(me); return me; };
+    const AZ0 = VZ0, AZ1 = VDOOR - 0.57, AL = AZ1 - AZ0, AM = (AZ0 + AZ1) / 2;
+    pl(HM.floor, VW * 2, AL, 0, 0.003, AM, 0, -Math.PI / 2, VW, AL / 2);
+    pl(HM.coffer, VW * 2, AL, 0, VCH - 0.004, AM, 0, Math.PI / 2, VW * 2 / 1.6, AL / 1.6);
+    for (const sgn of [-1, 1]) pl(HM.ashlar, AL, VCH - 1.15, sgn * (VW - 0.005), 1.15 + (VCH - 1.15) / 2, AM, -sgn * Math.PI / 2, 0, AL / 2.4, (VCH - 1.15) / 2.4);
+    for (const sgn of [-1, 1]) pl(HM.ashlar, VW - 1.8, VCH - 1.15, sgn * (VW / 2 + 0.9), 1.15 + (VCH - 1.15) / 2, AZ0 + 0.005, 0, 0, (VW - 1.8) / 2.4, (VCH - 1.15) / 2.4);
+    const vf = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.22, metalness: 0.8 });
+    pl(vf, VW * 2 - 2, VZ1 - VDOOR - 0.45, 0, 0.003, (VDOOR + 0.45 + VZ1) / 2, 0, -Math.PI / 2, 1, 1);
+  }
   addBoxes(owner, boxes);
   R = { kind: 'heistvault', under: true, store: { name: 'Bank vault', alarmed: false, alarm: false, progress: 0, cooldown: 0 },
     group: g, owner, people: [], x: VAULT.x, y, z: VAULT.z, w: VW * 2, d: VZ1 - VZ0, cs: 1, sn: 0, exit: null, ceil: VCH - 0.2, half: [VW, (VZ1 - VZ0) / 2], story: true,
@@ -522,7 +557,10 @@ function buildFront(scene) {
 function dropFront() { if (!FD) return; removeBoxes('bank-front'); setLandmarkCut(null); FD.g.parent?.remove(FD.g); FD.g.traverse((m) => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); }); FD = null; }
 export function frontTick(scene, me, dt, others = []) {
   const mx = me.veh ? me.veh.x : me.x, mz = me.veh ? me.veh.z : me.z;
-  if (!scene || Math.hypot(mx - 141, mz - FRONT_Z) > 150 || me.y < W.groundHeight(BANK.x, BANK.z) - 100) { dropFront(); return; }
+  if (!scene || Math.hypot(mx - 141, mz - FRONT_Z) > 150 || me.y < W.groundHeight(BANK.x, BANK.z) - 100) { dropFront(); if (!scene || Math.hypot(mx - 141, mz - FRONT_Z) > 170) { hall.drop(); dropPower(); } return; }
+  if (!hall.built()) { hall.build(scene); if (!hall.built()) return; } // (the hall first: the doors hang at its floor)
+  if (PB && Math.abs(PB.py - W.groundHeight(POWER_AT.x, POWER_AT.z)) > 0.3) dropPower();
+  if (!PB) buildPower(scene);
   if (FD && Math.abs(FD.y - hallY()) > 0.3) dropFront(); // (the hall loaded after: its floor height)
   if (!FD) FD = buildFront(scene);
   const by = (p) => p && Math.abs(p.x - 141) < 3.4 && Math.abs(p.z - FRONT_Z) < 3.6 && Math.abs((p.y ?? FD.y) - FD.y) < 3;

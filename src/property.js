@@ -60,6 +60,10 @@ export function ready() {
 export const title = (p) => p.name || p.addr; // "Mississippi Lofts", or a house's street address
 export const fullName = (p) => (p.name ? `${p.name}${p.unit ? ', ' + p.unit : ''}` : p.addr);
 const own = new Set();
+// listings taken out of the game: whoever owned one gets its price back into the bank and its cars go to the lot
+// (Dain 2026-12-19: Loft 5A in the Wells Fargo Building was the heist bank's own building)
+const RETIRED = { 'dav-wells': { price: 24000, name: 'Wells Fargo Building, Loft 5A' } };
+const refunded = new Set(); // (this session: the profile can be applied more than once before it's saved again)
 // a listing taken off the market (nosale) is shown only to whoever already owns it
 export const listed = (p) => !!p && (!p.nosale || own.has(p.id));
 // places whose garage has the mod shop upgrade (saved as prop.m)
@@ -83,9 +87,18 @@ export function data(inside) {
   if (m.length) d.m = m;
   return d;
 }
-export function setData(d) {
+export function setData(d, apply = true) { // apply: the profile is going live (refunds for retired listings)
   own.clear();
-  if (d && Array.isArray(d.o)) for (const id of d.o.slice(0, 40)) if (typeof id === 'string') own.add(id);
+  const gone = [];
+  if (d && Array.isArray(d.o)) for (const id of d.o.slice(0, 40)) if (typeof id === 'string') { if (RETIRED[id]) gone.push(id); else own.add(id); }
+  for (const id of gone) {
+    if (!apply || refunded.has(id)) continue; refunded.add(id);
+    const r = RETIRED[id], moved = garage.evict(id); F.forget(id);
+    ctx?.refund?.(r.price, `${r.name} bought back`);
+    ctx?.announce('PROPERTY BOUGHT BACK', `${r.name} is no longer for sale: $${r.price.toLocaleString()} back to your bank`);
+    if (moved) ctx?.feed(`${moved} car${moved > 1 ? 's' : ''} moved to the Arnett Auto lot`);
+    ctx?.saved();
+  }
   lastIn = d && typeof d.l === 'string' && own.has(d.l) ? d.l : '';
   shopIn.clear(); if (d && Array.isArray(d.m)) for (const id of d.m.slice(0, 40)) if (typeof id === 'string' && own.has(id)) shopIn.add(id);
   slots();
