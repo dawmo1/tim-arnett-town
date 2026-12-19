@@ -227,7 +227,7 @@ export function animateCharacter(c, dt, st) {
   // st.wmodel names the model; older callers just say weapon: 'gun' | 'bat'
   holdWeapon(c, st.wmodel !== undefined ? st.wmodel : st.weapon === 'gun' ? 'pistol' : st.weapon === 'bat' ? 'bat' : null);
   c.animSpeed = st.speed || 0;
-  setExpression(c, !!(st.cower || st.handsUp || st.beg || st.scared || st.flee));
+  setExpression(c, !!(st.cower || st.handsUp || st.beg || st.scared || st.flee || st.reel || st.holdFace || st.daze || st.panic));
   animate(c, dt, st);
   supportHand(c, dt, !!(c.held && !LONG.has(c.heldName) && st.aim && st.weapon === 'gun' && !(st.reload > 0) && !st.drive && !st.sit && !st.swim && !st.act && !st.coverPose && !st.melee && !st.dead));
   if (!c.held || !LONG.has(c.heldName)) { c.gunAt = null; return; }

@@ -615,6 +615,54 @@ function coverArms(P, cv, st) {
   else { armsUp(P, near, 12, 0, 26, -24); armsUp(P, far, -16, 0, -6, -40); } // palm flat to the wall
 }
 
+// ---------- staggering from a blow (npc.js: st.reel = { k 0..1, kind, sx }, or true from another player's screen) ----------
+// A couple of quick steps backwards (the walk cycle run in reverse), the body thrown the way the blow went: a head shot
+// snaps the head back and flings the arms out for balance, a gut shot folds them over with the arms round the middle, a
+// side blow twists them away with one arm out.
+function reelPose(P, r, ch, t, dt) {
+  let k, kind = 'head', sx = 1;
+  if (r === true) { ch.reelT = ((ch.reelT || 0) + dt) % 0.9; k = 0.15 + (ch.reelT / 0.9) * 0.5; } else { k = clamp01(r.k); kind = r.kind || 'head'; sx = r.sx || 1; }
+  const a = k < 0.12 ? sm(k / 0.12) : 1 - sm((k - 0.12) / 0.88);
+  ch.reelPh = (ch.reelPh || 0) + (kind === 'back' ? 1 : -1) * dt * (6 + 8 * a); // feet scrambling backwards (forwards, hit from behind), slowing as they catch themselves
+  locomote(P, ch.reelPh, 1.1 + 1.6 * a, 0.25 * a, ch);
+  P.root[1] -= 0.05 * a; add(P, 'thighL', -8 * a); add(P, 'thighR', -8 * a); add(P, 'shinL', 12 * a); add(P, 'shinR', 12 * a);
+  if (kind === 'gut') {
+    add(P, 'spine', 34 * a); add(P, 'chest', 14 * a); add(P, 'head', 6 * a);
+    armsUp(P, 'L', -38 * a, 0, -14 * a, -60 - 50 * a); armsUp(P, 'R', -38 * a, 0, -14 * a, -60 - 50 * a);
+  } else if (kind === 'side' || kind === 'back') {
+    const f = kind === 'back' ? 1 : 0;
+    add(P, 'spine', (6 + 20 * f) * a, 26 * sx * a * (1 - f), 16 * sx * a * (1 - f)); add(P, 'chest', 0, 14 * sx * a * (1 - f));
+    add(P, 'head', -10 * a, -16 * sx * a * (1 - f), 14 * sx * a * (1 - f));
+    armsUp(P, sx > 0 ? 'L' : 'R', -50 * a, 0, 60 * a, -30); armsUp(P, sx > 0 ? 'R' : 'L', -70 * a, 0, 20 * a, -70 * a);
+  } else { // head
+    add(P, 'spine', -14 * a, 0, 6 * sx * a); add(P, 'chest', -10 * a); add(P, 'neck', -8 * a); add(P, 'head', -22 * a, 10 * sx * a);
+    armsUp(P, 'L', -46 * a, 0, 58 * a, -28 - 20 * a); armsUp(P, 'R', -46 * a, 0, 58 * a, -28 - 20 * a);
+  }
+}
+// hands to the face after a punch to the head (st.holdFace), or dazed: one hand to the head, swaying (st.daze)
+function faceHold(P, t, ch, daze) {
+  if (daze) {
+    const w = Math.sin(t * 2.6 + ch.seed);
+    armsUp(P, 'R', -150, 0, 30, -132); add(P, 'head', 12 + Math.sin(t * 1.9) * 6, 0, w * 10); add(P, 'neck', 0, 0, w * 5);
+    armsUp(P, 'L', -10, 0, 26, -30); add(P, 'hips', 0, 0, w * 5); add(P, 'spine', 6, 0, -w * 6); P.root[0] += w * 0.03;
+    add(P, 'thighL', -6); add(P, 'thighR', -6); add(P, 'shinL', 10); add(P, 'shinR', 10); P.root[1] -= 0.03;
+    return;
+  }
+  const tr = Math.sin(t * 17 + ch.seed) * 1.5;
+  armsUp(P, 'L', -58 + tr, 0, -16, -138); armsUp(P, 'R', -58 - tr, 0, -16, -138);
+  set(P, 'handL', 0, 0, 30); set(P, 'handR', 0, 0, -30);
+  add(P, 'head', 22 + Math.sin(t * 1.3) * 4, Math.sin(t * 0.9) * 8); add(P, 'neck', 8); add(P, 'spine', 14); add(P, 'chest', 6);
+}
+// down on one knee tying a shoelace
+function tiePose(P, t, ch) {
+  stand(P, t, ch);
+  P.root[1] = -0.5; set(P, 'thighL', -96, 0, 6); set(P, 'shinL', 98); set(P, 'footL', 0);
+  set(P, 'thighR', -4, 0, -6); set(P, 'shinR', 104); set(P, 'footR', 40);
+  set(P, 'spine', 38); set(P, 'chest', 12); set(P, 'head', 20);
+  const f = Math.sin(t * 9 + ch.seed) * 6;
+  armsUp(P, 'L', -64 + f, 0, -4, -24); armsUp(P, 'R', -64 - f, 0, -4, -24);
+}
+
 // ---------- hit reactions (combat.js react() sets ch.react = { kind, t, dur, mag, sx }) ----------
 function reactPose(P, r) {
   const u = r.t / r.dur, a = (u < 0.14 ? sm(u / 0.14) : 1 - sm((u - 0.14) / 0.86)) * r.mag, sx = r.sx;
@@ -721,6 +769,11 @@ export function animate(ch, dt, st) {
     set(P, 'spine', -4);
     if (st.drive) { armsUp(P, 'L', -55, 8, -45); armsUp(P, 'R', -55, 8, -45); set(P, 'handL', 0, 0, -20); set(P, 'handR', 0, 0, 20); if (st.steer) { add(P, 'upper_armL', st.steer * 12); add(P, 'upper_armR', -st.steer * 12); } }
     else { armsUp(P, 'L', -18, 4, -55); armsUp(P, 'R', -18, 4, -55); }
+    if (st.sit && !st.drive && !st.seatAim && !st.pedal) { // what someone sitting on a bench does with their hands
+      if (st.text) { armsUp(P, 'L', -38, 0, -10, -98); armsUp(P, 'R', -38, 0, -10, -98); set(P, 'head', 24); add(P, 'spine', 6); }
+      else if (st.chat) { const c = (ch.talk = (ch.talk || Math.random() * 10) + dt); armsUp(P, 'R', -30 - Math.max(0, Math.sin(c * 2.3)) * 25, 0, -6 + Math.sin(c * 1.7) * 12, -70 - Math.max(0, Math.sin(c * 2.3)) * 25); set(P, 'head', Math.sin(c * 1.3) * 4, Math.sin(c * 0.7) * 18); }
+      else if (st.drink) { const k = sm(clamp01(Math.sin(t * 0.7 + ch.seed) * 2 - 1)); armsUp(P, 'L', -30 - 20 * k, 0, -10, -80 - 50 * k); set(P, 'head', -12 * k); }
+    }
     // aiming from a seat (a drive-by, a passenger leaning out): st.seatAim = { yaw (radians from the car's nose, + left),
     // pitch (degrees, + up) }; the shoulders twist round (as far as a seat lets them) and the gun arm comes up
     if (st.seatAim) {
@@ -790,6 +843,8 @@ export function animate(ch, dt, st) {
       ch.airT = 0;
     }
     if (air && !st.swim) { airPose(P, air.vy, ch.airT, t); rate = 12; }
+    else if (st.reel) { reelPose(P, st.reel, ch, t, dt); rate = 24; ch.idle = null; }
+    else if (st.tie) { tiePose(P, t, ch); rate = 10; ch.idle = null; }
     else if (st.crouch) {
       if (sp > 0.25) ch.walk = (ch.walk || 0) + dt * (2.2 + sp * 1.6);
       crouchPose(P, ch.walk || 0, sp > 0.25 ? sp : 0, ch);
@@ -866,6 +921,12 @@ export function animate(ch, dt, st) {
       rate = 26 * Math.min(1, 0.2 + 0.8 * ch.aimT / 0.15);
     } else if (st.reload > 0) { reloadPose(P, st.reload, st.wmodel, st.rifle);
     } else if (st.coverPose) { coverArms(P, st.coverPose, st);
+    } else if (st.holdFace || st.daze) { faceHold(P, t, ch, st.daze);
+    } else if (st.panic && sp > 2) { // running scared: hands up over the head, hunched
+      armsUp(P, 'L', -152, -12, -122); armsUp(P, 'R', -152, -12, -122); add(P, 'spine', 12); add(P, 'chest', 6); add(P, 'head', 14);
+    } else if (st.browse) { // window shopping: hands clasped behind the back, head turning slowly along the display
+      armsUp(P, 'L', 35, -80, -10, -80); armsUp(P, 'R', 35, -80, -10, -80); set(P, 'handL', 0, 0, 20); set(P, 'handR', 0, 0, -20);
+      add(P, 'head', 6 + Math.sin(t * 0.7 + ch.seed) * 4, Math.sin(t * 0.45 + ch.seed * 2) * 22); add(P, 'chest', -3);
     } else if (st.handsUp) {
       armsUp(P, 'L', -170, 0, 22, -15); armsUp(P, 'R', -170, 0, 22, -15); set(P, 'handL', 0, 0, 20); set(P, 'handR', 0, 0, -20);
       add(P, 'upper_armL', Math.sin(t * 9) * 2); add(P, 'upper_armR', Math.sin(t * 9.4) * 2);
@@ -906,7 +967,7 @@ export function animate(ch, dt, st) {
       if (st.carry) { armsUp(P, 'R', 5, 0, -6, -12); }
       if (st.holdSign) { armsUp(P, 'L', -80, 0, -12, -70); armsUp(P, 'R', -80, 0, -12, -70); }
       // nothing in the hands and nothing to do: now and then an idle gesture
-      if (sp <= 0.25 && !st.crouch && !st.aim && !ch.land && !(ch.airT > 0) && Math.abs(ch.yawRate || 0) < 0.6 && !st.look && !st.phone && !st.text && !st.film && !st.smoke && !st.drink && !st.chat && !st.lean && !st.carry && !st.holdSign && !st.cover && !st.coverPose && !st.cane && !st.skate && !st.limp && (!st.weapon || st.weapon === 'none') && !st.noIdle) idleGesture(P, ch, t, dt);
+      if (sp <= 0.25 && !st.crouch && !st.aim && !ch.land && !(ch.airT > 0) && Math.abs(ch.yawRate || 0) < 0.6 && !st.look && !st.phone && !st.text && !st.film && !st.smoke && !st.drink && !st.chat && !st.lean && !st.carry && !st.holdSign && !st.cover && !st.coverPose && !st.cane && !st.skate && !st.limp && !st.holdFace && !st.daze && !st.browse && !st.wave && (!st.weapon || st.weapon === 'none') && !st.noIdle) idleGesture(P, ch, t, dt);
       else ch.idle = null;
     }
     if (st.clutch) { armsUp(P, 'L', -40, 0, -35, -110); add(P, 'spine', 18); }

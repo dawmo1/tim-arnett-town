@@ -18,7 +18,7 @@ import { ragdoll, release, ragPos, standUp } from './ragdoll.js';
 import { signalState } from './traffic.js';
 import { sky } from './daynight.js';
 import { turfAt, gangLook, gangById, warnLine, GANGS } from './gangs.js';
-import { moveInfo } from './combat.js';
+import { moveInfo, react as reactHit, push as pushBack } from './combat.js';
 import { spotFor } from './cover.js';
 import { withSeed, pedPredict, POSE_KEYS, FL } from './netsync.js';
 
@@ -137,13 +137,14 @@ function roleMix(x, z, hour) {
   // everyday street life
   add('elderly', work ? 5 : 2); add('pair', 7); add('smoker', d === 'downtown' || d === 'village' ? 4 : 1.5); add('coffee', d === 'downtown' ? 4 : 1);
   add('sweeper', work && (d === 'downtown' || d === 'village') ? 1.5 : 0); add('carwash', work && (d === 'west' || d === 'east' || d === 'north') ? 1.5 : 0);
+  add('bench', d === 'downtown' || d === 'village' || d === 'riverfront' ? 4 : 1.5);
   add('stretch', d === 'riverfront' ? 4 : 0.6); add('skaters', d === 'riverfront' || d === 'village' ? 2 : 0.4);
   add('preacher', d === 'downtown' && work ? 0.8 : 0); add('protest', d === 'downtown' && work ? 0.7 : 0); add('mascot', (d === 'riverfront' || d === 'north') && (work || eve) ? 0.6 : 0);
   const turf = turfAt(x, z);
   if (turf) { add('gang', night ? 30 : 16); add('smoker', 3); }
   if (Math.hypot(x - PALMER.x, z - PALMER.z) < 350) add('student', 45);
   if (Math.hypot(x - NORTHPARK.x, z - NORTHPARK.z) < 450) add('shopper', 40);
-  if (night) for (const r of m) if (['office', 'mail', 'mower', 'crew', 'cart', 'shopper', 'student', 'elderly', 'sweeper', 'carwash', 'preacher', 'protest', 'mascot', 'coffee'].includes(r[0])) r[1] *= 0.05;
+  if (night) for (const r of m) if (['bench', 'office', 'mail', 'mower', 'crew', 'cart', 'shopper', 'student', 'elderly', 'sweeper', 'carwash', 'preacher', 'protest', 'mascot', 'coffee'].includes(r[0])) r[1] *= 0.05;
   return m;
 }
 // out of the camera's sight (or far enough not to notice)
@@ -157,14 +158,32 @@ let groups = []; // {props: [Object3D], members: [walker], x, z}
 // takes on a new hidden class each time, which kept updateWalkers deoptimizing back to slow baseline code
 const W_LATE = Object.fromEntries(('seed nid owner net np ns shots foeUid predDead ragAt modeT watch enemy cd s link leaveNow goal freezeT fleeSp fh wary spd pending limp heldUp giveUp gang fz fx fpose ' +
   'farCol dir coverAt carT warnT wait up texting stagger shoveT runT runH popT onRoad look fixed ducked covT cov commentCd clutch chain burnT ' +
-  'bumpCd bubble animDt animPh warned skate side scripted script saidAt pose mv e dog chatty cane call aimT').split(' ').map((k) => [k, undefined]));
+  'bumpCd bubble animDt animPh warned skate side scripted script saidAt pose mv e dog chatty cane call aimT ' +
+  'persona pain painT hitN hurt act actCd waveT greetCd phOn panicArms startle startX startZ sip dialing backCall backFace staggerDur staggerKind staggerSx').split(' ').map((k) => [k, undefined]));
 // seed: everything random about them (look, props, dog, temper, pace) comes from it, so another player's screen can
 // build the very same person from the seed alone (ambnet.js)
 const newSeed = () => (Math.random() * 2147483647) | 0;
 function newWalker(role, x, z, h, grp, seed = newSeed()) {
   const w = withSeed(seed, () => buildWalker(role, x, z, h, grp));
   w.seed = seed;
+  w.persona = personaOf(seed, w);
   return w;
+}
+// How someone takes a hit, from their seed (no Math.random: a mirror on another screen is the same person).
+//   tough: squares up and fights back (never against a gun) · coward: drops and cowers, begging
+//   holder: holds the face / backs off shouting, then runs or calls the cops · caller: backs off and dials 911 · runner: legs it
+const PERSONA = ['runner', 'runner', 'runner', 'holder', 'holder', 'holder', 'coward', 'coward', 'tough', 'caller'];
+const seedHash = (seed, k) => (Math.imul((seed | 0) ^ k, 2654435761) >>> 0) / 4294967296;
+function personaOf(seed, w) {
+  if (w.temper === 'brawler') return 'tough';
+  const p = PERSONA[Math.floor(seedHash(seed, 0x5bd1e995) * PERSONA.length)];
+  return w.role === 'elderly' && p === 'tough' ? 'holder' : p;
+}
+// a coffee or a cigarette on the go for some of the people walking about (from the seed as well)
+function streetExtras(w) {
+  if (w.grp || w.texting || w.cane || w.skate || !['walk', 'office', 'student'].includes(w.role) || w.ch.props?.bag) return;
+  const r = seedHash(w.seed, 0x27d4eb2f);
+  if (r < 0.13) { setProp(w.ch, 'coffee'); w.sip = 'drink'; } else if (r < 0.19) { setProp(w.ch, 'cig'); w.sip = 'smoke'; }
 }
 function buildWalker(role, x, z, h, grp) {
   const ch = makeCharacter(lookFor(role));
@@ -199,6 +218,7 @@ function spawnOne(focus, cam, R, hour) {
     const role = pickW(roleMix(p.x, p.z, hour));
     if (['walk', 'dog', 'office', 'shopper', 'student', 'jogger', 'cyclist', 'mail', 'elderly', 'pair'].includes(role)) {
       const w = newWalker(role === 'pair' ? 'walk' : role, p.x, p.z, 0, null);
+      if (role !== 'pair') streetExtras(w);
       const dir = Math.random() < 0.5 ? 1 : -1;
       startWalking(w, q.e, s, side, dir);
       if (role === 'pair') { // a couple / two friends side by side, chatting
@@ -251,6 +271,20 @@ function spawnScene(role, e, s, side, p, seed = 0) {
   } else if (role === 'chat') {
     const n = 2 + Math.floor(Math.random() * 2);
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, x = Math.cos(a) * 0.85, z = Math.sin(a) * 0.85; add('walk', x - fx * 0.3, z - fz * 0.3, Math.atan2(-x, -z), { pose: 'chat' }); }
+  } else if (role === 'bench') { // a bench at the back of the sidewalk: a phone, a chat, a coffee
+    const bx = p.x - fx * 1.0, bz = p.z - fz * 1.0;
+    if (W.pushOutCircle(bx, bz, 0.95).hit || !W.isLand(bx, bz)) return 0;
+    const g = propGroup(bx, bz, face); grp.props.push(g);
+    const wood = pick([0x6d4c41, 0x4e342e, 0x2e7d32, 0x37474f]);
+    box(g, wood, 1.8, 0.06, 0.44, 0, 0.46, 0); box(g, wood, 1.8, 0.36, 0.05, 0, 0.74, -0.22);
+    for (const sx of [-0.8, 0.8]) { box(g, 0x212121, 0.06, 0.46, 0.4, sx, 0.23, 0); box(g, 0x212121, 0.06, 0.4, 0.05, sx, 0.68, -0.22); }
+    const n = Math.random() < 0.5 ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const pose = n === 2 && Math.random() < 0.6 ? 'benchChat' : pick(['benchText', 'benchText', 'benchDrink', 'sit']);
+      const o = n === 1 ? (Math.random() - 0.5) * 0.8 : (i - 0.5) * 0.85;
+      const w = add('walk', -fx * 0.92 + ax * o, -fz * 0.92 + az * o, face + (pose === 'benchChat' ? (i ? 0.5 : -0.5) : 0), { pose });
+      if (pose === 'benchDrink') setProp(w.ch, 'coffee');
+    }
   } else if (role === 'phone') {
     add('walk', -fx * 0.4, -fz * 0.4, face + (Math.random() - 0.5), { pose: 'phone' });
   } else if (role === 'gang') { // a crew hanging out on their corner
@@ -398,6 +432,7 @@ function startFlee(w, x, z, short) {
   if (!short && Math.random() < 0.4 && w.mode !== 'flee') say(w, line('scream'));
   const was = w.mode;
   w.mode = 'flee'; w.modeT = short ? 2 : 6 + Math.random() * 4; w.fx = x; w.fz = z; w.fleeSp = 0; w.freezeT = 0;
+  w.act = null; w.hurt = null; w.dialing = false; w.panicArms = !short && Math.random() < 0.45;
   w.fh = Math.atan2(w.x - x, w.z - z) + (Math.random() - 0.5) * 0.8;
   w.watch = null;
   // panic spreads: people nearby notice the screaming and run a moment later
@@ -415,7 +450,7 @@ export function witnessFlee(w, x, z) {
   if (w.mode === 'cower' || w.mode === 'flee') return; // already getting away: just dials as well
   if (Math.random() < 0.5) say(w, pick(['I\'m calling the cops!', 'Police! Hurry!', 'Hello, 911?', 'Oh my god... 911!']), 2.6);
   startFlee(w, x, z, true);
-  w.modeT = 9 + Math.random() * 3; w.fleeSp = 3.4;
+  w.modeT = 9 + Math.random() * 3; w.fleeSp = 3.4; w.dialing = true; // (phone to the ear while they go)
 }
 // take cover behind a parked car (on the far side from the danger), else crouch where you are
 function hideFrom(w, x, z) {
@@ -427,10 +462,11 @@ function hideFrom(w, x, z) {
     if (ol < 4) continue;
     bd = d; best = { x: v.x + (ox / ol) * (v.T.wid / 2 + 0.7), z: v.z + (oz / ol) * (v.T.wid / 2 + 0.7) };
   }
-  w.mode = 'cower'; w.modeT = 4 + Math.random() * 4; w.fx = x; w.fz = z; w.watch = null;
+  w.mode = 'cower'; w.modeT = 4 + Math.random() * 4; w.fx = x; w.fz = z; w.watch = null; w.act = null;
   w.coverAt = best;
 }
 function goHostile(w, kind, join = true) {
+  w.act = null; w.hurt = null;
   w.mode = 'hostile'; w.hostile = kind; w.modeT = 18; w.cd = kind === 'gun' ? 1.2 : 0.6; w.call = null; w.watch = null; w.chain = null;
   if (kind === 'melee' && w.bat === undefined) w.bat = Math.random() < (w.gang ? 0.12 : 0.07); // few people carry a bat
   if (!join) return;
@@ -444,7 +480,9 @@ function goHostile(w, kind, join = true) {
   }
 }
 // Physical hit: dead bodies flop, the living get knocked down and then get up and react.
-export function knock(w, vel, dead, getUp = 1.8 + Math.random()) { // (getUp: a taser holds them down longer)
+// after: 'flee' runs straight off once up (tripping over their own feet); otherwise a moment dazed, then they react
+// the way they would to a hit (afterHit)
+export function knock(w, vel, dead, getUp = 1.8 + Math.random(), after = 'daze') { // (getUp: a taser holds them down longer)
   if (w.mode === 'net') return false;
   const r = ragdoll(w.ch, vel, dead ? { dead: true } : {
     getUp,
@@ -452,7 +490,12 @@ export function knock(w, vel, dead, getUp = 1.8 + Math.random()) { // (getUp: a 
       w.x = p.x; w.z = p.z; w.h = h;
       if (w.dead || w.mode === 'reclaim') return;
       if (w.temper !== 'normal' && Math.random() < 0.8) goHostile(w, w.temper === 'gunman' ? 'gun' : 'melee');
-      else startFlee(w, p.x - vel.x, p.z - vel.z);
+      else if (after === 'flee' || w.mode === 'script') { if (w.mode !== 'script') startFlee(w, p.x - vel.x, p.z - vel.z); }
+      else {
+        w.act = null; w.mode = 'daze'; w.modeT = 0.9 + Math.random() * 1.3;
+        w.hurt = { fx: p.x - vel.x * 0.6, fz: p.z - vel.z * 0.6, kind: 'head', byNpc: false };
+        if (Math.random() < 0.6) say(w, pick(DAZE_LINES), 1.8);
+      }
     },
   });
   return !!r;
@@ -467,9 +510,100 @@ export function provoke(w) {
   else if (w.temper === 'gunman') goHostile(w, 'gun');
   else startFlee(w, w.x - Math.sin(w.h), w.z - Math.cos(w.h));
 }
+// ---------- taking a hit (main.js hurtWalker, anything that doesn't kill or floor them outright) ----------
+// The blow lands with weight: the head snaps or they fold over (combat.js react), they stagger a step or two back the way
+// it pushed them (mode 'hurt', people/pose.js reel), a head shot ends with their hands to the face. Hits stack up: a
+// third one in quick succession (or a clean shot to the jaw, or being badly hurt) puts them on the ground, and they get
+// up dazed. Then they react the way they are (persona): some fight back, some cower, some hold their face and back off
+// shouting, some call the cops, most run. People round about gasp, flinch and step back.
+// dx, dz: the blow's direction; hy: how high it landed above their feet; force: knockback (combat.js MOVES, guns 2-7).
+const CALMISH = new Set([...CALM, 'flee', 'cower', 'hurt', 'daze', 'backoff']);
+const TOUGH_LINES = ["Oh, you're gonna regret that!", 'You hit me?!', "Big mistake, pal!", "That's it!", 'Come on then!'];
+const PLEAD_LINES = ['Please! Stop!', "Don't hurt me!", 'Leave me alone!', 'I give up!', 'OK! OK!'];
+const FACE_LINES = ['My nose!', 'Ow, my face!', 'What the hell?!', 'Are you crazy?!', 'You broke my nose!'];
+const BACK_LINES = ['What is wrong with you?!', 'Stay away from me!', 'Psycho!', "I'm calling the cops!", 'Get away!', 'Somebody help!'];
+const DAZE_LINES = ['Ugh...', 'Ohh, my head...', 'What happened...', 'Uhh...'];
+const GASP_LINES = ['Whoa!', 'Oh!', 'Oh my god!', 'Jeez!', 'Did you see that?!', 'Hey!', 'Yikes!'];
+export function hitReact(w, dx, dz, hy = 1.2, force = 3, dmg = 10, byNpc = false) {
+  if (w.dead || w.mode === 'net' || w.ch.rag) return;
+  const now = performance.now() / 1000;
+  if (now - (w.painT || 0) > 3) { w.pain = 0; w.hitN = 0; } // (hits stack while they keep coming)
+  w.pain = (w.pain || 0) + dmg; w.hitN = (w.hitN || 0) + 1; w.painT = now;
+  const big = Math.min(1, force / 6), kind = reactHit(w.ch, w.h, dx, dz, hy, big) || 'gut', sx = w.ch.react?.sx || 1;
+  say(w, line('hurt'), 1.2);
+  if (hy < 0.8) w.limp = 30; else if (hy < 1.5 && Math.random() < 0.6) w.clutch = 12;
+  // floored: badly hurt, shot in the leg while running, a third hit in a row, or a clean one to the head
+  const running = w.mode === 'flee' || (w.fleeSp || 0) > 2;
+  const badly = w.hp < 15 && Math.random() < 0.55, trip = hy < 0.8 && running && Math.random() < 0.6;
+  const stacked = w.hitN >= 3 && w.pain >= 26 && Math.random() < (w.mode === 'hostile' ? 0.4 : 0.65);
+  const rocked = kind === 'head' && force >= 2.9 && w.hitN >= 2 && Math.random() < 0.3;
+  if (w.mode !== 'script' && ((!byNpc && (badly || trip || stacked || rocked)) || (byNpc && stacked))) {
+    const kf = 1.3 + force * 0.3, down = badly ? 3.5 + Math.random() * 4 : 1.3 + Math.random() * 1.1;
+    if (knock(w, { x: dx * kf, y: 0.7, z: dz * kf }, false, down)) {
+      if (badly || trip) { w.limp = 45; w.clutch = 30; }
+      gasp(w.x, w.z, w);
+      return;
+    }
+  }
+  if (!CALMISH.has(w.mode)) { // fighting, scripted, held up, back for their car: as before, with a stagger for fighters
+    interrupt(w); if (!byNpc) provoke(w);
+    if (w.mode === 'hostile' && w.hostile === 'melee') { w.stagger = Math.max(w.stagger || 0, 0.2 + force * 0.09); w.staggerDur = w.stagger; w.staggerKind = kind; w.staggerSx = sx; }
+    if (force >= 2.5 || w.mode === 'hostile') pushBack(w, dx, dz, 0.1 + 0.1 * force);
+    return;
+  }
+  if (!byNpc) gasp(w.x, w.z, w);
+  if (w.mode === 'cower' && w.persona === 'coward' && !w.coverAt) { // curled up already: they stay down and beg
+    w.modeT = Math.max(w.modeT, 2.5); say(w, pick(PLEAD_LINES), 1.8); return;
+  }
+  w.act = null; w.watch = null; w.pending = null; w.freezeT = 0;
+  w.mode = 'hurt';
+  w.hurt = { t: 0, dur: 0.36 + big * 0.5 + (kind === 'head' ? 0.1 : 0), v: 0.6 + force * 0.45, dx, dz, kind, sx, fx: w.x - dx * 3, fz: w.z - dz * 3, byNpc, face: kind === 'head' && hy > 1.3 };
+}
+// the stagger's over (or they're up from the ground): what this person does about it
+function afterHit(w) {
+  const H = w.hurt || {}; w.hurt = null;
+  const fx = H.fx ?? w.x - Math.sin(w.h), fz = H.fz ?? w.z - Math.cos(w.h);
+  const th = ctx.threat(), armed = !!(th && th.armed);
+  if (w.gang || w.temper !== 'normal') { say(w, line('fight')); w.enemy = null; goHostile(w, w.temper === 'gunman' ? 'gun' : 'melee'); return; }
+  if (!H.byNpc && w.persona === 'tough' && !armed) { say(w, pick(TOUGH_LINES), 2.2); w.enemy = null; goHostile(w, 'melee'); return; }
+  if (w.persona === 'coward') { w.mode = 'cower'; w.modeT = 3 + Math.random() * 3; w.fx = fx; w.fz = fz; w.coverAt = null; say(w, pick(PLEAD_LINES), 2); return; }
+  if (w.persona === 'holder' || w.persona === 'caller') {
+    w.mode = 'backoff'; w.modeT = 1.5 + Math.random() * 1.5; w.fx = fx; w.fz = fz;
+    w.backCall = w.persona === 'caller' || Math.random() < 0.3; w.backFace = H.kind === 'head';
+    say(w, pick(w.backFace ? FACE_LINES : BACK_LINES), 2.2);
+    return;
+  }
+  startFlee(w, fx, fz);
+}
+// people round about: a gasp, a flinch, heads turn, the closest step back out of it
+let gaspAt = 0;
+function gasp(x, z, victim) {
+  const now = performance.now(); if (now - gaspAt < 600) return; gaspAt = now;
+  let n = 0;
+  for (const o of walkers) {
+    if (o === victim || o.dead || o.mode === 'net' || o.mode === 'watch' || !CALM.has(o.mode) || o.ch.rag) continue;
+    const ddx = o.x - x, ddz = o.z - z; if (Math.abs(ddx) > 14 || Math.abs(ddz) > 14) continue;
+    const d = Math.hypot(ddx, ddz); if (d > 14) continue;
+    o.ch.flinch = Math.max(o.ch.flinch || 0, 0.6); o.startle = 1.4 + Math.random() * 1.2; o.startX = x; o.startZ = z;
+    if (n < 2 && Math.random() < 0.55) { say(o, pick(GASP_LINES), 1.6); n++; }
+    if (d < 5 && o.mode !== 'fixed' && Math.random() < 0.5) { startFlee(o, x, z, true); o.modeT = 0.7 + Math.random() * 0.4; o.fleeSp = 2.3; }
+  }
+}
+// a horn blast right by them: heads snap round, a jump, someone yells back (a car horn: main.js)
+const HONK_LINES = ['Jeez!', 'Whoa!', 'Hey, relax!', 'I see you!', 'OK, OK!', 'Ugh, really?'];
+export function startleNear(x, z, r = 16) {
+  let n = 0;
+  for (const o of walkers) {
+    if (o.dead || o.mode === 'net' || !CALM.has(o.mode) || o.ch.rag || Math.abs(o.x - x) > r || Math.abs(o.z - z) > r) continue;
+    const d = Math.hypot(o.x - x, o.z - z); if (d > r) continue;
+    o.ch.flinch = Math.max(o.ch.flinch || 0, d < 8 ? 0.8 : 0.4); o.startle = 0.9 + Math.random() * 0.8; o.startX = x; o.startZ = z;
+    if (n < 1 && d < 10 && Math.random() < 0.45) { say(o, pick(HONK_LINES), 1.6); n++; }
+    if (o.onRoad && o.mode === 'link') o.panic = 1.5; // (crossing: hurry across)
+  }
+}
 // After running off: walk again from the nearest sidewalk.
 function calmDown(w) {
-  w.pending = null; // whatever scared them before is old news
+  w.pending = null; w.act = null; w.hurt = null; w.dialing = false; // whatever scared them before is old news
   const q = W.nearestEdge(w.x, w.z, 40, SIDEWALK);
   if (!q) { w.mode = 'gone'; w.modeT = 3; return; }
   const s = Math.max(2, Math.min(q.e.len - 2, q.s));
@@ -478,6 +612,41 @@ function calmDown(w) {
   startWalking(w, q.e, s, side, Math.random() < 0.5 ? 1 : -1);
   const P = walkPose(w);
   w.mode = 'link'; w.link = { Q: { x: P.x, z: P.z }, calm: true };
+}
+
+// something to do for a bit while out walking (see updateWalkers)
+const CALL_LINES = ['Yeah?', "I'm on my way.", 'No way!', 'Uh-huh...', "Can't talk now.", 'Love you too.', 'Did you see the game?', "I'll be there in five."];
+const TALK_LINES = ['How have you been?!', 'Long time!', 'How are the kids?', 'Crazy weather, huh?', 'No way, really?', 'We should get lunch!'];
+function startAct(w) {
+  const r = Math.random();
+  if (r < 0.34) { // a shop window on the building side
+    for (const sg of [1, -1]) {
+      const fx = -Math.sin(w.h + (Math.PI / 2) * sg), fz = -Math.cos(w.h + (Math.PI / 2) * sg);
+      if (W.rayBuildings(w.x, (w.y || 0) + 1.2, w.z, fx, 0, fz, 5.5) < 5.5) return { n: 'window', stop: true, t: 4 + Math.random() * 6, h: Math.atan2(fx, fz), pose: P_BROWSE };
+    }
+  }
+  if (r < 0.48) return { n: 'call', t: 8 + Math.random() * 10, pose: P_PHONE, slow: 0.72, lines: CALL_LINES };
+  if (r < 0.76) return { n: 'check', stop: true, t: 2 + Math.random() * 4, h: w.h, pose: P_TEXT };
+  if (r < 0.88) return { n: 'tie', stop: true, t: 2.8 + Math.random() * 1.8, h: w.h, pose: P_TIE };
+  return { n: 'lost', stop: true, t: 2.5 + Math.random() * 2.5, h: w.h, pose: P_NONE };
+}
+// someone walking the other way right by them: a wave and a hello, or (now and then) they know each other and stop to talk
+function greet(w) {
+  for (const o of walkers) {
+    if (o === w || o.mode !== 'walk' || o.act || o.grp || o.call || o.buddyOf === w || w.buddyOf === o || o.dead) continue;
+    const dx = o.x - w.x, dz = o.z - w.z; if (Math.abs(dx) > 2.8 || Math.abs(dz) > 2.8) continue;
+    if (Math.hypot(dx, dz) > 2.8 || Math.cos(angDiff(w.h, o.h)) > -0.5) continue;
+    o.greetCd = 10;
+    say(w, line('greet'), 1.8);
+    if (Math.random() < 0.3 && !o.buddyOf && !o.skate && o.role !== 'jogger' && o.role !== 'cyclist') {
+      const t = 6 + Math.random() * 9;
+      o.act = { n: 'talk', stop: true, t, h: Math.atan2(w.x - o.x, w.z - o.z), pose: P_CHAT, lines: TALK_LINES };
+      return (w.act = { n: 'talk', stop: true, t, h: Math.atan2(dx, dz), pose: P_CHAT, lines: TALK_LINES });
+    }
+    w.waveT = 1.3; o.waveT = 1.1;
+    return null;
+  }
+  return null;
 }
 
 // ---------- far-away people: one instanced figure each ----------
@@ -499,10 +668,13 @@ function clusters(F, R) {
   for (let i = 0; i < F.length; i++) { let lone = true; for (let j = 0; j < i; j++) if (Math.hypot(F[i].x - F[j].x, F[i].z - F[j].z) < R * 1.5) { lone = false; break; } if (lone) n++; }
   return Math.min(3, Math.max(1, n));
 }
-const freeModes = new Set(['flee', 'cower', 'hostile', 'gone', 'surrender', 'reclaim']);
+const freeModes = new Set(['flee', 'cower', 'hostile', 'gone', 'surrender', 'reclaim', 'hurt', 'daze', 'backoff']);
 // the poses most walkers are in, made once (they're only read: drawWalker copies them into the animation state)
 const P_NONE = {}, P_COWER = { cower: true }, P_HANDSUP = { handsUp: true }, P_BEG = { beg: true }, P_PLAYDEAD = { playDead: true }, P_PHONE = { phone: true },
-  P_CHAT = { chat: true }, P_TEXT = { text: true }, P_CANE = { cane: true }, P_SKATE = { skate: true };
+  P_CHAT = { chat: true }, P_TEXT = { text: true }, P_CANE = { cane: true }, P_SKATE = { skate: true },
+  P_PANIC = { panic: true }, P_DAZE = { daze: true }, P_FACE = { holdFace: true }, P_FACE_BACK = { holdFace: true, moveRel: Math.PI },
+  P_POINT_BACK = { point: true, moveRel: Math.PI }, P_BROWSE = { browse: true }, P_TIE = { tie: true }, P_WAVE = { wave: true },
+  P_DRINK = { drink: true }, P_SMOKE = { smoke: true };
 // cam: {x, z, fx, fz} (position + flat look direction)
 export function updateWalkers(dt, tSec, nowMs, cam) {
   const focus = ctx.focus(), q = ctx.quality(), hour = sky.hour ?? 12;
@@ -560,7 +732,26 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         if (Math.hypot(p.x - w.x, p.z - w.z) < fs * dt * 0.5) w.fh += 1.2;
         if (W.isLand(p.x, p.z)) { w.x = p.x; w.z = p.z; } else w.fh += Math.PI;
         w.h = w.fh; speed = fs + 1;
+        pose = w.dialing ? P_PHONE : w.panicArms && fs > 4 ? P_PANIC : P_NONE;
         if (w.modeT <= 0) { if (w.grp) { w.mode = 'gone'; w.modeT = 20; } else calmDown(w); }
+      } else if (w.mode === 'hurt') { // staggering back from a blow
+        const H = w.hurt, k = Math.min(1, (H.t += dt) / H.dur), v = H.v * 2.2 * (1 - k) * (1 - k);
+        const p = W.pushOutCircle(w.x + H.dx * v * dt, w.z + H.dz * v * dt, 0.35);
+        if (W.isLand(p.x, p.z)) { w.x = p.x; w.z = p.z; }
+        if (H.kind !== 'back') w.h += angDiff(w.h, Math.atan2(-H.dx, -H.dz)) * Math.min(1, dt * 3);
+        pose = { reel: { k, kind: H.kind, sx: H.sx }, holdFace: H.face && k > 0.5 };
+        if (k >= 1) afterHit(w);
+      } else if (w.mode === 'daze') { // back on their feet, not all there yet
+        pose = P_DAZE;
+        if (w.modeT <= 0) afterHit(w);
+      } else if (w.mode === 'backoff') { // backing away from you, holding their face or pointing and shouting
+        const ax = w.x - w.fx, az = w.z - w.fz, d = Math.hypot(ax, az) || 1;
+        const p = W.pushOutCircle(w.x + (ax / d) * 1.1 * dt, w.z + (az / d) * 1.1 * dt, 0.35);
+        if (W.isLand(p.x, p.z)) { w.x = p.x; w.z = p.z; }
+        w.h += angDiff(w.h, Math.atan2(-ax, -az)) * Math.min(1, dt * 5);
+        speed = 1.3; pose = w.backFace ? P_FACE_BACK : P_POINT_BACK;
+        if (Math.random() < dt * 0.5) say(w, pick(BACK_LINES), 2);
+        if (w.modeT <= 0) { if (w.backCall) witnessFlee(w, w.fx, w.fz); else startFlee(w, w.fx, w.fz); }
       } else if (w.mode === 'cower') {
         if (w.coverAt) {
           const dx = w.coverAt.x - w.x, dz = w.coverAt.z - w.z, d = Math.hypot(dx, dz);
@@ -609,7 +800,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
     } else {
       // a car coming straight at you: after your own reaction time, dive clear if it's close or fast,
       // otherwise most just step out of the way and some freeze up for a moment
-      if (w.mode !== 'fixed' || w.fixed.pose !== 'sit') {
+      if (w.mode !== 'fixed' || (w.fixed.pose !== 'sit' && !w.fixed.pose.startsWith?.('bench'))) {
         let car = null;
         for (const v of ctx.vehicles()) {
           const vs = Math.hypot(v.vx || 0, v.vz || 0);
@@ -641,7 +832,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         if (w.pending.t <= 0) {
           const P = w.pending; w.pending = null; const r = Math.random();
           if (r < 0.22) hideFrom(w, P.x, P.z);
-          else if (r < 0.28) { startFlee(w, P.x, P.z); knock(w, { x: Math.sin(w.fh) * 2.5, y: 1, z: Math.cos(w.fh) * 2.5 }, false); say(w, 'Whoa!'); }
+          else if (r < 0.28) { startFlee(w, P.x, P.z); knock(w, { x: Math.sin(w.fh) * 2.5, y: 1, z: Math.cos(w.fh) * 2.5 }, false, undefined, 'flee'); say(w, 'Whoa!'); }
           else startFlee(w, P.x, P.z);
           continue;
         }
@@ -716,10 +907,27 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
           if (w.wary > 2.5 && d < 8 && (w.mode === 'fixed' || Math.random() < 0.01)) { startFlee(w, th.x, th.z); w.wary = 0; continue; }
         } else w.wary = Math.max(0, (w.wary || 0) - dt);
       }
+      if (w.startle > 0) { // something just happened nearby (gasp): heads turn, and they stop for a beat
+        w.startle -= dt; look = angDiff(w.h, Math.atan2(w.startX - w.x, w.startZ - w.z)); if (w.startle > 0.7) hurry = 0;
+      }
       w.look = Math.max(-1.1, Math.min(1.1, look));
       if (w.panic > 0) { w.panic -= dt; hurry = 2.6; }
+      if (w.waveT > 0) w.waveT -= dt;
+      // street life on the move: now and then they stop at a shop window, take a call, check their phone, tie a lace,
+      // look about for an address; people passing each other say hi, and some stop for a chat
+      let A = w.mode === 'walk' && !w.call ? w.act : null;
+      if (w.mode === 'walk' && !w.call && !A && !w.grp && !w.buddyOf && !w.chatty && !w.skate && w.pose !== 'bike' && w.role !== 'jogger' && w.role !== 'cyclist' && !w.jacked) {
+        if ((w.actCd = (w.actCd ?? 6 + Math.random() * 30) - dt) <= 0) { A = w.act = startAct(w); w.actCd = 14 + Math.random() * 40; }
+        else if ((w.greetCd = (w.greetCd ?? 3 + Math.random() * 8) - dt) <= 0) { w.greetCd = 3 + Math.random() * 5; A = greet(w); }
+      }
+      if (A && (A.t -= dt) <= 0) { w.act = null; A = null; }
       if (w.call) pose = P_PHONE;
-      else if (w.mode === 'walk') {
+      else if (A && A.stop) { // standing still for it
+        w.h += angDiff(w.h, A.h) * Math.min(1, dt * 4); pose = w.waveT > 0 ? P_WAVE : A.pose;
+        if (A.n === 'lost') w.look = Math.sin(tSec * 1.8 + w.lat * 7) * 1.0;
+        if (A.lines && Math.random() < dt * 0.15) say(w, pick(A.lines), 2.2);
+      } else if (w.mode === 'walk') {
+        if (A) hurry *= A.slow || 1;
         w.s += w.speed * hurry * dt * w.dir;
         const k = w.dir > 0 ? w.e.b : w.e.a, end = w.dir > 0 ? w.e.len - nodeTrim(k) : nodeTrim(k);
         if (w.dir > 0 ? w.s >= end : w.s <= end) {
@@ -730,16 +938,24 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         if (w.buddyOf && w.buddyOf.mode === 'walk' && w.buddyOf.e === w.e) { w.s = w.buddyOf.s; w.dir = w.buddyOf.dir; }
         if (w.mode === 'walk') { const p = walkPose(w); w.x = p.x; w.z = p.z; w.h += angDiff(w.h, p.h) * Math.min(1, dt * 8); }
         speed = w.speed * hurry * (w.role === 'jogger' ? 1.3 : 1.45);
+        if (w.sip === 'drink') pose = P_DRINK; else if (w.sip === 'smoke') pose = P_SMOKE;
         if (w.chatty) pose = P_CHAT;
         if (w.texting) pose = P_TEXT;
+        if (A) { pose = A.pose; if (A.lines && Math.random() < dt * 0.12) say(w, pick(A.lines), 2.2); }
+        if (w.waveT > 0) pose = P_WAVE;
         if (w.cane) pose = P_CANE;
         if (w.skate) pose = P_SKATE;
       } else if (w.mode === 'link') {
         const L = w.link, dx = L.Q.x - w.x, dz = L.Q.z - w.z, d = Math.hypot(dx, dz);
         if (L.cross && !L.go) { // wait at the kerb for the walk signal or a gap in traffic
           if (canCross(w, L, tSec)) L.go = true;
-          else { w.h += angDiff(w.h, Math.atan2(dx, dz)) * Math.min(1, dt * 4); w.wait = (w.wait || 0) + dt; if (w.wait > 45) L.go = true; }
+          else { // looking up and down the street while they wait
+            w.h += angDiff(w.h, Math.atan2(dx, dz)) * Math.min(1, dt * 4); w.wait = (w.wait || 0) + dt; if (w.wait > 45) L.go = true;
+            if (!w.texting && !(w.startle > 0)) w.look = Math.sin(tSec * 0.9 + w.lat * 11) * 0.95;
+            if (w.texting) pose = P_TEXT;
+          }
         }
+        if (w.act && !w.act.stop) pose = w.act.pose; // (still on that call while they cross)
         if (!L.cross || L.go) {
           const sp = w.speed * hurry * (L.cross ? 1.3 : 1);
           if (d < sp * dt + 0.05) {
@@ -754,9 +970,10 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
           const u = Math.sin(w.mow.t * 0.25) * 5, dir = Math.cos(w.mow.t * 0.25) > 0 ? 1 : -1;
           w.x = w.mow.x + w.mow.ax * u; w.z = w.mow.z + w.mow.az * u; w.h = Math.atan2(w.mow.ax * dir, w.mow.az * dir); speed = 1.2;
         } else { w.x = f.x; w.z = f.z; w.h += angDiff(w.h, f.h + look) * Math.min(1, dt * 3); }
-        pose = { sit: f.pose === 'sit', chat: f.pose === 'chat' || f.pose === 'play', phone: f.pose === 'phone', handsUp: f.pose === 'cheer' && Math.sin(tSec * 2 + w.x) > 0.6,
-          lean: f.pose === 'lean', smoke: f.pose === 'lean' || f.pose === 'smoke', drink: f.pose === 'coffee', sweep: f.pose === 'sweep', wash: f.pose === 'wash', stretch: f.pose === 'stretch',
-          preach: f.pose === 'preach', sign: f.pose === 'sign', dance: f.pose === 'dance' };
+        const bench = f.pose === 'sit' || f.pose === 'benchText' || f.pose === 'benchChat' || f.pose === 'benchDrink';
+        pose = { sit: bench, chat: f.pose === 'chat' || f.pose === 'play' || f.pose === 'benchChat', phone: f.pose === 'phone', text: f.pose === 'benchText', handsUp: f.pose === 'cheer' && Math.sin(tSec * 2 + w.x) > 0.6,
+          lean: f.pose === 'lean', smoke: f.pose === 'lean' || f.pose === 'smoke', drink: f.pose === 'coffee' || f.pose === 'benchDrink', sweep: f.pose === 'sweep', wash: f.pose === 'wash', stretch: f.pose === 'stretch',
+          preach: f.pose === 'preach', sign: f.pose === 'sign', dance: f.pose === 'dance', wave: w.waveT > 0 };
         if (f.pose === 'sweep') { f.t = (f.t || 0) + dt; w.x = f.x + Math.sin(f.h + Math.PI / 2) * Math.sin(f.t * 0.2) * 3; w.z = f.z + Math.cos(f.h + Math.PI / 2) * Math.sin(f.t * 0.2) * 3; speed = 0.6; }
         if (f.lines && Math.random() < dt * 0.12) say(w, pick(f.lines), 2.5);
       }
@@ -790,11 +1007,13 @@ function drawWalker(w, cam, speed, pose, dt, nearR) {
       }
       return;
     }
-    const sitting = w.mode === 'fixed' && w.fixed.pose === 'sit' && !w.dead;
+    const sitting = w.mode === 'fixed' && !w.dead && (w.fixed.pose === 'sit' || w.fixed.pose.startsWith?.('bench'));
     placeCharacter(w.ch, w.x, w.y + (sitting ? 0.02 : 0), w.z, w.h);
     if (w.limp > 0) w.limp -= dt; if (w.clutch > 0) w.clutch -= dt;
-    const anim = { speed, dead: !!w.dead, phone: !!w.call || pose.phone, look: w.mode === 'walk' || w.mode === 'fixed' ? w.look || 0 : 0, limp: w.limp > 0, clutch: w.clutch > 0, ...pose };
+    const anim = { speed, dead: !!w.dead, phone: !!w.call || pose.phone, look: w.mode === 'walk' || w.mode === 'fixed' || w.mode === 'link' ? w.look || 0 : 0, limp: w.limp > 0, clutch: w.clutch > 0, ...pose };
     if (w.pose === 'bike' && !w.dead && !freeModes.has(w.mode)) { anim.sit = true; anim.speed = 0; }
+    const ph = !w.dead && !!(anim.phone || anim.text || anim.film); // (a phone in the hand when they're on it)
+    if (ph !== !!w.phOn) { w.phOn = ph; setProp(w.ch, 'phone', ph); }
     // animation level of detail: past 30 m the pose updates every other frame, behind the camera every fourth
     // (each with the time it skipped); a calm walker that far off looks the same, and it halves the bone work
     w.animDt = (w.animDt || 0) + dt;
@@ -884,8 +1103,8 @@ function hasTurn(t, f) {
 function endTurn(f) { for (const [t, h] of swingingAt) if (h.f === f) swingingAt.delete(t); }
 // hit while winding up: the swing's cancelled and they stagger; hit later in a combo: the rest of it is dropped
 function interrupt(w) {
-  if (!w.mv) { if (w.mode === 'hostile' && w.hostile === 'melee') w.stagger = Math.max(w.stagger || 0, 0.22); return; }
-  if (!w.mv.done) { w.mv = null; w.stagger = 0.5 + Math.random() * 0.25; w.cd = Math.max(w.cd || 0, 0.7); endTurn(w); }
+  if (!w.mv) { if (w.mode === 'hostile' && w.hostile === 'melee') { w.stagger = Math.max(w.stagger || 0, 0.22); w.staggerDur = Math.max(w.staggerDur || 0, w.stagger); } return; }
+  if (!w.mv.done) { w.mv = null; w.stagger = w.staggerDur = 0.5 + Math.random() * 0.25; w.cd = Math.max(w.cd || 0, 0.7); endTurn(w); }
   w.chain = null;
 }
 function stepTo(f, ux, uz, dist) {
@@ -897,7 +1116,10 @@ function brawl(f, dt, t, hurt) {
   const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz) || 0.01, ux = dx / d, uz = dz / d;
   const style = f.bat ? 'bat' : 'fists', pose = (m) => ({ melee: m, weapon: f.bat ? 'bat' : 'none' }), idle = style === 'bat' ? 'swingR' : 'jab';
   f.cd = (f.cd || 0) - dt;
-  if (f.stagger > 0) { f.stagger -= dt; f.h += angDiff(f.h, Math.atan2(dx, dz)) * Math.min(1, dt * 3); return { spd: 0, pose: pose({ n: idle, k: 0 }) }; }
+  if (f.stagger > 0) { // rocked by a hit: they reel back a step before they can do anything
+    f.stagger -= dt; f.h += angDiff(f.h, Math.atan2(dx, dz)) * Math.min(1, dt * 3);
+    return { spd: 0, pose: { reel: { k: 1 - Math.max(0, f.stagger) / (f.staggerDur || 0.5), kind: f.staggerKind || 'head', sx: f.staggerSx || 1 }, weapon: f.bat ? 'bat' : 'none' } };
+  }
   const mv = f.mv;
   if (mv) {
     const info = moveInfo(mv.n), wind = info.dur * info.hit * TELE, rest = info.dur * (1 - info.hit);
@@ -1102,6 +1324,7 @@ export function addMirror(role, seed, x, z, h, extra) {
   const w = newWalker(role, x, z, h, null, seed);
   if (role.startsWith('gang:')) { w.gang = role.slice(5); const g = gangById(w.gang); if (g) w.farCol = parseInt(g.color.slice(1), 16); }
   if (extra.includes('s')) { withSeed(seed + 1, () => addBoard(w.ch)); w.skate = true; }
+  streetExtras(w);
   w.mode = 'net'; w.net = null; netCount++;
   return w;
 }
@@ -1145,7 +1368,7 @@ function netStep(w, dt, cam, nearR, nowMs, tSec) {
   const N = w.net, now = performance.now();
   if (!N) { // a scene member whose own update hasn't come in yet: as the scene placed them
     const f = w.fixed;
-    if (f) { w.y = W.groundHeight(w.x, w.z); drawWalker(w, cam, 0, { sit: f.pose === 'sit', chat: f.pose === 'chat' || f.pose === 'play', phone: f.pose === 'phone', lean: f.pose === 'lean', smoke: f.pose === 'lean' || f.pose === 'smoke' }, dt, nearR); }
+    if (f) { w.y = W.groundHeight(w.x, w.z); drawWalker(w, cam, 0, { sit: f.pose === 'sit' || f.pose.startsWith?.('bench'), text: f.pose === 'benchText', chat: f.pose === 'chat' || f.pose === 'play' || f.pose === 'benchChat', phone: f.pose === 'phone', lean: f.pose === 'lean', smoke: f.pose === 'lean' || f.pose === 'smoke' }, dt, nearR); }
     else w.ch.g.visible = false;
     return;
   }
