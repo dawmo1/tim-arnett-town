@@ -1890,12 +1890,12 @@ function updateCrowd(dt) {
   setInterest(keys);
 }
 // Our state at full rate in cells/{cell}/p/{uid} (deltas, when the others' extrapolation would be off), and a slow copy
-// in players/{uid}/s every 8 s or when something that matters far away changes (car, death, stars, seat, away).
+// in players/{uid}/s every 12 s (bandwidth 2026-12-19: was 8) or when something that matters far away changes (car, death, stars, seat, away).
 const fastSt = { cell: null, last: null, at: 0 };
 let slowAt = 0, slowLast = null;
 function syncState(s, fastArr) {
   const n = performance.now() / 1000;
-  if (!slowLast || n - slowAt > 8 || [5, 7, 20, 23].some((i) => s[i] !== slowLast[i]) || (s[6] <= 0) !== (slowLast[6] <= 0)) { slowAt = n; slowLast = s; sendState(s); }
+  if (!slowLast || n - slowAt > 12 || [5, 7, 20, 23].some((i) => s[i] !== slowLast[i]) || (s[6] <= 0) !== (slowLast[6] <= 0)) { slowAt = n; slowLast = s; sendState(s); }
   if (!crowd) { if (fastSt.cell) { dropFast(fastSt.cell); fastSt.cell = null; fastSt.last = null; } return; }
   const cell = stickyCell(fastSt.cell, s[0], s[2]);
   if (cell !== fastSt.cell || !fastSt.last) {
@@ -4206,7 +4206,7 @@ function updateRemotes(dt) {
         else r.svx = r.svz = 0;
         r.slowAt = p.sAt; r.slowS = [s[0], s[2]];
       }
-      const sa = Math.min(8.5, (performance.now() - p.sAt) / 1000);
+      const sa = Math.min(12.5, (performance.now() - p.sAt) / 1000); // (the slow copy comes every 12 s: bandwidth 2026-12-19)
       if (r.svx || r.svz) { tx += r.svx * sa; tz += r.svz * sa; }
     } else r.slowAt = 0;
     if (!Number.isFinite(tx) || !Number.isFinite(tz)) { tx = s[0]; tz = s[2]; r.svx = r.svz = 0; } // (never let a bad guess hide them)

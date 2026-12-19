@@ -42,7 +42,7 @@ export const r3 = (v) => Math.round(v * 1000) / 1000;
 // How far each entry may drift before it's worth sending (0 = any change). x/z (0, 2) are checked against the
 // receivers' extrapolation instead.
 const TOL = [0, 0.4, 0, 0.12, 0.8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0.15, 0, 0, 0.15, 0, 0.8, 0.8];
-export const LEAD = 1.0; // receivers extrapolate at most this long (s)
+export const LEAD = 1.5; // receivers extrapolate at most this long (s; 2026-12-19: was 1.0, so a walker or car going straight sent every 0.9 s)
 // st: {last: array as sent, at: seconds}. Returns the delta {index: value} to send now, or null.
 export function playerDelta(st, s, now, inVeh) {
   const L = st.last;
@@ -53,7 +53,7 @@ export function playerDelta(st, s, now, inVeh) {
   if (inVeh) { if (Math.abs(s[0] - L[0]) > 6 || Math.abs(s[2] - L[2]) > 6) due = true; } // the car carries them: its own record moves it
   else {
     const px = L[0] + (L[24] || 0) * age, pz = L[2] + (L[25] || 0) * age;
-    if (Math.hypot(s[0] - px, s[2] - pz) > 0.4) due = true;
+    if (Math.hypot(s[0] - px, s[2] - pz) > 0.5) due = true; // (2026-12-19: was 0.4; the receivers ease the correction in)
   }
   if (!due) for (let i = 1; i < s.length; i++) {
     if (i === 2) continue;
@@ -64,9 +64,17 @@ export function playerDelta(st, s, now, inVeh) {
   // moving: a heartbeat so the receivers' extrapolation never runs out
   if (!due && !inVeh && (s[24] || s[25]) && now - st.at > LEAD * 0.9) due = true;
   if (!due) return null;
+  // What goes with it: x, z and anything discrete that changed, and the others only once they've moved by half their
+  // tolerance (a walker's height, heading and speed wobble by a few hundredths every frame, and each one went with
+  // every update). One that stays behind keeps its old value in s, which the caller keeps as what the others have.
   const d = {};
   let n = 0;
-  for (let i = 0; i < s.length; i++) if (s[i] !== L[i]) { d[i] = s[i]; n++; }
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === L[i]) continue;
+    const t = i === 0 || i === 2 ? 0 : TOL[i] ?? 0;
+    if (t && typeof s[i] === 'number' && typeof L[i] === 'number' && Math.abs(s[i] - L[i]) <= t * 0.5) { s[i] = L[i]; continue; }
+    d[i] = s[i]; n++;
+  }
   return n ? d : null;
 }
 
@@ -117,22 +125,26 @@ export function carPredict(c, age) {
   return { x: c.x + k * (Math.cos(c.h) - Math.cos(h2)), z: c.z + k * (Math.sin(h2) - Math.sin(c.h)), h: h2 };
 }
 export const pedPredict = (p, age) => { const a = Math.min(1.5, Math.max(0, age)); return { x: p.x + p.vx * a, z: p.z + p.vz * a }; };
-// Should an ambient record be re-sent? last/now unpacked, age seconds since last was sent.
-export function pedDue(last, now, age) {
+// Should an ambient record be re-sent? last/now unpacked, age seconds since last was sent. k: how loose to be (1 next
+// to another player in the group, up to 5 for something nobody else is near: farK in ambnet.js; bandwidth 2026-12-19)
+export function pedDue(last, now, age, k = 1) {
   if (!last) return true;
   if (last.pose !== now.pose || last.flags !== now.flags || last.shots !== now.shots) return true;
   const P = pedPredict(last, age);
-  if (Math.hypot(now.x - P.x, now.z - P.z) > 1.2) return true; // (bandwidth, 2026-12-18: was 0.6 / 0.7)
-  if (Math.hypot(now.vx - last.vx, now.vz - last.vz) > 1.0) return true;
-  return Math.abs(Math.atan2(Math.sin(now.h - last.h), Math.cos(now.h - last.h))) > 0.6 && Math.hypot(now.vx, now.vz) < 0.2; // turned on the spot
+  if (Math.hypot(now.x - P.x, now.z - P.z) > 1.2 * k) return true; // (bandwidth, 2026-12-18: was 0.6 / 0.7)
+  if (Math.hypot(now.vx - last.vx, now.vz - last.vz) > 1.0 * k) return true;
+  return Math.abs(Math.atan2(Math.sin(now.h - last.h), Math.cos(now.h - last.h))) > 0.6 && Math.hypot(now.vx, now.vz) < 0.2 && k < 2; // turned on the spot
 }
-export function carDue(last, now, age) {
+export function carDue(last, now, age, k = 1) {
   if (!last) return true;
-  if (last.bits !== now.bits) return true;
+  // signals and hazards always; brake lights alone only up close (they flicker on and off in stop-go traffic, and
+  // were a fifth of all traffic updates)
+  if ((last.bits | 1) !== (now.bits | 1) || (last.bits !== now.bits && k < 1.5)) return true;
   const P = carPredict(last, age);
-  if (Math.hypot(now.x - P.x, now.z - P.z) > 1.4) return true; // (bandwidth, 2026-12-18: was 0.9 / 0.08 / 1.2 / 0.08)
-  if (Math.abs(Math.atan2(Math.sin(now.h - P.h), Math.cos(now.h - P.h))) > 0.11) return true;
-  return Math.abs(now.sp - last.sp) > 1.8 || Math.abs(now.w - last.w) > 0.11;
+  if (Math.hypot(now.x - P.x, now.z - P.z) > 1.4 * k) return true; // (bandwidth, 2026-12-18: was 0.9 / 0.08 / 1.2 / 0.08)
+  if (Math.abs(Math.atan2(Math.sin(now.h - P.h), Math.cos(now.h - P.h))) > Math.min(0.4, 0.11 * k)) return true;
+  // (a change of turn rate alone waits for the position or heading to drift: 2026-12-19, was 0.11, the top reason)
+  return Math.abs(now.sp - last.sp) > 1.8 * k || Math.abs(now.w - last.w) > 0.2 * k;
 }
 
 // A seeded Math.random for the length of fn(): every client that builds a person or a street scene from the same

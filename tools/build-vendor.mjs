@@ -8,6 +8,7 @@ mkdirSync(out, { recursive: true });
 for (const name of ['rapier']) {
   await build({ entryPoints: [`entries/${name}.js`], bundle: true, format: 'esm', minify: true, outfile: `${out}${name}.js`, logLevel: 'info' });
 }
+await import('./split-rapier.mjs'); // (its WebAssembly out of the bundle: vendor/rapier.wasm + .gz)
 // three.js and the post-processing add-ons we use (kept as-is; they import "three" through the import map)
 cpSync('node_modules/three/build/three.module.min.js', `${out}three.module.js`);
 for (const f of ['postprocessing/EffectComposer.js', 'postprocessing/RenderPass.js', 'postprocessing/ShaderPass.js', 'postprocessing/MaskPass.js', 'postprocessing/Pass.js',
