@@ -8,6 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import * as W from './world.js';
 import { makeCharacter, animateCharacter, placeCharacter, randomLook, nameTag, disposeTag, disposeCharacter, mat, initCharacters, normLook, setProp, muzzleOf, rearOf, weaponModel } from './character.js';
 import { SKIN as SKIN_TONES, TOPS, BOTTOMS, HAIRS, HATS, CLOTH, HAIRC, SHOES, BEARDS, GLASSES, MASKS } from './people/looks.js';
+import { spotClear, freeSpot } from './carspace.js';
 import { createAllVehicles, makeParked, makeVehicle, V, TYPES, initFarCars, farCarsBegin, farCarAdd, farCarsEnd, stepVehicle, collideVehicles, pushCharOut, circles, charVehicle, damageZone, applyDamageVisual, repair, applyBump, animateDamage, tipLift } from './vehicles.js';
 import { initTraffic, updateTraffic as tickTraffic, bumpTraffic, scareTraffic, updateSignals, traffic, patrolViewers } from './traffic.js';
 import { initWalkers, updateWalkers, walkers, panicNear, spawnFleeing, scare, provoke, setNpcContext, cartNear, revive, incident, witnessFlee } from './npc.js';
@@ -1980,7 +1981,8 @@ function manageParked(dt, x, z, force) {
     const id = 'k' + c.key.replace(':', '_');
     if (vehById.has(id) || farVeh.has(id) || takenSpots.has(id)) { usedSpots.add(c.key); continue; }
     let j = 0;
-    const v = makeParked(id, c, () => spotHash(c.x + j * 7.31, c.z + j++ * 3.17));
+    const v = makeParked(id, c, () => spotHash(c.x + j * 7.31, c.z + j++ * 3.17), (ti) => spotClear(vehicles, c.x, c.z, c.h, ti, { margin: 0.25 }));
+    if (!v) continue; // (a car of that size wouldn't fit: the spot stays empty for now)
     v.spotKey = c.key; usedSpots.add(c.key);
     if (c.curb) kerbGap(v);
     scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); have++; made++;
@@ -3394,12 +3396,12 @@ const allCars = [];
 function updateTraffic(dt, tSec) {
   const nowP = performance.now();
   const obs = [];
-  if (playing && !me.dead && !me.veh && !(wanted.stars > 0 || nowP - lastAttack < 15000)) obs.push({ x: me.x, z: me.z, r: 0.5, person: true });
+  if (playing && !me.dead && !me.veh && !(wanted.stars > 0 || nowP - lastAttack < 15000)) obs.push({ x: me.x, z: me.z, r: 0.5, person: true, vx: me.vx || 0, vz: me.vz || 0 });
   for (const r of remotes.values()) {
     if (r.dead || r.hideRoom || r.vehObj || r.stars > 0 || nowP - (r.lastShot || -1e9) < 15000) continue;
     obs.push({ x: r.x, z: r.z, r: 0.5, person: true });
   }
-  for (const w of walkers) if (!w.dead && w.mode !== 'gone') obs.push({ x: w.x, z: w.z, r: 0.45, person: true });
+  for (const w of walkers) if (!w.dead && w.mode !== 'gone') { const k = dt > 0 && w.tvx !== undefined ? 1 / dt : 0, vx = k ? (w.x - w.tvx) * k : 0, vz = k ? (w.z - w.tvz) * k : 0; w.tvx = w.x; w.tvz = w.z; obs.push({ x: w.x, z: w.z, r: 0.45, person: true, vx: Math.abs(vx) < 12 ? vx : 0, vz: Math.abs(vz) < 12 ? vz : 0 }); } // (where they're heading: traffic brakes for someone about to step out)
   for (const d of fx.debrisList) obs.push({ x: d.m.position.x, z: d.m.position.z, r: 0.6 });
   for (const c of closedCrossings()) obs.push({ x: c.x, z: c.z, r: c.e.width / 2 + 1, hl: 4, h: c.rh + Math.PI / 2 });
   for (const c of trainCars) if (c.active) obs.push({ x: c.x, z: c.z, r: 1.6, hl: c.len / 2, h: c.h });
@@ -3483,7 +3485,7 @@ function updateVehicles(dt, tSec, nowMs) {
     v.mesh.visible = !isFar;
     if (isFar) continue;
     const body = v.mesh.userData.body;
-    animateWheels(v, dt);
+    animateWheels(v, dt, Math.abs(v.x - camera.position.x) < 40 && Math.abs(v.z - camera.position.z) < 40 ? W.groundHeight : null); // (close up: each tyre follows the road under it)
     vfx.vehicleFx(v, dt, v === me.veh || v.localSim || v.mode === 'service' ? 1 : v.tgt && v.driver ? 2 : 0); // skid marks, tyre smoke, dust, spray, a boat's wake
     if (v.T.bike && v.driver && v.tgt && !v.localSim && v !== me.veh) { // someone else's bike: lean from how it turns, their wheelie from the bits
       v.tilt = (v.tilt || 0) + (clamp(-Math.atan2((v.w || 0) * (v.speed || 0), 9.8) * 0.9, -0.65, 0.65) - (v.tilt || 0)) * Math.min(1, dt * 6);
@@ -4835,7 +4837,7 @@ garage.initGarage({ othersCar, spawn: (ti, c, label) => deliverCar(ti, label, c)
   // who wrecked a personal car: another player (they pay the deductible), else null (you, the police, townspeople)
   destroyer: (v) => { const u = v.burnBy || ''; return u && u !== net.uid && u !== 'police' && net.players[u] ? { uid: u, name: nameOf(u) } : null; }, // (burnBy: the same player whose own game bills them, checkDeductibles)
   // a bought plane at the airport, a boat at a marina, a car in a property garage: an exact spot
-  spawnAt: (ti, c, sp) => { const v = makeVehicle(newId('d'), ti, c, sp); if (sp.y !== undefined) v.y = sp.y; v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); writeVeh(v, true); return v; },
+  spawnAt: (ti, c, sp) => { const f = sp.y === undefined || sp.y > W.groundHeight(sp.x, sp.z) - 20 ? freeSpot(vehicles, sp.x, sp.z, sp.h || 0, ti, { reach: 20, y: sp.y ?? W.groundHeight(sp.x, sp.z) }) : null; if (f && (f.x !== sp.x || f.z !== sp.z)) sp = { ...sp, x: f.x, z: f.z }; /* (outside: never inside another car; a room under the street keeps its spot) */ const v = makeVehicle(newId('d'), ti, c, sp); if (sp.y !== undefined) v.y = sp.y; v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); writeVeh(v, true); return v; },
   forget: (id) => { removeVehicle(id); farVeh.delete(id); pendingVeh.delete(id); const o = vehById.get(id); if (o && o !== me.veh) resetVehicle(o); }, // an old personal car, near or far
   scrap: (v) => { if (me.veh === v) ejectMe(); if (v.id[0] === 'k') takenSpots.add(v.id); removeVehicle(v.id); resetVehicle(v); }, // sold or put away: gone from the street
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
@@ -4956,6 +4958,7 @@ async function taxiMove(x, z) {
 function deliverCar(ti, label, color = [0xc62828, 0x1565c0, 0x111214, 0xf2f2f0, 0xe0a526][Math.floor(Math.random() * 5)]) {
   const o = (interior.room && me.outside) || me; // (in the casino: the street by its door, not under it)
   const sp = W.roadSpot(o.x, o.z, 25, 60) || { x: o.x + 6, z: o.z, h: 0 };
+  const free = freeSpot(vehicles, sp.x, sp.z, sp.h || 0, ti, { reach: 40, y: W.groundHeight(sp.x, sp.z) }); if (free) { sp.x = free.x; sp.z = free.z; } // (never inside a parked car)
   const v = makeVehicle(newId('d'), ti, color, sp);
   v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v);
   writeVeh(v, true); // everyone sees it from the start (before 2026-12-07 nobody else did until you drove it)
@@ -5028,7 +5031,8 @@ async function joinPlayer(uid) {
   return '';
 }
 function spawnCar(ti) {
-  const d = 3 + TYPES[ti].len / 2, x = me.x + Math.sin(camYaw) * d, z = me.z + Math.cos(camYaw) * d;
+  const d = 3 + TYPES[ti].len / 2; let x = me.x + Math.sin(camYaw) * d, z = me.z + Math.cos(camYaw) * d;
+  const f = freeSpot(vehicles, x, z, camYaw, ti, { reach: 20 }); if (f) { x = f.x; z = f.z; }
   const v = makeVehicle(newId('d'), ti, [0xc62828, 0x1565c0, 0x111214, 0xf2f2f0, 0xe0a526][Math.floor(Math.random() * 5)], { x, z, h: camYaw });
   v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v);
   writeVeh(v, true); // (shared at once, like a delivered car)
@@ -5389,7 +5393,7 @@ setNpcContext({
   vehicles: () => movingVehicles,
   allVehicles: () => vehicles,
   player: () => (playing ? { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh, speed: me.moveSpeed || 0, vehSpeed: me.veh ? Math.abs(me.veh.speed) : 0, fancy: me.veh && (me.veh.T.limo || me.veh.T.name === 'Sports car' || me.veh.T.muscle), stars: wanted.stars, armed: WEAPONS[me.weapon].kind !== 'none' || WEAPONS[me.weapon].name === 'Knife', mask: MASKS[normLook(me.look)[18]], top: TOPS[normLook(me.look)[6]] } : null),
-  driveOff: (v) => { if (v.mode !== 'parked' || me.enter?.v === v) return false; const ok = joinTraffic(v); if (ok) { v.crew = null; writeVeh(v, true); } return ok; },
+  driveOff: (v) => { if (v.mode !== 'parked' || me.enter?.v === v) return false; const ok = joinTraffic(v, true); if (ok) { v.crew = null; writeVeh(v, true); } return ok; },
   hurtNpc: (w, dmg, dx, dz, force) => hurtWalker(w, dmg, dx, dz, null, force, true),
   dropCash: (x, z, n) => dropCash(x, z, n),
   callIn: (x, z) => report('assault', x, z),
@@ -5457,7 +5461,17 @@ fur.setPlaces(() => property.owned());
 // the drive-in mod shops (modshop.js): the door, the drive in and out, the workshop round the mod menu
 modshop.initModshop(scene, { open: (v, o) => bodyShop(v, o), lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
   seat: (v, dt) => shopSeat(v, dt), camYaw: (h) => { camYaw = h; }, outside: (o) => { me.outside = o; }, myCar: () => (me.seat ? null : me.veh),
-  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; me.ch.g.position.set(x, y, z); }, uid: () => net.uid });
+  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; me.ch.g.position.set(x, y, z); }, uid: () => net.uid,
+  clear: (x, z, h, T, ign) => clearAmbient(x, z, h, T, ign) });
+// Unoccupied townspeople's cars (our own traffic, parked cars) in a box are taken away, for a car about to appear there
+// behind a fade (the mod shop drive-out). Players' cars and other players' traffic are left alone.
+function clearAmbient(x, z, h, T, ign) {
+  for (const v of [...vehicles]) {
+    if (v === ign || v === me.veh || v.driver || v.keep || v.personal !== undefined || v.amb || v.netRec && v.mode !== 'traffic') continue;
+    if (v.mode !== 'traffic' && !(v.mode === 'parked' && !v.stolenOnce)) continue;
+    if (!spotClear([v], x, z, h, T, { margin: 0.6 })) resetVehicle(v);
+  }
+}
 // your house and garage doors' cut-scenes (propcut.js)
 propcut.initPropcut(scene, { lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
   pose: (x, y, z, h, speed, dt) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = 0; me.vx = me.vz = 0; me.moveSpeed = speed; me.netPose = 0; me.netK = 0; myAct = null; me.ch.g.visible = true; me.ch.g.position.set(x, y, z); me.ch.g.rotation.set(0, h, 0); animateCharacter(me.ch, dt, { speed, weapon: 'none', wmodel: null }); },
