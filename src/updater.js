@@ -51,9 +51,9 @@ async function check() {
   pending = b;
   if (!ctx.playing()) { if (!ctx.idle?.()) apply(); return; } // (a menu gone offline for being idle waits for someone: the interval below)
   due = performance.now() + 60000;
-  notice(`${ver ? 'Version ' + ver : 'A new update'} is out. The game restarts in about a minute; your progress is saved.`);
+  notice(`${ver ? 'Version ' + ver : 'A new update'} is out. ${ctx.hard?.() ? 'The game restarts once your job or fight is over' : 'The game restarts in about a minute'}; your progress is saved.`);
 }
-// ctx: { idle() -> bool (offline for being idle in the menu), playing() -> bool, busy() -> bool (wanted, in a mission...), save() }
+// ctx: { idle() -> bool (offline for being idle in the menu), playing() -> bool, busy() -> bool (wanted, dead), hard() -> bool (a heist, a fight), save() }
 export function initUpdater(c) {
   ctx = c;
   check();
@@ -61,6 +61,8 @@ export function initUpdater(c) {
   setInterval(() => {
     if (!pending || ctx.idle?.()) return; // (idle in the menu: reloading would put a nobody back online)
     const now = performance.now();
-    if (!ctx.playing() || now >= due + 120000 || (now >= due && !ctx.busy())) apply();
+    // busy (wanted, dead): at most 3 minutes after the notice; hard (a heist on, in a fight): up to 50 minutes, the
+    // longest a heist can run, so a push never drops a crew mid-job (review NET-09)
+    if (!ctx.playing() || now >= due + (ctx.hard?.() ? 3000000 : 120000) || (now >= due && !ctx.busy() && !ctx.hard?.())) apply();
   }, 2000);
 }

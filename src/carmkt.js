@@ -241,7 +241,12 @@ export async function buy(id) {
   if (busy) return 'One moment...';
   if (garage.full()) return `Your garage is full (${garage.cap()} vehicles). Sell one first`;
   if (Math.max(0, eco.bank) + eco.cash < l.p) return `You need ${fmt(l.p - Math.max(0, eco.bank) - eco.cash)} more`;
-  const { M, db } = fbDb();
+  const { M, db } = fbDb(), why = `Bought: ${l.c.name}`.slice(0, 24);
+  // (review ECO-12: charged before the sale is written and saved at once, so a page that dies in between can't
+  // keep the money; a refused sale refunds it)
+  if (!payFromBank(l.p, why)) return `You need ${fmt(l.p)}`;
+  saveSoon();
+  const refund = () => { addBank(l.p, why + ' (refund)'); saveSoon(); };
   busy = true;
   try {
     await M.update(M.ref(db), {
@@ -250,12 +255,12 @@ export async function buy(id) {
     });
   } catch (e) {
     busy = false;
+    refund();
     if (denied(e) && await gone(id)) return 'Someone else just bought it'; // (refused: they got there first)
     if (closed(e)) return 'The market is closed right now';
     return "Couldn't buy it. Try again";
   }
   busy = false;
-  if (!payFromBank(l.p, `Bought: ${l.c.name}`.slice(0, 24))) payUpTo(l.p, `Bought: ${l.c.name}`.slice(0, 24)); // (spent meanwhile: whatever's left, never into the red)
   all.delete(id);
   garage.putCar(l.c);
   text(`You bought ${l.n}'s ${l.c.name} for ${fmt(l.p)}. It's in your garage: Arnett Auto can deliver it.`);

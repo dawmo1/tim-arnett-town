@@ -95,6 +95,11 @@ async function probe() {
 const seenKey = 'tat-cheist-seen';
 const seen = () => { try { return JSON.parse(localStorage.getItem(seenKey) || '[]'); } catch { return []; } };
 const markSeen = (k) => { try { localStorage.setItem(seenKey, JSON.stringify([...seen().filter((x) => x !== k)].slice(-20).concat(k))); } catch { /* full */ } };
+// took part: this game was at the casino, in the back of house, near the drop-off or carried a bag during job t
+const inKey = 'tat-cheist-in';
+const wasIn = (t) => { try { return JSON.parse(localStorage.getItem(inKey) || '[]').includes(t); } catch { return false; } };
+const markIn = (t) => { if (wasIn(t)) return; try { localStorage.setItem(inKey, JSON.stringify(JSON.parse(localStorage.getItem(inKey) || '[]').slice(-10).concat(t))); } catch { /* full */ } };
+const READY_NEAR = 1000; // (ready-up only counts within a kilometre of the casino)
 function news(was, now) {
   if (!ctx || !C.ready()) return;
   const a = obj(was?.f), b = obj(now?.f);
@@ -115,6 +120,8 @@ async function settle(f) {
   let cut = 0;
   const tot = num(x.tot), tr = Math.floor(tot * num(x.tr) / 100);
   if (x.k === 'ok' && mine) cut = Math.floor(tot * num(obj(f.c)?.[net.uid]) / 100);
+  const sat = x.k === 'ok' && mine && cut > 0 && !wasIn(f.t);
+  if (sat) cut = 0;
   if (cut > 0) {
     if (obj(rec().pd)?.[net.uid] === f.t) { markSeen(id); return; }
     settling = true;
@@ -125,7 +132,8 @@ async function settle(f) {
   markSeen(id);
   if (x.k === 'ok') {
     if (cut > 0) { addBank(cut, 'Casino heist cut'); ctx.save?.(); }
-    ctx.announce?.('HEIST COMPLETE', mine ? `${fmt(cut)} to your bank · ${fmt(tr)} to the crew treasury` : `Your crew took ${fmt(tot)} from The Lucky Arnett`, '#7cf29a');
+    if (sat) ctx.announce?.('HEIST COMPLETE', 'Your crew pulled it off, but you sat it out: no cut', '#e0b84a');
+    else ctx.announce?.('HEIST COMPLETE', mine ? `${fmt(cut)} to your bank · ${fmt(tr)} to the crew treasury` : `Your crew took ${fmt(tot)} from The Lucky Arnett`, '#7cf29a');
     ctx.sound?.();
   } else if (net.now() - num(x.t) < 3600000) ctx.announce?.('HEIST FAILED', String(x.why || '').slice(0, 80), '#e53935');
 }
@@ -153,7 +161,8 @@ export const setTreasury = (n) => act(async () => {
 });
 export function readyList() {
   const r = obj(rec().r) || {}, c = C.mine(); if (!c) return [];
-  return Object.entries(r).filter(([u, t]) => c.m?.[u] && typeof t === 'number' && net.now() - t < READY_TTL && (u === net.uid ? !!ctx?.playing?.() : Array.isArray(net.players[u]?.s)))
+  const near = (u) => { const me = ctx?.me?.(), s = u === net.uid ? (me && [me.veh ? me.veh.x : me.x, 0, me.veh ? me.veh.z : me.z]) : net.players[u]?.s; return Array.isArray(s) && Math.hypot(s[0] - H.CASINO.x, s[2] - H.CASINO.z) < READY_NEAR; };
+  return Object.entries(r).filter(([u, t]) => c.m?.[u] && typeof t === 'number' && net.now() - t < READY_TTL && (u === net.uid ? !!ctx?.playing?.() : Array.isArray(net.players[u]?.s)) && near(u))
     .sort((a, b) => a[1] - b[1]).slice(0, MAX_CREW).map(([u]) => ({ uid: u, n: String(c.m[u].n || 'Player').slice(0, 16) }));
 }
 export const isReady = () => readyList().some((p) => p.uid === net.uid);
@@ -184,8 +193,8 @@ export function launchBlock() {
   if (cooldownLeft() > 0) return `The casino's on alert: ${hm(cooldownLeft())}`;
   if (retryLeft() > 0) return `Lie low for ${hm(retryLeft())} after the last try`;
   const list = readyList();
-  if (!list.some((p) => p.uid === net.uid)) return 'Ready up first';
-  if (list.length < MIN_CREW) return `Needs ${MIN_CREW} to ${MAX_CREW} crewmates ready and playing`;
+  if (!list.some((p) => p.uid === net.uid)) return obj(rec().r)?.[net.uid] ? 'Get within a kilometre of the casino' : 'Ready up first';
+  if (list.length < MIN_CREW) return `Needs ${MIN_CREW} to ${MAX_CREW} crewmates ready, playing and within a kilometre of the casino`;
   if (ctx?.busyJob?.()) return 'Finish the job you are on first';
   return '';
 }
@@ -216,7 +225,7 @@ export const startSetup = (k) => act(async () => {
   const id = C.myId();
   const why = ctx.startJob?.('c' + k, async (ok) => {
     if (!ok) return;
-    try { await up({ [`${W0}cheist/${id}/s/${k}`]: { t: TS(), n: myName() } }); ctx.announce?.('SETUP COMPLETE', SETUPS.find((s) => s.k === k).name, '#3fd08a'); ctx.sound?.(); } catch (e) { console.warn('cheist setup', e); ctx.feed?.("The setup didn't make it into the plan. Try it again"); }
+    try { await up({ [`${W0}cheist/${id}/s/${k}`]: { t: TS(), n: myName() } }); ctx.announce?.('SETUP COMPLETE', SETUPS.find((s) => s.k === k).name, '#3fd08a'); ctx.sound?.(); } catch (e) { console.warn('cheist setup', e); ctx.feed?.(obj(rec().s)?.[k] ? 'Your crew already has that one' : "The setup didn't make it into the plan. Try it again"); }
   });
   return why || '';
 });
@@ -327,6 +336,7 @@ function run(f, dt) {
   const inBack = !!H.backRoom() && interior.room === H.backRoom();
   const onFloorNow = !me.veh && !inBack && onFloor(me, hy);
   const taken = takenSet(f), mine = myBag(f), K = ctx.key || (() => false);
+  if (!me.dead && (inBack || mine > 0 || dCas < 300 || (obj(f.hd) && Math.hypot(mx - f.hd.x, mz - f.hd.z) < 300))) markIn(num(f.t));
   if (!inBack && H.backRoom() && interior.room !== H.backRoom()) H.leaveBack(); // (respawned or pushed out of the room)
   const breach = num(f.bc) && !f.dg ? Math.min(1, (net.now() - num(f.bc)) / 1000 / BREACH_SECS) : -1;
   H.floorState(t, dt, { power: !!f.hk || loud, door: f.dg ? (f.bc ? 2 : 1) : 0, charge: breach, cones: !f.hk && !loud && !!obj(rec().s)?.scout });
@@ -572,6 +582,7 @@ function bagsTick(f, me, closer, ons) {
 }
 async function pickUp(u) {
   if (L.writing['pk' + u]) return;
+  { const f = fin(), b = obj(obj(f?.b)?.[u]); if (u !== net.uid && b && ownAll(f) + num(b.a) > BAG_CAP) { if (!L.told.fullPk || performance.now() - L.told.fullPk > 4000) { L.told.fullPk = performance.now(); ctx.feed?.(`That won't fit in your bag (${fmt(BAG_CAP)}): get yours out first`); } return; } }
   L.writing['pk' + u] = 1;
   let amt = 0, spot = null;
   const got = await tx(P('f/b/' + u), (cur) => { if (cur && cur.d && cur.a > 0) { amt = num(cur.a); spot = cur; return null; } return undefined; });
@@ -702,6 +713,8 @@ async function stairs(down) {
 }
 async function grab(f, key) {
   const loud = isLoud(f), v = valueOf(key, loud);
+  if (obj(obj(f.b)?.[net.uid])?.d) { ctx.feed?.('Pick your dropped bag up first'); return; }
+  if (ownAll(f) + v > BAG_CAP) { ctx.feed?.(`Your bag's full (${fmt(BAG_CAP)}): get it out first`); return; }
   if (key === 's' && !loud && !f.hk) alarm(f, 'The case lasers tripped when you lifted it');
   const got = await tx(P('f/tk/' + key), (cur) => (cur ? undefined : net.uid));
   if (got?.v !== net.uid || !L) { if (L) ctx.feed?.('Someone else grabbed that'); return; }

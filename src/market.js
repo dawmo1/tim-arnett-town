@@ -338,8 +338,14 @@ export function impact(tk, dollars) {
   return Math.min(0.06, 0.1 * Math.sqrt(dollars / depth));
 }
 const KIND = { buy: 'buy', sell: 'sell', short: 'short', cover: 'cover' };
+// Your own recent pushes on each ticker (fading like any effect). A trade against them (selling what you bought,
+// covering a short) fills as if they weren't there (review ECO-02: buying in many small lots climbed the price lot by
+// lot, then one sale, pushed down by at most 6%, filled near the top: a round trip made 3-7% a minute).
+const myP = {};
+const myPush = (tk) => fade(myP[tk], now());
 function move(tk, d, kind, push) {
   const t = now();
+  if (push) myP[tk] = { d: myPush(tk) + d, t: t - 1 };
   inv.e[tk] = { d: Math.max(-0.4, Math.min(0.4, ownEffect(tk, t) + d)), t: t - 1, w: kind };
   if (shared) shared[tk] = bumped(shared[tk], d, t - 1, kind, who());
   if (push) pusher?.(tk, d, kind);
@@ -347,14 +353,17 @@ function move(tk, d, kind, push) {
 let who = () => ''; // (your name on the news line: watchShorts' ctx.name)
 // the fill price of trading n (side +1 buys / covers, -1 sells / shorts) at the current price, with the push undone after
 function fill(tk, n, side) {
-  const p0 = price(tk), d = side * impact(tk, p0 * n);
-  if (!d) return { p: p0, d };
-  const se = inv.e[tk], sv = shared ? shared[tk] : undefined;
-  move(tk, d, '', false);
+  const se = inv.e[tk], sv = shared ? shared[tk] : undefined, own = myPush(tk), undo = own && Math.sign(own) !== side ? -own : 0;
+  if (undo) move(tk, undo, '', false);
+  // (against your own push the trade first gives it back, at no cost: only the push past it moves your fill; the move
+  // it makes on the market is the bigger of the two, so the price ends up where it would be without you)
+  const p0 = price(tk), full = side * impact(tk, p0 * n), d = undo ? side * Math.max(0, Math.abs(full) - Math.abs(undo)) : full;
+  if (!d && !undo) return { p: p0, d };
+  if (d) move(tk, d, '', false);
   const p1 = price(tk);
   if (se === undefined) delete inv.e[tk]; else inv.e[tk] = se;
   if (shared) { if (sv === undefined) delete shared[tk]; else shared[tk] = sv; }
-  return { p: (p0 + p1) / 2, d };
+  return { p: (p0 + p1) / 2, d: undo ? side * Math.max(Math.abs(full), Math.abs(undo)) : full };
 }
 // what n would cost / fetch now: { p (fill price), total, move }
 export function quote(tk, n, side) {

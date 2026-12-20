@@ -130,11 +130,12 @@ function step(ev, dt) {
       if ((ev.theme === 'chaos' || ev.theme === 'help') && ev.people.length && ev.people.every((w) => w.mode !== 'script' && w.mode !== 'hostile' && !w.held)) fail(ev, '');
       return;
     }
-    try { ev.T.update(ev, dt); } catch (e) { console.warn('street event', ev.id, e); fail(ev, ''); }
+    // missed it: checked before the event's own update, so walking off from a fight is never counted as winning it
+    if (!ev.job && ((!ev.seen && ev.t > (ev.T.life || 100)) || (d > 320 && ev.t > 20 && !ev.dest && !ev.ride && !ev.keepAlive))) { fail(ev, ''); }
+    else { try { ev.T.update(ev, dt); } catch (e) { console.warn('street event', ev.id, e); fail(ev, ''); } }
     for (const w of ev.people) if (w.leaveNow) walkOff(ev, w, dt);
     if (!ev.done) {
-      if (!ev.job && ((!ev.seen && ev.t > (ev.T.life || 100)) || (d > 320 && ev.t > 20 && !ev.dest && !ev.ride && !ev.keepAlive))) fail(ev, ''); // missed it
-      else if (ev.job && P_dead()) fail(ev, '');
+      if (ev.job && P_dead()) fail(ev, '');
       else if ((ev.theme === 'chaos' || ev.theme === 'help') && !ev.ride && ev.people.length && ev.people.every((w) => w.mode !== 'script' && w.mode !== 'hostile' && !w.held)) fail(ev, ''); // everyone scattered (gunfire...)
     }
     if (ev.done) {
@@ -149,7 +150,7 @@ function step(ev, dt) {
   ev.doneT += dt;
   for (let i = ev.people.length - 1; i >= 0; i--) {
     const w = ev.people[i];
-    if (!walkers.includes(w) || w.mode !== 'script') { ev.people.splice(i, 1); continue; } // freed: an ordinary person now
+    if (!walkers.includes(w) || w.mode !== 'script') { w.evOwned = false; ev.people.splice(i, 1); continue; } // freed: an ordinary person now (the crowd tidies them up)
     if (ev.doneT > 3) walkOff(ev, w, dt);
     if (unseen(w.x, w.z, 60) || ev.doneT > 150) { dropScripted(w); ev.people.splice(i, 1); }
   }
@@ -164,7 +165,7 @@ function walkOff(ev, w, dt) {
 }
 function cleanup(ev) {
   try { ev.T.end?.(ev); } catch (e) { console.warn('street event', ev.id, e); }
-  for (const w of ev.people) if (w.mode === 'script') dropScripted(w);
+  for (const w of ev.people) { if (w.mode === 'script') dropScripted(w); else if (w) w.evOwned = false; }
   ev.people.length = 0;
   for (const v of ev.cars) {
     if (carGone(v)) continue;

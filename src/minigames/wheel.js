@@ -1,6 +1,7 @@
 // The Lucky Wheel: one free spin a day by the casino doors (a new day starts at midnight Central). 20 equal segments
 // of cash; the day of the last spin is kept in this browser.
 import { canvas, el, money, sfx, PD } from './core.js';
+import { claimWheel } from '../net.js';
 
 // the segments clockwise from the top (each 1 in 20): about $2,075 a spin on average
 export const PRIZES = [25000, 100, 500, 250, 1000, 100, 2500, 250, 500, 100, 5000, 250, 1000, 100, 500, 250, 2500, 100, 1000, 500];
@@ -57,9 +58,16 @@ export default function wheel(ctx) {
     spinB.disabled = spinning || !canSpin();
     if (!spinning && !canSpin() && won < 0) ctx.say(`You've had today's spin. Next one in ${untilTomorrow()}.`);
   }
-  function spin() {
-    if (spinning || ctx.closed || !canSpin()) return;
+  let asking = false;
+  async function spin() {
+    if (spinning || asking || ctx.closed || !canSpin()) return;
+    // (review ECO-5: online, the day's spin is claimed on the account first, so another browser can't spin it again)
+    asking = true; spinB.disabled = true;
+    const ok = await claimWheel(today()).catch(() => true);
+    asking = false;
     markDay(); // (the spin is used the moment the wheel goes)
+    if (!ok) { ctx.say(`This account had today's spin. Next one in ${untilTomorrow()}.`); ready(); return; }
+    if (ctx.closed) return;
     const pick = Math.floor(Math.random() * N);
     from = a; to = a - (((a + pick * STEP) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI * 2 * (4 + Math.floor(Math.random() * 2)) + (Math.random() - 0.5) * STEP * 0.7;
     t = 0; dur = 6 + Math.random(); spinning = true; ctx.busy = true; won = -1; glow = 0; sfx.wheel(); ctx.say('Round it goes…');

@@ -109,6 +109,12 @@ export function setChips(n) {
   if (shownChips !== null) { e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); }
   e.hidden = false; e.querySelector('span').textContent = Math.round(n).toLocaleString('en-US'); shownChips = n;
 }
+// a grey cloud with a slash by the cash while the server isn't taking our saves (no text: the title says why)
+let shownNoSave = false;
+export function setNoSave(on) {
+  if (on === shownNoSave) return; shownNoSave = on;
+  const e = document.getElementById('noSave'); if (e) e.hidden = !on;
+}
 export function setCash(n) {
   if (n === shownCash) return;
   if (shownCash >= 0) {

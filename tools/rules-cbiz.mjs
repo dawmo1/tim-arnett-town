@@ -130,6 +130,8 @@ w = w.replace(/\)\$\/\)/, '|' + keys.join('|') + ')$/)');
 let v = rl['.validate'].replace(/\$k === 'b[pnusrdx]' \? \d+ : /g, '');
 v = v.replace(" : -1))", ' : ' + Object.entries(gaps).map(([k, g]) => `$k === '${k}' ? ${g} : `).join('') + '-1))');
 text = text.replace(JSON.stringify(rl['.write']), () => JSON.stringify(w)).replace(JSON.stringify(rl['.validate']), () => JSON.stringify(v));
+// (who may read it: members of the crew and its allies, or a crew at war with it; review SEC-15)
+cbiz.$cid = { '.read': "auth != null && $room === 'WORLD' && ((root.child('rooms/WORLD/crewOf/' + auth.uid).val() === $cid || (root.child('rooms/WORLD/crewOf/' + auth.uid).exists() && (root.child('rooms/WORLD/allies/' + $cid + '/0').val() === root.child('rooms/WORLD/crewOf/' + auth.uid).val() || root.child('rooms/WORLD/allies/' + $cid + '/1').val() === root.child('rooms/WORLD/crewOf/' + auth.uid).val()))) || root.child('rooms/WORLD/wars/' + root.child('rooms/WORLD/crewOf/' + auth.uid).val() + '/o').val() === $cid)", ...cbiz.$cid };
 // the cbiz block: replace it, or put it after crewPay
 const block = (ind) => JSON.stringify(cbiz, null, 2).split('\n').map((l, i) => (i ? ' '.repeat(ind) + l : l)).join('\n');
 const J2 = JSON.parse(text);

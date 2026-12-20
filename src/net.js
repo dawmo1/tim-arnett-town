@@ -331,6 +331,7 @@ function claimSession() {
 export function startPlaying() {
   wantPlay = true; if (net.online) listenPlay();
   claimSession();
+  setTimeout(() => probeRules().then(probeP2), 4000); // (which rules are published: rate stamps, contract kill stamps)
   slStop?.(); slStop = null;
   if (net.online && !activeTimer) { stampActive(); activeTimer = setInterval(stampActive, 60000); }
   if (net.online && meRef) M.set(M.child(meRef, 'j'), M.serverTimestamp());
@@ -402,19 +403,47 @@ export function setWorld(w) { if (net.online && roomRef) M.set(M.child(roomRef, 
 // car's record, so what we last sent is forgotten as soon as a copy comes in that isn't ours (vUp), and the next
 // write is the whole record again.
 const vehSent = new Map(); // id -> JSON of each field as we last wrote it
+// A whole car record (a car's first write this session, or after a failed one) may create the record, which the rules
+// (review SEC-02, 2026-12-20) only allow with the stamp rl/{uid}/vc naming it, at most one every 150 ms, so nobody can
+// pour thousands of car records into what every player downloads. Whole writes queue 170 ms apart; changes to a car still
+// waiting in the queue just replace what it will write. Old rules (vc refused): plain writes, as before.
+let vcOk = null, vcT = null, vcAt = 0;
+const vcQ = new Map();
+function pumpVc() {
+  if (vcT || !vcQ.size) return;
+  vcT = setTimeout(() => {
+    vcT = null;
+    const [id, rec] = vcQ.entries().next().value;
+    vcQ.delete(id); vcAt = performance.now();
+    const fail = (e) => { vehSent.delete(id); quiet('vehicle')(e); };
+    if (!(net.online && roomRef && net.connected)) vehSent.delete(id);
+    else if (vcOk === false) M.set(M.child(roomRef, 'vehicles/' + id), rec).catch((e) => { if (PERM(e)) vcOk = null; fail(e); }); // (refused: maybe the new rules went up meanwhile)
+    else M.update(M.ref(db), { [`rooms/${ROOM}/vehicles/${id}`]: rec, [`rl/${net.uid}/vc`]: { t: M.serverTimestamp(), i: id } }).then(() => { vcOk = true; }, (e) => {
+      if (!(PERM(e) && vcOk !== true)) { fail(e); return; }
+      probeP2().then((p) => { // (refused before we knew the rules: older rules, or the probe's stamp got in first)
+        if (p === false) { vcOk = false; if (roomRef) M.set(M.child(roomRef, 'vehicles/' + id), rec).catch(fail); } else if (p === true) { vcQ.set(id, rec); pumpVc(); } else vehSent.delete(id);
+      });
+    });
+    pumpVc();
+  }, Math.max(0, vcAt + 170 - performance.now()));
+}
 export function setVehicle(id, rec) {
   if (!(net.online && roomRef && net.connected)) return;
   const r = M.child(roomRef, 'vehicles/' + id), was = vehSent.get(id), now = {};
   for (const k in rec) if (rec[k] !== undefined) now[k] = JSON.stringify(rec[k]);
   const fail = (e) => { vehSent.delete(id); quiet('vehicle')(e); };
   vehSent.set(id, now);
-  if (!was) { M.set(r, rec).catch(fail); return; }
+  if (vcQ.has(id) || !was) {
+    if (vcOk === false) { M.set(r, rec).catch((e) => { if (PERM(e)) vcOk = null; fail(e); }); return; }
+    const clean = {}; for (const k in rec) if (rec[k] !== undefined) clean[k] = rec[k];
+    vcQ.set(id, clean); pumpVc(); return;
+  }
   const d = {};
   for (const k in now) if (now[k] !== was[k]) d[k] = rec[k];
   for (const k in was) if (!(k in now)) d[k] = null;
   if (Object.keys(d).length) M.update(r, d).catch(fail);
 }
-export function removeVehicle(id) { vehSent.delete(id); if (net.online && roomRef) M.remove(M.child(roomRef, 'vehicles/' + id)); }
+export function removeVehicle(id) { vehSent.delete(id); vcQ.delete(id); if (net.online && roomRef) M.remove(M.child(roomRef, 'vehicles/' + id)); }
 // each group host writes its own units to cops/{uid} (null clears them when it stops hosting). The same
 // snapshot twice in a row (no cops around: {} every 0.2 s) isn't sent again.
 // Bandwidth (2026-12-17): the whole snapshot five times a second was half of what a wanted player downloaded, so
@@ -468,8 +497,39 @@ const TO_TYPES = new Set(['hit', 'jack', 'bust', 'towed', 'ring', 'ringAns', 've
 let evtoOk = null;
 const myEv = [];
 let evT = 0;
+// The contract rules (review SEC-10, 2026-12-20) pay a kill only to someone who hurt the target within the last minute:
+// rl/{uid}/bk = { t, i: target }, written as we land a hit (or a blast) on a player with a contract on them, once a
+// target every 20 s (the rule wants 1.5 s between stamps).
+let bkAt = -1e9, bkFor = '', bkSince = -1e9;
+// The 2026-12-20 rules (review phase 2) are published? Found by the vc stamp, which only they know (null = not asked yet).
+export let rulesP2 = null;
+let p2Ask = null, p2At = 0;
+export function probeP2() {
+  if (rulesP2 === true || !net.online || !db || !net.uid || !net.connected) return Promise.resolve(rulesP2);
+  if (p2Ask) return p2Ask;
+  if (rulesP2 === false && Date.now() - p2At < 600000) return Promise.resolve(false);
+  p2At = Date.now(); vcAt = performance.now();
+  p2Ask = M.set(M.ref(db, `rl/${net.uid}/vc`), { t: M.serverTimestamp(), i: 'probe' }).then(() => (rulesP2 = vcOk = true), (e) => { if (PERM(e)) rulesP2 = false; return rulesP2; }).finally(() => { p2Ask = null; });
+  return p2Ask;
+}
+// The Lucky Wheel's free spin, claimed on the account (review ECO-05): rl/{uid}/wh, which the rules only take once
+// per Central day. Resolves false when today's was already claimed; true offline or with older rules.
+export async function claimWheel(day) {
+  if (!net.online || !db || !net.uid || !net.connected) return true;
+  if ((await probeP2()) !== true) return true;
+  try { await M.set(M.ref(db, `rl/${net.uid}/wh`), { t: M.serverTimestamp(), i: String(day) }); return true; }
+  catch (e) { if (PERM(e)) return false; return true; }
+}
+export function stampBk(to) {
+  if (rulesP2 !== true || !db || !net.uid || typeof to !== 'string' || !to) return;
+  const n = performance.now();
+  if ((to === bkFor && n - bkSince < 20000) || n - bkAt < 1700) return;
+  bkAt = n; bkFor = to; bkSince = n;
+  M.set(M.ref(db, `rl/${net.uid}/bk`), { t: M.serverTimestamp(), i: to }).catch(() => { bkFor = ''; });
+}
 export function sendEvent(type, data) {
   if (!net.online || !roomRef) return;
+  if (type === 'hit' && !data.np && net.bountyOn?.(data.to)) stampBk(data.to);
   const to = type === 'pedHit' ? data.o : TO_TYPES.has(type) || (type === 'adm' && data.to !== '*') ? data.to : null;
   const rec = { ...data, type, from: net.uid, t: M.serverTimestamp() };
   if (evtoOk !== false && typeof to === 'string' && to && to !== net.uid && /^[A-Za-z0-9_-]{1,64}$/.test(to)) {
@@ -604,6 +664,23 @@ export function writeVehFast(cell, id, data, whole) {
   vSkipAt = performance.now(); if (id !== vSkip) setVSkip(id);
   (whole ? M.set(r.ref, data) : M.update(r.ref, data)).catch(cellsFailed('car'));
 }
+// Two players pressing E on one free car (review NET-12): the driver seat is claimed on the server first. Resolves
+// 'ok' (ours), 'lost' (someone else's), or 'skip' (offline, no record, refused: carry on the old way, the later record wins).
+export async function claimSeat(id) {
+  if (!net.online || !roomRef || !net.connected || !id) return 'skip';
+  try {
+    const r = await M.runTransaction(M.child(roomRef, 'vehicles/' + id + '/d'), (cur) => (!cur || cur === net.uid || !net.players[cur] ? net.uid : undefined));
+    return r.committed ? 'ok' : 'lost';
+  } catch { return 'skip'; }
+}
+// we didn't get in after all: give the seat back if the record still names us
+export function unclaimSeat(id) {
+  if (!net.online || !roomRef || !id) return;
+  M.runTransaction(M.child(roomRef, 'vehicles/' + id + '/d'), (cur) => (cur === net.uid ? '' : undefined)).catch(() => {});
+}
+// someone else drives that car now (carjacked us, or won the race for it): listen to its motion again at once, not after
+// the minute the skip would otherwise wait (review NET-02)
+export function releaseVeh(id) { if (id && id === vSkip) setVSkip(null); }
 export function dropVehFast(cell, id) { if (id === vSkip) vDropAt = performance.now(); if (net.online && roomRef && net.cells) M.remove(M.child(roomRef, 'cells/' + cell + '/v/' + id)).catch(() => {}); }
 // The people and traffic we simulate for our group, in cells/{cell}/a/{uid} (ambnet.js): one multi-path update per tick
 export function writeAmb(cell, upd) {
@@ -845,10 +922,18 @@ export function saveProfile(p) {
   markOut();
   if (net.online && srvOk) {
     const id = ++saveSeq;
-    writeProfile(p, (v) => M.set(M.ref(db, 'profiles/' + net.uid), v).then(() => { if (id === saveSeq) try { localStorage.removeItem(OUT); } catch { /* private mode */ } }));
+    if (!saveTry || saveOk >= saveTry) saveTry = Date.now();
+    writeProfile(p, (v) => M.set(M.ref(db, 'profiles/' + net.uid), v).then(() => { saveOk = Date.now(); if (id === saveSeq) try { localStorage.removeItem(OUT); } catch { /* private mode */ } }));
   }
 }
-let saveSeq = 0;
+let saveSeq = 0, saveTry = 0, saveOk = 0;
+// seconds the oldest server save still waiting for its answer has waited (0 = all in; Infinity = saving to this browser
+// only for the session, the server copy couldn't be read): the HUD's "not saving" icon (main.js)
+export function saveLag() {
+  if (!net.online || sessionLost) return 0;
+  if (!srvOk) return Infinity;
+  return saveTry && saveTry > saveOk ? (Date.now() - saveTry) / 1000 : 0;
+}
 
 // ---------- accounts: an account name + password. Under the hood it's Firebase email/password sign-in with a made-up
 // address (name@players.tim-arnett-town.local); no email is ever asked for or shown. usernames/{name} -> uid reserves
@@ -920,7 +1005,13 @@ export async function createAccount(name, pw) {
   if (await nameTaken(name)) throw fail('auth/email-already-in-use');
   await A.linkWithCredential(u, A.EmailAuthProvider.credential(mail(name), pw));
   await A.updateProfile(au.currentUser, { displayName: name }).catch(() => {}); // (keeps the name's capitals for the menu)
-  await stamped('usernames/' + nameKey(name), net.uid, 'un', nameKey(name)).catch(quiet('name reserve'));
+  // (the 2026-12-20 rules only let a real account reserve a name: get a fresh token that says so, and try a few times
+  // while the database catches up with it)
+  await au.currentUser.getIdToken(true).catch(() => {});
+  for (let i = 0; i < 5; i++) {
+    try { await stamped('usernames/' + nameKey(name), net.uid, 'un', nameKey(name)); break; }
+    catch (e) { if (i === 4 || !PERM(e)) { quiet('name reserve')(e); break; } await new Promise((r) => setTimeout(r, 1500 + i * 1000)); }
+  }
   await savePw(name, pw);
 }
 // Are accounts switched on (the Email/Password provider)? Playing needs an account when they are; a failed sign-in to a

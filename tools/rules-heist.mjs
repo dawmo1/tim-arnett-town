@@ -141,6 +141,8 @@ const rl = J.rules.rl.$uid.$k;
 let w = rl['.write'].replace(/\|(hq|hz)(?=[|)])/g, '').replace(/\)\$\/\)/, '|hq|hz)$/)');
 let v = rl['.validate'].replace(/\$k === 'h[qz]' \? \d+ : /g, '').replace(' : -1))', " : $k === 'hz' ? 60000 : -1))");
 text = text.replace(JSON.stringify(rl['.write']), () => JSON.stringify(w)).replace(JSON.stringify(rl['.validate']), () => JSON.stringify(v));
+// (who may read it: members of the crew and its allies; review SEC-15)
+heist.$cid = { '.read': "auth != null && $room === 'WORLD' && (root.child('rooms/WORLD/crewOf/' + auth.uid).val() === $cid || (root.child('rooms/WORLD/crewOf/' + auth.uid).exists() && (root.child('rooms/WORLD/allies/' + $cid + '/0').val() === root.child('rooms/WORLD/crewOf/' + auth.uid).val() || root.child('rooms/WORLD/allies/' + $cid + '/1').val() === root.child('rooms/WORLD/crewOf/' + auth.uid).val())))", ...heist.$cid };
 // the block: replace it, or put it after cbiz
 const block = (ind) => JSON.stringify(heist, null, 2).split('\n').map((l, i) => (i ? ' '.repeat(ind) + l : l)).join('\n');
 if (JSON.parse(text).rules.rooms.$room.heist) {

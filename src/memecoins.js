@@ -165,7 +165,6 @@ export function watchTx(tk, cb) {
 // ---------- launching and trading ----------
 const newId = () => (me() || 'x').slice(0, 6).replace(/[^A-Za-z0-9]/g, 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const canPay = (n) => Math.max(0, eco.bank) + eco.cash >= n;
-const pay = (n, why) => { if (!payFromBank(n, why)) payUpTo(n, why); }; // (spent meanwhile: whatever's left, never into the red)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export function checkTicker(tk) {
   tk = String(tk || '').toUpperCase();
@@ -194,6 +193,7 @@ export async function launch(o) {
   if (!canPay(lq.total)) return `You need ${fmt(lq.total - Math.max(0, eco.bank) - eco.cash)} more`;
   const { M, db } = fbDb();
   busy = true;
+  let paid = false;
   try {
     // a free slot: one never used, or one whose coin has died (it goes in the same update)
     const slots = (await M.get(M.ref(db, W + 'coinSlot/' + me()))).val() || {};
@@ -213,9 +213,12 @@ export async function launch(o) {
     const upd = { [W + 'coins/' + tk]: rec, [W + 'coinSlot/' + me() + '/' + sl]: tk, [`rl/${me()}/cl`]: { t: TS, i: tk } };
     if (q) upd[W + 'coinTx/' + tk + '/' + newId()] = { u: me(), n: myName(), b: true, a: q.tokens, d: Math.round(q.cost), y, t: TS };
     if (gone) { upd[W + 'coins/' + gone] = null; upd[W + 'coinTx/' + gone] = null; }
+    if (!payFromBank(lq.total, `Launched $${tk}`.slice(0, 24))) { busy = false; return `You need ${fmt(lq.total)}`; } // (review ECO-12: paid first)
+    paid = true; saveSoon();
     await M.update(M.ref(db), upd);
   } catch (e) {
     busy = false;
+    if (paid) { addBank(lq.total, `Launch refund $${tk}`.slice(0, 24)); saveSoon(); }
     if (denied(e)) {
       if ((await probe()) === false) { close(); return 'The launchpad is closed right now'; }
       return 'You can launch one coin every 10 minutes. Try again soon';
@@ -223,7 +226,6 @@ export async function launch(o) {
     return "Couldn't launch it. Try again";
   }
   busy = false;
-  pay(lq.total, `Launched $${tk}`.slice(0, 24));
   ctx?.sound?.(); saveSoon(); changed();
   return '';
 }
@@ -252,7 +254,9 @@ export async function trade(tk, buy, amount) {
         if (!q) return { err: 'Too small to sell (gas is $5)' };
       }
       const id = newId(), TS = M.serverTimestamp(), left = buy ? mine + q.tokens : mine - q.tokens;
-      const dollars = Math.round(buy ? q.cost : q.got);
+      const dollars = Math.round(buy ? q.cost : q.got), why = `Bought $${tk}`.slice(0, 24);
+      if (buy && !payFromBank(q.total, why)) return { err: `You need ${fmt(q.total)}` }; // (review ECO-12: paid first, refunded if refused)
+      const refund = () => { if (buy) addBank(q.total, `Refund $${tk}`.slice(0, 24)); };
       try {
         await M.update(M.ref(db), {
           [W + `coins/${tk}/y`]: q.y, [W + `coins/${tk}/hd/${me()}`]: left > 0 ? left : null, [W + `coins/${tk}/la`]: TS,
@@ -261,6 +265,7 @@ export async function trade(tk, buy, amount) {
           [`rl/${me()}/ct`]: { t: TS, i: id },
         });
       } catch (e) {
+        refund();
         if (!denied(e)) return { err: "Couldn't trade. Try again" };
         // refused: someone traded first (the curve moved: quote again), or the rules aren't published
         const now = (await M.get(M.ref(db, W + `coins/${tk}/y`))).val();
@@ -269,8 +274,7 @@ export async function trade(tk, buy, amount) {
         await wait(TRADE_GAP); continue;
       }
       lastTrade = Date.now();
-      if (buy) pay(q.total, `Bought $${tk}`.slice(0, 24));
-      else addBank(q.out, `Sold $${tk}`.slice(0, 24));
+      if (!buy) addBank(q.out, `Sold $${tk}`.slice(0, 24));
       ctx?.sound?.(); saveSoon(); changed();
       return { tokens: q.tokens, dollars: buy ? q.total : q.out };
     }

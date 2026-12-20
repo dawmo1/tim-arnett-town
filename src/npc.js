@@ -701,7 +701,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
       // (the host's people are here already; keeping both would double the crowd)
       for (const g of [...groups]) if (!g.net && ((near(g.x, g.z) > R + 90 || !spawning) && unseen(g.x, g.z))) removeGroup(g);
       for (const w of [...walkers]) {
-        if (w.grp || w.mode === 'script' || w.mode === 'net') continue;
+        if (w.grp || w.mode === 'script' || w.mode === 'net' || w.evOwned) continue;
         const d = near(w.x, w.z);
         if ((d > R + 40 && unseen(w.x, w.z)) || d > R + 160 || (w.mode === 'gone' && w.modeT <= 0) || (w.dead && nowMs - w.dead.t > 90000 && unseen(w.x, w.z))) removeWalker(w);
         else if (!spawning && !w.dead && !w.call && !w.jacked && (w.mode === 'walk' || w.mode === 'link') && unseen(w.x, w.z)) removeWalker(w);

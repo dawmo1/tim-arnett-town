@@ -28,7 +28,7 @@
 //   yourself), a zone taken from them 3, and their turf is taken just by holding it (no capture to start). A crew that
 //   loses all its turf surrenders. At the end (or a surrender) the first game online settles it, once: the winner
 //   takes SPOILS of the loser's treasury.
-import { net, ROOM, fbDb, probeRules } from './net.js';
+import { net, ROOM, fbDb, probeRules, probeP2 } from './net.js';
 import { censor, hateName } from './chatfilter.js';
 import { STORY } from './story/mode.js';
 import { eco, payFromBank, addBank } from './economy.js';
@@ -263,6 +263,14 @@ async function probe() {
 
 // ---------- actions (each returns '' when done, else why not) ----------
 const up = (o) => fbDb().M.update(fbDb().M.ref(fbDb().db), o);
+// Charge first, then write (review ECO-12): money spent meanwhile can't make the write free; a refused write refunds.
+async function charged(n, why, write) {
+  if (!payFromBank(n, why)) return `That costs ${fmt(n)}`;
+  let e;
+  try { e = await write(); } catch (err) { addBank(n, why + ' (refunded)'); ctx.save?.(); throw err; }
+  if (e) { addBank(n, why + ' (refunded)'); ctx.save?.(); return e; }
+  ctx.save?.(); return '';
+}
 let busy = false, leaving = false;
 async function act(fn) {
   if (!online()) return 'Crews only work when you play online';
@@ -297,12 +305,11 @@ export const create = (name, tag, color) => act(async () => {
   const d = fbDb(), key = nameKey(name), taken = (await d.M.get(d.M.ref(d.db, W + 'crewNames/' + key))).val();
   if (taken && crew(taken)) return 'That name is taken';
   const id = newId('c'), me = String(ctx.name?.() || 'Player').slice(0, 16);
-  await up({
+  const e = await charged(FEE, 'Crew founded', () => up({
     [W + 'crews/' + id]: { n: name, k: tag, c: color, by: net.uid, t: TS(), mc: 1, bk: 0, bt: TS(), m: { [net.uid]: { r: 2, n: censor(me) || 'Player', t: TS() } } },
     [W + 'crewNames/' + key]: id, [W + 'crewOf/' + net.uid]: id, [`rl/${net.uid}/cr`]: { t: TS(), i: id },
-  });
-  payFromBank(FEE, 'Crew founded');
-  ctx.save?.();
+  }));
+  if (e) return e;
   ctx.announce?.('CREW FOUNDED', `[${tag}] ${name}`, color);
   return '';
 });
@@ -384,8 +391,7 @@ export const rename = (name) => act(async () => {
   if (Math.max(0, eco.bank) < RENAME_FEE) return `Renaming the crew costs ${fmt(RENAME_FEE)} from your bank`;
   let last = 0; try { last = +localStorage.getItem('tat-crew-rn') || 0; } catch { /* private mode */ }
   if (net.now() - last < 3600000) return `You can rename the crew again in ${Math.ceil((3600000 - (net.now() - last)) / 60000)} min`;
-  const was = crew(id).n, e = await renameTo(id, name, true); if (e) return e;
-  payFromBank(RENAME_FEE, 'Crew renamed'); ctx.save?.();
+  const was = crew(id).n, e = await charged(RENAME_FEE, 'Crew renamed', () => renameTo(id, name, true)); if (e) return e;
   try { localStorage.setItem('tat-crew-rn', String(net.now())); } catch { /* private mode */ }
   ctx.feed?.(`${was} is now ${String(name).trim().replace(/\s+/g, ' ')}`);
   return '';
@@ -431,6 +437,7 @@ export const payOut = (uid, a) => act(async () => {
   if (myRank() !== 2) return 'Only the leader can pay out';
   if (!c.m?.[uid]) return 'Pick a member';
   if (!(a >= 1) || a > (+c.bk || 0)) return `The treasury has ${fmt(+c.bk || 0)}`;
+  if (warActive(S.wars[id])) return 'No pay-outs during a war: the treasury is what the winner takes'; // (review ACT-01)
   const pid = newId('p');
   await up({ [W + `crews/${id}/bk`]: (+c.bk || 0) - a, [W + `crewPay/${uid}/${pid}`]: { a, c: id, n: String(c.n).slice(0, 24), t: TS() }, [`rl/${net.uid}/cy`]: { t: TS(), i: `${uid}/${pid}` } });
   return '';
@@ -443,8 +450,12 @@ export const deposit = (a) => act(async () => {
   if (!(a >= 1)) return 'How much?';
   if (a > 5000000) return 'At most $5,000,000 at a time';
   if (a > Math.max(0, eco.bank)) return `You have ${fmt(Math.max(0, eco.bank))} in your bank`;
-  await up({ [W + `crews/${id}/bk`]: (+c.bk || 0) + a, [`rl/${net.uid}/dp`]: { t: TS(), i: id } });
-  payFromBank(a, 'Crew treasury'); ctx.save?.();
+  // (review ACT-06: with the 2026-12-20 rules the treasury goes up by exactly the stamped amount, as a server-side
+  // increment, so a crewmate's income landing first can't swallow part of it)
+  const d = fbDb(), p2 = (await probeP2()) === true && d;
+  const e = await charged(a, 'Crew treasury', () => p2 ? up({ [W + `crews/${id}/bk`]: d.M.increment(a), [`rl/${net.uid}/dp`]: { t: TS(), i: `${id}|${a}` } })
+    : up({ [W + `crews/${id}/bk`]: (+c.bk || 0) + a, [`rl/${net.uid}/dp`]: { t: TS(), i: id } }));
+  if (e) return e;
   return '';
 });
 // the leader's message to the crew (Dain 2026-12-17): every member gets it once, as they come online (or at once)
@@ -500,6 +511,7 @@ export function captureBlock() {
   if (h === id) return 'Your crew already holds this zone';
   if (h) return atWar(id, h) ? 'You are at war with them: hold the zone to take it' : `${label(h)} holds it. Only a crew at war with them can take it`;
   if (capOf(z.id)?.c === id) return 'Your crew is already taking it';
+  { const k = capOf(z.id); if (k && k.c !== id && net.now() - (+k.t || 0) < 600000) return `${label(k.c)} are taking it: stand in the zone to stall them`; } // (review ACT-15: no stealing a capture back and forth)
   const cap = turfCap(id), n = memberCount(id);
   if (cap < 1) return `A crew needs ${PER_ZONE} members to hold turf (1 zone for every ${PER_ZONE} members)`;
   if (zonesOf(id).length >= cap) return `With ${n} members your crew can hold ${cap} zone${cap === 1 ? '' : 's'} (1 for every ${PER_ZONE} members)`;
@@ -625,9 +637,8 @@ export function warBlock(target) {
 export const declareWar = (target) => act(async () => {
   const bad = warBlock(target); if (bad) return bad;
   const id = myId();
-  await up({ [W + 'wars/' + id]: { o: target, a: id, s: TS(), sc: 0 }, [W + 'wars/' + target]: { o: id, a: id, s: TS(), sc: 0 }, [W + `crews/${id}/w`]: TS() });
-  payFromBank(WAR_FEE, 'War declared');
-  ctx.save?.();
+  const e = await charged(WAR_FEE, 'War declared', () => up({ [W + 'wars/' + id]: { o: target, a: id, s: TS(), sc: 0 }, [W + 'wars/' + target]: { o: id, a: id, s: TS(), sc: 0 }, [W + `crews/${id}/w`]: TS() }));
+  if (e) return e;
   return '';
 });
 export const surrender = () => act(async () => {

@@ -32,6 +32,7 @@ registerSite({
           else { garage.deliver(c.i); api.text('Arnett Auto', garage.waitNote(c.i)); draw(); }
         });
         if (c.driving) btns.append(h('span', 'cw-note', 'Get out before you sell it'));
+        else if (c.dead) btns.append(h('span', 'cw-note', 'Destroyed: claim it before you sell it'));
         else if (confirm === c.i) btn(`Confirm: sell for ${money(c.value)}`, 'cw-btn sell', () => {
           confirm = -1;
           const n = garage.sellCar(c.i, (m, why) => api.addCash(m, why));

@@ -130,9 +130,12 @@ export function policeStation() {
 export const live = (w) => !!w && walkers.includes(w) && !w.dead;
 const KO = new Set(['flee', 'cower', 'surrender', 'gone']);
 // stopped: hit, knocked down, dead, gone, scared off, or held at gunpoint
-export const stopped = (w) => !w || !walkers.includes(w) || !!w.dead || !!w.ch.rag || w.held || (w.hp < 40 && w.mode !== 'hostile') || KO.has(w.mode);
+// (an event's own person who's no longer in the crowd but wasn't knocked down or killed doesn't count: npc.js keeps
+// them, so this only matters if something else took them away)
+const vanished = (w) => !walkers.includes(w) && !(w.evOwned && !w.dead && !w.downed && !w.ch?.rag);
+export const stopped = (w) => !w || vanished(w) || !!w.dead || !!w.ch.rag || w.held || (w.hp < 40 && w.mode !== 'hostile') || KO.has(w.mode);
 // beaten in a fight: down, dead, badly hurt or running away
-export const beaten = (w) => !w || !walkers.includes(w) || !!w.dead || !!w.ch.rag || w.hp < 25 || KO.has(w.mode) || w.held;
+export const beaten = (w) => !w || vanished(w) || !!w.dead || !!w.ch.rag || w.hp < 25 || KO.has(w.mode) || w.held;
 // aim a gun at a scripted crook for a moment and they give up
 export function caught(w, dt) {
   if (w) w.fair = true; // (the crook you're out to stop: tackling them isn't a crime, so nobody calls the cops on you; main.js skips the report)
@@ -146,6 +149,7 @@ export function person(ev, role, x, z, h, look = null, mask = 0) {
   let L = look;
   if (mask) { L = (L || roleLook(role)).slice(); L[18] = mask; }
   const w = addScripted(role, x, z, h, L);
+  if (w && ev.T) w.evOwned = true; // (street events only: npc.js's crowd cleanup leaves them alone, events.js removes or frees them)
   ev.people.push(w);
   return w;
 }

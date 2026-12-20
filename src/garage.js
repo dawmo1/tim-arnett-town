@@ -231,6 +231,7 @@ export function evict(where) { let n = 0; for (const c of store.cars) if (where 
 export function setWhere(i, where) { const c = store.cars[i]; if (!c) return; if (where) c.where = String(where).slice(0, 24); else delete c.where; save(); }
 // sell car i (the phone's Arnett Auto page, the mod shop): 40% of the list price plus 40% of its mods (a car off the street: the street price plus 40% of its mods). Returns the money, 0 if none.
 export function sellCar(i, pay = (n, why) => addCash(n, why)) {
+  if (store.cars[i]?.dead) return 0; // (a wreck: claim it first, review ECO-17)
   const c = takeCar(i); if (!c) return 0;
   const val = sellValue(c);
   if (val) pay(val, `sold your ${c.name}`);

@@ -52,7 +52,7 @@ import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
-import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules, presence } from './net.js';
+import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules, presence, stampBk, probeP2, saveLag, releaseVeh, claimSeat, unclaimSeat } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -463,6 +463,7 @@ const wheel = createWheel({ weapons: WEAPONS, current: () => me.weapon, owned: (
   take: (i) => takeDrug(i), closed: () => { wheelOpen = false; }, sound: (k) => fx.soundUi(k), wardrobe: () => wardrobeItems(), wear: (id) => wearToggle(id) });
 const vehById = new Map(vehicles.map((v) => [v.id, v]));
 const remotes = new Map();
+net.bountyOn = (u) => bounty.on(u); // (net.js stamps contract hits: stampBk)
 const grenades = [];
 
 const me = {
@@ -500,7 +501,12 @@ addEventListener('keydown', (e) => {
   if (wheelOpen && e.code === 'KeyK' && !e.repeat && playing && !me.dead) { // (a second K within 3 s confirms: Dain, 2026-12-17)
     e.preventDefault();
     if (performance.now() - killArm > 3000) { killArm = performance.now(); ui.flashPrompt('Kill yourself? Press K again to confirm'); return; }
-    killArm = 0; keys.clear(); me.lastBy = ''; me.lastByUid = ''; die(); return;
+    killArm = 0; keys.clear();
+    if (inCombat()) { // (killing yourself mid-fight is leaving it: the same fine, review ECO-11)
+      const f = combatFine('Killed yourself in a fight'); saveNow();
+      if (f > 0) ui.announce?.('COMBAT LOGGED', `You quit a fight: -$${f.toLocaleString('en-US')}`, '#e53935');
+    }
+    me.lastBy = ''; me.lastByUid = ''; die(); return;
   }
   if (wheelOpen && wheel.key(e)) { e.preventDefault(); return; } // wheel up: arrows step round it, Enter picks, Esc closes
   if (phone.key(e)) { e.preventDefault(); mouseDown = false; aiming = false; me.lockOn = null; return; } // phone up: arrows / Enter / Backspace / Esc belong to it; drop held fire/aim
@@ -1536,7 +1542,7 @@ setInterval(() => {
   }
 }, 1000);
 function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile = profileNow(); saveProfile(profile); }
-initUpdater({ idle: () => idleOff, playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead || inCombat() || heist.busy() || cheist.busy(), save: () => { noFine = true; saveNow(); } }); // new builds reload everyone (not the player's doing: no combat-log fine) (src/updater.js)
+initUpdater({ idle: () => idleOff, playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, hard: () => inCombat() || heist.busy() || cheist.busy(), save: () => { noFine = true; saveNow(); } }); // new builds reload everyone (not the player's doing: no combat-log fine) (src/updater.js)
 function tickProfile(dt) {
   if (eco.cash !== lastCash || eco.bank !== lastBank) { const done = takeLogged(); if (eco.cash !== lastCash && profileReady && lastCash !== null) logCash(eco.cash - lastCash - done); lastCash = eco.cash; lastBank = eco.bank; markDirty(); } // (addCash logs its own change at once; this catches the rest)
   if (biz.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
@@ -1670,7 +1676,7 @@ function applyVehicle(id, rec) {
   if (v.localSim && (!rec.d || rec.d === net.uid)) return; // echo of our own writes (sliding, or one from before we got out)
   if (v.mode === 'traffic' || v.mode === 'parked') { v.x = rec.x; v.z = rec.z; v.h = rec.h; }
   v.mode = 'free'; v.localSim = false;
-  if (rec.d !== net.uid) v.fst = null; // someone else writes its motion now
+  if (rec.d !== net.uid) { if (rec.d) releaseVeh(v.id); v.fst = null; } // someone else writes its motion now (and we listen to it again at once: review NET-02; their record is at the same path, so ours is left for them to overwrite)
   const nt = netTarget(rec); if (!(v.tgt && v.tgt.t > nt.t)) v.tgt = nt; // (a newer full-rate update may already be in)
   if (Number.isFinite(rec.hp)) v.hp = rec.hp; v.driver = rec.d || ''; v.burnAt = rec.b || 0; v.burnBy = rec.bb || ''; v.owner = rec.po || v.owner || ''; // (po: a player's car: its owner; once known it sticks, so a record without it can't make it a free car to sell)
   v.cargo = cargoOf(rec.cg); // (a business load someone's moving: anyone can take it to a fence)
@@ -1745,40 +1751,96 @@ net.handlers.event = (e) => {
     // 2026-12-07 the group's police host was credited, and got a murder on their record, when its cops killed you.)
     // (sx/sy/sz: where the shot came from, hy: how high it struck you: the hit-direction arc and your flinch)
     case 'hit': {
-      if (e.to !== net.uid || shotBlocked(e) || me.shield > 0) break; // (spawn protection: no knockdowns, burns or taser either)
+      if (e.to !== net.uid || !hitOk(e) || shotBlocked(e) || me.shield > 0) break; // (spawn protection: no knockdowns, burns or taser either)
       if (casinoSafe(e.by === 'the police' ? 'police' : e.np ? '' : e.from)) break; // (no player fights in a casino)
       if (!e.np && !crews.allowed(e.from, 'hurt')) break; // no friendly fire in a crew unless the leader allows it (allies count as anyone) (src/crews.js)
       const r = !e.np && remotes.get(e.from), src = e.sx !== undefined ? { x: +e.sx, z: +e.sz, hy: e.hy } : r ? { x: r.x, z: r.z, hy: e.hy } : null;
       // (in a vehicle, a gunshot mostly hits the vehicle: wg = the shooter already saw it go through a window)
       if (e.stun) { if (!me.veh && !me.dead) { knockMe({ x: +e.ix || 0, y: 0.5, z: +e.iz || 0 }, 4.5); fx.soundTaser(); } break; } // a taser (0.9.00)
       if (e.fire && !me.veh) burnPlayer(me.ch);
-      const bu = e.by === 'the police' ? 'police' : e.np ? '' : e.from, dm = +e.dmg || 0;
+      const bu = e.by === 'the police' ? 'police' : e.np ? '' : e.from, dm = Math.min(+e.dmg || 0, hitCap(e));
       damageMe(e.m || e.wg || e.ix !== undefined ? dm : shotThroughVeh(dm, bu), String(e.by || 'someone'), e.by === 'the police' ? 'police' : e.np ? '' : e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null, src);
       break;
     }
-    case 'vehHit': if (me.veh && !me.seat && me.veh.id === e.id) damageVehicle(me.veh, +e.dmg || 0, e.imp ? { cp: [e.px, e.pz], imp: e.imp } : null, String(e.from || ''), !!e.imp); break;
+    case 'vehHit': if (me.veh && !me.seat && me.veh.id === e.id && near(e.from, 600, 'vehHit')) damageVehicle(me.veh, Math.min(+e.dmg || 0, 2500), e.imp ? { cp: [e.px, e.pz], imp: e.imp } : null, String(e.from || ''), !!e.imp); break;
     case 'bump': {
-      if (me.veh && !me.seat && me.veh.id === e.id) applyBump(me.veh, e);
-      else if (isHost) { const u = police.cops.get(e.id); if (u && u.kind < 2) applyBump(u.v, e); }
+      if (me.veh && !me.seat && me.veh.id === e.id) { if (near(e.from, 80, 'bump')) applyBump(me.veh, e); }
+      else if (isHost && near(e.from, 2500, 'bump')) { const u = police.cops.get(e.id); if (u && u.kind < 2) applyBump(u.v, e); }
       break;
     }
-    case 'copHit': if (isHost) police.damageCop(e.id, +e.dmg || 0, !!e.pk); break; // (pk: they shot a helicopter's pilot)
+    case 'copHit': if (isHost && near(e.from, 2500, 'copHit')) police.damageCop(e.id, Math.min(+e.dmg || 0, 2500), !!e.pk); break; // (pk: they shot a helicopter's pilot)
     case 'ring': if (e.to === net.uid) gotRing(e); break; // someone at the door of the place we're in (doorbells, below)
     case 'ringAns': if (e.to === net.uid) ringAnswered(e); break;
     case 'towed': if (e.to === net.uid) gotTowed(e); break; // someone towed our car (the tow truck / rollback)
-    case 'pedHit': { const w = amb.pedHitEvent(e); if (w) hurtWalker(w, +e.dmg || 0, +e.dx || 0, +e.dz || 0, { x: w.x, y: (w.y || 0) + (+e.hy || 1.2), z: w.z }, +e.f || 3, false, e.from); break; } // one of ours, hurt on their screen
+    case 'pedHit': { const w = near(e.from, 900, 'pedHit') && amb.pedHitEvent(e); if (w) hurtWalker(w, Math.min(+e.dmg || 0, 600), +e.dx || 0, +e.dz || 0, { x: w.x, y: (w.y || 0) + (+e.hy || 1.2), z: w.z }, +e.f || 3, false, e.from); break; } // one of ours, hurt on their screen
     case 'boom': if (remotes.get(e.from)?.hideRoom) break; // (a blast in their own copy of a room, not ours)
       explode(e.x, e.y, e.z, String(e.by || 'an explosion'), e.bu, false, clamp(+e.s || 1, 1, 3)); dropRemoteSticky(e.x, e.y, e.z); break;
     case 'mg': mil.setRemoteMg(vehById.get(e.id), e.on); break; // a jet's cannon on / off (military.js draws the tracers)
     case 'nade': if (e.k === 'shell' || e.k === 'missile') { mil.remoteShot(e); break; } spawnNade({ x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: e.k === 'molotov' ? 6 : e.k === 'rocket' || e.k === 'gl' ? 4 : e.k === 'sticky' ? 120 : NADE_FUSE, mine: false, kind: e.k || 'nade', from: e.from });
       if (e.k === 'rocket') { const l = Math.hypot(e.vx, e.vy, e.vz) || 1, f = { x: e.vx / l, y: e.vy / l, z: e.vz / l }; fx.backBlast({ x: e.x - f.x * 1.2, y: e.y - f.y * 1.2, z: e.z - f.z * 1.2 }, f); }
       break;
-    case 'kill': ui.addFeed(String(e.text || '').slice(0, 80)); if (e.ku === net.uid) report('kill'); break;
+    case 'kill': { // (sent by the one who died: the line must carry their own name, and it's only our murder if we hurt them just now)
+      const n = net.players[e.from]?.n, t = String(e.text || '').slice(0, 80);
+      if (n) ui.addFeed(t.startsWith(n + ' ') || t.endsWith(' ' + n) ? t : `${n} died`);
+      if (e.ku === net.uid && performance.now() - (remotes.get(e.from)?.myHitAt || -1e9) < 15000) report('kill');
+      break;
+    }
     case 'adm': if (net.admins[e.from] === true) onAdminEvent(e); break; // the rules make from = the sender's real uid
-    case 'bust': if (e.to === net.uid && wanted.stars > 0) bustMe(); break; // the police host's officer cuffed me
-    case 'jack': if (e.to === net.uid && me.veh && me.veh.id === e.id) { me.veh.driver = e.from; ejectMe(); ui.addFeed('Someone took your car'); } break;
+    case 'bust': if (e.to === net.uid && wanted.stars > 0 && copNear(8)) bustMe(); else if (e.to === net.uid) evDrop(e, 'no officer next to us'); break; // the police host's officer cuffed me
+    case 'jack': if (e.to === net.uid && me.veh && me.veh.id === e.id && near(e.from, 9, 'jack')) { me.veh.driver = e.from; ejectMe(); ui.addFeed('Someone took your car'); } break;
   }
 };
+
+// Receiver-side checks on what another player's game tells ours (review SEC-04 / CMB-08): the rules can't see where
+// anyone is, but our game can. A hit needs its shooter on our screen, within its weapon's reach (+ slack for lag), a
+// shot's origin near where they are, at most 40 hits a second from one player, and damage no bigger than that weapon
+// can do. Police / townspeople hits (np) come from the group's games: only a distance check. Drops are logged for admins.
+const EV_SLACK = 60, evRate = new Map(), evLogged = new Map();
+function evDrop(e, why) {
+  const k = e.from + why, now = performance.now();
+  if (now - (evLogged.get(k) || -1e9) < 30000) return;
+  evLogged.set(k, now);
+  adminNote(`Refused a "${e.type}" event from ${nameOf(e.from)} (${String(e.from).slice(0, 8)}): ${why}`);
+}
+function near(uid, m, type) {
+  const r = remotes.get(uid);
+  const ok = !!r && Number.isFinite(r.x) && Math.hypot(r.x - (me.veh && !me.seat ? me.veh.x : me.x), r.z - (me.veh && !me.seat ? me.veh.z : me.z)) < m;
+  if (!ok) evDrop({ from: uid, type }, r ? 'too far away' : 'not in the world');
+  return ok;
+}
+function copNear(m) {
+  for (const u of police.cops.values()) { if (police.isDown(u)) continue; const P = police.posOf(u); if (Math.hypot(P.x - me.x, P.z - me.z) < m) return true; }
+  return false;
+}
+function hitCap(e) {
+  if (e.np) return 250;
+  const r = remotes.get(e.from);
+  if (e.stun) return 1;
+  if (e.fire) return 20;
+  if (e.ix !== undefined && !e.m) return 400; // run over (speed x 3)
+  if (e.dmg >= 499 && e.g && e.hy === undefined) return 500; // shot the pilot out of the sky (checked in hitOk)
+  const capOf = (w) => w ? (w.dmg || 0) * (w.pellets || 1) * (w.melee ? 3 : 2.5) * combat.PVP_MUL * 1.35 : 0; // (head x2.5, a finisher, gun store parts)
+  if (!r) return 0;
+  if (r.vehObj?.T?.mil) return 400; // (the tank's roof gun / the jet's cannon: not their hand weapon)
+  const prev = performance.now() - (r.wPrevAt || -1e9) < 3000 ? capOf(WEAPONS[r.wPrev]) : 0; // (swapped weapons as the shot was flying)
+  return Math.max(30, capOf(WEAPONS[r.weapon]), prev);
+}
+function hitOk(e) {
+  if (e.np) return near(e.from, 2500, 'hit (police / townsperson)');
+  const r = remotes.get(e.from);
+  if (!r || r.dead && !e.fire) { evDrop(e, r ? 'from a dead player' : 'shooter not in the world'); return false; }
+  const now = performance.now(), q = evRate.get(e.from) || { t: now, n: 0 };
+  if (now - q.t > 1000) { q.t = now; q.n = 0; }
+  evRate.set(e.from, q);
+  if (++q.n > 40) { evDrop(e, 'too many hits a second'); return false; }
+  const w = WEAPONS[r.weapon], w2 = performance.now() - (r.wPrevAt || -1e9) < 3000 ? WEAPONS[r.wPrev] : null, gun = e.g && !e.m;
+  const reach = r.vehObj?.T?.mil ? 900 : e.stun ? 18 : e.m || e.fire ? 14 : e.ix !== undefined ? 25 : e.dmg >= 499 && e.g && e.hy === undefined ? 600 : Math.max(60, w?.range || 0, w2?.range || 0) * (gun ? 1.3 : 1);
+  if (!near(e.from, reach + EV_SLACK, 'hit')) return false;
+  if (e.sx !== undefined && Math.hypot(+e.sx - r.x, +e.sz - r.z) > 30 + EV_SLACK * 0.5) { evDrop(e, 'shot from a place they aren\'t'); return false; }
+  if (e.dmg >= 499 && e.g && e.hy === undefined && !(me.veh && !me.seat && me.veh.T.heli)) { evDrop(e, 'a pilot shot while not flying'); return false; }
+  if ((+e.dmg || 0) > hitCap(e)) evDrop(e, `damage ${Math.round(+e.dmg)} over the weapon's ${Math.round(hitCap(e))} (cut down)`);
+  return true;
+}
 
 // ---------- helpers ----------
 // Driving a car that isn't yours towards a mod shop (Dain, 2026-12-14): the pricier it is, the likelier someone has
@@ -1842,6 +1904,24 @@ const cargoBlips = () => {
   for (const r of farVeh.values()) { const c = cargoOf(r.cg); if (c && c.o !== net.uid && !r.e) out.push({ x: r.x, z: r.z, type: 'cargo', name: `${c.n}'s ${cargoName(c)}` }); }
   return out;
 };
+// A car whose driver closed the game keeps their uid in its record, and every game sent its damage to them (who never
+// applied it): bullet-proof until the daily refresh (review NET-01). Ten seconds after its driver is gone from the
+// player list it has no driver here, and the game with the lowest uid near it writes that down once for everyone.
+let orphanT = 0;
+function orphanSweep(dt) {
+  if ((orphanT -= dt) > 0 || !net.online) return;
+  orphanT = 2;
+  const n = performance.now();
+  for (const v of vehicles) {
+    if (!v.driver || v.driver === net.uid || net.players[v.driver] || v === me.veh) { v.orphanAt = 0; continue; }
+    if (!v.orphanAt) { v.orphanAt = n; continue; }
+    if (n - v.orphanAt < 10000) continue;
+    v.orphanAt = 0; v.driver = ''; v.mode = 'free'; v.tgt = null; v.vx = v.vz = 0; v.speed = 0;
+    let low = net.uid;
+    for (const r of remotes.values()) if (r.uid < low && Math.hypot(r.x - v.x, r.z - v.z) < 150) low = r.uid;
+    if (low === net.uid && Math.hypot((me.veh ? me.veh.x : me.x) - v.x, (me.veh ? me.veh.z : me.z) - v.z) < 150) writeVeh(v, true);
+  }
+}
 function writeVeh(v, force) {
   const n = performance.now();
   if (net.cells && net.online) { writeVehCells(v, force, n); return; }
@@ -2195,6 +2275,7 @@ function explodeVehicle(v, size = 1) {
 }
 function boom(x, y, z, by, bu, size = 1) {
   explode(x, y, z, by, bu, true, size);
+  if (bu === net.uid) for (const r of remotes.values()) if (bounty.on(r.uid) && Math.hypot(r.x - x, r.z - z) < 12 + 8 * Math.sqrt(size)) stampBk(r.uid); // (a contract kill by a blast: see net.js stampBk)
   sendEvent('boom', size > 1 ? { x: r1(x), y: r1(y), z: r1(z), by, bu, s: r1(size) } : { x: r1(x), y: r1(y), z: r1(z), by, bu });
 }
 // size: a bigger blast reaches further (radius 7.5 m x sqrt(size)) and looks it (fx.explosion)
@@ -2327,12 +2408,14 @@ function markCombat() {
 }
 function endCombat() { combatUntil = 0; try { localStorage.removeItem(CL_KEY); } catch { /* private mode */ } }
 function combatFine(why = 'Left during a fight') {
-  const c = Math.floor(Math.max(0, eco.cash) * COMBAT_FINE), b = Math.floor(Math.max(0, eco.bank) * COMBAT_FINE);
+  // (casino chips count too: review ECO-11)
+  const c = Math.floor(Math.max(0, eco.cash) * COMBAT_FINE), b = Math.floor(Math.max(0, eco.bank) * COMBAT_FINE), ch = Math.floor(Math.max(0, eco.chips || 0) * COMBAT_FINE);
   if (c > 0) addCash(-c, why);
   if (b > 0) payFromBank(b, why);
+  if (ch > 0) setChips(eco.chips - ch);
   endCombat();
-  try { localStorage.setItem(CL_FINED, String(c + b)); } catch { /* private mode */ }
-  return c + b;
+  try { localStorage.setItem(CL_FINED, String(c + b + ch)); } catch { /* private mode */ }
+  return c + b + ch;
 }
 addEventListener('pagehide', () => { if (noFine) endCombat(); else if (inCombat()) { combatFine(); saveNow(); } }, { capture: true }); // (before the saveNow listener)
 // The flag holds the fight's end time; tat-alive is stamped every second while the page runs (also when hidden, if
@@ -2612,6 +2695,10 @@ function toggleVehicle() {
     if (own && !crews.allowed(own, 'car')) { ui.flashPrompt(crews.mate(own) ? "That's a crewmate's car" : "That's an ally's car"); return; } }
   me.enter = { v, phase: 'walk', t: 0, seat };
   v.jackHold = !seat;
+  if (!seat && !v.driver && v.netRec && v.mode !== 'traffic' && !v.npcDriver && net.online) { // a free shared car: claim the wheel first
+    const e = me.enter; e.claim = 'wait';
+    Promise.race([claimSeat(v.id), new Promise((r) => setTimeout(() => r('skip'), 4000))]).then((k) => { e.claim = k; if (k === 'ok' && me.enter !== e && me.veh !== v) unclaimSeat(v.id); });
+  }
 }
 // ---------- passengers: me.veh with me.seat > 0 is riding in another player's car; only the driver's client simulates it ----------
 const driverPlayer = (v) => !!(v.driver && v.driver !== net.uid && net.players[v.driver]);
@@ -2660,6 +2747,7 @@ function rideUpdate(dt) {
 }
 function cancelEnter() {
   const e = me.enter; if (!e) return;
+  if (e.claim === 'ok') unclaimSeat(e.v.id);
   e.v.jackHold = false; e.v.doorOpen = 0; me.enter = null;
 }
 function doorSpot(v, seat = 0) {
@@ -2671,6 +2759,7 @@ function enterUpdate(dt) {
   const e = me.enter, v = e.v;
   e.t += dt;
   if (v.exploded || v.hp <= 0 || v.sinkT > 0 || Math.hypot(v.vx || 0, v.vz || 0) > 5) { cancelEnter(); return; }
+  if (e.claim === 'lost') { cancelEnter(); ui.flashPrompt('Someone else got in first'); return; } // (the server gave the wheel to another player)
   const occupied = v.mode === 'traffic' || v.npcDriver || (v.driver && v.driver !== net.uid);
   const sg = e.seat & 1 ? -1 : 1; // which side of the car: the pose is mirrored on the passenger side
   let pose = { speed: 0 };
@@ -2694,7 +2783,7 @@ function enterUpdate(dt) {
       const k = Math.min(1, e.t / 0.55);
       if (!e.seat && k > 0.45) v.doorOpen = 1;
       pose = { act: { n: 'carOpen', k, side: sg } };
-      if (e.t > 0.55) { e.t = 0; const jack = occupied && !e.seat; e.phase = jack ? 'yank' : 'in'; if (jack) yankDriver(v); }
+      if (e.t > 0.55 && !(e.claim === 'wait' && occupied)) { e.t = 0; const jack = occupied && !e.seat; e.phase = jack ? 'yank' : 'in'; if (jack) yankDriver(v); }
     } else if (e.phase === 'yank') {
       pose = { pull: Math.min(1, e.t / 0.9) };
       if (e.t > 0.9) { e.phase = 'in'; e.t = 0; }
@@ -2708,7 +2797,7 @@ function enterUpdate(dt) {
       me.x = e.from.x + (st.x - e.from.x) * u; me.z = e.from.z + (st.z - e.from.z) * u; me.y = e.from.y + (st.y - e.from.y) * uy;
       me.h = e.from.h + angDiff(e.from.h, v.h) * uh;
       pose = v.T.bike ? { sit: k > 0.5 } : { act: { n: 'carIn', k, side: sg } };
-      if (k >= 1) { finishEnter(v); return; }
+      if (k >= 1 && (e.claim !== 'wait' || e.t > dur + 2)) { finishEnter(v); return; } // (the claim's answer, or 2 s without one: in anyway)
     }
   }
   myAct = pose.act || null;
@@ -2765,7 +2854,7 @@ function engineSound(v, fwd, dt) {
 }
 function yankDriver(v) {
   if (v.mode === 'traffic' || v.npcDriver) cj.yank(v); // thrown down, then they run, fight, pull a gun or call the cops; passengers bail
-  else if (v.driver && v.driver !== net.uid) { sendEvent('jack', { to: v.driver, id: v.id }); ui.announce('CARJACKED', nameOf(v.driver)); }
+  else if (driverPlayer(v)) { sendEvent('jack', { to: v.driver, id: v.id }); ui.announce('CARJACKED', nameOf(v.driver)); }
   if (v.patrol || v.T.police) report('hitcop', v.x, v.z); // dragging a cop out of a squad car
   eco.jacked++; checkCountGoals();
   fx.soundHit();
@@ -4270,7 +4359,7 @@ function updateRemotes(dt) {
     const wasDead = r.dead;
     r.speed = s[4]; r.veh = s[5] || ''; r.hp = s[6]; r.dead = s[6] <= 0;
     if (r.dead && wasDead === false && performance.now() - (r.myHitAt || -1e9) < 3000) { ui.hitMarker(true); fx.soundHitMark(true); } // our shot finished them: the kill marker
-    r.stars = s[7] || 0; r.weapon = (s[8] | 0) & 63; r.gm = Math.floor((s[8] || 0) / 64); // (s[8]: weapon + 64 x its gun store parts, src/gunmods.js)
+    r.stars = s[7] || 0; r.weapon = (s[8] | 0) & 63; if (r.weapon !== r.wLast) { r.wPrev = r.wLast; r.wPrevAt = performance.now(); r.wLast = r.weapon; } r.gm = Math.floor((s[8] || 0) / 64); // (s[8]: weapon + 64 x its gun store parts, src/gunmods.js)
     r.search = !!s[13]; r.lkx = s[14] ?? r.x; r.lkz = s[15] ?? r.z; r.down = !!s[16]; r.away = s[23] === 1; r.shield = !!((s[17] | 0) & 128); // (bit 128: spawn protection)
     if (s[9] !== r.seq) {
       r.seq = s[9]; r.lastShot = performance.now();
@@ -4423,6 +4512,7 @@ function storeAt(x, z, r) { const c = !me.veh && cartNear(x, z, 3.5); return c ?
 function enterRoom(st) {
   fadeEl.style.opacity = '1';
   setTimeout(() => {
+    if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; } // (died or got busted on the doorstep: the body stays where it fell)
     me.outside = { x: st.x, z: st.z, y: W.groundHeight(st.x, st.z), h: st.face + Math.PI };
     const p = interior.enter(st, me.outside.y);
     if (me.swim) { me.swim = false; swim.reset(); } // (from the water's edge: the room floor is dry)
@@ -4433,6 +4523,7 @@ function enterRoom(st) {
 function leaveRoom() {
   fadeEl.style.opacity = '1';
   setTimeout(() => {
+    if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; } // (the respawn takes you out of the room)
     const st = interior.room && interior.room.store;
     // the casino brings you back to its door; a storefront (e.g. passing out inside) puts you on the sidewalk outside;
     // your own place (exact): the spot on the sidewalk property.doorOut picked, facing away from the door
@@ -4931,7 +5022,7 @@ initPayouts({ db: roomDb, uid: () => net.uid, ready: () => profileReady, save: (
 initPoker({ name: () => me.name });
 let pokerChk = 0;
 setInterval(() => { if (net.online && profileReady && playing && !STORY && (pokerChk++ % 12 === 0)) recoverPoker().then((n) => { if (n) { ui.addFeed(`+$${n.toLocaleString('en-US')} in chips from the poker table`); saveNow(); } }).catch(() => {}); }, 45000);
-bounty.initBounty({ noContract: (uid) => (crews.allowed(uid, 'contract') ? '' : crews.mate(uid) ? 'Your crew doesn\'t allow contracts on crewmates' : 'Your crew doesn\'t allow contracts on allies'), rules: probeRules, alive: () => playing && !me.dead, hiding: () => !!interior.room?.own || underMap(), db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
+bounty.initBounty({ rulesP2: probeP2, noContract: (uid) => (crews.allowed(uid, 'contract') ? '' : crews.mate(uid) ? 'Your crew doesn\'t allow contracts on crewmates' : 'Your crew doesn\'t allow contracts on allies'), rules: probeRules, alive: () => playing && !me.dead, hiding: () => !!interior.room?.own || underMap(), db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
   alert: (total, added) => { ui.announce('CONTRACT ON YOU', `${added < total ? `+$${added.toLocaleString('en-US')}: ` : ''}$${total.toLocaleString('en-US')} on your head. Stay alive ${bounty.SURVIVE / 60000} minutes and it's yours`, '#ff3b30'); fx.soundLock(true); },
   pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), posOf: (uid) => { const r = remotes.get(uid); return r && !r.dead ? { x: r.x, z: r.z } : null; } });
 // a car that came out of another player's garage (deliverCar: its id is 'a' + their uid + '_d...'), even before its record says whose
@@ -5808,6 +5899,7 @@ function updateHud(dt, t) {
     ui.setCash(eco.cash);
     ui.setBank(eco.bank);
     ui.setChips(interior.room?.kind === 'casino' ? eco.chips : null); // (only inside a casino)
+    ui.setNoSave(playing && !STORY && saveLag() > 120); // (a save the server hasn't taken for 2 minutes: a quiet icon by the cash)
     if (combatUntil && Date.now() >= combatUntil) endCombat(); // (20 s without a hit: out of combat)
     ui.setCombat(inCombat() ? combatUntil - Date.now() : 0);
     ui.setBounty(net.online && playing ? bounty.amount(net.uid) : 0, bounty.survivedLeft(), me.dead ? 'dead' : interior.room?.own ? 'inside' : '');
@@ -5969,6 +6061,7 @@ function update(dt, t) {
   for (const u of police.cops.values()) if (u.kind < 2 && Math.abs(u.v.vx || 0) + Math.abs(u.v.vz || 0) > 5) movingVehicles.push(u.v);
   updateThreat(dt);
   flushHits(dt); // (bullet damage to other players' cars and the host's cops, a burst per event)
+  orphanSweep(dt);
   const spec = adm.spectate && remotes.get(adm.spectate); // spectating: stream the streets around them
   const fxp = spec ? spec.x : me.veh ? me.veh.x : me.x, fzp = spec ? spec.z : me.veh ? me.veh.z : me.z;
   { const v = spec ? null : me.veh, air = !!v && !me.dead && (v.T.plane || v.T.heli);
@@ -5999,30 +6092,30 @@ function update(dt, t) {
   if (drunk.lvl >= 1 && !me.veh && !me.dead && !me.enter && !me.move && !me.rag && !shopOpen) passOut();
   updateRemotes(dt);
   updateWalkers(dt, tSec, nowMs, camView());
-  amb.updateAmb(dt);
+  safe('amb', amb.updateAmb, dt);
   updateEmergency(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), tSec);
-  updateLandmarks(dt, tSec, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, weather.night);
+  safe('landmarks', updateLandmarks, dt, tSec, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, weather.night);
   interior.updateRoom(dt, me, threatState);
   property.update(dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, !!me.veh && !me.seat);
   modshop.update(dt, me);
   propcut.update(dt, me);
   if (padSkip && !property.padNear(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, 9)) padSkip = null;
-  updateDealers(dt, me, threatState);
-  biz.updateBiz(dt, me, wanted.stars);
-  updateVenues(dt, me);
-  updateEvents(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), wanted.stars > 0 || !!interior.room || story.busy() || heist.busy() || cheist.busy() || egg.busy());
-  heist.update(dt); // the bank heist (src/heist.js)
-  cheist.update(dt); // the casino heist (src/cheist.js)
-  egg.tickDale(dt); // Uncle Dale's aliens (src/daleegg.js)
+  safe('dealers', updateDealers, dt, me, threatState);
+  safe('biz', biz.updateBiz, dt, me, wanted.stars);
+  safe('venues', updateVenues, dt, me);
+  safe('events', updateEvents, dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), wanted.stars > 0 || !!interior.room || story.busy() || heist.busy() || cheist.busy() || egg.busy());
+  safe('heist', heist.update, dt); // the bank heist (src/heist.js)
+  safe('cheist', cheist.update, dt); // the casino heist (src/cheist.js)
+  safe('dale', egg.tickDale, dt); // Uncle Dale's aliens (src/daleegg.js)
   if (STORY) story.updateStory(dt);
-  phone.update(dt);
+  safe('phone', phone.update, dt);
   // hiding: inside a shop or a parking ramp they lose you faster, unless they know you're in there (you just robbed it)
   me.pinned = !!(interior.room && interior.room.store.alarmed);
   me.hiding = !me.pinned && (!!interior.room || (!me.veh && W.buildingKindAt(me.x, me.z) === 1) || (me.veh && W.buildingKindAt(me.veh.x, me.veh.z) === 1));
   trainAndBargeHits(dt);
   if (isHost) { police.hostUpdate(dt, policePlayers()); hostChores(dt, nowMs); }
   for (const v of vehicles) if (v.pending) flushBump(v);
-  police.render(dt, isHost, t, camera.position, farCarDist());
+  safe('police', police.render, dt, isHost, t, camera.position, farCarDist());
   farCarsEnd();
   updateGrenades(dt);
   cj.update(dt);
@@ -6031,15 +6124,23 @@ function update(dt, t) {
   updateRagdolls(dt); sky.updateDrops(dt);
   updateCamera(dt); camStepped = true;
   mil.updateHud(me.veh && !me.seat && !me.dead && !paused && !phone.isOpen() && !shopOpen && !minigames.isOpen() && !consoleOpen() ? me.veh : null, camera); // the jet's lock box and cannon pipper / the tank's gun sight
-  updateWorldLife(dt, nowMs, t);
-  updateArsenal(dt, nowMs); // Rock Island Arsenal: the base, its soldiers, 5 stars on the island (arsenal.js)
+  safe('worldlife', updateWorldLife, dt, nowMs, t);
+  safe('arsenal', updateArsenal, dt, nowMs); // Rock Island Arsenal: the base, its soldiers, 5 stars on the island (arsenal.js)
   waterView();
-  updateEconomy(dt, me, t);
-  ebikes.updateEbikes(dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);
+  safe('economy', updateEconomy, dt, me, t);
+  safe('ebikes', ebikes.updateEbikes, dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);
   { const talk = updateRadio(!!me.veh && !me.veh.T.bike && !me.dead, dt); if (talk) ui.flashPrompt('📻 ' + talk); }
   if (!me.veh || me.dead) fx.setEngine(null);
   fx.updateFx(dt); vfx.updateVehFx(dt);
-  updateBreakables(dt, me.x, me.z);
+  safe('breakables', updateBreakables, dt, me.x, me.z);
+  netSend(dt);
+  updateCrowd(dt);
+  tickProfile(dt); profTicked = true;
+  updateHud(dt, t);
+}
+// the player's own network state (also run from updateSafe when a fault skipped it: other screens must not freeze us)
+function netSend(dt) {
+  netSent = true;
   sendT -= dt;
   if (sendT <= 0) {
     sendT = crowd ? (net.cells && net.online ? 0.05 : 0.1) : 1;
@@ -6049,9 +6150,6 @@ function update(dt, t) {
     if (net.cells && net.online) syncState(lastState, me.veh || me.dead ? [...lastState, 0, 0] : [...lastState, r1(me.vx || 0), r1(me.vz || 0)]);
     else sendState(lastState);
   }
-  updateCrowd(dt);
-  tickProfile(dt);
-  updateHud(dt, t);
 }
 
 // the player's action for other players: [code (negative = mirrored), progress] in s[21], s[22] (src/anim.js)
@@ -6103,13 +6201,20 @@ function warmUp(g, after, tries = 0) {
 // One broken thing must not take the whole frame with it. An error thrown anywhere in update() used to skip everything
 // after it, the camera, the HUD and the draw included, every frame it happened (a frozen picture while the game ran
 // on). Now the camera and the HUD still run and the frame is drawn; the error is still reported, once per kind.
-let camStepped = false;
+let camStepped = false, netSent = false, profTicked = false;
 const updFaults = new Map();
+function fault(k, e) {
+  const n = (updFaults.get(k) || 0) + 1; updFaults.set(k, n);
+  if (n === 1 || n % 1200 === 0) setTimeout(() => { throw e; }); // (the console and error handlers see it as before, not 60 times a second)
+}
+// a feature tick nothing else in the frame depends on: if it throws, the rest of the frame still runs
+function safe(k, f, a, b, c, d, e) { try { f(a, b, c, d, e); } catch (err) { fault(k + ': ' + String(err?.message ?? err), err); } }
 function updateSafe(dt, t) {
-  camStepped = false;
+  camStepped = netSent = profTicked = false;
   try { update(dt, t); } catch (e) {
-    const k = String(e?.message ?? e), n = (updFaults.get(k) || 0) + 1; updFaults.set(k, n);
-    if (n === 1 || n % 1200 === 0) setTimeout(() => { throw e; }); // (the console and error handlers see it as before, not 60 times a second)
+    fault(String(e?.message ?? e), e);
+    if (!netSent) try { netSend(dt); } catch { /* the save and the draw below still happen */ }
+    if (!profTicked) try { tickProfile(dt); } catch { /* same */ }
     if (!camStepped) try { updateCamera(dt); } catch { /* the draw below still happens */ }
     try { updateHud(dt, t); } catch { /* same */ }
   }

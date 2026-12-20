@@ -162,18 +162,19 @@ function check(to, a) {
 export async function place(to, a) {
   a = whole(a);
   const e = check(to, a); if (e) return e;
-  const d = ctx.db(), me = ctx.uid(), n = nameOf(to);
+  const d = ctx.db(), me = ctx.uid(), n = nameOf(to), why = `Contract: ${n}`.slice(0, 24);
+  // (review ECO-12: paid before it goes up, bank first, then cash; refunded if it doesn't go up)
+  if (!payFromBank(a, why)) return `You need ${fmt(a)}`;
+  try { ctx.save?.(); } catch { /* ignore */ }
+  const refund = () => { addBank(a, why + ' (refund)'); try { ctx.save?.(); } catch { /* ignore */ } };
   recent.push(Date.now());
   let res;
   try { res = await putUp(d, to, a, me, n); } catch (err) {
-    console.warn('contract', err);
+    console.warn('contract', err); refund();
     if (PERM(err)) { avail = false; changed(); return 'Contracts are unavailable right now'; }
     return "The contract didn't go through. Try again";
   }
-  if (res !== 'ok') return `${n} already has the most a head can carry (${fmt(CAP)})`;
-  // it's up: now it's paid for (bank first, then cash; spent meanwhile and short, the rest overdraws the bank)
-  if (!payFromBank(a, `Contract: ${n}`.slice(0, 24))) payUpTo(a, `Contract: ${n}`.slice(0, 24));
-  try { ctx.save?.(); } catch { /* ignore */ }
+  if (res !== 'ok') { refund(); return `${n} already has the most a head can carry (${fmt(CAP)})`; }
   changed();
   return '';
 }
@@ -184,13 +185,14 @@ const PERM = (e) => /permission/i.test(String(e?.code || e?.message || e));
 // adding at the same moment makes ours fail the check: read it again and retry.
 async function putUp(d, to, a, me, n) {
   const r = d.M.child(d.room, 'bounties/' + to);
+  const v2 = (await ctx.rulesP2?.()) === true; // (t0: when it was put up, for the 15-minute rule; older rules refuse the field)
   for (let i = 0; ; i++) {
     const cur = (await d.M.get(r)).val();
     const was = cur && typeof cur === 'object' && whole(cur.a) > 0 ? cur : null;
     if ((was ? +was.a : 0) + a > CAP) return 'cap';
     try {
       if (!was) {
-        const res = await d.M.runTransaction(r, (c) => (c ? undefined : { a, n, by: { [me]: a }, t: Math.round(ctx.now()) }), { applyLocally: false });
+        const res = await d.M.runTransaction(r, (c) => (c ? undefined : { a, n, by: { [me]: a }, t: Math.round(ctx.now()), ...(v2 ? { t0: Math.round(ctx.now()) } : {}) }), { applyLocally: false });
         if (res?.committed) return 'ok';
         continue; // (someone put one up first: add to theirs)
       }
