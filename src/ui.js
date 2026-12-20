@@ -65,6 +65,27 @@ export function addFeed(text) {
   while (el.feed.children.length > 5) el.feed.lastChild.remove();
   setTimeout(() => li.remove(), 8000);
 }
+// A kill on the feed (review CMB-16 / CMB-IDEA-5): "Killer [weapon icon] Victim". icon: a WEAPONS name, or 'car',
+// 'boom', 'fire'; me: you're one of the two (white names on a red line). The plain text goes to the feed hook.
+const KILL_ICONS = {
+  car: '<path d="M6 13.4l3.4-5.2c.6-.9 1.6-1.4 2.6-1.4h14c1 0 1.9.4 2.5 1.2l4.2 4.8 7.8 1.4c1.5.3 2.5 1.5 2.5 3v2.2c0 .6-.4 1-1 1h-3.2a4 4 0 0 0-7.8 0H16.2a4 4 0 0 0-7.8 0H5c-.6 0-1-.4-1-1v-3.4c0-1.2.8-2.3 2-2.6zm6.6-4.8l-2.6 4h8.6v-4zm8 0v4h9.6l-3.4-3.6c-.3-.3-.7-.4-1.1-.4zM12.3 22.6a2.6 2.6 0 1 1 0-5.2 2.6 2.6 0 0 1 0 5.2zm22.4 0a2.6 2.6 0 1 1 0-5.2 2.6 2.6 0 0 1 0 5.2z"/>',
+  boom: '<path d="M24 1.5l2.6 6.6 5.6-4.2-1 7 7-1.4-4.4 5.4 6.4 2.6-6.8 1.8 3.6 6.2-6.6-2.8-.6 7-4-5.8-3.4 6-1-7-6.4 3 3.2-6.2-6.8-1.4 6.2-3-4.8-5.2 7 1.2-1.4-6.8 5.8 4z" fill="#ffb347"/><path d="M24 8.6l1.6 4 3.4-2.4-.6 4.2 4.2-.6-2.6 3.2 3.8 1.6-4 1 2 3.6-3.8-1.6-.4 4.2-2.4-3.4-2 3.6-.6-4.2-3.8 1.8 2-3.8-4-.8 3.6-1.8-2.8-3 4.2.6-.8-4 3.4 2.4z" fill="#fff"/>',
+};
+export function addKill(killer, icon, victim, me = false) {
+  const text = killer ? `${killer} killed ${victim}` : `${victim} died`;
+  try { feedHook?.(text); } catch { /* the hook is only a note */ }
+  const li = document.createElement('li'); li.className = 'kill' + (me ? ' mine' : '');
+  const svg = icon === 'fire' ? ICONS.Molotov : KILL_ICONS[icon] || ICONS[icon];
+  const a = document.createElement('b'); a.textContent = killer || '';
+  const v = document.createElement('b'); v.textContent = victim;
+  const i = document.createElement('i'); i.className = 'kIco';
+  if (svg) i.innerHTML = `<svg viewBox="0 0 48 24" aria-label="${String(icon).replace(/[^\w -]/g, '')}" fill="#fff">${svg}</svg>`; // (our own fixed shapes)
+  else i.textContent = ' killed ';
+  if (killer) li.append(a, i, v); else li.append(v, document.createTextNode(' died'));
+  el.feed.prepend(li);
+  while (el.feed.children.length > 5) el.feed.lastChild.remove();
+  setTimeout(() => li.remove(), 8000);
+}
 export const adminBadge = () => Object.assign(document.createElement('i'), { className: 'admBadge', textContent: 'Admin' });
 // The top-right column (cash, combat, contract, heist, war, crew line, weapon) never runs into the bottom-right (area
 // label, speedo): when it would, the war / heist / crew boxes go to one line, then the lowest-priority ones are left out

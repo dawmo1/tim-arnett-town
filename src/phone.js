@@ -377,6 +377,17 @@ const CONTACTS = () => [
 function contacts() {
   return { title: 'Contacts', color: '#3b8a4a', rows: CONTACTS().map((c) => ({ label: c.name, av: c.name, act: () => (c.menu ? c.menu() : dial(c.name, c.answer)) })) };
 }
+// Passive mode (Phase 4): players can't hurt you and you can't hurt them (src/passive.js does the work)
+function passiveApp() {
+  const P = ctx.passive;
+  if (!P) return { title: 'Passive Mode', color: '#2a7fc9', rows: [{ label: 'Not available' }] };
+  const on = P.isOn(), left = P.offIn(), why = on ? '' : P.blocked();
+  return { title: 'Passive Mode', color: '#2a7fc9', rows: [
+    { label: on ? (left ? `Ending in ${left} s` : 'Passive mode is ON') : 'Passive mode is OFF', sub: on ? (left ? 'Tap to keep it on' : 'Tap to switch it off (takes a few seconds)') : why || 'Tap to switch it on', right: on ? 'ON' : 'OFF', act: () => { P.toggle(); render(); } },
+    { label: 'What it does', sub: 'Other players can\'t hurt you and you can\'t hurt them: guns, fists, fire, explosions or cars. The police and townspeople still can. Others see a dove on your name tag.', wrap: true },
+    { label: 'When you can\'t', sub: 'Not while wanted, in a fight, during a heist, with a contract on you, or for 30 s after you attack someone.', wrap: true },
+  ] };
+}
 function nineOneOne() {
   const row = (label, kind) => ({ label, act: () => dial('Dispatch', () => emergency(kind)) });
   return { title: '911', color: '#d23c30', rows: [row('Police', 'cop'), row('Ambulance', 'amb'), row('Fire', 'fire')] };
@@ -461,6 +472,7 @@ const ICON = {
   sos: svg('<rect x="9.6" y="4" width="4.8" height="16" rx="1.2" fill="#fff"/><rect x="4" y="9.6" width="16" height="4.8" rx="1.2" fill="#fff"/>'),
   crew: svg('<path fill="#fff" d="M12 2.8 19.5 5.6v5.6c0 4.6-3.1 8.3-7.5 10-4.4-1.7-7.5-5.4-7.5-10V5.6z"/><path fill="#b71c1c" d="M8.4 8.2 12 15.6l3.6-7.4h-2.1L12 11.6l-1.5-3.4z"/>'),
   snap: svg('<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="4.8" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="17.2" cy="6.8" r="1.25" fill="#fff"/>'),
+  dove: svg('<path fill="#fff" d="M3 13.6c2.6.2 4.6-.6 6-2.4 1.2-1.6 1.6-3.6 1.4-6 2.4 1.4 3.8 3.4 4.2 6 .8-1.8 2.2-3 4.2-3.4.6-.1 1.2.2 1.4.8l.4 1.2 1.8.6-1.8.8c-.4 2.8-2.2 4.8-5 5.8-1.8.6-3.8.6-5.8.2L6 19.6l.8-3.6C5 15.6 3.8 14.8 3 13.6z"/>'),
   wrench: svg('<g fill="none" stroke="#fff" stroke-linecap="round"><path stroke-width="3.4" d="M12.4 11.6 5.6 18.4"/><path stroke-width="3" d="M19 8.6A4.1 4.1 0 1 1 15.4 5"/></g>'),
 };
 const APPS = [
@@ -469,6 +481,7 @@ const APPS = [
   { name: 'Mechanic', icon: 'wrench', bg: 'linear-gradient(160deg, #ffad5c, #e8661c)', act: () => dial('Mechanic', mechanic) },
   { name: '911', icon: 'sos', bg: 'linear-gradient(160deg, #ff6b61, #d70015)', fn: nineOneOne },
   ...(STORY ? [] : [{ name: 'Crew', icon: 'crew', bg: 'linear-gradient(160deg, #e53935, #6d0f0f)', act: () => web.openWeb('crews', null, 'phone') }]), // crews, turf and wars (src/web/sites/crews.js; online only)
+  ...(STORY ? [] : [{ name: 'Passive', icon: 'dove', bg: 'linear-gradient(160deg, #8fd3ff, #2a7fc9)', fn: passiveApp }]), // passive mode (src/passive.js; online only)
   ...(STORY ? [] : [{ name: 'Instasnap', icon: 'snap', bg: 'linear-gradient(45deg, #feda75, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5)', act: () => web.openWeb('instasnap', null, 'phone') }]), // the photo feed and camera (src/web/sites/instasnap.js, src/snap.js; online only)
   { name: 'Contacts', icon: 'phone', bg: 'linear-gradient(160deg, #6ce38a, #1fae4b)', fn: contacts, dock: true },
   { name: 'Messages', icon: 'chat', bg: 'linear-gradient(160deg, #6ac4ff, #0a6cff)', fn: messages, dock: true },

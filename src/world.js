@@ -61,6 +61,28 @@ export function hospitalSpawn(x, z) {
   return { ...s, name: h.name };
 }
 
+// Respawning after another player killed you (Phase 4, review CMB-09): not at a hospital the killer (kx, kz) is within
+// away m of. Of the four hospitals nearest the death, the nearest that's clear of them; if none is, the one furthest
+// from them, and if even that is within reach, a sidewalk 250-400 m from it on the far side from the killer. Async: the
+// streets there may not be loaded yet (their road chunks come first, at most 4 s).
+export async function hospitalAway(x, z, kx, kz, away = 350) {
+  const hs = (D.index.hospitals || []).map((h) => [Math.hypot(h.x - x, h.z - z), h]).sort((a, b) => a[0] - b[0]).slice(0, 4).map((e) => e[1]);
+  if (!hs.length) return hospitalSpawn(x, z);
+  const far = (h) => Math.hypot(h.x - kx, h.z - kz);
+  let h = hs.find((q) => far(q) > away);
+  if (!h) h = hs.reduce((a, b) => (far(b) > far(a) ? b : a));
+  let t = { x: h.x, z: h.z, r: 70, name: h.name };
+  if (far(h) <= away) {
+    const d = far(h) || 1, ux = (h.x - kx) / d, uz = (h.z - kz) / d, r = 250 + Math.random() * 150;
+    for (const a of [0, 0.5, -0.5, 1, -1]) { // (round the far side: a spot on land in the map)
+      const c = Math.cos(a), sn = Math.sin(a), tx = h.x + (ux * c - uz * sn) * r, tz = h.z + (uz * c + ux * sn) * r;
+      if (isLand(tx, tz) && !offMap(tx, tz) && !noGo(tx, tz)) { t = { x: tx, z: tz, r: 90, name: `near ${h.name}` }; break; }
+    }
+  }
+  await Promise.race([ensureRoads(t.x - 400, t.z - 400, t.x + 400, t.z + 400), new Promise((ok) => setTimeout(ok, 4000))]);
+  return { ...sidewalkSpot({ x: t.x, z: t.z, r: t.r }), name: t.name };
+}
+
 // Can someone on foot stand at (x, z) (feet at y; none = the ground there)? On land in the map, clear of every wall box
 // and not shut in a building's walls (W.walledAt: the footprint of a building with collision walls, below its roof).
 export function canStand(x, z, y, r = 0.4) {

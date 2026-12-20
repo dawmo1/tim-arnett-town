@@ -52,7 +52,7 @@ import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
-import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules, presence, stampBk, probeP2, saveLag, releaseVeh, claimSeat, unclaimSeat } from './net.js';
+import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent as netSendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules, presence, stampBk, probeP2, saveLag, releaseVeh, claimSeat, unclaimSeat } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -112,6 +112,7 @@ import * as biz from './biz.js';
 import * as gunmods from './gunmods.js';
 import * as egg from './daleegg.js'; // Uncle Dale's alien easter egg + the raygun
 import * as ray from './raygun.js';
+import * as passive from './passive.js'; // passive mode (Phase 4): no player damage either way
 import { keepPrograms } from './progkeep.js';
 import { M as cityMats } from './city/mats.js';
 import { setNamesRenderer } from './city/names.js';
@@ -123,29 +124,31 @@ const hasRes = (a) => UNLIMITED_AMMO || a.res > 0;
 const takeRes = (a, n) => { if (!UNLIMITED_AMMO) a.res -= n; };
 // 0.9.00: you start with fists and the pistol and buy the rest at Arnett Arms (price: the gun, with a mag and an ammoPack).
 // mag/ammoPack: magazine size and rounds per purchase; ammoPrice: cost of one ammoPack. Indices are sent and saved: only ever append.
+// Weapon balance (Phase 4, review CMB-12): fo = damage falloff [full to m, down to m, x at the end] and hs = headshot
+// multiplier (combat.js fallMul / zoneMul); spinUp = the minigun's wind-up in seconds. Time-to-kill table: docs/weapons.md.
 const WEAPONS = [
   { name: 'Fists', melee: true, dmg: 12, range: 1.8, rate: 2.5, kind: 'none', price: 0 },
   { name: 'Bat', melee: true, dmg: 30, range: 2.4, rate: 1.6, kind: 'bat', price: 60 },
-  { name: 'Pistol', dmg: 22, rate: 3.5, spread: 0.012, range: 120, kind: 'gun', snd: 'pistol', price: 0, mag: 12, ammoPack: 48, ammoPrice: 40 },
-  { name: 'SMG', dmg: 9, rate: 12, spread: 0.04, range: 90, kind: 'gun', auto: true, snd: 'smg', price: 450, mag: 30, ammoPack: 120, ammoPrice: 80 },
-  { name: 'Shotgun', dmg: 11, pellets: 8, rate: 1.1, spread: 0.09, range: 40, kind: 'gun', snd: 'shotgun', price: 650, mag: 6, ammoPack: 30, ammoPrice: 70 },
-  { name: 'Rifle', dmg: 34, rate: 5, spread: 0.006, range: 200, kind: 'gun', auto: true, snd: 'rifle', price: 1200, mag: 20, ammoPack: 80, ammoPrice: 120 },
+  { name: 'Pistol', dmg: 22, rate: 3.5, spread: 0.012, range: 120, fo: [25, 70, 0.6], kind: 'gun', snd: 'pistol', price: 0, mag: 12, ammoPack: 48, ammoPrice: 40 },
+  { name: 'SMG', dmg: 14, rate: 12, spread: 0.04, range: 90, fo: [15, 45, 0.45], hs: 2, kind: 'gun', auto: true, snd: 'smg', price: 450, mag: 30, ammoPack: 120, ammoPrice: 80 },
+  { name: 'Shotgun', dmg: 11, pellets: 8, rate: 1.1, spread: 0.09, range: 40, fo: [8, 30, 0.25], kind: 'gun', snd: 'shotgun', price: 650, mag: 6, ammoPack: 30, ammoPrice: 70 },
+  { name: 'Rifle', dmg: 34, rate: 5, spread: 0.006, range: 200, fo: [50, 150, 0.6], kind: 'gun', auto: true, snd: 'rifle', price: 1200, mag: 20, ammoPack: 80, ammoPrice: 120 },
   { name: 'Grenade', grenade: true, rate: 0.8, kind: 'none', price: 200, mag: 1, ammoPack: 5, ammoPrice: 200 },
   { name: 'Knife', melee: true, dmg: 34, range: 1.7, rate: 3, kind: 'none', price: 40, force: 3 },
   { name: 'Crowbar', melee: true, dmg: 30, range: 2.3, rate: 1.8, kind: 'bat', price: 50, force: 6.5 },
-  { name: 'Sniper', force: 7.5, dmg: 95, rate: 0.7, spread: 0.0015, range: 400, kind: 'gun', snd: 'rifle', price: 1800, mag: 5, ammoPack: 20, ammoPrice: 150, scope: true },
+  { name: 'Sniper', force: 7.5, dmg: 95, hs: 3, rate: 0.7, spread: 0.0015, range: 400, kind: 'gun', snd: 'rifle', price: 1800, mag: 5, ammoPack: 20, ammoPrice: 150, scope: true },
   { name: 'Molotov', grenade: true, molotov: true, rate: 0.8, kind: 'none', price: 150, mag: 1, ammoPack: 4, ammoPrice: 150 },
   { name: 'RPG', rocket: true, rate: 0.5, kind: 'gun', price: 3000, mag: 1, ammoPack: 4, ammoPrice: 500 },
   // 0.9.00: 15 more
-  { name: 'Revolver', force: 5,  dmg: 52, rate: 1.5, spread: 0.008, range: 150, kind: 'gun', snd: 'revolver', price: 900, mag: 6, ammoPack: 24, ammoPrice: 60, flash: 1.2 },
-  { name: 'Heavy Pistol', force: 4,  dmg: 32, rate: 2.8, spread: 0.012, range: 125, kind: 'gun', snd: 'heavy', price: 600, mag: 9, ammoPack: 36, ammoPrice: 50, flash: 1 },
-  { name: 'Micro SMG', dmg: 8, rate: 15, spread: 0.055, range: 70, kind: 'gun', auto: true, snd: 'micro', price: 550, mag: 32, ammoPack: 128, ammoPrice: 70, flash: 0.8 },
-  { name: 'Sawed-Off', dmg: 13, pellets: 10, rate: 1.7, spread: 0.15, range: 22, kind: 'gun', snd: 'sawnoff', price: 500, mag: 2, ammoPack: 20, ammoPrice: 50, shell: true, flash: 1.8 },
-  { name: 'Auto Shotgun', dmg: 9, pellets: 7, rate: 4, spread: 0.1, range: 32, kind: 'gun', auto: true, snd: 'autoshot', price: 2400, mag: 12, ammoPack: 36, ammoPrice: 110, shell: true, flash: 1.5 },
-  { name: 'Carbine', force: 4,  dmg: 30, rate: 8, spread: 0.008, range: 220, kind: 'gun', auto: true, snd: 'carbine', price: 1800, mag: 30, ammoPack: 120, ammoPrice: 130 },
-  { name: 'Marksman Rifle', force: 6.5,  dmg: 72, rate: 2.2, spread: 0.002, range: 350, kind: 'gun', snd: 'marksman', price: 2600, mag: 8, ammoPack: 32, ammoPrice: 150, scope: true, flash: 1.3 },
-  { name: 'LMG', force: 4,  dmg: 26, rate: 11, spread: 0.03, range: 200, kind: 'gun', auto: true, snd: 'lmg', price: 4200, mag: 100, ammoPack: 200, ammoPrice: 250, flash: 1.2, heavy: 0.85 },
-  { name: 'Minigun', force: 3.5,  dmg: 18, rate: 30, spread: 0.045, range: 180, kind: 'gun', auto: true, spin: true, snd: 'minigun', price: 12000, mag: 300, ammoPack: 600, ammoPrice: 400, flash: 1.3, heavy: 0.6 },
+  { name: 'Revolver', force: 5,  dmg: 52, rate: 1.5, spread: 0.008, range: 150, fo: [40, 110, 0.65], hs: 3, kind: 'gun', snd: 'revolver', price: 900, mag: 6, ammoPack: 24, ammoPrice: 60, flash: 1.2 },
+  { name: 'Heavy Pistol', force: 4,  dmg: 32, rate: 2.8, spread: 0.012, range: 125, fo: [30, 80, 0.6], kind: 'gun', snd: 'heavy', price: 600, mag: 9, ammoPack: 36, ammoPrice: 50, flash: 1 },
+  { name: 'Micro SMG', dmg: 12, rate: 15, spread: 0.055, range: 70, fo: [10, 35, 0.4], hs: 2, kind: 'gun', auto: true, snd: 'micro', price: 400, mag: 32, ammoPack: 128, ammoPrice: 70, flash: 0.8 },
+  { name: 'Sawed-Off', dmg: 13, pellets: 10, rate: 1.7, spread: 0.15, range: 22, fo: [5, 18, 0.2], kind: 'gun', snd: 'sawnoff', price: 500, mag: 2, ammoPack: 20, ammoPrice: 50, shell: true, flash: 1.8 },
+  { name: 'Auto Shotgun', dmg: 8, pellets: 7, rate: 3, spread: 0.1, range: 32, fo: [7, 25, 0.25], kind: 'gun', auto: true, snd: 'autoshot', price: 2400, mag: 12, ammoPack: 36, ammoPrice: 110, shell: true, flash: 1.5 },
+  { name: 'Carbine', force: 4,  dmg: 26, rate: 7, spread: 0.008, range: 220, fo: [40, 120, 0.55], kind: 'gun', auto: true, snd: 'carbine', price: 1800, mag: 30, ammoPack: 120, ammoPrice: 130 },
+  { name: 'Marksman Rifle', force: 6.5,  dmg: 72, hs: 3, rate: 2.2, spread: 0.002, range: 350, kind: 'gun', snd: 'marksman', price: 2600, mag: 8, ammoPack: 32, ammoPrice: 150, scope: true, flash: 1.3 },
+  { name: 'LMG', force: 4,  dmg: 22, rate: 10, spread: 0.03, range: 200, fo: [40, 120, 0.55], hs: 2, kind: 'gun', auto: true, snd: 'lmg', price: 4200, mag: 100, ammoPack: 200, ammoPrice: 250, flash: 1.2, heavy: 0.85 },
+  { name: 'Minigun', force: 3.5,  dmg: 10, rate: 30, spread: 0.045, range: 180, fo: [30, 100, 0.5], hs: 2, kind: 'gun', auto: true, spin: true, spinUp: 1.1, snd: 'minigun', price: 12000, mag: 300, ammoPack: 600, ammoPrice: 400, flash: 1.3, heavy: 0.6 },
   { name: 'Flamethrower', flame: true, rate: 20, range: 12, kind: 'gun', auto: true, price: 7500, mag: 100, ammoPack: 200, ammoPrice: 300, heavy: 0.85 },
   { name: 'Grenade Launcher', launcher: true, rate: 1.3, kind: 'gun', price: 6000, mag: 6, ammoPack: 12, ammoPrice: 500, heavy: 0.9 },
   { name: 'Sticky Bomb', grenade: true, sticky: true, rate: 1.2, kind: 'none', price: 400, mag: 1, ammoPack: 4, ammoPrice: 400 },
@@ -472,6 +475,14 @@ const wheel = createWheel({ weapons: WEAPONS, current: () => me.weapon, owned: (
   take: (i) => takeDrug(i), closed: () => { wheelOpen = false; }, sound: (k) => fx.soundUi(k), wardrobe: () => wardrobeItems(), wear: (id) => wearToggle(id) });
 const vehById = new Map(vehicles.map((v) => [v.id, v]));
 const remotes = new Map();
+// Every event we send goes through here: a hit on another player (not a townsperson's or the police's, np) counts as
+// attacking someone, which keeps passive mode off for 30 s (src/passive.js)
+function sendEvent(type, d) {
+  if (type === 'hit' && d && !d.np) passive.attacked();
+  return netSendEvent(type, d);
+}
+// Is damage between us and player uid off? Either of us in passive mode (src/passive.js). Police / townspeople / our own: never.
+const pvpOff = (uid) => !!uid && uid !== 'police' && uid !== net.uid && (passive.isOn() || !!remotes.get(uid)?.passive);
 net.bountyOn = (u) => bounty.on(u); // (net.js stamps contract hits: stampBk)
 const grenades = [];
 
@@ -1771,10 +1782,11 @@ net.handlers.event = (e) => {
       if (e.stun) { if (!me.veh && !me.dead && !me.ch?.rag && !(performance.now() < (me.stunFree || 0))) { if (knockMe({ x: +e.ix || 0, y: 0.5, z: +e.iz || 0 }, 3)) me.stunFree = performance.now() + 9000; fx.soundTaser(); } break; }
       if (e.fire && !me.veh) burnPlayer(me.ch);
       const bu = e.by === 'the police' ? 'police' : e.np ? '' : e.from, dm = Math.min(+e.dmg || 0, hitCap(e));
+      hurtKind = e.fire ? 'fire' : e.ix !== undefined && !e.m ? 'car' : e.m ? 'melee' : 'gun';
       damageMe(e.m || e.wg || e.ix !== undefined ? dm : shotThroughVeh(dm, bu), String(e.by || 'someone'), e.by === 'the police' ? 'police' : e.np ? '' : e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null, src);
       break;
     }
-    case 'vehHit': if (me.veh && !me.seat && me.veh.id === e.id && near(e.from, 600, 'vehHit')) damageVehicle(me.veh, Math.min(+e.dmg || 0, 2500), e.imp ? { cp: [e.px, e.pz], imp: e.imp } : null, String(e.from || ''), !!e.imp); break;
+    case 'vehHit': if (me.veh && !me.seat && me.veh.id === e.id && !pvpOff(e.from) && near(e.from, 600, 'vehHit')) damageVehicle(me.veh, Math.min(+e.dmg || 0, 2500), e.imp ? { cp: [e.px, e.pz], imp: e.imp } : null, String(e.from || ''), !!e.imp); break;
     case 'bump': {
       if (me.veh && !me.seat && me.veh.id === e.id) { if (near(e.from, 80, 'bump')) applyBump(me.veh, e); }
       else if (isHost && near(e.from, 2500, 'bump')) { const u = police.cops.get(e.id); if (u && u.kind < 2) applyBump(u.v, e); }
@@ -1792,8 +1804,9 @@ net.handlers.event = (e) => {
       if (e.k === 'rocket') { const l = Math.hypot(e.vx, e.vy, e.vz) || 1, f = { x: e.vx / l, y: e.vy / l, z: e.vz / l }; fx.backBlast({ x: e.x - f.x * 1.2, y: e.y - f.y * 1.2, z: e.z - f.z * 1.2 }, f); }
       break;
     case 'kill': { // (sent by the one who died: the line must carry their own name, and it's only our murder if we hurt them just now)
-      const n = net.players[e.from]?.n, t = String(e.text || '').slice(0, 80);
-      if (n) ui.addFeed(t.startsWith(n + ' ') || t.endsWith(' ' + n) ? t : `${n} died`);
+      const n = net.players[e.from]?.n, t = String(e.text || '').slice(0, 80), ic = Number.isInteger(e.k) ? killIcon(e.k) : null;
+      if (n && ic && t.endsWith(' killed ' + n) && t.length > n.length + 8) ui.addKill(t.slice(0, -(n.length + 8)), ic, n, e.ku === net.uid); // (with the weapon's icon)
+      else if (n) ui.addFeed(t.startsWith(n + ' ') || t.endsWith(' ' + n) ? t : `${n} died`);
       if (e.ku === net.uid && performance.now() - (remotes.get(e.from)?.myHitAt || -1e9) < 15000) report('kill');
       break;
     }
@@ -1831,7 +1844,7 @@ function hitCap(e) {
   if (e.fire) return 20;
   if (e.ix !== undefined && !e.m) return 400; // run over (speed x 3)
   if (e.dmg >= 499 && e.g && e.hy === undefined) return 500; // shot the pilot out of the sky (checked in hitOk)
-  const capOf = (w) => w ? (w.dmg || 0) * (w.pellets || 1) * (w.melee ? 3 : 2.5) * combat.PVP_MUL * 1.35 : 0; // (head x2.5, a finisher, gun store parts)
+  const capOf = (w) => w ? (w.dmg || 0) * (w.pellets || 1) * (w.melee ? 3 : Math.max(2.5, w.hs || 0)) * combat.PVP_MUL * 1.35 : 0; // (head x2.5, a finisher, gun store parts)
   if (!r) return 0;
   if (r.vehObj?.T?.mil) return 400; // (the tank's roof gun / the jet's cannon: not their hand weapon)
   const prev = performance.now() - (r.wPrevAt || -1e9) < 3000 ? capOf(WEAPONS[r.wPrev]) : 0; // (swapped weapons as the shot was flying)
@@ -1841,6 +1854,7 @@ function hitOk(e) {
   if (e.np) return near(e.from, 2500, 'hit (police / townsperson)');
   const r = remotes.get(e.from);
   if (!r || r.dead && !e.fire) { evDrop(e, r ? 'from a dead player' : 'shooter not in the world'); return false; }
+  if (passive.isOn() || r.passive) return false; // passive mode, theirs or ours: no player damage, no knockdown, no burn (not logged: their game may not know yet)
   const now = performance.now(), q = evRate.get(e.from) || { t: now, n: 0 };
   if (now - q.t > 1000) { q.t = now; q.n = 0; }
   evRate.set(e.from, q);
@@ -2288,6 +2302,7 @@ function explodeVehicle(v, size = 1) {
 function boom(x, y, z, by, bu, size = 1) {
   explode(x, y, z, by, bu, true, size);
   if (bu === net.uid) for (const r of remotes.values()) if (bounty.on(r.uid) && Math.hypot(r.x - x, r.z - z) < 12 + 8 * Math.sqrt(size)) stampBk(r.uid); // (a contract kill by a blast: see net.js stampBk)
+  if (bu === net.uid && [...remotes.values()].some((r) => !r.dead && !r.passive && Math.hypot(r.x - x, (r.y || 0) + 1 - y, r.z - z) < 7.5 * Math.sqrt(size))) passive.attacked(); // (a blast on a player is an attack: passive.js)
   sendEvent('boom', size > 1 ? { x: r1(x), y: r1(y), z: r1(z), by, bu, s: r1(size) } : { x: r1(x), y: r1(y), z: r1(z), by, bu });
 }
 // size: a bigger blast reaches further (radius 7.5 m x sqrt(size)) and looks it (fx.explosion)
@@ -2309,9 +2324,9 @@ function explode(x, y, z, by, bu, origin, size = 1) {
   const dm = Math.hypot(me.x - x, me.y + 1 - y, me.z - z);
   if (!me.dead && dm < R) {
     const k = 1 - dm / R, sh = blastShade(x, y, z, me.x, me.y + 1.2, me.z), dh = Math.hypot(me.x - x, me.z - z) || 1;
-    damageMe(140 * k * sh * blastThroughVeh(), by, bu, { x: ((me.x - x) / dh) * 16 * k * sh, y: (3 + 6 * k) * sh, z: ((me.z - z) / dh) * 16 * k * sh });
+    hurtKind = 'blast'; damageMe(blastHurt(dm, R, size) * sh * blastThroughVeh(), by, bu, { x: ((me.x - x) / dh) * 16 * k * sh, y: (3 + 6 * k) * sh, z: ((me.z - z) / dh) * 16 * k * sh });
   }
-  if (me.veh && !me.seat) { const dv = Math.hypot(me.veh.x - x, me.veh.y + 1 - y, me.veh.z - z); if (dv < R) blastVehicle(me.veh, 150 * (1 - dv / R), bu || ''); }
+  if (me.veh && !me.seat && !pvpOff(bu)) { const dv = Math.hypot(me.veh.x - x, me.veh.y + 1 - y, me.veh.z - z); if (dv < R) blastVehicle(me.veh, 150 * (1 - dv / R), bu || ''); }
   scare(x, z, 45, 'explosion'); startle(x, z, 60); scareTraffic(x, z, 90); blastProps(x, y, z, R + 1.5, !origin);
   if (origin) {
     for (const w of walkers) {
@@ -2334,6 +2349,17 @@ function explode(x, y, z, by, bu, origin, size = 1) {
     }
   }
   if (isHost) for (const u of police.cops.values()) { const d = copDist(u, x, y, z); if (d < R) police.damageCop(u.id, 150 * (1 - d / R) * (u.kind === 3 ? 3 : 1)); }
+}
+// A blast's damage to the player, before damageMe's x0.38 (review CMB-02, Phase 4): within BLAST_CORE m (x sqrt(size)) of
+// the body's middle it kills a full-health player without armour (290 x 0.38 = 110: a rocket in the chest, a grenade or
+// sticky at their feet, a tank shell), then falls off with the square of the distance to nothing at the edge: about 84
+// at 2 m, 56 at 3 m, 34 at 4 m, 17 at 5 m (size 1). It was 140 x (1 - d / R): 53 at most, so no explosive could kill.
+const BLAST_HURT = 290, BLAST_CORE = 1.2;
+function blastHurt(dm, R, size = 1) {
+  const c = BLAST_CORE * Math.sqrt(size);
+  if (dm <= c) return BLAST_HURT;
+  const k = Math.max(0, (R - dm) / (R - c));
+  return BLAST_HURT * k * k;
 }
 // How much of a blast reaches a point: all of it in the open, 15% round a wall or a hill (looked at from the blast and
 // from 0.6 m towards the point, so a blast set off against a wall's face still reaches the near side)
@@ -2505,10 +2531,10 @@ function shotThroughVeh(dmg, bu) {
 // Returns true when it did (they take it, the car doesn't).
 function throughGlass(v, p, w, d) {
   if (v.T.mil || exposedIn(v) || v.exploded || p.y < v.y + v.T.hgt * 0.55) return false;
-  const inside = [...remotes.values()].filter((r) => !r.dead && r.vehObj === v);
+  const inside = [...remotes.values()].filter((r) => !r.dead && r.vehObj === v && !pvpOff(r.uid));
   if (!inside.length || Math.random() >= Math.min(0.9, glassChance(v) * 2.5)) return false;
   let r = inside[0], bd = 1e9; for (const q of inside) { const dd = Math.hypot(q.x - p.x, q.z - p.z); if (dd < bd) { bd = dd; r = q; } } // whoever sits nearest that window
-  sendEvent('hit', { to: r.uid, dmg: r1(w.dmg * 0.8 * combat.PVP_MUL), by: me.name, g: 1, wg: 1, hy: 1.3, sx: r1(me.x), sy: r1(me.y + 1.4), sz: r1(me.z) });
+  sendEvent('hit', { to: r.uid, dmg: r1(w.dmg * 0.8 * combat.PVP_MUL * combat.fallMul(w, Math.hypot(p.x - me.x, p.y - me.y - 1.4, p.z - me.z))), by: me.name, g: 1, wg: 1, hy: 1.3, sx: r1(me.x), sy: r1(me.y + 1.4), sz: r1(me.z) });
   r.myHitAt = performance.now();
   fx.glass(p.x, p.y, p.z, 3); fx.blood(p.x, p.y, p.z, d.x, d.z); fx.soundHitMark(false); ui.hitMarker(false, false);
   return true;
@@ -2525,13 +2551,15 @@ function blastThroughVeh() {
 // casino hall: interior kind 'casino') nothing another player does hurts you. Checked on your own screen, where every
 // player hit lands, so the shooter's game can't get round it. Police and townspeople still can.
 const casinoSafe = (bu) => !!bu && bu !== 'police' && bu !== net.uid && interior.room?.kind === 'casino';
+let hurtKind = ''; // what the next damageMe is ('blast' | 'car' | 'fire' | 'melee' | 'gun'; '' anything else): the kill feed's icon
 function damageMe(dmg, by, bu, imp, src = null) {
-  if (me.dead || dmg <= 0 || adm.god || me.shield > 0 || casinoSafe(bu)) return; // (spawn protection: nothing hurts you for 30 s, unless you shoot)
+  const kind = hurtKind; hurtKind = '';
+  if (me.dead || dmg <= 0 || adm.god || me.shield > 0 || casinoSafe(bu) || pvpOff(bu)) return; // (spawn protection: nothing hurts you for 30 s, unless you shoot)
   sinceHurt = 0;
   if (src) ui.hurtFrom(angDiff(camYaw, Math.atan2(src.x - me.x, src.z - me.z)));
   dmg *= 0.38 * drugs.dmgTaken(); // the player is tougher than everyone else (about 2.6x the health, bar still reads 0-100; buffed from 0.45 2026-12-11); high on ice: tougher still
   if (me.armor > 0) { const soak = Math.min(me.armor, dmg * 0.7); me.armor -= soak; dmg -= soak; }
-  me.hp -= dmg; me.lastBy = by; me.lastByUid = bu || ''; me.lastByAt = performance.now();
+  me.hp -= dmg; me.lastBy = by; me.lastByUid = bu || ''; me.lastByAt = performance.now(); me.lastKind = kind;
   if (bu && bu !== 'police' && bu !== net.uid && remotes.has(bu)) markCombat(); // another player hurt you: in combat (the combat log)
   me.lastImpulse = imp || null;
   ui.flashHurt();
@@ -2574,14 +2602,27 @@ function die() {
   const imp = me.lastImpulse || { x: (Math.random() - 0.5) * 3, y: 1, z: (Math.random() - 0.5) * 3 };
   ragdoll(me.ch, imp, { dead: true });
   fx.bloodPool(me.x, me.z, 1.6);
-  const text = !me.lastBy || me.lastByUid === net.uid ? `${me.name} died` : `${me.lastBy} killed ${me.name}`;
-  ui.addFeed(text);
-  sendEvent('kill', { text, ku: me.lastByUid });
+  const text = !me.lastBy || me.lastByUid === net.uid ? `${me.name} died` : `${me.lastBy} killed ${me.name}`, kc = killCode();
+  if (kc !== null && text !== `${me.name} died`) ui.addKill(me.lastBy, killIcon(kc), me.name, true); else ui.addFeed(text);
+  sendEvent('kill', kc !== null ? { text, ku: me.lastByUid, k: kc } : { text, ku: me.lastByUid });
   if (me.lastByUid && performance.now() - (me.lastByAt || 0) < 20000) bounty.onMyDeath(me.lastByUid, me.lastBy); // a contract on us: the killer collects it
   if (me.lastByUid && performance.now() - (me.lastByAt || 0) < 20000) crews.onMyDeath(me.lastByUid); // at war: their crew scores the kill
   ui.el.dead.hidden = false;
   canvas.classList.add('dead');
 }
+// The kill feed's weapon icon (review CMB-16): our killer's weapon as their state last said (s[8]), or what kind of hit
+// it was (damageMe's hurtKind): k in the kill event = a WEAPONS index, 90 a vehicle, 91 an explosion, 92 fire. Only for
+// a kill by another player; null otherwise. (k is already an allowed event field: no rules change.)
+function killCode() {
+  const r = me.lastByUid && performance.now() - (me.lastByAt || 0) < 20000 ? remotes.get(me.lastByUid) : null;
+  if (!r) return null;
+  const w = WEAPONS[r.weapon], kd = me.lastKind;
+  if (kd === 'car') return 90;
+  if (kd === 'blast') return w && ((w.grenade && !w.molotov) || w.rocket || w.launcher) ? r.weapon : 91;
+  if (kd === 'fire') return w && (w.flame || w.molotov) ? r.weapon : 92;
+  return r.vehObj?.T?.mil ? 91 : r.weapon;
+}
+const killIcon = (k) => (k === 90 ? 'car' : k === 91 ? 'boom' : k === 92 ? 'fire' : WEAPONS[k]?.name || null);
 // Out of a helicopter in the air (dead, or bailing out): the body starts up there beside it, not on the ground below.
 function fallFrom(v) {
   const sg = me.seat & 1 ? -1 : 1;
@@ -2647,13 +2688,18 @@ async function bustMe() {
     respawning = false;
   }
 }
+const killedBy = new Map(); // uid -> when they last killed us (the repeat-kill bill waiver)
 async function beginRespawn() {
   if (respawning) return;
   respawning = true;
   // (whatever goes wrong on the way, you come back and the black screen lifts: a throw here once meant dead for good)
   let sp = null, back = false;
   try {
-    sp = W.hospitalSpawn(me.x, me.z);
+    // killed by another player (Phase 4, review CMB-09): wake up at a hospital they're not near (world.js hospitalAway),
+    // and a second death to the same player within 3 minutes waives the hospital bill
+    const ku = me.lastByUid, kr = ku && performance.now() - (me.lastByAt || 0) < 20000 ? remotes.get(ku) : null;
+    sp = kr && Number.isFinite(kr.x) ? await W.hospitalAway(me.x, me.z, kr.x, kr.z) : W.hospitalSpawn(me.x, me.z);
+    if (kr) { const t0 = killedBy.get(ku); if (t0 && performance.now() - t0 < 180000) sp.noBill = true; killedBy.set(ku, performance.now()); }
     await loading(true, '', 'fade'); // WASTED fades to black
     ui.el.dead.hidden = true;
     await preloadFade(sp.x, sp.z);
@@ -2671,7 +2717,8 @@ function respawn(first, sp) {
   me.shield = STORY ? 0 : SPAWN_SHIELD; // spawn protection (Dain 2026-12-11): ends early once you shoot
   const q = W.standSpot(sp.x, sp.z); // (a sidewalk spot inside an OSM building, a saved spot up on a roof: out in the street)
   me.x = q.x; me.z = q.z; me.h = sp.h; me.y = W.groundHeight(q.x, q.z); me.vy = 0;
-  if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, 1000, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill.toLocaleString('en-US')}`); } // (10% of your cash, at most $1,000: Dain 2026-12-09)
+  if (!first && sp.noBill) ui.addFeed('No hospital bill: the same player killed you again');
+  else if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, 1000, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill.toLocaleString('en-US')}`); } // (10% of your cash, at most $1,000: Dain 2026-12-09)
   me.hp = 100; me.dead = false; me.busted = false; resetWanted(); resetDrunk(); drugs.reset(); me.enter = null; me.exitT = 0; me.reloadT = 0; me.swim = false; swim.reset(); cover.leave(); deathSpin = 0; me.rag = null; me.bail = null; if (me.sky) endSky(); me.hasChute = false;
   release(me.ch);
   me.ch.body.rotation.set(0, 0, 0); me.ch.body.position.y = 0;
@@ -3063,7 +3110,7 @@ function flushShots() {
 // The same zone damage for everyone (combat.ZONE_MUL: head x2.5, legs x0.75); players also get PVP_MUL
 // (their health counts for more, see damageMe). hy: the hit's height above their feet, for their flinch.
 function applyHit(hit, w, d) {
-  const zm = hit.zone ? combat.ZONE_MUL[hit.zone] : 1, head = hit.zone === 'head';
+  const head = hit.zone === 'head', zm = hit.kind === 'veh' || hit.kind === 'cop' && hit.zone ? 1 : combat.zoneMul(w, hit.zone) * combat.fallMul(w, hit.t); // (per-weapon headshots and falloff by range: combat.js)
   if (hit.kind === 'shopper') { const k = hurtShopper(hit.ref, w.dmg * zm, d.x, d.z, hit.p); ui.hitMarker(k, head); fx.soundHitMark(k); }
   else if (hit.kind === 'walker') {
     // how hard it shoves them: heavy rounds more; a shotgun up close knocks them flat (once a blast, not per pellet)
@@ -3073,7 +3120,7 @@ function applyHit(hit, w, d) {
   }
   else if (hit.kind === 'player') {
     const r = hit.ref, hy = hit.p.y - r.y;
-    if (r.shield) { fx.impact(hit.p, { x: -d.x, y: 0, z: -d.z }, 'metal'); return; } // spawn protected: their game ignores it, so no blood or hit marker here either
+    if (r.shield || pvpOff(r.uid)) { fx.impact(hit.p, { x: -d.x, y: 0, z: -d.z }, 'metal'); return; } // spawn protected (or passive mode, theirs or ours): their game ignores it, so no blood or hit marker here either
     shotHit(r.uid, w.dmg * zm * combat.PVP_MUL, hy);
     r.myHitAt = performance.now(); // (their death in the next moment is our kill: the kill marker)
     combat.react(r.ch, r.h, d.x, d.z, hy, 0.4); // (their own screen plays it too, and sends it on)
@@ -3221,7 +3268,7 @@ function meleeLand(n, mv, low) {
     return;
   }
   for (const u of police.cops.values()) if (u.kind === 2 && !u.dead && inFront(u.x, u.z)) { damageCopUnit(u, mv.dmg); landed(); return; }
-  for (const r of remotes.values()) if (!r.dead && !r.veh && !r.hideRoom && !r.shield && inFront(r.x, r.z)) { // (not a spawn-protected one: it wouldn't count)
+  for (const r of remotes.values()) if (!r.dead && !r.veh && !r.hideRoom && !r.shield && !pvpOff(r.uid) && inFront(r.x, r.z)) { // (not a spawn-protected one: it wouldn't count)
     sendEvent('hit', { to: r.uid, dmg: r1(mv.dmg * combat.PVP_MUL), by: me.name, m: 1, hy: r1(hy), sx: r1(me.x), sy: r1(me.y + 1.4), sz: r1(me.z), ...(mv.down ? { ix: r1(fx_ * 7), iz: r1(fz_ * 7) } : {}) }); // a finisher knocks them over
     r.myHitAt = performance.now();
     combat.react(r.ch, r.h, fx_, fz_, hy, 0.6);
@@ -3329,7 +3376,7 @@ function fireFlame(w) {
   for (const wk of walkers) if (!wk.dead && inCone(wk.x, (wk.y || 0) + 1, wk.z)) { if (tick) { if (wk.mode === 'net') amb.hitMirror(wk, 6, fx_, fz, 0.5, 1); else hurtWalker(wk, 6, fx_, fz, null, 0.4); } setAlight(wk, true); }
   if (tick) {
     for (const u of police.cops.values()) if (u.kind === 2 && !u.dead && inCone(u.x, (u.y || 0) + 1, u.z)) { damageCopUnit(u, 8); if (u.ch) burnPlayer(u.ch, 2); }
-    for (const r of remotes.values()) if (!r.dead && !r.veh && !r.hideRoom && !r.shield && inCone(r.x, r.y + 1, r.z)) { sendEvent('hit', { to: r.uid, dmg: r1(9 * combat.PVP_MUL), by: me.name, m: 1, fire: 1 }); r.myHitAt = now; burnPlayer(r.ch); }
+    for (const r of remotes.values()) if (!r.dead && !r.veh && !r.hideRoom && !r.shield && !pvpOff(r.uid) && inCone(r.x, r.y + 1, r.z)) { sendEvent('hit', { to: r.uid, dmg: r1(9 * combat.PVP_MUL), by: me.name, m: 1, fire: 1 }); r.myHitAt = now; burnPlayer(r.ch); }
     for (const v of vehicles) if (v !== me.veh && !v.exploded && !v.burnAt && inCone(v.x, v.y + 0.8, v.z)) {
       v.heat = (v.heat || 0) + 0.18;
       if (v.heat > 2.4 && !(v.driver && v.driver !== net.uid)) { v.hp = Math.min(v.hp, -v.T.hp * 0.5); v.burnAt = net.now(); v.burnBy = net.uid; v.mode = 'free'; writeVeh(v, true); }
@@ -3352,7 +3399,7 @@ function fireTaser(w) {
     const wk = hit.ref, vel = { x: d.x * 1.5, y: 0.5, z: d.z * 1.5 };
     if (wk.mode === 'net') amb.hitMirror(wk, 1, d.x, d.z, 6, 1); else if (knock(wk, vel, false, 5 + Math.random() * 2)) { flinch(wk); wk.foeUid = null; }
     ui.hitMarker(false); fx.soundHitMark(false); if (!wk.fair) report('assault', wk.x, wk.z);
-  } else if (hit.kind === 'player') { const r = hit.ref; sendEvent('hit', { to: r.uid, dmg: 1, by: me.name, m: 1, ix: r1(d.x * 2), iz: r1(d.z * 2), stun: 1 }); r.myHitAt = performance.now(); ui.hitMarker(false); }
+  } else if (hit.kind === 'player' && !pvpOff(hit.ref.uid)) { const r = hit.ref; sendEvent('hit', { to: r.uid, dmg: 1, by: me.name, m: 1, ix: r1(d.x * 2), iz: r1(d.z * 2), stun: 1 }); r.myHitAt = performance.now(); ui.hitMarker(false); }
   else if (hit.kind === 'cop' && hit.ref.kind === 2) { damageCopUnit(hit.ref, 2); }
   else if (hit.kind === 'shopper') { hurtShopper(hit.ref, 1, d.x, d.z, hit.p); }
 }
@@ -3751,7 +3798,7 @@ function updatePlayer(dt) {
   // the minigun winds up while you hold the trigger (or aim) and only fires once it's up to speed
   if (w.spin) {
     const want = locked && still && !me.dead && !me.swim && (mouseDown || aiming);
-    me.spin = clamp((me.spin || 0) + (want ? dt / 0.55 : -dt / 1.1), 0, 1); fx.soundSpin(me.spin);
+    me.spin = clamp((me.spin || 0) + (want ? dt / (w.spinUp || 0.55) : -dt / 1.1), 0, 1); fx.soundSpin(me.spin);
     const bm = me.ch.held?.userData.barrels; if (bm) bm.rotation.z += dt * me.spin * 40;
   } else if (me.spin) { me.spin = 0; fx.soundSpin(0); }
   const wantFire = locked && still && (w.auto ? mouseDown : clicked) && (!w.spin || me.spin >= 1);
@@ -4324,7 +4371,7 @@ function driveUpdate(dt, fwd, side) {
     for (const u of police.cops.values()) if (u.kind === 2 && !u.dead && Math.abs(u.x - v.x) < 5 && Math.abs(u.z - v.z) < 5 && hits(u.x, u.z) && !u.ranOver) { u.ranOver = true; damageCopUnit(u, Math.abs(v.speed) * 5); setTimeout(() => { u.ranOver = false; }, 800); }
     const now = performance.now();
     for (const r of remotes.values()) {
-      if (r.dead || r.veh || (r.hitCd || 0) > now || Math.abs(r.x - v.x) > 5 || Math.abs(r.z - v.z) > 5 || !hits(r.x, r.z)) continue;
+      if (r.dead || r.veh || pvpOff(r.uid) || (r.hitCd || 0) > now || Math.abs(r.x - v.x) > 5 || Math.abs(r.z - v.z) > 5 || !hits(r.x, r.z)) continue;
       if (me.shield > 0) dropShield(); // (running someone down ends spawn protection, like a shot)
       // with the square of the speed like the townspeople (x0.38 on their side: ~84 at 72 km/h, a kill from ~80 km/h)
       sendEvent('hit', { to: r.uid, dmg: r1(Math.min(400, vs * vs * 0.55 * (v.T.mass > 2.5 ? 1.5 : 1))), by: me.name, ix: r1(v.vx * 0.8), iz: r1(v.vz * 0.8) });
@@ -4397,8 +4444,8 @@ function updateRemotes(dt) {
       if (r.lookKey === lk || !Array.isArray(p.c)) r.pRef = p; // (in a ragdoll: try again next frame)
     }
     const tb = bounty.amount(uid), ct = crews.tagOf(uid); // a contract on them: the price, in red, on their name tag; their crew's tag (crewmates in the crew colour, rivals at war in red)
-    const tk = `${tb}|${ct ? ct.k + ct.c + ct.mate + ct.ally + ct.rival : ''}`;
-    if ((r.tagB || '0|') !== tk) { const vis = r.tag.visible; r.ch.g.remove(r.tag); disposeTag(r.tag); r.tag = nameTag((ct ? `[${ct.k}] ` : '') + (tb ? `${r.name} ${bounty.short(tb)}` : r.name), tb || ct?.rival ? '#ff4a3d' : (ct?.mate || ct?.ally) ? ct.c : '#ffffff'); r.tag.visible = vis; r.ch.g.add(r.tag); r.tagB = tk; }
+    const tk = `${tb}|${ct ? ct.k + ct.c + ct.mate + ct.ally + ct.rival : ''}${r.passive ? '|p' : ''}`; // (passive mode: a dove, in blue: src/passive.js)
+    if ((r.tagB || '0|') !== tk) { const vis = r.tag.visible; r.ch.g.remove(r.tag); disposeTag(r.tag); r.tag = nameTag((r.passive ? '\u{1F54A} ' : '') + (ct ? `[${ct.k}] ` : '') + (tb ? `${r.name} ${bounty.short(tb)}` : r.name), r.passive ? '#9ed8ff' : tb || ct?.rival ? '#ff4a3d' : (ct?.mate || ct?.ally) ? ct.c : '#ffffff'); r.tag.visible = vis; r.ch.g.add(r.tag); r.tagB = tk; }
     // full-rate records carry their velocity (s[24], s[25]): carry them on from where they were when it was sent,
     // since a walker who keeps going straight doesn't send anything new (netsync.js)
     const age = s.length > 25 && p.sAt ? Math.min(NET_LEAD, (performance.now() - p.sAt) / 1000) : 0;
@@ -4424,7 +4471,7 @@ function updateRemotes(dt) {
     r.speed = s[4]; r.veh = s[5] || ''; r.hp = s[6]; r.dead = s[6] <= 0;
     if (r.dead && wasDead === false && performance.now() - (r.myHitAt || -1e9) < 3000) { ui.hitMarker(true); fx.soundHitMark(true); } // our shot finished them: the kill marker
     r.stars = s[7] || 0; r.weapon = (s[8] | 0) & 63; if (r.weapon !== r.wLast) { r.wPrev = r.wLast; r.wPrevAt = performance.now(); r.wLast = r.weapon; } r.gm = Math.floor((s[8] || 0) / 64); // (s[8]: weapon + 64 x its gun store parts, src/gunmods.js)
-    r.search = !!s[13]; r.lkx = s[14] ?? r.x; r.lkz = s[15] ?? r.z; r.down = !!s[16]; r.away = s[23] === 1; r.shield = !!((s[17] | 0) & 128); // (bit 128: spawn protection)
+    r.search = !!s[13]; r.lkx = s[14] ?? r.x; r.lkz = s[15] ?? r.z; r.down = !!s[16]; r.away = s[23] === 1; r.shield = !!((s[17] | 0) & 128); r.passive = !!((s[17] | 0) & 512); // (bit 128: spawn protection; 512: passive mode)
     if (s[9] !== r.seq) {
       r.seq = s[9]; r.lastShot = performance.now();
       const gv = (s[20] | 0) === 1 ? vehById.get(s[5]) : null;
@@ -5086,7 +5133,7 @@ initPayouts({ db: roomDb, uid: () => net.uid, ready: () => profileReady, save: (
 initPoker({ name: () => me.name });
 let pokerChk = 0;
 setInterval(() => { if (net.online && profileReady && playing && !STORY && (pokerChk++ % 12 === 0)) recoverPoker().then((n) => { if (n) { ui.addFeed(`+$${n.toLocaleString('en-US')} in chips from the poker table`); saveNow(); } }).catch(() => {}); }, 45000);
-bounty.initBounty({ rulesP2: probeP2, noContract: (uid) => (crews.allowed(uid, 'contract') ? '' : crews.mate(uid) ? 'Your crew doesn\'t allow contracts on crewmates' : 'Your crew doesn\'t allow contracts on allies'), rules: probeRules, alive: () => playing && !me.dead, hiding: () => !!interior.room?.own || underMap(), db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
+bounty.initBounty({ rulesP2: probeP2, noContract: (uid) => (crews.allowed(uid, 'contract') ? '' : crews.mate(uid) ? 'Your crew doesn\'t allow contracts on crewmates' : 'Your crew doesn\'t allow contracts on allies'), rules: probeRules, alive: () => playing && !me.dead, hiding: () => !!interior.room?.own || underMap() || passive.isOn(), db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
   alert: (total, added) => { ui.announce('CONTRACT ON YOU', `${added < total ? `+$${added.toLocaleString('en-US')}: ` : ''}$${total.toLocaleString('en-US')} on your head. Stay alive ${bounty.SURVIVE / 60000} minutes and it's yours`, '#ff3b30'); fx.soundLock(true); },
   pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), posOf: (uid) => { const r = remotes.get(uid); return r && !r.dead ? { x: r.x, z: r.z } : null; } });
 // a car that came out of another player's garage (deliverCar: its id is 'a' + their uid + '_d...'), even before its record says whose
@@ -5759,7 +5806,13 @@ biz.initBiz({ scene, me: () => me, openShop, closeShop, enterRoom: (st) => enter
   announce: (t, sub, col) => ui.announce(t, sub, col), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundClick()), waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; } });
 phone.addContact({ name: 'Rook', color: '#37474f', menu: (push, note, render) => biz.phoneMenu(push, note, render) }); // your business associate
 initVenues({ openShop, closeShop, clothingItems, face: (h) => { me.h = h; camYaw = h; camPitch = 0.12; me.vx = me.vz = 0; me.move = null; } }); // (face: turned to the table or machine you sit down at)
+passive.initPassive({ // passive mode (src/passive.js): the phone's Passive app switches it
+  online: () => net.online && playing && !STORY, dead: () => me.dead, stars: () => wanted.stars, inCombat: () => inCombat(),
+  heist: () => heist.busy() || cheist.busy(), contract: () => !!bounty.amount(net.uid),
+  feed: (t) => ui.addFeed(t), announce: (t, sub) => ui.announce(t, sub, '#6ec6ff'),
+});
 phone.initPhone({
+  passive: passive, // (the Passive app)
   players: () => (net.online ? Object.entries(net.players).filter(([u]) => u !== net.uid).map(([uid, p]) => ({ uid, name: String(p?.n || 'Player') })) : null), // (for texting: online only)
   sendDm: (to, m) => sendDm(to, m),
   player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh, inRoom: !!interior.room, inHall: !!interior.room?.hall, speed: me.veh ? Math.abs(me.veh.speed || 0) : 0 }),
@@ -5778,9 +5831,9 @@ phone.initPhone({
 });
 // (the name on a text is whatever its sender wrote: for someone who's online, the name everyone sees them under is used)
 ui.setFeedHook((t) => noteWhy(String(t).replace(/\s*\(?[+-]?\$[\d,]+\)?/g, ' ').replace(/\s+/g, ' ').trim())); // feed lines name what cash changes were for
-crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode)
-  name: () => me.name, pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), playing: () => playing && net.online, dead: () => me.dead, inside: () => !!interior.room,
-  others: () => [...remotes.values()].map((r) => ({ uid: r.uid, x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, dead: !!r.dead })),
+crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode). (Passive players don't count in a zone: they can't be fought.)
+  name: () => me.name, pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), playing: () => playing && net.online, dead: () => me.dead || passive.isOn(), inside: () => !!interior.room,
+  others: () => [...remotes.values()].map((r) => ({ uid: r.uid, x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, dead: !!r.dead || !!r.passive })),
   feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
 });
@@ -5966,6 +6019,7 @@ function updateHud(dt, t) {
     ui.setChips(interior.room?.kind === 'casino' ? eco.chips : null); // (only inside a casino)
     ui.setNoSave(playing && !STORY && saveLag() > 120); // (a save the server hasn't taken for 2 minutes: a quiet icon by the cash)
     if (combatUntil && Date.now() >= combatUntil) endCombat(); // (20 s without a hit: out of combat)
+    passive.tick();
     ui.setCombat(inCombat() ? combatUntil - Date.now() : 0);
     ui.setBounty(net.online && playing ? bounty.amount(net.uid) : 0, bounty.survivedLeft(), me.dead ? 'dead' : interior.room?.own ? 'inside' : '');
     ui.setCrewHud(net.online && playing && !STORY ? crewbiz.hud(crews.hudState()) : null); // turf line, capture bar, war score (src/crews.js)
@@ -6213,7 +6267,7 @@ function netSend(dt) {
     sendT = crowd ? (net.cells && net.online ? 0.05 : 0.1) : 1;
     // (s[14], s[15]: the last-known spot only matters while the cops search for you; seen, it is where you are, and it
     // went with nearly every update: 0 then. Bandwidth, 2026-12-19)
-    lastState = [r1(me.x), r2(me.y), r1(me.z), r2(me.h), r1(me.moveSpeed), me.veh ? me.veh.id : '', Math.round(me.hp), wanted.stars, me.weapon + 64 * gunmods.code(me.weapon), me.shotSeq, r1(me.shot[0]), r1(me.shot[1]), r1(me.shot[2]), wanted.search ? 1 : 0, wanted.search ? r1(wanted.lk.x) : 0, wanted.search ? r1(wanted.lk.z) : 0, me.ch.rag && !me.dead ? 1 : 0, (me.netPose || 0) | (me.shield > 0 ? 128 : 0) | (me.veh && me.seatAimNet ? 256 : 0), me.veh && me.seatAimNet ? me.seatAimNet[1] : me.netPitch || 0, me.veh && me.seatAimNet ? me.seatAimNet[0] : me.netK || 0, me.seat || 0, ...actNet(), 0]; // s[23]: 1 = tabbed out
+    lastState = [r1(me.x), r2(me.y), r1(me.z), r2(me.h), r1(me.moveSpeed), me.veh ? me.veh.id : '', Math.round(me.hp), wanted.stars, me.weapon + 64 * gunmods.code(me.weapon), me.shotSeq, r1(me.shot[0]), r1(me.shot[1]), r1(me.shot[2]), wanted.search ? 1 : 0, wanted.search ? r1(wanted.lk.x) : 0, wanted.search ? r1(wanted.lk.z) : 0, me.ch.rag && !me.dead ? 1 : 0, (me.netPose || 0) | (me.shield > 0 ? 128 : 0) | (me.veh && me.seatAimNet ? 256 : 0) | (passive.isOn() ? 512 : 0), me.veh && me.seatAimNet ? me.seatAimNet[1] : me.netPitch || 0, me.veh && me.seatAimNet ? me.seatAimNet[0] : me.netK || 0, me.seat || 0, ...actNet(), 0]; // s[23]: 1 = tabbed out
     if (net.cells && net.online) syncState(lastState, me.veh || me.dead ? [...lastState, 0, 0] : [...lastState, r1(me.vx || 0), r1(me.vz || 0)]);
     else sendState(lastState);
   }
