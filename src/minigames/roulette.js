@@ -2,6 +2,7 @@
 // Chips go on numbers, red/black, odd/even, 1-18/19-36, the dozens and the columns; they're paid for when placed.
 // Real payouts (35 to 1, 2 to 1, 1 to 1), so the single zero gives the house its 2.7%.
 import { canvas, el, money, sfx, PD, BC } from './core.js';
+import { rouletteWin, capped, odds, short } from '../econ.js'; // (admin odds: src/econ.js; defaults change nothing)
 
 export const ORDER = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
 export const REDS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
@@ -14,6 +15,8 @@ export function returns(k, n) {
     d1: n <= 12, d2: n > 12 && n <= 24, d3: n > 24, c1: n % 3 === 1, c2: n % 3 === 2, c3: n % 3 === 0 }[k];
   return hit ? (k[0] === 'd' || k[0] === 'c' ? 3 : 2) : 0;
 }
+// what a chip on k gets back when n comes up, with winnings paid m times over (1 = the real payouts)
+export const paysOut = (k, n, m = 1) => { const r = returns(k, n); return r ? 1 + (r - 1) * m : 0; };
 const LABEL = { red: 'Red', black: 'Black', odd: 'Odd', even: 'Even', low: '1 to 18', high: '19 to 36', d1: '1st 12', d2: '2nd 12', d3: '3rd 12', c1: '2 to 1', c2: '2 to 1', c3: '2 to 1' };
 // table limits: most you can have on one spot
 export const MAX_IN = 25000, MAX_OUT = 100000; // (raised, Dain 2026-12-18: was $1,000 / $5,000)
@@ -77,6 +80,10 @@ export default function roulette(ctx) {
   for (let n = 1; n <= 36; n++) cell('n' + n, n, color(n), 2 + Math.floor((n - 1) / 3), 3 - ((n - 1) % 3));
   ['d1', 'd2', 'd3'].forEach((k, i) => cell(k, LABEL[k], 'out', 2 + i * 4, 4, 4));
   ['c3', 'c2', 'c1'].forEach((k, i) => cell(k, LABEL[k], 'out col', 14, 1 + i));
+  // the column cells say what they pay: follow an admin's payout change (src/econ.js)
+  let shownM = 1;
+  const labels = () => { const m = rouletteWin(); if (m === shownM) return m; shownM = m; for (const k of ['c1', 'c2', 'c3']) cells[k].querySelector('span').textContent = `${short(2 * m)} to 1`; return m; };
+  labels();
   ['low', 'even', 'red', 'black', 'odd', 'high'].forEach((k, i) => cell(k, k === 'red' || k === 'black' ? `<i class="mg-dia ${k}"></i>` : LABEL[k], 'out', 2 + i * 2, 5, 2));
 
   const btn = (label, key, fn) => { const b = el('button', 'mg-btn', `${label} <kbd>${key}</kbd>`); b.type = 'button'; b.addEventListener('click', fn); side.append(b); return b; };
@@ -86,6 +93,8 @@ export default function roulette(ctx) {
   let bets = {}, lastBets = {}, spinning = false, result = null, resultT = 0;
   let W = 0, R = 0, ballR = R_TRACK, t = 0, target = 0, R0 = 0, Rf = 0, wBoost = 0, lastBounce = -1, ballShown = false;
   const staked = () => Object.values(bets).reduce((a, b) => a + b, 0);
+  let winM = 1;
+  const backOn = (n) => { let b = 0; for (const [k, v] of Object.entries(bets)) b += v * paysOut(k, n, winM); return winM === 1 ? b : Math.round(b); };
 
   function show() {
     for (const [k, b] of Object.entries(cells)) {
@@ -121,7 +130,13 @@ export default function roulette(ctx) {
   function spin() {
     if (spinning || !staked() || ctx.closed) return;
     clearResult(); spinning = true; ctx.busy = true; show(); sfx.wheel();
-    const idx = Math.floor(Math.random() * 37); target = ORDER[idx];
+    winM = labels();
+    let idx = Math.floor(Math.random() * 37);
+    // the house tilt (src/econ.js, 0 = off): a spin that would leave the player ahead (behind, for a negative tilt) is
+    // drawn once more, before the ball is sent round
+    const e = odds.re;
+    if (e) { const ahead = backOn(ORDER[idx]) > staked(); if ((e > 0 && ahead) || (e < 0 && !ahead)) { if (Math.random() < Math.abs(e)) idx = Math.floor(Math.random() * 37); } }
+    target = ORDER[idx];
     R0 = ballShown ? R : -W + Math.random() * TAU;
     const m = Math.ceil((idx * STEP - R0) / TAU + 7);
     Rf = idx * STEP - m * TAU; // ball runs against the wheel, many turns
@@ -131,9 +146,9 @@ export default function roulette(ctx) {
   function land() {
     spinning = false; ctx.busy = false;
     result = target; resultT = 0;
-    let back = 0;
-    for (const [k, v] of Object.entries(bets)) back += v * returns(k, target);
     const stake = staked();
+    let back = backOn(target);
+    if (back > stake) back = Math.max(stake, capped(back));
     cells['n' + target].classList.add('hit');
     for (const k of Object.keys(LABEL)) if (returns(k, target)) cells[k].classList.add('hit');
     const name = `<b class="mg-rt-num ${color(target)}">${target}</b> ${target ? (REDS.has(target) ? 'Red' : 'Black') : 'Green'}`;

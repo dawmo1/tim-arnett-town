@@ -123,6 +123,39 @@
           "sm": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 1" },
           "$other": { ".validate": false }
         },
+        "econ": {
+          ".write": "auth != null && $room === 'WORLD' && root.child('admins').child(auth.uid).val() === true",
+          "o": {
+            "all": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3" },
+            "cap": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000" },
+            "sp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5" },
+            "sw": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5" },
+            "bj": { ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() <= 1" },
+            "rp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3" },
+            "re": { ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() <= 1" },
+            "wh": {
+              "$p": { ".validate": "$p.matches(/^[0-9]{1,6}$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 10" }
+            },
+            "$other": { ".validate": false }
+          },
+          "st": {
+            "$id": {
+              ".validate": "$id.matches(/^c[a-z0-9]{6,14}$/) && newData.hasChildren(['tk', 'k', 't', 'r']) && (newData.child('k').val() === 'v' ? newData.hasChild('x') && !newData.hasChild('a') : newData.hasChild('a') && !newData.hasChild('x')) && (newData.hasChild('e') === newData.hasChild('f'))",
+              "tk": { ".validate": "newData.isString() && newData.val().matches(/^([A-Z]{4}|MKT|COIN)$/)" },
+              "k": { ".validate": "newData.val() === 'm' || newData.val() === 'v'" },
+              "a": { ".validate": "newData.isNumber() && newData.val() >= -3 && newData.val() <= 3" },
+              "x": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10" },
+              "t": { ".validate": "newData.isNumber() && newData.val() > 1700000000000 && newData.val() <= now + 86400000" },
+              "r": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2592000000" },
+              "e": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('t').val()" },
+              "f": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2592000000" },
+              "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 140" },
+              "v": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        },
         "mkt": {
           "$tk": {
             ".write": "auth != null && $room === 'WORLD' && newData.exists() && $tk.matches(/^[A-Z]{4}$/)",

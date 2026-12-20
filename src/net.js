@@ -10,7 +10,7 @@ const V = '10.12.2';
 export const ROOM = 'WORLD';
 export const net = {
   online: false, connected: false, uid: 'me', offset: 0, room: ROOM, players: {}, admins: {}, error: '',
-  handlers: { player() {}, playerGone() {}, vehicle() {}, vehicleGone() {}, cops() {}, event() {}, chat() {}, crewChat() {}, world() {}, reconnected() {}, banned() {}, fastVeh() {}, amb() {}, cellsOff() {} },
+  handlers: { player() {}, playerGone() {}, vehicle() {}, vehicleGone() {}, cops() {}, event() {}, chat() {}, crewChat() {}, world() {}, econ() {}, reconnected() {}, banned() {}, fastVeh() {}, amb() {}, cellsOff() {} },
   // cells: the fast per-area state is on (false once the database refuses a write there: the rules that allow it
   // aren't published yet, so everything goes back to the old full-rate players/vehicles writes)
   cells: true,
@@ -208,6 +208,7 @@ export async function joinWorld(name, look) {
     if (s.key === net.uid) setTimeout(() => { if (net.connected && !net.players[net.uid]) restorePresence(); }, 500);
   });
   M.onValue(M.child(roomRef, 'world'), (s) => net.handlers.world(s.val() || {}), () => {}); // admin time, weather, game speed
+  M.onValue(M.child(roomRef, 'econ'), (s) => net.handlers.econ(s.val() || {}), () => {}); // admin odds and stock controls (src/econ.js)
   if (wantPlay) listenPlay();
   // chat doesn't keep (Dain 2026-12-09): only messages under a minute old come in, each disappears a minute after it
   // was sent, and the messages themselves are deleted once they're a minute old (anyone may: the rules)
@@ -352,6 +353,12 @@ export function watchMarket(cb) {
 export function bumpMarket(tk, update) {
   if (!net.online || !roomRef || mktOk === false || !net.connected) return;
   M.runTransaction(M.child(roomRef, 'mkt/' + tk), (cur) => update(cur)).catch(() => {});
+}
+// hidden economy controls (src/econ.js, admin console odds / stock): rooms/WORLD/econ, admins only by the rules; kept
+// by the daily refresh. path under econ ('o', 'st/<id>', ...) or '' for several at once (vals = { path: value })
+export function setEcon(path, val) {
+  if (!net.online || !roomRef) return Promise.reject(new Error('offline'));
+  return path ? M.set(M.child(roomRef, 'econ/' + path), val) : M.update(M.child(roomRef, 'econ'), val);
 }
 // shared time, weather and game speed (the rules let only admins write it)
 export function setWorld(w) { if (net.online && roomRef) M.set(M.child(roomRef, 'world'), w).catch((e) => console.warn('world write failed', e)); }

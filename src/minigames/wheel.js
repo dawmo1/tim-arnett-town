@@ -1,6 +1,7 @@
 // The Lucky Wheel: one free spin a day by the casino doors (a new day starts at midnight Central). 20 equal segments
 // of cash; the day of the last spin is kept in this browser.
 import { canvas, el, money, sfx, PD } from './core.js';
+import { wheelPick } from '../econ.js'; // (admin weights: src/econ.js; by default every segment is as likely)
 
 // the segments clockwise from the top (each 1 in 20): about $2,075 a spin on average
 export const PRIZES = [25000, 100, 500, 250, 1000, 100, 2500, 250, 500, 100, 5000, 250, 1000, 100, 500, 250, 2500, 100, 1000, 500];
@@ -60,7 +61,7 @@ export default function wheel(ctx) {
   function spin() {
     if (spinning || ctx.closed || !canSpin()) return;
     markDay(); // (the spin is used the moment the wheel goes)
-    const pick = Math.floor(Math.random() * N);
+    const pick = wheelPick(PRIZES);
     from = a; to = a - (((a + pick * STEP) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI * 2 * (4 + Math.floor(Math.random() * 2)) + (Math.random() - 0.5) * STEP * 0.7;
     t = 0; dur = 6 + Math.random(); spinning = true; ctx.busy = true; won = -1; glow = 0; sfx.wheel(); ctx.say('Round it goes…');
     ready();

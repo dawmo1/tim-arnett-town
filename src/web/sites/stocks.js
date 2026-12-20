@@ -81,8 +81,8 @@ function playerNews() {
 const TAG = { beat: 'EARNINGS', miss: 'EARNINGS', inline: 'EARNINGS', jump: 'BREAKING', crash: 'BREAKING', flat: 'QUIET' };
 function newsList(api, items, opts = {}) {
   if (!items.length) return h('p.bx-fine', 'No news yet.');
-  return h('ul.bx-feed', items.map((n) => h('li' + (n.k === 'jump' || n.k === 'crash' ? '.big' : ''), { onclick: () => api.go('stocks', n.tk) },
-    h('div', TAG[n.k] ? h('i.bx-tag.' + n.k, TAG[n.k]) : n.player ? h('i.bx-tag.pl', 'PLAYERS') : null, h('b', n.tk), ' ', n.text),
+  return h('ul.bx-feed', items.map((n) => h('li' + (n.k === 'jump' || n.k === 'crash' ? '.big' : ''), { onclick: () => (n.tk ? api.go('stocks', n.tk) : api.go('stocks')) },
+    h('div', TAG[n.k] ? h('i.bx-tag.' + n.k, TAG[n.k]) : n.player ? h('i.bx-tag.pl', 'PLAYERS') : null, h('b', n.tk || 'MARKET'), ' ', n.text),
     h('div.bx-meta', n.k === 'flat' ? h('span.bx-ch', '—') : arrow(n.move), h('small', ' · ' + ago(n.t))))));
 }
 function allNews(hours, tk) { return [...M.newsFeed(hours, tk), ...playerNews().filter((n) => !tk || n.tk === tk)].sort((a, b) => b.t - a.t); }

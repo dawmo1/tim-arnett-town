@@ -1,5 +1,6 @@
 // Slots: three Davenport-themed reels, eased stops reel by reel, a paytable that follows the bet.
 import { canvas, el, money, sfx, PD, BC, shuffle } from './core.js';
+import { slotsPay, slotsDraw, capped } from '../econ.js'; // (admin odds: src/econ.js; defaults change nothing)
 
 // symbol, weight on each reel, pay for three on the line (x bet). RTP is about 95%.
 const SYMS = [
@@ -15,6 +16,12 @@ const PAIRS = [{ id: 'v', pay: 5 }, { id: 'cherry', pay: 2 }]; // any two on the
 export function rtp() {
   const n = SYMS.reduce((a, s) => a + s.w, 0); let r = 0;
   for (const a of SYMS) for (const b of SYMS) for (const c of SYMS) r += (a.w * b.w * c.w / n ** 3) * payout([a.id, b.id, c.id]);
+  return r;
+}
+// the chance that a spin pays anything (for the admin console's RTP)
+export function winChance() {
+  const n = SYMS.reduce((a, s) => a + s.w, 0); let r = 0;
+  for (const a of SYMS) for (const b of SYMS) for (const c of SYMS) if (payout([a.id, b.id, c.id])) r += a.w * b.w * c.w / n ** 3;
   return r;
 }
 export function payout(line) {
@@ -92,6 +99,7 @@ export default function slots(ctx) {
   const reels = [0, 1, 2].map(() => ({ strip: strip(), pos: Math.random() * 21, from: 0, to: 0, t: 0, dur: 0, done: true, lastI: 0 }));
   const symAt = (r, k) => r.strip[((k % r.strip.length) + r.strip.length) % r.strip.length];
   let spinning = false, flash = 0, winLine = false, jackpot = false, big = 0, lightT = 0, lastTick = 0;
+  const paid = (mult) => capped(Math.round(mult * slotsPay() * ctx.bet)); // what a line pays at this bet
 
   function renderTable() {
     table.innerHTML = '<h3>Paytable</h3>';
@@ -101,21 +109,23 @@ export default function slots(ctx) {
       const r = el('div', 'mg-pay-row');
       const icons = el('span', 'mg-pay-icons');
       for (const id of ids) { const [c, cg] = canvas(30, 30); c.style.width = '30px'; if (id) drawSym(cg, id, 15, 15, 30); icons.append(c); }
-      r.append(icons, el('span', 'mg-pay-name', name), el('b', 'mg-money', money(pay * ctx.bet)));
+      r.append(icons, el('span', 'mg-pay-name', name), el('b', 'mg-money', money(paid(pay))));
       table.append(r);
     }
-    table.append(el('div', 'mg-pay-fine', `Middle row pays. Returns ${(rtp() * 100).toFixed(1)}% of bets over time.`), spinBtn);
+    table.append(el('div', 'mg-pay-fine', 'Middle row pays.'), spinBtn);
   }
   renderTable();
   ctx.onBet = renderTable;
+  let shownPay = slotsPay(); // (an admin change while the machine is open: the table follows before the next spin)
   ctx.say('Line up three on the middle row. Three <b>V</b> is the jackpot.');
 
   function spin() {
     if (spinning || ctx.closed) return;
     if (!ctx.charge(ctx.bet)) return;
+    if (slotsPay() !== shownPay) { shownPay = slotsPay(); renderTable(); }
     sfx.chip(); spinning = true; ctx.busy = true; ctx.lockBet(true); spinBtn.disabled = true; ctx.stake(ctx.bet);
     winLine = false; jackpot = false; big = 0; ctx.say('');
-    const stops = reels.map((r) => Math.floor(Math.random() * r.strip.length));
+    const stops = slotsDraw(() => reels.map((r) => Math.floor(Math.random() * r.strip.length)), (st) => payout(st.map((k, i) => symAt(reels[i], k))) > 0);
     const tease = symAt(reels[0], stops[0]) === symAt(reels[1], stops[1]); // same on 1 and 2: last reel spins longer
     reels.forEach((r, i) => {
       const n = r.strip.length, base = Math.ceil(r.pos);
@@ -130,12 +140,13 @@ export default function slots(ctx) {
     spinning = false; ctx.busy = false; ctx.lockBet(false); spinBtn.disabled = false; ctx.stake(0);
     const line = reels.map((r) => symAt(r, Math.round(r.to)));
     const mult = payout(line);
-    ctx.result(mult > 1);
-    if (!mult) { ctx.say(`No win. Lost ${money(ctx.bet)}.`, ''); return; }
-    const win = mult * ctx.bet; winLine = true; flash = 0; jackpot = line[0] === 'v' && line[1] === 'v' && line[2] === 'v';
+    const win = mult ? paid(mult) : 0;
+    ctx.result(win > ctx.bet);
+    if (!win) { ctx.say(`No win. Lost ${money(ctx.bet)}.`, ''); return; }
+    winLine = true; flash = 0; jackpot = line[0] === 'v' && line[1] === 'v' && line[2] === 'v';
     big = mult >= 25 ? mult : 0; // BIG WIN across the glass
     ctx.pay(win, jackpot ? 'JACKPOT' : 'Slots');
-    ctx.say(`${jackpot ? 'JACKPOT! ' : ''}You win <b class="mg-money">${money(win)}</b> <small>(${mult}x)</small>`, 'good');
+    ctx.say(`${jackpot ? 'JACKPOT! ' : ''}You win <b class="mg-money">${money(win)}</b> <small>(${Math.round(win / ctx.bet * 100) / 100}x)</small>`, 'good');
     if (jackpot) sfx.jackpot(); else { sfx.win(); for (let i = 0; i < Math.min(8, mult); i++) sfx.coin(0.35 + i * 0.09); }
   }
 
@@ -213,7 +224,7 @@ export default function slots(ctx) {
     }
     // bet on the cabinet
     g.font = `600 17px ${BC}`; g.textAlign = 'center'; g.fillStyle = '#e8d6ff';
-    g.fillText(`BET ${money(ctx.bet)}  ·  JACKPOT ${money(ctx.bet * 250)}`, CW / 2, CH - 22);
+    g.fillText(`BET ${money(ctx.bet)}  ·  JACKPOT ${money(paid(250))}`, CW / 2, CH - 22);
   }
 
   return {
