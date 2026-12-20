@@ -141,6 +141,7 @@
             "bj": { ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() <= 1" },
             "rp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3" },
             "re": { ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() <= 1" },
+            "lk": { ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1)" },
             "wh": {
               "$p": { ".validate": "$p.matches(/^[0-9]{1,6}$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 10" }
             },
@@ -1427,6 +1428,19 @@
         "gl": {
           "d": { ".validate": "!newData.child('16').exists()", "$i": { ".validate": "$i.matches(/^[0-9]{1,2}$/) && newData.isString() && newData.val().matches(/^[a-z0-9]{1,12}$/)" } },
           "j": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000 && newData.val() % 1 === 0" },
+          "$other": { ".validate": false }
+        },
+        "lk": {
+          "n": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000" },
+          "b": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000000" },
+          "w": { ".validate": "newData.isNumber() && newData.val() >= -1000000000000 && newData.val() <= 1000000000000" },
+          "a": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000" },
+          "p": { ".validate": "newData.isNumber() && newData.val() >= -1000000000 && newData.val() <= 1000000000" },
+          "c": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 20" },
+          "cb": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000" },
+          "wb": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 20" },
+          "wp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000" },
+          "t": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now + 600000" },
           "$other": { ".validate": false }
         },
         "look": { ".validate": "!newData.child('40').exists()", "$i": { ".validate": "newData.isNumber() || (newData.isString() && newData.val().length <= 16)" } },

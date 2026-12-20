@@ -71,6 +71,11 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   await t('own profile, goals ladder with 16+ goals', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, gl: { d: Array.from({ length: 17 }, (_, i) => 'g' + i) } });
   await t('own profile, goals ladder goal id with markup', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, gl: { d: ['<b>x</b>'] } });
   await t('own profile, goals ladder job count not a whole number', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, gl: { j: 1.5 } });
+  await t('own profile with casino luck (lk)', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1, lk: { n: 40, b: 60000, w: 8000, a: 1500, p: 8000, c: 0, cb: 0, wb: 0, wp: 0, t: Date.now() } });
+  await t('own profile, casino luck with a junk field', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, lk: { n: 1, x: 1 } });
+  await t('own profile, casino luck plays negative', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, lk: { n: -1 } });
+  await t('own profile, casino luck stamped in the future', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, lk: { t: Date.now() + 86400000 } });
+  await t('own profile, casino luck comeback plays over 20', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, lk: { c: 50 } });
   await t('write storySaves/vic', 'DENY', 'PUT', 'storySaves/vic', { v: 1, t: 1, d: '' });
   console.log('--- story mode player count (storyLive)');
   await t('read storyLive signed in', 'ALLOW', 'GET', 'storyLive');
@@ -957,6 +962,9 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t('econ: admin, unknown odds field', 'DENY', 'PUT', E + '/o/house', 1, 'adm1');
     await t('econ: admin, wheel weight on a junk key', 'DENY', 'PUT', E + '/o/wh/big', 1, 'adm1');
     await t('econ: admin, wheel weight over 10', 'DENY', 'PUT', E + '/o/wh/100', 11, 'adm1');
+    await t('econ: admin switches casino luck off', 'ALLOW', 'PUT', E + '/o/lk', 0, 'adm1');
+    await t('econ: admin, casino luck 2', 'DENY', 'PUT', E + '/o/lk', 2, 'adm1');
+    await t('econ: a player switches casino luck off', 'DENY', 'PUT', E + '/o/lk', 0);
     await t('econ: admin resets the odds', 'ALLOW', 'DELETE', E + '/o', undefined, 'adm1');
     const mv = { tk: 'BUCK', k: 'm', a: 0.1823, t: n3, r: 1800000, v: 1234 };
     await t('econ: an admin adds a stock move', 'ALLOW', 'PATCH', E, { 'st/cmj3k9a2b01': mv }, 'adm1');

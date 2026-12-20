@@ -1,6 +1,6 @@
 // Slots: three Davenport-themed reels, eased stops reel by reel, a paytable that follows the bet.
 import { canvas, el, money, sfx, PD, BC, shuffle } from './core.js';
-import { slotsPay, slotsDraw, capped } from '../econ.js'; // (house odds and admin odds: src/econ.js)
+import { slotsPay, slotsDraw, slotsRtp, capped, odds, luckWant, luckDone } from '../econ.js'; // (house odds and admin odds: src/econ.js)
 
 // symbol, weight on each reel, pay for three on the line (x bet). RTP is about 95%.
 const SYMS = [
@@ -98,6 +98,7 @@ export default function slots(ctx) {
   const strip = () => shuffle(SYMS.flatMap((s) => Array(s.w).fill(s.id)));
   const reels = [0, 1, 2].map(() => ({ strip: strip(), pos: Math.random() * 21, from: 0, to: 0, t: 0, dur: 0, done: true, lastI: 0 }));
   const symAt = (r, k) => r.strip[((k % r.strip.length) + r.strip.length) % r.strip.length];
+  let lw = null; // this spin's luck (src/luck.js via econ.js)
   let spinning = false, flash = 0, winLine = false, jackpot = false, big = 0, lightT = 0, lastTick = 0;
   const paid = (mult) => capped(Math.round(mult * slotsPay() * ctx.bet)); // what a line pays at this bet
 
@@ -119,13 +120,43 @@ export default function slots(ctx) {
   let shownPay = slotsPay(); // (an admin change while the machine is open: the table follows before the next spin)
   ctx.say('Line up three on the middle row. Three <b>V</b> is the jackpot.');
 
+  // Near misses (Dain, 2026-12-20): a losing line sometimes stops with Tim or the bridge on the first two reels and the
+  // third one row off the line (Tim and the bridge pay nothing as a pair, so it stays a loss); a "two V" pair win sometimes
+  // has its third V one row off. Looks only: the result (and so the odds) never changes.
+  function nearMiss(stops, multOf) {
+    if (Math.random() >= 0.22) return stops;
+    const S = Math.random() < 0.6 ? 'tim' : 'bridge';
+    const at = (r, id) => { const ks = []; for (let k = 0; k < r.strip.length; k++) if (r.strip[k] === id) ks.push(k); return ks[Math.floor(Math.random() * ks.length)]; };
+    const a = at(reels[0], S), b = at(reels[1], S); if (a === undefined || b === undefined) return stops;
+    const r2 = reels[2], ok = [];
+    for (let k = 0; k < r2.strip.length; k++) if (r2.strip[k] !== S && (symAt(r2, k - 1) === S || symAt(r2, k + 1) === S) && !multOf([a, b, k])) ok.push(k);
+    return ok.length ? [a, b, ok[Math.floor(Math.random() * ok.length)]] : stops;
+  }
+  function vTease(stops) { // a V pair on the first two reels: the third reel one row short of the jackpot
+    if (Math.random() >= 0.5 || symAt(reels[0], stops[0]) !== 'v' || symAt(reels[1], stops[1]) !== 'v' || symAt(reels[2], stops[2]) === 'v') return stops;
+    const r2 = reels[2], ok = [];
+    for (let k = 0; k < r2.strip.length; k++) if (r2.strip[k] !== 'v' && (symAt(r2, k - 1) === 'v' || symAt(r2, k + 1) === 'v')) ok.push(k);
+    return ok.length ? [stops[0], stops[1], ok[Math.floor(Math.random() * ok.length)]] : stops;
+  }
+
   function spin() {
     if (spinning || ctx.closed) return;
     if (!ctx.charge(ctx.bet)) return;
     if (slotsPay() !== shownPay) { shownPay = slotsPay(); renderTable(); }
     sfx.chip(); spinning = true; ctx.busy = true; ctx.lockBet(true); spinBtn.disabled = true; ctx.stake(ctx.bet);
     winLine = false; jackpot = false; big = 0; ctx.say('');
-    const stops = slotsDraw(() => reels.map((r) => Math.floor(Math.random() * r.strip.length)), (st) => payout(st.map((k, i) => symAt(reels[i], k))) > 0);
+    const draw = () => reels.map((r) => Math.floor(Math.random() * r.strip.length));
+    const multOf = (st) => payout(st.map((k, i) => symAt(reels[i], k)));
+    let stops = slotsDraw(draw, (st) => multOf(st) > 0);
+    // the player's own luck (src/luck.js): W scales the chance this spin wins; a boosted win never brings more than cap
+    lw = luckWant(ctx.chips, ctx.bet, slotsRtp(rtp(), winChance()));
+    if (lw.W < 1 && multOf(stops) > 0 && Math.random() >= lw.W) { for (let i = 0; i < 100; i++) { const st = draw(); if (!multOf(st)) { stops = st; break; } } }
+    else if (lw.W > 1 && !multOf(stops)) {
+      const p0 = winChance(), f = odds.sw, p = Math.min(0.95, p0 * (f < 1 ? f + p0 * (1 - f) : 1 + (1 - p0) * Math.min(1, f - 1))); // the house's win chance now
+      if (Math.random() < Math.min(1, ((lw.W - 1) * p) / (1 - p))) for (let i = 0; i < 400; i++) { const st = draw(), m = multOf(st); if (m && paid(m) - ctx.bet <= lw.cap) { stops = st; break; } }
+    }
+    if (!multOf(stops)) stops = nearMiss(stops, multOf); // a loss now and then stops just short of a big line (looks only)
+    else stops = vTease(stops);
     const tease = symAt(reels[0], stops[0]) === symAt(reels[1], stops[1]); // same on 1 and 2: last reel spins longer
     reels.forEach((r, i) => {
       const n = r.strip.length, base = Math.ceil(r.pos);
@@ -142,6 +173,7 @@ export default function slots(ctx) {
     const mult = payout(line);
     const win = mult ? paid(mult) : 0;
     ctx.result(win > ctx.bet);
+    if (lw) { luckDone(ctx.chips, ctx.bet, win, lw.tag); lw = null; }
     if (!win) { ctx.say(`No win. Lost ${money(ctx.bet)}.`, ''); return; }
     winLine = true; flash = 0; jackpot = line[0] === 'v' && line[1] === 'v' && line[2] === 'v';
     big = mult >= 25 ? mult : 0; // BIG WIN across the glass
@@ -230,6 +262,6 @@ export default function slots(ctx) {
   return {
     frame,
     key(e) { if (e.code === 'Space' || e.key === 'Enter') { spin(); return true; } return false; },
-    close() { if (spinning) ctx.pay(ctx.bet); }, // only a forced close can interrupt a spin: the bet comes back
+    close() { if (spinning) { ctx.pay(ctx.bet); lw = null; } }, // only a forced close can interrupt a spin: the bet comes back
   };
 }

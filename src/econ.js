@@ -2,19 +2,21 @@
 // rebalancing whenever money starts inflating, same with stocks"). An admin writes rooms/WORLD/econ (admins only, by
 // the rules): `o` = the gambling odds, `st` = stock controls (src/market.js setControls). Every online client applies it
 // live; players are never told. Offline and in story mode nothing arrives, so everything stays at its defaults.
-// Defaults (Dain, 2026-12-20: "lowering the odds of the casino a bit across all games and wins"): slots win chance
-// x0.97 (95.1% -> 92.9%), blackjack dealer tilt 0.05 (99.6% -> 98.3%), roulette tilt 0.02 (97.3% -> 96.3% on red,
-// 95.4% on a number), Lucky Wheel luck 0.97 ($2,075 -> $1,835 a spin). All hidden: paytables don't change.
+// Defaults (Dain, 2026-12-20: players said the plain odds felt low, "raise odds slightly"; an earlier lowering the same
+// day never went live): slots win chance x1.02 (95.1% -> 96.5%), blackjack unchanged (99.6%), roulette tilt -0.01
+// (97.3% -> 97.8% on red, 98.2% on a number), the Lucky Wheel even ($2,075 a spin). All hidden: paytables don't change.
+// The per-player luck (src/luck.js) works on top of these.
 // No imports of DOM code: tools can load this file in node to check the numbers.
 import { setControls } from './market.js';
+import * as luck from './luck.js'; // the per-player casino luck layer (src/luck.js)
 
 // all: global payout multiplier (slots: the whole pay; blackjack / roulette: the winnings part), cap: most chips one
 // spin / hand pays (0 = no cap), sp: slots pay, sw: slots win chance, bj: blackjack dealer tilt (-1..1, + = house),
-// rp: roulette pay, re: roulette tilt (-1..1), wh: Lucky Wheel weight per prize (missing = 1)
-export const DEF = Object.freeze({ all: 1, cap: 0, sp: 1, sw: 0.97, bj: 0.05, rp: 1, re: 0.02 });
-// the wheel's default weights (= wheelLuck(PRIZES, 0.97)); a stored `wh` is the whole table (missing = 1) and replaces it
-export const DEF_WH = Object.freeze({ 100: 1.073, 250: 1.031, 1000: 0.97, 2500: 0.932, 5000: 0.904, 25000: 0.842 });
-export const LIMITS = { all: [0, 3], cap: [0, 1e9], sp: [0, 5], sw: [0, 5], bj: [-1, 1], rp: [0, 3], re: [-1, 1] };
+// rp: roulette pay, re: roulette tilt (-1..1), lk: 1 = the per-player casino luck layer on (src/luck.js), 0 = off, wh: Lucky Wheel weight per prize (missing = 1)
+export const DEF = Object.freeze({ all: 1, cap: 0, sp: 1, sw: 1.02, bj: 0, rp: 1, re: -0.01, lk: 1 });
+// the wheel's default weights (none: every segment as likely); a stored `wh` is the whole table (missing = 1) and replaces it
+export const DEF_WH = Object.freeze({});
+export const LIMITS = { all: [0, 3], cap: [0, 1e9], sp: [0, 5], sw: [0, 5], bj: [-1, 1], rp: [0, 3], re: [-1, 1], lk: [0, 1] };
 export const odds = { ...DEF, wh: { ...DEF_WH } };
 const num = (v, k) => (Number.isFinite(v) ? Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], v)) : DEF[k]);
 export function applyEcon(v) {
@@ -41,6 +43,11 @@ export function sameWh(a, b) {
 }
 
 // ---------- what the games ask ----------
+// the player's own luck for this play (src/luck.js): { W win-chance multiplier, cap most profit a boosted win may bring,
+// tag }; only for chips (a casino), never in bars. luckDone records the round.
+const HOUSE = { W: 1, cap: Infinity, tag: 'house' };
+export const luckWant = (chips, bet, rtp) => (chips && odds.lk ? luck.want(bet, rtp) : HOUSE);
+export const luckDone = (chips, bet, back, tag) => { if (chips && odds.lk) luck.done(bet, back, tag); };
 export const capped = (n) => (odds.cap > 0 ? Math.min(n, odds.cap) : n);
 // a multiplier as a short number ("1.5", "0.95")
 export const short = (x) => String(Math.round(x * 100) / 100);
@@ -66,13 +73,39 @@ export function slotsRtp(r0, p, o = odds) {
 // takes whichever suits the house (bj > 0: not busting, the higher total) or the player (bj < 0); the other card goes
 // back where it was. Every card still comes out of the shoe.
 export const bjWin = () => odds.all;
-export function bjDealerCard(shoe, totalWith) {
-  const e = odds.bj;
+// tilt: this hand's tilt (the house's, or the player's luck worked into it: bjTilt); looks > 1: the bite, the dealer
+// picks the best for the house of that many cards (the rest go back where they were)
+export function bjDealerCard(shoe, totalWith, tilt = odds.bj, looks = 1) {
+  const e = tilt;
+  if (looks > 1 && shoe.length > looks) {
+    const sc = (c) => { const t = totalWith(c); return t > 21 ? -1 : t; };
+    let bi = shoe.length - 1;
+    for (let k = 0; k < looks; k++) { const j = Math.floor(Math.random() * (shoe.length - 1)); if (sc(shoe[j]) > sc(shoe[bi])) bi = j; }
+    const c = shoe[bi]; shoe[bi] = shoe[shoe.length - 1]; shoe.pop(); return c;
+  }
   if (!e || shoe.length < 2 || Math.random() >= Math.abs(e)) return shoe.pop();
   const j = Math.floor(Math.random() * (shoe.length - 1)), a = shoe[shoe.length - 1], b = shoe[j];
   const sc = (c) => { const t = totalWith(c); return t > 21 ? -1 : t; };
   if (e > 0 ? sc(b) > sc(a) : sc(b) < sc(a)) { shoe[j] = a; shoe.pop(); return b; }
   return shoe.pop();
+}
+// the bite's other half: a card the player hits for is the worse of the top card and two from deeper in the shoe (bust
+// worst, then the lowest total); with the dealer's 3 looks a bitten hand wins about 14% instead of about 42% (a third)
+export function bjPlayerCard(shoe, totalWith) {
+  if (shoe.length < 4) return shoe.pop();
+  const sc = (c) => { const t = totalWith(c); return t > 21 ? -1 : t; };
+  let bi = shoe.length - 1;
+  for (let k = 0; k < 2; k++) { const j = Math.floor(Math.random() * (shoe.length - 1)); if (sc(shoe[j]) < sc(shoe[bi])) bi = j; }
+  const c = shoe[bi]; shoe[bi] = shoe[shoe.length - 1]; shoe.pop(); return c;
+}
+// a hand's tilt for the player's luck W: the house tilt moved so the return is W x the house's (clamped to -1..1)
+export function bjTilt(W, o = odds) {
+  if (W === 1) return o.bj;
+  const goal = bjRtp(o) * W; let lo = -1, hi = 1; // bjRtp falls as the tilt rises
+  if (goal >= bjRtp({ ...o, bj: -1 })) return -1;
+  if (goal <= bjRtp({ ...o, bj: 1 })) return 1;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (bjRtp({ ...o, bj: m }) > goal) lo = m; else hi = m; }
+  return (lo + hi) / 2;
 }
 // Simulated (4M hands a step, basic strategy, the game's rules): per hand bet, [tilt, winnings paid, stakes lost]
 const BJ = [[-1, 0.6902, 0.3958], [-0.9, 0.6722, 0.411], [-0.8, 0.6542, 0.4257], [-0.7, 0.6373, 0.4402], [-0.6, 0.62, 0.4548], [-0.5, 0.6028, 0.4684], [-0.4, 0.5875, 0.4815], [-0.3, 0.5716, 0.4947], [-0.2, 0.5564, 0.5078], [-0.1, 0.5413, 0.5197], [0, 0.5276, 0.5316], [0.1, 0.5131, 0.5434], [0.2, 0.4994, 0.5545], [0.3, 0.4863, 0.5659], [0.4, 0.4735, 0.5766], [0.5, 0.4609, 0.5869], [0.6, 0.4481, 0.5976], [0.7, 0.4361, 0.6074], [0.8, 0.4251, 0.6169], [0.9, 0.4132, 0.6265], [1, 0.4015, 0.6361]];

@@ -858,6 +858,8 @@ let noCl = false, noSc = false, noChp = false;
 let noGm = false;
 // the goals ladder (gl, 2026-12-20, src/ladder.js): dropped from a save the rules refuse (the browser's copy keeps it)
 let noGl = false;
+// casino luck (lk, 2026-12-20, src/luck.js): dropped from a save the rules refuse (the browser's copy keeps it)
+let noLk = false;
 // the street-car flag on garage cars (sc, 2026-12-18): dropped from a save the rules refuse
 const hasSc = (p) => !!(p.gar && p.gar.cars && Object.values(p.gar.cars).some((c) => c && c.sc));
 function oldSc(p) {
@@ -904,6 +906,7 @@ export function pickProfile(srv, loc, trustLoc = true) {
   for (const k of NEWER_KEYS) if (out[k] === undefined && loc[k] !== undefined) out[k] = loc[k];
   if (out.cl === undefined && loc.cl !== undefined) out.cl = loc.cl;
   if (out.gm === undefined && loc.gm !== undefined) out.gm = loc.gm;
+  if (out.lk === undefined && loc.lk !== undefined) out.lk = loc.lk; // (a server copy saved without casino luck)
   if (out.gl === undefined && loc.gl !== undefined) out.gl = loc.gl; // (a server copy saved without the goals ladder) // (a server copy saved without the gun store parts)
   if (out.inv && !out.inv.s && loc.inv && loc.inv.s) out.inv = { ...out.inv, s: loc.inv.s }; // (a server copy saved without shorts)
   // (a server copy saved without leverage / bonds: it has no dividend stamp, which the game always writes along with them)
@@ -927,18 +930,20 @@ export function softProfile(p) {
   return o;
 }
 export function writeProfile(p, put) {
-  if (lean) { const q = { ...p }; delete q.cl; delete q.gl; return put(leanProfile(q)).catch((e) => console.warn('profile save failed', e)); }
+  if (lean) { const q = { ...p }; delete q.cl; delete q.gl; delete q.lk; return put(leanProfile(q)).catch((e) => console.warn('profile save failed', e)); }
   if (noCl && p.cl) { p = { ...p }; delete p.cl; }
   if (noSc) p = oldSc(p);
   if (noChp && p.chp !== undefined) { p = { ...p }; delete p.chp; } // (the browser copy keeps the chips)
   if (noInv2) p = oldInv2(p);
   if (noGm && p.gm !== undefined) { p = { ...p }; delete p.gm; }
   if (noGl && p.gl !== undefined) { p = { ...p }; delete p.gl; }
+  if (noLk && p.lk !== undefined) { p = { ...p }; delete p.lk; }
   if (noShorts) p = oldShorts(p);
   if (v09) p = oldV09(p);
   if (soft) p = softProfile(p);
   return put(p).catch((e) => {
     if (!denied(e)) { console.warn('profile save failed', e); return; }
+    if (!noLk && p.lk !== undefined) { noLk = true; console.warn('profile save refused: trying without casino luck (rules not published yet)'); return writeProfile(p, put); }
     if (!noGl && p.gl !== undefined) { noGl = true; console.warn('profile save refused: trying without the goals ladder (rules not published yet)'); return writeProfile(p, put); }
     if (!noGm && p.gm !== undefined) { noGm = true; console.warn('profile save refused: trying without the gun store parts (rules not published yet)'); return writeProfile(p, put); }
     if (!noChp && p.chp !== undefined) { noChp = true; console.warn('profile save refused: trying without casino chips (rules not published yet)'); return writeProfile(p, put); }

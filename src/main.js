@@ -88,6 +88,7 @@ import { initCoins } from './memecoins.js'; // Moonbarge: player meme coins
 import * as bounty from './bounty.js'; // contracts on other players' heads (the Loose Ends site)
 import { initDms, sendDm } from './dms.js'; // texts between players (the phone's Messages app)
 import * as ladder from './ladder.js'; // the goals ladder (the phone's Goals app)
+import * as luck from './luck.js'; // hidden per-player casino luck (beginner's luck, the big-bet bite; saved as lk)
 import * as crews from './crews.js'; // crews, turf and wars (the phone's Crew app, the pause map's TURF view)
 import * as crewbiz from './crewbiz.js'; // crew businesses (the Crew app's Business tab)
 import * as heist from './heist.js'; // crew bank heists (the Crew app's Heists tab; the bank: src/heistbank.js)
@@ -1483,7 +1484,7 @@ function initNameField() {
   });
 }
 // ---------- saved profile: cash, ammo, armor, health, stats, goals, look, garage and where you were ----------
-let profileReady = false, profT = 30, dirtyT = 0, lastCash = null, lastBank = null, drugDirty = false;
+let profileReady = false, profT = 30, dirtyT = 0, lastCash = null, lastBank = null, lastChips = null, drugDirty = false;
 const markDirty = () => { if (!dirtyT) dirtyT = 3; }; // debounced: a burst of purchases is one write
 function applyProfile(p) {
   if (!p) return;
@@ -1493,6 +1494,7 @@ function applyProfile(p) {
   if (Array.isArray(p.st)) { eco.robbed = +p.st[0] || 0; eco.jacked = +p.st[1] || 0; eco.copCars = +p.st[2] || 0; }
   if (Array.isArray(p.done)) eco.done = new Set(p.done.filter((g) => GOALS.some((x) => x.id === g)));
   ladder.setData(p.gl); // (the goals ladder: missing in older saves = none done)
+  luck.setData(p.lk); // (casino luck: missing = a new gambler)
   if (Array.isArray(p.wo)) { me.owned = new Set([...START_OWNED, ...p.wo.filter((i) => Number.isInteger(i) && i >= 0 && i < WEAPONS.length)]); if (!me.owned.has(me.weapon)) selectWeapon(2); } // (0.9.00: weapons you bought)
   if (p.gm !== undefined) setGunMods(p.gm); // (gun store parts, before the ammo: a bigger mag holds more)
   if (Array.isArray(p.ammo)) WEAPONS.forEach((w, i) => { if (!w.melee && Number.isFinite(p.ammo[i * 2])) me.ammo[i] = { mag: clamp(p.ammo[i * 2] | 0, 0, w.mag || 99), res: clamp(p.ammo[i * 2 + 1] | 0, 0, 99999) }; });
@@ -1512,7 +1514,7 @@ function profileNow() {
     savedPos = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, h: Math.round(angDiff(0, v ? v.h : me.h) * 100) / 100, s: odd ? 1 : 0 };
   }
   const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? Math.min(99999, a.res | 0) : 0); }); // (the rules allow up to 100000)
-  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), cl: cashLog(), gl: ladder.data(), t: Date.now() };
+  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), cl: cashLog(), gl: ladder.data(), lk: luck.data(), t: Date.now() };
   if (savedPos) p.pos = savedPos;
   if (eco.chips > 0) p.chp = eco.chips;
   { const gm = gunmods.data(); if (gm.length) p.gm = gm; } // (gun store parts)
@@ -1570,7 +1572,9 @@ function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile 
 initUpdater({ idle: () => idleOff, playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, hard: () => inCombat() || heist.busy() || cheist.busy(), save: () => { noFine = true; saveNow(); } }); // new builds reload everyone (not the player's doing: no combat-log fine) (src/updater.js)
 function tickProfile(dt) {
   if (eco.cash !== lastCash || eco.bank !== lastBank) { const done = takeLogged(); if (eco.cash !== lastCash && profileReady && lastCash !== null) logCash(eco.cash - lastCash - done); lastCash = eco.cash; lastBank = eco.bank; markDirty(); } // (addCash logs its own change at once; this catches the rest)
-  if (biz.takeDirty() || ladder.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
+  if (biz.takeDirty() || ladder.takeDirty() || luck.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
+  // chips: a drop of $10k+ (a big bet going down) is saved at once, so closing the game mid-spin can't undo a loss
+  if (eco.chips !== lastChips) { const big = profileReady && lastChips !== null && lastChips - eco.chips >= 10000; lastChips = eco.chips; if (big) { saveNow(); return; } markDirty(); }
   if (dirtyT > 0 && (dirtyT -= dt) <= 0) saveNow();
   if ((profT -= dt) <= 0) saveNow();
 }
@@ -5855,6 +5859,7 @@ crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode).
   feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
 });
+luck.initLuck({ on: () => profileReady && net.online && !STORY, guest: () => account().guest }); // (src/luck.js)
 ladder.initLadder({ ready: () => profileReady && playing && net.online, announce: (t, sub, col) => ui.announce(t, sub, col), sound: () => fx.soundGoal() }); // the goals ladder (src/ladder.js)
 crewbiz.initCrewBiz({ // crew businesses (src/crewbiz.js; nothing in story mode)
   scene,

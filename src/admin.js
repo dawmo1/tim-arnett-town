@@ -4,11 +4,12 @@ import * as W from './world.js';
 import { TYPES } from './vehicles.js';
 import { sky, msToHour } from './daynight.js';
 import * as ui from './ui.js';
-import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport, banUser, unbanUser, listBans, uidOfAccount, PERMA, readProfile, richest } from './net.js';
+import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport, banUser, unbanUser, listBans, uidOfAccount, PERMA, readProfile, richest, setEcon } from './net.js';
 import { forgetImages, imageIds } from './decals.js';
 import * as crews from './crews.js';
-import { applyEcon } from './econ.js';
-import { econCommands } from './adminecon.js'; // odds / stock / econ: hidden economy rebalancing
+import { applyEcon, odds, oddsRecord } from './econ.js';
+import { econCommands } from './adminecon.js';
+import { describe as luckLine } from './luck.js'; // casino luck (src/luck.js) // odds / stock / econ: hidden economy rebalancing
 
 // cheat state main.js reads every frame
 export const adm = { god: false, fly: false, speed: 1, jump: 1, gravity: 1, slowmo: 1, neverWanted: false, frozen: false, spectate: null, clockOff: 0, clockFrozen: null };
@@ -391,6 +392,22 @@ const CMDS = {
       if (!hit) return err(`No active ban for "${q}" (bans lists them).`);
       await unbanUser(hit.uid); ok(`${hit.n || hit.uid} unbanned`);
     } catch (e) { err('Unban failed: ' + (e.code || e.message)); }
+  } },
+  luck: { a: 1, use: '[on | off | player | account name | uid]', help: "Hidden casino luck: on / off for everyone, or one player's stage", async run(a) {
+    if (!net.online) return err('Offline: casino luck lives on the online server.');
+    const w = String(a[0] || '').toLowerCase();
+    if (!w) { print(`Casino luck is ${odds.lk ? 'ON' : 'OFF'} for everyone (luck on | off).`); print('Beginner: 40 plays at 115%, sliding to the house by play 200, bets up to $2,500, $15k of boosted wins at most (accounts only). Bite: up at the casino + a $10k+ bet 4x their usual = a third of the win chance. Comeback: 5 plays at 112% after a big loss (a quarter of it, $20k at most). Welcome back: a week away = 8 plays at 106%, $3k.', 'dim'); return; }
+    if (w === 'on' || w === 'off') {
+      const o = { ...odds, wh: { ...odds.wh }, lk: w === 'on' ? 1 : 0 };
+      try { await setEcon('o', oddsRecord(o)); ok(`Casino luck ${w.toUpperCase()} for everyone`); } catch (e) { err('Not saved: ' + (e.code || e.message)); }
+      return;
+    }
+    const r = await anyone(a); if (!r) return err('luck <player | account name | uid>');
+    try {
+      const p = await readProfile(r.uid);
+      if (!p) return err(`No online save for ${r.name || r.uid}.`);
+      print(`${String(p.n || r.name || '?').slice(0, 16)}: ${p.lk ? luckLine({ n: 0, b: 0, w: 0, a: 0, p: 0, c: 0, cb: 0, wb: 0, wp: 0, ...p.lk }) : 'never played the casino (a new gambler)'}`);
+    } catch (e) { err('Could not read the save: ' + (e.code || e.message)); }
   } },
   balance: { a: 1, use: '<player | account name | uid> [how many moves]', help: "A player's cash, bank and recent money in / out (from their last save)", async run(a) {
     if (!net.online) return err('Offline: saves are on the online server.');

@@ -2,7 +2,7 @@
 // of cash; the day of the last spin is kept in this browser.
 import { canvas, el, money, sfx, PD } from './core.js';
 import { claimWheel } from '../net.js';
-import { wheelPick } from '../econ.js'; // (weights: src/econ.js DEF_WH, slightly against the big prizes; admins can change them)
+import { wheelPick } from '../econ.js'; // (weights: src/econ.js DEF_WH, even by default; admins can change them)
 
 // the segments clockwise from the top (each 1 in 20): about $2,075 a spin on average
 export const PRIZES = [25000, 100, 500, 250, 1000, 100, 2500, 250, 500, 100, 5000, 250, 1000, 100, 500, 250, 2500, 100, 1000, 500];

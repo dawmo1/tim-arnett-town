@@ -75,7 +75,7 @@ function open(kind, def, opts, resolve) {
   if (CH) $('.mg-wal').textContent = 'Chips';
   let net = 0, wins = 0, losses = 0, msgTimer = 0;
   const ctx = {
-    kind, opts, root, body: $('.mg-body'), busy: false, betLocked: false, closed: false,
+    kind, opts, root, chips: CH, body: $('.mg-body'), busy: false, betLocked: false, closed: false,
     get bet() { return bets[betI]; },
     cash: wallet,
     charge(n) { if (n <= 0) return true; if (!(CH ? spendChips(n) : spend(n))) { ctx.say(CH ? `Not enough chips (${money(n)}): buy more at the cashier cage` : `Not enough cash (${money(n)})`, 'bad'); sfx.lose(); return false; } net -= n; return true; },

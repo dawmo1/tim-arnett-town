@@ -2,7 +2,7 @@
 // Hit, stand, double on any first two cards (after a split too), split a pair up to four hands (split aces get one
 // card each, and 21 on a split hand is not a blackjack).
 import { el, money, sfx, shuffle, sleep } from './core.js';
-import { bjWin, bjDealerCard, capped, short } from '../econ.js'; // (house odds and admin odds: src/econ.js)
+import { bjWin, bjDealerCard, bjPlayerCard, bjTilt, bjRtp, capped, short, luckWant, luckDone } from '../econ.js'; // (house odds and admin odds: src/econ.js)
 
 const SUITS = ['♠', '♥', '♦', '♣'], RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const DEALERS = ['Rosa', 'Marcus', 'Jolene', 'Dwayne', 'Priya'];
@@ -55,13 +55,15 @@ export default function blackjack(ctx) {
     return el('div', `mg-card${red ? ' red' : ''}${down ? ' down' : ''}`,
       `<div class="mg-card-in"><div class="mg-face"><b>${c.r}<i>${c.s}</i></b><span>${['J', 'Q', 'K'].includes(c.r) ? c.r : c.s}</span><b class="br">${c.r}<i>${c.s}</i></b></div><div class="mg-back"><span>V</span></div></div>`);
   }
+  let lw = null, tilt = 0; // this hand's luck and the dealer's tilt with it
   function newHand(stake, cards = []) {
     const box = el('div', 'mg-bj-hand', '<div class="mg-hand"></div><div class="mg-bj-label"><b class="mg-bj-tot"></b><span class="mg-chipstack"></span><i class="mg-bj-res"></i></div>');
     const h = { cards, stake, box, cardsEl: box.querySelector('.mg-hand'), totEl: box.querySelector('.mg-bj-tot'), chipEl: box.querySelector('.mg-chipstack'), resEl: box.querySelector('.mg-bj-res'), done: false, split: false, aces: false };
     return h;
   }
   async function draw(hand, down = false, dealerHit = false) {
-    const c = dealerHit ? bjDealerCard(shoe, (x) => total([...dealerH, x]).t) : shoe.pop();
+    const bite = lw && lw.W < 1;
+    const c = dealerHit ? bjDealerCard(shoe, (x) => total([...dealerH, x]).t, tilt, bite ? 3 : 1) : bite && hand && hand.cards.length >= 2 ? bjPlayerCard(shoe, (x) => total([...hand.cards, x]).t) : shoe.pop();
     const box = hand ? hand.cardsEl : dh;
     (hand ? hand.cards : dealerH).push(c);
     const e = cardEl(c, down); box.append(e); sfx.card();
@@ -99,6 +101,7 @@ export default function blackjack(ctx) {
     if (phase !== 'bet' || ctx.closed) return;
     if (!ctx.charge(ctx.bet)) return;
     winM = rules();
+    lw = luckWant(ctx.chips, ctx.bet, bjRtp()); tilt = bjTilt(lw.W < 1 ? 1 : lw.W); // the player's own luck (src/luck.js): the dealer's draws
     if (shoe.length < 78) { fillShoe(); ctx.say('Fresh shoe, six decks shuffled', '', 1600); }
     dealerH = []; holeEl = null; dh.innerHTML = ''; ph.innerHTML = '';
     hands = [newHand(ctx.bet)]; cur = 0; ph.append(hands[0].box);
@@ -191,6 +194,7 @@ export default function blackjack(ctx) {
     }
     if (winM !== 1) back = Math.round(back); if (back > bet) back = Math.max(bet, capped(back)); // (cap: src/econ.js)
     if (back) ctx.pay(back, back > bet ? 'Blackjack' : undefined);
+    if (lw) { luckDone(ctx.chips, bet, back, lw.tag); lw = null; }
     const gain = back - bet;
     const head = hands.length === 1 ? { bj: 'Blackjack!', win: 'You win', lose: 'You lose', push: 'Push' }[best]
       : gain > 0 ? 'You come out ahead' : gain < 0 ? 'The house wins' : 'Even';

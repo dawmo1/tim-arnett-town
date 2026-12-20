@@ -2,7 +2,7 @@
 // Chips go on numbers, red/black, odd/even, 1-18/19-36, the dozens and the columns; they're paid for when placed.
 // Real payouts (35 to 1, 2 to 1, 1 to 1), so the single zero gives the house its 2.7%.
 import { canvas, el, money, sfx, PD, BC } from './core.js';
-import { rouletteWin, capped, odds, short } from '../econ.js'; // (house odds and admin odds: src/econ.js)
+import { rouletteWin, rouletteRtp, capped, odds, short, luckWant, luckDone } from '../econ.js'; // (house odds and admin odds: src/econ.js)
 
 export const ORDER = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
 export const REDS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
@@ -93,7 +93,7 @@ export default function roulette(ctx) {
   let bets = {}, lastBets = {}, spinning = false, result = null, resultT = 0;
   let W = 0, R = 0, ballR = R_TRACK, t = 0, target = 0, R0 = 0, Rf = 0, wBoost = 0, lastBounce = -1, ballShown = false;
   const staked = () => Object.values(bets).reduce((a, b) => a + b, 0);
-  let winM = 1;
+  let winM = 1, lw = null; // lw: this spin's luck (src/luck.js)
   const backOn = (n) => { let b = 0; for (const [k, v] of Object.entries(bets)) b += v * paysOut(k, n, winM); return winM === 1 ? b : Math.round(b); };
 
   function show() {
@@ -136,6 +136,16 @@ export default function roulette(ctx) {
     // drawn once more, before the ball is sent round
     const e = odds.re;
     if (e) { const ahead = backOn(ORDER[idx]) > staked(); if ((e > 0 && ahead) || (e < 0 && !ahead)) { if (Math.random() < Math.abs(e)) idx = Math.floor(Math.random() * 37); } }
+    // the player's own luck (src/luck.js): W scales the chance this spin leaves them ahead; a boosted win brings cap at most
+    const st = staked(), A = [], B = [];
+    lw = luckWant(ctx.chips, st, rouletteRtp(18 / 37, 2));
+    for (let i = 0; i < 37; i++) (backOn(ORDER[i]) > st ? A : B).push(i);
+    const pick = (a) => a[Math.floor(Math.random() * a.length)], pa = A.length / 37;
+    if (lw.W < 1 && backOn(ORDER[idx]) > st && B.length && Math.random() >= lw.W) idx = pick(B);
+    else if (lw.W > 1 && backOn(ORDER[idx]) <= st && A.length && pa < 1) {
+      const ok = A.filter((i) => backOn(ORDER[i]) - st <= lw.cap);
+      if (ok.length && Math.random() < Math.min(1, ((lw.W - 1) * pa) / (1 - pa))) idx = pick(ok);
+    }
     target = ORDER[idx];
     R0 = ballShown ? R : -W + Math.random() * TAU;
     const m = Math.ceil((idx * STEP - R0) / TAU + 7);
@@ -149,6 +159,7 @@ export default function roulette(ctx) {
     const stake = staked();
     let back = backOn(target);
     if (back > stake) back = Math.max(stake, capped(back));
+    if (lw) { luckDone(ctx.chips, stake, back, lw.tag); lw = null; }
     cells['n' + target].classList.add('hit');
     for (const k of Object.keys(LABEL)) if (returns(k, target)) cells[k].classList.add('hit');
     const name = `<b class="mg-rt-num ${color(target)}">${target}</b> ${target ? (REDS.has(target) ? 'Red' : 'Black') : 'Green'}`;

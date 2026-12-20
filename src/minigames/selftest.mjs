@@ -30,7 +30,7 @@ for (const k of ['n7', 'red', 'black', 'odd', 'even', 'low', 'high', 'd1', 'd2',
   let ev = 0; for (let n = 0; n <= 36; n++) ev += returns(k, n) / 37;
   assert.ok(Math.abs(ev - 36 / 37) < 1e-9, 'roulette edge ' + k + ' ' + ev);
 }
-assert.equal(spotMax('n5'), 1000); assert.equal(spotMax('red'), 5000);
+assert.equal(spotMax('n5'), 25000); assert.equal(spotMax('red'), 100000);
 assert.equal(ORDER.length, 37); assert.equal(new Set(ORDER).size, 37);
 assert.equal(returns('n17', 17), 36); assert.equal(returns('red', 0), 0); assert.equal(returns('red', 1), 2); assert.equal(returns('black', 2), 2); assert.equal(returns('d3', 25), 3); assert.equal(returns('even', 0), 0); assert.equal(returns('high', 19), 2);
 assert.equal(scoreAt(0, 0).pts, 50); assert.equal(scoreAt(0, -103).label, 'T20'); assert.equal(scoreAt(0, 103).label, 'T3'); assert.equal(scoreAt(166, 0).label, 'D6'); assert.equal(scoreAt(0, 300).label, 'MISS'); assert.equal(scoreAt(-130, 0).pts, 11);
