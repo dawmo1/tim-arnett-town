@@ -204,35 +204,58 @@ export default [
   },
   {
     // J: { kind: 'courier', name, title, what, pick (pick something up first), car (deliver a car), lines: [pick line, drop line], pay, done(ok) }
+    // starter jobs (events/starter.js) also use: ti (the car to deliver), veh (a job vehicle you drive for the whole job,
+    // e.g. a courier scooter) with vline (its line), tow (a broken-down car to hook with the job tow truck and tow to the
+    // drop), dist: [min, max] m to the drop, limit (s from when you set off)
     id: 'bizcourier', theme: 'biz', name: 'Errand', weight: 0, variants: [{}], life: 1e9, end,
     start(ev) {
       const J = bizJob.active; if (!J || J.kind !== 'courier') return false;
-      const P = { x: K.P.x, z: K.P.z };
-      let from = null;
-      if (J.car) { const l = lane(60, 250, P) || lane(40, 400, P); if (!l) return false; from = { x: l.kx, z: l.kz, h: l.h }; }
-      else if (J.pick) { from = dropNear(P.x, P.z, 250, 800); if (!from) return false; }
-      const drop = dropNear(from ? from.x : P.x, from ? from.z : P.z, 700, 1600);
+      const P = { x: K.P.x, z: K.P.z }, [r1, r2] = J.dist || [700, 1600];
+      let from = null, jv = null;
+      if (J.car || J.veh) { const l = lane(J.veh ? 10 : 60, J.veh ? 120 : 250, P) || lane(20, 400, P); if (!l) return false; jv = { x: l.kx, z: l.kz, h: l.h }; }
+      if (J.car) from = jv;
+      else if (J.tow) { // the broken-down car: in a lane a few hundred metres off, hazards on
+        for (let i = 0; i < 6 && !from; i++) { const l = lane(300, 900, P); if (l && roadLen(P.x, P.z, l.kx, l.kz) <= MAX_RUN) { const [area, street] = W.areaAt(l.kx, l.kz); from = { x: l.kx, z: l.kz, h: l.h, name: street ? `${street}, ${area}` : area }; } }
+        if (!from) return false;
+      } else if (J.pick) { from = dropNear(P.x, P.z, 250, 800); if (!from) return false; }
+      const drop = dropNear(from ? from.x : P.x, from ? from.z : P.z, r1, r2);
       if (!drop) return false;
       base(ev, J, J.title); ev.drop = drop; ev.from = from; ev.x = (from || P).x; ev.z = (from || P).z;
+      ev.lim = J.limit || 420; ev.what = J.what || 'car';
       ev.leg = () => { line(ev, fill(J.lines[1], J, from, drop)); aim(ev, drop, drop.name, false); };
-      if (J.car) {
-        ev.v = jobCar(ev, pick([V.SEDAN, V.MUSCLE, V.CLASSIC, V.SUV, V.PICKUP, V.COUPE]), from.x, from.z, from.h);
-        line(ev, fill(J.lines[0], J, from, drop)); aim(ev, ev.v, 'The car to deliver', true);
+      if (J.tow) {
+        ev.bc = car(ev, pick([V.SEDAN, V.HATCH, V.SUV, V.MINIVAN, V.PICKUP]), from.x, from.z, from.h); ev.bc.mission = true; ev.bc.alarmUntil = performance.now() / 1000 + 900; // (hazards on)
+        ev.hookLeg = () => { line(ev, fill(J.lines[0], J, from, drop)); aim(ev, ev.bc, 'The broken-down car', true); };
+      }
+      if (J.car || J.veh) {
+        ev.v = jobCar(ev, J.ti ?? J.veh ?? pick([V.SEDAN, V.MUSCLE, V.CLASSIC, V.SUV, V.PICKUP, V.COUPE]), jv.x, jv.z, jv.h);
+        if (J.car) { line(ev, fill(J.lines[0], J, from, drop)); aim(ev, ev.v, 'The car to deliver', true); }
+        else { line(ev, J.vline || `Get in the *${ev.what}*`); aim(ev, ev.v, `The ${ev.what}`, true); }
+        // what comes after getting in: the drop (a car to deliver), the pick-up, or the car to tow
+        ev.stage = () => (J.car || ev.picked ? ev.leg() : J.tow ? (ev.hooked ? ev.leg() : ev.hookLeg()) : J.pick ? (line(ev, fill(J.lines[0], J, from, drop)), aim(ev, from, `Pick up: ${from.name}`, false)) : ev.leg());
+        if (J.veh && !J.pick && !J.tow) ev.picked = true;
       } else if (J.pick) { line(ev, fill(J.lines[0], J, from, drop)); aim(ev, from, `Pick up: ${from.name}`, false); }
-      else { ev.got = true; ev.legT = 0; ev.limit = 420; ev.leg(); }
+      else { ev.got = true; ev.legT = 0; ev.limit = ev.lim; ev.leg(); }
       return true;
     },
     update(ev, dt) {
       const J = ev.J;
       if (ev.v) {
-        if (!guard(ev, ev.v, dt, 'car', ev.leg)) return;
-        if (!ev.got) { if (K.P.veh === ev.v) { ev.got = true; ev.legT = ev.t; ev.limit = 420; ev.leg(); } return; }
+        if (!guard(ev, ev.v, dt, ev.what, () => ev.stage())) return;
+        if (!ev.got) { if (K.P.veh === ev.v) { ev.got = true; ev.legT = ev.t; ev.limit = ev.lim; ev.stage(); } return; }
+        if (J.tow) {
+          if (carGone(ev.bc) || wrecked(ev.bc)) { finish(ev, false, 'The car you were towing was wrecked. Job failed.'); return; }
+          const on = ev.v.load === ev.bc;
+          if (on !== !!ev.hooked) { ev.hooked = on; if (K.P.veh === ev.v) { if (on) K.ctx.feed?.('Car hooked'); ev.stage(); } }
+        } else if (J.veh && !ev.picked) {
+          if (dP(ev.from.x, ev.from.z) < 7 && Math.abs(ev.v.speed || 0) < 3) { ev.picked = true; K.ctx.feed?.(`Picked up the ${J.pickWhat || 'parcel'}`); ev.stage(); }
+        }
       } else {
         if (bizJob.cancel) { bizJob.cancel = false; finish(ev, false, 'Job called off.'); return; }
         if (K.P.dead) { finish(ev, false, 'You died. Job failed.'); return; }
         if (!ev.got) {
           if (dP(ev.from.x, ev.from.z) < 6 && (!K.P.veh || Math.abs(K.P.veh.speed || 0) < 3)) {
-            ev.got = true; ev.legT = ev.t; ev.limit = 420;
+            ev.got = true; ev.legT = ev.t; ev.limit = ev.lim;
             K.ctx.feed?.(`Picked up the ${J.what}`);
             ev.leg();
           }
@@ -241,6 +264,7 @@ export default [
       }
       timer(ev, timeLeft(ev));
       if (timeLeft(ev) <= 0) { finish(ev, false, 'Out of time. The buyer left.'); return; }
+      if (ev.v && ((J.tow && !ev.hooked) || (J.veh && !J.tow && !ev.picked))) return;
       const near = ev.v ? parked(ev.v, ev.drop, 12) : dP(ev.drop.x, ev.drop.z) < 7 && (!K.P.veh || Math.abs(K.P.veh.speed || 0) < 3);
       if (near) finish(ev, true);
     },

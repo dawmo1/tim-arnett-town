@@ -322,6 +322,7 @@ function startCourier(J) {
   startJob('bizcourier', null, () => ctx.feed(`${J.name}: no job available. Try again in a minute.`));
   return null;
 }
+export const startErrand = startCourier; // (a starter job from a street giver: events/starter.js)
 export function gps(id) { const s = spotById(id); if (s) ctx.waypoint(s.x, s.z); }
 export const gpsTo = (x, z) => ctx.waypoint(x, z);
 // one line about a business you own

@@ -100,7 +100,7 @@ registerSite({
         if (PB.isOwned(id)) { list.append(phoneCard(id)); continue; }
         const T = PB.PTYPES[id];
         list.append(h('article.rkCard', { style: { '--c': T.color } },
-          h('div.rkInfo', h('small', T.kind.toUpperCase()), h('h3', `${T.icon} ${T.name}`), h('p', T.blurb),
+          h('div.rkInfo', h('small', (T.starter ? 'STARTER · ' : '') + T.kind.toUpperCase()), h('h3', `${T.icon} ${T.name}`), h('p', T.blurb),
             h('p.rkMeta', `Makes about ${money(T.rate)} an hour while it has ${T.fuel.toLowerCase()}${T.job ? ` · side jobs: ${T.job.label.toLowerCase()}` : ''}`)),
           h('div.rkActs', btn('Start it', money(T.cost), () => said(PB.start(id, pay), `${T.name} is live`), false, 'gold'))));
       }

@@ -10,8 +10,9 @@
 //   crewOf/{uid} = cid                             (one crew per player; only true while crews/{cid}/m/{uid} exists)
 //   turf/{zone} = { c: cid, t }                    (zones: src/turf.js)
 //   caps/{zone} = { c: cid, t, u }                 (a capture someone started on a free zone: everyone is told)
-//   wars/{cid} = { o: the other crew, a: who declared, s: start, sc: points, x?: ended early, sr?: who surrendered,
-//                  st?: settled }                   (both crews' records are written together)
+//   wars/{cid} = { o: the other crew, a: who declared, s: start, sc: points, z0: zones held when it started,
+//                  tz?: zones taken from the other crew, x?: ended early, sr?: who surrendered, sw?: true = a sweep
+//                  (their last zone taken: a forced surrender), st?: settled }   (both crews' records written together)
 //   crewPay/{uid}/{id} = { a, c, n, t }            (the leader paid a member out of the treasury)
 // Rate stamps rl/{uid}/cr (founding), cs (starting a capture), tf (taking a zone), wk (a war kill), cy (a pay-out),
 // cp (the probe: are these rules published?). Until they are, every write is refused: the app says crews are unavailable.
@@ -27,7 +28,11 @@
 //   lasts 24 hours. Rival members show red; a kill scores 1 (the victim's game reports it: you can't score for
 //   yourself), a zone taken from them 3, and their turf is taken just by holding it (no capture to start). A crew that
 //   loses all its turf surrenders. At the end (or a surrender) the first game online settles it, once: the winner
-//   takes SPOILS of the loser's treasury.
+//   takes a share of the loser's treasury that scales with what it won (spoilsFrac: SPOILS for a full sweep, else
+//   SPOILS x the zones taken / the zones they started with, never under SPOILS_MIN).
+// - A crew's LAST zone can't be taken in the first LAST_LOCK of a war, or while none of its members are online and
+//   playing (review ACT-09, Dain 2026-12-20: a "24-hour" war on a one-zone crew used to be over in 150 s). The rules
+//   refuse the forced surrender before LAST_LOCK; the online part is the game's (lastLock).
 import { net, ROOM, fbDb, probeRules, probeP2 } from './net.js';
 import { censor, hateName } from './chatfilter.js';
 import { STORY } from './story/mode.js';
@@ -46,6 +51,20 @@ export const RATE = 45; // $ a minute per zone held, into the treasury (the rule
 export const CAP_TIME = 150; // s to take a zone alone; each extra crewmate in the zone adds half again
 export const tune = { capTime: CAP_TIME }; // (tests shorten it; the rules still want a capture to run 60 s)
 export const WAR_DUR = 86400000, WAR_GAP = 6 * 3600000, SPOILS = 0.35, KILL_PTS = 1, TURF_PTS = 3;
+// the spoils floor (a war won on points without a zone taken), and how long a crew's last zone is safe (rules: 72000000)
+export const SPOILS_MIN = 0.05, LAST_LOCK = 20 * 3600000;
+// the share of the loser's treasury the winner takes: w = the loser's war record, ww = the winner's (the rules check it)
+export function spoilsFrac(w, ww) {
+  const z0 = +w?.z0, tz = +ww?.tz || 0;
+  if (!(z0 >= 1) || w?.sw || tz >= z0) return SPOILS; // (a sweep; or a war from before the zone counts: the old 35%)
+  if (tz * 7 <= z0) return SPOILS_MIN;
+  return (SPOILS * tz) / z0;
+}
+// the amount, worked out in the same order as the rules do it (bk x 0.35 x tz / z0), so the floor never lands a hair over
+function spoilsOf(lb, w, ww) {
+  const f = spoilsFrac(w, ww), z0 = +w?.z0, tz = +ww?.tz || 0;
+  return Math.floor(f === SPOILS || f === SPOILS_MIN ? lb * f : lb * SPOILS * tz / z0);
+}
 export const COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#00acc1', '#1e88e5', '#8e24aa', '#d81b60', '#6d4c41', '#eceff1'];
 const CAP_TTL = 3600000, INV_TTL = 3600000, BANK_EVERY = 300000;
 const W = `rooms/${ROOM}/`;
@@ -534,6 +553,15 @@ export function offlineLock(h) {
   for (const r of Object.values(S.turf)) if (r && r.o === h && typeof r.t === 'number' && r.t > last) last = r.t;
   return Math.max(0, last + OFFLINE_GAP - net.now());
 }
+// a crew's last zone is safe (review ACT-09): for the first LAST_LOCK of a war on it, and while none of its members are
+// online and playing. ms until it can be taken (Infinity: wait for one of them to come online), or 0.
+export function lastLock(h) {
+  if (!h || zonesOf(h).length !== 1) return 0;
+  if (playingNow(h) === 0) return Infinity;
+  const w = S.wars[h];
+  if (w && warActive(w) && typeof w.s === 'number') return Math.max(0, w.s + LAST_LOCK - net.now());
+  return 0;
+}
 const hm = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 // crews taking zone z right now: the crew whose capture record it is (a free zone), or the holder's enemy at war
 function capturers(z) {
@@ -564,10 +592,11 @@ function turfTick(dt) {
   }
   for (const zn of watch) {
     const h = holder(zn.id), heads = inZone.get(zn) || new Map();
-    const lock = h ? offlineLock(h) : 0;
+    const lock = h ? offlineLock(h) : 0, last = h ? lastLock(h) : 0;
     for (const c of capturers(zn.id)) {
       const key = zn.id + '|' + c, ours = heads.get(c) || 0;
       if (lock) { if (zn === z && c === id && ours > 0) hud.line = `${label(h)} are offline: you can take one of their zones a day (next in ${hm(lock)})`; continue; }
+      if (last) { if (zn === z && c === id && ours > 0) hud.line = last === Infinity ? `${zn.name} is ${label(h)}'s last zone: it can't be taken while none of them are online` : `${zn.name} is ${label(h)}'s last zone: it can be taken in ${hm(last)}`; continue; }
       let rivals = 0; for (const [cc, n] of heads) if (cc !== c && !allied(c, cc)) rivals += n;
       let k = prog.get(key);
       if (k === undefined) { const cr = !h && capOf(zn.id); k = cr ? Math.min(0.9, Math.max(0, (net.now() - (+cr.t || 0)) / 1000 / tune.capTime)) : 0; }
@@ -592,12 +621,13 @@ async function takeZone(z, h) {
   const o = { [W + 'turf/' + z]: { c: id, t: TS() }, [`rl/${net.uid}/tf`]: { t: TS(), i: z } };
   if (S.caps[z]) o[W + 'caps/' + z] = null;
   const w = S.wars[id];
-  if (h && offlineLock(h)) return;
+  if (h && (offlineLock(h) || lastLock(h))) return;
   if (h && playingNow(h) === 0) o[W + 'turf/' + z].o = h; // (taken while they were all offline: counts towards the one a day)
   if (h && atWar(id, h)) {
     o[W + `wars/${id}/sc`] = (+w.sc || 0) + TURF_PTS;
-    if (zonesOf(h).length <= 1) { // their last zone: they surrender
-      for (const c of [id, h]) { o[W + `wars/${c}/x`] = TS(); o[W + `wars/${c}/sr`] = h; }
+    o[W + `wars/${id}/tz`] = (+w.tz || 0) + 1;
+    if (zonesOf(h).length <= 1) { // their last zone: they surrender, a full sweep
+      for (const c of [id, h]) { o[W + `wars/${c}/x`] = TS(); o[W + `wars/${c}/sr`] = h; o[W + `wars/${c}/sw`] = true; }
     }
   }
   try { await up(o); prog.delete(z + '|' + id); } catch (e) { console.warn('turf take', e); commitAt = performance.now() + 15000; }
@@ -637,7 +667,7 @@ export function warBlock(target) {
 export const declareWar = (target) => act(async () => {
   const bad = warBlock(target); if (bad) return bad;
   const id = myId();
-  const e = await charged(WAR_FEE, 'War declared', () => up({ [W + 'wars/' + id]: { o: target, a: id, s: TS(), sc: 0 }, [W + 'wars/' + target]: { o: id, a: id, s: TS(), sc: 0 }, [W + `crews/${id}/w`]: TS() }));
+  const e = await charged(WAR_FEE, 'War declared', () => up({ [W + 'wars/' + id]: { o: target, a: id, s: TS(), sc: 0, z0: Math.min(MAX_TURF, zonesOf(id).length) }, [W + 'wars/' + target]: { o: id, a: id, s: TS(), sc: 0, z0: Math.min(MAX_TURF, zonesOf(target).length) }, [W + `crews/${id}/w`]: TS() }));
   if (e) return e;
   return '';
 });
@@ -680,7 +710,7 @@ async function settle() {
     try {
       if (!crew(a) || !crew(b) || !bw || bw.o !== a) { await up({ [W + 'wars/' + a]: null, ...(bw?.o === a ? { [W + 'wars/' + b]: null } : {}) }); return; }
       const { win, lose } = result(a), o = { [W + `wars/${a}/st`]: TS(), [W + `wars/${b}/st`]: TS() };
-      const lb = +crew(lose)?.bk || 0, x = Math.floor(lb * SPOILS);
+      const lb = +crew(lose)?.bk || 0, x = win ? spoilsOf(lb, S.wars[lose], S.wars[win]) : 0;
       if (win && x > 0) { o[W + `crews/${lose}/bk`] = lb - x; o[W + `crews/${win}/bk`] = (+crew(win).bk || 0) + x; }
       await up(o);
     } catch (e) { console.warn('war settle', e); }
@@ -699,7 +729,7 @@ function warNews() {
   seen[key] = Date.now(); keepSeen();
   const { win } = result(id), them = label(w.o);
   if (!win) ctx.announce?.('WAR DRAWN', `Your war with ${them} ended level`, '#cfd8dc');
-  else if (win === id) ctx.announce?.('WAR WON', `${them}${w.sr === w.o ? ' surrendered' : ''}: a share of their treasury is yours`, '#43a047');
+  else if (win === id) ctx.announce?.('WAR WON', `${them}${w.sr === w.o ? ' surrendered' : ''}: ${Math.round(spoilsFrac(S.wars[w.o], w) * 100)}% of their treasury is yours`, '#43a047');
   else ctx.announce?.('WAR LOST', `${them} won${w.sr === id ? ': your crew surrendered' : ''}`, '#e53935');
 }
 

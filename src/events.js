@@ -17,8 +17,9 @@ import jobs from './events/jobs.js';
 import heist from './events/heist.js'; // bank heist setups (heist.js starts them through biz.js)
 import cheist from './events/cheist.js'; // casino heist setups (cheist.js)
 import biz from './events/biz.js'; // business sell / supply runs (biz.js starts them)
+import starter from './events/starter.js'; // starter jobs: courier, delivery, tow (a giver in the street; events/biz.js runs the job)
 
-const TYPES = [...crime, ...chaos, ...help, ...jobs, ...biz, ...heist, ...cheist];
+const TYPES = [...crime, ...chaos, ...help, ...jobs, ...starter, ...biz, ...heist, ...cheist];
 const RECENT = 12; // a type can't come back until this many others have played
 const events = [];
 let nextT = 25, clock = 0, jobCool = 0, trigT = 0;
