@@ -46,6 +46,7 @@ export function setWeapon(name, ammo = '') {
 // Hidden until wanted. Cops see you: solid stars, red/blue siren glow (and on the minimap frame).
 // Searching: stars blink grey, "waning away" until they are lost. Rebuilt only when the count changes.
 let lastStars = 0;
+export const starsShown = () => lastStars;
 export function setStars(n, searching) {
   if (n !== lastStars) el.stars.innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
   el.stars.classList.toggle('none', n <= 0);
@@ -65,6 +66,19 @@ export function addFeed(text) {
   setTimeout(() => li.remove(), 8000);
 }
 export const adminBadge = () => Object.assign(document.createElement('i'), { className: 'admBadge', textContent: 'Admin' });
+// The top-right column (cash, combat, contract, heist, war, crew line, weapon) never runs into the bottom-right (area
+// label, speedo): when it would, the war / heist / crew boxes go to one line, then the lowest-priority ones are left out
+// (crew line, war score, heist box; combat and contract always stay). Checked 3 times a second.
+const trEl = $('topright'), brEl = $('bottomright'), CUT = ['crewHud', 'warBox', 'heistBox'].map($);
+function fitHud() {
+  if (!trEl || !brEl || !trEl.offsetParent) return;
+  el.hud.classList.remove('hudTight'); for (const c of CUT) c.classList.remove('hudCut');
+  const fits = () => trEl.getBoundingClientRect().bottom <= brEl.getBoundingClientRect().top - 10;
+  if (fits()) return;
+  el.hud.classList.add('hudTight');
+  for (const c of CUT) { if (fits()) return; if (!c.hidden) c.classList.add('hudCut'); }
+}
+setInterval(fitHud, 330);
 export function addChat(name, msg, admin = false, note = false, ttl = 60000, crew = null) {
   const li = document.createElement('li');
   if (crew) { li.className = 'crew'; li.style.setProperty('--crew', crew); } // crew chat: its own colour and a CREW tag
@@ -768,7 +782,7 @@ function drawRegions(g, s) {
 // screen-space labels; free(box) reserves a rectangle and says no if it would overlap one already placed
 function regionLabels(g, P, s, Wd, Ht, free) {
   const R = regionData();
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.6)';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(20,24,28,.85)';
   const label = (text, wx, wz, font, color, a, spacing = '0px', ang = 0) => {
     if (a < 0.05) return;
     const [x, y] = P(wx, wz);
@@ -852,7 +866,6 @@ export function drawBigMap(me, blips, waypoint, route) {
   const P = (x, z) => [Wd / 2 + (x - big.cx) * s, Ht / 2 + (z - big.cz) * s];
   const boxes = [], free = (b) => { if (boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) return false; boxes.push(b); return true; };
   drawCrewTurf(bm, s, P, free); // (crew turf, when the TURF view is on)
-  regionLabels(bm, P, s, Wd, Ht, free);
   // blips by tier (further out only the important ones); minor underneath; hovering a legend row shows that type at any zoom
   const shown = [];
   for (const b of blips) {
@@ -866,6 +879,11 @@ export function drawBigMap(me, blips, waypoint, route) {
   shown.sort((a, b) => a.hl - b.hl || a.imp - b.imp);
   for (const d of shown) { bm.globalAlpha = big.hl && !d.hl ? 0.3 : 1; drawBlip(bm, d.b, d.x, d.y, d.r); }
   bm.globalAlpha = 1;
+  regionLabels(bm, P, s, Wd, Ht, free); // (over the blips, so a town name in a cluster of shops still reads)
+  // the legend lists what's on the map (plus anything switched off, so it can be switched back on)
+  const seen = new Set(shown.map((d) => d.b.type));
+  if (waypoint) seen.add('waypoint');
+  for (const [type, li] of legendRows) li.hidden = !seen.has(type) && !big.off.has(type);
   // names: hovered type first, then important ones, minor places only close in; skip any that would overlap
   bm.font = `600 15px ${MAP_FONT}`; bm.textAlign = 'left'; bm.textBaseline = 'middle'; bm.lineWidth = 3; bm.strokeStyle = 'rgba(0,0,0,.8)'; bm.fillStyle = '#fff';
   for (let i = shown.length - 1; i >= 0; i--) {
@@ -975,7 +993,7 @@ function zoomAt(ev, f) {
   kick();
 }
 // legend: a small tab on the map's edge (or L) slides it in over the right side; closed by default
-const legend = $('mapLegend'), legendTab = $('mapLegendTab');
+const legend = $('mapLegend'), legendTab = $('mapLegendTab'), legendRows = new Map(); // (type -> its row; fixed rows always show)
 function toggleLegend(open = !legend.classList.contains('open')) { legend.classList.toggle('open', open); legend.inert = !open; legendTab.setAttribute('aria-expanded', String(open)); }
 legend.inert = true;
 legendTab.addEventListener('click', () => toggleLegend());
@@ -983,8 +1001,12 @@ const turfTab = $('mapTurfTab');
 function toggleTurf(on = !big.turf) { if (!turfOn()) on = false; big.turf = on; turfTab?.setAttribute('aria-pressed', String(on)); redraw(); }
 turfTab?.addEventListener('click', () => toggleTurf());
 export function turfTabShown(on) { if (turfTab) turfTab.hidden = !on; if (!on && big.turf) toggleTurf(false); }
+const ZOOM_KEYS = { Equal: 1.4, NumpadAdd: 1.4, PageUp: 1.4, Minus: 1 / 1.4, NumpadSubtract: 1 / 1.4, PageDown: 1 / 1.4 };
 addEventListener('keydown', (e) => {
   if (!mapActive() || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+  // (this listener runs before main.js's pause keys: Esc with the legend out only closes the legend)
+  if (e.key === 'Escape' && legend.classList.contains('open')) { e.preventDefault(); e.stopImmediatePropagation(); toggleLegend(false); return; }
+  if (ZOOM_KEYS[e.code]) { e.preventDefault(); const r = el.bigmap.getBoundingClientRect(); zoomAt({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, ZOOM_KEYS[e.code]); return; }
   if (PAN[e.code]) { e.preventDefault(); big.keys.add(e.code); big.za = null; kick(); }
   else if (e.code === 'KeyL' && !e.repeat) toggleLegend();
   else if (e.code === 'KeyT' && !e.repeat && turfOn()) toggleTurf();
@@ -996,6 +1018,7 @@ addEventListener('blur', () => { big.keys.clear(); });
   const ul = legend.querySelector('ul'), dpr = Math.min(devicePixelRatio || 1, 2);
   for (const [type, T] of Object.entries(BLIP_TYPES)) {
     const li = document.createElement('li'), row = document.createElement(T.fixed ? 'div' : 'button'), ic = document.createElement('canvas');
+    if (!T.fixed) legendRows.set(type, li);
     ic.width = ic.height = 22 * dpr; const g = ic.getContext('2d'); g.scale(dpr, dpr); drawBlip(g, { type }, 11, 11, 9);
     row.append(ic, T.name); li.append(row); ul.append(li);
     if (T.fixed) continue;

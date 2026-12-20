@@ -8,7 +8,7 @@
 import { net, account, createAccount, signInAccount, validAccountName, nameTaken } from './net.js';
 
 const MSG = {
-  'bad-name': 'Use 3 to 16 letters, numbers or _ (no spaces).',
+  'bad-name': 'Use 3 to 16 letters, numbers and underscores (no spaces).',
   taken: 'That name is taken. Try another one.',
   'auth/email-already-in-use': 'That name is taken. Try another one.',
   'auth/credential-already-in-use': 'That name is taken. Try another one.',
@@ -46,7 +46,7 @@ export function initWelcome(ctx) {
       : m === 'name' ? 'Pick the name other players see above your head and in chat. You can change it later in Settings.'
       : m === 'new' ? 'Make an account to play online. It keeps your money, cars and homes, and you can sign in on any computer.'
       : 'Sign in with your account name and password.';
-    hint.textContent = m === 'new' ? 'Your player name is the name everyone sees and the one you sign in with: 3 to 16 letters, numbers or _. Password: at least 6 characters.' : '';
+    hint.textContent = m === 'new' ? 'Your player name is the name everyone sees and the one you sign in with: 3 to 16 letters, numbers and underscores. Password: at least 6 characters.' : '';
     go.textContent = m === 'new' ? 'Create account' : m === 'in' ? 'Sign in' : 'OK';
     later.hidden = m === 'name' || opts.noLater; later.textContent = opts.laterText || 'Not now';
     foot.textContent = m === 'new' ? "Already have progress on this computer? It comes with you into the new account. Use a password you don't use anywhere else." : m === 'in' ? 'Forgot your password? Ask an admin in chat.' : '';
@@ -61,7 +61,7 @@ export function initWelcome(ctx) {
     if (mode !== 'new') return;
     const n = user.value.trim(); checkN = n;
     if (!n) return;
-    if (!validAccountName(n)) { check.className = 'wlCheck bad'; check.textContent = /\s/.test(n) ? 'no spaces' : n.length < 3 ? 'too short' : 'letters, numbers, _'; return; }
+    if (!validAccountName(n)) { check.className = 'wlCheck bad'; check.textContent = /\s/.test(n) ? 'no spaces' : n.length < 3 ? 'too short' : 'only letters, numbers, underscores'; return; }
     check.textContent = 'checking…';
     checkT = setTimeout(() => nameTaken(n).then((t) => { if (checkN !== n || mode !== 'new') return; check.className = 'wlCheck ' + (t ? 'bad' : 'ok'); check.textContent = t ? 'taken' : '✓ free'; }).catch(() => { check.textContent = ''; }), 400);
   }

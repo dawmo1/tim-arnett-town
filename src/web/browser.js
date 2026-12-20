@@ -36,6 +36,8 @@ export function initBrowser(c, hk) {
   document.body.append(root);
   // every key while open belongs to the browser (capture: before main.js's game keys, even from an input)
   addEventListener('keydown', onKey, true);
+  // typing in the browser's own boxes: the key goes on to the box (Enter in the address bar / search), then stops here
+  root.addEventListener('keydown', (e) => e.stopPropagation());
 }
 export const isOpen = () => open;
 export const openedFrom = () => from;
@@ -94,6 +96,9 @@ function show(scroll = 0) {
     if (STORY && site.adult) ageGate(el, site); // (story mode: Flynn is 17, Dain 2026-12-15)
     else try { view = site.render(el, makeApi(site)) || null; } catch (e) { console.warn('site', site.id, e); el.replaceChildren(h('div.wb-err', h('h2', 'Something went wrong'), h('p', 'This page failed to load.'))); }
   }
+  // a site that stops short of the bottom: the page under it takes the site's own background (no grey band)
+  const top = el.childElementCount === 1 ? el.firstElementChild : el, bg = getComputedStyle(top).backgroundColor;
+  page.style.background = bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' ? bg : '';
   root.querySelector('.wb-btn.back').disabled = !hist.length && cur.id === 'home';
   wallet.dataset.v = '';
   tick();
@@ -127,8 +132,9 @@ export function tick() {
 // ---------- keys ----------
 function onKey(e) {
   if (!open) return;
-  e.stopPropagation(); // nothing reaches the game
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'button';
+  // nothing reaches the game; a key typed into a box inside the browser is stopped at #web instead (after the box sees it)
+  if (!(typing && root.contains(e.target) && e.key !== 'Escape')) e.stopPropagation();
   if (e.key === 'Escape') { e.preventDefault(); if (typing) document.activeElement.blur(); else if (!e.repeat) back(); return; }
   if (e.key === 'Backspace' && !typing) { e.preventDefault(); if (!e.repeat) back(); return; }
   if (typing) return;

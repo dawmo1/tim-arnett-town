@@ -514,7 +514,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
-  if (e.code === 'KeyT') { e.preventDefault(); openChat(); }
+  if (e.code === 'KeyT' && !phone.isOpen()) { e.preventDefault(); openChat(); } // (not over the phone)
   if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); if (wheelOpen) closeWheel(false); else openWheel(); } // (again with the stash up: closes it)
   if (e.code === 'KeyM') { document.exitPointerLock?.(); openPause('map'); }
   if (e.code === 'KeyE' && STORY && playing && !me.dead && story.use()) return; // (story freeplay: Flynn's TV)
@@ -633,6 +633,7 @@ function closePause() { if (shopOpen) { shopOpen = false; document.getElementByI
 function showTab(tab) {
   for (const b of ui.el.pauseTabs.querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === tab);
   for (const p of ui.el.pause.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== tab;
+  for (const k of ui.el.pause.querySelectorAll('[data-keys]')) k.hidden = !k.dataset.keys.split(' ').includes(tab); // (the footer shows this tab's keys)
   if (tab === 'map') drawPauseMap();
   if (tab === 'goals') drawGoals();
   if (tab === 'stats') drawStats();
@@ -664,7 +665,7 @@ function drawGoals() {
     const li = document.createElement('li'), done = eco.done.has(g.id);
     li.className = done ? 'done' : '';
     const prog = g.max && !done ? `<span class="prog">${Math.min(g.get(), g.max)}/${g.max}</span>` : '';
-    li.innerHTML = `<span class="check">${done ? '✔' : '○'}</span><span>${g.text}${prog}</span><span class="reward">$${g.reward}</span>`;
+    li.innerHTML = `<span class="check">${done ? '✔' : '○'}</span><span>${g.text}${prog}</span><span class="reward">$${g.reward.toLocaleString('en-US')}</span>`;
     ul.append(li);
   }
 }
@@ -2608,7 +2609,7 @@ async function bustMe() {
     respawn(true, sp); back = true; // (no hospital bill)
     const fine = Math.min(eco.cash, 1000, Math.max(100, Math.round(eco.cash * 0.08))); // (8% of your cash, at most $1,000: Dain 2026-12-10)
     eco.cash -= fine;
-    ui.addFeed(`Released from ${sp.name || 'jail'}${fine ? `: fined $${fine}` : ''}`);
+    ui.addFeed(`Released from ${sp.name || 'jail'}${fine ? `: fined $${fine.toLocaleString('en-US')}` : ''}`);
   } finally {
     if (!back) try { respawn(true, { x: me.x, z: me.z, h: me.h }); } catch { me.busted = false; }
     setTimeout(() => { loading(false); startSpawnCam(); }, 300);
@@ -2639,7 +2640,7 @@ function respawn(first, sp) {
   me.shield = STORY ? 0 : SPAWN_SHIELD; // spawn protection (Dain 2026-12-11): ends early once you shoot
   const q = W.standSpot(sp.x, sp.z); // (a sidewalk spot inside an OSM building, a saved spot up on a roof: out in the street)
   me.x = q.x; me.z = q.z; me.h = sp.h; me.y = W.groundHeight(q.x, q.z); me.vy = 0;
-  if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, 1000, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill}`); } // (10% of your cash, at most $1,000: Dain 2026-12-09)
+  if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, 1000, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill.toLocaleString('en-US')}`); } // (10% of your cash, at most $1,000: Dain 2026-12-09)
   me.hp = 100; me.dead = false; me.busted = false; resetWanted(); resetDrunk(); drugs.reset(); me.enter = null; me.exitT = 0; me.reloadT = 0; me.swim = false; swim.reset(); cover.leave(); deathSpin = 0; me.rag = null; me.bail = null; if (me.sky) endSky(); me.hasChute = false;
   release(me.ch);
   me.ch.body.rotation.set(0, 0, 0); me.ch.body.position.y = 0;
@@ -4311,6 +4312,21 @@ function riderPose(ch, v) {
 }
 let bigMapT = 0;
 let snapRemotes = false; // back from a hidden tab: put everyone where they are now instead of sliding them there
+// a shot from someone else (player, cop, gunman) that passes within 2.5 m of your head without hitting you: the whiz
+// of a near miss (at most one every 80 ms)
+let whizT = 0;
+function nearMiss(a, b) {
+  if (!playing || me.dead || interior.room) return;
+  const now = performance.now(); if (now - whizT < 80) return;
+  const px = me.veh ? me.veh.x : me.x, py = (me.veh ? me.veh.y : me.y) + 1.5, pz = me.veh ? me.veh.z : me.z;
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, l2 = dx * dx + dy * dy + dz * dz;
+  if (l2 < 1) return;
+  const k = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy + (pz - a.z) * dz) / l2));
+  if (k <= 0.02 || k >= 0.98) return; // (it stopped short of us, or ended on us: a hit, not a miss)
+  const qx = a.x + dx * k - px, qy = a.y + dy * k - py, qz = a.z + dz * k - pz, d2 = qx * qx + qy * qy + qz * qz;
+  if (d2 > 6.25 || d2 < 0.12) return;
+  whizT = now; fx.soundWhiz(px + qx, pz + qz);
+}
 function updateRemotes(dt) {
   for (const [uid, p] of Object.entries(net.players)) {
     if (uid === net.uid || !p || !Array.isArray(p.s)) continue;
@@ -4371,7 +4387,7 @@ function updateRemotes(dt) {
       else if (rw?.taser) { fx.taserWire(a0, { x: s[10], y: s[11], z: s[12] }); fx.soundTaser(r.x, r.z); }
       else if (rw?.launcher) fx.soundLauncher(r.x, r.z);
       else if (rw?.ray) { ray.bolt(a0, { x: s[10], y: s[11], z: s[12] }); ray.zap(r.x, r.z); }
-      else { fx.tracer(a0, { x: s[10], y: s[11], z: s[12] }, rl.tracer); if (rl.sup) fx.soundShotSup(rw?.name === 'Sniper' ? 'sniper' : rw?.snd || 'pistol', r.x, r.z); else { fx.soundShot(rw?.name === 'Sniper' ? 'sniper' : rw?.snd || 'pistol', 0, r.x, r.z); r.loudAt = performance.now(); } }
+      else { fx.tracer(a0, { x: s[10], y: s[11], z: s[12] }, rl.tracer); nearMiss(a0, { x: s[10], y: s[11], z: s[12] }); if (rl.sup) fx.soundShotSup(rw?.name === 'Sniper' ? 'sniper' : rw?.snd || 'pistol', r.x, r.z); else { fx.soundShot(rw?.name === 'Sniper' ? 'sniper' : rw?.snd || 'pistol', 0, r.x, r.z); r.loudAt = performance.now(); } }
       if (!rl.sup || rw?.flame || rw?.launcher || rw?.ray) { panicNear(r.x, r.z, 30); startle(r.x, r.z, 30); scareTraffic(r.x, r.z, 60); }
       }
     }
@@ -4502,7 +4518,7 @@ function updateRobbery(dt) {
     addCash(take, `robbed ${st.name}`);
     R.clerkAct = { at: performance.now(), seq: [['give', 0.7]] }; anim.play('take', 0.6, { lock: false, prop: 'moneybag' }); // the bag comes over the counter
     if (casino) { goalDone('casino'); market.event('casino'); } else { eco.robbed++; checkCountGoals(); }
-    ui.announce(casino ? 'CASINO ROBBED' : 'STORE ROBBED', `${st.name} · +$${take}`, '#8fe38a');
+    ui.announce(casino ? 'CASINO ROBBED' : 'STORE ROBBED', `${st.name} · +$${take.toLocaleString('en-US')}`, '#8fe38a');
     fx.soundCash();
   }
 }
@@ -4944,7 +4960,7 @@ function gunShopItems(basic = false) {
     items.push({ pic: w.model, picName: w.name, label: w.grenade ? `${w.name}s` : `${w.name} ${w.flame ? 'fuel' : 'ammo'}`, sub: `+${w.ammoPack} ${unit} · you have ${have}`, price: w.ammoPrice, buy: () => { a.res += w.ammoPack; refreshWeaponHud(); markDirty(); } });
     if (basic) return;
     const price = Math.round((w.ammoPrice * 2.5) / 10) * 10;
-    items.push({ pic: w.model, picName: w.name, label: `${w.grenade ? w.name : w.name + " " + (w.flame ? "fuel" : "ammo")} crate`, sub: `+${w.ammoPack * 3} ${unit} (save $${w.ammoPrice * 3 - price})`, price, buy: () => { a.res += w.ammoPack * 3; refreshWeaponHud(); markDirty(); } });
+    items.push({ pic: w.model, picName: w.name, label: `${w.grenade ? w.name : w.name + " " + (w.flame ? "fuel" : "ammo")} crate`, sub: `+${w.ammoPack * 3} ${unit} (save $${(w.ammoPrice * 3 - price).toLocaleString('en-US')})`, price, buy: () => { a.res += w.ammoPack * 3; refreshWeaponHud(); markDirty(); } });
   });
   if (!basic) items.push({ label: 'Body armor', sub: 'Full armor', price: 250, ok: () => me.armor < 100, buy: () => { me.armor = 100; markDirty(); } });
   const ws = !basic && gunStore && gunModGuns().length ? [{ label: 'Customize your guns', sub: 'Suppressors, sights and scopes, grips, mags, lights and lasers, tracers, paint', tag: '›', act: () => workshopMenu(gunStore) }] : []; // (at a gun store's counter; the site has its own workshop)
@@ -5598,7 +5614,7 @@ setNpcContext({
   dropCash: (x, z, n) => dropCash(x, z, n),
   callIn: (x, z) => report('assault', x, z),
   shove: (w) => { if (!me.veh && !me.dead) { me.vx += Math.sin(w.h) * 3; me.vz += Math.cos(w.h) * 3; me.x += Math.sin(w.h) * 0.4; me.z += Math.cos(w.h) * 0.4; me.ch.hitT = 0.7; me.ch.hitX = 0; me.ch.hitZ = -1; } },
-  shot: (w, to) => { w.shots = (w.shots || 0) + 1; const from = { x: w.x + Math.sin(w.h) * 0.5, y: (w.y || 0) + 1.4, z: w.z + Math.cos(w.h) * 0.5 }; fx.tracer(from, to); fx.muzzleFlash(from); fx.soundShot('pistol', 0, w.x, w.z); },
+  shot: (w, to) => { w.shots = (w.shots || 0) + 1; const from = { x: w.x + Math.sin(w.h) * 0.5, y: (w.y || 0) + 1.4, z: w.z + Math.cos(w.h) * 0.5 }; fx.tracer(from, to); nearMiss(from, to); fx.muzzleFlash(from); fx.soundShot('pistol', 0, w.x, w.z); },
 });
 initTraffic(scene, {
   newId,
@@ -5766,7 +5782,7 @@ initEvents({
   newId,
   vehicles: () => vehicles,
   add: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
-  reward: (amount, text, title = 'GOOD SAMARITAN') => { addCash(amount); ui.announce(title, `${text} · +$${amount}`, '#7cf29a'); ui.addFeed(`${text} (+$${amount})`); fx.soundCash(); },
+  reward: (amount, text, title = 'GOOD SAMARITAN') => { addCash(amount); ui.announce(title, `${text} · +$${amount.toLocaleString('en-US')}`, '#7cf29a'); ui.addFeed(`${text} (+$${amount.toLocaleString('en-US')})`); fx.soundGoal(); fx.soundCash(); },
   alarm: (v) => { v.alarmUntil = performance.now() / 1000 + 4.5; let n = 0; const iv = setInterval(() => { fx.soundHorn(0, v.x, v.z, false, fx.hornPitch(v)); if (++n > 6) clearInterval(iv); }, 600); },
   // street events (src/events/*.js): the scene for markers/props, you, your aim, car removal, the fire crew's extinguish
   scene, me: () => me, threat: () => threatState, remove: (v) => resetVehicle(v), feed: (t) => ui.addFeed(t), now: () => net.now(),
@@ -5803,7 +5819,7 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
   }, callCops: () => crime('tipoff', me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z),
   // cut-scene set pieces (Mission 4's flashback, Mission 5): gunfire that only looks and sounds real, a dent, Flynn out of
   // the frame, and the colour grade of a memory
-  shotFx: (from, to, kind = 'rifle') => { fx.tracer(from, to); fx.muzzleFlash(from); fx.soundShot(kind, 0, from.x, from.z); },
+  shotFx: (from, to, kind = 'rifle') => { fx.tracer(from, to); nearMiss(from, to); fx.muzzleFlash(from); fx.soundShot(kind, 0, from.x, from.z); },
   hurtCar: (v, n) => damageVehicle(v, n),
   // a swing that lands on a car (Tae's job, the bat): a dent where it hit, the side glass if it's at window height
   bash: (v, x, y, z, n = 14) => { damageVehicle(v, n, { cp: [x, z], imp: 9 }); cj.bulletHit(v, { x, y, z }); fx.soundCrunch(0.7, 0.8, x, z); fx.sparks(x, y, z, 4); combat.addTrauma(0.22); },
@@ -5855,7 +5871,7 @@ police.initPolice(scene, {
   vehicles: () => vehicles,
   damagePlayer: (uid, dmg, by, from) => { if (uid === net.uid) { if (!(from && coverSaves(from.x, from.y, from.z))) damageMe(shotThroughVeh(dmg, 'police'), by, 'police', null, from); } else sendEvent('hit', { to: uid, dmg: r1(dmg), by, np: 1, ...(from ? { sx: r1(from.x), sy: r1(from.y), sz: r1(from.z) } : {}) }); },
   explode: (x, y, z, by) => boom(x, y, z, by, 'police'),
-  copShot: (from, s) => { fx.tracer(from, { x: s[0], y: s[1], z: s[2] }); fx.muzzleFlash(from); fx.soundShot('pistol', 0, from.x, from.z); },
+  copShot: (from, s) => { const to = { x: s[0], y: s[1], z: s[2] }; fx.tracer(from, to); nearMiss(from, to); fx.muzzleFlash(from); fx.soundShot('pistol', 0, from.x, from.z); },
   announce: (uid, text) => { if (uid === net.uid) ui.announce(text, '', '#ff5e5b'); },
   sync: (obj) => setCops(net.group.size > 1 ? obj : null), // nobody else in our group: nobody to send them to
   copMelee: (uid, dmg, ix, iz) => { // an officer's swing landed (police.js): a knock to the ground at 1 star, a pistol-whip after
@@ -5910,7 +5926,9 @@ function updateHud(dt, t) {
     // drunk driving where a cop can see it: 1 star (same rule as assault: only counts if seen)
     if (me.veh && !me.seat && drunk.lvl > 0.6 && Math.abs(me.veh.speed) > 5 && wanted.stars === 0 && Math.random() < 0.1) crime('drunk', me.veh.x, me.veh.y, me.veh.z);
     if (wanted.stars >= 5 && !me.dead) { survive5 += 0.2; if (survive5 >= 60) goalDone('survive5'); } else survive5 = 0;
+    const starsWas = ui.starsShown();
     if (ui.setStars(wanted.stars, wanted.search)) fx.soundWanted(); // no banner: the stars alone show it
+    else if (starsWas > 0 && !wanted.stars && !me.dead && !respawning) fx.soundClear(); // (lost them)
     const [area, street] = W.areaAt(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z); ui.showArea(area, street);
     if (waypoint && Math.hypot(waypoint.x - me.x, waypoint.z - me.z) < 25) { waypoint = null; gpsRoute = null; ui.help('You reached your waypoint.', 3, false); }
     const wk = WEAPONS[me.weapon];
@@ -6023,7 +6041,7 @@ function updateWorldLife(dt, nowMs, t) {
     let near = 0, crew = 0; for (const w of walkers) { if (w.dead) continue; const d = Math.hypot(w.x - c.x, w.z - c.z); if (d < 25) near++; if (d < 30 && w.role === 'worker') crew++; }
     const cops = [...police.cops.values()].filter((u) => u.kind < 2 && !police.isDown(u)).length;
     fx.setAmbient({ indoors: weather.indoors, hum: (1 - shore * 0.6) * (0.6 + 0.4 * weather.day), rain: weather.rain, waves: shore, crickets: n * (1 - weather.rain), birds: weather.day * (1 - weather.rain) * (1 - weather.night),
-      crowd: Math.min(1, near / 14), wind: (weather.storm ? 1 : 0) + weather.snowing * 0.5 + (c.y > 30 ? 0.5 : 0), work: Math.min(1, crew / 2) * weather.day, sirens: cops > 0 ? 0 : 0.6 + n * 0.6 });
+      crowd: Math.min(1, near / 14), wind: (weather.storm ? 1 : 0) + weather.snowing * 0.5 + (c.y > 30 ? 0.5 : 0), work: Math.min(1, crew / 2) * weather.day, sirens: cops > 0 ? 0 : (0.6 + n * 0.6) * Math.max(0, (density(c.x, c.z) - 0.1) / 0.9) }); // (no far sirens out in the country)
   }
   updateSoundscape({ vehicles, mine: me.veh, cops: police.cops, police, trains: trainCars, crossings: closedCrossings(), barges: bargeList() }); // engines, sirens, trains around you
 }

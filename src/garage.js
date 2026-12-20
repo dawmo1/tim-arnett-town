@@ -466,7 +466,7 @@ function render() {
     ul.append(li);
   });
   ul.children[T.sel]?.scrollIntoView({ block: 'nearest' });
-  const it = T.items[T.sel], short = it && it.price > eco.cash && !installed(it) ? ` · need $${it.price - eco.cash} more` : '';
+  const it = T.items[T.sel], short = it && it.price > eco.cash && !installed(it) ? ` · need $${(it.price - eco.cash).toLocaleString('en-US')} more` : '';
   root.querySelector('#lscInfo').textContent = ((it && it.info) || T.info || '') + short;
 }
 // live preview: whatever row is highlighted is shown on the car until you back out
@@ -480,7 +480,7 @@ function preview() {
 function move(d) { const T = top(); if (!d) return; T.sel = (T.sel + d + T.items.length) % T.items.length; preview(); render(); }
 function buy(it, after) {
   if (it.ok && !it.ok()) { if (it.no) ui.flashPrompt(it.no); return; }
-  if (it.price && !spend(it.price)) { ui.flashPrompt(`Not enough cash (need $${it.price - eco.cash} more)`); return; }
+  if (it.price && !spend(it.price)) { ui.flashPrompt(`Not enough cash (need $${(it.price - eco.cash).toLocaleString('en-US')} more)`); return; }
   if (it.price) { fx.soundCash(); ui.setCash(eco.cash); if (it.path || it.plate || it.dec) S.v.modSpent = (S.v.modSpent || 0) + it.price; }
   if (it.price && (it.path || it.plate || it.dec) && mine(S.v)) store.cars[S.v.personal].ms = (store.cars[S.v.personal].ms || 0) + it.price;
   after();

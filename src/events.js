@@ -197,7 +197,7 @@ function endShift() {
     for (const mk of [...ev.marks]) dropMarker(ev, mk);
     ev.dest = null;
   }
-  mission(s, `${s.T.job} ended · $${s.earned} earned`, 5);
+  mission(s, `${s.T.job} ended · $${s.earned.toLocaleString('en-US')} earned`, 5);
 }
 // map blips: the event itself (orange !), or where you're headed (yellow) during a ride, a delivery or a race
 export function eventBlips() {
