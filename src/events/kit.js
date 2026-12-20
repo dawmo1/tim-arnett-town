@@ -10,7 +10,7 @@ import { roleLook, mat } from '../character.js';
 import { angDiff } from '../util.js';
 import { stores } from '../economy.js';
 import * as fx from '../fx.js';
-import { keep } from '../story/mode.js';
+import { keep, STORY } from '../story/mode.js';
 
 // ctx: hooks from main.js; P: the player this frame {x, z, veh, foot, dead, speed}; cam: camera view
 export const K = { ctx: null, P: { x: 0, z: 0, veh: null, foot: true, dead: false, speed: 0 }, cam: null };
@@ -345,8 +345,14 @@ export function tickMission() { if (lineEl && !lineEl.hidden && performance.now(
 export function clearMission(ev) { if (box && owner === ev) { lineEl.hidden = true; timeEl.hidden = true; owner = null; shownSec = -1; } }
 
 // ---------- outcomes ----------
+// Street events pay more online (review ACT-10, Dain 2026-12-20: $35-$410 couldn't compete with a store robbery): a
+// stopped crook, a helped stranger or a won race pays $250 + 60% of its old amount (median $150 -> $330), $600+ as it was.
+// Side jobs on a shift (taxi, paramedic...), business jobs and story mode keep their own numbers.
+const PAYUP = new Set(['crime', 'chaos', 'help', 'race']);
+export const streetPay = (c) => (c >= 600 ? c : Math.round((250 + c * 0.6) / 5) * 5);
 export function win(ev, cash, text, title = 'GOOD SAMARITAN') {
   if (ev.done) return;
+  if (!STORY && !ev.job && PAYUP.has(ev.theme)) cash = streetPay(cash);
   ev.done = true; ev.ok = true; ev.cash = Math.max(0, Math.round(cash));
   clearMission(ev);
   K.ctx.reward(ev.cash, text, title);

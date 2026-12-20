@@ -20,6 +20,59 @@ const roll = (L) => { let x = Math.random() * L.reduce((n, o) => n + o[0], 0); f
 // act: { id, label, sub, cost, cd (seconds), out: [[weight, (b, T) => message]] }
 // event: [weight, bad, (b, T) => text]   job: { label, sub, pick (a pick-up first?), car (a car to deliver), pay, lines }
 export const PTYPES = {
+  // the starter tier (review ECO-08, Dain 2026-12-20): cheap, modest, and a first step towards a building business. The
+  // money is in the moves and the job; sold on, half the start-up comes back towards something bigger.
+  ph_cart: {
+    name: 'Loose Meat Wagon', kind: 'Food cart', icon: '🌭', color: '#e0782b', cost: 3500, rate: 700, life: 60, starter: true,
+    blurb: 'Starter business: a loose-meat sandwich cart on a busy corner. Cheap to run; sell it later for half back towards a building.',
+    fuel: 'Buns and beef', refill: { label: 'Restock the cart', sub: 'Fills your buns and beef', cost: 350 },
+    acts: [
+      { id: 'lunch', label: 'Work the lunch rush', sub: 'Free', cost: 0, cd: 150, out: [
+        [3, (b) => { addK(b, 450); return 'Office crowd cleaned you out: +$450'; }],
+        [2, (b) => { addS(b, 20); return 'A slow lunch, but the stock lasted: buns up 20%'; }],
+        [1, () => 'Rain kept everyone inside. No sales'],
+      ] },
+      { id: 'game', label: 'Park outside the ballpark', sub: 'A gamble on the crowd', cost: 250, cd: 300, out: [
+        [3, (b) => { addK(b, 1100); return 'Extra innings and a hungry crowd: +$1,100'; }],
+        [2, (b) => { addK(b, 400); return 'A decent night: +$400'; }],
+        [1, (b) => { addK(b, -150); return 'Moved on by stadium security: -$150 in spoiled stock'; }],
+      ] },
+    ],
+    events: [
+      [2, false, (b) => { addK(b, 800); return 'A food blogger called it "the best loose meat in the Quad Cities": +$800'; }],
+      [2, true, (b) => { addK(b, -300); return 'Health inspector fine for the cooler: -$300'; }],
+      [1, true, (b) => { b.s *= 0.5; return 'The generator quit mid-shift: half the stock spoiled'; }],
+    ],
+    ups: [['Second grill', '+50% sales'], ['Bigger cooler', 'Stock lasts longer'], ['Permit guy', 'Fewer fines and losses']],
+    job: { label: 'Cater a block party', sub: 'Pick up the order and deliver it', pick: true, pay: 800, what: 'catering trays',
+      lines: ['Pick up the *catering trays* at *{pick}*', 'Deliver the *trays* to the block party on *{drop}*'] },
+    contact: 'Loose Meat Wagon',
+  },
+  ph_racket: {
+    name: 'Corner Protection', kind: 'Protection racket', icon: '🛡️', color: '#8a6d3b', cost: 4500, rate: 900, life: 50, starter: true,
+    blurb: 'Starter business: a few shops on one block pay you to keep trouble away. Sell it later for half back towards a building.',
+    fuel: 'Shops paying', refill: { label: 'Walk the block', sub: 'Remind everyone who looks after it', cost: 450 },
+    acts: [
+      { id: 'lean', label: 'Lean on a new shop', sub: 'Free. Might not go well', cost: 0, cd: 180, out: [
+        [3, (b) => { addS(b, 30); addK(b, 300); return 'The laundromat signed up: +$300 and more shops paying'; }],
+        [2, (b) => { addS(b, 10); return 'They will think about it: a little more coming in'; }],
+        [1, (b) => { addK(b, -250); return 'They called a cousin who is a lawyer: -$250 to make it go away'; }],
+      ] },
+      { id: 'party', label: 'Throw a block party', sub: 'Goodwill on the block', cost: 600, cd: 360, out: [
+        [3, (b) => { addS(b, 60); return 'The block loves you: shops paying way up'; }],
+        [1, (b) => { addS(b, 20); return 'Nobody came but the dogs: shops paying up a bit'; }],
+      ] },
+    ],
+    events: [
+      [2, false, (b) => { addK(b, 900); return 'A shop owner paid a month ahead: +$900'; }],
+      [2, true, (b) => { addK(b, -500); return 'A rival crew roughed up the block: -$500 in repairs'; }],
+      [1, true, (b) => { b.s *= 0.4; return 'A cop has been parked on the corner all week: most shops stopped paying'; }],
+    ],
+    ups: [['Muscle', '+50% collected'], ['Regulars', 'Shops pay longer'], ['Friendly sergeant', 'Fewer bad weeks']],
+    job: { label: 'Collect from a slow payer', sub: 'Pick up the envelope and bring it to the drop', pick: true, pay: 1000, what: 'envelope',
+      lines: ['Collect the *envelope* at *{pick}*', 'Bring the *envelope* to the drop on *{drop}*'] },
+    contact: 'Corner Protection',
+  },
   ph_drop: {
     name: 'Drop Ship Happens', kind: 'Dropshipping store', icon: '📦', color: '#ff7a1a', cost: 6000, rate: 1100, life: 45,
     blurb: 'Online store: you list products and a supplier ships them. You never touch the stock.',

@@ -4,7 +4,7 @@
 import { provoke, walkers } from '../npc.js';
 import { V } from '../vehicles.js';
 import { K, pick, rnd, chance, dP, money, fresh, shout, chatter, THANKS, HELP, spot, lane, frontOf, placeNear, storeNear, storefront, person, pose, face, move, goTo, runFrom, free, caught, beaten, live, stopped,
-  car, drive, carGone, carStopped, carSide, prop, PROPS, win, fail, fx, W, dropScripted, say } from './kit.js';
+  car, drive, carGone, carStopped, carSide, prop, PROPS, win, fail, fx, W, dropScripted, say, mission, timer, unseen } from './kit.js';
 import { setProp, roleLook } from '../character.js';
 import { dropCash } from '../economy.js';
 
@@ -31,6 +31,37 @@ function carChase(ev, v, dt, text, cash) {
   ev.x = v.x; ev.z = v.z;
   if (carStopped(ev, v, dt)) { win(ev, money(cash * 0.85, cash * 1.15), text); return; }
   if (carGone(v) || dP(v.x, v.z) > 420 || ev.t > 240) fail(ev, ev.V.away || 'They got away.');
+}
+
+// the getaway crew bailed out: two of them run different ways; the one with the bag is the prize
+function splitUp(ev, dt) {
+  const { a, b } = ev;
+  a.fair = b.fair = true;
+  const gotB = stopped(b) || caught(b, dt), gotA = !gotB && (stopped(a) || caught(a, dt));
+  if (gotB) { dropCash(b.x, b.z, 80 + Math.floor(Math.random() * 150)); return win(ev, money(ev.V.cash * 0.95, ev.V.cash * 1.25), `You stopped the ${ev.V.what} and got the bag back`); }
+  if (gotA) return win(ev, money(ev.V.cash * 0.45, ev.V.cash * 0.6), `You got the driver, but the bag got away`);
+  if (a.mode === 'script' && !a.held) ev.aH = move(a, ev.aH, 6.4, dt);
+  if (b.mode === 'script' && !b.held) ev.bH = move(b, ev.bH, 6.0, dt);
+  if (Math.random() < dt * 0.5) { ev.aH += rnd(-0.6, 0.6); ev.bH += rnd(-0.6, 0.6); }
+  ev.x = b.x; ev.z = b.z;
+  const el = ev.t - ev.bail;
+  timer(ev, 60 - el);
+  if ((dP(a.x, a.z) > 140 && dP(b.x, b.z) > 140) || el > 60) { timer(ev, null); fail(ev, `The ${ev.V.what} got away on foot.`); }
+}
+// the car thief ducks out of sight: a spot near where he is, behind a wall from you if there is one (a dumpster if not)
+function hide(ev, c) {
+  let best = null;
+  for (let i = 0; i < 8; i++) {
+    const p = spot(6, 30, c); if (!p) continue;
+    const dx = p.x - K.P.x, dz = p.z - K.P.z, d = Math.hypot(dx, dz) || 1;
+    const t = W.rayBuildings(K.P.x, W.groundHeight(K.P.x, K.P.z) + 1.2, K.P.z, dx / d, 0, dz / d, d);
+    best = p; if (t < d - 1 && d > 15) break; // (a building between you and the spot)
+  }
+  ev.ph = 'hide'; ev.hideT = ev.t; ev.lastD = undefined; ev.hintT = 1.5;
+  ev.x = c.x; ev.z = c.z; // (last seen here: the map's !)
+  if (best) { c.x = best.x + best.nx * 0.9; c.z = best.z + best.nz * 0.9; prop(ev, PROPS.dumpster, c.x - best.nx * 1.4, c.z - best.nz * 1.4, best.h); }
+  c.script.speed = 0;
+  mission(ev, 'He slipped away. Search the area for the #car thief#.', 7);
 }
 
 export default [
@@ -247,7 +278,9 @@ export default [
       if (carGone(v) || dP(v.x, v.z) > 420 || ev.t > 240) fail(ev, ev.seen ? 'The drunk driver got away.' : '');
     },
   },
-  { // ---------- graffiti tagger ----------
+  { // ---------- graffiti tagger: a foot chase that ends in a takedown (review ACT-10) ----------
+    // He bolts the moment you step in and won't stop for a gun ("you won't shoot me over paint!"): run him down and tackle
+    // him (punch, shove, tase, or knock him over) before the clock runs out. Fast at first, he tires after a few blocks.
     id: 'tagger', theme: 'crime', name: 'Graffiti tagger', weight: 0.8, when: (c) => (c.night ? 1.6 : 0.6),
     variants: [{ cash: 90, lines: ['Art is not a crime!', 'Banksy who?', 'Masterpiece...', "One more letter..."] }, { cash: 110, lines: ['TIM ARNETT WAS HERE', 'Signing my work...', 'Hold still, wall.'] }, { cash: 80, lines: ['Tagging for the culture!', "Don't tell my mom.", 'This wall needed color.'] }],
     start(ev) {
@@ -265,12 +298,23 @@ export default [
     },
     update(ev, dt) {
       const c = ev.crook;
-      if (caught(c, dt)) return win(ev, money(ev.V.cash * 0.8, ev.V.cash * 1.2), 'You caught a graffiti tagger');
       if (!ev.run) {
+        if (caught(c, dt)) return win(ev, money(ev.V.cash * 0.8, ev.V.cash * 1.2), 'You caught a graffiti tagger');
         pose(c, { reach: true }); chatter(c, ev.V.lines, dt, 0.25);
         if (Math.random() < dt * 3) fx.smokePuff(ev.wall.x + (Math.random() - 0.5) * 0.6, W.groundHeight(ev.x, ev.z) + 1.5, ev.wall.z, true, 0.25);
-        if (dP(c.x, c.z) < 18 || ev.t > 70) { ev.run = ev.t; shout(c, ['Cheese it!', 'Run!', 'Oh no, the fuzz!', 'Abort!']); }
-      } else getaway(ev, c, dt, 6.8);
+        if (dP(c.x, c.z) < 18 || ev.st > 4) { ev.run = ev.t; shout(c, ['Cheese it!', 'Run!', 'Oh no, the fuzz!', 'Abort!']); mission(ev, 'The #tagger# is running. Chase him down on foot and tackle him.', 7); }
+        return;
+      }
+      c.fair = true; // (tackling him isn't a crime)
+      if (stopped(c)) return win(ev, money(ev.V.cash * 0.9, ev.V.cash * 1.3), 'You chased down a graffiti tagger');
+      const el = ev.t - ev.run, left = 60 - el;
+      timer(ev, left);
+      const th = K.ctx.threat && K.ctx.threat();
+      if (th && th.aimAt === c && !ev.taunt) { ev.taunt = true; shout(c, ["You won't shoot me over PAINT!", 'Ha! Over a wall?!', 'Put that away, it\'s spray paint!']); }
+      ev.x = c.x; ev.z = c.z;
+      runFrom(c, K.P.x, K.P.z, el < 12 ? 7.6 : el < 28 ? 6.4 : 5.0, dt); // (you sprint at 8: he tires)
+      if (el > 28 && Math.random() < dt * 0.4) shout(c, ['*wheeze*', 'Need... a break...', 'Leave me alone!', 'It was just a tag!'], 1.6);
+      if (dP(c.x, c.z) > 130 || left <= 0) { timer(ev, null); fail(ev, 'The tagger got away.'); }
     },
   },
   { // ---------- ATM skimmer ----------
@@ -354,25 +398,45 @@ export default [
       if (ev.t > 150 && dP(ev.x, ev.z) > 100) fail(ev, '');
     },
   },
-  { // ---------- getaway car: a car tears off from a robbery ----------
+  { // ---------- getaway car: box it in, then the crew splits up (review ACT-10) ----------
+    // Ramming it doesn't do it any more: get your car right up against it until it can't move (a jam, a kerb, a wall), and
+    // the two of them bail out and run different ways. Stop the one with the bag for the full reward (the driver alone
+    // pays half).
     id: 'getaway', theme: 'crime', name: 'Getaway car', weight: 0.8, seeR: 80,
     variants: [{ ti: V.SEDAN, cash: 350, what: 'bank robbers' }, { ti: V.MUSCLE, cash: 380, what: 'jewel thieves' }, { ti: V.VAN, cash: 330, what: 'burglars' }, { ti: V.SUV, cash: 360, what: 'robbers' }],
     start(ev) {
       const L = lane(90, 170); if (!L) return false;
       ev.v = car(ev, ev.V.ti, L.x, L.z, L.h, pick([0x1c1d20, 0x4a4f55, 0x8e1c1c, 0xf2f2f0])); ev.v.npcDriver = true;
       if (!drive(ev.v, 300)) return false;
-      ev.x = L.x; ev.z = L.z; ev.goal = `Stop the #getaway car#.`;
+      ev.x = L.x; ev.z = L.z; ev.goal = `Box the #getaway car# in with your car.`;
       return true;
     },
     update(ev, dt) {
       const v = ev.v;
+      if (ev.bail) return splitUp(ev, dt);
       if (Math.random() < dt * 0.4 && dP(v.x, v.z) < 120) fx.soundSqueal(dP(v.x, v.z));
       ev.x = v.x; ev.z = v.z;
-      if (carStopped(ev, v, dt)) { dropCash(v.x + 2, v.z, 80 + Math.floor(Math.random() * 150)); return win(ev, money(ev.V.cash * 0.85, ev.V.cash * 1.15), `You stopped the ${ev.V.what}`); }
+      if (v.exploded || v.hp <= 0) { dropCash(v.x + 2, v.z, 80 + Math.floor(Math.random() * 150)); return win(ev, money(ev.V.cash * 0.6, ev.V.cash * 0.8), `You wrecked the ${ev.V.what}' car`); }
+      if (v.ag) v.ag.panicT = Math.max(v.ag.panicT || 0, 4);
+      const mine = K.P.veh, close = mine && mine !== v && Math.hypot(mine.x - v.x, mine.z - v.z) < 10;
+      ev.boxT = close && Math.abs(v.speed || 0) < 3 ? (ev.boxT || 0) + dt : Math.max(0, (ev.boxT || 0) - dt);
+      if (close && !ev.told) { ev.told = true; mission(ev, 'Stay on it: pin the #getaway car# so it can\'t move.', 5); }
+      if (ev.boxT > 1.4) { // boxed in: they bail
+        ev.bail = ev.t; v.mode = 'free'; v.npcDriver = false; v.doorOpen = 1; v.doorCloseAt = performance.now() + 1500;
+        const d = carSide(v, 1, 1.2), p = carSide(v, -1, 1.2);
+        ev.a = person(ev, 'crook', d.x, d.z, v.h - Math.PI / 2, null, 1); ev.b = person(ev, 'crook', p.x, p.z, v.h + Math.PI / 2, null, 1);
+        setProp(ev.b.ch, 'bag'); ev.aH = v.h - Math.PI / 2 + rnd(-0.4, 0.4); ev.bH = v.h + Math.PI / 2 + rnd(-0.4, 0.4);
+        shout(ev.a, ['Split up!', 'Go, go, go!', 'Run!']);
+        mission(ev, 'They split up! Stop the one with the *bag*.', 8);
+        return;
+      }
       if (carGone(v) || dP(v.x, v.z) > 420 || ev.t > 200) fail(ev, ev.seen ? `The ${ev.V.what} got away.` : '');
     },
   },
-  { // ---------- someone breaking into a parked car ----------
+  { // ---------- someone breaking into a parked car: he runs and hides, find him (review ACT-10) ----------
+    // He bolts the moment you step in. Lose sight of him and he ducks behind a wall or a dumpster nearby: search the
+    // area (the map marks where he was last seen; the mission line says warmer / colder). Corner him and he gives up,
+    // or makes one more run for it.
     id: 'breakin', theme: 'crime', name: 'Car thief', weight: 1,
     variants: [{ cash: 150 }, { cash: 170, mask: 1 }, { cash: 140, crowbar: true }],
     start(ev) {
@@ -385,12 +449,38 @@ export default [
     },
     update(ev, dt) {
       const c = ev.crook, v = ev.v;
-      if (ev.drove) return carChase(ev, v, dt, 'You stopped a car thief', ev.V.cash);
+      if (c) c.fair = true;
       if (caught(c, dt)) return win(ev, money(ev.V.cash * 0.85, ev.V.cash * 1.15), 'You stopped a car thief');
-      if (v.mode !== 'parked') { dropScripted(c); return fail(ev, ''); } // someone (you) took it first
-      pose(c, ev.V.crowbar ? { reach: true, wmodel: 'crowbar' } : { reach: true }); c.h = v.h - Math.PI / 2;
-      if (ev.t > 3 && !ev.alarm) { ev.alarm = true; K.ctx.alarm(v); }
-      if (ev.t > 14) { dropScripted(c); v.npcDriver = true; if (!drive(v, 60)) return fail(ev, ''); ev.drove = true; }
+      if (!ev.ph) { // at the car: he sees you and runs
+        pose(c, ev.V.crowbar ? { reach: true, wmodel: 'crowbar' } : { reach: true }); c.h = v.h - Math.PI / 2;
+        if (!ev.alarm) { ev.alarm = true; K.ctx.alarm(v); }
+        if (ev.st > 1.2) { ev.ph = 'run'; ev.runT = ev.t; pose(c, {}); shout(c, ['Oh crap!', 'Not today!', 'Later!', "You didn't see me!"]); }
+        return;
+      }
+      if (ev.ph === 'run' || ev.ph === 'bolt') {
+        runFrom(c, K.P.x, K.P.z, 6.8, dt); ev.x = c.x; ev.z = c.z;
+        const el = ev.t - ev.runT, d = dP(c.x, c.z);
+        if (ev.ph === 'bolt') { timer(ev, 40 - el); if (d > 130 || el > 40) { timer(ev, null); fail(ev, 'The car thief got away.'); } return; }
+        if ((d > 22 && unseen(c.x, c.z, 20)) || (d > 35 && el > 8) || el > 20) hide(ev, c);
+        return;
+      }
+      // hiding: crouched out of sight; you search
+      pose(c, { crouch: true }, 0);
+      const el = ev.t - ev.hideT, d = dP(c.x, c.z);
+      timer(ev, 90 - el);
+      if ((ev.hintT = (ev.hintT || 0) - dt) <= 0) {
+        ev.hintT = 3;
+        const k = d < 15 ? 'He\'s right around here. Look behind things.' : d < (ev.lastD ?? 99) - 2 ? 'Warmer...' : d > (ev.lastD ?? 0) + 2 ? 'Colder...' : '';
+        if (k) mission(ev, `Find the #car thief#. ${k}`, 3.5);
+        ev.lastD = d;
+      }
+      if (d < 5) { // found him
+        timer(ev, null);
+        if (chance(0.45)) { c.held = true; c.script.pose = { handsUp: true }; c.script.speed = 0; shout(c, ["OK, OK, you got me!", 'Fine! I give up!', 'How did you find me?!']); return win(ev, money(ev.V.cash * 1.1, ev.V.cash * 1.4), 'You found the car thief'); }
+        ev.ph = 'bolt'; ev.runT = ev.t; shout(c, ['Nope!', 'Gotta go!', 'Not again!']); mission(ev, 'He made a run for it. Stop the #car thief#.', 6);
+        return;
+      }
+      if (el > 90 || d > 200) { timer(ev, null); fail(ev, 'The car thief got away.'); }
     },
   },
 ];

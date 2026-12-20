@@ -93,7 +93,7 @@ if (!STORY) registerSite({
       if (r === 2) {
         list.append(h('h4.rkH', 'Pay out'));
         const amt = h('input.ctAmt', { type: 'number', min: '1', step: '100', placeholder: '0', inputmode: 'numeric', value: payAmt, 'aria-label': 'Amount', oninput: (e) => { payAmt = e.target.value; } });
-        list.append(h('div.rkCard', h('p.rkNote', `${money(+my.bk || 0)} in the treasury. Turf pays ${money(C.RATE)} a minute per zone into it; a war won takes ${Math.round(C.SPOILS * 100)}% of the loser's.`),
+        list.append(h('div.rkCard', h('p.rkNote', `${money(+my.bk || 0)} in the treasury. Turf pays ${money(C.RATE)} a minute per zone into it; a war won takes ${Math.round(C.SPOILS_MIN * 100)}-${Math.round(C.SPOILS * 100)}% of the loser's, by the zones taken.`),
           h('div.ctPeople', ms.map((m) => h('button.ctWho', { cls: payWho === m.uid ? 'on' : '', onclick: () => { payWho = m.uid; api.rerender(); } }, m.n))), h('div.ctAmtRow', h('span', '$'), amt),
           h('div.rkActs', btn('Pay out', 'To their bank', () => said(C.payOut(payWho, payAmt).then((e) => { if (!e) payAmt = ''; return e; }), 'Paid'), !payWho, 'gold'))));
         list.append(h('h4.rkH', 'Look'));
@@ -134,7 +134,7 @@ if (!STORY) registerSite({
       }
     } else if (tab === 'war') {
       if (war?.active) {
-        list.append(h('p.rkNote', `Kills on their members score ${C.KILL_PTS}, a zone taken from them ${C.TURF_PTS}. Their turf is yours just by holding it. Lose all your turf and your crew surrenders. When the war ends the winner takes ${Math.round(C.SPOILS * 100)}% of the loser's treasury.`));
+        list.append(h('p.rkNote', `Kills on their members score ${C.KILL_PTS}, a zone taken from them ${C.TURF_PTS}. Their turf is yours just by holding it. A crew's last zone is safe for the first ${C.LAST_LOCK / 3600000} hours, and while none of them are online; lose it after that and your crew surrenders. The winner takes ${Math.round(C.SPOILS * 100)}% of the loser's treasury for a full sweep, otherwise a share by the zones taken (at least ${Math.round(C.SPOILS_MIN * 100)}%).`));
         if (r >= 1) list.append(h('div.rkActs', twice('surr', 'Surrender', 'They win the war now', () => C.surrender(), 'Your crew surrendered')));
       } else {
         list.append(h('p.rkNote', `A war lasts 24 hours. Pick a crew that holds turf and has a member online and playing. ${money(C.WAR_FEE)} from your bank, and your crew can declare once every ${C.WAR_GAP / 3600000} hours.`));
