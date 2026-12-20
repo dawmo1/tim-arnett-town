@@ -351,7 +351,7 @@ export function fail(ev, text) {
   if (ev.done) return;
   ev.done = true; ev.ok = false;
   timer(ev, null);
-  if (text && (ev.seen || ev.job)) { mission(ev, text, 5, true); K.ctx.feed?.(text); }
+  if (text && (ev.seen || ev.job)) { mission(ev, text, 5, true); K.ctx.feed?.(text); fx.soundFail(); }
   else clearMission(ev);
 }
 // texts from the phone (agent 1's phone.js); quietly nothing if there's no phone yet

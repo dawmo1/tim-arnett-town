@@ -337,11 +337,11 @@ function taxi() {
   const d = Math.hypot(wp.x - p.x, wp.z - p.z);
   if (d < 60) return 'Quad City Cab. Your waypoint is too close for a ride.';
   const fare = Math.round(10 + (d / 1609) * 4);
-  if (!spend(fare)) return `Quad City Cab. $${fare} for ${fmtDist(d)}, cash only. Not enough cash.`;
+  if (!spend(fare)) return `Quad City Cab. $${fare.toLocaleString('en-US')} for ${fmtDist(d)}, cash only. Not enough cash.`;
   fx.soundCash();
   lastTaxi = performance.now();
   thenClose(() => ctx.taxi(wp.x, wp.z), 1600);
-  return `Quad City Cab. ${fmtDist(d)} to your waypoint: $${fare}. Your cab is here.`;
+  return `Quad City Cab. ${fmtDist(d)} to your waypoint: $${fare.toLocaleString('en-US')}. Your cab is here.`;
 }
 // 911: a real unit drives to you. Calling for no reason just gets a lecture.
 const busy = {};
@@ -357,7 +357,7 @@ function emergency(kind) {
       if (p.dead) return;
       ctx.heal();
       const bill = Math.min(eco.cash, 50); eco.cash -= bill;
-      text('Dispatch', `Paramedics patched you up.${bill ? ` Bill: $${bill}.` : ''}`);
+      text('Dispatch', `Paramedics patched you up.${bill ? ` Bill: $${bill.toLocaleString('en-US')}.` : ''}`);
     } else if (kind === 'cop') text('Dispatch', 'Police checked the area. Nothing to report.');
     else text('Dispatch', 'Fire crew checked the area. No fire found.');
   });

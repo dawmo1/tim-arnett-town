@@ -18,11 +18,11 @@ const CORE = {
   metal: 4, crash: 6, glass: 5, punch: 6, punchheavy: 1, bat: 1, step: 6, stepsoft: 6, step_wood: 4, step_metal: 4, step_gravel: 4, step_puddle: 4,
   click: 2, back: 1, confirm: 1, error: 1, boom: 3, splash: 3, swim: 5, bubble: 3, bullet: 4, ric: 3, casing: 4, thunder: 4, cricket: 5,
   door_open: 1, door_close: 2, horn_car: 1, backfire: 2, reload_pistol: 1, reload_rifle: 1, pump: 2, bolt: 1, dryfire: 1, cash: 1, whoosh: 2,
-  start: 1, bodyfall: 2, mission_pass: 1, wasted_hit: 1, chirp: 1, chatter: 1,
+  start: 1, bodyfall: 2, mission_pass: 1, wasted_hit: 1, chirp: 1, chatter: 1, whiz: 1,
 };
 const LAZY = {
   bird: 3,
-  whiz: 1, door_handle: 1, car_lock: 1, crank: 1, horn_truck: 1, ringtone: 1, notify: 1, coins: 1, chips: 2, card: 2, roulette_spin: 1, roulette_ball: 1,
+  door_handle: 1, car_lock: 1, crank: 1, horn_truck: 1, ringtone: 1, notify: 1, coins: 1, chips: 2, card: 2, roulette_spin: 1, roulette_ball: 1,
   slot_spin: 1, slot_payout: 1, pool_hit: 1, pool_clack: 1, pool_pot: 3, dart: 3, clink: 1, bottles: 1, gulp: 1, 
   radio_tune: 1, icecream: 1, ship_horn: 1, train_horn: 1, bike_bell: 1,
 };
@@ -44,7 +44,7 @@ const TRIM = { amb_birds: 2, amb_city: 0, amb_crowd: 0, amb_fire: 8, amb_rain: 1
   eng_bike_hi: 0, eng_bike_idle: 2, eng_boat: -1, eng_diesel: 0, eng_jet: 0, eng_outboard: 0, eng_tractor_hi: 0, eng_tractor_idle: 0, eng_v8_hi: 1, eng_v8_idle: 1, eng_car_hi: 2, eng_car_idle: -1, eng_heli: -1, eng_loco: 2, eng_muscle_hi: 3, eng_muscle_idle: 3, eng_plane: 0, eng_scooter: -1,
   eng_sport_hi: 3, eng_sport_idle: 4, eng_truck_hi: -1, eng_truck_idle: -1, error: 7, glass: 0, gulp: -5, gun_pistol: 2, gun_rifle: 2, gun_shotgun: 0, gun_smg: 4, gun_sniper: 2,
   gunfar_pistol: 0, gunfar_rifle: 2, gunfar_shotgun: 0, gunfar_smg: 1, gunfar_sniper: 1, horn_car: -5, horn_truck: -9, icecream: -5, loop_freewheel: 4, loop_scrape: 0,
-  loop_squeal: -2, metal: -2, mission_pass: 2, notify: -4, pool_clack: 2, pool_hit: 4, pool_pot: 1, pump: 5, punch: -2, punchheavy: -1, radio_tune: 4, reload_pistol: 1, roll_gravel: 0, roll_road: 2,
+  loop_squeal: -2, metal: -2, mission_pass: -6, notify: -4, pool_clack: 2, pool_hit: 4, pool_pot: 1, pump: 5, punch: -2, punchheavy: -1, radio_tune: 4, reload_pistol: 1, roll_gravel: 0, roll_road: 2,
   reload_rifle: -3, ric: 1, ringtone: 1, roulette_ball: 12, roulette_spin: 3, ship_horn: -2, siren_hilo: -2, siren_wail: -2, siren_yelp: -2, slot_payout: 0, slot_spin: 0,
   splash: 3, start: -4, step: 1, step_gravel: 4, step_metal: 1, step_puddle: 10, step_wood: 7, stepsoft: 5, swim: 4, thunder: 0, train_horn: -8, train_roll: 1, wasted_hit: -2,
   whiz: -1, whoosh: -3, xing_bell: -2 };
@@ -721,7 +721,7 @@ function loopNoise(type, freq, q = 1) {
   return g;
 }
 const AMB = { hum: 'amb_city', rain: 'amb_rain', heavy: 'amb_rainheavy', roof: 'amb_rainroof', waves: 'amb_river', crowd: 'amb_crowd', wind: 'amb_wind', work: 'amb_work', birds: 'amb_birds', under: 'amb_under' };
-let birdAt = 0;
+let birdAt = 0, cricketAt = 0, sirenAt = 0;
 export function setAmbient(v) {
   if (!ac) return;
   graph();
@@ -755,14 +755,20 @@ export function setAmbient(v) {
     birdAt = t + 7 + Math.random() * 20;
     sample('bird', (0.025 + 0.05 * Math.random()) * v.birds, { pan: Math.random() * 1.6 - 0.8, rate: 0.85 + Math.random() * 0.3, bus: 'amb' });
   }
-  // crickets: now and then a short chirp from somewhere (never a held tone: that sounded like ringing ears)
-  if (v.crickets > 0.2 && Math.random() < 0.012 * v.crickets) {
+  // crickets: now and then a short chirp from somewhere (never a held tone: that sounded like ringing ears); timed in
+  // seconds, not per call, so the rate doesn't follow the frame rate
+  if (v.crickets > 0.2 && t > cricketAt) {
+    cricketAt = t + 1.5 + Math.random() * 6 / v.crickets;
     if (!sample('cricket', (0.05 + 0.07 * Math.random()) * v.crickets, { pan: Math.random() * 1.6 - 0.8, rate: 0.9 + Math.random() * 0.25, bus: 'amb' })) {
       const f = 3600 + Math.random() * 1400, n = 2 + ((Math.random() * 3) | 0), vol = 0.004 + 0.004 * v.crickets * Math.random();
       for (let i = 0; i < n; i++) tone('sine', f, 0.025, vol, i * 0.055, ambBus);
     }
   }
-  if ((v.sirens || 0) > 0 && Math.random() < 0.004 * v.sirens) farSiren();
+  // a far siren every 30 s to 2 min or so in town (never indoors; main.js scales v.sirens by how built-up it is)
+  if ((v.sirens || 0) > 0.05 && !indoor) {
+    if (!sirenAt) sirenAt = t + 20 + Math.random() * 60;
+    else if (t > sirenAt) { sirenAt = t + 30 + Math.random() * 90 / Math.max(0.2, v.sirens); farSiren(); }
+  }
 }
 // a siren somewhere across town: a few seconds of the wail, faint and dull, off to one side
 function farSiren() {
@@ -827,6 +833,10 @@ export function soundWanted() {
   tone('sawtooth', 220, 0.25, 0.08, 0, uiBus); tone('sawtooth', 330, 0.25, 0.08, 0.12, uiBus);
 }
 export function soundGoal() { if (!sample('mission_pass', 0.5, { bus: 'ui', exact: true })) [523, 659, 784, 1046, 1318].forEach((f, i) => tone('triangle', f, 0.22, 0.13, i * 0.09, uiBus)); }
+// a street job failed: two falling tones (synth on purpose: short, and it never clashes with the music)
+export function soundFail() { if (!ac) return; tone('square', 330, 0.18, 0.05, 0, uiBus); tone('square', 247, 0.3, 0.05, 0.16, uiBus); tone('sine', 165, 0.42, 0.07, 0.16, uiBus); }
+// lost the police: a lower dispatcher's chirp
+export function soundClear() { if (!sample('chirp', 0.2, { bus: 'ui', rate: 0.8 })) tone('sine', 660, 0.12, 0.05, 0, uiBus); }
 export function soundCash() { if (!sample('cash', 0.25, { bus: 'ui' })) { tone('square', 1318, 0.06, 0.06, 0, uiBus); tone('square', 1760, 0.08, 0.06, 0.06, uiBus); } }
 export function soundGnome() { [880, 1108, 1318, 1760].forEach((f, i) => tone('sine', f, 0.25, 0.12, i * 0.07, uiBus)); }
 export function soundWhoosh() { if (!sample('whoosh', 0.35, { bus: 'ui' })) { burst(0.32, 1400, 0.3, uiBus); burst(0.5, 400, 0.25, uiBus); } } // the spawn camera's cuts

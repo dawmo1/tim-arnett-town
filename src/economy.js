@@ -36,7 +36,7 @@ export function addCash(n, why) {
   const was = eco.cash;
   eco.cash = Math.max(0, Math.round(eco.cash + n));
   if (eco.cash !== was && logOn) { logCash(eco.cash - was, why); logged += eco.cash - was; }
-  if (n > 0 && why) hooks.feed(`+$${n} ${why}`);
+  if (n > 0 && why) hooks.feed(`+$${Math.round(n).toLocaleString('en-US')} ${why}`);
 }
 export function spend(n) { if (eco.cash < n) return false; eco.cash -= n; return true; }
 
@@ -173,7 +173,7 @@ export function goalDone(id) {
   if (!g) return;
   eco.done.add(id);
   addCash(g.reward);
-  hooks.announce('GOAL COMPLETE', `${g.text} · +$${g.reward}`);
+  hooks.announce('GOAL COMPLETE', `${g.text} · +$${g.reward.toLocaleString('en-US')}`);
   hooks.sound('goal');
 }
 export function checkCountGoals() { for (const g of GOALS) if (g.max && g.get() >= g.max) goalDone(g.id); }

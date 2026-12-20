@@ -131,8 +131,8 @@ button { font: inherit; }
 #namePrompt .wlField { display: block; position: relative; margin: 0 0 10px; }
 #namePrompt .wlField[hidden] { display: none; }
 #namePrompt .wlLab { display: block; font: 600 14px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: #aab4bd; margin-bottom: 4px; }
-#namePrompt .wlField input { padding-right: 70px; }
-#namePrompt .wlCheck { position: absolute; right: 10px; bottom: 9px; font: normal 600 14px var(--sans); color: #8a949c; pointer-events: none; }
+#namePrompt .wlPw input { padding-right: 70px; }
+#namePrompt .wlCheck { display: block; min-height: 18px; margin-top: 4px; text-align: right; font: normal 600 14px/18px var(--sans); color: #8a949c; pointer-events: none; }
 #namePrompt .wlCheck.ok { color: #7cf29a; } #namePrompt .wlCheck.bad { color: #ff8a80; }
 #namePrompt .wlEye { position: absolute; right: 6px; bottom: 6px; font: 600 13px var(--sans); text-transform: uppercase; background: rgba(255,255,255,.12); color: #fff; border: 0; padding: 5px 9px; cursor: pointer; }
 #namePrompt .wlHint { font-size: 14px; color: #9aa5ae; margin: 2px 0 0; }
@@ -355,6 +355,8 @@ button { font: inherit; }
 /* subtitles and mission captions (Dain, 2026-12-13): Chalet-NineteenSixty when it's installed on the player's computer
    (a paid House Industries face, so it isn't bundled), else Figtree (OFL, Google Fonts), the closest free match.
    On :root, since the story subtitles sit outside #hud */
+:root { --ui: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif; } /* small HUD text (combat, war, heist, contract boxes) */
+#snapCam, .is { --ui: system-ui, -apple-system, 'Segoe UI', sans-serif; } /* Instasnap looks like a phone app */
 :root { --caption: 'Chalet-NineteenSixty', 'Chalet NineteenSixty', 'Chalet', 'Figtree', 'Helvetica Neue', Arial, sans-serif; }
 
 /* ---------- hud (GTA V: Pricedown only for hero text, a clean condensed sans for labels, black label boxes) ---------- */
@@ -437,6 +439,9 @@ button { font: inherit; }
 #crewHud .who { display: block; font: 700 13px var(--hud); color: #fff; opacity: .85; margin-top: 2px; }
 #crewHud .who[hidden] { display: none; }
 #crewHud.enemy { border-right-color: var(--ec, #e53935); }
+/* no room left above the bottom-right (ui.js fitHud): the boxes go to one line, then the lowest-priority ones go */
+#hud.hudTight #warBox .left, #hud.hudTight #heistBox .hbCrew, #hud.hudTight #crewHud .who { display: none; }
+#topright .hudCut { display: none; }
 #crewHud.enemy .bar i { background: var(--ec, #e53935); }
 #crewHud.enemy .bar.stall i { background: #9e9e9e; }
 .crewBadge { font-style: normal; font-weight: 700; color: var(--c, #fff); border: 1px solid var(--c, #fff); padding: 0 4px; border-radius: 3px; font-size: .85em; }
@@ -482,6 +487,7 @@ button { font: inherit; }
 #chatLog { list-style: none; margin: 0 0 6px; padding: 0; font-size: 17px; display: grid; gap: 2px; }
 #chatLog li { background: var(--box); padding: 4px 8px; width: max-content; max-width: 100%; overflow-wrap: anywhere; transition: opacity 1s; text-shadow: none; }
 #chatLog li.old { opacity: 0; }
+#chat:has(#chatInput:not([hidden])) #chatLog li.old { opacity: .85; transition: none; } /* chat open (T): the last 8 lines show again */
 #chatLog li.crew { border-left: 3px solid var(--crew, #43a047); }
 #chatLog li.crew b { color: var(--crew, #43a047); }
 #chatLog .crewTag { font-style: normal; font-size: 12px; font-weight: 800; letter-spacing: .06em; background: var(--crew, #43a047); color: #000; padding: 0 4px; margin-right: 5px; vertical-align: 2px; }
@@ -1068,6 +1074,8 @@ body:has(#shop:not([hidden])) #bottomleft, body:has(#lsc:not([hidden])) #bottoml
 #evMission .evLine.fail { color: #ffb3b0; }
 #evMission .evTime { background: var(--box); padding: 4px 16px 3px; font-size: 21px; font-weight: 600; letter-spacing: 1.5px; color: #fff; text-shadow: none; font-variant-numeric: tabular-nums; }
 #evMission .evTime.low { color: #ff5e5b; }
+#hud:has(#evMission .evLine:not([hidden])) #chat { bottom: 160px; } /* (UIX-02: the mission line no longer lands on the chat) */
+#hud:has(#evMission .evTime:not([hidden])) #prompt { bottom: 168px; }
 #evMission.evIn .evLine { animation: evIn .25s ease-out; }
 @keyframes evIn { from { opacity: 0; transform: translateY(6px); } }
 @media (max-width: 760px), (max-height: 540px) { #evMission { bottom: 46px; } #evMission .evLine { font-size: 19px; } #evMission .evTime { font-size: 17px; } }
@@ -1208,7 +1216,7 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .rk.cr { --gold: #e53935; }
 .cr .rkHead { background: linear-gradient(115deg, #1a1414 0%, #2a1212 60%, #4a0e0e 100%); }
 .crTag { color: var(--c); border: 1px solid var(--c); border-radius: 3px; padding: 0 5px; font-size: .8em; letter-spacing: 1px; }
-.crIn { width: min(320px, 100%); }
+.crIn { width: min(320px, 100%); font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; }
 .crTagIn { width: 120px; text-transform: uppercase; }
 .crCols { display: flex; flex-wrap: wrap; gap: 6px; }
 .crCol { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #3a3b42; }
@@ -1220,7 +1228,7 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .ctWho { border: 1px solid #3a3b42; border-radius: 3px; background: #24252b; color: #fff; padding: 7px 12px; font-size: 17px; }
 .ctWho.on { background: var(--gold); border-color: var(--gold); color: #10140f; }
 .ctAmtRow { display: flex; align-items: center; gap: 6px; font: 400 32px/1 var(--display); color: #a6f2a0; }
-.ctAmt { width: min(260px, 100%); box-sizing: border-box; padding: 6px 10px; font: 400 30px/1 var(--display); background: #0e0f12; color: #fff; border: 1px solid #3a3b42; border-radius: 3px; }
+.ctAmt { width: min(260px, 100%); box-sizing: border-box; padding: 6px 10px; font: 600 28px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; font-variant-numeric: tabular-nums; background: #0e0f12; color: #fff; border: 1px solid #3a3b42; border-radius: 3px; }
 .ctChips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ctChip { border: 1px solid #3a3b42; border-radius: 14px; background: #1f2024; color: #ddd; padding: 3px 10px; font-size: 15px; }
 .ctActs { display: flex; gap: 6px; }
@@ -2158,11 +2166,12 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 @media (max-width: 700px) { .pk-seat { width: 104px; padding: 4px; } .pk-card { width: 32px; height: 46px; } .pk-seat .pk-card { width: 26px; height: 38px; } .pk-name { font-size: 13px; } }
 
 /* outage notice (main.js outageNote, 2026-12-18) */
-#outageNote { position: fixed; z-index: 40; top: 14vh; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 18px 15px; background: rgba(12,12,12,.9); border-left: 5px solid #ffb020; display: flex; flex-direction: column; gap: 6px; pointer-events: none; animation: outageIn .4s ease both; transition: opacity 1s; }
+#outageNote { position: fixed; z-index: 40; top: 96px; left: 20px; width: min(380px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 18px 15px; background: rgba(12,12,12,.9); border-left: 5px solid #ffb020; display: flex; flex-direction: column; gap: 6px; pointer-events: none; animation: outageIn .4s ease both; transition: opacity 1s; }
 #outageNote.out { opacity: 0; }
-#outageNote b { font: 400 26px/1 var(--display); color: #ffb020; letter-spacing: 1.5px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
-#outageNote b em { float: right; font: 600 13px/26px var(--ui, sans-serif); font-style: normal; color: #ccc; letter-spacing: 0; -webkit-text-stroke: 0; }
+#outageNote b { font: 400 22px/1 var(--display); color: #ffb020; letter-spacing: 1.5px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+#outageNote b em { float: right; font: 600 13px/22px var(--ui, sans-serif); font-style: normal; color: #ccc; letter-spacing: 0; -webkit-text-stroke: 0; }
 #outageNote i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #ffb020; transform-origin: left; animation: outageBar linear both; }
 @keyframes outageBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 #outageNote span { font: 600 14px/1.4 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; }
-@keyframes outageIn { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes outageIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+@media (max-width: 760px), (max-height: 540px) { #outageNote { top: 76px; left: 10px; } #outageNote span { font-size: 13px; } }
