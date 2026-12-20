@@ -589,4 +589,13 @@ export function footprintsNear(x, z, r) {
   for (const rec of built.values()) { const t = rec.t; if (Math.abs(t.ox + 100 - x) < r + 100 && Math.abs(t.oz + 100 - z) < r + 100) out.push(...rec.foot); }
   return out;
 }
+// the nearest tile door (tile.js: shop doors, house front doors, truck docks) within r of (x, z), or null
+export function doorNear(x, z, r) {
+  let best = null, bd = r * r;
+  for (const rec of built.values()) {
+    const t = rec.t; if (!rec.doors || Math.abs(t.ox + 100 - x) > r + 110 || Math.abs(t.oz + 100 - z) > r + 110) continue;
+    for (const c of rec.doors) { const d = (c.x - x) ** 2 + (c.z - z) ** 2; if (d < bd) { bd = d; best = c; } }
+  }
+  return best;
+}
 export { farMats };

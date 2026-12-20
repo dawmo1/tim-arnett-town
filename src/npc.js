@@ -12,6 +12,7 @@ import { density } from './density.js';
 import * as W from './world.js';
 import { G, pointOnEdge, district } from './city/data.js';
 import { nodeRadius } from './city/tile.js';
+import { doorsIn } from './city/doors.js';
 import { angDiff } from './util.js';
 import { makeCharacter, randomLook, roleLook, animateCharacter, placeCharacter, mat, disposeCharacter, setProp } from './character.js';
 import { ragdoll, release, ragPos, standUp } from './ragdoll.js';
@@ -205,13 +206,23 @@ function buildWalker(role, x, z, h, grp) {
   walkers.push(w);
   return w;
 }
+// the nearest door within r: a tile's own (shop fronts, front doors) or a region one (real shops, businesses, homes)
+function doorAt(x, z, r) {
+  const t = W.doorNear(x, z, r); if (t) return t;
+  let best = null, bd = r * r;
+  for (const c of doorsIn(x - r, z - r, x + r, z + r)) { if (c.car || c.r < 1.2) continue; const d = (c.x - x) ** 2 + (c.z - z) ** 2; if (d < bd) { bd = d; best = c; } }
+  return best;
+}
 function startWalking(w, e, s, side, dir) { w.mode = 'walk'; w.e = e; w.s = s; w.side = side; w.dir = dir; w.link = null; }
 function spawnOne(focus, cam, R, hour) {
   for (let tries = 0; tries < 6; tries++) {
     const a = Math.random() * Math.PI * 2, r = 35 + (R - 35) * Math.random() ** 1.5; // busier close to you
     const q = W.nearestEdge(focus.x + Math.cos(a) * r, focus.z + Math.sin(a) * r, 40, SIDEWALK);
     if (!q || q.e.len < 16) continue;
-    const side = Math.random() < 0.5 ? 1 : -1, s = Math.max(4, Math.min(q.e.len - 4, q.s));
+    // clear of the junction mouths at both ends (4 m from a node is out in the crossing street at a junction)
+    const lo = G.adj[q.e.a].length >= 3 ? nodeTrim(q.e.a) + 3 : 4, hi = q.e.len - (G.adj[q.e.b].length >= 3 ? nodeTrim(q.e.b) + 3 : 4);
+    if (hi - lo < 8) continue;
+    const side = Math.random() < 0.5 ? 1 : -1, s = Math.max(lo, Math.min(hi, q.s));
     const p = sidePose(q.e, s, side);
     if (!W.isLand(p.x, p.z) || W.pushOutCircle(p.x, p.z, 0.4).hit) continue;
     if (!hidden(p.x, p.z, cam) && Math.hypot(p.x - focus.x, p.z - focus.z) < 110) continue;
@@ -240,7 +251,9 @@ function spawnScene(role, e, s, side, p, seed = 0) {
   propMats();
   const face = sidePose(e, s, side).h + (side > 0 ? -Math.PI / 2 : Math.PI / 2); // facing the street
   const grp = { props: [], members: [], x: p.x, z: p.z, desc: { role, eid: e.id, s, side, seed } };
-  const add = (r, dx, dz, h, fixed) => { const x = p.x + dx, z = p.z + dz; const w = newWalker(r, x, z, h, grp); w.mode = 'fixed'; w.fixed = { x, z, h, ...fixed }; grp.members.push(w); return w; };
+  // nobody standing in a carriageway (traffic can't get past someone who never moves): such a scene isn't kept
+  const inRoad = (x, z) => { const q = W.nearestEdge(x, z, 15); return !!q && q.e.cls !== 'service' && q.e.cls !== 'track' && q.d < q.e.width / 2 + 0.2; };
+  const add = (r, dx, dz, h, fixed) => { const x = p.x + dx, z = p.z + dz; if (role !== 'carwash' && inRoad(x, z)) grp.bad = true; const w = newWalker(r, x, z, h, grp); w.mode = 'fixed'; w.fixed = { x, z, h, ...fixed }; grp.members.push(w); return w; };
   const fx = Math.sin(face), fz = Math.cos(face), ax = Math.cos(face), az = -Math.sin(face); // forward / along the kerb
   if (role === 'busstop') {
     const g = propGroup(p.x - fx * 0.6, p.z - fz * 0.6, face); grp.props.push(g);
@@ -336,6 +349,7 @@ function spawnScene(role, e, s, side, p, seed = 0) {
     const w = add('walk', -fx * 6, -fz * 6, face, { pose: 'mow' }); holdProps.mower(w.ch);
     w.mow = { x: lx, z: lz, ax, az, t: Math.random() * 10 };
   } else return 0;
+  if (grp.bad) { removeGroup(grp); return 0; }
   groups.push(grp); lastGroup = grp;
   return grp.members.length;
 }
@@ -412,7 +426,21 @@ export function scare(x, z, radius, kind = 'gunfire') {
 }
 // how long this person takes to react to danger; phones and chats make it worse
 const reactT = (w) => w.react + (w.texting || w.chatty || (w.fixed && (w.fixed.pose === 'phone' || w.fixed.pose === 'chat')) ? 0.45 : 0);
-export const panicNear = (x, z, radius) => scare(x, z, radius, 'gunfire');
+// Gunfire: everyone within radius reacts at once; further out (to 2.2x, at most 70 m) people look round at the first
+// shot, and a second one nearby within 4 s sends them off too.
+let lastBang = null;
+export function panicNear(x, z, radius) {
+  const far = Math.min(70, radius * 2.2), now = performance.now();
+  const again = radius >= 25 && lastBang && now - lastBang.t < 4000 && Math.abs(lastBang.x - x) < 30 && Math.abs(lastBang.z - z) < 30;
+  if (radius >= 25) lastBang = { x, z, t: now };
+  scare(x, z, again ? far : radius, 'gunfire');
+  if (radius < 25 || again) return;
+  for (const o of walkers) {
+    if (o.dead || o.mode === 'net' || !CALM.has(o.mode) || o.pending || o.ch.rag || Math.abs(o.x - x) > far || Math.abs(o.z - z) > far) continue;
+    const d = Math.hypot(o.x - x, o.z - z); if (d <= radius || d > far) continue;
+    o.ch.flinch = Math.max(o.ch.flinch || 0, 0.3); o.startle = 0.9 + Math.random() * 0.8; o.startX = x; o.startZ = z;
+  }
+}
 // A crash, a fistfight or someone down (no shooting): people stop, gather round and film it.
 const WATCH_LINES = { alarm: ['Hey! Is that your car?!', "Somebody's stealing a car!", 'Ugh, that alarm...', "I'm calling the cops!", 'Hey! Stop!'], crash: ['Whoa!', 'Did you see that?!', 'Is everyone OK?', "I'm calling 911!", 'Oh my god!'], fight: ['Fight! Fight!', 'Break it up!', 'Ooooh!', 'Somebody stop them!', 'Get him!'], down: ['Is he OK?!', 'Call an ambulance!', 'Oh no...', 'Somebody help!'] };
 export function incident(x, z, kind = 'crash') {
@@ -849,26 +877,42 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         continue;
       }
       if (w.mode === 'enter' || w.mode === 'tocar') { // walking into a shop / over to their parked car
-        const T_ = w.goal, dx = T_.x - w.x, dz = T_.z - w.z, d = Math.hypot(dx, dz);
+        const T_ = w.goal, G_ = T_.via || T_, dx = G_.x - w.x, dz = G_.z - w.z, d = Math.hypot(dx, dz);
         if (w.mode === 'tocar' && (!T_.v || T_.v.mode !== 'parked')) { w.goal = null; calmDown(w); continue; }
         if (d > 0.35) { w.x += (dx / d) * w.speed * dt; w.z += (dz / d) * w.speed * dt; w.h += angDiff(w.h, Math.atan2(dx, dz)) * Math.min(1, dt * 7); speed = w.speed * 1.45; }
+        else if (T_.via) { T_.via = T_.via2 || null; T_.via2 = null; } // round the end of the car, then along its side to the door
         else if (w.mode === 'enter') { w.mode = 'gone'; w.modeT = 0; }
-        else { // at the driver's door: open it, get in, drive away
-          T_.v.doorOpen = 1; T_.v.doorCloseAt = performance.now() + 1500;
-          if (ctx.driveOff && ctx.driveOff(T_.v)) { w.mode = 'gone'; w.modeT = 0; } else { w.goal = null; calmDown(w); }
+        else { // at the driver's door: open it, get in, drive away (a lane full of traffic: wait a few seconds for a gap)
+          T_.wait = (T_.wait || 0) - dt;
+          if (T_.wait <= 0) {
+            T_.v.doorOpen = 1; T_.v.doorCloseAt = performance.now() + 1500;
+            if (ctx.driveOff && ctx.driveOff(T_.v)) { w.mode = 'gone'; w.modeT = 0; }
+            else if ((T_.tries = (T_.tries || 0) + 1) < 12) T_.wait = 0.5;
+            else { w.goal = null; calmDown(w); }
+          }
         }
         w.y = W.groundHeight(w.x, w.z);
         drawWalker(w, cam, speed, pose, dt, nearR);
         continue;
       }
       // now and then: pop into a shop, or walk over to a parked car and drive off
-      if (w.mode === 'walk' && !w.grp && !w.buddyOf && Math.random() < dt * 0.012) {
+      // (not someone with a dog, a bike or a board, a jogger or the mail carrier: their dog / bike would vanish with them)
+      if (w.mode === 'walk' && !w.grp && !w.buddyOf && !w.dog && !w.skate && w.pose !== 'bike' && w.role !== 'jogger' && w.role !== 'cyclist' && w.role !== 'mail' && Math.random() < dt * 0.012) {
         const fx = -Math.sin(w.h + Math.PI / 2 * w.side), fz = -Math.cos(w.h + Math.PI / 2 * w.side);
         const t = W.rayBuildings(w.x, (w.y || 0) + 1, w.z, fx, 0, fz, 7);
-        if (t < 7) { w.mode = 'enter'; w.goal = { x: w.x + fx * (t - 0.2), z: w.z + fz * (t - 0.2) }; }
-        else {
+        // into a building only where it has a door (tile.js doors: shops, front doors), and through that door
+        const door = t < 7 ? doorAt(w.x + fx * t, w.z + fz * t, 3) : null;
+        if (door) { w.mode = 'enter'; w.goal = { x: door.x, z: door.z }; }
+        else if (t >= 7) {
           const car = ctx.allVehicles().find((v) => v.mode === 'parked' && !v.T.bike && !v.T.boat && !v.T.heli && !v.mods && Math.hypot(v.x - w.x, v.z - w.z) < 18);
-          if (car) { const lx = Math.cos(car.h), lz = -Math.sin(car.h); w.mode = 'tocar'; w.goal = { v: car, x: car.x + lx * (car.T.wid / 2 + 0.6), z: car.z + lz * (car.T.wid / 2 + 0.6) }; }
+          if (car) {
+            // the driver's door (left of the car's heading); from the other side, round the nearer end of the car first
+            const lx = Math.cos(car.h), lz = -Math.sin(car.h), fx2 = Math.sin(car.h), fz2 = Math.cos(car.h), o = car.T.wid / 2 + 0.6;
+            const rx = w.x - car.x, rz = w.z - car.z, end = rx * fx2 + rz * fz2 >= 0 ? 1 : -1, e2 = car.T.len / 2 + 0.8;
+            const via = rx * lx + rz * lz < o * 0.5 ? { x: car.x + fx2 * end * e2 + lx * o, z: car.z + fz2 * end * e2 + lz * o } : null;
+            const via0 = via && rx * lx + rz * lz < 0 ? { x: car.x + fx2 * end * e2 - lx * o, z: car.z + fz2 * end * e2 - lz * o } : null;
+            w.mode = 'tocar'; w.goal = { v: car, x: car.x + lx * o, z: car.z + lz * o, via: via0 || via, via2: via0 ? via : null };
+          }
         }
       }
       // you: walk into people and they push back; get close and they'll say something about you
@@ -1341,6 +1385,16 @@ export function mirrorScene(d) {
 }
 export function dropMirror(w) { if (walkers.includes(w)) { if (w.mode === 'net') netCount--; removeWalker(w); } }
 export function dropMirrorGroup(g) { for (const m of g.members) if (walkers.includes(m) && m.mode === 'net') netCount--; removeGroup(g); }
+// the player who ran this street scene left while it's in view: it's ours now, people and props as they stand (the
+// usual far / unseen rule takes it away later)
+export function adoptMirrorGroup(g) {
+  g.net = false;
+  for (const w of g.members) {
+    if (!walkers.includes(w) || w.mode !== 'net') continue;
+    netCount--; w.owner = null; w.nid = null; w.net = null;
+    if (w.dead || w.ch.rag || !w.fixed) { w.mode = 'gone'; w.modeT = 30; } else w.mode = 'fixed';
+  }
+}
 // the player who ran them left: they're ours now (walk on from the nearest sidewalk)
 export function adoptMirror(w) {
   if (w.mode !== 'net') return;

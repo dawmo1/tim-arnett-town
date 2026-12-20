@@ -49,11 +49,12 @@ function edgePose(e, dir, s, off) {
 }
 
 // ---------- traffic lights: two phases per junction on the shared clock ----------
-const CYCLE = 50;
+// green 21 s, amber 3 s, then 2 s with both ways red before the other way's green (offset 26 of 52)
+const CYCLE = 52;
 export function signalState(k, heading, tSec) {
   const e0 = G.edges[G.adj[k][0]], ax = Math.atan2(e0.pts[2] - e0.pts[0], e0.pts[3] - e0.pts[1]);
   const d = Math.abs(angDiff(ax, heading)) % Math.PI, group = d > Math.PI / 4 && d < (3 * Math.PI) / 4 ? 1 : 0;
-  const ph = (tSec + hash(k) * CYCLE) % CYCLE, p = group ? (ph + 25) % CYCLE : ph;
+  const ph = (tSec + hash(k) * CYCLE) % CYCLE, p = group ? (ph + 26) % CYCLE : ph;
   return p < 21 ? 'g' : p < 24 ? 'y' : 'r';
 }
 
@@ -261,7 +262,9 @@ function laneClear(v, ag, lane, others) {
     const o = others[i]; if (o === v || o.sinkT > 0) continue;
     const ax = o.x - p.x, az = o.z - p.z; if (Math.abs(ax) > 45 || Math.abs(az) > 45) continue;
     const along = ax * fx + az * fz, lat = Math.abs(ax * fz - az * fx);
-    if (lat > 1.4 + (o.T ? o.T.wid / 2 : 1)) continue;
+    // (a car still gliding over into that same lane counts as in it: two cars merging into one gap overlapped)
+    const into = o.ag && o.ag.phase === 'edge' && o.ag.e === ag.e && o.ag.dir === ag.dir && o.ag.lane === lane;
+    if (!into && lat > 1.4 + (o.T ? o.T.wid / 2 : 1)) continue;
     const osp = o.ag ? o.ag.speed : (o.vx || 0) * fx + (o.vz || 0) * fz, ol = o.T ? o.T.len / 2 : 2.3;
     if (along > -(L / 2 + ol + 3 + Math.max(0, osp - ag.speed) * 2.5) && along < L / 2 + ol + 4 + ag.speed * 0.6) return false;
   }
@@ -324,10 +327,10 @@ function exitBlocked(v, ag, nx) {
   }
   return false;
 }
-// The nearest car, person or obstacle in my lane within 55 m ahead: AHEAD.gap (m, 60 = nothing), its speed, whether
+// The nearest car, person or obstacle in my lane within 55 m ahead (more at speed): AHEAD.gap (m, Infinity = nothing), its speed, whether
 // it's a person, and a stopped non-traffic vehicle to pass. A small function of its own so V8 optimises it early (this
 // loop runs ~2,000 times a frame downtown; in the big per-car loop its numbers were boxed: ~120 KB of garbage a frame).
-const AHEAD = { gap: 60.5, lead: 0.5, person: false, blocker: null, obj: null };
+const AHEAD = { gap: 60.5, lead: 0.5, person: false, blocker: null, obj: null, fixedP: false };
 // Vehicles bucketed into 64 m cells once a frame (parked cars included there are hundreds of them), so each car only
 // looks at the cells its 55 m look-ahead crosses instead of every vehicle (same result: anything whose middle is in that
 // strip is in those cells). The arrays are reused frame to frame.
@@ -354,14 +357,17 @@ function gatherNear(x0, z0, x1, z1, m) {
 }
 function aheadOf(v, ag, all, obs) {
   const T = v.T, fx = Math.sin(v.h), fz = Math.cos(v.h), vx = v.x, vz = v.z, vh = v.h, halfW = T.wid / 2, halfL = T.len / 2;
-  let gap = 60, lead = 0, person = false, blocker = null, obj = null;
+  // gap = Infinity: nothing ahead (a free road, so IDM runs at the road's speed). The look-ahead grows with speed so a
+  // car at interstate speed sees a queue in time to brake for it.
+  let gap = Infinity, lead = 0, person = false, blocker = null, obj = null, fixedP = false;
+  const L = Math.max(55, ag.speed * 3.5);
   // (the lateral test below lets a middle through up to halfW + half the other's diagonal + 0.12 off the line: 12 m covers a bus)
-  const others = gatherNear(vx, vz, vx + fx * 55, vz + fz * 55, 12);
+  const others = gatherNear(vx, vz, vx + fx * L, vz + fz * L, 12);
   for (let i = 0; i < others.length; i++) {
     const o = others[i];
     if (o === v || o.sinkT > 0) continue;
     const ax = o.x - vx, az = o.z - vz, aa = ax * fx + az * fz;
-    if (aa <= 0 || aa > 55 || Math.abs(ax) > 55 || Math.abs(az) > 55) continue;
+    if (aa <= 0 || aa > L || Math.abs(ax) > L || Math.abs(az) > L) continue;
     const oag = o.ag, sp = oag ? oag.speed : Math.hypot(o.vx || 0, o.vz || 0);
     // other traffic coming the other way in its own lane doesn't count
     if (oag && Math.sin(o.h) * fx + Math.cos(o.h) * fz < -0.5 && !(ag.passT > 0 && ag.passShift)) continue; // (unless I'm out in its lane)
@@ -370,26 +376,30 @@ function aheadOf(v, ag, all, obs) {
     if (ag.ghostT > 0 && (oag || o.mode !== 'traffic')) continue; // (squeezing past: other cars don't count for a moment)
     // hl/hw: the other thing's half length / half width along its own heading
     const hl = o.T.len / 2, hw = o.T.wid / 2, c = Math.abs(Math.cos(o.h - vh)), sn = Math.abs(Math.sin(o.h - vh));
-    if (Math.abs(ax * fz - az * fx) > halfW + sn * hl + c * hw + 0.12) continue;
+    // (a wide parked car whose side pokes a hand's width into my lane on a narrow street: drivers squeeze past it; that
+    // test stopped cars behind it for good, a whole all-way-stop approach with them)
+    if (Math.abs(ax * fz - az * fx) > halfW + sn * hl + c * hw + (o.mode === 'parked' ? -0.3 : 0.12)) continue;
     const g = aa - halfL - (c * hl + sn * hw);
     if (g < gap) { gap = g; lead = sp; person = false; blocker = o.mode !== 'traffic' && sp < 0.5 ? o : null; obj = o; }
   }
   for (let i = 0; i < obs.length; i++) {
     const o = obs[i], ax = o.x - vx, az = o.z - vz, aa = ax * fx + az * fz;
+    if (ag.ghostT > 0 && (o.fixed || o.body)) continue; // (squeezing past someone who won't move, or a body)
     const hl = o.hl ?? o.r, hw = o.r;
     let l = Math.abs(ax * fz - az * fx);
     // someone walking: where they'll be in a second and a bit (stepping off the kerb in front of me counts already)
     if (o.vx || o.vz) { const bx = ax + o.vx * 1.3, bz = az + o.vz * 1.3, l2 = Math.abs(bx * fz - bz * fx); if (l2 < l) l = l2; }
-    if (aa <= 0 || aa > 55 || l > halfW + hl + hw + 0.6) continue; // (the exact test below would drop it the same way)
+    if (aa <= 0 || aa > L || l > halfW + hl + hw + 0.6) continue; // (the exact test below would drop it the same way)
     const oh = o.h ?? vh, c = Math.abs(Math.cos(oh - vh)), sn = Math.abs(Math.sin(oh - vh));
     if (l > halfW + sn * hl + c * hw + (o.person ? 0.6 : 0.12)) continue;
     // going round a corner the nose sweeps over the kerb: someone waiting on the corner is only in the way if they're
     // on the rest of the curve (or stepping onto it)
     if (o.person && ag.phase === 'turn' && !onCurve(ag.turn, o, halfW + 0.7)) continue;
     const g = aa - halfL - (c * hl + sn * hw);
-    if (g < gap) { gap = g; lead = o.speed || 0; person = !!o.person; blocker = null; obj = null; }
+    // (a body lying there is a blocker to pull round, like a stopped car; someone who never moves, fixedP, too in the end)
+    if (g < gap) { gap = g; lead = o.speed || 0; person = !!o.person; blocker = o.body ? o : null; obj = null; fixedP = !!o.fixed; }
   }
-  AHEAD.gap = gap; AHEAD.lead = lead; AHEAD.person = person; AHEAD.blocker = blocker; AHEAD.obj = obj;
+  AHEAD.gap = gap; AHEAD.lead = lead; AHEAD.person = person; AHEAD.blocker = blocker; AHEAD.obj = obj; AHEAD.fixedP = fixedP;
 }
 export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
   const F = opts.foci || [{ x: focus.x, z: focus.z, cam }];
@@ -416,7 +426,9 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
         const c = q.cam;
         if (c && behind) { const dx = v.x - c.x, dz = v.z - c.z; behind = (dx * c.fx + dz * c.fz) / (Math.hypot(dx, dz) || 1) < 0.2; }
       }
-      if (d > R + 160 || (d > R + 40 && behind) || traffic.length > want + 4 && d > 150 && behind) { traffic.splice(i, 1); ctx.remove(v); }
+      // following another player's traffic (count 0): my own leftovers go as soon as no camera can see them
+      const mine = opts.count === 0 && ((behind && d > 30) || d > 150);
+      if (mine || d > R + 160 || (d > R + 40 && behind) || traffic.length > want + 4 && d > 150 && behind) { traffic.splice(i, 1); ctx.remove(v); }
     }
   }
   const others = ctx.vehicles();
@@ -439,7 +451,8 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     if (ag.phase === 'edge') {
       const k = endNode(ag.e, ag.dir), sEnd = ag.e.len - trimE(ag.e, k), toEnd = sEnd - ag.s;
       const dStop = sEnd - 0.7 - ag.s - T.len / 2; // front bumper to the stop line, just short of the junction
-      if (!ag.next && toEnd < 70) ag.next = chooseNext(ag);
+      const look = Math.max(70, ag.speed * 4.5); // (from interstate speed the junction comes up sooner)
+      if (!ag.next && toEnd < look) ag.next = chooseNext(ag);
       const nx = ag.next, deg = G.adj[k].length, ctrl = N().ctrl[k];
       // into the lane for the turn well before the corner: right turns from the kerb lane, left from the inside one
       if (nx && !nx.uturn && toEnd > 12 && ag.laneT <= 0 && !ag.passT) {
@@ -447,18 +460,19 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
         if (want !== ag.lane) { const nl = ag.lane + Math.sign(want - ag.lane); if (laneClear(v, ag, nl, others)) { ag.sigD = nl > ag.lane ? 1 : -1; ag.lane = nl; ag.laneT = 2.2; ag.sigT = 2.5; } }
       }
       // slow for the corner in good time (a car doesn't take a right angle at road speed and brake inside it)
-      if (nx && Math.abs(nx.turn) > 0.35 && dStop < 60) {
+      if (nx && Math.abs(nx.turn) > 0.35 && dStop < look - 10) {
         const vt = nx.uturn ? 4 : Math.max(4.5, Math.min(14, 7.5 / Math.max(0.35, Math.abs(nx.turn)) + 1.5));
         v0 = Math.min(v0, Math.sqrt(vt * vt + 2 * 2.2 * Math.max(0, dStop + 2)));
       }
-      if (deg >= 3 && toEnd < 70 && dStop > -0.6 && !panic && !(ag.drunk && hash(nextId + k) < 0.4)) {
+      if (deg >= 3 && toEnd < look && dStop > -0.6 && !panic && !(ag.drunk && hash(nextId + k) < 0.4)) {
         let hold = false, why = '';
         if (ctrl === 1) {
           const st = signalState(k, v.h, tSec), need = (ag.speed * ag.speed) / (2 * Math.max(0.25, dStop));
-          // red: stop (unless it changed with the car already too close to stop: then it's through);
-          // amber: stop if there's comfortable room, go if not
-          if (st === 'r') hold = ag.speed < 3 || need < 7;
-          else if (st === 'y') hold = need < 3.6 || ag.speed < 1;
+          // amber: decided once as it turns (stop if there's comfortable room, go if not) and kept to; red: stop, unless
+          // the car went for it on amber (one that first sees the light on red always stops: they used to run it at speed)
+          if (st === 'y' && ag.light !== 'y') ag.goAmber = need >= 4.5 && ag.speed >= 1;
+          else if (st === 'g') ag.goAmber = false;
+          if (st !== 'g') hold = !ag.goAmber;
           if (ag.light === 'r' && st === 'g') ag.react = 0.25 + Math.random() * 0.7; // a beat before pulling away on green
           ag.light = st;
         } else if (ctrl === 2 && !ag.stopDone) {
@@ -472,7 +486,8 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
             if (ag.waitT > 1 && (q[0] === v || ag.waitT > 7) && (!turningAt(k, v) || ag.waitT > 12)) { ag.stopDone = true; const i = q.indexOf(v); if (i >= 0) q.splice(i, 1); hold = false; } // (in turn; nobody waits for ever on a car that's gone or stuck)
           }
         } else if (!ctrl) {
-          v0 = Math.min(v0, Math.sqrt(64 + 2 * 2.2 * Math.max(0, dStop)));
+          // (not along an interstate past a ramp's split or merge: that slowed every car on I-74 / I-80 to 8 m/s there)
+          if (!(ag.e.cls === 'motor' && nx && nx.e.cls === 'motor' && Math.abs(nx.turn) < 0.35)) v0 = Math.min(v0, Math.sqrt(64 + 2 * 2.2 * Math.max(0, dStop)));
           // no signs: the smaller road gives way to traffic on the bigger one, and nobody drives into a car turning there
           if (dStop < 7 && (turningAt(k, v) || giveWay(v, ag, k, others))) { hold = true; why = 'give'; }
         }
@@ -492,6 +507,22 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
         ag.giveT = why === 'give' && ag.speed < 0.5 ? ag.giveT + dt : why === 'give' ? ag.giveT : 0;
         ag.boxT = why === 'box' && ag.speed < 0.5 ? ag.boxT + dt : why === 'box' ? ag.boxT : 0;
         ag.pathT = why === 'path' && ag.speed < 0.5 ? ag.pathT + dt : why === 'path' ? ag.pathT : 0;
+      }
+      // a junction a few metres on, past a node that only splits the road (OSM often does that just before a junction):
+      // its light or sign counts from here. Seen only from the stub, a car was too close to stop and ran the red.
+      if (deg === 2 && nx && !nx.uturn && !panic && !(ag.drunk && hash(nextId + k) < 0.4)) {
+        const e2 = nx.e, k2 = endNode(e2, nx.dir), c2 = N().ctrl[k2];
+        if (e2.len < 30 && c2 && G.adj[k2].length >= 3) {
+          const d2 = dStop + e2.len - trimE(e2, k2); // front bumper to that junction's stop line
+          if (c2 === 1 && d2 < look) {
+            const st = signalState(k2, v.h, tSec), need = (ag.speed * ag.speed) / (2 * Math.max(0.25, d2));
+            if (st === 'y' && ag.light !== 'y') ag.goAmber = need >= 4.5 && ag.speed >= 1;
+            else if (st === 'g') ag.goAmber = false;
+            if (st !== 'g' && !ag.goAmber) stopGap = Math.min(stopGap, Math.max(0, d2));
+            if (ag.light === 'r' && st === 'g') ag.react = 0.25 + Math.random() * 0.7;
+            ag.light = st;
+          } else if (c2 === 2) v0 = Math.min(v0, Math.sqrt(9 + 2 * 2.2 * Math.max(0, d2))); // (rolls up slow enough to stop on the stub)
+        }
       }
       if (nx && nx.uturn) v0 = Math.min(v0, 5);
       // overtaking on a road with more than one lane my way: a slow car ahead, a clear lane beside, well short of a junction
@@ -527,13 +558,16 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     // waiting in a queue for a light, a stop sign or a turn (the car ahead is waiting too) isn't being stuck: the old
     // test squeezed queued cars through the car ahead after 7 s of every red light
     const ao = AHEAD.obj;
-    ag.held = stopGap < Infinity || (!!ao && !!ao.ag && ao.ag.held && gap < 10);
+    // (only while the line itself is what stops me: something standing between me and the line, a parked car's nose,
+    // someone in the road, is a blockage to honk at and pass, or an all-way-stop queue waited on it for ever)
+    ag.held = (stopGap < Infinity && lineFirst) || (!!ao && !!ao.ag && ao.ag.held && gap < 10);
     const stuck = ag.speed < 0.3 && gap < 8 && !ag.held;
     ag.stuckT = stuck ? (ag.stuckT || 0) + dt : 0;
     // jammed for ages behind other traffic (gridlock): squeeze through, but only out of a player's sight (cars sliding
     // through each other in front of you looked broken); near players it waits much longer first
     ag.ghostT = Math.max(0, (ag.ghostT || 0) - dt);
-    if (stuck && !person && (!blockerStill || ag.phase === 'turn' || ag.stuckT > 15) && ag.stuckT > 7) {
+    // (a street-scene person standing in the way never moves on: past them too, after a while)
+    if (stuck && (!person || (AHEAD.fixedP && ag.stuckT > 9)) && (!blockerStill || ag.phase === 'turn' || ag.stuckT > 15) && ag.stuckT > 7) {
       let near = false; for (let i = 0; i < F.length; i++) if (Math.abs(F[i].x - v.x) < 80 && Math.abs(F[i].z - v.z) < 80) { near = true; break; }
       if (!near || ag.stuckT > 40) { ag.ghostT = 2.5; ag.stuckT = 0; }
     }
@@ -561,6 +595,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
         if (!ag.next) ag.next = chooseNext(ag);
         makeTurn(ag, k);
         ag.stopDone = false; ag.waitT = 0; ag.giveT = 0; ag.boxT = 0; ag.pathT = 0;
+        if (G.adj[k].length >= 3) { ag.goAmber = false; ag.light = null; } // (through a node that only splits the road: the light ahead still holds)
         const q = queues.get(k); if (q) { const i = q.indexOf(v); if (i >= 0) q.splice(i, 1); }
       }
     }

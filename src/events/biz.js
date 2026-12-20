@@ -30,11 +30,12 @@ export function roadLen(ax, az, bx, bz) {
   return n;
 }
 // a sidewalk drop point r1..r2 m from (x, z), with a name to show (never more than MAX_RUN away by road)
-export function dropNear(x, z, r1, r2) {
+// ok(s): an extra test for the spot (heist.js: same side of the river); maxRun: the longest drive by road
+export function dropNear(x, z, r1, r2, ok = null, maxRun = MAX_RUN) {
   for (let i = 0; i < 16; i++) {
     const a = Math.random() * Math.PI * 2, r = rnd(r1, r2), s = W.sidewalkSpot({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, r: 80 });
     const d = s && Math.hypot(s.x - x, s.z - z);
-    if (s && d > r1 * 0.7 && d < r2 * 1.4 && W.isLand(s.x, s.z) && !W.offMap(s.x, s.z) && !W.noGo(s.x, s.z) && roadLen(x, z, s.x, s.z) <= MAX_RUN) { const [area, street] = W.areaAt(s.x, s.z); return { x: s.x, z: s.z, name: street ? `${street}, ${area}` : area }; }
+    if (s && d > r1 * 0.7 && d < r2 * 1.4 && W.isLand(s.x, s.z) && !W.offMap(s.x, s.z) && !W.noGo(s.x, s.z) && (!ok || ok(s)) && roadLen(x, z, s.x, s.z) <= maxRun) { const [area, street] = W.areaAt(s.x, s.z); return { x: s.x, z: s.z, name: street ? `${street}, ${area}` : area }; }
   }
   return null;
 }

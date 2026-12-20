@@ -40,6 +40,9 @@ export const MIN_CREW = 2, MAX_CREW = 4, TREASURY = 20, MAX_TREASURY = 50;
 export const CART = { q: 55000, l: 45000 }, COUNT = { q: 30000, l: 25000 }, GOLD = { q: 110000, l: 95000 }, STATUE = { q: 250000, l: 200000 };
 export const MAX_TAKE = 8 * CART.q + 2 * COUNT.q + 4 * GOLD.q + STATUE.q, MIN_TAKE = 8 * CART.l + 2 * COUNT.l + 4 * GOLD.l + STATUE.l;
 export const HOSTAGE_FINE = 8000, BAG_CAP = 450000, SYNC_MS = 2500, THERMAL_SECS = 40, BREACH_SECS = 5;
+// LIE_LOW: with loot still in the vault, the job only ends once the whole crew has kept 300 m+ off for this long
+// (so a pair can go back for what their bags couldn't hold)
+const LIE_LOW = 150;
 const DROP_TTL = 120000, OFF_TTL = 60000, HOSTAGE_GAP = 20, SWAT_AT = 45, SWAT_GAP = 30, HACK_HITS = 3, HACK_STRIKES = 3;
 export const TITLE = 'The Lucky Arnett', PLACE = 'The Lucky Arnett casino';
 export const SETUPS = [
@@ -487,7 +490,9 @@ function hostages(f, dt, me, hy, closer, crew) {
   const left = H.HOSTAGES.map((_, i) => i).filter((i) => !hs[i]);
   if (anyUp || !anyNear || !left.length || f.vo && vaultEmpty(takenSet(f))) { L.hostT = 0; return; }
   L.hostT += dt;
-  if (L.hostT > HOSTAGE_GAP) { L.hostT = 0; const i = left[0]; once('hs' + i, { [P('f/hs/' + i)]: TS() }); }
+  // (a small crew can't keep someone upstairs and work the vault too: a pair gets 60 s between runners, 3 get 40, 4 get 20)
+  const gap = HOSTAGE_GAP * Math.max(1, 5 - Object.keys(obj(f.p) || {}).length);
+  if (L.hostT > gap) { L.hostT = 0; const i = left[0]; once('hs' + i, { [P('f/hs/' + i)]: TS() }); }
 }
 // SWAT: loud, in waves through the front door (and down the staff stairs once the vault's open); every game runs the
 // same units (same ids, same times), a kill anywhere takes one out everywhere
@@ -734,7 +739,7 @@ function closerTick(f, dt, crew, taken) {
   const inPlay = bags(f).length, got = delivered(f);
   const away = crew.every((p) => Math.hypot(p.x - H.CASINO.x, p.z - H.CASINO.z) > 300);
   L.awayT = away ? L.awayT + dt : 0;
-  if (!inPlay && got > 0 && (allTaken(taken) || L.awayT > 20)) { if (net.now() - num(f.t) > MIN_JOB) closeWith(true); return; }
+  if (!inPlay && got > 0 && (allTaken(taken) || L.awayT > LIE_LOW)) { if (net.now() - num(f.t) > MIN_JOB) closeWith(true); return; }
   if (!inPlay && got === 0 && allTaken(taken)) closeWith(false, 'All the loot was lost');
 }
 
@@ -773,7 +778,10 @@ function objective(f, me, hy, onFloorNow, inBack, taken, mine) {
   } else if (!f.vo) { text = 'Go back *down* to the vault.'; g = toBack; }
   else if (!vaultEmpty(taken) || !taken.has('n0') || !taken.has('n1')) {
     if (inBack) { text = `Grab the *loot*: carts, gold, the *Lucky Arnett*${!loud && !f.hk && !taken.has('s') ? ' (its case is wired: lifting it unhacked goes loud)' : ''}. Your bag holds ${fmt(BAG_CAP)}.`; g = null; }
-    else { text = 'The vault is open. Go *down* and grab the loot.'; g = toBack; }
+    else if (delivered(f) > 0) {
+      const left = H.LOOT.reduce((s, [k]) => s + (taken.has(k) ? 0 : valueOf(k, loud)), 0);
+      text = `*${fmt(left)}* is still down there: go back for it, or *lie low* away from the casino to end the job.`; g = toBack;
+    } else { text = 'The vault is open. Go *down* and grab the loot.'; g = toBack; }
   } else {
     const carriers = Object.entries(all).filter(([u, b]) => obj(b) && !b.d && u !== net.uid).map(([u]) => obj(f.p)?.[u]).filter(Boolean);
     text = carriers.length ? `Cover *${carriers.join(', ')}* to the drop-off.` : delivered(f) > 0 ? "The take is in. *Lie low* while it's counted." : 'Waiting for the crew...';
