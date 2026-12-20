@@ -51,7 +51,11 @@ export function playerDelta(st, s, now, inVeh) {
   const age = Math.min(LEAD, now - st.at);
   let due = false;
   if (now - st.at < 0.125) return null; // 8 Hz at most (bandwidth, 2026-12-18: was 10)
-  if (inVeh) { if (Math.abs(s[0] - L[0]) > 6 || Math.abs(s[2] - L[2]) > 6) due = true; } // the car carries them: its own record moves it
+  // the car carries them: its own motion record (cells/v) moves them on every screen, and the receivers put a driver or
+  // passenger where the car is (updateRemotes), so x/z only go with something else that's due. 60 m is a backstop for
+  // older clients during an update (they still ease towards s[0], s[2]: review NET-03; it was 6 m, a delta every 0.3 s
+  // at 20 m/s that every watcher downloaded and ignored)
+  if (inVeh) { if (Math.abs(s[0] - L[0]) > 60 || Math.abs(s[2] - L[2]) > 60) due = true; }
   else {
     const px = L[0] + (L[24] || 0) * age, pz = L[2] + (L[25] || 0) * age;
     if (Math.hypot(s[0] - px, s[2] - pz) > 0.5) due = true; // (2026-12-19: was 0.4; the receivers ease the correction in)
@@ -82,11 +86,20 @@ export function playerDelta(st, s, now, inVeh) {
 }
 
 // ---------- car motion ----------
-// rec: {x, y, z, h, vx, vz, vy, w, t, l, (p, r)}. Predicted pose (x, z, h) age seconds after rec, the way followNet
-// (main.js) carries a car on: straight at its velocity, turning at w.
-export function vehPredict(rec, age) {
-  const a = Math.min(LEAD, Math.max(0, age));
-  return { x: rec.x + rec.vx * a, z: rec.z + rec.vz * a, h: rec.h + (rec.w || 0) * a };
+// rec: {x, y, z, h, vx, vz, vy, w, t, l, (p, r)}. Predicted pose age seconds after rec, the way followNet (main.js)
+// carries a car on: its velocity turned with its heading at w (an arc, like carPredict for traffic), and its height at
+// vy. A straight line drifted off the outside of every corner (review NET-10: cars drawn 1.7-2.5 m off, planes more).
+// Sender (vehDelta) and receiver (followNet) must use the same guess, or resends go up.
+const P0 = { x: 0, z: 0, h: 0, y: 0, vx: 0, vz: 0 };
+export function vehPredict(rec, age, out = { ...P0 }) {
+  const a = Math.min(LEAD, Math.max(0, age)), w = rec.w || 0, vx = rec.vx || 0, vz = rec.vz || 0;
+  out.h = rec.h + w * a; out.y = (rec.y || 0) + (rec.vy || 0) * a;
+  if (Math.abs(w) < 1e-3 || (!vx && !vz)) { out.x = rec.x + vx * a; out.z = rec.z + vz * a; out.vx = vx; out.vz = vz; return out; }
+  // the velocity's own angle (a sliding car's isn't its heading), turned by w x a
+  const sp = Math.hypot(vx, vz), f0 = Math.atan2(vx, vz), f1 = f0 + w * a, k = sp / w;
+  out.x = rec.x + k * (Math.cos(f0) - Math.cos(f1)); out.z = rec.z + k * (Math.sin(f1) - Math.sin(f0));
+  out.vx = Math.sin(f1) * sp; out.vz = Math.cos(f1) * sp;
+  return out;
 }
 const VKEYS = ['x', 'y', 'z', 'h', 'vx', 'vz', 'vy', 'w', 't', 'l', 'p', 'r'];
 // st: {last, at}. rec: the motion record now. Returns the delta to send, or null.
@@ -96,8 +109,9 @@ export function vehDelta(st, rec, now) {
   if (now - st.at < 0.125) return null;
   const P = vehPredict(L, now - st.at);
   const moving = rec.vx || rec.vz || rec.w;
-  let due = Math.hypot(rec.x - P.x, rec.z - P.z) > 0.5 || Math.abs(rec.h - P.h) > 0.065 || Math.abs(rec.y - L.y) > 0.5 ||
-    rec.l !== L.l || Math.hypot(rec.vx - L.vx, rec.vz - L.vz) > 1 || (!moving && (L.vx || L.vz || L.w)) ||
+  // (the height and the velocity against the guess too: a car turning steadily or a plane climbing steadily is on it)
+  let due = Math.hypot(rec.x - P.x, rec.z - P.z) > 0.5 || Math.abs(rec.h - P.h) > 0.065 || Math.abs(rec.y - P.y) > 0.5 ||
+    rec.l !== L.l || Math.hypot(rec.vx - P.vx, rec.vz - P.vz) > 1 || (!moving && (L.vx || L.vz || L.w)) ||
     (rec.p !== undefined && (Math.abs(rec.p - (L.p || 0)) > 0.05 || Math.abs(rec.r - (L.r || 0)) > 0.05));
   if (!due && moving && now - st.at > LEAD * 0.9) due = true;
   if (!due) return null;

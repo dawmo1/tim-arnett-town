@@ -29,6 +29,45 @@ export const net = {
   rx: 0, rxOn: 0,
 };
 const rxCount = (v) => { if (net.rxOn) net.rx += JSON.stringify(v ?? null).length + 24; };
+// ---------- wire meter (the admin console's netinfo; review NET-IDEA-4) ----------
+// Every frame the game's database socket receives and sends, tallied by what it's about (cells/p, cells/a, vehicles,
+// cops, acks...), only while wire.on > 0 (netinfo turns it on for its sample; otherwise one counter check a frame).
+// The SDK picks up the global WebSocket when firebase-database.js loads (in connect()), so it's wrapped here first.
+export const wire = { on: 0, rx: {}, tx: {} };
+function wireCat(p) {
+  p = String(p || '').replace(/^\/+/, '').replace(/^rooms\/[^/]+\//, '');
+  const s = p.split('/');
+  if (s[0] === 'cells') return 'cells/' + (s[2] || '?');
+  return s[0] || '(root)';
+}
+function wireAdd(T, k, len) { const e = T[k] || (T[k] = { n: 0, b: 0 }); e.n++; e.b += len; }
+function wireRx(st, raw) {
+  if (typeof raw !== 'string') return wireAdd(wire.rx, 'binary', raw?.byteLength || raw?.size || 0);
+  if (st.left) { st.parts.push(raw); st.len += raw.length; if (--st.left) return; raw = st.parts.join(''); const len = st.len; st.parts = []; return wireRx1(raw, len); }
+  if (/^\d+$/.test(raw) && raw.length < 6 && +raw > 0) { st.left = +raw; st.len = raw.length; st.parts = []; return; } // (a long message comes as a count, then the pieces)
+  wireRx1(raw, raw.length);
+}
+function wireRx1(raw, len) {
+  let k = 'other';
+  try { const m = JSON.parse(raw), d = m.d || {}; if (m.t === 'd' && d.b && d.b.p !== undefined && !d.r) k = wireCat(d.b.p); else if (m.t === 'd' && d.r) k = 'acks'; else k = 'control'; } catch { k = 'other'; }
+  wireAdd(wire.rx, k, len);
+}
+function wireTx(raw) {
+  if (typeof raw !== 'string') return;
+  let k = 'other';
+  try { const m = JSON.parse(raw), d = m.d || {}; const a = d.a; k = m.t !== 'd' ? 'control' : a === 'p' || a === 'm' ? wireCat(d.b?.p) : a === 'q' || a === 'n' ? 'listen' : /^o/.test(a || '') ? 'onDisconnect' : 'control'; } catch { /* a piece of a long one */ }
+  wireAdd(wire.tx, k, raw.length);
+}
+(function tapSocket() {
+  const WS = globalThis.WebSocket;
+  if (!WS || WS.tatTap) return;
+  class Tap extends WS {
+    constructor(...a) { super(...a); const st = { left: 0, parts: [], len: 0 }; this.addEventListener('message', (e) => { if (wire.on) wireRx(st, e.data); }); }
+    send(d) { if (wire.on) wireTx(d); return super.send(d); }
+  }
+  Tap.tatTap = true;
+  try { globalThis.WebSocket = Tap; } catch { /* read-only global */ }
+})();
 let db, M, roomRef, meRef, A, au; // A: the firebase-auth module, au: our Auth
 // full-rate state of players in the cells we listen to: uid -> { s, at (ms, local clock), cell }. It wins over the
 // slow copy in players/{uid}/s, which is kept in slowS to fall back on when they leave our cells.
