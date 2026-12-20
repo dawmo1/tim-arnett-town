@@ -132,8 +132,9 @@ export const trackerPrice = (ti) => {
   const p = priceOf(ti); if (!p) return 0;
   // (about a quarter cheaper, Dain 2026-12-18: was 15% + $200 / 18% + $500 / 22% + $1,500, $300 at least; cars over
   // $100k 38% since Phase 5, review ECO-18: a stolen supercar registered for 17% made the dealer pointless)
-  const [k, add] = p < 5000 ? [0.12, 150] : p < 40000 ? [0.14, 400] : p < 100000 ? [0.17, 1200] : [0.38, 1200];
-  return Math.max(250, Math.round((p * k + add) / 50) * 50);
+  // (over $100k: 17% of the first $100k and half of the rest, so there's no jump at $100k: $150k ~29%, $300k ~39%)
+  const raw = p >= 100000 ? 17000 + (p - 100000) * 0.5 + 1200 : (([k, add]) => p * k + add)(p < 5000 ? [0.12, 150] : p < 40000 ? [0.14, 400] : [0.17, 1200]);
+  return Math.max(250, Math.round(raw / 50) * 50);
 };
 // a repair at a mod shop: by how badly it's hurt (engine / body health, dents, tyres, glass, lights), dearer for dearer
 // vehicles (Dain, 2026-12-14: was a flat $150). A scrape on a hatchback ~$100; a sedan nearly wrecked ~$2,000.
