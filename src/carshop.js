@@ -4,6 +4,7 @@
 // utility truck, the 6x6 cargo truck and the transport helicopter are sold (very dear) by Big Muddy Defense Surplus
 // (web/sites/surplus.js); the jets and tanks parked at the Arsenal are still only stolen.
 import { TYPES, V } from './vehicles.js';
+import { accOf, brakeOf, latGOf } from './handling.js';
 
 // the dealers (one website each)
 export const DEALERS = {
@@ -155,9 +156,10 @@ export function stats(ti) {
   const bar = (f) => { const a = lo(f), b = hi(f); return 0.12 + 0.88 * (b > a ? (f(T) - a) / (b - a) : 1); };
   return [
     ['Top speed', bar((t) => t.max)],
-    ['Acceleration', bar((t) => t.acc / Math.sqrt(t.mass))],
-    ['Braking', bar((t) => (t.acc * (t.brakeMul || 1)) / Math.sqrt(t.mass))],
-    ['Handling', bar((t) => t.turn * t.grip)],
+    // (road vehicles: the numbers handling.js really drives them by)
+    ['Acceleration', bar((t) => (air ? t.acc / Math.sqrt(t.mass) : accOf(t)))],
+    ['Braking', bar((t) => (air ? (t.acc * (t.brakeMul || 1)) / Math.sqrt(t.mass) : brakeOf(t)))],
+    ['Handling', bar((t) => (air ? t.turn * t.grip : latGOf(t) * Math.sqrt(t.turn)))],
   ];
 }
 // mph for the cards (T.max is m/s)

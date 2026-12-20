@@ -37,7 +37,9 @@ export function stepPlane(v, inp, dt, hitWalls) {
   sp += ((alive ? v.thr * thrust * ab : 0) - thrust * drag * (sp / vmax) ** 2 - 9.8 * Math.sin(v.pitch)) * dt;
   if (onGround) {
     const rough = land && [W.C.lawn, W.C.park, W.C.wood, W.C.sand, W.C.cemetery].includes(W.classAt(v.x, v.z));
-    sp -= (0.4 + (rough ? 1.2 : 0) + (inp.brake && v.thr === 0 ? (T.jet ? 11 : 6) : 0)) * dt;
+    // rolling out: the throttle closed drags it down (1.2 m/s²), and S brakes as soon as the lever is nearly shut
+    // (it used to wait for exactly 0, up to 2 s of rolling on toward the fence)
+    sp -= ((v.thr < 0.05 ? 1.2 : 0.4) + (rough ? 1.2 : 0) + (inp.brake && v.thr < 0.15 ? (T.jet ? 11 : 6) : 0)) * dt;
   }
   sp = clamp(sp, 0, vmax * (T.jet ? 1.6 : 1.3));
   const lift = smooth(T.stall * 0.7, T.stall, sp); // 0 = no lift .. 1 = flying
@@ -100,6 +102,7 @@ export function stepPlane(v, inp, dt, hitWalls) {
     v.y = Math.min(v.y, g2 + (T.jet ? 1500 : 900));
   }
   v.speed = sp; v.alt = v.y - g2; v.slip = 0; v.tilt = 0; v.steerIn = steer;
+  v.appr = approach(v);
   return impact;
 }
 
@@ -194,6 +197,40 @@ function makeSpots() {
       out.push({ id: `plane_${ri}_${i}`, kind: duster ? 'duster' : 'plane', color: duster ? 0xf2c230 : COLORS[i % COLORS.length], x: bx + ux * i * 16, z: bz + uz * i * 16, h });
     }
   });
+  return out;
+}
+// ---------- landing aid (DRV-IDEA-3) ----------
+// Low and slow in the air: the sink rate against what the gear takes (stepPlane's touchdown limit), and near a runway
+// lined up within ~35°, where it is, which way to steer and whether you're above or below a 3° glide path to its
+// threshold. ui.js setSpeedo shows it under the dial; null when it doesn't apply.
+let rwList = null;
+function runways() {
+  if (rwList || !W.D.index) return rwList || [MLI];
+  const rw = W.D.index.runways || [];
+  return (rwList = rw.some((r) => Math.hypot((r.x1 + r.x2) / 2 - (MLI.x1 + MLI.x2) / 2, (r.z1 + r.z2) / 2 - MLI.z1) < 2500) ? rw : [MLI, ...rw]);
+}
+const GLIDE = Math.tan((3 * Math.PI) / 180);
+export function approach(v) {
+  const T = v.T, sp = v.speed || 0, alt = v.alt ?? 0;
+  if (!(v.air > 0) || alt > 180 || sp > T.stall * 2.4) return null;
+  const lim = T.jet ? 7.5 : 6.5, sink = -(v.vy || 0), out = { sink, lim, rw: null };
+  let best = 1e9;
+  for (const r of runways()) {
+    const L = Math.hypot(r.x2 - r.x1, r.z2 - r.z1) || 1;
+    for (const dir of [1, -1]) { // landing toward x2 (from the x1 end) or toward x1
+      const ax = dir > 0 ? r.x1 : r.x2, az = dir > 0 ? r.z1 : r.z2, ux = ((r.x2 - r.x1) / L) * dir, uz = ((r.z2 - r.z1) / L) * dir;
+      const s = (v.x - ax) * ux + (v.z - az) * uz, off = (v.x - ax) * uz - (v.z - az) * ux;
+      if (s < -4500 || s > L * 0.5 || Math.abs(off) > 700) continue;
+      let herr = Math.atan2(ux, uz) - v.h; herr = Math.atan2(Math.sin(herr), Math.cos(herr));
+      if (Math.abs(herr) > 0.6 || Math.abs(off) >= best) continue;
+      best = Math.abs(off);
+      // steer at a point on the centreline 500 m ahead of us (the threshold once we're past it)
+      const ah = Math.max(s + 500, 0), tx = ax + ux * ah, tz = az + uz * ah;
+      let steer = Math.atan2(tx - v.x, tz - v.z) - v.h; steer = Math.atan2(Math.sin(steer), Math.cos(steer));
+      const dist = Math.max(0, -s), ideal = (dist + 250) * GLIDE; // aim 250 m past the threshold
+      out.rw = { dist, steer, glide: alt - ideal > Math.max(8, ideal * 0.25) ? 1 : ideal - alt > Math.max(6, ideal * 0.2) ? -1 : 0, name: r.name || '' };
+    }
+  }
   return out;
 }
 // The parked planes within reach of (px, pz) whose ground is loaded (main.js spawns the ones it doesn't have yet).

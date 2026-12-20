@@ -8,7 +8,7 @@ import { buildCarMesh, dent, crumple, unDent, GLASS, CRACKED, syncDents, scuffCa
 import { stepPlane, planeMesh, solidTop } from './planes.js';
 import { buildEbikeMesh } from './ebikemodel.js';
 import { jetMesh, tankMesh } from './military.js';
-import { spec as hspec } from './handling.js';
+import { spec as hspec, feel, driveCore } from './handling.js';
 
 // len / wid / hgt match the Blender models (assets/src/cars.py), which use real-world sizes for each class
 export const TYPES = [
@@ -25,7 +25,7 @@ export const TYPES = [
   // everyday
   { name: 'Hatchback', len: 4.28, wid: 1.79, hgt: 1.46, max: 30, acc: 13, turn: 2.1, grip: 7.2, mass: 1.0, hp: 90, hatch: true },
   { name: 'SUV', len: 5.05, wid: 2.0, hgt: 1.8, max: 31, acc: 12, turn: 1.8, grip: 7, mass: 1.7, hp: 130, suv: true },
-  { name: 'Pickup', len: 5.89, wid: 2.03, hgt: 1.96, max: 31, acc: 12, turn: 1.7, grip: 6.8, mass: 1.9, hp: 140, pickup: true },
+  { name: 'Pickup', len: 5.89, wid: 2.03, hgt: 1.96, max: 32, acc: 11, turn: 1.7, grip: 6.6, mass: 1.9, hp: 140, pickup: true },
   { name: 'Minivan', len: 5.21, wid: 1.99, hgt: 1.77, max: 29, acc: 11, turn: 1.8, grip: 6.8, mass: 1.7, hp: 120, minivan: true },
   // fun
   { name: 'Muscle car', len: 5.0, wid: 1.93, hgt: 1.42, max: 44, acc: 20, turn: 1.9, grip: 7.5, mass: 1.4, hp: 110, muscle: true },
@@ -34,7 +34,7 @@ export const TYPES = [
   { name: 'Monster truck', len: 5.9, wid: 2.8, hgt: 3.0, max: 34, acc: 16, turn: 1.6, grip: 7, mass: 3, hp: 260, monster: true },
   // work
   { name: 'Taxi', len: 4.86, wid: 1.85, hgt: 1.45, max: 32, acc: 13, turn: 1.9, grip: 7, mass: 1.2, hp: 100, taxi: true },
-  { name: 'Garbage truck', len: 9.0, wid: 2.5, hgt: 3.45, max: 22, acc: 6, turn: 1.1, grip: 6, mass: 4.5, hp: 300, cabbed: 'garbage' },
+  { name: 'Garbage truck', len: 9.0, wid: 2.5, hgt: 3.45, max: 20, acc: 5, turn: 1.1, grip: 6, mass: 4.5, hp: 300, cabbed: 'garbage' },
   { name: 'Tow truck', len: 6.9, wid: 2.4, hgt: 2.6, max: 27, acc: 8, turn: 1.3, grip: 6, mass: 3, hp: 220, cabbed: 'tow' },
   // emergency
   { name: 'Ambulance', len: 6.9, wid: 2.4, hgt: 2.9, max: 32, acc: 11, turn: 1.5, grip: 6.5, mass: 2.6, hp: 200, cabbed: 'ambulance', siren: true },
@@ -57,7 +57,7 @@ export const TYPES = [
   { name: 'Coupe', len: 4.7, wid: 1.83, hgt: 1.38, max: 39, acc: 17, turn: 2.1, grip: 8, mass: 1.25, hp: 95, seats: 1, snd: 'sports' },
   { name: 'Station wagon', len: 4.94, wid: 1.88, hgt: 1.5, max: 32, acc: 12, turn: 1.9, grip: 7, mass: 1.4, hp: 110, seats: 3 },
   { name: 'Luxury sedan', len: 5.26, wid: 1.92, hgt: 1.5, max: 38, acc: 15, turn: 1.9, grip: 7.6, mass: 1.6, hp: 120, seats: 3 },
-  { name: 'Supercar', len: 4.62, wid: 2.0, hgt: 1.14, max: 52, acc: 26, turn: 2.3, grip: 9.2, mass: 1.15, hp: 80, seats: 1, snd: 'sports' },
+  { name: 'Supercar', len: 4.62, wid: 2.0, hgt: 1.14, max: 52, acc: 24, turn: 2.3, grip: 9.2, mass: 1.15, hp: 80, seats: 1, snd: 'sports' },
   { name: 'Classic cruiser', len: 5.0, wid: 1.88, hgt: 1.47, max: 34, acc: 12, turn: 1.6, grip: 6.2, mass: 1.5, hp: 120, seats: 3, snd: 'muscle' },
   { name: 'Land yacht', len: 5.85, wid: 2.03, hgt: 1.42, max: 33, acc: 11, turn: 1.4, grip: 6, mass: 1.9, hp: 140, seats: 3, snd: 'muscle' },
   { name: 'Off-roader', len: 4.68, wid: 1.94, hgt: 1.86, max: 30, acc: 12, turn: 1.8, grip: 7.2, mass: 1.8, hp: 140, seats: 3, offroad: true },
@@ -94,7 +94,7 @@ export const TYPES = [
   { name: 'High-roof van', len: 5.98, wid: 2.06, hgt: 2.72, max: 28, acc: 9, turn: 1.55, grip: 6.4, mass: 2.4, hp: 160, seats: 1, van: true, eng: 'diesel' },
   { name: "'70s muscle", len: 5.2, wid: 1.92, hgt: 1.33, max: 41, acc: 19, turn: 1.8, grip: 7, mass: 1.6, hp: 120, seats: 3, muscle: true },
   { name: 'Pony car', len: 4.79, wid: 1.92, hgt: 1.38, max: 44, acc: 21, turn: 2.05, grip: 7.9, mass: 1.55, hp: 110, seats: 1, muscle: true },
-  { name: 'Grand tourer', len: 4.75, wid: 1.95, hgt: 1.29, max: 50, acc: 24, turn: 2.2, grip: 9, mass: 1.5, hp: 100, seats: 1, snd: 'sports', drive: 'rwd' },
+  { name: 'Grand tourer', len: 4.75, wid: 1.95, hgt: 1.29, max: 50, acc: 22.5, turn: 2.2, grip: 9, mass: 1.5, hp: 100, seats: 1, snd: 'sports', drive: 'rwd' },
   { name: 'Vintage roadster', len: 3.96, wid: 1.52, hgt: 1.2, max: 36, acc: 14, turn: 2.3, grip: 7.6, mass: 0.95, hp: 75, seats: 1, convertible: true, eng: 'sports' },
   { name: 'Rally car', len: 4.42, wid: 1.82, hgt: 1.5, max: 43, acc: 22, turn: 2.3, grip: 8.4, mass: 1.3, hp: 110, seats: 1, offroad: true, drive: 'awd', eng: 'sports' },
   { name: 'Drift coupe', len: 4.52, wid: 1.7, hgt: 1.29, max: 41, acc: 19, turn: 2.35, grip: 7.6, mass: 1.25, hp: 90, seats: 1, drive: 'rwd', eng: 'sports', tc: false },
@@ -107,7 +107,7 @@ export const TYPES = [
   { name: 'Cement mixer', len: 9.3, wid: 2.5, hgt: 3.7, max: 22, acc: 5.5, turn: 1.05, grip: 6, mass: 10, hp: 420, seats: 1, truck: true },
   { name: 'Bucket truck', len: 7.6, wid: 2.4, hgt: 3.0, max: 26, acc: 7.5, turn: 1.3, grip: 6.2, mass: 4, hp: 240, seats: 1, truck: true },
   { name: 'Rollback', len: 8.6, wid: 2.44, hgt: 2.6, max: 27, acc: 7.5, turn: 1.25, grip: 6.2, mass: 4.2, hp: 240, seats: 1, truck: true },
-  { name: 'Airport shuttle', len: 7.4, wid: 2.36, hgt: 2.95, max: 27, acc: 7.5, turn: 1.35, grip: 6.2, mass: 3.6, hp: 230, seats: 3, bus: true },
+  { name: 'Airport shuttle', len: 7.4, wid: 2.36, hgt: 2.95, max: 29, acc: 9, turn: 1.35, grip: 6.2, mass: 3.6, hp: 230, seats: 3, bus: true },
   { name: 'Party bus', len: 9.4, wid: 2.44, hgt: 3.1, max: 26, acc: 7, turn: 1.15, grip: 6, mass: 4.6, hp: 260, seats: 3, bus: true },
   { name: 'Go-kart', len: 2.0, wid: 1.3, hgt: 0.75, max: 20, acc: 13, turn: 2.9, grip: 9, mass: 0.2, hp: 45, seats: 0, open: true, eng: 'scooter', gears: 1 },
   { name: 'Cruiser bike', len: 2.45, wid: 0.95, hgt: 1.3, max: 40, acc: 16, turn: 2.4, grip: 8, mass: 0.4, hp: 55, bike: true, seats: 1, wheelie: false },
@@ -753,14 +753,8 @@ function stepTank(v, inp, dt) {
 const lvl = (v, k) => { const x = v.mods && v.mods[k]; return typeof x === 'number' ? x : 0; };
 export function tuneOf(v) {
   const e = lvl(v, 'engine'), s = lvl(v, 'suspension'), tr = lvl(v, 'trans'); // transmission: quicker shifts, a little more pull
-  return { acc: 1 + 0.1 * e + 0.05 * tr, max: 1 + 0.05 * e + 0.01 * tr, brake: 1 + 0.2 * lvl(v, 'brakes'), grip: 1 + 0.06 * s + (lvl(v, 'spoiler') ? 0.04 : 0), stiff: 1 + 0.25 * s, turbo: !!(v.mods && v.mods.turbo), armor: 1 - 0.1 * lvl(v, 'armor') };
+  return { acc: 1 + 0.1 * e + 0.05 * tr, max: 1 + 0.05 * e + 0.01 * tr, brake: 1 + 0.1 * lvl(v, 'brakes'), grip: 1 + 0.06 * s + (lvl(v, 'spoiler') ? 0.04 : 0), stiff: 1 + 0.25 * s, turbo: !!(v.mods && v.mods.turbo), armor: 1 - 0.1 * lvl(v, 'armor') };
 }
-// per-type character: loose = rear grip left under power in a slide, grip = cornering grip, roll = body lean
-function feel(T) {
-  return T._feel || (T._feel = T.muscle ? { loose: 0.7, grip: 0.95, roll: 1.15 } : T.name === 'Sports car' || T.convertible ? { loose: 1, grip: 1.12, roll: 0.6 }
-    : T.monster ? { loose: 0.85, grip: 1, roll: 1.3 } : T.bike ? { loose: 0.9, grip: 1.25, roll: 0 } : { loose: 0.9, grip: 1, roll: 1 });
-}
-const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const wrapA = (p) => (p > Math.PI ? p - 2 * Math.PI : p < -Math.PI ? p + 2 * Math.PI : p);
 // One tipping axis (v.fr roll / v.fp pitch) of a box on flat ground: CG height h = a|sin p| + b|cos p| gives stable
 // rests on the wheels, a side (or the nose) and the roof. Returns how fast a face slapped down this frame.
@@ -864,74 +858,16 @@ export function stepVehicle(v, inp, dt) {
   v.boosting = boosting;
   v.nitro = boosting ? Math.max(0, v.nitro - dt / (3.5 * (T.nitroMul || 1))) : Math.min(1, v.nitro + dt / 14);
   const tn = tuneOf(v), F = feel(T);
-  const fx = Math.sin(v.h), fz = Math.cos(v.h), rx = -Math.cos(v.h), rz = Math.sin(v.h);
-  let vf = v.vx * fx + v.vz * fz, vr = v.vx * rx + v.vz * rz;
-  const vf0 = vf;
   const alive = v.hp > 0 && v.sinkT === 0;
   const upset = !T.bike && (Math.abs(v.fr || 0) > 0.55 || Math.abs(v.fp || 0) > 0.6); // on its side or roof: no traction
   const grounded = !(v.air > 0) && !upset;
-  const thr = alive ? inp.throttle || 0 : 0, brk = alive ? inp.brake || 0 : 0;
-  // burnout: throttle and brake together at a standstill spin the rear wheels on the spot
-  v.burnout = grounded && thr > 0 && brk > 0 && Math.abs(vf) < 3;
-  v.spool = tn.turbo ? clamp((v.spool || 0) + (thr && grounded ? dt * 1.4 : -dt * 3), 0, 1) : 0;
-  if (v.burnout) vf *= Math.exp(-6 * dt);
-  else if (grounded) {
-    if (thr > 0) vf += T.acc * tn.acc * (1 + 0.15 * v.spool) * thr * dt * (vf < 0 ? 2.5 : 1) * (boosting ? 1.6 : 1);
-    // reverse tops out at 35% of top speed, never over 9 m/s (32 km/h); braking to a stop holds there 0.25 s
-    // before reverse takes over, so holding S to stop doesn't roll straight on backwards
-    if (brk > 0) {
-      if (vf > 0.5) { vf = Math.max(0, vf - T.acc * 2.4 * (T.brakeMul || 1) * tn.brake * dt); v.revHold = 0.25; }
-      else if (!thr) {
-        if (v.revHold > 0) { v.revHold -= dt; vf = 0; }
-        else vf = Math.max(-Math.min(T.max * 0.35, 9), vf - T.acc * 0.7 * dt);
-      }
-    } else v.revHold = 0;
-  }
-  // flat tyres: spikes burst all four (v.flat alone); shot ones are v.flats bits FL 1, FR 2, RL 4, RR 8 (carjack.js)
-  const nFlat = v.flats ? ((v.flats & 1) + ((v.flats >> 1) & 1) + ((v.flats >> 2) & 1) + ((v.flats >> 3) & 1)) : v.flat ? 4 : 0;
-  if (nFlat) { vf = Math.min(vf, T.max * (1 - 0.14 * nFlat)); vr *= 1 + dt * 0.2 * nFlat; }
   // grass, dirt and sand: extra drag and a much lower top speed than pavement
   const cls = grounded ? W.classAt(v.x, v.z) : -1;
   v.rough = cls === W.C.lawn || cls === W.C.park || cls === W.C.wood || cls === W.C.cemetery || cls === W.C.sand || cls === W.C.pitch;
-  const slipA = Math.atan2(vr, Math.abs(vf) + 0.5); // + = sliding to the car's right
-  if (grounded) {
-    vf -= vf * ((thr || brk) ? 0.12 : 0.7) * dt;
-    if (inp.handbrake) vf -= vf * 0.5 * dt; // locked rears swing the tail round; the car keeps sliding on
-    if (v.rough) vf -= vf * (T.offroad ? 0.25 : 0.9) * dt; // (off-road types: tractors, quads, 4x4s barely notice)
-    // sideways tyre force (m/s²); it fades a little once the tyres are past the limit, so grip lets go gradually
-    let cap = T.grip * sky.grip * tn.grip * F.grip * 5.5 * (1 - 0.3 * smooth(0.1, 0.45, Math.abs(slipA)));
-    if (inp.handbrake) cap *= 0.15; // rear wheels locked
-    else if (thr && Math.abs(slipA) > 0.12) cap *= F.loose; // power keeps a slide going
-    if (v.rough && !T.offroad) cap *= 0.8;
-    const cut = Math.min(Math.abs(vr), cap * dt);
-    vr -= Math.sign(vr) * cut;
-    vf -= Math.sign(vf) * cut * 0.12; // scrubbing sideways costs speed
-  } else if (upset && !(v.air > 0)) { vf *= Math.exp(-1.6 * dt); vr *= Math.exp(-1.6 * dt); } // grinding along on a side or the roof
-  // (an e-bike's assist cuts out at T.max, but it still freewheels faster down a hill)
-  const cap = T.max * tn.max * (boosting ? 1.25 : 1) * (v.rough ? (T.offroad ? 0.9 : 0.5) : 1) * (T.ebike && !thr ? 1.6 : 1);
-  if (vf > cap) vf = cap + (vf - cap) * Math.exp(-6 * dt);
-  const sp = Math.abs(vf);
-  let yaw = 0;
-  if (alive && v.burnout) yaw = (inp.steer || 0) * 1.6; // pivot on the front wheels
-  else if (alive && grounded) {
-    // steering gets calmer with speed; countersteer assist pulls the nose back toward where the car is going
-    yaw = (inp.steer || 0) * T.turn * clamp(vf / 5, -1, 1) * (1 - 0.45 * Math.min(1, sp / T.max)) * (inp.handbrake ? 1.6 : 1);
-    if (vf > 3) yaw -= slipA * (inp.handbrake ? 0.3 : 1.8);
-    // a flat on one side drags the car toward it (+ yaw turns left; the fronts tug harder)
-    if (v.flats && Math.abs(vf) > 1.5) { const f = v.flats, pull = ((f & 1) - ((f >> 1) & 1)) * 0.22 + (((f >> 2) & 1) - ((f >> 3) & 1)) * 0.12; yaw += pull * clamp(vf / 10, -1, 1.4); }
-  }
-  // spin: tires pull the turn rate toward what the steering asks for (heavy vehicles answer slower); a crash can overpower that
-  if (grounded || v.burnout) {
-    const gripK = (inp.handbrake ? 2.5 : T.grip * 1.4 * sky.grip) * Math.sqrt(clamp(1.3 / T.mass, 0.35, 1.2));
-    v.w = (v.w || 0) + (yaw - (v.w || 0)) * Math.min(1, gripK * dt);
-  } else v.w = (v.w || 0) * Math.exp(-(upset ? 2 : 0.6) * dt); // airborne: the spin just dies down
-  v.h += v.w * dt;
-  v.vx = fx * vf + rx * vr; v.vz = fz * vf + rz * vr;
-  const nfx = Math.sin(v.h), nfz = Math.cos(v.h);
   const ox = v.x, oz = v.z;
-  v.x += v.vx * dt; v.z += v.vz * dt;
-  v.speed = vf;
-  v.slip = v.burnout ? 12 : Math.abs(vr) + Math.abs(v.w - yaw) * 2;
+  // the driving itself (pure maths, handling.js: the bench runs the same code)
+  const { vf0, vf, vr, yaw, slipA, thr, brk } = driveCore(v, inp, dt, { tn, skyGrip: sky.grip, alive, grounded, upset, boosting, cop: v.mode === 'cop' });
+  const nfx = Math.sin(v.h), nfz = Math.cos(v.h);
   v.upset = upset;
   looks(v, thr, brk, inp, slipA, dt);
   v.tilt = T.bike ? clamp(-yaw * Math.abs(vf) * 0.03, -0.5, 0.5) : 0;
