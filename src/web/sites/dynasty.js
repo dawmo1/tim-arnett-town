@@ -6,7 +6,7 @@ import * as P from '../../property.js';
 import { listingMap } from '../../listmap.js';
 
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
-const FILTERS = [['all', 'All'], ['cheap', 'Apartments'], ['mid', 'Condos & lofts'], ['house', 'Houses'], ['high', 'High-end'], ['garage', 'Garages'], ['hangar', 'Hangars'], ['mine', 'Yours']];
+const FILTERS = [['all', 'All'], ['cheap', 'Apartments'], ['mid', 'Condos & lofts'], ['house', 'Houses'], ['high', 'High-end'], ['pent', 'Penthouses'], ['garage', 'Garages'], ['hangar', 'Hangars'], ['mine', 'Yours']];
 const SORTS = [['price', 'Price: low to high'], ['-price', 'Price: high to low'], ['town', 'Town'], ['-slots', 'Most garage space']];
 const state = { f: 'all', town: '', sort: 'price', open: null, msg: '', pin: null }; // (kept while the browser stays up)
 // a listing as the map (listmap.js) shows it: GTA V's Dynasty 8 map, every place for sale a blip
@@ -27,12 +27,22 @@ function thumb(p, w, h) {
   g.fillStyle = sky; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 3; i++) { g.fillStyle = 'rgba(255,255,255,.55)'; const x = R() * w, y = R() * h * 0.3; g.beginPath(); g.ellipse(x, y, 26 + R() * 20, 7, 0, 0, 7); g.fill(); }
   const ground = h * 0.8, lit = dusk ? '#ffd27a' : null;
-  const river = p.tier === 'high' && /river|quarry|valley|high point|steep/i.test(p.addr + (p.name || '') + p.id);
+  const river = (p.tier === 'high' || p.tier === 'pent') && /river|kone|putnam||quarry|valley|high point|steep/i.test(p.addr + (p.name || '') + p.id);
   if (river) { g.fillStyle = dusk ? '#3a4f7a' : '#5f8db0'; g.fillRect(0, ground - 6, w, h - ground + 6); g.fillStyle = '#4b6f3a'; g.fillRect(0, ground - 14, w, 8); }
   else { g.fillStyle = '#5c8a45'; g.fillRect(0, ground, w, h - ground); g.fillStyle = '#5d5d60'; g.fillRect(0, h - 12, w, 12); g.fillStyle = '#c9c4b6'; g.fillRect(0, h - 16, w, 4); }
   const win = (x, y, ww, hh, on) => { g.fillStyle = on && lit ? lit : dusk ? '#283452' : 'rgba(170,205,230,.95)'; g.fillRect(x, y, ww, hh); };
   const tree = (x) => { g.fillStyle = '#5a3d27'; g.fillRect(x - 2, ground - 22, 4, 22); g.fillStyle = pickOf(R, ['#3d6b33', '#4a7d3a', '#2f5d2a']); g.beginPath(); g.arc(x, ground - 30, 14, 0, 7); g.fill(); };
-  if (p.tier === 'cheap' || p.tier === 'mid' || (p.tier === 'high' && p.floors > 3)) {
+  if (p.tier === 'pent') { // a tower against the sky, the top floor all glass and lit gold, a crown on the roof
+    const fl = Math.min(16, Math.max(8, p.floors || 10)), bw = w * 0.34, fh = Math.min(14, (ground - 30) / (fl + 1)), bh = (fl + 1) * fh + 6, x0 = (w - bw) / 2;
+    g.fillStyle = pickOf(R, ['#c9c2b4', '#b9b2a6', '#d6d0c4']); g.fillRect(x0, ground - bh, bw, bh);
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x0 + bw - 6, ground - bh, 6, bh);
+    const cols = Math.max(4, Math.floor(bw / 9));
+    for (let f = 1; f <= fl; f++) for (let k = 0; k < cols; k++) win(x0 + 4 + k * ((bw - 8) / cols), ground - bh + 6 + f * fh, (bw - 8) / cols - 3, fh - 4, R() < 0.4);
+    g.fillStyle = dusk ? '#ffcf6a' : '#e9d9a6'; g.fillRect(x0 + 3, ground - bh + 4, bw - 6, fh - 2); // the penthouse floor
+    g.fillStyle = '#c8a24a'; g.fillRect(x0 - 4, ground - bh - 4, bw + 8, 5); g.fillRect(x0 + bw * 0.3, ground - bh - 14, bw * 0.4, 10); // the crown
+    g.fillStyle = '#3a2a22'; g.fillRect(w / 2 - 7, ground - 16, 14, 16);
+    g.fillStyle = '#1b1b1b'; g.font = `900 ${Math.round(h * 0.07)}px Arial`; g.textAlign = 'left'; g.fillStyle = '#c8a24a'; g.fillText('PENTHOUSE', 10, h * 0.12);
+  } else if (p.tier === 'cheap' || p.tier === 'mid' || (p.tier === 'high' && p.floors > 3)) {
     const fl = Math.min(14, Math.max(2, p.floors || 4)), bw = w * (p.tier === 'high' ? 0.38 : 0.62), fh = Math.min(16, (ground - 18) / fl), bh = fl * fh + 6, x0 = (w - bw) / 2;
     const col = p.tier === 'high' ? pickOf(R, ['#cfd6dc', '#b9c2c9', '#e2e4e2']) : p.tier === 'mid' ? pickOf(R, ['#8e4a32', '#9b5a3c', '#7c4430', '#a8a198']) : pickOf(R, ['#b9ab93', '#c9b9a0', '#9d8f7c', '#d1c7b5']);
     g.fillStyle = col; g.fillRect(x0, ground - bh, bw, bh);
@@ -90,6 +100,14 @@ function listView(root, api) {
   const sort = el('select', 'dynSel'); for (const [id, name] of SORTS) sort.append(new Option(name, id));
   sort.value = state.sort; sort.onchange = () => { state.sort = sort.value; api.rerender(); };
   bar.append(town, sort); root.append(bar);
+  { // the penthouses up top, as something to aim for (Phase 5, 2026-12-20)
+    const top = P.list.filter((q) => q.tier === 'pent' && P.listed(q)).sort((a, b) => b.price - a.price);
+    if (top.length && state.f !== 'mine') {
+      const strip = el('div', 'dynFeat'); strip.append(el('b', 'dynFeatH', 'Featured: the penthouses'));
+      for (const q of top) { const b = el('button', 'dynFeatC' + (P.isOwned(q.id) ? ' owned' : '')); b.type = 'button'; b.append(el('span', '', `${P.title(q)} · ${q.town}`), el('strong', '', P.isOwned(q.id) ? 'OWNED' : money(q.price))); b.onclick = () => { state.open = q.id; state.pin = q.id; state.msg = ''; api.rerender(); }; strip.append(b); }
+      root.append(strip);
+    }
+  }
   const sel = items.some((p) => p.id === state.pin) ? state.pin : null;
   const map = listingMap({ items: items.map(pinOf), sel, fit: !sel, zoom: 0.07, onPick: (id) => {
     if (state.pin === id) { state.open = id; state.msg = ''; api.rerender(); return; } // (picked twice: open it)
@@ -123,7 +141,7 @@ function detailView(root, api, p) {
   const row = el('div', 'dynRow'); row.append(badge(p), el('span', 'dynSlots', P.isHangar(p) ? `Hangar: ${slotText(p)}` : `Garage: ${slotText(p)}`)); side.append(row);
   side.append(el('p', 'dynBlurb', P.TIERS[p.tier].blurb));
   const feats = el('ul', 'dynFeats');
-  for (const f of P.isHangar(p) ? [`Room for ${slotText(p)}`, 'Land or taxi up to the apron spot in front of it to store a plane, helicopter, jet, tank or military truck you own', 'Roll them out from inside or from the phone', 'Spawn inside from the Play map', 'Big Muddy Defense Surplus delivers fighter jets, transport helicopters and military trucks here'] : p.tier === 'garage' ? [`${p.slots} parking bays`, 'Store any street car you drive in (no cop cars)', 'Raises how many cars you can own'] : ['Spawn here from the Play map', 'Sleep to heal up and save', 'Wardrobe: change your outfit for free', `Its own garage for ${p.slots} cars`]) feats.append(el('li', '', f));
+  for (const f of P.isHangar(p) ? [`Room for ${slotText(p)}`, 'Land or taxi up to the apron spot in front of it to store a plane, helicopter, jet, tank or military truck you own', 'Roll them out from inside or from the phone', 'Spawn inside from the Play map', 'Big Muddy Defense Surplus delivers fighter jets, transport helicopters and military trucks here'] : p.tier === 'garage' ? [`${p.slots} parking bays`, 'Store any street car you drive in (no cop cars)', 'Raises how many cars you can own'] : p.tier === 'pent' ? ['The top floor: 28 x 20 m of open plan under 4.4 m ceilings, glass from floor to ceiling', 'Crystal chandeliers, a long bar, a grand piano and a marble plunge pool', 'A bedroom suite behind a walnut screen, and room for every furniture extra', `A private garage for ${p.slots} cars`, 'Spawn here from the Play map. No fees, ever: yours for good'] : ['Spawn here from the Play map', 'Sleep to heal up and save', 'Wardrobe: change your outfit for free', `Its own garage for ${p.slots} cars`]) feats.append(el('li', '', f));
   side.append(feats);
   const own = P.isOwned(p.id);
   side.append(el('div', 'dynBig', own ? 'You own this' : money(p.price)));

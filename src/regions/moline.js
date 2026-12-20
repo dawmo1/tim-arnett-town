@@ -383,6 +383,7 @@ export default {
   props: [
     { id: 'mol-enterprise', name: 'Moline Enterprise Lofts', unit: 'Loft 210', addr: 'River Drive', town: 'Moline', tier: 'mid', price: 19500, slots: 2, x: 5402.1, z: 1497.5, h: -2.73, car: [5404.9, 1502.6, 0.5], floors: 5 },
     { id: 'mol-leclaire', name: 'The LeClaire', unit: 'Penthouse', addr: '19th Street', town: 'Moline', tier: 'high', price: 110000, slots: 4, x: 5528.6, z: 1699.2, h: -1.11, car: [5534.5, 1696.3, -4.26], floors: 14 },
+    { id: 'mol-kone', name: 'Kone Tower', unit: 'Sky Penthouse', addr: 'River Drive', town: 'Moline', tier: 'pent', price: 3400000, slots: 10, x: 5085, z: 1463.1, h: 3.14, car: [5078, 1468.6, 1.57], floors: 8 }, // (Phase 5 2026-12-20: the riverfront tower; door on its south side, the pad on the service road)
     { id: 'mol-28a', addr: '2935 28th Avenue A', town: 'Moline', tier: 'house', price: 26000, slots: 3, x: 6682.6, z: 4661.4, h: -2.12, car: [6687.6, 4660.9, 1.67], floors: 2 },
     { id: 'mol-6th', name: '6th Avenue Garage', addr: '6th Avenue', town: 'Moline', tier: 'garage', price: 12000, slots: 6, x: 5685.8, z: 1822.2, h: 0.46, car: [5690.3, 1830.2, 0.51], floors: 1 },    // hangars at Quad City International (property.js tier 'hangar'): the east ramp row north of runway 9/27 (OSM ways
     // 251261120, 929754540, 929754541) and the big corporate hangar on the west ramp (251650453), doors facing south

@@ -14,7 +14,7 @@
 // ---------- the catalogue ----------
 // parts: which rooms a category dresses ('home': apartments, lofts, houses, high-end; 'garage'; 'hangar').
 // tiers: only for those home tiers (a pool table needs the room). o: options [name, price, look] (look: read by build()).
-const T_BIG = ['mid', 'house', 'high'];
+const T_BIG = ['mid', 'house', 'high', 'pent'];
 export const CATS = [
   { k: 'wall', name: 'Walls', parts: ['home'], o: [
     ['Original'], ['Gallery White', 800, { wall: [0xf7f5f0, 'plaster', 2] }], ['Warm Greige', 1200, { wall: [0xd2c6b4, 'plaster', 2] }],

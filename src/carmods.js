@@ -10,6 +10,7 @@ import { paintMaterial, GLASS, finishPaint, glassMaterial, carMat, carSpace } fr
 import { paintMat, TYPES } from './vehicles.js';
 import * as fx from './fx.js';
 import { applyDecals } from './decals.js';
+import { censor, hateName } from './chatfilter.js';
 
 export const FINISHES = ['Gloss', 'Metallic', 'Matte', 'Pearlescent', 'Chrome'];
 export const RIMS = ['Stock', 'Five spoke', 'Multi spoke', 'Deep dish', 'Mesh', 'Turbine', 'Tri spoke', 'Split six', 'Steelie', 'Wire', 'Beadlock', 'Star'];
@@ -119,7 +120,13 @@ function neonMats(c) {
 }
 // plate: a per-text copy of the shared decal atlas with the plate area redrawn (taxi signs etc. keep their spots)
 // shortcut: one cached atlas per text ever shown (typing previews add a few), fine for a handful of plates
+// a plate the DMV takes (Phase 5, 2026-12-20): 1-8 of A-Z, 0-9 and spaces, nothing the chat filter stars out and no
+// hate-group names or numbers (chatfilter.js). Checked when it's bought and again when any car's plate is drawn, so a
+// plate that got through some other way reads REVOKED on every screen.
+export const cleanPlate = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 8);
+export function plateOk(t) { const c = cleanPlate(t); return !!c.trim() && c === String(t) && censor(c) === c && !hateName(c); }
 function plateMat(text, src) {
+  if (!plateOk(text)) text = 'REVOKED';
   return cached(`l${text}`, () => {
     const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
     if (src.map && src.map.image) g.drawImage(src.map.image, 0, 0);

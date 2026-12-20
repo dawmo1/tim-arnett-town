@@ -211,6 +211,9 @@ export default {
     { id: 'dav-mississippi', name: 'Mississippi Lofts', unit: 'Loft 604', addr: '106 East 3rd Street', town: 'Davenport', tier: 'mid', price: 18500, slots: 2, x: 315.5, z: 119.6, h: 3.14, car: [315.4, 126.7, -0.01], floors: 6 },
     { id: 'dav-edgewater', name: 'Edgewater on Third', unit: 'Unit 405', addr: 'West 3rd Street', town: 'Davenport', tier: 'mid', price: 16000, slots: 2, x: -127.9, z: 143.3, h: 0.01, car: [-128, 134.3, 3.16], floors: 5 },
     { id: 'dav-federal', name: 'Federal Street Garage', addr: 'Federal Street', town: 'Davenport', tier: 'garage', price: 14000, slots: 8, x: 1179.9, z: -122.3, h: -0.51, car: [1186.9, -126.8, 2.14], floors: 1 },
+    // penthouses (property.js tier 'pent', Phase 5 2026-12-20): The Putnam (1910, 12 storeys, Main & 2nd; a landmark model, so the
+    // door is a ring on the Main Street sidewalk outside its west wall, the garage pad in the curb lane)
+    { id: 'dav-putnam', name: 'The Putnam', unit: 'Crown Penthouse', addr: '215 North Main Street', town: 'Davenport', tier: 'pent', price: 4850000, slots: 10, x: 177.6, z: 215.7, h: 1.57, car: [172.2, 224, 3.14], floors: 12 },
   ],
   notes: 'Town agent pass 1 (Wave 2). Names: 16 real businesses/buildings by OSM id. Places: signs, murals, a 2nd St sculpture, riverfront trail furniture (LeClaire Park + Main Street Landing), Dillon plaza, streetscape-plan corners. Models: Kahl/Capitol, Union Station, Freight House, Dillon Memorial. Left: Main Street Landing play tower/splash pad (opened 2026, no kind for it), River Music Experience/Redstone model, wrong OSM heights (see docs).',
 };

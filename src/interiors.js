@@ -452,7 +452,9 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     spot(0, D2 - 4.1, 2.4, 'cage', 0); // buy and cash in chips (venues.js)
     neon(g, 'Slots', '#ff4081', 3, -W2 + 0.16, 3, 0, Math.PI / 2); neon(g, 'Blackjack', '#40c4ff', 3.4, -9, 3, D2 - 0.16, Math.PI); neon(g, bare ? 'Lone Wolf' : 'Belle Bar', '#ffd54f', 3, W2 - 0.16, 3.1, -6, -Math.PI / 2);
   } else if (store.fit) { // a room furnished by its owner module (biz.js: a business you own)
-    ({ clerk = null, counter = null } = store.fit({ g, box, cb, sign, basic, person, spot, wx, wz, w, d, CH }) || {});
+    let cars = null;
+    ({ clerk = null, counter = null, cars = null } = store.fit({ g, box, cb, sign, basic, person, spot, wx, wz, w, d, CH }) || {});
+    if (cars?.length) fx = { beams: [], car: null, turn: null, cars }; // (show cars: the crew hangout's garage floor, freed in drop)
   }
   const owner = `shop_${Math.round(x)}_${Math.round(y)}_${Math.round(z)}`;
   addBoxes(owner, boxes);
@@ -535,6 +537,8 @@ function fitBar(g, store, w, d, ins, CH, cb, spot, seat, person) {
 function drop(R) {
   removeBoxes(R.owner);
   if (R.fx?.car) { R.fx.car.parent?.remove(R.fx.car); freeCarMesh(R.fx.car); R.fx.car = null; } // (shared car geometry and materials: not the room's to dispose)
+  for (const c of R.fx?.cars || []) { c.parent?.remove(c); freeCarMesh(c); }
+  if (R.fx?.cars) R.fx.cars = null;
   for (const p of R.people) { disposeCharacter(p.ch); R.group.remove(p.ch.g); }
   scene.remove(R.group);
   // free what this shop made: box geometry, sign textures, the $ sprite's material (shared materials and the $ texture stay)

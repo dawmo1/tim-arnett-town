@@ -3,7 +3,8 @@
 //  - what can go on which gun, prices, and what each part does to the gun (stats live on the WEAPONS entries in
 //    main.js: applyStats sets mag / spread / range / dmg / scope and a `mod` record combat.js and main.js read)
 //  - one number per weapon says what's fitted (`code`, 18 bits: muzzle 2, sights 3, grip 2, mag 2, light 2, tracer 3,
-//    finish 4); a second says what you've bought (`owned`, 29 bits, one per paid part), saved as the profile's `gm`
+//    finish 4); a second says what you've bought (`owned`, 29 bits, one per paid part; the luxury finishes in the code number
+//    from bit 20, LUX_B), saved as the profile's `gm`
 //    ([code, owned] per weapon index) and the fitted code of the gun in hand rides in s[8] (weapon + 64 x code)
 //  - the parts drawn on the gun in anyone's hands (procedural meshes on the model's mount points: empties named
 //    rail_ / under_ / side_ / mag_ / maga_<model> from assets/src/weapons.py) and the finish (cached materials)
@@ -52,16 +53,28 @@ export const CATS = [
     { n: 'Crimson', p: 700, c: 0x9c1420, r: 0.4, m: 0.35 },
     { n: 'Hot pink', p: 700, c: 0xff4fa8, r: 0.45, m: 0.2 },
     { n: 'Gold plated', p: 15000, c: 0xd9a63a, r: 0.22, m: 1, all: true },
-    { n: 'Chrome', p: 9000, c: 0xeef1f5, r: 0.07, m: 1, all: true }] },
+    { n: 'Chrome', p: 9000, c: 0xeef1f5, r: 0.07, m: 1, all: true },
+    // the luxury finishes (Dain, 2026-12-20, Phase 5: something to spend a fortune on): one flat price on any gun, every
+    // part of it done over (all), a pattern laid on like the camo (lux: luxTex). Bought in `lux` below, not `owned`.
+    { n: '24K gold, hand engraved', p: 250000, flat: true, lux: 'gold', r: 0.3, m: 0.8, all: true, d: 'Solid gold plate with scrollwork cut into every part' },
+    { n: 'Platinum', p: 325000, flat: true, lux: 'plat', r: 0.25, m: 0.75, all: true, d: 'Brushed platinum with a polished engraved border' },
+    { n: 'Damascus steel', p: 400000, flat: true, lux: 'dama', r: 0.3, m: 0.9, all: true, d: 'Folded steel, the wave pattern etched up through the metal' },
+    { n: 'Royal filigree', p: 500000, flat: true, lux: 'royal', r: 0.25, m: 0.65, all: true, d: 'Black lacquer inlaid with gold filigree. The best there is' }] },
 ];
 export const CAT = Object.fromEntries(CATS.map((c) => [c.k, c]));
 const get = (code, c) => (code >>> c.b) & ((1 << c.w) - 1);
 const put = (code, c, v) => (code & ~(((1 << c.w) - 1) << c.b)) | ((v & ((1 << c.w) - 1)) << c.b);
 export const part = (code, k) => get(code | 0, CAT[k]);
 const ownBit = (c, i) => 1 << (c.o + i - 1);
+// Finishes 12-15 (the luxury ones) don't fit in `owned` (29 bits used, the rules allow numbers under 2^30), so what's
+// bought of them is kept in the save's code number from bit LUX_B up (the fitted code itself is 18 bits; s[8] carries only
+// those). isLux(C, i): option i of category C is kept there.
+const LUX0 = 12, LUX_B = 20;
+const isLux = (C, i) => C.k === 'fin' && i >= LUX0;
+const hasBit = (own, lux, C, i) => (isLux(C, i) ? !!((lux >>> (i - LUX0)) & 1) : !!(own & ownBit(C, i)));
 
 // what each gun takes (by model): option indices per category (0 is always there); a missing category = nothing to fit
-const ALL = { trc: [1, 2, 3, 4, 5], fin: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] };
+const ALL = { trc: [1, 2, 3, 4, 5], fin: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] };
 const FIN = { fin: ALL.fin };
 const PISTOL = { muz: [1, 2, 3], opt: [1], mag: [1, 2], lit: [1, 2], ...ALL };
 const FIT = {
@@ -85,31 +98,38 @@ export const canFit = (model, k, i) => i === 0 || !!(FIT[model] && FIT[model][k]
 // a part's price on this gun: dearer guns, dearer parts (a $12,000 minigun's gold costs more than a pistol's)
 export function price(w, k, i) {
   const o = CAT[k].opts[i]; if (!o || !o.p) return 0;
+  if (o.flat) return o.p; // (the luxury finishes: one price on any gun)
   const sc = Math.max(0.6, Math.min(2.2, 0.6 + (w.price || 400) / 3000));
   return Math.round((o.p * (k === 'trc' ? 1 : sc)) / 10) * 10;
 }
 
 // ---------- your guns: fitted + owned, per weapon index ----------
-const S = { code: [], own: [] };
+const S = { code: [], own: [], lux: [] };
 export const code = (i) => S.code[i] | 0;
-export const owned = (i, k, j) => j === 0 || !!((S.own[i] | 0) & ownBit(CAT[k], j));
+export const owned = (i, k, j) => j === 0 || hasBit(S.own[i] | 0, S.lux[i] | 0, CAT[k], j);
 export function fit(i, k, j) { S.code[i] = put(code(i), CAT[k], j); }
-export function buy(i, k, j) { if (j > 0) S.own[i] = (S.own[i] | 0) | ownBit(CAT[k], j); fit(i, k, j); }
-// the save: [code, owned, code, owned, ...] by weapon index (trailing unmodded guns left off); rules: numbers < 2^30
+export function buy(i, k, j) {
+  if (j > 0 && isLux(CAT[k], j)) S.lux[i] = (S.lux[i] | 0) | (1 << (j - LUX0));
+  else if (j > 0) S.own[i] = (S.own[i] | 0) | ownBit(CAT[k], j);
+  fit(i, k, j);
+}
+// the save: [code, owned, code, owned, ...] by weapon index (trailing unmodded guns left off); rules: numbers < 2^30.
+// The code number also carries the luxury finishes bought, from bit LUX_B (4 bits).
 export function data() {
   const out = []; let last = -1;
-  const n = Math.max(S.code.length, S.own.length);
-  for (let i = 0; i < n; i++) { const c = code(i), o = S.own[i] | 0; out.push(c, o); if (c || o) last = i; }
+  const n = Math.max(S.code.length, S.own.length, S.lux.length);
+  for (let i = 0; i < n; i++) { const c = code(i) | ((S.lux[i] & 15) << LUX_B), o = S.own[i] | 0; out.push(c, o); if (c || o) last = i; }
   return out.slice(0, (last + 1) * 2);
 }
 export function setData(a, count = 64) {
-  S.code = []; S.own = [];
+  S.code = []; S.own = []; S.lux = [];
   if (!Array.isArray(a)) return;
   for (let i = 0; i < Math.min(count, a.length >> 1); i++) {
     const own = Number.isFinite(a[i * 2 + 1]) ? a[i * 2 + 1] & 0x3fffffff : 0;
-    let c = Number.isFinite(a[i * 2]) ? a[i * 2] & 0x3ffff : 0;
-    for (const C of CATS) { const v = get(c, C); if (v && (v >= C.opts.length || !(own & ownBit(C, v)))) c = put(c, C, 0); } // (fitted only what was bought)
-    S.code[i] = c; S.own[i] = own;
+    const raw = Number.isFinite(a[i * 2]) ? a[i * 2] : 0, lux = (raw >>> LUX_B) & 15;
+    let c = raw & 0x3ffff;
+    for (const C of CATS) { const v = get(c, C); if (v && (v >= C.opts.length || !hasBit(own, lux, C, v))) c = put(c, C, 0); } // (fitted only what was bought)
+    S.code[i] = c; S.own[i] = own; S.lux[i] = lux;
   }
 }
 
@@ -298,6 +318,48 @@ function camo(kind) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
   return (camoTex[kind] = t);
 }
+// the luxury finishes' patterns (original designs, drawn here): engraved gold, brushed platinum with an engraved band,
+// Damascus waves, gold filigree on black lacquer. Tiling 256 px squares, laid on like the camo.
+const luxCache = {};
+function luxTex(kind) {
+  if (luxCache[kind]) return luxCache[kind];
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d');
+  let seed = kind.length * 7919 + 13; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // a scroll: a spiral with leaves off it, drawn at every wrap offset so the tile has no seams
+  const scroll = (cx, cy, r, turn, col, lw) => {
+    for (const [ox, oy] of [[0, 0], [N, 0], [-N, 0], [0, N], [0, -N], [N, N], [-N, -N], [N, -N], [-N, N]]) {
+      x.strokeStyle = col; x.lineWidth = lw; x.lineCap = 'round'; x.beginPath();
+      for (let a = 0; a < Math.PI * 3.2; a += 0.12) { const rr = r * (1 - a / (Math.PI * 3.6)); x.lineTo(ox + cx + Math.cos(a * turn) * rr, oy + cy + Math.sin(a * turn) * rr); }
+      x.stroke();
+      for (let k = 0; k < 4; k++) { const a = k * 1.7 + 0.4, px = ox + cx + Math.cos(a * turn) * r, py = oy + cy + Math.sin(a * turn) * r; x.beginPath(); x.ellipse(px, py, r * 0.32, r * 0.12, a * turn + 0.8, 0, Math.PI * 2); x.stroke(); }
+    }
+  };
+  if (kind === 'gold' || kind === 'plat') {
+    const g = x.createLinearGradient(0, 0, N, N);
+    if (kind === 'gold') { g.addColorStop(0, '#f1cf6a'); g.addColorStop(0.5, '#d9a63a'); g.addColorStop(1, '#f6dc86'); }
+    else { g.addColorStop(0, '#f2f4f6'); g.addColorStop(0.5, '#cfd3d8'); g.addColorStop(1, '#eceff2'); }
+    x.fillStyle = g; x.fillRect(0, 0, N, N);
+    if (kind === 'plat') { for (let i = 0; i < 400; i++) { x.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '120,126,134'},${0.08 + rnd() * 0.1})`; x.fillRect(0, rnd() * N, N, 1); } } // brushed lines
+    const cut = kind === 'gold' ? 'rgba(92,58,10,.85)' : 'rgba(70,76,84,.8)', hi = kind === 'gold' ? 'rgba(255,240,190,.7)' : 'rgba(255,255,255,.8)';
+    if (kind === 'gold') for (let i = 0; i < 9; i++) { const cx = rnd() * N, cy = rnd() * N, r = 18 + rnd() * 16, t = rnd() < 0.5 ? 1 : -1; scroll(cx + 1, cy + 1, r, t, hi, 1.4); scroll(cx, cy, r, t, cut, 2); }
+    else { for (const y of [40, 216]) { x.fillStyle = 'rgba(70,76,84,.55)'; x.fillRect(0, y - 14, N, 2); x.fillRect(0, y + 12, N, 2); for (let i = 0; i < 6; i++) scroll(i * 43 + 20, y, 10, i % 2 ? 1 : -1, 'rgba(70,76,84,.85)', 1.6); } }
+  } else if (kind === 'dama') {
+    const img = x.createImageData(N, N);
+    for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+      const u = (px / N) * Math.PI * 2, v = (py / N) * Math.PI * 2;
+      const w = Math.sin(v * 3 + Math.sin(u * 2) * 1.6 + Math.sin(u * 5 + v) * 0.5) * 0.5 + Math.sin(u * 1 + v * 2 + Math.sin(v * 4) * 0.8) * 0.5;
+      const t = 0.5 + 0.5 * Math.sin(w * 7), k = (60 + t * 150) | 0, o = (py * N + px) * 4;
+      img.data[o] = k; img.data[o + 1] = k + 3; img.data[o + 2] = k + 8; img.data[o + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+  } else { // royal: black lacquer, gold filigree, a gold dot border
+    x.fillStyle = '#101012'; x.fillRect(0, 0, N, N);
+    for (let i = 0; i < 7; i++) { const cx = rnd() * N, cy = rnd() * N, r = 20 + rnd() * 18, t = rnd() < 0.5 ? 1 : -1; scroll(cx, cy, r, t, '#d9a63a', 2.6); scroll(cx, cy, r * 0.55, -t, '#f2cf6a', 1.4); }
+    x.fillStyle = '#e6b94a'; for (let i = 0; i < 32; i++) { x.beginPath(); x.arc(i * 8 + 4, 4, 1.6, 0, 7); x.fill(); x.beginPath(); x.arc(i * 8 + 4, N - 4, 1.6, 0, 7); x.fill(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return (luxCache[kind] = t);
+}
 // camo is laid on in the model's own space from three sides (no UVs needed), so every part of the gun gets it
 function triplanar(m) {
   m.onBeforeCompile = (sh) => {
@@ -319,6 +381,7 @@ function finished(src, f) {
   if (m) return m;
   m = src.clone();
   if (F.camo) { m.map = camo(F.camo); m.color.set(0xffffff); m.roughness = 0.75; m.metalness = 0.1; triplanar(m); }
+  else if (F.lux) { m.map = luxTex(F.lux); m.color.set(0xffffff); m.roughness = F.r; m.metalness = F.m; triplanar(m); }
   else { m.map = null; m.color.setHex(F.c); m.roughness = F.r; m.metalness = F.m; }
   m.needsUpdate = true;
   finCache.set(key, m);

@@ -452,6 +452,16 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t('crewHq: a made-up time', 'DENY', 'PUT', HQ, { b: 'hq-dav', t: 5, by: 'bl' }, 'bl');
     await t('crewHq: the leader buys it (the game does this)', 'ALLOW', 'PUT', HQ, { b: 'hq-dav', t: TS, by: 'bl' }, 'bl');
     await t('crewHq: the leader moves it (the game does this)', 'ALLOW', 'PUT', HQ, { b: 'hq-mol', t: TS, by: 'bl' }, 'bl');
+    // hangout upgrades (Phase 5): u = the bits bought, a whole number 0-15, the leader only
+    await t('crewHq: the leader buys an upgrade (the game does this)', 'ALLOW', 'PUT', HQ + '/u', 1, 'bl');
+    await t('crewHq: the leader buys another (the game does this)', 'ALLOW', 'PUT', HQ + '/u', 9, 'bl');
+    await t('crewHq: a member buys an upgrade', 'DENY', 'PUT', HQ + '/u', 15, 'bm');
+    await t('crewHq: an outsider sets the upgrades', 'DENY', 'PUT', HQ + '/u', 15);
+    await t('crewHq: an upgrade bit past the four', 'DENY', 'PUT', HQ + '/u', 16, 'bl');
+    await t('crewHq: a fractional upgrade', 'DENY', 'PUT', HQ + '/u', 1.5, 'bl');
+    await t('crewHq: a negative upgrade', 'DENY', 'PUT', HQ + '/u', -1, 'bl');
+    await t('crewHq: upgrades as text', 'DENY', 'PUT', HQ + '/u', '15', 'bl');
+    await t('crewHq: the leader moves it, upgrades kept (the game does this)', 'ALLOW', 'PUT', HQ, { b: 'hq-dav', t: TS, by: 'bl', u: 9 }, 'bl');
     await t('crewHq: a member sells it', 'DENY', 'DELETE', HQ, null, 'bm');
     await t('crewHq: an outsider deletes it', 'DENY', 'DELETE', HQ, null);
     await t('crewHq: the leader sells it (the game does this)', 'ALLOW', 'DELETE', HQ, null, 'bl');

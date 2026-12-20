@@ -4,6 +4,7 @@ import { registerSite } from '../registry.js';
 import { h, esc, money } from '../cars.js';
 import * as fx from '../../fx.js';
 import { weaponThumb } from '../../weaponthumbs.js';
+import { CAT as GM_CAT } from '../../gunmods.js';
 
 registerSite({
   id: 'arms', name: 'Arnett Arms', url: 'www.arnettarms.com', color: '#a3261f', icon: '🎯',
@@ -23,6 +24,12 @@ registerSite({
       if (gm && gm.guns().length) { // the workshop: parts for the guns you own (src/gunmods.js through main.js gunModsApi)
         const b = h('button', 'cw-btn main', 'Customize your guns'); b.addEventListener('click', () => { work = -1; draw(); });
         const box = h('div', 'cw-item cw-armsWs'); box.append(h('div', 'cw-name', 'Gunsmith'), h('div', 'cw-where', 'Suppressors, red dots, holo sights and scopes, grips, bigger mags, lights and lasers, tracer colours, camo, gold and chrome. Fitted the moment you pay.'), b);
+        body.append(box);
+      }
+      { // the luxury finishes, shown to everyone as something to save up for (Phase 5, 2026-12-20)
+        const lux = GM_CAT.fin.opts.filter((o) => o.lux), box = h('div', 'cw-item cw-armsWs cw-armsLux');
+        box.append(h('div', 'cw-name', 'The Gold Room'), h('div', 'cw-where', 'Luxury finishes, hand done on any gun you own, every part of it. One price whatever the gun. Ask at the counter or in the Gunsmith.'));
+        for (const o of lux) box.append(h('div', 'cw-where', `<b>${esc(o.n)}</b> · ${money(o.p)} · ${esc(o.d)}`));
         body.append(box);
       }
       const groups = [['Weapons', (it) => it.weapon], ['Ammo', (it) => !it.weapon && !/crate|armor/i.test(it.label)], ['Crates', (it) => /crate/i.test(it.label)], ['Armor', (it) => /armor/i.test(it.label)]];
