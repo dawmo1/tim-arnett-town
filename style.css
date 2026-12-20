@@ -399,6 +399,8 @@ button { font: inherit; }
 #bountyBox[hidden] { display: none; }
 #combatBox { margin: 6px 0 4px auto; padding: 6px 12px 7px; background: linear-gradient(90deg, rgba(0,0,0,0), rgba(20,20,20,.85) 18%); border-right: 5px solid #ff3b30; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
 #combatBox[hidden] { display: none; }
+#passiveTag { margin: 4px 0 2px auto; width: max-content; padding: 4px 12px 5px; background: linear-gradient(90deg, rgba(0,0,0,0), rgba(20,20,20,.8) 18%); border-right: 5px solid #6ec6ff; font: 400 19px/1 var(--display); color: #9ed8ff; letter-spacing: 1.5px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+#passiveTag[hidden] { display: none; }
 #combatBox b { font: 400 22px/1 var(--display); color: #ff3b30; letter-spacing: 1.5px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
 #combatBox span { font: 600 13px/1.3 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; }
 /* crews (src/crews.js): the war score and the turf line / capture bar under the cash */
@@ -481,6 +483,11 @@ button { font: inherit; }
 /* feed: stacked black label boxes above the minimap, a small notification icon on the right */
 #feed { position: absolute; left: 22px; bottom: calc(var(--mmTop) + max(44px, var(--gpsH, 0px))); list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; width: calc(var(--mmw) + 16px); }
 #feed li { position: relative; background: var(--box); padding: 7px 34px 7px 12px; font-size: 17px; font-weight: 500; line-height: 1.25; text-shadow: none; animation: feedIn .25s ease-out, feedOut .4s ease-in 7.6s forwards; }
+#feed li.kill { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#feed li.kill b { font-weight: 700; }
+#feed li.kill.mine { background: rgba(150, 20, 20, .72); }
+#feed li.kill .kIco { display: inline-flex; font-style: normal; }
+#feed li.kill .kIco svg { width: 34px; height: 17px; display: block; }
 #feed li::after { content: ""; position: absolute; right: 11px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(circle, #fff 0 2px, transparent 2.5px); box-sizing: border-box; }
 @keyframes feedIn { from { transform: translateX(-24px); opacity: 0; } }
 @keyframes feedOut { to { opacity: 0; } }

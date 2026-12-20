@@ -40,7 +40,14 @@ export const COPS = {
   roadblock: [0, 0, 0, 0, 40, 28], // s between roadblocks (0 = none; was every 25 s from 3 stars, 15 at 5)
   swat: [0, 0, 0, 0, 1, 2], // SWAT vans
   heli: [false, false, false, false, true, true],
-  lose: [0, 8, 11, 14, 17, 21], // s out of sight (away from the last known spot) until they give up (was 15-35)
+  // Phase 4 (review CMB-10 / CMB-IDEA-4, 2026-12-20): 5 stars went in 21 s out of sight, so the search grows with the
+  // stars like GTA's: 1 star ~12 s, 5 stars 80 s (was 8, 11, 14, 17, 21). The clock only runs once you're clear of the
+  // last known spot (wanted.js SEARCH_R; a third as fast inside it), any sighting starts it over, and at 1 star it waits
+  // for a unit to be on the case (Phase 3).
+  lose: [0, 12, 25, 40, 60, 80], // s out of sight (away from the last known spot) until they give up
+  // how far the searching units spread round the last known spot (m), reached as the search runs on; each unit takes
+  // its own slice of the circle, and the middle drifts the way you were heading when they lost you
+  sweep: [0, 45, 80, 120, 170, 230],
 };
 // Where a new unit may come into the world: no player within NEAR m, and every player either SPAWN_FAR m off or with
 // a building / hill in the way from beyond SPAWN_MIN m. A unit that's done (chase over, roadblock or wreck timed out)
@@ -53,7 +60,9 @@ export const MAX_UNITS = 36, AREA_CAP = 16, AREA_R = 250, HARD_CAP = 48;
 let scene, ctx, nextId = Math.floor(Math.random() * 1e6), spawnT = 0, syncT = 0;
 const rbTimer = {}, since = {};
 // when each wanted player's helicopter went down: the next one only lifts off HELI_GAP ms later
-const heliDown = {}, HELI_GAP = 50000;
+const heliDown = {}, HELI_GAP = 35000; // (was 50 s: Phase 4)
+// each wanted player's search: when the police lost sight (host time) and which way they were going then
+const lostAt = {};
 export const HELI_HP = 300;
 const OFFICER_LOOKS = [[0xe0ac69, 0x1f3a93, 0x111111, 0x111111], [0x8d5524, 0x1f3a93, 0x111111, 0x111111], [0xffdbac, 0x1f3a93, 0x111111, 0x3b2314], [0xc68642, 0x1f3a93, 0x111111, 0x111111]];
 
@@ -350,7 +359,12 @@ export function hostUpdate(dt, players) {
     spawnT = 1;
     stockStations();
     for (const p of players) {
-      if (!p.alive || p.stars <= 0) { delete since[p.uid]; delete nextAt[p.uid]; continue; }
+      if (!p.alive || p.stars <= 0) { delete since[p.uid]; delete nextAt[p.uid]; delete lostAt[p.uid]; continue; }
+      if (!p.search) delete lostAt[p.uid];
+      else if (!lostAt[p.uid] || Math.hypot(lostAt[p.uid].x - p.lkx, lostAt[p.uid].z - p.lkz) > 1) { // (a new last known spot: a new search)
+        const sp = Math.hypot(p.vx || 0, p.vz || 0);
+        lostAt[p.uid] = { t: now, x: p.lkx, z: p.lkz, dx: sp > 2 ? p.vx / sp : 0, dz: sp > 2 ? p.vz / sp : 0, sp: Math.min(sp, 30) };
+      }
       since[p.uid] ??= now;
       // 1-3 stars: a few cruisers; 4: + roadblocks, a SWAT van and the helicopter; 5: everything, more of it (COPS)
       const want = COPS.cars[p.stars];
@@ -403,10 +417,19 @@ export function hostUpdate(dt, players) {
     let p = players.find((q) => q.uid === u.target && q.alive && q.stars > 0);
     if (!p) { p = players.find((q) => q.alive && q.stars > 0); if (p) u.target = p.uid; }
     if (!p || !p.search) return p;
-    // suspect is hiding: sweep around the last known spot instead of homing in on them
+    // suspect is hiding: sweep around the last known spot instead of homing in on them. The circle grows as the search
+    // runs on (COPS.sweep at the end of it), each unit keeps to its own slice of it (so they spread out instead of
+    // bunching on one corner), and the middle drifts the way the suspect was heading when they lost sight (a guess,
+    // never where they really are). Cars look for a street there.
     if (!u.sweep || now > u.sweep.until || Math.hypot(u.sweep.cx - p.lkx, u.sweep.cz - p.lkz) > 1) {
-      const a = Math.random() * Math.PI * 2, r = 8 + Math.random() * 35;
-      u.sweep = { cx: p.lkx, cz: p.lkz, x: p.lkx + Math.cos(a) * r, z: p.lkz + Math.sin(a) * r, until: now + 7000 };
+      const L = lostAt[p.uid], lose = COPS.lose[p.stars] || 10, run = L ? Math.min(1, (now - L.t) / 1000 / lose) : 0;
+      const R = 10 + (COPS.sweep[p.stars] || 40) * (0.25 + 0.75 * run), drift = L ? Math.min(R * 0.6, L.sp * (now - L.t) / 1000 * 0.35) : 0;
+      const cx = p.lkx + (L ? L.dx * drift : 0), cz = p.lkz + (L ? L.dz * drift : 0);
+      u.sec ??= (parseInt(String(u.id).replace(/\D/g, ''), 10) || 0) * 2.39996; // (golden angle: neighbours' slices sit apart)
+      const a = u.sec + (Math.random() - 0.5) * 1.6, r = R * (0.35 + 0.65 * Math.random());
+      let x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      if (u.kind < 2) { const q = W.nearestEdge(x, z, 60, (e) => e.cls !== 'service'); if (q) { x = q.x; z = q.z; } }
+      u.sweep = { cx: p.lkx, cz: p.lkz, x, z, until: now + (u.kind < 2 ? 9000 : 7000) };
     }
     return { ...p, x: u.sweep.x, z: u.sweep.z, sweeping: true };
   };

@@ -315,6 +315,16 @@ export const ZONE_MUL = { head: 2.5, body: 1, limb: 0.75 }; // limb = legs
 // hits from another player are scaled up by this before they're sent, so a pistol kills in about 6 body shots or
 // 3 to the head instead of 11 / 5 (GTA Online-ish), while the police and townspeople hurt you as before
 export const PVP_MUL = 1.8;
+// Damage falloff by range (review CMB-12 / CMB-IDEA-3): a weapon's fo = [start, end, min]: full damage out to start m,
+// then down in a straight line to min x at end m and beyond (out to the weapon's range, where a shot stops). Only ever
+// lowers damage, so the receiver's cap (main.js hitCap) still holds. No fo = full damage all the way (snipers, the
+// marksman rifle, melee). Per-weapon headshot: hs (default ZONE_MUL.head).
+export function fallMul(w, t) {
+  const f = w && w.fo;
+  if (!f || !(t > f[0])) return 1;
+  return t >= f[1] ? f[2] : 1 - (1 - f[2]) * (t - f[0]) / (f[1] - f[0]);
+}
+export const zoneMul = (w, zone) => (zone === 'head' && w && w.hs ? w.hs : zone ? ZONE_MUL[zone] : 1);
 const SEGS = [ // [bone a, bone b, radius, zone]
   ['hips', 'chest', 0.17, 'body'], ['chest', 'neck', 0.16, 'body'], // (stops short of the head sphere)
   ['upper_armL', 'forearmL', 0.065, 'body'], ['forearmL', 'handL', 0.055, 'body'], // (arms hang over the body: a body shot)
