@@ -398,8 +398,17 @@ function loading(on, label = '', mode = 'art') {
   requestAnimationFrame(() => requestAnimationFrame(() => loader.classList.remove('out')));
   return new Promise((r) => setTimeout(r, 650));
 }
-// streets around a fade-to-black move, but never wait more than 12 s: whatever is in by then is enough to stand on
-const preloadFade = (x, z, r = 200) => Promise.race([W.preload(x, z, r, loadProgress).catch((e) => console.warn('preload', e)), new Promise((res) => setTimeout(res, 12000))]);
+// streets around a fade-to-black move, but never wait more than 12 s: whatever is in by then is enough to stand on.
+// On a slow machine the target's own tile can still be missing then (you'd be put on a guess of the ground and end up
+// under it), so wait up to 8 s more for that one tile; and for 2.5 s after, a body that's under the ground is lifted
+// onto it (groundSnapT, voidTick), as the detailed ground and floors come in
+let groundSnapT = 0;
+const preloadFade = async (x, z, r = 200) => {
+  await Promise.race([W.preload(x, z, r, loadProgress).catch((e) => console.warn('preload', e)), new Promise((res) => setTimeout(res, 12000))]);
+  const key = `${Math.floor(x / 200)}_${Math.floor(z / 200)}`, t0 = performance.now();
+  while (!W.tiles.has(key) && performance.now() - t0 < 8000) await new Promise((res) => setTimeout(res, 100));
+  groundSnapT = 2.5;
+};
 function loadProgress(p) { loader.querySelector('.bar i').style.width = Math.round(p * 100) + '%'; const ib = document.querySelector('#intro .inBar i'); if (ib) ib.style.width = Math.round(p * 100) + '%'; }
 loading(true, 'Davenport, Iowa');
 
@@ -522,7 +531,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!(playing && !me.dead && !interior.room && !me.seat && acceptOffer(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh)) && !useStore() && !useAtm()) toggleVehicle(); }
   if (e.code === 'Space' && me.sky) pullChute();
   if (e.code === 'KeyR') startReload();
-  if (e.code === 'KeyN' && me.veh && me.veh.T.jet && !me.seat && !me.dead) mil.jetMissile(me.veh); // flying the jet: N fires a missile (not the radio)
+  if (e.code === 'KeyN' && me.veh && me.veh.T.jet && !me.seat && !me.dead) { if (me.shield > 0) dropShield(); mil.jetMissile(me.veh); } // flying the jet: N fires a missile (not the radio)
   else if (e.code === 'KeyN' && me.veh && !me.veh.T.bike) { const st = nextStation(); ui.flashPrompt(st.sub ? `📻 ${st.name} · ${st.sub}` : st.name); }
   if (e.code === 'KeyP') callMechanic();
   if (e.code === 'KeyV' && STORY && !me.veh && !me.dead && !typing && playing && !paused) story.rage.hit(); // story mode: a hit of Flynn's vape (rage.js)
@@ -570,7 +579,7 @@ addEventListener('mousedown', (e) => {
   const right = e.button === 2 || (e.button === 0 && (e.altKey || e.ctrlKey));
   if (right && e.button === 0) padAim = true;
   else if (e.button === 0) { mouseDown = true; clicked = true; clickAt = performance.now(); }
-  if (right && me.veh && me.veh.T.jet && !me.seat && !me.dead) { mil.jetMissile(me.veh); return; } // (military.js)
+  if (right && me.veh && me.veh.T.jet && !me.seat && !me.dead) { if (me.shield > 0) dropShield(); mil.jetMissile(me.veh); return; } // (military.js)
   if (right) { aiming = true; me.lockOn = findLockTarget(); me.lockT = 0; me.lockOff = { y: 0, p: 0 }; combat.resetLock(); }
 });
 let padAim = false;
@@ -1757,7 +1766,8 @@ net.handlers.event = (e) => {
       if (!e.np && !crews.allowed(e.from, 'hurt')) break; // no friendly fire in a crew unless the leader allows it (allies count as anyone) (src/crews.js)
       const r = !e.np && remotes.get(e.from), src = e.sx !== undefined ? { x: +e.sx, z: +e.sz, hy: e.hy } : r ? { x: r.x, z: r.z, hy: e.hy } : null;
       // (in a vehicle, a gunshot mostly hits the vehicle: wg = the shooter already saw it go through a window)
-      if (e.stun) { if (!me.veh && !me.dead) { knockMe({ x: +e.ix || 0, y: 0.5, z: +e.iz || 0 }, 4.5); fx.soundTaser(); } break; } // a taser (0.9.00)
+      // a taser (0.9.00): down for 3 s, then 6 s on your feet before another one can drop you (no chain-stunning)
+      if (e.stun) { if (!me.veh && !me.dead && !me.ch?.rag && !(performance.now() < (me.stunFree || 0))) { if (knockMe({ x: +e.ix || 0, y: 0.5, z: +e.iz || 0 }, 3)) me.stunFree = performance.now() + 9000; fx.soundTaser(); } break; }
       if (e.fire && !me.veh) burnPlayer(me.ch);
       const bu = e.by === 'the police' ? 'police' : e.np ? '' : e.from, dm = Math.min(+e.dmg || 0, hitCap(e));
       damageMe(e.m || e.wg || e.ix !== undefined ? dm : shotThroughVeh(dm, bu), String(e.by || 'someone'), e.by === 'the police' ? 'police' : e.np ? '' : e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null, src);
@@ -2293,12 +2303,22 @@ function explode(x, y, z, by, bu, origin, size = 1) {
   shake = Math.max(shake, 1.2 * Math.sqrt(size) * (1 - dc / (60 * Math.sqrt(size))));
   const R = 7.5 * Math.sqrt(size);
   egg.blast(x, y, z, R);
-  const dm = Math.hypot(me.x - x, me.z - z);
-  if (!me.dead && dm < R) damageMe(140 * (1 - dm / R) * blastThroughVeh(), by, bu, { x: ((me.x - x) / (dm || 1)) * 14, y: 8, z: ((me.z - z) / (dm || 1)) * 14 });
+  // (3D from the body's middle, and a wall or hill in between takes most of it; the shove fades with distance, so
+  // only a blast within about 5 m knocks you down)
+  const dm = Math.hypot(me.x - x, me.y + 1 - y, me.z - z);
+  if (!me.dead && dm < R) {
+    const k = 1 - dm / R, sh = blastShade(x, y, z, me.x, me.y + 1.2, me.z), dh = Math.hypot(me.x - x, me.z - z) || 1;
+    damageMe(140 * k * sh * blastThroughVeh(), by, bu, { x: ((me.x - x) / dh) * 16 * k * sh, y: (3 + 6 * k) * sh, z: ((me.z - z) / dh) * 16 * k * sh });
+  }
   if (me.veh && !me.seat) { const dv = Math.hypot(me.veh.x - x, me.veh.y + 1 - y, me.veh.z - z); if (dv < R) blastVehicle(me.veh, 150 * (1 - dv / R), bu || ''); }
   scare(x, z, 45, 'explosion'); startle(x, z, 60); scareTraffic(x, z, 90); blastProps(x, y, z, R + 1.5, !origin);
   if (origin) {
-    for (const w of walkers) { if (w.dead) continue; const d = Math.hypot(w.x - x, w.z - z); if (d < R) hurtWalker(w, 200, (w.x - x) / (d || 1), (w.z - z) / (d || 1), null, 16 * (1 - d / R) + 6); }
+    for (const w of walkers) {
+      if (w.dead) continue;
+      const d = Math.hypot(w.x - x, (w.y || 0) + 1 - y, w.z - z); if (d >= R) continue;
+      const sh = blastShade(x, y, z, w.x, (w.y || 0) + 1.2, w.z), dh = Math.hypot(w.x - x, w.z - z) || 1;
+      hurtWalker(w, 200 * sh, (w.x - x) / dh, (w.z - z) / dh, null, (16 * (1 - d / R) + 6) * sh);
+    }
     for (const v of vehicles) {
       if (v === me.veh || v.exploded || (v.driver && v.driver !== net.uid)) continue;
       const d = Math.hypot(v.x - x, v.y + 1 - y, v.z - z); // (a helicopter overhead is out of reach of a blast on the street)
@@ -2313,6 +2333,14 @@ function explode(x, y, z, by, bu, origin, size = 1) {
     }
   }
   if (isHost) for (const u of police.cops.values()) { const d = copDist(u, x, y, z); if (d < R) police.damageCop(u.id, 150 * (1 - d / R) * (u.kind === 3 ? 3 : 1)); }
+}
+// How much of a blast reaches a point: all of it in the open, 15% round a wall or a hill (looked at from the blast and
+// from 0.6 m towards the point, so a blast set off against a wall's face still reaches the near side)
+function blastShade(x, y, z, px, py, pz) {
+  if (py < W.groundHeight(px, pz) - 20) return 1; // (a room built under the street: the map's walls and hills aren't there)
+  if (W.lineOfSight(x, y + 0.4, z, px, py, pz)) return 1;
+  const l = Math.hypot(px - x, py - y, pz - z) || 1, f = Math.min(0.6, l * 0.5) / l;
+  return W.lineOfSight(x + (px - x) * f, y + 0.4 + (py - y - 0.4) * f, z + (pz - z) * f, px, py, pz) ? 1 : 0.15;
 }
 function copDist(u, x, y, z) { if (u.kind === 4) return 1e9; const P = police.posOf(u); return Math.hypot(P.x - x, (u.kind < 2 ? u.v.y : u.y || 0) - y, P.z - z); }
 // force: how hard the hit shoves them (bullets ~3, bat 7, cars and explosions much more)
@@ -2442,7 +2470,8 @@ function combatStart() { // (from startGame, once the profile is in: a page that
 }
 function regenHealth(dt) {
   sinceHurt += dt;
-  const on = playing && !me.dead && !me.ch.rag && sinceHurt > REGEN.delay && me.hp < REGEN.cap && !(me.swim && swim.breath() <= 0);
+  // (none while the police can see you from 2 stars up: a gunfight with them has to be won, not stood out)
+  const on = playing && !me.dead && !me.ch.rag && sinceHurt > REGEN.delay && me.hp < REGEN.cap && !(me.swim && swim.breath() <= 0) && !(wanted.stars >= 2 && !wanted.search);
   if (on) me.hp = Math.min(REGEN.cap, me.hp + REGEN.rate * drugs.regenMul() * dt);
   me.regen = on;
 }
@@ -2526,6 +2555,7 @@ function knockMe(vel, getUp = 2.2) {
 }
 function die() {
   endCombat(); // (the fight's over)
+  clearStickies();
   try { // (a heist bag drops where you fell: out of the car or plane you were in, on the floor under you, on the river)
     const bx = me.veh ? me.veh.x : me.x, bz = me.veh ? me.veh.z : me.z, by0 = me.veh ? (me.veh.y ?? me.y) + 1 : me.y + 0.5;
     heist.onMyDeath({ x: bx, z: bz, y: underY(bx, bz, by0) }); cheist.onMyDeath({ x: bx, z: bz, y: underY(bx, bz, by0) });
@@ -3042,6 +3072,7 @@ function applyHit(hit, w, d) {
   }
   else if (hit.kind === 'player') {
     const r = hit.ref, hy = hit.p.y - r.y;
+    if (r.shield) { fx.impact(hit.p, { x: -d.x, y: 0, z: -d.z }, 'metal'); return; } // spawn protected: their game ignores it, so no blood or hit marker here either
     shotHit(r.uid, w.dmg * zm * combat.PVP_MUL, hy);
     r.myHitAt = performance.now(); // (their death in the next moment is our kill: the kill marker)
     combat.react(r.ch, r.h, d.x, d.z, hy, 0.4); // (their own screen plays it too, and sends it on)
@@ -3173,6 +3204,7 @@ function melee(w) {
 }
 function meleeLand(n, mv, low) {
   const w = WEAPONS[me.weapon];
+  mv = combat.weaponMove(mv, w); // (the weapon's own damage, reach and knockback)
   lastAttack = performance.now();
   const fx_ = Math.sin(me.h), fz_ = Math.cos(me.h);
   const inFront = (x, z) => { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); return d < mv.range && (dx * fx_ + dz * fz_) / (d || 1) > 0.3; };
@@ -3188,7 +3220,7 @@ function meleeLand(n, mv, low) {
     return;
   }
   for (const u of police.cops.values()) if (u.kind === 2 && !u.dead && inFront(u.x, u.z)) { damageCopUnit(u, mv.dmg); landed(); return; }
-  for (const r of remotes.values()) if (!r.dead && !r.veh && !r.hideRoom && inFront(r.x, r.z)) {
+  for (const r of remotes.values()) if (!r.dead && !r.veh && !r.hideRoom && !r.shield && inFront(r.x, r.z)) { // (not a spawn-protected one: it wouldn't count)
     sendEvent('hit', { to: r.uid, dmg: r1(mv.dmg * combat.PVP_MUL), by: me.name, m: 1, hy: r1(hy), sx: r1(me.x), sy: r1(me.y + 1.4), sz: r1(me.z), ...(mv.down ? { ix: r1(fx_ * 7), iz: r1(fz_ * 7) } : {}) }); // a finisher knocks them over
     r.myHitAt = performance.now();
     combat.react(r.ch, r.h, fx_, fz_, hy, 0.6);
@@ -3296,7 +3328,7 @@ function fireFlame(w) {
   for (const wk of walkers) if (!wk.dead && inCone(wk.x, (wk.y || 0) + 1, wk.z)) { if (tick) { if (wk.mode === 'net') amb.hitMirror(wk, 6, fx_, fz, 0.5, 1); else hurtWalker(wk, 6, fx_, fz, null, 0.4); } setAlight(wk, true); }
   if (tick) {
     for (const u of police.cops.values()) if (u.kind === 2 && !u.dead && inCone(u.x, (u.y || 0) + 1, u.z)) { damageCopUnit(u, 8); if (u.ch) burnPlayer(u.ch, 2); }
-    for (const r of remotes.values()) if (!r.dead && !r.veh && !r.hideRoom && inCone(r.x, r.y + 1, r.z)) { sendEvent('hit', { to: r.uid, dmg: r1(9 * combat.PVP_MUL), by: me.name, m: 1, fire: 1 }); r.myHitAt = now; burnPlayer(r.ch); }
+    for (const r of remotes.values()) if (!r.dead && !r.veh && !r.hideRoom && !r.shield && inCone(r.x, r.y + 1, r.z)) { sendEvent('hit', { to: r.uid, dmg: r1(9 * combat.PVP_MUL), by: me.name, m: 1, fire: 1 }); r.myHitAt = now; burnPlayer(r.ch); }
     for (const v of vehicles) if (v !== me.veh && !v.exploded && !v.burnAt && inCone(v.x, v.y + 0.8, v.z)) {
       v.heat = (v.heat || 0) + 0.18;
       if (v.heat > 2.4 && !(v.driver && v.driver !== net.uid)) { v.hp = Math.min(v.hp, -v.T.hp * 0.5); v.burnAt = net.now(); v.burnBy = net.uid; v.mode = 'free'; writeVeh(v, true); }
@@ -3332,9 +3364,15 @@ function detonateSticky(g) {
 }
 function detonateStickies() {
   if (!stickies.length) return false;
+  if (me.shield > 0) dropShield(); // (setting them off ends spawn protection, like a shot)
   fx.soundUi('click');
   const list = [...stickies]; list.forEach((g, k) => setTimeout(() => { if (stickies.includes(g)) detonateSticky(g); refreshWeaponHud(); }, k * 90));
   return true;
+}
+// dying takes your placed sticky bombs with you (no setting them off from behind the new life's spawn protection)
+function clearStickies() {
+  for (const g of stickies) { scene.remove(g.m); const i = grenades.indexOf(g); if (i >= 0) grenades.splice(i, 1); }
+  stickies.length = 0;
 }
 function dropRemoteSticky(x, y, z) { // a remote player's sticky that just went off (their boom event)
   for (let i = grenades.length - 1; i >= 0; i--) { const g = grenades[i]; if (g.kind === 'sticky' && !g.mine && Math.hypot(g.x - x, g.y - y, g.z - z) < 1.5) { scene.remove(g.m); grenades.splice(i, 1); } }
@@ -3721,7 +3759,7 @@ function updatePlayer(dt) {
   if (wantFire && w.melee && cover.active()) cover.leave(); // a punch from cover: step out and throw it
   if (me.veh && (me.veh.T.jet || me.veh.T.tank) && !me.seat) { if (locked && still && !me.dead) milFire(dt); } // the jet's cannon, the tank's gun (military.js)
   else if (me.veh && me.veh.T.tank && me.seat === 1) { // the tank's roof machine gun
-    if (locked && still && !me.dead && mouseDown) { const p = mil.tankMG(me.veh, dt); if (p) { me.shotSeq++; me.shot = [r1(p.x), r1(p.y), r1(p.z)]; combat.shot(WEAPONS[me.weapon], false); } }
+    if (locked && still && !me.dead && mouseDown) { if (me.shield > 0) dropShield(); const p = mil.tankMG(me.veh, dt); if (p) { me.shotSeq++; me.shot = [r1(p.x), r1(p.y), r1(p.z)]; combat.shot(WEAPONS[me.weapon], false); } }
     clicked = false;
   }
   else if (wantFire && (me.cd <= 0 || w.melee) && !me.dead && !me.swim && !me.sky && !(me.veh && w.melee)) {
@@ -3754,6 +3792,10 @@ function underMap() {
   return y < W.terrainHeight(x, z) - 4;
 }
 function voidTick(dt) {
+  if (groundSnapT > 0) { // (just placed by a fade: preloadFade)
+    groundSnapT -= dt;
+    if (!me.veh && !me.swim && !me.rag && !me.ch?.rag && !interior.room && !me.dead && W.isLand(me.x, me.z)) { const g = W.groundHeight(me.x, me.z); if (me.y < g - 0.05) { me.y = g; me.vy = Math.max(0, me.vy || 0); } }
+  }
   voidT = underMap() ? voidT + dt : 0;
   if (voidT < 1.5 || me.rag || me.ch?.rag) return; // (a ragdoll lands first: it's put back once it's up)
   voidT = 0;
@@ -3761,7 +3803,7 @@ function voidTick(dt) {
   if (me.seat) return; // (a passenger goes where the driver's car goes: the driver's game puts it back)
   const x = v ? v.x : me.x, z = v ? v.z : me.z, at = W.standSpot(x, z, [], undefined) || { x, z }, gy = W.groundHeight(at.x, at.z);
   if (v) { v.x = at.x; v.z = at.z; v.y = gy + 0.2; v.vx = v.vz = v.vy = v.speed = v.w = 0; v.air = 0; me.x = v.x; me.z = v.z; me.y = v.y; writeVeh(v, true); }
-  else { me.x = at.x; me.z = at.z; me.y = gy + 0.05; me.vy = me.vx = me.vz = 0; me.grounded = true; me.fallTop = null; }
+  else { if (me.swim) { me.swim = false; swim.reset(); } me.x = at.x; me.z = at.z; me.y = gy + 0.05; me.vy = me.vx = me.vz = 0; me.grounded = true; me.fallTop = null; } // (a swimmer under dry land: out of the water too)
   unstick.reset();
   console.warn('under the map: put back on the ground', Math.round(x), Math.round(z));
 }
@@ -3973,7 +4015,7 @@ function footUpdate(dt, fwd, side) {
   const ox = me.x, oz = me.z;
   me.x += mx * speed * dt + Math.sin(me.h) * lunge; me.z += mz * speed * dt + Math.cos(me.h) * lunge;
   // walls of earth: steep steps block you (but you can climb out of the river onto the bank)
-  if (!interior.room && (W.offMap(me.x, me.z) || (W.isLand(me.x, me.z, me.y) && W.surfaceHeight(me.x, me.z, me.y) - me.y > (me.swim ? 1.9 : 0.7)))) { me.x = ox; me.z = oz; }
+  if (!interior.room && ((W.offMap(me.x, me.z) && !W.offMap(ox, oz)) || (W.isLand(me.x, me.z, me.y) && W.surfaceHeight(me.x, me.z, me.y) - me.y > (me.swim ? 1.9 : 0.7)))) { me.x = ox; me.z = oz; } // (already off the map, say out of an aircraft: free to walk, so you can get back)
   const p = W.pushOutCircle(me.x, me.z, 0.4, me.y);
   me.x = p.x; me.z = p.z;
   const pushers = [...vehicles];
@@ -4114,6 +4156,7 @@ function aimRoofGun(v, dt) {
 // the jet and the tank's weapons and gear, each frame you drive one (military.js)
 function milFire(dt) {
   const v = me.veh;
+  if (mouseDown && me.shield > 0) dropShield(); // (firing ends spawn protection, like a gun)
   if (v.T.tank) { if (mouseDown) mil.tankFire(v); return; }
   if (mouseDown) mil.jetCannon(v, dt, mil.lock.cand); else mil.jetCannonStop(v);
 }
@@ -4196,6 +4239,7 @@ function driveUpdate(dt, fwd, side) {
   v.preSp = Math.hypot(v.vx, v.vz); // (breakables.hitByCar: the speed going into a gas pump, before its box stops the car)
   const imp = stepVehicle(v, { throttle: gas ? cj.gas(v) : 0, brake: brk ? 1 : 0, steer: drunkSteer(dt, -side), handbrake: !v.T.heli && !v.T.plane && keys.has('Space'), nitro: shift && !v.T.heli && !v.T.plane, up: keys.has('Space'), down: shift }, dt);
   if (v.T.heli && heliCrash(v, imp)) return;
+  if (v.fenced && (v.T.heli || v.T.plane) && !(performance.now() < (v.fenceNote || 0))) { v.fenceNote = performance.now() + 5000; ui.flashPrompt('Edge of the map: turn back'); } // (vehicles.js airFence)
   if (v.T.jet || v.T.tank) milDrive(v, dt);
   if (v.ti === V.ROLLBACK || v.ti === V.TOW) rollback(v);
   if (!cj.engine(v, dt, gas)) engineSound(v, v.burnout ? 1 : fwd, dt); // (hotwiring: cranking and sparks instead)
@@ -4279,7 +4323,9 @@ function driveUpdate(dt, fwd, side) {
     const now = performance.now();
     for (const r of remotes.values()) {
       if (r.dead || r.veh || (r.hitCd || 0) > now || Math.abs(r.x - v.x) > 5 || Math.abs(r.z - v.z) > 5 || !hits(r.x, r.z)) continue;
-      sendEvent('hit', { to: r.uid, dmg: r1(Math.abs(v.speed) * 3), by: me.name, ix: r1(v.vx * 0.8), iz: r1(v.vz * 0.8) });
+      if (me.shield > 0) dropShield(); // (running someone down ends spawn protection, like a shot)
+      // with the square of the speed like the townspeople (x0.38 on their side: ~84 at 72 km/h, a kill from ~80 km/h)
+      sendEvent('hit', { to: r.uid, dmg: r1(Math.min(400, vs * vs * 0.55 * (v.T.mass > 2.5 ? 1.5 : 1))), by: me.name, ix: r1(v.vx * 0.8), iz: r1(v.vz * 0.8) });
       fx.blood(r.x, r.y + 1, r.z, Math.sin(v.h), Math.cos(v.h));
       r.hitCd = now + 1000;
     }
@@ -4450,7 +4496,7 @@ function updateRemotes(dt) {
 let peakStars = 0, survive5 = 0, robberyPrompt = '', robberyBar = null;
 function updateWantedLevel(dt) {
   peakStars = Math.max(peakStars, wanted.stars);
-  if (tickWanted(dt, me) === 'lost') { if (peakStars >= 4) goalDone('lose4'); if (peakStars >= 5) goalDone('lose5'); peakStars = 0; }
+  if (tickWanted(dt, me, net.uid) === 'lost') { if (peakStars >= 4) goalDone('lose4'); if (peakStars >= 5) goalDone('lose5'); peakStars = 0; }
   if (wanted.stars === 0) peakStars = 0;
   updateRobbery(dt);
 }
@@ -5192,6 +5238,7 @@ async function teleport(x, z, exact) {
     if (me.veh) ejectMe();
     if (me.ch.rag) release(me.ch);
     outOfRoom(); me.rag = null; me.move = null; me.enter = null;
+    if (me.swim) { me.swim = false; swim.reset(); } // (out of the water; landing in it starts a swim again on its own)
     me.x = sp.x; me.z = sp.z; me.y = y; me.vy = 0;
   }
   setTimeout(() => loading(false), 300);
@@ -5453,7 +5500,7 @@ function updateCamera(dt) {
   const vab = gunner ? 1 : vAim ? ab : 0, vSeat = vab > 0.01 ? seatPos(me.veh, me.seat || 0) : null; // (eases with the aim blend)
   if (vSeat) { tx += (vSeat.x - tx) * vab; tz += (vSeat.z - tz) * vab; }
   const diving = me.swim && swim.under() && !me.veh;
-  const ty = me.veh ? (vSeat ? me.veh.y + 1.7 + ((me.veh.T.bike ? vSeat.y + 1.45 : Math.max(vSeat.y + 1.25, me.veh.y + me.veh.T.hgt + 0.45)) - me.veh.y - 1.7) * vab : me.veh.y + 1.7) : diving ? me.y + swim.BODY + 0.35 : me.swim ? W.WATER_Y - 0.15 : me.y + 1.6 + 0.08 * ab;
+  const ty = me.veh ? (vSeat ? me.veh.y + 1.7 + ((me.veh.T.bike ? vSeat.y + 1.45 : Math.max(vSeat.y + 1.25, me.veh.y + me.veh.T.hgt + 0.45)) - me.veh.y - 1.7) * vab : me.veh.y + 1.7) : diving ? me.y + swim.BODY + 0.35 : me.swim ? W.WATER_Y + 0.25 : me.y + 1.6 + 0.08 * ab;
   let ty_ = ty;
   if (me.veh && !me.veh.T.heli) {
     if (!camLag || Math.hypot(camLag.x - tx, camLag.z - tz) > 20 || Math.abs(camLag.y - ty) > 12) camLag = { x: tx, z: tz, y: ty };
@@ -5514,7 +5561,7 @@ function updateCamera(dt) {
   camDist = camDist === null || want < camDist ? want : camDist + (want - camDist) * Math.min(1, dt * 4);
   const d = camDist;
   const camX = ax - dx * d, camZ = az - dz * d;
-  const floorY = interior.room ? interior.room.y + 0.35 : W.isLand(camX, camZ, ty_) ? W.groundHeight(camX, camZ, ty_) + 0.35 : diving ? W.terrainHeight(camX, camZ) + 0.3 : W.WATER_Y + 0.2;
+  const floorY = interior.room ? interior.room.y + 0.35 : W.isLand(camX, camZ, ty_) ? W.groundHeight(camX, camZ, ty_) + 0.35 : diving ? W.terrainHeight(camX, camZ) + 0.3 : W.WATER_Y + (me.swim ? 1.2 : 0.2); // (swimming: well over the surface, or the water plane at a grazing angle washes the screen out)
   const capY = !me.veh ? Math.min(camCap(ax, ty_, az, camX, camZ), interior.room?.ceil ? interior.room.y + interior.room.ceil : Infinity) : Infinity; // indoors: under the ceiling (modelfloors.js; your own place's rooms: room.ceil)
   camera.position.set(camX, Math.max(floorY, Math.min(capY, diving ? Math.min(W.WATER_Y - 0.12, ty_ - dy * d) : ty_ - dy * d)), camZ); // diving: the camera stays under with you
   if (!me.veh && !interior.room) camOutOfCars(camera.position); // (on foot by a car: never inside it, where its roof and doors vanish)

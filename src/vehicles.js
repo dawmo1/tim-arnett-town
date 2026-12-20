@@ -78,7 +78,7 @@ export const TYPES = [
   { name: 'Dirt bike', len: 2.15, wid: 0.8, hgt: 1.25, max: 36, acc: 19, turn: 2.8, grip: 8.5, mass: 0.32, hp: 50, bike: true, offroad: true, seats: 1 },
   { name: 'Golf cart', len: 2.5, wid: 1.22, hgt: 1.9, max: 8, acc: 4, turn: 2.4, grip: 7.5, mass: 0.5, hp: 60, open: true, seats: 3, snd: 'scooter' },
   { name: 'Jet ski', len: 3.3, wid: 1.22, hgt: 1.2, max: 30, acc: 15, turn: 2.0, grip: 2, mass: 0.45, hp: 70, boat: true, open: true, seats: 1 },
-  { name: 'Pontoon boat', len: 7.0, wid: 2.5, hgt: 2.4, max: 14, acc: 5, turn: 0.9, grip: 2, mass: 2.4, hp: 160, boat: true, open: true, seats: 3 },
+  { name: 'Pontoon boat', len: 7.0, wid: 2.5, hgt: 2.4, max: 14, acc: 5, turn: 0.9, grip: 2, mass: 2.4, hp: 160, boat: true, hull: 'disp', open: true, seats: 3 },
   // 0.8.00 (cars3.glb, fetched after the loading screen): everyday Midwest cars, work trucks and toys
   { name: 'Hot hatch', len: 4.26, wid: 1.8, hgt: 1.43, max: 41, acc: 19, turn: 2.3, grip: 8.4, mass: 1.15, hp: 90, seats: 3, eng: 'sports', drive: 'fwd' },
   { name: "'90s sedan", len: 4.72, wid: 1.72, hgt: 1.39, max: 29, acc: 11, turn: 1.9, grip: 6.6, mass: 1.25, hp: 100, seats: 3 },
@@ -624,7 +624,9 @@ function stepBoat(v, inp, dt) {
   const T = v.T, fx = Math.sin(v.h), fz = Math.cos(v.h), rx = -Math.cos(v.h), rz = Math.sin(v.h);
   let vf = v.vx * fx + v.vz * fz, vr = v.vx * rx + v.vz * rz;
   const alive = v.hp > 0, sp = Math.abs(vf);
-  const hump = Math.exp(-(((sp - 8) / 3.2) ** 2)), plane = clamp((sp - 9) / 7, 0, 1);
+  // a displacement hull (the pontoon) never climbs onto the plane: no hump to fight, so it reaches its top speed
+  const disp = T.hull === 'disp';
+  const hump = disp ? 0 : Math.exp(-(((sp - 8) / 3.2) ** 2)), plane = disp ? 0 : clamp((sp - 9) / 7, 0, 1);
   if (alive && inp.throttle) vf += T.acc * dt * (inp.nitro && v.nitro > 0 ? 1.7 : 1) * (1 - 0.35 * hump);
   if (alive && inp.brake) vf = Math.max(-8, vf - T.acc * (vf > 0 ? 1.1 : 0.8) * dt);
   vf -= vf * (0.3 + 0.3 * hump - 0.08 * plane) * dt; vr *= Math.exp(-(1.1 + 1.4 * (1 - plane)) * dt); // on the plane it carves wider
@@ -814,6 +816,32 @@ function looks(v, thr, brk, inp, slipA, dt) {
     v.rpm = (v.rpm || 0) + (target - (v.rpm || 0)) * Math.min(1, dt * (v.shiftT > 0 ? 9 : 14));
   } else v.rpm = (v.rpm || 0) + (clamp(Math.abs(vf) / (S.vg[0] * 0.6), 0, 1) - (v.rpm || 0)) * Math.min(1, dt * 10);
 }
+// The map's edge for aircraft (cars, boats and people already stop at it): within FENCE of the edge of the map's
+// rectangle a helicopter is pushed back in and a plane is turned round towards the middle, and none gets past the
+// edge itself (out there nothing is drawn, and a landing left you stuck in fog). v.fenced: in the band (main.js
+// shows a "turn back" note).
+const FENCE = 300;
+function airFence(v, dt) {
+  const I = W.D.index; if (!I) return;
+  const lo = (a) => a * 200, X0 = lo(I.tx0), X1 = lo(I.tx1 + 1), Z0 = lo(I.tz0), Z1 = lo(I.tz1 + 1);
+  // (o: which way is back in; k: how deep into the band, 0-1)
+  const dx = Math.max(X0 + FENCE - v.x, v.x - (X1 - FENCE), 0), dz = Math.max(Z0 + FENCE - v.z, v.z - (Z1 - FENCE), 0);
+  const ox = dx ? (v.x < (X0 + X1) / 2 ? 1 : -1) : 0, oz = dz ? (v.z < (Z0 + Z1) / 2 ? 1 : -1) : 0, k = Math.min(1, Math.max(dx, dz) / FENCE);
+  v.fenced = !!(ox || oz);
+  if (!v.fenced) return;
+  if (v.T.plane) {
+    if (v.air > 0) { // turn towards the middle of the map, about 45° a second
+      const want = Math.atan2((X0 + X1) / 2 - v.x, (Z0 + Z1) / 2 - v.z);
+      let d = want - v.h; d = Math.atan2(Math.sin(d), Math.cos(d));
+      v.h += clamp(d, -0.8 * dt, 0.8 * dt);
+    }
+  } else {
+    if (ox && v.vx * ox < 0) v.vx *= Math.exp(-4 * dt);
+    if (oz && v.vz * oz < 0) v.vz *= Math.exp(-4 * dt);
+    v.vx += ox * (6 + 30 * k) * dt; v.vz += oz * (6 + 30 * k) * dt;
+  }
+  v.x = clamp(v.x, X0 + 40, X1 - 40); v.z = clamp(v.z, Z0 + 40, Z1 - 40);
+}
 
 // Arcade car physics (the original model; Dain, 2026-12-08: "make it similar to what it was originally").
 // inp: {throttle, brake, steer, handbrake, nitro}. Returns impact speed against walls. World velocity is kept while
@@ -822,12 +850,12 @@ export function stepVehicle(v, inp, dt) {
   v.steerIn = inp.steer || 0;
   const T = v.T;
   if (T.boat) return stepBoat(v, inp, dt);
-  if (T.heli) return stepHeli(v, inp, dt);
+  if (T.heli) { const imp = stepHeli(v, inp, dt); airFence(v, dt); return imp; }
   if (T.plane) { // fixed 1/60 s steps: at a low frame rate one long step off a bump read as a nose-in crash (the old take-off crash)
     const n = Math.min(8, Math.max(1, Math.ceil(dt * 60 - 0.01)));
     let imp = 0, landed = 0, hit = null;
     for (let i = 0; i < n; i++) { imp = Math.max(imp, stepPlane(v, inp, dt / n, hitWalls) || 0); landed = Math.max(landed, v.landed || 0); hit = v.hit || hit; }
-    v.landed = landed; v.hit = hit; return imp;
+    v.landed = landed; v.hit = hit; airFence(v, dt); return imp;
   }
   if (T.tank) return stepTank(v, inp, dt);
   // nitro: a few seconds of extra push, refills slowly
@@ -849,7 +877,15 @@ export function stepVehicle(v, inp, dt) {
   if (v.burnout) vf *= Math.exp(-6 * dt);
   else if (grounded) {
     if (thr > 0) vf += T.acc * tn.acc * (1 + 0.15 * v.spool) * thr * dt * (vf < 0 ? 2.5 : 1) * (boosting ? 1.6 : 1);
-    if (brk > 0) { if (vf > 0.5) vf -= T.acc * 2.4 * (T.brakeMul || 1) * tn.brake * dt; else if (!thr) vf = Math.max(-T.max * 0.35, vf - T.acc * 0.7 * dt); }
+    // reverse tops out at 35% of top speed, never over 9 m/s (32 km/h); braking to a stop holds there 0.25 s
+    // before reverse takes over, so holding S to stop doesn't roll straight on backwards
+    if (brk > 0) {
+      if (vf > 0.5) { vf = Math.max(0, vf - T.acc * 2.4 * (T.brakeMul || 1) * tn.brake * dt); v.revHold = 0.25; }
+      else if (!thr) {
+        if (v.revHold > 0) { v.revHold -= dt; vf = 0; }
+        else vf = Math.max(-Math.min(T.max * 0.35, 9), vf - T.acc * 0.7 * dt);
+      }
+    } else v.revHold = 0;
   }
   // flat tyres: spikes burst all four (v.flat alone); shot ones are v.flats bits FL 1, FR 2, RL 4, RR 8 (carjack.js)
   const nFlat = v.flats ? ((v.flats & 1) + ((v.flats >> 1) & 1) + ((v.flats >> 2) & 1) + ((v.flats >> 3) & 1)) : v.flat ? 4 : 0;
@@ -860,7 +896,7 @@ export function stepVehicle(v, inp, dt) {
   const slipA = Math.atan2(vr, Math.abs(vf) + 0.5); // + = sliding to the car's right
   if (grounded) {
     vf -= vf * ((thr || brk) ? 0.12 : 0.7) * dt;
-    if (inp.handbrake) vf -= vf * 1.4 * dt;
+    if (inp.handbrake) vf -= vf * 0.5 * dt; // locked rears swing the tail round; the car keeps sliding on
     if (v.rough) vf -= vf * (T.offroad ? 0.25 : 0.9) * dt; // (off-road types: tractors, quads, 4x4s barely notice)
     // sideways tyre force (m/s²); it fades a little once the tyres are past the limit, so grip lets go gradually
     let cap = T.grip * sky.grip * tn.grip * F.grip * 5.5 * (1 - 0.3 * smooth(0.1, 0.45, Math.abs(slipA)));

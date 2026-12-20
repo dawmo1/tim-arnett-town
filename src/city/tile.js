@@ -260,6 +260,9 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
     const trimA = cutA ? cutA + 0.5 : 0, trimB = cutB ? cutB + 0.5 : 0;
     const big = BIG.has(e.cls), rural = L.a === 'rural';
     const lay = walkLayers(L, big, C3);
+    // a bridge's deck is drawn out to the back of its sidewalks: data.js bridgeDeck counts it as ground that far too
+    // (each side, + = the right of a->b; never less than the old width / 2 + 0.6)
+    if (e.bridge && e.deckR === undefined) { e.deckL = Math.max(hw + 0.6, hw + (L.sw.includes(-1) ? lay.at(-1)[1] : 0) + 0.25); e.deckR = Math.max(hw + 0.6, hw + (L.sw.includes(1) ? lay.at(-1)[1] : 0) + 0.25); }
     for (let k = 0; k < d.m - 1; k++) {
       const sa = Math.max(lo, d.s[k]), sb = Math.min(hi, d.s[k + 1]); if (sb - sa < 0.01) continue;
       const span = d.s[k + 1] - d.s[k] || 1, fa = (sa - d.s[k]) / span, fb = (sb - d.s[k]) / span;

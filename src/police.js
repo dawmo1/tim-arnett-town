@@ -17,7 +17,7 @@ export const cops = new Map();
 // ---------- tuning: everything about how hard the police are, by wanted level (index = stars, 0-5) ----------
 // 2026-12-04 evening: toughened a notch after the big nerf (Dain: nobody died standing in the open at 2-3 stars)
 // 2026-12-07 (Dain: "insanely weak even at 5 stars"): measured standing still in the open, 5 stars did 0.6 HP/s and
-// never killed (the player takes 0.45 of every hit, and with a hit only every few seconds health regen undid it).
+// never killed (the player took 0.45 of every hit then, 0.38 since 2026-12-11 (main.js damageMe), and with a hit only every few seconds health regen undid it).
 // Now, counted from their first shot, standing in the open: 2 stars hurts (a minute or two), 3 kills in ~25 s, 4 in
 // ~12 s, 5 in ~6 s. Moving (moveMul), being in a car and distance cut it a lot; cover stops a shot outright (main.js).
 // (2026-12-07 before: shooters 1-4, aim 2.2-1.4 s, cdMul 1.45-1.08, acc 0.08-0.125, carAcc 0.05-0.1, heliAcc 0.06-0.07,
@@ -35,7 +35,7 @@ export const COPS = {
   acc: [0, 0, 0.27, 0.36, 0.44, 0.5], // an officer's hit chance up close at a suspect standing still (SWAT +0.06)
   carAcc: [0, 0, 0.14, 0.21, 0.27, 0.33], // from a car
   heliAcc: [0, 0, 0, 0, 0.3, 0.4], // from the helicopter
-  dmg: [0, 0, 10, 12, 15, 18], // per hit, + up to 2 (the player takes 0.45 of it; armor soaks most of that)
+  dmg: [0, 0, 10, 12, 15, 18], // per hit, + up to 2 (the player takes 0.38 of it, main.js damageMe; armor soaks most of that)
   carFire: [false, false, false, true, true, true], // fire from a moving car (1-2 stars: only once stopped)
   roadblock: [0, 0, 0, 0, 40, 28], // s between roadblocks (0 = none; was every 25 s from 3 stars, 15 at 5)
   swat: [0, 0, 0, 0, 1, 2], // SWAT vans
@@ -508,7 +508,7 @@ export function hostUpdate(dt, players) {
     if (u.ramCd <= 0 && Math.abs(v.speed) > 6) {
       for (const q of players) {
         if (!q.alive || q.inVeh) continue;
-        if (circles(v).some((c) => Math.hypot(c.x - q.x, c.z - q.z) < c.r + 0.5)) { ctx.damagePlayer(q.uid, Math.abs(v.speed) * 3, 'the police'); u.ramCd = 1; }
+        if (circles(v).some((c) => Math.hypot(c.x - q.x, c.z - q.z) < c.r + 0.5)) { ctx.damagePlayer(q.uid, Math.min(400, v.speed * v.speed * 0.55), 'the police'); u.ramCd = 1; }
       }
     }
     // shoot from the side window only (no shooting through the windshield)
@@ -844,6 +844,17 @@ export function render(dt, isHost, t, cam = null, farDist = 1e9) {
   }
 }
 
+// Is anyone on the case? 2 = a unit within r of (x, z), 1 = a unit out after uid, 0 = none yet (wanted.js: the
+// search clock waits for them, so low stars don't run out before a car has even turned up)
+export function onCase(uid, x, z, r = 400) {
+  let k = 0;
+  for (const u of cops.values()) {
+    if (isDown(u) || u.parked) continue;
+    if (u.target === uid) k = 1;
+    const P = posOf(u); if ((u.target === uid || !u.target) && Math.hypot(P.x - x, P.z - z) < r) return 2;
+  }
+  return k;
+}
 // Police eyes: cars and officers see in a cone, the helicopter sees all around.
 export function viewers() {
   const out = ctx.extraViewers ? ctx.extraViewers() : [];
