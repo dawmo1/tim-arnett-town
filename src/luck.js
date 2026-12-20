@@ -19,6 +19,7 @@
 // Admins: `luck <player>` reads it, `luck off | on` switches the whole layer for everyone (econ o.lk).
 
 export const T = {
+  BOOST_X: 10, // a boosted win brings at most 10x the bet in profit (so a $500 spin can't be boosted into a $12k line)
   BEGIN: 40, RAMP_END: 200, BEGIN_RTP: 1.15, BEGIN_MAX_BET: 2500, BEGIN_CAP: 15000,
   BITE_MIN: 10000, BITE_X: 4, BITE_WINS: 0.5, BITE_W: 1 / 3,
   CB_PLAYS: 5, CB_RTP: 1.12, CB_SHARE: 0.25, CB_MAX: 20000,
@@ -55,7 +56,7 @@ export function want(bet, rtp = 0.96) {
   if (!C.on() || !(bet > 0)) return none;
   const guest = C.guest();
   if (L.t && C.now() - L.t > T.AWAY && L.n >= T.BEGIN && !guest && !L.wb) { L.wb = T.WB_PLAYS; L.wp = T.WB_CAP; L.t = C.now(); dirty = true; } // back after a week
-  const boost = (target, cap, tag) => (cap > 0 ? { W: Math.max(1, target / Math.max(0.5, rtp)), cap, tag } : none);
+  const boost = (target, cap, tag) => (cap > 0 ? { W: Math.max(1, target / Math.max(0.5, rtp)), cap: Math.min(cap, T.BOOST_X * bet), tag } : none);
   if (L.w > 0 && bet >= T.BITE_MIN && (bet >= T.BITE_X * usual() || bet >= T.BITE_WINS * L.w)) return { W: T.BITE_W, cap: Infinity, tag: 'bite' };
   if (guest) return none;
   if (L.c > 0 && bet <= Math.max(T.BEGIN_MAX_BET, usual() * 1.5)) return boost(T.CB_RTP, L.cb, 'comeback');
