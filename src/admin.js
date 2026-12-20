@@ -4,7 +4,7 @@ import * as W from './world.js';
 import { TYPES } from './vehicles.js';
 import { sky, msToHour } from './daynight.js';
 import * as ui from './ui.js';
-import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport, banUser, unbanUser, listBans, uidOfAccount, PERMA, readProfile, richest } from './net.js';
+import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport, banUser, unbanUser, listBans, uidOfAccount, PERMA, readProfile, richest, wire } from './net.js';
 import { forgetImages, imageIds } from './decals.js';
 import * as crews from './crews.js';
 import { applyEcon } from './econ.js';
@@ -338,14 +338,25 @@ const CMDS = {
       print(`#${i + 1}  ${x.name}${x.raw !== x.name ? ' (typed: ' + x.raw + ')' : ''}${net.admins[x.uid] ? ' [ADMIN]' : ''}  ·  ${x.uid.slice(0, 8)}  ·  ${where}`);
     });
   } },
-  netinfo: { a: 1, help: 'Online sync: shared cells, your group and host, mirrored people and cars, data received', run() {
+  netinfo: { a: 1, use: '[seconds]', help: 'Online sync: shared cells, your group and host, mirrored people and cars, and what each stream costs (received and sent, by path)', run(a) {
     const i = C.netInfo(), names = (uids) => uids.map((u) => (playersList().find((x) => x.uid === u) || { name: u.slice(0, 6) }).name).join(', ');
     print(`online ${net.online ? 'yes' : 'no'}${net.online ? (net.connected ? ', connected' : ', DISCONNECTED') : ''}  ·  cells ${net.cells ? 'ON' : 'OFF (shared traffic and people are off: the database rules are not published)'}`);
     print(`group (${i.group.length}): ${names(i.group)}  ·  cop host: ${names([i.host])}${i.isHost ? ' (you)' : ''}`);
     const s = i.amb;
     print(`people: ${s.mirrorPeds} mirrored, ${s.pubPeds} sent  ·  traffic: ${s.mirrorCars} mirrored, ${s.pubCars} sent  ·  ${s.mirroring ? 'following the host\'s crowd' : 'running our own crowd'}  ·  police units here: ${i.cops}`);
-    print(`listening to ${i.cells} cells  ·  measuring data received for 5 s…`, 'dim');
-    rxSample(5000).then((b) => print(`received ≈ ${(b / 1024 / 5).toFixed(1)} KB/s (${(b / 1024).toFixed(0)} KB in 5 s)`));
+    const secs = Math.max(3, Math.min(120, +a[0] || 10));
+    print(`listening to ${i.cells} cells  ·  measuring the connection for ${secs} s…`, 'dim');
+    wireSample(secs * 1000).then(({ rx, tx, ms }) => {
+      const h = 3600000 / ms, m = 60000 / ms, mb = (b) => (b * h / 1048576).toFixed(2);
+      const tot = (T) => Object.values(T).reduce((q, e) => ({ n: q.n + e.n, b: q.b + e.b }), { n: 0, b: 0 });
+      const table = (T, what) => {
+        const all = tot(T);
+        print(`${what}: ${mb(all.b)} MB/h  (${(all.b / 1024 / (ms / 1000)).toFixed(1)} KB/s, ${Math.round(all.n * m)} messages/min)`);
+        for (const [k, e] of Object.entries(T).sort((x, y) => y[1].b - x[1].b)) print(`   ${k.padEnd(14)} ${mb(e.b).padStart(6)} MB/h  ${String(Math.round(e.n * m)).padStart(5)}/min  ${Math.round(e.b / e.n)} B each`, 'dim');
+      };
+      table(rx, 'received'); table(tx, 'sent');
+      print('(acks: the server answering each of our writes; received counts toward the database bill)', 'dim');
+    });
     for (const n of notes) print(n, 'err');
   } },
   ghosts: { a: 1, help: 'Every player record online, and why each one is or isn\'t on your screen', run() {
@@ -573,8 +584,15 @@ const notes = [];
 let notesShown = 0;
 export function adminNote(t) { if (notes.includes(t)) return; notes.push(t); console.warn(t); showNotes(); }
 function showNotes() { if (!isAdmin()) return; while (notesShown < notes.length) print(notes[notesShown++], 'err'); } // (admins only: players never see these)
-// bytes received over the next ms milliseconds (net.js counts only while someone asks)
-function rxSample(ms) { net.rx = 0; net.rxOn = (net.rxOn || 0) + 1; return new Promise((res) => setTimeout(() => { net.rxOn--; res(net.rx); }, ms)); }
+
+// every frame on the database socket over the next ms milliseconds, by stream (net.js wire)
+function wireSample(ms) {
+  if (!wire.on) { wire.rx = {}; wire.tx = {}; }
+  wire.on++;
+  const t0 = performance.now(), rx0 = JSON.parse(JSON.stringify(wire.rx)), tx0 = JSON.parse(JSON.stringify(wire.tx));
+  const diff = (T, T0) => { const o = {}; for (const k in T) { const n = T[k].n - (T0[k]?.n || 0), b = T[k].b - (T0[k]?.b || 0); if (n > 0) o[k] = { n, b }; } return o; };
+  return new Promise((res) => setTimeout(() => { wire.on--; res({ rx: diff(wire.rx, rx0), tx: diff(wire.tx, tx0), ms: performance.now() - t0 }); }, ms));
+}
 
 // ---------- the admin code ----------
 const tries = [];

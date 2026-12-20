@@ -556,9 +556,13 @@ export function hostUpdate(dt, players) {
   if (syncT <= 0) {
     const tick = 0.33 - syncT;
     syncT = 0.33; // (bandwidth, 2026-12-18: was 0.2)
-    const obj = {}, nowS = performance.now() / 1000;
+    const obj = {}, nowS = performance.now() / 1000, watch = players.slice(1).filter((q) => Number.isFinite(q.x) && Number.isFinite(q.z));
     for (const u of cops.values()) {
       const P = posOf(u), y = u.kind < 2 ? u.v.y : u.y;
+      // how loose the guess may be (review NET-06): 1 within 70 m of a group player watching (not us: the host doesn't
+      // download its own snapshot), up to 4 from 320 m (a metre or two there is a pixel on their screen); 1 with nobody
+      let fk = 1;
+      if (watch.length) { let d = Infinity; for (const q of watch) d = Math.min(d, Math.hypot(q.x - P.x, q.z - P.z)); fk = d < 70 ? 1 : d > 320 ? 4 : 1 + (d - 70) * 3 / 250; }
       const dead = u.kind < 2 ? (u.v.exploded ? 1 : 0) : u.exploded ? 2 : u.dead ? 1 : 0; // (a helicopter: 1 going down, 2 blown up)
       // Dead reckoning (bandwidth, 2026-12-19): a unit's pose goes with its velocity (a[18], a[19]) and is only sent
       // again when the others' guess (pose + velocity x age, capped at CLEAD) is off, so a cruiser on a straight road
@@ -572,10 +576,10 @@ export function hostUpdate(dt, players) {
       const age = Math.min(CLEAD, nowS - (S.at || 0)), moving = vx || vz;
       // each part only when it's off: the position (with its velocity) when the guess drifts 0.6 m, the speed changes
       // by 2.5 m/s, it stops or starts, or the guess is about to run out; the heading and the height on their own
-      if (S.x === undefined || Math.hypot(P.x - (S.x + S.vx * age), P.z - (S.z + S.vz * age)) > 0.6 || Math.abs(Math.hypot(vx, vz) - Math.hypot(S.vx, S.vz)) > 2.5 ||
+      if (S.x === undefined || Math.hypot(P.x - (S.x + S.vx * age), P.z - (S.z + S.vz * age)) > 0.6 * fk || Math.abs(Math.hypot(vx, vz) - Math.hypot(S.vx, S.vz)) > 2.5 * fk ||
         !moving !== !(S.vx || S.vz) || (moving && nowS - S.at > CLEAD * 0.9)) Object.assign(S, { x: r1(P.x), z: r1(P.z), vx: r1(vx), vz: r1(vz), at: nowS });
       const h = r2(Math.atan2(Math.sin(P.h), Math.cos(P.h)));
-      if (S.h === undefined || Math.abs(angDiff(S.h, h)) > 0.12) S.h = h;
+      if (S.h === undefined || Math.abs(angDiff(S.h, h)) > Math.min(0.4, 0.12 * fk)) S.h = h;
       // The height: a helicopter's when it changes; a car's or an officer's only when its height over the ground does
       // (bandwidth, 2026-12-19: a cruiser on a hill sent a new height every snapshot, a fifth of what the police sent).
       // The others put it on their own ground plus that offset (yo in setTgt), so it goes with the position it was

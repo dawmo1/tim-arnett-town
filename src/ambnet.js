@@ -87,6 +87,17 @@ function farK(x, z) {
   const d = Math.sqrt(d2);
   return d < 70 ? 1 : d > 320 ? 5 : 1 + (d - 70) * 4 / 250;
 }
+// Who's within reach of anyone else in the group (review NET-04): a person more than PED_OFF from every other group
+// player (dead or tabbed out ones included, so nothing pops in when they come back) is on nobody else's screen, so it
+// isn't sent (a host's crowd round itself while its group mate is half a mile off was the biggest steady stream). From
+// PED_ON it's sent again, whole, under the same id. Cars are seen from further off.
+const PED_ON = 220, PED_OFF = 300, CAR_ON = 400, CAR_OFF = 500;
+let all = [];
+function minD(x, z) {
+  let d2 = Infinity;
+  for (const p of all) { const dx = p.x - x, dz = p.z - z, q = dx * dx + dz * dz; if (q < d2) d2 = q; }
+  return Math.sqrt(d2);
+}
 function publish(dt) {
   const on = sharing();
   if (!on) {
@@ -99,8 +110,9 @@ function publish(dt) {
   const tick = PUB_TICK - pubT; pubT = PUB_TICK;
   const now = performance.now() / 1000, upd = new Map(); // cell -> {path: value}
   const put = (cell, path, val) => { let u = upd.get(cell); if (!u) upd.set(cell, (u = {})); u[path] = val; };
-  near = [];
-  for (const r of ctx.remotes()) if (net.group.has(r.uid) && !r.dead && !r.away && Number.isFinite(r.x)) near.push({ x: r.x, z: r.z });
+  near = []; all = [];
+  for (const r of ctx.remotes()) if (net.group.has(r.uid) && Number.isFinite(r.x) && Number.isFinite(r.z)) { all.push({ x: r.x, z: r.z }); if (!r.dead && !r.away) near.push({ x: r.x, z: r.z }); }
+  const gate = all.length > 0;
   // street scenes
   for (const g of groupsList()) {
     if (g.net || !g.desc) continue;
@@ -118,6 +130,7 @@ function publish(dt) {
     if (P) { cur.vx = (w.x - P.px) / tick; cur.vz = (w.z - P.pz) / tick; if (Math.hypot(cur.vx, cur.vz) < 0.15 || Math.hypot(cur.vx, cur.vz) > 12) cur.vx = cur.vz = 0; }
     if (!P) { P = { nid: (++nidN).toString(36), cell: null, last: null, at: 0, px: w.x, pz: w.z }; pubPeds.set(w, P); w.nid = P.nid; }
     P.px = w.x; P.pz = w.z;
+    if (gate && minD(w.x, w.z) > (P.cell ? PED_OFF : PED_ON)) { if (P.cell) { put(P.cell, 'p/' + P.nid, null); P.cell = null; } continue; }
     const cell = stickyCell(P.cell, w.x, w.z);
     if (cell !== P.cell) {
       if (P.cell) put(P.cell, 'p/' + P.nid, null);
@@ -138,6 +151,7 @@ function publish(dt) {
     if (!C) { C = { key: carKey(v), cell: null, last: null, at: 0, ph: v.h }; pubCars.set(v, C); }
     const w = angDiff(C.ph, v.h) / tick; C.ph = v.h;
     const cur = { x: r1(v.x), z: r1(v.z), h: +wrapH(v.h).toFixed(3), sp: r1(v.speed || 0), w: Math.abs(w) < 0.02 ? 0 : +w.toFixed(3), bits: carBits(v) };
+    if (gate && minD(v.x, v.z) > (C.cell ? CAR_OFF : CAR_ON)) { if (C.cell) { put(C.cell, 'c/' + C.key, null); C.cell = null; } continue; }
     const cell = stickyCell(C.cell, v.x, v.z);
     if (cell !== C.cell) {
       if (C.cell) put(C.cell, 'c/' + C.key, null);
@@ -151,8 +165,8 @@ function publish(dt) {
   for (const [v, C] of pubCars) if (!live.has(v)) { if (C.cell) put(C.cell, 'c/' + C.key, null); pubCars.delete(v); }
   // heartbeat in every cell we have something in (the others only follow a host whose data is coming in)
   const inUse = new Set();
-  for (const P of pubPeds.values()) inUse.add(P.cell);
-  for (const C of pubCars.values()) inUse.add(C.cell);
+  for (const P of pubPeds.values()) if (P.cell) inUse.add(P.cell);
+  for (const C of pubCars.values()) if (C.cell) inUse.add(C.cell);
   for (const G of pubGroups.values()) inUse.add(G.cell);
   // (only into a cell nothing else was written to for 3 s: any write there keeps us fresh on the others' screens)
   for (const c of upd.keys()) if (inUse.has(c) && cellsUsed.has(c)) cellsUsed.set(c, now);
@@ -306,4 +320,4 @@ export function updateAmb(dt) {
   if ((syncT -= dt) <= 0) { syncT = 0.1; if (inboxDirty || ++syncN % 5 === 0) { inboxDirty = false; sync(); } }
   followCars(dt);
 }
-export const stats = () => ({ pubPeds: pubPeds.size, pubCars: pubCars.size, mirrorPeds: mPeds.size, mirrorCars: mCars.size, groups: mGroups.size, cells: cellsUsed.size, mirroring: mirroring() });
+export const stats = () => ({ pubPeds: [...pubPeds.values()].filter((P) => P.cell).length, pubCars: [...pubCars.values()].filter((C) => C.cell).length, mirrorPeds: mPeds.size, mirrorCars: mCars.size, groups: mGroups.size, cells: cellsUsed.size, mirroring: mirroring() });

@@ -53,7 +53,7 @@ import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
 import { net, setIdle, sendReport, watchMktSeed, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent as netSendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules, presence, stampBk, probeP2, saveLag, releaseVeh, claimSeat, unclaimSeat } from './net.js';
-import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
+import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, vehPredict, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
 import { initCompass, setCompassOn, setCompassRate, compassMarkers, compassFrame } from './compass.js';
@@ -1738,6 +1738,7 @@ function applyMotion(v, rec) {
   if (typeof rec.p === 'number') { if (v.T.tank) { v.tY = rec.p; v.tP = +rec.r || 0; } else { v.pitch = rec.p; v.roll = +rec.r || 0; } }
   if (typeof rec.l === 'number' && rec.l !== v.netL) { v.netL = rec.l; const l = rec.l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); mil.applyBits(v, l); applyDriveBits(v, l); }
 }
+const fnP = { x: 0, z: 0, h: 0, y: 0, vx: 0, vz: 0 };
 function followNet(v, dt) {
   const t = v.tgt;
   if (!t.vel) { // an older client's record: no velocity, ease toward it as before
@@ -1747,17 +1748,19 @@ function followNet(v, dt) {
     return;
   }
   const age = clamp((net.now() - t.t) / 1000, 0, NET_LEAD), ff = age < NET_LEAD ? dt : 0;
-  v.x += t.vx * ff; v.z += t.vz * ff; v.y += t.vy * ff; v.h += t.w * ff; // carry on at their speed...
-  const px = t.x + t.vx * age, pz = t.z + t.vz * age, ph = t.h + t.w * age, py = t.y + t.vy * age;
-  const ex = px - v.x, ez = pz - v.z;
-  if (ex * ex + ez * ez > 144) { v.x = px; v.z = pz; v.h = ph; v.y = py; } // way off (respawned, teleported): jump
-  else { const k = Math.min(1, dt * 4); v.x += ex * k; v.z += ez * k; v.h += angDiff(v.h, ph) * k; v.y += (py - v.y) * Math.min(1, dt * 10); } // ...and ease out the error
+  // where the sender's own guess puts it now (netsync.js vehPredict: its velocity turned at its turn rate, an arc, the
+  // same guess the sender checks before it resends; review NET-10, a straight line drifted off the outside of corners)
+  const P = vehPredict(t, age, fnP);
+  v.x += P.vx * ff; v.z += P.vz * ff; v.y += t.vy * ff; v.h += t.w * ff; // carry on at their speed...
+  const ex = P.x - v.x, ez = P.z - v.z;
+  if (ex * ex + ez * ez > 144) { v.x = P.x; v.z = P.z; v.h = P.h; v.y = P.y; } // way off (respawned, teleported): jump
+  else { const k = Math.min(1, dt * 6); v.x += ex * k; v.z += ez * k; v.h += angDiff(v.h, P.h) * k; v.y += (P.y - v.y) * Math.min(1, dt * 10); } // ...and ease out the error
   // nothing new for longer than we extrapolate: it sits where it is, so it isn't moving (the writer left, tabbed out
   // or lost the connection mid-drive). Before 2026-12-07 the last velocity stayed on the car for good, and a jet sitting
   // still on the apron read as "moving too fast to grab".
   if (!ff) { v.vx = v.vz = v.speed = 0; return; }
-  v.vx = t.vx; v.vz = t.vz;
-  v.speed = t.vx * Math.sin(v.h) + t.vz * Math.cos(v.h); // wheels, speedo, the passenger's camera
+  v.vx = P.vx; v.vz = P.vz;
+  v.speed = P.vx * Math.sin(v.h) + P.vz * Math.cos(v.h); // wheels, speedo, the passenger's camera
 }
 net.handlers.banned = () => { noFine = true; saveNow(); location.reload(); };
 // this account started playing in another browser or on another device: this game stops saving (net.js) and goes to the
@@ -4440,6 +4443,12 @@ function nearMiss(a, b) {
   if (d2 > 6.25 || d2 < 0.12) return;
   whizT = now; fx.soundWhiz(px + qx, pz + qz);
 }
+const rmP = { x: 0, z: 0, h: 0, y: 0, vx: 0, vz: 0 };
+// a remote's animation, every other frame (with both frames' time) while they're in the half-rate tier
+function animR(r, dt, o) {
+  if (r.half) { r.adt = (r.adt || 0) + dt; if ((r.aflip = !r.aflip)) return; dt = r.adt; }
+  r.adt = 0; animateCharacter(r.ch, dt, o);
+}
 function updateRemotes(dt) {
   for (const [uid, p] of Object.entries(net.players)) {
     if (uid === net.uid || !p || !Array.isArray(p.s)) continue;
@@ -4480,10 +4489,26 @@ function updateRemotes(dt) {
       const sa = Math.min(12.5, (performance.now() - p.sAt) / 1000); // (the slow copy comes every 12 s: bandwidth 2026-12-19)
       if (r.svx || r.svz) { tx += r.svx * sa; tz += r.svz * sa; }
     } else r.slowAt = 0;
+    // the velocity the guess is moving at, carried forward each frame so the easing below only takes out the error:
+    // easing towards a moving target left them speed x 0.1 s behind, a sprinter 0.7 m (review NET-11)
+    let fvx = age && age < NET_LEAD ? +s[24] || 0 : 0, fvz = age && age < NET_LEAD ? +s[25] || 0 : 0;
+    if (s.length <= 25 && p.sAt && (performance.now() - p.sAt) / 1000 < 12.5) { fvx = r.svx || 0; fvz = r.svz || 0; }
+    // in a car: where the car is. Their own record doesn't follow the car any more (netsync.js playerDelta, review
+    // NET-03), and blips, the police, shot checks and sounds all read r.x / r.z
+    const cv = s[5] ? vehById.get(s[5]) || farVeh.get(s[5]) : null;
+    let ty = s[1];
+    if (cv && Number.isFinite(cv.x) && Number.isFinite(cv.z)) {
+      if (vehById.has(s[5])) { tx = cv.x; tz = cv.z; fvx = cv.vx || 0; fvz = cv.vz || 0; if (Number.isFinite(cv.y)) ty = cv.y; }
+      else { const P = vehPredict(cv, (net.now() - (cv.t || 0)) / 1000, rmP); tx = P.x; tz = P.z; fvx = fvz = 0; } // (a car too far off to be built: its record, carried on)
+    }
     if (!Number.isFinite(tx) || !Number.isFinite(tz)) { tx = s[0]; tz = s[2]; r.svx = r.svz = 0; } // (never let a bad guess hide them)
-    if (!Number.isFinite(r.x) || !Number.isFinite(r.z) || !Number.isFinite(r.y)) { r.x = tx; r.y = s[1]; r.z = tz; }
+    if (!Number.isFinite(fvx) || !Number.isFinite(fvz) || Math.hypot(fvx, fvz) > 120) fvx = fvz = 0;
+    if (!Number.isFinite(ty)) ty = s[1] || 0;
+    if (!Number.isFinite(r.x) || !Number.isFinite(r.z) || !Number.isFinite(r.y)) { r.x = tx; r.y = ty; r.z = tz; }
     const k = snapRemotes ? 1 : Math.min(1, dt * 10), ox = r.x, oz = r.z;
-    r.x += (tx - r.x) * k; r.y += (s[1] - r.y) * k; r.z += (tz - r.z) * k; r.h += angDiff(r.h, s[3]) * k;
+    if (snapRemotes || (tx - r.x) ** 2 + (tz - r.z) ** 2 > 400) { r.x = tx; r.z = tz; } // (teleported, respawned: jump)
+    else { const kp = Math.min(1, dt * 6); r.x += fvx * dt; r.z += fvz * dt; r.x += (tx - r.x) * kp; r.z += (tz - r.z) * kp; }
+    r.y += (ty - r.y) * k; r.h += angDiff(r.h, s[3]) * k;
     r.vx = snapRemotes ? 0 : (r.x - ox) / dt; r.vz = snapRemotes ? 0 : (r.z - oz) / dt;
     const wasDead = r.dead;
     r.speed = s[4]; r.veh = s[5] || ''; r.hp = s[6]; r.dead = s[6] <= 0;
@@ -4494,7 +4519,7 @@ function updateRemotes(dt) {
       r.seq = s[9]; r.lastShot = performance.now();
       const gv = (s[20] | 0) === 1 ? vehById.get(s[5]) : null;
       if (gv && gv.T.tank) { mil.mgHeard(gv); panicNear(r.x, r.z, 30); startle(r.x, r.z, 30); scareTraffic(r.x, r.z, 60); } else {
-      const mz = !r.vehObj && muzzleOf(r.ch), rw = WEAPONS[r.weapon], rl = gunmods.remoteLook(r.gm); // (from their gun as drawn)
+      const mz = !r.vehObj && !r.far && r.ch.g.visible && muzzleOf(r.ch), rw = WEAPONS[r.weapon], rl = gunmods.remoteLook(r.gm); // (from their gun as drawn)
       const a0 = mz ? { x: mz.x, y: mz.y, z: mz.z } : { x: r.x + Math.sin(r.h) * 0.6, y: r.y + 1.35, z: r.z + Math.cos(r.h) * 0.6 };
       if (rw?.flame) { const dx = s[10] - a0.x, dy = s[11] - a0.y, dz = s[12] - a0.z, l = Math.hypot(dx, dy, dz) || 1; for (let k = 0; k < 4; k++) fx.flameJet(a0, { x: dx / l, y: dy / l, z: dz / l }, 12, 3); fx.soundFlame(r.x, r.z); }
       else if (rw?.taser) { fx.taserWire(a0, { x: s[10], y: s[11], z: s[12] }); fx.soundTaser(r.x, r.z); }
@@ -4509,17 +4534,24 @@ function updateRemotes(dt) {
     const skyBits = (s[17] | 0) & 96, inSky = skyBits && !vo && !r.dead && !s[16] && !r.ch.rag; // skydiving / under a canopy (src/parachute.js)
     if (!inSky && r.rig) sky.remoteEnd(r);
     const wk = WEAPONS[r.weapon]?.kind || 'none';
-    if (vo) {
+    // distance tiers (review NET-08 / NET-IDEA-3): past ~500 m from the camera (beyond any scope) a player is a speck,
+    // so they aren't placed or animated, just kept for the map, the list and their shots; from 150 m they're animated
+    // every other frame. (Spectating moves the camera to them.)
+    const dC = Math.hypot(r.x - camera.position.x, r.z - camera.position.z);
+    r.far = r.far ? dC > 480 : dC > 520; r.half = !r.far && dC > 150;
+    if (r.far && !r.ch.rag) {
+      r.ch.g.visible = false;
+    } else if (vo) {
       const seat = s[20] | 0; // > 0: riding as a passenger, sat in that seat
       const ra = anim.remoteAct(s[21], s[22]);
       r.ch.g.visible = true;
       // (bit 256: aiming out of the vehicle, s[19] the aim's yaw from the nose, s[18] its pitch)
       const sa = (s[17] | 0) & 256 ? { seatAim: { yaw: +s[19] || 0, pitch: +s[18] || 0 }, weapon: 'gun', wmodel: WEAPONS[r.weapon]?.model ?? null } : {};
-      if (seat === 1 && vo.T.tank) { if ((s[17] | 0) & 256) { vo.mgY = +s[19] || 0; vo.mgP = (+s[18] || 0) / 57; } const sp = seatPos(vo, 1); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, { sit: true, weapon: 'none' }); } // (on the roof gun)
-      else if (seat > 0) { const sp = seatPos(vo, seat); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, { sit: true, weapon: wk, ...sa }); }
-      else if (vo.T.ebike) { animateCharacter(r.ch, dt, { ...ebikes.rideEbike(r.ch, vo, dt, !!vo.netPedal), weapon: wk }); ebikes.afterRide(r.ch); }
-      else if (vo.T.bike) { riderPose(r.ch, vo); animateCharacter(r.ch, dt, { sit: true, weapon: wk, ...sa }); }
-      else { const sp = seatPos(vo, 0); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animateCharacter(r.ch, dt, ra && ra.n === 'carShut' ? { act: ra } : { drive: true, steer: vo.steerVis || 0, ...sa }); }
+      if (seat === 1 && vo.T.tank) { if ((s[17] | 0) & 256) { vo.mgY = +s[19] || 0; vo.mgP = (+s[18] || 0) / 57; } const sp = seatPos(vo, 1); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, { sit: true, weapon: 'none' }); } // (on the roof gun)
+      else if (seat > 0) { const sp = seatPos(vo, seat); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, { sit: true, weapon: wk, ...sa }); }
+      else if (vo.T.ebike) { animR(r, dt, { ...ebikes.rideEbike(r.ch, vo, dt, !!vo.netPedal), weapon: wk }); ebikes.afterRide(r.ch); }
+      else if (vo.T.bike) { riderPose(r.ch, vo); animR(r, dt, { sit: true, weapon: wk, ...sa }); }
+      else { const sp = seatPos(vo, 0); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, ra && ra.n === 'carShut' ? { act: ra } : { drive: true, steer: vo.steerVis || 0, ...sa }); }
     } else if (r.veh && farVeh.has(r.veh) && !r.dead) {
       r.ch.g.visible = false; // in a car too far off to be built (a speck at that range): don't stand them in the road
     } else if ((r.dead || s[16]) && !r.ch.rag) {
@@ -4537,19 +4569,19 @@ function updateRemotes(dt) {
       if (inSky) {
         const had = !!r.rig, q = sky.remote(r, bits, +s[18] || 0, +s[19] || 0);
         if (!had && r.rig) fx.soundChute(r.x, r.z);
-        animateCharacter(r.ch, dt, { ...q.pose, weapon: 'none', wmodel: null });
+        animR(r, dt, { ...q.pose, weapon: 'none', wmodel: null });
         sky.place(r.ch, r.rig, r.x, r.y, r.z, r.h, q.bank, q.k);
-      } else if (bits & 24) animateCharacter(r.ch, dt, bits & 8 ? { climb: +s[19] || 0 } : { vault: +s[19] || 0 });
-      else if (ra && ra.n !== 'phone' && ra.n !== 'call' && !anim.isCombat(ra.n) && !anim.isState(ra.n)) animateCharacter(r.ch, dt, { act: ra });
+      } else if (bits & 24) animR(r, dt, bits & 8 ? { climb: +s[19] || 0 } : { vault: +s[19] || 0 });
+      else if (ra && ra.n !== 'phone' && ra.n !== 'call' && !anim.isCombat(ra.n) && !anim.isState(ra.n)) animR(r, dt, { act: ra });
       else {
         const cv = ra && ra.n.startsWith('cover') ? ra : null; // in cover: k = how far they've popped out
         r.coverLow = !!cv && !cv.n.endsWith('High') && cv.k < 0.5;
         const pf = anim.poseFields(ra);
-        animateCharacter(r.ch, dt, { ...pf, ...combat.remoteFields(r, ra, dt), moveRel: wk === 'gun' && r.speed > 0.5 ? angDiff(r.h, Math.atan2(r.vx, r.vz)) : 0, speed: r.speed, aim: wk === 'gun' && !sw && (cv ? cv.k > 0.55 : !(bits & 2)), swim: pf.swim || sw, dead: r.dead, crouch: !!(bits & 1), cover: !!(bits & 2) && !cv, reload: bits & 4 ? (performance.now() / 1300) % 1 : 0, pitch: +s[18] || 0, carry: !!wr?.long && wk !== 'gun', weapon: sw ? 'none' : wk, wmodel: sw ? null : wr?.model ?? null, rifle: !!wr?.long, inferAir: !sw });
+        animR(r, dt, { ...pf, ...combat.remoteFields(r, ra, dt), moveRel: wk === 'gun' && r.speed > 0.5 ? angDiff(r.h, Math.atan2(r.vx, r.vz)) : 0, speed: r.speed, aim: wk === 'gun' && !sw && (cv ? cv.k > 0.55 : !(bits & 2)), swim: pf.swim || sw, dead: r.dead, crouch: !!(bits & 1), cover: !!(bits & 2) && !cv, reload: bits & 4 ? (performance.now() / 1300) % 1 : 0, pitch: +s[18] || 0, carry: !!wr?.long && wk !== 'gun', weapon: sw ? 'none' : wk, wmodel: sw ? null : wr?.model ?? null, rifle: !!wr?.long, inferAir: !sw });
       }
     }
     if (r.ch.held) gunmods.dress(r.ch.held, r.ch.heldName, r.gm), gunmods.beams(r.ch.held, weather.night, null);
-    if (r.shield && !r.dead && r.ch.g.visible) r.ch.g.visible = performance.now() % 600 < 420; // spawn protected: they flicker
+    if (r.shield && !r.dead && r.ch.g.visible && !r.far) r.ch.g.visible = performance.now() % 600 < 420; // spawn protected: they flicker
     r.hideRoom = inOtherRoom(r); // in a room under the street that isn't the one we're in: not drawn, not hittable
     if (r.hideRoom) r.ch.g.visible = false;
     r.tagT = (r.tagT || 0) - dt;

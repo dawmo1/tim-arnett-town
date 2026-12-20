@@ -704,6 +704,7 @@ const P_NONE = {}, P_COWER = { cower: true }, P_HANDSUP = { handsUp: true }, P_B
   P_POINT_BACK = { point: true, moveRel: Math.PI }, P_BROWSE = { browse: true }, P_TIE = { tie: true }, P_WAVE = { wave: true },
   P_DRINK = { drink: true }, P_SMOKE = { smoke: true };
 // cam: {x, z, fx, fz} (position + flat look direction)
+let followFor = 0; // seconds we've been following the group host's crowd (spawnOn false)
 export function updateWalkers(dt, tSec, nowMs, cam) {
   const focus = ctx.focus(), q = ctx.quality(), hour = sky.hour ?? 12;
   const night = hour < 6 || hour > 21;
@@ -720,6 +721,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
       const near = (x, z) => { let d = Infinity; for (const f of F) d = Math.min(d, Math.hypot(x - f.x, z - f.z)); return d; };
       const unseen = (x, z) => F.every((f) => hidden(x, z, f.cam));
       const own = walkers.length - netCount, spawning = ctx.spawnOn();
+      followFor = spawning ? 0 : followFor + 0.2;
       if (spawning) {
         const f = F[spawnI++ % F.length];
         if (own < Math.max(2, Math.round(want * density(f.x, f.z))) * clusters(F, R)) spawnOne(f, f.cam, R, hour); // (how busy it is there: density.js)
@@ -732,7 +734,10 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         if (w.grp || w.mode === 'script' || w.mode === 'net' || w.evOwned) continue;
         const d = near(w.x, w.z);
         if ((d > R + 40 && unseen(w.x, w.z)) || d > R + 160 || (w.mode === 'gone' && w.modeT <= 0) || (w.dead && nowMs - w.dead.t > 90000 && unseen(w.x, w.z))) removeWalker(w);
-        else if (!spawning && !w.dead && !w.call && !w.jacked && (w.mode === 'walk' || w.mode === 'link') && unseen(w.x, w.z)) removeWalker(w);
+        else if (!spawning && !w.dead && !w.call && !w.jacked && (w.mode === 'walk' || w.mode === 'link') && (unseen(w.x, w.z) || (followFor > 20 && F.length > 1 && d > 90))) removeWalker(w);
+        // (review NET-04: standing together, someone in the group nearly always sees them, so a follower kept sending its
+        // own leftovers for the whole session beside the host's crowd; after 20 s of following, calm walkers 90 m+ from
+        // every group player go even if seen: a few pixels tall there, far walkers are drawn as simple figures)
       }
     }
   }
