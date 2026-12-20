@@ -21,6 +21,8 @@ import { forceEvent } from './events.js';
 import { bizJob, jobInfo } from './events/biz.js';
 import * as PB from './phonebiz.js';
 import * as D from './decor.js';
+import { buildCarMesh } from './carmodel.js';
+import { V as VT } from './vehicles.js';
 export { PB };
 
 // price ($), unit (what a unit of stock sells for), secs (a unit every secs at base), cap (units), life (minutes of
@@ -383,14 +385,15 @@ export function useDoor(me) {
 }
 
 // ---------- inside: a room of its own, built out of sight under the street (interiors.js, like the casino) ----------
-const SIZE = { club: [20, 16], storage: [20, 14] };
+const SIZE = { club: [20, 16], storage: [20, 14], hq: [26, 20] };
 function roomStore(s) {
   return { name: s.name, kind: 'biz', biz: s.id, x: s.x, z: s.z, face: s.h, size: SIZE[s.type] || [16, 12], cooldown: 0, progress: 0, fit: (t) => fitRoom(s, t) };
 }
 // a crew building's room (crewbiz.js: a crew business or the crew hangout), dressed like one of these types, fully kitted
 // out (u: every upgrade). o: { id, type, name, color, x, z, h }
+// The crew hangout (type 'hq') also gets o.hqU: the upgrades the crew bought (crewbiz.js HQ_UPS bits) and o.tag.
 export function crewRoomStore(o) {
-  const s = { id: 'crew:' + o.id, type: o.type, name: o.name, T: { color: o.color || '#e0b84a' }, x: o.x, z: o.z, h: o.h, u: 7 };
+  const s = { id: 'crew:' + o.id, type: o.type, name: o.name, T: { color: o.color || '#e0b84a' }, x: o.x, z: o.z, h: o.h, u: 7, hqU: o.hqU | 0, tag: o.tag || '' };
   return { name: o.name, kind: 'biz', crew: o.id, x: o.x, z: o.z, face: o.h, size: SIZE[o.type] || [16, 12], cooldown: 0, progress: 0, fit: (t) => fitRoom(s, t) };
 }
 // Each type's room, dressed like the real thing (2026-12-09: decor.js surfaces and props; room coordinates: the door is
@@ -410,6 +413,7 @@ const SKIN = {
   chop: { floor: ['concrete', 0x9c9a96, 4, 0.6], wall: [0xc4c6c8, 'plaster', 2], low: [0xffffff, 'diamond', 0.5, 1.1], ceil: [0x74787e, 'concrete', 4] },
   cash: { floor: ['epoxy', 0xb6c4b8, 2.5, 0.45], wall: [0xa8aaa6, 'concrete', 3], ceil: [0x6c706e, 'concrete', 4] },
   club: { floor: ['rubber', 0x6a6070, 1.5, 0.5], wall: [0x2a2234, 'plaster', 2], ceil: [0x141018, 'ceil', 2] },
+  hq: { floor: ['walnut', 0x8a7a6e, 2.4, 0.4], wall: [0x26212c, 'brick', 1.4], low: [0x3b2418, 'wood', 1.2, 1.1], ceil: [0x141018, 'concrete', 4] },
   vape: { floor: ['greywood', 0xb8b0a8, 2.4, 0.5], wall: [0x3a3048, 'plaster', 2], ceil: [0x3a3440, 'drop', 1.2] },
   loan: { floor: ['carpet', 0x6e7a5e, 1.2, 1], wall: [0xe6dcc4, 'plaster', 2], low: [0xffffff, 'wainscot', 0.8, 1.0], ceil: [0xdcdad4, 'drop', 1.2] },
   storage: { floor: ['concrete', 0xb4b2ac, 4, 0.65], wall: [0xc0c6cc, 'slat', 1.8], ceil: [0x7a7e84, 'concrete', 4] },
@@ -422,6 +426,7 @@ const STAFF = {
   weed: [[0.55, -0.32, 4.5], [0.2, 0.78, 3.1], [0.55, 0.3, 4.9]], chop: [[0.15, -0.35, 4.8], [0.35, 0.3, 4.4], [-0.75, 0.25, 1.6]],
   cash: [[0.18, -0.42, 4.5], [0.3, 0.32, 4.7], [-0.25, 0.68, 3]], vape: [[-0.15, 0.48, 3.14], [0.4, -0.4, 5.2], [-0.6, -0.45, 1]],
   loan: [[-0.5, 0.25, 3.14], [-0.2, 0.25, 3.14], [0.35, -0.6, 0.3]], storage: [[0.25, -0.35, 4.5], [0.45, 0.45, 3.3], [-0.2, 0.9, 3.1]],
+  hq: [[-0.93, 0.5, 1.57], [-0.42, 0.42, 0.5], [-0.25, 0.6, 2.6], [-0.5, 0.68, 3.9], [-0.3, 0.3, 5.3], [0.1, 0.1, 4.7], [0.05, -0.3, 0.2]],
   club: [[-0.9, 0.25, 1.57], [-0.2, -0.3, 0.5], [-0.35, -0.05, 2.6], [0.1, -0.15, 3.9], [-0.05, 0.15, 5.3], [0.62, 0.05, 4.7], [0.66, 0.42, 4.2]],
 };
 function fitRoom(s, t) {
@@ -463,6 +468,7 @@ function fitRoom(s, t) {
   const wetSign = (x, z, ry) => { const o = new THREE.Group(); o.position.set(x, 0, z); o.rotation.y = ry; dg.add(o); for (const sz of [-1, 1]) { const p = K.box(0.32, 0.62, 0.02, 0, 0.3, sz * 0.1, B(0xf2c21b), o); p.rotation.x = sz * 0.3; } K.plane(0.24, 0.2, 0, 0.36, -0.2, Math.PI, D.signMat('wetfloor', ['CAUTION', 'WET FLOOR'], '#f2c21b', '#111', 128, 106, false), o).rotation.x = -0.3; };
   // a car shape (lift, tarp): body, cabin, wheels
   const carShape = (x, y, z, ry, bodyM, cabM, wheels = true) => { const o = new THREE.Group(); o.position.set(x, y, z); o.rotation.y = ry; dg.add(o); K.box(1.85, 0.62, 4.3, 0, 0.62, 0, bodyM, o); const c = K.box(1.6, 0.52, 2.1, 0, 1.18, -0.25, cabM, o); void c; if (wheels) for (const sx of [-0.86, 0.86]) for (const sz of [-1.35, 1.4]) { const wh = K.add(D.G.tyre, S(0x141414, 0.9), sx, 0.36, sz, o); wh.rotation.z = Math.PI / 2; wh.scale.setScalar(1.05); K.cyl(0.2, 0.22, sx, 0.36, sz, S(0xb8bcc0, 0.3, 0.8), o).rotation.z = Math.PI / 2; } return o; };
+  const out = {};
   switch (s.type) {
     case 'wash': { // the back room: soap and wax drums, pressure washers, hose reels, towels, a mop bucket
       strips();
@@ -643,6 +649,10 @@ function fitRoom(s, t) {
       K.pallet(6.5, 0.2, wrap, 1.2); K.pallet(6.5, 1.6, wrap, 0.9); solid(6.5, 0.9, 0.6, 1.2, 1.3);
       break;
     }
+    case 'hq': { // the crew hangout (crewbiz.js): a club of the crew's own, and the upgrades it bought (s.hqU, HQ_UPS bits)
+      hangout(s, t, { K, dg, box, solid, W2, D2, CH, w, d, walls }, out);
+      break;
+    }
     case 'club': { // the dance floor, the bar and its back bar, the DJ booth with an LED wall and speaker stacks, VIP booths, beams
       const cols = [0xff4081, 0x40c4ff, 0xffeb3b, 0x69f0ae];
       box(6.3, 0.12, 6.3, -2.25, 0.06, 0.25, S(0x111111, 0.3, 0.5));
@@ -675,14 +685,106 @@ function fitRoom(s, t) {
   }
   D.bake(dg);
   // people working there (more with staff), a guard by the door with security
-  const n = 1 + (b.u & 2 ? 2 : 0) + (s.type === 'club' ? 4 : 0), spotsS = STAFF[s.type] || [];
+  const n = 1 + (b.u & 2 ? 2 : 0) + (s.type === 'club' || s.type === 'hq' ? 4 : 0), spotsS = STAFF[s.type] || [];
   for (let i = 0; i < n; i++) {
     const q = spotsS[i];
-    if (q) t.person(randomLook(), q[0] * W2, q[1] * D2, q[2], s.type === 'club' ? 'chat' : 'stand');
-    else t.person(randomLook(), -W2 + 2 + ((i * 2.3) % (w - 5)), -D2 + 4 + ((i * 1.7) % (d - 6)), Math.random() * 6.28, s.type === 'club' ? 'chat' : 'stand');
+    if (q) t.person(randomLook(), q[0] * W2, q[1] * D2, q[2], s.type === 'club' || s.type === 'hq' ? 'chat' : 'stand');
+    else t.person(randomLook(), -W2 + 2 + ((i * 2.3) % (w - 5)), -D2 + 4 + ((i * 1.7) % (d - 6)), Math.random() * 6.28, s.type === 'club' || s.type === 'hq' ? 'chat' : 'stand');
   }
-  if (b.u & 4) t.person([0x8d5524, 0x111111, 0x111111, 0x111111, 8 | 64], W2 - 1.5, -D2 + 1.5, 0, 'stand');
-  return {};
+  if (b.u & 4 && s.type !== 'hq') t.person([0x8d5524, 0x111111, 0x111111, 0x111111, 8 | 64], W2 - 1.5, -D2 + 1.5, 0, 'stand');
+  if (s.type === 'hq') t.person([0x8d5524, 0x111111, 0x111111, 0x111111, 8 | 64], 2.4, -D2 + 1.3, 0, 'stand'); // (the doorman)
+  return out;
+}
+// The crew hangout (Phase 5, 2026-12-20: hangout upgrades as something for a rich crew to buy). 26 x 20 m, the door in the
+// middle of the -z wall, the office corner at the back right (the shared code above). Always: the bar down the west wall,
+// the dance floor and DJ booth at the back left. Each upgrade has its own corner, empty floor until it's bought:
+// 1 trophy wall (east wall, middle), 2 VIP lounge (the middle right), 4 armoury (a cage in the front right corner),
+// 8 garage floor (the front left: two show cars on lit pads; out.cars, freed by interiors.js when the room goes).
+const HQ_GOLD = 0xd4af37;
+function hangout(s, t, R, out) {
+  const { K, dg, box, solid, W2, D2, CH } = R, U = s.hqU | 0, col = parseInt((s.T.color || '#e0b84a').slice(1), 16) || 0xe0b84a;
+  const gold = S(HQ_GOLD, 0.25, 0.95), lea = S(0x1a1416, 0.45, 0, 'fabric'), walnut = S(0x3e2418, 0.35, 0, 'walnut');
+  // ---- always: the bar, the dance floor and the DJ booth, light rigs ----
+  box(0.8, 1.05, 7, -W2 + 1.6, 0.52, 5, S(0x1d1d22, 0.3, 0.4), true); box(1.0, 0.05, 7.1, -W2 + 1.6, 1.07, 5, walnut); box(0.02, 0.06, 7, -W2 + 2.01, 0.98, 5, B(col));
+  for (const y of [1.2, 1.6, 2.0]) { box(0.3, 0.03, 6, -W2 + 0.3, y, 5, S(0x2a2a2a, 0.3, 0.5)); for (let k = 0; k < 20; k++) K.cyl(0.04, 0.26, -W2 + 0.3, y + 0.145, 2.15 + k * 0.3, S([0x2e7d32, 0x8d5524, 0xd7ccc8, 0x1565c0, 0xb71c1c, 0xffb300][(k + Math.round(y * 5)) % 6], 0.1, 0.1)); }
+  K.pool(3.4, -W2 + 0.2, 1.6, 5, col, 0.15, Math.PI / 2);
+  for (let k = 0; k < 5; k++) { K.cyl(0.2, 0.06, -W2 + 2.4, 0.76, 2.4 + k * 1.3, S(col, 0.5)); K.cyl(0.025, 0.74, -W2 + 2.4, 0.37, 2.4 + k * 1.3, S(0xc0c4c8, 0.2, 0.9)); }
+  const cols = [col, 0x40c4ff, 0xffffff, 0xb388ff];
+  box(5.3, 0.12, 5.3, -4.5, 0.06, 4.6, S(0x111111, 0.3, 0.5));
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) K.box(1.2, 0.04, 1.2, -6.3 + i * 1.25, 0.14, 2.8 + j * 1.25, B(cols[(i + j) % 4])); K.pool(3.8, -4.5, 0.17, 4.6, col, 0.12, 'up');
+  box(2.4, 1.1, 1, -4.5, 0.55, D2 - 1.5, S(0x111111, 0.4, 0.3), true); box(2.4, 0.05, 1, -4.5, 1.13, D2 - 1.5, B(col));
+  for (const sx of [-0.6, 0.6]) K.cyl(0.18, 0.03, -4.5 + sx, 1.17, D2 - 1.5, S(0x2a2a2a, 0.3, 0.6));
+  K.plane(4.2, 1.6, -4.5, 1.7, D2 - 0.18, Math.PI, D.screenMat('bars')); K.pool(3, -4.5, 1.7, D2 - 0.16, 0xb388ff, 0.16, Math.PI);
+  for (const sx of [-7.2, -1.8]) box(0.9, 2.0, 0.8, sx, 1.0, D2 - 1.2, S(0x161616, 0.6), true);
+  K.ball(0.3, -4.5, CH - 1.2, 4.6, S(0xe0e4e8, 0.1, 1)); K.cyl(0.006, 0.9, -4.5, CH - 0.6, 4.6, S(0x111111, 0.5));
+  for (let k = 0; k < 5; k++) { const c = cols[k % 4], bm = K.add(D.G.cone, D.beamMat(c, 0.1), -6.5 + k, (CH - 0.85) / 2, 4.6 + Math.sin(k * 1.7) * 0.8); bm.scale.set(1.1, CH - 0.85, 1.1); }
+  for (const [x, z] of [[4, -5], [4, 3], [-8, -5], [9, -5]]) K.strip(3, x, CH - 0.12, z, false, 0xfff1dc);
+  // the crew's tag in neon over the bar
+  K.plane(3.2, 0.8, -W2 + 0.17, 2.75, 5, Math.PI / 2, D.neonMat(s.tag ? `[${s.tag}]` : 'Crew', s.T.color || '#e0b84a'));
+  // ---- 1: the trophy wall (east wall, middle): shelves of gold cups and plaques, the crew banner lit in its colour ----
+  if (U & 1) {
+    const x = W2 - 0.22;
+    box(0.06, 2.9, 6.6, x + 0.1, 1.75, 1.5, walnut);
+    for (const y of [0.9, 1.7, 2.5]) { box(0.36, 0.05, 6.2, x - 0.12, y, 1.5, walnut); K.strip(6, x - 0.05, y - 0.03, 1.5, true, 0xfff1d0); }
+    for (let k = 0; k < 18; k++) { const y = [0.9, 1.7, 2.5][k % 3], zz = -1.3 + Math.floor(k / 3) * 1.1 + (k % 3) * 0.18, cup = k % 4;
+      if (cup === 3) { const pl = K.box(0.03, 0.34, 0.26, x - 0.06, y + 0.2, zz, S(0x3b2418, 0.4)); void pl; K.box(0.032, 0.2, 0.18, x - 0.07, y + 0.21, zz, gold); continue; } // a plaque
+      const hgt = 0.22 + cup * 0.08; K.cyl(0.07, 0.05, x - 0.12, y + 0.05, zz, S(0x161616, 0.3)); K.cyl(0.025, hgt * 0.5, x - 0.12, y + 0.05 + hgt * 0.25, zz, gold);
+      const c = K.add(D.G.cone, gold, x - 0.12, y + 0.08 + hgt * 0.72, zz); c.scale.set(0.2, -hgt * 0.45, 0.2); K.ball(0.06, x - 0.12, y + 0.1 + hgt * 0.9, zz, gold); }
+    K.plane(2.4, 0.9, x - 0.02, 3.55, 1.5, -Math.PI / 2, D.signMat('hqban' + (s.tag || ''), [s.tag ? `[${s.tag}]` : 'CREW', 'HALL OF FAME'], '#111111', s.T.color || '#e0b84a', 256, 96, true));
+    K.pool(3.2, x - 0.02, 2.0, 1.5, col, 0.12, -Math.PI / 2);
+    solid(W2 - 0.3, 1.5, 0.3, 3.3, 2.9);
+  } else { K.plane(2.4, 0.5, W2 - 0.18, 2.2, 1.5, -Math.PI / 2, D.signMat('hqsoon1', ['TROPHY WALL'], '#1a1a1a', '#555555', 256, 54, false)); }
+  // ---- 2: the VIP lounge (the middle right): two leather sofas, a gold table, champagne, a velvet rope ----
+  if (U & 2) {
+    const cx = 5.2, cz = 1.4;
+    K.flat(5.2, 3.6, cx, 0.015, cz, D.rugMat(2, 0x2a1a12));
+    for (const sz of [-1, 1]) { const o = new THREE.Group(); o.position.set(cx, 0, cz + sz * 1.3); o.rotation.y = sz > 0 ? Math.PI : 0; dg.add(o);
+      K.box(3.2, 0.42, 0.85, 0, 0.21, -0.2, lea, o); K.box(3.2, 0.62, 0.2, 0, 0.72, -0.55, lea, o); for (const sx of [-1, 1]) K.box(0.2, 0.62, 0.85, sx * 1.7, 0.31, -0.2, lea, o);
+      for (let k = 0; k < 6; k++) K.ball(0.025, -1.4 + k * 0.56, 0.9, -0.44, gold, o); // the buttons
+      solid(cx, cz + sz * 1.5, 1.8, 0.5, 0.9); }
+    K.cyl(0.55, 0.05, cx, 0.45, cz, S(0x111111, 0.12, 0.3)); K.cyl(0.58, 0.04, cx, 0.42, cz, gold); K.cyl(0.08, 0.4, cx, 0.2, cz, gold); solid(cx, cz, 0.55, 0.55, 0.5);
+    K.cyl(0.11, 0.26, cx + 0.2, 0.6, cz, S(0xd8dadc, 0.2, 0.9)); for (let k = 0; k < 2; k++) K.cyl(0.035, 0.32, cx + 0.16 + k * 0.08, 0.76, cz, S(0x1b5e20, 0.15));
+    for (let k = 0; k < 3; k++) K.cyl(0.03, 0.14, cx - 0.3 + k * 0.1, 0.55, cz + 0.15, S(0xdfe8ea, 0.1, 0.3));
+    for (const pz of [cz - 2.1, cz + 2.1]) { K.cyl(0.04, 0.95, cx - 2.6, 0.48, pz, gold); K.ball(0.06, cx - 2.6, 0.98, pz, gold); }
+    K.cyl(0.025, 4.2, cx - 2.6, 0.8, cz, S(0x8e1b2b, 0.5)).rotation.x = Math.PI / 2;
+    K.add(D.G.cone, D.beamMat(0xffe3b0, 0.08), cx, (CH - 0.3) / 2, cz).scale.set(3.2, CH - 0.3, 3.2);
+  }
+  // ---- 4: the armoury (a cage in the front right corner): rifles and pistols on racks, ammo crates, armour on stands ----
+  if (U & 4) {
+    const x0 = W2 - 3.4, z0 = -D2 + 0.6, z1 = -D2 + 6.2, bar = S(0x2b2f33, 0.4, 0.7);
+    for (let z = z0; z <= z1 + 0.01; z += 0.25) box(0.04, CH - 0.4, 0.04, x0, (CH - 0.4) / 2, z, bar);
+    for (let x = x0; x <= W2 - 0.2; x += 0.25) box(0.04, CH - 0.4, 0.04, x, (CH - 0.4) / 2, z1, bar);
+    for (const y of [0.1, 1.2, 2.4, CH - 0.45]) { box(0.06, 0.06, z1 - z0, x0, y, (z0 + z1) / 2, bar); box(W2 - 0.2 - x0, 0.06, 0.06, (x0 + W2 - 0.2) / 2, y, z1, bar); }
+    solid(x0, (z0 + z1) / 2 + 0.6, 0.1, (z1 - z0) / 2 - 0.6, CH); solid((x0 + W2) / 2, z1, (W2 - x0) / 2, 0.1, CH); // (a gap at the cage's front end to walk in)
+    // the rack on the east wall: a pegboard, rifles standing, pistols hung
+    box(0.05, 2.2, 4.8, W2 - 0.2, 1.4, (z0 + z1) / 2, S(0x1b1d20, 0.6));
+    const gunM = S(0x1a1a1a, 0.4, 0.6), wd = S(0x5a3a22, 0.6, 0, 'wood');
+    for (let k = 0; k < 8; k++) { const zz = z0 + 0.5 + k * 0.6; box(0.07, 0.9, 0.06, W2 - 0.32, 1.05, zz, gunM); box(0.07, 0.32, 0.11, W2 - 0.32, 0.62, zz + 0.03, k % 3 ? gunM : wd); box(0.07, 0.16, 0.05, W2 - 0.32, 1.2, zz + 0.07, gunM); box(0.05, 0.4, 0.03, W2 - 0.32, 1.68, zz, gunM); }
+    for (let k = 0; k < 6; k++) { const zz = z0 + 0.7 + k * 0.8; box(0.05, 0.12, 0.2, W2 - 0.28, 2.15, zz, gunM); box(0.05, 0.14, 0.05, W2 - 0.28, 2.06, zz - 0.06, gunM); }
+    for (let k = 0; k < 3; k++) { const zz = z0 + 0.8 + k * 1.4; K.box(0.9, 0.45, 0.6, x0 + 1.3, 0.23, zz, S(0x4a5530, 0.7)); K.box(0.92, 0.04, 0.62, x0 + 1.3, 0.47, zz, S(0x2e3520, 0.7)); }
+    solid(x0 + 1.3, z0 + 2.2, 0.46, 1.9, 0.5);
+    for (const zz of [z1 - 0.9, z1 - 1.8]) { K.cyl(0.03, 1.2, x0 + 0.6, 0.6, zz, bar); K.box(0.42, 0.55, 0.26, x0 + 0.6, 1.4, zz, S(0x2a2d24, 0.8, 0, 'fabric')); K.box(0.36, 0.2, 0.28, x0 + 0.6, 1.25, zz, S(0x3a3f30, 0.8)); }
+    K.plane(2.2, 0.55, x0 - 0.04, CH - 0.8, (z0 + z1) / 2, -Math.PI / 2, D.signMat('hqarm', ['ARMOURY'], '#111111', '#d32f2f', 256, 64, true));
+    K.strip(4, x0 + 1.6, CH - 0.12, (z0 + z1) / 2, true, 0xf2f6ff);
+  }
+  // ---- 8: the garage floor (the front left): an epoxy bay, two show cars in the crew's colour on lit pads, a tool chest ----
+  if (U & 8) {
+    const cx = -7.6, cz = -D2 + 4.2;
+    K.flat(10, 7.2, cx, 0.012, cz, S(0x9aa0a6, 0.3, 0.1, 'epoxy'));
+    for (const x of [cx - 5, cx + 5]) box(0.08, 0.02, 7.2, x, 0.02, cz, B(0xf2c21b));
+    box(10, 0.02, 0.08, cx, 0.02, cz + 3.6, B(0xf2c21b));
+    out.cars = [];
+    [[cx - 2.4, VT.SUPERCAR, 0.25], [cx + 2.4, VT.MUSCLE70, -0.25]].forEach(([x, ti, ry]) => {
+      K.cyl(1.9, 0.08, x, 0.04, cz, S(0x222428, 0.2, 0.6)); const ring = K.add(new THREE.TorusGeometry(1.92, 0.04, 6, 40), B(col), x, 0.09, cz); ring.rotation.x = Math.PI / 2;
+      K.pool(2.4, x, 0.1, cz, col, 0.14, 'up'); K.pool(1.8, x, CH - 0.04, cz, 0xffffff, 0.2, 'down');
+      solid(x, cz, 1.2, 2.5, 1.4);
+      try { const car = buildCarMesh(ti, col); if (car) { car.position.set(x, 0.09, cz); car.rotation.y = ry; t.g.add(car); out.cars.push(car); } } catch (e) { console.warn('hangout car', e); }
+    });
+    K.box(1.4, 1.0, 0.55, -W2 + 0.4, 0.5, cz + 2.4, S(0xb71c1c, 0.4, 0.4)); for (let k = 0; k < 5; k++) K.box(1.36, 0.01, 0.01, -W2 + 0.4, 0.2 + k * 0.17, cz + 2.67, S(0xc0c4c8, 0.2, 0.9)); solid(-W2 + 0.4, cz + 2.4, 0.7, 0.3, 1);
+    K.tyres(-W2 + 0.5, cz - 2.6, 4);
+    box(0.06, 3.0, 4.6, -W2 + 0.18, 1.5, cz, S(0x8a9096, 0.4, 0.5, 'slat')); // a roll-up door on the west wall
+    K.plane(3.0, 0.75, cx, CH - 0.9, -D2 + 0.18, 0, D.neonMat('Garage', s.T.color || '#e0b84a'));
+  } else { K.plane(2.6, 0.5, -7.6, 2.4, -D2 + 0.18, 0, D.signMat('hqsoon8', ['GARAGE FLOOR'], '#1a1a1a', '#555555', 256, 50, false)); }
 }
 // see-through glass for counters and partitions (shared)
 let GLASS_M = null;

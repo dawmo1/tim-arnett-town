@@ -495,7 +495,7 @@ export const gps = (x, z) => ctx?.waypoint?.(x, z);
 export const HQ_PRICE = 150000;
 // off until the crewHq rules (tools/rules-hq.mjs) are published: then true (Dain, 2026-12-18: push only what needs no Firebase change)
 export const HQ_ON = true;
-const ROOM = { print: 'cash', lab: 'weed', dock: 'storage', hq: 'club' };
+const ROOM = { print: 'cash', lab: 'weed', dock: 'storage', hq: 'hq' };
 export const hqSpots = () => SPOTS.filter((s) => s.k === 'hq');
 let hq = null, hqSub = null, hqFor = '';
 function listenHq() {
@@ -507,6 +507,34 @@ function listenHq() {
   hqSub = d.M.onValue(d.M.ref(d.db, `${W}crewHq/${id}`), (s) => { const v = s.val(); hq = v && typeof v === 'object' && spotById(v.b) ? v : null; changed(); }, () => { hq = null; });
 }
 export const myHq = () => hq;
+// Hangout upgrades (Phase 5, 2026-12-20: big things for a rich crew to buy; no upkeep, ever). The leader buys each once from
+// their own bank; crewHq/{cid}/u is the bits owned (rules: a whole number 0-15, tools/rules-hq.mjs). They show in the room
+// (biz.js hangout) and stay when the hangout moves.
+export const HQ_UPS = [
+  { b: 1, k: 'trophy', name: 'Trophy wall', price: 100000, d: 'Lit shelves of gold cups and plaques under the crew\'s banner' },
+  { b: 2, k: 'lounge', name: 'VIP lounge', price: 175000, d: 'Leather sofas round a gold table, champagne on ice, a velvet rope' },
+  { b: 4, k: 'armory', name: 'Armoury', price: 300000, d: 'A steel cage of rifle racks, pistols, ammo crates and body armour' },
+  { b: 8, k: 'garage', name: 'Garage floor', price: 500000, d: 'An epoxy bay with two show cars in the crew\'s colour on lit pads' },
+];
+export const hqUps = () => (hq && Number.isInteger(hq.u) ? hq.u & 15 : 0);
+export function hqUpBlock(k) {
+  const U = HQ_UPS.find((x) => x.k === k); if (!U) return 'Pick an upgrade';
+  if (!HQ_ON || !online()) return 'Crew hangouts only work online';
+  if (!hq) return 'Buy the hangout first';
+  if (hqUps() & U.b) return 'Already in the hangout';
+  if (C.myRank() !== 2) return 'Only the leader can buy upgrades';
+  if ((ctx.bank?.() || 0) < U.price) return `It costs ${fmt(U.price)} from your bank`;
+  return '';
+}
+export async function buyHqUp(k) {
+  const bad = hqUpBlock(k); if (bad) return bad;
+  const U = HQ_UPS.find((x) => x.k === k);
+  if (!ctx.payBank?.(U.price, `Crew hangout: ${U.name}`)) return `It costs ${fmt(U.price)} from your bank`;
+  try { await up({ [`${W}crewHq/${C.myId()}/u`]: hqUps() | U.b }); }
+  catch (e) { addBank(U.price, `${U.name} refunded`); return C.db.denied(e) ? 'Hangout upgrades are unavailable right now. Nothing was charged' : "Couldn't reach the server. Nothing was charged"; }
+  ctx.save?.(); ctx.announce?.('HANGOUT UPGRADE', U.name); ctx.sound?.('goal'); changed();
+  return '';
+}
 export function hqBlock(spot) {
   if (!HQ_ON) return 'Crew hangouts are coming soon';
   if (!online()) return 'Crew hangouts only work online';
@@ -520,7 +548,8 @@ export function hqBlock(spot) {
 export async function buyHq(spot) {
   const bad = hqBlock(spot); if (bad) return bad;
   if (!ctx.payBank?.(HQ_PRICE, 'Crew hangout')) return `It costs ${fmt(HQ_PRICE)} from your bank`;
-  try { await up({ [`${W}crewHq/${C.myId()}`]: { b: spot, t: TS(), by: net.uid } }); }
+  const keep = hqUps(); // (upgrades move with the hangout)
+  try { await up({ [`${W}crewHq/${C.myId()}`]: { b: spot, t: TS(), by: net.uid, ...(keep ? { u: keep } : {}) } }); }
   catch (e) { addBank(HQ_PRICE, 'Crew hangout refunded'); return C.db.denied(e) ? 'Crew hangouts are unavailable right now. Nothing was charged' : "Couldn't reach the server. Nothing was charged"; }
   ctx.save?.(); ctx.announce?.('CREW HANGOUT', spotById(spot).name); ctx.sound?.('goal'); changed();
   return '';
@@ -545,7 +574,7 @@ export function useDoor(me) {
   if (!online()) return false;
   const sp = crewDoor(me); if (!sp || !isMine(sp)) return false;
   const c = C.mine(), name = sp.k === 'hq' ? `${c?.n || 'Crew'} hangout` : `${c?.k ? '[' + c.k + '] ' : ''}${KINDS[sp.k].short}`;
-  ctx.enterRoom?.({ id: sp.id, type: ROOM[sp.k], name, color: sp.k === 'hq' ? (c?.c || '#e0b84a') : KINDS[sp.k].color, x: sp.x, z: sp.z, h: sp.h });
+  ctx.enterRoom?.({ id: sp.id, type: ROOM[sp.k], name, color: sp.k === 'hq' ? (c?.c || '#e0b84a') : KINDS[sp.k].color, x: sp.x, z: sp.z, h: sp.h, hqU: sp.k === 'hq' ? hqUps() : 0, tag: c?.k || '' });
   return true;
 }
 

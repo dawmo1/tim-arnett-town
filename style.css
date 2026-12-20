@@ -1820,7 +1820,7 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .dynInfo small{color:#666;font-size:12px}
 .dynRow{display:flex;align-items:center;gap:8px;margin-top:4px}
 .dynTier{font:700 10px system-ui,sans-serif;letter-spacing:1px;text-transform:uppercase;padding:3px 7px;border-radius:3px;color:#fff;background:#666}
-.dyn-cheap{background:#7a6a55}.dyn-mid{background:#9a4b34}.dyn-house{background:#3f7d3a}.dyn-high{background:#1d1d1f}.dyn-garage{background:#3f6f9e}.dyn-hangar{background:#5b6239}
+.dyn-cheap{background:#7a6a55}.dyn-mid{background:#9a4b34}.dyn-house{background:#3f7d3a}.dyn-high{background:#1d1d1f}.dyn-pent{background:linear-gradient(90deg,#8a6a24,#c8a24a);color:#111}.dyn-garage{background:#3f6f9e}.dyn-hangar{background:#5b6239}
 .dynSlots{font-size:12px;color:#555}
 .dynPrice{margin-left:auto;font:400 20px var(--display);color:#1d6b4a}
 .dynCard.owned .dynPrice{color:#2fa84f}
@@ -2184,3 +2184,10 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 #outageNote span { font: 600 14px/1.4 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; }
 @keyframes outageIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
 @media (max-width: 760px), (max-height: 540px) { #outageNote { top: 76px; left: 10px; } #outageNote span { font-size: 13px; } }
+
+/* Dynasty Ate: the featured penthouses strip (Phase 5, 2026-12-20) */
+.dynFeat{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;padding:10px 12px;border-radius:10px;background:linear-gradient(90deg,#17140c,#2b2312);border:1px solid #c8a24a}
+.dynFeatH{color:#e6c46a;font-size:13px;letter-spacing:.06em;text-transform:uppercase;margin-right:6px}
+.dynFeatC{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:6px 10px;border-radius:8px;border:1px solid rgba(200,162,74,.5);background:rgba(0,0,0,.35);color:#f4ecd8;cursor:pointer;font:inherit;font-size:12px}
+.dynFeatC strong{color:#e6c46a;font-size:14px}.dynFeatC.owned strong{color:#8fd16a}
+.cw-armsLux{border-color:#c8a24a}.cw-armsLux .cw-name{color:#c8a24a}

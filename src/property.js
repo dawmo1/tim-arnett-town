@@ -29,6 +29,7 @@ export const TIERS = {
   mid: { label: 'Condo / loft', blurb: 'A condo or loft with big windows and a kitchen.' },
   house: { label: 'House', blurb: 'A house with a yard and a garage.' },
   high: { label: 'High-end', blurb: 'A high-end home with river or city views.' },
+  pent: { label: 'Penthouse', blurb: 'The top floor of one of the tallest buildings in the Quad Cities: the biggest, most luxurious home there is, with a private garage.' },
   garage: { label: 'Garage', blurb: 'A garage for storing vehicles.' },
   hangar: { label: 'Hangar', blurb: 'An airport hangar for planes, helicopters and military hardware.' },
 };
@@ -400,6 +401,8 @@ const LOOK = {
   mid: { floor: ['concrete', 0xc9c2b8, 4, 0.45], wall: [0xffffff, 'brick', 1.2], trim: 0x1f1d1b, ceil: 0x55504a, light: [0xffe2b8, 12], view: 'river', w: 14, d: 11 },
   house: { floor: ['oak', 0xffffff, 2.4, 0.5], wall: [0xece2cf, 'plaster', 2], trim: 0xf7f4ee, ceil: 0xd2ccc2, light: [0xfff0d8, 12], view: 'street', w: 13, d: 12, crown: true },
   high: { floor: ['marble', 0xf4f2ee, 1.6, 0.34], wall: [0xf4f2ee, 'plaster', 2], trim: 0x1b1b1b, ceil: 0xd8d6d2, light: [0xffffff, 18], view: 'river', w: 20, d: 15 },
+  // the penthouses (Phase 5, 2026-12-20: $2-5M homes): twice the floor of the high-end place, a 4.4 m ceiling, brass trim
+  pent: { floor: ['marble', 0xe9e4da, 2.2, 0.28], wall: [0xf2ede4, 'plaster', 2.4], trim: 0xb08d57, ceil: 0xdedad2, light: [0xfff4e4, 24], view: 'river', w: 28, d: 20 },
   garage: { floor: ['epoxy', 0xd2d6da, 2.5, 0.45], wall: [0xd4d6d8, 'plaster', 2], trim: 0xf2c21b, ceil: 0x7c8086, ceilTex: 'concrete', ceilTile: 4, light: [0xf2f6ff, 16], view: null },
   hangar: { floor: ['epoxy', 0xb9bec2, 4, 0.4], wall: [0xc9ccce, 'ribs', 1.6], trim: 0xf2c21b, ceil: 0x6f747a, ceilTex: 'concrete', ceilTile: 6, light: [0xf2f6ff, 70], view: null },
 };
@@ -414,6 +417,8 @@ const DECOR_SPOTS = {
     arcade: [0.6, -5.5, 0], neon: [3.9, 1.95, -5.86, 0], plants: [[-6.0, 5.6], [0.9, 5.6], [1.1, -3.0], [-6.0, -4.3], [2.2, 5.6], [-0.4, -0.3]] },
   high: { pool: [2.2, 0.6, 1], aquarium: [-9.6, -2.4, 1], barcart: [5.0, -7.0, 0], gaming: [9.45, 1.2, 3], bookcase: [-9.6, -5.6, 1], jukebox: [-0.6, -7.0, 0],
     arcade: [-1.8, -7.0, 0], neon: [-1.2, 2.6, -7.36, 0], plants: [[-9.4, -1.0], [3.4, 6.9], [-5.0, 6.9], [9.4, -3.1], [-9.4, 3.2], [5.6, -5.5]] },
+  pent: { pool: [4.0, -1.6, 1], aquarium: [-13.55, -3.6, 1], barcart: [1.6, -9.5, 0], gaming: [9.6, -9.3, 0], bookcase: [13.75, -6.2, 3], jukebox: [-3.4, -9.55, 0],
+    arcade: [-1.0, -9.5, 0], neon: [9.6, 2.9, -9.86, 0], plants: [[-13.4, -9.4], [6.6, 9.3], [-4.6, 9.3], [13.4, -9.4], [-13.4, 9.3], [0.6, 1.6]] },
 };
 // Build one of the place's rooms at (x, y, z): part 'home' (door on its -z wall) or 'garage' (door on its -x wall).
 // Every wall is closed: the door you came in by is a door on the wall, not a hole (walking through it used to take you out
@@ -424,6 +429,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   const FX = F.pick(p, part, guest, photo); // the furniture and decor bought for this place (furniture.js; {} = as it came)
   // the biggest vehicle kept in this garage sets its bays (garSize); a guest gets the owner's from the doorbell answer
   const B = part === 'garage' && !isHangar(p) && !photo ? (guest ? guestBig : bigOf(garage.carsAt(p.id).slice(0, Math.max(2, p.slots)))) : null;
+  const hi = p.tier === 'high' || p.tier === 'pent'; // (the penthouse dresses like the high-end place, and more)
   const L = LOOK[p.tier], g = new THREE.Group(); g.position.set(x, y, z); if (!photo) scene.add(g);
   const boxes = [], owner = `prop_${p.id}`, spots = [], cars = [];
   const focus = {}, mark = (k, lx, ly, lz) => { if (!focus[k]) focus[k] = [x + lx, y + ly, z + lz]; };
@@ -460,7 +466,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   function frontDoor(lx, lz, rot = 0) {
     const d = new THREE.Group(); d.position.set(lx, 0, lz); d.rotation.y = rot; g.add(d);
     const gar = p.tier === 'garage' || part === 'garage', casing = std(gar ? 0x3a3f44 : L.trim, 0.45);
-    K.tbox(1.0, 2.15, 0.06, 0, 1.075, 0.03, D.cabMat(gar ? 0x6a7680 : p.tier === 'high' ? 0x2a2a2a : p.tier === 'mid' ? 0x3a2c22 : 0x6b4630), 1.0, d); // (one big panel door)
+    K.tbox(1.0, 2.15, 0.06, 0, 1.075, 0.03, D.cabMat(gar ? 0x6a7680 : hi ? 0x2a2a2a : p.tier === 'mid' ? 0x3a2c22 : 0x6b4630), 1.0, d); // (one big panel door)
     for (const s of [-1, 1]) bx(0.08, 2.25, 0.1, s * 0.54, 1.12, 0.05, casing, d); bx(1.16, 0.08, 0.1, 0, 2.2, 0.05, casing, d);
     bx(0.04, 0.04, 0.16, 0.38, 1.05, 0.1, std(0xc8a24a, 0.25, 0.9), d); bx(0.14, 0.025, 0.025, 0.33, 1.05, 0.17, std(0xc8a24a, 0.25, 0.9), d); // the handle
     add(new THREE.PlaneGeometry(0.5, 0.16), texMat('exit', 128, 40, (c, w, h) => { c.fillStyle = '#2e7d32'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '900 28px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('EXIT', w / 2, h / 2 + 1); }, true), 0, 2.45, 0.06, d);
@@ -526,7 +532,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   }
   function tv(lx, lz, r, size) {
     const o = rotG(lx, lz, r), w = size * 0.9;
-    bx(w, 0.45, 0.42, 0, 0.27, 0, D.cabMat(p.tier === 'high' ? 0x232323 : 0x5a3f2c), o); bx(w + 0.02, 0.03, 0.44, 0, 0.51, 0, wood(0x4a3424), o); // the media console
+    bx(w, 0.45, 0.42, 0, 0.27, 0, D.cabMat(hi ? 0x232323 : 0x5a3f2c), o); bx(w + 0.02, 0.03, 0.44, 0, 0.51, 0, wood(0x4a3424), o); // the media console
     for (const sx of [-1, 1]) bx(0.05, 0.05, 0.4, sx * (w / 2 - 0.06), 0.025, 0, std(0x1a1a1a, 0.4, 0.6), o);
     bx(0.04, 0.3, 0.04, 0, 0.66, -0.05, std(0x1a1a1a, 0.4, 0.6), o); bx(0.3, 0.02, 0.2, 0, 0.53, -0.05, std(0x1a1a1a, 0.4, 0.6), o); // the stand
     bx(size, size * 0.58, 0.05, 0, 0.55 + size * 0.32, -0.05, std(0x0b0b0c, 0.25, 0.3), o);
@@ -538,7 +544,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     spots.push({ kind: 'tv', x: x + lx, z: z + lz, r: 2.4, screen: scr });
   }
   function wardrobe(lx, lz, r, w = 1.6) {
-    const o = rotG(lx, lz, r), col = p.tier === 'high' ? 0x2b2b2b : p.tier === 'mid' ? 0x3a2c22 : p.tier === 'house' ? 0xeae5da : 0x8a6a4a;
+    const o = rotG(lx, lz, r), col = hi ? 0x2b2b2b : p.tier === 'mid' ? 0x3a2c22 : p.tier === 'house' ? 0xeae5da : 0x8a6a4a;
     K.tbox(w, 2.2, 0.6, 0, 1.1, 0, D.cabMat(col), 0.55, o); bx(w + 0.06, 0.06, 0.64, 0, 2.23, 0, std(col, 0.5), o); bx(w, 0.08, 0.58, 0, 0.04, 0, std(D.shadeHex(col, 0.6), 0.6), o);
     const [hx, hz] = ext(r, w / 2, 0.3); solid(lx, lz, hx, hz, 2.2);
     spots.push({ kind: 'wardrobe', x: x + lx, z: z + lz, r: 1.6 });
@@ -569,9 +575,9 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   function stool(o, sx, sz) { K.cyl(0.19, 0.06, sx, 0.74, sz, std(0x1d1d1d, 0.5), o); K.cyl(0.025, 0.72, sx, 0.37, sz, std(0xb0b4b8, 0.25, 0.9), o); K.cyl(0.17, 0.02, sx, 0.01, sz, std(0xb0b4b8, 0.25, 0.9), o); K.cyl(0.14, 0.015, sx, 0.3, sz, std(0xb0b4b8, 0.25, 0.9), o); }
   function island(lx, lz, len, top) {
     const kf = FX.kitchen; if (kf) top = kf.top;
-    K.tbox(len, 0.88, 0.9, lx, 0.44, lz, D.cabMat(kf ? kf.body : p.tier === 'high' ? 0x1e1e1e : 0x34404a), 0.6); K.tbox(len + 0.1, 0.05, 1.0, lx, 0.925, lz, std(top, 0.2, 0.05, kf && !kf.marble ? '' : 'marble'), 0.8); solid(lx, lz, len / 2, 0.45, 1);
+    K.tbox(len, 0.88, 0.9, lx, 0.44, lz, D.cabMat(kf ? kf.body : hi ? 0x1e1e1e : 0x34404a), 0.6); K.tbox(len + 0.1, 0.05, 1.0, lx, 0.925, lz, std(top, 0.2, 0.05, kf && !kf.marble ? '' : 'marble'), 0.8); solid(lx, lz, len / 2, 0.45, 1);
     for (let k = -1; k <= 1; k++) stool(g, lx + (k * len) / 3, lz + 0.8);
-    for (let k = -1; k <= 1; k += 2) K.pendant(lx + k * len * 0.28, H, lz, Math.max(0.6, H - 2.1), p.tier === 'high' ? 0xd4af37 : 0x1b1b1b);
+    for (let k = -1; k <= 1; k += 2) K.pendant(lx + k * len * 0.28, H, lz, Math.max(0.6, H - 2.1), hi ? 0xd4af37 : 0x1b1b1b);
     K.add(D.G.sphere, std(0xf2efe8, 0.4), lx, 1.0, lz - 0.1).scale.set(0.3, 0.12, 0.3); // a bowl
   }
   const rug = (lx, lz, w, d, c, k = Math.floor(R() * 4)) => { mark('rug', lx, 0, lz); if (FX.rug?.none) return; if (FX.rug) [k, c] = FX.rug.rug; const o = add(G.plane, D.rugMat(k, c), lx, 0.012, lz); o.scale.set(w, d, 1); o.rotation.x = -Math.PI / 2; };
@@ -591,7 +597,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   const art = (lx, ly, lz, w, h, rotY) => { mark('art', lx, ly, lz); const k = Math.floor(R() * 6); if (FX.art?.none) return null; return D.framed(K, w, h, lx, ly, lz, rotY, FX.art ? FX.art.art : k, p.tier === 'house' ? 0x6b4a2f : 0x1b1b1b); };
   // a bookcase against a wall (facing r)
   function bookcase(lx, lz, r, w = 1.6, h = 2.0, col) {
-    const o = rotG(lx, lz, r), c = col ?? (p.tier === 'high' ? 0x1e1e1e : p.tier === 'mid' ? 0x2b2622 : 0x6b4a2f);
+    const o = rotG(lx, lz, r), c = col ?? (hi ? 0x1e1e1e : p.tier === 'mid' ? 0x2b2622 : 0x6b4a2f);
     bx(w, h, 0.04, 0, h / 2, -0.16, wood(c), o); for (const s of [-1, 1]) bx(0.04, h, 0.34, s * (w / 2 - 0.02), h / 2, 0, wood(c), o);
     const n = Math.max(3, Math.round(h / 0.4));
     for (let k = 0; k <= n; k++) { const yy = 0.03 + (k * (h - 0.06)) / n; bx(w - 0.04, 0.03, 0.32, 0, yy, 0, wood(c), o); if (k < n) { const bk = add(G.plane, D.booksMat(), 0, yy + 0.15, 0.02, o); bk.scale.set(w - 0.1, 0.28, 1); } }
@@ -693,7 +699,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   // lighting mood: a cove glow round the ceiling, LED strips along the skirting (two colours, alternate walls)
   function mood(Wd, Dp, mo) {
     if (!mo) return;
-    if (mo.cove && p.tier !== 'high') { // (the high-end place has its own cove: it takes the colour)
+    if (mo.cove && !hi) { // (the high-end place has its own cove: it takes the colour)
       for (const s of [-1, 1]) { const cv = add(G.plane, D.glowMat(mo.cove, 0.18), 0, H - 0.15, s * (Dp / 2 - 0.14)); cv.scale.set(Wd - 0.4, 0.5, 1); cv.rotation.y = s > 0 ? Math.PI : 0; cv.renderOrder = 2; }
       for (const s of [-1, 1]) { const cv = add(G.plane, D.glowMat(mo.cove, 0.18), s * (Wd / 2 - 0.14), H - 0.15, 0); cv.scale.set(Dp - 0.4, 0.5, 1); cv.rotation.y = -s * Math.PI / 2; cv.renderOrder = 2; }
     }
@@ -703,6 +709,96 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       for (const s of [-1, 1]) { bx(0.02, 0.025, Dp - 0.4, s * (Wd / 2 - 0.15), 0.15, 0, D.basic(s < 0 ? b : a)); const gl = add(G.plane, D.glowMat(s < 0 ? b : a, 0.22), s * (Wd / 2 - 0.5), 0.03, 0); gl.scale.set(0.8, Dp - 0.5, 1); gl.rotation.x = -Math.PI / 2; gl.renderOrder = 2; }
     }
   }
+  // ---- the penthouse (Phase 5, 2026-12-20): 28 x 20 m under a 4.4 m ceiling, floor-to-ceiling glass on the river side.
+  // Kitchen and island by the door, a long bar and the dining table under a crystal chandelier along the north wall, a
+  // sunken-feel lounge with an L sectional round the TV on the west wall, a grand piano and a marble plunge pool by the
+  // glass, the bedroom suite behind a walnut slat screen in the east. Original designs, built from the same kit.
+  function grandPiano(lx, lz, r) {
+    const o = rotG(lx, lz, r), blk = std(0x0b0b0c, 0.12, 0.2), sh = new THREE.Shape();
+    sh.moveTo(-0.75, 0); sh.lineTo(0.75, 0); sh.lineTo(0.75, 0.9); sh.bezierCurveTo(0.75, 1.5, 0.2, 1.4, 0.05, 1.85); sh.bezierCurveTo(-0.1, 2.15, -0.75, 2.2, -0.75, 1.7); sh.lineTo(-0.75, 0);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.32, bevelEnabled: false, curveSegments: 12 }); geo.rotateX(Math.PI / 2);
+    add(geo, blk, 0, 1.0, -0.05, o); // the case (its top at 1.0, running back from the keys along +z)
+    const lid = add(new THREE.ExtrudeGeometry(sh, { depth: 0.02, bevelEnabled: false, curveSegments: 12 }).rotateX(Math.PI / 2), blk, 0, 1.0, -0.05, o); lid.rotation.z = -0.55; lid.position.x = 0.75; // propped open on the right
+    bx(0.02, 0.62, 0.02, 0.2, 1.3, 0.9, std(0x0b0b0c, 0.3), o); // the lid prop
+    bx(1.5, 0.12, 0.34, 0, 0.74, -0.2, blk, o); // the key bed
+    add(G.plane, D.pic('keys', 256, 32, (c, w, h) => { c.fillStyle = '#f6f3ea'; c.fillRect(0, 0, w, h); c.fillStyle = '#222'; for (let k = 0; k < 52; k++) c.fillRect(k * (w / 52), 0, 1, h); for (let k = 0; k < 52; k++) if ([1, 2, 4, 5, 6].includes(k % 7)) c.fillRect(k * (w / 52) - 1.6, 0, 3.2, h * 0.6); }, true), 0, 0.805, -0.24, o).rotation.x = -Math.PI / 2;
+    o.children[o.children.length - 1].scale.set(1.4, 0.16, 1);
+    bx(0.6, 0.3, 0.02, 0, 0.98, -0.04, blk, o); // the music desk
+    for (const [lx2, lz2] of [[-0.62, 0.05], [0.62, 0.05], [-0.3, 1.75]]) K.cyl(0.05, 0.6, lx2, 0.3, lz2, blk, o);
+    for (const sx of [-0.62, 0.62]) K.ball(0.04, sx, 0.02, 0.05, std(0xc8a24a, 0.25, 0.9), o);
+    bx(0.8, 0.08, 0.36, 0, 0.5, -0.75, std(0x0b0b0c, 0.5, 0, 'fabric'), o); for (const sx of [-0.34, 0.34]) for (const sz of [-0.13, 0.13]) bx(0.04, 0.46, 0.04, sx, 0.23, -0.75 + sz, blk, o); // the bench
+    const [hx, hz] = ext(r, 0.8, 1.1); const [cx2, cz2] = at2(lx, lz, r, 0, 0.95); solid(cx2, cz2, hx, hz, 1.1);
+  }
+  function plungePool(lx, lz, w, d) {
+    const mm = std(0xf0eee8, 0.22, 0.05, 'marble');
+    K.tbox(w + 0.5, 0.6, d + 0.5, lx, 0.3, lz, mm, 1.2); // the marble surround
+    const wt = add(G.plane, D.basic(0x2fb1d6), lx, 0.56, lz); wt.scale.set(w, d, 1); wt.rotation.x = -Math.PI / 2; // the water (lit from under)
+    K.pool(Math.max(w, d) * 0.8, lx, 0.62, lz, 0x6fe0ff, 0.16, 'up'); K.pool(Math.max(w, d), lx, 0.02, lz, 0x6fe0ff, 0.08, 'up');
+    for (let k = 0; k < 9; k++) K.ball(0.025 + (k % 3) * 0.01, lx - w / 2 + 0.3 + ((k * 0.73) % (w - 0.6)), 0.575, lz - d / 2 + 0.3 + ((k * 0.41) % (d - 0.6)), D.basic(0xdaf6ff));
+    bx(w + 0.5, 0.2, 0.5, lx, 0.1, lz - d / 2 - 0.5, mm); // a step
+    for (const s of [-1, 1]) { bx(0.5, 0.08, 0.32, lx + s * (w / 2 - 0.2), 0.64, lz - d / 2 - 0.1, std(0xf4f1ea, 0.95, 0, 'fabric')); } // rolled towels
+    K.cyl(0.11, 0.3, lx + w / 2 + 0.05, 0.75, lz + d / 2 - 0.05, std(0xd8dadc, 0.2, 0.9)); for (let k = 0; k < 2; k++) K.cyl(0.04, 0.3, lx + w / 2 + 0.05 + (k - 0.5) * 0.08, 0.92, lz + d / 2 - 0.05, std(0x1b5e20, 0.15)); // champagne on ice
+    solid(lx, lz, (w + 0.5) / 2, (d + 0.5) / 2, 0.6);
+  }
+  function chandelier(lx, lz, rad, drop) {
+    const gold = std(0xd4af37, 0.25, 0.95), cr = D.basic(0xfff6e2), y0 = H - drop;
+    K.cyl(0.012, drop - 0.3, lx, H - (drop - 0.3) / 2, lz, std(0x111111, 0.4));
+    for (let ring = 0; ring < 3; ring++) {
+      const r2 = rad * (1 - ring * 0.3), yy = y0 + ring * 0.28, n = 10 + (2 - ring) * 6;
+      const t = add(new THREE.TorusGeometry(r2, 0.025, 6, 32), gold, lx, yy, lz); t.rotation.x = Math.PI / 2;
+      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; K.ball(0.045, lx + Math.cos(a) * r2, yy - 0.09, lz + Math.sin(a) * r2, cr); K.ball(0.025, lx + Math.cos(a) * r2, yy - 0.2, lz + Math.sin(a) * r2, cr); }
+    }
+    K.ball(0.12, lx, y0 - 0.25, lz, cr); K.pool(rad * 2.4, lx, y0 - 0.1, lz, 0xffe2b0, 0.2, 'down');
+  }
+  function statue(lx, lz) {
+    const gold = std(0xd4af37, 0.22, 1);
+    K.tbox(0.7, 1.0, 0.7, lx, 0.5, lz, std(0x161616, 0.25, 0.1, 'marble'), 0.8);
+    const t1 = add(new THREE.TorusGeometry(0.28, 0.07, 10, 28), gold, lx, 1.42, lz); t1.rotation.y = 0.6;
+    const t2 = add(new THREE.TorusGeometry(0.2, 0.06, 10, 24), gold, lx, 1.42, lz); t2.rotation.set(Math.PI / 2, 0, 0.3);
+    K.ball(0.1, lx, 1.42, lz, gold); K.cyl(0.03, 0.2, lx, 1.08, lz, gold);
+    K.pool(0.8, lx, 2.2, lz, 0xfff0d0, 0.18, 'down'); solid(lx, lz, 0.36, 0.36, 1.8);
+  }
+  function penthouse(Wd, Dp) {
+    const walnut = std(0x3b2418, 0.4, 0, 'walnut'), brass = std(0xc8a24a, 0.28, 0.9);
+    // kitchen: a long run on the north wall by the door, a waterfall island with stools
+    counter(-7.6, -Dp / 2 + 0.45, 4.4, 0, 0xf2f2f2, 0x1d1d1d, true); island(-7.6, -6.4, 3.6, 0xf4f4f4);
+    // the bar: walnut front with a brass rail, lit bottle shelves and a mirror behind
+    K.tbox(3.2, 1.08, 0.6, 4.5, 0.54, -Dp / 2 + 0.7, walnut, 1.2); solid(4.5, -Dp / 2 + 0.7, 1.6, 0.3, 1.1);
+    bx(3.2, 0.04, 0.04, 4.5, 0.25, -Dp / 2 + 1.02, brass); bx(3.3, 0.05, 0.7, 4.5, 1.1, -Dp / 2 + 0.7, std(0x161616, 0.2, 0.1, 'marble'));
+    add(G.plane, std(0xcfd8dc, 0.05, 1), 4.5, 1.9, -Dp / 2 + 0.14).scale.set(3.0, 1.2, 1);
+    for (const sy of [1.45, 1.9, 2.35]) { bx(3.0, 0.03, 0.22, 4.5, sy, -Dp / 2 + 0.24, std(0xd8d4cc, 0.2, 0.2)); K.pool(1.2, 4.5, sy + 0.12, -Dp / 2 + 0.14, 0xffc98a, 0.18, 0); for (let k = 0; k < 10; k++) K.cyl(0.04, 0.28, 3.2 + k * 0.29, sy + 0.155, -Dp / 2 + 0.24, std([0x2e7d32, 0x8d6e63, 0xc62828, 0xd7ccc8, 0x1565c0, 0xffb300][k % 6], 0.2)); }
+    for (let k = 0; k < 4; k++) stool(g, 3.3 + k * 0.8, -Dp / 2 + 1.5);
+    // dining: a long stone table, eight chairs, a crystal chandelier over it
+    table(-1.5, -6.4, 3.2, 1.1, 0.76, 0x1a1a1a, 6, 0x2a2a2a, std(0xf0eee8, 0.25, 0.05, 'marble'));
+    for (const s of [-1, 1]) chair(-1.5, -6.4 + s * 0.8, s > 0 ? 2 : 0, 0x2a2a2a); // (the middle pair: eight in all)
+    chandelier(-1.5, -6.4, 0.75, 1.5);
+    // the lounge: an L sectional facing the TV on the west wall, a big rug, a low table
+    rug(-11, 4.4, 5.4, 4.6, 0x3a3a3a, 2);
+    couch(-8.4, 4.4, 3, 4.4, 0xf2efe8); couch(-11.2, 1.3, 0, 3.0, 0xf2efe8);
+    tv(-13.35, 4.4, 1, 2.4); table(-11, 4.4, 1.6, 0.9, 0.36, 0x111111);
+    chandelier(-11, 4.4, 0.6, 1.4);
+    statue(-9.6, -2.8);
+    // the grand piano and the plunge pool by the glass
+    grandPiano(-3.2, 6.4, 2);
+    plungePool(3.4, 6.6, 3.4, 2.2);
+    // the bedroom suite behind a walnut slat screen (a way round it by the glass and by the north wall)
+    for (let k = 0; k < 30; k++) bx(0.06, H - 0.2, 0.12, 7.0, (H - 0.2) / 2, -3.0 + k * 0.27, walnut);
+    bx(0.16, 0.12, 8.1, 7.0, H - 0.16, 1.0, walnut); solid(7.0, 1.0, 0.1, 4.05, H);
+    K.tbox(5.6, 0.3, 4.6, 10.8, 0.15, Dp / 2 - 2.9, walnut, 2.4); solid(10.8, Dp / 2 - 2.9, 2.8, 2.3, 0.3);
+    K.pool(2.8, 10.8, 0.02, Dp / 2 - 5.24, 0xffe6c0, 0.12, 'up');
+    bed(10.8, Dp / 2 - 2.9, 2, true, 0x1c1c1c, { y: 0.3, stands: [-1, 1], frame: 0x2a2a2a, soft: true });
+    wardrobe(Wd / 2 - 0.4, -0.6, 3, 2.8);
+    lamp(Wd / 2 - 0.6, 4.2); art(Wd / 2 - 0.15, 2.2, 2.0, 1.6, 1.1, -Math.PI / 2);
+    // art, plants, lamps round the main room
+    art(-Wd / 2 + 0.15, 2.3, -4.6, 2.0, 1.3, Math.PI / 2); art(-Wd / 2 + 0.15, 2.6, 4.4, 2.4, 0.9, Math.PI / 2); art(-4.6, 2.4, -Dp / 2 + 0.15, 1.6, 1.1, 0);
+    tallPlant(-Wd / 2 + 0.7, Dp / 2 - 0.7); tallPlant(6.4, Dp / 2 - 0.7); tallPlant(-5.6, Dp / 2 - 0.7); lamp(-6.6, 1.4);
+    // lights: downlights, a cove all round, brass pendants over the bar
+    downlights(-Wd / 2 + 1, Wd / 2 - 1, -Dp / 2 + 1, Dp / 2 - 1.5, 8, 5);
+    for (let k = -1; k <= 1; k++) K.pendant(4.5 + k * 1.1, H, -Dp / 2 + 1.0, 1.6, 0xd4af37);
+    const coveC = FX.light?.cove ?? 0xffe8c8;
+    for (const s of [-1, 1]) { const cv = add(G.plane, D.glowMat(coveC, 0.16), 0, H - 0.15, s * (Dp / 2 - 0.14)); cv.scale.set(Wd - 0.4, 0.5, 1); cv.rotation.y = s > 0 ? Math.PI : 0; cv.renderOrder = 2; }
+    for (const s of [-1, 1]) { const cv = add(G.plane, D.glowMat(coveC, 0.16), s * (Wd / 2 - 0.14), H - 0.15, 0); cv.scale.set(Dp - 0.4, 0.5, 1); cv.rotation.y = -s * Math.PI / 2; cv.renderOrder = 2; }
+  }
   // the home extras at this tier's spots
   function homeExtras(Wd, Dp) {
     const S = DECOR_SPOTS[p.tier]; if (!S) return;
@@ -710,7 +806,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     if (S.neon) mark('neon', S.neon[0], S.neon[1] - 0.4, S.neon[2]);
     if (S.plants?.[0]) mark('plants', S.plants[0][0], 0.6, S.plants[0][1]);
     mood(Wd, Dp, FX.light);
-    if (FX.aquarium) aquarium(...S.aquarium, FX.aquarium.fish, p.tier === 'high' ? 2.0 : 1.4);
+    if (FX.aquarium) aquarium(...S.aquarium, FX.aquarium.fish, hi ? 2.0 : 1.4);
     if (FX.barcart) barCart(...S.barcart);
     if (FX.gaming) gamingRig(...S.gaming);
     if (FX.bookcase && S.bookcase) bookcase(...S.bookcase, 1.6, Math.min(2.2, H - 0.4), FX.bookcase.col);
@@ -1026,17 +1122,17 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     workshop(-G2.w / 2, hasModShop(p)); // the workbench beside the door: E buys the mod shop upgrade, or (with it) the tools are in
   } else {
     const Wd = L.w, Dp = L.d, dx = -Wd / 2 + 1.6;
-    H = p.tier === 'high' ? 3.6 : p.tier === 'mid' ? 3.8 : 2.9;
+    H = p.tier === 'pent' ? 4.4 : hi ? 3.6 : p.tier === 'mid' ? 3.8 : 2.9;
     ceil = H - 0.25; half = [Wd / 2, Dp / 2];
-    const view = p.tier === 'high' ? (p.floors > 3 || /river|quarry|valley|high point/i.test(p.addr + (p.name || '')) ? 'river' : 'street') : p.tier === 'house' ? 'street' : p.floors >= 5 ? 'river' : 'city';
+    const view = hi ? (p.floors > 3 || /river|quarry|valley|high point/i.test(p.addr + (p.name || '')) ? 'river' : 'street') : p.tier === 'house' ? 'street' : p.floors >= 5 ? 'river' : 'city';
     const Lh = { ...L, wall: FX.wall?.wall || L.wall, floor: FX.floor?.floor || L.floor }; // (walls and floor bought for the place)
     shell(0, 0, Wd, Dp, H, Lh, { s: [[-Wd / 2 + 1, Wd / 2 - 1]] });
     frontDoor(dx, -Dp / 2 + 0.15);
     // the window wall (high-end: floor to ceiling glass)
-    if (p.tier === 'high') windowS(Dp / 2, -Wd / 2 + 1, Wd / 2 - 1, 0.05, H - 0.1, view, 'glass');
+    if (hi) windowS(Dp / 2, -Wd / 2 + 1, Wd / 2 - 1, 0.05, H - 0.1, view, 'glass');
     else windowS(Dp / 2, -Wd / 2 + 1, Wd / 2 - 1, 0.9, H - 0.5, view, p.tier === 'cheap' ? 'blinds' : p.tier === 'mid' ? 'loft' : 'curtains');
     // a sill wall under the window, over it nothing (the lintel from the gap)
-    if (p.tier !== 'high') { const wm = std(Lh.wall[0], 0.92, 0, Lh.wall[1]); K.tbox(Wd - 2, 0.9, 0.25, 0, 0.45, Dp / 2, wm, Lh.wall[2]); K.tbox(Wd - 2, 0.5, 0.25, 0, H - 0.25, Dp / 2, wm, Lh.wall[2]); }
+    if (!hi) { const wm = std(Lh.wall[0], 0.92, 0, Lh.wall[1]); K.tbox(Wd - 2, 0.9, 0.25, 0, 0.45, Dp / 2, wm, Lh.wall[2]); K.tbox(Wd - 2, 0.5, 0.25, 0, H - 0.25, Dp / 2, wm, Lh.wall[2]); }
     solid(0, Dp / 2, Wd / 2 - 1, 0.3, 6);
     const blanket = [0x2f4f7f, 0x7a2e2e, 0x3d6b4f, 0x5a4a7a][Math.floor(R() * 4)], sofa = [0x55606e, 0x7d5a44, 0x3b4a3a, 0xb7a88f][Math.floor(R() * 4)];
     const rugC = [0x7a2e2e, 0x2f4f7f, 0x8a6a3a, 0x4a5a4a][Math.floor(R() * 4)];
@@ -1088,6 +1184,9 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       plant(-Wd / 2 + 0.5, -0.8); art(1.5, 1.7, 3.6, 0.8, 0.6, -Math.PI / 2); bookcase(1.32, 0.1, 3, 1.4, 2.0);
       dome(-2.4, 1.4); dome(4.0, 1.6); dome(-3.6, -3.8);
       lit = { x: x - 1.5, z };
+    } else if (p.tier === 'pent') {
+      penthouse(Wd, Dp);
+      lit = { x, z }; ly = 4.0;
     } else { // high-end: open plan, glass wall, bed on a platform, island kitchen, a bar
       rug(-3, 2.2, 5, 3.4, 0x3a3a3a, 2);
       couch(-3, 1.0, 0, 3.6, 0xf2efe8); couch(-5.6, 2.6, 1, 2.4, 0xf2efe8); tv(-3, 5.4, 2, 2.0); table(-3, 2.6, 1.6, 0.8, 0.38, 0x111111);

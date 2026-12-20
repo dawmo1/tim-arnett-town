@@ -3,7 +3,7 @@
 // Arnett Auto, sold back, insured (Mostly Mutual) and stored in property garages (property agent: where / storeCar).
 import { skey } from './story/mode.js';
 import { TYPES, V } from './vehicles.js';
-import { applyMods, modsOf, newMods, horn, FINISHES, RIMS, TINTS, HORNS, PALETTE, NEONS, SMOKES, XENONS, spoilerNames, spoilerOk, LIVERY } from './carmods.js';
+import { applyMods, modsOf, newMods, horn, plateOk, cleanPlate, FINISHES, RIMS, TINTS, HORNS, PALETTE, NEONS, SMOKES, XENONS, spoilerNames, spoilerOk, LIVERY } from './carmods.js';
 import { eco, spend, addCash } from './economy.js';
 import { priceOf, deliveryOf, sellValue, streetValue, trackerPrice, repairPrice, claimFee, STREET_COOLDOWN } from './carshop.js';
 import { hangarSpot } from './planes.js';
@@ -16,6 +16,8 @@ import * as ui from './ui.js';
 //   player(), repair(v), writeVeh(v), waypoint(x, z), close(), saved() }
 let ctx = null;
 export function initGarage(c) { ctx = c; }
+// a personalised plate (Phase 5 economy, 2026-12-20: a money sink; it was $100). Not counted in the car's sale value (ms)
+export const PLATE_PRICE = 50000;
 let texter = null; // phone.text (phone.js sets it, so this module doesn't import the phone)
 export function setTexter(f) { texter = f; }
 const textMe = (from, msg) => (texter ? texter(from, msg) : ui.addFeed(msg));
@@ -321,7 +323,7 @@ function menu(v) {
     decalsOk(v.T) && [...'whrtd'].some((s) => slotOk(v, s)) && { label: 'Decals', view: 'orbit', items: decalMenu(v), info: 'Vinyl stickers and liveries, or a picture of your own' },
     spoilerOk(v.T) && v.mesh.userData.parts?.model && { label: 'Spoilers', view: 'rear', items: spoilerNames(v.T).map((n, i) => opt(n, 'spoiler', i, [0, 400, 1100, 1600][i], { info: 'Slightly more cornering grip' })) },
     !jet && { label: 'Horns', items: HORNS.map((n, i) => opt(n, 'horn', i, [0, 150, 250, 300, 400, 500][i], { horn: i, info: 'H to honk while driving' })) },
-    !mil && { label: 'Plate', view: 'rear', items: [{ label: 'Custom text', plate: true, price: 100, info: 'Up to 8 letters and numbers' }, opt('Standard (TIM 2026)', 'plate', '', 0)] },
+    !mil && { label: 'Plate', view: 'rear', items: [{ label: 'Personalised plate', plate: true, price: PLATE_PRICE, info: 'Your own text on the plate, up to 8 letters, numbers and spaces. Everyone sees it' }, opt('Standard (TIM 2026)', 'plate', '', 0)] },
     { label: 'Engine', items: levels('engine', jet ? ['Stock', 'Engine tune, Level 1', 'Engine tune, Level 2', 'Engine tune, Level 3', 'Engine tune, Level 4'] : ['Stock', 'EMS Upgrade, Level 1', 'EMS Upgrade, Level 2', 'EMS Upgrade, Level 3', 'EMS Upgrade, Level 4'], [0, 500, 1200, 2500, 4500].map(px), jet ? 'More thrust: quicker off the runway, a higher top speed' : 'Acceleration and top speed') },
     !mil && { label: 'Brakes', items: levels('brakes', ['Stock', 'Street brakes', 'Sport brakes', 'Race brakes'], [0, 300, 700, 1400].map(px), 'Stop shorter') },
     !mil && { label: 'Transmission', items: levels('trans', ['Stock', 'Street transmission', 'Sport transmission', 'Race transmission'], [0, 600, 1300, 2600].map(px), 'Faster acceleration') },
@@ -481,8 +483,8 @@ function move(d) { const T = top(); if (!d) return; T.sel = (T.sel + d + T.items
 function buy(it, after) {
   if (it.ok && !it.ok()) { if (it.no) ui.flashPrompt(it.no); return; }
   if (it.price && !spend(it.price)) { ui.flashPrompt(`Not enough cash (need $${(it.price - eco.cash).toLocaleString('en-US')} more)`); return; }
-  if (it.price) { fx.soundCash(); ui.setCash(eco.cash); if (it.path || it.plate || it.dec) S.v.modSpent = (S.v.modSpent || 0) + it.price; }
-  if (it.price && (it.path || it.plate || it.dec) && mine(S.v)) store.cars[S.v.personal].ms = (store.cars[S.v.personal].ms || 0) + it.price;
+  if (it.price) { fx.soundCash(); ui.setCash(eco.cash); if (it.path || it.dec) S.v.modSpent = (S.v.modSpent || 0) + it.price; }
+  if (it.price && (it.path || it.dec) && mine(S.v)) store.cars[S.v.personal].ms = (store.cars[S.v.personal].ms || 0) + it.price;
   after();
   if (!S) return; // (sold: the shop is closed)
   S.o?.bought?.(it);
@@ -506,11 +508,11 @@ function plateInput(it) {
   const li = root.querySelector('#lscItems').children[top().sel];
   li.firstChild.innerHTML = '<input maxlength="8" placeholder="TYPE YOUR PLATE">';
   const inp = li.querySelector('input'); inp.value = S.saved.plate || ''; inp.focus();
-  const show = () => { S.v.mods = clone(S.saved); S.v.mods.plate = inp.value.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 8); applyMods(S.v); };
+  const show = () => { S.v.mods = clone(S.saved); S.v.mods.plate = cleanPlate(inp.value); applyMods(S.v); };
   inp.addEventListener('input', show);
   inp.addEventListener('keydown', (e) => {
     e.stopPropagation(); // keep typing out of the game's own key handler
-    if (e.key === 'Enter') { const t = S.v.mods.plate; e.preventDefault(); if (t && t !== S.saved.plate) buy(it, () => { modsOf(S.v).plate = t; applyMods(S.v); }); else { preview(); render(); } }
+    if (e.key === 'Enter') { const t = S.v.mods.plate; e.preventDefault(); if (t && t !== S.saved.plate && !plateOk(t)) { ui.flashPrompt('The DMV turned that plate down. Try something else'); return; } if (t && t !== S.saved.plate) buy(it, () => { modsOf(S.v).plate = t; applyMods(S.v); }); else { preview(); render(); } }
     else if (e.key === 'Escape') { e.preventDefault(); preview(); render(); }
   });
 }

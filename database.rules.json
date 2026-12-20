@@ -711,6 +711,9 @@
             "by": {
               ".validate": "newData.val() === auth.uid"
             },
+            "u": {
+              ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 15"
+            },
             "$other": {
               ".validate": false
             }

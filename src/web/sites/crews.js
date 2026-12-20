@@ -278,5 +278,14 @@ function bizPage(list, btn, said, twice, api, r) {
   if (r === 2 && hs) ha.push(twice('hqsell', 'Give it up', 'Nothing comes back', () => CB.sellHq(), 'Hangout given up'));
   if (r !== 2 && !hs) hc.append(h('p.rkNote', 'Your leader can buy one.'));
   if (ha.length) hc.append(h('div.rkActs', ha));
+  // upgrades: shown with their prices even before the hangout is bought (something to aim for); the leader pays once, no upkeep
+  const U = CB.hqUps(), ua = [];
+  hc.append(h('p.rkNote', `Hangout upgrades: bought once by the leader from their own bank, no upkeep, kept if the hangout moves. ${CB.HQ_UPS.filter((x) => U & x.b).length} of ${CB.HQ_UPS.length} installed.`));
+  for (const x of CB.HQ_UPS) {
+    if (U & x.b) { ua.push(btn(`${x.name} ✓`, x.d, () => {}, true)); continue; }
+    const bad = CB.hqUpBlock(x.k);
+    ua.push(r === 2 && !bad ? twice('hqup' + x.k, `${x.name} · ${money(x.price)}`, x.d, () => CB.buyHqUp(x.k), `${x.name} installed`) : btn(`${x.name} · ${money(x.price)}`, bad && r === 2 ? bad : x.d, () => {}, true));
+  }
+  hc.append(h('div.rkActs', ua));
   list.append(hc);
 }
