@@ -173,6 +173,15 @@ export const MOVE_NAMES = Object.keys(MOVES);
 const COMBOS = { fists: ['jab', 'cross', 'hook', 'upper'], knife: ['slashR', 'slashL', 'stab'], bat: ['swingR', 'swingL', 'smash'] };
 export const styleOf = (w) => (w.name === 'Knife' || w.name === 'Machete' ? 'knife' : w.kind === 'bat' ? 'bat' : 'fists');
 export const moveInfo = (n) => MOVES[n];
+// The move as a given melee weapon throws it: each style's moves are tuned for one weapon (fists, the Knife, the Bat:
+// MREF = its dmg, range, force), and the others scale from it by their own numbers in WEAPONS (a Machete cuts 18%
+// harder than the Knife, the Golf Club reaches further and shoves harder than the Bat)
+const MREF = { fists: [12, 1.8, 1], knife: [34, 1.7, 3], bat: [30, 2.4, 6] };
+export function weaponMove(mv, w) {
+  const r = w && w.melee && MREF[styleOf(w)];
+  if (!r) return mv;
+  return { ...mv, dmg: (mv.dmg * (w.dmg || r[0])) / r[0], range: (mv.range * (w.range || r[1])) / r[1], force: (mv.force * (w.force || r[2])) / r[2] };
+}
 
 const M = { cur: null, t: 0, i: -1, style: '', queued: false, chain: 0, hitDone: false, onHit: null, w: null, low: false };
 // Press attack. low: the target in front is on the ground (stomp it). Returns true if something started or was queued.
@@ -302,7 +311,7 @@ export function remoteFields(r, a, dt) {
 // spheres from the feet up (legs included; the old two spheres left everything below the knees unhittable and put the
 // "head" sphere mostly above the head).
 export const ZONE_MUL = { head: 2.5, body: 1, limb: 0.75 }; // limb = legs
-// PvP: a player's health is worth about 2.2x everyone else's (main.js damageMe takes 0.45 of any hit); gun and melee
+// PvP: a player's health is worth about 2.6x everyone else's (main.js damageMe takes 0.38 of any hit); gun and melee
 // hits from another player are scaled up by this before they're sent, so a pistol kills in about 6 body shots or
 // 3 to the head instead of 11 / 5 (GTA Online-ish), while the police and townspeople hurt you as before
 export const PVP_MUL = 1.8;

@@ -6,12 +6,12 @@ import * as police from './police.js';
 import { walkers } from './npc.js';
 import { angDiff } from './util.js';
 
-export const wanted = { stars: 0, search: false, searchT: 0, lk: { x: 0, z: 0 }, copKills: 0, callers: [], hold: 0, holdT: 0 };
+export const wanted = { stars: 0, search: false, searchT: 0, lk: { x: 0, z: 0 }, copKills: 0, callers: [], hold: 0, holdT: 0, caseT: 0, waitT: 0 };
 // hold (story mode, Mission 5): the stars can't drop below this and the search clock never runs out; every few seconds
 // the police get a fresh fix on you (a manhunt), so the stars blink and the units keep closing in
 let hooks = { announce() {}, onRaise() {}, feed() {}, witness() {} };
 export function initWanted(h) { hooks = { ...hooks, ...h }; }
-export function resetWanted() { Object.assign(wanted, { stars: 0, search: false, searchT: 0, copKills: 0, callers: [], hold: 0, holdT: 0 }); }
+export function resetWanted() { Object.assign(wanted, { stars: 0, search: false, searchT: 0, copKills: 0, callers: [], hold: 0, holdT: 0, caseT: 0, waitT: 0 }); }
 export function holdStars(n) { wanted.hold = n; if (n && wanted.stars < n) { wanted.stars = n; wanted.search = true; wanted.searchT = 0; hooks.onRaise(n); } }
 
 // Can police unit c see the point? Cones are blocked by buildings.
@@ -64,7 +64,7 @@ function startCall(w, lvl, x, z, flee) {
 
 function raise(lvl, x, z, spotted) {
   const n = Math.min(5, Math.max(wanted.stars, lvl));
-  if (n > wanted.stars) { wanted.stars = n; hooks.onRaise(n); }
+  if (n > wanted.stars) { if (!wanted.stars) { wanted.caseT = 0; wanted.waitT = 0; } wanted.stars = n; hooks.onRaise(n); }
   if (spotted) { wanted.search = false; wanted.searchT = 0; wanted.lk = { x, z }; }
   else { wanted.search = true; wanted.searchT = 0; wanted.lk = { x, z }; } // a fresh report: they head for it
 }
@@ -125,7 +125,7 @@ export function callCops(w, lvl, x, z) {
 // How far from the last known spot you need to be before the search clock runs at full speed.
 const SEARCH_R = [0, 80, 120, 170, 230, 300];
 // Returns 'lost' the frame the stars clear.
-export function updateWanted(dt, me) {
+export function updateWanted(dt, me, uid) {
   for (let i = wanted.callers.length - 1; i >= 0; i--) {
     const w = wanted.callers[i];
     // stopped: dead, knocked flat, held at gunpoint or fighting back. A scared witness won't try again for a while.
@@ -151,6 +151,11 @@ export function updateWanted(dt, me) {
   if (!wanted.search) { wanted.search = true; wanted.searchT = 0; }
   // the clock only really runs once you're clear of where they last had you; hanging round there it barely moves
   const away = Math.hypot(me.x - wanted.lk.x, me.z - wanted.lk.z) > SEARCH_R[wanted.stars];
+  // nor does it run before the police have turned up: a unit within 400 m, or one out after you for 5 s (45 s with
+  // nobody sent, say every unit is busy, and it runs anyway, so the stars can't stick)
+  const oc = police.onCase(uid, me.x, me.z);
+  wanted.caseT = oc ? wanted.caseT + dt : 0; wanted.waitT += dt;
+  if (!(oc === 2 || wanted.caseT > 5 || wanted.waitT > 45)) return null;
   if (!me.pinned) wanted.searchT += dt * (away ? 1 : 0.35) * (me.hiding ? 2.5 : 1); // inside a shop or a parking ramp they lose you much faster
   if (wanted.searchT > police.COPS.lose[wanted.stars]) { resetWanted(); return 'lost'; } // (tuning: police.js COPS)
   return null;

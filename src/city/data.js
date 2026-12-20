@@ -209,8 +209,12 @@ export function bridgeDeck(x, z, y = Infinity) {
       const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), qx = x - ax - dx * t, qz = z - az - dz * t, dd = Math.sqrt(qx * qx + qz * qz);
       if (dd < d) { d = dd; bi = i; bt = t; }
     }
-    if (bi < 0 || !(d < e.width / 2 + 0.6 && d < bd)) continue;
+    if (bi < 0 || !(d < bd)) continue;
     const ax = pts[bi * 2 - 2], az = pts[bi * 2 - 1], s = cum[bi - 1] + bt * (cum[bi] - cum[bi - 1]);
+    // how far out the deck goes on this side: to the back of the sidewalk once tile.js has drawn it (e.deckL / deckR)
+    let lim = e.width / 2 + 0.6;
+    if (e.deckR !== undefined) { const sdx = pts[bi * 2] - ax, sdz = pts[bi * 2 + 1] - az; lim = (x - ax - sdx * bt) * -sdz + (z - az - sdz * bt) * sdx >= 0 ? e.deckR : e.deckL; }
+    if (!(d < lim)) continue;
     const qy = edgeY(e, s, ax + (pts[bi * 2] - ax) * bt, az + (pts[bi * 2 + 1] - az) * bt);
     if (!(qy <= y + (DECK_T[e.cls] || 0.9) + HEADROOM)) continue;
     if (pastDeckEnd(e, s, x, z)) continue;

@@ -157,7 +157,9 @@ export const hotwiring = (v) => !!v && v.needsHotwire && v.hotwireT > 0;
 // throttle you get (gas held): nothing for the first moment, then a stuttering creep while it catches
 export function gas(v) {
   if (!hotwiring(v)) return 1;
-  return v.hotwireDur - v.hotwireT > 0.8 ? 0.3 + Math.random() * 0.2 : 0;
+  if (v.hotwireDur - v.hotwireT <= 0.8) return 0;
+  // a walking-pace creep: the throttle fades out towards 2.5 m/s until the engine catches
+  return Math.max(0, Math.min(0.3 + Math.random() * 0.2, (2.5 - Math.abs(v.speed || 0)) / 2.5));
 }
 // the engine while you hotwire (true = handled, main.js skips its own engine note)
 export function engine(v, dt, gasOn) {
