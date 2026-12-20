@@ -7,6 +7,8 @@ import * as ui from './ui.js';
 import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport, banUser, unbanUser, listBans, uidOfAccount, PERMA, readProfile, richest } from './net.js';
 import { forgetImages, imageIds } from './decals.js';
 import * as crews from './crews.js';
+import { applyEcon } from './econ.js';
+import { econCommands } from './adminecon.js'; // odds / stock / econ: hidden economy rebalancing
 
 // cheat state main.js reads every frame
 export const adm = { god: false, fly: false, speed: 1, jump: 1, gravity: 1, slowmo: 1, neverWanted: false, frozen: false, spectate: null, clockOff: 0, clockFrozen: null };
@@ -21,6 +23,7 @@ function applyWorld(v) {
   adm.clockOff = WORLD.off; adm.clockFrozen = WORLD.fz; sky.force = WORLD.w || null; adm.slowmo = WORLD.sm;
 }
 net.handlers.world = applyWorld;
+net.handlers.econ = applyEcon; // (rooms/WORLD/econ: casino odds and stock controls, applied without a word to the player)
 // change some of it: everyone online when we're an admin, else just here
 function shareWorld(patch) {
   const next = { ...WORLD, ...patch };
@@ -183,7 +186,7 @@ function targetToggle(args) {
 }
 const CMDS = {
   help: { help: 'List commands (help <command> for one)', run([q]) {
-    if (q && CMDS[q.toLowerCase()]) { const c = CMDS[q.toLowerCase()]; return print(`${q.toLowerCase()}${c.use ? ' ' + c.use : ''}  ·  ${c.help}`); }
+    if (q && CMDS[q.toLowerCase()] && (!CMDS[q.toLowerCase()].a || isAdmin())) { const c = CMDS[q.toLowerCase()]; print(`${q.toLowerCase()}${c.use ? ' ' + c.use : ''}  ·  ${c.help}`); for (const l of c.long || []) print(l, 'dim'); return; }
     for (const [n, c] of Object.entries(CMDS)) if ((!c.a || isAdmin()) && !c.alias) print(`${n}${c.use ? ' ' + c.use : ''}  ·  ${c.help}`);
     if (isAdmin()) print('[player] = a name (any case, the start of one, "quotes" for spaces), #n from players, a uid, me, or all. Tab completes names.', 'dim');
     else print('More commands unlock with an admin code.', 'dim');
@@ -426,6 +429,7 @@ const CMDS = {
       ok(`Top ${rows.length} (balance <name> for one player's money moves)`);
     } catch (e) { err('Could not read the saves: ' + (/permission|index/i.test(e.code || e.message || '') ? 'refused (publish the new database rules: admins need to read the saves list)' : e.code || e.message)); }
   } },
+  ...econCommands({ print, ok, err }), // odds, stock, econ (src/adminecon.js)
   crews: { a: 1, use: '[part of a name]', help: 'List crews: tag, name, members, id', run(a) {
     const l = a.length ? crews.findCrew(a.join(' ')) : crews.list().map((c) => ({ id: c.id, n: c.n, k: c.k, mc: c.mc }));
     if (!l.length) return print(crews.ready() ? 'No crews found.' : 'Crews are still loading (or unavailable).', 'dim');

@@ -2,6 +2,7 @@
 // Hit, stand, double on any first two cards (after a split too), split a pair up to four hands (split aces get one
 // card each, and 21 on a split hand is not a blackjack).
 import { el, money, sfx, shuffle, sleep } from './core.js';
+import { bjWin, bjDealerCard, capped, short } from '../econ.js'; // (admin odds: src/econ.js; defaults change nothing)
 
 const SUITS = ['♠', '♥', '♦', '♣'], RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const DEALERS = ['Rosa', 'Marcus', 'Jolene', 'Dwayne', 'Priya'];
@@ -14,14 +15,15 @@ export function total(hand) {
 }
 const isBJ = (h) => h.length === 2 && total(h).t === 21;
 export const MAX_HANDS = 4;
-// what a finished hand gets back (stake included) against the dealer's final cards
-export function settle(hand, dealer) {
+// what a finished hand gets back (stake included) against the dealer's final cards; m = what winnings pay (1 = as
+// always: 3 to 2 on a blackjack, 1 to 1 on a win)
+export function settle(hand, dealer, m = 1) {
   const p = total(hand.cards).t, d = total(dealer).t, bj = isBJ(hand.cards) && !hand.split, dbj = isBJ(dealer);
   if (p > 21) return { res: 'lose', back: 0 };
-  if (bj && !dbj) return { res: 'bj', back: hand.stake * 2.5 };
+  if (bj && !dbj) return { res: 'bj', back: hand.stake * (1 + 1.5 * m) };
   if (dbj && !bj) return { res: 'lose', back: 0 };
   if (bj && dbj) return { res: 'push', back: hand.stake };
-  if (d > 21 || p > d) return { res: 'win', back: hand.stake * 2 };
+  if (d > 21 || p > d) return { res: 'win', back: hand.stake * (1 + m) };
   return p === d ? { res: 'push', back: hand.stake } : { res: 'lose', back: 0 };
 }
 
@@ -29,7 +31,7 @@ export default function blackjack(ctx) {
   const dealer = DEALERS[Math.floor(Math.random() * DEALERS.length)];
   const felt = el('div', 'mg-felt', `
     <div class="mg-bj-row"><div class="mg-bj-label">Dealer · ${dealer} <b class="mg-bj-tot" data-d></b></div><div class="mg-hand" data-dh></div></div>
-    <div class="mg-bj-rules">Blackjack pays 3 to 2 · Dealer stands on all 17s</div>
+    <div class="mg-bj-rules"></div>
     <div class="mg-bj-hands" data-ph></div>
     <div class="mg-bj-fine">Double on any two cards · Split pairs up to ${MAX_HANDS} hands · No insurance</div>`);
   const side = el('div', 'mg-side mg-actions');
@@ -39,6 +41,9 @@ export default function blackjack(ctx) {
   ctx.keys('<kbd>Space</kbd> Deal <kbd>H</kbd> Hit <kbd>S</kbd> Stand <kbd>D</kbd> Double <kbd>P</kbd> Split <kbd>←</kbd><kbd>→</kbd> Bet');
   const $ = (s) => felt.querySelector(s);
   const dh = $('[data-dh]'), ph = $('[data-ph]');
+  // the table's rules line says what wins pay (an admin change shows here from the next deal)
+  const rules = () => { const m = bjWin(); $('.mg-bj-rules').textContent = (m === 1 ? 'Blackjack pays 3 to 2' : `Blackjack pays ${short(1.5 * m)} to 1 · Wins pay ${short(m)} to 1`) + ' · Dealer stands on all 17s'; return m; };
+  let winM = rules();
 
   // hands: [{ cards, stake, box, cardsEl, totEl, chipEl, done, split, aces }]
   let shoe = [], phase = 'bet', hands = [], cur = 0, dealerH = [], holeEl = null;
@@ -55,8 +60,8 @@ export default function blackjack(ctx) {
     const h = { cards, stake, box, cardsEl: box.querySelector('.mg-hand'), totEl: box.querySelector('.mg-bj-tot'), chipEl: box.querySelector('.mg-chipstack'), resEl: box.querySelector('.mg-bj-res'), done: false, split: false, aces: false };
     return h;
   }
-  async function draw(hand, down = false) {
-    const c = shoe.pop();
+  async function draw(hand, down = false, dealerHit = false) {
+    const c = dealerHit ? bjDealerCard(shoe, (x) => total([...dealerH, x]).t) : shoe.pop();
     const box = hand ? hand.cardsEl : dh;
     (hand ? hand.cards : dealerH).push(c);
     const e = cardEl(c, down); box.append(e); sfx.card();
@@ -93,6 +98,7 @@ export default function blackjack(ctx) {
   async function deal() {
     if (phase !== 'bet' || ctx.closed) return;
     if (!ctx.charge(ctx.bet)) return;
+    winM = rules();
     if (shoe.length < 78) { fillShoe(); ctx.say('Fresh shoe, six decks shuffled', '', 1600); }
     dealerH = []; holeEl = null; dh.innerHTML = ''; ph.innerHTML = '';
     hands = [newHand(ctx.bet)]; cur = 0; ph.append(hands[0].box);
@@ -165,7 +171,7 @@ export default function blackjack(ctx) {
     phase = 'dealer'; ctx.busy = true; buttons();
     await reveal();
     if (hands.some((h) => total(h.cards).t <= 21 && !(isBJ(h.cards) && !h.split))) { // nothing to draw for when every hand is bust
-      while (total(dealerH).t < 17 && !ctx.closed) { await sleep(250); await draw(null); }
+      while (total(dealerH).t < 17 && !ctx.closed) { await sleep(250); await draw(null, false, true); }
     }
     if (ctx.closed) return;
     const d = total(dealerH).t;
@@ -176,13 +182,14 @@ export default function blackjack(ctx) {
     let back = 0, bet = 0, best = 'lose';
     const RANK = { lose: 0, push: 1, win: 2, bj: 3 };
     for (const h of hands) {
-      const r = settle(h, dealerH);
+      const r = settle(h, dealerH, winM);
       back += r.back; bet += h.stake;
       if (RANK[r.res] > RANK[best]) best = r.res;
       h.resEl.textContent = { bj: 'Blackjack', win: 'Win', lose: total(h.cards).t > 21 ? 'Bust' : 'Lose', push: 'Push' }[r.res];
       h.resEl.className = 'mg-bj-res ' + r.res;
       h.done = 'paid';
     }
+    if (winM !== 1) back = Math.round(back); if (back > bet) back = Math.max(bet, capped(back)); // (cap: src/econ.js)
     if (back) ctx.pay(back, back > bet ? 'Blackjack' : undefined);
     const gain = back - bet;
     const head = hands.length === 1 ? { bj: 'Blackjack!', win: 'You win', lose: 'You lose', push: 'Push' }[best]

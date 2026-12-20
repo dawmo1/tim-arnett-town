@@ -192,14 +192,51 @@ const BAND = { stock: [0.12, 0.16, 0.4, 0.55], penny: [0.7, 1.1, 1.7, 3.4], cryp
 // the price of a share at ms
 export function price(tk, ms = now()) {
   const s = byTk[tk]; if (!s) return 0;
-  const m = ms / MIN, ev = eventState(s, ms), band = BAND[kindsOf(s)];
+  const m = ms / MIN, ev = eventState(s, ms), band = BAND[kindsOf(s)], c = ctlState(s, ms);
   let L;
   if (s.crypto) L = cryptoMove(s, m, ev.calm);
   else L = logMove(s, m, ev.calm);
-  L = squeeze(L + Math.log(Math.max(0.05, 1 + effect(tk, ms))), band[0], band[1]);
-  L = squeeze(L + ev.shift, band[2], band[3]);
+  L = squeeze(L * c.vol + Math.log(Math.max(0.05, 1 + effect(tk, ms))), band[0], band[1]);
+  L = squeeze(L + ev.shift, band[2], band[3]) + c.shift; // (an admin's move goes on top, unsqueezed: +20% is +20%)
   const p = s.base * Math.exp(L), dp = p < 1 ? 1e4 : 100;
   return Math.max(s.penny ? 0.0005 : s.crypto ? s.base * 0.05 : 0.5, Math.round(p * dp) / dp);
+}
+// ---------- admin controls (hidden economy rebalancing, src/econ.js from rooms/WORLD/econ/st) ----------
+// A control is { tk: a ticker | 'MKT' (every stock and penny stock) | 'COIN' (every coin), k: 'm' move | 'v' volatility,
+// a: log move (m), x: noise multiplier (v), t: start (server ms), r: ease-in ms, e?: end (when it starts to fade), f?: fade
+// ms, n?: headline, v?: picks the stock news line }. Nothing changes before t, so charts never jump when one is added; an
+// end only touches what comes after it. Same records on every client = same prices for everyone.
+let ctls = [], ctlBy = new Map();
+const ctlFor = (s) => { let l = ctlBy.get(s.tk); if (!l) { l = ctls.filter((c) => c.tk === s.tk || (c.tk === 'MKT' && !s.crypto) || (c.tk === 'COIN' && s.crypto)); ctlBy.set(s.tk, l); } return l; };
+export function setControls(map) {
+  const ok = (v) => Number.isFinite(v);
+  ctls = Object.entries(map || {}).map(([id, c]) => ({ id, ...c })).filter((c) => c && typeof c.tk === 'string' && (byTk[c.tk] || c.tk === 'MKT' || c.tk === 'COIN')
+    && ok(c.t) && ok(c.r) && c.r >= 0 && (c.k === 'v' ? ok(c.x) && c.x >= 0 : ok(c.a)) && (c.e === undefined || ok(c.e)) && (c.f === undefined || ok(c.f)));
+  ctls.sort((a, b) => a.t - b.t);
+  ctlBy = new Map(); // (prices read the new list from the next call on)
+}
+export const controls = () => ctls;
+// how far in a control is at ms: 0 before t, eased up to 1 over r, back to 0 over f after e
+export function ctlWeight(c, ms) {
+  if (ms <= c.t) return 0;
+  let w = c.r > 0 ? smooth((ms - c.t) / c.r) : 1;
+  if (Number.isFinite(c.e) && ms > c.e) w *= 1 - ((c.f || 0) > 0 ? smooth((ms - c.e) / c.f) : 1);
+  return w;
+}
+function ctlState(s, ms) {
+  const l = ctls.length ? ctlFor(s) : null;
+  if (!l || !l.length) return NO_CTL;
+  let shift = 0, vol = 1;
+  for (const c of l) { const w = ctlWeight(c, ms); if (!w) continue; if (c.k === 'v') vol *= 1 + (c.x - 1) * w; else shift += c.a * w; }
+  return { shift, vol };
+}
+const NO_CTL = { shift: 0, vol: 1 };
+// the kind of company news a move looks like (for its tag and the stock news line)
+export function ctlKind(c) {
+  if (!c.a) return 'good';
+  if (Math.abs(c.a) >= 0.08 && c.r <= 30 * MIN) return c.a > 0 ? 'jump' : 'crash';
+  if (c.r >= 90 * MIN) return c.a > 0 ? 'rally' : 'slide';
+  return c.a > 0 ? 'good' : 'bad';
 }
 // crypto: its own layers times vol, plus the shared crypto wave (tamed 2026-12-19: about 3-5% on a normal day)
 const CLAYERS = [[1, 0.0012, 1], [6, 0.003, 1], [40, 0.007, 1], [240, 0.014, 1], [1440, 0.03, 0], [10080, 0.07, 0], [43200, 0.12, 0]];
@@ -294,6 +331,16 @@ export function newsFeed(hours = 24, tk = null, ms = now()) {
   for (const s of tk ? [byTk[tk]] : ALL) for (const e of eventsOf(s.tk, ms - hours * HOUR, ms)) {
     const before = price(s.tk, e.t - MIN), after = price(s.tk, Math.min(ms, e.t + Math.max(e.r * 3, 20 * MIN)));
     out.push({ ...e, text: newsText(e), move: e.k === 'flat' ? 0 : after / before - 1 });
+  }
+  // admin moves read like any other company news (a headline of their own, or a stock line picked like the rest);
+  // market-wide ones only with a headline
+  for (const c of ctls) {
+    if (c.k !== 'm' || c.t <= ms - hours * HOUR || c.t > ms || (tk && c.tk !== tk && !(c.n && c.tk === 'MKT' && !byTk[tk].crypto) && !(c.n && c.tk === 'COIN' && byTk[tk].crypto))) continue;
+    const k = ctlKind(c), one = byTk[c.tk];
+    if (!one && !c.n) continue;
+    const at = Math.min(ms, c.t + Math.max(c.r * 1.2, 20 * MIN));
+    const move = one ? price(c.tk, at) / price(c.tk, c.t - MIN) - 1 : Math.exp(c.a * ctlWeight(c, at)) - 1;
+    out.push({ tk: one ? c.tk : null, t: c.t, k, a: c.a, r: c.r, v: c.v || 0, text: c.n || newsText({ tk: c.tk, k, v: Math.floor(c.v || 0) }), move });
   }
   return out.sort((a, b) => b.t - a.t);
 }
