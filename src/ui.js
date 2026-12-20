@@ -403,6 +403,17 @@ export function setSpeedo(v, station = '', nitro = 0, dt = 1 / 60) {
   if (air) alt += `<span>Altitude ${Math.round((v.alt ?? v.y) * FT)} ft</span>`;
   // planes: a little artificial horizon (the line tilts with the bank and moves with the pitch) + throttle
   if (T.plane) alt += `<span style="display:flex;align-items:center;gap:8px;justify-content:flex-end">Throttle ${Math.round((v.thr || 0) * 100)}%<i style="position:relative;display:inline-block;width:44px;height:28px;overflow:hidden;border-radius:4px;background:#2b6fb3;box-shadow:0 0 0 1px rgba(0,0,0,.6)"><i style="position:absolute;left:-30px;right:-30px;top:50%;height:60px;background:#7a5a33;transform:translateY(${Math.round(Math.max(-0.8, Math.min(0.8, v.pitch || 0)) * 30)}px) rotate(${(-(v.roll || 0)).toFixed(2)}rad);transform-origin:50% 0"></i><i style="position:absolute;left:14px;right:14px;top:13px;height:2px;background:#ffd23f"></i></i></span>`;
+  // landing aid (planes.js approach): sink rate (green / amber / red against what the gear takes), and lined up with a
+  // runway: which way to steer, its distance and the 3° glide path (high / on path / low)
+  if (T.plane && v.appr) {
+    const A = v.appr, k = A.sink / A.lim, col = A.sink < 0.5 ? '#cfd8dc' : k < 0.55 ? '#7cf29a' : k < 0.85 ? '#ffd23f' : '#ff5c5c';
+    let t = `Sink <b style="color:${col}">${Math.max(0, A.sink).toFixed(1)} m/s</b>`;
+    if (A.rw) {
+      const d = Math.round((A.rw.steer * 180) / Math.PI), arrow = d > 2 ? '◄ ' + d + '°' : d < -2 ? (-d) + '° ►' : '▲';
+      t += ` · Runway ${A.rw.dist < 30 ? '' : A.rw.dist > 950 ? (A.rw.dist / 1609).toFixed(1) + ' mi ' : Math.round(A.rw.dist * 3.281 / 50) * 50 + ' ft '}${arrow} · <b style="color:${A.rw.glide ? '#ffd23f' : '#7cf29a'}">${A.rw.glide > 0 ? 'HIGH' : A.rw.glide < 0 ? 'LOW' : 'ON PATH'}</b>`;
+    }
+    alt += `<span>${t}</span>`;
+  }
   // the Arsenal's jet and tank (military.js): gear, afterburner and missiles; the main gun loading
   if (T.jet) alt += `<span>${v.ab ? '<b style="color:#ff9f43">AFTERBURNER</b> · ' : ''}Gear ${v.gear === 0 ? 'up' : 'down'} · Missiles ${v.msl ?? 4}</span>`;
   if (T.tank) alt += v.uiSeat === 1 ? '<span>Roof gun <b style="color:#7cf29a">ready</b></span>' : v.uiSeat > 1 ? '' : `<span>Main gun ${v.reload > 0 ? 'loading' : '<b style="color:#7cf29a">ready</b>'}</span>`; // (v.uiSeat: our own seat, main.js)

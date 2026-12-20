@@ -12,6 +12,7 @@ import * as fx from './fx.js';
 import { clamp, angDiff } from './util.js';
 import { hitByCar } from './breakables.js';
 import { moveInfo, MOVE_NAMES } from './combat.js';
+import { cornerSpeed } from './handling.js';
 
 export const cops = new Map();
 // ---------- tuning: everything about how hard the police are, by wanted level (index = stars, 0-5) ----------
@@ -484,6 +485,8 @@ export function hostUpdate(dt, players) {
     let inp = { throttle: Math.abs(ad) > 0.7 && v.speed > 13 ? 0 : 1, brake: Math.abs(ad) > 0.9 && v.speed > 15 ? 0.6 : 0, steer: clamp(ad * 2, -1, 1), handbrake: Math.abs(ad) > 1.3 && v.speed > 12 };
     if (dist < (p.sweeping ? 6 : 10 + Math.abs(v.speed) * 0.9) && (!p.inVeh || (p.stars >= 2 && (p.speed || 0) < 3 && !p.home))) inp = { throttle: 0, brake: v.speed > 0.5 ? 1 : 0, steer: inp.steer };
     if (p.home && (v.speed > 12 || dist < 15)) inp = { throttle: 0, brake: dist < 15 ? 1 : 0.3, steer: inp.steer }; // no hurry heading home
+    // brake for the turns ahead on the route: the tyres won't carry a junction turn at full speed (handling.js)
+    if (u.path && dist > 30) { const want = cornerSpeed(v, u.path, u.pi); if (v.speed > want + 0.5) { inp.throttle = 0; inp.brake = Math.max(inp.brake, clamp((v.speed - want) / 4, 0.3, 1)); } }
     // a touch slower than the car allows (Dain, 2026-12-14: "they just magnet to people's cars"): 88% of the pedal, top
     // speed held to 90%, and right behind a suspect's car no more than 3 m/s quicker than it, so they close in, not glue on
     if (inp.throttle > 0) {

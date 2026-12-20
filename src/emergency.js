@@ -4,6 +4,7 @@
 // Local to each player, like traffic.
 import * as W from './world.js';
 import { makeVehicle, stepVehicle, V } from './vehicles.js';
+import { cornerSpeed } from './handling.js';
 import { makeCharacter, animateCharacter, placeCharacter, disposeCharacter , roleLook } from './character.js';
 import { angDiff, clamp } from './util.js';
 import * as fx from './fx.js';
@@ -42,6 +43,8 @@ function drive(u, gx, gz, dt, slowAt) {
   const ad = angDiff(v.h, Math.atan2(tx - v.x, tz - v.z));
   const stopping = dist < slowAt + Math.abs(v.speed) * 0.8;
   let inp = stopping ? { throttle: 0, brake: v.speed > 0.4 ? 1 : 0, steer: clamp(ad * 2, -1, 1) } : { throttle: Math.abs(ad) > 0.7 && v.speed > 10 ? 0 : 0.85, brake: Math.abs(ad) > 0.9 && v.speed > 12 ? 0.6 : 0, steer: clamp(ad * 2, -1, 1) };
+  // brake for the turns ahead on the route (handling.js)
+  if (!stopping && u.path && dist > 25) { const want = cornerSpeed(v, u.path, u.pi); if (v.speed > want + 0.5) { inp.throttle = 0; inp.brake = Math.max(inp.brake, clamp((v.speed - want) / 4, 0.3, 1)); } }
   if (u.rev > 0) { u.rev -= dt; inp = { throttle: 0, brake: 1, steer: -inp.steer }; }
   else if (!stopping && Math.abs(v.speed) < 1) { u.stuck += dt; if (u.stuck > 2) { u.rev = 1.2; u.stuck = 0; } }
   else u.stuck = 0;
