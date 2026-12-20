@@ -2,7 +2,7 @@
 // Hit, stand, double on any first two cards (after a split too), split a pair up to four hands (split aces get one
 // card each, and 21 on a split hand is not a blackjack).
 import { el, money, sfx, shuffle, sleep } from './core.js';
-import { bjWin, bjDealerCard, capped, short } from '../econ.js'; // (admin odds: src/econ.js; defaults change nothing)
+import { bjWin, bjDealerCard, capped, short } from '../econ.js'; // (house odds and admin odds: src/econ.js)
 
 const SUITS = ['♠', '♥', '♦', '♣'], RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const DEALERS = ['Rosa', 'Marcus', 'Jolene', 'Dwayne', 'Priya'];

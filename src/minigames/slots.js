@@ -1,6 +1,6 @@
 // Slots: three Davenport-themed reels, eased stops reel by reel, a paytable that follows the bet.
 import { canvas, el, money, sfx, PD, BC, shuffle } from './core.js';
-import { slotsPay, slotsDraw, capped } from '../econ.js'; // (admin odds: src/econ.js; defaults change nothing)
+import { slotsPay, slotsDraw, capped } from '../econ.js'; // (house odds and admin odds: src/econ.js)
 
 // symbol, weight on each reel, pay for three on the line (x bet). RTP is about 95%.
 const SYMS = [

@@ -1,23 +1,28 @@
 // Hidden economy controls (Dain, 2026-12-20: "change odds of gambling with console commands so i can do hidden economy
 // rebalancing whenever money starts inflating, same with stocks"). An admin writes rooms/WORLD/econ (admins only, by
 // the rules): `o` = the gambling odds, `st` = stock controls (src/market.js setControls). Every online client applies it
-// live; players are never told. Offline and in story mode nothing arrives, so everything stays at its defaults, which
-// are exactly the games as they always were.
+// live; players are never told. Offline and in story mode nothing arrives, so everything stays at its defaults.
+// Defaults (Dain, 2026-12-20: "lowering the odds of the casino a bit across all games and wins"): slots win chance
+// x0.97 (95.1% -> 92.9%), blackjack dealer tilt 0.05 (99.6% -> 98.3%), roulette tilt 0.02 (97.3% -> 96.3% on red,
+// 95.4% on a number), Lucky Wheel luck 0.97 ($2,075 -> $1,835 a spin). All hidden: paytables don't change.
 // No imports of DOM code: tools can load this file in node to check the numbers.
 import { setControls } from './market.js';
 
 // all: global payout multiplier (slots: the whole pay; blackjack / roulette: the winnings part), cap: most chips one
 // spin / hand pays (0 = no cap), sp: slots pay, sw: slots win chance, bj: blackjack dealer tilt (-1..1, + = house),
 // rp: roulette pay, re: roulette tilt (-1..1), wh: Lucky Wheel weight per prize (missing = 1)
-export const DEF = Object.freeze({ all: 1, cap: 0, sp: 1, sw: 1, bj: 0, rp: 1, re: 0 });
+export const DEF = Object.freeze({ all: 1, cap: 0, sp: 1, sw: 0.97, bj: 0.05, rp: 1, re: 0.02 });
+// the wheel's default weights (= wheelLuck(PRIZES, 0.97)); a stored `wh` is the whole table (missing = 1) and replaces it
+export const DEF_WH = Object.freeze({ 100: 1.073, 250: 1.031, 1000: 0.97, 2500: 0.932, 5000: 0.904, 25000: 0.842 });
 export const LIMITS = { all: [0, 3], cap: [0, 1e9], sp: [0, 5], sw: [0, 5], bj: [-1, 1], rp: [0, 3], re: [-1, 1] };
-export const odds = { ...DEF, wh: {} };
+export const odds = { ...DEF, wh: { ...DEF_WH } };
 const num = (v, k) => (Number.isFinite(v) ? Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], v)) : DEF[k]);
 export function applyEcon(v) {
   const o = (v && typeof v.o === 'object' && v.o) || {};
   for (const k of Object.keys(DEF)) odds[k] = num(o[k], k);
-  odds.wh = {};
-  if (o.wh && typeof o.wh === 'object') for (const [p, w] of Object.entries(o.wh)) if (/^\d{1,6}$/.test(p) && Number.isFinite(w) && w >= 0) odds.wh[p] = Math.min(10, w);
+  const hasWh = o.wh && typeof o.wh === 'object';
+  odds.wh = hasWh ? {} : { ...DEF_WH };
+  if (hasWh) for (const [p, w] of Object.entries(o.wh)) if (/^\d{1,6}$/.test(p) && Number.isFinite(w) && w >= 0) odds.wh[p] = Math.min(10, w);
   setControls(v && typeof v.st === 'object' ? v.st : {});
 }
 // the odds record as it should be stored: only what differs from the defaults (null = nothing left: delete it)
@@ -25,8 +30,14 @@ export function oddsRecord(o = odds) {
   const r = {};
   for (const k of Object.keys(DEF)) if (o[k] !== DEF[k]) r[k] = o[k];
   const wh = {}; for (const [p, w] of Object.entries(o.wh || {})) if (w !== 1) wh[p] = w;
-  if (Object.keys(wh).length) r.wh = wh;
+  if (!sameWh(wh, DEF_WH)) { for (const p of Object.keys(DEF_WH)) if (!(p in wh)) wh[p] = 1; r.wh = wh; } // the whole table
   return Object.keys(r).length ? r : null;
+}
+
+export function sameWh(a, b) {
+  const w = (t, p) => t[p] ?? 1;
+  for (const p of new Set([...Object.keys(a), ...Object.keys(b)])) if (w(a, p) !== w(b, p)) return false;
+  return true;
 }
 
 // ---------- what the games ask ----------

@@ -2,7 +2,7 @@
 // `stock` pushes BargeX prices round, `econ` sums both up. Everything goes to rooms/WORLD/econ (admins only, by the
 // rules) and every online client applies it at once without a word to the player.
 import { net, isAdmin, setEcon } from './net.js';
-import { odds, DEF, LIMITS, oddsRecord, slotsRtp, bjRtp, rouletteRtp, wheelAvg, wheelLuck, short } from './econ.js';
+import { odds, DEF, DEF_WH, sameWh, LIMITS, oddsRecord, slotsRtp, bjRtp, rouletteRtp, wheelAvg, wheelLuck, short } from './econ.js';
 import * as M from './market.js';
 
 const MIN = 60000, HOUR = 3600000, DAY = 86400000, KEEP = 95 * DAY; // (charts look back 3 months: a control stays that long after it ends)
@@ -29,13 +29,13 @@ export function econCommands({ print, ok, err }) {
   const copy = () => ({ ...odds, wh: { ...odds.wh } });
   function lines(o) {
     const sR = slotsRtp(SL.r0, SL.p, o), b = bjRtp(o), red = rouletteRtp(18 / 37, 2, o), one = rouletteRtp(1 / 37, 36, o), wa = wheelAvg(PRIZES, o.wh);
-    const wTxt = Object.keys(o.wh).length ? Object.entries(o.wh).sort((x, y) => +y[0] - +x[0]).map(([p, w]) => `${usd(+p)} x${short(w)}`).join(', ') : 'all even';
+    const wTxt = sameWh(o.wh, DEF_WH) ? 'normal' : Object.keys(o.wh).length ? Object.entries(o.wh).sort((x, y) => +y[0] - +x[0]).map(([p, w]) => `${usd(+p)} x${short(w)}`).join(', ') : 'all even';
     return [
       [`Global payout x${short(o.all)}  ·  cap ${o.cap ? usd(o.cap) + ' a spin / hand' : 'none'}`, o.all !== 1 || o.cap ? 'ok' : ''],
-      [`Slots      pay x${short(o.sp)}, win chance x${short(o.sw)}   RTP ${pctS(sR)}  (normal ${pctS(SL.r0)})`, o.sp !== 1 || o.sw !== 1 ? 'ok' : ''],
-      [`Blackjack  dealer tilt ${short(o.bj)}${o.all !== 1 ? `, wins pay x${short(o.all)}` : ''}   RTP ${pctS(b)} with basic strategy  (normal ${pctS(bjRtp(DEF))})`, o.bj ? 'ok' : ''],
-      [`Roulette   pay x${short(o.rp)}, tilt ${short(o.re)}   RTP ${pctS(red)} on red, ${pctS(one)} on a number  (normal 97.3%)`, o.rp !== 1 || o.re ? 'ok' : ''],
-      [`Wheel      weights ${wTxt}   ${usd(wa)} a free spin on average  (normal ${usd(wheelAvg(PRIZES, {}))})`, Object.keys(o.wh).length ? 'ok' : ''],
+      [`Slots      pay x${short(o.sp)}, win chance x${short(o.sw)}   RTP ${pctS(sR)}  (normal ${pctS(slotsRtp(SL.r0, SL.p, DEF))}, fair paytable ${pctS(SL.r0)})`, o.sp !== DEF.sp || o.sw !== DEF.sw ? 'ok' : ''],
+      [`Blackjack  dealer tilt ${short(o.bj)}${o.all !== 1 ? `, wins pay x${short(o.all)}` : ''}   RTP ${pctS(b)} with basic strategy  (normal ${pctS(bjRtp(DEF))})`, o.bj !== DEF.bj ? 'ok' : ''],
+      [`Roulette   pay x${short(o.rp)}, tilt ${short(o.re)}   RTP ${pctS(red)} on red, ${pctS(one)} on a number  (normal ${pctS(rouletteRtp(18 / 37, 2, DEF))} / ${pctS(rouletteRtp(1 / 37, 36, DEF))})`, o.rp !== DEF.rp || o.re !== DEF.re ? 'ok' : ''],
+      [`Wheel      weights ${wTxt}   ${usd(wa)} a free spin on average  (normal ${usd(wheelAvg(PRIZES, DEF_WH))})`, !sameWh(o.wh, DEF_WH) ? 'ok' : ''],
     ];
   }
   const show = (o = odds) => { for (const [t, c] of lines(o)) print(t, c); };
@@ -67,13 +67,13 @@ export function econCommands({ print, ok, err }) {
     if (!g0) return show();
     if (g0 === 'help') { for (const l of oddsCmd.long) print(l, 'dim'); return; }
     const o = copy();
-    if (g0 === 'reset') return save({ ...DEF, wh: {} }, 'All odds back to normal');
+    if (g0 === 'reset') return save({ ...DEF, wh: { ...DEF_WH } }, 'All odds back to normal');
     if (g0 === 'all' || g0 === 'global') { const v = num(s1); if (v === null || v < 0) return err('odds all <multiplier>   (1 = normal, 0.9 = wins pay 90%)'); o.all = lim('all', v); return save(o, `Every win pays x${short(o.all)}`); }
     if (g0 === 'cap') { if (s1 === 'off' || s1 === 'none' || num(s1) === 0) { o.cap = 0; return save(o, 'No payout cap'); } const v = num(s1); if (v === null || v < 1) return err('odds cap <most chips a spin / hand pays | off>'); o.cap = lim('cap', Math.round(v)); return save(o, `Payouts capped at ${usd(o.cap)} a spin / hand`); }
     const g = GAME[g0];
     if (!g) return err(ODDS_USE);
     if (s1 === 'reset') {
-      if (g === 'slots') { o.sp = 1; o.sw = 1; } else if (g === 'bj') o.bj = 0; else if (g === 'roulette') { o.rp = 1; o.re = 0; } else o.wh = {};
+      if (g === 'slots') { o.sp = DEF.sp; o.sw = DEF.sw; } else if (g === 'bj') o.bj = DEF.bj; else if (g === 'roulette') { o.rp = DEF.rp; o.re = DEF.re; } else o.wh = { ...DEF_WH };
       return save(o, `${g0} back to normal`);
     }
     if (g === 'slots') {

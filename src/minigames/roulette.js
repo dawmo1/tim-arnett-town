@@ -2,7 +2,7 @@
 // Chips go on numbers, red/black, odd/even, 1-18/19-36, the dozens and the columns; they're paid for when placed.
 // Real payouts (35 to 1, 2 to 1, 1 to 1), so the single zero gives the house its 2.7%.
 import { canvas, el, money, sfx, PD, BC } from './core.js';
-import { rouletteWin, capped, odds, short } from '../econ.js'; // (admin odds: src/econ.js; defaults change nothing)
+import { rouletteWin, capped, odds, short } from '../econ.js'; // (house odds and admin odds: src/econ.js)
 
 export const ORDER = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
 export const REDS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
