@@ -18,5 +18,27 @@ import { STORY } from './story/mode.js';
 }
 const calm = window.tatIntro?.calm;
 if (STORY) { const net = await import('./net.js'); await net.storyPull(6000); }
+// One online game per browser (review ECO-01): two tabs are the same player, each with its own wallet in memory, and
+// whichever saved last won, so money moved in one tab could be spent again in the other. A second tab waits here, before
+// the game loads at all, until the player picks it; the first tab then saves and reloads (main.js, 'take').
+if (!STORY && navigator.locks) {
+  const hold = (lock) => (lock ? new Promise(() => {}) : null); // (held for the page's life)
+  const got = await new Promise((res) => { navigator.locks.request('tat-online', { ifAvailable: true }, (l) => { res(!!l); return hold(l); }).catch(() => res(true)); });
+  if (!got) {
+    const box = document.createElement('div');
+    box.id = 'tabLock';
+    box.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(5,6,10,.92);color:#ece8de;font:16px/1.5 system-ui,sans-serif;text-align:center;padding:24px';
+    box.innerHTML = '<div style="max-width:420px"><div style="font-size:26px;font-weight:700;margin-bottom:10px">TATV is open in another tab</div><div style="color:#b8b2a6;margin-bottom:20px">You can only play in one tab at a time.</div><button style="font:600 16px system-ui,sans-serif;padding:12px 22px;border-radius:8px;border:0;background:#e8b53a;color:#111;cursor:pointer">Play here instead</button></div>';
+    document.body.appendChild(box);
+    await new Promise((res) => {
+      box.querySelector('button').onclick = () => {
+        box.querySelector('button').disabled = true; box.querySelector('button').textContent = 'Switching...';
+        try { new BroadcastChannel('tat-tabs').postMessage('take'); } catch { /* old browser */ }
+        navigator.locks.request('tat-online', (l) => { res(); return hold(l); });
+      };
+    });
+    box.remove();
+  }
+}
 if (calm) await calm;
 await import('./main.js');

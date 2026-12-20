@@ -1411,7 +1411,7 @@ const mmChat = document.getElementById('mmChat'), mmChatInput = document.getElem
 net.handlers.chat = (c, ttl = 60000) => { // ttl: how long until the line goes (the message is a minute old)
   if (!c) return;
   const ct = c.u ? crews.tagOf(c.u) : null; // (their crew's tag in front of the name)
-  const n = (ct ? `[${ct.k}] ` : '') + censor(String(c.n || '?').slice(0, 16)), m = censor(String(c.m || '').slice(0, 120)), admin = !!c.u && net.admins[c.u] === true, note = c.s === 1;
+  const n = (ct ? `[${ct.k}] ` : '') + censor(String((c.u && c.u !== net.uid && net.players[c.u]?.n) || c.n || '?').slice(0, 16)), m = censor(String(c.m || '').slice(0, 120)), admin = !!c.u && net.admins[c.u] === true, note = c.s === 1;
   ui.addChat(n, m, admin, note, ttl);
   const li = document.createElement('li');
   if (note) { li.className = 'note'; li.textContent = m; }
@@ -1507,6 +1507,7 @@ let idleAt = Date.now(), idleOff = false;
 // sent back to the menu for being idle: nobody's there, so the menu drops the connection after 1 minute, not 10
 let idleKick = false; try { idleKick = Date.now() - (+localStorage.getItem('tat-idle') || 0) < 600000; } catch { /* private mode */ }
 const idleNote = () => {
+  try { if (sessionStorage.getItem('tat-elsewhere')) { sessionStorage.removeItem('tat-elsewhere'); return 'You started playing on another device or browser, so this one went back to the menu.'; } } catch { /* ignore */ }
   let t = 0; try { t = +localStorage.getItem('tat-idle') || 0; localStorage.removeItem('tat-idle'); } catch { /* private mode */ }
   return Date.now() - t < 10 * 60000 ? 'You were sent back to the menu after 15 minutes idle.' : '';
 };
@@ -1519,6 +1520,7 @@ function stirred(e) {
 for (const ev of ['keydown', 'pointerdown', 'mousemove', 'wheel', 'touchstart']) addEventListener(ev, stirred, { passive: true, capture: true });
 setInterval(() => {
   const s = (Date.now() - idleAt) / 1000, hid = document.hidden;
+  combatTick();
   if (playing) {
     if (hid && s > HIDDEN_GAME) { try { localStorage.setItem('tat-idle', String(Date.now())); } catch { /* ignore */ } saveNow(); location.reload(); return; }
     const left = IDLE_GAME - s;
@@ -1726,7 +1728,14 @@ function followNet(v, dt) {
   v.vx = t.vx; v.vz = t.vz;
   v.speed = t.vx * Math.sin(v.h) + t.vz * Math.cos(v.h); // wheels, speedo, the passenger's camera
 }
-net.handlers.banned = () => { noFine = true; saveNow(); location.reload(); }; // banned while on (admin console): back to the menu, which shows why (net.js connect)
+net.handlers.banned = () => { noFine = true; saveNow(); location.reload(); };
+// this account started playing in another browser or on another device: this game stops saving (net.js) and goes to the
+// menu, saying why; a second tab of this browser asking to play here instead (boot.js) saves first, then reloads
+net.handlers.elsewhere = () => { noFine = true; try { sessionStorage.setItem('tat-elsewhere', '1'); } catch { /* ignore */ } location.reload(); };
+try {
+  const bc = new BroadcastChannel('tat-tabs');
+  bc.onmessage = (e) => { if (e.data === 'take' && !STORY) { saveNow(); setTimeout(() => location.reload(), 250); } };
+} catch { /* old browser */ } // banned while on (admin console): back to the menu, which shows why (net.js connect)
 net.handlers.reconnected = () => { sendT = 0; slowAt = 0; fastSt.last = null; for (const v of vehicles) if (v.fst) v.fst.last = null; if (me.veh && !me.seat) writeVeh(me.veh, true); }; // net.js already put our player record back
 net.handlers.vehicleGone = (id) => { pendingVeh.delete(id); farVeh.delete(id); const v = vehById.get(id); if (!v) return; if (me.veh === v && me.seat) ejectMe(); resetVehicle(v); };
 net.handlers.event = (e) => {
@@ -2326,9 +2335,23 @@ function combatFine(why = 'Left during a fight') {
   return c + b;
 }
 addEventListener('pagehide', () => { if (noFine) endCombat(); else if (inCombat()) { combatFine(); saveNow(); } }, { capture: true }); // (before the saveNow listener)
+// The flag holds the fight's end time; tat-alive is stamped every second while the page runs (also when hidden, if
+// slower). Only a page that went away before its fight was over is fined on the next start: a tab that was hidden or
+// frozen when the 20 s ran out used to keep its flag and be fined on its next start for a fight long finished (review
+// ECO-04: -$510,000 after a reload).
+const CL_ALIVE = 'tat-alive';
+function combatTick() {
+  try {
+    if (!playing) return; // (a fresh page leaves an old flag for combatStart to judge)
+    const f = +localStorage.getItem(CL_KEY) || 0;
+    if (f && Date.now() > f) localStorage.removeItem(CL_KEY);
+    localStorage.setItem(CL_ALIVE, String(Date.now()));
+  } catch { /* private mode */ }
+}
 function combatStart() { // (from startGame, once the profile is in: a page that closed mid-fight without paying)
-  let left = null, fined = 0;
-  try { left = localStorage.getItem(CL_KEY); fined = +localStorage.getItem(CL_FINED) || 0; localStorage.removeItem(CL_FINED); } catch { /* private mode */ }
+  let left = null, fined = 0, alive = 0;
+  try { left = localStorage.getItem(CL_KEY); alive = +localStorage.getItem(CL_ALIVE) || 0; fined = +localStorage.getItem(CL_FINED) || 0; localStorage.removeItem(CL_FINED); } catch { /* private mode */ }
+  if (left && !(+left > alive)) { endCombat(); left = null; } // (the page was still alive when the fight ended)
   if (left && !STORY && net.online) { fined = combatFine(); saveNow(); try { localStorage.removeItem(CL_FINED); } catch { /* private mode */ } }
   else if (left) endCombat();
   if (fined > 0) setTimeout(() => ui.announce?.('COMBAT LOGGED', `You left during a fight: -$${fined.toLocaleString('en-US')}`, '#e53935'), 4000);
@@ -5151,6 +5174,11 @@ initAdmin({
 let shopOpen = false;
 // opt (a choice menu, not a shop): { sub: the line under the title in place of "Items" and the cash, close: the last row's label }
 let shopGen = 0, shopOnClose = null; // (a row that opens another list: the old one mustn't redraw over it; onClose: on the way out)
+// shop rows can carry player-made text (names, listings): escape it, keeping only the garage's colour swatches (review SEC-12)
+function shopText(t) {
+  return String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+    .replace(/&lt;i class=&quot;sw&quot; style=&quot;background:#([0-9a-f]{6})&quot;&gt;&lt;\/i&gt;/g, '<i class="sw" style="background:#$1"></i>');
+}
 function openShop(title, items, rebuild, opt = {}) { // rebuild: () => items, re-run after each purchase so counts stay current
   shopOpen = true; paused = true; keys.clear(); mouseDown = false;
   const gen = ++shopGen; shopOnClose = opt.onClose || null;
@@ -5165,7 +5193,7 @@ function openShop(title, items, rebuild, opt = {}) { // rebuild: () => items, re
       const li = document.createElement('li'), b = document.createElement('button');
       // it.act: a row that does its own thing (use from the stash, a business's laptop): no price taken, `tag` in the price spot
       const broke = !it.act && it.tag === undefined && eco.cash < it.price;
-      b.innerHTML = `<span>${it.label}<small>${it.sub || ''}${broke ? ` · not enough cash (need $${(it.price - eco.cash).toLocaleString('en-US')} more)` : ''}</small></span><span class="price">${it.tag ?? '$' + (it.price?.toLocaleString('en-US') ?? it.price)}</span>`;
+      b.innerHTML = `<span>${shopText(it.label)}<small>${shopText(it.sub)}${broke ? ` · not enough cash (need $${(it.price - eco.cash).toLocaleString('en-US')} more)` : ''}</small></span><span class="price">${it.tag ?? '$' + (it.price?.toLocaleString('en-US') ?? it.price)}</span>`;
       b.disabled = broke || (it.ok && !it.ok()) || (it.tag !== undefined && !it.act);
       b.addEventListener('click', () => {
         if (it.act) { it.act(); ui.setCash(eco.cash); if (shopOpen && gen === shopGen) { if (rebuild) items = rebuild(); render(); } return; }
@@ -5528,7 +5556,7 @@ const mktOut = new Map();
 market.setPusher((tk, d, kind) => { const o = mktOut.get(tk); if (o) { o.d += d; o.kind = kind; } else mktOut.set(tk, { d, kind }); });
 setInterval(() => {
   if (!net.online) { mktOut.clear(); return; }
-  for (const [tk, o] of mktOut) bumpMarket(tk, (cur) => market.bumped(cur, o.d, net.now(), o.kind, me.name));
+  bumpMarket([...mktOut].map(([tk, o]) => [tk, (cur) => market.bumped(cur, o.d, net.now(), o.kind, me.name)]));
   mktOut.clear();
 }, 8000);
 setInterval(() => { if (playing && !document.hidden) tickInterest(net.now()); }, 5000); // bank interest, once a game day (economy.js)

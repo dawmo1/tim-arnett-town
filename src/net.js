@@ -7,10 +7,20 @@ import { firebaseConfig } from './firebase-config.js';
 import { censor } from './chatfilter.js';
 
 const V = '10.12.2';
+// Firebase App Check (review SEC-IDEA-1): the reCAPTCHA v3 site key from the Firebase console (App Check > Apps). Empty =
+// off. Turn it on here first, check players still get in, and only then press Enforce for Realtime Database and Auth.
+const APPCHECK_KEY = '';
+async function appCheck(fb) {
+  if (!APPCHECK_KEY || location.hostname === 'localhost') return;
+  try {
+    const ac = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app-check.js`);
+    ac.initializeAppCheck(fb, { provider: new ac.ReCaptchaV3Provider(APPCHECK_KEY), isTokenAutoRefreshEnabled: true });
+  } catch (e) { console.warn('App Check could not start', e); }
+}
 export const ROOM = 'WORLD';
 export const net = {
   online: false, connected: false, uid: 'me', offset: 0, room: ROOM, players: {}, admins: {}, error: '',
-  handlers: { player() {}, playerGone() {}, vehicle() {}, vehicleGone() {}, cops() {}, event() {}, chat() {}, crewChat() {}, world() {}, reconnected() {}, banned() {}, fastVeh() {}, amb() {}, cellsOff() {} },
+  handlers: { player() {}, playerGone() {}, vehicle() {}, vehicleGone() {}, cops() {}, event() {}, chat() {}, crewChat() {}, world() {}, reconnected() {}, banned() {}, elsewhere() {}, fastVeh() {}, amb() {}, cellsOff() {} },
   // cells: the fast per-area state is on (false once the database refuses a write there: the rules that allow it
   // aren't published yet, so everything goes back to the old full-rate players/vehicles writes)
   cells: true,
@@ -140,6 +150,7 @@ export async function connect() {
     ]);
     M = dbm;
     const fb = app.initializeApp(firebaseConfig);
+    await appCheck(fb);
     A = auth; au = auth.getAuth(fb);
     // whoever this browser is signed in as (an account, or the anonymous guest, whose uid stays the same here); a guest if nobody
     const was = await new Promise((res) => { const off = auth.onAuthStateChanged(au, (u) => { off(); res(u); }, () => res(null)); });
@@ -299,8 +310,27 @@ function listenPlay() {
     if (e && e.from !== net.uid && !(typeof e.t === 'number' && net.now() - e.t > 4000)) net.handlers.event(e);
   }, () => {});
 }
+// One game per account (review ECO-01): two tabs or two devices on one account each kept their own wallet in memory, and
+// whichever saved last won, so value moved in one could be spent again in the other. Tabs of one browser are held off by
+// a lock in boot.js; across devices each game stamps sessions/{uid} = { id, t } as it starts playing, and a game that
+// sees another id there stops saving and goes back to the menu (handlers.elsewhere). With the old rules the write is
+// refused and nothing changes.
+const SID = Math.random().toString(36).slice(2, 12);
+export let sessionLost = false;
+let sessUnsub = null;
+function claimSession() {
+  if (!net.online || !net.uid || sessUnsub) return;
+  const ref = M.ref(db, 'sessions/' + net.uid);
+  M.set(ref, { id: SID, t: M.serverTimestamp() }).then(() => {
+    sessUnsub = M.onValue(ref, (s) => {
+      const v = s.val();
+      if (v && v.id && v.id !== SID && !sessionLost) { sessionLost = true; net.handlers.elsewhere(); }
+    }, () => {});
+  }).catch(() => {}); // (rules not published yet)
+}
 export function startPlaying() {
   wantPlay = true; if (net.online) listenPlay();
+  claimSession();
   slStop?.(); slStop = null;
   if (net.online && !activeTimer) { stampActive(); activeTimer = setInterval(stampActive, 60000); }
   if (net.online && meRef) M.set(M.child(meRef, 'j'), M.serverTimestamp());
@@ -347,11 +377,24 @@ export function sendState(arr) {
 export let mktOk = null;
 export function watchMarket(cb) {
   if (!net.online || !roomRef) return;
-  M.onValue(M.child(roomRef, 'mkt'), (s) => { mktOk = true; cb(s.val() || {}); }, () => { mktOk = false; cb(null); });
+  M.onValue(M.child(roomRef, 'mkt'), (s) => { mktOk = true; mktLast = s.val() || {}; cb(mktLast); }, () => { mktOk = false; cb(null); });
 }
-export function bumpMarket(tk, update) {
-  if (!net.online || !roomRef || mktOk === false || !net.connected) return;
-  M.runTransaction(M.child(roomRef, 'mkt/' + tk), (cur) => update(cur)).catch(() => {});
+// Every 8 s the moves this game made go up in one update with a rate stamp (rl/{uid}/mk): the rules want t = the
+// server's now and let each stock's effect grow by at most 0.12 a write (review SEC-09: anyone could swing any stock by
+// the full 40% as often as they liked). With the older rules the update is refused once and the old transactions are used.
+let mktLast = {}, mkStamp = true;
+export function bumpMarket(moves) { // moves: [[tk, update(cur) -> { d, t, w, n }], ...]
+  if (!net.online || !roomRef || mktOk === false || !net.connected || !moves.length) return;
+  const old = () => Promise.all(moves.map(([tk, update]) => M.runTransaction(M.child(roomRef, 'mkt/' + tk), (cur) => update(cur)).then(() => true, () => false)));
+  if (!mkStamp) { old(); return; }
+  const u = {};
+  for (const [tk, update] of moves) {
+    const v = update(mktLast[tk] || null), o = Number.isFinite(mktLast[tk]?.d) ? mktLast[tk].d : 0;
+    v.d = Math.round(Math.max(Math.min(o, 0) - 0.115, Math.min(Math.max(o, 0) + 0.115, v.d)) * 1e4) / 1e4; // the rules allow 0.12 a write
+    u[`rooms/${ROOM}/mkt/${tk}`] = { ...v, t: M.serverTimestamp() };
+  }
+  u[`rl/${net.uid}/mk`] = { t: M.serverTimestamp(), i: moves.map((m) => m[0]).join(',').slice(0, 100) };
+  M.update(M.ref(db), u).catch((e) => { if (PERM(e)) old().then((ok) => { if (ok.some(Boolean)) mkStamp = false; }); }); // (refused, but the old way works: older rules)
 }
 // shared time, weather and game speed (the rules let only admins write it)
 export function setWorld(w) { if (net.online && roomRef) M.set(M.child(roomRef, 'world'), w).catch((e) => console.warn('world write failed', e)); }
@@ -462,8 +505,21 @@ export function sendNotice(name, msg) {
 export function sendChat(name, msg) {
   name = censor(name); msg = censor(msg);
   if (!net.online || !roomRef) { net.handlers.chat({ n: name, m: msg }, CHAT_TTL); return; }
-  M.push(M.child(roomRef, 'chat'), { n: name, m: msg, u: net.uid, t: M.serverTimestamp() });
+  const line = { n: name, m: msg, u: net.uid, t: M.serverTimestamp() };
+  if (!chStamp) { M.push(M.child(roomRef, 'chat'), line); return; }
+  // lines typed quicker than the rules allow wait their turn instead of being refused
+  const gap = chatAt + 800 - Date.now();
+  if (gap > 0) { chatAt += 800; setTimeout(() => sendLine(line), gap); return; }
+  chatAt = Date.now(); sendLine(line);
 }
+let chatAt = 0;
+function sendLine(line) {
+  // with a rate stamp (rl/{uid}/ch, 0.7 s: review SEC-07); a refusal that the plain write gets past means older rules
+  const key = M.push(M.child(roomRef, 'chat')).key;
+  M.update(M.ref(db), { [`rooms/${ROOM}/chat/${key}`]: line, [`rl/${net.uid}/ch`]: { t: M.serverTimestamp(), i: key } })
+    .catch((e) => { if (PERM(e)) M.push(M.child(roomRef, 'chat'), line).then(() => { chStamp = false; }, () => {}); });
+}
+let chStamp = true;
 
 // ---------- cells: full-rate state by area (netsync.js) ----------
 const subs = new Map(); // cell -> { offs: [unsubscribe], drop: time to stop listening (ms), owners: Set }
@@ -565,7 +621,10 @@ const denied = (e) => /permission/i.test((e && (e.code || e.message)) || '');
 export async function tryAdminCode(code) {
   if (!net.online) return false;
   try {
-    await M.set(M.ref(db, 'adminKeys/' + net.uid), String(code).slice(0, 64));
+    // one guess every 30 s per account (rl/{uid}/ak, review SEC-05); the older rules take the plain write
+    const key = String(code).slice(0, 64);
+    try { await M.update(M.ref(db), { ['adminKeys/' + net.uid]: key, [`rl/${net.uid}/ak`]: { t: M.serverTimestamp(), i: 'a' } }); }
+    catch (e) { if (!denied(e)) throw e; await M.set(M.ref(db, 'adminKeys/' + net.uid), key); }
     await M.set(M.ref(db, 'admins/' + net.uid), true);
     net.admins = { ...net.admins, [net.uid]: true }; // don't wait for the listener
     return true;
@@ -645,6 +704,12 @@ const current = (p) => (p && (p.v || 0) >= SAVE_V ? p : null);
 // server's copy next time; a real browser copy played on through the outage is newer and wins as usual.
 let srvOk = true;
 const BLANK = PKEY + '-blank';
+// OUT: this browser's copy holds progress the server never got (a session that ran with the server unreachable, or a
+// server save that failed). Only then may a newer browser copy win over a readable server copy; otherwise the server's
+// copy is the save and the browser's only fills in fields it lacks (review ECO-09: editing the browser copy with a newer
+// time and reloading used to upload whatever it held).
+const OUT = PKEY + '-out';
+const markOut = () => { try { localStorage.setItem(OUT, '1'); } catch { /* private mode */ } };
 export const profileServerOk = () => srvOk;
 export async function loadProfile() {
   const loc = current(localProfile());
@@ -654,8 +719,9 @@ export async function loadProfile() {
     const srv = current(s.val());
     let blank = false; try { blank = localStorage.getItem(BLANK) === net.uid; localStorage.removeItem(BLANK); } catch { /* private mode */ }
     srvOk = true;
+    let out = false; try { out = localStorage.getItem(OUT) === '1'; localStorage.removeItem(OUT); } catch { /* private mode */ }
     if (blank && srv) return srv;
-    return pickProfile(srv, loc);
+    return pickProfile(srv, loc, out);
   } catch (e) {
     console.warn('profile load failed: saving to this browser only this session', e);
     srvOk = false;
@@ -716,11 +782,11 @@ export function leanProfile(p) {
 }
 // server copy vs this browser's copy: the newer wins; the same save (same t) -> the browser's, which is never trimmed;
 // a newer server copy saved lean -> the newer keys it lacks from the browser's
-export function pickProfile(srv, loc) {
+// trustLoc false (the usual case): the server's copy wins, whatever time the browser's copy carries.
+export function pickProfile(srv, loc, trustLoc = true) {
   if (!srv) return loc;
   if (!loc) return srv;
-  if ((loc.t || 0) === (srv.t || 0)) return loc;
-  if ((loc.t || 0) > (srv.t || 0)) return loc;
+  if (trustLoc && (loc.t || 0) >= (srv.t || 0)) return loc;
   const out = { ...srv };
   for (const k of NEWER_KEYS) if (out[k] === undefined && loc[k] !== undefined) out[k] = loc[k];
   if (out.cl === undefined && loc.cl !== undefined) out.cl = loc.cl;
@@ -773,8 +839,16 @@ export function writeProfile(p, put) {
 export const profileLean = () => lean;
 export function saveProfile(p) {
   try { localStorage.setItem(PKEY, JSON.stringify(p)); if (net.online) localStorage.setItem(PKEY + '-uid', net.uid); } catch { /* private mode */ }
-  if (net.online && srvOk) writeProfile(p, (v) => M.set(M.ref(db, 'profiles/' + net.uid), v));
+  // OUT is set before each server write and cleared once the latest one is in, so a page that closes before its last
+  // save reached the server still has that progress taken from the browser next time
+  if (sessionLost) return; // (another game on this account has the save now)
+  markOut();
+  if (net.online && srvOk) {
+    const id = ++saveSeq;
+    writeProfile(p, (v) => M.set(M.ref(db, 'profiles/' + net.uid), v).then(() => { if (id === saveSeq) try { localStorage.removeItem(OUT); } catch { /* private mode */ } }));
+  }
 }
+let saveSeq = 0;
 
 // ---------- accounts: an account name + password. Under the hood it's Firebase email/password sign-in with a made-up
 // address (name@players.tim-arnett-town.local); no email is ever asked for or shown. usernames/{name} -> uid reserves
@@ -1000,6 +1074,7 @@ export async function storyPull(ms = 6000) {
     ]);
     M = M || dbm;
     const fb = app.initializeApp(firebaseConfig);
+    await appCheck(fb);
     const a = auth.getAuth(fb);
     const was = await new Promise((res) => { const off = auth.onAuthStateChanged(a, (u) => { off(); res(u); }, () => res(null)); });
     const user = was || (await auth.signInAnonymously(a)).user;

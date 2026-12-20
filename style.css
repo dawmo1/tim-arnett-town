@@ -1705,7 +1705,7 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .bx-warn { color: #ffcf70 !important; font-weight: 700; }
 .bx-bond .bx-statgrid { margin-top: 0; grid-template-columns: 1fr 1fr; }
 .bx-body > * { min-width: 0; } .bx-pos .bx-ch, .bx-pos b { white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 760px) { .bx-two { grid-template-columns: 1fr; } .bx-feed li { flex-direction: column; gap: 2px; } .bx-statgrid { grid-template-columns: 1fr 1fr; } .bx-statgrid b { font-size: 13px; } } }
+@media (max-width: 760px) { .bx-two { grid-template-columns: 1fr; } .bx-feed li { flex-direction: column; gap: 2px; } .bx-statgrid { grid-template-columns: 1fr 1fr; } .bx-statgrid b { font-size: 13px; } }
 /* ---------- Moonbarge (src/web/sites/moonbarge.js): the meme coin launchpad ---------- */
 .mb { min-height: 100%; background: #0e1a13; color: #e6efe9; font: 14px/1.4 'Courier New', ui-monospace, monospace; }
 .mb button { font: inherit; cursor: pointer; }

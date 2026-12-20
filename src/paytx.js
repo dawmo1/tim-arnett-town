@@ -22,6 +22,8 @@ const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catc
 export const incoming = []; // requests to you: { id, from, n, a, t }
 export const asked = []; // your requests: { id, to, n, a, t, s: 'wait' | 'paid' | 'no' }
 const recent = []; // when you last sent or requested (rate limit)
+const RX_HOUR = 60000; // most a single sender can pay you in an hour
+let rxLog = []; // money received: { f: sender, a, t }
 let listener = null;
 export function setListener(f) { listener = f; }
 const saveSoon = () => { try { ctx?.save?.(); } catch (e) { console.warn('save', e); } };
@@ -130,15 +132,21 @@ export function onEvent(e) {
   switch (T) {
     case 'payTx': { // money for us
       const a = whole(e.a);
-      if (!saw(e.id) && a >= 1 && a <= MAX) {
-        remember(e.id);
+      // (review SEC-13: a script could drop $10,000 a time into anyone's bank. Only from a player who is online, at most
+      // PER_MIN a minute and RX_HOUR dollars an hour from any one sender: what the sender's own game allows.)
+      const tnow = Date.now();
+      rxLog = rxLog.filter((x) => tnow - x.t < 3600000);
+      const mine = rxLog.filter((x) => x.f === e.from);
+      const ok = isOn(e.from) && mine.filter((x) => tnow - x.t < 60000).length < PER_MIN && mine.reduce((m, x) => m + x.a, 0) + a <= RX_HOUR;
+      if (!saw(e.id) && a >= 1 && a <= MAX && ok) {
+        remember(e.id); rxLog.push({ f: e.from, a, t: tnow });
         addBank(a, `Cash Tapp: ${who}`.slice(0, 24));
         ctx.text('Cash Tapp', `${who} sent you ${fmt(a)}. It's in your bank.`);
         ctx.sound?.(); saveSoon();
         if (e.rq) { const r = asked.find((q) => q.id === e.rq); if (r) r.s = 'paid'; }
         changed();
       }
-      ctx.send('payAck', { to: e.from, id: e.id });
+      if (saw(e.id)) ctx.send('payAck', { to: e.from, id: e.id }); // (not acked when refused: the sender's game gives it back after 45 s)
       break;
     }
     case 'payAck': {

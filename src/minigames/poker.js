@@ -55,7 +55,7 @@ export default function make(ctx) {
         const bet = h?.r?.[i] ? `<div class="pk-bet">${money(h.r[i])}</div>` : '';
         const tag = h?.ai?.[i] && h.in?.[i] ? '<u>ALL IN</u>' : h?.f?.[i] && h.in?.[i] ? '<u>FOLD</u>' : away ? '<u>AWAY</u>' : '';
         const won = h?.ph === 'end' ? (h.w || []).find((x) => x.s === i) : null;
-        html = `<div class="pk-cards">${cards}</div><div class="pk-name">${esc(st.n)}${h && h.dl === i ? ' <span class="pk-d">D</span>' : ''}</div><div class="pk-stack">${money(st.st)}</div>${tag}${bet}${won ? `<div class="pk-won">+${money(won.a)}${won.d ? ` · ${won.d}` : ''}</div>` : ''}<div class="pk-timer"><i></i></div>`;
+        html = `<div class="pk-cards">${cards}</div><div class="pk-name">${esc(st.n)}${h && h.dl === i ? ' <span class="pk-d">D</span>' : ''}</div><div class="pk-stack">${money(st.st)}</div>${tag}${bet}${won ? `<div class="pk-won">+${money(won.a)}${won.d ? ` · ${esc(won.d)}` : ''}</div>` : ''}<div class="pk-timer"><i></i></div>`;
       }
       if (box._h !== html) { box._h = html; box.innerHTML = html; }
       const bar = box.querySelector('.pk-timer');
