@@ -211,7 +211,9 @@ const HIDEOUTS = [{ x: -1910, z: 1060, n: 'the rail yard, West Davenport' }, { x
 async function hideout(seed) {
   const R = 3200, bx = B.BANK.x, bz = B.BANK.z;
   await Promise.race([W.ensureRoads(bx - R, bz - R, bx + R, bz + R), new Promise((r) => setTimeout(r, 6000))]).catch(() => {});
-  const d = dropNear(bx, bz, 2000, 3000);
+  // on the bank's own side of the river (no water on the straight line there) and at most 3.5 km by road
+  const dry = (s) => { const n = Math.ceil(Math.hypot(s.x - bx, s.z - bz) / 20); for (let i = 1; i < n; i++) if (!W.isLand(bx + (s.x - bx) * i / n, bz + (s.z - bz) * i / n)) return false; return true; };
+  const d = dropNear(bx, bz, 2000, 3000, dry, 3500);
   return d ? { x: Math.round(d.x * 10) / 10, z: Math.round(d.z * 10) / 10, n: String(d.name).slice(0, 60) } : HIDEOUTS[seed % HIDEOUTS.length];
 }
 export const launch = () => act(async () => {
@@ -478,7 +480,9 @@ function hostages(f, t, dt, me, hy, closer, crew) {
   const left = B.HOSTAGES.map((_, i) => i).filter((i) => !hs[i]);
   if (anyUp || !anyNear || !left.length || f.vo && takenSet(f).size >= B.TROLLEYS.length) { L.hostT = 0; return; }
   L.hostT += dt;
-  if (L.hostT > HOSTAGE_GAP) { L.hostT = 0; const i = left[0]; once('hs' + i, { [P('f/hs/' + i)]: TS() }); }
+  // (a small crew can't keep someone upstairs and work the vault too: a pair gets 60 s between runners, 3 get 40, 4 get 20)
+  const gap = HOSTAGE_GAP * Math.max(1, 5 - Object.keys(obj(f.p) || {}).length);
+  if (L.hostT > gap) { L.hostT = 0; const i = left[0]; once('hs' + i, { [P('f/hs/' + i)]: TS() }); }
 }
 // tell everyone in the job about a hostage getting away (each game sees hs grow)
 let hsSeen = -1;

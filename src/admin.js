@@ -251,7 +251,7 @@ const CMDS = {
     if (!r.all) frozen[r.t.uid] = false; else for (const k in frozen) frozen[k] = false;
     remote('reset', r, {}, 'back to normal');
   } },
-  tp: { a: 1, use: '<x z | waypoint | place | player> (or tp <player> <player|me>)', help: 'Teleport', run(a) {
+  tp: { a: 1, use: '<x z | waypoint | place | player> (or tp <player> <player | me | place | x z | waypoint>)', help: 'Teleport', run(a) {
     if (!a.length) return err('tp <x z | waypoint | place | player>');
     const x = num(a[0]), z = num(a[1]);
     if (a.length === 2 && x !== null && z !== null && !matchPlayers(a.join(' '), true).length) { if (playing()) { C.teleport(x, z, true); ok(`Teleported to ${x}, ${z}`); } return; }
@@ -261,6 +261,24 @@ const CMDS = {
     const two = a.length >= 2 && (() => { for (let k = 1; k < a.length; k++) { const A = matchPlayers(a.slice(0, k).join(' ')), B = matchPlayers(a.slice(k).join(' ')); if (A.length === 1 && B.length === 1 && A[0].uid !== B[0].uid) return [A[0], B[0]]; } return null; })();
     if (two && !matchPlayers(q, true).length) return sendTo(two[0], two[1]);
     const exact = matchPlayers(q, true), place = findPlace(q), exactPlace = place && place.name.toLowerCase() === q.toLowerCase();
+    // tp <player> <place | x z | waypoint>: send someone somewhere (a whole line that's a place or a player wins)
+    const toPlace = a.length >= 2 && !exact.length && !exactPlace && (() => {
+      for (let k = 1; k < a.length; k++) {
+        const A = matchPlayers(a.slice(0, k).join(' ')); if (A.length !== 1) continue;
+        const rest = a.slice(k), rq = rest.join(' ');
+        let p = null;
+        if (rest.length === 2 && num(rest[0]) !== null && num(rest[1]) !== null) p = { x: num(rest[0]), z: num(rest[1]), name: `${rest[0]}, ${rest[1]}` };
+        else if (/^(waypoint|wp)$/i.test(rq)) { const w = C.waypoint(); if (w) p = { x: w.x, z: w.z, name: 'the waypoint' }; }
+        else p = findPlace(rq);
+        if (p) return [A[0], p];
+      }
+      return null;
+    })();
+    if (toPlace) {
+      const [t, p] = toPlace;
+      if (t.uid === net.uid) { if (playing()) { C.teleport(p.x, p.z, true); ok(`Teleported to ${p.name}`); } return; }
+      return remote('bring', { t }, { x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, who: p.name }, `sent to ${p.name}`);
+    }
     const pl = exact.length ? exact : exactPlace ? [] : matchPlayers(q);
     if (pl.length === 1) { if (pl[0].uid === net.uid) return err("That's you."); if (playing()) tpPlayer(pl[0]); return; }
     if (pl.length > 1) return err(`"${q}" matches ${pl.map(label).join(', ')}: use the #number`);

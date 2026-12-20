@@ -93,7 +93,7 @@
           "active": { ".write": "auth != null && $room === 'WORLD' && newData.val() === now" },
           "reset": {
             ".write": "auth != null && $room === 'WORLD' && newData.exists()",
-            ".validate": "newData.val() === now && (!root.child('rooms/WORLD/meta/active').exists() || root.child('rooms/WORLD/meta/active').val() < now - 300000) && (!data.exists() || data.val() < now - ((now - 21600000) % 86400000))"
+            ".validate": "newData.val() === now && (!root.child('rooms/WORLD/meta/active').exists() || root.child('rooms/WORLD/meta/active').val() < now - 300000) && (!data.exists() || data.val() < now - ((now - 18000000) % 86400000))"
           },
           "$other": { ".validate": false }
         },

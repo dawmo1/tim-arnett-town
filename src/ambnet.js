@@ -14,7 +14,7 @@
 // die) and it comes back to everyone. A car you hit becomes a normal shared vehicle (vehicles/{id}), as before.
 import { net, writeAmb, dropAmb, sendEvent } from './net.js';
 import { stickyCell, packPed, unpackPed, packCar, unpackCar, carPredict, pedDue, carDue, POSE_KEYS, FL, r1, r2 } from './netsync.js';
-import { walkers, groupsList, addMirror, mirrorScene, dropMirror, dropMirrorGroup, adoptMirror } from './npc.js';
+import { walkers, groupsList, addMirror, mirrorScene, dropMirror, dropMirrorGroup, adoptMirror, adoptMirrorGroup } from './npc.js';
 import { traffic, joinTraffic } from './traffic.js';
 import { makeVehicle, alignToGround } from './vehicles.js';
 import * as W from './world.js';
@@ -189,7 +189,14 @@ function sync() {
     const g = mirrorScene({ role, eid: +eid, s: +s, side: +side, seed: +seed });
     mGroups.set(key, { g, owner: G.owner, missing: 0 });
   }
-  for (const [key, M] of mGroups) if (!want.g.has(key)) { if (!M.missing) M.missing = nowMs; else if (nowMs - M.missing > 1500) { if (M.g) dropMirrorGroup(M.g); mGroups.delete(key); } }
+  for (const [key, M] of mGroups) if (!want.g.has(key)) {
+    if (!M.missing) M.missing = nowMs;
+    else if (nowMs - M.missing > 1500) {
+      // whoever ran it left the game: one in front of us stays (ours now), the rest go
+      if (M.g) { if (!net.players[M.owner] && visible(M.g.x, M.g.z)) adoptMirrorGroup(M.g); else dropMirrorGroup(M.g); }
+      mGroups.delete(key);
+    }
+  }
   for (const [key, E] of want.p) {
     let M = mPeds.get(key);
     if (!M) {
@@ -207,11 +214,12 @@ function sync() {
   }
   for (const [key, M] of mPeds) {
     if (want.p.has(key) || !walkers.includes(M.w)) { if (!walkers.includes(M.w)) mPeds.delete(key); continue; }
+    if (M.w.grp && M.w.grp.net) continue; // (a scene member: its scene above decides, keep or drop, all together)
     if (!M.missing) { M.missing = nowMs; continue; }
     if (nowMs - M.missing < 1200) continue; // (moving to the next cell: gone from one, not yet in the other)
     mPeds.delete(key);
     // whoever ran them left the game: keep the ones in front of us (they walk on as ours), the rest just go
-    if (!net.players[M.owner] && visible(M.w.x, M.w.z) && !M.w.dead) adoptMirror(M.w); else if (!M.w.grp || !M.w.grp.net) dropMirror(M.w);
+    if (!net.players[M.owner] && visible(M.w.x, M.w.z) && !M.w.dead) adoptMirror(M.w); else if (M.w.mode === 'net') dropMirror(M.w);
   }
   for (const [key, E] of want.c) {
     let M = mCars.get(key);

@@ -1400,11 +1400,12 @@ async function startGame(id) {
   selectWeapon(0); // (fists: nobody spawns with a gun out, Dain 2026-12-13)
   fx.unlockAudio();
   lockMouse();
-  if (!STORY && net.online) setTimeout(outageNote, 7000);
+  if (!STORY && net.online && Date.now() < OUTAGE_END) setTimeout(outageNote, 7000);
 }
 // Outage notice (Dain, 2026-12-18): the database went over its free limit and was off for a while, so some saves may
 // not have reached the server. A card under the top of the screen on the first two times in online play after it
 // (localStorage tat-note-outage1 = how many times shown); it fades out by itself, nothing to click.
+const OUTAGE_END = Date.parse('2027-01-05T06:00:00Z'); // (the notice stops showing after 2027-01-04, Central time)
 function outageNote() {
   let n = 0; try { n = +localStorage.getItem('tat-note-outage1') || 0; } catch { /* private mode */ }
   if (n >= 2 || !playing || document.getElementById('outageNote')) return;
@@ -3578,7 +3579,8 @@ function updateTraffic(dt, tSec) {
     if (r.dead || r.hideRoom || r.vehObj || r.stars > 0 || nowP - (r.lastShot || -1e9) < 15000) continue;
     obs.push({ x: r.x, z: r.z, r: 0.5, person: true });
   }
-  for (const w of walkers) if (!w.dead && w.mode !== 'gone') { const k = dt > 0 && w.tvx !== undefined ? 1 / dt : 0, vx = k ? (w.x - w.tvx) * k : 0, vz = k ? (w.z - w.tvz) * k : 0; w.tvx = w.x; w.tvz = w.z; obs.push({ x: w.x, z: w.z, r: 0.45, person: true, vx: Math.abs(vx) < 12 ? vx : 0, vz: Math.abs(vz) < 12 ? vz : 0 }); } // (where they're heading: traffic brakes for someone about to step out)
+  for (const w of walkers) if (!w.dead && w.mode !== 'gone') { const k = dt > 0 && w.tvx !== undefined ? 1 / dt : 0, vx = k ? (w.x - w.tvx) * k : 0, vz = k ? (w.z - w.tvz) * k : 0; w.tvx = w.x; w.tvz = w.z; obs.push({ x: w.x, z: w.z, r: 0.45, person: true, fixed: w.mode === 'fixed', vx: Math.abs(vx) < 12 ? vx : 0, vz: Math.abs(vz) < 12 ? vz : 0 }); } // (where they're heading: traffic brakes for someone about to step out)
+    else if (w.dead && w.mode !== 'gone') obs.push({ x: w.x, z: w.z, r: 0.9, hl: 1, h: w.dead.h || 0, body: true }); // a body in the road: stop, honk, go round
   for (const d of fx.debrisList) obs.push({ x: d.m.position.x, z: d.m.position.z, r: 0.6 });
   for (const c of closedCrossings()) obs.push({ x: c.x, z: c.z, r: c.e.width / 2 + 1, hl: 4, h: c.rh + Math.PI / 2 });
   for (const c of trainCars) if (c.active) obs.push({ x: c.x, z: c.z, r: 1.6, hl: c.len / 2, h: c.h });

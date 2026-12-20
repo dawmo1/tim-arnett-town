@@ -260,11 +260,20 @@ async function pruneEvents() {
 // Players and chat stay. Playing clients stamp meta/active once a minute; the rules check both conditions
 // (meta/reset must be the server's now, after 5 quiet minutes and before today's midnight), so nobody can wipe
 // the world at any other time. Progress (profiles) is never touched.
+// Midnight is Central time's, daylight saving included (UTC-5 in summer, UTC-6 in winter). The rules' bound is the
+// earlier of the two (05:00 UTC), so a winter refresh done 11 pm-midnight Central blocks the next one for that day.
 const QUIET = 300000, DAY = 86400000, CST = 6 * 3600000;
+function centralOff(ms) {
+  try {
+    const z = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', timeZoneName: 'shortOffset' }).formatToParts(ms).find((p) => p.type === 'timeZoneName')?.value;
+    const m = /GMT([+-]\d+)/.exec(z || ''); if (m && (m[1] === '-5' || m[1] === '-6')) return -m[1] * 3600000;
+  } catch { /* old browser */ }
+  return CST;
+}
 async function dailyRefresh() {
   try {
-    const m = (await M.get(M.child(roomRef, 'meta'))).val() || {}, now = net.now();
-    const midnight = now - ((now - CST) % DAY);
+    const m = (await M.get(M.child(roomRef, 'meta'))).val() || {}, now = net.now(), off = centralOff(now);
+    const midnight = now - ((now - off) % DAY);
     if ((m.active || 0) > now - QUIET - 5000 || (m.reset || 0) >= midnight) return;
     const wipe = { vehicles: null, cells: null, cops: null, events: null, world: null, 'meta/reset': M.serverTimestamp() };
     // player records left behind (no heartbeat, or none for 5 minutes) go too; if the rules that allow that aren't
