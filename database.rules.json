@@ -176,6 +176,13 @@
             "$other": { ".validate": false }
           }
         },
+        "mktSeed": {
+          ".read": "auth != null && $room === 'WORLD'",
+          "$day": {
+            ".write": "auth != null && $room === 'WORLD' && !data.exists() && newData.exists() && $day === '' + ((now - now % 86400000) / 86400000) && (!root.child('bans/' + auth.uid + '/u').isNumber() || root.child('bans/' + auth.uid + '/u').val() <= now)",
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 2147483647 && newData.val() % 1 === 0"
+          }
+        },
         "chat": {
           ".read": "auth != null && $room === 'WORLD'",
           ".indexOn": ["t"],

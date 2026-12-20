@@ -946,6 +946,26 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     const kept = await rest('GET', E + '/st/cmj3k9a2b01');
     console.log((kept.body && kept.body.tk === 'BUCK' ? 'ok  ' : (bad++, 'HOLE')) + ' econ survives (still there before the refresh below)');
   }
+  console.log('--- the market\'s day seed (mktSeed, review ECO-10)');
+  {
+    const S = 'rooms/WORLD/mktSeed/', day = Math.floor(Date.now() / 86400000);
+    await t('mktSeed: read signed in', 'ALLOW', 'GET', 'rooms/WORLD/mktSeed');
+    await t('mktSeed: read signed out', 'DENY', 'GET', 'rooms/WORLD/mktSeed', undefined, '');
+    await t('mktSeed: tomorrow\'s seed', 'DENY', 'PUT', S + (day + 1), 12345);
+    await t('mktSeed: yesterday\'s seed', 'DENY', 'PUT', S + (day - 1), 12345);
+    await t('mktSeed: a junk key', 'DENY', 'PUT', S + 'abc', 12345);
+    await t('mktSeed: today, not a number', 'DENY', 'PUT', S + day, 'x');
+    await t('mktSeed: today, a fraction', 'DENY', 'PUT', S + day, 12.5);
+    await t('mktSeed: today, zero', 'DENY', 'PUT', S + day, 0);
+    await t('mktSeed: today, too big', 'DENY', 'PUT', S + day, 3e9);
+    await t('mktSeed: today\'s seed, first writer', 'ALLOW', 'PUT', S + day, 123456789);
+    await t('mktSeed: today\'s seed again (write-once)', 'DENY', 'PUT', S + day, 987654);
+    await t('mktSeed: delete today\'s seed', 'DENY', 'DELETE', S + day);
+    await t('mktSeed: delete all seeds', 'DENY', 'DELETE', 'rooms/WORLD/mktSeed');
+    await rest('PUT', 'bans/banned1', { u: Date.now() + 3600000, r: 'x', n: 'B', b: 'adm1', t: Date.now() });
+    await rest('DELETE', S + day);
+    await t('mktSeed: a banned player writes it', 'DENY', 'PUT', S + day, 5555, 'banned1');
+  }
   console.log('--- the daily refresh takes evto too');
   {
     const now2 = Date.now();

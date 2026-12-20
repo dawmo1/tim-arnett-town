@@ -11,22 +11,22 @@
 //     everyone, with a news line each (newsFeed);
 //  3. what players do (crimes, big trades), shared online through rooms/WORLD/mkt (net.js watchMarket / bumpMarket).
 // Penny stocks are cheap and wild (huge jumps, crashes to pennies). On top of shares: shorts, leveraged longs (2-5x with
-// a margin call), dividends paid into the bank every 4 game days, and bonds (a coupon every game day, face value back at
-// maturity, junk ones can default). Everything you hold is saved in the profile's `inv`.
+// a margin call), dividends paid into the bank every 4 game days (1-2% a real day), and bonds (a coupon every game day,
+// 2.5-4% a real day, face value back at maturity, the riskier ones can default). Everything you hold is saved in the profile's `inv`.
 export const STOCKS = [
-  { tk: 'BUCK', name: 'Buck & Doe Tractor Co.', short: 'Buck & Doe', sec: 'Industrial', what: 'Tractors and farm equipment, based in Moline', base: 412, vol: 0.9, div: 0.006, color: '#3d8b37' },
-  { tk: 'BELL', name: 'Arnett Belle Riverboat Casino', short: 'Arnett Belle', sec: 'Leisure', what: 'Riverboat casino on the Mississippi', base: 58, vol: 1.5, div: 0.005, color: '#b8862b' },
+  { tk: 'BUCK', name: 'Buck & Doe Tractor Co.', short: 'Buck & Doe', sec: 'Industrial', what: 'Tractors and farm equipment, based in Moline', base: 412, vol: 0.9, div: 0.016, color: '#3d8b37' },
+  { tk: 'BELL', name: 'Arnett Belle Riverboat Casino', short: 'Arnett Belle', sec: 'Leisure', what: 'Riverboat casino on the Mississippi', base: 58, vol: 1.5, div: 0.014, color: '#b8862b' },
   { tk: 'KATS', name: 'Channel Kat Water Taxi Lines', short: 'Channel Kat', sec: 'Transport', what: 'Riverboats between the Quad Cities', base: 14, vol: 1.4, div: 0, color: '#2f86b8' },
-  { tk: 'QCBR', name: 'Quad City Bank & Rust', short: 'Bank & Rust', sec: 'Finance', what: 'Banking and ATMs', base: 96, vol: 0.7, div: 0.008, color: '#1f4e8c' },
-  { tk: 'SAPY', name: "Sappy Joe's Pizza", short: "Sappy Joe's", sec: 'Consumer', what: 'Taco pizza and the birthday sundae', base: 31, vol: 1.2, div: 0.004, color: '#d8402f' },
-  { tk: 'HIFE', name: 'Hi-Fee Supermarkets', short: 'Hi-Fee', sec: 'Consumer', what: 'Grocery stores', base: 73, vol: 0.6, div: 0.007, color: '#c62828' },
-  { tk: 'TMRT', name: 'Tim-Mart Convenience Stores', short: 'Tim-Mart', sec: 'Consumer', what: 'Gas stations and convenience stores', base: 22, vol: 1.2, div: 0.003, color: '#e0a526' },
-  { tk: 'BLUE', name: 'Bluelight Fleet Supply', short: 'Bluelight Fleet', sec: 'Industrial', what: 'Police vehicles and equipment', base: 47, vol: 1.1, div: 0.004, color: '#2a5bd7' },
-  { tk: 'ARMS', name: 'Arnett Arms Holdings', short: 'Arnett Arms', sec: 'Industrial', what: 'Firearms and ammunition, family owned', base: 88, vol: 1.2, div: 0.005, color: '#a3261f' },
-  { tk: 'MOLI', name: 'Mutual of Moline Insurance', short: 'Mutual of Moline', sec: 'Finance', what: 'Vehicle insurance', base: 64, vol: 0.8, div: 0.008, color: '#6a4bb5' },
+  { tk: 'QCBR', name: 'Quad City Bank & Rust', short: 'Bank & Rust', sec: 'Finance', what: 'Banking and ATMs', base: 96, vol: 0.7, div: 0.02, color: '#1f4e8c' },
+  { tk: 'SAPY', name: "Sappy Joe's Pizza", short: "Sappy Joe's", sec: 'Consumer', what: 'Taco pizza and the birthday sundae', base: 31, vol: 1.2, div: 0.012, color: '#d8402f' },
+  { tk: 'HIFE', name: 'Hi-Fee Supermarkets', short: 'Hi-Fee', sec: 'Consumer', what: 'Grocery stores', base: 73, vol: 0.6, div: 0.018, color: '#c62828' },
+  { tk: 'TMRT', name: 'Tim-Mart Convenience Stores', short: 'Tim-Mart', sec: 'Consumer', what: 'Gas stations and convenience stores', base: 22, vol: 1.2, div: 0.01, color: '#e0a526' },
+  { tk: 'BLUE', name: 'Bluelight Fleet Supply', short: 'Bluelight Fleet', sec: 'Industrial', what: 'Police vehicles and equipment', base: 47, vol: 1.1, div: 0.012, color: '#2a5bd7' },
+  { tk: 'ARMS', name: 'Arnett Arms Holdings', short: 'Arnett Arms', sec: 'Industrial', what: 'Firearms and ammunition, family owned', base: 88, vol: 1.2, div: 0.014, color: '#a3261f' },
+  { tk: 'MOLI', name: 'Mutual of Moline Insurance', short: 'Mutual of Moline', sec: 'Finance', what: 'Vehicle insurance', base: 64, vol: 0.8, div: 0.02, color: '#6a4bb5' },
   { tk: 'QJET', name: 'QuadJet Airways', short: 'QuadJet', sec: 'Transport', what: 'Regional airline at Quad City International', base: 19, vol: 1.7, div: 0, color: '#11a3a3' },
-  { tk: 'GNSK', name: 'Genesick Health System', short: 'Genesick', sec: 'Health', what: 'Hospitals and clinics', base: 121, vol: 0.7, div: 0.005, color: '#0f8a6a' },
-  { tk: 'ARSD', name: 'Arsenal Island Dynamics', short: 'Arsenal Dynamics', sec: 'Industrial', what: 'Defense contractor', base: 205, vol: 1.0, div: 0.005, color: '#556b2f' },
+  { tk: 'GNSK', name: 'Genesick Health System', short: 'Genesick', sec: 'Health', what: 'Hospitals and clinics', base: 121, vol: 0.7, div: 0.014, color: '#0f8a6a' },
+  { tk: 'ARSD', name: 'Arsenal Island Dynamics', short: 'Arsenal Dynamics', sec: 'Industrial', what: 'Defense contractor', base: 205, vol: 1.0, div: 0.014, color: '#556b2f' },
 ];
 // Penny stocks (2026-12-19): tiny companies at pennies to a few dollars. They swing 5-10% on a quiet day, and their news
 // is huge: a jump can double or triple them, a crash can leave them at a cent or two for days. No dividends.
@@ -61,6 +61,26 @@ export const decimals = (p) => (p < 1 ? 4 : 2);
 // ---------- the quiet noise ----------
 const hash = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7 + SEED * 74.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; }; // -1..1
 const hash01 = (i, k) => (hash(i, k) + 1) / 2;
+// ---------- the day seed (review ECO-10, 2026-12-20) ----------
+// Company news, earnings results and bond defaults used to come from the clock alone, so anyone could compute next
+// week's crash today. Now each real (UTC) day has a random number at rooms/WORLD/mktSeed/{day} (net.js watchMktSeed:
+// written once by the first game that sees the day start, the rules allow only today's key, once), mixed into those
+// hashes for things that happen on that day. Past days stay the same for everyone (charts don't change); a day without
+// a seed (rules not published, offline, or before SEED_FROM) keeps the old fixed hashes, so the history before the
+// change never moves. The quiet noise stays seeded by the clock (it is small).
+export const SEED_FROM = 20809; // 2026-12-22 UTC: days before it never use a seed
+let seeds = {};
+export const dayKey = (ms) => Math.floor(ms / DAY);
+export function setSeeds(m) {
+  const n = {};
+  for (const [d, v] of Object.entries(m || {})) if (/^[0-9]{5,6}$/.test(d) && Number.isFinite(v) && v >= 1) n[d] = Math.floor(v);
+  if (JSON.stringify(n) === JSON.stringify(seeds)) return;
+  seeds = n; evCache.clear();
+}
+export const seedOf = (day) => seeds[day] || 0;
+// the salt for something happening at ms (0 = the old hash)
+const saltAt = (ms) => { const d = Math.floor(ms / DAY); return d >= SEED_FROM && seeds[d] ? 1 + (seeds[d] % 999983) : 0; };
+const hashS = (i, k, salt) => { if (!salt) return hash01(i, k); const s = Math.sin(i * 127.1 + k * 311.7 + SEED * 74.7 + salt * 0.6180339887) * 43758.5453; return s - Math.floor(s); }; // 0..1; salt 0 = hash01
 // smooth value noise: a Catmull-Rom curve through random knots (the slope never stops dead at a knot)
 function noise(x, k) {
   const i = Math.floor(x), f = x - i, a = hash(i - 1, k), b = hash(i, k), c = hash(i + 1, k), d = hash(i + 2, k);
@@ -100,15 +120,15 @@ function blockEvent(s, b) {
   const key = s.tk + b; let e = evCache.get(key);
   if (e !== undefined) return e;
   if (evCache.size > 40000) evCache.clear();
-  const k = KEY[s.tk], tab = kindsOf(s);
+  const k = KEY[s.tk], tab = kindsOf(s), sa = saltAt(b * BLOCK + bPh(k)), H = (i, j) => hashS(i, j, sa); // (salted by the day the block starts)
   e = null;
-  if (hash01(b, k * 3 + 11) < RATE[tab]) {
+  if (H(b, k * 3 + 11) < RATE[tab]) {
     const T = KINDS[tab], tot = Object.values(T).reduce((a, x) => a + x[0], 0);
-    let u = hash01(b, k * 3 + 12) * tot, kind = 'flat';
+    let u = H(b, k * 3 + 12) * tot, kind = 'flat';
     for (const [n, x] of Object.entries(T)) { if ((u -= x[0]) < 0) { kind = n; break; } }
-    const [, [lo, hi], r, d] = T[kind], off = hash01(b, k * 3 + 13) * BLOCK * 0.9;
+    const [, [lo, hi], r, d] = T[kind], off = H(b, k * 3 + 13) * BLOCK * 0.9;
     const t = Math.round(b * BLOCK + bPh(k) + off);
-    e = { tk: s.tk, t, k: kind, a: lo + (hi - lo) * hash01(b, k * 3 + 14), r, d: d * (0.7 + 0.6 * hash01(b, k * 3 + 15)), len: kind === 'flat' ? (3 + 4 * hash01(b, k * 3 + 16)) * HOUR : 0, v: Math.floor(hash01(b, k * 3 + 17) * 1e6) };
+    e = { tk: s.tk, t, k: kind, a: lo + (hi - lo) * H(b, k * 3 + 14), r, d: d * (0.7 + 0.6 * H(b, k * 3 + 15)), len: kind === 'flat' ? (3 + 4 * H(b, k * 3 + 16)) * HOUR : 0, v: Math.floor(H(b, k * 3 + 17) * 1e6) };
   }
   evCache.set(key, e);
   return e;
@@ -117,9 +137,8 @@ function blockEvent(s, b) {
 function earnEvent(s, q) {
   const key = s.tk + 'E' + q; let e = evCache.get(key);
   if (e !== undefined) return e;
-  const k = KEY[s.tk], u = hash01(q, k * 5 + 21), z = hash01(q, k * 5 + 22);
+  const k = KEY[s.tk], t = Math.round(q * EARN + ePh(k)), sa = saltAt(t), u = hashS(q, k * 5 + 21, sa), z = hashS(q, k * 5 + 22, sa); // (salted by its own day)
   const big = s.penny ? 3.5 : s.crypto ? 0 : 1; // (coins have no earnings)
-  const t = Math.round(q * EARN + ePh(k));
   if (!big) e = null;
   else if (u < 0.42) e = { tk: s.tk, t, k: 'beat', a: big * (0.01 + 0.045 * z * z), r: 5 * MIN, d: 4 * DAY, len: 0, v: Math.floor(z * 1e6) };
   else if (u < 0.8) e = { tk: s.tk, t, k: 'miss', a: -big * (0.012 + 0.05 * z * z), r: 5 * MIN, d: 4 * DAY, len: 0, v: Math.floor(z * 1e6) };
@@ -453,19 +472,22 @@ export function portfolio() {
 }
 
 // ---------- dividends (2026-12-19) ----------
-// Every DIV_EVERY (4 game days) every share you hold of a company that pays one earns `div` x its price at that moment,
-// paid into the bank as one "Dividends" line. Paid when you next play for payouts you held through (up to 40 back).
-export const DIV_EVERY = 4 * GDAY;
-export const divYield = (tk) => byTk[tk]?.div || 0;
+// Every DIV_EVERY (4 game days, ~2.5 real hours) every share you hold of a company that pays one earns its price at that
+// moment x `div` x DIV_EVERY / DAY, paid into the bank as one "Dividends" line. `div` is the yield a REAL day (Phase 5,
+// review ECO-06, Dain 2026-12-20: "lower, but still fun and reasonable": 1-2% a real day; it was 6-8%). Paid when you
+// next play for payouts you held through, at most a real day of them (DIV_BACK).
+export const DIV_EVERY = 4 * GDAY, DIV_BACK = Math.floor(DAY / DIV_EVERY); // (9 payouts = 22.8 real hours)
+export const divYield = (tk) => byTk[tk]?.div || 0; // a real day
+export const divPer = (tk) => divYield(tk) * DIV_EVERY / DAY; // one payout
 export const nextDividend = (ms = now()) => (Math.floor(ms / DIV_EVERY) + 1) * DIV_EVERY;
 let divOut = null; // (the caller's bank: watchShorts sets it)
 export function dividendsDue(ms = now()) {
   if (!inv.dv) return { amt: 0, n: 0, upto: ms };
   let amt = 0, n = 0;
-  const first = Math.max(Math.floor(inv.dv / DIV_EVERY) + 1, Math.floor(ms / DIV_EVERY) - 39);
+  const first = Math.max(Math.floor(inv.dv / DIV_EVERY) + 1, Math.floor(ms / DIV_EVERY) - (DIV_BACK - 1));
   for (let k = first; k * DIV_EVERY <= ms; k++) {
     const T = k * DIV_EVERY; n++;
-    for (const [tk, h] of Object.entries(inv.h)) { const y = divYield(tk); if (y) amt += h.n * price(tk, T) * y; }
+    for (const [tk, h] of Object.entries(inv.h)) { const y = divPer(tk); if (y) amt += h.n * price(tk, T) * y; }
   }
   return { amt: Math.floor(amt), n, upto: ms };
 }
@@ -580,22 +602,29 @@ export function checkLev(ms = now()) {
   return out;
 }
 
-// ---------- bonds (2026-12-19) ----------
-// $1,000 a bond. A coupon (`cp` of face) every game day after you buy, face value back after `term` game days. The issuer
-// can default (chance `pd` a game day, the same day for everyone): coupons stop and you get `rec` of face back. Selling
-// early fetches 98% of today's price. Saved as b: { id: { k kind, n count, p paid each, t bought, c coupons paid } }.
-export const FACE = 1000, BOND_LOTS = 12, BOND_MAX = 2000;
+// ---------- bonds (2026-12-19; rates per real day since Phase 5, 2026-12-20) ----------
+// $1,000 a bond. A coupon every game day after you buy, face value back after `term` game days. The issuer can default
+// (chance `pd` a game day, the same day for everyone, salted by the day seed): coupons stop and you get `rec` of face
+// back. Selling early fetches 98% of today's price. Saved as b: { id: { k kind, n count, p paid each, t bought, c
+// coupons paid } } (unchanged: a lot bought before Phase 5 keeps its price and time; only the coupons from now on are
+// the new size). Rates (review ECO-03, Dain 2026-12-20: "2.5%-4% at most depending on health / risk"): `cpd` is the
+// interest a real day, `cp` (a game day's coupon) = cpd x GDAY / DAY. They used to be 0.4-1.6% a game day, 16-20% a
+// real day. Defaults are rare enough that the riskier bonds still pay a little more on average (each about 0.1-0.3% a
+// real day over the treasury after defaults: 2.76 / 2.91 / 2.93% against 2.5%). At most a real day of coupons is paid
+// for time you weren't playing (BOND_OFF).
+export const FACE = 1000, BOND_LOTS = 12, BOND_MAX = 2000, BOND_OFF = DAY;
+const perGday = (cpd) => cpd * GDAY / DAY;
 export const BONDS = [
-  { k: 'TRES', name: 'Quad Cities River Treasury', what: 'Backed by the river cities. As safe as it gets.', cp: 0.004, term: 6, pd: 0, rec: 1, risk: 'None', color: '#4f8fd8' },
-  { k: 'MUNI', name: 'Davenport City Bond', what: 'Pays for potholes and floodwalls', cp: 0.0055, term: 12, pd: 0.002, rec: 0.6, risk: 'Low', color: '#3fae8a' },
-  { k: 'CORP', name: 'Buck & Doe Corporate Bond', what: 'Lending to the tractor maker', cp: 0.0075, term: 16, pd: 0.005, rec: 0.5, risk: 'Medium', color: '#3d8b37' },
-  { k: 'JUNK', name: 'QuadJet High-Yield Bond', what: 'Big coupons from an airline that is always nearly broke', cp: 0.016, term: 10, pd: 0.015, rec: 0.25, risk: 'High', color: '#e0662c' },
-];
+  { k: 'TRES', name: 'Quad Cities River Treasury', what: 'Backed by the river cities. As safe as it gets.', cpd: 0.025, term: 38, pd: 0, rec: 1, risk: 'None', color: '#4f8fd8' },
+  { k: 'MUNI', name: 'Davenport City Bond', what: 'Pays for potholes and floodwalls', cpd: 0.029, term: 57, pd: 0.00012, rec: 0.6, risk: 'Low', color: '#3fae8a' },
+  { k: 'CORP', name: 'Buck & Doe Corporate Bond', what: 'Lending to the tractor maker', cpd: 0.034, term: 76, pd: 0.00029, rec: 0.5, risk: 'Medium', color: '#3d8b37' },
+  { k: 'JUNK', name: 'QuadJet High-Yield Bond', what: 'Big coupons from an airline that is always nearly broke', cpd: 0.04, term: 57, pd: 0.00036, rec: 0.3, risk: 'High', color: '#e0662c' },
+].map((b) => ({ ...b, cp: perGday(b.cpd) }));
 export const bondKind = Object.fromEntries(BONDS.map((b) => [b.k, b]));
 const bKey = (k) => tkKey(k) + 5000;
 const gday = (ms) => Math.floor(ms / GDAY);
-// does the issuer default on game day g? (everyone sees the same)
-export const defaults = (k, g) => { const b = bondKind[k]; return !!b && b.pd > 0 && hash01(g, bKey(k)) < b.pd; };
+// does the issuer default on game day g? (everyone sees the same; salted by the day seed of that game day's start)
+export const defaults = (k, g) => { const b = bondKind[k]; return !!b && b.pd > 0 && hashS(g, bKey(k), saltAt(g * GDAY)) < b.pd; };
 // the last default of kind k in the past `days` game days (for the news / the bond list), or 0
 export function lastDefault(k, days = 30, ms = now()) { for (let g = gday(ms); g > gday(ms) - days; g--) if (defaults(k, g)) return g * GDAY; return 0; }
 // today's price of a new bond (face, nudged by rates; a recent default makes that issuer's new bonds cheap)
@@ -628,7 +657,8 @@ export function checkBonds(ms = now()) {
     let dflt = 0;
     for (let g = gday(x.t + x.c * GDAY) + 1; g <= gday(upto); g++) if (defaults(x.k, g)) { dflt = g * GDAY; break; }
     const stop = dflt || upto, due = Math.min(b.term, Math.floor((stop - x.t) / GDAY)) - x.c;
-    if (due > 0) { const amt = Math.floor(x.n * FACE * b.cp * due); x.c += due; if (amt) out.push({ id, k: x.k, kind: 'coupon', amt, n: x.n }); }
+    // (away longer than BOND_OFF: only the last real day of coupons is paid, the rest are skipped)
+    if (due > 0) { const pay = Math.min(due, Math.floor(BOND_OFF / GDAY)), amt = Math.floor(x.n * FACE * b.cp * pay); x.c += due; if (amt) out.push({ id, k: x.k, kind: 'coupon', amt, n: x.n }); }
     if (dflt) { out.push({ id, k: x.k, kind: 'default', amt: Math.floor(x.n * FACE * b.rec), n: x.n }); delete inv.b[id]; }
     else if (ms >= end) { out.push({ id, k: x.k, kind: 'mature', amt: x.n * FACE, n: x.n }); delete inv.b[id]; }
   }

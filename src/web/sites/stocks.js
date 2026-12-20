@@ -94,7 +94,7 @@ const nameCell = (s) => [s.crypto ? h('i.bx-coin', { style: { background: s.colo
 const COLS = {
   name: { th: 'Name', td: nameCell }, price: { th: 'Price', td: (s) => px(M.price(s.tk)) }, day: { th: 'Today', td: (s) => arrow(dayChange(s.tk)) },
   spark: { th: '24 hours', hide: true, td: (s) => tkSpark(s.tk) }, sec: { th: 'Sector', hide: true, td: (s) => h('small', s.sec) },
-  div: { th: 'Dividend', hide: true, td: (s) => (s.div ? h('small', `${(s.div * 100).toFixed(1)}%`) : h('small', '—')) },
+  div: { th: 'Dividend / day', hide: true, td: (s) => (s.div ? h('small', `${(s.div * 100).toFixed(1)}%`) : h('small', '—')) },
   own: { th: 'Owned', td: (s) => (M.held(s.tk) ? num(M.held(s.tk)) : '—') },
 };
 
@@ -126,7 +126,7 @@ function market(el, api) {
       h('section.bx-panel.bx-penny', h('h2', 'Penny stocks ', h('small', '· cheap, wild, and they can go to almost nothing')), table(api, M.PENNY, [COLS.name, COLS.price, COLS.day, COLS.spark, COLS.own])),
       h('section.bx-panel.bx-crypto', h('h2', 'Crypto ', h('small', '· trades 24/7 · hold on tight')), table(api, M.CRYPTO, [COLS.name, COLS.price, COLS.day, COLS.spark, COLS.own]),
         h('button.bx-moon', { onclick: () => api.go('moonbarge') }, h('b', '🚀 Make your own meme coin'), h('span', 'Launch a coin on Moonbarge and watch other players pump it'))),
-      h('p.bx-fine', `Prices move every few seconds, the same for everyone. Companies pay dividends every 4 game days and report earnings about every 3 real days. ${M.isShared() ? 'Every player\'s crimes and big trades move the market for everyone.' : ''}`)));
+      h('p.bx-fine', `Prices move every few seconds, the same for everyone. Companies pay dividends every 4 game days (1-2% a real day) and report earnings about every 3 real days. ${M.isShared() ? 'Every player\'s crimes and big trades move the market for everyone.' : ''}`)));
 }
 
 // ---------- a stock ----------
@@ -137,7 +137,7 @@ function statGrid(s) {
     cell('Open (24 h ago)', px(st.open)), cell('24 h high', px(st.high)), cell('24 h low', px(st.low)), cell('30 day range', `${px(st.lo30)} - ${px(st.hi30)}`),
     cell('Sector', s.sec), cell('Risk', M.riskOf(s)),
     s.crypto ? cell('Earnings', 'None (a coin)') : cell('Next earnings', until(ne)),
-    cell('Dividend', s.div ? `${(s.div * 100).toFixed(1)}% (${px(p * s.div)} a share) every 4 game days · next ${until(M.nextDividend())}` : 'None'),
+    cell('Dividend', s.div ? `${(s.div * 100).toFixed(1)}% a real day (${px(p * M.divPer(s.tk))} a share every 4 game days) · next ${until(M.nextDividend())}` : 'None'),
     cell('Leverage', `Up to ${M.levMax(s.tk)}x`));
 }
 function orderPanel(el, api, s) {
@@ -226,7 +226,7 @@ function portfolioPage(el, api) {
   const parts = [['Shares', pf.stocks, '#39d98a'], ['Shorts', pf.shorts, '#ffb020'], ['Leverage', pf.lev, '#8fc2ff'], ['Bonds', pf.bonds, '#c08bff']].filter((x) => x[1] > 0);
   const tot = parts.reduce((a, x) => a + x[1], 0) || 1;
   const held = M.ALL.filter((s) => M.held(s.tk)), shorts = Object.keys(M.inv.s), levs = Object.keys(M.inv.l), bonds = Object.keys(M.inv.b);
-  const due = M.ALL.reduce((a, s) => a + (s.div ? M.held(s.tk) * M.price(s.tk) * s.div : 0), 0);
+  const due = M.ALL.reduce((a, s) => a + (s.div ? M.held(s.tk) * M.price(s.tk) * M.divPer(s.tk) : 0), 0);
   el.append(...header(api, 'portfolio'),
     h('div.bx-body',
       h('section.bx-panel', h('h2', 'Your money in the market'),
@@ -244,10 +244,11 @@ function portfolioPage(el, api) {
 }
 
 // ---------- Bonds ----------
+const pctDay = (r) => `${(r * 100).toFixed(1).replace(/\.0$/, '')}%`;
 function myBonds(api, ids) {
   return h('table.bx-table', h('thead', h('tr', h('th', 'Bond'), h('th', 'Interest paid'), h('th', 'Pays back'), h('th', 'Worth now'), h('th', ''))),
     h('tbody', ids.map((id) => { const x = M.inv.b[id], b = M.bondKind[x.k];
-      return h('tr', h('td', h('i.bx-dot', { style: { background: b.color } }), h('b', num(x.n) + ' ×'), h('small', b.name)), h('td', `${x.c} of ${b.term} · ${money(x.n * M.FACE * b.cp * x.c)}`), h('td', `${money(x.n * M.FACE)} ${until(M.bondMature(x))}`), h('td', money(M.bondValue(id))),
+      return h('tr', h('td', h('i.bx-dot', { style: { background: b.color } }), h('b', num(x.n) + ' ×'), h('small', b.name)), h('td', `${x.c} of ${b.term} game days`), h('td', `${money(x.n * M.FACE)} ${until(M.bondMature(x))}`), h('td', money(M.bondValue(id))),
         h('td', h('button.bx-close', { onclick: () => { const v = M.sellBond(id); api.addBank(v, `Sold bonds: ${x.k}`); api.note(`Sold ${num(x.n)} bonds for ${money(v)}`); api.rerender(); } }, 'Sell early')));
     })));
 }
@@ -255,12 +256,12 @@ function bondsPage(el, api) {
   const lots = Object.keys(M.inv.b);
   el.append(...header(api, 'bonds'),
     h('div.bx-body',
-      h('section.bx-panel', h('h2', 'Bonds'), h('p.bx-lead', `A bond is a loan you make for a set time. Each bond costs about ${money(M.FACE)}; it pays interest every game day (about ${Math.round(M.GDAY / MIN)} minutes) and gives your ${money(M.FACE)} back when it matures. Riskier issuers pay more, but they can default: the interest stops and you only get part of your money back.`)),
+      h('section.bx-panel', h('h2', 'Bonds'), h('p.bx-lead', `A bond is a loan you make for a set time. Each bond costs about ${money(M.FACE)} and pays ${pctDay(M.BONDS[0].cpd)} to ${pctDay(M.BONDS[M.BONDS.length - 1].cpd)} interest a real day, a small part every game day (about ${Math.round(M.GDAY / MIN)} minutes), and gives your ${money(M.FACE)} back when it matures. Riskier issuers pay more, but they can default: the interest stops and you only get part of your money back.`)),
       h('div.bx-bonds', M.BONDS.map((b) => {
-        const p = M.bondPrice(b.k), d = M.lastDefault(b.k, 20), total = b.cp * b.term;
+        const p = M.bondPrice(b.k), d = M.lastDefault(b.k, 20), total = b.cp * b.term, hrs = Math.round(b.term * M.GDAY / 3600000);
         const qty = h('input.bx-qty', { type: 'number', min: '1', step: '1', value: '10', inputmode: 'numeric', 'aria-label': 'Number of bonds' });
         const cost = h('small.bx-cost');
-        const upd = () => { const n = Math.max(0, Math.floor(+qty.value || 0)); cost.textContent = n ? `${num(n)} bonds ≈ ${money(Math.ceil(p * n))} · interest ${money(n * M.FACE * b.cp)} a game day · back ${money(n * M.FACE)} at the end` : ''; };
+        const upd = () => { const n = Math.max(0, Math.floor(+qty.value || 0)); cost.textContent = n ? `${num(n)} bonds ≈ ${money(Math.ceil(p * n))} · interest ${money(n * M.FACE * b.cpd)} a real day · back ${money(n * M.FACE)} at the end` : ''; };
         qty.addEventListener('input', upd); upd();
         const buy = () => {
           const n = Math.floor(+qty.value || 0); if (n < 1) return api.note('Enter a number of bonds', true);
@@ -272,12 +273,12 @@ function bondsPage(el, api) {
         return h('section.bx-panel.bx-bond', { style: { '--bc': b.color } },
           h('div.bx-bondtop', h('b', b.name), h('i.bx-risk.r' + b.risk.toLowerCase(), b.risk === 'None' ? 'No risk' : `${b.risk} risk`)),
           h('p', b.what),
-          h('div.bx-statgrid', h('div', h('small', 'Price'), h('b', money(p, true))), h('div', h('small', 'Interest'), h('b', `${(b.cp * 100).toFixed(2)}% a game day`)), h('div', h('small', 'Matures after'), h('b', `${b.term} game days`)), h('div', h('small', 'If it all goes well'), h('b.up', `+${(total * 100).toFixed(1)}%`)), h('div', h('small', 'If it defaults'), h('b', b.pd ? `${Math.round(b.rec * 100)}% back` : 'It won\'t'))),
+          h('div.bx-statgrid', h('div', h('small', 'Price'), h('b', money(p, true))), h('div', h('small', 'Interest'), h('b', `${pctDay(b.cpd)} a real day`)), h('div', h('small', 'Matures after'), h('b', `${hrs} real hours`)), h('div', h('small', 'If it all goes well'), h('b.up', `+${(total * 100).toFixed(1)}%`)), h('div', h('small', 'If it defaults'), h('b', b.pd ? `${Math.round(b.rec * 100)}% back` : 'It won\'t'))),
           d ? h('p.bx-warn', `Defaulted ${ago(d)}: its new bonds are cheap right now.`) : null,
           h('div.bx-order', h('label', 'Bonds ', qty), h('button.bx-buy', { onclick: buy }, 'Buy')), cost);
       })),
       lots.length ? h('section.bx-panel', h('h2', 'Your bonds'), myBonds(api, lots)) : null,
-      h('p.bx-fine', `Selling early fetches 98% of today's price. Interest is paid into your bank; while you're away it's paid when you come back. Up to ${M.BOND_LOTS} bond purchases at once.`)));
+      h('p.bx-fine', `Selling early fetches 98% of today's price. Interest is paid into your bank; while you're away it's paid when you come back, for at most one real day. Up to ${M.BOND_LOTS} bond purchases at once.`)));
 }
 
 // ---------- News ----------

@@ -130,7 +130,9 @@ export const streetValue = (ti) => (priceOf(ti) ? Math.min(2500, Math.max(120, M
 // $250 at least): cheap runabouts ~15% + $200, everyday cars and trucks 18% + $500, sports / luxury / big rigs 22% + $1,500
 export const trackerPrice = (ti) => {
   const p = priceOf(ti); if (!p) return 0;
-  const [k, add] = p < 5000 ? [0.12, 150] : p < 40000 ? [0.14, 400] : [0.17, 1200]; // (about a quarter cheaper, Dain 2026-12-18: was 15% + $200 / 18% + $500 / 22% + $1,500, $300 at least)
+  // (about a quarter cheaper, Dain 2026-12-18: was 15% + $200 / 18% + $500 / 22% + $1,500, $300 at least; cars over
+  // $100k 38% since Phase 5, review ECO-18: a stolen supercar registered for 17% made the dealer pointless)
+  const [k, add] = p < 5000 ? [0.12, 150] : p < 40000 ? [0.14, 400] : p < 100000 ? [0.17, 1200] : [0.38, 1200];
   return Math.max(250, Math.round((p * k + add) / 50) * 50);
 };
 // a repair at a mod shop: by how badly it's hurt (engine / body health, dents, tyres, glass, lights), dearer for dearer

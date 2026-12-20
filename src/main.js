@@ -52,7 +52,7 @@ import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
-import { net, setIdle, sendReport, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent as netSendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules, presence, stampBk, probeP2, saveLag, releaseVeh, claimSeat, unclaimSeat } from './net.js';
+import { net, setIdle, sendReport, watchMktSeed, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent as netSendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules, presence, stampBk, probeP2, saveLag, releaseVeh, claimSeat, unclaimSeat } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -60,7 +60,7 @@ import { initCompass, setCompassOn, setCompassRate, compassMarkers, compassFrame
 import { heliRay, hit as heliHit, SHAPES as HELI, MUL as HELI_MUL, pilotChance } from './heli.js';
 import { wanted, crime, updateWanted as tickWanted, resetWanted, cones, initWanted, callCops, holdStars } from './wanted.js';
 import * as cj from './carjack.js';
-import { eco, initEconomy, addCash, spend, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData, payFromBank, tickInterest, addBank, noteWhy, logCash, takeLogged, cashLogOn, cashLog, setCashLog, setChips } from './economy.js';
+import { eco, initEconomy, addCash, spend, payCounter, canPayCounter, goalDone, checkCountGoals, GOALS, storeNear, dropCash, updateEconomy, stores, bankData, setBankData, payFromBank, tickInterest, addBank, noteWhy, logCash, takeLogged, cashLogOn, cashLog, setCashLog, setChips } from './economy.js';
 import { initAtms, atmNear } from './atm.js';
 import * as market from './market.js';
 import { updateRadio, nextStation, currentStation, radio as radioState } from './radio.js';
@@ -905,6 +905,7 @@ const connecting = connect().then(async (ok) => {
   try { await joinWorld(me.name, me.look); }
   catch (e) { console.error(e); net.online = false; netStatus.textContent = "Couldn't join the online world: solo mode. (" + (e.code || e.message) + ')'; await joinWorld(me.name, me.look); }
   watchMarket((m) => market.setShared(m)); // one stock market for everyone (src/market.js; null: the rules refuse it, local market)
+  watchMktSeed((m) => market.setSeeds(m)); // the day seed mixed into company news and bond defaults (review ECO-10)
   initNameField();
   refreshOnline();
   if (!storedName && !STORY) { // asked once, on first launch: make an account (or sign in) right here
@@ -2582,7 +2583,22 @@ function knockMe(vel, getUp = 2.2) {
   closeWheel(false); cancelEnter();
   return !!ragdoll(me.ch, vel, { getUp, onUp: (p, h) => { me.x = p.x; me.z = p.z; me.h = h; me.y = underY(p.x, p.z, p.y ?? me.y); me.vy = 0; } }); // (on a roof you get up on the roof)
 }
+// Dying drops part of the cash you carry (Phase 5, review ECO-07, Dain 2026-12-20: "drop 20% of cash you are holding,
+// no cap"): simply gone, a money sink; chips and the bank are never touched, and the hospital bill still comes after.
+// Online only, once per death (not while the respawn fade runs, and die() only runs from alive).
+const DEATH_DROP = 0.2;
+function dropOnDeath() {
+  const el = document.getElementById('deadLoss');
+  const lost = !STORY && !respawning && !me.dead && playing ? Math.floor(eco.cash * DEATH_DROP) : 0;
+  if (el) { el.hidden = !(lost > 0); el.textContent = lost > 0 ? `Lost $${lost.toLocaleString('en-US')}` : ''; }
+  if (!(lost > 0)) return;
+  addCash(-lost, 'Dropped when you died');
+  ui.addFeed(`Lost $${lost.toLocaleString('en-US')} cash`);
+  ui.setCash(eco.cash);
+  saveNow(); // (the loss is saved at once: a reload can't bring it back)
+}
 function die() {
+  dropOnDeath();
   endCombat(); // (the fight's over)
   clearStickies();
   try { // (a heist bag drops where you fell: out of the car or plane you were in, on the floor under you, on the river)
@@ -2680,7 +2696,7 @@ async function bustMe() {
     manageParked(0, sp.x, sp.z, true);
     respawn(true, sp); back = true; // (no hospital bill)
     const fine = Math.min(eco.cash, 1000, Math.max(100, Math.round(eco.cash * 0.08))); // (8% of your cash, at most $1,000: Dain 2026-12-10)
-    eco.cash -= fine;
+    addCash(-fine, 'Bail'); // (with its reason in the cash log: review ECO-15)
     ui.addFeed(`Released from ${sp.name || 'jail'}${fine ? `: fined $${fine.toLocaleString('en-US')}` : ''}`);
   } finally {
     if (!back) try { respawn(true, { x: me.x, z: me.z, h: me.h }); } catch { me.busted = false; }
@@ -2718,7 +2734,7 @@ function respawn(first, sp) {
   const q = W.standSpot(sp.x, sp.z); // (a sidewalk spot inside an OSM building, a saved spot up on a roof: out in the street)
   me.x = q.x; me.z = q.z; me.h = sp.h; me.y = W.groundHeight(q.x, q.z); me.vy = 0;
   if (!first && sp.noBill) ui.addFeed('No hospital bill: the same player killed you again');
-  else if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, 1000, Math.max(50, Math.round(eco.cash * 0.1))); eco.cash -= bill; ui.addFeed(`Hospital bill: -$${bill.toLocaleString('en-US')}`); } // (10% of your cash, at most $1,000: Dain 2026-12-09)
+  else if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, 1000, Math.max(50, Math.round(eco.cash * 0.1))); addCash(-bill, 'Hospital bill'); ui.addFeed(`Hospital bill: -$${bill.toLocaleString('en-US')}`); } // (10% of your cash, at most $1,000: Dain 2026-12-09)
   me.hp = 100; me.dead = false; me.busted = false; resetWanted(); resetDrunk(); drugs.reset(); me.enter = null; me.exitT = 0; me.reloadT = 0; me.swim = false; swim.reset(); cover.leave(); deathSpin = 0; me.rag = null; me.bail = null; if (me.sky) endSky(); me.hasChute = false;
   release(me.ch);
   me.ch.body.rotation.set(0, 0, 0); me.ch.body.position.y = 0;
@@ -4713,7 +4729,7 @@ function useStore() {
     return true;
   }
   if (st.kind === 'casino' || st.story) { enterRoom(st); return true; } // (story mode's Eau Bro too) other shops are buildings you walk into (interiors.js)
-  if (st.kind === 'food') { if (me.hp >= 100) { ui.flashPrompt("You're not hungry"); return true; } if (!spend(8)) { ui.flashPrompt('A hot dog is $8'); return true; } me.hp = Math.min(100, me.hp + 30); fx.soundCash(); ui.flashPrompt('Hot dog: +30 health'); me.h = Math.atan2(st.x - me.x, st.z - me.z); anim.play('give', 0.55).then('eat', 1.8); return true; }
+  if (st.kind === 'food') { if (me.hp >= 100) { ui.flashPrompt("You're not hungry"); return true; } if (!payCounter(8, 'Hot dog')) { ui.flashPrompt('A hot dog is $8'); return true; } me.hp = Math.min(100, me.hp + 30); fx.soundCash(); ui.flashPrompt('Hot dog: +30 health'); me.h = Math.atan2(st.x - me.x, st.z - me.z); anim.play('give', 0.55).then('eat', 1.8); return true; }
   if (st.kind === 'meds') { openShop('Hospital Pharmacy', [{ label: 'Full heal', sub: 'Restores full health', price: 60, ok: () => me.hp < 100, buy: () => { me.hp = 100; } }]); return true; }
   return false;
 }
@@ -5395,12 +5411,12 @@ function openShop(title, items, rebuild, opt = {}) { // rebuild: () => items, re
     for (const it of items) {
       const li = document.createElement('li'), b = document.createElement('button');
       // it.act: a row that does its own thing (use from the stash, a business's laptop): no price taken, `tag` in the price spot
-      const broke = !it.act && it.tag === undefined && eco.cash < it.price;
-      b.innerHTML = `<span>${shopText(it.label)}<small>${shopText(it.sub)}${broke ? ` · not enough cash (need $${(it.price - eco.cash).toLocaleString('en-US')} more)` : ''}</small></span><span class="price">${it.tag ?? '$' + (it.price?.toLocaleString('en-US') ?? it.price)}</span>`;
+      const broke = !it.act && it.tag === undefined && !canPayCounter(it.price); // (cash, then the bank card: review UIX-08)
+      b.innerHTML = `<span>${shopText(it.label)}<small>${shopText(it.sub)}${broke ? ` · not enough money (need $${(it.price - eco.cash - Math.max(0, eco.bank)).toLocaleString('en-US')} more)` : ''}</small></span><span class="price">${it.tag ?? '$' + (it.price?.toLocaleString('en-US') ?? it.price)}</span>`;
       b.disabled = broke || (it.ok && !it.ok()) || (it.tag !== undefined && !it.act);
       b.addEventListener('click', () => {
         if (it.act) { it.act(); ui.setCash(eco.cash); if (shopOpen && gen === shopGen) { if (rebuild) items = rebuild(); render(); } return; }
-        if (spend(it.price)) { it.buy(); fx.soundCash(); counterSale(); ui.setCash(eco.cash); if (rebuild) items = rebuild(); render(); }
+        if (payCounter(it.price, String(it.label ?? '').replace(/<[^>]*>/g, '') || title)) { it.buy(); fx.soundCash(); counterSale(); ui.setCash(eco.cash); if (rebuild) items = rebuild(); render(); }
       });
       b.addEventListener('mouseenter', () => { if (!b.disabled) b.focus({ preventScroll: true }); }); // (one row lit: the mouse's or the keys')
       if (it.peek) b.addEventListener('focus', it.peek); // (a row with a preview: Customize, furniture.js)
@@ -5830,7 +5846,7 @@ phone.initPhone({
   travel: (p, part) => travelHome(p, part), // fast travel to a place you own
 });
 // (the name on a text is whatever its sender wrote: for someone who's online, the name everyone sees them under is used)
-ui.setFeedHook((t) => noteWhy(String(t).replace(/\s*\(?[+-]?\$[\d,]+\)?/g, ' ').replace(/\s+/g, ' ').trim())); // feed lines name what cash changes were for
+ui.setFeedHook((t) => { t = String(t); if (/\$\d/.test(t)) noteWhy(t.replace(/\s*\(?[+-]?\$[\d,]+\)?/g, ' ').replace(/\s+/g, ' ').trim()); }); // feed lines with a dollar amount name what cash changes were for (others, like "X joined", never: review ECO-15)
 crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode). (Passive players don't count in a zone: they can't be fought.)
   name: () => me.name, pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), playing: () => playing && net.online, dead: () => me.dead || passive.isOn(), inside: () => !!interior.room,
   others: () => [...remotes.values()].map((r) => ({ uid: r.uid, x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, dead: !!r.dead || !!r.passive })),

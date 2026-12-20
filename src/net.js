@@ -390,6 +390,24 @@ export function watchMarket(cb) {
   if (!net.online || !roomRef) return;
   M.onValue(M.child(roomRef, 'mkt'), (s) => { mktOk = true; mktLast = s.val() || {}; cb(mktLast); }, () => { mktOk = false; cb(null); });
 }
+// The market's day seed (review ECO-10, market.js setSeeds): rooms/WORLD/mktSeed/{UTC day number} = a random whole
+// number, written once by the first game that sees the day without one (the rules: only today's key, never changed).
+// cb(the last 40 days' seeds) on every change; refused (rules not published) = nothing, the market keeps its old hashes.
+let seedHave = null, seedTry = -1;
+export function watchMktSeed(cb) {
+  if (!net.online || !roomRef) return;
+  const ref = M.child(roomRef, 'mktSeed');
+  M.onValue(M.query(ref, M.orderByKey(), M.limitToLast(40)), (s) => { seedHave = s.val() || {}; cb(seedHave); }, () => { seedHave = null; });
+  const check = () => {
+    if (!seedHave || !net.connected) return;
+    const d = Math.floor(net.now() / 86400000);
+    if (seedHave[d] || seedTry === d) return;
+    seedTry = d; // (once a day per game: a refusal or a lost race isn't retried)
+    const r = new Uint32Array(1); crypto.getRandomValues(r);
+    M.runTransaction(M.child(ref, String(d)), (cur) => (cur == null ? 1 + (r[0] % 2147483646) : undefined), { applyLocally: false }).catch(() => {});
+  };
+  setInterval(check, 15000 + Math.random() * 10000); // (staggered, so not every game tries at midnight at once)
+}
 // Every 8 s the moves this game made go up in one update with a rate stamp (rl/{uid}/mk): the rules want t = the
 // server's now and let each stock's effect grow by at most 0.12 a write (review SEC-09: anyone could swing any stock by
 // the full 40% as often as they liked). With the older rules the update is refused once and the old transactions are used.

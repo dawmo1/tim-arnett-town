@@ -20,7 +20,7 @@ let why0 = '', whyAt = 0;
 export function noteWhy(w) { if (w) { why0 = String(w).slice(0, 40); whyAt = performance.now(); } }
 export function logCash(a, why) {
   a = Math.round(a); if (!a) return;
-  const w = why ? String(why).slice(0, 40) : performance.now() - whyAt < 4000 ? why0 : '';
+  const w = why ? String(why).slice(0, 40) : performance.now() - whyAt < 4000 && why0 ? why0 : 'unknown'; // (no reason given nearby: say so, review ECO-15)
   const top = eco.cl[0];
   if (top && top.w === w && Date.now() - top.t < 3000 && Math.sign(top.a) === Math.sign(a)) { top.a += a; top.t = Date.now(); return; } // (one sale paid in pieces)
   eco.cl.unshift({ a, w, t: Date.now() });
@@ -38,7 +38,18 @@ export function addCash(n, why) {
   if (eco.cash !== was && logOn) { logCash(eco.cash - was, why); logged += eco.cash - was; }
   if (n > 0 && why) hooks.feed(`+$${Math.round(n).toLocaleString('en-US')} ${why}`);
 }
-export function spend(n) { if (eco.cash < n) return false; eco.cash -= n; return true; }
+export function spend(n, why) { if (eco.cash < n) return false; if (why) noteWhy(why); eco.cash -= n; return true; }
+// a store counter (Phase 5, review UIX-08): cash first, then the bank card for the rest (websites go the other way:
+// payFromBank). false, nothing taken, when both together fall short. canPayCounter: the same test without paying.
+export const canPayCounter = (n) => eco.cash + Math.max(0, eco.bank) >= Math.max(0, Math.round(+n || 0));
+export function payCounter(n, why = 'Store purchase') {
+  n = Math.max(0, Math.round(+n || 0));
+  if (!canPayCounter(n)) return false;
+  noteWhy(why);
+  const c = Math.min(eco.cash, n); eco.cash -= c;
+  if (n - c) { eco.bank -= n - c; logTx(-(n - c), why); }
+  return true;
+}
 
 // ---------- casino chips (Dain, 2026-12-18: "people have to buy chips to gamble and then can exchange their chips") ----------
 // Bought at a casino's cashier cage with cash or the bank card, one chip = $1; every casino game bets and pays in chips;
@@ -62,8 +73,7 @@ export const setChips = (n) => { eco.chips = Number.isFinite(n) ? Math.max(0, Ma
 // ---------- bank ----------
 const TX_MAX = 30;
 export function logTx(a, w) {
-  a = Math.round(a); if (!a) return;
-  noteWhy(w);
+  a = Math.round(a); if (!a) return; // (a bank line alone doesn't label cash changes: only moves that touch cash note it)
   eco.tx.unshift({ a, w: String(w || '').slice(0, 24), t: Date.now() });
   if (eco.tx.length > TX_MAX) eco.tx.length = TX_MAX;
 }
@@ -72,14 +82,15 @@ const whole = (n) => Math.max(0, Math.floor(+n || 0));
 // story mode: Flynn's account holds at most $8,000 (Dain, 2026-12-15); money paid in past that comes as cash
 export const BANK_MAX = STORY ? 8000 : 1e9;
 export const bankRoom = () => Math.max(0, BANK_MAX - Math.max(0, eco.bank));
-export function deposit(n) { n = whole(n); if (!n || eco.cash < n || eco.bank + n > BANK_MAX) return false; eco.cash -= n; eco.bank += n; logTx(n, 'Cash deposit'); return true; }
-export function withdraw(n) { n = whole(n); if (!n || eco.bank < n || eco.cash + n > 1e9) return false; eco.bank -= n; eco.cash += n; logTx(-n, 'Cash withdrawal'); return true; }
+export function deposit(n) { n = whole(n); if (!n || eco.cash < n || eco.bank + n > BANK_MAX) return false; eco.cash -= n; eco.bank += n; noteWhy('Cash deposit'); logTx(n, 'Cash deposit'); return true; }
+export function withdraw(n) { n = whole(n); if (!n || eco.bank < n || eco.cash + n > 1e9) return false; eco.bank -= n; eco.cash += n; noteWhy('Cash withdrawal'); logTx(-n, 'Cash withdrawal'); return true; }
 // a website / card purchase: the bank first, then cash for the rest (false, nothing taken, when both together fall short)
 export function payFromBank(n, why = 'Card payment') {
   n = Math.max(0, Math.round(+n || 0));
   const bk = Math.max(0, eco.bank); // (an overdrawn bank has nothing to spend: cash only)
   if (bk + eco.cash < n) return false;
   const b = Math.min(bk, n);
+  if (n - b) noteWhy(why);
   eco.bank -= b; eco.cash -= n - b;
   if (b) logTx(-b, why);
   return true;
@@ -89,7 +100,7 @@ export function payFromBank(n, why = 'Card payment') {
 export function addBank(n, why) {
   n = Math.round(n); if (!n) return;
   if (n > 0 && eco.bank + n > BANK_MAX) { // (over the cap: the rest is paid out in cash)
-    const over = Math.min(n, eco.bank + n - BANK_MAX); n -= over; eco.cash = Math.min(1e9, eco.cash + over);
+    const over = Math.min(n, eco.bank + n - BANK_MAX); n -= over; noteWhy(why); eco.cash = Math.min(1e9, eco.cash + over);
     hooks.feed(`+$${over.toLocaleString('en-US')} cash${STORY ? ': your bank account is full ($8,000 max)' : ''}`);
     if (!n) return;
   }
@@ -106,24 +117,25 @@ export const DEBT_MAX = 1e7;
 export function payUpTo(n, why) {
   n = Math.max(0, Math.round(+n || 0)); if (!n) return 0;
   const b = Math.min(Math.max(0, eco.bank), n); eco.bank -= b;
-  const c = Math.min(eco.cash, n - b); eco.cash -= c;
+  const c = Math.min(eco.cash, n - b); if (c) noteWhy(why); eco.cash -= c;
   if (b) logTx(-b, why);
   return b + c;
 }
 export function chargeDebt(n, why) {
   n = Math.max(0, Math.round(+n || 0)); if (!n) return 0;
   const b = Math.min(Math.max(0, eco.bank), n); eco.bank -= b;
-  const c = Math.min(eco.cash, n - b); eco.cash -= c;
+  const c = Math.min(eco.cash, n - b); if (c) noteWhy(why); eco.cash -= c;
   const over = n - b - c; eco.bank = Math.max(-DEBT_MAX, eco.bank - over);
   logTx(-(b + over), why);
   return over;
 }
 // ---------- interest (0.10, Dain 2026-12-11) ----------
-// Once a game day (24 real minutes), the first time you're playing in it: 0.2% on a positive balance (at most $2,500),
+// Once a game day (38 real minutes: daynight.js DAY_SECONDS; it was 24 minutes, the old day, until Phase 5 / review
+// ECO-16), the first time you're playing in it: 0.2% on a positive balance (at most $2,500),
 // or 0.5% charged on an overdraft (at most $5,000). The last day paid is kept in the browser and read back from the
 // statement's last 'Interest' line, so a reload can't collect twice (no new save field: no rules change).
-export const RATE = 0.002, CAP = 2500, OD_RATE = 0.005, OD_CAP = 5000, IDAY = 1440000;
-const IKEY = skey('tat-interest');
+export const RATE = 0.002, CAP = 2500, OD_RATE = 0.005, OD_CAP = 5000, IDAY = 2280000;
+const IKEY = skey('tat-interest-g'); // (a new key: the old one held day numbers of the 24-minute day)
 export const interestFor = (b) => (b > 0 ? Math.min(CAP, Math.floor(b * RATE)) : b < 0 ? -Math.min(OD_CAP, Math.max(1, Math.round(-b * OD_RATE))) : 0);
 let iDay = -1;
 // call every few seconds while playing, with the shared clock (ms)

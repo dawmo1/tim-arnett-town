@@ -12,7 +12,7 @@ const when = (t) => { const d = new Date(t); return d.toLocaleDateString('en-US'
 // interest: once a game day (economy.js tickInterest)
 function interestLine(api) {
   const n = interestFor(api.bank()), ms = nextInterest(now()), mm = Math.floor(ms / 60000), ss = String(Math.floor(ms / 1000) % 60).padStart(2, '0');
-  return h('p.bk-int', n > 0 ? `Earns ${(RATE * 100).toFixed(1)}% a day (up to ${money(CAP)}): next ${money(n)} in ${mm}:${ss}` : n < 0 ? `Overdrawn: ${money(-n)} interest in ${mm}:${ss}` : `Earns ${(RATE * 100).toFixed(1)}% a day on what's in it`);
+  return h('p.bk-int', n > 0 ? `Earns ${(RATE * 100).toFixed(1)}% a game day (up to ${money(CAP)}): next ${money(n)} in ${mm}:${ss}` : n < 0 ? `Overdrawn: ${money(-n)} interest in ${mm}:${ss}` : `Earns ${(RATE * 100).toFixed(1)}% a game day (every 38 minutes) on what's in it`);
 }
 function history(api, n = 30) {
   const tx = api.eco.tx.slice(0, n);
