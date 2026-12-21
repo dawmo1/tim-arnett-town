@@ -6537,6 +6537,7 @@ function prewarmShaders() {
   const seen = new Set();
   for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats), ...built]) {
     if (!m?.isMaterial || seen.has(m)) continue; seen.add(m);
+    if (m.isSpriteMaterial) { g.add(new THREE.Sprite(m)); continue; } // (a sprite material on a plain mesh threw in three.js: it reads the sprite's own centre)
     for (const gg of m.vertexColors ? [geo, geo3, geo4] : [geo]) { const o = new THREE.Mesh(gg, m); o.castShadow = !m.transparent || m.alphaTest > 0; o.receiveShadow = true; g.add(o); }
   }
   // the instanced kinds with a colour per copy (shop goods, the casino's ceiling lights): another program each
@@ -6577,15 +6578,20 @@ function prewarmCars() {
 // render target the game draws into, so the programs it makes are the ones the game uses), then one real draw, which
 // also makes what compile() leaves out (the landmarks' clipping planes). A stray geometry-less object elsewhere must
 // never block Play, and the loading screen must never stop over this.
+const warmGroups = new Set();
 function warmUp(g, after, tries = 0) {
   // the sky's reflection map is part of every lit material's program: warmed before daynight.js has made it, all of
   // them were the no-reflection versions and the real ones compiled mid-game anyway (it comes a frame or two in)
   if (!scene.environment && tries < 40) { setTimeout(() => warmUp(g, after, tries + 1), 250); return; }
   g.traverse((o) => { o.frustumCulled = false; });
   g.position.copy(camera.position);
-  scene.add(g);
-  const done = () => { scene.remove(g); try { after?.(); } catch { /* (only tidying up) */ } };
-  const draw = () => { try { composer.render(); } catch { /* see above */ } done(); };
+  scene.add(g); warmGroups.add(g);
+  let fin = false;
+  const done = () => { scene.remove(g); warmGroups.delete(g); try { after?.(); } catch { /* (only tidying up) */ } };
+  const draw = () => { if (fin) return; fin = true; clearTimeout(cap); if (g.parent) { try { composer.render(); } catch { /* see above */ } } done(); };
+  // compileAsync waits on the graphics driver; one that never answers (a lost context, a driver that never reports a
+  // program ready) left the group in the scene for good. It goes after 12 s whatever happens.
+  const cap = setTimeout(draw, 12000);
   const rt = renderer.getRenderTarget();
   try { renderer.setRenderTarget(composer.readBuffer); renderer.compileAsync(g, camera, scene).catch(() => {}).finally(draw); } catch { draw(); } finally { renderer.setRenderTarget(rt); }
 }
@@ -6653,7 +6659,15 @@ function frame(now) {
   matrixPass();
   // Low (no bloom) draws straight to the screen, tone mapped in each material's shader, instead of into the composer's
   // buffer and through its clamp and output passes: two full-screen passes fewer for a weak graphics chip
-  if (activeQuality === 'low' && !drunkPass.enabled && !drugs.drugPass.enabled) renderer.render(scene, camera); else composer.render();
+  // the draw can't take the game down: an error here every frame (one broken object in the scene) used to freeze the
+  // picture while the game ran on underneath, which reads as being stuck on joining. A shader warm-up group still in the
+  // scene is taken out at once; anything else is reported once per kind and the next frame tries again.
+  try {
+    if (activeQuality === 'low' && !drunkPass.enabled && !drugs.drugPass.enabled) renderer.render(scene, camera); else composer.render();
+  } catch (e) {
+    for (const g of warmGroups) scene.remove(g);
+    fault('draw: ' + String(e?.message ?? e), e);
+  }
   if (snap.wantShot()) snap.capture(renderer.domElement); // (right after the draw, while the canvas still holds the frame)
   perfStats.frameDone(rawDt * 1000);
   // (under a 30 limit a frame is meant to take 1/30 s: dynamic resolution and auto quality judge it against 1/60)
