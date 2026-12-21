@@ -95,7 +95,7 @@ DRV-09, types that were mechanically identical:
   the turns on their route ahead with `cornerSpeed()` (with real grip limits a computer driver that didn't brake ran
   13-27 m wide at junctions, into buildings in the game).
 
-Main tuning values (top of `src/handling.js`): `ACC_K` 0.5, `TAPER` 0.5, `BRAKE_G` 1, `LAT_K` 1, `TAN_LOCK` 0.57,
+Main tuning values (top of `src/handling.js`): `ACC_K` 0.5, `TAPER` 0.5, `BRAKE_G` 1, `LAT_K` 1.05 (steering response `gripK` = grip x 2, was 1.4; the ask drops 35% at top speed, was 45%: Dain 2026-12-21 "rough and slow"), `TAN_LOCK` 0.57,
 `CORNER_DRAG` 0.07, `CIRCLE` 0.5, `COP_ACC` 1.2, `COP_GRIP` 1.15. Per type: `acc`, `max`, `turn`, `grip`, `mass`, and
 the optional overrides `brake` (m/s²), `latG` (g), `wb` (m), `brakeMul`.
 

@@ -22,7 +22,7 @@
 export const ACC_K = 0.5;     // share of a type's T.acc used as the launch acceleration (m/s²) on the road
 export const TAPER = 0.5;     // acceleration at top speed = (1 - TAPER) x launch
 export const BRAKE_G = 1.0;   // braking scale (1 = the brakeOf numbers below)
-export const LAT_K = 1.0;     // sideways grip scale (1 = the latGOf numbers below)
+export const LAT_K = 1.05;     // sideways grip scale (1 = the latGOf numbers below)
 export const TAN_LOCK = 0.57; // tan of full steering lock: turning radius = wheelbase / TAN_LOCK at walking pace
 export const CORNER_DRAG = 0.07; // speed lost at the sideways limit, as a share of the sideways acceleration
 export const CIRCLE = 0.5;    // share of the engine's pull the tyres lose when they're at the sideways limit
@@ -159,7 +159,7 @@ export function driveCore(v, inp, dt, E) {
   else if (alive && grounded) {
     const st = inp.steer || 0, dir = clamp(vf / 1.5, -1, 1);
     // what the steering asks: calmer with speed, and at walking pace no tighter than the wheelbase allows
-    let ask = Math.abs(st) * T.turn * (1 - 0.45 * Math.min(1, sp / T.max)) * (hb ? 1.6 : 1);
+    let ask = Math.abs(st) * T.turn * (1 - 0.35 * Math.min(1, sp / T.max)) * (hb ? 1.6 : 1);
     ask = Math.min(ask, (sp * TAN_LOCK) / S.wb * (hb ? 2.2 : 1));
     // what the tyres can carry: past it the nose runs wide (gently, a soft limit), unless the handbrake's on
     if (!hb && sp > 1) {
@@ -174,7 +174,7 @@ export function driveCore(v, inp, dt, E) {
   }
   // spin: tires pull the turn rate toward what the steering asks for (heavy vehicles answer slower); a crash can overpower that
   if (grounded || v.burnout) {
-    const gripK = (hb ? 2.5 : T.grip * 1.4 * E.skyGrip) * Math.sqrt(clamp(1.3 / T.mass, 0.35, 1.2));
+    const gripK = (hb ? 2.5 : T.grip * 2 * E.skyGrip) * Math.sqrt(clamp(1.3 / T.mass, 0.35, 1.2));
     v.w = (v.w || 0) + (yaw - (v.w || 0)) * Math.min(1, gripK * dt);
   } else v.w = (v.w || 0) * Math.exp(-(upset ? 2 : 0.6) * dt); // airborne: the spin just dies down
   // a hard turn costs speed: the tyres' cornering drag grows with how close to the limit they work
