@@ -161,6 +161,7 @@ function chooseNext(ag, fit = null) {
     if (fit && !fit(turn)) continue;
     let w = e2.cls === 'service' ? 0.05 : e2.cls === 'residential' ? 0.6 : 1;
     w *= Math.abs(turn) < 0.5 ? 2.2 : 1;
+    if (ag.goal) { const p = edgePose(e2, dir, e2.len, 0), d0 = Math.hypot(ag.goal.x - edgePose(e2, dir, 0, 0).x, ag.goal.z - edgePose(e2, dir, 0, 0).z), d1 = Math.hypot(ag.goal.x - p.x, ag.goal.z - p.z); w *= d1 < d0 - 5 ? 12 : d1 < d0 + 5 ? 1 : 0.15; } // (ag.goal: a car on a route, robtargets.js's armored truck: turns that close in on it win)
     opts.push([{ e: e2, dir, turn }, w]);
   }
   if (!opts.length) return fit ? null : { e: ag.e, dir: -ag.dir, turn: Math.PI, uturn: true }; // dead end or road closed: turn around
@@ -457,6 +458,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
       }
       // following another player's traffic (count 0): my own leftovers go as soon as no camera can see them
       const mine = opts.count === 0 && ((behind && d > 30) || d > 150);
+      if (v.robKeep && d < 1500) continue; // (robtargets.js's armored truck: it drives its route however far off, and goes itself)
       if (mine || d > R + 160 || (d > R + 40 && behind) || traffic.length > want + 4 && d > 150 && behind) { traffic.splice(i, 1); ctx.remove(v); }
     }
   }

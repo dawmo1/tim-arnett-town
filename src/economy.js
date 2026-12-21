@@ -204,6 +204,9 @@ export const WALK_IN = { rob: [14, 11], guns: [16, 11], clothes: [18, 13], bar: 
 // Made-up names on real gas stations and corner stores across the Quad Cities.
 const ROB_NAMES = ['Tim-Mart', 'Arnett Gas', 'Big River Liquor', 'Hilltop Pantry', 'QuikTim', 'River Bend Fuel', 'Corner Tim', 'Bluff Mart', 'Lucky Penny Mart', 'Mississippi Mini Mart', 'Quad Stop', 'Eagle Point Liquor', 'Kimberly Quick Stop', 'Brady Street Market', 'Village Pantry', 'Northside Gas',
   'Rock River Fuel', 'Deere Country Mart', 'Avenue of the Cities Stop', 'Blackhawk Gas & Go', 'Hy-Tim', 'Lock 15 Liquors', 'Silvis Switchyard Mart', 'Geneseo Gas & Grub', 'Bettendorf Bargain Fuel', 'Barge Stop', 'Corn Belt Convenience', 'Milan Mini Mart'];
+// gas stations (OSM fuel points: robbery.js gives them a back-office safe and customers at the pumps) and liquor stores
+const FUEL_NAMES = ['Arnett Gas', 'River Bend Fuel', 'Northside Gas', 'Rock River Fuel', 'Blackhawk Gas & Go', 'Bettendorf Bargain Fuel', 'Barge Stop', 'Quad Stop', 'Kwik Tim', 'Casey-ish General Store', 'Hy-Tim Fuel Saver', 'Git-N-Gone', 'Fill & Flee', 'Bluff Fuel'];
+const LIQUOR_NAMES = ['Big River Liquor', 'Eagle Point Liquor', 'Lock 15 Liquors', 'Bottoms Up Liquor', 'Corn Belt Spirits', 'Last Call Liquor'];
 // Parody names on Davenport's real bars and pubs (OSM bar / pub points).
 const BAR_NAMES = ["Tim's Tap", 'The Rusty Barge', 'Quad City Swill', 'The Leaky Levee', 'Lock & Dam Lounge', 'The Muddy Paddle', "Arnett's Last Call", 'The Drunken Bix',
   'Skybridge Spirits', 'Bettendorf Bad Decisions', 'The Floodwall', 'Hangover Hill', 'River Rat Saloon', 'The Tipsy Towboat', 'Brady Street Brawlhouse', 'Cornbelt Cocktails',
@@ -304,7 +307,7 @@ async function planStores(tileB, area) {
   // fetch the tiles round every spot at once (the checks below then wait on them one by one)
   await Promise.all([...rob, ...bars, ...fixed.map(([x, z]) => ({ x, z }))].flatMap((p) => lotTiles({ x: p.x, z: p.z, hw: 0, hd: 0 })).map(([tx, tz]) => tileB(tx, tz)));
   const before = stores.length;
-  for (const p of rob) { const breeze = STORY && Math.hypot(p.x - 1556, p.z + 1662) < 60; await place({ name: breeze ? 'Breeze Market' : hashPick(ROB_NAMES, p.x, p.z), kind: 'rob', ...(breeze ? { noRob: true } : {}) }, p.x, p.z, tileB); } // (story mode: the corner store on Davenport's Kwik Shop spot is Breeze Market, Mission 1)
+  for (const p of rob) { const breeze = STORY && Math.hypot(p.x - 1556, p.z + 1662) < 60; await place({ name: breeze ? 'Breeze Market' : hashPick(p.kind === 'fuel' ? FUEL_NAMES : p.kind === 'alcohol' ? LIQUOR_NAMES : ROB_NAMES, p.x, p.z), kind: 'rob', sub: p.kind === 'fuel' ? 'fuel' : p.kind === 'alcohol' ? 'liquor' : 'corner', px: p.x, pz: p.z, ...(breeze ? { noRob: true } : {}) }, p.x, p.z, tileB); } // (story mode: the corner store on Davenport's Kwik Shop spot is Breeze Market, Mission 1; sub / px, pz: robbery.js, the real gas station's pumps)
   for (const [x, z, name, kind] of fixed) {
     if (WALK_IN[kind]) await place({ name, kind }, x, z, tileB, true);
     else { const f = frontOf(x, z); if (f) stores.push({ name, kind, ...f, cooldown: 0, progress: 0 }); }

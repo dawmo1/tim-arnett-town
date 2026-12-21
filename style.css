@@ -2373,3 +2373,7 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .wX.sel .r { color: rgba(20,24,29,.6); }
 .wX.sel .n { color: #2f7d2b; }
 @media (max-width: 520px) { .wSlice .r { font-size: 2.3cqw; letter-spacing: .1cqw; } .wSlice .num, .wSlice .fav { font-size: 2.4cqw; } .wTabs button { padding: 6px 10px 5px; letter-spacing: 1px; } }
+
+/* robbery.js: the safe's dial (hold E to turn, let go on the green) */
+#robDial { position: fixed; left: 50%; bottom: 18%; width: 180px; height: 180px; margin-left: -90px; z-index: 30; pointer-events: none; filter: drop-shadow(0 4px 10px rgba(0,0,0,.6)); }
+#robDial[hidden] { display: none; }

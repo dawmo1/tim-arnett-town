@@ -201,7 +201,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     clerk = person([0xe0ac69, kind === 'guns' ? 0x4e342e : kind === 'cologne' ? 0x111111 : kind === 'clothes' ? 0xad1457 : kind === 'furniture' ? 0x2b4a6b : 0xc62828, 0x263238, 0x3b2314, 8 | 64], w * 0.18, d / 2 - 1.7, Math.PI, 'stand');
     counter = { x: wx(w * 0.18, d / 2 - 3.4), z: wz(w * 0.18, d / 2 - 3.4), seg: [w * 0.18 - w * 0.225 + 0.3, w * 0.18 + w * 0.225 - 0.3, d / 2 - 3.45] }; // seg: [x0, x1, z] the line you stand on along its front
   }
-  if (kind === 'rob') {
+  if (kind === 'rob' && !(store.sub === 'jewel' || store.sub === 'pawn')) { // (a jewellery store or pawn shop: robbery.js fits its own cases)
     // shelves of snacks, a drinks cooler down the side
     for (let r = 0; r < 3; r++) {
       const sx = -w / 2 + 3 + r * 2.6;
@@ -678,7 +678,8 @@ export function updateRoom(dt, me, threat) {
     const scared = threat && Math.hypot(threat.x - p.x, threat.z - p.z) < 30 && (R.kind !== 'casino' || threat.aiming || R.held || R.store.alarm);
     if (p.dead) { animateCharacter(p.ch, dtp, { dead: true }); continue; } // shot (main.js hurtShopper): lies where they fell
     let st = p === R.clerk && R.held ? clerkHeldUp(R) : scared && p !== R.clerk ? { cower: true } : p.pose === 'chat' ? { chat: true } : p.pose === 'browse' ? { look: Math.sin(performance.now() / 900 + p.lx) * 0.6 } : {};
-    if (p === R.clerk && R.clerkAct) { const a = clerkAct(R); if (a) st = { act: a }; } // taking your cash, handing the goods (or the bag) over
+    if (p === R.clerk && R.clerkAct) { const a = clerkAct(R); if (a) st = { act: a }; }
+    if (p === R.clerk && R.clerkPose) st = R.clerkPose; // (robbery.js: a clerk ducking for the shotgun under the counter, aiming it) // taking your cash, handing the goods (or the bag) over
     animateCharacter(p.ch, dtp, st);
   }
   }

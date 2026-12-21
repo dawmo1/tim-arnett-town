@@ -136,6 +136,9 @@ import * as gunmods from './gunmods.js';
 import * as gunbench from './gunbench.js';
 import * as gamepad from './gamepad.js'; // controllers (Phase 10) // the gunsmith bench in your garage (Phase 10)
 import * as egg from './daleegg.js'; // Uncle Dale's alien easter egg + the raygun
+import * as rob from './robbery.js'; // store hold-ups, safes, CCTV, rob with a friend (online; story keeps updateRobbery's own)
+import * as robt from './robtargets.js'; // ATMs, the armored truck, the jewellery store and pawn shop
+import * as loot from './robloot.js'; // hot goods and the fences
 import * as ray from './raygun.js';
 import * as passive from './passive.js'; // passive mode (Phase 4): no player damage either way
 import { keepPrograms } from './progkeep.js';
@@ -871,6 +874,7 @@ function mapBlips() {
   for (const e of eventBlips()) b.push({ type: 'event', ...e });
   for (const e of story.blips()) b.push({ type: 'event', ...e });
   b.push(...egg.blips());
+  if (!STORY) b.push(...robt.blips(), ...loot.blips()); // (robberies: the armored truck, a dragged-off ATM, the fences)
   b.push(...cargoBlips());
   b.push(...garage.blips(), ...modshop.blips());
   b.push(...property.blips());
@@ -2027,6 +2031,7 @@ net.handlers.event = (e) => {
     case 'copHit': if (isHost && near(e.from, 2500, 'copHit')) police.damageCop(e.id, Math.min(+e.dmg || 0, 2500), !!e.pk); break; // (pk: they shot a helicopter's pilot)
     case 'ring': if (e.to === net.uid) gotRing(e); break; // someone at the door of the place we're in (doorbells, below)
     case 'ringAns': if (e.to === net.uid) ringAnswered(e); break;
+    case 'robLook': case 'robSplit': if (!STORY) rob.onEvent(e); break; // rob with a friend (robbery.js: you're the lookout / your half)
     case 'towed': if (e.to === net.uid) gotTowed(e); break; // someone towed our car (the tow truck / rollback)
     case 'vkick': // the driver kicked us out of their vehicle (their interaction menu)
       if (e.to === net.uid && me.veh && me.seat && me.veh.id === e.id && me.veh.driver === e.from) { ejectMe(); ui.addFeed(`${nameOf(e.from)} kicked you out of their vehicle`); }
@@ -2555,6 +2560,7 @@ function explode(x, y, z, by, bu, origin, size = 1) {
   shake = Math.max(shake, 1.2 * Math.sqrt(size) * (1 - dc / (60 * Math.sqrt(size))));
   const R = 7.5 * Math.sqrt(size), dk = size < 1 ? Math.max(0.1, size) : 1; // (dk: an explosive round's small blast hurts that much less, Phase 10)
   egg.blast(x, y, z, R);
+  if (!STORY) { rob.blast(x, y, z, R); robt.blast(x, y, z, R); } // (a safe, the jewellery cases, cameras, the armored truck's doors)
   // (3D from the body's middle, and a wall or hill in between takes most of it; the shove fades with distance, so
   // only a blast within about 5 m knocks you down)
   const dm = Math.hypot(me.x - x, me.y + 1 - y, me.z - z);
@@ -3448,6 +3454,7 @@ function fire(w) {
     }
     const eh = egg.shot(o, dd, hit.t, w); if (eh) { hit = { t: eh.t, kind: 'egg', p: eh.p }; if (!eh.dale) { ui.hitMarker(eh.kill); fx.soundHitMark(eh.kill); } } // (Uncle Dale's aliens)
     shootProps(o, dd, hit.t);
+    if (!STORY && rob.shot(o, dd, hit.t)) { ui.hitMarker(false); fx.soundHitMark(false); } // (a store's CCTV camera, a jewellery case)
     if (STORY && story.shot(o, dd, hit.t)) { ui.hitMarker(true); fx.soundHitMark(true); } // (a mission's own target: Mission 2's possum)
     applyHit(hit, w, dd);
     if (w.mod?.ammo >= 3) roundEffect(w.mod.ammo, hit, dd, i === (w.pellets || 1) - 1);
@@ -3536,6 +3543,7 @@ function meleeLand(n, mv, low) {
   const rm = STORY ? story.rage.mul() : 1; // (story mode: Flynn's rage hits six times as hard)
   if (STORY && story.melee(me.x, me.z, fx_, fz_, mv.range)) { ui.hitMarker(true); landed(); return; } // (a mission's own target)
   if (egg.melee(me.x, me.z, fx_, fz_, mv.range, mv.dmg * rm)) { landed(); return; } // (Uncle Dale's aliens)
+  if (!STORY && rob.melee(me.x, me.z, fx_, fz_, mv.range)) { landed(); return; } // (a jewellery case's glass)
   for (const wk of walkers) if (!wk.dead && inFront(wk.x, wk.z)) {
     const k = hurtWalker(wk, mv.dmg * rm, fx_, fz_, { x: wk.x, y: (wk.y || 0) + hy, z: wk.z }, mv.force * (rm > 1 ? 3 : 1));
     if (!k && !wk.fair) report('assault', wk.x, wk.z); ui.hitMarker(k); landed(); // (fair: a street event's thief you're chasing down, nobody calls that in)
@@ -4870,6 +4878,7 @@ const robbable = (R) => !!R && !!R.clerk && !R.clerk.dead && !R.store?.noRob && 
   R.kind !== 'casino' && (R.kind === 'rob' || R.kind === 'bar' || !!R.store.robbable));
 // E at the counter (or by the clerk) with a gun out: the hold-up starts, no aiming needed. Without a gun, E is the menu.
 function startHoldUp() {
+  if (!STORY) return rob.startHoldUp(); // (online: robbery.js)
   const R = interior.room;
   if (me.veh || !robbable(R) || WEAPONS[me.weapon].kind !== 'gun') return false;
   const c = R.clerk, st = R.store;
@@ -4881,6 +4890,12 @@ function startHoldUp() {
 function updateRobbery(dt) {
   robberyPrompt = ''; robberyBar = null; me.robAim = false; me.robFace = null;
   const R = interior.room;
+  if (!STORY) { // online: robbery.js (the hold-up, safe, cameras, cases) and robtargets.js (ATMs, the armored truck) set the prompt
+    const o = playing ? rob.update(dt, R) : null, t = robt.prompt();
+    if (o) { robberyPrompt = o.prompt; robberyBar = o.bar; me.robAim = o.aim; me.robFace = o.face; }
+    if (!robberyPrompt && t) { robberyPrompt = t.prompt; robberyBar = t.bar; }
+    return;
+  }
   if (!robbable(R)) return;
   const st = R.store, w = WEAPONS[me.weapon], c = R.clerk, casino = R.kind === 'casino', who = casino ? 'cashier' : R.kind === 'bar' ? 'bartender' : 'clerk', till = casino ? 'cage' : 'till';
   // it takes a real aim at the clerk (right mouse): everyone walks round with a gun in hand, and a corner store is also
@@ -4996,6 +5011,7 @@ function useStore() {
   if (!me.veh && !interior.room) { const pd = property.doorNear(me.x, me.z); if (pd) { atPropertyDoor(pd); return true; } }
   if (interior.room) {
     if (interior.nearExit(me.x, me.z)) { leaveRoom(); return true; }
+    if (!STORY && rob.use()) return true; // a shout during a hold-up, the safe's dial, a smashed case, a dead clerk's till (robbery.js)
     if (startHoldUp()) return true; // a gun out at the counter: hold it up
     if (biz.useRoom(me, interior.room)) return true; // a business you own: the laptop (biz.js)
     if (useVenue(me)) return true; // bars and the casino: drinks, pool, darts, slots, blackjack, roulette
@@ -5008,6 +5024,7 @@ function useStore() {
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'furniture') { fur.storeMenu(interior.room.store.name); return true; } // (furniture.js)
     return true;
   }
+  if (!STORY && !me.veh && (robt.use() || loot.use(me))) return true; // an ATM with a gun out, a dragged-off ATM, the armored truck's doors, a fence (robtargets.js, robloot.js)
   if (useDealer(me) || biz.useDoor(me) || crewbiz.useDoor(me)) return true; // a backstreet dealer's menu (dealers.js), a business door (biz.js)
   // a street bench (unless a car is right there: E is for the car then)
   const bench = !me.veh && !me.seat && benchNear(me.x, me.z);
@@ -5023,7 +5040,7 @@ function useStore() {
     else { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(st.name, basic(), basic); }
     return true;
   }
-  if (st.kind === 'casino' || st.story) { enterRoom(st); return true; } // (story mode's Eau Bro too) other shops are buildings you walk into (interiors.js)
+  if (st.kind === 'casino' || st.story || st.under) { enterRoom(st); return true; } // (story mode's Eau Bro too) other shops are buildings you walk into (interiors.js)
   if (st.kind === 'food') { if (me.hp >= 100) { ui.flashPrompt("You're not hungry"); return true; } if (!payCounter(8, 'Hot dog')) { ui.flashPrompt('A hot dog is $8'); return true; } me.hp = Math.min(100, me.hp + 30); fx.soundCash(); ui.flashPrompt('Hot dog: +30 health'); me.h = Math.atan2(st.x - me.x, st.z - me.z); anim.play('give', 0.55).then('eat', 1.8); return true; }
   if (st.kind === 'meds') { openShop('Hospital Pharmacy', [{ label: 'Full heal', sub: 'Restores full health', price: 60, ok: () => me.hp < 100, buy: () => { me.hp = 100; } }]); return true; }
   return false;
@@ -5269,7 +5286,7 @@ function customizeHere(p, s) {
 function propertyHint() {
   if (!playing || me.dead || paused || shopOpen || me.enter || me.sitAt || phone.isOpen() || propcut.active() || modshop.active()) return '';
   if (STORY) { const sh = story.hint(me); if (sh) return sh; } // (Flynn's TV: James Roodhouse Town 5)
-  else { const hh = heist.hint() || cheist.hint() || scoutHint() || cscoutHint(); if (hh) return hh; } // (the bank heist and its scouting setup)
+  else { const hh = heist.hint() || cheist.hint() || scoutHint() || cscoutHint() || rob.hint() || robt.hint() || loot.hint(me); if (hh) return hh; } // (the bank heist and its scouting setup; robberies: a safe, a case, an ATM, a fence)
   const R = interior.room;
   if (R?.own) {
     const s = property.insideNear(me.x, me.z);
@@ -6130,6 +6147,26 @@ initDealers({ scene, openShop, me: () => me, cam: () => camView(), dropCash, fee
   addCash: (n, why) => addCash(n, why), anim: (n) => { anim.play(n, 0.55); counterSale(); }, dirty: () => { drugDirty = true; } });
 biz.initBiz({ scene, me: () => me, openShop, closeShop, enterRoom: (st) => enterRoom(st), leaveRoom: () => leaveRoom(), feed: (t) => ui.addFeed(t), prompt: (t) => ui.flashPrompt(t),
   announce: (t, sub, col) => ui.announce(t, sub, col), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundClick()), waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; } });
+// robberies, online (Phase 10): store hold-ups (robbery.js), ATMs / the armored truck / the jewellery store and pawn shop
+// (robtargets.js), hot goods and the fences (robloot.js)
+if (!STORY) {
+  const others = () => [...remotes].filter(([u]) => net.players[u]).map(([uid, r]) => ({ uid, name: r.name, x: r.x, y: r.y, z: r.z, dead: !!r.dead }));
+  rob.initRobbery({ me: () => me, uid: () => net.uid, room: () => interior.room, aiming: () => aiming, camYaw: () => camYaw, turnTo: (a) => { camYaw += angDiff(camYaw, a); },
+    gunOut: () => WEAPONS[me.weapon].kind === 'gun' && !me.dead && !minigames.isOpen() && !phone.isOpen() && !shopOpen, canBuy: () => canBuyAtCounter(),
+    nearExit: () => interior.nearExit(me.x, me.z), nearCounter: () => interior.nearCounter(me.x, me.z), held: (k) => keys.has(k) && !paused && !shopOpen,
+    masked: () => !!me.look?.[18], others, send: (t, d) => sendEvent(t, d), addCash: (n, why) => addCash(n, why), feed: (t) => ui.addFeed(t),
+    announce: (t, sub, col) => ui.announce(t, sub, col), help: (t, s) => ui.help(t, s), flash: (t) => ui.flashPrompt(t), playAnim: (n, s, o) => anim.play(n, s, o),
+    counted: () => { eco.robbed++; checkCountGoals(); }, crime: (k, x, y, z) => crime(k, x, y, z),
+    hurt: (n, x, z) => { hurtKind = 'gun'; damageMe(n, 'the clerk', 'npc', null, { x, z }); }, weaponModel: (n) => WEAPONS.find((w) => w.name === n)?.model ?? null });
+  robt.initTargets({ scene, me: () => me, inRoom: () => !!interior.room, stars: () => wanted.stars, gunOut: () => WEAPONS[me.weapon].kind === 'gun' && !me.dead && !shopOpen,
+    held: (k) => keys.has(k) && !paused && !shopOpen, threat: () => threatState, vehicles: () => vehicles, dropCash: (x, z, n) => dropCash(x, z, n), addCash: (n, why) => addCash(n, why),
+    crime: (k, x, y, z) => crime(k, x, y, z), announce: (t, sub, col) => ui.announce(t, sub, col), help: (t, s) => ui.help(t, s), flash: (t) => ui.flashPrompt(t),
+    joinTraffic: (v) => joinTraffic(v), freeTraffic: (v) => freeTraffic(v, true),
+    makeCar: (ti, color, sp) => { const f = freeSpot(vehicles, sp.x, sp.z, sp.h, ti, { reach: 30 }); if (!f) return null; const v = makeVehicle(newId('e'), ti, color, { ...sp, x: f.x, z: f.z }); v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); return v; },
+    removeVeh: (v) => { removeVehicle(v.id); resetVehicle(v); } });
+  loot.initLoot({ me: () => me, stars: () => wanted.stars, openShop, closeShop, addCash: (n, why) => addCash(n, why), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundClick()),
+    feed: (t) => ui.addFeed(t), waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; } });
+}
 phone.addContact({ name: 'Rook', color: '#37474f', menu: (push, note, render) => biz.phoneMenu(push, note, render) }); // your business associate
 initVenues({ openShop, closeShop, clothingItems, openClothes, face: (h) => { me.h = h; camYaw = h; camPitch = 0.12; me.vx = me.vz = 0; me.move = null; } }); // (face: turned to the table or machine you sit down at)
 passive.initPassive({ // passive mode (src/passive.js): the phone's Passive app switches it
@@ -6605,6 +6642,7 @@ function update(dt, t) {
   safe('heist', heist.update, dt); // the bank heist (src/heist.js)
   safe('cheist', cheist.update, dt); // the casino heist (src/cheist.js)
   safe('dale', egg.tickDale, dt); // Uncle Dale's aliens (src/daleegg.js)
+  if (!STORY) { safe('rob', rob.tick, dt); safe('robt', robt.update, dt); safe('loot', loot.updateLoot, dt); } // robberies (robbery.js, robtargets.js, robloot.js)
   if (STORY) story.updateStory(dt);
   safe('phone', phone.update, dt);
   // hiding: inside a shop or a parking ramp they lose you faster, unless they know you're in there (you just robbed it)
