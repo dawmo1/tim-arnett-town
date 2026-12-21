@@ -38,14 +38,16 @@ import { loadAssets, loadLate, geometryOf } from './assets.js';
 import { buildCarMesh, animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, setCarQuality, carWet, carWarmMats, warmCarType, carTypeCount, sweepCarTemplates } from './carmodel.js';
 import { updateOccupants, emptyCar, setOccupantBudget } from './occupants.js';
 import { initCarLights, updateCarLights, setLightQuality, wetUniform } from './carlights.js';
-import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, standUp, setFloorFn } from './ragdoll.js';
+import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, standUp, setFloorFn, setStaggerFns, carHit, fallNet, fallFrom as ragFall } from './ragdoll.js';
+import { findLedge } from './people/ledge.js';
+import * as brawl from './people/brawl.js';
 import * as anim from './anim.js';
 import * as combat from './combat.js';
 import * as cover from './cover.js';
 import * as unstick from './unstick.js';
 import * as swim from './swim.js';
 import * as sky from './parachute.js';
-import { knock, flinch, hitReact, startleNear } from './npc.js';
+import { knock, flinch, hitReact, startleNear, incomingSwing, counterHit, unaware, grab } from './npc.js';
 import * as police from './police.js';
 import { planeSpots, planeVisual } from './planes.js';
 import * as mil from './military.js';
@@ -608,6 +610,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && !STORY && playing && !me.dead && !typing && (heist.use() || cheist.use())) return; // (the bank / casino heist: stairs, takedowns, hold-E spots)
   if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!(playing && !me.dead && !interior.room && !me.seat && acceptOffer(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh)) && !useStore() && !useAtm()) toggleVehicle(); }
   if (e.code === 'Space' && me.sky) pullChute();
+  if (e.code === 'Space' && playing && dodgeKey()) keys.delete('Space'); // a dodge in a fist fight, not a jump (people/brawl.js)
   if (e.code === 'KeyR') startReload();
   if (e.code === 'KeyN' && me.veh && me.veh.T.jet && !me.seat && !me.dead) { if (me.shield > 0) dropShield(); mil.jetMissile(me.veh); } // flying the jet: N fires a missile (not the radio)
   else if (e.code === 'KeyN' && me.veh && !me.veh.T.bike) { const st = nextStation(); ui.flashPrompt(st.sub ? `📻 ${st.name} · ${st.sub}` : st.name); }
@@ -1918,6 +1921,7 @@ net.handlers.event = (e) => {
       if (e.fire && !me.veh) burnPlayer(me.ch);
       const bu = e.by === 'the police' ? 'police' : e.np ? '' : e.from, dm = Math.min(+e.dmg || 0, hitCap(e));
       hurtKind = e.fire ? 'fire' : e.ix !== undefined && !e.m ? 'car' : e.m ? 'melee' : 'gun';
+      if (hurtKind === 'car' && r?.vehObj) carHit(r.vehObj); // (run over: their car as a solid shape for our ragdoll)
       damageMe(e.m || e.wg || e.ix !== undefined ? dm : shotThroughVeh(dm, bu), String(e.by || 'someone'), e.by === 'the police' ? 'police' : e.np ? '' : e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null, src);
       break;
     }
@@ -2719,7 +2723,7 @@ function knockMe(vel, getUp = 2.2) {
   if (me.sky) endSky();
   if (me.ch.rag) { ragdoll(me.ch, vel); return true; }
   closeWheel(false); cancelEnter();
-  return !!ragdoll(me.ch, vel, { getUp, onUp: (p, h) => { me.x = p.x; me.z = p.z; me.h = h; me.y = underY(p.x, p.z, p.y ?? me.y); me.vy = 0; } }); // (on a roof you get up on the roof)
+  return !!ragdoll(me.ch, vel, { getUp, net: true, onUp: (p, h) => { me.x = p.x; me.z = p.z; me.h = h; me.y = underY(p.x, p.z, p.y ?? me.y); me.vy = 0; } }); // (on a roof you get up on the roof)
 }
 // Dying drops part of the cash you carry (Phase 5, review ECO-07, Dain 2026-12-20: "drop 20% of cash you are holding,
 // no cap"): simply gone, a money sink; chips and the bank are never touched, and the hospital bill still comes after.
@@ -2754,7 +2758,7 @@ function die() {
   if (air) { fallFrom(air); if (pilot) air.localSim = true; me.lastImpulse = { x: air.vx || 0, y: 0, z: air.vz || 0 }; }
   cancelEnter();
   const imp = me.lastImpulse || { x: (Math.random() - 0.5) * 3, y: 1, z: (Math.random() - 0.5) * 3 };
-  ragdoll(me.ch, imp, { dead: true });
+  ragdoll(me.ch, imp, { dead: true, net: true }); // (net: other screens rebuild the same fall from s[21] / s[22])
   fx.bloodPool(me.x, me.z, 1.6);
   const text = !me.lastBy || me.lastByUid === net.uid ? `${me.name} died` : `${me.lastBy} killed ${me.name}`, kc = killCode();
   if (kc !== null && text !== `${me.name} died`) ui.addKill(me.lastBy, killIcon(kc), me.name, true); else ui.addFeed(text);
@@ -2802,6 +2806,7 @@ setFloorFn((x, z, y) => {
   const f = Math.max(W.surfaceHeight(x, z, y - 0.75), floorAt(x, z, y - 0.05, 0));
   return f > W.terrainHeight(x, z) + 0.5 ? f : -Infinity;
 });
+setStaggerFns((x, z, r, y) => W.pushOutCircle(x, z, r, y), (x, z, y) => underY(x, z, y)); // (the stumble before a fall: walls and what's underfoot)
 // After dying you wake up outside the nearest hospital (the streets there load first).
 let respawning = false;
 // Safety net: in play, the black fade (respawn, taxi, teleport, doors) or the pictures never stay up more than 25 s;
@@ -3015,6 +3020,7 @@ function enterUpdate(dt) {
     else if (e.phase === 'open') { // reach for the handle and swing the door open (the animated door is the driver's)
       const k = Math.min(1, e.t / 0.55);
       if (!e.seat && k > 0.45) v.doorOpen = 1;
+      else if (e.seat && k > 0.45) { v.doorSeat = e.seat; v.doorSeatAt = performance.now() + 1500; } // (a passenger's own door: ANI-03)
       pose = { act: { n: 'carOpen', k, side: sg } };
       if (e.t > 0.55 && !(e.claim === 'wait' && occupied)) { e.t = 0; const jack = occupied && !e.seat; e.phase = jack ? 'yank' : 'in'; if (jack) yankDriver(v); }
     } else if (e.phase === 'yank') {
@@ -3029,7 +3035,7 @@ function enterUpdate(dt) {
       const st = v.T.bike ? { x: v.x - Math.sin(v.h) * 0.25, y: v.y + 0.2, z: v.z - Math.cos(v.h) * 0.25 } : seatPos(v, e.seat);
       me.x = e.from.x + (st.x - e.from.x) * u; me.z = e.from.z + (st.z - e.from.z) * u; me.y = e.from.y + (st.y - e.from.y) * uy;
       me.h = e.from.h + angDiff(e.from.h, v.h) * uh;
-      pose = v.T.bike ? { sit: k > 0.5 } : { act: { n: 'carIn', k, side: sg } };
+      pose = v.T.bike ? (k < 0.85 && !v.T.open ? { act: { n: 'bikeOn', k: k / 0.85, side: sg } } : { sit: k > 0.5 }) : { act: { n: entryAct(v), k, side: sg } }; // (ANI-03: duck into a low car, climb up into a truck, over a boat's rail)
       if (k >= 1 && (e.claim !== 'wait' || e.t > dur + 2)) { finishEnter(v); return; } // (the claim's answer, or 2 s without one: in anyway)
     }
   }
@@ -3311,7 +3317,7 @@ function handPos() {
 }
 function fire(w) {
   if (me.shield > 0) dropShield(); // shooting (or swinging) ends spawn protection
-  if (w.melee) { me.cd = 0; melee(w); return; } // (combat.js paces the combo and buffers presses)
+  if (w.melee) { me.cd = 0; if (!brawl.tryAttack()) melee(w); return; } // (combat.js paces the combo and buffers presses; people/brawl.js: a counter or a takedown first)
   me.cd = combat.nextShot(me.cd, w, lastDt);
   const a = ammoOf(me.weapon);
   if (w.inf) { a.mag = w.mag + 1; me.reloadT = 0; } // (the raygun never runs dry)
@@ -3859,6 +3865,7 @@ function updateVehicles(dt, tSec, nowMs) {
     if (v.doorCloseAt && performance.now() > v.doorCloseAt) { v.doorOpen = 0; v.doorCloseAt = 0; }
     const dl = v.mesh.userData.parts && v.mesh.userData.parts.doorL;
     if (dl) { v.doorAng = (v.doorAng || 0) + ((v.doorOpen ? 1.15 : 0) - (v.doorAng || 0)) * Math.min(1, dt * 9); dl.rotation.y = -v.doorAng; }
+    if (v.doorSeat || v.doorAngS) seatDoor(v, dt);
     v.mesh.position.set(v.x, v.y, v.z);
     v.mesh.rotation.y = v.h;
     const isFar = v !== me.veh && !v.fire && Math.hypot(v.x - cx, v.z - cz) > FAR && farCarAdd(v);
@@ -3934,7 +3941,7 @@ function updatePlayer(dt) {
     me.x = v.x; me.z = v.z;
     const p = seatPos(v, 0);
     me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
-    myAct = { n: 'carOut', k: 0.3 * (1 - me.exitT / 0.4), side: 1 };
+    myAct = { n: exitAct(v), k: 0.3 * (1 - me.exitT / 0.4), side: 1 };
     animateCharacter(me.ch, dt, { act: myAct });
     if (me.exitT <= 0) { ejectMe(); me.exitStep = { v, from: p, to: { x: me.x, y: me.y, z: me.z }, h0: v.h, t: 0 }; v.doorCloseAt = performance.now() + 1200; }
     return;
@@ -4021,6 +4028,34 @@ function unstickTick(dt, fwd, side) {
   else { me.x = at.x; me.z = at.z; me.y = at.y; me.vy = me.vx = me.vz = 0; }
 }
 
+// ANI-03: a driver braces in a crash: a sudden loss of speed (a wall, another car) holds the arms locked for a moment
+function braceOf(v, dt) {
+  const sp = Math.abs(v.speed || 0), was = v.braceSp ?? sp;
+  v.braceSp = sp;
+  if (was - sp > 5.5 && was > 7) v.braceT = Math.min(1, 0.5 + (was - sp) / 20);
+  if (!(v.braceT > 0)) return 0;
+  v.braceT = Math.max(0, v.braceT - dt * 1.3);
+  return Math.min(1, v.braceT * 1.6);
+}
+// ANI-03: how you get in, by the vehicle's shape (pose.js acts; the old carIn for an ordinary car)
+function entryAct(v) {
+  const T = v.T;
+  if (T.boat) return 'boatIn';
+  if (T.hgt < 1.32) return 'carInLow';
+  if (T.hgt > 1.85) return 'carInHigh';
+  return 'carIn';
+}
+const exitAct = (v) => (v && !v.T.boat && v.T.hgt > 1.85 ? 'carOutHigh' : 'carOut');
+// a passenger's door swings open and shut like the driver's (seat 1 front right, 2 rear left, 3 rear right)
+const SEAT_DOOR = [null, ['doorR', 1], ['doorL2', -1], ['doorR2', 1]];
+function seatDoor(v, dt) {
+  if (v.doorSeatAt && performance.now() > v.doorSeatAt) v.doorSeatAt = 0;
+  const sd = SEAT_DOOR[v.doorSeat], d = sd && v.mesh.userData.parts?.[sd[0]];
+  if (!d) { v.doorSeat = 0; v.doorAngS = 0; return; }
+  v.doorAngS = (v.doorAngS || 0) + ((v.doorSeatAt ? 1.1 : 0) - (v.doorAngS || 0)) * Math.min(1, dt * 9);
+  if (!v.doorSeatAt && v.doorAngS < 0.01) { v.doorAngS = 0; d.rotation.y = 0; v.doorSeat = 0; return; }
+  d.rotation.y = sd[1] * v.doorAngS;
+}
 // Out of the seat: swing the legs out, stand up beside the car (turning toward the door and back), then shove it shut.
 function exitStep(dt) {
   const e = me.exitStep;
@@ -4029,7 +4064,7 @@ function exitStep(dt) {
   if (keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD') ? k > 0.6 : false) e.t = 0.7; // in a hurry: cut it short
   me.x = e.from.x + (e.to.x - e.from.x) * u; me.z = e.from.z + (e.to.z - e.from.z) * u; me.y = e.from.y + (e.to.y - e.from.y) * u;
   me.h = e.h0 + Math.PI / 2 * Math.sin(Math.min(1, k * 1.4) * Math.PI) * 0.7;
-  myAct = { n: 'carOut', k: 0.3 + 0.7 * k, side: 1 };
+  myAct = { n: exitAct(e.v), k: 0.3 + 0.7 * k, side: 1 };
   me.moveSpeed = 0; me.vy = 0;
   me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0);
   animateCharacter(me.ch, dt, { act: myAct });
@@ -4132,6 +4167,7 @@ function skyLand(r, s) {
 // Landing on your feet after a drop of h metres (walked off a roof, jumped off a wall): from 5 m it hurts, like a long
 // drop from a helicopter (landFall), from 7 m it also knocks you flat. True when you're down (dead or ragdolled).
 function footFall(h) {
+  if (h > 3.2 && !adm.god) me.limpUntil = performance.now() + Math.min(14000, (h - 2.5) * 2500); // (RAG-02: a long drop lands hurt: limping a while)
   if (!(h > 5) || adm.god) return false;
   fx.soundBodyFall(me.x, me.z);
   damageMe((h - 4) * 10, 'a fall', '');
@@ -4142,28 +4178,74 @@ function footFall(h) {
   return true;
 }
 // Space in front of something: climb onto a low roof or wall top, or vault over a car / low wall.
+// (Phase 10, ANI-02: people/ledge.js finds the ledge, decides vault / climb and checks the landing is clear)
 function tryClimb() {
-  const fx_ = Math.sin(me.h), fz_ = Math.cos(me.h);
-  // a parked car right in front: vault the hood
-  for (const v of vehicles) {
-    if (v.T.bike || v.T.boat || v.T.heli || Math.abs(v.x - me.x) > 4 || Math.abs(v.z - me.z) > 4 || v.T.hgt > 1.95) continue;
-    const ahead = { x: me.x + fx_ * 0.9, z: me.z + fz_ * 0.9 }, q = pushCharOut(ahead.x, ahead.z, 0.3, v);
-    if (Math.hypot(q.x - ahead.x, q.z - ahead.z) < 1e-3) continue;
-    const across = v.T.wid + 1.0, to = { x: me.x + fx_ * across, z: me.z + fz_ * across };
-    if (W.pushOutCircle(to.x, to.z, 0.4).hit) return false;
-    me.move = { kind: 'vault', t: 0, dur: 0.75, from: { x: me.x, y: me.y, z: me.z }, to: { x: to.x, y: W.groundHeight(to.x, to.z), z: to.z }, peak: v.y + v.T.hgt + 0.15 };
-    return true;
-  }
-  // a wall: is its top (a roof) within reach?
-  const t = W.rayBuildings(me.x, me.y + 0.5, me.z, fx_, 0, fz_, 1.1);
-  if (t > 1.05) return false;
-  const tx = me.x + fx_ * (t + 0.45), tz = me.z + fz_ * (t + 0.45), roof = W.roofAt(tx, tz), box = me.y > W.groundHeight(me.x, me.z) + 2 ? W.solidTopAt(tx, tz, me.y + 2.7, 0) : -Infinity; // (up on a roof: a parapet, a landmark's ledge, so you can get over it)
-  const top = roof - me.y > 0.6 && roof - me.y < 2.7 ? roof : box, rise = top - me.y;
-  if (!(rise > 0.6 && rise < 2.7)) return false;
-  me.move = { kind: rise < 1.3 ? 'vault' : 'climb', t: 0, dur: rise < 1.3 ? 0.6 : 1.1, from: { x: me.x, y: me.y, z: me.z }, to: { x: tx, y: top + 0.05, z: tz }, peak: top + 0.25 };
+  const m = findLedge(W, { x: me.x, y: me.y, z: me.z, h: me.h }, vehicles, pushCharOut);
+  if (!m) return false;
+  // onto a top: only one the feet code will stand on afterwards (a collision box with no floor under it would drop you back)
+  if (m.kind === 'climb' && underY(m.to.x, m.to.z, m.to.y) < m.to.y - 0.25) return false;
+  me.move = { kind: m.kind, t: 0, dur: m.dur, from: { x: me.x, y: me.y, z: me.z }, to: m.to, peak: m.peak };
   return true;
 }
+// Dodge, counter and stealth takedown (Phase 10, ANI-04; people/brawl.js)
+function dodgeKey() {
+  if (me.veh || me.dead || me.swim || me.sky || me.move || me.ch.rag || me.rag || !me.grounded || anim.busy() || cover.active()) return false;
+  const f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), sd = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  const cx = Math.sin(camYaw), cz = Math.cos(camYaw);
+  return brawl.tryDodge(cx * f - cz * sd, cz * f + cx * sd);
+}
+brawl.initBrawl({
+  me: () => me,
+  canFight: () => playing && !me.veh && !me.dead && !me.swim && !me.ch.rag && !me.rag && !me.move && !!WEAPONS[me.weapon]?.melee && !interior.room?.own,
+  down: () => me.dead || !!me.ch.rag || !!me.rag,
+  play: (n, dur) => anim.play(n, dur),
+  foeNear: (r) => { for (const w of walkers) if (!w.dead && !w.ch.rag && (w.mode === 'hostile' || w.mode === 'brawl') && Math.hypot(w.x - me.x, w.z - me.z) < r) return w; for (const rr of remotes.values()) if (!rr.dead && !rr.veh && Math.hypot(rr.x - me.x, rr.z - me.z) < r && WEAPONS[rr.weapon]?.melee) return rr; return incomingSwing()?.f || null; },
+  incoming: () => incomingSwing(),
+  counterHit: (f) => { counterHit(f); fx.soundSwish(false); },
+  counterLand: (f) => { if (f.dead) return; const fx_ = Math.sin(me.h), fz_ = Math.cos(me.h); const k = hurtWalker(f, 22 * (STORY ? story.rage.mul() : 1), fx_, fz_, { x: f.x, y: (f.y || 0) + 1.58, z: f.z }, 5); ui.hitMarker(k); fx.soundHit('fist', true); combat.hitPause(0.07); combat.addTrauma(0.3); },
+  // right behind someone who hasn't seen you: their back to you, within r
+  behindTarget: (r) => {
+    let best = null, bd = r;
+    for (const w of walkers) {
+      if (!unaware(w) || w.evOwned) continue;
+      const dx = w.x - me.x, dz = w.z - me.z, d = Math.hypot(dx, dz);
+      if (d > bd || d < 0.2) continue;
+      if ((dx * Math.sin(w.h) + dz * Math.cos(w.h)) / d < 0.55) continue; // (they face away from us)
+      if ((dx * Math.sin(camYaw) + dz * Math.cos(camYaw)) / d < 0.3) continue; // (and we look at them)
+      best = { walker: w, x: w.x, z: w.z, h: w.h }; bd = d;
+    }
+    if (best || STORY) return best;
+    for (const rr of remotes.values()) { // another player: same rules, their heading from the state
+      if (rr.dead || rr.veh || rr.hideRoom || rr.shield || pvpOff(rr.uid) || rr.ch?.rag) continue;
+      const dx = rr.x - me.x, dz = rr.z - me.z, d = Math.hypot(dx, dz);
+      if (d > bd || d < 0.2 || (dx * Math.sin(rr.h) + dz * Math.cos(rr.h)) / d < 0.55) continue;
+      best = { remote: rr, x: rr.x, z: rr.z, h: rr.h }; bd = d;
+    }
+    return best;
+  },
+  grab: (w, h) => grab(w, h),
+  stepMe: (dx, dz) => { const ox = me.x, oz = me.z; me.x += dx; me.z += dz; const p = W.pushOutCircle(me.x, me.z, 0.4, me.y); if (p.hit) { me.x = p.x; me.z = p.z; } if (!interior.room && W.walledAt(me.x, me.z) > me.y + 1) { me.x = ox; me.z = oz; } },
+  placeMe: (x, z, h) => { const p = W.pushOutCircle(x, z, 0.4, me.y); if (!p.hit && !(!interior.room && W.walledAt(x, z) > me.y + 1)) { me.x = x; me.z = z; } me.h = h; },
+  // the takedown lands: a townsperson goes down for a long count; a player gets a normal capped melee hit with a knockdown
+  takedownLand: (D) => {
+    const fx_ = Math.sin(D.h), fz_ = Math.cos(D.h);
+    lastAttack = performance.now();
+    if (D.w && !D.w.dead) {
+      const w = D.w; w.mode = 'daze'; w.modeT = 0;
+      hurtWalker(w, 30, fx_, fz_, { x: w.x, y: (w.y || 0) + 1.5, z: w.z }, 1);
+      if (!w.dead && !w.ch.rag) knock(w, { x: fx_ * 1.5, y: 0.3, z: fz_ * 1.5 }, false, 7 + Math.random() * 3);
+      fx.soundHit('fist', true); combat.addTrauma(0.25); ui.hitMarker(w.dead);
+      if (!w.fair && Math.random() < 0.35) report('assault', w.x, w.z); // (quiet: only sometimes seen)
+    } else if (D.r && !D.r.dead && !D.r.veh && Math.hypot(D.r.x - me.x, D.r.z - me.z) < 2.2) {
+      const r = D.r;
+      sendEvent('hit', { to: r.uid, dmg: r1(30 * combat.PVP_MUL), by: me.name, m: 1, hy: 1.5, sx: r1(me.x), sy: r1(me.y + 1.4), sz: r1(me.z), ix: r1(fx_ * 7), iz: r1(fz_ * 7) }); // (their hitCap still applies)
+      r.myHitAt = performance.now();
+      fx.soundHit('fist', true); combat.addTrauma(0.25); report('assault', r.x, r.z);
+    }
+  },
+});
 function footUpdate(dt, fwd, side) {
+  brawl.tickBrawl(dt); // a dodge / counter / takedown playing (people/brawl.js)
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
   if (anim.busy() && !me.move) { // an action holds you: doors, the counter, a seat, a minigame
     const sitting = anim.playing('sit') || anim.playing('stool');
@@ -4274,7 +4356,7 @@ function footUpdate(dt, fwd, side) {
   animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), crouch: crouch && !aimPose, speed: aimPose ? Math.min(me.moveSpeed, 3) : me.moveSpeed, aim: aimPose, swim: me.swim,
     melee: me.swim ? null : mv, swing: me.swing > 0 ? 1 - me.swing : 0, // (swing: a grenade throw)
     moveRel: aimPose && ml > 0 ? angDiff(me.h, Math.atan2(mx, mz)) : 0, aimYaw: aimPose && me.robFace == null ? angDiff(me.h, camYaw) : 0,
-    weapon: me.swim ? 'none' : wk, wmodel: me.swim ? null : wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / (me.reloadDur || combat.reloadTime(wpn)) : 0, pitch: aimPose ? -camPitch * 57 : 0, carry: !aimPose && wpn.long, air: me.grounded || me.swim || me.move ? null : me.vy });
+    weapon: me.swim ? 'none' : wk, wmodel: me.swim ? null : wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / (me.reloadDur || combat.reloadTime(wpn)) : 0, pitch: aimPose ? -camPitch * 57 : 0, carry: !aimPose && wpn.long, air: me.grounded || me.swim || me.move ? null : me.vy, limp: performance.now() < (me.limpUntil || 0) && !aimPose && !me.swim });
 }
 
 // In cover (src/cover.js works out where you are along it and how far you've popped out); false = you just left it.
@@ -4519,6 +4601,7 @@ function driveUpdate(dt, fwd, side) {
     const vs = Math.abs(v.speed), vl = Math.hypot(v.vx, v.vz) || 1;
     for (const w of walkers) if (!w.dead && Math.abs(w.x - v.x) < 5 && Math.abs(w.z - v.z) < 5 && hits(w.x, w.z) && !(w.carHitAt > performance.now() - 700)) {
       w.carHitAt = performance.now();
+      carHit(v); // (RAG-02: the car is a solid shape to the ragdoll for a moment: up onto the bonnet, not through it)
       hurtWalker(w, vs * vs * 0.36 * (v.T.mass > 2.5 ? 1.5 : 1), v.vx / vl, v.vz / vl, { x: w.x, y: (w.y || 0) + (vs > 12 ? 0.6 : 1), z: w.z }, vs * 0.85 + 3);
       if (!w.dead) { w.limp = 40; if (w.mode !== 'net') { say(w, pickOne(['My leg!', 'You hit me!', 'Are you crazy?!', 'Owww!'])); } }
     }
@@ -4549,7 +4632,7 @@ function driveUpdate(dt, fwd, side) {
   } else { // at the wheel (pulling the door shut just after getting in)
     const p = seatPos(v, 0);
     me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
-    animateCharacter(me.ch, dt, myAct ? { act: myAct } : { drive: true, steer: v.steerVis || 0, ...seatAimFields(v) });
+    animateCharacter(me.ch, dt, myAct ? { act: myAct } : { drive: true, steer: v.steerVis || 0, brace: braceOf(v, dt), ...seatAimFields(v) });
   }
 }
 
@@ -4578,6 +4661,7 @@ function nearMiss(a, b) {
 }
 const rmP = { x: 0, z: 0, h: 0, y: 0, vx: 0, vz: 0 };
 // a remote's animation, every other frame (with both frames' time) while they're in the half-rate tier
+function carNear(x, z, R) { let best = null, bd = R; for (const v of vehicles) { const d = Math.hypot(v.x - x, v.z - z); if (d < bd && Math.hypot(v.vx || 0, v.vz || 0) > 3) { bd = d; best = v; } } return best; }
 function animR(r, dt, o) {
   if (r.half) { r.adt = (r.adt || 0) + dt; if ((r.aflip = !r.aflip)) return; dt = r.adt; }
   r.adt = 0; animateCharacter(r.ch, dt, o);
@@ -4685,20 +4769,27 @@ function updateRemotes(dt) {
       else if (seat > 0) { const sp = seatPos(vo, seat); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, { sit: true, weapon: wk, ...sa }); }
       else if (vo.T.ebike) { animR(r, dt, { ...ebikes.rideEbike(r.ch, vo, dt, !!vo.netPedal), weapon: wk }); ebikes.afterRide(r.ch); }
       else if (vo.T.bike) { riderPose(r.ch, vo); animR(r, dt, { sit: true, weapon: wk, ...sa }); }
-      else { const sp = seatPos(vo, 0); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, ra && ra.n === 'carShut' ? { act: ra } : { drive: true, steer: vo.steerVis || 0, ...sa }); }
+      else { const sp = seatPos(vo, 0); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, ra && ra.n === 'carShut' ? { act: ra } : { drive: true, steer: vo.steerVis || 0, brace: braceOf(vo, dt), ...sa }); }
     } else if (r.veh && farVeh.has(r.veh) && !r.dead) {
       r.ch.g.visible = false; // in a car too far off to be built (a speck at that range): don't stand them in the road
     } else if ((r.dead || s[16]) && !r.ch.rag) {
-      r.ch.g.visible = true; ragdoll(r.ch, { x: r.vx * 0.6, y: 2, z: r.vz * 0.6 }, { dead: true }); // their computer simulates the real fall
+      r.ch.g.visible = true;
+      // their computer simulates the real fall; a new game sends its launch (fall* codes, ragdoll.js fallPack), so this
+      // screen starts the same stagger and the same fall from the same seed (an old game's: a guess from their speed)
+      const fa = anim.remoteAct(s[21], s[22]), ff = fa && ragFall(fa.n, fa.k);
+      if (ff) { if (ff.car) { const hv = carNear(r.x, r.z, 7); if (hv) carHit(hv); } ragdoll(r.ch, ff.vel, { dead: r.dead, getUp: 1e9, seed: ff.seed, stagger: ff.stagger }); }
+      else ragdoll(r.ch, { x: r.vx * 0.6, y: 2, z: r.vz * 0.6 }, { dead: true });
     } else if (r.ch.rag) {
-      if (!r.dead && !s[16]) standUp(r.ch); // they're back up: play the get-up
+      if (r.dead && !r.ch.rag.dead) r.ch.rag.dead = true;
+      if (!r.dead && !s[16]) { const fa = anim.remoteAct(s[21], s[22]); standUp(r.ch, fa?.n === 'getUpFront' ? true : fa?.n === 'getUpBack' ? false : undefined); } // they're back up: play the get-up (the one they're playing)
     } else {
       r.ch.g.visible = true;
       placeCharacter(r.ch, r.x, r.y, r.z, r.h);
       const sw = r.y < W.SWIM_Y + 0.4 && r.y > W.SWIM_Y - 60, // (deeper than any dive: they are in a room built under the street, not in the water)
         bits = s[17] | 0, wr = WEAPONS[r.weapon];
       if (wr?.spin && r.ch.held?.userData.barrels && performance.now() - (r.lastShot || 0) < 500) r.ch.held.userData.barrels.rotation.z += dt * 40; // (their minigun spinning)
-      const ra = anim.remoteAct(s[21], s[22]);
+      let ra = anim.remoteAct(s[21], s[22]);
+      if (ra && (ra.n === 'getUpFront' || ra.n === 'getUpBack')) { if (r.ch.getUp > 0) r.ch.getUp = Math.min(r.ch.getUp, (1 - ra.k) * (r.ch.getUpDur || 1.25) + 0.1); ra = null; } // (the get-up runs on its own clock from standUp: the code only keeps it in step)
       anim.holdProps(r.ch, inSky ? null : ra);
       if (inSky) {
         const had = !!r.rig, q = sky.remote(r, bits, +s[18] || 0, +s[19] || 0);
@@ -5874,6 +5965,7 @@ setNpcContext({
   focus: () => (playing ? { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z } : menuFocus),
   quality: () => activeQuality,
   threat: () => threatState,
+  dodging: () => brawl.dodging(), // (a punch at us misses mid-dodge: people/brawl.js)
   target: () => (playing && !me.dead ? { x: me.veh ? me.veh.x : me.x, y: me.veh ? me.veh.y : me.y, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh } : null),
   // someone in our group who provoked one of the people we simulate (ambnet.js): they go after that player
   targetOf: (uid) => { if (uid === net.uid) return playing && !me.dead ? { x: me.veh ? me.veh.x : me.x, y: me.veh ? me.veh.y : me.y, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh } : null; const r = remotes.get(uid); return r && !r.dead ? { uid, x: r.x, y: r.y, z: r.z, dead: false, inVeh: !!r.veh } : null; },
@@ -6512,7 +6604,7 @@ function netSend(dt) {
 }
 
 // the player's action for other players: [code (negative = mirrored), progress] in s[21], s[22] (src/anim.js)
-function actNet() { if (!myAct) { const sw = me.swim && !me.veh && me.netPose !== 8 && swim.netAct(); if (sw) return [anim.codeOf(sw.n), sw.k]; const cv = cover.netAct(); if (cv) return [anim.codeOf(cv.n) * cv.side, cv.k]; const c = combat.netAct(me.ch); return c ? [anim.codeOf(c.n), Math.round(c.k * 100) / 100] : [0, 0]; } const c = anim.codeOf(myAct.n); return [c * (myAct.side < 0 ? -1 : 1), Math.round((myAct.k || 0) * 100) / 100]; }
+function actNet() { const fn = fallNet(me.ch); if (fn) return [anim.codeOf(fn[0]), fn[1]]; if (me.ch.getUp > 0 && !myAct) return [anim.codeOf(me.ch.getUpFace ? 'getUpFront' : 'getUpBack'), Math.round((1 - me.ch.getUp / (me.ch.getUpDur || 1.25)) * 100) / 100]; if (!myAct) { const sw = me.swim && !me.veh && me.netPose !== 8 && swim.netAct(); if (sw) return [anim.codeOf(sw.n), sw.k]; const cv = cover.netAct(); if (cv) return [anim.codeOf(cv.n) * cv.side, cv.k]; const c = combat.netAct(me.ch); return c ? [anim.codeOf(c.n), Math.round(c.k * 100) / 100] : [0, 0]; } const c = anim.codeOf(myAct.n); return [c * (myAct.side < 0 ? -1 : 1), Math.round((myAct.k || 0) * 100) / 100]; }
 // Before you play: the city keeps streaming around menuFocus (where you're likely to start, then where you picked),
 // and the creator's lineup runs when it's open.
 function menuCamera(dt) {

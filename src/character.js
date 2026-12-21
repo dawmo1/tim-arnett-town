@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { initPeople, buildPerson, propMesh, setExpression, T } from './people/rig.js';
 import { initPose, animate, snapPose } from './people/pose.js';
+import { handIK } from './people/ik.js';
 import { randomLook as rl, roleLook, normLook, isFemale, BODIES } from './people/looks.js';
 import { gltf } from './assets.js';
 import { raygunModel } from './raygun.js';
@@ -243,6 +244,7 @@ export function animateCharacter(c, dt, st) {
   c.animSpeed = st.speed || 0;
   setExpression(c, !!(st.cower || st.handsUp || st.beg || st.scared || st.flee || st.reel || st.holdFace || st.daze || st.panic));
   animate(c, dt, st);
+  if (st.ik || st.act) handIK(c, st); // hands onto what they touch (people/ik.js)
   supportHand(c, dt, !!(c.held && !LONG.has(c.heldName) && st.aim && st.weapon === 'gun' && !(st.reload > 0) && !st.drive && !st.sit && !st.swim && !st.act && !st.coverPose && !st.melee && !st.dead));
   if (!c.held || !LONG.has(c.heldName)) { c.gunAt = null; return; }
   c.g.updateMatrixWorld(true);
