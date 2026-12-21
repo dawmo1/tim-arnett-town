@@ -21,6 +21,7 @@ export const onChange = (f) => { listeners.push(f); };
 
 // where an entry goes when tapped, from what it says (the web site ids are src/web/sites/*.js)
 const ROUTES = [
+  [/^(race won|race over|daily done|streak bonus|crew goal done|setup complete|co-op job)\b/i, 'jobs'], // (the Jobs app: races.js, dailies.js, jobnet.js)
   [/contract|loose ends|bounty/i, 'looseends'],
   [/\bcrew\b|\bwar\b|alliance|\bturf\b|captur|treasury|surrender/i, 'crews'],
   [/towed|dropped your .* off|marked on your map/i, 'map'],
@@ -30,7 +31,7 @@ const ROUTES = [
   [/\$\s?\d|paid|payout|banked|deposit|withdr|fine|bill/i, 'bank'],
 ];
 const routeOf = (s) => (ROUTES.find(([re]) => re.test(s)) || [null, ''])[1];
-const KIND_OF = { looseends: 'contract', crews: 'crew', map: 'map', instasnap: 'social', stocks: 'money', bank: 'money' };
+const KIND_OF = { jobs: 'job', looseends: 'contract', crews: 'crew', map: 'map', instasnap: 'social', stocks: 'money', bank: 'money' };
 
 // add one. kind: 'text' | 'announce' | 'feed' | anything; data: { from } for a text, { go } to say where it goes
 export function note(kind, title, sub = '', data = {}) {

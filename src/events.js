@@ -18,6 +18,11 @@ import heist from './events/heist.js'; // bank heist setups (heist.js starts the
 import cheist from './events/cheist.js'; // casino heist setups (cheist.js)
 import biz from './events/biz.js'; // business sell / supply runs (biz.js starts them)
 import starter from './events/starter.js'; // starter jobs: courier, delivery, tow (a giver in the street; events/biz.js runs the job)
+import * as jobnet from './jobnet.js'; // co-op: other players join a job you started (Phase 8)
+import * as races from './races.js'; // player races (the Jobs app)
+import * as dailies from './dailies.js'; // daily objectives and weekly crew goals
+import './boards.js'; // leaderboards (counts what finishes)
+import './jobsmenu.js'; // the I menu's Jobs section
 
 const TYPES = [...crime, ...chaos, ...help, ...jobs, ...starter, ...biz, ...heist, ...cheist];
 const RECENT = 12; // a type can't come back until this many others have played
@@ -25,7 +30,7 @@ const events = [];
 let nextT = 25, clock = 0, jobCool = 0, trigT = 0;
 let shift = null; // the side job switched on with J: { T, earned, offT, n }
 const recent = [], lastV = new Map();
-export function initEvents(c) { K.ctx = c; }
+export function initEvents(c) { K.ctx = c; K.coopShare = jobnet.hostShare; jobnet.initJobNet({ remote: (u) => c.remote?.(u) }); }
 
 const conditions = () => ({ hour: sky.hour ?? 12, night: sky.night > 0.5, rain: sky.rain > 0.2 || sky.snowing > 0.2, district: W.district(K.P.x, K.P.z), foot: K.P.foot, veh: K.P.veh });
 // a variant this type hasn't shown lately
@@ -71,6 +76,7 @@ export function updateEvents(dt, focus, cam, quiet) {
   const m = K.ctx.me ? K.ctx.me() : null, veh = m ? m.veh : null, P = K.P;
   P.x = focus.x; P.z = focus.z; P.veh = veh; P.dead = !!(m && m.dead); P.foot = !veh && !P.dead; P.speed = veh ? Math.abs(veh.speed || 0) : (m && m.moveSpeed) || 0;
   K.cam = cam; clock += dt;
+  quiet = quiet || jobnet.busy() || races.busy(); // (helping someone with their job, or racing: nothing new of our own)
   tickMission(); pulseMarkers(clock);
   const jobOn = events.some((e) => e.job && !e.done);
   // something new now and then: one at a time at first, up to two later; a little busier as the session goes on
@@ -95,6 +101,7 @@ export function updateEvents(dt, focus, cam, quiet) {
     }
   }
   for (const ev of [...events]) step(ev, dt);
+  try { jobnet.tick(dt, events); races.tick(dt); dailies.tick(dt); } catch (e) { console.warn('co-op', e); }
 }
 
 // Street events wait to be started (Dain, 2026-12-08: driving past one used to start it): each one stands still,
@@ -111,10 +118,11 @@ function offerAt(x, z, inVeh) {
   return best;
 }
 // the "Press E" line next to one (main.js propertyHint)
-export function offerHint(x, z, veh) { if (veh && Math.abs(veh.speed || 0) > 2) return ''; const ev = offerAt(x, z, !!veh); return ev ? `Press <kbd>E</kbd> to start: ${ev.label}` : ''; }
+export function offerHint(x, z, veh) { if (veh && Math.abs(veh.speed || 0) > 2) return ''; const co = races.hint(x, z) || (!veh || Math.abs(veh.speed || 0) < 1 ? jobnet.joinHint(x, z) : ''); if (co) return co; const ev = offerAt(x, z, !!veh); return ev ? `Press <kbd>E</kbd> to start: ${ev.label}` : ''; }
 // E next to one: it starts (true = E used)
 export function acceptOffer(x, z, veh) {
   if (veh && Math.abs(veh.speed || 0) > 2) return false;
+  if (races.useHere(x, z) || jobnet.joinHere(x, z)) return true;
   const ev = offerAt(x, z, !!veh); if (!ev) return false;
   ev.seen = true; ev.seenT = ev.t; if (ev.goal) mission(ev, ev.goal);
   return true;
@@ -140,6 +148,7 @@ function step(ev, dt) {
       else if ((ev.theme === 'chaos' || ev.theme === 'help') && !ev.ride && ev.people.length && ev.people.every((w) => w.mode !== 'script' && w.mode !== 'hostile' && !w.held)) fail(ev, ''); // everyone scattered (gunfire...)
     }
     if (ev.done) {
+      try { dailies.evDone(ev); } catch (e) { /* */ }
       ev.blip = null;
       for (const mk of [...ev.marks]) dropMarker(ev, mk);
       ev.dest = null;
@@ -202,7 +211,7 @@ function endShift() {
 }
 // map blips: the event itself (orange !), or where you're headed (yellow) during a ride, a delivery or a race
 export function eventBlips() {
-  const out = [];
+  const out = [...jobnet.blips(), ...races.blips()];
   for (const e of events) {
     if (e.done) continue;
     if (e.blip) { out.push(...e.blip()); continue; } // (business jobs: their own blips, events/biz.js)

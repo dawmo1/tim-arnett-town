@@ -61,8 +61,8 @@ let pubT = 0, nidN = 0, wasSharing = false;
 // so fewer, fuller writes)
 const PUB_TICK = 0.7;
 const shotsOf = (w) => w.shots || 0;
-function poseBits(p) { let b = 0; if (p) for (let i = 0; i < POSE_KEYS.length; i++) if (p[POSE_KEYS[i]]) b |= 1 << i; return b; }
-function pedFlags(w) {
+export function poseBits(p) { let b = 0; if (p) for (let i = 0; i < POSE_KEYS.length; i++) if (p[POSE_KEYS[i]]) b |= 1 << i; return b; }
+export function pedFlags(w) {
   const p = w.np || {};
   let f = 0;
   if (w.dead) f |= FL.dead; else if (w.ch.rag) f |= FL.down;

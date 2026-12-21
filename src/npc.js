@@ -1392,6 +1392,13 @@ export function mirrorScene(d) {
   for (const m of g.members) { m.mode = 'net'; m.net = null; netCount++; }
   return g;
 }
+// a person in another player's co-op job (jobnet.js): built from the look they sent, moved by their updates like a mirror
+export function addPuppet(role, look, x, z, h) {
+  const w = newWalker(role, x, z, h, null);
+  if (Array.isArray(look) && look.length) { scene.remove(w.ch.g); disposeCharacter(w.ch); w.ch = makeCharacter(look); scene.add(w.ch.g); }
+  w.mode = 'net'; w.net = null; w.scripted = true; netCount++;
+  return w;
+}
 export function dropMirror(w) { if (walkers.includes(w)) { if (w.mode === 'net') netCount--; removeWalker(w); } }
 export function dropMirrorGroup(g) { for (const m of g.members) if (walkers.includes(m) && m.mode === 'net') netCount--; removeGroup(g); }
 // the player who ran this street scene left while it's in view: it's ours now, people and props as they stand (the

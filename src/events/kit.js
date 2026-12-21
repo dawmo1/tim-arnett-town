@@ -327,12 +327,14 @@ export function mission(ev, text, secs = 7, fail = false) {
   dom();
   if (owner !== ev) { timeEl.hidden = true; shownSec = -1; } // (another event's countdown doesn't stay up under this one)
   owner = ev;
+  if (ev && typeof ev === 'object') ev._ln = text; // (jobnet.js: the line a co-op job's joiners see)
   lineEl.innerHTML = esc(text).replace(/\*(.+?)\*/g, '<b>$1</b>').replace(/#(.+?)#/g, '<i>$1</i>').replace(/@(.+?)@/g, '<u>$1</u>');
   lineEl.classList.toggle('fail', fail); lineEl.hidden = false;
   hideAt = secs ? performance.now() + secs * 1000 : Infinity;
   box.classList.remove('evIn'); void box.offsetWidth; box.classList.add('evIn');
 }
 export function timer(ev, sec) {
+  if (ev && typeof ev === 'object') { ev._tl = sec; ev._tlAt = performance.now(); } // (jobnet.js: the joiners' timer)
   if (!box || owner !== ev) return;
   if (sec === null) { timeEl.hidden = true; shownSec = -1; return; }
   const s = Math.max(0, Math.ceil(sec));
@@ -354,6 +356,7 @@ export function win(ev, cash, text, title = 'GOOD SAMARITAN') {
   if (ev.done) return;
   if (!STORY && !ev.job && PAYUP.has(ev.theme)) cash = streetPay(cash);
   ev.done = true; ev.ok = true; ev.cash = Math.max(0, Math.round(cash));
+  if (K.coopShare && ev.coopId) { ev.cash = K.coopShare(ev, ev.cash); if (ev.coopN > 1) { text = `${text} (co-op, ${ev.coopN} players)`; title = 'CO-OP JOB'; } } // (jobnet.js: a shared job's pay is split)
   clearMission(ev);
   K.ctx.reward(ev.cash, text, title);
 }

@@ -21,6 +21,7 @@ import * as interior from './interiors.js';
 import { standHeight, camReach, camCap, floorAt } from './modelfloors.js';
 import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
 import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer, forceEvent } from './events.js';
+import { onInvite as jobInvite } from './jobnet.js'; // co-op job invites (Phase 8)
 import { say, line } from './npc.js';
 import { initDayNight, updateDayNight, sky as weather, clockText, view as fogView, DAY_SECONDS, weatherAt, todAt, msToHour } from './daynight.js';
 import { createStartMap } from './startmap.js';
@@ -1927,6 +1928,7 @@ net.handlers.event = (e) => {
       if (e.ku === net.uid && performance.now() - (remotes.get(e.from)?.myHitAt || -1e9) < 15000) report('kill');
       break;
     }
+    case 'jinv': if (e.to === net.uid) jobInvite(e); break; // a co-op job invite (jobnet.js)
     case 'adm': if (net.admins[e.from] === true) onAdminEvent(e); break; // the rules make from = the sender's real uid
     case 'bust': if (e.to === net.uid && wanted.stars > 0 && copNear(8)) bustMe(); else if (e.to === net.uid) evDrop(e, 'no officer next to us'); break; // the police host's officer cuffed me
     case 'jack': if (e.to === net.uid && me.veh && me.veh.id === e.id && near(e.from, 9, 'jack')) { me.veh.driver = e.from; ejectMe(); ui.addFeed('Someone took your car'); } break;
@@ -2520,7 +2522,7 @@ function hurtWalker(w, dmg, dx, dz, p, force = 3, byNpc = false, from = null) {
     if (w.hp <= 0 && !w.predDead) {
       w.predDead = true; w.dead = { x: r1(w.x), z: r1(w.z), h: r2(w.h), t: net.now() };
       ragdoll(w.ch, vel, { dead: true }); w.ragAt = performance.now();
-      if (!byNpc) report('kill', w.x, w.z);
+      if (!byNpc && !w.fair) report('kill', w.x, w.z); // (fair: the crook in a co-op job, jobnet.js)
       if (Math.random() < 0.75) dropCash(w.x, w.z, 5 + Math.floor(Math.random() * 40));
       return true;
     }
@@ -6108,6 +6110,7 @@ initEvents({
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
   uid: () => net.uid, cargoOn, cargoOff,
+  remote: (u) => remotes.get(u) || null, getWaypoint: () => waypoint, // (co-op jobs and player races: jobnet.js, races.js)
   // bank heist setups (events/heist.js): the bank's props while scouting, a held key, a gun out, the stars, a photo flash
   heistNeed: () => heist.need(), key: (c) => keys.has(c) && !typing && !paused && !phone.isOpen(), armed: () => !me.veh && !!me.weapon && WEAPONS[me.weapon]?.kind !== 'none',
   stars: () => wanted.stars, flash: () => { fadeEl.style.transition = 'none'; fadeEl.style.background = '#fff'; fadeEl.style.opacity = '0.55'; requestAnimationFrame(() => { fadeEl.style.transition = 'opacity .35s'; fadeEl.style.opacity = '0'; setTimeout(() => { fadeEl.style.background = '#000'; }, 400); }); },
