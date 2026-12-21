@@ -61,7 +61,10 @@ export const SONG_BARS = 16;
 // which tracks play in bar b (mask of 8 bits): two bars of intro (no kick / bass / snare), a breakdown in bar 13
 export function barMask(b) { if (b < 2) return 0b11011000; if (b === 13) return 0b11100000 | 0b1000; return 0xff; }
 export const stepSec = (bpm) => 60 / bpm / 4;
-export const songSec = (bpm) => stepSec(bpm) * STEPS * SONG_BARS;
+// a track is at most MAX_SONG seconds (Dain, 2026-12-21: "make songs a max of 3 minutes"; 16 bars run 21-64 s today)
+export const MAX_SONG = 180;
+export const songBars = (bpm) => Math.max(1, Math.min(SONG_BARS, Math.floor(MAX_SONG / (stepSec(bpm) * STEPS))));
+export const songSec = (bpm) => stepSec(bpm) * STEPS * songBars(bpm);
 
 // ---------- voices ----------
 let A = null; // { ac, noise } while a player runs
@@ -157,7 +160,7 @@ function pump() {
   const ac = A.ac, b = P.beat, sd = stepSec(b.bpm);
   if (ac.state !== 'running') { P.next = Math.max(P.next, ac.currentTime + 0.05); return; } // (tabbed out: the audio is suspended)
   while (P.next < ac.currentTime + 0.12) {
-    if (P.song && P.bar >= SONG_BARS) { const end = P.onEnd; stop(); end?.(); return; }
+    if (P.song && P.bar >= songBars(P.beat.bpm)) { const end = P.onEnd; stop(); end?.(); return; }
     const s = P.step, t = P.next + (s % 2 ? (b.sw / 100) * sd * 0.5 : 0), mask = P.song ? barMask(P.bar) : 0xff;
     for (let tr = 0; tr < TRACKS.length; tr++) if ((mask & (1 << tr)) && on(P.grid, tr, s)) hit(tr, t, b.k, b.nt, P.into, s % 4 === 0 ? 1 : 0.85);
     P.marks.push([P.next, s, P.bar]);

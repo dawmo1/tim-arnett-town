@@ -100,6 +100,7 @@ import { clothesMenu } from './clothesmenu.js'; // the clothing shop by category
 import { initGuide } from './guide.js'; // the phone's cast as a guide: first-day texts, tips, reactions
 import * as ladder from './ladder.js'; // the goals ladder (the phone's Goals app)
 import * as beats from './beats.js'; // Spudify: posted beats and paid listens (src/web/sites/spudify.js, cornloops.js)
+import * as statement from './statement.js'; // the bank statement's longer browser copy (src/statement.js)
 import * as book from './book.js'; // BETtendorf Sportsbook: fixtures, odds, bets (saved as sb; src/web/sites/bettendorf.js)
 import * as luck from './luck.js'; // hidden per-player casino luck (beginner's luck, the big-bet bite; saved as lk)
 import * as crews from './crews.js'; // crews, turf and wars (the phone's Crew app, the pause map's TURF view)
@@ -1583,7 +1584,7 @@ function applyProfile(p) {
   if (p.gm !== undefined) setGunMods(p.gm); // (gun store parts, before the ammo: a bigger mag holds more)
   if (Array.isArray(p.ammo)) WEAPONS.forEach((w, i) => { if (!w.melee && Number.isFinite(p.ammo[i * 2])) me.ammo[i] = { mag: clamp(p.ammo[i * 2] | 0, 0, w.mag || 99), res: clamp(p.ammo[i * 2 + 1] | 0, 0, 99999) }; });
   if (p.gar) garage.setData(p.gar);
-  setBankData(p.bank); setCashLog(p.cl); market.setInvData(p.inv); // (Quad City Bank & Rust, BargeX shares: missing in older saves)
+  statement.setOwner(net.uid || 'local'); setBankData(p.bank); setCashLog(p.cl); market.setInvData(p.inv); // (Quad City Bank & Rust, BargeX shares: missing in older saves)
   if (p.prop) property.setData(p.prop); // (after the garage: owned places add car slots)
   fur.setData(p.fur); // (each place's furniture and decor)
   if (Array.isArray(p.drg)) drugs.setData(p.drg);

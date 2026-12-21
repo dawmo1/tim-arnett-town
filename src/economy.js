@@ -1,6 +1,7 @@
 // Money, things to buy, stores to rob and the crime-spree goals. Local to each player
 // (nothing is saved between sessions).
 import { skey, STORY } from './story/mode.js';
+import * as statement from './statement.js'; // the longer statement kept in this browser (src/statement.js)
 import * as THREE from 'three';
 import * as W from './world.js';
 import { lots, lotHits, lotNear, pointOnEdge, TILE } from './city/data.js';
@@ -22,8 +23,9 @@ export function logCash(a, why) {
   a = Math.round(a); if (!a) return;
   const w = why ? String(why).slice(0, 40) : performance.now() - whyAt < 4000 && why0 ? why0 : 'unknown'; // (no reason given nearby: say so, review ECO-15)
   const top = eco.cl[0];
-  if (top && top.w === w && Date.now() - top.t < 3000 && Math.sign(top.a) === Math.sign(a)) { top.a += a; top.t = Date.now(); return; } // (one sale paid in pieces)
+  if (top && top.w === w && Date.now() - top.t < 3000 && Math.sign(top.a) === Math.sign(a)) { top.a += a; top.t = Date.now(); statement.bumpCash(a, w, top.t); return; } // (one sale paid in pieces)
   eco.cl.unshift({ a, w, t: Date.now() });
+  statement.record('c', a, w, eco.cl[0].t);
   if (eco.cl.length > 30) eco.cl.length = 30;
 }
 let logged = 0, logOn = false;
@@ -75,6 +77,7 @@ const TX_MAX = 30;
 export function logTx(a, w) {
   a = Math.round(a); if (!a) return; // (a bank line alone doesn't label cash changes: only moves that touch cash note it)
   eco.tx.unshift({ a, w: String(w || '').slice(0, 24), t: Date.now() });
+  statement.record('b', a, w, eco.tx[0].t);
   if (eco.tx.length > TX_MAX) eco.tx.length = TX_MAX;
 }
 const whole = (n) => Math.max(0, Math.floor(+n || 0));
