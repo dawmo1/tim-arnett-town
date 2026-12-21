@@ -1,6 +1,7 @@
 // Every website on the phone's browser: import its module here (each calls registerSite). One line per site.
 import './sites/crews.js'; // the Crew app: crews, turf, wars (crews.js; online only)
 import './sites/instasnap.js'; // Instasnap: the photo feed (snap.js; online only)
+import './sites/friends.js'; // Friends: requests, your friends, last online (friends.js; online only)
 import './sites/jobs.js'; // the Jobs app: co-op jobs, player races, dailies, leaderboards (jobnet.js, races.js, dailies.js, boards.js; online only)
 import './sites/goals.js'; // the Goals app: the goals ladder (ladder.js; online only)
 import './sites/rookco.js'; // the Business app: every business you run, phone hustles, jobs (biz.js, phonebiz.js)
@@ -19,7 +20,10 @@ import './sites/cashtapp.js'; // send / request money between players (paytx.js)
 import './sites/craigslot.js'; // Craig's Lot: players buy and sell cars (carmkt.js)
 import './sites/looseends.js'; // contracts (bounties) on other players (bounty.js)
 import './sites/stocks.js'; // BargeX: stocks and crypto (market.js)
-import './sites/moonbarge.js'; // Moonbarge: player meme coins (memecoins.js)
+import './sites/moonbarge.js';
+import './sites/cornloops.js'; // Cornfield Loops: the beat maker (beatsynth.js, beats.js; online only)
+import './sites/spudify.js'; // Spudify: post beats, $5 a listen (beats.js; online only)
+import './sites/bettendorf.js'; // BETtendorf Sportsbook (book.js; 18+) // Moonbarge: player meme coins (memecoins.js)
 import './sites/tattler.js';
 import './sites/bridge.js';
 import './sites/dale.js';

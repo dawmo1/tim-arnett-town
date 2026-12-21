@@ -12,11 +12,11 @@ import * as luck from './luck.js'; // the per-player casino luck layer (src/luck
 
 // all: global payout multiplier (slots: the whole pay; blackjack / roulette: the winnings part), cap: most chips one
 // spin / hand pays (0 = no cap), sp: slots pay, sw: slots win chance, bj: blackjack dealer tilt (-1..1, + = house),
-// rp: roulette pay, re: roulette tilt (-1..1), lk: 1 = the per-player casino luck layer on (src/luck.js), 0 = off, wh: Lucky Wheel weight per prize (missing = 1)
-export const DEF = Object.freeze({ all: 1, cap: 0, sp: 1, sw: 1.02, bj: 0, rp: 1, re: -0.01, lk: 1 });
+// rp: roulette pay, re: roulette tilt (-1..1), bk: the sportsbook's house margin (src/book.js; 0.06 = prices 6% under fair), lk: 1 = the per-player casino luck layer on (src/luck.js), 0 = off, wh: Lucky Wheel weight per prize (missing = 1)
+export const DEF = Object.freeze({ all: 1, cap: 0, sp: 1, sw: 1.02, bj: 0, rp: 1, re: -0.01, bk: 0.06, lk: 1 });
 // the wheel's default weights (none: every segment as likely); a stored `wh` is the whole table (missing = 1) and replaces it
 export const DEF_WH = Object.freeze({});
-export const LIMITS = { all: [0, 3], cap: [0, 1e9], sp: [0, 5], sw: [0, 5], bj: [-1, 1], rp: [0, 3], re: [-1, 1], lk: [0, 1] };
+export const LIMITS = { all: [0, 3], cap: [0, 1e9], sp: [0, 5], sw: [0, 5], bj: [-1, 1], rp: [0, 3], re: [-1, 1], bk: [0, 0.5], lk: [0, 1] };
 export const odds = { ...DEF, wh: { ...DEF_WH } };
 const num = (v, k) => (Number.isFinite(v) ? Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], v)) : DEF[k]);
 export function applyEcon(v) {

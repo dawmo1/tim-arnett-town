@@ -20,7 +20,7 @@ import { updateSoundscape, engineKind } from './soundscape.js';
 import * as interior from './interiors.js';
 import { standHeight, camReach, camCap, floorAt } from './modelfloors.js';
 import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
-import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer } from './events.js';
+import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer, forceEvent } from './events.js';
 import { onInvite as jobInvite } from './jobnet.js'; // co-op job invites (Phase 8)
 import { say, line } from './npc.js';
 import { initDayNight, updateDayNight, sky as weather, clockText, view as fogView, DAY_SECONDS, weatherAt, todAt, msToHour } from './daynight.js';
@@ -28,6 +28,10 @@ import { createStartMap } from './startmap.js';
 import { listingMap } from './listmap.js';
 import { initAccount } from './account.js';
 import { initWelcome } from './welcome.js';
+import * as friends from './friends.js'; // the friends list and last online (Phase 7)
+import { drawFriends } from './web/sites/friends.js';
+import { initFriendsMenu } from './friendsmenu.js'; // I > Friends
+import * as meet from './meetup.js'; // join a friend, the ?join link, a new player's first spot (Phase 7)
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
 import { loadAssets, loadLate, geometryOf } from './assets.js';
@@ -96,6 +100,8 @@ import { initDms, sendDm } from './dms.js'; // texts between players (the phone'
 import { clothesMenu } from './clothesmenu.js'; // the clothing shop by category
 import { initGuide } from './guide.js'; // the phone's cast as a guide: first-day texts, tips, reactions
 import * as ladder from './ladder.js'; // the goals ladder (the phone's Goals app)
+import * as beats from './beats.js'; // Spudify: posted beats and paid listens (src/web/sites/spudify.js, cornloops.js)
+import * as book from './book.js'; // BETtendorf Sportsbook: fixtures, odds, bets (saved as sb; src/web/sites/bettendorf.js)
 import * as luck from './luck.js'; // hidden per-player casino luck (beginner's luck, the big-bet bite; saved as lk)
 import * as crews from './crews.js'; // crews, turf and wars (the phone's Crew app, the pause map's TURF view)
 import * as crewbiz from './crewbiz.js'; // crew businesses (the Crew app's Business tab)
@@ -440,7 +446,7 @@ const preloadFade = async (x, z, r = 200) => {
   groundSnapT = 2.5;
 };
 function loadProgress(p) { loader.querySelector('.bar i').style.width = Math.round(p * 100) + '%'; const ib = document.querySelector('#intro .inBar i'); if (ib) ib.style.width = Math.round(p * 100) + '%'; }
-loading(true, 'Davenport, Iowa');
+loading(true, ''); // (review CRE-16: no fixed caption under pictures of anywhere)
 
 // ---------- load Davenport (the menu waits for the city around the riverfront) ----------
 const playBtn = document.getElementById('playBtn');
@@ -467,10 +473,12 @@ let profile = null, savedPos = null; // the saved profile and where you left off
 const spawnPs = new Map();
 let menuFocus = { x: W.places.menu.x, z: W.places.menu.z };
 function spawnFor(id) {
+  if (id.startsWith('p:')) return meet.spawnBy(id.slice(2)); // (next to a friend: where they are now, never kept)
   if (!spawnPs.has(id)) {
     const home = /^(prop|gar):/.test(id) && property.byId.get(id.slice(id.indexOf(':') + 1)); // (gar: one of your garages or hangars)
     const p = id === 'story' ? (savedPos && !story.autoNext() && story.midMission() ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnNear(STORY_HOME.x, STORY_HOME.z, STORY_HOME.h, true)) // (story mode: home, or where Flynn was if a mission's half done)
       : home ? W.spawnNear(home.x, home.z, home.h + Math.PI, true).then((sp) => ({ ...sp, x: home.x, z: home.z, h: home.h + Math.PI }))
+      : id === 'starter' ? W.spawnNear(meet.STARTER.x, meet.STARTER.z, 0, false).then((sp) => ({ ...sp, town: 'Davenport' })) // (a brand-new character: downtown, review CRE-02)
       : id === 'last' && savedPos ? W.spawnNear(savedPos.x, savedPos.z, savedPos.h || 0, !savedPos.s) : W.spawnIn(id === 'last' || id === 'random' ? 'Random' : id);
     spawnPs.set(id, p.then((sp) => { W.prefetch(sp.x, sp.z, 260); return sp; }));
   }
@@ -481,6 +489,9 @@ function spawnFor(id) {
 // a random Geneseo was 36 models). menuGuess: menuFocus is that guess. Only the latest default counts (a slow Random
 // spawn could land after Last location's).
 let menuGuess = true, menuWant = null;
+// a brand-new character: nowhere saved and nothing owned. Random or Davenport starts them downtown (meet.STARTER)
+const newbie = () => !STORY && !savedPos && !property.homes().length && !property.garages().length;
+const firstId = (id) => (newbie() && (id === 'random' || id === 'Davenport') ? 'starter' : id);
 function menuDefault(id) { menuWant = id; menuGuess = id === 'random'; spawnFor(id).then((sp) => { if (!playing && menuWant === id) menuFocus = { x: sp.x, z: sp.z }; }); }
 menuDefault(STORY ? 'story' : 'random');
 fx.initFx(scene); vfx.initVehFx(scene); fx.setListener(camera); // sounds are heard (panned, faded, doppler-shifted) from the camera
@@ -692,7 +703,7 @@ function showTab(tab) {
   if (tab === 'map') drawPauseMap();
   if (tab === 'goals') drawGoals();
   if (tab === 'stats') drawStats();
-  if (tab === 'players') { ui.setPlayers(playerRows(), net.online); if (!STORY) document.getElementById('olStory').hidden = !storyOpen(); }
+  if (tab === 'players') { ui.setPlayers(playerRows(), net.online, meet.joinLink(account().guest ? '' : account().name || me.name), plAdd); if (!STORY) document.getElementById('olStory').hidden = !storyOpen(); }
 }
 // story mode's Online tab: no player list, but the way out (Dain, 2026-12-13): straight Online (the town map), or the main
 // menu. Both reload out of story mode; the story saves on the way (pagehide: saveNow, storyPush)
@@ -809,7 +820,7 @@ function mapBlips() {
   b.push(...dealerBlips(true, me.x, me.z), ...biz.bizBlips(true, me.x, me.z));
   b.push(...crewbiz.blips(true)); // crew businesses (src/crewbiz.js)
   b.push(...heist.blips(), ...cheist.blips()); // the bank / casino heist on (src/heist.js, src/cheist.js)
-  for (const r of remotes.values()) if (!r.dead) { const ct = crews.tagOf(r.uid), nm = (ct ? `[${ct.k}] ` : '') + r.name; b.push({ x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, type: bounty.on(r.uid) ? 'bounty' : ct?.rival ? 'rival' : (ct?.mate || ct?.ally) ? 'crew' : 'player', tint: !bounty.on(r.uid) && (ct?.mate || ct?.ally) ? ct.c : performance.now() - (r.loudAt || -1e9) < 5000 ? '#ff3b30' : undefined, name: bounty.on(r.uid) ? `${nm} (${bounty.short(bounty.amount(r.uid))})` : nm }); }
+  for (const r of remotes.values()) if (!r.dead) { const ct = crews.tagOf(r.uid), nm = (ct ? `[${ct.k}] ` : '') + r.name; b.push({ x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, type: bounty.on(r.uid) ? 'bounty' : ct?.rival ? 'rival' : (ct?.mate || ct?.ally) ? 'crew' : friends.isFriend(r.uid) ? 'friend' : 'player', tint: !bounty.on(r.uid) && (ct?.mate || ct?.ally) ? ct.c : performance.now() - (r.loudAt || -1e9) < 5000 ? '#ff3b30' : undefined, name: bounty.on(r.uid) ? `${nm} (${bounty.short(bounty.amount(r.uid))})` : nm }); }
   return b;
 }
 const STORE_TYPE = { rob: 'rob', guns: 'guns', clothes: 'clothes', casino: 'casino', bar: 'bar', furniture: 'furniture' }; // (Arnett Auto: a mod shop, modshop.js)
@@ -927,6 +938,10 @@ function welcomed(r) {
   if (r?.created) { acct.show(); setTimeout(() => openCreator('Create your character'), 400); }
   return !!r?.created;
 }
+// what a brand-new player is: no name and no updates visit before this launch (review CRE-04: no "What's new" for them)
+const firstLaunch = (() => { try { return !storedName && !localStorage.getItem('tat-updates-seen') && !localStorage.getItem('tat-showcase-seen'); } catch { return false; } })();
+// friends (src/friends.js): your town for your last-online record while playing
+friends.initFriends({ name: () => me.name, where: () => (playing ? W.townAt(me.x, me.z)?.name || 'out of town' : 'menu'), townAt: (x, z) => W.townAt(x, z)?.name || '' });
 const connecting = connect().then(async (ok) => {
   netStatus.textContent = kickNote() || idleNote() || (ok ? 'Everyone plays in one world. Chat here or with T in the game.' : net.error);
   profile = await loadProfile();
@@ -937,15 +952,27 @@ const connecting = connect().then(async (ok) => {
   property.ready(); // the listings (property.js): For Sale signs, your blips, the Play map's homes
   if (STORY) menuDefault('story');
   else if (savedPos) menuDefault('last'); // most people carry on where they left off: build those streets
+  else if (newbie()) menuDefault('starter'); // (a new character starts downtown: build those streets)
   try { await joinWorld(me.name, me.look); }
   catch (e) { console.error(e); net.online = false; netStatus.textContent = "Couldn't join the online world: solo mode. (" + (e.code || e.message) + ')'; await joinWorld(me.name, me.look); }
   watchMarket((m) => market.setShared(m)); // one stock market for everyone (src/market.js; null: the rules refuse it, local market)
   watchMktSeed((m) => market.setSeeds(m)); // the day seed mixed into company news and bond defaults (review ECO-10)
   initNameField();
   refreshOnline();
-  if (!storedName && !STORY) { // asked once, on first launch: make an account (or sign in) right here
-    if (profile && cleanName(profile.n)) setMyName(me.name);
-    else welcomed(await welcome.open({ accounts: net.online && account().guest && await accountsOn() }));
+  friends.start(); // (signed in and in the world: your friends, requests, last online)
+  // No guest play (Dain, 2026-12-21: "No more guest accounts either"): with the server reachable and accounts on, a
+  // guest (a first launch, or an old guest save) makes an account or signs in before anything else; making one links
+  // the guest, so the uid and progress stay. Out of reach (or accounts off): just a name, played solo as before.
+  if (!STORY) {
+    const mustAcc = net.online && account().guest && await accountsOn();
+    if (mustAcc) {
+      const had = !!(storedName || (profile && (profile.n || profile.cash || profile.look)));
+      welcomed(await welcome.open({ accounts: true, noLater: true, name: storedName || cleanName(profile?.n),
+        need: had ? 'Everyone plays on an account now. Make one (or sign in) to carry on: your money, cars and homes on this computer come with you.' : '' }));
+    } else if (!storedName) {
+      if (profile && cleanName(profile.n)) setMyName(me.name);
+      else welcomed(await welcome.open({ accounts: false }));
+    }
   }
 });
 // ---------- main menu: Play / Online / Character / Settings / Updates / Credits, by mouse or arrow keys ----------
@@ -954,7 +981,9 @@ const storyBtn = document.getElementById('storyBtn');
 // Story Mode and Online aren't menu entries any more (Dain, 2026-12-13): Play opens a big chooser, Story Mode on the
 // left, Online on the right (#mmMode, modePick below). Online is set five years after the story.
 {
-  const park = document.createElement('div'); park.hidden = true; document.body.append(park); park.append(storyBtn, document.getElementById('onlineBtn'));
+  // (review CRE-12: the Online row is back as "Players & chat": who's on, the chat and your friends before you drop in)
+  const park = document.createElement('div'); park.hidden = true; document.body.append(park); park.append(storyBtn);
+  if (STORY) park.append(document.getElementById('onlineBtn')); // (story mode is offline)
   if (STORY) park.append(document.getElementById('charBtn')); // (Flynn is Flynn)
   playBtn.dataset.desc = STORY ? "Carry on Flynn's story, or go back Online." : 'Choose Story Mode or Online, then drop into the Quad Cities: Davenport, Bettendorf, Rock Island, Moline and the towns around them, at full size.';
 }
@@ -978,6 +1007,13 @@ lockStory();
   const box = document.getElementById('devCode'), out = document.getElementById('devOut');
   const hash = (t) => { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) | 0; return h; };
   if (storyOpen()) out.textContent = 'Story Mode unlocked';
+  // (review CRE-15: hidden from players. It shows in a browser that has used a code before, or after Ctrl + Alt + D,
+  // for the day something is locked behind it again)
+  let devSeen = false; try { devSeen = localStorage.getItem(DEV_KEY) === '1'; } catch { /* private mode */ }
+  const devRow = [box.labels?.[0] || document.querySelector('label[for="devCode"]'), box].filter(Boolean);
+  const devShow = (on) => { for (const el of devRow) el.hidden = !on; };
+  devShow(devSeen);
+  addEventListener('keydown', (e) => { if (e.ctrlKey && e.altKey && e.code === 'KeyD') devShow(true); });
   const check = () => {
     const t = box.value.trim().toUpperCase(); if (!t) return;
     if (hash(t) === DEV_HASH) { try { localStorage.setItem(DEV_KEY, '1'); } catch { /* private mode */ } out.textContent = 'Story Mode unlocked'; fx.soundUi('confirm'); lockStory(); box.value = ''; }
@@ -1016,7 +1052,7 @@ function mmShow(which, now = false) {
   }
   giveBack();
   if (which === 'character') acct.show();
-  mmPanel.querySelector('h2').textContent = which;
+  mmPanel.querySelector('h2').textContent = which === 'online' ? 'Players & chat' : which;
   const body = mmPanel.querySelector('.mmBody'), parts = MM_PANELS[which];
   const tabs = document.createElement('div'); tabs.className = 'acTabs mmTabs'; tabs.setAttribute('role', 'tablist');
   parts.forEach(([name, q], k) => {
@@ -1206,16 +1242,21 @@ document.getElementById('charEdit').addEventListener('click', () => openCreator(
 const acct = initAccount({
   root: document.getElementById('mmCharacter'),
   sound: (n) => fx.soundUi(n),
-  changed: (a) => { const sm = document.createElement('small'); sm.textContent = a.guest ? 'guest' : a.name; charBtn.replaceChildren('Character', sm); },
+  changed: (a) => { // (review CRE-17: no GUEST tag for ever; a guest can only be offline now, or before the account box)
+    const sm = document.createElement('small'); sm.textContent = !a.guest ? a.name : net.online ? 'no account' : 'offline';
+    sm.classList.toggle('mmWarn', a.guest && net.online); charBtn.replaceChildren('Character', sm);
+    charBtn.dataset.desc = a.guest && net.online ? 'Make a free account to play: it keeps your money, cars and homes and lets you sign in on any computer.' : 'Change how you look, and manage your account (password, sign out).';
+  },
   created: (name) => { setMyName(name); setTimeout(() => openCreator('Create your character'), 400); },
   signedIn: (name) => { try { localStorage.setItem('tat-name', name); } catch { /* ignore */ } },
 });
 connecting.then(() => acct.show());
-// Play as a guest: open the Character panel on its Account part first (making one keeps a guest's progress)
+// a guest who got past the launch box somehow (it was still loading): the account box again, no Not now
 async function needAccount() {
   if (mmOpen) mmShow(null, true);
-  welcomed(await welcome.open({ accounts: true, name: storedName || me.name, need: 'To play online, make an account or sign in. Your money, cars and homes on this computer come with you.' }));
+  welcomed(await welcome.open({ accounts: true, noLater: true, name: storedName || me.name, need: 'To play, make an account or sign in. Your money, cars and homes on this computer come with you.' }));
 }
+const SHOWCASE_ID = () => { const u = UPDATES.find((x) => x.showcase?.length); return u ? u.date + '|' + u.title : '-'; };
 // ---- Updates: everything new, newest first (src/updates.js), with a NEW tag until you've looked
 const updEl = document.getElementById('mmUpdates'), updatesBtn = document.getElementById('updatesBtn');
 // versions compare as numbers (0.7.04 -> 7004); the log used to remember the newest date seen, so an old date
@@ -1248,6 +1289,10 @@ function closeUpdates() { if (updEl.hidden) return; updEl.hidden = true; ui.el.m
 updatesBtn.addEventListener('click', openUpdates);
 updEl.querySelector('.updClose').addEventListener('click', closeUpdates);
 document.querySelector('#menu .mmScrim').addEventListener('click', () => closeUpdates());
+if (firstLaunch && SHOWCASE_ID()) { // (a brand-new player has seen everything there is: no NEW tag, no showcase later)
+  seenUpd = UPDATES[0].v;
+  try { localStorage.setItem('tat-updates-seen', seenUpd); localStorage.setItem('tat-showcase-seen', SHOWCASE_ID()); } catch { /* private mode */ }
+}
 markUpdates();
 // ---- Report a bug (Settings footer): a short note with the version and where you are goes to reports/ (admins: reports)
 {
@@ -1318,7 +1363,7 @@ scEl.querySelector('.scAll').addEventListener('click', () => closeShowcase(true)
 document.querySelector('#menu .mmScrim').addEventListener('click', () => closeShowcase());
 // shown once the menu has come in, to players who've been on before (an earlier updates visit or a saved name)
 function maybeShowcase() {
-  if (!SHOWCASE || scSeen === scId || !(seenUpd || storedName)) return;
+  if (!SHOWCASE || scSeen === scId || firstLaunch || !(seenUpd || storedName)) return; // (a brand-new player: nothing is new to them)
   if (ui.el.menu.hidden || startMap.active || modePick.active || creator.active || mmOpen || !document.getElementById('namePrompt').hidden) return;
   openShowcase();
 }
@@ -1327,14 +1372,15 @@ const IOWA_TOWNS = new Set(['Davenport', 'Bettendorf', 'Le Claire']); // the oth
 const startMap = createStartMap({
   root: document.getElementById('mmStart'),
   draw: ui.drawPickMap,
-  towns: W.startTowns().map((n) => { const t = W.places.towns.find((x) => x.name === n); return { name: n, x: t.x, z: t.z, sub: IOWA_TOWNS.has(n) ? 'Iowa' : 'Illinois' }; }),
+  towns: W.startTowns().map((n) => { const t = W.places.towns.find((x) => x.name === n); return { name: n, x: t.x, z: t.z, sub: IOWA_TOWNS.has(n) ? 'Iowa' : 'Illinois', line: meet.TOWN_LINE[n], star: n === 'Davenport' ? newbie : null }; }),
+  people: () => (net.online && !STORY ? meet.people({ friend: friends.isFriend, mate: (uid) => { const c = crews.tagOf(uid); return !!(c && (c.mate || c.ally)); }, extra: joinUid }) : []), // (friends and crewmates playing now: start next to them)
   last: () => (savedPos ? { x: savedPos.x, z: savedPos.z, sub: W.areaAt(savedPos.x, savedPos.z)[0] || 'Where you left off' } : null),
   homes: () => [...property.homes().map((p) => ({ id: 'prop:' + p.id, name: property.title(p), sub: `${p.unit ? p.unit + ' · ' : ''}${p.town}`, x: p.x, z: p.z })), // your places: wake up inside
     ...property.garages().map((p) => ({ id: 'gar:' + p.id, name: property.hasHome(p) ? `${property.title(p)} garage` : property.title(p), tag: property.isHangar(p) ? 'hangar' : 'garage', // your garages and hangars: start by your vehicles
       sub: `${property.isHangar(p) ? 'Hangar' : 'Garage'} · ${garage.carsAt(p.id).length} of ${p.slots} ${property.isHangar(p) ? 'aircraft' : 'cars'} · ${p.town}`, x: p.x, z: p.z }))],
   sound: (n) => fx.soundUi(n),
-  hover: (id) => { spawnFor(id); }, // resting on a choice starts downloading its streets
-  pick: (id) => startGame(id),
+  hover: (id) => { if (!id.startsWith('p:')) spawnFor(firstId(id)); }, // resting on a choice starts downloading its streets
+  pick: (id) => startGame(firstId(id)),
   back: () => { setTimeout(() => modePick.open()); }, // (back to the Story Mode / Online chooser; next tick, so the same Esc doesn't close it too)
 });
 playBtn.addEventListener('click', async () => {
@@ -1377,7 +1423,8 @@ const modePick = (() => {
     close();
     if (guest) { ui.el.menu.classList.remove('picking'); needAccount(); return; }
     if (ui.el.menu.hidden || creator.active) return;
-    startMap.open();
+    // a ?join=<name> link: the person it names, picked for you (Enter starts by them); a new player: Davenport
+    startMap.open(joinUid && meet.playerAt(joinUid) ? 'p:' + joinUid : newbie() ? 'Davenport' : undefined);
   }
   cards.forEach((c, k) => {
     c.addEventListener('mousemove', () => { if (M.active && M.i !== k && matchMedia('(hover: hover)').matches) mark(k, true); }); // (a real move: the card that opens under a still cursor doesn't steal Online's highlight)
@@ -1401,11 +1448,18 @@ async function startGame(id) {
   if (kickNote()) { netStatus.textContent = kickNote(); fx.soundUi('error'); startMap.unbusy(); return; }
   starting = true;
   await enginesReady;
-  const sp = await spawnFor(id); // (usually ready: worked out while you were choosing)
+  let sp;
+  try { sp = await spawnFor(id); } // (usually ready: worked out while you were choosing)
+  catch (e) { // (next to a friend who stopped playing, or went onto the Arsenal)
+    starting = false; fx.soundUi('error'); netStatus.textContent = e.message || "Couldn't start there.";
+    if (startMap.active) { startMap.unbusy(); startMap.note?.(netStatus.textContent); } else if (!modePick.active) ui.el.menu.classList.remove('picking');
+    return false;
+  }
   menuFocus = { x: sp.x, z: sp.z }; menuGuess = false; menuWant = null;
   // the map and list slide away, the loading screen comes up underneath and the menu fades into it
   ui.el.menu.classList.add('leaving'); fx.soundWhoosh();
-  await Promise.all([loading(true, W.areaAt(sp.x, sp.z)[0]), new Promise((r) => setTimeout(r, stillMotion.matches ? 0 : 650))]);
+  const area = W.areaAt(sp.x, sp.z)[0], town = W.townAt(sp.x, sp.z)?.name || ''; // (review CRE-16: "Oakdale, Davenport", not just "Oakdale")
+  await Promise.all([loading(true, area && town && area !== town ? `${area}, ${town}` : area || town), new Promise((r) => setTimeout(r, stillMotion.matches ? 0 : 650))]);
   ui.el.menu.classList.add('gone');
   await new Promise((r) => setTimeout(r, stillMotion.matches ? 0 : 600));
   startMap.close(); mmShow(null, true);
@@ -1432,6 +1486,13 @@ async function startGame(id) {
   if (inside) enterHome(home, id.startsWith('gar:') ? 'garage' : 'home', id.startsWith('gar:') ? garage.carsAt(home.id)[0]?.i ?? -1 : -1, true); // (a garage: by your first car)
   startPlaying();
   combatStart();
+  { // a few seconds after the pictures lift: a new player gets a starter job giver close by (review CRE-02); next to a friend, a line
+    let n = 0; const t = setInterval(() => {
+      if (++n > 120) clearInterval(t); if (!playing) return; clearInterval(t);
+      friends.markLast(true); // (last online: your town now)
+      setTimeout(() => { if (!playing) return; if (id === 'starter' && !me.dead) forceEvent('stcourier'); if (sp.by) ui.addFeed(`${sp.by} is close by: look for their blip on the map`); }, 6000);
+    }, 1000);
+  }
   if (STORY) story.joined(me.x, me.z); // (the Escape: in the driveway, or by him mid-mission)
   lastCash = eco.cash; lastBank = eco.bank; takeLogged(); cashLogOn(true); // (the cash log starts from what you came in with)
   profileReady = true;
@@ -1476,12 +1537,21 @@ mmChatInput.addEventListener('keydown', (e) => {
   mmChatInput.value = '';
 });
 // who's on: name, where they are, stars, playing or still in the menu (pause ONLINE tab, menu Online panel)
+// the player lists' Add friend button (menu and pause menu; src/friends.js)
+function plAdd(p) {
+  if (p.me || p.friend || !p.uid || !friends.canUse()) return null;
+  if (friends.sentTo(p.uid)) return Object.assign(document.createElement('small'), { textContent: 'asked' });
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'plAdd';
+  b.textContent = friends.askedBy(p.uid) ? 'Accept friend' : 'Add friend';
+  b.addEventListener('click', async (e) => { e.stopPropagation(); b.disabled = true; const err = await friends.request(p.uid, p.name); b.blur(); b.textContent = err ? 'Try later' : friends.isFriend(p.uid) ? 'Friends' : 'Asked'; if (err) { if (playing) ui.addFeed(err); else netStatus.textContent = err; } });
+  return b;
+}
 function playerRows() {
   const host = hostUid(), list = [];
   for (const [uid, p] of Object.entries(net.players)) {
     if (!p) continue;
     const s = Array.isArray(p.s) ? p.s : null, mine = uid === net.uid;
-    list.push({ name: mine ? me.name : String(p.n || '?').slice(0, 16), me: mine, playing: mine ? playing : !!s, host: !!s && host === uid, admin: net.admins[uid] === true, stars: mine ? (playing ? wanted.stars : 0) : (s && s[7]) || 0, area: String(p.a || '').slice(0, 40), bounty: bounty.amount(uid), crew: crews.tagOf(uid) });
+    list.push({ uid, friend: !mine && friends.isFriend(uid), name: mine ? me.name : String(p.n || '?').slice(0, 16), me: mine, playing: mine ? playing : !!s, host: !!s && host === uid, admin: net.admins[uid] === true, stars: mine ? (playing ? wanted.stars : 0) : (s && s[7]) || 0, area: String(p.a || '').slice(0, 40), bounty: bounty.amount(uid), crew: crews.tagOf(uid) });
   }
   if (!list.some((p) => p.me)) list.unshift({ name: me.name, me: true, playing, host: false, admin: net.admins[net.uid] === true, stars: wanted.stars, area: '' });
   return list.sort((a, b) => b.me - a.me || b.playing - a.playing || a.name.localeCompare(b.name));
@@ -1509,6 +1579,7 @@ function applyProfile(p) {
   if (Array.isArray(p.done)) eco.done = new Set(p.done.filter((g) => GOALS.some((x) => x.id === g)));
   ladder.setData(p.gl); // (the goals ladder: missing in older saves = none done)
   luck.setData(p.lk); // (casino luck: missing = a new gambler)
+  book.setData(p.sb); // (sportsbook bets: missing = none; open ones settle once their games are over)
   if (Array.isArray(p.wo)) { me.owned = new Set([...START_OWNED, ...p.wo.filter((i) => Number.isInteger(i) && i >= 0 && i < WEAPONS.length)]); if (!me.owned.has(me.weapon)) selectWeapon(2); } // (0.9.00: weapons you bought)
   if (p.gm !== undefined) setGunMods(p.gm); // (gun store parts, before the ammo: a bigger mag holds more)
   if (Array.isArray(p.ammo)) WEAPONS.forEach((w, i) => { if (!w.melee && Number.isFinite(p.ammo[i * 2])) me.ammo[i] = { mag: clamp(p.ammo[i * 2] | 0, 0, w.mag || 99), res: clamp(p.ammo[i * 2 + 1] | 0, 0, 99999) }; });
@@ -1528,7 +1599,7 @@ function profileNow() {
     savedPos = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, h: Math.round(angDiff(0, v ? v.h : me.h) * 100) / 100, s: odd ? 1 : 0 };
   }
   const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? Math.min(99999, a.res | 0) : 0); }); // (the rules allow up to 100000)
-  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), cl: cashLog(), gl: ladder.data(), lk: luck.data(), t: Date.now() };
+  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), cl: cashLog(), gl: ladder.data(), lk: luck.data(), sb: book.data(), t: Date.now() };
   if (savedPos) p.pos = savedPos;
   if (eco.chips > 0) p.chp = eco.chips;
   { const gm = gunmods.data(); if (gm.length) p.gm = gm; } // (gun store parts)
@@ -1586,7 +1657,7 @@ function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile 
 initUpdater({ idle: () => idleOff, playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, hard: () => inCombat() || heist.busy() || cheist.busy(), save: () => { noFine = true; saveNow(); } }); // new builds reload everyone (not the player's doing: no combat-log fine) (src/updater.js)
 function tickProfile(dt) {
   if (eco.cash !== lastCash || eco.bank !== lastBank) { const done = takeLogged(); if (eco.cash !== lastCash && profileReady && lastCash !== null) logCash(eco.cash - lastCash - done); lastCash = eco.cash; lastBank = eco.bank; markDirty(); } // (addCash logs its own change at once; this catches the rest)
-  if (biz.takeDirty() || ladder.takeDirty() || luck.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
+  if (biz.takeDirty() || ladder.takeDirty() || luck.takeDirty() || book.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
   // chips: a drop of $10k+ (a big bet going down) is saved at once, so closing the game mid-spin can't undo a loss
   if (eco.chips !== lastChips) { const big = profileReady && lastChips !== null && lastChips - eco.chips >= 10000; lastChips = eco.chips; if (big) { saveNow(); return; } markDirty(); }
   if (dirtyT > 0 && (dirtyT -= dt) <= 0) saveNow();
@@ -1632,13 +1703,32 @@ function refreshOnline() {
   // (Dain, 2026-12-18: "ghost players", names listed but nobody in the world: the count used to add everyone sitting
   // in the menu or on the loading screen; it now counts only players in the world, the menu ones after it)
   const list = playerRows(), n = list.filter((p) => p.playing && !p.me).length, m = list.filter((p) => !p.playing && !p.me).length;
-  onlineBtn.innerHTML = 'Online'; const sm = document.createElement('small'); sm.textContent = net.online ? `${n} playing` : 'solo'; onlineBtn.append(sm);
-  mdOnline.querySelector('.mdCount').textContent = STORY ? 'Back to the shared world' : net.online ? `${n} ${n === 1 ? 'player' : 'players'} in the world${m ? ` · ${m} in the menu` : ''}` : 'Playing solo (offline)';
-  ui.renderPlayers(document.getElementById('mmPlayers'), list);
+  onlineBtn.innerHTML = 'Players &amp; chat'; const sm = document.createElement('small'); sm.textContent = net.online ? `${n} playing` : 'solo'; onlineBtn.append(sm);
+  const fo = friends.list().filter((f) => f.online).length; // (review CRE-12: "0 players" alone put people off)
+  mdOnline.querySelector('.mdCount').textContent = STORY ? 'Back to the shared world' : !net.online ? 'Playing solo (offline)'
+    : (n ? `${n} ${n === 1 ? 'player' : 'players'} in the world` : m ? `${m} in the menu: be the first in the world` : 'Be the first in the world today') + (n && m ? ` · ${m} in the menu` : '') + (fo ? ` · ${fo} ${fo === 1 ? 'friend' : 'friends'} on` : '');
+  ui.renderPlayers(document.getElementById('mmPlayers'), list, plAdd);
   const ns = net.story; // (storyLive in net.js: everyone with Story Mode open; null when it can't be read)
   mdStory.querySelector('.mdCount').textContent = ns == null || mdStory.classList.contains('soon') ? '' : `${ns} ${ns === 1 ? 'player' : 'players'} in story now`;
 }
 setInterval(refreshOnline, 1000);
+// the menu's Players & chat panel also lists your friends (src/web/sites/friends.js), with Join for those playing
+if (!STORY) {
+  const box = document.createElement('div'), msg = document.createElement('p'), list = document.createElement('div');
+  box.id = 'mmFriends'; msg.className = 'frNote'; msg.setAttribute('aria-live', 'polite');
+  box.append(msg, list); document.getElementById('mmOnline').append(box);
+  drawFriends(list, { menu: true, note: (t) => { msg.textContent = t; }, join: async (uid) => { if (starting || playing) return; await connecting; mmShow(null, true); fx.soundUi('confirm'); startGame('p:' + uid); } });
+}
+// ?join=<name> (the link the pause menu shares): once signed in, Play -> Online picks that player (src/meetup.js)
+let joinUid = null;
+{
+  const jn = STORY ? '' : meet.joinName();
+  if (jn) connecting.then(async () => {
+    for (let i = 0; i < 20 && !joinUid; i++) { joinUid = meet.uidByName(jn) || (account().guest ? null : (await friends.findPlayer(jn))?.uid || null); if (!joinUid) await new Promise((r) => setTimeout(r, 1500)); }
+    if (joinUid === net.uid) joinUid = null;
+    if (joinUid) playBtn.dataset.desc = `Join ${jn}: press Play, then Online, and you start next to them.`;
+  });
+}
 // Snapshots are applied once per frame, newest only: a hidden or frozen tab (no frames) otherwise works through its
 // whole backlog in one go when you come back. cops/{host}: only our group's host.
 let pendingCops = null, copsEmptyAt = 0;
@@ -4493,8 +4583,9 @@ function updateRemotes(dt) {
       if (r.lookKey === lk || !Array.isArray(p.c)) r.pRef = p; // (in a ragdoll: try again next frame)
     }
     const tb = bounty.amount(uid), ct = crews.tagOf(uid); // a contract on them: the price, in red, on their name tag; their crew's tag (crewmates in the crew colour, rivals at war in red)
-    const tk = `${tb}|${ct ? ct.k + ct.c + ct.mate + ct.ally + ct.rival : ''}${r.passive ? '|p' : ''}`; // (passive mode: a dove, in blue: src/passive.js)
-    if ((r.tagB || '0|') !== tk) { const vis = r.tag.visible; r.ch.g.remove(r.tag); disposeTag(r.tag); r.tag = nameTag((r.passive ? '\u{1F54A} ' : '') + (ct ? `[${ct.k}] ` : '') + (tb ? `${r.name} ${bounty.short(tb)}` : r.name), r.passive ? '#9ed8ff' : tb || ct?.rival ? '#ff4a3d' : (ct?.mate || ct?.ally) ? ct.c : '#ffffff'); r.tag.visible = vis; r.ch.g.add(r.tag); r.tagB = tk; }
+    const fr = friends.isFriend(uid); // (a friend: a green name tag)
+    const tk = `${tb}|${ct ? ct.k + ct.c + ct.mate + ct.ally + ct.rival : ''}${r.passive ? '|p' : ''}${fr ? '|f' : ''}`; // (passive mode: a dove, in blue: src/passive.js)
+    if ((r.tagB || '0|') !== tk) { const vis = r.tag.visible; r.ch.g.remove(r.tag); disposeTag(r.tag); r.tag = nameTag((r.passive ? '\u{1F54A} ' : '') + (ct ? `[${ct.k}] ` : '') + (tb ? `${r.name} ${bounty.short(tb)}` : r.name), r.passive ? '#9ed8ff' : tb || ct?.rival ? '#ff4a3d' : (ct?.mate || ct?.ally) ? ct.c : fr ? '#7ee79a' : '#ffffff'); r.tag.visible = vis; r.ch.g.add(r.tag); r.tagB = tk; }
     // full-rate records carry their velocity (s[24], s[25]): carry them on from where they were when it was sent,
     // since a walker who keeps going straight doesn't send anything new (netsync.js)
     const age = s.length > 25 && p.sAt ? Math.min(NET_LEAD, (performance.now() - p.sAt) / 1000) : 0;
@@ -5906,6 +5997,12 @@ phone.initPhone({
   map: () => { if (!playing || me.dead) return; document.exitPointerLock?.(); openPause('map'); }, // the phone's Map app
   openMap: () => { if (!playing) return; phone.shut(); document.exitPointerLock?.(); openPause('map'); }, // (the notification centre's tow / drop-off lines)
 });
+function imenuPlayers() { // everyone else online, nearest first (the I menu's Players and Friends)
+  return Object.entries(net.players).filter(([u]) => u !== net.uid).map(([uid, p]) => {
+    const r = remotes.get(uid), ct = crews.tagOf(uid), x = r ? (r.vehObj ? r.vehObj.x : r.x) : null, z = r ? (r.vehObj ? r.vehObj.z : r.z) : null;
+    return { uid, name: String(p?.n || 'Player'), tag: ct?.k || '', x, z, dist: x != null ? Math.hypot(x - me.x, z - me.z) : null };
+  }).sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9) || a.name.localeCompare(b.name));
+}
 // the interaction menu (I, src/imenu.js): everything it can do, through these
 imenu.initImenu({
   me: () => me, name: () => me.name, online: () => net.online && !STORY,
@@ -5936,14 +6033,12 @@ imenu.initImenu({
   distTo: (x, z) => Math.hypot(x - (me.veh ? me.veh.x : me.x), z - (me.veh ? me.veh.z : me.z)),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   hasWaypoint: () => !!waypoint, clearWaypoint: () => { waypoint = null; gpsRoute = null; },
-  players: () => Object.entries(net.players).filter(([u]) => u !== net.uid).map(([uid, p]) => {
-    const r = remotes.get(uid), ct = crews.tagOf(uid), x = r ? (r.vehObj ? r.vehObj.x : r.x) : null, z = r ? (r.vehObj ? r.vehObj.z : r.z) : null;
-    return { uid, name: String(p?.n || 'Player'), tag: ct?.k || '', x, z, dist: x != null ? Math.hypot(x - me.x, z - me.z) : null };
-  }).sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9) || a.name.localeCompare(b.name)),
+  players: () => imenuPlayers(),
   text: (uid, name) => phone.textPlayer(uid, name),
   // a player report goes to the admins' reports list (console: reports), with who and why
   report: (uid, name, why) => sendReport({ n: String(me.name || 'Player').slice(0, 40), m: `Player report: ${String(name).slice(0, 24)} (${uid}) · ${why}`.slice(0, 1000), v: String(UPDATES[0]?.v || '').slice(0, 12), w: String(W.areaAt(me.x, me.z)[0] || 'Quad Cities').slice(0, 40), x: Math.round(me.x), z: Math.round(me.z) }),
 });
+initFriendsMenu({ players: () => imenuPlayers(), waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; }, flash: (t) => ui.flashPrompt(t), text: (uid, name) => phone.textPlayer(uid, name), openWeb: (id) => phone.openWeb(id, null, 'phone') }); // I > Friends (src/friendsmenu.js)
 // (the name on a text is whatever its sender wrote: for someone who's online, the name everyone sees them under is used)
 ui.setFeedHook((t) => { t = String(t); if (/\$\d/.test(t)) noteWhy(t.replace(/\s*\(?[+-]?\$[\d,]+\)?/g, ' ').replace(/\s+/g, ' ').trim()); }); // feed lines with a dollar amount name what cash changes were for (others, like "X joined", never: review ECO-15)
 crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode). (Passive players don't count in a zone: they can't be fought.)
@@ -5964,6 +6059,8 @@ crewbiz.initCrewBiz({ // crew businesses (src/crewbiz.js; nothing in story mode)
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; }, crime: (type, x, z) => crime(type, x, 0, z),
   bank: () => eco.bank, payBank: (n, why) => payFromBank(n, why), enterRoom: (o) => enterRoom(biz.crewRoomStore(o)),
 });
+beats.initBeats({ uid: () => net.uid, name: () => me.name, ready: () => profileReady && !STORY, addBank: (n, why) => addBank(n, why), save: () => saveNow() }); // Spudify pay-outs (src/beats.js)
+book.initBook({ ready: () => profileReady, bank: () => eco.bank, pay: (n, why) => { if (eco.bank < n) return false; addBank(-n, why); return true; }, addBank: (n, why) => addBank(n, why), save: () => saveNow(), feed: (t) => ui.addFeed(t) }); // the sportsbook (src/book.js)
 snap.initSnap({ // Instasnap (src/snap.js; online only)
   me: () => me, name: () => me.name, playing: () => playing && net.online && !STORY,
   closePhone: () => phone.shut(), setCam: (y, p) => { camYaw = y; camPitch = p; }, face: (h) => { me.h = h; },
@@ -6158,7 +6255,7 @@ function updateHud(dt, t) {
     ui.el.crosshair.classList.toggle('off', me.dead || (!!me.veh && !(me.veh.T.tank && me.seat === 1) && (wk.kind !== 'gun' || ((me.veh.T.jet || me.veh.T.tank) && !me.seat))) || (!me.veh && wk.melee)); // (the jet and tank have their own sights: military.js)
     ui.setClock(clockText(), weather.weather, weather.night > 0.5);
     if (area !== lastArea) { lastArea = area; setArea(area); } // presence: where you are, for everyone's player list
-    if (!ui.el.pause.hidden) ui.setPlayers(playerRows(), net.online);
+    if (!ui.el.pause.hidden) ui.setPlayers(playerRows(), net.online, meet.joinLink(account().guest ? '' : account().name || me.name), plAdd);
   }
   const prompt = robberyPrompt || (me.seat && me.veh ? `Passenger · ${nameOf(me.veh.driver)} is driving` : ''); // no key hints: the Controls tab explains E, Tab and the rest
   ui.setPrompt(prompt, robberyPrompt && prompt === robberyPrompt ? robberyBar : null);

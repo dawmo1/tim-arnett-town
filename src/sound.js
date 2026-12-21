@@ -120,6 +120,9 @@ export function unlockAudio() {
   } catch { ac = null; }
 }
 export const audio = () => ({ ac, noise, out: ac ? out() : null });
+// the UI bus (not muffled underwater, not positional; the master volume still applies): music the player makes on the
+// phone (src/beatsynth.js: the beat maker and the streaming site)
+export const uiOut = () => (ac ? (graph(), uiBus) : null);
 
 // ---------- listener: the camera ----------
 let cam = null; const L = { x: 0, z: 0, rx: 1, rz: 0, vx: 0, vz: 0, t: 0 };

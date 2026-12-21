@@ -11,6 +11,7 @@ import * as races from '../../races.js';
 import * as dailies from '../../dailies.js';
 import * as boards from '../../boards.js';
 import * as crews from '../../crews.js';
+import { isFriend } from '../../friends.js';
 import { STORY } from '../../story/mode.js';
 
 let tab = 'jobs', msg = '', msgBad = false, mkKind = 'rand', mkFee = 0, mkLaps = 1, board = 'heists', boardRows = null, boardFor = '', boardAt = 0;
@@ -49,12 +50,12 @@ function coop(b, said) {
       : K.btn('Join', { off: !!j.why, on: () => said(jobnet.join(j.id), `Joined ${j.n}'s job.`) })))));
   if (mine) {
     b.append(K.heading('Invite someone to your job'));
-    const others = Object.entries(net.players).filter(([u, p]) => u !== net.uid && p && Array.isArray(p.s)).sort((x, y) => (crews.mate(y[0]) - crews.mate(x[0])) || String(x[1].n).localeCompare(String(y[1].n))).slice(0, 24);
+    const others = Object.entries(net.players).filter(([u, p]) => u !== net.uid && p && Array.isArray(p.s)).sort((x, y) => (crews.mate(y[0]) - crews.mate(x[0])) || (isFriend(y[0]) - isFriend(x[0])) || String(x[1].n).localeCompare(String(y[1].n))).slice(0, 24);
     if (!others.length) b.append(K.empty('Nobody else is playing right now'));
-    else b.append(K.list(...others.map(([u, p]) => K.row(String(p.n || 'Player').slice(0, 20), crews.mate(u) ? 'Crewmate' : 'Player',
+    else b.append(K.list(...others.map(([u, p]) => K.row(String(p.n || 'Player').slice(0, 20), crews.mate(u) ? 'Crewmate' : isFriend(u) ? 'Friend' : 'Player',
       K.btn('Invite', { kind: 'secondary', on: () => said(jobnet.invite(u), `Invite sent to ${String(p.n || 'them').slice(0, 16)}.`) })))));
   }
-  b.append(K.foot(`Walk up to someone's blue + on the map and press E, or join from here or the I menu. Everyone who helps (${jobnet.PART_S} s near it) is paid: two players get 60% of the job's pay each, three 50%, four 45%. Heist setups: crewmates only, ${money(jobnet.SETUP_HELP)} to each helper.`));
+  b.append(K.foot(`Crewmates and friends can join from anywhere; anyone else within 300 m. Walk up to someone's blue + on the map and press E, or join from here or the I menu. Everyone who helps (${jobnet.PART_S} s near it) is paid: two players get 60% of the job's pay each, three 50%, four 45%. Heist setups: crewmates only, ${money(jobnet.SETUP_HELP)} to each helper.`));
 }
 
 function raceTab(b, said, api) {

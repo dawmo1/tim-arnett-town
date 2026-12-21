@@ -17,6 +17,7 @@
 // everyone, unpaid (the job's state lives in the host's game).
 import { net, roomDb, fbDb, sendEvent } from './net.js';
 import * as crews from './crews.js';
+import { isFriend } from './friends.js';
 import { K, mission, clearMission, marker, dropMarker, moveMarker, timer, text as phoneText } from './events/kit.js';
 import { walkers, addPuppet, dropMirror } from './npc.js';
 import { packPed, unpackPed, pedDue, r1 } from './netsync.js';
@@ -68,7 +69,7 @@ export function joinBlock(id) {
   if (mine) return 'You\'re already in a job.';
   if (members(j).length >= MAX_IN - 1) return 'That job is full.';
   if (HEIST.has(j.k) && (!j.c || crews.myId() !== j.c)) return 'Only their crew can help with a heist setup.';
-  const near = dist(j.x, j.z) < JOIN_R, mate = !!j.c && crews.myId() === j.c || crews.mate(j.by);
+  const near = dist(j.x, j.z) < JOIN_R, mate = !!j.c && crews.myId() === j.c || crews.mate(j.by) || isFriend(j.by); // (crewmates and friends join from anywhere)
   if (!near && !mate && !invited.has(id)) return 'Get closer to join (or get an invite).';
   return '';
 }

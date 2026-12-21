@@ -10,6 +10,7 @@ import * as crews from './crews.js';
 import * as snap from './snap.js'; // (snaps: reported Instasnap posts)
 import { applyEcon, odds, oddsRecord } from './econ.js';
 import { econCommands } from './adminecon.js';
+import { musicCommands } from './adminmusic.js';
 import { describe as luckLine } from './luck.js'; // casino luck (src/luck.js) // odds / stock / econ: hidden economy rebalancing
 
 // cheat state main.js reads every frame
@@ -472,6 +473,7 @@ const CMDS = {
     } catch (e) { err('Could not read the saves: ' + (/permission|index/i.test(e.code || e.message || '') ? 'refused (publish the new database rules: admins need to read the saves list)' : e.code || e.message)); }
   } },
   ...econCommands({ print, ok, err }), // odds, stock, econ (src/adminecon.js)
+  ...musicCommands({ print, ok, err }), // tracks, trackdel, trackok: Spudify moderation (src/adminmusic.js)
   crews: { a: 1, use: '[part of a name]', help: 'List crews: tag, name, members, id', run(a) {
     const l = a.length ? crews.findCrew(a.join(' ')) : crews.list().map((c) => ({ id: c.id, n: c.n, k: c.k, mc: c.mc }));
     if (!l.length) return print(crews.ready() ? 'No crews found.' : 'Crews are still loading (or unavailable).', 'dim');

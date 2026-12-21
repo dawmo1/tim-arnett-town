@@ -35,6 +35,7 @@ export function econCommands({ print, ok, err }) {
       [`Slots      pay x${short(o.sp)}, win chance x${short(o.sw)}   RTP ${pctS(sR)}  (normal ${pctS(slotsRtp(SL.r0, SL.p, DEF))}, fair paytable ${pctS(SL.r0)})`, o.sp !== DEF.sp || o.sw !== DEF.sw ? 'ok' : ''],
       [`Blackjack  dealer tilt ${short(o.bj)}${o.all !== 1 ? `, wins pay x${short(o.all)}` : ''}   RTP ${pctS(b)} with basic strategy  (normal ${pctS(bjRtp(DEF))})`, o.bj !== DEF.bj ? 'ok' : ''],
       [`Roulette   pay x${short(o.rp)}, tilt ${short(o.re)}   RTP ${pctS(red)} on red, ${pctS(one)} on a number  (normal ${pctS(rouletteRtp(18 / 37, 2, DEF))} / ${pctS(rouletteRtp(1 / 37, 36, DEF))})`, o.rp !== DEF.rp || o.re !== DEF.re ? 'ok' : ''],
+      [`Sportsbook house margin ${(o.bk * 100).toFixed(1)}%   about ${pctS(1 / (1 + o.bk))} returned on a single  (normal ${(DEF.bk * 100).toFixed(1)}%)`, o.bk !== DEF.bk ? 'ok' : ''],
       [`Wheel      weights ${wTxt}   ${usd(wa)} a free spin on average  (normal ${usd(wheelAvg(PRIZES, DEF_WH))})`, !sameWh(o.wh, DEF_WH) ? 'ok' : ''],
     ];
   }
@@ -50,8 +51,8 @@ export function econCommands({ print, ok, err }) {
     for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (f(m) < goal) lo = m; else hi = m; }
     return Math.round(((lo + hi) / 2) * 1000) / 1000;
   }
-  const GAME = { slots: 'slots', slot: 'slots', blackjack: 'bj', bj: 'bj', roulette: 'roulette', rl: 'roulette', wheel: 'wheel', lucky: 'wheel' };
-  const ODDS_USE = 'odds  ·  odds reset  ·  odds all <x>  ·  odds cap <$ | off>  ·  odds slots <win x | pay x | rtp %>  ·  odds blackjack <tilt -1..1 | rtp %>  ·  odds roulette <tilt -1..1 | pay x | rtp %>  ·  odds wheel <prize> <weight> | luck <x> | avg <$>  ·  odds <game> reset';
+  const GAME = { book: 'book', sportsbook: 'book', sports: 'book', slots: 'slots', slot: 'slots', blackjack: 'bj', bj: 'bj', roulette: 'roulette', rl: 'roulette', wheel: 'wheel', lucky: 'wheel' };
+  const ODDS_USE = 'odds  ·  odds reset  ·  odds all <x>  ·  odds cap <$ | off>  ·  odds slots <win x | pay x | rtp %>  ·  odds blackjack <tilt -1..1 | rtp %>  ·  odds roulette <tilt -1..1 | pay x | rtp %>  ·  odds wheel <prize> <weight> | luck <x> | avg <$>  ·  odds book <margin %>  ·  odds <game> reset';
   const oddsCmd = { a: 1, use: '[game] [setting] [value] | reset', help: 'Casino odds for everyone, hidden (help odds for the settings)', long: [
     'odds: every setting and the expected return (RTP) of each game. Changes reach every player at once; nobody is told.',
     'odds reset: everything back to normal.   odds <game> reset: one game.',
@@ -60,6 +61,7 @@ export function econCommands({ print, ok, err }) {
     'odds slots 0.8: win chance x0.8 (hidden: some winning spins are drawn again before the reels stop; above 1, some losing ones).   odds slots pay 0.9: paytable x0.9 (shows).   odds slots rtp 90: sets the win chance to hit 90%.',
     'odds blackjack 0.1: the dealer gets the better of two cards on 10% of his hits (hidden; 0.1 is about -2.6% RTP).   odds blackjack rtp 97.',
     'odds roulette 0.1: 10% of spins that would pay the player are spun again in secret (hidden).   odds roulette pay 0.95 (column labels show it).   odds roulette rtp 95 (solved for red).',
+    'odds book 8: the sportsbook prices every market 8% under fair (normal 6; 0 = fair odds). Shows in the prices; bets already placed keep theirs.',
     'odds wheel 25000 0.3: the $25,000 segment comes up 30% as often.   odds wheel luck 0.8: bigger prizes rarer.   odds wheel avg 1500: solved to average $1,500 a spin.',
   ], async run(a) {
     await games();
@@ -73,8 +75,13 @@ export function econCommands({ print, ok, err }) {
     const g = GAME[g0];
     if (!g) return err(ODDS_USE);
     if (s1 === 'reset') {
-      if (g === 'slots') { o.sp = DEF.sp; o.sw = DEF.sw; } else if (g === 'bj') o.bj = DEF.bj; else if (g === 'roulette') { o.rp = DEF.rp; o.re = DEF.re; } else o.wh = { ...DEF_WH };
+      if (g === 'book') o.bk = DEF.bk; else if (g === 'slots') { o.sp = DEF.sp; o.sw = DEF.sw; } else if (g === 'bj') o.bj = DEF.bj; else if (g === 'roulette') { o.rp = DEF.rp; o.re = DEF.re; } else o.wh = { ...DEF_WH };
       return save(o, `${g0} back to normal`);
+    }
+    if (g === 'book') {
+      let v = num(s1); if (v === null || v < 0) return err('odds book <margin %>   (6 = normal, 0 = fair odds, up to 50)');
+      v /= 100; // (always a percent: 6 = 6%)
+      o.bk = Math.round(lim('bk', v) * 1000) / 1000; return save(o, `Sportsbook margin ${(o.bk * 100).toFixed(1)}%`);
     }
     if (g === 'slots') {
       if (s1 === 'pay') { const v = num(s2); if (v === null || v < 0) return err('odds slots pay <multiplier>'); o.sp = lim('sp', v); return save(o, `Slots pay x${short(o.sp)}`); }
