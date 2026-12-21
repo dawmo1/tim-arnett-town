@@ -18,7 +18,10 @@ import './sites/cashtapp.js'; // send / request money between players (paytx.js)
 import './sites/craigslot.js'; // Craig's Lot: players buy and sell cars (carmkt.js)
 import './sites/looseends.js'; // contracts (bounties) on other players (bounty.js)
 import './sites/stocks.js'; // BargeX: stocks and crypto (market.js)
-import './sites/moonbarge.js'; // Moonbarge: player meme coins (memecoins.js)
+import './sites/moonbarge.js';
+import './sites/cornloops.js'; // Cornfield Loops: the beat maker (beatsynth.js, beats.js; online only)
+import './sites/spudify.js'; // Spudify: post beats, $5 a listen (beats.js; online only)
+import './sites/bettendorf.js'; // BETtendorf Sportsbook (book.js; 18+) // Moonbarge: player meme coins (memecoins.js)
 import './sites/tattler.js';
 import './sites/bridge.js';
 import './sites/dale.js';

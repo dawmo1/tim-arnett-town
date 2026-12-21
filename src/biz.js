@@ -809,6 +809,7 @@ function manageItems(id) {
     { label: `Sell ${s.T.product}`, sub: 'Drive the van out front to a buyer. Paid into your bank', tag: fmt(st.value), ok: () => st.stock >= 3 && !jobOn(), act: () => { const e = startSell(id); if (e) done(e); else { ctx.closeShop(); ctx.leaveRoom(); } } },
   ];
   if (st.front) out.push({ label: 'Empty the safe', sub: `Front income waiting (holds up to ${fmt(st.safeCap)}). Goes into your bank`, tag: fmt(st.safe), ok: () => st.safe >= 1, act: () => done(collect(id)) });
+  if (!STORY) out.push({ label: 'Make beats', sub: 'Cornfield Loops on the big screen: make a beat, post it to Spudify', tag: '', ok: () => true, act: () => { ctx.closeShop(); import('./web/browser.js').then((w) => w.openWeb('cornloops', null, 'laptop')); } });
   for (const U of UPGRADES) out.push({ label: `${U.name} upgrade`, sub: U.sub, tag: st.u & U.bit ? 'Owned' : fmt(s.T.price * U.cost), ok: () => !(st.u & U.bit), act: () => done(upgrade(id, U.bit)) });
   return out;
 }

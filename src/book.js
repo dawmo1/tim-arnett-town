@@ -28,7 +28,7 @@ export const LEAGUES = [
     teams: [['Quad City Combines', 'QCC', 1.18], ['Davenport Steamwheelers', 'DSW', 1.06], ['Moline Tractors', 'MTR', 1.1], ['Rock Island Arsenal', 'RIA', 1.0], ['Bettendorf Bridgemen', 'BBM', 0.9], ['Milan Mudcats', 'MIL', 0.86], ['Coal Valley Miners', 'CVM', 0.95], ['Port Byron Pilots', 'PBP', 0.93]] },
   { id: 'b', name: 'Mississippi Valley Baseball', short: 'MVB', sport: 'baseball', icon: '⚾', off: 20, dur: 16, base: 4.4, home: 1.05, ot: 1, per: ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'], otName: 'Extras',
     teams: [['Quad Cities River Hogs', 'QRH', 1.12], ['Davenport Lockmasters', 'DLM', 1.05], ['Moline Muskies', 'MMU', 1.0], ['Rock Island Islanders', 'RII', 1.08], ['Bettendorf Bluffs', 'BBL', 0.95], ['Colona Catfish', 'COL', 0.88], ['Riverdale Rapids', 'RIV', 0.93], ['Andalusia Ferrymen', 'AND', 0.96]] },
-  { id: 'k', name: 'Quad Hoops Association', short: 'QHA', sport: 'basketball', icon: '🏀', off: 30, dur: 14, base: 104, home: 1.025, ot: 5, per: ['Q1', 'Q2', 'Q3', 'Q4'], otName: 'OT',
+  { id: 'k', name: 'Quad Hoops Association', short: 'QHA', sport: 'basketball', icon: '🏀', off: 30, dur: 14, base: 104, home: 1.012, k: 0.14, ot: 5, per: ['Q1', 'Q2', 'Q3', 'Q4'], otName: 'OT',
     teams: [['Davenport Riverkings', 'DRK', 1.06], ['Moline Mallards', 'MML', 1.03], ['Rock Island Raptors', 'RIR', 1.0], ['Bettendorf Bobcats', 'BBC', 0.97], ['East Moline Express', 'EME', 1.01], ['Quad City Corn Dogs', 'QCD', 0.95], ['Silvis Sprockets', 'SSP', 0.98], ['Eldridge Elks', 'ELK', 0.96]] },
 ];
 export const leagueOf = (id) => LEAGUES.find((L) => L.id === id);
@@ -80,7 +80,7 @@ function poissonBig(lam, lo, hi) {
 }
 // a team's points distribution (array index = points) and its scoring rate(s)
 function dist(L, R, Ro, home) {
-  const s = Math.sqrt(R / Ro) * (home ? L.home : 1 / Math.sqrt(L.home));
+  const s = Math.pow(R / Ro, L.k || 0.5) * (home ? L.home : 1 / Math.sqrt(L.home)); // (k: how much strength moves the scoring rate)
   if (L.sport === 'football') {
     const td = L.base * s, fg = L.fg * Math.sqrt(s), pt = poisson(td, 12), pf = poisson(fg, 9), out = new Array(7 * 12 + 3 * 9 + 1).fill(0);
     for (let a = 0; a <= 12; a++) for (let b = 0; b <= 9; b++) out[7 * a + 3 * b] += pt[a] * pf[b];

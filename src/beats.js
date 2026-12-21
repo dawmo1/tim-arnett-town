@@ -22,7 +22,7 @@ const DAY = 86400000;
 const DKEY = 'tat-beats', SEEN = 'tat-beatpay';
 let ctx = null;
 // main.js: { uid(), name(), ready() (the profile is loaded: banking sticks), addBank(n, why), save(), feed(text) }
-export function initBeats(c) { ctx = c; setInterval(tick, 3000); }
+export function initBeats(c) { ctx = c; setInterval(tick, 1000); }
 export const online = () => !STORY && !!fbDb() && !!net.uid;
 export const isAccount = () => { try { return !account().guest; } catch { return false; } };
 export const myUid = () => net.uid;
@@ -168,10 +168,19 @@ export async function payListen(id, artist, tries = 2) {
 
 // ---------- the artist's side: banking what listeners paid ----------
 let seen = []; try { seen = JSON.parse(localStorage.getItem(SEEN) || '[]') || []; } catch { seen = []; }
-let payRef = null, payUid = '', batch = { n: 0, a: 0, t: 0 };
+let payRef = null, payUid = '', pend = { ids: [], a: 0 };
 function remember(id) { seen.push(id); if (seen.length > 400) seen.splice(0, seen.length - 400); try { localStorage.setItem(SEEN, JSON.stringify(seen)); } catch { /* private mode */ } }
+// pay-outs that came in during the last second go into the bank as one deposit (one feed line, one statement line)
+function flush() {
+  if (!pend.ids.length || !ctx?.ready?.()) return;
+  const { ids, a } = pend; pend = { ids: [], a: 0 };
+  for (const id of ids) remember(id);
+  ctx.addBank(a, `Spudify: ${ids.length} listen${ids.length > 1 ? 's' : ''}`);
+  try { ctx.save?.(); } catch { /* ignore */ }
+  const d = fbDb(); if (d && payRef) for (const id of ids) d.M.remove(d.M.child(payRef, id)).catch(() => {});
+}
 function tick() {
-  if (batch.n && Date.now() - batch.t > 2500) { ctx?.feed?.(`Spudify: ${batch.n} new listen${batch.n > 1 ? 's' : ''}, +$${batch.a} into your bank`); batch = { n: 0, a: 0, t: 0 }; }
+  flush();
   if (!ctx || !online() || !ctx.ready?.()) return;
   if (payRef && payUid === net.uid) return;
   const { M, db } = fbDb();
@@ -179,18 +188,10 @@ function tick() {
   M.onChildAdded(payRef, (s) => got(s.key, s.val()), () => { payRef = null; }); // (refused: the rules aren't published yet; tried again next tick)
 }
 function got(id, r) {
-  const { M } = fbDb() || {};
-  const drop = () => { if (M && payRef) M.remove(M.child(payRef, id)).catch(() => {}); };
-  if (seen.includes(id)) { drop(); return; }
-  if (!r || typeof r !== 'object') return;
-  remember(id);
+  if (seen.includes(id)) { const d = fbDb(); if (d && payRef) d.M.remove(d.M.child(payRef, id)).catch(() => {}); return; } // (banked; the delete didn't go through last time)
+  if (!r || typeof r !== 'object' || pend.ids.includes(id)) return;
   const a = Math.floor(+r.a || 0);
-  if (a >= 1 && a <= PAY) {
-    ctx.addBank(a, 'Spudify listens');
-    batch.n++; batch.a += a; batch.t = Date.now();
-    try { ctx.save?.(); } catch { /* ignore */ }
-  }
-  drop();
+  if (a >= 1 && a <= PAY) { pend.ids.push(id); pend.a += a; } else { remember(id); }
 }
 
 // ---------- admin console (src/adminmusic.js) ----------

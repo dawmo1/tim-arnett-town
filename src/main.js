@@ -95,6 +95,8 @@ import { initDms, sendDm } from './dms.js'; // texts between players (the phone'
 import { clothesMenu } from './clothesmenu.js'; // the clothing shop by category
 import { initGuide } from './guide.js'; // the phone's cast as a guide: first-day texts, tips, reactions
 import * as ladder from './ladder.js'; // the goals ladder (the phone's Goals app)
+import * as beats from './beats.js'; // Spudify: posted beats and paid listens (src/web/sites/spudify.js, cornloops.js)
+import * as book from './book.js'; // BETtendorf Sportsbook: fixtures, odds, bets (saved as sb; src/web/sites/bettendorf.js)
 import * as luck from './luck.js'; // hidden per-player casino luck (beginner's luck, the big-bet bite; saved as lk)
 import * as crews from './crews.js'; // crews, turf and wars (the phone's Crew app, the pause map's TURF view)
 import * as crewbiz from './crewbiz.js'; // crew businesses (the Crew app's Business tab)
@@ -1508,6 +1510,7 @@ function applyProfile(p) {
   if (Array.isArray(p.done)) eco.done = new Set(p.done.filter((g) => GOALS.some((x) => x.id === g)));
   ladder.setData(p.gl); // (the goals ladder: missing in older saves = none done)
   luck.setData(p.lk); // (casino luck: missing = a new gambler)
+  book.setData(p.sb); // (sportsbook bets: missing = none; open ones settle once their games are over)
   if (Array.isArray(p.wo)) { me.owned = new Set([...START_OWNED, ...p.wo.filter((i) => Number.isInteger(i) && i >= 0 && i < WEAPONS.length)]); if (!me.owned.has(me.weapon)) selectWeapon(2); } // (0.9.00: weapons you bought)
   if (p.gm !== undefined) setGunMods(p.gm); // (gun store parts, before the ammo: a bigger mag holds more)
   if (Array.isArray(p.ammo)) WEAPONS.forEach((w, i) => { if (!w.melee && Number.isFinite(p.ammo[i * 2])) me.ammo[i] = { mag: clamp(p.ammo[i * 2] | 0, 0, w.mag || 99), res: clamp(p.ammo[i * 2 + 1] | 0, 0, 99999) }; });
@@ -1527,7 +1530,7 @@ function profileNow() {
     savedPos = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, h: Math.round(angDiff(0, v ? v.h : me.h) * 100) / 100, s: odd ? 1 : 0 };
   }
   const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? Math.min(99999, a.res | 0) : 0); }); // (the rules allow up to 100000)
-  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), cl: cashLog(), gl: ladder.data(), lk: luck.data(), t: Date.now() };
+  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), cl: cashLog(), gl: ladder.data(), lk: luck.data(), sb: book.data(), t: Date.now() };
   if (savedPos) p.pos = savedPos;
   if (eco.chips > 0) p.chp = eco.chips;
   { const gm = gunmods.data(); if (gm.length) p.gm = gm; } // (gun store parts)
@@ -1585,7 +1588,7 @@ function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile 
 initUpdater({ idle: () => idleOff, playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, hard: () => inCombat() || heist.busy() || cheist.busy(), save: () => { noFine = true; saveNow(); } }); // new builds reload everyone (not the player's doing: no combat-log fine) (src/updater.js)
 function tickProfile(dt) {
   if (eco.cash !== lastCash || eco.bank !== lastBank) { const done = takeLogged(); if (eco.cash !== lastCash && profileReady && lastCash !== null) logCash(eco.cash - lastCash - done); lastCash = eco.cash; lastBank = eco.bank; markDirty(); } // (addCash logs its own change at once; this catches the rest)
-  if (biz.takeDirty() || ladder.takeDirty() || luck.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
+  if (biz.takeDirty() || ladder.takeDirty() || luck.takeDirty() || book.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
   // chips: a drop of $10k+ (a big bet going down) is saved at once, so closing the game mid-spin can't undo a loss
   if (eco.chips !== lastChips) { const big = profileReady && lastChips !== null && lastChips - eco.chips >= 10000; lastChips = eco.chips; if (big) { saveNow(); return; } markDirty(); }
   if (dirtyT > 0 && (dirtyT -= dt) <= 0) saveNow();
@@ -5962,6 +5965,8 @@ crewbiz.initCrewBiz({ // crew businesses (src/crewbiz.js; nothing in story mode)
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; }, crime: (type, x, z) => crime(type, x, 0, z),
   bank: () => eco.bank, payBank: (n, why) => payFromBank(n, why), enterRoom: (o) => enterRoom(biz.crewRoomStore(o)),
 });
+beats.initBeats({ uid: () => net.uid, name: () => me.name, ready: () => profileReady && !STORY, addBank: (n, why) => addBank(n, why), save: () => saveNow() }); // Spudify pay-outs (src/beats.js)
+book.initBook({ ready: () => profileReady, bank: () => eco.bank, pay: (n, why) => { if (eco.bank < n) return false; addBank(-n, why); return true; }, addBank: (n, why) => addBank(n, why), save: () => saveNow(), feed: (t) => ui.addFeed(t) }); // the sportsbook (src/book.js)
 snap.initSnap({ // Instasnap (src/snap.js; online only)
   me: () => me, name: () => me.name, playing: () => playing && net.online && !STORY,
   closePhone: () => phone.shut(), setCam: (y, p) => { camYaw = y; camPitch = p; }, face: (h) => { me.h = h; },
