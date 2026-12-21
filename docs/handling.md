@@ -117,3 +117,7 @@ runway (Quad City International's 9/27, plus any runways the map lists) its dist
 and HIGH / ON PATH / LOW against a 3° glide path to 250 m past the threshold (`planes.js` `approach`, `ui.js`
 `setSpeedo`). Rollout: with the throttle closed the plane slows at 1.2 m/s² (was 0.4) and S brakes once the lever is
 under 15% (it waited for exactly 0). Crash thresholds unchanged.
+
+## Steering, round 2 (2026-12-21)
+
+`TAN_LOCK` 0.68, `TURN_K` 1.25 (the wheel asks for more turn), the ask falls 25% by top speed (was 35%), the soft cornering limit `STEER_GRIP` 1.12x `latGOf`, yaw response grip x 2.5. Steady latG is now about 12-15% over the real-car bands in the bench (on purpose: Dain found the steering slow); turning radii are 10-15% tighter. Sedan: turn radius 4.5 m, 1.57 g (was 5.3 m, 1.37 g).
