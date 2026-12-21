@@ -2261,3 +2261,64 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .glProg { position: relative; height: 16px; border-radius: 8px; background: #262b33; overflow: hidden; margin-top: 6px; }
 .glProg span { position: absolute; inset: 0; text-align: center; font-size: 11px; line-height: 16px; color: #fff; font-weight: 700; }
 .glFoot { color: #7d858f; font-size: 13px; text-align: center; margin-top: 16px; }
+/* Phase 10 scope types (gunmods.js scopeView): night vision brightens and greens the view, thermal is a hot-white contrast look */
+#scopeOv.fxnv { backdrop-filter: brightness(2.6) contrast(1.15) grayscale(1) sepia(1) hue-rotate(58deg) saturate(2.4); -webkit-backdrop-filter: brightness(2.6) contrast(1.15) grayscale(1) sepia(1) hue-rotate(58deg) saturate(2.4); }
+#scopeOv.fxth { backdrop-filter: grayscale(1) invert(.08) contrast(2.4) brightness(1.35) sepia(.35); -webkit-backdrop-filter: grayscale(1) invert(.08) contrast(2.4) brightness(1.35) sepia(.35); }
+#scopeOv.fxnv svg path, #scopeOv.fxnv svg circle { stroke: #9dff9a; }
+#scopeOv.fxth svg path, #scopeOv.fxth svg circle { stroke: #ff3b2f; }
+/* Phase 10 weapon wheel (WHL-01, src/wheel.js): GTA V style ring of eight slices, the picked one lit, pictures, number
+   keys, dots per gun owned in it and a favourite star; extra cards (stash, wardrobe, radio, armor) under the ring */
+.wSlices { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.wSl { fill: rgba(10, 14, 20, .66); stroke: rgba(255,255,255,.14); stroke-width: .5; cursor: pointer; transition: fill .1s, stroke .1s; }
+.wSl.empty { fill: rgba(10, 14, 20, .38); }
+.wSl.cur { stroke: var(--wa); stroke-width: .9; }
+.wSl.sel { fill: rgba(236, 242, 246, .9); stroke: #fff; stroke-width: 1; }
+#wheel .wGuide circle:not(.in) { display: none; }
+#wheel.isStash .wGuide circle:not(.in) { display: inline; }
+.wSlice { position: absolute; width: 22cqw; height: 15cqw; transform: translate(-50%, -50%); display: grid; grid-template-rows: auto 1fr auto auto; justify-items: center;
+  color: #eef2f5; pointer-events: none; text-align: center; line-height: 1.05; }
+.wSlice .r { font-size: 1.9cqw; font-weight: 600; letter-spacing: .25cqw; text-transform: uppercase; color: rgba(255,255,255,.6); white-space: nowrap; }
+.wSlice svg { width: 17cqw; height: 100%; min-height: 0; filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
+.wSlice .n { font-size: 2.2cqw; font-weight: 600; font-variant-numeric: tabular-nums; min-height: 1.05em; }
+.wSlice .n i { font-style: normal; opacity: .55; }
+.wSlice .num { position: absolute; left: 1.4cqw; top: .2cqw; font-size: 1.8cqw; font-weight: 700; color: rgba(255,255,255,.5); }
+.wSlice .fav { position: absolute; right: 1.6cqw; top: 0; font-size: 2.2cqw; color: #f5c542; font-weight: 400; }
+.wSlice .d { display: flex; gap: .7cqw; justify-content: center; margin-top: .3cqw; }
+.wSlice .d i { width: .9cqw; height: .9cqw; border-radius: 50%; background: rgba(255,255,255,.3); }
+.wSlice .d i.on { background: var(--wa); }
+.wSlice.empty { opacity: .35; }
+.wSlice.sel { color: #14181d; }
+.wSlice.sel .r, .wSlice.sel .num { color: rgba(20,24,29,.65); }
+.wSlice.sel svg { filter: none; }
+.wSlice.sel .d i { background: rgba(20,24,29,.25); }
+.wSlice.sel .d i.on { background: #1d6f80; }
+.wCards.pop .wSlice { animation: wCardIn .24s cubic-bezier(.2, .9, .25, 1.2) backwards; }
+.wPtr.off { opacity: 0; }
+.wPtr i { top: -21.8cqw; }
+.hub .wParts { display: flex; flex-wrap: wrap; gap: .6cqw; justify-content: center; margin: 1cqw auto 0; width: 50cqw; }
+.hub .wParts span { font-size: 1.75cqw; font-weight: 600; letter-spacing: .12cqw; text-transform: uppercase; color: #cfe9ee; background: rgba(95,185,201,.18); box-shadow: inset 0 0 0 1px rgba(95,185,201,.4); padding: .3cqw .8cqw; border-radius: .6cqw; white-space: nowrap; }
+#wheel .hub { width: 36cqw; }
+#wheel .hub .wRole { font-size: 1.9cqw; letter-spacing: .35cqw; }
+#wheel .hub .wName { font-size: 5.2cqw; margin: .3cqw 0 .6cqw; }
+#wheel .hub .wAmmo { font-size: 3.6cqw; }
+#wheel .hub .wAmmo em { font-size: 1.9cqw; }
+#wheel .hub .wParts { width: 34cqw; gap: .5cqw; margin-top: .8cqw; }
+#wheel .hub .wParts span { font-size: 1.55cqw; padding: .2cqw .6cqw; }
+#wheel .hub .wStats { width: 27cqw; margin-top: .9cqw; }
+#wheel .hub .wStats div { grid-template-columns: 11cqw 1fr; font-size: 1.6cqw; margin: .45cqw 0; letter-spacing: .15cqw; }
+#wheel .hub .wStats i { height: .7cqw; }
+#wheel > .wHint { display: block; margin: 0; min-height: 1.2em; font-size: clamp(10px, 1.6vmin, 13px); font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: rgba(255,255,255,.65); text-shadow: 0 1px 2px rgba(0,0,0,.7); text-align: center; }
+.wExtra { display: flex; gap: clamp(4px, 1vmin, 10px); justify-content: center; flex-wrap: wrap; max-width: min(620px, 94vw); }
+.wExtra:empty { display: none; }
+.wX { position: relative; width: clamp(84px, 13vmin, 118px); height: clamp(58px, 9vmin, 80px); display: grid; grid-template-rows: 1fr auto auto; justify-items: center; align-items: end; gap: 1px;
+  padding: 5px 6px 5px; border: 0; border-radius: 8px; cursor: pointer; color: #eef2f5; font: inherit; background: rgba(10,14,20,.7); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); transition: background .1s, color .1s, transform .1s; }
+.wX svg { width: 70%; height: 100%; min-height: 0; }
+.wX .r { font-size: clamp(10px, 1.5vmin, 12px); font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: rgba(255,255,255,.6); }
+.wX .n { font-size: clamp(10px, 1.5vmin, 12px); font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wg); }
+.wX .bar { position: absolute; left: 8px; right: 8px; bottom: 3px; height: 2px; background: rgba(255,255,255,.15); }
+.wX .bar b { display: block; height: 100%; background: #6fb6ff; }
+.wX.none { opacity: .5; }
+.wX.sel { background: rgba(244,247,250,.95); color: #14181d; transform: translateY(-2px); }
+.wX.sel .r { color: rgba(20,24,29,.6); }
+.wX.sel .n { color: #2f7d2b; }
+@media (max-width: 520px) { .wSlice .r { font-size: 2.3cqw; letter-spacing: .1cqw; } .wSlice .num, .wSlice .fav { font-size: 2.4cqw; } .wTabs button { padding: 6px 10px 5px; letter-spacing: 1px; } }

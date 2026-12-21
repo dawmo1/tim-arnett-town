@@ -86,7 +86,7 @@ import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import { cleanDec, shareImages } from './decals.js';
 import * as phone from './phone.js';
 import * as pay from './paytx.js';
-import { STORY, switchMode } from './story/mode.js'; // story mode: offline, its own save (docs/story.md)
+import { STORY, switchMode, skey } from './story/mode.js'; // story mode: offline, its own save (docs/story.md)
 import * as storyOff from './story/off.js';
 // story mode's code (missions, side jobs, rage...) only in story mode; online a stand-in with the same names (review PRF-07)
 const story = STORY ? await import('./story/index.js') : storyOff;
@@ -128,6 +128,8 @@ import { createWheel } from './wheel.js';
 import { initDealers, updateDealers, useDealer, offer as offerDrugs, dealerBlips } from './dealers.js';
 import * as biz from './biz.js';
 import * as gunmods from './gunmods.js';
+import * as gunbench from './gunbench.js';
+import * as gamepad from './gamepad.js'; // controllers (Phase 10) // the gunsmith bench in your garage (Phase 10)
 import * as egg from './daleegg.js'; // Uncle Dale's alien easter egg + the raygun
 import * as ray from './raygun.js';
 import * as passive from './passive.js'; // passive mode (Phase 4): no player damage either way
@@ -536,7 +538,9 @@ ui.drawMapBase();
 ui.setTurfs(GANGS);
 // the weapon wheel (src/wheel.js), with the drug stash as one of its cards
 const wheel = createWheel({ weapons: WEAPONS, current: () => me.weapon, owned: (i) => me.owned.has(i), ammo: (i) => ammoOf(i), unlimited: UNLIMITED_AMMO, equip: (i) => selectWeapon(i),
-  take: (i) => takeDrug(i), closed: () => { wheelOpen = false; }, sound: (k) => fx.soundUi(k), wardrobe: () => wardrobeItems(), wear: (id) => wearToggle(id) });
+  take: (i) => takeDrug(i), closed: () => { wheelOpen = false; }, sound: (k) => fx.soundUi(k), wardrobe: () => wardrobeItems(), wear: (id) => wearToggle(id),
+  parts: (i) => (gunmods.fits(WEAPONS[i].model) ? gunmods.describe(WEAPONS[i].model, gunmods.code(i)) : ''), armor: () => me.armor, skey,
+  radio: () => { const st = currentStation(); return { can: !!me.veh && !me.veh.T.bike, name: st.name, sub: st.sub || '' }; }, nextRadio: () => { if (me.veh && !me.veh.T.bike) nextStation(); } });
 const vehById = new Map(vehicles.map((v) => [v.id, v]));
 const remotes = new Map();
 // Every event we send goes through here: a hit on another player (not a townsperson's or the police's, np) counts as
@@ -593,7 +597,7 @@ addEventListener('keydown', (e) => {
     }
     me.lastBy = ''; me.lastByUid = ''; die(); return;
   }
-  if (wheelOpen && wheel.key(e)) { e.preventDefault(); return; } // wheel up: arrows step round it, Enter picks, Esc closes
+  if (wheelOpen && wheel.key(e, wheelKey)) { e.preventDefault(); return; } // wheel up: arrows step round it, Q / E switch guns in a slice, F favourite, Enter picks, Esc closes
   if (imenu.isOpen() && imenu.key(e)) return; // the interaction menu: arrows, Enter, Backspace, Esc / I (WASD still move)
   if (phone.key(e)) { e.preventDefault(); mouseDown = false; aiming = false; me.lockOn = null; return; } // phone up: arrows / Enter / Backspace / Esc belong to it; drop held fire/aim
   if (e.key === 'Escape' && !locked) { openPause(); return; }
@@ -601,7 +605,8 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   keys.add(e.code);
   if (e.code === 'KeyT' && !phone.isOpen()) { e.preventDefault(); openChat(); } // (not over the phone)
-  if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); if (wheelOpen) closeWheel(false); else openWheel(); } // (again with the stash up: closes it)
+  if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); if (wheelOpen) closeWheel(false); else { openWheel(); wheelKey = e.code; wheelAt = performance.now(); } } // (again with the stash up: closes it)
+  if (/^Digit[1-8]$/.test(e.code) && !wheelOpen && !phone.isOpen() && !imenu.isOpen() && !me.dead && !minigames.isOpen()) { const i = wheel.slotGun(+e.code.slice(5)); if (i >= 0 && i !== me.weapon) { selectWeapon(i); fx.soundUi('click'); } } // 1-8: a wheel slice's favourite (WHL-02)
   if (e.code === 'KeyM') { imenu.close(false); document.exitPointerLock?.(); openPause('map'); }
   if (e.code === 'KeyI' && !phone.isOpen() && !wheelOpen && !me.dead && !minigames.isOpen() && !snap.cameraOn()) { keys.delete('KeyI'); if (!imenu.isOpen()) imenu.open(); } // the interaction menu (src/imenu.js)
   if (e.code === 'KeyE' && STORY && playing && !me.dead && story.use()) return; // (story freeplay: Flynn's TV)
@@ -626,7 +631,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyC' && playing && !me.veh && !me.dead && !typing && !cover.active()) me.crouch = !me.crouch;
   if (e.code === 'KeyF' && !me.veh && !me.dead && !me.swim && !me.enter && !me.move && !me.ch.rag && !me.rag && !anim.busy()) { if (cover.press(me, Math.sin(camYaw), Math.cos(camYaw))) me.crouch = false; } // take cover (src/cover.js)
 });
-addEventListener('keyup', (e) => { keys.delete(e.code); if ((e.code === 'Tab' || e.code === 'KeyQ') && wheelOpen) closeWheel(true); });
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === wheelKey && wheelOpen) wheelLetGo(); });
 addEventListener('blur', () => { keys.clear(); mouseDown = false; });
 canvas.addEventListener('click', () => { if (playing && !typing && !consoleOpen()) { lockMouse(); fx.unlockAudio(); } });
 document.addEventListener('pointerlockchange', () => {
@@ -661,6 +666,34 @@ addEventListener('mousedown', (e) => {
   if (right) { aiming = true; me.lockOn = findLockTarget(); me.lockT = 0; me.lockOff = { y: 0, p: 0 }; combat.resetLock(); }
 });
 let padAim = false;
+// controllers (src/gamepad.js): buttons arrive as key events; the triggers fire and aim; sticks are read in updatePlayer,
+// driveUpdate and padTick. live(): the trigger works without the mouse grabbed while a controller is in use
+const live = () => locked || gamepad.active();
+const padMode = () => (!playing || paused || shopOpen || typing || consoleOpen() || phone.isOpen() || imenu.isOpen() || minigames.isOpen() ? 'menu' : wheelOpen ? 'wheel' : me.veh && !me.seat ? 'drive' : 'foot');
+gamepad.initGamepad({
+  mode: padMode, locked: () => locked, exitLock: () => document.exitPointerLock?.(), back: () => (phone.isOpen() || shopOpen ? 'Backspace' : 'Escape'),
+  fire: (d) => { if (d) { if (wheelOpen || blackedOut() || phone.isOpen()) return; mouseDown = true; clicked = true; clickAt = performance.now(); } else mouseDown = false; },
+  aim: (d) => { if (d && !wheelOpen && !phone.isOpen() && !blackedOut()) { aiming = true; me.lockOn = null; combat.resetLock(); } else if (!d) { aiming = false; me.lockOn = null; } }, // (no lock-on snap from a controller: the gentle assist in gamepad.js instead)
+  wheelAim: (x, y) => wheel.aim(x, y),
+  eye: () => ({ x: me.x, y: me.y + 1.5, z: me.z, yaw: camYaw }),
+  los: (x, y, z) => W.lineOfSight(me.x, me.y + 1.5, me.z, x, y, z),
+  targets: () => {
+    const out = [];
+    for (const u of police.cops.values()) if (!police.isDown(u) && !u.parked) { const P = police.posOf(u); out.push({ x: P.x, y: (P.y || 0) + 1.2, z: P.z, player: false }); }
+    for (const w of walkers) if (!w.dead && !w.ch.rag && Math.abs(w.x - me.x) < 60 && Math.abs(w.z - me.z) < 60) out.push({ x: w.x, y: (w.y || 0) + 1.2, z: w.z, player: false });
+    for (const r of remotes.values()) if (!r.dead && !r.hideRoom) out.push({ x: r.x, y: r.y + 1.2, z: r.z, player: true }); // (players: only ever a slowdown)
+    return out;
+  },
+});
+function padTick(dt) {
+  gamepad.poll(frameRaw || dt);
+  if (!playing || paused || wheelOpen || shopOpen || phone.isOpen() || me.dead || !gamepad.active()) return;
+  const l = gamepad.look(dt, aiming && !me.veh, settings.sens);
+  if (!l.yaw && !l.pitch) return;
+  camYaw += l.yaw;
+  camPitch = clamp(camPitch + l.pitch * (settings.invertY ? -1 : 1), me.veh ? -0.5 : -1.2, 1.2);
+  lastMouse = performance.now();
+}
 addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2 || (e.button === 0 && padAim)) { padAim = false; aiming = false; me.lockOn = null; } });
 addEventListener('wheel', (e) => { if (wheelOpen) { e.preventDefault(); wheel.scroll(e.deltaY || e.deltaX); } }, { passive: false }); // scroll / two-finger swipe steps round the wheel
 addEventListener('contextmenu', (e) => { if (playing) e.preventDefault(); });
@@ -868,8 +901,10 @@ function poiBlips() { return []; }
 function drawPauseMap() { ui.drawBigMap(me, mapBlips(), waypoint, gpsRoute); }
 
 function lockMouse() { try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed here */ } }
+let lastWeapon = 0; // the weapon before this one: a quick tap of the wheel key swaps back to it (WHL-02)
 function selectWeapon(i) {
   if (!me.owned.has(i)) return; // (0.9.00: bought at Arnett Arms)
+  if (i !== me.weapon) lastWeapon = me.weapon;
   me.weapon = i; me.reloadT = 0; if (me.spin) fx.soundSpin(0); me.spin = 0; refreshWeaponHud();
 }
 function ammoOf(i) { return me.ammo[i] || (me.ammo[i] = { mag: 0, res: 0 }); }
@@ -935,6 +970,18 @@ function closeWheel(apply) {
   if (!wheelOpen) return;
   if (apply && !wheel.release()) return; // let go on the Stash card: the wheel stays up on the stash
   wheelOpen = false; wheel.hide();
+}
+// the wheel key let go (WHL-02): a quick tap with nothing picked swaps to the weapon you had before; held, it equips
+// what's under the cursor
+let wheelKey = '', wheelAt = 0;
+function wheelLetGo() {
+  wheelKey = '';
+  if (performance.now() - wheelAt < 220 && !wheel.moved && wheel.mode === 'weapons') {
+    wheelOpen = false; wheel.hide();
+    if (me.owned.has(lastWeapon) && lastWeapon !== me.weapon) { selectWeapon(lastWeapon); fx.soundUi('click'); }
+    return;
+  }
+  closeWheel(true);
 }
 
 // ---------- menu: one online world, joined straight from the main menu ----------
@@ -1602,7 +1649,7 @@ function applyProfile(p) {
   luck.setData(p.lk); // (casino luck: missing = a new gambler)
   book.setData(p.sb); // (sportsbook bets: missing = none; open ones settle once their games are over)
   if (Array.isArray(p.wo)) { me.owned = new Set([...START_OWNED, ...p.wo.filter((i) => Number.isInteger(i) && i >= 0 && i < WEAPONS.length)]); if (!me.owned.has(me.weapon)) selectWeapon(2); } // (0.9.00: weapons you bought)
-  if (p.gm !== undefined) setGunMods(p.gm); // (gun store parts, before the ammo: a bigger mag holds more)
+  if (p.gm !== undefined || p.gm2 !== undefined) setGunMods(p.gm, p.gm2); // (gun store parts, before the ammo: a bigger mag holds more)
   if (Array.isArray(p.ammo)) WEAPONS.forEach((w, i) => { if (!w.melee && Number.isFinite(p.ammo[i * 2])) me.ammo[i] = { mag: clamp(p.ammo[i * 2] | 0, 0, w.mag || 99), res: clamp(p.ammo[i * 2 + 1] | 0, 0, 99999) }; });
   if (p.gar) garage.setData(p.gar);
   statement.setOwner(net.uid || 'local'); setBankData(p.bank); setCashLog(p.cl); market.setInvData(p.inv); // (Quad City Bank & Rust, BargeX shares: missing in older saves)
@@ -1623,7 +1670,7 @@ function profileNow() {
   const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), cl: cashLog(), gl: ladder.data(), lk: luck.data(), sb: book.data(), t: Date.now() };
   if (savedPos) p.pos = savedPos;
   if (eco.chips > 0) p.chp = eco.chips;
-  { const gm = gunmods.data(); if (gm.length) p.gm = gm; } // (gun store parts)
+  { const gm = gunmods.data(), gm2 = gunmods.data2(); if (gm.length) p.gm = gm; if (gm2.length) p.gm2 = gm2; } // (gun store parts; gm2: Phase 10's barrels, stocks, scopes, ammo, liveries)
   if (drugs.held()) p.drg = drugs.data();
   const bz = biz.data(); if (bz.length) p.biz = bz;
   const fd = fur.data(property.isOwned); if (fd.length) p.fur = fd;
@@ -1918,6 +1965,10 @@ net.handlers.event = (e) => {
       if (e.fire && !me.veh) burnPlayer(me.ch);
       const bu = e.by === 'the police' ? 'police' : e.np ? '' : e.from, dm = Math.min(+e.dmg || 0, hitCap(e));
       hurtKind = e.fire ? 'fire' : e.ix !== undefined && !e.m ? 'car' : e.m ? 'melee' : 'gun';
+      if (r && e.g && !e.m && !e.fire) { // their gun's ammo (Phase 10, from their s[8]): armor piercing / hollow points change what armor takes, incendiary can set you alight
+        const am = gunmods.ammoOf(r.gm); soakNext = gunmods.armorSoak(am);
+        if (am === gunmods.AMMO_T.INC && !me.veh && !me.dead && Math.random() < 0.3) { burnPlayer(me.ch, 2); incBurn = { t: 2, by: String(e.by || 'someone'), bu }; }
+      }
       damageMe(e.m || e.wg || e.ix !== undefined ? dm : shotThroughVeh(dm, bu), String(e.by || 'someone'), e.by === 'the police' ? 'police' : e.np ? '' : e.from, e.ix !== undefined ? { x: +e.ix, y: 3.5, z: +e.iz } : null, src);
       break;
     }
@@ -1936,7 +1987,7 @@ net.handlers.event = (e) => {
       break;
     case 'pedHit': { const w = near(e.from, 900, 'pedHit') && amb.pedHitEvent(e); if (w) hurtWalker(w, Math.min(+e.dmg || 0, 600), +e.dx || 0, +e.dz || 0, { x: w.x, y: (w.y || 0) + (+e.hy || 1.2), z: w.z }, +e.f || 3, false, e.from); break; } // one of ours, hurt on their screen
     case 'boom': if (remotes.get(e.from)?.hideRoom) break; // (a blast in their own copy of a room, not ours)
-      explode(e.x, e.y, e.z, String(e.by || 'an explosion'), e.bu, false, clamp(+e.s || 1, 1, 3)); dropRemoteSticky(e.x, e.y, e.z); break;
+      explode(e.x, e.y, e.z, String(e.by || 'an explosion'), e.bu, false, clamp(+e.s || 1, 0.1, 3)); dropRemoteSticky(e.x, e.y, e.z); break;
     case 'mg': mil.setRemoteMg(vehById.get(e.id), e.on); break; // a jet's cannon on / off (military.js draws the tracers)
     case 'nade': if (e.k === 'shell' || e.k === 'missile') { mil.remoteShot(e); break; } spawnNade({ x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, t: e.k === 'molotov' ? 6 : e.k === 'rocket' || e.k === 'gl' ? 4 : e.k === 'sticky' ? 120 : NADE_FUSE, mine: false, kind: e.k || 'nade', from: e.from });
       if (e.k === 'rocket') { const l = Math.hypot(e.vx, e.vy, e.vz) || 1, f = { x: e.vx / l, y: e.vy / l, z: e.vz / l }; fx.backBlast({ x: e.x - f.x * 1.2, y: e.y - f.y * 1.2, z: e.z - f.z * 1.2 }, f); }
@@ -1987,7 +2038,7 @@ function hitCap(e) {
   if (!r) return 0;
   if (r.vehObj?.T?.mil) return 400; // (the tank's roof gun / the jet's cannon: not their hand weapon)
   const prev = performance.now() - (r.wPrevAt || -1e9) < 3000 ? capOf(WEAPONS[r.wPrev]) : 0; // (swapped weapons as the shot was flying)
-  return Math.max(30, capOf(WEAPONS[r.weapon]), prev);
+  return Math.max(30, capOf(WEAPONS[r.weapon]) * gunmods.ammoCap(r.gm), prev); // (hollow points hit harder: src/gunmods.js ammoCap)
 }
 function hitOk(e) {
   if (e.np) return near(e.from, 2500, 'hit (police / townsperson)');
@@ -2442,7 +2493,7 @@ function boom(x, y, z, by, bu, size = 1) {
   explode(x, y, z, by, bu, true, size);
   if (bu === net.uid) for (const r of remotes.values()) if (bounty.on(r.uid) && Math.hypot(r.x - x, r.z - z) < 12 + 8 * Math.sqrt(size)) stampBk(r.uid); // (a contract kill by a blast: see net.js stampBk)
   if (bu === net.uid && [...remotes.values()].some((r) => !r.dead && !r.passive && Math.hypot(r.x - x, (r.y || 0) + 1 - y, r.z - z) < 7.5 * Math.sqrt(size))) passive.attacked(); // (a blast on a player is an attack: passive.js)
-  sendEvent('boom', size > 1 ? { x: r1(x), y: r1(y), z: r1(z), by, bu, s: r1(size) } : { x: r1(x), y: r1(y), z: r1(z), by, bu });
+  sendEvent('boom', size !== 1 ? { x: r1(x), y: r1(y), z: r1(z), by, bu, s: r1(size) } : { x: r1(x), y: r1(y), z: r1(z), by, bu }); // (s under 1: an explosive round's small blast, Phase 10)
 }
 // size: a bigger blast reaches further (radius 7.5 m x sqrt(size)) and looks it (fx.explosion)
 // A blast's share for a vehicle: a helicopter x3 (a rocket brings it down), the tank x1.6 (6000 hp: about 25 rockets, eight or
@@ -2456,38 +2507,38 @@ function explode(x, y, z, by, bu, origin, size = 1) {
   const dc = distCam(x, z);
   fx.soundBoom(dc, x, z);
   shake = Math.max(shake, 1.2 * Math.sqrt(size) * (1 - dc / (60 * Math.sqrt(size))));
-  const R = 7.5 * Math.sqrt(size);
+  const R = 7.5 * Math.sqrt(size), dk = size < 1 ? Math.max(0.1, size) : 1; // (dk: an explosive round's small blast hurts that much less, Phase 10)
   egg.blast(x, y, z, R);
   // (3D from the body's middle, and a wall or hill in between takes most of it; the shove fades with distance, so
   // only a blast within about 5 m knocks you down)
   const dm = Math.hypot(me.x - x, me.y + 1 - y, me.z - z);
   if (!me.dead && dm < R) {
     const k = 1 - dm / R, sh = blastShade(x, y, z, me.x, me.y + 1.2, me.z), dh = Math.hypot(me.x - x, me.z - z) || 1;
-    hurtKind = 'blast'; damageMe(blastHurt(dm, R, size) * sh * blastThroughVeh(), by, bu, { x: ((me.x - x) / dh) * 16 * k * sh, y: (3 + 6 * k) * sh, z: ((me.z - z) / dh) * 16 * k * sh });
+    hurtKind = 'blast'; damageMe(blastHurt(dm, R, size) * dk * sh * blastThroughVeh(), by, bu, dk < 1 ? null : { x: ((me.x - x) / dh) * 16 * k * sh, y: (3 + 6 * k) * sh, z: ((me.z - z) / dh) * 16 * k * sh });
   }
-  if (me.veh && !me.seat && !pvpOff(bu)) { const dv = Math.hypot(me.veh.x - x, me.veh.y + 1 - y, me.veh.z - z); if (dv < R) blastVehicle(me.veh, 150 * (1 - dv / R), bu || ''); }
+  if (me.veh && !me.seat && !pvpOff(bu)) { const dv = Math.hypot(me.veh.x - x, me.veh.y + 1 - y, me.veh.z - z); if (dv < R) blastVehicle(me.veh, 150 * dk * (1 - dv / R), bu || ''); }
   scare(x, z, 45, 'explosion'); startle(x, z, 60); scareTraffic(x, z, 90); blastProps(x, y, z, R + 1.5, !origin);
   if (origin) {
     for (const w of walkers) {
       if (w.dead) continue;
       const d = Math.hypot(w.x - x, (w.y || 0) + 1 - y, w.z - z); if (d >= R) continue;
       const sh = blastShade(x, y, z, w.x, (w.y || 0) + 1.2, w.z), dh = Math.hypot(w.x - x, w.z - z) || 1;
-      hurtWalker(w, 200 * sh, (w.x - x) / dh, (w.z - z) / dh, null, (16 * (1 - d / R) + 6) * sh);
+      hurtWalker(w, 200 * dk * sh, (w.x - x) / dh, (w.z - z) / dh, null, (16 * (1 - d / R) + 6) * sh * (dk < 1 ? 0.4 : 1));
     }
     for (const v of vehicles) {
       if (v === me.veh || v.exploded || (v.driver && v.driver !== net.uid)) continue;
       const d = Math.hypot(v.x - x, v.y + 1 - y, v.z - z); // (a helicopter overhead is out of reach of a blast on the street)
-      if (d < R) blastVehicle(v, 150 * (1 - d / R)); // a rocket brings a helicopter down
+      if (d < R) blastVehicle(v, 150 * dk * (1 - d / R)); // a rocket brings a helicopter down
     }
     if ([...police.cops.values()].some((u) => copDist(u, x, y, z) < R)) report('hitcop', x, z);
     // a police helicopter caught in our blast: the host takes the damage (from the boom event), we take the credit
     for (const u of police.cops.values()) {
       if (u.kind !== 3 || u.dead || u.predDown) continue;
       const d = copDist(u, x, y, z);
-      if (d < R && u.hp - 450 * (1 - d / R) <= 0) { u.predDown = true; report('killheli', x, z); goalDone('heli'); heliDownFeed('blew up a police helicopter'); ui.hitMarker(true); }
+      if (d < R && u.hp - 450 * dk * (1 - d / R) <= 0) { u.predDown = true; report('killheli', x, z); goalDone('heli'); heliDownFeed('blew up a police helicopter'); ui.hitMarker(true); }
     }
   }
-  if (isHost) for (const u of police.cops.values()) { const d = copDist(u, x, y, z); if (d < R) police.damageCop(u.id, 150 * (1 - d / R) * (u.kind === 3 ? 3 : 1)); }
+  if (isHost) for (const u of police.cops.values()) { const d = copDist(u, x, y, z); if (d < R) police.damageCop(u.id, 150 * dk * (1 - d / R) * (u.kind === 3 ? 3 : 1)); }
 }
 // A blast's damage to the player, before damageMe's x0.38 (review CMB-02, Phase 4): within BLAST_CORE m (x sqrt(size)) of
 // the body's middle it kills a full-health player without armour (290 x 0.38 = 110: a rocket in the chest, a grenade or
@@ -2691,13 +2742,15 @@ function blastThroughVeh() {
 // player hit lands, so the shooter's game can't get round it. Police and townspeople still can.
 const casinoSafe = (bu) => !!bu && bu !== 'police' && bu !== net.uid && interior.room?.kind === 'casino';
 let hurtKind = ''; // what the next damageMe is ('blast' | 'car' | 'fire' | 'melee' | 'gun'; '' anything else): the kill feed's icon
+let soakNext = 0.7, incBurn = null; // (Phase 10 ammo: the next hit's armor soak; an incendiary round's burn on us)
 function damageMe(dmg, by, bu, imp, src = null) {
   const kind = hurtKind; hurtKind = '';
   if (me.dead || dmg <= 0 || adm.god || me.shield > 0 || casinoSafe(bu) || pvpOff(bu)) return; // (spawn protection: nothing hurts you for 30 s, unless you shoot)
   sinceHurt = 0;
   if (src) ui.hurtFrom(angDiff(camYaw, Math.atan2(src.x - me.x, src.z - me.z)));
   dmg *= 0.38 * drugs.dmgTaken(); // the player is tougher than everyone else (about 2.6x the health, bar still reads 0-100; buffed from 0.45 2026-12-11); high on ice: tougher still
-  if (me.armor > 0) { const soak = Math.min(me.armor, dmg * 0.7); me.armor -= soak; dmg -= soak; }
+  const sk = soakNext; soakNext = 0.7; // (a hit's ammo: armor piercing gets past most of it, hollow points less: gunmods.armorSoak)
+  if (me.armor > 0) { const soak = Math.min(me.armor, dmg * sk); me.armor -= soak; dmg -= soak; }
   me.hp -= dmg; me.lastBy = by; me.lastByUid = bu || ''; me.lastByAt = performance.now(); me.lastKind = kind;
   if (bu && bu !== 'police' && bu !== net.uid && remotes.has(bu)) markCombat(); // another player hurt you: in combat (the combat log)
   me.lastImpulse = imp || null;
@@ -3264,7 +3317,8 @@ function flushShots() {
 // The same zone damage for everyone (combat.ZONE_MUL: head x2.5, legs x0.75); players also get PVP_MUL
 // (their health counts for more, see damageMe). hy: the hit's height above their feet, for their flinch.
 function applyHit(hit, w, d) {
-  const head = hit.zone === 'head', zm = hit.kind === 'veh' || hit.kind === 'cop' && hit.zone ? 1 : combat.zoneMul(w, hit.zone) * combat.fallMul(w, hit.t); // (per-weapon headshots and falloff by range: combat.js)
+  const am = w.mod?.ammo || 0, ak = am ? gunmods.ammoK(am, hit.kind === 'veh' || (hit.kind === 'cop' && hit.ref.kind !== 2) ? 'veh' : 'flesh') : 1; // (Phase 10 ammo types: src/gunmods.js ammoK)
+  const head = hit.zone === 'head', zm = ak * (hit.kind === 'veh' || hit.kind === 'cop' && hit.zone ? 1 : combat.zoneMul(w, hit.zone) * combat.fallMul(w, hit.t)); // (per-weapon headshots and falloff by range: combat.js)
   if (hit.kind === 'shopper') { const k = hurtShopper(hit.ref, w.dmg * zm, d.x, d.z, hit.p); ui.hitMarker(k, head); fx.soundHitMark(k); }
   else if (hit.kind === 'walker') {
     // how hard it shoves them: heavy rounds more; a shotgun up close knocks them flat (once a blast, not per pellet)
@@ -3280,9 +3334,9 @@ function applyHit(hit, w, d) {
     combat.react(r.ch, r.h, d.x, d.z, hy, 0.4); // (their own screen plays it too, and sends it on)
     fx.blood(hit.p.x, hit.p.y, hit.p.z, d.x, d.z); fx.soundHitMark(false); ui.hitMarker(false, head);
   } else if (hit.kind === 'veh' && hit.zone) shootHeli(hit.ref, hit.zone, w);
-  else if (hit.kind === 'veh') { if (!hit.ref.T.mil) cj.bulletHit(hit.ref, hit.p); if (throughGlass(hit.ref, hit.p, w, d)) return; damageVehicle(hit.ref, w.dmg * 0.45 * (hit.ref.mods?.bp ? 0.4 : 1) * (hit.ref.T.tank ? 0.01 : hit.ref.T.jet ? 0.25 : hit.ref.T.bmul ?? 1)); if (hit.ref.patrol) report('hitcop', hit.ref.x, hit.ref.z); } // (a tank's armour shrugs bullets off)
-  else if (hit.kind === 'cop' && hit.zone) damageCopUnit(hit.ref, w.dmg * HELI_MUL[hit.zone], 'hitcop', hit.zone === 'pilot' && Math.random() < pilotChance(w.dmg));
-  else if (hit.kind === 'cop') { damageCopUnit(hit.ref, w.dmg * (hit.ref.kind === 2 ? zm : 0.6), 'hitcop', false, hit.ref.kind === 2 ? hit.p : null, head); if (hit.ref.kind === 2) fx.soundHitMark(!!hit.ref.dead || !!hit.ref.predDown); }
+  else if (hit.kind === 'veh') { if (!hit.ref.T.mil) cj.bulletHit(hit.ref, hit.p); if (throughGlass(hit.ref, hit.p, w, d)) return; damageVehicle(hit.ref, w.dmg * ak * 0.45 * (hit.ref.mods?.bp ? 0.4 : 1) * (hit.ref.T.tank ? 0.01 : hit.ref.T.jet ? 0.25 : hit.ref.T.bmul ?? 1)); if (hit.ref.patrol) report('hitcop', hit.ref.x, hit.ref.z); } // (a tank's armour shrugs bullets off)
+  else if (hit.kind === 'cop' && hit.zone) damageCopUnit(hit.ref, w.dmg * ak * HELI_MUL[hit.zone], 'hitcop', hit.zone === 'pilot' && Math.random() < pilotChance(w.dmg));
+  else if (hit.kind === 'cop') { damageCopUnit(hit.ref, w.dmg * (hit.ref.kind === 2 ? zm : 0.6 * ak), 'hitcop', false, hit.ref.kind === 2 ? hit.p : null, head); if (hit.ref.kind === 2) fx.soundHitMark(!!hit.ref.dead || !!hit.ref.predDown); }
 }
 // A player-flown (or parked) helicopter hit by a bullet: the zone scales the damage, and a round through the
 // windscreen can kill whoever's flying it (their screen runs that: they die, and the helicopter goes down).
@@ -3347,6 +3401,7 @@ function fire(w) {
     shootProps(o, dd, hit.t);
     if (STORY && story.shot(o, dd, hit.t)) { ui.hitMarker(true); fx.soundHitMark(true); } // (a mission's own target: Mission 2's possum)
     applyHit(hit, w, dd);
+    if (w.mod?.ammo >= 3) roundEffect(w.mod.ammo, hit, dd, i === (w.pellets || 1) - 1);
     bulletMarks(hit, dd);
     if (w.ray) ray.bolt(from, hit.p); else if (i < 3) fx.tracer(from, hit.p, w.mod?.tracer);
     last = hit.p;
@@ -3365,6 +3420,23 @@ function fire(w) {
   if (a.mag <= 0 && hasRes(a)) startReload();
   refreshWeaponHud();
   if (sup) { panicNear(me.x, me.z, 9); startle(me.x, me.z, 9); scareTraffic(me.x, me.z, 12); } else { panicNear(me.x, me.z, 30); startle(me.x, me.z, 30); scareTraffic(me.x, me.z, 60); bailOut(me.x, me.z, 22); }
+}
+// Phase 10 special rounds where they land: incendiary can set a person alight, cook a car off, light a patch of ground;
+// explosive goes off in a small blast (one a shot, at most four a second: a shotgun's pellets make one blast)
+let expAt = 0;
+function roundEffect(am, hit, d, lastPellet) {
+  const p = hit.p, now = performance.now();
+  if (am === gunmods.AMMO_T.EXP) {
+    if (!lastPellet || now - expAt < 250 || hit.kind === 'none' || !p) return;
+    if (Math.hypot(p.x - me.x, p.y - me.y - 1, p.z - me.z) < 2.5) return; // (never in your own face)
+    expAt = now; boom(p.x - d.x * 0.15, p.y - d.y * 0.15, p.z - d.z * 0.15, me.name, net.uid, 0.2); return;
+  }
+  if (Math.random() > 0.3) return; // incendiary: about one round in three catches
+  if (hit.kind === 'walker' && !hit.ref.dead) setAlight(hit.ref, true);
+  else if (hit.kind === 'player' && !pvpOff(hit.ref.uid) && !hit.ref.shield) burnPlayer(hit.ref.ch, 2); // (their game rolls its own burn: from our gun's code)
+  else if (hit.kind === 'cop' && hit.ref.kind === 2 && hit.ref.ch) burnPlayer(hit.ref.ch, 1.5);
+  else if (hit.kind === 'veh') { const v = hit.ref; if (v !== me.veh && !v.exploded && !v.burnAt && !v.T.mil) { v.heat = (v.heat || 0) + 0.35; if (v.heat > 2.4 && !(v.driver && v.driver !== net.uid)) { v.hp = Math.min(v.hp, -v.T.hp * 0.5); v.burnAt = net.now(); v.burnBy = net.uid; v.mode = 'free'; writeVeh(v, true); } } }
+  else if (hit.kind === 'ground' && now - flameGround > 900 && fires.filter((f) => f.mine).length < 3) { flameGround = now; molotovFire(p.x, W.groundHeight(p.x, p.z) + 0.05, p.z, true, 2.5); }
 }
 // Gunfire next to a car stuck in traffic: some drivers jump out and run, leaving the door open.
 function bailOut(x, z, r) {
@@ -3506,6 +3578,7 @@ function burnPlayer(ch, t = 2.5) {
   burnFx.set(ch, { fire: fx.startFire(ch.g), t });
 }
 function updateBurning(dt) {
+  if (incBurn) { incBurn.t -= dt; if (incBurn.t <= 0 || me.dead || me.veh) incBurn = null; else { hurtKind = 'fire'; damageMe(9 * dt, incBurn.by, incBurn.bu); } } // (an incendiary round on us: about 18 over two seconds)
   for (const [ch, b] of burnFx) { b.t -= dt; if (b.t <= 0 || !ch.g.parent) { fx.stopFire(b.fire); burnFx.delete(ch); } }
   for (let i = burning.length - 1; i >= 0; i--) {
     const b = burning[i], w = b.w; b.t -= dt;
@@ -3943,26 +4016,27 @@ function updatePlayer(dt) {
   if (me.rag) { ragdollUpdate(dt); me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; return; }
   if (me.swing > 0) me.swing = Math.max(0, me.swing - dt * 3);
   const still = adm.frozen ? 0 : 1; // frozen by an admin: no moving or shooting
-  const fwd = still * ((keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0));
-  const side = still * ((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0));
+  const pm = gamepad.move(me.veh && !me.seat ? 'drive' : 'foot'); // (a controller's stick / triggers)
+  const fwd = still * clamp((keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + pm.fwd, -1, 1);
+  const side = still * clamp((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + pm.side, -1, 1);
   if (me.seat) rideUpdate(dt); else if (me.veh) { if (!modshop.drive(me.veh, dt) && !propcut.drive(me.veh, dt)) driveUpdate(dt, fwd, side); } else if (propcut.walk(dt)) { /* your door's cut-scene walks you (propcut.js) */ } else if (me.sky) skyStep(dt, fwd, side); else if (adm.fly) flyUpdate(dt, fwd, side); else if (me.swim && !me.move && !anim.busy()) swimStep(dt, fwd, side); else footUpdate(dt, fwd, side);
   if (!me.veh) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; }
   unstickTick(dt, fwd, side);
   const w = WEAPONS[me.weapon];
   // the minigun winds up while you hold the trigger (or aim) and only fires once it's up to speed
   if (w.spin) {
-    const want = locked && still && !me.dead && !me.swim && (mouseDown || aiming);
+    const want = live() && still && !me.dead && !me.swim && (mouseDown || aiming);
     me.spin = clamp((me.spin || 0) + (want ? dt / (w.spinUp || 0.55) : -dt / 1.1), 0, 1); fx.soundSpin(me.spin);
     const bm = me.ch.held?.userData.barrels; if (bm) bm.rotation.z += dt * me.spin * 40;
   } else if (me.spin) { me.spin = 0; fx.soundSpin(0); }
-  const wantFire = locked && still && (w.auto ? mouseDown : clicked) && (!w.spin || me.spin >= 1);
+  const wantFire = live() && still && (w.auto ? mouseDown : clicked) && (!w.spin || me.spin >= 1);
   // a click a moment before the gun is ready again still fires when it is (it used to be dropped: fast clicking a
   // pistol or the shotgun swallowed shots)
-  if (clicked && (w.auto || w.melee || !locked || performance.now() - clickAt > 250)) clicked = false;
+  if (clicked && (w.auto || w.melee || !live() || performance.now() - clickAt > 250)) clicked = false;
   if (wantFire && w.melee && cover.active()) cover.leave(); // a punch from cover: step out and throw it
-  if (me.veh && (me.veh.T.jet || me.veh.T.tank) && !me.seat) { if (locked && still && !me.dead) milFire(dt); } // the jet's cannon, the tank's gun (military.js)
+  if (me.veh && (me.veh.T.jet || me.veh.T.tank) && !me.seat) { if (live() && still && !me.dead) milFire(dt); } // the jet's cannon, the tank's gun (military.js)
   else if (me.veh && me.veh.T.tank && me.seat === 1) { // the tank's roof machine gun
-    if (locked && still && !me.dead && mouseDown) { if (me.shield > 0) dropShield(); const p = mil.tankMG(me.veh, dt); if (p) { me.shotSeq++; me.shot = [r1(p.x), r1(p.y), r1(p.z)]; combat.shot(WEAPONS[me.weapon], false); } }
+    if (live() && still && !me.dead && mouseDown) { if (me.shield > 0) dropShield(); const p = mil.tankMG(me.veh, dt); if (p) { me.shotSeq++; me.shot = [r1(p.x), r1(p.y), r1(p.z)]; combat.shot(WEAPONS[me.weapon], false); } }
     clicked = false;
   }
   else if (wantFire && (me.cd <= 0 || w.melee) && !me.dead && !me.swim && !me.sky && !(me.veh && w.melee)) {
@@ -4091,7 +4165,7 @@ function endSky() {
 function skyStep(dt, fwd, side) {
   cover.leave(); me.crouch = false; aiming = false; me.lockOn = null;
   if (myAct) { anim.stop(); myAct = null; }
-  if (clicked && locked && me.sky.mode === 'free') pullChute(); // (left click pulls it too)
+  if (clicked && live() && me.sky.mode === 'free') pullChute(); // (left click pulls it too)
   const r = sky.step(dt, me, { fwd, side });
   const s = me.sky;
   if (performance.now() - lastMouse > 1200) camYaw += angDiff(camYaw, me.h) * Math.min(1, dt * 1.2); // the camera swings in behind
@@ -4438,9 +4512,11 @@ function driveUpdate(dt, fwd, side) {
   const pre = { vx: v.vx, vz: v.vz, speed: v.speed };
   const shift = keys.has('ShiftLeft') || keys.has('ShiftRight');
   // gas and brake read separately so holding both does a burnout
-  const gas = keys.has('KeyW') || keys.has('ArrowUp'), brk = keys.has('KeyS') || keys.has('ArrowDown');
+  const ps = gamepad.sticks(), padOn = gamepad.active();
+  const gas = keys.has('KeyW') || keys.has('ArrowUp') || (padOn && ps.rt > 0.08), brk = keys.has('KeyS') || keys.has('ArrowDown') || (padOn && ps.lt > 0.08);
+  const gasK = keys.has('KeyW') || keys.has('ArrowUp') ? 1 : ps.rt, brkK = keys.has('KeyS') || keys.has('ArrowDown') ? 1 : ps.lt; // (a trigger: part throttle / part brake)
   v.preSp = Math.hypot(v.vx, v.vz); // (breakables.hitByCar: the speed going into a gas pump, before its box stops the car)
-  const imp = stepVehicle(v, { throttle: gas ? cj.gas(v) : 0, brake: brk ? 1 : 0, steer: drunkSteer(dt, -side), handbrake: !v.T.heli && !v.T.plane && keys.has('Space'), nitro: shift && !v.T.heli && !v.T.plane, up: keys.has('Space'), down: shift }, dt);
+  const imp = stepVehicle(v, { throttle: gas ? cj.gas(v) * gasK : 0, brake: brk ? brkK : 0, steer: drunkSteer(dt, -side), handbrake: !v.T.heli && !v.T.plane && keys.has('Space'), nitro: shift && !v.T.heli && !v.T.plane, up: keys.has('Space'), down: shift }, dt);
   if (v.T.heli && heliCrash(v, imp)) return;
   if (v.fenced && (v.T.heli || v.T.plane) && !(performance.now() < (v.fenceNote || 0))) { v.fenceNote = performance.now() + 5000; ui.flashPrompt('Edge of the map: turn back'); } // (vehicles.js airFence)
   if (v.T.jet || v.T.tank) milDrive(v, dt);
@@ -5120,7 +5196,8 @@ function useHome() {
     const hangarMod = property.isHangar(p) && s.c.v.T.mil; // (your jet or tank: a hangar's crew does its mods, no upgrade needed)
     if (!property.hasModShop(p) && !hangarMod) { driveOut(p, s.slot); return; }
     choose(s.c.v.T.name, property.fullName(p), [{ label: 'Drive it out', go: () => driveOut(p, s.slot) }, { label: 'Customize', sub: hangarMod ? 'Hangar crew: paint, engine and armor' : 'Your mod shop: paint, wheels, performance and more', go: () => customizeHere(p, s) }]);
-  } else if (s.kind === 'modbench') {
+  } else if (s.kind === 'gunbench') useGunbench(s);
+  else if (s.kind === 'modbench') {
     if (property.hasModShop(p)) { ui.flashPrompt('Walk up to a car and press E to customize it'); return; }
     openShop('Garage upgrade', [{ label: 'Mod shop', sub: 'Customize your cars right here in your garage: everything the drive-in shops do', price: property.MODSHOP_PRICE,
       buy: () => { property.buyModShop(p, () => true); closeShop(); enterHome(p, 'garage'); } }], null, { sub: property.fullName(p), close: 'Cancel' });
@@ -5146,6 +5223,7 @@ function propertyHint() {
   if (R?.own) {
     const s = property.insideNear(me.x, me.z);
     if (s?.kind === 'lost') { me.x = R.entry.x; me.z = R.entry.z; me.y = R.y; me.vy = 0; return ''; }
+    if (s?.kind === 'gunbench' && !shopOpen) return 'Press <kbd>E</kbd> to use the gunsmith bench'; // (Phase 10, GUN-01)
     return s?.kind === 'exit' ? 'Press <kbd>E</kbd> to leave' : s?.kind === 'tv' && !tvGame ? 'Press <kbd>E</kbd> to use the TV' : ''; // (the TV: Dain 2026-12-15, video games on it)
   }
   if (R) return biz.doorHint(me, R);
@@ -5249,22 +5327,22 @@ function gunShopItems(basic = false) {
 let gunStore = null; // the gun store whose counter you're at (the workshop row)
 let gmPreview = null; // { i, c }: a part shown on the gun in your hands while its row is picked in the workshop
 const gmCode = (i) => (gmPreview && gmPreview.i === i ? gmPreview.c : gunmods.code(i));
-function setGunMods(a) {
-  gunmods.setData(a, WEAPONS.length); gunmods.applyStats(WEAPONS);
+function setGunMods(a, a2) {
+  gunmods.setData(a, WEAPONS.length, a2); gunmods.applyStats(WEAPONS);
   WEAPONS.forEach((w, i) => { const am = me.ammo[i]; if (am && !w.melee && !w.grenade && am.mag > w.mag) { am.res += am.mag - w.mag; am.mag = w.mag; } }); // (a smaller mag fitted: the spare rounds go back in the box)
 }
-function gunModsChanged(i) { setGunMods(gunmods.data()); if (i === me.weapon) { me.reloadT = 0; refreshWeaponHud(); } markDirty(); }
+function gunModsChanged(i) { setGunMods(gunmods.data(), gunmods.data2()); gunbench.preview(i, gunmods.code(i)); if (i === me.weapon) { me.reloadT = 0; refreshWeaponHud(); } markDirty(); }
 const laserRay = (o, d) => raycast(o, d, 60).t; // (your laser stops on what it hits)
 // once a frame: the scope view (4x / 8x and the built-in scopes) and the red dot / holo crosshair
 function gunView(w, gun) {
   const on = aiming && gun && !me.dead && !me.veh && !me.swim;
-  gunmods.scopeView(on ? combat.aimBlend() : 0, w.scope ? (w.mod?.zoom >= 8 || (w.base?.scope && w.name === 'Sniper' && !(w.mod?.zoom >= 4)) ? '8' : '4') : '');
+  gunmods.scopeView(on ? combat.aimBlend() : 0, w.scope ? (w.mod?.zoom >= 8 || (w.base?.scope && w.name === 'Sniper' && !(w.mod?.zoom >= 4)) ? '8' : '4') : '', w.mod?.scopeFx || '');
   gunmods.crosshairKind(on && w.mod?.sight === 1 ? 'dot' : on && w.mod?.sight === 2 ? 'holo' : '');
 }
 // what the workshop offers on gun i: [{ k, name, opts: [{ j, n, d, price, state: fitted | owned | buy }] }]
 function gunModCats(i) {
   const w = WEAPONS[i], f = gunmods.fits(w.model); if (!f) return [];
-  return gunmods.CATS.filter((C) => f[C.k]).map((C) => ({ k: C.k, name: C.name, opts: [0, ...f[C.k]].map((j) => ({ j, n: C.opts[j].n, d: C.opts[j].d || '', price: gunmods.price(w, C.k, j),
+  return gunmods.SHOP_ORDER.map((k) => gunmods.CAT[k]).filter((C) => f[C.k]).map((C) => ({ k: C.k, name: C.name, opts: [0, ...f[C.k]].map((j) => ({ j, n: C.opts[j].n, d: C.opts[j].d || '', price: gunmods.price(w, C.k, j),
     state: gunmods.part(gunmods.code(i), C.k) === j ? 'fitted' : gunmods.owned(i, C.k, j) ? 'owned' : 'buy' })) }));
 }
 const gunModGuns = () => WEAPONS.map((w, i) => ({ i, w })).filter(({ i, w }) => me.owned.has(i) && gunmods.fits(w.model)).map(({ i, w }) => ({ i, name: w.name, pic: w.model, desc: gunmods.describe(w.model, gunmods.code(i)) }));
@@ -5274,23 +5352,32 @@ function gunModTake(i, k, j) {
   if (gunmods.owned(i, k, j)) gunmods.fit(i, k, j); else gunmods.buy(i, k, j);
   gunModsChanged(i); return true;
 }
+gunbench.initGunbench({ scene, weapons: WEAPONS, weaponModel, dress: (m, model, c) => gunmods.dress(m, model, c) });
+// E at the gunsmith bench in your garage: the gun mod menu, with the gun turning on the bench in front of the camera
+function useGunbench(s) {
+  if (!gunModGuns().length) { ui.flashPrompt('No gun you own takes parts'); return; }
+  gunbench.open(s, interior.room.y);
+  const i = gunmods.fits(WEAPONS[me.weapon].model) && me.owned.has(me.weapon) ? me.weapon : gunModGuns()[0].i;
+  gunbench.preview(i, gunmods.code(i));
+  workshopMenu('Gunsmith bench');
+}
 const gunModsApi = { guns: gunModGuns, cats: gunModCats, take: gunModTake, owned: (i, k, j) => gunmods.owned(i, k, j) };
 function workshopMenu(store) {
   const back = { label: 'Back', sub: 'Guns and ammo', tag: '‹', act: () => openShop(store, gunShopItems(), gunShopItems) };
-  const rows = gunModGuns().map((g) => ({ pic: g.pic, picName: g.name, label: g.name, sub: g.desc, tag: '›', act: () => { selectWeapon(g.i); gunModMenu(store, g.i); } }));
-  openShop(store, [...rows, back], null, { sub: 'Customize · pick a gun', close: 'Leave', onClose: () => { gmPreview = null; } });
+  const rows = gunModGuns().map((g) => ({ ...(gunbench.on() ? {} : { pic: g.pic, picName: g.name }), label: g.name, sub: g.desc, tag: '›', act: () => { selectWeapon(g.i); gunModMenu(store, g.i); }, peek: () => gunbench.preview(g.i, gunmods.code(g.i)) }));
+  openShop(store, gunbench.on() ? rows : [...rows, back], null, { sub: 'Customize · pick a gun', close: 'Leave', onClose: () => { gmPreview = null; } });
 }
 function gunModMenu(store, i) {
   const w = WEAPONS[i];
-  const rows = () => [...gunModCats(i).map((c) => ({ pic: w.model, picName: w.name, label: c.name, sub: c.opts.find((o) => o.state === 'fitted')?.n || '', tag: '›', act: () => gunModCat(store, i, c.k) })),
+  const rows = () => [...gunModCats(i).map((c) => ({ ...(gunbench.on() ? {} : { pic: w.model, picName: w.name }), label: c.name, sub: c.opts.find((o) => o.state === 'fitted')?.n || '', tag: '›', act: () => gunModCat(store, i, c.k) })),
     { label: 'Back', sub: 'Your guns', tag: '‹', act: () => workshopMenu(store) }];
-  gmPreview = null;
+  gmPreview = null; gunbench.preview(i, gunmods.code(i));
   openShop(store, rows(), rows, { sub: `Customize · ${w.name}`, close: 'Leave', onClose: () => { gmPreview = null; } });
 }
 function gunModCat(store, i, k) {
   const w = WEAPONS[i];
   const rows = () => [...(gunModCats(i).find((c) => c.k === k)?.opts || []).map((o) => {
-    const peek = () => { gmPreview = { i, c: (gunmods.code(i) & ~(((1 << gunmods.CAT[k].w) - 1) << gunmods.CAT[k].b)) | (o.j << gunmods.CAT[k].b) }; if (me.ch.held && me.weapon === i) gunmods.dress(me.ch.held, me.ch.heldName, gmCode(i)); };
+    const peek = () => { gmPreview = { i, c: gunmods.withPart(gunmods.code(i), k, o.j) }; gunbench.preview(i, gmPreview.c); if (me.ch.held && me.weapon === i) gunmods.dress(me.ch.held, me.ch.heldName, gmCode(i)); };
     if (o.state === 'fitted') return { label: o.n, sub: o.d, tag: 'Fitted', act: () => {}, peek };
     if (o.state === 'owned') return { label: o.n, sub: o.d, tag: 'Owned · fit it', act: () => { gunModTake(i, k, o.j); fx.soundCash(); }, peek };
     return { label: o.n, sub: o.d, price: o.price, ok: () => me.owned.has(i), buy: () => gunModTake(i, k, o.j), peek };
@@ -5633,7 +5720,7 @@ function shopKey(e) {
   rows[n].focus(); rows[n].scrollIntoView({ block: 'nearest' }); fx.soundUi('click');
   return true;
 }
-function closeShop() { shopBack = null; shopOpen = false; paused = false; gunStore = null; document.getElementById('shop').hidden = true; shopMapShow(null); lockMouse(); const f = shopOnClose; shopOnClose = null; f?.(); }
+function closeShop() { if (gunbench.on()) { gunbench.close(); me.ch.g.visible = true; } shopBack = null; shopOpen = false; paused = false; gunStore = null; document.getElementById('shop').hidden = true; shopMapShow(null); lockMouse(); const f = shopOnClose; shopOnClose = null; f?.(); }
 // K: the drug stash (drugs.js) on the weapon wheel; K again closes it
 function openStash() {
   if (shopOpen || paused || phone.isOpen()) return;
@@ -5701,6 +5788,7 @@ function updateCamera(dt) {
     camera.lookAt(spec.x, ty, spec.z); followSun(spec.x, spec.y, spec.z); return;
   } else if (adm.spectate && !net.players[adm.spectate]) { adm.spectate = null; ui.addFeed('Spectate ended: they left'); }
   if (snap.camera(camera, dt, camYaw, camPitch)) { followSun(me.x, me.y, me.z); return; } // (Instasnap: from the eyes, or a selfie)
+  if (gunbench.cam(camera, dt)) { me.ch.g.visible = false; followSun(me.x, me.y, me.z); return; } // the gunsmith bench: the camera on the gun
   if (garage.shopCam(camera, dt) || modshop.cam(camera) || propcut.cam(camera) || story.cam(camera)) { followSun(me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z); return; } // Arnett Auto orbit
   const spd = me.veh ? Math.abs(me.veh.speed) : 0;
   const aimZoom = aiming && !me.dead && WEAPONS[me.weapon].kind === 'gun';
@@ -6412,7 +6500,7 @@ function update(dt, t) {
     dt *= combat.timeScale();
   }
   if (adm.neverWanted && wanted.stars) resetWanted();
-  if (wheelOpen && remotes.size === 0) dt *= 0.3; // slow motion while choosing a weapon (solo only)
+  if (wheelOpen && (STORY || remotes.size === 0)) dt *= STORY ? 0.15 : 0.35; // slow motion while choosing a weapon: full in story mode, a little online alone (WHL-01)
   else if (aiming && !me.veh && !me.dead && remotes.size === 0) dt *= drugs.aimSlow(); // high on kush or snow: aiming slows the world (solo only)
   if (me.dead && remotes.size === 0) { const k = (performance.now() - me.deadAt) / 1000; dt *= k < 3 ? 0.28 : Math.min(1, 0.28 + (k - 3) * 0.5); }
   const nowMs = net.now(), tSec = nowMs / 1000;
@@ -6442,7 +6530,7 @@ function update(dt, t) {
   if (wasHost && !isHost) setCops(null); // another player's group took over: drop our copy of the cops
   updateVehicles(dt, tSec, nowMs);
   poseForMinigame();
-  updatePlayer(dt);
+  updatePlayer(wheelOpen && !STORY && remotes.size > 0 ? dt * 0.6 : dt); // (the wheel up with other players about: only you slow down, the shared world runs on)
   if (me.ch.held) { gunmods.dress(me.ch.held, me.ch.heldName, gmCode(me.weapon)); gunmods.beams(me.ch.held, weather.night, laserRay, scene); }
   if (me.veh?.mesh) { me.veh.mesh.position.set(me.veh.x, me.veh.y, me.veh.z); me.veh.mesh.rotation.y = me.veh.h; } // (driving moved it after updateVehicles placed its model: draw the car where it is now, with you in it)
   updateDrunk(dt);
@@ -6635,6 +6723,7 @@ function frame(now) {
   if (frameJudge) { const j = frameJudge; frameJudge = null; dynResFrame(j.dt, j.cpu); watchFps(j.dt, j.cpu); }
   const cpu0 = performance.now();
   const dt = Math.min(0.05, rawDt);
+  padTick(dt);
   last = now; frameRaw = rawDt; if (rawDt < 0.12) calmFrames++; else calmFrames = 0;
   if (playing && !(STORY && paused && !modshop.active())) updateSafe(dt, now / 1000); // (story mode is offline: the pause menu stops the world, Dain 2026-12-13; a mod shop visit keeps running: its menu pauses, and the workshop and the drive in / out still have to draw)
   else if (!ui.el.menu.hidden && !creator.active) {
