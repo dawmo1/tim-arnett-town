@@ -157,8 +157,9 @@ function inRoom(R, x, z) {
 function roomDist(x, z, y, d) {
   if (!cam) return d;
   const ly = cam.position.y, sy = y ?? srcY;
-  if (sy != null && Math.abs(sy - ly) > SPLIT) return CUT_D;
   const R = aRoom;
+  // (out in the open only something far BELOW you is cut (150 m+: a room under the street; a roof or a low helicopter still hears the traffic): a helicopter or plane overhead is heard)
+  if (sy != null && (R ? Math.abs(sy - ly) > SPLIT : ly - sy > 150)) return CUT_D;
   if (!R || inRoom(R, x, z)) return d;
   if (aStreet - ly > SPLIT) return sy != null ? d : CUT_D; // (deep: the street isn't heard; something down here at your depth is)
   return d * 1.6 + 45; // (a room at street level: through the walls)
