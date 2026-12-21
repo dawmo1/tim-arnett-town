@@ -1,9 +1,24 @@
 // The main menu's Updates log: what changed in the game, newest first, in plain words for players.
 // Add an entry at the TOP for every update that goes live: v = the version (0.MINOR.PATCH, two-digit patch: a big
-// update raises MINOR and resets PATCH to 00, a patch adds 1; 1.0.00 is the story-mode launch), date as YYYY-MM-DD,
+// update raises MINOR and resets PATCH to 00, a patch adds 1; 1.0.00 is the big visual overhaul), date as YYYY-MM-DD,
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.11.00', date: '2026-12-21', title: 'The big one: fair play, friends, co-op, races and more', items: [
+    'Accounts for everyone: make a free account to play (guests keep their progress when they sign up). Add friends, see when they were last on, and start the game right next to a friend or crewmate who is playing.',
+    'New players start downtown with a first job and a Goals app that walks them from broke to rich.',
+    'Play together: co-op street jobs with friends (the pay is shared), player races with buy-ins and a prize pot, three daily objectives, weekly crew goals and leaderboards. Find it all in the new Jobs app or the interaction menu (I).',
+    'Cornfield Loops: make your own beats on the phone and post them to Spudify. You earn $5 every time another player listens.',
+    'BETtendorf Sportsbook: bet on four local leagues, before kick-off or live while the game is on, with the chance of each side winning shown as it plays out.',
+    'Bank statements: see exactly where your money went and where it came from, sorted into categories, for today, the week, the month or all time.',
+    'Fair play: cheats that printed money, killed people from across the map or messed with poker tables are shut. One game per account, and leaving mid-fight is fined properly.',
+    'Passive mode on the phone, smarter respawns away from whoever killed you, a kill feed with weapon icons, and explosions that can actually kill.',
+    'Cars drive like their class: a van feels like a van, a supercar like a supercar, with real braking and grip. Guns have their own feel and range, and police chases last longer and search smarter.',
+    'Economy rebalance: bonds and dividends pay sensibly, dying drops 20% of the cash you carry, new money sinks for the rich (penthouses, gold guns, custom plates, crew hangout upgrades), and street jobs pay more.',
+    'Instasnap: report or block anyone. Big map filters and player names, a phone alerts centre, and a cleaner HUD that never overlaps.',
+    'Traffic flows at real speed on the interstates, junctions stop jamming, bridges no longer drop people into the river, and bullets whiz past you.',
+    'Smoother everywhere: fewer draw calls downtown and around the bank, less memory, less data and quicker loading.',
+  ] },
   { v: '0.10.10', date: '2026-12-19', title: 'Smoother driving', items: [
     'Fewer stutters when driving into new streets: the game no longer stops to rebuild its graphics as new areas, cars and people appear.',
     'Shadows and shop signs update with less work while you drive, so loading new areas is smoother.',
