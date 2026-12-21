@@ -157,10 +157,14 @@ function hidden(x, z, cam) {
 let groups = []; // {props: [Object3D], members: [walker], x, z}
 // fields set later, declared up front as undefined (reads are unchanged): a walker that grows new fields one by one
 // takes on a new hidden class each time, which kept updateWalkers deoptimizing back to slow baseline code
+// (review PRF-09) the late numbers written every frame start as 0, not undefined: a field that starts undefined can only
+// ever hold a boxed number, so each frame's write made a new heap object per walker (most of updateWalkers' garbage).
+// Only fields every reader treats the same at 0 and undefined (|| 0, > 0, a sum) are here.
+const W_NUM = new Set(['look', 'waveT', 'startle', 'wary', 'animDt', 'shoveT', 'freezeT', 's']);
 const W_LATE = Object.fromEntries(('seed nid owner net np ns shots foeUid predDead ragAt modeT watch enemy cd s link leaveNow goal freezeT fleeSp fh wary spd pending limp heldUp giveUp gang fz fx fpose ' +
   'farCol dir coverAt carT warnT wait up texting stagger shoveT runT runH popT onRoad look fixed ducked covT cov commentCd clutch chain burnT ' +
   'bumpCd bubble animDt animPh warned skate side scripted script saidAt pose mv e dog chatty cane call aimT ' +
-  'persona pain painT hitN hurt act actCd waveT greetCd phOn panicArms startle startX startZ sip dialing backCall backFace staggerDur staggerKind staggerSx').split(' ').map((k) => [k, undefined]));
+  'persona pain painT hitN hurt act actCd waveT greetCd phOn panicArms startle startX startZ sip dialing backCall backFace staggerDur staggerKind staggerSx').split(' ').map((k) => [k, W_NUM.has(k) ? 0 : undefined]));
 // seed: everything random about them (look, props, dog, temper, pace) comes from it, so another player's screen can
 // build the very same person from the seed alone (ambnet.js)
 const newSeed = () => (Math.random() * 2147483647) | 0;

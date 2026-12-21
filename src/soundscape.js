@@ -24,6 +24,24 @@ function rpmOf(v) {
   return Math.max(0.08, Math.min(1.02, (sp - lo) / Math.max(1, hi - lo)));
 }
 const near = [];
+// (review AUD-19) the cars heard last frame: one keeps its engine unless another is 20% closer (0.8² on the squared
+// distance), so two cars at about the same distance in a jam don't swap engines back and forth
+let heard = new Set(), heardNext = new Set();
+const KEEP = 0.64;
+const EO = { x: 0, z: 0, vx: 0, vz: 0, vol: 1, rate: 1, cut: 0, max: 90 }; // (one options object for the engine emits: no garbage a car a frame)
+function eo(v, vx, vz, vol, rate, cut, max) { EO.x = v.x; EO.z = v.z; EO.vx = vx; EO.vz = vz; EO.vol = vol; EO.rate = rate; EO.cut = cut; EO.max = max; return EO; }
+// a car's acceleration in m/s² from its speed over real time (it was the change a frame x 60, so the engine note's
+// load followed the frame rate), smoothed; a car that wasn't heard for a while starts from level. Kept here, not on the
+// vehicle: new fields on a few cars gave them maps of their own, and every loop over the vehicles (traffic look-ahead)
+// went polymorphic and boxed its numbers (review PRF-09).
+const engSt = new WeakMap(); // vehicle -> { sp, t, acc, ids, k }
+function accelOf(v, t, S) {
+  const sp = Math.abs(v.speed || 0), dt = t - S.t;
+  if (S.sp < 0 || dt > 0.25) S.acc = 0;
+  else if (dt > 0.001) S.acc += ((sp - S.sp) / dt - S.acc) * Math.min(1, dt * 12);
+  S.sp = sp; S.t = t;
+  return S.acc;
+}
 const sirenMode = new WeakMap(); // vehicle -> 'wail' | 'yelp'
 const doors = new WeakMap();
 const hornAt = new WeakMap(); // train loco -> last horn time
@@ -45,21 +63,27 @@ export function updateSoundscape(src) {
     const dd = d2(v.x, v.z);
     doorSound(v, d2);
     if (dd > 90 * 90) continue;
-    near.push({ v, dd });
+    near.push({ v, dd, k: heard.has(v) ? dd * KEEP : dd });
   }
-  for (const u of src.cops.values()) if (u.kind < 2 && !src.police.isDown(u) && !u.parked) { const dd = d2(u.v.x, u.v.z); if (dd < 90 * 90) near.push({ v: u.v, dd, cop: u }); }
-  near.sort((p, q) => p.dd - q.dd);
+  for (const u of src.cops.values()) if (u.kind < 2 && !src.police.isDown(u) && !u.parked) { const dd = d2(u.v.x, u.v.z); if (dd < 90 * 90) near.push({ v: u.v, dd, k: heard.has(u.v) ? dd * KEEP : dd, cop: u }); }
+  near.sort((p, q) => p.k - q.k);
+  heardNext.clear();
   for (let i = 0; i < Math.min(MAX_CARS, near.length); i++) {
     const { v } = near[i], kind = engineKind(v.T); if (!kind) continue;
-    const acc = v.lastSp === undefined ? 0 : (Math.abs(v.speed || 0) - v.lastSp) * 60; v.lastSp = Math.abs(v.speed || 0);
-    const m = snd.engineMix(kind, rpmOf(v), v.braking || v.netBrake ? 0.15 : acc > 0.4 || v.netSlide ? 0.95 : 0.55), id = 'eng' + (v.id || i), V = vel(v);
-    if (m.a) snd.emit(id + 'a', m.a, { x: v.x, z: v.z, ...V, vol: m.ga * 0.75, rate: m.ra, max: 90 });
-    if (m.b) snd.emit(id + 'b', m.b, { x: v.x, z: v.z, ...V, vol: m.gb * 0.75, rate: m.rb, cut: m.cut, max: 90 });
+    heardNext.add(v);
+    let S = engSt.get(v); if (!S) engSt.set(v, (S = { sp: -1, t: 0, acc: 0, ids: null, k: null }));
+    const acc = accelOf(v, now, S);
+    if (!S.ids || S.k !== v.id) { const b = 'eng' + (v.id || i); S.ids = [b + 'a', b + 'b', b + 'r', b + 's']; S.k = v.id; } // (the emitter ids, made once a car)
+    const m = snd.engineMix(kind, rpmOf(v), v.braking || v.netBrake ? 0.15 : acc > 0.4 || v.netSlide ? 0.95 : 0.55), I = S.ids;
+    const h = v.h || 0, spd = v.speed || 0, vx = Math.sin(h) * spd, vz = Math.cos(h) * spd;
+    if (m.a) snd.emit(I[0], m.a, eo(v, vx, vz, m.ga * 0.75, m.ra, 0, 90));
+    if (m.b) snd.emit(I[1], m.b, eo(v, vx, vz, m.gb * 0.75, m.rb, m.cut, 90));
     // tyres: a road roar at speed (all an electric car makes), and a squeal while it slides (their computer's slide bit)
-    const sp = Math.abs(v.speed || 0), wheels = !v.T.boat && !v.T.heli && !(v.T.plane && (v.y || 0) > 2);
-    if (wheels && sp > 6 && near[i].dd < 45 * 45) snd.emit(id + 'r', 'roll_road', { x: v.x, z: v.z, ...V, vol: (m.elec ? 0.5 : 0.28) * Math.min(1, sp / 25), rate: 0.75 + 0.4 * Math.min(1, sp / 30), max: 45 });
-    if (wheels && (v.netSlide || v.slip > 6) && sp > 4) snd.emit(id + 's', 'loop_squeal', { x: v.x, z: v.z, ...V, vol: 0.4, rate: 0.95 + Math.random() * 0.05, max: 110 });
+    const sp = Math.abs(spd), wheels = !v.T.boat && !v.T.heli && !(v.T.plane && (v.y || 0) > 2);
+    if (wheels && sp > 6 && near[i].dd < 45 * 45) snd.emit(I[2], 'roll_road', eo(v, vx, vz, (m.elec ? 0.5 : 0.28) * Math.min(1, sp / 25), 0.75 + 0.4 * Math.min(1, sp / 30), 0, 45));
+    if (wheels && (v.netSlide || v.slip > 6) && sp > 4) snd.emit(I[3], 'loop_squeal', eo(v, vx, vz, 0.4, 0.95 + Math.random() * 0.05, 0, 110));
   }
+  { const t = heard; heard = heardNext; heardNext = t; }
 
   // ---- sirens: chasing police units, ambulances and fire trucks on a call (the nearest three) ----
   const sir = [];

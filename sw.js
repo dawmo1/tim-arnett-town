@@ -11,7 +11,30 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
   await self.clients.claim();
+  prune();
 })()));
+
+// Pruning (review PRF-13 / QA-11): files that left the game (renamed models, old map tiles after a rebuild, deleted
+// modules) used to stay for good. Once per new build, in the background, every file that isn't from this build and
+// hasn't been used for STALE goes (x-tat-at: when it was last served fresh or revalidated; older copies without it go by
+// their Date). Anything still in the game that a player goes back to is simply asked for again.
+const STALE = 21 * 86400e3;
+let pruning = false;
+async function prune() {
+  if (pruning) return;
+  pruning = true;
+  try {
+    const cache = await caches.open(CACHE), b = await currentBuild(cache), now = Date.now();
+    for (const req of await cache.keys()) {
+      if (req.url.endsWith(BUILD_KEY)) continue;
+      const r = await cache.match(req); if (!r) continue;
+      if (b && r.headers.get('x-tat-build') === b) continue;
+      const at = +r.headers.get('x-tat-at') || Date.parse(r.headers.get('date') || '') || 0;
+      if (now - at > STALE) await cache.delete(req);
+    }
+  } catch { /* storage trouble: next build tries again */ }
+  pruning = false;
+}
 
 async function currentBuild(cache) {
   if (build) return build;
@@ -20,13 +43,16 @@ async function currentBuild(cache) {
   return build;
 }
 async function setBuild(cache, b) {
+  await currentBuild(cache); // (a restarted worker: what's stored, so the same build isn't taken for a new one)
   if (!b || b === build) return;
+  const first = build === '';
   build = b;
   await cache.put(BUILD_KEY, new Response(b));
+  if (!first) prune(); // (a new build: the files nobody has used for weeks go)
 }
 // a copy of a response with our build stamp in its headers (bodies can only be read once: callers pass a clone)
 async function stamped(res, b) {
-  const h = new Headers(res.headers); h.set('x-tat-build', b);
+  const h = new Headers(res.headers); h.set('x-tat-build', b); h.set('x-tat-at', String(Date.now()));
   return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: h });
 }
 
@@ -55,7 +81,7 @@ async function file(req) {
   if (hit) { const et = hit.headers.get('etag'), lm = hit.headers.get('last-modified'); if (et) h.set('If-None-Match', et); else if (lm) h.set('If-Modified-Since', lm); }
   try {
     const res = await fetch(key, { headers: h, cache: 'no-store', credentials: 'same-origin' });
-    if (res.status === 304 && hit) { const s = await stamped(hit.clone(), b); cache.put(key, s.clone()); return s; }
+    if (res.status === 304 && hit) { const s = await stamped(hit.clone(), b); cache.put(key, s.clone()).catch(() => {}); return s; }
     if (res.ok && res.status === 200) { const s = await stamped(res.clone(), b); cache.put(key, s).catch(() => {}); return res; }
     return res;
   } catch (e) {

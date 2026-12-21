@@ -11,12 +11,17 @@ import { STORY } from './story/mode.js';
 // machine). Same results for finite numbers up to ~1e150, which is all the game has; any other call goes to the built-in.
 {
   const hypot = Math.hypot;
-  Math.hypot = function (a, b, c) {
-    const n = arguments.length;
-    return n === 2 ? Math.sqrt(a * a + b * b) : n === 3 ? Math.sqrt(a * a + b * b + c * c) : hypot.apply(Math, arguments);
+  // (named parameters and no `arguments` at all: reading arguments.length made an arguments object a call whenever V8
+  // didn't inline the shim, and any use of `arguments`, even on a path never taken, kept it from being inlined into the
+  // traffic look-ahead. Review PRF-08. The game only ever passes two or three numbers; four go to the built-in.)
+  Math.hypot = function (a, b, c, d) {
+    return c === undefined ? Math.sqrt(a * a + b * b) : d === undefined ? Math.sqrt(a * a + b * b + c * c) : hypot(a, b, c, d);
   };
 }
 const calm = window.tatIntro?.calm;
+// (story mode's own code isn't in index.html's preload list: main.js imports it only in story mode. Fetched and parsed
+// here meanwhile, not run: its modules read the save as they load, after storyPull)
+if (STORY) { try { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = new URL('./story/index.js', import.meta.url).href; document.head.appendChild(l); } catch { /* old browser: loaded when main.js asks */ } }
 if (STORY) { const net = await import('./net.js'); await net.storyPull(6000); }
 // One online game per browser (review ECO-01): two tabs are the same player, each with its own wallet in memory, and
 // whichever saved last won, so money moved in one tab could be spent again in the other. A second tab waits here, before

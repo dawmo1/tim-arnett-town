@@ -553,8 +553,12 @@ function bakeGeo(m, mtx) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx); g.applyMatrix4(mtx);
-  g.setAttribute('aCar', g.attributes.position.clone()); // body space = car space (paintShader)
-  return g;
+  return g; // (aCar is added to the merged result: mergeClasses)
+}
+// body space = car space (paintShader), so a merged geometry's aCar is its position: the same attribute object under two
+// names (one GL buffer bound to both). A copy doubled the merged models' position memory (review PRF-06). Merged models
+// are never dented (a dent falls back to the parts), and a geometry clone() splits the two again anyway.
+function shareCar(g) { g.setAttribute('aCar', g.attributes.position); return g;
 }
 const classOf = (m, name) => (name === 'glass' ? 2 : m.castShadow ? 0 : 1);
 const matKey = (m) => m.userData.mn ?? (m.material.name || m.material.uuid); // wheel parts have no template name: their file material
@@ -571,7 +575,7 @@ function mergeClasses(meshes, inv, classify) {
   for (const [c, G] of [...groups].sort((a, b) => a[0] - b[0])) {
     const keys = [...G.keys()], geo = mergeGeometries(keys.map((k) => mergeGeometries(G.get(k), false)), true);
     if (!geo) continue;
-    geo.computeBoundingSphere();
+    shareCar(geo); geo.computeBoundingSphere();
     out.push({ c, geo, keys });
   }
   return out;
@@ -625,6 +629,20 @@ function setupMerged(sw, g, body, key) {
 // sits as built (they can't spin or steer once merged). Made the first time the car is up close and exactly as built
 // (wheels included: the template bakes them where they sit), so a car type nobody walks up to costs nothing.
 const nearCache = new Map();
+// Template memory (review PRF-05): each type's merged far / near geometry is held only while cars of that type are
+// about. Every built car counts as a user of its type (buildCarMesh), freeCarMesh lets go; a type with no users for
+// TPL_IDLE (or that only the loading screen's shader warm-up ever built: prewarmCars) has its templates dropped and
+// rebuilt the next time a car of it turns up (a few ms). A car that's never freed only keeps its type's templates: a
+// miscount can at worst rebuild a template or re-upload a geometry, never break a car.
+const tplUse = new Map(); // car key -> { n: cars holding it, t: when the last real one let go }
+const TPL_IDLE = 10 * 60e3;
+function tplHold(key) { let u = tplUse.get(key); if (!u) tplUse.set(key, (u = { n: 0, t: 0 })); u.n++; }
+function tplFree(key, warm) { const u = tplUse.get(key); if (!u) return; u.n = Math.max(0, u.n - 1); if (!warm) u.t = Date.now(); }
+function dropTpl(cache, key) { const tpl = cache.get(key); if (!tpl) return; for (const C of tpl) C.geo.dispose(); cache.delete(key); }
+export function sweepCarTemplates(now = Date.now()) {
+  for (const [key, u] of tplUse) if (u.n === 0 && now - u.t > TPL_IDLE) { dropTpl(mergeCache, key); dropTpl(nearCache, key); tplUse.delete(key); }
+}
+if (typeof setInterval === 'function' && typeof window !== 'undefined') setInterval(() => sweepCarTemplates(), 60e3);
 const nearClass = (m, k) => (inWheel(m) ? 3 : k === 'glass' ? 2 : 0);
 function readyForNear(mg) {
   for (const r of mg.rec) if (!sameNode(r)) return false; // (wheels too: not turned, steered or riding the suspension)
@@ -906,7 +924,7 @@ export function buildCarMesh(ti, color, opts = {}) {
     plate.name = 'bedfloor'; plate.userData.mn = 'trim'; plate.position.set(0, 0.88, -1.93); plate.castShadow = true;
     parts.parts.body.add(plate); parts.meshes.push(plate);
   }
-  const sw = lodSwitch(g); if (sw) { g.add(sw); parts.lod = sw; setupMerged(sw, g, body, key); }
+  const sw = lodSwitch(g); if (sw) { g.add(sw); parts.lod = sw; setupMerged(sw, g, body, key); if (sw.mg) { sw.mg.warm = !!opts.warm; tplHold(key); } }
   const P = parts.parts;
   parts.hood = P.hood; parts.trunk = P.trunk; parts.bumpF = P.bumpF; parts.bumpR = P.bumpR;
   parts.doorL = P.doorL; parts.doorR = P.doorR; parts.doorL2 = P.doorL2; parts.doorR2 = P.doorR2;
@@ -1029,7 +1047,7 @@ export function animateWheels(v, dt, ground = null) {
 // ---------- damage: dents, a crumpled hood ----------
 // A dented mesh gets its own copy of the geometry plus the factory positions / normals, so repair can undo it.
 // freeCarMesh: when a car goes for good, those copies are freed (they stayed on the GPU for every dented car before).
-export function freeCarMesh(root) { root?.traverse((o) => { if (o.userData.own) o.geometry.dispose(); }); for (const v of dentedCars) if (v.mesh === root) dentedCars.delete(v); }
+export function freeCarMesh(root) { root?.traverse((o) => { if (o.userData.own) o.geometry.dispose(); const mg = o.isLOD && o.mg; if (mg && !mg.freed) { mg.freed = true; tplFree(mg.key, mg.warm); } }); for (const v of dentedCars) if (v.mesh === root) dentedCars.delete(v); }
 const dentedCars = new Set();
 function pruneDented() { for (const v of dentedCars) if (!v.mesh || !v.mesh.parent || v.exploded) dentedCars.delete(v); }
 function own(m) {

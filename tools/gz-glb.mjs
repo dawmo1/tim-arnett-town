@@ -27,4 +27,12 @@ let made = 0, kept = 0, saved = 0;
 // copies whose model is gone
 for (const rel of Object.keys(old)) if (!list[rel] && existsSync(join(root, rel + '.gz')) && !existsSync(join(root, rel))) unlinkSync(join(root, rel + '.gz'));
 writeFileSync(listFile, JSON.stringify(list, null, 0) + '\n');
+// The loading bar's weights (assets/manifest.json `kb`, src/assets.js loadAssets): what each model really downloads,
+// the .gz when there is one (review PRF-14: they had drifted to twice the real size for the car sets).
+const manFile = new URL('../assets/manifest.json', import.meta.url).pathname;
+if (existsSync(manFile)) {
+  const man = JSON.parse(readFileSync(manFile, 'utf8')), was = JSON.stringify(man);
+  for (const a of man) { const p = join(root, a.file); if (existsSync(p)) a.kb = Math.max(1, Math.round(statSync(list[a.file] && existsSync(p + '.gz') ? p + '.gz' : p).size / 1024)); }
+  if (JSON.stringify(man) !== was) { writeFileSync(manFile, '[' + man.map((a) => '{' + Object.entries(a).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(', ') + '}').join(', ') + ']\n'); console.log('gz-glb: manifest.json loading weights updated'); }
+}
 console.log(`gz-glb: ${made} made, ${kept} unchanged, ${(saved / 1e6).toFixed(1)} MB less to download`);

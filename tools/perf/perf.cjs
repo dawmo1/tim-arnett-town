@@ -69,7 +69,7 @@ const log = (...a) => console.log(...a.map((x) => typeof x === 'string' ? x : JS
     const r = await page.evaluate(() => { const P = __perf, D = __dbg; P.on = false; clearInterval(P.iv); let objs = 0, vis = 0, meshes = 0; D.scene.traverse((o) => { objs++; if (o.isMesh) meshes++; }); D.scene.traverseVisible(() => { vis++; });
       const mats = new Set(); D.scene.traverse((o) => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) mats.add(m); });
       return { updMs: +(P.upd / P.n).toFixed(3), matMs: +(P.mat / P.n).toFixed(3), frames: P.n, calls: Math.round(P.calls / P.frames), tris: Math.round(P.tris / P.frames), allocKBperFrame: +(P.alloc / 1024 / P.n).toFixed(1),
-        progs: D.renderer.info.programs.length, geo: D.renderer.info.memory.geometries, tex: D.renderer.info.memory.textures, objs, vis, meshes, mats: mats.size, veh: D.vehicles.length, walk: D.walkers.length, heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576) }; });
+        progs: D.renderer.info.programs.length, geo: D.renderer.info.memory.geometries, tex: D.renderer.info.memory.textures, objs, vis, meshes, mats: mats.size, veh: D.vehicles.length, walk: D.walkers.length, heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), heapGcMB: (window.gc && gc(), Math.round(performance.memory.usedJSHeapSize / 1048576)) }; });
     r.name = name; res.spots.push(r); log(r);
     if (process.env.PROFILE) {
       const { profile } = await cdp.send('Profiler.stop');

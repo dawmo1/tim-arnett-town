@@ -16,7 +16,7 @@ const MARGIN = 0.1; // loops are stored with 0.1 s of wrap-around padding at bot
 const CORE = {
   gun_pistol: 4, gunfar_pistol: 2, gun_smg: 4, gunfar_smg: 2, gun_shotgun: 4, gunfar_shotgun: 2, gun_rifle: 4, gunfar_rifle: 2, gun_sniper: 4, gunfar_sniper: 2,
   metal: 4, crash: 6, glass: 5, punch: 6, punchheavy: 1, bat: 1, step: 6, stepsoft: 6, step_wood: 4, step_metal: 4, step_gravel: 4, step_puddle: 4,
-  click: 2, back: 1, confirm: 1, error: 1, boom: 3, splash: 3, swim: 5, bubble: 3, bullet: 4, ric: 3, casing: 4, thunder: 4, cricket: 5,
+  click: 2, back: 1, confirm: 1, error: 1, boom: 3, splash: 3, swim: 5, bubble: 3, bullet: 4, ric: 3, casing: 4, cricket: 5,
   door_open: 1, door_close: 2, horn_car: 1, backfire: 2, reload_pistol: 1, reload_rifle: 1, pump: 2, bolt: 1, dryfire: 1, cash: 1, whoosh: 2,
   start: 1, bodyfall: 2, mission_pass: 1, wasted_hit: 1, chirp: 1, chatter: 1, whiz: 1,
 };
@@ -26,6 +26,10 @@ const LAZY = {
   slot_spin: 1, slot_payout: 1, pool_hit: 1, pool_clack: 1, pool_pot: 3, dart: 3, clink: 1, bottles: 1, gulp: 1, 
   radio_tune: 1, icecream: 1, ship_horn: 1, train_horn: 1, bike_bell: 1,
 };
+// weather: fetched the first time it rains (setAmbient), not at unlock (review PRF-12: ~650 KB and ~13 MB of decoded
+// audio a clear-weather session never plays). The rain loops fade in from nothing, so they're in before they're heard.
+const WEATHER = { thunder: 4 };
+const WEATHER_LOOPS = ['amb_rain', 'amb_rainheavy', 'amb_rainroof'];
 // seamless loops: name -> loop length in seconds (assets/sfx/<name>.mp3)
 const LOOPS = { amb_rain: 19.9959, amb_rainheavy: 12.0147, amb_rainroof: 16.0283, amb_wind: 24.0154, amb_city: 23.9754, amb_river: 19.9755, amb_crowd: 24.0066,
   amb_birds: 7.2478, amb_work: 9.9744, amb_under: 15.9865, amb_fire: 8.0294, eng_car_idle: 3.0201, eng_car_hi: 2.9784, eng_sport_idle: 2.9812, eng_sport_hi: 2.7853,
@@ -34,7 +38,7 @@ const LOOPS = { amb_rain: 19.9959, amb_rainheavy: 12.0147, amb_rainroof: 16.0283
   siren_hilo: 2.8466, car_alarm: 6.0, loop_squeal: 4.0185, loop_scrape: 2.987, loop_freewheel: 2.9794,
   eng_v8_idle: 3.077, eng_v8_hi: 2.4537, eng_diesel: 3.0102, eng_outboard: 2.8768, eng_jet: 5.2321, eng_tractor_idle: 2.9894, eng_tractor_hi: 2.9724,
   roll_gravel: 3.8384, roll_road: 5.0744 };
-const CORE_LOOPS = ['amb_rain', 'amb_rainheavy', 'amb_rainroof', 'amb_wind', 'amb_city', 'amb_river', 'amb_crowd', 'amb_birds', 'amb_under', 'siren_wail', 'siren_yelp', 'loop_squeal',
+const CORE_LOOPS = ['amb_wind', 'amb_city', 'amb_river', 'amb_crowd', 'amb_birds', 'amb_under', 'siren_wail', 'siren_yelp', 'loop_squeal',
   'eng_car_idle', 'eng_car_hi'];
 // level trims in dB (measured: every one-shot brought to the same short-term loudness, every loop to the same RMS), so
 // the volumes in the code below are relative and mean the same thing for every sound
@@ -55,16 +59,23 @@ const loading = {};
 function fetchBuf(url) { return fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); }).then((a) => new Promise((ok, no) => ac.decodeAudioData(a, ok, no))); }
 // a few at a time so the first gunfight isn't waiting behind the whole library
 const queue = []; let active = 0;
-function pump() { while (active < 6 && queue.length) { const job = queue.shift(); active++; job().finally(() => { active--; pump(); }); } }
+// Once the core set is in, the LAZY one-shots follow in idle time, two at a time (review AUD-16: their first use played
+// the synth stand-in, or nothing for the minigames' spins). A sound asked for meanwhile jumps the line (want()).
+const idle = []; let idleOn = false;
+const later = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 2000 }) : setTimeout(fn, 200));
+function pump() {
+  while (active < 6 && queue.length) { const job = queue.shift(); active++; job().finally(() => { active--; pump(); }); }
+  if (idleOn && !queue.length && active < 2 && idle.length) { idleOn = false; later(() => { idleOn = true; while (active < 2 && !queue.length && idle.length) want(idle.shift()); }); }
+}
 function want(name) {
   if (!ac || loading[name]) return;
   loading[name] = true;
   if (LOOPS[name]) { queue.push(() => fetchBuf(`assets/sfx/${name}.mp3`).then((b) => { bufs[name] = b; }).catch(() => {})); pump(); return; }
-  const n = CORE[name] || LAZY[name]; if (!n) return;
+  const n = CORE[name] || LAZY[name] || WEATHER[name]; if (!n) return;
   for (let i = 1; i <= n; i++) queue.push(() => fetchBuf(`assets/sfx/${name}_${i}.mp3`).then((b) => { (bufs[name] ||= []).push(b); }).catch(() => {}));
   pump();
 }
-function loadCore() { for (const k of Object.keys(CORE)) want(k); for (const k of CORE_LOOPS) want(k); }
+function loadCore() { for (const k of Object.keys(CORE)) want(k); for (const k of CORE_LOOPS) want(k); idle.push(...Object.keys(LAZY)); idleOn = true; pump(); }
 export const sfxLoaded = () => Object.keys(bufs); // (for checks)
 
 // ---------- graph ----------
@@ -149,8 +160,10 @@ function sample(name, vol, o = {}) {
     if (o.delay) t0 += P.d / 343;
   }
   if (vol <= 0.004) return true;
+  if (voices > VOICE_MAX && vol < 0.08) return true; // (a crowded mix drops its quiet extras: review AUD-14)
   const s = ac.createBufferSource(), g = ac.createGain();
   s.buffer = list[(Math.random() * list.length) | 0];
+  track(name, s, g);
   s.playbackRate.value = (o.rate || 1) * (o.exact ? 1 : 0.95 + Math.random() * 0.1);
   g.gain.value = vol * trim(name);
   let n = s;
@@ -164,6 +177,23 @@ function sample(name, vol, o = {}) {
   if (o.dur) { g.gain.setValueAtTime(vol * trim(name), t + o.dur * 0.7); g.gain.linearRampToValueAtTime(0, t + o.dur); s.stop(t + o.dur + 0.02); }
   return true;
 }
+// Voice cap (review AUD-14: 117 one-shots at once were seen in a pile-up): every one-shot is counted until it ends; past
+// VOICE_MAX the quiet ones are skipped, and the busy impact sounds keep at most PER_NAME takes each, the oldest cut
+// short with a quick fade when a new one starts.
+const VOICE_MAX = 48, PER_NAME = 4, CAPPED = new Set(['crash', 'metal', 'glass', 'bullet', 'punch', 'ric', 'casing']);
+let voices = 0;
+const byName = new Map();
+function track(name, s, g) {
+  voices++;
+  let list = null;
+  if (CAPPED.has(name)) {
+    list = byName.get(name); if (!list) byName.set(name, (list = []));
+    if (list.length >= PER_NAME) { const o = list.shift(), t = ac.currentTime; try { o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0, t, 0.01); o.s.stop(t + 0.05); } catch { /* already stopped */ } }
+    list.push({ s, g });
+  }
+  s.onended = () => { voices--; if (list) { const i = list.findIndex((o) => o.s === s); if (i >= 0) list.splice(i, 1); } };
+}
+export const voiceCount = () => voices; // (for checks)
 // for other modules (minigames, phone, e-bikes...): true if a recording played
 export function play(name, vol = 0.5, opts = {}) { return sample(name, vol, opts); }
 
@@ -383,8 +413,10 @@ export function soundReload(name = 'Pistol') {
 // pulling the trigger on an empty gun
 export function soundDryFire() { if (!sample('dryfire', 0.45)) soundUi('click'); }
 // a bullet landing: a crack and debris on walls and ground, a whining ricochet now and then off metal
+let lastImpact = 0;
 export function soundImpact(kind, x, z) {
   if (!ac) return;
+  const now = performance.now(); if (now - lastImpact < 25) return; lastImpact = now; // (a burst of pellets or rounds: one crack per 25 ms is all the ear can tell apart)
   const pos = { x, z, max: 90 };
   if (kind === 'metal') { if (Math.random() < 0.35) sample('ric', 0.35, { ...pos, rate: 0.9 + Math.random() * 0.25 }); else sample('metal', 0.25, { ...pos, rate: 1.5 + Math.random() * 0.4 }); return; }
   sample('bullet', kind === 'ground' ? 0.3 : 0.38, { ...pos, rate: 0.9 + Math.random() * 0.2 });
@@ -721,12 +753,14 @@ function loopNoise(type, freq, q = 1) {
   return g;
 }
 const AMB = { hum: 'amb_city', rain: 'amb_rain', heavy: 'amb_rainheavy', roof: 'amb_rainroof', waves: 'amb_river', crowd: 'amb_crowd', wind: 'amb_wind', work: 'amb_work', birds: 'amb_birds', under: 'amb_under' };
-let birdAt = 0, cricketAt = 0, sirenAt = 0;
+let birdAt = 0, cricketAt = 0, sirenAt = 0, weatherWanted = false;
+function wantWeather() { for (const k of WEATHER_LOOPS) want(k); for (const k of Object.keys(WEATHER)) want(k); } // (setAmbient has a `want` of its own)
 export function setAmbient(v) {
   if (!ac) return;
   graph();
   if (!amb) amb = {};
   const t = ac.currentTime, rain = v.rain || 0;
+  if (rain > 0 && !weatherWanted) { weatherWanted = true; wantWeather(); } // (the first rain of the session)
   if (v.indoors !== undefined && !!v.indoors !== indoor) { indoor = !!v.indoors; ambLp.frequency.setTargetAtTime(indoor ? 650 : 22000, t, 0.25); ambBus.gain.setTargetAtTime(indoor ? 0.45 : 1, t, 0.25); }
   // rain: a light patter loop, a downpour loop on top as it gets heavier, and on the roof when you're in a car
   const inCar = roof && !!eng;

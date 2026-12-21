@@ -986,14 +986,24 @@ export function initFarCars(scene) {
   for (const m of [far.body, far.cab]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
 }
 export function farCarsBegin() { far.n = 0; }
+// position, rotation (Euler order YXZ, as three.js makeRotationFromEuler) and scale written straight into an instance
+// matrix array: the Object3D / Euler / Quaternion route boxed its numbers every call (review PRF-09)
+function putTRS(a, i, px, py, pz, rx, ry, rz, sx, sy, sz) {
+  const A = Math.cos(rx), B = Math.sin(rx), C = Math.cos(ry), D = Math.sin(ry), E = Math.cos(rz), F = Math.sin(rz);
+  const ce = C * E, cf = C * F, de = D * E, df = D * F;
+  a[i] = (ce + df * B) * sx; a[i + 1] = A * F * sx; a[i + 2] = (cf * B - de) * sx; a[i + 3] = 0;
+  a[i + 4] = (de * B - cf) * sy; a[i + 5] = A * E * sy; a[i + 6] = (df + ce * B) * sy; a[i + 7] = 0;
+  a[i + 8] = A * D * sz; a[i + 9] = -B * sz; a[i + 10] = A * C * sz; a[i + 11] = 0;
+  a[i + 12] = px; a[i + 13] = py; a[i + 14] = pz; a[i + 15] = 1;
+}
 export function farCarAdd(v) {
   if (!far.body || far.n >= 260 || v.T.heli || v.T.boat || v.T.plane || v.T.tank) return false;
-  const T = v.T, o = far.o, lo = T.bike ? 0.9 : 0.3 + T.hgt * 0.5;
-  o.position.set(v.x, v.y + (T.monster ? 1 : 0.25), v.z); o.rotation.set(v.gp || 0, v.h, v.gr || 0, 'YXZ'); o.scale.set(T.bike ? 0.5 : T.wid, lo, T.len); o.updateMatrix();
-  far.body.setMatrixAt(far.n, o.matrix); far.body.setColorAt(far.n, v.exploded ? far.c.setHex(0x2b2b2b) : far.c.setHex(v.color));
+  const T = v.T, lo = T.bike ? 0.9 : 0.3 + T.hgt * 0.5, y = v.y + (T.monster ? 1 : 0.25);
+  const ex = v.gp || 0, ey = v.h, ez = v.gr || 0;
+  putTRS(far.body.instanceMatrix.array, far.n * 16, v.x, y, v.z, ex, ey, ez, T.bike ? 0.5 : T.wid, lo, T.len);
+  far.body.setColorAt(far.n, v.exploded ? far.c.setHex(0x2b2b2b) : far.c.setHex(v.color));
   const big = T.bus || T.truck || T.cabbed || T.van;
-  o.position.y += lo; o.scale.set(T.wid * 0.86, T.bike ? 0.01 : T.hgt * (big ? 0.45 : 0.4), T.len * (big ? 0.85 : 0.5)); o.updateMatrix();
-  far.cab.setMatrixAt(far.n, o.matrix);
+  putTRS(far.cab.instanceMatrix.array, far.n * 16, v.x, y + lo, v.z, ex, ey, ez, T.wid * 0.86, T.bike ? 0.01 : T.hgt * (big ? 0.45 : 0.4), T.len * (big ? 0.85 : 0.5));
   far.n++;
   return true;
 }
