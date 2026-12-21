@@ -880,6 +880,40 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t('snap: anyone tidies a week-old post', 'ALLOW', 'PATCH', '', { 'snaps/snapOLD111': null, 'snapImg/snapOLD111': null, 'snapLk/snapOLD111': null, 'snapCm/snapOLD111': null }, 'snapC');
     await t('snap: the owner deletes their own post', 'ALLOW', 'PATCH', '', { 'snaps/snapNEW111': null, 'snapImg/snapNEW111': null }, 'snapA');
   }
+  console.log('--- instasnap reports and blocks');
+  {
+    const IMG = 'data:image/jpeg;base64,/9j/AAAA', T0 = Date.now();
+    await rest('PATCH', '', { 'snaps/repAAA111': { u: 'snapA', n: 'A', c: 'x', t: T0 }, 'snapImg/repAAA111': IMG, 'snapCm/repAAA111/rcm111111': { u: 'snapA', n: 'A', m: 'rude', t: T0 } });
+    const R = (k, u, v, i = 'repAAA111') => ({ [`snapRep/${i}/${k}`]: v, [`rl/${u}/sr`]: { t: TS, i } });
+    const rep = (extra = {}) => ({ p: 'snapA', r: 'Offensive', n: 'B', t: TS, ...extra });
+    await t('report: a post (the game does this)', 'ALLOW', 'PATCH', '', R('snapB', 'snapB', rep()), 'snapB');
+    await t('report: the same post again', 'DENY', 'PATCH', '', R('snapB', 'snapB', rep()), 'snapB');
+    await t('report: without the stamp', 'DENY', 'PUT', 'snapRep/repAAA111/snapC', rep(), 'snapC');
+    await t('report: in someone else\'s name', 'DENY', 'PATCH', '', R('snapD', 'snapC', rep()), 'snapC');
+    await t('report: wrong poster', 'DENY', 'PATCH', '', R('snapC', 'snapC', rep({ p: 'vic' })), 'snapC');
+    await t('report: a post that doesn\'t exist', 'DENY', 'PATCH', '', R('snapC', 'snapC', rep(), 'nopost999'), 'snapC');
+    await t('report: an extra field', 'DENY', 'PATCH', '', R('snapC', 'snapC', rep({ junk: 1 })), 'snapC');
+    await t('report: a reason over 40', 'DENY', 'PATCH', '', R('snapC', 'snapC', rep({ r: 'x'.repeat(41) })), 'snapC');
+    await t('report: a comment', 'ALLOW', 'PATCH', '', R('snapC-rcm111111', 'snapC', rep({ c: 'rcm111111', m: 'rude' })), 'snapC');
+    await t('report: a comment that doesn\'t exist', 'DENY', 'PATCH', '', R('snapE-nocmt9999', 'snapE', rep({ c: 'nocmt9999' })), 'snapE');
+    await t('report: comment key not matching c', 'DENY', 'PATCH', '', R('snapE', 'snapE', rep({ c: 'rcm111111' })), 'snapE');
+    await t('report: read the reports as a player', 'DENY', 'GET', 'snapRep', undefined, 'snapB');
+    await t('report: delete your own report', 'DENY', 'DELETE', 'snapRep/repAAA111/snapB', undefined, 'snapB');
+    await t('report: the poster wipes the reports', 'DENY', 'DELETE', 'snapRep/repAAA111', undefined, 'snapA');
+    await t('report: an admin reads them', 'ALLOW', 'GET', 'snapRep', undefined, 'adm1');
+    await t('report: an admin removes the post and its reports', 'ALLOW', 'PATCH', '', { 'snaps/repAAA111': null, 'snapImg/repAAA111': null, 'snapLk/repAAA111': null, 'snapCm/repAAA111': null, 'snapRep/repAAA111': null }, 'adm1');
+    await rest('PUT', 'bans/banned1', { u: Date.now() + 3600000, r: 'x', n: 'B', b: 'adm1', t: Date.now() });
+    await rest('PATCH', '', { 'snaps/repBBB111': { u: 'snapA', n: 'A', c: 'x', t: T0 }, 'snapImg/repBBB111': IMG });
+    await t('report: a banned player', 'DENY', 'PATCH', '', R('banned1', 'banned1', rep({ n: 'Bn' }), 'repBBB111'), 'banned1');
+    await t('block: someone', 'ALLOW', 'PUT', 'blocks/snapB/snapA', { n: 'A', t: TS }, 'snapB');
+    await t('block: read your own list', 'ALLOW', 'GET', 'blocks/snapB', undefined, 'snapB');
+    await t('block: read someone else\'s list', 'DENY', 'GET', 'blocks/snapB', undefined, 'snapA');
+    await t('block: write someone else\'s list', 'DENY', 'PUT', 'blocks/snapA/snapB', { n: 'B', t: TS }, 'snapB');
+    await t('block: yourself', 'DENY', 'PUT', 'blocks/snapB/snapB', { n: 'B', t: TS }, 'snapB');
+    await t('block: extra field', 'DENY', 'PUT', 'blocks/snapB/snapC', { n: 'C', t: TS, x: 1 }, 'snapB');
+    await t('block: a time that isn\'t now', 'DENY', 'PUT', 'blocks/snapB/snapC', { n: 'C', t: 5 }, 'snapB');
+    await t('block: unblock', 'ALLOW', 'DELETE', 'blocks/snapB/snapA', undefined, 'snapB');
+  }
   console.log('--- rich list (admins read the saves list)');
   await t('rich list: an admin reads the saves by cash', 'ALLOW', 'GET', 'profiles', undefined, 'adm1');
   await t('rich list: a player reads everyone\'s saves', 'DENY', 'GET', 'profiles', undefined, 'evil');

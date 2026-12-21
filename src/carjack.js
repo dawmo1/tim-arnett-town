@@ -75,6 +75,9 @@ function lockInfo(v) {
   return (v.lockInfo = { locked, alarm });
 }
 export function isLocked(v) {
+  // a player's own car they locked from the interaction menu (src/imenu.js; v.ownLock, lamp bit 1 << 23): locked to
+  // everyone else until someone breaks in (afterEnter clears it), never to the owner
+  if (v.ownLock && !v.driver && v.mesh.userData.parts?.doorL) return v.personal === undefined && !!v.owner && v.owner !== ctx.uid();
   if (v.unlocked || (v.driver && v.driver !== ctx.uid())) return false;
   if (!v.mesh.userData.parts?.doorL) return false; // the door's been torn off
   if (occupied(v)) return !!v.npcLocked;
@@ -147,6 +150,7 @@ function updateAlarms(dt) {
 // ---------- hotwiring ----------
 // after getting in (api: the anim.js chain playing 'carShut', so the hunch follows the door pull)
 export function afterEnter(v, api) {
+  if (v.ownLock && v.personal === undefined && v.owner !== ctx.uid()) v.ownLock = false; // (broken into: the owner's lock is gone)
   v.unlocked = true;
   if (!v.needsHotwire || v.T.bike) return;
   if (!(v.hotwireT > 0)) { v.hotwireDur = 2.8 + Math.random() * 1.6; v.hotwireT = v.hotwireDur; }
@@ -348,7 +352,7 @@ function wheelBit(w, T) {
 }
 
 // ---------- network: carried in the vehicle record's lamp bits ----------
-export const bits = (v) => ((v.win || 0) << 8) | (alarming(v) ? 4096 : 0) | (v.unlocked ? 8192 : 0) | ((v.flats || 0) << 14);
+export const bits = (v) => ((v.win || 0) << 8) | (alarming(v) ? 4096 : 0) | (v.unlocked ? 8192 : 0) | ((v.flats || 0) << 14) | (v.ownLock ? 1 << 23 : 0); // (1 << 23: the owner locked it; bits 18-22 are the jet's, military.js)
 export function applyBits(v, l) {
   const win = (l >> 8) & 15;
   if (win !== (v.win || 0)) {
@@ -356,6 +360,7 @@ export function applyBits(v, l) {
   }
   if (l & 4096) { if (!alarming(v)) startAlarmRemote(v); } else if (alarms.has(v)) { v.alarmEnd = 0; }
   if (l & 8192) v.unlocked = true;
+  v.ownLock = !!(l & (1 << 23));
   const fl = (l >> 14) & 15;
   if (fl !== (v.flats || 0)) { v.flats = fl; if (fl) v.flat = true; }
 }
