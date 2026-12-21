@@ -513,6 +513,7 @@ chip gains). Nothing changes how the game looks or plays.
 
 - Dain folded these into 0.11.00 ("just push them in with V0.11.00"): the beat maker + Spudify, the sportsbook and removing the outage card are built (see the notes above).
 - **Phase 11 = 1.0.00 (Dain, 2026-12-21: "I want all models and everything quality wise in the game to be insanely better, cars, people, the buildings, the terrain, everything ... The ultimate phase", "this phase 11 will be v1.0.00"):** the ultimate visual overhaul, on the roadmap artifact (https://claude.ai/artifact/JQimfcx9ZbZy1UBh9xcH13) as 18 items: cars, other vehicles, people (keep the San Andreas style or go more realistic: Dain's call), animation, building facades, landmarks, terrain, roads, trees, the river, lighting and sky, interiors, weapons and props, effects, a shared PBR material library, LODs with a draw / memory budget, an Ultra setting, before / after shots on a real computer. Not started. Phases 9 and 10 are not required before shipping 0.11.00.
+- **Phase 12 (Dain, 2026-12-21):** after 1.0.00, a second studio review on Fable: re-check every first-review finding, review the 0.11.00 features and Phase 11 (five art departments), verdict + a work order for phases 13+. The work order was sent to Dain as `studio-review-2.md` (not in the repo); he attaches the first `STUDIO_REVIEW.md` when he starts it.
 - **Heist finale roles and the planning board (review ACT-IDEA-5) are scrapped** (Dain, 2026-12-21: "no heist roles").
 
 ### Older open items (also on the board)
