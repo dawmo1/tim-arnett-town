@@ -38,9 +38,10 @@ export function initAtms(s) {
   scene = s; makeShared();
   onRegion((r) => { for (const a of r.atms || []) place(a); });
 }
+// (a.gone: drilled out or dragged off by robtargets.js, back after its cool-down)
 // the ATM you're standing at (in front of its screen, within r m), or null
 export function atmNear(x, z, r = 1.3) {
   let best = null, bd = r;
-  for (const a of atms) { const d = Math.hypot(a.fx - x, a.fz - z); if (d < bd) { bd = d; best = a; } }
+  for (const a of atms) { if (a.gone) continue; const d = Math.hypot(a.fx - x, a.fz - z); if (d < bd) { bd = d; best = a; } }
   return best;
 }

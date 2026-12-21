@@ -6,12 +6,17 @@ import * as police from './police.js';
 import { walkers } from './npc.js';
 import { angDiff } from './util.js';
 
-export const wanted = { stars: 0, search: false, searchT: 0, lk: { x: 0, z: 0 }, copKills: 0, callers: [], hold: 0, holdT: 0, caseT: 0, waitT: 0 };
+export const wanted = { stars: 0, search: false, searchT: 0, lk: { x: 0, z: 0 }, copKills: 0, callers: [], hold: 0, holdT: 0, caseT: 0, waitT: 0, descT: 0 };
 // hold (story mode, Mission 5): the stars can't drop below this and the search clock never runs out; every few seconds
 // the police get a fresh fix on you (a manhunt), so the stars blink and the units keep closing in
 let hooks = { announce() {}, onRaise() {}, feed() {}, witness() {} };
 export function initWanted(h) { hooks = { ...hooks, ...h }; }
-export function resetWanted() { Object.assign(wanted, { stars: 0, search: false, searchT: 0, copKills: 0, callers: [], hold: 0, holdT: 0, caseT: 0, waitT: 0 }); }
+export function resetWanted() { Object.assign(wanted, { stars: 0, search: false, searchT: 0, copKills: 0, callers: [], hold: 0, holdT: 0, caseT: 0, waitT: 0, descT: 0 }); }
+// Robberies (robbery.js): a working CCTV camera or a witness who saw your face gives the police a description, so for
+// `secs` their last known spot follows you (masked, or with the cameras shot out, there's nothing to go on). headStart:
+// no description at all, so the search starts partway run (frac of COPS.lose for the stars you have).
+export function describe(secs) { wanted.descT = Math.max(wanted.descT || 0, secs); }
+export function headStart(frac) { if (wanted.stars > 0 && !wanted.hold) { wanted.search = true; wanted.searchT = Math.max(wanted.searchT, police.COPS.lose[wanted.stars] * frac); } }
 export function holdStars(n) { wanted.hold = n; if (n && wanted.stars < n) { wanted.stars = n; wanted.search = true; wanted.searchT = 0; hooks.onRaise(n); } }
 
 // Can police unit c see the point? Cones are blocked by buildings.
@@ -95,6 +100,10 @@ export function crime(type, x, y, z) {
     case 'hitcop': raise(3, x, z, true); break;
     case 'robbery': raise(2, x, z, seen); break; // the clerk's silent alarm calls it in
     case 'casino': raise(3, x, z, seen); break; // casino security calls everyone
+    // robbery.js / robtargets.js: a jewellery store's alarm and an armored truck's crew radioing it in (3), an ATM being
+    // drilled or dragged off (someone close by hears it and calls)
+    case 'jewels': case 'armored': raise(3, x, z, seen); break;
+    case 'atm': civ(1, { r: 40, chance: 0.9, heard: true }); break;
     case 'killcop': {
       wanted.copKills++;
       let lvl = 4;
@@ -147,6 +156,7 @@ export function updateWanted(dt, me, uid) {
     if (!copSees(me.x, me.y + 1.2, me.z)) wanted.search = true; else wanted.search = false;
     return null;
   }
+  if (wanted.descT > 0) { wanted.descT -= dt; wanted.lk = { x: me.x, z: me.z }; } // (a description: robbery.js describe)
   if (copSees(me.x, me.y + 1.2, me.z)) { wanted.search = false; wanted.searchT = 0; wanted.lk = { x: me.x, z: me.z }; return null; }
   if (!wanted.search) { wanted.search = true; wanted.searchT = 0; }
   // the clock only really runs once you're clear of where they last had you; hanging round there it barely moves

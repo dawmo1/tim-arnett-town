@@ -2261,3 +2261,7 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .glProg { position: relative; height: 16px; border-radius: 8px; background: #262b33; overflow: hidden; margin-top: 6px; }
 .glProg span { position: absolute; inset: 0; text-align: center; font-size: 11px; line-height: 16px; color: #fff; font-weight: 700; }
 .glFoot { color: #7d858f; font-size: 13px; text-align: center; margin-top: 16px; }
+
+/* robbery.js: the safe's dial (hold E to turn, let go on the green) */
+#robDial { position: fixed; left: 50%; bottom: 18%; width: 180px; height: 180px; margin-left: -90px; z-index: 30; pointer-events: none; filter: drop-shadow(0 4px 10px rgba(0,0,0,.6)); }
+#robDial[hidden] { display: none; }
