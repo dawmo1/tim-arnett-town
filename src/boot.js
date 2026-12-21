@@ -22,7 +22,13 @@ const calm = window.tatIntro?.calm;
 // (story mode's own code isn't in index.html's preload list: main.js imports it only in story mode. Fetched and parsed
 // here meanwhile, not run: its modules read the save as they load, after storyPull)
 if (STORY) { try { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = new URL('./story/index.js', import.meta.url).href; document.head.appendChild(l); } catch { /* old browser: loaded when main.js asks */ } }
-if (STORY) { const net = await import('./net.js'); await net.storyPull(6000); }
+if (STORY) {
+  const net = await import('./net.js'); await net.storyPull(6000);
+  // No guest play (Dain, 2026-12-21): a guest who reached story mode (signed in, the server answered) goes back to the
+  // online menu, which asks for an account first. Not when that tab found accounts switched off (main.js accountsOn).
+  let accOff = false; try { accOff = sessionStorage.getItem('tat-acc-on') === '0'; } catch { /* private mode */ }
+  if (net.storyGuest() && !accOff) { const { switchMode } = await import('./story/mode.js'); try { sessionStorage.removeItem('tat-go'); } catch { /* private mode */ } switchMode(false); await new Promise(() => {}); }
+}
 // One online game per browser (review ECO-01): two tabs are the same player, each with its own wallet in memory, and
 // whichever saved last won, so money moved in one tab could be spent again in the other. A second tab waits here, before
 // the game loads at all, until the player picks it; the first tab then saves and reloads (main.js, 'take').

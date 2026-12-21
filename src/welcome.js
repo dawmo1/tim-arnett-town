@@ -3,8 +3,9 @@
 //   New here: a player name + password makes the account at once (the guest's progress comes with it), and that name
 //     is also the name other players see. Then the character creator opens.
 //   I have an account: sign in (the page reloads into it).
-// Shown on a first launch, and whenever a guest picks Online. With the server out of reach, or accounts switched off,
-// it's just a name box like before ('name' mode). Not now = play on as a guest (Online asks again).
+// No guest play (Dain, 2026-12-21): with the server reachable and accounts on, main.js opens it on every launch while
+// this browser is a guest (noLater: no Not now, no Esc), and making the account links the guest (same uid, same
+// progress). With the server out of reach, or accounts switched off, it's just a name box ('name' mode), played solo.
 import { net, account, createAccount, signInAccount, validAccountName, nameTaken } from './net.js';
 
 const MSG = {
@@ -43,8 +44,8 @@ export function initWelcome(ctx) {
     pw.autocomplete = m === 'in' ? 'current-password' : 'new-password';
     check.textContent = ''; check.className = 'wlCheck';
     lead.textContent = opts.need ? opts.need
-      : m === 'name' ? 'Pick the name other players see above your head and in chat. You can change it later in Settings.'
-      : m === 'new' ? 'Make an account to play online. It keeps your money, cars and homes, and you can sign in on any computer.'
+      : m === 'name' ? (net.online ? 'Pick the name other players see above your head and in chat. You can change it later in Settings.' : "The online server can't be reached right now, so you'll play solo. Pick a name (you can change it later in Settings).")
+      : m === 'new' ? 'Make a free account to play. It keeps your money, cars and homes, and you can sign in on any computer.'
       : 'Sign in with your account name and password.';
     hint.textContent = m === 'new' ? 'Your player name is the name everyone sees and the one you sign in with: 3 to 16 letters, numbers and underscores. Password: at least 6 characters.' : '';
     go.textContent = m === 'new' ? 'Create account' : m === 'in' ? 'Sign in' : 'OK';

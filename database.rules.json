@@ -1247,8 +1247,8 @@
     "rl": {
       "$uid": {
         "$k": {
-          ".write": "auth != null && auth.uid === $uid && newData.exists() && $k.matches(/^(on|vc|bk|wh|mk|ch|ak|dm|rep|dec|un|mkt|cl|ct|cr|tf|cs|wk|cy|cp|rn|dp|sh|al|sn|sc|bp|bn|bu|bs|br|bd|bx|hq|hz|cq|cz|sr|bt)$/)",
-          ".validate": "newData.hasChildren(['t', 'i']) && newData.child('t').val() === now && ($k !== 'wh' || !data.exists() || data.child('t').val() < now - ((now - 21600000) % 86400000)) && (!data.exists() || data.child('t').val() < now - ($k === 'vc' ? 150 : $k === 'bk' ? 1500 : $k === 'mk' ? 6000 : $k === 'ch' ? 700 : $k === 'ak' ? 30000 : $k === 'dm' ? 1000 : $k === 'rep' ? 20000 : $k === 'dec' ? 1500 : $k === 'un' ? 20000 : $k === 'mkt' ? 5000 : $k === 'cl' ? 600000 : $k === 'ct' ? 1500 : $k === 'cr' ? 60000 : $k === 'tf' ? 20000 : $k === 'cs' ? 30000 : $k === 'wk' ? 8000 : $k === 'cy' ? 3000 : $k === 'rn' ? 3600000 : $k === 'dp' ? 3000 : $k === 'sh' ? 60000 : $k === 'al' ? 10000 : $k === 'sn' ? 120000 : $k === 'sc' ? 3000 : $k === 'bn' ? 60000 : $k === 'bu' ? 3000 : $k === 'bs' ? 3000 : $k === 'br' ? 240000 : $k === 'bd' ? 15000 : $k === 'bx' ? 60000 : $k === 'hz' ? 60000 : $k === 'cz' ? 60000 : $k === 'sr' ? 10000 : $k === 'bt' ? 120000 : -1))",
+          ".write": "auth != null && auth.uid === $uid && newData.exists() && $k.matches(/^(on|vc|bk|wh|mk|ch|ak|dm|rep|dec|un|mkt|cl|ct|cr|tf|cs|wk|cy|cp|rn|dp|sh|al|sn|sc|bp|bn|bu|bs|br|bd|bx|hq|hz|cq|cz|sr|bt|fq)$/)",
+          ".validate": "newData.hasChildren(['t', 'i']) && newData.child('t').val() === now && ($k !== 'wh' || !data.exists() || data.child('t').val() < now - ((now - 21600000) % 86400000)) && (!data.exists() || data.child('t').val() < now - ($k === 'vc' ? 150 : $k === 'bk' ? 1500 : $k === 'mk' ? 6000 : $k === 'ch' ? 700 : $k === 'ak' ? 30000 : $k === 'dm' ? 1000 : $k === 'rep' ? 20000 : $k === 'dec' ? 1500 : $k === 'un' ? 20000 : $k === 'mkt' ? 5000 : $k === 'cl' ? 600000 : $k === 'ct' ? 1500 : $k === 'cr' ? 60000 : $k === 'tf' ? 20000 : $k === 'cs' ? 30000 : $k === 'wk' ? 8000 : $k === 'cy' ? 3000 : $k === 'rn' ? 3600000 : $k === 'dp' ? 3000 : $k === 'sh' ? 60000 : $k === 'al' ? 10000 : $k === 'sn' ? 120000 : $k === 'sc' ? 3000 : $k === 'bn' ? 60000 : $k === 'bu' ? 3000 : $k === 'bs' ? 3000 : $k === 'br' ? 240000 : $k === 'bd' ? 15000 : $k === 'bx' ? 60000 : $k === 'hz' ? 60000 : $k === 'cz' ? 60000 : $k === 'sr' ? 10000 : $k === 'bt' ? 120000 : $k === 'fq' ? 2000 : -1))",
           "t": { ".validate": true },
           "i": { ".validate": "newData.isString() && newData.val().length <= 100" },
           "$other": { ".validate": false }
@@ -1743,6 +1743,62 @@
         },
         "r": {
           ".validate": true
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "friendReq": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".read": "auth != null && auth.uid === $from",
+          ".write": "auth != null && (newData.exists() ? auth.uid === $from && $from !== $to && !data.exists() && auth.provider !== 'anonymous' && (!root.child('bans').child(auth.uid).child('u').isNumber() || root.child('bans').child(auth.uid).child('u').val() <= now) && !root.child('friends/' + $to + '/' + $from).exists() && !root.child('blocks/' + $to + '/' + $from).exists() : (auth.uid === $to || auth.uid === $from))",
+          ".validate": "newData.hasChildren(['n', 't']) && newData.child('t').val() === now && newData.parent().parent().parent().child('rl/' + auth.uid + '/fq/t').val() === now && newData.parent().parent().parent().child('rl/' + auth.uid + '/fq/i').val() === $to",
+          "n": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && !newData.val().matches(/[<>]/)"
+          },
+          "t": {
+            ".validate": true
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "friends": {
+      "$u": {
+        ".read": "auth != null && auth.uid === $u",
+        "$o": {
+          ".write": "auth != null && $u !== $o && (auth.uid === $u || auth.uid === $o) && (!newData.exists() || (!data.exists() && auth.provider !== 'anonymous' && root.child('friendReq/' + auth.uid + '/' + (auth.uid === $u ? $o : $u)).exists() && newData.parent().parent().child($o + '/' + $u).exists()))",
+          ".validate": "newData.hasChildren(['n', 't']) && newData.child('t').val() === now",
+          "n": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && !newData.val().matches(/[<>]/)"
+          },
+          "t": {
+            ".validate": true
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "lastOn": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['t']) && newData.child('t').isNumber() && newData.child('t').val() <= now && newData.child('t').val() > now - 120000",
+        "t": {
+          ".validate": true
+        },
+        "n": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && !newData.val().matches(/[<>]/)"
+        },
+        "w": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
         },
         "$other": {
           ".validate": false

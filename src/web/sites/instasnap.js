@@ -5,6 +5,7 @@
 import { registerSite } from '../registry.js';
 import { h } from '../dom.js';
 import * as S from '../../snap.js';
+import * as F from '../../friends.js';
 import * as B from '../../blocks.js';
 import { STORY } from '../../story/mode.js';
 
@@ -124,6 +125,11 @@ if (!STORY) registerSite({ // (online only)
         const drawStats = (posts) => {
           stats.replaceChildren(h('span', h('b', String(posts)), ' posts'), h('span', h('b', String(st.followers)), ' followers'), h('span', h('b', String(st.following)), ' following'));
           if (!me) stats.append(h('button.isFollow', { cls: st.me ? 'on' : '', onclick: async () => { const on = !st.me; const e = await S.follow(arg.u, on); if (e) return api.note(e, true); st = { ...st, me: on, followers: Math.max(0, st.followers + (on ? 1 : -1)) }; drawStats(posts); say('', on ? `Following ${arg.n}` : `Unfollowed ${arg.n}`); } }, st.me ? 'Following' : 'Follow'));
+          if (!me && F.canUse()) { // (friends, src/friends.js)
+            const who = top.querySelector('h2').textContent || arg.n;
+            stats.append(F.isFriend(arg.u) ? h('span.isFriend', 'Friends') : F.sentTo(arg.u) ? h('span.isFriend', 'Request sent')
+              : h('button.isFollow', { onclick: async () => { const e = F.askedBy(arg.u) ? await F.accept(arg.u) : await F.request(arg.u, who); if (e) return api.note(e, true); say('', F.isFriend(arg.u) ? `You and ${who} are friends now` : `Friend request sent to ${who}`); drawStats(posts); } }, F.askedBy(arg.u) ? 'Accept friend' : 'Add friend'));
+          }
         };
         S.byUser(arg.u).then((l) => {
           if (gone) return;

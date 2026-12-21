@@ -1235,7 +1235,9 @@ function storyWipe() {
     localStorage.setItem(SV_KEY, String(STORY_V));
   } catch { /* private mode */ }
 }
-let scDb = null, scUid = null;
+let scDb = null, scUid = null, scGuest = false;
+// story mode signed in as a guest (no account): boot.js sends the tab back to the online menu to make one (Dain 2026-12-21)
+export const storyGuest = () => scGuest;
 const scKeys = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('tat-story-')) o[k] = localStorage.getItem(k); } } catch { /* private mode */ } return o; };
 const scMeta = () => { try { return JSON.parse(localStorage.getItem(SC_META) || 'null') || {}; } catch { return {}; } };
 const scSetMeta = (m) => { try { localStorage.setItem(SC_META, JSON.stringify(m)); } catch { /* private mode */ } };
@@ -1257,7 +1259,7 @@ export async function storyPull(ms = 6000) {
     const a = auth.getAuth(fb);
     const was = await new Promise((res) => { const off = auth.onAuthStateChanged(a, (u) => { off(); res(u); }, () => res(null)); });
     const user = was || (await auth.signInAnonymously(a)).user;
-    scUid = user.uid; scDb = dbm.getDatabase(fb);
+    scUid = user.uid; scDb = dbm.getDatabase(fb); scGuest = !!user.isAnonymous;
     storyBeat(); // (the "playing story" count: from now on, whether the save answers in time or not)
     const meta = scMeta(), mine = !meta.uid || meta.uid === scUid;
     let srv = null;

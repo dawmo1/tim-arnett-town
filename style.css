@@ -203,6 +203,7 @@ button { font: inherit; }
 
 .mmNew { font: 700 12px/1 var(--sans) !important; letter-spacing: 1.2px !important; text-transform: uppercase; opacity: 1 !important; color: #000; background: #9fc08a; padding: 3px 6px 2px; align-self: center; }
 .mmList button.on .mmNew { background: #2f6b2a; color: #fff; }
+.mmList button small.mmWarn { color: #ffb74d; opacity: 1; } /* Character: no account yet (review CRE-17) */
 /* Account panel */
 #mmPanel .acStatus { color: #fff; }
 .acTabs { display: flex; gap: 4px; margin: 4px 0 12px; }
@@ -316,12 +317,14 @@ button { font: inherit; }
 .smPin:hover::before { transform: scale(1.3); }
 .smPin.on { z-index: 1; }
 .smPin.on::before { background: #9fc08a; transform: scale(1.45); }
-.smPin.on::after, #mmStart.anyTown .smPin:not(.smLast):not(.smHome)::after { animation: smPulse 1.4s ease-out infinite; }
+.smPin.on::after, #mmStart.anyTown .smPin:not(.smLast):not(.smHome):not(.smPerson)::after { animation: smPulse 1.4s ease-out infinite; }
 .smLast::before { border-radius: 2px; transform: rotate(45deg); background: #ffd23f; }
 .smLast:hover::before { transform: rotate(45deg) scale(1.3); }
 .smLast.on::before { background: #ffd23f; transform: rotate(45deg) scale(1.5); }
 .smHome::before { border-radius: 3px; background: #2fa84f; }
 .smHome.on::before { background: #4fd06f; transform: scale(1.5); }
+.smPerson::before { border-radius: 50%; background: #40c4ff; box-shadow: 0 0 0 2px #fff; } /* a friend or crewmate playing now (Join) */
+.smPerson.on::before { transform: scale(1.5); }
 @keyframes smPulse { from { opacity: .9; transform: scale(.45); } to { opacity: 0; transform: scale(1.25); } }
 .smInfo { position: absolute; left: 12px; bottom: 12px; margin: 0; display: grid; gap: 3px; max-width: calc(100% - 24px); padding: 9px 14px 8px; background: rgba(0,0,0,.82); border-left: 4px solid #9fc08a; pointer-events: none; }
 .smInfo b { font: 400 clamp(20px, 3.4vh, 26px)/1 var(--display); text-transform: uppercase; letter-spacing: .5px; }
@@ -450,6 +453,9 @@ button { font: inherit; }
 #crewHud.enemy .bar.stall i { background: #9e9e9e; }
 .crewBadge { font-style: normal; font-weight: 700; color: var(--c, #fff); border: 1px solid var(--c, #fff); padding: 0 4px; border-radius: 3px; font-size: .85em; }
 .crewBadge.rival { color: #ff3b30; border-color: #ff3b30; }
+.friendBadge { font-style: normal; font-weight: 600; color: #4cd964; font-size: .8em; text-transform: uppercase; letter-spacing: .05em; }
+.plAdd { font: 600 12px/1 var(--sans, sans-serif); padding: 3px 7px; border: 1px solid #4cd964; border-radius: 4px; background: transparent; color: #4cd964; cursor: pointer; }
+.plAdd:disabled { opacity: .55; cursor: default; }
 #bountyBox b { font: 400 24px/1 var(--display); color: #fff; letter-spacing: 1.5px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
 #bountyBox .amt { font: 400 30px/1.05 var(--display); color: #ff6259; letter-spacing: 1px; -webkit-text-stroke: 3.5px #000; paint-order: stroke fill; }
 #bountyBox .left { font: 600 15px/1.2 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
@@ -2131,6 +2137,31 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .isCell { aspect-ratio: 1; padding: 0; border: 0; background: #111; cursor: pointer; overflow: hidden; }
 .isCell img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .isGrid > .isNote { grid-column: 1 / -1; }
+/* Friends (src/web/sites/friends.js): the phone app, and the same list in the menu's Players & chat panel */
+.isFriend { padding: 7px 12px; border-radius: 8px; background: #262626; color: #cfcfcf; font: 600 14px/1 var(--ui, system-ui, sans-serif); }
+.frTop { position: sticky; top: 0; z-index: 1; padding: 14px 18px; background: #1f7a43; color: #fff; font: 700 22px/1 var(--ui, system-ui, sans-serif); }
+.frBody { min-height: 100%; background: #101411; color: #eef3ef; }
+.fr { padding: 10px 14px 30px; font-family: var(--ui, system-ui, sans-serif); }
+.fr.frMenu { padding: 0; }
+.frAdd { display: flex; gap: 8px; margin: 4px 0 12px; }
+.frInput { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.07); color: inherit; font: 16px var(--ui, system-ui, sans-serif); }
+.frHead { margin: 14px 0 6px; font: 700 13px/1 var(--ui, system-ui, sans-serif); letter-spacing: .08em; text-transform: uppercase; color: #9fb3a6; }
+.frRow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 3px; border-radius: 8px; background: rgba(255,255,255,.06); }
+.frWho { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.frWho b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
+.frWho small { color: #9aa59e; font-size: 14px; }
+.frRow.online .frWho small { color: #7ee79a; }
+.frActs { display: flex; gap: 6px; flex-shrink: 0; align-items: center; }
+.frBtn { padding: 7px 12px; border-radius: 7px; border: 0; background: rgba(255,255,255,.14); color: inherit; font: 600 14px/1 var(--ui, system-ui, sans-serif); cursor: pointer; }
+.frBtn.go { background: #2e9d57; color: #fff; }
+.frBtn.warn { background: #c0392b; color: #fff; }
+.frBtn:disabled { opacity: .5; cursor: default; }
+.frSent { color: #9aa59e; }
+.frDot { width: 9px; height: 9px; border-radius: 50%; background: #59605b; flex-shrink: 0; }
+.frDot.on { background: #4cd964; box-shadow: 0 0 6px #4cd96499; }
+.frDot.menu { background: #f0b93a; }
+.frNote { color: #9aa59e; margin: 6px 0; line-height: 1.4; }
+#mmFriends { margin-top: 14px; }
 
 /* ---------- Texas Hold'em, player vs player (src/minigames/poker.js) ---------- */
 .mg-panel.pk-wide { width: min(1100px, 96vw); }
