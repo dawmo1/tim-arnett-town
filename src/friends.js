@@ -12,8 +12,10 @@
 // (src/web/sites/friends.js); main.js gives friends a green map blip and name tag and lets you spawn by them.
 import { net, fbDb, nameKey, validAccountName, account } from './net.js';
 import { STORY } from './story/mode.js';
+import * as blocks from './blocks.js'; // a player you blocked can't friend-request you (the rules refuse it too)
+import * as notify from './notify.js'; // new requests land in the phone's Alerts
 
-const MAX = 100, LAST_EVERY = 4 * 60000, SENT_KEY = 'tat-fr-sent', SENT_KEEP = 30 * 86400000;
+const MAX = 100, LAST_EVERY = 4 * 60000, SENT_KEY = 'tat-fr-sent', SENT_KEEP = 30 * 86400000, NOTED = 'tat-fr-noted';
 const S = { friends: new Map(), inbox: new Map(), sent: new Map(), last: new Map() };
 const subs = new Set(), lastSubs = new Map();
 let ctx = null, started = '', offs = [];
@@ -55,22 +57,34 @@ export function start() {
     if (dirty) saveSent();
     watchLast(); changed();
   });
-  listen('friendReq/' + net.uid, (s) => {
-    const v = s.val() || {};
-    S.inbox.clear();
-    for (const [uid, r] of Object.entries(v)) if (r && typeof r === 'object' && !S.friends.has(uid)) S.inbox.set(uid, { n: clean(r.n), t: r.t || 0 });
-    changed();
-  });
+  listen('friendReq/' + net.uid, (s) => { rawInbox = s.val() || {}; readInbox(); });
   // back after a dropped connection (sleep, a blip): the server wrote our offline record, so write the online one again
   offs.push(M.onValue(M.ref(db, '.info/connected'), (s) => { if (s.val() === true) setTimeout(() => markLast(true), 1500); }));
   // requests we sent that the other side has dealt with (declined: gone, accepted: shows up in friends)
   for (const uid of [...S.sent.keys()]) M.get(M.ref(db, `friendReq/${uid}/${net.uid}`)).then((r) => { if (!r.exists() && !S.friends.has(uid)) { S.sent.delete(uid); saveSent(); changed(); } }).catch(() => {});
   markLast();
 }
+// the inbox without anyone you blocked (a request from before the block is turned down quietly); a new one goes to Alerts
+let rawInbox = {};
+function readInbox() {
+  S.inbox.clear();
+  let seen; try { seen = new Set(JSON.parse(localStorage.getItem(NOTED) || '[]')); } catch { seen = new Set(); }
+  let fresh = false;
+  for (const [uid, r] of Object.entries(rawInbox)) {
+    if (!r || typeof r !== 'object' || S.friends.has(uid)) continue;
+    if (blocks.has(uid)) { const db = fbDb(); if (db) db.M.remove(db.M.ref(db.db, `friendReq/${net.uid}/${uid}`)).catch(() => {}); continue; }
+    const n = clean(r.n); S.inbox.set(uid, { n, t: r.t || 0 });
+    const k = uid + '|' + (r.t || 0);
+    if (!seen.has(k)) { seen.add(k); fresh = true; try { notify.note('friend', `${n} wants to be friends`, 'Accept or decline in the Friends app', { go: 'friends' }); } catch { /* alerts off */ } }
+  }
+  if (fresh) try { localStorage.setItem(NOTED, JSON.stringify([...seen].slice(-60))); } catch { /* full */ }
+  changed();
+}
+blocks.onChange?.(() => { if (started) readInbox(); });
 function stop() {
   for (const off of offs) { try { off(); } catch { /* gone */ } } offs = [];
   for (const off of lastSubs.values()) { try { off(); } catch { /* gone */ } } lastSubs.clear();
-  S.friends.clear(); S.inbox.clear(); S.last.clear(); started = '';
+  S.friends.clear(); S.inbox.clear(); S.last.clear(); rawInbox = {}; started = '';
 }
 // each friend's last-online record, live (small, written every few minutes)
 function watchLast() {
@@ -145,6 +159,7 @@ export async function request(uid, name) {
   if (!uid && name) { const f = await findPlayer(name); if (!f) return `There's no player called ${clean(name)}.`; uid = f.uid; name = f.n; }
   if (!uid || uid === net.uid) return "That's you.";
   if (S.friends.has(uid)) return `You're already friends with ${clean(name)}.`;
+  if (blocks.has(uid)) return `You blocked ${clean(name)}. Unblock them first (I menu > Blocked players).`;
   if (S.inbox.has(uid)) return accept(uid);
   if (S.sent.has(uid)) return `You already asked ${clean(name)}.`;
   if (S.friends.size >= MAX) return `You can have up to ${MAX} friends.`;

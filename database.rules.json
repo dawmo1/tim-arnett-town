@@ -1600,7 +1600,7 @@
         ".read": "auth != null && auth.uid === $to",
         "$from": {
           ".read": "auth != null && auth.uid === $from",
-          ".write": "auth != null && (newData.exists() ? auth.uid === $from && $from !== $to && !data.exists() && auth.provider !== 'anonymous' && (!root.child('bans').child(auth.uid).child('u').isNumber() || root.child('bans').child(auth.uid).child('u').val() <= now) && !root.child('friends/' + $to + '/' + $from).exists() : (auth.uid === $to || auth.uid === $from))",
+          ".write": "auth != null && (newData.exists() ? auth.uid === $from && $from !== $to && !data.exists() && auth.provider !== 'anonymous' && (!root.child('bans').child(auth.uid).child('u').isNumber() || root.child('bans').child(auth.uid).child('u').val() <= now) && !root.child('friends/' + $to + '/' + $from).exists() && !root.child('blocks/' + $to + '/' + $from).exists() : (auth.uid === $to || auth.uid === $from))",
           ".validate": "newData.hasChildren(['n', 't']) && newData.child('t').val() === now && newData.parent().parent().parent().child('rl/' + auth.uid + '/fq/t').val() === now && newData.parent().parent().parent().child('rl/' + auth.uid + '/fq/i').val() === $to",
           "n": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && !newData.val().matches(/[<>]/)"

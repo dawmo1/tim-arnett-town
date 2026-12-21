@@ -1096,6 +1096,11 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t('friendReq: the sender cancels', 'ALLOW', 'DELETE', 'friendReq/acc2/acc3', undefined, 'acc3');
     await rest('PUT', 'bans/acc5', { u: Date.now() + 3600000, r: 'x', n: 'B', b: 'adm1', t: Date.now() });
     await t('friendReq: a banned account sends one', 'DENY', 'PATCH', '', req('acc5', 'acc2'), 'acc5');
+    await wait();
+    await rest('PUT', 'blocks/acc2/acc4', { n: 'Acc_4', t: Date.now() });
+    await t('friendReq: someone the recipient blocked sends one', 'DENY', 'PATCH', '', req('acc4', 'acc2'), 'acc4');
+    await rest('DELETE', 'blocks/acc2/acc4');
+    await t('friendReq: sent again once unblocked', 'ALLOW', 'PATCH', '', req('acc4', 'acc2'), 'acc4');
     console.log('--- last online');
     await t('lastOn: write your own (server time)', 'ALLOW', 'PUT', 'lastOn/acc1', { t: TS, n: 'Acc_1', w: 'Davenport' }, 'acc1');
     await t('lastOn: just the time', 'ALLOW', 'PUT', 'lastOn/acc1', { t: TS }, 'acc1');

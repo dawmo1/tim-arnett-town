@@ -3,7 +3,8 @@
 // end of the file and writes it again, so anything after it would be lost). Idempotent.
 //   node tools/rules-friends.mjs
 //   friendReq/{to}/{from} = { n: the sender's name, t }   written once by the sender (with the fq stamp naming {to}),
-//                                                         deleted by either; {to} reads the inbox, {from} its own request
+//                                                         deleted by either; {to} reads the inbox, {from} its own request;
+//                                                         refused while {to} has blocked {from} (blocks/{to}/{from})
 //   friends/{uid}/{other} = { n: the other's name, t }    both sides written together by the one accepting a request
 //                                                         from the other; either deletes; only {uid} reads the list
 //   lastOn/{uid} = { t, n?, w? }                          the server's time while that player is online (menu or playing),
@@ -26,7 +27,7 @@ const blocks = {
       '.read': `${AUTH} && auth.uid === $to`,
       $from: {
         '.read': `${AUTH} && auth.uid === $from`,
-        '.write': `${AUTH} && (newData.exists() ? auth.uid === $from && $from !== $to && !data.exists() && ${ACC} && ${NOBAN} && !root.child('friends/' + $to + '/' + $from).exists() : (auth.uid === $to || auth.uid === $from))`,
+        '.write': `${AUTH} && (newData.exists() ? auth.uid === $from && $from !== $to && !data.exists() && ${ACC} && ${NOBAN} && !root.child('friends/' + $to + '/' + $from).exists() && !root.child('blocks/' + $to + '/' + $from).exists() : (auth.uid === $to || auth.uid === $from))`,
         '.validate': `newData.hasChildren(['n', 't']) && newData.child('t').val() === now && ${R3}.child('rl/' + auth.uid + '/fq/t').val() === now && ${R3}.child('rl/' + auth.uid + '/fq/i').val() === $to`,
         n: NAME, t: { '.validate': true }, ...NO,
       },

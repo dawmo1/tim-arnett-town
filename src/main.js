@@ -29,6 +29,7 @@ import { initAccount } from './account.js';
 import { initWelcome } from './welcome.js';
 import * as friends from './friends.js'; // the friends list and last online (Phase 7)
 import { drawFriends } from './web/sites/friends.js';
+import { initFriendsMenu } from './friendsmenu.js'; // I > Friends
 import * as meet from './meetup.js'; // join a friend, the ?join link, a new player's first spot (Phase 7)
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
@@ -1481,11 +1482,11 @@ async function startGame(id) {
   const inside = !!home && property.isOwned(home.id) && Math.hypot(home.x - sp.x, home.z - sp.z) < 40;
   if (inside) enterHome(home, id.startsWith('gar:') ? 'garage' : 'home', id.startsWith('gar:') ? garage.carsAt(home.id)[0]?.i ?? -1 : -1, true); // (a garage: by your first car)
   startPlaying();
-  friends.markLast(true); // (last online: your town now)
   combatStart();
   { // a few seconds after the pictures lift: a new player gets a starter job giver close by (review CRE-02); next to a friend, a line
     let n = 0; const t = setInterval(() => {
       if (++n > 120) clearInterval(t); if (!playing) return; clearInterval(t);
+      friends.markLast(true); // (last online: your town now)
       setTimeout(() => { if (!playing) return; if (id === 'starter' && !me.dead) forceEvent('stcourier'); if (sp.by) ui.addFeed(`${sp.by} is close by: look for their blip on the map`); }, 6000);
     }, 1000);
   }
@@ -5991,6 +5992,12 @@ phone.initPhone({
   map: () => { if (!playing || me.dead) return; document.exitPointerLock?.(); openPause('map'); }, // the phone's Map app
   openMap: () => { if (!playing) return; phone.shut(); document.exitPointerLock?.(); openPause('map'); }, // (the notification centre's tow / drop-off lines)
 });
+function imenuPlayers() { // everyone else online, nearest first (the I menu's Players and Friends)
+  return Object.entries(net.players).filter(([u]) => u !== net.uid).map(([uid, p]) => {
+    const r = remotes.get(uid), ct = crews.tagOf(uid), x = r ? (r.vehObj ? r.vehObj.x : r.x) : null, z = r ? (r.vehObj ? r.vehObj.z : r.z) : null;
+    return { uid, name: String(p?.n || 'Player'), tag: ct?.k || '', x, z, dist: x != null ? Math.hypot(x - me.x, z - me.z) : null };
+  }).sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9) || a.name.localeCompare(b.name));
+}
 // the interaction menu (I, src/imenu.js): everything it can do, through these
 imenu.initImenu({
   me: () => me, name: () => me.name, online: () => net.online && !STORY,
@@ -6021,14 +6028,12 @@ imenu.initImenu({
   distTo: (x, z) => Math.hypot(x - (me.veh ? me.veh.x : me.x), z - (me.veh ? me.veh.z : me.z)),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   hasWaypoint: () => !!waypoint, clearWaypoint: () => { waypoint = null; gpsRoute = null; },
-  players: () => Object.entries(net.players).filter(([u]) => u !== net.uid).map(([uid, p]) => {
-    const r = remotes.get(uid), ct = crews.tagOf(uid), x = r ? (r.vehObj ? r.vehObj.x : r.x) : null, z = r ? (r.vehObj ? r.vehObj.z : r.z) : null;
-    return { uid, name: String(p?.n || 'Player'), tag: ct?.k || '', x, z, dist: x != null ? Math.hypot(x - me.x, z - me.z) : null };
-  }).sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9) || a.name.localeCompare(b.name)),
+  players: () => imenuPlayers(),
   text: (uid, name) => phone.textPlayer(uid, name),
   // a player report goes to the admins' reports list (console: reports), with who and why
   report: (uid, name, why) => sendReport({ n: String(me.name || 'Player').slice(0, 40), m: `Player report: ${String(name).slice(0, 24)} (${uid}) · ${why}`.slice(0, 1000), v: String(UPDATES[0]?.v || '').slice(0, 12), w: String(W.areaAt(me.x, me.z)[0] || 'Quad Cities').slice(0, 40), x: Math.round(me.x), z: Math.round(me.z) }),
 });
+initFriendsMenu({ players: () => imenuPlayers(), waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; }, flash: (t) => ui.flashPrompt(t), text: (uid, name) => phone.textPlayer(uid, name), openWeb: (id) => phone.openWeb(id, null, 'phone') }); // I > Friends (src/friendsmenu.js)
 // (the name on a text is whatever its sender wrote: for someone who's online, the name everyone sees them under is used)
 ui.setFeedHook((t) => { t = String(t); if (/\$\d/.test(t)) noteWhy(t.replace(/\s*\(?[+-]?\$[\d,]+\)?/g, ' ').replace(/\s+/g, ' ').trim()); }); // feed lines with a dollar amount name what cash changes were for (others, like "X joined", never: review ECO-15)
 crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode). (Passive players don't count in a zone: they can't be fought.)

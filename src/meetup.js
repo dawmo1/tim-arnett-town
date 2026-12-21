@@ -1,6 +1,6 @@
 // Starting next to someone, and a brand-new player's first spot (Phase 7, "first impressions").
 // - Join a friend (review CRE-11 / CRE-IDEA-3): the Play map's "Join" rows are your friends and crewmates who are
-//   playing (and whoever a ?join=<name> link names). Picking one starts you on a sidewalk 50-110 m from where their
+//   playing (and whoever a ?join=<name> link names). Picking one starts you on a sidewalk 22-50 m from where their
 //   last slow copy put them: on the street even if they're inside a room (rooms are built under the street at the
 //   same spot), never on Arsenal Island (W.noGo).
 // - The ?join=<name> link (the pause menu's Online tab shares it with your own name): once you're signed in, Play ->
@@ -60,18 +60,18 @@ export function people(o) {
   }
   return out.sort((a, b) => (a.tag === 'join' ? -1 : 0) - (b.tag === 'join' ? -1 : 0) || a.name.localeCompare(b.name));
 }
-// a sidewalk spot 50-110 m from them, facing them. Throws an Error with a message for the player when it can't.
+// a sidewalk spot 22-50 m from them, facing them. Throws an Error with a message for the player when it can't.
 export async function spawnBy(uid) {
   const p = playerAt(uid);
   if (!p) throw new Error("They aren't playing right now.");
   if (W.noGo(p.x, p.z)) throw new Error("They're on Arsenal Island: no starting there.");
   for (let i = 0; i < 10; i++) {
-    const a = Math.random() * Math.PI * 2, d = 50 + Math.random() * 60, tx = p.x + Math.sin(a) * d, tz = p.z + Math.cos(a) * d;
+    const a = Math.random() * Math.PI * 2, d = 22 + Math.random() * 28, tx = p.x + Math.sin(a) * d, tz = p.z + Math.cos(a) * d;
     if (!W.isLand(tx, tz) || W.offMap(tx, tz) || W.noGo(tx, tz)) continue;
     const sp = await W.spawnNear(tx, tz, 0, false);
     if (!sp || W.noGo(sp.x, sp.z)) continue;
     const dd = Math.hypot(sp.x - p.x, sp.z - p.z);
-    if (dd < 20 || dd > 220) continue;
+    if (dd < 15 || dd > 140) continue;
     return { ...sp, h: Math.atan2(p.x - sp.x, p.z - sp.z), by: p.n };
   }
   const sp = await W.spawnNear(p.x, p.z, 0, false); // (water all round, say: the nearest sidewalk to them)
