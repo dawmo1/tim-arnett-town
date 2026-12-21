@@ -8,7 +8,8 @@ import { net } from '../../net.js';
 import { STORY } from '../../story/mode.js';
 
 let draft = '';
-// el: where to draw; o: { note(text, bad), join(uid) (the menu: spawn by them), menu (smaller, no people-online list) }
+// el: where to draw; o: { note(text, bad), join(uid) (the menu: spawn by them), msg(uid, name) / view(uid, name) (the menu
+// Profile: text them / their card), menu (smaller, no people-online list) }
 // -> dispose()
 export function drawFriends(el, o = {}) {
   const page = h('div.fr', { cls: o.menu ? 'frMenu' : '' });
@@ -44,6 +45,8 @@ export function drawFriends(el, o = {}) {
       page.append(h('div.frRow', { cls: f.online ? 'online' : '' }, dot(f.online, f.playing), h('div.frWho', h('b', f.n), h('small', f.line)),
         h('div.frActs',
           o.join && f.playing ? h('button.frBtn.go', { onclick: () => o.join(f.uid), title: `Start next to ${f.n}` }, 'Join') : null,
+          o.msg ? h('button.frBtn', { onclick: () => o.msg(f.uid, f.n), title: `Text ${f.n}` }, 'Message') : null,
+          o.view ? h('button.frBtn', { onclick: () => o.view(f.uid, f.n), title: `${f.n}'s profile` }, 'Profile') : null,
           h('button.frBtn', { cls: sure ? 'warn' : '', onclick: sure ? act(() => F.remove(f.uid), `Removed ${f.n}`) : () => { armed = key; armT = Date.now(); draw(); } }, sure ? 'Sure?' : 'Remove'))));
     }
     // ---- requests you sent
@@ -58,7 +61,7 @@ export function drawFriends(el, o = {}) {
       page.append(h('h3.frHead', 'Online now'));
       if (!ppl.length) page.append(h('p.frNote', 'Nobody else is on right now.'));
       for (const p of ppl) page.append(h('div.frRow', dot(true, p.w?.playing), h('div.frWho', h('b', p.n), h('small', p.w ? (p.w.playing ? `Playing ${p.w.where}` : 'In the menu') : '')),
-        h('div.frActs', F.askedBy(p.uid) ? h('button.frBtn.go', { onclick: act(() => F.accept(p.uid), `You and ${p.n} are friends now`) }, 'Accept')
+        h('div.frActs', o.view ? h('button.frBtn', { onclick: () => o.view(p.uid, p.n) }, 'Profile') : null, F.askedBy(p.uid) ? h('button.frBtn.go', { onclick: act(() => F.accept(p.uid), `You and ${p.n} are friends now`) }, 'Accept')
           : F.sentTo(p.uid) ? h('small.frSent', 'Request sent')
           : h('button.frBtn', { onclick: act(() => F.request(p.uid, p.n), `Friend request sent to ${p.n}`) }, 'Add'))));
     }

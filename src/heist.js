@@ -23,6 +23,7 @@
 //         x: { k: 'ok'|'fail', t, tot?, tr?, why? } }
 // Moving things (guards, cameras, the drill) are worked out from f.t and the server clock on every game; whoever sees a
 // change writes it (first one wins). One game, the "closer" (the online crew in the job with the lowest uid), ends it.
+import * as stats from './stats.js'; // lifetime stats (the menu Profile)
 import * as THREE from 'three';
 import { net, fbDb } from './net.js';
 import { STORY } from './story/mode.js';
@@ -135,7 +136,7 @@ async function settle(f) {
   }
   markSeen(id);
   if (x.k === 'ok') {
-    if (cut > 0) { addBank(cut, 'Bank heist cut'); import('./ladder.js').then((m) => m.mark('heist')).catch(() => {}); import('./boards.js').then((m) => m.bump('heists')).catch(() => {}); ctx.save?.(); } // (the goals ladder)
+    if (cut > 0) { addBank(cut, 'Bank heist cut'); stats.add('hs'); stats.add('ht', cut); import('./ladder.js').then((m) => m.mark('heist')).catch(() => {}); import('./boards.js').then((m) => m.bump('heists')).catch(() => {}); ctx.save?.(); } // (the goals ladder)
     if (sat) ctx.announce?.('HEIST COMPLETE', 'Your crew pulled it off, but you sat it out: no cut', '#e0b84a');
     else ctx.announce?.('HEIST COMPLETE', mine ? `${fmt(cut)} to your bank · ${fmt(tr)} to the crew treasury` : `Your crew took ${fmt(tot)} from the Davenport Bank`, '#7cf29a');
     ctx.sound?.();

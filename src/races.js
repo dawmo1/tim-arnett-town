@@ -9,6 +9,7 @@
 //     gs (go time, server ms), lim (ms allowed after gs), sx, sz (the start line),
 //     p/{uid} = { n, cp (-1 on the grid, then checkpoints passed), fa (finish, server ms), pd (paid) } }
 // Stamps: rl/{uid}/rc (a race made, 30 s), rl/{uid}/rw (a race prize, 20 s).
+import * as lstats from './stats.js'; // lifetime stats (the menu Profile)
 import { net, roomDb, fbDb } from './net.js';
 import * as W from './world.js';
 import { K, mission, clearMission, marker, dropMarker, moveMarker } from './events/kit.js';
@@ -241,6 +242,7 @@ async function results$(r) {
       ui.announce(place === 0 ? 'RACE WON' : 'RACE OVER', `${text} · +$${prize.toLocaleString('en-US')}`, '#7cf29a'); fx.soundCash?.();
     } catch (e) { ui.announce('RACE OVER', `${text} (prize refused: one every 20 seconds)`, '#ffd23f'); }
   } else ui.announce(place === 0 ? 'RACE WON' : 'RACE OVER', text, place === 0 ? '#7cf29a' : '#ffd23f');
+  if (place >= 0) { lstats.add('rc'); if (place === 0 && all.length >= 2) lstats.add('rw'); }
   if (place >= 0) for (const f of doneHooks) try { f({ rid: r.rid || '', ms, place, racers: all.length }); } catch (e) { /* */ }
   const host = r.by === net.uid;
   drop('');

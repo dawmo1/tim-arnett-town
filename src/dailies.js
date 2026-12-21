@@ -6,6 +6,7 @@
 // Weekly crew goal: one goal a week for every crew (from the week number), the members' work added up in
 // rooms/WORLD/cgoal/{cid} = { w, k, n, c, p, t }; done, any member's game pays CG_PAY into the crew's treasury in the
 // update that marks it paid (the rules tie the two).
+import * as stats from './stats.js';
 import { net, fbDb } from './net.js';
 import * as crews from './crews.js';
 import { addCash } from './economy.js';
@@ -74,6 +75,7 @@ function roll() { // a new day: fresh progress (the streak stays until a day is 
 const pendingCrew = { ev: 0, prace: 0, setup: 0, km: 0 };
 export function mark(counter, n = 1) {
   if (!online() || !(n > 0)) return;
+  stats.fromDaily(counter, n); // (the menu Profile's lifetime stats)
   if (pendingCrew[counter] !== undefined) pendingCrew[counter] += counter === 'km' ? n / 1609.344 : n;
   if (counter === 'drive') pendingCrew.km += n / 1609.344; // (the counter is still called km; it counts miles)
   if (!S.loaded) return;

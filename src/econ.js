@@ -7,6 +7,7 @@
 // (97.3% -> 97.8% on red, 98.2% on a number), the Lucky Wheel even ($2,075 a spin). All hidden: paytables don't change.
 // The per-player luck (src/luck.js) works on top of these.
 // No imports of DOM code: tools can load this file in node to check the numbers.
+import * as stats from './stats.js'; // lifetime stats (the menu Profile)
 import { setControls } from './market.js';
 import * as luck from './luck.js'; // the per-player casino luck layer (src/luck.js)
 
@@ -47,7 +48,7 @@ export function sameWh(a, b) {
 // tag }; only for chips (a casino), never in bars. luckDone records the round.
 const HOUSE = { W: 1, cap: Infinity, tag: 'house' };
 export const luckWant = (chips, bet, rtp) => (chips && odds.lk ? luck.want(bet, rtp) : HOUSE);
-export const luckDone = (chips, bet, back, tag) => { if (chips && odds.lk) luck.done(bet, back, tag); };
+export const luckDone = (chips, bet, back, tag) => { if (chips && bet > 0) { stats.add('cp'); if (back > bet) stats.best('cw', back - bet); } if (chips && odds.lk) luck.done(bet, back, tag); }; // (the Profile's casino stats too)
 export const capped = (n) => (odds.cap > 0 ? Math.min(n, odds.cap) : n);
 // a multiplier as a short number ("1.5", "0.95")
 export const short = (x) => String(Math.round(x * 100) / 100);

@@ -901,6 +901,8 @@ let noGl = false;
 let noSb = false;
 // casino luck (lk, 2026-12-20, src/luck.js): dropped from a save the rules refuse (the browser's copy keeps it)
 let noLk = false;
+// lifetime stats (ls, 2026-12-21, src/stats.js, the menu Profile): same, dropped from a refused save (the browser's copy keeps them)
+let noLs = false;
 // the street-car flag on garage cars (sc, 2026-12-18): dropped from a save the rules refuse
 const hasSc = (p) => !!(p.gar && p.gar.cars && Object.values(p.gar.cars).some((c) => c && c.sc));
 function oldSc(p) {
@@ -947,6 +949,7 @@ export function pickProfile(srv, loc, trustLoc = true) {
   for (const k of NEWER_KEYS) if (out[k] === undefined && loc[k] !== undefined) out[k] = loc[k];
   if (out.cl === undefined && loc.cl !== undefined) out.cl = loc.cl;
   if (out.gm === undefined && loc.gm !== undefined) out.gm = loc.gm;
+  if (out.ls === undefined && loc.ls !== undefined) out.ls = loc.ls; // (a server copy saved without lifetime stats)
   if (out.lk === undefined && loc.lk !== undefined) out.lk = loc.lk; // (a server copy saved without casino luck)
   if (out.sb === undefined && loc.sb !== undefined) out.sb = loc.sb; // (a server copy saved without the sportsbook's bets)
   if (out.gl === undefined && loc.gl !== undefined) out.gl = loc.gl; // (a server copy saved without the goals ladder) // (a server copy saved without the gun store parts)
@@ -972,7 +975,7 @@ export function softProfile(p) {
   return o;
 }
 export function writeProfile(p, put) {
-  if (lean) { const q = { ...p }; delete q.cl; delete q.gl; delete q.lk; delete q.sb; return put(leanProfile(q)).catch((e) => console.warn('profile save failed', e)); }
+  if (lean) { const q = { ...p }; delete q.cl; delete q.gl; delete q.lk; delete q.sb; delete q.ls; return put(leanProfile(q)).catch((e) => console.warn('profile save failed', e)); }
   if (noCl && p.cl) { p = { ...p }; delete p.cl; }
   if (noSc) p = oldSc(p);
   if (noChp && p.chp !== undefined) { p = { ...p }; delete p.chp; } // (the browser copy keeps the chips)
@@ -981,11 +984,13 @@ export function writeProfile(p, put) {
   if (noGl && p.gl !== undefined) { p = { ...p }; delete p.gl; }
   if (noSb && p.sb !== undefined) { p = { ...p }; delete p.sb; }
   if (noLk && p.lk !== undefined) { p = { ...p }; delete p.lk; }
+  if (noLs && p.ls !== undefined) { p = { ...p }; delete p.ls; }
   if (noShorts) p = oldShorts(p);
   if (v09) p = oldV09(p);
   if (soft) p = softProfile(p);
   return put(p).catch((e) => {
     if (!denied(e)) { console.warn('profile save failed', e); return; }
+    if (!noLs && p.ls !== undefined) { noLs = true; console.warn('profile save refused: trying without the lifetime stats (rules not published yet)'); return writeProfile(p, put); }
     if (!noLk && p.lk !== undefined) { noLk = true; console.warn('profile save refused: trying without casino luck (rules not published yet)'); return writeProfile(p, put); }
     if (!noSb && p.sb !== undefined) { noSb = true; console.warn('profile save refused: trying without the sportsbook bets (rules not published yet)'); return writeProfile(p, put); }
     if (!noGl && p.gl !== undefined) { noGl = true; console.warn('profile save refused: trying without the goals ladder (rules not published yet)'); return writeProfile(p, put); }
@@ -1072,6 +1077,8 @@ export const validAccountName = (n) => /^[a-z0-9_]{3,16}$/.test(nameKey(n));
 const mail = (n) => nameKey(n) + DOMAIN;
 const fail = (code) => Object.assign(new Error(code), { code });
 // { guest, name }: who this browser is signed in as
+// when this account was made (ms; 0 for a guest or offline): the menu Profile's "since"
+export function accountSince() { const u = au && au.currentUser; if (!u || u.isAnonymous) return 0; const t = Date.parse(u.metadata?.creationTime || ''); return Number.isFinite(t) ? t : 0; }
 export function account() {
   const u = au && au.currentUser;
   if (!u || u.isAnonymous || !u.email) return { guest: true, name: '' };

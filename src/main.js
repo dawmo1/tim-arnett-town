@@ -28,6 +28,10 @@ import { createStartMap } from './startmap.js';
 import { listingMap } from './listmap.js';
 import { initAccount } from './account.js';
 import { initWelcome } from './welcome.js';
+import * as proPanel from './profile.js'; // the main menu's Profile: stats, friends, messages (Phase 9)
+import * as pubcard from './pubcard.js'; // public profile cards (pub/{uid})
+import * as pmsg from './pmsg.js'; // player conversations kept (the menu Profile's Messages tab)
+import * as lstats from './stats.js'; // lifetime stats (the menu Profile, Phase 9)
 import * as friends from './friends.js'; // the friends list and last online (Phase 7)
 import { drawFriends } from './web/sites/friends.js';
 import { initFriendsMenu } from './friendsmenu.js'; // I > Friends
@@ -60,6 +64,7 @@ import * as fx from './fx.js';
 import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
+import { accountSince } from './net.js';
 import { net, setIdle, sendReport, watchMktSeed, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent as netSendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules, presence, stampBk, probeP2, saveLag, releaseVeh, claimSeat, unclaimSeat } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, vehPredict, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
@@ -967,6 +972,7 @@ const connecting = connect().then(async (ok) => {
   netStatus.textContent = kickNote() || idleNote() || (ok ? 'Everyone plays in one world. Chat here or with T in the game.' : net.error);
   profile = await loadProfile();
   if (profile && profile.pos && typeof profile.pos.x === 'number') savedPos = profile.pos;
+  if (!STORY) lstats.setData(profile?.ls); // (lifetime stats for the menu's Profile; applyProfile sets them again at Play)
   me.name = STORY ? 'Flynn' : storedName || cleanName(profile && profile.n) || randomName();
   me.look = STORY ? storyLook() : profile && Array.isArray(profile.look) ? normLook(profile.look) : randomLook();
   if (profile?.prop) property.setData(profile.prop, false); // (your places: spawn choices on the Play map; nothing refunded yet)
@@ -1006,6 +1012,7 @@ const storyBtn = document.getElementById('storyBtn');
   const park = document.createElement('div'); park.hidden = true; document.body.append(park); park.append(storyBtn);
   if (STORY) park.append(document.getElementById('onlineBtn')); // (story mode is offline)
   if (STORY) park.append(document.getElementById('charBtn')); // (Flynn is Flynn)
+  if (STORY) park.append(document.getElementById('profileBtn')); // (the Profile is the online character's)
   playBtn.dataset.desc = STORY ? "Carry on Flynn's story, or go back Online." : 'Choose Story Mode or Online, then drop into the Quad Cities: Davenport, Bettendorf, Rock Island, Moline and the towns around them, at full size.';
 }
 // Story Mode was locked behind the debug code in Settings while it was built (Dain, 2026-12-13); it's out for everyone
@@ -1051,9 +1058,10 @@ const replay = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.
 mmItems.forEach((b, i) => b.style.setProperty('--i', i));
 const borrowed = []; // the pause menu lends its Settings and Controls panels; they go back when you start
 let mmOpen = null, mmCloseT = 0;
-function giveBack() { clearTimeout(mmCloseT); for (const b of borrowed.splice(0)) b.home.append(b.el); mmPanel.querySelector('.mmBody').replaceChildren(); }
+function giveBack() { clearTimeout(mmCloseT); if (!STORY) proPanel.hide(); for (const b of borrowed.splice(0)) b.home.append(b.el); mmPanel.querySelector('.mmBody').replaceChildren(); }
 // what each menu panel shows: [tab name, the element whose children it borrows] (two or more: tabs along the top)
 const MM_PANELS = {
+  profile: [['Stats', 'mmProStats'], ['Friends', 'mmProFriends'], ['Messages', 'mmProMsgs']], // (src/profile.js draws them)
   online: [['Online', 'mmOnline']],
   character: [['Character', 'mmCharacter']],
   settings: [['Settings', '[data-panel="settings"]'], ['Controls', '[data-panel="controls"]']],
@@ -1073,6 +1081,7 @@ function mmShow(which, now = false) {
   }
   giveBack();
   if (which === 'character') acct.show();
+  if (which === 'profile') setTimeout(() => proPanel.show(), 0); // (after the borrowed panes are in)
   mmPanel.querySelector('h2').textContent = which === 'online' ? 'Players & chat' : which;
   const body = mmPanel.querySelector('.mmBody'), parts = MM_PANELS[which];
   const tabs = document.createElement('div'); tabs.className = 'acTabs mmTabs'; tabs.setAttribute('role', 'tablist');
@@ -1559,7 +1568,14 @@ mmChatInput.addEventListener('keydown', (e) => {
 });
 // who's on: name, where they are, stars, playing or still in the menu (pause ONLINE tab, menu Online panel)
 // the player lists' Add friend button (menu and pause menu; src/friends.js)
-function plAdd(p) {
+function plAdd(p) { // (plus a Profile button: their card, src/pubcard.js)
+  const add = plAddFriend(p);
+  if (p.me || !p.uid || STORY) return add;
+  const v = document.createElement('button'); v.type = 'button'; v.className = 'plAdd'; v.textContent = 'Profile';
+  v.addEventListener('click', (e) => { e.stopPropagation(); v.blur(); viewPlayer(p.uid, p.name); });
+  const w = document.createElement('span'); w.className = 'plActs'; w.append(v); if (add) w.append(add); return w;
+}
+function plAddFriend(p) {
   if (p.me || p.friend || !p.uid || !friends.canUse()) return null;
   if (friends.sentTo(p.uid)) return Object.assign(document.createElement('small'), { textContent: 'asked' });
   const b = document.createElement('button'); b.type = 'button'; b.className = 'plAdd';
@@ -1599,6 +1615,7 @@ function applyProfile(p) {
   if (Array.isArray(p.st)) { eco.robbed = +p.st[0] || 0; eco.jacked = +p.st[1] || 0; eco.copCars = +p.st[2] || 0; }
   if (Array.isArray(p.done)) eco.done = new Set(p.done.filter((g) => GOALS.some((x) => x.id === g)));
   ladder.setData(p.gl); // (the goals ladder: missing in older saves = none done)
+  if (!STORY) lstats.setData(p.ls); // (lifetime stats: missing = none yet)
   luck.setData(p.lk); // (casino luck: missing = a new gambler)
   book.setData(p.sb); // (sportsbook bets: missing = none; open ones settle once their games are over)
   if (Array.isArray(p.wo)) { me.owned = new Set([...START_OWNED, ...p.wo.filter((i) => Number.isInteger(i) && i >= 0 && i < WEAPONS.length)]); if (!me.owned.has(me.weapon)) selectWeapon(2); } // (0.9.00: weapons you bought)
@@ -1620,7 +1637,7 @@ function profileNow() {
     savedPos = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, h: Math.round(angDiff(0, v ? v.h : me.h) * 100) / 100, s: odd ? 1 : 0 };
   }
   const ammo = []; WEAPONS.forEach((w, i) => { const a = me.ammo[i]; ammo.push(a ? a.mag | 0 : 0, a ? Math.min(99999, a.res | 0) : 0); }); // (the rules allow up to 100000)
-  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), cl: cashLog(), gl: ladder.data(), lk: luck.data(), sb: book.data(), t: Date.now() };
+  const p = { v: SAVE_V, n: me.name, cash: eco.cash, armor: Math.round(me.armor), hp: Math.round(clamp(me.hp, 0, 100)), ammo, wo: [...me.owned].filter((i) => !START_OWNED.includes(i)).sort((x, y) => x - y), st: [eco.robbed, eco.jacked, eco.copCars], done: [...eco.done], look: me.look, gar: garage.data(), bank: bankData(), inv: market.invData(), prop: property.data(interior.room?.prop?.id), cl: cashLog(), gl: ladder.data(), lk: luck.data(), sb: book.data(), ...(STORY ? {} : { ls: lstats.data() }), t: Date.now() };
   if (savedPos) p.pos = savedPos;
   if (eco.chips > 0) p.chp = eco.chips;
   { const gm = gunmods.data(); if (gm.length) p.gm = gm; } // (gun store parts)
@@ -1678,6 +1695,7 @@ function saveNow() { if (!profileReady) return; profT = 30; dirtyT = 0; profile 
 initUpdater({ idle: () => idleOff, playing: () => playing, busy: () => wanted.stars > 0 || !!me.dead, hard: () => inCombat() || heist.busy() || cheist.busy(), save: () => { noFine = true; saveNow(); } }); // new builds reload everyone (not the player's doing: no combat-log fine) (src/updater.js)
 function tickProfile(dt) {
   if (eco.cash !== lastCash || eco.bank !== lastBank) { const done = takeLogged(); if (eco.cash !== lastCash && profileReady && lastCash !== null) logCash(eco.cash - lastCash - done); lastCash = eco.cash; lastBank = eco.bank; markDirty(); } // (addCash logs its own change at once; this catches the rest)
+  if (playing && !STORY && !me.dead) lstats.add('pt', dt); // (time played; saved with the rest)
   if (biz.takeDirty() || ladder.takeDirty() || luck.takeDirty() || book.takeDirty() || drugDirty) { drugDirty = false; markDirty(); }
   // chips: a drop of $10k+ (a big bet going down) is saved at once, so closing the game mid-spin can't undo a loss
   if (eco.chips !== lastChips) { const big = profileReady && lastChips !== null && lastChips - eco.chips >= 10000; lastChips = eco.chips; if (big) { saveNow(); return; } markDirty(); }
@@ -1740,6 +1758,34 @@ if (!STORY) {
   box.append(msg, list); document.getElementById('mmOnline').append(box);
   drawFriends(list, { menu: true, note: (t) => { msg.textContent = t; }, join: async (uid) => { if (starting || playing) return; await connecting; mmShow(null, true); fx.soundUi('confirm'); startGame('p:' + uid); } });
 }
+// someone's profile card (src/pubcard.js): Message opens the menu Profile's conversation, or the phone in play
+function viewPlayer(uid, n) {
+  pubcard.view(uid, n, { msg: (u, nm) => {
+    if (playing) { closePause?.(); phone.textPlayer(u, nm); return; }
+    if (mmOpen !== 'profile') mmShow('profile');
+    setTimeout(() => { proPanel.message(u, nm); proPanel.goMessages(); }, 50);
+  } });
+}
+pubcard.initPubcard({ name: () => me.name, worth: () => { let inv = 0; try { inv = market.portfolio().value || 0; } catch { /* */ } return eco.cash + eco.bank + (eco.chips || 0) + inv; },
+  owned: () => ({ cars: garage.data()?.cars?.length || 0, props: property.owned().length, biz: (biz.data() || []).length }),
+  crew: () => { const c = crews.mine(); return c ? { k: String(c.k || ''), n: String(c.n || 'Crew'), c: c.c || '' } : null; },
+  old: () => ({ robbed: eco.robbed, jacked: eco.jacked, copCars: eco.copCars }), ready: () => profileReady && !STORY });
+// the main menu's Profile (src/profile.js): your stats, friends and messages
+// in the menu (before play) eco / garage / businesses still hold defaults: the Profile reads the loaded save instead
+const menuSave = () => (!profileReady && !STORY && profile ? profile : null);
+proPanel.initProfile({
+  name: () => me.name,
+  money: () => { const sv = menuSave(); if (sv) { const cash = +sv.cash || 0, bank = +sv.bank?.b || 0, chips = +sv.chp || 0; return { cash, bank, chips, worth: cash + bank + chips }; }
+    const chips = eco.chips || 0; let inv = 0; try { inv = market.portfolio().value || 0; } catch { /* */ } return { cash: eco.cash, bank: eco.bank, chips, worth: eco.cash + eco.bank + chips + inv }; },
+  owned: () => ({ cars: menuSave() ? (Array.isArray(menuSave().gar?.cars) ? menuSave().gar.cars.length : 0) : garage.data()?.cars?.length || 0, props: property.owned().length, biz: menuSave() ? (Array.isArray(menuSave().biz) ? menuSave().biz.length : 0) : (biz.data() || []).length }),
+  old: () => { const st = menuSave()?.st; return Array.isArray(st) ? { robbed: +st[0] || 0, jacked: +st[1] || 0, copCars: +st[2] || 0 } : { robbed: eco.robbed, jacked: eco.jacked, copCars: eco.copCars }; },
+  goals: () => { const sv = menuSave(); if (sv) { const gd = sv.gl?.d, n = Array.isArray(gd) ? gd.length : gd && typeof gd === 'object' ? Object.keys(gd).length : 0; return { done: (Array.isArray(sv.done) ? sv.done.length : 0) + n, total: GOALS.length + ladder.GOALS.length }; }
+    return { done: eco.done.size + ladder.doneCount(), total: GOALS.length + ladder.GOALS.length }; },
+  crew: () => { const c = crews.mine(); return c ? { k: String(c.k || ''), n: String(c.n || 'Crew'), c: c.c || '' } : null; },
+  since: () => accountSince(),
+  view: (uid, n) => viewPlayer(uid, n),
+  join: async (uid) => { if (starting || playing) return; await connecting; mmShow(null, true); fx.soundUi('confirm'); startGame('p:' + uid); },
+});
 // ?join=<name> (the link the pause menu shares): once signed in, Play -> Online picks that player (src/meetup.js)
 let joinUid = null;
 {
@@ -1945,7 +1991,7 @@ net.handlers.event = (e) => {
       const n = net.players[e.from]?.n, t = String(e.text || '').slice(0, 80), ic = Number.isInteger(e.k) ? killIcon(e.k) : null;
       if (n && ic && t.endsWith(' killed ' + n) && t.length > n.length + 8) ui.addKill(t.slice(0, -(n.length + 8)), ic, n, e.ku === net.uid); // (with the weapon's icon)
       else if (n) ui.addFeed(t.startsWith(n + ' ') || t.endsWith(' ' + n) ? t : `${n} died`);
-      if (e.ku === net.uid && performance.now() - (remotes.get(e.from)?.myHitAt || -1e9) < 15000) report('kill');
+      if (e.ku === net.uid && performance.now() - (remotes.get(e.from)?.myHitAt || -1e9) < 15000) { report('kill'); lstats.add('pk'); }
       break;
     }
     case 'jinv': if (e.to === net.uid) jobInvite(e); break; // a co-op job invite (jobnet.js)
@@ -2542,6 +2588,7 @@ function hurtWalker(w, dmg, dx, dz, p, force = 3, byNpc = false, from = null) {
     if (w.hp <= 0 && !w.predDead) {
       w.predDead = true; w.dead = { x: r1(w.x), z: r1(w.z), h: r2(w.h), t: net.now() };
       ragdoll(w.ch, vel, { dead: true }); w.ragAt = performance.now();
+      if (!byNpc) lstats.add('nk');
       if (!byNpc && !w.fair) report('kill', w.x, w.z); // (fair: the crook in a co-op job, jobnet.js)
       if (Math.random() < 0.75) dropCash(w.x, w.z, 5 + Math.floor(Math.random() * 40));
       return true;
@@ -2560,6 +2607,7 @@ function hurtWalker(w, dmg, dx, dz, p, force = 3, byNpc = false, from = null) {
     w.dead = { x: r1(w.x), z: r1(w.z), h: r2(w.h), t: net.now() };
     if (force >= 6 || byNpc) setTimeout(() => incident(w.x, w.z, 'down'), 1500);
     setTimeout(() => { const p = w.ch.rag ? ragPos(w.ch) : w; fx.bloodPool(p.x, p.z, 1.4); }, 1300); // pool forms where the body comes to rest
+    if (!byNpc) lstats.add('nk');
     if (!byNpc && !w.foeUid && !w.fair) { report('kill', w.x, w.z); if (Math.random() < 0.75) dropCash(w.x, w.z, 5 + Math.floor(Math.random() * 40)); }
     reportDown(w);
     return true;
@@ -2737,6 +2785,7 @@ function dropOnDeath() {
 }
 function die() {
   dropOnDeath();
+  lstats.add('de'); if (wanted.stars > 0 && !me.lastByUid) lstats.add('dc'); // (lifetime stats)
   endCombat(); // (the fight's over)
   clearStickies();
   try { // (a heist bag drops where you fell: out of the car or plane you were in, on the floor under you, on the river)
@@ -2820,7 +2869,7 @@ async function bustMe() {
   respawning = true;
   if (me.veh) ejectMe();
   cancelEnter(); closeWheel(false); minigames.close();
-  ui.announce('BUSTED', '', '#ff5e5b');
+  ui.announce('BUSTED', '', '#ff5e5b'); lstats.add('bu');
   try { heist.onBusted(); cheist.onBusted(); } catch (e) { console.warn('heist bust', e); } // (the police take a heist bag)
   resetWanted(); me.busted = true; // the stars go at once (the cops stand down) while you're led off
   const st = police.stations().map((s) => [Math.hypot(s.x - me.x, s.z - me.z), s]).sort((a, b) => a[0] - b[0])[0]?.[1];
@@ -4728,8 +4777,8 @@ function updateRemotes(dt) {
 
 let peakStars = 0, survive5 = 0, robberyPrompt = '', robberyBar = null;
 function updateWantedLevel(dt) {
-  peakStars = Math.max(peakStars, wanted.stars);
-  if (tickWanted(dt, me, net.uid) === 'lost') { if (peakStars >= 4) goalDone('lose4'); if (peakStars >= 5) goalDone('lose5'); peakStars = 0; }
+  peakStars = Math.max(peakStars, wanted.stars); if (wanted.stars) lstats.best('mx', wanted.stars);
+  if (tickWanted(dt, me, net.uid) === 'lost') { lstats.add('es'); if (peakStars >= 4) goalDone('lose4'); if (peakStars >= 5) goalDone('lose5'); peakStars = 0; }
   if (wanted.stars === 0) peakStars = 0;
   updateRobbery(dt);
 }
@@ -6106,7 +6155,7 @@ const heistCtx = { // crew heists: the bank (src/heist.js) and the casino (src/c
 heist.initHeist({ ...heistCtx, otherJob: () => cheist.running() });
 cheist.initCheist({ ...heistCtx, otherJob: () => heist.running() });
 ui.setTurfSource(() => crews.turfMap(), () => net.online && !STORY && crews.online());
-initDms({ name: () => me.name, got: (uid, name, msg) => phone.playerText(uid, net.players[uid]?.n || name, msg) }); // texts from other players (src/dms.js)
+initDms({ name: () => me.name, got: (uid, name, msg) => { const n = net.players[uid]?.n || name; if (playing) phone.playerText(uid, n, msg); pmsg.add(uid, n, msg, false); if (playing && phone.viewing(uid)) pmsg.read(uid); } }); // texts from other players (src/dms.js); kept in src/pmsg.js for the menu's Messages tab
 // Uncle Dale's alien easter egg (src/daleegg.js): his site's visitor counter, the landing site, the aliens, the raygun
 const RAYGUN = WEAPONS.findIndex((w) => w.name === 'Raygun');
 egg.initDale({ scene, raygunMesh: () => weaponModel('raygun'), announce: (t, sub, col) => ui.announce(t, sub, col),

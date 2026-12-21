@@ -155,6 +155,7 @@
   <link rel="modulepreload" href="src/notify.js">
   <link rel="modulepreload" href="src/ambnet.js">
   <link rel="modulepreload" href="src/races.js">
+  <link rel="modulepreload" href="src/stats.js">
   <link rel="modulepreload" href="src/dailies.js">
   <link rel="modulepreload" href="src/boards.js">
   <link rel="modulepreload" href="src/jobsmenu.js">
@@ -166,7 +167,11 @@
   <link rel="modulepreload" href="src/listmap.js">
   <link rel="modulepreload" href="src/account.js">
   <link rel="modulepreload" href="src/welcome.js">
+  <link rel="modulepreload" href="src/profile.js">
+  <link rel="modulepreload" href="src/pmsg.js">
+  <link rel="modulepreload" href="src/dms.js">
   <link rel="modulepreload" href="src/web/sites/friends.js">
+  <link rel="modulepreload" href="src/pubcard.js">
   <link rel="modulepreload" href="src/friendsmenu.js">
   <link rel="modulepreload" href="src/meetup.js">
   <link rel="modulepreload" href="src/updates.js">
@@ -205,7 +210,6 @@
   <link rel="modulepreload" href="src/memecoins.js">
   <link rel="modulepreload" href="src/bounty.js">
   <link rel="modulepreload" href="src/payouts.js">
-  <link rel="modulepreload" href="src/dms.js">
   <link rel="modulepreload" href="src/clothesmenu.js">
   <link rel="modulepreload" href="src/guide.js">
   <link rel="modulepreload" href="src/ladder.js">
@@ -586,6 +590,7 @@
           <div class="mmHi" aria-hidden="true"></div>
           <button id="playBtn" class="on" data-desc="Pick a town on the map and drop into the Quad Cities: Davenport, Bettendorf, Rock Island, Moline and the towns around them, at full size.">Play</button>
           <button id="storyBtn" data-open="Play as Flynn Arnett, 17, of Geneseo: missions, cutscenes and his own money. Played alone and offline, separate from your online character." data-desc="Play as Flynn Arnett, 17, of Geneseo: missions, cutscenes and his own money. Played alone and offline, separate from your online character.">Story Mode</button>
+          <button data-mm="profile" id="profileBtn" data-desc="Your stats, your friends and when they were last on, and your messages with other players.">Profile</button>
           <button data-mm="online" id="onlineBtn" data-desc="One shared world for everyone. See who's on, chat, and find your friends before you drop in.">Players &amp; chat</button>
           <button data-mm="character" id="charBtn" data-desc="Change how you look, and manage your account (password, sign out).">Character</button>
           <button data-mm="settings" data-desc="Graphics, sound, mouse, your name, and the keyboard and mouse controls.">Settings</button>
@@ -618,6 +623,9 @@
       <ul id="mmChat" aria-live="polite" aria-label="Chat"></ul>
       <input id="mmChatInput" maxlength="120" placeholder="Say something · Enter to send" autocomplete="off" aria-label="Chat message">
     </div>
+    <div id="mmProStats" hidden><div id="proStats" class="proPane"></div></div>
+    <div id="mmProFriends" hidden><div id="proFriends" class="proPane"></div></div>
+    <div id="mmProMsgs" hidden><div id="proMsgs" class="proPane"></div></div>
     <div id="mmCharacter" hidden>
       <div class="chLook"><p>Body, face, skin, hair, clothes, hat, glasses and tattoos. Everyone sees your look, even in the menu list.</p><button type="button" id="charEdit">Edit character</button></div>
       <h3 class="mmSub">Account</h3>

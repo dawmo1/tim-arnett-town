@@ -17,6 +17,7 @@ const clockShort = () => clockText().replace(/ [AP]M$/, '');
 import { dispatch } from './emergency.js';
 import { fmtDist } from './util.js';
 import * as web from './web/browser.js';
+import * as pmsg from './pmsg.js'; // player conversations kept in the browser (shared with the menu's Messages tab)
 import * as notify from './notify.js'; // the notification centre (the Alerts app)
 import { event as marketEvent } from './market.js';
 
@@ -239,7 +240,10 @@ function playerThread(uid, name) {
     if (th ? th.player && th.uid === uid : !CHARS[key] && !EXTRA.some((c) => c.name === key) && !CONTACTS().some((c) => c.name === key)) break;
     key = `${name} (${i})`;
   }
-  if (!threads.has(key)) threads.set(key, { msgs: [], unread: 0, at: Date.now() });
+  if (!threads.has(key)) { // (a new thread starts from the kept history: src/pmsg.js)
+    const old = STORY ? [] : pmsg.history(uid).map((h) => ({ msg: h.m, me: h.me, d: h.t, time: new Date(h.t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), old: true }));
+    threads.set(key, { msgs: old, unread: 0, at: old.length ? old[old.length - 1].d : Date.now() });
+  }
   const th = threads.get(key); th.uid = uid; th.player = true; th.key = key; return th;
 }
 let reactAt = -1e9;
@@ -437,6 +441,7 @@ function pickPlayer() {
 // they answer, Delivered under yours, and the replies you can send as buttons at the bottom
 function openThread(from) {
   const th = threads.get(from); th.unread = 0; saveTexts();
+  if (th.player && th.uid) pmsg.read(th.uid); // (read here = read in the menu)
   const reply = (r) => {
     th.replies = null; addMsg(th, { msg: r.label, time: clockText(), me: true });
     fx.soundUi?.('click');
@@ -466,6 +471,8 @@ export function sent(to, msg) {
   if (open) render();
 }
 export function reopen(to) { if (!threads.has(to)) return; if (!open) { open = true; root.classList.add('on'); } stack.length = 0; call = null; stack.push({ fn: () => ({ home: true }), sel: HOME_SEL }); openThread(to); }
+// is that player's thread on the screen right now (a text arriving there is read at once)
+export function viewing(uid) { if (!open) return false; const t = stack[stack.length - 1]; try { const v = t?.fn?.(); return !!(v?.chat && v.th?.uid === uid); } catch { return false; } }
 export function refresh() { saveTexts(); if (open) render(); }
 export function shut() { if (open) close(); }
 export const unreadFrom = (from) => threads.get(from)?.unread || 0;
@@ -871,7 +878,7 @@ function composer(th) {
     rec.sending = false;
     if (r === 'slow') { th.msgs.splice(th.msgs.indexOf(rec), 1); th.draft = m; note('Slow down'); }
     else if (r !== 'ok') { rec.fail = true; note(r === 'off' ? 'You are offline' : 'Text not sent'); }
-    else fx.soundUi?.('click');
+    else { fx.soundUi?.('click'); pmsg.add(th.uid, th.key.replace(/ \(\d+\)$/, ''), m, true); }
     if (open) render();
   };
   box.addEventListener('input', () => { th.draft = box.value; });

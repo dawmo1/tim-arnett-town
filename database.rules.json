@@ -1687,6 +1687,7 @@
         "st": { ".validate": "!newData.child('8').exists()", "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000" } },
         "done": { ".validate": "!newData.child('30').exists()", "$i": { ".validate": "newData.isString() && newData.val().length <= 16" } },
         "sb": { ".validate": "newData.isString() && newData.val().length <= 16000" },
+        "ls": { "$k": { ".validate": "$k.matches(/^(pk|de|dc|nk|bu|es|mx|hs|ht|su|rc|rw|sr|cj|ev|cr|hp|bz|dr|wk|eb|cw|cp|pt)$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000000" } },
         "gl": {
           "d": { ".validate": "!newData.child('16').exists()", "$i": { ".validate": "$i.matches(/^[0-9]{1,2}$/) && newData.isString() && newData.val().matches(/^[a-z0-9]{1,12}$/)" } },
           "j": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000 && newData.val() % 1 === 0" },
@@ -2044,6 +2045,25 @@
             ".validate": false
           }
         }
+      }
+    },
+    "pub": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('admins/' + auth.uid).val() === true || (data.child('pv').val() !== 'n' && (data.child('pv').val() !== 'f' || root.child('friends/' + $uid + '/' + auth.uid).exists())))",
+        ".write": "auth != null && auth.uid === $uid && (!root.child('bans/' + auth.uid + '/u').isNumber() || root.child('bans/' + auth.uid + '/u').val() <= now) && (!newData.exists() || !data.exists() || !data.child('t').isNumber() || data.child('t').val() <= now - 20000)",
+        ".validate": "newData.hasChildren(['n', 't', 'pv'])",
+        "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24 && !newData.val().matches(/[<>]/)" },
+        "k": { ".validate": "newData.isString() && newData.val().length <= 4 && !newData.val().matches(/[<>]/)" },
+        "cn": { ".validate": "newData.isString() && newData.val().length <= 24 && !newData.val().matches(/[<>]/)" },
+        "kc": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{3,8}$/)" },
+        "w": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000000" },
+        "o": { "$k": { ".validate": "$k.matches(/^(c|p|b)$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" } },
+        "s": { "$k": { ".validate": "$k.matches(/^(pk|de|dc|nk|bu|es|mx|hs|ht|su|rc|rw|sr|cj|ev|cr|hp|bz|dr|wk|eb|cw|cp|pt|ro|ja|cc|gd)$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000000" } },
+        "b": { ".validate": "newData.isString() && newData.val().length <= 120 && newData.val().matches(/^[a-z0-9,]*$/)" },
+        "a": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now" },
+        "pv": { ".validate": "newData.isString() && newData.val().matches(/^[afn]$/)" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
       }
     },
     "lastOn": {

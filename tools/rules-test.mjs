@@ -1318,6 +1318,41 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t('lastOn: read signed out', 'DENY', 'GET', 'lastOn/acc1', undefined, '');
     await t('lastOn: list everyone (signed in)', 'DENY', 'GET', 'lastOn', undefined, 'evil');
   }
+  console.log('--- lifetime stats and public profile cards (ls, pub; Phase 9)');
+  {
+    await t('ls: save stats', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1, ls: { pk: 3, de: 2, dr: 12000.5, pt: 3600 } });
+    await t('ls: an unknown stat', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, ls: { zz: 1 } });
+    await t('ls: a negative stat', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, ls: { pk: -1 } });
+    await t('ls: a string stat', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, ls: { pk: 'lots' } });
+    const card = (pv, extra = {}) => ({ n: 'Acc_1', t: TS, pv, w: 50000, o: { c: 2, p: 1, b: 0 }, s: { pk: 4, hs: 1, ro: 3 }, b: 'heist,road', a: 1700000000000, ...extra });
+    const wait = () => new Promise((r) => setTimeout(r, 20500));
+    await t('pub: write your own card', 'ALLOW', 'PUT', 'pub/acc1', card('a'), 'acc1');
+    await t('pub: someone else\'s card', 'DENY', 'PUT', 'pub/acc2', card('a'), 'acc1');
+    await t('pub: signed-in stranger reads a public card', 'ALLOW', 'GET', 'pub/acc1', undefined, 'acc3');
+    await t('pub: signed out reads it', 'DENY', 'GET', 'pub/acc1', undefined, '');
+    await t('pub: list every card', 'DENY', 'GET', 'pub', undefined, 'acc3');
+    await t('pub: rewritten within 20 s', 'DENY', 'PUT', 'pub/acc1', card('f'), 'acc1');
+    await t('pub: deleted any time', 'ALLOW', 'DELETE', 'pub/acc1', undefined, 'acc1');
+    await t('pub: written again after a delete', 'ALLOW', 'PUT', 'pub/acc1', card('f'), 'acc1');
+    await t('pub (friends only): a stranger reads it', 'DENY', 'GET', 'pub/acc1', undefined, 'acc3');
+    await t('pub (friends only): the owner reads it', 'ALLOW', 'GET', 'pub/acc1', undefined, 'acc1');
+    await rest('PATCH', '', { 'friends/acc1/acc3': { n: 'C', t: Date.now() }, 'friends/acc3/acc1': { n: 'A', t: Date.now() } });
+    await t('pub (friends only): a friend reads it', 'ALLOW', 'GET', 'pub/acc1', undefined, 'acc3');
+    await rest('PATCH', '', { 'friends/acc1/acc3': null, 'friends/acc3/acc1': null });
+    await t('pub: an admin reads a friends-only card', 'ALLOW', 'GET', 'pub/acc1', undefined, 'adm1');
+    await t('pub: a time that is not now', 'DENY', 'PUT', 'pub/acc4', card('a', { t: 5 }), 'acc4');
+    await t('pub: an unknown stat', 'DENY', 'PUT', 'pub/acc4', card('a', { s: { zz: 1 } }), 'acc4');
+    await t('pub: a bad privacy value', 'DENY', 'PUT', 'pub/acc4', card('x'), 'acc4');
+    await t('pub: markup in the name', 'DENY', 'PUT', 'pub/acc4', card('a', { n: '<i>x</i>' }), 'acc4');
+    await t('pub: markup in the badges', 'DENY', 'PUT', 'pub/acc4', card('a', { b: 'heist,<b>' }), 'acc4');
+    await t('pub: an extra field', 'DENY', 'PUT', 'pub/acc4', card('a', { x: 1 }), 'acc4');
+    await t('pub: a bad crew colour', 'DENY', 'PUT', 'pub/acc4', card('a', { kc: 'red;x' }), 'acc4');
+    await t('pub: a banned account writes one', 'DENY', 'PUT', 'pub/acc5', card('a'), 'acc5');
+    await t('pub (only me): written', 'ALLOW', 'PUT', 'pub/acc6', card('n'), 'acc6');
+    await t('pub (only me): a stranger reads it', 'DENY', 'GET', 'pub/acc6', undefined, 'acc3');
+    await wait();
+    await t('pub: rewritten after 20 s', 'ALLOW', 'PUT', 'pub/acc1', card('a'), 'acc1');
+  }
   console.log(bad ? bad + ' HOLES' : 'all as expected');
   process.exit(bad);
 })();

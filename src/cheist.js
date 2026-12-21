@@ -23,6 +23,7 @@
 //   f = { t, by, a, sd, p, c, tr, hd: { x, z, n }, al (alarm), dg (staff door open), bc (breach planted), hk (hacked),
 //         sw: { 0|1: { u, t } } swipes, th: { 0|1: t } thermal charges, vo (vault open), gd: { id: 1 } guards down,
 //         k: { id: 1 } SWAT down, tk: { key: uid } loot taken, b: bags, dl, ls, hs, gv: { u, id } boat, x: the end }
+import * as stats from './stats.js'; // lifetime stats (the menu Profile)
 import * as THREE from 'three';
 import { net, fbDb } from './net.js';
 import { STORY } from './story/mode.js';
@@ -134,7 +135,7 @@ async function settle(f) {
   }
   markSeen(id);
   if (x.k === 'ok') {
-    if (cut > 0) { addBank(cut, 'Casino heist cut'); import('./ladder.js').then((m) => m.mark('heist')).catch(() => {}); import('./boards.js').then((m) => m.bump('heists')).catch(() => {}); ctx.save?.(); } // (the goals ladder)
+    if (cut > 0) { addBank(cut, 'Casino heist cut'); stats.add('hs'); stats.add('ht', cut); import('./ladder.js').then((m) => m.mark('heist')).catch(() => {}); import('./boards.js').then((m) => m.bump('heists')).catch(() => {}); ctx.save?.(); } // (the goals ladder)
     if (sat) ctx.announce?.('HEIST COMPLETE', 'Your crew pulled it off, but you sat it out: no cut', '#e0b84a');
     else ctx.announce?.('HEIST COMPLETE', mine ? `${fmt(cut)} to your bank · ${fmt(tr)} to the crew treasury` : `Your crew took ${fmt(tot)} from The Lucky Arnett`, '#7cf29a');
     ctx.sound?.();
