@@ -16,6 +16,11 @@ const STATIONS = [
     bpm: 90, wave: 'square', bassWave: 'sine', prog: [[0, 3, 7], [8, 0, 3], [5, 8, 0], [7, 10, 2]], root: 50, hat: 0.7, density: 0.35, swing: 0.08 },
 ];
 export const radio = { station: 0, on: true };
+// the drive-in's FM (src/activities/drivein.js): parked facing the screen, the radio plays the movie's score, made
+// here with the same synth as the fallback (original, nothing recorded); setDriveIn(false) gives the stations back
+const DRIVEIN = { name: 'Drive-in 88.7', sub: "Tonight's feature", bpm: 66, wave: 'sine', bassWave: 'sine', prog: [[0, 4, 7], [9, 0, 4], [5, 9, 0], [7, 11, 2]], root: 62, hat: 0.08, density: 0.3, swing: 0.1 };
+let driveIn = false;
+export function setDriveIn(on) { on = !!on; if (on === driveIn) return; driveIn = on; cur = null; step = 0; if (on && el) el.pause(); }
 let master = null, eq = null, timer = 0, nextNote = 0, step = 0;
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
@@ -85,8 +90,8 @@ function kick(ac, t, vol) {
 }
 function schedule() {
   const { ac, noise } = audio();
-  if (!ac || !master || cur) return; // a real track is playing
-  const st = STATIONS[radio.station];
+  if (!ac || !master || (cur && !driveIn)) return; // a real track is playing
+  const st = driveIn ? DRIVEIN : STATIONS[radio.station];
   const eighth = 60 / st.bpm / 2;
   if (nextNote < ac.currentTime) nextNote = ac.currentTime + 0.05;
   while (nextNote < ac.currentTime + 0.35) {
@@ -111,13 +116,14 @@ export function updateRadio(inCar, dt = 1 / 60) {
   let hello = '';
   if (inCar && !wasIn) { radio.on = true; radio.station = Math.floor(Math.random() * STATIONS.length); if (want) { shuffle(radio.station); tune(ac); } hello = STATIONS[radio.station].name; }
   wasIn = inCar;
-  const on = inCar && radio.on;
+  const on = inCar && (radio.on || driveIn);
   master.gain.setTargetAtTime(on ? 0.55 : 0, ac.currentTime, 0.3);
-  if (on && !want) { want = true; shuffle(radio.station); tune(ac); }
+  if (driveIn) { if (el && !el.paused) el.pause(); cur = null; want = false; }
+  else if (on && !want) { want = true; shuffle(radio.station); tune(ac); }
   if (!on && want) { want = false; setTimeout(() => { if (!want && el) el.pause(); }, 900); }
   // a track that won't start within a few seconds: fall back to the synth for now
   if (on && cur && !cur.ok && (waitT -= dt) <= 0) { failed.add(cur.file); cur = null; }
-  if (on && !cur && !failed.has(onAir(radio.station).file)) tune(ac);
+  if (on && !driveIn && !cur && !failed.has(onAir(radio.station).file)) tune(ac);
   const synth = on && !cur;
   if (synth && !timer) timer = setInterval(schedule, 100);
   if (!synth && timer) { clearInterval(timer); timer = 0; }
@@ -134,4 +140,4 @@ export function nextStation() {
   if (ac && master) { if (radio.on && want) tune(ac); else if (!radio.on && el) el.pause(); }
   return radio.on ? STATIONS[radio.station] : { name: 'Radio off', sub: '' };
 }
-export const currentStation = () => (radio.on ? STATIONS[radio.station] : { name: 'Radio off', sub: '' });
+export const currentStation = () => (driveIn ? DRIVEIN : radio.on ? STATIONS[radio.station] : { name: 'Radio off', sub: '' });

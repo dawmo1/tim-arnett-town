@@ -14,7 +14,8 @@ export const GROUPS = [
   { id: 'crew', label: 'Crew', types: ['crew', 'rival', 'cbiz', 'cbizr', 'cbizsale'] },
   { id: 'mine', label: 'My stuff', types: ['safehouse', 'propgarage', 'prophangar', 'car', 'biz', 'cbiz', 'mveh'] },
   { id: 'shops', label: 'Shops', types: ['rob', 'guns', 'clothes', 'furniture', 'garage', 'casino', 'bar', 'ebike', 'dealer', 'bizsale', 'cbizsale'] },
-  { id: 'jobs', label: 'Jobs', types: ['event', 'mveh', 'mdrop', 'cargo', 'bounty'] },
+  { id: 'jobs', label: 'Jobs', types: ['event', 'mveh', 'mdrop', 'cargo', 'bounty', 'career'] },
+  { id: 'fun', label: 'Activities', types: ['fish', 'golf', 'bowl', 'drivein', 'pull', 'trap', 'jump', 'barber', 'tattoo'] },
 ];
 const ALWAYS = ['waypoint']; // (a chip never hides your waypoint)
 let chip = 'all';

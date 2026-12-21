@@ -13,7 +13,11 @@ export const CELL = {
   face: (f, scared) => (f < 10 ? (scared ? 10 : 0) + f : f === 14 ? 29 + (scared ? 1 : 0) : 64 + (f - 10) * 2 + (scared ? 1 : 0)), ski: 20, tim: 21, mascotFace: 22, skin: 23, hair: 24, hat: 25, hatPolice: 26, // (face 14 = Tim Arnett, story mode: cells 29-30)
   fixed: 27, tattoo: 28, shoeBoot: 31, top: (i) => (i < 20 ? 32 + i : i < 30 ? 72 + i - 20 : 85 + i - 30), bottom: (i) => (i < 10 ? 52 + i : 82 + i - 10), shoe: (i) => (i === 2 ? 31 : 62 + i),
   trucker: 84,
+  // tattoo designs (L[17]): 1 = the arm sleeves (cell 28, what old clients show for any design), 2-9 in the free cells 86-93
+  tat: (i) => (i >= 2 && i <= 9 ? 86 + (i - 2) : 28),
 };
+// the tattoo designs by L[17] (the shop's names; 0 = none). They show where the outfit leaves skin bare (rig.js).
+export const TATTOOS = ['None', 'Arm sleeves', 'Anchors', 'Chest eagle', 'Roses', 'Tribal bands', 'QC across the back', 'Swallows', 'Corn vine', 'Skulls'];
 const S = 256, N = 8, SIZE = S * N, SIZEY = S * ROWS;
 const A = 255, B = 204, K = 153, F = 102;
 
@@ -559,6 +563,20 @@ function paintTattoo() {
   }
   line(F, ink, [[0.18, 0.9], [0.24, 0.84], [0.3, 0.86], [0.36, 0.84], [0.42, 0.9]], 3);
 }
+// the other designs (Phase 10, ACT-24; original, drawn here): torso u 0-0.6 (the chest's middle at 0.3, the back's at the
+// wrap 0 / 0.6), arms ARM_L / ARM_R (v 1 at the shoulder); ink in the old-school flash colours
+const INK = '#1f2b3a', TRED = '#9a2232', TGRN = '#2f6b3a', TYEL = '#c79a2a', TBLU = '#2f5a8a';
+const armMid = ([a0, a1]) => (a0 + a1) / 2;
+const TAT_PAINT = [
+  function anchors() { for (const A of [ARM_L, ARM_R]) { const c = armMid(A); line(F, INK, [[c, 0.42], [c, 0.22]], 4); line(F, INK, [[c - 0.035, 0.24], [c - 0.02, 0.2], [c, 0.19], [c + 0.02, 0.2], [c + 0.035, 0.24]], 4); line(F, INK, [[c - 0.025, 0.38], [c + 0.025, 0.38]], 4); ell(F, INK, c, 0.44, 0.012, 0.016); line(F, TRED, [[c - 0.04, 0.33], [c + 0.04, 0.3]], 3); } },
+  function eagle() { poly(F, INK, [[0.3, 0.86], [0.12, 0.92], [0.06, 0.82], [0.18, 0.8], [0.26, 0.74], [0.3, 0.68], [0.34, 0.74], [0.42, 0.8], [0.54, 0.82], [0.48, 0.92]]); poly(F, TYEL, [[0.3, 0.86], [0.27, 0.8], [0.3, 0.72], [0.33, 0.8]]); ell(F, TRED, 0.3, 0.89, 0.014, 0.014); line(F, TBLU, [[0.1, 0.86], [0.22, 0.83]], 2); line(F, TBLU, [[0.38, 0.83], [0.5, 0.86]], 2); },
+  function roses() { for (const A of [ARM_L, ARM_R]) { const c = armMid(A); ell(F, TRED, c, 0.78, 0.035, 0.045); ell(F, '#6e1422', c, 0.78, 0.018, 0.024); line(F, INK, [[c - 0.03, 0.75], [c, 0.79], [c + 0.03, 0.75]], 2); line(F, TGRN, [[c, 0.73], [c - 0.01, 0.62]], 3); poly(F, TGRN, [[c - 0.01, 0.68], [c - 0.05, 0.66], [c - 0.01, 0.65]]); } },
+  function tribal() { for (const A of [ARM_L, ARM_R]) { const [a0, a1] = A; for (const v of [0.72, 0.62]) { poly(F, INK, [[a0, v], [a0 + 0.05, v + 0.05], [(a0 + a1) / 2, v], [a1 - 0.05, v + 0.05], [a1, v], [a1, v - 0.03], [a1 - 0.05, v + 0.01], [(a0 + a1) / 2, v - 0.04], [a0 + 0.05, v + 0.01], [a0, v - 0.03]]); } } },
+  function qcBack() { for (const [u0, s] of [[0.0, 1], [0.6, -1]]) { const x = (k) => u0 + s * k; line(F, INK, [[x(0.005), 0.86], [x(0.07), 0.86]], 5); } paint(F, INK, (c) => { c.font = `900 ${Math.round(0.11 * S)}px "Barlow Condensed", Impact, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('QC', X(0.04), Y(0.74)); c.fillText('QC', X(0.56), Y(0.74)); }); line(F, TRED, [[0.01, 0.64], [0.08, 0.64]], 3); line(F, TRED, [[0.52, 0.64], [0.59, 0.64]], 3); },
+  function swallows() { for (const [u, sgn] of [[0.2, 1], [0.4, -1]]) { poly(F, TBLU, [[u, 0.86], [u + sgn * 0.05, 0.9], [u + sgn * 0.08, 0.86], [u + sgn * 0.05, 0.84], [u + sgn * 0.03, 0.8], [u - sgn * 0.01, 0.82]]); poly(F, TRED, [[u, 0.86], [u - sgn * 0.02, 0.84], [u, 0.83]]); line(F, INK, [[u - sgn * 0.03, 0.81], [u - sgn * 0.05, 0.78]], 2); } },
+  function cornVine() { const [a0, a1] = ARM_R, c = (a0 + a1) / 2; line(F, TGRN, [[c, 0.98], [c - 0.03, 0.8], [c + 0.02, 0.6], [c - 0.02, 0.4], [c + 0.01, 0.2]], 4); for (let k = 0; k < 5; k++) { const v = 0.9 - k * 0.16, d = k % 2 ? 1 : -1; poly(F, TGRN, [[c, v], [c + d * 0.06, v - 0.03], [c + d * 0.02, v - 0.05]]); } for (const v of [0.72, 0.4]) { ell(F, TYEL, c + 0.02, v, 0.018, 0.045); line(F, INK, [[c + 0.012, v - 0.03], [c + 0.012, v + 0.03]], 1); } },
+  function skulls() { for (const A of [ARM_L, ARM_R]) { const c = armMid(A); ell(F, '#e8e4d6', c, 0.34, 0.04, 0.045); ell(F, INK, c - 0.016, 0.34, 0.01, 0.013); ell(F, INK, c + 0.016, 0.34, 0.01, 0.013); rect(F, '#e8e4d6', c - 0.022, 0.27, c + 0.022, 0.3); for (let k = -1; k <= 1; k++) line(F, INK, [[c + k * 0.012, 0.27], [c + k * 0.012, 0.3]], 1); line(F, INK, [[c - 0.05, 0.22], [c + 0.05, 0.4]], 3); line(F, INK, [[c + 0.05, 0.22], [c - 0.05, 0.4]], 3); } },
+];
 
 // the mask at a smaller size: each texel takes the most common level under it (a plain nearest-pixel shrink drops
 // every other row of thin print and lines; a filtered shrink would invent in-between levels, i.e. the wrong tint)
@@ -588,6 +606,7 @@ export function paintAtlas(size = SIZE) {
   cell(CELL.ski); paintSkiMask(); cell(CELL.tim); paintTimMask(); cell(CELL.mascotFace); paintMascotFace();
   cell(CELL.skin); paintSkin(); cell(CELL.hair); paintHair(); cell(CELL.hat); paintHat(false); cell(CELL.hatPolice); paintHat(true);
   cell(CELL.fixed); paintFixed(); cell(CELL.tattoo); paintTattoo();
+  TAT_PAINT.forEach((f, i) => { cell(CELL.tat(i + 2)); f(); });
   const tops = Object.keys(TOP_PAINT);
   tops.forEach((k, i) => { cell(CELL.top(i)); TOP_PAINT[k](); });
   Object.keys(BOT_PAINT).forEach((k, i) => { cell(CELL.bottom(i)); BOT_PAINT[k](); });

@@ -556,3 +556,47 @@ chip gains). Nothing changes how the game looks or plays.
 - **Steering, round 2 (Dain, 2026-12-21: "steering still needs fixed its super slow still"):** `handling.js`: full lock is tighter (`TAN_LOCK` 0.68, was 0.57), the wheel asks for 25% more turn (`TURN_K` 1.25) and loses less of it with speed (25% by top speed, was 35%), the soft cornering limit is 1.12x the tyres' sideways grip (`STEER_GRIP`; also in `CORNER_DRAG`'s share), and turn-in is quicker (yaw response `gripK` = grip x 2.5, was x 2). Sedan steady turn rate at 10 / 18 / 27 m/s: 65 / 45 / 32 -> 80 / 54 / 38 °/s, and it reaches it sooner (57°/s at 0.1 s at 5 m/s, was 44). The bench's real-car `lat` bands now flag 29 types (was 8), most 2-10% over: on purpose, arcade grip. A trial with `STEER_GRIP` 1.3 gave sedans 1.8 g and was dropped. Full lock flicked left-right at 15-35 m/s stays under 2° of slide for every type (`spin.mjs`-style check, scratchpad).
 - **Frozen on joining (Dain, 2026-12-21: "people are bugging out and frozen when they join and cant move"):** two players on the emulator (a returning player playing, then a new one joining) both got in, walked with real keys and saw each other move, so it didn't reproduce here. What turned up: the shader warm-up put a sprite material on a plain mesh, and three.js threw drawing it (it reads a sprite's own centre) on every frame the warm-up group was in the scene. `frame()`'s draw wasn't guarded, so if `compileAsync` never finished (a driver that never says a program is ready, a lost context) the picture froze for good while the game ran underneath. Now sprite materials warm on a `THREE.Sprite`, the draw is in a try/catch (it takes any warm-up group out of the scene and reports the error once, through `fault`), and `warmUp` gives up waiting after 12 s (`warmGroups`). Not confirmed as the cause of what players saw.
 - **Steering (Dain, 2026-12-21: "pretty rough and slow"):** `handling.js` turns in about a third faster (yaw response `gripK` = grip x 2, was x 1.4), asks for more turn at speed (falls 35% by top speed, was 45%) and has 5% more sideways grip (`LAT_K` 1.05; the bench flags the same types as before). Sedan at 40 mph: full turn about 0.1 s sooner, 55°/s (was 51).
+
+## Latest notes (2026-12-21)
+
+- **Phase 10 activities, careers, parachutes, barbers and tattoos (ACT-21 to ACT-24; local; no rules change, no new saved field):** online only. Nothing is built or shown in story mode, apart from the barbers and the tattoo parlours (in story the parlour turns Flynn away: he's 17).
+  - **Hub:** `src/activities/index.js` runs the activities. main.js passes `actCtx` (next to `initPolice`) to `initActivities` and to `careers.initCareers`, and calls `act.tick` / `careers.tick` through `safe`.
+    - Hooks in main.js: E (`act.use('E') || careers.use()`), J in a stopped boat, `propertyHint`, `mapBlips`, `skyLand` → `act.landed`, `prewarmShaders` → `act.warmMats()`.
+    - Scenery is a near-only zone (`activities/kit.js` `zone`: built once its tile is in and within 500 m, dropped past 700 m, merged with `mergeStatic`; `keep` keeps a live mesh such as the drive-in screen out of the merge).
+    - Prizes go through `activities/prize.js`: a cap per activity per Central day (`DAY_CAP`), x0.6 from the 4th prize of the day and x0.4 from the 6th. Kept in localStorage `tat-act-pay`; personal bests in `tat-act-best` (both through `skey`).
+    - Each start spot has a door circle (`addDoor`), and so do the pull track and the landing rings, so props, lamps and parked cars keep clear.
+    - Bug fixed on the way: `city/stream.js` `tileBoxes` made a trunk box for every tree, even ones tile.js doesn't plant because they stand in a door circle. Those invisible trunks now go as well.
+  - **Fishing** (`minigames/fishing.js`):
+    - Seven bank spots in `FISH` (Lock & Dam 14, Leach Park, Credit Island, LeClaire Park, two marinas, the LeClaire ramp). You fish within 30 m of a spot, standing on land and facing the water. J fishes from a stopped boat.
+    - Upper Mississippi species with weights in lb / oz (`SPECIES`). Sell a fish (S) or let it go (R).
+  - **Golf:** three holes on Duck Creek's open ground (`GOLF.holes`, in map metres, so the yardages are real distances), played in `minigames/golf.js` with a swing meter and putting.
+  - **Bowling:** Highland Park Bowl in Moline (`activities/bowling.js`). Its door is at 8317, 3847. The room is built 400 m under the street (`enterOwn`, kind `'bowl'`) with six lanes; E on a lane's approach plays `minigames/bowling.js`, with standard scoring.
+  - **Drive-in:** Starlite Drive-In (`activities/drivein.js`).
+    - No real QC drive-in exists, so it sits on open flat ground off Veterans Memorial Pkwy (lot 2455, -7495).
+    - The screen is a canvas playing an original loop ("The Cornfield Comet").
+    - Parked in the lot facing the screen, E tunes `radio.js` `setDriveIn(true)` (a synth "Drive-in 88.7" station). Leaving the lot turns it off.
+  - **Tractor pull:** at the Mississippi Valley Fairgrounds (`activities/pull.js`).
+    - The track runs x -3545 to -3375 at z -1250; 300 ft is a full pull. The sled caps your speed as it goes.
+    - `PULLERS` is the hook for a tractor type: `T.farm` already scores 1.12. Until that type exists, tow truck 1.0, pickup 0.92, off-road 0.86.
+  - **Trap shooting:** Bi-State Sportsman's Club in Colona (`TRAP` 19600, 4275, north of the houses on Cleveland Rd). A clubhouse and three fields; `minigames/trap.js` throws 25 clays.
+  - **BASE jumps** (`JUMPS`):
+    - The Davenport Bank tower: door 141, 192. The jump starts on the roof's south edge; the ring is in the lot at 126, 284, which a canopy pulled at once can reach.
+    - The I-74 arch: E on the deck. Its ring floats on the river at 5501, 300, because land is too far for a canopy.
+    - Rings pay $300 / $150 / $60 within 3 / 8 / 15 m.
+    - A parachute costs $500 at the gun counter. It's kept in localStorage `tat-chute` until it's pulled (`act.chuteBought` / `chuteOwned`; respawn re-reads it).
+    - Remote players see the chute through the existing s[17] bits.
+  - **Careers:** `src/careers.js`.
+    - Depots: two taxi, two tow yards, two Parcel Pilot depots, and three hospital ambulance bays. Each ring snaps to the nearest sidewalk once its streets load.
+    - E clocks in: the vehicle is put on the road and you're seated, then `toggleJob`. E at the depot again, or 12 s out of the vehicle, clocks out.
+    - Jobs are street-event side jobs: `taxi`, `ambulance` (to the nearest hospital), and the new `towcall` / `vandrop` in `events/careers.js`.
+    - Pay grows on a shift (`kit.js` `win` → `K.payMul`): +8% for each job in a row, +10% for every 10 minutes, at most x2.5. A failed job halves the streak (`K.onJobFail`).
+    - The events ctx has `dropLoad` for the tow job.
+  - **Barbers and tattoos:** `activities/salon.js` `SHOPS` go into economy.js `FIXED` as kinds `barber` / `tattoo` (six barbers, two parlours; Grate Clips is the parody chain).
+    - `useStore` opens `items()`: haircuts, dye and beards, or the 9 tattoo designs.
+    - Tattoos use look slot 17, so they need no rules change: `people/paint.js` `TATTOOS` / `CELL.tat`, atlas cells 86-93, `rig.js` `pTat`. Old clients draw any non-zero value as design 1.
+    - Tattoos show only where the outfit leaves the top half bare; the neck isn't covered.
+  - Map blip types `fish golf bowl drivein pull trap jump career barber tattoo`, plus an Activities chip on the big map. Controls rows sit under "Activities and careers" (`data-online`).
+  - Minigames that pay their own prize call `ctx.paid(n)` so the panel's session total counts it.
+  - **Tested headless:** each activity played to a score (fishing and golf paid, bowling 79, trap 4/25, tractor pull 273 ft paid); the bank BASE jump to a bullseye; a helicopter bail-out to a landing; a taxi / delivery / paramedic / tow shift of 2 jobs each, with the streak multiplier; a haircut and a tattoo, plus a character built from the look array showing the tattoo cell; story mode loading clean.
+  - **Not tested:** real frame rates, two real browsers, the I-74 jump, and a trap or bowling prize tier being paid.
+  - **Skipped:** stats hooks (`src/stats.js` doesn't exist here).
