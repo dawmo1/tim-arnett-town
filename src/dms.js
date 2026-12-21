@@ -6,6 +6,7 @@
 import { net, fbDb, stamped } from './net.js';
 import { censor } from './chatfilter.js';
 import { STORY } from './story/mode.js';
+import { has as blocked } from './blocks.js';
 
 export const MAX_LEN = 200;
 const GAP = 1500; // ms between two texts from you
@@ -23,6 +24,7 @@ function tick() {
     const r = s.val(); d.M.remove(s.ref).catch(() => {});
     if (seen.has(s.key) || !r || typeof r.m !== 'string' || typeof r.f !== 'string') return;
     seen.add(s.key);
+    if (blocked(r.f)) return; // (someone you blocked: dropped unread, src/blocks.js)
     try { ctx.got(r.f, censor(String(r.n || 'Player').slice(0, 24)), censor(r.m.slice(0, MAX_LEN))); } catch (e) { console.warn('dm', e); }
   }, () => { refused = true; });
 }

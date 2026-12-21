@@ -7,6 +7,7 @@ import * as ui from './ui.js';
 import { net, sendEvent, isAdmin, tryAdminCode, adminLogout, clearChat, setWorld, lookupPassword, listPasswords, listDecalImgs, delDecalImg, listReports, delReport, banUser, unbanUser, listBans, uidOfAccount, PERMA, readProfile, richest, setEcon, wire } from './net.js';
 import { forgetImages, imageIds } from './decals.js';
 import * as crews from './crews.js';
+import * as snap from './snap.js'; // (snaps: reported Instasnap posts)
 import { applyEcon, odds, oddsRecord } from './econ.js';
 import { econCommands } from './adminecon.js';
 import { describe as luckLine } from './luck.js'; // casino luck (src/luck.js) // odds / stock / econ: hidden economy rebalancing
@@ -562,6 +563,34 @@ const CMDS = {
       all.forEach((r, i) => print(`${i + 1}. ${r.t ? new Date(r.t).toLocaleString() : ''} · ${r.n} · v${r.v} · ${r.w}${typeof r.x === 'number' ? ` (${r.x}, ${r.z})` : ''}`) || print('   ' + r.m, 'dim'));
       return ok(`${all.length} report${all.length === 1 ? '' : 's'} (tp to a spot with its x z)`);
     } catch (e) { return err('Could not read reports (are the new database rules published?) ' + (e.code || e.message || '')); }
+  } },
+  snaps: { a: 1, use: '[count | del <n> | cdel <n> | ok <n>]', help: 'Reported Instasnap posts (newest report first): del removes the post, cdel only its reported comments, ok keeps it and clears its reports', async run([a, b]) {
+    if (!net.online) return err('Offline: Instasnap reports are on the online server.');
+    try {
+      if (a === 'del' || a === 'ok' || a === 'cdel') {
+        const all = await snap.reports(Math.max(1, +b || 0)), x = all[(+b || 0) - 1];
+        if (!x) return err(`snaps ${a} <n>: n from the list`);
+        if (a === 'cdel') {
+          const cs = [...new Set(x.reps.filter((r) => r.c).map((r) => r.c))];
+          if (!cs.length) return err(`Post ${b} has no reported comments (snaps del ${b} removes the post)`);
+          for (const c of cs) { const e = await snap.delComment(x.id, c); if (e) return err(e); }
+          await snap.clearReports(x.id);
+          return ok(`Removed ${cs.length} reported comment${cs.length === 1 ? '' : 's'} on post ${b}; its reports are cleared.`);
+        }
+        const e = a === 'del' ? await snap.remove(x.id) : await snap.clearReports(x.id);
+        if (e) return err(e);
+        if (a === 'del') await snap.clearReports(x.id);
+        return ok(a === 'del' ? `Removed post ${b}${x.post ? ` by ${x.post.n}` : ''} and its reports.` : `Kept post ${b}; its reports are cleared.`);
+      }
+      const all = await snap.reports(Math.min(50, Math.max(1, +a || 15)));
+      if (!all.length) return print('No reported posts.', 'dim');
+      all.forEach((x, i) => {
+        const p = x.post;
+        print(`${i + 1}. ${p ? `${p.n} (${String(p.u).slice(0, 8)})` : '[post already gone]'} · ${x.reps.length} report${x.reps.length === 1 ? '' : 's'} · ${new Date(x.t).toLocaleString()}${p?.c ? ` · "${p.c}"` : ''}`);
+        for (const r of x.reps.slice(0, 4)) print(`   ${r.n}: ${r.r}${r.c ? ` (comment: "${r.m}")` : ''}`, 'dim');
+      });
+      return ok(`${all.length} reported post${all.length === 1 ? '' : 's'} · snaps del <n> removes one, cdel <n> its reported comments, ok <n> keeps it`);
+    } catch (e) { return err('Could not read Instasnap reports (are the snapRep rules published?) ' + (e.code || e.message || '')); }
   } },
   pw: { a: 1, use: '<account name | list>', help: "A player's account password (to help someone who forgot)", async run([n]) {
     if (!net.online) return err('Offline: account passwords are on the online server.');
