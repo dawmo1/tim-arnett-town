@@ -214,12 +214,15 @@ function foilMesh() { // a crumpled foil cone (a jittered cone, flat-shaded)
   }
   return foilGeo.clone();
 }
+// other modules' own props (holidays.js: Halloween costumes): registerProp(name, [bone, pos, rot], make)
+const PROP_MAKERS = {};
+export function registerProp(name, at, make) { PROP_AT[name] = at; PROP_MAKERS[name] = make; }
 export function setProp(ch, name, on = true) {
   if (!ch.bones) return null;
   let o = ch.props[name];
   if (on && !o) {
     const at = PROP_AT[name]; if (!at) return null;
-    o = name === 'foil' ? foilMesh() : name === 'pad' ? padMesh() : name === 'bills' || name === 'billsL' ? billsMesh() : name === 'duffel' || name === 'duffelBack' ? duffelMesh() : propMesh(name, ch.mat); if (!o) return null;
+    o = PROP_MAKERS[name] ? PROP_MAKERS[name]() : name === 'foil' ? foilMesh() : name === 'pad' ? padMesh() : name === 'bills' || name === 'billsL' ? billsMesh() : name === 'duffel' || name === 'duffelBack' ? duffelMesh() : propMesh(name, ch.mat); if (!o) return null;
     canonicalChild(ch.bones[at[0]], at[0], o, at[1], at[2]);
     ch.props[name] = o;
   }

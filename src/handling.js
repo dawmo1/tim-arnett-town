@@ -104,23 +104,29 @@ export function driveCore(v, inp, dt, E) {
   const fx = Math.sin(v.h), fz = Math.cos(v.h), rx = -Math.cos(v.h), rz = Math.sin(v.h);
   let vf = v.vx * fx + v.vz * fz, vr = v.vx * rx + v.vz * rz;
   const vf0 = vf;
-  const thr = alive ? inp.throttle || 0 : 0, brk = alive ? inp.brake || 0 : 0, hb = !!inp.handbrake;
+  const thr = alive ? inp.throttle || 0 : 0, brk = alive ? inp.brake || 0 : 0;
+  // spun out (a police PIT, chase.js; a tornado's gust, storms.js): for v.spinT s the tyres hardly hold, the steering
+  // does nothing and the car turns on through the spin it was given, then grip comes back
+  const spun = v.spinT > 0;
+  if (spun) v.spinT -= dt;
+  const hb = !!inp.handbrake || spun;
   // burnout: throttle and brake together at a standstill spin the rear wheels on the spot
   v.burnout = grounded && thr > 0 && brk > 0 && Math.abs(vf) < 3;
   v.spool = tn.turbo ? clamp((v.spool || 0) + (thr && grounded ? dt * 1.4 : -dt * 3), 0, 1) : 0;
-  const vmax = T.max * tn.max;
+  const rig = v.trailer ? 0.6 : 1; // a semi pulling its trailer (trailer.js): slower to get going and to stop
+  const vmax = T.max * tn.max * (v.trailer ? 0.88 : 1);
   if (v.burnout) vf *= Math.exp(-6 * dt);
   else if (grounded) {
     if (thr > 0) {
       // launch pull, tapering toward the top speed (a reversing car pushed forward gets the full launch, x2.5 as before);
       // tyres already working at the sideways limit have little left to push with (CIRCLE)
       const q = clamp(vf / vmax, 0, 1), u = Math.min(1, Math.abs((v.w || 0) * vf) / (latGOf(T) * G * E.skyGrip));
-      vf += accOf(T) * (E.cop ? COP_ACC : 1) * tn.acc * (1 + 0.15 * v.spool) * thr * dt * (vf < 0 ? 2.5 : 1 - TAPER * q * q) * (1 - CIRCLE * u * u) * (boosting ? 1.6 : 1);
+      vf += accOf(T) * rig * (E.cop ? COP_ACC : 1) * tn.acc * (1 + 0.15 * v.spool) * thr * dt * (vf < 0 ? 2.5 : 1 - TAPER * q * q) * (1 - CIRCLE * u * u) * (boosting ? 1.6 : 1);
     }
     // reverse tops out at 35% of top speed, never over 9 m/s (32 km/h); braking to a stop holds there 0.25 s
     // before reverse takes over, so holding S to stop doesn't roll straight on backwards
     if (brk > 0) {
-      if (vf > 0.5) { vf = Math.max(0, vf - brakeOf(T) * tn.brake * brk * dt); v.revHold = 0.25; }
+      if (vf > 0.5) { vf = Math.max(0, vf - brakeOf(T) * (v.trailer ? 0.75 : 1) * tn.brake * brk * dt); v.revHold = 0.25; }
       else if (!thr) {
         if (v.revHold > 0) { v.revHold -= dt; vf = 0; }
         else vf = Math.max(-Math.min(T.max * 0.35, 9), vf - T.acc * 0.7 * dt);
@@ -161,7 +167,7 @@ export function driveCore(v, inp, dt, E) {
   else if (alive && grounded) {
     const st = inp.steer || 0, dir = clamp(vf / 1.5, -1, 1);
     // what the steering asks: calmer with speed, and at walking pace no tighter than the wheelbase allows
-    let ask = Math.abs(st) * T.turn * TURN_K * (1 - 0.25 * Math.min(1, sp / T.max)) * (hb ? 1.6 : 1);
+    let ask = spun ? 0 : Math.abs(st) * T.turn * TURN_K * (1 - 0.25 * Math.min(1, sp / T.max)) * (hb ? 1.6 : 1);
     ask = Math.min(ask, (sp * TAN_LOCK) / S.wb * (hb ? 2.2 : 1));
     // what the tyres can carry: past it the nose runs wide (gently, a soft limit), unless the handbrake's on
     if (!hb && sp > 1) {
@@ -170,13 +176,13 @@ export function driveCore(v, inp, dt, E) {
     }
     yaw = Math.sign(st) * ask * dir;
     // countersteer assist pulls the nose back toward where the car is going
-    if (vf > 3) yaw -= slipA * (hb ? 0.3 : loose ? 1.2 : 1.8);
+    if (vf > 3 && !spun) yaw -= slipA * (hb ? 0.3 : loose ? 1.2 : 1.8);
     // a flat on one side drags the car toward it (+ yaw turns left; the fronts tug harder)
     if (v.flats && Math.abs(vf) > 1.5) { const f = v.flats, pull = ((f & 1) - ((f >> 1) & 1)) * 0.22 + (((f >> 2) & 1) - ((f >> 3) & 1)) * 0.12; yaw += pull * clamp(vf / 10, -1, 1.4); }
   }
   // spin: tires pull the turn rate toward what the steering asks for (heavy vehicles answer slower); a crash can overpower that
   if (grounded || v.burnout) {
-    const gripK = (hb ? 2.5 : T.grip * 2.5 * E.skyGrip) * Math.sqrt(clamp(1.3 / T.mass, 0.35, 1.2));
+    const gripK = spun ? 0.6 : (hb ? 2.5 : T.grip * 2.5 * E.skyGrip) * Math.sqrt(clamp(1.3 / T.mass, 0.35, 1.2));
     v.w = (v.w || 0) + (yaw - (v.w || 0)) * Math.min(1, gripK * dt);
   } else v.w = (v.w || 0) * Math.exp(-(upset ? 2 : 0.6) * dt); // airborne: the spin just dies down
   // a hard turn costs speed: the tyres' cornering drag grows with how close to the limit they work

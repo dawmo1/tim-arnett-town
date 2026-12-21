@@ -22,7 +22,7 @@ export function msToHour(ms, hour) { return ((((cyc(hour) - cyc(todAt(ms) * 24))
 // the game-day number at a clock reading (changes at 6:00)
 export const dayAt = (ms) => Math.floor((ms / 1000 + PHASE) / DAY_SECONDS);
 export const sky = {
-  hour: 12, day: 1, night: 0, dusk: 0, wet: 0, rain: 0, cloud: 0, storm: false, flash: 0, weather: 'clear', grip: 1, fog: 0, snow: 0, snowing: 0,
+  hour: 12, day: 1, night: 0, dusk: 0, wet: 0, rain: 0, cloud: 0, storm: false, flash: 0, weather: 'clear', grip: 1, fog: 0, snow: 0, snowing: 0, tornado: 0,
   sunDir: new THREE.Vector3(0.45, 0.85, 0.25),
 };
 let R, stars, rain, rainPos, moon, snowP, snowPos;
@@ -38,7 +38,20 @@ const SKY = { // night is a deep blue, not black, so you can still see the stree
 };
 const WEATHERS = ['clear', 'clear', 'clear', 'cloudy', 'cloudy', 'rain', 'rain', 'storm', 'fog', 'clear', 'cloudy', 'snow'];
 const hash = (n) => { let x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-export function weatherAt(nowMs) { return WEATHERS[Math.floor(hash(Math.floor(nowMs / 1000 / 360)) * WEATHERS.length)]; }
+// by the season (Phase 10, ACT-27, real date in Central time): no snow from April to October (it rains instead),
+// the old mix in November and March, and in December-February snow is common, with whole snow days (about one in five)
+// on which it snows all day. Every game works out the same forecast from the clock.
+const WINTER = ['clear', 'cloudy', 'cloudy', 'snow', 'snow', 'clear', 'fog', 'snow', 'cloudy', 'clear', 'snow', 'rain'];
+export function weatherAt(nowMs) {
+  const p = Math.floor(nowMs / 1000 / 360), m = new Date(nowMs - 21600000).getUTCMonth(), u = hash(p);
+  if (m === 11 || m <= 1) {
+    if (hash(Math.floor((nowMs - 21600000) / 86400000) * 0.37 + 5) < 0.2) return u < 0.85 ? 'snow' : 'cloudy'; // a snow day
+    return WINTER[Math.floor(u * WINTER.length)];
+  }
+  const w = WEATHERS[Math.floor(u * WEATHERS.length)];
+  return w === 'snow' && m >= 3 && m <= 9 ? 'rain' : w;
+}
+export const snowDay = (nowMs) => { const m = new Date(nowMs - 21600000).getUTCMonth(); return (m === 11 || m <= 1) && hash(Math.floor((nowMs - 21600000) / 86400000) * 0.37 + 5) < 0.2; };
 
 // The sky also lights the world: a tiny copy of the sky (plus the ground's bounce color) is turned into
 // an environment map every couple of seconds, so shadows and dark sides get soft, colored fill light.
@@ -176,7 +189,7 @@ export function updateDayNight(dt, nowMs, cam) {
   sky.sunDir.set(Math.cos(ang) * 0.9, Math.max(0.05, sunY), 0.72).normalize(); // (noon ~54 deg up in the south, as in the Quad Cities in spring / autumn: longer shadows than straight down)
 
   // weather eases toward the current period's type
-  sky.weather = sky.force || weatherAt(nowMs);
+  sky.weather = sky.force || (sky.tornado ? 'storm' : weatherAt(nowMs)); // (a tornado brings its storm: storms.js)
   const wantRain = sky.weather === 'rain' ? 0.7 : sky.weather === 'storm' ? 1 : 0;
   const wantSnow = sky.weather === 'snow' ? 1 : 0;
   const wantCloud = sky.weather === 'cloudy' ? 0.5 : wantRain || wantSnow ? 0.85 : sky.weather === 'fog' ? 0.6 : 0;

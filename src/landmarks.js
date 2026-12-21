@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import * as W from './world.js';
 import { G, D, pointOnEdge, terrainHeight, railY, WATER_Y, lots, edgesNear, setWalkway } from './city/data.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
+import { hideGates } from './lockdam.js';
 import { mat } from './character.js';
 import { textTexture } from './util.js';
 import { WX } from './city/mats.js';
@@ -170,7 +171,7 @@ MODELS.push(
   { file: 'clocktower', x: 1140, z: 778, ground: true, load: 900, clear: [[1147, 778, 12, 12], [1138, 765, 4, 4]],
     solid: [[1161.8, 769.9, 9, 9, 13, 0, 0.624]] }, // the main block and the tower: clocktower_int
   { file: 'lockdam', x: 728.65, z: 549.55, y: WATER_Y, load: 1200, clear: [], solid: [[728.65, 549.55, 189.2, 9, 20, 0, -0.683]] },
-  { file: 'lock15', x: 1133.45, z: 583.55, y: WATER_Y, load: 1000, clear: [], solid: BOXES_LOCK },
+  { file: 'lock15', x: 1133.45, z: 583.55, y: WATER_Y, load: 1000, clear: [], solid: BOXES_LOCK, onLoad: hideGates }, // (its gates: lockdam.js)
   // Quad Cities International Airport: terminal + concourses, the tower and the Elliott hangar
   { file: 'mli', x: 5930, z: 7740, ground: true, load: 1500, clear: [[5930, 7735, 60, 60], [5945, 7855, 20, 15], [5835, 7780, 30, 25]], solid: [] }, // walls: mli_int
   { file: 'mlitower', x: 5698, z: 8971, ground: true, load: 1500, clear: [[5698, 8971, 5, 5], [5904, 8990, 30, 60]], solid: [[5698, 8971, 5.2, 5.2, 39], [5904, 8990, 35.5, 65.5, 20]] },

@@ -572,6 +572,17 @@ function drawRoute(g, route, pxPerM, from = 0) {
 // gang turf: faint coloured circles on both maps
 let turfs = [];
 export function setTurfs(list) { turfs = list; }
+// The police search area while they're looking for you (chase.js searchArea: { x, z, r } in metres, or null): a
+// flashing blue / red circle on the minimap and the pause map, like GTA's. Drawn in world units under the blips.
+let search = null;
+export function setSearchArea(a) { search = a && Number.isFinite(a.x) && Number.isFinite(a.r) ? a : null; }
+function drawSearch(c, lineW) {
+  if (!search) return;
+  const t = performance.now() / 1000, red = Math.floor(t * 2) % 2, a = 0.16 + 0.1 * Math.abs(Math.sin(t * Math.PI));
+  c.beginPath(); c.arc(search.x, search.z, search.r, 0, Math.PI * 2);
+  c.fillStyle = red ? `rgba(229, 72, 77, ${a})` : `rgba(64, 128, 255, ${a})`; c.fill();
+  c.lineWidth = lineW; c.strokeStyle = red ? 'rgba(229, 72, 77, 0.8)' : 'rgba(64, 128, 255, 0.8)'; c.stroke();
+}
 // The pause map's TURF view (Dain, 2026-12-17: crew turf only shows when you switch it on, never on the normal map or
 // the minimap): a button on the map (or T) toggles it while you play online. src(): crews.turfMap(), on(): online.
 let turfSrc = null, turfOn = () => false;
@@ -747,6 +758,7 @@ export function drawMinimap(view, me, blips, zoom = 1, cones = null, waypoint = 
   const L = mapLayer(view, Math.hypot(Wd / 2, Ht * CY) / ppm, ppm), half = L.size / 2 / L.ppm;
   mm.drawImage(L.cv, L.x - half, L.z - half, half * 2, half * 2);
   drawTurfs(mm, 2 / ppm);
+  drawSearch(mm, 2 / ppm);
   drawRoute(mm, route, ppm);
   mm.restore();
   if (cones) {
@@ -927,6 +939,7 @@ export function drawBigMap(me, blips, waypoint, route) {
   drawRegions(bm, s);
   if (s > 0.45) drawVectors(bm, big.cx, big.cz, Math.hypot(Wd, Ht) / s * 0.55, s);
   drawTurfs(bm, 2 / s);
+  drawSearch(bm, 2 / s);
   drawRoute(bm, route, s);
   bm.restore();
   const P = (x, z) => [Wd / 2 + (x - big.cx) * s, Ht / 2 + (z - big.cz) * s];

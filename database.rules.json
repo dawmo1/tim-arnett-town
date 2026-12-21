@@ -128,6 +128,20 @@
           "fz": { ".validate": "newData.isNumber()" },
           "w": { ".validate": "newData.isString() && (newData.val() === '' || newData.val().matches(/^(clear|cloudy|rain|storm|fog|snow)$/))" },
           "sm": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 1" },
+          "tn": {
+            ".validate": "newData.hasChildren(['t', 'x', 'z', 'h'])",
+            "t": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+            "x": { ".validate": "newData.isNumber() && newData.val() > -100000 && newData.val() < 100000" },
+            "z": { ".validate": "newData.isNumber() && newData.val() > -100000 && newData.val() < 100000" },
+            "h": { ".validate": "newData.isNumber() && newData.val() >= -7 && newData.val() <= 7" },
+            "$other": { ".validate": false }
+          },
+          "fl": {
+            ".validate": "newData.hasChildren(['t', 'e'])",
+            "t": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+            "e": { ".validate": "newData.isNumber() && newData.parent().child('t').isNumber() && newData.val() > newData.parent().child('t').val() && newData.val() <= newData.parent().child('t').val() + 21600000" },
+            "$other": { ".validate": false }
+          },
           "$other": { ".validate": false }
         },
         "econ": {

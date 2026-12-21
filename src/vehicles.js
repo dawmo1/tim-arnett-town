@@ -372,7 +372,7 @@ const LATE = Object.fromEntries(('vy pitch roll air frV fpV spV syV srV slip ag 
   'prevH touchedAt netRec remote wH wY crew sirenOn doorOpen doorAng doorCloseAt fire keep stolenOnce npcDriver jackHold mods flat ' +
   'brokenHead brokenTail netBrake netRev netPedal headFor modKey spotKey lastGh lastDy lastAir landed dock unlocked needsHotwire hotwireT ' +
   'handsUp ko alarmUntil rough upset thr boosting pending npcOutT crankA lastStep personal modSpent ' +
-  'gearN rpm shiftT shifted steerSm ax ay spin drift wh whV hbT latF latR surf looped burnout spool nitro brk netGear netSlide netWh lastSp thrHeli planing prevSurf slam slamHeard pinS').split(' ').map((k) => [k, undefined]));
+  'gearN rpm shiftT shifted steerSm ax ay spin drift wh whV hbT latF latR surf looped burnout spool nitro brk netGear netSlide netWh lastSp thrHeli planing prevSurf slam slamHeard pinS spinT lockDy lockSide trailer hooked farm drowned').split(' ').map((k) => [k, undefined]));
 
 // ---------- damage you can see ----------
 const crackTex = (() => {
@@ -644,7 +644,7 @@ function stepBoat(v, inp, dt) {
   v.speed = vf; v.slip = Math.abs(vr); v.sinkT = 0;
   // the water: two crossing swells plus a chop; the hull rides higher once planing
   const t = performance.now() / 1000, wave = (x, z) => Math.sin(t * 1.5 + x * 0.21 + z * 0.07) * 0.08 + Math.sin(t * 2.3 - z * 0.33 + x * 0.12) * 0.05;
-  const surf = -0.35 + wave(v.x, v.z) + 0.18 * plane + 0.06 * hump;
+  const surf = -0.35 + wave(v.x, v.z) + 0.18 * plane + 0.06 * hump + (v.lockDy || 0); // (lockDy: Lock 15's chamber, lockdam.js)
   const bowW = wave(bowX, bowZ), sternW = wave(v.x - nfx * T.len / 2, v.z - nfz * T.len / 2);
   v.vy = v.vy || 0;
   if (v.y > surf + 0.02) { v.vy -= 14 * dt; v.y += v.vy * dt; v.air = 1; if (v.y <= surf) { v.landed = -v.vy; v.slam = Math.min(1, -v.vy / 4); v.y = surf; v.vy = 0; v.air = 0; } }

@@ -51,6 +51,12 @@ import * as swim from './swim.js';
 import * as sky from './parachute.js';
 import { knock, flinch, hitReact, startleNear } from './npc.js';
 import * as police from './police.js';
+import * as chase from './chase.js';
+import * as trailer from './trailer.js';
+import * as farms from './farms.js';
+import * as lockdam from './lockdam.js';
+import * as storms from './storms.js';
+import * as holidays from './holidays.js'; // Phase 10 chases: PIT on your car, the search area, the helicopter's searchlight
 import { planeSpots, planeVisual } from './planes.js';
 import * as mil from './military.js';
 import { initArsenal, updateArsenal, inBase, outsideSpot, warmMats as arsenalMats } from './arsenal.js';
@@ -633,6 +639,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyH' && me.veh && !me.seat && !me.dead) { if (me.veh.T.ebike) ebikes.bell(); else { modHorn(me.veh); startleNear(me.veh.x, me.veh.z); } } // horn (carmods.js: the car's own horn mod)
   else if (e.code === 'KeyG' && !e.repeat && me.veh && me.veh.load && !me.seat && !me.dead) { if (Math.abs(me.veh.speed || 0) < 2) dropLoad(me.veh); else ui.flashPrompt('Stop to set it down'); } // the rollback's load off the deck
   else if (e.code === 'KeyG' && me.veh && me.veh.T.jet && !me.seat && !me.dead) { if (me.veh.air > 0) { me.veh.gear = me.veh.gear === 0 ? 1 : 0; fx.soundUi('click'); writeVeh(me.veh, true); } } // jet: landing gear up / down
+  else if (e.code === 'KeyG' && me.veh && me.veh.T.name === 'Semi truck' && !me.seat && !me.dead && (trailer.hasTrailer(me.veh) || !stickies.length || trailer.droppedNear(me.veh.x, me.veh.z, 6).length)) { const n = trailer.useKey(me.veh); if (n) { ui.flashPrompt(n); writeVeh(me.veh, true); } } // Semi: drop / hook the trailer
   else if (e.code === 'KeyG' && !me.dead && stickies.length) detonateStickies(); // sticky bombs you've placed (0.9.00)
   else if (e.code === 'KeyG' || e.code === 'KeyH') talk(e.code === 'KeyG');
   if (e.code === 'KeyC' && me.swim && !me.veh && !me.dead) swim.dive(me); // (held: swim down)
@@ -1902,7 +1909,7 @@ function applyNetSnapshots(dt) {
   }
 }
 function applyVehicle(id, rec) {
-  if (id[0] === 'k') takenSpots.add(id);
+  if (id[0] === 'k' || id.startsWith('fm')) takenSpots.add(id); // (a kerb car or a farm machine someone took)
   let v = vehById.get(id);
   // a car that's part of another player's ambient traffic (an NPC drove it off the kerb): ambnet.js shows it with the
   // rest of their traffic if we're in their group; it isn't anybody's to take over until someone touches it
@@ -1945,7 +1952,7 @@ function applyVehicle(id, rec) {
       applyMods(v);
     }
   }
-  if (typeof rec.l === 'number') { const l = rec.l; v.netL = l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); mil.applyBits(v, l); applyDriveBits(v, l); }
+  if (typeof rec.l === 'number') { const l = rec.l; v.netL = l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); mil.applyBits(v, l); trailer.applyBits(v, l); applyDriveBits(v, l); }
   if (Array.isArray(rec.dz)) { const [f, b, l, r] = rec.dz; if (f !== Math.round(v.dz.f) || b !== Math.round(v.dz.b) || l !== Math.round(v.dz.l) || r !== Math.round(v.dz.r)) { if (f + b + l + r === 0) { repair(v); applyMods(v); } else { v.dz = { f, b, l, r }; applyDamageVisual(v); } } } // all zero = repaired at Arnett Auto
 }
 // Where a car someone else drives is heading: its spot, velocity and turn rate when they wrote it (t, on the shared
@@ -1962,7 +1969,7 @@ function applyMotion(v, rec) {
   const nt = netTarget(rec); if (v.tgt && v.tgt.t >= nt.t) return;
   v.tgt = nt; v.netRec.x = rec.x; v.netRec.z = rec.z;
   if (typeof rec.p === 'number') { if (v.T.tank) { v.tY = rec.p; v.tP = +rec.r || 0; } else { v.pitch = rec.p; v.roll = +rec.r || 0; } }
-  if (typeof rec.l === 'number' && rec.l !== v.netL) { v.netL = rec.l; const l = rec.l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); mil.applyBits(v, l); applyDriveBits(v, l); }
+  if (typeof rec.l === 'number' && rec.l !== v.netL) { v.netL = rec.l; const l = rec.l; v.sirenOn = !!(l & 1); v.netBrake = !!(l & 2); v.netRev = !!(l & 4); v.doorOpen = l & 8 ? 1 : 0; v.flat = !!(l & 16); v.brokenHead = !!(l & 32); v.brokenTail = !!(l & 64); v.netPedal = !!(l & 128); cj.applyBits(v, l); mil.applyBits(v, l); trailer.applyBits(v, l); applyDriveBits(v, l); }
 }
 const fnP = { x: 0, z: 0, h: 0, y: 0, vx: 0, vz: 0 };
 function followNet(v, dt) {
@@ -2286,7 +2293,7 @@ function syncState(s, fastArr) {
 function vehBits(v) {
   const mine = v === me.veh, fwd = keys.has('KeyS') || keys.has('ArrowDown');
   const braking = mine ? (fwd && v.speed > 0.5) || keys.has('Space') : false, reversing = mine && v.speed < -0.4;
-  return (v.sirenOn ? 1 : 0) | (braking ? 2 : 0) | (reversing ? 4 : 0) | (v.doorOpen ? 8 : 0) | (v.flat ? 16 : 0) | (v.brokenHead ? 32 : 0) | (v.brokenTail ? 64 : 0) | (mine && v.T.ebike && (keys.has('KeyW') || keys.has('ArrowUp')) ? 128 : 0) | cj.bits(v) | mil.bits(v) | driveBits(v); // 128: pedalling; 256 up: carjack.js; 1 << 18 up: military.js; 1 << 24 up: driveBits
+  return (v.sirenOn ? 1 : 0) | (braking ? 2 : 0) | (reversing ? 4 : 0) | (v.doorOpen ? 8 : 0) | (v.flat ? 16 : 0) | (v.brokenHead ? 32 : 0) | (v.brokenTail ? 64 : 0) | (mine && v.T.ebike && (keys.has('KeyW') || keys.has('ArrowUp')) ? 128 : 0) | cj.bits(v) | mil.bits(v) | trailer.bits(v) | driveBits(v); // 128: pedalling; 256 up: carjack.js; 1 << 18 up: military.js; 1 << 24 up: driveBits
 }
 // how it's being driven, for the other screens (2026-12-08): the gear (bits 24-26, 7 = reverse: their engine note
 // shifts with it), sliding or spinning its wheels (27: skid marks and smoke there too), and a bike's wheelie (28-30)
@@ -2323,6 +2330,12 @@ function manageParked(dt, x, z, force) {
   for (const s of planeSpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id)) { const v = makeVehicle(s.id, s.kind === 'duster' ? V.DUSTER : V.PLANE, s.color, s); v.keep = true; v.stolenOnce = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
   // the fighter jets, tanks, humvees, trucks and helicopters at Rock Island Arsenal (military.js): taking one is a crime (finishEnter)
   for (const s of mil.militarySpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id)) { const v = makeVehicle(s.id, MIL_KIND[s.kind], s.kind === 'jet' ? 0x8a939c : s.kind === 'tank' ? 0x5b6239 : 0x4b5320, s); v.keep = true; v.stolenOnce = true; v.milBase = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
+  // tractors, combines and semis with their trailers in farmyards (farms.js): the same machine in the same yard on every game
+  for (const s of farms.farmSpots(x, z)) {
+    if (s.tr) trailer.park(s.tr.id, s.tr.x, s.tr.z, s.tr.h);
+    if (vehById.has(s.id) || farVeh.has(s.id) || takenSpots.has(s.id) || Math.hypot(s.x - x, s.z - z) < 60 || !spotClear(vehicles, s.x, s.z, s.h, s.ti, { margin: 0.5 })) continue;
+    const v = makeVehicle(s.id, s.ti, s.color, s); v.farm = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v);
+  }
   const R = activeQuality === 'low' ? 170 : 240, want = activeQuality === 'low' ? 18 : activeQuality === 'medium' ? 32 : 44;
   for (const v of [...vehicles]) {
     if (v === me.veh || v.driver || v.localSim || v.keep || v.remote || (v.mode === 'free' && v.netRec)) continue; // (shared ones: applyNetSnapshots keeps their record when they go)
@@ -3789,6 +3802,20 @@ function updateGrenades(dt) {
   }
 }
 
+// Semi trailers (trailer.js): hooked ones follow their cab, standing ones go once nobody's near
+let trailerSweepT = 0;
+function trailerTick(dt) {
+  trailer.tick(vehicles, dt);
+  if ((trailerSweepT -= dt) <= 0) { trailerSweepT = 2; const p = me.veh || me; trailer.sweep(p.x, p.z); }
+}
+// tornadoes and floods (storms.js), holidays (holidays.js): what they need from here
+const stormCtx = {
+  now: () => net.now(), weatherAt, get me() { return { x: me.veh ? me.veh.x : me.x, y: me.veh ? me.veh.y : me.y, z: me.veh ? me.veh.z : me.z, veh: me.seat ? null : me.veh }; },
+  get vehicles() { return vehicles; }, get walkers() { return walkers; },
+  knockWalker: (w, vel) => knock(w, vel, false), knockMe: (vel) => (adm.god ? false : knockMe(vel)), hurtMe: (n) => damageMe(n, 'a tornado', ''),
+  blast: (x, y, z, r) => blastProps(x, y, z, r, true), note: (t) => ui.flashPrompt(t),
+};
+const holCtx = { now: () => net.now(), get me() { return me.veh || me; }, get walkers() { return walkers; }, setProp };
 // The freight train and the barges don't stop for anyone.
 function trainAndBargeHits(dt) {
   if (me.dead) return;
@@ -3796,6 +3823,7 @@ function trainAndBargeHits(dt) {
   const big = [];
   for (const c of trainCars) if (c.active && Math.abs(c.x - px) < 30 && Math.abs(c.z - pz) < 30) big.push(c);
   for (const b of bargeList()) if (Math.abs(b.x - px) < 140 && Math.abs(b.z - pz) < 140) big.push(b);
+  for (const b of trailer.solids(px, pz, me.veh)) big.push(b); // semi trailers, standing or on someone else's rig
   for (const o of big) {
     if (me.veh) {
       const i = me.seat ? 0 : collideVehicles(me.veh, o, false); // (a passenger's car is the driver's to collide)
@@ -4326,7 +4354,7 @@ function footUpdate(dt, fwd, side) {
   const crouch = !!me.crouch && !me.swim;
   const mv = combat.meleeNow(); // throwing a punch / swinging: feet mostly planted
   const bag = !STORY && (heist.heavy() || cheist.heavy()); // (a heist cash bag: slower, no sprint)
-  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint && !bag ? 8 * drugs.sprintMul() : 4.5) * (bag ? 0.82 : 1) * adm.speed * (STORY ? story.rage.speed() : 1) * (mv ? combat.meleeMoveScale() : 1) * (me.swim ? 1 : (WEAPONS[me.weapon].heavy || 1) * (WEAPONS[me.weapon].mod?.move || 1));
+  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint && !bag ? 8 * drugs.sprintMul() : 4.5) * (bag ? 0.82 : 1) * (me.swim ? 1 : storms.wadeMul(me.x, me.z, me.y)) * adm.speed * (STORY ? story.rage.speed() : 1) * (mv ? combat.meleeMoveScale() : 1) * (me.swim ? 1 : (WEAPONS[me.weapon].heavy || 1) * (WEAPONS[me.weapon].mod?.move || 1));
   if (sprint && crouch && fwd) me.crouch = false;
   const rx = -Math.cos(camYaw), rz = Math.sin(camYaw);
   let mx = Math.sin(camYaw) * fwd + rx * side, mz = Math.cos(camYaw) * fwd + rz * side;
@@ -4587,6 +4615,7 @@ function driveUpdate(dt, fwd, side) {
   if (v.T.bike && v.looped && !v.T.ebike) { v.looped = false; v.wh = 0; v.whV = 0; ejectMe(); syncPhysics(me.x, me.z); if (!knockMe({ x: (v.vx || 0) * 0.5 - Math.sin(v.h) * 2, y: 3, z: (v.vz || 0) * 0.5 - Math.cos(v.h) * 2 }, 2.2)) me.vy = 3; return; }
   // police spike strip: tyres burst (bulletproof tyres shrug it off)
   if (!v.flat && !v.mods?.bp && !v.T.boat && !v.T.heli && !v.T.mil && police.spikesHit(v)) { v.flat = true; fx.sparks(v.x, v.y + 0.3, v.z, 14); fx.soundBoom(30); ui.flashPrompt('Tyres blown'); }
+  if (!me.seat && chase.pitCheck(v, dt, wanted.stars, net.uid)) { fx.soundCrunch(1.2); fx.sparks(v.x, v.y + 0.5, v.z, 10); } // (a cruiser at the rear quarter spun us: chase.js)
   if (v.flat && Math.abs(v.speed) > 4 && Math.random() < dt * 8) fx.sparks(v.x - Math.sin(v.h) * v.T.len * 0.35, v.y + 0.1, v.z - Math.cos(v.h) * v.T.len * 0.35, 2);
   if (v.boosting) { fx.sparks(v.x - Math.sin(v.h) * v.T.len / 2, v.y + 0.4, v.z - Math.cos(v.h) * v.T.len / 2, 2, -Math.sin(v.h), -Math.cos(v.h)); if (!v.boostSnd) { fx.soundNitro(); v.boostSnd = true; } } else v.boostSnd = false;
   const wallHit = v.hit;
@@ -5927,7 +5956,7 @@ function updateCamera(dt) {
     return;
   }
   if (hoodHid) { hoodHid = false; me.ch.g.visible = true; }
-  const dist = me.veh ? (vcam === 1 ? 1.45 : 1) * (me.veh.T.heli ? 16 + Math.max(0, me.veh.T.len - 9) * 0.9 : me.veh.T.plane ? 9 + me.veh.T.len + Math.min(6, spd * 0.06) : 4.6 + me.veh.T.len + Math.min(4.5, spd * 0.1)) : me.dead ? 5 + deathSpin * 4 : me.sky ? (me.sky.mode === 'chute' ? 9 : 6) : 4.2 - 1.9 * ab;
+  const dist = me.veh ? (vcam === 1 ? 1.45 : 1) * (me.veh.T.heli ? 16 + Math.max(0, me.veh.T.len - 9) * 0.9 : me.veh.T.plane ? 9 + me.veh.T.len + Math.min(6, spd * 0.06) : 4.6 + me.veh.T.len + (me.veh.trailer ? 10 : 0) + Math.min(4.5, spd * 0.1)) : me.dead ? 5 + deathSpin * 4 : me.sky ? (me.sky.mode === 'chute' ? 9 : 6) : 4.2 - 1.9 * ab;
   const cp = Math.cos(camPitch), dx = Math.sin(camYaw) * cp, dy = -Math.sin(camPitch), dz = Math.cos(camYaw) * cp;
   let sh = me.veh ? 0.75 * vab : 0.55 + 0.3 * ab;
   if (sh) sh = Math.max(0, Math.min(sh, W.rayBuildings(tx, ty_, tz, -Math.cos(camYaw), 0, Math.sin(camYaw), sh + 0.35) - 0.35)); // (the shoulder never past a wall at your side)
@@ -5970,8 +5999,9 @@ function updateCamera(dt) {
 }
 
 function policePlayers() {
-  const arr = [{ uid: net.uid, x: me.x, y: me.y, z: me.z, vx: me.vx, vz: me.vz, speed: Math.hypot(me.vx, me.vz), stars: wanted.stars, alive: !me.dead, inVeh: !!me.veh, down: !!me.ch.rag, search: wanted.search, lkx: wanted.lk.x, lkz: wanted.lk.z }];
-  for (const r of remotes.values()) if (net.group.has(r.uid)) arr.push({ uid: r.uid, x: r.x, y: r.y, z: r.z, vx: r.vx, vz: r.vz, speed: Math.hypot(r.vx, r.vz), stars: r.stars, alive: !r.dead, inVeh: !!r.veh, down: !!r.down, search: r.search, lkx: r.lkx, lkz: r.lkz });
+  // (h / len / wid: the car's heading and size when in one, for boxing a stopped car in: police.js assignBoxes)
+  const mv = me.veh, arr = [{ uid: net.uid, x: me.x, y: me.y, z: me.z, vx: me.vx, vz: me.vz, speed: Math.hypot(me.vx, me.vz), stars: wanted.stars, alive: !me.dead, inVeh: !!mv, down: !!me.ch.rag, search: wanted.search, lkx: wanted.lk.x, lkz: wanted.lk.z, h: mv ? mv.h : me.h, len: mv?.T.len, wid: mv?.T.wid }];
+  for (const r of remotes.values()) if (net.group.has(r.uid)) { const rv = r.veh ? vehById.get(r.veh) : null; arr.push({ uid: r.uid, x: r.x, y: r.y, z: r.z, vx: r.vx, vz: r.vz, speed: Math.hypot(r.vx, r.vz), stars: r.stars, alive: !r.dead, inVeh: !!r.veh, down: !!r.down, search: r.search, lkx: r.lkx, lkz: r.lkz, h: rv ? rv.h : r.h, len: rv?.T.len, wid: rv?.T.wid }); }
   return arr;
 }
 // What townspeople see: is the player armed, and who (if anyone) is the gun pointed at?
@@ -6380,6 +6410,7 @@ initLandmarks(scene, {
   addBoat: (x, z, h) => { const bh = (Math.imul(Math.round(x) | 0, 73856093) ^ Math.imul(Math.round(z) | 0, 19349663)) >>> 0, bt = bh % 5 === 0 ? V.PONTOON : bh % 5 === 1 ? V.JETSKI : V.BOAT; const v = makeVehicle(`boat_${Math.round(x)}_${Math.round(z)}`, bt, [0xffffff, 0xe5484d, 0x1e88e5][Math.floor(Math.random() * 3)], { x, z, h }); v.y = W.WATER_Y - 0.35; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
   horn: (x, z) => fx.soundHorn(0, x, z),
 });
+chase.initChase(scene); trailer.initTrailers(scene); lockdam.initLock(scene); storms.initStorms(scene, { now: () => net.now() }); holidays.initHolidays(scene);
 police.initPolice(scene, {
   claimPatrol,
   extraViewers: () => patrolViewers(amb.patrolMirrors()),
@@ -6483,6 +6514,7 @@ function updateHud(dt, t) {
     for (const s of police.stations()) if (Math.abs(s.x - me.x) < 400 && Math.abs(s.z - me.z) < 400) blips.push({ x: s.x, z: s.z, type: 'police' });
     for (const u of police.cops.values()) if (!police.isDown(u) && !u.parked) { const P = police.posOf(u); blips.push({ x: P.x, z: P.z, color: flash, size: u.kind === 3 ? 6 : u.kind === 2 ? 2.5 : 4, cop: 1 }); }
     const spd = me.veh ? Math.abs(me.veh.speed) : 0;
+    ui.setSearchArea(chase.searchArea(wanted, me.veh || me)); // (the area the police are combing: chase.js)
     ui.drawMinimap({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z, yaw: camYaw }, me, blips, spd > 15 ? 0.75 : 1.1, wanted.search ? cones() : null, waypoint, gpsRoute);
     compassMarkers(blips, waypoint, gpsRoute, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, wanted.stars > 0);
     // siren volume from the nearest active police unit
@@ -6652,6 +6684,11 @@ function update(dt, t) {
   if (isHost) { police.hostUpdate(dt, policePlayers()); hostChores(dt, nowMs); }
   for (const v of vehicles) if (v.pending) flushBump(v);
   safe('police', police.render, dt, isHost, t, camera.position, farCarDist());
+  safe('spotlight', chase.updateSpotlights, dt, t, policePlayers());
+  safe('trailers', trailerTick, dt);
+  safe('storms', storms.updateStorms, dt, stormCtx);
+  safe('holidays', holidays.updateHolidays, dt, holCtx);
+  { const p = me.veh || me; safe('lock15', lockdam.updateLock, dt, p.x, p.z, me.veh && me.veh.T.boat && !me.seat ? me.veh : null, vehicles, { horn: (x, z) => fx.soundHorn(0, x, z) }); }
   farCarsEnd();
   updateGrenades(dt);
   cj.update(dt);
@@ -6709,7 +6746,7 @@ function prewarmShaders() {
   geo4.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4).fill(1), 4));
   // (also the built-on-demand places: the walk-in shops and the casino, the bank's front, hall and vault, the casino's
   // back of house and the Arsenal base: each compiled its materials as you first walked up to it)
-  const built = [...interior.warmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats()];
+  const built = [...interior.warmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats()];
   // castShadow: the shadow pass's own depth programs (one per side, alpha test, skinning, instancing) come from it too
   const seen = new Set();
   for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats), ...built]) {
