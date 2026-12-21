@@ -1684,6 +1684,7 @@
         "ammo": { ".validate": "!newData.child('60').exists()", "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000" } },
         "wo": { ".validate": "!newData.child('40').exists()", "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 60" } },
         "gm": { ".validate": "!newData.child('64').exists()", "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1073741824" } },
+        "gm2": { ".validate": "!newData.child('64').exists()", "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1073741824 && newData.val() % 1 === 0" } },
         "st": { ".validate": "!newData.child('8').exists()", "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000" } },
         "done": { ".validate": "!newData.child('30').exists()", "$i": { ".validate": "newData.isString() && newData.val().length <= 16" } },
         "sb": { ".validate": "newData.isString() && newData.val().length <= 16000" },

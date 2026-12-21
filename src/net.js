@@ -895,6 +895,8 @@ let noShorts = false;
 let noCl = false, noSc = false, noChp = false;
 // gun store parts (gm, 2026-12-19): dropped from a save the rules refuse (the browser's copy keeps them)
 let noGm = false;
+// the second gun-parts number (gm2, 2026-12-21: barrels, stocks, scopes, ammo, liveries): dropped first from a refused save
+let noGm2 = false;
 // the goals ladder (gl, 2026-12-20, src/ladder.js): dropped from a save the rules refuse (the browser's copy keeps it)
 let noGl = false;
 // the sportsbook's bets (sb, 2026-12-21, src/book.js): same, dropped from a refused save (the browser's copy keeps them)
@@ -950,6 +952,7 @@ export function pickProfile(srv, loc, trustLoc = true) {
   if (out.cl === undefined && loc.cl !== undefined) out.cl = loc.cl;
   if (out.gm === undefined && loc.gm !== undefined) out.gm = loc.gm;
   if (out.ls === undefined && loc.ls !== undefined) out.ls = loc.ls; // (a server copy saved without lifetime stats)
+  if (out.gm2 === undefined && loc.gm2 !== undefined) out.gm2 = loc.gm2; // (a server copy saved without the newer gun parts)
   if (out.lk === undefined && loc.lk !== undefined) out.lk = loc.lk; // (a server copy saved without casino luck)
   if (out.sb === undefined && loc.sb !== undefined) out.sb = loc.sb; // (a server copy saved without the sportsbook's bets)
   if (out.gl === undefined && loc.gl !== undefined) out.gl = loc.gl; // (a server copy saved without the goals ladder) // (a server copy saved without the gun store parts)
@@ -975,11 +978,12 @@ export function softProfile(p) {
   return o;
 }
 export function writeProfile(p, put) {
-  if (lean) { const q = { ...p }; delete q.cl; delete q.gl; delete q.lk; delete q.sb; delete q.ls; return put(leanProfile(q)).catch((e) => console.warn('profile save failed', e)); }
+  if (lean) { const q = { ...p }; delete q.cl; delete q.gl; delete q.lk; delete q.sb; delete q.ls; delete q.gm2; return put(leanProfile(q)).catch((e) => console.warn('profile save failed', e)); }
   if (noCl && p.cl) { p = { ...p }; delete p.cl; }
   if (noSc) p = oldSc(p);
   if (noChp && p.chp !== undefined) { p = { ...p }; delete p.chp; } // (the browser copy keeps the chips)
   if (noInv2) p = oldInv2(p);
+  if ((noGm || noGm2) && p.gm2 !== undefined) { p = { ...p }; delete p.gm2; }
   if (noGm && p.gm !== undefined) { p = { ...p }; delete p.gm; }
   if (noGl && p.gl !== undefined) { p = { ...p }; delete p.gl; }
   if (noSb && p.sb !== undefined) { p = { ...p }; delete p.sb; }
@@ -991,6 +995,7 @@ export function writeProfile(p, put) {
   return put(p).catch((e) => {
     if (!denied(e)) { console.warn('profile save failed', e); return; }
     if (!noLs && p.ls !== undefined) { noLs = true; console.warn('profile save refused: trying without the lifetime stats (rules not published yet)'); return writeProfile(p, put); }
+    if (!noGm2 && p.gm2 !== undefined) { noGm2 = true; console.warn('profile save refused: trying without the newer gun parts (rules not published yet)'); return writeProfile(p, put); }
     if (!noLk && p.lk !== undefined) { noLk = true; console.warn('profile save refused: trying without casino luck (rules not published yet)'); return writeProfile(p, put); }
     if (!noSb && p.sb !== undefined) { noSb = true; console.warn('profile save refused: trying without the sportsbook bets (rules not published yet)'); return writeProfile(p, put); }
     if (!noGl && p.gl !== undefined) { noGl = true; console.warn('profile save refused: trying without the goals ladder (rules not published yet)'); return writeProfile(p, put); }

@@ -910,6 +910,28 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     }
     spots.push({ kind: 'modbench', x: x + wx + 0.9, z: z + bz, r: 1.3 });
   }
+  // the gunsmith bench (Phase 10, GUN-01): a gun rack, a cleaning mat and a GUNSMITH sign over a bench; E there opens
+  // the gun mod menu with the gun turning on the mat (src/gunbench.js). gunDressing dresses a bench that's already
+  // there (bx, bz: its middle, rot 0 = against a -z wall facing +z, 1 = against a -x wall facing +x; len: its length)
+  function gunDressing(bxc, bz, rot, len) {
+    const fx = rot ? 1 : 0, fz = rot ? 0 : 1; // (which way the room is)
+    const along = (a, b, w, h, d, yy) => (rot ? bx(d, h, w, bxc + b, yy, bz + a, std(0x23262a, 0.45, 0.6)) : bx(w, h, d, bxc + a, yy, bz + b, std(0x23262a, 0.45, 0.6)));
+    along(0, -0.42, Math.min(1.5, len - 0.2), 0.7, 0.03, 1.55); // the rack's backboard
+    for (let k = 0; k < 4; k++) along(-0.5 + k * 0.33, -0.38, 0.05, 0.05, 0.08, 1.3); // its pegs
+    for (let k = 0; k < 3; k++) along(-0.33 + k * 0.33, -0.37, 0.06, 0.55, 0.04, 1.6); // long guns standing in it (dark shapes)
+    const sg = add(new THREE.PlaneGeometry(1.4, 0.36), texMat('gunsmith', 256, 64, (c, W2, H2) => {
+      c.fillStyle = '#121416'; c.fillRect(0, 0, W2, H2); c.strokeStyle = '#e0b416'; c.lineWidth = 4; c.strokeRect(4, 4, W2 - 8, H2 - 8);
+      c.fillStyle = '#f2c21b'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('GUNSMITH', W2 / 2, H2 / 2 + 1);
+    }, true), rot ? bxc - 0.43 : bxc, 2.25, rot ? bz : bz - 0.43);
+    if (rot) sg.rotation.y = Math.PI / 2;
+    spots.push({ kind: 'gunbench', x: x + bxc + fx * 0.95, z: z + bz + fz * 0.95, r: 1.2, gx: x + bxc + fx * 0.02, gz: z + bz + fz * 0.02, gy: 0.95, fx, fz });
+  }
+  function gunBench(wx, bz) { // on the -x wall at x = wx, centred at z = bz, facing +x
+    const bxc = wx + 0.45;
+    bx(0.62, 0.88, 1.5, bxc, 0.44, bz, benchM(0x4a5058)); K.tbox(0.7, 0.05, 1.6, bxc + 0.02, 0.905, bz, wood(0x8a6440), 0.8);
+    solid(bxc, bz, 0.35, 0.8, 1);
+    gunDressing(bxc, bz, 1, 1.5);
+  }
   function garageRoom(cx, cz0, n, B) { // (the door: on its -x wall, at z = cz0)
     // (furniture.js: a lounge corner makes the room LOUNGE m longer at its +x end, beyond the last bay)
     const gs = garSize(n, B), per = gs.per, d = gs.d, w = gs.w + (FX.lounge ? LOUNGE : 0), Hg = gs.hg, W2 = w / 2, D2 = d / 2, P = gs.pitch, hb = gs.hb, cz = cz0 + gs.zc;
@@ -962,6 +984,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       bx(bl, 0.88, 0.6, bxc2, 0.44, fz, benchM(0x4a5058)); K.tbox(bl + 0.04, 0.05, 0.64, bxc2, 0.905, fz, wood(0x8a6440), 0.8); solid(bxc2, fz, bl / 2, 0.3, 1);
       bx(0.12, 0.14, 0.2, bxc2 - bl / 2 + 0.25, 1.0, fz, std(0x1f5fa8, 0.4, 0.5)); // a vice
       K.drum(bxc2 + bl / 2 + 0.05, fz + 0.9, 0x1f5fa8); solid(bxc2 + bl / 2 + 0.05, fz + 0.9, 0.3, 0.3, 1);
+      gunDressing(bxc2 + 0.15, fz, 0, bl); // (this bench doubles as the gunsmith bench: Phase 10)
     } else {
       for (let k = 0; k < per; k++) bx(2.6, 0.6, 0.36, bayX(k), 3.15, cz - D2 + 0.3, cabM);
     }
@@ -1120,6 +1143,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     entry = { x: x - G2.w / 2 + 2.4, z, h: Math.PI / 2 }; exit = { x: x - G2.w / 2 + 0.7, z };
     lit = { x, z: z + zc }; ly = G2.hg - 0.3; half = [G2.w / 2, G2.d / 2];
     workshop(-G2.w / 2, hasModShop(p)); // the workbench beside the door: E buys the mod shop upgrade, or (with it) the tools are in
+    if (n > 4) gunBench(-G2.w / 2, 1.85); // the gunsmith bench (Phase 10, GUN-01): a small garage has it on the front-wall workbench
   } else {
     const Wd = L.w, Dp = L.d, dx = -Wd / 2 + 1.6;
     H = p.tier === 'pent' ? 4.4 : hi ? 3.6 : p.tier === 'mid' ? 3.8 : 2.9;
