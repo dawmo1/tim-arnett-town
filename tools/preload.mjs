@@ -14,7 +14,7 @@ function visit(file) {
   seen.add(file);
   if (!existsSync(file)) throw new Error('missing module ' + relative(root, file));
   order.push(file);
-  const src = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const src = readFileSync(file, 'utf8').replace(/(^|\s)\/\/.*$/gm, '$1').replace(/\/\*[\s\S]*?\*\//g, ''); // (line comments first: a '/*' inside one, like src/events/*.js, isn't a block comment)
   // static imports and re-exports only: import(...) stays lazy on purpose (Rapier, regions, phone apps)
   const re = /^\s*(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]/gm;
   for (let m; (m = re.exec(src));) {
