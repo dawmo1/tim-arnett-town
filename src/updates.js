@@ -4,6 +4,13 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.11.02', date: '2026-12-21', title: 'Battery saver, index funds and sharper steering', items: [
+    'Battery saver in Settings: the game runs lighter while your laptop is unplugged (or always, if you turn it on), so the battery lasts much longer.',
+    'BargeX: 13 new companies, three new sectors (Tech, Energy, Real Estate), and funds you can buy: the QC Index itself (QCIX) and one for every sector.',
+    'Stock charts move more smoothly: news and big swings play out over tens of minutes instead of jumping straight up or down.',
+    'Steering is quicker and sharper again: cars turn in sooner and turn harder at every speed.',
+    'Fixed a case where the game could freeze on the loading screen or right after joining.',
+  ] },
   { v: '0.11.01', date: '2026-12-21', title: 'Phone, notifications and steering fixes', items: [
     'The phone home screen scrolls, so Internet and the other bottom apps are always there, however many apps you have.',
     'Notifications on the left come in one at a time when you join, instead of all at once.',
