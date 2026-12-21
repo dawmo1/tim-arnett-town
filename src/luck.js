@@ -20,7 +20,7 @@
 
 export const T = {
   BOOST_X: 10, // a boosted win brings at most 10x the bet in profit (so a $500 spin can't be boosted into a $12k line)
-  BEGIN: 40, RAMP_END: 200, BEGIN_RTP: 1.15, BEGIN_MAX_BET: 2500, BEGIN_CAP: 15000,
+  BEGIN: 40, RAMP_END: 200, BEGIN_RTP: 1.15, BEGIN_MAX_BET: 1000, BEGIN_CAP: 5000,
   BITE_MIN: 10000, BITE_X: 4, BITE_WINS: 0.5, BITE_W: 1 / 3,
   CB_PLAYS: 5, CB_RTP: 1.12, CB_SHARE: 0.25, CB_MAX: 20000,
   AWAY: 7 * 86400000, WB_PLAYS: 8, WB_RTP: 1.06, WB_CAP: 3000,
