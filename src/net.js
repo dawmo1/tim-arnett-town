@@ -471,7 +471,11 @@ export function setEcon(path, val) {
   return path ? M.set(M.child(roomRef, 'econ/' + path), val) : M.update(M.child(roomRef, 'econ'), val);
 }
 // shared time, weather and game speed (the rules let only admins write it)
-export function setWorld(w) { if (net.online && roomRef) M.set(M.child(roomRef, 'world'), w).catch((e) => console.warn('world write failed', e)); }
+// (fallback: the same without the fields old rules refuse, tornado / flood, Phase 10: only this screen gets those then)
+export function setWorld(w, fallback = null) {
+  if (!(net.online && roomRef)) return;
+  M.set(M.child(roomRef, 'world'), w).catch((e) => { if (fallback) M.set(M.child(roomRef, 'world'), fallback).catch((e2) => console.warn('world write failed', e2)); else console.warn('world write failed', e); });
+}
 // Car records go to everyone on the map: only the fields that changed since our last write go up. Anyone may write a
 // car's record, so what we last sent is forgotten as soon as a copy comes in that isn't ours (vUp), and the next
 // write is the whole record again.

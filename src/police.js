@@ -49,6 +49,15 @@ export const COPS = {
   // how far the searching units spread round the last known spot (m), reached as the search runs on; each unit takes
   // its own slice of the circle, and the middle drifts the way you were heading when they lost you
   sweep: [0, 45, 80, 120, 170, 230],
+  // Phase 10 chases (ACT-25, 2026-12-21). pit: the chance a cruiser alongside your rear quarter spins you out (the
+  // check runs on the suspect's own game, chase.js, so a remote suspect gets it too); spikes: s between spike strips
+  // laid across the road ahead of a fleeing car (0 = none; one at a time per suspect, besides a roadblock's own);
+  // box: how many cruisers close round a car that's slowed right down (front, back, sides; 0 = none); spot: the
+  // helicopter's searchlight at night (drawn by everyone, chase.js)
+  pit: [0, 0, 0, 0.55, 0.8, 0.95],
+  spikes: [0, 0, 0, 38, 26, 18],
+  box: [0, 0, 0, 3, 4, 4],
+  spot: [false, false, false, true, true, true],
 };
 // Where a new unit may come into the world: no player within NEAR m, and every player either SPAWN_FAR m off or with
 // a building / hill in the way from beyond SPAWN_MIN m. A unit that's done (chase over, roadblock or wreck timed out)
@@ -59,7 +68,7 @@ const SPAWN_MIN = 250, SPAWN_FAR = 400, GONE_FAR = 350;
 export const MAX_UNITS = 36, AREA_CAP = 16, AREA_R = 250, HARD_CAP = 48;
 // ids start at a random offset: several group hosts run cops at once and hit/bump events name units by id
 let scene, ctx, nextId = Math.floor(Math.random() * 1e6), spawnT = 0, syncT = 0;
-const rbTimer = {}, since = {};
+const rbTimer = {}, since = {}, spikeT = {};
 // when each wanted player's helicopter went down: the next one only lifts off HELI_GAP ms later
 const heliDown = {}, HELI_GAP = 35000; // (was 50 s: Phase 4)
 // each wanted player's search: when the police lost sight (host time) and which way they were going then
@@ -104,14 +113,18 @@ function spawnOfficer(id, x, z, h, target, car) {
 }
 // a spike strip laid across the road ahead of a roadblock
 let spikeMat = null;
-function spawnSpike(id, x, z, h, target) {
+export const spikeMaterial = () => (spikeMat = spikeMat || new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.5, metalness: 0.7 }));
+function spawnSpike(id, x, z, h, target, w = 7) {
   if (cops.has(id)) remove(id);
-  spikeMat = spikeMat || new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.5, metalness: 0.7 });
-  const g = new THREE.Group(), w = 7;
+  spikeMaterial();
+  w = clamp(w || 7, 4, 14);
+  const g = new THREE.Group();
   const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.35), spikeMat); bar.position.y = 0.03; g.add(bar);
-  for (let i = 0; i < 18; i++) { const s = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 4), spikeMat); s.position.set(-w / 2 + (i + 0.5) * (w / 18), 0.1, (i % 2 - 0.5) * 0.18); g.add(s); }
+  const n = Math.round(w * 2.6); // (a spike every ~40 cm, two staggered rows)
+  for (let i = 0; i < n; i++) { const s = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 4), spikeMat); s.position.set(-w / 2 + (i + 0.5) * (w / n), 0.1, (i % 2 - 0.5) * 0.18); g.add(s); }
   g.position.set(x, W.groundHeight(x, z) + 0.02, z); g.rotation.y = h; scene.add(g);
-  const u = { id, kind: 4, mesh: g, x, z, h, w, target, life: 45, seq: 0, shot: [0, 0, 0] };
+  // (hp carries the strip's width in the snapshot: a[3] is a plain number every unit sends, so old games just ignore it)
+  const u = { id, kind: 4, mesh: g, x, z, h, w, hp: w, target, life: 45, seq: 0, shot: [0, 0, 0] };
   cops.set(id, u);
   return u;
 }
@@ -349,6 +362,49 @@ function trim(players) {
   }
 }
 
+// Where to throw a spike strip for suspect p: across the road they're driving down, 140-230 m on, on a road that
+// runs their way (not a cross street), off the Arsenal and off bridges. Out of their sight if it can be, else at
+// least 180 m off (a speck, and the officer who threw it is long gone).
+function spikeSpot(p) {
+  const sp = Math.hypot(p.vx || 0, p.vz || 0) || 1, fx_ = (p.vx || 0) / sp, fz_ = (p.vz || 0) / sp, ph = Math.atan2(fx_, fz_);
+  for (const ahead of [Math.min(230, 120 + sp * 4), 180, 140]) {
+    const q = W.nearestEdge(p.x + fx_ * ahead, p.z + fz_ * ahead, 25, (e) => e.cls !== 'service' && e.cls !== 'track' && !e.bridge);
+    if (!q || W.noGo(q.x, q.z) || Math.abs(Math.sin(angDiff(q.h, ph))) > 0.4) continue;
+    const d = Math.hypot(q.x - p.x, q.z - p.z);
+    if (d < 130 || ((q.x - p.x) * fx_ + (q.z - p.z) * fz_) < d * 0.85) continue; // (really ahead, not off to one side)
+    if (d < 180 && !hiddenSpawn(q.x, q.z)) continue;
+    return q;
+  }
+  return null;
+}
+// Boxing in (COPS.box): a suspect's car that's slowed right down gets the nearest cruisers on the call sent to the
+// spots round it (in front, alongside, behind), where they stop dead. They only get out once they're in place, so
+// the box holds; a car that gets going again (over 5 m/s) is let go and the chase carries on. Host, once a second.
+function assignBoxes(players, now) {
+  for (const p of players) {
+    const n = COPS.box[p.stars] || 0;
+    if (!n || !p.alive || !p.inVeh || p.search || (p.speed || 0) > 5) continue;
+    const cars = [...cops.values()].filter((u) => u.kind === 0 && u.target === p.uid && !isDown(u) && !u.parked && !u.deployed.length && Math.hypot(u.v.x - p.x, u.v.z - p.z) < 90)
+      .sort((a, b) => Math.hypot(a.v.x - p.x, a.v.z - p.z) - Math.hypot(b.v.x - p.x, b.v.z - p.z)).slice(0, n);
+    if (cars.length < 2) continue;
+    const h = Number.isFinite(p.h) ? p.h : Math.atan2(p.vx || 0, p.vz || 1), fx_ = Math.sin(h), fz_ = Math.cos(h), sx = Math.cos(h), sz = -Math.sin(h);
+    const L = (p.len || 4.8) / 2 + 3.4, S = (p.wid || 1.9) / 2 + 2.1;
+    // only spots a car can sit in: open ground the suspect's car can see (no wall, tree or house in between)
+    const y0 = (p.y || W.groundHeight(p.x, p.z)) + 0.9;
+    const slots = [[fx_ * L, fz_ * L], [sx * S, sz * S], [-sx * S, -sz * S], [-fx_ * L, -fz_ * L]].map(([dx, dz]) => ({ x: p.x + dx, z: p.z + dz, h }))
+      .filter((q) => !W.noGo(q.x, q.z) && W.lineOfSight(p.x, y0, p.z, q.x, W.groundHeight(q.x, q.z, y0) + 0.9, q.z)).slice(0, Math.max(n, cars.length));
+    if (slots.length < 2) continue;
+    const free = cars.slice();
+    for (const q of slots) {
+      if (!free.length) break;
+      let bi = 0, bd = Infinity;
+      free.forEach((u, i) => { const d = Math.hypot(u.v.x - q.x, u.v.z - q.z); if (d < bd) { bd = d; bi = i; } });
+      const u = free.splice(bi, 1)[0];
+      if (!u.box || Math.hypot(u.box.x - q.x, u.box.z - q.z) > 1.5) u.boxed = 0;
+      u.box = { x: q.x, z: q.z, h: q.h, until: now + 2600 };
+    }
+  }
+}
 // ---------- host simulation ----------
 // players: [{uid, x, z, vx, vz, speed, stars, alive, inVeh}]
 export function hostUpdate(dt, players) {
@@ -406,10 +462,21 @@ export function hostUpdate(dt, players) {
             for (const dd of [-1, 1]) { const o = dd * q.e.width / 4; spawnCar(copId('r', q.x, q.z), q.x - Math.cos(q.h) * o, q.z + Math.sin(q.h) * o, q.h + Math.PI / 2, 1, p.uid); }
             // spikes 12 m before the block, on the side the suspect is coming from
             const tx = Math.sin(q.h), tz = Math.cos(q.h), toward = ((p.x - q.x) * tx + (p.z - q.z) * tz) > 0 ? 1 : -1;
-            spawnSpike('k' + nextId++, q.x + tx * 12 * toward, q.z + tz * 12 * toward, q.h, p.uid);
+            spawnSpike('k' + nextId++, q.x + tx * 12 * toward, q.z + tz * 12 * toward, q.h, p.uid, Math.min(12, q.e.width + 1)).rb = true;
           }
         }
       }
+      // a spike strip thrown across the road ahead of a fleeing car (COPS.spikes): one at a time per suspect (a
+      // roadblock's own strip doesn't count), 140-230 m ahead on a road going their way. A strip is no unit in the
+      // caps (kind 4 isn't active) and goes after 45 s, so a long chase never piles them up.
+      if (COPS.spikes[p.stars] && p.inVeh && !p.search && (p.speed || 0) > 12) {
+        spikeT[p.uid] = (spikeT[p.uid] ?? 12) - 1;
+        if (spikeT[p.uid] <= 0 && ![...cops.values()].some((u) => u.kind === 4 && u.target === p.uid && !u.rb)) {
+          const q = spikeSpot(p);
+          if (q) { spikeT[p.uid] = COPS.spikes[p.stars]; spawnSpike('k' + nextId++, q.x, q.z, q.h, p.uid, Math.min(12, q.e.width + 1)); }
+          else spikeT[p.uid] = 3; // (no straight road ahead right now: look again in a few seconds)
+        }
+      } else if (spikeT[p.uid] !== undefined && spikeT[p.uid] < 6) spikeT[p.uid] = 6;
     }
   }
 
@@ -434,7 +501,7 @@ export function hostUpdate(dt, players) {
     }
     return { ...p, x: u.sweep.x, z: u.sweep.z, sweeping: true };
   };
-  if (tick) trim(players);
+  if (tick) { trim(players); assignBoxes(players, now); }
   for (const u of [...cops.values()]) {
     if (u.kind === 4) { u.life -= dt; if (u.life <= 0) remove(u.id); continue; }
     if (u.kind === 2) { officerStep(u, dt, now, findTarget(u)); continue; }
@@ -477,9 +544,11 @@ export function hostUpdate(dt, players) {
       if (!st) { stepVehicle(v, { handbrake: true }, dt); continue; }
       p = { x: st[1].x, z: st[1].z, home: true, inVeh: true, speed: 0 };
     } else u.noTarget = 0;
+    const bx = u.box && now < u.box.until && !p.home && p.inVeh ? u.box : null;
+    if (!bx) u.boxed = 0;
     const dx = p.x - v.x, dz = p.z - v.z, dist = Math.hypot(dx, dz);
     // suspect on foot (or sitting in a stopped car at 2+ stars) and we're close: stop, get out, take cover, return fire
-    if ((!p.inVeh || (p.stars >= 2 && (p.speed || 0) < 3 && !p.home)) && dist < 18 && Math.abs(v.speed) < 3 && u.deployCd <= 0 && (!p.sweeping || dist < 12) && officersOn(p.uid) < COPS.officers[p.stars]) {
+    if ((!p.inVeh || (p.stars >= 2 && (p.speed || 0) < 3 && !p.home)) && dist < 18 && Math.abs(v.speed) < 3 && u.deployCd <= 0 && (!p.sweeping || dist < 12) && officersOn(p.uid) < COPS.officers[p.stars] && (!bx || u.boxed > 1)) {
       const lx = Math.cos(v.h), lz = -Math.sin(v.h);
       const swat = u.id[0] === 's';
       for (const side of swat ? [1, -1, 1, -1] : [1, -1]) {
@@ -498,12 +567,18 @@ export function hostUpdate(dt, players) {
     if (u.path && dist > 30) {
       while (u.pi < u.path.length - 1 && Math.hypot(u.path[u.pi][0] - v.x, u.path[u.pi][1] - v.z) < 11) u.pi++;
       gx = u.path[u.pi][0]; gz = u.path[u.pi][1];
+      // the route ends at the road nearest a suspect who's off it: from there, straight at them
+      if (u.pi >= u.path.length - 1 && Math.hypot(gx - v.x, gz - v.z) < 14) { gx = p.x; gz = p.z; }
     }
-    // chasing a car up close: go for its rear quarter to spin it out (PIT)
-    if (p.inVeh && p.stars >= 2 && dist < 16 && p.speed > 6) {
+    // chasing a car up close: line up alongside its rear quarter, then turn in to it (PIT: the spin itself is worked
+    // out on the suspect's game, chase.js, from a cruiser sitting there; at 2 stars they only tail it)
+    if (p.inVeh && p.stars >= 2 && dist < 18 && p.speed > 6) {
       const sp = p.speed || 1, fx_ = (p.vx || 0) / sp, fz_ = (p.vz || 0) / sp, side = ((v.x - p.x) * fz_ - (v.z - p.z) * fx_) > 0 ? 1 : -1;
-      gx = p.x - fx_ * 1.2 + fz_ * side * 1.3; gz = p.z - fz_ * 1.2 - fx_ * side * 1.3;
+      const off = (p.wid || 1.9) / 2 + 1.1, qx = p.x - fx_ * 1.6 + fz_ * side * off, qz = p.z - fz_ * 1.6 - fx_ * side * off;
+      if (COPS.pit[p.stars] > 0 && Math.hypot(v.x - qx, v.z - qz) < 2.6) { gx = p.x - fx_ * 1.9 + fz_ * side * 0.4; gz = p.z - fz_ * 1.9 - fx_ * side * 0.4; u.pitT = (u.pitT || 0) + dt; }
+      else { gx = qx + fx_ * 1.5; gz = qz + fz_ * 1.5; u.pitT = 0; }
     }
+    if (bx) { gx = bx.x; gz = bx.z; }
     const ad = angDiff(v.h, Math.atan2(gx - v.x, gz - v.z));
     let inp = { throttle: Math.abs(ad) > 0.7 && v.speed > 13 ? 0 : 1, brake: Math.abs(ad) > 0.9 && v.speed > 15 ? 0.6 : 0, steer: clamp(ad * 2, -1, 1), handbrake: Math.abs(ad) > 1.3 && v.speed > 12 };
     if (dist < (p.sweeping ? 6 : 10 + Math.abs(v.speed) * 0.9) && (!p.inVeh || (p.stars >= 2 && (p.speed || 0) < 3 && !p.home))) inp = { throttle: 0, brake: v.speed > 0.5 ? 1 : 0, steer: inp.steer };
@@ -515,6 +590,11 @@ export function hostUpdate(dt, players) {
     if (inp.throttle > 0) {
       const cap = Math.min(v.T.max * 0.9, p.inVeh && dist < 25 && !p.home ? (p.speed || 0) + 3 : Infinity);
       inp.throttle = Math.abs(v.speed) > cap ? 0 : inp.throttle * 0.88;
+    }
+    if (bx) { // boxing in: drive to the spot, slowing as it comes, and stop dead there
+      const ds = Math.hypot(bx.x - v.x, bx.z - v.z);
+      if (ds < 1.8) { inp = { throttle: 0, brake: 1, steer: 0, handbrake: true }; if (Math.abs(v.speed) < 1) u.boxed += dt; }
+      else { const want = Math.min(14, 1.5 + ds * 0.9); inp.throttle = Math.abs(v.speed) < want ? 0.8 : 0; inp.brake = Math.abs(v.speed) > want + 1.5 ? 0.8 : 0; inp.handbrake = false; }
     }
     if (u.revT > 0) { u.revT -= dt; inp = { throttle: 0, brake: 1, steer: -inp.steer }; }
     else if (inp.throttle > 0 && Math.abs(v.speed) < 1.5) {
@@ -746,7 +826,7 @@ export function applyRemote(obj) {
       // instead of a second cruiser on the same spot while the mirror drives on for a moment)
       if (kind < 2) u = spawnCar(id, a[0], a[1], a[2], kind, a[10], kind === 0 && id[0] === 'c' && !a[14] ? ctx.claimPatrol?.(a[0], a[1]) || null : null);
       else if (kind === 2) u = spawnOfficer(id, a[0], a[1], a[2], a[10], '');
-      else if (kind === 4) u = spawnSpike(id, a[0], a[1], a[2], a[10]);
+      else if (kind === 4) u = spawnSpike(id, a[0], a[1], a[2], a[10], a[3] || 7);
       else u = spawnHeli(id, a[0], a[12], a[1], a[10]);
       u.seq = a[4];
     }

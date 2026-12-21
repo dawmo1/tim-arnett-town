@@ -12,6 +12,8 @@ import * as snap from './snap.js'; // (snaps: reported Instasnap posts)
 import { applyEcon, odds, oddsRecord } from './econ.js';
 import { econCommands } from './adminecon.js';
 import { musicCommands } from './adminmusic.js';
+import * as storms from './storms.js';
+import * as holidays from './holidays.js';
 import { describe as luckLine } from './luck.js'; // casino luck (src/luck.js) // odds / stock / econ: hidden economy rebalancing
 
 // cheat state main.js reads every frame
@@ -20,18 +22,24 @@ let C = null; // ctx from main.js
 
 // Time, weather and game speed are shared: an admin writes rooms/WORLD/world (admins only, by the rules) and every
 // client applies it. Offline (or solo) they only change this screen, as before.
-const WORLD = { off: 0, fz: null, w: '', sm: 1 };
+const WORLD = { off: 0, fz: null, w: '', sm: 1, tn: null, fl: null }; // tn / fl: a tornado / a flood (storms.js)
 function applyWorld(v) {
   WORLD.off = Number.isFinite(v.off) ? v.off : 0; WORLD.fz = Number.isFinite(v.fz) ? v.fz : null;
   WORLD.w = typeof v.w === 'string' ? v.w : ''; WORLD.sm = Number.isFinite(v.sm) && v.sm > 0 ? Math.min(1, v.sm) : 1;
+  WORLD.tn = v.tn && typeof v.tn === 'object' ? v.tn : null; WORLD.fl = v.fl && typeof v.fl === 'object' ? v.fl : null;
   adm.clockOff = WORLD.off; adm.clockFrozen = WORLD.fz; sky.force = WORLD.w || null; adm.slowmo = WORLD.sm;
+  storms.setShared(WORLD.tn, WORLD.fl);
 }
 net.handlers.world = applyWorld;
 net.handlers.econ = applyEcon; // (rooms/WORLD/econ: casino odds and stock controls, applied without a word to the player)
 // change some of it: everyone online when we're an admin, else just here
 function shareWorld(patch) {
   const next = { ...WORLD, ...patch };
-  if (net.online && isAdmin()) setWorld({ off: Math.round(next.off), fz: next.fz === null ? null : Math.round(next.fz), w: next.w, sm: next.sm });
+  if (net.online && isAdmin()) {
+    const base = { off: Math.round(next.off), fz: next.fz === null ? null : Math.round(next.fz), w: next.w, sm: next.sm };
+    const full = { ...base, tn: next.tn || null, fl: next.fl || null };
+    setWorld(full, full.tn || full.fl ? base : null);
+  }
   applyWorld(next); // (also right away here; the listener confirms it)
 }
 const el = document.createElement('div');
@@ -328,6 +336,21 @@ const CMDS = {
     const w = s.toLowerCase(); if (w === 'auto') { shareWorld({ w: '' }); return ok('Weather back to the normal forecast'); }
     if (!['clear', 'cloudy', 'rain', 'storm', 'fog', 'snow'].includes(w)) return err('weather <clear|cloudy|rain|storm|fog|snow|auto>');
     shareWorld({ w }); ok(`Weather: ${w} (it eases in)`);
+  } },
+  tornado: { a: 1, use: '[off]', help: 'A tornado for everyone: the sirens, then it touches down half a mile southwest of you and heads your way', run([s = '']) {
+    if (/^off$/i.test(s)) { shareWorld({ tn: null }); return ok('Tornado called off'); }
+    const h = 0.8, back = storms.T_SPEED * 70; // (about 70 s after it touches down it's on you)
+    shareWorld({ tn: { t: Math.round(net.now()), x: Math.round(C.me.x - Math.sin(h) * back), z: Math.round(C.me.z - Math.cos(h) * back), h } });
+    ok(`Tornado: sirens now, touchdown in ${storms.T_LEAD} s`);
+  } },
+  flood: { a: 1, use: '[minutes | off]', help: 'Flood the riverfront for everyone (default 20 minutes; the river rises over 4 minutes)', run([s = '']) {
+    if (/^off$/i.test(s)) { shareWorld({ fl: null }); return ok('Flood over'); }
+    const m = Math.min(360, Math.max(5, num(s) || 20)), t = Math.round(net.now());
+    shareWorld({ fl: { t, e: t + m * 60000 } }); ok(`The river's rising for ${m} minutes (12.5 ft at its height)`);
+  } },
+  holiday: { a: 1, use: '<xmas|july4|halloween|none|auto>', help: 'Show a holiday on this screen only (testing)', run([s = '']) {
+    const h = s.toLowerCase(); if (!['xmas', 'july4', 'halloween', 'none', 'auto'].includes(h)) return err('holiday <xmas|july4|halloween|none|auto>');
+    holidays.setForce(h === 'auto' ? null : h); ok(h === 'auto' ? 'Holidays by the date again' : `Holiday: ${h}`);
   } },
   killpeds: { a: 1, use: '[radius ft]', help: 'Knock out pedestrians near you (default 200 ft)', run([s]) { ok(`${C.killPeds(num(s) * 0.3048 || 60)} down`); } },
   clearcops: { a: 1, help: 'Remove the police and clear your stars', run() { C.clearCops(); ok('Cops cleared'); } },

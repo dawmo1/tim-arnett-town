@@ -778,7 +778,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       const ph = porch ? 0.35 : 0.15;
       obox(B, dx + ox * 0.03, dz + oz * 0.03, ux, uz, 0.62, 0.03, by + ph, by + ph + 2.3, TRIM, pl);
       obox(B, dx + ox * 0.06, dz + oz * 0.06, ux, uz, 0.48, 0.03, by + ph, by + ph + 2.12, door, pl);
-      doors.push({ x: dx + ox * ((porch ? 2.3 : 0.45) + 0.8), z: dz + oz * ((porch ? 2.3 : 0.45) + 0.8), r: 1.0 }); // the step in front of the door (city/doors.js)
+      doors.push({ x: dx + ox * ((porch ? 2.3 : 0.45) + 0.8), z: dz + oz * ((porch ? 2.3 : 0.45) + 0.8), r: 1.0, house: { x: dx + ox * (porch ? 1.2 : 0.5), z: dz + oz * (porch ? 1.2 : 0.5), y: by + ph, ox, oz, ux, uz } }); // the step in front of the door (city/doors.js; house: the porch, for holidays.js)
       // porch lamp beside the door
       { const lx = dx + ux * 0.85 + ox * 0.09, lz = dz + uz * 0.85 + oz * 0.09, ly = by + ph + 1.95; glowQuad(glowB, [[lx - ux * 0.09, ly, lz - uz * 0.09], [lx + ux * 0.09, ly, lz + uz * 0.09], [lx + ux * 0.09, ly + 0.26, lz + uz * 0.09], [lx - ux * 0.09, ly + 0.26, lz - uz * 0.09]], [ox, 0, oz], FIXTURE, 0, hash(seed + 91)); }
       let pc = dS, hwP = 0, dep = 2.2;
