@@ -4,6 +4,15 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '0.11.01', date: '2026-12-21', title: 'Phone, notifications and steering fixes', items: [
+    'The phone home screen scrolls, so Internet and the other bottom apps are always there, however many apps you have.',
+    'Notifications on the left come in one at a time when you join, instead of all at once.',
+    'Getting a friend request, or having yours accepted, now pops up a text on the left.',
+    'Fixed the bar under the minimap stretching into a big yellow block.',
+    'Every distance is now in feet and miles.',
+    'Steering turns in quicker and is a little sharper at speed.',
+    'Daily objectives pay a bit less: $500, $1,000 and $2,000, with a $3,000 bonus every 7 days in a row.',
+  ] },
   { v: '0.11.00', date: '2026-12-21', title: 'The big one: fair play, friends, co-op, races and more', items: [
     'Accounts for everyone: make a free account to play (guests keep their progress when they sign up). Add friends, see when they were last on, and start the game right next to a friend or crewmate who is playing.',
     'New players start downtown with a first job and a Goals app that walks them from broke to rich.',
