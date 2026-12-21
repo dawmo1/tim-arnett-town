@@ -410,7 +410,7 @@ const firePos = new THREE.Vector3();
 const exhaustMat = new THREE.MeshLambertMaterial({ color: 0x9a9a9a, transparent: true, opacity: 0.35, depthWrite: false });
 // every effect material, so main.js can compile their shaders behind the loading screen (the first gunfight or
 // explosion otherwise hitches while they compile); the explosion's own material is per-boom but shares this program
-export const warmMats = () => [bloodMat, decalMat, fireMat, smokeMat, flashMat, sparkMat, glassMat, dropMat, dustMat, casingMat, exhaustMat, lineMat, new THREE.MeshBasicMaterial({ color: 0xffa726, transparent: true, opacity: 1 })];
+export const warmMats = () => [flame(), bloodMat, decalMat, fireMat, smokeMat, flashMat, sparkMat, glassMat, dropMat, dustMat, casingMat, exhaustMat, lineMat, new THREE.MeshBasicMaterial({ color: 0xffa726, transparent: true, opacity: 1 })];
 // a little puff from the tailpipe (dark when flooring it, fire on a backfire)
 export function exhaust(x, y, z, vx, vz, flame = false) {
   if (parts.length > 270) return;

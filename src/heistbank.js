@@ -17,6 +17,7 @@ import { textTexture } from './util.js';
 import * as interior from './interiors.js';
 import { setLandmarkCut } from './landmarks.js';
 import * as hall from './bankhall.js';
+import { mergeStatic, dropStatic } from './city/kit.js';
 
 export const BANK = { x: 141, z: 157, name: 'Davenport Bank' };
 export const HALL = { x0: 127.5, x1: 154.5, z0: 144, z1: 170 };
@@ -180,9 +181,10 @@ function buildPower(scene) {
   for (const dy of [0.5, 1.6]) bx(pg, 0x2b2f33, 0.06, 0.06, 1.16, wx + 0.03, py + dy, pz); // the brackets
   const plamp = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), t.green); plamp.position.set(wx + 0.42, py + 1.66, pz - 0.3); pg.add(plamp);
   addBoxes('bank-power', [makeBox(wx + 0.2, pz, 1, 0, 0.2, 0.55, py - 1, 3)]);
+  pg.name = 'bank-power'; mergeStatic(pg, { keep: [plamp] }); // (one mesh per material; the door swings in its own group, the lamp changes colour)
   PB = { g: pg, pdoor, plamp, py };
 }
-function dropPower() { if (!PB) return; removeBoxes('bank-power'); PB.g.parent?.remove(PB.g); PB.g.traverse((m) => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); }); PB = null; }
+function dropPower() { if (!PB) return; removeBoxes('bank-power'); dropStatic(PB.g); PB.g.parent?.remove(PB.g); PB.g.traverse((m) => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); }); PB = null; }
 export function powerState(cut) { if (!PB) return; PB.plamp.material = cut ? tex().red : tex().green; PB.pdoor.rotation.y = cut ? 1.9 : 0; } // (the door swings out on its south hinge)
 
 // ---------- the hall's additions (built near the bank while a heist or a scouting job needs them) ----------
@@ -468,6 +470,7 @@ function frontTex() {
   for (const m of Object.values(FX)) if (m.map) m.map.userData.keep = true;
   return FX;
 }
+export const warmMats = () => [...Object.values(tex()), ...Object.values(frontTex())].filter((m) => m?.isMaterial); // (main.js prewarmShaders)
 function buildPortal(g, y, gy, boxes) {
   const t = tex(), F = frontTex(), base = Math.min(gy, y), solid = (x, z, sx, sz, h, y0 = base) => boxes.push(makeBox(x, z, 1, 0, sx / 2, sz / 2, y0 - 0.5, h + 0.5));
   // the doorway out of the model: 4 m wide, up to the vestibule's ceiling, from just in front of the facade to the hall
@@ -552,9 +555,12 @@ function buildFront(scene) {
   for (const x of [140, 141, 142]) bx(g, t.bronze, 0.04, 0.76, 0.06, x, y + 3.14, FRONT_Z);
   const gy = W.groundHeight(141, FACADE_Z - 1.5), boxes = [];
   buildPortal(g, y, gy, boxes); addBoxes('bank-front', boxes);
+  g.name = 'bank-front'; mergeStatic(g); // (one mesh per material: the door leaves and the flags hang in their own groups)
+  for (const o of g.children) if (o.isGroup && o !== L && o !== Rl) mergeStatic(o); // (the flags on their poles)
+  L.name = Rl.name = 'bank-doors'; mergeStatic(L, { moves: true }); mergeStatic(Rl, { moves: true }); // (each leaf swings whole: its frame, rails and handles one mesh)
   return { g, L, R: Rl, y, k: 0 };
 }
-function dropFront() { if (!FD) return; removeBoxes('bank-front'); setLandmarkCut(null); FD.g.parent?.remove(FD.g); FD.g.traverse((m) => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); }); FD = null; }
+function dropFront() { if (!FD) return; removeBoxes('bank-front'); setLandmarkCut(null); dropStatic(FD.g); FD.g.parent?.remove(FD.g); FD.g.traverse((m) => { if (m.geometry && !m.geometry.userData.keep) m.geometry.dispose(); }); FD = null; }
 export function frontTick(scene, me, dt, others = []) {
   const mx = me.veh ? me.veh.x : me.x, mz = me.veh ? me.veh.z : me.z;
   if (!scene || Math.hypot(mx - 141, mz - FRONT_Z) > 150 || me.y < W.groundHeight(BANK.x, BANK.z) - 100) { dropFront(); if (!scene || Math.hypot(mx - 141, mz - FRONT_Z) > 170) { hall.drop(); dropPower(); } return; }

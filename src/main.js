@@ -44,7 +44,10 @@ import { knock, flinch, hitReact, startleNear } from './npc.js';
 import * as police from './police.js';
 import { planeSpots, planeVisual } from './planes.js';
 import * as mil from './military.js';
-import { initArsenal, updateArsenal, inBase, outsideSpot } from './arsenal.js';
+import { initArsenal, updateArsenal, inBase, outsideSpot, warmMats as arsenalMats } from './arsenal.js';
+import { warmMats as bankMats } from './heistbank.js';
+import { warmMats as casinoBackMats } from './heistcasino.js';
+import { warmMats as shopMats, warmInst as shopInst } from './walkin.js';
 W.setNoGo(inBase); // (no drop-off, buyer, mission spot or spawn on Rock Island Arsenal: city/data.js noGo)
 const MIL_KIND = { jet: V.JET, tank: V.TANK, humvee: V.OFFROAD, truck: V.STAKE, heli: V.HELI }; // (military.js spot kinds)
 import { initBreakables, updateBreakables, setBreakQuality, hitByCar, blast as blastProps, shot as shootProps, benchNear, setPumpBoom } from './breakables.js';
@@ -105,6 +108,7 @@ import * as minigames from './minigames/index.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent, adminNote } from './admin.js';
 import { sceneMatrices } from './matrices.js';
 import { initShadowCache, placeSun } from './shadowcache.js';
+import { view as bankHallView, mats as bankHallMats } from './bankhall.js';
 import { initDynRes, dynResFrame, setDynResBase, setDynResOn, dynResAtLowest, dynResScale } from './dynres.js';
 import { firstPick, confirmPick, autoState, autoNote, autoFrame, resetAutoWatch } from './autoquality.js';
 import { censor } from './chatfilter.js';
@@ -118,6 +122,7 @@ import * as egg from './daleegg.js'; // Uncle Dale's alien easter egg + the rayg
 import * as ray from './raygun.js';
 import * as passive from './passive.js'; // passive mode (Phase 4): no player damage either way
 import { keepPrograms } from './progkeep.js';
+import * as perfStats from './perfwatch.js';
 import { M as cityMats } from './city/mats.js';
 import { setNamesRenderer } from './city/names.js';
 
@@ -177,6 +182,14 @@ const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 setNamesRenderer(renderer); // (shop / street name slots go up one by one: city/names.js)
 keepPrograms(renderer); // (shaders compile once a session, never again for the next townsperson or car of a kind)
+perfStats.initPerfWatch(renderer); // (draw calls, frame times and late shader compiles for the console's perf)
+perfStats.setClassifier((o, chain) => { // (draws by owner: what only this file knows)
+  const top = chain[chain.length - 1];
+  if (vehicles.some((v) => v.mesh === top)) return 'vehicles';
+  if (top === me.ch?.g) return 'you';
+  if (o.isSkinnedMesh || walkers.some((w) => w.ch?.g === top)) return 'people';
+  return null;
+});
 renderer.localClippingEnabled = true; // (landmarks.js setLandmarkCut: the Davenport Bank's doorway cut out of its model)
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -297,17 +310,20 @@ function applyQuality(q) {
   const pr = q === 'low' ? Math.min(dpr, 0.75) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.5);
   // the composer's own render targets follow too (they kept the pixel ratio from startup, so Low drew the scene as sharp as High)
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr); setDynResBase(pr);
+  const shadowsWere = renderer.shadowMap.enabled;
   renderer.shadowMap.enabled = q !== 'low';
   const size = q === 'high' ? 2048 : 1024;
-  if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  scene.traverse((o) => { if (o.material && o.material.needsUpdate !== undefined && o.receiveShadow) o.material.needsUpdate = true; });
+  if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; } // (the size is a uniform: no shader changes)
+  // shadows on or off changes the receiving materials' shaders, so they recompile; Medium <-> High only changes the map's
+  // size, and marking every receiver then recompiled a hundred programs at once (a long freeze when auto quality stepped)
+  if (shadowsWere !== renderer.shadowMap.enabled) scene.traverse((o) => { if (o.material && o.material.needsUpdate !== undefined && o.receiveShadow) o.material.needsUpdate = true; });
   bloom.enabled = q !== 'low';
   vfx.setVehFxQuality(q);
   bloomScale = q === 'medium' ? 2 / 3 : 1;
   const hp = bloom.materialHighPassFilter, box = bloomScale < 1;
   if (!!hp.defines.BOX4 !== box) { if (box) hp.defines.BOX4 = 1; else delete hp.defines.BOX4; hp.needsUpdate = true; }
   weather.moonShadows = q === 'high';
-  setLightQuality(q); setCarQuality(q);
+  setLightQuality(q, settings.quality === 'auto' && q === 'medium' ? 'high' : q); setCarQuality(q);
   setOccupantBudget(q === 'low' ? 4 : q === 'medium' ? 10 : 16);
   setCompassRate(q === 'low' ? 66 : 0);
   scene.userData.sky.material.uniforms.clouds.value = q === 'low' ? 0 : 1;
@@ -1411,6 +1427,8 @@ async function startGame(id) {
   profileReady = true;
   await pics;
   await settled(); // (the streets built and the frames quick again before the pictures lift)
+  let lateTold = 0; // (from here a new shader is a hitch: listed by the console's perf, the first few noted to admins)
+  perfStats.armLate((e) => { if (++lateTold <= 5) adminNote(`Late shader compile: ${e.mat} on ${e.obj} (console: perf)`); });
   const storyCut = STORY && story.autoNext(); // (a new story opens on its first cut-scene: no swoop under it)
   ui.el.hud.classList.add('mmHold', 'mmReveal'); // faded in by the spawn camera's last swoop
   setTimeout(() => ui.el.hud.classList.remove('mmHold'), 8000); // (in case it never gets there)
@@ -5426,6 +5444,8 @@ initAdmin({
   killMe: () => { me.lastBy = ''; me.lastByUid = ''; die(); },
   killPeds: (r) => { let n = 0; for (const w of walkers) if (!w.dead && nearMe(w, r)) { hurtWalker(w, 999, 0, 0, null, 3, true); n++; } return n; },
   clearCops: () => { police.clearAll(); resetWanted(); }, // shortcut: on a non-host the host's cops sync back in
+  perf: () => perfStats.stats(),
+  drawOwners: () => perfStats.drawOwners(scene),
   netInfo: () => ({ group: [...net.group], host: hostUid(), isHost, amb: amb.stats(), cops: police.cops.size, cells: listening().length }),
   // the ghosts command: each presence record next to what our screen does with that player
   ghosts: () => presence().filter((p) => p.uid !== net.uid).map((p) => { const r = remotes.get(p.uid); return { ...p, drawn: !!(r && r.ch?.g?.visible && !r.hideRoom), room: !!r?.hideRoom, made: !!r, dist: r ? Math.round(Math.hypot(r.x - me.x, r.z - me.z)) : null }; }),
@@ -6355,9 +6375,41 @@ function prewarmShaders() {
   const geo3 = geo.clone(), geo4 = geo.clone(), nv = geo.attributes.position.count;
   geo3.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 3).fill(1), 3));
   geo4.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4).fill(1), 4));
-  for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats).filter((m) => m?.isMaterial)]) for (const gg of m.vertexColors ? [geo, geo3, geo4] : [geo]) g.add(new THREE.Mesh(gg, m));
+  // (also the built-on-demand places: the walk-in shops and the casino, the bank's front, hall and vault, the casino's
+  // back of house and the Arsenal base: each compiled its materials as you first walked up to it)
+  const built = [...interior.warmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats()];
+  // castShadow: the shadow pass's own depth programs (one per side, alpha test, skinning, instancing) come from it too
+  const seen = new Set();
+  for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats), ...built]) {
+    if (!m?.isMaterial || seen.has(m)) continue; seen.add(m);
+    for (const gg of m.vertexColors ? [geo, geo3, geo4] : [geo]) { const o = new THREE.Mesh(gg, m); o.castShadow = !m.transparent || m.alphaTest > 0; o.receiveShadow = true; g.add(o); }
+  }
+  // the instanced kinds with a colour per copy (shop goods, the casino's ceiling lights): another program each
+  const col = new THREE.Color(1, 1, 1);
+  for (const m of [...interior.warmInst(), ...shopInst()]) { const im = new THREE.InstancedMesh(geo, m, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, col); im.receiveShadow = true; g.add(im); }
+  // The shadow pass's own programs: three.js draws every caster (and with VSM every receiver) with its own depth
+  // material, one program per side (front / back / both), with or without an alpha-tested map, instanced or not. A
+  // two-sided car body or an instanced decal made theirs mid-game. One small caster of each kind makes them all here.
+  const px = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); px.needsUpdate = true;
+  const extra = [px];
+  for (const side of [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide]) for (const cut of [false, true]) {
+    const m = new THREE.MeshBasicMaterial(cut ? { side, map: px, alphaTest: 0.5 } : { side }); extra.push(m);
+    const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o);
+    const im = new THREE.InstancedMesh(geo, m, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.castShadow = true; g.add(im);
+  }
+  // decals and marks: an instanced, see-through, textured lit material (fx.js markPool); see-through lines (the rain)
+  for (const m of [new THREE.MeshStandardMaterial({ map: px, transparent: true, depthWrite: false })]) { extra.push(m); const im = new THREE.InstancedMesh(geo, m, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.receiveShadow = true; g.add(im); }
+  { const m = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false }); extra.push(m); g.add(new THREE.LineSegments(geo, m)); }
+  // a person: skinned, with alpha-tested hair and accessories, in both passes (the player's own one is hidden while loading)
+  let warmCh = null;
+  try { warmCh = makeCharacter(randomLook()); setProp(warmCh, 'cane'); warmCh.g.scale.setScalar(0.01); g.add(warmCh.g); } catch { warmCh = null; } // (a held prop: the person's own material on a plain mesh)
   for (const o of sky.warmObjects()) { o.scale.setScalar(0.001); g.add(o); } // the parachute canopy
-  warmUp(g, () => { geo.dispose(); geo3.dispose(); geo4.dispose(); });
+  warmUp(g, () => {
+    for (const o of g.children) if (o.isInstancedMesh) o.dispose();
+    if (warmCh) { g.remove(warmCh.g); disposeCharacter(warmCh); }
+    for (const x of extra) x.dispose();
+    geo.dispose(); geo3.dispose(); geo4.dispose();
+  });
 }
 // Every car type once, at rest and with the rust-bucket dirt (a few types' materials only show up that way), once the
 // car models are in: the first beater or dump truck down the street used to compile its paint there and then.
@@ -6442,11 +6494,13 @@ function frame(now) {
   }
   bloom.strength = 0.25 + weather.night * 0.55;
   fur.showcase(camera); // (Customize in your place: the camera looks over the room)
+  bankHallView(camera.position.x, camera.position.y, camera.position.z); // (the bank hall is drawn only while the camera can see into it)
   matrixPass();
   // Low (no bloom) draws straight to the screen, tone mapped in each material's shader, instead of into the composer's
   // buffer and through its clamp and output passes: two full-screen passes fewer for a weak graphics chip
   if (activeQuality === 'low' && !drunkPass.enabled && !drugs.drugPass.enabled) renderer.render(scene, camera); else composer.render();
   if (snap.wantShot()) snap.capture(renderer.domElement); // (right after the draw, while the canvas still holds the frame)
+  perfStats.frameDone(rawDt * 1000);
   // (under a 30 limit a frame is meant to take 1/30 s: dynamic resolution and auto quality judge it against 1/60)
   if (playing && !paused && !document.hidden) { const eff = 1000 / (refreshMs * every), nd = eff < 57 ? rawDt * eff / 60 : rawDt; frameJudge = { dt: nd, cpu: (performance.now() - cpu0) / 1000 }; }
 }

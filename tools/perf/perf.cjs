@@ -1,4 +1,6 @@
-// perf runner: node perf.cjs [name]     env: NORENDER=1 (no drawing: real frame rates, for update() time and garbage), URL (default http://localhost:8840/), SPOTS=json [[x,z],...], PROFILE=1 (CPU profile), ALLOC=1 (allocation sampling), QUALITY=low|medium|high
+// perf runner: node perf.cjs [name]     env: NORENDER=1 (no drawing: real frame rates, for update() time and garbage;
+// without it each spot also lists draws by owner and, on QUALITY=medium, fails (exit 1) past BUDGET_OWNER (60) draws for
+// one feature or BUDGET_MAIN (600) for the main pass), URL (default http://localhost:8840/), SPOTS=json [[x,z],...], PROFILE=1 (CPU profile), ALLOC=1 (allocation sampling), QUALITY=low|medium|high
 // Measures things that don't depend on the graphics chip (headless Chromium draws in software): requests and bytes
 // to the menu and to playing, and at each spot: draw calls, triangles, shader programs, geometries, textures, scene
 // objects, CPU ms per update() and per sceneMatrices(), garbage made per frame. Results in out/<name>.json.
@@ -26,7 +28,7 @@ const log = (...a) => console.log(...a.map((x) => typeof x === 'string' ? x : JS
   const errs = [];
   page.on('pageerror', (e) => { errs.push(String(e.message).slice(0, 200)); log('PAGEERROR', e.message); });
   const snap = () => ({ n: net.n, mb: +(net.bytes / 1048576).toFixed(2), by: Object.fromEntries(Object.entries(net.by).map(([k, v]) => [k, [v.n, +(v.bytes / 1048576).toFixed(2)]])) });
-  const res = { name: NAME, quality: Q, spots: [] };
+  const res = { name: NAME, quality: Q, spots: [] }, budget = [];
   const t0 = Date.now();
   await page.goto(URL_);
   await page.waitForFunction(() => window.__dbg, null, { timeout: 480000 });
@@ -70,7 +72,24 @@ const log = (...a) => console.log(...a.map((x) => typeof x === 'string' ? x : JS
       const mats = new Set(); D.scene.traverse((o) => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) mats.add(m); });
       return { updMs: +(P.upd / P.n).toFixed(3), matMs: +(P.mat / P.n).toFixed(3), frames: P.n, calls: Math.round(P.calls / P.frames), tris: Math.round(P.tris / P.frames), allocKBperFrame: +(P.alloc / 1024 / P.n).toFixed(1),
         progs: D.renderer.info.programs.length, geo: D.renderer.info.memory.geometries, tex: D.renderer.info.memory.textures, objs, vis, meshes, mats: mats.size, veh: D.vehicles.length, walk: D.walkers.length, heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576), heapGcMB: (window.gc && gc(), Math.round(performance.memory.usedJSHeapSize / 1048576)) }; });
-    r.name = name; res.spots.push(r); log(r);
+    r.name = name;
+    // draws by owner (src/perfwatch.js, the same table as the console's perf): only with drawing on
+    if (!process.env.NORENDER) {
+      const own = await page.evaluate(() => __ev('perfStats.drawOwners(scene, undefined, 3)').then((o) => o && { ...o, agg: [...perfStats.AGGREGATE] }));
+      if (own) {
+        r.owners = { main: own.main.slice(0, 15), shadow: own.shadow.slice(0, 15), mainTotal: own.mainTotal, shadowTotal: own.shadowTotal };
+        log('draws by owner, main ' + Math.round(own.mainTotal) + ': ' + own.main.slice(0, 15).map(([k, v]) => k + ' ' + v).join(', '));
+        log('draws by owner, shadow ' + Math.round(own.shadowTotal) + ': ' + own.shadow.slice(0, 15).map(([k, v]) => k + ' ' + v).join(', '));
+        // the budget (PRF-IDEA-2): on Medium, no one feature over BUDGET_OWNER draws in the main pass, and the main pass
+        // under BUDGET_MAIN (whole-map owners like every car or the map tiles are left out of the per-owner check)
+        if (Q === 'medium') {
+          const per = +(process.env.BUDGET_OWNER || 60), tot = +(process.env.BUDGET_MAIN || 600);
+          for (const [k, v] of own.main) if (!own.agg.includes(k) && v > per) budget.push(`${name}: ${k} ${v} draws (budget ${per})`);
+          if (own.mainTotal > tot) budget.push(`${name}: main pass ${Math.round(own.mainTotal)} draws (budget ${tot})`);
+        }
+      }
+    }
+    res.spots.push(r); log(r);
     if (process.env.PROFILE) {
       const { profile } = await cdp.send('Profiler.stop');
       const self = new Map(), dts = profile.timeDeltas, ids = profile.samples, byId = new Map(profile.nodes.map((n) => [n.id, n]));
@@ -88,9 +107,11 @@ const log = (...a) => console.log(...a.map((x) => typeof x === 'string' ? x : JS
       fs.writeFileSync(path.join(OUT, NAME + '-' + name + '-alloc.txt'), [...m].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k, v]) => (v / 1024).toFixed(0).padStart(8) + ' KB  ' + k).join('\n') + '\n');
     }
   }
-  res.end = snap(); res.errs = errs;
+  res.end = snap(); res.errs = errs; res.budget = budget;
   net.list.sort((a, b) => b[1] - a[1]); res.biggest = net.list.slice(0, 40);
   fs.writeFileSync(path.join(OUT, NAME + '.json'), JSON.stringify(res, null, 1));
   log('errors', errs.length);
+  for (const b of budget) log('OVER BUDGET', b);
   await browser.close();
+  if (budget.length) process.exitCode = 1;
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -109,6 +109,7 @@ function horseshoe(x, cx, cy, r, col) {
   x.fillStyle = 'rgba(0,0,0,0.45)'; for (let k = 0; k < 7; k++) { const a = Math.PI * 0.9 + (k / 6) * Math.PI * 1.2; x.beginPath(); x.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, r * 0.06, 0, 7); x.fill(); }
   x.restore();
 }
+export const warmMats = () => Object.values(mats()).filter((m) => m?.isMaterial); // (main.js prewarmShaders)
 function mats() {
   if (T) return T;
   const B = btex();
