@@ -4653,6 +4653,7 @@ function updateRemotes(dt) {
       r.seq = s[9]; r.lastShot = performance.now();
       const gv = (s[20] | 0) === 1 ? vehById.get(s[5]) : null;
       if (gv && gv.T.tank) { mil.mgHeard(gv); panicNear(r.x, r.z, 30); startle(r.x, r.z, 30); scareTraffic(r.x, r.z, 60); } else {
+      fx.soundY(r.y); // (sound.js: a shot in a room under the street isn't heard up on it, nor one up there down in a room)
       const mz = !r.vehObj && !r.far && r.ch.g.visible && muzzleOf(r.ch), rw = WEAPONS[r.weapon], rl = gunmods.remoteLook(r.gm); // (from their gun as drawn)
       const a0 = mz ? { x: mz.x, y: mz.y, z: mz.z } : { x: r.x + Math.sin(r.h) * 0.6, y: r.y + 1.35, z: r.z + Math.cos(r.h) * 0.6 };
       if (rw?.flame) { const dx = s[10] - a0.x, dy = s[11] - a0.y, dz = s[12] - a0.z, l = Math.hypot(dx, dy, dz) || 1; for (let k = 0; k < 4; k++) fx.flameJet(a0, { x: dx / l, y: dy / l, z: dz / l }, 12, 3); fx.soundFlame(r.x, r.z); }
@@ -4660,6 +4661,7 @@ function updateRemotes(dt) {
       else if (rw?.launcher) fx.soundLauncher(r.x, r.z);
       else if (rw?.ray) { ray.bolt(a0, { x: s[10], y: s[11], z: s[12] }); ray.zap(r.x, r.z); }
       else { fx.tracer(a0, { x: s[10], y: s[11], z: s[12] }, rl.tracer); nearMiss(a0, { x: s[10], y: s[11], z: s[12] }); if (rl.sup) fx.soundShotSup(rw?.name === 'Sniper' ? 'sniper' : rw?.snd || 'pistol', r.x, r.z); else { fx.soundShot(rw?.name === 'Sniper' ? 'sniper' : rw?.snd || 'pistol', 0, r.x, r.z); r.loudAt = performance.now(); } }
+      fx.soundY(null);
       if (!rl.sup || rw?.flame || rw?.launcher || rw?.ray) { panicNear(r.x, r.z, 30); startle(r.x, r.z, 30); scareTraffic(r.x, r.z, 60); }
       }
     }

@@ -9,6 +9,7 @@ import { joinTraffic } from '../traffic.js';
 import { roleLook, mat } from '../character.js';
 import { angDiff } from '../util.js';
 import { stores } from '../economy.js';
+import { displayName } from '../city/names.js';
 import * as fx from '../fx.js';
 import { keep, STORY } from '../story/mode.js';
 
@@ -86,7 +87,7 @@ export function placeNear(kinds, min, max, seen = false) {
   const list = W.D.index.poi.filter((p) => kinds.includes(p.kind) && p.name && Math.hypot(p.x - K.P.x, p.z - K.P.z) > min && Math.hypot(p.x - K.P.x, p.z - K.P.z) < max);
   for (let i = 0; i < 6 && list.length; i++) {
     const p = list.splice(Math.floor(Math.random() * list.length), 1)[0], f = frontOf(p.x, p.z);
-    if (f && (seen || unseen(f.x, f.z))) { f.name = p.name; f.kind = p.kind; return f; }
+    if (f && (seen || unseen(f.x, f.z))) { f.name = displayName(p.name); f.kind = p.kind; return f; } // (a chain's parody name, never the real brand)
   }
   return null;
 }

@@ -14,6 +14,7 @@ import { stores, hallStore } from './economy.js';
 import { buildShop } from './walkin.js';
 import { furnish, BRANDS } from './furnstore.js';
 import { mergeStatic, dropStatic } from './city/kit.js';
+import { setAudioRoom } from './sound.js';
 
 const DEPTH = 400; // the casino room sits this far under the street
 const NEAR = 130, FAR = 170; // storefronts are built within NEAR m of you and removed past FAR
@@ -632,6 +633,7 @@ function storeyAt(me) {
   return best || up;
 }
 let scanI = 0;
+let audioRoom = null, audioStreet = 0;
 // Per frame: build/remove storefronts around you, work out which shop you're standing in, animate the people.
 export function updateRoom(dt, me, threat) {
   if (!scene) return;
@@ -660,6 +662,9 @@ export function updateRoom(dt, me, threat) {
   light.intensity = !lit ? 0 : lit.light ? lit.light[1] : lit.kind === 'casino' ? 30 : lit.kind === 'bar' ? 7 : 12;
   if (fill && !room) { light.position.set(fill.x, fill.y, fill.z); light.color.setHex(fill.c); light.intensity = fill.i; } // (a story scene's own lamp)
   if (room?.spin) room.spin.rotation.z += dt * 1.6;
+  // sound.js: the street over a room under it isn't heard down there (and the room isn't heard up on the street)
+  if (room !== audioRoom) { audioRoom = room; audioStreet = room ? W.groundHeight(room.x, room.z) : 0; }
+  setAudioRoom(room, audioStreet);
   const act = new Set(built); if (room?.under || room?.hall) act.add(room);
   for (const R of halls) if (R.shop && Math.hypot(R.x - px, R.z - pz) < 60) act.add(R); // (the walk-in shops in region models)
   for (const R of act) {

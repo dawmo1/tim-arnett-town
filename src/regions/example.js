@@ -1,6 +1,6 @@
 // A tiny demo region (LeClaire Park, downtown Davenport) that proves the registry end to end: a renamed building by
 // OSM id and one by position, a statue and a park sign through the prop checks, and a model through the landmark
-// loader. Safe to delete (remove its line in index.js too) once the town modules exist.
+// loader. Not loaded in the game (it isn't in index.js's REGIONS): kept only as a worked example next to _template.js.
 export default {
   id: 'example',
   name: 'LeClaire Park',

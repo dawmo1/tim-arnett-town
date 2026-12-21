@@ -4,8 +4,9 @@
 // other prop) and Blender models (models, streamed by src/landmarks.js like the other landmarks).
 // Each entry: [id, x0, z0, x1, z1] in game metres (x east, z south; src/city/data.js). Town agents only edit their own
 // module; these bounds decide when it loads (ask for a change here if a town needs a bigger area).
+// example.js is a demo module kept as a worked example: it isn't listed here, so it never loads (its made-up names
+// showed in downtown Davenport: review QA-08).
 export const REGIONS = [
-  ['example', -400, 300, 200, 700], // a tiny demo (LeClaire Park): one renamed building, a statue, a sign, a model
   ['davenport-downtown', -1500, -900, 2200, 900],
   ['davenport', -9200, -11100, 7250, 1200],
   ['bettendorf', 3750, -9800, 12700, 250], // incl. Riverdale and Panorama Park

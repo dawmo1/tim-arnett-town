@@ -21,24 +21,86 @@ function init() {
 export const nameTexture = () => { init(); return NAMES.tex; };
 
 // Chains -> parody names (no real logos). Local QC names are kept as they are.
+// Every pattern is anchored: a whole word (\b), and the short or common words at the start of the name (^), so a
+// local place that only contains the letters keeps its name (Masonic Temple was "Sonik", the Bix bandshell "Shellco").
+// An entry with a third value `true` swaps only the brand inside the name ("Comfort Inn & Suites Davenport" ->
+// "Comfy Inn & Suites Davenport"); the rest give the whole parody. The first match wins, so longer names go first.
+// `node tools/check-parody.mjs` prints every map name the table changes: look the list over after editing it.
 const PARODY = [
-  [/mcdonald/i, "McDuffy's"], [/burger king/i, 'Burger Baron'], [/wendy/i, "Windy's"], [/taco bell/i, 'Taco Bill'], [/kfc|kentucky fried/i, "Colonel Cluck's"],
-  [/subway/i, 'Soobway'], [/hy-?vee/i, 'Hi-Vue'], [/walmart|wal-mart/i, 'ValuMart'], [/target/i, 'Bullseye'], [/casey/i, "Cassie's"], [/kwik ?star|kwik ?trip/i, 'Quik Starr'],
-  [/quik ?trip/i, 'QuickTrek'], [/menards/i, "Menardo's"], [/hobby lobby/i, 'Hobby Hut'], [/kohl/i, "Cole's"], [/culver/i, "Culvert's"], [/panera/i, 'Panero Bread'],
-  [/applebee/i, "Applebottom's"], [/buffalo wild/i, 'Bison Wild Wings'], [/dairy queen/i, 'Dairy Duchess'], [/fareway/i, 'Fairaway'], [/starbucks/i, 'Starbeans'],
-  [/dunkin/i, "Dunkem'"], [/arby/i, "Artie's"], [/sonic/i, 'Sonik'], [/pizza hut/i, 'Pizza Hutch'], [/domino/i, "Dom's Pizza"], [/papa john/i, "Papa Juan's"],
-  [/jimmy john/i, "Jimmy Jim's"], [/chick-?fil/i, 'Chick-n-Fil'], [/walgreen/i, 'Walgrove'], [/\bcvs\b/i, 'CVX Pharmacy'], [/home depot/i, 'Home Deport'], [/lowe'?s/i, 'Lowe-Down'],
-  [/best buy/i, 'Best Bye'], [/kum ?& ?go|maverik/i, 'Come & Go'], [/aldi/i, 'Alde'], [/costco/i, 'Costwho'], [/sam'?s club/i, "Stan's Club"], [/dollar general/i, 'Dollar Generic'],
-  [/dollar tree/i, 'Dollar Shrub'], [/autozone/i, 'AutoZoned'], [/o'?reilly/i, "O'Really Auto"], [/advance auto/i, 'Advanced Auto'], [/shell\b/i, 'Shellco'], [/\bbp\b/i, 'B&P Gas'],
-  [/marathon/i, 'Sprint Gas'], [/phillips 66/i, 'Fillips 66'], [/amoco/i, 'Amogo'], [/napa auto/i, 'NAPPA Auto Parts'], [/carquest/i, 'CarQuess Auto Parts'], [/scooter'?s coffee/i, "Scootin' Coffee"], [/best western/i, 'Best Eastern'], [/edward jones/i, 'Edwin Jones'], [/state farm/i, 'Steak Farm Insurance'], [/american family ins/i, 'American Familia Insurance'], [/\bdq\b/i, 'Dairy Duchess'], [/mobil/i, 'Mobile Gas'], [/olive garden/i, 'Olive Yard'], [/red lobster/i, 'Red Crawdad'], [/texas roadhouse/i, 'Iowa Roadhouse'], [/old navy/i, 'Old Army'],
-  [/petsmart/i, 'PetSmarts'], [/petco/i, 'PetCo-op'], [/ulta/i, 'Ultra Beauty'], [/tj ?maxx/i, 'TJ Maxed'], [/goodwill/i, 'Goodwell'], [/blain'?s farm/i, "Blane's Farm & Field"], [/u\.?s\.? cellular/i, 'U.S. Cellphone'], [/ihop/i, 'IHOB'], [/denny/i, "Lenny's"],
-  [/perkins/i, "Perky's"], [/hardee/i, "Hardy's"], [/popeyes/i, "Poppa's Chicken"], [/five guys/i, 'Six Guys'], [/qdoba/i, 'Qbodo'], [/chipotle/i, 'Chipotlé'], [/jersey mike/i, "Jersey Mick's"],
-  [/u\.?s\.? bank/i, 'U.S. Vault'], [/wells fargo/i, 'Wells Cargo'], [/verizon/i, 'Verizone'], [/at&t/i, 'AT&Tea'], [/t-mobile/i, 'Tea-Mobile'], [/menards/i, "Menardo's"],
+  [/^aldi('?s)?-kohls-target$/i, "Alde-Cole's-Bullseye"], [/^dunkin - aldi shelter$/i, "Dunkem' - Alde Shelter"], [/\bcaesars rewards\b/i, 'The Lucky Arnett'], // (bus stops; the casino's long name)
+  // food
+  [/\bmcdonald'?s\b/i, "McDuffy's"], [/\bburger king\b/i, 'Burger Baron'], [/^wendy'?s\b/i, "Windy's"], [/\btaco bell\b/i, 'Taco Bill'], [/^kfc\b|\bkentucky fried\b/i, "Colonel Cluck's"],
+  [/^subway\b/i, 'Soobway'], [/\bculver'?s\b/i, "Culvert's"], [/\bpanera\b/i, 'Panero Bread'], [/\bapplebee'?s\b/i, "Applebottom's"], [/\bbuffalo wild\b/i, 'Bison Wild Wings'],
+  [/\bdairy queen\b|^dq\b/i, 'Dairy Duchess'], [/\bstarbucks\b/i, 'Starbeans'], [/^dunkin\b/i, "Dunkem'"], [/^arby'?s\b/i, "Artie's"], [/^sonic\b/i, 'Sonik'], [/\bpizza hut\b/i, 'Pizza Hutch'],
+  [/^domino'?s\b/i, "Dom's Pizza"], [/\bpapa john'?s\b/i, "Papa Juan's"], [/\bjimmy john'?s\b/i, "Jimmy Jim's"], [/\bchick-?fil-?a\b/i, 'Chick-n-Fil'], [/\bolive garden\b/i, 'Olive Yard'],
+  [/\bred lobster\b/i, 'Red Crawdad'], [/\btexas roadhouse\b/i, 'Iowa Roadhouse'], [/^ihop\b/i, 'IHOB'], [/^denny'?s\b/i, "Lenny's"], [/^perkins\b/i, "Perky's"], [/^hardee'?s\b/i, "Hardy's"],
+  [/^popeyes\b/i, "Poppa's Chicken"], [/\bfive guys\b/i, 'Six Guys'], [/^qdoba\b/i, 'Qbodo'], [/^chipotle\b/i, 'Chipotlé'], [/\bjersey mike'?s\b/i, "Jersey Mick's"], [/\bscooter'?s coffee\b/i, "Scootin' Coffee"],
+  [/\bcheckers\b/i, 'Checkmates'], [/\bvillage inn\b/i, 'Villager Inn'], [/\bsteak ?'?n'? ?shake\b/i, "Steak 'n Quake"], [/\bpanda express\b/i, 'Panda Expresso'], [/^freddy'?s\b/i, "Teddy's Custard"],
+  [/\braising cane'?s\b/i, "Razing Cain's"], [/^portillo'?s\b/i, "Portello's"], [/\bdave (&|and) buster'?s\b/i, 'Dave & Busted'], [/\bhawaiian bro'?s\b/i, "Hawaiian Bruh's"], [/\blittle caesars?\b/i, 'Little Geezers'],
+  [/^huhot\b/i, 'HoHot Mongolian Grill'], [/\bnoodles (&|and) company\b/i, 'Noodles & Comrades'], [/\bnothing bundt\b/i, 'Nothing But Cakes'], [/\bdave'?s hot chicken\b/i, "Dan's Hot Chicken"],
+  [/^fazoli'?s\b/i, "Fazooli's"], [/\bpizza ranch\b/i, 'Pizza Range'], [/^bruegger'?s\b/i, "Brugger's Bagels"], [/\bred robin\b/i, 'Red Rubin'], [/^chili'?s\b/i, "Chilly's"], [/^hooters\b/i, 'Hollers'],
+  [/\bpapa murphy'?s\b/i, "Papa Murky's"], [/\bteriyaki madness\b/i, 'Teriyaki Sadness'], [/\blong john silver'?s\b/i, "Short John Silver's"], [/\bcracker barrel\b/i, 'Cracker Barrow'],
+  [/^maid-?rite\b/i, 'Made-Right'], [/^taco john'?s\b/i, "Taco Jim's"], [/^blimpie\b/i, 'Blimpy'], [/\bdunn brothers\b/i, 'Done Brothers Coffee'], [/\bfamous dave'?s\b/i, "Infamous Dave's"],
+  [/\bmcalister'?s\b/i, "McAllaster's Deli"], [/\bmission bbq\b/i, 'Mission BBQue'], [/\bfannie may\b/i, 'Fanny Mae Candies'], [/^granite city( brewery)?$/i, 'Marble City Brewery'],
+  // groceries, stores and shopping
+  [/^hy-?vee\b/i, 'Hi-Vue'], [/\bwal-?mart\b/i, 'ValuMart'], [/^target\b/i, 'Bullseye'], [/^casey['’]?s\b/i, "Cassie's"], [/\bkwik ?(star|trip)\b/i, 'Quik Starr'], [/\bquik ?trip\b/i, 'QuickTrek'],
+  [/^menards\b/i, "Menardo's"], [/\bhobby lobby\b/i, 'Hobby Hut'], [/^kohl'?s\b/i, "Cole's"], [/^fareway\b/i, 'Fairaway'], [/\bwalgreen'?s?\b/i, 'Walgrove'], [/^cvs\b/i, 'CVX Pharmacy'],
+  [/\bhome depot\b/i, 'Home Deport'], [/^lowe'?s\b/i, 'Lowe-Down'], [/\bbest buy\b/i, 'Best Bye'], [/^aldi\b/i, 'Alde'], [/^costco\b/i, 'Costwho'], [/\bsam'?s club\b/i, "Stan's Club"],
+  [/\bdollar general\b/i, 'Dollar Generic'], [/\bdollar tree\b/i, 'Dollar Shrub'], [/\bfamily dollar\b/i, 'Family Dime'], [/^autozone\b/i, 'AutoZoned'], [/\bo'?reilly auto\b/i, "O'Really Auto"],
+  [/\badvance auto\b/i, 'Advanced Auto'], [/^napa auto\b/i, 'NAPPA Auto Parts'], [/^carquest\b/i, 'CarQuess Auto Parts'], [/\bold navy\b/i, 'Old Army'], [/^petsmart\b/i, 'PetSmarts'], [/^petco\b/i, 'PetCo-op'],
+  [/^ulta\b/i, 'Ultra Beauty'], [/\btj ?maxx\b/i, 'TJ Maxed'], [/^goodwill\b/i, 'Goodwell'], [/\bblain'?s farm\b/i, "Blane's Farm & Field"], [/^dillard'?s\b/i, "Dullard's"], [/^jc ?penney\b/i, 'JC Pennies'],
+  [/\bharbor freight\b/i, 'Harbor Fright Tools'], [/\bace hardware\b/i, 'Ace-ish Hardware'], [/^amazon\b/i, 'Amazin'], [/^gordmans\b/i, 'Gourdmans'], [/\bvitamin shoppe\b/i, 'Vitamin Shack'],
+  [/\bsleep number\b/i, 'Sleep Digit'], [/\bmattress firm\b/i, 'Mattress Firmish'], [/^homegoods\b/i, 'HomeBads'], [/^la-?z-?boy\b/i, 'La-Z-Guy'], [/^staples$/i, 'Staplers'], [/\bgolf galaxy\b/i, 'Golf Galactic'],
+  [/^dick'?s (sporting|house of sport)/i, "Rick's Sporting Goods"], [/^burlington$/i, 'Burlingtown Coat'], [/\bbooks-a-million\b/i, 'Books-A-Billion'], [/^michaels$/i, "Mikael's Crafts"], [/\bfive below\b/i, 'Six Below'],
+  [/\btractor supply\b/i, 'Tractor Surplus'], [/^officemax\b/i, 'OfficeMin'], [/^ollie'?s\b/i, "Wally's Bargain Outlet"], [/^jewel-?osco\b/i, 'Jewel-Oslo'], [/\bsave-?a-?lot\b/i, 'Save-A-Little'],
+  [/\bfresh thyme\b/i, 'Fresh Time Market'], [/\blumber liquidators\b/i, 'Lumber Liquefiers'], [/\bflooring america\b/i, 'Flooring Amerigo'], [/\bdenver mattress\b/i, 'Dover Mattress'],
+  [/\bpittsburgh paints\b/i, 'Pittsburgh Pains'], [/\bsherwin[- ]?williams\b/i, 'Sherwood-Willis'], [/\bslumberland\b/i, 'Slumberbland Furniture'], [/\bashley homestore\b/i, 'Smashley HomeStore'],
+  [/^big lots\b/i, 'Big Plots'], [/\bdavid'?s bridal\b/i, "Dave's Bridal"], [/^dxl\b/i, 'DXXL Menswear'], [/\bgamestop\b/i, 'GameStopped'], [/\bgreat clips\b/i, 'Grate Clips'], [/\blane bryant\b/i, 'Lane Bryan'],
+  [/\bmen'?s wearhouse\b/i, "Men's Wherehouse"], [/\bnatural grocers\b/i, 'Naturally Grocers'], [/\brent-a-center\b/i, 'Rent-A-Centre'], [/\bsally beauty\b/i, 'Sally Booty Supply'], [/\bshoe carnival\b/i, 'Shoe Circus'],
+  [/^red wing\b/i, 'Red Thing Shoes'], [/^oreck\b/i, 'O-Wreck Vacuums'], [/\bkwik shop\b/i, 'Kwik-E Shop'], [/\bbatteries plus\b/i, 'Batteries Galore'], [/^sun tan city\b/i, 'Sun Tan Village'],
+  [/\bmassage envy\b/i, 'Massage Jealousy'], [/\bcsl plasma\b/i, 'Plasma Pals'], [/\baspen dental\b/i, 'Aspirin Dental'],
+  [/\bbarnes (&|and) noble\b/i, 'Barns & Nobel'], [/^talbots\b/i, "Tallboy's"], [/^sofa mart\b/i, 'Sofa Smart'], [/\bjos\.? a\.? bank\b/i, 'Joe S. A. Vault'], [/^casual male\b/i, 'Casual Mail'],
+  [/^citi trends\b/i, 'City Trendz'], [/\bplanet fitness\b/i, 'Planet Fatness'], [/\btuesday morning\b/i, 'Wednesday Morning'], [/\bmusic-go-round\b/i, 'Music-Go-Around'], [/^catherines\b/i, "Kathryn's"],
+  [/\bboost mobile\b/i, 'Boast Mobile'], [/\bshoe dept\b/i, 'Shoe Dept. Encore-ish'], [/\bwaddell (&|and) reed\b/i, 'Waddle & Reed'], [/^your pie\b/i, 'My Pie'], [/\bguitar center\b/i, 'Guitar Centre'],
+  [/^disc replay\b/i, 'Disk Replay'], [/\banytime fitness\b/i, 'Sometime Fitness'], [/^cat scale\b/i, 'Kat Scale'], [/\bsnap fitness\b/i, 'Snapped Fitness'], [/^avis$/i, 'Avid Car Rental'], [/^budget$/i, 'Budgie Car Rental'],
+  [/\bamerica'?s best contacts\b/i, "America's Bestest Contacts"], [/^cato$/i, 'Kato'], [/\bsport clips\b/i, 'Sport Snips'], [/\bbubba'?s 33\b/i, "Bubba's 34"], [/\bmister car wash\b/i, 'Mister Car Squash'],
+  [/\bgodfather'?s pizza\b/i, "Godmother's Pizza"], [/^7 brew\b/i, '8 Brew'], [/\barthur murray\b/i, 'Arthur Hurray Dance Studio'], [/^hertz$/i, 'Hurts Car Rental'], [/^hallmark$/i, 'Hallmarked'],
+  [/\bbath (&|and) body works\b/i, 'Bath & Body Jerks'], [/\bkay jewelers\b/i, 'Okay Jewelers'], [/^journeys$/i, 'Jurneys'], [/^rue ?21$/i, 'rue22'], [/^maurices$/i, "Maurice's"], [/\bhibbett sports\b/i, 'Hibbitt Sports'],
+  [/^claire'?s$/i, "Clair's"], [/^mastercuts$/i, 'Mastercutz'], [/^ross$/i, 'Rose Dress for Less'], [/^cost cutters$/i, 'Cost Clippers'], [/^pancheros\b/i, "Panchito's"], [/\bjewel express\b/i, 'Jewel-Oslo Express'],
+  [/^coinstar$/i, 'Coinstarr'], [/^cnbc$/i, 'CNBS'], [/\bherbalife\b/i, 'Herbalive', true], [/\bnational geographic\b/i, 'National Geografix', true], [/^american airlines$/i, 'Americant Airlines'],
+  [/^allegiant airlines$/i, 'Allergent Airlines'], [/^united airlines$/i, 'Untied Airlines'], [/^delta airlines$/i, 'Delter Airlines'], [/\bkoa\b/i, 'KOALA', true], [/\bautograph collection\b/i, 'Autographed Collection', true],
+  // gas, cars and trucks
+  [/^shell\b/i, 'Shellco'], [/^bp\b/i, 'B&P Gas'], [/^marathon\b/i, 'Sprint Gas'], [/\bphillips 66\b/i, 'Fillips 66'], [/^amoco\b/i, 'Amogo'], [/\bkum ?& ?go\b|^maverik\b/i, 'Come & Go'],
+  [/^7-?eleven\b/i, '6-Twelve'], [/^love'?s\b/i, "Like's Travel Stop"], [/\bmurphy usa\b/i, 'Murky USA'], [/^getgo\b/i, 'GetGone'], [/^flying j\b/i, 'Flying K'], [/^circle k\b/i, 'Circle Q'],
+  [/^speedway$/i, 'Speedyway'], [/^sinclair$/i, 'Sinclaire Gas'], [/^conoco$/i, 'Conocold'], [/^sunoco$/i, 'Sunnoco'], [/^76$/i, '77'], [/\bgoodyear\b/i, 'Goodyeer', true], [/^midas$/i, 'Mightus Muffler'],
+  [/^t-mobile\b/i, 'Tea-Mobile'], [/^mobil\b/i, 'Mobile Gas'],
+  [/^u-?haul\b/i, 'U-Hall'], [/^valvoline\b/i, 'Valveline'], [/\bdiscount tire\b/i, 'Discount Tired'], [/^enterprise\b/i, 'Enterprize Rent-A-Car'], [/^firestone\b/i, 'Firestorm Auto'], [/\btake 5 oil\b/i, 'Take 6 Oil Change'],
+  [/\btires plus\b/i, 'Tires Minus'], [/\bcaliber collision\b/i, 'Calibur Collision'], [/^ryder\b/i, 'Rider Truck Rental'], [/^peterbilt\b/i, 'Peterbuilt'], [/^car-x\b/i, 'Car-Y'], [/\bjiffy lube\b/i, 'Jiffy Goo'],
+  [/\btommy'?s express\b/i, "Timmy's Express Car Wash"], [/\bsafelite\b/i, 'Safelight AutoGlass'], [/\btwo men and a truck\b/i, 'Two Guys and a Van'], [/\bunited rentals\b/i, 'Untied Rentals'],
+  [/\bharley-?davidson\b/i, 'Hardly-Davidson'],
+  [/\bhonda\b/i, 'Hondo', true], [/\btoyota\b/i, 'Toyoda', true], [/\bnissan\b/i, 'Nisson', true], [/\bhyundai\b/i, 'Hyundae', true], [/\bmitsubishi\b/i, 'Mitsubushi', true], [/\blexus\b/i, 'Lexis', true],
+  [/\bkia\b/i, 'Kiya', true], [/\bmazda\b/i, 'Mazdo', true], [/\bbuick\b/i, 'Buik', true], [/\bgmc\b/i, 'GMG', true], [/\bchevrolet\b/i, 'Chevalier', true], [/\b(kunes|lindquist|ed morse) ford\b/i, '$1 Fjord', true],
+  // hotels
+  [/\bbest western\b/i, 'Best Eastern'], [/\bcomfort inn\b/i, 'Comfy Inn', true], [/\bmotel 6\b/i, 'Motel 7', true], [/\bdoubletree\b/i, 'TripleTree'], [/\bhilton garden inn\b/i, 'Hiltop Garden Inn', true],
+  [/\bhome2 suites\b/i, 'Home3 Suites'], [/\bhomewood suites\b/i, 'Homewould Suites', true], [/\bsleep inn\b/i, 'Sleepy Inn', true], [/\bdays inn\b/i, 'Daze Inn', true], [/\bholiday inn\b/i, 'Holidaze Inn', true],
+  [/\bfairfield inn\b/i, 'Fairly Field Inn', true], [/^sonesta\b/i, 'Sonestly', true], [/\becono lodge\b/i, 'Econo Lodged', true], [/^ramada\b/i, 'Ramadoo Inn', true], [/^courtyard\b/i, 'Yardcourt Inn'],
+  [/^super 8\b/i, 'Super 9', true], [/\bstaybridge\b/i, 'Staybrig', true], [/\bradisson\b/i, 'Radishon', true], [/\bcandlewood suites\b/i, 'Candlewick Suites', true], [/\bhampton inn\b/i, 'Hamptown Inn', true],
+  [/\bwoodspring suites\b/i, 'WoodSprung Suites', true], [/\bcountry inn (&|and) suites\b/i, 'County Inn & Suites', true], [/\bamerica'?s best inn\b/i, "America's Okayest Inn"], [/\bla quinta\b/i, 'La Quinto', true],
+  [/^americinn\b/i, 'AmeriKinn', true], [/\bquality inn\b/i, 'Quantity Inn', true], [/\bhyatt (house|place)\b/i, 'Hiyatt $1', true], [/\bresidence inn\b/i, 'Residents Inn', true], [/^cambria hotel\b/i, 'Cambrian Hotel', true], [/^baymont inn\b/i, 'Bayment Inn', true],
+  // banks, money, phones and the rest
+  [/\bu\.? ?s\.? bank\b/i, 'U.S. Vault', true], [/\bwells fargo\b/i, 'Wells Cargo', true], [/^verizon\b/i, 'Verizone'], [/^at&t\b/i, 'AT&Tea'], [/\bu\.?s\.? cellular\b/i, 'U.S. Cellphone'],
+  [/\bedward jones\b/i, 'Edwin Jones'], [/\bstate farm\b/i, 'Steak Farm Insurance'], [/\bamerican family ins/i, 'American Familia Insurance'], [/^h ?& ?r block\b/i, 'H&R Blocked'],
+  [/\bold national bank\b/i, 'Old Notional Bank'], [/\bcheck into cash\b/i, 'Cash Into Checks'], [/\bonemain financial\b/i, 'OneDrain Financial'], [/\bgreat southern bank\b/i, 'Grate Southern Bank'],
+  [/\bliberty tax\b/i, 'Liberty Taxing'], [/\bcharles schwab\b/i, 'Charles Swab'], [/^chase( bank)?$/i, 'Chaste Bank'], [/^ameriprise\b/i, 'Ameriprize Financial'], [/\bsentry insurance\b/i, 'Sentinel Insurance'],
+  [/\bunited ?health ?care\b/i, 'Untied Health Care'], [/\bfedex\b/i, 'FedUp'], [/^mediacom\b/i, 'Mediocrecom'], [/\bpella windows\b/i, 'Pellet Windows and Doors'], [/\bxerox\b/i, 'Zerox', true],
+  [/\bgordon food service\b/i, 'Gordo Food Service'], [/\bkraft heinz\b/i, 'Craft Hines'], [/\bnestl[eé] purina\b/i, 'Nestled Purrina'], [/^pepsi\b/i, 'Popsi Bottling Co.'], [/\btyson fresh\b/i, 'Bison Fresh Meats'],
+  [/\bcinemark\b/i, 'Cinemarked'], [/^bally'?s\b/i, "Balmy's Quad Cities Casino"], [/^isle casino( hotel)?\b/i, 'The Lucky Arnett', true], [/\bby hilton\b/i, 'by Hiltop', true], [/\bby wyndham\b/i, 'by Windham', true],
 ];
 export function displayName(name) {
   if (!name) return '';
-  for (const [re, p] of PARODY) if (re.test(name)) return p;
-  return name;
+  let n = name.replace(/’/g, "'");
+  for (const [re, p, part] of PARODY) if (re.test(n)) { if (!part) return p; n = n.replace(re, p); } // (part swaps add up: "Lujack Mazda-Kia")
+  return n === name.replace(/’/g, "'") ? name : n;
 }
 // generic parody chains for pads with no name in the data (fast food along the strips)
 export const STRIP_FOOD = ["McDuffy's", 'Burger Baron', "Windy's", 'Taco Bill', "Culvert's", 'Dairy Duchess', "Artie's", 'Soobway', "Colonel Cluck's", "Hardy's", 'Sonik', 'Pizza Hutch'];

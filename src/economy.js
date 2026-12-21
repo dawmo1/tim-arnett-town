@@ -202,7 +202,7 @@ export const stores = [];
 // kinds that are a real building you walk into (built by interiors.js): [width, depth] in m
 export const WALK_IN = { rob: [14, 11], guns: [16, 11], clothes: [18, 13], bar: [16, 12], furniture: [20, 14] };
 // Made-up names on real gas stations and corner stores across the Quad Cities.
-const ROB_NAMES = ['Tim-Mart', 'Arnett Gas', 'Big River Liquor', 'Hilltop Pantry', 'QuikTim', 'River Bend Fuel', 'Corner Tim', 'Bluff Mart', 'Lucky Arnett', 'Mississippi Mini Mart', 'Quad Stop', 'Eagle Point Liquor', 'Kimberly Quick Stop', 'Brady Street Market', 'Village Pantry', 'Northside Gas',
+const ROB_NAMES = ['Tim-Mart', 'Arnett Gas', 'Big River Liquor', 'Hilltop Pantry', 'QuikTim', 'River Bend Fuel', 'Corner Tim', 'Bluff Mart', 'Lucky Penny Mart', 'Mississippi Mini Mart', 'Quad Stop', 'Eagle Point Liquor', 'Kimberly Quick Stop', 'Brady Street Market', 'Village Pantry', 'Northside Gas',
   'Rock River Fuel', 'Deere Country Mart', 'Avenue of the Cities Stop', 'Blackhawk Gas & Go', 'Hy-Tim', 'Lock 15 Liquors', 'Silvis Switchyard Mart', 'Geneseo Gas & Grub', 'Bettendorf Bargain Fuel', 'Barge Stop', 'Corn Belt Convenience', 'Milan Mini Mart'];
 // Parody names on Davenport's real bars and pubs (OSM bar / pub points).
 const BAR_NAMES = ["Tim's Tap", 'The Rusty Barge', 'Quad City Swill', 'The Leaky Levee', 'Lock & Dam Lounge', 'The Muddy Paddle', "Arnett's Last Call", 'The Drunken Bix',

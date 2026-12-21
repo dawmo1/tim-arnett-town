@@ -114,5 +114,5 @@ This builds every tile in the region's bounds with the real tile builder. It cou
 cars that sit on a carriageway, in a junction or inside a building (target: 0). It also prints the triangle and
 draw-call counts for the densest tile.
 
-`example.js` is a tiny working demo in LeClaire Park, downtown Davenport. It has two renamed buildings, a statue, a
-sign and an obelisk model.
+`example.js` is a worked example (LeClaire Park, downtown Davenport): two renamed buildings, a statue, a sign and an
+obelisk model. It isn't in `REGIONS`, so the game never loads it (its made-up names used to show downtown).
