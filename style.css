@@ -877,10 +877,10 @@ body:not(.storyMode) #help [data-story], body.storyMode #help [data-online] { di
 .settings { max-width: 480px; margin: 0 auto; display: grid; gap: 10px; }
 .settings fieldset { border: 0; background: rgba(0,0,0,.66); padding: 12px; margin: 0; }
 .settings legend { float: left; width: 100%; margin-bottom: 8px; font: 400 20px var(--display); letter-spacing: 1px; text-transform: uppercase; padding: 0; }
-#qualityBtns, #fpsBtns { clear: both; display: flex; gap: 4px; }
-#qualityBtns button, #fpsBtns button { flex: 1; background: rgba(255,255,255,.08); color: #fff; border: 0; padding: 9px 8px 7px; cursor: pointer; font-size: 16px; letter-spacing: .5px; }
-#qualityBtns button:hover, #fpsBtns button:hover { background: rgba(255,255,255,.22); }
-#qualityBtns button.on, #fpsBtns button.on { background: #fff; color: #000; }
+#qualityBtns, #fpsBtns, #saverBtns { clear: both; display: flex; gap: 4px; }
+#qualityBtns button, #fpsBtns button, #saverBtns button { flex: 1; background: rgba(255,255,255,.08); color: #fff; border: 0; padding: 9px 8px 7px; cursor: pointer; font-size: 16px; letter-spacing: .5px; }
+#qualityBtns button:hover, #fpsBtns button:hover, #saverBtns button:hover { background: rgba(255,255,255,.22); }
+#qualityBtns button.on, #fpsBtns button.on, #saverBtns button.on { background: #fff; color: #000; }
 .settings label { font-size: 17px; display: flex; justify-content: space-between; letter-spacing: .4px; }
 .settings label.check { justify-content: flex-start; gap: 8px; }
 .settings input[type=range], .settings input[type=checkbox] { accent-color: #fff; }
@@ -889,7 +889,7 @@ body:not(.storyMode) #help [data-story], body.storyMode #help [data-online] { di
 #pause .settings { max-width: 760px; gap: 0; }
 #pause .settings fieldset { background: rgba(0,0,0,.6); padding: 10px 14px; margin-bottom: 2px; }
 #pause .settings legend { font: 600 17px var(--pf); letter-spacing: 1.2px; }
-#pause #qualityBtns button, #pause #fpsBtns button { font: 600 16px/1 var(--pf); letter-spacing: 1px; text-transform: uppercase; padding: 9px 6px 8px; }
+#pause #qualityBtns button, #pause #fpsBtns button, #pause #saverBtns button { font: 600 16px/1 var(--pf); letter-spacing: 1px; text-transform: uppercase; padding: 9px 6px 8px; }
 #pause .settings label { background: rgba(0,0,0,.6); padding: 10px 14px 4px; font-size: 18px; }
 #pause .settings input[type=range] { display: block; margin: 0 0 2px; padding: 4px 14px 12px; background: rgba(0,0,0,.6); }
 #pause .settings label.check { padding: 10px 14px; }

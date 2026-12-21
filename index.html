@@ -543,6 +543,11 @@
                 <button data-f="auto">Auto</button><button data-f="30">30</button><button data-f="60">60</button><button data-f="max">Max</button>
               </div>
               <p class="hint" id="fpsNote"></p>
+              <div class="fpsHead">Battery saver</div>
+              <div id="saverBtns" role="radiogroup" aria-label="Battery saver" title="Draws at 30 frames a second, a little less sharp, with lighter effects">
+                <button data-s="auto">Auto</button><button data-s="on">On</button><button data-s="off">Off</button>
+              </div>
+              <p class="hint" id="saverNote"></p>
             </fieldset>
             <label for="nameField">Name <output id="nameOut"></output></label>
             <input id="nameField" type="text" maxlength="16" autocomplete="off" spellcheck="false">

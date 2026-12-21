@@ -302,16 +302,27 @@ composer.addPass(drunkPass); // after bloom so the glow warps with the scene; di
 composer.addPass(drugs.drugPass); // the same for drugs (drugs.js); off unless you're high
 composer.addPass(gradedOutputPass()); // tone mapping + sRGB + the colour grade (grade.js)
 // ---------- settings (remembered in this browser only) ----------
-const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false, dynRes: true, compass: true, fps: 'auto' };
+const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false, dynRes: true, compass: true, fps: 'auto', saver: 'auto' };
 // Frame rate limit (Dain 2026-12-10: "absolutely draining my battery"): the game used to draw every frame the screen
 // shows, 120 a second on a 120 Hz laptop. Auto = 60, or 30 on battery (where the browser says); 30 / 60 / Max.
 // The pause menu draws at 20 at most whatever the setting.
+// Battery saver (Dain 2026-12-21: "why the game drains battery so bad"): what costs the battery is the graphics chip, and
+// Auto picks High on a Mac (1.5x the screen's pixels, full bloom, big shadows, 60 a second). Saver = 30 a second, no more
+// than one pixel a screen point, Medium at most under Auto quality. Auto turns it on while unplugged where the browser
+// says (Chrome, Edge; Safari and Firefox don't tell, so On is there for them). The menu draws nothing (30 is plenty for
+// its streaming), and a game window that isn't focused (another app in front) runs at 30 too.
 let battery = null;
-navigator.getBattery?.().then((b) => { battery = b; }).catch(() => {});
 const onBattery = () => !!battery && !battery.charging;
+const saverOn = () => settings.saver === 'on' || (settings.saver !== 'off' && onBattery());
+let saverWas = null;
+function saverCheck() { const on = saverOn(); if (saverWas !== null && on !== saverWas) applyQuality(settings.quality === 'auto' ? autoState().level : settings.quality); saverWas = on; }
+navigator.getBattery?.().then((b) => { battery = b; b.addEventListener?.('chargingchange', saverCheck); saverCheck(); }).catch(() => {});
 function fpsCap() {
   const f = settings.fps;
-  const cap = f === 'max' ? 0 : f === '30' ? 30 : f === '60' ? 60 : onBattery() ? 30 : 60;
+  let cap = f === 'max' ? 0 : f === '30' ? 30 : f === '60' ? 60 : saverOn() ? 30 : 60;
+  if (saverOn() && cap > 30) cap = 30; else if (saverOn() && !cap) cap = 30;
+  if (!playing && !creator.active) cap = Math.min(cap || 30, 30); // (the menu draws nothing)
+  else if (playing && !document.hasFocus()) cap = Math.min(cap || 30, 30);
   return paused && playing ? Math.min(cap || 20, 20) : cap;
 }
 try { Object.assign(settings, JSON.parse(localStorage.getItem('tat-settings') || '{}')); } catch { /* private mode etc. */ }
@@ -319,9 +330,12 @@ const saveSettings = () => { try { localStorage.setItem('tat-settings', JSON.str
 let activeQuality = 'medium';
 // Low: no shadows/bloom, lower resolution, shorter view. High: sharper shadows and full resolution.
 function applyQuality(q) {
+  const saver = saverOn(); saverWas = saver;
+  if (saver && q === 'high' && settings.quality === 'auto') q = 'medium';
   activeQuality = q;
   const dpr = window.devicePixelRatio || 1;
-  const pr = q === 'low' ? Math.min(dpr, 0.75) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.5);
+  let pr = q === 'low' ? Math.min(dpr, 0.75) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.5);
+  if (saver) pr = Math.min(pr, 1);
   // the composer's own render targets follow too (they kept the pixel ratio from startup, so Low drew the scene as sharp as High)
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr); setDynResBase(pr);
   const shadowsWere = renderer.shadowMap.enabled;
@@ -370,9 +384,15 @@ function initSettingsUi() {
   const fb = document.getElementById('fpsBtns'), fnote = document.getElementById('fpsNote');
   const markF = () => {
     for (const b of fb.querySelectorAll('button')) b.classList.toggle('on', b.dataset.f === (settings.fps || 'auto'));
-    if (fnote) fnote.textContent = settings.fps === 'auto' || !settings.fps ? (onBattery() ? 'On battery: 30 frames a second.' : '60 frames a second (30 on battery).') : settings.fps === 'max' ? 'As fast as your screen goes: uses the most battery.' : '';
+    if (fnote) fnote.textContent = settings.fps === 'auto' || !settings.fps ? (saverOn() ? 'Battery saver: 30 frames a second.' : '60 frames a second (30 with the battery saver).') : settings.fps === 'max' ? 'As fast as your screen goes: uses the most battery.' : '';
   };
   if (fb) { fb.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; settings.fps = b.dataset.f; saveSettings(); markF(); }); markF(); setInterval(markF, 5000); }
+  const sb = document.getElementById('saverBtns'), snote = document.getElementById('saverNote');
+  const markS = () => {
+    for (const b of sb.querySelectorAll('button')) b.classList.toggle('on', b.dataset.s === (settings.saver || 'auto'));
+    if (snote) snote.textContent = (saverOn() ? 'On now: ' : '') + (settings.saver === 'on' ? '30 frames a second, a little less sharp, lighter effects.' : settings.saver === 'off' ? 'Off: the full look even on battery.' : battery ? (onBattery() ? '30 frames a second, a little less sharp, lighter effects while unplugged.' : 'Turns on by itself when you unplug.') : "This browser doesn't say when you're on battery: pick On to save power.");
+  };
+  if (sb) { sb.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; settings.saver = b.dataset.s; saveSettings(); saverCheck(); markS(); markF(); }); markS(); setInterval(markS, 5000); }
   mark(); show(); fx.setVolume(settings.volume);
 }
 // Auto quality (autoquality.js): a level down when frames stay slow (after dynamic resolution, unless the CPU is the
