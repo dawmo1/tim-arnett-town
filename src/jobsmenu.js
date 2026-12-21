@@ -1,3 +1,4 @@
+import { fmtDist } from './util.js';
 // The interaction menu's (I, src/imenu.js) Jobs section (Phase 8, online only): co-op jobs you can join or are in,
 // your race (start / leave) and the races to join, today's daily objectives, and a shortcut into the Jobs app.
 import { addSection, close } from './imenu.js';
@@ -9,7 +10,7 @@ import { openWeb } from './web/browser.js';
 import { STORY } from './story/mode.js';
 import * as ui from './ui.js';
 
-const km = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
+const km = (m) => fmtDist(m); // (feet and miles only)
 const say = (p, ok) => Promise.resolve(p).then((why) => ui.addFeed(why || ok)).catch(() => {});
 const app = (t) => { close(); import('./web/sites/jobs.js').then((m) => m.jobsTab(t)).catch(() => {}).finally(() => openWeb('jobs', null, 'phone')); };
 

@@ -101,7 +101,7 @@ const markSeen = (k) => { try { localStorage.setItem(seenKey, JSON.stringify([..
 const inKey = 'tat-heist-in';
 const wasIn = (t) => { try { return JSON.parse(localStorage.getItem(inKey) || '[]').includes(t); } catch { return false; } };
 const markIn = (t) => { if (wasIn(t)) return; try { localStorage.setItem(inKey, JSON.stringify(JSON.parse(localStorage.getItem(inKey) || '[]').slice(-10).concat(t))); } catch { /* full */ } };
-const READY_NEAR = 1000; // (ready-up only counts within a kilometre of the bank)
+const READY_NEAR = 1000; // (ready-up only counts within half a mile of the bank)
 function news(was, now) {
   if (!ctx || !C.ready()) return;
   const a = obj(was?.f), b = obj(now?.f);
@@ -200,8 +200,8 @@ export function launchBlock() {
   if (cooldownLeft() > 0) return `The bank's on alert: ${hm(cooldownLeft())}`;
   if (retryLeft() > 0) return `Lie low for ${hm(retryLeft())} after the last try`;
   const list = readyList();
-  if (!list.some((p) => p.uid === net.uid)) return obj(rec().r)?.[net.uid] ? 'Get within a kilometre of the bank' : 'Ready up first';
-  if (list.length < MIN_CREW) return `Needs ${MIN_CREW} to ${MAX_CREW} crewmates ready, playing and within a kilometre of the bank`;
+  if (!list.some((p) => p.uid === net.uid)) return obj(rec().r)?.[net.uid] ? 'Get within half a mile of the bank' : 'Ready up first';
+  if (list.length < MIN_CREW) return `Needs ${MIN_CREW} to ${MAX_CREW} crewmates ready, playing and within half a mile of the bank`;
   if (ctx?.busyJob?.()) return 'Finish the job you are on first';
   return '';
 }

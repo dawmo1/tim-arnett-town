@@ -67,9 +67,29 @@ export function addFeed(text) {
   try { feedHook?.(text); } catch { /* the hook is only a note */ }
   tap(feedTaps, text);
   const li = document.createElement('li'); li.textContent = text;
+  feedPush(li);
+}
+// Feed lines come in one at a time (Dain, 2026-12-21: on joining, the texts, payouts and alerts all landed at once):
+// a line shows at once if the feed has been quiet, otherwise it waits its turn, FEED_GAP after the one before (shorter
+// while a long queue builds up). Each stays 8 s from when it shows. onShow runs as it appears (a card's chime).
+const FEED_GAP = 1800, feedQ = [];
+let feedNext = 0, feedT = null;
+export function feedPush(li, onShow = null) {
+  feedQ.push([li, onShow]);
+  if (!feedT) feedPump();
+}
+function feedPump() {
+  feedT = null;
+  const t = performance.now();
+  if (t < feedNext) { feedT = setTimeout(feedPump, feedNext - t); return; }
+  const it = feedQ.shift(); if (!it) return;
+  const [li, onShow] = it;
   el.feed.prepend(li);
   while (el.feed.children.length > 5) el.feed.lastChild.remove();
   setTimeout(() => li.remove(), 8000);
+  try { onShow?.(); } catch { /* the caller's own problem */ }
+  feedNext = t + (feedQ.length > 6 ? 700 : feedQ.length > 3 ? 1200 : FEED_GAP);
+  if (feedQ.length) feedT = setTimeout(feedPump, feedNext - t);
 }
 // A kill on the feed (review CMB-16 / CMB-IDEA-5): "Killer [weapon icon] Victim". icon: a WEAPONS name, or 'car',
 // 'boom', 'fire'; me: you're one of the two (white names on a red line). The plain text goes to the feed hook.
@@ -88,9 +108,7 @@ export function addKill(killer, icon, victim, me = false) {
   if (svg) i.innerHTML = `<svg viewBox="0 0 48 24" aria-label="${String(icon).replace(/[^\w -]/g, '')}" fill="#fff">${svg}</svg>`; // (our own fixed shapes)
   else i.textContent = ' killed ';
   if (killer) li.append(a, i, v); else li.append(v, document.createTextNode(' died'));
-  el.feed.prepend(li);
-  while (el.feed.children.length > 5) el.feed.lastChild.remove();
-  setTimeout(() => li.remove(), 8000);
+  feedPush(li);
 }
 export const adminBadge = () => Object.assign(document.createElement('i'), { className: 'admBadge', textContent: 'Admin' });
 // The top-right column (cash, combat, contract, heist, war, crew line, weapon) never runs into the bottom-right (area
@@ -438,7 +456,7 @@ export function setSpeedo(v, station = '', nitro = 0, dt = 1 / 60) {
   // runway: which way to steer, its distance and the 3° glide path (high / on path / low)
   if (T.plane && v.appr) {
     const A = v.appr, k = A.sink / A.lim, col = A.sink < 0.5 ? '#cfd8dc' : k < 0.55 ? '#7cf29a' : k < 0.85 ? '#ffd23f' : '#ff5c5c';
-    let t = `Sink <b style="color:${col}">${Math.max(0, A.sink).toFixed(1)} m/s</b>`;
+    let t = `Sink <b style="color:${col}">${Math.round(Math.max(0, A.sink) * 196.85)} ft/min</b>`;
     if (A.rw) {
       const d = Math.round((A.rw.steer * 180) / Math.PI), arrow = d > 2 ? '◄ ' + d + '°' : d < -2 ? (-d) + '° ►' : '▲';
       t += ` · Runway ${A.rw.dist < 30 ? '' : A.rw.dist > 950 ? (A.rw.dist / 1609).toFixed(1) + ' mi ' : Math.round(A.rw.dist * 3.281 / 50) * 50 + ' ft '}${arrow} · <b style="color:${A.rw.glide ? '#ffd23f' : '#7cf29a'}">${A.rw.glide > 0 ? 'HIGH' : A.rw.glide < 0 ? 'LOW' : 'ON PATH'}</b>`;

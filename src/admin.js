@@ -1,6 +1,7 @@
 // ~ console (Source/GTA style drop-down). Everyone gets a few harmless commands; the admin code (checked only by the
 // database rules, never stored in this repo) unlocks the rest. main.js passes its internals in initAdmin(ctx).
 import * as W from './world.js';
+import { fmtDist } from './util.js';
 import { TYPES } from './vehicles.js';
 import { sky, msToHour } from './daynight.js';
 import * as ui from './ui.js';
@@ -380,7 +381,7 @@ const CMDS = {
     if (!rows.length) return print('No other player records.');
     print(`heartbeat = seconds since their game last checked in (hidden after 120)  ·  still = seconds since their record last changed`, 'dim');
     for (const p of rows.sort((a, b) => b.shown - a.shown || a.n.localeCompare(b.n))) {
-      const why = !p.shown ? 'HIDDEN (heartbeat too old: a ghost record, deleted after 5 min)' : !p.playing ? 'in the menu or loading (no character)' : p.room ? 'inside a room (not drawn up here)' : !p.made ? 'playing but NO CHARACTER on your screen' : p.drawn ? 'on your screen' : `playing, not drawn${p.dist != null ? ` (${p.dist} m away)` : ''}`;
+      const why = !p.shown ? 'HIDDEN (heartbeat too old: a ghost record, deleted after 5 min)' : !p.playing ? 'in the menu or loading (no character)' : p.room ? 'inside a room (not drawn up here)' : !p.made ? 'playing but NO CHARACTER on your screen' : p.drawn ? 'on your screen' : `playing, not drawn${p.dist != null ? ` (${fmtDist(p.dist)} away)` : ''}`;
       print(`${p.n} (${p.uid.slice(0, 6)}): ${why}  ·  heartbeat ${p.hAge ?? 'none'}  ·  still ${p.still}${p.away ? '  ·  tabbed out' : ''}${p.playing && !p.fast ? '  ·  slow copy only' : ''}`, p.shown && p.playing && !p.made ? 'err' : p.shown ? '' : 'dim');
     }
   } },
@@ -533,7 +534,7 @@ const CMDS = {
     if (o === 'near') {
       const near = C.vehicles().filter((v) => v.mesh?.parent && imageIds(v.mods?.dec).length && Math.hypot(v.x - C.me.x, v.z - C.me.z) < 60);
       if (!near.length) return print('No car with a picture within 200 ft.', 'dim');
-      for (const v of near) print(`${v.T.name}${v.owner ? ' (owner ' + (net.players[v.owner]?.n || v.owner) + ')' : ''}  ·  ${imageIds(v.mods.dec).join(', ')}  ·  ${dist(v, C.me)} m`);
+      for (const v of near) print(`${v.T.name}${v.owner ? ' (owner ' + (net.players[v.owner]?.n || v.owner) + ')' : ''}  ·  ${imageIds(v.mods.dec).join(', ')}  ·  ${fmtDist(dist(v, C.me))}`);
       return;
     }
     if (!net.online) return err('Offline: the pictures are on the online server.');

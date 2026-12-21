@@ -39,7 +39,7 @@ const CSS = `
   .cl .clPlay { width: 54px; height: 54px; }
 }
 /* ---------- Spudify ---------- */
-.sp { padding-bottom: 86px; }
+.wk.sp { padding-bottom: 86px; } /* (scoped: a bare .sp also hit the yellow bar under the minimap, #bars .bar.sp) */
 .sp .spLogo { display: flex; align-items: center; gap: 9px; font: 800 28px/1 'Barlow Condensed', sans-serif; color: var(--wk-fg); letter-spacing: .5px; }
 .sp .spLogo i { width: 34px; height: 34px; border-radius: 50% 46% 52% 44%; background: radial-gradient(circle at 35% 30%, #f2b97a, #a8662a 70%); position: relative; box-shadow: inset -3px -4px 0 rgba(0,0,0,.2); }
 .sp .spLogo i::after { content: ''; position: absolute; inset: 9px 7px; border-top: 3px solid #2a1638; border-bottom: 3px solid #2a1638; border-radius: 50%; transform: rotate(-12deg); }

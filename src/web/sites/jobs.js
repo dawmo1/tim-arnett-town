@@ -1,3 +1,4 @@
+import { fmtDist } from '../../util.js';
 // The Jobs app (phone home screen, online only; Phase 8): co-op jobs to join or invite people to (jobnet.js), player
 // races to make or join (races.js), today's daily objectives and the crew's weekly goal (dailies.js), leaderboards
 // (boards.js). Built from the site kit (src/web/kit.js). Another module opens it on a tab with jobsTab('races') and
@@ -17,7 +18,7 @@ import { STORY } from '../../story/mode.js';
 let tab = 'jobs', msg = '', msgBad = false, mkKind = 'rand', mkFee = 0, mkLaps = 1, board = 'heists', boardRows = null, boardFor = '', boardAt = 0;
 const TABS = [['jobs', 'Co-op'], ['races', 'Races'], ['daily', 'Daily'], ['boards', 'Boards']];
 export function jobsTab(t) { if (TABS.some(([k]) => k === t)) { tab = t; msg = ''; } }
-const km = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
+const km = (m) => fmtDist(m); // (feet and miles only)
 const hrs = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : `${Math.floor(m / 60)}h ${m % 60}m`; };
 
 if (!STORY) registerSite({
@@ -55,7 +56,7 @@ function coop(b, said) {
     else b.append(K.list(...others.map(([u, p]) => K.row(String(p.n || 'Player').slice(0, 20), crews.mate(u) ? 'Crewmate' : isFriend(u) ? 'Friend' : 'Player',
       K.btn('Invite', { kind: 'secondary', on: () => said(jobnet.invite(u), `Invite sent to ${String(p.n || 'them').slice(0, 16)}.`) })))));
   }
-  b.append(K.foot(`Crewmates and friends can join from anywhere; anyone else within 300 m. Walk up to someone's blue + on the map and press E, or join from here or the I menu. Everyone who helps (${jobnet.PART_S} s near it) is paid: two players get 60% of the job's pay each, three 50%, four 45%. Heist setups: crewmates only, ${money(jobnet.SETUP_HELP)} to each helper.`));
+  b.append(K.foot(`Crewmates and friends can join from anywhere; anyone else within 1,000 ft. Walk up to someone's blue + on the map and press E, or join from here or the I menu. Everyone who helps (${jobnet.PART_S} s near it) is paid: two players get 60% of the job's pay each, three 50%, four 45%. Heist setups: crewmates only, ${money(jobnet.SETUP_HELP)} to each helper.`));
 }
 
 function raceTab(b, said, api) {
@@ -75,7 +76,7 @@ function raceTab(b, said, api) {
     K.btn('Join', { off: !!cur, on: () => said(races.join(r.id), `Joined ${r.nm}: drive to the start line.`) })))));
   if (!cur) {
     b.append(K.heading('Make a race'));
-    const kinds = [{ id: 'rand', label: 'Random sprint', sub: '2-3 km' }, { id: 'wp', label: 'Sprint to my waypoint' }, ...races.PRESETS.map((p) => ({ id: p.id, label: p.name }))];
+    const kinds = [{ id: 'rand', label: 'Random sprint', sub: '1-2 miles' }, { id: 'wp', label: 'Sprint to my waypoint' }, ...races.PRESETS.map((p) => ({ id: p.id, label: p.name }))];
     const P = races.PRESETS.find((p) => p.id === mkKind);
     b.append(K.card(
       K.chips(kinds, mkKind, (k) => { mkKind = k; api.rerender(); }),

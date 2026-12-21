@@ -259,9 +259,7 @@ function card(from, msg) {
   const d = document.createElement('div'), b = document.createElement('b'), p = document.createElement('p');
   const nm = document.createElement('span'), now = document.createElement('small'); nm.textContent = from; now.textContent = 'now';
   b.append(nm, now); p.textContent = msg; d.append(b, p); li.append(av, d);
-  ui.el.feed.prepend(li);
-  later(() => li.remove(), 8000);
-  if (!fx.play('notify', 0.4, { bus: 'ui', exact: true })) beep([[1320, 0], [1760, 0.1]], 0.1); // the text-message chime
+  ui.feedPush(li, () => { if (!fx.play('notify', 0.4, { bus: 'ui', exact: true })) beep([[1320, 0], [1760, 0.1]], 0.1); }); // one at a time, with the text-message chime
 }
 function beep(notes, vol, len = 0.22) {
   const { ac, out } = fx.audio();
@@ -607,8 +605,10 @@ const CSS = `
 #phone .wdg .pl { font: 600 12.5px/1.2 var(--ios); color: rgba(255,255,255,.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #phone .wdg .mo { display: flex; gap: 12px; font: 500 12px/1.2 var(--ios); color: rgba(255,255,255,.7); font-variant-numeric: tabular-nums; }
 #phone .wdg .mo b { color: #fff; font-weight: 600; }
-#phone .apps { display: grid; grid-template-columns: repeat(${COLS}, 1fr); gap: 12px 4px; margin-top: 14px; }
-#phone .dock { display: grid; grid-template-columns: repeat(${COLS}, 1fr); gap: 4px; margin-top: auto; padding: 9px 8px; border-radius: 26px; background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); }
+#phone .apps { display: grid; grid-template-columns: repeat(${COLS}, 1fr); gap: 12px 4px; margin-top: 14px; padding: 4px 2px 10px; flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; scrollbar-width: none; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 6px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 6px, #000 calc(100% - 14px), transparent 100%); }
+#phone .apps::-webkit-scrollbar { display: none; }
+#phone .wdg { flex: none; }
+#phone .dock { flex: none; display: grid; grid-template-columns: repeat(${COLS}, 1fr); gap: 4px; margin-top: 8px; padding: 9px 8px; border-radius: 26px; background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); }
 #phone .app { position: relative; display: grid; justify-items: center; gap: 5px; min-width: 0; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
 #phone .app .ico { position: relative; display: grid; place-items: center; width: min(46px, 100%); aspect-ratio: 1; border-radius: 23%; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.18), 0 2px 6px rgba(0,0,0,.25); transition: transform .12s, box-shadow .12s; }
 #phone .app .ico svg { width: 64%; height: 64%; }
@@ -785,6 +785,8 @@ function renderHome(top) {
     (a.dock ? dock : grid).append(b);
   });
   body.append(w, grid, dock);
+  // (the grid scrolls on its own, the dock stays put: keep the picked app in view when the arrow keys move)
+  const on = (APPS[top.sel]?.dock ? dock : grid).querySelector('.app.sel'); if (on && !APPS[top.sel]?.dock) on.scrollIntoView({ block: 'nearest' });
 }
 // a call: who, the status, what they said, the red end button (Enter hangs up)
 function renderCall(top, s) {

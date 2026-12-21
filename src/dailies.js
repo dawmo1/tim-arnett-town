@@ -19,26 +19,26 @@ import * as fx from './fx.js';
 
 // [id, text, target, counter]: counters are bumped by mark(counter, n)
 export const POOL = [
-  [ // easy: $1,500
-    ['crime1', 'Stop a street crime', 1, 'crime'], ['help1', 'Help someone in the street', 1, 'help'], ['walk1', 'Walk or run 1 km', 1000, 'foot'],
-    ['snap1', 'Post a photo on Instasnap', 1, 'snap'], ['ebike', 'Ride an e-bike 1.5 km', 1500, 'ebike'], ['drive5', 'Drive 5 km', 5000, 'drive'],
+  [ // easy: $500
+    ['crime1', 'Stop a street crime', 1, 'crime'], ['help1', 'Help someone in the street', 1, 'help'], ['walk1', 'Walk or run half a mile', 805, 'foot'],
+    ['snap1', 'Post a photo on Instasnap', 1, 'snap'], ['ebike', 'Ride an e-bike 1 mile', 1609, 'ebike'], ['drive5', 'Drive 3 miles', 4828, 'drive'],
   ],
-  [ // medium: $3,000
-    ['crime3', 'Stop 3 street crimes', 3, 'crime'], ['drive15', 'Drive 15 km', 15000, 'drive'], ['biz1', 'Finish a business or starter job', 1, 'biz'],
+  [ // medium: $1,000
+    ['crime3', 'Stop 3 street crimes', 3, 'crime'], ['drive15', 'Drive 10 miles', 16093, 'drive'], ['biz1', 'Finish a business or starter job', 1, 'biz'],
     ['srace', 'Win a street race or a stunt', 1, 'srace'], ['help3', 'Help 3 people in the street', 3, 'help'],
   ],
-  [ // hard: $5,000
+  [ // hard: $2,000
     ['ev5', 'Finish 5 street events', 5, 'ev'], ['coop', 'Finish a co-op job with another player', 1, 'coop'], ['prace', 'Finish a player race against someone', 1, 'prace'],
-    ['drive40', 'Drive 40 km', 40000, 'drive'], ['biz3', 'Finish 3 business or starter jobs', 3, 'biz'],
+    ['drive40', 'Drive 25 miles', 40234, 'drive'], ['biz3', 'Finish 3 business or starter jobs', 3, 'biz'],
   ],
 ];
-export const REWARD = [1500, 3000, 5000], STREAK_BONUS = 7500, STREAK_EVERY = 7; // ($9,500 a day at most: a couple of hours of street events, well under a crew business)
+export const REWARD = [500, 1000, 2000], STREAK_BONUS = 3000, STREAK_EVERY = 7; // ($3,500 a day at most; Dain 2026-12-21: lowered from 1,500 / 3,000 / 5,000 + 7,500, "a lot of cash for like posting on instasnap")
 // weekly crew goals: { text, n (target), counter }
 export const CG_KINDS = [
   { text: 'Finish 30 street events or co-op jobs between you', n: 30, c: 'ev' },
   { text: 'Finish 6 player races between you', n: 6, c: 'prace' },
   { text: 'Finish 3 heist setups', n: 3, c: 'setup' },
-  { text: 'Drive 400 km between you', n: 400, c: 'km' },
+  { text: 'Drive 250 miles between you', n: 250, c: 'km' },
 ];
 export const CG_PAY = 50000;
 export const WEEK0 = 1797228000000; // Monday 2026-12-14 00:00 Central (UTC-6): week 0
@@ -74,8 +74,8 @@ function roll() { // a new day: fresh progress (the streak stays until a day is 
 const pendingCrew = { ev: 0, prace: 0, setup: 0, km: 0 };
 export function mark(counter, n = 1) {
   if (!online() || !(n > 0)) return;
-  if (pendingCrew[counter] !== undefined) pendingCrew[counter] += counter === 'km' ? n / 1000 : n;
-  if (counter === 'drive') pendingCrew.km += n / 1000;
+  if (pendingCrew[counter] !== undefined) pendingCrew[counter] += counter === 'km' ? n / 1609.344 : n;
+  if (counter === 'drive') pendingCrew.km += n / 1609.344; // (the counter is still called km; it counts miles)
   if (!S.loaded) return;
   roll();
   todays().forEach(([, , target, c], i) => { if (c === counter && S.c[i] < target) { S.c[i] = Math.min(target, S.c[i] + n); S.dirty = true; } });
@@ -83,7 +83,7 @@ export function mark(counter, n = 1) {
 // the list for the app: [{ text, target, n, reward, paid }], plus the streak
 export function status() {
   if (S.loaded) roll();
-  const list = todays().map(([id, text, target], i) => ({ id, text, target, n: Math.min(target, S.c[i] || 0), reward: REWARD[i], paid: S.p[i] === S.d, dist: target >= 1000 }));
+  const list = todays().map(([id, text, target], i) => ({ id, text, target, n: Math.min(target, S.c[i] || 0), reward: REWARD[i], paid: S.p[i] === S.d, dist: target >= 800 }));
   return { list, streak: S.s, today: S.sd === S.d, bonus: STREAK_BONUS, every: STREAK_EVERY, loaded: S.loaded, avail: S.avail, left: DAY - ((net.now() - TZ) % DAY) };
 }
 async function claim(i) {

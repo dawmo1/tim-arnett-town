@@ -95,12 +95,12 @@ export async function create(kind, laps = 1, fee = 0) {
   }
   const line = legs(pts); if (!line) return 'Still loading those streets: try again in a few seconds.';
   const { cps, total } = checkpoints(line);
-  if (total < 500) return 'That route is too short (half a kilometre at least).';
-  if (total > 12000) return 'That route is too long (12 km at most).';
+  if (total < 500) return 'That route is too short (a third of a mile at least).';
+  if (total > 12070) return 'That route is too long (7.5 miles at most).';
   const lp = loop ? Math.max(1, Math.min(3, laps | 0)) : 1, nc = cps.length * lp;
   if (nc > 180) return 'Too many checkpoints: fewer laps.';
   const sx = Math.round(line[0][0] * 10) / 10, sz = Math.round(line[0][1] * 10) / 10;
-  if (dist(sx, sz) > 3000) return 'You need to be within 3 km of that race\'s start.';
+  if (dist(sx, sz) > 3219) return 'You need to be within 2 miles of that race\'s start.';
   if (fee && !payFromBank(fee, `Race entry: ${nm}`)) return `The entry fee is $${fee.toLocaleString('en-US')}.`;
   const id = 'r' + String(net.uid).replace(/[^A-Za-z0-9]/g, '').slice(0, 6) + Date.now().toString(36);
   const lim = Math.round(Math.min(900000, 120000 + total * lp * 90)); // (2 min + 90 s a km: a slow car finishes, a stuck one doesn't hold the rest up)
@@ -120,7 +120,7 @@ export function joinBlock(id) {
   if (!r || !fresh(r) || r.st !== 0) return 'That race has started or closed.';
   if (cur) return 'You\'re already in a race.';
   if (Object.keys(r.p || {}).length >= 8) return 'That race is full (8 racers).';
-  if (dist(+r.sx, +r.sz) > 3000) return 'Get within 3 km of the start line to join.';
+  if (dist(+r.sx, +r.sz) > 3219) return 'Get within 2 miles of the start line to join.';
   return '';
 }
 export async function join(id) {
