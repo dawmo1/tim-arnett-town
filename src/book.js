@@ -3,20 +3,23 @@
 // - Fixtures: each league plays a round of 4 games every CYCLE (40 real minutes), its own offset into the cycle, each
 //   game DUR minutes long. Pairings and team form come from hashes of the round (public: the odds are worked out from
 //   them). Bets are open for the next ROUNDS_AHEAD rounds and close at kick-off (the server's clock when online).
-// - Results: a game's score comes from the kick-off seed bookSeed/{kick-off minute} = { k, r } (top level, rules from
-//   tools/rules-music.mjs): r is the server's time of the first write, which the rules only allow at or after kick-off,
-//   so nobody can work a result out before betting closes. Offline: a random seed made here after kick-off.
+// - Results: each minute of a game comes from that real minute's seed bookSeed/{minute} = { k, r } (top level, rules from
+//   tools/rules-music.mjs): r is the server's time of the first write, which the rules only allow at or after that
+//   minute, so nobody can know more of a game than the minute being played. Offline: random seeds made here.
+// - Live betting (Dain, 2026-12-21: "bet on active games ... like kalshi where the odds are shown of whos gonna win"):
+//   once a game is under way its moneyline and over / under are repriced every minute from the score so far and the
+//   chance of what's left (`chances`, `liveMarket`); the price covers the whole minute being played (its seed is known),
+//   so watching the score gives no edge. A side over ~95% is closed. Parlays were dropped (Dain): singles only.
 // - Odds: each team's score is a distribution (Poisson goals / runs / points; touchdowns + field goals), a tie goes to
 //   overtime, so moneyline and over / under probabilities are exact sums; price = 1 / (p x (1 + margin)), the margin
 //   from econ.js odds.bk (admin `odds book <margin %>`, default 6%).
-// - Bets (saved in the profile as `sb`, a JSON string, rules field added): a single or a parlay of up to MAX_LEGS legs
-//   from different games, stake from the bank, MIN_STAKE..MAX_STAKE, payout capped at MAX_PAYOUT. Settled into the bank
+// - Bets (saved in the profile as `sb`, a JSON string, rules field added): one pick each, stake from the bank, MIN_STAKE..MAX_STAKE, payout capped at MAX_PAYOUT. Settled into the bank
 //   by this game once every leg's game is over, also on the next load after a break (`settle`, every 5 s).
 // No DOM here.
 import { net, fbDb } from './net.js';
 import { odds as econOdds } from './econ.js';
 
-export const MIN = 60000, CYCLE = 40 * MIN, ROUNDS_AHEAD = 3, MAX_LEGS = 4, MIN_STAKE = 10, MAX_STAKE = 50000, MAX_PAYOUT = 500000, MAX_OPEN = 20, KEEP_SETTLED = 40;
+export const MIN = 60000, CYCLE = 40 * MIN, ROUNDS_AHEAD = 3, MAX_LEGS = 1, MIN_STAKE = 10, MAX_STAKE = 50000, MAX_PAYOUT = 500000, MAX_OPEN = 20, KEEP_SETTLED = 40;
 const SEED_KEEP = 30 * 86400000;
 
 // ---------- leagues and teams ----------
@@ -144,50 +147,119 @@ export function ask(kMin) {
 }
 
 // ---------- results ----------
-// draw from a distribution with a seeded rng
+// A game is played minute by minute: minute j of a game (j = 0 .. dur-1) is decided by the seed of the real minute it
+// is played in (bookSeed/{kick-off minute + j}), overtime by the seed of the end minute. Each seed can only be written
+// at or after its own minute, so while a game is live nobody can know more than the minute being played: that's what
+// makes live betting safe. The minute's scoring is Poisson with 1/dur of the game's rate, so the whole game has exactly
+// the distribution the pre-match odds are worked out from.
 function draw(pmf, R) { let u = R(), x = 0; for (; x < pmf.length - 1; x++) { u -= pmf[x]; if (u <= 0) break; } return x; }
-function drawPois(lam, R) { const L = Math.exp(-lam); let k = 0, p = 1; do { k++; p *= R(); } while (p > L); return k - 1; }
-// the whole game: final score and every scoring play with its time (0-1 of the game), or null while the seed is unknown
-export function result(g) {
-  const s = seedOf(g.k / MIN);
+function drawPois(lam, R) { if (lam > 30) { const n = Math.round(lam + Math.sqrt(lam) * Math.sqrt(-2 * Math.log(R() || 1e-9)) * Math.cos(2 * Math.PI * R())); return Math.max(0, n); } const L = Math.exp(-lam); let k = 0, p = 1; do { k++; p *= R(); } while (p > L); return k - 1; }
+const kMinOf = (g) => g.k / MIN;
+// one minute's scoring plays [{ t (0-1 of the game), side, pts }], or null while its seed is unknown
+function slice(g, j) {
+  g._sl = g._sl || [];
+  const s = seedOf(kMinOf(g) + j);
   if (s === undefined) return null;
-  if (g._res && g._res.s === s) return g._res;
-  const R = rng(hash('res', s, g.id)), ev = [];
-  const L = g.L;
-  const scorePlays = (side, n, pts) => { for (let j = 0; j < n; j++) ev.push({ t: R(), side, pts }); };
-  let h = 0, a = 0;
-  if (L.sport === 'football') {
-    const th = drawPois(g.lamH, R), fh = drawPois(g.lam2H, R), ta = drawPois(g.lamA, R), fa = drawPois(g.lam2A, R);
-    scorePlays('H', th, 7); scorePlays('H', fh, 3); scorePlays('A', ta, 7); scorePlays('A', fa, 3); h = 7 * th + 3 * fh; a = 7 * ta + 3 * fa;
-  } else if (L.sport === 'basketball') {
-    h = draw(g.pmfH, R); a = draw(g.pmfA, R);
-    for (const [side, n] of [['H', h], ['A', a]]) { let left = n; while (left > 0) { const p = left === 1 ? 1 : R() < 0.3 && left >= 3 ? 3 : 2; ev.push({ t: R(), side, pts: p }); left -= p; } }
-  } else { h = draw(g.pmfH, R); a = draw(g.pmfA, R); scorePlays('H', h, 1); scorePlays('A', a, 1); }
+  const c = g._sl[j]; if (c && c.s === s) return c.ev;
+  const R = rng(hash('min', s, g.id, j)), L = g.L, n = L.dur, ev = [];
+  const at = () => (j + R()) / n;
+  const plays = (side, k, pts) => { for (let x = 0; x < k; x++) ev.push({ t: at(), side, pts }); };
+  for (const side of ['H', 'A']) {
+    const lam = side === 'H' ? g.lamH : g.lamA;
+    if (L.sport === 'football') { plays(side, drawPois(lam / n, R), 7); plays(side, drawPois((side === 'H' ? g.lam2H : g.lam2A) / n, R), 3); }
+    else if (L.sport === 'basketball') { let left = drawPois(lam / n, R); while (left > 0) { const p = left === 1 ? 1 : R() < 0.3 && left >= 3 ? 3 : 2; ev.push({ t: at(), side, pts: p }); left -= p; } }
+    else plays(side, drawPois(lam / n, R), 1);
+  }
   ev.sort((x, y) => x.t - y.t);
-  let ot = false;
-  if (h === a) { ot = true; const side = R() < g.q ? 'H' : 'A'; ev.push({ t: 1, side, pts: L.ot, ot: true }); if (side === 'H') h += L.ot; else a += L.ot; }
-  g._res = { s, h, a, ot, ev, win: h > a ? 'H' : 'A', total: h + a };
-  return g._res;
+  g._sl[j] = { s, ev };
+  return ev;
 }
-// where a game is at time t: { st: 'soon' | 'live' | 'final' | 'wait' (over, the seed not in yet), h, a, clock text }
+// the score after minutes 0..j (null while a seed is missing; asks for the missing ones)
+export function scoreThrough(g, j) {
+  let h = 0, a = 0, miss = false;
+  for (let x = 0; x <= j; x++) { const ev = slice(g, x); if (!ev) { ask(kMinOf(g) + x); miss = true; continue; } for (const e of ev) { if (e.side === 'H') h += e.pts; else a += e.pts; } }
+  return miss ? null : { h, a };
+}
+// the whole game: final score and every scoring play, or null while a seed is unknown
+export function result(g) {
+  const n = g.L.dur, sc = scoreThrough(g, n - 1);
+  if (!sc) return null;
+  let { h, a } = sc, ot = false;
+  const ev = []; for (let j = 0; j < n; j++) ev.push(...slice(g, j));
+  if (h === a) {
+    const s = seedOf(kMinOf(g) + n); if (s === undefined) { ask(kMinOf(g) + n); return null; }
+    ot = true; const side = rng(hash('ot', s, g.id))() < g.q ? 'H' : 'A'; ev.push({ t: 1, side, pts: g.L.ot, ot: true }); if (side === 'H') h += g.L.ot; else a += g.L.ot;
+  }
+  return { h, a, ot, ev, win: h > a ? 'H' : 'A', total: h + a };
+}
+// the minute of the game being played at t (-1 before kick-off, dur after the end)
+export const minuteAt = (g, t = now()) => (t < g.k ? -1 : Math.min(g.L.dur, Math.floor((t - g.k) / MIN)));
+// where a game is at time t: { st: 'soon' | 'live' | 'final' | 'wait' (a seed not in yet), h, a, clock text }
 export function state(g, t = now()) {
   if (t < g.k) return { st: 'soon', h: 0, a: 0 };
-  const res = result(g);
-  if (!res) { ask(g.k / MIN); return { st: t >= g.end ? 'wait' : 'live', h: 0, a: 0, clock: 'Starting' }; }
-  const f = Math.min(1, (t - g.k) / (g.end - g.k));
-  if (f >= 1) return { st: 'final', h: res.h, a: res.a, ot: res.ot, clock: res.ot ? `Final/${g.L.otName}` : 'Final' };
-  let h = 0, a = 0; for (const e of res.ev) if (!e.ot && e.t <= f) { if (e.side === 'H') h += e.pts; else a += e.pts; }
+  if (t >= g.end) {
+    const res = result(g);
+    return res ? { st: 'final', h: res.h, a: res.a, ot: res.ot, clock: res.ot ? `Final/${g.L.otName}` : 'Final' } : { st: 'wait', h: 0, a: 0 };
+  }
+  const j = minuteAt(g, t), f = (t - g.k) / (g.end - g.k);
+  let h = 0, a = 0;
+  for (let x = 0; x <= j; x++) { const ev = slice(g, x); if (!ev) { ask(kMinOf(g) + x); return { st: 'live', h: 0, a: 0, clock: 'Starting', stale: true }; } for (const e of ev) if (e.t <= f) { if (e.side === 'H') h += e.pts; else a += e.pts; } }
   const per = g.L.per, pi = Math.min(per.length - 1, Math.floor(f * per.length));
   return { st: 'live', h, a, clock: per[pi] + (g.L.sport === 'baseball' ? '' : ' ' + Math.max(0, Math.ceil((1 - (f * per.length - pi)) * 15)) + "'") };
 }
 // a leg's outcome: 'win' | 'lose' | null (not decided yet)
 export function legResult(leg) {
   const g = gameById(leg[0]); if (!g) return 'void';
-  const st = state(g); if (st.st !== 'final') return null;
-  const res = result(g), p = leg[1];
+  if (now() < g.end) return null;
+  const res = result(g); if (!res) return null;
+  const p = leg[1];
   if (p === 'H' || p === 'A') return res.win === p ? 'win' : 'lose';
   const line = +leg[2];
   return (p === 'O' ? res.total > line : res.total < line) ? 'win' : 'lose';
+}
+
+// ---------- live chances ----------
+// the remaining scoring of one side over a share r of the game (array index = points)
+function restPmf(L, lam, lam2, r) {
+  if (r <= 0) return [1];
+  if (L.sport === 'football') { const pt = poisson(lam * r, 12), pf = poisson(lam2 * r, 9), out = new Array(7 * 12 + 3 * 9 + 1).fill(0); for (let a = 0; a <= 12; a++) for (let b = 0; b <= 9; b++) out[7 * a + 3 * b] += pt[a] * pf[b]; return out; }
+  if (L.sport === 'basketball') { const m = lam * r; return m < 20 ? poisson(m, Math.ceil(m + 8 * Math.sqrt(m) + 10)) : poissonBig(m, Math.max(0, Math.floor(m - 7 * Math.sqrt(m))), Math.ceil(m + 7 * Math.sqrt(m))); }
+  return poisson(lam * r, 25);
+}
+// chances once minute j has been played: { pHome, pOver, h, a } (j = -1: before kick-off); null while a seed is missing
+const chanceCache = new Map();
+export function chances(g, j) {
+  if (j < 0) return { pHome: g.pHome, pOver: g.pOver, h: 0, a: 0 };
+  const sc = scoreThrough(g, Math.min(j, g.L.dur - 1)); if (!sc) return null;
+  const key = `${g.id}|${j}|${sc.h}|${sc.a}`;
+  if (chanceCache.has(key)) return chanceCache.get(key);
+  const L = g.L, r = Math.max(0, (L.dur - 1 - j) / L.dur), X = restPmf(L, g.lamH, g.lam2H, r), Y = restPmf(L, g.lamA, g.lam2A, r);
+  let pH = 0, pO = 0;
+  for (let x = 0; x < X.length; x++) { const px = X[x]; if (px < 1e-12) continue;
+    for (let y = 0; y < Y.length; y++) { const p = px * Y[y]; if (p < 1e-14) continue;
+      const hh = sc.h + x, aa = sc.a + y;
+      if (hh > aa) { pH += p; if (hh + aa > g.line) pO += p; } else if (hh === aa) { pH += p * g.q; if (hh + aa + L.ot > g.line) pO += p; } else if (hh + aa > g.line) pO += p;
+    } }
+  const out = { pHome: Math.min(1, pH), pOver: Math.min(1, pO), h: sc.h, a: sc.a };
+  if (chanceCache.size > 3000) chanceCache.clear();
+  chanceCache.set(key, out);
+  return out;
+}
+// the home side's chance after each minute so far (for the chart): [pregame, after minute 0, ...]
+export function chanceTrail(g, t = now()) {
+  const last = Math.min(g.L.dur - 1, minuteAt(g, t)), out = [g.pHome]; // (through the minute being played: its chance is what the price shows)
+  for (let j = 0; j <= last; j++) { const c = chances(g, j); if (!c) break; out.push(c.pHome); }
+  const res = t >= g.end ? result(g) : null; if (res) out.push(res.win === 'H' ? 1 : 0);
+  return out;
+}
+// the live market of a game at t: { j, c chances, P prices (null = that side is closed) } or null (not live / no data)
+export const LIVE_MIN_PRICE = 1.05;
+export function liveMarket(g, t = now(), m = margin()) {
+  const j = minuteAt(g, t);
+  if (j < 0 || j >= g.L.dur || t >= g.end - 3000) return null;
+  const c = chances(g, j); if (!c) return null;
+  const pr = (p) => { const d = price(p, m); return p > 0.005 && 1 / (p * (1 + m)) >= LIVE_MIN_PRICE ? d : null; };
+  return { j, c, P: { H: pr(c.pHome), A: pr(1 - c.pHome), O: pr(c.pOver), U: pr(1 - c.pOver) } };
 }
 
 // ---------- fixtures lists for the site ----------
@@ -220,53 +292,62 @@ export function quote(legs, stake) {
   const o = Math.round(legs.reduce((a, l) => a * l[3], 1) * 100) / 100;
   return { o, win: Math.min(MAX_PAYOUT, Math.floor(stake * o)) };
 }
-// legs: [[game id, pick]]; '' or an error
-export function place(picks, stake) {
+// a bet: one leg [game id, pick, line, odds, j?]; j = the minute of the game a live bet was placed in (none = before
+// kick-off). A leg placed outside its window (a changed clock) is void and the stake comes back.
+function legOk(bet, leg) {
+  const g = gameById(leg[0]); if (!g) return false;
+  if (now() - g.end > SEED_KEEP) return false; // (too old to look up)
+  if (Number.isInteger(leg[4])) return bet.t >= g.k + leg[4] * MIN && bet.t < g.k + (leg[4] + 1) * MIN && bet.t < g.end;
+  return bet.t < g.k;
+}
+// the price of a pick right now: { d odds, j live minute | undefined } or an error string
+export function quoteNow(id, pick, t = now()) {
+  const g = gameById(id);
+  if (!g || !/^[HAOU]$/.test(pick)) return 'That market is gone';
+  if (t < g.k - 5000) return { d: prices(g)[pick] };
+  if (t < g.k) return 'Betting reopens once the game is under way';
+  const lm = liveMarket(g, t);
+  if (!lm) return t >= g.end - 3000 ? 'That game is over' : 'Odds are updating: try again in a moment';
+  if (!lm.P[pick]) return 'That side is closed: it is all but decided';
+  return { d: lm.P[pick], j: lm.j };
+}
+// picks: [[game id, pick]] (one); '' or an error. `seen` = the odds the player was shown: a move against them refuses.
+export function place(picks, stake, seen) {
   if (!ctx?.ready?.()) return 'Still loading your account';
   stake = Math.floor(+stake || 0);
   if (!picks.length) return 'Pick something first';
-  if (picks.length > MAX_LEGS) return `Parlays are ${MAX_LEGS} legs at most`;
+  if (picks.length > MAX_LEGS) return 'One pick per bet';
   if (stake < MIN_STAKE) return `The smallest bet is $${MIN_STAKE}`;
   if (stake > MAX_STAKE) return `The biggest bet is $${MAX_STAKE.toLocaleString('en-US')}`;
   if (openBets().length >= MAX_OPEN) return `You have ${MAX_OPEN} open bets: wait for some to settle`;
-  const t = now(), seen = new Set(), legs = [];
-  for (const [id, pick] of picks) {
-    const g = gameById(id);
-    if (!g || !/^[HAOU]$/.test(pick)) return 'That market is gone';
-    if (t >= g.k - 5000) return `Betting on ${teamShort(g, 'H')} vs ${teamShort(g, 'A')} closed at kick-off`;
-    if (seen.has(id)) return 'A parlay takes one pick per game';
-    seen.add(id);
-    legs.push([id, pick, g.line, prices(g)[pick]]);
-  }
-  const q = quote(legs, stake);
+  const t = now(), [id, pick] = picks[0], q0 = quoteNow(id, pick, t);
+  if (typeof q0 === 'string') return q0;
+  if (Number.isFinite(seen) && q0.d < seen - 0.004) return `The odds moved to ${q0.d.toFixed(2)}: check and place again`;
+  const g = gameById(id), leg = [id, pick, g.line, q0.d];
+  if (q0.j !== undefined) leg.push(q0.j);
+  const q = quote([leg], stake);
   if (Math.floor(ctx.bank()) < stake) return 'Not enough in your bank (bets come out of the bank)';
-  if (!ctx.pay(stake, legs.length > 1 ? `Sportsbook: ${legs.length}-leg parlay` : 'Sportsbook bet')) return 'Not enough in your bank';
-  B.b.unshift({ i: 'k' + (++B.n).toString(36) + t.toString(36).slice(-4), s: stake, o: q.o, t: Math.round(t), l: legs, r: 0, w: 0 });
+  if (!ctx.pay(stake, q0.j !== undefined ? 'Sportsbook: live bet' : 'Sportsbook bet')) return 'Not enough in your bank';
+  B.b.unshift({ i: 'k' + (++B.n).toString(36) + t.toString(36).slice(-4), s: stake, o: q.o, t: Math.round(t), l: [leg], r: 0, w: 0 });
   trim(); dirty = true; ctx.save?.();
   return '';
 }
 function trim() { const open = B.b.filter((x) => !x.r), done = B.b.filter((x) => x.r).slice(0, KEEP_SETTLED); B.b = [...open, ...done].sort((x, y) => y.t - x.t); }
-// a leg's game kicked off before the bet was placed (a changed clock): void
 export function settle() {
   if (!ctx?.ready?.()) return;
   let any = false;
   for (const bet of B.b) {
     if (bet.r) continue;
-    let lost = false, wait = false, void_ = false;
-    for (const leg of bet.l) {
-      const g = gameById(leg[0]);
-      if (!g || bet.t >= g.k) { void_ = true; continue; }
-      if (now() - g.end > SEED_KEEP) { void_ = true; continue; } // (too old to look up: the stake back)
-      const r = legResult(leg);
-      if (r === null) { wait = true; ask(g.k / MIN); } else if (r === 'lose') lost = true;
-    }
-    if (lost) { bet.r = 2; bet.w = 0; any = true; ctx.feed?.(`Sportsbook: your ${bet.l.length > 1 ? bet.l.length + '-leg parlay' : 'bet'} lost ($${bet.s.toLocaleString('en-US')})`); continue; }
+    let lost = false, wait = false;
+    const ok = bet.l.map((leg) => legOk(bet, leg));
+    bet.l.forEach((leg, i) => { if (!ok[i]) return; const r = legResult(leg); if (r === null) wait = true; else if (r === 'lose') lost = true; });
+    if (lost) { bet.r = 2; bet.w = 0; any = true; ctx.feed?.(`Sportsbook: your bet lost ($${bet.s.toLocaleString('en-US')})`); continue; }
     if (wait) continue;
-    if (void_ && bet.l.every((leg) => { const g = gameById(leg[0]); return !g || bet.t >= g.k || now() - g.end > SEED_KEEP; })) { bet.r = 3; bet.w = bet.s; ctx.addBank(bet.s, 'Sportsbook: bet voided, stake back'); any = true; continue; }
-    // won (void legs count as odds 1)
-    const o = bet.l.reduce((a, leg) => { const g = gameById(leg[0]); return a * (!g || bet.t >= g.k || now() - g.end > SEED_KEEP ? 1 : leg[3]); }, 1);
+    if (!ok.some(Boolean)) { bet.r = 3; bet.w = bet.s; ctx.addBank(bet.s, 'Sportsbook: bet voided, stake back'); any = true; continue; }
+    const o = bet.l.reduce((a, leg, i) => a * (ok[i] ? leg[3] : 1), 1); // (void legs of an old multi-leg bet count as odds 1)
     bet.r = 1; bet.w = Math.min(MAX_PAYOUT, Math.floor(bet.s * o)); any = true;
-    ctx.addBank(bet.w, bet.l.length > 1 ? 'Sportsbook: parlay won' : 'Sportsbook: bet won');
+    ctx.addBank(bet.w, 'Sportsbook: bet won');
+    ctx.feed?.(`Sportsbook: your bet won $${bet.w.toLocaleString('en-US')}`);
   }
   if (any) { trim(); dirty = true; ctx.save?.(); }
 }

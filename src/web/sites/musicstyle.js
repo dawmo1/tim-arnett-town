@@ -63,7 +63,22 @@ const CSS = `
 .bt .btGame { display: grid; gap: 6px; background: var(--wk-card); border: 1px solid var(--wk-line); border-radius: 6px; padding: 10px 12px; }
 .bt .btHd { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--wk-muted); letter-spacing: .5px; text-transform: uppercase; }
 .bt .btHd .live { color: #ff5a5f; font-weight: 700; }
-.bt .btTeams { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 8px; align-items: center; }
+.bt .btTeams { display: grid; grid-template-columns: 1fr auto 74px auto; gap: 6px 8px; align-items: center; }
+.bt .btGame.isLive { border-color: rgba(255,90,95,.55); }
+.bt .btPct { display: grid; gap: 3px; }
+.bt .btPct b { font: 800 18px/1 'Barlow Condensed', sans-serif; text-align: right; }
+.bt .btPct i { display: block; height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
+.bt .btPct i span { display: block; height: 100%; background: var(--wk-accent); transition: width .6s; }
+.bt .btTotRow { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--wk-line); padding-top: 6px; }
+.bt .btTot { font-size: 14px; color: var(--wk-muted); }
+.bt .btOU { display: flex; gap: 6px; }
+.bt .btChart { display: grid; gap: 2px; }
+.bt .btChart small, .bt .btWait { font-size: 11px; color: var(--wk-muted); letter-spacing: .4px; text-transform: uppercase; }
+.bt .btChart svg { width: 100%; height: 46px; }
+.bt .btChart .mid { stroke: rgba(255,255,255,.15); stroke-dasharray: 3 3; }
+.bt .btChart .ln { fill: none; stroke: var(--wk-accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.bt .btChart .dot { fill: var(--wk-accent); }
+.bt .btMoved { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: #ffb4b4; font-size: 14px; }
 .bt .btTeam { font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bt .btTeam small { font-weight: 400; color: var(--wk-muted); font-size: 12px; margin-left: 4px; }
 .bt .btScore { font: 800 22px/1 'Barlow Condensed', sans-serif; min-width: 30px; text-align: right; }
@@ -80,5 +95,5 @@ const CSS = `
 .bt .btSum .wkInput { max-width: 160px; }
 .bt .btBet { display: grid; gap: 4px; background: var(--wk-card); border: 1px solid var(--wk-line); border-radius: 6px; padding: 10px 12px; }
 .bt .btBet.won { border-color: #2f9e5b; } .bt .btBet.lost { opacity: .7; }
-@media (max-width: 520px) { .bt .btOdd { min-width: 60px; font-size: 15px; } .bt .btTeam { font-size: 15px; } }
+@media (max-width: 520px) { .bt .btOdd { min-width: 58px; font-size: 15px; } .bt .btTeam { font-size: 15px; } .bt .btTeams { grid-template-columns: 1fr auto 54px auto; } }
 `;
