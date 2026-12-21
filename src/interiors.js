@@ -13,6 +13,7 @@ import { buildCarMesh, freeCarMesh } from './carmodel.js';
 import { stores, hallStore } from './economy.js';
 import { buildShop } from './walkin.js';
 import { furnish, BRANDS } from './furnstore.js';
+import { mergeStatic, dropStatic } from './city/kit.js';
 
 const DEPTH = 400; // the casino room sits this far under the street
 const NEAR = 130, FAR = 170; // storefronts are built within NEAR m of you and removed past FAR
@@ -44,6 +45,9 @@ const LOOK = { rob: [0xd8cfc0, 0xc62828, '#c62828'], guns: [0x6d5f52, 0x212121, 
 let S = null;
 const keep = (x) => { x.userData.keep = true; return x; };
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return keep(t); }
+// (main.js prewarmShaders: the shops' and casino's materials, compiled behind the loading pictures)
+export const warmMats = () => [GLASS, COOLER, MIRROR, basic(0xffffff), mat(0xffffff), ...Object.values(shared()).filter((m) => m?.isMaterial)];
+export const warmInst = () => [shared().glow];
 function shared() {
   if (S) return S;
   const carpet = canvasTex(128, 128, (x) => {
@@ -458,6 +462,9 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   }
   const owner = `shop_${Math.round(x)}_${Math.round(y)}_${Math.round(z)}`;
   addBoxes(owner, boxes);
+  // the shell, shelves, counter and trim: one mesh per material (city/kit.js); what moves or is swapped stays its own
+  g.name = 'shop:' + kind;
+  mergeStatic(g, { keep: [spin, store.tag, fx?.turn, fx?.car, ...(fx?.beams || []).map((b) => b.m)] });
   return { kind, store, group: g, owner, x, y, z, w, d, cs, sn, clerk, people, counter, spots, seats, spin, fx, under, exit: under ? { x: wx(0, -d / 2 + 1.4), z: wz(0, -d / 2 + 1.4) } : null, ly: ins ? CH - 0.4 : undefined };
 }
 // A bar fitted to a real building's room (from a 6 m wide shotgun bar to a wide corner tavern), the doorway at local x
@@ -540,7 +547,7 @@ function drop(R) {
   for (const c of R.fx?.cars || []) { c.parent?.remove(c); freeCarMesh(c); }
   if (R.fx?.cars) R.fx.cars = null;
   for (const p of R.people) { disposeCharacter(p.ch); R.group.remove(p.ch.g); }
-  scene.remove(R.group);
+  dropStatic(R.group); scene.remove(R.group);
   // free what this shop made: box geometry, sign textures, the $ sprite's material (shared materials and the $ texture stay)
   R.group.traverse((m) => {
     if (m.isSprite) m.material.dispose();
@@ -655,13 +662,20 @@ export function updateRoom(dt, me, threat) {
   if (room?.spin) room.spin.rotation.z += dt * 1.6;
   const act = new Set(built); if (room?.under || room?.hall) act.add(room);
   for (const R of halls) if (R.shop && Math.hypot(R.x - px, R.z - pz) < 60) act.add(R); // (the walk-in shops in region models)
-  for (const R of act) for (const p of R.people) {
+  for (const R of act) {
+  // a shop you're not in, over 45 m off: its people are posed a quarter as often (with the time they missed)
+  const far = R !== room && Math.hypot(R.x - px, R.z - pz) > 45;
+  for (const p of R.people) {
+    let dtp = dt;
+    if (far) { p.acc = (p.acc || 0) + dt; if ((p.tick = ((p.tick || 0) + 1) & 3)) continue; dtp = Math.min(0.2, p.acc); }
+    p.acc = 0;
     // (in the casino a gun in your hand isn't enough: everyone walks round with one. Pointing it, or a robbery, is)
     const scared = threat && Math.hypot(threat.x - p.x, threat.z - p.z) < 30 && (R.kind !== 'casino' || threat.aiming || R.held || R.store.alarm);
-    if (p.dead) { animateCharacter(p.ch, dt, { dead: true }); continue; } // shot (main.js hurtShopper): lies where they fell
+    if (p.dead) { animateCharacter(p.ch, dtp, { dead: true }); continue; } // shot (main.js hurtShopper): lies where they fell
     let st = p === R.clerk && R.held ? clerkHeldUp(R) : scared && p !== R.clerk ? { cower: true } : p.pose === 'chat' ? { chat: true } : p.pose === 'browse' ? { look: Math.sin(performance.now() / 900 + p.lx) * 0.6 } : {};
     if (p === R.clerk && R.clerkAct) { const a = clerkAct(R); if (a) st = { act: a }; } // taking your cash, handing the goods (or the bag) over
-    animateCharacter(p.ch, dt, st);
+    animateCharacter(p.ch, dtp, st);
+  }
   }
 }
 // held up: hands go up, then the clerk scoops the till into a bag, shaking

@@ -348,6 +348,19 @@ const CMDS = {
     rxSample(5000).then((b) => print(`received ≈ ${(b / 1024 / 5).toFixed(1)} KB/s (${(b / 1024).toFixed(0)} KB in 5 s)`));
     for (const n of notes) print(n, 'err');
   } },
+  perf: { a: 1, help: 'This game\'s frame: draw calls, frame times, shader programs, late shader compiles, what draws most', run() {
+    const p = C.perf(), f = (n) => n.toFixed(1);
+    print(`draw calls ${p.calls} a frame (all passes)  ·  triangles ${Math.round(p.tris / 1000)}k  ·  programs ${p.programs}  ·  geometries ${p.geometries}  ·  textures ${p.textures}${p.heapMB != null ? `  ·  heap ${p.heapMB} MB` : ''}`);
+    print(`frame ms over the last ${p.frames}: avg ${f(p.frameAvg)} (${p.frameAvg ? Math.round(1000 / p.frameAvg) : 0} fps)  ·  95% under ${f(p.frameP95)}  ·  worst ${f(p.frameMax)}`);
+    print(`late shader compiles (after the loading pictures): ${p.lateN}`, p.lateN ? 'err' : 'dim');
+    for (const e of p.late.slice(-10)) print(`  ${e.t} s  ${e.prog ? e.prog + '  ·  ' : ''}${e.mat}  ·  on ${e.obj}`, 'dim');
+    print('counting draws by owner for 2 frames…', 'dim');
+    C.drawOwners().then((r) => {
+      if (!r) return;
+      print(`main pass ${Math.round(r.mainTotal)}: ${r.main.slice(0, 10).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+      print(`shadow pass ${Math.round(r.shadowTotal)}: ${r.shadow.slice(0, 10).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+    });
+  } },
   ghosts: { a: 1, help: 'Every player record online, and why each one is or isn\'t on your screen', run() {
     const rows = C.ghosts();
     if (!rows.length) return print('No other player records.');

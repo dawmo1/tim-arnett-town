@@ -17,6 +17,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as W from './world.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { addScripted, dropScripted, soldierFight } from './npc.js';
+import { STATIC_LAYER, staticChangedIn } from './shadowcache.js';
 
 // ---------- the island: 20 m cells flood-filled from Quarters One (rows [j, i0, i1, i0, i1, ...], cell centre i*20, j*20) ----------
 const ZONE = [[0,136,136],[1,129,141,143,144],[2,125,146,178,184],[3,118,147,177,184],[4,115,150,177,185],[5,113,154,177,186],[6,109,172,177,194],[7,105,172,177,194],[8,102,173,176,195],[9,98,200,206,210],[10,95,201,206,210],[11,91,202,205,211],[12,84,86,88,213],[13,83,213],[14,81,211],[15,78,210],[16,78,157,159,210],[17,78,211],[18,77,212],[19,77,213],[20,77,214],[21,75,215,218,219],[22,75,220],[23,74,220],[24,74,221],[25,74,223],[26,74,223],[27,74,224],[28,74,229],[29,74,230],[30,73,230],[31,55,57,62,63,71,235],[32,55,57,61,63,71,236],[33,53,65,70,237],[34,49,241],[35,49,242],[36,48,243],[37,47,244],[38,46,166,170,248],[39,47,166,170,249],[40,50,161,172,250],[41,51,160,179,255],[42,51,159,180,255],[43,51,158,181,256],[44,52,157,183,258],[45,52,156,184,257],[46,53,156,185,256],[47,54,156,186,255],[48,54,156,187,255],[49,54,155,188,255],[50,55,153,189,255],[51,55,153,190,255],[52,55,153,191,199,201,255],[53,55,61,64,153,192,198,202,253],[54,55,61,65,153,192,197,203,252],[55,55,61,73,154,193,198,202,252],[56,54,61,74,154,195,199,201,250],[57,53,63,75,155,196,249],[58,53,63,75,155,197,248],[59,58,63,75,154,199,247],[60,59,64,75,153,199,246],[61,59,63,75,153,200,246],[62,62,62,77,153,201,245],[63,78,153,202,245],[64,78,152,203,245],[65,111,151,204,244],[66,113,150,205,244],[67,113,149,206,243],[68,144,146,210,243],[69,212,244],[70,212,242],[71,220,241],[72,221,236],[73,222,236],[74,223,235]];
@@ -40,6 +41,8 @@ export function initArsenal(c) { ctx = c; scene = c.scene; }
 
 // ---------- materials ----------
 let M = null;
+// (for main.js prewarmShaders: the base's materials, compiled behind the loading pictures, not at the gate)
+export const warmMats = () => Object.values(mats()).filter((m) => m?.isMaterial);
 function mats() {
   if (M) return M;
   const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.05, ...o });
@@ -154,6 +157,7 @@ class Kit {
       const mesh = new THREE.Mesh(geo, mat);
       const see = mat.transparent || mat === M.lamp || mat === M.redLamp;
       mesh.castShadow = !see; mesh.receiveShadow = !mat.transparent;
+      if (mesh.castShadow || mesh.receiveShadow) mesh.layers.set(STATIC_LAYER); // (buildings: their shadow is drawn into the cached static map, shadowcache.js; the moving parts in `extra` stay on layer 0)
       g.add(mesh);
     }
     for (const o of this.extra) g.add(o);
@@ -449,6 +453,7 @@ export function updateArsenal(dt, nowMs) {
     if (!a && d < BUILD_R && W.tiles.has(`${Math.floor(A.x / 200)}_${Math.floor(A.z / 200)}`) && W.roadsReady(A.x, A.z, 60)) {
       const b = A.build(); if (!b) continue;
       const g = b.k.build('arsenal-' + A.id); scene.add(g);
+      g.userData.box = new THREE.Box3().setFromObject(g); staticChangedIn(g.userData.box);
       addBoxes('ars-' + A.id, b.k.boxes);
       a = { A, b, g, men: null, beams: [] };
       for (const s of b.spots) { // searchlight beams: a long faint cone, swept slowly at night
@@ -458,7 +463,7 @@ export function updateArsenal(dt, nowMs) {
       }
       built.set(A.id, a);
     } else if (a && d > DROP_R) {
-      dropMen(a); scene.remove(a.g); removeBoxes('ars-' + A.id);
+      dropMen(a); scene.remove(a.g); removeBoxes('ars-' + A.id); staticChangedIn(a.g.userData.box);
       a.g.traverse((o) => { if (o.geometry && o.geometry !== coilG) o.geometry.dispose(); });
       built.delete(A.id); continue;
     }

@@ -141,10 +141,13 @@ function headCol(v) {
   return v._xen[1];
 }
 // Real lights by graphics level: two spots per car (one per headlamp). Low: only your own car, no light-bar lights.
-export function setLightQuality(qq) {
+// slotsQ: the level whose number of light slots to use (default qq). The number of lights is part of every lit shader, so a
+// change recompiles them all: auto quality stepping Medium <-> High keeps High's slots (the spare ones stay dark)
+export function setLightQuality(qq, slotsQ = qq) {
   quality = qq;
   if (!scene) return;
-  const ns = qq === 'low' ? 2 : qq === 'medium' ? 6 : 8, nb = qq === 'low' ? 0 : qq === 'medium' ? 2 : 3;
+  const ns = slotsQ === 'low' ? 2 : slotsQ === 'medium' ? 6 : 8, nb = slotsQ === 'low' ? 0 : slotsQ === 'medium' ? 2 : 3;
+  if (ns === spots.length && nb === bars.length) return;
   for (const l of spots) { scene.remove(l, l.target); l.dispose(); }
   for (const l of bars) { scene.remove(l); l.dispose(); }
   spots = []; bars = [];

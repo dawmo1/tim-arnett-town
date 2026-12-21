@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { makeBox } from './city/collide.js';
 import { makeCharacter, randomLook, placeCharacter, mat } from './character.js';
 import { textTexture } from './util.js';
+import { mergeStatic } from './city/kit.js';
 
 export const IN = 0.3; // the room's walls stand this far inside the facade
 const DOOR_W = 1.9, DOOR_H = 2.45;
@@ -92,6 +93,8 @@ export function cutShopDoors(shops, root) {
 const basics = new Map(), basic = (c) => basics.get(c) || basics.set(c, new THREE.MeshBasicMaterial({ color: c })).get(c);
 const keep = (x) => { x.userData.keep = true; return x; };
 let SH = null; // shared shapes and materials (never disposed: userData.keep)
+export const warmMats = () => Object.values(shared()).filter((m) => m?.isMaterial); // (main.js prewarmShaders)
+export const warmInst = () => [shared().goods, shared().glow]; // (drawn instanced, with a colour each)
 function shared() {
   if (SH) return SH;
   const std = (o) => keep(new THREE.MeshStandardMaterial(o));
@@ -233,5 +236,6 @@ export function buildShop(scene, st, s) {
     person(randomLook(), (W2 - 1.4) * (Math.random() < 0.5 ? -1 : 1), front + 2.5, Math.random() * 6, 'browse');
   }
   many(items, sh.unit, sh.goods);
+  g.name = 'shop:' + kind; mergeStatic(g); // (one mesh per material: city/kit.js; the people stay as they are)
   return { group: g, boxes, people, clerk, counter, spots: [], seats: [], tagAt: [dx, h + 1.7, front - IN - 0.8] }; // tagAt: the '$' over the door, outside
 }

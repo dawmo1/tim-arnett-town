@@ -17,6 +17,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as W from './world.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { addHall, removeHall } from './interiors.js';
+import { STATIC_LAYER, staticChangedIn } from './shadowcache.js';
 
 export const NAME = 'Davenport Bank';
 const X0 = 127.5, X1 = 154.5, Z0 = 144, Z1 = 170, CX = 141, CZ = 157; // the hall's inside faces
@@ -406,14 +407,30 @@ export function build(scene) {
   boxes.push(makeBox(smid, Z1 - 0.05, 1, 0, (STAFF[1] - STAFF[0]) / 2, 0.08, F - 0.5, STAFF[2] + 0.5));
   addBoxes('bank-hall', boxes);
   const R = addHall({ name: NAME, kind: 'hall', x: CX, z: CZ, w: X1 - X0, d: Z1 - Z0, rot: 0, y: F, ly: 9.2, light: [0xffeed2, 34] });
-  HB = { g, R, F, staff };
+  // its shadow-map share (VSM draws receivers too) goes in the cached static map, not every frame's pass
+  g.traverse((o) => { if (o.isMesh && (o.castShadow || o.receiveShadow)) o.layers.set(STATIC_LAYER); });
+  g.updateMatrixWorld(true);
+  HB = { g, R, F, staff, box: new THREE.Box3().setFromObject(g) };
+  HB.g.visible = false; view(camAt.x, camAt.y, camAt.z, true);
   return HB;
+}
+// The hall is only drawn while the camera could see into it: inside (or just round it), or out front, where the
+// front doorway (the only opening: the Main St windows are painted sky inside a solid landmark wall) looks in.
+// From anywhere else the landmark's outer walls hide all of it, but it used to be drawn and shadow-cast all the same.
+const camAt = { x: 0, y: 0, z: 0 };
+export function view(x, y, z, force = false) {
+  camAt.x = x; camAt.y = y; camAt.z = z;
+  if (!HB) return;
+  const inside = x > X0 - 3 && x < X1 + 3 && z > Z0 - 3 && z < Z1 + 3 && y < HB.F + HH + 3 && y > HB.F - 30;
+  const front = z < Z0 + 0.5 && Math.hypot(x - CX, z - Z0) < 70;
+  const on = inside || front;
+  if (on !== HB.g.visible || force) { HB.g.visible = on; staticChangedIn(HB.box); }
 }
 // heistbank.js: hide the shut staff door while its own working one hangs there
 export function staffDoor(on) { if (HB) HB.staff.visible = on; }
 export function drop() {
   if (!HB) return;
-  removeBoxes('bank-hall'); removeHall(HB.R);
+  removeBoxes('bank-hall'); removeHall(HB.R); if (HB.g.visible) staticChangedIn(HB.box);
   HB.g.parent?.remove(HB.g); HB.g.traverse((o) => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); });
   HB = null;
 }
