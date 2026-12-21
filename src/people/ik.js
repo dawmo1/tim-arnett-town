@@ -1,0 +1,102 @@
+// Hands that touch things (Phase 10, ANI-05): a two-bone IK for the arms, run after the pose is written. The pose puts the
+// hand roughly where it should be; this pulls it onto the exact spot (a counter top, a car door's handle, a door, the mouth,
+// the card table) by bending the elbow to the right length and swinging the upper arm at it, faded in and out by a weight.
+//
+// Targets come either from the caller (st.ik = { L, R }, each a world point { x, y, z, w? } or a spot relative to the body
+// { f (m forward), u (m up from the feet), s (m to the left), w? }, or 'mouth' / 'ear'), or from the action playing (ACT:
+// paying at a counter, taking a bag, opening a car door, shouldering a door, eating and drinking, the chips at a table),
+// so NPCs and other players doing those actions get it too at no network cost. Only while an action (or st.ik) asks for
+// it: nothing runs for everyone else, and nothing allocates.
+import * as THREE from 'three';
+
+const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), T = new THREE.Vector3(), N = new THREE.Vector3();
+const u1 = new THREE.Vector3(), u2 = new THREE.Vector3(), q = new THREE.Quaternion(), qp = new THREE.Quaternion(), qw = new THREE.Quaternion();
+const sm = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const bell = (k, a, b) => sm((k - a) / 0.15) * sm((b - k) / 0.15); // in by a, out by b
+
+// rotate bone b by the world rotation r (keeping its parent): b.world = r * b.world
+function turnWorld(b, r) {
+  b.getWorldQuaternion(qw); qw.premultiply(r);
+  b.parent.getWorldQuaternion(qp);
+  b.quaternion.copy(qp.invert().multiply(qw));
+  b.updateMatrixWorld(true);
+}
+
+// Put the hand (side 'L' | 'R') at the world point (tx, ty, tz), weight w 0..1. The elbow bends in the plane it's already
+// bent in (the pose's own bend picks which way it points); a straight arm bends outward and down.
+export function reach(ch, side, tx, ty, tz, w = 1) {
+  if (!(w > 0.001) || !ch.bones) return;
+  const up = ch.bones['upper_arm' + side], lo = ch.bones['forearm' + side], hd = ch.bones['hand' + side];
+  if (!up || !lo || !hd) return;
+  up.getWorldPosition(A); lo.getWorldPosition(B); hd.getWorldPosition(C);
+  T.set(tx, ty, tz);
+  if (w < 1) T.lerpVectors(C, T, w);
+  const l1 = A.distanceTo(B), l2 = B.distanceTo(C);
+  if (l1 < 1e-4 || l2 < 1e-4) return;
+  const d = Math.min(l1 + l2 - 1e-3, Math.max(Math.abs(l1 - l2) + 1e-3, A.distanceTo(T)));
+  // 1. the elbow: the angle at B that makes the shoulder-to-hand distance d
+  u1.subVectors(A, B).normalize(); u2.subVectors(C, B).normalize();
+  const cur = Math.acos(Math.max(-1, Math.min(1, u1.dot(u2))));
+  const want = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2))));
+  N.crossVectors(u1, u2);
+  if (N.lengthSq() < 1e-8) { // a straight arm: bend about the body's sideways axis
+    N.set(side === 'L' ? 1 : -1, 0, 0).applyQuaternion(ch.g.getWorldQuaternion(qw)).cross(u1);
+    if (N.lengthSq() < 1e-8) N.set(0, 1, 0);
+  }
+  N.normalize();
+  q.setFromAxisAngle(N, cur - want); // (closing the angle at B rotates the forearm towards the upper arm)
+  turnWorld(lo, q);
+  // 2. the shoulder: swing the whole arm so the hand points at the target
+  hd.getWorldPosition(C);
+  u1.subVectors(C, A).normalize(); u2.subVectors(T, A).normalize();
+  q.setFromUnitVectors(u1, u2);
+  turnWorld(up, q);
+}
+
+// a spot given relative to the body, or by name, to world coordinates (into out)
+const out = new THREE.Vector3(), hq = new THREE.Quaternion();
+function resolve(ch, side, t) {
+  if (typeof t === 'string') { // 'mouth' / 'ear': off the head bone
+    const h = ch.bones.head; if (!h) return null;
+    h.getWorldPosition(out); ch.g.getWorldQuaternion(hq);
+    if (t === 'mouth') out.add(N.set(0, -0.03, 0.12).applyQuaternion(hq));
+    else out.add(N.set(side === 'L' ? 0.1 : -0.1, 0.02, 0.02).applyQuaternion(hq));
+    return out;
+  }
+  if (t.x !== undefined) return out.set(t.x, t.y, t.z);
+  const g = ch.g; g.getWorldQuaternion(hq);
+  out.set(t.s || 0, t.u || 0, t.f || 0).applyQuaternion(hq).add(g.getWorldPosition(N));
+  return out;
+}
+
+// Where each action puts the hands: [side, spot, weight(k)] (spots relative to the body, see resolve)
+const MS = { f: 0, u: 0, s: 0 };
+const ACT = {
+  give: [['R', { f: 0.52, u: 1.0, s: -0.1 }, (k) => bell(k, 0.15, 0.85)]],
+  take: [['L', { f: 0.52, u: 1.0, s: 0.1 }, (k) => bell(k, 0.15, 0.85)]],
+  carOpen: [['R', { f: 0.46, u: 0.98, s: -0.2 }, (k) => bell(k, 0.25, 1.15)]], // the handle (doorSpot stands an arm's length off the door)
+  door: [['R', { f: 0.5, u: 1.1, s: -0.16 }, (k) => bell(k, 0.25, 1.15)]],
+  eat: [['R', 'mouth', (k) => 0.85 * Math.max(0, Math.sin(k * Math.PI * 4)) ** 2]],
+  table: [['L', { f: 0.44, u: 0.86, s: 0.18 }, () => 0.9], ['R', { f: 0.46, u: 0.86, s: -0.16 }, () => 0.9]], // chips on the felt
+  call: [['L', 'ear', () => 1]],
+};
+// Run after the pose is written (character.js animateCharacter). st.ik wins over the action's own spots.
+export function handIK(ch, st) {
+  if (!ch.g || !ch.g.visible) return;
+  const ik = st.ik, a = st.act;
+  const list = !ik && a && ACT[a.n];
+  if (!ik && !list) return;
+  ch.g.updateMatrixWorld(true);
+  if (ik) {
+    for (const side of ['L', 'R']) { const t = ik[side]; if (!t) continue; const p = resolve(ch, side, t); if (p) reach(ch, side, p.x, p.y, p.z, t.w ?? 1); }
+    return;
+  }
+  const mir = a.side < 0;
+  for (const [s0, spot, wf] of list) {
+    const w = wf(a.k || 0); if (w <= 0.001) continue;
+    const side = mir ? (s0 === 'L' ? 'R' : 'L') : s0;
+    let sp = spot;
+    if (mir && typeof spot === 'object') { MS.f = spot.f; MS.u = spot.u; MS.s = -(spot.s || 0); sp = MS; }
+    const p = resolve(ch, side, sp); if (p) reach(ch, side, p.x, p.y, p.z, w);
+  }
+}

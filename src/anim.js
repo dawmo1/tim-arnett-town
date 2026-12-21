@@ -20,6 +20,10 @@ const STATES = ['coverLow', 'coverHigh', 'coverBlindLow', 'coverBlindHigh', 'swi
 LIST.push(...STATES);
 LIST.push('game');
 LIST.push('carTake'); // story: Flynn takes something through the driver's window (seated) // holding a game controller (story mode: Flynn playing James Roodhouse Town 5; ch.game = { lean, react, rt })
+// Phase 10 (2026-12-21): a ragdoll's launch (ragdoll.js fallPack: 16 directions; S = with a stagger first, C = hit by a
+// car), vehicle entries by type, the melee dodge / counter / takedown (posed as held actions: people/pose.js actPose)
+for (const p of ['fall', 'fallS', 'fallC']) for (let i = 0; i < 16; i++) LIST.push(p + i);
+LIST.push('carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'dodgeL', 'dodgeR', 'dodgeB', 'counter', 'takedown', 'takenDown');
 const STATE = new Set(STATES);
 export const isState = (n) => STATE.has(n);
 const CODE = new Map(LIST.map((n, i) => [n, i]));

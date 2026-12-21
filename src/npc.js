@@ -589,7 +589,8 @@ export function hitReact(w, dx, dz, hy = 1.2, force = 3, dmg = 10, byNpc = false
   }
   w.act = null; w.watch = null; w.pending = null; w.freezeT = 0;
   w.mode = 'hurt';
-  w.hurt = { t: 0, dur: 0.36 + big * 0.5 + (kind === 'head' ? 0.1 : 0), v: 0.6 + force * 0.45, dx, dz, kind, sx, fx: w.x - dx * 3, fz: w.z - dz * 3, byNpc, face: kind === 'head' && hy > 1.3 };
+  const leg = kind === 'leg'; // (RAG-02: shot in the leg, down onto that knee for a beat: people/pose.js kneeDropPose)
+  w.hurt = { t: 0, dur: leg ? 1.3 + big * 0.5 : 0.36 + big * 0.5 + (kind === 'head' ? 0.1 : 0), v: leg ? 0.15 : 0.6 + force * 0.45, dx, dz, kind, sx, fx: w.x - dx * 3, fz: w.z - dz * 3, byNpc, face: kind === 'head' && hy > 1.3 };
 }
 // the stagger's over (or they're up from the ground): what this person does about it
 function afterHit(w) {
@@ -700,7 +701,7 @@ function clusters(F, R) {
   for (let i = 0; i < F.length; i++) { let lone = true; for (let j = 0; j < i; j++) if (Math.hypot(F[i].x - F[j].x, F[i].z - F[j].z) < R * 1.5) { lone = false; break; } if (lone) n++; }
   return Math.min(3, Math.max(1, n));
 }
-const freeModes = new Set(['flee', 'cower', 'hostile', 'gone', 'surrender', 'reclaim', 'hurt', 'daze', 'backoff']);
+const freeModes = new Set(['flee', 'cower', 'hostile', 'gone', 'surrender', 'reclaim', 'hurt', 'daze', 'backoff', 'grabbed']);
 // the poses most walkers are in, made once (they're only read: drawWalker copies them into the animation state)
 const P_NONE = {}, P_COWER = { cower: true }, P_HANDSUP = { handsUp: true }, P_BEG = { beg: true }, P_PLAYDEAD = { playDead: true }, P_PHONE = { phone: true },
   P_CHAT = { chat: true }, P_TEXT = { text: true }, P_CANE = { cane: true }, P_SKATE = { skate: true },
@@ -778,6 +779,9 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         if (H.kind !== 'back') w.h += angDiff(w.h, Math.atan2(-H.dx, -H.dz)) * Math.min(1, dt * 3);
         pose = { reel: { k, kind: H.kind, sx: H.sx }, holdFace: H.face && k > 0.5 };
         if (k >= 1) afterHit(w);
+      } else if (w.mode === 'grabbed') { // taken down from behind (people/brawl.js): held, clawing at the arm, until the takedown lands
+        pose = { act: { n: 'takenDown', k: Math.min(1, 1 - w.modeT / 0.75), side: 1 } };
+        if (w.modeT <= -1.5) { w.mode = 'daze'; w.modeT = 1; } // (the takedown never landed: the player was hit off it)
       } else if (w.mode === 'daze') { // back on their feet, not all there yet
         pose = P_DAZE;
         if (w.modeT <= 0) afterHit(w);
@@ -1153,6 +1157,24 @@ function hasTurn(t, f) {
   if (o.dead || o.ch?.rag || (!o.mv && performance.now() - h.at > 2500) || (o.mode !== undefined && o.mode !== 'hostile') || o.angry === false) { swingingAt.delete(t); return true; }
   return false;
 }
+// Phase 10 (ANI-04, people/brawl.js): the punch coming at the player (who's throwing it, seconds before it lands), a
+// counter that knocks it aside (they reel and lose their turn), and a takedown from behind on someone unaware
+export function incomingSwing() {
+  const h = swingingAt.get(PLAYER), f = h && h.f, mv = f && f.mv;
+  if (!mv || mv.done || f.dead || f.ch?.rag) return null;
+  const info = moveInfo(mv.n);
+  return { f, left: info.dur * info.hit * TELE - mv.t };
+}
+export function counterHit(f) {
+  f.mv = null; f.chain = null; f.stagger = f.staggerDur = 0.85; f.staggerKind = 'head'; f.staggerSx = Math.random() < 0.5 ? 1 : -1;
+  f.cd = Math.max(f.cd || 0, 1.3); endTurn(f);
+}
+export const unaware = (w) => !!w && !w.dead && w.mode !== 'net' && CALM.has(w.mode) && !w.ch.rag && !w.pending && !(w.ch.getUp > 0);
+export function grab(w, h) { // held from behind: facing away from the one holding them
+  if (!unaware(w)) return false;
+  w.act = null; w.watch = null; w.pending = null; w.mode = 'grabbed'; w.modeT = 0.75; w.h = h;
+  return true;
+}
 function endTurn(f) { for (const [t, h] of swingingAt) if (h.f === f) swingingAt.delete(t); }
 // hit while winding up: the swing's cancelled and they stagger; hit later in a combo: the rest of it is dropped
 function interrupt(w) {
@@ -1185,7 +1207,8 @@ function brawl(f, dt, t, hurt) {
       if (mv.t >= wind) {
         mv.done = true;
         const fx = Math.sin(f.h), fz = Math.cos(f.h), facing = (dx * fx + dz * fz) / d;
-        if (d <= info.range + 0.15 && facing > 0.6 && !t.inVeh && !t.dead) hurt(info, mv.n, fx, fz);
+        if (!t.ch && !t.uid && ctx.dodging?.()) ctx.swish?.(f.x, f.z, style === 'bat'); // (the player slipped it: people/brawl.js)
+        else if (d <= info.range + 0.15 && facing > 0.6 && !t.inVeh && !t.dead) hurt(info, mv.n, fx, fz);
         else ctx.swish?.(f.x, f.z, style === 'bat');
       }
     }

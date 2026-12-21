@@ -172,6 +172,37 @@ function airPose(P, vy, ta, t) {
     add(P, 'thighL', 25 * w2 * flail); add(P, 'thighR', -25 * w2 * flail); add(P, 'shinL', 20 * flail); add(P, 'shinR', 30 * flail);
   }
 }
+// ANI-01: weight in the movement, worked out from the speed and the heading alone (so other players show it too, from
+// the speed and heading they send): the body leans into a start and sits back into a stop, a stop from a run plants the
+// lead foot and rocks back over it, running round a corner leans into the turn, and a gun held while strafing or walking
+// backwards keeps the weight over the trailing foot.
+function moveFeel(P, ch, sp, dt, st) {
+  const prev = ch.spS ?? sp;
+  ch.spS = prev + (sp - prev) * Math.min(1, dt * 9);
+  const acc = dt > 0 ? (ch.spS - prev) / dt : 0;
+  ch.accS = (ch.accS || 0) + (acc - (ch.accS || 0)) * Math.min(1, dt * 7);
+  if (st.crouch || st.coverPose || st.cover || st.swim || st.skate || ch.airT > 0 || st.melee || st.punch) { ch.stopT = 0; return; }
+  const a = Math.max(-14, Math.min(12, ch.accS));
+  add(P, 'spine', a * 0.9); add(P, 'chest', a * 0.35); add(P, 'head', -a * 0.5);
+  if (prev > 2.4 && sp <= 0.25 && !(ch.stopT > 0)) { ch.stopT = 0.5; ch.stopMag = clamp01(prev / 7); }
+  if (sp > 0.25) ch.stopT = 0;
+  if (ch.stopT > 0) { // the plant: lead foot out in front, the back knee bends, the body rocks back, the arms swing through
+    ch.stopT = Math.max(0, ch.stopT - dt);
+    const u = 1 - ch.stopT / 0.5, e = Math.sin(u * Math.PI) * ch.stopMag;
+    add(P, 'thighL', -24 * e); add(P, 'shinL', 8 * e); add(P, 'footL', 14 * e); add(P, 'thighR', 12 * e); add(P, 'shinR', 26 * e); add(P, 'footR', -8 * e);
+    add(P, 'spine', -12 * e); add(P, 'chest', -4 * e); add(P, 'upper_armL', -22 * e, 0, 8 * e); add(P, 'upper_armR', 18 * e, 0, -8 * e);
+    P.root[1] -= 0.06 * e; P.root[2] -= 0.05 * e;
+  }
+  if (sp > 1.5) { // into the turn (yawRate > 0 turning left; a lean left tips the spine's tip toward +X)
+    const roll = Math.max(-18, Math.min(18, (ch.yawRate || 0) * sp * 1.7));
+    add(P, 'hips', 0, 0, roll * 0.35); add(P, 'spine', 0, 0, roll * 0.55); add(P, 'head', 0, 0, -roll * 0.6);
+  }
+  const mr = st.moveRel || 0;
+  if (mr && sp > 0.25) {
+    if (Math.abs(mr) > 1.95) { add(P, 'spine', -6); add(P, 'head', 4); P.root[2] -= 0.03; } // backing up: weight back, eyes on the aim
+    else { const sg = Math.sign(mr) * clamp01((Math.abs(mr) - 0.5) / 0.9); add(P, 'spine', 0, 0, -6 * sg); add(P, 'hips', 0, 0, 4 * sg); P.root[1] -= 0.02 * Math.abs(sg); } // side-stepping: a little low, leaning off the lead foot
+  }
+}
 // standing about: every so often a small idle gesture (look around, scratch the head, check the time, shift the weight,
 // stretch, roll the neck, hands on hips), staggered by the person's seed so a crowd doesn't move in step
 const IDLES = ['look', 'scratch', 'watch', 'shift', 'stretch', 'neck', 'hips', 'look', 'shift'];
@@ -397,6 +428,74 @@ function actPose(P, ch, a, t, st) {
         [1, S((Q) => stand(Q, t, ch))],
       ]);
       rate = 18; break;
+    case 'carInLow': // ANI-03: a low sports car: duck right down, a hand on the sill, drop in bottom first
+      keys(P, k, [
+        [0, S((Q) => stand(Q, t, ch))],
+        [0.4, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.3; set(Q, 'spine', 44); set(Q, 'chest', 14); set(Q, 'head', 26); set(Q, 'thighR', -92); set(Q, 'shinR', 105); set(Q, 'thighL', -40); set(Q, 'shinL', 62); armsUp(Q, 'L', -70, 0, 26, -20); armsUp(Q, 'R', -30, 0, 24, -30); })],
+        [0.7, S((Q) => { seated(Q, t, ch, false); Q.root[1] = -0.5; set(Q, 'spine', 30); set(Q, 'head', 18); armsUp(Q, 'L', -60, 0, 30, -20); })],
+        [1, S((Q) => seated(Q, t, ch, true))],
+      ]);
+      rate = 16; break;
+    case 'carInHigh': // a van, a truck, a bus: a foot up on the step, a hand high on the grab handle, haul up and in
+      keys(P, k, [
+        [0, S((Q) => stand(Q, t, ch))],
+        [0.35, S((Q) => { stand(Q, t, ch); set(Q, 'thighR', -78); set(Q, 'shinR', 92); set(Q, 'footR', -10); armsUp(Q, 'L', -160, 0, 10, -30); armsUp(Q, 'R', -100, 0, 18, -50); set(Q, 'spine', 8); set(Q, 'head', -10); })],
+        [0.6, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.08; set(Q, 'thighR', -96); set(Q, 'shinR', 96); set(Q, 'thighL', 18); set(Q, 'shinL', 30); set(Q, 'footL', 24); armsUp(Q, 'L', -128, 0, 12, -70); armsUp(Q, 'R', -60, 0, 20, -60); set(Q, 'spine', 22); set(Q, 'head', 6); })],
+        [1, S((Q) => seated(Q, t, ch, true))],
+      ]);
+      rate = 16; break;
+    case 'carOutHigh': // down out of a cab: turn to the step, a hand on the handle, hop down
+      keys(P, k, [
+        [0, S((Q) => seated(Q, t, ch, true))],
+        [0.35, S((Q) => { seated(Q, t, ch, false); armsUp(Q, 'L', -150, 0, 16, -40); set(Q, 'chest', 0, 20); set(Q, 'thighL', -40); set(Q, 'shinL', 50); })],
+        [0.7, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.16; armsUp(Q, 'L', -140, 0, 14, -30); set(Q, 'thighL', -30); set(Q, 'shinL', 46); set(Q, 'thighR', -20); set(Q, 'shinR', 40); set(Q, 'spine', 10); })],
+        [1, S((Q) => stand(Q, t, ch))],
+      ]);
+      rate = 16; break;
+    case 'bikeOn': // a motorbike / bicycle: a hand to the bar, the right leg swung high over the seat, settle on
+      keys(P, k, [
+        [0, S((Q) => stand(Q, t, ch))],
+        [0.4, S((Q) => { stand(Q, t, ch); armsUp(Q, 'L', -70, 0, 16, -30); armsUp(Q, 'R', -60, 0, 10, -40); set(Q, 'spine', 18, -20); set(Q, 'hips', 0, 0, 14); set(Q, 'thighR', -60, 0, -60); set(Q, 'shinR', 40); })],
+        [0.7, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.1; armsUp(Q, 'L', -64, 0, 14, -34); armsUp(Q, 'R', -64, 0, 14, -34); set(Q, 'spine', 14); set(Q, 'thighR', -50, 0, -28); set(Q, 'shinR', 50); set(Q, 'thighL', -14, 0, 10); })],
+        [1, S((Q) => seated(Q, t, ch, true))],
+      ]);
+      rate = 18; break;
+    case 'boatIn': // over the gunwale: hands on the rail, step down into the hull
+      keys(P, k, [
+        [0, S((Q) => stand(Q, t, ch))],
+        [0.4, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.18; armsUp(Q, 'L', -50, 0, 20, -20); armsUp(Q, 'R', -50, 0, 20, -20); set(Q, 'spine', 34); set(Q, 'head', 10); set(Q, 'thighR', -70); set(Q, 'shinR', 80); set(Q, 'thighL', -20); set(Q, 'shinL', 40); })],
+        [1, S((Q) => seated(Q, t, ch, true))],
+      ]);
+      rate = 16; break;
+    case 'dodgeL': case 'dodgeR': case 'dodgeB': { // ANI-04: a quick slip out of a punch's way, guard kept up
+      const e = Math.sin(clamp01(k) * Math.PI), sgn = n === 'dodgeL' ? 1 : n === 'dodgeR' ? -1 : 0;
+      stand(P, t, ch); guardFists(P);
+      if (sgn) { add(P, 'spine', 6 * e, 10 * sgn * e, 26 * sgn * e); add(P, 'hips', 0, 0, 8 * sgn * e); add(P, 'head', 0, 0, -10 * sgn * e); set(P, sgn > 0 ? 'thighL' : 'thighR', -24 * e, 0, 18 * sgn * e); set(P, sgn > 0 ? 'shinL' : 'shinR', 30 * e); P.root[0] += 0.12 * sgn * e; }
+      else { add(P, 'spine', -18 * e); add(P, 'head', 10 * e); set(P, 'thighR', 26 * e); set(P, 'shinR', 22 * e); set(P, 'thighL', -16 * e); set(P, 'shinL', 26 * e); P.root[2] -= 0.12 * e; }
+      P.root[1] -= 0.1 * e; rate = 34; break;
+    }
+    case 'counter': // ANI-04: the left forearm knocks their punch aside, then a hard right straight back in
+      stand(P, t, ch); stance(P);
+      meleePose(P, k < 0.4 ? 'jab' : 'cross', k < 0.4 ? 0.0 : (k - 0.4) / 0.6, true);
+      if (k < 0.4) { const e = sm(k / 0.25); armsUp(P, 'L', -110 * e - 50 * (1 - e), 0, 30 * e - 18 * (1 - e), -95); add(P, 'spine', -6 * e, 18 * e); add(P, 'head', 0, -10 * e); }
+      rate = 36; break;
+    case 'takedown': // ANI-04: from behind: the arm round the neck, a twist that takes their legs, shove them down
+      keys(P, k, [
+        [0, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.2; set(Q, 'spine', 20); armsUp(Q, 'L', -60, 0, 10, -40); armsUp(Q, 'R', -60, 0, 10, -40); set(Q, 'thighL', -40); set(Q, 'shinL', 50); set(Q, 'thighR', -30); set(Q, 'shinR', 50); })],
+        [0.3, S((Q) => { stand(Q, t, ch); armsUp(Q, 'R', -96, 0, -30, -110); armsUp(Q, 'L', -88, 0, -18, -95); set(Q, 'spine', 10); set(Q, 'head', 6); set(Q, 'thighL', -20); set(Q, 'shinL', 18); Q.root[2] += 0.08; })],
+        [0.62, S((Q) => { stand(Q, t, ch); armsUp(Q, 'R', -90, 30, -36, -118); armsUp(Q, 'L', -84, 0, -26, -100); set(Q, 'spine', 4, 36); set(Q, 'chest', 0, 14); set(Q, 'hips', 0, 12); set(Q, 'thighR', -24); set(Q, 'shinR', 30); Q.root[1] = -0.08; })],
+        [0.8, S((Q) => { stand(Q, t, ch); armsUp(Q, 'R', -50, 0, 10, -30); armsUp(Q, 'L', -60, 0, -6, -40); set(Q, 'spine', 32, 10); set(Q, 'head', 18); Q.root[1] = -0.18; set(Q, 'thighL', -40); set(Q, 'shinL', 60); set(Q, 'thighR', -18); set(Q, 'shinR', 40); })],
+        [1, S((Q) => stand(Q, t, ch))],
+      ]);
+      rate = 20; break;
+    case 'takenDown': // the one taken down: grabbed from behind, clawing at the arm round their neck, the knees going
+      keys(P, k, [
+        [0, S((Q) => stand(Q, t, ch))],
+        [0.3, S((Q) => { stand(Q, t, ch); armsUp(Q, 'L', -140, 0, -10, -130); armsUp(Q, 'R', -136, 0, -14, -126); set(Q, 'spine', -14); set(Q, 'head', -22); })],
+        [0.7, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.3; armsUp(Q, 'L', -120, 0, 6, -120); armsUp(Q, 'R', -60, 0, 40, -30); set(Q, 'spine', -20, -24); set(Q, 'head', -18); set(Q, 'thighL', -40); set(Q, 'shinL', 80); set(Q, 'thighR', -10); set(Q, 'shinR', 70); })],
+        [1, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.4; set(Q, 'thighL', -60); set(Q, 'shinL', 100); set(Q, 'thighR', -30); set(Q, 'shinR', 90); armsUp(Q, 'L', -40, 0, 40, -20); armsUp(Q, 'R', -30, 0, 40, -20); set(Q, 'spine', 10); })],
+      ]);
+      rate = 22; break;
     case 'carTry': case 'carSmash': case 'carReach': case 'hotwire': case 'carHandsUp': rate = mechPose(P, ch, n, k, t); break;
     default: stand(P, t, ch);
   }
@@ -615,6 +714,67 @@ function coverArms(P, cv, st) {
   else { armsUp(P, near, 12, 0, 26, -24); armsUp(P, far, -16, 0, -6, -40); } // palm flat to the wall
 }
 
+// ---------- RAG-01: fighting to stay up before a fall (ragdoll.js stepPre: st.stagger = { k 0..1, lx, lz, dead, brace }) ----------
+// lx / lz: the push in the body's frame (lz > 0 pushed forward, hit from behind; lx > 0 pushed to their left). The feet
+// scramble after the body the way it's going, the arms windmill for balance and, as it's lost (k -> 1) or a wall comes up
+// (brace), reach out to break the fall. A dying shot: the knees go, a hand to the chest, the head drops.
+function staggerPose(P, s, ch, t, dt) {
+  const k = clamp01(s.k), back = s.lz < -0.35, side = Math.abs(s.lx) > Math.abs(s.lz) + 0.1;
+  ch.stagPh = (ch.stagPh || 0) + dt * (10 - 4 * k) * (back ? -1 : 1);
+  locomote(P, ch.stagPh, 2.6 * (1 - 0.45 * k), 0.5, ch);
+  if (side) { const sg = Math.sign(s.lx); add(P, 'hips', 0, 55 * sg); add(P, 'spine', 0, -35 * sg); add(P, 'chest', 0, -15 * sg); } // (stepping across, the shoulders still square)
+  const lean = 8 + 34 * k * k;
+  add(P, 'spine', s.lz * lean, 0, s.lx * lean); add(P, 'chest', s.lz * lean * 0.4, 0, s.lx * lean * 0.3);
+  add(P, 'head', -s.lz * lean * 0.5, 0, -s.lx * lean * 0.4); // (the head fights to stay level)
+  P.root[1] -= 0.04 + 0.08 * k;
+  if (s.dead) { // the knees give, a hand clutches the chest, the other arm goes limp
+    const d = sm(k);
+    P.root[1] -= 0.28 * d; add(P, 'thighL', -30 * d); add(P, 'thighR', -24 * d); add(P, 'shinL', 62 * d); add(P, 'shinR', 54 * d);
+    armsUp(P, 'R', -42, 0, -30, -118); set(P, 'handR', 0, 0, 25); armsUp(P, 'L', -10 + 20 * d, 0, 14, -20);
+    add(P, 'spine', 22 * d); add(P, 'head', 26 * d);
+    return;
+  }
+  const reach = s.brace ? 1 : sm(clamp01((k - 0.45) / 0.45));
+  const wm = Math.sin(t * 13 + ch.seed) * (1 - reach), wm2 = Math.sin(t * 11 + ch.seed + 1.7) * (1 - reach);
+  const fwd = s.lz >= -0.35 ? 1 : 0; // going forward / sideways: hands out in front to catch themselves; going back: arms flung back
+  armsUp(P, 'L', (-70 - 60 * wm) * (1 - reach) + (fwd ? -78 : 20) * reach, 0, 48 * (1 - reach) + (fwd ? 14 : 36) * reach, -30 - 20 * reach * fwd);
+  armsUp(P, 'R', (-70 + 60 * wm2) * (1 - reach) + (fwd ? -72 : 24) * reach, 0, 48 * (1 - reach) + (fwd ? 16 : 34) * reach, -30 - 20 * reach * fwd);
+  set(P, 'handL', 0, 0, -12); set(P, 'handR', 0, 0, 12);
+}
+// RAG-02: shot in the leg, they drop onto that knee, a hand on it, and stay there a beat before they get up again
+// (k 0..1 over the reel; sx: which leg, 1 = the left)
+function kneeDropPose(P, k, sx, ch, t) {
+  const a = k < 0.16 ? sm(k / 0.16) : k < 0.7 ? 1 : 1 - sm((k - 0.7) / 0.3);
+  stand(P, t, ch);
+  clearPose(TA); kneel(TA);
+  armsUp(TA, 'L', -58, 0, 10, -42); set(TA, 'handL', 0, 0, -14); add(TA, 'spine', 8); add(TA, 'head', 12 + Math.sin(t * 2.3) * 4);
+  if (sx < 0) mirror(TA);
+  for (const n in P) { const A = P[n], B = TA[n]; A[0] += (B[0] - A[0]) * a; A[1] += (B[1] - A[1]) * a; A[2] += (B[2] - A[2]) * a; }
+  if (k < 0.16) P.root[1] -= 0.08 * Math.sin(k / 0.16 * Math.PI); // (the leg folds: a jolt down)
+}
+// Stand up from the get-up blend: the bones start where the ragdoll left them on screen and ease into the animation
+// over 0.4 s (ragdoll.js keepPose fills ch.blendFrom), instead of popping to the get-up's first key pose
+const bq = new THREE.Quaternion(), bp = new THREE.Quaternion(), bv = new THREE.Vector3();
+function blendIn(ch, dt) {
+  const B = ch.blendFrom; B.t += dt;
+  const k = sm(clamp01(B.t / B.dur));
+  if (k >= 1 || !ch.g) { B.on = false; return; }
+  ch.g.updateMatrixWorld(true);
+  const h = ch.bones.hips;
+  h.getWorldPosition(bv); bv.lerpVectors(B.p, bv, k); h.parent.worldToLocal(bv); h.position.copy(bv);
+  for (let i = 0; i < BONES.length; i++) {
+    const b = ch.bones[BONES[i]];
+    b.updateMatrixWorld(true);
+    b.getWorldQuaternion(bq); bq.slerpQuaternions(B.q[i], bq, k);
+    b.parent.getWorldQuaternion(bp);
+    b.quaternion.copy(bp.invert().multiply(bq));
+  }
+  h.updateMatrixWorld(true);
+}
+// Hands up (ANI-05): the robbery's clerk, a held-up driver, anyone told to. handsUp(ch, true) holds them up over whatever
+// the legs are doing until handsUp(ch, false); the pose eases in and out with the rest of the animation.
+export function handsUp(ch, on) { if (ch) ch.forceHands = !!on; }
+
 // ---------- staggering from a blow (npc.js: st.reel = { k 0..1, kind, sx }, or true from another player's screen) ----------
 // A couple of quick steps backwards (the walk cycle run in reverse), the body thrown the way the blow went: a head shot
 // snaps the head back and flings the arms out for balance, a gut shot folds them over with the arms round the middle, a
@@ -622,6 +782,7 @@ function coverArms(P, cv, st) {
 function reelPose(P, r, ch, t, dt) {
   let k, kind = 'head', sx = 1;
   if (r === true) { ch.reelT = ((ch.reelT || 0) + dt) % 0.9; k = 0.15 + (ch.reelT / 0.9) * 0.5; } else { k = clamp01(r.k); kind = r.kind || 'head'; sx = r.sx || 1; }
+  if (kind === 'leg') { kneeDropPose(P, k, sx, ch, t); return; }
   const a = k < 0.12 ? sm(k / 0.12) : 1 - sm((k - 0.12) / 0.88);
   ch.reelPh = (ch.reelPh || 0) + (kind === 'back' ? 1 : -1) * dt * (6 + 8 * a); // feet scrambling backwards (forwards, hit from behind), slowing as they catch themselves
   locomote(P, ch.reelPh, 1.1 + 1.6 * a, 0.25 * a, ch);
@@ -758,6 +919,8 @@ export function animate(ch, dt, st) {
     armsUp(P, 'L', -20, 60, -20); armsUp(P, 'R', -10, 75, -30);
     set(P, 'thighL', -6, 0, 10); set(P, 'thighR', 4, 0, -6); set(P, 'shinL', 14); set(P, 'shinR', 6);
     set(P, 'head', -10, 30 * ch.roll); rate = 8;
+  } else if (st.stagger) { // stumbling before a fall (ragdoll.js)
+    staggerPose(P, st.stagger, ch, t, dt); rate = 22; ch.idle = null;
   } else if (ch.getUp > 0) { // after a ragdoll: get up from lying face down or face up (ragdoll.js sets getUp / getUpFace)
     ch.getUp = Math.max(0, ch.getUp - dt);
     const dur = ch.getUpDur || 1.2;
@@ -769,6 +932,9 @@ export function animate(ch, dt, st) {
     set(P, 'spine', -4);
     if (st.drive) { armsUp(P, 'L', -55, 8, -45); armsUp(P, 'R', -55, 8, -45); set(P, 'handL', 0, 0, -20); set(P, 'handR', 0, 0, 20); if (st.steer) { add(P, 'upper_armL', st.steer * 12); add(P, 'upper_armR', -st.steer * 12); } }
     else { armsUp(P, 'L', -18, 4, -55); armsUp(P, 'R', -18, 4, -55); }
+    // ANI-03: bracing for a crash (st.brace 0..1, the hit's jolt): arms locked straight out, chin down, pressed back;
+    // a passenger's hands go to the dash
+    if (st.brace > 0) { const b = clamp01(st.brace); armsUp(P, 'L', -72 * b - 55 * (1 - b), 0, 8, -45 * (1 - b) - 4 * b); armsUp(P, 'R', -72 * b - 55 * (1 - b), 0, 8, -45 * (1 - b) - 4 * b); add(P, 'spine', -10 * b); add(P, 'head', 22 * b); add(P, 'neck', 10 * b); rate = 30; }
     if (st.sit && !st.drive && !st.seatAim && !st.pedal) { // what someone sitting on a bench does with their hands
       if (st.text) { armsUp(P, 'L', -38, 0, -10, -98); armsUp(P, 'R', -38, 0, -10, -98); set(P, 'head', 24); add(P, 'spine', 6); }
       else if (st.chat) { const c = (ch.talk = (ch.talk || Math.random() * 10) + dt); armsUp(P, 'R', -30 - Math.max(0, Math.sin(c * 2.3)) * 25, 0, -6 + Math.sin(c * 1.7) * 12, -70 - Math.max(0, Math.sin(c * 2.3)) * 25); set(P, 'head', Math.sin(c * 1.3) * 4, Math.sin(c * 0.7) * 18); }
@@ -825,9 +991,16 @@ export function animate(ch, dt, st) {
     ]);
     rate = 24;
   } else if (st.vault !== undefined) {
-    const k = st.vault;
-    set(P, 'hips', 10, 0, 20 * Math.sin(k * Math.PI)); armsUp(P, 'L', -60, 30, -10); set(P, 'thighL', -70 * Math.sin(k * Math.PI)); set(P, 'thighR', -50 * Math.sin(k * Math.PI)); set(P, 'shinL', 60); set(P, 'shinR', 40);
-    armsUp(P, 'R', -20, 50, -10); rate = 24;
+    // ANI-02: a speed vault: run in, plant the left hand on the top, the legs swing up and over to the right, land on
+    // the far side with a knee giving (the body's arc and travel come from main.js / people/ledge.js)
+    keys(P, clamp01(st.vault), [
+      [0, (Q) => { stand(Q, t, ch); set(Q, 'thighL', -40); set(Q, 'shinL', 50); set(Q, 'thighR', 15); set(Q, 'shinR', 30); armsUp(Q, 'L', -70, 0, 10, -30); armsUp(Q, 'R', -50, 0, 14, -40); set(Q, 'spine', 14); }],
+      [0.3, (Q) => { Q.root[1] = 0.02; set(Q, 'hips', 18, -30, 34); set(Q, 'spine', 24, 18); set(Q, 'head', -14, 20); armsUp(Q, 'L', -40, 0, -6, -6); set(Q, 'handL', 60, 0, 0); armsUp(Q, 'R', -100, 0, 58, -24); set(Q, 'thighL', -84, 0, -26); set(Q, 'shinL', 70); set(Q, 'thighR', -96, 0, -20); set(Q, 'shinR', 40); }],
+      [0.6, (Q) => { Q.root[1] = 0; set(Q, 'hips', 10, -22, 26); set(Q, 'spine', 14, 10); armsUp(Q, 'L', -30, 0, 30, -20); armsUp(Q, 'R', -80, 0, 62, -26); set(Q, 'thighL', -52, 0, -6); set(Q, 'shinL', 46); set(Q, 'thighR', -70, 0, -14); set(Q, 'shinR', 36); set(Q, 'footL', 10); set(Q, 'footR', 10); }],
+      [0.82, (Q) => { stand(Q, t, ch); Q.root[1] = -0.12; set(Q, 'thighL', -36); set(Q, 'shinL', 52); set(Q, 'thighR', -16); set(Q, 'shinR', 40); set(Q, 'spine', 16); armsUp(Q, 'L', -36, 0, 34, -24); armsUp(Q, 'R', -50, 0, 30, -30); }],
+      [1, (Q) => stand(Q, t, ch)],
+    ]);
+    rate = 26;
   } else {
     // ---- on your feet: idle / walk / run / sprint (or the crouched sneak), then upper-body overlays ----
     const run = clamp01((sp - 2.6) / 2.4), spr = clamp01((sp - 5.6) / 2.2);
@@ -867,15 +1040,21 @@ export function animate(ch, dt, st) {
     if (ch.land) { // landing: knees give, the body drops and the arms come out for balance
       const L = ch.land; L.t += dt; const k = L.t / 0.38;
       if (k >= 1) ch.land = null;
-      else { const e = (k < 0.25 ? sm(k / 0.25) : 1 - sm((k - 0.25) / 0.75)) * L.mag; P.root[1] -= 0.16 * e; add(P, 'thighL', -34 * e); add(P, 'thighR', -30 * e); add(P, 'shinL', 60 * e); add(P, 'shinR', 56 * e); add(P, 'footL', -22 * e); add(P, 'footR', -22 * e); add(P, 'spine', 18 * e); add(P, 'head', -12 * e); add(P, 'upper_armL', -20 * e, 0, 14 * e); add(P, 'upper_armR', -20 * e, 0, -14 * e); rate = Math.max(rate, 26); }
+      else { const e = (k < 0.25 ? sm(k / 0.25) : 1 - sm((k - 0.25) / 0.75)) * L.mag; P.root[1] -= 0.16 * e;
+        if (L.mag > 0.75) { const h = (L.mag - 0.75) * 4 * e; P.root[1] -= 0.14 * h; add(P, 'spine', 20 * h); add(P, 'upper_armL', -40 * h, 0, -10 * h); add(P, 'upper_armR', -44 * h, 0, 10 * h); add(P, 'forearmL', 20 * h); add(P, 'forearmR', 20 * h); } /* (a big drop: down into a crouch, hands to the ground) */
+        add(P, 'thighL', -34 * e); add(P, 'thighR', -30 * e); add(P, 'shinL', 60 * e); add(P, 'shinR', 56 * e); add(P, 'footL', -22 * e); add(P, 'footR', -22 * e); add(P, 'spine', 18 * e); add(P, 'head', -12 * e); add(P, 'upper_armL', -20 * e, 0, 14 * e); add(P, 'upper_armR', -20 * e, 0, -14 * e); rate = Math.max(rate, 26); }
     }
+    moveFeel(P, ch, sp, dt, st);
     if (st.limp) { add(P, 'hips', 0, 0, Math.sin(ch.walk || 0) * 6); P.root[1] -= Math.max(0, Math.sin(ch.walk || 0)) * 0.04; add(P, 'thighR', 10); }
     if (st.cane) { add(P, 'spine', 14); add(P, 'chest', 6); add(P, 'head', -10); armsUp(P, 'R', -25 + Math.sin(ch.walk || 0) * 10, 6, -10); }
     if (st.skate) { P.root[1] -= 0.08; set(P, 'thighL', -10, 0, 12); set(P, 'thighR', 10, 0, -12); set(P, 'shinL', 15); set(P, 'shinR', 15); set(P, 'hips', 0, 70); set(P, 'spine', 5, -50); armsUp(P, 'L', 0, 25, -10); armsUp(P, 'R', 0, 25, -10); }
     const pitch = st.pitch || 0;
     if (st.cover) { P.root[1] -= 0.4; add(P, 'thighL', -70); add(P, 'thighR', -70); add(P, 'shinL', 95); add(P, 'shinR', 95); add(P, 'spine', 15); }
     if (st.coverPose) { coverBody(P, st.coverPose, sp, ch, dt); rate = 20; }
-    if (st.melee || st.punch) { // a combo move (src/combat.js) or an NPC's punches (punch: { i: 0 jab .. 3 uppercut, 4 kick, t: 0..1 })
+    if (ch.forceHands && !st.melee && !st.punch) { // held up (handsUp): hands high over whatever the legs do
+      armsUp(P, 'L', -170, 0, 22, -15); armsUp(P, 'R', -170, 0, 22, -15); set(P, 'handL', 0, 0, 20); set(P, 'handR', 0, 0, -20);
+      add(P, 'upper_armL', Math.sin(t * 9) * 2); add(P, 'upper_armR', Math.sin(t * 9.4) * 2); add(P, 'head', 6); ch.idle = null;
+    } else if (st.melee || st.punch) { // a combo move (src/combat.js) or an NPC's punches (punch: { i: 0 jab .. 3 uppercut, 4 kick, t: 0..1 })
       const m = st.melee || { n: PUNCH_N[st.punch.i] || 'jab', k: st.punch.t };
       meleePose(P, m.n, clamp01(m.k), sp <= 0.25);
       rate = 42;
@@ -990,17 +1169,18 @@ export function animate(ch, dt, st) {
   // poses' hip drops were tuned by eye and sank feet 5-30 cm into the ground)
   if (!(st.aim && st.weapon === 'gun')) ch.aimT = 0;
   const low = (cur.root[1] < -0.07 && !(sp > 0.25 && !st.crouch)) || st.aim || st.melee; // (not walking or running: their bob dips in and out of it)
-  const want = low && !dead && !st.swim && !st.drive && !st.sit && !st.skydive && !st.chute && !(ch.airT > 0) && !(st.act && !GROUNDED.has(st.act.n));
+  const want = (low || st.stagger) && !dead && !st.swim && !st.drive && !st.sit && !st.skydive && !st.chute && !(ch.airT > 0) && !(st.act && !GROUNDED.has(st.act.n));
   // sitting down, getting into or out of a car seat: the hips drop before the thighs come round, so on the way the feet
   // went 3-8 cm through the floor. Only the feet count here (the seat is meant to be low), and only while the pose is
   // still on its way (a settled seat never needs it, so a driver isn't lifted off a low seat)
   const seating = !want && !dead && !st.swim && !st.pedal && !(ch.airT > 0) && (((st.sit || st.drive) && Math.abs(cur.root[1] - P.root[1]) > 0.01) || (st.act && SEATING.has(st.act.n)));
   groundClamp(ch, dt, want || seating, want ? CONTACT : FEET);
+  if (ch.blendFrom?.on) blendIn(ch, dt);
 }
 // acts that go into, out of or stay in a seat (their feet are checked, not the seat)
-const SEATING = new Set(['carIn', 'carOut', 'carShut', 'carTake', 'sit', 'stool']);
+const SEATING = new Set(['carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'carIn', 'carOut', 'carShut', 'carTake', 'sit', 'stool']);
 // acts done standing or getting up off the ground (the others: in a car seat, on a chair or a stool)
-const GROUNDED = new Set(['getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts']);
+const GROUNDED = new Set(['dodgeL', 'dodgeR', 'dodgeB', 'counter', 'takedown', 'takenDown', 'getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts']);
 // how far each contact point's surface is from its joint (m): the sole under the ankle, the kneecap, the seat, the palm
 const CONTACT = [['footL', 0.085], ['footR', 0.085], ['shinL', 0.06], ['shinR', 0.06], ['hips', 0.1], ['handL', 0.03], ['handR', 0.03]];
 const FEET = CONTACT.slice(0, 2);

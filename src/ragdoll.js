@@ -3,6 +3,7 @@
 // so the character's existing groups can simply follow the bodies.
 import * as THREE from 'three';
 import { tiles, TILE, tileKey } from './city/data.js';
+import { animate, BONES } from './people/pose.js';
 
 let world = null, ready = false;
 const active = [];
@@ -79,8 +80,11 @@ export function syncPhysics(px, pz) {
 // slab that follows under its torso at the height of whatever surface is below it (floorFn(x, z, y): main.js, the same
 // roofs and model floors people stand on), so someone knocked down on a roof lands on it, and slides off its edge (the
 // slab drops to the ground the moment the torso is past it) instead of falling into the building.
-let floorFn = null;
+let floorFn = null, pushFn = null, groundFn = null;
 export function setFloorFn(fn) { floorFn = fn; }
+// for the stagger before a fall (main.js): pushFn(x, z, r, y) -> { x, z, hit } (walls: W.pushOutCircle), groundFn(x, z, y)
+// -> what the feet stand on there (the ground, a roof, a room's floor, the water)
+export function setStaggerFns(push, ground) { pushFn = push; groundFn = ground; }
 const PAD = 0.9;
 function placePad(rag) {
   if (!floorFn || !rag.map) return;
@@ -125,32 +129,156 @@ function capBody(b, lim) {
   const w = b.angvel(), wl = Math.hypot(w.x, w.y, w.z);
   if (wl > 14) b.setAngvel({ x: w.x * 14 / wl, y: w.y * 14 / wl, z: w.z * 14 / wl }, true);
 }
+// ---- Phase 10 (RAG-01..03): a stagger before the fall, joint motors that brace and clutch, cars as solid shapes,
+// and a launch other players can rebuild from two numbers ----
+
+// A seeded random (the scatter of each limb's launch, the tumble): the same seed gives the same fall on every screen.
+function rng(seed) {
+  let a = (seed | 0) || 1;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+// The launch as it goes over the network (anim.js codes fall* / fallS* / fallC*): 16 directions, the speed in 0.5 m/s
+// steps up to 15 m/s and three heights, packed into the action progress (0.00-0.92). The player's own ragdoll is
+// launched with the decoded vector (opts.net), so both screens start the same fall.
+export function fallPack(vel) {
+  const h = Math.hypot(vel.x, vel.z);
+  const dir = ((Math.round(Math.atan2(vel.x, vel.z) / (Math.PI / 8)) % 16) + 16) % 16;
+  const mb = Math.min(30, Math.round(h / 0.5)), yb = (vel.y || 0) < 1.2 ? 0 : (vel.y || 0) < 3 ? 1 : 2;
+  return { dir, k: (yb * 31 + mb) / 100 };
+}
+export function fallUnpack(dir, k) {
+  const n = Math.max(0, Math.min(92, Math.round(k * 100))), yb = Math.floor(n / 31), mb = n % 31, a = (dir | 0) * Math.PI / 8, h = mb * 0.5;
+  return { x: Math.sin(a) * h, y: [0.6, 2, 4.2][yb], z: Math.cos(a) * h };
+}
+const fallSeed = (dir, k, kind) => 1 + dir * 101 + Math.round(k * 100) + kind * 5003;
+
+// A car that hit someone (carHit(v) just before the knock): for 2.5 s it's a solid convex shape in the physics world, so
+// the body is swept off its feet, lands on the bonnet, slides up the windscreen and over the roof or off the side instead
+// of passing through the car (ragdolls only met the ground and the walls).
+let pendingCar = null;
+export function carHit(v) { pendingCar = v && v.T ? { v, at: performance.now() } : null; }
+const carBoxes = []; // { v, body, life, lx, ly, lz, lh }
+function addCarBox(v) {
+  let c = carBoxes.find((b) => b.v === v);
+  if (c) { c.life = 2.5; return; }
+  const T = v.T, L = T.len / 2, W2 = T.wid / 2, H = T.hgt, tall = H > 1.9;
+  const hb = tall ? H * 0.85 : Math.min(1.05, Math.max(0.62, H * 0.6)); // bonnet height (a van or a truck: a flat front)
+  const prof = tall ? [[L, 0.3], [L, hb], [L * 0.8, H], [-L, H], [-L, 0.3]]
+    : [[L, 0.3], [L, hb * 0.88], [L * 0.4, hb], [L * 0.02, H], [-L * 0.35, H], [-L, hb * 1.02], [-L, 0.3]];
+  const pts = new Float32Array(prof.length * 6);
+  prof.forEach(([z, y], i) => { pts.set([-W2, y, z, W2, y, z], i * 6); });
+  const desc = RAPIER.ColliderDesc.convexHull(pts);
+  if (!desc) return;
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(v.x, v.y ?? 0, v.z).setRotation(yawQ(v.h)));
+  world.createCollider(desc.setCollisionGroups(groups(GROUP_WORLD, 0xffff)).setFriction(0.45), body);
+  carBoxes.push({ v, body, life: 2.5, lx: v.x, ly: v.y ?? 0, lz: v.z, lh: v.h });
+}
+const yq = new THREE.Quaternion();
+function yawQ(h) { yq.setFromAxisAngle(Y, h || 0); return { x: yq.x, y: yq.y, z: yq.z, w: yq.w }; }
+function stepCarBoxes(dt, steps) {
+  for (let i = carBoxes.length - 1; i >= 0; i--) {
+    const c = carBoxes[i];
+    c.life -= dt;
+    if (c.life <= 0 || c.v.exploded || !Number.isFinite(c.v.x)) { world.removeRigidBody(c.body); carBoxes.splice(i, 1); continue; }
+    c.from = { x: c.lx, y: c.ly, z: c.lz, h: c.lh }; c.n = steps; c.i = 0;
+    c.lx = c.v.x; c.ly = c.v.y ?? 0; c.lz = c.v.z; c.lh = c.v.h;
+  }
+}
+function moveCarBoxes() { // each physics step: a share of the way from last frame's spot to this frame's
+  for (const c of carBoxes) {
+    if (!c.from || c.i >= c.n) continue;
+    const f = ++c.i / c.n, F = c.from;
+    let dh = c.lh - F.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+    c.body.setNextKinematicTranslation({ x: F.x + (c.lx - F.x) * f, y: F.y + (c.ly - F.y) * f, z: F.z + (c.lz - F.z) * f });
+    c.body.setNextKinematicRotation(yawQ(F.h + dh * f));
+  }
+}
+
+// How long someone fights to stay up before they go over (RAG-01): a shove, a punch, a shot that knocks them down
+// first sends them stumbling the way it pushed, arms out, for a fraction of a second; a dying shot at walking pace makes
+// them crumple. Cars, blasts and long falls go straight to physics.
+function autoStagger(vel, opts) {
+  if (opts.car || opts.noStagger) return 0;
+  const h = Math.hypot(vel.x, vel.z);
+  if ((vel.y || 0) > 4.5) return 0;
+  if (opts.dead) return h < 4.5 ? 0.42 : 0;
+  if (h < 1 || h > 9) return 0;
+  return 0.3 + 0.28 * (1 - (h - 1) / 8);
+}
+
+// Knock a character over. vel = {x,y,z} launch velocity; spin = extra tumble.
+// opts: { dead, getUp (seconds before standing), onUp(pos, heading), stagger (seconds; default: autoStagger),
+//   net (the player's own fall: quantised so other screens can rebuild it), seed, car (a vehicle that hit them) }
 export function ragdoll(ch, vel, opts = {}) {
   if (!ready || !ch.bones) return null;
-  vel = tame(vel);
+  // a car that was just named as the cause (carHit): the body takes the car's speed and meets its shape
+  let car = opts.car || null;
+  if (!car && pendingCar && performance.now() - pendingCar.at < 150 && ch.g && Math.hypot(pendingCar.v.x - ch.g.position.x, pendingCar.v.z - ch.g.position.z) < 7) car = pendingCar.v;
+  if (car) pendingCar = null;
+  let kind = 0;
+  if (car) { kind = 2; const vs = Math.hypot(car.vx || 0, car.vz || 0); if (vs > 0.5) vel = { x: car.vx, y: Math.max(0.6, vel.y * 0.3), z: car.vz }; }
+  if (!ch.rag) ch.fallNet = null;
+  let stag = opts.stagger ?? autoStagger(vel, { ...opts, car });
+  if (stag > 0) kind = 1;
+  if (opts.net && !ch.rag) { // (the player's own fall: the vector other screens will decode, and the stagger worked out from it)
+    const p = fallPack(vel); vel = { ...fallUnpack(p.dir, p.k), ...(car ? { x: car.vx || 0, z: car.vz || 0 } : {}) };
+    if (kind === 1) stag = autoStagger(vel, opts);
+    if (!(stag > 0) && kind === 1) kind = 0;
+    opts = { ...opts, seed: fallSeed(p.dir, p.k, kind) };
+    ch.fallNet = { dir: p.dir, k: p.k, kind };
+  }
+  vel = car ? tameCar(vel) : tame(vel);
   if (ch.rag) { // already flopping: add the push as a change of speed (an impulse on a limb that weighs a few grams threw
     // the whole body across the street: a shot or a bump on someone already down)
     const r = ch.rag;
+    if (opts.dead) r.dead = true;
+    if (r.pre) { // still stumbling: the push adds to it, a big one ends the stagger
+      r.pre.vx += vel.x * 0.5; r.pre.vz += vel.z * 0.5;
+      if (Math.hypot(vel.x, vel.z) > 3 || opts.dead) r.pre.t = r.pre.dur;
+      return r;
+    }
     for (const b of r.bodies) { const v = b.linvel(); b.setLinvel({ x: v.x + vel.x * 0.4, y: v.y + vel.y * 0.4, z: v.z + vel.z * 0.4 }, true); }
     r.lim = Math.max(r.lim || CAP_MIN, Math.hypot(vel.x, vel.z) * 0.5);
-    if (opts.dead) r.dead = true;
     return r;
   }
+  const rand = rng(opts.seed ?? (Math.random() * 1e9));
+  const rag = { ch, bodies: [], joints: [], dead: !!opts.dead, t: 0, tb: 0, lim: Math.max(CAP_MIN, Math.hypot(vel.x, vel.z) + 1), still: 0, getUp: opts.getUp ?? 2.2, onUp: opts.onUp, frozen: false, parts: [], rand, car, spin: opts.spin, mot: [] };
+  ch.rag = rag;
+  active.push(rag);
+  if (stag > 0 && ch.g) { // stumble first (stepPre), then the bodies are built from wherever that left the pose
+    ch.g.updateMatrixWorld(true);
+    const h = Math.atan2(2 * (ch.g.quaternion.w * ch.g.quaternion.y), 1 - 2 * ch.g.quaternion.y * ch.g.quaternion.y);
+    rag.pre = { t: 0, dur: stag * (0.9 + rand() * 0.2), vx: vel.x, vz: vel.z, vy: vel.y, h, y0: ch.g.position.y };
+    return rag;
+  }
+  build(rag, vel);
+  return rag;
+}
+function tameCar(vel) { // a car's own speed (up to 32 m/s) isn't a fling: the body rides on the bonnet at it
+  const h = Math.hypot(vel.x, vel.z), k = h > 32 ? 32 / h : 1;
+  return { x: vel.x * k, y: Math.min(LAUNCH_UP, vel.y || 0), z: vel.z * k };
+}
+// the six bodies, jointed, from the pose the character is in now
+function build(rag, vel) {
+  const ch = rag.ch, rand = rag.rand, car = rag.car;
+  rag.pre = null; rag.tb = 0;
   ch.g.updateMatrixWorld(true);
   const q0 = new THREE.Quaternion(); ch.g.getWorldQuaternion(q0);
   const q0i = q0.clone().invert();
   const B = ch.bones;
-  const rag = { ch, bodies: [], joints: [], dead: !!opts.dead, t: 0, lim: Math.max(CAP_MIN, Math.hypot(vel.x, vel.z) + 1), still: 0, getUp: opts.getUp ?? 2.2, onUp: opts.onUp, frozen: false, parts: [] };
   const map = {};
+  if (car) { addCarBox(car); rag.lim = Math.max(rag.lim, Math.hypot(vel.x, vel.z) + 3); }
   const pos = (b) => b.getWorldPosition(new THREE.Vector3());
   const hipsP = pos(B.hips), neckP = pos(B.neck);
+  // a car sweeps the legs at its own speed while the chest and head lag behind: the body folds onto the bonnet
+  const CARK = { body: [0.55, 2.2], head: [0.4, 2.4], armL: [0.5, 2], armR: [0.5, 2], legL: [1, 1], legR: [1, 1] };
   const mk = (key, p, collider, density, damp) => {
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y + 0.02, p.z).setRotation(q0).setLinearDamping(0.12).setAngularDamping(damp).setCcdEnabled(true));
     world.createCollider(collider.setDensity(density).setFriction(1.1).setRestitution(0).setCollisionGroups(groups(GROUP_RAG, GROUP_WORLD)), body);
-    const s = key === 'body' ? 1 : 0.95 + Math.random() * 0.1;
-    body.setLinvel({ x: vel.x * s, y: vel.y * s, z: vel.z * s }, true);
-    const sp = opts.spin ?? 1.2, hv = Math.hypot(vel.x, vel.z) || 1;
-    body.setAngvel({ x: (vel.z / hv) * Math.min(3, hv * 0.4) + (Math.random() - 0.5) * sp, y: (Math.random() - 0.5) * sp * 0.5, z: -(vel.x / hv) * Math.min(3, hv * 0.4) + (Math.random() - 0.5) * sp }, true);
+    if (car) { const [m, up] = CARK[key]; body.setLinvel({ x: vel.x * m, y: up, z: vel.z * m }, true); }
+    else { const s = key === 'body' ? 1 : 0.95 + rand() * 0.1; body.setLinvel({ x: vel.x * s, y: vel.y * s, z: vel.z * s }, true); }
+    const sp = rag.spin ?? 1.2, hv = Math.hypot(vel.x, vel.z) || 1, tw = car ? 1.5 : Math.min(3, hv * 0.4);
+    body.setAngvel({ x: (vel.z / hv) * tw + (rand() - 0.5) * sp, y: (rand() - 0.5) * sp * 0.5, z: -(vel.x / hv) * tw + (rand() - 0.5) * sp }, true);
     map[key] = body; rag.bodies.push(body);
     return body;
   };
@@ -175,23 +303,41 @@ export function ragdoll(ch, vel, opts = {}) {
     const j = world.createImpulseJoint(jd, torso, map[key], true);
     j.setLimits(LIMITS[key][0], LIMITS[key][1]);
     if (rag.dead) j.configureMotorVelocity(0, 0.25); else j.configureMotorPosition(0, 6, 1.2);
-    rag.joints.push(j);
+    rag.joints.push(j); rag.mot.push(NaN);
+    rag.limp = rag.dead;
   }
   // the whole character rides on the torso
   const t0 = new THREE.Matrix4().compose(new THREE.Vector3(hipsP.x, hipsP.y + 0.02, hipsP.z), q0, new THREE.Vector3(1, 1, 1));
   rag.gOff = t0.clone().invert().multiply(ch.g.matrixWorld);
   rag.map = map;
-  ch.rag = rag;
   placePad(rag);
-  active.push(rag);
   // keep the cost down: only the newest 14 ragdolls simulate
-  if (active.filter((r) => !r.frozen).length > 14) freeze(active.find((r) => !r.frozen));
-  return rag;
+  if (active.filter((r) => !r.frozen && !r.pre).length > 14) freeze(active.find((r) => !r.frozen && !r.pre));
+}
+
+// One frame of the stumble: the feet scramble the way the push went (along the ground, out of walls), the arms go out
+// for balance and then reach for the ground; running into a wall or off an edge ends it at once (they go over there).
+const SST = { stagger: null, speed: 0, weapon: 'none' }, SSG = { k: 0, lx: 0, lz: 0, dead: false, brace: false };
+function stepPre(rag, dt) {
+  const ch = rag.ch, P = rag.pre, g = ch.g;
+  P.t += dt;
+  const k = Math.min(1, P.t / P.dur), slow = 1 - 0.55 * k;
+  let nx = g.position.x + P.vx * slow * dt * 0.75, nz = g.position.z + P.vz * slow * dt * 0.75, end = k >= 1;
+  if (pushFn) { const q = pushFn(nx, nz, 0.35, g.position.y + 0.3); if (q.hit) { nx = q.x; nz = q.z; P.wall = (P.wall || 0) + dt; if (P.wall > 0.08) end = true; } }
+  const f = groundFn ? groundFn(nx, nz, g.position.y + 0.5) : g.position.y;
+  if (Number.isFinite(f) && f > g.position.y - 0.9 && f < g.position.y + 0.45) g.position.set(nx, f, nz);
+  else end = true; // (off a ledge, a kerb too high: physics from here)
+  if (end) { build(rag, { x: P.vx * slow, y: Math.max(0.3, P.vy * 0.5), z: P.vz * slow }); return; }
+  const c = Math.cos(P.h), s = Math.sin(P.h), l = Math.hypot(P.vx, P.vz) || 1;
+  SSG.k = k; SSG.lx = (P.vx * c - P.vz * s) / l; SSG.lz = (P.vx * s + P.vz * c) / l; SSG.dead = rag.dead; SSG.brace = !!P.wall;
+  SST.stagger = SSG;
+  g.updateMatrixWorld();
+  animate(ch, dt, SST);
 }
 
 function freeze(rag) {
   if (!rag || rag.frozen) return;
-  rag.frozen = true;
+  rag.frozen = true; rag.pre = null;
   if (rag.pad) { world.removeRigidBody(rag.pad); rag.pad = null; }
   for (const j of rag.joints) world.removeImpulseJoint(j, true);
   for (const b of rag.bodies) world.removeRigidBody(b);
@@ -205,20 +351,67 @@ export function release(ch) {
   ch.rag = null;
   ch.g.quaternion.identity();
 }
-export function ragPos(ch) { const b = ch.rag && ch.rag.map.body; if (!b || ch.rag.frozen) return ch.g.position; const t = b.translation(); return { x: t.x, y: t.y, z: t.z }; }
+export function ragPos(ch) {
+  if (ch.rag?.pre) { const p = ch.g.position; return { x: p.x, y: p.y + 0.9, z: p.z }; } // (still stumbling: the feet, plus hip height)
+  const b = ch.rag && ch.rag.map && ch.rag.map.body; if (!b || ch.rag.frozen) return ch.g.position; const t = b.translation(); return { x: t.x, y: t.y, z: t.z };
+}
+// What the player's ragdoll sends (anim.js): [code name, progress] while down, or null (main.js actNet)
+export function fallNet(ch) { const f = ch.rag && ch.fallNet; if (!f) return null; return [(f.kind === 2 ? 'fallC' : f.kind === 1 ? 'fallS' : 'fall') + f.dir, f.k]; }
+// The launch a remote player's fall code stands for: { vel, opts } (main.js updateRemotes)
+export function fallFrom(n, k) {
+  const m = /^fall([SC]?)(\d+)$/.exec(n || ''); if (!m) return null;
+  const dir = +m[2], kind = m[1] === 'C' ? 2 : m[1] === 'S' ? 1 : 0;
+  return { vel: fallUnpack(dir, k), seed: fallSeed(dir, k, kind), stagger: kind === 1 ? undefined : 0, car: kind === 2 };
+}
+
+// Joint motors for someone alive (RAG-01): while they're going over, the arms reach out the way they fall (forward to
+// catch themselves, back to break it) and the legs try to step; once down, a hand goes to the wound and the legs draw up
+// and stir. Targets are angles about each hinge (negative swings a limb forward); a motor is only re-set when its target
+// moves (each call crosses into the physics engine).
+function setMot(rag, i, a, stiff, damp) {
+  if (Math.abs(rag.mot[i] - a) < 0.04 && rag.motS === stiff) return;
+  rag.mot[i] = a; rag.joints[i].configureMotorPosition(a, stiff, damp);
+}
+const fw = new THREE.Vector3();
+function drive(rag, dt) {
+  if (rag.pre || !rag.joints.length) return;
+  if (rag.dead) { if (!rag.limp) { rag.limp = true; for (const j of rag.joints) j.configureMotorVelocity(0, 0.25); } return; } // (died while down: the motors let go)
+  rag.tb += dt;
+  const b = rag.map.body, r = b.rotation(), v = b.linvel();
+  fw.set(0, 0, 1).applyQuaternion(tq.set(r.x, r.y, r.z, r.w)); // the chest's facing
+  const sp = Math.hypot(v.x, v.y, v.z), along = fw.x * v.x + fw.z * v.z;
+  let phase;
+  if (rag.tb < 1.3 && rag.still < 0.25 && sp > 0.7) phase = fw.y < -0.25 || (fw.y < 0.25 && along > 0.3) ? 1 : 2; // 1 falling forward, 2 back
+  else phase = 3; // down
+  const stiff = phase === 3 ? 2.2 : 11, damp = phase === 3 ? 0.9 : 1.6;
+  if (phase !== rag.phase) { rag.phase = phase; rag.motS = -1; }
+  if (phase === 1) { setMot(rag, 1, -1.65, stiff, damp); setMot(rag, 2, -1.5, stiff, damp); setMot(rag, 3, -0.5, stiff, damp); setMot(rag, 4, -0.15, stiff, damp); setMot(rag, 0, 0.35, stiff, damp); }
+  else if (phase === 2) { setMot(rag, 1, 0.75, stiff, damp); setMot(rag, 2, 0.7, stiff, damp); setMot(rag, 3, -0.7, stiff, damp); setMot(rag, 4, -0.55, stiff, damp); setMot(rag, 0, -0.45, stiff, damp); }
+  else { // a hand to the wound, the other arm loose, the legs drawn up a little and stirring
+    rag.wr = (rag.wr || 0) + dt;
+    const w = Math.sin(rag.wr * 1.7 + rag.ch.seed * 3) * 0.22;
+    setMot(rag, 2, -1.15, stiff, damp); setMot(rag, 1, -0.25, stiff, damp);
+    setMot(rag, 3, -0.45 + w, stiff, damp); setMot(rag, 4, -0.2 - w, stiff, damp); setMot(rag, 0, -0.2, stiff, damp);
+  }
+  rag.motS = stiff;
+}
 
 export function updateRagdolls(dt) {
   if (!ready) return;
-  if (!active.length) { acc = 0; return; } // only ragdolls move in this world: with none, a step is pure overhead (~1 ms)
+  if (!active.length && !carBoxes.length) { acc = 0; return; } // only ragdolls move in this world: with none, a step is pure overhead (~1 ms)
+  for (let i = active.length - 1; i >= 0; i--) if (active[i].pre && !active[i].frozen) stepPre(active[i], dt);
   acc = Math.min(acc + dt, STEP * 4);
   let steps = 0;
-  if (acc >= STEP) for (const rag of active) if (!rag.frozen) placePad(rag);
+  if (acc >= STEP) for (const rag of active) if (!rag.frozen && !rag.pre) { placePad(rag); drive(rag, dt); }
+  if (carBoxes.length) stepCarBoxes(dt, Math.min(4, Math.floor(acc / STEP)));
   while (acc >= STEP && steps < 4) {
+    moveCarBoxes();
     world.step(); acc -= STEP; steps++;
-    for (const rag of active) if (!rag.frozen) { for (const b of rag.bodies) capBody(b, rag.lim); rag.lim = Math.max(CAP_MIN, rag.lim - STEP * 6); } // (the launch allowance fades to CAP_MIN)
+    for (const rag of active) if (!rag.frozen && !rag.pre) { for (const b of rag.bodies) capBody(b, rag.lim); rag.lim = Math.max(CAP_MIN, rag.lim - STEP * 6); } // (the launch allowance fades to CAP_MIN)
   }
   for (let i = active.length - 1; i >= 0; i--) {
     const rag = active[i], ch = rag.ch;
+    if (rag.pre) continue;
     rag.t += dt;
     if (rag.frozen) { active.splice(i, 1); if (!rag.dead) finishUp(rag); continue; }
     const Bd = rag.map.body, bt = Bd.translation(), br = Bd.rotation();
@@ -239,36 +432,44 @@ export function updateRagdolls(dt) {
     if (bt.y < -20) { freeze(rag); }
   }
 }
+// How the body lies: face down or up, and the heading the get-up starts from (face down the head is in front, face up
+// the feet are: people/pose.js getUpFront / getUpBack start from exactly that, so the hand-over doesn't spin the body)
+const lv1 = new THREE.Vector3(), lv2 = new THREE.Vector3(), lv3 = new THREE.Vector3(), lv4 = new THREE.Vector3();
+function lying(ch) {
+  const B = ch.bones;
+  if (!B?.upper_armL || !B.neck || !B.hips) { tv2.set(0, 0, 1).applyQuaternion(ch.g.quaternion); return { faceDown: tv2.y < 0, h: Math.atan2(tv2.x, tv2.z) }; }
+  B.upper_armL.getWorldPosition(lv1); B.upper_armR.getWorldPosition(lv2); B.neck.getWorldPosition(lv3); B.hips.getWorldPosition(lv4);
+  const up = lv3.clone().sub(lv4), faceDown = lv1.sub(lv2).cross(up).y < 0; // front = (left shoulder - right shoulder) x (neck - hips)
+  const hx = faceDown ? up.x : -up.x, hz = faceDown ? up.z : -up.z;
+  return { faceDown, h: Math.hypot(hx, hz) > 0.05 ? Math.atan2(hx, hz) : 0 };
+}
+// Remember where every bone is on screen at the hand-over: people/pose.js blends from it into the get-up (RAG-03)
+function keepPose(ch) {
+  if (!ch.bones?.hips) return;
+  const K = ch.blendFrom || (ch.blendFrom = { q: BONES.map(() => new THREE.Quaternion()), p: new THREE.Vector3(), t: 0, dur: 0.4 });
+  ch.g.updateMatrixWorld(true);
+  BONES.forEach((n, i) => ch.bones[n].getWorldQuaternion(K.q[i]));
+  ch.bones.hips.getWorldPosition(K.p);
+  K.t = 0; K.on = true;
+}
 function finishUp(rag) {
   const ch = rag.ch, p = rag.map && !rag.frozen ? rag.map.body.translation() : ch.g.position;
   const pos = { x: p.x, y: p.y, z: p.z }; // (y: the torso, for what's under it: a roof, a deck)
-  // which way is the torso facing on the ground? stand up facing that way
-  tv2.set(0, 0, 1).applyQuaternion(ch.g.quaternion);
-  const h = Math.atan2(tv2.x, tv2.z);
-  // lying face down (the chest faces the ground) or face up? people/pose.js plays the matching get-up
-  let faceDown = tv2.y < 0;
-  const B = ch.bones;
-  if (B?.upper_armL && B.neck && B.hips) { // front = (left shoulder - right shoulder) x (neck - hips)
-    const l = B.upper_armL.getWorldPosition(new THREE.Vector3()), r = B.upper_armR.getWorldPosition(new THREE.Vector3());
-    const up = B.neck.getWorldPosition(new THREE.Vector3()).sub(B.hips.getWorldPosition(new THREE.Vector3()));
-    faceDown = l.sub(r).cross(up).y < 0;
-  }
+  const L = lying(ch);
+  if (rag.map && !rag.frozen) keepPose(ch);
   release(ch);
-  ch.getUp = ch.getUpDur = 1.25; ch.getUpFace = faceDown; // push up / sit up, onto a knee, stand (people/pose.js)
-  if (rag.onUp) rag.onUp(pos, h);
+  ch.getUp = ch.getUpDur = 1.25; ch.getUpFace = L.faceDown; // push up / sit up, onto a knee, stand (people/pose.js)
+  if (rag.onUp) rag.onUp(pos, L.h);
 }
 // Let go of a ragdoll and play the get-up (face down or face up) from where it lies: for bodies another computer
-// simulates (remote players) or that are released early.
-export function standUp(ch) {
-  if (!ch.rag) return;
-  const B = ch.bones;
-  let faceDown = false;
-  if (B?.upper_armL && B.neck && B.hips) {
-    const l = B.upper_armL.getWorldPosition(new THREE.Vector3()), r = B.upper_armR.getWorldPosition(new THREE.Vector3());
-    const up = B.neck.getWorldPosition(new THREE.Vector3()).sub(B.hips.getWorldPosition(new THREE.Vector3()));
-    faceDown = l.sub(r).cross(up).y < 0;
-  }
+// simulates (remote players) or that are released early. face: true / false when the other screen said which (the
+// getUpFront / getUpBack code), else worked out here. Returns the heading to stand up facing.
+export function standUp(ch, face) {
+  if (!ch.rag) return null;
+  const L = ch.rag.pre ? { faceDown: false, h: null } : lying(ch);
+  if (!ch.rag.pre && ch.rag.map) keepPose(ch);
   release(ch);
-  ch.getUp = ch.getUpDur = 1.25; ch.getUpFace = faceDown;
+  ch.getUp = ch.getUpDur = 1.25; ch.getUpFace = typeof face === 'boolean' ? face : L.faceDown;
+  return L.h;
 }
 // The pose a dead ragdoll ended in stays on screen; this lets the caller know where the body is.
