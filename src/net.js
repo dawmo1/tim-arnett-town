@@ -566,7 +566,7 @@ export const roomDb = () => (net.online && roomRef && M ? { M, room: roomRef } :
 // gun was a dozen events a second to every player on the map). They go to rooms/WORLD/evto/{to}/{id} instead, which
 // only that player listens to. Rules that don't have evto yet refuse the first one: it goes the old way, and so does
 // everything after it this session.
-const TO_TYPES = new Set(['hit', 'jack', 'bust', 'towed', 'ring', 'ringAns', 'vehHit', 'bump', 'jinv']); // (jinv: a co-op job invite, jobnet.js)
+const TO_TYPES = new Set(['hit', 'jack', 'bust', 'towed', 'ring', 'ringAns', 'vehHit', 'bump', 'vkick', 'jinv']); // (vkick: a driver kicks a passenger out, src/imenu.js; jinv: a co-op job invite, jobnet.js)
 let evtoOk = null;
 const myEv = [];
 let evT = 0;

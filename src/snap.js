@@ -7,7 +7,10 @@
 // - Data (top level, rules from tools/rules-snap.mjs): snaps/{id} = { u, n, c caption, t } with the picture apart in
 //   snapImg/{id} (a feed lists posts, then loads only the pictures it shows), snapLk/{id}/{uid} = true,
 //   snapCm/{id}/{cid} = { u, n, m, t }, follows/{me}/{them} + followers/{them}/{me} = true (written together).
-//   Stamps rl/{uid}/sn (a post, 2 minutes apart) and sc (a comment, 3 s). Posts over 7 days old may be deleted by
+//   Stamps rl/{uid}/sn (a post, 2 minutes apart) and sc (a comment, 3 s).
+// - Reports (review ACT-07): snapRep/{post}/{key} = { p poster, r reason, n your name, c? comment id, m? its text, t }
+//   (key = your uid, or uid-commentId for a comment), stamp sr (10 s). Only admins read them (console: snaps). Blocking a
+//   player hides their posts and comments here (src/blocks.js). Posts over 7 days old may be deleted by
 //   anyone (the app tidies a few when it loads the feed), the poster deletes their own, admins any.
 // - Reads are one-off gets (no live listeners): the feed is fetched when the app opens or you refresh.
 import { net, fbDb } from './net.js';
@@ -228,6 +231,7 @@ export async function delComment(id, cid) { try { await up({ [`snapCm/${id}/${ci
 export async function remove(id) {
   try { await up({ [`snaps/${id}`]: null, [`snapImg/${id}`]: null, [`snapLk/${id}`]: null, [`snapCm/${id}`]: null }); }
   catch (e) { return denied(e) ? "That isn't yours to delete" : 'Try again'; }
+  if (isAdmin()) up({ [`snapRep/${id}`]: null }).catch(() => {}); // (its reports go too; apart, so old rules can't block the delete)
   if (cache.feed) cache.feed.list = cache.feed.list.filter((p) => p.id !== id);
   return '';
 }
@@ -254,3 +258,39 @@ export async function follow(uid, on) {
 }
 export const myUid = () => net.uid;
 export const isAdmin = () => !!net.admins?.[net.uid];
+
+// ---------- reports (review ACT-07) ----------
+export const REASONS = ['Offensive or hateful', 'Sexual content', 'Harassment', 'Personal info', 'Spam', 'Something else'];
+const reported = new Set(); // (post or post/comment, this session: the button says Reported)
+export const wasReported = (id, cid) => reported.has(cid ? `${id}/${cid}` : id);
+let lastRep = 0;
+export async function report(p, reason, cm = null) {
+  if (!online()) return 'Offline';
+  if (!p?.id || !p.u) return 'Nothing to report';
+  if (p.u === net.uid && !cm) return "That's your own post";
+  if (Date.now() - lastRep < 10500) return 'One moment...';
+  const r = String(reason || '').slice(0, 40) || 'Something else';
+  const key = cm ? `${net.uid}-${cm.cid}` : net.uid;
+  const rec = { p: p.u, r, n: myName(), t: TS(), ...(cm ? { c: cm.cid, m: String(cm.m || '').slice(0, CAP) } : {}) };
+  try { await up({ [`snapRep/${p.id}/${key}`]: rec, [`rl/${net.uid}/sr`]: { t: TS(), i: p.id } }); }
+  catch (e) {
+    if (denied(e) && reported.has(cm ? `${p.id}/${cm.cid}` : p.id)) return "You've already reported that";
+    return denied(e) ? "Couldn't send the report (reports may be closed right now, or you already reported it)" : 'Try again';
+  }
+  lastRep = Date.now(); reported.add(cm ? `${p.id}/${cm.cid}` : p.id);
+  return '';
+}
+// admin console: reported posts, newest report first: [{ id, post: { u, n, c, t } | null, reps: [{ k, u, n, r, c?, m?, t }] }]
+export async function reports(n = 30) {
+  const o = (await get('snapRep')) || {}, out = [];
+  for (const [id, rs] of Object.entries(o)) {
+    if (!rs || typeof rs !== 'object') continue;
+    const reps = Object.entries(rs).filter(([, r]) => r && typeof r === 'object').map(([k, r]) => ({ k, u: k.split('-')[0], n: String(r.n || '?'), r: String(r.r || ''), c: r.c ? String(r.c) : '', m: r.m ? String(r.m) : '', p: String(r.p || ''), t: +r.t || 0 })).sort((a, b) => b.t - a.t);
+    if (reps.length) out.push({ id, reps, t: reps[0].t });
+  }
+  out.sort((a, b) => b.t - a.t);
+  const top = out.slice(0, n);
+  await Promise.all(top.map(async (x) => { x.post = await get(`snaps/${x.id}`).catch(() => null); }));
+  return top;
+}
+export async function clearReports(id) { try { await up({ [`snapRep/${id}`]: null }); return ''; } catch (e) { return denied(e) ? 'Refused (not an admin, or the snapRep rules are not published)' : String(e?.message || e); } }
