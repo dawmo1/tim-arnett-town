@@ -53,7 +53,8 @@ export function start() {
     S.friends.clear();
     for (const [uid, f] of Object.entries(v)) if (f && typeof f === 'object') S.friends.set(uid, { n: clean(f.n), t: f.t || 0 });
     let dirty = false;
-    for (const uid of S.friends.keys()) if (S.sent.delete(uid)) dirty = true; // (they accepted)
+    for (const uid of S.friends.keys()) if (S.sent.has(uid)) { const n = S.friends.get(uid).n || S.sent.get(uid)?.n || 'Someone'; S.sent.delete(uid); dirty = true; // (they accepted)
+      try { ctx?.card?.(n, 'Accepted your friend request'); notify.note('friend', `${n} accepted your friend request`, 'You\'re friends now', { go: 'friends' }); } catch { /* alerts off */ } }
     if (dirty) saveSent();
     watchLast(); changed();
   });
@@ -75,7 +76,7 @@ function readInbox() {
     if (blocks.has(uid)) { const db = fbDb(); if (db) db.M.remove(db.M.ref(db.db, `friendReq/${net.uid}/${uid}`)).catch(() => {}); continue; }
     const n = clean(r.n); S.inbox.set(uid, { n, t: r.t || 0 });
     const k = uid + '|' + (r.t || 0);
-    if (!seen.has(k)) { seen.add(k); fresh = true; try { notify.note('friend', `${n} wants to be friends`, 'Accept or decline in the Friends app', { go: 'friends' }); } catch { /* alerts off */ } }
+    if (!seen.has(k)) { seen.add(k); fresh = true; try { ctx?.card?.(n, 'Sent you a friend request. Accept it in the Friends app'); } catch { /* no HUD */ } try { notify.note('friend', `${n} wants to be friends`, 'Accept or decline in the Friends app', { go: 'friends' }); } catch { /* alerts off */ } }
   }
   if (fresh) try { localStorage.setItem(NOTED, JSON.stringify([...seen].slice(-60))); } catch { /* full */ }
   changed();

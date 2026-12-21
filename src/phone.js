@@ -252,7 +252,7 @@ function react(kind) {
   later(() => text(from, msg), 2500 + Math.random() * 5000);
 }
 // GTA-style notification card in the feed, with a ping
-function card(from, msg) {
+export function card(from, msg) { // (also friends.js: a friend request / accepted)
   if (!ui.el.feed) return;
   const li = document.createElement('li'); li.className = 'phCard';
   const av = document.createElement('span'); av.className = 'phAv'; av.style.background = colorOf(from); av.textContent = unkeep(plain(from))[0];

@@ -942,7 +942,7 @@ function welcomed(r) {
 // what a brand-new player is: no name and no updates visit before this launch (review CRE-04: no "What's new" for them)
 const firstLaunch = (() => { try { return !storedName && !localStorage.getItem('tat-updates-seen') && !localStorage.getItem('tat-showcase-seen'); } catch { return false; } })();
 // friends (src/friends.js): your town for your last-online record while playing
-friends.initFriends({ name: () => me.name, where: () => (playing ? W.townAt(me.x, me.z)?.name || 'out of town' : 'menu'), townAt: (x, z) => W.townAt(x, z)?.name || '' });
+friends.initFriends({ card: (n, msg) => { if (playing) phone.card(n, msg); }, name: () => me.name, where: () => (playing ? W.townAt(me.x, me.z)?.name || 'out of town' : 'menu'), townAt: (x, z) => W.townAt(x, z)?.name || '' });
 const connecting = connect().then(async (ok) => {
   netStatus.textContent = kickNote() || idleNote() || (ok ? 'Everyone plays in one world. Chat here or with T in the game.' : net.error);
   profile = await loadProfile();
