@@ -142,11 +142,12 @@ function logMove(s, m, calm = 1) {
 const BLOCK = 8 * HOUR, EARN = 90 * GDAY, LOOK = 14 * DAY; // (anything older than LOOK has faded out: the last 3 days of it fade smoothly to nothing)
 // kind: [chance share, size range (log), ease-in ms, fade ms]; stocks, penny stocks and coins have their own tables
 const KINDS = {
-  stock: { good: [30, [0.006, 0.018], 6 * MIN, 3 * DAY], bad: [30, [-0.018, -0.006], 6 * MIN, 3 * DAY], jump: [5, [0.06, 0.13], 3 * MIN, 5 * DAY], crash: [4, [-0.2, -0.09], 3 * MIN, 4 * DAY],
+  // (ease-ins lengthened 2026-12-21, Dain: "they just go straight up or down": a 3-minute move drew as a cliff on every chart)
+  stock: { good: [30, [0.006, 0.018], 20 * MIN, 3 * DAY], bad: [30, [-0.018, -0.006], 20 * MIN, 3 * DAY], jump: [5, [0.06, 0.13], 40 * MIN, 5 * DAY], crash: [4, [-0.2, -0.09], 40 * MIN, 4 * DAY],
     rally: [8, [0.012, 0.03], 120 * MIN, 3 * DAY], slide: [8, [-0.03, -0.012], 120 * MIN, 3 * DAY], flat: [16, [0, 0], 0, 0] },
-  penny: { good: [24, [0.04, 0.12], 5 * MIN, 3 * DAY], bad: [24, [-0.12, -0.04], 5 * MIN, 3 * DAY], jump: [8, [0.45, 1.25], 3 * MIN, 4 * DAY], crash: [8, [-2.0, -0.6], 3 * MIN, 5 * DAY],
+  penny: { good: [24, [0.04, 0.12], 15 * MIN, 3 * DAY], bad: [24, [-0.12, -0.04], 15 * MIN, 3 * DAY], jump: [8, [0.45, 1.25], 25 * MIN, 4 * DAY], crash: [8, [-2.0, -0.6], 25 * MIN, 5 * DAY],
     rally: [9, [0.1, 0.25], 90 * MIN, 3 * DAY], slide: [9, [-0.25, -0.1], 90 * MIN, 3 * DAY], flat: [14, [0, 0], 0, 0] },
-  crypto: { good: [26, [0.03, 0.07], 4 * MIN, 2 * DAY], bad: [26, [-0.07, -0.03], 4 * MIN, 2 * DAY], jump: [12, [0.1, 0.25], 2 * MIN, 3 * DAY], crash: [12, [-0.3, -0.1], 2 * MIN, 3 * DAY],
+  crypto: { good: [26, [0.03, 0.07], 12 * MIN, 2 * DAY], bad: [26, [-0.07, -0.03], 12 * MIN, 2 * DAY], jump: [12, [0.1, 0.25], 20 * MIN, 3 * DAY], crash: [12, [-0.3, -0.1], 20 * MIN, 3 * DAY],
     rally: [9, [0.05, 0.12], 90 * MIN, 2 * DAY], slide: [9, [-0.12, -0.05], 90 * MIN, 2 * DAY], flat: [6, [0, 0], 0, 0] },
 };
 const RATE = { stock: 0.18, penny: 0.3, crypto: 0.22 }; // chance of news in a block
@@ -176,8 +177,8 @@ function earnEvent(s, q) {
   const k = KEY[s.tk], t = Math.round(q * EARN + ePh(k)), sa = saltAt(t), u = hashS(q, k * 5 + 21, sa), z = hashS(q, k * 5 + 22, sa); // (salted by its own day)
   const big = s.penny ? 3.5 : s.crypto ? 0 : 1; // (coins have no earnings)
   if (!big) e = null;
-  else if (u < 0.42) e = { tk: s.tk, t, k: 'beat', a: big * (0.01 + 0.045 * z * z), r: 5 * MIN, d: 4 * DAY, len: 0, v: Math.floor(z * 1e6) };
-  else if (u < 0.8) e = { tk: s.tk, t, k: 'miss', a: -big * (0.012 + 0.05 * z * z), r: 5 * MIN, d: 4 * DAY, len: 0, v: Math.floor(z * 1e6) };
+  else if (u < 0.42) e = { tk: s.tk, t, k: 'beat', a: big * (0.01 + 0.045 * z * z), r: 25 * MIN, d: 4 * DAY, len: 0, v: Math.floor(z * 1e6) };
+  else if (u < 0.8) e = { tk: s.tk, t, k: 'miss', a: -big * (0.012 + 0.05 * z * z), r: 25 * MIN, d: 4 * DAY, len: 0, v: Math.floor(z * 1e6) };
   else e = { tk: s.tk, t, k: 'inline', a: big * 0.004 * (z - 0.5), r: 5 * MIN, d: 2 * DAY, len: 0, v: Math.floor(z * 1e6) };
   evCache.set(key, e);
   return e;

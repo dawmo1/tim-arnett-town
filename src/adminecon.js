@@ -136,7 +136,7 @@ export function econCommands({ print, ok, err }) {
     if (!l.length) return print(tk ? `No controls on ${label(tk)}.` : 'No stock controls running.', 'dim');
     for (const c of l) print(describe(c), M.ctlWeight(c, M.now()) ? 'ok' : '');
   }
-  const PRESET = { crash: { stock: -0.35, penny: -0.7, crypto: -0.45, r: 8 * MIN }, moon: { stock: 0.5, penny: 1.5, crypto: 0.7, r: 20 * MIN } };
+  const PRESET = { crash: { stock: -0.35, penny: -0.7, crypto: -0.45, r: 2 * HOUR }, moon: { stock: 0.5, penny: 1.5, crypto: 0.7, r: 3 * HOUR } }; // (eased over hours, not minutes: Dain 2026-12-21, charts drew cliffs)
   function addMove(tk, pct, r, hold, n, fade) {
     const t = Math.round(M.now()), a = Math.round(Math.log(1 + pct) * 1e4) / 1e4, id = newId();
     const c = { tk, k: 'm', a, t, r, v: Math.floor(Math.random() * 1e6) };
@@ -170,23 +170,23 @@ export function econCommands({ print, ok, err }) {
     if (!what) return err(`${label(tk)} is within 1% of its ${durS(look)} high: nothing to recover.`);
     return write(up, what);
   }
-  const STOCK_USE = 'stock list  ·  stock <TICKER>  ·  stock <TICKER|market|crypto> recover [look back 2d] [ease 2h]  ·  stock <TICKER|market|crypto> <+/-pct> [ease 30m] [hold 1d] [news "headline"]  ·  stock <TICKER|market|crypto> crash|moon [news "..."]  ·  stock <TICKER> news "headline"  ·  stock vol <TICKER|market|crypto> <x> [ease]  ·  stock clear <TICKER|market|crypto|id|all> [fade 30m]';
+  const STOCK_USE = 'stock list  ·  stock <TICKER>  ·  stock <TICKER|market|crypto> recover [look back 2d] [ease 2h]  ·  stock <TICKER|market|crypto> <+/-pct> [ease 2h] [hold 1d] [news "headline"]  ·  stock <TICKER|market|crypto> crash|moon [news "..."]  ·  stock <TICKER> news "headline"  ·  stock vol <TICKER|market|crypto> <x> [ease]  ·  stock clear <TICKER|market|crypto|id|all> [fade 2h]';
   const stockCmd = { a: 1, use: '<TICKER|market|crypto> <+/-pct | crash | moon | news "..."> [ease] [hold]  (help stock)', help: 'Push BargeX prices for everyone, hidden (help stock for more)', long: [
     'stock BUCK +20 2h: Buck & Doe eases up 20% over 2 hours and stays there until cleared. Moves on one ticker add up.',
     'stock BUCK -15 30m 1d: down 15% over 30 minutes, held a day, then it fades back over 30 minutes.',
     'stock market -8 1d: every stock and penny stock (crypto: stock crypto ...). Market moves only make news with a headline.',
-    'stock QJET crash / stock MUDD moon: presets (crash -35% / penny -70% / crypto -45% in 8 minutes; moon +50% / +150% / +70% in 20), held a day, faded over 2.',
+    'stock QJET crash / stock MUDD moon: presets (crash -35% / penny -70% / crypto -45% over 2 hours; moon +50% / +150% / +70% over 3), held a day, faded over 2.',
     'stock ARMS +12 20m news "Arnett Arms wins state contract": the move shows in BargeX News with that headline. Without one a ticker move gets a normal company line.',
     'stock ARMS news "...": puts a headline on its latest move (under 2 hours old), or posts the headline alone.',
     'stock QJET recover / stock market recover 3d 4h: undoes a recent crash: admin pushes down fade out, then it eases back up to its high of the last 2 days (or the given look-back) over 2 hours (or the given ease), held a day, faded over 2.',
-    'stock vol TOAD 3: noise x3 (eased in over 10 minutes; 1 ends it).   stock clear BUCK [2h]: its controls fade out (30 minutes unless given).   stock clear all.',
+    'stock vol TOAD 3: noise x3 (eased in over 10 minutes; 1 ends it).   stock clear BUCK [2h]: its controls fade out (2 hours unless given).   stock clear all.',
     'Past prices never change: a control starts at the moment it is made. Shorts, leverage and margin calls all use the controlled price.',
   ], run(a) {
     const w0 = String(a[0] || '').toLowerCase();
     if (!w0 || w0 === 'list') return list();
     if (w0 === 'help') { for (const l of stockCmd.long) print(l, 'dim'); return; }
     if (w0 === 'clear') {
-      const k = String(a[1] || '').toLowerCase(), fade = dur(a[2]) ?? 30 * MIN, t = Math.round(M.now());
+      const k = String(a[1] || '').toLowerCase(), fade = dur(a[2]) ?? 2 * HOUR, t = Math.round(M.now());
       if (!k) return err('stock clear <TICKER|market|crypto|id|all> [fade]');
       const tk = target(k), l = M.controls().filter((c) => live(c) && (k === 'all' || c.id === a[1] || c.tk === tk));
       if (!l.length) return err('Nothing running there (stock list).');
@@ -234,7 +234,7 @@ export function econCommands({ print, ok, err }) {
     }
     const v = num(rest[0]);
     if (v === null || v <= -95 || v > 1000) return err('stock <TICKER> <+/-pct (-95 to +1000)> [ease] [hold]');
-    const r = rest[1] === undefined ? 30 * MIN : dur(rest[1]), hold = rest[2] === undefined ? null : dur(rest[2]);
+    const r = rest[1] === undefined ? 2 * HOUR : dur(rest[1]), hold = rest[2] === undefined ? null : dur(rest[2]);
     if (r === null || r > 30 * DAY || (rest[2] !== undefined && hold === null)) return err('Durations look like 30s, 30m, 2h, 1d (ease up to 30d).');
     return addMove(tk, v / 100, r, hold, news);
   } };
