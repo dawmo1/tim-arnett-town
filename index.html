@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600&family=Pacifico&family=Permanent+Marker&display=swap">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="social.css">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
   </script>
@@ -173,6 +174,7 @@
   <link rel="modulepreload" href="src/web/browser.js">
   <link rel="modulepreload" href="src/web/registry.js">
   <link rel="modulepreload" href="src/web/dom.js">
+  <link rel="modulepreload" href="src/notify.js">
   <link rel="modulepreload" href="src/paytx.js">
   <link rel="modulepreload" href="src/story/off.js">
   <link rel="modulepreload" href="src/story/cutscene.js">
@@ -183,6 +185,7 @@
   <link rel="modulepreload" href="src/bounty.js">
   <link rel="modulepreload" href="src/payouts.js">
   <link rel="modulepreload" href="src/dms.js">
+  <link rel="modulepreload" href="src/blocks.js">
   <link rel="modulepreload" href="src/ladder.js">
   <link rel="modulepreload" href="src/biz.js">
   <link rel="modulepreload" href="src/spots.js">
@@ -208,6 +211,8 @@
   <link rel="modulepreload" href="src/daleegg.js">
   <link rel="modulepreload" href="src/passive.js">
   <link rel="modulepreload" href="src/progkeep.js">
+  <link rel="modulepreload" href="src/imenu.js">
+  <link rel="modulepreload" href="src/mapfilter.js">
   <link rel="modulepreload" href="src/perfwatch.js">
   <!-- /modulepreload -->
 </head>
@@ -469,6 +474,7 @@
             <dt>F · Click / Enter · Esc</dt><dd>Instasnap camera (phone app, New post): F switches to a selfie and back, click or Enter takes the photo, Esc cancels</dd>
             <dt>Internet (phone)</dt><dd>Full-screen web: click links and buttons, scroll with the mouse wheel or arrows, type an address in the bar · Backspace / Esc back · Esc on the home page or ✕ closes it</dd>
             <dt>E (at an ATM)</dt><dd>Bank: deposit or withdraw cash, see your statement (ATMs stand outside banks)</dd>
+            <dt>I</dt><dd>Interaction menu (the game keeps going): inventory and armour, wardrobe, your vehicle (lock it, find it, kick passengers out), passive mode, crew, quick GPS to places you own, players online (waypoint, text, block, report) · ↑ ↓ move, Enter picks, Backspace back, Esc or I closes</dd>
             <dt>P</dt><dd>Call the mechanic to bring one of your cars</dd>
             <dt>J (in a taxi, ambulance, fire truck, police car, scooter)</dt><dd>Start / quit that vehicle's side job (pizza orders start at a restaurant)</dd>
             <dt>G / H</dt><dd>Say hi / insult someone (G sets off your sticky bombs first if you've placed any) · H while driving: horn (a bell on an e-bike)</dd>

@@ -122,6 +122,10 @@ import * as egg from './daleegg.js'; // Uncle Dale's alien easter egg + the rayg
 import * as ray from './raygun.js';
 import * as passive from './passive.js'; // passive mode (Phase 4): no player damage either way
 import { keepPrograms } from './progkeep.js';
+import * as imenu from './imenu.js'; // the interaction menu (I): inventory, wardrobe, vehicle, passive, crew, GPS, players
+import * as blocks from './blocks.js'; // players you blocked: their chat, texts and Instasnap posts hidden
+import './notify.js'; // the phone's notification centre (listens to the feed and the announcements)
+import './mapfilter.js'; // the pause map's filter chips and blip names under the mouse
 import * as perfStats from './perfwatch.js';
 import { M as cityMats } from './city/mats.js';
 import { setNamesRenderer } from './city/names.js';
@@ -554,6 +558,7 @@ addEventListener('keydown', (e) => {
     me.lastBy = ''; me.lastByUid = ''; die(); return;
   }
   if (wheelOpen && wheel.key(e)) { e.preventDefault(); return; } // wheel up: arrows step round it, Enter picks, Esc closes
+  if (imenu.isOpen() && imenu.key(e)) return; // the interaction menu: arrows, Enter, Backspace, Esc / I (WASD still move)
   if (phone.key(e)) { e.preventDefault(); mouseDown = false; aiming = false; me.lockOn = null; return; } // phone up: arrows / Enter / Backspace / Esc belong to it; drop held fire/aim
   if (e.key === 'Escape' && !locked) { openPause(); return; }
   if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
@@ -561,7 +566,8 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyT' && !phone.isOpen()) { e.preventDefault(); openChat(); } // (not over the phone)
   if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); if (wheelOpen) closeWheel(false); else openWheel(); } // (again with the stash up: closes it)
-  if (e.code === 'KeyM') { document.exitPointerLock?.(); openPause('map'); }
+  if (e.code === 'KeyM') { imenu.close(false); document.exitPointerLock?.(); openPause('map'); }
+  if (e.code === 'KeyI' && !phone.isOpen() && !wheelOpen && !me.dead && !minigames.isOpen() && !snap.cameraOn()) { keys.delete('KeyI'); if (!imenu.isOpen()) imenu.open(); } // the interaction menu (src/imenu.js)
   if (e.code === 'KeyE' && STORY && playing && !me.dead && story.use()) return; // (story freeplay: Flynn's TV)
   if (e.code === 'KeyE' && !STORY && playing && !me.dead && !typing && (heist.use() || cheist.use())) return; // (the bank / casino heist: stairs, takedowns, hold-E spots)
   if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!(playing && !me.dead && !interior.room && !me.seat && acceptOffer(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh)) && !useStore() && !useAtm()) toggleVehicle(); }
@@ -590,8 +596,8 @@ canvas.addEventListener('click', () => { if (playing && !typing && !consoleOpen(
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   if (!locked) mouseDown = false;
-  if (locked) closePause();
-  else if (playing && !typing && !consoleOpen() && !wheelOpen && !shopOpen && !phone.unlocked() && !minigames.isOpen() && !(STORY && story.ownsEsc())) openPause(); // Esc with the phone up only backs the phone
+  if (locked) { closePause(); imenu.close(false); } // (a click back into the game closes the interaction menu)
+  else if (playing && !typing && !consoleOpen() && !wheelOpen && !shopOpen && !imenu.isOpen() && !phone.unlocked() && !minigames.isOpen() && !(STORY && story.ownsEsc())) openPause(); // Esc with the phone up only backs the phone
 });
 addEventListener('mousemove', (e) => {
   if (!locked) return;
@@ -1466,6 +1472,7 @@ function outageNote() {
 const mmChat = document.getElementById('mmChat'), mmChatInput = document.getElementById('mmChatInput');
 net.handlers.chat = (c, ttl = 60000) => { // ttl: how long until the line goes (the message is a minute old)
   if (!c) return;
+  if (c.u && blocks.has(c.u) && net.admins[c.u] !== true) return; // (someone you blocked: src/blocks.js; admins always show)
   const ct = c.u ? crews.tagOf(c.u) : null; // (their crew's tag in front of the name)
   const n = (ct ? `[${ct.k}] ` : '') + censor(String((c.u && c.u !== net.uid && net.players[c.u]?.n) || c.n || '?').slice(0, 16)), m = censor(String(c.m || '').slice(0, 120)), admin = !!c.u && net.admins[c.u] === true, note = c.s === 1;
   ui.addChat(n, m, admin, note, ttl);
@@ -1477,7 +1484,7 @@ net.handlers.chat = (c, ttl = 60000) => { // ttl: how long until the line goes (
   mmChat.scrollTop = mmChat.scrollHeight;
 };
 net.handlers.crewChat = (c, ttl = 60000) => {
-  if (!c || !crews.myId()) return;
+  if (!c || !crews.myId() || (c.u && blocks.has(c.u))) return;
   const n = censor(String(c.n || '?').slice(0, 16)), m = censor(String(c.m || '').slice(0, 120));
   ui.addChat(n, m, !!c.u && net.admins[c.u] === true, false, ttl, crews.mine()?.c || '#43a047');
 };
@@ -1831,6 +1838,9 @@ net.handlers.event = (e) => {
     case 'ring': if (e.to === net.uid) gotRing(e); break; // someone at the door of the place we're in (doorbells, below)
     case 'ringAns': if (e.to === net.uid) ringAnswered(e); break;
     case 'towed': if (e.to === net.uid) gotTowed(e); break; // someone towed our car (the tow truck / rollback)
+    case 'vkick': // the driver kicked us out of their vehicle (their interaction menu)
+      if (e.to === net.uid && me.veh && me.seat && me.veh.id === e.id && me.veh.driver === e.from) { ejectMe(); ui.addFeed(`${nameOf(e.from)} kicked you out of their vehicle`); }
+      break;
     case 'pedHit': { const w = near(e.from, 900, 'pedHit') && amb.pedHitEvent(e); if (w) hurtWalker(w, Math.min(+e.dmg || 0, 600), +e.dx || 0, +e.dz || 0, { x: w.x, y: (w.y || 0) + (+e.hy || 1.2), z: w.z }, +e.f || 3, false, e.from); break; } // one of ours, hurt on their screen
     case 'boom': if (remotes.get(e.from)?.hideRoom) break; // (a blast in their own copy of a room, not ours)
       explode(e.x, e.y, e.z, String(e.by || 'an explosion'), e.bu, false, clamp(+e.s || 1, 1, 3)); dropRemoteSticky(e.x, e.y, e.z); break;
@@ -5909,6 +5919,45 @@ phone.initPhone({
   release: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, // the full-screen browser took over the keys
   busy: () => paused || shopOpen || !loader.hidden || !!document.querySelector('body > .mg'), // pause / shop / loading / minigame: phone goes away
   travel: (p, part) => travelHome(p, part), // fast travel to a place you own
+  openMap: () => { if (!playing) return; phone.shut(); document.exitPointerLock?.(); openPause('map'); }, // (the notification centre's tow / drop-off lines)
+});
+// the interaction menu (I, src/imenu.js): everything it can do, through these
+imenu.initImenu({
+  me: () => me, name: () => me.name, online: () => net.online && !STORY,
+  sound: (k) => fx.soundUi?.(k === 'open' ? 'open' : 'click'),
+  relock: () => { if (playing && !paused && !shopOpen && !phone.unlocked()) lockMouse(); },
+  flash: (t) => ui.flashPrompt(t),
+  cash: () => eco.cash,
+  weapon: () => { const w = WEAPONS[me.weapon], a = ammoOf(me.weapon); return w && !w.melee ? { name: w.name, ammo: w.inf ? '∞' : w.grenade ? `× ${a.mag + a.res}` : `${a.mag} / ${UNLIMITED_AMMO ? '∞' : a.res}` } : null; },
+  openStash: () => openStash(),
+  wardrobe: () => wardrobeItems(), wear: (id) => wearToggle(id),
+  liveCar: () => { const id = garage.liveId(); return (id && vehById.get(id)) || null; },
+  carBlip: () => garage.blips().find((b) => b.type === 'car') || null,
+  toggleLock: (v) => { v.ownLock = !v.ownLock; fx.soundLatch?.(0, 1); ui.flashPrompt(v.ownLock ? 'Car locked' : 'Car unlocked'); if (net.online) writeVeh(v, true); },
+  passengers: () => { const v = me.veh, out = []; if (!v || !net.online) return out; for (const [uid, p] of Object.entries(net.players)) if (uid !== net.uid && p && Array.isArray(p.s) && p.s[5] === v.id && p.s[20] > 0) out.push({ uid, name: String(p.n || 'Player') }); return out; },
+  kick: (uid, name) => { if (!me.veh || me.seat) return; sendEvent('vkick', { to: uid, id: me.veh.id }); ui.flashPrompt(`${name} was told to get out`); },
+  getOut: () => toggleVehicle(),
+  callMechanic: () => callMechanic(),
+  passive,
+  crew: STORY ? null : {
+    name: () => crews.mine()?.n || '',
+    chatCrew: () => crewChat && canCrewChat(), setChatCrew: (on) => setChatMode(on),
+    mates: () => [...remotes.values()].filter((r) => !r.dead && crews.tagOf(r.uid)?.mate).map((r) => { const x = r.vehObj ? r.vehObj.x : r.x, z = r.vehObj ? r.vehObj.z : r.z; return { name: r.name, x, z, dist: Math.hypot(x - me.x, z - me.z) }; }),
+  },
+  openWeb: (id) => phone.openWeb(id, null, 'phone'),
+  places: () => [...property.blips().map((b) => ({ ...b, kind: b.type === 'propgarage' ? 'Garage' : b.type === 'prophangar' ? 'Hangar' : 'Home' })),
+    ...biz.bizBlips(false, me.x, me.z).filter((b) => b.type === 'biz').map((b) => ({ ...b, kind: 'Business' })),
+    ...(STORY ? [] : crewbiz.blips(false).filter((b) => b.type === 'cbiz').map((b) => ({ ...b, name: b.name || 'Crew business', kind: 'Crew business' })))],
+  distTo: (x, z) => Math.hypot(x - (me.veh ? me.veh.x : me.x), z - (me.veh ? me.veh.z : me.z)),
+  waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
+  hasWaypoint: () => !!waypoint, clearWaypoint: () => { waypoint = null; gpsRoute = null; },
+  players: () => Object.entries(net.players).filter(([u]) => u !== net.uid).map(([uid, p]) => {
+    const r = remotes.get(uid), ct = crews.tagOf(uid), x = r ? (r.vehObj ? r.vehObj.x : r.x) : null, z = r ? (r.vehObj ? r.vehObj.z : r.z) : null;
+    return { uid, name: String(p?.n || 'Player'), tag: ct?.k || '', x, z, dist: x != null ? Math.hypot(x - me.x, z - me.z) : null };
+  }).sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9) || a.name.localeCompare(b.name)),
+  text: (uid, name) => phone.textPlayer(uid, name),
+  // a player report goes to the admins' reports list (console: reports), with who and why
+  report: (uid, name, why) => sendReport({ n: String(me.name || 'Player').slice(0, 40), m: `Player report: ${String(name).slice(0, 24)} (${uid}) · ${why}`.slice(0, 1000), v: String(UPDATES[0]?.v || '').slice(0, 12), w: String(W.areaAt(me.x, me.z)[0] || 'Quad Cities').slice(0, 40), x: Math.round(me.x), z: Math.round(me.z) }),
 });
 // (the name on a text is whatever its sender wrote: for someone who's online, the name everyone sees them under is used)
 ui.setFeedHook((t) => { t = String(t); if (/\$\d/.test(t)) noteWhy(t.replace(/\s*\(?[+-]?\$[\d,]+\)?/g, ' ').replace(/\s+/g, ' ').trim()); }); // feed lines with a dollar amount name what cash changes were for (others, like "X joined", never: review ECO-15)
