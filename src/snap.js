@@ -160,6 +160,7 @@ export async function post(img, caption) {
   } catch (e) { console.warn('snap post', e); return denied(e) ? "Couldn't post that (Instasnap may be closed right now, or you posted a moment ago)" : "Couldn't reach Instasnap. Try again"; }
   try { localStorage.setItem('tat-snap-last', String(Date.now())); } catch { /* full */ }
   cache.feed = null;
+  import('./dailies.js').then((m) => m.mark('snap')).catch(() => {}); // (a daily objective)
   return '';
 }
 // a list of posts, newest first: { id, u, n, c, t }

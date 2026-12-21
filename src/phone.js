@@ -474,6 +474,7 @@ const ICON = {
   snap: svg('<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="4.8" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="17.2" cy="6.8" r="1.25" fill="#fff"/>'),
   dove: svg('<path fill="#fff" d="M3 13.6c2.6.2 4.6-.6 6-2.4 1.2-1.6 1.6-3.6 1.4-6 2.4 1.4 3.8 3.4 4.2 6 .8-1.8 2.2-3 4.2-3.4.6-.1 1.2.2 1.4.8l.4 1.2 1.8.6-1.8.8c-.4 2.8-2.2 4.8-5 5.8-1.8.6-3.8.6-5.8.2L6 19.6l.8-3.6C5 15.6 3.8 14.8 3 13.6z"/>'),
   goal: svg('<path fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" d="M6 21V3.5"/><path fill="#fff" d="M6.9 4h11.6l-2.6 4.2 2.6 4.2H6.9z"/><path fill="rgba(0,0,0,.32)" d="M9.4 4h2.5v2.1H9.4zM14.4 4h2.5v2.1h-2.5zM11.9 6.1h2.5v2.1h-2.5zM9.4 8.2h2.5v2.1H9.4zM14.4 8.2h2.5v2.1h-2.5zM11.9 10.3h2.5v2.1h-2.5z"/>'),
+  jobs: svg('<circle cx="8.6" cy="8" r="3" fill="#fff"/><circle cx="15.6" cy="8.6" r="2.6" fill="rgba(255,255,255,.75)"/><path fill="#fff" d="M3 19c0-3.3 2.5-5.6 5.6-5.6s5.6 2.3 5.6 5.6z"/><path fill="rgba(255,255,255,.75)" d="M14.6 19c0-1.9-.7-3.6-1.9-4.7.9-.5 1.9-.8 2.9-.8 2.8 0 5 2.1 5 5.5z"/>'),
   wrench: svg('<g fill="none" stroke="#fff" stroke-linecap="round"><path stroke-width="3.4" d="M12.4 11.6 5.6 18.4"/><path stroke-width="3" d="M19 8.6A4.1 4.1 0 1 1 15.4 5"/></g>'),
 };
 const APPS = [
@@ -482,6 +483,7 @@ const APPS = [
   { name: 'Mechanic', icon: 'wrench', bg: 'linear-gradient(160deg, #ffad5c, #e8661c)', act: () => dial('Mechanic', mechanic) },
   { name: '911', icon: 'sos', bg: 'linear-gradient(160deg, #ff6b61, #d70015)', fn: nineOneOne },
   ...(STORY ? [] : [{ name: 'Crew', icon: 'crew', bg: 'linear-gradient(160deg, #e53935, #6d0f0f)', act: () => web.openWeb('crews', null, 'phone') }]), // crews, turf and wars (src/web/sites/crews.js; online only)
+  ...(STORY ? [] : [{ name: 'Jobs', icon: 'jobs', bg: 'linear-gradient(160deg, #42a5f5, #0d3c78)', act: () => web.openWeb('jobs', null, 'phone') }]), // co-op jobs, races, dailies, boards (src/web/sites/jobs.js; online only)
   ...(STORY ? [] : [{ name: 'Goals', icon: 'goal', bg: 'linear-gradient(160deg, #ffc94a, #e07b12)', act: () => web.openWeb('goals', null, 'phone') }]), // the goals ladder (src/web/sites/goals.js, src/ladder.js; online only)
   ...(STORY ? [] : [{ name: 'Passive', icon: 'dove', bg: 'linear-gradient(160deg, #8fd3ff, #2a7fc9)', fn: passiveApp }]), // passive mode (src/passive.js; online only)
   ...(STORY ? [] : [{ name: 'Instasnap', icon: 'snap', bg: 'linear-gradient(45deg, #feda75, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5)', act: () => web.openWeb('instasnap', null, 'phone') }]), // the photo feed and camera (src/web/sites/instasnap.js, src/snap.js; online only)

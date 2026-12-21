@@ -79,7 +79,7 @@ export let avail = null; // null: not known yet, true: the rules are published, 
 let listener = null;
 export function setListener(f) { listener = f; }
 const changed = () => { try { listener?.(); } catch { /* the page went away */ } };
-export const hooks = { disband: [] }; // crewbiz.js and heist.js add their own deletes to a disband
+export const hooks = { disband: [], warWon: [] }; // crewbiz.js and heist.js add their own deletes to a disband
 export const poke = changed; // (crewbiz.js: its data changed, redraw the app)
 const denied = (e) => /permission/i.test(String(e?.code || e?.message || ''));
 const seenKey = 'tat-crew-seen';
@@ -729,8 +729,10 @@ function warNews() {
   seen[key] = Date.now(); keepSeen();
   const { win } = result(id), them = label(w.o);
   if (!win) ctx.announce?.('WAR DRAWN', `Your war with ${them} ended level`, '#cfd8dc');
-  else if (win === id) ctx.announce?.('WAR WON', `${them}${w.sr === w.o ? ' surrendered' : ''}: ${Math.round(spoilsFrac(S.wars[w.o], w) * 100)}% of their treasury is yours`, '#43a047');
-  else ctx.announce?.('WAR LOST', `${them} won${w.sr === id ? ': your crew surrendered' : ''}`, '#e53935');
+  else if (win === id) {
+    for (const f of hooks.warWon) try { f(id, w.s, crew(id)?.n); } catch (e) { /* (boards.js) */ }
+    ctx.announce?.('WAR WON', `${them}${w.sr === w.o ? ' surrendered' : ''}: ${Math.round(spoilsFrac(S.wars[w.o], w) * 100)}% of their treasury is yours`, '#43a047');
+  } else ctx.announce?.('WAR LOST', `${them} won${w.sr === id ? ': your crew surrendered' : ''}`, '#e53935');
 }
 
 // ---------- turf income into the treasury ----------
