@@ -163,7 +163,9 @@ function drop(text) {
 
 // ---------- every frame ----------
 let tidyT = 15, beatT = 0;
+let tickAt = 0;
 export function tick(dt) {
+  { const n = performance.now(); dt = Math.min(1, Math.max(0, (n - (tickAt || n)) / 1000)); tickAt = n; } // (real seconds: heartbeats and timers mustn't crawl when frames are slow)
   if (!online()) { if (cur) drop(''); return; }
   listen();
   if (cur) race(dt);

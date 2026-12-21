@@ -1085,8 +1085,8 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     const race = (by, fee = 0) => ({ by, n: 'Racer', nm: 'River Run', rid: 'river', pts: '1,2;3,4;5,6', lp: 1, nc: 3, fee, st: 0, t: TS, u: TS, gs: 0, lim: 120000, sx: 1, sz: 2 });
     await t('race: create without the rc stamp', 'DENY', 'PUT', W + 'races/r1', race('rhost'), 'rhost');
     await t('race: an entry fee not on the list', 'DENY', 'PATCH', '', { [W + 'races/r1']: race('rhost', 777), 'rl/rhost/rc': { t: TS, i: 'r1' } }, 'rhost');
-    await t('race: create with the rc stamp', 'ALLOW', 'PATCH', '', { [W + 'races/r1']: race('rhost', 500), 'rl/rhost/rc': { t: TS, i: 'r1' } }, 'rhost');
-    await t('race: host joins', 'ALLOW', 'PUT', W + 'races/r1/p/rhost', { n: 'H', cp: -1 }, 'rhost');
+    await t('race: create with the host on the grid (as the game sends it)', 'ALLOW', 'PATCH', '', { [W + 'races/r1']: { ...race('rhost', 500), p: { rhost: { n: 'H', cp: -1 } } }, 'rl/rhost/rc': { t: TS, i: 'r1' } }, 'rhost');
+    await t('race: create with the host already past a checkpoint', 'DENY', 'PATCH', '', { [W + 'races/r9']: { ...race('rh2', 500), p: { rh2: { n: 'H', cp: 1 } } }, 'rl/rh2/rc': { t: TS, i: 'r9' } }, 'rh2');
     await t('race: a racer joins on the grid', 'ALLOW', 'PUT', W + 'races/r1/p/rmem', { n: 'M', cp: -1 }, 'rmem');
     await t('race: join already past checkpoints', 'DENY', 'PUT', W + 'races/r1/p/vic', { n: 'V', cp: 2 }, 'vic');
     await t('race: a racer writes another racer', 'DENY', 'PUT', W + 'races/r1/p/rhost/cp', 0, 'rmem');

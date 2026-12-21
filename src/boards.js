@@ -12,6 +12,7 @@ import * as crews from './crews.js';
 import { STORY } from './story/mode.js';
 import { onCoopDone } from './jobnet.js';
 import { onRaceDone, PRESETS } from './races.js';
+import { K } from './events/kit.js';
 
 export const BOARDS = [
   { id: 'heists', name: 'Heists finished', unit: '' },
@@ -23,8 +24,7 @@ export const BOARDS = [
 ];
 const W_ = 'rooms/WORLD/lb/';
 const online = () => !STORY && net.online && !!fbDb() && !!net.uid;
-let nameOf = () => 'Player';
-export function initBoards(c) { if (c?.name) nameOf = c.name; }
+const nameOf = () => K.ctx?.me?.()?.name || net.players[net.uid]?.n;
 const mineCache = {}; // board -> my row as last read / written
 async function row(board, key) {
   const d = fbDb(); if (!d) return null;

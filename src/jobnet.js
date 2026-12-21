@@ -311,7 +311,9 @@ export function joinHint(x, z) { const id = nearestJoinable(x, z); return id ? `
 export function joinHere(x, z) { const id = nearestJoinable(x, z); if (!id) return false; join(id).then((why) => { if (why) K.ctx.feed?.(why); }); return true; }
 
 // ---------- every frame (events.js) ----------
+let tickAt = 0;
 export function tick(dt, events) {
+  { const n = performance.now(); dt = Math.min(1, Math.max(0, (n - (tickAt || n)) / 1000)); tickAt = n; } // (real seconds: heartbeats and timers mustn't crawl when frames are slow)
   if (!online()) { if (mine) leave(''); return; }
   listen();
   if (avail !== false || performance.now() - hostFailAt > 600000) {

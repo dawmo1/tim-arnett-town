@@ -88,7 +88,7 @@ export function status() {
 }
 async function claim(i) {
   const d = S.d, [, text] = todays(d)[i];
-  try { await up({ [`dly/${net.uid}/p/${i}`]: d, [`dly/${net.uid}/d`]: d, [`dly/${net.uid}/c/${i}`]: S.c[i], [`rl/${net.uid}/dy`]: { t: TS(), i: `${d}|${i}` } }); }
+  try { await up({ [`dly/${net.uid}/p/${i}`]: d, [`dly/${net.uid}/d`]: d, [`dly/${net.uid}/c/${i}`]: Math.floor(S.c[i]), [`rl/${net.uid}/dy`]: { t: TS(), i: `${d}|${i}` } }); }
   catch (e) { return false; }
   S.p[i] = d;
   addCash(REWARD[i], `Daily: ${text}`);
@@ -171,7 +171,7 @@ export function tick(dt) {
   }
   if (S.loaded && S.dirty && (flushT -= dt) <= 0) {
     flushT = 30; S.dirty = false;
-    up({ [`dly/${net.uid}/d`]: S.d, [`dly/${net.uid}/c/0`]: S.c[0], [`dly/${net.uid}/c/1`]: S.c[1], [`dly/${net.uid}/c/2`]: S.c[2] }).catch(() => { S.dirty = true; });
+    up({ [`dly/${net.uid}/d`]: S.d, [`dly/${net.uid}/c/0`]: Math.floor(S.c[0]), [`dly/${net.uid}/c/1`]: Math.floor(S.c[1]), [`dly/${net.uid}/c/2`]: Math.floor(S.c[2]) }).catch(() => { S.dirty = true; });
   }
   if ((crewT -= dt) <= 0) { crewT = 60; crewTick(); }
 }

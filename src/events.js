@@ -22,6 +22,7 @@ import * as jobnet from './jobnet.js'; // co-op: other players join a job you st
 import * as races from './races.js'; // player races (the Jobs app)
 import * as dailies from './dailies.js'; // daily objectives and weekly crew goals
 import './boards.js'; // leaderboards (counts what finishes)
+import './jobsmenu.js'; // the I menu's Jobs section
 
 const TYPES = [...crime, ...chaos, ...help, ...jobs, ...starter, ...biz, ...heist, ...cheist];
 const RECENT = 12; // a type can't come back until this many others have played

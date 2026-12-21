@@ -76,7 +76,8 @@ const jobp = {
 
 // ---------- player races ----------
 const RACE = "root.child('rooms/WORLD/races/' + $id";
-const GS = `${RACE} + '/gs')`, ST = `${RACE} + '/st')`, NC = `${RACE} + '/nc')`;
+const ST = `${RACE} + '/st')`;
+const RN = "newData.parent().parent().parent()", GS = `${RN}.child('gs')`, ST1 = `${RN}.child('st')`, NC = `${RN}.child('nc')`; // (validate: the race as it will be, so a new race can carry its host's entry)
 const races = {
   '.read': SIGNED,
   $id: {
@@ -101,7 +102,7 @@ const races = {
         '.write': `auth != null && auth.uid === $uid && ${NB} && ${RACE}).exists() && (newData.exists() ? (data.exists() || ${ST}.val() === 0) : ${ST}.val() === 0)`,
         '.validate': "newData.hasChildren(['n', 'cp'])",
         n: { '.validate': str(24, 1) },
-        cp: { '.validate': `newData.isNumber() && newData.val() % 1 === 0 && (!data.exists() ? newData.val() === -1 : (newData.val() === data.val() || (newData.val() === data.val() + 1 && ${ST}.val() === 1 && (newData.val() === 0 || (${GS}.isNumber() && ${GS}.val() > 0 && ${GS}.val() <= now))))) && ${NC}.isNumber() && newData.val() <= ${NC}.val()` },
+        cp: { '.validate': `newData.isNumber() && newData.val() % 1 === 0 && (!data.exists() ? newData.val() === -1 : (newData.val() === data.val() || (newData.val() === data.val() + 1 && ${ST1}.val() === 1 && (newData.val() === 0 || (${GS}.isNumber() && ${GS}.val() > 0 && ${GS}.val() <= now))))) && ${NC}.isNumber() && newData.val() <= ${NC}.val()` },
         fa: { '.validate': `!data.exists() && newData.val() === now && ${NC}.isNumber() && newData.parent().child('cp').val() === ${NC}.val() && ${GS}.isNumber() && ${GS}.val() > 0 && now >= ${GS}.val() + 10000` },
         pd: { '.validate': `newData.val() === true && !data.exists() && data.parent().child('fa').exists() && ${up(7)}.child('rl/' + auth.uid + '/rw/t').val() === now && ${up(7)}.child('rl/' + auth.uid + '/rw/i').val() === $id` },
         $other: { '.validate': false },
