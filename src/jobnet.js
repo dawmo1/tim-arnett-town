@@ -34,7 +34,7 @@ export const COOP = new Set(['mugging', 'snatch', 'snatchride', 'carjack', 'hold
 const HEIST = new Set(['heistcar', 'heistdrill', 'heistscout', 'cheistcard', 'cheistboat', 'cheistscout']);
 export const SHARE = [1, 1, 0.6, 0.5, 0.45]; // by how many took part (1 = alone: the job's own pay)
 export const SETUP_HELP = 1500, PART_S = 15, JOIN_R = 300, MAX_IN = 4, NEAR_R = 150;
-const STALE = 30000; // ms without the host's heartbeat: the job is gone
+const STALE = 45000; // ms without the host's heartbeat: the job is gone
 
 let ctxx = null; // { remote(uid) -> {x, z} | null } from events.js (main.js's remotes)
 export function initJobNet(c) { ctxx = c; }
@@ -58,7 +58,7 @@ function listen() {
     for (const [k, j] of Object.entries(v)) if (j && typeof j === 'object') jobs[k] = j;
   }, () => { listening = false; });
 }
-const alive = (j) => j && typeof j.u === 'number' && net.now() - j.u < STALE && (j.by === net.uid || !!net.players[j.by]);
+const alive = (j) => j && typeof j.u === 'number' && net.now() - j.u < STALE; // (the host's heartbeat alone: a presence record can blink out during a reconnect)
 const members = (j) => Object.keys(j?.m || {}).filter((u) => u !== j.by);
 const invited = new Set();
 // can I join this one? '' = yes, else why not

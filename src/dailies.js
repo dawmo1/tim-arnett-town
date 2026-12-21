@@ -19,20 +19,20 @@ import * as fx from './fx.js';
 
 // [id, text, target, counter]: counters are bumped by mark(counter, n)
 export const POOL = [
-  [ // easy: $2,500
+  [ // easy: $1,500
     ['crime1', 'Stop a street crime', 1, 'crime'], ['help1', 'Help someone in the street', 1, 'help'], ['walk1', 'Walk or run 1 km', 1000, 'foot'],
     ['snap1', 'Post a photo on Instasnap', 1, 'snap'], ['ebike', 'Ride an e-bike 1.5 km', 1500, 'ebike'], ['drive5', 'Drive 5 km', 5000, 'drive'],
   ],
-  [ // medium: $5,000
+  [ // medium: $3,000
     ['crime3', 'Stop 3 street crimes', 3, 'crime'], ['drive15', 'Drive 15 km', 15000, 'drive'], ['biz1', 'Finish a business or starter job', 1, 'biz'],
     ['srace', 'Win a street race or a stunt', 1, 'srace'], ['help3', 'Help 3 people in the street', 3, 'help'],
   ],
-  [ // hard: $8,000
+  [ // hard: $5,000
     ['ev5', 'Finish 5 street events', 5, 'ev'], ['coop', 'Finish a co-op job with another player', 1, 'coop'], ['prace', 'Finish a player race against someone', 1, 'prace'],
     ['drive40', 'Drive 40 km', 40000, 'drive'], ['biz3', 'Finish 3 business or starter jobs', 3, 'biz'],
   ],
 ];
-export const REWARD = [2500, 5000, 8000], STREAK_BONUS = 10000, STREAK_EVERY = 7;
+export const REWARD = [1500, 3000, 5000], STREAK_BONUS = 7500, STREAK_EVERY = 7; // ($9,500 a day at most: a couple of hours of street events, well under a crew business)
 // weekly crew goals: { text, n (target), counter }
 export const CG_KINDS = [
   { text: 'Finish 30 street events or co-op jobs between you', n: 30, c: 'ev' },
