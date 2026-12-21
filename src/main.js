@@ -92,6 +92,8 @@ import { initCarMkt } from './carmkt.js'; // Craig's Lot: the player car market
 import { initCoins } from './memecoins.js'; // Moonbarge: player meme coins
 import * as bounty from './bounty.js'; // contracts on other players' heads (the Loose Ends site)
 import { initDms, sendDm } from './dms.js'; // texts between players (the phone's Messages app)
+import { clothesMenu } from './clothesmenu.js'; // the clothing shop by category
+import { initGuide } from './guide.js'; // the phone's cast as a guide: first-day texts, tips, reactions
 import * as ladder from './ladder.js'; // the goals ladder (the phone's Goals app)
 import * as luck from './luck.js'; // hidden per-player casino luck (beginner's luck, the big-bet bite; saved as lk)
 import * as crews from './crews.js'; // crews, turf and wars (the phone's Crew app, the pause map's TURF view)
@@ -537,6 +539,7 @@ addEventListener('keydown', (e) => {
   }
   if (!playing) return;
   if (snap.cameraOn() && snap.key(e)) { keys.clear(); return; } // (the Instasnap camera: F, Enter / Space, Esc; no walking off)
+  if (shopOpen && e.key === 'Backspace' && shopBack && !e.repeat) { e.preventDefault(); shopBack(); return; } // (a sub-list: up a level, clothesmenu.js)
   if (shopOpen && (e.key === 'Escape' || e.key === 'Backspace' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); closeShop(); return; }
   if (shopOpen && shopKey(e)) return;
   if (paused) { pauseKey(e); return; }
@@ -1439,29 +1442,7 @@ async function startGame(id) {
   selectWeapon(0); // (fists: nobody spawns with a gun out, Dain 2026-12-13)
   fx.unlockAudio();
   lockMouse();
-  if (!STORY && net.online && Date.now() < OUTAGE_END) setTimeout(outageNote, 7000);
 }
-// Outage notice (Dain, 2026-12-18): the database went over its free limit and was off for a while, so some saves may
-// not have reached the server. A card under the top of the screen on the first two times in online play after it
-// (localStorage tat-note-outage1 = how many times shown); it fades out by itself, nothing to click.
-const OUTAGE_END = Date.parse('2027-01-05T06:00:00Z'); // (the notice stops showing after 2027-01-04, Central time)
-function outageNote() {
-  let n = 0; try { n = +localStorage.getItem('tat-note-outage1') || 0; } catch { /* private mode */ }
-  if (n >= 2 || !playing || document.getElementById('outageNote')) return;
-  try { localStorage.setItem('tat-note-outage1', String(n + 1)); } catch { /* private mode */ }
-  const el = document.createElement('div'); el.id = 'outageNote';
-  const SHOW = 12; // seconds on screen, counted down in the corner with a shrinking bar
-  el.innerHTML = '<b>SERVER NOTICE<em>Closes in ' + SHOW + '</em></b><span>The online servers went down for a while on December 18. Some progress and money from around then may not have saved properly.</span><span>If something looks off, tell an admin in chat (T) and it\'ll be sorted. Your browser keeps a backup, so playing on the same browser you used then gives your progress the best chance of coming back.</span><i style="animation-duration:' + SHOW + 's"></i>';
-  document.body.appendChild(el);
-  const em = el.querySelector('em'), t0 = performance.now();
-  const tick = setInterval(() => {
-    const left = Math.max(0, Math.ceil(SHOW - (performance.now() - t0) / 1000));
-    em.textContent = `Closes in ${left}`;
-    if (left > 0) return;
-    clearInterval(tick); el.classList.add('out'); setTimeout(() => el.remove(), 1000);
-  }, 250);
-}
-
 // ---------- network handlers ----------
 const mmChat = document.getElementById('mmChat'), mmChatInput = document.getElementById('mmChatInput');
 net.handlers.chat = (c, ttl = 60000) => { // ttl: how long until the line goes (the message is a minute old)
@@ -4772,7 +4753,7 @@ function useStore() {
     if (interior.nearCounter(me.x, me.z) && interior.room.clerk?.dead) { ui.flashPrompt('Nobody is serving'); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { gunStore = interior.room.store.name; openShop(gunStore, gunShopItems(), gunShopItems); return true; }
     if (canBuyAtCounter()) { const basic = () => [...story.counterItems(), ...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
-    if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openShop(interior.room.store.name, clothingItems()); return true; }
+    if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openClothes(interior.room.store.name); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'furniture') { fur.storeMenu(interior.room.store.name); return true; } // (furniture.js)
     return true;
   }
@@ -4786,7 +4767,7 @@ function useStore() {
   if (me.veh) return false; // (a car goes into a mod shop through its door: modshop.js)
   if (st.counter) { // a real business in a 1:1 town (Geneseo): served at its front door, nothing to walk into
     if (st.kind === 'guns') { gunStore = st.name; openShop(st.name, gunShopItems(), gunShopItems); }
-    else if (st.kind === 'clothes') openShop(st.name, clothingItems());
+    else if (st.kind === 'clothes') openClothes(st.name);
     else if (st.kind === 'bar') openShop(st.name, barMenu(st));
     else { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(st.name, basic(), basic); }
     return true;
@@ -5003,7 +4984,7 @@ function useHome() {
   if (!s) return;
   if (s.kind === 'exit') atHomeExit();
   else if (s.kind === 'bed') sleepHome();
-  else if (s.kind === 'wardrobe') openShop('Wardrobe', clothingItems().filter((i) => !/^(Barber|Hair dye|Tattoo|Laser)/.test(i.label)).map((i) => ({ ...i, price: 0 })));
+  else if (s.kind === 'wardrobe') clothesMenu(openShop, 'Wardrobe', () => clothingItems().filter((i) => ![4, 5, 16, 17].includes(i.slot)).map((i) => ({ ...i, price: 0 }))); // (no barber or tattoos at home)
   else if (s.kind === 'tv') {
     const on = s.screen.material.color?.getHex?.() !== 0x0a0a0c;
     choose('TV', property.fullName(p), [
@@ -5247,9 +5228,10 @@ function setLook(look) {
   scene.remove(g); me.ch = makeCharacter(look); scene.add(me.ch.g); me.ch.g.position.copy(pos); me.ch.g.rotation.y = rot;
   netSetLook(look); markDirty();
 }
+const openClothes = (title) => clothesMenu(openShop, title, clothingItems, { cash: true }); // by category (src/clothesmenu.js)
 function clothingItems() {
   const L = () => normLook(me.look).slice();
-  const items = [], put = (label, price, k, v, sub) => items.push({ label, sub, price, buy: () => { const l = L(); for (let i = 0; i < k.length; i++) l[k[i]] = v[i]; setLook(l); } });
+  const items = [], put = (label, price, k, v, sub) => items.push({ label, sub, price, slot: k[0], buy: () => { const l = L(); for (let i = 0; i < k.length; i++) l[k[i]] = v[i]; setLook(l); } });
   for (const n of ['tee', 'tank', 'polo', 'shirt_s', 'shirt_l', 'hoodie', 'zip', 'suit', 'sweater', 'flannel', 'track', 'blouse', 'varsity', 'coat', 'hivis', 'puffer', 'denim', 'jersey', 'scrubs', 'chore', 'graphic', 'camo', 'cardigan', 'torn']) put(`Top: ${NAMES[n]}`, 40, [6], [TOPS.indexOf(n)]);
   for (const [n, c] of COLS) put(`Top colour: ${n}`, 10, [7], [c]);
   for (const [n, c] of COLS) put(`Second colour: ${n}`, 10, [8], [c], 'Stripes, collars, the shirt under a jacket');
@@ -5457,7 +5439,7 @@ initAdmin({
 });
 let shopOpen = false;
 // opt (a choice menu, not a shop): { sub: the line under the title in place of "Items" and the cash, close: the last row's label }
-let shopGen = 0, shopOnClose = null; // (a row that opens another list: the old one mustn't redraw over it; onClose: on the way out)
+let shopGen = 0, shopOnClose = null, shopBack = null; // (a row that opens another list: the old one mustn't redraw over it; onClose: on the way out)
 // shop rows can carry player-made text (names, listings): escape it, keeping only the garage's colour swatches (review SEC-12)
 function shopText(t) {
   return String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -5465,11 +5447,11 @@ function shopText(t) {
 }
 function openShop(title, items, rebuild, opt = {}) { // rebuild: () => items, re-run after each purchase so counts stay current
   shopOpen = true; paused = true; keys.clear(); mouseDown = false;
-  const gen = ++shopGen; shopOnClose = opt.onClose || null;
+  const gen = ++shopGen; shopOnClose = opt.onClose || null; shopBack = opt.back || null;
   document.exitPointerLock?.();
   const el = document.getElementById('shop'), list = document.getElementById('shopItems');
   document.getElementById('shopTitle').textContent = title;
-  document.querySelector('#shop .shopSub span').textContent = opt.sub || 'Items'; document.getElementById('shopCash').hidden = !!opt.sub;
+  document.querySelector('#shop .shopSub span').textContent = opt.sub || 'Items'; document.getElementById('shopCash').hidden = !!opt.sub && !opt.cash;
   document.getElementById('shopClose').textContent = opt.close || 'Leave';
   const render = () => {
     list.innerHTML = '';
@@ -5527,7 +5509,7 @@ function shopKey(e) {
   rows[n].focus(); rows[n].scrollIntoView({ block: 'nearest' }); fx.soundUi('click');
   return true;
 }
-function closeShop() { shopOpen = false; paused = false; gunStore = null; document.getElementById('shop').hidden = true; shopMapShow(null); lockMouse(); const f = shopOnClose; shopOnClose = null; f?.(); }
+function closeShop() { shopBack = null; shopOpen = false; paused = false; gunStore = null; document.getElementById('shop').hidden = true; shopMapShow(null); lockMouse(); const f = shopOnClose; shopOnClose = null; f?.(); }
 // K: the drug stash (drugs.js) on the weapon wheel; K again closes it
 function openStash() {
   if (shopOpen || paused || phone.isOpen()) return;
@@ -5886,7 +5868,7 @@ initDealers({ scene, openShop, me: () => me, cam: () => camView(), dropCash, fee
 biz.initBiz({ scene, me: () => me, openShop, closeShop, enterRoom: (st) => enterRoom(st), leaveRoom: () => leaveRoom(), feed: (t) => ui.addFeed(t), prompt: (t) => ui.flashPrompt(t),
   announce: (t, sub, col) => ui.announce(t, sub, col), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundClick()), waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; } });
 phone.addContact({ name: 'Rook', color: '#37474f', menu: (push, note, render) => biz.phoneMenu(push, note, render) }); // your business associate
-initVenues({ openShop, closeShop, clothingItems, face: (h) => { me.h = h; camYaw = h; camPitch = 0.12; me.vx = me.vz = 0; me.move = null; } }); // (face: turned to the table or machine you sit down at)
+initVenues({ openShop, closeShop, clothingItems, openClothes, face: (h) => { me.h = h; camYaw = h; camPitch = 0.12; me.vx = me.vz = 0; me.move = null; } }); // (face: turned to the table or machine you sit down at)
 passive.initPassive({ // passive mode (src/passive.js): the phone's Passive app switches it
   online: () => net.online && playing && !STORY, dead: () => me.dead, stars: () => wanted.stars, inCombat: () => inCombat(),
   heist: () => heist.busy() || cheist.busy(), contract: () => !!bounty.amount(net.uid),
@@ -5909,6 +5891,7 @@ phone.initPhone({
   release: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, // the full-screen browser took over the keys
   busy: () => paused || shopOpen || !loader.hidden || !!document.querySelector('body > .mg'), // pause / shop / loading / minigame: phone goes away
   travel: (p, part) => travelHome(p, part), // fast travel to a place you own
+  map: () => { if (!playing || me.dead) return; document.exitPointerLock?.(); openPause('map'); }, // the phone's Map app
 });
 // (the name on a text is whatever its sender wrote: for someone who's online, the name everyone sees them under is used)
 ui.setFeedHook((t) => { t = String(t); if (/\$\d/.test(t)) noteWhy(t.replace(/\s*\(?[+-]?\$[\d,]+\)?/g, ' ').replace(/\s+/g, ' ').trim()); }); // feed lines with a dollar amount name what cash changes were for (others, like "X joined", never: review ECO-15)
@@ -5920,6 +5903,8 @@ crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode).
 });
 luck.initLuck({ on: () => profileReady && net.online && !STORY, guest: () => account().guest }); // (src/luck.js)
 ladder.initLadder({ ready: () => profileReady && playing && net.online, announce: (t, sub, col) => ui.announce(t, sub, col), sound: () => fx.soundGoal() }); // the goals ladder (src/ladder.js)
+initGuide({ ready: () => profileReady && playing && net.online && !idleOff, busy: () => paused || shopOpen || inCombat() || heist.busy() || cheist.busy() || modshop.active() || !!snap.cameraOn() || egg.busy(), pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), dead: () => !!me.dead, stars: () => wanted.stars,
+  waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; }, feed: (t) => ui.addFeed(t), drivingStreetCar: () => !!me.veh && !me.seat && garage.street(me.veh) }); // (src/guide.js)
 crewbiz.initCrewBiz({ // crew businesses (src/crewbiz.js; nothing in story mode)
   scene,
   name: () => me.name, pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), playing: () => playing && net.online, dead: () => me.dead, inside: () => !!interior.room,

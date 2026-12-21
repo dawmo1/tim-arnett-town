@@ -474,6 +474,9 @@ const ICON = {
   snap: svg('<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="4.8" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="17.2" cy="6.8" r="1.25" fill="#fff"/>'),
   dove: svg('<path fill="#fff" d="M3 13.6c2.6.2 4.6-.6 6-2.4 1.2-1.6 1.6-3.6 1.4-6 2.4 1.4 3.8 3.4 4.2 6 .8-1.8 2.2-3 4.2-3.4.6-.1 1.2.2 1.4.8l.4 1.2 1.8.6-1.8.8c-.4 2.8-2.2 4.8-5 5.8-1.8.6-3.8.6-5.8.2L6 19.6l.8-3.6C5 15.6 3.8 14.8 3 13.6z"/>'),
   goal: svg('<path fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" d="M6 21V3.5"/><path fill="#fff" d="M6.9 4h11.6l-2.6 4.2 2.6 4.2H6.9z"/><path fill="rgba(0,0,0,.32)" d="M9.4 4h2.5v2.1H9.4zM14.4 4h2.5v2.1h-2.5zM11.9 6.1h2.5v2.1h-2.5zM9.4 8.2h2.5v2.1H9.4zM14.4 8.2h2.5v2.1h-2.5zM11.9 10.3h2.5v2.1h-2.5z"/>'),
+  bank: svg('<path fill="#fff" d="M12 2.8 21 7.4v1.8H3V7.4z"/><rect x="5" y="10.4" width="2.4" height="7" fill="#fff"/><rect x="10.8" y="10.4" width="2.4" height="7" fill="#fff"/><rect x="16.6" y="10.4" width="2.4" height="7" fill="#fff"/><rect x="3" y="18.4" width="18" height="2.4" rx=".6" fill="#fff"/>'),
+  chart: svg('<path fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3.5 17.5 9 11.6l3.6 3.4 7.6-8.6"/><path fill="#fff" d="M15.4 5.6h5.4V11z"/><path fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.4" d="M3.5 20.5h17"/>'),
+  map: svg('<path fill="rgba(255,255,255,.55)" d="M3 6.2 8.6 4l6.8 2.4L21 4.2v13.6L15.4 20l-6.8-2.4L3 19.8z"/><path fill="#fff" d="M8.6 4v13.6L3 19.8V6.2zM21 4.2v13.6L15.4 20V6.4z"/><path fill="#e5484d" d="M12 7.2a3 3 0 0 1 3 3c0 2.2-3 5.4-3 5.4s-3-3.2-3-5.4a3 3 0 0 1 3-3z"/><circle cx="12" cy="10.2" r="1.1" fill="#fff"/>'),
   wrench: svg('<g fill="none" stroke="#fff" stroke-linecap="round"><path stroke-width="3.4" d="M12.4 11.6 5.6 18.4"/><path stroke-width="3" d="M19 8.6A4.1 4.1 0 1 1 15.4 5"/></g>'),
 };
 const APPS = [
@@ -484,6 +487,10 @@ const APPS = [
   ...(STORY ? [] : [{ name: 'Crew', icon: 'crew', bg: 'linear-gradient(160deg, #e53935, #6d0f0f)', act: () => web.openWeb('crews', null, 'phone') }]), // crews, turf and wars (src/web/sites/crews.js; online only)
   ...(STORY ? [] : [{ name: 'Goals', icon: 'goal', bg: 'linear-gradient(160deg, #ffc94a, #e07b12)', act: () => web.openWeb('goals', null, 'phone') }]), // the goals ladder (src/web/sites/goals.js, src/ladder.js; online only)
   ...(STORY ? [] : [{ name: 'Passive', icon: 'dove', bg: 'linear-gradient(160deg, #8fd3ff, #2a7fc9)', fn: passiveApp }]), // passive mode (src/passive.js; online only)
+  // (review UIX-16: money and the map one tap away, not Internet -> a site)
+  { name: 'Bank', icon: 'bank', bg: 'linear-gradient(160deg, #4f8ee0, #1f4e8c)', act: () => web.openWeb('bank', null, 'phone') }, // the bank site (src/web/sites/bank.js)
+  { name: 'BargeX', icon: 'chart', bg: 'linear-gradient(160deg, #2bd17e, #0f2a4a)', act: () => web.openWeb('stocks', null, 'phone') }, // stocks, bonds, crypto (src/web/sites/stocks.js; its own 18+ check in story mode)
+  { name: 'Map', icon: 'map', bg: 'linear-gradient(160deg, #7ad0ff, #2f7de1)', act: () => { close(); ctx.map?.(); } }, // the big map (main.js openPause('map'))
   ...(STORY ? [] : [{ name: 'Instasnap', icon: 'snap', bg: 'linear-gradient(45deg, #feda75, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5)', act: () => web.openWeb('instasnap', null, 'phone') }]), // the photo feed and camera (src/web/sites/instasnap.js, src/snap.js; online only)
   { name: 'Contacts', icon: 'phone', bg: 'linear-gradient(160deg, #6ce38a, #1fae4b)', fn: contacts, dock: true },
   { name: 'Messages', icon: 'chat', bg: 'linear-gradient(160deg, #6ac4ff, #0a6cff)', fn: messages, dock: true },
