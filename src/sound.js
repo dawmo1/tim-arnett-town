@@ -135,9 +135,37 @@ function listen() {
   L.x = p.x; L.z = p.z; L.t = now;
   const rl = Math.hypot(e[0], e[2]) || 1; L.rx = e[0] / rl; L.rz = e[2] / rl; // the camera's right-hand direction
 }
-// distance, stereo pan and the radial speed (for doppler) of a point
-function place(x, z, vx = 0, vz = 0) {
-  const dx = x - L.x, dz = z - L.z, d = Math.hypot(dx, dz) || 0.001;
+// ---------- rooms: what's over or under you isn't heard (review AUD-01) ----------
+// Positional sounds only carry x / z, but a room is often built 400 m under the street (property, the Belle's floor,
+// mod shops, heist vaults), so the street above used to play at full volume indoors. interiors.js tells us the room
+// you're in each frame (setAudioRoom: the room and the street height over it). A sound whose height is known (o.y,
+// or soundY(y) for the next calls: a remote player's shots) and is SPLIT m+ above or below the camera is cut. One
+// whose height isn't known is taken as street level: cut while you're down in a deep room unless it's within the
+// room's own footprint (the clerk, your own shots, a guard), muffled in a room at street level (a walk-in store, a hall).
+const SPLIT = 30, CUT_D = 1e6;
+let aRoom = null, aStreet = 0, srcY = null;
+export function setAudioRoom(R, streetY = 0) { aRoom = R || null; aStreet = streetY; }
+export function soundY(y) { srcY = Number.isFinite(y) ? y : null; } // (call soundY(null) after)
+export const roomCheck = (x, z, y) => { listen(); return place(x, z, 0, 0, y).d; }; // (for checks: the distance a sound there is played at; 1e6 = not heard)
+function inRoom(R, x, z) {
+  const dx = x - R.x, dz = z - R.z, m = 4;
+  if (!(R.w > 0 && R.d > 0)) return Math.hypot(dx, dz) < 35; // (a room without a size: your apartment, a story room)
+  const cs = R.cs ?? 1, sn = R.sn ?? 0;
+  return Math.abs(dx * cs - dz * sn) < R.w / 2 + m && Math.abs(dx * sn + dz * cs) < R.d / 2 + m;
+}
+// d: the plain distance; back: the distance to use (CUT_D = not heard; further = quieter and duller)
+function roomDist(x, z, y, d) {
+  if (!cam) return d;
+  const ly = cam.position.y, sy = y ?? srcY;
+  if (sy != null && Math.abs(sy - ly) > SPLIT) return CUT_D;
+  const R = aRoom;
+  if (!R || inRoom(R, x, z)) return d;
+  if (aStreet - ly > SPLIT) return sy != null ? d : CUT_D; // (deep: the street isn't heard; something down here at your depth is)
+  return d * 1.6 + 45; // (a room at street level: through the walls)
+}
+// distance, stereo pan and the radial speed (for doppler) of a point (y: its height, when known)
+function place(x, z, vx = 0, vz = 0, y) {
+  const dx = x - L.x, dz = z - L.z, d = roomDist(x, z, y, Math.hypot(dx, dz) || 0.001);
   const pan = Math.max(-1, Math.min(1, ((dx * L.rx + dz * L.rz) / d) * Math.min(1, d / 4))) * 0.8;
   const vr = ((vx - L.vx) * dx + (vz - L.vz) * dz) / d; // > 0: moving apart
   return { d, pan, vr };
@@ -158,7 +186,7 @@ function sample(name, vol, o = {}) {
   if (!list || !list.length) { want(name); return false; }
   let pan = o.pan || 0, cut = o.cut || 0, t0 = o.t0 || 0;
   if (o.x !== undefined && cam) {
-    listen(); const P = place(o.x, o.z); vol *= att(P.d, o.max || 160); pan = P.pan;
+    listen(); const P = place(o.x, o.z, 0, 0, o.y); vol *= att(P.d, o.max || 160); pan = P.pan;
     const a = airCut(P.d); if (a) cut = cut ? Math.min(cut, a) : a;
     if (o.delay) t0 += P.d / 343;
   }
@@ -219,7 +247,7 @@ const emitters = new Map(); let frame = 0;
 export function emit(id, name, o) {
   if (!ac || !cam) return;
   listen();
-  const P = place(o.x, o.z, o.vx || 0, o.vz || 0);
+  const P = place(o.x, o.z, o.vx || 0, o.vz || 0, o.y);
   const max = o.max || 120;
   if (P.d > max && !emitters.has(id)) return;
   let e = emitters.get(id);

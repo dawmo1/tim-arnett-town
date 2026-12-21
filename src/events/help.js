@@ -65,7 +65,7 @@ export default [
       { from: 'Ohio', cash: 120, chat: ['Is that the Mississippi?!', 'We have rivers in Ohio too. Smaller.', 'Do you know Tim Arnett personally?', 'Everyone here is so nice!'] },
       { from: 'Germany', cash: 160, chat: ['Ze river is very big!', 'Where is ze beer garden?', 'You drive very... American.', 'Wunderbar!'] },
       { from: 'Texas', cash: 140, chat: ["Y'all call this a hill?", 'Everything is smaller up here.', 'Nice truck. Oh wait.', 'Where can I get brisket?'] },
-      { from: 'Des Moines', cash: 100, chat: ['Des Moines is better, honestly.', 'Is this the big city?', 'We have a skywalk too, you know.', 'Do you take Hy-Vee points?'] },
+      { from: 'Des Moines', cash: 100, chat: ['Des Moines is better, honestly.', 'Is this the big city?', 'We have a skywalk too, you know.', 'Do you take Hi-Vue points?'] },
     ],
     start(ev) {
       const p = spot(60, 140); if (!p) return false;

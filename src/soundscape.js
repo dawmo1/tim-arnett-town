@@ -28,8 +28,8 @@ const near = [];
 // distance), so two cars at about the same distance in a jam don't swap engines back and forth
 let heard = new Set(), heardNext = new Set();
 const KEEP = 0.64;
-const EO = { x: 0, z: 0, vx: 0, vz: 0, vol: 1, rate: 1, cut: 0, max: 90 }; // (one options object for the engine emits: no garbage a car a frame)
-function eo(v, vx, vz, vol, rate, cut, max) { EO.x = v.x; EO.z = v.z; EO.vx = vx; EO.vz = vz; EO.vol = vol; EO.rate = rate; EO.cut = cut; EO.max = max; return EO; }
+const EO = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vol: 1, rate: 1, cut: 0, max: 90 }; // (one options object for the engine emits: no garbage a car a frame)
+function eo(v, vx, vz, vol, rate, cut, max) { EO.x = v.x; EO.y = v.y; EO.z = v.z; EO.vx = vx; EO.vz = vz; EO.vol = vol; EO.rate = rate; EO.cut = cut; EO.max = max; return EO; }
 // a car's acceleration in m/s² from its speed over real time (it was the change a frame x 60, so the engine note's
 // load followed the frame rate), smoothed; a car that wasn't heard for a while starts from level. Kept here, not on the
 // vehicle: new fields on a few cars gave them maps of their own, and every loop over the vehicles (traffic look-ahead)
@@ -97,13 +97,13 @@ export function updateSoundscape(src) {
     if (mode === 'wail' && dd < 45) mode = 'yelp'; else if (mode === 'yelp' && dd > 70) mode = 'wail';
     sirenMode.set(v, mode);
     const name = /fire/i.test(v.T.name || '') && mode === 'yelp' ? 'siren_hilo' : 'siren_' + mode;
-    snd.emit('sir' + (v.id || i), name, { x: v.x, z: v.z, ...vel(v), vol: v === src.mine ? 0.4 : 1, max: 420 });
+    snd.emit('sir' + (v.id || i), name, { x: v.x, y: v.y, z: v.z, ...vel(v), vol: v === src.mine ? 0.4 : 1, max: 420 });
   }
   if (sir.length) snd.sirensHandled();
 
   // ---- police helicopters (and anyone else's) ----
   for (const u of src.cops.values()) if (u.kind === 3 && !u.dead && d2(u.x, u.z) < 500 * 500) snd.emit('heli' + u.id, 'eng_heli', { x: u.x, z: u.z, vol: 1, max: 500, rate: 1 });
-  for (const v of src.vehicles) if (v.T.heli && v !== src.mine && v.driver && d2(v.x, v.z) < 500 * 500) snd.emit('heli' + v.id, 'eng_heli', { x: v.x, z: v.z, ...vel(v), vol: 1, max: 500 });
+  for (const v of src.vehicles) if (v.T.heli && v !== src.mine && v.driver && d2(v.x, v.z) < 500 * 500) snd.emit('heli' + v.id, 'eng_heli', { x: v.x, y: v.y, z: v.z, ...vel(v), vol: 1, max: 500 });
 
   // ---- freight trains: the locomotives' diesels, the rumble of the cars nearest you, the horn at crossings ----
   let best = null, bd = 300 * 300;

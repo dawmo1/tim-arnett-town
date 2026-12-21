@@ -1,26 +1,26 @@
 # Audio credits and sources
 
-Every sound and piece of music in the game is free to use, and almost all of it is **CC0** (public domain
-dedication: no attribution required, commercial use fine). We credit everyone anyway. Nothing comes from GTA or
-any other game. The menu's Credits panel (`index.html`, `#mmCredits`) has the short version.
+Every sound effect in the game is free to use, and almost all of them are **CC0** (public domain dedication: no
+attribution required, commercial use fine). The music (the main theme and the four radio stations) was made by Dain.
+We credit everyone anyway. Nothing comes from GTA or any other game. The menu's Credits panel (`index.html`, `#mmCredits`) has the short version.
 
-How the files were made: the originals were downloaded (Freesound's high-quality previews, FreePD's MP3s via the
-Internet Archive mirror), then trimmed, made mono (sound effects), loudness-matched and encoded as MP3 by the
+How the files were made: the originals were downloaded (Freesound's high-quality previews and the other packs listed
+below), then trimmed, made mono (sound effects), loudness-matched and encoded as MP3 by the
 scripts described at the bottom. The game code is in `src/sound.js` (effects, ambience, engines, sirens),
 `src/soundscape.js` (positional traffic, trains, sirens, doors) and `src/radio.js` (the car radio).
 
-## Radio music (`assets/music/radio/`): CC0 from FreePD.com, plus two stations from mixes Dain supplied
+## Radio music (`assets/music/radio/`): mixes made by Dain
 
-All four stations play mixes Dain supplied (2026-12-14), cut into 3-minute parts and loudness-normalised to -16 LUFS.
-They were described as royalty-free / "no copyright" mixes; their sources and artists still need crediting. (The
-earlier FreePD CC0 tracks and the 97.3 The Other Side rock station were removed on 2026-12-14.)
+All four stations play mixes Dain made himself (2026-12-14), cut into 3-minute parts and loudness-normalised to
+-16 LUFS. They're credited to him in the menu's Credits panel. (The earlier FreePD CC0 tracks, the 97.3 The Other
+Side rock station and the talk lines were removed on 2026-12-14.)
 
 | File | Mix | Station |
 |---|---|---|
-| `timfm_1`-`timfm_22` | pop mix ("popradiostation") | Tim FM |
-| `lofi_1`-`lofi_34` | lo-fi mix ("Lofiradiostation") | Bayside Lo-Fi |
-| `country_1`-`country_21` | "Modern Country & Instrumental Folk (No Copyright, 1 Hour Music)" | Gator Country |
-| `beats_1`-`beats_21` | "Non-Stop Hip-Hop For Streamers (No Copyright Worries!)" | QC Beats 563 |
+| `timfm_1`-`timfm_22` | pop mix | Tim FM "Non-stop pop" |
+| `lofi_1`-`lofi_34` | lo-fi mix | Bayside Lo-Fi |
+| `country_1`-`country_21` | country and instrumental folk mix | Gator Country |
+| `beats_1`-`beats_21` | hip-hop mix | QC Beats 563 |
 
 Loading and menu music (`assets/music/menu.mp3`): the Tim Arnett Town V main theme, made by Dain (2026-12-14, replacing
 his 2026-12-13 soundtrack). It replaced "Friendly Evil Gangsta Synth Hip Hop" by Mesostic (CC0).
