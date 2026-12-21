@@ -814,6 +814,9 @@ body:has(#shop:not([hidden])) #bottomleft, body:has(#lsc:not([hidden])) #bottoml
 #help dd { color: #d6dade; }
 #pause #help { max-width: 760px; gap: 2px 0; font-size: 17px; }
 #pause #help dt { font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+#help dt.grp, #pause #help dt.grp { grid-column: 1 / -1; margin-top: 14px; padding: 6px 14px 4px; background: none; font: 400 26px/1 var(--display); color: #fff; letter-spacing: 1.5px; text-transform: none; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+#help dt.grp:first-child { margin-top: 0; }
+body:not(.storyMode) #help [data-story], body.storyMode #help [data-online] { display: none; }
 /* GTA instructional buttons, bottom-right under the panel; Back is the clickable resume */
 .pauseKeys { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 6px 18px; font: 500 16px/1 var(--pf); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
 .pauseKeys kbd { display: inline-block; min-width: 22px; padding: 4px 6px 3px; margin-right: 6px; border-radius: 4px; background: #fff; color: #000; font: 600 14px/1 var(--pf); text-align: center; text-shadow: none; }
@@ -2205,16 +2208,6 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .pk-raise { display: inline-flex; gap: 5px; align-items: center; } .pk-raise > button:not(.pk-btn) { padding: 7px 9px; border-radius: 6px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #eee; font: 600 13px "Barlow Condensed", sans-serif; cursor: pointer; }
 @media (max-width: 700px) { .pk-seat { width: 104px; padding: 4px; } .pk-card { width: 32px; height: 46px; } .pk-seat .pk-card { width: 26px; height: 38px; } .pk-name { font-size: 13px; } }
 
-/* outage notice (main.js outageNote, 2026-12-18) */
-#outageNote { position: fixed; z-index: 40; top: 96px; left: 20px; width: min(380px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 18px 15px; background: rgba(12,12,12,.9); border-left: 5px solid #ffb020; display: flex; flex-direction: column; gap: 6px; pointer-events: none; animation: outageIn .4s ease both; transition: opacity 1s; }
-#outageNote.out { opacity: 0; }
-#outageNote b { font: 400 22px/1 var(--display); color: #ffb020; letter-spacing: 1.5px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
-#outageNote b em { float: right; font: 600 13px/22px var(--ui, sans-serif); font-style: normal; color: #ccc; letter-spacing: 0; -webkit-text-stroke: 0; }
-#outageNote i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #ffb020; transform-origin: left; animation: outageBar linear both; }
-@keyframes outageBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-#outageNote span { font: 600 14px/1.4 var(--ui, sans-serif); color: #fff; text-shadow: 0 1px 2px #000; }
-@keyframes outageIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
-@media (max-width: 760px), (max-height: 540px) { #outageNote { top: 76px; left: 10px; } #outageNote span { font-size: 13px; } }
 
 /* Dynasty Ate: the featured penthouses strip (Phase 5, 2026-12-20) */
 .dynFeat{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;padding:10px 12px;border-radius:10px;background:linear-gradient(90deg,#17140c,#2b2312);border:1px solid #c8a24a}

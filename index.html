@@ -4,18 +4,25 @@
   <meta charset="utf-8">
   <meta name="tat-build" content="202612191838">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TAT:V</title>
+  <title>Tim Arnett Town V: free online open world in the Quad Cities</title>
   <meta name="apple-mobile-web-app-title" content="TAT:V">
-  <meta name="description" content="Tim Arnett Town V is a free 3D open-world crime sandbox you play in your browser, set in a full-size Quad Cities: Davenport, Bettendorf, Rock Island, Moline and more. Steal cars, rob stores, run from the cops and play online with friends.">
+  <meta name="description" content="Tim Arnett Town V is a free online open world you play in your browser, set in a full-size Quad Cities: Davenport, Bettendorf, Rock Island, Moline and more. One shared world for everyone: crews and turf wars, heists, casinos and poker, property, businesses, the stock market, and the cops.">
   <link rel="canonical" href="https://dawmo1.github.io/tim-arnett-town/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Tim Arnett Town V">
-  <meta property="og:title" content="TAT:V">
-  <meta property="og:description" content="A free 3D open world in your browser: the real Quad Cities, cars, cops, casinos and online play with friends.">
+  <meta property="og:title" content="Tim Arnett Town V: free online open world in the Quad Cities">
+  <meta property="og:description" content="One shared online world in your browser, set in the real Quad Cities: crews, heists, casinos, property, cars and cops. Free, no download.">
   <meta property="og:url" content="https://dawmo1.github.io/tim-arnett-town/">
-  <meta property="og:image" content="https://dawmo1.github.io/tim-arnett-town/assets/load/art1.jpg">
+  <meta property="og:image" content="https://dawmo1.github.io/tim-arnett-town/assets/load/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Tim Arnett Town V Online artwork: downtown Geneseo, a player with a bat and an angry dog">
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Tim Arnett Town V","url":"https://dawmo1.github.io/tim-arnett-town/","description":"A free 3D open-world crime sandbox in the browser, set in a full-size Quad Cities (Davenport, Bettendorf, Rock Island, Moline and more), with online play.","genre":["Open world","Action","Sandbox"],"gamePlatform":"Web browser","playMode":["SinglePlayer","MultiPlayer"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"image":"https://dawmo1.github.io/tim-arnett-town/assets/load/art1.jpg"}</script>
+  <meta name="twitter:title" content="Tim Arnett Town V: free online open world in the Quad Cities">
+  <meta name="twitter:description" content="One shared online world in your browser, set in the real Quad Cities: crews, heists, casinos, property, cars and cops. Free, no download.">
+  <meta name="twitter:image" content="https://dawmo1.github.io/tim-arnett-town/assets/load/share.jpg">
+  <meta name="twitter:image:alt" content="Tim Arnett Town V Online artwork: downtown Geneseo, a player with a bat and an angry dog">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Tim Arnett Town V","url":"https://dawmo1.github.io/tim-arnett-town/","description":"A free online open world in the browser, set in a full-size Quad Cities (Davenport, Bettendorf, Rock Island, Moline and more): one shared world with crews, heists, casinos, property and businesses.","genre":["Open world","Action","Sandbox"],"gamePlatform":"Web browser","playMode":["SinglePlayer","MultiPlayer"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"image":"https://dawmo1.github.io/tim-arnett-town/assets/load/share.jpg"}</script>
   <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icon/icon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon/icon-192.png">
@@ -32,6 +39,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&display=swap">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600&family=Pacifico&family=Permanent+Marker&display=swap">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="social.css">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
   </script>
@@ -176,6 +184,7 @@
   <link rel="modulepreload" href="src/ebike.js">
   <link rel="modulepreload" href="src/phone.js">
   <link rel="modulepreload" href="src/web/browser.js">
+  <link rel="modulepreload" href="src/notify.js">
   <link rel="modulepreload" href="src/paytx.js">
   <link rel="modulepreload" href="src/story/off.js">
   <link rel="modulepreload" href="src/story/cutscene.js">
@@ -186,6 +195,9 @@
   <link rel="modulepreload" href="src/bounty.js">
   <link rel="modulepreload" href="src/payouts.js">
   <link rel="modulepreload" href="src/dms.js">
+  <link rel="modulepreload" href="src/blocks.js">
+  <link rel="modulepreload" href="src/clothesmenu.js">
+  <link rel="modulepreload" href="src/guide.js">
   <link rel="modulepreload" href="src/ladder.js">
   <link rel="modulepreload" href="src/biz.js">
   <link rel="modulepreload" href="src/spots.js">
@@ -211,6 +223,8 @@
   <link rel="modulepreload" href="src/daleegg.js">
   <link rel="modulepreload" href="src/passive.js">
   <link rel="modulepreload" href="src/progkeep.js">
+  <link rel="modulepreload" href="src/imenu.js">
+  <link rel="modulepreload" href="src/mapfilter.js">
   <link rel="modulepreload" href="src/perfwatch.js">
   <!-- /modulepreload -->
 </head>
@@ -443,56 +457,66 @@
         <section data-panel="players" hidden><div id="storyLeave" hidden><p>You're playing Story Mode, on your own. Your story saves as you go.</p><button type="button" id="slOnline">Go Online</button><button type="button" id="slMenu">Main Menu</button></div><div id="onlineLeave" class="leaveBox"><button type="button" id="olMenu">Leave Online: Main Menu</button><button type="button" id="olStory" hidden>Story Mode</button></div><ul id="playerList"></ul><p class="hint" id="shareHint"></p></section>
         <section data-panel="controls" hidden>
           <dl id="help">
-            <dt>WASD</dt><dd>Move / drive</dd>
-            <dt>Mouse</dt><dd>Look and aim</dd>
-            <dt>Left click</dt><dd>Attack / shoot · keep clicking for a combo · at someone on the ground: stomp</dd>
-            <dt>Hold Tab or Q</dt><dd>Weapon wheel (the only way to switch weapons): one card per weapon type · point the mouse or use the arrow keys, scroll or [ / ] switches between the weapons of that type you own, let go to equip. Its Stash card opens your stash; its Wardrobe card takes your mask, hat or glasses off and puts them back on. Press K twice while it's up to kill yourself and respawn (for when you're stuck)</dd>
-            <dt>G (sticky bombs)</dt><dd>Set off every sticky bomb you've placed · minigun: hold right click or the trigger to spin it up</dd>
+            <dt class="grp">On foot</dt>
+            <dt>WASD · Mouse</dt><dd>Move · look and aim</dd>
             <dt>Shift</dt><dd>Sprint</dd>
-            <dt>Space</dt><dd>Jump / handbrake · climb or vault walls, fences, cars</dd>
-            <dt>C (on foot)</dt><dd>Crouch</dd>
-            <dt>F (on foot)</dt><dd>Take cover (wall, car, low wall, hedge, bench…) · A/D move along it · hold right click: pop out and aim · left click: blind fire · F looking at other cover: run to it · F or pull away: leave · Space: vault low cover</dd>
-            <dt>Swimming</dt><dd>WASD swim · Shift: freestyle (uses stamina) · C: dive, then C / Space swim down / up and W swims where you look · swim into a low bank or wall to climb out · E in a sinking car: get out</dd>
-            <dt>E</dt><dd>Get in or out (yanks drivers out) · go into shops, stairs, counters · at a store, bar or casino cage counter with a gun out: rob it (or aim at the clerk) · sit on a bench · go into your place, sleep, wardrobe · at your garage spot in a car: park it inside</dd>
-            <dt>Right click</dt><dd>Aim (locks onto nearby targets; pull the mouse away to let go)</dd>
+            <dt>Space</dt><dd>Jump · climb or vault walls, fences, cars</dd>
+            <dt>C</dt><dd>Crouch</dd>
+            <dt>E</dt><dd>Get in or out of a car (yanks drivers out) · doors, stairs, shop counters, benches · your place: go in, sleep, wardrobe</dd>
+            <dt>G / H</dt><dd>Say hi / insult the person in front of you</dd>
+            <dt>K (wheel up, twice)</dt><dd>Kill yourself and respawn, for when you're stuck</dd>
+            <dt>Swimming</dt><dd>WASD swim · Shift: freestyle (uses stamina) · C: dive, then C / Space down / up · swim into a low bank or wall to climb out · E in a sinking car: get out</dd>
+            <dt data-story>V</dt><dd data-story>Story Mode: hit Flynn's vape (keeps the yellow rage bar from running out)</dd>
+
+            <dt class="grp">Combat</dt>
+            <dt>Left click</dt><dd>Attack / shoot · keep clicking for a combo · at someone on the ground: stomp</dd>
+            <dt>Right click</dt><dd>Aim (locks onto nearby targets; pull the mouse away to let go) · Option / Ctrl + click on a trackpad</dd>
             <dt>R</dt><dd>Reload</dd>
-            <dt>Shift (driving)</dt><dd>Nitro · in the helicopter: descend</dd>
-            <dt>Space (helicopter)</dt><dd>Climb</dd>
-            <dt>Planes</dt><dd>W / S throttle up / down (S at idle on the ground: brakes) · A / D bank and turn · Space pull up · Shift nose down</dd>
-            <dt>Fighter jet</dt><dd>Plane controls · hold W at full throttle: afterburner · G landing gear · left click: cannon · N or right click: missile (homes on whatever the lock box turns red on)</dd>
-            <dt>Skydiving</dt><dd>Get out of a plane, the jet or a helicopter high up to skydive · A / D turn, W dive, S slow down · Space or left click: open the parachute · under the canopy: A / D steer, W faster, hold S to brake and land soft</dd>
-            <dt>Tank</dt><dd>W / S drive · A / D turn (on the spot too) · the turret follows the mouse · left click: main gun (reloads)</dd>
-            <dt>C (driving)</dt><dd>Look behind</dd>
-            <dt>V (driving)</dt><dd>Change the vehicle camera: close, far, hood / first person</dd>
-            <dt>V (on foot, Story Mode)</dt><dd>Hit Flynn's vape: keeps his rage meter (the yellow bar) from running out</dd>
-            <dt>Space (driving)</dt><dd>Handbrake: hold it into a corner to drift, let go and steer into the slide to catch it</dd>
-            <dt>W + S (stopped)</dt><dd>Burnout · flipped over: hold A or D to rock it back · in the air: A/D roll, W/S tip the nose</dd>
-            <dt>Shift + W (motorbike)</dt><dd>Lean back for a wheelie (hold it too long and you go over the back) · hard braking lifts the rear wheel</dd>
-            <dt>↑</dt><dd>Phone: arrows move, Enter picks, Backspace / Esc back (contacts, texts, internet)</dd>
-            <dt>F · Click / Enter · Esc</dt><dd>Instasnap camera (phone app, New post): F switches to a selfie and back, click or Enter takes the photo, Esc cancels</dd>
-            <dt>Internet (phone)</dt><dd>Full-screen web: click links and buttons, scroll with the mouse wheel or arrows, type an address in the bar · Backspace / Esc back · Esc on the home page or ✕ closes it</dd>
-            <dt>E (at an ATM)</dt><dd>Bank: deposit or withdraw cash, see your statement (ATMs stand outside banks)</dd>
+            <dt>Hold Tab or Q</dt><dd>Weapon wheel, the only way to switch weapons: point or use the arrows, scroll or [ / ] for the other guns of that type, let go to equip · its Stash and Wardrobe cards: your stash, and mask / hat / glasses off and on</dd>
+            <dt>F</dt><dd>Take cover · A / D move along it · hold right click: pop out and aim · left click: blind fire · F at other cover: run to it · F or pull away: leave · Space: vault low cover</dd>
+            <dt>G</dt><dd>Set off every sticky bomb you've placed</dd>
+            <dt>Minigun</dt><dd>Hold right click or the trigger to spin it up first</dd>
+            <dt>Robbing</dt><dd>At a store, bar or casino cage counter with a gun out: E (or aim at the clerk) · aim at a dealer to rob them (they may fight back)</dd>
+
+            <dt class="grp">Driving</dt>
+            <dt>W / S · A / D</dt><dd>Gas / brake and reverse · steer</dd>
+            <dt>Space</dt><dd>Handbrake: hold it into a corner to drift, let go and steer into the slide to catch it</dd>
+            <dt>Shift</dt><dd>Nitro (a few seconds of push, refills by itself)</dd>
+            <dt>C</dt><dd>Look behind</dd>
+            <dt>V</dt><dd>Change the camera: close, far, hood / first person</dd>
+            <dt>H · N</dt><dd>Horn (a bell on an e-bike) · next radio station</dd>
+            <dt>W + S (stopped)</dt><dd>Burnout · flipped over: hold A or D to rock it back · in the air: A / D roll, W / S tip the nose</dd>
+            <dt>Shift + W (motorbike)</dt><dd>Wheelie (too long and you go over the back) · hard braking lifts the rear wheel</dd>
+            <dt>J</dt><dd>In a taxi, ambulance, fire truck, police car or scooter: start / quit its side job</dd>
             <dt>P</dt><dd>Call the mechanic to bring one of your cars</dd>
-            <dt>J (in a taxi, ambulance, fire truck, police car, scooter)</dt><dd>Start / quit that vehicle's side job (pizza orders start at a restaurant)</dd>
-            <dt>G / H</dt><dd>Say hi / insult someone (G sets off your sticky bombs first if you've placed any) · H while driving: horn (a bell on an e-bike)</dd>
-            <dt>Rollback tow truck</dt><dd>Back up slowly into a car or truck to winch it onto the flatbed · G: set it down behind you (stopped)</dd>
-            <dt>Tow truck</dt><dd>Back up slowly into a car's nose or tail to hook it up and tow it · G: unhook it (stopped)</dd>
-            <dt>N</dt><dd>Change radio station (in the fighter jet: fire a missile)</dd>
-            <dt>T</dt><dd>Chat (Tab while typing: switch between everyone and your crew) · on the pause map (online): switch the crew TURF view on and off</dd>
-            <dt>Crews (phone: Crew app, online)</dt><dd>Found a crew or join one you're invited to · leaders and officers invite, promote, kick and declare war · stand in a turf zone (pause map, TURF view) and press Start capturing, then stay in it with your crew · crewmates can't hurt each other</dd>
-            <dt>~</dt><dd>Console: type help · Tab completes · ↑ ↓ history · Esc closes</dd>
-            <dt>E (in bars, casino)</dt><dd>Drinks at the counter · play pool, darts, slots, blackjack, roulette · the casino's Lucky Wheel by the doors (one free spin a day)</dd>
+            <dt>Tow trucks</dt><dd>Back up slowly into a car to hook it (tow truck) or winch it onto the bed (rollback) · G: set it down (stopped)</dd>
+            <dt>Mod shops</dt><dd>Blue wrench on the map: pull up facing the garage door and you drive in (repairs, paint, wheels, performance, registering a car) · Esc or E drives back out</dd>
+
+            <dt class="grp">Aircraft and military</dt>
+            <dt>Helicopter</dt><dd>W / S forward / back · A / D turn · Space climb · Shift descend</dd>
+            <dt>Planes</dt><dd>W / S throttle (S at idle on the ground: brakes) · A / D bank and turn · Space pull up · Shift nose down</dd>
+            <dt>Fighter jet</dt><dd>Plane controls · full throttle held: afterburner · G landing gear · left click: cannon · N or right click: missile at whatever the lock box turns red on</dd>
+            <dt>Tank</dt><dd>W / S drive · A / D turn · the turret follows the mouse · left click: main gun · a second player in the roof seat works the machine gun</dd>
+            <dt>Skydiving</dt><dd>Get out high up · A / D turn, W dive, S slow down · Space or left click: parachute · under the canopy A / D steer, hold S to land soft</dd>
+
+            <dt class="grp">Phone, map and menus</dt>
+            <dt>I</dt><dd>Interaction menu (the game keeps going): inventory and armour, wardrobe, your vehicle (lock it, find it, kick passengers out), passive mode, crew, quick GPS to places you own, players online (waypoint, text, block, report) · ↑ ↓ move, Enter picks, Backspace back, Esc or I closes</dd>
+            <dt>↑</dt><dd>Phone: arrows move, Enter picks, Backspace / Esc back · Goals, Bank, BargeX, Map, Crew, Business and more on the home screen</dd>
+            <dt>Internet (phone)</dt><dd>Full-screen web: click, scroll, type an address in the bar · Backspace / Esc back · Esc on the home page closes it</dd>
+            <dt>M · Esc</dt><dd>Big map · pause menu</dd>
+            <dt>E (orange !)</dt><dd>Jobs and street missions: walk up to the person (or stop next to them in a car) and press E</dd>
+            <dt>E (places)</dt><dd>ATMs: your bank · For Sale signs and business doors: buy or walk in (a laptop inside runs it) · Arnett Bike docks: rent an e-bike for $5, hand it back at any dock</dd>
+            <dt>E (bars, casinos)</dt><dd>Drinks, pool, darts · buy chips at the cage, then slots, blackjack, roulette, poker · the Lucky Wheel by the doors (one free spin a day)</dd>
             <dt>Minigames</dt><dd>Space spin / throw / deal · H hit, S stand, D double, P split · R rebet, C clear · Shift steady aim · ← → bet · Esc leave</dd>
-            <dt>Mod shops (blue wrench on the map)</dt><dd>Pull up to the garage door, facing it: you drive in for paint, wheels, tint, neon, horn, plate, performance and saving your car · Esc or E drives you back out · on foot, E at the door brings a car from your garage</dd>
-            <dt>E (orange ! on the map)</dt><dd>Street side missions wait for you: walk up to the person (or stop next to them in a car) and press E to start</dd>
-            <dt>E (at an apartment door)</dt><dd>Enter your place or garage, or ring a player who is home there to be let in</dd>
-            <dt>E (dealer)</dt><dd>Buy from a backstreet dealer (green pill on the map) · aim a gun at one to rob them (they may fight back)</dd>
-            <dt>K</dt><dd>Your stash, on the weapon wheel: click or Enter takes what's picked (it wears off, then a come-down; too much and you pass out). Backspace goes back to weapons; K, Tab, Q or Esc closes it</dd>
-            <dt>Y (on foot)</dt><dd>Offer what you carry to the person next to you: some buy, some say no, some call the cops</dd>
-            <dt>E (business door)</dt><dd>For sale: buy it · yours: walk in · E at the laptop inside: supplies, sell runs, upgrades</dd>
-            <dt>E (your place's door)</dt><dd>Enter the apartment or the garage · inside at the door: leave, or go through to the other one · in the garage, E at a car drives it out · in a car on the blue garage spot: park it inside · menus: arrows and Enter, Backspace to cancel</dd>
-            <dt>E (Arnett Bike dock)</dt><dd>Rent an e-bike for $5 · get off next to any dock to hand it back</dd>
-            <dt>Esc</dt><dd>Pause and map</dd>
+            <dt>K · Y</dt><dd>Your stash (what you carry) · offer it to the person next to you: some buy, some call the cops</dd>
+
+            <dt class="grp" data-online>Online</dt>
+            <dt data-online>T</dt><dd data-online>Chat · Tab while typing: everyone or your crew · on the pause map: the crew TURF view</dd>
+            <dt data-online>Crew app</dt><dd data-online>Found or join a crew, take turf (stand in a zone and press Start capturing), wars, crew businesses and heists · crewmates can't hurt each other</dd>
+            <dt data-online>Instasnap</dt><dd data-online>Phone app, New post: F selfie, click or Enter takes the photo, Esc cancels</dd>
+            <dt data-online>Passive app</dt><dd data-online>No player damage either way (not while wanted or in a fight)</dd>
+            <dt data-online>E (a player's door)</dt><dd data-online>Ring a player who is home to be let in</dd>
+            <dt>~</dt><dd>Console: type help · Tab completes · ↑ ↓ history · Esc closes</dd>
           </dl>
         </section>
         <section data-panel="settings" hidden>

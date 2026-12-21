@@ -58,8 +58,14 @@ export function setStars(n, searching) {
   return up;
 }
 let feedHook = null; export const setFeedHook = (f) => { feedHook = f; }
+// more listeners on feed lines and announcements (the phone's notification centre, src/notify.js; others may add theirs)
+const feedTaps = [], annTaps = [];
+export const tapFeed = (f) => { feedTaps.push(f); };
+export const tapAnnounce = (f) => { annTaps.push(f); };
+const tap = (list, ...a) => { for (const f of list) try { f(...a); } catch { /* a listener's own problem */ } };
 export function addFeed(text) {
   try { feedHook?.(text); } catch { /* the hook is only a note */ }
+  tap(feedTaps, text);
   const li = document.createElement('li'); li.textContent = text;
   el.feed.prepend(li);
   while (el.feed.children.length > 5) el.feed.lastChild.remove();
@@ -283,6 +289,7 @@ export function setCrewHud(h) {
 }
 export function announce(text, sub = '', color = '#ffd23f') {
   if (queue.some((q) => q.text === text)) return;
+  tap(annTaps, text, sub, color);
   queue.push({ text, sub, color });
   if (!showing) nextAnnounce();
 }
@@ -769,7 +776,12 @@ const TIER_S = [0, Z.t1, Z.t2];
 const fade = (s, at) => Math.max(0, Math.min(1, Math.log(s / at) / Math.log(1.7) + 0.5));
 // view: centre + pixels per metre; ts/za = zoom target and the world point kept under the cursor while easing there.
 // w/h = the canvas's CSS size; off = blip types switched off in the legend, hl = the type whose legend row is hovered
-const big = { cx: 0, cz: 0, s: 0, ts: 0, za: null, fit: 0, w: el.bigmap.width, h: el.bigmap.height, last: null, drag: null, moved: false, off: new Set(), hl: null, keys: new Set(), raf: 0, t: 0 };
+const big = { cx: 0, cz: 0, s: 0, ts: 0, za: null, fit: 0, w: el.bigmap.width, h: el.bigmap.height, last: null, drag: null, moved: false, off: loadOff(), hl: null, keys: new Set(), raf: 0, t: 0, shown: [] };
+// the types switched off on the pause map (legend rows, the filter chips in src/mapfilter.js), kept in this browser
+function loadOff() { try { const a = JSON.parse(localStorage.getItem('tat-map-off') || '[]'); return new Set(Array.isArray(a) ? a.filter((t) => typeof t === 'string') : []); } catch { return new Set(); } }
+function saveOff() { try { localStorage.setItem('tat-map-off', JSON.stringify([...big.off])); } catch { /* private window */ } }
+// players' blips: their names show from further out than places', and get their spot first (review UIX-IDEA-3)
+const PEOPLE_T = new Set(['player', 'crew', 'rival', 'bounty']);
 const bm = el.bigmap.getContext('2d');
 // towns, counties, states, neighbourhoods and the river label, built once from the region index (paths in world metres)
 const IOWA_COUNTIES = new Set(['Scott County', 'Clinton County', 'Muscatine County', 'Cedar County']);
@@ -913,6 +925,7 @@ export function drawBigMap(me, blips, waypoint, route) {
     shown.push({ b, x, y, r: (tier === 0 ? 7.5 : s > Z.street ? 6.5 : 5) * (hl ? 1.35 : 1), imp: tier === 0, hl });
   }
   shown.sort((a, b) => a.hl - b.hl || a.imp - b.imp);
+  big.shown = shown;
   for (const d of shown) { bm.globalAlpha = big.hl && !d.hl ? 0.3 : 1; drawBlip(bm, d.b, d.x, d.y, d.r); }
   bm.globalAlpha = 1;
   regionLabels(bm, P, s, Wd, Ht, free); // (over the blips, so a town name in a cluster of shops still reads)
@@ -922,9 +935,17 @@ export function drawBigMap(me, blips, waypoint, route) {
   for (const [type, li] of legendRows) li.hidden = !seen.has(type) && !big.off.has(type);
   // names: hovered type first, then important ones, minor places only close in; skip any that would overlap
   bm.font = `600 15px ${MAP_FONT}`; bm.textAlign = 'left'; bm.textBaseline = 'middle'; bm.lineWidth = 3; bm.strokeStyle = 'rgba(0,0,0,.8)'; bm.fillStyle = '#fff';
+  for (const { b, x, y, r: rr, hl } of shown) { // (players first, in their own colour, from mid zoom)
+    if (!b.name || !PEOPLE_T.has(b.type) || big.hl && !hl || !hl && s < Z.t1) continue;
+    const bx = x + rr + 5, w = bm.measureText(b.name).width;
+    if (!free([bx - 2, y - 9, bx + w + 2, y + 9])) continue;
+    bm.fillStyle = b.tint || BLIP_TYPES[b.type]?.color || '#fff';
+    bm.strokeText(b.name, bx, y + 1); bm.fillText(b.name, bx, y + 1);
+  }
+  bm.fillStyle = '#fff';
   for (let i = shown.length - 1; i >= 0; i--) {
     const { b, x, y, r: rr, imp, hl } = shown[i];
-    if (!b.name || big.hl && !hl || !hl && s < (imp ? Z.hood : Z.street)) continue;
+    if (!b.name || PEOPLE_T.has(b.type) || big.hl && !hl || !hl && s < (imp ? Z.hood : Z.street)) continue;
     const bx = x + rr + 5, w = bm.measureText(b.name).width;
     if (!free([bx - 2, y - 9, bx + w + 2, y + 9])) continue;
     bm.strokeText(b.name, bx, y + 1); bm.fillText(b.name, bx, y + 1);
@@ -1058,11 +1079,28 @@ addEventListener('blur', () => { big.keys.clear(); });
     ic.width = ic.height = 22 * dpr; const g = ic.getContext('2d'); g.scale(dpr, dpr); drawBlip(g, { type }, 11, 11, 9);
     row.append(ic, T.name); li.append(row); ul.append(li);
     if (T.fixed) continue;
-    row.setAttribute('aria-pressed', 'true');
-    row.addEventListener('click', () => { const on = big.off.has(type); big.off[on ? 'delete' : 'add'](type); row.setAttribute('aria-pressed', String(on)); redraw(); });
+    row.setAttribute('aria-pressed', String(!big.off.has(type)));
+    row.addEventListener('click', () => { const on = big.off.has(type); big.off[on ? 'delete' : 'add'](type); row.setAttribute('aria-pressed', String(on)); saveOff(); redraw(); offTaps.forEach((f) => f()); });
     row.addEventListener('mouseenter', () => { big.hl = type; redraw(); });
     row.addEventListener('mouseleave', () => { big.hl = null; redraw(); });
   }
+}
+// for src/mapfilter.js: the switched-off types, set them all at once, the blip under the mouse
+const offTaps = [];
+export const mapOff = () => new Set(big.off);
+export const onMapOff = (f) => { offTaps.push(f); };
+export function setMapOff(types) {
+  big.off.clear(); for (const t of types) if (BLIP_TYPES[t] && !BLIP_TYPES[t].fixed) big.off.add(t);
+  for (const [type, li] of legendRows) li.firstChild?.setAttribute('aria-pressed', String(!big.off.has(type)));
+  saveOff(); redraw();
+}
+// the named blip nearest the mouse (within 12 px) as drawn last: { b, x, y, dist: metres from you } or null
+export function mapPick(ev) {
+  const [mx, my] = canvasPt(ev);
+  let best = null, bd = 144;
+  for (const d of big.shown) { const q = (d.x - mx) ** 2 + (d.y - my) ** 2; if (q < bd && d.b.name) { bd = q; best = d; } }
+  const me = big.last?.[0];
+  return best && { b: best.b, x: best.x, y: best.y, dist: me ? Math.hypot(best.b.x - me.x, best.b.z - me.z) : 0 };
 }
 // area and street under the cursor, bottom-left of the map
 const mapLoc = $('mapLoc');

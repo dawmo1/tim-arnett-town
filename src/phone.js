@@ -17,6 +17,7 @@ const clockShort = () => clockText().replace(/ [AP]M$/, '');
 import { dispatch } from './emergency.js';
 import { fmtDist } from './util.js';
 import * as web from './web/browser.js';
+import * as notify from './notify.js'; // the notification centre (the Alerts app)
 import { event as marketEvent } from './market.js';
 
 let ctx, root, scr, head, body;
@@ -206,6 +207,7 @@ export function text(from, msg, replies = null, fromPlayer = false) {
   if (last && last.old && !last.me && last.msg === String(msg)) { if (open) render(); return; }
   addMsg(th, { msg: String(msg), time: clockText() }); th.unread++;
   card(from, msg);
+  notify.note('text', unkeep(plain(from)), unkeep(String(msg)), { from });
   if (open) render();
 }
 // a thread that's there without a card or a chime (story mode after a reload: Tim's thread for his drops)
@@ -223,6 +225,8 @@ export function playerText(uid, name, msg) {
   const th = playerThread(uid, name); text(th.key, msg, null, true); // (the card plays the chime)
   return th;
 }
+// the interaction menu's "Send a text" (src/imenu.js): the phone opens on that player's thread
+export function textPlayer(uid, name) { const th = playerThread(uid, name); reopen(th.key); return th; }
 // Threads are found by name, and a player's name is whatever they typed: a text under the name of one of the game's
 // own contacts or sites ("Loose Ends", "Arnett Auto") used to turn that thread into a player's (its replies gone),
 // and a second player with the same name took over the first one's thread, so your answers went to whoever texted
@@ -393,6 +397,29 @@ function nineOneOne() {
   return { title: '911', color: '#d23c30', rows: [row('Police', 'cop'), row('Ambulance', 'amb'), row('Fire', 'fire')] };
 }
 
+// ---------- the notification centre (src/notify.js) ----------
+// newest first, a dot on what came in since you last looked; tapping one goes where it's about (its text thread, the
+// site it came from, the map); "Clear all" empties it
+function alertsApp() {
+  const seen = notify.seen(); notify.markRead();
+  push(() => alertsList(seen));
+}
+function alertsList(seen) {
+  const L = notify.all();
+  if (!L.length) return { title: 'Notifications', color: '#1c1c1e', rows: [{ label: 'Nothing yet', sub: 'Texts, payouts, crew news, contracts and tows land here', wrap: true }] };
+  return { title: 'Notifications', color: '#1c1c1e', rows: [
+    { label: 'Clear all', cls: 'newMsg', act: () => { notify.clear(); render(); } },
+    ...L.map((n) => ({ label: n.title, sub: n.sub || undefined, right: (n.t > seen ? '● ' : '') + notify.ago(n.t), wrap: true, cls: 'alrt' + (n.t > seen ? ' unread' : ''), act: jumpOf(n) })),
+  ] };
+}
+function jumpOf(n) {
+  if (n.go === 'thread') return threads.has(n.from) ? () => openThread(n.from) : null;
+  if (n.go === 'map') return ctx.openMap ? () => ctx.openMap() : null;
+  if (n.go && !STORY) return () => web.openWeb(n.go, null, 'phone');
+  if (n.go === 'bank') return () => web.openWeb('bank', null, 'phone');
+  return null;
+}
+
 // ---------- messages app ----------
 function messages() {
   const list = [...threads.entries()].filter(([, th]) => th.msgs.length).sort((a, b) => b[1].at - a[1].at);
@@ -475,6 +502,10 @@ const ICON = {
   dove: svg('<path fill="#fff" d="M3 13.6c2.6.2 4.6-.6 6-2.4 1.2-1.6 1.6-3.6 1.4-6 2.4 1.4 3.8 3.4 4.2 6 .8-1.8 2.2-3 4.2-3.4.6-.1 1.2.2 1.4.8l.4 1.2 1.8.6-1.8.8c-.4 2.8-2.2 4.8-5 5.8-1.8.6-3.8.6-5.8.2L6 19.6l.8-3.6C5 15.6 3.8 14.8 3 13.6z"/>'),
   friends: svg('<circle cx="9" cy="8.4" r="3.4" fill="#fff"/><path fill="#fff" d="M2.6 19.2c.4-3.6 3-5.8 6.4-5.8s6 2.2 6.4 5.8z"/><circle cx="16.6" cy="9.2" r="2.7" fill="rgba(255,255,255,.75)"/><path fill="rgba(255,255,255,.75)" d="M16.4 13.4c2.8 0 4.7 1.9 5 5h-4.6c-.2-1.9-1-3.5-2.3-4.6.6-.3 1.2-.4 1.9-.4z"/>'),
   goal: svg('<path fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" d="M6 21V3.5"/><path fill="#fff" d="M6.9 4h11.6l-2.6 4.2 2.6 4.2H6.9z"/><path fill="rgba(0,0,0,.32)" d="M9.4 4h2.5v2.1H9.4zM14.4 4h2.5v2.1h-2.5zM11.9 6.1h2.5v2.1h-2.5zM9.4 8.2h2.5v2.1H9.4zM14.4 8.2h2.5v2.1h-2.5zM11.9 10.3h2.5v2.1h-2.5z"/>'),
+  bank: svg('<path fill="#fff" d="M12 2.8 21 7.4v1.8H3V7.4z"/><rect x="5" y="10.4" width="2.4" height="7" fill="#fff"/><rect x="10.8" y="10.4" width="2.4" height="7" fill="#fff"/><rect x="16.6" y="10.4" width="2.4" height="7" fill="#fff"/><rect x="3" y="18.4" width="18" height="2.4" rx=".6" fill="#fff"/>'),
+  chart: svg('<path fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3.5 17.5 9 11.6l3.6 3.4 7.6-8.6"/><path fill="#fff" d="M15.4 5.6h5.4V11z"/><path fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.4" d="M3.5 20.5h17"/>'),
+  map: svg('<path fill="rgba(255,255,255,.55)" d="M3 6.2 8.6 4l6.8 2.4L21 4.2v13.6L15.4 20l-6.8-2.4L3 19.8z"/><path fill="#fff" d="M8.6 4v13.6L3 19.8V6.2zM21 4.2v13.6L15.4 20V6.4z"/><path fill="#e5484d" d="M12 7.2a3 3 0 0 1 3 3c0 2.2-3 5.4-3 5.4s-3-3.2-3-5.4a3 3 0 0 1 3-3z"/><circle cx="12" cy="10.2" r="1.1" fill="#fff"/>'),
+  bell: svg('<path fill="#fff" d="M12 3.2c3.3 0 5.6 2.5 5.6 5.8v3.6l1.7 3c.3.6-.1 1.3-.8 1.3H5.5c-.7 0-1.1-.7-.8-1.3l1.7-3V9c0-3.3 2.3-5.8 5.6-5.8z"/><path fill="#fff" d="M9.6 18.6h4.8a2.4 2.4 0 0 1-4.8 0z"/>'),
   wrench: svg('<g fill="none" stroke="#fff" stroke-linecap="round"><path stroke-width="3.4" d="M12.4 11.6 5.6 18.4"/><path stroke-width="3" d="M19 8.6A4.1 4.1 0 1 1 15.4 5"/></g>'),
 };
 const APPS = [
@@ -486,6 +517,11 @@ const APPS = [
   ...(STORY ? [] : [{ name: 'Goals', icon: 'goal', bg: 'linear-gradient(160deg, #ffc94a, #e07b12)', act: () => web.openWeb('goals', null, 'phone') }]), // the goals ladder (src/web/sites/goals.js, src/ladder.js; online only)
   ...(STORY ? [] : [{ name: 'Passive', icon: 'dove', bg: 'linear-gradient(160deg, #8fd3ff, #2a7fc9)', fn: passiveApp }]), // passive mode (src/passive.js; online only)
   ...(STORY ? [] : [{ name: 'Friends', icon: 'friends', bg: 'linear-gradient(160deg, #5fd889, #1f7a43)', act: () => web.openWeb('friends', null, 'phone') }]), // friends and last online (src/web/sites/friends.js, src/friends.js; online only)
+  // (review UIX-16: money and the map one tap away, not Internet -> a site)
+  { name: 'Bank', icon: 'bank', bg: 'linear-gradient(160deg, #4f8ee0, #1f4e8c)', act: () => web.openWeb('bank', null, 'phone') }, // the bank site (src/web/sites/bank.js)
+  { name: 'BargeX', icon: 'chart', bg: 'linear-gradient(160deg, #2bd17e, #0f2a4a)', act: () => web.openWeb('stocks', null, 'phone') }, // stocks, bonds, crypto (src/web/sites/stocks.js; its own 18+ check in story mode)
+  { name: 'Map', icon: 'map', bg: 'linear-gradient(160deg, #7ad0ff, #2f7de1)', act: () => { close(); ctx.map?.(); } }, // the big map (main.js openPause('map'))
+  { name: 'Alerts', icon: 'bell', bg: 'linear-gradient(160deg, #ff7a6b, #d6283a)', badge: () => notify.unread(), act: alertsApp }, // the notification centre (src/notify.js)
   ...(STORY ? [] : [{ name: 'Instasnap', icon: 'snap', bg: 'linear-gradient(45deg, #feda75, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5)', act: () => web.openWeb('instasnap', null, 'phone') }]), // the photo feed and camera (src/web/sites/instasnap.js, src/snap.js; online only)
   { name: 'Contacts', icon: 'phone', bg: 'linear-gradient(160deg, #6ce38a, #1fae4b)', fn: contacts, dock: true },
   { name: 'Messages', icon: 'chat', bg: 'linear-gradient(160deg, #6ac4ff, #0a6cff)', fn: messages, dock: true },
@@ -733,7 +769,8 @@ function renderHome(top) {
   APPS.forEach((a, i) => {
     const b = document.createElement('button'); b.className = 'app' + (i === top.sel ? ' sel' : ''); b.setAttribute('aria-label', a.name);
     const ic = document.createElement('span'); ic.className = 'ico'; ic.style.background = a.bg; ic.innerHTML = ICON[a.icon];
-    if (a.name === 'Messages' && unread) { const bd = document.createElement('i'); bd.className = 'badge'; bd.textContent = unread > 99 ? '99+' : unread; ic.append(bd); }
+    const bn = a.name === 'Messages' ? unread : a.badge ? +a.badge() || 0 : 0; // (Messages: unread texts; any app may give a count)
+    if (bn) { const bd = document.createElement('i'); bd.className = 'badge'; bd.textContent = bn > 99 ? '99+' : bn; ic.append(bd); }
     const lb = document.createElement('small'); lb.textContent = a.name;
     b.append(ic, lb);
     b.addEventListener('click', () => { top.sel = i; choose(); });

@@ -111,7 +111,7 @@ export function useVenue(me) {
   if (!best && taken) { ui.flashPrompt('Someone is playing this one'); return true; }
   if (!best) return false;
   if (best.act === 'menu') hooks.openShop(best.title, menuItems(best.menu, me));
-  else if (best.act === 'clothes') hooks.openShop(best.title, hooks.clothingItems ? hooks.clothingItems() : []);
+  else if (best.act === 'clothes') { if (hooks.openClothes) hooks.openClothes(best.title); else hooks.openShop(best.title, hooks.clothingItems ? hooks.clothingItems() : []); }
   else if (best.act === 'cage') { if (R.store.alarm || R.held) ui.flashPrompt('The cage is shut'); else hooks.openShop('Cashier', cageItems(), cageItems, { sub: 'Chips' }); }
   else if (best.act !== 'drinks') play(best.act, R, best, me);
   else if (R.kind === 'bar' && R.clerk?.dead) ui.flashPrompt('Nobody is serving');

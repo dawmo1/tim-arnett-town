@@ -1,10 +1,12 @@
 // Instasnap (phone home-screen app, and a tile in the browser): the photo feed. Everyone / Following, a profile per
 // player (their posts, followers, Follow), a post page with likes and comments, and New post (the in-game camera,
-// src/snap.js, which also holds all the data calls). Online only.
+// src/snap.js, which also holds all the data calls). Online only. Every post and comment has a ⋯ menu: Report (to the
+// admins: snapRep, console snaps) and Block (src/blocks.js: their posts and comments are hidden from you).
 import { registerSite } from '../registry.js';
 import { h } from '../dom.js';
 import * as S from '../../snap.js';
 import * as F from '../../friends.js';
+import * as B from '../../blocks.js';
 import { STORY } from '../../story/mode.js';
 
 let tab = 'all', draft = '';
@@ -50,10 +52,14 @@ if (!STORY) registerSite({ // (online only)
       likeBtn.onclick = toggle;
       img.addEventListener('dblclick', () => { if (state && !state.mine) toggle(); });
       const mine = p.u === S.myUid();
-      let armed = 0;
-      const del = mine || S.isAdmin() ? h('button.isMore', { onclick: async (ev) => { if (Date.now() - armed > 4000) { armed = Date.now(); ev.currentTarget.textContent = 'Tap again to delete'; return; } const e = await S.remove(p.id); if (e) api.note(e, true); else { api.note('Post deleted'); if (full) api.back(); else api.rerender(); } } }, 'Delete') : null;
+      const del = async () => { const e = await S.remove(p.id); if (e) api.note(e, true); else { api.note('Post deleted'); if (full) api.back(); else api.rerender(); } };
+      const more = h('button.isMore', { 'aria-label': 'More', title: 'More', onclick: () => sheet(mine ? 'Your post' : `Post by ${p.n}`, [
+        ...(mine || S.isAdmin() ? [{ label: mine ? 'Delete post' : 'Delete post (admin)', bad: true, confirm: 'Tap again to delete', act: del }] : []),
+        ...(mine ? [] : reportRows(p, null)),
+        ...(mine ? [] : [blockRow(p.u, p.n)]),
+      ]) }, '⋯');
       return h('article.isCard',
-        h('div.isTop', h('button.isWho', { onclick: () => api.go('instasnap', { u: p.u, n: p.n }) }, avatar(p.u, p.n), h('b', p.n)), h('span.isAgo', ago(p.t)), del),
+        h('div.isTop', h('button.isWho', { onclick: () => api.go('instasnap', { u: p.u, n: p.n }) }, avatar(p.u, p.n), h('b', p.n)), h('span.isAgo', ago(p.t)), more),
         img,
         h('div.isActs', likeBtn, full ? null : h('button.isCm', { 'aria-label': 'Comments', html: BUBBLE, onclick: () => api.go('instasnap', { post: p.id, p }) })),
         count,
@@ -61,10 +67,32 @@ if (!STORY) registerSite({ // (online only)
         full ? null : h('button.isView', { onclick: () => api.go('instasnap', { post: p.id, p }) }, 'View comments'));
     };
     const loading = h('p.isNote', 'Loading...');
+    // the ⋯ menu: a sheet over the page (rows: { label, sub?, bad?, confirm?, act }); a tap outside closes it
+    function sheet(title, rows) {
+      page.querySelector('.isSheet')?.remove();
+      const box = h('div.isSheetBox', h('b.isSheetT', title));
+      const wrap = h('div.isSheet', { onclick: (e) => { if (e.target === wrap) wrap.remove(); } }, box);
+      for (const r of rows) {
+        let armed = 0;
+        box.append(h('button.isSheetRow', { cls: r.bad ? 'bad' : '', onclick: async (e) => {
+          if (r.confirm && Date.now() - armed > 4000) { armed = Date.now(); e.currentTarget.firstChild.textContent = r.confirm; return; }
+          if (!r.keep) wrap.remove();
+          await r.act();
+        } }, h('span', r.label), r.sub ? h('small', r.sub) : null));
+      }
+      box.append(h('button.isSheetRow.cancel', { onclick: () => wrap.remove() }, 'Cancel'));
+      page.append(wrap);
+    }
+    const reportRows = (p, cm) => (S.wasReported(p.id, cm?.cid) ? [{ label: 'Reported', sub: 'Thanks: an admin will look at it', act: () => {} }]
+      : [{ label: cm ? 'Report comment' : 'Report post', keep: true, act: () => sheet(cm ? 'Why are you reporting this comment?' : 'Why are you reporting this post?', S.REASONS.map((r) => ({ label: r, act: async () => { const e = await S.report(p, r, cm); say(e, 'Reported. Thanks: an admin will look at it.'); } }))) }]);
+    const blockRow = (uid, n) => (B.has(uid)
+      ? { label: `Unblock ${n}`, act: () => { B.unblock(uid); say('', `${n} is unblocked`); api.rerender(); } }
+      : { label: `Block ${n}`, sub: 'Hide their posts, comments, texts and chat from you', bad: true, confirm: `Tap again to block ${n}`, act: () => { B.block(uid, n); say('', `${n} is blocked. You won't see their posts, comments, texts or chat.`); if (arg?.post && arg.p?.u === uid) api.back(); else api.rerender(); } });
 
     // ---- a post and its comments ----
     if (arg?.post) {
       const p = arg.p;
+      if (B.has(p.u)) { body.append(h('p.isNote', `You blocked ${p.n}.`), h('button.isFollow', { onclick: () => { B.unblock(p.u); api.rerender(); } }, `Unblock ${p.n}`)); return {}; }
       body.append(card(p, true));
       const cl = h('div.isCms', loading); body.append(cl);
       // (a form: Enter submits it natively; the browser keeps key events from reaching the page's own listeners)
@@ -74,8 +102,10 @@ if (!STORY) registerSite({ // (online only)
       body.append(h('form.isCmBox', { onsubmit: (e) => { e.preventDefault(); send(); } }, box, h('button.isSend', { type: 'submit' }, 'Post')));
       S.comments(p.id).then((cs) => {
         if (gone) return;
+        cs = cs.filter((c) => !B.has(c.u));
         cl.replaceChildren(...(cs.length ? cs.map((c) => h('div.isCmRow', avatar(c.u, c.n), h('p', h('b', h('button.isWhoTxt', { onclick: () => api.go('instasnap', { u: c.u, n: c.n }) }, c.n)), ' ', c.m, h('small', ` ${ago(c.t)}`)),
-          c.u === S.myUid() || p.u === S.myUid() || S.isAdmin() ? h('button.isX', { 'aria-label': 'Delete comment', onclick: async () => { const e = await S.delComment(p.id, c.cid); if (e) api.note(e, true); else api.rerender(); } }, '×') : null)) : [h('p.isNote', 'No comments yet. Be the first.')]));
+          c.u === S.myUid() || p.u === S.myUid() || S.isAdmin() ? h('button.isX', { 'aria-label': 'Delete comment', onclick: async () => { const e = await S.delComment(p.id, c.cid); if (e) api.note(e, true); else api.rerender(); } }, '×') : null,
+          c.u !== S.myUid() ? h('button.isX.isCmMore', { 'aria-label': 'More', title: 'Report or block', onclick: () => sheet(`Comment by ${c.n}`, [...reportRows(p, c), blockRow(c.u, c.n)]) }, '⋯') : null)) : [h('p.isNote', 'No comments yet. Be the first.')]));
       }).catch(() => { if (!gone) cl.replaceChildren(h('p.isNote', "Couldn't load the comments")); });
       return { dispose() { gone = true; for (const w of watchers) w.disconnect(); } };
     }
@@ -86,6 +116,8 @@ if (!STORY) registerSite({ // (online only)
       const top = h('section.isProf', avatar(arg.u, arg.n, true), h('div', h('h2', me ? 'Your profile' : arg.n), h('div.isStats', loading)));
       body.append(top);
       const grid = h('div.isGrid'); body.append(grid);
+      if (!me && B.has(arg.u)) { top.querySelector('.isStats').replaceChildren(h('button.isFollow', { onclick: () => { B.unblock(arg.u); say('', `${arg.n} is unblocked`); api.rerender(); } }, 'Unblock')); grid.append(h('p.isNote', `You blocked ${arg.n}. Their posts and comments are hidden from you.`)); return {}; }
+      if (!me) top.append(h('button.isMore.isProfMore', { 'aria-label': 'More', title: 'Report or block', onclick: () => sheet(arg.n, [blockRow(arg.u, arg.n)]) }, '⋯'));
       S.profile(arg.u).then((pr) => {
         if (gone) return;
         let st = pr;
@@ -121,6 +153,7 @@ if (!STORY) registerSite({ // (online only)
     (tab === 'all' ? S.feed() : S.following()).then((l) => {
       if (gone) return;
       loading.remove();
+      l = l.filter((p) => !B.has(p.u)); // (players you blocked: src/blocks.js)
       if (!l.length) { body.append(h('p.isNote', tab === 'all' ? 'Nothing posted yet. Tap + New post to share the first photo.' : "Nothing here yet. Follow people from their profile (tap a name) to see their posts here.")); return; }
       for (const p of l) body.append(card(p));
     }).catch((e) => { console.warn('instasnap', e); if (!gone) loading.textContent = "Couldn't load the feed. Try again in a moment."; });
