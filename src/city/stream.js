@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { makeStreakMesh } from '../carlights.js';
 import { D, TILE, WATER_Y, tiles, fetchTile, isFetching, inRange, tileKey, terrainHeight } from './data.js';
 import { addBoxes, removeBoxes, makeBox } from './collide.js';
+import { doorsIn, doorHit } from './doors.js';
 import { buildTileSteps, buildTileLiteSteps } from './tile.js';
 import { M, initMaterials, GLOW } from './mats.js';
 import { applyArchetypes } from './areas.js';
@@ -44,8 +45,10 @@ function tileBoxes(t) {
       boxes.push(bx);
     }
   }
+  const DL = doorsIn(t.ox - 10, t.oz - 10, t.ox + TILE + 10, t.oz + TILE + 10); // (tile.js doesn't plant a tree in a doorway: no trunk to bump into there either)
   for (let i = 0; i < t.t.length; i += 4) {
     const x = t.t[i] + t.ox, z = t.t[i + 1] + t.oz, r = 0.22 * t.t[i + 3] / 10;
+    if (doorHit(DL, x, z, 0.6)) continue;
     boxes.push(makeBox(x, z, 1, 0, r, r, terrainHeight(x, z) - 1, 6));
   }
   return boxes;

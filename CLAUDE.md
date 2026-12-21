@@ -595,3 +595,44 @@ chip gains). Nothing changes how the game looks or plays.
   - **Storms and floods** (`src/storms.js`): a tornado (25 s of sirens, then 3 minutes on a straight path at 11 m/s; throws walkers, parked cars, your car and you, hurts on foot) and a river flood (rises to 3.8 m over 4 minutes: Davenport's riverfront and LeClaire Park go under; walking slows by depth (`wadeMul`), a car over 0.6 m deep stalls: `v.drowned`, "Engine flooded"). Natural ones are rare and seeded from the clock (a tornado in 6% of Apr-Aug storms; a flood about 1 in 14 spring days). Admin `tornado [off]`, `flood [minutes|off]` share them through `rooms/WORLD/world` `tn` / `fl` (rules + 12 cases in `rules-test.mjs`, "--- tornado and flood"; `net.js` `setWorld(w, fallback)` retries without them while the rules aren't published). Seasonal weather: `daynight.js` `weatherAt` has a winter list (snow common, ~20% of days are snow days: `snowDay(ms)`) and no snow April-October; the snow cover and slippery roads were already there.
   - **Holidays** (`src/holidays.js`, by the Central date, admin `holiday <xmas|july4|halloween|none|auto>` forces it locally): December: bulb strings over downtown streets and a lit tree by the Dillon Memorial (`TREE`, foot of Main St); July 3-4 nights: fireworks over the river off downtown Davenport (`SHOW`); Oct 20-31: jack-o'-lanterns on house porches (tile.js doors now carry `house`) lit at night and ~13% of walkers in costumes (witch / pumpkin / ghost props through the new `character.js` `registerProp`). All instanced and built only near the player; materials in the shader prewarm.
   - Tested headless (Firebase blocked, 0 page errors): chases at 4 stars (spikes burst tyres, a PIT spin, a box-in with officers out, the night searchlight, the search circle on the minimap), the lock cycle with a boat and the gates stopping one, a farm tractor and the semi hooking / towing / dropping, a tornado knocking walkers, the flood stalling a car, the tree / bulbs / fireworks / pumpkins / costumes on screen; `rules-test.mjs` all as expected; `scan-placement` clean. Not tested: real frame rates, two browsers (trailer bits, a shared tornado / flood), a long chase soak, swimming in flood water (it's wading only), snow visuals (unchanged).
+- **Phase 10 activities, careers, parachutes, barbers and tattoos (ACT-21 to ACT-24; local; no rules change, no new saved field):** online only. Nothing is built or shown in story mode, apart from the barbers and the tattoo parlours (in story the parlour turns Flynn away: he's 17).
+  - **Hub:** `src/activities/index.js` runs the activities. main.js passes `actCtx` (next to `initPolice`) to `initActivities` and to `careers.initCareers`, and calls `act.tick` / `careers.tick` through `safe`.
+    - Hooks in main.js: E (`act.use('E') || careers.use()`), J in a stopped boat, `propertyHint`, `mapBlips`, `skyLand` → `act.landed`, `prewarmShaders` → `act.warmMats()`.
+    - Scenery is a near-only zone (`activities/kit.js` `zone`: built once its tile is in and within 500 m, dropped past 700 m, merged with `mergeStatic`; `keep` keeps a live mesh such as the drive-in screen out of the merge).
+    - Prizes go through `activities/prize.js`: a cap per activity per Central day (`DAY_CAP`), x0.6 from the 4th prize of the day and x0.4 from the 6th. Kept in localStorage `tat-act-pay`; personal bests in `tat-act-best` (both through `skey`).
+    - Each start spot has a door circle (`addDoor`), and so do the pull track and the landing rings, so props, lamps and parked cars keep clear.
+    - Bug fixed on the way: `city/stream.js` `tileBoxes` made a trunk box for every tree, even ones tile.js doesn't plant because they stand in a door circle. Those invisible trunks now go as well.
+  - **Fishing** (`minigames/fishing.js`):
+    - Seven bank spots in `FISH` (Lock & Dam 14, Leach Park, Credit Island, LeClaire Park, two marinas, the LeClaire ramp). You fish within 30 m of a spot, standing on land and facing the water. J fishes from a stopped boat.
+    - Upper Mississippi species with weights in lb / oz (`SPECIES`). Sell a fish (S) or let it go (R).
+  - **Golf:** three holes on Duck Creek's open ground (`GOLF.holes`, in map metres, so the yardages are real distances), played in `minigames/golf.js` with a swing meter and putting.
+  - **Bowling:** Highland Park Bowl in Moline (`activities/bowling.js`). Its door is at 8317, 3847. The room is built 400 m under the street (`enterOwn`, kind `'bowl'`) with six lanes; E on a lane's approach plays `minigames/bowling.js`, with standard scoring.
+  - **Drive-in:** Starlite Drive-In (`activities/drivein.js`).
+    - No real QC drive-in exists, so it sits on open flat ground off Veterans Memorial Pkwy (lot 2455, -7495).
+    - The screen is a canvas playing an original loop ("The Cornfield Comet").
+    - Parked in the lot facing the screen, E tunes `radio.js` `setDriveIn(true)` (a synth "Drive-in 88.7" station). Leaving the lot turns it off.
+  - **Tractor pull:** at the Mississippi Valley Fairgrounds (`activities/pull.js`).
+    - The track runs x -3545 to -3375 at z -1250; 300 ft is a full pull. The sled caps your speed as it goes.
+    - `PULLERS` is the hook for a tractor type: `T.farm` already scores 1.12. Until that type exists, tow truck 1.0, pickup 0.92, off-road 0.86.
+  - **Trap shooting:** Bi-State Sportsman's Club in Colona (`TRAP` 19600, 4275, north of the houses on Cleveland Rd). A clubhouse and three fields; `minigames/trap.js` throws 25 clays.
+  - **BASE jumps** (`JUMPS`):
+    - The Davenport Bank tower: door 141, 192. The jump starts on the roof's south edge; the ring is in the lot at 126, 284, which a canopy pulled at once can reach.
+    - The I-74 arch: E on the deck. Its ring floats on the river at 5501, 300, because land is too far for a canopy.
+    - Rings pay $300 / $150 / $60 within 3 / 8 / 15 m.
+    - A parachute costs $500 at the gun counter. It's kept in localStorage `tat-chute` until it's pulled (`act.chuteBought` / `chuteOwned`; respawn re-reads it).
+    - Remote players see the chute through the existing s[17] bits.
+  - **Careers:** `src/careers.js`.
+    - Depots: two taxi, two tow yards, two Parcel Pilot depots, and three hospital ambulance bays. Each ring snaps to the nearest sidewalk once its streets load.
+    - E clocks in: the vehicle is put on the road and you're seated, then `toggleJob`. E at the depot again, or 12 s out of the vehicle, clocks out.
+    - Jobs are street-event side jobs: `taxi`, `ambulance` (to the nearest hospital), and the new `towcall` / `vandrop` in `events/careers.js`.
+    - Pay grows on a shift (`kit.js` `win` → `K.payMul`): +8% for each job in a row, +10% for every 10 minutes, at most x2.5. A failed job halves the streak (`K.onJobFail`).
+    - The events ctx has `dropLoad` for the tow job.
+  - **Barbers and tattoos:** `activities/salon.js` `SHOPS` go into economy.js `FIXED` as kinds `barber` / `tattoo` (six barbers, two parlours; Grate Clips is the parody chain).
+    - `useStore` opens `items()`: haircuts, dye and beards, or the 9 tattoo designs.
+    - Tattoos use look slot 17, so they need no rules change: `people/paint.js` `TATTOOS` / `CELL.tat`, atlas cells 86-93, `rig.js` `pTat`. Old clients draw any non-zero value as design 1.
+    - Tattoos show only where the outfit leaves the top half bare; the neck isn't covered.
+  - Map blip types `fish golf bowl drivein pull trap jump career barber tattoo`, plus an Activities chip on the big map. Controls rows sit under "Activities and careers" (`data-online`).
+  - Minigames that pay their own prize call `ctx.paid(n)` so the panel's session total counts it.
+  - **Tested headless:** each activity played to a score (fishing and golf paid, bowling 79, trap 4/25, tractor pull 273 ft paid); the bank BASE jump to a bullseye; a helicopter bail-out to a landing; a taxi / delivery / paramedic / tow shift of 2 jobs each, with the streak multiplier; a haircut and a tattoo, plus a character built from the look array showing the tattoo cell; story mode loading clean.
+  - **Not tested:** real frame rates, two real browsers, the I-74 jump, and a trap or bowling prize tier being paid.
+  - **Not wired yet:** lifetime stats (`src/stats.js`) for activities and careers (the helper branched before Phase 9).

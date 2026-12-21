@@ -1,5 +1,6 @@
 // Money, things to buy, stores to rob and the crime-spree goals. Local to each player
 // (nothing is saved between sessions).
+import { SHOPS as SALONS } from './activities/salon.js';
 import { skey, STORY } from './story/mode.js';
 import * as statement from './statement.js'; // the longer statement kept in this browser (src/statement.js)
 import * as THREE from 'three';
@@ -284,7 +285,8 @@ const FIXED = [[60, -330, 'Arnett Arms', 'guns'], [300, -3990, 'Arnett Arms', 'g
   // the furniture stores (furnstore.js), on the real stores' spots (OSM): Ashley HomeStore on Elmore Avenue and on 16th Street
   // in Moline (both stand 200+ m back across their car parks, so these sit on the street in front), Slumberland on East
   // Kimberly Road, HomeGoods by Elmore and Kimberly
-  [4105, -5264, 'Smashley HomeStore', 'furniture'], [5919, 6134, 'Smashley HomeStore', 'furniture'], [954, -4097, 'Slumberbland Furniture', 'furniture'], [4393, -4364, 'HomeBads', 'furniture']];
+  [4105, -5264, 'Smashley HomeStore', 'furniture'], [5919, 6134, 'Smashley HomeStore', 'furniture'], [954, -4097, 'Slumberbland Furniture', 'furniture'], [4393, -4364, 'HomeBads', 'furniture'],
+  ...SALONS]; // barbers and tattoo parlours on the real shops' spots (src/activities/salon.js): walk-up counters
 const ROB_KINDS = ['fuel', 'convenience', 'alcohol'];
 // Plans the stores whose real spot lies in `area` (one 2 km road chunk; city/data.js calls this lazily as you travel).
 // Density matches Davenport's: up to 2 robbable gas/corner stores per chunk (220 m apart), every real bar, the hospital pharmacies.
@@ -340,7 +342,7 @@ lots.plan = async (tileB, area) => (await planStores(tileB, area)).filter((s) =>
 function markStores(list) {
   // a soft glowing ring on the sidewalk for the walk-up counters (pharmacy, body shop); walk-in stores are buildings (interiors.js)
   const ringGeo = new THREE.RingGeometry(0.7, 0.9, 28).rotateX(-Math.PI / 2);
-  const COL = { body: 0x4aa3ff, meds: 0xffffff, guns: 0xe5484d, clothes: 0xd45aa0, bar: 0xffa040, mart: 0x5ad06a };
+  const COL = { body: 0x4aa3ff, meds: 0xffffff, guns: 0xe5484d, clothes: 0xd45aa0, bar: 0xffa040, mart: 0x5ad06a, barber: 0x6fd3ff, tattoo: 0xb07cff };
   for (const s of list) if (!s.w && !s.hall && !s.ring) {
     const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: COL[s.kind], transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.position.set(s.x, W.groundHeight(s.x, s.z) + 0.12, s.z); scene.add(m); s.ring = m;

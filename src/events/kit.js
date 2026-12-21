@@ -356,6 +356,7 @@ export const streetPay = (c) => (c >= 600 ? c : Math.round((250 + c * 0.6) / 5) 
 export function win(ev, cash, text, title = 'GOOD SAMARITAN') {
   if (ev.done) return;
   if (!STORY && !ev.job && PAYUP.has(ev.theme)) cash = streetPay(cash);
+  if (ev.job && K.payMul) cash *= K.payMul(ev); // (src/careers.js: a career shift's streak and hours on the clock)
   ev.done = true; ev.ok = true; ev.cash = Math.max(0, Math.round(cash));
   if (K.coopShare && ev.coopId) { ev.cash = K.coopShare(ev, ev.cash); if (ev.coopN > 1) { text = `${text} (co-op, ${ev.coopN} players)`; title = 'CO-OP JOB'; } } // (jobnet.js: a shared job's pay is split)
   clearMission(ev);
@@ -363,6 +364,7 @@ export function win(ev, cash, text, title = 'GOOD SAMARITAN') {
 }
 export function fail(ev, text) {
   if (ev.done) return;
+  if (ev.job) K.onJobFail?.(ev);
   ev.done = true; ev.ok = false;
   timer(ev, null);
   if (text && (ev.seen || ev.job)) { mission(ev, text, 5, true); K.ctx.feed?.(text); fx.soundFail(); }

@@ -127,7 +127,7 @@ export function applyLook(m, L, scared = false) {
   A[4].copy(col(CLOTH, L[12])); Bv[4].copy(col(CLOTH, 0));
   A[5].copy(col(HAIRC, L[5])); Bv[5].copy(A[5]);
   A[6].copy(col(CLOTH, L[14])); Bv[6].copy(col(CLOTH, L[14] === 0 ? 1 : 0));
-  U.pTat.value = L[17] ? CELL.tattoo : -1;
+  U.pTat.value = L[17] ? CELL.tat(Math.round(+L[17]) || 1) : -1; // (designs 2-9: paint.js TAT_PAINT; anything else draws the sleeves)
   m.userData.scared = scared;
 }
 export function setExpression(ch, scared) {

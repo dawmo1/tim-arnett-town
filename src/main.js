@@ -157,6 +157,9 @@ import './mapfilter.js'; // the pause map's filter chips and blip names under th
 import * as perfStats from './perfwatch.js';
 import { M as cityMats } from './city/mats.js';
 import { setNamesRenderer } from './city/names.js';
+import * as act from './activities/index.js'; // Phase 10 activities: fishing, golf, bowling, the drive-in, tractor pulls, trap, BASE jumps
+import * as careers from './careers.js'; // career shifts you clock into at a depot (taxi, tow, delivery, paramedic)
+import { items as salonItems } from './activities/salon.js'; // barber shops and tattoo parlours
 
 // Unlimited ammo for everybody was on from 2026-12-04; 0.9.00 (Dain, 2026-12-09): ammo is limited again and bought
 // (Arnett Arms, corner stores, the Arnett Arms site). true = the reserve never runs out (the HUD shows ∞).
@@ -627,6 +630,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyI' && !phone.isOpen() && !wheelOpen && !me.dead && !minigames.isOpen() && !snap.cameraOn()) { keys.delete('KeyI'); if (!imenu.isOpen()) imenu.open(); } // the interaction menu (src/imenu.js)
   if (e.code === 'KeyE' && STORY && playing && !me.dead && story.use()) return; // (story freeplay: Flynn's TV)
   if (e.code === 'KeyE' && !STORY && playing && !me.dead && !typing && (heist.use() || cheist.use())) return; // (the bank / casino heist: stairs, takedowns, hold-E spots)
+  if (e.code === 'KeyE' && !STORY && playing && !me.dead && !typing && !me.enter && (act.use('E') || careers.use())) return; // (activities and career depots: src/activities, src/careers.js)
   if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!(playing && !me.dead && !interior.room && !me.seat && acceptOffer(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh)) && !useStore() && !useAtm()) toggleVehicle(); }
   if (e.code === 'Space' && me.sky) pullChute();
   if (e.code === 'Space' && playing && dodgeKey()) keys.delete('Space'); // a dodge in a fist fight, not a jump (people/brawl.js)
@@ -638,7 +642,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV' && me.veh && !me.dead && !typing) { vcam = (vcam + 1) % 3; try { localStorage.setItem('tat-vcam', vcam); } catch { /* private window */ } } // vehicle camera
   if (e.code === 'KeyK' && !me.dead) openStash(); // the drug stash: the wheel's Stash cards (drugs.js)
   if (e.code === 'KeyY' && !me.veh && !me.dead) offerDrugs(me); // sell to the nearest passer-by (dealers.js)
-  if (e.code === 'KeyJ' && !toggleJob()) ui.flashPrompt('No side job for this ride'); // taxi, ambulance, fire truck, police car, scooter
+  if (e.code === 'KeyJ' && !(playing && !me.dead && !STORY && act.use('J')) && !toggleJob()) ui.flashPrompt('No side job for this ride'); // (in a stopped boat J fishes: src/activities) // taxi, ambulance, fire truck, police car, scooter
   if (e.code === 'KeyH' && me.veh && !me.seat && !me.dead) { if (me.veh.T.ebike) ebikes.bell(); else { modHorn(me.veh); startleNear(me.veh.x, me.veh.z); } } // horn (carmods.js: the car's own horn mod)
   else if (e.code === 'KeyG' && !e.repeat && me.veh && me.veh.load && !me.seat && !me.dead) { if (Math.abs(me.veh.speed || 0) < 2) dropLoad(me.veh); else ui.flashPrompt('Stop to set it down'); } // the rollback's load off the deck
   else if (e.code === 'KeyG' && me.veh && me.veh.T.jet && !me.seat && !me.dead) { if (me.veh.air > 0) { me.veh.gear = me.veh.gear === 0 ? 1 : 0; fx.soundUi('click'); writeVeh(me.veh, true); } } // jet: landing gear up / down
@@ -893,10 +897,11 @@ function mapBlips() {
   b.push(...dealerBlips(true, me.x, me.z), ...biz.bizBlips(true, me.x, me.z));
   b.push(...crewbiz.blips(true)); // crew businesses (src/crewbiz.js)
   b.push(...heist.blips(), ...cheist.blips()); // the bank / casino heist on (src/heist.js, src/cheist.js)
+  if (!STORY) b.push(...act.blips(), ...careers.blips()); // the activities and career depots (Phase 10)
   for (const r of remotes.values()) if (!r.dead) { const ct = crews.tagOf(r.uid), nm = (ct ? `[${ct.k}] ` : '') + r.name; b.push({ x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, type: bounty.on(r.uid) ? 'bounty' : ct?.rival ? 'rival' : (ct?.mate || ct?.ally) ? 'crew' : friends.isFriend(r.uid) ? 'friend' : 'player', tint: !bounty.on(r.uid) && (ct?.mate || ct?.ally) ? ct.c : performance.now() - (r.loudAt || -1e9) < 5000 ? '#ff3b30' : undefined, name: bounty.on(r.uid) ? `${nm} (${bounty.short(bounty.amount(r.uid))})` : nm }); }
   return b;
 }
-const STORE_TYPE = { rob: 'rob', guns: 'guns', clothes: 'clothes', casino: 'casino', bar: 'bar', furniture: 'furniture' }; // (Arnett Auto: a mod shop, modshop.js)
+const STORE_TYPE = { rob: 'rob', guns: 'guns', clothes: 'clothes', casino: 'casino', bar: 'bar', furniture: 'furniture', barber: 'barber', tattoo: 'tattoo' }; // (Arnett Auto: a mod shop, modshop.js)
 function storeList(all) {
   const out = [];
   for (const s of stores) {
@@ -2871,7 +2876,7 @@ function die() {
   closeWheel(false); minigames.close(); // shot at the card table: the bet on the table comes back
   me.hp = 0; me.dead = true; me.deadT = 5; me.deadAt = performance.now();
   if (me.sky) { me.lastImpulse = { x: me.sky.vx, y: me.sky.vy, z: me.sky.vz }; endSky(); me.bail = { y0: me.y }; }
-  me.hasChute = false;
+  me.hasChute = act.chuteOwned(); // (a parachute bought at a gun counter stays packed)
   fx.soundWasted();
   const air = me.veh && (me.veh.T.heli || me.veh.T.plane) && (me.veh.alt ?? 0) > 2 ? me.veh : null, pilot = air && !me.seat; // killed up in a helicopter or a plane
   if (pilot) air.crash = true; // nobody's flying it now: it goes down (we keep simulating it)
@@ -2999,7 +3004,7 @@ function respawn(first, sp) {
   me.x = q.x; me.z = q.z; me.h = sp.h; me.y = W.groundHeight(q.x, q.z); me.vy = 0;
   if (!first && sp.noBill) ui.addFeed('No hospital bill: the same player killed you again');
   else if (!first && eco.cash > 0) { const bill = Math.min(eco.cash, 1000, Math.max(50, Math.round(eco.cash * 0.1))); addCash(-bill, 'Hospital bill'); ui.addFeed(`Hospital bill: -$${bill.toLocaleString('en-US')}`); } // (10% of your cash, at most $1,000: Dain 2026-12-09)
-  me.hp = 100; me.dead = false; me.busted = false; resetWanted(); resetDrunk(); drugs.reset(); me.enter = null; me.exitT = 0; me.reloadT = 0; me.swim = false; swim.reset(); cover.leave(); deathSpin = 0; me.rag = null; me.bail = null; if (me.sky) endSky(); me.hasChute = false;
+  me.hp = 100; me.dead = false; me.busted = false; resetWanted(); resetDrunk(); drugs.reset(); me.enter = null; me.exitT = 0; me.reloadT = 0; me.swim = false; swim.reset(); cover.leave(); deathSpin = 0; me.rag = null; me.bail = null; if (me.sky) endSky(); me.hasChute = act.chuteOwned();
   release(me.ch);
   me.ch.body.rotation.set(0, 0, 0); me.ch.body.position.y = 0;
   camYaw = sp.h;
@@ -4272,7 +4277,7 @@ function ragdollUpdate(dt) {
 function pullChute() {
   if (!me.sky || me.dead || !me.hasChute) return;
   if (!sky.pull(me, sky.paletteOf(net.uid))) return;
-  me.hasChute = false;
+  me.hasChute = false; act.chuteBought(false);
   fx.soundChute();
 }
 function endSky() {
@@ -4301,6 +4306,7 @@ function skyStep(dt, fwd, side) {
 function skyLand(r, s) {
   const open = r.mode === 'chute' && s.k > 0.7;
   endSky();
+  if (!STORY) act.landed(me.x, me.z, open && r.land !== 'wall' && (r.land === 'water' || !(r.impact > 9 || Math.hypot(s.vx, s.vz) > 15))); // (a BASE jump's landing ring: src/activities)
   if (r.land === 'water') {
     me.y = W.SWIM_Y; me.swim = true; swim.enter(me, Math.max(-9, -r.impact));
     if (!open && r.impact > 28) damageMe((r.impact - 28) * 11, 'a fall', '');
@@ -5160,6 +5166,7 @@ function useStore() {
     else { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(st.name, basic(), basic); }
     return true;
   }
+  if (st.kind === 'barber' || st.kind === 'tattoo') { me.h = Math.atan2(st.x - me.x, st.z - me.z); const it = () => salonItems(st.kind, () => normLook(me.look).slice(), setLook); openShop(st.name, it(), it); return true; } // (src/activities/salon.js)
   if (st.kind === 'casino' || st.story || st.under) { enterRoom(st); return true; } // (story mode's Eau Bro too) other shops are buildings you walk into (interiors.js)
   if (st.kind === 'food') { if (me.hp >= 100) { ui.flashPrompt("You're not hungry"); return true; } if (!payCounter(8, 'Hot dog')) { ui.flashPrompt('A hot dog is $8'); return true; } me.hp = Math.min(100, me.hp + 30); fx.soundCash(); ui.flashPrompt('Hot dog: +30 health'); me.h = Math.atan2(st.x - me.x, st.z - me.z); anim.play('give', 0.55).then('eat', 1.8); return true; }
   if (st.kind === 'meds') { openShop('Hospital Pharmacy', [{ label: 'Full heal', sub: 'Restores full health', price: 60, ok: () => me.hp < 100, buy: () => { me.hp = 100; } }]); return true; }
@@ -5414,6 +5421,7 @@ function propertyHint() {
     if (s?.kind === 'gunbench' && !shopOpen) return 'Press <kbd>E</kbd> to use the gunsmith bench'; // (Phase 10, GUN-01)
     return s?.kind === 'exit' ? 'Press <kbd>E</kbd> to leave' : s?.kind === 'tv' && !tvGame ? 'Press <kbd>E</kbd> to use the TV' : ''; // (the TV: Dain 2026-12-15, video games on it)
   }
+  if (!STORY) { const ah = act.hint() || careers.hint(); if (ah) return ah; } // (an activity's start spot, a career depot: src/activities, src/careers.js)
   if (R) return biz.doorHint(me, R);
   if (!me.seat) { const oh = offerHint(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh); if (oh) return oh; } // a street event waiting to be started
   if (me.veh) { const pp = !me.seat && property.padNear(me.veh.x, me.veh.z); return pp && pp.id !== padSkip && property.storableAt(pp, me.veh) && landed(me.veh) ? `Press <kbd>E</kbd> to park in your ${property.isHangar(pp) ? 'hangar' : 'garage'}` : ''; }
@@ -5508,6 +5516,7 @@ function gunShopItems(basic = false) {
     items.push({ pic: w.model, picName: w.name, label: `${w.grenade ? w.name : w.name + " " + (w.flame ? "fuel" : "ammo")} crate`, sub: `+${w.ammoPack * 3} ${unit} (save $${(w.ammoPrice * 3 - price).toLocaleString('en-US')})`, price, buy: () => { a.res += w.ammoPack * 3; refreshWeaponHud(); markDirty(); } });
   });
   if (!basic) items.push({ label: 'Body armor', sub: 'Full armor', price: 250, ok: () => me.armor < 100, buy: () => { me.armor = 100; markDirty(); } });
+  if (!basic && !STORY) items.push({ label: 'Parachute', sub: me.hasChute ? 'You have one packed' : 'For BASE jumps and bailing out: one jump', price: 500, ok: () => !me.hasChute, buy: () => { me.hasChute = true; act.chuteBought(true); } }); // (kept in this browser until it's pulled: src/activities)
   const ws = !basic && gunStore && gunModGuns().length ? [{ label: 'Customize your guns', sub: 'Suppressors, sights and scopes, grips, mags, lights and lasers, tracers, paint', tag: '›', act: () => workshopMenu(gunStore) }] : []; // (at a gun store's counter; the site has its own workshop)
   return [...ws, ...guns, ...items]; // (the guns first, then ammo for the ones you have)
 }
@@ -6422,7 +6431,7 @@ initEvents({
   reward: (amount, text, title = 'GOOD SAMARITAN') => { addCash(amount); ui.announce(title, `${text} · +$${amount.toLocaleString('en-US')}`, '#7cf29a'); ui.addFeed(`${text} (+$${amount.toLocaleString('en-US')})`); fx.soundGoal(); fx.soundCash(); },
   alarm: (v) => { v.alarmUntil = performance.now() / 1000 + 4.5; let n = 0; const iv = setInterval(() => { fx.soundHorn(0, v.x, v.z, false, fx.hornPitch(v)); if (++n > 6) clearInterval(iv); }, 600); },
   // street events (src/events/*.js): the scene for markers/props, you, your aim, car removal, the fire crew's extinguish
-  scene, me: () => me, threat: () => threatState, remove: (v) => resetVehicle(v), feed: (t) => ui.addFeed(t), now: () => net.now(),
+  scene, me: () => me, threat: () => threatState, remove: (v) => resetVehicle(v), feed: (t) => ui.addFeed(t), now: () => net.now(), dropLoad: (v) => dropLoad(v, true), // (a tow shift's car let down at the yard: events/careers.js)
   collide: (v) => collideAround(v, true), // street racers crash into traffic, free cars and you like any car
   // business jobs (events/biz.js): the GPS to what you're after; clearing only takes the waypoint the job set
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
@@ -6503,6 +6512,31 @@ initLandmarks(scene, {
   horn: (x, z) => fx.soundHorn(0, x, z),
 });
 chase.initChase(scene); trailer.initTrailers(scene); lockdam.initLock(scene); storms.initStorms(scene, { now: () => net.now() }); holidays.initHolidays(scene);
+// Phase 10 activities and career shifts (src/activities, src/careers.js): online only, each fed a small ctx
+const actSeat = (v) => { if (me.veh && me.veh !== v) ejectMe(); me.enter = null; me.exitStep = null; me.rag = null; me.move = null;
+  me.veh = v; me.seat = 0; v.driver = net.uid; v.mode = 'free'; v.localSim = false; v.tgt = null; v.unlocked = true; v.stolenOnce = true; v.doorOpen = 0; v.needsHotwire = false;
+  v.speed = 0; v.vx = v.vz = 0; me.x = v.x; me.z = v.z; me.ch.g.visible = true; camYaw = v.h; camPitch = 0.12; camDist = null; writeVeh(v, true); };
+const actCtx = { scene, me: () => me, room: () => interior.room,
+  busy: () => minigames.isOpen() || shopOpen || paused || phone.isOpen() || !!me.sky || modshop.active(),
+  start: (kind, opts) => minigames.start(kind, opts), addCash: (n, why) => addCash(n, why), feed: (t) => ui.addFeed(t),
+  announce: (t, sub, col) => ui.announce(t, sub, col), flash: (t) => ui.flashPrompt(t),
+  fade: (fn) => { fadeEl.style.opacity = '1'; setTimeout(() => { try { if (!me.dead && !respawning) fn(); } finally { fadeEl.style.opacity = '0'; } }, 350); },
+  place: (x, y, z, h) => { if (me.ch.rag) release(me.ch); me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; me.moveSpeed = 0; me.grounded = false; me.ch.g.position.set(x, y, z); camYaw = h; camPitch = 0.12; camDist = null; },
+  skydive: (vx, vy, vz) => { me.hasChute = true; sky.start(me, vx, vy, vz); },
+  waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
+  clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
+  enterRoom: (build, at, out) => { fadeEl.style.opacity = '1'; setTimeout(() => {
+    if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; }
+    const R = build(); me.outside = { x: out.x, z: out.z, y: W.groundHeight(out.x, out.z), h: out.h };
+    interior.enterOwn(R); if (me.swim) { me.swim = false; swim.reset(); }
+    me.x = at.x; me.z = at.z; me.y = R.y + 0.05; me.vy = 0; me.h = at.h; camYaw = at.h; camPitch = 0.12; camDist = null;
+    fadeEl.style.opacity = '0'; }, 350); },
+  spawnVeh: (ti, x, z, h) => { const f = freeSpot(vehicles, x, z, h, ti, { reach: 30 }); if (!f) return null;
+    const v = makeVehicle(newId('d'), ti, [0xf2f2f0, 0x111214, 0xe0a526][Math.floor(Math.random() * 3)], { x: f.x, z: f.z, h });
+    v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); writeVeh(v, true);
+    setTimeout(() => { if (v.personal === undefined) v.keep = false; }, 600000); return v; },
+  seat: actSeat };
+if (!STORY) { act.initActivities(actCtx); careers.initCareers(actCtx); }
 police.initPolice(scene, {
   claimPatrol,
   extraViewers: () => patrolViewers(amb.patrolMirrors()),
@@ -6767,6 +6801,7 @@ function update(dt, t) {
   safe('cheist', cheist.update, dt); // the casino heist (src/cheist.js)
   safe('dale', egg.tickDale, dt); // Uncle Dale's aliens (src/daleegg.js)
   if (!STORY) { safe('rob', rob.tick, dt); safe('robt', robt.update, dt); safe('loot', loot.updateLoot, dt); } // robberies (robbery.js, robtargets.js, robloot.js)
+  if (!STORY) { safe('activities', act.tick, dt); safe('careers', careers.tick); } // Phase 10: activities (src/activities) and career shifts (src/careers.js)
   if (STORY) story.updateStory(dt);
   safe('phone', phone.update, dt);
   // hiding: inside a shop or a parking ramp they lose you faster, unless they know you're in there (you just robbed it)
@@ -6838,7 +6873,7 @@ function prewarmShaders() {
   geo4.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4).fill(1), 4));
   // (also the built-on-demand places: the walk-in shops and the casino, the bank's front, hall and vault, the casino's
   // back of house and the Arsenal base: each compiled its materials as you first walked up to it)
-  const built = [...interior.warmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats()];
+  const built = [...interior.warmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : act.warmMats())];
   // castShadow: the shadow pass's own depth programs (one per side, alpha test, skinning, instancing) come from it too
   const seen = new Set();
   for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats), ...built]) {

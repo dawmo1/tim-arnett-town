@@ -6,6 +6,8 @@ import { el, money, sfx } from './core.js';
 // each game's own module loads the first time it's played (most sessions never sit down at a table)
 const slots = () => import('./slots.js'), blackjack = () => import('./blackjack.js'), roulette = () => import('./roulette.js'),
   darts = () => import('./darts.js'), pool = () => import('./pool.js'), wheel = () => import('./wheel.js'), poker = () => import('./poker.js');
+// the activities (src/activities/*: Phase 10, ACT-21): played free, prizes paid by the activity itself
+const fishing = () => import('./fishing.js'), golf = () => import('./golf.js'), bowling = () => import('./bowling.js'), trap = () => import('./trap.js');
 
 const GAMES = {
   // bets: the steps the bet goes through (the first and last are the table limits)
@@ -17,6 +19,10 @@ const GAMES = {
   poker: { load: poker, title: "Texas Hold'em", sub: 'Player vs player · No limit', bets: [0], free: true }, // (src/poker.js: real players at one table)
   darts: { load: darts, title: 'Darts', sub: '301 · straight out', bets: [0, 10, 50, 100, 500] },
   pool: { load: pool, title: '8-Ball', sub: 'Pool · solids and stripes', bets: [0, 10, 50, 100, 500] },
+  fishing: { load: fishing, title: 'Fishing', sub: 'Upper Mississippi', bets: [0], free: true },
+  golf: { load: golf, title: 'Golf', sub: 'Duck Creek Golf Course', bets: [0], free: true },
+  bowling: { load: bowling, title: 'Bowling', sub: 'Highland Park Bowl', bets: [0], free: true },
+  trap: { load: trap, title: 'Trap Shooting', sub: "Bi-State Sportsman's Club · Colona", bets: [0], free: true },
 };
 
 let cur = null, opening = null; // { kind, leave }; opening: { cancelled } while a game's module is on its way
@@ -80,6 +86,7 @@ function open(kind, def, opts, resolve) {
     cash: wallet,
     charge(n) { if (n <= 0) return true; if (!(CH ? spendChips(n) : spend(n))) { ctx.say(CH ? `Not enough chips (${money(n)}): buy more at the cashier cage` : `Not enough cash (${money(n)})`, 'bad'); sfx.lose(); return false; } net -= n; return true; },
     pay(n, why) { if (n <= 0) return; if (CH) addChips(n); else addCash(n, why); net += n; },
+    paid(n) { if (n > 0) net += n; }, // (a prize the caller already paid: activities' done() -> { pay })
     stake(n) { stakeEl.textContent = money(n); stakeEl.parentNode.classList.toggle('on', n > 0); }, // what's riding on this round
     result(won) { won ? wins++ : losses++; },
     lockBet(b) { ctx.betLocked = b; betsEl.classList.toggle('locked', b); },
