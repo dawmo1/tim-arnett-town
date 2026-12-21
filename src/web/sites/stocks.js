@@ -96,12 +96,13 @@ const COLS = {
   spark: { th: '24 hours', hide: true, td: (s) => tkSpark(s.tk) }, sec: { th: 'Sector', hide: true, td: (s) => h('small', s.sec) },
   div: { th: 'Dividend / day', hide: true, td: (s) => (s.div ? h('small', `${(s.div * 100).toFixed(1)}%`) : h('small', '—')) },
   own: { th: 'Owned', td: (s) => (M.held(s.tk) ? num(M.held(s.tk)) : '—') },
+  holds: { th: 'Holds', hide: true, td: (s) => h('small', s.of === 'All' ? `All ${s.hold.length} big companies` : s.hold.join(' · ')) },
 };
 
 // ---------- Markets ----------
-function indexCard(api, name, list, sub) {
+function indexCard(api, name, list, sub, fund) {
   const v = M.indexOf(list), d = v / M.indexOf(list, M.now() - 1440 * MIN) - 1;
-  return h('div.bx-index', h('small', name), h('b', v.toFixed(2)), arrow(d), spark(() => M.indexHistory(list, 49, 30), 150, 34), h('small.bx-sub', sub));
+  return h('div.bx-index', fund ? { style: { cursor: 'pointer' }, title: `Invest in it: ${fund}`, onclick: () => api.go('stocks', fund) } : {}, h('small', name), h('b', v.toFixed(2)), arrow(d), spark(() => M.indexHistory(list, 49, 30), 150, 34), h('small.bx-sub', sub));
 }
 function moversPanel(api) {
   const all = [...M.STOCKS, ...M.PENNY].map((s) => [s, dayChange(s.tk)]).sort((a, b) => b[1] - a[1]);
@@ -110,19 +111,20 @@ function moversPanel(api) {
 }
 function sectorsPanel(api) {
   return h('section.bx-panel', h('h2', 'Sectors today'), h('div.bx-sectors', M.SECTORS.map((sec) => {
-    const list = M.STOCKS.filter((s) => s.sec === sec), f = list.reduce((a, s) => a + dayChange(s.tk), 0) / list.length;
-    return h('div.bx-sector', { style: { background: heat(f) } }, h('b', sec), h('em', pct(f)), h('small', list.map((s) => s.tk).join(' · ')));
+    const list = M.STOCKS.filter((s) => s.sec === sec), f = list.reduce((a, s) => a + dayChange(s.tk), 0) / list.length, fund = M.ETFS.find((e) => e.of === sec);
+    return h('div.bx-sector', { style: { background: heat(f), cursor: fund ? 'pointer' : '' }, onclick: fund ? () => api.go('stocks', fund.tk) : null }, h('b', sec), h('em', pct(f)), h('small', list.map((s) => s.tk).join(' · ')));
   })));
 }
 function market(el, api) {
   const owned = M.ALL.filter((s) => M.held(s.tk));
   el.append(...header(api, ''),
     h('div.bx-body',
-      h('div.bx-indexes', indexCard(api, 'QC 13 Index', M.STOCKS, 'The 13 big Quad Cities companies'), indexCard(api, 'Penny Board', M.PENNY, 'Tiny companies, huge swings'), indexCard(api, 'Crypto 5', M.CRYPTO, 'Trades around the clock')),
+      h('div.bx-indexes', indexCard(api, `QC ${M.STOCKS.length} Index`, M.STOCKS, `All ${M.STOCKS.length} big Quad Cities companies · tap to invest (QCIX)`, 'QCIX'), indexCard(api, 'Penny Board', M.PENNY, 'Tiny companies, huge swings'), indexCard(api, 'Crypto 5', M.CRYPTO, 'Trades around the clock')),
       h('div.bx-two', moversPanel(api), h('section.bx-panel.bx-news', h('h2', 'Latest news ', h('a.bx-more', { href: '#', onclick: (e) => { e.preventDefault(); api.go('stocks', 'news'); } }, 'All news ›')), newsList(api, allNews(24).slice(0, 6)))),
       sectorsPanel(api),
       owned.length ? h('section.bx-panel', h('h2', 'You own'), table(api, owned, [COLS.name, COLS.price, COLS.day, { th: 'Value', td: (s) => money(M.price(s.tk) * M.held(s.tk)) }, { th: 'Gain / loss', td: (s) => { const v = M.price(s.tk) * M.held(s.tk), c = M.inv.h[s.tk].c; return h('span.bx-ch' + (v >= c ? '.up' : '.dn'), signed(v - c)); } }])) : null,
       h('section.bx-panel', h('h2', 'Stocks'), table(api, M.STOCKS, [COLS.name, COLS.price, COLS.day, COLS.spark, COLS.sec, COLS.div, COLS.own])),
+      h('section.bx-panel.bx-funds', h('h2', 'Index and sector funds ', h('small', '· one ticket buys the whole market or a whole sector: steadier than any one company')), table(api, M.ETFS, [COLS.name, COLS.price, COLS.day, COLS.spark, COLS.holds, COLS.div, COLS.own])),
       h('section.bx-panel.bx-penny', h('h2', 'Penny stocks ', h('small', '· cheap, wild, and they can go to almost nothing')), table(api, M.PENNY, [COLS.name, COLS.price, COLS.day, COLS.spark, COLS.own])),
       h('section.bx-panel.bx-crypto', h('h2', 'Crypto ', h('small', '· trades 24/7 · hold on tight')), table(api, M.CRYPTO, [COLS.name, COLS.price, COLS.day, COLS.spark, COLS.own]),
         h('button.bx-moon', { onclick: () => api.go('moonbarge') }, h('b', '🚀 Make your own meme coin'), h('span', 'Launch a coin on Moonbarge and watch other players pump it'))),
@@ -135,8 +137,8 @@ function statGrid(s) {
   const cell = (k, v) => h('div', h('small', k), h('b', v));
   return h('div.bx-statgrid',
     cell('Open (24 h ago)', px(st.open)), cell('24 h high', px(st.high)), cell('24 h low', px(st.low)), cell('30 day range', `${px(st.lo30)} - ${px(st.hi30)}`),
-    cell('Sector', s.sec), cell('Risk', M.riskOf(s)),
-    s.crypto ? cell('Earnings', 'None (a coin)') : cell('Next earnings', until(ne)),
+    s.etf ? cell('Tracks', s.of === 'All' ? `The QC ${s.hold.length} Index (every big company)` : `${s.of === 'Penny' ? 'Every penny stock' : 'The ' + s.of + ' sector'}: ${s.hold.join(' · ')}`) : cell('Sector', s.sec), cell('Risk', M.riskOf(s)),
+    s.crypto ? cell('Earnings', 'None (a coin)') : s.etf ? cell('Earnings', 'None (a fund: its companies report their own)') : cell('Next earnings', until(ne)),
     cell('Dividend', s.div ? `${(s.div * 100).toFixed(1)}% a real day (${px(p * M.divPer(s.tk))} a share every 4 game days) · next ${until(M.nextDividend())}` : 'None'),
     cell('Leverage', `Up to ${M.levMax(s.tk)}x`));
 }

@@ -27,6 +27,20 @@ export const STOCKS = [
   { tk: 'QJET', name: 'QuadJet Airways', short: 'QuadJet', sec: 'Transport', what: 'Regional airline at Quad City International', base: 19, vol: 1.7, div: 0, color: '#11a3a3' },
   { tk: 'GNSK', name: 'Genesick Health System', short: 'Genesick', sec: 'Health', what: 'Hospitals and clinics', base: 121, vol: 0.7, div: 0.014, color: '#0f8a6a' },
   { tk: 'ARSD', name: 'Arsenal Island Dynamics', short: 'Arsenal Dynamics', sec: 'Industrial', what: 'Defense contractor', base: 205, vol: 1.0, div: 0.014, color: '#556b2f' },
+  // (Dain 2026-12-21: "introduce even more stocks"; a new ticker never changes an old one's prices: each has its own key)
+  { tk: 'ALCT', name: 'Alcoat Rolling Mills', short: 'Alcoat', sec: 'Industrial', what: 'Aluminium sheet from the big mill in Riverdale', base: 138, vol: 0.9, div: 0.015, color: '#8a9aa8' },
+  { tk: 'SLOU', name: 'Slough Street Mortgage', short: 'Slough Street', sec: 'Finance', what: 'Home loans and refinancing', base: 41, vol: 1.1, div: 0.017, color: '#3c6e71' },
+  { tk: 'WHIF', name: "Whiffy's Ice Cream", short: "Whiffy's", sec: 'Consumer', what: 'Hand-dipped cones and shakes since forever', base: 27, vol: 1.0, div: 0.013, color: '#e88fb0' },
+  { tk: 'BARG', name: 'Big Muddy Barge Lines', short: 'Big Muddy', sec: 'Transport', what: 'Grain and coal barges on the Mississippi', base: 56, vol: 1.2, div: 0.015, color: '#6d5a3a' },
+  { tk: 'BNDT', name: 'River Blandits Baseball Club', short: 'River Blandits', sec: 'Leisure', what: 'Minor league baseball at the ballpark by the river', base: 18, vol: 1.4, div: 0, color: '#c8102e' },
+  { tk: 'PILL', name: 'Pill Hill Pharmacy', short: 'Pill Hill', sec: 'Health', what: 'Drug stores and drive-thru pharmacies', base: 66, vol: 0.8, div: 0.014, color: '#2e9cca' },
+  { tk: 'RIVR', name: 'River Bandwidth Cable', short: 'River Bandwidth', sec: 'Tech', what: 'Cable TV and internet, when it works', base: 34, vol: 1.0, div: 0.011, color: '#5b3fa0' },
+  { tk: 'CORX', name: 'Cornfield Computing', short: 'Cornfield', sec: 'Tech', what: 'Data centres in the middle of the corn', base: 152, vol: 1.5, div: 0, color: '#2f9e44' },
+  { tk: 'PIXL', name: 'Pixel Prairie Games', short: 'Pixel Prairie', sec: 'Tech', what: 'A game studio in downtown Davenport', base: 24, vol: 1.8, div: 0, color: '#ff6f3c' },
+  { tk: 'MIDA', name: 'MidAmeriCorn Energy', short: 'MidAmeriCorn', sec: 'Energy', what: 'Power and gas for the whole area', base: 84, vol: 0.5, div: 0.02, color: '#f0b429' },
+  { tk: 'ETHL', name: 'Prairie Gold Ethanol', short: 'Prairie Gold', sec: 'Energy', what: 'Turns corn into fuel', base: 29, vol: 1.3, div: 0.012, color: '#c9a227' },
+  { tk: 'RIVF', name: 'Riverfront Realty Trust', short: 'Riverfront Realty', sec: 'Real Estate', what: 'Lofts and apartments downtown', base: 47, vol: 0.7, div: 0.019, color: '#7d5ba6' },
+  { tk: 'MALL', name: 'Two Parks Mall Trust', short: 'Two Parks', sec: 'Real Estate', what: 'Owns the big shopping malls', base: 21, vol: 1.1, div: 0.018, color: '#b5651d' },
 ];
 // Penny stocks (2026-12-19): tiny companies at pennies to a few dollars. They swing 5-10% on a quiet day, and their news
 // is huge: a jump can double or triple them, a crash can leave them at a cent or two for days. No dividends.
@@ -48,9 +62,31 @@ export const CRYPTO = [
   { tk: 'DAWG', name: 'Dawgecoin', short: 'Dawgecoin', sec: 'Crypto', what: 'Much river. Very barge. Wow.', base: 0.18, vol: 1.9, color: '#c2a633', crypto: true, icon: '🐕' },
   { tk: 'TOAD', name: 'Toadcoin', short: 'Toadcoin', sec: 'Crypto', what: 'A frog from the Mississippi with a cult following', base: 0.042, vol: 2.3, color: '#3fa34d', crypto: true, icon: '🐸' },
 ];
-export const ALL = [...STOCKS, ...PENNY, ...CRYPTO];
+export const SECTORS = ['Industrial', 'Finance', 'Consumer', 'Transport', 'Leisure', 'Health', 'Tech', 'Energy', 'Real Estate'];
+// Sector funds (ETFs, Dain 2026-12-21): a basket of every company in a sector (or the penny board), equal weight. Its price
+// is its base x the basket's average move, plus a small push of its own from players' trades (a deep book: $30M of
+// depth, at most +-3%). No news or earnings of their own (their page shows the members' news); dividend = the members'
+// average less a 0.1% fee; leverage up to 3x.
+export const ETFS = [
+  ['QCIX', 'QC Index Fund', 'All', '#e9c46a', 100], // (the QC index itself, buyable: Dain 2026-12-21; price = the index / 10)
+  ['XIND', 'Heartland Industrial Fund', 'Industrial', '#556b2f', 60],
+  ['XFIN', 'River City Financials Fund', 'Finance', '#1f4e8c', 40],
+  ['XCON', 'Main Street Consumer Fund', 'Consumer', '#d8402f', 35],
+  ['XTRN', 'Rail & River Transport Fund', 'Transport', '#2f86b8', 30],
+  ['XFUN', 'Leisure & Gaming Fund', 'Leisure', '#b8862b', 25],
+  ['XHLT', 'Health Care Fund', 'Health', '#0f8a6a', 50],
+  ['XTEC', 'Silicon Prairie Tech Fund', 'Tech', '#5b3fa0', 45],
+  ['XNRG', 'Corn Belt Energy Fund', 'Energy', '#f0b429', 30],
+  ['XRET', 'Riverfront Real Estate Fund', 'Real Estate', '#7d5ba6', 25],
+  ['XPNY', 'Penny Lottery Fund', 'Penny', '#9b7fd4', 5],
+].map(([tk, name, of, color, base]) => {
+  const hold = (of === 'Penny' ? PENNY : STOCKS).filter((s) => of === 'All' || s.sec === of).map((s) => s.tk);
+  const mem = hold.map((t) => [...STOCKS, ...PENNY].find((s) => s.tk === t)), divs = mem.map((m) => m.div || 0);
+  const div = Math.max(0, divs.reduce((a, d) => a + d, 0) / divs.length - 0.001);
+  return { tk, name, short: name.replace(/ Fund$/, ''), sec: 'Fund', of, what: of === 'All' ? `The whole QC index: all ${hold.length} big companies in one ticket` : of === 'Penny' ? 'Every penny stock in one ticket: still wild' : `Every ${of.toLowerCase()} company on BargeX in one ticket`, hold, base, vol: mem.reduce((a, m) => a + m.vol, 0) / mem.length / Math.sqrt(mem.length), div: Math.round(div * 1e4) / 1e4, color, etf: true };
+});
+export const ALL = [...STOCKS, ...PENNY, ...ETFS, ...CRYPTO];
 export const byTk = Object.fromEntries(ALL.map((s) => [s.tk, s]));
-export const SECTORS = ['Industrial', 'Finance', 'Consumer', 'Transport', 'Leisure', 'Health'];
 let clock = () => Date.now();
 export function setClock(f) { clock = f; }
 export const now = () => clock();
@@ -152,14 +188,14 @@ const blockOf = (s, ms) => Math.floor((ms - bPh(KEY[s.tk])) / BLOCK);
 const earnOf = (s, ms) => Math.floor((ms - ePh(KEY[s.tk])) / EARN);
 // every event of tk that started in (from, to]
 export function eventsOf(tk, from, to) {
-  const s = byTk[tk]; if (!s) return [];
+  const s = byTk[tk]; if (!s || s.etf) return [];
   const out = [];
   for (let b = blockOf(s, from) - 1; b <= blockOf(s, to); b++) { const e = blockEvent(s, b); if (e && e.t > from && e.t <= to) out.push(e); }
   for (let q = earnOf(s, from) - 1; q <= earnOf(s, to); q++) { const e = earnEvent(s, q); if (e && e.t > from && e.t <= to) out.push(e); }
   return out.sort((a, b) => a.t - b.t);
 }
 // the next earnings date of tk after ms
-export function nextEarnings(tk, ms = now()) { const s = byTk[tk]; if (!s || s.crypto) return 0; for (let q = earnOf(s, ms); ; q++) { const t = Math.round(q * EARN + ePh(KEY[s.tk])); if (t > ms) return t; } }
+export function nextEarnings(tk, ms = now()) { const s = byTk[tk]; if (!s || s.crypto || s.etf) return 0; for (let q = earnOf(s, ms); ; q++) { const t = Math.round(q * EARN + ePh(KEY[s.tk])); if (t > ms) return t; } }
 // ease-in with a little overshoot (same shape as players' news)
 const ease = (dt, r) => (r <= 0 ? 1 : (1 - Math.exp(-dt / r)) + 0.22 * (Math.exp(-dt / (3.5 * r)) - Math.exp(-dt / r)));
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -211,6 +247,7 @@ const BAND = { stock: [0.12, 0.16, 0.4, 0.55], penny: [0.7, 1.1, 1.7, 3.4], cryp
 // the price of a share at ms
 export function price(tk, ms = now()) {
   const s = byTk[tk]; if (!s) return 0;
+  if (s.etf) return fundPrice(s, ms);
   const m = ms / MIN, ev = eventState(s, ms), band = BAND[kindsOf(s)], c = ctlState(s, ms);
   let L;
   if (s.crypto) L = cryptoMove(s, m, ev.calm);
@@ -219,6 +256,15 @@ export function price(tk, ms = now()) {
   L = squeeze(L + ev.shift, band[2], band[3]) + c.shift; // (an admin's move goes on top, unsqueezed: +20% is +20%)
   const p = s.base * Math.exp(L), dp = p < 1 ? 1e4 : 100;
   return Math.max(s.penny ? 0.0005 : s.crypto ? s.base * 0.05 : 0.5, Math.round(p * dp) / dp);
+}
+// a fund: the members' average move (each member's price as it is, admin moves included), its own small push from
+// players' trades, and only the admin moves aimed at the fund itself
+function fundPrice(s, ms) {
+  let v = 0; for (const t of s.hold) v += price(t, ms) / byTk[t].base;
+  let L = Math.log(v / s.hold.length) + squeeze(Math.log(Math.max(0.05, 1 + effect(s.tk, ms))), 0.03, 0.03);
+  if (ctls.length) for (const c of ctls) if (c.tk === s.tk) { const w = ctlWeight(c, ms); if (w && c.k !== 'v') L += c.a * w; }
+  const p = s.base * Math.exp(L), dp = p < 1 ? 1e4 : 100;
+  return Math.max(s.penny ? 0.0005 : 0.05, Math.round(p * dp) / dp);
 }
 // ---------- admin controls (hidden economy rebalancing, src/econ.js from rooms/WORLD/econ/st) ----------
 // A control is { tk: a ticker | 'MKT' (every stock and penny stock) | 'COIN' (every coin), k: 'm' move | 'v' volatility,
@@ -290,7 +336,7 @@ export function stats(tk) {
   return { open: d[0].o, high: Math.max(...d.map((c) => c.h)), low: Math.min(...d.map((c) => c.l)), hi30: Math.max(...m), lo30: Math.min(...m) };
 }
 // how jumpy a stock is, in words (from its quiet noise and its news table)
-export const riskOf = (s) => (s.crypto ? 'Very high' : s.penny ? 'Extreme' : s.vol >= 1.4 ? 'High' : s.vol >= 1 ? 'Medium' : 'Low');
+export const riskOf = (s) => (s.etf ? (s.of === 'Penny' ? 'High' : 'Low') : s.crypto ? 'Very high' : s.penny ? 'Extreme' : s.vol >= 1.4 ? 'High' : s.vol >= 1 ? 'Medium' : 'Low');
 // an index: the average move of a group, scaled to 1000 at their normal levels
 export function indexOf(list, ms = now()) { let v = 0; for (const s of list) v += price(s.tk, ms) / s.base; return 1000 * v / list.length; }
 export function indexHistory(list, n, span) { const t = Math.floor(now() / MIN) * MIN, out = []; for (let i = n - 1; i >= 0; i--) out.push(indexOf(list, i ? t - i * span * MIN : now())); return out; }
@@ -311,6 +357,19 @@ const FLAVOR = {
   QJET: { good: ['adds flights to Chicago and Denver', 'fills nearly every seat this month'], bad: ['grounds two planes for checks', 'faces a pilot shortage'] },
   GNSK: { good: ['opens a new clinic in East Moline', 'wins a big health plan contract'], bad: ['faces a billing probe', 'is short of nurses'] },
   ARSD: { good: ['wins an Army contract on the island', 'shows off a new armoured truck'], bad: ['sees a contract go to a rival', 'has a test go wrong at the island'] },
+  ALCT: { good: ['lands a big order from carmakers', 'restarts a second rolling line'], bad: ['idles a line as aluminium prices sag', 'faces a fine over the river outflow'] },
+  SLOU: { good: ['sees a rush of refinancing', 'reports fewer missed payments'], bad: ['is squeezed as rates climb', 'sets money aside for bad loans'] },
+  WHIF: { good: ['sells out of its summer flavour', 'opens a new stand in Bettendorf'], bad: ['shuts its stands for a cold snap', 'loses a freezer full of stock'] },
+  BARG: { good: ['moves a record grain harvest', 'adds new tow boats'], bad: ['ties up barges as the river runs low', 'is held up at Lock and Dam 15'] },
+  BNDT: { good: ['sells out the ballpark for fireworks night', 'signs a hot prospect'], bad: ['loses ten in a row', 'rains out a whole homestand'] },
+  PILL: { good: ['opens a drive-thru in Moline', 'wins a big health plan deal'], bad: ['is short of pharmacists', 'is fined over a pricing mix-up'] },
+  RIVR: { good: ['signs up a wave of new customers', 'finally upgrades Rock Island to fibre'], bad: ['has its internet go down across Davenport', 'raises prices and loses customers'] },
+  CORX: { good: ['opens a new data centre near Eldridge', 'signs a huge cloud contract'], bad: ['overheats a server hall in a heat wave', 'loses its biggest customer'] },
+  PIXL: { good: ['has a surprise hit game', 'gets a big publishing deal'], bad: ['delays its next game again', 'lays off part of its studio'] },
+  MIDA: { good: ['gets a rate rise approved', 'finishes a new wind farm'], bad: ['is fined after a long blackout', 'faces a big storm repair bill'] },
+  ETHL: { good: ['gets a boost from new fuel rules', 'buys corn cheap after a big harvest'], bad: ['shuts a plant for repairs', 'is hit by high corn prices'] },
+  RIVF: { good: ['fills its new riverfront lofts', 'raises rents with few move-outs'], bad: ['sees empty units pile up downtown', 'faces a flood repair bill'] },
+  MALL: { good: ['signs a big new anchor store', 'has a record holiday season'], bad: ['loses an anchor store', 'sees foot traffic fall again'] },
 };
 const GEN = {
   good: ['lands a new contract', 'gets an analyst upgrade', 'raises its outlook', 'announces a share buyback'],
@@ -347,7 +406,7 @@ export function newsText(e) {
 // market news, newest first: company events in the last `hours` across every listing (or just tk)
 export function newsFeed(hours = 24, tk = null, ms = now()) {
   const out = [];
-  for (const s of tk ? [byTk[tk]] : ALL) for (const e of eventsOf(s.tk, ms - hours * HOUR, ms)) {
+  for (const s of tk ? (byTk[tk].etf ? byTk[tk].hold.map((t) => byTk[t]) : [byTk[tk]]) : ALL) for (const e of eventsOf(s.tk, ms - hours * HOUR, ms)) {
     const before = price(s.tk, e.t - MIN), after = price(s.tk, Math.min(ms, e.t + Math.max(e.r * 3, 20 * MIN)));
     out.push({ ...e, text: newsText(e), move: e.k === 'flat' ? 0 : after / before - 1 });
   }
@@ -368,7 +427,7 @@ export function newsFeed(hours = 24, tk = null, ms = now()) {
 const EVENTS = {
   robbery: [['TMRT', -0.035]], casino: [['BELL', -0.09], ['QCBR', -0.01]], copcar: [['BLUE', 0.03]], hitcop: [['BLUE', 0.008]],
   killcop: [['BLUE', 0.015]], carjack: [['MOLI', -0.015]], steal: [['MOLI', -0.01]], crash: [['MOLI', -0.008]],
-  kill: [['GNSK', 0.008], ['ARMS', 0.006]], gunfire: [['ARMS', 0.003]], death: [['GNSK', 0.015]], military: [['ARSD', -0.07]],
+  kill: [['GNSK', 0.008], ['ARMS', 0.006]], gunfire: [['ARMS', 0.003]], death: [['GNSK', 0.015], ['PILL', 0.005]], military: [['ARSD', -0.07]],
   plane: [['QJET', -0.07], ['MOLI', -0.02]], killheli: [['BLUE', 0.02], ['QJET', -0.01]],
 };
 // pusher (main.js): (tk, d, kind) adds to the shared market; batched there (gunfire would be a write a shot)
@@ -400,7 +459,7 @@ export const held = (tk) => inv.h[tk]?.n || 0;
 export const COMM = 0.0025;
 export function impact(tk, dollars) {
   const s = byTk[tk]; if (!s || !(dollars > 0)) return 0;
-  const depth = Math.max(2e6, s.base * 8e4) * (s.crypto ? 0.5 : s.penny ? 0.2 : 1);
+  const depth = s.etf ? 3e7 : Math.max(2e6, s.base * 8e4) * (s.crypto ? 0.5 : s.penny ? 0.2 : 1); // (a fund: a deep book, $30M)
   return Math.min(0.06, 0.1 * Math.sqrt(dollars / depth));
 }
 const KIND = { buy: 'buy', sell: 'sell', short: 'short', cover: 'cover' };
@@ -559,7 +618,7 @@ export function checkShorts(ms = now()) {
 // Big companies up to 5x, coins 3x, penny stocks 2x. One position per stock: { n, p entry, x, m margin put up, d borrowed,
 // t interest paid up to, k checked up to }. Leveraged shares earn no dividends.
 export const LEV = { rate: 0.004, liq: 0.5 };
-export const levMax = (tk) => (byTk[tk]?.penny ? 2 : byTk[tk]?.crypto ? 3 : 5);
+export const levMax = (tk) => (byTk[tk]?.penny ? 2 : byTk[tk]?.crypto || byTk[tk]?.etf ? 3 : 5);
 export const levOf = (tk) => inv.l[tk] || null;
 const levInt = (x, ms) => x.d * LEV.rate * Math.max(0, ms - x.t) / DAY;
 export function levEquity(tk, ms = now(), p = price(tk, ms)) { const x = inv.l[tk]; return x ? x.n * p - x.d - levInt(x, ms) : 0; }
