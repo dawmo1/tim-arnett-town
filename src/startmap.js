@@ -4,8 +4,10 @@
 // ctx: { root, draw(canvas, cx, cz, s, opt) (ui.drawPickMap), towns: [{ name, x, z, sub }], last(): { x, z, sub } | null,
 //        homes(): [{ id: 'prop:<id>' | 'gar:<id>', name, sub, x, z, tag? }] (the places you own, property.js: you wake up
 //        inside; gar: in one of your garages or hangars, by your vehicles; tag: the row's small label, default 'yours'),
-//        sound(name), hover(id) (the choice the cursor rests on: start downloading its streets), pick(id), back() }
-// Choice ids: 'last', 'random', 'prop:<id>', 'gar:<id>' or a town name.
+//        people(): [{ id: 'p:<uid>', name, sub, x, z, tag }] (friends and crewmates playing now: start next to them,
+//        src/meetup.js), sound(name), hover(id) (the choice the cursor rests on: start downloading its streets), pick(id),
+//        back() }. A town may carry line (what's there, review CRE-13) and star (a new player's suggested first pick).
+// Choice ids: 'last', 'random', 'prop:<id>', 'gar:<id>', 'p:<uid>' or a town name.
 export function createStartMap(ctx) {
   const R = ctx.root, list = R.querySelector('.smList'), wrap = R.querySelector('.smMap'), cv = wrap.querySelector('canvas');
   const pins = wrap.querySelector('.smPins'), infoName = R.querySelector('.smInfo b'), infoSub = R.querySelector('.smInfo span');
@@ -16,21 +18,22 @@ export function createStartMap(ctx) {
     const last = ctx.last();
     M.items = [
       ...(last ? [{ id: 'last', name: 'Last location', sub: last.sub || 'Where you left off', x: last.x, z: last.z }] : []),
+      ...(ctx.people ? ctx.people() : []).map((p) => ({ ...p, person: true })),
       ...(ctx.homes ? ctx.homes() : []).map((h) => ({ ...h, home: true })),
       { id: 'random', name: 'Random', sub: 'A street somewhere in one of the towns' },
-      ...towns.map((t) => ({ id: t.name, name: t.name, sub: t.sub, x: t.x, z: t.z, town: true })),
+      ...towns.map((t) => ({ id: t.name, name: t.name, sub: t.line ? `${t.sub} · ${t.line}` : t.sub, x: t.x, z: t.z, town: true, star: t.star?.() })),
     ];
     list.replaceChildren(); pins.replaceChildren();
     M.items.forEach((it, k) => {
       const b = document.createElement('button'); b.type = 'button'; b.role = 'option'; b.className = 'smRow' + (it.town ? '' : ' smExtra');
       const n = document.createElement('b'); n.textContent = it.name; b.append(n);
-      if (!it.town) { const s = document.createElement('small'); s.textContent = it.id === 'last' ? 'saved' : it.home ? it.tag || 'yours' : 'any town'; b.append(s); }
+      if (!it.town || it.star) { const s = document.createElement('small'); s.textContent = it.star ? 'start here' : it.id === 'last' ? 'saved' : it.person ? it.tag || 'join' : it.home ? it.tag || 'yours' : 'any town'; b.append(s); }
       b.addEventListener('mouseenter', () => { if (matchMedia('(hover: hover)').matches) select(k); });
       b.addEventListener('focus', () => select(k));
       b.addEventListener('click', () => go(k));
       it.row = b; list.append(b);
       if (it.x === undefined) return;
-      const p = document.createElement('button'); p.type = 'button'; p.tabIndex = -1; p.className = 'smPin' + (it.id === 'last' ? ' smLast' : it.home ? ' smHome' : '');
+      const p = document.createElement('button'); p.type = 'button'; p.tabIndex = -1; p.className = 'smPin' + (it.id === 'last' ? ' smLast' : it.person ? ' smPerson' : it.home ? ' smHome' : '');
       p.setAttribute('aria-label', it.name);
       p.addEventListener('mouseenter', () => select(k));
       p.addEventListener('click', () => go(k));
@@ -98,11 +101,12 @@ export function createStartMap(ctx) {
   });
   R.querySelector('.smBack').addEventListener('click', () => M.close(true));
   new ResizeObserver(() => draw()).observe(wrap);
-  // open on your last spot if you have one, else Random
-  M.open = () => {
+  // open on your last spot if you have one, else Random (or on `sel`: a new player's suggested town, a ?join person)
+  M.open = (sel) => {
     build(); M.active = true; M.busy = false; R.classList.remove('busy'); R.hidden = false;
-    mark(0); list.scrollTop = 0;
-    M.items[0].row.focus({ preventScroll: true });
+    const k0 = Math.max(0, sel ? M.items.findIndex((it) => it.id === sel) : 0);
+    mark(k0); list.scrollTop = 0;
+    M.items[k0].row.focus({ preventScroll: true }); if (k0) M.items[k0].row.scrollIntoView({ block: 'nearest' });
     draw(); requestAnimationFrame(draw); // (again once the panel has its size)
   };
   M.close = (back = false) => {
@@ -113,5 +117,6 @@ export function createStartMap(ctx) {
   };
   // a pick that couldn't start (kicked, say): let them choose again
   M.unbusy = () => { M.busy = false; R.classList.remove('busy'); mark(M.i); };
+  M.note = (t) => { infoSub.textContent = t; }; // (why it couldn't: under the highlighted choice)
   return M;
 }

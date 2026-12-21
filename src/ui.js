@@ -208,7 +208,9 @@ export function showArea(name, street) {
   el.area.classList.add('on'); clearTimeout(areaT); areaT = setTimeout(() => el.area.classList.remove('on'), 4000);
 }
 // list: [{ name, me, host, stars, area, playing }] for the pause ONLINE tab and the main menu's Online panel
-export function renderPlayers(ul, list) {
+// extra(p): an optional node for the end of a row (main.js: the Add friend button)
+export function renderPlayers(ul, list, extra) {
+  if (ul.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON') return; // (not under a click)
   ul.innerHTML = '';
   for (const p of list) {
     const li = document.createElement('li'), b = document.createElement('b'), sp = document.createElement('span');
@@ -217,15 +219,16 @@ export function renderPlayers(ul, list) {
     if (p.crew) b.prepend(Object.assign(document.createElement('i'), { className: 'crewBadge' + (p.crew.rival ? ' rival' : ''), textContent: p.crew.k, style: `--c: ${p.crew.c}` }), ' '); // their crew's tag (src/crews.js)
     if (p.bounty) b.append(' ', Object.assign(document.createElement('i'), { className: 'bountyBadge', textContent: `$${p.bounty.toLocaleString('en-US')} contract` }));
     if (p.admin) b.append(' ', adminBadge());
+    if (p.friend) b.append(' ', Object.assign(document.createElement('i'), { className: 'friendBadge', textContent: 'friend' }));
     sp.textContent = p.playing ? [p.area, p.host ? 'runs the police' : ''].filter(Boolean).join(' · ') || 'Playing' : 'In the menu';
-    li.append(b, sp); ul.append(li);
+    li.append(b, sp); const x = extra?.(p); if (x) sp.append(' ', x); ul.append(li);
   }
 }
-export function setPlayers(list, online) {
+export function setPlayers(list, online, link = `${location.origin}${location.pathname}`, extra) {
   const n = list.filter((p) => p.playing).length;
   el.roomInfo.textContent = online ? `Online · ${list.length} on, ${n} playing` : 'Solo mode';
-  el.shareHint.textContent = online ? `Everyone plays in the same world. Send friends this link: ${location.origin}${location.pathname}` : 'Online play turns on once Firebase is set up (see the README).';
-  renderPlayers(el.playerList, list);
+  el.shareHint.textContent = online ? `Everyone plays in the same world. Send friends this link and they start next to you: ${link}` : 'Online play turns on once Firebase is set up (see the README).';
+  renderPlayers(el.playerList, list, extra);
 }
 
 // Big center-screen callouts ("STUNT JUMP", "WANTED") one at a time.
@@ -653,6 +656,7 @@ export const BLIP_TYPES = {
   mdrop: { name: 'Job drop-off', color: '#f5c400', ink: '#141414', icon: ICON.text('!'), tier: 0 },
   bizsale: { name: 'Business for sale', color: '#8a8f96', icon: ICON.case, tier: 1 },
   player: { name: 'Players', color: '#40c4ff', tier: 0 },
+  friend: { name: 'Friends', color: '#4cd964', tier: 0 },
   crew: { name: 'Your crew', color: '#40c4ff', tier: 0 }, // (drawn in the crew's own colour: b.tint)
   rival: { name: 'Rival crew (at war)', color: '#e53935', icon: ICON.skull, tier: 0 },
   cbiz: { name: 'Crew business', color: '#ffb300', icon: ICON.case, tier: 0 }, // (drawn in the crew's own colour: b.tint)
