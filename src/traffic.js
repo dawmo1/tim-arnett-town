@@ -334,17 +334,46 @@ const AHEAD = { gap: 60.5, lead: 0.5, person: false, blocker: null, obj: null, f
 // Vehicles bucketed into 64 m cells once a frame (parked cars included there are hundreds of them), so each car only
 // looks at the cells its 55 m look-ahead crosses instead of every vehicle (same result: anything whose middle is in that
 // strip is in those cells). The arrays are reused frame to frame.
-const GCELL = 64, grid = new Map(), near = [];
-function gridKey(cx, cz) { return (cx + 32768) * 65536 + (cz + 32768); }
-function buildGrid(list) {
-  if (grid.size > 600) grid.clear(); else for (const a of grid.values()) a.length = 0;
-  for (let i = 0; i < list.length; i++) {
-    const o = list[i], k = gridKey(Math.floor(o.x / GCELL), Math.floor(o.z / GCELL));
-    let a = grid.get(k); if (!a) grid.set(k, (a = []));
-    a.push(o);
+// (review PRF-09) The cells hold indices, and each vehicle's numbers the look-ahead reads (place, heading, size, speed)
+// are copied once a frame into flat arrays: read from the vehicle objects (many shapes, and their type tables more)
+// every pair, each number came back boxed, ~2 KB of garbage per car a frame downtown. A traffic car writes its new
+// place back as it moves (gSync), so the cars after it in the loop see it where it is now, as before.
+const GCELL = 64, grid = new Map(), near = [], gObj = [], gIdx = new Map();
+let gN = 0, GX = new Float64Array(256), GZ = new Float64Array(256), GH = new Float64Array(256), GL = new Float64Array(256), GW = new Float64Array(256), GS = new Float64Array(256), GK = new Uint8Array(256);
+// The things to stop for (obs: the player, people, bodies, debris, closed crossings, trains: objects of half a dozen
+// shapes) are copied into flat arrays once a frame too, for the same reason (every traffic car reads every one).
+let oN = 0, OX = new Float64Array(128), OZ = new Float64Array(128), OR = new Float64Array(128), OHL = new Float64Array(128), OH = new Float64Array(128), OVX = new Float64Array(128), OVZ = new Float64Array(128), OSP = new Float64Array(128), OF = new Uint8Array(128);
+function obsCache(obs) {
+  oN = obs.length;
+  if (oN > OX.length) {
+    const m = Math.max(oN, OX.length * 2);
+    OX = new Float64Array(m); OZ = new Float64Array(m); OR = new Float64Array(m); OHL = new Float64Array(m); OH = new Float64Array(m); OVX = new Float64Array(m); OVZ = new Float64Array(m); OSP = new Float64Array(m); OF = new Uint8Array(m);
+  }
+  for (let i = 0; i < oN; i++) {
+    const o = obs[i];
+    OX[i] = o.x; OZ[i] = o.z; OR[i] = o.r; OHL[i] = o.hl ?? o.r; OH[i] = o.h ?? NaN;
+    OVX[i] = o.vx; OVZ[i] = o.vz; OSP[i] = o.speed || 0; // (a missing vx / vz stays NaN, which reads as no movement, as before)
+    OF[i] = (o.person ? 1 : 0) | (o.fixed ? 2 : 0) | (o.body ? 4 : 0);
   }
 }
-// everything in the cells round the strip from (x0, z0) to (x1, z1), widened by m
+function gridKey(cx, cz) { return (cx + 32768) * 65536 + (cz + 32768); }
+function gGrow(n) {
+  if (n <= GX.length) return;
+  const m = Math.max(n, GX.length * 2), up = (A, T) => { const B = new T(m); B.set(A); return B; };
+  GX = up(GX, Float64Array); GZ = up(GZ, Float64Array); GH = up(GH, Float64Array); GL = up(GL, Float64Array); GW = up(GW, Float64Array); GS = up(GS, Float64Array); GK = up(GK, Uint8Array);
+}
+function gSync(i, o) { const oag = o.ag; GX[i] = o.x; GZ[i] = o.z; GH[i] = o.h; GS[i] = oag ? oag.speed : Math.hypot(o.vx || 0, o.vz || 0); GK[i] = o.sinkT > 0 ? 1 : 0; }
+function buildGrid(list) {
+  if (grid.size > 600) grid.clear(); else for (const a of grid.values()) a.length = 0;
+  gN = list.length; gGrow(gN); gObj.length = gN; gIdx.clear();
+  for (let i = 0; i < gN; i++) {
+    const o = list[i], T = o.T, k = gridKey(Math.floor(o.x / GCELL), Math.floor(o.z / GCELL));
+    gObj[i] = o; gIdx.set(o, i); gSync(i, o); GL[i] = T.len; GW[i] = T.wid;
+    let a = grid.get(k); if (!a) grid.set(k, (a = []));
+    a.push(i);
+  }
+}
+// everything in the cells round the strip from (x0, z0) to (x1, z1), widened by m (indices into the grid arrays)
 function gatherNear(x0, z0, x1, z1, m) {
   near.length = 0;
   const ax = Math.floor((Math.min(x0, x1) - m) / GCELL), bx = Math.floor((Math.max(x0, x1) + m) / GCELL);
@@ -363,41 +392,41 @@ function aheadOf(v, ag, all, obs) {
   const L = Math.max(55, ag.speed * 3.5);
   // (the lateral test below lets a middle through up to halfW + half the other's diagonal + 0.12 off the line: 12 m covers a bus)
   const others = gatherNear(vx, vz, vx + fx * L, vz + fz * L, 12);
-  for (let i = 0; i < others.length; i++) {
-    const o = others[i];
-    if (o === v || o.sinkT > 0) continue;
-    const ax = o.x - vx, az = o.z - vz, aa = ax * fx + az * fz;
+  for (let n = 0; n < others.length; n++) {
+    const i = others[n], o = gObj[i];
+    if (o === v || GK[i]) continue;
+    const ax = GX[i] - vx, az = GZ[i] - vz, aa = ax * fx + az * fz;
     if (aa <= 0 || aa > L || Math.abs(ax) > L || Math.abs(az) > L) continue;
-    const oag = o.ag, sp = oag ? oag.speed : Math.hypot(o.vx || 0, o.vz || 0);
+    const oag = o.ag, sp = GS[i], oh = GH[i];
     // other traffic coming the other way in its own lane doesn't count
-    if (oag && Math.sin(o.h) * fx + Math.cos(o.h) * fz < -0.5 && !(ag.passT > 0 && ag.passShift)) continue; // (unless I'm out in its lane)
+    if (oag && Math.sin(oh) * fx + Math.cos(oh) * fz < -0.5 && !(ag.passT > 0 && ag.passShift)) continue; // (unless I'm out in its lane)
     // inside a junction, whoever entered first has priority (no deadlocks)
     if (oag && ag.phase === 'turn' && oag.phase === 'turn' && oag.turn.node === ag.turn.node && oag.turn.t0 > ag.turn.t0) continue;
     if (ag.ghostT > 0 && (oag || o.mode !== 'traffic')) continue; // (squeezing past: other cars don't count for a moment)
     // hl/hw: the other thing's half length / half width along its own heading
-    const hl = o.T.len / 2, hw = o.T.wid / 2, c = Math.abs(Math.cos(o.h - vh)), sn = Math.abs(Math.sin(o.h - vh));
+    const hl = GL[i] / 2, hw = GW[i] / 2, c = Math.abs(Math.cos(oh - vh)), sn = Math.abs(Math.sin(oh - vh));
     // (a wide parked car whose side pokes a hand's width into my lane on a narrow street: drivers squeeze past it; that
     // test stopped cars behind it for good, a whole all-way-stop approach with them)
     if (Math.abs(ax * fz - az * fx) > halfW + sn * hl + c * hw + (o.mode === 'parked' ? -0.3 : 0.12)) continue;
     const g = aa - halfL - (c * hl + sn * hw);
     if (g < gap) { gap = g; lead = sp; person = false; blocker = o.mode !== 'traffic' && sp < 0.5 ? o : null; obj = o; }
   }
-  for (let i = 0; i < obs.length; i++) {
-    const o = obs[i], ax = o.x - vx, az = o.z - vz, aa = ax * fx + az * fz;
-    if (ag.ghostT > 0 && (o.fixed || o.body)) continue; // (squeezing past someone who won't move, or a body)
-    const hl = o.hl ?? o.r, hw = o.r;
+  for (let i = 0; i < oN; i++) {
+    const ax = OX[i] - vx, az = OZ[i] - vz, aa = ax * fx + az * fz, f = OF[i];
+    if (ag.ghostT > 0 && (f & 6)) continue; // (squeezing past someone who won't move, or a body)
+    const hl = OHL[i], hw = OR[i], ovx = OVX[i], ovz = OVZ[i];
     let l = Math.abs(ax * fz - az * fx);
     // someone walking: where they'll be in a second and a bit (stepping off the kerb in front of me counts already)
-    if (o.vx || o.vz) { const bx = ax + o.vx * 1.3, bz = az + o.vz * 1.3, l2 = Math.abs(bx * fz - bz * fx); if (l2 < l) l = l2; }
+    if (ovx || ovz) { const bx = ax + ovx * 1.3, bz = az + ovz * 1.3, l2 = Math.abs(bx * fz - bz * fx); if (l2 < l) l = l2; }
     if (aa <= 0 || aa > L || l > halfW + hl + hw + 0.6) continue; // (the exact test below would drop it the same way)
-    const oh = o.h ?? vh, c = Math.abs(Math.cos(oh - vh)), sn = Math.abs(Math.sin(oh - vh));
-    if (l > halfW + sn * hl + c * hw + (o.person ? 0.6 : 0.12)) continue;
+    const h0 = OH[i], oh = h0 === h0 ? h0 : vh, c = Math.abs(Math.cos(oh - vh)), sn = Math.abs(Math.sin(oh - vh));
+    if (l > halfW + sn * hl + c * hw + (f & 1 ? 0.6 : 0.12)) continue;
     // going round a corner the nose sweeps over the kerb: someone waiting on the corner is only in the way if they're
     // on the rest of the curve (or stepping onto it)
-    if (o.person && ag.phase === 'turn' && !onCurve(ag.turn, o, halfW + 0.7)) continue;
+    if ((f & 1) && ag.phase === 'turn' && !onCurve(ag.turn, obs[i], halfW + 0.7)) continue;
     const g = aa - halfL - (c * hl + sn * hw);
     // (a body lying there is a blocker to pull round, like a stopped car; someone who never moves, fixedP, too in the end)
-    if (g < gap) { gap = g; lead = o.speed || 0; person = !!o.person; blocker = o.body ? o : null; obj = null; fixedP = !!o.fixed; }
+    if (g < gap) { gap = g; lead = OSP[i]; person = !!(f & 1); blocker = f & 4 ? obs[i] : null; obj = null; fixedP = !!(f & 2); }
   }
   AHEAD.gap = gap; AHEAD.lead = lead; AHEAD.person = person; AHEAD.blocker = blocker; AHEAD.obj = obj; AHEAD.fixedP = fixedP;
 }
@@ -432,7 +461,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     }
   }
   const others = ctx.vehicles();
-  buildGrid(others);
+  buildGrid(others); obsCache(obs);
   for (const v of traffic) {
     const ag = v.ag; if (!ag) continue;
     const T = v.T;
@@ -624,6 +653,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     v.signal = ag.next && !ag.next.uturn && Math.abs(ag.next.turn) > 0.5 && (ag.phase === 'turn' || ag.e.len - ag.s < 45) ? Math.sign(ag.next.turn) : ag.sigT > 0 ? ag.sigD : ag.passT > 0 ? -1 : 0;
     v.x = x; v.z = z; v.h += angDiff(v.h, h) * Math.min(1, dt * 10); v.speed = ag.speed;
     v.y = W.groundHeight(x, z, hy);
+    { const gi = gIdx.get(v); if (gi !== undefined) gSync(gi, v); } // (the look-ahead arrays: where it is now)
     alignToGround(v, dt);
   }
 }

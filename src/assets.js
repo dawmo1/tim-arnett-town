@@ -15,7 +15,10 @@ const store = new Map();
 const local = typeof location === 'undefined' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !/[?&]gz=1/.test(location.search); // (?gz=1 tests it locally; no location: the map tools in node)
 const gzReady = (local || typeof DecompressionStream === 'undefined') ? Promise.resolve({})
   : fetch('assets/models/gz.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-function load(file, ok, fail) {
+// The parser (and through it the GLB's binary body and its buffer caches) is dropped once the model is built: nothing in
+// the game reads gltf.parser, and it kept ~10 MB alive (review PRF-11).
+function load(file, ok0, fail) {
+  const ok = (g) => { if (g) delete g.parser; ok0(g); };
   const url = `assets/models/${file}`, base = url.slice(0, url.lastIndexOf('/') + 1);
   gzReady.then(async (l) => {
     if (l[file]) {

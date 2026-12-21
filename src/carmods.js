@@ -227,7 +227,7 @@ function spoilerGeo(ti, s, D) {
     for (const x of [-1, 1]) { B(strut, 0.035, hgt, 0.1, x * W * 0.3, D.y + hgt / 2, z0); B(wing, 0.025, 0.12, ch + 0.06, x * W / 2, D.y + hgt, z0); }
   }
   const g = { wing: mergeGeometries(wing), strut: strut.length ? mergeGeometries(strut) : null };
-  g.wing.setAttribute('aCar', g.wing.attributes.position.clone()); // built in the car's own space (the paint shader's dirt and scrapes)
+  g.wing.setAttribute('aCar', g.wing.attributes.position); // built in the car's own space (the paint shader's dirt and scrapes): the same attribute, no copy (a dent clones the geometry, which splits them)
   spoilerGeos.set(k, g);
   return g;
 }

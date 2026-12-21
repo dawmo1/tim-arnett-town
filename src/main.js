@@ -30,7 +30,7 @@ import { initWelcome } from './welcome.js';
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
 import { loadAssets, loadLate, geometryOf } from './assets.js';
-import { buildCarMesh, animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, setCarQuality, carWet, carWarmMats, warmCarType, carTypeCount } from './carmodel.js';
+import { buildCarMesh, animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, setCarQuality, carWet, carWarmMats, warmCarType, carTypeCount, sweepCarTemplates } from './carmodel.js';
 import { updateOccupants, emptyCar, setOccupantBudget } from './occupants.js';
 import { initCarLights, updateCarLights, setLightQuality, wetUniform } from './carlights.js';
 import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, standUp, setFloorFn } from './ragdoll.js';
@@ -79,7 +79,9 @@ import { cleanDec, shareImages } from './decals.js';
 import * as phone from './phone.js';
 import * as pay from './paytx.js';
 import { STORY, switchMode } from './story/mode.js'; // story mode: offline, its own save (docs/story.md)
-import * as story from './story/index.js';
+import * as storyOff from './story/off.js';
+// story mode's code (missions, side jobs, rage...) only in story mode; online a stand-in with the same names (review PRF-07)
+const story = STORY ? await import('./story/index.js') : storyOff;
 import { roodhouse, gameTex, showing as tvGameUp } from './story/screens.js';
 import { hold as camHold } from './story/cutscene.js';
 import { FLYNN_LOOK, HOME as STORY_HOME } from './story/cast.js';
@@ -451,7 +453,12 @@ function spawnFor(id) {
   }
   return spawnPs.get(id);
 }
-function menuDefault(id) { spawnFor(id).then((sp) => { if (!playing) menuFocus = { x: sp.x, z: sp.z }; }); }
+// A new player (no saved spot) gets Random as the default, but only its map data is fetched (spawnFor's prefetch): its
+// streets and region models are built once Play is pressed, not in the menu for a town they may not pick (review PRF-15:
+// a random Geneseo was 36 models). menuGuess: menuFocus is that guess. Only the latest default counts (a slow Random
+// spawn could land after Last location's).
+let menuGuess = true, menuWant = null;
+function menuDefault(id) { menuWant = id; menuGuess = id === 'random'; spawnFor(id).then((sp) => { if (!playing && menuWant === id) menuFocus = { x: sp.x, z: sp.z }; }); }
 menuDefault(STORY ? 'story' : 'random');
 fx.initFx(scene); vfx.initVehFx(scene); fx.setListener(camera); // sounds are heard (panned, faded, doppler-shifted) from the camera
 initWalkers(scene);
@@ -1369,7 +1376,7 @@ async function startGame(id) {
   starting = true;
   await enginesReady;
   const sp = await spawnFor(id); // (usually ready: worked out while you were choosing)
-  menuFocus = { x: sp.x, z: sp.z };
+  menuFocus = { x: sp.x, z: sp.z }; menuGuess = false; menuWant = null;
   // the map and list slide away, the loading screen comes up underneath and the menu fades into it
   ui.el.menu.classList.add('leaving'); fx.soundWhoosh();
   await Promise.all([loading(true, W.areaAt(sp.x, sp.z)[0]), new Promise((r) => setTimeout(r, stillMotion.matches ? 0 : 650))]);
@@ -6356,8 +6363,8 @@ function prewarmShaders() {
 // car models are in: the first beater or dump truck down the street used to compile its paint there and then.
 function prewarmCars() {
   const g = new THREE.Group();
-  for (let i = 0; i < carTypeCount(); i++) for (const dirt of [0, 3]) { const m = buildCarMesh(i, 0x808080, { dirt }); if (m) g.add(m); }
-  warmUp(g, () => { for (const m of g.children) freeCarMesh(m); });
+  for (let i = 0; i < carTypeCount(); i++) for (const dirt of [0, 3]) { const m = buildCarMesh(i, 0x808080, { dirt, warm: true }); if (m) g.add(m); }
+  warmUp(g, () => { for (const m of g.children) freeCarMesh(m); sweepCarTemplates(); }); // (warm: the merged templates of types no car on the street uses go again: review PRF-05)
 }
 // Puts a group at the camera for one draw: compiled first in the background (three.js compileAsync, aimed at the
 // render target the game draws into, so the programs it makes are the ones the game uses), then one real draw, which
@@ -6419,6 +6426,7 @@ function frame(now) {
   if (playing && !(STORY && paused && !modshop.active())) updateSafe(dt, now / 1000); // (story mode is offline: the pause menu stops the world, Dain 2026-12-13; a mod shop visit keeps running: its menu pauses, and the workshop and the drive in / out still have to draw)
   else if (!ui.el.menu.hidden && !creator.active) {
     // the menu (its backdrop is the loading pictures): nothing is drawn, the streets where you'll start keep building
+    if (menuGuess) return; // (only a guess: see menuDefault)
     updateLandmarks(dt, net.now() / 1000, menuFocus, weather.night);
     W.updateWorld(menuFocus.x, menuFocus.z, dt);
     return;
