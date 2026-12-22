@@ -80,7 +80,7 @@ function gunModCats(i) {
   return gunmods.SHOP_ORDER.map((k) => gunmods.CAT[k]).filter((C) => f[C.k]).map((C) => ({ k: C.k, name: C.name, opts: [0, ...f[C.k]].map((j) => ({ j, n: C.opts[j].n, d: C.opts[j].d || '', price: gunmods.price(w, C.k, j),
     state: gunmods.part(gunmods.code(i), C.k) === j ? 'fitted' : gunmods.owned(i, C.k, j) ? 'owned' : 'buy' })) }));
 }
-const gunModGuns = () => WEAPONS.map((w, i) => ({ i, w })).filter(({ i, w }) => me.owned.has(i) && gunmods.fits(w.model)).map(({ i, w }) => ({ i, name: w.name, pic: w.model, desc: gunmods.describe(w.model, gunmods.code(i)) }));
+const gunModGuns = () => WEAPONS.map((w, i) => ({ i, w })).filter(({ i, w }) => me.owned.has(i) && gunmods.fits(w.model)).map(({ i, w }) => ({ i, name: w.name, pic: w.model, code: gunmods.code(i), desc: gunmods.describe(w.model, gunmods.code(i)) }));
 // fit a part (buying it first if needed: the price is taken by the caller); returns false if it can't go on
 function gunModTake(i, k, j) {
   if (!me.owned.has(i) || !gunmods.canFit(WEAPONS[i].model, k, j)) return false;
@@ -95,7 +95,7 @@ export function useGunbench(s) {
   gunbench.preview(i, gunmods.code(i));
   workshopMenu('Gunsmith bench');
 }
-export const gunModsApi = { guns: gunModGuns, cats: gunModCats, take: gunModTake, owned: (i, k, j) => gunmods.owned(i, k, j) };
+export const gunModsApi = { guns: gunModGuns, look: (i, k, j) => gunmods.withPart(gunmods.code(i), k, j), cats: gunModCats, take: gunModTake, owned: (i, k, j) => gunmods.owned(i, k, j) };
 function workshopMenu(store) {
   const back = { label: 'Back', sub: 'Guns and ammo', tag: '‹', act: () => openShop(store, gunShopItems(), gunShopItems) };
   const rows = gunModGuns().map((g) => ({ ...(gunbench.on() ? {} : { pic: g.pic, picName: g.name }), label: g.name, sub: g.desc, tag: '›', act: () => { selectWeapon(g.i); gunModMenu(store, g.i); }, peek: () => gunbench.preview(g.i, gunmods.code(g.i)) }));
@@ -112,9 +112,10 @@ function gunModCat(store, i, k) {
   const w = WEAPONS[i];
   const rows = () => [...(gunModCats(i).find((c) => c.k === k)?.opts || []).map((o) => {
     const peek = () => { gmPreview = { i, c: gunmods.withPart(gunmods.code(i), k, o.j) }; gunbench.preview(i, gmPreview.c); if (me.ch.held && me.weapon === i) gunmods.dress(me.ch.held, me.ch.heldName, gmCode(i)); };
-    if (o.state === 'fitted') return { label: o.n, sub: o.d, tag: 'Fitted', act: () => {}, peek };
-    if (o.state === 'owned') return { label: o.n, sub: o.d, tag: 'Owned · fit it', act: () => { gunModTake(i, k, o.j); fx.soundCash(); }, peek };
-    return { label: o.n, sub: o.d, price: o.price, ok: () => me.owned.has(i), buy: () => gunModTake(i, k, o.j), peek };
+    const pic = gunbench.on() ? {} : { pic: w.model, picName: o.n, picCode: gunmods.withPart(gunmods.code(i), k, o.j) }; // (the gun with it on)
+    if (o.state === 'fitted') return { ...pic, label: o.n, sub: o.d, tag: 'Fitted', act: () => {}, peek };
+    if (o.state === 'owned') return { ...pic, label: o.n, sub: o.d, tag: 'Owned · fit it', act: () => { gunModTake(i, k, o.j); fx.soundCash(); }, peek };
+    return { ...pic, label: o.n, sub: o.d, price: o.price, ok: () => me.owned.has(i), buy: () => gunModTake(i, k, o.j), peek };
   }), { label: 'Back', sub: w.name, tag: '‹', act: () => gunModMenu(store, i) }];
   openShop(store, rows(), rows, { sub: `${w.name} · ${gunmods.CAT[k].name}`, close: 'Leave', onClose: () => { gmPreview = null; } });
 }

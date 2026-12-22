@@ -12,7 +12,8 @@ import { nodeRadius, junction } from './city/tile.js';
 import { spotClear } from './carspace.js';
 import { makeVehicle, V, CAR_COLORS, alignToGround, parkedColor } from './vehicles.js';
 import { angDiff } from './util.js';
-import { gltf } from './assets.js';
+import { geometryOf } from './assets.js';
+import { streetMat } from './partmat.js';
 import { sky, dayAt } from './daynight.js';
 
 export const traffic = [];
@@ -671,29 +672,30 @@ export function patrolViewers(extra) {
 let sig = null;
 const sigList = []; // {k, heading, lampIdx}
 function initSignals() {
-  const housing = new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.6 });
   const mk = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; scene.add(m); return m; };
-  // the face (red, STOP) and the plain grey back of the octagon, each one-sided
-  const octTex = (back) => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = back ? '#8d9094' : '#c62828'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; g.lineTo(64 + Math.cos(a) * 62, 64 + Math.sin(a) * 62); } g.fill(); if (!back) { g.strokeStyle = '#fff'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#fff'; g.font = 'bold 40px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('STOP', 64, 66); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const stopTex = octTex(false), backTex = octTex(true);
+  // the pieces are street.glb's (plain shapes stand in if it didn't load); each has a plain version for far off
+  const piece = (name, stand, n, far) => { const g = geometryOf('street', 'p_' + name + (far ? '_far' : '')) || geometryOf('street', 'p_' + name) || stand; return mk(g, streetMat(), n); };
+  const box = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d).translate(x, y, z); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(96).fill(0.4), 4)); g.setAttribute('uv1', g.attributes.uv.clone()); return g; };
+  const P = box(0.24, 6.2, 0.24, 0, 3.1, 0), A = box(0.12, 0.12, 1, 0, 0, 0.5), Hd = box(0.42, 1.15, 0.32, 0, 0, 0), St = box(0.7, 0.7, 0.03, 0, 2.3, 0);
   sig = {
-    pole: mk(new THREE.CylinderGeometry(0.11, 0.13, 1, 6).translate(0, 0.5, 0), housing, 600),
-    arm: mk(new THREE.BoxGeometry(0.12, 0.12, 1).translate(0, 0, 0.5), housing, 600),
-    head: (() => { let g = null; gltf('props')?.scene.traverse((o) => { if (!g && o.isMesh && o.name === 'p_signal') g = o.geometry; }); return g ? mk(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 }), 600) : mk(new THREE.BoxGeometry(0.42, 1.15, 0.32), housing, 600); })(),
-    lamp: mk(new THREE.CircleGeometry(0.13, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }), 1800),
-    stop: mk(new THREE.PlaneGeometry(0.75, 0.75).translate(0, 0, 0.08), new THREE.MeshStandardMaterial({ map: stopTex, alphaTest: 0.5, roughness: 0.6 }), 800),
-    stopBack: mk(new THREE.PlaneGeometry(0.75, 0.75).rotateY(Math.PI).translate(0, 0, 0.068), new THREE.MeshStandardMaterial({ map: backTex, alphaTest: 0.5, roughness: 0.8 }), 800),
+    pole: piece('sigpole', P, 600), poleF: piece('sigpole', P, 600, true), arm: piece('sigarm', A, 600),
+    head: piece('signal', Hd, 600), headF: piece('signal', Hd, 600, true),
+    lamp: mk(new THREE.CircleGeometry(0.13, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }), 1800),
+    stop: piece('stop', St, 800), stopF: piece('stop', St, 800, true),
   };
   W.onStream('built', () => { sigDirty = true; });
   W.onStream('unloaded', () => { sigDirty = true; });
 }
 let sigDirty = false, sigAt = -1e9;
+const sigEye = { x: 0, z: 0 }; // where the near / far split was last made
 // breakables.js: the poles you can knock down ({key, kind 'signal' | 'stop', x, y, z, h, armH, armLen}) and the broken ones
 export const sigPosts = [], sigBroken = new Set();
 export function setSignalBroken(key, on) { if (on) sigBroken.add(key); else sigBroken.delete(key); sigDirty = true; sigAt = -1e9; } // (at once)
 function rebuildSignals() {
   const o = new THREE.Object3D();
-  let np = 0, na = 0, nh = 0, nl = 0, ns = 0;
+  let na = 0, nl = 0;
+  const n = { pole: 0, poleF: 0, head: 0, headF: 0, stop: 0, stopF: 0 }, put = (k) => { if (n[k] < sig[k].instanceMatrix.count) sig[k].setMatrixAt(n[k]++, o.matrix); };
+  sigEye.x = W.propsAt.x; sigEye.z = W.propsAt.z;
   sigList.length = 0; sigPosts.length = 0;
   const loaded = (x, z) => W.builtTiles.has(`${Math.floor(x / 200)}_${Math.floor(z / 200)}`);
   const Nn = N();
@@ -710,22 +712,22 @@ function rebuildSignals() {
       const face = travelH + Math.PI; // faces oncoming traffic
       const key = k + ':' + id, armLen = Math.min(e.width * 0.6, 7);
       if (sigBroken.has(key)) continue;
-      if (ctrl === 1 || ctrl === 2) sigPosts.push({ key, kind: ctrl === 1 ? 'signal' : 'stop', x: px, y: py, z: pz, h: face, armH: travelH - Math.PI / 2, armLen });
-      if (ctrl === 1 && np < 600) {
-        o.position.set(px, py, pz); o.rotation.set(0, 0, 0); o.scale.set(1, 6.2, 1); o.updateMatrix(); sig.pole.setMatrixAt(np++, o.matrix);
-        o.position.set(px, py + 6, pz); o.rotation.set(0, travelH - Math.PI / 2, 0); o.scale.set(1, 1, armLen); o.updateMatrix(); sig.arm.setMatrixAt(na++, o.matrix);
+      if (ctrl === 1 || ctrl === 2) sigPosts.push({ key, kind: ctrl === 1 ? 'signal' : 'stop', x: px, y: py, z: pz, h: face, armH: travelH + Math.PI / 2, armLen });
+      const far = (px - sigEye.x) ** 2 + (pz - sigEye.z) ** 2 > 85 * 85 ? 'F' : '';
+      if (ctrl === 1 && na < 600) {
+        o.position.set(px, py, pz); o.rotation.set(0, travelH - Math.PI / 2, 0); o.scale.set(1, 1, 1); o.updateMatrix(); put('pole' + far);
+        o.position.y = py + 6; o.rotation.y = travelH + Math.PI / 2; o.scale.set(1, 1, armLen); o.updateMatrix(); sig.arm.setMatrixAt(na++, o.matrix); // (out over the road, where the head hangs; the pole's button faces the sidewalk)
         const hx = px - rx * armLen, hz = pz - rz * armLen;
-        o.position.set(hx, py + 5.35, hz); o.rotation.set(0, face, 0); o.scale.set(1, 1, 1); o.updateMatrix(); sig.head.setMatrixAt(nh++, o.matrix);
+        o.position.set(hx, py + 5.35, hz); o.rotation.set(0, face, 0); o.scale.set(1, 1, 1); o.updateMatrix(); put('head' + far);
         const fx = Math.sin(face) * 0.17, fz = Math.cos(face) * 0.17;
         sigList.push({ k, heading: travelH, lamp: nl });
         for (const dy of [0.32, 0, -0.32]) { o.position.set(hx + fx, py + 5.35 + dy, hz + fz); o.rotation.set(0, face, 0); o.updateMatrix(); sig.lamp.setMatrixAt(nl++, o.matrix); }
-      } else if (ctrl === 2 && ns < 800) {
-        o.position.set(px, py, pz); o.rotation.set(0, 0, 0); o.scale.set(0.5, 2.6, 0.5); o.updateMatrix(); sig.pole.setMatrixAt(np++, o.matrix);
-        o.position.set(px, py + 2.3, pz); o.rotation.set(0, face, 0); o.scale.set(1, 1, 1); o.updateMatrix(); sig.stopBack.setMatrixAt(ns, o.matrix); sig.stop.setMatrixAt(ns++, o.matrix);
+      } else if (ctrl === 2) {
+        o.position.set(px, py, pz); o.rotation.set(0, face, 0); o.scale.set(1, 1, 1); o.updateMatrix(); put('stop' + far);
       }
     }
   }
-  sig.pole.count = np; sig.arm.count = na; sig.head.count = nh; sig.lamp.count = nl; sig.stop.count = sig.stopBack.count = ns;
+  sig.arm.count = na; sig.lamp.count = nl; for (const k in n) sig[k].count = n[k];
   for (const m of Object.values(sig)) m.instanceMatrix.needsUpdate = true;
 }
 const C_RED = new THREE.Color(0xff2a1a), C_YEL = new THREE.Color(0xffc21a), C_GRN = new THREE.Color(0x2bff6a), C_OFF = new THREE.Color(0x1d1f22);
@@ -733,6 +735,7 @@ export function updateSignals(tSec) {
   // (a rebuild walks every junction loaded: a fast car or a jet loads and drops tiles every few frames, so at most
   // twice a second; the lights on a tile that just streamed in, 250-500 m off, come a moment later)
   const now = performance.now();
+  if (!sigDirty && (W.propsAt.x !== sigEye.x || W.propsAt.z !== sigEye.z)) sigDirty = true;
   if (sigDirty && now - sigAt > 500) { sigDirty = false; sigAt = now; rebuildSignals(); }
   for (const s of sigList) {
     const st = signalState(s.k, s.heading, tSec);

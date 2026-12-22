@@ -6,8 +6,8 @@ import { initPeople, buildPerson, propMesh, setExpression, T } from './people/ri
 import { initPose, animate, snapPose } from './people/pose.js';
 import { handIK } from './people/ik.js';
 import { randomLook as rl, roleLook, normLook, isFemale, BODIES } from './people/looks.js';
-import { gltf } from './assets.js';
-import { raygunModel } from './raygun.js';
+import { gltf, geometryOf } from './assets.js';
+import { dressParts, gunMat } from './partmat.js';
 
 const mats = new Map();
 export function mat(c) {
@@ -29,8 +29,8 @@ export function weaponModel(name) {
   let src = WEAPON_SRC.get(name);
   if (src === undefined) {
     const g = gltf('weapons'); src = null;
-    if (name === 'raygun') src = raygunModel(); // (built in three.js: src/raygun.js)
-    else if (g) g.scene.traverse((o) => { if (!src && o.name === 'w_' + name) src = o; });
+    if (g && !g.scene.userData.dressed) { g.scene.userData.dressed = true; dressParts(g.scene); } // (the game's own materials on it: partmat.js)
+    if (g) g.scene.traverse((o) => { if (!src && o.name === 'w_' + name) src = o; });
     WEAPON_SRC.set(name, src);
   }
   if (!src) return null;
@@ -120,100 +120,19 @@ const PROP_AT = {
   cards: ['handL', [0, -0.1, 0.03], [0, 0, 0]],
   hotdog: ['handR', [0, -0.1, 0.05], [0, 0, Math.PI / 2]],
   beer: ['handR', [0, -0.09, 0.04], [0, 0, 0]],
-  pad: ['handR', [-0.07, -0.07, 0.05], [0.2, 0, 0]],
+  pad: ['handR', [-0.07, -0.07, 0.05], [0.2, 0, 0]], // a game controller held in both hands
   duffelBack: ['chest', [0, 0.2, -0.27], [0, Math.PI / 2, 0]], // story M5: the same duffel strapped across his back
-  bills: ['handR', [0, -0.06, 0.02], [0, 0, 0]], // story M3: a banded stack of hundreds, pinched by one end (made here)
+  bills: ['handR', [0, -0.06, 0.02], [0, 0, 0]], // story M3: a banded stack of hundreds, pinched by one end
   billsL: ['handL', [0, -0.06, 0.02], [0, 0, 0]],
-  duffel: ['handL', [0.02, -0.06, 0], [0, 0, 0]], // story M1: Flynn's Midwestern Iron gym duffel (made here) // a game controller held in both hands (made here, not in people.glb)
+  duffel: ['handL', [0.02, -0.06, 0], [0, 0, 0]], // story M1: Flynn's Midwestern Iron gym duffel
 };
-// a game controller: a dark body with two grips, sticks and a couple of coloured buttons
-let padGeo = null;
-function padMesh() {
-  if (!padGeo) {
-    const body = new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.55 }), stick = new THREE.MeshStandardMaterial({ color: 0x2c2f36, roughness: 0.8 });
-    const g = new THREE.Group();
-    const add = (geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; g.add(o); };
-    add(new THREE.BoxGeometry(0.15, 0.03, 0.065), body, 0, 0, 0);
-    const grip = new THREE.CylinderGeometry(0.022, 0.017, 0.07, 10);
-    add(grip, body, -0.058, -0.008, 0.035, 1.25); add(grip, body, 0.058, -0.008, 0.035, 1.25);
-    const st = new THREE.CylinderGeometry(0.011, 0.011, 0.016, 10);
-    add(st, stick, -0.035, 0.02, 0.012); add(st, stick, 0.02, 0.02, -0.01);
-    const btn = new THREE.SphereGeometry(0.006, 8, 6);
-    [[0x2fbf5f, 0.05, 0.02], [0xe5484d, 0.06, 0.008], [0x3b82f6, 0.04, 0.008], [0xf0c850, 0.05, -0.004]].forEach(([c, x, z]) => add(btn, new THREE.MeshStandardMaterial({ color: c, roughness: 0.4 }), x, 0.017, z));
-    padGeo = g;
-  }
-  return padGeo.clone();
-}
-// a strapped stack of hundreds: green bill faces (a portrait oval, 100s in the corners), cream-and-green paper edges, a
-// mustard band round the middle. Its length runs on from the fingers (y down the hand), so it's pinched by one end.
-let billsGeo = null;
-function billsMesh() {
-  if (!billsGeo) {
-    const tex = (w, h, draw) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
-    const face = tex(128, 288, (g, w, h) => {
-      g.fillStyle = '#c9d6b4'; g.fillRect(0, 0, w, h);
-      g.strokeStyle = '#3d5a3a'; g.lineWidth = 5; g.strokeRect(8, 8, w - 16, h - 16);
-      g.lineWidth = 1.5; g.strokeRect(16, 16, w - 32, h - 32);
-      g.fillStyle = '#7f9a6e'; g.beginPath(); g.ellipse(w / 2, h / 2, 34, 50, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#4b6644'; g.beginPath(); g.ellipse(w / 2, h / 2 - 8, 15, 19, 0, 0, Math.PI * 2); g.fill(); g.fillRect(w / 2 - 22, h / 2 + 12, 44, 26);
-      g.fillStyle = '#2f4a2c'; g.font = 'bold 26px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      for (const [x, y, r] of [[34, 36, 0], [w - 34, h - 36, Math.PI]]) { g.save(); g.translate(x, y); g.rotate(r); g.fillText('100', 0, 0); g.restore(); }
-      g.font = 'bold 13px Georgia, serif'; g.save(); g.translate(w / 2, h / 2 + 78); g.fillText('ONE HUNDRED', 0, 0); g.restore();
-      g.fillStyle = '#d9b14a'; g.fillRect(0, h / 2 - 22, w, 44); // the band
-      g.fillStyle = '#6b4f12'; g.font = 'bold 15px Arial, sans-serif'; g.fillText('$10,000', w / 2, h / 2 + 1);
-    });
-    const edge = tex(64, 288, (g, w, h) => {
-      for (let x = 0; x < w; x += 2) { g.fillStyle = x % 4 ? '#e8ecdc' : '#a9bd96'; g.fillRect(x, 0, 2, h); }
-      g.fillStyle = '#d9b14a'; g.fillRect(0, h / 2 - 22, w, 44);
-    });
-    const mf = new THREE.MeshStandardMaterial({ map: face, roughness: 0.9 }), me = new THREE.MeshStandardMaterial({ map: edge, roughness: 0.95 });
-    const end = new THREE.MeshStandardMaterial({ color: 0xdfe5d2, roughness: 0.95 });
-    // box faces: +x -x +y -y +z -z (z: the bill faces)
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.158, 0.028), [me, me, end, end, mf, mf]);
-    m.position.y = -0.075; m.castShadow = true;
-    const g = new THREE.Group(); g.add(m);
-    billsGeo = g;
-  }
-  return billsGeo.clone();
-}
-// a gym duffel hanging from the hand by its two straps: black, a red end panel, MIDWESTERN IRON on both sides
-let duffelGeo = null;
-function duffelMesh() {
-  if (!duffelGeo) {
-    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
-    const g = cv.getContext('2d');
-    g.fillStyle = '#16171a'; g.fillRect(0, 0, 512, 128);
-    g.fillStyle = '#b3261e'; g.fillRect(0, 96, 512, 10);
-    g.font = 'bold 54px Impact, "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#f2f2f2'; g.fillText('MIDWESTERN IRON', 256, 52);
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const black = new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.85 }), red = new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.7 });
-    const side = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
-    const grp = new THREE.Group();
-    // the body: a rounded tube along z (it hangs beside the leg, its length front to back)
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.56, 16, 1, false), black);
-    body.rotation.x = Math.PI / 2; body.position.y = -0.24; grp.add(body);
-    for (const sx of [-1, 1]) { // red end caps
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.132, 0.03, 16), red); cap.rotation.x = Math.PI / 2; cap.position.set(0, -0.24, sx * 0.28); grp.add(cap);
-      const lbl = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.115), side); lbl.position.set(sx * 0.1335, -0.24, 0); lbl.rotation.y = sx * Math.PI / 2; grp.add(lbl);
-    }
-    const strap = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.9 });
-    for (const sx of [-1, 1]) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.15, 0.012), strap); st.position.set(0, -0.06, sx * 0.05); st.rotation.x = -sx * 0.35; grp.add(st); }
-    grp.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    duffelGeo = grp;
-  }
-  return duffelGeo.clone();
-}
-let foilGeo = null;
-function foilMesh() { // a crumpled foil cone (a jittered cone, flat-shaded)
-  if (!foilGeo) {
-    const geo = new THREE.ConeGeometry(0.13, 0.2, 9, 3); const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) { const k = Math.sin(i * 12.9898) * 43758.5453; const j = (k - Math.floor(k) - 0.5) * 0.022; p.setXYZ(i, p.getX(i) + j, p.getY(i) + j * 0.5, p.getZ(i) - j); }
-    geo.computeVertexNormals(); geo.translate(0, 0.08, 0);
-    foilGeo = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xd8dde2, metalness: 0.9, roughness: 0.28, flatShading: true }));
-    foilGeo.castShadow = true;
-  }
-  return foilGeo.clone();
+// What they look like: assets/models/held.glb (assets/src/held.py), h_<name>; packs and bags come in three colours, picked
+// by the person's look so every screen agrees. (The old plain shapes in people.glb stand in if it didn't load.)
+const HELD_AS = { billsL: 'bills', duffelBack: 'duffel' }, COLOURED = new Set(['backpack', 'bag']);
+function heldMesh(name, ch) {
+  const n = HELD_AS[name] || name, L = ch.look, geo = geometryOf('held', 'h_' + n + (COLOURED.has(n) ? (L[6] + L[7] + L[5]) % 3 : ''));
+  if (!geo) return propMesh(n, ch.mat);
+  const m = new THREE.Mesh(geo, gunMat()); m.castShadow = true; return m;
 }
 // other modules' own props (holidays.js: Halloween costumes): registerProp(name, [bone, pos, rot], make)
 const PROP_MAKERS = {};
@@ -223,7 +142,7 @@ export function setProp(ch, name, on = true) {
   let o = ch.props[name];
   if (on && !o) {
     const at = PROP_AT[name]; if (!at) return null;
-    o = PROP_MAKERS[name] ? PROP_MAKERS[name]() : name === 'foil' ? foilMesh() : name === 'pad' ? padMesh() : name === 'bills' || name === 'billsL' ? billsMesh() : name === 'duffel' || name === 'duffelBack' ? duffelMesh() : propMesh(name, ch.mat); if (!o) return null;
+    o = PROP_MAKERS[name] ? PROP_MAKERS[name]() : heldMesh(name, ch); if (!o) return null;
     canonicalChild(ch.bones[at[0]], at[0], o, at[1], at[2]);
     ch.props[name] = o;
   }

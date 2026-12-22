@@ -17,7 +17,7 @@ const KIND = {
   bag: { r: 0.35, m: 0.02, shot: true }, meter: { r: 0.15, m: 0.08, shot: true }, hydrant: { r: 0.25, m: 0.35, shot: true, geyser: true },
   bench: { r: 0.9, m: 0.25 }, picket: { r: 1.2, m: 0.06 }, chainlink: { r: 1.5, m: 0.1 }, hedge: { r: 1.0, m: 0.1 },
   busstop: { r: 1.5, m: 0.25, shot: true, glass: true },
-  // realism-pass props (city/propgeo.js), when they're placed as junk: utility poles (upole) stay solid
+  // yard and lot props, when they're placed as junk: utility poles (upole) stay solid
   ruralbox: { r: 0.3, m: 0.12, shot: true }, gnome: { r: 0.2, m: 0.03, shot: true }, planter: { r: 0.5, m: 0.4 },
   featherflag: { r: 0.25, m: 0.03 }, menuboard: { r: 0.5, m: 0.2 },
   pump: { r: 0.45, m: 0.7, shot: true, boom: true, hits: 3 }, // gas pumps: a few bullets, a hard crash or a blast and they go up
@@ -81,10 +81,8 @@ export function coverProps(x, z, r) {
 
 // ---------- debris ----------
 const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.6 });
-const stopMat = new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.6 });
-const stopGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.03, 8).rotateX(Math.PI / 2).rotateZ(Math.PI / 8);
 const lensOff = new THREE.MeshStandardMaterial({ color: 0x55534c, roughness: 0.4 });
-const boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), armGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5);
+const boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
 const myDebris = () => fx.debrisList.reduce((n, d) => n + (d.m.userData.brk ? 1 : 0), 0);
 function throwPiece(e, vx, vy, vz) {
   const K = KIND[e.kind];
@@ -105,14 +103,11 @@ function poleMesh(e) {
     for (const n of ['streetlight', 'streetlight_lens']) { const L = propLook(n); if (L.geo) g.add(new THREE.Mesh(L.geo, n === 'streetlight' ? L.mat : lensOff)); }
     if (!g.children.length) { const p = new THREE.Mesh(boxGeo, darkMat); p.scale.set(0.16, 7.5, 0.16); g.add(p); }
   } else if (e.kind === 'signal') {
-    const p = new THREE.Mesh(boxGeo, darkMat); p.scale.set(0.24, 6.2, 0.24); g.add(p);
-    const armG = new THREE.Group(); armG.position.y = 6; armG.rotation.y = e.ref.armH - e.h; g.add(armG); // arm out over the road
-    const a = new THREE.Mesh(armGeo, darkMat); a.scale.set(0.12, 0.12, e.ref.armLen); armG.add(a);
-    const head = new THREE.Mesh(boxGeo, darkMat); head.scale.set(0.42, 1.15, 0.32); head.position.set(0, -1.22, e.ref.armLen); armG.add(head);
-  } else {
-    const p = new THREE.Mesh(boxGeo, darkMat); p.scale.set(0.07, 2.6, 0.07); g.add(p);
-    const s = new THREE.Mesh(stopGeo, stopMat); s.position.set(0, 2.3, 0.085); g.add(s);
-  }
+    const add = (to, n, x, y, z) => { const L = propLook(n), m = new THREE.Mesh(L.geo || boxGeo, L.geo ? L.mat : darkMat); m.position.set(x, y, z); to.add(m); return m; };
+    const armG = new THREE.Group(); armG.rotation.y = e.ref.armH - e.h; g.add(armG); // the arm out over the road
+    add(armG, 'sigpole', 0, 0, 0).rotation.y = Math.PI; add(armG, 'sigarm', 0, 6, 0).scale.z = e.ref.armLen;
+    add(armG, 'signal', 0, 5.35, e.ref.armLen).rotation.y = -armG.rotation.y;
+  } else { const L = propLook('stop'); g.add(new THREE.Mesh(L.geo || boxGeo, L.geo ? L.mat : darkMat)); }
   return g;
 }
 function topple(e, dx, dz, sp) {

@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Weapon pictures</title>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
+<script type="module">
+// Shoots every factory weapon in the game's own studio (tools/weapon-pics.cjs drives this and writes the files)
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { loadSurfaces } from '../src/matlib.js'; import { dressParts } from '../src/partmat.js'; import { shoot } from '../src/weaponstudio.js';
+const R = new THREE.WebGLRenderer({ antialias: true }), L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), M = {};
+await loadSurfaces('high');
+for (const f of ['weapons', 'gunparts']) for (const o of [...dressParts((await L.loadAsync(`../assets/models/${f}.glb`)).scene).children]) if (o.name.startsWith('w_')) { o.position.set(0, 0, 0); M[o.name.slice(2)] = o; }
+window.__names = Object.keys(M).filter((n) => !['rocket', 'gl', 'flamer_tank'].includes(n));
+window.__shoot = (n) => shoot(R, M[n], n, 640, 320).toDataURL('image/webp', 0.88);
+</script>
