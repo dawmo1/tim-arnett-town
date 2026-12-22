@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><title>City viewer</title><base href="../"><style>body{margin:0;background:#111;overflow:hidden}</style>
+<!-- A stretch of the real city (src/city + the landmarks) without the game, for looking at buildings, streets and ground: window.view({ x, z, y (eye height over the ground), h (degrees, 0 = north, 90 = east), p (pitch), hour, wet, snow, abs (y is a map height), along: 1 / -1 + off + dh (on the nearest street) }) draws one picture. ?q=low|medium|high|ultra &lm=1 landmarks too &stats=1 -->
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module">
+import './src/grade.js'; import * as THREE from 'three'; import * as W from './src/world.js'; import { gradedOutputPass } from './src/grade.js'; import { ScenePass } from './src/ao.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'; import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'; import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { initDayNight, updateDayNight, sky, view as fogView, msToHour } from './src/daynight.js'; import { loadSurfaces } from './src/matlib.js'; import { loadRegionsNear } from './src/regions/index.js'; import { M } from './src/city/mats.js'; import { setNamesRenderer } from './src/city/names.js'; import { loadAssets } from './src/assets.js';
+const A = new URLSearchParams(location.search), q = A.get('q') || 'medium', rich = q === 'high' || q === 'ultra';
+const R = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }); document.body.append(R.domElement); R.setPixelRatio(1); R.setSize(innerWidth, innerHeight); R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.15; R.shadowMap.enabled = q !== 'low'; R.shadowMap.type = THREE.VSMShadowMap; R.localClippingEnabled = true; setNamesRenderer(R);
+const S = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, { low: 900, medium: 1500, high: 2200, ultra: 3200 }[q]); cam.layers.enable(2); cam.layers.enable(3); S.background = new THREE.Color(0xa8def2); S.fog = new THREE.Fog(0xa8def2, 260, 1100);
+const skyM = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(0xffffff) }, cloud: { value: 0 }, cloudCol: { value: new THREE.Color(0xffffff) }, time: { value: 0 }, sunVis: { value: 1 }, dusk: { value: 0 }, clouds: { value: 1 } }, vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'void main(){}' }));
+skyM.renderOrder = -1; skyM.scale.setScalar(cam.far * 0.9); S.add(skyM); fogView.near = cam.far * 0.2; fogView.far = cam.far * 0.88;
+const hemi = new THREE.HemisphereLight(0xffffff, 0x99bb99, 2.3), sun = new THREE.DirectionalLight(0xfff4e0, 2.6); sun.castShadow = true; sun.shadow.mapSize.setScalar({ low: 1024, medium: 1024, high: 2048, ultra: 4096 }[q]); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 10, far: 300 }); sun.shadow.bias = -0.0005; sun.shadow.radius = 7; sun.shadow.blurSamples = 12; sun.shadow.camera.layers.enable(2); S.add(hemi, sun, sun.target);
+initDayNight({ scene: S, sun, hemi, skyMat: skyM.material, renderer: R });
+const C = new EffectComposer(R), plain = new RenderPass(S, cam), full = new ScenePass(S, cam); C.addPass(plain); C.addPass(full); const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.88); if (q !== 'low') C.addPass(bloom); C.addPass(gradedOutputPass()); C.setPixelRatio(1); C.setSize(innerWidth, innerHeight); plain.enabled = !rich; full.set(rich, { samples: q === 'ultra' ? 4 : 0, taps: 9 });
+await loadAssets?.().catch?.(() => {}); await W.initWorld(S, q); const R0 = { low: 260, medium: 400, high: 520, ultra: 640 }[q]; W.setDetailRadius(R0); W.setPropQuality(q); loadSurfaces(q);
+let lm = null; if (A.get('lm')) { lm = await import('./src/landmarks.js'); lm.initLandmarks(S, { sound: new Proxy({}, { get: () => () => {} }) }); }
+let at = null; window.M = M; window.S = S; window.W = W; window.R = R; window.THREE = THREE; window.cam = cam;
+window.view = async (o) => {
+  const t0 = performance.now(); if (!at || Math.hypot(at.x - o.x, at.z - o.z) > 60) { await W.ensureRoads(o.x - 900, o.z - 900, o.x + 900, o.z + 900); await loadRegionsNear(o.x, o.z); await W.preload(o.x, o.z, A.get('r') ? +A.get('r') : R0); at = o; }
+  if (o.along) { const e = W.nearestEdge(o.x, o.z, 900, (e) => e.cls !== 'service' && e.cls !== 'motor'), k = o.along > 0 ? 0 : Math.PI, h = e.h + k; o = { ...o, x: e.x + Math.cos(h) * (o.off || 0), z: e.z - Math.sin(h) * (o.off || 0), h: 180 - h * 180 / Math.PI + (o.dh || 0) }; } // (stands on the nearest street, looking along it, off m to its right)
+  if (lm) for (let i = 0; i < 400; i++) { lm.updateLandmarks(0.05, 100 + i * 0.05, o, 0); await new Promise((r) => setTimeout(r, 5)); }
+  const tBuild = performance.now() - t0; sky.force = o.weather || 'clear'; const now = 1766400000000, ms = now + msToHour(now, o.hour ?? 14);
+  for (let i = 0; i < 6; i++) { sky.wet = o.wet || 0; sky.snow = o.snow || 0; updateDayNight(i ? 0.001 : 3, ms, o); }
+  if (o.wet != null || o.snow != null) { sky.wet = o.wet || 0; sky.snow = o.snow || 0; }
+  W.updateWorld(o.x, o.z, 0.016);
+  const g = o.abs ? 0 : W.groundHeight(o.x, o.z), y = g + (o.y ?? 1.7), h = (o.h || 0) * Math.PI / 180, p = (o.p || 0) * Math.PI / 180; cam.fov = o.fov || 60; cam.updateProjectionMatrix(); cam.position.set(o.x, y, o.z); cam.lookAt(o.x + Math.sin(h) * Math.cos(p), y + Math.sin(p), o.z - Math.cos(h) * Math.cos(p)); skyM.position.copy(cam.position);
+  const fx = o.x + Math.sin(h) * 35, fz = o.z - Math.cos(h) * 35; sun.target.position.set(fx, g, fz); sun.position.set(fx, g, fz).addScaledVector(sky.sunDir, 150); S.updateMatrixWorld(true);
+  R.info.autoReset = false; R.info.reset(); const s0 = performance.now(); C.render(); R.getContext().finish(); const ms1 = performance.now() - s0;
+  const i = R.info; let tiles = 0, mem = 0, bv = 0; for (const b of W.builtTiles.values()) { tiles++; b.group.traverse((m) => { if (m.geometry) { for (const a of Object.values(m.geometry.attributes)) mem += a.array.byteLength; mem += m.geometry.index?.array.byteLength || 0; if (m.material === M.building) bv += m.geometry.attributes.position.count; } }); }
+  return { calls: i.render.calls, tris: i.render.triangles, tiles, mb: +(mem / 1e6).toFixed(1), bverts: bv, build: Math.round(tBuild), draw: Math.round(ms1), err: R.getContext().getError() };
+};
+window.ready = true;
+</script>
