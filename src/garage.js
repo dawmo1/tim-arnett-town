@@ -8,6 +8,7 @@ import { eco, spend, addCash } from './economy.js';
 import { priceOf, deliveryOf, sellValue, streetValue, trackerPrice, repairPrice, claimFee, STREET_COOLDOWN } from './carshop.js';
 import { hangarSpot } from './planes.js';
 import { DESIGNS, SLOTS, decalsOk, getDecal, setDecal, cleanDec, priceOf as decalPrice, IMAGE_PRICE, importImage, pruneImages, imageIds, slotOk } from './decals.js';
+import { takesNitro } from './nitro.js';
 import * as W from './world.js';
 import * as fx from './fx.js';
 import * as ui from './ui.js';
@@ -328,7 +329,7 @@ function menu(v) {
     !mil && { label: 'Transmission', items: levels('trans', ['Stock', 'Street transmission', 'Sport transmission', 'Race transmission'], [0, 600, 1300, 2600].map(px), 'Faster acceleration') },
     !mil && { label: 'Suspension', view: 'side', items: levels('suspension', ['Stock', 'Lowered', 'Street', 'Sport'], [0, 250, 600, 1100].map(px), 'Lower ride, more grip, less body roll') },
     !mil && { label: 'Turbo', items: [opt('None', 'turbo', 0, 0), opt('Turbo tuning', 'turbo', 1, px(2000), { info: 'Much harder acceleration' })] },
-    !mil && { label: 'Nitro', items: [opt('Stock tank', 'nitro', 0, 0), opt('Bigger nitro tank', 'nitro', 1, px(350), { info: 'Boost lasts twice as long' })] },
+    takesNitro(T) && { label: 'Nitro', items: [opt('None', 'nitro', 0, 0), opt('Nitro kit', 'nitro', 2, px(1500), { info: 'Hold Shift for about 3 seconds of push. The tank refills by itself' }), opt('Big nitro tank', 'nitro', 1, px(2800), { info: 'The same kit with a tank that lasts twice as long' })] },
     { label: 'Armor', items: levels('armor', ['None', 'Armor upgrade 20%', 'Armor upgrade 40%', 'Armor upgrade 60%', 'Armor upgrade 80%', 'Armor upgrade 100%'], [0, 500, 1000, 1800, 2800, 4000].map(px), 'Takes less damage (100% = half)') },
     ...(v.show ? [] : ownRows(v)), // (a car standing in your garage: sold from the phone, not from here)
   ];

@@ -16,7 +16,9 @@ import * as W from './world.js';
 import { G, pointOnEdge } from './city/data.js';
 import { nodeRadius } from './city/tile.js';
 import { doorsIn } from './city/doors.js';
-import { angDiff } from './util.js';
+import { angDiff, clamp } from './util.js';
+import { buildEbikeMesh } from './ebikemodel.js';
+import { rideEbike, afterRide } from './ebike.js';
 import { makeCharacter, randomLook, roleLook, animateCharacter, placeCharacter, mat, disposeCharacter, setProp } from './character.js';
 import { ragdoll, release, ragPos, standUp } from './ragdoll.js';
 import { signalState } from './traffic.js';
@@ -88,7 +90,6 @@ const holdProps = {
   backpack: (ch) => setProp(ch, 'backpack'),
   mailbag: (ch) => setProp(ch, 'mailbag'),
   guitar: (ch) => setProp(ch, 'guitar'),
-  bike: (ch) => { const b = new THREE.Group(); ch.g.add(b); const col = pick([0xc62828, 0x1565c0, 0x212121, 0x2e7d32, 0xf9a825]); box(b, col, 0.06, 0.06, 1.0, 0, 0.62, 0); box(b, col, 0.06, 0.5, 0.06, 0, 0.45, 0.35); box(b, col, 0.06, 0.45, 0.06, 0, 0.48, -0.1); for (const zz of [0.55, -0.5]) { const w = new THREE.Mesh(sharedGeo('bikeWheel', () => new THREE.TorusGeometry(0.32, 0.04, 6, 14)), mat(0x111111)); w.rotation.y = Math.PI / 2; w.position.set(0, 0.34, zz); b.add(w); } box(b, 0x111111, 0.45, 0.04, 0.04, 0, 0.98, 0.42); return b; },
   mower: (ch) => { const m = new THREE.Group(); m.position.set(0, 0, 0.9); ch.g.add(m); box(m, 0xc62828, 0.55, 0.28, 0.6, 0, 0.22, 0); box(m, 0x212121, 0.05, 0.6, 0.05, 0.2, 0.55, -0.35).rotation.x = -0.6; box(m, 0x212121, 0.05, 0.6, 0.05, -0.2, 0.55, -0.35).rotation.x = -0.6; return m; },
 };
 
@@ -224,7 +225,7 @@ function buildWalker(role, x, z, h, grp) {
   if ((role === 'walk' || role === 'office' || role === 'student' || role === 'shopper') && Math.random() < 0.15) w.texting = true; // eyes on the phone
   if (role === 'elderly') w.react += 0.3;
   if (role === 'jogger') w.speed = 3 + Math.random() * 0.8;
-  if (role === 'cyclist') { w.speed = 4 + Math.random() * 1.5; holdProps.bike(ch); w.pose = 'bike'; }
+  if (role === 'cyclist') { w.speed = 4 + Math.random() * 1.5; w.speed = Math.min(w.speed, 4.6); w.bikeCol = pick([0xc62828, 0x1565c0, 0x212121, 0x2e7d32, 0xf9a825]); w.pose = 'bike'; }
   if (role === 'shopper' && Math.random() < 0.8) holdProps.bag(ch);
   if (role === 'student') holdProps.backpack(ch);
   if (role === 'mail') holdProps.mailbag(ch);
@@ -438,7 +439,33 @@ function manageCrowds(focus, hour, dt) {
     spawnCrowd(q.x + (dx / l) * o, q.z + (dz / l) * o, 3 + Math.floor(Math.random() * 4), b.x, b.z).bar = b;
   }
 }
+// Cyclists ride the game's real bike (ebikemodel.js): feet going round with the pedals, wheels turning at the speed they
+// go, leaning into corners. Knocked off or frightened away, they leave it lying where it was.
+function dropBike(w) { if (w.cy) { scene.remove(w.cy.mesh); w.cy = null; } }
+function rideBike(w, dt) {
+  if (!w.cy) { const mesh = buildEbikeMesh(w.bikeCol || 0x1565c0); if (!mesh) return null; scene.add(mesh); w.cy = { mesh, x: w.x, z: w.z, h: w.h, tilt: 0, sp: 0 }; }
+  const b = w.cy; b.mesh.visible = true;
+  const d = Math.hypot(w.x - b.x, w.z - b.z), sp = dt > 0 ? Math.min(8, d / dt) : 0; b.sp += (sp - b.sp) * Math.min(1, dt * 6);
+  const turn = dt > 0 ? angDiff(b.h, w.h) / dt : 0; b.tilt += (clamp(-Math.atan2(turn * b.sp, 9.8), -0.32, 0.32) - b.tilt) * Math.min(1, dt * 5);
+  b.x = w.x; b.z = w.z; b.h = w.h; b.vx = Math.sin(w.h) * b.sp; b.vz = Math.cos(w.h) * b.sp;
+  const s = Math.sin(w.h) * 0.55, c = Math.cos(w.h) * 0.55, hf = W.groundHeight(w.x + s, w.z + c, w.y + 1), hb = W.groundHeight(w.x - s, w.z - c, w.y + 1);
+  b.mesh.position.set(w.x, (hf + hb) / 2, w.z); b.mesh.rotation.y = w.h; b.pitch = (b.pitch || 0) + (clamp(Math.atan2(hb - hf, 1.1), -0.35, 0.35) - (b.pitch || 0)) * Math.min(1, dt * 8);
+  const U = b.mesh.userData; U.body.rotation.set(b.pitch, 0, b.tilt); for (const q of U.parts.wheels) { q.userData.spin.rotation.x += (b.sp / q.userData.r) * dt; if (q.userData.front) q.rotation.y = clamp(turn * 0.25, -0.4, 0.4); }
+  return rideEbike(w.ch, b, dt, b.sp > 0.4);
+}
+// how fast a cyclist rolls: down to a walking pace behind someone on foot, easing off for the corner coming up
+function bikeWay(w, dt) {
+  const fx = Math.sin(w.h), fz = Math.cos(w.h); let k = 1;
+  for (const o of walkers) { if (o === w || o.dead) continue; const dx = o.x - w.x, dz = o.z - w.z; if (dx > 7 || dx < -7 || dz > 7 || dz < -7) continue; const a = dx * fx + dz * fz, l = Math.abs(dx * fz - dz * fx); if (a > 0.3 && a < 6 && l < 0.8) k = Math.min(k, a < 1.6 ? 0.12 : 0.3); }
+  if (w.e) { const left = w.dir > 0 ? w.e.len - w.s : w.s; if (left < 14) k = Math.min(k, 0.5); }
+  w.roll = (w.roll ?? 1) + (k - (w.roll ?? 1)) * Math.min(1, dt * (k < (w.roll ?? 1) ? 5 : 1.5)); return w.roll;
+}
+function layBike(w) { // off it: it goes down on its side, and they're on foot from here on
+  const b = w.cy; w.pose = null; w.speed = 1.3; if (!b) return; w.offBike = 1;
+  b.mesh.userData.body.rotation.set(0, 0, 1.38); b.mesh.userData.body.position.y = 0.12;
+}
 function removeWalker(w) {
+  dropBike(w);
   scene.remove(w.ch.g); release(w.ch); disposeCharacter(w.ch);
   if (w.dog) scene.remove(w.dog.g);
   const i = walkers.indexOf(w); if (i >= 0) walkers.splice(i, 1);
@@ -1020,6 +1047,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         if (A.lines && Math.random() < dt * 0.15) say(w, pick(A.lines), 2.2);
       } else if (w.mode === 'walk') {
         if (A) hurry *= A.slow || 1;
+        if (w.pose === 'bike') hurry *= bikeWay(w, dt);
         w.s += w.speed * hurry * dt * w.dir;
         const k = w.dir > 0 ? w.e.b : w.e.a, end = w.dir > 0 ? w.e.len - nodeTrim(k) : nodeTrim(k);
         if (w.dir > 0 ? w.s >= end : w.s <= end) {
@@ -1028,7 +1056,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
           if (L) { w.mode = 'link'; w.link = L; w.wait = 0; } else w.dir = -w.dir;
         }
         if (w.buddyOf && w.buddyOf.mode === 'walk' && w.buddyOf.e === w.e) { w.s = w.buddyOf.s; w.dir = w.buddyOf.dir; }
-        if (w.mode === 'walk') { const p = walkPose(w); w.x = p.x; w.z = p.z; w.h += angDiff(w.h, p.h) * Math.min(1, dt * 8); }
+        if (w.mode === 'walk') { const p = walkPose(w); w.x = p.x; w.z = p.z; w.h += angDiff(w.h, p.h) * Math.min(1, dt * (w.pose === 'bike' ? 4 : 8)); }
         speed = w.speed * hurry * (w.role === 'jogger' ? 1.3 : 1.45);
         if (w.sip === 'drink') pose = P_DRINK; else if (w.sip === 'smoke') pose = P_SMOKE;
         if (w.chatty) pose = P_CHAT;
@@ -1053,7 +1081,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
           if (d < sp * dt + 0.05) {
             if (L.calm) w.mode = 'walk'; else startWalking(w, L.e, L.s, L.side, L.dir);
             w.link = null; w.onRoad = false;
-          } else { w.x += (dx / d) * sp * dt; w.z += (dz / d) * sp * dt; w.h += angDiff(w.h, Math.atan2(dx, dz)) * Math.min(1, dt * 8); speed = sp * 1.45; w.onRoad = !!L.cross; }
+          } else { w.x += (dx / d) * sp * dt; w.z += (dz / d) * sp * dt; w.h += angDiff(w.h, Math.atan2(dx, dz)) * Math.min(1, dt * (w.pose === 'bike' ? 4 : 8)); speed = sp * 1.45; w.onRoad = !!L.cross; }
         }
       } else if (w.mode === 'fixed') {
         const f = w.fixed;
@@ -1086,24 +1114,27 @@ function drawWalker(w, cam, speed, pose, dt, nearR) {
     const far = dcam > nearR && !w.dead;
     w.ch.g.visible = !far;
     if (w.dog) w.dog.g.visible = !far && !w.dead;
+    if (w.cy && far) { w.cy.mesh.visible = !!w.offBike && dcam < 120; w.cy.x = w.x; w.cy.z = w.z; w.cy.h = w.h; }
     if (far) {
       if (dcam < 280) farFolk.put(w, speed, pose, dt);
       return;
     }
     const sitting = w.mode === 'fixed' && !w.dead && (w.fixed.pose === 'sit' || w.fixed.pose.startsWith?.('bench'));
-    placeCharacter(w.ch, w.x, w.y + (sitting ? 0.02 : 0), w.z, w.h);
+    if (w.pose === 'bike' && (w.dead || w.ch.rag || freeModes.has(w.mode))) layBike(w);
+    const ride = w.pose === 'bike' ? rideBike(w, dt) : null;
+    if (!ride) placeCharacter(w.ch, w.x, w.y + (sitting ? 0.02 : 0), w.z, w.h);
     if (w.limp > 0) w.limp -= dt; if (w.clutch > 0) w.clutch -= dt;
     const anim = { speed, dead: !!w.dead, phone: !!w.call || pose.phone, look: w.mode === 'walk' || w.mode === 'fixed' || w.mode === 'link' ? w.look || 0 : 0, limp: w.limp > 0, clutch: w.clutch > 0, ...pose };
-    if (w.pose === 'bike' && !w.dead && !freeModes.has(w.mode)) { anim.sit = true; anim.speed = 0; }
+    if (w.pose === 'bike') { anim.sit = true; anim.speed = 0; if (ride) Object.assign(anim, ride); }
     const ph = !w.dead && !!(anim.phone || anim.text || anim.film); // (a phone in the hand when they're on it)
     if (ph !== !!w.phOn) { w.phOn = ph; setProp(w.ch, 'phone', ph); }
     // animation level of detail: past 30 m the pose updates every other frame, behind the camera every fourth
     // (each with the time it skipped); a calm walker that far off looks the same, and it halves the bone work
     w.animDt = (w.animDt || 0) + dt;
     const behind = cam && dcam > 6 && ((w.x - cam.x) * cam.fx + (w.z - cam.z) * cam.fz) < -0.2 * dcam;
-    const every = w.dead || freeModes.has(w.mode) || w.mode === 'script' ? 1 : behind ? 4 : dcam > 30 ? 2 : 1;
+    const every = w.dead || (ride && dcam < 45) || freeModes.has(w.mode) || w.mode === 'script' ? 1 : behind ? 4 : dcam > 30 ? 2 : 1;
     if (w.animPh === undefined) w.animPh = animSeq++;
-    if ((animFrame + w.animPh) % every === 0) { animateCharacter(w.ch, w.animDt, anim); w.animDt = 0; }
+    if ((animFrame + w.animPh) % every === 0) { animateCharacter(w.ch, w.animDt, anim); w.animDt = 0; if (ride) afterRide(w.ch); }
     if (w.dog && !w.dead) {
       const dg = w.dog, side = 0.8;
       const tx = w.x - Math.sin(w.h) * 1.1 + Math.cos(w.h) * side, tz = w.z - Math.cos(w.h) * 1.1 - Math.sin(w.h) * side;

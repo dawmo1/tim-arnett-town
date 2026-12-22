@@ -3,6 +3,7 @@ import { mat } from './character.js';
 import * as W from './world.js';
 import { rng, clamp } from './util.js';
 import * as fx from './fx.js';
+import { nitroOf } from './nitro.js';
 import { sky } from './daynight.js';
 import { typeIn, typeReady, needType, onTypeIn, standinFor, freeCarMesh, buildCarMesh, dent, crumple, unDent, GLASS, CRACKED, syncDents, scuffCar, unScuff } from './carmodel.js';
 import { stepPlane, planeMesh, solidTop } from './planes.js';
@@ -879,9 +880,9 @@ export function stepVehicle(v, inp, dt) {
     v.landed = landed; v.hit = hit; airFence(v, dt); return imp;
   }
   if (T.tank) return stepTank(v, inp, dt);
-  // nitro: a few seconds of extra push, refills slowly
+  // nitro, on the cars that have it: a few seconds of extra push, refills slowly
   if (v.nitro === undefined) v.nitro = 1;
-  const boosting = inp.nitro && v.nitro > 0 && inp.throttle > 0 && !T.bike;
+  const boosting = !!(inp.nitro && v.nitro > 0 && inp.throttle > 0 && nitroOf(v)); // (only with a kit fitted: nitro.js)
   v.boosting = boosting;
   v.nitro = boosting ? Math.max(0, v.nitro - dt / (3.5 * (T.nitroMul || 1))) : Math.min(1, v.nitro + dt / 14);
   const tn = tuneOf(v), F = feel(T);
@@ -1009,9 +1010,10 @@ export { initFarCars, farCarsBegin, farCarAdd, farCarsEnd } from './farcars.js';
 
 // Lean with the slope of the ground under the wheels (v.gp pitch, v.gr roll).
 export function alignToGround(v, dt) {
-  const T = v.T; if (T.bike) return;
+  const T = v.T; if (T.bike && v.driver) { v.gp = 0; return; } // (your own rider is posed upright on it)
   const nfx = Math.sin(v.h), nfz = Math.cos(v.h), hl = T.len * 0.4, hwd = T.wid * 0.45;
   const hf = W.groundHeight(v.x + nfx * hl, v.z + nfz * hl, v.y), hb = W.groundHeight(v.x - nfx * hl, v.z - nfz * hl, v.y);
+  if (T.bike) { v.gp = (v.gp || 0) + (clamp(Math.atan2(hb - hf, hl * 2), -0.5, 0.5) - (v.gp || 0)) * Math.min(1, dt * 10); return; } // (up and down hills; it leans by itself)
   const lx = Math.cos(v.h), lz = -Math.sin(v.h);
   const hL = W.groundHeight(v.x + lx * hwd, v.z + lz * hwd, v.y), hR = W.groundHeight(v.x - lx * hwd, v.z - lz * hwd, v.y);
   const k = Math.min(1, dt * 10), gr0 = v.gr || 0;

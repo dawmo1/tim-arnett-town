@@ -71,7 +71,7 @@ export function modsText(c) {
   if (m.turbo) out.push('Turbo');
   if (m.armor) out.push(`Armor ${m.armor * 20}%`);
   if (m.bp) out.push('Bulletproof tires');
-  if (m.nitro) out.push('Big nitro');
+  if (m.nitro) out.push(m.nitro === 1 ? 'Big nitro tank' : 'Nitro');
   if (m.paint?.f) out.push(`${FINISHES[m.paint.f] || 'Custom'} paint`);
   if (m.rims?.s) out.push('Custom rims');
   if (m.tint) out.push(`${TINTS[m.tint] || 'Tinted'} windows`);
