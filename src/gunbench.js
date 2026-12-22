@@ -6,6 +6,7 @@ import * as THREE from 'three';
 let ctx = null; // { scene, weapons, weaponModel(name), dress(m, model, code) }
 let at = null; // { x, y, z, fx, fz }: the bench's display point and which way the room is from it
 let rig = null, gun = null, gunKey = '', spin = 0, fit = { r: 0.3, cy: 0 };
+const LIFT = 0.06, posts = [], ray = new THREE.Raycaster(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3();
 const camPos = new THREE.Vector3(), look = new THREE.Vector3();
 
 export function initGunbench(c) { ctx = c; }
@@ -17,9 +18,14 @@ export function open(spot, y) {
   at = { x: spot.gx, y: y + (spot.gy ?? 0.97), z: spot.gz, fx: spot.fx, fz: spot.fz };
   if (!rig) {
     rig = new THREE.Group();
-    const mat = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.012, 40), new THREE.MeshStandardMaterial({ color: 0x1d2a22, roughness: 0.95 })); // a gun mat on a turntable
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.02, 40), new THREE.MeshStandardMaterial({ color: 0x6d6f72, roughness: 0.4, metalness: 0.8 }));
-    ring.position.y = -0.007; rig.add(ring, mat);
+    // a rubber mat with a bright edge ring and inch marks on a steel turntable, and two posts for the gun to stand on
+    const std = (color, roughness, metalness) => new THREE.MeshStandardMaterial({ color, roughness, metalness }), steel = std(0x9a9da1, 0.3, 0.95), post = std(0x24272b, 0.4, 0.6);
+    const mat = new THREE.Mesh(new THREE.CylinderGeometry(0.352, 0.352, 0.012, 64), std(0x15181a, 0.92, 0));
+    const ring = new THREE.Mesh(new THREE.LatheGeometry([[0.351, 0.004], [0.356, 0.009], [0.374, 0.009], [0.381, 0.002], [0.381, -0.02], [0.33, -0.02]].map((q) => new THREE.Vector2(...q)), 64), steel);
+    const marks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.0014, 0.0012, 0.012), std(0xd8a83a, 0.5, 0.4), 72), q = new THREE.Object3D();
+    for (let i = 0; i < 72; i++) { const a = (i / 72) * Math.PI * 2, long = i % 6 ? 1 : 2; q.rotation.y = a; q.position.set(Math.sin(a) * (0.34 - long * 0.006), 0.0066, Math.cos(a) * (0.34 - long * 0.006)); q.scale.z = long; q.updateMatrix(); marks.setMatrixAt(i, q.matrix); }
+    rig.add(ring, mat, marks);
+    for (let k = 0; k < 2; k++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.006, 1, 12).translate(0, 0.5, 0), post); p.position.y = 0.006; posts.push(p); rig.add(p); }
     // (no lamp of its own: a new light in the scene would recompile every lit shader; the garage's strip lights do)
   }
   rig.position.set(at.x, at.y, at.z);
@@ -44,14 +50,20 @@ export function preview(i, c) {
   }
   if (!gun) return;
   ctx.dress(gun, w.model, c | 0);
-  // frame it: lie the gun flat on its side, middle over the mat, camera far enough off to fit its length
+  // stood upright on two posts over the mat, side on as it turns; the posts reach up to whatever is above them
   const ry = rig.rotation.y; rig.rotation.y = 0; rig.updateMatrixWorld(true);
-  gun.rotation.set(0, 0, Math.PI / 2); gun.position.set(0, 0, 0); gun.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(gun), mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  gun.rotation.set(0, 0, 0); gun.position.set(0, 0, 0); gun.updateMatrixWorld(true);
+  const box = new THREE.Box3(), M = []; gun.traverse((o) => { if (o.isMesh && o.visible && o.name !== 'gm_beam') { M.push(o); box.expandByObject(o); } });
+  const mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   rig.worldToLocal(mid);
-  gun.position.set(-mid.x, -mid.y + size.y / 2 + 0.03, -mid.z);
+  gun.position.set(-mid.x, -mid.y + size.y / 2 + LIFT, -mid.z); gun.updateMatrixWorld(true);
+  posts.forEach((p, k) => {
+    let y = 0;
+    for (const f of [0.26, 0.32, 0.2, 0.38, 0.14, 0.06]) { ray.set(V.set(0, 0.012, (k ? 1 : -1) * f * size.z).applyMatrix4(rig.matrixWorld), UP); const hit = ray.intersectObjects(M, false)[0]; if (hit && hit.distance > 0.03) { y = hit.distance; p.position.z = (k ? 1 : -1) * f * size.z; break; } }
+    p.visible = y > 0; p.scale.y = Math.max(0.01, y + 0.004);
+  });
   rig.rotation.y = ry;
-  fit = { r: Math.max(0.18, Math.max(size.x, size.z) / 2), cy: size.y / 2 + 0.03 };
+  fit = { r: Math.max(0.18, Math.max(size.x, size.z) / 2), cy: size.y / 2 + LIFT };
 }
 // the camera while the bench is open: just over the bench's front edge, looking down onto the turning gun
 export function cam(camera, dt) {
@@ -59,7 +71,7 @@ export function cam(camera, dt) {
   spin += dt * 0.55;
   rig.rotation.y = spin; // (the turntable: the gun's offset turns with it)
   const d = 0.1 + fit.r * 2.0, rx = -at.fz, rz = at.fx, sx = d * 0.3; // (the gun sits right of the middle: the menu is on the left)
-  camPos.set(at.x + at.fx * d + rx * sx, at.y + fit.cy + d * 0.42, at.z + at.fz * d + rz * sx);
+  camPos.set(at.x + at.fx * d + rx * sx, at.y + fit.cy + d * 0.3, at.z + at.fz * d + rz * sx);
   look.set(at.x + rx * sx, at.y + fit.cy, at.z + rz * sx);
   camera.position.copy(camPos); camera.lookAt(look);
   return true;

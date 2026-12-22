@@ -7,7 +7,7 @@ import { initPose, animate, snapPose } from './people/pose.js';
 import { handIK } from './people/ik.js';
 import { randomLook as rl, roleLook, normLook, isFemale, BODIES } from './people/looks.js';
 import { gltf } from './assets.js';
-import { raygunModel } from './raygun.js';
+import { dressParts } from './partmat.js';
 
 const mats = new Map();
 export function mat(c) {
@@ -29,8 +29,8 @@ export function weaponModel(name) {
   let src = WEAPON_SRC.get(name);
   if (src === undefined) {
     const g = gltf('weapons'); src = null;
-    if (name === 'raygun') src = raygunModel(); // (built in three.js: src/raygun.js)
-    else if (g) g.scene.traverse((o) => { if (!src && o.name === 'w_' + name) src = o; });
+    if (g && !g.scene.userData.dressed) { g.scene.userData.dressed = true; dressParts(g.scene); } // (the game's own materials on it: partmat.js)
+    if (g) g.scene.traverse((o) => { if (!src && o.name === 'w_' + name) src = o; });
     WEAPON_SRC.set(name, src);
   }
   if (!src) return null;

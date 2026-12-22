@@ -79,7 +79,7 @@ import { updateRadio, nextStation, currentStation, radio as radioState } from '.
 import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSteer, blackedOut } from './drunk.js';
 import * as garage from './garage.js';
 import { initFurnThumbs } from './furnthumbs.js';
-import { initWeaponThumbs, weaponThumb } from './weaponthumbs.js';
+import { initWeaponThumbs, weaponThumb, setWeaponModels, warmWeaponPics } from './weaponthumbs.js';
 import * as property from './property.js';
 import * as fur from './furniture.js'; // furniture and decor for your places (0.9.00)
 import * as modshop from './modshop.js';
@@ -202,6 +202,7 @@ const W_MODEL = { Fists: null, Bat: 'bat', Pistol: 'pistol', SMG: 'smg', Shotgun
   LMG: 'lmg', Minigun: 'minigun', Flamethrower: 'flamer', 'Grenade Launcher': 'launcher', 'Sticky Bomb': 'sticky', Machete: 'machete', 'Golf Club': 'golfclub', Taser: 'taser', Raygun: 'raygun' };
 const TWO_HANDED = new Set(['SMG', 'Shotgun', 'Rifle', 'Sniper', 'RPG', 'Auto Shotgun', 'Carbine', 'Marksman Rifle', 'LMG', 'Minigun', 'Flamethrower', 'Grenade Launcher']);
 for (const w of WEAPONS) { w.model = W_MODEL[w.name]; w.long = TWO_HANDED.has(w.name); }
+setWeaponModels(W_MODEL);
 gunmods.applyStats(WEAPONS); // (gun store parts change mag / spread / range / damage / scope: src/gunmods.js)
 const pickOne = (a) => a[(Math.random() * a.length) | 0];
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100; const r3 = (n) => Math.round(n * 1000) / 1000;
@@ -329,7 +330,7 @@ ui.setTurfs(GANGS);
 // the weapon wheel (src/wheel.js), with the drug stash as one of its cards
 const wheel = createWheel({ weapons: WEAPONS, current: () => me.weapon, owned: (i) => me.owned.has(i), ammo: (i) => ammoOf(i), unlimited: UNLIMITED_AMMO, equip: (i) => selectWeapon(i),
   take: (i) => takeDrug(i), closed: () => { wheelOpen = false; }, sound: (k) => fx.soundUi(k), wardrobe: () => wardrobeItems(), wear: (id) => wearToggle(id),
-  parts: (i) => (gunmods.fits(WEAPONS[i].model) ? gunmods.describe(WEAPONS[i].model, gunmods.code(i)) : ''), armor: () => me.armor, skey,
+  code: (i) => gunmods.code(i), parts: (i) => (gunmods.fits(WEAPONS[i].model) ? gunmods.describe(WEAPONS[i].model, gunmods.code(i)) : ''), armor: () => me.armor, skey,
   radio: () => { const st = currentStation(); return { can: !!me.veh && !me.veh.T.bike, name: st.name, sub: st.sub || '' }; }, nextRadio: () => { if (me.veh && !me.veh.T.bike) nextStation(); } });
 const vehById = new Map(vehicles.map((v) => [v.id, v]));
 const remotes = new Map();
@@ -711,7 +712,7 @@ function startAmmo() {
 }
 function refreshWeaponHud() {
   const w = WEAPONS[me.weapon], a = ammoOf(me.weapon);
-  ui.setWeapon(w.name, w.melee ? '' : w.inf ? '∞' : w.grenade ? `× ${UNLIMITED_AMMO ? '∞' : a.mag + a.res}${w.sticky && stickies.length ? ` · ${stickies.length} set` : ''}` : me.reloadT > 0 ? 'Reloading…' : `${a.mag} / ${UNLIMITED_AMMO ? '∞' : a.res}`);
+  ui.setWeapon(w.name, w.melee ? '' : w.inf ? '∞' : w.grenade ? `× ${UNLIMITED_AMMO ? '∞' : a.mag + a.res}${w.sticky && stickies.length ? ` · ${stickies.length} set` : ''}` : me.reloadT > 0 ? 'Reloading…' : `${a.mag} / ${UNLIMITED_AMMO ? '∞' : a.res}`, gunmods.code(me.weapon));
 }
 function startReload() {
   const w = WEAPONS[me.weapon], a = ammoOf(me.weapon);
@@ -868,7 +869,7 @@ async function startGame(id) {
   ui.el.menu.hidden = true; ui.el.menu.classList.remove('leaving', 'gone', 'picking');
   // the (hidden) camera hangs high over your spawn looking straight down, where the spawn camera starts
   camera.clearViewOffset(); camera.position.set(sp.x, SPAWN_STEPS[0], sp.z + SPAWN_STEPS[0] * 0.12); camera.lookAt(sp.x, 0, sp.z);
-  prewarmShaders();
+  prewarmShaders(); warmWeaponPics();
   const pics = new Promise((r) => setTimeout(r, 22000)); // the pictures always get ~22 s, longer if the streets still aren't in
   lateCars.then(async () => { for (let i = 0; i < carTypeCount(); i++) if (warmCarType(i)) await new Promise((r) => setTimeout(r, 0)); prewarmCars(); }); // (each car type's one-off set-up behind the pictures, not on the street)
   await Promise.race([W.preload(sp.x, sp.z, 260, loadProgress).catch((e) => console.warn('preload', e)), new Promise((r) => setTimeout(r, 90000))]); // (the pictures stay up while the streets load; never for ever)
@@ -1367,7 +1368,7 @@ net.handlers.event = (e) => {
       break;
     case 'kill': { // (sent by the one who died: the line must carry their own name, and it's only our murder if we hurt them just now)
       const n = net.players[e.from]?.n, t = String(e.text || '').slice(0, 80), ic = Number.isInteger(e.k) ? killIcon(e.k) : null;
-      if (n && ic && t.endsWith(' killed ' + n) && t.length > n.length + 8) ui.addKill(t.slice(0, -(n.length + 8)), ic, n, e.ku === net.uid); // (with the weapon's icon)
+      if (n && ic && t.endsWith(' killed ' + n) && t.length > n.length + 8) ui.addKill(t.slice(0, -(n.length + 8)), ic, n, e.ku === net.uid, killLook(e.ku, e.k)); // (with the weapon's icon)
       else if (n) ui.addFeed(t.startsWith(n + ' ') || t.endsWith(' ' + n) ? t : `${n} died`);
       if (e.ku === net.uid && performance.now() - (remotes.get(e.from)?.myHitAt || -1e9) < 15000) { report('kill'); lstats.add('pk'); }
       break;
@@ -2194,7 +2195,7 @@ function die() {
   ragdoll(me.ch, imp, { dead: true, net: true }); // (net: other screens rebuild the same fall from s[21] / s[22])
   fx.bloodPool(me.x, me.z, 1.6);
   const text = !me.lastBy || me.lastByUid === net.uid ? `${me.name} died` : `${me.lastBy} killed ${me.name}`, kc = killCode();
-  if (kc !== null && text !== `${me.name} died`) ui.addKill(me.lastBy, killIcon(kc), me.name, true); else ui.addFeed(text);
+  if (kc !== null && text !== `${me.name} died`) ui.addKill(me.lastBy, killIcon(kc), me.name, true, killLook(me.lastByUid, kc)); else ui.addFeed(text);
   sendEvent('kill', kc !== null ? { text, ku: me.lastByUid, k: kc } : { text, ku: me.lastByUid });
   if (me.lastByUid && performance.now() - (me.lastByAt || 0) < 20000) bounty.onMyDeath(me.lastByUid, me.lastBy); // a contract on us: the killer collects it
   if (me.lastByUid && performance.now() - (me.lastByAt || 0) < 20000) crews.onMyDeath(me.lastByUid); // at war: their crew scores the kill
@@ -2213,6 +2214,7 @@ function killCode() {
   if (kd === 'fire') return w && (w.flame || w.molotov) ? r.weapon : 92;
   return r.vehObj?.T?.mil ? 91 : r.weapon;
 }
+const killLook = (uid, k) => (uid === net.uid ? gunmods.code(k) : remotes.get(uid)?.weapon === k ? remotes.get(uid).gm || 0 : 0); // (the killer's gun as fitted, if it's still in their hands)
 const killIcon = (k) => (k === 90 ? 'car' : k === 91 ? 'boom' : k === 92 ? 'fire' : WEAPONS[k]?.name || null);
 // Out of a helicopter in the air (dead, or bailing out): the body starts up there beside it, not on the ground below.
 function fallFrom(v) {
@@ -2894,16 +2896,16 @@ function meleeLand(n, mv, low) {
   }
   fx.soundSwish(w.kind === 'bat'); // nothing there
 }
-const nadeGeo = new THREE.SphereGeometry(0.15, 6, 5), glGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.1, 8).rotateX(Math.PI / 2);
+const nadeGeo = new THREE.SphereGeometry(0.15, 6, 5);
 const rocketGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.8, 8).rotateX(Math.PI / 2), bottleGeo = new THREE.CylinderGeometry(0.07, 0.09, 0.3, 8);
 // g.kind: 'nade' (bounces, NADE_FUSE s fuse) | 'molotov' (smashes and burns) | 'rocket' (flies straight, blows on contact)
 // | 'gl' (a launcher round: an arc, blows on contact) | 'sticky' (sticks where it lands, G sets it off)
 const NADE_FUSE = 4; // 0.9.00: a longer fuse (was 2.4 s)
 function spawnNade(g) {
   g.kind = g.kind || 'nade';
-  g.m = g.kind === 'shell' || g.kind === 'missile' ? mil.shotMesh(g.kind) : g.kind === 'gl' ? new THREE.Mesh(glGeo, mat(0x4a5a2a)) : weaponModel(g.kind === 'rocket' ? 'rocket' : g.kind === 'molotov' ? 'molotov' : g.kind === 'sticky' ? 'sticky' : 'grenade') || new THREE.Mesh(g.kind === 'rocket' ? rocketGeo : g.kind === 'molotov' ? bottleGeo : nadeGeo, mat(g.kind === 'sticky' ? 0x8a7a5a : 0x2e7d32));
+  g.m = g.kind === 'shell' || g.kind === 'missile' ? mil.shotMesh(g.kind) : weaponModel(g.kind === 'gl' ? 'gl' : g.kind === 'rocket' ? 'rocket' : g.kind === 'molotov' ? 'molotov' : g.kind === 'sticky' ? 'sticky' : 'grenade') || new THREE.Mesh(g.kind === 'rocket' ? rocketGeo : g.kind === 'molotov' ? bottleGeo : nadeGeo, mat(g.kind === 'sticky' ? 0x8a7a5a : 0x2e7d32));
   g.m.position.set(g.x, g.y, g.z);
-  if (g.kind === 'rocket' || g.kind === 'shell' || g.kind === 'missile') g.m.lookAt(g.m.position.x + g.vx, g.m.position.y + g.vy, g.m.position.z + g.vz);
+  if (g.kind === 'rocket' || g.kind === 'shell' || g.kind === 'missile' || g.kind === 'gl') g.m.lookAt(g.m.position.x + g.vx, g.m.position.y + g.vy, g.m.position.z + g.vz);
   scene.add(g.m); grenades.push(g);
 }
 function throwGrenade(kind = 'nade') {
@@ -4659,7 +4661,7 @@ garage.initGarage({ othersCar, spawn: (ti, c, label) => deliverCar(ti, label, c)
   scrap: (v) => { if (me.veh === v) ejectMe(); if (v.id[0] === 'k') takenSpots.add(v.id); removeVehicle(v.id); resetVehicle(v); }, // sold or put away: gone from the street
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }) });
-initThumbs(renderer, scene); initFurnThumbs(renderer, scene); initWeaponThumbs(renderer, scene);
+initThumbs(renderer, scene); initFurnThumbs(renderer, scene); initWeaponThumbs(renderer);
 ebikes.initEbikes({ scene, vehicles: () => vehicles, add: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }, remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, make: makeVehicle, newId, myVeh: () => (me.seat ? null : me.veh), writeVeh });
 // ---- clothing store: Tim's Threads (outfits, a barber, tattoos and masks)
 const COLS = [['White', 0], ['Black', 1], ['Grey', 2], ['Navy', 4], ['Blue', 5], ['Red', 7], ['Maroon', 8], ['Green', 9], ['Olive', 10], ['Khaki', 11], ['Brown', 12], ['Gold', 14], ['Orange', 15], ['Pink', 16], ['Purple', 17], ['Teal', 18]];
@@ -4943,10 +4945,10 @@ function shopMapShow(m) {
 // the picture beside the shop list: the gun on the row you're on (it.pic: its model in weapons.glb)
 function shopPic(it) {
   const box = document.getElementById('shopPic'); if (!box) return;
-  const want = it?.pic || ''; box.dataset.k = want;
+  const want = it?.pic || '', code = it?.picCode ?? gunmods.code(WEAPONS.findIndex((w) => w.model === want)), key = `${want}|${code}`; box.dataset.k = key; // (your own gun, with what's on it)
   if (!want) { box.hidden = true; return; }
-  const show = (url) => { if (box.dataset.k !== want || !url) return; box.querySelector('img').src = url; box.querySelector('b').textContent = it.picName || ''; box.hidden = false; };
-  const url = weaponThumb(want, show); if (url) show(url); else box.hidden = true;
+  const show = (url) => { if (box.dataset.k !== key || !url) return; box.querySelector('img').src = url; box.querySelector('b').textContent = it.picName || ''; box.hidden = false; };
+  show(weaponThumb(want, show, code));
 }
 // the shop / choice menus by keyboard, GTA V style: up / down picks a row, Enter takes it
 function shopKey(e) {
