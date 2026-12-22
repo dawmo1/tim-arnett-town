@@ -513,6 +513,7 @@ const ICON = {
   bank: svg('<path fill="#fff" d="M12 2.8 21 7.4v1.8H3V7.4z"/><rect x="5" y="10.4" width="2.4" height="7" fill="#fff"/><rect x="10.8" y="10.4" width="2.4" height="7" fill="#fff"/><rect x="16.6" y="10.4" width="2.4" height="7" fill="#fff"/><rect x="3" y="18.4" width="18" height="2.4" rx=".6" fill="#fff"/>'),
   chart: svg('<path fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3.5 17.5 9 11.6l3.6 3.4 7.6-8.6"/><path fill="#fff" d="M15.4 5.6h5.4V11z"/><path fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.4" d="M3.5 20.5h17"/>'),
   map: svg('<path fill="rgba(255,255,255,.55)" d="M3 6.2 8.6 4l6.8 2.4L21 4.2v13.6L15.4 20l-6.8-2.4L3 19.8z"/><path fill="#fff" d="M8.6 4v13.6L3 19.8V6.2zM21 4.2v13.6L15.4 20V6.4z"/><path fill="#e5484d" d="M12 7.2a3 3 0 0 1 3 3c0 2.2-3 5.4-3 5.4s-3-3.2-3-5.4a3 3 0 0 1 3-3z"/><circle cx="12" cy="10.2" r="1.1" fill="#fff"/>'),
+  wx: svg('<circle cx="9" cy="9" r="4.2" fill="#ffd84a"/><path fill="#fff" d="M8.2 19.4a4 4 0 0 1-.4-8 5.4 5.4 0 0 1 10.4 1.2 3.5 3.5 0 0 1-.6 6.8z"/>'),
   bell: svg('<path fill="#fff" d="M12 3.2c3.3 0 5.6 2.5 5.6 5.8v3.6l1.7 3c.3.6-.1 1.3-.8 1.3H5.5c-.7 0-1.1-.7-.8-1.3l1.7-3V9c0-3.3 2.3-5.8 5.6-5.8z"/><path fill="#fff" d="M9.6 18.6h4.8a2.4 2.4 0 0 1-4.8 0z"/>'),
   wrench: svg('<g fill="none" stroke="#fff" stroke-linecap="round"><path stroke-width="3.4" d="M12.4 11.6 5.6 18.4"/><path stroke-width="3" d="M19 8.6A4.1 4.1 0 1 1 15.4 5"/></g>'),
 };
@@ -531,6 +532,7 @@ const APPS = [
   { name: 'Bank', icon: 'bank', bg: 'linear-gradient(160deg, #4f8ee0, #1f4e8c)', act: () => web.openWeb('bank', null, 'phone') }, // the bank site (src/web/sites/bank.js)
   { name: 'BargeX', icon: 'chart', bg: 'linear-gradient(160deg, #2bd17e, #0f2a4a)', act: () => web.openWeb('stocks', null, 'phone') }, // stocks, bonds, crypto (src/web/sites/stocks.js; its own 18+ check in story mode)
   { name: 'Map', icon: 'map', bg: 'linear-gradient(160deg, #7ad0ff, #2f7de1)', act: () => { close(); ctx.map?.(); } }, // the big map (main.js openPause('map'))
+  { name: 'Weather', icon: 'wx', bg: 'linear-gradient(160deg, #6fb8f5, #1f5fae)', act: () => web.openWeb('weather', null, 'phone') }, // now and the next few hours (src/web/sites/weather.js)
   { name: 'Alerts', icon: 'bell', bg: 'linear-gradient(160deg, #ff7a6b, #d6283a)', badge: () => notify.unread(), act: alertsApp }, // the notification centre (src/notify.js)
   ...(STORY ? [] : [{ name: 'Beats', icon: 'beat', bg: 'linear-gradient(160deg, #ffd84a, #6b8f1f)', act: () => web.openWeb('cornloops', null, 'phone') }]), // Cornfield Loops, the beat maker (src/web/sites/cornloops.js; online only)
   ...(STORY ? [] : [{ name: 'Spudify', icon: 'spud', bg: 'linear-gradient(160deg, #c77dff, #3a0f5c)', act: () => web.openWeb('spudify', null, 'phone') }]), // Spudify, post beats and get $5 a listen (src/web/sites/spudify.js; online only)

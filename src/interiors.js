@@ -295,6 +295,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     spot(-4.2, D2 - 2.6, 1.5, 'darts');
     seat(-2.6, D2 - 1.2, Math.PI + 0.6, 'chat');
     // jukebox in the back corner
+    store.juke = [-W2 + 2.6, D2 - 0.6]; // (where its music comes from: main.js, radio.js)
     box(g, 0x5d2f1a, 0.9, 1.5, 0.6, -W2 + 2.6, 0.75, D2 - 0.45); box(g, 0, 0.7, 0.9, 0.02, -W2 + 2.6, 0.95, D2 - 0.76, basic(0xff7a2a)); box(g, 0, 0.8, 0.08, 0.03, -W2 + 2.6, 1.45, D2 - 0.77, basic(0x40c4ff));
     cb(-W2 + 2.6, D2 - 0.45, 1, 0, 0.5, 0.35, 1.6);
     // neon beer signs: back wall, left wall, over the back bar, and OPEN in the window
@@ -529,6 +530,7 @@ function fitBar(g, store, w, d, ins, CH, cb, spot, seat, person) {
   spot(dartX, D2 - 2.6, 1.5, 'darts');
   seat(dartX + 1.4, D2 - 1.2, Math.PI + 0.6, 'chat');
   // the jukebox in the back corner on the bar's side, the restrooms' door between it and the darts
+  store.juke = [W2 - 0.9, D2 - 0.6]; // (where its music comes from: main.js, radio.js)
   box(g, 0x5d2f1a, 0.9, 1.5, 0.6, W2 - 0.9, 0.75, D2 - 0.45); box(g, 0, 0.7, 0.9, 0.02, W2 - 0.9, 0.95, D2 - 0.76, basic(0xff7a2a)); box(g, 0, 0.8, 0.08, 0.03, W2 - 0.9, 1.45, D2 - 0.77, basic(0x40c4ff));
   cb(W2 - 0.9, D2 - 0.45, 1, 0, 0.5, 0.35, 1.6);
   const r0 = dartX + 2.2, r1 = W2 - 1.5;

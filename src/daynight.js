@@ -37,21 +37,29 @@ const SKY = { // night is a deep blue, not black, so you can still see the stree
   night: { top: C(0x060d24), bot: C(0x22325a) },
   storm: { top: C(0x4a5260), bot: C(0x7d8794) },
 };
-const WEATHERS = ['clear', 'clear', 'clear', 'cloudy', 'cloudy', 'rain', 'rain', 'storm', 'fog', 'clear', 'cloudy', 'snow'];
 const hash = (n) => { let x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-// by the season (Phase 10, ACT-27, real date in Central time): no snow from April to October (it rains instead),
-// the old mix in November and March, and in December-February snow is common, with whole snow days (about one in five)
-// on which it snows all day. Every game works out the same forecast from the clock.
-const WINTER = ['clear', 'cloudy', 'cloudy', 'snow', 'snow', 'clear', 'fog', 'snow', 'cloudy', 'clear', 'snow', 'rain'];
+// The weather by the season (real date, Central time): the same for everyone, worked out from the clock. A spell lasts
+// 18 real minutes (half a game day; it changed every 6 until 2026-12-22) and two spells running are never opposites:
+// a clear one doesn't turn straight into a storm, it clouds over first.
+const SPELL = 1080000;
+const SEASON = {
+  // December-February: snow is common, with whole snow days (about one in five) on which it snows all day
+  winter: ['clear', 'cloudy', 'cloudy', 'snow', 'snow', 'clear', 'fog', 'snow', 'cloudy', 'clear', 'snow', 'rain'],
+  spring: ['clear', 'clear', 'cloudy', 'cloudy', 'rain', 'rain', 'storm', 'fog', 'clear', 'cloudy', 'rain', 'storm'],
+  summer: ['clear', 'clear', 'clear', 'clear', 'cloudy', 'cloudy', 'rain', 'storm', 'storm', 'clear', 'clear', 'cloudy'],
+  fall: ['clear', 'clear', 'clear', 'cloudy', 'cloudy', 'rain', 'fog', 'fog', 'clear', 'cloudy', 'rain', 'clear'],
+};
+const seasonOf = (nowMs) => { const m = new Date(nowMs - 21600000).getUTCMonth(); return m === 11 || m <= 1 ? 'winter' : m <= 4 ? 'spring' : m <= 7 ? 'summer' : 'fall'; };
+const rawAt = (p, nowMs) => { const L = SEASON[seasonOf(nowMs)]; return L[Math.floor(hash(p + 0.5) * L.length)]; };
+const WETW = (w) => w === 'rain' || w === 'storm' || w === 'snow';
 export function weatherAt(nowMs) {
-  const p = Math.floor(nowMs / 1000 / 360), m = new Date(nowMs - 21600000).getUTCMonth(), u = hash(p);
-  if (m === 11 || m <= 1) {
-    if (hash(Math.floor((nowMs - 21600000) / 86400000) * 0.37 + 5) < 0.2) return u < 0.85 ? 'snow' : 'cloudy'; // a snow day
-    return WINTER[Math.floor(u * WINTER.length)];
-  }
-  const w = WEATHERS[Math.floor(u * WEATHERS.length)];
-  return w === 'snow' && m >= 3 && m <= 9 ? 'rain' : w;
+  const p = Math.floor(nowMs / SPELL);
+  if (snowDay(nowMs)) return hash(p) < 0.85 ? 'snow' : 'cloudy';
+  const w = rawAt(p, nowMs);
+  return (WETW(w) && rawAt(p - 1, nowMs - SPELL) === 'clear') || (w === 'clear' && WETW(rawAt(p - 1, nowMs - SPELL))) ? 'cloudy' : w;
 }
+// the spells to come (the phone's weather app): [{ t: starts (ms), w, hour: the game clock then }]
+export function forecast(nowMs, n = 8) { const out = [], p = Math.floor(nowMs / SPELL); for (let i = 0; i < n; i++) { const t = (p + i) * SPELL, at = Math.max(t, nowMs); out.push({ t: at, w: weatherAt(t + 1000), hour: todAt(at) * 24 }); } return out; }
 export const snowDay = (nowMs) => { const m = new Date(nowMs - 21600000).getUTCMonth(); return (m === 11 || m <= 1) && hash(Math.floor((nowMs - 21600000) / 86400000) * 0.37 + 5) < 0.2; };
 
 // The sky also lights the world: a tiny copy of the sky (plus the ground's bounce color) is turned into

@@ -27,6 +27,7 @@ import './sites/spudify.js'; // Spudify: post beats, $5 a listen (beats.js; onli
 import './sites/bettendorf.js'; // BETtendorf Sportsbook (book.js; 18+) // Moonbarge: player meme coins (memecoins.js)
 import './sites/tattler.js';
 import './sites/bridge.js';
+import './sites/weather.js'; // QC Weather: now and the spells to come (daynight.js forecast)
 import './sites/dale.js';
 import './sites/arnett2028.js';
 import './sites/dynasty.js';

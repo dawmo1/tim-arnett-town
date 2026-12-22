@@ -1,12 +1,16 @@
 // All game sound: recorded CC0 samples (assets/sfx, sources in docs/audio-credits.md), with the old synthesized
 // sounds kept as the fallback until a file has loaded (or if it fails to).
 //
-// Graph:  one-shots / loops -> world bus -> underwater low-pass -> master (the volume setting) -> limiter -> speakers
-//         ambience -> indoor low-pass -> world bus          UI blips -> master
+// Graph:  one-shots / loops -> fx bus (-> the room's reverb) -> world bus (Effects) -> underwater low-pass -> master (Volume)
+//         -> limiter -> speakers.  ambience -> indoor low-pass -> world bus   UI blips (Effects) -> master
+//         car radio (Radio) -> underwater low-pass          music the player makes on the phone (Music) -> master
 // Positional sounds take an x/z: distance fades them (and dulls them, and delays far gunshots by the speed of
 // sound), the camera's facing pans them, and looping emitters (traffic, trains, sirens, fires) get a doppler shift.
 
+import { TAKES } from './sfxlevels.js';
+
 let ac = null, noise = null, volume = 1;
+let fxBus = null, radioBus = null, tuneBus = null; const mix = { sfx: 1, radio: 1, music: 1 };
 let master = null, limiter = null, world = null, uiBus = null, ambBus = null, ambLp = null, muffle = null, muffled = false;
 const MARGIN = 0.1; // loops are stored with 0.1 s of wrap-around padding at both ends (see docs/audio-credits.md)
 
@@ -32,11 +36,11 @@ const WEATHER = { thunder: 4 };
 const WEATHER_LOOPS = ['amb_rain', 'amb_rainheavy', 'amb_rainroof'];
 // seamless loops: name -> loop length in seconds (assets/sfx/<name>.mp3)
 const LOOPS = { amb_rain: 19.9959, amb_rainheavy: 12.0147, amb_rainroof: 16.0283, amb_wind: 24.0154, amb_city: 23.9754, amb_river: 19.9755, amb_crowd: 24.0066,
-  amb_birds: 7.2478, amb_work: 9.9744, amb_under: 15.9865, amb_fire: 8.0294, eng_car_idle: 3.0201, eng_car_hi: 2.9784, eng_sport_idle: 2.9812, eng_sport_hi: 2.7853,
-  eng_muscle_idle: 3.0182, eng_muscle_hi: 2.4037, eng_truck_idle: 3.0006, eng_truck_hi: 3.9934, eng_bike_idle: 3.0269, eng_bike_hi: 2.0006, eng_scooter: 1.99,
+  amb_birds: 7.2478, amb_work: 9.97435, amb_under: 15.9865, amb_fire: 8.0294, eng_car_idle: 3.0201, eng_car_hi: 2.9784, eng_sport_idle: 2.9812, eng_sport_hi: 2.7853,
+  eng_muscle_idle: 3.01815, eng_muscle_hi: 2.4037, eng_truck_idle: 3.0006, eng_truck_hi: 3.9934, eng_bike_idle: 3.0269, eng_bike_hi: 2.0006, eng_scooter: 1.99,
   eng_heli: 4.9778, eng_plane: 3.9722, eng_boat: 4.0144, eng_loco: 4.0176, train_roll: 8.0032, xing_bell: 3.7909, siren_wail: 10.094, siren_yelp: 3.0329,
-  siren_hilo: 2.8466, car_alarm: 6.0, loop_squeal: 4.0185, loop_scrape: 2.987, loop_freewheel: 2.9794,
-  eng_v8_idle: 3.077, eng_v8_hi: 2.4537, eng_diesel: 3.0102, eng_outboard: 2.8768, eng_jet: 5.2321, eng_tractor_idle: 2.9894, eng_tractor_hi: 2.9724,
+  siren_hilo: 2.8466, car_alarm: 6.00005, loop_squeal: 4.0185, loop_scrape: 2.987, loop_freewheel: 2.97942,
+  eng_v8_idle: 3.077, eng_v8_hi: 2.4537, eng_diesel: 3.0102, eng_outboard: 2.8768, eng_jet: 5.23205, eng_tractor_idle: 2.9894, eng_tractor_hi: 2.9724,
   roll_gravel: 3.8384, roll_road: 5.0744 };
 const CORE_LOOPS = ['amb_wind', 'amb_city', 'amb_river', 'amb_crowd', 'amb_birds', 'amb_under', 'siren_wail', 'siren_yelp', 'loop_squeal',
   'eng_car_idle', 'eng_car_hi'];
@@ -72,7 +76,7 @@ function want(name) {
   loading[name] = true;
   if (LOOPS[name]) { queue.push(() => fetchBuf(`assets/sfx/${name}.mp3`).then((b) => { bufs[name] = b; }).catch(() => {})); pump(); return; }
   const n = CORE[name] || LAZY[name] || WEATHER[name]; if (!n) return;
-  for (let i = 1; i <= n; i++) queue.push(() => fetchBuf(`assets/sfx/${name}_${i}.mp3`).then((b) => { (bufs[name] ||= []).push(b); }).catch(() => {}));
+  for (let i = 1; i <= n; i++) queue.push(() => fetchBuf(`assets/sfx/${name}_${i}.mp3`).then((b) => { b.lvl = Math.pow(10, (TAKES[name]?.[i - 1] || 0) / 20); (bufs[name] ||= []).push(b); }).catch(() => {}));
   pump();
 }
 function loadCore() { for (const k of Object.keys(CORE)) want(k); for (const k of CORE_LOOPS) want(k); idle.push(...Object.keys(LAZY)); idleOn = true; pump(); }
@@ -81,15 +85,21 @@ export const sfxLoaded = () => Object.keys(bufs); // (for checks)
 // ---------- graph ----------
 function graph() {
   if (master) return;
-  limiter = ac.createDynamicsCompressor(); // a brick-wall-ish limiter so stacked gunfire and explosions never clip
-  limiter.threshold.value = -9; limiter.knee.value = 4; limiter.ratio.value = 14; limiter.attack.value = 0.002; limiter.release.value = 0.18;
-  master = ac.createGain(); master.gain.value = volume * 0.8;
+  // a true safety limiter (review AUD-13: at -9 dB it pumped the whole mix on every shot, and added 4 dB of its own)
+  limiter = ac.createDynamicsCompressor();
+  limiter.threshold.value = -2; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.001; limiter.release.value = 0.08;
+  master = ac.createGain(); master.gain.value = volume;
   muffle = ac.createBiquadFilter(); muffle.type = 'lowpass'; muffle.frequency.value = 22000;
-  world = ac.createGain(); uiBus = ac.createGain(); ambBus = ac.createGain();
+  world = ac.createGain(); fxBus = ac.createGain(); uiBus = ac.createGain(); ambBus = ac.createGain(); radioBus = ac.createGain(); tuneBus = ac.createGain();
+  fxBus.connect(world); radioBus.connect(muffle); tuneBus.connect(master); applyMix();
   ambLp = ac.createBiquadFilter(); ambLp.type = 'lowpass'; ambLp.frequency.value = 22000;
   ambBus.connect(ambLp); ambLp.connect(world); world.connect(muffle); muffle.connect(master); uiBus.connect(master); master.connect(limiter); limiter.connect(ac.destination);
 }
-function out() { graph(); return world; }
+function applyMix() { if (!master) return; const t = ac.currentTime; world.gain.setTargetAtTime(mix.sfx, t, 0.02); uiBus.gain.setTargetAtTime(mix.sfx, t, 0.02); radioBus.gain.setTargetAtTime(mix.radio, t, 0.02); tuneBus.gain.setTargetAtTime(mix.music, t, 0.02); }
+// Settings: Effects, Radio and Music each 0..1 under the main Volume (review AUD-10)
+export function setMix(m) { for (const k of ['sfx', 'radio', 'music']) if (Number.isFinite(m[k])) mix[k] = Math.max(0, Math.min(1, m[k])); applyMix(); if (musicOn) fadeMusic(); }
+export const radioOut = () => (ac ? (graph(), radioBus) : null);
+function out() { graph(); return fxBus; }
 export function setUnderwater(on) {
   if (on === muffled || !ac || !master) return;
   muffled = on;
@@ -106,7 +116,7 @@ export function deafen(secs = 5) {
     o.connect(g); g.connect(uiBus); o.start(t); o.stop(t + secs + 0.1);
   }
 }
-export function setVolume(v) { volume = v; if (master) master.gain.value = v * 0.8; if (musicOn) fadeMusic(); }
+export function setVolume(v) { volume = v; if (master) master.gain.value = v; if (musicOn) fadeMusic(); }
 // tabbed out: silence (engine and ambience loops would otherwise drone on, frozen at their last level)
 export function suspendAudio(on) { if (!ac) return; (on ? ac.suspend() : ac.resume()).catch(() => {}); }
 export function unlockAudio() {
@@ -122,7 +132,7 @@ export function unlockAudio() {
 export const audio = () => ({ ac, noise, out: ac ? out() : null });
 // the UI bus (not muffled underwater, not positional; the master volume still applies): music the player makes on the
 // phone (src/beatsynth.js: the beat maker and the streaming site)
-export const uiOut = () => (ac ? (graph(), uiBus) : null);
+export const uiOut = () => (ac ? (graph(), tuneBus) : null);
 
 // ---------- listener: the camera ----------
 let cam = null; const L = { x: 0, z: 0, rx: 1, rz: 0, vx: 0, vz: 0, t: 0 };
@@ -144,7 +154,36 @@ function listen() {
 // room's own footprint (the clerk, your own shots, a guard), muffled in a room at street level (a walk-in store, a hall).
 const SPLIT = 30, CUT_D = 1e6;
 let aRoom = null, aStreet = 0, srcY = null;
-export function setAudioRoom(R, streetY = 0) { aRoom = R || null; aStreet = streetY; }
+export function setAudioRoom(R, streetY = 0) { R ||= null; if (R !== aRoom) { aRoom = R; setVerb(R); } aStreet = streetY; }
+// ---------- the room's own echo (review AUD-IDEA-1) ----------
+// Everything you hear in a room also goes through a short reverb made for it: from the room's size and what it's lined
+// with (a tiled hall or a concrete vault rings, a home's carpets and curtains don't). The impulse is decaying noise made
+// here, no files; outdoors nothing is connected, so it costs nothing there.
+// kind -> [seconds, brightness (low-pass Hz), level]
+const VERB = { home: [0.35, 2600, 0.12], casino: [0.8, 3800, 0.16], bar: [0.45, 2800, 0.14], hall: [1.5, 4200, 0.26], bowl: [1.1, 4200, 0.22], heistvault: [1.7, 3000, 0.34], biz: [0.9, 3400, 0.22], modshop: [1.0, 3800, 0.24], safehouse: [0.5, 2600, 0.16], gbc: [0.7, 3200, 0.18] };
+let verb = null, verbKey = '';
+function setVerb(R) {
+  if (!ac || !master) { verbKey = ''; return; }
+  let V = null;
+  if (R) {
+    const area = R.w > 0 && R.d > 0 ? R.w * R.d : 60, big = Math.min(1.8, Math.sqrt(area / 120));
+    V = VERB[R.kind] || [0.4 + 0.3 * big, 3200, 0.14];
+    if (R.kind === 'home' && /garage|hangar/i.test(String(R.name || R.part || ''))) V = [0.9, 3800, 0.24];
+  }
+  const key = V ? V.join() : '';
+  if (key === verbKey) return;
+  verbKey = key;
+  if (verb) { const o = verb; verb = null; o.g.gain.setTargetAtTime(0, ac.currentTime, 0.05); setTimeout(() => { try { fxBus.disconnect(o.c); o.g.disconnect(); } catch { /* gone */ } }, 400); }
+  if (!V) return;
+  const [secs, hz, lvl] = V, n = Math.floor(ac.sampleRate * secs), buf = ac.createBuffer(2, n, ac.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c); let lp = 0; const k = 1 - Math.exp(-2 * Math.PI * hz / ac.sampleRate);
+    for (let i = 0; i < n; i++) { const x = (Math.random() * 2 - 1) * Math.exp(-6.9 * i / n); lp += (x - lp) * k * (1 - 0.6 * i / n); d[i] = lp; }
+    for (const [ms, a] of [[7, 0.5], [13, 0.4], [21, 0.32], [34, 0.22]]) { const j = Math.floor((ms + c * 1.7) * 0.001 * ac.sampleRate); if (j < n) d[j] += a; } // (the first bounces off the walls)
+  }
+  const c = ac.createConvolver(), g = ac.createGain(); c.buffer = buf; g.gain.value = lvl * 2; fxBus.connect(c); c.connect(g); g.connect(world);
+  verb = { c, g };
+}
 export function soundY(y) { srcY = Number.isFinite(y) ? y : null; } // (call soundY(null) after)
 export const roomCheck = (x, z, y) => { listen(); return place(x, z, 0, 0, y).d; }; // (for checks: the distance a sound there is played at; 1e6 = not heard)
 function inRoom(R, x, z) {
@@ -194,10 +233,11 @@ function sample(name, vol, o = {}) {
   if (vol <= 0.004) return true;
   if (voices > VOICE_MAX && vol < 0.08) return true; // (a crowded mix drops its quiet extras: review AUD-14)
   const s = ac.createBufferSource(), g = ac.createGain();
-  s.buffer = list[(Math.random() * list.length) | 0];
+  let pick = (Math.random() * list.length) | 0; if (list.length > 1 && pick === lastTake.get(name)) pick = (pick + 1) % list.length; lastTake.set(name, pick); // (never the same take twice running)
+  const buf = s.buffer = list[pick], lvl = trim(name) * (buf.lvl || 1);
   track(name, s, g);
   s.playbackRate.value = (o.rate || 1) * (o.exact ? 1 : 0.95 + Math.random() * 0.1);
-  g.gain.value = vol * trim(name);
+  g.gain.value = vol * lvl;
   let n = s;
   if (cut) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; n.connect(f); n = f; }
   n.connect(g); n = g;
@@ -206,7 +246,7 @@ function sample(name, vol, o = {}) {
   if (o.send > 0.01) { const eg = ac.createGain(); eg.gain.value = o.send; g.connect(eg); eg.connect(echo()); }
   const t = ac.currentTime + t0;
   s.start(t, o.offset || 0);
-  if (o.dur) { g.gain.setValueAtTime(vol * trim(name), t + o.dur * 0.7); g.gain.linearRampToValueAtTime(0, t + o.dur); s.stop(t + o.dur + 0.02); }
+  if (o.dur) { g.gain.setValueAtTime(vol * lvl, t + o.dur * 0.7); g.gain.linearRampToValueAtTime(0, t + o.dur); s.stop(t + o.dur + 0.02); }
   return true;
 }
 // Voice cap (review AUD-14: 117 one-shots at once were seen in a pile-up): every one-shot is counted until it ends; past
@@ -214,6 +254,7 @@ function sample(name, vol, o = {}) {
 // short with a quick fade when a new one starts.
 const VOICE_MAX = 48, PER_NAME = 4, CAPPED = new Set(['crash', 'metal', 'glass', 'bullet', 'punch', 'ric', 'casing']);
 let voices = 0;
+const lastTake = new Map();
 const byName = new Map();
 function track(name, s, g) {
   voices++;
@@ -285,6 +326,7 @@ export function setMusic(on) {
   if (!music) {
     if (!on) return;
     music = new Audio('assets/music/menu.mp3'); music.loop = true; music.volume = 0;
+    music.addEventListener('timeupdate', () => { if (music.currentTime > 418.9) music.currentTime = 0.43; }); // (the file ends in 6 s of silence: straight back to the first note)
     // browsers block sound until the first click or key press
     const kick = () => { if (musicOn && music.paused) music.play().catch(() => {}); };
     addEventListener('pointerdown', kick); addEventListener('keydown', kick);
@@ -295,7 +337,7 @@ export function setMusic(on) {
 function fadeMusic() {
   clearInterval(musicFade);
   if (!music) return;
-  const target = musicOn ? Math.min(1, 0.45 * volume) : 0;
+  const target = musicOn ? Math.min(1, 0.45 * volume * mix.music) : 0;
   musicFade = setInterval(() => {
     const d = target - music.volume;
     if (Math.abs(d) <= 0.025) { music.volume = target; clearInterval(musicFade); if (!musicOn) music.pause(); } else music.volume += Math.sign(d) * 0.025;
@@ -456,6 +498,9 @@ export function soundImpact(kind, x, z) {
   const now = performance.now(); if (now - lastImpact < 25) return; lastImpact = now; // (a burst of pellets or rounds: one crack per 25 ms is all the ear can tell apart)
   const pos = { x, z, max: 90 };
   if (kind === 'metal') { if (Math.random() < 0.35) sample('ric', 0.35, { ...pos, rate: 0.9 + Math.random() * 0.25 }); else sample('metal', 0.25, { ...pos, rate: 1.5 + Math.random() * 0.4 }); return; }
+  if (kind === 'water') { sample('splash', 0.2, { ...pos, rate: 1.7 + Math.random() * 0.3, dur: 0.5 }); return; }
+  if (kind === 'glass') { sample('glass', 0.32, { ...pos, rate: 1.15 + Math.random() * 0.3 }); return; }
+  if (kind === 'flesh') { sample('punch', 0.3, { ...pos, rate: 1.3 + Math.random() * 0.25, cut: 2600 }); return; }
   sample('bullet', kind === 'ground' ? 0.3 : 0.38, { ...pos, rate: 0.9 + Math.random() * 0.2 });
   if (Math.random() < 0.08) sample('ric', 0.2, { ...pos, t0: 0.02 });
 }
@@ -464,18 +509,56 @@ export function soundCasing(x, z, shell = false) { sample('casing', 0.18, { x, z
 // a bullet passing close by
 export function soundWhiz(x, z) { sample('whiz', 0.35, { x, z, max: 30 }); }
 
-// explosion: the blast, a deep rumble under it, debris; far ones arrive late and dull
-export function soundBoom(dist = 0, x, z) {
+// explosion: the blast, a deep rumble under it, debris; far ones arrive late and dull. size: how big (a grenade 1, a
+// plane 2-4, an explosive round 0.2): louder, deeper and heard further
+export function soundBoom(dist = 0, x, z, size = 1) {
   if (!ac) return;
   if (x !== undefined && cam) { listen(); dist = place(x, z).d; }
-  const v = Math.pow(Math.max(0, 1 - dist / 1200), 1.5) * (40 / (40 + dist)), cut = Math.max(600, 16000 * Math.exp(-dist / 160)), t0 = dist / 343;
-  if (sample('boom', 1.25 * v, { cut, t0, send: 0.5 + echoAmount * 0.4 })) {
-    sample('gunfar_shotgun', 0.7 * v, { rate: 0.45, cut, t0 }); if (dist < 120) sample('crash', 0.4 * v, { rate: 0.75, cut, t0: t0 + 0.08 });
-    setTimeout(() => burst(2.4, 160, 0.6 * v), t0 * 1000);
+  const sq = Math.sqrt(size), reach = 1200 * sq, low = Math.pow(size, -0.14);
+  const v = Math.min(1.7, sq) * Math.pow(Math.max(0, 1 - dist / reach), 1.5) * (40 / (40 + dist)), cut = Math.max(600, 16000 * Math.exp(-dist / (160 * sq))), t0 = dist / 343;
+  if (v < 0.004) return;
+  if (sample('boom', 1.1 * v, { cut, t0, rate: low, send: 0.5 + echoAmount * 0.4 })) {
+    if (size >= 0.5) sample('gunfar_shotgun', 0.6 * v, { rate: 0.45 * low, cut, t0 });
+    if (dist < 120 && size >= 0.5) { sample('crash', 0.35 * v, { rate: 0.75, cut, t0: t0 + 0.08 }); for (let i = 0; i < 4; i++) sample('metal', 0.1 * v, { rate: 1 + Math.random(), cut, t0: t0 + 0.5 + Math.random() * 1.2 }); } // (bits coming down)
+    band(t0, 0.35 + 0.25 * sq, 62 * low, 0.8, 0.8 * v, 'lowpass'); band(t0 + 0.05, 1.6 + 1.2 * sq, 150 * low, 0.6, 0.4 * v, 'lowpass'); // (the thump in the chest, then the roll)
     return;
   }
-  burst(1.4, 500, 1.2 * fall(dist * 0.6));
+  burst(1.4, 500, 1.2 * v);
 }
+// a tyre going: a flat bang and the air rushing out
+export function soundPop(x, z) {
+  if (!ac) return;
+  const pos = x !== undefined ? { x, z, max: 120 } : {}; let v = 1; if (x !== undefined && cam) { listen(); v = att(place(x, z).d, 120); }
+  if (!sample('backfire', 0.5, { ...pos, rate: 0.7 })) burst(0.08, 900, 0.5 * v);
+  band(0.03, 0.55, 3800, 0.7, 0.16 * v, 'highpass');
+}
+// a bottle of petrol breaking and catching
+export function soundMolotov(x, z) {
+  const pos = { x, z, max: 120 };
+  sample('glass', 0.4, { ...pos, rate: 1.2 }); if (!sample('whoosh', 0.7, { ...pos, rate: 0.55, t0: 0.05 })) burst(0.5, 700, 0.3);
+  let v = 1; if (cam) { listen(); v = att(place(x, z).d, 120); } band(0.05, 0.7, 260, 0.7, 0.45 * v, 'lowpass');
+}
+// a rocket leaving the tube: a hollow bang, then the motor tearing away
+export function soundRocket(x, z) {
+  if (!ac) return;
+  const pos = x !== undefined ? { x, z, max: 300 } : {}; let v = 1; if (x !== undefined && cam) { listen(); v = att(place(x, z).d, 300); }
+  sample('gun_shotgun', 0.6, { ...pos, rate: 0.6, send: echoAmount * 0.5 }); sample('whoosh', 0.6, { ...pos, rate: 0.7, t0: 0.05 });
+  band(0.04, 0.9, 900, 0.5, 0.35 * v); band(0.04, 1.3, 220, 0.7, 0.4 * v, 'lowpass');
+}
+// a city bus at a stop: the air brakes let go and the doors fold (open), or shut and off it goes
+export function soundBus(x, z, open) {
+  if (!ac || !cam) return;
+  listen(); const v = att(place(x, z).d, 60); if (v < 0.02) return;
+  if (open) { band(0, 0.5, 4200, 0.6, 0.16 * v, 'highpass'); band(0.45, 0.35, 2400, 0.8, 0.1 * v); } else band(0.3, 0.7, 3600, 0.6, 0.14 * v, 'highpass');
+  sample('door_close', 0.18, { x, z, max: 60, rate: 0.75, t0: open ? 0.7 : 0.1 });
+}
+// a relay ticking behind the dash (your own turn signals and hazards)
+export function soundTick(on) { sample('click', 0.07, { bus: 'ui', rate: on ? 0.75 : 0.6, exact: true }); }
+// a door in a building: you going in or out
+export function soundRoomDoor(open) { if (open) { sample('door_handle', 0.22, { bus: 'ui', rate: 0.9 }); sample('door_open', 0.3, { bus: 'ui', rate: 0.72, t0: 0.12 }); } else sample('door_close', 0.3, { bus: 'ui', rate: 0.72 }); }
+// a weapon coming to hand: a scrape of cloth, and the gun's own metal by its weight (heavy 0..1; null: a blade, a bat, fists)
+export function soundDraw(heavy) { band(0, 0.09, 1500, 0.8, 0.05); if (heavy != null) sample('dryfire', 0.13 + 0.1 * heavy, { bus: 'ui', rate: 1.15 - 0.45 * heavy, t0: 0.06 }); }
+
 // the jet's missile seeker (military.js): a low growl while it's acquiring, a high tone once it's locked
 export function soundLock(locked) { tone('square', locked ? 1560 : 820, locked ? 0.1 : 0.07, 0.035, 0, uiBus); }
 // the hit marker's tick (a bullet landed), louder and lower for a kill
@@ -822,6 +905,7 @@ export function setAmbient(v) {
     ambSyn.rain.gain.setTargetAtTime(amb.rain ? 0 : 0.06 * rain, t, 0.5);
     ambSyn.waves.gain.setTargetAtTime(amb.waves ? 0 : 0.09 * v.waves, t, 0.4);
   } else if (ambSyn) { for (const g of Object.values(ambSyn)) g.gain.setTargetAtTime(0, t, 0.5); }
+  roomTone(indoor ? v.room : '', t);
   if (v.birds > 0.2 && !indoor && t > birdAt) {
     birdAt = t + 7 + Math.random() * 20;
     sample('bird', (0.025 + 0.05 * Math.random()) * v.birds, { pan: Math.random() * 1.6 - 0.8, rate: 0.85 + Math.random() * 0.3, bus: 'amb' });
@@ -840,6 +924,28 @@ export function setAmbient(v) {
     if (!sirenAt) sirenAt = t + 20 + Math.random() * 60;
     else if (t > sirenAt) { sirenAt = t + 30 + Math.random() * 90 / Math.max(0.2, v.sirens); farSiren(); }
   }
+}
+// A casino floor and a bar are never quiet (review AUD-12): people talking (straight, not through the wall filter the
+// street gets), and now and then a machine paying out, chips, glasses. The machines' jingles are made here: a few soft
+// notes of one chord, so forty of them at once sound like a casino and not like a tune.
+let tone1 = null, toneAt = 0;
+function roomTone(kind, t) {
+  const on = kind === 'casino' ? 0.34 : kind === 'bar' || kind === 'gbc' ? 0.2 : 0;
+  if (!tone1) { if (!on) return; tone1 = loopVoice('amb_crowd', world); if (!tone1) return; }
+  setV(tone1, on, 0.6); if (tone1.s.playbackRate.value !== 0.93) tone1.s.playbackRate.value = 0.93;
+  if (!on || t < toneAt) return;
+  const pan = Math.random() * 1.6 - 0.8;
+  if (kind === 'casino') {
+    toneAt = t + 0.35 + Math.random() * 1.1;
+    const k = Math.random();
+    if (k < 0.8) { const n = 3 + ((Math.random() * 5) | 0), up = Math.random() < 0.6, sp = 0.07 + Math.random() * 0.06, C = [523, 587, 659, 784, 880, 1046, 1174, 1318], b = (Math.random() * 3) | 0; for (let i = 0; i < n; i++) chime(C[Math.min(7, b + (up ? i : n - i))], 0.16, 0.012 + Math.random() * 0.008, i * sp, pan); } else if (k < 0.9) sample('chips', 0.09, { pan, rate: 0.95, cut: 5000 }); else if (k < 0.96) sample('coins', 0.09, { pan, cut: 5000 }); else sample('slot_payout', 0.07, { pan, cut: 4000 });
+  } else { toneAt = t + 2.5 + Math.random() * 8; const k = Math.random(); if (k < 0.55) sample('clink', 0.08 + Math.random() * 0.06, { pan, cut: 6000 }); else if (k < 0.8) sample('bottles', 0.07, { pan, cut: 5000 }); else sample('pool_clack', 0.08, { pan, cut: 5000 }); }
+}
+function chime(f, dur, vol, t0, pan) {
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + t0; o.type = 'triangle'; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0002, t + dur);
+  o.connect(g); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(fxBus); } else g.connect(fxBus);
+  o.start(t); o.stop(t + dur + 0.02);
 }
 // a siren somewhere across town: a few seconds of the wail, faint and dull, off to one side
 function farSiren() {
@@ -868,6 +974,8 @@ export function footstep(kind, loud = 1) {
   else if (kind === 'snow') burst(0.09, 600, v * 0.8);
   else burst(0.035, 2600 + Math.random() * 600, v * 0.75);
 }
+// someone else's feet: another player, a cop or a passer-by near you (soundscape.js picks who)
+export function footstepAt(kind, x, z, loud = 1, y) { const S = STEP[kind] || STEP.concrete; sample(S[0], S[1] * 0.9 * loud, { x, z, y, max: 28, rate: kind === 'snow' ? 0.8 : 1 }); }
 // water: hitting it (big: a jump or a fall), a swimming stroke, bubbles, and a gasp for air when you come up
 export function soundSplash(size = 1, dist = 0) { const v = (0.25 + 0.55 * size) * fall(dist); if (!sample('splash', v, { rate: 1.15 - size * 0.25 })) burst(0.35 + size * 0.3, 1500, v * 0.6); }
 export function soundStroke(vol = 0.4) { if (!sample('swim', 0.18 * vol + 0.06)) burst(0.12, 1800, 0.05 * vol); }

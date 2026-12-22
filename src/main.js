@@ -12,7 +12,8 @@ import { joinTraffic } from './traffic.js';
 import { GANGS } from './gangs.js';
 import { initEmergency, updateEmergency, reportDown } from './emergency.js';
 import { initLandmarks, updateLandmarks, doors, closedCrossings, trainCars, bargeList, setModelState } from './landmarks.js';
-import { updateSoundscape, engineKind } from './soundscape.js';
+import { initBridgeLights, updateBridgeLights } from './bridgelights.js';
+import { updateSoundscape, updateFeet, engineKind } from './soundscape.js';
 import * as interior from './interiors.js';
 import { standHeight, floorAt } from './modelfloors.js';
 import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
@@ -697,9 +698,19 @@ function drawPauseMap() { ui.drawBigMap(me, mapBlips(), waypoint, gpsRoute); }
 
 function lockMouse() { try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed here */ } }
 let lastWeapon = 0; // the weapon before this one: a quick tap of the wheel key swaps back to it (WHL-02)
+// what's underfoot, for the sound of a step
+function stepKind(w) {
+  if (interior.room) return 'wood';
+  if (W.buildingKindAt(w.x, w.z) >= 0 && (w.y || 0) > W.groundHeight(w.x, w.z) + 1) return 'metal'; // (a roof)
+  if (weather.snow > 0.4) return 'snow'; if (weather.wet > 0.6) return 'water';
+  const cls = W.classAt(w.x, w.z); return cls === W.C.lawn || cls === W.C.park || cls === W.C.wood ? 'grass' : 'concrete';
+}
+// the jukebox of the bar you're in, in the world (interiors.js store.juke is in room terms)
+const JK = { x: 0, z: 0 };
+function jukeSpot() { const R = interior.room, j = R?.kind === 'bar' && R.store?.juke; if (!j || me.dead) return null; const cs = R.cs ?? 1, sn = R.sn ?? 0; JK.x = R.x + j[0] * cs + j[1] * sn; JK.z = R.z - j[0] * sn + j[1] * cs; return JK; }
 function selectWeapon(i) {
   if (!me.owned.has(i)) return; // (0.9.00: bought at Arnett Arms)
-  if (i !== me.weapon) lastWeapon = me.weapon;
+  if (i !== me.weapon) { lastWeapon = me.weapon; if (playing) { const w = WEAPONS[i]; fx.soundDraw(w.kind === 'gun' || w.launcher || w.flame ? Math.min(1, (w.force || 3) / 7) : null); } }
   me.weapon = i; me.reloadT = 0; if (me.spin) fx.soundSpin(0); me.spin = 0; refreshWeaponHud();
 }
 function ammoOf(i) { return me.ammo[i] || (me.ammo[i] = { mag: 0, res: 0 }); }
@@ -1885,7 +1896,7 @@ function blastVehicle(v, dmg, by) {
 function explode(x, y, z, by, bu, origin, size = 1) {
   fx.explosion(x, y, z, size);
   const dc = distCam(x, z);
-  fx.soundBoom(dc, x, z);
+  fx.soundBoom(dc, x, z, size);
   shake = Math.max(shake, 1.2 * Math.sqrt(size) * (1 - dc / (60 * Math.sqrt(size))));
   const R = 7.5 * Math.sqrt(size), dk = size < 1 ? Math.max(0.1, size) : 1; // (dk: an explosive round's small blast hurts that much less, Phase 10)
   egg.blast(x, y, z, R);
@@ -2840,9 +2851,10 @@ function bulletMarks(hit, d) {
   const p = hit.p;
   if (hit.kind === 'wall') fx.impact(p, W.wallNormal(p.x, p.y, p.z), 'wall');
   else if (hit.kind === 'cover') { fx.impact(p, hit.n, hit.metal ? 'metal' : 'wall'); if (hit.metal) fx.sparks(p.x, p.y, p.z, 4, hit.n.x, hit.n.z); }
-  else if (hit.kind === 'ground') fx.impact(p, { x: 0, y: 1, z: 0 }, 'ground');
+  else if (hit.kind === 'ground') fx.impact(p, { x: 0, y: 1, z: 0 }, p.y > 0.5 || W.isLand(p.x, p.z) ? 'ground' : 'water');
   else if (hit.kind === 'veh' || (hit.kind === 'cop' && hit.ref.kind !== 2)) fx.impact(p, { x: -d.x, y: -d.y, z: -d.z }, 'metal');
   else if (hit.kind === 'walker' || hit.kind === 'player' || hit.kind === 'cop' || hit.kind === 'shopper') {
+    fx.soundImpact('flesh', p.x, p.z);
     const t = W.rayBuildings(p.x, p.y, p.z, d.x, d.y, d.z, 3.5);
     if (t < 3.5) { const q = { x: p.x + d.x * t, y: p.y + d.y * t, z: p.z + d.z * t }; fx.mark('splat', q, W.wallNormal(q.x, q.y, q.z), 0.8 + Math.random() * 0.5); }
     else if (Math.random() < 0.6) { const gx = p.x + d.x * 1.5, gz = p.z + d.z * 1.5; if (W.isLand(gx, gz)) fx.mark('splat', { x: gx, y: W.groundHeight(gx, gz) + 0.03, z: gz }, { x: 0, y: 1, z: 0 }, 0.7); }
@@ -2930,7 +2942,7 @@ function fireRocket() {
   fx.muzzleFlash(p, f, 2.4);
   const rear = !me.veh && rearOf(me.ch); // the back-blast out of the back of the tube
   fx.backBlast(rear || { x: p.x - f.x * 1.1, y: p.y - f.y * 1.1, z: p.z - f.z * 1.1 }, f);
-  fx.soundShot('shotgun'); shake = Math.max(shake, 0.25);
+  fx.soundRocket(); shake = Math.max(shake, 0.25);
   report('gunfire'); panicNear(me.x, me.z, 40); scareTraffic(me.x, me.z, 80);
 }
 // ---------- 0.9.00 weapons ----------
@@ -3045,7 +3057,7 @@ const fires = [];
 function molotovFire(x, y, z, mine, t = 7) {
   const holder = new THREE.Group(); holder.position.set(x, y, z); scene.add(holder);
   fires.push({ x, y, z, t, mine, fire: fx.startFire(holder), holder });
-  if (t >= 7) fx.soundBoom(distCam(x, z) * 2.5);
+  if (t >= 7) fx.soundMolotov(x, z);
   scare(x, z, 25, 'attack');
   if (mine) report('assault', x, z);
 }
@@ -3810,9 +3822,7 @@ function footUpdate(dt, fwd, side) {
     const ph = Math.floor((me.ch.walk || 0) / Math.PI);
     if (ph !== me.stepPh) {
       me.stepPh = ph;
-      const cls = interior.room ? 'wood' : W.classAt(me.x, me.z), onRoof = W.buildingKindAt(me.x, me.z) >= 0 && me.y > W.groundHeight(me.x, me.z) + 1;
-      const kind = weather.snow > 0.4 && !interior.room ? 'snow' : weather.wet > 0.6 ? 'water' : onRoof ? 'metal' : cls === W.C.lawn || cls === W.C.park || cls === W.C.wood ? 'grass' : 'concrete';
-      fx.footstep(kind, sprint ? 1.3 : 1);
+      fx.footstep(stepKind(me), sprint ? 1.3 : 1);
     }
   }
   me.ch.g.visible = true;
@@ -4009,7 +4019,7 @@ function driveUpdate(dt, fwd, side) {
   // a wheelie held past the balance point: over the back, and you're off
   if (v.T.bike && v.looped && !v.T.ebike) { v.looped = false; v.wh = 0; v.whV = 0; ejectMe(); syncPhysics(me.x, me.z); if (!knockMe({ x: (v.vx || 0) * 0.5 - Math.sin(v.h) * 2, y: 3, z: (v.vz || 0) * 0.5 - Math.cos(v.h) * 2 }, 2.2)) me.vy = 3; return; }
   // police spike strip: tyres burst (bulletproof tyres shrug it off)
-  if (!v.flat && !v.mods?.bp && !v.T.boat && !v.T.heli && !v.T.mil && police.spikesHit(v)) { v.flat = true; fx.sparks(v.x, v.y + 0.3, v.z, 14); fx.soundBoom(30); ui.flashPrompt('Tyres blown'); }
+  if (!v.flat && !v.mods?.bp && !v.T.boat && !v.T.heli && !v.T.mil && police.spikesHit(v)) { v.flat = true; fx.sparks(v.x, v.y + 0.3, v.z, 14); fx.soundPop(v.x, v.z); ui.flashPrompt('Tyres blown'); }
   if (!me.seat && chase.pitCheck(v, dt, wanted.stars, net.uid)) { fx.soundCrunch(1.2); fx.sparks(v.x, v.y + 0.5, v.z, 10); } // (a cruiser at the rear quarter spun us: chase.js)
   if (v.flat && Math.abs(v.speed) > 4 && Math.random() < dt * 8) fx.sparks(v.x - Math.sin(v.h) * v.T.len * 0.35, v.y + 0.1, v.z - Math.cos(v.h) * v.T.len * 0.35, 2);
   if (v.boosting) { fx.sparks(v.x - Math.sin(v.h) * v.T.len / 2, v.y + 0.4, v.z - Math.cos(v.h) * v.T.len / 2, 2, -Math.sin(v.h), -Math.cos(v.h)); if (!v.boostSnd) { fx.soundNitro(); v.boostSnd = true; } } else v.boostSnd = false;
@@ -4207,7 +4217,7 @@ function updateRobbery(dt) {
 // Shops you walk (or drive) into with E. Returns true if a shop opened.
 function storeAt(x, z, r) { const c = !me.veh && cartNear(x, z, 3.5); return c ? { kind: 'food', name: 'Hot dog cart', x: c.x, z: c.z } : storeNear(x, z, r); }
 function enterRoom(st) {
-  fadeEl.style.opacity = '1';
+  fadeEl.style.opacity = '1'; fx.soundRoomDoor(true);
   setTimeout(() => {
     if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; } // (died or got busted on the doorstep: the body stays where it fell)
     me.outside = { x: st.x, z: st.z, y: W.groundHeight(st.x, st.z), h: st.face + Math.PI };
@@ -4218,7 +4228,7 @@ function enterRoom(st) {
   }, 350);
 }
 function leaveRoom() {
-  fadeEl.style.opacity = '1';
+  fadeEl.style.opacity = '1'; fx.soundRoomDoor(true); setTimeout(() => fx.soundRoomDoor(false), 700);
   setTimeout(() => {
     if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; } // (the respawn takes you out of the room)
     const st = interior.room && interior.room.store;
@@ -5353,7 +5363,7 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
   knock: (vx, vy, vz, getUp = 2.2) => knockMe({ x: vx, y: vy, z: vz }, getUp), hurtMe: (n, from) => { if (!me.dead) damageMe(n, 'WaterTwerks', 'npc', null, from || null); },
   hp: () => me.hp, heal: () => { me.hp = 100; },
   modelState: (id, st) => setModelState(id, st),
-  fxBoom: (x, y, z, size = 1) => { fx.explosion(x, y, z, size); const dc = distCam(x, z); fx.soundBoom(dc, x, z); shake = Math.max(shake, 1.2 * Math.sqrt(size) * Math.max(0, 1 - dc / (60 * Math.sqrt(size)))); }, // (looks and sounds like a blast, hurts nobody)
+  fxBoom: (x, y, z, size = 1) => { fx.explosion(x, y, z, size); const dc = distCam(x, z); fx.soundBoom(dc, x, z, size); shake = Math.max(shake, 1.2 * Math.sqrt(size) * Math.max(0, 1 - dc / (60 * Math.sqrt(size)))); }, // (looks and sounds like a blast, hurts nobody)
   setHour: (h) => { adm.clockOff += msToHour(net.now() + adm.clockOff, h); },
   nearHour: (h) => { const d = msToHour(net.now() + adm.clockOff, h), day = DAY_SECONDS * 1000; adm.clockOff += d > day / 2 ? d - day : d; }, // (the nearest time the clock reads h: back, if that's closer, so the day stays the same)
  hour: () => todAt(net.now() + adm.clockOff) * 24,
@@ -5374,6 +5384,7 @@ story.rage.initRage({ me: () => me, say: (t) => say(me, t, 2.5), fade: (on) => {
     for (const w of [...walkers]) { const dx = w.x - me.x, dz = w.z - me.z, d = Math.hypot(dx, dz); if (d < r && d > 0.5 && !w.dead && !w.scripted) hurtWalker(w, 45 + Math.random() * 40, dx / d, dz / d, { x: w.x, y: (w.y || 0) + 1.2, z: w.z }, 6); }
     blastProps(me.x, me.y, me.z, r * 0.6);
   } });
+initBridgeLights(scene); // the I-74 and Centennial arches' glow at night (src/bridgelights.js)
 initLandmarks(scene, {
   onCasino: (door, face) => { const st = { name: 'The Arnett Belle', kind: 'casino', x: door.x, z: door.z, face, cooldown: 0, progress: 0 }; stores.push(st); return st; },
   addHeli: (x, y, z) => { const v = makeVehicle('heli-roof', V.HELI, 0x263238, { x, z, h: 0 }); v.y = y; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
@@ -5519,6 +5530,7 @@ function updateHud(dt, t) {
   }
 }
 
+let tickOn = false;
 // Every car's lamps: headlights when it's dark or raining, brake/reverse/turn signals, light bars.
 const lampList = [];
 function updateLamps(n, t) {
@@ -5531,6 +5543,7 @@ function updateLamps(n, t) {
   for (const v of vehicles) {
     const mine = v === me.veh, driven = mine || !!v.driver || v.mode === 'traffic' || v.mode === 'service' || v.npcDriver;
     const hazard = (v.alarmUntil || 0) > t;
+    if (hazard && v === me.veh) { const b = Math.floor(t * 2.6) % 2 === 0; if (b !== tickOn) fx.soundTick(tickOn = b); } // (the relay behind the dash, in step with carlights.js)
     if (!driven && !hazard) continue;
     let braking = v.braking, reversing = false;
     if (mine) { braking = (fwd && v.speed > 0.5) || keys.has('Space') || Math.abs(v.speed) < 0.3; reversing = v.speed < -0.4; }
@@ -5561,6 +5574,7 @@ function updateWorldLife(dt, nowMs, t) {
   const thunder = updateDayNight(dt, !playing && creator.active ? creatorClk : adm.clockFrozen ?? nowMs + adm.clockOff, camera.position); // admin time cheats (local only); the creator's lineup has its own afternoon light
   if (thunder) setTimeout(() => fx.soundThunder(0.6 + Math.random() * 0.4), thunder * 1000);
   const n = weather.night;
+  updateBridgeLights(nowMs / 1000, n, renderer.domElement.height, camera.fov);
   updateLamps(n, t);
   // tires through puddles throw spray
   if (weather.wet > 0.4 && weather.snow < 0.5) for (const v of vehicles) {
@@ -5584,10 +5598,11 @@ function updateWorldLife(dt, nowMs, t) {
     fx.setEcho(walls / 6); // street canyons echo
     let near = 0, crew = 0; for (const w of walkers) { if (w.dead) continue; const d = Math.hypot(w.x - c.x, w.z - c.z); if (d < 25) near++; if (d < 30 && w.role === 'worker') crew++; }
     const cops = [...police.cops.values()].filter((u) => u.kind < 2 && !police.isDown(u)).length;
-    fx.setAmbient({ indoors: weather.indoors, hum: (1 - shore * 0.6) * (0.6 + 0.4 * weather.day), rain: weather.rain, waves: shore, crickets: n * (1 - weather.rain), birds: weather.day * (1 - weather.rain) * (1 - weather.night),
+    fx.setAmbient({ indoors: weather.indoors, room: interior.room?.kind || '', hum: (1 - shore * 0.6) * (0.6 + 0.4 * weather.day), rain: weather.rain, waves: shore, crickets: n * (1 - weather.rain), birds: weather.day * (1 - weather.rain) * (1 - weather.night),
       crowd: Math.min(1, near / 14), wind: (weather.storm ? 1 : 0) + weather.snowing * 0.5 + (c.y > 30 ? 0.5 : 0), work: Math.min(1, crew / 2) * weather.day, sirens: cops > 0 ? 0 : (0.6 + n * 0.6) * Math.max(0, (density(c.x, c.z) - 0.1) / 0.9) }); // (no far sirens out in the country)
   }
-  updateSoundscape({ vehicles, mine: me.veh, cops: police.cops, police, trains: trainCars, crossings: closedCrossings(), barges: bargeList() }); // engines, sirens, trains around you
+  updateSoundscape({ vehicles, mine: me.veh, cops: police.cops, police, trains: trainCars, crossings: closedCrossings(), barges: bargeList() });
+  updateFeet([walkers, remotes.values(), police.cops.values()], stepKind); // engines, sirens, trains around you
 }
 
 // while a minigame is open, the player plays it in the world too: bent over the pool table, throwing darts, at the slots
@@ -5698,7 +5713,7 @@ function update(dt, t) {
   waterView();
   safe('economy', updateEconomy, dt, me, t);
   safe('ebikes', ebikes.updateEbikes, dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);
-  { const talk = updateRadio(!!me.veh && !me.veh.T.bike && !me.dead, dt); if (talk) ui.flashPrompt('📻 ' + talk); }
+  { const talk = updateRadio(!!me.veh && !me.veh.T.bike && !me.dead, dt, jukeSpot()); if (talk) ui.flashPrompt('📻 ' + talk); }
   if (!me.veh || me.dead) fx.setEngine(null);
   fx.updateFx(dt); vfx.updateVehFx(dt);
   safe('breakables', updateBreakables, dt, me.x, me.z);
