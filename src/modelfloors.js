@@ -7,6 +7,7 @@
 //                     hold you where they're drawn, not only where a hall's rectangle says)
 //   ceilAt(x, z, y)   the lowest surface over y: the camera stays under the ceiling of the room you're in
 // Both look at a few loaded models only (a bounding box test each), so they're cheap enough to run every frame.
+import { deckAt } from './city/collide.js';
 const sets = new Map(); // owner -> { x0, z0, x1, z1, c, nx, nz, start: Uint32Array, h: Float32Array }
 const list = [];
 export function addFloors(owner, F) { removeFloors(owner); if (!F) return; F.owner = owner; sets.set(owner, F); list.push(F); }
@@ -14,7 +15,8 @@ export function removeFloors(owner) { const F = sets.get(owner); if (!F) return;
 
 export const STEP = 0.45; // the tallest stair or kerb you walk up without a jump (a sofa seat isn't one)
 // the highest surface at (x, z) no more than `step` over y, or -Infinity
-export function floorAt(x, z, y, step = STEP) {
+export const floorAt = (x, z, y, step = STEP) => Math.max(gridAt(x, z, y, step), deckAt(x, z, y, step)); // (a model's floors, or a generated house's porch)
+function gridAt(x, z, y, step) {
   let best = -Infinity;
   for (let s = 0; s < list.length; s++) {
     const F = list[s];
@@ -57,7 +59,7 @@ export function camReach(ax, ay, az, dx, dy, dz, max) {
   for (let s = 1; s <= n; s++) {
     const t = (max * s) / n, px = ax + dx * t, py = ay + dy * t, pz = az + dz * t;
     if (dy > 0) { const c = ceilAt(px, pz, ay, 0.02); if (c < py + 0.25) return Math.max(0, Math.min(t, (c - 0.25 - ay) / dy)); }
-    else { const f = floorAt(px, pz, ay, -0.02); if (f > py - 0.25) return Math.max(0, Math.min(t, (ay - f - 0.25) / -dy)); }
+    else { const f = gridAt(px, pz, ay, -0.02); if (f > py - 0.25) return Math.max(0, Math.min(t, (ay - f - 0.25) / -dy)); }
   }
   return max;
 }

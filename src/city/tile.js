@@ -1,6 +1,7 @@
 // Builds the meshes and collision walls for one 200 m tile of the Quad Cities.
 // Every building and street is first classed by src/city/areas.js (town core, old neighbourhood, newer suburb,
 // commercial strip, industrial, farmland) from real data, and drawn with that archetype's look the same way everywhere.
+import { porch as buildPorch } from './porch.js';
 import * as THREE from 'three';
 import { TILE, C, G, D, tiles, tileKey, terrainHeight, railY, district, pointOnEdge, nearestEdge, closestOnEdge, noPierAt } from './data.js';
 import { makeBox } from './collide.js';
@@ -856,27 +857,26 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       const porch = pk !== 'stoop' && best.L > 5;
       const { gar, gw, gEnd, df, dS } = HF, dx = best.x0 + ux * dS, dz = best.z0 + uz * dS;
       const door = DOORS[Math.floor(hash(seed + 33) * DOORS.length)];
-      const by = Math.max(baseYb, terrainHeight(dx + ox * 1.5, dz + oz * 1.5)); // the porch sits on the ground in front, not the lowest corner
-      const ph = porch ? 0.35 : 0.15;
-      obox(B, dx + ox * 0.03, dz + oz * 0.03, ux, uz, 0.62, 0.03, by + ph, by + ph + 2.3, TRIM, pl);
-      obox(B, dx + ox * 0.06, dz + oz * 0.06, ux, uz, 0.48, 0.03, by + ph, by + ph + 2.12, door, pl); leaf(B, best, dS, 0.96, by + ph, by + ph + 2.12, 0.095, door, 'door', K.seed);
-      doors.push({ x: dx + ox * ((porch ? 2.3 : 0.45) + 0.8), z: dz + oz * ((porch ? 2.3 : 0.45) + 0.8), r: 1.0, house: { x: dx + ox * (porch ? 1.2 : 0.5), z: dz + oz * (porch ? 1.2 : 0.5), y: by + ph, ox, oz, ux, uz } }); // the step in front of the door (city/doors.js; house: the porch, for holidays.js)
-      note({ kind: 'front', x: dx, z: dz, nx: ox, nz: oz, y: by + ph, w: 0.96, h: 2.12, col: door, dep: porch ? 2.3 : 0.85, b: seed });
-      // porch lamp beside the door
-      { const lx = dx + ux * 0.85 + ox * 0.09, lz = dz + uz * 0.85 + oz * 0.09, ly = by + ph + 1.95; glowQuad(glowB, [[lx - ux * 0.09, ly, lz - uz * 0.09], [lx + ux * 0.09, ly, lz + uz * 0.09], [lx + ux * 0.09, ly + 0.26, lz + uz * 0.09], [lx - ux * 0.09, ly + 0.26, lz - uz * 0.09]], [ox, 0, oz], FIXTURE, 0, hash(seed + 91)); }
       let pc = dS, hwP = 0, dep = 2.2;
       if (porch) {
         hwP = pk === 'small' ? 1.5 : Math.min(best.L * 0.48, pk === 'wrap' ? 6.5 : 4.6);
         pc = Math.max(hwP + 0.3, Math.min(best.L - hwP - 0.3, dS));
         if (gar) { const g0 = gEnd ? best.L - 0.6 - gw : 0.6, g1 = g0 + gw; if (pc + hwP > g0 - 0.3 && pc - hwP < g1 + 0.3) { hwP = Math.min(hwP, 1.5); pc = gEnd ? Math.min(pc, g0 - hwP - 0.4) : Math.max(pc, g1 + hwP + 0.4); } }
         dep = pk === 'small' ? 1.6 : pk === 'wrap' ? 2.6 : 2.3;
-        const px = best.x0 + ux * pc, pz = best.z0 + uz * pc, post = a.style === 'bungalow' ? 0.15 : 0.08;
-        obox(B, px + ox * dep / 2, pz + oz * dep / 2, ux, uz, hwP, dep / 2, by - 0.6, by + ph, WOOD, pl);
-        for (const sx of [-hwP + 0.12, hwP - 0.12]) { obox(B, px + ux * sx + ox * (dep - 0.14), pz + uz * sx + oz * (dep - 0.14), ux, uz, post, post, by + ph, by + 2.85, TRIM, pl); if (post > 0.1) obox(B, px + ux * sx + ox * (dep - 0.14), pz + uz * sx + oz * (dep - 0.14), ux, uz, post + 0.07, post + 0.07, by + ph, by + ph + 0.9, lin(0x8c8278), pl); }
-        obox(B, px + ox * (dep + 0.1) / 2, pz + oz * (dep + 0.1) / 2, ux, uz, hwP + 0.15, (dep + 0.1) / 2, by + 2.85, by + 3.0, TRIM, pl, 4, true);
-        obox(B, dx + ox * (dep + 0.2), dz + oz * (dep + 0.2), ux, uz, 0.7, 0.2, by - 0.4, by + ph * 0.5, CONCRETE, pl);
-        for (const [a0, b0] of [[-hwP + 0.1, (dS - pc) - 0.75], [(dS - pc) + 0.75, hwP - 0.1]]) if (b0 - a0 > 0.3) obox(B, px + ux * (a0 + b0) / 2 + ox * (dep - 0.12), pz + uz * (a0 + b0) / 2 + oz * (dep - 0.12), ux, uz, (b0 - a0) / 2, 0.04, by + ph + 0.8, by + ph + 0.9, TRIM, pl);
-      } else obox(B, dx + ox * 0.45, dz + oz * 0.45, ux, uz, 0.75, 0.4, by - 0.4, by + ph, CONCRETE, pl);
+      } else { hwP = 0.75; dep = 0.85; }
+      // the porch sits on the ground in front, not the lowest corner, and over the highest ground under it (up to 0.6 m more: a yard that falls sideways)
+      const g15 = Math.max(baseYb, terrainHeight(dx + ox * 1.5, dz + oz * 1.5)); let gTop = g15;
+      for (const s of [pc - hwP, pc + hwP]) for (const o of [0.3, dep]) gTop = Math.max(gTop, terrainHeight(best.x0 + ux * s + ox * o, best.z0 + uz * s + oz * o));
+      const by = Math.min(g15 + 0.6, Math.max(g15, gTop - (porch ? 0.2 : 0.05))); // the porch sits on the ground in front, not the lowest corner
+      const ph = porch ? 0.35 : 0.15;
+      const run = buildPorch({ B, pl, solid: X.solid, W: { x0: best.x0, z0: best.z0, ux, uz, ox, oz, L: best.L }, dS, Y: by + ph, pc, hw: hwP, dep, post: a.style === 'bungalow' ? 0.15 : 0.08, roof: porch ? by + 2.85 : 0, wood: WOOD, trim: TRIM, conc: CONCRETE, stone: lin(0x8c8278) });
+      obox(B, dx + ox * 0.03, dz + oz * 0.03, ux, uz, 0.62, 0.03, by + ph, by + ph + 2.3, TRIM, pl);
+      obox(B, dx + ox * 0.06, dz + oz * 0.06, ux, uz, 0.48, 0.03, by + ph, by + ph + 2.12, door, pl); leaf(B, best, dS, 0.96, by + ph, by + ph + 2.12, 0.095, door, 'door', K.seed);
+      doors.push({ x: dx + ox * (dep + run + 0.6), z: dz + oz * (dep + run + 0.6), r: 1.0, house: { porch, x: dx + ox * (porch ? 1.2 : 0.5), z: dz + oz * (porch ? 1.2 : 0.5), y: by + ph, ox, oz, ux, uz } }); // the step in front of the door (city/doors.js; house: the porch, for holidays.js)
+      note({ kind: 'front', x: dx, z: dz, nx: ox, nz: oz, y: by + ph, w: 0.96, h: 2.12, col: door, dep, run, b: seed });
+      // porch lamp beside the door
+      { const lx = dx + ux * 0.85 + ox * 0.09, lz = dz + uz * 0.85 + oz * 0.09, ly = by + ph + 1.95; glowQuad(glowB, [[lx - ux * 0.09, ly, lz - uz * 0.09], [lx + ux * 0.09, ly, lz + uz * 0.09], [lx + ux * 0.09, ly + 0.26, lz + uz * 0.09], [lx - ux * 0.09, ly + 0.26, lz - uz * 0.09]], [ox, 0, oz], FIXTURE, 0, hash(seed + 91)); }
+      if (porch) { const px = best.x0 + ux * pc, pz = best.z0 + uz * pc; obox(B, px + ox * (dep + 0.1) / 2, pz + oz * (dep + 0.1) / 2, ux, uz, hwP + 0.15, (dep + 0.1) / 2, by + 2.85, by + 3.0, TRIM, pl, 4, true); }
       // garage doors on ranches and newer two-storeys (OSM traces the garage as part of the house)
       let gS = -1;
       if (gar) {

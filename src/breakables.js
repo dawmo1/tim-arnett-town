@@ -119,14 +119,12 @@ function topple(e, dx, dz, sp) {
   poles.push({ g: base, ang: 0, w: Math.min(2.5, 0.4 + sp * 0.08), life: 25 + Math.random() * 15, len: KIND[e.kind].pole });
   fx.sparks(e.x, e.y + 0.3, e.z, 10, dx, dz);
 }
-// hydrant: a column of water that plays for a while
+// hydrant: water jets out of the broken main, arcs over and falls back round it, wets the ground, then dies down (all
+// puffs.js particles, so no draw or material of its own)
 const geysers = [];
-const waterMat = new THREE.MeshBasicMaterial({ color: 0xd4e6f2, transparent: true, opacity: 0.45, depthWrite: false });
-const colGeo = new THREE.CylinderGeometry(0.12, 0.3, 1, 8, 1, true).translate(0, 0.5, 0);
 function geyser(x, y, z) {
-  if (geysers.length >= MAX_GEYSERS) { const o = geysers.shift(); scene.remove(o.m); }
-  const m = new THREE.Mesh(colGeo, waterMat); m.position.set(x, y, z); scene.add(m);
-  geysers.push({ m, x, y, z, t: 0, life: 25 });
+  if (geysers.length >= MAX_GEYSERS) geysers.shift();
+  geysers.push({ x, y, z, t: 0, life: 25, n: 0, m: 0, w: 0, a: Math.random() * 6.28 });
 }
 
 // ---------- breaking ----------
@@ -225,10 +223,8 @@ export function updateBreakables(dt, px, pz) {
   }
   for (let i = geysers.length - 1; i >= 0; i--) {
     const g = geysers[i]; g.t += dt;
-    const h = Math.min(1, g.t * 3) * Math.max(0, Math.min(1, (g.life - g.t) / 4)) * (5.5 + Math.sin(g.t * 13) * 0.4);
-    g.m.scale.set(1, Math.max(0.01, h), 1);
-    if (h > 0.5 && Math.random() < (quality === 'low' ? 0.3 : 0.8)) fx.splash(g.x, g.y + h - 0.3, g.z, 0, 0, quality === 'low' ? 1 : 3);
-    if (g.t >= g.life) { scene.remove(g.m); geysers.splice(i, 1); }
+    fx.hydrant(g, dt, quality === 'low' ? 0.4 : 1, px, pz);
+    if (g.t >= g.life) geysers.splice(i, 1);
   }
   respT -= dt; if (respT > 0) return; respT = 2;
   const now = performance.now() / 1000;
