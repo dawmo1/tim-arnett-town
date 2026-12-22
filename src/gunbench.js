@@ -21,7 +21,7 @@ export function open(spot, y) {
     // a rubber mat with a bright edge ring and inch marks on a steel turntable, and two posts for the gun to stand on
     const std = (color, roughness, metalness) => new THREE.MeshStandardMaterial({ color, roughness, metalness }), steel = std(0x9a9da1, 0.3, 0.95), post = std(0x24272b, 0.4, 0.6);
     const mat = new THREE.Mesh(new THREE.CylinderGeometry(0.352, 0.352, 0.012, 64), std(0x15181a, 0.92, 0));
-    const ring = new THREE.Mesh(new THREE.LatheGeometry([[0.351, 0.004], [0.356, 0.009], [0.374, 0.009], [0.381, 0.002], [0.381, -0.02], [0.33, -0.02]].map((q) => new THREE.Vector2(...q)), 64), steel);
+    const ring = new THREE.Mesh(new THREE.LatheGeometry([[0.381, -0.02], [0.381, 0.002], [0.374, 0.009], [0.356, 0.009], [0.351, 0.004]].map((q) => new THREE.Vector2(...q)), 64), steel);
     const marks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.0014, 0.0012, 0.012), std(0xd8a83a, 0.5, 0.4), 72), q = new THREE.Object3D();
     for (let i = 0; i < 72; i++) { const a = (i / 72) * Math.PI * 2, long = i % 6 ? 1 : 2; q.rotation.y = a; q.position.set(Math.sin(a) * (0.34 - long * 0.006), 0.0066, Math.cos(a) * (0.34 - long * 0.006)); q.scale.z = long; q.updateMatrix(); marks.setMatrixAt(i, q.matrix); }
     rig.add(ring, mat, marks);
@@ -50,10 +50,13 @@ export function preview(i, c) {
   }
   if (!gun) return;
   ctx.dress(gun, w.model, c | 0);
+  gun.traverse((o) => { if (o.name === 'gm_beam') o.visible = false; }); // (the lamp is off on the bench)
   // stood upright on two posts over the mat, side on as it turns; the posts reach up to whatever is above them
   const ry = rig.rotation.y; rig.rotation.y = 0; rig.updateMatrixWorld(true);
   gun.rotation.set(0, 0, 0); gun.position.set(0, 0, 0); gun.updateMatrixWorld(true);
-  const box = new THREE.Box3(), M = []; gun.traverse((o) => { if (o.isMesh && o.visible && o.name !== 'gm_beam') { M.push(o); box.expandByObject(o); } });
+  const box = new THREE.Box3(), one = new THREE.Box3(), M = [];
+  // (each mesh's own box: expandByObject takes its children too, and a flashlight's beam is 7 m long)
+  gun.traverseVisible((o) => { if (!o.isMesh || o.name === 'gm_beam') return; M.push(o); if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.union(one.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); });
   const mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   rig.worldToLocal(mid);
   gun.position.set(-mid.x, -mid.y + size.y / 2 + LIFT, -mid.z); gun.updateMatrixWorld(true);
