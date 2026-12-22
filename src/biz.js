@@ -21,7 +21,7 @@ import { forceEvent } from './events.js';
 import { bizJob, jobInfo } from './events/biz.js';
 import * as PB from './phonebiz.js';
 import * as D from './decor.js';
-import { buildCarMesh } from './carmodel.js';
+import { buildCarMesh, needType } from './carmodel.js';
 import { V as VT } from './vehicles.js';
 export { PB };
 
@@ -778,7 +778,7 @@ function hangout(s, t, R, out) {
       K.cyl(1.9, 0.08, x, 0.04, cz, S(0x222428, 0.2, 0.6)); const ring = K.add(new THREE.TorusGeometry(1.92, 0.04, 6, 40), B(col), x, 0.09, cz); ring.rotation.x = Math.PI / 2;
       K.pool(2.4, x, 0.1, cz, col, 0.14, 'up'); K.pool(1.8, x, CH - 0.04, cz, 0xffffff, 0.2, 'down');
       solid(x, cz, 1.2, 2.5, 1.4);
-      try { const car = buildCarMesh(ti, col); if (car) { car.position.set(x, 0.09, cz); car.rotation.y = ry; t.g.add(car); out.cars.push(car); } } catch (e) { console.warn('hangout car', e); }
+      needType(ti).then(() => { let o = t.g; while (o.parent) o = o.parent; if (!o.isScene) return; const car = buildCarMesh(ti, col); if (car) { car.position.set(x, 0.09, cz); car.rotation.y = ry; t.g.add(car); out.cars.push(car); } }).catch((e) => console.warn('hangout car', e)); // (left by then: nothing to do)
     });
     K.box(1.4, 1.0, 0.55, -W2 + 0.4, 0.5, cz + 2.4, S(0xb71c1c, 0.4, 0.4)); for (let k = 0; k < 5; k++) K.box(1.36, 0.01, 0.01, -W2 + 0.4, 0.2 + k * 0.17, cz + 2.67, S(0xc0c4c8, 0.2, 0.9)); solid(-W2 + 0.4, cz + 2.4, 0.7, 0.3, 1);
     K.tyres(-W2 + 0.5, cz - 2.6, 4);

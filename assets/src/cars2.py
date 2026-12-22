@@ -1,11 +1,11 @@
-# Cars, part two (assets/models/cars2.glb): the vehicle types added in the 2026-12-08 overhaul. Same parts contract as
+# Cars, part two (its types ship as assets/models/cars/<key>.glb: src/carfiles.js): the vehicle types added in the 2026-12-08 overhaul. Same parts contract as
 # cars.py (read its header): every vehicle is a root empty car_<key> holding <key>__<part> empties with <part>_hi and
 # <part>_lo meshes, plus w_* wheel, seat_* and lamp_* empties. The game uses cars.glb's shared wheel for these too.
 # This file reuses cars.py's builders (the loft, lamps, interiors, truck bodies) by running cars.py up to its
 # "build + export" section, so cars.py itself stays untouched. Material names are cars.py's, plus:
 #   decal2      the second decal atlas (carmodel.js decals2(): school bus, sheriff, parcel van, ice cream, DOE badges)
 #   implement   farm-machine yellow (rims, frames, headers); keeps this file's colour
-# Run: TAT_ROOT=$PWD/ /opt/blender-dl/blender -b -P assets/src/cars2.py   then   cd tools && node pack-glb.mjs ../assets/models/cars2.glb
+# Run: tools/build-cars.sh (builds all four sets and splits them into the game's files)
 # ONLY=key,key builds just those (EXPORT=0: no export, for test renders).
 import math, os
 _src = open(os.environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/') + 'assets/src/cars.py').read()

@@ -1,4 +1,4 @@
-# Cars: a parametric vehicle builder (assets/models/cars.glb). Every road vehicle is lofted from
+# Cars: a parametric vehicle builder (run with tools/build-cars.sh; which file a type ships in: src/carfiles.js). Every road vehicle is lofted from
 # cross-sections along its length at real-world dimensions (wheelbase, overhangs, track, roof and
 # belt heights, ground clearance for the class it parodies): a lower body with a shoulder crease,
 # tumblehome, rocker and wheel arches, then a glasshouse with pillars, frames and inset glass. Lamps,

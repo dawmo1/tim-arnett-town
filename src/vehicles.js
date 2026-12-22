@@ -49,7 +49,7 @@ export const TYPES = [
   { name: 'Fighter jet', len: 16.6, wid: 3.2, hgt: 4.6, max: 125, acc: 11, turn: 2.6, grip: 2, mass: 9, hp: 320, plane: true, jet: true, mil: true, seats: 1, span: 10, stall: 52, ab: 1.9, pitchR: 1.05, rollMax: 1.15 },
   // a main battle tank on tracks: slow, very heavy (shoves cars aside), turns on the spot; bullets barely scratch it
   { name: 'Tank', len: 8.0, wid: 3.75, hgt: 2.9, max: 13, acc: 4.5, turn: 0.85, grip: 9, mass: 14, hp: 6000, tank: true, mil: true, seats: 2 },
-  // ---- the 2026-12-08 overhaul (models in assets/src/cars2.py -> cars2.glb). New flags: snd (engine sound class:
+  // ---- the 2026-12-08 overhaul (models in assets/src/cars2.py). New flags: snd (engine sound class:
   // car, sports, muscle, truck, bike, scooter, boat), open (no doors: step straight on), offroad (keeps more speed on
   // grass and dirt), farm (tractor and combine: slow, rural), school (school bus), hearse, sheriff (county police),
   // seats (passenger seats, overriding the guess in main.js passSeats)
@@ -79,7 +79,7 @@ export const TYPES = [
   { name: 'Golf cart', len: 2.5, wid: 1.22, hgt: 1.9, max: 8, acc: 4, turn: 2.4, grip: 7.5, mass: 0.5, hp: 60, open: true, seats: 3, snd: 'scooter' },
   { name: 'Jet ski', len: 3.3, wid: 1.22, hgt: 1.2, max: 30, acc: 15, turn: 2.0, grip: 2, mass: 0.45, hp: 70, boat: true, open: true, seats: 1 },
   { name: 'Pontoon boat', len: 7.0, wid: 2.5, hgt: 2.4, max: 14, acc: 5, turn: 0.9, grip: 2, mass: 2.4, hp: 160, boat: true, hull: 'disp', open: true, seats: 3 },
-  // 0.8.00 (cars3.glb, fetched after the loading screen): everyday Midwest cars, work trucks and toys
+  // 0.8.00 (assets/src/cars3.py): everyday Midwest cars, work trucks and toys
   { name: 'Hot hatch', len: 4.26, wid: 1.8, hgt: 1.43, max: 41, acc: 19, turn: 2.3, grip: 8.4, mass: 1.15, hp: 90, seats: 3, eng: 'sports', drive: 'fwd' },
   { name: "'90s sedan", len: 4.72, wid: 1.72, hgt: 1.39, max: 29, acc: 11, turn: 1.9, grip: 6.6, mass: 1.25, hp: 100, seats: 3 },
   { name: 'Rust bucket', len: 5.2, wid: 1.86, hgt: 1.42, max: 28, acc: 10, turn: 1.6, grip: 6, mass: 1.6, hp: 120, seats: 3, eng: 'v8', drive: 'rwd' },
@@ -112,7 +112,7 @@ export const TYPES = [
   { name: 'Go-kart', len: 2.0, wid: 1.3, hgt: 0.75, max: 20, acc: 13, turn: 2.9, grip: 9, mass: 0.2, hp: 45, seats: 0, open: true, eng: 'scooter', gears: 1 },
   { name: 'Cruiser bike', len: 2.45, wid: 0.95, hgt: 1.3, max: 40, acc: 16, turn: 2.4, grip: 8, mass: 0.4, hp: 55, bike: true, seats: 1, wheelie: false },
   { name: 'Sport bike', len: 2.1, wid: 0.75, hgt: 1.15, max: 52, acc: 24, turn: 2.9, grip: 8.8, mass: 0.3, hp: 50, bike: true, seats: 1 },
-  // Big Muddy Defense Surplus's other hardware (cars4.glb; sold, never parked at the Arsenal). mil: no dents, no shot
+  // Big Muddy Defense Surplus's other hardware (assets/src/cars4.py; sold, never parked at the Arsenal). mil: no dents, no shot
   // tyres or windows, whoever's inside is safe from bullets and blasts; bmul scales the bullet damage the vehicle takes
   // (main.js). hshape: the helicopter's hit zones (heli.js SHAPES).
   { name: 'Mudcat LTV', len: 5.0, wid: 2.18, hgt: 1.95, max: 33, acc: 11, turn: 1.7, grip: 7.4, mass: 3.4, hp: 600, mil: true, bmul: 0.2, seats: 3, offroad: true, drive: 'awd', eng: 'diesel', gears: 4 },

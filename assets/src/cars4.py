@@ -1,4 +1,4 @@
-# Cars, part four (assets/models/cars4.glb): the military vehicles Big Muddy Defense Surplus sells besides the tank and
+# Cars, part four (its types ship as assets/models/cars/<key>.glb: src/carfiles.js): the military vehicles Big Muddy Defense Surplus sells besides the tank and
 # the jet (src/web/sites/surplus.js): an armored utility truck, a 6x6 canvas-backed cargo truck and a twin-engine
 # transport helicopter. Same parts contract as cars.py (read its header): every vehicle is a root empty car_<key> holding
 # <key>__<part> empties with <part>_hi and <part>_lo meshes, plus w_* wheel, seat_* and lamp_* empties; the helicopter
@@ -7,8 +7,7 @@
 # the class each stands for. This file runs cars3.py up to its "build + export" section (which runs cars2.py's and
 # cars.py's builders), so those stay untouched. Material names are theirs, plus:
 #   milcanvas   the cargo truck's canvas cover (keeps this file's colour; the paint swatches don't touch it)
-# Run: TAT_ROOT=$PWD/ /opt/blender-dl/blender-5.2.5-linux-x64/blender -b -P assets/src/cars4.py
-#      then node tools/fix-zfight.mjs assets/models/cars4.glb && node tools/pack-glb.mjs assets/models/cars4.glb
+# Run: tools/build-cars.sh (builds all four sets and splits them into the game's files)
 # ONLY=key,key builds just those (EXPORT=0: no export; PREVIEW=<dir> renders a few test shots of each).
 import math, os
 _src3 = open(os.environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/') + 'assets/src/cars3.py').read()

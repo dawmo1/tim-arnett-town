@@ -1,4 +1,4 @@
-# Cars, part three (assets/models/cars3.glb): the 32 vehicle types added for the 0.8.00 "cars and people" update.
+# Cars, part three (its types ship as assets/models/cars/<key>.glb: src/carfiles.js): the 32 vehicle types added for the 0.8.00 "cars and people" update.
 # Same parts contract as cars.py (read its header): every vehicle is a root empty car_<key> holding <key>__<part>
 # empties with <part>_hi and <part>_lo meshes, plus w_* wheel, seat_* and lamp_* empties. The game uses cars.glb's
 # shared wheel for these too. This file runs cars2.py up to its "build + export" section (which itself runs cars.py's
@@ -6,8 +6,7 @@
 # plus:
 #   decal3      the third decal atlas (carmodel.js decals3(): shuttle, party bus, utility, ready-mix, rally, rust, aggregate)
 # Every design is a generic class (no real makes or models); sizes are the real ones for the class each one stands for.
-# Run: TAT_ROOT=$PWD/ /opt/blender-dl/blender-5.2.5-linux-x64/blender -b -P assets/src/cars3.py
-#      then node tools/fix-zfight.mjs assets/models/cars3.glb && node tools/pack-glb.mjs assets/models/cars3.glb
+# Run: tools/build-cars.sh (builds all four sets and splits them into the game's files)
 # ONLY=key,key builds just those (EXPORT=0: no export, for test renders).
 import math, os
 _src2 = open(os.environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/') + 'assets/src/cars2.py').read()

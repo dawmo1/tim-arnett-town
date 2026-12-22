@@ -1,5 +1,5 @@
 // Car model QA scan: flicker (z-fighting) and parts passing through each other in every vehicle model.
-//   node scan-cars.mjs [--json out.json] [--only key,key] [file.glb ...]   (default: cars, cars2, military, ebike)
+//   node scan-cars.mjs [--json out.json] [--only key,key] [file.glb ...]   (default: every car file, military, ebike)
 // Per vehicle (high detail parts in the model's own space, the wheels built the way carmodel.js makeWheel builds them):
 //  zf    faces of a different material (or colour) lying on one another: within 1 mm and 6 degrees of each other on
 //        the high detail model, within 4 mm on the low one (drawn 30-150 m off, where the depth buffer steps are
@@ -12,7 +12,7 @@
 //  poke  interior (seats, dash, wheel) passing out through the shell: a ray from the nearest seat (chest height) to
 //        each interior vertex that leaves through an outer face (body, cabin, doors, hood, boot, glass).
 // The numbers are what the tool counts; the worst ones are worth a look in the game (tools/serve.py + c3.cjs).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readGlb, readAcc, local, mul, I4, NCOMP } from './glb-lib.mjs';
 
@@ -20,7 +20,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const ONLY = arg('--only') ? new Set(arg('--only').split(',')) : null;
 const files = process.argv.slice(2).filter((a, i, l) => a.endsWith('.glb') && l[i - 1] !== '--json');
-if (!files.length) files.push(...['cars', 'cars2', 'cars3', 'cars4', 'military', 'ebike'].map((f) => root + 'assets/models/' + f + '.glb'));
+if (!files.length) files.push(...['cars', ...readdirSync(root + 'assets/models/cars').filter((f) => f.endsWith('.glb')).map((f) => 'cars/' + f.slice(0, -4)), 'military', 'ebike'].map((f) => root + 'assets/models/' + f + '.glb'));
 
 // ---- the carmodel.js rules the scan has to copy ----
 const WHEEL_R = 0.33;
