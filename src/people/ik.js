@@ -85,8 +85,26 @@ const ACT = {
   face: [['L', 'face', () => 0.9], ['R', 'face', () => 0.9]], // hands to a hurt face
 };
 // Run after the pose is written (character.js animateCharacter). st.ik wins over the action's own spots.
+// Punches: where the fist goes (forward, up, to the left), from k0 to the hit and back out, so every one lands out in
+// front at the other one's head or ribs whatever the body's doing; the pose does the wind-up, the hips and the shoulders.
+const FIST = {
+  jab: ['L', 0.3, 0.42, 0.6, 0.35, 1.38, 0.1, 0.72, 1.46, 0],
+  cross: ['R', 0.3, 0.42, 0.62, 0.3, 1.38, -0.12, 0.76, 1.46, 0],
+  hook: ['R', 0.3, 0.48, 0.66, 0.34, 1.4, -0.46, 0.52, 1.45, 0.08],
+  upper: ['R', 0.24, 0.42, 0.62, 0.3, 0.92, -0.14, 0.46, 1.5, -0.02],
+};
+const FT = { f: 0, u: 0, s: 0 };
+function punch(ch, m) {
+  const F = FIST[m.n]; if (!F) return;
+  const k = m.k, w = k < F[2] ? sm((k - F[1] + 0.1) / 0.12) : 1 - sm((k - F[2] - 0.05) / (F[3] - F[2] - 0.05)); if (w <= 0.001) return;
+  const e = sm((k - F[1]) / (F[2] - F[1]));
+  FT.f = F[4] + (F[7] - F[4]) * e; FT.u = F[5] + (F[8] - F[5]) * e; FT.s = F[6] + (F[9] - F[6]) * e;
+  ch.g.updateMatrixWorld(true);
+  const p = resolve(ch, F[0], FT); if (p) reach(ch, F[0], p.x, p.y, p.z, w);
+}
 export function handIK(ch, st) {
   if (!ch.g || !ch.g.visible) return;
+  if (st.melee) return punch(ch, st.melee);
   const ik = st.ik, a = st.act;
   const list = !ik && (a ? ACT[a.n] : st.holdFace && !st.daze && ACT.face);
   if (!ik && !list) return;

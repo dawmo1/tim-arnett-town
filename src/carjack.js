@@ -150,38 +150,38 @@ function updateAlarms() {
 
 // ---------- hotwiring ----------
 // after getting in (api: the anim.js chain playing 'carShut', so the hunch follows the door pull)
+// A parked car nobody has driven yet has to be hotwired once: hold Space at the wheel (v.hotK 0..1, slipping back slowly
+// while you let go). Broken into but not started = lamp bit 1 << 29 (bikes use that bit for their wheelie and are never
+// hotwired); unlocked without it = started for good, whoever gets in next and after a rebuild from the record.
+const wants = (v) => v.needsHotwire || (v.spotKey && !v.unlocked && !v.owner && v.personal === undefined && !v.mission && !v.copCar && !v.T.police && !v.milBase && !v.T.mil && !v.T.boat && !v.T.heli && !v.T.plane && !v.T.atv);
 export function afterEnter(v, api) {
+  v.needsHotwire = !v.T.bike && !!wants(v);
   if (v.ownLock && v.personal === undefined && v.owner !== ctx.uid()) v.ownLock = false; // (broken into: the owner's lock is gone)
   v.unlocked = true;
   if (!v.needsHotwire || v.T.bike) return;
-  if (!(v.hotwireT > 0)) { v.hotwireDur = 2.8 + Math.random() * 1.6; v.hotwireT = v.hotwireDur; }
   v.sparkT = 0.4;
-  api?.then('hotwire', 1.3, { lock: false, loop: true });
+  v.hotK ||= 0;
 }
-export const hotwiring = (v) => !!v && v.needsHotwire && v.hotwireT > 0;
+export const hotwiring = (v) => !!v && !!v.needsHotwire;
 // throttle you get (gas held): nothing for the first moment, then a stuttering creep while it catches
-export function gas(v) {
-  if (!hotwiring(v)) return 1;
-  if (v.hotwireDur - v.hotwireT <= 0.8) return 0;
-  // a walking-pace creep: the throttle fades out towards 2.5 m/s until the engine catches
-  return Math.max(0, Math.min(0.3 + Math.random() * 0.2, (2.5 - Math.abs(v.speed || 0)) / 2.5));
-}
+export const gas = (v) => (v.needsHotwire ? 0 : 1); // (nothing under the pedal till it's started)
 // the engine while you hotwire (true = handled, main.js skips its own engine note)
-export function engine(v, dt, gasOn) {
+export function engine(v, dt, hold) {
   if (!hotwiring(v)) return false;
   const d = ctx.distCam(v.x, v.z);
-  v.hotwireT -= dt; v.sparkT -= dt;
-  if (v.sparkT <= 0) {
+  const at = hold && !ctx.anim.playing('carShut');
+  if (at !== !!ctx.anim.playing('hotwire')) { if (at) ctx.anim.play('hotwire', 1.3, { lock: false, loop: true }); else ctx.anim.stop('hotwire'); }
+  v.hotK = Math.max(0, Math.min(1, (v.hotK || 0) + (at ? dt / 2.6 : -dt * 0.1))); if (at) v.sparkT -= dt;
+  if (at && v.sparkT <= 0) {
     v.sparkT = 0.25 + Math.random() * 0.5;
     fx.soundSpark(d);
     const fx_ = Math.sin(v.h), fz = Math.cos(v.h), lx = Math.cos(v.h), lz = -Math.sin(v.h);
     fx.sparks(v.x + fx_ * 0.55 + lx * 0.3, v.y + 0.75, v.z + fz * 0.55 + lz * 0.3, 3);
     if (Math.random() < 0.45) fx.soundCrank(d, 0.3 + Math.random() * 0.4);
   }
-  if (gasOn && v.hotwireDur - v.hotwireT > 0.8) fx.setEngine('car', 0.05 + Math.random() * 0.12, 0.3); // coughing along
-  else fx.setEngine(null);
-  if (v.hotwireT <= 0) {
-    v.hotwireT = 0; v.needsHotwire = false;
+  fx.setEngine(null);
+  if (v.hotK >= 1) {
+    v.needsHotwire = false; ctx.writeVeh(v, true);
     fx.soundCatch(d);
     ctx.anim.stop('hotwire');
     const tx = v.x - Math.sin(v.h) * (v.T.len / 2), tz = v.z - Math.cos(v.h) * (v.T.len / 2);
@@ -375,14 +375,14 @@ function wheelBit(w, T) {
 }
 
 // ---------- network: carried in the vehicle record's lamp bits ----------
-export const bits = (v) => ((v.win || 0) << 8) | (alarming(v) ? 4096 : 0) | (v.unlocked ? 8192 : 0) | ((v.flats || 0) << 14) | (v.ownLock ? 1 << 23 : 0); // (1 << 23: the owner locked it; bits 18-22 are the jet's, military.js)
+export const bits = (v) => ((v.win || 0) << 8) | (alarming(v) ? 4096 : 0) | (v.unlocked ? 8192 : 0) | ((v.flats || 0) << 14) | (v.ownLock ? 1 << 23 : 0) | (v.needsHotwire && !v.T.bike ? 1 << 29 : 0); // (1 << 23: the owner locked it; bits 18-22 are the jet's, military.js)
 export function applyBits(v, l) {
   const win = (l >> 8) & 15;
   if (win !== (v.win || 0)) {
     for (const k in WIN) if (win & WIN[k] && !((v.win || 0) & WIN[k])) breakWindow(v, k, ctx.distCam(v.x, v.z) < 60); // (glass only breaks here: a repair resets it via repair())
   }
   if (l & 4096) { if (!alarming(v)) startAlarmRemote(v); } else if (alarms.has(v)) { v.alarmEnd = 0; }
-  if (l & 8192) v.unlocked = true;
+  if (l & 8192) { v.unlocked = true; if (!v.T.bike) v.needsHotwire = !!(l & (1 << 29)); }
   v.ownLock = !!(l & (1 << 23));
   const fl = (l >> 14) & 15;
   if (fl !== (v.flats || 0)) { v.flats = fl; if (fl) v.flat = true; }

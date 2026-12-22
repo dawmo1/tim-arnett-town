@@ -1646,7 +1646,7 @@ function syncState(s, fastArr) {
 // siren, brake/reverse lights, open door, flat tyres and smashed lamps, packed for the network
 function vehBits(v) {
   const mine = v === me.veh, fwd = keys.has('KeyS') || keys.has('ArrowDown');
-  const braking = mine ? (fwd && v.speed > 0.5) || keys.has('Space') : false, reversing = mine && v.speed < -0.4;
+  const braking = mine ? (fwd && v.speed > 0.5) || (keys.has('Space') && !v.needsHotwire) : false, reversing = mine && v.speed < -0.4;
   return (v.sirenOn ? 1 : 0) | (braking ? 2 : 0) | (reversing ? 4 : 0) | (v.doorOpen ? 8 : 0) | (v.flat ? 16 : 0) | (v.brokenHead ? 32 : 0) | (v.brokenTail ? 64 : 0) | (mine && v.T.ebike && (keys.has('KeyW') || keys.has('ArrowUp')) ? 128 : 0) | cj.bits(v) | mil.bits(v) | trailer.bits(v) | driveBits(v); // 128: pedalling; 256 up: carjack.js; 1 << 18 up: military.js; 1 << 24 up: driveBits
 }
 // how it's being driven, for the other screens (2026-12-08): the gear (bits 24-26, 7 = reverse: their engine note
@@ -3879,7 +3879,29 @@ brawl.initBrawl({
     }
   },
 });
+// ---------- jumping and momentum ----------
+// Your speed over the ground eases to what the keys ask for (me.gx, me.gz, m/s); in the air it's mostly kept. Space: a
+// short push, then up; a press just before landing or just after an edge still counts; holding it doesn't bounce.
+const ACCEL = 38, STOP = 48, AIR_ACC = 7, JUMP_V = 5.2, G_UP = 22, G_DOWN = 27, PUSH_T = 0.06;
+function jumpKey(dt) {
+  const sp = keys.has('Space');
+  me.jumpBuf = sp && !me.spaceWas ? 0.15 : Math.max(0, (me.jumpBuf || 0) - dt); me.spaceWas = sp;
+  me.landT = Math.max(0, (me.landT || 0) - dt);
+}
+function jumpStep(dt) {
+  if (me.pushT > 0) {
+    me.pushT -= dt;
+    if (me.pushT <= 0) { me.vy = JUMP_V * adm.jump; me.y += me.vy * dt; me.grounded = false; me.jumped = true; me.crouch = false; const k = Math.hypot(me.gx, me.gz) > 3 ? 1.06 : 1; me.gx *= k; me.gz *= k; }
+    return;
+  }
+  if (me.grounded) { me.sinceGround = 0; me.jumped = false; } else me.sinceGround = (me.sinceGround || 0) + dt;
+  if (!(me.jumpBuf > 0) || me.move || me.landT > 0 || me.jumped || !(me.grounded || me.sinceGround < 0.1)) return;
+  me.jumpBuf = 0;
+  if (!tryClimb()) { me.pushT = PUSH_T; me.vy = Math.max(0, me.vy); }
+}
 function footUpdate(dt, fwd, side) {
+  jumpKey(dt);
+  if (me.move || anim.busy()) { me.gx = me.gz = 0; me.pushT = 0; }
   brawl.tickBrawl(dt); // a dodge / counter / takedown playing (people/brawl.js)
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
   if (anim.busy() && !me.move) { // an action holds you: doors, the counter, a seat, a minigame
@@ -3930,32 +3952,38 @@ function footUpdate(dt, fwd, side) {
     if (combat.meleeWindup() && t && Math.hypot(tx, tz) > 1.05) lunge = (info.lunge / (info.dur * info.hit)) * dt;
   } else if (ml > 0 || aimPose || me.swing > 0) {
     const target = me.robFace != null && !(me.swing > 0) ? me.robFace : aimPose || me.swing > 0 ? camYaw : Math.atan2(mx, mz);
-    me.h += angDiff(me.h, target) * Math.min(1, dt * 12);
+    me.h += angDiff(me.h, target) * Math.min(1, dt * (me.grounded || aimPose || me.swing > 0 ? 12 : 1.5)); // (no turning on the spot in mid-air)
   }
   const ox = me.x, oz = me.z;
-  me.x += mx * speed * dt + Math.sin(me.h) * lunge; me.z += mz * speed * dt + Math.cos(me.h) * lunge;
+  { const want = me.landT > 0 ? speed * 0.82 : speed, gx = me.gx || 0, gz = me.gz || 0, dx = mx * want - gx, dz = mz * want - gz, d = Math.hypot(dx, dz);
+    const most = me.grounded || me.swim ? (ml > 0 ? ACCEL : STOP) * dt * (speed > 12 ? speed / 8 : 1) : ml > 0 ? AIR_ACC * dt : 0, k = d > most ? most / d : 1;
+    me.gx = gx + dx * k; me.gz = gz + dz * k; }
+  me.x += me.gx * dt + Math.sin(me.h) * lunge; me.z += me.gz * dt + Math.cos(me.h) * lunge;
   // walls of earth: steep steps block you (but you can climb out of the river onto the bank)
   if (!interior.room && ((W.offMap(me.x, me.z) && !W.offMap(ox, oz)) || (W.isLand(me.x, me.z, me.y) && W.surfaceHeight(me.x, me.z, me.y) - me.y > (me.swim ? 1.9 : 0.7)))) { me.x = ox; me.z = oz; } // (already off the map, say out of an aircraft: free to walk, so you can get back)
   pushMe(0.4);
   // never through a wall into a building (a sharp corner at a low frame rate, a car shoving you): stay where you were
   if (!interior.room && W.walledAt(me.x, me.z) > me.y + 1 && !(W.walledAt(ox, oz) > me.y + 1)) { me.x = ox; me.z = oz; }
+  if (dt > 0 && (me.gx || me.gz)) { const g = Math.hypot(me.gx, me.gz), got = ((me.x - ox) * me.gx + (me.z - oz) * me.gz) / (g * dt); if (got < g * 0.6) { const k = Math.max(0.2, got / g); me.gx *= k; me.gz *= k; } } // (run into something: the speed's gone, no sliding on over it in the air)
   const land = !!interior.room || W.isLand(me.x, me.z, me.y); // (off a bridge you fall past the deck into the river)
   const wasAir = !me.grounded;
   if (me.fallTop == null || Math.abs(me.y - (me.fallPrev ?? me.y)) > 3) me.fallTop = me.y; // (a teleport isn't a fall)
-  me.vy -= 20 * adm.gravity * dt;
+  jumpStep(dt);
+  me.vy -= (me.vy > 0 ? G_UP : G_DOWN) * adm.gravity * dt;
   me.y += me.vy * dt;
+  { const c = interior.room?.ceil; if (c != null && me.vy > 0 && me.y + 1.8 > interior.room.y + c) { me.y = Math.max(interior.room.y, interior.room.y + c - 1.8); me.vy = 0; } } // (a bump on the head)
   if (land) {
     me.swim = false;
     const gh = standHeight(me.x, me.z, me.y, interior.room ? interior.room.y : W.surfaceHeight(me.x, me.z, me.y), me.climb ??= {}, Math.hypot(me.x - ox, me.z - oz)); // roofs count when you're on them; a model's floors, stairs and porches (modelfloors.js)
-    if (me.y <= gh + 0.05 && me.vy <= 0) { me.y = gh; me.vy = 0; me.grounded = true; } else me.grounded = false;
+    // (on your feet the ground is followed downhill, or every slope would be a string of little falls)
+    if (me.vy <= 0 && me.y <= gh + (wasAir ? 0.02 : 0.05 + Math.hypot(me.x - ox, me.z - oz) * 0.9)) { if (wasAir && me.fallTop - gh > 0.25) me.landT = Math.min(0.3, 0.09 + (me.fallTop - gh) * 0.05); me.y = gh; me.vy = 0; me.grounded = true; } else { me.grounded = false; if (me.y < gh) me.y = gh; }
     if (me.grounded && wasAir && footFall(me.fallTop - gh)) { me.fallTop = null; return; } // off a roof or a wall: it hurts, a big one knocks you down
-    if (me.grounded && keys.has('Space') && !me.move) { if (!tryClimb()) { me.vy = 6.5 * adm.jump; me.grounded = false; me.crouch = false; } }
   } else {
     if (me.y <= W.SWIM_Y) { const vy = me.vy; me.y = W.SWIM_Y; me.vy = 0; me.swim = true; me.crouch = false; cover.leave(); swim.enter(me, vy); } // in: src/swim.js takes over
     me.grounded = false;
   }
   me.fallTop = me.grounded || me.swim ? me.y : Math.max(me.fallTop, me.y); me.fallPrev = me.y;
-  me.moveSpeed = ml > 0 ? speed : 0;
+  { const g = Math.hypot(me.gx, me.gz); me.moveSpeed = g > 0.4 ? g : 0; }
   // footsteps: twice per walk cycle, a sound for the ground under you
   if (me.grounded && ml > 0) {
     const ph = Math.floor((me.ch.walk || 0) / Math.PI);
@@ -3977,7 +4005,7 @@ function footUpdate(dt, fwd, side) {
   animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), crouch: crouch && !aimPose, speed: aimPose ? Math.min(me.moveSpeed, 3) : me.moveSpeed, aim: aimPose, swim: me.swim,
     melee: me.swim ? null : mv, swing: me.swing > 0 ? 1 - me.swing : 0, // (swing: a grenade throw)
     moveRel: aimPose && ml > 0 ? angDiff(me.h, Math.atan2(mx, mz)) : 0, aimYaw: aimPose && me.robFace == null ? angDiff(me.h, camYaw) : 0,
-    weapon: me.swim ? 'none' : wk, wmodel: me.swim ? null : wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / (me.reloadDur || combat.reloadTime(wpn)) : 0, pitch: aimPose ? -camPitch * 57 : 0, carry: !aimPose && wpn.long, air: me.grounded || me.swim || me.move ? null : me.vy, limp: performance.now() < (me.limpUntil || 0) && !aimPose && !me.swim });
+    weapon: me.swim ? 'none' : wk, wmodel: me.swim ? null : wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / (me.reloadDur || combat.reloadTime(wpn)) : 0, pitch: aimPose ? -camPitch * 57 : 0, carry: !aimPose && wpn.long, air: me.grounded || me.swim || me.move ? null : me.vy, push: me.pushT > 0 ? 1 : 0, limp: performance.now() < (me.limpUntil || 0) && !aimPose && !me.swim });
 }
 
 // In cover (src/cover.js works out where you are along it and how far you've popped out); false = you just left it.
@@ -4145,12 +4173,12 @@ function driveUpdate(dt, fwd, side) {
   const gas = keys.has('KeyW') || keys.has('ArrowUp') || (padOn && ps.rt > 0.08), brk = keys.has('KeyS') || keys.has('ArrowDown') || (padOn && ps.lt > 0.08);
   const gasK = keys.has('KeyW') || keys.has('ArrowUp') ? 1 : ps.rt, brkK = keys.has('KeyS') || keys.has('ArrowDown') ? 1 : ps.lt; // (a trigger: part throttle / part brake)
   v.preSp = Math.hypot(v.vx, v.vz); // (breakables.hitByCar: the speed going into a gas pump, before its box stops the car)
-  const imp = stepVehicle(v, { throttle: gas ? cj.gas(v) * gasK : 0, brake: brk ? brkK : 0, steer: drunkSteer(dt, -side), handbrake: !v.T.heli && !v.T.plane && keys.has('Space'), nitro: shift && !v.T.heli && !v.T.plane, up: keys.has('Space'), down: shift }, dt);
+  const imp = stepVehicle(v, { throttle: gas ? cj.gas(v) * gasK : 0, brake: brk ? brkK : 0, steer: drunkSteer(dt, -side), handbrake: !v.T.heli && !v.T.plane && !v.needsHotwire && keys.has('Space'), nitro: shift && !v.T.heli && !v.T.plane, up: keys.has('Space'), down: shift }, dt);
   if (v.T.heli && heliCrash(v, imp)) return;
   if (v.fenced && (v.T.heli || v.T.plane) && !(performance.now() < (v.fenceNote || 0))) { v.fenceNote = performance.now() + 5000; ui.flashPrompt('Edge of the map: turn back'); } // (vehicles.js airFence)
   if (v.T.jet || v.T.tank) milDrive(v, dt);
   if (v.ti === V.ROLLBACK || v.ti === V.TOW) rollback(v);
-  if (!cj.engine(v, dt, gas)) engineSound(v, v.burnout ? 1 : fwd, dt); // (hotwiring: cranking and sparks instead)
+  if (!cj.engine(v, dt, keys.has('Space'))) engineSound(v, v.burnout ? 1 : fwd, dt); // (hotwiring: cranking and sparks instead)
   // the suspension bottoming out (and the view jolting) on a landing; a boat slapping down off a wave
   if (v.landed > 3.5 && !v.T.heli && !v.T.plane && !v.T.boat) { fx.soundThud(v.landed); shake = Math.max(shake, Math.min(0.35, v.landed * 0.02)); }
   if (v.T.boat && v.slam > 0.3 && v.slamHeard !== v.slam) { v.slamHeard = v.slam; fx.soundSplash(Math.min(1, v.slam * 0.8), 0); shake = Math.max(shake, v.slam * 0.12); }
@@ -5659,8 +5687,9 @@ function updateHud(dt, t) {
     if (area !== lastArea) { lastArea = area; setArea(area); } // presence: where you are, for everyone's player list
     if (!ui.el.pause.hidden) ui.setPlayers(playerRows(), net.online, meet.joinLink(account().guest ? '' : account().name || me.name), plAdd);
   }
-  const prompt = robberyPrompt || (me.seat && me.veh ? `Passenger · ${nameOf(me.veh.driver)} is driving` : ''); // no key hints: the Controls tab explains E, Tab and the rest
-  ui.setPrompt(prompt, robberyPrompt && prompt === robberyPrompt ? robberyBar : null);
+  const hot = !me.seat && cj.hotwiring(me.veh);
+  const prompt = robberyPrompt || (hot ? 'Hold SPACE' : '') || (me.seat && me.veh ? `Passenger · ${nameOf(me.veh.driver)} is driving` : ''); // no key hints: the Controls tab explains E, Tab and the rest
+  ui.setPrompt(prompt, robberyPrompt && prompt === robberyPrompt ? robberyBar : hot ? me.veh.hotK || 0 : null);
   ui.doorHint(propertyHint());
   hotCarCheck(dt);
   mmT -= dt;
@@ -5714,7 +5743,7 @@ function updateLamps(n, t) {
     if (hazard && v === me.veh) { const b = Math.floor(t * 2.6) % 2 === 0; if (b !== tickOn) fx.soundTick(tickOn = b); } // (the relay behind the dash, in step with carlights.js)
     if (!driven && !hazard) continue;
     let braking = v.braking, reversing = false;
-    if (mine) { braking = (fwd && v.speed > 0.5) || keys.has('Space') || Math.abs(v.speed) < 0.3; reversing = v.speed < -0.4; }
+    if (mine) { braking = (fwd && v.speed > 0.5) || (keys.has('Space') && !v.needsHotwire) || Math.abs(v.speed) < 0.3; reversing = v.speed < -0.4; }
     else if (v.driver) { braking = v.netBrake !== undefined ? v.netBrake || Math.abs(v.speed || 0) < 0.3 : Math.abs(v.speed || 0) < 0.3; reversing = !!v.netRev; }
     lampList.push({ v, on: on && driven, braking: driven && braking, reversing, signal: hazard ? 2 : v.mode === 'traffic' ? v.signal : 0, bar: !!(v.T.siren && (v.sirenOn || v.lightsOnly)) });
   }
