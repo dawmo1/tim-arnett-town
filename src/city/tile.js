@@ -7,6 +7,7 @@ import { makeBox } from './collide.js';
 import { M, STYLE_CELL, SIGN_NAMES } from './mats.js';
 import { Buf, face, tri, obox, panel, lin, hash, pick, PLAIN } from './geom.js';
 import { at, ST } from './surfaces.js';
+import { TERR, GK, strip } from './ground.js';
 import { look, drawWalls, winBox, leaf } from './facade.js';
 import { houseRegion } from './houses.js';
 import { applyArchetypes, edgeArea, coreAt, HOUSE, pointsOf } from './areas.js';
@@ -17,34 +18,41 @@ import { MODSHOP_DOORS } from './shopdoors.js';
 import { doorsIn, doorHit } from './doors.js';
 import { streetSigns, powerLines, parkingDetail, crops, dataPoints, dataLines, placeOff, validatePlacements, regionPlaces, roadHit } from './detail.js';
 
-// ---------- ground colours ----------
-const GROUND = [];
-GROUND[C.lawn] = 0x84a85c; GROUND[C.water] = 0x5a5844; GROUND[C.park] = 0x74ad52; GROUND[C.wood] = 0x557c3c;
-GROUND[C.parking] = 0x5d6064; GROUND[C.paved] = 0x96938d; GROUND[C.industrial] = 0x8f897c; GROUND[C.cemetery] = 0x80a75e;
-GROUND[C.sand] = 0xcdbb8a; GROUND[C.road] = 0x5a5d61; GROUND[C.walk] = 0xa9a59c; GROUND[C.building] = 0x8d8a84;
-GROUND[C.pitch] = 0x63ab4b; GROUND[C.offmap] = 0x7d9461;
-// newer map classes (tools/build-map.mjs); missing on old data, which is fine
-const MORE = { farm: 0x8e9a5a, meadow: 0x93ad62, orchard: 0x6f9c4a, golf: 0x6cb552, rail: 0x7d7466, wetland: 0x6d8a5a, creek: 0x6b6a52, pond: 0x5a5844, residential: 0x84a85c, scrub: 0x6f8a4c, farmyard: 0x9c9478, quarry: 0xb5ab95 };
-for (const [k, v] of Object.entries(MORE)) if (C[k] != null) GROUND[C[k]] = v;
-const GROUND_LIN = Array.from(GROUND, (h) => lin(h ?? 0x84a85c));
+// ---------- ground: what each map class is made of (ground.js TERR weights) and its tint ----------
+const TI = Object.fromEntries(TERR.map((k, i) => [k, i]));
+const mix8 = (o) => { const w = new Float32Array(11); for (const k in o) if (k !== 'c') w[TI[k]] = o[k]; const c = o.c || [1, 1, 1]; w.set(c, 8); return w; };
+const LAWN = mix8({ grass: 1 }), GROUND = [];
+const MADE = { lawn: { grass: 1 }, water: { rock: 0.55, dirt: 0.45 }, park: { grass: 1, c: [0.94, 1.04, 0.92] }, wood: { leaves: 0.62, grass: 0.38, c: [0.86, 0.92, 0.84] }, parking: { asphaltOld: 1 }, paved: { walk: 1 }, industrial: { gravel: 0.72, asphaltOld: 0.28 }, cemetery: { grass: 1, c: [0.97, 1, 0.92] },
+  sand: { gravel: 0.3, dirt: 0.7, c: [1.7, 1.75, 1.6] }, road: { asphaltOld: 1 }, walk: { walk: 1 }, building: { gravel: 0.6, walk: 0.4 }, pitch: { grass: 1, c: [0.88, 1.08, 0.86] }, offmap: { grass: 0.6, meadow: 0.4 },
+  farm: { meadow: 0.55, dirt: 0.45 }, meadow: { meadow: 0.75, grass: 0.25 }, orchard: { grass: 1, c: [0.9, 0.98, 0.85] }, golf: { grass: 1, c: [0.86, 1.13, 0.84] }, rail: { gravel: 1, c: [0.82, 0.8, 0.78] }, wetland: { meadow: 0.6, dirt: 0.4, c: [0.75, 0.85, 0.7] }, creek: { dirt: 0.5, rock: 0.5 }, pond: { dirt: 0.8, rock: 0.2 },
+  residential: { grass: 1 }, scrub: { meadow: 0.6, leaves: 0.4, c: [0.85, 0.95, 0.8] }, farmyard: { gravel: 0.6, dirt: 0.4 }, quarry: { rock: 0.6, gravel: 0.4, c: [1.3, 1.25, 1.15] } };
+for (const k in MADE) if (C[k] != null) GROUND[C[k]] = mix8(MADE[k]);
+// unmapped ground in a town core is back lots and plazas, not lawn: gravel, old asphalt or concrete, block by block
+const URBAN = [{ asphaltOld: 0.9, gravel: 0.1 }, { walk: 1 }, { gravel: 0.6, asphaltOld: 0.4 }, { asphaltOld: 0.6, walk: 0.4 }].map(mix8);
 
 function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights on the tile edges, so no cracks)
   const S = TILE / step + 1, cs = step / 4;
   const hgt = new Float32Array(S * S);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) hgt[j * S + i] = terrainHeight(t.ox + i * step, t.oz + j * step);
   const cls = (i, j) => t.c[Math.max(0, Math.min(49, j)) * 50 + Math.max(0, Math.min(49, i))];
-  // unmapped ground in a town core is paved lots and plazas, not lawn
-  const urban = coreAt(t.ox + 100, t.oz + 100);
-  const URBAN = lin(0x8f8b83);
+  const urban = coreAt(t.ox + 100, t.oz + 100), WC = C.water;
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     if (i === 0 && j % 12 === 11) yield;
     const x = t.ox + i * step, z = t.oz + j * step, y = hgt[j * S + i];
     const hx = terrainHeight(x + 2, z) - terrainHeight(x - 2, z), hz = terrainHeight(x, z + 2) - terrainHeight(x, z - 2);
     const nl = Math.hypot(hx, 4, hz);
-    let r = 0, g = 0, b = 0;
-    for (const [di, dj] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) { const k0 = cls(i * cs + di, j * cs + dj); const c = urban && k0 === C.lawn ? URBAN : GROUND_LIN[k0] || GROUND_LIN[0]; r += c[0]; g += c[1]; b += c[2]; }
-    const k = (0.93 + hash(x * 0.37 + z * 1.13) * 0.12) / 4;
-    B.v(x, y, z, -hx / nl, 4 / nl, -hz / nl, r * k, g * k, b * k, x / 7, z / 7);
+    const w = new Float32Array(8); let r = 0, g = 0, b = 0;
+    for (let q = 0; q < 4; q++) {
+      const ci = i * cs - (q & 1), cj = j * cs - (q >> 1), k0 = cls(ci, cj), G0 = urban && k0 === C.lawn ? URBAN[Math.floor(hash(Math.floor((t.ox + ci * 4) / 36) * 7.3 + Math.floor((t.oz + cj * 4) / 28) * 3.1) * 4)] : GROUND[k0] || LAWN;
+      for (let l = 0; l < 8; l++) w[l] += G0[l] / 4; r += G0[8]; g += G0[9]; b += G0[10];
+    }
+    if (y < 2.4) { // riverbanks: broken rock and mud down to the water
+      let near = 0; for (const [di, dj] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, -2], [2, -2], [-2, 2]]) if (cls(i * cs + di, j * cs + dj) === WC) near = 1;
+      if (near) { const f = Math.min(1, Math.max(0, (2.4 - y) / 1.2)); for (let l = 0; l < 8; l++) w[l] *= 1 - f; w[5] += f * 0.7; w[3] += f * 0.3; }
+    }
+    if (nl > 4.6) { const f = Math.min(0.8, (nl - 4.6) * 0.7) * (w[0] + w[1]); w[0] *= 1 - f; w[1] *= 1 - f; w[2] += f * 0.5; w[3] += f * 0.5; } // steep: bare earth and leaves
+    const k = (0.95 + hash(x * 0.37 + z * 1.13) * 0.1) / 4;
+    B.v(x, y, z, -hx / nl, 4 / nl, -hz / nl, r * k, g * k, b * k, 0, 0, w);
   }
   for (let j = 0; j < S - 1; j++) for (let i = 0; i < S - 1; i++) { const a = j * S + i; B.quad(a, a + S, a + S + 1, a + 1); }
 }
@@ -138,7 +146,7 @@ export function nodeRadius(k) {
   return r;
 }
 const trimAt = (e, k) => { const J = junction(k); return J ? J.trim.get(e.id) ?? J.r : 0; };
-const ROAD_COL = { motor: 0x4a4d52, trunk: 0x4a4d52, primary: 0x4c4f53, secondary: 0x515458, tertiary: 0x56595d, minor: 0x5c5f62, residential: 0x5e6164, service: 0x66686a, track: 0x8f8572 };
+const ROAD_COL = { motor: 0x9a958a, trunk: 0x4d4c4a, primary: 0x504f4d, secondary: 0x555350, tertiary: 0x5a5855, minor: 0x605e5a, residential: 0x64615d, service: 0x6b6864, track: 0x7d6a50 };
 const SIDEWALK = (e) => e.cls !== 'service' && e.cls !== 'motor' && e.cls !== 'trunk' && e.cls !== 'track';
 const WALK_W = 2.2;
 const inTile = (t, x, z) => x >= t.ox && x < t.ox + TILE && z >= t.oz && z < t.oz + TILE;
@@ -153,13 +161,17 @@ function roadLook(e, t) {
 }
 const BIG = new Set(['primary', 'secondary', 'tertiary', 'trunk', 'motor']);
 const RANKC = { motor: 7, trunk: 6, primary: 5, secondary: 4, tertiary: 3, minor: 2, residential: 1, service: 0, track: 0 };
-const surfCol = (e, L) => (L.gravel ? (e.cls === 'track' ? 0x8f8572 : 0xa39b8a) : L.brick ? 0x8a4b3b : ROAD_COL[e.cls] || 0x5a5d61);
+const surfCol = (e, L) => (L.gravel ? (e.cls === 'track' ? 0x8f8572 : 0xa39b8a) : L.brick ? 0x8a4b3b : ROAD_COL[e.cls] || 0x5a5855);
+// how a road is drawn (ground.js): what it's paved with, its lanes, and gutters where it has a kerb
+const roadKind = (e, L) => (L.gravel ? (e.cls === 'track' ? GK.dirt : GK.gravel) : L.brick ? GK.brick : e.cls === 'motor' ? GK.concrete : GK.asphalt);
+const roadStrip = (e, L) => strip(roadKind(e, L), e.width / 2, Math.max(1, e.lf + e.lb || 1), hash(e.id * 1.7), (L.sw.includes(-1) ? 1 : 0) + (L.sw.includes(1) ? 2 : 0));
 // sidewalk layers by area: kerb, then a brick strip downtown or a grass parkway in the neighbourhoods, then the walk
 function walkLayers(L, big, C3) {
   const [CURB, WALKC, BRICKW, GRASS, walkB, groundB] = C3;
-  return L.a === 'core' ? [[-0.2, 0.15, CURB, walkB, 1.5], [0.15, 1.35, big ? BRICKW : WALKC, walkB, 1.5], [1.35, WALK_W + 0.6, WALKC, walkB, 1.5]]
-    : (L.a === 'res' || L.a === 'suburb') && !big ? [[-0.2, 0.15, CURB, walkB, 1.5], [0.15, 0.9, GRASS, groundB, 7], [0.9, WALK_W + 0.3, WALKC, walkB, 1.5]]
-      : [[-0.2, 0.15, CURB, walkB, 1.5], [0.15, WALK_W, WALKC, walkB, 1.5]];
+  // [from, to (metres out from the road's edge), colour, buffer, kind]
+  return L.a === 'core' ? [[-0.04, 0.16, CURB, walkB, GK.kerb], [0.16, 1.3, big ? BRICKW : WALKC, walkB, big ? GK.pavers : GK.walk], [1.3, WALK_W + 0.6, WALKC, walkB, GK.walk]]
+    : (L.a === 'res' || L.a === 'suburb') && !big ? [[-0.04, 0.16, CURB, walkB, GK.kerb], [0.16, 0.95, GRASS, groundB, 0], [0.95, WALK_W + 0.3, WALKC, walkB, GK.walk]]
+      : [[-0.04, 0.16, CURB, walkB, GK.kerb], [0.16, WALK_W, WALKC, walkB, GK.walk]];
 }
 
 // Bridge decks are solid slabs, not just a top surface: seen from the water or a road below, every raised deck has an
@@ -232,8 +244,13 @@ function bridgeSlab(B, e, d, k, fa, fb, span, oL, oR, t, solid, runs) {
     obox(B, c[0], c[2], -hz, hx, w / 2 - 0.6, 0.95, c[3] - 1.2, c[3], PIER, PLAIN, 4, true); // cap beam under the slab
   }
 }
+const UP = 0.065; // how far a kerb stands up (feet and wheels ride 0.08 over the ground: data.js GROUND_LIFT)
+// does another road's surface run over this road's sidewalk here (dual carriageways, sharp merges)?
+function crossed(e, side, x, z, nx, nz, hw) {
+  const q = nearestEdge(x + nx * (hw + 1.3), z + nz * (hw + 1.3), 16, (o) => o !== e && !(o.flags & 1)); return !!q && q.d < (q.e.width || 7) / 2 + 1.5;
+}
 function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, deckB = null, pierSolid = null) { // lite: no paint (far LOD)
-  const WHITE = lin(0xeeeeea), YELLOW = lin(0xe8b923), CURB = lin(0xbdb8ae), WALKC = lin(0xc9c5bd), BRICKW = lin(0x9a5a48), GRASS = lin(0x80a359);
+  const WHITE = lin(0xeeeeea), YELLOW = lin(0xe8b923), CURB = lin(0xaaa598), WALKC = lin(0xb3ada1), BRICKW = lin(0x94604e), GRASS = [0.98, 0.98, 0.95];
   const C3 = [CURB, WALKC, BRICKW, GRASS, walkB, groundB];
   const deckY = (e, s, x, z) => (e.bridge ? pointOnEdge(e, s).y : terrainHeight(x, z));
   const flat = (B, ax, az, bx, bz, w, y0, y1, c) => { // a flat strip (markings) from a to b, w wide
@@ -270,22 +287,32 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
       const span = d.s[k + 1] - d.s[k] || 1, fa = (sa - d.s[k]) / span, fb = (sb - d.s[k]) / span;
       const mx = d.x[k] + (d.x[k + 1] - d.x[k]) * (fa + fb) / 2, mz = d.z[k] + (d.z[k + 1] - d.z[k]) * (fa + fb) / 2;
       if (!inTile(t, mx, mz)) continue;
-      // one end of a quad: offsets o0, o1 across the road at fraction f of dense segment k
-      const row = (B, f, o0, o1, lift, c, uvScale) => {
-        const out = [], s = d.s[k] + span * f;
-        for (const o of [o0, o1]) {
+      // one end of a quad: offsets o0, o1 across the road at fraction f of dense segment k, lifted l0, l1 over the ground
+      const row = (B, f, o0, o1, l0, l1, c, at, nn = null) => {
+        const s = d.s[k] + span * f, put = (o, lift) => {
           const xa = d.x[k] + d.nx[k] * o * d.sc[k], za = d.z[k] + d.nz[k] * o * d.sc[k], xb = d.x[k + 1] + d.nx[k + 1] * o * d.sc[k + 1], zb = d.z[k + 1] + d.nz[k + 1] * o * d.sc[k + 1];
           const x = xa + (xb - xa) * f, z = za + (zb - za) * f, y = (e.bridge ? Math.max(deckY(e, s), terrainHeight(x, z)) : terrainHeight(x, z)) + lift; // a deck never dips under the ground (where you'd stand: data.js groundHeight)
-          out.push(B.v(x, y, z, 0, 1, 0, ...c, x / uvScale, z / uvScale));
-        }
-        return out;
+          return B.v(x, y, z, nn ? d.nx[k] * nn : 0, nn ? 0.35 : 1, nn ? d.nz[k] * nn : 0, ...c, at && at[4] != null ? (o - at[4]) * at[5] : o, s, at);
+        };
+        return [put(o0, l0), put(o1, l1)];
       };
-      const [a0, a1] = row(RB, fa, -hw, hw, 0.06, rcol, 6), [b0, b1] = row(RB, fb, -hw, hw, 0.06, rcol, 6);
+      const RS = (e.rs ||= roadStrip(e, L)), [a0, a1] = row(RB, fa, -hw, hw, 0.06, 0.06, rcol, RS), [b0, b1] = row(RB, fb, -hw, hw, 0.06, 0.06, rcol, RS);
       RB.quad(a0, a1, b1, b0);
-      for (const side of L.sw) for (const [lo2, hi2, c, B, us] of lay) {
-        const o0 = side > 0 ? hw + lo2 : -hw - hi2, o1 = side > 0 ? hw + hi2 : -hw - lo2, lift = B === groundB ? 0.04 : c === CURB ? 0.045 : 0.035;
-        const [c0, c1] = row(B, fa, o0, o1, lift, c, us), [d0, d1] = row(B, fb, o0, o1, lift, c, us);
-        B.quad(c0, c1, d1, d0);
+      for (const side of L.sw) {
+        // the kerb stone stands up out of the gutter and the walk behind it is level with its top; both come down to the
+        // road at a corner, and stay flat where another road's surface runs over them
+        const up = lite ? 0 : UP * (e.bridge || !crossed(e, side, mx, mz, d.nx[k] * side, d.nz[k] * side, hw) ? 1 : 0), ua = up * Math.min(1, (sa - lo) / 1.4), ub = up * Math.min(1, (hi - sb) / 1.4);
+        for (const [lo2, hi2, c, B, kd] of lay) {
+          const o0 = side > 0 ? hw + lo2 : -hw - hi2, o1 = side > 0 ? hw + hi2 : -hw - lo2, lift = B === groundB ? 0.04 : kd === GK.kerb ? 0.045 : 0.035;
+          const at = B === groundB ? null : [...strip(kd, hi2 - lo2, 1, hash(id * 1.3 + side)), side > 0 ? o0 : o1, side];
+          const q = (i0, i1, l0, l1, nn) => { const [c0, c1] = row(B, fa, i0, i1, lift + l0 * ua, lift + l1 * ua, c, at, nn), [d0, d1] = row(B, fb, i0, i1, lift + l0 * ub, lift + l1 * ub, c, at, nn); B.quad(c0, c1, d1, d0); };
+          if (kd === GK.kerb && up) { // face, rounded nose, top
+            const f0 = side * (hw + lo2), f1 = side * (hw + lo2 + 0.025); side > 0 ? q(f0, f1, 0, 0.94, -1) : q(f1, f0, 0.94, 0, 1);
+            side > 0 ? q(f1, o1, 0.94, 1, 0) : q(o0, f1, 1, 0.94, 0);
+          } else q(o0, o1, 1, 1, 0);
+        }
+        if (up) { const at = strip(GK.walk, 2.2, 1, 0), bk = lay.at(-1)[1], g0 = side * (hw + bk), g1 = side * (hw + bk + 0.3), B = walkB, c = CURB; // the walk's back edge down into the lawn
+          const [i0, i1, l0, l1] = side > 0 ? [g0, g1, 1, 0] : [g1, g0, 0, 1], [c0, c1] = row(B, fa, i0, i1, -0.02 + l0 * (ua + 0.055), -0.02 + l1 * (ua + 0.055), c, at), [d0, d1] = row(B, fb, i0, i1, -0.02 + l0 * (ub + 0.055), -0.02 + l1 * (ub + 0.055), c, at); B.quad(c0, c1, d1, d0); }
       }
       if (deckB && e.bridge) bridgeSlab(deckB, e, d, k, fa, fb, span, -hw - (L.sw.includes(-1) ? lay.at(-1)[1] : 0) - 0.25, hw + (L.sw.includes(1) ? lay.at(-1)[1] : 0) + 0.25, t, pierSolid, runs);
       // markings (skipped inside junctions and on gravel and brick)
@@ -307,7 +334,7 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
       const solid = (o, col, w = 0.11) => { const [ax, az] = at(k, o), [bx, bz] = at(k + 1, o); flat(markB, ax, az, bx, bz, w, y0, y1, col); };
       if (twoWay && big && L.median) {
         // a raised concrete median down the middle (OSM median tag)
-        const [p0, p1] = row(walkB, 0, c0 - 0.7, c0 + 0.7, 0.12, CURB, 1.5), [q0, q1] = row(walkB, 1, c0 - 0.7, c0 + 0.7, 0.12, CURB, 1.5); walkB.quad(p0, p1, q1, q0);
+        const [p0, p1] = row(walkB, 0, c0 - 0.7, c0 + 0.7, 0.12, 0.12, CURB, strip(GK.kerb, 1.4)), [q0, q1] = row(walkB, 1, c0 - 0.7, c0 + 0.7, 0.12, 0.12, CURB, strip(GK.kerb, 1.4)); walkB.quad(p0, p1, q1, q0);
       } else if (twoWay && big) for (const o of [c0 - 0.13, c0 + 0.13]) solid(o, YELLOW);
       else if (twoWay && rural && e.cls !== 'service') dash(c0, YELLOW, 0.11, 3, 12); // county roads: a broken yellow centre line
       if ((big || lanes >= 3) && lanes >= 2) for (let li = 1; li < lanes; li++) { if (twoWay && li === e.lb) continue; dash(-e.width / 2 + li * lw, WHITE); }
@@ -334,11 +361,11 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
     for (let o = -e.width / 2 + 0.5; o <= e.width / 2 - 0.4; o += 1.1) flat(markB, p0.x + nx * o, p0.z + nz * o, p1.x + nx * o, p1.z + nz * o, 0.55, yy(p0), yy(p1), WHITE);
   };
   // a convex polygon fanned from the node through a half-way ring, so it follows the ground on a slope
-  const fan = (B, poly, x, z, yAt, lift, c, uvs) => {
-    const ctr = B.v(x, yAt(x, z) + lift, z, 0, 1, 0, ...c, x / uvs, z / uvs), mid = [], out = [];
+  const fan = (B, poly, x, z, yAt, lift, c, at) => {
+    const ctr = B.v(x, yAt(x, z) + lift, z, 0, 1, 0, ...c, x, z, at), mid = [], out = [];
     for (const [px, pz] of poly) {
       const hx = (x + px) / 2, hz = (z + pz) / 2;
-      mid.push(B.v(hx, yAt(hx, hz) + lift, hz, 0, 1, 0, ...c, hx / uvs, hz / uvs)); out.push(B.v(px, yAt(px, pz) + lift, pz, 0, 1, 0, ...c, px / uvs, pz / uvs));
+      mid.push(B.v(hx, yAt(hx, hz) + lift, hz, 0, 1, 0, ...c, hx, hz, at)); out.push(B.v(px, yAt(px, pz) + lift, pz, 0, 1, 0, ...c, px, pz, at));
     }
     for (let s = 0, n = poly.length; s < n; s++) { const s1 = (s + 1) % n; B.i.push(ctr, mid[s1], mid[s]); B.quad(mid[s], mid[s1], out[s1], out[s]); }
   };
@@ -351,7 +378,7 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
     const adj = legs(k).filter((e) => !(e.flags & 1)); if (adj.length < 3) continue;
     const r = J.r, onBridge = adj.some((e) => e.bridge), yAt = onBridge ? () => N.y[k] : terrainHeight;
     let top = adj[0]; for (const e of adj) if (RANKC[e.cls] > RANKC[top.cls]) top = e;
-    fan(roadB, J.poly, x, z, yAt, 0.07, lin(surfCol(top, roadLook(top, t))), 6); // a hair over the legs where a short leg's end falls inside the polygon
+    fan(roadB, J.poly, x, z, yAt, 0.07, lin(surfCol(top, roadLook(top, t))), strip(roadKind(top, roadLook(top, t)), 0, 1, hash(top.id * 1.7))); // a hair over the legs where a short leg's end falls inside the polygon
     if (deckB && onBridge && N.y[k] - terrainHeight(x, z) > 0.6) { // the slab's underside under a junction on a deck
       const yb = N.y[k] - (DECK_T[top.cls] || 0.9), P = J.poly, c = deckB.v(x, yb, z, 0, -1, 0, ...DECK_UNDER, 0, 0), ids = P.map(([px, pz]) => deckB.v(px, yb, pz, 0, -1, 0, ...DECK_UNDER, 0, 0));
       for (let i = 0; i < P.length; i++) { const j = (i + 1) % P.length, cr = (P[i][0] - x) * (P[j][1] - z) - (P[i][1] - z) * (P[j][0] - x); if (cr > 0) deckB.i.push(c, ids[i], ids[j]); else deckB.i.push(c, ids[j], ids[i]); }
@@ -360,7 +387,7 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
     if (adj.some((e) => roadLook(e, t).sw.length)) {
       const ring = [[x, z]];
       for (const e of adj) { const s = J.trim.get(e.id) ?? r, at = e.a === k ? s : e.len - s, L = roadLook(e, t), o = e.width / 2 + (L.sw.length ? walkLayers(L, BIG.has(e.cls), C3).at(-1)[1] : 0); ring.push(stripAt(e, at, o), stripAt(e, at, -o)); }
-      fan(walkB, hull(ring), x, z, yAt, 0.03, WALKC, 1.5);
+      fan(walkB, hull(ring), x, z, yAt, 0.03, WALKC, strip(GK.corner));
     }
     const ctrl = N.ctrl[k], core = coreAt(x, z);
     // painted crosswalks at signals, and on every leg in a town core
@@ -794,9 +821,12 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
         const len = (road.x - sx) * ox + (road.z - sz) * oz - (road.e.width || 7) / 2;
         if (len > 2 && len < 24) {
           const segs = Math.ceil(len / 4);
-          for (let k = 0; k < segs; k++) {
-            const a0 = (k / segs) * len, b0 = ((k + 1) / segs) * len, Pd = (o, w) => { const x = sx + ox * o + ux * w, z = sz + oz * o + uz * w; return [x, terrainHeight(x, z) + 0.05, z]; };
-            face(X.lotB || B, [Pd(a0, -half), Pd(a0, half), Pd(b0, half), Pd(b0, -half)], [0, 1, 0], CONCRETE, pl, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+          // up over the kerb and the walk (they stand UP over the ground) and a short ramp down into the gutter
+          const st = [0]; for (let k = 1; k < segs; k++) if ((k / segs) * len < len - 3.6) st.push((k / segs) * len); st.push(len - 3.4, len - 0.05, len + 0.5);
+          const hi = [...st.map((o) => (o > len ? 0.062 : o > len - 3.5 ? 0.05 + UP + 0.012 : 0.05))], DS = strip(GK.drive, 0, 1, hash(seed + 65)), kc = hash(seed + 66) < 0.72 ? CONCRETE : lin(0x5c5a57), dk = hash(seed + 66) < 0.72 ? DS : strip(GK.lot, 0, 1, 0.2);
+          for (let k = 0; k + 1 < st.length; k++) {
+            const a0 = st[k], b0 = st[k + 1], w1 = b0 > len ? half + 0.5 : half, Pd = (o, w, l) => { const x = sx + ox * o + ux * w, z = sz + oz * o + uz * w; return [x, terrainHeight(x, z) + l, z]; };
+            const P = [Pd(a0, -half, hi[k]), Pd(a0, half, hi[k]), Pd(b0, w1, hi[k + 1]), Pd(b0, -w1, hi[k + 1])]; face(X.lotB, P, [0, 1, 0], b0 > len - 3.4 + 0.1 ? CONCRETE : kc, b0 > len - 3.4 + 0.1 ? DS : dk, P.map((p) => [p[0], p[2]]));
           }
           if (len > 6.5 && hash(seed + 64) < 0.5) newK.push(sx + ox * Math.min(len - 3, 3.6) - t.ox, sz + oz * Math.min(len - 3, 3.6) - t.oz, Math.atan2(ox, oz), 1);
         }
@@ -1199,9 +1229,9 @@ export function* buildTileSteps(t) {
   const add = (geo, mat, shadow, recv = true) => { if (!geo) return; const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = recv; m.matrixAutoUpdate = false; group.add(m); };
   // one buffer per material: grass parkways join the terrain, poles / posts / pylons / silos join the buildings
   // (plain atlas cell), and every text panel shares one material (lit ones flagged per vertex)
-  const groundB = new Buf(); yield* buildTerrain(t, groundB);
+  const groundB = new Buf('terrain'); yield* buildTerrain(t, groundB);
   yield;
-  const roadB = new Buf(), roadLoB = new Buf(), lotB = new Buf(), walkB = new Buf(), markB = new Buf();
+  const roadB = new Buf('street'), roadLoB = new Buf('street'), lotB = new Buf('street'), walkB = new Buf('street'), markB = new Buf();
   const bB = new Buf('facade'), sB = new Buf(), gB = new Buf(), glowB = new Buf(true), namesB = new Buf(true), cropB = new Buf();
   const litB = namesB, solidB = bB;
   // boxes: the old per-prop boxes (not registered; stream.js makes walls from the data). solid: new things that block
@@ -1264,7 +1294,7 @@ export function* buildTileLiteSteps(t) {
   applyArchetypes(t);
   const group = new THREE.Group();
   const add = (geo, mat, shadow) => { if (!geo) return; const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); };
-  const groundB = new Buf(), roadB = new Buf(), roadLoB = new Buf(), walkB = new Buf(), bB = new Buf('facade');
+  const groundB = new Buf('terrain'), roadB = new Buf('street'), roadLoB = new Buf('street'), walkB = new Buf('street'), bB = new Buf('facade');
   yield* buildTerrain(t, groundB, 8);
   yield;
   const deckB = new Buf(); yield* buildRoads(t, roadB, roadLoB, walkB, null, groundB, true, deckB);

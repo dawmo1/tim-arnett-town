@@ -14,7 +14,7 @@ const flat = () => { // (until the sheets arrive: each surface's mean colour, so
   const t = new THREE.DataArrayTexture(d, 1, 1, N); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
 };
 export const CY = {
-  cyCol: { value: flat() }, cyNr: { value: one(128, 128, 215) }, cyOrg: { value: new THREE.Vector2() },
+  cyCol: { value: flat() }, cyNr: { value: one(128, 128, 215) }, cyOrg: { value: new THREE.Vector2() /* the ground's texture origin: near the camera, whole 400 m */ },
   cyTab: { value: CITY_SURF.map((s) => new THREE.Vector4(...s[3], s[1])) }, cyFine: { value: 1 }, cyNight: { value: 0 }, cyLate: { value: 0 },
 };
 let size = 0, loading = null;
@@ -194,7 +194,7 @@ const FRAG = `{
 
 // The building material. envIntensity etc. stay three.js's own; emissiveIntensity is moved by daynight.js (night).
 export function facadeMaterial(WX, GLOW) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, emissive: 0xffffff, emissiveIntensity: 0 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, emissive: 0xffffff, emissiveIntensity: 0 }); m.userData.rough = 'roughnessFactor = clamp(fRough, 0.05, 1.0);';
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, CY, { cyLate: WX.late, cyNight: GLOW.night });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 fac, win; flat varying vec4 vFac, vWin; varying vec2 vBay; varying vec3 vFp;')
@@ -203,7 +203,6 @@ export function facadeMaterial(WX, GLOW) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}`)
       .replace('#include <lights_pars_begin>', '#include <lights_pars_begin>') // (the sun's direction is read from it)
       .replace('#include <color_fragment>', FRAG)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(fRough, 0.05, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = fMet;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(fN, 0.0)).xyz);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = fEm * mix(1.0, max(totalEmissiveRadiance.r, 0.35), cyNight);')

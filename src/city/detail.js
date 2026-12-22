@@ -7,6 +7,7 @@
 //   one side of the street elsewhere, buried in post-1975 subdivisions and downtowns)
 // - OSM fences / walls / hedges (never across a carriageway), driveways, parking aisles, drive-throughs, farm tracks, tree rows
 // - parking-lot striping, lot lights, cart corrals, dealership rows; crop rows on farmland fields
+import { GK, strip } from './ground.js';
 import { TILE, C, G, tiles, terrainHeight, pointOnEdge, nearestEdge, townAt, edgesNear, closestOnEdge } from './data.js';
 import { makeBox } from './collide.js';
 import { face, obox, panel, lin, hash, PLAIN } from './geom.js';
@@ -341,7 +342,8 @@ export function dataLines(t, junk, boxes, SB, roadB) {
       for (let k = 0; k < n; k++) {
         const f0 = k / n, f1 = (k + 1) / n, x0 = ax + (bx - ax) * f0, z0 = az + (bz - az) * f0, x1 = ax + (bx - ax) * f1, z1 = az + (bz - az) * f1;
         const Q = (x, z) => [x, terrainHeight(x, z) + 0.05, z];
-        face(roadB, [Q(x0 + nx, z0 + nz), Q(x0 - nx, z0 - nz), Q(x1 - nx, z1 - nz), Q(x1 + nx, z1 + nz)], [0, 1, 0], c, PL, [[x0 / 6, z0 / 6], [x0 / 6, z0 / 6 + 0.5], [x1 / 6, z1 / 6 + 0.5], [x1 / 6, z1 / 6]]);
+        const q = strip(key === 'tk' ? GK.dirt : key === 'dw' ? (hash(P[0]) < 0.7 ? GK.drive : GK.lot) : key === 'pa' ? GK.lot : GK.asphalt, key === 'tk' || key === 'sv' || key === 'dt' ? w / 2 : 0, key === 'sv' && w > 5 ? 2 : 1, hash(P[0] * 0.3 + P[1])), R = q[1] ? [[-w / 2, k * L / n], [w / 2, k * L / n], [w / 2, (k + 1) * L / n], [-w / 2, (k + 1) * L / n]] : [[0, 0], [1, 0], [1, 1], [0, 1]];
+        face(roadB, [Q(x0 + nx, z0 + nz), Q(x0 - nx, z0 - nz), Q(x1 - nx, z1 - nz), Q(x1 + nx, z1 + nz)], [0, 1, 0], c, q, R);
       }
     }
   }
@@ -438,7 +440,7 @@ const warned = new Set();
 export function regionPlaces(t, X) {
   const regs = regionsIn(t.ox, t.oz, t.ox + TILE, t.oz + TILE); if (!regs.length) return;
   const { junk, lights, trees, posts, solid, SB, NB, groundB, lotB, markB } = X;
-  const CONC = lin(0xbdb8ae), GRASS = lin(0x80a359);
+  const CONC = lin(0xbdb8ae), GRASS = [0.98, 0.98, 0.95];
   for (const reg of regs) for (const p of reg.places) {
     const P = p.pts, px = P ? P[0] : p.x, pz = P ? P[1] : p.z;
     if (!inTile(t, px, pz)) continue; // each place is drawn by the tile its (first) point is in
@@ -496,7 +498,7 @@ export function regionPlaces(t, X) {
       case 'parking': { // a paved lot over the polygon pts [x, z, ...] (stalls are painted by the ground-class pass)
         if (!P || P.length < 6) break;
         const n = P.length / 2, pts = []; for (let i = 0; i < n; i++) pts.push([P[i * 2], P[i * 2 + 1]]);
-        const c = lin(0x5d6064), ids = pts.map(([x, z]) => lotB.v(x, terrainHeight(x, z) + 0.05, z, 0, 1, 0, ...c, x / 6, z / 6));
+        const c = lin(0x5d6064), ids = pts.map(([x, z]) => lotB.v(x, terrainHeight(x, z) + 0.05, z, 0, 1, 0, ...c, x, z, strip(GK.lot, 0, 1, 0.3)));
         for (let i = 1; i + 1 < n; i++) { const [A, B, Cc] = [pts[0], pts[i], pts[i + 1]], cr = (B[0] - A[0]) * (Cc[1] - A[1]) - (B[1] - A[1]) * (Cc[0] - A[0]); if (cr < 0) lotB.i.push(ids[0], ids[i], ids[i + 1]); else lotB.i.push(ids[0], ids[i + 1], ids[i]); } // shortcut: a fan, so the polygon must be convex; split concave lots into several
         break;
       }

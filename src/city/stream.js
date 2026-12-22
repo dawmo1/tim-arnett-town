@@ -1,5 +1,6 @@
 // Streams Davenport around the player: fetches tile data, builds tiles a slice at a time under a per-frame budget,
 // unloads far tiles, and draws a cheap version of the rest of the city out to the horizon.
+import { CY, loadCitySurfaces } from './surfaces.js';
 import * as THREE from 'three';
 import { makeStreakMesh } from '../carlights.js';
 import { D, TILE, WATER_Y, tiles, fetchTile, isFetching, inRange, tileKey, terrainHeight } from './data.js';
@@ -24,7 +25,7 @@ export const builtTiles = built;
 export function setDetailRadius(r) { R = r; }
 // Low draws small props and full tree canopies over a shorter range
 let propScale = 1, treeNear = 110;
-export function setPropQuality(q) { propScale = q === 'low' ? 0.55 : q === 'high' ? 1.25 : q === 'ultra' ? 1.7 : 1; treeNear = q === 'low' ? 55 : q === 'high' ? 150 : q === 'ultra' ? 220 : 110; RD = q === 'low' ? 150 : q === 'high' ? 320 : q === 'ultra' ? 420 : 250; instDirty = true; }
+export function setPropQuality(q) { propScale = q === 'low' ? 0.55 : q === 'high' ? 1.25 : q === 'ultra' ? 1.7 : 1; treeNear = q === 'low' ? 55 : q === 'high' ? 150 : q === 'ultra' ? 220 : 110; loadCitySurfaces(q); RD = q === 'low' ? 150 : q === 'high' ? 320 : q === 'ultra' ? 420 : 250; instDirty = true; }
 
 // ---------- collision walls straight from tile data (so far-off tiles still block police cars) ----------
 function pointInPoly(x, z, p) { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; } return c; }
@@ -560,7 +561,7 @@ export function updateStream(px, pz, dt) {
   // small props only draw near the player: re-pick them after a walk or drive of 40 m
   if (!instDirty && (px - instAt.x) ** 2 + (pz - instAt.z) ** 2 > 1600) instDirty = true;
   if (instDirty && instT <= 0) { instDirty = false; instT = mot.high ? 1.5 : 0.4; instAt.x = px; instAt.z = pz; rebuildInstances(); } // (up high: trees only, and seldom)
-  discard.center.value.set(px, pz); discard.radius.value = solidRadius(want);
+  CY.cyOrg.value.set(Math.round(px / 400) * 400, Math.round(pz / 400) * 400); discard.center.value.set(px, pz); discard.radius.value = solidRadius(want);
   streamStats.ms = performance.now() - t0; streamStats.built = built.size;
 }
 // Download (but don't build) the tiles around a point, e.g. where you'll spawn, while the menu is up.
@@ -582,7 +583,7 @@ export async function preload(px, pz, rad, onProgress) {
   }
   R = saveR; applyMotion();
   instAt.x = px; instAt.z = pz; rebuildInstances(); instDirty = false; flushNames();
-  discard.center.value.set(px, pz); discard.radius.value = solidRadius(wantData(px, pz, Rw));
+  CY.cyOrg.value.set(Math.round(px / 400) * 400, Math.round(pz / 400) * 400); discard.center.value.set(px, pz); discard.radius.value = solidRadius(wantData(px, pz, Rw));
 }
 // breakables.js: a prop's look for its debris, and a redraw once it's broken or respawned
 export const propLook = (name) => ({ geo: propGeometry(name), mat: name === 'streetlight_lens' ? LENS_MAT : PROP_MAT });

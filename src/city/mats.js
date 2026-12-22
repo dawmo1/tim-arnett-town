@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { rng } from '../util.js';
 import { nameTexture } from './names.js';
-import { facadeMaterial, loadCitySurfaces, CY } from './surfaces.js';
+import { facadeMaterial, loadCitySurfaces } from './surfaces.js';
+import { terrainMaterial, streetMaterial, paintMaterial } from './ground.js';
 
 export const STYLE_CELL = ['brick', 'stone', 'siding', 'glass', 'stucco', 'metal']; // (a tile's building style numbers)
 
@@ -106,14 +107,9 @@ const MACRO = {
     diffuseColor.rgb *= 1.0 + m1 * 0.3 + m2 * 0.16;
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 1.04, 0.72), smoothstep(0.05, 0.4, m1) * 0.55 * green); // (grass only: drier,
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 1.02, 0.9), smoothstep(-0.05, -0.35, m1) * 0.6 * green); } // lusher)`,
-  road: `{ vec2 mc = vec2(texture2D(wxMac, vWxP * 0.006).r, texture2D(wxMac, vWxP * 0.045).g);
-    diffuseColor.rgb *= 1.0 + (mc.x - 0.5) * 0.26 + (mc.y - 0.5) * 0.12;
-    roughnessFactor *= 1.0 - (mc.y - 0.5) * 0.18; }`,
   // buildings: each facade and roof a slightly different shade (weathering, repairs), roofs patchier from above
   roof: `{ float mc = texture2D(wxMac, vWxP * 0.017).g - 0.5;
     diffuseColor.rgb *= 1.0 + mc * mix(0.16, 0.34, up); }`,
-  walk: `{ vec2 mc = vec2(texture2D(wxMac, vWxP * 0.011).r, texture2D(wxMac, vWxP * 0.07).g);
-    diffuseColor.rgb *= 1.0 + (mc.x - 0.5) * 0.16 + (mc.y - 0.5) * 0.1; }`,
 };
 function weatherPatch(m, kind) {
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
@@ -128,9 +124,10 @@ function weatherPatch(m, kind) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float wxWet; uniform float wxSnow; uniform sampler2D wxPud; uniform sampler2D wxMac; varying vec3 vWxN; varying vec2 vWxP;')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        ${m.userData.rough || ''}
         {
           float up = smoothstep(0.55, 0.9, normalize(vWxN).y);
-          ${MACRO[kind] || ''}
+          ${(!m.userData.rough || kind === 'roof') && MACRO[kind] || ''}
           ${road || walk ? `
           float pud = texture2D(wxPud, vWxP * 0.045).r;
           float wk = wxWet * (1.0 - wxSnow) * (${road ? '0.6 + 0.4 * pud' : '0.45 + 0.3 * pud'});
@@ -221,14 +218,14 @@ export const M = {};
 export function initMaterials(quality = 'medium') {
   if (M.building) return M;
   loadCitySurfaces(quality); M.building = facadeMaterial(WX, GLOW);
-  M.terrain = new THREE.MeshStandardMaterial({ vertexColors: true, map: noiseTex(256, '#d8d8d8', 0.18, 3), roughness: 0.95 });
-  M.road = new THREE.MeshStandardMaterial({ vertexColors: true, map: noiseTex(256, '#bdbdbd', 0.22, 4, (g, s) => { g.fillStyle = 'rgba(0,0,0,.25)'; for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(Math.random() * s, 0); g.lineTo(Math.random() * s, s); g.lineWidth = 1; g.strokeStyle = 'rgba(30,30,30,.25)'; g.stroke(); } }), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -20 });
-  M.walk = new THREE.MeshStandardMaterial({ vertexColors: true, map: noiseTex(128, '#e4e1db', 0.12, 5, (g, s) => { g.fillStyle = 'rgba(80,80,80,.35)'; g.fillRect(0, 0, s, 2); g.fillRect(0, 0, 2, s); }), roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });
-  M.mark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -30 });
+  M.terrain = terrainMaterial();
+  const po = (f, u) => ({ polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: u });
+  M.road = streetMaterial(po(-2, -20));
+  M.walk = streetMaterial(po(-1, -6));
+  M.mark = paintMaterial(po(-3, -30));
   // ground layers, bottom to top, each a clear step of depth offset apart (a few cm of lift alone fights at 150 m+):
   // terrain < crops -2 < sidewalks -6 < lots/driveways/aisles -10 < minor roads -14 < major roads + junctions -20 < paint -30
-  M.lot = M.road.clone(); M.lot.polygonOffsetFactor = -1; M.lot.polygonOffsetUnits = -10;
-  M.roadLo = M.road.clone(); M.roadLo.polygonOffsetUnits = -14;
+  M.lot = streetMaterial(po(-1, -10)); M.roadLo = streetMaterial(po(-2, -14));
   M.lod = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }); // far-LOD buildings (tile.js buildTileLite)
   M.signs = new THREE.MeshStandardMaterial({ map: signAtlas(false), emissiveMap: signAtlas(true), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   M.graffiti = new THREE.MeshStandardMaterial({ map: graffitiAtlas(), transparent: true, alphaTest: 0.3, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -249,6 +246,6 @@ export function initMaterials(quality = 'medium') {
   M.namesLit = M.names;
   M.glow = glowMaterial();
   WX.puddles.value = puddleTex(); WX.macro.value = macroTex();
-  weatherPatch(M.crop, 'ground'); weatherPatch(M.building, 'roof'); weatherPatch(M.terrain, 'ground'); weatherPatch(M.road, 'road'); weatherPatch(M.roadLo, 'road'); weatherPatch(M.lot, 'road'); weatherPatch(M.lod, 'roof'); weatherPatch(M.walk, 'walk'); weatherPatch(M.far, 'ground'); weatherPatch(M.farBox, 'roof');
+  weatherPatch(M.crop, 'ground'); weatherPatch(M.building, 'roof'); weatherPatch(M.terrain, 'ground'); weatherPatch(M.road, 'road'); weatherPatch(M.roadLo, 'road'); weatherPatch(M.lot, 'road'); weatherPatch(M.lod, 'roof'); weatherPatch(M.walk, 'walk'); weatherPatch(M.mark, 'walk'); weatherPatch(M.far, 'ground'); weatherPatch(M.farBox, 'roof');
   return M;
 }

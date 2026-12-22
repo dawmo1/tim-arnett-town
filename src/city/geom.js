@@ -7,11 +7,12 @@ export const hash = (n) => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.54
 
 // growable vertex buffers -> one BufferGeometry (optional 'atlas' vec2 attribute; 'facade': the buildings', surfaces.js:
 // each vertex carries its wall description (an `at`) and everything is packed small, 36 bytes a vertex)
+// 'street' and 'terrain' are the ground's (ground.js): the same small packing with a strip description / layer weights.
 export class Buf {
-  constructor(withAtlas = false) { this.f = withAtlas === 'facade'; this.p = []; this.n = []; this.c = []; this.uv = []; this.i = []; this.a = withAtlas ? [] : null; }
+  constructor(withAtlas = false) { this.f = typeof withAtlas === 'string'; this.k = withAtlas; this.p = []; this.n = []; this.c = []; this.uv = []; this.i = []; this.a = withAtlas ? [] : null; }
   v(x, y, z, nx, ny, nz, r, g, b, u, w, ax = 0, ay = 0) {
     this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(r, g, b); this.uv.push(u, w);
-    if (this.f) this.a.push(ax); else if (this.a) this.a.push(ax, ay);
+    if (this.f) this.a.push(ax || (this.k === 'terrain' ? GRASSY : PLAIN)); else if (this.a) this.a.push(ax, ay);
     return this.p.length / 3 - 1;
   }
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
@@ -27,7 +28,21 @@ export class Buf {
     g.computeBoundingSphere();
     return g;
   }
+  ground(g) {
+    const n = this.p.length / 3, N = new Int8Array(n * 4), C = new Uint8Array(n * 4), A = new Uint8Array(n * 4), T = this.k === 'terrain', B2 = T ? new Uint8Array(n * 4) : null;
+    for (let i = 0; i < n; i++) {
+      const j = i * 4, k = i * 3, a = this.a[i];
+      for (let q = 0; q < 3; q++) { N[j + q] = Math.round(this.n[k + q] * 127); C[j + q] = Math.min(255, this.c[k + q] * (T ? 127.5 : 255) + 0.5); } C[j + 3] = 255; // (a terrain colour is a tint of its layers: 0-2)
+      if (T) for (let q = 0; q < 4; q++) { A[j + q] = a[q] * 255; B2[j + q] = a[q + 4] * 255; } else for (let q = 0; q < 4; q++) A[j + q] = a[q];
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(C, 4, true));
+    if (T) { g.setAttribute('ga', new THREE.BufferAttribute(A, 4, true)); g.setAttribute('gb', new THREE.BufferAttribute(B2, 4, true)); }
+    else { g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute('gk', new THREE.BufferAttribute(A, 4)); }
+    g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.computeBoundingSphere();
+    return g;
+  }
   packed(g) {
+    if (this.k !== 'facade') return this.ground(g);
     const n = this.p.length / 3, N = new Int8Array(n * 4), C = new Uint8Array(n * 4), F = new Uint8Array(n * 4), W = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) {
       const j = i * 4, k = i * 3, a = this.a[i];
@@ -72,6 +87,7 @@ export function obox(B, x, z, ax, az, ha, hp, y0, y1, tint, at, S = 4, bottom = 
 // A vertical text panel (uv box from names.js) centred at (x, y, z), facing (nx, nz), w x h. Two-sided: the back
 // gets the same text the right way round, or `back` uvs. vertical = text runs top to bottom (blade signs).
 // glow = 1 lights it at night (neon, shop and pylon signs); 0 = painted / reflective (street signs, ghost signs).
+const GRASSY = [1, 0, 0, 0, 0, 0, 0, 0];
 export const PLAIN = [31, 0, 0, 0, 1, 1, 255, 255]; // no surface, just the vertex colour: solid-coloured parts in the building buffer (surfaces.js `at`)
 export function panel(B, x, y, z, nx, nz, w, h, uv, back = uv, vertical = false, glow = 0) {
   if (!uv) return;
