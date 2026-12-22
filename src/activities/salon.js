@@ -1,4 +1,4 @@
-// Barber shops and tattoo parlours (Phase 10, ACT-24): walk-up counters on the real shops' spots (economy.js FIXED,
+// Barber shops and tattoo parlours (Phase 10, ACT-24): on the real shops' spots; the shop inside is a room under its door (interiors.js, fitsalon.js) (economy.js FIXED,
 // kinds 'barber' and 'tattoo'; independent shops keep their names, the chain is a parody). The barber cuts hair, trims
 // beards and dyes; the parlour inks one of the designs painted in people/paint.js (TATTOOS: the look's slot 17 holds the
 // design, so it rides the look array everyone already syncs, no new field). Tattoos show where the outfit leaves skin

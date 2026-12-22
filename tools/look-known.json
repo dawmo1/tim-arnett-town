@@ -1,191 +1,68 @@
 {
+ "seen": {
+  "bank hall": "1tf1j1x",
+  "bank vault": "1mj2wmj",
+  "bowling": "7llomj",
+  "business cash": "15r3rk",
+  "business chop": "tauh9p",
+  "business club": "3qri4s",
+  "business docs": "e745hu",
+  "business laundry": "1sjrso4",
+  "business loan": "17enj8u",
+  "business pawn": "jqi37b",
+  "business still": "sdv0j1",
+  "business storage": "e3yps7",
+  "business tow": "u9mw9t",
+  "business vape": "rylil9",
+  "business wash": "1p6h4p8",
+  "business weed": "p0c5k2",
+  "casino back of house": "16xybsj",
+  "crew hangout": "1iudtsn",
+  "garage cheap 2": "t62nme",
+  "garage garage 10": "lezlap",
+  "garage garage 6": "gnrv66",
+  "garage garage 8": "1u2twh3",
+  "garage hangar 1": "1b02cui",
+  "garage hangar 2": "1f4w1co",
+  "garage hangar 3": "1ep4sbx",
+  "garage hangar 4": "1t15cnk",
+  "garage high 4": "17fzdu0",
+  "garage high 6": "gnrv66",
+  "garage high 8": "1u2twh3",
+  "garage house 2": "t62nme",
+  "garage house 3": "lbp3n4",
+  "garage house 4": "17fzdu0",
+  "garage mid 2": "t62nme",
+  "garage pent 10": "lezlap",
+  "held-up fuel": "1i45wdj",
+  "held-up jewel": "19mkglg",
+  "held-up pawn": "hiybze",
+  "home cheap": "plggaz",
+  "home high": "4hdx1o",
+  "home house": "sdht3o",
+  "home mid": "1l4tmgt",
+  "home pent": "mzi52f",
+  "mod shop workshop": "19qna7t",
+  "shop barber": "hrp0eu",
+  "shop rob": "1fj3q5v",
+  "shop tattoo": "1dqcei3",
+  "store bar": "10lc8db",
+  "store barber": "1s9e32j",
+  "store casino": "1yypv5w",
+  "store clothes": "10m89de",
+  "store cologne": "1i1tfx3",
+  "store furniture": "91skot",
+  "store guns": "m0bctv",
+  "store rob": "1nbj7o5",
+  "store tattoo": "1fkmfp4",
+  "walk-in clothes": "1miw1fo",
+  "walk-in guns": "1n39yev",
+  "walk-in rob liquor": "1b6kxyj",
+  "walk-in rob": "1kkzkdh"
+ },
  "rooms": {
-  "bank hall": {
-   "floating": 21,
-   "outside": 1,
-   "flicker": 7
-  },
-  "bank vault": {
-   "floating": 9
-  },
-  "bowling": {
-   "floating": 24
-  },
-  "business cash": {
-   "floating": 5,
-   "outside": 1
-  },
-  "business chop": {
-   "floating": 3,
-   "outside": 1
-  },
-  "business club": {
-   "outside": 3,
-   "floating": 2
-  },
-  "business docs": {
-   "floating": 11,
-   "outside": 1
-  },
-  "business laundry": {
-   "floating": 4,
-   "outside": 1,
-   "flicker": 11
-  },
-  "business loan": {
-   "floating": 13,
-   "outside": 1,
-   "flicker": 4
-  },
-  "business pawn": {
-   "floating": 2,
-   "outside": 1
-  },
-  "business still": {
-   "floating": 48,
-   "outside": 2,
-   "flicker": 2
-  },
-  "business storage": {
-   "floating": 26,
-   "outside": 1,
-   "flicker": 28
-  },
-  "business tow": {
-   "floating": 2,
-   "outside": 1
-  },
-  "business vape": {
-   "floating": 2,
-   "outside": 1,
-   "flicker": 8
-  },
-  "business wash": {
-   "floating": 2,
-   "outside": 1
-  },
-  "business weed": {
-   "floating": 5,
-   "outside": 1
-  },
-  "casino back of house": {
-   "floating": 7,
-   "double": 1,
+  "walk-in guns": {
    "flicker": 1
-  },
-  "crew hangout": {
-   "outside": 3,
-   "floating": 2
-  },
-  "garage cheap 2": {
-   "floating": 5,
-   "flicker": 9
-  },
-  "garage garage 10": {
-   "floating": 13,
-   "flicker": 1
-  },
-  "garage garage 6": {
-   "floating": 9,
-   "flicker": 1
-  },
-  "garage garage 8": {
-   "floating": 11,
-   "flicker": 1
-  },
-  "garage hangar 1": {
-   "floating": 8,
-   "flicker": 3
-  },
-  "garage hangar 2": {
-   "floating": 11,
-   "flicker": 4
-  },
-  "garage hangar 3": {
-   "floating": 15,
-   "flicker": 3
-  },
-  "garage hangar 4": {
-   "floating": 19,
-   "flicker": 3
-  },
-  "garage high 4": {
-   "floating": 7,
-   "flicker": 9
-  },
-  "garage high 6": {
-   "floating": 9,
-   "flicker": 1
-  },
-  "garage high 8": {
-   "floating": 11,
-   "flicker": 1
-  },
-  "garage house 2": {
-   "floating": 5,
-   "flicker": 9
-  },
-  "garage house 3": {
-   "floating": 6,
-   "flicker": 9
-  },
-  "garage house 4": {
-   "floating": 7,
-   "flicker": 9
-  },
-  "garage mid 2": {
-   "floating": 5,
-   "flicker": 9
-  },
-  "garage pent 10": {
-   "floating": 13,
-   "flicker": 1
-  },
-  "home cheap": {
-   "floating": 3,
-   "flicker": 8
-  },
-  "home high": {
-   "floating": 5,
-   "flicker": 7
-  },
-  "home house": {
-   "floating": 2,
-   "flicker": 6
-  },
-  "home mid": {
-   "floating": 1,
-   "flicker": 6
-  },
-  "home pent": {
-   "floating": 105,
-   "outside": 1,
-   "flicker": 7
-  },
-  "shop rob": {
-   "floating": 1
-  },
-  "store bar": {
-   "floating": 8
-  },
-  "store casino": {
-   "floating": 13,
-   "double": 2,
-   "flicker": 15
-  },
-  "store clothes": {
-   "floating": 30
-  },
-  "store furniture": {
-   "floating": 5,
-   "flicker": 2
-  },
-  "store guns": {
-   "floating": 11,
-   "flicker": 2
-  },
-  "store rob": {
-   "floating": 2
   }
  },
  "models": {
@@ -1104,6 +981,10 @@
   "assets/models/weapons.glb": {
    "h": "b1289c74781a",
    "n": 1033
+  },
+  "assets/models/weapons_lo.glb": {
+   "h": "11c8240b3b30",
+   "n": 41
   }
  }
 }

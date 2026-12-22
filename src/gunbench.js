@@ -2,6 +2,7 @@
 // workshopMenu) and the camera swings down onto the bench, where the gun you're working on turns slowly on a mat with
 // the parts you're looking at fitted (gunmods.dress). Purely local: nothing here is sent anywhere.
 import * as THREE from 'three';
+import { fullGuns, gunFull } from './character.js';
 
 let ctx = null; // { scene, weapons, weaponModel(name), dress(m, model, code) }
 let at = null; // { x, y, z, fx, fz }: the bench's display point and which way the room is from it
@@ -24,7 +25,7 @@ export function open(spot, y) {
     const ring = new THREE.Mesh(new THREE.LatheGeometry([[0.381, -0.02], [0.381, 0.002], [0.374, 0.009], [0.356, 0.009], [0.351, 0.004]].map((q) => new THREE.Vector2(...q)), 64), steel);
     const marks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.0014, 0.0012, 0.012), std(0xd8a83a, 0.5, 0.4), 72), q = new THREE.Object3D();
     for (let i = 0; i < 72; i++) { const a = (i / 72) * Math.PI * 2, long = i % 6 ? 1 : 2; q.rotation.y = a; q.position.set(Math.sin(a) * (0.34 - long * 0.006), 0.0066, Math.cos(a) * (0.34 - long * 0.006)); q.scale.z = long; q.updateMatrix(); marks.setMatrixAt(i, q.matrix); }
-    rig.add(ring, mat, marks);
+    for (const o of [ring, mat, marks]) o.scale.set(0.77, 1, 0.77); rig.add(ring, mat, marks); // (it has to fit on the bench)
     for (let k = 0; k < 2; k++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.006, 1, 12).translate(0, 0.5, 0), post); p.position.y = 0.006; posts.push(p); rig.add(p); }
     // (no lamp of its own: a new light in the scene would recompile every lit shader; the garage's strip lights do)
   }
@@ -43,7 +44,7 @@ export function preview(i, c) {
   const key = `${w.model}`;
   if (key !== gunKey) {
     if (gun) rig.remove(gun);
-    gun = ctx.weaponModel(w.model); gunKey = key;
+    gun = ctx.weaponModel(w.model); gunKey = key; if (gun) { const G = gun; gunFull(G); fullGuns().then(() => gunFull(G)); }
     if (!gun) return;
     gun.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     rig.add(gun);

@@ -50,3 +50,7 @@ It finds: `flicker` (two surfaces in one plane), `double`, `floating` (touches n
 
 ## City surfaces (11.f)
 All ambientCG, CC0: Bricks053, 054, 059, 085, 093, 101, 102; PaintedBricks003; PaintedPlaster017; Concrete036, 047A; Gravel040, 041; Grass004; Ground037, 103; ScatteredLeaves009; Rocks007; Asphalt026C, 031.
+
+## Light guns
+
+`assets/models/weapons_lo.glb` (tools/lod-glb.mjs, ~27k triangles for all of them against 210k) is what loads before play, hangs on shop walls and is in hands past `NEAR_GUN` (character.js; Low 2.2 m, High 12 m); `weapons.glb` comes the first time a gun is near. After a weapon export, also: `node tools/lod-glb.mjs assets/models/weapons.glb assets/models/weapons_lo.glb`, `fix-zfight.mjs --lift 0.0012`, `pack-glb.mjs`. `Fit.model` keeps the colours and surfaces of a partmat model (guns, street props, held things). `look-check` skips rooms built exactly as when they last passed.

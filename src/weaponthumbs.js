@@ -2,13 +2,14 @@
 // counter and Arnett Arms. A factory gun's is a file shot ahead of time from the same model (tools/weapon-pics.cjs ->
 // assets/pics/weapons/<model>.webp); one with parts, a finish or a livery on it is shot here (weaponstudio.js), one a
 // frame, and kept. Without a renderer or the models the factory picture stands in; without that, the old silhouette.
-import { weaponModel } from './character.js';
+import { weaponModel, fullGuns, gunFull } from './character.js';
 import { dress, fistModel, looks, partsReady } from './gunmods.js';
 import { shoot } from './weaponstudio.js';
 import { ICONS } from './weapon-icons.js';
 
 let R = null, NAMES = {}, ready = false;
 export function initWeaponThumbs(renderer) { R = renderer; partsReady.then(() => { ready = true; }); }
+let asked = false; // (the detailed guns are fetched for the first picture that needs them)
 export const setWeaponModels = (byName) => { NAMES = { ...byName, Fists: 'fist' }; };
 const file = (model) => `assets/pics/weapons/${model}.webp`;
 const KEEP = 90, cache = new Map(), waiting = new Map(), queue = [];
@@ -23,7 +24,7 @@ export function weaponThumb(model, cb = null, code = 0) {
   if (R && ready) {
     if (!waiting.has(k)) { waiting.set(k, []); queue.push([k, model, c]); }
     if (cb) waiting.get(k).push(cb);
-    if (!busy) { busy = true; requestAnimationFrame(pump); }
+    if (!busy) { busy = true; if (asked) requestAnimationFrame(pump); else fullGuns().then((ok) => { asked = ok; pump(); }); }
   }
   return file(model);
 }
@@ -37,7 +38,7 @@ function pump() {
 }
 function take(model, c) {
   const m = model === 'fist' ? fistModel()?.clone(true) : weaponModel(model); if (!m) return null;
-  dress(m, model, c);
+  gunFull(m); dress(m, model, c);
   return shoot(R, m, model, 480, 240)?.toDataURL('image/webp', 0.9) || null;
 }
 // the studio's programs, made while the loading screen is up

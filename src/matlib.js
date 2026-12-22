@@ -173,7 +173,7 @@ export class Batch {
   mesh({ object = false, cast = false, receive = true } = {}) {
     const P = new Float32Array(this.nv * 3), Q = new Float32Array(this.nv * 3), C = new Float32Array(this.nv * 3), L = new Float32Array(this.nv), I = this.nv > 65535 ? new Uint32Array(this.ni) : new Uint16Array(this.ni);
     let v = 0, k = 0;
-    for (const p of this.parts) { P.set(p.P, v * 3); Q.set(p.Q, v * 3); for (let i = 0; i < p.n; i++) { C[(v + i) * 3] = p.r; C[(v + i) * 3 + 1] = p.g; C[(v + i) * 3 + 2] = p.b; L[v + i] = p.l; } for (const i of p.I) I[k++] = i + v; v += p.n; }
+    for (const p of this.parts) { P.set(p.P, v * 3); Q.set(p.Q, v * 3); for (let i = 0; i < p.n; i++) { const c = p.VC; C[(v + i) * 3] = c ? c[i * 3] : p.r; C[(v + i) * 3 + 1] = c ? c[i * 3 + 1] : p.g; C[(v + i) * 3 + 2] = c ? c[i * 3 + 2] : p.b; L[v + i] = p.VL ? p.VL[i] : p.l; } for (const i of p.I) I[k++] = i + v; v += p.n; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Q, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('sl', new THREE.BufferAttribute(L, 1)); g.setIndex(new THREE.BufferAttribute(I, 1));
     const m = new THREE.Mesh(g, surfAll(object)); m.castShadow = cast; m.receiveShadow = receive; m.name = 'batch'; this.parts = []; return m;
   }

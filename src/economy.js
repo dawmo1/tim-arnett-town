@@ -286,7 +286,7 @@ const FIXED = [[60, -330, 'Arnett Arms', 'guns'], [300, -3990, 'Arnett Arms', 'g
   // in Moline (both stand 200+ m back across their car parks, so these sit on the street in front), Slumberland on East
   // Kimberly Road, HomeGoods by Elmore and Kimberly
   [4105, -5264, 'Smashley HomeStore', 'furniture'], [5919, 6134, 'Smashley HomeStore', 'furniture'], [954, -4097, 'Slumberbland Furniture', 'furniture'], [4393, -4364, 'HomeBads', 'furniture'],
-  ...SALONS]; // barbers and tattoo parlours on the real shops' spots (src/activities/salon.js): walk-up counters
+  ...SALONS]; // barbers and tattoo parlours on the real shops' spots (src/activities/salon.js), walked into like the casino
 const ROB_KINDS = ['fuel', 'convenience', 'alcohol'];
 // Plans the stores whose real spot lies in `area` (one 2 km road chunk; city/data.js calls this lazily as you travel).
 // Density matches Davenport's: up to 2 robbable gas/corner stores per chunk (220 m apart), every real bar, the hospital pharmacies.
@@ -312,7 +312,7 @@ async function planStores(tileB, area) {
   for (const p of rob) { const breeze = STORY && Math.hypot(p.x - 1556, p.z + 1662) < 60; await place({ name: breeze ? 'Breeze Market' : hashPick(p.kind === 'fuel' ? FUEL_NAMES : p.kind === 'alcohol' ? LIQUOR_NAMES : ROB_NAMES, p.x, p.z), kind: 'rob', sub: p.kind === 'fuel' ? 'fuel' : p.kind === 'alcohol' ? 'liquor' : 'corner', px: p.x, pz: p.z, ...(breeze ? { noRob: true } : {}) }, p.x, p.z, tileB); } // (story mode: the corner store on Davenport's Kwik Shop spot is Breeze Market, Mission 1; sub / px, pz: robbery.js, the real gas station's pumps)
   for (const [x, z, name, kind] of fixed) {
     if (WALK_IN[kind]) await place({ name, kind }, x, z, tileB, true);
-    else { const f = frontOf(x, z); if (f) stores.push({ name, kind, ...f, cooldown: 0, progress: 0 }); }
+    else { const f = frontOf(x, z); if (f) stores.push({ name, kind, ...f, under: kind === 'barber' || kind === 'tattoo', cooldown: 0, progress: 0 }); } // (under: the shop inside is a room under its door, interiors.js)
   }
   // the 1:1 towns' real shops (src/regions/<id>.js `stores`): a counter ring at the business's own front door
   if (REAL_ONLY.some((b) => b[0] < area.x1 && b[2] > area.x0 && b[1] < area.z1 && b[3] > area.z0)) {

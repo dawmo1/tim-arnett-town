@@ -6,7 +6,7 @@ import { initPeople, buildPerson, propMesh, setExpression, T } from './people/ri
 import { initPose, animate, snapPose } from './people/pose.js';
 import { handIK } from './people/ik.js';
 import { randomLook as rl, roleLook, normLook, isFemale, BODIES } from './people/looks.js';
-import { gltf, geometryOf } from './assets.js';
+import { loadLate, gltf, geometryOf } from './assets.js';
 import { dressParts, gunMat } from './partmat.js';
 
 const mats = new Map();
@@ -23,7 +23,26 @@ export function initCharacters(quality) { if (!ready) { initPeople(quality); ini
 
 // Held weapons come from assets/models/weapons.glb (grip at the origin, barrel forward). In the
 // hand's canonical frame the arm hangs down, so the barrel goes along -Y and the grip's top faces +Z.
-const WEAPON_SRC = new Map();
+// Two versions: weapons_lo.glb (tools/lod-glb.mjs, about a tenth of the triangles) is what loads before play, hangs on
+// shop walls and is in people's hands past a few metres; weapons.glb comes the first time a gun is seen up close, and
+// each gun then swaps its geometry by how near the camera is (gunLod: a mesh's own onBeforeRender, so nobody has to ask).
+const WEAPON_SRC = new Map(), FULL = new Map();
+const NEAR_GUN = { low: 2.2, medium: 7, high: 12, ultra: 18 }; let gunNear = NEAR_GUN.high, full = null;
+let gunCam = null; // (only the player's own view decides: the river's mirror and the map tools draw them as they are)
+export const setGunDetail = (q, cam) => { gunCam = cam || gunCam; gunNear = NEAR_GUN[q] || NEAR_GUN.medium; };
+export const fullGuns = () => (full ||= loadLate('weapons_full', 'weapons.glb').then((g) => { if (!g) { full = null; return false; } g.scene.traverse((o) => { if (o.isMesh) FULL.set(o.name, o.geometry); }); return true; }));
+let askAt = 0;
+function gunLod(r, sc, cam) {
+  if (cam !== gunCam) return;
+  const e = this.matrixWorld.elements, c = cam.matrixWorld.elements, hi = this.geometry !== this._lo, k = (hi ? gunNear * 1.15 : gunNear) * (cam.fov ? Math.max(1, 50 / cam.fov) : 1); // (a scope brings it nearer)
+  const near = (e[12] - c[12]) ** 2 + (e[13] - c[13]) ** 2 + (e[14] - c[14]) ** 2 < k * k;
+  if (near === hi) return;
+  if (!near) { this.geometry = this._lo; return; }
+  const g = FULL.get(this.name); if (g) this.geometry = g; else if (!FULL.size && performance.now() > askAt) { askAt = performance.now() + 20000; fullGuns(); }
+}
+// the detailed version at once (a bench, a studio picture), once fullGuns() has it; it stays that way
+export function gunFull(m) { m.traverse((o) => { const g = o.isMesh && FULL.get(o.name); if (g && o._lo) { o.geometry = g; o.onBeforeRender = NOTHING; } }); return m; }
+const NOTHING = () => {};
 export function weaponModel(name) {
   if (!name) return null;
   let src = WEAPON_SRC.get(name);
@@ -36,7 +55,7 @@ export function weaponModel(name) {
   if (!src) return null;
   const m = src.clone(true);
   m.position.set(0, 0, 0); m.rotation.set(0, 0, 0);
-  m.traverse((o) => { if (o.isMesh) o.castShadow = true; if (o.name.startsWith('muzzle')) m.userData.muzzle = o; if (o.name.startsWith('barrels')) m.userData.barrels = o; if (o.name.startsWith('mag_')) m.userData.mag = o.position; if (o.name.startsWith('rail_')) m.userData.rail = o.position; }); // (barrels: the minigun's, spun by main.js; mag / rail: where a reload's hand goes, src/gunmods.js mount points)
+  m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o._lo = o.geometry; o.onBeforeRender = gunLod; } if (o.name.startsWith('muzzle')) m.userData.muzzle = o; if (o.name.startsWith('barrels')) m.userData.barrels = o; if (o.name.startsWith('mag_')) m.userData.mag = o.position; if (o.name.startsWith('rail_')) m.userData.rail = o.position; }); // (barrels: the minigun's, spun by main.js; mag / rail: where a reload's hand goes, src/gunmods.js mount points)
   return m;
 }
 export function holdWeapon(ch, name) {

@@ -17,6 +17,7 @@ import { sky as weather, view as fogView } from '../daynight.js';
 import { buildCarMesh, freeCarMesh, setCarQuality, carWarmMats, carTypeCount, sweepCarTemplates } from '../carmodel.js';
 import { setOccupantBudget } from '../occupants.js';
 import { setLightQuality } from '../carlights.js';
+import { setGunDetail } from '../character.js';
 import * as sky from '../parachute.js';
 import * as police from '../police.js';
 import * as chase from '../chase.js';
@@ -220,7 +221,7 @@ export function applyQuality(q) {
   scene.userData.sky.scale.setScalar(camera.far * 0.9);
   fogView.near = camera.far * 0.2; fogView.far = camera.far * 0.88;
   W.setDetailRadius(q === 'low' ? 260 : q === 'medium' ? 400 : ultra ? 640 : 520);
-  W.setPropQuality(q); setBreakQuality(hq);
+  W.setPropQuality(q); setBreakQuality(hq); setGunDetail(q, camera);
   resize();
   const note = document.getElementById('qualityNote');
   if (note) note.textContent = settings.quality === 'auto' ? autoNote() : q === 'ultra' ? 'Ultra: for a gaming graphics card. Uses the most battery.' : '';
