@@ -121,8 +121,24 @@ export class Detail extends THREE.LOD {
 
 // A box with its edges taken off (they catch the light; a perfectly sharp edge is what makes a thing look like a block).
 // bevel 0 = a plain box. Origin in the middle, like BoxGeometry.
+// The shape is worked out once for each of the three kinds of edge; a box is that shape with its corners moved out to size
+// (a shop is thousands of boxes, put together while you drive past).
+const BOXES = new Map();
 export function bevelBox(w, h, d, bevel = 0.01) {
-  const b = Math.min(bevel, w * 0.45, h * 0.45, d * 0.45);
+  const b = Math.min(bevel, w * 0.45, h * 0.45, d * 0.45), kind = b >= 0.05 ? 3 : b >= 0.02 ? 2 : b > 0 ? 1 : 0;
+  if (!kind) return shapeBox(w, h, d, 0);
+  let T = BOXES.get(kind);
+  if (!T) { // P = core + V * edge, core = the sign of each corner times what's left of the half size
+    const e = [0, 0.01, 0.03, 0.1][kind], g = shapeBox(2, 2, 2, e), P = g.attributes.position.array, n = P.length, S = new Int8Array(n), V = new Float32Array(n);
+    for (let i = 0; i < n; i++) { S[i] = Math.sign(P[i]); V[i] = (P[i] - S[i] * (1 - e)) / e; if (Math.abs(V[i]) < 1e-4) V[i] = 0; }
+    BOXES.set(kind, (T = { S, V, N: g.attributes.normal.array, I: g.index.array }));
+  }
+  const n = T.S.length, P = new Float32Array(n), cx = w / 2 - b, cy = h / 2 - b, cz = d / 2 - b;
+  for (let i = 0; i < n; i += 3) { P[i] = T.S[i] * cx + T.V[i] * b; P[i + 1] = T.S[i + 1] * cy + T.V[i + 1] * b; P[i + 2] = T.S[i + 2] * cz + T.V[i + 2] * b; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(T.N.slice(), 3)); g.setIndex(new THREE.BufferAttribute(T.I.slice(), 1));
+  return g;
+}
+function shapeBox(w, h, d, b) {
   if (b >= 0.02) { // big enough to see round: a rounded box with smooth normals (cushions, bumpers, sofa arms)
     const k = b < 0.05 ? 2 : 3, n = 2 * k + 1, g = new THREE.BoxGeometry(2, 2, 2, n, n, n), P = g.attributes.position, Q = g.attributes.normal, v = new THREE.Vector3(), H = [w / 2, h / 2, d / 2];
     for (let i = 0; i < P.count; i++) {

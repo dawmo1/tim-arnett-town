@@ -17,10 +17,16 @@ export const CY = {
   cyCol: { value: flat() }, cyNr: { value: one(128, 128, 215) }, cyOrg: { value: new THREE.Vector2() /* the ground's texture origin: near the camera, whole 400 m */ },
   cyTab: { value: CITY_SURF.map((s) => new THREE.Vector4(...s[3], s[1])) }, cyFine: { value: 1 }, cyNight: { value: 0 }, cyLate: { value: 0 },
 };
-let size = 0, loading = null;
+let size = 0, loading = null, lite = false, aniso = 8;
+// Low's walls and ground are a shorter version of the same shaders (LITE): no bump maps, no depth-shifted windows, fewer
+// noise lookups. Going to or from Low builds them again (Low's own programs are other ones anyway: it draws to the screen).
+const LITES = new Set();
+export function liteMaterial(m) { LITES.add(m); m.defines ||= {}; if (lite) m.defines.LITE = 1; return m; }
 export function loadCitySurfaces(quality = 'medium') { // 'low' / 'medium' the half-size sheets, else full size; safe to call again
   const cell = quality === 'low' || quality === 'medium' ? 256 : 512;
   CY.cyFine.value = quality === 'low' ? 0 : 1; // (Low: no rooms behind the glass)
+  aniso = quality === 'low' ? 2 : quality === 'medium' ? 4 : 8;
+  if (lite !== (quality === 'low')) { lite = !lite; for (const m of LITES) { if (lite) m.defines.LITE = 1; else delete m.defines.LITE; m.needsUpdate = true; } }
   if (cell <= size || typeof document === 'undefined') return loading || Promise.resolve();
   size = cell; const suf = cell === 256 ? '_s' : '';
   const sheet = async (file, srgb) => {
@@ -31,7 +37,7 @@ export function loadCitySurfaces(quality = 'medium') { // 'low' / 'medium' the h
       if (i % 4 === 3) await new Promise((r) => setTimeout(r)); // (a few at a time: no long freeze)
     }
     const t = new THREE.DataArrayTexture(d, cell, cell, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; // (the graphics chip has its copy: 6-32 MB less in memory)
+    t.generateMipmaps = true; t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; // (the graphics chip has its copy: 6-32 MB less in memory)
     return t;
   };
   return (loading = Promise.all([sheet(`city_col${suf}.webp`, true), sheet(`city_nr${suf}.jpg`, false)]).then(([a, b]) => {
@@ -41,6 +47,13 @@ export function loadCitySurfaces(quality = 'medium') { // 'low' / 'medium' the h
 }
 export const CITY_GLSL = `precision highp sampler2DArray;
   uniform sampler2DArray cyCol, cyNr; uniform vec4 cyTab[${N}]; uniform float cyFine, cyNight, cyLate;
+  #ifdef LITE
+  #define cyBump(u, a, b) vec4(0.5, 0.5, 0.8, 1.0)
+  #define cyBroad(u, l, T) vec4((T).rgb, 1.0)
+  #else
+  #define cyBump(u, a, b) textureGrad(cyNr, u, a, b)
+  #define cyBroad(u, l, T) textureLod(cyCol, u, l)
+  #endif
   float cyH(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
   float cyCov(float a, float b, float x, float w) { return clamp((min(x + 0.5 * w, b) - max(x - 0.5 * w, a)) / w, 0.0, 1.0); } // how much of a pixel w wide at x is between a and b
 `;
@@ -83,10 +96,14 @@ const FRAG = `{
   vec3 V = -vFp, vt = vec3(dot(V, T), dot(V, B), max(dot(V, N0), 0.001)); vt /= length(vt);
   vec3 tint = vColor.rgb * vColor.rgb, wall = tint, TR = TRIM[int(ti + 0.5)]; vec3 nm = vec3(0.0); float rough = 0.62, up = step(0.5, abs(N0.y));
   if (lay < ${N}.0) { vec4 tab = cyTab[li]; vec2 o = q / tab.w + vec2(seed * 0.37, seed * 0.11) * step(2.0, 0.0);
-    vec3 c = textureGrad(cyCol, vec3(o, lay), qx / tab.w, qy / tab.w).rgb, n = textureGrad(cyNr, vec3(o, lay), qx / tab.w, qy / tab.w).rgb;
+    vec3 c = textureGrad(cyCol, vec3(o, lay), qx / tab.w, qy / tab.w).rgb, n = cyBump(vec3(o, lay), qx / tab.w, qy / tab.w).rgb;
     wall = tint * mix(c, c / max(tab.rgb, vec3(0.02)), own); nm = vec3(n.rg * 2.0 - 1.0, 0.0); rough = 0.62 + 0.38 * n.b; }
   // weather on the walls: grime rising from the ground, streaks and a broad unevenness
+  #ifdef LITE
+  vec2 g12 = texture2D(wxMac, vec2(q.x * 0.083, q.y * 0.011) + seed).gr; float g1 = g12.x, g2 = g12.y;
+  #else
   float g1 = texture2D(wxMac, vec2(q.x * 0.083, q.y * 0.011) + seed).g, g2 = texture2D(wxMac, q * 0.043 + seed * 0.13).r;
+  #endif
   wall *= mix(1.0, (0.9 + 0.2 * g2) * (1.0 - 0.13 * smoothstep(0.5, 0.85, g1)) * (0.8 + 0.2 * smoothstep(-0.2, 0.9 + g1, q.y)), step(up, 0.5) * step(lay, ${N}.0));
   vec3 col = wall; float met = lay == float(${SF.metal}) || lay == float(${SF.seam}) ? 0.25 : 0.0;
   if (cL + cR + eave > 0.0 && up < 0.5) { // a frame house: corner boards, a frieze under the eaves and the eaves' shade
@@ -161,6 +178,20 @@ const FRAG = `{
       col *= 1.0 - 0.16 * smoothstep(0.35, 0.75, g1) * step(w.y, -c.z) * step(abs(w.x), ox) * smoothstep(-1.4, 0.0, w.y); // (what runs off the sill)
       vec3 cz = stone * (0.94 + 0.12 * g2); col = mix(col, cz, max(casing, sillM)); nm *= 1.0 - max(casing, sillM); rough = mix(rough, 0.65, max(casing, sillM));
       if (casing + sillM > 0.4) nm.y += (w.y > a.y ? 0.35 : 0.0) * smoothstep(0.03 + pw.y, 0.0, abs(w.y - TOP(0.0) - c.y));
+      #ifdef LITE
+      if (open > 0.0) { // (flat: panes, frame, some with blinds, some lit at night, the lintel's shade along the top)
+        bool hit = true; vec3 g; float ux = (w.x + hx) / a.x * b.x, uy = w.y / a.y * b.y, tp = TOP(clamp(w.x, -hx, hx)), gl, bar = max(cyCov(-1.0, b.z, ribbon > 0.5 ? 9.0 : hx - abs(w.x), pw.x), cyCov(-1.0, b.z, min(w.y, tp - w.y), pw.y)), hw = c.w * 0.5;
+        if (b.x > 1.5 || ribbon > 0.5) bar = max(bar, cyCov(-hw, hw, abs(fract(ux + 0.5) - 0.5) * a.x / b.x, pw.x)); if (b.y > 1.5) bar = max(bar, cyCov(-hw, hw, abs(fract(uy + 0.5) - 0.5) * a.y / b.y, pw.y));
+        float ht = fract(hc * 23.0), cu = ht < 0.4 ? smoothstep(-0.02, 0.02, w.y - a.y * (0.15 + 0.75 * fract(hc * 41.0))) : 0.0, shd = mix(0.6, 1.0, smoothstep(0.0, 0.35, tp - w.y)); vec3 cc = mix(vec3(0.78, 0.74, 0.64), vec3(0.62, 0.66, 0.68), step(0.6, fract(hc * 5.0))), df, em;
+        bool wide = style == ${ST.ribbon} || style == ${ST.curtain}, spandrel = style == ${ST.curtain} && w.y < 0.95; if (style == ${ST.church} || style == ${ST.high} || spandrel) cu = 0.0;
+        float lit = step(cyH(cell * 3.0 + seed * 1.3 + 11.0), (wide ? 0.5 : 0.62) - 0.42 * cyLate); vec3 warm = wide ? vec3(1.05, 1.08, 1.0) : mix(vec3(1.35, 0.95, 0.52), vec3(1.15, 1.1, 0.95), step(0.7, fract(hc * 37.0)));
+        df = mix(vec3(0.0085, 0.0075, 0.0065), cc * 0.5 * shd, cu); em = mix(vec3(0.015, 0.0135, 0.0117) * (1.0 - 0.6 * cu), mix(vec3(0.17, 0.15, 0.13), cc * 0.75, cu) * warm * lit * 1.1 + 0.004, cyNight); gl = 1.0 - bar;
+        if (style == ${ST.church}) { float hp = cyH(floor(vec2(ux, uy)) + cell * 5.0 + seed); vec3 sg = 0.15 + 0.75 * vec3(fract(hp * 3.1), fract(hp * 5.3), fract(hp * 9.7)); df = sg * 0.12; em = mix(sg * 0.05, sg * vec3(1.2, 1.0, 0.7) * 0.7, cyNight); }
+        if (spandrel) { df = TR * 0.1 + 0.02; em = vec3(0.0); if (abs(w.y - 0.95) < 0.04) bar = 1.0; }
+        g = frame * bar * shd; em *= 1.0 - bar; df *= 1.0 - bar;
+        if (style == ${ST.ramp}) { g = vec3(0.045 + 0.05 * clamp(1.0 - w.y / a.y, 0.0, 1.0)); df = vec3(0.0); em = vec3(0.01) + vec3(0.32, 0.3, 0.22) * cyNight; gl = 0.0; }
+        nm = vec3(0.0);
+      #else
       if (open > 0.0) {
         vec2 w2 = w + cs * b.w * (1.0 - far); if (ribbon > 0.5) w2.x = w.x + cs.x * b.w * (1.0 - far); float tp = TOP(clamp(w2.x, -hx, hx));
         bool hit = (ribbon > 0.5 || abs(w2.x) < hx) && w2.y > 0.0 && w2.y < tp; vec3 g; float gl = 0.0, lit = 0.0; vec3 em = vec3(0.0), df = vec3(0.0);
@@ -187,6 +218,7 @@ const FRAG = `{
           if (style == ${ST.slider} && w2.y < 0.42 && w2.x > 0.05 && w2.x < hx - 0.08 && hr < 0.45) { bar = 1.0; frame = vec3(0.45, 0.44, 0.41) * (0.6 + 0.5 * step(0.4, fract(w2.x * 24.0))); } // (an air conditioner in the window)
           if (style != ${ST.ramp}) { nm = vec3((hp - 0.5) * 0.035, (fract(hp * 7.0) - 0.5) * 0.035, 0.0); }
           g = frame * bar * shd; em *= 1.0 - bar; df *= 1.0 - bar; if (style == ${ST.ramp}) { g = df; df = vec3(0.0); } }
+      #endif
         col = mix(col, g, open); fGlass = gl * open; fDiff = df * open; fEm = em * open; rough = mix(rough, 0.5, open); if (!hit) nm *= 0.3;
       }
     }
@@ -212,5 +244,5 @@ export function facadeMaterial(WX, GLOW) {
         material.diffuseColor = mix(material.diffuseColor, fDiff, fGlass); material.specularColor = mix(material.specularColor, vec3(0.07, 0.062, 0.053), fGlass); material.roughness = mix(material.roughness, 0.07, fGlass);`);
   };
   m.customProgramCacheKey = () => 'facade1';
-  return m;
+  return liteMaterial(m);
 }

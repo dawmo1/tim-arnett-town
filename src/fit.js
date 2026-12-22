@@ -184,8 +184,9 @@ export class Fit {
   glowBall(x, y, z, r, col, seg = 10) { const g = new THREE.SphereGeometry(r, seg, seg < 7 ? 4 : 7), P = g.attributes.position, S = this.gl, W = cellOf('white'), u = (W[0] + W[2]) / 2, v = (W[1] + W[3]) / 2, C = rgb(col), k = S.n; for (let i = 0; i < P.count; i++) S.vert(this.pt(x + P.getX(i), y + P.getY(i), z + P.getZ(i)), [0, 1, 0], u, v, C, 1); for (const i of g.index.array) S.I.push(k + i); g.dispose(); return this; }
   glowBox(x, y, z, w, h, d, col, cell = 'white') { return this.pack(x, y, z, w, h, d, cell, col, col, { S: this.gl, back: true }).flat(this.gl, x, y - h / 2, z, w, d, 'white', col, -1); }
   // ---- the light
-  light(amb = 0.5, gain = 1) {
-    const L = this.lamps, B = this.blk, R = this.room, X0 = R?.cx || 0, Z0 = R?.cz || 0; if (!L.length) return this;
+  light(amb = 0.5, gain = 1) { for (const _ of this.lightSteps(amb, gain)); return this; }
+  * lightSteps(amb, gain) { // (in steps, so a shop can be built over many frames: interiors.js)
+    const L = this.lamps, B = this.blk, R = this.room, X0 = R?.cx || 0, Z0 = R?.cz || 0; if (!L.length) return;
     const E = (x, y, z, nx, ny, nz, out, shade) => {
       let r = 0, g = 0, b = 0;
       for (const l of L) {
@@ -208,13 +209,13 @@ export class Fit {
       } else if (R && ny < 0.5) a = 0.7 + 0.3 * Math.min(1, Math.max(0, y - R.y) / 0.7);
       const up = ny < -0.5 && shell, am = amb + (up ? 1.45 : ny < -0.5 ? 0.24 : 0); C[j] *= (am + o[0] * K) * a; C[j + 1] *= (am + o[1] * K) * a * (up ? 1.07 : 1); C[j + 2] *= (am + o[2] * K) * a * (up ? 1.24 : 1); // (a ceiling only gets the warm light off the floor: made up for here)
     };
-    this.run = run; for (const p of this.b.parts) { if (p.nb) continue; p.C = new Float32Array(p.n * 3); for (let i = 0; i < p.n; i++) { p.C[i * 3] = p.VC ? p.VC[i * 3] : p.r; p.C[i * 3 + 1] = p.VC ? p.VC[i * 3 + 1] : p.g; p.C[i * 3 + 2] = p.VC ? p.VC[i * 3 + 2] : p.b; run(p.P, p.Q, p.C, i * 3, i * 3, p.shell); } }
-    const S = this.pr; for (let i = 0; i < S.n; i++) if (!S.nb[i]) run(S.P, S.N, S.C, i * 3, i * 3, false);
-    return this;
+    this.run = run; for (const p of this.b.parts) { if (p.nb) continue; p.C = new Float32Array(p.n * 3); for (let i = 0; i < p.n; i++) { if ((i & 63) === 63) yield; p.C[i * 3] = p.VC ? p.VC[i * 3] : p.r; p.C[i * 3 + 1] = p.VC ? p.VC[i * 3 + 1] : p.g; p.C[i * 3 + 2] = p.VC ? p.VC[i * 3 + 2] : p.b; run(p.P, p.Q, p.C, i * 3, i * 3, p.shell); } yield; }
+    const S = this.pr; for (let i = 0; i < S.n; i++) { if ((i & 63) === 63) yield; if (!S.nb[i]) run(S.P, S.N, S.C, i * 3, i * 3, false); }
   }
   // the finished meshes, added to the group
-  done(group, { cast = false, amb = 0.5, gain = 1 } = {}) {
-    settle(this.b.parts, this.planes); this.light(amb, gain); const M = fitMats(), out = []; const lit = this.b.parts;
+  done(group, o) { const it = this.doneSteps(group, o); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+  * doneSteps(group, { cast = false, amb = 0.5, gain = 1 } = {}) {
+    settle(this.b.parts, this.planes); yield; yield* this.lightSteps(amb, gain); const M = fitMats(), out = []; const lit = this.b.parts;
     if (lit.length) { const m = this.b.mesh({ cast }); const C = m.geometry.attributes.color.array; let v = 0; for (const p of lit) { if (p.C) C.set(p.C, v * 3); v += p.n; } m.name = 'fit'; m.material = surfAll(false); out.push(m); }
     if (this.pr.n) out.push(this.pr.mesh(M.print)); if (this.gl.n) out.push(this.gl.mesh(M.glow)); if (this.mi.n) out.push(this.mi.mesh(M.mirror, false)); if (this.gs.n) { const g = this.gs.mesh(M.glass, false); g.renderOrder = 2; out.push(g); }
     for (const m of out) { m.userData.fit = true; group.add(m); } this.pr = this.gl = this.gs = this.mi = null; return out;

@@ -195,6 +195,13 @@ function propMesh(name, cap = 16) {
   scene.add(m); inst[name] = m;
   return m;
 }
+// a lamp's pool lies on the slope it lights (flat, half of it was under the street)
+const UP = new THREE.Vector3(0, 1, 0), slope = new THREE.Vector3();
+function poolTilt(l, o) {
+  if (!l.pn) { const { x, z } = o.position, h = (dx, dz) => terrainHeight(x + dx, z + dz), a = h(4, 0), b = h(-4, 0), c = h(0, 4), e = h(0, -4), m = (a + b + c + e) / 4; l.pn = [b - a, e - c, Math.abs(m - l.y) < 1.5 ? Math.max(m, h(0, 0)) : l.y]; } // (on a bridge the ground's far below: flat)
+  if (Math.abs(l.pn[2] - l.y) > 1.5 || l.pn[2] === l.y) return;
+  o.position.y = l.pn[2] + 0.09; o.quaternion.setFromUnitVectors(UP, slope.set(l.pn[0], 8, l.pn[1]).normalize());
+}
 function makeInstanced() {
   PROP_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.15 });
   M.lamp = M.lamp || new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
@@ -333,7 +340,7 @@ function rebuildInstances() {
   }
   L.forEach((l, i) => {
     o.rotation.set(0, l.h, 0); o.position.set(l.x, l.y, l.z); o.scale.set(1, 1, 1); o.updateMatrix(); lamp.setMatrixAt(i, o.matrix);
-    o.position.set(l.x + Math.sin(l.h) * 2.4, l.y + 0.07, l.z + Math.cos(l.h) * 2.4); o.scale.set(13, 1, 13); o.updateMatrix(); lpool.setMatrixAt(i, o.matrix);
+    o.position.set(l.x + Math.sin(l.h) * 2.4, l.y + 0.07, l.z + Math.cos(l.h) * 2.4); o.scale.set(13, 1, 13); poolTilt(l, o); o.updateMatrix(); lpool.setMatrixAt(i, o.matrix);
     o.rotation.set(0, 0, 0); o.scale.set(1.3, 1, 11); o.updateMatrix(); lstreak.setMatrixAt(i, o.matrix);
   });
   lamp.count = lpool.count = lstreak.count = L.length;

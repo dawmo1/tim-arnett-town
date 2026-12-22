@@ -204,6 +204,8 @@ export function initMaterials(quality = 'medium') {
   // ground layers, bottom to top, each a clear step of depth offset apart (a few cm of lift alone fights at 150 m+):
   // terrain < crops -2 < sidewalks -6 < lots/driveways/aisles -10 < minor roads -14 < major roads + junctions -20 < paint -30
   M.lot = streetMaterial(po(-1, -10)); M.roadLo = streetMaterial(po(-2, -14));
+  // (drawn after everything solid, top layer first and the bare ground last: what's covered is never worked out)
+  [M.mark, M.road, M.roadLo, M.lot, M.walk].forEach((m, i) => { m.userData.last = 1 + i; }); M.terrain.userData.last = 7;
   M.lod = deckMaterial(); // bridge decks and piers, rail structures
   M.signs = new THREE.MeshStandardMaterial({ map: signAtlas(false), emissiveMap: signAtlas(true), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   M.graffiti = new THREE.MeshStandardMaterial({ map: graffitiAtlas(), transparent: true, alphaTest: 0.3, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -221,7 +223,7 @@ export function initMaterials(quality = 'medium') {
   M.farBox.customProgramCacheKey = () => 'farBox2';
   // area-realism detail (src/city/areas.js): merged per tile, one draw call each
   M.wire = new THREE.LineBasicMaterial({ color: 0x23211f });
-  M.crop = streetMaterial(po(-1, -2));
+  M.crop = streetMaterial(po(-1, -2)); M.crop.userData.last = 6;
   // every text panel in one material: vertex 'atlas'.x = 1 glows at night (neon / shop / pylon), 0 doesn't (street, ghost signs)
   M.names = new THREE.MeshStandardMaterial({ map: nameTexture(), emissiveMap: nameTexture(), emissive: 0xffffff, emissiveIntensity: 0, alphaTest: 0.5, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   M.names.onBeforeCompile = (sh) => {

@@ -1256,7 +1256,7 @@ export const buildTileLite = (t) => runSteps(buildTileLiteSteps(t));
 export function* buildTileSteps(t) {
   applyArchetypes(t); // normally done when the data arrived (stream.js onData); this is the safety net
   const group = new THREE.Group();
-  const add = (geo, mat, shadow, recv = true) => { if (!geo) return; const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = recv; m.matrixAutoUpdate = false; group.add(m); };
+  const add = (geo, mat, shadow, recv = true) => { if (!geo) return; const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = recv; m.matrixAutoUpdate = false; if (mat?.userData.last) m.renderOrder = mat.userData.last; group.add(m); };
   // one buffer per material: grass parkways join the terrain, poles / posts / pylons / silos join the buildings
   // (plain atlas cell), and every text panel shares one material (lit ones flagged per vertex)
   const groundB = new Buf('terrain'); yield* buildTerrain(t, groundB);
@@ -1323,7 +1323,7 @@ export function* buildTileSteps(t) {
 export function* buildTileLiteSteps(t) {
   applyArchetypes(t);
   const group = new THREE.Group();
-  const add = (geo, mat, shadow) => { if (!geo) return; const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); };
+  const add = (geo, mat, shadow) => { if (!geo) return; const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; if (mat?.userData.last) m.renderOrder = mat.userData.last; group.add(m); };
   const groundB = new Buf('terrain'), roadB = new Buf('street'), roadLoB = new Buf('street'), walkB = new Buf('street'), bB = new Buf('facade');
   yield* buildTerrain(t, groundB, 8);
   yield;

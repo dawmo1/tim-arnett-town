@@ -34,6 +34,7 @@ async function rooms() {
       for (const k of ['rob', 'guns', 'clothes', 'bar', 'furniture', 'casino']) st({ kind: k, ...(E.WALK_IN[k] ? { w: E.WALK_IN[k][0], d: E.WALK_IN[k][1] } : {}) }, 'store ' + k);
       for (const k of ['barber', 'tattoo', 'cologne']) st({ kind: k }, 'store ' + k);
       { const RB = await u('src/robbery.js'); for (const sub of ['jewel', 'pawn', 'fuel']) J['held-up ' + sub] = () => { I.enter({ progress: 0, cooldown: 0, face: 0, name: 'ARNETT', kind: 'rob', sub, x: 0, z: 0, ...(sub === 'fuel' ? { w: E.WALK_IN.rob[0], d: E.WALK_IN.rob[1] } : {}) }, 400); const R = I.room; RB.lookDress(R); return { R, free: () => I.leave() }; }; }
+      for (let i = 0; i < 150 && !['barber', 'tattoo'].every((k) => E.stores.some((s) => s.under && s.kind === k)); i++) await new Promise((r) => setTimeout(r, 100)); // (every page lists the same rooms)
       const done = new Set(); for (const s of E.stores) if (s.under && s.kind !== 'casino' && !done.has(s.kind)) { done.add(s.kind); J['shop ' + s.kind] = () => { I.enter({ ...s, x: 0, z: 0 }, 400); const R = I.room; return { R, free: () => I.leave() }; }; }
       for (const t in Z.TYPES) st({ ...Z.crewRoomStore({ id: 'c', type: t, name: Z.TYPES[t].name, x: 0, z: 0, h: 0 }) }, 'business ' + t);
       st({ ...Z.crewRoomStore({ id: 'c', type: 'hq', name: 'hq', x: 0, z: 0, h: 0, hqU: 15, tag: 'QC' }) }, 'crew hangout');

@@ -81,7 +81,7 @@ scene.fog = new THREE.Fog(0xa8def2, 260, 1100);
     // gradient + sun disk and glow + sunset band toward the sun + drifting clouds
     uniforms: { top: { value: new THREE.Color(0x2f8fe0) }, bottom: { value: new THREE.Color(0xa8def2) }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color(0xffffff) },
       cloud: { value: 0 }, cloudCol: { value: new THREE.Color(0xffffff) }, time: { value: 0 }, sunVis: { value: 1 }, dusk: { value: 0 }, clouds: { value: 1 } },
-    vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }', // (at the far plane, drawn last of the solid things: only where there's sky to see)
     fragmentShader: `
       uniform vec3 top, bottom, sunDir, sunCol, cloudCol; uniform float cloud, time, sunVis, dusk, clouds; varying vec3 vD;
       float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -107,7 +107,7 @@ scene.fog = new THREE.Fog(0xa8def2, 260, 1100);
         #include <colorspace_fragment>
       }`,
   }));
-  sky.renderOrder = -1;
+  sky.renderOrder = 9;
   scene.userData.sky = sky;
   scene.add(sky);
 }
