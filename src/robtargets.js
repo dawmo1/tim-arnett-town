@@ -11,6 +11,7 @@
 //    Premier Jewelry & Loan's building). robbery.js fits their cases and the pawn shop's safe. Liquor stores are the OSM
 //    `alcohol` points among the corner stores (economy.js names them, robbery.js sets their till).
 // Every target cools down for everyone online (robbery.js setCd: shared through net.js robcd, plus localStorage).
+import { addEntry } from './entrydoors.js';
 import * as THREE from 'three';
 import * as W from './world.js';
 import * as fx from './fx.js';
@@ -44,7 +45,7 @@ function shopFront(scene, s) {
   const glass = new THREE.MeshStandardMaterial({ color: 0x8fb8c9, transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.5, depthWrite: false }), lit = new THREE.MeshBasicMaterial({ color: 0xfff1d0 });
   const box = (w, hh, d, m, px, py, pz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), m); o.position.set(px, py, pz); o.receiveShadow = true; g.add(o); return o; };
   box(9, 4.2, 0.2, panel, 0, 2.1, 0); box(9.2, 0.12, 0.3, trim, 0, 4.25, 0.1); box(9.2, 0.12, 0.3, trim, 0, 0.06, 0.1);
-  for (const sd of [-1, 1]) { box(1.0, 2.5, 0.05, glass, sd * 0.52, 1.25, 0.13); box(0.06, 2.6, 0.12, trim, sd * 1.05, 1.3, 0.14); box(2.6, 2.3, 0.04, lit, sd * 2.85, 1.45, 0.11); box(2.8, 2.5, 0.05, glass, sd * 2.85, 1.45, 0.15); }
+  for (const sd of [-1, 1]) { box(0.06, 2.6, 0.12, trim, sd * 1.05, 1.3, 0.14); box(2.6, 2.3, 0.04, lit, sd * 2.85, 1.45, 0.11); box(2.8, 2.5, 0.05, glass, sd * 2.85, 1.45, 0.15); }
   const c = document.createElement('canvas'); c.width = 1024; c.height = 196; const x2 = c.getContext('2d');
   x2.fillStyle = bg; x2.fillRect(0, 0, 1024, 196); x2.font = '700 120px Georgia, "Times New Roman", serif'; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.shadowColor = fg; x2.shadowBlur = 10; x2.fillStyle = fg; x2.fillText(text, 512, 102, 1000);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
@@ -60,6 +61,7 @@ export function initTargets(c) {
     rec.ring = shopFront(c.scene, s); // (ring: economy.js markStores leaves it alone; the front is its marker)
     stores.push(rec);
     addDoor(s.x, s.z, 1.6);
+    addEntry({ id: 'rob' + s.sub, x: s.front[0], z: s.front[1], h: s.front[2], y: W.groundHeight(s.front[0], s.front[1]) + 0.005, w: 2.06, dh: 2.42, dz: 0.11, kind: 'swing', lobby: 1, tint: s.sub === 'jewel' ? 0xe8d6a8 : 0xc08a4a, col: s.sign[2], mat: 0x2a1c14 });
   }
 }
 

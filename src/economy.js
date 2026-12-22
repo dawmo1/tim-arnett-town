@@ -1,5 +1,6 @@
 // Money, things to buy, stores to rob and the crime-spree goals. Local to each player
 // (nothing is saved between sessions).
+import { addEntry } from './entrydoors.js';
 import { SHOPS as SALONS } from './activities/salon.js';
 import { skey, STORY } from './story/mode.js';
 import * as statement from './statement.js'; // the longer statement kept in this browser (src/statement.js)
@@ -312,7 +313,7 @@ async function planStores(tileB, area) {
   for (const p of rob) { const breeze = STORY && Math.hypot(p.x - 1556, p.z + 1662) < 60; await place({ name: breeze ? 'Breeze Market' : hashPick(p.kind === 'fuel' ? FUEL_NAMES : p.kind === 'alcohol' ? LIQUOR_NAMES : ROB_NAMES, p.x, p.z), kind: 'rob', sub: p.kind === 'fuel' ? 'fuel' : p.kind === 'alcohol' ? 'liquor' : 'corner', px: p.x, pz: p.z, ...(breeze ? { noRob: true } : {}) }, p.x, p.z, tileB); } // (story mode: the corner store on Davenport's Kwik Shop spot is Breeze Market, Mission 1; sub / px, pz: robbery.js, the real gas station's pumps)
   for (const [x, z, name, kind] of fixed) {
     if (WALK_IN[kind]) await place({ name, kind }, x, z, tileB, true);
-    else { const f = frontOf(x, z); if (f) stores.push({ name, kind, ...f, under: kind === 'barber' || kind === 'tattoo', cooldown: 0, progress: 0 }); } // (under: the shop inside is a room under its door, interiors.js)
+    else { const f = frontOf(x, z); if (f) { const s = { name, kind, ...f, under: kind === 'barber' || kind === 'tattoo', cooldown: 0, progress: 0 }; stores.push(s); if (s.under) shopEntry(s); } } // (under: the shop inside is a room under its door, interiors.js)
   }
   // the 1:1 towns' real shops (src/regions/<id>.js `stores`): a counter ring at the business's own front door
   if (REAL_ONLY.some((b) => b[0] < area.x1 && b[2] > area.x0 && b[1] < area.z1 && b[3] > area.z0)) {
@@ -339,6 +340,11 @@ function insideStore(s) {
 }
 // city/data.js awaits this for each chunk before building tiles near it, and drops any OSM building on these lots
 lots.plan = async (tileB, area) => (await planStores(tileB, area)).filter((s) => s.w && !s.inside).map(lotOf);
+// a barber's or tattoo parlour's door, put on the building behind its spot; you (and its ring) stand right in front of it then
+function shopEntry(s) {
+  const t = s.kind === 'tattoo'; addEntry({ id: `shop${Math.round(s.x)}_${Math.round(s.z)}`, x: s.x, z: s.z, h: s.face + Math.PI, wall: 16, on: () => W.rayBuildings(s.x, W.groundHeight(s.x, s.z) + 1.3, s.z, Math.sin(s.face), 0, Math.cos(s.face), 16) < 15.9, w: 2.1, pair: 1.05, one: true, dh: 2.25, dz: 0.03, kind: 'swing', lobby: 1, tint: t ? 0x7a3a8a : 0x8fc4d8, col: t ? 0x17181b : 0x8a1f24, leaf: { col: t ? 0x17181b : 0x8a1f24 }, mat: 0x2a2c30,
+    onFound: (e) => { s.x = e.x + Math.sin(e.h) * 1.5; s.z = e.z + Math.cos(e.h) * 1.5; s.face = e.h + Math.PI; if (s.ring) s.ring.position.set(s.x, W.groundHeight(s.x, s.z) + 0.12, s.z); } });
+}
 function markStores(list) {
   // a soft glowing ring on the sidewalk for the walk-up counters (pharmacy, body shop); walk-in stores are buildings (interiors.js)
   const ringGeo = new THREE.RingGeometry(0.7, 0.9, 28).rotateX(-Math.PI / 2);

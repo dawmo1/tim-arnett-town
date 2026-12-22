@@ -4,6 +4,7 @@
 // Bars (kind 'bar', on real OSM bar / pub spots) use the same lots; venues.js runs their drinks, games and regulars.
 // The Arnett Belle casino floor is a room built out of sight under the riverboat when you press E at the gangway.
 // Inside, the police can't see you (they wait outside and search), so hiding in a shop sheds stars.
+import { addEntry, removeEntry } from './entrydoors.js';
 import * as THREE from 'three';
 import * as W from './world.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
@@ -165,8 +166,8 @@ const STYLE = {
   pawn: { floor: ['planks', 0x8a6446], wall: { all: ['plaster', 0xa99a72], s: ['plaster', 0x5a2a20] }, dado: [1.0, 'planks', 0x54361f, undefined, ['wood', 0x2e1a0e]], base: ['wood', 0x2e1a0e], amb: 0.52 },
   biz: { floor: ['concrete', null], wall: ['plaster', 0xd8d4ca], base: ['rubber', 0x2a2c30], amb: 0.52 },
 };
-// a glass door standing open: hinge at (x, z), turned by ry, w wide
-function glassDoor(F, x, z, ry, w, h) { F.at(x, z, ry, () => { const m = 0x22252a; for (const s of [0.03, w - 0.03]) F.box(s, h / 2, 0, 0.06, h, 0.045, 'powder', m); F.box(w / 2, 0.11, 0, w - 0.12, 0.2, 0.045, 'powder', m).box(w / 2, h - 0.04, 0, w - 0.12, 0.08, 0.045, 'powder', m).box(w / 2, 1.02, 0.045, w - 0.2, 0.05, 0.03, 'steel').pane(w / 2, h / 2 + 0.06, 0, w - 0.12, h - 0.29); }); }
+// the shop's own way in: a door set that opens for whoever comes (entrydoors.js); x, z in the room, local -z is the street
+function shopDoor(g, x, z, o) { const c = Math.cos(g.rotation.y), n = Math.sin(g.rotation.y), id = `st${Math.round(g.position.x * 10)}_${Math.round(g.position.z * 10)}`; g.userData.entry = addEntry({ id, x: g.position.x + x * c + z * n, z: g.position.z - x * n + z * c, h: g.rotation.y + Math.PI, y: g.position.y + 0.005, kind: 'swing', deep: 0.12, dz: -0.06, mat: false, ...o }); }
 // The shop front on its own lot: masonry piers, a panelled stall riser, tall glazing, a transom, a lit fascia with the name,
 // a canopy, lamps, a parapet with a coping; brick / block sides and back
 function storefront1(F, g, store, kind, w, d, front, cb) {
@@ -191,7 +192,7 @@ function storefront1(F, g, store, kind, w, d, front, cb) {
   F.box(-w * 0.2, 5.25, d * 0.18, 1.5, 0.75, 1.2, 'corrugated', 0xc9ccce, { bevel: 0.01 }); // the air conditioner on the roof
   // the canopy over the door: a striped cloth on a frame
   const n = 9, aw = 3.3, C2 = kind === 'bar' || kind === 'guns' ? 0x2a2a2a : 0xf4efe4; for (let i = 0; i < n; i++) F.box(-aw / 2 + ((i + 0.5) * aw) / n, 2.98, z0 - 0.86, aw / n, 0.022, 1.36, 'fabric', i % 2 ? C2 : awn, { rx: -0.34, bevel: 0 }).box(-aw / 2 + ((i + 0.5) * aw) / n, 2.665, z0 - 1.505, aw / n, 0.18, 0.014, 'fabric', i % 2 ? C2 : awn, { bevel: 0 });
-  glassDoor(F, 1.02, z0 + 0.16, -Math.PI / 2, 0.98, 2.5);
+  shopDoor(g, 0, z0, { w: 2.08, dh: 2.46, col: trim[1], leaf: kind === 'bar' ? { col: 0x1f3a26, wood: true, metal: 0xc9a45a } : kind === 'guns' ? { col: 0x2a1a10, metal: 0xb0b4b8 } : null });
   if (kind === 'rob') { F.print(-1.75 - L * 0.1, 1.05, z0 - 0.012, 0.6, 0.6, 'po:fizz', 0xffffff, Math.PI).print(L * 0.5 + 1.1, 1.05, z0 - 0.012, 0.62, 0.62, 'po:chipsad', 0xffffff, Math.PI).print(-w / 2 + 0.9, 1.0, z0 - 0.012, 0.8, 0.4, 'lottosign', 0xffffff, Math.PI); }
   if (kind === 'clothes') F.print(-L * 0.5 - 1.1, 2.32, z0 - 0.012, 1.0, 0.2, 'sale', 0xffffff, Math.PI);
   F.nb = false;
@@ -308,7 +309,7 @@ function* roomSteps(store, x, y, z, rot, under, bare) {
       }
       F.box(dx, 2.36, fz + 0.005, 2 * bay - 0.12, 0.12, 0.13, 'wood', frame).pane(dx, 2.66, fz, 1.14, 0.48); // header, the glass over the door
       const lintel = makeBox(wx(dx, fz), wz(dx, fz), sn, cs, 0.15, 0.7, y + 2.3, 3); lintel.high = true; boxes.push(lintel); // (stops the camera, not your head)
-      glassDoor(F, dx - 0.55, fz + 0.11, -Math.PI / 2, 1.0, 2.26); fs.mat(F, dx, -d / 2 + 0.75, 1.3, 0.9);
+      shopDoor(g, dx, fz, { w: 1.14, dh: 2.19, one: true, col: frame, leaf: { col: frame, metal: 0xc9a45a } }); fs.mat(F, dx, -d / 2 + 0.75, 1.3, 0.9);
     } else if (under) {
       wall(0, -d / 2 - 0.4, 0, 1, w);
       F.at(0, zi, 0, () => { // the door you came in by: a pair of steel and glass doors, the exit sign
@@ -619,6 +620,7 @@ function fitBar(g, store, w, d, ins, CH, cb, spot, seat, person, I, rnd, RM) {
   return { clerk, cx: bx - 1, cz: zc };
 }
 function drop(R) {
+  if (R.group.userData.entry) removeEntry(R.group.userData.entry);
   removeBoxes(R.owner);
   if (R.fx?.car) { R.fx.car.parent?.remove(R.fx.car); freeCarMesh(R.fx.car); R.fx.car = null; } // (shared car geometry and materials: not the room's to dispose)
   for (const c of R.fx?.cars || []) { c.parent?.remove(c); freeCarMesh(c); }

@@ -7,6 +7,7 @@
 // helicopter on a downtown rooftop (stairs from the street).
 // Trains, barges and the Channel Cat run on the shared clock, so every player sees them in the same place.
 import { signSpot } from './city/roadside.js';
+import { cutEntries } from './entryplaces.js'; // (the doorways nobody could see: a wall or a painted panel across them)
 import { skinBody, skinGlass, windowTrim } from './city/skins.js';
 import * as THREE from 'three';
 import * as W from './world.js';
@@ -447,7 +448,7 @@ function placeModel(L, g) {
   if (L.int && L.own) { L.int.visible = false; L.int.traverse((m) => { m.receiveShadow = true; }); }
   L.rooms = L.halls?.map((h) => addHall({ ...h, y: h.abs ?? L.y + (h.up ?? 0.02) }));
   cutShopDoors(L.shops, root);
-  openDoors(L, root); cutWalkIns(L, root); if (L.emptied && L.int) emptyRoom(L); if (L.holes) cutHoles(L, root);
+  openDoors(L, root); cutWalkIns(L, root); if (L.emptied && L.int) emptyRoom(L); if (L.holes) cutHoles(L, root); cutEntries(L, root);
   meshSolid(L, root);
   L.onLoad?.(root);
 }
@@ -726,7 +727,7 @@ function buildFountain(x, z) {
 // lanterns, the landing on the bank (red carpet, velvet ropes, the marquee gate, ticket booth, valet stand, lamps) and two
 // searchlights sweeping the sky at night. The bulbs (the GLB's belle_chase and the gate's) share one chasing material.
 export const casino = { door: null, x: 0, z: 0 };
-const BELLE_Y = WATER_Y - 0.6, BELLE_DECK = BELLE_Y + 3; // the model's base, and its main deck (the boarding door's sill)
+const BELLE_Y = WATER_Y - 0.6; export const BELLE_DECK = BELLE_Y + 3; // the model's base, and its main deck (the boarding door's sill)
 let chaseMats = null, chaseT = { value: 0 };
 function chaseMat(vc) { // bulbs that chase along the marquee (a wave of light running through them), lit day and night
   if (!chaseMats) {

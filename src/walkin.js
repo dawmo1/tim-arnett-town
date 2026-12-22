@@ -8,6 +8,7 @@
 //  - interiors.js builds the room with buildShop when the hall is added: inner walls with the door gap (solid), floor,
 //    ceiling, the fittings for the kind of shop, the clerk behind the counter and a shopper or two. The counter, the
 //    hold-up (aim at the clerk), the silent alarm, the cops and hiding inside work as in every other walk-in store.
+import { addEntry } from './entrydoors.js';
 import * as THREE from 'three';
 import { makeBox } from './city/collide.js';
 import { makeCharacter, randomLook, placeCharacter } from './character.js';
@@ -122,6 +123,7 @@ export function buildShop(scene, st, s) {
   F.box(dx, (h + DOOR_H) / 2, front + 0.06, DOOR_W, h - DOOR_H, 0.115, W0[0], W0[1], { bevel: 0 }); face(da, db, DOOR_H, h);
   for (const sd of [-1, 1]) F.box(dx + sd * (DOOR_W / 2 + 0.05), DOOR_H / 2, front - IN / 2 + 0.04, 0.1, DOOR_H, IN + 0.28, 'powder', 0x2b2e33); // door frame
   F.box(dx, DOOR_H + 0.06, front - IN / 2 + 0.04, DOOR_W + 0.2, 0.12, IN + 0.28, 'powder', 0x2b2e33).box(dx, -0.03, front - IN / 2 - 0.05, DOOR_W, 0.055, IN + 0.1, 'concrete', 0xb0aca2, { bevel: 0 }); fs.mat(F, dx, front + 0.8, 1.5, 0.95);
+  { const D = doorOf(r); g.userData.entry = addEntry({ id: `ws${Math.round(D.x * 10)}_${Math.round(D.z * 10)}`, x: D.x - D.nx * 0.16, z: D.z - D.nz * 0.16, h: Math.atan2(D.nx, D.nz), y: y + 0.005, w: DOOR_W - 0.02, dh: DOOR_H - 0.12, kind: 'swing', deep: 0.12, dz: -0.06, mat: false, col: 0x2b2e33, leaf: kind === 'guns' || kind === 'bar' ? { col: 0x3a2416, wood: true, metal: 0xc9a45a } : { col: 0x2b2e33 } }); }
   cb(0, D2 + 0.3, W2 + 0.4, 0.3, 4); cb(W2 + 0.3, 0, 0.3, D2 + 0.4, 4); cb(-W2 - 0.3, 0, 0.3, D2 + 0.4, 4);
   // ceiling lights
   { const nx = Math.max(1, Math.round(w / 3.4)), nz = Math.max(1, Math.round(d / 3.6)); for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const lx = -W2 + ((i + 0.5) * w) / nx, lz = -D2 + ((k + 0.5) * d) / nz; if (kind === 'clothes') F.spot(lx - 0.3, h, lz, 0xfff0dc, 0.6).spot(lx + 0.3, h, lz, 0xfff0dc, 0.6); else F.troffer(lx, h, lz, 1.2, 0.6, kind === 'guns' ? 0xffefd4 : 0xfaf8f2, 1); } }

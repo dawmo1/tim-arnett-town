@@ -56,6 +56,7 @@ import { setNamesRenderer } from '../city/names.js';
 import * as act from '../activities/index.js';
 import { ScenePass } from '../ao.js';
 import { warmDoorway } from '../doorway.js';
+import { warmInst as entryInst, warmLobby } from '../entrydoors.js';
 import { loadSurfaces, warmSurf, setDetail } from '../matlib.js';
 import { warmPartMats } from '../partmat.js'; // the guns' and the street props' material
 
@@ -328,7 +329,8 @@ export function prewarmShaders() {
   }
   // the instanced kinds with a colour per copy (shop goods, the casino's ceiling lights): another program each
   const col = new THREE.Color(1, 1, 1);
-  for (const m of [...interior.warmInst(), ...shopInst(), fx.chipMat]) { const im = new THREE.InstancedMesh(geo, m, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, col); im.receiveShadow = true; g.add(im); }
+  for (const m of [...interior.warmInst(), ...shopInst(), ...entryInst(), fx.chipMat]) { const im = new THREE.InstancedMesh(geo, m, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, col); im.receiveShadow = true; g.add(im); }
+  { const im = new THREE.InstancedMesh(geo, warmLobby(), 1); im.setMatrixAt(0, new THREE.Matrix4()); g.add(im); } // (what shows behind a shop's or a casino's doors)
   { const f = propLook('flagpole'); if (f.geo?.attributes.aFl) { const im = new THREE.InstancedMesh(f.geo, f.mat, 1); im.setMatrixAt(0, new THREE.Matrix4().makeScale(0.001, 0.001, 0.001)); im.castShadow = im.receiveShadow = true; g.add(im); } } // (flags in the wind)
   for (const m of treeWarm()) g.add(m); // (leaves, the far trees' pictures, shrubs)
   for (const m of [...precipMeshes(), puffMesh()]) { const w = new THREE.Mesh(m.geometry.clone(), m.material); w.geometry.instanceCount = 1; w.frustumCulled = false; g.add(w); } // (rain, snow, splashes)

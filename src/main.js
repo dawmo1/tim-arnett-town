@@ -13,7 +13,8 @@ import { joinTraffic } from './traffic.js';
 import { GANGS } from './gangs.js';
 import { initEmergency, updateEmergency, reportDown } from './emergency.js';
 import { rhythmStore } from './rhythmsite.js';
-import { initLandmarks, updateLandmarks, doors, closedCrossings, trainCars, bargeList, setModelState } from './landmarks.js';
+import * as entries from './entryplaces.js'; // the door sets of every place you walk into
+import { initLandmarks, updateLandmarks, doors, closedCrossings, trainCars, bargeList, setModelState, casino as belleCasino, BELLE_DECK } from './landmarks.js';
 import { initBridgeLights, updateBridgeLights } from './bridgelights.js';
 import { updateSoundscape, updateFeet, engineKind } from './soundscape.js';
 import * as interior from './interiors.js';
@@ -5716,6 +5717,10 @@ const actCtx = { scene, me: () => me, room: () => interior.room,
   // the arcade, mini golf and axe throwing (src/activities/fun.js)
   camera, shop: (...a) => openShop(...a), setLook: (l) => setLook(l), pay: (n, why) => spend(n, why), chime: () => fx.soundCash(), act: (n, d) => anim.play(n, d), roodhouse: (scr, at) => cabRoodhouse(scr, at) };
 if (!STORY) { act.initActivities(actCtx); careers.initCareers(actCtx); }
+{ // doors open for you, the other players and townspeople on foot (one list, filled again each look)
+  const who = [], hallFloor = (x, z) => { let b = null, g = W.groundHeight(x, z); for (const R of interior.halls) { const dx = x - R.x, dz = z - R.z, u = dx * R.cs - dz * R.sn, v = dx * R.sn + dz * R.cs; if (Math.abs(u) < R.w / 2 + 0.5 && Math.abs(v) < R.d / 2 + 0.5 && (b === null || Math.abs(R.y - g) < Math.abs(b - g))) b = R.y; } return b; };
+  entries.initEntries({ scene, casino: belleCasino, belleY: BELLE_DECK, floor: hallFloor, people: () => { who.length = 0; if (!me.veh && !me.dead) who.push(me); for (const r of remotes.values()) if (!r.dead && !r.vehObj) who.push(r); for (const w of walkers) if (!w.dead) who.push(w); return who; } });
+}
 if (!STORY) airport.initAirport({ ...actCtx, camera, now: () => net.now(), night: () => weather.night, murk: () => Math.max(weather.rain || 0, weather.fog || 0) * 0.7, height: () => renderer.domElement.height,
   eye: setPlaneEye(camera), openShop: (t, it, re, opt) => openShop(t, it, re, opt), closeShop: () => closeShop(), remove: (v) => { if (me.veh === v) ejectMe(); resetVehicle(v); }, preload: (x, z) => preloadFade(x, z),
   // a ticket (airport/tickets.js): through a fade into a seat on an airliner that only this game knows about, and out again at the other end
@@ -6004,6 +6009,7 @@ function update(dt, t) {
   safe('dale', egg.tickDale, dt); // Uncle Dale's aliens (src/daleegg.js)
   if (!STORY) { safe('rob', rob.tick, dt); safe('robt', robt.update, dt); safe('loot', loot.updateLoot, dt); } // robberies (robbery.js, robtargets.js, robloot.js)
   if (!STORY) { safe('activities', act.tick, dt); safe('careers', careers.tick); } // Phase 10: activities (src/activities) and career shifts (src/careers.js)
+  safe('entrydoors', entries.tickEntries, dt, me); // shop, casino and hall doors (entrydoors.js)
   if (STORY) story.updateStory(dt);
   safe('phone', phone.update, dt);
   // hiding: inside a shop or a parking ramp they lose you faster, unless they know you're in there (you just robbed it)
