@@ -24,7 +24,6 @@ import { onRegion } from './regions/index.js';
 import { meshBoxesJob } from './modelcollide.js';
 import { shopHalls, cutShopDoors } from './walkin.js';
 import { floorsJob, addFloors, removeFloors } from './modelfloors.js';
-import { STORY } from './story/mode.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 let scene, ctx;
