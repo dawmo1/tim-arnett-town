@@ -8,6 +8,7 @@
 // so NPCs and other players doing those actions get it too at no network cost. Only while an action (or st.ik) asks for
 // it: nothing runs for everyone else, and nothing allocates.
 import * as THREE from 'three';
+import { isPlay, playHands } from './play.js';
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), T = new THREE.Vector3(), N = new THREE.Vector3();
 const u1 = new THREE.Vector3(), u2 = new THREE.Vector3(), q = new THREE.Quaternion(), qp = new THREE.Quaternion(), qw = new THREE.Quaternion();
@@ -44,7 +45,7 @@ export function reach(ch, side, tx, ty, tz, w = 1) {
     if (N.lengthSq() < 1e-8) N.set(0, 1, 0);
   }
   N.normalize();
-  q.setFromAxisAngle(N, cur - want); // (closing the angle at B rotates the forearm towards the upper arm)
+  q.setFromAxisAngle(N, want - cur); // (turning the forearm on about N opens the elbow)
   turnWorld(lo, q);
   // 2. the shoulder: swing the whole arm so the hand points at the target
   hd.getWorldPosition(C);
@@ -88,6 +89,7 @@ const ACT = {
 export function handIK(ch, st) {
   if (!ch.g || !ch.g.visible) return;
   const ik = st.ik, a = st.act;
+  if (a && isPlay(a.n)) { ch.g.updateMatrixWorld(true); playHands(ch, reach); return; }
   const list = !ik && (a ? ACT[a.n] : st.holdFace && !st.daze && ACT.face);
   if (!ik && !list) return;
   ch.g.updateMatrixWorld(true);

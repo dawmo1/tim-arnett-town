@@ -7,6 +7,7 @@
 // Left bones (…L) are on +X; the character faces +Z.
 import * as THREE from 'three';
 import { T } from './rig.js';
+import { isPlay, playPose } from './play.js';
 
 const DEG = Math.PI / 180;
 export const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'upper_armL', 'forearmL', 'handL', 'shoulderR', 'upper_armR', 'forearmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
@@ -344,6 +345,7 @@ function actPose(P, ch, a, t, st) {
   const k = a.k || 0, n = a.n;
   let rate = 18;
   const S = (fn) => (Q) => fn(Q); // (readability)
+  if (isPlay(n)) { stand(P, t, ch); return playPose(P, ch, a, t); } // at a game, a bar or a table (people/play.js)
   switch (n) {
     case 'carOpen': // facing the door: reach for the handle, pull it open and step back with it
       keys(P, k, [
