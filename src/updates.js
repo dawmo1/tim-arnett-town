@@ -22,6 +22,12 @@ export const UPDATES = [
     'Trade cash and cars safely with a player next to you, send money to friends who are offline, and see where your crew\'s treasury goes.',
     'Stock alerts: get told when a price hits your number, a stock moves fast, there is news, or earnings are close.',
     'Busier streets with rush hours, stopping buses and breakdowns, no more parked cars jamming narrow roads, and drivers who take a moment to start up.',
+    'Two new casinos: the Rhythm Ditty in Davenport and Balmy\'s in Rock Island, each with its own building and floor. Six new games: craps, baccarat, three card poker, video poker, keno and horse racing with live screens. Poker has a new table.',
+    'High Five Lanes and Leisure Time Billiards are open: bowl, shoot 8-ball and throw darts against the regulars, for fun or for money. Batting cages at Crow Creek and Junge Park, plus arcades, mini golf and axe throwing.',
+    'Quad City International is a working airport: airliners land, park at the gates and take off on a timetable. Walk through the terminal, buy a ticket and fly, buy a business jet or an airliner, or work cargo, charter and ramp jobs. Stay off the airfield if you don\'t belong there.',
+    'Garage, shop and hangar doors open onto the real inside, and cars, planes and helicopters roll in and out through them. Doors no longer leave a copy of themselves behind.',
+    'Scratch-off tickets at gas stations and corner stores, saved on your account. The phone has a cleaner home screen with fewer, better apps.',
+    'Smashed car windows crack and break into real shards instead of little squares.',
     'Loads much faster and runs smoother on Chromebooks and the Low setting. A new Ultra setting for strong computers.',
   ] },
   { v: '0.11.02', date: '2026-12-21', title: 'Battery saver, index funds and sharper steering', items: [
