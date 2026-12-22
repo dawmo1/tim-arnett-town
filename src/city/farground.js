@@ -46,7 +46,9 @@ export function buildFarGround(scene) {
   const X0 = I.tx0 * TILE, Z0 = I.tz0 * TILE, NX = I.tx1 - I.tx0 + 1, NZ = I.tz1 - I.tz0 + 1;
   U.fgR.value.set(X0, Z0, 1 / (NX * TILE), 1 / (NZ * TILE));
   const px = new THREE.DataTexture(new Uint8Array([98, 104, 70, 255]), 1, 1); px.colorSpace = THREE.SRGBColorSpace; px.needsUpdate = true; U.fgC.value = px;
-  if (typeof Image !== 'undefined') new THREE.TextureLoader().load(new URL('../../data/far.webp', import.meta.url).href, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; U.fgC.value = t; }, undefined, () => {});
+  if (typeof Image !== 'undefined') new THREE.TextureLoader().load(new URL('../../data/far.webp', import.meta.url).href, (t) => {
+    if (navigator.deviceMemory <= 4) { const c2 = document.createElement('canvas'); c2.width = t.image.width >> 1; c2.height = t.image.height >> 1; c2.getContext('2d').drawImage(t.image, 0, 0, c2.width, c2.height); t.image = c2; } // (24 MB of video memory, 6 on a small computer)
+    t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; U.fgC.value = t; }, undefined, () => {});
   const [pos, idx] = grid(), group = new THREE.Group(); group.matrixAutoUpdate = false;
   const add = (L) => { // L: [x, z, size, key]
     const a = new THREE.InstancedBufferAttribute(new Float32Array(L.length * 4), 4), g = new THREE.InstancedBufferGeometry(), box = new THREE.Box3();

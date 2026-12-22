@@ -115,7 +115,7 @@ function* columnsToBoxes(cols, h, opt, C, fine) { // (a generator too: a big mod
   const ca = Math.cos(h), sa = Math.sin(h), base = opt.y, mh = opt.h || 0;
   const halls = (opt.halls || []).map((H) => {
     const dx = H.x - opt.x, dz = H.z - opt.z, r = (H.rot || 0) - h;
-    return { u: dx * ca - dz * sa, v: dx * sa + dz * ca, c: Math.cos(r), s: Math.sin(r), hw: H.w / 2 + (H.ramp ? 0.2 : 1), hd: H.d / 2 + (H.ramp ? 0.2 : 1), y0: H.y - 0.3, y1: (H.y1 ?? H.y) + 2.7, fy: H.y, walls: H.walls && !H.ramp };
+    return { u: dx * ca - dz * sa, v: dx * sa + dz * ca, c: Math.cos(r), s: Math.sin(r), hw: H.w / 2 + (H.ramp ? 0.2 : 1), hd: H.d / 2 + (H.ramp ? 0.2 : 1), y0: H.y - 0.3, y1: (H.y1 ?? H.y) + 2.7, fy: H.y, walls: H.walls && !H.ramp, pad: !H.ramp };
   });
   // road pieces by 8 m square (world offsets from the anchor), for the carriageway test below
   const RB = new Map();
@@ -160,7 +160,11 @@ function* columnsToBoxes(cols, h, opt, C, fine) { // (a generator too: a big mod
     // the fine pass (a house whose door leaves are left out of the model) puts back, in its rooms' band, the drawn walls
     // that stand from the floor to over your head; furniture, railings, sills and the like still go, stairs always clear
     if (fine) { const all = runs; runs = []; for (const H of inH) if (H.walls) for (const r of all) if (r[0] <= H.fy + 0.35 && r[1] >= H.fy + 1.9) runs.push([Math.max(r[0], H.y0), Math.min(r[1], H.y1)]); runs = runs.sort((p, q) => p[0] - q[0]).reduce((m, r) => { const L = m[m.length - 1]; if (L && r[0] <= L[1]) L[1] = Math.max(L[1], r[1]); else m.push(r); return m; }, []); }
+    // (round a hall, not in it: a porch railing or low wall right by the house, standing from the floor to waist height, stays; the
+    // metre next to the wall used to be open, a way through between the railing and the house)
+    const low = fine || !inH.length || opt.from ? [] : runs.filter(([a, b]) => inH.every((H) => !H.pad || (a <= H.fy + 0.35 && b >= H.fy + 0.6 && b <= H.fy + 1.95 && (Math.abs((cu - H.u) * H.c - (cv - H.v) * H.s) > H.hw - 0.6 || Math.abs((cu - H.u) * H.s + (cv - H.v) * H.c) > H.hd - 0.6))) && inH.some((H) => H.pad));
     for (const H of inH) if (!fine || !H.walls) runs = cut(runs, H.y0, H.y1);
+    if (low.length) runs = runs.concat(low).sort((p, q) => p[0] - q[0]).reduce((m, r) => { const L = m[m.length - 1]; if (L && r[0] <= L[1]) L[1] = Math.max(L[1], r[1]); else m.push([...r]); return m; }, []);
     if (opt.doors) { // a doorway whose leaf is left out of the model (landmarks.js openDoors): clear to head height, frame and all
       const wx = cu * ca + cv * sa + opt.x, wz = -cu * sa + cv * ca + opt.z;
       for (const [dx0, dz0, hx, hz, dh, up, t = 0] of opt.doors) {
