@@ -203,12 +203,12 @@ function banquette(F, x, z, r, a0, a1, col) {
 // Four table pads (4 x 3 m, players on the -z side; the last one keeps its palm), and the right wall: the race lounge in
 // the corner, the keno lounge, then the video poker machines.
 const PADS = [[10.5, 0.8], [17, 0.8], [10.5, 7.2], [17, 7.2]];
-function moreGames(F, { g, rnd, solid, cb, spot, person, some, neon }) {
+function moreGames(F, { g, rnd, solid, cb, spot, person, some, neon, sign }) {
   const S = fc2.SPOTS, deal = (x, z, k) => person(staff([0xffdbac, 0xc68642, 0x8d5524, 0xf1c27d][k % 4]), x, z, PI, 'chat');
   PADS.forEach(([x, z], i) => F.box(x, 0.012, z, 4.6, 0.02, 3.6, 'carpetDeep', 0xc88a2c, { bevel: 0.006 }).box(x, 0.022, z, 4.3, 0.02, 3.3, 'carpetDeep', i % 2 ? 0x1f5a56 : 0x7a2140, { bevel: 0.006 }));
   const put = ([x, z], fn, act, hx, oz, name, col, crew) => { // (oz: the table's middle from where it is placed)
     F.at(x, z, 0, () => fn(F, rnd)); solid(x, z + oz, hx, 0.85, 1.15); spot(x + S[act][0], z + S[act][1], 1.7, act, 0); F.lamp(x, 2.9, z + oz, 0xffe6b8, 0.9, 2.4);
-    crew.forEach(([u, v], k) => deal(x + u, z + v, k + name.length)); neon(g, name, col, 2.6, x, 3.9, z + oz, PI); for (const s of [-1, 1]) F.rod([x + s * 0.9, 4.2, z + oz], [x + s * 0.9, H, z + oz], 0.012, 'steel', GOLD, 5);
+    crew.forEach(([u, v], k) => deal(x + u, z + v, k + name.length)); sign(g, name.toUpperCase(), 2.3, 0.46, x, 3.9, z + oz - 0.04, PI, '#1a0d08', col); F.box(x, 3.9, z + oz, 2.44, 0.6, 0.06, 'steel', GOLD, { bevel: 0.015 }); for (const s of [-1, 1]) F.rod([x + s * 0.9, 4.2, z + oz], [x + s * 0.9, H, z + oz], 0.012, 'steel', GOLD, 5);
   };
   put(PADS[0], fc2.crapsTable, 'craps', 1.85, 0, 'Craps', '#ff5a4a', [[-0.75, 1.3], [0.75, 1.3]]); some(0.7, PADS[0][0] - 1.45, PADS[0][1] - 1.3, 0.3); some(0.6, PADS[0][0] + 1.45, PADS[0][1] - 1.3, -0.3);
   put([PADS[1][0], PADS[1][1] + 0.7], fc2.threeCardTable, 'threecard', 1.7, -0.8, 'Three Card', '#59c8ff', [[0, 0.6]]); some(0.6, PADS[1][0] - 1.72, PADS[1][1] - 0.7, 0.9);
@@ -389,7 +389,7 @@ function build(store, y, K) {
   neon(g, 'Sports', '#ff9a3a', 2.4, W2 - 0.17, 4.55, 2.9, -PI / 2);
   for (const z of [-2.4, 2.9, 8.2]) { tub(F, 23.7, z - 1, PI / 2, 0x1f5a56); tub(F, 23.7, z + 1, PI / 2, 0xb8452a); fs.roundTable(F, 23.9, z, 0.32, 0.55); fs.beerGlass(F, 23.95, 0.55, z + 0.08, 1); for (const s of [-1, 1]) solid(23.7, z + s, 0.42, 0.42, 0.9); solid(23.9, z, 0.32, 0.32, 0.6); }
   some(0.6, 22.6, 0.2, PI / 2); some(0.5, 22.5, 5.6, PI / 2, 'chat');
-  moreGames(F, { g, rnd, solid, cb, spot, person, some, neon });
+  moreGames(F, { g, rnd, solid, cb, spot, person, some, neon, sign });
   neon(g, 'Slots', '#ff5a7a', 2.6, -W2 + 0.17, 4.1, 10.2, PI / 2);
 
   // ---- put together

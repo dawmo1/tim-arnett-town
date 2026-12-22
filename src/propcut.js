@@ -418,7 +418,7 @@ export function cam(camera) {
   const c = C; if (!c || !c.cam) return false;
   const q = c.cam, tx = c.v ? c.v.x : (c.px ?? c.from.x), tz = c.v ? c.v.z : (c.pz ?? c.from.z), ty = (c.gy ?? c.d?.gy ?? 0) + (c.v ? 1.0 : 1.2);
   camera.position.set(q.x, q.y, q.z);
-  const k = c.v ? 0.5 : 0.35; camera.lookAt(q.lx + (tx - q.lx) * k, ty, q.lz + (tz - q.lz) * k);
+  const far = Math.hypot(tx - q.lx, tz - q.lz), k = c.v ? 0.5 : 0.35 * Math.min(1, 4 / (far || 1)); camera.lookAt(q.lx + (tx - q.lx) * k, ty, q.lz + (tz - q.lz) * k);
   return true;
 }
 

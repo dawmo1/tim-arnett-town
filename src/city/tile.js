@@ -757,7 +757,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     const parts = sloped && form !== 'cone' ? roofParts(pts, cx, cz) : null;
     if (!parts && form !== 'cone') form = 'flat';
     const D2 = wallSpec(rec, a, seed, fp, cx, cz, sloped), { cell, house, bigBox, store, tint, SL } = D2;
-    const pl = PLAIN, yb = baseY - 2.5, top = baseY + hgt, garage = a.style === 'garage', farm = a.area === 'rural', ind = a.area === 'industrial' && !sloped && fp > 400;
+    const pl = PLAIN, yb = baseY - (rec[7]?.deep || 2.5), top = baseY + hgt, garage = a.style === 'garage', farm = a.area === 'rural', ind = a.area === 'industrial' && !sloped && fp > 400;
     const K = look(D2), R = at('membrane', 0, 0, 0), SH = at('shingle', 0, 0, 0);
     if (a.style === 'barn') { K.surf = 'siding'; K.tint = tint; }
     // walls: which way each faces, whether it's against a neighbour (no windows there) or on a street (shop fronts)
