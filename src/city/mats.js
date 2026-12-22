@@ -327,7 +327,7 @@ function farWindows(m) {
   m.onBeforeCompile = (sh, r) => {
     prev.call(m, sh, r);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFar;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFar = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFar = position;\n#ifdef USE_INSTANCING\nvFar = (instanceMatrix * vec4(vFar, 1.0)).xyz;\n#endif\nvFar = (modelMatrix * vec4(vFar, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFar;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         { vec3 fn = abs(normalize(vWxN)); vec2 q = vec2(fn.x > fn.z ? vFar.z : vFar.x, vFar.y) / vec2(3.6, 3.4), c = floor(q), f = fract(q), w = fwidth(q);
