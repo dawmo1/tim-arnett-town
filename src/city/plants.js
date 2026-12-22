@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { C, TILE, WATER_Y, terrainHeight } from './data.js';
 import { M, WX } from './mats.js';
 import { hash } from './geom.js';
+import { coreAt } from './areas.js';
 import { SEASON } from '../season.js';
 import { growTuft, leafMaterial, treesReady } from './trees.js';
 
@@ -37,12 +38,13 @@ const paved = (rec, x, z) => { const i = Math.floor((x - rec.t.ox) * 2), j = Mat
 const clsAt = (t, x, z) => t.c[Math.max(0, Math.min(49, Math.floor((z - t.oz) / 4))) * 50 + Math.max(0, Math.min(49, Math.floor((x - t.ox) / 4)))];
 
 // shrubs: along the long sides of a house, clear of its doors and the drive
+const isCore = (rec) => (rec.coreTile ??= coreAt(rec.t.ox + 100, rec.t.oz + 100)); // the same test as tile.js: downtown tiles have pavement where the map says lawn
 export function shrubsOf(rec) {
   if (rec.shrubs) return rec.shrubs;
   const out = rec.shrubs = [];
   for (const f of rec.foot.map(pairs)) {
     if (f.length < 4 || f.length > 14) continue; let A = 0; for (let i = 0; i < f.length; i++) { const a = f[i], b = f[(i + 1) % f.length]; A += a[0] * b[1] - b[0] * a[1]; } const ar = Math.abs(A) / 2; if (ar < 55 || ar > 330) continue;
-    const hs = hash(f[0][0] * 1.7 + f[0][1] * 3.3); if (hs < 0.3) continue; const cls = clsAt(rec.t, f[0][0], f[0][1]); if (![C.lawn, C.residential, C.building, C.park].includes(cls)) continue;
+    const hs = hash(f[0][0] * 1.7 + f[0][1] * 3.3); if (hs < 0.3) continue; const cls = clsAt(rec.t, f[0][0], f[0][1]); if (![C.lawn, C.residential, C.building, C.park].includes(cls) || (isCore(rec) && cls !== C.park)) continue;
     for (let i = 0; i < f.length; i++) {
       const a = f[i], b = f[(i + 1) % f.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 4.5 || hash(hs * 97 + i * 5.1) < 0.45) continue;
       const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, s = A > 0 ? 1 : -1, nx = uz * s, nz = -ux * s, step = 1.05 + hs * 0.5;
@@ -67,7 +69,7 @@ export function setGrass(q) { reach = q === 'low' ? 0 : q === 'medium' ? 20 : q 
 const TINT = [[0.28, 0.42, 0.1], [0.26, 0.3, 0.1], [0.24, 0.36, 0.1], [0.2, 0.3, 0.08]], DEAD = [[0.42, 0.37, 0.2], [0.5, 0.4, 0.22], [0.36, 0.31, 0.17], [0.42, 0.33, 0.18]];
 function cellOf(rec, ci, cj) {
   const key = ci + ',' + cj; let L = cells.get(key); if (L) return L;
-  L = []; const x0 = ci * CW, z0 = cj * CW, c = clsAt(rec.t, x0 + 2, z0 + 2), wild = c === C.wood || c === C.meadow || c === C.scrub || c === C.wetland || c === C.farmyard, ok = wild || c === C.lawn || c === C.residential || c === C.park || c === C.cemetery || c === C.orchard || c === C.golf || c === C.building;
+  L = []; const x0 = ci * CW, z0 = cj * CW, c = clsAt(rec.t, x0 + 2, z0 + 2), wild = c === C.wood || c === C.meadow || c === C.scrub || c === C.wetland || c === C.farmyard, core = isCore(rec), ok = wild || (c === C.lawn && !core) || c === C.residential || c === C.park || c === C.cemetery || c === C.orchard || c === C.golf || (c === C.building && !core && [[-2, 2], [6, 2], [2, -2], [2, 6]].some(([a, b]) => { const n = clsAt(rec.t, x0 + a, z0 + b); return n === C.lawn || n === C.residential || n === C.park; }));
   const patchy = hash(Math.floor(ci / 3) * 7.7 + Math.floor(cj / 3) * 3.1), bank = terrainHeight(x0 + 2, z0 + 2) < WATER_Y + 1.1;
   if (ok || bank) for (let k = 0; k < (wild ? 14 : 26); k++) {
     const r = hash(ci * 12.7 + cj * 5.9 + k * 31.3), r2 = hash(ci * 3.3 + cj * 17.1 + k * 11.9), x = x0 + r * CW, z = z0 + r2 * CW; if (paved(rec, x, z)) continue;
