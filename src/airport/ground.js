@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { Site, siteMat, siteNight, setSiteQuality, flat, glass, cell } from './site.js';
 import { fieldY, points } from './field.js';
+import { STANDS } from './layout.js';
+import { curbCases } from './curb.js';
 import { surf } from '../matlib.js';
 import { addBoxes, removeBoxes } from '../city/collide.js';
 import { STATIC_LAYER, staticChangedIn } from '../shadowcache.js';
@@ -80,7 +82,7 @@ export function sock(s, g, x, y, z) {
 }
 // ---------- tall lights round the apron ----------
 const MASTS = [[5648, 7700], [5735, 7672], [5790, 7850], [5865, 7905], [5985, 7955], [6062, 7880], [5730, 7560], [6200, 7990], [5650, 8842], [5800, 8842], [5925, 8842]];
-function mast(s, A, [x, z]) { const y = G(x, z), H = 19; s.cyl(x, y + H / 2, z, 0.26, H, 'steel', GREY, { r2: 0.15, seg: 8 }).box(x, y + H, z, 3.4, 0.25, 0.4, 'steel', GREY); s.box(x, y + 0.5, z, 1.2, 1.2, 1.2, 'concrete', 0xc8b53a); s.solid(x, z, 0.6, 0.6, y, 19); for (const d of [-1.2, 0, 1.2]) s.box(x + d, y + H - 0.32, z, 0.8, 0.35, 0.7, 'powder', 0x2c3034).under(x + d, y + H - 0.505, z, 0.7, 0.6, 0, flat('#f6f2e4', '#fff3d2')); A.lamps.push([x, y + H - 0.7, z, LAMP, 5.5, 0, 0]); A.pools.push([x, z, 24]); }
+function mast(s, A, [x, z]) { const y = G(x, z), H = 19; s.cyl(x, y + H / 2, z, 0.26, H, 'steel', GREY, { r2: 0.15, seg: 8 }).box(x, y + H, z, 3.4, 0.25, 0.4, 'steel', GREY); s.box(x, y + 0.5, z, 1.2, 1.2, 1.2, 'concrete', 0xc8b53a); s.solid(x, z, 0.6, 0.6, y, 19); for (const d of [-1.2, 0, 1.2]) s.box(x + d, y + H - 0.32, z, 0.8, 0.35, 0.7, 'powder', 0x2c3034).under(x + d, y + H - 0.505, z, 0.7, 0.6, 0, flat('#f6f2e4', '#fff3d2')); A.lamps.push([x, y + H - 0.7, z, LAMP, 5.5, 0, 0]); A.pools.push([x, z, 46], [x, z, 24]); }
 
 // ---------- the gates: a booth, a pair of arms, a sign. h: the way in ----------
 export const GATES = [
@@ -96,17 +98,18 @@ function gate(s, g, G0, q) {
 // ---------- groups ----------
 const GROUPS = [
   { id: 'tower', x: 5790, z: 8975, build: (s, A) => { tower(s, A); hangar(s, A); } }, { id: 'cargo', x: 5687, z: 7560, build: cargo }, { id: 'fuel', x: 6339, z: 7833, build: fuel }, { id: 'fire', x: 6674, z: 8030, build: fire }, { id: 'radar', x: 6280, z: 8600, build: radar },
-  { id: 'masts', x: 5870, z: 7780, build: (s, A) => MASTS.slice(0, 8).forEach((m) => mast(s, A, m)) }, { id: 'masts2', x: 5790, z: 8842, build: (s, A) => MASTS.slice(8).forEach((m) => mast(s, A, m)) },
+  { id: 'masts', x: 5870, z: 7780, build: (s, A) => { MASTS.slice(0, 8).forEach((m) => mast(s, A, m)); for (const q of STANDS) A.pools.push([q.x, q.z, q.k === 'n' ? 30 : 22]); } }, { id: 'masts2', x: 5790, z: 8842, build: (s, A) => MASTS.slice(8).forEach((m) => mast(s, A, m)) },
   { id: 'road', x: 5950, z: 7650, near: 700, build: (s) => { // the signs on the way in, the taxi rank, the pay machine at the lot
     const bd = (x, z, h, t, o, H = 0.7, lift = 2) => { s.board(x, G(x, z), z, H, h, t, o, lift); s.solid(x, z, 0.2, 0.2, G(x, z) - 1, 4); }, K = { bg: '#15181b', fg: '#f0b51d' }, L = { bg: '#12325f', fg: '#fff' }, W0 = Math.atan2(-0.795, -0.606);
     bd(5894, 7616.5, W0, 'DEPARTURES  →    ARRIVALS  ↑', K); bd(5990, 7683.6, 0, 'TAXI RANK · FARES ARE FINAL', { bg: '#f0b51d', fg: '#15181b' }, 0.5, 1.7); bd(6028.5, 7647, PI, 'LONG TERM PARKING · $18 A DAY, SORRY', L); bd(5911.5, 7629.5, W0, 'SHORT TERM PARKING  ←', L, 0.6); bd(6052, 7737, PI / 2 + 0.2, 'THANKS FOR FLYING. DRIVE SAFE.', L, 0.6);
     for (const [x, z] of [[5999, 7668], [6024, 7668]]) { const y = G(x, z); s.box(x, y + 0.75, z, 0.5, 1.5, 0.4, 'powder', 0xf0b51d, { bevel: 0.04 }).box(x, y + 1.15, z + 0.21, 0.34, 0.26, 0.03, 'powder', 0x15181b); s.solid(x, z, 0.25, 0.2, y, 1.5); }
+    for (const [x, z, h, i] of curbCases()) { const y = 8.02, c = [0x1f2a38, 0x7a1c22, 0x2f5a46, 0x4c4a52, 0xb06a1f][i % 5], H = 0.52 + (i % 3) * 0.09; s.box(x, y + H / 2 + 0.06, z, 0.4, H, 0.25, 'fabric', c, { ry: h, bevel: 0.02 }).box(x, y + H + 0.24, z, 0.22, 0.4, 0.03, 'steel', 0x9aa0a4, { ry: h, bevel: 0 }); }
   } },
   ...GATES.map((q) => ({ id: q.id, x: q.x, z: q.z, near: 420, build: (s, A, g) => gate(s, g, A, q) })),
 ];
 export function addGroup(g) { GROUPS.push(g); }
 let poolM = null; // light on the apron under the masts: a soft additive disc, night only
-const poolMat = () => (poolM ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float k; varying vec2 q; void main() { float r = 1.0 - min(1.0, length(q)); gl_FragColor = vec4(vec3(1.0, 0.9, 0.7) * r * r * k * 0.34, 1.0); }' }));
+const poolMat = () => (poolM ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float k; varying vec2 q; void main() { float r = 1.0 - min(1.0, length(q)); gl_FragColor = vec4(vec3(1.0, 0.9, 0.7) * r * r * k * 0.42, 1.0); }' }));
 export const warmMats = () => [siteMat(), surf('powder'), poolMat()];
 function pools(list, g) { const P = [], U = [], I = []; for (const [x, z, r] of list) { const n = 6, k = P.length / 3; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const X = x + (i / n * 2 - 1) * r, Z = z + (j / n * 2 - 1) * r; P.push(X - g.position.x, G(X, Z) + 0.09, Z - g.position.z); U.push(i / n, j / n); } for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = k + j * (n + 1) + i; I.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); } } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); q.setIndex(I); const m = new THREE.Mesh(q, poolMat()); m.renderOrder = 3; g.add(m); g.userData.pool = m; }
 

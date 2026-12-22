@@ -1668,7 +1668,7 @@ const spotHash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5
 function manageParked(dt, x, z, force) {
   parkT -= dt; if (parkT > 0 && !force) return; parkT = 2.5;
   // planes parked at the airport / farm strips once their ground is loaded (free to take: no stars for flying)
-  for (const s of planeSpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id) && typeReady(V.PLANE)) { const v = makeVehicle(s.id, { duster: V.DUSTER, bizjet: V.BIZJET, airliner: V.AIRLINER, taxi: V.TAXI }[s.kind] ?? V.PLANE, s.color, s); v.keep = true; v.stolenOnce = s.kind !== 'taxi'; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
+  for (const s of planeSpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id) && typeReady(V.PLANE)) { const v = makeVehicle(s.id, { duster: V.DUSTER, bizjet: V.BIZJET, airliner: V.AIRLINER, taxi: V.TAXI, sedan: V.SEDAN, suv: V.SUV, shuttle: V.SHUTTLE }[s.kind] ?? V.PLANE, s.color, s); v.keep = true; v.stolenOnce = !/taxi|sedan|suv|shuttle/.test(s.kind); scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
   // the fighter jets, tanks, humvees, trucks and helicopters at Rock Island Arsenal (military.js): taking one is a crime (finishEnter)
   for (const s of mil.militarySpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id) && typeReady(MIL_KIND[s.kind])) { const v = makeVehicle(s.id, MIL_KIND[s.kind], s.kind === 'jet' ? 0x8a939c : s.kind === 'tank' ? 0x5b6239 : 0x4b5320, s); v.keep = true; v.stolenOnce = true; v.milBase = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
   // tractors, combines and semis with their trailers in farmyards (farms.js): the same machine in the same yard on every game
