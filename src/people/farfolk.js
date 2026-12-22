@@ -3,7 +3,9 @@
 // one's place in the stride goes up with the distance they walk, so nobody glides). One draw for the whole street.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SKIN, HAIRC, CLOTH, isFemale } from './looks.js';
+import { SKIN, HAIRC, CLOTH, TOPS, isFemale } from './looks.js';
+
+const FIXED = { police: 0x1b2744, medic: 0xd9dcdd, fire: 0x5e5135, swat: 0x24272b, mascot: 0x83868b, hivis: 0xff8f00 }; // uniforms keep their own colour
 
 const MAX = 180;
 // a bit of body: part 0 top, 1 trousers, 2 skin, 3 hair, 4 shoes · limb 0 none, 1 / 2 left / right leg, 3 / 4 left / right arm
@@ -45,7 +47,7 @@ export function createFarPeople(scene) {
   const o = new THREE.Object3D(); let n = 0;
   const cols = (w) => { // their own clothes, worked out once
     const L = w.ch.look, F = (w.farLook = { t: new THREE.Color(), b: new THREE.Color(), s: new THREE.Color(), h: new THREE.Color(), fit: 0, k: 1 });
-    const ok = Array.isArray(L) && L.length > 10; F.t.setHex(w.farCol || (ok ? CLOTH[L[7]] : 0) || 0x5d6166); F.b.setHex((ok && CLOTH[L[10]]) || 0x2a2f36); F.s.setHex((ok && SKIN[L[3]]) || 0xc98e66); F.h.setHex((ok && (L[13] ? CLOTH[L[14]] : L[4] ? HAIRC[L[5]] : SKIN[L[3]])) || 0x2b1b12);
+    const ok = Array.isArray(L) && L.length > 10; F.t.setHex(w.farCol || (ok ? FIXED[TOPS[L[6]]] ?? CLOTH[L[7]] : 0) || 0x5d6166); F.b.setHex((ok && CLOTH[L[10]]) || 0x2a2f36); F.s.setHex((ok && SKIN[L[3]]) || 0xc98e66); F.h.setHex((ok && (L[13] ? CLOTH[L[14]] : L[4] ? HAIRC[L[5]] : SKIN[L[3]])) || 0x2b1b12);
     if (ok) { F.fit = ([4, 5, 6, 7, 8, 9, 10, 17, 18, 20, 21, 25, 27, 28].includes(L[6]) ? 1 : 0) + (L[9] === 2 || L[9] === 8 ? 2 : 0); F.k = isFemale(L) ? 0.95 : 1; } return F;
   };
   return {

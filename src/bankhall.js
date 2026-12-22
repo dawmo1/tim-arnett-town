@@ -14,6 +14,9 @@
 // south wall, the cameras in the north-east / south-west corners. All original design.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Fit } from './fit.js';
+import { plant } from './fitshop.js';
+import * as fh from './fitheist.js';
 import * as W from './world.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { addHall, removeHall } from './interiors.js';
@@ -181,10 +184,13 @@ export function mats() {
 }
 
 // ---------- a little kit: geometry gathered per material, merged into one mesh each ----------
-function kit() {
+// (stone, wood and metal go into the hall's Fit as the shared surfaces, one draw for all of them: SURF says which)
+const SURF = { border: ['marbleDark', null], walnut: ['wood', 0x4a2c18], brass: ['steel', 0xcfa24a], gold: ['steel', 0xe8bc4c], marble: ['marble', 0xf4ecdc], green: ['marbleDark', 0x8fa89c], stone: ['marble', 0xe9dfc8], iron: ['powder', 0x2a2d30], velvet: ['fabric', 0x8a1a1a], leather: ['leather', 0x6a2418], pot: ['powder', 0x2a2724], shade: ['powder', 0x1f6a3a] };
+function kit(fit, m) {
+  const surf = new Map(Object.entries(SURF).map(([k, v]) => [m[k], v]));
   const parts = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
   const put = (m, g, x, y, z, ry = 0, rx = 0, rz = 0) => {
-    e.set(rx, ry, rz, 'YXZ'); q.setFromEuler(e); m4.compose(v.set(x, y, z), q, one); g.applyMatrix4(m4);
+    e.set(rx, ry, rz, 'YXZ'); q.setFromEuler(e); m4.compose(v.set(x, y, z), q, one); g.applyMatrix4(m4); const sf = fit && surf.get(m); if (sf) { fit.geo(g, 0, 0, 0, sf[0], sf[1]); return; }
     if (!parts.has(m)) parts.set(m, []); parts.get(m).push(g);
   };
   const uv = (g, su, sv) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * su, a.getY(i) * sv); return g; };
@@ -220,37 +226,30 @@ export const built = () => HB;
 export function build(scene) {
   if (HB) return HB;
   if (!tileIn()) return null; // (the ground has to be in to know where the floor goes)
-  const F = floorY(), m = mats(), K = kit(), g = new THREE.Group(), boxes = [];
+  const F = floorY(), m = mats(), A = new Fit(), K = kit(A, m), g = new THREE.Group(), boxes = [];
   g.name = 'bank-hall'; scene.add(g);
   const solid = (x, z, sx, sz, h, y0 = F) => boxes.push(makeBox(x, z, 1, 0, sx / 2, sz / 2, y0 - 0.5, h + 0.5));
   const W_ = X1 - X0, D_ = Z1 - Z0;
 
   // the slab over the ground, the marble, its border, the seal by the door, a runner from the doors
   K.box(m.border, W_ + 0.4, 1.2, D_ + 0.4, CX, F - 1.2, CZ);
-  K.plane(m.floor, W_ - 1.2, D_ - 1.2, CX, F + 0.004, CZ, 0, -Math.PI / 2, (W_ - 1.2) / 2, (D_ - 1.2) / 2);
-  K.plane(m.marble, W_ - 0.9, 0.12, CX, F + 0.006, Z0 + 0.6, 0, -Math.PI / 2); K.plane(m.marble, W_ - 0.9, 0.12, CX, F + 0.006, Z1 - 0.6, 0, -Math.PI / 2);
-  K.plane(m.marble, 0.12, D_ - 0.9, X0 + 0.6, F + 0.006, CZ, 0, -Math.PI / 2); K.plane(m.marble, 0.12, D_ - 0.9, X1 - 0.6, F + 0.006, CZ, 0, -Math.PI / 2);
-  K.plane(m.runner, 2.2, 3.6, CX, F + 0.008, Z0 + 1.8, 0, -Math.PI / 2, 1, 3.6 / 2.2);
-  K.put(m.seal, new THREE.CircleGeometry(1.35, 48), CX, F + 0.01, Z0 + 5.1, 0, -Math.PI / 2);
-  K.ring(m.brass, 1.45, 0.06, CX, F + 0.012, Z0 + 5.1, Math.PI / 2, 48);
-  K.ring(m.green, 1.75, 0.22, CX, F - 0.19, Z0 + 5.1, Math.PI / 2, 48);
+  A.room = { W: W_ / 2, D: D_ / 2, h: HH, y: F, cx: CX, cz: CZ };
+  fh.floor(A, X0, Z0, X1, Z1, 'marbleDark', 0x8fa89c, F + 0.001, 0.8); fh.floor(A, X0 + 0.75, Z0 + 0.75, X1 - 0.75, Z1 - 0.75, 'marble', 0xf2eadb, F + 0.006, 0.6);
+  { const n = 34, c = 1.0607, hx = W_ / 2 - 0.82, hz = D_ / 2 - 0.82; for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { if (i & 1 || j & 1) continue; const x = i * c, z = j * c, r = c * 0.985; if (Math.abs(x) + r > hx + 0.3 || Math.abs(z) + r > hz + 0.3) continue; A.at(CX + x, CZ + z, Math.PI / 4, () => A.sheet([-0.74, F + 0.0105, 0.74], [1.48, 0, 0], [0, 0, -1.48], 'marbleDark', 0x8fa89c, 0.74)); } } // (big dark diamonds in the pale marble)
+  for (const s of [-1, 1]) { K.box(m.brass, W_ - 1.4, 0.012, 0.08, CX, F, CZ + s * (D_ / 2 - 0.75)); K.box(m.brass, 0.08, 0.011, D_ - 1.4, CX + s * (W_ / 2 - 0.75), F, CZ); }
+  K.plane(m.runner, 2.2, 3.6, CX, F + 0.012, Z0 + 1.8, 0, -Math.PI / 2, 1, 3.6 / 2.2);
+  K.put(m.seal, new THREE.CircleGeometry(1.35, 48), CX, F + 0.016, Z0 + 5.1, 0, -Math.PI / 2);
+  A.cyl(CX, F + 0.006, Z0 + 5.1, 1.75, 0.011, 'marbleDark', 0x8fa89c, { seg: 56 }).cyl(CX, F + 0.007, Z0 + 5.1, 1.45, 0.014, 'steel', 0xcfa24a, { seg: 56 });
 
   // the walls: inward faces, ashlar above walnut wainscot; the doorway and the staff door left open
-  const wall = (x0, x1, axis, at, face) => { // a wall strip from x0..x1 along its axis, the full height
-    const L = x1 - x0, mid = (x0 + x1) / 2, ry = axis === 'x' ? (face > 0 ? 0 : Math.PI) : (face > 0 ? Math.PI / 2 : -Math.PI / 2);
-    const px = axis === 'x' ? mid : at, pz = axis === 'x' ? at : mid;
-    K.plane(m.ashlar, L, HH - 1.45, px, F + 1.45 + (HH - 1.45) / 2, pz, ry, 0, L / 2.4, (HH - 1.45) / 2.4);
-    const off = 0.03 * face, wx = axis === 'x' ? px : px + off, wz = axis === 'x' ? pz + off : pz;
-    K.plane(m.panel, L, 1.3, wx, F + 0.15 + 0.65, wz, ry, 0, L / 1.1, 1);
-    K.box(m.green, axis === 'x' ? L : 0.08, 0.15, axis === 'x' ? 0.08 : L, axis === 'x' ? px : px + off, F, axis === 'x' ? pz + off : pz);
-    K.box(m.brass, axis === 'x' ? L : 0.07, 0.06, axis === 'x' ? 0.07 : L, axis === 'x' ? px : px + off * 1.4, F + 1.45, axis === 'x' ? pz + off * 1.4 : pz);
-  };
+  const ASH = ['marble', 0xe4d8be], LOW = { low: [1.45, 'wood', 0x4a2c18, 0xcfa24a, 'steel', 0x5a3822], base: 0x14100c, step: 0.8, course: 0.78 };
+  const wall = (x0, x1, axis, at, face) => A.at(0, 0, 0, () => (axis === 'x' ? (face > 0 ? fh.run(A, x0, at, x1, at, HH, ASH, LOW) : fh.run(A, x1, at, x0, at, HH, ASH, LOW)) : face > 0 ? fh.run(A, at, x1, at, x0, HH, ASH, LOW) : fh.run(A, at, x0, at, x1, HH, ASH, LOW)), F);
   // north wall (doorway x 139-143, up to 4 m), with the strip over the doorway
   wall(X0, DOOR[0], 'x', Z0, 1); wall(DOOR[1], X1, 'x', Z0, 1);
-  K.plane(m.ashlar, DOOR[1] - DOOR[0], HH - DOOR[2], CX, F + DOOR[2] + (HH - DOOR[2]) / 2, Z0, 0, 0, (DOOR[1] - DOOR[0]) / 2.4, (HH - DOOR[2]) / 2.4);
+  A.at(0, 0, 0, () => fh.run(A, DOOR[0], Z0, DOOR[1], Z0, HH, ASH, { y0: DOOR[2], step: 0.8, course: 0.78 }), F);
   // south wall (the staff door's opening at its east end)
   wall(X0, STAFF[0], 'x', Z1, -1); wall(STAFF[1], X1, 'x', Z1, -1);
-  K.plane(m.ashlar, STAFF[1] - STAFF[0], HH - STAFF[2], (STAFF[0] + STAFF[1]) / 2, F + STAFF[2] + (HH - STAFF[2]) / 2, Z1, Math.PI, 0, 0.6, (HH - STAFF[2]) / 2.4);
+  A.at(0, 0, 0, () => fh.run(A, STAFF[1], Z1, STAFF[0], Z1, HH, ASH, { y0: STAFF[2], step: 0.8, course: 0.78 }), F);
   wall(Z0, Z1, 'z', X0, 1); wall(Z0, Z1, 'z', X1, -1);
   // behind the walls a dark backing, so nothing shows through a seam
   K.box(m.iron, W_ + 0.6, HH, 0.1, CX, F, Z1 + 0.1); K.box(m.iron, 0.1, HH, D_ + 0.6, X0 - 0.1, F, CZ); K.box(m.iron, 0.1, HH, D_ + 0.6, X1 + 0.1, F, CZ);
@@ -260,10 +259,10 @@ export function build(scene) {
   // pilasters on the long walls, the cornice all round, a frieze band
   for (const z of PIL) for (const [x, s] of [[X0, 1], [X1, -1]]) {
     if (x === X0 && z > 145) continue; // (behind the tellers the west wall is panelled instead)
-    K.box(m.green, 0.9, 0.5, 0.36, x + s * 0.18, F, z);
-    K.box(m.stone, 0.7, 8.4, 0.24, x + s * 0.12, F + 0.5, z);
-    for (const d of [-0.2, 0, 0.2]) K.box(m.ashlar, 0.06, 7.6, 0.03, x + s * 0.25, F + 0.9, z + d);
-    K.box(m.gold, 0.86, 0.35, 0.34, x + s * 0.17, F + 8.9, z); K.box(m.stone, 0.96, 0.2, 0.4, x + s * 0.2, F + 9.25, z);
+    K.box(m.green, 0.36, 0.5, 0.9, x + s * 0.18, F, z);
+    K.box(m.stone, 0.24, 8.4, 0.7, x + s * 0.12, F + 0.5, z);
+    for (const d of [-0.2, 0, 0.2]) K.box(m.stone, 0.03, 7.6, 0.06, x + s * 0.253, F + 0.9, z + d);
+    K.box(m.gold, 0.34, 0.35, 0.86, x + s * 0.17, F + 8.9, z); K.box(m.stone, 0.4, 0.2, 0.96, x + s * 0.2, F + 9.25, z);
   }
   const corn = (y, h, d, mat) => {
     K.box(mat, W_, h, d, CX, y, Z0 + d / 2); K.box(mat, W_, h, d, CX, y, Z1 - d / 2);
@@ -299,7 +298,7 @@ export function build(scene) {
     K.box(m.stone, 0.55, 0.16, ww + 0.5, X1 - 0.27, wb - 0.16, z); K.box(m.gold, 0.06, 0.06, ww + 0.4, X1 - 0.55, wb - 0.12, z);
     K.put(m.stone, new THREE.TorusGeometry(ww / 2 + 0.09, 0.1, 6, 24, Math.PI), X1 - 0.12, wb + wh, z, Math.PI / 2);
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(ww, 9.5), m.shaft); // a shaft of light down to the floor
-    sh.position.set(X1 - 3.4, F + 4.2, z - 0.6); sh.rotation.set(0, -Math.PI / 2, -0.62); sh.renderOrder = 2; g.add(sh);
+    sh.position.set(X1 - 3.4, F + 4.2, z - 0.6); sh.rotation.set(0, -Math.PI / 2, -0.62); sh.renderOrder = 2; sh.userData.look = 'ok'; g.add(sh);
   }
   for (const z of [153.5, 165.5]) { // benches
     K.box(m.walnut, 0.55, 0.42, 2.2, X1 - 0.7, F, z); K.box(m.leather, 0.5, 0.1, 2.1, X1 - 0.7, F + 0.42, z); K.box(m.walnut, 0.1, 0.55, 2.2, X1 - 0.42, F + 0.5, z);
@@ -310,10 +309,10 @@ export function build(scene) {
   // over the doors: the clock and the motto; behind the tellers: the seal; on the south wall: the mural
   K.box(m.gold, 1.9, 1.9, 0.1, CX, F + 5.05, Z0 + 0.05); K.put(m.clock, new THREE.CircleGeometry(0.82, 40), CX, F + 6.0, Z0 + 0.12);
   K.ring(m.gold, 0.86, 0.06, CX, F + 6.0, Z0 + 0.13, 0, 40);
-  K.plane(m.words, 9.5, 0.9, CX, F + 8.2, Z0 + 0.06);
+  K.plane(m.words, 9.5, 0.9, CX, F + 8.2, Z0 + 0.022);
   K.box(m.panel, 0.05, 3.3, 16.6, X0 + 0.05, F + 0.15, 158.5); K.box(m.brass, 0.08, 0.06, 16.6, X0 + 0.08, F + 3.45, 158.5); // tall walnut panelling behind the tellers
-  K.put(m.seal, new THREE.CircleGeometry(1.6, 48), X0 + 0.1, F + 6.0, CZ, Math.PI / 2);
-  K.put(m.brass, new THREE.TorusGeometry(1.66, 0.07, 6, 48), X0 + 0.11, F + 6.0, CZ, Math.PI / 2);
+  K.put(m.seal, new THREE.CircleGeometry(1.6, 48), X0 + 0.075, F + 6.0, CZ, Math.PI / 2);
+  K.put(m.brass, new THREE.TorusGeometry(1.66, 0.07, 6, 48), X0 + 0.07, F + 6.0, CZ, Math.PI / 2);
   K.box(m.gold, 12.6, 5.6, 0.1, 140, F + 2.9, Z1 - 0.05); K.box(m.walnut, 12.2, 5.2, 0.12, 140, F + 3.1, Z1 - 0.07);
   K.plane(m.mural, 11.8, 4.8, 140, F + 3.3 + 2.4, Z1 - 0.14, Math.PI);
   for (const s of [-1, 1]) { K.box(m.brass, 0.08, 0.5, 0.25, 140 + s * 5, F + 8.45, Z1 - 0.2); K.ball(m.glow, 0.12, 140 + s * 5, F + 8.4, Z1 - 0.42); }
@@ -321,9 +320,9 @@ export function build(scene) {
   // three brass chandeliers on chains over the middle
   for (const z of [150, 157, 164]) {
     const x = 142.5, cy = F + 7.3;
-    for (let k = 0; k < 7; k++) K.ring(m.brass, 0.07, 0.018, x, F + HH - 0.6 - k * 0.14, z, k % 2 ? 0 : Math.PI / 2, 8);
+    for (let k = 0; k < 7; k++) K.ring(m.brass, 0.07, 0.018, x, F + HH - 0.55 - k * 0.11, z, k % 2 ? 0 : Math.PI / 2, 8);
     K.cyl(m.brass, 0.02, 0.02, HH - 0.6 - (cy + 1.6) + F, x, cy + 1.6, z, 6);
-    K.cyl(m.brass, 0.06, 0.12, 1.6, x, cy, z, 12); K.ball(m.gold, 0.16, x, cy - 0.05, z, 12);
+    K.cyl(m.brass, 0.1, 0.2, 0.09, x, F + HH - 0.54, z, 20); K.cyl(m.brass, 0.06, 0.12, 1.6, x, cy, z, 12); K.ball(m.gold, 0.16, x, cy - 0.05, z, 12);
     K.ring(m.brass, 0.95, 0.035, x, cy + 0.35, z, Math.PI / 2, 32); K.ring(m.brass, 0.55, 0.03, x, cy + 1.0, z, Math.PI / 2, 24);
     for (const [r, y, n] of [[0.95, cy + 0.35, 10], [0.55, cy + 1.0, 6]]) for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
@@ -348,7 +347,7 @@ export function build(scene) {
     K.put(m.nums, np, 131.34, F + 2.3, zm, Math.PI / 2);
     // the teller's side: a ledge, a screen, a lamp
     K.box(m.walnut, 0.5, 0.78, sw - 0.4, 130.2, F, zm); K.box(m.iron, 0.05, 0.32, 0.5, 130.15, F + 0.8, zm); K.plane(m.screen, 0.46, 0.28, 130.12, F + 0.96, zm, -Math.PI / 2);
-    K.cyl(m.brass, 0.06, 0.02, 0.35, 130.35, F + 1.07, zm + 0.6, 8); K.box(m.shade, 0.16, 0.08, 0.36, 130.35, F + 1.4, zm + 0.6);
+    K.cyl(m.brass, 0.06, 0.02, 0.335, 130.6, F + 1.07, zm + 0.6, 8); K.box(m.shade, 0.16, 0.08, 0.36, 130.6, F + 1.4, zm + 0.6);
   }
   K.box(m.brass, 0.08, 1.5, 0.08, 131.3, F + 1.07, cz1);
   K.box(m.brass, 0.1, 0.08, cl + 0.1, 131.3, F + 2.55, (cz0 + cz1) / 2);
@@ -386,21 +385,17 @@ export function build(scene) {
   K.box(m.brass, 0.03, 1.3, 0.03, 135.6, F, 148.8); K.plane(m.wait, 0.62, 0.24, 135.6, F + 1.35, 148.78, Math.PI);
   K.cyl(m.brass, 0.16, 0.16, 0.04, 135.6, F, 148.8, 12);
   const palm = (x, z, s = 1) => {
-    K.cyl(m.pot, 0.32 * s, 0.42 * s, 0.75 * s, x, F, z, 16); K.ring(m.brass, 0.42 * s, 0.03, x, F + 0.72 * s, z, Math.PI / 2, 20);
-    K.cyl(m.walnut, 0.05, 0.04, 1.1 * s, x, F + 0.7 * s, z, 6);
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 9) * Math.PI * 2 + s, fr = new THREE.PlaneGeometry(0.28 * s, 1.15 * s, 1, 4), P = fr.attributes.position;
-      for (let i = 0; i < P.count; i++) { const yy = P.getY(i) + 0.575 * s; P.setZ(i, -yy * yy * 0.35); } // (droops)
-      K.put(m.leaf, fr, x + Math.cos(a) * 0.45 * s, F + 1.95 * s, z + Math.sin(a) * 0.45 * s, -a + Math.PI / 2, -1.0, 0);
-    }
+    A.at(x, z, x + z, () => plant(A, 0, 0, 2.5 * s, { pot: 0x2a2724, potR: 0.36 * s }), F); K.ring(m.brass, 0.36 * s, 0.025, x, F + 0.5 * s, z, Math.PI / 2, 24);
     solid(x, z, 0.8 * s, 0.8 * s, 1.2);
   };
   palm(153.6, 145.3); palm(153.6, 159.5, 0.9); palm(137.7, 145.0, 0.85); palm(144.3, 145.0, 0.85); palm(128.4, 145.3, 0.9);
 
-  K.build(g);
+  // (the light worked into it: the chandeliers, the windows, the lamps over the tellers)
+  for (const z of [150, 157, 164]) A.lamp(142.5, F + 7.4, z, 0xffe6bc, 1.5, 6); for (const z of WINS) A.lamp(X1 - 1.6, F + 5.2, z, 0xfff2d6, 1, 3.4); for (let z = 151.5; z < 167; z += 3) A.lamp(131, F + 3.4, z, 0xffdca0, 0.5, 2.4);
+  K.build(g); A.done(g, { amb: 0.52 });
   // the staff door, shut (heistbank.js hangs its own, working one while a job or the scout needs it)
   const staff = new THREE.Group(); g.add(staff);
-  const sk = kit(), smid = (STAFF[0] + STAFF[1]) / 2;
+  const sk = kit(null, m), smid = (STAFF[0] + STAFF[1]) / 2;
   sk.box(m.iron, 0.12, STAFF[2], 0.2, STAFF[0] + 0.06, F, Z1 - 0.06); sk.box(m.iron, 0.12, STAFF[2], 0.2, STAFF[1] - 0.06, F, Z1 - 0.06); sk.box(m.iron, STAFF[1] - STAFF[0], 0.12, 0.2, smid, F + STAFF[2] - 0.12, Z1 - 0.06);
   sk.box(m.walnut, STAFF[1] - STAFF[0] - 0.24, STAFF[2] - 0.12, 0.06, smid, F, Z1 - 0.04); sk.box(m.brass, 0.04, 0.04, 0.2, smid - 0.5, F + 1.0, Z1 - 0.12);
   sk.build(staff);

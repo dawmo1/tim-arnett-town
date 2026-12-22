@@ -899,7 +899,7 @@ async function startGame(id) {
   if (STORY && adm.clockFrozen === null) { // story mode always opens in the late morning (Dain, 2026-12-13): single player, so only this clock
     adm.clockOff += msToHour(net.now() + adm.clockOff, 10);
   }
-  me.ch = makeCharacter(me.look);
+  me.ch = makeCharacter(me.look, { now: 1 });
   scene.add(me.ch.g);
   respawn(true, sp);
   if (profile && profile.hp > 0) me.hp = clamp(profile.hp, 25, 100); // respawn() just set a full bar
@@ -4306,6 +4306,7 @@ function useStore() {
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { const name = interior.room.store.name; setGunStore(name); openShop(name, gunShopItems(), gunShopItems); return true; }
     if (canBuyAtCounter()) { const basic = () => [...story.counterItems(), ...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openClothes(interior.room.store.name); return true; }
+    if (interior.nearCounter(me.x, me.z) && (interior.room.kind === 'barber' || interior.room.kind === 'tattoo')) { const k = interior.room.kind, it = () => salonItems(k, () => normLook(me.look).slice(), setLook); openShop(interior.room.store.name, it(), it); return true; } // (src/activities/salon.js)
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'furniture') { fur.storeMenu(interior.room.store.name); return true; } // (furniture.js)
     return true;
   }
@@ -4325,7 +4326,6 @@ function useStore() {
     else { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(st.name, basic(), basic); }
     return true;
   }
-  if (st.kind === 'barber' || st.kind === 'tattoo') { me.h = Math.atan2(st.x - me.x, st.z - me.z); const it = () => salonItems(st.kind, () => normLook(me.look).slice(), setLook); openShop(st.name, it(), it); return true; } // (src/activities/salon.js)
   if (st.kind === 'casino' || st.story || st.under) { enterRoom(st); return true; } // (story mode's Eau Bro too) other shops are buildings you walk into (interiors.js)
   if (st.kind === 'food') { if (me.hp >= 100) { ui.flashPrompt("You're not hungry"); return true; } if (!payCounter(8, 'Hot dog')) { ui.flashPrompt('A hot dog is $8'); return true; } me.hp = Math.min(100, me.hp + 30); fx.soundCash(); ui.flashPrompt('Hot dog: +30 health'); me.h = Math.atan2(st.x - me.x, st.z - me.z); anim.play('give', 0.55).then('eat', 1.8); return true; }
   if (st.kind === 'meds') { openShop('Hospital Pharmacy', [{ label: 'Full heal', sub: 'Restores full health', price: 60, ok: () => me.hp < 100, buy: () => { me.hp = 100; } }]); return true; }
@@ -4702,7 +4702,7 @@ function setLook(look) {
   me.look = look;
   if (STORY) try { localStorage.setItem('tat-story-look', JSON.stringify(look)); } catch { /* private mode */ }
   const g = me.ch.g, pos = g.position.clone(), rot = g.rotation.y;
-  scene.remove(g); me.ch = makeCharacter(look); scene.add(me.ch.g); me.ch.g.position.copy(pos); me.ch.g.rotation.y = rot;
+  scene.remove(g); me.ch = makeCharacter(look, { now: 1 }); scene.add(me.ch.g); me.ch.g.position.copy(pos); me.ch.g.rotation.y = rot;
   netSetLook(look); markDirty();
 }
 const openClothes = (title) => clothesMenu(openShop, title, clothingItems, { cash: true }); // by category (src/clothesmenu.js)
@@ -5588,7 +5588,7 @@ function seatPeople(dt) {
 function updateWorldLife(dt, nowMs, t) {
   weather.indoors = !!interior.room;
   edgeHaze(dt);
-  weather.room = !!interior.room?.under && (interior.room.kind === 'home' || interior.room.kind === 'biz' || interior.room.kind === 'safehouse' || !!interior.room.story); // (daynight.js: indoor fill light in your own rooms)
+  weather.room = !!interior.room?.under || interior.room?.store?.name === 'Davenport Bank'; // (daynight.js: indoor fill light in every room under the street)
   const thunder = updateDayNight(dt, !playing && creator.active ? creatorClk : adm.clockFrozen ?? nowMs + adm.clockOff, camera.position); // admin time cheats (local only); the creator's lineup has its own afternoon light
   if (thunder) setTimeout(() => fx.soundThunder(0.6 + Math.random() * 0.4), thunder * 1000);
   const n = weather.night;

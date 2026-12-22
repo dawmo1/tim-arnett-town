@@ -1,199 +1,77 @@
 {
+ "seen": {
+  "bank hall": "1tf1j1x",
+  "bank vault": "1mj2wmj",
+  "bowling": "7llomj",
+  "business cash": "2s4we0",
+  "business chop": "2q88vg",
+  "business club": "1896qfx",
+  "business docs": "10a6ykv",
+  "business laundry": "cext4f",
+  "business loan": "18gomys",
+  "business pawn": "1hmjblf",
+  "business still": "126cbc3",
+  "business storage": "1ikp8bv",
+  "business tow": "1ceam4m",
+  "business vape": "15pna1t",
+  "business wash": "om8228",
+  "business weed": "qiucdt",
+  "casino back of house": "16xybsj",
+  "crew hangout": "1omf8su",
+  "garage cheap 2": "t62nme",
+  "garage garage 10": "lezlap",
+  "garage garage 6": "gnrv66",
+  "garage garage 8": "1u2twh3",
+  "garage hangar 1": "1b02cui",
+  "garage hangar 2": "1f4w1co",
+  "garage hangar 3": "1ep4sbx",
+  "garage hangar 4": "1t15cnk",
+  "garage high 4": "17fzdu0",
+  "garage high 6": "gnrv66",
+  "garage high 8": "1u2twh3",
+  "garage house 2": "t62nme",
+  "garage house 3": "lbp3n4",
+  "garage house 4": "17fzdu0",
+  "garage mid 2": "t62nme",
+  "garage pent 10": "lezlap",
+  "held-up fuel": "l78qtn",
+  "held-up jewel": "1ksu1cd",
+  "held-up pawn": "1qswvkj",
+  "home cheap": "plggaz",
+  "home high": "4hdx1o",
+  "home house": "sdht3o",
+  "home mid": "1l4tmgt",
+  "home pent": "mzi52f",
+  "mod shop workshop": "19qna7t",
+  "shop barber": "hrp0eu",
+  "shop rob": "19160b8",
+  "shop tattoo": "r4ufam",
+  "store bar": "e4zsgg",
+  "store barber": "fmh20o",
+  "store casino": "1wemp3x",
+  "store clothes": "1k8miyi",
+  "store cologne": "59kl14",
+  "store furniture": "15df8w",
+  "store guns": "19kj7ja",
+  "store rob": "lngys1",
+  "store tattoo": "1gve2s2",
+  "walk-in clothes": "1wrz712",
+  "walk-in guns": "xybnzv",
+  "walk-in rob liquor": "44z12i",
+  "walk-in rob": "18rp6ud"
+ },
  "rooms": {
-  "bank hall": {
-   "floating": 21,
-   "outside": 1,
-   "flicker": 7
-  },
-  "bank vault": {
-   "floating": 9
-  },
-  "bowling": {
-   "floating": 24
-  },
-  "business cash": {
-   "floating": 5,
-   "outside": 1
-  },
-  "business chop": {
-   "floating": 3,
-   "outside": 1
-  },
-  "business club": {
-   "outside": 3,
-   "floating": 2
-  },
-  "business docs": {
-   "floating": 11,
-   "outside": 1
-  },
-  "business laundry": {
-   "floating": 4,
-   "outside": 1,
-   "flicker": 11
-  },
-  "business loan": {
-   "floating": 13,
-   "outside": 1,
-   "flicker": 4
-  },
-  "business pawn": {
-   "floating": 2,
-   "outside": 1
-  },
-  "business still": {
-   "floating": 48,
-   "outside": 2,
-   "flicker": 2
-  },
-  "business storage": {
-   "floating": 26,
-   "outside": 1,
-   "flicker": 28
-  },
-  "business tow": {
-   "floating": 2,
-   "outside": 1
-  },
-  "business vape": {
-   "floating": 2,
-   "outside": 1,
-   "flicker": 8
-  },
-  "business wash": {
-   "floating": 2,
-   "outside": 1
-  },
-  "business weed": {
-   "floating": 5,
-   "outside": 1
-  },
-  "casino back of house": {
-   "floating": 7,
-   "double": 1,
+  "walk-in guns": {
    "flicker": 1
-  },
-  "crew hangout": {
-   "outside": 3,
-   "floating": 2
-  },
-  "garage cheap 2": {
-   "floating": 5,
-   "flicker": 9
-  },
-  "garage garage 10": {
-   "floating": 13,
-   "flicker": 1
-  },
-  "garage garage 6": {
-   "floating": 9,
-   "flicker": 1
-  },
-  "garage garage 8": {
-   "floating": 11,
-   "flicker": 1
-  },
-  "garage hangar 1": {
-   "floating": 8,
-   "flicker": 3
-  },
-  "garage hangar 2": {
-   "floating": 11,
-   "flicker": 4
-  },
-  "garage hangar 3": {
-   "floating": 15,
-   "flicker": 3
-  },
-  "garage hangar 4": {
-   "floating": 19,
-   "flicker": 3
-  },
-  "garage high 4": {
-   "floating": 7,
-   "flicker": 9
-  },
-  "garage high 6": {
-   "floating": 9,
-   "flicker": 1
-  },
-  "garage high 8": {
-   "floating": 11,
-   "flicker": 1
-  },
-  "garage house 2": {
-   "floating": 5,
-   "flicker": 9
-  },
-  "garage house 3": {
-   "floating": 6,
-   "flicker": 9
-  },
-  "garage house 4": {
-   "floating": 7,
-   "flicker": 9
-  },
-  "garage mid 2": {
-   "floating": 5,
-   "flicker": 9
-  },
-  "garage pent 10": {
-   "floating": 13,
-   "flicker": 1
-  },
-  "home cheap": {
-   "floating": 3,
-   "flicker": 8
-  },
-  "home high": {
-   "floating": 5,
-   "flicker": 7
-  },
-  "home house": {
-   "floating": 2,
-   "flicker": 6
-  },
-  "home mid": {
-   "floating": 1,
-   "flicker": 6
-  },
-  "home pent": {
-   "floating": 105,
-   "outside": 1,
-   "flicker": 7
-  },
-  "shop rob": {
-   "floating": 1
-  },
-  "store bar": {
-   "floating": 8
-  },
-  "store casino": {
-   "floating": 13,
-   "flicker": 1
-  },
-  "store clothes": {
-   "floating": 30
-  },
-  "store furniture": {
-   "floating": 5,
-   "flicker": 2
-  },
-  "store guns": {
-   "floating": 11,
-   "flicker": 2
-  },
-  "store rob": {
-   "floating": 2
   }
  },
  "models": {
   "assets/models/cars.glb": {
-   "h": "d7f079bc7e4d",
+   "h": "3a9ff14321f4",
    "n": 0
   },
   "assets/models/cars/ambulance.glb": {
-   "h": "270979cf537f",
+   "h": "c68eec7c2c1a",
    "n": 0
   },
   "assets/models/cars/atv.glb": {
@@ -205,7 +83,7 @@
    "n": 0
   },
   "assets/models/cars/bucket.glb": {
-   "h": "4e08e2de72fd",
+   "h": "d7266fecc48a",
    "n": 0
   },
   "assets/models/cars/bus.glb": {
@@ -213,11 +91,11 @@
    "n": 0
   },
   "assets/models/cars/cargovan.glb": {
-   "h": "229be48f972c",
+   "h": "3cee42bbbdc4",
    "n": 0
   },
   "assets/models/cars/classic.glb": {
-   "h": "10aa5b2a9947",
+   "h": "40bde19fa35b",
    "n": 0
   },
   "assets/models/cars/combine.glb": {
@@ -225,11 +103,11 @@
    "n": 0
   },
   "assets/models/cars/convertible.glb": {
-   "h": "bd12c26d292e",
+   "h": "d3673f56f2b8",
    "n": 0
   },
   "assets/models/cars/coupe.glb": {
-   "h": "a97303bf8cfd",
+   "h": "a660340db33c",
    "n": 0
   },
   "assets/models/cars/cruiser.glb": {
@@ -241,39 +119,39 @@
    "n": 0
   },
   "assets/models/cars/donk.glb": {
-   "h": "bedcddf96641",
+   "h": "fff5b77b70ea",
    "n": 0
   },
   "assets/models/cars/drift.glb": {
-   "h": "0783983460e0",
+   "h": "314ded891f2a",
    "n": 0
   },
   "assets/models/cars/dually.glb": {
-   "h": "cc42a042a2b0",
+   "h": "53ebd44f8215",
    "n": 0
   },
   "assets/models/cars/dump.glb": {
-   "h": "cf754e962132",
+   "h": "021e14cefaa9",
    "n": 0
   },
   "assets/models/cars/evsedan.glb": {
-   "h": "e540ac6ffeb0",
+   "h": "9e32d5a911de",
    "n": 0
   },
   "assets/models/cars/farmtruck.glb": {
-   "h": "06b091ae7374",
+   "h": "a1174ba76a38",
    "n": 0
   },
   "assets/models/cars/fire.glb": {
-   "h": "9ace87e680ea",
+   "h": "de548062125b",
    "n": 0
   },
   "assets/models/cars/fullsuv.glb": {
-   "h": "5aadedf31a12",
+   "h": "54c3c5fc4052",
    "n": 0
   },
   "assets/models/cars/garbage.glb": {
-   "h": "7b5cae6ed6b1",
+   "h": "b5b3553f6f57",
    "n": 0
   },
   "assets/models/cars/gokart.glb": {
@@ -285,11 +163,11 @@
    "n": 0
   },
   "assets/models/cars/gt.glb": {
-   "h": "ccd9c8c8443c",
+   "h": "bb2966b09ed2",
    "n": 0
   },
   "assets/models/cars/hearse.glb": {
-   "h": "6ea6f501f27f",
+   "h": "726889ef675f",
    "n": 0
   },
   "assets/models/cars/heli.glb": {
@@ -297,7 +175,7 @@
    "n": 0
   },
   "assets/models/cars/hothatch.glb": {
-   "h": "6c7a24a906b8",
+   "h": "d94e768ac6ef",
    "n": 0
   },
   "assets/models/cars/icecream.glb": {
@@ -305,7 +183,7 @@
    "n": 0
   },
   "assets/models/cars/interceptor.glb": {
-   "h": "c84a07d06f4a",
+   "h": "241c3511921c",
    "n": 0
   },
   "assets/models/cars/jetski.glb": {
@@ -313,35 +191,35 @@
    "n": 0
   },
   "assets/models/cars/keitruck.glb": {
-   "h": "d365083ac426",
+   "h": "05fb1b6c5559",
    "n": 0
   },
   "assets/models/cars/landyacht.glb": {
-   "h": "1a235c005489",
+   "h": "0ab5a1849934",
    "n": 0
   },
   "assets/models/cars/lifted.glb": {
-   "h": "8060c0d36699",
+   "h": "94988a26ea93",
    "n": 0
   },
   "assets/models/cars/limo.glb": {
-   "h": "58a4c001c774",
+   "h": "1755e91530f8",
    "n": 0
   },
   "assets/models/cars/lowrider.glb": {
-   "h": "a921329d2882",
+   "h": "4952eee5b31a",
    "n": 0
   },
   "assets/models/cars/luxury.glb": {
-   "h": "0237ab022a24",
+   "h": "2954fa37f2b8",
    "n": 0
   },
   "assets/models/cars/mixer.glb": {
-   "h": "0ef396700973",
+   "h": "012329949d6b",
    "n": 0
   },
   "assets/models/cars/monster.glb": {
-   "h": "f9efa483a24b",
+   "h": "fa0999428b36",
    "n": 0
   },
   "assets/models/cars/mudcat.glb": {
@@ -349,19 +227,19 @@
    "n": 0
   },
   "assets/models/cars/muscle.glb": {
-   "h": "9b53383baa79",
+   "h": "db9fcd261afa",
    "n": 0
   },
   "assets/models/cars/muscle70.glb": {
-   "h": "0e83752b53be",
+   "h": "5ecf4a17acc0",
    "n": 0
   },
   "assets/models/cars/offroad.glb": {
-   "h": "a2e812800b52",
+   "h": "8c4e56875b8f",
    "n": 0
   },
   "assets/models/cars/oldpickup.glb": {
-   "h": "a0e129cdb4c7",
+   "h": "7e4b30708b8b",
    "n": 0
   },
   "assets/models/cars/packmule.glb": {
@@ -369,11 +247,11 @@
    "n": 0
   },
   "assets/models/cars/partybus.glb": {
-   "h": "021b00b70135",
+   "h": "527c9d01806e",
    "n": 0
   },
   "assets/models/cars/policesuv.glb": {
-   "h": "6c41fc5076c8",
+   "h": "be00aee2be3b",
    "n": 0
   },
   "assets/models/cars/pontoon.glb": {
@@ -381,11 +259,11 @@
    "n": 0
   },
   "assets/models/cars/pony.glb": {
-   "h": "600f33710c7b",
+   "h": "fd6174269fa1",
    "n": 0
   },
   "assets/models/cars/rally.glb": {
-   "h": "6097eab86512",
+   "h": "c603f33f1368",
    "n": 0
   },
   "assets/models/cars/riverhawk.glb": {
@@ -393,11 +271,11 @@
    "n": 0
   },
   "assets/models/cars/rollback.glb": {
-   "h": "d3e431600900",
+   "h": "a26f2cec1fae",
    "n": 0
   },
   "assets/models/cars/rv.glb": {
-   "h": "43f1f85bb11f",
+   "h": "d378461f46f1",
    "n": 0
   },
   "assets/models/cars/schoolbus.glb": {
@@ -405,15 +283,15 @@
    "n": 0
   },
   "assets/models/cars/semi.glb": {
-   "h": "a2fd0fbf9112",
+   "h": "ce974da11fb9",
    "n": 0
   },
   "assets/models/cars/sheriff.glb": {
-   "h": "377665166277",
+   "h": "04873a4ffd49",
    "n": 0
   },
   "assets/models/cars/shuttle.glb": {
-   "h": "87858a84c4e4",
+   "h": "778b5dd50c84",
    "n": 0
   },
   "assets/models/cars/sportbike.glb": {
@@ -421,7 +299,7 @@
    "n": 0
   },
   "assets/models/cars/stake.glb": {
-   "h": "da0f979c47f2",
+   "h": "020fc2e171f0",
    "n": 0
   },
   "assets/models/cars/stepvan.glb": {
@@ -429,19 +307,19 @@
    "n": 0
   },
   "assets/models/cars/stretchsuv.glb": {
-   "h": "8773a613f77c",
+   "h": "9ae3e1fbd20f",
    "n": 0
   },
   "assets/models/cars/supercar.glb": {
-   "h": "7420e5e09b30",
+   "h": "1dfca91d45d8",
    "n": 0
   },
   "assets/models/cars/suv90.glb": {
-   "h": "132fad690db9",
+   "h": "1476c8857309",
    "n": 0
   },
   "assets/models/cars/tow.glb": {
-   "h": "c6366d3a3e0a",
+   "h": "f134c76c3a68",
    "n": 0
   },
   "assets/models/cars/tractor.glb": {
@@ -449,11 +327,11 @@
    "n": 0
   },
   "assets/models/cars/vroadster.glb": {
-   "h": "71f015f9c083",
+   "h": "2c7e08dda33b",
    "n": 0
   },
   "assets/models/cars/workvan.glb": {
-   "h": "03aa979add34",
+   "h": "0a5348399a59",
    "n": 0
   },
   "assets/models/ebike.glb": {
@@ -665,7 +543,7 @@
    "n": 0
   },
   "assets/models/people.glb": {
-   "h": "6dd7d740d0ef",
+   "h": "67e04a0235a0",
    "n": 0
   },
   "assets/models/planes.glb": {
@@ -1355,6 +1233,10 @@
   "assets/models/weapons.glb": {
    "h": "b1289c74781a",
    "n": 1033
+  },
+  "assets/models/weapons_lo.glb": {
+   "h": "11c8240b3b30",
+   "n": 41
   }
  }
 }

@@ -60,6 +60,7 @@ function resolve(ch, side, t) {
     const h = ch.bones.head; if (!h) return null;
     h.getWorldPosition(out); ch.g.getWorldQuaternion(hq);
     if (t === 'mouth') out.add(N.set(0, -0.03, 0.12).applyQuaternion(hq));
+    else if (t === 'face') out.add(N.set(side === 'L' ? 0.07 : -0.07, 0.03, 0.13).applyQuaternion(ch.bones.head.getWorldQuaternion(hq)));
     else out.add(N.set(side === 'L' ? 0.1 : -0.1, 0.02, 0.02).applyQuaternion(hq));
     return out;
   }
@@ -79,21 +80,22 @@ const ACT = {
   eat: [['R', 'mouth', (k) => 0.85 * Math.max(0, Math.sin(k * Math.PI * 4)) ** 2]],
   table: [['L', { f: 0.44, u: 0.86, s: 0.18 }, () => 0.9], ['R', { f: 0.46, u: 0.86, s: -0.16 }, () => 0.9]], // chips on the felt
   call: [['L', 'ear', () => 1]],
+  face: [['L', 'face', () => 0.9], ['R', 'face', () => 0.9]], // hands to a hurt face
 };
 // Run after the pose is written (character.js animateCharacter). st.ik wins over the action's own spots.
 export function handIK(ch, st) {
   if (!ch.g || !ch.g.visible) return;
   const ik = st.ik, a = st.act;
-  const list = !ik && a && ACT[a.n];
+  const list = !ik && (a ? ACT[a.n] : st.holdFace && !st.daze && ACT.face);
   if (!ik && !list) return;
   ch.g.updateMatrixWorld(true);
   if (ik) {
     for (const side of ['L', 'R']) { const t = ik[side]; if (!t) continue; const p = resolve(ch, side, t); if (p) reach(ch, side, p.x, p.y, p.z, t.w ?? 1); }
     return;
   }
-  const mir = a.side < 0;
+  const mir = a?.side < 0;
   for (const [s0, spot, wf] of list) {
-    const w = wf(a.k || 0); if (w <= 0.001) continue;
+    const w = wf(a?.k || 0); if (w <= 0.001) continue;
     const side = mir ? (s0 === 'L' ? 'R' : 'L') : s0;
     let sp = spot;
     if (mir && typeof spot === 'object') { MS.f = spot.f; MS.u = spot.u; MS.s = -(spot.s || 0); sp = MS; }

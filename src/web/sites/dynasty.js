@@ -4,6 +4,7 @@
 import { registerSite } from '../registry.js';
 import * as P from '../../property.js';
 import { listingMap } from '../../listmap.js';
+import { roomShot } from '../../furnthumbs.js';
 
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 const FILTERS = [['all', 'All'], ['cheap', 'Apartments'], ['mid', 'Condos & lofts'], ['house', 'Houses'], ['high', 'High-end'], ['pent', 'Penthouses'], ['garage', 'Garages'], ['hangar', 'Hangars'], ['mine', 'Yours']];
@@ -136,6 +137,11 @@ function detailView(root, api, p) {
   root.append(back);
   const top = el('div', 'dynDetail');
   const pic = el('div', 'dynPic'); pic.append(thumb(p, 520, 300)); top.append(pic);
+  { // a look inside: pictures of the very rooms you'd walk into (furnthumbs.js), as they're taken
+    const row = el('div', 'dynIn'), want = P.hasHome(p) ? [['home', 0], ['home', 1], ...(P.hasGarage(p) ? [['garage', 0]] : [])] : [['garage', 0], ['garage', 1]];
+    for (const [part, v] of want) { const b = el('div', 'dynInP'), im = el('img'); im.alt = part === 'home' ? 'Inside' : P.isHangar(p) ? 'The hangar' : 'The garage'; const show = (u) => { if (!u) { b.remove(); return; } im.src = u; b.classList.add('on'); }; b.append(im); b.title = im.alt; row.append(b); const u = roomShot(p, part, v, show); if (u) show(u); }
+    pic.append(row);
+  }
   const side = el('div', 'dynSide');
   side.append(el('h2', '', P.title(p)), el('div', 'dynAddr', `${p.unit ? p.unit + ', ' : ''}${p.name ? p.addr + ', ' : ''}${p.town}`));
   const row = el('div', 'dynRow'); row.append(badge(p), el('span', 'dynSlots', P.isHangar(p) ? `Hangar: ${slotText(p)}` : `Garage: ${slotText(p)}`)); side.append(row);

@@ -64,7 +64,8 @@ export function check(group, o = {}) {
   // the room's own size: how far its floor reaches (big upward faces near the lowest one)
   const F = o.room === false ? null : { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, y: 0 };
   if (F) {
-    const fl = T.filter((t) => t.n[1] > 0.99 && t.area > 1.5); F.y = Math.min(...fl.map((t) => t.p[0][1]));
+    const fl = T.filter((t) => t.n[1] > 0.99 && t.area > 0.04); // (a floor may be cut into small tiles)
+    F.y = Math.min(...fl.map((t) => t.p[0][1]));
     for (const t of fl) if (t.p[0][1] < F.y + 0.3) { F.x0 = Math.min(F.x0, t.lo[0]); F.x1 = Math.max(F.x1, t.hi[0]); F.z0 = Math.min(F.z0, t.lo[2]); F.z1 = Math.max(F.z1, t.hi[2]); }
   }
   // ---- flicker
@@ -81,6 +82,7 @@ export function check(group, o = {}) {
         const q = a[idx[y]]; if (q.t.lo[u] > p.t.hi[u] - 0.002) break;
         if (p.t.look === q.t.look || (idx[x] >= own && idx[y] >= own) || q.t.lo[w] > p.t.hi[w] - 0.002 || q.t.hi[w] < p.t.lo[w] + 0.002 || Math.abs(p.d - q.d) > EPS || p.n[0] * q.n[0] + p.n[1] * q.n[1] + p.n[2] * q.n[2] < 0.9995) continue;
         const poly = clip(p.t.p.map((c) => [c[u], c[w]]), q.t.p.map((c) => [c[u], c[w]])), A = poly.length > 2 ? area(poly) / Math.abs(p.n[ax]) : 0; if (A < 2e-5) continue;
+        { let cu = 0, cw = 0; for (const c of poly) { cu += c[0] / poly.length; cw += c[1] / poly.length; } const at = (e) => (e.d - e.n[u] * cu - e.n[w] * cw) / e.n[ax]; if (Math.abs(at(p) - at(q)) > EPS) continue; } // (two planes a degree apart: only where they really meet)
         const id = [p.t.name, q.t.name].sort().join(' / ') + '|' + p.d.toFixed(2) + p.n.map((c) => c.toFixed(1)); let s = seen.get(id); if (!s) seen.set(id, (s = { A: 0, at: null, best: 0, n: p.n, d: p.d, ax, u, w, what: [p.t.name, q.t.name].join(' on ') }));
         s.A += A; if (A > s.best) { s.best = A; let cu = 0, cw = 0; for (const c of poly) { cu += c[0] / poly.length; cw += c[1] / poly.length; } const at = [0, 0, 0]; at[u] = cu; at[w] = cw; at[ax] = (p.d - p.n[u] * cu - p.n[w] * cw) / p.n[ax]; s.at = at; }
       }

@@ -7,6 +7,7 @@ import { listingMap } from '../../listmap.js';
 const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
 let tab = 'sale', sure = null, sureAt = 0, pin = null; // (selling asks twice; pin: the business picked on the map)
 const h = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+const shot = (s) => { const i = h('img', 'lsShot'); i.loading = 'lazy'; i.alt = ''; i.src = `assets/web/biz-${s.type}.jpg`; i.onerror = () => i.remove(); return i; }; // (the room inside: tools/look-check.cjs pictures)
 function btn(label, sub, on, dim) {
   const b = h('button', 'lsBtn' + (dim ? ' off' : '')); b.append(h('span', '', label)); if (sub) b.append(h('em', '', sub));
   b.disabled = !!dim; b.addEventListener('click', on); return b;
@@ -46,7 +47,7 @@ registerSite({
       for (const s of L) {
         const own = biz.isOwned(s.id), c = h('article', 'lsCard'); hook(c, s);
         c.style.setProperty('--c', s.T.color);
-        const info = h('div', 'lsInfo');
+        c.append(shot(s)); const info = h('div', 'lsInfo');
         info.append(h('small', '', s.T.name.toUpperCase()), h('h3', '', s.name), h('p', '', biz.where(s)),
           h('p', 'lsMeta', `Makes about ${fmt(biz.hourly(s.T))} an hour of ${s.T.product}${s.T.front ? ` · plus ${fmt(s.T.front)} an hour front income` : ''} · holds ${s.T.cap} stock`));
         const side = h('div', 'lsSide');

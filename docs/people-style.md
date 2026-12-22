@@ -2,7 +2,7 @@
 
 Dain wants the people (players and NPCs) to look like GTA San Andreas pedestrians, not modern realistic ones.
 Cars and everything else stay as they are. This note collects what makes that look, and how our people
-(`assets/src/people.py`, `src/people/*`) follow it. Reference shots were used for style only: every person in the
+(`assets/src/people/`, `src/people/*`) follow it. Reference shots were used for style only: every person in the
 game is an original Quad Cities local, with our own names, clothes, faces and textures.
 
 ## What the San Andreas look is made of
@@ -54,38 +54,60 @@ than subtle: big arm swings, bouncing gang walks with a lean back and rolling sh
 and a stooped shuffle for old people. Idles are a short loop of breathing, a weight shift and the odd look around. Actions such as
 entering cars, punching, hands up and buying snap through clear key poses with quick blends.
 
-## How our people follow it
+## What was wrong with our people before 1.0.00
 
-- **Budget:** about 2,050 triangles for the body (24 bones' worth of rigid-ish rings, 7 body-type shape keys: heavy, slim, woman, muscular, curvy, athletic woman, dad bod; exported dense and without morph normals so they pack small), plus a few hundred
-  for hair, hat and overlays. Two draw calls a person (body + merged accessories), one material and one shared atlas.
-- **Proportions:** a slightly larger head sat low on a short, thick neck (lowered 2.5 cm on 2026-12-09: `HD` in people.py; the
-  hit-zone fallback, the punch-reaction height, the far-crowd head box, nametags and the creator's face shot moved with it), broad
-  shoulders rounding off at the top, chunky hands (a palm block with four
-  blocked-out, curled fingers and a thumb, all on the hand bone), big blocky shoes with a rounded toe box.
-- **Faces:** simple sculpt (brow, nose wedge, mouth block, chin, cheekbones), with eyes, brows, lips, stubble, freckles, wrinkles and
-  baked shading painted per face in `src/people/paint.js`. 14 faces (6 men, 4 women, a teen boy and girl, an older man, a freckled
-  woman), each with a scared variant. Painted boldly so they read at 3-8 m: almond eyes with whites, a ringed iris, catch light,
-  heavy upper lid and crease; thick tapered brows; a shaded nose with wings and nostrils; two-tone lips with a dark mouth line;
-  socket, cheek, jaw and nasolabial shading; painted ears. Each face has a fixed expression (`EXPR`: smirk, scowl, grin, frown,
-  tired, raised brow, smile, pout, stern) and the women their own lipstick.
-- **Hair:** 25 chunky shells (flat top, spiky, cornrows, pompadour and mullet added 2026-12-09) whose edge follows a real hairline (temples, sideburns, around the ears, the nape), plus curtains for
-  long hair and a few extra pieces (ponytail, bun, dreads, braids, man bun).
-- **Clothes:** painted regions in an 8×12 cell atlas (1536 px on medium, 768 low, 2048 high) with baked folds, armpit drag lines,
-  waist bunching, elbow and knee creases, seams, hems, pockets, denim twill, whiskers and back pockets, plaid lines, laces, eyelets
-  and sole tread, and original prints (the QC hoodie, the bridge "QUAD CITIES" tee). Loose clothes stand off the body in the
-  shader (`pFit`), and short sleeves get a turned-up hem (extra arm rings at the sleeve end). Geometry overlays: hood, coat collar,
-  folded shirt collar (polo, shirts, flannel, denim, chore, camo, police, medic), skirt, SWAT vest, police duty belt, and caps and hats.
-- **Atlas mips:** built by hand in `paintAtlas`: colour averaged, the mask (which tint a texel takes) by majority, ties to the lower
-  level, so prints, lids and trim don't turn into the wrong tint far off.
-- **Palette:** our `CLOTH` palette is already muted. The daylight and colour grade are not changed (people only).
-- **Animation:** SA-like walk styles per type (gang swagger, heavy waddle, old shuffle, women's walk) on a weighted cycle (heel
-  drop and rise, pelvis tip and shift, counter-turning shoulders, lagging elbows, heel-to-toe roll, steady head; heavier builds
-  bounce more), a sprint, a crouched sneak, stepping round when turning on the spot, jump / fall / landing poses (remote players
-  inferred from height changes), idle gestures when standing empty-handed, aiming stances and reloads per weapon class, and
-  readable key poses for the interactive actions; see `src/people/pose.js` and `src/anim.js`.
+Dain (2026-12-21): "this doesnt feel like san andreas it feels super bad and worse compared to it". Side by side, in the game:
+mannequin torsos with rib-like painted folds; square shoulder slabs and a gap at the neck; clothes painted onto a body with no
+hem, hang or thickness; tube limbs, wedge feet, mitten hands; tiny blurred textures with jagged mask edges; flat staring faces
+without sockets, lips or ears; helmet hair; a stiff A-frame stance; one silhouette for everybody.
+
+## How our people are made now (Phase 11)
+
+- **Pipeline:** `assets/src/people/make.py` (Python + numpy, no Blender) takes MakeHuman's CC0 base person, shapes 8 bodies and 15
+  faces (`bodies.py`), fits real garments over them (`cloth.py`, `wear.py`, `extra.py`), builds our own shoes, hats, glasses, beards,
+  masks and most hair (`forms.py`), relaxes the hands (`hands.py`) and paints every skin, face and cloth (`skin.py`, `wear.py`).
+  `build.py` / `simplify.mjs` / `pack.py` write two sets of files. Before play: `assets/models/folk.bin` (the mid and far levels of
+  everything) and `assets/textures/folk_ls.webp` + `folk_ms.webp` (every picture at 192 px), 1.2 MB in all. Right after the menu
+  loads: `folk_near.bin` (the finest level's extra corners) and `folk_l.webp` + `folk_m.webp` (512 px), 2.6 MB; Low never fetches
+  these. A sheet has about 100 layers, each a light and a tint. Run it with `MH_DATA=<makehuman/data> PEOPLE_WORK=<cache folder> python3 make.py
+  <layers to repaint | none>`, about a minute. MakeHuman's data (300 MB) isn't in the repo.
+- **At run time:** `src/people/folk.js` puts one person together from their look (`wardrobe.js` says what each look wears): one
+  skinned mesh, one material, one draw. The levels are index ranges of the same mesh. One body
+  is put together at a time with a rest in between (`pump`, about 1.5 ms each; nobody is drawn before theirs is ready; you and the
+  creator's person go first: `hurry`), and the finest level only within about 9 m. Shadows always use the far shape. Bodies
+  are cached by look and counted.
+- **Budget:** about 6,000 triangles near on Medium / High, about 4,000 on Low, about 1,100 far off and in the shadow, 1 draw each;
+  the painted sheets are 160 px on Low, 384 on Medium, 512 on High and Ultra.
+- **`people.glb`** is now only the 19-bone skeleton and the held props (`acc_*`). After re-exporting it from `assets/src/people.py`
+  run `assets/src/people/slim.mjs` and `tools/pack-glb.mjs` on it.
+- **The look array hasn't changed** (`src/people/looks.js`): every slot, number and creator option means what it did, so saved
+  characters load as themselves. Tattoos sit on the arms.
+- **Style rules:** bold silhouettes and baggy street clothes, broad soft folds, warm skin with painted shadow and colour in the
+  cheeks, nose and knuckles, little shine, earthy cloth colours. Faces rest neutral to friendly. Hands hang relaxed.
+- **Animation** (`pose.js`): the pose is worked out in scratch quaternions and written to each bone once (every write to a three.js
+  bone quaternion also recomputes its Euler angles: that was half the cost). Weight on one leg at rest, a rolling swagger, heavier
+  builds bounce, old people shuffle; `rig.js` `faceLife` blinks, looks about and opens the mouth to talk.
+- **Checking:** `tools/people-preview.html` draws any looks and poses without starting the game.
+
+## Sources and licences
+
+Each MakeHuman file below carries its own licence field: author MakeHuman Team, licence CC0, (c) www.makehumancommunity.org
+2001-2020. They come from the MakeHuman 1.2.0 release's own `data` folder (https://github.com/makehumancommunity/makehuman); none of
+the community asset packs (some are AGPL or CC-BY) are used.
+
+| Item | Used for | Licence |
+|---|---|---|
+| `3dobjs/base`, `targets.npz`, `rigs/default` + weights | bodies, faces, how the skin follows the bones | CC0 1.0 |
+| `clothes/male_casualsuit02`, `03`, `04`, `05` | the cut of tees, long sleeves, hoodies, shirts, jeans, shorts, sweats, baggy trousers | CC0 1.0 |
+| `clothes/male_elegantsuit01`, `female_elegantsuit01` | suit, slacks, blouse, skirt | CC0 1.0 |
+| `hair/short02`, `long01`, `ponytail01`, `bob01`, `bob02` | short, long, ponytail, bob, wavy and shoulder-length hair | CC0 1.0 |
+| `eyebrows/eyebrow001`, `002`, `003`, `005`, `007`-`010` | brows painted into the faces | CC0 1.0 |
+| `skins/textures` young, middle-aged and old, light and dark, men and women | the ground under our painted skin | CC0 1.0 |
+
+Everything else (shoes, hats, glasses, beards, vests, masks, the other hair, every print, badge and cloth picture) is made by our
+own scripts. Credit line: MakeHuman (CC0 1.0; Data Collection AB, Joel Palmius, Jonas Hauquier and the MakeHuman Community).
 
 ## Flynn Arnett (story lead)
 
-Look array `[2, 1, 10, 1, 1, 6, 29, 0, 0, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]`: heavy body, teen face (10), light skin, short hair in
-blonde (hair colour 6), torn T-shirt (top 29) in white, grey sweatpants (bottom 4, colour 2), white sneakers. At rig scale 1.0 he
+Look array `FLYNN_LOOK` in `src/story/cast.js`: heavy body, teen face (10), light skin, blonde (hair colour 6). At rig scale 1.0 he
 stands about 1.78 m (5'10").

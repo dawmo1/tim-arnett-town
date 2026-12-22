@@ -25,6 +25,7 @@ function bar(label, k, color) {
   return h('div.rkBar', h('i', { style: { width: `${Math.max(0, Math.min(100, k * 100))}%`, background: color } }), h('span', label));
 }
 
+const shot = (s) => { const i = h('img.rkShot'); i.loading = 'lazy'; i.alt = ''; i.src = `assets/web/biz-${s.type}.jpg`; i.onerror = () => i.remove(); return i; }; // (the room inside)
 registerSite({
   id: 'rookco', adult: 'own and run a business', name: 'Rook & Co. Business Manager', url: 'www.rookandco.biz', color: '#d4a017', icon: '💼', group: 'Money and Services',
   render(el, api) {
@@ -78,7 +79,7 @@ registerSite({
       for (const s of mine) {
         const st = biz.status(s.id), busy = biz.busy();
         const c = h('article.rkCard', { style: { '--c': s.T.color } });
-        c.append(h('div.rkInfo', h('small', `${s.T.name.toUpperCase()} · ${fmtD(dist(s))} away`), h('h3', s.name), h('p', biz.where(s)),
+        c.append(shot(s), h('div.rkInfo', h('small', `${s.T.name.toUpperCase()} · ${fmtD(dist(s))} away`), h('h3', s.name), h('p', biz.where(s)),
           bar(`Stock ${st.stock} / ${st.cap} · worth ${money(st.value)}`, st.stock / st.cap, '#7cf29a'),
           bar(st.order ? `Supplies ${st.supplies}% · more arriving in ${st.order} s` : `Supplies ${st.supplies}%`, st.supplies / 100, '#ffd23f'),
           st.front ? bar(`Safe ${money(st.safe)} of ${money(st.safeCap)}`, st.safe / st.safeCap, '#40c4ff') : null,
@@ -108,7 +109,7 @@ registerSite({
       if (!biz.spots.length) list.append(h('p.rkNote', 'Loading listings...'));
       const L = biz.spots.filter((s) => !biz.isOwned(s.id)).sort((a, b) => dist(a) - dist(b));
       for (const s of L) {
-        list.append(h('article.rkCard', { style: { '--c': s.T.color } },
+        list.append(h('article.rkCard', { style: { '--c': s.T.color } }, shot(s),
           h('div.rkInfo', h('small', `${s.T.name.toUpperCase()} · ${fmtD(dist(s))} away`), h('h3', s.name), h('p', biz.where(s)),
             h('p.rkMeta', `Makes about ${money(biz.hourly(s.T))} an hour of ${s.T.product}${s.T.front ? ` · front income ${money(s.T.front)} an hour` : ''}. Buy it here, or at the For Sale sign by its door`)),
           h('div.rkActs',
