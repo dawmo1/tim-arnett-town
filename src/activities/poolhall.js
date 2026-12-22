@@ -40,7 +40,7 @@ export function build() {
   F.shell({ w: WX * 2, d: D * 2, h: CH, floor: ['woodFloor', 0xa87848], sides: 'nsew', wall: { all: ['plaster', 0x9a5a48], n: ['brick', 0xb98468] }, ceil: ['ceiling', 0xc4b8a8], base: ['wood', 0x2a1810], dado: [1.05, 'wood', WOOD, undefined, ['wood', 0x2a1810]] });
   F.sheet([TX[0] - 2.4, 0.007, TZ[1] + 2.5], [TX[3] - TX[0] + 4.8, 0, 0], [0, 0, -(TZ[1] - TZ[0] + 5)], 'carpetDeep', 0x2c5a44);
   // the tables, each under its own lamp, with the balls racked
-  TZ.forEach((z, r) => TX.forEach((x, i) => { const T = fsp.playTable(Fit, F, g, RM, x, z, 0, [0x1c6a3e, 0x1f4f8f, 0x1c6a3e, 0x7a1b26][(i + r) % 4], { wood: r ? 0x5a3018 : 0x3a2014 }); fs.poolLamp(F, x, z, CH, 2.0); F.lamp(x, 1.9, z, 0xffe6bc, 1.2, 2.2); solid(x, z, 1.5, 2.62, 0.9); spots.push({ ...at(x, z), r: 2.1, act: 'pool', table: T, list: LEAGUE.pool, ladder: true }); }));
+  TZ.forEach((z, r) => TX.forEach((x, i) => { const T = fsp.playTable(Fit, F, g, RM, x, z, 0, [0x27834f, 0x2a68b8, 0x27834f, 0x962534][(i + r) % 4], { wood: r ? 0x5a3018 : 0x3a2014 }); fs.poolLamp(F, x, z, CH, 2.0); F.lamp(x, 1.9, z, 0xffe6bc, 2.0, 2.2); solid(x, z, 1.5, 2.62, 0.9); spots.push({ ...at(x, z), r: 2.1, act: 'pool', table: T, list: LEAGUE.pool, ladder: true }); }));
   // the dart lanes on the north wall, a low partition between them
   BX.forEach((x, i) => { const B = fsp.playBoard(F, g, RM, x, -D + 0.02, 0, { wood: 0x5e3822 }); spots.push({ ...at(x, -D + 2.75), r: 1.35, act: 'darts', board: B, list: LEAGUE.darts, ladder: true }); if (i) F.box(x - 1.6, 0.98, -D + 0.75, 0.07, 1.96, 1.5, 'wood', WOOD, { bevel: 0.012 }), solid(x - 1.6, -D + 0.75, 0.12, 1.5, 2); });
   // the bar on the east wall

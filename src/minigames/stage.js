@@ -26,7 +26,8 @@ export function placeMe(x, z, h) { const m = C.me; m.x = x; m.z = z; m.vx = m.vz
 export function cam(camera, dt) {
   if (!S?.on) return false;
   const k = S.rate ? 1 - Math.exp(-dt * S.rate) : 1; S.p.lerp(S.tp, k); S.l.lerp(S.tl, k); S.f += (S.tf - S.f) * k;
-  camera.position.copy(S.p); camera.lookAt(S.l); if (Math.abs(camera.fov - S.f) > 0.01) { camera.fov = S.f; camera.updateProjectionMatrix(); }
+  camera.position.copy(S.p); camera.lookAt(S.l); const f = camera.aspect < 1 ? 2 * Math.atan(Math.tan(S.f * Math.PI / 360) / camera.aspect) * 180 / Math.PI : S.f; // (a tall narrow window sees as much from side to side as a square one)
+  if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
   C.me.ch.g.visible = !S.hide; return true;
 }
 // a thing that lives as long as the game (a ball, a cue): taken out of the world when it closes

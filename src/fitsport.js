@@ -21,7 +21,7 @@ const lathe = (pts, seg) => new THREE.LatheGeometry(pts.map((q) => new THREE.Vec
 // Every lane is described from its foul line: { x, y, z, a } = the middle of the foul line at the lane's top, a = the way
 // down the lane (world heading). In a lane's own frame (F.at(x, z, a + PI)) +x is the bowler's right and -z is down the lane.
 const pinGeos = {};
-export function pinGeo(hi) { return (pinGeos[hi] ||= (() => { const pr = hi ? PIN_PROFILE : PIN_PROFILE.filter((_, i) => i === 0 || i === 16 || [1, 5, 6, 8, 10, 13].includes(i)), g = lathe(pr, hi ? 24 : 8), r = (y, d) => lathe([[y < 0.27 ? 0.0246 : 0.0244, y], [0.0262, y + d / 2], [y < 0.27 ? 0.0238 : 0.0252, y + d]], hi ? 24 : 8); return join([tint(g, 0xf7f5ec), tint(r(0.248, 0.012), 0xc4202a), tint(r(0.279, 0.012), 0xc4202a)]); })()); }
+export function pinGeo(hi) { return (pinGeos[hi] ||= (() => { const pr = hi ? PIN_PROFILE : PIN_PROFILE.filter((_, i) => i === 0 || i === 16 || [1, 5, 6, 8, 10, 13].includes(i)), g = lathe(pr, hi ? 24 : 7), r = (y, d) => lathe([[y < 0.27 ? 0.0246 : 0.0244, y], [0.0262, y + d / 2], [y < 0.27 ? 0.0238 : 0.0252, y + d]], hi ? 24 : 8); return join([tint(g, 0xf7f5ec), tint(r(0.248, 0.012), 0xc4202a), tint(r(0.279, 0.012), 0xc4202a)]); })()); }
 // The pins standing on every lane that nobody plays on, as one mesh; .lane(i, show) puts one lane's away.
 export function standingPins(lanes, cx, cy, cz) {
   const base = pinGeo(false), n = base.attributes.position.count, N = n * 10 * lanes.length, P = new Float32Array(N * 3), Q = new Float32Array(N * 3), C = new Float32Array(N * 3), B = base.attributes; let k = 0;
@@ -64,15 +64,15 @@ export function deckEnd(F, xs, x0, x1, { h = 2.6, col = 0x17142c, glow = 0xfffff
 // the ball return standing between a pair of lanes, on the approach (origin between the lanes, at the foul line)
 export function ballReturn(F, c = 0x221d44, led = 0x2ee6ff, n = 8, off = 0) {
   F.at(0, 2.9, 0, () => {
-    F.box(0, 0.3, 0, 0.44, 0.6, 1.7, 'powder', c, { bevel: 0.06 }).box(0, 0.655, 0.04, 0.66, 0.1, 2.05, 'powder', 0x14141a, { bevel: 0.04 }).box(0, 0.78, -0.86, 0.6, 0.42, 0.42, 'powder', c, { bevel: 0.09 }).box(0, 0.76, -0.645, 0.3, 0.26, 0.02, 'rubber', 0x050506, { bevel: 0.006 });
+    F.box(0, 0.3, 0, 0.44, 0.6, 1.7, 'powder', c, { bevel: 0.019 }).box(0, 0.655, 0.04, 0.66, 0.1, 2.05, 'powder', 0x14141a, { bevel: 0.019 }).box(0, 0.78, -0.86, 0.6, 0.42, 0.42, 'powder', c, { bevel: 0.049 }).box(0, 0.76, -0.645, 0.3, 0.26, 0.02, 'rubber', 0x050506, { bevel: 0.006 });
     for (const s of [-1, 1]) { F.rod([s * 0.075, 0.735, -0.62], [s * 0.075, 0.735, 0.98], 0.012, 'steel', null, 8).rod([s * 0.3, 0.77, -0.62], [s * 0.3, 0.77, 1.0], 0.016, 'steel', null, 8).glowBox(s * 0.225, 0.34, 0, 0.012, 0.045, 1.45, led); }
     F.rod([-0.3, 0.77, 1.0], [0.3, 0.77, 1.0], 0.016, 'steel', null, 8);
-    for (let k = 0; k < n; k++) F.ball(k % 2 ? 0.125 : -0.125, 0.842, -0.46 + Math.floor(k / 2) * 0.27 + (k % 2) * 0.09, BALL_R, 'marble', BALLS[(k * 3 + off) % 10], { seg: 18, seg2: 12 });
+    for (let k = 0; k < n; k++) F.ball(k % 2 ? 0.125 : -0.125, 0.842, -0.46 + Math.floor(k / 2) * 0.27 + (k % 2) * 0.09, BALL_R, 'marble', BALLS[(k * 3 + off) % 10], { seg: 14, seg2: 9 });
   });
 }
 // the bowlers' bench round a pair of lanes: seats facing the pins and a table (origin at its middle, facing -z)
 export function bowlSeat(F, c = 0xd8327f, c2 = 0x3a2f90) {
-  for (const s of [-1, 0, 1]) F.at(s * 0.93, 0, 0, () => { F.box(0, 0.17, 0, 0.9, 0.34, 0.6, 'powder', 0x17142c, { bevel: 0.02 }).box(0, 0.4, -0.03, 0.91, 0.12, 0.66, 'leather', s ? c : c2, { bevel: 0.045 }).box(0, 0.7, 0.29, 0.91, 0.56, 0.13, 'leather', s ? c : c2, { bevel: 0.05, rx: 0.12 }); });
+  for (const s of [-1, 0, 1]) F.at(s * 0.93, 0, 0, () => { F.box(0, 0.17, 0, 0.9, 0.34, 0.6, 'powder', 0x17142c, { bevel: 0.015 }).box(0, 0.4, -0.03, 0.91, 0.12, 0.66, 'leather', s ? c : c2, { bevel: 0.045 }).box(0, 0.7, 0.29, 0.91, 0.56, 0.13, 'leather', s ? c : c2, { bevel: 0.019, rx: 0.12 }); });
 }
 
 // ---------- pool ----------
