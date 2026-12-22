@@ -416,7 +416,7 @@ const SKIN = {
   chop: { floor: ['concrete', 0x9c9a96, 4, 0.6], wall: [0xc4c6c8, 'plaster', 2], low: [0xffffff, 'diamond', 0.5, 1.1], ceil: [0x74787e, 'concrete', 4] },
   cash: { floor: ['epoxy', 0xb6c4b8, 2.5, 0.45], wall: [0xa8aaa6, 'concrete', 3], ceil: [0x6c706e, 'concrete', 4] },
   club: { floor: ['rubber', 0x3a333e, 1.5, 0.5], wall: [0x2a2234, 'plaster', 2], ceil: [0x141018, 'ceil', 2] },
-  hq: { floor: ['walnut', 0x8a7a6e, 2.4, 0.4], wall: [0x26212c, 'brick', 1.4], low: [0x3b2418, 'wood', 1.2, 1.1], ceil: [0x141018, 'concrete', 4] },
+  hq: { floor: ['walnut', 0x5a4030, 2.4, 0.4], wall: [0x26212c, 'brick', 1.4], low: [0x3b2418, 'wood', 1.2, 1.1], ceil: [0x141018, 'concrete', 4] },
   vape: { floor: ['greywood', 0xb8b0a8, 2.4, 0.5], wall: [0x3a3048, 'plaster', 2], ceil: [0x3a3440, 'drop', 1.2] },
   loan: { floor: ['carpet', 0x6e7a5e, 1.2, 1], wall: [0xe6dcc4, 'plaster', 2], low: [0xffffff, 'wainscot', 0.8, 1.0], ceil: [0xdcdad4, 'drop', 1.2] },
   storage: { floor: ['concrete', 0xb4b2ac, 4, 0.65], wall: [0xc0c6cc, 'slat', 1.8], ceil: [0x7a7e84, 'concrete', 4] },
@@ -429,7 +429,7 @@ const STAFF = {
   weed: [[0.55, -0.32, 4.5], [0.2, 0.78, 3.1], [0.55, 0.3, 4.9]], chop: [[0.15, -0.35, 4.8], [0.35, 0.3, 4.4], [-0.75, 0.25, 1.6]],
   cash: [[0.18, -0.42, 4.5], [0.3, 0.32, 4.7], [-0.25, 0.68, 3]], vape: [[-0.15, 0.48, 3.14], [0.4, -0.4, 5.2], [-0.6, -0.45, 1]],
   loan: [[-0.5, 0.25, 3.14], [-0.2, 0.25, 3.14], [0.35, -0.6, 0.3]], storage: [[0.25, -0.35, 4.5], [0.45, 0.45, 3.3], [-0.2, 0.9, 3.1]],
-  hq: [[-0.93, 0.5, 1.57], [-0.42, 0.42, 0.5], [-0.25, 0.6, 2.6], [-0.5, 0.68, 3.9], [-0.3, 0.3, 5.3], [0.1, 0.1, 4.7], [0.05, -0.3, 0.2]],
+  hq: [[-0.93, 0.5, 1.57], [-0.42, 0.42, 0.5], [-0.25, 0.6, 2.6], [-0.3, 0.3, 5.3], [0.1, 0.1, 4.7], [0.05, -0.3, 0.2]],
   club: [[-0.9, 0.25, 1.57], [-0.2, -0.3, 0.5], [-0.35, -0.05, 2.6], [0.1, -0.15, 3.9], [-0.05, 0.15, 5.3], [0.62, 0.05, 4.7], [0.66, 0.42, 4.2]],
 };
 // a jeweller's glass case (1.05 high): velvet trays of rings, chains and watches
@@ -725,12 +725,9 @@ function hangout(s, t, R, out) {
     });
     K.fit(-RX, cz + 2.75, Math.PI / 2, (F2) => FT.toolChest(F2, 1.3, 0xb71c1c)); solid(-W2 + 0.4, cz + 2.4, 0.7, 0.3, 1); K.tyres(-W2 + 0.55, cz - 3.0, 4);
     K.fit(-RX, cz - 0.1, Math.PI / 2, (F2) => { for (let i = 0; i < 8; i++) F2.box(0, 0.2 + i * 0.375, 0.05, 4.3, 0.37, 0.05, 'powder', 0xb4bac0, { bevel: 0.012 }); for (const q of [-1, 1]) F2.box(q * 2.2, 1.55, 0.06, 0.1, 3.1, 0.12, 'steel', 0x5a5f65); F2.box(0, 3.12, 0.06, 4.5, 0.12, 0.12, 'steel', 0x5a5f65); for (const q of [-0.9, 0.9]) F2.box(q, 0.42, 0.085, 0.2, 0.04, 0.04, 'steel', 0x2a2d31); }); // a sectional door on the west wall
-    K.plane(3.0, 0.75, cx, CH - 0.9, -D2 + 0.18, 0, D.neonMat('Garage', s.T.color || '#e0b84a'));
+    F.box(cx, CH - 0.9, -RZ + 0.01, 3.1, 0.8, 0.02, 'powder', 0x141416);     K.plane(3.0, 0.75, cx, CH - 0.9, -D2 + 0.18, 0, D.neonMat('Garage', s.T.color || '#e0b84a'));
   } else { K.plane(2.6, 0.5, -7.6, 2.4, -D2 + 0.18, 0, D.signMat('hqsoon8', ['GARAGE FLOOR'], '#1a1a1a', '#555555', 256, 50, false)); }
 }
-// see-through glass for counters and partitions (shared)
-let GLASS_M = null;
-const glassM = () => (GLASS_M ||= Object.assign(new THREE.MeshStandardMaterial({ color: 0xcfe6f2, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.3, depthWrite: false }), { userData: { keep: true } }));
 // E inside: at the laptop, the management menu. true = handled.
 export function useRoom(me, R) {
   const s = R && R.store && R.store.biz && spotById(R.store.biz);
