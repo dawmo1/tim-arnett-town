@@ -681,6 +681,7 @@ chip gains). Nothing changes how the game looks or plays.
   - `src/snacks.js`: stores sell snacks (six a day per store) instead of ammo. Scratch-offs are the first row at every counter store. Missions set the GPS and have Quit mission on the phone (`phone.js`). Flags move in the wind (`city/flags.js`), website icons are drawn in `src/web/icons.js`, `N` held is the radio wheel, stations play on by the clock.
   - Escape in a shop or menu only closes it (`escClosed`, `lockOnUp` in main.js: the mouse is locked again on Escape's keyup, or the browser drops the lock and the pause menu opened).
   - The I menu sits in the top-left corner and never covers the minimap (`--imLow`); the help box and feed hide while it's open (`body.imOn`).
+- **State Street, Geneseo (2026-12-22, local):** the storefront rows come from `node assets/src/regions/geneseo/state-street.mjs [file]` (after `downtown.py`), then fix-zfight, pack-glb, fix-zfight again until `--dry` is clean, gz-glb. Materials `lm_row` / `lm_shop` are in `src/city/skins.js`; night shaders need `GLOW.night` / `WX.late` (`CY`'s own are placeholders).
 - **World, airports and doors (2026-12-22, local; no rules change):**
   - `src/city/farground.js` draws cheap far ground under everything, so unloaded map never shows: rerun `node tools/far-ground.mjs` after a map rebuild or a ground colour change.
   - `src/city/roadside.js` `signSpot` places wide signs clear of roads; `src/city/porch.js` porches are solid and stood on through `floorAt`. `check-signs` and `check-porches` are in `npm run checks`.
