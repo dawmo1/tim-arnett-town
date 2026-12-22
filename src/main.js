@@ -406,6 +406,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   keys.add(e.code);
   if (e.code === 'KeyT' && !phone.isOpen()) { e.preventDefault(); openChat(); } // (not over the phone)
+  if (gettingUp() && HANDS_FULL.has(e.code)) return; // still getting up off the ground: nothing to do with your hands yet (the key stays held, so walking / sprinting carries on once you're up)
   if ((e.code === 'Tab' || e.code === 'KeyQ') && !phone.isOpen()) { e.preventDefault(); if (wheelOpen) closeWheel(false); else { openWheel(); wheelKey = e.code; wheelAt = performance.now(); } } // (again with the stash up: closes it)
   if (/^Digit[1-8]$/.test(e.code) && !wheelOpen && !phone.isOpen() && !imenu.isOpen() && !me.dead && !minigames.isOpen()) { const i = wheel.slotGun(+e.code.slice(5)); if (i >= 0 && i !== me.weapon) { selectWeapon(i); fx.soundUi('click'); } } // 1-8: a wheel slice's favourite (WHL-02)
   if (e.code === 'KeyM') { imenu.close(false); document.exitPointerLock?.(); openPause('map'); }
@@ -436,6 +437,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyC' && playing && !me.veh && !me.dead && !typing && !cover.active()) me.crouch = !me.crouch;
   if (e.code === 'KeyF' && !me.veh && !me.dead && !me.swim && !me.enter && !me.move && !me.ch.rag && !me.rag && !anim.busy()) { if (cover.press(me, Math.sin(camYaw), Math.cos(camYaw))) me.crouch = false; } // take cover (src/cover.js)
 });
+const HANDS_FULL = new Set(['KeyE', 'KeyF', 'KeyR', 'KeyG', 'KeyY', 'KeyJ', 'KeyC', 'Space']);
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === wheelKey && wheelOpen) wheelLetGo(); });
 addEventListener('blur', () => { keys.clear(); mouseDown = false; });
 canvas.addEventListener('click', () => { if (playing && !typing && !consoleOpen()) { lockMouse(); fx.unlockAudio(); } });
@@ -2391,7 +2393,7 @@ function nearestVehicle(reach = 1.6) {
 }
 // Getting in is a short sequence: walk to the door, open it, yank out whoever's driving, climb in.
 function toggleVehicle() {
-  if (me.dead || me.rag || me.sky) return;
+  if (me.dead || me.rag || me.sky || (!me.veh && (me.ch.rag || gettingUp()))) return;
   if (me.enter) { cancelEnter(); return; }
   if (me.veh) { if (me.veh.noExit) { ui.flashPrompt('Not now'); return; } leaveVehicle(); return; } // (noExit: a story chase)
   const v = nearestVehicle(1.3) || cj.cruiserNear(); // (a parked cruiser outside a station: break into it)
@@ -3440,6 +3442,7 @@ function updatePlayer(dt) {
     if (me.reloadT <= 0) { const w = WEAPONS[me.weapon], a = ammoOf(me.weapon), n = UNLIMITED_AMMO ? w.mag - a.mag : Math.min(w.mag - a.mag, a.res); a.mag += n; takeRes(a, n); refreshWeaponHud(); }
   }
   myAct = stage.act() || anim.update(dt); // the action playing now (src/anim.js), if any
+  if (me.ch.getUp > 0) { if (me.veh || me.enter || me.swim || me.sky || me.move || adm.fly) me.ch.getUp = 0; else if (gettingUpStep(dt)) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; return; } }
   me.ch.g.visible = !me.hidden; // (hidden: a story cut-scene somewhere he isn't)
   if (me.enter) { enterUpdate(dt); me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; me.moveSpeed = 3; return; }
   if (me.exitT > 0 && me.veh) { // still sat: push the door open
@@ -3492,6 +3495,40 @@ function updatePlayer(dt) {
   // a long fall with a parachute on your back (left over from an aircraft): skydive, so you can pull it
   if (me.hasChute && !me.sky && !me.veh && !me.swim && !me.grounded && !me.move && !adm.fly && !me.dead && me.vy < -9 && sky.heightAbove(me.x, me.y, me.z) > 25) sky.start(me, me.vx, me.vy, me.vz);
   if (!me.swim && !(me.veh && me.veh.sinkT > 0)) swim.state.breath = Math.min(1, swim.state.breath + dt / 3.5); // air again
+}
+// Getting up after a fall (Dain, 2026-12-22: "they shouldnt be able to just run away while getting up"): until the
+// get-up has played out you're held where you lie. No walking, jumping, shooting, punching, climbing or getting into
+// cars; keys and the trigger stay held, so whatever you're pressing carries on the moment you're up. It always ends:
+// the clock runs here (people/pose.js counts ch.getUp down), whatever else happens.
+function gettingUp() { return !!me.ch && me.ch.getUp > 0 && !me.dead; }
+function gettingUpStep(dt) {
+  if (myAct) { anim.stop(); myAct = null; }
+  combat.meleeCancel(); cover.leave(); clicked = false; me.crouch = false; me.moveSpeed = 0; me.netPose = me.netK = me.netPitch = 0;
+  if (!interior.room && !W.isLand(me.x, me.z, me.y)) { me.ch.getUp = 0; return false; } // (over the water: swim)
+  const gy = underY(me.x, me.z, me.y + 0.3);
+  if (me.y - gy > 1) { me.ch.getUp = 0; me.grounded = false; return false; } // (nothing under you any more: falling)
+  me.vy = 0; me.y += (gy - me.y) * Math.min(1, dt * 12); me.grounded = true; me.fallTop = null;
+  pushMe(0.35);
+  me.ch.g.visible = !me.hidden; me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0);
+  anim.holdProps(me.ch, null);
+  const wpn = WEAPONS[me.weapon], left = me.ch.getUp;
+  animateCharacter(me.ch, dt, { speed: 0, weapon: wpn.kind, wmodel: wpn.model, rifle: wpn.long });
+  if (!(me.ch.getUp < left)) me.ch.getUp = Math.max(0, left - dt);
+  return true;
+}
+// walls and vehicles push you out of themselves (a car driven into you hits you)
+function pushMe(r) {
+  const p = W.pushOutCircle(me.x, me.z, r, me.y); me.x = p.x; me.z = p.z;
+  for (const v of vehicles) shoveBy(v, r);
+  for (const u of police.cops.values()) if (u.kind < 2) shoveBy(u.v, r);
+}
+function shoveBy(v, r) {
+  if (Math.abs(v.x - me.x) > 5 || Math.abs(v.z - me.z) > 5) return;
+  const bx = me.x, bz = me.z, q = pushCharOut(me.x, me.z, r, v);
+  me.x = q.x; me.z = q.z;
+  if (Math.hypot(q.x - bx, q.z - bz) <= 1e-4) return;
+  const vs = Math.hypot(v.vx || 0, v.vz || 0);
+  if (vs > 6 && me.hitCd <= 0 && v.mode === 'traffic') { damageMe(vs * 2.5, 'traffic', '', { x: v.vx * 0.8, y: 3.5, z: v.vz * 0.8 }); me.hitCd = 1; }
 }
 let lastDt = 1 / 60;
 // spawn protection: SPAWN_SHIELD seconds untouchable after every spawn and respawn; firing any weapon ends it at once
@@ -3699,14 +3736,14 @@ function tryClimb() {
 }
 // Dodge, counter and stealth takedown (Phase 10, ANI-04; people/brawl.js)
 function dodgeKey() {
-  if (me.veh || me.dead || me.swim || me.sky || me.move || me.ch.rag || me.rag || !me.grounded || anim.busy() || cover.active()) return false;
+  if (me.veh || me.dead || me.swim || me.sky || me.move || me.ch.rag || me.rag || gettingUp() || !me.grounded || anim.busy() || cover.active()) return false;
   const f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), sd = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
   const cx = Math.sin(camYaw), cz = Math.cos(camYaw);
   return brawl.tryDodge(cx * f - cz * sd, cz * f + cx * sd);
 }
 brawl.initBrawl({
   me: () => me,
-  canFight: () => playing && !me.veh && !me.dead && !me.swim && !me.ch.rag && !me.rag && !me.move && !!WEAPONS[me.weapon]?.melee && !interior.room?.own,
+  canFight: () => playing && !me.veh && !me.dead && !me.swim && !me.ch.rag && !gettingUp() && !me.rag && !me.move && !!WEAPONS[me.weapon]?.melee && !interior.room?.own,
   down: () => me.dead || !!me.ch.rag || !!me.rag,
   play: (n, dur) => anim.play(n, dur),
   foeNear: (r) => { for (const w of walkers) if (!w.dead && !w.ch.rag && (w.mode === 'hostile' || w.mode === 'brawl') && Math.hypot(w.x - me.x, w.z - me.z) < r) return w; for (const rr of remotes.values()) if (!rr.dead && !rr.veh && Math.hypot(rr.x - me.x, rr.z - me.z) < r && WEAPONS[rr.weapon]?.melee) return rr; return incomingSwing()?.f || null; },
@@ -3811,19 +3848,7 @@ function footUpdate(dt, fwd, side) {
   me.x += mx * speed * dt + Math.sin(me.h) * lunge; me.z += mz * speed * dt + Math.cos(me.h) * lunge;
   // walls of earth: steep steps block you (but you can climb out of the river onto the bank)
   if (!interior.room && ((W.offMap(me.x, me.z) && !W.offMap(ox, oz)) || (W.isLand(me.x, me.z, me.y) && W.surfaceHeight(me.x, me.z, me.y) - me.y > (me.swim ? 1.9 : 0.7)))) { me.x = ox; me.z = oz; } // (already off the map, say out of an aircraft: free to walk, so you can get back)
-  const p = W.pushOutCircle(me.x, me.z, 0.4, me.y);
-  me.x = p.x; me.z = p.z;
-  const pushers = [...vehicles];
-  for (const u of police.cops.values()) if (u.kind < 2) pushers.push(u.v);
-  for (const v of pushers) {
-    if (Math.abs(v.x - me.x) > 5 || Math.abs(v.z - me.z) > 5) continue;
-    const before = { x: me.x, z: me.z };
-    const q = pushCharOut(me.x, me.z, 0.4, v);
-    me.x = q.x; me.z = q.z;
-    const moved = Math.hypot(q.x - before.x, q.z - before.z) > 1e-4;
-    const vs = Math.hypot(v.vx || 0, v.vz || 0);
-    if (moved && vs > 6 && me.hitCd <= 0 && (v.mode === 'traffic')) { damageMe(vs * 2.5, 'traffic', '', { x: v.vx * 0.8, y: 3.5, z: v.vz * 0.8 }); me.hitCd = 1; }
-  }
+  pushMe(0.4);
   // never through a wall into a building (a sharp corner at a low frame rate, a car shoving you): stay where you were
   if (!interior.room && W.walledAt(me.x, me.z) > me.y + 1 && !(W.walledAt(ox, oz) > me.y + 1)) { me.x = ox; me.z = oz; }
   const land = !!interior.room || W.isLand(me.x, me.z, me.y); // (off a bridge you fall past the deck into the river)

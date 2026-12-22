@@ -793,6 +793,12 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
       w.ch.g.visible = true; if (w.dog) w.dog.g.visible = false;
       continue;
     }
+    if (w.ch.getUp > 0 && !w.dead && w.mode !== 'script') { // getting up: they stay put until they're on their feet, then do whatever they're going to (they used to run off lying down)
+      const left = w.ch.getUp;
+      w.y = W.groundHeight(w.x, w.z); drawWalker(w, cam, 0, P_NONE, dt, nearR);
+      if (!w.ch.g.visible) w.ch.getUp = Math.max(0, left - dt); // (too far off to be animated)
+      continue;
+    }
     if (w.dead) {
       w.x = w.dead.x; w.z = w.dead.z; w.h = w.dead.h;
     } else if (w.mode === 'script') {
