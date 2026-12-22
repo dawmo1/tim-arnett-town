@@ -33,6 +33,7 @@ async function rooms() {
       const st = (s, n) => { J[n] = () => { I.enter({ progress: 0, cooldown: 0, face: 0, name: n, ...s, x: 0, z: 0 }, 400); const R = I.room; return { R, free: () => I.leave() }; }; };
       for (const k of ['rob', 'guns', 'clothes', 'bar', 'furniture', 'casino']) st({ kind: k, ...(E.WALK_IN[k] ? { w: E.WALK_IN[k][0], d: E.WALK_IN[k][1] } : {}) }, 'store ' + k);
       await u('src/casinorhythm.js'); st({ kind: 'casino', layout: 'rhythm' }, 'casino rhythm'); // (the Rhythm Ditty's own floor)
+      await u('src/casinobalmys.js'); st({ kind: 'casino', layout: 'balmys' }, "casino Balmy's");
       for (const k of ['barber', 'tattoo', 'cologne']) st({ kind: k }, 'store ' + k);
       { const RB = await u('src/robbery.js'); for (const sub of ['jewel', 'pawn', 'fuel']) J['held-up ' + sub] = () => { I.enter({ progress: 0, cooldown: 0, face: 0, name: 'ARNETT', kind: 'rob', sub, x: 0, z: 0, ...(sub === 'fuel' ? { w: E.WALK_IN.rob[0], d: E.WALK_IN.rob[1] } : {}) }, 400); const R = I.room; RB.lookDress(R); return { R, free: () => I.leave() }; }; }
       for (let i = 0; i < 150 && !['barber', 'tattoo'].every((k) => E.stores.some((s) => s.under && s.kind === k)); i++) await new Promise((r) => setTimeout(r, 100)); // (every page lists the same rooms)

@@ -16,7 +16,7 @@ export const STARTER = { x: 95, z: 75 };
 export const TOWN_LINE = {
   Davenport: 'Downtown, the riverfront and the Skybridge, the Arnett Belle casino boat, the Rhythm Ditty casino resort, the Davenport Bank, the most bars and shops.',
   Bettendorf: 'The Lucky Arnett casino, the I-74 bridge and quiet riverside suburbs.',
-  'Rock Island': 'Downtown on the river, and the Arsenal island: a restricted army base with tanks and jets.',
+  'Rock Island': "Downtown on the river, Balmy's casino out by the interstate, and the Arsenal island: a restricted army base with tanks and jets.",
   Moline: 'Downtown, Vibrant Arena, the river path and the Quad City International Airport.',
   'East Moline': 'River town east of Moline: neighbourhoods, the riverfront and the rail yards.',
   'Le Claire': 'Small river town up the Iowa shore, north of Bettendorf.',

@@ -48,9 +48,9 @@ const sign = (g, text, w, h, x, y, z, ry, bg, fg) => {
   let px = H * 0.66; const F = (n) => `900 ${n}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`; q.font = F(px); const m = q.measureText(text).width; if (m > 700) q.font = F((px = (px * 700) / m)); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = 'rgba(0,0,0,.5)'; q.fillText(text, 384 + px * 0.05, H / 2 + px * 0.09); q.fillStyle = fg; q.fillText(text, 384, H / 2 + px * 0.04);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t })); o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o;
 };
-// casino floors with a layout of their own (store.layout), filled by their modules (casinorhythm.js): the whole room as a generator like roomSteps, given what it needs from here
+// casino floors with a layout of their own (store.layout), filled by their modules (casinorhythm.js, casinobalmys.js): the whole room as a generator like roomSteps, given what it needs from here
 export const LAYOUTS = {};
-const KIT = { scene: null, prize: 15, shared, neon, sign, makeBox, addBoxes, makeCharacter, placeCharacter, randomLook, buildCarMesh, needType, mergeStatic };
+const KIT = { scene: null, prize: 15, shared, neon, sign, get basic() { return basic; }, makeBox, addBoxes, makeCharacter, placeCharacter, randomLook, buildCarMesh, needType, mergeStatic };
 const SIZES = { casino: [40, 30], cologne: [14, 12], rob: [16, 12], barber: [9.6, 9], tattoo: [9.6, 9] }; // (cologne: Eau Bro, story mode's cologne shop at SouthPark Mall)
 // shared materials (cached so building and removing shops doesn't leak them)
 const basics = new Map(), basic = (c) => basics.get(c) || basics.set(c, new THREE.MeshBasicMaterial({ color: c })).get(c);

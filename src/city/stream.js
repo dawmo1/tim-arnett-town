@@ -149,11 +149,19 @@ function buildFar() {
   water.position.set((wx0 + wx1) / 2, WATER_Y, (wz0 + wz1) / 2); water.receiveShadow = true; water.matrixAutoUpdate = true; water.layers.set(STATIC_LAYER);
   scene.add(water);
 }
+// (a landmark that stands in for its far boxes while it's up, even where its tiles aren't built yet: boxes [x, z, hw, hd])
+const covers = new Map();
+export function coverFar(id, boxes) {
+  const was = covers.get(id) || boxes || []; if (boxes) covers.set(id, boxes); else covers.delete(id);
+  const keys = new Set(); for (const [x, z, hw, hd] of was) for (let i = Math.floor((x - hw) / TILE); i <= Math.floor((x + hw) / TILE); i++) for (let j = Math.floor((z - hd) / TILE); j <= Math.floor((z + hd) / TILE); j++) keys.add(tileKey(i, j));
+  for (const k of keys) hideFar(k, built.has(k));
+}
+const covered = (x, z) => { for (const l of covers.values()) for (const c of l) if (Math.abs(x - c[0]) < c[2] && Math.abs(z - c[1]) < c[3]) return true; return false; };
 function hideFar(key, hide) {
   const arr = farIdx.get(key); if (!arr) return;
   for (let n = 0; n < arr.length; n += 2) {
-    const fb = arr[n], i = arr[n + 1], a = fb.instanceMatrix.array, s = fb.userData.saved;
-    for (let k = 0; k < 16; k++) a[i * 16 + k] = hide ? 0 : s[i * 16 + k];
+    const fb = arr[n], i = arr[n + 1], a = fb.instanceMatrix.array, s = fb.userData.saved, off = hide || (covers.size && covered(s[i * 16 + 12], s[i * 16 + 14]));
+    for (let k = 0; k < 16; k++) a[i * 16 + k] = off ? 0 : s[i * 16 + k];
     fb.instanceMatrix.needsUpdate = true;
   }
 }

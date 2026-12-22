@@ -119,6 +119,7 @@ import * as crewbiz from './crewbiz.js'; // crew businesses (the Crew app's Busi
 import * as heist from './heist.js'; // crew bank heists (the Crew app's Heists tab; the bank: src/heistbank.js)
 import * as snap from './snap.js'; // Instasnap: the phone's camera and photo feed (the app: src/web/sites/instasnap.js)
 import { scoutHint } from './events/heist.js';
+import { store as balmysStore } from './balmys.js';
 import * as cheist from './cheist.js'; // the casino heist (The Lucky Arnett; the place: src/heistcasino.js)
 import { cscoutHint } from './events/cheist.js';
 import { initPayouts } from './payouts.js';
@@ -4234,7 +4235,7 @@ function updateRobbery(dt) {
     st.progress = 0; st.cooldown = casino ? 900 : 300; st.alarm = false; R.held = false; R.eRob = false;
     addCash(take, `robbed ${st.name}`);
     R.clerkAct = { at: performance.now(), seq: [['give', 0.7]] }; anim.play('take', 0.6, { lock: false, prop: 'moneybag' }); // the bag comes over the counter
-    if (casino) { goalDone('casino'); if (!st.layout) market.event('casino'); } else { eco.robbed++; checkCountGoals(); }
+    if (casino) { goalDone('casino'); if (st.name === 'The Arnett Belle') market.event('casino'); } else { eco.robbed++; checkCountGoals(); }
     ui.announce(casino ? 'CASINO ROBBED' : 'STORE ROBBED', `${st.name} · +$${take.toLocaleString('en-US')}`, '#8fe38a');
     fx.soundCash();
   }
@@ -5414,6 +5415,7 @@ story.rage.initRage({ me: () => me, say: (t) => say(me, t, 2.5), fade: (on) => {
     for (const w of [...walkers]) { const dx = w.x - me.x, dz = w.z - me.z, d = Math.hypot(dx, dz); if (d < r && d > 0.5 && !w.dead && !w.scripted) hurtWalker(w, 45 + Math.random() * 40, dx / d, dz / d, { x: w.x, y: (w.y || 0) + 1.2, z: w.z }, 6); }
     blastProps(me.x, me.y, me.z, r * 0.6);
   } });
+if (!STORY) stores.push(balmysStore()); // Balmy's Quad Cities Casino in Rock Island (src/balmys.js, src/casinobalmys.js)
 initBridgeLights(scene); // the I-74 and Centennial arches' glow at night (src/bridgelights.js)
 if (!STORY) stores.push(rhythmStore()); // the Rhythm Ditty Casino Resort on Elmore Ave: always on the list (its building: rhythmsite.js; story mode: just scenery)
 initLandmarks(scene, {

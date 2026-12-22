@@ -179,3 +179,22 @@ with aisles between them. [G] = guess where no source shows the room.
   https://cuningham.com/portfolio/rhythm-city-casino-resort · https://exp.com/experience/rhythm-city-casino ·
   https://casinostylemagazine.com/?p=579 · https://en.wikipedia.org/wiki/Rhythm_City_Casino_Resort ·
   https://www.wvik.org (13 and 16 June 2016) · https://irgc.iowa.gov
+
+## Balmy's Quad Cities Casino (Rock Island, 777 Bally Blvd)
+
+The real Jumer's / Bally's Quad Cities, under its parody name (`assets/src/balmys.py`, `src/balmys.js`; the floor inside:
+`src/casinobalmys.js`). Opened 1 Dec 2008 as Jumer's, $151M, about 270,000 sq ft: a five-storey, 205-room hotel, a 42,000
+sq ft gaming floor, an event center and a parking garage by I-280 and the Rock River backwaters. Architects KKE (Mohammed
+Lawal), builder Kraus-Anderson.
+
+- **Outside**: Art Moderne with a wink at Morris Lapidus: a curved front about 400 ft long under a copper eyebrow, copper
+  panels that shift from orange to red with the angle (ALUCOBOND Spectra Cupral), gold reflective glass, taupe stucco, a
+  tilted roof slab with two oval holes over the hotel's end, a curved lit mast, a big relief sign on the end wall, a deep
+  porte-cochere, a roadside pylon with a message board. Modelled on the OSM / Microsoft footprints; ours has a sun over
+  waves where the "J" was, and the Balmy's script. Palms, neon and the rooftop sun are the joke, not the real place [G].
+- **Inside**: swirling red and orange carpet, a round bar in the middle under a cluster of screens, striped columns in
+  wood and gold, orange walls, a black marble and gold registration desk under a winged sign, a buffet with green curved
+  banquettes. The sunset ceiling, the murals, the palms and the table layout [G].
+- https://www.lse-architects.com/?p=1575 · https://www.alucobondusa.com/blog/?p=271 · https://lumiflonusa.com/?p=3522 ·
+  https://www.metalarchitecture.com/?p=6386 · https://en.wikipedia.org/wiki/Bally%27s_Quad_Cities ·
+  https://www.hotelplanner.com/Hotels/36943 · waymarking.com WM19D1C, WM19872

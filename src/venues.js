@@ -87,6 +87,7 @@ const MENUS = {
   coffee: [['Coffee', 'Black, like the runway at night', 3, 5], ['Latte', 'Oat milk costs extra. It is included', 5, 8], ['Muffin', 'Blueberry', 4, 15]],
   airport: [['Turkey sandwich', 'Twelve dollars because airport', 12, 35], ['Bottled water', 'Seven dollars because airport', 7, 5], ['Beer', 'Pre-flight nerves', 9, 0, 0.15], ['Bloody Mary', "It's 5 o'clock somewhere", 11, 5, 0.25]],
   dinner: [['Dinner buffet', "Pork loin, chicken, the works. Bootleggers' choice", 35, 100], ['Dessert', 'Chocolate cake from the show menu', 8, 20], ['Cocktail', 'The show special', 10, 0, 0.2], ['Coffee', '', 3, 5]],
+  snowbird: [['All you can regret', 'Prime rib, crab legs, three kinds of pie', 25, 100], ['One plate', 'Stacked like you mean it', 12, 45], ['Key lime pie', 'Shipped in from somewhere warm', 6, 20], ['Frozen margarita', 'It comes with an umbrella', 9, 0, 0.2], ['Iced tea', '', 3, 5]],
   cafe: [['Coffee', 'From the student-run cafe', 3, 5], ['Bagel', '', 3, 15], ['Energy drink', 'Finals week fuel', 4, 5]],
   grill: [['Cheeseburger basket', 'With fries and a pickle spear', 11, 45], ['Pork tenderloin', 'Twice the size of the bun, as the law requires', 10, 45], ['Wings', 'A dozen, hot', 12, 35], ['Cheese curds', 'Fried, squeaky', 7, 20]],
 };
