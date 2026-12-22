@@ -15,7 +15,7 @@ import { nameUV, displayName, STRIP_FOOD, GHOST } from './names.js';
 import { realOnly, regionsIn } from '../regions/index.js';
 import { hangarIn } from './hangars.js';
 import { MODSHOP_DOORS } from './shopdoors.js';
-import { doorsIn, doorHit, noteDoor, propsNear } from './doors.js';
+import { doorsIn, doorHit, noteDoor, markBuilt, propsNear } from './doors.js';
 import { streetSigns, powerLines, parkingDetail, crops, dataPoints, dataLines, placeOff, validatePlacements, regionPlaces, roadHit } from './detail.js';
 
 // ---------- ground: what each map class is made of (ground.js TERR weights) and its tint ----------
@@ -711,12 +711,12 @@ function ownDoors(props, walls, HF, shop, has, touching) { // (has: a garage bui
     const fx = -Math.sin(p.h), fz = -Math.cos(p.h); let F = null;
     // (a shop front has a door in every bay; a flat's own street door or a garage takes over a whole bay of it)
     const shopW = (W) => (W === shop || W.street) && W.L > 3, bay = (W) => W.L / Math.max(1, Math.round(W.L / 6)), snap = (W, s) => { const b = bay(W), i = Math.max(0, Math.min(Math.round(W.L / b) - 1, Math.floor(s / b))); return (i + 0.5) * b; };
-    const hw = HF && walls[HF.i], ok = hw && hw.ox * fx + hw.oz * fz > 0.4 && Math.hypot(hw.x0 + hw.ux * HF.dS - p.x, hw.z0 + hw.uz * HF.dS - p.z) < 9; // (the house's front door is by the listing's spot)
+    const hw = HF && walls[HF.i], ok = hw && hw.ox * fx + hw.oz * fz > 0.4 && Math.hypot(hw.x0 + hw.ux * HF.dS - p.x, hw.z0 + hw.uz * HF.dS - p.z) < 10.5; // (the house's front door is by the listing's spot)
     if (!ok) {
       for (const W of walls) { if (!W.L || W.L < 1.8 || W.party) continue; let t = Math.max(0.95, Math.min(W.L - 0.95, (p.x - W.x0) * W.ux + (p.z - W.z0) * W.uz)); if (shopW(W)) t = snap(W, t); const d = Math.hypot(W.x0 + W.ux * t - p.x, W.z0 + W.uz * t - p.z); if (W.ox * fx + W.oz * fz > 0.5 && d < (shopW(W) ? 7 : 5) && (!F || d < F.d)) F = { W, s: t, d }; }
       if (F && !hit(F.W, F.s - 0.9, F.s + 0.9)) { take(F.W, F.s, shopW(F.W) ? bay(F.W) / 2 - 0.05 : 0.95, 2.9); out.push({ kind: 'front', W: F.W, s: F.s, w: 0.96 }); }
     }
-    if (!p.car || HF?.gar || has) continue;
+    const hm = has && [(has.x0 + has.x1) / 2, (has.z0 + has.z1) / 2]; if (!p.car || HF?.gar || (hm && [p.car, [p.x, p.z]].every((q) => Math.hypot(hm[0] - q[0], hm[1] - q[1]) < 21))) continue;
     let G = null; const [cx, cz] = p.car;
     for (const W of walls) {
       if (!W.L || W.L < 3.3 || W.party) continue;
@@ -787,7 +787,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     if (store && best) { best.street = true; best.party = false; }
     const mine = PR.length ? PR.filter((p) => nearPoly(p.x, p.z, pts) < 5) : [];
     const HF = house && best ? houseFront(HS, best, seed, mine.some((p) => p.car)) : null; // where its door and garage doors go (no windows there)
-    const made = mine.length ? ownDoors(mine, walls, HF, store && best, garage && best && road, touching) : null; // (a property's front door and garage door, on walls that have none: planned here, so no window is cut by them)
+    const made = mine.length ? ownDoors(mine, walls, HF, store && best, garage && road ? best : null, touching) : null; // (a property's front door and garage door, on walls that have none: planned here, so no window is cut by them)
     const bays = drawWalls(B, D2, K, walls, baseY, top, HF, false);
     for (const d of made || []) {
       const W = d.W, x = W.x0 + W.ux * d.s, z = W.z0 + W.uz * d.s, y = Math.max(baseY, terrainHeight(x + W.ox * 1.5, z + W.oz * 1.5)), big = !house && top - y > 4.6;
@@ -1336,6 +1336,7 @@ export function* buildTileSteps(t) {
   Object.assign(has, dataLines(t, junk, solid, solidB, lotB));
   yield;
   yield* buildBuildings(t, bB, boxes, foot, sB, gB, junk, { glowB, litB, namesB, solidB, lotB, newK, bigBoxes, yards, dealers, has, solid, posts, doors });
+  if (doors) markBuilt(t.ox + 1, t.oz + 1);
   const lights = [...lightsMapped, ...streetLights(t, junk, lightsMapped)];
   parkingDetail(t, markB, lights, junk, bigBoxes, dealers, solidB);
   yield;

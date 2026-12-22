@@ -19,7 +19,7 @@ import { makeBox, addBoxes, removeBoxes } from './city/collide.js';
 import { letterbox, rollFrame, std, tex } from './cutscene.js';
 import { opening, through } from './doorway.js';
 import { planIn, planOut, driver, setOn } from './drivepath.js';
-import { doorsDrawn } from './city/doors.js';
+import { doorsDrawn, doorsBuilt } from './city/doors.js';
 
 // main.js fills this: { lock(): drop held keys and the mouse, fade(on), pose(x, y, z, h, speed, dt): the player on foot,
 // seat(v, dt): the driver at the wheel, place(x, y, z, h), done(h): the camera back behind you facing h, myCar(),
@@ -65,7 +65,7 @@ function face(x, z, dx, dz, max) {
 }
 // the front door: on the wall straight ahead of the listing's door spot (p.h faces into the building)
 function frontSpot(p) {
-  const [px, pz] = fwd(p.h), own = doorsDrawn('front', p.x, p.z, 9).find((d) => d.nx * px + d.nz * pz < -0.4); // (p.h faces in)
+  const [px, pz] = fwd(p.h), own = doorsDrawn('front', p.x, p.z, 11).find((d) => d.nx * px + d.nz * pz < -0.4); // (p.h faces in)
   if (own) return { ...own, h: Math.atan2(own.nx, own.nz), gy: own.y, own };
   let f = null;
   for (const da of [0, 0.35, -0.35, 0.7, -0.7]) {
@@ -202,7 +202,8 @@ function door(e) { if (e && e.mesh && e.open !== e.shown) { e.mesh.set(e.open); 
 function fixtures(p) {
   let f = fix.get(p.id);
   if (f) return f;
-  if (!W.tiles.has(`${Math.floor(p.x / 200)}_${Math.floor(p.z / 200)}`)) return null;
+  const near = [[p.x, p.z], ...(p.car ? [p.car] : [])].flatMap(([x, z]) => [[x - 14, z - 14], [x + 14, z - 14], [x - 14, z + 14], [x + 14, z + 14]]);
+  if (near.some(([x, z]) => W.tiles.has(`${Math.floor(x / 200)}_${Math.floor(z / 200)}`) !== doorsBuilt(x, z) || !W.tiles.has(`${Math.floor(p.x / 200)}_${Math.floor(p.z / 200)}`))) return null; // (its buildings aren't built in full yet: which door is the real one isn't known)
   f = { p, front: null, gar: null };
   const fs = frontSpot(p);
   if (fs) { fs.cam = camSide(fs, 4.4, 2.6, 1.7); f.front = { spot: fs, mesh: buildFront(p, fs), open: 0, want: 0, shown: -1 }; door(f.front); }

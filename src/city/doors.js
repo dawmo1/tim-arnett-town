@@ -18,6 +18,10 @@ import { regionsIn } from '../regions/index.js';
 // porch's depth), b (which building), det (a garage standing by itself) }
 const drawn = new Map();
 export function noteDoor(d) { drawn.set(`${d.kind}${d.x.toFixed(1)}_${d.z.toFixed(1)}`, d); }
+// has the tile there been built in full (its doors known)?
+const built = new Set(), key = (x, z) => `${Math.floor(x / 200)}_${Math.floor(z / 200)}`;
+export const doorsBuilt = (x, z) => built.has(key(x, z));
+export const markBuilt = (x, z) => built.add(key(x, z));
 export function doorsDrawn(kind, x, z, r) { const L = []; for (const d of drawn.values()) if (d.kind === kind && Math.hypot(d.x - x, d.z - z) < r) L.push(d); return L.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)); }
 // the properties whose doors could be on a building in this box
 export function propsNear(x0, z0, x1, z1, m = 45) { const L = []; for (const r of regionsIn(x0 - m, z0 - m, x1 + m, z1 + m)) for (const p of r.props || []) if (p.tier !== 'hangar' && p.x > x0 - m && p.x < x1 + m && p.z > z0 - m && p.z < z1 + m) L.push(p); return L; }
