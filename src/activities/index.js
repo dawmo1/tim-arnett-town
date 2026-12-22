@@ -223,7 +223,7 @@ export function bowlDone(score, frames = 10) { // (house prizes and the best gam
 }
 export function batDone(score, n) { // (the round's average: feet a pitch, homers and fast pitches count for more; prizes from 10 pitches)
   const rec = record('bat', score);
-  return { pay: payOut('bat', Math.round(tier(score, [[300, 400], [240, 250], [180, 120], [120, 50]]) * (n / 10) ** 0.5), `Batting cage: ${score}`), rec };
+  return { pay: payOut('bat', Math.round(tier(score, [[380, 400], [300, 250], [220, 120], [150, 50]]) * (n / 10) ** 0.5), `Batting cage: ${score}`), rec };
 }
 export function pullDone(feet, full) {
   const rec = record('pull', feet);

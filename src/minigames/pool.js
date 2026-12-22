@@ -17,7 +17,7 @@ export default function pool(ctx) {
   const loc = (x, y) => sport.poolXZ(x, y), W = (lx, y, lz) => [T.x + lx * c0 + lz * s0, T.y + y, T.z - lx * s0 + lz * c0], head = (a) => a + T.ry; // (a shot's angle: cos along the table, sin across it)
   const g = new THREE.Group(); g.position.set(T.x, T.y, T.z); g.rotation.y = T.ry; st.add(g); for (const m of T.idle || []) m.visible = false;
   const meshes = Array.from({ length: 16 }, (_, n) => { const m = sport.poolBall(n); m.quaternion.random(); g.add(m); return m; });
-  const cueM = sport.cue(); cueM.rotation.order = 'YXZ'; cueM.visible = false; g.add(cueM); const ln = st.strokes(g);
+  const cueM = sport.cue(); cueM.rotation.order = 'YXZ'; cueM.visible = false; g.add(cueM); const stood = [0, 1].map((i) => { const m = sport.cue(i ? 0x1b3f8f : 0x5a1a14); m.rotation.set(Math.PI / 2 + 0.06, 0, 0); m.visible = false; g.add(m); return m; }); // (and the two stood on their butts while somebody waits) const ln = st.strokes(g);
   const tray = el('div', 'mg-tray'), spinEl = el('div', 'mg-spin', '<b></b><small>Spin</small>'), met = st.meter(ctx, 'Power'); ctx.body.append(tray, spinEl); spinEl.hidden = true;
   let balls = rack(), phase = 'setup', turn = 0, breaker = 0, groups = [null, null], isBreak = true, stake = 0, gen = 0, rollT = 0, ang = 0, power = 0, firstHit = null, potted = [], ai = null, tt = 0, lastSnd = 0, holdT = 0;
   let rv = null, idx = 0, w = null, high = false, tilt = 0.42, sx = 0, sy = 0, hand = [L * 0.2, H / 2], card = null, strike = -1, sinking = [], lastAng = 0;
@@ -27,13 +27,14 @@ export default function pool(ctx) {
   function stand(x, y, a) { const [bx, bz] = loc(x, y), dx = Math.sin(a), dz = Math.cos(a); let t = 0.72; for (; t < 3; t += 0.05) { const px = bx - dx * t, pz = bz - dz * t; if (Math.abs(px) > 0.76 + 0.3 || Math.abs(pz) > 1.315 + 0.3) break; } return [bx - dx * t, bz - dz * t, t]; }
   const WAIT = [[1.35, 1.75], [-1.35, 1.75], [1.35, -1.75], [-1.35, -1.75]].filter(([x, z]) => !o.clear || o.clear(...(([a, , b]) => [a, b])(W(x, 0, z))));
   const SD = o.side ?? 1; WAIT.sort((a, b) => Math.sign(a[0] * SD) - Math.sign(b[0] * SD)); // (across from the wide camera first)
-  const waitAt = (isMe) => WAIT[isMe ? 1 : 0] || WAIT[0] || [isMe ? 1.35 : -1.35, 1.75]; // (never both on one spot)
-  function rest(isMe) { const [x, z] = waitAt(isMe), [a, , b] = W(x, 0, z), h = Math.atan2(T.x - a, T.z - b); if (isMe) { st.placeMe(a, b, h); st.pose('cueStand'); } else if (w) { st.rivalAt(w, a, b, h); st.rivalPose(w, 'cueStand', 0, 1, 'cue'); } }
+  const waitAt = (isMe) => WAIT[isMe ? 1 : 0] || (WAIT[0] ? [WAIT[0][0] * 0.45, WAIT[0][1] * 1.12] : [isMe ? 1.35 : -1.35, 1.75]); // (never both on one spot)
+  function rest(isMe) { const [x, z] = waitAt(isMe), [a, , b] = W(x, 0, z), h = Math.atan2(T.x - a, T.z - b); const m = stood[isMe ? 0 : 1], lh = h - T.ry, sx2 = x + Math.sin(lh) * 0.36 - Math.cos(lh) * 0.14, sz2 = z + Math.cos(lh) * 0.36 + Math.sin(lh) * 0.14, at = (y) => { const q = W(sx2, y, sz2); return { x: q[0], y: q[1], z: q[2] }; }, ik = { R: at(1.2), L: at(1.02) }; m.position.set(sx2, 1.462, sz2 - 0.09); m.visible = isMe || !!w;
+    if (isMe) { st.placeMe(a, b, h); st.pose('cueStand', 0, 1, 'none', ik); } else if (w) { st.rivalAt(w, a, b, h); st.rivalPose(w, 'cueStand', 0, 1, null, ik); } }
   function wide(rate = 2.5) { const s = o.side ?? 1; st.view(W(1.62 * s, 1.94, 0), W(-0.1 * s, BED - 0.1, 0), 62, rate); }
   function takeAim(isMe, k) { // the body down on the shot, its hands on the cue
     const [x, z, t] = stand(cue().x, cue().y, ang), [a, , b] = W(x, 0, z), h = head(ang), [bx, bz] = loc(cue().x, cue().y), dx = Math.sin(ang), dz = Math.cos(ang), pull = pullOf(), P = (d, y) => { const q = W(bx - dx * d, y, bz - dz * d); return { x: q[0], y: q[1], z: q[2] }; };
     const back = clamp(t - 0.12, 0.62, 1.3) + pull, ik = { L: P(Math.max(0.24, Math.min(0.42, t - 0.4)), BED + 0.05), R: P(back, BED + 0.06 + back * 0.09) }; // (the bridge hand on the cloth or the rail)
-    if (isMe) { st.placeMe(a, b, h); st.pose('cueAim', k, 1, 'none', ik); } else { st.rivalAt(w, a, b, h); st.rivalPose(w, 'cueAim', k, 1, null, ik); }
+    stood[isMe ? 0 : 1].visible = false; if (isMe) { st.placeMe(a, b, h); st.pose('cueAim', k, 1, 'none', ik); } else { st.rivalAt(w, a, b, h); st.rivalPose(w, 'cueAim', k, 1, null, ik); }
   }
   const pullOf = () => (strike >= 0 ? 0.02 + 0.24 * power * (1 - strike) - 0.1 * strike : 0.02 + 0.24 * power);
   function setCue(on) { cueM.visible = on; if (!on) return; const [bx, bz] = loc(cue().x, cue().y), d = R * PU + 0.004 + pullOf(), dx = Math.sin(ang), dz = Math.cos(ang), ox = -dz * sx * R * PU * 0.5, oz = dx * sx * R * PU * 0.5; cueM.position.set(bx - dx * d + ox, BED + R * PU * (1 + sy * 0.5) + d * 0.09, bz - dz * d + oz); cueM.rotation.set(-0.09, ang + Math.PI, 0); }

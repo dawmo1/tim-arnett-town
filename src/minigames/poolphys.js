@@ -80,7 +80,7 @@ export function segDist(px, py, ax, ay, bx, by) {
 }
 
 
-export const typeOf = (n) => (n === 8 ? 'eight' : n < 8 ? 'solid' : 'stripe');
+export const typeOf = (n) => (n === 0 ? 'cue' : n === 8 ? 'eight' : n < 8 ? 'solid' : 'stripe');
 const blocked = (balls, ax, ay, bx, by, skip) => balls.some((o) => !o.in && !skip.includes(o) && segDist(o.x, o.y, ax, ay, bx, by) < 2 * R - 0.05);
 // the easiest pot from (cx, cy) on a ball that legal() allows: { ang, power, score } or null
 export function bestShot(balls, cx, cy, legal) {

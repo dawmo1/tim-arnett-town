@@ -83,4 +83,6 @@ export function near(me) {
   return null;
 }
 export const busy = () => playing;
+// tools/look-check.cjs: the inside built at once, away from its hall
+export function lookRoom() { const old = S, H = { y: 0 }; for (const _ of steps(H)) void _; const r = S; S = old; removeBoxes(OWNER); return { group: r.g }; }
 export const blips = () => [{ x: HALL.door.x, z: HALL.door.z + 2, type: 'bowl', name: HALL.n }];

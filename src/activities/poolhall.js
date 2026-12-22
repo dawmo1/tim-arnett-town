@@ -37,7 +37,7 @@ export function build() {
   if (R) return R; const y = W.groundHeight(DOOR.x, DOOR.z) - DEPTH, owner = 'act-poolhall', boxes = [], PI = Math.PI, g = new THREE.Group(); g.position.set(DOOR.x, y, DOOR.z); C.scene.add(g);
   const solid = (x, z, sx, sz, h) => boxes.push(makeBox(DOOR.x + x, DOOR.z + z, 1, 0, sx / 2, sz / 2, y - 1, h + 1)), F = new Fit(), rnd = seed(31), RM = { x: DOOR.x, y, z: DOOR.z, rot: 0 }, WX = HW - 0.15, D = HD - 0.15, spots = [], seats = [], WOOD = 0x6b4026;
   solid(0, -HD, HW * 2, 0.3, CH); solid(0, HD, HW * 2, 0.3, CH); solid(-HW, 0, 0.3, HD * 2, CH); solid(HW, 0, 0.3, HD * 2, CH); const at = (x, z) => ({ x: DOOR.x + x, z: DOOR.z + z });
-  F.shell({ w: WX * 2, d: D * 2, h: CH, floor: ['woodFloor', 0xa87848], sides: 'nsew', wall: { all: ['plaster', 0x9a5a48], n: ['brick', 0xb98468] }, ceil: ['ceiling', 0x57504a], base: ['wood', 0x2a1810], dado: [1.05, 'wood', WOOD, undefined, ['wood', 0x2a1810]] });
+  F.shell({ w: WX * 2, d: D * 2, h: CH, floor: ['woodFloor', 0xa87848], sides: 'nsew', wall: { all: ['plaster', 0x9a5a48], n: ['brick', 0xb98468] }, ceil: ['ceiling', 0xc4b8a8], base: ['wood', 0x2a1810], dado: [1.05, 'wood', WOOD, undefined, ['wood', 0x2a1810]] });
   F.sheet([TX[0] - 2.4, 0.007, TZ[1] + 2.5], [TX[3] - TX[0] + 4.8, 0, 0], [0, 0, -(TZ[1] - TZ[0] + 5)], 'carpetDeep', 0x2c5a44);
   // the tables, each under its own lamp, with the balls racked
   TZ.forEach((z, r) => TX.forEach((x, i) => { const T = fsp.playTable(Fit, F, g, RM, x, z, 0, [0x1c6a3e, 0x1f4f8f, 0x1c6a3e, 0x7a1b26][(i + r) % 4], { wood: r ? 0x5a3018 : 0x3a2014 }); fs.poolLamp(F, x, z, CH, 2.0); F.lamp(x, 1.9, z, 0xffe6bc, 1.2, 2.2); solid(x, z, 1.5, 2.62, 0.9); spots.push({ ...at(x, z), r: 2.1, act: 'pool', table: T, list: LEAGUE.pool, ladder: true }); }));
@@ -61,7 +61,7 @@ export function build() {
   F.done(g, { amb: 0.8 }); addBoxes(owner, boxes);
   const bar = makeCharacter([0xc68642, 0x212121, 0x263238, 0x1b1b1b, 8 | 64]); g.add(bar.g); placeCharacter(bar, WX - 1.5, 0, 0.4, -PI / 2); const clerk = { ch: bar, x: DOOR.x + WX - 1.5, z: DOOR.z + 0.4, lx: WX - 1.5, lz: 0.4, h: -PI / 2, pose: 'stand', y };
   folk = seats.map(([x, z, h, pose]) => { if (rnd() < 0.2) return null; const w = addScripted('bar', DOOR.x + x, DOOR.z + z, h); w.mode = 'fixed'; w.fixed = { x: DOOR.x + x, z: DOOR.z + z, h, pose, lines: LINES }; w.floorY = y; return w; }).filter(Boolean);
-  R = { kind: 'poolhall', under: true, store: { name: DOOR.n, alarmed: false, alarm: false, progress: 0, cooldown: 0, juke: [11.4, -D + 0.4] }, group: g, owner, people: [clerk], spots, x: DOOR.x, y, z: DOOR.z, w: HW * 2, d: HD * 2, cs: 1, sn: 0, exit: { x: DOOR.x, z: DOOR.z + HD - 1.2 }, ceil: CH - 0.2, half: [HW, HD], lx: DOOR.x, ly: 3.2, lz: DOOR.z, light: [0xfff0dc, 18],
+  R = { kind: 'poolhall', under: true, store: { name: DOOR.n, alarmed: false, alarm: false, progress: 0, cooldown: 0, juke: [11.4, -D + 0.4] }, group: g, owner, people: [clerk], spots, x: DOOR.x, y, z: DOOR.z, w: HW * 2, d: HD * 2, cs: 1, sn: 0, exit: { x: DOOR.x, z: DOOR.z + HD - 1.2 }, ceil: CH - 0.2, half: [HW, HD], lx: DOOR.x, ly: 2.3, lz: DOOR.z, light: [0xfff0dc, 18],
     onLeave() { removeBoxes(owner); for (const w of folk || []) dropScripted(w); folk = null; disposeCharacter(bar); g.parent?.remove(g); g.traverse((o) => { if (o.isMesh && !o.userData.shared) o.geometry.dispose(); }); board.dispose(); board = null; R = null; } };
   return R;
 }

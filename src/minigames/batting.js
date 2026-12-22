@@ -18,14 +18,16 @@ export function carry(mph, la) { let v = mph * 0.447, a = la * Math.PI / 180, x 
 // the swing: err = bat's time - ball's (s), dx / dy = ball minus sweet spot (m) -> null (a miss) or what comes off the bat
 export function contact(err, dx, dy, mph, hand = 1) {
   const W = 0.085, q1 = 1 - (err / W) ** 2, d = Math.hypot(dx / 0.21, dy / 0.12), q2 = 1 - d * d; if (q1 <= 0 || q2 <= 0) return null;
-  const q = Math.pow(q1, 0.7) * Math.pow(q2, 0.6), ev = 48 + 55 * q + mph * 0.1 * q, la = 13 + (dy / 0.12) * 52 + gauss() * 3, sp = hand * (err / W) * 62 + gauss() * 3; // (dy > 0: the bat went under it; late = the other field)
+  const q = Math.pow(q1, 0.7) * Math.pow(q2, 0.6), ev = 45 + 51 * q + mph * 0.1 * q, la = 13 + (dy / 0.12) * 52 + gauss() * 3, sp = hand * (err / W) * 62 + gauss() * 3; // (dy > 0: the bat went under it; late = the other field)
   return { q, ev, la, sp, foul: Math.abs(sp) > 45 || la > 72 || la < -35, ft: la < -4 ? Math.max(20, ev * 0.9 + la * 2) : carry(ev, la) };
 }
 const wall = (sp) => 330 + 70 * Math.cos(sp * 2 * Math.PI / 180); // the fence: 330 ft down the lines, 400 in the middle
 
-registerProp('slugger', ['handR', [0, -0.085, 0.015], [Math.PI / 2, 0, 0]], () => { // a maple bat: the hands near the knob, the barrel along the weapon frame's +y
+const slugger = () => { // a maple bat along its own +y: the hands near the knob, the sweet spot 0.55 m on
   const g = sport.tint(new THREE.LatheGeometry([[0.001, -0.17], [0.024, -0.168], [0.025, -0.155], [0.0135, -0.145], [0.0125, -0.05], [0.0135, 0.12], [0.02, 0.28], [0.031, 0.46], [0.0335, 0.56], [0.0335, 0.655], [0.026, 0.675], [0.001, 0.68]].map(([r, y]) => new THREE.Vector2(r, y)), 18), (x, y) => (y < 0.1 ? 0x17181a : y > 0.36 && y < 0.4 ? 0xc62828 : 0xc99a5b)); const m = new THREE.Mesh(g, sport.sportMat); m.castShadow = true; return m;
-});
+};
+// the bat's way through a swing: when (in REACHes after the click), where the hands are (x, y, d), where the bat points
+const PATH = [[0, [-0.5, 1.36, -0.2], [-0.22, 0.86, -0.46]], [0.5, [-0.46, 1.14, -0.02], [0.05, 0.1, -1]], [1, null, null], [1.5, [-0.38, 1.12, 0.4], [0.25, 0.2, 0.95]], [2.3, [-0.52, 1.36, 0.34], [-0.75, 0.5, 0.3]], [3.4, [-0.6, 1.42, 0.26], [-0.62, 0.5, -0.6]]];
 registerProp('helmet', ['head', [0, 0.085, 0.005], [0, 0, 0]], () => {
   const c = 0x14305e, dome = sport.tint(new THREE.SphereGeometry(0.128, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(0.96, 1.02, 1.1), c), brim = sport.tint(new THREE.CylinderGeometry(0.105, 0.105, 0.008, 24, 1, false, -1.1, 2.2).scale(1, 1, 1.25).translate(0, -0.005, 0.075), c), ear = sport.tint(new THREE.SphereGeometry(0.052, 14, 10).scale(0.35, 1.25, 1).translate(0.116, -0.065, 0.005), c);
   const m = new THREE.Mesh(sport.join([dome, brim, ear]), sport.sportMat); m.castShadow = true; return m;
@@ -35,10 +37,16 @@ export default function batting(ctx) {
   const o = ctx.opts, C = o.cage, dx = Math.sin(C.a), dz = Math.cos(C.a), W = (x, y, d) => [C.x - dz * x + dx * d, C.y + y, C.z + dx * x + dz * d], D = C.d || 14; // (x to the catcher's right, d towards the machine)
   const g = new THREE.Group(); g.position.set(C.x, C.y, C.z); g.rotation.y = C.a + Math.PI; st.add(g); const ln = st.strokes(g);
   const ball = new THREE.Mesh(sport.tint(new THREE.SphereGeometry(0.0375, 18, 12), 0xf2d21c), sport.sportMat), lamp = new THREE.Mesh(sport.tint(new THREE.SphereGeometry(0.07, 12, 8), 0xffffff), new THREE.MeshBasicMaterial({ color: 0xff3a2a })); ball.visible = false; ball.castShadow = true; st.add(ball); lamp.position.set(...W(0.42, 1.62, D - 0.35)); st.add(lamp);
+  const bat = slugger(), UP = new THREE.Vector3(0, 1, 0), bd = new THREE.Vector3(); g.add(bat);
+  function hold(k, act, ak) { // k along PATH: the bat there, both hands on it
+    let i = 1; while (i < PATH.length - 1 && k > PATH[i][0]) i++; const A = PATH[i - 1], B = PATH[i], u = clamp((k - A[0]) / (B[0] - A[0]), 0, 1), aim = [ax * 0.4 + 0.12, ay, 0.35], hit = [-0.36, 0.3 + ay * 0.72, 0.24], h0 = A[1] || hit, h1 = B[1] || hit, tw2 = k === 0 ? Math.sin(tw * 3.1) * 0.05 : 0, dir = (q) => q || [aim[0] - hit[0], aim[1] - hit[1], aim[2] - hit[2]], n0 = dir(A[2]), n1 = dir(B[2]), l0 = Math.hypot(...n0), l1 = Math.hypot(...n1), P0 = [0, 1, 2].map((j) => h0[j] + (h1[j] - h0[j]) * u), Q = [0, 1, 2].map((j) => n0[j] / l0 * (1 - u) + n1[j] / l1 * u);
+    bat.position.set(P0[0] * lefty, P0[1], -P0[2]); bd.set((Q[0] + tw2) * lefty, Q[1], -Q[2] - tw2).normalize(); bat.quaternion.setFromUnitVectors(UP, bd);
+    const at2 = (s) => { const w = W(P0[0] * lefty + bd.x * s - 0.045 * lefty, P0[1] + bd.y * s - 0.02, P0[2] - bd.z * s); return { x: w[0], y: w[1], z: w[2] }; }; st.pose(act, ak, 1, 'none', { R: at2(0.03), L: at2(-0.09) });
+  }
   const map = el('canvas', 'mg-park'), info = el('div', 'mg-bat'); map.width = 300; map.height = 230; ctx.body.append(map, info); map.hidden = info.hidden = true;
   let phase = 'setup', card = null, n = 0, N = 10, sp = SP[0], hits = [], ax = 0, ay = 0.85, t = 0, P = null, swing = -1, tw = 0, fly = null, lefty = 1;
   const stand = () => { const [a, , b] = W(-0.72 * lefty, 0, 0.12); st.placeMe(a, b, C.a - Math.PI / 2 * lefty); }, look = (r) => st.view(W(0.5 * lefty, 1.58, -1.98), W(-0.06, 0.95, 4), 58, r);
-  stand(); look(0); st.pose('batUp', 0, 1, 'slugger'); menu();
+  stand(); look(0); hold(0, 'batUp', 0); menu();
   function menu() {
     phase = 'setup'; map.hidden = info.hidden = true; ball.visible = false; ln.begin().end(); ctx.keys('');
     card = st.setup(ctx, 'Batting cage', [{ id: 's', label: 'Pitches', i: 1, opts: SP }, { id: 'n', label: 'Round', i: 0, opts: [10, 15, 20].map((v) => ({ t: `${v} pitches`, v })) }], { go: `Step in · ${money(TOKEN)} token`, note: () => `Longest hit: ${best('batft') ?? '-'}${best('batft') ? ' ft' : ''} · best round: ${best('bat') ?? '-'}` }); card.p.then((v) => { card = null; if (!ctx.charge(TOKEN)) { ctx.say(`A token is ${money(TOKEN)}`, 'bad'); return menu(); } sfx.coin(); sp = SP.find((q) => q.v === v.s); N = v.n; n = 0; hits = []; map.hidden = info.hidden = false; helmet(true); draw(); next(1.6); ctx.keys('<kbd>Mouse</kbd> <kbd>Arrows</kbd> Move the bat <kbd>Click</kbd> / <kbd>Space</kbd> Swing'); ctx.say('Watch the light: green, and it throws', '', 3000); });
@@ -56,7 +64,7 @@ export default function batting(ctx) {
   }
   const score = () => Math.round(hits.reduce((a, h) => a + (h.ft + (h.hr ? 60 : 0)) * h.k, 0) / Math.max(1, hits.length));
   function over() {
-    phase = 'over'; const s = score(), hr = hits.filter((h) => h.hr).length, far = Math.max(0, ...hits.map((h) => h.ft)), got = o.done?.(s, N) || {}; if (got.pay) ctx.paid(got.pay); draw(); ball.visible = false; ln.begin().end(); st.shout(ctx, String(s), 'Round score', got.pay ? 'good' : ''); ctx.say(`${hr} home run${hr === 1 ? '' : 's'}, longest ${far} ft${got.rec ? ' · best round yet' : ''}${got.pay ? ` · prize <b class="mg-money">${money(got.pay)}</b>` : ''}`, got.pay ? 'good' : ''); got.pay && sfx.jackpot(); ctx.keys('<kbd>Space</kbd> Another round <kbd>Esc</kbd> Leave'); st.pose('batUp', 0, 1, 'slugger');
+    phase = 'over'; const s = score(), hr = hits.filter((h) => h.hr).length, far = Math.max(0, ...hits.map((h) => h.ft)), got = o.done?.(s, N) || {}; if (got.pay) ctx.paid(got.pay); draw(); ball.visible = false; ln.begin().end(); st.shout(ctx, String(s), 'Round score', got.pay ? 'good' : ''); ctx.say(`${hr} home run${hr === 1 ? '' : 's'}, longest ${far} ft${got.rec ? ' · best round yet' : ''}${got.pay ? ` · prize <b class="mg-money">${money(got.pay)}</b>` : ''}`, got.pay ? 'good' : ''); got.pay && sfx.jackpot(); ctx.keys('<kbd>Space</kbd> Another round <kbd>Esc</kbd> Leave'); swing = -1;
   }
   function draw() {
     const c = map.getContext('2d'), w = 300, h = 230, X = 150, Y = 214, k = 0.46; c.clearRect(0, 0, w, h); c.fillStyle = 'rgba(6,14,10,.82)'; c.fillRect(0, 0, w, h); const pt = (sp2, ft) => { const a = sp2 * Math.PI / 180; return [X + Math.sin(a) * ft * k, Y - Math.cos(a) * ft * k]; };
@@ -71,14 +79,14 @@ export default function batting(ctx) {
   return {
     get dbg() { return { phase, t, P, ax, ay, hits, aim: (x, y) => { ax = x; ay = y; } }; },
     frame(dt) {
-      tw += dt; ctl.frame(dt); if (phase === 'setup') return; const was = t; t += dt;
+      tw += dt; ctl.frame(dt); if (phase === 'setup') { hold(0, 'batUp', 0); return; } t += dt;
       if (phase === 'wait') { lamp.material.color.setHex(t > -0.55 ? 0x38ff5a : 0xff3a2a); if (t >= 0) { phase = 'pitch'; sfx.thud(); } }
       if (phase === 'pitch') { const u = t / P.T, p = at(Math.min(u, 1)); if (u > 1) p[2] -= (u - 1) * P.T * (D / P.T); ball.visible = true; ball.position.set(...W(...p)); ball.rotation.x += dt * 30; if (p[2] < -1.4) { ball.visible = false; sfx.rail(0.5); done(); } }
-      if (swing >= 0) { const s0 = swing; swing += dt; if (s0 < REACH && swing >= REACH && phase === 'pitch') { const back = swing - REACH; t -= back; resolve(); if (phase === 'pitch') t += back; } st.pose('batSwing', Math.min(1, swing < REACH ? 0.36 * swing / REACH : 0.36 + (swing - REACH) * 1.6), 1, 'slugger'); if (swing > 0.9) swing = phase === 'wait' ? -1 : 0.9; }
-      else st.pose('batUp', phase === 'pitch' ? Math.min(1, t / P.T * 1.3) : 0, 1, 'slugger');
+      if (swing >= 0) { const s0 = swing; swing += dt; if (s0 < REACH && swing >= REACH && phase === 'pitch') { const back = swing - REACH; t -= back; resolve(); if (phase === 'pitch') t += back; } hold(swing / REACH, 'batSwing', Math.min(1, swing < REACH ? 0.36 * swing / REACH : 0.36 + (swing - REACH) * 1.6)); if (swing > 0.9) swing = phase === 'wait' ? -1 : 0.9; }
+      else hold(0, 'batUp', phase === 'pitch' ? Math.min(1, t / P.T * 1.3) : 0);
       if (phase === 'flight') { fly.t += dt; const f = fly; if (!f.net) { for (let i = 0; i < 3; i++) f.p[i] += f.v[i] * dt; f.v[1] -= 9.8 * dt; if (Math.abs(f.p[0]) > 1.95 || f.p[1] > 3.45 || f.p[2] > D + 0.4) { f.net = true; f.p[0] = clamp(f.p[0], -1.95, 1.95); f.p[1] = Math.min(3.45, f.p[1]); f.p[2] = Math.min(D + 0.4, f.p[2]); f.v = [-f.v[0] * 0.05, f.v[1] * 0.04, -f.v[2] * 0.05]; sfx.thud(); } else if (f.p[1] < 0.04) { f.p[1] = 0.04; f.v[1] = Math.abs(f.v[1]) * 0.4; f.v[2] *= 0.8; } } else { f.v[1] -= 9.8 * dt; for (let i = 0; i < 3; i++) f.p[i] += f.v[i] * dt; if (f.p[1] < 0.04) { f.p[1] = 0.04; f.v[1] = 0; f.v[0] *= 0.95; f.v[2] *= 0.95; } } ball.position.set(...W(...f.p)); if (fly.t > 0.75) done(); }
       if (phase === 'after' && t > 1.7) next(0.9 + Math.random() * 0.6);
-      stand(); look(8); aim(); void was;
+      stand(); look(8); aim();
     },
     key(e) { if (card) return card.key(e); if (phase === 'over' && (e.code === 'Space' || e.key === 'Enter')) { menu(); return true; } return ctl.key(e); }, keyup(e) { ctl.keyup(e); },
     close() { ctl.off(); helmet(false); lamp.material.dispose(); },
