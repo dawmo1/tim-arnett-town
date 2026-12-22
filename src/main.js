@@ -2905,10 +2905,11 @@ function handPos() {
   return { x: me.x + Math.sin(me.h) * 0.6 - Math.cos(me.h) * 0.35, y: me.y + 1.35, z: me.z + Math.cos(me.h) * 0.6 + Math.sin(me.h) * 0.35 };
 }
 // In a school's circle (schoolzone.js): weapons away and kept away, in vehicles too; what you held comes back outside.
-let inSchool = null, schoolGun = 0, schoolT = 0;
+let inSchool = null, schoolGun = 0, schoolT = 0, schoolAt = 0;
 function schoolTick(dt) {
+  const now = performance.now(), gone = Math.min(2000, now - schoolAt); schoolAt = now;
   if (STORY || !net.online) { inSchool = null; return; }
-  if (inSchool && combatUntil) { combatUntil += dt * 1000; try { localStorage.setItem(CL_KEY, String(combatUntil)); } catch { /* private mode */ } } // (the combat clock stands still)
+  if (inSchool && combatUntil) { combatUntil += gone; try { localStorage.setItem(CL_KEY, String(combatUntil)); } catch { /* private mode */ } } // (the combat clock stands still)
   if (inSchool) { if (me.weapon !== 0) selectWeapon0(); if (me.veh) mouseDown = false; aiming = false; }
   if ((schoolT -= dt) > 0) return; schoolT = 0.2;
   const b = me.veh || me, z = !interior.room && !me.dead && (b.alt ?? 0) < 120 && b.y < W.groundHeight(b.x, b.z) + 120 ? schoolzone.at(b.x, b.z) : null;
