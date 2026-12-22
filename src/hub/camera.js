@@ -20,6 +20,7 @@ import * as snap from '../snap.js';
 import { adm } from '../admin.js';
 import * as drugs from '../drugs.js';
 import * as gunbench from '../gunbench.js';
+import * as stage from '../minigames/stage.js';
 
 let C, story, WEAPONS, camera, followSun, vehicles, remotes, me, keys, lockPos, seatPos, vehRay;
 export function initCamera(c) {
@@ -88,6 +89,7 @@ export function updateCamera(dt) {
     camera.lookAt(spec.x, ty, spec.z); followSun(spec.x, spec.y, spec.z); return;
   } else if (adm.spectate && !net.players[adm.spectate]) { adm.spectate = null; ui.addFeed('Spectate ended: they left'); }
   if (snap.camera(camera, dt, C.camYaw, C.camPitch)) { followSun(me.x, me.y, me.z); return; } // (Instasnap: from the eyes, or a selfie)
+  if (stage.cam(camera, dt)) { followSun(me.x, me.y, me.z); return; } // bowling, darts, pool, the batting cage: the game's own camera
   if (gunbench.cam(camera, dt)) { me.ch.g.visible = false; followSun(me.x, me.y, me.z); return; } // the gunsmith bench: the camera on the gun
   if (garage.shopCam(camera, dt) || modshop.cam(camera) || propcut.cam(camera) || story.cam(camera)) { followSun(me.veh ? me.veh.x : me.x, me.y, me.veh ? me.veh.z : me.z); return; } // Arnett Auto orbit
   const spd = me.veh ? Math.abs(me.veh.speed) : 0;

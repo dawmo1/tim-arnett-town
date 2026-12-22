@@ -684,6 +684,8 @@ export const BLIP_TYPES = {
   fish: { name: 'Fishing spot', color: '#2b9fd9', icon: ICON.text('F'), tier: 1 },
   golf: { name: 'Golf', color: '#3fae4a', icon: ICON.text('G'), tier: 1 },
   bowl: { name: 'Bowling', color: '#ff3fa4', icon: ICON.text('B'), tier: 1 },
+  poolhall: { name: 'Pool hall', color: '#1f9d63', icon: ICON.text('8'), tier: 1 },
+  bat: { name: 'Batting cages', color: '#e0a21b', icon: ICON.text('C'), tier: 1 },
   drivein: { name: 'Drive-in movie', color: '#7a4cff', icon: ICON.text('M'), tier: 1 },
   pull: { name: 'Tractor pull', color: '#c9861a', icon: ICON.text('T'), tier: 1 },
   trap: { name: 'Trap shooting', color: '#b8502c', icon: ICON.gun, tier: 1 },

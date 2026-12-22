@@ -1,211 +1,96 @@
-// Darts: 301 straight out against a bar regular. Your aim wobbles (more when you're drunk);
-// hold Shift or the right mouse button to steady your hand for a moment. Three darts a turn.
-import { canvas, el, money, sfx, gauss, clamp, sleep, PD, BC } from './core.js';
-// loaded lazily so the pure game logic can be checked under node (selftest.mjs) without three.js
-let drunk = { lvl: 0 };
-import('../drunk.js').then((m) => { drunk = m.drunk; }).catch(() => {});
-
-export const ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
-// board radii in mm (regulation)
-const BULL = 6.35, OUTER_BULL = 15.9, TR_IN = 99, TR_OUT = 107, DB_IN = 162, DB_OUT = 170, EDGE = 225;
-export function scoreAt(x, y) { // mm from the centre, y down
-  const d = Math.hypot(x, y);
-  if (d <= BULL) return { pts: 50, label: 'BULL' };
-  if (d <= OUTER_BULL) return { pts: 25, label: '25' };
-  if (d > DB_OUT) return { pts: 0, label: 'MISS' };
-  const deg = ((Math.atan2(x, -y) * 180) / Math.PI + 360 + 9) % 360, n = ORDER[Math.floor(deg / 18)];
-  if (d >= TR_IN && d <= TR_OUT) return { pts: n * 3, label: 'T' + n };
-  if (d >= DB_IN) return { pts: n * 2, label: 'D' + n };
-  return { pts: n, label: String(n) };
-}
-const NPCS = [['Big Mike', 15], ['Darlene', 13], ['Quad City Kenny', 11], ['Old Walt', 17], ['Trish', 14]];
-
-const S = 560, C = S / 2, K = 245 / EDGE; // px per mm
-const toPx = (x, y) => [C + x * K, C + y * K];
-const segPoint = (n, r) => { const a = (ORDER.indexOf(n) * 18 * Math.PI) / 180; return [Math.sin(a) * r, -Math.cos(a) * r]; };
-
-function drawBoard() {
-  const [c, g] = canvas(S, S);
-  g.fillStyle = '#111'; g.beginPath(); g.arc(C, C, EDGE * K, 0, 7); g.fill();
-  const ring = (r0, r1, a0, a1, col) => { g.fillStyle = col; g.beginPath(); g.arc(C, C, r1 * K, a0, a1); g.arc(C, C, r0 * K, a1, a0, true); g.closePath(); g.fill(); };
-  for (let i = 0; i < 20; i++) {
-    const a0 = ((i * 18 - 9 - 90) * Math.PI) / 180, a1 = a0 + (18 * Math.PI) / 180, even = i % 2 === 0;
-    ring(OUTER_BULL, DB_OUT, a0, a1, even ? '#161616' : '#efe1bd');
-    ring(TR_IN, TR_OUT, a0, a1, even ? '#c81e28' : '#17783a');
-    ring(DB_IN, DB_OUT, a0, a1, even ? '#c81e28' : '#17783a');
-    const [x, y] = toPx(...segPoint(ORDER[i], 196));
-    g.fillStyle = '#f2f2f2'; g.font = `600 ${Math.round(26 * K * 1.6)}px ${BC}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ORDER[i], x, y);
-  }
-  g.fillStyle = '#17783a'; g.beginPath(); g.arc(C, C, OUTER_BULL * K, 0, 7); g.fill();
-  g.fillStyle = '#c81e28'; g.beginPath(); g.arc(C, C, BULL * K, 0, 7); g.fill();
-  // wire
-  g.strokeStyle = 'rgba(210,210,210,.75)'; g.lineWidth = 1;
-  for (const r of [BULL, OUTER_BULL, TR_IN, TR_OUT, DB_IN, DB_OUT]) { g.beginPath(); g.arc(C, C, r * K, 0, 7); g.stroke(); }
-  for (let i = 0; i < 20; i++) { const a = ((i * 18 - 9) * Math.PI) / 180; g.beginPath(); g.moveTo(...toPx(Math.sin(a) * OUTER_BULL, -Math.cos(a) * OUTER_BULL)); g.lineTo(...toPx(Math.sin(a) * DB_OUT, -Math.cos(a) * DB_OUT)); g.stroke(); }
-  return c;
-}
-
-// where the regular aims for a given remainder (straight out: any finish counts)
-function npcTarget(rem) {
-  if (rem > 60) return segPoint(20, (TR_IN + TR_OUT) / 2);
-  if (rem === 50 || rem === 25) return [0, 0];
-  if (rem <= 20) return segPoint(rem, 135);
-  if (rem % 3 === 0 && rem <= 60) return segPoint(rem / 3, (TR_IN + TR_OUT) / 2);
-  if (rem % 2 === 0 && rem <= 40) return segPoint(rem / 2, (DB_IN + DB_OUT) / 2);
-  return segPoint(Math.min(20, rem - 20), 135); // set up a finish
-}
+// Darts at the board on the wall, against one of the regulars: 301, 501 or cricket, three darts each. The aim drifts with
+// your arm; hold to draw back and steady (the ring closes, and opens again if you hang on too long), let go to throw.
+// opts: { board: { x, y (the floor), z, h (the way the board faces) }, list, ladder }
+import * as THREE from 'three';
+import * as st from './stage.js';
+import * as sport from '../fitsport.js';
+import { el, money, sfx, gauss, clamp, sleep } from './core.js';
+import { scoreAt, checkout, npcAim01, npcAimCricket, hitCricket, wonCricket, CRICKET } from './dartsrules.js';
+import { rows, beat, rung, BAR } from './rivals.js';
+import { stakeResult, best, record } from '../activities/prize.js';
+import { drunk } from '../drunk.js';
 
 export default function darts(ctx) {
-  const [cv, g] = canvas(S, S, 'mg-dartboard');
-  const boardImg = drawBoard();
-  const [npcName, npcSigma] = NPCS[Math.floor(Math.random() * NPCS.length)];
-  const side = el('div', 'mg-side mg-chalk', `
-    <div class="mg-chalk-row" data-p0><span>You</span><b>301</b></div>
-    <div class="mg-chalk-row" data-p1><span>${npcName}</span><b>301</b></div>
-    <div class="mg-chalk-turn"></div>`);
-  const startB = el('button', 'mg-btn mg-big', 'New game <kbd>Space</kbd>'); startB.type = 'button'; side.append(startB);
-  ctx.body.append(cv, side);
-  ctx.keys('<kbd>Mouse</kbd> Aim <kbd>Click</kbd> Throw <kbd>Shift</kbd>/<kbd>Right-click</kbd> Steady <kbd>Space</kbd> New game');
+  const o = ctx.opts, B = o.board, list = o.list || BAR.darts, c = Math.cos(B.h), s = Math.sin(B.h), Y = sport.BOARD_Y, Z = sport.BOARD_Z;
+  const W = (x, y, z) => [B.x + x * c + z * s, B.y + y, B.z - x * s + z * c], OCHE = Z + sport.THROW, H = B.h + Math.PI; // (the board's frame: x to its right as it faces you, z out of the wall)
+  const g = new THREE.Group(); g.position.set(B.x, B.y, B.z); g.rotation.y = B.h; st.add(g); const mk = (col) => Array.from({ length: 3 }, () => { const d = sport.dart(col); d.visible = false; g.add(d); return d; }), mine = mk(0x2f7fff), theirs = mk(0xe0393e), ln = st.strokes(g);
+  const chalk = el('div', 'mg-chalkb'); ctx.body.append(chalk);
+  let phase = 'setup', turn = 0, gen = 0, stake = 0, rv = null, idx = 0, w = null, mode = '501', dbl = true, P = [], start = 0, thrown = [], ax = 0, ay = -60, tw = 0, holdT = 0, fly = null, card = null, tossK = -1, first = 1, best3 = 0;
+  const pos = (z, x = 0) => { const q = W(x, 0, z); return [q[0], q[2]]; };
+  const sd = B.side || 1;
+  const mePlay = () => { st.placeMe(...pos(OCHE + 0.2, 0.16), H); }, meWait = () => { st.placeMe(...pos(OCHE + 1.15, -0.75 * sd), H + 0.3 * sd); st.pose(null); };
+  const hisPlay = () => st.rivalAt(w, ...pos(OCHE + 0.22, 0.16), H), hisWait = () => { st.rivalAt(w, ...pos(OCHE + 0.75, 1.1 * sd), H - 0.35 * sd); st.rivalPose(w, null); };
+  const eye = (rate = 6) => st.view(W(ax * 0.00025, Y + 0.02, OCHE - 0.55), W(ax * 0.0005, Y - ay * 0.0004, 0), 22, rate), wide = (rate = 3) => st.view(W(0.95 * sd, 1.72, OCHE + 1.0), W(-0.15 * sd, 1.5, 0.5), 44, rate);
+  st.placeMe(...pos(OCHE + 0.5), H); st.view(W(0.8 * sd, 1.7, OCHE + 1.4), W(0, 1.6, 0), 40); menu();
 
-  let phase = 'ready', scores = [301, 301], turn = 0, turnStart = 301, darts = [], flying = null, stake = 0, gen = 0;
-  let mouse = [0, 0], steady = false, breath = 1, tWob = 0, npcAim = null, pops = [];
-  const turnEl = side.querySelector('.mg-chalk-turn');
-
-  cv.addEventListener('mousemove', (e) => { const [x, y] = local(e); mouse = [x, y]; });
-  cv.addEventListener('mousedown', (e) => { if (e.button === 2) steady = true; else if (e.button === 0) playerThrow(); });
-  cv.addEventListener('mouseup', (e) => { if (e.button === 2) steady = false; });
-  cv.addEventListener('mouseleave', () => { steady = false; });
-  startB.addEventListener('click', newGame);
-  function local(e) { const b = cv.getBoundingClientRect(), k = S / b.width; return [((e.clientX - b.left) * k - C) / K, ((e.clientY - b.top) * k - C) / K]; }
-
+  function menu() {
+    phase = 'setup'; clear(); ln.begin().end(); chalk.hidden = true; ctx.keys(''); st.hideMe(false); const Q = rows('darts', list, o.ladder);
+    Q.rows.splice(1, 0, { id: 'mode', label: 'Game', i: 0, opts: [{ t: '301', v: '301', sub: 'Any finish: the quick one' }, { t: '501', v: '501', sub: 'Finish on a double' }, { t: 'Cricket', v: 'cricket', sub: 'Close 15 to 20 and the bull' }] });
+    card = st.setup(ctx, o.ladder ? 'League night · Darts' : 'Darts', Q.rows, { go: 'Throw', change: (rs, q) => { const f = [rs[0], rs[2]]; Q.change(f, q); }, note: () => (o.ladder ? `Beaten ${rung('darts')} of ${list.length} on the darts ladder` : `Best three darts: ${best('darts3') ?? '-'}`) }); card.p.then((v) => { card = null; begin(v); });
+  }
+  function begin(v) {
+    if (v.stake && !ctx.charge(v.stake)) return menu(); stake = v.stake; ctx.stake(stake * 2); idx = v.who; const same = rv === list[idx]; rv = list[idx]; mode = v.mode; dbl = mode === '501'; gen++; best3 = 0;
+    if (!same) { st.dropRival(w); w = st.rival(rv.look(), ...(([a, b]) => [a, B.y, b])(pos(OCHE + 0.75, 1.1 * sd)), H); }
+    P = [0, 1].map(() => (mode === 'cricket' ? { s: 0, m: {} } : { s: +mode })); first = 1 - first; turn = first; chalk.hidden = false; sfx.chip(); st.rivalSay(w, rv.line); ctx.say(stake ? `${rv.n} puts up ${money(stake)} too` : `Friendly game with ${rv.n}`, '', 2600); next(true);
+  }
+  function clear() { for (const d of [...mine, ...theirs]) d.visible = false; thrown = []; }
+  function next(now) {
+    clear(); start = P[turn].s; board(); const my = gen; if (turn === 0) { phase = 'aim'; hisWait(); mePlay(); st.hideMe(true); ax = gauss() * 30; ay = -60 + gauss() * 30; eye(now ? 0 : 5); ctx.keys('<kbd>Mouse</kbd> <kbd>Arrows</kbd> Aim <kbd>Hold click</kbd> / <kbd>Space</kbd> Draw back, let go when the ring is small <kbd>Right-click</kbd> Lower it'); }
+    else { phase = 'npc'; st.hideMe(false); meWait(); hisPlay(); wide(now ? 0 : 4); ctx.keys('<kbd>Esc</kbd> Leave'); theirTurn(my); }
+  }
+  const NAME = (i) => (i ? rv.n : 'You');
   function board() {
-    side.querySelector('[data-p0] b').textContent = scores[0];
-    side.querySelector('[data-p1] b').textContent = scores[1];
-    side.querySelector('[data-p0]').classList.toggle('on', phase === 'play');
-    side.querySelector('[data-p1]').classList.toggle('on', phase === 'npc');
-    turnEl.innerHTML = darts.map((d) => `<span>${d.label}</span>`).join('') + (darts.length ? `<b>${darts.reduce((a, d) => a + d.pts, 0)}</b>` : '');
-    startB.disabled = phase !== 'ready' && phase !== 'over';
-    cv.style.cursor = phase === 'play' ? 'none' : 'default'; // the reticle is the cursor while you throw
+    const cr = mode === 'cricket', M = ['', '/', 'X', '&#8855;'], hint = !cr && turn === 0 && phase !== 'over' ? checkout(P[0].s, 3 - thrown.length, dbl) : null;
+    chalk.innerHTML = `<div class="h">${[0, 1].map((i) => `<div class="${i === turn && phase !== 'over' ? 'on' : ''}"><span></span><b>${P[i]?.s ?? ''}</b></div>`).join('')}</div>${cr ? `<table>${CRICKET.map((n) => `<tr><td>${M[P[0].m[n] || 0]}</td><td>${n === 25 ? 'BULL' : n}</td><td>${M[P[1].m[n] || 0]}</td></tr>`).join('')}</table>` : ''}<div class="d">${thrown.map((d) => `<span>${d.label}</span>`).join('')}</div>${cr ? '' : `<div class="o">${hint ? 'Out: ' + hint.join(' · ') : ''}</div>`}`; chalk.querySelectorAll('.h span').forEach((q, i) => { q.textContent = NAME(i); });
   }
-  function newGame() {
-    if ((phase !== 'ready' && phase !== 'over') || ctx.closed) return;
-    if (!ctx.charge(ctx.bet)) return;
-    stake = ctx.bet; gen++; scores = [301, 301]; darts = []; turn = 0; turnStart = 301; phase = 'play';
-    ctx.lockBet(true); sfx.chip();
-    ctx.say(stake ? `${npcName} puts up ${money(stake)} too. First to zero takes ${money(stake * 2)}.` : `Friendly game with ${npcName}. First to zero wins.`);
-    board();
+  // where the hand really points: the aim plus the arm's drift. r = how big the ring is (mm)
+  const drift = () => { const a = 7 + drunk.lvl * 26; return [a * (Math.sin(tw * 1.7) + 0.5 * Math.sin(tw * 4.1 + 1.3)) / 1.5, a * (Math.cos(tw * 1.3 + 0.4) + 0.5 * Math.sin(tw * 3.3)) / 1.5]; };
+  const spread = () => { if (phase !== 'load') return 26 + drunk.lvl * 20; const t = holdT; return (t < 0.75 ? 26 - 20.5 * (t / 0.75) : t < 1.35 ? 5.5 : 5.5 + (t - 1.35) * 16) * (1 + drunk.lvl * 0.7); };
+  const aimNow = () => { const [a, b] = drift(), k = phase === 'load' ? clamp(1 - holdT * 0.7, 0.42, 1) : 1; return [ax + a * k, ay + b * k]; };
+  function toss(i, x, y, from) { const set = i ? theirs : mine, d = set[thrown.length]; d.visible = true; fly = { d, x, y, i, t: 0, from, roll: Math.random() * 6, tl: gauss() * 0.05, tp: 0.07 + Math.random() * 0.09 }; sfx.card(); }
+  function flyStep(dt) {
+    fly.t += dt; const u = Math.min(1, fly.t / 0.2), f = fly, e = [f.x / 1000, Y - f.y / 1000, Z - 0.004]; f.d.position.set(f.from[0] + (e[0] - f.from[0]) * u, f.from[1] + (e[1] - f.from[1]) * u + Math.sin(u * Math.PI) * 0.05, f.from[2] + (e[2] - f.from[2]) * u); f.d.rotation.set(-0.16 + 0.16 * u - f.tp * u + 0.02, f.tl * u, f.roll); // (nose a little up out of the hand, tail up in the board)
+    if (u >= 1) { fly = null; landed(f); }
   }
-
-  function aimPoint() {
-    const a = (6 + drunk.lvl * 26) * (steady && breath > 0 ? 0.28 : 1);
-    return [mouse[0] + a * (Math.sin(tWob * 1.7) + 0.5 * Math.sin(tWob * 4.1 + 1.3)) / 1.5,
-      mouse[1] + a * (Math.cos(tWob * 1.3 + 0.4) + 0.5 * Math.sin(tWob * 3.3)) / 1.5];
-  }
-  function playerThrow() {
-    if (phase !== 'play' || flying || darts.length >= 3) return;
-    const [x, y] = aimPoint();
-    launch(0, x + gauss() * 2.5, y + gauss() * 2.5);
-  }
-  function launch(who, x, y) { flying = { who, x, y, t: 0 }; sfx.card(); }
-
   async function landed(f) {
-    const s = scoreAt(f.x, f.y), d = { ...s, x: f.x, y: f.y, who: f.who, tilt: (Math.random() - 0.5) * 0.5 };
-    darts.push(d); pops.push({ x: f.x, y: f.y, text: s.label === 'MISS' ? 'MISS' : `${s.label}${s.pts && s.label !== String(s.pts) ? ' · ' + s.pts : ''}`, t: 0 });
-    s.pts ? sfx.dart() : sfx.thud();
-    const left = scores[f.who] - s.pts, my = gen;
-    if (left < 0) { ctx.say(`<b>Bust!</b> ${f.who ? npcName : 'You'} back on ${turnStart}`, 'bad', 1800); sfx.lose(); scores[f.who] = turnStart; board(); return endTurn(my); }
-    scores[f.who] = left; board();
-    if (left === 0) return finish(f.who === 0);
-    if (darts.length >= 3) return endTurn(my);
+    let h = scoreAt(f.x, f.y); const my = gen, off = Math.hypot(f.x, f.y) > 227, near = thrown.find((q) => Math.hypot(q.x - f.x, q.y - f.y) < 1.4); if (off) { f.d.visible = false; sfx.thud(); } else if (near) { h = { pts: 0, label: 'OUT', n: 0, m: 0 }; f.d.visible = false; sfx.tick(); } else h.pts ? sfx.dart() : sfx.dart();
+    thrown.push({ ...h, x: f.x, y: f.y }); const me = P[f.i], th = P[1 - f.i]; let end = false, bust = false;
+    if (mode === 'cricket') { const r = hitCricket(me, th, h); if (r.pts) ctx.say(`${NAME(f.i)}: ${h.label}, <b>${r.pts}</b> points`, '', 1200); end = wonCricket(me, th); if (end) { board(); return over(f.i); } }
+    else { const r = me.s - h.pts; if (r === 0 && (!dbl || h.m === 2)) { me.s = 0; board(); return over(f.i); } if (r < (dbl ? 2 : 1)) { bust = true; me.s = start; st.shout(ctx, 'BUST', `${f.i ? rv.n + ' stays' : 'You stay'} on ${start}`, f.i ? '' : 'bad'); sfx.lose(); } else me.s = r; }
+    board(); if (!bust && thrown.length < 3) return;
+    phase = 'between'; const sum = thrown.reduce((a, d) => a + d.pts, 0); if (!bust && mode !== 'cricket') { if (f.i === 0 && record('darts3', sum)) best3 = sum; if (sum >= 100) { st.shout(ctx, String(sum), sum === 180 ? 'ONE HUNDRED AND EIGHTY!' : f.i ? rv.n : '', 'good'); sum === 180 && sfx.jackpot(); } else ctx.say(`${NAME(f.i)}: <b>${sum}</b>`, '', 1500); }
+    await sleep(1350); if (ctx.closed || my !== gen) return; turn = 1 - turn; next();
   }
-  async function endTurn(my) {
-    const was = phase; phase = 'between'; board();
-    await sleep(1100); if (ctx.closed || my !== gen) return;
-    darts = []; turn = 1 - turn; turnStart = scores[turn];
-    phase = turn ? 'npc' : 'play'; board();
-    if (was !== 'npc' && turn === 1) npcTurn(my);
-    else ctx.say('Your throw', '', 1200);
-  }
-  async function npcTurn(my) {
-    ctx.say(`${npcName} steps up…`);
+  async function theirTurn(my) {
+    const ok = async (ms) => { await sleep(ms); return !ctx.closed && my === gen && phase === 'npc'; }, m = 1 - rv.sk, sg = 4.6 + m * 21; let k = 0; if (!(await ok(900))) return;
     for (let i = 0; i < 3; i++) {
-      await sleep(700); if (ctx.closed || my !== gen || phase !== 'npc') return;
-      const [tx, ty] = npcTarget(scores[1]);
-      const gx = tx + gauss() * npcSigma * (1 + drunk.lvl * 0.2), gy = ty + gauss() * npcSigma;
-      npcAim = { x: gx + gauss() * 30, y: gy + gauss() * 30, tx: gx, ty: gy, t: 0 };
-      await sleep(650); if (ctx.closed || my !== gen || phase !== 'npc') return;
-      npcAim = null; launch(1, gx, gy);
-      await sleep(260); if (ctx.closed || my !== gen || phase !== 'npc') return;
+      const [tx, ty] = mode === 'cricket' ? npcAimCricket(P[1], P[0]) : npcAim01(P[1].s, 3 - thrown.length, dbl); tossK = 0; for (k = 0; k < 14; k++) { if (!(await ok(42))) return; tossK = k / 14 * 0.5; } tossK = 0.52; if (!(await ok(60))) return; toss(1, tx + gauss() * sg, ty + gauss() * sg, [0.12, 1.7, OCHE - 0.25]); tossK = 0.62; if (!(await ok(620))) return; tossK = 0;
     }
   }
-  function finish(won) {
-    phase = 'over'; ctx.lockBet(false); ctx.result(won);
-    if (won) { if (stake) ctx.pay(stake * 2, 'Darts'); ctx.say(`<b>Game shot!</b> You beat ${npcName}${stake ? ` · <b class="mg-money">${money(stake * 2)}</b>` : ''}`, 'good'); sfx.win(); }
-    else { ctx.say(`${npcName} checks out. ${stake ? `You lose ${money(stake)}.` : 'Rematch?'}`, 'bad'); sfx.lose(); }
-    stake = 0; board();
+  function over(i) {
+    phase = 'over'; gen++; const won = i === 0, up = won && o.ladder && beat('darts', idx); ctx.result(won); board(); st.hideMe(false); if (stake) { if (won) ctx.pay(stake * 2, 'Darts'); stakeResult('darts', won ? stake : -stake); }
+    st.shout(ctx, won ? 'GAME SHOT!' : 'YOU LOSE', won ? `You beat ${rv.n}` : `${rv.n} is out`, won ? 'good' : 'bad'); ctx.say(won ? `${stake ? `You take <b class="mg-money">${money(stake * 2)}</b>.` : '<b>Good darts.</b>'}${up ? (list[idx + 1] ? ` ${list[idx + 1].n} wants a game.` : ' You top the darts ladder!') : ''}` : stake ? `You lose ${money(stake)}.` : 'Rematch?', won ? 'good' : 'bad'); won ? sfx.win() : sfx.lose(); st.rivalSay(w, won ? 'Good arrows.' : 'Good game. Same again?'); stake = 0; ctx.stake(0); setTimeout(() => { if (!ctx.closed && phase === 'over') { meWait(); hisWait(); wide(2); } }, 1500); ctx.keys('<kbd>Space</kbd> Again <kbd>Esc</kbd> Leave');
   }
-
-  function frame(dt) {
-    tWob += dt * (1 + drunk.lvl * 0.6);
-    breath = steady ? Math.max(0, breath - dt * 0.55) : Math.min(1, breath + dt * 0.3);
-    if (flying) { flying.t += dt; if (flying.t >= 0.17) { const f = flying; flying = null; landed(f); } }
-    if (npcAim) { npcAim.t = Math.min(1, npcAim.t + dt * 2); }
-    pops = pops.filter((p) => (p.t += dt) < 1.2);
-    draw();
-  }
-  function drawDart(x, y, who, tilt, scale = 1) {
-    const [px, py] = toPx(x, y);
-    g.save(); g.translate(px, py); g.rotate(0.5 + tilt); g.scale(scale, scale);
-    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(4, 3, 3, 2, 0, 0, 7); g.fill();
-    g.strokeStyle = '#c9c9c9'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -12); g.stroke();
-    g.strokeStyle = '#333'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, -12); g.lineTo(0, -26); g.stroke();
-    g.fillStyle = who ? '#e0393e' : '#3d8bff';
-    g.beginPath(); g.moveTo(0, -24); g.lineTo(-7, -36); g.lineTo(0, -32); g.lineTo(7, -36); g.closePath(); g.fill();
-    g.restore();
-  }
-  function draw() {
-    const bg = g.createRadialGradient(C, C, 200, C, C, 420); bg.addColorStop(0, '#3a2a1c'); bg.addColorStop(1, '#120c07');
-    g.fillStyle = bg; g.fillRect(0, 0, S, S);
-    g.drawImage(boardImg, 0, 0, S, S);
-    for (const d of darts) drawDart(d.x, d.y, d.who, d.tilt);
-    if (flying) { const u = flying.t / 0.17; drawDart(flying.x, flying.y + (1 - u) * 140, flying.who, 0, 1 + (1 - u) * 1.6); }
-    for (const p of pops) {
-      const [x, y] = toPx(p.x, p.y);
-      g.globalAlpha = 1 - Math.max(0, p.t - 0.7) / 0.5;
-      g.font = `30px ${PD}`; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = '#000';
-      g.strokeText(p.text, x, y - 30 - p.t * 30); g.fillStyle = p.text === 'MISS' ? '#ff6b6b' : '#fff'; g.fillText(p.text, x, y - 30 - p.t * 30);
-      g.globalAlpha = 1;
-    }
-    if (npcAim) { const k = 1 - Math.pow(1 - npcAim.t, 3); reticle(npcAim.x + (npcAim.tx - npcAim.x) * k, npcAim.y + (npcAim.ty - npcAim.y) * k, '#ff5a5a'); }
-    if (phase === 'play' && !flying) {
-      const [x, y] = aimPoint(); reticle(x, y, steady && breath > 0 ? '#9cff9c' : '#fff');
-      // breath meter
-      g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(20, S - 30, 120, 12);
-      g.fillStyle = breath > 0.25 ? '#72c472' : '#e5484d'; g.fillRect(22, S - 28, 116 * breath, 8);
-      g.fillStyle = '#fff'; g.font = `600 14px ${BC}`; g.textAlign = 'left'; g.fillText(drunk.lvl > 0.3 ? 'STEADY (you\'ve been drinking)' : 'STEADY', 20, S - 36);
-    }
-    if (phase === 'ready' || phase === 'over') {
-      g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, C - 40, S, 80);
-      g.fillStyle = '#fff'; g.font = `38px ${PD}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(phase === 'ready' ? 'Press Space to play' : 'Space for a rematch', C, C); g.textBaseline = 'alphabetic';
-    }
-  }
-  function reticle(x, y, col) {
-    const [px, py] = toPx(clamp(x, -EDGE, EDGE), clamp(y, -EDGE, EDGE));
-    g.strokeStyle = col; g.lineWidth = 2;
-    g.beginPath(); g.arc(px, py, 10, 0, 7); g.moveTo(px - 16, py); g.lineTo(px - 5, py); g.moveTo(px + 5, py); g.lineTo(px + 16, py); g.moveTo(px, py - 16); g.lineTo(px, py - 5); g.moveTo(px, py + 5); g.lineTo(px, py + 16); g.stroke();
-  }
-
-  board();
-  ctx.say(`${npcName} is waiting at the oche. Pick a bet, then Space.`);
+  const ctl = st.controls(ctx, {
+    edgeY: true,
+    move(mx, my, fine) { if (phase !== 'aim' && phase !== 'load') return; const k = (fine ? 0.12 : 0.42) * (phase === 'load' ? 0.45 : 1); ax = clamp(ax + mx * k, -235, 235); ay = clamp(ay + my * k, -235, 235); },
+    down() { if (phase !== 'aim' || fly || thrown.length >= 3) return false; phase = 'load'; holdT = 0; },
+    up() { if (phase !== 'load') return; const [x, y] = aimNow(), r = spread(); phase = 'aim'; if (holdT < 0.12) return; const q = r * 0.62, a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * q; toss(0, x + Math.cos(a) * d, y + Math.sin(a) * d, [0.1, Y - 0.1, OCHE - 0.5]); },
+    cancel() { if (phase === 'load') phase = 'aim'; },
+  });
   return {
-    frame,
-    key(e) {
-      if (e.code === 'Space' || e.key === 'Enter') { if (phase === 'play') playerThrow(); else newGame(); return true; }
-      if (e.key === 'Shift') { steady = true; return true; }
-      return false;
+    get dbg() { return { phase, P, thrown, turn, stake, aim: (x, y) => { ax = x; ay = y; } }; },
+    frame(dt) {
+      tw += dt * (phase === 'load' ? 0.7 : 1); ctl.frame(dt); if (w?.dead && stake && phase !== 'over') { ctx.pay(stake, 'Darts stake back'); stake = 0; ctx.stake(0); } if (fly) flyStep(dt);
+      if (phase === 'load') holdT += dt; if (phase === 'aim' || phase === 'load') { eye(); st.pose('dartThrow', phase === 'load' ? Math.min(0.5, holdT * 0.6) : fly ? 0.62 : 0); if (!fly && thrown.length < 3) { const [x, y] = aimNow(), r = spread(), good = phase === 'load' && r < 7; reticle(x, y, r, good ? 0x7dff8a : 0xffffff); } else ln.begin().end(); } else ln.begin().end();
+      if (phase === 'npc' && w) st.rivalPose(w, 'dartThrow', tossK < 0 ? 0 : tossK, 1, fly ? null : 'dart'); else if (phase === 'between' && turn === 1) st.rivalPose(w, null);
     },
-    keyup(e) { if (e.key === 'Shift') steady = false; },
-    close(forced) { if (phase === 'play' || phase === 'npc' || phase === 'between') { gen++; forced ? ctx.pay(stake) : ctx.result(false); } },
+    key(e) { if (card) return card.key(e); if (phase === 'over' && (e.code === 'Space' || e.key === 'Enter')) { menu(); return true; } return ctl.key(e); },
+    keyup(e) { ctl.keyup(e); },
+    esc() { if (phase === 'load') { phase = 'aim'; return true; } return false; },
+    close(forced) { gen++; ctl.off(); if (stake) { if (forced) ctx.pay(stake, 'Darts stake back'); else { ctx.result(false); stakeResult('darts', -stake); } } },
   };
+  function reticle(x, y, r, col) { const X = x / 1000, V = Y - y / 1000, z = Z + 0.012, q = r / 1000, lw = 0.0016; ln.begin(); ring3(X, V, z, q, lw, col); ring3(X, V, z, 0.002, 0.0016, col); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) bar(X + a * (q + 0.003), V + b * (q + 0.003), X + a * (q + 0.012), V + b * (q + 0.012), z, lw, col); ln.end(); }
+  function ring3(x, y, z, r, lw, col) { for (let i = 0; i < 26; i++) { const p = i / 26 * 6.2832, q = (i + 1) / 26 * 6.2832; bar(x + Math.cos(p) * r, y + Math.sin(p) * r, x + Math.cos(q) * r, y + Math.sin(q) * r, z, lw, col); } }
+  function bar(x0, y0, x1, y1, z, lw, col) { ln.up(x0, y0, x1, y1, z, lw, col); }
 }

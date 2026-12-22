@@ -24,12 +24,13 @@ LIST.push('carTake'); // story: Flynn takes something through the driver's windo
 // car), vehicle entries by type, the melee dodge / counter / takedown (posed as held actions: people/pose.js actPose)
 for (const p of ['fall', 'fallS', 'fallC']) for (let i = 0; i < 16; i++) LIST.push(p + i);
 LIST.push('carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'dodgeL', 'dodgeR', 'dodgeB', 'counter', 'takedown', 'takenDown');
+LIST.push('bowl', 'dartThrow', 'cueAim', 'cueStand', 'batUp', 'batSwing'); // the sports played in the room (minigames/stage.js)
 const STATE = new Set(STATES);
 export const isState = (n) => STATE.has(n);
 const CODE = new Map(LIST.map((n, i) => [n, i]));
 export const codeOf = (n) => CODE.get(n) || 0;
 // props held during an action (character.js PROP_AT)
-const PROPS = { give: 'cash', eat: 'hotdog', pool: 'cue', darts: 'dart', table: 'cards', phone: 'phone', call: 'phone', game: 'pad' };
+const PROPS = { give: 'cash', eat: 'hotdog', pool: 'cue', darts: 'dart', table: 'cards', phone: 'phone', call: 'phone', game: 'pad', cueAim: 'cue', cueStand: 'cue', dartThrow: 'dart' };
 
 let cur = null; // { n, t, dur, loop, side, lock, onDone, next }
 const queue = [];
@@ -81,7 +82,7 @@ export function poseFields(a) {
   }
   if (a.n === 'phone') return { text: true };
   if (a.n === 'call') return { phone: true };
-  return { act: a };
+  return a.ik ? { act: a, ik: a.ik } : { act: a };
 }
 // show the prop that goes with the action (and hide the others)
 export function holdProps(ch, a) {

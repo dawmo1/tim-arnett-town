@@ -53,6 +53,12 @@ export function hiss(dur, { vol = 0.2, freq = 2000, at = 0, type = 'bandpass', q
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
 }
+// a steady noise that's steered while it plays (a ball rolling down a lane): { set(vol, freq), stop() }
+export function rumble() {
+  if (!audio()) return { set() {}, stop() {} };
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 200; f.Q.value = 2.2; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(out); s.start(0, Math.random() * 0.5);
+  return { set(v, q) { g.gain.setTargetAtTime(v, ac.currentTime, 0.05); f.frequency.setTargetAtTime(q, ac.currentTime, 0.05); }, stop() { g.gain.setTargetAtTime(0, ac.currentTime, 0.06); s.stop(ac.currentTime + 0.4); } };
+}
 // a recording if it has loaded (fx.play), else the synth
 const rec = (name, vol, o = {}) => (audio(), fx.play(name, vol, { bus: 'ui', ...o }));
 export const sfx = {
@@ -66,6 +72,9 @@ export const sfx = {
   cue: (v = 1) => { if (!rec('pool_hit', 0.2 + 0.4 * v)) sfx.clack(v); },
   ball: (v = 1) => { if (!rec('roulette_ball', 0.15 + 0.45 * v, { rate: 0.9 + Math.random() * 0.3 })) sfx.clack(v); },
   rail: (v = 1) => tone(95, 0.12, { vol: 0.08 + 0.3 * v, slide: -30 }),
+  pin: (v = 1) => { const f = 760 + Math.random() * 520; tone(f, 0.06 + Math.random() * 0.04, { type: 'triangle', vol: 0.05 + 0.2 * v, slide: -f * 0.25 }); tone(f * 2.41, 0.03, { vol: 0.03 + 0.07 * v }); hiss(0.022, { freq: 2600 + Math.random() * 1500, vol: 0.06 + 0.3 * v, q: 1.5 }); }, // maple on maple
+  crash: () => { hiss(0.3, { freq: 900, vol: 0.4, q: 0.7 }); tone(150, 0.25, { vol: 0.35, slide: -70 }); },
+  bat: (v = 1) => { tone(420 + 160 * v, 0.07, { type: 'triangle', vol: 0.2 + 0.3 * v, slide: -160 }); tone(1500 + 500 * v, 0.05, { vol: 0.05 + 0.12 * v }); hiss(0.035, { freq: 3200, vol: 0.2 + 0.45 * v, q: 1.2 }); },
   pocket: () => { if (!rec('pool_pot', 0.45)) { tone(160, 0.25, { vol: 0.3, slide: -90 }); hiss(0.15, { freq: 500, vol: 0.2, at: 0.05 }); } },
   coin: (at = 0) => { if (!rec('coins', 0.3, { t0: at })) { tone(1318, 0.07, { type: 'square', vol: 0.05, at }); tone(1976, 0.12, { type: 'square', vol: 0.05, at: at + 0.06 }); } },
   spin: (dur) => rec('slot_spin', 0.4, dur ? { dur } : {}), // the reels whirring round

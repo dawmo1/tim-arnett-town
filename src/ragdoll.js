@@ -33,6 +33,8 @@ export async function initPhysics() {
   warmUp();
   ready = true;
 }
+// the engine itself, once it's in (minigames/pins.js: the bowling pins have a small world of their own)
+export const rapier = async () => { for (let i = 0; i < 300 && !ready; i++) await new Promise((r) => setTimeout(r, 100)); return ready ? RAPIER : null; };
 // The engine's first steps are slow (its WebAssembly gets compiled and sized as it's first used): the first person to fall
 // over froze the game for ~90 ms (~350 ms with the CPU throttled 4x). A throwaway scene of the same kinds of things (ground
 // mesh, a box, two jointed bodies with CCD) is stepped a few times here instead, behind the menu.

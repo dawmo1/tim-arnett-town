@@ -15,7 +15,7 @@ let hooks = { openShop() {} };
 export function initVenues(h) { hooks = { ...hooks, ...h }; }
 
 // ---------- games ----------
-const BET = { pool: 20, darts: 10, slots: 10, blackjack: 50, roulette: 25, craps: 25, baccarat: 50, threecard: 25, videopoker: 5, keno: 10, races: 25 };
+const BET = { pool: 0, darts: 0, slots: 10, blackjack: 50, roulette: 25, craps: 25, baccarat: 50, threecard: 25, videopoker: 5, keno: 10, races: 25 };
 const CASINO_GAMES = new Set(['slots', 'blackjack', 'roulette', 'wheel', 'poker', 'craps', 'baccarat', 'threecard', 'videopoker', 'keno', 'races']);
 // the poker tables: one shared table per casino and stake (src/poker.js), named after the casino
 const slug = (n) => String(n || 'casino').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'casino';
@@ -39,7 +39,7 @@ async function play(kind, R, spot, me) {
     table = { id: (R.store.pid || slug(R.store.name)) + k, ...TABLES[k] }; kind = 'poker';
   }
   const chips = R.kind === 'casino' && CASINO_GAMES.has(kind); // (casino games are played with chips from the cage)
-  try { await minigames.start(kind, { bet: BET[kind], sub: table ? R.store.name + ' · ' + table.name : sub, chips, table }); }
+  try { await minigames.start(kind, { bet: BET[kind], sub: table ? R.store.name + ' · ' + table.name : spot.table || spot.board ? R.store.name : sub, chips, table: table || spot.table, board: spot.board, list: spot.list, ladder: spot.ladder, clear: spot.table && ((x, z) => inside(R, x, z, -0.45) && !(regulars.get(R.store) || []).some((w) => !w.dead && Math.hypot(w.x - x, w.z - z) < 0.55)) }); }
   catch (e) { console.warn('minigame', kind, e); ui.flashPrompt('Out of order'); }
   gaming = false;
 }
@@ -160,7 +160,7 @@ function fill(R) {
   }
   return out;
 }
-const inside = (R, x, z) => { const dx = x - R.x, dz = z - R.z; return Math.abs(dx * R.cs - dz * R.sn) < R.w / 2 + 0.5 && Math.abs(dx * R.sn + dz * R.cs) < R.d / 2 + 0.5; };
+const inside = (R, x, z, m = 0.5) => { const dx = x - R.x, dz = z - R.z; return Math.abs(dx * R.cs - dz * R.sn) < R.w / 2 + m && Math.abs(dx * R.sn + dz * R.cs) < R.d / 2 + m; };
 let t = 0;
 // Per frame, after updateWalkers: fill bars you walk up to, empty the ones you leave, make the drunk ones sway.
 export function updateVenues(dt, me) {
