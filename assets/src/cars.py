@@ -1552,8 +1552,8 @@ def w_pairs(M):  # five pairs of blades, dished in towards the hub
 
 
 def w_multi(M):  # fifteen slim blades: saloons and estates
-    for k in range(15):
-        spoke(M, 2 * math.pi * k / 15, [(0.078, 0.05, 0.0085, 0, 0.03), (0.086, 0.09, 0.0085, 0, 0.026), (0.092, 0.15, 0.0095, 0, 0.022), (0.094, 0.203, 0.0125, 0, 0.02)], b=0.0025)
+    for k in range(12):
+        spoke(M, 2 * math.pi * k / 12, [(0.078, 0.05, 0.0085, 0, 0.03), (0.086, 0.09, 0.0085, 0, 0.026), (0.092, 0.15, 0.0095, 0, 0.022), (0.094, 0.203, 0.0125, 0, 0.02)], b=0.0025)
 
 
 def w_five(M):  # the old mag: five fat spokes, deep in a polished rim
@@ -1584,13 +1584,13 @@ def w_six(M):  # six broad spokes with a groove down each: pickups and SUVs
 
 def w_steel(M):  # a pressed steel wheel with slots and a chrome cap: patrol cars, work vans
     O, X = Vector((0, 0, 0)), (1, 0, 0)
-    spin(M, O, X, [(0.084, 0.203), (0.06, 0.197), (0.052, 0.185)], 36, ['rim'] * 2, 'hi', both=False)
+    spin(M, O, X, [(0.084, 0.203), (0.06, 0.197), (0.052, 0.185)], 28, ['rim'] * 2, 'hi', both=False)
     N = 16
     for k in range(N):  # the ring between the slots
         a = 2 * math.pi * k / N
         spoke(M, a, [(0.062, 0.128, 0.0135, 0, 0.012), (0.052, 0.188, 0.024, 0, 0.012)], b=0.003)
-    spin(M, O, X, [(0.05, 0.19), (0.058, 0.158), (0.058, 0.157)], 36, ['rim'] * 2, 'hi', both=False)
-    spin(M, O, X, [(0.058, 0.136), (0.066, 0.122), (0.078, 0.11), (0.08, 0.1), (0.066, 0.09), (0.062, 0.07)], 32, ['rim'] * 5, 'hi', both=False)
+    spin(M, O, X, [(0.05, 0.19), (0.058, 0.157)], 28, ['rim'], 'hi', both=False)
+    spin(M, O, X, [(0.058, 0.136), (0.066, 0.122), (0.078, 0.11), (0.08, 0.1), (0.066, 0.09), (0.062, 0.07)], 24, ['rim'] * 5, 'hi', both=False)
 
 
 WHEELS = {'wheel': (w_pairs, 0.216, 5), 'wheel_multi': (w_multi, 0.222, 5), 'wheel_five': (w_five, 0.212, 5), 'wheel_blade': (w_blade, 0.24, 5),
@@ -1608,13 +1608,13 @@ def make_wheel(name='wheel'):
     d = rim - 0.216
     # the tyre: bead, a sidewall that bulges past the rim with a raised band, a rounded shoulder, four tread grooves
     w = lambda r: r + d * clamp((0.32 - r) / 0.104, 0, 1)
-    half = [(x, w(r)) for x, r in ((0.094, 0.216), (0.103, 0.221), (0.109, 0.236), (0.1135, 0.27), (0.1115, 0.294), (0.103, 0.316), (0.09, 0.3265), (0.078, 0.3305))]
+    half = [(x, w(r)) for x, r in ((0.094, 0.216), (0.107, 0.231), (0.1135, 0.27), (0.1105, 0.298), (0.102, 0.317), (0.084, 0.329))]
     tread = [(0.038, 0.3315), (0.036, 0.323), (0.025, 0.323), (0.023, 0.332)]
     side = half + tread
-    turn([(-x, r) for x, r in [side[k] for k in (0, 3, 4, 6)] + tread] + [(x, r) for x, r in side[::-1]], 36, 'tire')  # (its inner side is plainer)
+    turn([(-x, r) for x, r in [side[k] for k in (0, 2, 4)] + tread] + [(x, r) for x, r in side[::-1]], 32, 'tire')  # (its inner side is plainer)
     # rim: barrel (dark inside), a stepped, rolled lip
-    turn([(x, r + d) for x, r in ((0.084, 0.205), (0.066, 0.197), (-0.086, 0.203), (-0.094, 0.216))], 28, ['rim', 'trim', 'rim'])
-    turn([(x, r + d) for x, r in ((0.094, 0.216), (0.101, 0.2165), (0.106, 0.2125), (0.105, 0.203), (0.084, 0.202))], 36, 'chrome' if name == 'wheel_five' else 'rim')
+    turn([(x, r + d) for x, r in ((0.084, 0.205), (0.066, 0.197), (-0.086, 0.203), (-0.094, 0.216))], 24, ['rim', 'trim', 'rim'])
+    turn([(x, r + d) for x, r in ((0.094, 0.216), (0.101, 0.2165), (0.106, 0.2125), (0.105, 0.203), (0.084, 0.202))], 32, 'chrome' if name == 'wheel_five' else 'rim')
     n0 = len(M.v)
     face(M)
     k = rim / 0.216
@@ -1626,8 +1626,8 @@ def make_wheel(name='wheel'):
     # hub: a dished centre with sunk nuts and a capped middle, or one big centre nut
     if nuts:
         cap = name in ('wheel_five', 'wheel_steel')
-        turn([(0.05, 0.07), (0.066, 0.069), (0.07, 0.064), (0.07, 0.036), (0.08, 0.033), (0.083, 0.0)], 20, ['rim'] * 4 + ['chrome' if cap else 'trim'])
-        turn([(0.082, 0.0215), (0.0855, 0.02), (0.083, 0.0165)], 14, 'chrome')
+        turn([(0.05, 0.07), (0.066, 0.069), (0.07, 0.064), (0.07, 0.036), (0.08, 0.033), (0.083, 0.0)], 16, ['rim'] * 4 + ['chrome' if cap else 'trim'])
+        turn([(0.082, 0.0215), (0.0855, 0.02), (0.083, 0.0165)], 12, 'chrome')
         for k in range(nuts):
             a = 2 * math.pi * (k + 0.5) / nuts
             cyl(M, (0.068, math.cos(a) * 0.05, math.sin(a) * 0.05), (0.08, math.cos(a) * 0.05, math.sin(a) * 0.05), 0.0085, 5, 'chrome', 'hi', r1=0.0075)
@@ -1636,8 +1636,8 @@ def make_wheel(name='wheel'):
         turn([(0.06, 0.031), (0.088, 0.028), (0.094, 0.022), (0.092, 0.012), (0.08, 0.0)], 6, ['disc', 'disc', 'disc', 'trim'])
     # vented brake disc: two faces with a dark vane gap between them, a raised hat in the middle
     if name != 'wheel_steel':
-        turn([(-0.016, 0.075), (-0.016, 0.174), (-0.004, 0.176), (0.004, 0.176), (0.016, 0.174), (0.016, 0.075), (0.04, 0.074)], 24,
-             ['disc', 'disc', 'trim', 'disc', 'disc', 'disc'])
+        turn([(-0.016, 0.075), (-0.016, 0.174), (-0.004, 0.176), (0.004, 0.176), (0.016, 0.174), (0.016, 0.075)], 20,
+             ['disc', 'disc', 'trim', 'disc', 'disc'])
     else:
         turn([(0.02, 0.0), (0.02, 0.196)], 20, 'trim')
     built = [M.build(name + '_hi', 'hi', sharp=30)]
@@ -1975,12 +1975,17 @@ def pickup_bed(M, S, Sf, lo):
             for k in range(3):
                 F([R[0][k + 1], R[1][k + 1], R[1][k], R[0][k]])
     F = lambda pts, part='body', m='trim': M.face([M.vert(p) for p in pts], m, part)
+    def plate(w, y, z0, z1, nx, nz):  # (in squares, so a dent bends it with the metal it backs)
+        for i in range(nx):
+            for k in range(nz):
+                a, b, c, d = lerp(-w, w, i / nx), lerp(-w, w, (i + 1) / nx), lerp(z0, z1, k / nz), lerp(z0, z1, (k + 1) / nz)
+                M.nface([(p, (0, -1, 0)) for p in ((a, y, c), (b, y, c), (b, y, d), (a, y, d))], 'trim', 'trunk')
     if lo:
         F([(xi, y0, zf), (-xi, y0, zf), (-xi, y1, zf), (xi, y1, zf)])
         for sx in M.sides():
             wall([lerp(y0, y1, k / 4) for k in range(5)])
         F([(xi, y0, zt(y0)), (-xi, y0, zt(y0)), (-xi, y0, zf), (xi, y0, zf)][::-1])
-        F([(xg, y1, zf), (-xg, y1, zf), (-xg, y1, zt(y1)), (xg, y1, zt(y1))][::-1], 'trunk')
+        plate(xg, y1, zf, zt(y1), 4, 2)
         return
     ya = y_of(S, axles(S)[1])
     for sx in M.sides():
@@ -1995,9 +2000,16 @@ def pickup_bed(M, S, Sf, lo):
         yf = [lerp(y0, y1, k / 12) for k in range(13)]
         if all(wx(y, zf) > xi - 0.005 for y in yf):
             yf = [y0, y1]
+        inn = min(wx(y, zf) for y in yf)  # (the ribs clear of the walls run the bed's length in three pieces)
+        for c, d in zip(yf[::4], yf[4::4]):
+            for (a, za), (b, zb) in zip(xs, xs[1:]):
+                if b <= inn:
+                    F([(a, c, zf + za), (b, c, zf + zb), (b, d, zf + zb), (a, d, zf + za)])
         for c, d in zip(yf, yf[1:]):
             lc, ld = wx(c, zf), wx(d, zf)
             for (a, za), (b, zb) in zip(xs, xs[1:]):
+                if b <= inn and len(yf) > 2:
+                    continue
                 if a < max(lc, ld):
                     F([(min(a, lc), c, zf + za), (min(b, lc), c, zf + zb), (min(b, ld), d, zf + zb), (min(a, ld), d, zf + za)])
         wall([lerp(y0, y1, k / 12) for k in range(13)])
@@ -2024,8 +2036,11 @@ def pickup_bed(M, S, Sf, lo):
     for x in (-0.45, 0, 0.45):
         slab(M, x - 0.12, x + 0.12, y0 + 0.001, y0 + 0.012, zf + 0.06, zz - 0.07, 'trim', 'body', r=0.004)
     # tailgate inner face (moves with the tailgate)
-    F([(xg, y1 + 0.004, zf), (-xg, y1 + 0.004, zf), (-xg, y1 + 0.004, zz), (xg, y1 + 0.004, zz)], 'trunk')
-    slab(M, -xg + 0.1, xg - 0.1, y1 - 0.008, y1 + 0.003, zf + 0.06, zz - 0.09, 'trim', 'trunk', r=0.004)
+    plate(xg, y1 + 0.004, zf, zz, 14, 4)
+    for x0, x1 in ((-xg + 0.1, -0.16), (0.16, xg - 0.1)):  # two pressed fields
+        for q, r in (((x0, zf + 0.07), (x1, zf + 0.085)), ((x0, zz - 0.115), (x1, zz - 0.1))):
+            for i in range(5):
+                box(M, (lerp(q[0], r[0], (i + 0.5) / 5), y1 - 0.001, (q[1] + r[1]) / 2), ((x1 - x0) / 5, 0.008, 0.012), RU, 'trim', 'trunk')
     # hitch and receiver
     zh = curve(S['sill'], 1) - 0.02
     box(M, (0, y_end(S, 1) - 0.06, zh), (0.08, 0.08, 0.2), RF, 'trim', 'bumpR')
@@ -2365,7 +2380,9 @@ def chassis(M, S, y0, y1, lo, fuel=True, air=True):
     for sx in M.sides():
         x = S['track'] / 2 - (0.12 if S.get('duals') else 0)
         w = 0.56 if S.get('duals') else 0.34
-        box(M, (x, min(y1 - 0.22, (ry + r + 0.22 + (S.get('tandem') or 0) / 2) if ry is not None else 1e9), 0.44), (w, 0.62, 0.014), RB, 'tire', 'cargo')
+        back = ry + r + (S.get('tandem') or 0) / 2 if ry is not None else -1e9  # (never through the last tyre)
+        if S.get('flaps', True):
+            box(M, (x, max(back + 0.05, min(y1 - 0.22, back + 0.22 if ry is not None else 1e9)), 0.44), (w, 0.62, 0.014), RB, 'tire', 'cargo')
     slab(M, -W / 2 + 0.12, W / 2 - 0.12, y1 - 0.05, y1 + 0.07, 0.5, 0.64, 'trim', 'cargo', r=0.025, seg=2)
     for sx in M.sides():
         slab(M, 0.36, 0.42, y1 - 0.12, y1 - 0.02, 0.56, zr - 0.05, 'trim', 'cargo')

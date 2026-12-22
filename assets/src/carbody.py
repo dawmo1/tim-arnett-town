@@ -844,7 +844,7 @@ def spin(M, c, ax, prof, n, mats, part, both=True, up=(0, 0, 1)):
 
 def grid_s(B, lo):
     """places round the wrap for its grid: every 13 cm on the flat, closer round the corners"""
-    out, a, mx, da = [0.0], 0.0, (0.5 if lo else 0.11), math.radians(24 if lo else 8)
+    out, a, mx, da = [0.0], 0.0, (0.5 if lo else 0.13), math.radians(24 if lo else 9.3)
     last = 0
     ang = np.unwrap(np.arctan2(B.NY, B.NX))
     for i in range(1, len(B.g)):
@@ -2220,18 +2220,18 @@ def fit(M, S, B, x, out):
             for i in range(nb):
                 z = lerp(z0, z1, (i + 1) / (nb + 1))
                 w = min(wid(z) - 0.004, barx)
-                ribbon(M, W, PL([(lerp(-w, w, q / 8), z) for q in range(9)]), st.get('barw', 0.02), -0.01, dp, bm, part, both=False)
+                ribbon(M, W, PL([(lerp(-w, w, q / 6), z) for q in range(7)]), st.get('barw', 0.02), -0.01, dp, bm, part, both=False)
             nv = max(4, int(max(wid(z0), wid(z1)) / 0.06))
             for i in range(nv):
                 s = lerp(0.03, min(barx, max(p[0] for p in P) - 0.03), i / (nv - 1))
                 za = z0 + 0.004
-                ribbon(M, W, PL([(s, lerp(za, z1 - 0.004, q / 3)) for q in range(4)]), 0.008, -0.026, dp, 'trim', part)
+                ribbon(M, W, PL([(s, lerp(za, z1 - 0.004, q / 2)) for q in range(3)]), 0.008, -0.026, dp, 'trim', part)
         elif style == 'vert':
             nv = g.get('slats', 11)
             for i in range(nv):
                 s = max(p[0] for p in P) * (i + 0.5) / nv
                 if s < max(p[0] for p in P) - 0.015:
-                    ribbon(M, W, PL([(s, lerp(z0 + 0.004, z1 - 0.004, q / 4)) for q in range(5)]), 0.012, -0.008, -0.05, bm, part)
+                    ribbon(M, W, PL([(s, lerp(z0 + 0.004, z1 - 0.004, q / 3)) for q in range(4)]), 0.012, -0.008, -0.05, bm, part)
         elif style == 'mesh':  # a lattice of slanting bars, cut to the outline
             stp, sm = 0.055, max(p[0] for p in P)
             split = k == 'I' and st.get('split')

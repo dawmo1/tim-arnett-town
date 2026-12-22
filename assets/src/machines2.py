@@ -369,7 +369,9 @@ def semi_body(M, S, total, yc, yR, lo):
     W = 2.48
     ys = yc + 1.9
     ry, r = S['_ry'], S['r']
+    S['flaps'] = False  # (its own, on the lamp bar)
     chassis(M, S, yc - 0.6, yR - 0.15, lo, fuel=False, air=False)
+    yb = max(yR - 0.06, ry + r + S['tandem'] / 2 + 0.05)
     C = Coach(W - 0.04, yc - 0.05, ys, 1.15, 3.55, rf=0.05, rb=0.14, rr=0.3, tuck=0.03, lo=lo)
     win = [C.left(yc + 0.45, yc + 1.1, 2.2, 2.75), C.right(yc + 0.45, yc + 1.1, 2.2, 2.75)]
     C.shell(M, win, lambda u, v: 'trim' if v < 0.05 else 'paint', 'cargo', roof='paint', extra_v=[0.05], lpart='cargo')
@@ -412,8 +414,7 @@ def semi_body(M, S, total, yc, yR, lo):
         cyl(M, (1.1, ys + 0.14, 1.9), (1.1, ys + 0.14, 3.2), 0.095, 18, 'chrome', 'cargo')
         tube(M, [(1.1, ys + 0.14, 3.18), (1.1, ys + 0.14, 3.75), (1.1, ys + 0.26, 3.98)], 0.062, 14, 'chrome', 'cargo')
         for k in range(8):
-            for q in (-1, 0, 1):
-                a = q * 0.45
+            for a in (-0.35, 0.35):
                 chamfer(M, (1.1 + math.cos(a) * 0.094, ys + 0.14 + math.sin(a) * 0.094, 2.05 + k * 0.13), (0.02, 0.07, 0.008), (Vector((-math.sin(a), math.cos(a), 0)), Vector((0, 0, 1)), Vector((math.cos(a), math.sin(a), 0))), 'trim', 'cargo', 0.003)
         for y in (yc + 0.2, ys - 0.2):
             lite(M, (C.h, y, 3.15), RX(1), 0.1, 0.045, 'lamp_amber')
@@ -422,8 +423,8 @@ def semi_body(M, S, total, yc, yR, lo):
             fender(M, ya, r, 0.62, 1.22, 'cargo', 'steel', -38, 38, off=0.06)
         lite(M, (0.62, yR - 0.05, 0.93), RB, 0.14, 0.12, 'lamp_tail')
         lite(M, (0.44, yR - 0.05, 0.93), RB, 0.14, 0.12, 'lamp_amber')
-        box(M, (0.92, yR - 0.06, 0.55), (0.62, 0.68, 0.016), RB, 'tire', 'cargo')
-        slab(M, 0.62, 1.23, yR - 0.075, yR - 0.045, 0.88, 0.94, 'chrome', 'cargo')
+        box(M, (0.92, yb, 0.55), (0.62, 0.68, 0.016), RB, 'tire', 'cargo')
+        slab(M, 0.62, 1.23, yb - 0.015, yb + 0.015, 0.88, 0.94, 'chrome', 'cargo')
     slab(M, -0.74, 0.74, yR - 0.1, yR - 0.05, 0.84, 1.02, 'trim', 'cargo', r=0.015)
     rear_plate(M, 0, yR - 0.05, 0.93)
     # fifth wheel: a greased plate with its throat, on brackets
@@ -441,9 +442,9 @@ def semi_body(M, S, total, yc, yR, lo):
     slab(M, -0.5, 0.5, ys + 0.03, ys + 0.62, 1.0, 1.05, 'steel', 'cargo', r=0.01)
     for x, m in ((0.12, 'lamp_tail'), (0.0, 'trim'), (-0.12, 'steel')):  # coiled air lines
         pts = []
-        for k in range(40):
-            t = k / 39
-            pts.append((x + math.cos(k * 1.4) * 0.035, ys + 0.12 + t * 0.45 + math.sin(k * 1.4) * 0.03, 2.35 - 1.05 * math.sin(t * math.pi * 0.62) ** 1.2))
+        for k in range(15):
+            t = k / 14
+            pts.append((x + math.cos(k * 1.9) * 0.03, ys + 0.12 + t * 0.45 + math.sin(k * 1.9) * 0.025, 2.35 - 1.05 * math.sin(t * math.pi * 0.62) ** 1.2))
         tube(M, [(x, ys, 2.42), *pts], 0.008, 4, m, 'cargo')
     for x in (-0.6, -0.3, 0, 0.3, 0.6):
         rbox(M, (x, yk + 0.08, roof + 0.045), (0.11, 0.05, 0.07), RF, 'lamp_amber', 'cargo', seg=(4, 3), e=0.6)
@@ -698,7 +699,7 @@ def build_atv(key):
     Mh, Ml = Mesh(), Mesh(True)
     for M, lo in ((Mh, False), (Ml, True)):
         # one-piece plastics: nose and front wings, tank, tail wings
-        pod(M, [(fl - 0.46, 0.68, 0.13, 0.06, 0.07, 0.6), (fl - 0.34, 0.72, 0.24, 0.07, 0.1, 0.42), (fl - 0.1, 0.77, 0.29, 0.07, 0.09, 0.36), (fl + 0.14, 0.82, 0.24, 0.09, 0.13, 0.45), (-0.3, 0.87, 0.18, 0.09, 0.18, 0.6), (0.0, 0.83, 0.15, 0.06, 0.16, 0.6), (0.45, 0.8, 0.15, 0.07, 0.12, 0.5)], 'paint', 'body', n=24, steps=4)
+        pod(M, [(fl - 0.47, 0.69, 0.23, 0.055, 0.085, 0.24), (fl - 0.36, 0.715, 0.27, 0.075, 0.115, 0.28), (fl - 0.1, 0.77, 0.29, 0.07, 0.09, 0.36), (fl + 0.14, 0.82, 0.24, 0.09, 0.13, 0.45), (-0.3, 0.87, 0.18, 0.09, 0.18, 0.6), (0.0, 0.83, 0.15, 0.06, 0.16, 0.6), (0.45, 0.8, 0.15, 0.07, 0.12, 0.5)], 'paint', 'body', n=24, steps=4)
         for sx in ((1, -1) if lo else M.sides()):
             for yc, a0, a1, sg in ((fl, -60, 58, 1), (rl, -58, 60, 1)):
                 A = [(yc + math.sin(math.radians(a)) * (r + 0.1), r + 0.02 + math.cos(math.radians(a)) * (r + 0.1)) for a in [lerp(a0, a1, k / 5) for k in range(6)]]
@@ -706,6 +707,10 @@ def build_atv(key):
             slab(M, *sorted((sx * 0.2, sx * 0.48)), -0.28, 0.32, 0.33, 0.36, 'trim', 'body', r=0.012 if not lo else 0)
         pod(M, [(0.34, 0.76, 0.17, 0.06, 0.1, 0.45), (rl - 0.08, 0.79, 0.28, 0.06, 0.1, 0.36), (rl + 0.18, 0.78, 0.3, 0.05, 0.09, 0.34), (rl + 0.4, 0.74, 0.22, 0.045, 0.07, 0.42)], 'paint', 'body', n=20, steps=3)
         pod(M, [(-0.12, 0.9, 0.1, 0.035, 0.05, 0.6), (0.05, 0.895, 0.14, 0.04, 0.06, 0.5), (0.3, 0.9, 0.17, 0.045, 0.07, 0.45), (0.5, 0.93, 0.17, 0.05, 0.08, 0.45), (0.62, 0.95, 0.12, 0.035, 0.06, 0.5)], 'interior', 'body', n=20, steps=3)
+        slab(M, -0.225, 0.225, fl - 0.486, fl - 0.44, 0.625, 0.735, 'trim', 'body', r=0.02 if not lo else 0)  # the dark face: lamps either side of a slatted grille
+        if not lo:
+            for k in range(4):
+                chamfer(M, (0, fl - 0.489, 0.645 + k * 0.024), (0.12, 0.008, 0.008), RF, 'steel', 'body', 0.002)
         rbox(M, (0, 0.0, 0.47), (0.32, 0.36, 0.62), RF, 'trim', 'body', seg=(5, 4) if not lo else (2, 2), e=0.4)
         for y in (fl - 0.1, rl + 0.12):  # tube racks
             z = 0.93
@@ -725,9 +730,8 @@ def build_atv(key):
                 box(M, (sx * 0.2, rl + 0.45, 0.74), (0.08, 0.05, 0.03), RB, 'lamp_tail', 'body')
                 continue
             q = Vector((0.55, -0.8, 0.1)).normalized()
-            spin(M, (0.15, fl - 0.4, 0.72), (0.25, -0.95, 0.1), [(-0.04, 0.05), (0.02, 0.055), (0.026, 0.047)], 18, ['trim'] * 2, 'body')
-            spin(M, (0.15, fl - 0.4, 0.72), (0.25, -0.95, 0.1), [(0.02, 0.048), (0.032, 0.03), (0.036, 0)], 18, ['lamp_head'] * 2, 'body')
-            lite(M, (0.13, rl + 0.42, 0.75), RB, 0.09, 0.045, 'lamp_tail', 'body')
+            lite(M, (0.145, fl - 0.485, 0.7), RF, 0.13, 0.055, 'lamp_head', 'body')
+            lite(M, (0.13, rl + 0.435, 0.735), RB, 0.09, 0.045, 'lamp_tail', 'body')
             # a-arms, shocks, bars
             for z in (0.26, 0.38):
                 for d in (-0.12, 0.12):

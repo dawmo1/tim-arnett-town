@@ -376,7 +376,7 @@ class Coach:
         M.nface(rim, roof, roof_part or part)
         if liner and not s.lo:
             holed(M, s.P, us, [v for v in vs if v >= 0.099], H, liner, lpart, sg=1, arches=[(a, b, r + 0.02) for a, b, r in A], d=-0.045)
-            M.nface([(s.P(u, s.top) - Vector((0, 0, 0.05)), Vector((0, 0, -1))) for u in us[:-1]], liner, lpart)
+            M.nface([(s.P(u, s.top) - Vector((0, 0, 0.062)), Vector((0, 0, -1))) for u in us[:-1]], liner, lpart)
 
     def fill(s, M, h, part='body', **kw):
         opening(M, s.P, h, sorted({*s.us, *[u - s.per for u in s.us]}), s.vs, part, **kw)
@@ -446,15 +446,15 @@ def wheel_in(M, c, r, tilt, part='interior'):
 def more_wheels():
     O, X = Vector((0, 0, 0)), (1, 0, 0)
     out = []
-    def make(name, hi, tyre, rim_r):
+    def make(name, hi, tyre, rim_r, n=14):
         root = bpy.data.objects.new(name, None)
         link(root)
         M = Mesh()
         turn = lambda prof, n, mats: spin(M, O, X, prof, n, mats if isinstance(mats, list) else [mats] * (len(prof) - 1), 'hi', both=False, up=(0, 0, 1))
         hi(M, turn)
         Lm = Mesh(True)
-        lathe(Lm, tyre, 14, 'tire', 'lo')
-        rr = lathe(Lm, [(0.09, rim_r), (0.07, rim_r - 0.012)], 14, 'rim', 'lo')
+        lathe(Lm, tyre, n, 'tire', 'lo')
+        rr = lathe(Lm, [(0.09, rim_r), (0.07, rim_r - 0.012)], n, 'rim', 'lo')
         disk(Lm, rr[-1], (0.05, 0, 0), 'rim', 'lo')
         for o in (M.build(name + '_hi', 'hi', sharp=30), Lm.build(name + '_lo', 'lo', sharp=40)):
             o.parent = root
@@ -510,19 +510,19 @@ def more_wheels():
     make('wheel_wire', wire, ty, 0.262)
 
     def steel(M, turn):  # a truck's pressed steel disc: hand holes, ten nuts, a grease cap
-        half = [(0.092, 0.222), (0.104, 0.228), (0.111, 0.245), (0.1135, 0.272), (0.111, 0.3), (0.106, 0.318), (0.094, 0.329)]
-        tread = [(0.062, 0.331), (0.06, 0.32), (0.05, 0.32), (0.048, 0.332), (0.012, 0.332), (0.01, 0.321), (0.0, 0.321)]
+        half = [(0.092, 0.222), (0.107, 0.232), (0.1135, 0.272), (0.109, 0.31), (0.094, 0.329)]
+        tread = [(0.056, 0.331), (0.053, 0.32), (0.04, 0.32), (0.037, 0.332)]
         side = half + tread
-        turn([(-x, r) for x, r in side] + [(x, r) for x, r in side[-2::-1]], 36, 'tire')
-        turn([(0.092, 0.222), (0.102, 0.2225), (0.107, 0.218), (0.104, 0.21), (0.085, 0.205), (0.05, 0.2), (0.02, 0.196)], 36, 'rim')
-        turn([(-0.09, 0.216), (0.0, 0.2)], 28, 'trim')
+        turn([(-x, r) for x, r in half[::2] + tread] + [(x, r) for x, r in side[::-1]], 32, 'tire')  # (its inner side is plainer)
+        turn([(0.092, 0.222), (0.102, 0.2225), (0.107, 0.218), (0.104, 0.21), (0.05, 0.2), (0.02, 0.196)], 30, 'rim')
+        turn([(-0.09, 0.216), (0.0, 0.2)], 24, 'trim')
         N = 8
         for k in range(N):  # the ring with its holes
             a0, a1 = 2 * math.pi * k / N, 2 * math.pi * (k + 1) / N
             am = (a0 + a1) / 2
             ri, ro, xi, xo = 0.118, 0.196, 0.034, 0.02
             P = lambda r, a: Vector(pt(lerp(xi, xo, (r - ri) / (ro - ri)), r, a))
-            outer = [(ri, lerp(a0, a1, q / 4)) for q in range(5)] + [(lerp(ri, ro, q / 3), a1) for q in range(1, 3)] + [(ro, lerp(a1, a0, q / 4)) for q in range(5)] + [(lerp(ro, ri, q / 3), a0) for q in range(1, 3)]
+            outer = [(ri, lerp(a0, a1, q / 3)) for q in range(4)] + [((ri + ro) / 2, a1)] + [(ro, lerp(a1, a0, q / 3)) for q in range(4)] + [((ri + ro) / 2, a0)]
             rc = 0.157
             hole = []
             for r, a in outer:
@@ -537,14 +537,14 @@ def more_wheels():
                 c = P(rc, am)
                 M.nface([(p, (c - p).normalized()), (q, (c - q).normalized()), (q - Vector((0.02, 0, 0)), (c - q).normalized()), (p - Vector((0.02, 0, 0)), (c - p).normalized())], 'rim', 'hi')
         turn([(-0.01, 0.2), (-0.01, 0.1)], 24, 'tire')
-        turn([(0.034, 0.118), (0.052, 0.108), (0.055, 0.1), (0.055, 0.05), (0.09, 0.046), (0.097, 0.038), (0.099, 0.0)], 28, ['rim', 'rim', 'rim', 'chrome', 'chrome', 'chrome'])
+        turn([(0.034, 0.118), (0.052, 0.108), (0.055, 0.1), (0.055, 0.05), (0.09, 0.046), (0.097, 0.038), (0.099, 0.0)], 20, ['rim', 'rim', 'rim', 'chrome', 'chrome', 'chrome'])
         for k in range(10):
             a = 2 * math.pi * k / 10
-            cyl(M, pt(0.052, 0.076, a), pt(0.071, 0.076, a), 0.0085, 6, 'chrome', 'hi')
-    make('wheel_truck', steel, [(-0.1, 0.222), (-0.112, 0.29), (-0.095, 0.33), (0.095, 0.33), (0.112, 0.29), (0.1, 0.222)], 0.222)
+            cyl(M, pt(0.052, 0.076, a), pt(0.071, 0.076, a), 0.0085, 5, 'chrome', 'hi')
+    make('wheel_truck', steel, [(-0.1, 0.222), (-0.112, 0.29), (-0.095, 0.33), (0.095, 0.33), (0.112, 0.29), (0.1, 0.222)], 0.222, 20)  # (the inner twin of a pair always wears the plain one)
 
     def farm(M, turn):  # deep bar treads on a dished centre
-        turn([(-0.085, 0.2), (-0.1, 0.215), (-0.112, 0.25), (-0.106, 0.29), (-0.085, 0.308), (0.0, 0.314), (0.085, 0.308), (0.106, 0.29), (0.112, 0.25), (0.1, 0.215), (0.085, 0.2)], 40, 'tire')
+        turn([(-0.085, 0.2), (-0.1, 0.215), (-0.112, 0.25), (-0.106, 0.29), (-0.085, 0.308), (0.0, 0.314), (0.085, 0.308), (0.106, 0.29), (0.112, 0.25), (0.1, 0.215), (0.085, 0.2)], 32, 'tire')
         n = 20
         for k in range(n):
             for s in (-1, 1):

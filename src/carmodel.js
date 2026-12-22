@@ -1039,6 +1039,8 @@ const SHADOWLESS = new Set(['lamp_head', 'lamp_tail', 'lamp_rev', 'lamp_drl', 'l
 function makeWheel(src, p, part, key) {
   const w = new THREE.Group(); // steering pivot
   const spin = src.clone(true); spin.userData.kind = src.name; spin.position.set(0, 0, 0);
+  // the inner tyre of a pair sits behind the outer one: the plain wheel does (2,000 triangles less each)
+  if (part.endsWith('2')) { const h = spin.children.find((c) => /_hi$/.test(c.name)), l = spin.children.find((c) => /_lo$/.test(c.name)); if (h && l) { spin.remove(h); l.name = src.name + '_inner'; l.visible = true; } }
   w.add(spin); w.userData.spin = spin;
   const r = Math.max(KART_KEYS.has(key) ? 0.1 : 0.2, p.y);
   let sx = r / WHEEL_R, sw = sx;
