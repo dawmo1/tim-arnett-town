@@ -1,4 +1,4 @@
-# Cars, part four (assets/models/cars4.glb): the military vehicles Big Muddy Defense Surplus sells besides the tank and
+# Cars, part four (its types ship as assets/models/cars/<key>.glb: src/carfiles.js): the military vehicles Big Muddy Defense Surplus sells besides the tank and
 # the jet (src/web/sites/surplus.js): an armored utility truck, a 6x6 canvas-backed cargo truck and a twin-engine
 # transport helicopter. Same parts contract as cars.py (read its header): every vehicle is a root empty car_<key> holding
 # <key>__<part> empties with <part>_hi and <part>_lo meshes, plus w_* wheel, seat_* and lamp_* empties; the helicopter
@@ -7,8 +7,7 @@
 # the class each stands for. This file runs cars3.py up to its "build + export" section (which runs cars2.py's and
 # cars.py's builders), so those stay untouched. Material names are theirs, plus:
 #   milcanvas   the cargo truck's canvas cover (keeps this file's colour; the paint swatches don't touch it)
-# Run: TAT_ROOT=$PWD/ /opt/blender-dl/blender-5.2.5-linux-x64/blender -b -P assets/src/cars4.py
-#      then node tools/fix-zfight.mjs assets/models/cars4.glb && node tools/pack-glb.mjs assets/models/cars4.glb
+# Run: tools/build-cars.sh (builds all four sets and splits them into the game's files)
 # ONLY=key,key builds just those (EXPORT=0: no export; PREVIEW=<dir> renders a few test shots of each).
 import math, os
 _src3 = open(os.environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/') + 'assets/src/cars3.py').read()
@@ -128,7 +127,7 @@ def build_mudcat(key):
     fl, rl, r, tr = -1.6, 1.7, 0.47, 1.84
     HW = 1.09
     D1, D2 = (-0.46, 0.3), (0.32, 1.12)  # front, rear door
-    Mh, Ml = Mesh(), Mesh()
+    Mh, Ml = Mesh(), Mesh(True)
 
     def hood_sec(zb, zs, zh, zc):
         return [(HW, zb), (HW, zs), (0.99, zh), (0.55, zc - 0.006), (0, zc), (-0.55, zc - 0.006), (-0.99, zh), (-HW, zs), (-HW, zb)]
@@ -314,7 +313,7 @@ def build_packmule(key):
     cy0, cy1 = -1.55, -0.12  # cab
     by0, by1 = 0.25, 3.36  # bed
     BW = 1.22
-    Mh, Ml = Mesh(), Mesh()
+    Mh, Ml = Mesh(), Mesh(True)
 
     def canvas_sec(sag):
         return [(BW, 1.88), (BW, 2.5 + sag * 0.2), (1.16, 2.68 + sag * 0.5), (0.95, 2.8 + sag * 0.8), (0.5, 2.86 + sag), (0, 2.88 + sag),
@@ -530,7 +529,7 @@ RH_TR = (-0.36, 7.55, 3.55)
 def build_riverhawk(key):
     root = new_root(key)
     yN, yT = -7.0, 8.0
-    Mh, Ml = Mesh(), Mesh()
+    Mh, Ml = Mesh(), Mesh(True)
     # fuselage stations: y, half width, belly, top, squareness (1 round .. 0.3 boxy)
     ST = [(-7.0, 0.1, 1.06, 1.34, 0.8), (-6.9, 0.42, 0.9, 1.6, 0.65), (-6.6, 0.72, 0.75, 1.86, 0.55), (-6.1, 0.95, 0.65, 2.16, 0.45),
           (-5.5, 1.08, 0.6, 2.42, 0.38), (-4.8, 1.16, 0.57, 2.54, 0.32), (-4.5, 1.18, 0.56, 2.55, 0.3), (-1.2, 1.18, 0.56, 2.55, 0.3), (-0.4, 1.1, 0.7, 2.52, 0.36),

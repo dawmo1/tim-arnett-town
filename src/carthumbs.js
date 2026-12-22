@@ -4,7 +4,7 @@
 // car models (the menu, a failed load) a drawn side view stands in.
 import * as THREE from 'three';
 import { TYPES, makeVehicleMesh } from './vehicles.js';
-import { freeCarMesh } from './carmodel.js';
+import { freeCarMesh, typeIn, needType } from './carmodel.js';
 import { gltf } from './assets.js';
 
 let R = null, world = null;
@@ -25,7 +25,11 @@ export function thumb(ti, color, cb) {
 function pump() {
   const job = queue.shift();
   if (!job) { busy = false; return; }
-  const [ti, color, k] = job;
+  const [ti, color, k, tried] = job;
+  if (R && gltf('cars') && !tried && !typeIn(ti)) { // (its model isn't here yet: the picture follows)
+    needType(ti).then(() => { queue.push([ti, color, k, true]); if (!busy) { busy = true; requestAnimationFrame(pump); } });
+    requestAnimationFrame(pump); return;
+  }
   let url = null;
   try { url = R && gltf('cars') ? shoot(ti, color) : null; } catch (e) { console.warn('thumb', e); }
   if (!url) url = drawn(ti, color);

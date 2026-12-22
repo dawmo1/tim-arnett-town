@@ -3,21 +3,21 @@
   "bank hall": "1tf1j1x",
   "bank vault": "1mj2wmj",
   "bowling": "7llomj",
-  "business cash": "18bp6gm",
-  "business chop": "7kggz6",
-  "business club": "1vqizmy",
-  "business docs": "rmpl7n",
-  "business laundry": "1svayd3",
-  "business loan": "185j4kc",
-  "business pawn": "sp37vf",
-  "business still": "1r2npcq",
-  "business storage": "ny71kj",
-  "business tow": "jo4r16",
-  "business vape": "11x0rl6",
-  "business wash": "g9e539",
-  "business weed": "1mnizb2",
+  "business cash": "bwrmri",
+  "business chop": "1gcjsdi",
+  "business club": "qa2m7j",
+  "business docs": "1k309nt",
+  "business laundry": "hajx2f",
+  "business loan": "19g4n9a",
+  "business pawn": "1uvw5qa",
+  "business still": "1g8v6zu",
+  "business storage": "qes7p1",
+  "business tow": "1o5bgnw",
+  "business vape": "p9it6r",
+  "business wash": "1o9ej1z",
+  "business weed": "yw6sam",
   "casino back of house": "16xybsj",
-  "crew hangout": "11kabjm",
+  "crew hangout": "1c55dfe",
   "garage cheap 2": "t62nme",
   "garage garage 10": "lezlap",
   "garage garage 6": "gnrv66",
@@ -34,31 +34,31 @@
   "garage house 4": "17fzdu0",
   "garage mid 2": "t62nme",
   "garage pent 10": "lezlap",
-  "held-up fuel": "1dw254i",
-  "held-up jewel": "iw253q",
-  "held-up pawn": "1frmp4n",
+  "held-up fuel": "nv4kwp",
+  "held-up jewel": "ceaouy",
+  "held-up pawn": "pou2bg",
   "home cheap": "plggaz",
   "home high": "4hdx1o",
   "home house": "sdht3o",
   "home mid": "1l4tmgt",
   "home pent": "mzi52f",
   "mod shop workshop": "19qna7t",
-  "shop barber": "hrp0eu",
-  "shop rob": "147iz59",
-  "shop tattoo": "1jgmlp1",
-  "store bar": "1a7fm4j",
-  "store barber": "rnotpr",
-  "store casino": "1bg9man",
-  "store clothes": "12iryls",
-  "store cologne": "171fgxz",
-  "store furniture": "9yzeau",
-  "store guns": "144xvpw",
-  "store rob": "bfoyf5",
-  "store tattoo": "yom376",
-  "walk-in clothes": "9czrzt",
-  "walk-in guns": "og6c1i",
-  "walk-in rob liquor": "diu3gt",
-  "walk-in rob": "w5czws"
+  "shop barber": "1i5yv1c",
+  "shop rob": "3eolr9",
+  "shop tattoo": "m6nx97",
+  "store bar": "go5ptl",
+  "store barber": "cxpjxf",
+  "store casino": "1hx57db",
+  "store clothes": "1xyrkbf",
+  "store cologne": "65q8rj",
+  "store furniture": "6jf4e6",
+  "store guns": "ytjo8b",
+  "store rob": "1akamra",
+  "store tattoo": "1mk17yv",
+  "walk-in clothes": "9sh710",
+  "walk-in guns": "1wyk17n",
+  "walk-in rob liquor": "138jwgx",
+  "walk-in rob": "vfycis"
  },
  "rooms": {
   "walk-in guns": {
@@ -67,23 +67,275 @@
  },
  "models": {
   "assets/models/cars.glb": {
-   "h": "bf86f82ce430",
-   "n": 155
+   "h": "3a9ff14321f4",
+   "n": 0
   },
-  "assets/models/cars2.glb": {
-   "h": "06e6fd3d74fe",
-   "n": 184
+  "assets/models/cars/ambulance.glb": {
+   "h": "c68eec7c2c1a",
+   "n": 0
   },
-  "assets/models/cars3.glb": {
-   "h": "8c468fc79c32",
-   "n": 294
+  "assets/models/cars/atv.glb": {
+   "h": "5f842a909b02",
+   "n": 0
   },
-  "assets/models/cars4.glb": {
-   "h": "d400e1c1dd42",
+  "assets/models/cars/boat.glb": {
+   "h": "582ca38e9c5d",
+   "n": 0
+  },
+  "assets/models/cars/bucket.glb": {
+   "h": "d7266fecc48a",
+   "n": 0
+  },
+  "assets/models/cars/bus.glb": {
+   "h": "b67fc19a5b24",
+   "n": 0
+  },
+  "assets/models/cars/cargovan.glb": {
+   "h": "3cee42bbbdc4",
+   "n": 0
+  },
+  "assets/models/cars/classic.glb": {
+   "h": "40bde19fa35b",
+   "n": 0
+  },
+  "assets/models/cars/combine.glb": {
+   "h": "bc472b4f43c2",
+   "n": 0
+  },
+  "assets/models/cars/convertible.glb": {
+   "h": "d3673f56f2b8",
+   "n": 0
+  },
+  "assets/models/cars/coupe.glb": {
+   "h": "a660340db33c",
+   "n": 0
+  },
+  "assets/models/cars/cruiser.glb": {
+   "h": "c4e0d7e9b1ca",
+   "n": 0
+  },
+  "assets/models/cars/dirtbike.glb": {
+   "h": "095fe3bec67f",
+   "n": 0
+  },
+  "assets/models/cars/donk.glb": {
+   "h": "fff5b77b70ea",
+   "n": 0
+  },
+  "assets/models/cars/drift.glb": {
+   "h": "314ded891f2a",
+   "n": 0
+  },
+  "assets/models/cars/dually.glb": {
+   "h": "53ebd44f8215",
+   "n": 0
+  },
+  "assets/models/cars/dump.glb": {
+   "h": "021e14cefaa9",
+   "n": 0
+  },
+  "assets/models/cars/evsedan.glb": {
+   "h": "9e32d5a911de",
+   "n": 0
+  },
+  "assets/models/cars/farmtruck.glb": {
+   "h": "a1174ba76a38",
+   "n": 0
+  },
+  "assets/models/cars/fire.glb": {
+   "h": "de548062125b",
+   "n": 0
+  },
+  "assets/models/cars/fullsuv.glb": {
+   "h": "54c3c5fc4052",
+   "n": 0
+  },
+  "assets/models/cars/garbage.glb": {
+   "h": "b5b3553f6f57",
+   "n": 0
+  },
+  "assets/models/cars/gokart.glb": {
+   "h": "09ebde5fffbc",
+   "n": 0
+  },
+  "assets/models/cars/golfcart.glb": {
+   "h": "2929a055eb95",
+   "n": 0
+  },
+  "assets/models/cars/gt.glb": {
+   "h": "bb2966b09ed2",
+   "n": 0
+  },
+  "assets/models/cars/hearse.glb": {
+   "h": "726889ef675f",
+   "n": 0
+  },
+  "assets/models/cars/heli.glb": {
+   "h": "a9e39ae70d3e",
+   "n": 0
+  },
+  "assets/models/cars/hothatch.glb": {
+   "h": "d94e768ac6ef",
+   "n": 0
+  },
+  "assets/models/cars/icecream.glb": {
+   "h": "130482cebe03",
+   "n": 0
+  },
+  "assets/models/cars/interceptor.glb": {
+   "h": "241c3511921c",
+   "n": 0
+  },
+  "assets/models/cars/jetski.glb": {
+   "h": "c6de353d58ae",
+   "n": 0
+  },
+  "assets/models/cars/keitruck.glb": {
+   "h": "05fb1b6c5559",
+   "n": 0
+  },
+  "assets/models/cars/landyacht.glb": {
+   "h": "0ab5a1849934",
+   "n": 0
+  },
+  "assets/models/cars/lifted.glb": {
+   "h": "94988a26ea93",
+   "n": 0
+  },
+  "assets/models/cars/limo.glb": {
+   "h": "1755e91530f8",
+   "n": 0
+  },
+  "assets/models/cars/lowrider.glb": {
+   "h": "4952eee5b31a",
+   "n": 0
+  },
+  "assets/models/cars/luxury.glb": {
+   "h": "2954fa37f2b8",
+   "n": 0
+  },
+  "assets/models/cars/mixer.glb": {
+   "h": "012329949d6b",
+   "n": 0
+  },
+  "assets/models/cars/monster.glb": {
+   "h": "fa0999428b36",
+   "n": 0
+  },
+  "assets/models/cars/mudcat.glb": {
+   "h": "455447f98702",
+   "n": 0
+  },
+  "assets/models/cars/muscle.glb": {
+   "h": "db9fcd261afa",
+   "n": 0
+  },
+  "assets/models/cars/muscle70.glb": {
+   "h": "5ecf4a17acc0",
+   "n": 0
+  },
+  "assets/models/cars/offroad.glb": {
+   "h": "8c4e56875b8f",
+   "n": 0
+  },
+  "assets/models/cars/oldpickup.glb": {
+   "h": "7e4b30708b8b",
+   "n": 0
+  },
+  "assets/models/cars/packmule.glb": {
+   "h": "3bccea971b14",
+   "n": 0
+  },
+  "assets/models/cars/partybus.glb": {
+   "h": "527c9d01806e",
+   "n": 0
+  },
+  "assets/models/cars/policesuv.glb": {
+   "h": "be00aee2be3b",
+   "n": 0
+  },
+  "assets/models/cars/pontoon.glb": {
+   "h": "61e14aeb3539",
+   "n": 0
+  },
+  "assets/models/cars/pony.glb": {
+   "h": "fd6174269fa1",
+   "n": 0
+  },
+  "assets/models/cars/rally.glb": {
+   "h": "c603f33f1368",
+   "n": 0
+  },
+  "assets/models/cars/riverhawk.glb": {
+   "h": "a5be54a4901b",
+   "n": 0
+  },
+  "assets/models/cars/rollback.glb": {
+   "h": "a26f2cec1fae",
+   "n": 0
+  },
+  "assets/models/cars/rv.glb": {
+   "h": "d378461f46f1",
+   "n": 0
+  },
+  "assets/models/cars/schoolbus.glb": {
+   "h": "c218fbdb27d4",
+   "n": 0
+  },
+  "assets/models/cars/semi.glb": {
+   "h": "ce974da11fb9",
+   "n": 0
+  },
+  "assets/models/cars/sheriff.glb": {
+   "h": "04873a4ffd49",
+   "n": 0
+  },
+  "assets/models/cars/shuttle.glb": {
+   "h": "778b5dd50c84",
+   "n": 0
+  },
+  "assets/models/cars/sportbike.glb": {
+   "h": "065bc4efe7d2",
+   "n": 0
+  },
+  "assets/models/cars/stake.glb": {
+   "h": "020fc2e171f0",
+   "n": 0
+  },
+  "assets/models/cars/stepvan.glb": {
+   "h": "57791af3bc8f",
+   "n": 0
+  },
+  "assets/models/cars/stretchsuv.glb": {
+   "h": "9ae3e1fbd20f",
+   "n": 0
+  },
+  "assets/models/cars/supercar.glb": {
+   "h": "1dfca91d45d8",
+   "n": 0
+  },
+  "assets/models/cars/suv90.glb": {
+   "h": "1476c8857309",
+   "n": 0
+  },
+  "assets/models/cars/tow.glb": {
+   "h": "f134c76c3a68",
+   "n": 0
+  },
+  "assets/models/cars/tractor.glb": {
+   "h": "9560f25a95d2",
+   "n": 0
+  },
+  "assets/models/cars/vroadster.glb": {
+   "h": "2c7e08dda33b",
+   "n": 0
+  },
+  "assets/models/cars/workvan.glb": {
+   "h": "0a5348399a59",
    "n": 0
   },
   "assets/models/ebike.glb": {
-   "h": "be7aede76fa1",
+   "h": "5e58280a8662",
    "n": 0
   },
   "assets/models/gunparts.glb": {
@@ -287,7 +539,7 @@
    "n": 0
   },
   "assets/models/military.glb": {
-   "h": "9eddd76b5ad9",
+   "h": "d589c39466c4",
    "n": 0
   },
   "assets/models/people.glb": {
@@ -295,7 +547,7 @@
    "n": 0
   },
   "assets/models/planes.glb": {
-   "h": "5edda63758c7",
+   "h": "bca9f3d6bf62",
    "n": 0
   },
   "assets/models/props.glb": {

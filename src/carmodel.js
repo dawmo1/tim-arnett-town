@@ -6,7 +6,8 @@
 // Every part holds a high and a low detail mesh (<part>_hi / <part>_lo); a per-car switch shows one
 // or the other by camera distance (see LodSwitch). Models without _lo meshes just stay as they are.
 import * as THREE from 'three';
-import { gltf } from './assets.js';
+import { gltf, loadLate, loadLazy, dropLazy } from './assets.js';
+import { NEXT } from './carfiles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHADOW_ONLY_LAYER } from './shadowcache.js';
 import { sky } from './daynight.js';
@@ -14,27 +15,26 @@ import { setQuiet, subVersion } from './matrices.js';
 
 export const KEYS = ['sedan', 'sports', 'truck', 'van', 'bike', 'scooter', 'police', 'bus', 'boat', 'heli', 'hatch', 'suv', 'pickup', 'minivan',
   'muscle', 'convertible', 'limo', 'monster', 'taxi', 'garbage', 'tow', 'ambulance', 'fire'];
-const SECOND = { police: 0xf2f2f0, truck: 0xf2f2f0, ambulance: 0xf4f4f4, garbage: 0x2e7d32, bus: 0xf2f2f0, boat: 0xf4f4f4, heli: 0xf4f4f4, fire: 0xd8d8d8 };
-// The types added in the 2026-12-08 overhaul (TYPES 28 on) live in a second file, assets/src/cars2.py -> cars2.glb,
-// with the same parts contract (and cars.glb's shared wheel).
+const SECOND = { police: 0xdcdcd8, truck: 0xdcdcd8, ambulance: 0xdededc, garbage: 0x2e7d32, bus: 0xdcdcd8, boat: 0xdededc, heli: 0xdededc, fire: 0xd8d8d8 };
+// The types added in the 2026-12-08 overhaul (TYPES 28 on) come from assets/src/cars2.py, with the same parts contract
+// (and cars.glb's shared wheels). Which file a type ships in: carfiles.js.
 KEYS.length = 28;
 KEYS.push('compact', 'coupe', 'wagon', 'luxury', 'supercar', 'classic', 'landyacht', 'offroad', 'lifted', 'dually', 'policesuv', 'interceptor',
   'sheriff', 'hearse', 'schoolbus', 'stepvan', 'icecream', 'rv', 'semi', 'tractor', 'combine', 'atv', 'dirtbike', 'golfcart', 'jetski', 'pontoon');
-Object.assign(SECOND, { policesuv: 0xf2f2f0, interceptor: 0xf2f2f0, sheriff: 0xf2f2f0, rv: 0xf4f2ec, schoolbus: 0x1c1d20, golfcart: 0xf2f2f0, pontoon: 0xf2f2f0, jetski: 0xf2f2f0, icecream: 0xf7f3ea, compact: 0xf2f2f0, classic: 0xf2efe6, tractor: 0xf2f2f0, combine: 0xf2f2f0 });
+Object.assign(SECOND, { policesuv: 0xdcdcd8, interceptor: 0xdcdcd8, sheriff: 0xdcdcd8, rv: 0xdedbd2, schoolbus: 0xe4e2da, golfcart: 0xdcdcd8, pontoon: 0xdcdcd8, jetski: 0xdcdcd8, icecream: 0xe0dbd0, compact: 0xdcdcd8, classic: 0xdad6ca, tractor: 0xdcdcd8, combine: 0xdcdcd8 });
 // liveries that don't take the car's colour: black-and-white police, the county's green, school bus yellow, the parcel van's brown
 const FIXED = { police: 0x15171b, policesuv: 0x15171b, interceptor: 0x15171b, sheriff: 0x284a2c, schoolbus: 0xf0b21a, stepvan: 0x5a3b22 };
-// The 0.8.00 "cars and people" types (TYPES 54 on) live in a third file, assets/src/cars3.py -> cars3.glb, loaded after the
-// menu is up (loadLate in assets.js; main.js waits for it before the first car is made), same parts contract.
+// The 0.8.00 "cars and people" types (TYPES 54 on) come from assets/src/cars3.py, same parts contract.
 KEYS.length = 54;
 KEYS.push('hothatch', 'sedan90', 'beater', 'compsedan', 'evsedan', 'crossover', 'suv90', 'fullsuv', 'stretchsuv', 'oldpickup', 'cargovan', 'workvan',
   'muscle70', 'pony', 'gt', 'vroadster', 'rally', 'drift', 'lowrider', 'donk', 'keitruck', 'farmtruck', 'stake', 'dump', 'mixer', 'bucket', 'rollback',
   'shuttle', 'partybus', 'gokart', 'cruiser', 'sportbike');
 // second colours: a primer door and roof on the rust bucket, the cream vinyl top, the '70s stripes, white work bodies
-Object.assign(SECOND, { beater: 0x8b8d88, lowrider: 0xf2efe6, muscle70: 0x111214, dump: 0x3a3d40, mixer: 0xf2f2f0, bucket: 0xf2f2f0, rollback: 0x2b2e33,
-  shuttle: 0xf2f2f0, partybus: 0xf2f2f0, gokart: 0xf2f2f0, sportbike: 0x15171b, stake: 0x2b2e33, cargovan: 0xf2f2f0, workvan: 0xf2f2f0 });
-FIXED.shuttle = 0xf2f2f0; // airport shuttles are white
-// Big Muddy Defense Surplus's trucks and transport helicopter (TYPES 86 on) live in a fourth file, assets/src/cars4.py ->
-// cars4.glb, loaded late like cars3. Matte paint (the surplus site's finishes recolour it), dark steel wheels.
+Object.assign(SECOND, { beater: 0x8b8d88, lowrider: 0xdad6ca, muscle70: 0x111214, dump: 0x3a3d40, mixer: 0xdcdcd8, bucket: 0xdcdcd8, rollback: 0x2b2e33,
+  shuttle: 0xdcdcd8, partybus: 0xdcdcd8, gokart: 0xdcdcd8, sportbike: 0x15171b, stake: 0x2b2e33, cargovan: 0xdcdcd8, workvan: 0xdcdcd8 });
+FIXED.shuttle = 0xdcdcd8; // airport shuttles are white
+// Big Muddy Defense Surplus's trucks and transport helicopter (TYPES 86 on) come from assets/src/cars4.py.
+// Matte paint (the surplus site's finishes recolour it), dark steel wheels.
 KEYS.length = 86;
 KEYS.push('mudcat', 'packmule', 'riverhawk');
 const MIL_KEYS = new Set(['mudcat', 'packmule', 'riverhawk']);
@@ -45,25 +45,118 @@ const BIG_WHEELS = new Set(['truck', 'bus', 'garbage', 'tow', 'ambulance', 'fire
 const CHROME_RIMS = new Set(['lowrider', 'donk', 'vroadster']); // wire wheels and big chrome rims
 const KART_KEYS = new Set(['gokart']); // tiny wide wheels (makeWheel)
 const FARM_KEYS = new Set(['tractor', 'combine']); // yellow rims
+// which of cars.glb's wheels a type rolls on ('wheel' unless named here): cast bike, wire-spoked bike, truck steel, farm lugs
+const WHEEL_OF = { bike: 'bike', scooter: 'bike', sportbike: 'bike', dirtbike: 'wire', cruiser: 'wire', tractor: 'farm', combine: 'farm' };
+for (const k of BIG_WHEELS) WHEEL_OF[k] = 'truck';
+for (const [w, l] of Object.entries({
+  multi: 'luxury wagon limo hearse evsedan coupe crossover compsedan', five: 'muscle classic landyacht muscle70 pony vroadster lowrider oldpickup farmtruck', blade: 'sports convertible gt drift hothatch rally',
+  turbine: 'supercar', six: 'suv pickup monster offroad lifted dually fullsuv stretchsuv suv90 atv mudcat', steel: 'police policesuv interceptor sheriff taxi van workvan cargovan beater sedan90 keitruck',
+})) for (const k of l.split(' ')) WHEEL_OF[k] = w;
 let T = null;
 function templates() {
-  if (T && T.n2 && T.n3 && T.n4) return T;
+  if (T) return T;
   const g = gltf('cars'); if (!g) return null;
-  if (!T) {
-    T = { types: new Map(), wheel: null, n2: false };
-    for (const c of g.scene.children) {
-      if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c);
-      else if (c.name === 'wheel') T.wheel = c;
-    }
-    if (T.wheel) wheelBacks(T.wheel);
+  T = { types: new Map(), wheel: null, wheels: {} };
+  for (const c of g.scene.children) {
+    if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c);
+    else if (c.name === 'wheel') T.wheel = c;
+    else if (c.name.startsWith('wheel_')) T.wheels[c.name.slice(6)] = c;
   }
-  const g2 = gltf('cars2');
-  if (g2 && !T.n2) { for (const c of g2.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n2 = true; }
-  const g3 = !T.n3 && gltf('cars3');
-  if (g3) { for (const c of g3.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n3 = true; }
-  const g4 = !T.n4 && gltf('cars4');
-  if (g4) { for (const c of g4.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n4 = true; }
+  if (T.wheel) wheelBacks(T.wheel);
+  for (const k in T.wheels) if (!['bike', 'wire', 'farm'].includes(k)) wheelBacks(T.wheels[k]);
+  unfoldTwins(g.scene);
   return T;
+}
+
+// ---------- types that come later (carfiles.js) ----------
+// Only the START types are in before play. typeIn(ti) says whether a type's model is here; typeReady(ti) also asks for it
+// when it isn't, so whoever places cars on the street (traffic, kerbs, farmyards) just skips that car for now. A car that
+// has to exist at once (another player's, yours, a mission's) wears the nearest START model until its own is in, a second
+// or so later (vehicles.js dressLate).
+const standin = { bus: 'truck', garbage: 'truck', tow: 'pickup', ambulance: 'van', fire: 'truck', schoolbus: 'truck', stepvan: 'van', icecream: 'van', rv: 'truck', semi: 'truck', stake: 'truck', dump: 'truck', mixer: 'truck', bucket: 'truck',
+  rollback: 'truck', shuttle: 'van', partybus: 'truck', packmule: 'truck', mudcat: 'suv', offroad: 'suv', policesuv: 'police', interceptor: 'police', sheriff: 'police', fullsuv: 'suv', stretchsuv: 'suv', suv90: 'suv', lifted: 'pickup', dually: 'pickup',
+  monster: 'pickup', oldpickup: 'pickup', keitruck: 'pickup', farmtruck: 'pickup', cargovan: 'van', workvan: 'van', dirtbike: 'bike', cruiser: 'bike', sportbike: 'bike', hothatch: 'hatch', supercar: 'sports', gt: 'sports', drift: 'sports', rally: 'hatch',
+  convertible: 'sports', vroadster: 'sports', heli: null, riverhawk: null, boat: null, jetski: null, pontoon: null, tractor: null, combine: null, atv: null, golfcart: null, gokart: null };
+export function standinFor(ti) { const k = KEYS[ti], s = k && (standin[k] === undefined ? 'sedan' : standin[k]); return s ? KEYS.indexOf(s) : -1; }
+// the jet and tank, and the prop planes, come in files of their own (military.js, planes.js); the e-bike's is ebikemodel.js's
+const OTHER = { 23: ['planes', 'planes.glb'], 24: ['planes', 'planes.glb'], 26: ['military', 'military.glb'], 27: ['military', 'military.glb'] };
+export const typeIn = (ti) => (OTHER[ti] ? !!gltf(OTHER[ti][0]) : !KEYS[ti] || !gltf('cars') || templates().types.has(KEYS[ti]));
+const coming = new Map(), arrived = new Set();
+export const onTypeIn = (fn) => arrived.add(fn); // fn(ti) each time a type's model has come in
+export function needType(ti) { // resolves true once it's in, false if the file wouldn't load (asked again, it tries again)
+  if (typeIn(ti)) return Promise.resolve(true);
+  const f = OTHER[ti] || [null, `cars/${KEYS[ti]}.glb`], id = f[1];
+  if (!coming.has(id)) coming.set(id, (async () => {
+    if (!f[0] && !templates()) return false; // (no cars at all: the plain shapes stay)
+    const g = await (f[0] ? loadLate(...f) : loadLazy(id));
+    if (!g) { setTimeout(() => coming.delete(id), 8000); return false; }
+    if (!f[0]) { unfoldTwins(g.scene); for (const c of g.scene.children) if (c.name.startsWith('car_')) templates().types.set(c.name.slice(4), c); warmCarType(ti); dropLazy(id); }
+    for (const [k, o] of f[0] ? Object.entries(OTHER) : [[ti, f]]) if (o[1] === id) for (const fn of arrived) fn(+k);
+    return true;
+  })());
+  return coming.get(id);
+}
+export const typeReady = (ti) => typeIn(ti) || (needType(ti), false);
+let resting = false;
+export async function loadRest() { // the rest of the road, one file after another, once you're in the world
+  if (resting) return; resting = true;
+  for (const k of NEXT) { await needType(KEYS.indexOf(k)); await new Promise((r) => setTimeout(r, 60)); }
+}
+
+// Most of a car is the same on both sides, so the files hold only the left half of that (meshes named <part>_hm, and _lm for
+// the low-detail model): about 40% less to download. Here each part's _hi / _lo mesh gets those triangles and their mirror
+// image (a left door's half makes the right door), one mesh per material as before, and the halves go.
+const TWIN = { doorL: 'doorR', doorR: 'doorL', doorL2: 'doorR2', doorR2: 'doorL2' };
+function unfoldTwins(scene) {
+  const made = new Map(); // (a model made from another's meshes shares the result)
+  for (const car of scene.children) {
+    if (!car.name.startsWith('car_')) continue;
+    const at = {};
+    for (const p of car.children) at[p.name.split('__')[1]] = p;
+    const node = (p, sfx) => p?.children.find((c) => c.name.replace(/_\d+$/, '').endsWith(sfx));
+    const list = (n) => { const a = []; n?.traverse((m) => { if (m.isMesh) a.push(m); }); return a; };
+    const todo = [];
+    for (const part in at) for (const [full, half] of [['_hi', '_hm'], ['_lo', '_lm']]) {
+      const own = list(node(at[part], half)), other = TWIN[part] ? list(node(at[TWIN[part]], half)) : own;
+      if (own.length || other.length) todo.push({ part, full, base: node(at[part], full), own, other });
+    }
+    for (const { part, full, base, own, other } of todo) {
+      const byMat = new Map();
+      for (const [a, k] of [[list(base), 0], [own, 0], [other, 1]]) for (const m of a) { let L = byMat.get(m.material); if (!L) byMat.set(m.material, (L = [])); L.push([m.geometry, k]); }
+      const holder = new THREE.Group(); holder.name = `${car.name.slice(4)}__${part}${full}`;
+      for (const [mat, L] of byMat) {
+        const id = L.map(([g, k]) => g.id + (k ? 'm' : '')).join();
+        let g = made.get(id); if (!g) made.set(id, (g = joinTwins(L)));
+        const m = new THREE.Mesh(g, mat); m.name = holder.name + '_' + (holder.children.length + 1); holder.add(m);
+      }
+      if (base) at[part].remove(base);
+      at[part].add(holder);
+    }
+    for (const part in at) for (const h of ['_hm', '_lm']) { const n = node(at[part], h); if (n) at[part].remove(n); }
+  }
+}
+// geometries -> one ([geometry, mirrored?]); texture places are kept only where one of them has them
+function joinTwins(L) {
+  let nv = 0, ni = 0; const uv = L.some(([g]) => g.attributes.uv);
+  for (const [g] of L) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+  const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = uv && new Float32Array(nv * 2), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let v = 0, i = 0;
+  for (const [g, mir] of L) {
+    const p = g.attributes.position, n = g.attributes.normal, t = g.attributes.uv, s = mir ? -1 : 1;
+    for (let k = 0; k < p.count; k++) {
+      const o = (v + k) * 3;
+      P[o] = s * p.getX(k); P[o + 1] = p.getY(k); P[o + 2] = p.getZ(k); N[o] = s * n.getX(k); N[o + 1] = n.getY(k); N[o + 2] = n.getZ(k);
+      if (U && t) { U[(v + k) * 2] = t.getX(k); U[(v + k) * 2 + 1] = t.getY(k); }
+    }
+    const c = g.index ? g.index.count : p.count, at = (k) => v + (g.index ? g.index.getX(k) : k);
+    for (let k = 0; k < c; k += 3) { I[i++] = at(k); I[i++] = at(mir ? k + 2 : k + 1); I[i++] = at(mir ? k + 1 : k + 2); }
+    v += p.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  if (U) out.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+  out.setIndex(new THREE.BufferAttribute(I, 1)); out.computeBoundingSphere();
+  return out;
 }
 
 // ---------- materials ----------
@@ -121,6 +214,14 @@ function paintShader(m, flake, scuff) {
         diffuseColor.rgb *= 1.0 - 0.16 * wt;
         roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.08), wt);
       }`)
+      // paint falls darker as it turns away from you (the coat's shine takes over there) and down towards the road's shade,
+      // which is what makes a panel's shape readable; metallics do it most
+      .replace('#include <lights_physical_fragment>', `{
+        float nv = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
+        diffuseColor.rgb *= mix(${flake ? '0.42' : '0.6'}, 1.0, pow(nv, 0.75)) * (0.66 + 0.34 * smoothstep(0.12, 0.8, vCar.y));
+        diffuseColor.rgb *= 1.0 - 0.36 * smoothstep(0.35, 0.8, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))); // (white paint would glow in the sun)
+      }
+      #include <lights_physical_fragment>`)
       // a sun glint off a near-mirror facet can overflow the half-float frame (black specks after tone mapping)
       .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(48.0));\n#include <opaque_fragment>');
   };
@@ -136,8 +237,8 @@ export function makePaint(color, finish = 0, pearl = null, dirt = 0) {
   else if (finish === 2) m = new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.62, metalness: 0.1, envMapIntensity: 0.55 });
   else {
     const met = finish === 1 || finish === 3 || hasPearl;
-    m = new THREE.MeshPhysicalMaterial({ color: c, roughness: met ? 0.36 : 0.42, metalness: finish === 1 ? 0.62 : finish === 3 ? 0.4 : met ? 0.3 : 0.05, envMapIntensity: 1.0 });
-    m.userData.cc = { clearcoat: 1, clearcoatRoughness: 0.035 };
+    m = new THREE.MeshPhysicalMaterial({ color: c, roughness: met ? 0.36 : 0.42, metalness: finish === 1 ? 0.62 : finish === 3 ? 0.4 : met ? 0.3 : 0.05, envMapIntensity: 1.35 });
+    m.userData.cc = { clearcoat: 1, clearcoatRoughness: 0.1 };
     if (hasPearl) { m.userData.cc.sheen = 1; m.sheenColor = new THREE.Color(pearl); m.sheenRoughness = 0.35; }
     if (finish === 3) { m.userData.cc.iridescence = 0.7; m.iridescenceIOR = 1.6; }
   }
@@ -184,6 +285,7 @@ export function dropScuff(v) { if (!v.scuffMats) return; for (const m of v.scuff
 export function setCarQuality(q) {
   carEnv.every = q === 'low' ? 40 : q === 'medium' ? 8 : 4;
   dentCap = q === 'low' ? 6 : q === 'medium' ? 16 : 40;
+  lodDist = q === 'low' ? 13 : q === 'medium' ? 24 : 30; farDist = q === 'low' ? 30 : q === 'medium' ? 42 : 55;
   if (q === carQ) return; carQ = q;
   for (const m of PAINTS) paintQuality(m);
 }
@@ -230,7 +332,7 @@ export const LAMP = {
   tailOn: lampMat({ color: 0xff2020, emissive: 0xff1010, emissiveIntensity: 1.3, roughness: 0.2 }),
   // braking: clearly brighter than plain tail lights, so the lens itself flares up (bloom does the glow)
   tailBrake: lampMat({ color: 0xff3030, emissive: 0xff1a12, emissiveIntensity: 4.2, roughness: 0.2 }),
-  revOff: lampMat({ color: 0xd2d4d8, roughness: 0.08, metalness: 0.6, envMapIntensity: 1.4 }),
+  revOff: lampMat({ color: 0x84888d, roughness: 0.12, metalness: 0.75, envMapIntensity: 0.9 }),
   revOn: lampMat({ color: 0xffffff, emissive: 0xf4f6ff, emissiveIntensity: 2.4, roughness: 0.1 }),
   drlOn: lampMat({ color: 0xffffff, emissive: 0xeef4ff, emissiveIntensity: 3.2, roughness: 0.1 }), // daytime running lights: a crisp white strip
 };
@@ -244,13 +346,16 @@ const STOCK = {
   caliper: () => envd(new THREE.MeshStandardMaterial({ color: 0x4a4b4f, roughness: 0.45, metalness: 0.5 })),
   interior: () => envd(new THREE.MeshStandardMaterial({ color: 0x4b4743, roughness: 0.8, metalness: 0, envMapIntensity: 0.5 })),
   lamp_amber: () => envd(new THREE.MeshStandardMaterial({ color: 0xe0650a, roughness: 0.12, metalness: 0.3, envMapIntensity: 1.3 })),
+  steel: () => envd(new THREE.MeshStandardMaterial({ color: 0xa9adb2, roughness: 0.42, metalness: 0.55, envMapIntensity: 1.0 })), // brushed aluminium and galvanised steel
+  implement: () => envd(new THREE.MeshStandardMaterial({ color: 0xf2c21a, roughness: 0.4, metalness: 0.05, envMapIntensity: 0.9 })), // machinery yellow
+  rubber: () => stockMaterial('tire'),
   under: () => new THREE.MeshBasicMaterial({ color: 0x060606 }),
 };
 const stockMats = new Map();
 // the game's material for a file material name (null: keep the file's)
 export function stockMaterial(name) {
   if (!STOCK[name]) return null;
-  let m = stockMats.get(name); if (!m) { stockMats.set(name, (m = STOCK[name]())); m.name = name; }
+  let m = stockMats.get(name); if (!m) { stockMats.set(name, (m = STOCK[name]())); m.name = m.name || name; }
   return m;
 }
 // adds aCar (see paintShader) to every mesh of a model, once per geometry: the vertex in the model root's space
@@ -288,7 +393,7 @@ export function initCarEnv(renderer, skyMat) {
   carEnv.pmrem = new THREE.PMREMGenerator(renderer);
   const S = (carEnv.scene = new THREE.Scene());
   S.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 12), skyMat));
-  carEnv.ground = new THREE.Mesh(new THREE.CircleGeometry(9.6, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2e2f33 }));
+  carEnv.ground = new THREE.Mesh(new THREE.CircleGeometry(9.6, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4c4d50 }));
   carEnv.ground.position.y = -0.55; S.add(carEnv.ground);
   carEnv.day = facade(false); carEnv.night = facade(true);
   const bm = (carEnv.blocks = new THREE.MeshBasicMaterial({ map: carEnv.day }));
@@ -314,7 +419,7 @@ function refreshCarEnv(force) {
   const day = 1 - n, dim = 0.25 + 0.75 * day * (1 - sky.cloud * 0.35);
   E.blocks.map = n > 0.55 ? E.night : E.day;
   E.blocks.color.setScalar(n > 0.55 ? 1 : dim);
-  E.ground.material.color.copy(envCol.setHex(0x2e2f33).multiplyScalar(0.15 + 0.85 * day).lerp(new THREE.Color(0x0c0d10), sky.wet * 0.5));
+  E.ground.material.color.copy(envCol.setHex(0x4c4d50).multiplyScalar(0.15 + 0.85 * day).lerp(new THREE.Color(0x0c0d10), sky.wet * 0.5));
   const rt = E.pmrem.fromScene(E.scene, 0, 0.1, 50);
   const old = E.rt; E.rt = rt; E.tex = rt.texture;
   for (const m of CAR_MATS) { if (!m.envMap) m.needsUpdate = true; m.envMap = E.tex; }
@@ -328,8 +433,8 @@ export function updateCarEnv(now = performance.now() / 1000) {
 // materials for the shader prewarm (one of each kind)
 // (2026-12-10: every lamp state and the decal sheets too: each one compiled the first time a car showed it, a hitch)
 export const carWarmMats = () => {
-  if (!DECAL.map) DECAL.map = decals(); if (!DECAL3.map) DECAL3.map = decals3();
-  return [paintMaterial(0x808080), makePaintKind(1), makePaintKind(2), GLASS, ...Object.values(LAMP), DECAL, DECAL3, ...Object.keys(STOCK).map(stockMaterial)];
+  if (!DECAL.map) DECAL.map = decals(); if (!DECAL2.map) DECAL2.map = decals2(); if (!DECAL3.map) DECAL3.map = decals3();
+  return [paintMaterial(0x808080), makePaintKind(1), makePaintKind(2), GLASS, ...Object.values(LAMP), DECAL, DECAL2, DECAL3, ...Object.keys(STOCK).map(stockMaterial)];
 };
 const makePaintKind = (f) => finishPaint(0x808080, f, null);
 const finishes = new Map();
@@ -357,13 +462,15 @@ function decals() {
   [x, y, w, h] = R(0.5, 0.75, 1, 1); // taxi roof sign
   g.fillStyle = '#ffd23a'; g.fillRect(x, y, w, h); g.fillStyle = '#111'; g.font = `900 ${h * 0.55}px Arial Black, Arial`; mirrorText('TAXI', x + w / 2, y + h * 0.72);
   [x, y, w, h] = R(0, 0.25, 0.5, 0.5); // ambulance stripe
-  g.fillStyle = '#d32f2f'; g.fillRect(x, y, w, h); g.fillStyle = '#fff'; g.font = `900 ${h * 0.5}px Arial Black, Arial`; g.fillText('AMBULANCE', x + w / 2, y + h * 0.68);
+  g.fillStyle = '#d32f2f'; g.fillRect(x, y, w, h); g.fillStyle = '#fff'; g.font = `900 ${h * 0.42}px Arial Black, Arial`; g.fillText('AMBULANCE', x + w / 2, y + h * 0.66, w * 0.92);
   [x, y, w, h] = R(0.5, 0.25, 0.75, 0.5); // star-ish cross
   g.fillStyle = '#fff'; g.fillRect(x, y, w, h); g.fillStyle = '#1e5fbf';
   for (const r of [0, Math.PI / 3, -Math.PI / 3]) { g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(r); g.fillRect(-w * 0.1, -h * 0.42, w * 0.2, h * 0.84); g.restore(); }
   [x, y, w, h] = R(0.75, 0.25, 1, 0.5); // hazard stripes
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); // (the stripes used to run on into the star)
   g.fillStyle = '#f6c21c'; g.fillRect(x, y, w, h); g.fillStyle = '#111';
-  for (let k = -4; k < 8; k++) { g.beginPath(); g.moveTo(x + k * 20, y + h); g.lineTo(x + k * 20 + 10, y + h); g.lineTo(x + k * 20 + 10 + h, y); g.lineTo(x + k * 20 + h, y); g.fill(); }
+  for (let k = -8; k < 8; k++) { g.beginPath(); g.moveTo(x + k * 20, y + h); g.lineTo(x + k * 20 + 10, y + h); g.lineTo(x + k * 20 + 10 + h, y); g.lineTo(x + k * 20 + h, y); g.fill(); }
+  g.restore();
   [x, y, w, h] = R(0, 0.5, 1, 0.625); // bus destination
   g.fillStyle = '#111'; g.fillRect(x, y, w, h); g.fillStyle = '#ffb300'; g.font = `bold ${h * 0.6}px monospace`; mirrorText('12  ARNETT AVE', x + w / 2, y + h * 0.72);
   decalTex = new THREE.CanvasTexture(c); decalTex.colorSpace = THREE.SRGBColorSpace; decalTex.flipY = false; decalTex.anisotropy = 4;
@@ -460,7 +567,6 @@ function decals3() {
   return decal3Tex;
 }
 const DECAL3 = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.1, alphaTest: 0.5 });
-const IMPLEMENT = new THREE.MeshStandardMaterial({ color: 0xf2c21a, roughness: 0.45, metalness: 0.2 });
 const MIL_RIM = new THREE.MeshStandardMaterial({ color: 0x2c2f26, roughness: 0.7, metalness: 0.25 }); // military steel wheels
 // the military vehicles' stock paint: matte (one cached material per colour)
 const milPaints = new Map();
@@ -470,11 +576,11 @@ function milPaint(c) { let m = milPaints.get(c); if (!m) milPaints.set(c, (m = m
 // High detail within lodDist metres of the camera, low beyond (with a little hysteresis so a car on the
 // edge doesn't flicker). The renderer calls update(camera) on anything flagged isLOD while drawing, so no
 // per-frame bookkeeping is needed elsewhere. Far cars are drawn as instanced boxes by vehicles.js anyway.
-const lodDist = 30;
+let lodDist = 30, farDist = 55; // (setCarQuality: closer in on Low, whose cars also turn into boxes sooner: main.js farCarDist)
 const LOD_RE = /_(hi|lo)(?:_\d+)?$/, lodTmp = new THREE.Vector3(), camTmp = new THREE.Vector3();
 let lodSeq = 0;
 class LodSwitch extends THREE.Object3D {
-  constructor(hi, lo) { super(); this.isLOD = true; this.autoUpdate = true; this.hi = hi; this.lo = lo; this.near = null; this.mode = -1; this.mg = null; this.near0 = null; this.okC = false; this.tick = (lodSeq++) & 3; }
+  constructor(hi, lo) { super(); this.isLOD = true; this.autoUpdate = true; this.hi = hi; this.lo = lo; this.near = null; this.far = false; this.mode = -1; this.mg = null; this.near0 = null; this.okC = false; this.tick = (lodSeq++) & 3; }
   update(camera) {
     const g = this.parent; if (!g) return;
     lodTmp.setFromMatrixPosition(g.matrixWorld); camTmp.setFromMatrixPosition(camera.matrixWorld);
@@ -498,6 +604,7 @@ class LodSwitch extends THREE.Object3D {
     if (ok) mode = !near ? 2 : !mg.near || !nearOk(mg.near) ? 3 : wheelsAtRest(mg.near) ? 5 : 4;
     if (ok) syncMerged(mg, mode >= 4);
     if (mg) quietParts(mg, mode);
+    if (mode >= 1 && mg) { const far = mode === 2 && d > farDist * (this.far ? 0.93 : 1.07); if (far !== this.far) { this.far = far; showFar(mg, far); } }
     if (mode === this.mode) return;
     const was = this.mode; this.mode = mode;
     const hiOn = mode === 0 || mode === 3, wheelOn = hiOn || mode === 4;
@@ -592,9 +699,52 @@ function classMeshes(tplClasses, meshes, classify, holder, cast) {
     if (C.c === 2) mesh.renderOrder = 2;
     holder.add(mesh);
     const members = meshes.filter((m) => classify(m, matKey(m)) === C.c).map((m) => [m, reps[C.keys.indexOf(matKey(m))]]);
-    out.push({ mesh, reps, mats: mesh.material, members, c: C.c, wheel: !!C.wheel });
+    out.push({ mesh, tpl: C, reps, mats: mesh.material, members, c: C.c, wheel: !!C.wheel });
   }
   return out;
+}
+// The far level (past farDist): the merged simple model with its vertices gathered into cells, 1,500 triangles at most
+// for the whole car. It's only another index over the same vertices and the same material groups, worked out once a type.
+const FAR_TRIS = 1500;
+function gather(geo, cell) {
+  const P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index.array, idx = [], groups = [];
+  for (const G of geo.groups) {
+    const cells = new Map(), rep = new Map(), at = idx.length, seen = new Set();
+    for (let i = G.start; i < G.start + G.count; i++) {
+      const v = I[i], o = v * 3; if (rep.has(v)) continue;
+      // (a cell keeps faces that look different ways apart, or a roof's edge would take the window's shade)
+      const nx = Math.abs(N[o]), ny = Math.abs(N[o + 1]), nz = Math.abs(N[o + 2]), ax = nx > ny && nx > nz ? 0 : ny > nz ? 2 : 4;
+      const k = (((Math.round(P[o] / cell) + 512) * 1024 + Math.round(P[o + 1] / cell) + 512) * 1024 + Math.round(P[o + 2] / cell) + 512) * 8 + ax + (N[o + ax / 2] < 0 ? 1 : 0);
+      let c = cells.get(k); if (!c) cells.set(k, (c = v)); rep.set(v, c);
+    }
+    for (let i = G.start; i < G.start + G.count; i += 3) {
+      const a = rep.get(I[i]), b = rep.get(I[i + 1]), c = rep.get(I[i + 2]); if (a === b || b === c || a === c) continue;
+      const same = (p, q) => P[p * 3] === P[q * 3] && P[p * 3 + 1] === P[q * 3 + 1] && P[p * 3 + 2] === P[q * 3 + 2];
+      if (same(a, b) || same(b, c) || same(a, c)) continue;
+      const lo = Math.min(a, b, c), hi = Math.max(a, b, c), k = (lo * 65536 + (a + b + c - lo - hi)) * 65536 + hi; if (seen.has(k)) continue; seen.add(k);
+      idx.push(a, b, c);
+    }
+    groups.push([at, idx.length - at, G.materialIndex]);
+  }
+  return { idx, groups };
+}
+function makeFar(tpl) {
+  // (the coarseness that uses the budget best, found by halving: too fine is over it, too coarse loses the lamps)
+  const count = (o) => o.reduce((n, x) => n + x.idx.length / 3, 0), at = (cell) => tpl.map((C) => gather(C.geo, cell));
+  let lo = 0.02, hi = 0.4, out = null;
+  for (let k = 0; k < 6; k++) { const cell = (lo + hi) / 2, o = at(cell); if (count(o) <= FAR_TRIS) { out = o; hi = cell; } else lo = cell; }
+  if (!out) out = at(0.5);
+  tpl.forEach((C, i) => {
+    const g = new THREE.BufferGeometry();
+    for (const k in C.geo.attributes) g.setAttribute(k, C.geo.attributes[k]);
+    g.setIndex(out[i].idx); for (const q of out[i].groups) g.addGroup(...q);
+    g.boundingSphere = C.geo.boundingSphere; C.far = g;
+  });
+}
+function showFar(mg, far) {
+  if (far && !mg.classes[0].tpl.far) makeFar(mg.classes.map((C) => C.tpl));
+  for (const C of mg.classes) C.mesh.geometry = far ? C.tpl.far : C.tpl.geo;
+  if (mg.proxy) { const C = mg.classes.find((q) => q.c === 0); mg.proxy.geometry = C.mesh.geometry; }
 }
 const inWheel = (o) => { for (let p = o; p; p = p.parent) if (p.userData.spin || p.userData.caliper || p.userData.front !== undefined) return true; return false; };
 function setupMerged(sw, g, body, key) {
@@ -638,7 +788,7 @@ const tplUse = new Map(); // car key -> { n: cars holding it, t: when the last r
 const TPL_IDLE = 10 * 60e3;
 function tplHold(key) { let u = tplUse.get(key); if (!u) tplUse.set(key, (u = { n: 0, t: 0 })); u.n++; }
 function tplFree(key, warm) { const u = tplUse.get(key); if (!u) return; u.n = Math.max(0, u.n - 1); if (!warm) u.t = Date.now(); }
-function dropTpl(cache, key) { const tpl = cache.get(key); if (!tpl) return; for (const C of tpl) C.geo.dispose(); cache.delete(key); }
+function dropTpl(cache, key) { const tpl = cache.get(key); if (!tpl) return; for (const C of tpl) { C.geo.dispose(); C.far?.dispose(); C.far = null; } cache.delete(key); }
 export function sweepCarTemplates(now = Date.now()) {
   for (const [key, u] of tplUse) if (u.n === 0 && now - u.t > TPL_IDLE) { dropTpl(mergeCache, key); dropTpl(nearCache, key); tplUse.delete(key); }
 }
@@ -878,13 +1028,13 @@ export function buildCarMesh(ti, color, opts = {}) {
   const parts = { model: true, wheels: [], seats: {}, lamps: { head: [], tail: [] }, exhaust: [], meshes: [], lampMeshes: [], glass: [], key, parts: {} };
   const glassMat = GLASS; // replaced by a per-car copy the first time it cracks
   parts.glassMat = glassMat;
-  const p1 = MIL_KEYS.has(key) ? milPaint(color) : paintMaterial(color, dirt), p2 = paintMaterial(SECOND[key] ?? 0xf2f2f0, dirt);
+  const p1 = MIL_KEYS.has(key) ? milPaint(color) : paintMaterial(color, dirt), p2 = paintMaterial(SECOND[key] ?? 0xdcdcd8, dirt);
   for (const c of [...root.children]) {
     const part = c.name.split('__')[1] || c.name;
     if (!c.isMesh && !c.isGroup && c.children.length === 0) {
       // empties: wheels, seats, lamps
       const p = c.position;
-      if (part.startsWith('w_')) parts.wheels.push(makeWheel(t.wheel, p, part, key));
+      if (part.startsWith('w_')) parts.wheels.push(makeWheel(t.wheels[WHEEL_OF[key]] || t.wheel, p, part, key, src.children.some((o) => o !== c && /(^|__)w_/.test(o.name) && Math.abs(o.position.z - p.z) < 0.02 && o.position.x * p.x > 0 && Math.abs(o.position.x) > Math.abs(p.x) + 0.05)));
       else if (part.startsWith('seat_')) parts.seats[part.slice(5)] = p.clone();
       else if (part.startsWith('lamp_head')) parts.lamps.head.push([p.x, p.y, p.z]);
       else if (part.startsWith('lamp_tail')) parts.lamps.tail.push([p.x, p.y, p.z]);
@@ -958,11 +1108,11 @@ function twoSided(mt, n) {
   mt.side = THREE.DoubleSide; mt.needsUpdate = true;
 }
 const SHADOWLESS = new Set(['lamp_head', 'lamp_tail', 'lamp_rev', 'lamp_drl', 'lamp_amber', 'decal', 'plate', 'chrome', 'rim', 'caliper', 'under']);
-// metres the tyre top is tucked in at stock height, per model (their arches sit low over the tyres)
-const STOCK_TUCK = { sports: 0.08, supercar: 0.13 };
-function makeWheel(src, p, part, key) {
+function makeWheel(src, p, part, key, inner) {
   const w = new THREE.Group(); // steering pivot
-  const spin = src.clone(true); spin.position.set(0, 0, 0);
+  const spin = src.clone(true); spin.userData.kind = src.name; spin.position.set(0, 0, 0);
+  // the inner tyre of a pair sits behind the outer one: the plain wheel does (2,000 triangles less each)
+  if (inner) { const h = spin.children.find((c) => /_hi$/.test(c.name)), l = spin.children.find((c) => /_lo$/.test(c.name)); if (h && l) { spin.remove(h); l.name = src.name + '_inner'; l.visible = true; } }
   w.add(spin); w.userData.spin = spin;
   const r = Math.max(KART_KEYS.has(key) ? 0.1 : 0.2, p.y);
   let sx = r / WHEEL_R, sw = sx;
@@ -980,13 +1130,9 @@ function makeWheel(src, p, part, key) {
   w.userData.r = r;
   spin.traverse((m) => { if (!m.isMesh) return; const n = m.material?.name; m.castShadow = !SHADOWLESS.has(n); const sm = stockMaterial(n); if (sm) m.material = sm; twoSided(m.material, n); }); // the tyre's shadow covers the rim
   if (cal) { const sm = stockMaterial('caliper'); if (sm) cal.material = sm; }
-  if (FARM_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = IMPLEMENT; }); // Doe yellow wheels
+  if (FARM_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = stockMaterial('implement'); }); // Doe yellow wheels
   if (MIL_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = MIL_RIM; });
   if (CHROME_RIMS.has(key)) { const ch = stockMaterial('chrome'); spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = ch; }); }
-  // models whose wings sit lower than the stock tyre: a slightly lower-profile tyre (outer radius r - t / 2, centre down t / 2)
-  // so its top sits t lower, under the wing, and it still touches the road
-  const t = STOCK_TUCK[key];
-  if (t) { const k = 1 - t / (2 * r); spin.traverse((m) => { if (m.isMesh && m.material?.name === 'tire') { m.scale.y *= k; m.scale.z *= k; } }); w.position.y -= t / 2; }
   return w;
 }
 
@@ -1051,14 +1197,58 @@ const dentedCars = new Set();
 function pruneDented() { for (const v of dentedCars) if (!v.mesh || !v.mesh.parent || v.exploded) dentedCars.delete(v); }
 function own(m) {
   if (m.userData.pos0) return;
-  m.geometry = m.geometry.clone(); m.userData.own = true;
-  m.userData.pos0 = m.geometry.attributes.position.array.slice();
-  if (m.geometry.attributes.normal) m.userData.nrm0 = m.geometry.attributes.normal.array.slice();
+  const g0 = m.geometry; // (the shared model's own arrays are the factory shape: never written to, so no second copy)
+  m.geometry = g0.clone(); m.userData.own = true;
+  m.userData.pos0 = g0.attributes.position.array;
+  if (g0.attributes.normal) m.userData.nrm0 = g0.attributes.normal.array;
 }
+// The bent mesh's normals. The factory ones come from the body's own surface (smooth across the panels' many separate
+// corners), so only the turn the bend gave each triangle's corners is added to them: a dent never shows as facets, and
+// metal nothing touched keeps its exact shine.
+let fA = new Float32Array(0), fB = new Float32Array(0);
+function faceNormals(ix, a, n, out) {
+  out.fill(0, 0, n * 3);
+  const N = ix ? ix.length : n;
+  for (let t = 0; t < N; t += 3) {
+    const p = (ix ? ix[t] : t) * 3, q = (ix ? ix[t + 1] : t + 1) * 3, r = (ix ? ix[t + 2] : t + 2) * 3;
+    const ux = a[q] - a[p], uy = a[q + 1] - a[p + 1], uz = a[q + 2] - a[p + 2], vx = a[r] - a[p], vy = a[r + 1] - a[p + 1], vz = a[r + 2] - a[p + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    out[p] += x; out[p + 1] += y; out[p + 2] += z; out[q] += x; out[q + 1] += y; out[q + 2] += z; out[r] += x; out[r + 1] += y; out[r + 2] += z;
+  }
+}
+function bentNormals(m) {
+  const g = m.geometry, N = g.attributes.normal, n0 = m.userData.nrm0, o = m.userData.pos0, a = g.attributes.position.array, n = g.attributes.position.count;
+  if (!N || !n0) { g.computeVertexNormals(); return; }
+  if (fA.length < n * 3) { fA = new Float32Array(n * 3); fB = new Float32Array(n * 3); }
+  const ix = g.index ? g.index.array : null, nn = N.array, st = N.itemSize === 3 && !N.isInterleavedBufferAttribute ? nn.length / n : 3;
+  const q = nn instanceof Int8Array ? 127 : nn instanceof Int16Array ? 32767 : 1;
+  faceNormals(ix, o, n, fA); faceNormals(ix, a, n, fB);
+  for (let i = 0; i < n; i++) {
+    const j = i * 3, k = i * st;
+    const l0 = Math.hypot(fA[j], fA[j + 1], fA[j + 2]) || 1, l1 = Math.hypot(fB[j], fB[j + 1], fB[j + 2]) || 1;
+    const x = n0[k] / q + fB[j] / l1 - fA[j] / l0, y = n0[k + 1] / q + fB[j + 1] / l1 - fA[j + 1] / l0, z = n0[k + 2] / q + fB[j + 2] / l1 - fA[j + 2] / l0;
+    const l = q / (Math.hypot(x, y, z) || 1);
+    nn[k] = x * l; nn[k + 1] = y * l; nn[k + 2] = z * l;
+  }
+  N.needsUpdate = true;
+}
+// Uneven metal: a smooth bumpiness by place on the car. Corners that share a spot (every panel edge has several) always
+// get the same push, so a dent can't pull a seam open.
+const bumpy = (x, y, z) => 1 + 0.14 * Math.sin(x * 9.1 + z * 5.3 + 1.7) + 0.12 * Math.sin(y * 11.3 - z * 8.7 + x * 3.1);
 const tmp = new THREE.Vector3(), dir = new THREE.Vector3();
 const MAX_DENT = 0.16; // no point sinks further than this from where it started, however many hits (deeper turned
 // thin panels inside out, so you saw through the car)
 const toRoot = new THREE.Matrix4(), wv = new THREE.Vector3();
+// over or beside a wheel: the closer the panel's factory spot is to the tyre, the less it gives (0..1)
+function wheelRoom(wheels, p) {
+  let k = 1;
+  for (const w of wheels) {
+    if (Math.abs(p.x) < Math.abs(w.x) - 0.45 || Math.sign(p.x) !== Math.sign(w.x)) continue;
+    const gap = Math.hypot(p.y - w.y, p.z - w.z) - w.r;
+    if (gap < 0.3) k *= Math.max(0, gap - 0.04) / 0.26;
+  }
+  return k;
+}
 // push vertices of every panel near car-local point (lx, ly, lz) inward along (nx, ny, nz), with falloff
 export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
   const P = v.mesh.userData.parts; if (!P || !P.model) return;
@@ -1070,28 +1260,34 @@ export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
   const rootInv = root.matrixWorld.clone().invert();
   const wheels = P.wheels.filter((w) => w.userData.r).map((w) => { w.getWorldPosition(wv).applyMatrix4(rootInv); return { x: wv.x, y: wv.y, z: wv.z, r: w.userData.r }; });
   for (const m of P.meshes) {
-    if (!m.parent || m.material.name === 'interior' || m.material.name === 'under') continue;
+    if (!m.parent) continue; // (the cabin's lining and seats give way with the metal: left alone they came through it)
     tmp.set(lx, ly, lz); root.localToWorld(tmp); m.worldToLocal(tmp);
     dir.set(lx + nx, ly + ny, lz + nz); root.localToWorld(dir); m.worldToLocal(dir); dir.sub(tmp).normalize(); // push direction in this mesh's frame
     const g = m.geometry;
     if (!g.boundingSphere) g.computeBoundingSphere();
     if (g.boundingSphere.center.distanceTo(tmp) > g.boundingSphere.radius + radius) continue;
-    if (g.boundingSphere.radius < 0.3) continue; // (mirrors, handles, lamps: they'd only smear)
+    const small = g.boundingSphere.radius < 0.3 && m.userData.mn !== 'plate'; // (mirrors, handles, lamps: bent they'd only smear, so they move in whole with the metal round them; a plate bends)
     own(m);
     const pos = m.geometry.attributes.position, a = pos.array, o = m.userData.pos0, r2 = radius * radius;
     let moved = false;
     toRoot.multiplyMatrices(rootInv, m.matrixWorld);
+    if (small) {
+      const c = m.geometry.boundingSphere?.center || g.boundingSphere.center, S = m.userData.shift || (m.userData.shift = [0, 0, 0]);
+      const cx = c.x + S[0] - tmp.x, cy = c.y + S[1] - tmp.y, cz = c.z + S[2] - tmp.z, d2 = cx * cx + cy * cy * 0.6 + cz * cz; if (d2 > r2) continue;
+      wv.copy(c).applyMatrix4(toRoot);
+      const k = (1 - d2 / r2) * depth * bumpy(wv.x, wv.y, wv.z) * wheelRoom(wheels, wv);
+      S[0] += dir.x * k; S[1] += dir.y * k; S[2] += dir.z * k;
+      const e = Math.hypot(...S); if (e > MAX_DENT) for (let q = 0; q < 3; q++) S[q] *= MAX_DENT / e;
+      for (let i = 0; i < a.length; i++) a[i] = o[i] + S[i % 3];
+      pos.needsUpdate = true; continue;
+    }
     for (let i = 0; i < pos.count; i++) {
       const i3 = i * 3, dx = a[i3] - tmp.x, dy = a[i3 + 1] - tmp.y, dz = a[i3 + 2] - tmp.z, d2 = dx * dx + dy * dy * 0.6 + dz * dz;
       if (d2 > r2) continue;
-      let k = (1 - d2 / r2) * depth * (0.8 + Math.random() * 0.4);
-      // over or beside a wheel: the closer the panel's factory spot is to the tyre, the less it gives
+      let k = (1 - d2 / r2) * depth;
       wv.set(o[i3], o[i3 + 1], o[i3 + 2]).applyMatrix4(toRoot);
-      for (const w of wheels) {
-        if (Math.abs(wv.x) < Math.abs(w.x) - 0.45 || Math.sign(wv.x) !== Math.sign(w.x)) continue;
-        const gap = Math.hypot(wv.y - w.y, wv.z - w.z) - w.r;
-        if (gap < 0.3) k *= Math.max(0, gap - 0.04) / 0.26;
-      }
+      k *= bumpy(wv.x, wv.y, wv.z);
+      k *= wheelRoom(wheels, wv);
       if (k <= 0) continue;
       let ex = a[i3] + dir.x * k - o[i3], ey = a[i3 + 1] + dir.y * k - o[i3 + 1], ez = a[i3 + 2] + dir.z * k - o[i3 + 2];
       const e = Math.hypot(ex, ey, ez);
@@ -1099,7 +1295,7 @@ export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
       a[i3] = o[i3] + ex; a[i3 + 1] = o[i3 + 1] + ey; a[i3 + 2] = o[i3 + 2] + ez;
       moved = true;
     }
-    if (moved) { pos.needsUpdate = true; m.geometry.computeVertexNormals(); }
+    if (moved) { pos.needsUpdate = true; bentNormals(m); }
   }
 }
 // Dents from the damage each side has taken (v.dz), for the hits this screen didn't see itself (other players' cars,
@@ -1156,7 +1352,7 @@ export function crumple(v, amt) {
       a[i + 1] += d * Math.sin(Math.PI * t) * 0.16 * L;
       a[i + 2] -= d * t * 0.3 * L;
     }
-    m.geometry.attributes.position.needsUpdate = true; m.geometry.computeVertexNormals();
+    m.geometry.attributes.position.needsUpdate = true; bentNormals(m);
   });
 }
 // back to factory shape (Arnett Auto)
@@ -1165,6 +1361,6 @@ export function unDent(v) {
     const o = m.userData && m.userData.pos0; if (!o) return;
     const g = m.geometry; g.attributes.position.array.set(o); g.attributes.position.needsUpdate = true;
     if (m.userData.nrm0) { g.attributes.normal.array.set(m.userData.nrm0); g.attributes.normal.needsUpdate = true; }
-    m.userData.crumple = 0;
+    m.userData.crumple = 0; m.userData.shift = null;
   });
 }

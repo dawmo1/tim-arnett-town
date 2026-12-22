@@ -9,7 +9,7 @@ import * as W from './world.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { makeCharacter, randomLook, animateCharacter, placeCharacter, mat, disposeCharacter } from './character.js';
 import { textTexture } from './util.js';
-import { buildCarMesh, freeCarMesh } from './carmodel.js';
+import { buildCarMesh, freeCarMesh, needType } from './carmodel.js';
 import { stores, hallStore } from './economy.js';
 import { buildShop } from './walkin.js';
 import { furnish, BRANDS } from './furnstore.js';
@@ -484,8 +484,8 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     const top = new THREE.Mesh(sh.turnTop, sh.mirror); fx.turn.add(top);
     try {
       const day = Math.floor(Date.now() / 86400000), COLS = [0xd4af37, 0xc8102e, 0x111111, 0xffffff, 0x1e5bd8, 0xff6d00, 0x7b1fa2];
-      const car = buildCarMesh(32, COLS[day % COLS.length]); // (the supercar, a new colour each day)
-      if (car) { car.position.y = 0.01; car.userData.look = 'ok'; fx.turn.add(car); fx.car = car; }
+      const put = () => { const car = buildCarMesh(32, COLS[day % COLS.length]); if (car) { car.position.y = 0.01; car.userData.look = 'ok'; fx.turn.add(car); fx.car = car; } }, turn = fx.turn; // (the supercar, a new colour each day)
+      needType(32).then(() => { let o = turn; while (o.parent) o = o.parent; if (o.isScene && !fx.car) put(); });
     } catch (e) { console.warn('casino car', e); }
     cb(px, pz, 1, 0, 2.5, 2.5, 1.6);
     for (const s of [-1, 1]) neon(g, 'Car of the Week', '#ffd54f', 3.6, px, 3.2, pz + s * 0.045, s < 0 ? Math.PI : 0);

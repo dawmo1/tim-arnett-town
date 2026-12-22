@@ -10,16 +10,15 @@
 # Blender axes: Z up, the bike faces -Y, its left side is +X. Metres.
 # Material names the game recognises: paint (bike colour), paint2, trim, chrome, tire, rim, lamp_head,
 # lamp_tail, interior; the dock keeps its own colours (dock_*).
+# Built with cars.py's toolkit and wings.py (cars.py runs up to its build section first).
 # Run: TAT_ROOT=$PWD/ blender -b -P assets/src/ebike.py   (from the repo root)
 import math, os
-_ROOT = os.environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/')
-exec(open(_ROOT + 'assets/src/tat.py').read(), globals())
-ROOT = _ROOT
-OUT = ROOT + 'assets/models/'
-from mathutils import Vector
-
+_R = os.environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/') + 'assets/src/'
+exec(open(_R + 'cars.py').read().split('# ---------------------------------------------------------------- build + export')[0], globals())
+exec(open(_R + 'wings.py').read(), globals())
+V = Vector
 reset()
-MAT = {
+MAT.update({
     'paint': mat('paint', (0.1, 0.35, 0.75), 0.3, 0.4),
     'paint2': mat('paint2', (0.06, 0.06, 0.07), 0.4, 0.2),
     'trim': mat('trim', (0.04, 0.04, 0.045), 0.6),
@@ -34,225 +33,205 @@ MAT = {
     'dock_screen': mat('dock_screen', (0.05, 0.08, 0.1), 0.1, 0.3),
     'dock_white': mat('dock_white', (0.88, 0.88, 0.86), 0.5),
     'dock_concrete': mat('dock_concrete', (0.45, 0.44, 0.41), 0.9),
-}
-
-
-def tube(a, b, r, m, verts=8):
-    """a cylinder from point a to point b"""
-    a, b = Vector(a), Vector(b)
-    d = b - a
-    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=d.length, location=(a + b) / 2)
-    o = bpy.context.object
-    o.rotation_mode = 'QUATERNION'
-    o.rotation_quaternion = d.to_track_quat('Z', 'Y')
-    bpy.ops.object.transform_apply(rotation=True, location=False, scale=True)
-    assign(o, MAT[m])
-    for p in o.data.polygons:
-        p.use_smooth = True
-    return o
-
-
-def box(name, size, loc, m, bev=0.0, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
-    o = bpy.context.object
-    o.name = name
-    o.scale = size
-    bpy.ops.object.transform_apply(scale=True, rotation=True, location=False)
-    if bev:
-        b = o.modifiers.new('bev', 'BEVEL')
-        b.width = bev
-        b.segments = 2
-        apply_mods(o)
-    assign(o, MAT[m])
-    return o
-
-
-def along(name, a, b, w, h, m, bev=0.0):
-    """a box stretched from a to b (w across, h up)"""
-    a, b = Vector(a), Vector(b)
-    d = b - a
-    o = box(name, (w, d.length, h), (0, 0, 0), m, bev)
-    o.rotation_mode = 'QUATERNION'
-    o.rotation_quaternion = d.to_track_quat('Y', 'Z')
-    o.location = (a + b) / 2
-    bpy.ops.object.transform_apply(rotation=True, location=True, scale=True)
-    return o
-
-
-def arc(cx, cy, cz, r, a0, a1, w, t, m, n=10):
-    """a fender: a curved strip round the axle (cx, cy, cz) in the YZ plane, angles from +Y toward +Z"""
-    out = []
-    for k in range(n):
-        u0 = a0 + (a1 - a0) * k / n
-        u1 = a0 + (a1 - a0) * (k + 1) / n
-        p0 = (cx, cy + math.cos(u0) * r, cz + math.sin(u0) * r)
-        p1 = (cx, cy + math.cos(u1) * r, cz + math.sin(u1) * r)
-        out.append(along('fender', p0, p1, w, t, m))
-    return out
-
+})
 
 R = 0.35          # wheel radius (27.5" with tyre)
 YF, YR = -0.58, 0.54   # axles
 BB = (0, 0.04, 0.29)
+BY, BZ = -0.66, 0.84  # the basket
 
 
-def build_bike():
-    root = bpy.data.objects.new('car_ebike', None)
-    link(root)
-    p = []
-    head_b, head_t = (0, -0.43, 0.6), (0, -0.47, 0.84)
-    seat_t = (0, 0.2, 0.82)
-    # frame: low step-through down tube, seat tube, stays
-    p.append(tube(head_b, head_t, 0.03, 'paint', 10))
-    p.append(tube(head_b, (0, -0.2, 0.33), 0.028, 'paint', 10))
-    p.append(tube((0, -0.2, 0.33), BB, 0.03, 'paint', 10))
-    p.append(tube(BB, seat_t, 0.026, 'paint', 10))
-    p.append(tube((0, -0.36, 0.52), (0, 0.15, 0.66), 0.018, 'paint'))  # a slim top brace (step-through)
-    for x in (0.06, -0.06):
-        p.append(tube((x * 0.5, BB[1] + 0.02, BB[2]), (x, YR, R), 0.014, 'paint'))
-        p.append(tube((x * 0.4, 0.18, 0.74), (x, YR, R), 0.012, 'paint'))
-        p.append(tube((x * 0.8, -0.44, 0.6), (x, YF, R), 0.016, 'paint'))  # fork blades
-    p.append(box('crown', (0.14, 0.05, 0.04), (0, -0.44, 0.6), 'paint', 0.01))
-    # battery on the down tube and the rear hub motor
-    p.append(along('battery', (0, -0.36, 0.52), (0, -0.14, 0.355), 0.09, 0.08, 'paint2', 0.02))
-    p.append(along('batcap', (0, -0.15, 0.36), (0, -0.11, 0.335), 0.095, 0.085, 'trim', 0.01))
-    p.append(tube((0.045, YR, R), (-0.045, YR, R), 0.075, 'paint2', 14))
-    p.append(tube((0.05, YF, R), (-0.05, YF, R), 0.03, 'trim', 10))
-    # seatpost, saddle
-    p.append(tube(seat_t, (0, 0.23, 0.92), 0.014, 'chrome'))
-    p.append(box('saddle', (0.15, 0.24, 0.05), (0, 0.25, 0.94), 'trim', 0.02))
-    p.append(box('saddlenose', (0.07, 0.1, 0.04), (0, 0.15, 0.94), 'trim', 0.015))
-    # stem, handlebar (swept back), grips, display, bell
-    p.append(tube(head_t, (0, -0.45, 1.0), 0.016, 'trim'))
-    p.append(tube((0, -0.45, 1.0), (0, -0.4, 1.03), 0.016, 'trim'))
-    bar = [(0.3, -0.33, 1.04), (0.2, -0.38, 1.04), (0, -0.4, 1.03), (-0.2, -0.38, 1.04), (-0.3, -0.33, 1.04)]
-    for a, b in zip(bar, bar[1:]):
-        p.append(tube(a, b, 0.012, 'trim'))
-    for x in (0.27, -0.27):
-        p.append(tube((x, -0.345, 1.04), (x * 1.13, -0.325, 1.04), 0.017, 'interior'))
-    p.append(box('display', (0.07, 0.04, 0.045), (0.08, -0.4, 1.06), 'paint2', 0.008))
-    p.append(tube((-0.12, -0.39, 1.045), (-0.12, -0.39, 1.075), 0.02, 'chrome', 10))
-    # front basket on the head tube
-    bx0, by0, bz0, bw, bd, bh = 0, -0.66, 0.84, 0.34, 0.26, 0.17
-    p.append(box('basketfloor', (bw, bd, 0.012), (bx0, by0, bz0), 'trim'))
-    for sx in (-1, 1):
-        p.append(along('bside', (sx * bw / 2, by0 - bd / 2, bz0 + bh), (sx * bw / 2, by0 + bd / 2, bz0 + bh), 0.012, 0.012, 'trim'))
-        for k in range(4):
-            yy = by0 - bd / 2 + bd * k / 3
-            p.append(tube((sx * bw / 2, yy, bz0), (sx * bw / 2, yy, bz0 + bh), 0.005, 'trim', 4))
-    for sy in (-1, 1):
-        p.append(along('bfront', (-bw / 2, by0 + sy * bd / 2, bz0 + bh), (bw / 2, by0 + sy * bd / 2, bz0 + bh), 0.012, 0.012, 'trim'))
-        for k in range(5):
-            xx = -bw / 2 + bw * k / 4
-            p.append(tube((xx, by0 + sy * bd / 2, bz0), (xx, by0 + sy * bd / 2, bz0 + bh), 0.005, 'trim', 4))
-    p.append(tube((0, -0.53, bz0), (0, -0.46, 0.8), 0.012, 'trim'))
-    # rear rack
-    p.append(box('rack', (0.14, 0.34, 0.015), (0, 0.6, 0.76), 'trim'))
-    for x in (0.065, -0.065):
-        p.append(tube((x, 0.75, 0.76), (x, YR, R + 0.02), 0.008, 'trim', 6))
-        p.append(tube((x, 0.45, 0.76), (x * 0.5, 0.2, 0.78), 0.008, 'trim', 6))
-    # fenders (mudguards)
-    p += arc(0, YF, R, R + 0.04, math.radians(20), math.radians(150), 0.07, 0.008, 'paint', 9)
-    p += arc(0, YR, R, R + 0.04, math.radians(20), math.radians(165), 0.07, 0.008, 'paint', 9)
-    # chain guard + chain on the right (-X) side
-    p.append(along('chain', (-0.07, BB[1], BB[2] + 0.09), (-0.07, YR, R + 0.05), 0.008, 0.012, 'trim'))
-    p.append(along('chain2', (-0.07, BB[1], BB[2] - 0.09), (-0.07, YR, R - 0.05), 0.008, 0.012, 'trim'))
-    p.append(along('guard', (-0.085, BB[1] + 0.02, BB[2] + 0.11), (-0.085, YR - 0.08, R + 0.08), 0.006, 0.05, 'paint'))
-    # kickstand (folded up along the left chainstay)
-    p.append(tube((0.05, 0.14, 0.27), (0.07, 0.34, 0.2), 0.009, 'trim', 6))
-    # lights
-    p.append(box('lampH', (0.07, 0.05, 0.05), (0, by0 - bd / 2 - 0.035, bz0 + 0.04), 'lamp_head', 0.012))
-    p.append(box('lampT', (0.07, 0.025, 0.035), (0, 0.78, 0.76), 'lamp_tail', 0.008))
-    p.append(box('reflF', (0.03, 0.01, 0.06), (0, -0.44, 0.74), 'chrome'))
-    for o in p:
-        o.parent = None
-    body = join(p, 'body')
-    body.parent = root
-    shade_auto(body, 50)
-    # crank: chainring on the right, two arms, pedals; origin at the bottom bracket
-    c = []
-    c.append(tube((-0.06, 0, 0), (-0.07, 0, 0), 0.1, 'chrome', 20))
-    c.append(tube((0.07, 0, 0), (-0.07, 0, 0), 0.022, 'trim', 10))
-    c.append(along('armR', (-0.085, 0, 0), (-0.085, 0, -0.17), 0.016, 0.028, 'trim'))
-    c.append(along('armL', (0.085, 0, 0), (0.085, 0, 0.17), 0.016, 0.028, 'trim'))
-    c.append(box('pedR', (0.1, 0.06, 0.022), (-0.14, 0, -0.17), 'paint2', 0.006))
-    c.append(box('pedL', (0.1, 0.06, 0.022), (0.14, 0, 0.17), 'paint2', 0.006))
-    crank = join(c, 'crank')
-    crank.location = BB
-    crank.parent = root
-    for nm, loc in (('w_F', (0, YF, R)), ('w_R', (0, YR, R)), ('seat_D', (0, 0.25, 0.965)), ('bb', BB),
-                    ('grip_L', (0.29, -0.335, 1.04)), ('grip_R', (-0.29, -0.335, 1.04)),
-                    ('lamp_head_L', (0, by0 - bd / 2 - 0.06, bz0 + 0.04)), ('lamp_tail_L', (0, 0.795, 0.76))):
-        empty(nm, loc, root)
-    return root
+def oval(M, pts, m, part='body', n=14):
+    """a frame tube that changes section along its way: pts = [(point, half width x, half depth)]"""
+    P = [V(p) for p, _, _ in pts]
+    K = (len(pts) - 1) * 4
+    rows = []
+    at = lambda t: V([curve([(i, p[a]) for i, p in enumerate(P)], t) for a in range(3)])
+    for i in range(K + 1):
+        t = i / 4
+        d = (at(min(len(P) - 1, t + 0.05)) - at(max(0, t - 0.05))).normalized()
+        u = V((1, 0, 0))
+        v = d.cross(u).normalized()
+        a, b = (curve([(k, q[j]) for k, q in enumerate(pts)], t) for j in (1, 2))
+        rows.append([at(t) + u * (math.cos(2 * math.pi * k / n) * a) + v * (math.sin(2 * math.pi * k / n) * b) for k in range(n)])
+    skin(M, rows, m, part, close=True)
 
 
-def build_wheel():
-    w = []
-    bpy.ops.mesh.primitive_torus_add(major_radius=R - 0.03, minor_radius=0.03, major_segments=32, minor_segments=8, rotation=(0, math.pi / 2, 0))
-    t = bpy.context.object
-    assign(t, MAT['tire'])
-    for p in t.data.polygons:
-        p.use_smooth = True
-    w.append(t)
-    bpy.ops.mesh.primitive_torus_add(major_radius=R - 0.065, minor_radius=0.012, major_segments=32, minor_segments=6, rotation=(0, math.pi / 2, 0))
-    r = bpy.context.object
-    assign(r, MAT['rim'])
-    w.append(r)
-    for k in range(18):
-        a = k * 2 * math.pi / 18
-        side = 0.025 if k % 2 else -0.025
-        w.append(tube((side, 0, 0), (0, math.cos(a) * (R - 0.07), math.sin(a) * (R - 0.07)), 0.0025, 'chrome', 4))
-    w.append(tube((0.035, 0, 0), (-0.035, 0, 0), 0.022, 'chrome', 10))
-    o = join(w, 'ebike_wheel')
-    return o
+def fender(M, y, z, r, a0, a1, w, m='paint'):
+    """a mudguard: a thin crowned strip round the axle, angles from +Y toward +Z"""
+    rows = []
+    for i in range(19):
+        a = math.radians(lerp(a0, a1, i / 18))
+        k = min(1, min(i, 18 - i) / 1.5 + 0.55)
+        rows.append([(x * w * k, y + math.cos(a) * (r + h), z + math.sin(a) * (r + h)) for x, h in ((-0.5, -0.014), (-0.36, 0.002), (0, 0.008), (0.36, 0.002), (0.5, -0.014))])
+    skin(M, rows, m, 'body', out=lambda p: V((0, p.y - y, p.z - z)))
+    skin(M, [[V(p) - (V(p) - V((0, y, z))).normalized() * 0.003 for p in q] for q in rows], 'trim', 'body', out=lambda p: V((0, y - p.y, z - p.z)))
 
 
-def build_dock():
-    d = []
-    # concrete pad and base rail
-    d.append(box('pad', (4.7, 1.1, 0.06), (0.35, -0.55, 0.03), 'dock_concrete', 0.02))
-    d.append(box('rail', (3.8, 0.12, 0.08), (0, -0.95, 0.1), 'dock_metal', 0.02))
-    # five docking posts (front wheel goes in front of each), each with a lock head and a status light
+def bike(M):
+    b = 'body'
+    # one swooping main tube from the head down to the cranks, the battery built into it; seat tube, slim stays
+    oval(M, [((0, -0.445, 0.70), 0.028, 0.04), ((0, -0.36, 0.55), 0.036, 0.055), ((0, -0.2, 0.36), 0.04, 0.055), ((0, -0.05, 0.285), 0.038, 0.042), ((0, 0.05, 0.29), 0.032, 0.036)], 'paint')
+    spin(M, (0, -0.43, 0.6), (0, -0.164, 0.986), [(-0.03, 0.03), (-0.01, 0.036), (0.24, 0.032), (0.262, 0.036), (0.275, 0.028)], 16, ['trim', 'paint', 'trim', 'trim'], b, both=False)
+    oval(M, [((0, 0.045, 0.3), 0.03, 0.03), ((0, 0.12, 0.55), 0.021, 0.027), ((0, 0.2, 0.82), 0.019, 0.02)], 'paint')
+    spin(M, (0, 0.192, 0.8), (0, 0.285, 0.958), [(-0.01, 0.022), (0, 0.027), (0.035, 0.027), (0.04, 0.018)], 14, ['trim'] * 3, b, both=False)
+    for sx in M.sides():
+        tube(M, [(0.026, 0.075, 0.3), (0.05, 0.2, 0.315), (0.066, YR, R)], 0.013, 9, 'paint', b)
+        tube(M, [(0.016, 0.17, 0.73), (0.045, 0.27, 0.62), (0.066, YR, R)], 0.01, 9, 'paint', b)
+        tube(M, [(0.028, -0.425, 0.62), (0.05, -0.45, 0.56), (0.055, YF + 0.02, 0.38), (0.055, YF, R)], 0.0165, 10, 'paint', b)
+        cuboid(M, (0.06, YR, R), (0.012, 0.07, 0.05), 'trim', b, 0.004)
+        spin(M, (0.07, YR, R), (1, 0, 0), [(0, 0.013), (0.012, 0.012), (0.018, 0)], 8, ['chrome'] * 2, b)
+        spin(M, (0.068, YF, R), (1, 0, 0), [(0, 0.013), (0.012, 0.012), (0.018, 0)], 8, ['chrome'] * 2, b)
+        # the bars sweep back to shaped grips, brake levers and cables
+        tube(M, [(0, -0.4, 1.03), (0.07, -0.402, 1.032), (0.2, -0.38, 1.042), (0.3, -0.333, 1.04)], 0.0115, 9, 'trim', b)
+        spin(M, (0.243, -0.362, 1.0415), (0.9, 0.43, 0), [(0, 0.012), (0.001, 0.02), (0.006, 0.0165), (0.05, 0.018), (0.09, 0.0165), (0.097, 0.012), (0.098, 0)], 12, ['interior'] * 6, b)
+        cuboid(M, (0.205, -0.39, 1.036), (0.03, 0.03, 0.03), 'trim', b, 0.006)
+        tube(M, [(0.215, -0.41, 1.034), (0.25, -0.425, 1.028), (0.31, -0.39, 1.022)], 0.0055, 7, 'chrome', b)
+        tube(M, [(0.19, -0.4, 1.034), (0.1, -0.49, 1.03), (0.03, -0.49, 0.93), (0.02, -0.47, 0.74)], 0.004, 5, 'trim', b)
+        # rack rails and struts, stays of the mudguards
+        tube(M, [(0.05, 0.24, 0.765), (0.065, 0.42, 0.765), (0.065, 0.74, 0.765), (0.04, 0.775, 0.765), (0, 0.78, 0.765)], 0.008, 8, 'trim', b)
+        tube(M, [(0.065, 0.72, 0.765), (0.07, YR + 0.01, R + 0.03)], 0.0065, 6, 'trim', b)
+        tube(M, [(0.034, 0.885, 0.52), (0.066, YR, R)], 0.0035, 5, 'trim', b)
+        tube(M, [(0.034, -0.245, 0.55), (0.057, YF, R)], 0.0035, 5, 'trim', b)
+        # the basket: a wire net between two rims, a moulded floor
+        w0, w1, d0, d1, h = 0.13, 0.17, 0.095, 0.13, 0.17
+        P = lambda u, k: V((lerp(w0, w1, k) * u[0], BY + lerp(d0, d1, k) * u[1], BZ + h * k))
+        for k, r in ((0, 0.0055), (1, 0.0075), (0.36, 0.003), (0.68, 0.003)):
+            tube(M, [P((0, -1), k), P((0.8, -1), k), P((1, -0.8), k), P((1, 0.8), k), P((0.8, 1), k), P((0, 1), k)], r, 6 if r > 0.004 else 4, 'trim', b)
+        for u in [(x, s) for x in (0.0, 0.2, 0.4, 0.6, 0.8) for s in (-1, 1)] + [(1, y) for y in (-0.75, -0.45, -0.15, 0.15, 0.45, 0.75)]:
+            cyl(M, P(u, 0), P(u, 1), 0.0026, 4, 'trim', b, caps=False)
+    # battery pack with its lock, key and charge lights; the hub motor
+    pod(M, [(-0.335, 0.505, 0.012, 0.02, 0.02, 0.7), (-0.32, 0.51, 0.037, 0.03, 0.03, 0.4), (-0.17, 0.36, 0.041, 0.032, 0.03, 0.4), (-0.15, 0.345, 0.012, 0.02, 0.02, 0.7)], 'paint2', b, n=16, steps=2, along=True)
+    for i in range(4):
+        cuboid(M, (0.043, -0.27 + i * 0.012, 0.462 - i * 0.012), (0.004, 0.007, 0.007), 'lamp_head', b, 0.001)
+    spin(M, (0, YR, R), (1, 0, 0), [(-0.05, 0.02), (-0.045, 0.05), (-0.032, 0.076), (-0.02, 0.082), (0.02, 0.082), (0.032, 0.076), (0.045, 0.05), (0.05, 0.02)], 22, ['paint2'] * 7, b, both=False)
+    # seatpost, a sprung city saddle
+    cyl(M, (0, 0.2, 0.82), (0, 0.23, 0.92), 0.0135, 12, 'chrome', b)
+    rows = []
+    for y, w, z, h in ((0.1, 0.018, 0.948, 0.012), (0.115, 0.027, 0.952, 0.02), (0.17, 0.034, 0.957, 0.026), (0.23, 0.055, 0.96, 0.032), (0.29, 0.088, 0.964, 0.036), (0.34, 0.095, 0.968, 0.036), (0.368, 0.078, 0.964, 0.028), (0.38, 0.03, 0.955, 0.012)):
+        rows.append([(math.cos(a) * w, y, z + (math.sin(a) * h * 0.45 if a < math.pi else math.sin(a) * h)) for a in [2 * math.pi * k / 16 for k in range(16)]])
+    skin(M, rows, lambda i, j: 'interior' if j < 8 else 'trim', b, close=True, cut=(0, 8))
+    for r in (rows[0], rows[-1]):
+        M.face([M.vert(p) for p in r], 'trim', b)
+    for x in (-0.05, 0.05):  # springs
+        spin(M, (x, 0.32, 0.9), (0, 0, 1), [(k * 0.007, 0.012 + 0.004 * (k % 2)) for k in range(8)], 9, ['chrome'] * 7, b, both=False)
+        tube(M, [(x * 0.5, 0.14, 0.935), (x * 0.5, 0.24, 0.915), (x, 0.32, 0.9)], 0.004, 5, 'chrome', b)
+    # stem, display, bell
+    tube(M, [(0, -0.47, 0.86), (0, -0.462, 0.99), (0, -0.44, 1.022), (0, -0.4, 1.03)], 0.0155, 12, 'trim', b)
+    cuboid(M, (0.065, -0.408, 1.062), (0.062, 0.042, 0.02), 'paint2', b, 0.006, (V((1, 0, 0)), V((0, 0.85, 0.5)), V((0, -0.5, 0.85))))
+    spin(M, (-0.12, -0.394, 1.048), (0, 0, 1), [(0, 0.021), (0.01, 0.021), (0.02, 0.016), (0.026, 0.006), (0.027, 0)], 14, ['chrome'] * 4, b, both=False)
+    cuboid(M, (0, BY, BZ), (0.25, 0.18, 0.008), 'trim', b, 0.003)
+    tube(M, [(0, -0.6, BZ - 0.01), (0, -0.52, 0.81), (0, -0.462, 0.78)], 0.012, 8, 'trim', b)
+    for y in (0.4, 0.52, 0.64):
+        tube(M, [(-0.065, y, 0.765), (0.065, y, 0.765)], 0.006, 6, 'trim', b)
+    skin(M, [[(x, y, 0.775) for x in (-0.05, 0.05)] for y in (0.36, 0.73)], 'trim', b, out=(0, 0, 1))
+    fender(M, YF, R, R + 0.03, 22, 152, 0.072)
+    fender(M, YR, R, R + 0.03, 14, 168, 0.076)
+    # chain in its guard on the right, kickstand along the left stay
+    pod(M, [(-0.085, 0.292, 0.007, 0.05, 0.06, 0.7), (-0.02, 0.292, 0.008, 0.105, 0.105, 0.8), (0.06, 0.295, 0.008, 0.108, 0.108, 0.8), (0.16, 0.31, 0.008, 0.085, 0.085, 0.7), (0.4, 0.335, 0.008, 0.062, 0.058, 0.7), (0.5, 0.345, 0.006, 0.04, 0.035, 0.8)], 'paint', b, n=18, steps=3, cx=-0.072)
+    tube(M, [(0.05, 0.13, 0.275), (0.062, 0.2, 0.245), (0.075, 0.38, 0.2)], 0.0085, 7, 'trim', b)
+    # lamps: a round head lamp under the basket's lip in its shell, a slim tail lamp on the rack; reflector
+    c = V((0, -0.8, 0.88))
+    spin(M, c, (0, -1, 0), [(-0.035, 0.0), (-0.034, 0.018), (-0.01, 0.036), (0.03, 0.038), (0.034, 0.033), (0.026, 0.031)], 18, ['trim'] * 5, b, both=False)
+    spin(M, c, (0, -1, 0), [(0.026, 0.031), (0.036, 0.02), (0.04, 0)], 18, ['lamp_head'] * 2, b, both=False)
+    rbox(M, (0, 0.784, 0.76), (0.08, 0.034, 0.026), RB, 'lamp_tail', b, seg=(5, 3), e=0.5)
+    cuboid(M, (0, -0.483, 0.76), (0.026, 0.006, 0.05), 'chrome', b, 0.002)
+
+
+def crank(M):
+    b = 'body'
+    # a toothed ring on a spider, two tapered arms, pedals with grip pads
+    n = 34
+    for r0, r1, x0, x1 in ((0.078, 0.094, -0.066, -0.062),):
+        q = [(math.cos(2 * math.pi * (k + f) / n) * r, math.sin(2 * math.pi * (k + f) / n) * r) for k in range(n) for f, r in ((0.0, r1 - 0.004), (0.3, r1 + 0.003), (0.55, r1 + 0.003))]
+        L = len(q)
+        for sg, x in ((-1, x0), (1, x1)):
+            for k in range(L):
+                (c0, s0), (c1, s1) = q[k], q[(k + 1) % L]
+                f = r0 / r1
+                M.nface([((x, c * g, s * g), (sg, 0, 0)) for (c, s), g in (((c0, s0), 1), ((c1, s1), 1), ((c1, s1), f), ((c0, s0), f))], 'chrome', b)
+    for k in range(5):
+        a = 2 * math.pi * k / 5 + 0.3
+        chamfer_bar(M, V((-0.064, 0, 0)), V((-0.064, math.cos(a) * 0.084, math.sin(a) * 0.084)), 0.016, 0.006, 'trim', b)
+    cyl(M, (-0.085, 0, 0), (0.085, 0, 0), 0.02, 14, 'trim', b)
+    for sg in (1, -1):
+        x = 0.085 * sg
+        block(M, [(x - 0.008, -0.017, 0), (x + 0.008, -0.017, 0), (x + 0.008, 0.017, 0), (x - 0.008, 0.017, 0)], [(x - 0.007, -0.012, 0.178 * sg), (x + 0.007, -0.012, 0.178 * sg), (x + 0.007, 0.012, 0.178 * sg), (x - 0.007, 0.012, 0.178 * sg)], 'trim', b, 0.004)
+        cyl(M, (x, 0, 0.17 * sg), (0.185 * sg, 0, 0.17 * sg), 0.007, 8, 'chrome', b)
+        for y in (-0.028, 0.028):
+            cuboid(M, (0.143 * sg, y, 0.17 * sg), (0.09, 0.02, 0.022), 'paint2', b, 0.004)
+        for xx in (0.1, 0.187):
+            cuboid(M, (xx * sg, 0, 0.17 * sg), (0.008, 0.07, 0.018), 'paint2', b, 0.003)
+
+
+def wheel(M):
+    b = 'body'
+    spin(M, (0, 0, 0), (1, 0, 0), [(-0.017, 0.292), (-0.026, 0.305), (-0.0275, 0.324), (-0.02, 0.342), (-0.009, 0.35), (-0.005, 0.348), (0.005, 0.348), (0.009, 0.35), (0.02, 0.342), (0.0275, 0.324), (0.026, 0.305), (0.017, 0.292)], 40, ['tire'] * 11, b, both=False)
+    spin(M, (0, 0, 0), (1, 0, 0), [(0.0165, 0.297), (0.0175, 0.29), (0.014, 0.277), (0.0, 0.27), (-0.014, 0.277), (-0.0175, 0.29), (-0.0165, 0.297)], 40, ['rim'] * 6, b, both=False)
+    spin(M, (0, 0, 0), (1, 0, 0), [(-0.04, 0), (-0.04, 0.014), (-0.032, 0.026), (-0.028, 0.026), (-0.024, 0.016), (0.024, 0.016), (0.028, 0.026), (0.032, 0.026), (0.04, 0.014), (0.04, 0)], 16, ['chrome'] * 9, b, both=False)
+    for k in range(28):  # crossed spokes
+        a = k * 2 * math.pi / 28
+        x, off = (0.028, 0.42) if k % 2 else (-0.028, 0.42)
+        off = off if k % 4 < 2 else -off
+        cyl(M, (x, math.cos(a + off) * 0.024, math.sin(a + off) * 0.024), (0, math.cos(a) * 0.273, math.sin(a) * 0.273), 0.0016, 3, 'chrome', b, caps=False)
+    spin(M, (0, math.cos(0.11) * 0.255, math.sin(0.11) * 0.255), (0, math.cos(0.11), math.sin(0.11)), [(-0.02, 0), (-0.02, 0.003), (0.018, 0.003)], 6, ['trim'] * 2, b, both=False)
+
+
+def dock(M):
+    b, DP, DM, DS, DW = 'body', 'dock_paint', 'dock_metal', 'dock_screen', 'dock_white'
+    cuboid(M, (0.35, -0.55, 0.03), (4.7, 1.1, 0.06), 'dock_concrete', b, 0.015)
+    cuboid(M, (0, -0.97, 0.1), (3.9, 0.2, 0.08), DM, b, 0.02)
+    for k in range(6):
+        x = -1.875 + k * 0.75
+        for y in (-0.91, -1.03):
+            spin(M, (x, y, 0.14), (0, 0, 1), [(0, 0.014), (0.012, 0.013), (0.014, 0)], 6, [DM] * 2, b, both=False)
     for k in range(5):
         x = -1.5 + k * 0.75
-        d.append(box('post', (0.1, 0.12, 0.72), (x, -1.0, 0.46), 'dock_paint', 0.03))
-        d.append(box('head', (0.14, 0.2, 0.16), (x, -0.96, 0.78), 'dock_metal', 0.03))
-        d.append(box('jaw', (0.06, 0.12, 0.12), (x, -0.84, 0.72), 'trim', 0.01))
-        d.append(box('led', (0.04, 0.01, 0.03), (x, -1.065, 0.82), 'lamp_head'))
-    # the kiosk: a payment totem with a screen, card slot and a map panel, plus a roof sign
+        # a leaning blade of a post, its lock head with the wheel's slot, a light ring, a number plate
+        block(M, [(x - 0.05, -1.08, 0.13), (x + 0.05, -1.08, 0.13), (x + 0.05, -0.94, 0.13), (x - 0.05, -0.94, 0.13)], [(x - 0.045, -1.04, 0.74), (x + 0.045, -1.04, 0.74), (x + 0.045, -0.92, 0.74), (x - 0.045, -0.92, 0.74)], DP, b, 0.014)
+        pod(M, [(-1.075, 0.79, 0.055, 0.05, 0.05, 0.5), (-1.02, 0.79, 0.072, 0.075, 0.07, 0.42), (-0.92, 0.78, 0.074, 0.08, 0.075, 0.4), (-0.87, 0.77, 0.065, 0.06, 0.06, 0.45)], DM, b, n=22, steps=3, cx=x, cap=(0.3, 0.2))
+        for sd in (-1, 1):
+            cuboid(M, (x + sd * 0.042, -0.83, 0.73), (0.018, 0.12, 0.11), 'trim', b, 0.006)
+        spin(M, (x, -1.05, 0.845), (0, -0.5, 0.87), [(0, 0.024), (0.006, 0.022), (0.008, 0.015), (0.005, 0.014)], 16, [DM, DM, 'lamp_head'], b, both=False)
+        cuboid(M, (x, -0.995 - 0.055, 0.5), (0.06, 0.012, 0.09), DW, b, 0.003, (V((1, 0, 0)), V((0, 0.998, -0.06)), V((0, 0.06, 0.998))))
+    # the kiosk: a slim totem, screen under a hood, card reader and keypad, the map behind glass, solar cap on a post
     kx = 2.35
-    d.append(box('kiosk', (0.42, 0.32, 1.7), (kx, -0.75, 0.88), 'dock_paint', 0.05))
-    d.append(box('screen', (0.3, 0.02, 0.24), (kx, -0.92, 1.35), 'dock_screen', 0.01))
-    d.append(box('keypad', (0.18, 0.04, 0.12), (kx, -0.93, 1.1), 'dock_metal', 0.01))
-    d.append(box('mappanel', (0.36, 0.02, 0.6), (kx, -0.585, 1.1), 'dock_white', 0.01))
-    d.append(box('cap', (0.5, 0.4, 0.06), (kx, -0.75, 1.76), 'dock_white', 0.02))
-    d.append(box('solar', (0.6, 0.5, 0.03), (kx, -0.75, 1.82), 'dock_screen', 0.005, rot=(0.2, 0, 0)))
-    o = join(d, 'ebike_dock')
-    shade_auto(o, 40)
-    return o
+    block(M, [(kx - 0.21, -0.91, 0.06), (kx + 0.21, -0.91, 0.06), (kx + 0.21, -0.59, 0.06), (kx - 0.21, -0.59, 0.06)], [(kx - 0.21, -0.89, 1.72), (kx + 0.21, -0.89, 1.72), (kx + 0.21, -0.61, 1.72), (kx - 0.21, -0.61, 1.72)], DP, b, 0.03)
+    cuboid(M, (kx, -0.76, 0.08), (0.52, 0.42, 0.05), DM, b, 0.012)
+    cuboid(M, (kx, -0.9, 1.35), (0.34, 0.035, 0.28), 'trim', b, 0.012)
+    cuboid(M, (kx, -0.918, 1.35), (0.29, 0.008, 0.23), DS, b, 0.003)
+    block(M, [(kx - 0.18, -0.96, 1.5), (kx + 0.18, -0.96, 1.5), (kx + 0.18, -0.88, 1.51), (kx - 0.18, -0.88, 1.51)], [(kx - 0.18, -0.955, 1.515), (kx + 0.18, -0.955, 1.515), (kx + 0.18, -0.88, 1.53), (kx - 0.18, -0.88, 1.53)], DM, b, 0.004)
+    cuboid(M, (kx - 0.07, -0.915, 1.1), (0.16, 0.03, 0.16), DM, b, 0.008)
+    for i in range(3):
+        for j in range(4):
+            cuboid(M, (kx - 0.11 + i * 0.04, -0.933, 1.155 - j * 0.036), (0.03, 0.01, 0.026), DW, b, 0.003)
+    cuboid(M, (kx + 0.11, -0.918, 1.13), (0.09, 0.05, 0.1), 'trim', b, 0.01)
+    cuboid(M, (kx + 0.11, -0.945, 1.15), (0.065, 0.004, 0.008), 'lamp_head', b, 0.001)
+    cuboid(M, (kx, -0.592, 1.1), (0.37, 0.03, 0.66), DM, b, 0.008)
+    cuboid(M, (kx, -0.574, 1.1), (0.33, 0.012, 0.61), DW, b, 0.003)
+    cuboid(M, (kx, -0.75, 1.74), (0.46, 0.36, 0.05), DW, b, 0.014)
+    cyl(M, (kx, -0.75, 1.75), (kx, -0.75, 1.86), 0.035, 14, DM, b)
+    RS = (V((1, 0, 0)), V((0, 0.98, 0.2)), V((0, -0.2, 0.98)))
+    cuboid(M, (kx, -0.75, 1.88), (0.62, 0.5, 0.03), DM, b, 0.006, RS)
+    for i in range(4):
+        for j in range(3):
+            cuboid(M, V((kx, -0.75, 1.88)) + RS[0] * (-0.219 + i * 0.146) + RS[1] * (-0.157 + j * 0.157) + RS[2] * 0.0165, (0.136, 0.147, 0.006), DS, b, 0.002, RS)
 
 
-roots = [build_bike()]
-wheel = build_wheel()
-dock = build_dock()
-for c in roots[0].children_recursive:
-    base = c.name.split('.')[0]
-    c.name = 'ebike__' + base
-result = {'tris': {o.name: tris(o) for o in [wheel, dock] + [c for c in roots[0].children_recursive if c.type == 'MESH']}}
-
-if os.environ.get('TAT_PREVIEW'):
-    wheel.location = (0, YF, R)
-    w2 = wheel.copy(); w2.data = wheel.data; link(w2); w2.location = (0, YR, R)
-    dock.location = (0, 3, 0)
-    preview(os.environ['TAT_PREVIEW'], target=(0, 0, 0.6), dist=3.2, yaw=70, pitch=12)
-    preview(os.environ['TAT_PREVIEW'].replace('.png', '_dock.png'), target=(0.3, 3, 0.6), dist=6, yaw=200, pitch=20)
-    bpy.data.objects.remove(w2, do_unlink=True)
-    wheel.location = (0, 0, 0)
-    dock.location = (0, 0, 0)
-
-objs = roots + [wheel, dock]
-for o in objs:
-    o.location = (0, 0, 0)
-result['kb'] = export_glb('ebike', objs)
-print('EBIKE', result)
+root = bpy.data.objects.new('car_ebike', None)
+link(root)
+stats = {}
+for name, fn, at in (('body', bike, (0, 0, 0)), ('crank', crank, BB)):
+    M = Mesh()
+    fn(M)
+    o = out_obj(M, 'ebike__' + name, parent=root, at=at, sharp=45)
+    stats[name] = tris(o)
+for nm, loc in (('w_F', (0, YF, R)), ('w_R', (0, YR, R)), ('seat_D', (0, 0.25, 0.965)), ('bb', BB), ('grip_L', (0.29, -0.335, 1.04)), ('grip_R', (-0.29, -0.335, 1.04)), ('lamp_head_L', (0, -0.85, 0.88)), ('lamp_tail_L', (0, 0.795, 0.76))):
+    empty('ebike__' + nm, loc, root)
+objs = [root]
+for name, fn in (('ebike_wheel', wheel), ('ebike_dock', dock)):
+    M = Mesh()
+    fn(M)
+    objs.append(out_obj(M, name, sharp=45))
+    stats[name] = tris(objs[-1])
+print('EBIKE', stats, export_glb('ebike', objs))

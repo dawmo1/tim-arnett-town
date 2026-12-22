@@ -6,7 +6,7 @@
 // distances the model is drawn at (near plane 0.3 m: about 2 mm at 100 m, 8 mm at 200 m). Nothing else changes: same
 // nodes, attributes, colours and triangle order; only overlay vertices move, and only outwards.
 // Pairs are only compared within one drawn copy: the same top-level object (a car, a hair style, a rig part) and the
-// same level of detail (_hi / _lo / _lod0 / _lod1). Packed files (EXT_meshopt_compression) are unpacked, fixed and
+// same level of detail (_hi / _lo / _lod0 / _lod1; _hm / _lm are the mirrored halves of _hi / _lo). Packed files (EXT_meshopt_compression) are unpacked, fixed and
 // packed again with pack-glb.mjs.
 //   node fix-zfight.mjs [--dry] [--lift m] file.glb ...      (default lift: 8 mm for buildings, 2 mm for the rest)
 // Packed positions keep 1 mm precision however far out (pack-glb.mjs posBits), so the lifts survive packing.
@@ -24,6 +24,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const DRY = process.argv.includes('--dry');
 const files = process.argv.slice(2).filter((a, i, l) => !a.startsWith('--') && l[i - 1] !== '--lift');
+const VEHICLES = /(^|\/)(cars\w*|cars\/\w+|military|ebike|planes)\.glb$/;
 const MIN_AREA = 2e-5; // m^2 of overlap that counts (a few pixels up close)
 const BEHIND = 0.002; // an overlay this far behind its surface or more is hidden there on purpose: left alone
 
@@ -66,9 +67,9 @@ function widePairs(T, liftOf) {
     list.forEach((A, i) => {
       for (const k of A.cells) for (const j of grid.get(k)) {
         if (j <= i) continue;
-        const key = i * 1e7 + j; if (seen.has(key)) continue; seen.add(key);
         const B = list[j];
-        if (A.n[0] * B.n[0] + A.n[1] * B.n[1] + A.n[2] * B.n[2] < cos4) continue;
+        if (A.n[0] * B.n[0] + A.n[1] * B.n[1] + A.n[2] * B.n[2] < cos4) continue; // (first: it turns most of them away)
+        const key = i * 1e7 + j; if (seen.has(key)) continue; seen.add(key);
         const differ = A.pr.mi !== B.pr.mi || (A.col && B.col && Math.abs(A.col[0] - B.col[0]) + Math.abs(A.col[1] - B.col[1]) + Math.abs(A.col[2] - B.col[2]) > 0.02);
         if (!differ) continue;
         // quick reject: B's corners all well off A's plane on one side
@@ -94,10 +95,10 @@ function widePairs(T, liftOf) {
   return out;
 }
 
-function fix(file) {
+function fix(file, drop = false) {
   const { json, bin, packed } = readGlb(readFileSync(file)); // (a packed file comes back decoded)
   const LIFT = +arg('--lift') || (/landmarks|regions/.test(file) ? 0.008 : 0.002);
-  const WIDE = /(^|\/)(cars\w*|military|ebike|planes)\.glb$/.test(file), LIFT_LO = WIDE ? Math.max(LIFT, 0.006) : LIFT;
+  const WIDE = VEHICLES.test(file), LIFT_LO = WIDE ? Math.max(LIFT, 0.006) : LIFT;
   const liftOf = (g) => (/#lo/.test(g) ? LIFT_LO : LIFT);
   // every drawn primitive with its world matrix and its copy (top-level object + level of detail)
   const inst = [];
@@ -111,7 +112,7 @@ function fix(file) {
   const T = []; // triangles
   const prims = [];
   for (const it of inst) {
-    const g = it.chain[0] + (it.chain[0] === 'rig' ? '/' + it.chain[1] : '') + '#' + (it.chain.map((c) => (c.match(/_(hi|lo|lod\d)$/) || [])[1]).find(Boolean) || '');
+    const g = it.chain[0] + (it.chain[0] === 'rig' ? '/' + it.chain[1] : '') + '#' + (it.chain.map((c) => (c.match(/_(hi|lo|hm|lm|lod\d)$/) || [])[1]).find(Boolean) || '').replace('hm', 'hi').replace('lm', 'lo');
     json.meshes[it.mesh].primitives.forEach((p, pi) => {
       if ((p.mode !== undefined && p.mode !== 4) || p.attributes.POSITION === undefined) return;
       const pa = json.accessors[p.attributes.POSITION];
@@ -121,7 +122,7 @@ function fix(file) {
       const I = p.indices !== undefined ? readAcc(json, bin, p.indices) : Float32Array.from({ length: n }, (_, i) => i);
       const W = it.W, WP = new Float64Array(n * 3);
       for (let k = 0; k < n; k++) { const x = P[k * 3], y = P[k * 3 + 1], z = P[k * 3 + 2]; WP[k * 3] = W[0] * x + W[4] * y + W[8] * z + W[12]; WP[k * 3 + 1] = W[1] * x + W[5] * y + W[9] * z + W[13]; WP[k * 3 + 2] = W[2] * x + W[6] * y + W[10] * z + W[14]; }
-      const mat = mats[p.material] || {}, pr = { acc: p.attributes.POSITION, W, inv: inv3(W), g, ds: !!mat.doubleSided, mi: p.material ?? -1 };
+      const mat = mats[p.material] || {}, pr = { acc: p.attributes.POSITION, W, inv: inv3(W), g, ds: !!mat.doubleSided, mi: p.material ?? -1, ix: p.indices };
       prims.push(pr);
       for (let t = 0; t + 2 < I.length; t += 3) {
         const a = I[t], b = I[t + 1], c = I[t + 2];
@@ -131,7 +132,7 @@ function fix(file) {
         if (L < 1e-7) continue;
         nx /= L; ny /= L; nz /= L;
         const col = C ? [0, 1, 2].map((k) => (C[a * cn + k] + C[b * cn + k] + C[c * cn + k]) / 3) : null;
-        T.push({ pr, v: [a, b, c], WP, n: [nx, ny, nz], d: nx * ax + ny * ay + nz * az, area: L / 2, col });
+        T.push({ pr, t, v: [a, b, c], WP, n: [nx, ny, nz], d: nx * ax + ny * ay + nz * az, area: L / 2, col });
       }
     });
   }
@@ -177,6 +178,23 @@ function fix(file) {
       }
     }
   }
+  // vehicles, last pass: slivers whose corners the surface itself uses can't be lifted. One that lies behind its surface,
+  // or is only a few square centimetres and mostly covered by it, is left out of the drawing altogether
+  if (drop) {
+    let n = 0; const cov = new Map();
+    for (const p of pairs) { const c = cov.get(p.top) || { ar: 0, s: 1 }; c.ar += p.ar; c.s = Math.min(c.s, liftOf(p.top.pr.g) - p.lift); cov.set(p.top, c); }
+    for (const [t, c] of cov) {
+      if (t.pr.ix === undefined || !(c.ar > t.area * 0.5 && c.s < -0.0004 || c.ar > t.area * 0.5 && t.area < 4e-4 || t.area < 6e-5)) continue;
+      const a = json.accessors[t.pr.ix], v = json.bufferViews[a.bufferView], sz = a.componentType === 5125 ? 4 : a.componentType === 5123 ? 2 : 1, o = (v.byteOffset || 0) + (a.byteOffset || 0);
+      const set = (k, x) => (sz === 4 ? bin.writeUInt32LE(x, o + k * 4) : sz === 2 ? bin.writeUInt16LE(x, o + k * 2) : bin.writeUInt8(x, o + k));
+      set(t.t + 1, t.v[0]); set(t.t + 2, t.v[0]); n++;
+    }
+    if (!n) return { pairs: pairs.length };
+    console.log(`${file.replace(root, '')}: ${n} hidden slivers left out`);
+    writeFileSync(file, writeGlb(json, bin));
+    if (packed) execFileSync(process.execPath, [root + 'tools/pack-glb.mjs', file], { stdio: 'inherit' });
+    return { pairs: pairs.length };
+  }
   // lift each overlay's corners (a corner the surface under it also uses stays put); per vertex the most each way
   const pinned = new Set(), key = (t, vi) => t.pr.acc + ':' + vi;
   for (const p of pairs) for (const vi of p.base.v) pinned.add(key(p.base, vi));
@@ -212,5 +230,9 @@ function fix(file) {
   return { pairs: pairs.length };
 }
 
-// a lifted overlay can land on a third layer (a sign on a band on a wall): go again, up to three times
-for (const f of files) for (let pass = 0; pass < 3; pass++) if (!fix(f.startsWith('/') ? f : process.cwd() + '/' + f).pairs || DRY) break;
+// a lifted overlay can land on a third layer (a sign on a band on a wall): go again, up to six times
+for (const f0 of files) {
+  const f = f0.startsWith('/') ? f0 : process.cwd() + '/' + f0; let left = 0;
+  for (let pass = 0; pass < 6; pass++) { left = fix(f).pairs; if (!left || DRY) break; }
+  if (left && !DRY && VEHICLES.test(f)) for (let pass = 0; pass < 3 && fix(f, true).pairs; pass++);
+}

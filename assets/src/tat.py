@@ -6,7 +6,7 @@ import bpy, bmesh, math, os
 from mathutils import Vector, Matrix, Euler
 
 ROOT = os.environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/')
-OUT = ROOT + 'assets/models/'
+OUT = os.environ.get('TAT_OUT') or ROOT + 'assets/models/'  # TAT_OUT: build somewhere else, to look before replacing
 
 
 def reset():

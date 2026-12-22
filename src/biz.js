@@ -24,7 +24,7 @@ import * as D from './decor.js';
 import * as FT from './fitshop.js';
 import * as FB from './fitbiz.js';
 import { seed } from './fit.js';
-import { buildCarMesh } from './carmodel.js';
+import { buildCarMesh, needType } from './carmodel.js';
 import { V as VT } from './vehicles.js';
 export { PB };
 
@@ -713,7 +713,7 @@ function hangout(s, t, R, out) {
       F.cyl(x, 0.05, cz, 2.5, 0.06, 'powder', 0x1d1f23, { seg: 56 }).geo(new THREE.TorusGeometry(2.5, 0.022, 8, 64), x, 0.078, cz, 'steel', 0xc9cfd4, { rx: Math.PI / 2 }); for (let i = 0; i < 64; i++) { const a = i / 64 * 6.2832; F.at(x + Math.sin(a) * 2.42, cz + Math.cos(a) * 2.42, a, () => F.flat(F.gl, 0, 0.0855, 0, 0.21, 0.04, 'white', col)); } F.lamp(x - 1.5, 0.3, cz + 2.2, col, 0.6, 2.2).lamp(x + 1.5, 0.3, cz + 2.2, col, 0.6, 2.2);
       for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785, px = x + Math.sin(a) * 1.7, pz = cz + Math.cos(a) * 1.7; F.cyl(px, RH - 0.06, pz, 0.11, 0.12, 'powder', 0x1b1b1c, { seg: 18 }).disc(px, RH - 0.123, pz, 0.085, 0xfff6e4, 16).lamp(px, RH - 0.8, pz, 0xfff2dc, 0.8, 2.6); }
       solid(x, cz, 1.2, 2.5, 1.4);
-      try { const car = buildCarMesh(ti, col); if (car) { car.userData.look = 'ok'; car.position.set(x, 0.082, cz); car.rotation.y = ry; t.g.add(car); out.cars.push(car); } } catch (e) { console.warn('hangout car', e); }
+      needType(ti).then(() => { let o = t.g; while (o.parent) o = o.parent; if (!o.isScene) return; const car = buildCarMesh(ti, col); if (car) { car.userData.look = 'ok'; car.position.set(x, 0.082, cz); car.rotation.y = ry; t.g.add(car); out.cars.push(car); } }).catch((e) => console.warn('hangout car', e)); // (left by then: nothing to do)
     });
     K.fit(-RX, cz + 2.75, Math.PI / 2, (F2) => FT.toolChest(F2, 1.3, 0xb71c1c)); solid(-W2 + 0.4, cz + 2.4, 0.7, 0.3, 1); K.tyres(-W2 + 0.55, cz - 3.0, 4);
     K.fit(-RX, cz - 0.1, Math.PI / 2, (F2) => { for (let i = 0; i < 8; i++) F2.box(0, 0.2 + i * 0.375, 0.05, 4.3, 0.37, 0.05, 'powder', 0xb4bac0, { bevel: 0.012 }); for (const q of [-1, 1]) F2.box(q * 2.2, 1.55, 0.06, 0.1, 3.1, 0.12, 'steel', 0x5a5f65); F2.box(0, 3.12, 0.06, 4.5, 0.12, 0.12, 'steel', 0x5a5f65); for (const q of [-0.9, 0.9]) F2.box(q, 0.42, 0.085, 0.2, 0.04, 0.04, 'steel', 0x2a2d31); }); // a sectional door on the west wall

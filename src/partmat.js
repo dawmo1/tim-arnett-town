@@ -37,7 +37,11 @@ function patch(m, { scale = 1, bump = 1, fin = null, liv = null } = {}) {
       uniform sampler2DArray sfCol, sfNr; uniform vec4 sfTab[${N}], pmSet, pmFin, pmRM; uniform sampler2D pmMap, pmLiv;
       varying vec3 vPmP, vPmN; varying vec4 vPm; float pmRo, pmMe, pmAo; vec2 pmB; vec3 pmT, pmBt;`)
       .replace('#include <color_fragment>', `
-      { diffuseColor.rgb *= vColor.rgb; pmAo = vColor.a; int li = int(vPm.z); float cls = vPm.w;
+      { diffuseColor.rgb *= vColor.rgb; pmAo = 1.0;
+        #ifdef USE_COLOR_ALPHA
+        pmAo = vColor.a;
+        #endif
+        int li = int(vPm.z); float cls = vPm.w;
         vec3 n0 = normalize(vPmN), an = abs(n0); vec4 tab = sfTab[li]; vec3 q = vPmP / (tab.w * pmSet.x), dx = dFdx(q), dy = dFdy(q), T, B;
         if (an.x >= an.y && an.x >= an.z) { T = vec3(0.0, 0.0, -sign(n0.x)); B = vec3(0.0, 1.0, 0.0); }
         else if (an.y >= an.z) { T = vec3(0.0, 0.0, 1.0); B = vec3(sign(n0.y), 0.0, 0.0); }

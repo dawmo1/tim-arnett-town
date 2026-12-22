@@ -4,7 +4,7 @@ import * as W from './world.js';
 import { rng, clamp } from './util.js';
 import * as fx from './fx.js';
 import { sky } from './daynight.js';
-import { buildCarMesh, dent, crumple, unDent, GLASS, CRACKED, syncDents, scuffCar, unScuff } from './carmodel.js';
+import { typeIn, typeReady, needType, onTypeIn, standinFor, freeCarMesh, buildCarMesh, dent, crumple, unDent, GLASS, CRACKED, syncDents, scuffCar, unScuff } from './carmodel.js';
 import { stepPlane, planeMesh, solidTop } from './planes.js';
 import { buildEbikeMesh } from './ebikemodel.js';
 import { jetMesh, tankMesh } from './military.js';
@@ -49,7 +49,7 @@ export const TYPES = [
   { name: 'Fighter jet', len: 16.6, wid: 3.2, hgt: 4.6, max: 125, acc: 11, turn: 2.6, grip: 2, mass: 9, hp: 320, plane: true, jet: true, mil: true, seats: 1, span: 10, stall: 52, ab: 1.9, pitchR: 1.05, rollMax: 1.15 },
   // a main battle tank on tracks: slow, very heavy (shoves cars aside), turns on the spot; bullets barely scratch it
   { name: 'Tank', len: 8.0, wid: 3.75, hgt: 2.9, max: 13, acc: 4.5, turn: 0.85, grip: 9, mass: 14, hp: 6000, tank: true, mil: true, seats: 2 },
-  // ---- the 2026-12-08 overhaul (models in assets/src/cars2.py -> cars2.glb). New flags: snd (engine sound class:
+  // ---- the 2026-12-08 overhaul (models in assets/src/cars2.py). New flags: snd (engine sound class:
   // car, sports, muscle, truck, bike, scooter, boat), open (no doors: step straight on), offroad (keeps more speed on
   // grass and dirt), farm (tractor and combine: slow, rural), school (school bus), hearse, sheriff (county police),
   // seats (passenger seats, overriding the guess in main.js passSeats)
@@ -79,7 +79,7 @@ export const TYPES = [
   { name: 'Golf cart', len: 2.5, wid: 1.22, hgt: 1.9, max: 8, acc: 4, turn: 2.4, grip: 7.5, mass: 0.5, hp: 60, open: true, seats: 3, snd: 'scooter' },
   { name: 'Jet ski', len: 3.3, wid: 1.22, hgt: 1.2, max: 30, acc: 15, turn: 2.0, grip: 2, mass: 0.45, hp: 70, boat: true, open: true, seats: 1 },
   { name: 'Pontoon boat', len: 7.0, wid: 2.5, hgt: 2.4, max: 14, acc: 5, turn: 0.9, grip: 2, mass: 2.4, hp: 160, boat: true, hull: 'disp', open: true, seats: 3 },
-  // 0.8.00 (cars3.glb, fetched after the loading screen): everyday Midwest cars, work trucks and toys
+  // 0.8.00 (assets/src/cars3.py): everyday Midwest cars, work trucks and toys
   { name: 'Hot hatch', len: 4.26, wid: 1.8, hgt: 1.43, max: 41, acc: 19, turn: 2.3, grip: 8.4, mass: 1.15, hp: 90, seats: 3, eng: 'sports', drive: 'fwd' },
   { name: "'90s sedan", len: 4.72, wid: 1.72, hgt: 1.39, max: 29, acc: 11, turn: 1.9, grip: 6.6, mass: 1.25, hp: 100, seats: 3 },
   { name: 'Rust bucket', len: 5.2, wid: 1.86, hgt: 1.42, max: 28, acc: 10, turn: 1.6, grip: 6, mass: 1.6, hp: 120, seats: 3, eng: 'v8', drive: 'rwd' },
@@ -112,7 +112,7 @@ export const TYPES = [
   { name: 'Go-kart', len: 2.0, wid: 1.3, hgt: 0.75, max: 20, acc: 13, turn: 2.9, grip: 9, mass: 0.2, hp: 45, seats: 0, open: true, eng: 'scooter', gears: 1 },
   { name: 'Cruiser bike', len: 2.45, wid: 0.95, hgt: 1.3, max: 40, acc: 16, turn: 2.4, grip: 8, mass: 0.4, hp: 55, bike: true, seats: 1, wheelie: false },
   { name: 'Sport bike', len: 2.1, wid: 0.75, hgt: 1.15, max: 52, acc: 24, turn: 2.9, grip: 8.8, mass: 0.3, hp: 50, bike: true, seats: 1 },
-  // Big Muddy Defense Surplus's other hardware (cars4.glb; sold, never parked at the Arsenal). mil: no dents, no shot
+  // Big Muddy Defense Surplus's other hardware (assets/src/cars4.py; sold, never parked at the Arsenal). mil: no dents, no shot
   // tyres or windows, whoever's inside is safe from bullets and blasts; bmul scales the bullet damage the vehicle takes
   // (main.js). hshape: the helicopter's hit zones (heli.js SHAPES).
   { name: 'Mudcat LTV', len: 5.0, wid: 2.18, hgt: 1.95, max: 33, acc: 11, turn: 1.7, grip: 7.4, mass: 3.4, hp: 600, mil: true, bmul: 0.2, seats: 3, offroad: true, drive: 'awd', eng: 'diesel', gears: 4 },
@@ -155,6 +155,8 @@ export function makeVehicleMesh(T, color, dirt = 0, tiHint = -1) {
   if (T.plane) return planeMesh(T, color);
   const model = T.ebike ? buildEbikeMesh(color, dirt) : buildCarMesh(ti, color, { dirt });
   if (model) return model;
+  const st = T.ebike ? -1 : standinFor(ti);
+  if (st >= 0) { const m = buildCarMesh(st, color, { dirt }); if (m) return m; } // (its own model is on the way: dressLate)
   curPaint = color;
   const g = new THREE.Group();
   const body = new THREE.Group(); g.add(body);
@@ -355,8 +357,7 @@ function dirtFor(id, ti) {
   return r < 0.5 ? 0 : r < 0.8 ? 1 : r < 0.95 ? 2 : 3;
 }
 export function makeVehicle(id, ti, color, home) {
-  const T = TYPES[ti];
-  return {
+  const T = TYPES[ti], v = {
     id, ti, T, color, mesh: makeVehicleMesh(T, color, dirtFor(id, ti), ti),
     x: home.x, z: home.z, h: home.h, y: W.groundHeight(home.x, home.z), vx: 0, vz: 0, w: 0, speed: 0,
     hp: T.hp, driver: '', mode: 'parked', burnAt: 0, burnBy: '', exploded: false, sinkT: 0,
@@ -364,6 +365,25 @@ export function makeVehicle(id, ti, color, home) {
     dz: { f: 0, b: 0, l: 0, r: 0 }, hit: null,
     ...LATE,
   };
+  if (!typeIn(ti)) { v.mesh.userData.kids = new Set([...v.mesh.children, ...v.mesh.userData.body.children]); bare.add(v); needType(ti); }
+  return v;
+}
+// Vehicles made before their type's model was in (carfiles.js): each gets its own the moment it arrives, keeping its place,
+// its damage and whatever has been hung on it since (people, neon, a story decal).
+const bare = new Set(); let redress = null;
+export const onDressed = (fn) => { redress = fn; }; // fn(v): mods and lamps go back on (main.js)
+onTypeIn((ti) => { for (const v of [...bare]) { if (v.ti !== ti) continue; bare.delete(v); try { dressLate(v); } catch (e) { console.warn('late model', v.id, e); } } });
+function dressLate(v) {
+  const o = v.mesh, up = o?.parent, U = o?.userData; if (!U?.kids) return;
+  const n = makeVehicleMesh(v.T, v.color, dirtFor(v.id, v.ti), v.ti), B = n.userData.body;
+  n.position.copy(o.position); n.quaternion.copy(o.quaternion); n.scale.copy(o.scale); n.visible = o.visible;
+  B.position.copy(U.body.position); B.quaternion.copy(U.body.quaternion);
+  for (const [from, to] of [[o, n], [U.body, B]]) for (const c of [...from.children]) if (!U.kids.has(c)) to.add(c);
+  if (U.neon) n.userData.neon = U.neon;
+  for (const L of U.parts?.lost || []) fx.undebris(L.m);
+  v.mesh = n; freeCarMesh(o); if (up) { up.remove(o); up.add(n); }
+  redress?.(v);
+  if (v.charred) charVehicle(v); else if (v.dz.f + v.dz.b + v.dz.l + v.dz.r > 0) applyDamageVisual(v);
 }
 // Fields other modules add to a vehicle later on, declared up front (as undefined, so every read is the same as
 // before): each one added afterwards gave the object a new hidden class, and the hot loops over vehicles (traffic,
@@ -1100,6 +1120,7 @@ export function makeParked(id, sp, r = Math.random, fits = null) {
     const t2 = pickW(k, r());
     if (TYPES[t2].len < 6.2 || !sp.curb) ti = t2;
   }
+  if (!typeReady(ti)) return null; // (its model isn't in yet: the spot is filled once it is)
   if (fits && !fits(ti)) return null; // (no room for this one: carspace.js)
   return makeVehicle(id, ti, parkedColor(ti, r()), sp);
 }
@@ -1123,7 +1144,7 @@ export function parkedColor(ti, u) {
   return CAR_COLORS[Math.floor(u * CAR_COLORS.length)];
 }
 export function createAllVehicles(scene, spots = []) {
-  const list = spots.map((sp, i) => makeParked('p' + i, sp));
+  const list = spots.map((sp, i) => makeParked('p' + i, sp)).filter(Boolean);
   for (const v of list) scene.add(v.mesh);
   return list;
 }

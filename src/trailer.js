@@ -23,74 +23,153 @@ const dropped = []; // { id, x, z, h, mesh, keep }
 export function initTrailers(s) { scene = s; }
 function mats() {
   if (M) return M;
-  const side = document.createElement('canvas'); side.width = 512; side.height = 128;
-  const g = side.getContext('2d');
-  g.fillStyle = '#f3f3f1'; g.fillRect(0, 0, 512, 128);
-  for (let x = 0; x < 512; x += 16) { g.fillStyle = 'rgba(0,0,0,0.05)'; g.fillRect(x, 0, 2, 128); } // panel seams
-  for (let x = 0; x < 512; x += 24) { g.fillStyle = (x / 24) % 2 ? '#c81e1e' : '#f5f5f5'; g.fillRect(x, 120, 24, 8); } // reflective tape
-  g.fillStyle = '#3d5a80'; g.font = 'bold 44px Arial'; g.textAlign = 'center'; g.fillText('MISSISSIPPI FREIGHT', 256, 70);
+  const side = document.createElement('canvas'); side.width = 1024; side.height = 256;
+  const g = side.getContext('2d'); g.scale(2, 2);
+  g.fillStyle = '#cdcecb'; g.fillRect(0, 0, 512, 128);
+  for (let x = 0; x < 512; x += 24) { g.fillStyle = (x / 24) % 2 ? '#c81e1e' : '#f5f5f5'; g.fillRect(x, 125, 12, 3); } // reflective tape
+  g.fillStyle = '#3d5a80'; g.font = 'bold 44px Arial'; g.textAlign = 'center'; g.fillText('MISSISSIPPI FREIGHT', 256, 66);
   g.fillStyle = '#6b7a8a'; g.font = '18px Arial'; g.fillText('QUAD CITIES · DAVENPORT, IA', 256, 98);
   const st = new THREE.CanvasTexture(side); st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 4;
-  const back = document.createElement('canvas'); back.width = 128; back.height = 128;
-  const b = back.getContext('2d');
-  b.fillStyle = '#e9e9e6'; b.fillRect(0, 0, 128, 128);
-  b.fillStyle = '#8a8f94'; b.fillRect(63, 0, 2, 128); for (const x of [20, 44, 84, 108]) b.fillRect(x, 4, 3, 120); // door seam, lock bars
-  for (let x = 0; x < 128; x += 16) { b.fillStyle = (x / 16) % 2 ? '#c81e1e' : '#f5f5f5'; b.fillRect(x, 118, 16, 6); }
-  const bt = new THREE.CanvasTexture(back); bt.colorSpace = THREE.SRGBColorSpace;
+  // everything else is one merged, vertex-coloured mesh per finish (a trailer is 7 draws: it was over 50)
   M = {
-    side: new THREE.MeshStandardMaterial({ map: st, roughness: 0.55, metalness: 0.15 }),
-    back: new THREE.MeshStandardMaterial({ map: bt, roughness: 0.6, metalness: 0.15 }),
-    box: new THREE.MeshStandardMaterial({ color: 0xeeeeec, roughness: 0.6, metalness: 0.15 }),
-    frame: new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.8, metalness: 0.4 }),
-    tyre: new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.95 }),
-    rim: new THREE.MeshStandardMaterial({ color: 0xb9bdc2, roughness: 0.35, metalness: 0.8 }),
-    tail: new THREE.MeshBasicMaterial({ color: 0xc4161c }),
-    amber: new THREE.MeshBasicMaterial({ color: 0xff9a1f }),
+    side: new THREE.MeshStandardMaterial({ map: st, roughness: 0.42, metalness: 0.2 }),
+    hard: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.25 }),
+    lamp: new THREE.MeshBasicMaterial({ vertexColors: true }),
   };
   return M;
 }
 export function warmMats() { return Object.values(mats()); }
-const BOX = new THREE.BoxGeometry(1, 1, 1);
-let wheelGeo = null;
-function part(g, m, sx, sy, sz, x, y, z) { const o = new THREE.Mesh(BOX, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; }
-// The trailer's mesh, its middle at the origin on the ground, nose to +z. userData: wheels (spun by the distance
-// rolled), legs (the landing gear, cranked down when it stands on its own)
-export function trailerMesh() {
-  const m = mats();
-  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const deck = 1.3, top = HGT;
-  // the box: sides carry the livery, front and roof plain, the rear doors their own picture
-  const sideL = part(body, m.side, 0.04, top - deck, LEN, WID / 2, (top + deck) / 2, 0); sideL.rotation.y = 0;
-  const sideR = part(body, m.side, 0.04, top - deck, LEN, -WID / 2, (top + deck) / 2, 0); sideR.scale.x = -0.04; // (mirrored so the lettering reads on both sides)
-  sideR.material = m.side;
-  part(body, m.box, WID, 0.06, LEN, 0, top, 0); // roof
-  part(body, m.box, WID, top - deck, 0.06, 0, (top + deck) / 2, LEN / 2); // nose wall
-  const doors = part(body, m.back, WID, top - deck, 0.05, 0, (top + deck) / 2, -LEN / 2); doors.rotation.y = Math.PI;
-  part(body, m.frame, WID, 0.18, LEN, 0, deck - 0.09, 0); // floor rail
-  part(body, m.frame, 0.25, 0.4, LEN - 1, 0.45, deck - 0.35, -0.3); part(body, m.frame, 0.25, 0.4, LEN - 1, -0.45, deck - 0.35, -0.3); // main beams
-  part(body, m.frame, 1.3, 0.08, 1.4, 0, 1.18, KING); // the upper coupler plate over the kingpin
-  part(body, m.frame, WID - 0.1, 0.12, 0.15, 0, 0.62, -LEN / 2 + 0.05); // rear bumper (the ICC bar)
-  for (const x of [WID / 2 - 0.08, -WID / 2 + 0.08]) {
-    part(body, m.tail, 0.18, 0.12, 0.03, x * 0.8, deck + 0.2, -LEN / 2 - 0.03); // tail lights
-    for (let k = 0; k < 4; k++) part(body, m.amber, 0.02, 0.06, 0.1, x + Math.sign(x) * 0.07, deck + 0.05, LEN / 2 - 1 - k * 3.2); // side markers
-    part(body, m.frame, 0.02, 0.6, 0.7, x, 0.72, AXLE - 1.35); // mud flaps
+// a pile of coloured shapes that ends up as one geometry
+class Pile {
+  constructor() { this.p = []; this.n = []; this.c = []; this.i = []; this.u = []; }
+  add(geo, col, m) {
+    const g = geo.clone().applyMatrix4(m), b = this.p.length / 3, c = new THREE.Color(col), P = g.attributes.position, N = g.attributes.normal;
+    for (let k = 0; k < P.count; k++) { this.p.push(P.getX(k), P.getY(k), P.getZ(k)); this.n.push(N.getX(k), N.getY(k), N.getZ(k)); this.c.push(c.r, c.g, c.b); }
+    const ix = g.index; for (let k = 0; k < (ix ? ix.count : P.count); k++) this.i.push(b + (ix ? ix.getX(k) : k));
+    g.dispose();
   }
-  // tandem axles, dual wheels each side
-  wheelGeo = wheelGeo || new THREE.CylinderGeometry(0.52, 0.52, 0.3, 16).rotateZ(Math.PI / 2);
-  const wheels = [];
-  for (const z of [AXLE + 0.65, AXLE - 0.65]) {
-    part(body, m.frame, WID - 0.4, 0.14, 0.14, 0, 0.52, z);
-    for (const x of [WID / 2 - 0.2, WID / 2 - 0.52, -WID / 2 + 0.2, -WID / 2 + 0.52]) {
-      const w = new THREE.Group(); w.position.set(x, 0.52, z); body.add(w);
-      const t = new THREE.Mesh(wheelGeo, m.tyre); t.castShadow = true; w.add(t);
-      if (Math.abs(x) > WID / 2 - 0.3) { const r = new THREE.Mesh(wheelGeo, m.rim); r.scale.set(0.1, 0.62, 0.62); r.position.x = Math.sign(x) * 0.15; w.add(r); }
-      wheels.push(w);
+  at(x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) { return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)); }
+  // a box with softened long edges (e: the bevel); the size is baked in so the bevel stays even
+  box(col, sx, sy, sz, x, y, z, e = 0, rx = 0, rz = 0) {
+    if (!e) { this.add(BOX, col, this.at(x, y, z, sx, sy, sz, rx, 0, rz)); return; }
+    const a = sx / 2, b = sy / 2, d = sz / 2 - e, s = new THREE.Shape([[-a + e, -b], [a - e, -b], [a, -b + e], [a, b - e], [a - e, b], [-a + e, b], [-a, b - e], [-a, -b + e]].map((q) => new THREE.Vector2(...q)));
+    const g = new THREE.ExtrudeGeometry(s, { depth: d * 2, bevelEnabled: false }); g.translate(0, 0, -d);
+    this.add(g, col, this.at(x, y, z, 1, 1, 1, rx, 0, rz)); g.dispose();
+  }
+  rod(col, r, a, b, n = 8) { // a round bar from a to b
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), n);
+    this.add(g, col, new THREE.Matrix4().compose(A.add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1))); g.dispose();
+  }
+  turn(col, prof, x, y, z, side, n = 28) { // a shape turned round the axle: prof = [out, radius]
+    const g = new THREE.LatheGeometry(prof.map(([o, r]) => new THREE.Vector2(r, o)), n); // (the lathe's axis is y: laid over to +-x)
+    this.add(g, col, this.at(x, y, z, 1, 1, 1, 0, 0, -side * Math.PI / 2)); g.dispose();
+  }
+  geo() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setIndex(this.i);
+    return g;
+  }
+}
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const DECK = 1.3, STEEL = 0x24272b, ALU = 0xb9bec3, WHITE = 0xc6c7c4, RED = 0xc4161c, AMBER = 0xff9a1f, RUBBER = 0x161616;
+let G = null; // the shared geometry
+function build() {
+  const B = new Pile(), K = new Pile(), W2 = WID / 2, Lh = LEN / 2, H = HGT - DECK;
+  const pair = (f) => { f(1); f(-1); };
+  // the box: roof with a soft edge, a nose wall with rounded corner posts, rails along the top and bottom
+  B.box(WHITE, WID - 0.05, 0.05, LEN - 0.06, 0, HGT - 0.02, 0, 0.012);
+  B.box(WHITE, WID - 0.16, H - 0.1, 0.05, 0, DECK + H / 2, Lh - 0.03);
+  for (let k = -2; k <= 2; k++) B.box(0xdcdedd, 0.05, H - 0.3, 0.02, k * 0.42, DECK + H / 2, Lh); // the nose's stiffeners
+  pair((s) => {
+    B.add(new THREE.CylinderGeometry(0.09, 0.09, H - 0.04, 12), ALU, B.at(s * (W2 - 0.085), DECK + H / 2, Lh - 0.085)); // corner post
+    B.box(ALU, 0.05, 0.11, LEN - 0.18, s * (W2 - 0.012), HGT - 0.05, 0, 0.012); // top rail
+    B.box(ALU, 0.06, 0.17, LEN - 0.18, s * (W2 - 0.014), DECK + 0.0, 0, 0.012); // bottom rail
+    // the tail frame, its hinges, the two lock rods with their cams and handles
+    B.box(ALU, 0.1, H + 0.06, 0.09, s * (W2 - 0.04), DECK + H / 2 - 0.02, -Lh + 0.045, 0.012);
+    B.box(WHITE, W2 - 0.1, H - 0.2, 0.05, s * (W2 / 2 - 0.045), DECK + H / 2 - 0.01, -Lh + 0.03);
+    for (let k = 0; k < 4; k++) B.box(ALU, 0.12, 0.05, 0.03, s * (W2 - 0.1), DECK + 0.3 + k * (H - 0.6) / 3, -Lh - 0.006, 0.006);
+    for (const x of [0.28, 0.82]) {
+      B.rod(ALU, 0.016, [s * x, DECK + 0.03, -Lh - 0.03], [s * x, HGT - 0.12, -Lh - 0.03]);
+      for (const y of [DECK + 0.08, DECK + 0.95, HGT - 0.75, HGT - 0.17]) B.box(STEEL, 0.075, 0.06, 0.05, s * x, y, -Lh - 0.018, 0.006);
+      B.box(ALU, 0.3, 0.035, 0.02, s * (x + 0.13), DECK + 0.62 + (x > 0.5 ? 0.12 : 0), -Lh - 0.05, 0.004); // handle
+    }
+    for (let k = 0; k < 4; k++) B.box(k % 2 ? 0xf5f5f5 : RED, 0.28, 0.05, 0.004, s * (0.17 + k * 0.28), DECK + 0.16, -Lh - 0.0); // reflective tape
+    // underneath: the two I-beams, cross members, the side skirts, mud flaps
+    B.box(STEEL, 0.13, 0.03, LEN - 1, s * 0.45, DECK - 0.1, -0.3); B.box(STEEL, 0.13, 0.03, LEN - 1, s * 0.45, DECK - 0.42, -0.3); B.box(STEEL, 0.02, 0.3, LEN - 1, s * 0.45, DECK - 0.26, -0.3);
+    B.box(0xdfe1e0, 0.02, 0.72, 5.2, s * (W2 - 0.1), DECK - 0.44, -0.15, 0.004); // skirt
+    for (let k = 0; k < 4; k++) B.rod(STEEL, 0.018, [s * (W2 - 0.12), DECK - 0.7, -2.4 + k * 1.5], [s * 0.5, DECK - 0.12, -2.4 + k * 1.5], 6);
+    B.box(RUBBER, 0.62, 0.62, 0.012, s * (W2 - 0.36), 0.62, AXLE - 1.36); B.box(STEEL, 0.64, 0.05, 0.03, s * (W2 - 0.36), 0.94, AXLE - 1.36);
+    // the underride guard
+    B.box(STEEL, 0.09, 0.62, 0.09, s * 0.55, 0.88, -Lh + 0.09, 0.01);
+    // air spring, shock and brake chamber at each axle
+    for (const z of [AXLE + 0.65, AXLE - 0.65]) {
+      B.add(new THREE.CylinderGeometry(0.13, 0.15, 0.26, 14), RUBBER, B.at(s * 0.45, 0.76, z - 0.22));
+      B.box(STEEL, 0.09, 0.07, 0.75, s * 0.45, 0.6, z + 0.1, 0.01);
+      B.rod(STEEL, 0.03, [s * 0.62, 0.55, z - 0.2], [s * 0.58, 0.95, z + 0.12]);
+    }
+    // lamps: a pair and a reflector each side, three markers over the doors, ambers along the rail
+    K.add(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 16), RED, K.at(s * 0.95, 0.6, -Lh - 0.0, 1, 1, 1, Math.PI / 2)); K.add(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 16), RED, K.at(s * 0.8, 0.6, -Lh - 0.0, 1, 1, 1, Math.PI / 2));
+    K.box(RED, 0.1, 0.035, 0.02, s * (W2 - 0.16), HGT - 0.07, -Lh - 0.004);
+    for (let k = 0; k < 4; k++) K.box(k === 3 ? RED : AMBER, 0.02, 0.035, 0.09, s * (W2 + 0.02), DECK + 0.0, Lh - 1 - k * 3.4);
+    K.box(AMBER, 0.02, 0.035, 0.09, s * (W2 + 0.018), HGT - 0.05, Lh - 0.5);
+  });
+  for (const x of [-0.16, 0, 0.16]) K.box(RED, 0.09, 0.035, 0.02, x, HGT - 0.07, -Lh - 0.004);
+  B.box(ALU, WID - 0.1, 0.1, 0.08, 0, HGT - 0.07, -Lh + 0.045, 0.01); B.box(ALU, WID - 0.02, 0.17, 0.1, 0, DECK, -Lh + 0.05, 0.012); // door header and sill
+  B.box(STEEL, WID - 0.02, 0.035, LEN - 0.3, 0, DECK - 0.06, 0); // floor
+  for (let k = 0; k < 14; k++) B.box(STEEL, WID - 0.2, 0.09, 0.05, 0, DECK - 0.12, -Lh + 0.6 + k * 0.84); // cross members
+  B.box(STEEL, 1.25, 0.05, 1.5, 0, 1.2, KING, 0.02); B.add(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 14), ALU, B.at(0, 1.14, KING)); // coupler plate, kingpin
+  B.box(STEEL, WID - 0.1, 0.12, 0.1, 0, 0.6, -Lh + 0.05, 0.02);
+  for (let k = 0; k < 8; k++) B.box(k % 2 ? 0xf5f5f5 : RED, 0.3, 0.05, 0.004, -1.05 + k * 0.3, 0.6, -Lh - 0.004);
+  // two gladhands and the cable socket on the nose
+  B.box(RED, 0.07, 0.07, 0.07, 0.3, DECK + 0.28, Lh + 0.03, 0.01); B.box(0x2458a8, 0.07, 0.07, 0.07, -0.3, DECK + 0.28, Lh + 0.03, 0.01); B.box(STEEL, 0.09, 0.09, 0.06, 0, DECK + 0.28, Lh + 0.03, 0.01);
+  // one axle: a tube, brake drums, dual tyres with a tread, dished steel rims, hub and nuts
+  const A = new Pile();
+  A.rod(STEEL, 0.065, [-W2 + 0.3, 0, 0], [W2 - 0.3, 0, 0], 12);
+  pair((s) => {
+    A.turn(STEEL, [[-0.1, 0], [-0.1, 0.2], [0.1, 0.2], [0.1, 0]], s * (W2 - 0.56), 0, 0, s, 20);
+    for (const x of [W2 - 0.2, W2 - 0.53]) {
+      A.turn(RUBBER, [[-0.12, 0.3], [-0.145, 0.36], [-0.145, 0.46], [-0.115, 0.512], [-0.06, 0.52], [-0.056, 0.508], [-0.044, 0.508], [-0.04, 0.52], [0.04, 0.52], [0.044, 0.508], [0.056, 0.508], [0.06, 0.52], [0.115, 0.512], [0.145, 0.46], [0.145, 0.36], [0.12, 0.3]], s * x, 0, 0, s, 36);
+      A.turn(0xe4e5e4, [[-0.12, 0.29], [0.125, 0.29], [0.135, 0.3], [0.12, 0.3]], s * x, 0, 0, s, 30);
+    }
+    const o = s * (W2 - 0.2);
+    A.turn(0xe4e5e4, [[0.115, 0.29], [0.06, 0.27], [-0.02, 0.21], [-0.03, 0.14], [-0.03, 0.1]], o, 0, 0, s, 30);
+    A.turn(ALU, [[-0.03, 0.115], [0.07, 0.1], [0.095, 0.075], [0.1, 0]], o, 0, 0, s, 20);
+    for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5; A.add(new THREE.CylinderGeometry(0.014, 0.014, 0.04, 6), ALU, A.at(o - s * 0.01, Math.cos(a) * 0.165, Math.sin(a) * 0.165, 1, 1, 1, 0, 0, Math.PI / 2)); }
+    for (let k = 0; k < 5; k++) { const a = (k + 0.5) * Math.PI * 0.4; A.add(new THREE.CylinderGeometry(0.03, 0.03, 0.006, 10), STEEL, A.at(o + s * 0.034, Math.cos(a) * 0.238, Math.sin(a) * 0.238, 1, 1, 1, 0, 0, Math.PI / 2 )); } // hand holes
+  });
+  // the landing gear: two square legs with an inner tube and a foot, a cross shaft and its crank
+  const T = new Pile();
+  pair((s) => {
+    T.box(STEEL, 0.13, 0.62, 0.13, s * 0.85, 0.94, 0, 0.012); T.box(ALU, 0.095, 0.55, 0.095, s * 0.85, 0.36, 0, 0.008); T.box(STEEL, 0.3, 0.04, 0.27, s * 0.85, 0.06, 0, 0.012); T.box(STEEL, 0.08, 0.07, 0.1, s * 0.85, 0.11, 0, 0.01);
+    T.rod(STEEL, 0.02, [s * 0.83, 0.75, 0], [s * 0.45, 1.16, -0.45], 6);
+  });
+  T.rod(STEEL, 0.022, [-0.85, 0.98, 0], [0.98, 0.98, 0]); T.rod(ALU, 0.013, [0.98, 0.98, 0], [1.05, 0.98, 0]); T.rod(ALU, 0.013, [1.05, 0.99, 0], [1.05, 0.7, 0.05]); T.rod(RUBBER, 0.017, [1.05, 0.7, 0.05], [1.15, 0.7, 0.05]);
+  // the two livery sides: gently ribbed sheets between the rails, the lettering the right way round on both
+  const S = { p: [], n: [], u: [], i: [] }, N = 48, z0 = -Lh + 0.09, z1 = Lh - 0.09, y0 = DECK + 0.08, y1 = HGT - 0.1;
+  for (const s of [1, -1]) for (let k = 0; k < N; k++) { // one flat panel and one narrow raised post per bay
+    const za = z0 + (z1 - z0) * k / N, w = (z1 - z0) / N, zs = [za, za + w * 0.84, za + w * 0.87, za + w * 0.97, za + w], hs = [0, 0, 0.007, 0.007, 0];
+    for (let j = 0; j < 4; j++) {
+      const b = S.p.length / 3, nz = -(hs[j + 1] - hs[j]) / (zs[j + 1] - zs[j]), l = Math.hypot(1, nz);
+      for (const [q, y] of [[j, y0], [j + 1, y0], [j + 1, y1], [j, y1]]) {
+        const t = (zs[q] - z0) / (z1 - z0);
+        S.p.push(s * (W2 - 0.016 + hs[q]), y, zs[q]); S.n.push(s / l, 0, nz / l); S.u.push(s > 0 ? 1 - t : t, (y - y0) / (y1 - y0));
+      }
+      S.i.push(...(s > 0 ? [b, b + 2, b + 1, b, b + 3, b + 2] : [b, b + 1, b + 2, b, b + 2, b + 3]));
     }
   }
-  // landing gear: two legs a little behind the kingpin; down (to the ground) on its own, up when it's hooked
-  const legs = new THREE.Group(); legs.position.set(0, 0, KING - 2.2); body.add(legs);
-  for (const x of [0.85, -0.85]) { part(legs, m.frame, 0.14, 1.15, 0.14, x, 0.68, 0); part(legs, m.frame, 0.3, 0.06, 0.3, x, 0.08, 0); }
-  part(legs, m.frame, 1.7, 0.08, 0.08, 0, 0.9, 0);
+  const side = new THREE.BufferGeometry(); side.setAttribute('position', new THREE.Float32BufferAttribute(S.p, 3)); side.setAttribute('normal', new THREE.Float32BufferAttribute(S.n, 3)); side.setAttribute('uv', new THREE.Float32BufferAttribute(S.u, 2)); side.setIndex(S.i);
+  return { hard: B.geo(), lamp: K.geo(), axle: A.geo(), legs: T.geo(), side };
+}
+// The trailer's mesh, its middle at the origin on the ground, nose to +z. userData: wheels (one group an axle, spun by
+// the distance rolled), legs (the landing gear, cranked up when it's hooked)
+export function trailerMesh() {
+  const m = mats(), q = G || (G = build());
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const put = (to, geo, mat) => { const o = new THREE.Mesh(geo, mat); o.castShadow = mat !== m.lamp; o.receiveShadow = mat !== m.lamp; to.add(o); };
+  put(body, q.side, m.side); put(body, q.hard, m.hard); put(body, q.lamp, m.lamp);
+  const wheels = [];
+  for (const z of [AXLE + 0.65, AXLE - 0.65]) { const w = new THREE.Group(); w.position.set(0, 0.52, z); body.add(w); put(w, q.axle, m.hard); wheels.push(w); }
+  const legs = new THREE.Group(); legs.position.set(0, 0, KING - 2.2); body.add(legs); put(legs, q.legs, m.hard);
   g.userData = { body, wheels, legs, roll: 0 };
   return g;
 }
