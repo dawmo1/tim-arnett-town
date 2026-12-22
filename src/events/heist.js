@@ -10,33 +10,12 @@
 import * as W from '../world.js';
 import { V } from '../vehicles.js';
 import { crime } from '../wanted.js';
-import { provoke } from '../npc.js';
-import { K, dP, lane, person, pose, live, beaten, car, carGone, mission, fail, clearMission, marker, dropMarker, prop, PROPS, shout, fx, headArrow, dropArrow } from './kit.js';
+import { K, dP, lane, person, pose, beaten, car, carGone, mission, prop, PROPS, fx } from './kit.js';
 import { bizJob, roadLen, MAX_RUN } from './biz.js';
+import { line, aim, stars, wrecked, named, finish, end, base, alive, wakeGuards, blown, photos, photoHint } from './heistsetup.js';
 import * as B from '../heistbank.js';
 
-const line = (ev, text) => { ev.line = text; mission(ev, text, 0); };
-function aim(ev, target, name, isVeh) {
-  for (const m of [...ev.marks]) dropMarker(ev, m);
-  ev.aim = { t: target, name, veh: isVeh };
-  if (!isVeh && !target.noMark) ev.mark = marker(ev, target.x, target.z, 0xffd23f, 3, 3);
-  setWp(ev, target.x, target.z);
-}
-function setWp(ev, x, z) { if (ev.wp) K.ctx.clearWaypoint?.(ev.wp.x, ev.wp.z); ev.wp = { x, z }; K.ctx.waypoint?.(x, z); }
-function clearWp(ev) { if (ev.wp) K.ctx.clearWaypoint?.(ev.wp.x, ev.wp.z); ev.wp = null; }
-const blip = (ev) => (ev.aim && !ev.done ? [{ x: ev.aim.t.x, z: ev.aim.t.z, type: ev.aim.veh ? 'mveh' : 'mdrop', name: ev.aim.name }] : []);
-const stars = () => K.ctx.stars?.() || 0;
-const wrecked = (v) => v.exploded || v.hp <= 0;
-const named = (x, z) => { const [area, street] = W.areaAt(x, z); return street ? `${street}, ${area}` : area; };
-function finish(ev, ok, text) {
-  clearWp(ev); ev.aim = null;
-  for (const v of ev.cars) v.mission = false;
-  if (ok) { ev.done = true; ev.ok = true; clearMission(ev); } else fail(ev, text);
-  if (bizJob.ev === ev) bizJob.ev = null;
-  if (!ev.paid) { ev.paid = true; ev.J.done(ok); }
-}
-function end(ev) { clearWp(ev); for (const v of ev.cars) v.mission = false; if (bizJob.ev === ev) bizJob.ev = null; if (ev.J && !ev.paid) { ev.paid = true; ev.J.done(false); } }
-function base(ev, J, label) { ev.J = J; ev.seen = true; ev.seenT = 0; ev.label = label; ev.keepAlive = true; ev.blip = () => blip(ev); bizJob.ev = ev; bizJob.cancel = false; }
+const HUE = 0xffd23f;
 // the lockup: a kerb a few blocks from the bank (somewhere the crew keeps things for the job)
 function lockup() {
   for (let i = 0; i < 6; i++) { const l = lane(350, 800, B.BANK); if (l) return { x: l.kx, z: l.kz, name: `the lockup on ${named(l.kx, l.kz)}` }; }
@@ -52,12 +31,6 @@ function farSpot(lk) {
   }
   return best || lane(700, 1600, B.BANK);
 }
-// common checks each frame; false = over
-function alive(ev) {
-  if (bizJob.cancel) { bizJob.cancel = false; finish(ev, false, 'Setup called off.'); return false; }
-  if (K.P.dead) { finish(ev, false, 'You died. Setup failed.'); return false; }
-  return true;
-}
 // at the lockup with no police on you
 function atLockup(ev, x, z, r) {
   if (Math.hypot(x - ev.lock.x, z - ev.lock.z) > r) { ev.toldStars = false; return false; }
@@ -71,7 +44,7 @@ export default [
     start(ev) {
       const J = bizJob.active; if (!J || J.kind !== 'hcar') return false;
       const lk = lockup(), l = farSpot(lk); if (!l) return false;
-      base(ev, J, 'Getaway car'); ev.lock = lk; ev.x = l.kx; ev.z = l.kz;
+      base(ev, J, 'Getaway car', HUE); ev.lock = lk; ev.x = l.kx; ev.z = l.kz;
       ev.v = car(ev, V.GT, l.kx, l.kz, l.h, 0x111316); ev.v.mission = true;
       ev.guards = [];
       for (let i = 0; i < 3; i++) {
@@ -87,7 +60,7 @@ export default [
       if (!alive(ev)) return;
       const v = ev.v;
       if (carGone(v) || wrecked(v)) { finish(ev, false, 'The getaway car was wrecked. Setup failed.'); return; }
-      if (!ev.fight && (dP(v.x, v.z) < 13 || ev.guards.some((w) => w.hp < w.hp0 || beaten(w)))) { ev.fight = true; for (const w of ev.guards) if (live(w)) { shout(w, ['Hey! Step away from the car!', "That ain't yours!", 'Get him!']); provoke(w); } }
+      wakeGuards(ev, v.x, v.z, 13, ['Hey! Step away from the car!', "That ain't yours!", 'Get him!']);
       if (K.P.veh === v) {
         if (!ev.got) { ev.got = true; crime('steal', v.x, v.y || 0, v.z); }
         if (ev.out) ev.out = false;
@@ -104,7 +77,7 @@ export default [
     start(ev) {
       const J = bizJob.active; if (!J || J.kind !== 'hdrill') return false;
       const lk = lockup(), l = farSpot(lk); if (!l) return false;
-      base(ev, J, 'The drill'); ev.lock = lk;
+      base(ev, J, 'The drill', HUE); ev.lock = lk;
       // the site: off the kerb, a work truck, a dumpster, the crate by it, cones; security round it
       const ox = Math.cos(l.h), oz = -Math.sin(l.h), sx = l.kx + ox * 6, sz = l.kz + oz * 6; // (beside the road, away from traffic)
       ev.x = sx; ev.z = sz;
@@ -119,13 +92,13 @@ export default [
         const w = person(ev, i % 2 ? 'hivis' : 'crook', sx + Math.sin(a) * r, sz + Math.cos(a) * r, a + Math.PI);
         w.temper = 'gunman'; w.hp0 = w.hp; pose(w, { smoke: i === 2 }); ev.guards.push(w);
       }
-      line(ev, `Take the *vault drill* from the construction site on *${named(sx, sz)}*. Security's armed.`); aim(ev, { ...crate, noMark: true }, 'The drill', false);
+      line(ev, `Take the *vault drill* from the construction site on *${named(sx, sz)}*. Security's armed.`); aim(ev, crate, 'The drill', false, false);
       return true;
     },
     update(ev, dt) {
       if (!alive(ev)) return;
       const c = ev.crate;
-      if (!ev.fight && (dP(c.x, c.z) < 14 || ev.guards.some((w) => w.hp < w.hp0 || beaten(w)))) { ev.fight = true; for (const w of ev.guards) if (live(w)) { shout(w, ['Site\'s closed, pal!', 'Hey! Out!', 'Grab him!']); provoke(w); } }
+      wakeGuards(ev, c.x, c.z, 14, ["Site's closed, pal!", 'Hey! Out!', 'Grab him!']);
       if (!ev.got) {
         if (K.P.foot && dP(c.x, c.z) < 1.9) {
           ev.got = true; ev.box?.parent?.remove(ev.box);
@@ -142,7 +115,7 @@ export default [
     id: 'heistscout', theme: 'heist', name: 'Heist setup: scout the bank', weight: 0, variants: [{}], life: 1e9, end,
     start(ev) {
       const J = bizJob.active; if (!J || J.kind !== 'hscout') return false;
-      base(ev, J, 'Scout the bank'); ev.x = B.BANK.x; ev.z = B.BANK.z;
+      base(ev, J, 'Scout the bank', HUE); ev.x = B.BANK.x; ev.z = B.BANK.z;
       ev.shots = new Set();
       line(ev, 'Go to the *Davenport Bank* on 3rd St and look around. Keep your gun away.'); aim(ev, B.DOOR, 'Davenport Bank', false);
       return true;
@@ -161,51 +134,23 @@ export default [
       }
       // blown: a gun out, or anyone hurt in there
       if (ev.staff && (inside || dP(B.BANK.x, B.BANK.z) < 20) && (K.ctx.armed?.() || ev.staff.some((w) => beaten(w) || w.hp < w.hp0))) {
-        if (live(ev.guard)) { ev.guard.temper = 'gunman'; provoke(ev.guard); shout(ev.guard, ['Drop it!', 'Gun! GUN!']); }
-        crime('tipoff', B.BANK.x, hy, B.BANK.z);
-        finish(ev, false, 'You blew your cover. The bank\'s on alert.'); return;
+        blown(ev, B.BANK.x, hy, B.BANK.z, "You blew your cover. The bank's on alert."); return;
       }
       if (!near) return;
       // what's left to photograph
-      let T = [
+      const T = [
         { k: 'cam1', x: B.HALL_CAMS[0][0], z: B.HALL_CAMS[0][1], y: hy + B.HALL_CAMS[0][3], name: 'door camera', long: 'the security camera by the door', inside: true },
         { k: 'cam2', x: B.HALL_CAMS[1][0], z: B.HALL_CAMS[1][1], y: hy + B.HALL_CAMS[1][3], name: 'back camera', long: 'the security camera at the back', inside: true },
         { k: 'guard', x: ev.guard?.x ?? 147, z: ev.guard?.z ?? 146.6, y: hy + 1.4, name: 'guard', long: 'the guard', inside: true },
         { k: 'door', x: B.STAIRS.x, z: B.HALL.z1 - 0.1, y: hy + 1.3, name: 'staff door', long: 'the staff door', inside: true },
         { k: 'power', x: B.POWER.x + 0.3, z: B.POWER.z, y: W.groundHeight(B.POWER_AT.x, B.POWER_AT.z) + 1.1, name: 'power box (Main St wall)', long: 'the power box on the Main St wall', inside: false },
       ];
-      // a yellow arrow over each thing still to photograph (the cameras and the staff door are easy to miss)
-      ev.arrows ||= {};
-      for (const t of T) {
-        const m = ev.arrows[t.k], done = ev.shots.has(t.k);
-        if (done) { if (m) { dropArrow(m); ev.arrows[t.k] = null; } continue; }
-        const o = t.k === 'guard' && live(ev.guard) ? ev.guard : { x: t.x, z: t.z, y: t.y - 2.25 + 0.7 };
-        if (!m) ev.arrows[t.k] = headArrow(ev, o, 0xffd23f, t.k === 'guard' ? 1.3 : 2.2);
-        else if (o === ev.guard || m.userData.w === ev.guard) m.userData.w = o; else Object.assign(m.userData.w, o);
-      }
-      T = T.filter((t) => !ev.shots.has(t.k));
-      if (!T.length) { finish(ev, true); return; }
-      const left = T.map((t) => t.name).join(', ');
-      if (ev.left !== left) { ev.left = left; line(ev, T.some((t) => t.inside) ? `Walk in the front door. Photograph (hold *E*, look at the yellow arrows): *${left}*.` : `Photograph (hold *E*, look at the yellow arrow): *${left}*.`); aim(ev, inside || T.some((t) => t.inside) ? B.DOOR : B.POWER_AT, inside ? 'Davenport Bank' : T[0].inside ? 'Davenport Bank' : 'Power box', false); }
-      // looking at one, close enough
-      const cam = K.cam; let at = null;
-      if (cam && P.foot) for (const t of T) {
-        if (t.inside !== inside) continue;
-        const d = Math.hypot(t.x - P.x, t.z - P.z); if (d > 16 || d < 1) continue;
-        const dx = t.x - cam.x, dz = t.z - cam.z, L = Math.hypot(dx, dz) || 1;
-        if ((dx * cam.fx + dz * cam.fz) / L > 0.95) { at = t; break; }
-      }
-      ev.at = at;
-      const eDown = !!K.ctx.key?.('KeyE');
-      if (!eDown) ev.needUp = false; // (one photo per press: let go of E for the next)
-      ev.hold = at && eDown && !ev.needUp ? (ev.hold || 0) + dt : 0;
-      if (at && ev.hold > 1.0) { ev.hold = 0; ev.needUp = true; ev.shots.add(at.k); fx.soundClick?.(); K.ctx.flash?.(); K.ctx.feed?.(`Photo taken: ${at.long}`); }
+      photos(ev, T, dt, inside, { reach: () => 16, guide(todo, left) {
+        const anyIn = todo.some((t) => t.inside);
+        line(ev, anyIn ? `Walk in the front door. Photograph (hold *E*, look at the yellow arrows): *${left}*.` : `Photograph (hold *E*, look at the yellow arrow): *${left}*.`);
+        aim(ev, inside || anyIn ? B.DOOR : B.POWER_AT, inside || todo[0].inside ? 'Davenport Bank' : 'Power box', false);
+      } });
     },
   },
 ];
-// the help box while scouting (main.js)
-export function scoutHint() {
-  const ev = bizJob.ev; if (!ev || ev.id !== 'heistscout' || ev.done || !ev.at) return '';
-  return ev.needUp ? '' : ev.hold > 0 ? `Taking the photo... ${Math.min(100, Math.round(ev.hold * 100))}%` : `Hold <kbd>E</kbd> to photograph ${ev.at.long}`;
-}
-
+export const scoutHint = () => photoHint('heistscout'); // the help box while scouting (main.js)
