@@ -52,7 +52,7 @@ export function initPeople(quality = 'medium') {
     accGeo.set(name, geo);
     o.parent.remove(o); // (they hang off the rig: keep them out of every person's clone)
   }
-  const atlas = paintAtlas(quality === 'low' ? 768 : quality === 'high' ? 2048 : 1536); // 192 px cells at medium: faces read at 3-8 m
+  const atlas = paintAtlas(quality === 'low' ? 768 : quality === 'high' || quality === 'ultra' ? 2048 : 1536); // 192 px cells at medium: faces read at 3-8 m
   T = { rig, body, bones, bi, accGeo, atlas, morph: body.morphTargetDictionary };
   return T;
 }

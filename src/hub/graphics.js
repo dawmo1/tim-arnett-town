@@ -45,6 +45,8 @@ import * as perfStats from '../perfwatch.js';
 import { M as cityMats } from '../city/mats.js';
 import { setNamesRenderer } from '../city/names.js';
 import * as act from '../activities/index.js';
+import { ScenePass } from '../ao.js';
+import { loadSurfaces, warmSurf, setDetail } from '../matlib.js';
 
 let C; // (from main.js: initGraphics)
 // ---------- renderer & scene ----------
@@ -121,11 +123,13 @@ export function followSun(x, y, z) {
 }
 // Post-processing: bloom makes lamps, headlights, fire and windows glow; OutputPass applies tone mapping.
 export const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
+const plainPass = new RenderPass(scene, camera), richPass = new ScenePass(scene, camera); // (High and Ultra: contact shadows, edge smoothing: ao.js)
+composer.addPass(plainPass); composer.addPass(richPass);
 // clamp blown-out pixels (shiny glass/wet road at a grazing angle) before bloom spreads them into black squares
-composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } },
+const clampPass = new ShaderPass({ uniforms: { tDiffuse: { value: null } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); c.rgb = min(c.rgb, vec3(40.0)); if (c.r != c.r || c.g != c.g || c.b != c.b) c.rgb = vec3(0.0); gl_FragColor = c; }' }));
+  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); c.rgb = min(c.rgb, vec3(40.0)); if (c.r != c.r || c.g != c.g || c.b != c.b) c.rgb = vec3(0.0); gl_FragColor = c; }' });
+composer.addPass(clampPass);
 export const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.88);
 composer.addPass(bloom);
 // Medium blurs its glow at a third of the screen size instead of half (about 2.3x fewer pixels through the bright
@@ -175,42 +179,46 @@ export function fpsCap() {
 try { Object.assign(settings, JSON.parse(localStorage.getItem('tat-settings') || '{}')); } catch { /* private mode etc. */ }
 const saveSettings = () => { try { localStorage.setItem('tat-settings', JSON.stringify(settings)); } catch { /* ignore */ } };
 export let activeQuality = 'medium';
-// Low: no shadows/bloom, lower resolution, shorter view. High: sharper shadows and full resolution.
+// Low: no shadows/bloom, lower resolution, shorter view. High: sharper shadows, full resolution, contact shadows. Ultra (never
+// picked by Auto: for a gaming graphics card): up to 2x pixels, smoothed edges, the longest view, detail and shadows.
 export function applyQuality(q) {
   const saver = saverOn(); saverWas = saver;
   if (saver && q === 'high' && settings.quality === 'auto') q = 'medium';
   activeQuality = q;
+  const ultra = q === 'ultra', rich = ultra || q === 'high', hq = ultra ? 'high' : q; // (hq: for the parts that know three levels)
   const dpr = window.devicePixelRatio || 1;
-  let pr = q === 'low' ? Math.min(dpr, 0.75) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.5);
+  let pr = q === 'low' ? Math.min(dpr, 0.75) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, ultra ? 2 : 1.5);
+  plainPass.enabled = clampPass.enabled = !rich; richPass.set(rich, { samples: ultra ? 4 : 0, taps: ultra ? 14 : 9 });
+  loadSurfaces(q); setDetail(q);
   if (saver) pr = Math.min(pr, 1);
   // the composer's own render targets follow too (they kept the pixel ratio from startup, so Low drew the scene as sharp as High)
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr); setDynResBase(pr);
   const shadowsWere = renderer.shadowMap.enabled;
   renderer.shadowMap.enabled = q !== 'low';
-  const size = q === 'high' ? 2048 : 1024;
+  const size = ultra ? 4096 : rich ? 2048 : 1024;
   if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; } // (the size is a uniform: no shader changes)
   // shadows on or off changes the receiving materials' shaders, so they recompile; Medium <-> High only changes the map's
   // size, and marking every receiver then recompiled a hundred programs at once (a long freeze when auto quality stepped)
   if (shadowsWere !== renderer.shadowMap.enabled) scene.traverse((o) => { if (o.material && o.material.needsUpdate !== undefined && o.receiveShadow) o.material.needsUpdate = true; });
   bloom.enabled = q !== 'low';
-  vfx.setVehFxQuality(q);
+  vfx.setVehFxQuality(hq);
   bloomScale = q === 'medium' ? 2 / 3 : 1;
   const hp = bloom.materialHighPassFilter, box = bloomScale < 1;
   if (!!hp.defines.BOX4 !== box) { if (box) hp.defines.BOX4 = 1; else delete hp.defines.BOX4; hp.needsUpdate = true; }
-  weather.moonShadows = q === 'high';
-  setLightQuality(q, settings.quality === 'auto' && q === 'medium' ? 'high' : q); setCarQuality(q);
+  weather.moonShadows = rich;
+  setLightQuality(q, settings.quality === 'auto' && q === 'medium' ? 'high' : hq); setCarQuality(hq);
   setOccupantBudget(q === 'low' ? 4 : q === 'medium' ? 10 : 16);
   setCompassRate(q === 'low' ? 66 : 0);
   scene.userData.sky.material.uniforms.clouds.value = q === 'low' ? 0 : 1;
   // view distance + how much of the city is built in full detail
-  camera.far = q === 'low' ? 900 : q === 'medium' ? 1500 : 2200; camera.updateProjectionMatrix();
+  camera.far = q === 'low' ? 900 : q === 'medium' ? 1500 : ultra ? 3200 : 2200; camera.updateProjectionMatrix();
   scene.userData.sky.scale.setScalar(camera.far * 0.9);
   fogView.near = camera.far * 0.2; fogView.far = camera.far * 0.88;
-  W.setDetailRadius(q === 'low' ? 260 : q === 'medium' ? 400 : 520);
-  W.setPropQuality(q); setBreakQuality(q);
+  W.setDetailRadius(q === 'low' ? 260 : q === 'medium' ? 400 : ultra ? 640 : 520);
+  W.setPropQuality(q); setBreakQuality(hq);
   resize();
   const note = document.getElementById('qualityNote');
-  if (note) note.textContent = settings.quality === 'auto' ? autoNote() : '';
+  if (note) note.textContent = settings.quality === 'auto' ? autoNote() : q === 'ultra' ? 'Ultra: for a gaming graphics card. Uses the most battery.' : '';
 }
 function initSettingsUi() {
   const qb = document.getElementById('qualityBtns');
@@ -271,7 +279,7 @@ export function prewarmShaders() {
   geo4.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4).fill(1), 4));
   // (also the built-on-demand places: the walk-in shops and the casino, the bank's front, hall and vault, the casino's
   // back of house and the Arsenal base: each compiled its materials as you first walked up to it)
-  const built = [...interior.warmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : act.warmMats())];
+  const built = [...warmSurf(), ...interior.warmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : act.warmMats())];
   // castShadow: the shadow pass's own depth programs (one per side, alpha test, skinning, instancing) come from it too
   const seen = new Set();
   for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats), ...built]) {

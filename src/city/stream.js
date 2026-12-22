@@ -24,7 +24,7 @@ export const builtTiles = built;
 export function setDetailRadius(r) { R = r; }
 // Low draws small props and full tree canopies over a shorter range
 let propScale = 1, treeNear = 110;
-export function setPropQuality(q) { propScale = q === 'low' ? 0.55 : q === 'high' ? 1.25 : 1; treeNear = q === 'low' ? 55 : q === 'high' ? 150 : 110; RD = q === 'low' ? 150 : q === 'high' ? 320 : 250; instDirty = true; }
+export function setPropQuality(q) { propScale = q === 'low' ? 0.55 : q === 'high' ? 1.25 : q === 'ultra' ? 1.7 : 1; treeNear = q === 'low' ? 55 : q === 'high' ? 150 : q === 'ultra' ? 220 : 110; RD = q === 'low' ? 150 : q === 'high' ? 320 : q === 'ultra' ? 420 : 250; instDirty = true; }
 
 // ---------- collision walls straight from tile data (so far-off tiles still block police cars) ----------
 function pointInPoly(x, z, p) { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; } return c; }

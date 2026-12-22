@@ -272,6 +272,9 @@
   <link rel="modulepreload" href="vendor/addons/postprocessing/UnrealBloomPass.js">
   <link rel="modulepreload" href="vendor/addons/shaders/LuminosityHighPassShader.js">
   <link rel="modulepreload" href="src/progkeep.js">
+  <link rel="modulepreload" href="src/ao.js">
+  <link rel="modulepreload" href="src/matlib.js">
+  <link rel="modulepreload" href="src/matlib-table.js">
   <link rel="modulepreload" href="src/hub/gunshop.js">
   <!-- /modulepreload -->
 </head>
@@ -601,7 +604,7 @@
           <div class="settings">
             <fieldset><legend>Graphics</legend>
               <div id="qualityBtns" role="radiogroup" aria-label="Graphics quality">
-                <button data-q="auto">Auto</button><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button>
+                <button data-q="auto">Auto</button><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button><button data-q="ultra">Ultra</button>
               </div>
               <p class="hint" id="qualityNote"></p>
               <label class="check" title="Draws a little less sharp for a moment when the game can't keep up, instead of stuttering"><input id="dynRes" type="checkbox"> Dynamic resolution</label>
@@ -669,6 +672,7 @@
       <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Elevation from AWS Open Data Terrain Tiles. Geneseo's roof colours sampled from USDA NAIP aerial imagery (public domain, via USGS The National Map).</p>
       <p>Online play uses the Firebase JavaScript SDK by Google (Apache License 2.0). Models built in Blender. Fonts: Pricedown by Typodermic Fonts; Figtree by Erik Kennedy (SIL Open Font License); Permanent Marker by Font Diner (Apache License 2.0); Pacifico by Vernon Adams (SIL Open Font License).</p>
       <p>Menu music: the Tim Arnett Town V main theme by Dain. Radio: Tim FM, Bayside Lo-Fi, Gator Country and QC Beats 563 play pop, lo-fi, country and hip-hop mixes made by Dain.</p>
+      <p>Surfaces (all CC0): photo-scanned materials from ambientCG.com.</p>
       <p>Sounds (all CC0): Freesound.org recordings by qubodup, unfa, Jefflix, audible-edge, Nox_Sound, Deganoth, ibirdfilm, Mozfoo, holderall, kyles, nomerodin1, bruno.auzet, OBXJohn, artemditkovsky and 80 more (engines, rain, thunder, sirens, trains, doors, casino, footsteps and more; the full list is in docs/audio-credits.md), The Free Firearm Sound Library, Kenney Interface Sounds, Independent.nu hits &amp; punches, Fantozzi's footsteps, and rubberduck's CC0 SFX and water packs (OpenGameArt).</p>
       <h3 class="mmSub">Legal / Disclaimer</h3>
       <p>Tim Arnett Town V is a free, non-commercial work of fiction, parody and satire.</p>

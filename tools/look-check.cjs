@@ -1,0 +1,84 @@
+#!/usr/bin/env node
+// The clean-model checker (Phase 11.a): builds every kind of room in the real game page (no network, nobody playing) and
+// looks for flicker, doubled, floating, sticking-out and overlapping things (tools/lookcheck.js), and runs every model
+// file that changed since it was last clean through fix-zfight's flicker search. Also: triangles and draws against the
+// budgets in docs/look-budgets.md. tools/look-known.json holds what's known (counts a room, hashes of clean files): the
+// check fails on anything NEW; --save accepts what's there now (only after looking at it), --all lists everything.
+//   NODE_PATH=$(npm root -g) node tools/look-check.cjs [--only text] [--all] [--save] [--rooms | --models] [--shot dir]
+// (URL= to use a running server instead of its own.) PAGES= browser pages at once (3).
+const fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFile } = require('child_process');
+const ROOT = path.join(__dirname, '..'), arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] || true : null; }, has = (k) => process.argv.includes(k);
+const KF = path.join(__dirname, 'look-known.json'), K = fs.existsSync(KF) ? JSON.parse(fs.readFileSync(KF, 'utf8')) : { rooms: {}, models: {} }, TYPE = { js: 'text/javascript', html: 'text/html', css: 'text/css', json: 'application/json', wasm: 'application/wasm', jpg: 'image/jpeg', webp: 'image/webp', png: 'image/png' };
+let URL_ = process.env.URL, server = null;
+// (its own little file server, so nothing else has to be running)
+const serve = () => new Promise((r) => { server = require('http').createServer((q, a) => { let f = decodeURIComponent(q.url.split('?')[0]); if (f.endsWith('/')) f += 'index.html'; const p = path.join(ROOT, f); if (!p.startsWith(ROOT)) { a.writeHead(403); return a.end(); } fs.readFile(p, (e, d) => { a.writeHead(e ? 404 : 200, { 'content-type': TYPE[p.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' }); a.end(d); }); }).listen(0, '127.0.0.1', () => { URL_ = `http://127.0.0.1:${server.address().port}/`; r(); }); });
+const ONLY = arg('--only'), PAGES = +(process.env.PAGES || 3); let bad = 0;
+const BUDGET = { roomTris: 150000, roomDraws: 60 };
+
+async function rooms() {
+  if (!URL_) await serve();
+  const { chromium } = require('playwright'), b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const open = async () => {
+    const p = await b.newPage({ viewport: { width: 900, height: 560 } });
+    await p.route(/vendor\/firebase|gstatic\.com|firebaseio|firebasedatabase|firebaseapp|googleapis\.com/, (r) => r.abort());
+    await p.addInitScript(() => { localStorage.setItem('tat-name', 'Tester'); localStorage.setItem('tat-settings', JSON.stringify({ quality: 'low' })); });
+    p.on('pageerror', (e) => { console.log('PAGE ERROR ' + e.message); bad++; });
+    await p.goto(URL_); await p.waitForFunction(() => { const m = document.getElementById('menu'); return m && !m.hidden; }, null, { timeout: 60000 });
+    await p.evaluate(async () => {
+      const u = (f) => import(new URL(f, location.href).href), I = await u('src/interiors.js'), P = await u('src/property.js'), E = await u('src/economy.js'), Z = await u('src/biz.js'), L = await u('tools/lookcheck.js'), G = await u('src/hub/graphics.js'), T = await import('three');
+      const HB = await u('src/heistbank.js'), HC = await u('src/heistcasino.js'), BH = await u('src/bankhall.js'), BW = await u('src/activities/bowling.js'), W = await u('src/walkin.js');
+      P.ready(); const J = window.__rooms = {}, big = {};
+      for (const p of P.list) for (const part of ['home', 'garage']) { if (part === 'home' ? !P.hasHome(p) : !P.hasGarage(p)) continue; const k = `${part} ${p.tier}${part === 'garage' ? ' ' + p.slots : ''}`; (big[k] ||= []).push(p); }
+      for (const k in big) { const l = big[k], part = k.split(' ')[0]; for (const p of [l[0]]) J[k] = () => { const R = P.photoRoom(p, part); return { R, free: () => P.freePhoto(R) }; }; }
+      const st = (s, n) => { J[n] = () => { I.enter({ progress: 0, cooldown: 0, face: 0, name: n, ...s, x: 0, z: 0 }, 400); const R = I.room; return { R, free: () => I.leave() }; }; };
+      for (const k of ['rob', 'guns', 'clothes', 'bar', 'furniture', 'casino']) st({ kind: k, ...(E.WALK_IN[k] ? { w: E.WALK_IN[k][0], d: E.WALK_IN[k][1] } : {}) }, 'store ' + k);
+      const done = new Set(); for (const s of E.stores) if (s.under && s.kind !== 'casino' && !done.has(s.kind)) { done.add(s.kind); J['shop ' + s.kind] = () => { I.enter({ ...s, x: 0, z: 0 }, 400); const R = I.room; return { R, free: () => I.leave() }; }; }
+      for (const t in Z.TYPES) st({ ...Z.crewRoomStore({ id: 'c', type: t, name: t, x: 0, z: 0, h: 0 }) }, 'business ' + t);
+      st({ ...Z.crewRoomStore({ id: 'c', type: 'club', name: 'hq', x: 0, z: 0, h: 0, hqU: 15, tag: 'QC' }) }, 'crew hangout');
+      const own = (n, f, x, z) => { J[n] = () => { const R = f(); return { R, free: () => { R.group.parent?.remove(R.group); } }; }; };
+      own('bank vault', () => HB.buildVault(G.scene)); own('casino back of house', () => HC.buildBack(G.scene)); own('bowling', () => { const r = BW.build(); return r?.group ? r : I.room; }); own('bank hall', () => { BH.build(G.scene); const h = BH.built(); (h.g || h.group).visible = true; return { group: h.g || h.group }; });
+      window.__names = Object.keys(J);
+      window.__check = (n, shot) => {
+        let o; try { o = J[n](); } catch (e) { return { err: String(e.stack || e).slice(0, 300) }; }
+        const R = o.R, g = R.group, c = new T.Box3(); let draws = 0; g.updateMatrixWorld(true); g.traverse((m) => { if (m.isMesh && m.visible) draws++; });
+        const sol = (R.boxes || []).filter((b) => Math.abs(b.ux * b.uz) < 1e-6 && Math.max(b.hu, b.hv) < 3).map((b) => { const ex = Math.abs(b.ux) > 0.5 ? b.hu : b.hv, ez = Math.abs(b.ux) > 0.5 ? b.hv : b.hu, X = b.cx - g.position.x, Z = b.cz - g.position.z; return [X - ex, Z - ez, X + ex, Z + ez, b.y0 - g.position.y, b.y0 + b.h - g.position.y]; });
+        const r = L.check(g, { solids: sol });
+        let pic = null; if (shot && r.room) { const S = new T.Scene(), cam = new T.PerspectiveCamera(78, 900 / 560, 0.1, 200), par = g.parent; S.add(g, new T.HemisphereLight(0xffffff, 0x887766, 2.4)); S.environment = G.scene.environment; const f = r.room, w = f.x1 - f.x0, d = f.z1 - f.z0, q = g.localToWorld(new T.Vector3((f.x0 + f.x1) / 2, f.y, (f.z0 + f.z1) / 2)); pic = []; cam.layers.enableAll();
+          for (const [a, bb] of [[-1, -1], [1, 1]]) { cam.position.set(q.x + a * w * 0.42, q.y + 2, q.z + bb * d * 0.42); cam.lookAt(q.x - a * w * 0.2, q.y + 0.9, q.z - bb * d * 0.2); G.renderer.setRenderTarget(null); G.renderer.setPixelRatio(1); G.renderer.setSize(900, 560, false); G.renderer.render(S, cam); pic.push(G.renderer.domElement.toDataURL('image/jpeg', 0.85)); } if (par) par.add(g); }
+        o.free(); return { ...r, draws, pic };
+      };
+    });
+    return p;
+  };
+  const pages = await Promise.all(Array.from({ length: PAGES }, open)); let names = await pages[0].evaluate(() => window.__names); if (ONLY) names = names.filter((n) => n.includes(ONLY));
+  const res = {}, q = [...names];
+  await Promise.all(pages.map(async (p) => { for (let n; (n = q.shift());) res[n] = await p.evaluate(([a, s]) => window.__check(a, s), [n, has('--shot')]); })); await b.close();
+  for (const n of names) {
+    const r = res[n]; if (r.err) { console.log(`FAIL  ${n}: ${r.err}`); bad++; continue; }
+    if (r.pic) r.pic.forEach((d, i) => fs.writeFileSync(path.join(arg('--shot'), `${n.replace(/\W+/g, '-')}-${i}.jpg`), Buffer.from(d.split(',')[1], 'base64')));
+    const c = {}; for (const f of r.found) c[f.kind] = (c[f.kind] || 0) + 1; const was = K.rooms[n] || {}, more = Object.keys(c).filter((k) => c[k] > (was[k] || 0)), heavy = r.tris > BUDGET.roomTris || r.draws > BUDGET.roomDraws;
+    if (more.length) bad++;
+    console.log(`${more.length ? 'FAIL ' : r.found.length ? 'known' : 'ok   '} ${n}: ${r.tris} triangles, ${r.draws} draws${heavy ? ' (OVER BUDGET)' : ''}${r.found.length ? ' · ' + Object.entries(c).map(([k, x]) => `${x} ${k}`).join(', ') : ''}`);
+    for (const f of has('--all') || ONLY ? r.found : r.found.filter((x) => more.includes(x.kind)).slice(0, 6)) console.log(`        ${f.kind} at ${f.at.join(', ')} (${f.big}): ${f.what}`);
+    if (has('--save')) { if (r.found.length) K.rooms[n] = c; else delete K.rooms[n]; }
+  }
+}
+async function models() {
+  const L = []; const walk = (d) => { for (const f of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) f.isDirectory() ? walk(d + '/' + f.name) : f.name.endsWith('.glb') && L.push(d + '/' + f.name); }; walk('assets/models');
+  const todo = L.map((f) => [f, crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, f))).digest('hex').slice(0, 12)]).filter(([f, h]) => (!ONLY || f.includes(ONLY)) && K.models[f]?.h !== h); let n = 0;
+  for (const f of Object.keys(K.models)) if (!L.includes(f)) delete K.models[f];
+  await Promise.all(Array.from({ length: Math.max(2, require('os').cpus().length - 1) }, async () => {
+    for (let t; (t = todo.shift());) {
+      const [f, h] = t, out = await new Promise((r) => execFile('node', ['--max-old-space-size=1536', 'tools/fix-zfight.mjs', '--dry', f], { cwd: ROOT }, (e, so, se) => r(e ? 'ERROR ' + se.slice(0, 200) : so.trim())));
+      const pairs = /: clean/.test(out) ? 0 : +(/(\d+) overlapping/.exec(out)?.[1] ?? -1), was = K.models[f]?.n ?? 0; n++;
+      if (pairs < 0 || pairs > was) { if (!has('--save')) { bad++; console.log(`FAIL  ${out.slice(0, 220)}`); } }
+      if (pairs >= 0 && (has('--save') || pairs <= was)) K.models[f] = { h, n: pairs };
+    }
+  }));
+  console.log(`models: ${L.length} files, ${n} new or changed checked`);
+}
+(async () => {
+  const t = Date.now(); await Promise.all([has('--models') ? 0 : rooms(), has('--rooms') ? 0 : models()]);
+  if (has('--save') || !bad) fs.writeFileSync(KF, JSON.stringify({ rooms: Object.fromEntries(Object.entries(K.rooms).sort()), models: Object.fromEntries(Object.entries(K.models).sort()) }, null, 1) + '\n');
+  console.log(`${bad ? bad + ' to look at' : 'clean'} · ${Math.round((Date.now() - t) / 1000)} s`); process.exit(bad && !has('--save') ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });

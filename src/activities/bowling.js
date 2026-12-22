@@ -20,7 +20,7 @@ export function init(ctx) { C = ctx; addDoor(DOOR.x, DOOR.z, 3); }
 const laneX = (i) => -HW + 3 + i * ((HW * 2 - 6) / (LANES - 1)); // lane i's middle (local x)
 const APPROACH_Z = HD - 7.5; // the foul line area (local z); the pins are towards -z
 
-function build() {
+export function build() {
   if (R) return R;
   const y = W.groundHeight(DOOR.x, DOOR.z) - DEPTH, owner = 'act-bowl', boxes = [];
   const g = new THREE.Group(); g.position.set(DOOR.x, y, DOOR.z); C.scene.add(g);
