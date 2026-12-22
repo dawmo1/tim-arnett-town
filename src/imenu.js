@@ -112,7 +112,8 @@ export function open() {
   if (!ctx) return false;
   if (!el) build();
   stack = [{ title: ctx.name() || 'Interaction', fn: sections, sel: 0 }];
-  openFlag = true; el.hidden = false;
+  openFlag = true; el.hidden = false; document.body.classList.add('imOn');
+  const mm = document.getElementById('minimap')?.getBoundingClientRect(); el.style.setProperty('--imLow', mm?.height ? `${Math.round(innerHeight - mm.top)}px` : '24px'); // (never over the minimap)
   document.exitPointerLock?.();
   ctx.sound?.('open');
   render();
@@ -120,7 +121,7 @@ export function open() {
 }
 export function close(relock = true) {
   if (!openFlag) return;
-  openFlag = false; if (el) el.hidden = true;
+  openFlag = false; if (el) el.hidden = true; document.body.classList.remove('imOn');
   stack = []; clearTimeout(renderT); lastSig = '';
   if (relock) ctx.relock?.();
 }
@@ -138,7 +139,7 @@ function render(timed = false) {
   el.replaceChildren();
   const hd = document.createElement('div'); hd.className = 'imHead';
   const b = document.createElement('b'); b.textContent = t.title; hd.append(b);
-  if (stack.length > 1) { const s = document.createElement('small'); s.textContent = stack.slice(1).map((x) => x.title).join(' › '); hd.append(s); }
+  { const s = document.createElement('small'), a = document.createElement('span'), c = document.createElement('span'); a.textContent = stack.length > 1 ? stack.slice(0, -1).map((x) => x.title).join(' › ') : 'Interaction menu'; c.className = 'imN'; c.textContent = r.length > 1 ? `${t.sel + 1} / ${r.length}` : ''; s.append(a, c); hd.append(s); }
   el.append(hd);
   const ul = document.createElement('div'); ul.className = 'imList';
   r.forEach((it, i) => {
@@ -158,7 +159,7 @@ function render(timed = false) {
   el.append(ft);
   ul.children[t.sel]?.scrollIntoView({ block: 'nearest' });
 }
-function mark() { const ul = el.querySelector('.imList'); if (!ul) return; [...ul.children].forEach((c, i) => c.classList.toggle('sel', i === top().sel)); ul.children[top().sel]?.scrollIntoView({ block: 'nearest' }); }
+function mark() { const ul = el.querySelector('.imList'); if (!ul) return; [...ul.children].forEach((c, i) => c.classList.toggle('sel', i === top().sel)); ul.children[top().sel]?.scrollIntoView({ block: 'nearest' }); const c = el.querySelector('.imN'); if (c && ul.children.length > 1) c.textContent = `${top().sel + 1} / ${ul.children.length}`; }
 async function pick() {
   const t = top(), it = t.rows?.[t.sel];
   if (!it || it.dim && !it.act && !it.items) return;

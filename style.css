@@ -370,7 +370,7 @@ button { font: inherit; }
   --mmw: clamp(190px, 15.6vw, 320px); --mmh: calc(var(--mmw) * .6667);
   --mmTop: calc(22px + var(--mmh) + 58px); /* top of clock + frame + bars, for things stacked above the minimap */
 }
-#helpbox, #feed, #prompt, #chat, #ammo, #weapon, #streetName, #speedo small, #speedo span, #clock, #mmDist, #wheel .hub, #shopItems, .shopSub, #shopClose, #gpsNext, #announce .sub, #dead small {
+#helpbox, #feed, #prompt, #chat, #ammo, #weapon, #streetName, #speedo span, #clock, #mmDist, #wheel .hub, #shopItems, .shopSub, #shopClose, #gpsNext, #announce .sub, #dead small {
   font-family: var(--hud); font-size-adjust: none; letter-spacing: .2px;
 }
 
@@ -549,80 +549,12 @@ button { font: inherit; }
 #area.on { opacity: 1; transform: none; }
 #areaName { display: block; font: 400 36px/1.05 var(--display); letter-spacing: 1px; color: #fff; -webkit-text-stroke: 1.8px var(--out); paint-order: stroke fill; text-shadow: 0 2px 4px rgba(0,0,0,.6); }
 #streetName { display: block; font-size: 21px; font-weight: 500; color: #ececec; text-shadow: 0 0 2px #000, 0 1px 3px #000; }
-/* the driving cluster (ui.js setSpeedo, 2026-12-15): LED rpm ring, glowing speed sweep with a comet head, a weighted
-   needle, digital readout with ghost digits, a gear that pops on each shift, a shift-light strip, a g-ball, segmented bars */
-#speedo { --glow: 0; display: grid; justify-items: end; gap: 5px; line-height: 1; margin-top: 4px; }
-#speedo.in { animation: spIn .55s cubic-bezier(.2,1.5,.35,1); }
-@keyframes spIn { from { opacity: 0; transform: translateY(18px) scale(.7) rotate(-8deg); filter: blur(4px); } }
-#speedo .shift { display: flex; gap: 5px; width: 184px; justify-content: center; padding-right: 0; }
-#speedo .shift i { width: 14px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); transition: background .06s, box-shadow .06s; }
-#speedo .shift i.on:nth-child(-n+3) { background: #4dff9a; box-shadow: 0 0 8px #4dff9a; }
-#speedo .shift i.on:nth-child(n+4):nth-child(-n+5) { background: #ffd84a; box-shadow: 0 0 8px #ffd84a; }
-#speedo .shift i.on:nth-child(n+6) { background: #ff3b2f; box-shadow: 0 0 10px #ff3b2f; }
-#speedo.redline .shift i { background: #3fb0ff !important; box-shadow: 0 0 12px #3fb0ff !important; animation: spBlink .12s steps(1) infinite; }
-@keyframes spBlink { 50% { opacity: .15; } }
-#speedo .dial { position: relative; width: 184px; height: 184px; border-radius: 50%;
-  box-shadow: 0 6px 22px rgba(0,0,0,.55), 0 0 calc(6px + 26px * var(--glow)) rgba(63,240,255,calc(.08 + .32 * var(--glow))); transition: box-shadow .2s; }
-#speedo svg { width: 100%; height: 100%; overflow: visible; }
-#speedo .rim { fill: none; stroke: url(#spGrad); stroke-width: 1.4; opacity: calc(.35 + .5 * var(--glow)); }
-#speedo .face { fill: url(#spFace); opacity: .93; }
-#speedo .inner { fill: none; stroke: rgba(255,255,255,.06); stroke-width: 1; stroke-dasharray: 1 3; }
-#speedo .sg { fill: none; stroke: rgba(255,255,255,.09); stroke-width: 6; transition: stroke .05s; }
-#speedo .sg.r { stroke: rgba(255,60,50,.22); }
-#speedo .sg.on { stroke: #3ff0ff; filter: drop-shadow(0 0 3px #3ff0ff); }
-#speedo .sg.a.on { stroke: #ffd84a; filter: drop-shadow(0 0 3px #ffd84a); }
-#speedo .sg.r.on { stroke: #ff3b2f; filter: drop-shadow(0 0 4px #ff3b2f); }
-#speedo .trk, #speedo .fill { fill: none; stroke-linecap: round; }
-#speedo .trk { stroke: rgba(255,255,255,.08); stroke-width: 7; }
-#speedo .fill { stroke: url(#spGrad); stroke-width: 7; filter: url(#spGlow); }
-#speedo .comet { fill: #fff; filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 10px #3ff0ff); transition: opacity .2s; }
-#speedo .ticks line { stroke: rgba(255,255,255,.28); stroke-width: 1; }
-#speedo .ticks line.hf { stroke: rgba(255,255,255,.5); stroke-width: 1.4; }
-#speedo .ticks line.mj { stroke: #fff; stroke-width: 2.6; }
-#speedo .ticks text { fill: rgba(255,255,255,.85); font: 700 11px Figtree, system-ui, sans-serif; text-anchor: middle; }
-#speedo .ndl { transform-origin: 100px 100px; transform-box: view-box; }
-#speedo .ndl .nb { stroke: rgba(255,77,58,.45); stroke-width: 2; stroke-linecap: round; }
-#speedo .ndl .nt { stroke: #ff4d3a; stroke-width: 3.4; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(255,77,58,1)); }
-#speedo .ndl circle { fill: #0d1015; stroke: #ff4d3a; stroke-width: 2.2; }
-#speedo .mid { position: absolute; left: 0; right: 0; top: 114px; display: grid; justify-items: center; gap: 1px; pointer-events: none; }
-#speedo .num { position: relative; font: 400 36px/1 var(--display); letter-spacing: 1px; }
-#speedo .num s { text-decoration: none; visibility: hidden; } /* (keeps the width steady as the digits change) */
-#speedo .num b { position: absolute; right: 0; top: 0; font-weight: 400; color: #fff; text-shadow: 0 0 calc(4px + 10px * var(--glow)) rgba(63,240,255,.9); -webkit-text-stroke: 1px rgba(0,0,0,.6); paint-order: stroke fill; }
-#speedo .mid small { font: 800 9px Figtree, system-ui, sans-serif; letter-spacing: 3px; color: rgba(63,240,255,.85); margin: 0; }
-#speedo .gear { margin-top: 5px; min-width: 24px; padding: 3px 6px 2px; border-radius: 6px; font: 400 17px/1 var(--display); font-style: normal; color: #0b0e13;
-  background: linear-gradient(#fff3b0, #ffd84a); box-shadow: 0 0 10px rgba(255,216,74,.6); text-align: center; }
-#speedo .gear.pop { animation: spPop .32s cubic-bezier(.2,1.8,.4,1); }
-@keyframes spPop { from { transform: scale(1.7); filter: brightness(2); } }
-#speedo .dial.red .gear { background: #ff3b2f; color: #fff; box-shadow: 0 0 14px #ff3b2f; animation: spRed .16s steps(1) infinite; }
-@keyframes spRed { 50% { background: #fff; color: #ff3b2f; } }
-#speedo .gball { position: relative; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
-#speedo .gball::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: rgba(255,255,255,.3); }
-#speedo .gball i { position: absolute; left: 50%; top: -2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #3ff0ff; }
-#speedo.boost .dial { animation: spShake .08s linear infinite; box-shadow: 0 6px 22px rgba(0,0,0,.55), 0 0 36px rgba(70,200,255,.9); }
-#speedo.boost .fill { stroke: #46c8ff; }
-@keyframes spShake { 25% { transform: translate(.7px, -.5px); } 75% { transform: translate(-.6px, .5px); } }
-#speedo .bars { display: grid; gap: 5px; width: 184px; }
-#speedo .bars > div { display: grid; grid-template-columns: 36px 1fr 34px; align-items: center; gap: 6px; }
-#speedo .bars > div > u:last-child, #speedo .gb > .gball { grid-column: 2 / 4; }
-#speedo .bars > div[hidden] { display: none; }
-#speedo .bars em { font: 800 10px Figtree, system-ui, sans-serif; font-style: normal; letter-spacing: 1px; color: rgba(255,255,255,.85); text-shadow: 0 1px 2px #000; text-align: right; }
-#speedo .bars u { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; height: 7px; }
-#speedo .bars u i { display: block; border-radius: 1.5px; background: rgba(0,0,0,.55); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); transition: background .15s, box-shadow .15s; transform: skewX(-18deg); }
-#speedo .nos u i.on { background: linear-gradient(#8ff0ff, #1e7bff); box-shadow: 0 0 6px #46c8ff; }
-#speedo .bars u.hpbar { position: relative; display: block; height: 8px; border-radius: 2px; overflow: hidden; transform: skewX(-18deg); background: rgba(0,0,0,.55);
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
-#speedo .hpbar b { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(1); }
-#speedo .hpbar .lag { background: rgba(255,255,255,.85); }
-#speedo .hpbar .val { background: #7cf29a; box-shadow: 0 0 6px rgba(124,242,154,.6); transition: background .3s; }
-#speedo .hpbar::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 12 - 2px), rgba(5,7,10,.85) calc(100% / 12 - 2px) calc(100% / 12)); }
-#speedo .body .pct { font: 800 10px Figtree, system-ui, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; text-align: right; font-variant-numeric: tabular-nums; }
-#speedo .body.mid .hpbar .val { background: #ffc94a; box-shadow: 0 0 6px rgba(255,201,74,.6); }
-#speedo .body.low .hpbar .val { background: #ff5e5b; box-shadow: 0 0 7px #ff5e5b; }
-#speedo .body.low .pct, #speedo .body.low em { color: #ff8a87; animation: spBlink .5s steps(1) infinite; }
-#speedo .body.dead em, #speedo .body.dead .pct { color: #ff5e2f; animation: spBlink .35s steps(1) infinite; }
-#speedo .body.dead .hpbar { box-shadow: inset 0 0 0 1px rgba(255,94,47,.8), 0 0 8px rgba(255,94,47,.6); }
-#speedo .extra span { display: block; font-size: 15px; font-weight: 600; margin-top: 3px; color: rgba(255,255,255,.88); text-shadow: 0 0 2px #000, 0 1px 3px #000; }
-#speedo .extra .stn::before { content: '♪ '; color: #ffd84a; }
+/* the vehicle display (src/vehhud.js): one canvas, a fixed size for each kind, so nothing around it moves */
+#speedo { display: grid; justify-items: end; line-height: 1; margin-top: 4px; }
+#speedo canvas { display: block; width: 250px; height: 128px; }
+#speedo.air canvas { width: 300px; height: 226px; }
+#speedo .stn { height: 18px; margin-top: 4px; font-size: 15px; font-weight: 600; color: rgba(255,255,255,.88); text-shadow: 0 0 2px #000, 0 1px 3px #000; }
+#speedo .stn:not(:empty)::before { content: '♪ '; color: #ffd84a; }
 
 #crosshair { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,.6); }
 #crosshair::before, #crosshair::after { content: ""; position: absolute; left: 50%; top: 50%; width: 20px; height: 2px; margin: -1px 0 0 -10px; background: transparent; }
@@ -936,8 +868,7 @@ body:not(.storyMode) #help [data-story], body.storyMode #help [data-online] { di
   #ammo b { font-size: 21px; }
   #ammo span { font-size: 16px; }
   #bottomright { right: 14px; bottom: 14px; }
-  #speedo .dial { width: 132px; height: 132px; } #speedo .bars, #speedo .shift { width: 132px; } #speedo .shift i { width: 10px; }
-  #speedo .mid { top: 80px; } #speedo .num { font-size: 24px; } #speedo .gear { margin-top: 2px; font-size: 13px; }
+  #speedo canvas { width: 180px; height: 92px; } #speedo.air canvas { width: 204px; height: 154px; }
   #areaName { font-size: 24px; }
   #streetName { font-size: 16px; }
   #vehName { font-size: 30px; }

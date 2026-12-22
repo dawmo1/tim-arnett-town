@@ -323,6 +323,7 @@ function rebuildInstances() {
     if (L.length) byKind.set('g_shrub', L);
   }
   for (const j of all.junk) {
+    if (j.used) continue; // someone's on it (yard.js draws it)
     if (j.broken) continue; // knocked over (breakables.js) until the tile is rebuilt or it respawns
     const far = (PROP_FAR[j.kind] || 200) * propScale; if ((j.x - instAt.x) ** 2 + (j.z - instAt.z) ** 2 > far * far) continue;
     if (j.kind === 'shrub' && !treesReady()) continue;

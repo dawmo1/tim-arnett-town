@@ -1,6 +1,6 @@
 import { ICONS } from './weapon-icons.js';
 import { gunPic } from './weaponthumbs.js'; // (the pictures of the guns)
-import { nitroOf } from './nitro.js';
+import * as vehhud from './vehhud.js';
 import * as W from './world.js';
 import { FT, fmtSpeed, fmtDist } from './util.js';
 
@@ -279,7 +279,7 @@ export function setBounty(amount, left, paused) {
   const s = Math.ceil(left / 1000);
   box.querySelector('.amt').textContent = '$' + Math.round(amount).toLocaleString('en-US');
   const t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  box.querySelector('.left').textContent = s <= 0 ? 'Survived: collecting…' : paused === 'inside' ? `PAUSED ${t}: go outside to keep it` : `Stay alive ${t} to keep it${paused ? ' (paused)' : ''}`;
+  box.querySelector('.left').textContent = s <= 0 ? 'Survived: collecting…' : paused === 'inside' ? `PAUSED ${t}: go outside to keep it` : paused === 'school' ? `PAUSED ${t}: school zone` : `Stay alive ${t} to keep it${paused ? ' (paused)' : ''}`;
 }
 // crews (src/crews.js): the zone you just walked into, a capture's bar, and the war score while your crew is at war.
 // h: { line, cap: { name, pct, contested, war } | null, war: { them, color, us, they, left } | null } or null (all hidden)
@@ -341,135 +341,15 @@ export function setClock(time) { // (main.js also passes weather and night; the 
   setText(el.pauseDay, DAYS[dayIdx]); setText(el.pauseTime, hm);
 }
 let lastVeh = null;
-// The driving cluster (bottom-right; Dain 2026-12-15: "make the Car UI smoother and 100000x cooler"). Called every frame
-// (main.js updateHud): the shown speed, rpm and needle chase the real ones with a little spring (a needle with weight,
-// a touch of overshoot), so nothing steps. The dial: an LED rpm ring of 40 segments that go amber then red at the top,
-// a glowing speed sweep with a comet head, the needle, a digital readout with ghost digits, the gear (pops on a shift),
-// a shift light strip over the dial that flashes at the redline, a g-ball for the corners, and segmented nitro / body
-// bars. Built once; each frame only moves numbers, a few attributes and class flips when a count changes.
-const SVGNS = 'http://www.w3.org/2000/svg';
-const A0 = Math.PI * 0.75, SWEEP = Math.PI * 1.5; // 270 degrees from bottom-left round to bottom-right
-const ARC = (r, f0 = 0, f1 = 1) => { // pathLength 100 so a dash length is a percentage
-  const p = (a) => `${(100 + r * Math.cos(a)).toFixed(2)} ${(100 + r * Math.sin(a)).toFixed(2)}`, a0 = A0 + SWEEP * f0, a1 = A0 + SWEEP * f1;
-  return `M ${p(a0)} A ${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p(a1)}`;
-};
-const SEGS = 40, RED = 0.86, AMBER = 0.72;
-let sp = null;
-function buildSpeedo() {
-  let segs = '';
-  for (let i = 0; i < SEGS; i++) { const f0 = i / SEGS + 0.004, f1 = (i + 1) / SEGS - 0.004, k = (i + 0.5) / SEGS; segs += `<path d="${ARC(90, f0, f1)}" class="sg${k >= RED ? ' r' : k >= AMBER ? ' a' : ''}"/>`; }
-  el.speedo.innerHTML = `<div class="shift"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="dial"><svg viewBox="0 0 200 200" aria-hidden="true">
-    <defs><linearGradient id="spGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#3ff0ff"/><stop offset=".55" stop-color="#ffffff"/><stop offset=".8" stop-color="#ffd84a"/><stop offset="1" stop-color="#ff5a2f"/></linearGradient>
-    <radialGradient id="spFace" cx="50%" cy="42%" r="62%"><stop offset="0" stop-color="#1d232c"/><stop offset=".7" stop-color="#0b0e13"/><stop offset="1" stop-color="#05070a"/></radialGradient>
-    <filter id="spGlow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-    <circle cx="100" cy="100" r="99" class="rim"/><circle cx="100" cy="100" r="96" class="face"/>
-    <circle cx="100" cy="100" r="82" class="inner"/>
-    <g class="segs">${segs}</g>
-    <path d="${ARC(76)}" pathLength="100" class="trk"/><path d="${ARC(76)}" pathLength="100" class="fill" stroke-dasharray="0 100"/>
-    <circle r="5.5" class="comet" cx="0" cy="0"/>
-    <g class="ticks"></g>
-    <g class="ndl"><path d="M100 104 L100 30" class="nb"/><path d="M100 60 L100 30" class="nt"/><circle cx="100" cy="100" r="7"/></g></svg>
-    <div class="mid"><div class="num"><s>888</s><b>0</b></div><small>MPH</small><i class="gear">N</i></div>
-</div>
-    <div class="bars"><div class="nos" title="Nitro"><em>N₂O</em><u></u></div><div class="body ok" title="Damage"><em>BODY</em><u class="hpbar"><b class="lag"></b><b class="val"></b></u><span class="pct">100%</span></div><div class="gb" title="Cornering"><em>G</em><div class="gball"><i></i></div></div></div>
-    <div class="extra"></div>`;
-  const q = (c) => el.speedo.querySelector(c), all = (c) => [...el.speedo.querySelectorAll(c)];
-  for (const u of all('.bars u:not(.hpbar)')) for (let i = 0; i < 12; i++) u.append(document.createElement('i'));
-  sp = { box: el.speedo, dial: q('.dial'), num: q('.num b'), ghost: q('.num s'), gear: q('.gear'), fill: q('.fill'), comet: q('.comet'), ndl: q('.ndl'), ticks: q('.ticks'),
-    segs: all('.sg'), shift: all('.shift i'), ball: q('.gball i'), nos: q('.nos'), nosI: all('.nos u i'), hpVal: q('.body .val'), hpLag: q('.body .lag'), hpPct: q('.body .pct'), hpLbl: q('.body em'), body: q('.body'), extra: q('.extra'),
-    top: 0, last: {}, show: 0, vel: 0, rpm: 0, gx: 0, lastH: null, lastT: 0, hp: 1, lag: 1, lagT: 0 };
-}
-function dialTicks(top) { // major ticks with numbers every `step` mph, minor in between
-  const step = top <= 60 ? 10 : top <= 160 ? 20 : 40;
-  let h = '';
-  for (let m = 0; m <= top + 0.1; m += step / 4) {
-    const a = A0 + (m / top) * SWEEP, c = Math.cos(a), s = Math.sin(a), major = m % step === 0, half = !major && m % (step / 2) === 0;
-    const r1 = major ? 60 : half ? 63 : 65;
-    h += `<line x1="${(100 + 69 * c).toFixed(1)}" y1="${(100 + 69 * s).toFixed(1)}" x2="${(100 + r1 * c).toFixed(1)}" y2="${(100 + r1 * s).toFixed(1)}" class="${major ? 'mj' : half ? 'hf' : ''}"/>`;
-    if (major && m > 0 && m < top - 0.1) h += `<text x="${(100 + 49 * c).toFixed(1)}" y="${(100 + 49 * s + 4).toFixed(1)}">${m}</text>`;
-  }
-  sp.ticks.innerHTML = h;
-}
-const setIf = (k, val, fn) => { if (sp.last[k] !== val) { sp.last[k] = val; fn(val); } };
-// a vehicle's health as 0..1 (a missing or broken number reads as full, never as an empty bar)
-function hpOf(v) { const m = v?.T?.hp, h = v?.hp; return m > 0 && Number.isFinite(h) ? Math.max(0, Math.min(1, h / m)) : 1; }
-function lit(list, n, cls = 'on') { for (let i = 0; i < list.length; i++) list[i].classList.toggle(cls, i < n); }
+// The vehicle display (src/vehhud.js): cars, boats and the tank have one, aircraft another, bikes none.
+let hudOn = false;
 export function setSpeedo(v, station = '', nitro = 0, dt = 1 / 60) {
   // vehicle name, big and bottom-right for a few seconds after getting in (GTA does this)
-  if (v !== lastVeh) { lastVeh = v; if (v) { el.vehName.textContent = v.T.name; replay(el.vehName, 'on'); } if (sp) { sp.show = 0; sp.vel = 0; sp.rpm = 0; sp.lastH = null; sp.hp = sp.lag = v ? hpOf(v) : 1; sp.lagT = 0; } } // (v null: just got out)
-  if (!v) { if (!el.speedo.hidden) el.speedo.hidden = true; return; }
-  if (!sp) buildSpeedo();
-  if (el.speedo.hidden) { el.speedo.hidden = false; replay(el.speedo, 'in'); }
-  dt = Math.min(0.1, Math.max(0.001, dt || 1 / 60));
-  const T = v.T, air = T.heli || T.plane, mph = Math.abs(v.speed || 0) * 2.23694;
-  const top = Math.max(40, Math.ceil(((T.max || 30) * 2.23694 * (air ? 1 : 1.15)) / 20) * 20);
-  if (sp.top !== top) { sp.top = top; dialTicks(top); }
-  // the needle: a damped spring towards the real speed (a little overshoot, no steps)
-  const k = 140, c = 2 * Math.sqrt(k) * 0.72;
-  sp.vel += ((mph - sp.show) * k - sp.vel * c) * dt; sp.show += sp.vel * dt;
-  if (!Number.isFinite(sp.show)) { sp.show = mph; sp.vel = 0; }
-  const shown = Math.max(0, sp.show), f = Math.min(1.02, shown / top), fa = Math.min(1, f);
-  sp.fill.setAttribute('stroke-dasharray', `${(fa * 100).toFixed(2)} 100`);
-  const a = A0 + fa * SWEEP;
-  sp.comet.setAttribute('cx', (100 + 76 * Math.cos(a)).toFixed(2)); sp.comet.setAttribute('cy', (100 + 76 * Math.sin(a)).toFixed(2));
-  sp.comet.style.opacity = fa > 0.01 ? '1' : '0';
-  sp.ndl.style.transform = `rotate(${(-135 + f * 270).toFixed(2)}deg)`;
-  setIf('n', Math.round(mph), (n) => { sp.num.textContent = n; sp.ghost.textContent = '8'.repeat(Math.max(3, String(n).length)); });
-  // the glow of speed: the dial's halo brightens with the sweep
-  setIf('glow', Math.round(fa * 10), (x) => sp.dial.style.setProperty('--glow', (x / 10).toFixed(1)));
-  // rpm (cars and bikes have a gearbox, vehicles.js; boats and aircraft show the throttle), eased
-  const geared = v.gearN != null && !air && !T.boat, rpmT = Math.max(0, Math.min(1, geared ? v.rpm || 0 : air ? v.thr || 0 : fa));
-  sp.rpm += (rpmT - sp.rpm) * (1 - Math.exp(-dt * 22));
-  setIf('seg', Math.round(sp.rpm * SEGS), (n) => lit(sp.segs, n));
-  const red = geared && sp.rpm > 0.9;
-  setIf('shift', geared ? Math.max(0, Math.min(7, Math.round((sp.rpm - 0.62) / 0.3 * 7))) : 0, (n) => lit(sp.shift, n));
-  setIf('red', red, (x) => { sp.dial.classList.toggle('red', x); sp.box.classList.toggle('redline', x); });
-  const g = !geared ? (air ? (T.heli ? 'H' : '✈') : '⚓') : v.gearN === -1 ? 'R' : mph < 1 && !(v.rpm > 0.2) ? 'N' : String(v.gearN || 1);
-  setIf('g', g, (x) => { sp.gear.textContent = x; replay(sp.gear, 'pop'); });
-  setIf('boost', !!v.boosting, (x) => sp.box.classList.toggle('boost', x));
-  // the g-ball: sideways pull from how fast you're turning at this speed (yaw rate x speed), eased
-  const now = performance.now() / 1000, h = v.h ?? v.yaw ?? 0;
-  let lat = 0;
-  if (sp.lastH !== null && now > sp.lastT) { let dh = h - sp.lastH; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); lat = (dh / (now - sp.lastT)) * (v.speed || 0) / 9.81; }
-  sp.lastH = h; sp.lastT = now;
-  sp.gx += (Math.max(-1.2, Math.min(1.2, Number.isFinite(lat) ? lat : 0)) - sp.gx) * (1 - Math.exp(-dt * 6));
-  sp.ball.style.transform = `translateX(${(sp.gx * 52).toFixed(1)}px)`; // (the row is ~140 px wide: a full 1.2 g reaches its end)
-  // nitro (cars only) and body, as 12 blocks each
-  setIf('hasN', !!nitroOf(v), (x) => { sp.nos.hidden = !x; });
-  setIf('nb', Math.round(Math.max(0, Math.min(1, nitro)) * 12), (n) => lit(sp.nosI, n));
-  // body: a smooth bar that eases to the car's health, with a white trail of the damage just taken (it holds a moment,
-  // then drains), the percentage, and FIRE / WRECKED once the engine has gone (health under 0 means it's burning)
-  const hp = hpOf(v);
-  if (hp < sp.lag - 0.001) { if (sp.lag - sp.hp < 0.002) sp.lagT = 0.55; } else sp.lag = Math.max(sp.lag, hp);
-  sp.hp += (hp - sp.hp) * (1 - Math.exp(-dt * (hp > sp.hp ? 4 : 14)));
-  if (sp.lagT > 0) sp.lagT -= dt; else sp.lag += (sp.hp - sp.lag) * (1 - Math.exp(-dt * 3.5));
-  if (sp.lag < sp.hp) sp.lag = sp.hp;
-  setIf('hv', Math.round(sp.hp * 400), (x) => { sp.hpVal.style.transform = `scaleX(${(x / 400).toFixed(4)})`; });
-  setIf('hl', Math.round(sp.lag * 400), (x) => { sp.hpLag.style.transform = `scaleX(${(x / 400).toFixed(4)})`; });
-  const dead = v.exploded || (Number.isFinite(v.hp) && v.hp <= 0) || !!v.burnAt;
-  setIf('hp', dead ? (v.exploded ? 'WRECK' : 'FIRE') : Math.ceil(hp * 100) + '%', (x) => { sp.hpPct.textContent = x; });
-  setIf('hc', dead ? 'dead' : hp > 0.6 ? 'ok' : hp > 0.3 ? 'mid' : 'low', (x) => { sp.body.className = 'body ' + x; });
-  // station, altitude and the Arsenal's extras under the dial
-  let alt = station ? `<span class="stn">${station}</span>` : '';
-  if (air) alt += `<span>Altitude ${Math.round((v.alt ?? v.y) * FT)} ft</span>`;
-  // planes: a little artificial horizon (the line tilts with the bank and moves with the pitch) + throttle
-  if (T.plane) alt += `<span style="display:flex;align-items:center;gap:8px;justify-content:flex-end">Throttle ${Math.round((v.thr || 0) * 100)}%<i style="position:relative;display:inline-block;width:44px;height:28px;overflow:hidden;border-radius:4px;background:#2b6fb3;box-shadow:0 0 0 1px rgba(0,0,0,.6)"><i style="position:absolute;left:-30px;right:-30px;top:50%;height:60px;background:#7a5a33;transform:translateY(${Math.round(Math.max(-0.8, Math.min(0.8, v.pitch || 0)) * 30)}px) rotate(${(-(v.roll || 0)).toFixed(2)}rad);transform-origin:50% 0"></i><i style="position:absolute;left:14px;right:14px;top:13px;height:2px;background:#ffd23f"></i></i></span>`;
-  // landing aid (planes.js approach): sink rate (green / amber / red against what the gear takes), and lined up with a
-  // runway: which way to steer, its distance and the 3° glide path (high / on path / low)
-  if (T.plane && v.appr) {
-    const A = v.appr, k = A.sink / A.lim, col = A.sink < 0.5 ? '#cfd8dc' : k < 0.55 ? '#7cf29a' : k < 0.85 ? '#ffd23f' : '#ff5c5c';
-    let t = `Sink <b style="color:${col}">${Math.round(Math.max(0, A.sink) * 196.85)} ft/min</b>`;
-    if (A.rw) {
-      const d = Math.round((A.rw.steer * 180) / Math.PI), arrow = d > 2 ? '◄ ' + d + '°' : d < -2 ? (-d) + '° ►' : '▲';
-      t += ` · Runway ${A.rw.dist < 30 ? '' : A.rw.dist > 950 ? (A.rw.dist / 1609).toFixed(1) + ' mi ' : Math.round(A.rw.dist * 3.281 / 50) * 50 + ' ft '}${arrow} · <b style="color:${A.rw.glide ? '#ffd23f' : '#7cf29a'}">${A.rw.glide > 0 ? 'HIGH' : A.rw.glide < 0 ? 'LOW' : 'ON PATH'}</b>`;
-    }
-    alt += `<span>${t}</span>`;
-  }
-  // the Arsenal's jet and tank (military.js): gear, afterburner and missiles; the main gun loading
-  if (T.jet) alt += `<span>${v.ab ? '<b style="color:#ff9f43">AFTERBURNER</b> · ' : ''}Gear ${v.gear === 0 ? 'up' : 'down'} · Missiles ${v.msl ?? 4}</span>`;
-  if (T.tank) alt += v.uiSeat === 1 ? '<span>Roof gun <b style="color:#7cf29a">ready</b></span>' : v.uiSeat > 1 ? '' : `<span>Main gun ${v.reload > 0 ? 'loading' : '<b style="color:#7cf29a">ready</b>'}</span>`; // (v.uiSeat: our own seat, main.js)
-  setIf('x', alt, (x) => { sp.extra.innerHTML = x; });
+  if (v !== lastVeh) { lastVeh = v; if (v) { el.vehName.textContent = v.T.name; replay(el.vehName, 'on'); vehhud.reset(v); } } // (v null: just got out)
+  if (!v || !vehhud.kindOf(v.T)) { if (!el.speedo.hidden) el.speedo.hidden = true; return; }
+  if (!hudOn) { hudOn = true; vehhud.start(el.speedo); }
+  if (el.speedo.hidden) el.speedo.hidden = false;
+  vehhud.draw(v, station, nitro, Math.min(0.1, Math.max(0.001, dt || 1 / 60)));
 }
 let hitT = 0;
 // head: a headshot (the marker flashes gold, a kill stays red)
@@ -579,6 +459,13 @@ export function setTurfs(list) { turfs = list; }
 // flashing blue / red circle on the minimap and the pause map, like GTA's. Drawn in world units under the blips.
 let search = null;
 export function setSearchArea(a) { search = a && Number.isFinite(a.x) && Number.isFinite(a.r) ? a : null; }
+// school zones (schoolzone.js): quiet amber circles, no weapons inside
+let schools = null;
+export function setSchoolZones(fn) { schools = fn; }
+function drawSchools(c, lineW, x0, z0, x1, z1) {
+  if (!schools) return; c.lineWidth = lineW; c.fillStyle = 'rgba(255, 201, 74, .14)'; c.strokeStyle = 'rgba(255, 201, 74, .8)';
+  for (const s of schools()) { if (s.x + s.r < x0 || s.x - s.r > x1 || s.z + s.r < z0 || s.z - s.r > z1) continue; c.beginPath(); c.arc(s.x, s.z, s.r, 0, Math.PI * 2); c.fill(); c.stroke(); }
+}
 function drawSearch(c, lineW) {
   if (!search) return;
   const t = performance.now() / 1000, red = Math.floor(t * 2) % 2, a = 0.16 + 0.1 * Math.abs(Math.sin(t * Math.PI));
@@ -777,6 +664,7 @@ export function drawMinimap(view, me, blips, zoom = 1, cones = null, waypoint = 
   const L = mapLayer(view, Math.hypot(Wd / 2, Ht * CY) / ppm, ppm), half = L.size / 2 / L.ppm;
   mm.drawImage(L.cv, L.x - half, L.z - half, half * 2, half * 2);
   drawTurfs(mm, 2 / ppm);
+  drawSchools(mm, 1.6 / ppm, view.x - 700, view.z - 700, view.x + 700, view.z + 700);
   drawSearch(mm, 2 / ppm);
   drawRoute(mm, route, ppm);
   mm.restore();
@@ -958,6 +846,7 @@ export function drawBigMap(me, blips, waypoint, route) {
   drawRegions(bm, s);
   if (s > 0.45) drawVectors(bm, big.cx, big.cz, Math.hypot(Wd, Ht) / s * 0.55, s);
   drawTurfs(bm, 2 / s);
+  drawSchools(bm, 1.4 / s, big.cx - big.w / 2 / s, big.cz - big.h / 2 / s, big.cx + big.w / 2 / s, big.cz + big.h / 2 / s);
   drawSearch(bm, 2 / s);
   drawRoute(bm, route, s);
   bm.restore();

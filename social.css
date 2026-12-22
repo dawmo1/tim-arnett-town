@@ -79,27 +79,31 @@ button.wkRow:hover, button.wkRow:focus-visible { border-color: var(--wk-accent);
 .le .wkBtn.gold { background: #d4a017; border-color: #d4a017; color: #141414; }
 
 /* ---------- the interaction menu (I) ---------- */
-#imenu { position: fixed; left: max(16px, 3vw); top: 12vh; z-index: 6; width: min(380px, calc(100vw - 32px)); max-height: 72vh; display: flex; flex-direction: column; pointer-events: auto; font: 500 19px/1.2 var(--hud, 'Barlow Condensed'), 'Arial Narrow', sans-serif; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+/* I (Dain, 2026-12-22: "it sits weirdly on my screen"): in the top-left corner like the help box, never over the minimap,
+   the same width all the time; the help box and feed step aside while it's open (body.imOn) */
+#imenu { position: fixed; left: 20px; top: 20px; z-index: 6; width: clamp(290px, 24vw, 350px); max-height: calc(100vh - var(--imLow, 250px) - 34px); display: flex; flex-direction: column; pointer-events: auto; overflow: hidden; border-radius: 4px; font: 500 clamp(16px, 2.3vh, 19px)/1.2 var(--hud, 'Barlow Condensed', sans-serif); color: #fff; background: rgba(8,10,14,.84); box-shadow: 0 10px 30px rgba(0,0,0,.4); animation: imIn .13s ease-out; }
+@keyframes imIn { from { opacity: 0; transform: translateX(-10px); } }
+@media (prefers-reduced-motion: reduce) { #imenu { animation: none; } }
 #imenu[hidden] { display: none; }
-#imenu .imHead { padding: 14px 16px 10px; background: linear-gradient(120deg, #1e5fb3, #123b70); }
-#imenu .imHead b { display: block; font: 400 34px/1 'Pricedown Bl', Impact, sans-serif; letter-spacing: 1px; text-shadow: 0 2px 0 #000; overflow-wrap: anywhere; }
-#imenu .imHead small { display: block; margin-top: 4px; font-size: 14px; letter-spacing: 1.5px; text-transform: uppercase; color: rgba(255,255,255,.75); }
-#imenu .imList { overflow: auto; background: rgba(0,0,0,.78); overscroll-behavior: contain; }
-#imenu .imRow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 16px; text-align: left; border: 0; background: none; color: #fff; font: inherit; cursor: pointer; }
-#imenu .imRow + .imRow { border-top: 1px solid rgba(255,255,255,.07); }
-#imenu .imRow.sel { background: #fff; color: #000; }
+body.imOn #helpbox, body.imOn #feed { visibility: hidden; }
+#imenu .imHead { padding: 11px 14px 9px; border-bottom: 3px solid var(--imC, #4a90e2); }
+#imenu .imHead b { display: block; font: 400 clamp(22px, 3.4vh, 29px)/1 'Pricedown Bl', Impact, sans-serif; letter-spacing: .6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#imenu .imHead small { display: flex; justify-content: space-between; gap: 10px; margin-top: 5px; font-size: 14px; letter-spacing: .8px; color: rgba(255,255,255,.72); }
+#imenu .imList { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.35) transparent; }
+#imenu .imRow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: clamp(32px, 4.6vh, 40px); padding: 5px 14px; text-align: left; border: 0; background: none; color: #fff; font: inherit; cursor: pointer; }
+#imenu .imRow.sel { background: #f2f4f7; color: #0b0e13; }
 #imenu .imRow.dim { color: rgba(255,255,255,.45); cursor: default; }
 #imenu .imRow.sel.dim { color: rgba(0,0,0,.5); }
 #imenu .imL { flex: 1; min-width: 0; }
-#imenu .imL small { display: block; font-size: 15px; color: rgba(255,255,255,.62); }
-#imenu .imRow.sel .imL small { color: rgba(0,0,0,.6); }
-#imenu .imRow em { flex: none; font-style: normal; font-weight: 600; color: #72c472; font-variant-numeric: tabular-nums; }
+#imenu .imL small { display: block; font-size: .8em; color: rgba(255,255,255,.62); }
+#imenu .imRow.sel .imL small { color: rgba(0,0,0,.62); }
+#imenu .imRow em { flex: none; font-style: normal; font-weight: 600; color: #7fd07f; font-variant-numeric: tabular-nums; }
 #imenu .imRow.sel em { color: #1f7a2a; }
-#imenu .imRow.more em { color: rgba(255,255,255,.6); font-size: 22px; }
+#imenu .imRow.more em { color: rgba(255,255,255,.6); }
 #imenu .imRow.more.sel em { color: rgba(0,0,0,.55); }
-#imenu .imKeys { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 7px 12px; background: rgba(0,0,0,.88); font-size: 14px; color: rgba(255,255,255,.75); }
-#imenu kbd { display: inline-block; min-width: 18px; margin-right: 3px; padding: 0 4px; border-radius: 3px; background: rgba(255,255,255,.16); font: inherit; text-align: center; }
-@media (max-width: 520px) { #imenu { top: 8vh; left: 16px; font-size: 17px; } #imenu .imHead b { font-size: 28px; } }
+#imenu .imKeys { display: flex; justify-content: space-between; gap: 8px; padding: 6px 14px; border-top: 1px solid rgba(255,255,255,.12); font-size: 13.5px; color: rgba(255,255,255,.72); white-space: nowrap; }
+#imenu kbd { display: inline-block; min-width: 16px; margin-right: 3px; padding: 0 4px; border-radius: 3px; background: rgba(255,255,255,.16); font: inherit; text-align: center; }
+@media (max-width: 520px) { #imenu { left: 16px; top: 16px; width: calc(100vw - 32px); } }
 
 /* ---------- the pause map: filter chips and the blip tag ---------- */
 #mapChips { position: absolute; top: 10px; left: 10px; right: 150px; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }

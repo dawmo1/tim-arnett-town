@@ -3,6 +3,8 @@
 The driving tuning pass of 2026-12-20 (studio review Phase 4: DRV-01, -02, -04, -05, -09, IDEA-1, -2, -3).
 Arcade, GTA V style: still quick and responsive, but each class feels like what it is.
 
+**2026-12-22:** steering and speed turned up again (players: "any turn past 30 mph is very hard"): `LAT_K` 1.6, `TURN_K` 1.45, `BIKE_LOCK`, `SPEED_K` 1.12, `ACC_K` 0.58. The bands in the bench were moved to match; the tables below are the older numbers. A sedan turns 90 degrees at 30 mph in 23 ft (was 33), a motorbike in 19 (was 29).
+
 ## How to measure
 
 `node tools/handling-bench.mjs` drives every wheeled type through the same tests on flat tarmac with

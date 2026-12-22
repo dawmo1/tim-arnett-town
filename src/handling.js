@@ -19,14 +19,16 @@
 // computer runs this; everyone else dead-reckons the car from its record, exactly as before.
 //
 // ---- The main tuning values (change these, then run node tools/handling-bench.mjs) ----
-export const ACC_K = 0.5;     // share of a type's T.acc used as the launch acceleration (m/s²) on the road
+export const ACC_K = 0.58;    // share of a type's T.acc used as the launch acceleration (m/s²) on the road
 export const TAPER = 0.5;     // acceleration at top speed = (1 - TAPER) x launch
 export const BRAKE_G = 1.0;   // braking scale (1 = the brakeOf numbers below)
-export const LAT_K = 1.05;     // sideways grip scale (1 = the latGOf numbers below)
-export const TAN_LOCK = 0.68; // tan of full steering lock: turning radius = wheelbase / TAN_LOCK at walking pace (0.57 felt slow: Dain 2026-12-21)
-export const TURN_K = 1.25;   // how much turn the wheel asks for, x each type's own T.turn
+export const LAT_K = 1.6;      // sideways grip scale (1 = the latGOf numbers below). 1.05 until 2026-12-22: "any turn past 30 mph is very hard"; above ~30 mph this is what holds the turn, not the steering
+export const SPEED_K = 1.12;  // top speed, x each type's T.max (cars, trucks and motorbikes; topOf)
+export const TAN_LOCK = 0.74; // tan of full steering lock: turning radius = wheelbase / TAN_LOCK at walking pace (0.57 felt slow: Dain 2026-12-21)
+export const BIKE_LOCK = 1.05; // the same for bikes and mopeds (they swing round tighter)
+export const TURN_K = 1.45;   // how much turn the wheel asks for, x each type's own T.turn
 export const STEER_GRIP = 1.12; // the soft cornering limit, x the tyres' sideways grip (under the 1.6 slide-killing force, so the car still goes where it points)
-export const CORNER_DRAG = 0.07; // speed lost at the sideways limit, as a share of the sideways acceleration
+export const CORNER_DRAG = 0.045; // speed lost at the sideways limit, as a share of the sideways acceleration
 export const CIRCLE = 0.5;    // share of the engine's pull the tyres lose when they're at the sideways limit
 export const COP_ACC = 1.2;   // police cars (police.js runs them through this too) get this much more pull
 export const COP_GRIP = 1.15; // and this much more sideways grip (they still brake for corners: cornerSpeed)
@@ -64,7 +66,7 @@ export function spec(T) {
     : T.bus ? 'bus' : T.tractor ? 'tractor' : heavy ? 'diesel' : T.police || T.limo || T.pickup ? 'v8' : 'car');
   const gears = T.gears || (T.ebike || scooter || eng === 'electric' ? 1 : bike || sporty || heavy ? 6 : T.muscle ? 4 : 5);
   const shift = T.shift || (sporty ? 0.12 : bike ? 0.1 : heavy ? 0.45 : T.muscle ? 0.22 : 0.25);
-  const vmax = T.max || 30;
+  const vmax = topOf(T);
   // gearing: first gear tops out at f1 × top speed, the rest spaced evenly (ratio r) up to just over the top speed
   const f1 = gears === 1 ? 1 : heavy ? 0.2 : bike ? 0.3 : sporty ? 0.3 : 0.28;
   const r = gears === 1 ? 1 : Math.pow(f1, 1 / (gears - 1));
@@ -87,6 +89,8 @@ export function latGOf(T) {
   const F = feel(T);
   return Math.max(0.45, (0.26 * (T.grip || 7) - 0.52) * (T.bike ? 0.85 : F.grip) * heavyK(T) * (T.suv || T.pickup ? 0.92 : 1)) * LAT_K;
 }
+// top speed, m/s (stock engine); e-bikes, farm machines and little electric carts keep their own
+export const topOf = (T) => (T.max || 30) * (T.ebike || T.farm || T.max < 16 ? 1 : SPEED_K);
 // launch acceleration, m/s² (stock engine)
 export const accOf = (T) => (T.acc || 10) * ACC_K;
 // per-type character: loose = rear grip left under power in a slide, grip = cornering grip, roll = body lean
@@ -114,7 +118,7 @@ export function driveCore(v, inp, dt, E) {
   v.burnout = grounded && thr > 0 && brk > 0 && Math.abs(vf) < 3;
   v.spool = tn.turbo ? clamp((v.spool || 0) + (thr && grounded ? dt * 1.4 : -dt * 3), 0, 1) : 0;
   const rig = v.trailer ? 0.6 : 1; // a semi pulling its trailer (trailer.js): slower to get going and to stop
-  const vmax = T.max * tn.max * (v.trailer ? 0.88 : 1);
+  const vmax = topOf(T) * tn.max * (v.trailer ? 0.88 : 1);
   if (v.burnout) vf *= Math.exp(-6 * dt);
   else if (grounded) {
     if (thr > 0) {
@@ -135,7 +139,7 @@ export function driveCore(v, inp, dt, E) {
   }
   // flat tyres: spikes burst all four (v.flat alone); shot ones are v.flats bits FL 1, FR 2, RL 4, RR 8 (carjack.js)
   const nFlat = v.flats ? ((v.flats & 1) + ((v.flats >> 1) & 1) + ((v.flats >> 2) & 1) + ((v.flats >> 3) & 1)) : v.flat ? 4 : 0;
-  if (nFlat) { vf = Math.min(vf, T.max * (1 - 0.14 * nFlat)); vr *= 1 + dt * 0.2 * nFlat; }
+  if (nFlat) { vf = Math.min(vf, topOf(T) * (1 - 0.14 * nFlat)); vr *= 1 + dt * 0.2 * nFlat; }
   const slipA = Math.atan2(vr, Math.abs(vf) + 0.5); // + = sliding to the car's right
   // the sideways limit (m/s²) here and now: weather, the suspension mod, grass
   const lat = latGOf(T) * G * E.skyGrip * tn.grip * (E.cop ? COP_GRIP : 1) * (v.rough && !T.offroad ? 0.8 : 1) * (nFlat ? 1 - 0.12 * nFlat : 1);
@@ -167,8 +171,8 @@ export function driveCore(v, inp, dt, E) {
   else if (alive && grounded) {
     const st = inp.steer || 0, dir = clamp(vf / 1.5, -1, 1);
     // what the steering asks: calmer with speed, and at walking pace no tighter than the wheelbase allows
-    let ask = spun ? 0 : Math.abs(st) * T.turn * TURN_K * (1 - 0.25 * Math.min(1, sp / T.max)) * (hb ? 1.6 : 1);
-    ask = Math.min(ask, (sp * TAN_LOCK) / S.wb * (hb ? 2.2 : 1));
+    let ask = spun ? 0 : Math.abs(st) * T.turn * TURN_K * (1 - 0.12 * Math.min(1, sp / T.max)) * (hb ? 1.6 : 1);
+    ask = Math.min(ask, (sp * (T.bike ? BIKE_LOCK : TAN_LOCK)) / S.wb * (hb ? 2.2 : 1));
     // what the tyres can carry: past it the nose runs wide (gently, a soft limit), unless the handbrake's on
     if (!hb && sp > 1) {
       const lim = (lat * STEER_GRIP * shift * (1 + 0.12 * loose)) / sp;

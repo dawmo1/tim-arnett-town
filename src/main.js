@@ -154,6 +154,8 @@ import * as ray from './raygun.js';
 import * as passive from './passive.js'; // passive mode (Phase 4): no player damage either way
 import * as scratch from './scratch.js'; // (the tickets you hold are part of the save)
 import { initScratchMenu, lottoItems } from './scratchmenu.js'; // scratch-off tickets: the gas stations' counters and the I menu
+import * as schoolzone from './schoolzone.js'; // no weapons round schools
+import * as yard from './yard.js'; // back-yard swings and trampolines
 import { initSnacks, snackItems, leaveCounter } from './snacks.js'; // gas stations and corner stores: snacks and drinks
 import * as imenu from './imenu.js'; // the interaction menu (I): inventory, wardrobe, vehicle, passive, crew, GPS, players
 import * as blocks from './blocks.js'; // players you blocked: their chat, texts and Instasnap posts hidden
@@ -435,7 +437,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyG' && !e.repeat && me.veh && me.veh.load && !me.seat && !me.dead) { if (Math.abs(me.veh.speed || 0) < 2) dropLoad(me.veh); else ui.flashPrompt('Stop to set it down'); } // the rollback's load off the deck
   else if (e.code === 'KeyG' && me.veh && me.veh.T.jet && !me.seat && !me.dead) { if (me.veh.air > 0) { me.veh.gear = me.veh.gear === 0 ? 1 : 0; fx.soundUi('click'); writeVeh(me.veh, true); } } // jet: landing gear up / down
   else if (e.code === 'KeyG' && me.veh && me.veh.T.name === 'Semi truck' && !me.seat && !me.dead && (trailer.hasTrailer(me.veh) || !stickies.length || trailer.droppedNear(me.veh.x, me.veh.z, 6).length)) { const n = trailer.useKey(me.veh); if (n) { ui.flashPrompt(n); writeVeh(me.veh, true); } } // Semi: drop / hook the trailer
-  else if (e.code === 'KeyG' && !me.dead && stickies.length) detonateStickies(); // sticky bombs you've placed (0.9.00)
+  else if (e.code === 'KeyG' && !me.dead && !inSchool && stickies.length) detonateStickies(); // sticky bombs you've placed (0.9.00)
   else if (e.code === 'KeyG' || e.code === 'KeyH') talk(e.code === 'KeyG');
   if (e.code === 'KeyC' && me.swim && !me.veh && !me.dead) swim.dive(me); // (held: swim down)
   else if (e.code === 'KeyC' && playing && !me.veh && !me.dead && !typing && !cover.active()) me.crouch = !me.crouch;
@@ -760,6 +762,7 @@ function edgeHaze(dt) {
 }
 function selectWeapon(i) {
   if (!me.owned.has(i)) return; // (0.9.00: bought at Arnett Arms)
+  if (inSchool && i !== 0) { ui.flashPrompt('No weapons in a school zone'); return; }
   if (i !== me.weapon) { lastWeapon = me.weapon; if (playing) { const w = WEAPONS[i]; fx.soundDraw(w.kind === 'gun' || w.launcher || w.flame ? Math.min(1, (w.force || 3) / 7) : null); } }
   me.weapon = i; me.reloadT = 0; if (me.spin) fx.soundSpin(0); me.spin = 0; refreshWeaponHud();
 }
@@ -2900,7 +2903,21 @@ function handPos() {
   const mz = muzzleOf(me.ch); if (mz) return { x: mz.x, y: mz.y, z: mz.z };
   return { x: me.x + Math.sin(me.h) * 0.6 - Math.cos(me.h) * 0.35, y: me.y + 1.35, z: me.z + Math.cos(me.h) * 0.6 + Math.sin(me.h) * 0.35 };
 }
+// In a school's circle (schoolzone.js): weapons away and kept away, in vehicles too; what you held comes back outside.
+let inSchool = null, schoolGun = 0, schoolT = 0;
+function schoolTick(dt) {
+  if (STORY || !net.online) { inSchool = null; return; }
+  if (inSchool && combatUntil) { combatUntil += dt * 1000; try { localStorage.setItem(CL_KEY, String(combatUntil)); } catch { /* private mode */ } } // (the combat clock stands still)
+  if (inSchool) { if (me.weapon !== 0) selectWeapon0(); if (me.veh) mouseDown = false; aiming = false; }
+  if ((schoolT -= dt) > 0) return; schoolT = 0.2;
+  const b = me.veh || me, z = !interior.room && !me.dead && (b.alt ?? 0) < 120 && b.y < W.groundHeight(b.x, b.z) + 120 ? schoolzone.at(b.x, b.z) : null;
+  if (!!z === !!inSchool) return;
+  if (z) { schoolGun = me.weapon; inSchool = z; if (me.weapon !== 0) selectWeapon0(); ui.addFeed(`School zone: ${z.name}. No weapons here`); }
+  else { inSchool = null; if (schoolGun && me.owned.has(schoolGun) && me.weapon === 0 && !me.dead) selectWeapon(schoolGun); schoolGun = 0; }
+}
+function selectWeapon0() { me.weapon = 0; me.reloadT = 0; if (me.spin) fx.soundSpin(0); me.spin = 0; refreshWeaponHud(); }
 function fire(w) {
+  if (inSchool && me.weapon !== 0) return;
   if (me.shield > 0) dropShield(); // shooting (or swinging) ends spawn protection
   if (w.melee) { me.cd = 0; if (!brawl.tryAttack()) melee(w); return; } // (combat.js paces the combo and buffers presses; people/brawl.js: a counter or a takedown first)
   me.cd = combat.nextShot(me.cd, w, lastDt);
@@ -3522,6 +3539,7 @@ function updateVehicles(dt, tSec, nowMs) {
 }
 
 function updatePlayer(dt) {
+  schoolTick(dt);
   const px = me.x, pz = me.z;
   voidTick(dt);
   if (me.ch.rag || me.dead || me.rag || me.enter) { combat.meleeCancel(); cover.leave(); }
@@ -3910,7 +3928,10 @@ brawl.initBrawl({
 // Your speed over the ground eases to what the keys ask for (me.gx, me.gz, m/s); in the air it's mostly kept. Space: a
 // short push, then up; a press just before landing or just after an edge still counts; holding it doesn't bounce.
 const ACCEL = 38, STOP = 48, AIR_ACC = 7, JUMP_V = 5.2, G_UP = 22, G_DOWN = 27, PUSH_T = 0.06;
+// Jumping tires you (Dain, 2026-12-22): about five in a row, then you have to catch your breath. me.jst 0..1; the yellow bar shows it.
+const JUMP_COST = 0.2, JUMP_REST = 0.7, JUMP_BACK = 5;
 function jumpKey(dt) {
+  if ((me.jstT = Math.max(0, (me.jstT || 0) - dt)) <= 0 && (me.jst ?? 1) < 1) me.jst = Math.min(1, me.jst + dt / JUMP_BACK); if (me.jst > 0.5) me.puffed = false;
   const sp = keys.has('Space');
   me.jumpBuf = sp && !me.spaceWas ? 0.15 : Math.max(0, (me.jumpBuf || 0) - dt); me.spaceWas = sp;
   me.landT = Math.max(0, (me.landT || 0) - dt);
@@ -3924,9 +3945,12 @@ function jumpStep(dt) {
   if (me.grounded) { me.sinceGround = 0; me.jumped = false; } else me.sinceGround = (me.sinceGround || 0) + dt;
   if (!(me.jumpBuf > 0) || me.move || me.landT > 0 || me.jumped || !(me.grounded || me.sinceGround < 0.1)) return;
   me.jumpBuf = 0;
-  if (!tryClimb()) { me.pushT = PUSH_T; me.vy = Math.max(0, me.vy); }
+  if (!tryClimb()) {
+    if (!yard.active() && adm.jump <= 1) { if (me.puffed || (me.jst ?? 1) < JUMP_COST) { if (!me.puffed) { me.puffed = true; fx.soundGasp?.(); } return; } me.jst = (me.jst ?? 1) - JUMP_COST; me.jstT = JUMP_REST; }
+    me.pushT = PUSH_T; me.vy = Math.max(0, me.vy); }
 }
 function footUpdate(dt, fwd, side) {
+  if (yard.active() && yard.update(dt, keys, fwd, side, camYaw)) { me.spaceWas = keys.has('Space'); return; }
   jumpKey(dt);
   if (me.move || anim.busy()) { me.gx = me.gz = 0; me.pushT = 0; }
   brawl.tickBrawl(dt); // a dodge / counter / takedown playing (people/brawl.js)
@@ -4473,6 +4497,7 @@ function useAtm() {
 function useStore() {
   if (me.dead || me.enter) return false;
   if (me.sitAt) { standUp_(); return true; }
+  if (yard.active()) return yard.use();
   if (interior.room?.own) { useHome(); return true; } // your own place (property.js)
   if (me.veh && !me.seat) { const pp = property.padNear(me.veh.x, me.veh.z); if (pp && pp.id !== padSkip && (!property.isHangar(pp) || me.veh.T.plane || me.veh.T.heli || me.veh.T.mil)) { storeCar(pp); return true; } } // pulled up at your garage
   if (!me.veh && !interior.room) { const pd = property.doorNear(me.x, me.z); if (pd) { atPropertyDoor(pd); return true; } }
@@ -4495,6 +4520,7 @@ function useStore() {
   if (!STORY && !me.veh && (robt.use() || loot.use(me))) return true; // an ATM with a gun out, a dragged-off ATM, the armored truck's doors, a fence (robtargets.js, robloot.js)
   if (useDealer(me) || biz.useDoor(me) || crewbiz.useDoor(me)) return true; // a backstreet dealer's menu (dealers.js), a business door (biz.js)
   // a street bench (unless a car is right there: E is for the car then)
+  if (!me.seat && !me.veh && yard.use()) return true;
   const bench = !me.veh && !me.seat && benchNear(me.x, me.z);
   if (bench && !nearestVehicle(1.0)) { me.sitAt = { x: bench.x - Math.sin(bench.h) * 0.12, z: bench.z - Math.cos(bench.h) * 0.12, h: bench.h, bench: bench.ref }; me.y = bench.y; me.vy = 0; anim.play('sit', 6, { loop: true }); return true; }
   const st = storeAt(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh ? 7 : 3.2);
@@ -4775,7 +4801,7 @@ function propertyHint() {
   if (me.veh) { const pp = !me.seat && property.padNear(me.veh.x, me.veh.z); return pp && pp.id !== padSkip && property.storableAt(pp, me.veh) && landed(me.veh) ? `Press <kbd>E</kbd> to park in your ${property.isHangar(pp) ? 'hangar' : 'garage'}` : ''; }
   const pd = !me.swim && property.doorNear(me.x, me.z);
   if (!pd && !me.swim) return biz.doorHint(me, null) || crewbiz.doorHint(me);
-  return !pd ? '' : property.isOwned(pd.id) ? 'Press <kbd>E</kbd> to enter' : inAt(pd).length ? 'Press <kbd>E</kbd> to ring the doorbell' : 'Press <kbd>E</kbd> to see the listing';
+  return !pd ? yard.hint() : property.isOwned(pd.id) ? 'Press <kbd>E</kbd> to enter' : inAt(pd).length ? 'Press <kbd>E</kbd> to ring the doorbell' : 'Press <kbd>E</kbd> to see the listing';
 }
 // sleep: health back and the game saved. The clock is shared online, so only alone (offline) do you sleep till morning
 function sleepHome() {
@@ -4859,7 +4885,7 @@ initPayouts({ db: roomDb, uid: () => net.uid, ready: () => profileReady, save: (
 initPoker({ name: () => me.name });
 let pokerChk = 0;
 setInterval(() => { if (net.online && profileReady && playing && !STORY && (pokerChk++ % 12 === 0)) recoverPoker().then((n) => { if (n) { ui.addFeed(`+$${n.toLocaleString('en-US')} in chips from the poker table`); saveNow(); } }).catch(() => {}); }, 45000);
-bounty.initBounty({ rulesP2: probeP2, noContract: (uid) => (crews.allowed(uid, 'contract') ? '' : crews.mate(uid) ? 'Your crew doesn\'t allow contracts on crewmates' : 'Your crew doesn\'t allow contracts on allies'), rules: probeRules, alive: () => playing && !me.dead, hiding: () => !!interior.room?.own || underMap() || passive.isOn(), db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
+bounty.initBounty({ rulesP2: probeP2, noContract: (uid) => (crews.allowed(uid, 'contract') ? '' : crews.mate(uid) ? 'Your crew doesn\'t allow contracts on crewmates' : 'Your crew doesn\'t allow contracts on allies'), rules: probeRules, alive: () => playing && !me.dead, hiding: () => !!interior.room?.own || underMap() || passive.isOn() || !!inSchool, db: roomDb, uid: () => net.uid, players: () => net.players, online: () => net.online, now: () => net.now(), myName: () => me.name, feed: (t) => ui.addFeed(t), text: (f, m) => phone.text(f, m), kill: (text) => sendEvent('kill', { text }), sound: () => fx.soundCash(), save: () => saveNow(),
   alert: (total, added) => { ui.announce('CONTRACT ON YOU', `${added < total ? `+$${added.toLocaleString('en-US')}: ` : ''}$${total.toLocaleString('en-US')} on your head. Stay alive ${bounty.SURVIVE / 60000} minutes and it's yours`, '#ff3b30'); fx.soundLock(true); },
   pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), posOf: (uid) => { const r = remotes.get(uid); return r && !r.dead ? { x: r.x, z: r.z } : null; } });
 // a car that came out of another player's garage (deliverCar: its id is 'a' + their uid + '_d...'), even before its record says whose
@@ -5473,6 +5499,7 @@ crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode).
   feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
 });
+yard.initYard({ scene, me, animate: (dt, air) => { myAct = air === undefined ? null : myAct; anim.holdProps(me.ch, myAct); animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), weapon: 'none', wmodel: null, speed: 0, air }); }, sound: (k, x, z, v = 0) => fx.soundThud(k === 'boing' ? 0.12 + v * 0.015 : 0.06, x, z) });
 initSnacks({ heal: (n) => { me.hp = Math.min(100, me.hp + n); }, eat: (kind) => eatIt(kind) });
 function eatIt(kind) { if (!me.veh && !me.dead) anim.play('eat', 3.2); void kind; }
 initScratchMenu({ dirty: markDirty, ready: () => profileReady, save: () => saveNow(), feed: (t) => ui.addFeed(t), flash: (t) => ui.flashPrompt(t), closeShop: () => closeShop() }); // scratch-off tickets (src/scratch.js)
@@ -5513,6 +5540,7 @@ const heistCtx = { // crew heists: the bank (src/heist.js) and the casino (src/c
 };
 heist.initHeist({ ...heistCtx, otherJob: () => cheist.running() });
 cheist.initCheist({ ...heistCtx, otherJob: () => heist.running() });
+ui.setSchoolZones(() => (net.online && !STORY ? schoolzone.all() : []));
 ui.setTurfSource(() => crews.turfMap(), () => net.online && !STORY && crews.online());
 initDms({ name: () => me.name, got: (uid, name, msg) => { const n = net.players[uid]?.n || name; if (playing) phone.playerText(uid, n, msg); pmsg.add(uid, n, msg, false); if (playing && phone.viewing(uid)) pmsg.read(uid); } }); // texts from other players (src/dms.js); kept in src/pmsg.js for the menu's Messages tab
 // Uncle Dale's alien easter egg (src/daleegg.js): his site's visitor counter, the landing site, the aliens, the raygun
@@ -5711,11 +5739,11 @@ function updateHud(dt, t) {
     if (combatUntil && Date.now() >= combatUntil) endCombat(); // (20 s without a hit: out of combat)
     passive.tick();
     ui.setCombat(inCombat() ? combatUntil - Date.now() : 0);
-    ui.setBounty(net.online && playing ? bounty.amount(net.uid) : 0, bounty.survivedLeft(), me.dead ? 'dead' : interior.room?.own ? 'inside' : '');
+    ui.setBounty(net.online && playing ? bounty.amount(net.uid) : 0, bounty.survivedLeft(), me.dead ? 'dead' : interior.room?.own ? 'inside' : inSchool ? 'school' : '');
     ui.setCrewHud(net.online && playing && !STORY ? crewbiz.hud(crews.hudState()) : null); // turf line, capture bar, war score (src/crews.js)
     ui.setArmor(me.armor);
     ui.setBreath((me.swim && swim.under() && !me.dead) || swim.breath() < 1 ? swim.breath() : null); // underwater: the breath meter takes the armor bar
-    ui.setSpecial(STORY && story.rage.on() && !me.veh && !me.swim ? story.rage.level() : me.veh ? (nitroOf(me.veh) ? me.veh.nitro ?? 1 : 0) : me.swim ? swim.stamina() : Math.max(drunk.lvl, drugs.loadLevel())); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot
+    ui.setSpecial(STORY && story.rage.on() && !me.veh && !me.swim ? story.rage.level() : me.veh ? (nitroOf(me.veh) ? me.veh.nitro ?? 1 : 0) : me.swim ? swim.stamina() : (me.jst ?? 1) < 0.99 ? me.jst : Math.max(drunk.lvl, drugs.loadLevel())); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot
     // drunk driving where a cop can see it: 1 star (same rule as assault: only counts if seen)
     if (me.veh && !me.seat && drunk.lvl > 0.6 && Math.abs(me.veh.speed) > 5 && wanted.stars === 0 && Math.random() < 0.1) crime('drunk', me.veh.x, me.veh.y, me.veh.z);
     if (wanted.stars >= 5 && !me.dead) { survive5 += 0.2; if (survive5 >= 60) goalDone('survive5'); } else survive5 = 0;
