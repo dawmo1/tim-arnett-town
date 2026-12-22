@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paintMaterial, GLASS, finishPaint, glassMaterial, carMat, carSpace } from './carmodel.js';
 import { paintMat, TYPES } from './vehicles.js';
+import { streetNitro } from './nitro.js';
 import * as fx from './fx.js';
 import { applyDecals } from './decals.js';
 import { censor, hateName } from './chatfilter.js';
@@ -69,7 +70,7 @@ function archGap(v, P, root) {
 // 0 = the factory livery, 1 = custom paint (paint.c1 / c2 / f / p as on a car).
 export const LIVERY = 'rims.s';
 export const liveryCustom = (v) => !!(v.T.mil && v.mods && v.mods.rims && v.mods.rims.s);
-export const newMods = (v) => ({ engine: 0, brakes: 0, suspension: 0, turbo: 0, armor: 0, bp: 0, nitro: 0, paint: { c1: v.color, c2: null, f: 0 }, rims: { s: 0, c: null }, tint: 0, neon: null, horn: 0, plate: '' });
+export const newMods = (v) => ({ engine: 0, brakes: 0, suspension: 0, turbo: 0, armor: 0, bp: 0, nitro: streetNitro(v), paint: { c1: v.color, c2: null, f: 0 }, rims: { s: 0, c: null }, tint: 0, neon: null, horn: 0, plate: '' });
 export const modsOf = (v) => (v.mods = { ...newMods(v), ...(v.mods || {}) });
 // damage the car takes (main.js damageVehicle multiplies by this): armor 5 = half
 export const armorMul = (v) => 1 - 0.1 * ((v.mods && v.mods.armor) || 0);
@@ -264,8 +265,8 @@ function applySpoiler(v, root, s, paint) {
 export function applyMods(v) {
   if (!v || !v.mods || !v.mesh) return;
   const m = modsOf(v), P = v.mesh.userData.parts; if (!P) return;
-  if (m.nitro && !v.T.nitroMul) v.T = { ...v.T, nitroMul: 2 }; // vehicles.js reads T.nitroMul
-  else if (!m.nitro && v.T.nitroMul && TYPES[v.ti] && !TYPES[v.ti].nitroMul) v.T = TYPES[v.ti]; // (the stock tank back: the plain type again)
+  if (m.nitro === 1 && !v.T.nitroMul) v.T = { ...v.T, nitroMul: 2 }; // vehicles.js reads T.nitroMul
+  else if (m.nitro !== 1 && v.T.nitroMul && TYPES[v.ti] && !TYPES[v.ti].nitroMul) v.T = TYPES[v.ti]; // (the stock tank back: the plain type again)
   const pt = m.paint || (m.paint = { c1: v.color, c2: null, f: 0 });
   const p1 = finishMat(pt.c1, pt.f || 0, pt.p), p2 = pt.c2 === null || pt.c2 === undefined ? null : finishMat(pt.c2, pt.f || 0, pt.p);
   const mil = !!v.T.mil, own = !mil || liveryCustom(v); // (military hardware: its factory livery until a custom one is bought)

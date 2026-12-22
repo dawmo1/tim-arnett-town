@@ -39,6 +39,7 @@ import { loadAssets, geometryOf } from './assets.js';
 import { animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, carWet, warmCarType, carTypeCount, typeReady, loadRest } from './carmodel.js';
 import { updateOccupants, emptyCar, driverOf } from './occupants.js';
 import * as jack from './jack.js'; // the way to a car's door, and pulling the driver out of it
+import { initNitro, updateNitro, nitroOf } from './nitro.js';
 import { initCarLights, updateCarLights, wetUniform } from './carlights.js';
 import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, setFloorFn, setStaggerFns, carHit, fallNet } from './ragdoll.js';
 import { findLedge } from './people/ledge.js';
@@ -334,7 +335,7 @@ initEconomy(scene, { saved: () => markDirty(),
 const enginesReady = Promise.all([
   initPhysics().catch((e) => console.warn('physics unavailable', e)),
 ]);
-initCarLights(scene);
+initCarLights(scene); initNitro(scene);
 const vehicles = createAllVehicles(scene, []);
 initFarCars(scene);
 await Promise.race([document.fonts.load('16px "Pricedown Bl"'), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}); // the map labels use it
@@ -1672,7 +1673,7 @@ function syncState(s, fastArr) {
 function vehBits(v) {
   const mine = v === me.veh, fwd = keys.has('KeyS') || keys.has('ArrowDown');
   const braking = mine ? (fwd && v.speed > 0.5) || (keys.has('Space') && !v.needsHotwire) : false, reversing = mine && v.speed < -0.4;
-  return (v.sirenOn ? 1 : 0) | (braking ? 2 : 0) | (reversing ? 4 : 0) | (v.doorOpen ? 8 : 0) | (v.flat ? 16 : 0) | (v.brokenHead ? 32 : 0) | (v.brokenTail ? 64 : 0) | (mine && v.T.ebike && (keys.has('KeyW') || keys.has('ArrowUp')) ? 128 : 0) | cj.bits(v) | mil.bits(v) | trailer.bits(v) | driveBits(v); // 128: pedalling; 256 up: carjack.js; 1 << 18 up: military.js; 1 << 24 up: driveBits
+  return (v.sirenOn ? 1 : 0) | (braking ? 2 : 0) | (reversing ? 4 : 0) | (v.doorOpen ? 8 : 0) | (v.flat ? 16 : 0) | (v.brokenHead ? 32 : 0) | (v.brokenTail ? 64 : 0) | (mine && v.T.ebike && (keys.has('KeyW') || keys.has('ArrowUp')) ? 128 : 0) | cj.bits(v) | mil.bits(v) | trailer.bits(v) | driveBits(v) | (v.boosting && !v.T.jet ? NITRO_BIT : 0); // 128: pedalling; 256 up: carjack.js; 1 << 18 up: military.js; 1 << 24 up: driveBits
 }
 // how it's being driven, for the other screens (2026-12-08): the gear (bits 24-26, 7 = reverse: their engine note
 // shifts with it), sliding or spinning its wheels (27: skid marks and smoke there too), and a bike's wheelie (28-30)
@@ -1681,7 +1682,8 @@ function driveBits(v) {
   const g = v.gearN === -1 ? 7 : Math.max(0, Math.min(6, v.gearN || 0)), slide = (v.slip || 0) > 5 || v.burnout || (v.spin || 0) > 0.5;
   return (g << 24) | (slide ? 1 << 27 : 0) | (v.T.bike ? Math.max(0, Math.min(7, Math.round((v.wh || 0) / 0.2))) << 28 : 0);
 }
-function applyDriveBits(v, l) { const g = (l >> 24) & 7; v.netGear = g === 7 ? -1 : g; v.netSlide = !!(l & (1 << 27)); v.netWh = ((l >> 28) & 7) * 0.2; }
+const NITRO_BIT = 1 << 18; // (the jet's gear uses this bit on a jet: military.js)
+function applyDriveBits(v, l) { v.netBoost = !v.T.jet && !!(l & NITRO_BIT) && !!v.driver; const g = (l >> 24) & 7; v.netGear = g === 7 ? -1 : g; v.netSlide = !!(l & (1 << 27)); v.netWh = ((l >> 28) & 7) * 0.2; }
 function resetVehicle(v) {
   if (me.veh === v) return;
   if (v.fst?.cell && (v.localSim || v.driver === net.uid || !v.driver)) dropVehFast(v.fst.cell, v.id);
@@ -3498,7 +3500,9 @@ function updateVehicles(dt, tSec, nowMs) {
       v.tilt = (v.tilt || 0) + (clamp(-Math.atan2((v.w || 0) * (v.speed || 0), 9.8) * 0.9, -0.65, 0.65) - (v.tilt || 0)) * Math.min(1, dt * 6);
       v.wh = (v.wh || 0) + ((v.netWh || 0) - (v.wh || 0)) * Math.min(1, dt * 8);
     }
-    body.rotation.z = v.T.bike ? (v.driver ? v.tilt : v.dock ? 0 : 0.3) : v.T.boat ? v.tilt || 0 : 0;
+    const npcRide = v.T.bike && !v.driver && (v.mode === 'traffic' || v.mode === 'service' || v.npcDriver); // (townspeople's bikes: they rode along leaned over on the side stand)
+    if (npcRide && dt > 0) { const w = clamp(angDiff(v.leanH ?? v.h, v.h) / dt, -2.5, 2.5); v.leanH = v.h; v.tilt = (v.tilt || 0) + (clamp(-Math.atan2(w * (v.speed || 0), 9.8), -0.55, 0.55) - (v.tilt || 0)) * Math.min(1, dt * 5); }
+    body.rotation.z = v.T.bike ? (v.driver || npcRide ? v.tilt || 0 : v.dock ? 0 : 0.3) : v.T.boat ? v.tilt || 0 : 0;
     body.rotation.x = v.T.boat || v.T.heli ? v.pitch || 0 : v.air > 0.05 ? clamp(-(v.vy || 0) * 0.025, -0.35, 0.35) + (v.gp || 0) : v.gp || 0;
     if (v.T.bike) { // a wheelie (or a stoppie) pivots on the back (front) wheel
       const p = v.driver ? v.wh || 0 : 0, piv = (p >= 0 ? -1 : 1) * v.T.len * 0.32;
@@ -4212,7 +4216,8 @@ function driveUpdate(dt, fwd, side) {
   if (!v.flat && !v.mods?.bp && !v.T.boat && !v.T.heli && !v.T.mil && police.spikesHit(v)) { v.flat = true; fx.sparks(v.x, v.y + 0.3, v.z, 14); fx.soundPop(v.x, v.z); ui.flashPrompt('Tyres blown'); }
   if (!me.seat && chase.pitCheck(v, dt, wanted.stars, net.uid)) { fx.soundCrunch(1.2); fx.sparks(v.x, v.y + 0.5, v.z, 10); } // (a cruiser at the rear quarter spun us: chase.js)
   if (v.flat && Math.abs(v.speed) > 4 && Math.random() < dt * 8) fx.sparks(v.x - Math.sin(v.h) * v.T.len * 0.35, v.y + 0.1, v.z - Math.cos(v.h) * v.T.len * 0.35, 2);
-  if (v.boosting) { fx.sparks(v.x - Math.sin(v.h) * v.T.len / 2, v.y + 0.4, v.z - Math.cos(v.h) * v.T.len / 2, 2, -Math.sin(v.h), -Math.cos(v.h)); if (!v.boostSnd) { fx.soundNitro(); v.boostSnd = true; } } else v.boostSnd = false;
+  if (v.boosting) { if (!v.boostSnd) { fx.soundNitro(); v.boostSnd = true; vfx.exhaustPuff(v); } } // (the flames: nitro.js)
+  else v.boostSnd = false;
   const wallHit = v.hit;
   if (wallHit) { crashFx(v, wallHit); if (imp > 6) damageZone(v, wallHit.cp[0], wallHit.cp[1], imp, wallHit.ly); }
   hitByCar(v); // mailboxes, hydrants, poles...
@@ -5710,7 +5715,7 @@ function updateHud(dt, t) {
     ui.setCrewHud(net.online && playing && !STORY ? crewbiz.hud(crews.hudState()) : null); // turf line, capture bar, war score (src/crews.js)
     ui.setArmor(me.armor);
     ui.setBreath((me.swim && swim.under() && !me.dead) || swim.breath() < 1 ? swim.breath() : null); // underwater: the breath meter takes the armor bar
-    ui.setSpecial(STORY && story.rage.on() && !me.veh && !me.swim ? story.rage.level() : me.veh ? me.veh.nitro ?? 1 : me.swim ? swim.stamina() : Math.max(drunk.lvl, drugs.loadLevel())); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot
+    ui.setSpecial(STORY && story.rage.on() && !me.veh && !me.swim ? story.rage.level() : me.veh ? (nitroOf(me.veh) ? me.veh.nitro ?? 1 : 0) : me.swim ? swim.stamina() : Math.max(drunk.lvl, drugs.loadLevel())); // yellow bar: nitro while driving, swimming stamina, drunkenness on foot
     // drunk driving where a cop can see it: 1 star (same rule as assault: only counts if seen)
     if (me.veh && !me.seat && drunk.lvl > 0.6 && Math.abs(me.veh.speed) > 5 && wanted.stars === 0 && Math.random() < 0.1) crime('drunk', me.veh.x, me.veh.y, me.veh.z);
     if (wanted.stars >= 5 && !me.dead) { survive5 += 0.2; if (survive5 >= 60) goalDone('survive5'); } else survive5 = 0;
@@ -5791,7 +5796,9 @@ function updateLamps(n, t) {
   for (const v of vehicles) if (!lit.has(v)) setCarLamps(v, false, false);
   for (const u of police.cops.values()) if (u.kind < 2 && !police.isDown(u)) { lampList.push({ v: u.v, on: on && !u.parked, braking: Math.abs(u.v.speed || 0) < 0.5, reversing: (u.v.speed || 0) < -0.4, signal: 0, bar: chase && !!u.target }); setCarLamps(u.v, on && !u.parked, Math.abs(u.v.speed || 0) < 0.5, (u.v.speed || 0) < -0.4); }
   updateCarLights(lampList, camera.position, Math.max(n, weather.rain * 0.5, weather.fog * 0.5), me.veh, t);
+  updateNitro(vehicles, camera.position, n, Math.min(0.05, Math.max(0, t - nitroT)), t); nitroT = t;
 }
+let nitroT = 0;
 
 // Drivers and passengers of the cars around the camera (traffic, cops, ambulances, fire trucks).
 const seatList = [];

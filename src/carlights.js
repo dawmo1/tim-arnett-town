@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import * as W from './world.js';
 
 const MAX_FLARES = 900, MAX_POOLS = 90, MAX_STREAKS = 300;
-let scene, flares, glows, pools, streaks, spots = [], bars = [], quality = 'medium';
+let scene, flares, pools, streaks, spots = [], bars = [], quality = 'medium';
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
 const up = new THREE.Vector3(0, 1, 0);
 
@@ -20,44 +20,34 @@ function radialTex(size, stops) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t;
 }
 
-// flare: hot core + soft halo + a faint horizontal streak (anamorphic glare)
-function flareTex() {
-  const n = 128, c = document.createElement('canvas'); c.width = c.height = n;
-  const g = c.getContext('2d');
-  let gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
-  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.08, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.22, 'rgba(255,255,255,0.35)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.08)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, n, n);
-  gr = g.createLinearGradient(0, 0, n, 0);
-  gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(0, n / 2 - 1.5, n, 3);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t;
-}
-
-const flareMat = (map) => new THREE.ShaderMaterial({
+// A lamp's glow follows its lens: strongest right at the glass and falling off smoothly with the distance from the lens's
+// own outline, to nothing at the edge of the quad. (2026-12-22: it was a round picture with a white-hot disc in the middle
+// and a line through it, drawn 0.4 m in front of the car: balls floating before the lamps, and white lines flicking across
+// the road whenever a car's headlights swung past.) The instance's x / y / z scales are the lens's half width, half height
+// and how far the glow reaches; +100 on z marks a lamp seen from all sides (light bars, aircraft lights).
+const flareMat = () => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-  uniforms: { map: { value: map } },
   vertexShader: `
-    varying vec2 vUv; varying vec3 vCol; varying float vA;
+    varying vec2 vP; varying vec2 vH; varying float vR; varying vec3 vCol;
     void main() {
-      vUv = uv;
-      vec4 c = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-      vec3 fwd = normalize(mat3(modelMatrix * instanceMatrix) * vec3(0.0, 0.0, 1.0));
-      float size = length(instanceMatrix[0].xyz);
+      mat4 M = modelMatrix * instanceMatrix; vec4 c = M * vec4(0.0, 0.0, 0.0, 1.0);
+      float reach = length(M[2].xyz), omni = step(50.0, reach); reach -= omni * 100.0;
       vec3 toCam = cameraPosition - c.xyz; float d = length(toCam);
-      float face = dot(fwd, toCam / d);
-      float omni = clamp(length(instanceMatrix[1].xyz) - 1.0, 0.0, 1.0); // y-scale > 1 marks light bars (seen from all sides)
-      float k = mix(smoothstep(-0.15, 0.85, face), 1.0, omni);
-      vCol = instanceColor; vA = k;
-      // grow a little with distance so far lamps still read as points of light
-      float sz = size * (0.3 + 0.7 * k) * (1.0 + clamp(d / 90.0, 0.0, 2.0));
-      vec4 mv = viewMatrix * c;
-      mv.xyz += normalize(-mv.xyz) * 0.4; // nudge toward the camera so the lamp's own body doesn't hide it
-      mv.xy += position.xy * sz;
-      gl_Position = projectionMatrix * mv;
+      float k = mix(smoothstep(0.02, 0.62, dot(normalize(M[2].xyz), toCam / d)), 1.0, omni);
+      reach *= (0.55 + 0.45 * k) * (1.0 + clamp((d - 12.0) / 70.0, 0.0, 3.0)); // (far lamps still read as points of light)
+      vec2 ax = (viewMatrix * vec4(M[0].xyz, 0.0)).xy, ay = (viewMatrix * vec4(M[1].xyz, 0.0)).xy; // the lens as it's seen from here
+      vH = vec2(max(length(ax), 0.012), max(length(ay), 0.012)); vec2 dx = length(ax) > 0.004 ? normalize(ax) : vec2(1.0, 0.0), dy = vec2(-dx.y, dx.x);
+      vP = position.xy * 2.0 * (vH + reach); vR = reach; vCol = instanceColor * k;
+      vec4 mv = viewMatrix * c; vec4 near = projectionMatrix * vec4(mv.xyz + normalize(-mv.xyz) * min(0.3, d * 0.5), 1.0);
+      mv.xy += dx * vP.x + dy * vP.y; gl_Position = projectionMatrix * mv;
+      gl_Position.z = near.z / near.w * gl_Position.w; // (the depth of a point just before the lens: its own trim doesn't cut the glow in half)
     }`,
   fragmentShader: `
-    uniform sampler2D map; varying vec2 vUv; varying vec3 vCol; varying float vA;
-    void main() { float a = texture2D(map, vUv).r * vA; if (a < 0.004) discard; gl_FragColor = vec4(vCol * a, a);
+    varying vec2 vP; varying vec2 vH; varying float vR; varying vec3 vCol;
+    void main() {
+      float rr = min(vH.x, vH.y) * 0.8, d = length(max(abs(vP) - vH + rr, 0.0)) - rr;
+      float a = 1.0 - clamp(d / vR, 0.0, 1.0); a = a * a * a; if (a < 0.004) discard;
+      gl_FragColor = vec4(vCol * a, a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -111,14 +101,12 @@ export function makeStreakMesh(count, tint = null) {
 
 export function initCarLights(s0) {
   scene = s0;
-  const mk = (map) => {
-    const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), flareMat(map), MAX_FLARES);
+  const mk = () => {
+    const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), flareMat(), MAX_FLARES);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_FLARES * 3), 3);
     m.frustumCulled = false; m.count = 0; m.renderOrder = 5; m.userData.n = 0; scene.add(m); return m;
   };
-  flares = mk(flareTex());
-  // tail, brake, reverse and signal lamps: a tight glow hugging the lens (no halo, no streak); the lit lens does the rest
-  glows = mk(radialTex(64, [[0, 1], [0.12, 0.85], [0.3, 0.25], [0.55, 0.04], [1, 0]]));
+  flares = mk();
   // pool of light on the road: long soft oval, brighter near the car
   const pt = radialTex(128, [[0, 0.9], [0.35, 0.45], [0.7, 0.12], [1, 0]]);
   const pg = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -168,26 +156,27 @@ export function lampsOf(v) {
 }
 
 let np = 0, ns = 0;
-function flare(mesh, lx, ly, lz, back, size, r, g, b, omni = false, im = flares) {
-  const n = im.userData.n; if (n >= MAX_FLARES) return;
-  p.set(lx, ly, lz).applyMatrix4(mesh.matrixWorld);
+// h: the lamp [x, y, z, half width, half height] (carmodel.js measures the lens); reach: how far the glow spreads (m)
+function flare(mesh, h, back, reach, r, g, b, omni = false) {
+  const n = flares.userData.n; if (n >= MAX_FLARES) return;
+  p.set(h[0], h[1], h[2]).applyMatrix4(mesh.matrixWorld);
   q.setFromRotationMatrix(mesh.matrixWorld); if (back) q.multiply(flipY);
-  s.set(size, omni ? 2 : 1, size);
-  m4.compose(p, q, s); im.setMatrixAt(n, m4);
-  col.setRGB(r, g, b); im.setColorAt(n, col); im.userData.n = n + 1;
+  s.set(omni ? 0.03 : h[3] || 0.07, omni ? 0.03 : h[4] || 0.05, omni ? reach + 100 : reach);
+  m4.compose(p, q, s); flares.setMatrixAt(n, m4);
+  col.setRGB(r, g, b); flares.setColorAt(n, col); flares.userData.n = n + 1;
 }
-const glow = (mesh, lx, ly, lz, back, size, r, g, b) => flare(mesh, lx, ly, lz, back, size, r, g, b, false, glows);
 function streak(mesh, v, h, r, g, b) {
   if (ns >= MAX_STREAKS) return;
   p.set(h[0], h[1], h[2]).applyMatrix4(mesh.matrixWorld); p.y = v.y + 0.05;
   m4.makeScale(0.55, 1, 7); m4.setPosition(p); streaks.setMatrixAt(ns, m4);
   col.setRGB(r, g, b); streaks.setColorAt(ns++, col);
 }
+const sig = [0, 0, 0, 0, 0];
 const flipY = new THREE.Quaternion().setFromAxisAngle(up, Math.PI);
 
 // cars: [{ v, on, braking, reversing, signal, bar }], camPos: camera position, night 0..1, mine: your vehicle
 export function updateCarLights(cars, camPos, night, mine, t) {
-  flares.userData.n = glows.userData.n = 0; np = 0; ns = 0;
+  flares.userData.n = 0; np = 0; ns = 0;
   const blink = Math.floor(t * 2.6) % 2 === 0, flash = Math.floor(t * 7) % 2;
   const lit = night > 0.05;
   const cand = [];
@@ -199,33 +188,33 @@ export function updateCarLights(cars, camPos, night, mine, t) {
     mesh.updateWorldMatrix(false, false); // (the car's own matrix: updateMatrixWorld() went through all ~160 parts of every lit car, every frame)
     const L = lampsOf(v), sz = L.size, on = c.on;
     if (on && wetUniform.value > 0.02 && d2 < 120 * 120) for (const h of L.head) streak(mesh, v, h, 0.6 * (0.3 + night), 0.56 * (0.3 + night), 0.46 * (0.3 + night));
-    const hc = headCol(v), hk = 0.33 + night * 0.3;
-    if (on && !v.brokenHead) for (const h of L.head) flare(mesh, h[0], h[1], h[2], false, sz * (0.28 + night * 0.27), hk * hc[0], hk * hc[1], hk * hc[2]);
+    const hc = headCol(v), hk = 0.3 + night * 0.25;
+    if (on && !v.brokenHead) for (const h of L.head) {
+      flare(mesh, h, false, 0.13 + night * 0.12, hk * hc[0], hk * hc[1], hk * hc[2]);
+      if (night > 0.2) flare(mesh, h, false, 0.62 * sz, 0.11 * night * hc[0], 0.11 * night * hc[1], 0.11 * night * hc[2]); // the wide, faint glare of a lamp shining at you
+    }
     const tailK = v.brokenTail ? 0 : (on ? 0.35 + night * 0.4 : 0) + (c.braking ? 0.9 : 0);
     if (tailK > 0.6 && wetUniform.value > 0.02 && d2 < 90 * 90) for (const h of L.tail) streak(mesh, v, h, 0.8 * tailK, 0.03, 0.02);
-    // small and tight, dimmer by day (the lens itself glows; braking brightens it, see setCarLamps)
-    const tk = c.braking ? 0.5 + night * 0.4 : 0.22 + night * 0.33;
-    if (tailK > 0) for (const h of L.tail) glow(mesh, h[0], h[1], h[2], true, sz * (c.braking ? 0.17 + night * 0.12 : 0.12 + night * 0.1), tk, 0.03 * tk, 0.02 * tk);
-    if (c.reversing) for (const h of L.tail) glow(mesh, h[0] * 0.6, h[1], h[2], true, sz * (0.13 + night * 0.09), 0.45 + night * 0.35, 0.45 + night * 0.35, 0.42 + night * 0.32);
+    // (the lens itself glows, see setCarLamps; this is only the light spilling past its edge)
+    const tk = c.braking ? 0.34 + night * 0.26 : 0.12 + night * 0.16;
+    if (tailK > 0) for (const h of L.tail) flare(mesh, h, true, c.braking ? 0.14 + night * 0.16 : 0.08 + night * 0.12, tk, 0.03 * tk, 0.02 * tk);
+    if (c.reversing) for (const h of L.rev || L.tail) flare(mesh, h, true, 0.1 + night * 0.1, 0.3 + night * 0.2, 0.3 + night * 0.2, 0.28 + night * 0.19);
     if (c.signal && blink) {
       const side = c.signal === 2 ? 0 : c.signal > 0 ? -1 : 1; // + = right turn; car-local +x is the left side; 2 = hazards
-      const sk = 0.6 + night * 0.4, ss = sz * (0.15 + night * 0.08);
-      for (const h of L.head) if (!side || Math.sign(h[0]) === side) glow(mesh, h[0] + side * 0.12, h[1] - 0.08, h[2], false, ss, 1 * sk, 0.48 * sk, 0.04 * sk);
-      for (const h of L.tail) if (!side || Math.sign(h[0]) === side) glow(mesh, h[0] + side * 0.12, h[1] + 0.06, h[2], true, ss, 1 * sk, 0.48 * sk, 0.04 * sk);
+      const sk = 0.55 + night * 0.2, ss = 0.1 + night * 0.08;
+      for (const [A, back] of [[L.head, false], [L.tail, true]]) for (const h of A) if (!side || Math.sign(h[0]) === side) { const o = Math.sign(h[0]) * (h[3] || 0.07) * 0.75; sig[0] = h[0] + o; sig[1] = h[1]; sig[2] = h[2]; sig[3] = Math.min(0.045, (h[3] || 0.07) * 0.4); sig[4] = Math.min(0.045, h[4] || 0.04); flare(mesh, sig, back, ss, sk, 0.42 * sk, 0.03 * sk); } // (the outer end of the lamp)
     }
     if (c.bar && L.bar) {
-      // tight lamp glows (seen from all sides), not big halos: up close those read as floating bubbles
-      flare(mesh, L.bar[0][0], L.bar[0][1], L.bar[0][2], false, 0.5, flash ? 1.3 : 0.1, flash ? 0.05 : 0.01, flash ? 0.07 : 0.01, true, glows);
-      flare(mesh, L.bar[1][0], L.bar[1][1], L.bar[1][2], false, 0.5, flash ? 0.05 : 0.1, flash ? 0.14 : 0.2, flash ? 0.36 : 1.4, true, glows);
+      const bk = 0.75 + night * 0.35;
+      flare(mesh, L.bar[0], false, 0.32, flash ? 1.1 * bk : 0.06, flash ? 0.04 : 0.01, flash ? 0.05 : 0.01, true);
+      flare(mesh, L.bar[1], false, 0.32, flash ? 0.02 : 0.08 * bk, flash ? 0.03 : 0.17 * bk, flash ? 0.08 : 1.2 * bk, true);
     }
     // aircraft: nav lights (steady, seen from all sides), a red anti-collision beacon and white wingtip strobes
     if (L.nav) {
-      const nk = 0.35 + night * 0.65, ph = (t + (v.id ? v.id.length * 0.37 : 0)) % 1.3;
-      // (small: real nav lights are bulbs, not balls; a little bigger with distance so they still read as points)
-      const far = Math.min(1, Math.sqrt(d2) / 160), ns = 0.16 + night * 0.08 + far * 0.35;
-      for (const n of L.nav) flare(mesh, n[0], n[1], n[2], false, ns, n[3] * nk, n[4] * nk, n[5] * nk, true, glows);
-      if (L.beacon && ph < 0.12) for (const b of L.beacon) flare(mesh, b[0], b[1], b[2], false, ns * 1.3, 1.4, 0.05, 0.03, true, glows);
-      if (L.strobe && ((ph > 0.55 && ph < 0.62) || (ph > 0.7 && ph < 0.77))) for (const b of L.strobe) flare(mesh, b[0], b[1], b[2], false, ns * 2.2, 1.6, 1.6, 1.7, true, flares);
+      const nk = 0.35 + night * 0.5, ph = (t + (v.id ? v.id.length * 0.37 : 0)) % 1.3;
+      for (const n of L.nav) flare(mesh, n, false, 0.12 + night * 0.06, n[3] * nk, n[4] * nk, n[5] * nk, true);
+      if (L.beacon && ph < 0.12) for (const b of L.beacon) flare(mesh, b, false, 0.24, 1.1, 0.05, 0.03, true);
+      if (L.strobe && ((ph > 0.55 && ph < 0.62) || (ph > 0.7 && ph < 0.77))) for (const b of L.strobe) flare(mesh, b, false, 0.34, 1.2, 1.2, 1.3, true);
     }
     if (on && lit) cand.push({ c, v, d2, mine: v === mine });
   }
@@ -273,7 +262,7 @@ export function updateCarLights(cars, camPos, night, mine, t) {
     l.color.setHex(red ? 0xff1a2a : 0x2a5bff);
     l.intensity = 35 + night * 130;
   }
-  for (const im of [flares, glows]) { im.count = im.userData.n; im.instanceMatrix.needsUpdate = true; if (im.count) im.instanceColor.needsUpdate = true; }
+  for (const im of [flares]) { im.count = im.userData.n; im.instanceMatrix.needsUpdate = true; if (im.count) im.instanceColor.needsUpdate = true; }
   pools.count = np; pools.instanceMatrix.needsUpdate = true; if (np) pools.instanceColor.needsUpdate = true;
   streaks.count = ns; streaks.instanceMatrix.needsUpdate = true; if (ns) streaks.instanceColor.needsUpdate = true;
   pools.material.opacity = Math.min(1, night * 0.42); // two ovals overlap in the middle, so each is a bit fainter

@@ -1093,6 +1093,7 @@ export function buildCarMesh(ti, color, opts = {}) {
     g.userData.lights = [{ color: { setHex() {} } }, { color: { setHex() {} } }]; // the old light-bar API (now drawn by carlights.js)
     parts.lamps.bar = [[0.35, y, z], [-0.35, y, z]];
   }
+  if (key !== 'monster') lensBoxes(root, parts, key);
   // a stand-in for the old "driver head" (people are seated in cars by main.js now)
   const head = new THREE.Object3D(); head.visible = false; body.add(head);
   g.userData.driverHead = head;
@@ -1101,8 +1102,29 @@ export function buildCarMesh(ti, color, opts = {}) {
   parts.room = archRoom.get(key) ?? Infinity; // (carmods: how low the suspension can go; animateWheels: how far a bump pushes a wheel up)
   g.userData.body = body;
   g.userData.parts = parts;
-  g.userData.lamps = { head: parts.lamps.head, tail: parts.lamps.tail, bar: parts.lamps.bar || null, size: ti === 4 || ti === 5 || ['dirtbike', 'atv', 'golfcart', 'jetski', 'gokart', 'cruiser', 'sportbike', 'keitruck'].includes(key) ? 0.9 : 1.25 };
+  g.userData.lamps = { head: parts.lamps.head, tail: parts.lamps.tail, rev: parts.lamps.rev || null, bar: parts.lamps.bar || null, size: ti === 4 || ti === 5 || ['dirtbike', 'atv', 'golfcart', 'jetski', 'gokart', 'cruiser', 'sportbike', 'keitruck'].includes(key) ? 0.9 : 1.25 };
   return g;
+}
+// Where each lamp's glass really is and how big: the lamp empties are only roughly there. Every lamp becomes
+// [x, y, z of its face, half width, half height], measured once per type; the reverse lamps get spots of their own.
+const lensCache = new Map();
+function lensBoxes(root, parts, key) {
+  let C = lensCache.get(key);
+  if (!C) {
+    C = {}; root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(), m = new THREE.Matrix4(), p = new THREE.Vector3(), P = {};
+    for (const [o, kind] of parts.lampMeshes) { const a = o.geometry?.attributes.position; if (!a) continue; m.multiplyMatrices(inv, o.matrixWorld); const L = P[kind] || (P[kind] = []); for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(m); L.push([p.x, p.y, p.z]); } }
+    const box = (pts, back) => { let a = 9, b = -9, c = 9, d = -9, z = back ? 99 : -99; for (const [x, y, w] of pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); d = Math.max(d, y); z = back ? Math.min(z, w) : Math.max(z, w); } return [(a + b) / 2, (c + d) / 2, z, Math.min(0.45, (b - a) / 2), Math.min(0.25, (d - c) / 2)]; };
+    for (const kind of ['head', 'tail']) {
+      const A = parts.lamps[kind], pts = P[kind]; if (!pts) continue;
+      C[kind] = A.map((l) => { // the glass nearest this lamp (a strip right across the car is split between the two)
+        const near = pts.filter((q) => Math.abs(q[2] - l[2]) < 0.45 && Math.abs(q[1] - l[1]) < 0.3 && Math.abs(q[0] - l[0]) < 0.5 && A.every((o) => o === l || Math.hypot(q[0] - l[0], q[1] - l[1]) <= Math.hypot(q[0] - o[0], q[1] - o[1])));
+        return near.length > 2 ? box(near, kind === 'tail') : l;
+      });
+    }
+    if (P.rev) { const l = P.rev.filter((q) => q[0] > 0.02), r = P.rev.filter((q) => q[0] < -0.02); C.rev = [l, r].filter((q) => q.length > 2).map((q) => box(q, true)); if (!C.rev.length) C.rev = null; }
+    lensCache.set(key, C);
+  }
+  if (C.head) parts.lamps.head = C.head; if (C.tail) parts.lamps.tail = C.tail; if (C.rev) parts.lamps.rev = C.rev;
 }
 // The car files mark every material double-sided (cars.py's panels are single sheets: a wing, a door skin, a bed
 // side, the inside of a wheel arch), but the game swaps them for its own materials, which drew one side only, so a

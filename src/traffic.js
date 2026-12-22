@@ -666,7 +666,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     v.braking = ag.speed < 0.4 || ag.speed < (v.speed || 0) - dt * 1.2;
     ag.sigT = Math.max(0, ag.sigT - dt);
     v.signal = ag.hazard ? 2 : ag.stopAt !== undefined ? 1 : ag.next && !ag.next.uturn && Math.abs(ag.next.turn) > 0.5 && (ag.phase === 'turn' || ag.e.len - ag.s < 45) ? Math.sign(ag.next.turn) : ag.sigT > 0 ? ag.sigD : ag.passT > 0 ? -1 : 0;
-    v.x = x; v.z = z; v.h += angDiff(v.h, h) * Math.min(1, dt * 10); v.speed = ag.speed;
+    v.x = x; v.z = z; v.h += angDiff(v.h, h) * Math.min(1, dt * (v.T.bike ? 6 : 10)); v.speed = ag.speed;
     v.y = W.groundHeight(x, z, hy);
     { const gi = gIdx.get(v); if (gi !== undefined) gSync(gi, v); } // (the look-ahead arrays: where it is now)
     alignToGround(v, dt);

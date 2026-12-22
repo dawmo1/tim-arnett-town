@@ -52,7 +52,7 @@ The full list, grouped, is in the game under **Settings → Controls**. The basi
 | Key | Does |
 |---|---|
 | WASD, mouse | Move / drive, look and aim |
-| Shift / Space | Sprint (nitro in a car) / jump, climb (handbrake in a car) |
+| Shift / Space | Sprint (nitro in a car that has a kit) / jump, climb (handbrake in a car) |
 | E | Get in or out, doors, counters, start a job at an orange ! |
 | Left / right click | Attack or shoot / aim |
 | R | Reload |

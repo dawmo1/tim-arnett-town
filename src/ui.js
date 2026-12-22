@@ -1,5 +1,6 @@
 import { ICONS } from './weapon-icons.js';
 import { gunPic } from './weaponthumbs.js'; // (the pictures of the guns)
+import { nitroOf } from './nitro.js';
 import * as W from './world.js';
 import { FT, fmtSpeed, fmtDist } from './util.js';
 
@@ -435,7 +436,7 @@ export function setSpeedo(v, station = '', nitro = 0, dt = 1 / 60) {
   sp.gx += (Math.max(-1.2, Math.min(1.2, Number.isFinite(lat) ? lat : 0)) - sp.gx) * (1 - Math.exp(-dt * 6));
   sp.ball.style.transform = `translateX(${(sp.gx * 52).toFixed(1)}px)`; // (the row is ~140 px wide: a full 1.2 g reaches its end)
   // nitro (cars only) and body, as 12 blocks each
-  setIf('hasN', !T.bike && !air && !T.boat, (x) => { sp.nos.hidden = !x; });
+  setIf('hasN', !!nitroOf(v), (x) => { sp.nos.hidden = !x; });
   setIf('nb', Math.round(Math.max(0, Math.min(1, nitro)) * 12), (n) => lit(sp.nosI, n));
   // body: a smooth bar that eases to the car's health, with a white trail of the damage just taken (it holds a moment,
   // then drains), the percentage, and FIRE / WRECKED once the engine has gone (health under 0 means it's burning)
