@@ -4546,6 +4546,13 @@ function playTvGame(s) {
       tvGame = null;
     });
 }
+// the same game on an arcade cabinet's screen (src/activities/arcade.js): at = where you stand, the camera and what it looks at
+function cabRoodhouse(scr, at) {
+  if (tvGame || tvGameUp()) return Promise.resolve(0);
+  if (me.weapon) selectWeapon(0); me.x = at.x; me.y = at.y; me.z = at.z; me.h = camYaw = at.h; tvGame = { scr }; scr.material.map = gameTex(); scr.material.color.set(0xffffff); scr.material.toneMapped = false; scr.material.needsUpdate = true;
+  anim.play('joystick', 1, { loop: true, lock: true }); camHold(at.cam, at.look);
+  return roodhouse(120, { world: true, steer: () => {}, react: () => {} }).finally(() => { camHold(null); anim.stop('joystick'); scr.material.map = null; tvGame = null; });
+}
 function useHome() {
   const s = property.insideNear(me.x, me.z), p = interior.room.prop;
   if (!s) return;
@@ -5448,7 +5455,9 @@ const actCtx = { scene, me: () => me, room: () => interior.room,
     const v = makeVehicle(newId('d'), ti, [0xf2f2f0, 0x111214, 0xe0a526][Math.floor(Math.random() * 3)], { x: f.x, z: f.z, h });
     v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); writeVeh(v, true);
     setTimeout(() => { if (v.personal === undefined) v.keep = false; }, 600000); return v; },
-  seat: actSeat };
+  seat: actSeat,
+  // the arcade, mini golf and axe throwing (src/activities/fun.js)
+  camera, shop: (...a) => openShop(...a), setLook: (l) => setLook(l), pay: (n, why) => spend(n, why), chime: () => fx.soundCash(), act: (n, d) => anim.play(n, d), roodhouse: (scr, at) => cabRoodhouse(scr, at) };
 if (!STORY) { act.initActivities(actCtx); careers.initCareers(actCtx); }
 if (!STORY) airport.initAirport({ ...actCtx, camera, now: () => net.now(), night: () => weather.night, murk: () => Math.max(weather.rain || 0, weather.fog || 0) * 0.7, height: () => renderer.domElement.height,
   eye: setPlaneEye(camera), openShop: (t, it, re, opt) => openShop(t, it, re, opt), closeShop: () => closeShop(), remove: (v) => { if (me.veh === v) ejectMe(); resetVehicle(v); }, preload: (x, z) => preloadFade(x, z),

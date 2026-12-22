@@ -471,6 +471,57 @@ function actPose(P, ch, a, t, st) {
       set(P, 'thighL', -30 + 8 * e, 0, 20); set(P, 'shinL', 30 - 24 * e); set(P, 'footL', -4); set(P, 'thighR', -18 + 26 * e, 0, -14); set(P, 'shinR', 36 + 6 * e); set(P, 'footR', 10 + 26 * e);
       armsUp(P, 'R', -62 - 20 * e - 34 * f, 0, 40 - 62 * e - 8 * f, -112 + 92 * e - 66 * f); armsUp(P, 'L', -84 + 2 * e - 26 * f, 0, -34 + 58 * e + 6 * f, -78 + 62 * e - 84 * f); rate = 40; break;
     }
+    // ---- the arcade, mini golf and axe throwing (src/activities/stage.js sets k: 0 = ready)
+    case 'putt': { // bent over the ball, both hands on the grip; the club goes back to the right (0.45) and through to the left (0.75)
+      const w = k < 0.45 ? -sm(k / 0.45) : k < 0.72 ? -1 + 1.9 * sm((k - 0.45) / 0.27) : 0.9 * (1 - sm((k - 0.72) / 0.28)), z = w * 24;
+      stand(P, t, ch);
+      P.root[1] = -0.035; set(P, 'hips', 8); set(P, 'spine', 24, w * 7); set(P, 'chest', 10, w * 9); set(P, 'neck', 8, -w * 6); set(P, 'head', 18, -w * 8 + (k > 0.7 ? 26 * (1 - Math.abs(k - 0.85) / 0.15) : 0));
+      set(P, 'thighL', -12, 0, 8); set(P, 'shinL', 14); set(P, 'thighR', -12, 0, -8); set(P, 'shinR', 14);
+      set(P, 'upper_armL', -34, 0, -10 + z); set(P, 'forearmL', -16, 0, -8); set(P, 'upper_armR', -30, 0, 12 + z); set(P, 'forearmR', -22, 0, 8);
+      rate = 26; break;
+    }
+    case 'skee': // an underhand roll: the arm swings back past the hip, then through and up
+      keys(P, k, [
+        [0, S((Q) => { stand(Q, t, ch); set(Q, 'spine', 12); set(Q, 'head', 2); armsUp(Q, 'R', -34, 0, 6, -50); armsUp(Q, 'L', -14, 0, 8, -30); set(Q, 'thighL', -10); })],
+        [0.45, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.07; set(Q, 'hips', 10); set(Q, 'spine', 24, -10); set(Q, 'head', -18); armsUp(Q, 'R', 48, 0, 10, -8); armsUp(Q, 'L', -36, 0, 12, -30); set(Q, 'thighL', -38); set(Q, 'shinL', 34); set(Q, 'thighR', 10); set(Q, 'shinR', 26); set(Q, 'footR', 10); })],
+        [0.66, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.08; set(Q, 'hips', 10); set(Q, 'spine', 22, 8); set(Q, 'head', -18); armsUp(Q, 'R', -48, 0, 2, -6); armsUp(Q, 'L', 10, 0, 18, -20); set(Q, 'thighL', -40); set(Q, 'shinL', 38); set(Q, 'thighR', 14); set(Q, 'shinR', 30); set(Q, 'footR', 14); })],
+        [0.8, S((Q) => { stand(Q, t, ch); set(Q, 'spine', 14, 10); set(Q, 'head', -10); armsUp(Q, 'R', -104, 0, 0, -22); armsUp(Q, 'L', 8, 0, 16, -20); set(Q, 'thighL', -22); set(Q, 'shinL', 18); set(Q, 'thighR', 8); set(Q, 'shinR', 12); })],
+        [1, S((Q) => { stand(Q, t, ch); set(Q, 'spine', 12); set(Q, 'head', 2); armsUp(Q, 'R', -34, 0, 6, -50); armsUp(Q, 'L', -14, 0, 8, -30); set(Q, 'thighL', -10); })],
+      ]);
+      rate = 24; break;
+    case 'hoop': // a set shot: ball at the chest, up over the forehead, the wrist snaps through
+      keys(P, k, [
+        [0, S((Q) => { stand(Q, t, ch); set(Q, 'head', -14); armsUp(Q, 'R', -48, 0, -4, -96); armsUp(Q, 'L', -48, 0, -4, -96); })],
+        [0.42, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.05; set(Q, 'head', -20); set(Q, 'thighL', -20); set(Q, 'shinL', 32); set(Q, 'thighR', -20); set(Q, 'shinR', 32); armsUp(Q, 'R', -112, 0, -6, -104); armsUp(Q, 'L', -108, 0, 2, -100); })],
+        [0.62, S((Q) => { stand(Q, t, ch); Q.root[1] = 0.02; set(Q, 'head', -22); set(Q, 'spine', -4); set(Q, 'footL', 26); set(Q, 'footR', 26); armsUp(Q, 'R', -152, 0, -4, -12); set(Q, 'handR', -40); armsUp(Q, 'L', -128, 0, 10, -52); })],
+        [0.78, S((Q) => { stand(Q, t, ch); set(Q, 'head', -20); armsUp(Q, 'R', -146, 0, -2, -14); set(Q, 'handR', 55); armsUp(Q, 'L', -100, 0, 12, -60); })],
+        [1, S((Q) => { stand(Q, t, ch); set(Q, 'head', -14); armsUp(Q, 'R', -48, 0, -4, -96); armsUp(Q, 'L', -48, 0, -4, -96); })],
+      ]);
+      rate = 26; break;
+    case 'axethrow': // two hands: the axe up in front, back over the head, thrown with a step
+      keys(P, k, [
+        [0, S((Q) => { stand(Q, t, ch); armsUp(Q, 'R', -72, 0, -8, -38); armsUp(Q, 'L', -72, 0, -14, -38); set(Q, 'thighL', -12); set(Q, 'thighR', 10); })],
+        [0.48, S((Q) => { stand(Q, t, ch); set(Q, 'spine', -12); set(Q, 'chest', -6); set(Q, 'head', 8); armsUp(Q, 'R', -168, 0, -6, -92); armsUp(Q, 'L', -168, 0, -12, -92); set(Q, 'thighL', -8); set(Q, 'thighR', 14); set(Q, 'shinR', 14); })],
+        [0.66, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.04; Q.root[2] = 0.08; set(Q, 'spine', 14); set(Q, 'chest', 6); set(Q, 'head', -10); armsUp(Q, 'R', -96, 0, -6, -6); armsUp(Q, 'L', -96, 0, -10, -6); set(Q, 'thighL', -34); set(Q, 'shinL', 28); set(Q, 'thighR', 22); set(Q, 'shinR', 14); set(Q, 'footR', 20); })],
+        [0.82, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.04; Q.root[2] = 0.08; set(Q, 'spine', 24); set(Q, 'head', -18); armsUp(Q, 'R', -46, 0, 0, -10); armsUp(Q, 'L', -46, 0, -2, -10); set(Q, 'thighL', -34); set(Q, 'shinL', 28); set(Q, 'thighR', 22); set(Q, 'shinR', 14); set(Q, 'footR', 20); })],
+        [1, S((Q) => { stand(Q, t, ch); armsUp(Q, 'R', -30, 0, 2, -24); armsUp(Q, 'L', -22, 0, 4, -20); })],
+      ]);
+      rate = 26; break;
+    case 'mallet': // one hand over the holes, whacks down
+      keys(P, k, [
+        [0, S((Q) => { stand(Q, t, ch); set(Q, 'spine', 16); set(Q, 'head', 14); armsUp(Q, 'R', -112, 0, 0, -58); armsUp(Q, 'L', -52, 0, 2, -34); })],
+        [0.5, S((Q) => { stand(Q, t, ch); Q.root[1] = -0.03; set(Q, 'spine', 28); set(Q, 'head', 16); armsUp(Q, 'R', -66, 0, -4, -10); armsUp(Q, 'L', -58, 0, 2, -34); })],
+        [1, S((Q) => { stand(Q, t, ch); set(Q, 'spine', 16); set(Q, 'head', 14); armsUp(Q, 'R', -112, 0, 0, -58); armsUp(Q, 'L', -52, 0, 2, -34); })],
+      ]);
+      rate = 34; break;
+    case 'claw': // one hand on the stick, the other on the glass, peering in
+    case 'joystick': { // both hands on a cabinet's panel, leaning into it
+      const w = Math.sin(t * 5.3 + ch.seed), q = Math.sin(t * 11 + ch.seed * 2), c = n === 'claw';
+      stand(P, t, ch);
+      set(P, 'hips', 3); set(P, 'spine', c ? 14 : 10, w * 2, w * 2.4); set(P, 'head', c ? 8 : 10, c ? 14 * Math.sin(t * 0.9) : -w * 2); set(P, 'thighL', -9, 0, 4); set(P, 'shinL', 10); set(P, 'thighR', 4, 0, -4);
+      armsUp(P, 'L', c ? -78 : -40, 0, c ? 8 : 0, c ? -40 : -58); armsUp(P, 'R', -42 + q * 2, 0, 0, -58 - q * 3);
+      rate = 14; break;
+    }
     case 'table': { // cards / roulette: lean on the table, tap and shuffle chips
       const c = Math.sin(t * 2.2), d = Math.max(0, Math.sin(t * 1.3));
       stand(P, t, ch);
@@ -1279,7 +1330,7 @@ export function animate(ch, dt, st) {
 // acts that go into, out of or stay in a seat (their feet are checked, not the seat)
 const SEATING = new Set(['carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'carIn', 'carOut', 'carShut', 'carTake', 'sit', 'stool']);
 // acts done standing or getting up off the ground (the others: in a car seat, on a chair or a stool)
-const GROUNDED = new Set(['dodgeL', 'dodgeR', 'dodgeB', 'counter', 'takedown', 'takenDown', 'getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts', 'bowl', 'dartThrow', 'cueStand', 'batUp', 'batSwing']);
+const GROUNDED = new Set(['dodgeL', 'dodgeR', 'dodgeB', 'counter', 'takedown', 'takenDown', 'getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts', 'bowl', 'dartThrow', 'cueStand', 'batUp', 'batSwing', 'putt', 'skee', 'hoop', 'axethrow', 'mallet', 'joystick', 'claw']);
 // how far each contact point's surface is from its joint (m): the sole under the ankle, the kneecap, the seat, the palm
 const CONTACT = [['footL', 0.085], ['footR', 0.085], ['shinL', 0.06], ['shinR', 0.06], ['hips', 0.1], ['handL', 0.03], ['handR', 0.03]];
 const FEET = CONTACT.slice(0, 2);
