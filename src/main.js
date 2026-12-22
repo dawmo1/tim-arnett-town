@@ -53,6 +53,7 @@ import * as chase from './chase.js';
 import * as trailer from './trailer.js';
 import * as farms from './farms.js';
 import * as lockdam from './lockdam.js';
+import * as airport from './airport/index.js'; // Quad Cities International: the airfield, its traffic, terminal and security
 import * as storms from './storms.js';
 import * as holidays from './holidays.js'; // Phase 10 chases: PIT on your car, the search area, the helicopter's searchlight
 import { planeSpots, planeVisual } from './planes.js';
@@ -5433,6 +5434,7 @@ const actCtx = { scene, me: () => me, room: () => interior.room,
     setTimeout(() => { if (v.personal === undefined) v.keep = false; }, 600000); return v; },
   seat: actSeat };
 if (!STORY) { act.initActivities(actCtx); careers.initCareers(actCtx); }
+if (!STORY) airport.initAirport({ ...actCtx, camera, now: () => net.now(), night: () => weather.night, murk: () => Math.max(weather.rain || 0, weather.fog || 0) * 0.7, height: () => renderer.domElement.height });
 police.initPolice(scene, {
   dist: distCam,
   claimPatrol,
@@ -5593,6 +5595,7 @@ function updateWorldLife(dt, nowMs, t) {
   if (thunder) setTimeout(() => fx.soundThunder(0.6 + Math.random() * 0.4), thunder * 1000);
   const n = weather.night;
   updateBridgeLights(nowMs / 1000, n, renderer.domElement.height, camera.fov);
+  if (!STORY) safe('airport', airport.updateAirport, dt);
   updateLamps(n, t);
   // tires through puddles throw spray
   if (weather.wet > 0.4 && weather.snow < 0.5) for (const v of vehicles) {
