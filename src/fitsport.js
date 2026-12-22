@@ -36,7 +36,6 @@ export function bowlBall(i = 0) {
   const parts = [s]; for (const [a, b, r] of [[-0.12, 0.14, 0.0125], [0.12, 0.14, 0.0125], [0, -0.42, 0.015]]) { const h = new THREE.CircleGeometry(r, 16); h.rotateX(-PI / 2).translate(0, BALL_R + 0.0007, 0).rotateX(b).rotateZ(a); parts.push(tint(h, 0x050506)); }
   const m = new THREE.Mesh(join(parts), sportMat); m.castShadow = true; return m;
 }
-export const ballColor = (i) => BALLS[i % 10];
 // one lane from the foul line to the pit, drawn in its own frame. side: half the pitch to the next lane (what's between
 // the gutters is the cap with its light line)
 export function lane(F, { half = 1, led = 0x2ee6ff, wood = 0xd2a468, no = 0 } = {}) {
@@ -94,7 +93,7 @@ function tableShapes() {
   const rr = (w, d, r) => { const s = new THREE.Shape(); s.moveTo(-w + r, -d); s.lineTo(w - r, -d); s.absarc(w - r, -d + r, r, -PI / 2, 0); s.lineTo(w, d - r); s.absarc(w - r, d - r, r, 0, PI / 2); s.lineTo(-w + r, d); s.absarc(-w + r, d - r, r, PI / 2, PI); s.lineTo(-w, -d + r); s.absarc(-w + r, -d + r, r, PI, PI * 1.5); return s; };
   const ex = (s, h, b = 0) => { const g = new THREE.ExtrudeGeometry(s, { depth: h - b * 2, bevelEnabled: b > 0, bevelSize: b, bevelThickness: b, bevelOffset: -b, bevelSegments: 2, curveSegments: 6 }); g.rotateX(-PI / 2); if (b) g.translate(0, b, 0); return g; };
   const rail = rr(0.76, 1.315, 0.07); rail.holes.push(new THREE.Path(hole.slice().reverse()));
-  const bed = rr(0.645, 1.2, 0.02); for (const c of C) { const p = new THREE.Path(); p.absarc(c[0], -c[1], c[2] - 0.002, 0, 2 * PI, true); bed.holes.push(p); }
+  const bed = rr(0.645, 1.2, 0.02); for (const c of C) { const p = new THREE.Path(); p.absarc(c[0], -c[1], c[2] - 0.0075, 0, 2 * PI, true); bed.holes.push(p); }
   // the six cushions: the nose shorter than the back, so the jaws open towards the table
   const cush = [], cu = (pts) => { const s = new THREE.Shape(pts.map(([x, z]) => V(x, z))); return ex(s, 0.0435, plainShapes ? 0 : 0.005); };
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) cush.push(cu([[sx * 0.555, sz * 0.053], [sx * 0.555, sz * 1.036], [sx * 0.606, sz * 1.082], [sx * 0.606, sz * 0.043]]));
@@ -107,15 +106,15 @@ export function poolTable(F, x, z, ry = 0, felt = 0x1c6a3e, { bare = false, wood
   F.at(x, z, ry, () => {
     F.geo(T.bed.clone(), 0, BED - 0.03, 0, 'fabric', felt).geo(T.rail.clone(), 0, 0.826, 0, 'wood', wood); for (const c of T.cush) F.geo(c.clone(), 0, BED - 0.006, 0, 'fabric', dim(felt, 0.86));
     for (const [px, pz, r] of T.C) { // the pockets: a leather bucket under each hole, its collar on the rail
-      F.geo(new THREE.CylinderGeometry(r, r * 0.86, 0.15, plainShapes ? 10 : 18, 1, true).scale(-1, 1, 1), px, 0.766, pz, 'leather', 0x0d0b0a).cyl(px, 0.7, pz, r * 0.86, 0.012, 'rubber', 0x050505, { seg: 14 });
-      const a = Math.atan2(px, r > 0.06 ? pz : 0), h = r > 0.06 ? 1.75 : 1.05, n = 9, pts = []; for (let i = 0; i <= n; i++) { const q = a - h + 2 * h * i / n; pts.push([px + Math.sin(q) * (r + 0.004), 0.891, pz + Math.cos(q) * (r + 0.004)]); } F.tube(pts, 0.009, 'leather', 0x17120f, plainShapes ? 8 : 11, 5);
+      F.geo(new THREE.CylinderGeometry(r - 0.004, r * 0.84, 0.13, plainShapes ? 10 : 18, 1, true).scale(-1, 1, 1), px, 0.764, pz, 'leather', 0x0d0b0a).cyl(px, 0.7, pz, r * 0.86, 0.012, 'rubber', 0x050505, { seg: 14 });
+      const a = Math.atan2(px, r > 0.06 ? pz : 0), h = r > 0.06 ? 1.75 : 1.05, n = 9, pts = []; for (let i = 0; i <= n; i++) { const q = a - h + 2 * h * i / n; pts.push([px + Math.sin(q) * (r + 0.007), 0.8925, pz + Math.cos(q) * (r + 0.004)]); } F.tube(pts, 0.009, 'leather', 0x17120f, plainShapes ? 8 : 11, 5);
     }
     F.box(0, 0.735, 0, 1.36, 0.17, 2.47, 'wood', dk, { bevel: 0.012 }).box(0, 0.64, 0, 1.26, 0.03, 2.36, 'wood', dim(wood, 0.45), { bevel: 0.008 });
     for (const s of [-1, 1]) { for (let i = 1; i < 8; i++) if (i !== 4) F.cyl(s * 0.683, 0.8895, -1.11 + i * 0.2775, 0.0075, 0.005, 'powder', 0xf4ecd8, { seg: 8 }); for (let i = 1; i < 4; i++) F.cyl(-0.555 + i * 0.2775, 0.8895, s * 1.238, 0.0075, 0.005, 'powder', 0xf4ecd8, { seg: 8 });
       for (const t of [-1, 1]) F.lathe([[0.05, 0], [0.07, 0.015], [0.07, 0.04], [0.046, 0.075], [0.06, 0.16], [0.094, 0.36], [0.07, 0.5], [0.058, 0.53], [0.085, 0.56], [0.09, 0.64]], s * 0.52, 0, t * 1.02, 'wood', dk, plainShapes ? 8 : 14).box(s * 0.52, 0.645, t * 1.02, 0.2, 0.05, 0.2, 'wood', dk, { bevel: 0.01 }); }
     for (const s of [-1, 1]) F.box(0, 0.735, s * 1.2395, 0.24, 0.045, 0.012, 'steel', 0xc9a04a, { bevel: 0.004 });
     for (const [q, w] of [[0.72, 0.0065]]) F.cyl(0, BED + 0.003, (q - 0.5) * 100 * PU, w, 0.005, 'powder', 0xe8e4d8, { seg: 8 }); // the foot spot
-    if (!bare) rackBalls(F); if (!bare) F.rod([0.3, 0.905, -0.95], [0.42, 0.905, 0.5], 0.0075, 'wood', 0xd8b070, 6);
+    if (!bare) rackBalls(F); if (!bare) F.rod([0.3, 0.897, -0.95], [0.42, 0.897, 0.5], 0.0075, 'wood', 0xd8b070, 6);
   }); return F.block(x, z, 0.76, 1.31, 0.88);
 }
 const PC = [0xf6f3e8, 0xf0b918, 0x1a49b0, 0xcf2027, 0x52247f, 0xef6f14, 0x0e6f35, 0x7a1719, 0x101012];
