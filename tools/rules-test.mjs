@@ -6,7 +6,8 @@
 // allowed on purpose (see CLAUDE.md, "Rules review"). Signed-in requests use ?auth=<unsigned token>
 // (an Authorization: Bearer header is an owner on the emulator, whatever is in it: rules are skipped).
 import fs from 'node:fs';
-const FILE = process.argv[2] || new URL('../database.rules.json', import.meta.url).pathname, EMU = 'http://127.0.0.1:' + (process.argv[3] || 9411), NS = 'rules-test';
+const FILE = process.argv[2] || new URL('../database.rules.json', import.meta.url).pathname, EMU = 'http://127.0.0.1:' + (process.argv[3] || 9411), NS = 'rules-test-' + process.pid;
+// (its own database per run: two runs sharing one, here and in another worktree, wrote over each other and showed false holes)
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = (uid) => b64({ alg: 'none', typ: 'JWT' }) + '.' + b64({ sub: uid, user_id: uid, iss: 'https://securetoken.google.com/' + NS, aud: NS, iat: 0, exp: 9999999999, auth_time: 0, firebase: { sign_in_provider: uid.startsWith('acc') ? 'password' : 'anonymous', identities: {} }, provider_id: uid.startsWith('acc') ? 'password' : 'anonymous' }) + '.';
 async function rest(method, p, body, uid = 'owner', q = '') {
