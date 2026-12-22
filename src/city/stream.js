@@ -8,7 +8,7 @@ import { doorsIn, doorHit } from './doors.js';
 import { buildTileSteps, buildTileLiteSteps } from './tile.js';
 import { M, initMaterials, GLOW } from './mats.js';
 import { applyArchetypes } from './areas.js';
-import { proceduralProps } from './propgeo.js';
+import { streetMat } from '../partmat.js';
 import { releaseNames, flushNames } from './names.js';
 import { gltf } from '../assets.js';
 import { STATIC_LAYER, staticChanged, staticChangedIn } from '../shadowcache.js';
@@ -160,7 +160,10 @@ const instAt = { x: 0, z: 0 };
 // how far away each kind of prop is still drawn (m)
 const PROP_FAR = { fesc: 260, ac: 240, tank: 320, busstop: 220, dumpster: 150, bag: 110, picket: 150, chainlink: 150, hedge: 160, flowers: 110, bench: 140, bin: 120, newsbox: 100, hydrant: 120, meter: 90, mailbox: 110,
   upole: 320, upolet: 320, shed: 160, swing: 120, tramp: 120, flagpole: 160, gnome: 45, corral: 140, banner: 150, planter: 110, featherflag: 150, balloons: 150, ruralbox: 100, menuboard: 100, pump: 180, haybale: 180 };
-// Blender props (assets/models/props.glb): every prop kind is one instanced mesh with baked colours.
+// Blender props: every kind is one instanced mesh. The street, yard and rooftop pieces are assets/models/street.glb
+// (assets/src/street.py, material partmat.js streetMat), the trees assets/models/props.glb. A kind with a p_<name>_far
+// in street.glb swaps to that plain version past NEAR_PROP m (and casts no shadow there).
+const NEAR_PROP = 85;
 export const WIND = { value: 0 };
 // (A stand-in shape, FALLBACK, is used only until props.glb has loaded: the map data usually arrives first, and the
 // stand-ins used to be kept for good, so the street trees were plain low-poly balls instead of the modelled canopies.
@@ -169,10 +172,10 @@ const PROP_GEO = new Map(), FALLBACK = new Map();
 function propGeometry(name) {
   if (PROP_GEO.has(name)) return PROP_GEO.get(name);
   if (name.endsWith('_trunk_far')) { const g = propGeometry(name.replace('_far', '')); if (gltf('props')) PROP_GEO.set(name, g); return g; }
-  const g = gltf('props');
-  if (!g) return FALLBACK.get(name) || null;
+  const st = gltf('street'), g = gltf('props');
+  if (!st || !g) return FALLBACK.get(name) || null;
   let geo = null;
-  g.scene.traverse((o) => { if (!geo && o.isMesh && o.name === 'p_' + name) geo = o.geometry; });
+  for (const f of [st, g]) f.scene.traverse((o) => { if (!geo && o.isMesh && o.name === 'p_' + name) { geo = o.geometry; geo.userData.street = f === st; } });
   geo = geo || FALLBACK.get(name) || null;
   PROP_GEO.set(name, geo);
   if (geo && FALLBACK.has(name) && geo !== FALLBACK.get(name)) instDirty = true;
@@ -220,9 +223,10 @@ function leafMat(geo) {
   LEAF_MATS.set(geo, m); return m;
 }
 const SHADOW = new Set(['dumpster', 'tank', 'fesc', 'busstop', 'streetlight', 'bench', 'ac', 'upole', 'upolet', 'shed', 'swing', 'tramp', 'corral', 'haybale']);
+const matOf = (name, geo) => (name.includes('_leaves') ? leafMat(geo) : name === 'streetlight_lens' ? LENS_MAT : geo.userData.street ? streetMat() : PROP_MAT);
 function propMesh(name, cap = 16) {
   const geo = propGeometry(name); if (!geo) return null;
-  const leaves = name.includes('_leaves'), mat = leaves ? leafMat(geo) : name === 'streetlight_lens' ? LENS_MAT : PROP_MAT;
+  const leaves = name.includes('_leaves'), mat = matOf(name, geo);
   const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0;
   m.castShadow = leaves || name.endsWith('_trunk') || SHADOW.has(name); m.receiveShadow = !leaves; m.frustumCulled = false; m.layers.set(STATIC_LAYER);
   scene.add(m); inst[name] = m;
@@ -251,8 +255,6 @@ function makeInstanced() {
   fb.maple_trunk = fb.oak_trunk; fb.maple_leaves = fb.oak_leaves;
   for (const [k, g] of Object.entries(fb)) { g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(k.endsWith('_trunk') ? 0.3 : k === 'dumpster' ? 0.2 : 0.8), 3)); FALLBACK.set(k, g); }
   void leafMat;
-  // procedural prop kit (yard life, utility poles, lot and downtown furniture) unless props.glb has its own
-  for (const [k, g] of Object.entries(proceduralProps())) FALLBACK.set(k, g);
 }
 // The sun's shadow box only covers ~70 m around you, so the shadow pass draws just the instances that can reach it:
 // every list is sorted nearest first and the shadow pass draws its first nearN (the main pass still draws them all).
@@ -270,7 +272,7 @@ function nearFirst(m, list) { // (a partition, not a sort: the order within each
 function ensure(name, n) {
   let m = inst[name] || propMesh(name);
   if (!m) return null;
-  { const geo = propGeometry(name); if (geo && m.geometry !== geo && m.geometry === FALLBACK.get(name.replace('_far', ''))) { m.geometry = geo; if (name.includes('_leaves')) m.material = leafMat(geo); } } // (props.glb arrived)
+  { const geo = propGeometry(name); if (geo && m.geometry !== geo && m.geometry === FALLBACK.get(name.replace('_far', ''))) { m.geometry = geo; m.material = matOf(name, geo); } } // (the files arrived)
   if (m.instanceMatrix.count < n) {
     const cap = Math.ceil(n * 1.4);
     const nm = new THREE.InstancedMesh(m.geometry, m.material, cap);
@@ -340,13 +342,15 @@ function rebuildInstances() {
   const all = { trees: [], lights: [], junk: [] };
   for (const b of built.values()) { all.trees.push(...b.trees); all.lights.push(...b.lights); all.junk.push(...(b.junk || [])); }
   // props by kind (rooftop units, fire escapes, dumpsters, benches, ...)
-  const byKind = new Map(), oj = new THREE.Object3D();
+  const byKind = new Map(), oj = new THREE.Object3D(), near2 = NEAR_PROP * NEAR_PROP;
+  const lod = (j, k = j.kind) => (j.x - instAt.x) ** 2 + (j.z - instAt.z) ** 2 > near2 && !!propGeometry(k + '_far');
   for (const j of all.junk) {
     if (j.broken) continue; // knocked over (breakables.js) until the tile is rebuilt or it respawns
     const far = (PROP_FAR[j.kind] || 200) * propScale; if ((j.x - instAt.x) ** 2 + (j.z - instAt.z) ** 2 > far * far) continue;
-    let a = byKind.get(j.kind); if (!a) byKind.set(j.kind, a = []); a.push(j);
+    const kind = lod(j) ? j.kind + '_far' : j.kind;
+    let a = byKind.get(kind); if (!a) byKind.set(kind, a = []); a.push(j);
   }
-  for (const name of Object.keys(inst)) if (!byKind.has(name) && PROP_GEO.has(name) && !/_(trunk|leaves|lens|lo|far)$|^streetlight$/.test(name)) inst[name].count = 0;
+  for (const name of Object.keys(inst)) if (!byKind.has(name) && PROP_GEO.has(name) && !/_(trunk|leaves|lens|lo|trunk_far)$|^streetlight(_far)?$/.test(name)) inst[name].count = 0;
   for (const [kind, list] of byKind) {
     const m = ensure(kind, list.length); if (!m) continue;
     nearFirst(m, list);
@@ -384,15 +388,23 @@ function rebuildInstances() {
     sectorize(tr, G); sectorize(lv, G);
   }
   const L = all.lights.filter((l) => !l.broken), pole = ensure('streetlight', L.length), lamp = ensure('streetlight_lens', L.length), lpool = ensure('lpool', L.length), lstreak = ensure('lstreak', L.length);
-  if (pole) { nearFirst(pole, L); lamp.userData.nearN = lpool.userData.nearN = lstreak.userData.nearN = pole.userData.nearN; }
+  if (lamp) { nearFirst(lamp, L); lpool.userData.nearN = lstreak.userData.nearN = lamp.userData.nearN; }
+  const Ln = [], Lf = []; for (const l of L) (lod(l, 'streetlight') ? Lf : Ln).push(l);
+  const poleF = ensure('streetlight_far', Lf.length);
+  for (const [m, list] of [[pole, Ln], [poleF, Lf]]) {
+    if (!m) continue;
+    if (m === pole) nearFirst(m, list);
+    list.forEach((l, i) => { o.rotation.set(0, l.h, 0); o.position.set(l.x, l.y, l.z); o.scale.set(1, 1, 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.count = list.length; m.instanceMatrix.needsUpdate = true; sectorize(m, list);
+  }
   L.forEach((l, i) => {
-    o.rotation.set(0, l.h, 0); o.position.set(l.x, l.y, l.z); o.scale.set(1, 1, 1); o.updateMatrix(); pole.setMatrixAt(i, o.matrix); lamp.setMatrixAt(i, o.matrix);
+    o.rotation.set(0, l.h, 0); o.position.set(l.x, l.y, l.z); o.scale.set(1, 1, 1); o.updateMatrix(); lamp.setMatrixAt(i, o.matrix);
     o.position.set(l.x + Math.sin(l.h) * 2.4, l.y + 0.07, l.z + Math.cos(l.h) * 2.4); o.scale.set(13, 1, 13); o.updateMatrix(); lpool.setMatrixAt(i, o.matrix);
     o.rotation.set(0, 0, 0); o.scale.set(1.3, 1, 11); o.updateMatrix(); lstreak.setMatrixAt(i, o.matrix);
   });
-  pole.count = lamp.count = lpool.count = lstreak.count = L.length;
-  for (const m of [pole, lamp, lpool, lstreak]) m.instanceMatrix.needsUpdate = true;
-  for (const m of [pole, lamp, lpool, lstreak]) sectorize(m, L);
+  lamp.count = lpool.count = lstreak.count = L.length;
+  for (const m of [lamp, lpool, lstreak]) m.instanceMatrix.needsUpdate = true;
+  for (const m of [lamp, lpool, lstreak]) sectorize(m, L);
   // sector bounds: the instances' feet, widened for canopies, poles and the light pools
   for (let k = 0; k < SECT; k++) { const b = sectBox[k]; if (!b.isEmpty()) { b.min.x -= 9; b.min.z -= 9; b.min.y -= 3; b.max.x += 9; b.max.z += 9; b.max.y += 30; b.getBoundingSphere(sectSph[k]); } }
   sectMask = -1; // (shown in full until the next frame's check)
@@ -585,7 +597,8 @@ export async function preload(px, pz, rad, onProgress) {
   discard.center.value.set(px, pz); discard.radius.value = solidRadius(wantData(px, pz, Rw));
 }
 // breakables.js: a prop's look for its debris, and a redraw once it's broken or respawned
-export const propLook = (name) => ({ geo: propGeometry(name), mat: name === 'streetlight_lens' ? LENS_MAT : PROP_MAT });
+export const propLook = (name) => ({ geo: propGeometry(name), mat: name === 'streetlight_lens' ? LENS_MAT : propGeometry(name)?.userData.street ? streetMat() : PROP_MAT });
+export const propsAt = instAt; // where the near / far lists were last picked (traffic.js does its signals by it)
 export function refreshProps() { instDirty = true; instT = 0; }
 export function footprintsNear(x, z, r) {
   const out = [];

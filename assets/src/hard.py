@@ -163,9 +163,9 @@ def loft(secs, m, n=3, up=None, cap=0.0, sub=1, x=0.0):
     return _mesh('loft', V, F, m)
 
 
-def lathe(prof, m, x=0.0, z=0.0, n=20, axis='y', y=0.0, a0=0.0, inner=None):
+def lathe(prof, m, x=0.0, z=0.0, n=20, axis='y', y=0.0, a0=0.0, caps=True):
     """Turned on a lathe: (along, radius) pairs from one end to the other; a radius of 0 closes an end. axis 'y': along
-    the gun at (x, z); 'z': standing at (x, y); 'x': across at (y, z)."""
+    the gun at (x, z); 'z': standing at (x, y); 'x': across at (y, z). caps=False: the open ends stay open (a hoop round something)."""
     V, F, rows = [], [], []
     for t, r in prof:
         if r <= 1e-6:
@@ -181,7 +181,7 @@ def lathe(prof, m, x=0.0, z=0.0, n=20, axis='y', y=0.0, a0=0.0, inner=None):
                 break
             F.append((A[0], B[j], B[i]) if len(A) == 1 else (A[i], A[j], B[0]) if len(B) == 1 else (A[i], A[j], B[j], B[i]))
     for R, first in ((rows[0], True), (rows[-1], False)):
-        if len(R) > 1:
+        if len(R) > 1 and caps:
             F.append(tuple(R if first else reversed(R)))
     put = {'y': lambda t, u, v: (x + u, t, z + v), 'z': lambda t, u, v: (x + u, y + v, t), 'x': lambda t, u, v: (t, y + u, z + v)}[axis]
     return _mesh('lathe', [put(*p) for p in V], F, m)
@@ -324,7 +324,7 @@ def knurl(y, z, r, m, x=0.0, n=14, h=0.012, axis='z', cap=True):
     return o
 
 
-def label(txt, size, loc, m, side=1, depth=0.0002, font=None, spacing=1.0, ry=0.0, sx=1.0):
+def label(txt, size, loc, m, side=1, depth=0.0002, font=None, spacing=1.0, ry=0.0, sx=1.0, res=1):
     """Lettering on the side of a thing: side 1 = the right side (+X), -1 the left."""
     cu = bpy.data.curves.new('txt', 'FONT')
     cu.body = txt
@@ -333,7 +333,7 @@ def label(txt, size, loc, m, side=1, depth=0.0002, font=None, spacing=1.0, ry=0.
     cu.space_character = spacing
     cu.align_x = 'CENTER'
     cu.align_y = 'CENTER'
-    cu.resolution_u = 1
+    cu.resolution_u = res
     t = bpy.data.objects.new('t', cu)
     bpy.context.scene.collection.objects.link(t)
     me = bpy.data.meshes.new_from_object(t.evaluated_get(bpy.context.evaluated_depsgraph_get()))

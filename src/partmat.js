@@ -80,7 +80,7 @@ export function gunGlass() {
   return (glass ||= Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.42, depthWrite: false }), { name: 'gun_glass' }));
 }
 let street = null;
-export const streetMat = () => (street ||= make('street', { scale: 0.7, bump: 0.8 }));
+export const streetMat = () => (street ||= Object.assign(make('street', { scale: 0.7, bump: 0.8 }), { side: THREE.DoubleSide, shadowSide: THREE.FrontSide })); // (two-sided: leaves, cloth)
 // puts the game's materials on a model straight from the GLB
 export function dressParts(o) { o.traverse((c) => { if (c.isMesh) { const n = c.material.name; if (n === 'gun') c.material = gunMat(); else if (n === 'gun_glass') c.material = gunGlass(); else if (n === 'street') c.material = streetMat(); } }); return o; }
 export const warmPartMats = () => [gunMat(), gunGlass(), streetMat()];
