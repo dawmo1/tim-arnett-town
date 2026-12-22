@@ -75,7 +75,7 @@ export default function races(ctx) {
     frame,
     key(e) {
       if (chipKey(ctx, e)) return true; if (e.code === 'Space') { run ? (run.fast = true, show()) : go(); return true; } if (e.code === 'KeyC') { clear(); return true; } if (e.code === 'KeyN') { if (!stake()) next(false); return true; }
-      if (e.code === 'KeyR' || e.code === 'Backspace' || e.code === 'Delete') { const c = N.cur; if (c?.dataset.k) place(c.dataset.k, -1); else if (c?.dataset.t) turn(+c.dataset.t, -1); return true; } if (e.key === 'Enter' && !N.cur) { go(); return true; } return N.key(e);
+      if (e.code === 'KeyR' || e.code === 'Backspace' || e.code === 'Delete') { const c = N.cur; if (c?.dataset.k) place(c.dataset.k, -1); else if (c?.dataset.t) turn(+c.dataset.t, -1); return true; } return N.key(e);
     },
     close() { if (run) settle(); else if (!over && stake()) ctx.pay(stake()); bets = {}; }, // (dragged away mid-race: it's run anyway and pays)
   };

@@ -80,7 +80,7 @@ export default function baccarat(ctx) {
   return {
     frame: (dt) => F.frame(dt),
     key(e) {
-      if (chipKey(ctx, e)) return true; if (e.code === 'Space' || (e.key === 'Enter' && !N.cur)) { deal(); return true; }
+      if (chipKey(ctx, e)) return true; if (e.code === 'Space') { deal(); return true; }
       if (e.code === 'KeyR') { total(bets) && N.cur ? place(N.cur.dataset.k, -1) : rebet(); return true; } if (e.code === 'Backspace' || e.code === 'Delete') { if (N.cur) place(N.cur.dataset.k, -1); return true; } if (e.code === 'KeyC') { clear(); return true; }
       return N.key(e);
     },

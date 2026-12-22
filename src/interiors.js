@@ -468,7 +468,7 @@ function* roomSteps(store, x, y, z, rot, under, bare) {
       const lounge = (x, z, ry, fn, which, act, hx, oz, hz, back) => { const c = Math.cos(ry), s = Math.sin(ry), P = (a, b) => [x + a * c + b * s, z - a * s + b * c]; I.at(x, z, ry, () => fn(I)); fc2.liveScreens(g, which, x, z, ry); cb(...P(0, oz), c, -s, hx, hz, 1.2); cb(...P(0, 0.12), c, -s, back, 0.2, 3.4); spot(...P(...fc2.SPOTS[act]), 1.8, act, ry); if (Math.random() < 0.7) { const a = which === 'race' ? 1.65 : 1.2; person(randomLook(), ...P(a, fc2.SPOTS[act][1] - 0.15), ry, 'stand'); } };
       lounge(W2 - 0.5, 6, Math.PI / 2, fc2.raceLounge, 'race', 'races', 2.05, -1.12, 0.3, 2.1); lounge(16, D2 - 0.5, 0, fc2.kenoLounge, 'keno', 'keno', 1.8, -0.72, 0.32, 1.9);
       for (const [t, c, x, z] of [['Craps', '#ff5252', -10, 12.1], ['Blackjack', '#40c4ff', 4.5, -7]]) { for (const s of [-1, 1]) { neon(g, t, c, 3, x, 3.25, z + s * 0.045, s < 0 ? Math.PI : 0); I.rod([x + s * 1.4, 3.7, z], [x + s * 1.4, TOP, z], 0.012, 'steel', 0xd9b45a); } I.box(x, 3.25, z, 3.1, 0.92, 0.06, 'powder', 0x121014, { bevel: 0.018 }); } // (signs hung over the tables)
-      neon(g, 'Baccarat', '#ffd54f', 3, tb, 3.1, -D2 + 0.17, 0); neon(g, 'Three Card', '#40c4ff', 3, t3, 3.1, -D2 + 0.17, 0);
+      neon(g, 'Baccarat', '#ffd54f', 3, tb, 3.1, -D2 + 0.17, 0); neon(g, 'Three Card', '#40c4ff', 3, bare ? -14.6 : t3, 3.1, -D2 + 0.17, 0);
       neon(g, 'Video Poker', '#7c9cff', 3.2, -W2 + 0.17, 3, 7.5, Math.PI / 2); neon(g, 'Keno', '#c77dff', 2.6, 16, 3.5, D2 - 0.17, Math.PI);
     }
     // a jackpot board over the slots, and LED coves along the top of every wall, slowly cycling colour (animateCasino)

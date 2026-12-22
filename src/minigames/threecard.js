@@ -69,13 +69,13 @@ export default function threecard(ctx) {
   return {
     frame: (dt) => F.frame(dt),
     key(e) {
-      if (chipKey(ctx, e)) return true; if (e.code === 'Space' || (e.key === 'Enter' && !N.cur)) { phase === 'play' ? decide(true) : deal(); return true; } if (e.code === 'KeyF') { decide(false); return true; }
+      if (chipKey(ctx, e)) return true; if (e.code === 'Space' || (e.key === 'Enter' && !N.cur && phase === 'play')) { phase === 'play' ? decide(true) : deal(); return true; } if (e.code === 'KeyF') { decide(false); return true; }
       if (e.code === 'KeyR') { phase === 'play' ? decide(false) : all() && N.cur?.dataset.k ? place(N.cur.dataset.k, -1) : rebet(); return true; } if (e.code === 'Backspace' || e.code === 'Delete') { if (N.cur?.dataset.k) place(N.cur.dataset.k, -1); return true; } if (e.code === 'KeyC') { clear(); return true; }
       return N.key(e);
     },
     hold: () => (phase === 'play' ? 'Play or fold first' : ''),
-    close() { // dragged away: a hand already played out is settled as it lies; one still waiting gives the ante back and pays pair plus
-      token++; F.close(); if (phase === 'bet') { if (all()) ctx.pay(all()); } else if (R.play !== undefined) settle(); else { const pb = ppBack(bets.pp || 0, R.h, m); done(ctx.chips, all(), bets.ante + pb, R.lw.tag); ctx.pay(bets.ante + pb); } bets = {};
+    close() { // dragged away: a hand already played out is settled as it lies; one still waiting is played by the book, so walking off a bad hand saves nothing
+      token++; F.close(); if (phase === 'bet') { if (all()) ctx.pay(all()); } else { if (R.play === undefined && (R.play = shouldPlay(R.h) && ctx.charge(bets.ante))) bets.play = bets.ante; settle(); } bets = {};
     },
   };
 }

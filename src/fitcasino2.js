@@ -38,7 +38,7 @@ function rail(w, d, r, t) { const c = new THREE.CatmullRomCurve3(track(w, d, r, 
 export function crapsTable(F, rnd) {
   F.box(0, 0.3, 0, 2.7, 0.6, 0.9, 'wood', 0x3a1a10, { bevel: 0.02 }).box(0, 0.05, 0, 2.86, 0.1, 1.06, 'steel', GOLD, { bevel: 0.015 });
   F.geo(band(3.66, 1.62, 0.52, 0.56, 1.0), 0, 0, 0, 'wood', 0x4a2214).geo(band(3.3, 1.26, 0.4, 0.62, 0.56), 0, 0, 0, 'wood', 0x2a120c).geo(band(3.68, 1.64, 0.53, 0.6, 0.64), 0, 0, 0, 'steel', GOLD).geo(band(3.68, 1.64, 0.53, 0.93, 0.96), 0, 0, 0, 'steel', GOLD);
-  F.geo(plate(3.42, 1.38, 0.43), 0, 0.67, 0, 'powder', 0x0f4a88).geo(band(3.4, 1.36, 0.42, 0.68, 0.99, -1), 0, 0, 0, 'leather', 0x123f78);
+  F.geo(plate(3.66, 1.62, 0.52), 0, 0.57, 0, 'wood', 0x2a120c, { rx: PI }).geo(plate(3.42, 1.38, 0.43), 0, 0.67, 0, 'powder', 0x0f4a88).geo(band(3.4, 1.36, 0.42, 0.68, 0.99, -1), 0, 0, 0, 'leather', 0x123f78);
   F.nb = true; for (let i = 0; i < 44; i++) F.geo(new THREE.ConeGeometry(0.026, 0.03, 4), -1.25 + i * 0.0581, 0.84, 0.664, 'powder', 0x1a5a9c, { rx: -PI / 2 }); for (const s of [-1, 1]) for (let i = 0; i < 9; i++) F.geo(new THREE.ConeGeometry(0.026, 0.03, 4), s * 1.684, 0.84, -0.24 + i * 0.06, 'powder', 0x1a5a9c, { rz: s * PI / 2 }); F.nb = false; // (the rubber pyramids the dice bounce off)
   F.at(0, 0, PI, () => F.flat(F.pr, 0, 0.684, 0, 3.24, 1.215, 'cs2:craps')); F.geo(rail(3.54, 1.5, 0.47, 0.082), 0, 1.02, 0, 'leather', 0x24130e);
   for (const s of [-1, 1]) { const z = s * 0.752; F.box(0, 1.098, z, 2.3, 0.018, 0.075, 'wood', 0x120a08, { bevel: 0 }); if (s < 0) for (let i = 0; i < 15; i++) if (i % 5 !== 2) F.geo(new THREE.CylinderGeometry(0.024, 0.024, 0.11, 10), -0.98 + i * 0.14, 1.118, z, 'powder', CHIPS[(i * 2 + 1) % 7], { rz: PI / 2 }); }
@@ -48,7 +48,7 @@ export function crapsTable(F, rnd) {
   for (const [x, z] of [[0.08, 0.27], [-0.17, 0.05], [0.12, -0.3]]) chips(F, x, 0.685, z, 2 + Math.floor(rnd() * 3), CHIPS[Math.floor(rnd() * 7)], 0.025);
   F.cyl(0.62, 0.692, 0.48, 0.045, 0.014, 'powder', 0xf4f4f0, { seg: 18 }); oval(F, F.pr, 0.62, 0.7, 0.48, 0.043, 0.043, 'cs2:puck', 0xffffff, 0, 2 * PI, null, 18);
   F.rod([0.28, 0.72, -0.12], [-0.12, 1.12, -0.86], 0.009, 'wood', 0xc99a5a).box(0.29, 0.697, -0.09, 0.15, 0.014, 0.03, 'wood', 0xc99a5a, { ry: 0.5, bevel: 0 });
-  for (const [x, z, r] of [[-0.62, 0.03, 0.5], [-0.72, -0.06, 1.1]]) F.at(x, z, r, () => F.pack(0, 0.703, 0, 0.036, 0.036, 0.036, 'cs2:die', 0xffffff, 0xd02028).flat(F.pr, 0, 0.7215, 0, 0.036, 0.036, 'cs2:die'));
+  for (const [x, z, r] of [[-0.62, 0.03, 0.5], [-0.72, -0.06, 1.1]]) F.at(x, z, r, () => F.pack(0, 0.698, 0, 0.036, 0.026, 0.036, 'cs2:die', 0xffffff, 0xd02028).flat(F.pr, 0, 0.7205, 0, 0.036, 0.036, 'cs2:die'));
   return F.block(0, 0, 1.8, 0.8, 1.06);
 }
 // a half round table with a padded rail: k the felt, sx how much wider than deep

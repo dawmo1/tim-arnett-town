@@ -152,7 +152,6 @@ export default function craps(ctx) {
       if (e.code === 'KeyR') { sumOf(bets) && N.cur ? place(N.cur.dataset.k, -1) : rebet(); return true; }
       if (e.code === 'Backspace' || e.code === 'Delete') { if (N.cur) place(N.cur.dataset.k, -1); return true; }
       if (e.code === 'KeyC') { clear(); return true; }
-      if (e.key === 'Enter' && !N.cur) { throwEm(); return true; }
       return N.key(e);
     },
     hold: () => (Object.keys(bets).some((k) => locked(k, point)) ? 'You have money riding on a number: roll it out first' : ''),
