@@ -8,6 +8,7 @@
 //   the guard, the staff door and the power box outside. Draw a gun or start trouble in there and the cover's blown.
 // The mission line says what to do, a blip and the GPS point the way (as events/biz.js does for business jobs).
 import * as W from '../world.js';
+import * as anim from '../anim.js';
 import { V } from '../vehicles.js';
 import { crime } from '../wanted.js';
 import { K, dP, lane, person, pose, beaten, car, carGone, mission, prop, PROPS, fx } from './kit.js';
@@ -101,7 +102,7 @@ export default [
       wakeGuards(ev, c.x, c.z, 14, ["Site's closed, pal!", 'Hey! Out!', 'Grab him!']);
       if (!ev.got) {
         if (K.P.foot && dP(c.x, c.z) < 1.9) {
-          ev.got = true; ev.box?.parent?.remove(ev.box);
+          ev.got = true; anim.gest('pick'); ev.box?.parent?.remove(ev.box);
           crime('tipoff', c.x, 0, c.z); fx.soundClick?.();
           line(ev, `You have the drill. Lose the *police* and bring it to *${ev.lock.name}*.`); aim(ev, ev.lock, 'Lockup', false);
         }

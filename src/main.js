@@ -337,7 +337,7 @@ initWalkers(scene);
 initDayNight({ scene, sun, hemi, skyMat: scene.userData.sky.material, renderer });
 initCarEnv(renderer, scene.userData.sky.material); // the street the cars' paint and glass reflect
 initLife(scene);
-initEconomy(scene, { saved: () => markDirty(),
+initEconomy(scene, { saved: () => markDirty(), pick: () => anim.gest('pick'),
   announce: (t, sub, c) => ui.announce(t, sub, c || '#8fe38a'),
   sound: (k) => (k === 'goal' ? fx.soundGoal() : fx.soundCash()),
   feed: (t) => ui.addFeed(t),
@@ -441,7 +441,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyK' && !me.dead) openStash(); // the drug stash: the wheel's Stash cards (drugs.js)
   if (e.code === 'KeyY' && !me.veh && !me.dead) offerDrugs(me); // sell to the nearest passer-by (dealers.js)
   if (e.code === 'KeyJ' && !(playing && !me.dead && !STORY && act.use('J')) && !toggleJob()) ui.flashPrompt('No side job for this ride'); // (in a stopped boat J fishes: src/activities) // taxi, ambulance, fire truck, police car, scooter
-  if (e.code === 'KeyH' && me.veh && !me.seat && !me.dead) { if (me.veh.T.ebike) ebikes.bell(); else { modHorn(me.veh); startleNear(me.veh.x, me.veh.z); } } // horn (carmods.js: the car's own horn mod)
+  if (e.code === 'KeyH' && me.veh && !me.seat && !me.dead) { if (me.veh.T.ebike) ebikes.bell(); else { if (!me.veh.T.bike) anim.gest('horn'); modHorn(me.veh); startleNear(me.veh.x, me.veh.z); } } // horn (carmods.js: the car's own horn mod)
   else if (e.code === 'KeyG' && !e.repeat && me.veh && me.veh.load && !me.seat && !me.dead) { if (Math.abs(me.veh.speed || 0) < 2) dropLoad(me.veh); else ui.flashPrompt('Stop to set it down'); } // the rollback's load off the deck
   else if (e.code === 'KeyG' && me.veh && me.veh.T.jet && !me.seat && !me.dead) { if (me.veh.air > 0) { me.veh.gear = me.veh.gear === 0 ? 1 : 0; fx.soundUi('click'); writeVeh(me.veh, true); } } // jet: landing gear up / down
   else if (e.code === 'KeyG' && me.veh && me.veh.T.name === 'Semi truck' && !me.seat && !me.dead && (trailer.hasTrailer(me.veh) || !stickies.length || trailer.droppedNear(me.veh.x, me.veh.z, 6).length)) { const n = trailer.useKey(me.veh); if (n) { ui.flashPrompt(n); writeVeh(me.veh, true); } } // Semi: drop / hook the trailer
@@ -454,7 +454,7 @@ addEventListener('keydown', (e) => {
 const HANDS_FULL = new Set(['KeyE', 'KeyF', 'KeyR', 'KeyG', 'KeyY', 'KeyJ', 'KeyC', 'Space']);
 let radioHold = 0;
 const canRadio = () => !!me.veh && !me.veh.T.bike && !me.dead && playing && !paused && !wheelOpen && !phone.isOpen() && !shopOpen, radioTick = () => fx.soundUi('click');
-const radioSay = (st) => { if (st) ui.flashPrompt(st.sub ? `📻 ${st.name} · ${st.sub}` : st.name); };
+const radioSay = (st) => { if (st && !me.seat) anim.gest('dash'); if (st) ui.flashPrompt(st.sub ? `📻 ${st.name} · ${st.sub}` : st.name); };
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyN') { if (radioWheelOpen()) radioSay(closeRadioWheel(canRadio())); else if (radioHold) { clearTimeout(radioHold); radioHold = 0; if (canRadio()) radioSay(nextStation()); } } if (e.code === wheelKey && wheelOpen) wheelLetGo(); });
 // The wheels close when their key is let go; when that can't be heard (another window or tab, the Mac's Cmd key, which
 // swallows other keys' key-ups, or Esc freeing the mouse) they close here, so they can't get stuck on screen (Dain, 2026-12-22)
@@ -771,7 +771,7 @@ function edgeHaze(dt) {
 function selectWeapon(i) {
   if (!me.owned.has(i)) return; // (0.9.00: bought at Arnett Arms)
   if (inSchool && i !== 0) { ui.flashPrompt('No weapons in a school zone'); return; }
-  if (i !== me.weapon) { lastWeapon = me.weapon; if (playing) { const w = WEAPONS[i]; fx.soundDraw(w.kind === 'gun' || w.launcher || w.flame ? Math.min(1, (w.force || 3) / 7) : null); } }
+  if (i !== me.weapon) { lastWeapon = me.weapon; if (playing) { const w = WEAPONS[i]; fx.soundDraw(w.kind === 'gun' || w.launcher || w.flame ? Math.min(1, (w.force || 3) / 7) : null); if (!me.veh && i && !aiming && W_MODEL[w.name]) anim.gest(TWO_HANDED.has(w.name) ? 'sling' : 'draw'); } }
   me.weapon = i; me.reloadT = 0; if (me.spin) fx.soundSpin(0); me.spin = 0; refreshWeaponHud();
 }
 function ammoOf(i) { return me.ammo[i] || (me.ammo[i] = { mag: 0, res: 0 }); }
@@ -2407,7 +2407,7 @@ function talk(nice) {
     const dx = w.x - me.x, dz = w.z - me.z, d = Math.hypot(dx, dz);
     if (d < bd && Math.abs(angDiff(me.h, Math.atan2(dx, dz))) < 1) { bd = d; best = w; }
   }
-  say(me, nice ? ['Hey!', 'Hi there!', "How's it going?", 'Nice day!'][Math.floor(Math.random() * 4)] : ['Nice shirt... not.', 'Move it!', 'What are you looking at?', 'Hey, loser!'][Math.floor(Math.random() * 4)]);
+  anim.gest(nice ? 'wave' : 'jeer'); say(me, nice ? ['Hey!', 'Hi there!', "How's it going?", 'Nice day!'][Math.floor(Math.random() * 4)] : ['Nice shirt... not.', 'Move it!', 'What are you looking at?', 'Hey, loser!'][Math.floor(Math.random() * 4)]);
   if (!best) return;
   setTimeout(() => {
     if (best.dead) return;
@@ -3100,7 +3100,7 @@ function throwPreview() {
   throwarc.update(t, aiming, raycast);
 }
 function throwGrenade(kind = 'nade') {
-  me.swing = 1;
+  me.swing = 1; if (!me.veh) { anim.hold(''); anim.stop('g_cock'); anim.gest('throw'); }
   camera.getWorldDirection(tmpDir);
   const p = handPos();
   const g = { x: p.x, y: p.y + 0.3, z: p.z, vx: tmpDir.x * 17, vy: tmpDir.y * 17 + 4, vz: tmpDir.z * 17, t: kind === 'molotov' ? 6 : kind === 'sticky' ? 600 : NADE_FUSE, mine: true, kind };
@@ -3221,7 +3221,7 @@ function detonateSticky(g) {
 function detonateStickies() {
   if (!stickies.length) return false;
   if (me.shield > 0) dropShield(); // (setting them off ends spawn protection, like a shot)
-  fx.soundUi('click');
+  fx.soundUi('click'); if (!me.veh) anim.gest('det');
   const list = [...stickies]; list.forEach((g, k) => setTimeout(() => { if (stickies.includes(g)) detonateSticky(g); refreshWeaponHud(); }, k * 90));
   return true;
 }
@@ -3597,6 +3597,7 @@ function updatePlayer(dt) {
     me.reloadT -= dt;
     if (me.reloadT <= 0) { const w = WEAPONS[me.weapon], a = ammoOf(me.weapon), n = UNLIMITED_AMMO ? w.mag - a.mag : Math.min(w.mag - a.mag, a.res); a.mag += n; takeRes(a, n); refreshWeaponHud(); }
   }
+  handJob();
   { const pa = playact.update(dt); myAct = stage.act() || pa || anim.update(dt); if (pa) anim.update(dt); } // the action playing now (src/anim.js), if any
   if (me.yanked) { if (me.dead || me.ch.rag || me.veh || adm.fly) me.yanked = null; else { yankedStep(dt); me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; return; } }
   if (me.ch.getUp > 0) { if (me.veh || me.enter || me.swim || me.sky || me.move || adm.fly) me.ch.getUp = 0; else if (gettingUpStep(dt)) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; return; } }
@@ -3840,7 +3841,7 @@ function ragdollUpdate(dt) {
 function pullChute() {
   if (!me.sky || me.dead || !me.hasChute) return;
   if (!sky.pull(me, sky.paletteOf(net.uid))) return;
-  me.hasChute = false; act.chuteBought(false);
+  me.hasChute = false; act.chuteBought(false); anim.gest('rip');
   fx.soundChute();
 }
 function endSky() {
@@ -3852,7 +3853,7 @@ function endSky() {
 }
 function skyStep(dt, fwd, side) {
   cover.leave(); me.crouch = false; aiming = false; me.lockOn = null;
-  if (myAct) { anim.stop(); myAct = null; }
+  if (myAct && myAct.n !== 'g_rip') { anim.stop(); myAct = null; }
   if (clicked && live() && me.sky.mode === 'free') pullChute(); // (left click pulls it too)
   const r = sky.step(dt, me, { fwd, side });
   const s = me.sky;
@@ -3863,7 +3864,7 @@ function skyStep(dt, fwd, side) {
   [me.netPose, me.netPitch, me.netK] = sky.netFields(me);
   if (r) { skyLand(r, s); return; }
   anim.holdProps(me.ch, null);
-  animateCharacter(me.ch, dt, { ...s.pose, weapon: 'none', wmodel: null });
+  animateCharacter(me.ch, dt, { ...s.pose, over: myAct, weapon: 'none', wmodel: null });
   sky.place(me.ch, s.rig, me.x, me.y, me.z, me.h, s.bank, s.k);
 }
 function skyLand(r, s) {
@@ -4099,10 +4100,10 @@ function footUpdate(dt, fwd, side) {
   me.netPose = ((crouch && !aimPose) ? 1 : 0) | (me.reloadT > 0 ? 4 : 0); me.netPitch = aimPose ? Math.round(-camPitch * 57) : 0; me.netK = 0;
   // the phone: thumbing it in front of you, or held to your ear on a call (stacks with walking)
   if (phone.isOpen() && !myAct) myAct = { n: phone.inCall() ? 'call' : 'phone', k: 0, side: 1 };
-  if (myAct && me.moveSpeed > 0 && !anim.busy() && myAct.n !== 'phone' && myAct.n !== 'call') { anim.stop(); myAct = null; } // walking off cancels a small action
+  if (myAct && me.moveSpeed > 0 && !anim.busy() && myAct.n !== 'phone' && myAct.n !== 'call' && !anim.isGest(myAct.n)) { anim.stop(); myAct = null; } // walking off cancels a small action
   anim.holdProps(me.ch, myAct);
   animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), crouch: crouch && !aimPose, speed: aimPose ? Math.min(me.moveSpeed, 3) : me.moveSpeed, aim: aimPose, swim: me.swim,
-    melee: me.swim ? null : mv, swing: me.swing > 0 ? 1 - me.swing : 0, // (swing: a grenade throw)
+    melee: me.swim ? null : mv, swing: me.swing > 0 && myAct?.n !== 'g_throw' ? 1 - me.swing : 0, // (swing: a grenade throw turns you to it)
     moveRel: aimPose && ml > 0 ? angDiff(me.h, Math.atan2(mx, mz)) : 0, aimYaw: aimPose && me.robFace == null ? angDiff(me.h, camYaw) : 0,
     weapon: me.swim ? 'none' : wk, wmodel: me.swim ? null : wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / (me.reloadDur || combat.reloadTime(wpn)) : 0, pitch: aimPose ? -camPitch * 57 : 0, carry: !aimPose && wpn.long, air: me.grounded || me.swim || me.move ? null : me.vy, push: me.pushT > 0 ? 1 : 0, limp: performance.now() < (me.limpUntil || 0) && !aimPose && !me.swim });
 }
@@ -4128,7 +4129,7 @@ function coverStep(dt, fwd, side) {
   me.recoil = Math.max(0, (me.recoil || 0) - dt * 8);
   me.netPose = me.reloadT > 0 ? 4 : 0; me.netPitch = aimPose ? Math.round(-camPitch * 57) : 0; me.netK = 0;
   me.ch.g.visible = true; me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0);
-  if (myAct && !anim.busy() && myAct.n !== 'phone' && myAct.n !== 'call') { anim.stop(); myAct = null; }
+  if (myAct && !anim.busy() && myAct.n !== 'phone' && myAct.n !== 'call' && !anim.isGest(myAct.n)) { anim.stop(); myAct = null; }
   anim.holdProps(me.ch, myAct);
   animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), ...r.pose, speed: r.speed, aim: aimPose, aimYaw: aimPose && me.robFace == null ? angDiff(me.h, camYaw) : 0,
     weapon: wk, wmodel: wpn.model, rifle: wpn.long, recoil: me.recoil, reload: me.reloadT > 0 ? 1 - me.reloadT / (me.reloadDur || combat.reloadTime(wpn)) : 0, pitch: aimPose ? -camPitch * 57 : 0 });
@@ -4391,7 +4392,7 @@ function driveUpdate(dt, fwd, side) {
   } else { // at the wheel (pulling the door shut just after getting in)
     const p = seatPos(v, 0);
     me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
-    animateCharacter(me.ch, dt, myAct ? { act: myAct } : { drive: true, steer: v.steerVis || 0, brace: braceOf(v, dt), ...seatAimFields(v) }); if (!myAct) board.cabinFeet(me.ch, v);
+    animateCharacter(me.ch, dt, myAct && !anim.isGest(myAct.n) ? { act: myAct } : { drive: true, over: myAct && anim.atWheel(myAct.n) ? myAct : null, steer: v.steerVis || 0, brace: braceOf(v, dt), ...seatAimFields(v) }); if (!myAct || anim.isGest(myAct.n)) board.cabinFeet(me.ch, v);
   }
 }
 
@@ -4537,12 +4538,24 @@ function passOut() {
   }, 2500);
 }
 // E at an ATM (src/atm.js): turn to the machine, the bank comes up on its screen (closing it goes straight back to the game)
+let atScreen = false; // at a cash machine: its page is up (useAtm)
+// What your hands are at right now, over standing or walking (people/gest.js): the held E jobs (a drill, a safe's dial, a
+// till, heist spots), a cash machine, the camera, an arm back with a grenade, a look over the shoulder at the wheel.
+// Aiming a gun, a punch or a fall always comes first.
+function handJob() {
+  if (atScreen && !phone.isOpen()) atScreen = false;
+  const n = anim.name(), w = WEAPONS[me.weapon];
+  if (me.veh) { if (anim.isGest(n) && !anim.atWheel(n)) anim.stop(); anim.hold(me.lookBack && !me.seat && !me.dead && !me.veh.T.bike && !anim.playing('g_horn') ? 'back' : ''); return; }
+  if (anim.isGest(n) && (me.dead || me.rag || me.ch.rag || me.swim || me.enter || me.move || combat.meleeNow() || anim.atWheel(n) || (aiming && w.kind === 'gun') || (mouseDown && w.kind === 'gun' && live()))) { anim.stop(); anim.hold(''); return; }
+  if (me.dead || me.swim || me.sky || me.ch.rag || me.enter || me.move) { anim.hold(''); return; }
+  anim.hold(snap.cameraOn() ? (snap.selfie() ? 'selfie' : 'photo') : (!STORY && (heist.doing() || cheist.doing() || rob.doing() || robt.doing())) || anim.wanted() || (atScreen ? 'type' : aiming && w.grenade ? 'cock' : ''));
+}
 function useAtm() {
   if (me.dead || me.veh || me.swim || me.enter || interior.room) return false;
   const a = atmNear(me.x, me.z);
   if (!a) return false;
   me.h = a.h + Math.PI; fx.soundUi('click');
-  phone.openWeb('bank', 'atm', 'atm');
+  phone.openWeb('bank', 'atm', 'atm'); atScreen = true;
   return true;
 }
 function useStore() {
@@ -4689,7 +4702,7 @@ function ringBell(p, r) {
   if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
   ringing = { p, uid: r.uid, name: r.name, at: performance.now() };
   sendEvent('ring', { to: r.uid, p: p.id, n: me.name });
-  fx.soundDoorbell(); me.h = p.h; ui.flashPrompt(`You rang ${r.name}`);
+  fx.soundDoorbell(); me.h = p.h; anim.gest('press'); ui.flashPrompt(`You rang ${r.name}`);
 }
 function gotRing(e) {
   const R = interior.room, p = R?.prop;
@@ -5045,7 +5058,7 @@ function wearToggle(id) {
   else if (st[w.slot] > 0) { L[w.slot] = st[w.slot]; delete st[w.slot]; }
   else return false;
   try { localStorage.setItem(stowKey(), JSON.stringify(st)); } catch { /* private mode */ }
-  setLook(L);
+  setLook(L); anim.gest(id === 'glasses' ? 'specs' : 'hat');
   return true;
 }
 let killArm = 0; // the wheel's K (kill yourself): armed by the first press
@@ -5262,7 +5275,7 @@ function openStash() {
 }
 function takeDrug(i) {
   const m = drugs.use(i, me); if (!m) return false;
-  drugDirty = true; ui.flashPrompt(m); if (!me.veh) anim.play('eat', 1.2);
+  drugDirty = true; ui.flashPrompt(m); if (!me.veh) anim.gest('vape');
   return true;
 }
 document.getElementById('shopClose').addEventListener('click', closeShop);
@@ -5453,7 +5466,7 @@ if (!STORY) {
     gunOut: () => WEAPONS[me.weapon].kind === 'gun' && !me.dead && !minigames.isOpen() && !phone.isOpen() && !shopOpen, canBuy: () => canBuyAtCounter(),
     nearExit: () => interior.nearExit(me.x, me.z), nearCounter: () => interior.nearCounter(me.x, me.z), held: (k) => keys.has(k) && !paused && !shopOpen,
     masked: () => !!me.look?.[18], others, send: (t, d) => sendEvent(t, d), addCash: (n, why) => addCash(n, why), feed: (t) => ui.addFeed(t),
-    announce: (t, sub, col) => ui.announce(t, sub, col), help: (t, s) => ui.help(t, s), flash: (t) => ui.flashPrompt(t), playAnim: (n, s, o) => anim.play(n, s, o),
+    announce: (t, sub, col) => ui.announce(t, sub, col), help: (t, s) => ui.help(t, s), flash: (t) => ui.flashPrompt(t), playAnim: (n, s, o) => anim.play(n, s, o), gest: (n) => anim.gest(n),
     counted: () => { eco.robbed++; checkCountGoals(); }, crime: (k, x, y, z) => crime(k, x, y, z),
     hurt: (n, x, z) => { hurtKind = 'gun'; damageMe(n, 'the clerk', 'npc', null, { x, z }); }, weaponModel: (n) => WEAPONS.find((w) => w.name === n)?.model ?? null });
   robt.initTargets({ scene, me: () => me, inRoom: () => !!interior.room, stars: () => wanted.stars, gunOut: () => WEAPONS[me.weapon].kind === 'gun' && !me.dead && !shopOpen,
@@ -5592,7 +5605,7 @@ const heistCtx = { // crew heists: the bank (src/heist.js) and the casino (src/c
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
   carry: (on) => setProp(me.ch, 'duffelBack', on), remoteBag: (uid, on) => { const r = remotes.get(uid); if (r?.ch) setProp(r.ch, 'duffelBack', on); },
-  shots: () => me.shotSeq, swing: () => { me.swing = 1; }, busyJob: () => biz.busy(),
+  hands: (n) => anim.gest(n), shots: () => me.shotSeq, swing: () => { me.swing = 1; }, busyJob: () => biz.busy(),
   startJob: (k, done) => biz.startHeistJob(k, done, () => ui.addFeed("The setup couldn't start here. Try again in a moment"), k[0] === 'c' && k !== 'car' ? { x: 5874, z: 17 } : undefined), // (the casino's setups load the streets round the casino)
   armed: () => !me.veh && WEAPONS[me.weapon]?.kind === 'gun', boom: (x, y, z) => boom(x, y, z, me.name, net.uid),
 };
@@ -5685,7 +5698,7 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
 // Flynn's rage (src/story/rage.js): the vape hit, the rage's shout, the blackout's wreckage and the cops it brings
 story.rage.initRage({ me: () => me, say: (t) => say(me, t, 2.5), fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; }, feed: (t) => ui.addFeed(t),
   sound: (k) => { if (k === 'rage') fx.soundHit('none', true); },
-  puff: () => { anim.play('eat', 1.4, { lock: false }); setTimeout(() => fx.smokePuff(me.x + Math.sin(me.h) * 0.35, me.y + 1.65, me.z + Math.cos(me.h) * 0.35, true, 0.5), 900); },
+  puff: () => { anim.gest('vape'); setTimeout(() => fx.smokePuff(me.x + Math.sin(me.h) * 0.35, me.y + 1.65, me.z + Math.cos(me.h) * 0.35, true, 0.5), 900); },
   tipoff: () => crime('tipoff', me.x, me.y, me.z),
   wreck: (r) => { // everything round him when he comes to: cars smashed, people on the floor, the street furniture down
     for (const v of vehicles) { const d = Math.hypot(v.x - me.x, v.z - me.z); if (d < r && v !== me.veh && !v.T.mil) damageVehicle(v, v.T.hp * (0.55 + Math.random() * 0.4)); }

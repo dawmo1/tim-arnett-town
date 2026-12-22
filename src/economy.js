@@ -387,7 +387,7 @@ export function updateEconomy(dt, me, time) {
     const p = pickups[i];
     p.t -= dt; p.m.rotation.y += dt * 3;
     if (!me.dead && !me.veh && Math.hypot(me.x - p.m.position.x, me.z - p.m.position.z) < 1.3) {
-      addCash(p.amount); hooks.sound('cash'); p.t = 0;
+      addCash(p.amount); hooks.sound('cash'); hooks.pick?.(); p.t = 0;
     }
     if (p.t <= 0) { scene.remove(p.m); pickups.splice(i, 1); }
   }

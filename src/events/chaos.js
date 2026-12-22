@@ -5,6 +5,7 @@
 import { provoke } from '../npc.js';
 import { V, damageZone } from '../vehicles.js';
 import { setProp } from '../character.js';
+import * as anim from '../anim.js';
 import { K, pick, rnd, chance, dP, money, fresh, shout, chatter, THANKS, spot, lane, placeNear, storefront, person, pose, face, move, goTo, runFrom, live, beaten, stopped,
   car, drive, carSide, prop, PROPS, critter, stepCritter, stay, passerBy, mission, timer, win, fail, text, jingle, fx, W, say } from './kit.js';
 
@@ -78,6 +79,7 @@ export default [
       const left = ev.V.secs - ev.st;
       timer(ev, left);
       const d = carSide(v, 1, 0.8);
+      if (ev.stayT > 0 && K.P.foot) anim.want('pry');
       if (stay(ev, d.x, d.z, 2.6, 1.0, dt)) { // yanked out
         v.npcDriver = false; v.doorOpen = 1;
         const w = person(ev, 'walk', d.x, d.z, v.h + Math.PI / 2); w.limp = 20; shout(w, ['*cough* Thank you!', 'You saved my life!', 'I owe you everything!', '*cough cough*']);

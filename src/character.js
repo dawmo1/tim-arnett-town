@@ -6,6 +6,7 @@ import { initPeople, buildPerson, propMesh, setExpression, faceLife, T } from '.
 import { initPose, animate, snapPose } from './people/pose.js';
 import { handIK, reach as ikReach } from './people/ik.js';
 import { itemState, itemPose } from './people/item.js';
+import { gunAway } from './people/gest.js';
 import { randomLook as rl, roleLook, normLook, isFemale, BODIES } from './people/looks.js';
 import { loadLate, gltf, geometryOf } from './assets.js';
 import { dressParts, gunMat } from './partmat.js';
@@ -184,13 +185,13 @@ export function placeCharacter(c, x, y, z, h) {
 export function animateCharacter(c, dt, st) {
   if (c.rag) return;
   // st.wmodel names the model; older callers just say weapon: 'gun' | 'bat'
-  holdWeapon(c, st.wmodel !== undefined ? st.wmodel : st.weapon === 'gun' ? 'pistol' : st.weapon === 'bat' ? 'bat' : null);
+  holdWeapon(c, st.over && !st.melee && gunAway(st.over) ? null /* the hands are at something else (people/gest.js) */ : st.wmodel !== undefined ? st.wmodel : st.weapon === 'gun' ? 'pistol' : st.weapon === 'bat' ? 'bat' : null);
   c.animSpeed = st.speed || 0;
   setExpression(c, !!(st.cower || st.handsUp || st.beg || st.scared || st.flee || st.reel || st.holdFace || st.daze || st.panic));
   animate(c, dt, st); faceLife(c, dt, st);
-  if (st.ik || st.act || st.holdFace || st.melee) handIK(c, st); // hands onto what they touch (people/ik.js)
+  if (st.ik || st.act || st.over || st.holdFace || st.melee) handIK(c, st); // hands onto what they touch (people/ik.js)
   if (c.item || c.itemM) itemPose(c, st, dt, ikReach, setProp);
-  supportHand(c, dt, !!(c.held && !LONG.has(c.heldName) && st.aim && st.weapon === 'gun' && !(st.reload > 0) && !st.drive && !st.sit && !st.swim && !st.act && !st.coverPose && !st.melee && !st.dead));
+  supportHand(c, dt, !!(c.held && !LONG.has(c.heldName) && st.aim && st.weapon === 'gun' && !(st.reload > 0) && !st.drive && !st.sit && !st.swim && !st.act && !st.over && !st.coverPose && !st.melee && !st.dead));
   if (!c.held || !LONG.has(c.heldName)) { c.gunAt = null; return; }
   c.g.updateMatrixWorld(true);
   const rpg = c.heldName === 'rpg';

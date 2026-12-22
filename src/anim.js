@@ -5,6 +5,7 @@
 // animateCharacter; remote players are posed from the same two numbers (remoteAct).
 import { setProp } from './character.js';
 import { PLAY_CODES } from './people/play.js';
+import { GEST_CODES, isGest, gestOf, atWheel } from './people/gest.js';
 
 // codes are sent over the network: only ever append
 const LIST = ['', 'carOpen', 'carIn', 'carShut', 'carOut', 'shutStand', 'door', 'give', 'take', 'eat', 'pool', 'darts', 'table', 'slots', 'sit', 'stool',
@@ -31,6 +32,8 @@ LIST.push('putt', 'skee', 'hoop', 'axethrow', 'mallet', 'joystick', 'claw');
 LIST.push('carYank', 'yanked'); // pulling a driver out, and being pulled out (src/jack.js); old games show neither
 LIST.push(...PLAY_CODES); // at a game, a bar or a table (people/play.js)
 LIST.push('hold', 'holdSip'); // something to eat or drink in the hand (src/drinks.js: k = what it is + how much is left)
+LIST.push(...GEST_CODES); // small hand jobs over standing or walking (people/gest.js)
+LIST.push('swingSit'); // on a yard swing, holding the chains (yard.js)
 const STATE = new Set(STATES);
 export const isState = (n) => STATE.has(n);
 const CODE = new Map(LIST.map((n, i) => [n, i]));
@@ -53,6 +56,18 @@ export function pose(n, k = 0, prop) {
   cur.t = k; cur.prop = prop;
 }
 export function stop(n) { if (!n || cur?.n === n) { cur = null; queue.length = 0; } }
+// A small hand job (people/gest.js: 'press', 'pick', 'draw', ...): laid over walking, never holds you still, and never
+// cuts into an action that does. hold(name) every frame keeps a looping one going ('' = none; it only stops its own).
+export function gest(n, o) { const g = gestOf('g_' + n); if (!g || (cur && cur.lock)) return false; play('g_' + n, o?.dur || g.d, { lock: false, loop: !!g.loop }); return true; }
+let held = '';
+export function hold(n) {
+  if (n) { if (held === n && playing('g_' + n)) return; if (cur && (cur.lock || (isGest(cur.n) && !cur.loop))) return; if (gest(n)) held = n; }
+  else if (held) { stop('g_' + held); held = ''; }
+}
+let wish = '', wishT = -1e9;
+export function want(n) { wish = n; wishT = performance.now(); } // a street event or a job asks for one while it lasts (call it every frame)
+export const wanted = () => (performance.now() - wishT < 200 ? wish : '');
+export { isGest, atWheel };
 export const playing = (n) => !!cur && (!n || cur.n === n);
 // true while an action holds the player in place
 export const busy = () => !!cur && cur.lock;
@@ -92,13 +107,14 @@ export function poseFields(a) {
     if (a.n.startsWith('cover')) return { coverPose: { high: a.n.endsWith('High'), wall: a.side, peek: a.k, blind: a.n.includes('Blind') ? 1 : 0 } };
     return { swim: { style: a.n.slice(4).toLowerCase(), pitch: (a.k - 0.5) * 180 } };
   }
+  if (isGest(a.n)) return { over: a };
   if (a.n === 'phone') return { text: true };
   if (a.n === 'call') return { phone: true };
   return a.ik ? { act: a, ik: a.ik } : { act: a };
 }
 // show the prop that goes with the action (and hide the others)
 export function holdProps(ch, a) {
-  const want = a ? a.prop || PROPS[a.n] || null : null;
+  const want = a ? a.prop || PROPS[a.n] || gestOf(a.n)?.prop || null : null;
   if (ch.animProp === want) return;
   if (ch.animProp) setProp(ch, ch.animProp, false);
   ch.animProp = want;

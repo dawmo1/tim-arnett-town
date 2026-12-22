@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { T } from './rig.js';
 import { isPlay, playPose } from './play.js';
+import { gestPose } from './gest.js';
 
 const DEG = Math.PI / 180;
 export const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'upper_armL', 'forearmL', 'handL', 'shoulderR', 'upper_armR', 'forearmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
@@ -598,6 +599,9 @@ function actPose(P, ch, a, t, st) {
       if (r === 'fail' && rt > 0) { armsUp(P, 'L', -10, 0, -8, -40); armsUp(P, 'R', -10, 0, -8, -40); set(P, 'head', -24); set(P, 'spine', -8); } // head back: no!
       rate = 12; break;
     }
+    case 'swingSit': // on a swing: hands up on the chains, legs out in front swinging forward, tucked back (k: yard.js's place in the swing)
+      seated(P, t, ch, false); armsUp(P, 'L', -58, 0, 16, -78); armsUp(P, 'R', -58, 0, 16, -78); set(P, 'spine', 10 - 22 * k); set(P, 'head', -4 + 8 * k);
+      set(P, 'thighL', -84 - 8 * k, 0, 4); set(P, 'thighR', -84 - 8 * k, 0, -4); set(P, 'shinL', 104 - 86 * k); set(P, 'shinR', 104 - 86 * k); set(P, 'footL', 20); set(P, 'footR', 20); rate = 12; break;
     case 'sit': seated(P, t, ch, false); set(P, 'head', Math.sin(t * 0.4 + ch.seed) * 6, Math.sin(t * 0.23 + ch.seed) * 18); rate = 10; break;
     case 'stool': stool(P, t, ch); set(P, 'head', 0, Math.sin(t * 0.3 + ch.seed) * 20); rate = 10; break;
     case 'getUpFront': // face down: push up, get a knee under you, stand
@@ -1372,6 +1376,7 @@ export function animate(ch, dt, st) {
   // poses' hip drops were tuned by eye and sank feet 5-30 cm into the ground)
   if (!(st.aim && st.weapon === 'gun')) ch.aimT = 0;
   const low = (cur.root[1] < -0.07 && !(sp > 0.25 && !st.crouch)) || st.aim || st.melee; // (not walking or running: their bob dips in and out of it)
+  if (st.over && !dead && !st.melee && !(st.swing > 0) && !st.act) { gestPose(P, st.over, st); rate = Math.max(rate, 22); ch.idle = null; } // a small hand job over the rest (people/gest.js)
   const want = (low || st.stagger) && !dead && !st.swim && !st.drive && !st.sit && !st.skydive && !st.chute && !(ch.airT > 0) && !(st.act && !GROUNDED.has(st.act.n));
   // sitting down, getting into or out of a car seat: the hips drop before the thighs come round, so on the way the feet
   // went 3-8 cm through the floor. Only the feet count here (the seat is meant to be low), and only while the pose is
@@ -1381,7 +1386,7 @@ export function animate(ch, dt, st) {
   if (ch.blendFrom?.on) blendIn(ch, dt);
 }
 // acts that go into, out of or stay in a seat (their feet are checked, not the seat)
-const SEATING = new Set(['carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'carIn', 'carOut', 'carShut', 'carTake', 'yanked', 'sit', 'stool']);
+const SEATING = new Set(['swingSit', 'carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'carIn', 'carOut', 'carShut', 'carTake', 'yanked', 'sit', 'stool']);
 // acts done standing or getting up off the ground (the others: in a car seat, on a chair or a stool)
 const GROUNDED = new Set(['dodgeL', 'dodgeR', 'dodgeB', 'counter', 'takedown', 'takenDown', 'getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts', 'bowl', 'dartThrow', 'cueStand', 'batUp', 'batSwing', 'putt', 'skee', 'hoop', 'axethrow', 'mallet', 'joystick', 'claw']);
 // how far each contact point's surface is from its joint (m): the sole under the ankle, the kneecap, the seat, the palm

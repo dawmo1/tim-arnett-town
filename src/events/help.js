@@ -2,6 +2,7 @@
 // nice), a witness who needs to get to the police, someone who can't get across the street, a lost
 // wallet, and a driver whose car just got stolen.
 import { provoke } from '../npc.js';
+import * as anim from '../anim.js';
 import { V } from '../vehicles.js';
 import { setProp, roleLook } from '../character.js';
 import { K, pick, rnd, chance, dP, money, fresh, shout, chatter, THANKS, spot, lane, placeNear, destination, hospital, policeStation, LANDMARKS, person, pose, face, move, goTo, live, stopped, beaten,
@@ -51,6 +52,7 @@ export default [
       pose(d, { wave: true }, 0); face(d, K.P.x, K.P.z, dt); chatter(d, ev.V.lines, dt, 0.25);
       if (ev.V.kind === 'smoke' && Math.random() < dt * 5) fx.smokePuff(v.x + Math.sin(v.h) * 1.6, v.y + 1.2, v.z + Math.cos(v.h) * 1.6, true, 0.5);
       const done = ev.V.kind === 'battery' ? !!K.P.veh && K.P.veh !== v && stay(ev, v.x, v.z, v.T.len / 2 + 7, ev.V.secs, dt, false) : stay(ev, v.x, v.z, v.T.len / 2 + 1.6, ev.V.secs, dt);
+      if (ev.V.kind !== 'battery' && !done && ev.stayT > 0 && K.P.foot) anim.want('fix');
       if (done) {
         v.flat = false; shout(d, THANKS);
         dropScripted(d); v.npcDriver = true; v.alarmUntil = 0; drive(v, 0);
@@ -216,14 +218,14 @@ export default [
       if (!live(o)) return fail(ev, '');
       if (!ev.got) {
         ev.h = move(o, ev.h, 1.1, dt); pose(o, { phone: true });
-        if (dP(ev.wx, ev.wz) < (K.P.foot ? 1.6 : 3)) { ev.got = true; ev.wal.visible = false; dropMarker(ev, ev.mk); mission(ev, 'Return the wallet to its @owner@.'); }
+        if (dP(ev.wx, ev.wz) < (K.P.foot ? 1.6 : 3)) { ev.got = true; ev.wal.visible = false; if (K.P.foot) anim.gest('pick'); dropMarker(ev, ev.mk); mission(ev, 'Return the wallet to its @owner@.'); }
         if (ev.st > 120) fail(ev, '');
         return;
       }
       ev.x = o.x; ev.z = o.z;
       if (o.mode === 'script' && !ev.met) { ev.h = move(o, ev.h, 1.1, dt); pose(o, { phone: true }); }
       if (dP(o.x, o.z) < 3) {
-        ev.met = true; pose(o, {}, 0); face(o, K.P.x, K.P.z, dt);
+        ev.met = true; if (K.P.foot) anim.gest('press'); pose(o, {}, 0); face(o, K.P.x, K.P.z, dt);
         shout(o, ev.V.nice ? ['My wallet! Thank you!', 'You are a saint!', 'Here, take this. Really!'] : ['Oh. Thanks. Here\'s... a five.', "Is everything still in here? Hmm.", 'Took you long enough.']);
         return win(ev, money(ev.V.cash * 0.8, ev.V.cash * 1.2), ev.V.nice ? 'You returned a lost wallet' : 'You returned a lost wallet. Cheapskate.', 'GOOD SAMARITAN');
       }

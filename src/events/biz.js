@@ -12,6 +12,7 @@
 // (v.keep, v.mission) until the job is over; it only fails if it's wrecked, or if you get out and leave it for good.
 // biz.js hands the job over in bizJob.next: { kind, name, product, door: {x, z, name}, value, secure, done(ok) }.
 import * as W from '../world.js';
+import * as anim from '../anim.js';
 import { V } from '../vehicles.js';
 import { crime } from '../wanted.js';
 import { provoke } from '../npc.js';
@@ -255,7 +256,7 @@ export default [
         if (K.P.dead) { finish(ev, false, 'You died. Job failed.'); return; }
         if (!ev.got) {
           if (dP(ev.from.x, ev.from.z) < 6 && (!K.P.veh || Math.abs(K.P.veh.speed || 0) < 3)) {
-            ev.got = true; ev.legT = ev.t; ev.limit = ev.lim;
+            ev.got = true; if (K.P.foot) anim.gest('pick'); ev.legT = ev.t; ev.limit = ev.lim;
             K.ctx.feed?.(`Picked up the ${J.what}`);
             ev.leg();
           }
@@ -266,7 +267,7 @@ export default [
       if (timeLeft(ev) <= 0) { finish(ev, false, 'Out of time. The buyer left.'); return; }
       if (ev.v && ((J.tow && !ev.hooked) || (J.veh && !J.tow && !ev.picked))) return;
       const near = ev.v ? parked(ev.v, ev.drop, 12) : dP(ev.drop.x, ev.drop.z) < 7 && (!K.P.veh || Math.abs(K.P.veh.speed || 0) < 3);
-      if (near) finish(ev, true);
+      if (near) { if (!ev.v && K.P.foot) anim.gest('put'); finish(ev, true); }
     },
   },
 ];
