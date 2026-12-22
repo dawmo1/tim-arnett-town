@@ -162,7 +162,7 @@ const FRAG_MAP = `
   int ps = int(vSlot + 0.5); vec2 pt = texture(pTex, vec3(vPuv, pLay[ps])).rg;
   bool pHair = ps == ${SLOTS.hair} || ps == ${SLOTS.beard};
   if (pHair && pt.g < 0.42) discard;
-  float pl = pow(pt.r * 2.0, ps < 2 ? 1.6 : 1.75); vec3 ps3 = ps < 2 ? pow(vec3(pl), vec3(0.80, 1.08, 1.26)) : vec3(pl); float wb = pHair ? 0.0 : clamp(1.0 - 2.0 * pt.g, 0.0, 1.0), wn = pHair ? 0.0 : clamp(2.0 * pt.g - 1.0, 0.0, 1.0);
+  float pl = pow(pt.r * 2.0, ps < 2 ? 1.6 : pHair ? 1.3 : 1.75); vec3 ps3 = ps < 2 ? pow(vec3(pl), vec3(0.80, 1.08, 1.26)) : vec3(pl); float wb = pHair ? 0.0 : clamp(1.0 - 2.0 * pt.g, 0.0, 1.0), wn = pHair ? 0.0 : clamp(2.0 * pt.g - 1.0, 0.0, 1.0);
   vec3 pc = (pA[ps] * (1.0 - wb - wn) + pB[ps] * wb + pN[ps] * wn) * ps3;
   if (pTat >= 0.0 && vTat.x >= 0.0) { vec2 tt = texture(pTex, vec3(vTat, pTat)).rg; pc = mix(pc, vec3(0.012, 0.02, 0.03) + pA[1] * 0.1 * tt.r, tt.g * 0.86); }
   if (ps == 0) { // roots painted into the skin where the hair starts, and beards
