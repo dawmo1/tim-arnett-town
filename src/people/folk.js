@@ -35,7 +35,7 @@ function layers(quality) {
 }
 let first = 0;  // the finest level anyone is built with (Low leaves the finest out: half the work and memory a person)
 let bmap = null; // the file's bone order -> the skeleton's
-export function initFolk(quality, bones) { if (!tex) { tex = layers(quality); first = quality === 'low' ? 1 : 0; } bmap = H.bones.map((n) => Math.max(0, bones.indexOf(n))); return tex; }
+export function initFolk(quality, bones) { if (!tex) tex = layers(quality); bmap = H.bones.map((n) => Math.max(0, bones.indexOf(n))); return tex; }
 const boned = (a) => { for (let i = 0; i < a.length; i++) a[i] = bmap[a[i]]; return a; };
 
 // ---- putting a body together ----
@@ -195,7 +195,7 @@ export function dress(m, L, W = wear(L)) {
 const BROWN = new Set([0, 1, 3, 5, 7, 8]), mask = (L) => !!MASKS[L[18]];
 // how far each level of detail is drawn (metres at a normal field of view); the quality menu scales it
 const REACH = { low: 0.6, medium: 1, high: 1.4, ultra: 2 }; let reach = 1;
-export const setReach = (q) => { reach = REACH[q] || 1; };
+export const setReach = (q) => { reach = REACH[q] || 1; first = q === 'low' ? 1 : 0; }; // (also called when the quality setting changes)
 const V = new THREE.Vector3(), C = new THREE.Vector3(); let made = -1;
 export function pickLevel(r, s, cam, g) { // (Mesh.onBeforeRender)
   const l = g.userData.lod; V.setFromMatrixPosition(this.matrixWorld); C.setFromMatrixPosition(cam.matrixWorld); const e = cam.projectionMatrix.elements, d = e[11] ? V.distanceTo(C) * 1.6 / e[5] : 0;
