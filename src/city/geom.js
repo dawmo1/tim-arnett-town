@@ -8,51 +8,51 @@ export const hash = (n) => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.54
 // growable vertex buffers -> one BufferGeometry (optional 'atlas' vec2 attribute; 'facade': the buildings', surfaces.js:
 // each vertex carries its wall description (an `at`) and everything is packed small, 36 bytes a vertex)
 // 'street' and 'terrain' are the ground's (ground.js): the same small packing with a strip description / layer weights.
+// These three pack each vertex as it comes into scratch buffers that are used again for the next tile: collecting them in
+// arrays first made so much garbage that it was the biggest part of building a tile.
+const spare = [];
+function scratch(n) { return { n, p: new Float32Array(n * 3), uv: new Float32Array(n * 2), N: new Int8Array(n * 4), C: new Uint8Array(n * 4).fill(255), A: new Uint8Array(n * 4), B: new Uint8Array(n * 4) }; }
+function grow(s) { const g = scratch(s.n * 2); for (const k of ['p', 'uv', 'N', 'C', 'A', 'B']) g[k].set(s[k]); return g; }
 export class Buf {
-  constructor(withAtlas = false) { this.f = typeof withAtlas === 'string'; this.k = withAtlas; this.p = []; this.n = []; this.c = []; this.uv = []; this.i = []; this.a = withAtlas ? [] : null; }
+  constructor(withAtlas = false) {
+    this.f = typeof withAtlas === 'string'; this.k = withAtlas; this.i = []; this.m = 0; // (m: how many vertices)
+    this.kd = withAtlas === 'facade' ? 0 : withAtlas === 'terrain' ? 1 : 2;
+    if (this.f) this.s = spare.pop() || scratch(4096); else { this.p = []; this.n = []; this.c = []; this.uv = []; this.a = withAtlas ? [] : null; }
+  }
   v(x, y, z, nx, ny, nz, r, g, b, u, w, ax = 0, ay = 0) {
-    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(r, g, b); this.uv.push(u, w);
-    if (this.f) this.a.push(ax || (this.k === 'terrain' ? GRASSY : PLAIN)); else if (this.a) this.a.push(ax, ay);
-    return this.p.length / 3 - 1;
+    const m = this.m++;
+    if (!this.f) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(r, g, b); this.uv.push(u, w); if (this.a) this.a.push(ax, ay); return m; }
+    if (m === this.s.n) this.s = grow(this.s);
+    const { p, uv, N, C, A, B } = this.s, j = m * 4, k = m * 3, kd = this.kd, a = ax || (kd === 1 ? GRASSY : PLAIN);
+    p[k] = x; p[k + 1] = y; p[k + 2] = z; uv[m * 2] = u; uv[m * 2 + 1] = w;
+    N[j] = Math.round(nx * 127); N[j + 1] = Math.round(ny * 127); N[j + 2] = Math.round(nz * 127);
+    if (kd === 0) { // (square root: dark colours keep their steps)
+      C[j] = Math.sqrt(Math.min(1, r)) * 255 + 0.5; C[j + 1] = Math.sqrt(Math.min(1, g)) * 255 + 0.5; C[j + 2] = Math.sqrt(Math.min(1, b)) * 255 + 0.5;
+      A[j] = a[0]; A[j + 1] = a[1]; A[j + 2] = a[2]; A[j + 3] = a[3];
+      B[j] = Math.min(255, a[4] * 25 + 0.5); B[j + 1] = Math.min(255, a[5] * 40 + 0.5); B[j + 2] = Math.min(255, a[6]); B[j + 3] = Math.min(255, a[7]);
+    } else {
+      const q = kd === 1 ? 127.5 : 255; // (a terrain colour is a tint of its layers: 0-2)
+      C[j] = Math.min(255, r * q + 0.5); C[j + 1] = Math.min(255, g * q + 0.5); C[j + 2] = Math.min(255, b * q + 0.5);
+      if (kd === 1) for (let l = 0; l < 4; l++) { A[j + l] = a[l] * 255; B[j + l] = a[l + 4] * 255; } else { A[j] = a[0]; A[j + 1] = a[1]; A[j + 2] = a[2]; A[j + 3] = a[3]; }
+    }
+    return m;
   }
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
-  geometry() {
-    if (!this.i.length) return null;
-    const g = new THREE.BufferGeometry(); if (this.f) return this.packed(g);
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    if (this.a) g.setAttribute('atlas', new THREE.Float32BufferAttribute(this.a, 2));
-    g.setIndex(this.p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1));
-    g.computeBoundingSphere();
-    return g;
-  }
-  ground(g) {
-    const n = this.p.length / 3, N = new Int8Array(n * 4), C = new Uint8Array(n * 4), A = new Uint8Array(n * 4), T = this.k === 'terrain', B2 = T ? new Uint8Array(n * 4) : null;
-    for (let i = 0; i < n; i++) {
-      const j = i * 4, k = i * 3, a = this.a[i];
-      for (let q = 0; q < 3; q++) { N[j + q] = Math.round(this.n[k + q] * 127); C[j + q] = Math.min(255, this.c[k + q] * (T ? 127.5 : 255) + 0.5); } C[j + 3] = 255; // (a terrain colour is a tint of its layers: 0-2)
-      if (T) for (let q = 0; q < 4; q++) { A[j + q] = a[q] * 255; B2[j + q] = a[q + 4] * 255; } else for (let q = 0; q < 4; q++) A[j + q] = a[q];
+  geometry() { // (once: a packed one hands its scratch buffers on)
+    const g = this.i.length ? new THREE.BufferGeometry() : null, m = this.m;
+    if (this.f) {
+      const s = this.s, set = (name, arr, w, unit) => g.setAttribute(name, new THREE.BufferAttribute(arr.slice(0, m * w), w, unit)), T = this.kd === 1;
+      if (g) {
+        set('position', s.p, 3, false); set('normal', s.N, 4, true); set('color', s.C, 4, true); if (!T) set('uv', s.uv, 2, false);
+        if (this.kd === 0) { set('fac', s.A, 4, false); set('win', s.B, 4, false); } else if (T) { set('ga', s.A, 4, true); set('gb', s.B, 4, true); } else set('gk', s.A, 4, false);
+      }
+      this.s = null; if (spare.length < 12) spare.push(s);
+    } else if (g) {
+      g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+      if (this.a) g.setAttribute('atlas', new THREE.Float32BufferAttribute(this.a, 2));
     }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(C, 4, true));
-    if (T) { g.setAttribute('ga', new THREE.BufferAttribute(A, 4, true)); g.setAttribute('gb', new THREE.BufferAttribute(B2, 4, true)); }
-    else { g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute('gk', new THREE.BufferAttribute(A, 4)); }
-    g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.computeBoundingSphere();
-    return g;
-  }
-  packed(g) {
-    if (this.k !== 'facade') return this.ground(g);
-    const n = this.p.length / 3, N = new Int8Array(n * 4), C = new Uint8Array(n * 4), F = new Uint8Array(n * 4), W = new Uint8Array(n * 4);
-    for (let i = 0; i < n; i++) {
-      const j = i * 4, k = i * 3, a = this.a[i];
-      N[j] = Math.round(this.n[k] * 127); N[j + 1] = Math.round(this.n[k + 1] * 127); N[j + 2] = Math.round(this.n[k + 2] * 127);
-      C[j] = Math.sqrt(Math.min(1, this.c[k])) * 255 + 0.5; C[j + 1] = Math.sqrt(Math.min(1, this.c[k + 1])) * 255 + 0.5; C[j + 2] = Math.sqrt(Math.min(1, this.c[k + 2])) * 255 + 0.5; C[j + 3] = 255; // (square root: dark colours keep their steps)
-      F[j] = a[0]; F[j + 1] = a[1]; F[j + 2] = a[2]; F[j + 3] = a[3]; W[j] = Math.min(255, a[4] * 25 + 0.5); W[j + 1] = Math.min(255, a[5] * 40 + 0.5); W[j + 2] = Math.min(255, a[6]); W[j + 3] = Math.min(255, a[7]);
-    }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('fac', new THREE.BufferAttribute(F, 4)); g.setAttribute('win', new THREE.BufferAttribute(W, 4));
-    g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.computeBoundingSphere();
+    if (g) { g.setIndex(m > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.computeBoundingSphere(); }
     return g;
   }
 }
