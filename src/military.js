@@ -42,7 +42,7 @@ export function jetMesh() {
   // the model, main.js seatPos guessed one like a car's, low and out by the wing root, so the pilot sat under the
   // fuselage with his legs hanging out). Canopy centre in the model: (0, JZ + 0.62, 4.1), JZ = 2.05; seatPos takes 0.5
   // off y for the hips.
-  const parts = { wheels: [], segL: 1, glassMat: null, seats: { D: new THREE.Vector3(0, 2.6, 3.85), P: new THREE.Vector3(0, 2.66, 2.95) } }; // (P: the back seat, right behind the pilot under the rear of the canopy)
+  const parts = { wheels: [], segL: 1, glassMat: null, seats: { D: new THREE.Vector3(0, 2.48, 3.85), P: new THREE.Vector3(0, 2.54, 2.95) } }; // (P: the back seat, right behind the pilot under the rear of the canopy)
   const src = rootOf('mil_jet');
   const U = { gear: [], flame: null, msl: [], gearT: 1, muzzle: new THREE.Vector3(0.62, 2.3, 4.2) };
   if (src) {
