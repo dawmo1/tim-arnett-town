@@ -30,7 +30,7 @@ export const warmFit = () => Object.values(fitMats());
 let LEAF = null, CUSH = null;
 export function leafGeo() {
   if (LEAF) return LEAF; const P = [], N = [], I = [], n = 5; for (let i = 0; i <= n; i++) { const t = i / n, w = Math.sin(Math.min(1, t * 1.08) * Math.PI) * 0.13 + 0.004, z = -t * t * 0.42; for (const s of [-1, 0, 1]) { P.push(s * w, t, z + (s ? -0.03 : 0.012)); N.push(s * 0.35, 0.3, 0.9); } }
-  const m = P.length / 3; for (let i = 0; i < n; i++) for (const s of [0, 1]) { const k = i * 3 + s; I.push(k, k + 1, k + 4, k, k + 4, k + 3); } for (let i = 0; i < m; i++) { P.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2] - 0.003); N.push(-N[i * 3], 0.3, -N[i * 3 + 2]); } const q = I.length; for (let i = 0; i < q; i += 3) I.push(I[i] + m, I[i + 2] + m, I[i + 1] + m);
+  const m = P.length / 3; for (let i = 0; i < n; i++) for (const s of [0, 1]) { const k = i * 3 + s; I.push(k, k + 1, k + 4, k, k + 4, k + 3); } for (let i = 0; i < m; i++) { P.push(P[i * 3] * 0.96, P[i * 3 + 1] * 0.98, P[i * 3 + 2] - 0.003); N.push(-N[i * 3], 0.3, -N[i * 3 + 2]); } const q = I.length; for (let i = 0; i < q; i += 3) I.push(I[i] + m, I[i + 2] + m, I[i + 1] + m);
   LEAF = new THREE.BufferGeometry(); LEAF.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); LEAF.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); LEAF.setIndex(I); LEAF.userData.keep = true; return LEAF;
 }
 export function cushionGeo() {

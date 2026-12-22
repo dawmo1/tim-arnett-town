@@ -264,7 +264,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   const solid = (lx, lz, hx, hz, h) => { cb(lx, lz, 1, 0, hx, hz, h + 1); };
   if (!bare) {
     if (cas) box(g, 0, w, 0.2, d, 0, -0.1, 0, shared().carpet);
-    F.shell({ w: w - 0.3, d: d - 0.3, h: RH, y: ins && !cas ? 0.02 : 0, floor: cas ? null : ST.floor, wall: ST.wall, ceil: ST.ceil, dado: ST.dado, base: ST.base, crown: ST.crown, sides: under ? 'nsew' : 'sew' });
+    F.shell({ w: w - 0.3, d: d - 0.3, h: RH, y: ins && !cas ? 0.02 : 0, floor: cas || biz ? null : ST.floor, wall: ST.wall, ceil: biz ? null : ST.ceil, dado: ST.dado, base: ST.base, crown: ST.crown, sides: biz ? '' : under ? 'nsew' : 'sew' }); // (a business dresses its own walls, biz.js)
     if (!ins) { wall(0, d / 2 + 0.4, 0, -1, w); wall(w / 2 + 0.4, 0, -1, 0, d); wall(-w / 2 - 0.4, 0, 1, 0, d); }
     else { // thinner, round the corners, 0.2 m past the building's walls (a party wall's neighbour may be a walk-in shop too)
       cb(0, d / 2 + 0.2, 0, 1, 0.2, w / 2 + 0.4, 6); cb(w / 2 + 0.2, -0.225, 1, 0, 0.2, d / 2 + 0.425, 6); cb(-w / 2 - 0.2, -0.225, 1, 0, 0.2, d / 2 + 0.425, 6);

@@ -384,8 +384,8 @@ const LOOK = {
   high: { floor: ['marble', 0xf4f2ee, 1.6, 0.34], wall: [0xf4f2ee, 'plaster', 2], trim: 0x1b1b1b, ceil: 0xd8d6d2, light: [0xffffff, 18], view: 'river', w: 20, d: 15, panel: 'frame', panelCol: 0xe9e6e0 },
   // the penthouses (Phase 5, 2026-12-20: $2-5M homes): twice the floor of the high-end place, a 4.4 m ceiling, brass trim
   pent: { floor: ['marble', 0xe9e4da, 2.2, 0.28], wall: [0xf2ede4, 'plaster', 2.4], trim: 0xb08d57, ceil: 0xdedad2, light: [0xfff4e4, 24], view: 'river', w: 28, d: 20, crown: true, panel: 'frame', panelCol: 0xe6dfd2 },
-  garage: { floor: ['epoxy', 0xd2d6da, 2.5, 0.45], wall: [0xd4d6d8, 'plaster', 2], trim: 0xf2c21b, ceil: 0x7c8086, ceilTex: 'concrete', ceilTile: 4, light: [0xf2f6ff, 16], view: null },
-  hangar: { floor: ['epoxy', 0xb9bec2, 4, 0.4], wall: [0xc9ccce, 'ribs', 1.6], trim: 0xf2c21b, ceil: 0x6f747a, ceilTex: 'concrete', ceilTile: 6, light: [0xf2f6ff, 70], view: null },
+  garage: { floor: ['epoxy', 0xf0f2f4, 2.5, 0.45], wall: [0xd4d6d8, 'plaster', 2], trim: 0xf2c21b, ceil: 0x7c8086, ceilTex: 'concrete', ceilTile: 4, light: [0xf2f6ff, 16], view: null },
+  hangar: { floor: ['epoxy', 0xe6e8ea, 4, 0.4], wall: [0xe4e7e9, '', 1.6], trim: 0xf2c21b, ceil: 0x6f747a, ceilTex: 'concrete', ceilTile: 6, light: [0xf2f6ff, 70], view: null },
 };
 // where the furniture-store extras stand in each home tier (room coords: [x, z, quarter turns to face into the room];
 // neon: [x, y, z, facing]; plants: extra pots in order). Planned round the furniture every place of that tier has.
@@ -422,11 +422,11 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   let H = 3; // the room's height (set below; the lights hang from it)
   // a room's shell: floor, ceiling, walls with gaps ([from, to] along the wall) for doors and windows
   function shell(cx, cz, w, d, Hs, look, gaps = {}) {
-    const FF = K.F, wl = D.surfOf(look.wall[0], 0.92, 0, look.wall[1]) || ['plaster', look.wall[0]], fl = D.surfOf(look.floor[1], look.floor[3], 0, look.floor[0]), trim = std(look.trim, 0.45), t = 0.125, X = w / 2 - t, Z = d / 2 - t;
+    const FF = K.F, wl = D.surfOf(look.wall[0], 0.7, 0, look.wall[1]) || ['plaster', look.wall[0]], fl = D.surfOf(look.floor[1], look.floor[3], 0, look.floor[0]), trim = std(look.trim, 0.45), t = 0.125, X = w / 2 - t, Z = d / 2 - t;
     FF.room = { W: X, D: Z, h: Hs, y: 0, cx, cz }; const st = Math.max(0.42, Math.sqrt(w * d) / 44);
     FF.at(cx, cz, 0, () => {
       FF.sheet([-X, 0, Z], [2 * X, 0, 0], [0, 0, -2 * Z], fl[0], fl[1], st * 0.8, fl[2]);
-      const cl = look.ceilTex === 'concrete' ? ['concrete', D.shadeHex(look.ceil, 1.1)] : ['plaster', look.ceilTint ?? 0xf1eee6]; FF.sheet([-X, Hs, -Z], [2 * X, 0, 0], [0, 0, 2 * Z], cl[0], cl[1], st);
+      const cl = part === 'garage' ? (isHangar(p) ? ['powder', 0xb9bfc4] : ['plaster', 0xb4b8bc]) : ['plaster', look.ceilTint ?? 0xf1eee6]; FF.sheet([-X, Hs, -Z], [2 * X, 0, 0], [0, 0, 2 * Z], cl[0], cl[1], st);
       const side = (key, len, H2, at, o) => { // len: the wall's half length; the gaps in it run from door / window to door / window
         const put = (a, b2, y0, y1) => FF.sheet(o === 'x' ? [at < 0 ? a : b2, y0, at] : [at, y0, at > 0 ? a : b2], o === 'x' ? [at < 0 ? b2 - a : a - b2, 0, 0] : [0, 0, at > 0 ? b2 - a : a - b2], [0, y1 - y0, 0], wl[0], wl[1], st, wl[2]);
         const gs = (gaps[key] || []).slice().sort((a, b2) => a[0] - b2[0]), segs = []; let q = -len;
@@ -452,7 +452,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   // the front door you came in by (on the -z wall at lx), with an EXIT plaque
   function frontDoor(lx, lz, rot = 0) {
     const gar = p.tier === 'garage' || part === 'garage', c = gar ? 0x6a7680 : hi ? 0x2f2c2b : p.tier === 'mid' ? 0x4a372a : 0x7a5236;
-    K.fit(lx, lz - (rot ? 0 : 0.025), rot, (F2) => { FT.roomDoor(F2, c, gar ? 0x3a3f44 : L.trim, { steel: gar, metal: hi || p.tier === 'cheap' ? 0xc9ccd0 : 0xc9a45a }); F2.box(0, 2.42, 0.03, 0.5, 0.2, 0.05, 'powder', 0x1f6a2a, { bevel: 0.01 }).lit(0, 2.42, 0.0565, 0.46, 0.17, 'exit', 0xffffff); });
+    K.fit(lx - (rot ? 0.025 : 0), lz - (rot ? 0 : 0.025), rot, (F2) => { FT.roomDoor(F2, c, gar ? 0x3a3f44 : L.trim, { steel: gar, metal: hi || p.tier === 'cheap' ? 0xc9ccd0 : 0xc9a45a }); F2.box(0, 2.42, 0.03, 0.5, 0.2, 0.05, 'powder', 0x1f6a2a, { bevel: 0.01 }).lit(0, 2.42, 0.0565, 0.46, 0.17, 'exit', 0xffffff); });
     if (!gar) K.fit(lx, lz + 0.6, 0, (F2) => { F2.box(0, 0.008, 0, 1.1, 0.016, 0.68, 'carpetDeep', 0x4a4238, { bevel: 0.006 }).box(0, 0.012, 0, 0.98, 0.014, 0.56, 'carpetDeep', 0x7a6a52, { bevel: 0 }); });
   }
   // a window onto the view (backdrop plane behind the opening): on the +z wall (z = at) from a to b along x;
@@ -837,15 +837,13 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   // there (bx, bz: its middle, rot 0 = against a -z wall facing +z, 1 = against a -x wall facing +x; len: its length)
   function gunDressing(bxc, bz, rot, len) {
     const fx = rot ? 1 : 0, fz = rot ? 0 : 1; // (which way the room is)
-    const along = (a, b, w, h, d, yy) => (rot ? bx(d, h, w, bxc + b, yy, bz + a, std(0x23262a, 0.45, 0.6)) : bx(w, h, d, bxc + a, yy, bz + b, std(0x23262a, 0.45, 0.6)));
-    along(0, -0.42, Math.min(1.5, len - 0.2), 0.7, 0.03, 1.55); // the rack's backboard
-    for (let k = 0; k < 4; k++) along(-0.5 + k * 0.33, -0.38, 0.05, 0.05, 0.08, 1.3); // its pegs
-    for (let k = 0; k < 3; k++) along(-0.33 + k * 0.33, -0.37, 0.06, 0.55, 0.04, 1.6); // long guns standing in it (dark shapes)
-    const sg = add(new THREE.PlaneGeometry(1.4, 0.36), texMat('gunsmith', 256, 64, (c, W2, H2) => {
+    { const L2 = Math.min(1.5, len - 0.2); K.fit(rot ? bxc - 0.325 : bxc, rot ? bz : bz - 0.325, rot ? Math.PI / 2 : 0, (F2) => FT.gunWall(F2, L2, { y0: 1.12, H: 0.9, rows: 2, names: ['rifle', 'shotgun', 'carbine', 'sniper'] })); }
+    if (!rot) { // (in the big garages the QC SPEED sign hangs there)
+    add(new THREE.PlaneGeometry(1.4, 0.36), texMat('gunsmith', 256, 64, (c, W2, H2) => {
       c.fillStyle = '#121416'; c.fillRect(0, 0, W2, H2); c.strokeStyle = '#e0b416'; c.lineWidth = 4; c.strokeRect(4, 4, W2 - 8, H2 - 8);
       c.fillStyle = '#f2c21b'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('GUNSMITH', W2 / 2, H2 / 2 + 1);
-    }, true), rot ? bxc - 0.43 : bxc, 2.25, rot ? bz : bz - 0.43);
-    if (rot) sg.rotation.y = Math.PI / 2;
+    }, true), bxc, 2.27, bz - 0.3); K.fit(bxc, bz - 0.325, 0, (F2) => F2.box(0, 2.27, 0.01, 1.46, 0.42, 0.022, 'powder', 0x121416, { bevel: 0.005 }));
+    }
     spots.push({ kind: 'gunbench', x: x + bxc + fx * 0.95, z: z + bz + fz * 0.95, r: 1.2, gx: x + bxc + fx * 0.02, gz: z + bz + fz * 0.02, gy: 0.95, fx, fz });
   }
   function gunBench(wx, bz) { // on the -x wall at x = wx, centred at z = bz, facing +x
@@ -878,11 +876,21 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       if (FX.glight?.glow) { const gc = FX.glight.glow[i % 2]; K.pool(2.4, bxc, 0.03, bz, gc, 0.22, 'up'); const ug = add(G.plane, D.glowMat(gc, 0.18), bxc, 0.025, bz); ug.scale.set(P - 1.2, 2 * hb - 0.2, 1); ug.rotation.x = -Math.PI / 2; ug.renderOrder = 2; } // underglow under each bay
       cars.push({ x: x + bxc, z: z + bz, h: row === 1 ? Math.PI : 0 });
     }
+    const rzc = cz + (n > 4 ? 0.1 : 0.9); // (where the compressor stands on the +x wall)
     const haz = std(0xffffff, 0.6, 0, 'hazard');
     for (let k = 1; k <= per; k++) { const ccx = cx - W2 + 0.4 + k * P; K.tbox(0.4, Hg, 0.4, ccx, Hg / 2, mz, std(0xb4b6b8, 0.85, 0, 'concrete'), 2); K.tbox(0.42, 0.9, 0.42, ccx, 0.45, mz, haz, 0.5); } // columns down the middle (none in front of the door)
     for (let k = 1; k <= per; k++) solid(cx - W2 + 0.4 + k * P, mz, 0.2, 0.2, Hg);
     for (let k = 0; k < per; k++) K.strip(1.6, bayX(k), Hg, mz, false, stripC); // strip lights down the aisle
     for (let k = 0; k < per; k += 2) { const dr = add(G.plane, std(0x2a2c2e, 0.5, 0.6, 'diamond'), bayX(k), 0.013, mz + 1.2); dr.scale.set(0.5, 0.5, 1); dr.rotation.x = -Math.PI / 2; } // floor drains
+    // up on the ceiling: joists over the columns, the sprinkler pipe and a duct; on the walls: posters, shelves of oil
+    K.fit(0, 0, 0, (F2) => {
+      for (let k = 0; k <= per; k++) { const jx = Math.min(cx + W2 - 0.3, cx - W2 + 0.4 + k * P); F2.box(jx, Hg - 0.05, cz, 0.14, 0.1, d - 0.26, 'steel', 0x6a7076, { bevel: 0.004 }).box(jx, Hg - 0.21, cz, 0.18, 0.025, d - 0.26, 'steel', 0x6a7076, { bevel: 0.004 }).box(jx, Hg - 0.12, cz, 0.02, 0.2, d - 0.26, 'steel', 0x6a7076, { bevel: 0 }); }
+      FT.pipe(F2, cx - W2 + 0.2, cx + W2 - 0.2, Hg - 0.32, mz + 0.55, Hg, 0xb3261e, 0.04, false, true); FT.pipe(F2, cx - W2 + 0.2, cx + W2 - 0.2, Hg - 0.3, mz - 0.75, Hg, 0xc4c8cc, 0.09);
+      for (let k = 0; k < per; k++) for (const row of n > 4 ? [1, -1] : [1]) F2.at(cx - W2 + 0.4 + k * P + 0.06 + (k ? 0 : 0.35), cz + row * (D2 - 0.13), row > 0 ? Math.PI : 0, () => { if (k % 2) FT.poster(F2, 0, 1.95, 0, ['po:speed', 'po:tires', 'po:oilchart', 'po:safety'][(k + (row > 0 ? 0 : 2)) % 4], 0.85, 0.85); else FT.oilShelf(F2, 0.95, 1.75, seed(k * 7 + row + 20)); });
+      F2.at(cx - W2 + 0.13, cz0 - 3.75, Math.PI / 2, () => FT.poster(F2, 0, 1.95, 0, 'po:oilchart', 0.8, 0.8));
+      FT.compressor(F2, cx + W2 - 0.55, rzc, -Math.PI / 2); FT.floorJack(F2, cx - W2 + 1.05, cz0 - 3.6, 0.5);
+    });
+    solid(cx + W2 - 0.55, rzc, 0.3, 0.45, 0.8);
     // the +x wall (beside the last bay): tall cabinets, a roll cabinet, a tyre rack, a fire extinguisher
     const ex = cx + W2 - 0.45, cabM = D.cabMat(0x2f3a45), rz0 = cz + (n > 4 ? -2.6 : -D2 + 1.2);
     K.tbox(0.6, 2.0, 1.2, ex, 1.0, rz0, cabM, 0.6); solid(ex, rz0, 0.3, 0.6, 2);
@@ -931,13 +939,19 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     const w = n * HB + 6, Lh = { ...LOOK.hangar, floor: FX.gfloor?.floor || LOOK.hangar.floor }, BZ = -HD / 2, lampC = FX.glight?.strip ?? 0xf6f9ff;
     shell(0, 0, w, HD, HH, Lh);
     const steel = std(0x5d6268, 0.6, 0.5), dark = std(0x2b2f33, 0.6, 0.4), yel = std(0xf2c21b, 0.6), red = std(0xb3261e, 0.45, 0.3), white = std(0xf1f1ee, 0.7);
+    // the cladding: pressed ribs in white steel, girts across it, and saw cuts in the polished floor
+    K.fit(0, 0, 0, (F2) => {
+      const X = w / 2 - 0.125, Z = HD / 2 - 0.125; for (const [L, ry, ox, oz] of [[X, 0, 0, -Z], [Z, Math.PI / 2, -X, 0], [Z, -Math.PI / 2, X, 0]]) F2.at(ox, oz, ry, () => { const m = Math.round((2 * L) / 0.6); for (let i = 0; i <= m; i++) F2.box(-L + (i * 2 * L) / m, HH / 2 + 0.6, 0.018, 0.09, HH - 1.2, 0.036, 'powder', 0xe9ecee, { bevel: 0 }); for (const y of [3.6, 6.2, 8.6]) F2.box(0, y, 0.07, 2 * L, 0.16, 0.08, 'steel', 0x8a9096, { bevel: 0.01 }); });
+      for (let i = 1; i < Math.round(w / 6); i++) F2.box(-X + (i * 2 * X) / Math.round(w / 6), 0.001, 0, 0.012, 0.004, 2 * Z, 'rubber', 0x3a3c3e, { bevel: 0 }); for (let i = 1; i < 6; i++) F2.box(0, 0.0005, -Z + (i * 2 * Z) / 6, 2 * X, 0.004, 0.012, 'rubber', 0x3a3c3e, { bevel: 0 });
+      for (const lz of [-14.5, 14]) FT.pipe(F2, -X + 0.3, X - 0.3, HH - 0.75, lz, HH, 0xb3261e, 0.06, false, true);
+    });
     // a darker painted kick wall round the bottom of the cladding
     const kick = std(0x50565c, 0.8, 0.2, 'metal');
     K.tbox(w - 0.3, 1.2, 0.06, 0, 0.6, BZ + 0.16, kick, 2); K.tbox(0.06, 1.2, HD - 0.3, -w / 2 + 0.16, 0.6, 0, kick, 2); K.tbox(0.06, 1.2, HD - 0.3, w / 2 - 0.16, 0.6, 0, kick, 2);
     bx(w - 0.3, 0.08, 0.1, 0, 1.22, BZ + 0.2, yel); bx(0.1, 0.08, HD - 0.3, -w / 2 + 0.2, 1.22, 0, yel); bx(0.1, 0.08, HD - 0.3, w / 2 - 0.2, 1.22, 0, yel);
     // the big sliding doors (shut): panels with ribs, joints, a track over them and windows along the top
-    const doorM = std(0xaab0b6, 0.5, 0.4, 'ribs'), dh = HH - 1.4, dw = w - 3, np = Math.max(2, n * 2);
-    K.tbox(dw, dh, 0.2, 0, dh / 2, HD / 2 - 0.2, doorM, 1.6);
+    const doorM = std(0x8fa3b4, 0.5, 0.2), dh = HH - 1.4, dw = w - 3, np = Math.max(2, n * 2);
+    K.tbox(dw, dh, 0.2, 0, dh / 2, HD / 2 - 0.2, doorM, 1.6); K.fit(0, HD / 2 - 0.3, Math.PI, (F2) => { const m = Math.round(dw / 0.5); for (let i = 0; i < m; i++) F2.box(-dw / 2 + ((i + 0.5) * dw) / m, dh / 2 - 0.3, 0.014, 0.07, dh - 2.6, 0.03, 'powder', 0x9db0c0, { bevel: 0 }); });
     for (let k = 1; k < np; k++) bx(0.1, dh, 0.3, -dw / 2 + (k * dw) / np, dh / 2, HD / 2 - 0.4, dark);
     for (let k = 0; k < np; k++) { const cxp = -dw / 2 + ((k + 0.5) * dw) / np, pw = dw / np;
       bx(pw - 0.6, 0.9, 0.05, cxp, dh - 1.0, HD / 2 - 0.33, std(0x9fc4dc, 0.1, 0.3)); // a strip of windows
@@ -984,20 +998,17 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       cars.push({ x: x + bxc, z: z + bz, h: 0 });
       // the work area against the back wall (left half of the bay; the right half too unless the office is there)
       const wb = bxc - 6.5; // a workbench under a pegboard of tools
-      bx(2.8, 0.06, 0.8, wb, 0.92, BZ + 0.75, std(0x8a6a44, 0.7, 0, 'wood')); bx(2.7, 0.8, 0.7, wb, 0.45, BZ + 0.75, std(0x3c4a5a, 0.5, 0.4));
-      for (let d = 0; d < 3; d++) bx(0.8, 0.22, 0.02, wb - 0.9 + d * 0.9, 0.62, BZ + 1.11, std(0x2e3a48, 0.5, 0.4));
-      K.tbox(2.8, 1.3, 0.04, wb, 1.75, BZ + 0.2, std(0xffffff, 0.9, 0, 'pegboard'), 2.8);
-      bx(0.12, 0.14, 0.2, wb + 1.1, 1.02, BZ + 0.75, std(0x1f5fa8, 0.4, 0.5)); // a vice
-      K.strip(2.6, wb, 2.6, BZ + 0.6); solid(wb, BZ + 0.75, 1.4, 0.4, 1);
-      bx(1.0, 1.1, 0.6, wb + 2.3, 0.6, BZ + 0.6, red); for (let d = 0; d < 5; d++) bx(0.9, 0.02, 0.02, wb + 2.3, 0.25 + d * 0.2, BZ + 0.91, std(0xd0d4d8, 0.3, 0.9)); // a rolling tool chest
-      for (const s of [-0.4, 0.4]) K.cyl(0.05, 0.08, wb + 2.3 + s, 0.04, BZ + 0.6, dark); solid(wb + 2.3, BZ + 0.6, 0.5, 0.3, 1.1);
+      K.fit(wb, BZ + 0.56, 0, (F2) => FT.workbench(F2, 2.8, 0x3c4a5a, { d: 0.7 })); K.fit(wb, BZ + 0.21, 0, (F2) => FT.toolBoard(F2, 2.8, 1.3, 1.75, seed(k + 3)));
+      K.fit(wb, BZ + 0.21, 0, (F2) => { F2.box(0, 2.76, 0.42, 2.6, 0.05, 0.16, 'powder', 0xd8dade); F2.flat(F2.gl, 0, 2.732, 0.42, 2.5, 0.12, 'lens', 0xffffff, -1); for (const s of [-1, 1]) { F2.lamp(s * 0.8, 2.6, 0.5, 0xf6f9ff, 1, 2.4); F2.rod([s * 1.0, 2.76, 0.42], [s * 1.0, 2.76, -0.12], 0.014, 'steel', 0x5a5f65); } }); solid(wb, BZ + 0.75, 1.4, 0.4, 1);
+      K.fit(wb + 2.3, BZ + 0.5, 0, (F2) => FT.toolChest(F2, 1.0, 0xb3261e)); solid(wb + 2.3, BZ + 0.6, 0.5, 0.3, 1.1);
       K.drum(wb - 2.2, BZ + 0.7, 0x1f5fa8); K.drum(wb - 2.85, BZ + 0.7, 0xb3261e); solid(wb - 2.5, BZ + 0.7, 0.65, 0.3, 1);
       // a fire extinguisher on a red board and yellow bollards in front of the bench
-      bx(0.5, 1.0, 0.03, bxc - 2.2, 1.3, BZ + 0.2, red); K.cyl(0.09, 0.55, bxc - 2.2, 0.95, BZ + 0.32, red); K.cyl(0.03, 0.1, bxc - 2.2, 1.27, BZ + 0.32, dark);
+      bx(0.5, 1.0, 0.03, bxc - 2.2, 1.3, BZ + 0.21, red); K.fit(bxc - 3.1, BZ + 1.0, 0.4, (F2) => { FT.compressor(F2, 0, 0, 0); }); K.fit(bxc - 0.6, BZ + 0.2, 0, (F2) => FT.poster(F2, 0, 1.75, 0, 'po:safety', 0.9, 0.9)); solid(bxc - 3.1, BZ + 1.0, 0.42, 0.3, 0.9); K.fit(bxc - 2.2, BZ + 0.3, 0, (F2) => FT.extinguisher(F2, 0, 0.95, 0));
       for (const bxp of [wb - 1.6, wb + 1.6]) { K.cyl(0.1, 1.0, bxp, 0.5, BZ + 2.0, yel); bx(0.2, 0.08, 0.2, bxp, 0.75, BZ + 2.0, dark); solid(bxp, BZ + 2.0, 0.12, 0.12, 1); }
       // a rolling maintenance stand (a set of wheeled steps with a platform) and an aircraft tug
       const ms = bxc + 1.5;
       for (let st = 0; st < 5; st++) bx(1.0, 0.05, 0.3, ms, 0.3 + st * 0.3, BZ + 1.0 + st * 0.28, std(0x9aa0a6, 0.5, 0.7, 'metal'));
+      for (const s of [-0.5, 0.5]) { K.fit(ms + s, 0, 0, (F2) => F2.rod([0, 0.12, BZ + 0.83], [0, 1.78, BZ + 2.38], 0.035, 'powder', 0xe0b416, 8)); }
       bx(1.0, 0.05, 1.0, ms, 1.8, BZ + 2.7, std(0x9aa0a6, 0.5, 0.7, 'metal'));
       for (const s of [-0.5, 0.5]) { const rl = K.box(0.05, 0.05, 2.8, ms + s, 1.3, BZ + 1.8, yel); rl.rotation.x = -0.6; bx(0.05, 1.0, 0.05, ms + s, 2.3, BZ + 3.15, yel); bx(0.05, 1.8, 0.05, ms + s, 0.9, BZ + 3.15, yel); }
       solid(ms, BZ + 2.0, 0.55, 1.3, 2.3);
@@ -1030,7 +1041,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     // stairs down the left side of it, from the walkway to the floor (heading -z)
     { const sx = ox0 - 0.7, nSt = 14;
       for (let st = 0; st < nSt; st++) bx(1.1, 0.05, 0.3, sx, oy - (st + 1) * (oy / nSt), oz1 - 0.6 - (st + 1) * 0.28, std(0x9aa0a6, 0.5, 0.7, 'metal'));
-      for (const s of [-0.55, 0.55]) { const rl = K.box(0.05, 0.05, Math.hypot(nSt * 0.28, oy), sx + s, oy / 2 + 0.9, oz1 - 0.6 - nSt * 0.14, yel); rl.rotation.x = Math.atan2(oy, nSt * 0.28); const st2 = K.box(0.06, 0.25, Math.hypot(nSt * 0.28, oy), sx + s, oy / 2 - 0.05, oz1 - 0.6 - nSt * 0.14, steel); st2.rotation.x = Math.atan2(oy, nSt * 0.28); }
+      for (const s of [-0.55, 0.55]) { const rl = K.box(0.05, 0.05, Math.hypot(nSt * 0.28, oy), sx + s, oy / 2 + 0.9, oz1 - 0.6 - nSt * 0.14, yel); rl.rotation.x = Math.atan2(oy, nSt * 0.28); K.fit(sx + s, 0, 0, (F2) => { const y1 = oy, z1 = oz1 - 0.6 + 0.1, y0 = 0, z0 = z1 - nSt * 0.28 - 0.05; F2.rod([0, y0 + 0.02, z0], [0, y1 - 0.12, z1], 0.06, 'steel', 0x3a3f45, 8); }); }
       bx(1.2, 0.3, 0.9, sx, oy, oz1 - 0.4, steel); // the landing
       solid(sx, oz1 - 0.6 - nSt * 0.14, 0.6, nSt * 0.14 + 0.1, 3.5); }
     // the pilots' lounge under it: a couch, a TV on the back wall, a fridge, a vending machine, a coffee table, a rug, lights

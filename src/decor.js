@@ -123,7 +123,7 @@ export const warmDecor = () => [...warmFit(), poolMat()];
 export const beamMat = (c, op = 0.25) => once(`bm:${c}:${op}`, () => new THREE.MeshBasicMaterial({ map: tex('beam', 32, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }), color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
 
 // Which photo surface (matlib.js) stands in for a painted one: std()'s texture key and look, to [surface, colour, options]
-const NAT = { natural: true }, KEYS = { oak: 'woodFloor', walnut: 'parquet', honey: 'woodFloor', greywood: 'planks', marble: 'marble', carpet: 'carpetDeep', concrete: 'concrete', epoxy: 'terrazzo', checker: 'checker', tile: 'tile', subway: 'tileSmall', plaster: 'plaster', brick: 'brick', slat: 'siding', wainscot: 'siding', drop: 'ceiling', ceil: 'plaster', diamond: 'plate', mylar: 'steel', rubber: 'rubber', wood: 'wood', curtain: 'fabric', stone: 'tileStone', fabric: 'fabric', metal: 'steel', ribs: 'corrugated' };
+const NAT = { natural: true }, KEYS = { oak: 'woodFloor', walnut: 'parquet', honey: 'woodFloor', greywood: 'planks', marble: 'marble', carpet: 'carpetDeep', concrete: 'concrete', epoxy: 'concrete', checker: 'checker', tile: 'tile', subway: 'tileSmall', plaster: 'plaster', brick: 'brick', slat: 'siding', wainscot: 'siding', drop: 'ceiling', ceil: 'plaster', diamond: 'plate', mylar: 'steel', rubber: 'rubber', wood: 'wood', curtain: 'fabric', stone: 'tileStone', fabric: 'fabric', metal: 'steel', ribs: 'corrugated' };
 export function surfOf(c, r = 0.8, mt = 0, k = '') {
   if (k) { const n = KEYS[k]; if (!n) return null; if (k === 'walnut') return c === 0xffffff ? [n, null] : ['wood', shadeHex(c, 1.15)]; if (k === 'plaster' || k === 'wood' || k === 'fabric' || k === 'curtain' || k === 'carpet' || k === 'metal' || k === 'slat' || k === 'wainscot' || k === 'ribs' || k === 'rubber') return [n, c]; return c === 0xffffff ? [n, null] : [n, c, NAT]; }
   if (mt >= 0.45) return ['steel', shadeHex(c, 1.15)]; if (r <= 0.45 && c === 0x2f2f33) return ['leather', c]; return r >= 0.9 && r < 1 ? ['fabric', c] : ['powder', c];
@@ -161,7 +161,7 @@ export function kit(parent) {
   const fit = (x, z, ry, fn, p, y = 0) => { const [gx, gy, gz, a] = where(p); F.at(gx, gz, a, () => F.at(x, z, ry, () => fn(F), y), gy); };
   const add = (geo, m, x, y, z, p = parent) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = false; o.receiveShadow = true; p.add(o); return o; };
   const K = {
-    add, F, fit,
+    add, F, fit, root: parent,
     // light from a lamp worked into the room's colours (k: how strong, r: how far)
     light: (x, y, z, c = 0xfff2dc, k = 0.8, r = 2.4, p) => fit(0, 0, 0, () => F.lamp(x, y, z, c, k, r), p),
     // a plain box (shared unit cube, scaled)
@@ -187,7 +187,7 @@ export function kit(parent) {
     // a linear LED fitting (len along x, or along z with alongZ)
     strip: (len, x, y, z, alongZ = false, c = 0xeef4ff, p) => fit(x, z, alongZ ? Math.PI / 2 : 0, () => { F.box(0, y - 0.03, 0, len + 0.08, 0.06, 0.2, 'powder', 0xd8dade, { bevel: 0.01 }); for (const s of [-1, 1]) F.box(s * (len / 2 + 0.02), y - 0.06, 0, 0.05, 0.05, 0.2, 'powder', 0x3a3d40, { bevel: 0.004 }); F.flat(F.gl, 0, y - 0.072, 0, len - 0.02, 0.15, 'lens', c, -1); const n = Math.max(1, Math.round(len / 1.4)); for (let i = 0; i < n; i++) F.lamp(-len / 2 + ((i + 0.5) * len) / n, y - 0.1, 0, c, 0.85, 3); }, p),
     // a stack of tyres: treaded, with sidewalls and a hole through the middle
-    tyres: (x, z, n, p) => { for (let k = 0; k < n; k++) fit(x + ((k * 7) % 3 - 1) * 0.012, z, k * 0.7, () => S.tyre(F, 0, 0.12 + k * 0.235, 0), p); },
+    tyres: (x, z, n, p) => { for (let k = 0; k < n; k++) fit(x + ((k * 7) % 3 - 1) * 0.012, z, k * 0.7, () => S.tyre(F, 0, 0.11 + k * 0.205, 0), p); },
     // an oil drum with rolled ribs, a rim and bungs
     drum: (x, z, c, p) => fit(x, z, 0, () => { F.lathe([[0.001, 0.004], [0.285, 0.004], [0.295, 0.02], [0.285, 0.04], [0.285, 0.27], [0.298, 0.29], [0.285, 0.31], [0.285, 0.57], [0.298, 0.59], [0.285, 0.61], [0.285, 0.84], [0.297, 0.86], [0.297, 0.88], [0.28, 0.88], [0.275, 0.86], [0.001, 0.86]], 0, 0, 0, 'powder', c, 24).cyl(0.17, 0.866, 0.04, 0.03, 0.014, 'steel', null, { seg: 12 }).cyl(-0.16, 0.866, -0.1, 0.018, 0.012, 'steel', null, { seg: 10 }).print(0, 0.45, 0.2875, 0.2, 0.14, 'white', 0xf2ead0); }, p),
     // a wooden pallet with a load on it (load: material or null)
@@ -252,13 +252,26 @@ function toFit(root, F, pools) {
   });
   for (const o of drop) { o.parent.remove(o); if (!o.geometry.userData.keep) o.geometry.dispose(); }
 }
+// a sign or picture that was put up near a wall hangs on it, on a board of its own
+const _n = new THREE.Vector3(), _c0 = new THREE.Vector3();
+function hang(root, F) {
+  const R = F.room, X0 = R.cx || 0, Z0 = R.cz || 0;
+  root.traverse((o) => {
+    if (!o.isMesh || o.geometry.type !== 'PlaneGeometry' || o.material.transparent || !o.material.map || o.userData.free) return;
+    for (let q = o; q && q !== root; q = q.parent) if (q.userData.person) return;
+    _m.multiplyMatrices(_inv, o.matrixWorld); _n.fromBufferAttribute(o.geometry.attributes.normal, 0).transformDirection(_m); if (Math.abs(_n.y) > 0.1) return; o.geometry.computeBoundingBox(); o.geometry.boundingBox.getCenter(_c0).applyMatrix4(_m);
+    const ax = Math.abs(_n.x) > 0.95 ? 'x' : Math.abs(_n.z) > 0.95 ? 'z' : null; if (!ax) return; const s = -Math.sign(_n[ax]), wall = (ax === 'x' ? X0 : Z0) + s * (ax === 'x' ? R.W : R.D), gap = (wall - _c0[ax]) * s; if (gap < -0.05 || gap > 0.3) return;
+    const to = wall - s * 0.032, d = to - _c0[ax]; _v.set(0, 0, 0)[ax] = d; if (Math.abs(d) > 1e-4) { const p = o.parent; _v.add(_c0); const a = _c0.clone().applyMatrix4(root.matrixWorld), b = _v.applyMatrix4(root.matrixWorld); p.worldToLocal(a); p.worldToLocal(b); o.position.add(b.sub(a)); }
+    _m.decompose(_pp, _qq, _sc); const w = o.geometry.parameters.width * _sc.x, h = o.geometry.parameters.height * _sc.y; if (w > 9) return; F.at(ax === 'x' ? wall : _c0.x, ax === 'x' ? _c0.z : wall, Math.atan2(_n.x, _n.z), () => F.box(0, _c0.y, 0.014, w + 0.05, h + 0.05, 0.03, 'powder', 0x24262a, { bevel: 0.006 }));
+  });
+}
 // room: { W, D, h, cx, cz, y } half sizes and height (its light is set by that)
 export function bake(root, room = null, light = {}) {
   root.updateMatrixWorld(true); _inv.copy(root.matrixWorld).invert();
   const F = root.userData.F; delete root.userData.F;
   if (F) {
     if (room) F.room = { y: 0, ...room }; const pools = { P: [], U: [], C: [], I: [], get n() { return this.P.length / 3; }, vert(p, n, u, v, c) { this.P.push(...p); this.U.push(u, v); this.C.push(...c); } };
-    toFit(root, F, pools); root.updateMatrixWorld(true); bakeRest(root); F.done(root, light);
+    toFit(root, F, pools); if (F.room) hang(root, F); root.updateMatrixWorld(true); bakeRest(root); F.done(root, light);
     if (pools.n) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pools.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pools.U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(pools.C, 3)); g.setIndex(pools.I); const m = new THREE.Mesh(g, poolMat()); m.renderOrder = 2; m.name = 'pools'; m.userData.look = 'ok'; root.add(m); } // (soft light on the air: it may hang there)
     return root;
   }
@@ -317,8 +330,9 @@ const ARTS = [
 export function artMat(k) { k = ((k % ARTS.length) + ARTS.length) % ARTS.length; return pic(`art${k}`, 160, 120, (g, w, h) => { ARTS[k](g, w, h); }, true, 0.6); }
 // a framed picture on a wall, facing ry
 export function framed(K, w, h, x, y, z, ry, k, frame = 0x1b1b1b) {
-  const o = new THREE.Group(); o.position.set(x, y, z); o.rotation.y = ry; K.add(G.box, std(frame, 0.5), 0, 0, 0, o).scale.set(w + 0.08, h + 0.08, 0.04);
-  K.add(G.plane, artMat(k), 0, 0, 0.022, o).scale.set(w, h, 1);
+  const o = new THREE.Group(); o.position.set(x, y, z); o.rotation.y = ry; K.root.add(o);
+  K.fit(0, 0, 0, (F) => { for (const s of [-1, 1]) F.box(s * (w / 2 + 0.018), 0, 0.012, 0.036, h + 0.072, 0.035, 'wood', frame, { bevel: 0.008 }).box(0, s * (h / 2 + 0.018), 0.012, w, 0.036, 0.035, 'wood', frame, { bevel: 0.008 }); F.box(0, 0, -0.002, w, h, 0.008, 'powder', 0xf2efe6, { bevel: 0 }); }, o);
+  const mt = Math.min(w, h) * 0.09; K.add(G.plane, artMat(k), 0, 0, 0.0065, o).scale.set(w - mt, h - mt, 1);
   return o;
 }
 // a rug: k picks the pattern, c the main colour (the whole rug is one texture)
