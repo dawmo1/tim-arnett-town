@@ -4,7 +4,7 @@
 // cover, plus their garments, hair and so on, stretched to that same body, all in one skinned geometry with three levels of
 // detail (one index range each). So a person is one draw, near or far, and shares one shader with everybody else.
 import * as THREE from 'three';
-import { normLook, SKIN, HAIRC, CLOTH, BODIES, FACES, FEMALE_BODIES } from './looks.js';
+import { normLook, SKIN, HAIRC, CLOTH, BODIES, FACES, FEMALE_BODIES, MASKS } from './looks.js';
 import { wear, SLOTS } from './wardrobe.js';
 
 let H = null, buf = null, tex = null, sheets = null;
@@ -20,11 +20,11 @@ export async function loadFolk(bytes) {
   const n = new Uint32Array(b, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
   buf = b.slice(4 + n); sheets = [l, m]; H = h;
 }
-export const layerOf = (name) => { const i = H.layers.indexOf(name); return i < 0 ? 0 : i; };
+export const layerOf = (name) => { const i = H.layers.indexOf(H.small?.[name] || name); return i < 0 ? 0 : i; };
 export const hasPart = (n) => !!H.parts[n];
 
 // ---- the layers: a texture array, two bytes a texel (lightness, mask) ----
-const CELLS = { low: 256, medium: 512, high: 768, ultra: 768 };
+const CELLS = { low: 256, medium: 512, high: 640, ultra: 640 };
 function layers(quality) {
   const S = CELLS[quality] || 512, n = H.layers.length, cols = H.cols, d = new Uint8Array(S * S * 2 * n);
   const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high';
@@ -62,7 +62,7 @@ function build(W, L) {
   const hv = K.hv; for (let j = 0; j < hv.length; j++) { const v = hv[j] * 3; CAGE[v] += face[j * 3] * U; CAGE[v + 1] += face[j * 3 + 1] * U; CAGE[v + 2] += face[j * 3 + 2] * U; }
   const ref = [K.body[0], K.body[3]], d0 = DLT[0], d1 = DLT[1];
   for (let i = 0; i < CAGE.length; i++) { const p = K.p[i]; d0[i] = CAGE[i] - (p + ref[0][i]) * U; d1[i] = CAGE[i] - (p + ref[1][i]) * U; }
-  const list = W.parts.map(([n, slot, o]) => { const p = part(n); return p && { p, slot, o }; }).filter(Boolean);
+  const list = W.parts.map(([n, slot, o, sq]) => { const p = part(n); return p && { p, slot, o, sq }; }).filter(Boolean);
   // which skin triangles the clothes leave showing, per level
   const cov = K.idx.map((ix, l) => { const m = new Uint8Array(ix.length / 3); for (const { p } of list) { const c = p.cover?.[l]; if (c) for (let t = 0; t < m.length; t++) if (c[t >> 3] & (1 << (t & 7))) m[t] = 1; } if (W.noHead) for (let t = 0; t < m.length; t++) if (!K.slot[ix[t * 3]]) m[t] = 1; return m; });
   const map = new Int32Array(nS).fill(-1); let nv = 0; const use = [];
@@ -75,11 +75,14 @@ function build(W, L) {
     const v = use[i]; for (let k = 0; k < 3; k++) { P[i * 3 + k] = CAGE[v * 3 + k]; N[i * 4 + k] = sn[v * 3 + k] * 127; }
     UV[i * 4] = K.uv[v * 2]; UV[i * 4 + 1] = K.uv[v * 2 + 1]; UV[i * 4 + 2] = K.slot[v]; for (let k = 0; k < 4; k++) { BI[i * 4 + k] = K.bi[v * 4 + k]; BW[i * 4 + k] = K.bw[v * 4 + k]; M[i * 4 + k] = K.mor[v * 4 + k]; }
   }
-  for (const { p, slot, at, o } of list) {
+  for (const { p, slot, at, o, sq } of list) {
     const n = p.p.length / 3, D = p.ref === 3 ? d1 : d0, q = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       let x = 0, y = 0, z = 0; for (let k = 0; k < 4; k++) { const w = p.bindw[i * 4 + k]; if (!w) continue; const v = p.bind[i * 4 + k] * 3; x += D[v] * w; y += D[v + 1] * w; z += D[v + 2] * w; }
       q[i * 3] = p.p[i * 3] * U + x / 255; q[i * 3 + 1] = p.p[i * 3 + 1] * U + y / 255; q[i * 3 + 2] = p.p[i * 3 + 2] * U + z / 255;
+    }
+    if (sq) for (let i = 0; i < n; i++) { // hair under a hat lies flat
+      const y = q[i * 3 + 1], k = Math.max(0, Math.min(1, (y - 1.655) / 0.03)); if (!k) continue; const a = q[i * 3], b = y - 1.645, c = q[i * 3 + 2] + 0.012, e = Math.hypot(Math.hypot(a / 0.081, b / 0.122), c / 0.106); if (e <= 1) continue; const f = 1 - k * (1 - 1 / e); q[i * 3] = a * f; q[i * 3 + 1] = 1.645 + b * f; q[i * 3 + 2] = c * f - 0.012;
     }
     P.set(q, at * 3); const nn = p.weld ? normals(q, p.idx[0], p.weld, n) : null, s = SLOTS[slot];
     for (let i = 0; i < n; i++) {
@@ -128,7 +131,7 @@ export const folkStats = () => ({ geos: cache.size, layers: H?.layers.length });
 const NS = Object.keys(SLOTS).length;
 const VERT_HEAD = `attribute vec4 pUv; attribute vec4 pMor; uniform float pW[8]; varying vec2 vPuv; varying float vSlot; varying vec2 vTat;`;
 const VERT_MOVE = `{ int r = int(pMor.w + 0.5); if (r > 0 && r < 7) transformed += pMor.xyz * (0.15 / 32767.0) * pW[r]; vPuv = pUv.xy / 65535.0; vSlot = pUv.z; vTat = r == 7 ? pMor.xy / 32767.0 : vec2(-1.0); }`;
-const FRAG_HEAD = `varying vec2 vPuv; varying float vSlot; varying vec2 vTat; uniform highp sampler2DArray pTex; uniform float pLay[${NS}]; uniform vec3 pA[${NS}]; uniform vec3 pB[${NS}]; uniform vec3 pN[${NS}]; uniform float pR[${NS}]; uniform float pTat; float pWrap = 0.0;`;
+const FRAG_HEAD = `varying vec2 vPuv; varying float vSlot; varying vec2 vTat; uniform highp sampler2DArray pTex; uniform float pLay[${NS}]; uniform vec3 pA[${NS}]; uniform vec3 pB[${NS}]; uniform vec3 pN[${NS}]; uniform float pR[${NS}]; uniform float pTat; uniform vec3 pScalp; uniform vec3 pBeard; float pWrap = 0.0;`;
 const FRAG_MAP = `
   int ps = int(vSlot + 0.5); vec2 pt = texture(pTex, vec3(vPuv, pLay[ps])).rg;
   bool pHair = ps == ${SLOTS.hair} || ps == ${SLOTS.beard};
@@ -136,7 +139,11 @@ const FRAG_MAP = `
   float pl = pow(pt.r * 2.0, ps < 2 ? 2.0 : 1.75); vec3 ps3 = ps < 2 ? pow(vec3(pl), vec3(0.80, 1.08, 1.26)) : vec3(pl); float wb = pHair ? 0.0 : clamp(1.0 - 2.0 * pt.g, 0.0, 1.0), wn = pHair ? 0.0 : clamp(2.0 * pt.g - 1.0, 0.0, 1.0);
   vec3 pc = (pA[ps] * (1.0 - wb - wn) + pB[ps] * wb + pN[ps] * wn) * ps3;
   if (pTat >= 0.0 && vTat.x >= 0.0) { vec2 tt = texture(pTex, vec3(vTat, pTat)).rg; pc = mix(pc, vec3(0.012, 0.02, 0.03) + pA[1] * 0.1 * tt.r, tt.g * 0.86); }
-  diffuseColor.rgb *= pc; pWrap = ps < 2 ? 0.34 : pHair ? 0.2 : 0.08;`;
+  if (ps == 0) { // roots painted into the skin where the hair starts, and beards
+    float pr = 0.0; if (pScalp.x + pScalp.y > 0.0) pr = dot(texture(pTex, vec3(vPuv, pScalp.z)).rg, pScalp.xy);
+    if (pBeard.x + pBeard.y > 0.0) pr = max(pr, dot(texture(pTex, vec3(vPuv, pBeard.z)).rg, pBeard.xy));
+    pc = mix(pc, pA[5] * (0.45 + 0.5 * pl), min(1.0, pr) * 0.92); }
+  diffuseColor.rgb *= pc; pWrap = ps < 2 ? 0.34 : pHair ? 0.2 : 0.12;`;
 const DOT = 'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\tvec3 irradiance = dotNL * directLight.color;';
 // skin (and a little, cloth) lets light round the edge of the shadow, reddest last: people don't look like plastic
 const WRAP = `float pDot = dot( geometryNormal, directLight.direction ); float dotNL = saturate( pDot ); vec3 pk = pWrap * vec3( 1.0, 0.42, 0.3 );
@@ -144,7 +151,7 @@ const WRAP = `float pDot = dot( geometryNormal, directLight.direction ); float d
 let PHYS = null;
 export function makeMaterial(L, W) {
   const vec = () => Array.from({ length: NS }, () => new THREE.Color(1, 1, 1));
-  const u = { pTex: { value: tex }, pLay: { value: new Float32Array(NS) }, pA: { value: vec() }, pB: { value: vec() }, pN: { value: vec() }, pR: { value: new Float32Array(NS).fill(0.85) }, pW: { value: new Float32Array(8) }, pTat: { value: -1 } };
+  const u = { pTex: { value: tex }, pLay: { value: new Float32Array(NS) }, pA: { value: vec() }, pB: { value: vec() }, pN: { value: vec() }, pR: { value: new Float32Array(NS).fill(0.85) }, pW: { value: new Float32Array(8) }, pTat: { value: -1 }, pScalp: { value: new THREE.Vector3() }, pBeard: { value: new THREE.Vector3() } };
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.55 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
@@ -152,30 +159,37 @@ export function makeMaterial(L, W) {
       if (PHYS === THREE.ShaderChunk.lights_physical_pars_fragment) console.warn('people: the light chunk changed, no soft skin'); }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MOVE);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_HEAD).replace('#include <map_fragment>', FRAG_MAP)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pR[ps];').replace('#include <lights_physical_pars_fragment>', PHYS);
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pR[ps];').replace('#include <lights_physical_pars_fragment>', PHYS)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  if (pR[ps] > 0.88) { material.specularColor *= 0.3; }'); // (cloth has next to no shine)
   };
-  m.customProgramCacheKey = () => 'folk1'; m.userData.U = u; dress(m, L, W); return m;
+  m.customProgramCacheKey = () => 'folk3'; m.userData.U = u; dress(m, L, W); return m;
 }
 const col = (pal, i) => pal[((i % pal.length) + pal.length) % pal.length];
-const EYES = [0x4b2e1e, 0x2d1d14, 0x5a7d96, 0x2a1a10, 0x56633a, 0x2b1c12, 0x4a6b5a, 0x2b1b12, 0x1f140d, 0x6b7f8c, 0x5a7d96, 0x5a3c22, 0x66747c, 0x5d7044, 0x3a2617];
+const EYES = [0x4b2e1e, 0x2d1d14, 0x5a7d96, 0x2a1a10, 0x4a4a2e, 0x2b1c12, 0x4a4632, 0x2b1b12, 0x1f140d, 0x6b7f8c, 0x5a7d96, 0x5a3c22, 0x66747c, 0x5d7044, 0x3a2617];
 // (the palette's skin tones are what's saved; painted skin wants them a little tanned, or pale people look like wax)
 const warm = (h) => { const c = new THREE.Color(h), k = 0.5 + c.g * 0.5; c.r *= 1 - 0.39 * k; c.g *= 1 - 0.60 * k; c.b *= 1 - 0.64 * k; return c; };
+// clothes: the palette pulled down a little (dyed cotton, not plastic), and denim that's always denim whatever its blue
+const hsl = {}; const cloth = (h) => { const c = new THREE.Color(h); c.getHSL(hsl); return c.setHSL(hsl.h, hsl.s * 0.74, hsl.l * 0.92); };
+const dull = (c) => { c.getHSL(hsl); return c.setHSL(hsl.h, hsl.s * 0.78, hsl.l * 0.86); }; // (trousers sit back a little)
+const denim = (h) => { const c = cloth(h); c.getHSL(hsl); return hsl.s > 0.25 && hsl.h > 0.5 && hsl.h < 0.72 ? c.setHSL(0.6, Math.min(hsl.s, 0.42), Math.min(hsl.l, 0.27)) : c; };
 // colours, layers and how shiny each piece is
 export function dress(m, L, W = wear(L)) {
   const u = m.userData.U, A = u.pA.value, B = u.pB.value, N = u.pN.value, lay = u.pLay.value, R = u.pR.value, f = L[2] % FACES;
   const skinC = warm(col(SKIN, L[3])), hairC = col(HAIRC, L[5]);
   const set = (s, layer, a, b, n, r = 0.85) => { const i = SLOTS[s]; lay[i] = layerOf(layer); A[i].set(a); B[i].set(b); N[i].set(n); R[i] = r; };
   const red = new THREE.Color(skinC); red.r = Math.min(1, red.r * 1.02); red.g *= 0.36; red.b *= 0.38;
-  set('face', W.face || 'face' + f, skinC, hairC, red, 0.68); set('skin', FEMALE_BODIES.includes(L[1]) ? 'skin_f' : 'skin_m', skinC, hairC, red, 0.74);
+  set('face', 'face' + f, skinC, hairC, red, 0.68); set('skin', FEMALE_BODIES.includes(L[1]) ? 'skin_f' : 'skin_m', skinC, hairC, red, 0.74);
   B[0].lerp(new THREE.Color(0x120c08), 0.35); // brows run darker than the hair
-  if (W.faceTint) { A[0].set(W.faceTint[0]); B[0].set(W.faceTint[1]); N[0].set(W.faceTint[2]); R[0] = 0.9; }
-  set('eye', 'eye', EYES[f] ?? EYES[0], 0x080606, 0xf4efe9, 0.22);
-  set('hair', W.hairLayer || 'hair_a', hairC, hairC, hairC, 0.55); set('beard', 'beard', hairC, hairC, hairC, 0.7);
-  const c = { a: col(CLOTH, L[7]), b: col(CLOTH, L[8]), c: col(CLOTH, L[10]), d: col(CLOTH, L[19]), s: col(CLOTH, L[12]), h: col(CLOTH, L[14]) };
+  set('eye', 'eye', (L[3] > 4 && !BROWN.has(f)) ? 0x3a2416 : EYES[f] ?? EYES[0], 0x080606, L[3] > 4 ? 0xc4b8ac : 0xd6cfc6, 0.3);
+  set('hair', W.hairLayer || 'hair_a', hairC, hairC, hairC, /_[bcdf]$/.test(W.hairLayer) ? 0.86 : 0.6); set('beard', 'beard', hairC, hairC, hairC, 0.7);
+  const c = { a: cloth(col(CLOTH, L[7])), b: cloth(col(CLOTH, L[8])), c: dull(cloth(col(CLOTH, L[10]))), denim: denim(col(CLOTH, L[10])), d: cloth(col(CLOTH, L[19])), s: cloth(col(CLOTH, L[12])), h: cloth(col(CLOTH, L[14])), trim: cloth(col(CLOTH, L[19])).lerp(cloth(col(CLOTH, L[12])), 0.55), skin: skinC };
   const tint = (t, d) => (typeof t === 'string' ? c[t] : t ?? d);
-  for (const s of ['top', 'bottom', 'shoe', 'hat', 'over']) { const w = W[s]; if (w) set(s, w.layer, tint(w.a, 0xffffff), tint(w.b, 0xffffff), tint(w.n, 0xf0eee8), w.r ?? 0.86); }
+  for (const s of ['top', 'bottom', 'shoe', 'hat', 'over', 'neck', 'glass', 'mask']) { const w = W[s]; if (w) set(s, w.layer, tint(w.a, 0xffffff), tint(w.b, 0xffffff), tint(w.n, 0xe9e6de), w.r ?? 0.95); }
+  u.pScalp.value.set(W.scalp[0], W.scalp[1], layerOf('scalp'));
+  const bd = mask(L) ? 0 : L[16] | 0; u.pBeard.value.set(bd ? bd & 1 : 0, bd && !(bd & 1) ? 1 : 0, bd ? layerOf('beards' + ((bd - 1) >> 1)) : 0);
   u.pTat.value = L[17] ? layerOf('tat' + Math.max(1, Math.min(H.tats || 9, Math.round(+L[17]) || 1))) : -1;
 }
+const BROWN = new Set([0, 1, 3, 5, 7, 8]), mask = (L) => !!MASKS[L[18]];
 // how far each level of detail is drawn (metres at a normal field of view); the quality menu scales it
 const REACH = { low: 0.6, medium: 1, high: 1.4, ultra: 2 }; let reach = 1;
 export const setReach = (q) => { reach = REACH[q] || 1; };

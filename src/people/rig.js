@@ -56,3 +56,15 @@ export function applyLook(m, L) { dress(m, L); }
 // ---- faces and hands that move: weights of the shapes in folk.js (1 jaw, 2 lids, 3 brows, 4 left hand, 5 right hand) ----
 export function setShape(ch, k, v) { const w = ch.mat?.userData.U?.pW.value; if (w) w[k] = v; }
 export function setExpression(ch, scared) { ch.scared = !!scared && !MASKS[ch.look[18]]; }
+// the face and the hands, alive: blinks, a mouth that moves on the words, wide eyes and a dropped jaw when scared, a
+// frown behind a gun or a fist; fingers close round what's held (shader weights only, so it costs nothing to speak of)
+export function faceLife(ch, dt, st) {
+  const w = ch.mat?.userData.U?.pW.value; if (!w) return;
+  const t = ch.time || 0, k = Math.min(1, dt * 14), fight = st.melee || st.punch || (st.aim && st.weapon), out = st.dead || st.playDead;
+  if ((ch.blinkT = (ch.blinkT ?? (ch.seed * 1.7) % 4) - dt) < -0.16) ch.blinkT = 1.6 + ((t * 3.7 + ch.seed) % 4);
+  const lid = out ? 0.85 : ch.blinkT < 0 ? Math.sin(Math.min(1, -ch.blinkT / 0.15) * Math.PI) : ch.scared ? -0.35 : fight ? 0.18 : 0;
+  const c = ch.talk || 0, jaw = ch.scared ? 0.75 + 0.2 * Math.sin(t * 9) : st.chat ? Math.max(0, Math.sin(c * 11) * 0.5 + Math.sin(c * 6.3 + 1) * 0.4) * Math.max(0, Math.min(1, Math.sin(c * 0.9 + 1) * 4)) : st.speed > 5.6 ? 0.25 : 0;
+  w[2] = lid; w[1] += (jaw - w[1]) * k; w[3] += ((ch.scared ? 1 : fight ? -0.7 : st.chat ? 0.35 * Math.sin(c * 1.3) : 0) - w[3]) * k;
+  const fist = st.melee || st.punch || st.aim === 'fists' ? 1 : 0, two = ch.held && ch.gunAt ? 0.8 : 0, wheel = st.drive || st.climb !== undefined ? 0.9 : 0, run = st.speed > 4 ? 0.7 : 0;
+  w[4] += (Math.max(fist, two, wheel, run, st.phone || st.text || st.film || st.drink ? 0.7 : 0, ch.supW || 0) - w[4]) * k; w[5] += (Math.max(fist, ch.held ? 1 : 0, wheel, run, st.text || st.film || st.smoke || st.cane ? 0.7 : 0) - w[5]) * k;
+}

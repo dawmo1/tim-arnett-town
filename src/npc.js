@@ -7,6 +7,7 @@
 // When trouble starts they run, cower, put their hands up, call the cops, or (some of them) fight back.
 // Online in a group, the group host's crowd is everyone's crowd (ambnet.js): the others show it as 'net' walkers that
 // follow the host's updates (built from the same seed, so they look the same) instead of thinking for themselves.
+import { farGeos, farCols } from './people/far.js';
 import * as THREE from 'three';
 import { density } from './density.js';
 import * as W from './world.js';
@@ -685,10 +686,9 @@ function greet(w) {
 // ---------- far-away people: one instanced figure each ----------
 let farBody = null, farHead = null;
 const tmpO = new THREE.Object3D(), tmpCol = new THREE.Color();
-const SHIRTS = [0xe74c3c, 0x3498db, 0xf1c40f, 0x2ecc71, 0xffffff, 0x9b59b6, 0xff7f50, 0x1abc9c, 0x222222, 0xf39c12, 0x8aa1b8];
 function farMeshes() {
-  farBody = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 1.5, 0.32).translate(0, 0.75, 0), new THREE.MeshStandardMaterial({ roughness: 0.85 }), 160);
-  farHead = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.36, 0.34).translate(0, 1.7, 0), new THREE.MeshStandardMaterial({ roughness: 0.85 }), 160);
+  const [gb, gh] = farGeos(), fm = new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true });
+  farBody = new THREE.InstancedMesh(gb, fm, 160); farHead = new THREE.InstancedMesh(gh, fm, 160);
   for (const m of [farBody, farHead]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
 }
 export function initWalkers(s) { scene = s; farMeshes(); }
@@ -1058,8 +1058,8 @@ function drawWalker(w, cam, speed, pose, dt, nearR) {
       if (farN < 160 && dcam < 260) {
         tmpO.position.set(w.x, w.y, w.z); tmpO.rotation.set(0, w.h, 0); tmpO.updateMatrix();
         farBody.setMatrixAt(farN, tmpO.matrix); farHead.setMatrixAt(farN, tmpO.matrix);
-        if (!w.farCol) w.farCol = w.role === 'worker' ? 0xff8f00 : w.role === 'office' ? 0xdfe8f2 : pick(SHIRTS);
-        farBody.setColorAt(farN, tmpCol.setHex(w.farCol)); farHead.setColorAt(farN, tmpCol.setHex(0xd9a77c));
+        const fc = w.farCols || (w.farCols = farCols(w.ch.look)); if (!w.farCol) w.farCol = fc[0];
+        farBody.setColorAt(farN, tmpCol.setHex(w.farCol)); farHead.setColorAt(farN, tmpCol.setHex(fc[1]));
         farN++;
       }
       return;

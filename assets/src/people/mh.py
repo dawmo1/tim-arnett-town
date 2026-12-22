@@ -1,12 +1,11 @@
 # The MakeHuman base (CC0 since 2020: base mesh, targets, clothes, hair, skins, weights) as plain numpy arrays, and the fit
 # of its people onto our own 19-bone skeleton. The data isn't in this repo (300 MB): set MH_DATA to the makehuman/data
-# folder of the 1.2.0 release and MH_PACKS to the unpacked CC0 asset packs (files2.makehumancommunity.org/asset_packs).
+# folder of the 1.2.0 release; only what ships with it (CC0) is used.
 # Frame: metres, Y up, the person faces +Z, their left is +X (the same as the game).
 import json, os
 import numpy as np
 
 DATA = os.environ.get('MH_DATA', '/tmp/makehuman/data') + '/'
-PACKS = os.environ.get('MH_PACKS', '')
 T = np.load(DATA + 'targets.npz', allow_pickle=True)
 B = np.load(DATA + '3dobjs/base.npz')
 COORD, FV, FU, UV, GROUP = B['coord'].astype(np.float64), B['fvert'].astype(int), B['fuvs'].astype(int), B['texco'].astype(np.float64), B['group']

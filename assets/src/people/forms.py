@@ -115,21 +115,24 @@ def hairs():
     H['crew'] = (shell(lambda P, v, ph, az: .006 + .009 * up(P) + .0025 * lump(.02)(P)), 'hair_a')
     H['buzz'] = (shell(lambda P, v, ph, az: .0022, nu=28, nv=8), 'hair_b')
     H['curly'] = (shell(lambda P, v, ph, az: (.022 + .014 * up(P) + .010 * lump(.026, 1)(P) + .005 * lump(.012, 2)(P)), line(front=1.698, temple=1.672), nu=44, nv=13), 'hair_c')
-    H['afro'] = (shell(lambda P, v, ph, az: (.062 + .012 * up(P, 1.68) + .006 * lump(.03, 3)(P)) * (1 - .85 * smooth(v, .74, .97)), line(front=1.702, temple=1.678), nu=44, nv=14), 'hair_c')
-    H['mohawk'] = (join(shell(lambda P, v, ph, az: .0018, nu=28, nv=8), mohawk()), 'hair_a')
+    def ball_(P):
+        c = np.array([0, 1.690, -.018]); d = P - C0; r = np.linalg.norm(d, axis=-1); d = d / r[..., None]; s_ = np.array([.130, .118, .134]); o, q = (C0 - c) / s_, d / s_; A, B_, C_ = (q * q).sum(-1), (q * o).sum(-1), (o * o).sum() - 1; return np.maximum((-B_ + np.sqrt(np.maximum(B_ * B_ - A * C_, 0))) / A - r, .004)
+    H['afro'] = (shell(lambda P, v, ph, az: (ball_(P) + .005 * lump(.022, 3)(P)) * (1 - .55 * smooth(v, .84, 1.)), line(front=1.700, temple=1.674, ear=1.622), nu=52, nv=18), 'hair_c')
+    H['mohawk'] = (mohawk(), 'hair_a')
+    H['sidepart'] = (shell(lambda P, v, ph, az: .010 + .014 * up(P, 1.68, 1.735) + .010 * np.exp(-((P[..., 2] - .07) / .04)**2) * up(P, 1.69, 1.73) + .004 * clumps(ph, v, 21) + .003 * lump(.03, 12)(P), line(front=1.704, temple=1.678), pole=(.62, 1, .35), nu=52, nv=15, vmap=(0, .93)), 'hair_a')
     H['balding'] = (balding(), 'hair_a')
-    H['slick'] = (shell(lambda P, v, ph, az: .010 + .008 * up(P) + .003 * clumps(ph, v, 22), line(front=1.706, temple=1.686), pole=(0, .55, .82), nu=40, nv=13), 'hair_a')
-    H['pompadour'] = (shell(lambda P, v, ph, az: .009 + .040 * np.exp(-((P[..., 2] - .065) / .035)**2) * up(P, 1.69, 1.74) * np.exp(-(P[..., 0] / .06)**2) + .013 * up(P) + .003 * clumps(ph, v, 24), line(front=1.706, temple=1.686), pole=(0, .55, .84), nu=44, nv=15), 'hair_a')
+    H['slick'] = (shell(lambda P, v, ph, az: .010 + .008 * up(P) + .003 * clumps(ph, v, 22), line(front=1.706, temple=1.686), pole=(0, .25, -1), nu=48, nv=14, vmap=(0, .90)), 'hair_a')
+    H['pompadour'] = (shell(lambda P, v, ph, az: .008 + .032 * np.exp(-((P[..., 2] - .060) / .036)**2) * up(P, 1.69, 1.735) * np.exp(-(P[..., 0] / .058)**4) + .013 * up(P) + .003 * clumps(ph, v, 24), line(front=1.706, temple=1.686), pole=(0, .25, -1), nu=52, nv=20, vmap=(0, .86)), 'hair_a')
     H['fade'] = (shell(lambda P, v, ph, az: .0015 + .021 * smooth(P[..., 1], 1.69, 1.735) + .003 * lump(.018, 4)(P) * up(P), nu=40, nv=13), 'hair_f')
     def flat(Q, v):
-        k = smooth(Q[..., 1], 1.66, 1.70) * smooth(-v, -.95, -.80); Q = Q.copy(); Q[..., 1] = Q[..., 1] * (1 - k) + k * (1.803 + .10 * Q[..., 2] * .35 + .0015 * lump(.01, 5)(Q)); e = np.hypot(Q[..., 0] / .088, (Q[..., 2] + .012) / .108); q = np.maximum(e, 1e-3); f = np.where(k > .02, np.clip(q * 1.12, 0, 1.0) / q, 1); f = 1 + (f - 1) * k; Q[..., 0] *= f; Q[..., 2] = (Q[..., 2] + .012) * f - .012; return Q
+        k = smooth(Q[..., 1], 1.66, 1.70) * smooth(-v, -.95, -.80); Q = Q.copy(); Q[..., 1] = Q[..., 1] * (1 - k) + k * (1.770 + .10 * Q[..., 2] * .35 + .0015 * lump(.01, 5)(Q)); e = np.hypot(Q[..., 0] / .083, (Q[..., 2] + .012) / .103); q = np.maximum(e, 1e-3); f = np.where(k > .02, np.clip(q * 1.12, 0, 1.0) / q, 1); f = 1 + (f - 1) * k; Q[..., 0] *= f; Q[..., 2] = (Q[..., 2] + .012) * f - .012; return Q
     H['flattop'] = (shell(lambda P, v, ph, az: .003 + .010 * up(P, 1.68, 1.72), pole=(0, 1, 0), nu=44, nv=18, post=flat), 'hair_f')
     H['spiky'] = (shell(lambda P, v, ph, az: .008 + .034 * up(P, 1.685, 1.735) * np.maximum(0, lump(.021, 6)(P) + .35)**1.3 + .004 * clumps(ph, v, 26), nu=56, nv=16), 'hair_a')
     H['cornrows'] = (shell(lambda P, v, ph, az: .0035 + .0075 * np.abs(np.sin(P[..., 0] / .0145 * np.pi / 1.0 + .0)), line(front=1.704, temple=1.685), pole=(0, .62, .78), nu=64, nv=12), 'hair_k')
     H['pixie'] = (join(shell(lambda P, v, ph, az: .013 + .013 * up(P, 1.66, 1.74) + .005 * clumps(ph, v, 19) + .004 * lump(.03, 7)(P), line(front=1.700, temple=1.665, burn=1.590, ear=1.625), pole=(.45, 1, .1), nu=48, nv=13), fringe()), 'hair_a')
-    tie = shell(lambda P, v, ph, az: .009 + .006 * up(P) + .0025 * clumps(ph, v, 26), line(front=1.705, temple=1.686), pole=(0, .30, -.95), nu=44, nv=13)
+    tie = shell(lambda P, v, ph, az: .009 + .006 * up(P) + .0025 * clumps(ph, v, 26), line(front=1.705, temple=1.686), pole=(0, .30, -.95), nu=44, nv=13, vmap=(0, .88))
     H['bun'] = (join(tie, ball([0, 1.735, -.125], .042)), 'hair_a')
-    H['manbun'] = (join(shell(lambda P, v, ph, az: .009 + .006 * up(P) + .0025 * clumps(ph, v, 26), line(front=1.705, temple=1.686), pole=(0, 1, -.55), nu=44, nv=13), ball([0, 1.785, -.072], .034)), 'hair_a')
+    H['manbun'] = (join(shell(lambda P, v, ph, az: .009 + .006 * up(P) + .0025 * clumps(ph, v, 26), line(front=1.705, temple=1.686), pole=(0, 1, -.55), nu=44, nv=13, vmap=(0, .88)), ball([0, 1.785, -.072], .034)), 'hair_a')
     H['dreads'] = (locks(45, .0088, .20, 9, 1.60), 'hair_d')
     H['braids'] = (locks(48, .0068, .27, 9, 1.60, braid=True), 'hair_d')
     H['mullet'] = (join(shell(lambda P, v, ph, az: .011 + .014 * up(P) + .005 * lump(.02, 8)(P) + .004 * clumps(ph, v, 22) + .012 * smooth(az0(az), 110, 160) * smooth(v, .3, .8) * (1 - smooth(v, .9, 1)), nu=44, nv=13), curtain(1.42, 1.62, 100)), 'hair_a')
@@ -171,10 +174,12 @@ def fringe():
 def locks(n, r, ln, seg, y0, braid=False):
     rg = np.random.default_rng(5); base = shell(lambda P, v, ph, az: .008 + .005 * np.abs(np.sin(ph * 14)), line(front=1.704, temple=1.685), pole=(0, 1, -.1), nu=56, nv=9, vmap=(0, .45)); ps = [base]
     for i in range(n):
-        lay = i % 3; q = np.radians((66, 40, 12)[lay] + (360 - 2 * (66, 40, 12)[lay]) * (i // 3 + .5) / (n // 3)); el = (.42, .78, 1.12)[i % 3]; d = np.array([np.sin(q) * np.cos(el), np.sin(el), np.cos(q) * np.cos(el)]); p = C0 + d * (cast(d[None])[0] + .012); out = np.array([np.sin(q), 0, np.cos(q)]); path = [p - d * .012]; v = d * .009 + out * .007 - np.array([0, .004, 0]); L_ = ln * rg.uniform(.82, 1.12)
-        for k in range(seg): v = v * .55 + np.array([0, -1, 0]) * L_ / seg * .75 + out * .0016 + rg.normal(size=3) * .0014; path.append(path[-1] + v)
-        path = np.array(path); f = np.hypot(path[:, 0], path[:, 2] + .01); m = np.where(path[:, 1] > 1.52, .098, .086 + .10 * smooth(1.52 - path[:, 1], 0, .09)) ; m = np.where(np.abs(np.sin(q)) > .8, m, m); path[:, [0, 2]] *= np.maximum(1, m / np.maximum(f, .02))[:, None]
-        ps.append(tube(path, (lambda t: r * (1 - .25 * t) * min(1, .3 + t * 9)) if not braid else (lambda t: r * (1 + .28 * abs(np.sin(t * 22))) * (1 - .3 * t) * min(1, .3 + t * 9)), 5, ((i % 8 / 8, i % 8 / 8 + .12), (.5, .86))))
+        lay = i % 3; q = np.radians((72, 46, 24)[lay] + (360 - 2 * (72, 46, 24)[lay]) * (i // 3 + .5) / (n // 3)); el = (.25, .62, 1.0)[lay]; L_ = ln * rg.uniform(.82, 1.1); path = []
+        for e in np.linspace(el, -.12, 3 + lay * 2): d = np.array([np.sin(q) * np.cos(e), np.sin(e), np.cos(q) * np.cos(e)]); path.append(C0 + d * (smooth_ears(cast(d[None]), (C0 + d * cast(d[None])[0])[None], d[None])[0] + r * .7 + .006 + .004 * lay))
+        out = np.array([np.sin(q), 0, np.cos(q)]); p = path[-1]; w0 = rg.normal(size=2) * .008
+        for k in range(1, seg + 1):
+            t = k / seg; h = p + out * (.010 * np.sin(t * 2.2)) - [0, L_ * t, 0] + np.array([w0[0], 0, w0[1]]) * t; f = np.hypot(h[0], h[2] + .01); m = .10 + .07 * smooth(1.50 - h[1], 0, .10); h[[0, 2]] *= max(1, (m if h[1] < 1.50 else f) / max(f, .02)); path.append(h)
+        ps.append(tube(np.array(path), (lambda t: r * (1 - .25 * t) * min(1, .5 + t * 5)) if not braid else (lambda t: r * (1 + .28 * abs(np.sin(t * 26))) * (1 - .3 * t) * min(1, .5 + t * 5)), 5, ((i % 8 / 8, i % 8 / 8 + .12), (.5, .86))))
     return join(*ps)
 
 
@@ -282,7 +287,7 @@ def beard(kind):
     jaw = lambda w=.05: smooth(V_, jl - w, jl + .03) * smooth(-ax, -.285, -.255); tash = np.exp(-((V_ - .694 - .9 * np.clip(ax - .045, 0, 1)) / .021)**4) * smooth(-ax, -.118, -.088)
     chin = smooth(-ax, -.105, -.07) * smooth(V_, .70, .74); under = smooth(-V_, -.955, -.90)
     m = {'full': np.maximum(jaw(.07) * under, tash), 'goatee': np.maximum(chin * under, tash), 'mustache': tash, 'chinstrap': jaw(-.02) * under * smooth(V_, .80, .835), 'boxed': np.maximum(jaw(.02) * under, tash)}[kind] * mouth
-    th = dict(full=.013, goatee=.008, mustache=.0065, chinstrap=.005, boxed=.005)[kind]; t = tr[(m[tr] > .03).any(1)]; u, inv = np.unique(t.ravel(), return_inverse=True); q = m[u]
+    m = np.clip((m - .45) / .55, 0, 1); th = dict(full=.014, goatee=.008, mustache=.0065, chinstrap=.005, boxed=.005)[kind]; t = tr[(m[tr] > .03).any(1)]; u, inv = np.unique(t.ravel(), return_inverse=True); q = m[u]
     return P[u] + N[u] * (th * q**.7 * (1 + .25 * n3(P[u], .012, 33)) + .0004)[:, None], np.stack([UVN[u, 0], .02 + .96 * q], 1), inv.reshape(-1, 3)
 
 
@@ -312,8 +317,8 @@ def shoe_pic(kind='sneaker', S=SZ):
     P3 = Q[..., :3]; line_ = lambda d, w=.0014, k=.5: np.exp(-(d / w)**2) * k; ed = lambda d, w=.0009: smooth(-d, -w, w); st = lambda d: np.exp(-(d / .0008)**2) * (np.sin((x + z + y) / .0042 * 2 * np.pi) > -.2)
     sole = ed(y - .0305 - .014 * smooth(z, .13, .2)); tnt = lambda a, m, l=1.: (M * (1 - a) + m * a, L * (1 + (l - 1) * a))
     if kind == 'sneaker':
-        cap = (z - (.148 - .9 * np.abs(x)**1.5 * 2)); d = -cap; M, L = tnt(ed(d) * (1 - sole), 0., .98); L *= 1 - line_(d); L *= 1 + .45 * st(d - .004)  # toe cap
-        side = np.maximum(np.abs(z - .045 + .55 * (y - .06)) - .020, .038 - y); f = (np.abs(x) > .026) & (y < .098); side = np.where(f, side, 9.); M, L = tnt(ed(side) * (1 - sole), 0., .95); L *= 1 - line_(np.where(f, side, 9.)); L *= 1 + .4 * st(side + .004)
+        cap = (z - (.148 - .9 * np.abs(x)**1.5 * 2)); d = -cap; M, L = tnt(ed(d) * (1 - sole), .5, 1.05); L *= 1 - line_(d); L *= 1 + .45 * st(d - .004)  # toe cap
+        side = np.maximum(np.abs(z - .045 + .55 * (y - .06)) - .020, .038 - y); f = (np.abs(x) > .026) & (y < .098); side = np.where(f, side, 9.); M, L = tnt(ed(side) * (1 - sole), .30, .92); L *= 1 - line_(np.where(f, side, 9.)); L *= 1 + .4 * st(side + .004)
         heel = z + .048 + .25 * (y - .05); M, L = tnt(ed(heel) * (1 - sole) * (y < .104), 0., .95); L *= 1 - line_(heel) * (y < .11); L *= 1 + .4 * st(heel + .004)
         f = (np.abs(x) < .024) & (y > .055) & (z > .045); tg = np.where((y > .05) & (z > .035), np.abs(x) - .020, 9.); L *= 1 - .22 * ed(tg); L *= 1 - line_(tg, .0018)
         for i in range(6): q = np.abs(z - .056 - i * .0155 + .25 * np.abs(x)) - .0033; q = np.where((np.abs(x) < .026) & (y > .05) & (z > .04), q, 9.); a = ed(q); L *= 1 - .5 * np.exp(-(np.maximum(q, 0) / .003)**2) * (q > 0) * (q < 1); M, L = tnt(a, 1., 1.); L = L * (1 - a) + a * 1.02

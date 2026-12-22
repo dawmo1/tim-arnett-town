@@ -153,7 +153,7 @@ class Paint:
         P, H = s.P, blur(s.H, 3.2); s.Hs = H; du = lambda a: np.gradient(a, axis=1); dv = lambda a: np.gradient(a, axis=0); Pu, Pv = np.stack([du(P[..., i]) for i in range(3)], -1), np.stack([dv(P[..., i]) for i in range(3)], -1); Hu, Hv = du(H), dv(H)
         a, b, c = (Pu * Pu).sum(-1), (Pu * Pv).sum(-1), (Pv * Pv).sum(-1); d = a * c - b * b; ok = (d > 1e-14) & s.hit & cv2.erode(s.hit.astype('u1'), np.ones((3, 3), 'u1')).astype(bool) & (a < 3e-4) & (c < 3e-4); d = np.where(ok, d, 1); x, y = (c * Hu - b * Hv) / d, (a * Hv - b * Hu) / d
         G = Pu * x[..., None] + Pv * y[..., None]; n = np.linalg.norm(G, axis=-1); G *= (np.minimum(n, 1.6) / (n + 1e-9))[..., None] * ok[..., None]; l = np.array([.0, .86, 0]); sh = -(G @ l) - .28 * G[..., 0] * np.sign(s.N[..., 2] + .01)
-        sh = spread(np.where(ok, sh, 0), ok); C = H - blur(H, 9); C2 = H - blur(H, 26); s.L *= np.clip(1 + k * .85 * np.where(sh > 0, .26 * np.tanh(sh * 1.3), .62 * np.tanh(sh * 1.6)), .3, 1.4) * (1 + cav * np.clip(C * 60, -.2, .06)) * (1 + cav * np.clip(C2 * 34, -.24, .08)); s.L *= .38 + .62 * smooth(s.m['ao'], .08, .85); s.L *= 1 + .07 * s.N[..., 1]; return s
+        sh = spread(np.where(ok, sh, 0), ok); C = H - blur(H, 9); C2 = H - blur(H, 26); s.L *= np.clip(1 + k * .85 * np.where(sh > 0, .15 * np.tanh(sh * 1.1), .54 * np.tanh(sh * 1.35)), .3, 1.4) * (1 + cav * np.clip(C * 60, -.2, .06)) * (1 + cav * np.clip(C2 * 34, -.24, .08)); s.L *= .38 + .62 * smooth(s.m['ao'], .08, .85); s.L *= 1 + .07 * s.N[..., 1]; return s
 
     # cloth kinds
     def jersey(s, k=1): s.L *= 1 + k * (.022 * noise(s.S, s.S, .8, 2) + .025 * s.nz(.03, 8) + .03 * s.nz(.12, 9)); return s

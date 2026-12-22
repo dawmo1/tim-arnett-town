@@ -3,14 +3,15 @@
 # colour, 1 = the third (white unless src/people/wardrobe.js says otherwise).
 from forms import *
 
-PK = os.environ.get('MH_PACKS', '') + '/'
-pk = lambda pack, n: [p for p in __import__('glob').glob(PK + f'{pack}/clothes/{n}/*.mhclo')][0]
 torso = lambda P, W: armw(W) < .5
 
 
 # ---- the cuts ----
-def tee(name='tee', b=0, grow=.005, sl=.008, low=.04, flare=.008, sleeve=0.):
-    g = Garment(name, CL('male_casualsuit04'), 0, [0]); hang(g, .10, grow, flare=flare); lower(g, low, 1.1); limb(g, [SH, EL, WR], smooth(armw(g.W), .3, .75), decay=0, grow=sl, start=0)
+def tee(name='tee', b=0, body=1., low=.07, sleeve=.24, grow=.016, thick=0.):
+    """a T-shirt that hangs: b 0 = the men's cut, 3 = the women's"""
+    m = b == 0; g = Garment(name, CL('male_casualsuit04'), b, [0]); hang(g, .10 if m else .28, thick - (0 if m else .001), flare=(.006 if m else .003) * body, k=1 if m else .85)
+    if not m: g.V = shift(g.V, g.V * 0, tris(g.F), 1)
+    lower(g, low, 1.15); swell(g, lambda V, W: .0045 * smooth(V[:, 1], 1.36, 1.42) * (1 - smooth(armw(W), .5, .9))); limb(g, [SH, EL, WR], smooth(armw(g.W), .3, .75), decay=0, grow=lambda t: grow * smooth(t, .1, .8), start=0)
     if sleeve: sleeve_out(g, sleeve)
     return g
 
@@ -25,36 +26,31 @@ def cutsleeve(at): return lambda P, W: (armw(W) < .5) | (along(P, [SH, EL, WR])[
 
 def geo():
     G = {}; J05 = CL('male_casualsuit05')
-    G['tee'] = tee(); G['jersey'] = tee('jersey', grow=.012, sl=.020, low=.07, flare=.018, sleeve=.16)
-    f = Garment('tee_f', pk('shirts01', 'toigo_basic_tucked_t-shirt'), 3); hang(f, .45, .002, k=.8); lower(f, .05, 1.1); limb(f, [SH, EL, WR], smooth(armw(f.W), .3, .75), decay=0, grow=.003, start=0); G['tee_f'] = f
-    for n, src in (('tank', 'tee'), ('tank_f', 'tee_f')):
-        q = tee(n) if src == 'tee' else Garment(n, pk('shirts01', 'toigo_camisole_top'), 3)
-        if src == 'tee': q = cutdown(q, lambda P, W: (np.abs(P[:, 0]) < .142 - .02 * smooth(P[:, 1], 1.30, 1.42)) | (P[:, 1] < 1.27))
-        else: hang(q, .6, .002, k=.6); lower(q, .06, 1.1)
-        G[n] = q
-    q = Garment('polo', pk('shirts01', 'namuhekam_male_polo_shirt'), 0); hang(q, .1, .003); lower(q, .04, 1.1); limb(q, [SH, EL, WR], smooth(armw(q.W), .3, .75), decay=0, grow=.004, start=0); G['polo'] = q
-    q = Garment('shirt', CL('male_casualsuit03'), 0, [0]); hang(q, .1, .003, flare=.004); sleeves(q, decay=.02, grow=.005, cuff=(1.80, .002)); lower(q, .04, 1.1); G['shirt'] = q
-    q = Garment('shirt_s', CL('male_casualsuit03'), 0, [0], cut=cutsleeve(.72)); hang(q, .1, .003, flare=.003); limb(q, [SH, EL, WR], smooth(armw(q.W), .3, .75), decay=0, grow=.008, start=0); lower(q, .03, 1.1); G['shirt_s'] = q
+    G['tee'] = tee(); G['jersey'] = tee('jersey', body=2.2, low=.09, sleeve=.34, grow=.022, thick=.004); G['tee_f'] = tee('tee_f', 3, low=.02, sleeve=0, grow=.007)
+    G['tank'] = cutdown(tee('tank'), lambda P, W: (np.abs(P[:, 0]) < .142 - .02 * smooth(P[:, 1], 1.30, 1.42)) | (P[:, 1] < 1.27)); G['tank_f'] = cutdown(tee('tank_f', 3, low=.02, sleeve=0), lambda P, W: (np.abs(P[:, 0]) < .118 - .03 * smooth(P[:, 1], 1.28, 1.40)) | (P[:, 1] < 1.25))
+    q = Garment('shirt', CL('male_casualsuit03'), 0, [0]); hang(q, .1, .004, flare=.006); sleeves(q, decay=.02, grow=.007, cuff=(1.80, .002)); lower(q, .05, 1.1); G['shirt'] = q
+    q = Garment('shirt_s', CL('male_casualsuit03'), 0, [0], cut=cutsleeve(.78)); hang(q, .1, .004, flare=.006); limb(q, [SH, EL, WR], smooth(armw(q.W), .3, .75), decay=0, grow=lambda t: .004 + .012 * smooth(t, .1, .8), start=0); lower(q, .04, 1.1); G['shirt_s'] = q
+    q = Garment('uniform', CL('male_casualsuit03'), 0, [0], cut=lambda P, W: cutsleeve(.78)(P, W) & (P[:, 1] > .935)); hang(q, .22, .003, k=.75); limb(q, [SH, EL, WR], smooth(armw(q.W), .3, .75), decay=0, grow=lambda t: .003 + .009 * smooth(t, .1, .8), start=0); G['uniform'] = q
     q = Garment('blouse', CL('female_elegantsuit01'), 3, [1]); hang(q, .5, .002, k=.7); lower(q, .02, 1.05); sleeves(q, decay=.05, grow=.004, cuff=(1.75, .0)); G['blouse'] = q
     L_ = lambda n, **k: Garment(n, CL('male_casualsuit02'), 0, [1], **k)
     q = L_('sweater'); hang(q, .08, .008); sleeves(q, decay=.02, grow=.009, cuff=(1.82, .0)); swell(q, .003); G['sweater'] = q
     q = L_('hoodie'); hang(q, .05, .014, flare=.004); sleeves(q, decay=.015, grow=.015, cuff=(1.84, .0)); swell(q, .004); lower(q, .03, 1.1); pull(q, .045, .010); G['hoodie'] = q
     q = L_('bulky'); hang(q, .04, .024); sleeves(q, decay=.01, grow=.022, cuff=(1.86, .002)); swell(q, .006); lower(q, .02, 1.1); pull(q, .03, .012); G['bulky'] = q
     q = L_('fur'); hang(q, .02, .045); sleeves(q, decay=.0, grow=.035); swell(q, .012); lower(q, .05, 1.1); G['fur'] = q
-    q = Garment('jacket', J05, 0, [0, 1, 2]); hang(q, .08, .003, flare=.004); G['jacket'] = q
-    q = Garment('coat', J05, 0, [0, 1, 2]); hang(q, .05, .008, flare=.02); lower(q, .26, 1.08); sleeves(q, decay=.02, grow=.006); G['coat'] = q
-    q = Garment('suit', pk('suits01', 'toigo_male_suit_tie_and_jacket'), 0, [1, 2, 3, 6]); G['suit'] = q
+    q = Garment('jacket', J05, 0, [0, 1, 2]); front_only(q); hang(q, .08, .003, flare=.004); G['jacket'] = q
+    q = Garment('coat', J05, 0, [0, 1, 2]); front_only(q); hang(q, .05, .008, flare=.02); lower(q, .26, 1.08); sleeves(q, decay=.02, grow=.006); G['coat'] = q
+    q = Garment('suit', CL('male_elegantsuit01'), 0, [1]); hang(q, .12, .003, flare=.006, k=.8); sleeves(q, decay=.03, grow=.004); G['suit'] = q
     # trousers
-    B = lambda n, **k: Garment(n, CL('male_casualsuit04'), 0, [1], **k)
-    q = B('jeans'); legs(q, decay=.03, grow=.007, start=.2); drop_hem(q, .03); G['jeans'] = q
-    q = Garment('jeans_f', CL('female_casualsuit01'), 3, [1]); legs(q, decay=.09, grow=lambda t: .002 + .009 * smooth(t, 1.5, 1.9), start=.2); drop_hem(q, .02); G['jeans_f'] = q
-    q = Garment('tights', CL('female_casualsuit01'), 3, [1]); swell(q, -.003); G['tights'] = q
-    q = Garment('slacks', pk('suits01', 'toigo_male_suit_tie_and_jacket'), 0, [0]); legs(q, decay=.02, grow=.005, start=.2); drop_hem(q, .02); G['slacks'] = q
+    B = lambda n, b=0, **k: Garment(n, CL('male_casualsuit04'), b, [1], **k)
+    q = B('jeans'); legs(q, decay=.012, grow=lambda t: .012 + .012 * smooth(t, 1.2, 1.9), start=.1); drop_hem(q, .03); G['jeans'] = q
+    q = B('jeans_f', 3); legs(q, decay=.06, grow=lambda t: .002 + .012 * smooth(t, 1.2, 1.9), start=.1); drop_hem(q, .02); G['jeans_f'] = q
+    q = B('tights', 3); swell(q, -.002); G['tights'] = q
+    q = Garment('slacks', CL('male_elegantsuit01'), 0, [0]); legs(q, decay=.02, grow=.006, start=.2); drop_hem(q, .02); G['slacks'] = q
     q = B('baggy'); legs(q, decay=.012, grow=.019, start=.1); swell(q, .004); drop_hem(q, .035); G['baggy'] = q
     q = B('sweats'); legs(q, decay=.012, grow=.019, start=.1, cuff=(1.80, .002)); swell(q, .004); G['sweats'] = q
     q = B('shorts', cut=lambda P, W: along(P, [HI, KN, AN])[0] < 1.0); legs(q, decay=.0, grow=.018, start=.1); swell(q, .003); G['shorts'] = q
     q = B('furpants'); legs(q, decay=0, grow=.035, start=0); swell(q, .012); drop_hem(q, .03); G['furpants'] = q
-    q = Garment('skirt', CL('female_elegantsuit01'), 3, [0]); flare(q, .045, .85); G['skirt'] = q
+    q = Garment('skirt', CL('female_elegantsuit01'), 3, [0]); flare(q, .045, .85); lower(q, .03, .8); G['skirt'] = q
     return G
 
 
@@ -65,6 +61,12 @@ def cutdown(g, keep):
     g.S = g.V.copy(); return g
 
 
+def front_only(g):
+    """the shirt under a jacket: only the strip that shows, set back a little, so it never comes through"""
+    ids = sorted(np.unique(g.comp), key=lambda i: (g.comp == i).sum()); sh = g.comp == ids[1]; m = g.V[g.F].mean(1); f = ~sh[g.F].all(1) | ((np.abs(m[:, 0]) < .080 + .05 * (m[:, 1] > 1.42)) & (m[:, 2] > .0)) | (m[:, 1] > 1.44); F, FU = g.F[f], g.FU[f]; g.V[sh & (g.V[:, 1] < 1.43)] -= [0, 0, .004]
+    u, i = np.unique(F, return_inverse=True); g.V, g.W, g.comp, g.F = g.V[u], g.W[u], g.comp[u], i.reshape(-1, 4); u, i = np.unique(FU, return_inverse=True); g.uv0, g.FU = g.uv0[u], i.reshape(-1, 4); g.uv = pack_uv(g.uv0, g.FU); g.S = g.V.copy()
+
+
 def pull(g, h, k):
     """a ribbed waistband drawn in, the cloth above blousing over it"""
     V = g.V; y0 = V[:, 1].min(); c = np.array([0, 0, -.012]); d = (V - c) * [1, 0, 1]; r = np.linalg.norm(d, axis=1, keepdims=True); w = (1 - smooth(armw(g.W), .2, .5)); q = smooth(-(V[:, 1] - y0), -h, -h * .5); p = np.exp(-((V[:, 1] - y0 - h * 1.6) / .03)**2); g.V = V + d / r * ((p * .6 - q) * k * w)[:, None]; return g
@@ -72,7 +74,7 @@ def pull(g, h, k):
 
 def drop_hem(g, dy):
     """trouser legs long enough to break on the shoe"""
-    V = g.V.copy(); y0 = V[:, 1].min(); V[:, 1] -= dy * smooth(.42 - V[:, 1], 0, .42 - y0); V[:, 2] += .012 * smooth(-V[:, 1], -.12, -.05); g.V = V; return g
+    V = g.V.copy(); y0 = V[:, 1].min(); V[:, 1] -= dy * smooth(.42 - V[:, 1], 0, .42 - y0); g.V = V; return g
 
 
 def flare(g, k, frm):
@@ -141,17 +143,17 @@ def tops(G):
     """name -> (mesh, painter)"""
     T = {}
     def base(g, long, k=1., seed=0, body=1., lk=1.): p = Paint(g); p.top_folds(k, long, seed, body); p.light(lk); return p
-    def t_tee(g): p = base(g, 0); p.jersey(); p.seams(.22); p.hem(.02); crew(p); return p
+    def t_tee(g): p = base(g, 0); p.jersey(); p.armholes(); p.hem(.022); crew(p); return p
     def t_graphic(g): p = t_tee(g); y = 1.27; p.print(bridge(), 0, y + .045, .25, m=0.); p.print(words('QUAD CITIES'), 0, y - .025, .25, m=0.); p.print(words('IOWA  •  ILLINOIS', 'Inter Display Bold', 90), 0, y - .068, .17, m=1.); return p
     def t_torn(g):
         p = base(g, 0, 1.15, 5); p.jersey(1.6); p.hem(.014); crew(p, .014); r = np.random.default_rng(4); p.L *= 1 - .22 * smooth(n3(p.P, .07, 61), .1, .7)
         for _ in range(9): c = p.P[p.hit][r.integers(p.hit.sum())]; d = np.linalg.norm((p.P - c) * [1, .8, 1], axis=-1) / r.uniform(.014, .034) + .45 * n3(p.P, .012, 62); a = smooth(-d, -1.05, -.95); p.L *= 1 - .35 * np.exp(-((d - 1.1) / .12)**2); p.tint(a, 1.)
         d = p.m['hem'] + .012 * n3(p.P, .018, 63) - .007; a = smooth(-d, -.002, .001) * (p.y < 1.36); p.tint(a, 1.); return p
     def t_trap(g):
-        p = base(g, 0); a = smooth(n3(p.P, .014, 64), .22, .34) + smooth(n3(p.P, .025, 65), .35, .45); p.tint(a, 0.); p.jersey(); p.seams(.22); p.hem(.02); crew(p); y = 1.27; o, i, q = disc(r=(.98, .90, .84)); p.print(o, 0, y, .22, m=1., t=0); p.print(i, 0, y, .22, m=.0); p.print(q, 0, y, .20, m=1.); p.print(disc(r=(.96,))[0], 0, y, .185, m=0.)
+        p = base(g, 0); a = smooth(n3(p.P, .014, 64), .22, .34) + smooth(n3(p.P, .025, 65), .35, .45); p.tint(a, 0.); p.jersey(); p.armholes(); p.hem(.022); crew(p); y = 1.27; o, i, q = disc(r=(.98, .90, .84)); p.print(o, 0, y, .22, m=1., t=0); p.print(i, 0, y, .22, m=.0); p.print(q, 0, y, .20, m=1.); p.print(disc(r=(.96,))[0], 0, y, .185, m=0.)
         p.print(words('GENESEO'), 0, y + .018, .15, m=1.); p.print(words('TRAP TEAM', 'Inter Display ExtraBold', 90), 0, y - .022, .13, m=1.); p.print(disc(r=(.95,))[0], 0, y + .062, .026, m=1.); return p
     def t_jersey(g):
-        p = base(g, 0, 1.1, 3); p.jersey(); y, x = np.mgrid[0:p.S, 0:p.S]; p.L *= 1 - .10 * (np.sin(x * 1.4) * np.sin(y * 1.4) > .2); p.seams(.2); p.hem(.02); crew(p, .018, 1., 0.)
+        p = base(g, 0, 1.1, 3); p.jersey(); y, x = np.mgrid[0:p.S, 0:p.S]; p.L *= 1 - .10 * (np.sin(x * 1.4) * np.sin(y * 1.4) > .2); p.armholes(); p.hem(.022); crew(p, .018, 1., 0.)
         for a, b in ((.86, .93), (.96, 1.0)): p.tint(smooth(p.ta, a - .012, a) * smooth(-p.ta, -b - .012, -b) * p.arm, 0.)
         for f, w, h in ((1, .17, 1.22), (-1, .20, 1.22)):
             n = words('23', 'Inter Display Black', 220, .92); k = cv2.dilate(np.pad(n[..., 0], 14), np.ones((13, 13)))[..., None]; p.print(k, 0, h, w * 1.1, f, m=1.); p.print(np.pad(n[..., 0], 14)[..., None], 0, h, w * 1.1, f, m=0.)
@@ -162,7 +164,7 @@ def tops(G):
     def t_hivis(g): p = base(g, 0); p.tint(p.hit * 1., 0.); p.jersey(); p.hem(.02); crew(p); return p
     def t_tank(g): p = base(g, 0, .9); p.jersey(); p.L *= 1 + .05 * np.sin(p.th * 150); p.hem(.012, .4); return p
     def t_polo(g):
-        p = base(g, 0); p.twill(.8); p.seams(.22); p.hem(.022); p.tint(neck(p, 1.418), 0.); p.placket(1.28, 1.42, n=3); p.groove(np.where((p.y > 1.27) & (p.N[..., 2] > 0) & (np.abs(p.x) < .017), p.y - 1.285, 9.), .0014, .4); a = smooth(p.ta, .60, .612) * p.arm; p.tint(a, 0.); p.print(disc(r=(.95,))[0], .075, 1.31, .018, m=0.); return p
+        p = base(g, 0); p.twill(.8); p.seams(.22); p.hem(.022); p.tint(neck(p, 1.445), 0.); p.placket(1.28, 1.42, n=3); p.groove(np.where((p.y > 1.27) & (p.N[..., 2] > 0) & (np.abs(p.x) < .017), p.y - 1.285, 9.), .0014, .4); a = smooth(p.ta, .60, .612) * p.arm; p.tint(a, 0.); p.print(disc(r=(.95,))[0], .075, 1.31, .018, m=0.); return p
     def t_shirt_s(g): p = base(g, 0, .95); p.twill(.6); p.seams(.25); p.hem(.022); shirtish(p); p.pocket(.078, 1.29, .095, .115); return p
     def t_shirt_l(g): p = base(g, 1, .95); p.twill(.5); p.seams(.25); p.hem(.018); shirtish(p); cuffs(p, 1.80, rib=False); p.pocket(.078, 1.29, .095, .115); return p
     def t_flannel(g):
@@ -233,11 +235,18 @@ def tops(G):
     cs = {}
     j = G['jacket']; ids = np.unique(j.comp); size = sorted(ids, key=lambda i: (j.comp == i).sum()); cs.update(collar=size[0], shirt=size[1], jacket=size[2])
     def t_suit(g):
-        p = Paint(g); jac = p.cid == 6; p.top_folds(.55, True, 3, .6); p.light(.9); p.twill(.6); p.L *= np.where(jac, .80, 1.08); p.seams(.25); p.hem(.012, .25); shirt = p.cid == 3; tie = (p.cid == 1) | (p.cid == 2); p.tint(shirt * 1., 0., 1.); p.tint(tie * 1., 1., 1.); s = np.sin((p.x + p.y) * 2 * np.pi / .018); p.L *= np.where(tie, 1 + .28 * (s > .55), 1); return p
+        p = Paint(g, seed=3); u, v = p.m['u0'][..., 0], 1 - p.m['u0'][..., 1]; t = load(DATA + 'clothes/male_elegantsuit01/male_elegantsuit01_diffuse.png')[..., :3]; l = lum(sample(t, u, 1 - v)); isl = (u > .335) & (u < .50) & (v < .19); ok = ((np.abs(p.x) < .10) & (p.y > 1.12) & (p.body > .5)) | (p.y > 1.42) | (p.arm > .93); shirt = cv2.morphologyEx(((l > .42) & (v < .46) & (u > .3) & ok).astype('u1'), cv2.MORPH_OPEN, np.ones((5, 5), 'u1')).astype(np.float32); shirt = blur(shirt, .8); front = isl & (u > .355) & (u < .425) & (v > .065); tie = front & (l < .42) | (front & (np.abs(p.x) < .024) & (p.N[..., 2] > 0))
+        p.top_folds(.5, True, 3, .6); p.light(.85); p.twill(.6); p.L *= .90; p.hem(.012, .25); p.tint(shirt, 0., 1.2); tie = blur(tie.astype(float), .7); p.tint(tie, 1., .95); s = np.sin((p.x + p.y) * 2 * np.pi / .018); p.L *= 1 + .16 * tie * (s > .55)
+        f = (p.N[..., 2] > 0) & (p.arm < .5) & ~isl
+        lp = np.array([[.050, 1.47], [.098, 1.375], [.080, 1.362], [.092, 1.345], [.016, 1.165]]); q = np.stack([np.abs(p.x), p.y], -1); d = np.full(p.x.shape, 9.)
+        for a, b in zip(lp[:-1], lp[1:]): t = np.clip(((q - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1); d = np.minimum(d, np.linalg.norm(q - a - t[..., None] * (b - a), axis=-1))
+        p.groove(np.where(f, d, 9.), .0022, .55, .16); [p.button(.004, y, .0075, .5, .35) for y in (1.06, 1.16)]; d = p.box(.085, 1.31, .085, .014, .003, skew=.12); p.groove(np.where(f, d, 9.), .0016, .45)
+        for s_ in (1, -1): d = p.box(s_ * .105, 1.04, .13, .05, .006); p.groove(np.where(f, d, 9.), .0018, .45)
+        return p
     def t_fur(g):
         p = Paint(g); p.top_folds(.5, True); p.light(.6); y, x = np.mgrid[0:p.S, 0:p.S]; h = noise(p.S, p.S, 1.1, 3, 5); p.L *= 1 + .17 * np.clip(h, -1.8, 1.8) + .10 * n3(p.P, .05, 3); b = smooth(-np.hypot(p.x / .115, (p.y - 1.16) / .20), -1.05, -.93) * (p.N[..., 2] > 0) * p.body; p.tint(b, 0.); return p
-    return dict(tee=('tee', t_tee), tank=('tank', t_tank), polo=('polo', t_polo), shirt_s=('shirt_s', t_shirt_s), shirt_l=('shirt', t_shirt_l), hoodie=('hoodie', t_hoodie), zip=('hoodie', t_zip), suit=('suit', t_suit), sweater=('sweater', t_sweater), flannel=('shirt', t_flannel), track=('sweater', t_track), blouse=('blouse', t_blouse),
-        police=('shirt_s', t_police), medic=('shirt_s', t_medic), fire=('bulky', t_fire), swat=('sweater', t_swat), hivis=('tee', t_hivis), varsity=('hoodie', t_varsity), coat=('coat', t_coat), mascot=('fur', t_fur), puffer=('bulky', t_puffer), denim=('shirt', t_denim), jersey=('jersey', t_jersey), scrubs=('jersey', t_scrubs), chore=('jacket', t_chore),
+    return dict(tee=('tee', t_tee), tank=('tank', t_tank), polo=('shirt_s', t_polo), shirt_s=('shirt_s', t_shirt_s), shirt_l=('shirt', t_shirt_l), hoodie=('hoodie', t_hoodie), zip=('hoodie', t_zip), suit=('suit', t_suit), sweater=('sweater', t_sweater), flannel=('shirt', t_flannel), track=('sweater', t_track), blouse=('blouse', t_blouse),
+        police=('uniform', t_police), medic=('uniform', t_medic), fire=('bulky', t_fire), swat=('sweater', t_swat), hivis=('tee', t_hivis), varsity=('hoodie', t_varsity), coat=('coat', t_coat), mascot=('fur', t_fur), puffer=('bulky', t_puffer), denim=('shirt', t_denim), jersey=('jersey', t_jersey), scrubs=('jersey', t_scrubs), chore=('jacket', t_chore),
         graphic=('tee', t_graphic), camo=('shirt', t_camo), cardigan=('sweater', t_cardigan), torn=('tee', t_torn), trap=('tee', t_trap), tee_f=('tee_f', t_tee), graphic_f=('tee_f', t_graphic), tank_f=('tank_f', t_tank))
 
 
@@ -262,7 +271,7 @@ def bottoms(G):
         p.seams(.4); p.stitch(p.m['seam'] - .005, p.y, k=.35, m=None); top_(p); fly(p); slant(p); backpk(p); p.hem(.022, .4); y1 = p.y[p.hit].max(); p.button(0.004, y1 - .016, .008, 0., 1.); return p
     def slacks(g): p = base(g, .6, .7, seed=1); p.twill(.5); y1 = p.y[p.hit].max(); d = np.where((p.leg > .3) & (np.abs(p.pl) < .5), p.pl * .07, 9.); p.L *= (1 + .22 * np.exp(-((d + .0025) / .003)**2)) * (1 - .22 * np.exp(-((d - .003) / .003)**2)); p.seams(.25); top_(p, .036, 1., .10); fly(p, .4); b = p.box(0, y1 - .018, .046, .034, .004); p.tint(p.edge(b), 1., 1.15); p.tint(p.edge(b + .007), 1., .2); slant(p, .6); return p
     def police(g): p = slacks(g); a = np.exp(-((np.abs(p.pl) - 1.57) * .07 / .009)**8) * p.leg * smooth(p.tl, .02, .06); p.L *= 1 - .45 * a; return p
-    def shorts(g): p = base(g, 1., 1, False, 2); p.twill(1.); p.stack(p.tl, .75, .3, .004, 8, 5, p.leg, p.pl); p.seams(.35); top_(p); fly(p); slant(p); backpk(p); p.hem(.026, .4); return p
+    def shorts(g): p = base(g, 1., 1, False, 2); p.twill(1.); p.seams(.35); top_(p); fly(p); slant(p); backpk(p); p.hem(.026, .4); return p
     def cargo(g):
         p = base(g, 1.15, 1.2, seed=3); p.twill(1.5); p.seams(.4); top_(p, .034, None); fly(p); slant(p)
         for s in (1, -1):

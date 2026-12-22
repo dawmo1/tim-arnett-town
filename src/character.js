@@ -2,7 +2,7 @@
 // (people/paint.js) and animated by people/pose.js. This file keeps the small API the rest of the
 // game uses: makeCharacter, placeCharacter, animateCharacter, disposeCharacter, nameTag, mat.
 import * as THREE from 'three';
-import { initPeople, buildPerson, propMesh, setExpression, T } from './people/rig.js';
+import { initPeople, buildPerson, propMesh, setExpression, faceLife, T } from './people/rig.js';
 import { initPose, animate, snapPose } from './people/pose.js';
 import { handIK } from './people/ik.js';
 import { randomLook as rl, roleLook, normLook, isFemale, BODIES } from './people/looks.js';
@@ -246,7 +246,7 @@ export function animateCharacter(c, dt, st) {
   holdWeapon(c, st.wmodel !== undefined ? st.wmodel : st.weapon === 'gun' ? 'pistol' : st.weapon === 'bat' ? 'bat' : null);
   c.animSpeed = st.speed || 0;
   setExpression(c, !!(st.cower || st.handsUp || st.beg || st.scared || st.flee || st.reel || st.holdFace || st.daze || st.panic));
-  animate(c, dt, st);
+  animate(c, dt, st); faceLife(c, dt, st);
   if (st.ik || st.act) handIK(c, st); // hands onto what they touch (people/ik.js)
   supportHand(c, dt, !!(c.held && !LONG.has(c.heldName) && st.aim && st.weapon === 'gun' && !(st.reload > 0) && !st.drive && !st.sit && !st.swim && !st.act && !st.coverPose && !st.melee && !st.dead));
   if (!c.held || !LONG.has(c.heldName)) { c.gunAt = null; return; }

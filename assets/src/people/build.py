@@ -1,9 +1,10 @@
 # Builds assets/models/folk.bin and assets/textures/folk_l.webp / folk_m.webp: everything src/people/folk.js puts people
-# together from. MH_DATA=<makehuman/data> MH_PACKS=<unpacked cc0 packs> BLENDER=<blender> MESHOPT=<meshoptimizer 0.22
+# together from. MH_DATA=<makehuman/data> BLENDER=<blender> MESHOPT=<meshoptimizer 0.22
 # module> python3 assets/src/people/build.py [only layers named ...]     (a few minutes; cloth simulations are cached)
 import sys
 from garment import *
 from pack import *
+import forms
 
 ROOT = os.path.abspath(HERE + '/../../..')
 OUT = Pack(); LAY = {}
@@ -58,10 +59,11 @@ def bind(P, W, sk, k=4):
     return i.astype('u2'), q.astype('u1')
 
 
-def covered(sk, V, T, reach=.09, force=None):
+def covered(sk, V, T, reach=.09, force=None, open_=False):
     """skin triangles that a garment hides, per level (a triangle counts once its corners and middle all do)"""
     sc = rs.EmbreeScene(); TriangleMesh(sc, V[T].astype('f4')); P, N = sk['Pb'], sk['Nb']; out = []
     def hit(p, n): return sc.run((p - n * .012).astype('f4'), n.astype('f4'), query='DISTANCE') < reach
+    if open_: h1 = hit; hit = lambda p, n: h1(p, n) & ((p[:, 1] > .80) | (h1(p - [0, .05, 0], n * [1, .2, 1]) & (p[:, 1] > V[:, 1].min() + .07)))  # (bare legs below: keep the skin up to well inside the hem)
     pv = hit(P, N)
     if force: pv = pv | force(P, sk['W']); h0 = hit; hit = lambda p, n: h0(p, n) | force(p, None)
     for l in sk['lods']:
@@ -69,14 +71,14 @@ def covered(sk, V, T, reach=.09, force=None):
     return out
 
 
-def put_part(name, V, W, T, uv, sk, ref_=0, targets=(1, .45, .12), N=None, ds=0, cover=True, seam=None, rigid=None, mor=None, opts=None, force=None):
+def put_part(name, V, W, T, uv, sk, ref_=0, targets=(1, .45, .12), N=None, ds=0, cover=True, seam=None, rigid=None, mor=None, opts=None, force=None, open_=False):
     """V, W, uv per vertex (already split at uv seams), T triangles; targets = share of the triangles left per level, or counts"""
     n = len(T); tg = [int(t if t > 2 else t * n) for t in targets]; Nn = N if N is not None else normals(V, weld(V)[T])[weld(V)]
     B = BODYX[ref_][sk['v']]; sk = dict(sk, P=B); lods = simplify([(V, np.concatenate([Nn, uv * .3], 1), [.12] * 3 + [.6] * 2, T, tg, opts or {})])[0]
     use = np.unique(lods[0]); new = np.full(len(V), -1); new[use] = np.arange(len(use)); lods = [new[l] for l in lods]; V, W, uv, Nn = V[use], W[use], uv[use], Nn[use]
     bi, bw = topw(W); b, w = bind(V, W, sk); h = dict(p=OUT.put(Q(V).ravel()), n=OUT.put(nrm8(Nn).ravel()), uv=OUT.put(uv16(uv).ravel()), bi=OUT.put(bi.ravel()), bw=OUT.put(bw.ravel()), bind=OUT.put(b.ravel()), bindw=OUT.put(w.ravel()), ref=ref_, idx=[OUT.put(l.astype('u2').ravel()) for l in lods], ds=ds)
     if N is None: h['weld'] = OUT.put(weld(V).astype('u2'))
-    if cover: sk['Pb'] = B; sk['Nb'] = normals(BODYX[ref_], tris(FVs))[sk['v']]; h['cover'] = covered(sk, V, lods[0], force=force)
+    if cover: sk['Pb'] = B; sk['Nb'] = normals(BODYX[ref_], tris(FVs))[sk['v']]; h['cover'] = covered(sk, V, lods[0], force=force, open_=open_)
     OUT.h['parts'][name] = h; print(f'{name}: {len(V)} v', [len(l) for l in lods]); return h
 
 
@@ -100,20 +102,35 @@ def eyes(sk):
 def eye_layer(S=768):
     y, x = np.mgrid[0:S, 0:S]; u, v = (x + .5) / S * 2, (1 - (y + .5) / S) * 2; r = np.hypot(u - .5, v - .5) * 2; t = np.arctan2(v - .5, u - .5); L = np.ones((S, S)); M = np.ones((S, S))
     iris = smooth(-r, -.435, -.41); M = 1 - .5 * iris; ray = noise(1, 720, 2.2, 4)[0][((t + np.pi) / (2 * np.pi) * 719).astype(int)]
-    L = L * (1 - iris) + iris * (1.05 + .22 * ray - .75 * smooth(r, .3, .43) + .35 * smooth(-np.abs(r - .22), -.08, 0) + .45 * smooth(-(v - .5), 0, .12)); L *= 1 - .22 * smooth(r, .5, 1) ; pup = smooth(-r, -.17, -.145); L *= 1 - .96 * pup
+    L = L * (1 - iris) + iris * (.92 + .2 * ray - .75 * smooth(r, .3, .43) + .35 * smooth(-np.abs(r - .22), -.08, 0) + .25 * smooth(-(v - .5), 0, .12)); L *= 1 - .22 * smooth(r, .5, 1) ; pup = smooth(-r, -.17, -.145); L *= 1 - .96 * pup
     g = smooth(-np.hypot(u - .43, v - .60), -.045, -.03); L = L * (1 - g) + 2 * g; M = M * (1 - g) + g; L *= 1 - .3 * smooth(v, .55, .85) * (r > .4)
     return np.stack([np.clip(L * .5, 0, 1), M], 2)
 
 
-def layer(name, a): LAY[name] = a.astype(np.float32)
+def layer(name, a): LAY[name] = a.astype(np.float16)
 
 
-def write():
-    names = list(LAY); cols = 8; rows = (len(names) + 7) // 8; S = 768; sh = np.zeros((2, rows * S, cols * S), 'u1')
+SMALL = []
+
+
+def small(name, a):
+    """a small picture gets a quarter of a layer; its piece's uvs go through `tile` below"""
+    if name not in SMALL: SMALL.append(name)
+    k = SMALL.index(name); ln = f'small{k // 4}'; S = SZ; h = S // 2; p = round(.012 * S); q = cv2.resize(a.astype(np.float32), (h - 2 * p, h - 2 * p), interpolation=cv2.INTER_AREA); q = cv2.copyMakeBorder(q, p, p, p, p, cv2.BORDER_REPLICATE)
+    if ln not in LAY: LAY[ln] = np.full((S, S, 2), .5, np.float32)
+    LAY[ln][k % 4 // 2 * h:(k % 4 // 2 + 1) * h, k % 2 * h:(k % 2 + 1) * h] = q; OUT.h.setdefault('small', {})[name] = ln
+
+
+def tile(name, uv): k = SMALL.index(name) % 4; e = .012 * 2 / 2; return e + np.clip(uv, 0, 1) * (.5 - 2 * e) + [(k % 2) * .5, .5 - (k // 2) * .5]
+
+
+def write(S=640, q=(74, 80)):
+    """the layers go into one sheet each for light and mask, 10 across"""
+    names = list(LAY); cols = 10; rows = (len(names) + cols - 1) // cols; sh = np.zeros((2, rows * S, cols * S), 'u1')
     for i, n in enumerate(names):
-        a = LAY[n]; a = a if a.shape[0] == S else cv2.resize(a, (S, S), interpolation=cv2.INTER_AREA); y, x = i // cols * S, i % cols * S
+        a = LAY[n].astype(np.float32); a = a if a.shape[0] == S else cv2.resize(a, (S, S), interpolation=cv2.INTER_AREA); y, x = i // cols * S, i % cols * S
         for k in range(2): sh[k, y:y + S, x:x + S] = np.clip(a[..., k] * 255 + .5, 0, 255)
     OUT.h['layers'] = names; OUT.h['cols'] = cols; OUT.h['bones'] = BONES; OUT.write(ROOT + '/assets/models/folk.bin')
     from PIL import Image
-    for k, n in enumerate('lm'): Image.fromarray(np.repeat(sh[k][..., None], 3, 2)).save(ROOT + f'/assets/textures/folk_{n}.webp', quality=(80, 86)[k], method=4)
+    for k, n in enumerate('lm'): Image.fromarray(np.repeat(sh[k][..., None], 3, 2)).save(ROOT + f'/assets/textures/folk_{n}.webp', quality=q[k], method=5)
     for f in ('models/folk.bin', 'textures/folk_l.webp', 'textures/folk_m.webp'): print(f, os.path.getsize(ROOT + '/assets/' + f) // 1024, 'KB')
