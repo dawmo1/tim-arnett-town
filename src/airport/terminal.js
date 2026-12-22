@@ -90,6 +90,8 @@ function outside(low) {
   s.sign(14, 4.2, -10.85, 0.6, PI, 'DEPARTURES', { bg: '#15181b', fg: '#f0b51d' });
   s.sign(172, 2.4, -0.43, 0.8, PI, 'ARRIVALS · TAXIS', { bg: '#15181b', fg: '#f0b51d' });
   for (const g of GATES) { const ry = g.side === 's' ? 0 : g.side === 'n' ? PI : -PI / 2, [x, z] = [g.a + Math.sin(ry) * 0.48, g.b + Math.cos(ry) * 0.48]; s.sign(x + (g.side === 'w' ? 0 : 3.4), 4.35, z + (g.side === 'w' ? -4 : 0), 0.8, ry, g.id, { bg: '#f0b51d', fg: '#15181b', h: 80 }); }
+  // over the inner curb road: what each part of it is for
+  for (const [a, t, c, f] of [[22, 'DROP-OFF · 3 MINUTES. WE COUNT.', '#12325f', '#fff'], [71, 'CHECK-IN · DOORS 1–3', '#12325f', '#fff'], [116, 'ARRIVALS · RIDES  ↑    TAXIS  ←', '#15181b', '#f0b51d']]) { const y = 3.95; s.box(a, y, -5.6, 0.12, 0.72, 6.4, 'powder', parseInt(c.slice(1).length === 3 ? '15181b' : c.slice(1), 16)); for (const d of [-1, 1]) { s.sign(a + d * 0.07, y, -5.6, 0.56, d * PI / 2, t, { bg: c, fg: f }); s.cyl(a, (y + roofY(-5.6 + d * 2.6)) / 2, -5.6 + d * 2.6, 0.03, roofY(-5.6 + d * 2.6) - y, 'steel', STEEL, { seg: 6 }); } }
   // curbside things
   for (const a of [14, 46, 80, 114]) { s.box(a, 0.02, -1.35, 2.2, 0.1, 0.5, 'planks', 0x9c6b3f); for (const d of [-0.9, 0.9]) s.box(a + d, -0.35, -1.35, 0.1, 0.8, 0.42, 'steel', DARK); }
   for (const d of DOORS) for (const k of [-3.4, -1.7, 0, 1.7, 3.4]) { s.cyl(d + k, -0.05, -1.75, 0.11, 1.3, 'steel', 0xc9cdd0, { seg: 10 }); block(d + k, -1.75, 0.12, 0.12, -1, 1.6); }

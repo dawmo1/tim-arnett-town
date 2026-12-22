@@ -95,6 +95,11 @@ function gate(s, g, G0, q) {
 const GROUPS = [
   { id: 'tower', x: 5790, z: 8975, build: (s, A) => { tower(s, A); hangar(s, A); } }, { id: 'cargo', x: 5687, z: 7560, build: cargo }, { id: 'fuel', x: 6339, z: 7833, build: fuel }, { id: 'fire', x: 6649, z: 8018, build: fire }, { id: 'radar', x: 6280, z: 8600, build: radar },
   { id: 'masts', x: 5870, z: 7780, build: (s, A) => MASTS.slice(0, 8).forEach((m) => mast(s, A, m)) }, { id: 'masts2', x: 5790, z: 8842, build: (s, A) => MASTS.slice(8).forEach((m) => mast(s, A, m)) },
+  { id: 'road', x: 5950, z: 7650, near: 700, build: (s) => { // the signs on the way in, the taxi rank, the pay machine at the lot
+    const bd = (x, z, h, t, o, H = 0.7, lift = 2) => { s.board(x, G(x, z), z, H, h, t, o, lift); s.solid(x, z, 0.2, 0.2, G(x, z) - 1, 4); }, K = { bg: '#15181b', fg: '#f0b51d' }, L = { bg: '#12325f', fg: '#fff' }, W0 = Math.atan2(-0.795, -0.606);
+    bd(5894, 7616.5, W0, 'DEPARTURES  →    ARRIVALS  ↑', K); bd(5990, 7683.6, 0, 'TAXI RANK · FARES ARE FINAL', { bg: '#f0b51d', fg: '#15181b' }, 0.5, 1.7); bd(6028.5, 7647, PI, 'LONG TERM PARKING · $18 A DAY, SORRY', L); bd(5911.5, 7629.5, W0, 'SHORT TERM PARKING  ←', L, 0.6); bd(6052, 7737, PI / 2 + 0.2, 'THANKS FOR FLYING. DRIVE SAFE.', L, 0.6);
+    for (const [x, z] of [[5999, 7668], [6024, 7668]]) { const y = G(x, z); s.box(x, y + 0.75, z, 0.5, 1.5, 0.4, 'powder', 0xf0b51d, { bevel: 0.04 }).box(x, y + 1.15, z + 0.21, 0.34, 0.26, 0.03, 'powder', 0x15181b); s.solid(x, z, 0.25, 0.2, y, 1.5); }
+  } },
   ...GATES.map((q) => ({ id: q.id, x: q.x, z: q.z, near: 420, build: (s, A, g) => gate(s, g, A, q) })),
 ];
 export function addGroup(g) { GROUPS.push(g); }
