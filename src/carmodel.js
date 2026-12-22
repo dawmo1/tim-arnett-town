@@ -6,7 +6,8 @@
 // Every part holds a high and a low detail mesh (<part>_hi / <part>_lo); a per-car switch shows one
 // or the other by camera distance (see LodSwitch). Models without _lo meshes just stay as they are.
 import * as THREE from 'three';
-import { gltf } from './assets.js';
+import { gltf, loadLate, loadLazy, dropLazy } from './assets.js';
+import { NEXT } from './carfiles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHADOW_ONLY_LAYER } from './shadowcache.js';
 import { sky } from './daynight.js';
@@ -15,16 +16,15 @@ import { setQuiet, subVersion } from './matrices.js';
 export const KEYS = ['sedan', 'sports', 'truck', 'van', 'bike', 'scooter', 'police', 'bus', 'boat', 'heli', 'hatch', 'suv', 'pickup', 'minivan',
   'muscle', 'convertible', 'limo', 'monster', 'taxi', 'garbage', 'tow', 'ambulance', 'fire'];
 const SECOND = { police: 0xdcdcd8, truck: 0xdcdcd8, ambulance: 0xdededc, garbage: 0x2e7d32, bus: 0xdcdcd8, boat: 0xdededc, heli: 0xdededc, fire: 0xd8d8d8 };
-// The types added in the 2026-12-08 overhaul (TYPES 28 on) live in a second file, assets/src/cars2.py -> cars2.glb,
-// with the same parts contract (and cars.glb's shared wheel).
+// The types added in the 2026-12-08 overhaul (TYPES 28 on) come from assets/src/cars2.py, with the same parts contract
+// (and cars.glb's shared wheels). Which file a type ships in: carfiles.js.
 KEYS.length = 28;
 KEYS.push('compact', 'coupe', 'wagon', 'luxury', 'supercar', 'classic', 'landyacht', 'offroad', 'lifted', 'dually', 'policesuv', 'interceptor',
   'sheriff', 'hearse', 'schoolbus', 'stepvan', 'icecream', 'rv', 'semi', 'tractor', 'combine', 'atv', 'dirtbike', 'golfcart', 'jetski', 'pontoon');
 Object.assign(SECOND, { policesuv: 0xdcdcd8, interceptor: 0xdcdcd8, sheriff: 0xdcdcd8, rv: 0xdedbd2, schoolbus: 0xe4e2da, golfcart: 0xdcdcd8, pontoon: 0xdcdcd8, jetski: 0xdcdcd8, icecream: 0xe0dbd0, compact: 0xdcdcd8, classic: 0xdad6ca, tractor: 0xdcdcd8, combine: 0xdcdcd8 });
 // liveries that don't take the car's colour: black-and-white police, the county's green, school bus yellow, the parcel van's brown
 const FIXED = { police: 0x15171b, policesuv: 0x15171b, interceptor: 0x15171b, sheriff: 0x284a2c, schoolbus: 0xf0b21a, stepvan: 0x5a3b22 };
-// The 0.8.00 "cars and people" types (TYPES 54 on) live in a third file, assets/src/cars3.py -> cars3.glb, loaded after the
-// menu is up (loadLate in assets.js; main.js waits for it before the first car is made), same parts contract.
+// The 0.8.00 "cars and people" types (TYPES 54 on) come from assets/src/cars3.py, same parts contract.
 KEYS.length = 54;
 KEYS.push('hothatch', 'sedan90', 'beater', 'compsedan', 'evsedan', 'crossover', 'suv90', 'fullsuv', 'stretchsuv', 'oldpickup', 'cargovan', 'workvan',
   'muscle70', 'pony', 'gt', 'vroadster', 'rally', 'drift', 'lowrider', 'donk', 'keitruck', 'farmtruck', 'stake', 'dump', 'mixer', 'bucket', 'rollback',
@@ -33,8 +33,8 @@ KEYS.push('hothatch', 'sedan90', 'beater', 'compsedan', 'evsedan', 'crossover', 
 Object.assign(SECOND, { beater: 0x8b8d88, lowrider: 0xdad6ca, muscle70: 0x111214, dump: 0x3a3d40, mixer: 0xdcdcd8, bucket: 0xdcdcd8, rollback: 0x2b2e33,
   shuttle: 0xdcdcd8, partybus: 0xdcdcd8, gokart: 0xdcdcd8, sportbike: 0x15171b, stake: 0x2b2e33, cargovan: 0xdcdcd8, workvan: 0xdcdcd8 });
 FIXED.shuttle = 0xdcdcd8; // airport shuttles are white
-// Big Muddy Defense Surplus's trucks and transport helicopter (TYPES 86 on) live in a fourth file, assets/src/cars4.py ->
-// cars4.glb, loaded late like cars3. Matte paint (the surplus site's finishes recolour it), dark steel wheels.
+// Big Muddy Defense Surplus's trucks and transport helicopter (TYPES 86 on) come from assets/src/cars4.py.
+// Matte paint (the surplus site's finishes recolour it), dark steel wheels.
 KEYS.length = 86;
 KEYS.push('mudcat', 'packmule', 'riverhawk');
 const MIL_KEYS = new Set(['mudcat', 'packmule', 'riverhawk']);
@@ -54,26 +54,53 @@ for (const [w, l] of Object.entries({
 })) for (const k of l.split(' ')) WHEEL_OF[k] = w;
 let T = null;
 function templates() {
-  if (T && T.n2 && T.n3 && T.n4) return T;
+  if (T) return T;
   const g = gltf('cars'); if (!g) return null;
-  if (!T) {
-    T = { types: new Map(), wheel: null, wheels: {}, n2: false };
-    for (const c of g.scene.children) {
-      if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c);
-      else if (c.name === 'wheel') T.wheel = c;
-      else if (c.name.startsWith('wheel_')) T.wheels[c.name.slice(6)] = c;
-    }
-    if (T.wheel) wheelBacks(T.wheel);
-    for (const k in T.wheels) if (!['bike', 'wire', 'farm'].includes(k)) wheelBacks(T.wheels[k]);
-    unfoldTwins(g.scene);
+  T = { types: new Map(), wheel: null, wheels: {} };
+  for (const c of g.scene.children) {
+    if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c);
+    else if (c.name === 'wheel') T.wheel = c;
+    else if (c.name.startsWith('wheel_')) T.wheels[c.name.slice(6)] = c;
   }
-  const g2 = gltf('cars2');
-  if (g2 && !T.n2) { for (const c of g2.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); unfoldTwins(g2.scene); T.n2 = true; }
-  const g3 = !T.n3 && gltf('cars3');
-  if (g3) { for (const c of g3.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); unfoldTwins(g3.scene); T.n3 = true; }
-  const g4 = !T.n4 && gltf('cars4');
-  if (g4) { for (const c of g4.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); unfoldTwins(g4.scene); T.n4 = true; }
+  if (T.wheel) wheelBacks(T.wheel);
+  for (const k in T.wheels) if (!['bike', 'wire', 'farm'].includes(k)) wheelBacks(T.wheels[k]);
+  unfoldTwins(g.scene);
   return T;
+}
+
+// ---------- types that come later (carfiles.js) ----------
+// Only the START types are in before play. typeIn(ti) says whether a type's model is here; typeReady(ti) also asks for it
+// when it isn't, so whoever places cars on the street (traffic, kerbs, farmyards) just skips that car for now. A car that
+// has to exist at once (another player's, yours, a mission's) wears the nearest START model until its own is in, a second
+// or so later (vehicles.js dressLate).
+const standin = { bus: 'truck', garbage: 'truck', tow: 'pickup', ambulance: 'van', fire: 'truck', schoolbus: 'truck', stepvan: 'van', icecream: 'van', rv: 'truck', semi: 'truck', stake: 'truck', dump: 'truck', mixer: 'truck', bucket: 'truck',
+  rollback: 'truck', shuttle: 'van', partybus: 'truck', packmule: 'truck', mudcat: 'suv', offroad: 'suv', policesuv: 'police', interceptor: 'police', sheriff: 'police', fullsuv: 'suv', stretchsuv: 'suv', suv90: 'suv', lifted: 'pickup', dually: 'pickup',
+  monster: 'pickup', oldpickup: 'pickup', keitruck: 'pickup', farmtruck: 'pickup', cargovan: 'van', workvan: 'van', dirtbike: 'bike', cruiser: 'bike', sportbike: 'bike', hothatch: 'hatch', supercar: 'sports', gt: 'sports', drift: 'sports', rally: 'hatch',
+  convertible: 'sports', vroadster: 'sports', heli: null, riverhawk: null, boat: null, jetski: null, pontoon: null, tractor: null, combine: null, atv: null, golfcart: null, gokart: null };
+export function standinFor(ti) { const k = KEYS[ti], s = k && (standin[k] === undefined ? 'sedan' : standin[k]); return s ? KEYS.indexOf(s) : -1; }
+// the jet and tank, and the prop planes, come in files of their own (military.js, planes.js); the e-bike's is ebikemodel.js's
+const OTHER = { 23: ['planes', 'planes.glb'], 24: ['planes', 'planes.glb'], 26: ['military', 'military.glb'], 27: ['military', 'military.glb'] };
+export const typeIn = (ti) => (OTHER[ti] ? !!gltf(OTHER[ti][0]) : !KEYS[ti] || !gltf('cars') || templates().types.has(KEYS[ti]));
+const coming = new Map(), arrived = new Set();
+export const onTypeIn = (fn) => arrived.add(fn); // fn(ti) each time a type's model has come in
+export function needType(ti) { // resolves true once it's in, false if the file wouldn't load (asked again, it tries again)
+  if (typeIn(ti)) return Promise.resolve(true);
+  const f = OTHER[ti] || [null, `cars/${KEYS[ti]}.glb`], id = f[1];
+  if (!coming.has(id)) coming.set(id, (async () => {
+    if (!f[0] && !templates()) return false; // (no cars at all: the plain shapes stay)
+    const g = await (f[0] ? loadLate(...f) : loadLazy(id));
+    if (!g) { setTimeout(() => coming.delete(id), 8000); return false; }
+    if (!f[0]) { unfoldTwins(g.scene); for (const c of g.scene.children) if (c.name.startsWith('car_')) templates().types.set(c.name.slice(4), c); warmCarType(ti); dropLazy(id); }
+    for (const [k, o] of f[0] ? Object.entries(OTHER) : [[ti, f]]) if (o[1] === id) for (const fn of arrived) fn(+k);
+    return true;
+  })());
+  return coming.get(id);
+}
+export const typeReady = (ti) => typeIn(ti) || (needType(ti), false);
+let resting = false;
+export async function loadRest() { // the rest of the road, one file after another, once you're in the world
+  if (resting) return; resting = true;
+  for (const k of NEXT) { await needType(KEYS.indexOf(k)); await new Promise((r) => setTimeout(r, 60)); }
 }
 
 // Most of a car is the same on both sides, so the files hold only the left half of that (meshes named <part>_hm, and _lm for
@@ -405,8 +432,8 @@ export function updateCarEnv(now = performance.now() / 1000) {
 // materials for the shader prewarm (one of each kind)
 // (2026-12-10: every lamp state and the decal sheets too: each one compiled the first time a car showed it, a hitch)
 export const carWarmMats = () => {
-  if (!DECAL.map) DECAL.map = decals(); if (!DECAL3.map) DECAL3.map = decals3();
-  return [paintMaterial(0x808080), makePaintKind(1), makePaintKind(2), GLASS, ...Object.values(LAMP), DECAL, DECAL3, ...Object.keys(STOCK).map(stockMaterial)];
+  if (!DECAL.map) DECAL.map = decals(); if (!DECAL2.map) DECAL2.map = decals2(); if (!DECAL3.map) DECAL3.map = decals3();
+  return [paintMaterial(0x808080), makePaintKind(1), makePaintKind(2), GLASS, ...Object.values(LAMP), DECAL, DECAL2, DECAL3, ...Object.keys(STOCK).map(stockMaterial)];
 };
 const makePaintKind = (f) => finishPaint(0x808080, f, null);
 const finishes = new Map();

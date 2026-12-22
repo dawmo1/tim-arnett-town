@@ -6,7 +6,7 @@ import * as W from './world.js';
 import { makeCharacter, animateCharacter, placeCharacter, randomLook, mat, initCharacters, normLook, setProp, muzzleOf, rearOf, weaponModel } from './character.js';
 import { SKIN as SKIN_TONES, TOPS, BOTTOMS, HAIRS, HATS, CLOTH, HAIRC, SHOES, BEARDS, GLASSES, MASKS } from './people/looks.js';
 import { spotClear, freeSpot } from './carspace.js';
-import { createAllVehicles, makeParked, makeVehicle, V, TYPES, initFarCars, farCarsBegin, farCarAdd, farCarsEnd, stepVehicle, collideVehicles, pushCharOut, circles, charVehicle, damageZone, applyDamageVisual, repair, applyBump, animateDamage, tipLift } from './vehicles.js';
+import { createAllVehicles, makeParked, makeVehicle, V, TYPES, initFarCars, farCarsBegin, farCarAdd, farCarsEnd, stepVehicle, collideVehicles, pushCharOut, circles, charVehicle, damageZone, applyDamageVisual, repair, applyBump, animateDamage, tipLift, onDressed } from './vehicles.js';
 import { initTraffic, updateTraffic as tickTraffic, bumpTraffic, scareTraffic, updateSignals, traffic, patrolViewers } from './traffic.js';
 import { initWalkers, updateWalkers, walkers, panicNear, spawnFleeing, scare, provoke, setNpcContext, cartNear, revive, incident, witnessFlee } from './npc.js';
 import { joinTraffic } from './traffic.js';
@@ -34,8 +34,8 @@ import { initFriendsMenu } from './friendsmenu.js'; // I > Friends
 import * as meet from './meetup.js'; // join a friend, the ?join link, a new player's first spot (Phase 7)
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
-import { loadAssets, loadLate, geometryOf } from './assets.js';
-import { animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, carWet, warmCarType, carTypeCount } from './carmodel.js';
+import { loadAssets, geometryOf } from './assets.js';
+import { animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, carWet, warmCarType, carTypeCount, typeReady, loadRest } from './carmodel.js';
 import { updateOccupants, emptyCar } from './occupants.js';
 import { initCarLights, updateCarLights, wetUniform } from './carlights.js';
 import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, setFloorFn, setStaggerFns, carHit, fallNet } from './ragdoll.js';
@@ -278,7 +278,6 @@ await W.initWorld(scene, activeQuality, renderer);
 initBreakables(scene, activeQuality);
 setPumpBoom((x, y, z) => boom(x, y, z, me.name, net.uid, 1.6)); // a gas pump going up (shot, rammed, or caught in a blast)
 await Promise.all([modelsReady, W.prefetch(W.places.menu.x, W.places.menu.z, 320)]);
-const lateCars = Promise.all([loadLate('cars3', 'cars3.glb'), loadLate('cars4', 'cars4.glb')]); // (the newer cars: fetched while you're in the menu)
 initCharacters(activeQuality);
 fx.setCasingGeometry(geometryOf('weapons', 'casing'));
 await W.preload(W.places.menu.x, W.places.menu.z, 320, (p) => { pCity = p; loadBar(); });
@@ -893,9 +892,8 @@ async function startGame(id) {
   camera.clearViewOffset(); camera.position.set(sp.x, SPAWN_STEPS[0], sp.z + SPAWN_STEPS[0] * 0.12); camera.lookAt(sp.x, 0, sp.z);
   prewarmShaders(); warmWeaponPics();
   const pics = new Promise((r) => setTimeout(r, 22000)); // the pictures always get ~22 s, longer if the streets still aren't in
-  lateCars.then(async () => { for (let i = 0; i < carTypeCount(); i++) if (warmCarType(i)) await new Promise((r) => setTimeout(r, 0)); prewarmCars(); }); // (each car type's one-off set-up behind the pictures, not on the street)
+  (async () => { for (let i = 0; i < carTypeCount(); i++) if (warmCarType(i)) await new Promise((r) => setTimeout(r, 0)); prewarmCars(); })(); // (each car type's one-off set-up behind the pictures, not on the street)
   await Promise.race([W.preload(sp.x, sp.z, 260, loadProgress).catch((e) => console.warn('preload', e)), new Promise((r) => setTimeout(r, 90000))]); // (the pictures stay up while the streets load; never for ever)
-  await Promise.race([lateCars, new Promise((r) => setTimeout(r, 30000))]); // (no box cars on the first street)
   manageParked(0, sp.x, sp.z, true);
   applyProfile(profile);
   if (STORY && adm.clockFrozen === null) { // story mode always opens in the late morning (Dain, 2026-12-13): single player, so only this clock
@@ -935,7 +933,9 @@ async function startGame(id) {
   selectWeapon(0); // (fists: nobody spawns with a gun out, Dain 2026-12-13)
   fx.unlockAudio();
   lockMouse();
+  setTimeout(loadRest, 1500); // (the rest of the car models, one by one: carfiles.js)
 }
+onDressed((v) => { if (v.mods) applyMods(v); });
 // ---------- network handlers ----------
 const mmChat = document.getElementById('mmChat'), mmChatInput = document.getElementById('mmChatInput');
 net.handlers.chat = (c, ttl = 60000) => { // ttl: how long until the line goes (the message is a minute old)
@@ -1666,13 +1666,13 @@ const spotHash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5
 function manageParked(dt, x, z, force) {
   parkT -= dt; if (parkT > 0 && !force) return; parkT = 2.5;
   // planes parked at the airport / farm strips once their ground is loaded (free to take: no stars for flying)
-  for (const s of planeSpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id)) { const v = makeVehicle(s.id, s.kind === 'duster' ? V.DUSTER : V.PLANE, s.color, s); v.keep = true; v.stolenOnce = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
+  for (const s of planeSpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id) && typeReady(V.PLANE)) { const v = makeVehicle(s.id, s.kind === 'duster' ? V.DUSTER : V.PLANE, s.color, s); v.keep = true; v.stolenOnce = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
   // the fighter jets, tanks, humvees, trucks and helicopters at Rock Island Arsenal (military.js): taking one is a crime (finishEnter)
-  for (const s of mil.militarySpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id)) { const v = makeVehicle(s.id, MIL_KIND[s.kind], s.kind === 'jet' ? 0x8a939c : s.kind === 'tank' ? 0x5b6239 : 0x4b5320, s); v.keep = true; v.stolenOnce = true; v.milBase = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
+  for (const s of mil.militarySpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id) && typeReady(MIL_KIND[s.kind])) { const v = makeVehicle(s.id, MIL_KIND[s.kind], s.kind === 'jet' ? 0x8a939c : s.kind === 'tank' ? 0x5b6239 : 0x4b5320, s); v.keep = true; v.stolenOnce = true; v.milBase = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
   // tractors, combines and semis with their trailers in farmyards (farms.js): the same machine in the same yard on every game
   for (const s of farms.farmSpots(x, z)) {
     if (s.tr) trailer.park(s.tr.id, s.tr.x, s.tr.z, s.tr.h);
-    if (vehById.has(s.id) || farVeh.has(s.id) || takenSpots.has(s.id) || Math.hypot(s.x - x, s.z - z) < 60 || !spotClear(vehicles, s.x, s.z, s.h, s.ti, { margin: 0.5 })) continue;
+    if (vehById.has(s.id) || farVeh.has(s.id) || takenSpots.has(s.id) || Math.hypot(s.x - x, s.z - z) < 60 || !spotClear(vehicles, s.x, s.z, s.h, s.ti, { margin: 0.5 }) || !typeReady(s.ti)) continue;
     const v = makeVehicle(s.id, s.ti, s.color, s); v.farm = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v);
   }
   const R = activeQuality === 'low' ? 170 : 240, want = activeQuality === 'low' ? 18 : activeQuality === 'medium' ? 32 : 44;

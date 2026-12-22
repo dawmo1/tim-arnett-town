@@ -11,6 +11,7 @@ import { G, pointOnEdge, canGo, district, kerbParking, PARK_W, PARK_GAP } from '
 import { nodeRadius, junction } from './city/tile.js';
 import * as fx from './fx.js';
 import { spotClear } from './carspace.js';
+import { typeIn } from './carmodel.js';
 import { makeVehicle, V, CAR_COLORS, alignToGround, parkedColor } from './vehicles.js';
 import { angDiff } from './util.js';
 import { geometryOf } from './assets.js';
@@ -62,7 +63,7 @@ export function signalState(k, heading, tSec) {
 }
 
 // ---------- picking cars ----------
-const pick = (list, r) => { let t = 0; for (const [, w] of list) t += w; let x = r * t; for (const [v, w] of list) { x -= w; if (x <= 0) return v; } return list[0][0]; };
+const pick = (all, r) => { const list = all.filter(([v]) => typeIn(v)); let t = 0; for (const [, w] of list) t += w; let x = r * t; for (const [v, w] of list) { x -= w; if (x <= 0) return v; } return list[0][0]; };
 function chooseType(x, z, night, r, e = null) {
   const k0 = streetKind(x, z), d = k0 === 'downtown' ? 'downtown' : k0 === 'strip' || k0 === 'river' || k0 === 'campus' ? 'village' : district(x, z);
   // interstates: semis (the box truck stands in until there's a tractor-trailer type) among the cars
