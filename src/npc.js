@@ -8,9 +8,12 @@
 // Online in a group, the group host's crowd is everyone's crowd (ambnet.js): the others show it as 'net' walkers that
 // follow the host's updates (built from the same seed, so they look the same) instead of thinking for themselves.
 import * as THREE from 'three';
-import { density } from './density.js';
+import { density, busy, hourly, streetKind } from './density.js';
+import { createFarPeople } from './people/farfolk.js';
+import { TOPS } from './people/looks.js';
+import { tickStreet } from './street.js';
 import * as W from './world.js';
-import { G, pointOnEdge, district } from './city/data.js';
+import { G, pointOnEdge } from './city/data.js';
 import { nodeRadius } from './city/tile.js';
 import { doorsIn } from './city/doors.js';
 import { angDiff } from './util.js';
@@ -18,6 +21,7 @@ import { makeCharacter, randomLook, roleLook, animateCharacter, placeCharacter, 
 import { ragdoll, release, ragPos, standUp } from './ragdoll.js';
 import { signalState } from './traffic.js';
 import { sky } from './daynight.js';
+import { SEASON } from './season.js';
 import { turfAt, gangLook, gangById, warnLine, GANGS } from './gangs.js';
 import { moveInfo, react as reactHit, push as pushBack } from './combat.js';
 import { spotFor } from './cover.js';
@@ -50,7 +54,10 @@ function makeDog(color) {
 
 // ---------- looks by role ----------
 const ROLE_LOOK = { office: 'office', worker: 'worker', mail: 'mail', jogger: 'jogger', vendor: 'vendor', student: 'student', shopper: null, bar: 'bar' };
-const lookFor = (role) => (role.startsWith('gang:') ? gangLook(gangById(role.slice(5)), roleLook) : roleLook(ROLE_LOOK[role] || role));
+const lookFor = (role) => { const L = role.startsWith('gang:') ? gangLook(gangById(role.slice(5)), roleLook) : roleLook(ROLE_LOOK[role] || role); return SEASON.name === 'winter' && WRAP.has(role) ? wrapUp(L) : L; };
+// winter: bare arms and shorts go under a coat (worked out from the look itself, so every screen agrees)
+const WRAP = new Set(['walk', 'dog', 'shopper', 'student', 'elderly', 'protest', 'bar']), COATS = ['coat', 'puffer', 'hoodie', 'puffer', 'zip', 'coat'].map((n) => TOPS.indexOf(n)), BARE = ['tee', 'tank', 'polo', 'shirt_s', 'blouse', 'jersey', 'graphic', 'torn', 'trap', 'shirt_l', 'cardigan'].map((n) => TOPS.indexOf(n));
+function wrapUp(L) { const k = L[7] + L[10] * 3 + L[5]; if (BARE.includes(L[6])) L[6] = COATS[k % COATS.length]; if (L[9] === 2) L[9] = 0; if (!L[13] && k % 3 === 0) { L[13] = 2; L[14] = L[10]; } return L; }
 
 // ---------- props ----------
 const PROP = {};
@@ -94,7 +101,20 @@ function sidePose(e, s, side, lat = 0) {
   return { x: q.x - Math.cos(q.h) * o, z: q.z + Math.sin(q.h) * o, h: q.h };
 }
 // Walk state: e, s, dir (+1 toward b), side (+1 = right of a->b), lat (personal lane)
-function walkPose(w) { const p = sidePose(w.e, w.s, w.side, w.lat); return { x: p.x, z: p.z, h: w.dir > 0 ? p.h : p.h + Math.PI }; }
+// Where a building stands right up to the street, the way narrows to the kerb: how far (0-1) people have to keep over
+// at each 3 m of an edge's side, worked out the first time someone walks it.
+const pinched = new Map();
+function pinch(e, s, side) {
+  const key = e.id * 2 + (side > 0 ? 1 : 0); let P = pinched.get(key);
+  if (P === undefined) {
+    const n = Math.ceil(e.len / 3) + 1, raw = new Uint8Array(n); let any = false;
+    for (let i = 0; i < n; i++) for (const lat of [-0.4, 0.55]) { const q = sidePose(e, Math.min(e.len, i * 3), side, lat); if (W.walledAt(q.x, q.z) > W.groundHeight(q.x, q.z) + 1) { raw[i] = 1; any = true; } }
+    P = null; if (any) { P = new Float32Array(n); for (let i = 0; i < n; i++) P[i] = raw[i] || raw[i - 1] || raw[i + 1] ? 1 : raw[i - 2] || raw[i + 2] ? 0.5 : 0; }
+    if (pinched.size > 4000) pinched.clear(); pinched.set(key, P);
+  }
+  if (!P) return 0; const f = s / 3, i = Math.max(0, Math.min(P.length - 1, Math.floor(f))); return P[i] + ((P[i + 1] ?? P[i]) - P[i]) * (f - i);
+}
+function walkPose(w) { const k = pinch(w.e, w.s, w.side), p = sidePose(w.e, w.s, w.side, k ? w.lat + (-1.35 + w.lat * 0.3 - w.lat) * k : w.lat); return { x: p.x, z: p.z, h: w.dir > 0 ? p.h : p.h + Math.PI }; }
 function chooseLink(w) {
   const k = w.dir > 0 ? w.e.b : w.e.a, P = walkPose(w);
   const opts = [];
@@ -127,32 +147,35 @@ function canCross(w, L, tSec) {
 const VENUES = [{ x: -372, z: 558, name: 'ballpark' }, { x: -52, z: 513, name: 'bandshell' }];
 const PALMER = { x: 318, z: -544 }, NORTHPARK = { x: 290, z: -4413 };
 function roleMix(x, z, hour) {
-  const d = district(x, z), night = hour < 6 || hour > 21, eve = hour >= 17 && hour <= 23, work = hour >= 7 && hour <= 18;
-  const m = [['walk', 30], ['dog', 7], ['phone', 4], ['chat', 6]];
+  const d = streetKind(x, z), night = hour < 6 || hour > 21, eve = hour >= 17 && hour <= 23, work = hour >= 7 && hour <= 18, lunch = hour >= 11.3 && hour <= 13.6, rush = (hour >= 7 && hour <= 9) || (hour >= 16 && hour <= 18.2);
+  if (d === 'rural') return [['jogger', work ? 3 : 0], ['cyclist', work || eve ? 4 : 0.2], ['dog', 4], ['walk', 5]]; // (no bus stops or lawn mowers between the cornfields)
+  const m = [['walk', 30], ['dog', 7], ['phone', 4], ['chat', 6]], centre = d === 'downtown' || d === 'village', water = d === 'riverfront' || d === 'river';
   const add = (k, w) => { if (w > 0) m.push([k, w]); };
-  if (d === 'downtown') { add('office', work ? 35 : 4); add('shopper', 10); add('busstop', 5); add('musician', eve || work ? 2.5 : 0); add('cart', work ? 2 : 0); add('crew', work ? 2 : 0); add('mail', work ? 2 : 0); add('cyclist', 5); add('jogger', 2); }
-  else if (d === 'village') { add('shopper', 10); add('cyclist', 6); add('musician', 2); add('cart', work ? 1 : 0); add('busstop', 2); add('chat', 6); }
-  else if (d === 'riverfront') { add('jogger', 22); add('dog', 10); add('cyclist', 15); add('cart', work || eve ? 3 : 0); add('musician', 2); add('chat', 6); }
-  else if (d === 'north') { add('shopper', 35); add('busstop', 4); add('crew', work ? 2 : 0); add('cyclist', 2); }
-  else { add('jogger', 6); add('cyclist', 6); add('mail', work ? 4 : 0); add('mower', work && hour > 9 ? 5 : 0); add('crew', work ? 2 : 0); add('busstop', 3); add('dog', 6); }
+  if (d === 'downtown') { add('office', work ? (rush || lunch ? 48 : 30) : 4); add('shopper', 10); add('busstop', rush ? 8 : 5); add('musician', eve || work ? 2.5 : 0); add('cart', lunch ? 5 : work ? 2 : 0); add('crew', work ? 2 : 0); add('mail', work ? 2 : 0); add('cyclist', 5); add('jogger', 2); }
+  else if (d === 'village') { add('shopper', 10); add('cyclist', 6); add('musician', 2); add('cart', work ? (lunch ? 3 : 1) : 0); add('busstop', 2); add('chat', 6); }
+  else if (d === 'strip') { add('shopper', 20); add('office', work ? 8 : 0); add('busstop', 4); add('cart', lunch ? 2 : 0); add('crew', work ? 2 : 0); add('cyclist', 4); add('chat', 6); add('elderly', work ? 6 : 1); }
+  else if (d === 'campus') { add('student', night ? 14 : 70); add('cyclist', 8); add('jogger', 6); add('skaters', 2); add('chat', 8); add('busstop', 3); }
+  else if (water) { add('jogger', 22); add('dog', 10); add('cyclist', 15); add('cart', work || eve ? 3 : 0); add('musician', 2); add('chat', 6); add('shopper', d === 'river' ? 14 : 0); }
+  else if (d === 'north' || d === 'shops') { add('shopper', 35); add('busstop', 4); add('crew', work ? 2 : 0); add('cyclist', 2); }
+  else { add('jogger', 6); add('cyclist', 6); add('mail', work ? 4 : 0); add('mower', work && hour > 9 && SEASON.name !== 'winter' && !sky.snowing ? 5 : 0); add('crew', work ? 2 : 0); add('busstop', rush ? 4 : 2); add('dog', 8); }
   // everyday street life
-  add('elderly', work ? 5 : 2); add('pair', 7); add('smoker', d === 'downtown' || d === 'village' ? 4 : 1.5); add('coffee', d === 'downtown' ? 4 : 1);
-  add('sweeper', work && (d === 'downtown' || d === 'village') ? 1.5 : 0); add('carwash', work && (d === 'west' || d === 'east' || d === 'north') ? 1.5 : 0);
-  add('bench', d === 'downtown' || d === 'village' || d === 'riverfront' ? 4 : 1.5);
-  add('stretch', d === 'riverfront' ? 4 : 0.6); add('skaters', d === 'riverfront' || d === 'village' ? 2 : 0.4);
-  add('preacher', d === 'downtown' && work ? 0.8 : 0); add('protest', d === 'downtown' && work ? 0.7 : 0); add('mascot', (d === 'riverfront' || d === 'north') && (work || eve) ? 0.6 : 0);
+  add('elderly', work ? 5 : 2); add('pair', 7); add('smoker', centre ? 4 : 1.5); add('coffee', d === 'downtown' ? 4 : 1);
+  add('sweeper', (work && centre) || (d === 'downtown' && hour >= 3 && hour < 6) ? 1.5 : 0); add('carwash', work && (d === 'west' || d === 'suburb' || d === 'north') && SEASON.name !== 'winter' ? 1.5 : 0);
+  add('bench', centre || water || d === 'campus' ? 4 : 1.5);
+  add('stretch', water ? 4 : 0.6); add('skaters', water || d === 'village' ? 2 : 0.4);
+  add('preacher', d === 'downtown' && work ? 0.8 : 0); add('protest', d === 'downtown' && work ? 0.7 : 0); add('mascot', (water || d === 'north') && (work || eve) ? 0.6 : 0);
   const turf = turfAt(x, z);
   if (turf) { add('gang', night ? 30 : 16); add('smoker', 3); }
   if (Math.hypot(x - PALMER.x, z - PALMER.z) < 350) add('student', 45);
   if (Math.hypot(x - NORTHPARK.x, z - NORTHPARK.z) < 450) add('shopper', 40);
-  if (night) for (const r of m) if (['bench', 'office', 'mail', 'mower', 'crew', 'cart', 'shopper', 'student', 'elderly', 'sweeper', 'carwash', 'preacher', 'protest', 'mascot', 'coffee'].includes(r[0])) r[1] *= 0.05;
+  if (night) for (const r of m) if (['bench', 'office', 'mail', 'mower', 'crew', 'cart', 'shopper', 'elderly', 'carwash', 'preacher', 'protest', 'mascot', 'coffee', 'busstop'].includes(r[0]) || (r[0] === 'student' && d !== 'campus')) r[1] *= 0.05;
   return m;
 }
 // out of the camera's sight (or far enough not to notice)
 function hidden(x, z, cam) {
   if (!cam) return true;
   const dx = x - cam.x, dz = z - cam.z, d = Math.hypot(dx, dz) || 1;
-  return d > 140 || (dx * cam.fx + dz * cam.fz) / d < 0.3;
+  return d > 105 || (dx * cam.fx + dz * cam.fz) / d < 0.3;
 }
 let groups = []; // {props: [Object3D], members: [walker], x, z}
 // fields set later, declared up front as undefined (reads are unchanged): a walker that grows new fields one by one
@@ -229,12 +252,13 @@ function spawnOne(focus, cam, R, hour) {
     const side = Math.random() < 0.5 ? 1 : -1, s = Math.max(lo, Math.min(hi, q.s));
     const p = sidePose(q.e, s, side);
     if (!W.isLand(p.x, p.z) || W.pushOutCircle(p.x, p.z, 0.4).hit) continue;
-    if (!hidden(p.x, p.z, cam) && Math.hypot(p.x - focus.x, p.z - focus.z) < 110) continue;
+    if (!hidden(p.x, p.z, cam)) continue;
     const role = pickW(roleMix(p.x, p.z, hour));
     if (['walk', 'dog', 'office', 'shopper', 'student', 'jogger', 'cyclist', 'mail', 'elderly', 'pair'].includes(role)) {
       const w = newWalker(role === 'pair' ? 'walk' : role, p.x, p.z, 0, null);
       if (role !== 'pair') streetExtras(w);
-      const dir = Math.random() < 0.5 ? 1 : -1;
+      // (most of them heading your way, so a street has faces coming towards you as well as backs)
+      const ahead = sidePose(q.e, Math.min(q.e.len, s + 1), side), toMe = (ahead.x - p.x) * (focus.x - p.x) + (ahead.z - p.z) * (focus.z - p.z) > 0 ? 1 : -1, dir = Math.random() < 0.68 ? toMe : -toMe;
       startWalking(w, q.e, s, side, dir);
       if (role === 'pair') { // a couple / two friends side by side, chatting
         const b = newWalker('walk', p.x, p.z, 0, null);
@@ -302,6 +326,14 @@ function spawnScene(role, e, s, side, p, seed = 0) {
       const w = add('walk', -fx * 0.92 + ax * o, -fz * 0.92 + az * o, face + (pose === 'benchChat' ? (i ? 0.5 : -0.5) : 0), { pose });
       if (pose === 'benchDrink') setProp(w.ch, 'coffee');
     }
+  } else if (role === 'bender') { // two drivers after a bump, out of their cars and arguing (street.js stops the cars)
+    const L = [['You came out of nowhere!', 'Look at my bumper!', 'I had the light!'], ['You stopped short!', 'My premiums...', 'Were you on your phone?']];
+    for (const i of [0, 1]) add('walk', ax * (i ? 0.6 : -0.6) - fx * 0.2, az * (i ? 0.6 : -0.6) - fz * 0.2, Math.atan2(ax * (i ? -1 : 1), az * (i ? -1 : 1)), { pose: 'chat', lines: L[i] });
+    if (Math.random() < 0.6) add('walk', -fx * 1.1 + ax * 1.8, -fz * 1.1 + az * 1.8, face, { pose: 'phone' });
+  } else if (role === 'stranded') { // a car that quit: its driver on the phone beside it
+    add('walk', -fx * 0.3, -fz * 0.3, face + 0.4, { pose: 'phone', lines: ['It just died.', 'Yeah, steam everywhere.', 'How long for the tow?'] });
+  } else if (role === 'pulled') { // a traffic stop: the officer at the kerb-side window
+    add('police', fx * 0.45, fz * 0.45, face, { pose: 'chat', lines: ['License and registration.', 'Know how fast you were going?', 'Sit tight.', 'Drive safe, now.'] });
   } else if (role === 'phone') {
     add('walk', -fx * 0.4, -fz * 0.4, face + (Math.random() - 0.5), { pose: 'phone' });
   } else if (role === 'gang') { // a crew hanging out on their corner
@@ -411,6 +443,14 @@ function removeWalker(w) {
   if (w.dog) scene.remove(w.dog.g);
   const i = walkers.indexOf(w); if (i >= 0) walkers.splice(i, 1);
 }
+// for street.js: a small scene put down on purpose at a spot on a street, and someone from a bus stop getting on a bus
+export function putScene(role, e, s, side) {
+  const p = sidePose(e, s, side); if (!W.isLand(p.x, p.z) || W.pushOutCircle(p.x, p.z, 0.4).hit) return null;
+  lastGroup = null; const seed = newSeed(), n = withSeed(seed, () => spawnScene(role, e, s, side, p, seed)); return n ? lastGroup : null;
+}
+export function dropScene(g) { if (g && groups.includes(g)) removeGroup(g); }
+export function board(g) { const w = g.members.find((m) => !m.dead && m.mode === 'fixed' && walkers.includes(m)); if (!w) return false; removeWalker(w); g.members[g.members.indexOf(w)] = { gone: true }; return true; }
+export function getOff(e, s, side) { const p = sidePose(e, s, side); if (W.pushOutCircle(p.x, p.z, 0.4).hit) return; const w = newWalker(Math.random() < 0.4 ? 'office' : 'walk', p.x, p.z, p.h, null); startWalking(w, e, s, side, Math.random() < 0.5 ? 1 : -1); }
 function removeGroup(g) { for (const m of g.members) if (walkers.includes(m)) removeWalker(m); for (const p of g.props) scene.remove(p); groups = groups.filter((x) => x !== g); }
 
 // ---------- reactions ----------
@@ -682,16 +722,9 @@ function greet(w) {
   return null;
 }
 
-// ---------- far-away people: one instanced figure each ----------
-let farBody = null, farHead = null;
-const tmpO = new THREE.Object3D(), tmpCol = new THREE.Color();
-const SHIRTS = [0xe74c3c, 0x3498db, 0xf1c40f, 0x2ecc71, 0xffffff, 0x9b59b6, 0xff7f50, 0x1abc9c, 0x222222, 0xf39c12, 0x8aa1b8];
-function farMeshes() {
-  farBody = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 1.5, 0.32).translate(0, 0.75, 0), new THREE.MeshStandardMaterial({ roughness: 0.85 }), 160);
-  farHead = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.36, 0.34).translate(0, 1.7, 0), new THREE.MeshStandardMaterial({ roughness: 0.85 }), 160);
-  for (const m of [farBody, farHead]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
-}
-export function initWalkers(s) { scene = s; farMeshes(); }
+// ---------- far-away people: one instanced figure each, walking (people/farfolk.js) ----------
+let farFolk = null;
+export function initWalkers(s) { scene = s; farFolk = createFarPeople(s); }
 
 // ---------- per frame ----------
 let spawnT = 0, spawnI = 0, netCount = 0;
@@ -712,8 +745,7 @@ const P_NONE = {}, P_COWER = { cower: true }, P_HANDSUP = { handsUp: true }, P_B
 let followFor = 0; // seconds we've been following the group host's crowd (spawnOn false)
 export function updateWalkers(dt, tSec, nowMs, cam) {
   const focus = ctx.focus(), q = ctx.quality(), hour = sky.hour ?? 12;
-  const night = hour < 6 || hour > 21;
-  const want = Math.round((q === 'low' ? 24 : q === 'medium' ? 60 : 80) * (night ? 0.5 : 1));
+  const want = (q === 'low' ? 26 : q === 'medium' ? 66 : 88) * hourly(hour); // (rush hour, lunch, the small hours: density.js)
   const R = q === 'low' ? 150 : 190, nearR = q === 'low' ? 45 : 70;
   if (focus) {
     spawnT -= dt;
@@ -729,8 +761,11 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
       followFor = spawning ? 0 : followFor + 0.2;
       if (spawning) {
         const f = F[spawnI++ % F.length];
-        if (own < Math.max(2, Math.round(want * density(f.x, f.z))) * clusters(F, R)) spawnOne(f, f.cam, R, hour); // (how busy it is there: density.js)
-        manageCrowds(f, hour, 0.2);
+        const cap = Math.max(2, Math.round(want * density(f.x, f.z) * busy(f.x, f.z))) * clusters(F, R); // (how busy it is there: density.js)
+        if (own < cap) spawnOne(f, f.cam, R, hour);
+        // the evening empties the streets: over the hour's number, someone out of sight goes home
+        else if (own > cap * 1.25 + 2) { const w = walkers.find((o) => !o.grp && !o.net && !o.dead && !o.call && !o.jacked && !o.evOwned && (o.mode === 'walk' || o.mode === 'link') && unseen(o.x, o.z)); if (w) removeWalker(w); else { const g = groups.find((o) => !o.net && o.desc && !o.busy && !o.gang && unseen(o.x, o.z)); if (g) removeGroup(g); } }
+        manageCrowds(f, hour, 0.2); tickStreet(f, 0.2, unseen);
       }
       // following the group host's crowd: our own calm leftovers go as soon as nobody in the group can see them
       // (the host's people are here already; keeping both would double the crowd)
@@ -747,7 +782,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
     }
   }
   const target = ctx.target(), th = ctx.threat();
-  farN = 0; animFrame++;
+  farFolk.begin(tSec); animFrame++;
   let plNow = null;
   for (const w of walkers) {
     let speed = 0, pose = P_NONE;
@@ -1038,14 +1073,11 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
     w.y = w.floorY ?? W.groundHeight(w.x, w.z); // floorY: bar regulars stand on the bar's floor (venues.js)
     drawWalker(w, cam, speed, pose, dt, nearR);
   }
-  farBody.count = farHead.count = farN;
-  farBody.instanceMatrix.needsUpdate = farHead.instanceMatrix.needsUpdate = true;
-  if (farBody.instanceColor) farBody.instanceColor.needsUpdate = true;
-  if (farHead.instanceColor) farHead.instanceColor.needsUpdate = true;
+  farFolk.end();
   updateFleeing(dt);
 }
 
-let farN = 0, animFrame = 0, animSeq = 0;
+let animFrame = 0, animSeq = 0;
 // one person on screen: full body up close, an instanced stand-in farther away
 function drawWalker(w, cam, speed, pose, dt, nearR) {
     w.np = pose; w.ns = speed; // (what ambnet.js sends: the pose they're in)
@@ -1055,13 +1087,7 @@ function drawWalker(w, cam, speed, pose, dt, nearR) {
     w.ch.g.visible = !far;
     if (w.dog) w.dog.g.visible = !far && !w.dead;
     if (far) {
-      if (farN < 160 && dcam < 260) {
-        tmpO.position.set(w.x, w.y, w.z); tmpO.rotation.set(0, w.h, 0); tmpO.updateMatrix();
-        farBody.setMatrixAt(farN, tmpO.matrix); farHead.setMatrixAt(farN, tmpO.matrix);
-        if (!w.farCol) w.farCol = w.role === 'worker' ? 0xff8f00 : w.role === 'office' ? 0xdfe8f2 : pick(SHIRTS);
-        farBody.setColorAt(farN, tmpCol.setHex(w.farCol)); farHead.setColorAt(farN, tmpCol.setHex(0xd9a77c));
-        farN++;
-      }
+      if (dcam < 280) farFolk.put(w, speed, pose, dt);
       return;
     }
     const sitting = w.mode === 'fixed' && !w.dead && (w.fixed.pose === 'sit' || w.fixed.pose.startsWith?.('bench'));

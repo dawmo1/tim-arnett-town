@@ -3269,7 +3269,7 @@ function updateTraffic(dt, tSec) {
   const fxp = me.veh ? me.veh.x : me.x, fzp = me.veh ? me.veh.z : me.z;
   camera.getWorldDirection(tmpDir);
   const q = activeQuality, night = weather.night > 0.5;
-  const count = Math.round((q === 'low' ? 12 : q === 'medium' ? 30 : 42) * (night ? 0.6 : 1));
+  const count = Math.round((q === 'low' ? 12 : q === 'medium' ? 32 : 44)); // (by the hour and the street: density.js)
   const patrols = wanted.stars > 0 ? 0 : Math.round((q === 'low' ? 1 : q === 'medium' ? 2 : 3) * (night ? 1.5 : 1));
   const camV = { x: camera.position.x, z: camera.position.z, fx: tmpDir.x, fz: tmpDir.z }, F = amb.foci(), follow = amb.mirroring();
   F[0].cam = camV;
@@ -5535,7 +5535,7 @@ function updateLamps(n, t) {
     let braking = v.braking, reversing = false;
     if (mine) { braking = (fwd && v.speed > 0.5) || keys.has('Space') || Math.abs(v.speed) < 0.3; reversing = v.speed < -0.4; }
     else if (v.driver) { braking = v.netBrake !== undefined ? v.netBrake || Math.abs(v.speed || 0) < 0.3 : Math.abs(v.speed || 0) < 0.3; reversing = !!v.netRev; }
-    lampList.push({ v, on: on && driven, braking: driven && braking, reversing, signal: hazard ? 2 : v.mode === 'traffic' ? v.signal : 0, bar: !!(v.T.siren && v.sirenOn) });
+    lampList.push({ v, on: on && driven, braking: driven && braking, reversing, signal: hazard ? 2 : v.mode === 'traffic' ? v.signal : 0, bar: !!(v.T.siren && (v.sirenOn || v.lightsOnly)) });
   }
   // lamp lenses glow on the cars that have their lights on (and dark on everything else)
   const lit = new Set();

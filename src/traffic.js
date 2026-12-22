@@ -5,7 +5,7 @@
 // all-way stops, respect one-way streets, turn through junctions on smooth curves, change lanes,
 // pass blockages, pull over for sirens and floor it away from gunfire.
 import * as THREE from 'three';
-import { density } from './density.js';
+import { density, busy, hourly, streetKind } from './density.js';
 import * as W from './world.js';
 import { G, pointOnEdge, canGo, district } from './city/data.js';
 import { nodeRadius, junction } from './city/tile.js';
@@ -61,7 +61,7 @@ export function signalState(k, heading, tSec) {
 // ---------- picking cars ----------
 const pick = (list, r) => { let t = 0; for (const [, w] of list) t += w; let x = r * t; for (const [v, w] of list) { x -= w; if (x <= 0) return v; } return list[0][0]; };
 function chooseType(x, z, night, r, e = null) {
-  const d = district(x, z);
+  const k0 = streetKind(x, z), d = k0 === 'downtown' ? 'downtown' : k0 === 'strip' || k0 === 'river' || k0 === 'campus' ? 'village' : district(x, z);
   // interstates: semis (the box truck stands in until there's a tractor-trailer type) among the cars
   const day = !night, school = day && schoolRun();
   if (e && (e.cls === 'motor' || e.cls === 'trunk') && d !== 'downtown') return pick([[V.SEMI, 6], [V.TRUCK, 2.5], [V.SEDAN, 6], [V.SUV, 6], [V.PICKUP, 5], [V.MINIVAN, 2], [V.VAN, 2], [V.BUS, 0.4], [V.SPORTS, 0.5],
@@ -221,7 +221,7 @@ function pathClear(v, ag, k, nx, others) {
 // a driver's later fields, declared up front (undefined: reads unchanged) so every agent keeps one hidden class
 // (the timers start at 0, not undefined: a field that held undefined keeps every number written to it as a new heap
 // object, so each car made a few hundred bytes of garbage a frame; 0 reads the same everywhere they are used)
-const AG_LATE = { light: undefined, turn: undefined, panicT: 0, yieldT: 0, passT: 0, passShift: 0, stuckT: 0, ghostT: 0, stopDone: undefined, waitT: 0, laneT: 0, giveT: 0, boxT: 0, react: 0, sigT: 0, sigD: 0, pathT: 0, held: false };
+const AG_LATE = { light: undefined, turn: undefined, panicT: 0, yieldT: 0, passT: 0, passShift: 0, stuckT: 0, ghostT: 0, stopDone: undefined, waitT: 0, laneT: 0, giveT: 0, boxT: 0, react: 0, sigT: 0, sigD: 0, pathT: 0, held: false, holdT: 0, parkT: 0, stopAt: undefined, hazard: false };
 // is a person (now, or where they'll be in a second) within r of the part of turn t still ahead?
 function onCurve(t, o, r) {
   const k0 = arcT(t, t.u), r2 = r * r;
@@ -410,7 +410,7 @@ function aheadOf(v, ag, all, obs) {
     // test stopped cars behind it for good, a whole all-way-stop approach with them)
     if (Math.abs(ax * fz - az * fx) > halfW + sn * hl + c * hw + (o.mode === 'parked' ? -0.3 : 0.12)) continue;
     const g = aa - halfL - (c * hl + sn * hw);
-    if (g < gap) { gap = g; lead = sp; person = false; blocker = o.mode !== 'traffic' && sp < 0.5 ? o : null; obj = o; }
+    if (g < gap) { gap = g; lead = sp; person = false; blocker = (o.mode !== 'traffic' || (oag && oag.holdT > 0)) && sp < 0.5 ? o : null; obj = o; }
   }
   for (let i = 0; i < oN; i++) {
     const ax = OX[i] - vx, az = OZ[i] - vz, aa = ax * fx + az * fz, f = OF[i];
@@ -438,7 +438,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
   for (let i = 0; i < F.length; i++) { let lone = true; for (let j = 0; j < i; j++) if (Math.hypot(F[i].x - F[j].x, F[i].z - F[j].z) < R * 1.5) { lone = false; break; } if (lone) groupsN++; }
   groupsN = Math.min(3, Math.max(1, groupsN));
   // how busy the roads are there (density.js: Dain's ranked map, quiet out in the country)
-  const want = Math.max(2, Math.round(opts.count * density(focus.x, focus.z))) * groupsN;
+  const want = Math.max(2, Math.round(opts.count * density(focus.x, focus.z) * (0.35 + 0.65 * busy(focus.x, focus.z)) * hourly(sky.hour ?? 12, 'cars'))) * groupsN;
   // spawn / despawn
   spawnT -= dt;
   if (spawnT <= 0) {
@@ -566,6 +566,9 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
       }
     }
     if (ag.react > 0) { ag.react -= dt; if (ag.speed < 0.5) v0 = 0; }
+    // stopped on purpose (street.js: a bus at its stop, a bump, a breakdown, a traffic stop), over at the kerb
+    if (ag.stopAt !== undefined) { const d = ag.stopAt - ag.s; if (ag.phase !== 'edge' || d < -6) ag.stopAt = undefined; else v0 = Math.min(v0, d < 0.6 ? 0 : Math.sqrt(2 * 1.7 * d)); }
+    if (ag.holdT > 0) { ag.holdT -= dt; v0 = 0; if (ag.holdT <= 0) { ag.hazard = false; ag.stopAt = undefined; } }
     // ---- sirens behind or ahead: pull over and wait ----
     let pullOver = false;
     for (const s of sirens) if (Math.hypot(s.x - v.x, s.z - v.z) < 55) { pullOver = true; break; }
@@ -592,7 +595,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     // (only while the line itself is what stops me: something standing between me and the line, a parked car's nose,
     // someone in the road, is a blockage to honk at and pass, or an all-way-stop queue waited on it for ever)
     ag.held = (stopGap < Infinity && lineFirst) || (!!ao && !!ao.ag && ao.ag.held && gap < 10);
-    const stuck = ag.speed < 0.3 && gap < 8 && !ag.held;
+    const stuck = ag.speed < 0.3 && gap < 8 && !ag.held && !(ag.holdT > 0);
     ag.stuckT = stuck ? (ag.stuckT || 0) + dt : 0;
     // jammed for ages behind other traffic (gridlock): squeeze through, but only out of a player's sight (cars sliding
     // through each other in front of you looked broken); near players it waits much longer first
@@ -617,7 +620,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
       ag.s += step;
       // lateral: lane centre, plus kerb when pulling over, plus pass shift, plus a drunk weave
       const right = ag.dir > 0 ? 1 : -1, lw = ag.e.width / Math.max(1, ag.e.lf + ag.e.lb);
-      ag.offT = laneOffset(ag.e, ag.dir, Math.min(ag.lane, lanesOf(ag.e, ag.dir) - 1)) + (ag.yieldT > 0 ? right * lw * 0.45 : 0) + (ag.passShift || 0) + (ag.drunk ? Math.sin(tSec * 0.8 + v.x) * 0.9 : 0);
+      ag.offT = laneOffset(ag.e, ag.dir, Math.min(ag.lane, lanesOf(ag.e, ag.dir) - 1)) + (ag.yieldT > 0 || ag.holdT > 0 || ag.stopAt !== undefined ? right * lw * (ag.holdT > 0 && ag.hazard ? 0.3 : 0.45) : 0) + (ag.passShift || 0) + (ag.drunk ? Math.sin(tSec * 0.8 + v.x) * 0.9 : 0);
       // a lane change is a smooth sideways glide, quicker at speed (about 3 s for a lane at town speeds)
       const lat = ag.drunk ? 0.8 : Math.min(2.2, 0.9 + ag.speed * 0.08);
       ag.off += Math.sign(ag.offT - ag.off) * Math.min(Math.abs(ag.offT - ag.off), dt * lat);
@@ -652,7 +655,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     // lamps: brake lights when slowing or stopped, turn signal before a turn
     v.braking = ag.speed < 0.4 || ag.speed < (v.speed || 0) - dt * 1.2;
     ag.sigT = Math.max(0, ag.sigT - dt);
-    v.signal = ag.next && !ag.next.uturn && Math.abs(ag.next.turn) > 0.5 && (ag.phase === 'turn' || ag.e.len - ag.s < 45) ? Math.sign(ag.next.turn) : ag.sigT > 0 ? ag.sigD : ag.passT > 0 ? -1 : 0;
+    v.signal = ag.hazard ? 2 : ag.stopAt !== undefined ? 1 : ag.next && !ag.next.uturn && Math.abs(ag.next.turn) > 0.5 && (ag.phase === 'turn' || ag.e.len - ag.s < 45) ? Math.sign(ag.next.turn) : ag.sigT > 0 ? ag.sigD : ag.passT > 0 ? -1 : 0;
     v.x = x; v.z = z; v.h += angDiff(v.h, h) * Math.min(1, dt * 10); v.speed = ag.speed;
     v.y = W.groundHeight(x, z, hy);
     { const gi = gIdx.get(v); if (gi !== undefined) gSync(gi, v); } // (the look-ahead arrays: where it is now)
