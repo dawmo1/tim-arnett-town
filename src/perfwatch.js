@@ -24,7 +24,7 @@ export function initPerfWatch(renderer) {
   progs.push = function (...ps) {
     if (armed) for (const p of ps) {
       let who = ''; for (let o = lastObj; o && !who; o = o.parent) who = o.name || '';
-      const e = { t: Math.round(performance.now() / 1000), prog: p.name || '', mat: matName(lastMat), obj: who.replace(/:merged$/, '') || (lastObj ? lastObj.type : '?') };
+      const e = { t: Math.round(performance.now() / 1000), prog: p.name || '', mat: matName(lastMat), obj: who.replace(/:merged$/, '') || (lastObj ? lastObj.type : '?'), k: String(lastMat?.customProgramCacheKey?.() || '').replace(/\s+/g, ' ').slice(0, 40) + ' ' + Object.entries(lastObj?.geometry?.attributes || {}).map(([n, a]) => n + a.itemSize).join(' ') };
       lastMat = lastObj = null;
       late.push(e); lateN++; if (late.length > 30) late.shift();
       try { localStorage.setItem(KEY, JSON.stringify(late)); } catch { /* private mode */ }
