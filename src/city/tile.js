@@ -892,7 +892,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       const fenceLine = road ? (road.x - dx) * ox + (road.z - dz) * oz - (road.e.width || 7) / 2 - WALK_W - 0.6 : 0;
       // a flower bed under the front windows, a fence or hedge along the front of the yard
       const bedS = df < 0.5 ? Math.min(best.L - 1.2, dS + 2.2) : Math.max(1.2, dS - 2.2);
-      if (hash(seed + 35) < 0.55 && !gar) junk.push({ kind: hash(seed + 36) < 0.6 ? 'flowers' : 'hedge', x: best.x0 + ux * bedS + ox * (porch ? dep + 0.5 : 0.6), z: best.z0 + uz * bedS + oz * (porch ? dep + 0.5 : 0.6), y: by, h: Math.atan2(ox, oz) });
+      if (hash(seed + 35) < 0.55 && !gar) { const fx = best.x0 + ux * bedS + ox * (porch ? dep + 0.5 : 0.6), fz = best.z0 + uz * bedS + oz * (porch ? dep + 0.5 : 0.6); junk.push({ kind: hash(seed + 36) < 0.6 ? 'flowers' : 'hedge', x: fx, z: fz, y: terrainHeight(fx, fz), h: Math.atan2(ox, oz) }); }
       if (hash(seed + 66) < 0.06) { const gx = best.x0 + ux * bedS + ox * (porch ? dep + 1.1 : 1.3), gz = best.z0 + uz * bedS + oz * (porch ? dep + 1.1 : 1.3); junk.push({ kind: 'gnome', x: gx, z: gz, y: terrainHeight(gx, gz), h: Math.atan2(ox, oz) }); }
       const hasDrive = !has.drive && (gar || hash(seed + 34.5) < 0.6), driveS = gar ? gS : df < 0.5 ? best.L * 0.85 : best.L * 0.15;
       // front-yard fences belong to the pre-war blocks (picket, hedge, chain-link in the working-class West End)

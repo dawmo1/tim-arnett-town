@@ -305,3 +305,4 @@ const bad = out.filter((r) => !r.err && (r.ray.length + r.walk.length + r.drive.
 console.log(`\n${out.length} models, ${bad.length} passable somewhere, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 if (arg('--json')) fs.writeFileSync(arg('--json'), JSON.stringify(out, null, 1));
 if (process.argv.includes('--strict') && bad.length) process.exit(1);
+process.exit(0); // (the game modules it loads keep timers running)
