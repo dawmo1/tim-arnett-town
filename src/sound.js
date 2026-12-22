@@ -565,6 +565,13 @@ export function soundBus(x, z, open) {
 export function soundTick(on) { sample('click', 0.07, { bus: 'ui', rate: on ? 0.75 : 0.6, exact: true }); }
 // a door in a building: you going in or out
 export function soundRoomDoor(open) { if (open) { sample('door_handle', 0.22, { bus: 'ui', rate: 0.9 }); sample('door_open', 0.3, { bus: 'ui', rate: 0.72, t0: 0.12 }); } else sample('door_close', 0.3, { bus: 'ui', rate: 0.72 }); }
+// a shop's or a hall's own doors (entrydoors.js): sliders on their motor, or a swing door's push bar and closer
+export function soundEntry(kind, open, x, z) {
+  if (!ac || !cam) return;
+  if (kind !== 'slide') { if (open) { sample('door_handle', 0.14, { x, z, max: 26, rate: 0.85 }); sample('door_open', 0.12, { x, z, max: 26, rate: 0.7, t0: 0.08 }); } else sample('door_close', 0.14, { x, z, max: 26, rate: 0.7, t0: 0.6 }); return; }
+  listen(); const v = att(place(x, z).d, 30); if (v < 0.03) return;
+  band(0, 0.5, 520, 0.9, 0.05 * v); band(0.02, 0.45, 2600, 0.6, 0.022 * v); band(open ? 0.42 : 0.72, 0.07, 190, 1.2, 0.09 * v, 'lowpass');
+}
 // a weapon coming to hand: a scrape of cloth, and the gun's own metal by its weight (heavy 0..1; null: a blade, a bat, fists)
 export function soundDraw(heavy) { band(0, 0.09, 1500, 0.8, 0.05); if (heavy != null) sample('dryfire', 0.13 + 0.1 * heavy, { bus: 'ui', rate: 1.15 - 0.45 * heavy, t0: 0.06 }); }
 
