@@ -521,6 +521,7 @@ chip gains). Nothing changes how the game looks or plays.
 ### Older open items (also on the board)
 
 - **For later (Dain, 2026-12-22):** some areas have lines coming up out of the roads and textures clashing with each other (overlapping ground layers); city welcome signs stand in the middle of roads. Ask him for a spot if they're hard to find.
+- **For later (Dain, 2026-12-22):** fix the water splash when you run over a fire hydrant (`breakables.js`; ask what looks wrong if it isn't obvious).
 
 - Fountain, playground and billboard place kinds; Welcome to Iowa / Illinois bridge signs.
 - Tractor and semi-trailer vehicle types; Lock & Dam 15 lock animation; exact Channel Cat landings.
