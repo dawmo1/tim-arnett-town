@@ -94,7 +94,7 @@ function tableShapes() {
   const rr = (w, d, r) => { const s = new THREE.Shape(); s.moveTo(-w + r, -d); s.lineTo(w - r, -d); s.absarc(w - r, -d + r, r, -PI / 2, 0); s.lineTo(w, d - r); s.absarc(w - r, d - r, r, 0, PI / 2); s.lineTo(-w + r, d); s.absarc(-w + r, d - r, r, PI / 2, PI); s.lineTo(-w, -d + r); s.absarc(-w + r, -d + r, r, PI, PI * 1.5); return s; };
   const ex = (s, h, b = 0) => { const g = new THREE.ExtrudeGeometry(s, { depth: h - b * 2, bevelEnabled: b > 0, bevelSize: b, bevelThickness: b, bevelOffset: -b, bevelSegments: 2, curveSegments: 6 }); g.rotateX(-PI / 2); if (b) g.translate(0, b, 0); return g; };
   const rail = rr(0.76, 1.315, 0.07); rail.holes.push(new THREE.Path(hole.slice().reverse()));
-  const bed = rr(0.62, 1.175, 0.02); for (const c of C) { const p = new THREE.Path(); p.absarc(c[0], -c[1], c[2] - 0.002, 0, 2 * PI, true); bed.holes.push(p); }
+  const bed = rr(0.645, 1.2, 0.02); for (const c of C) { const p = new THREE.Path(); p.absarc(c[0], -c[1], c[2] - 0.002, 0, 2 * PI, true); bed.holes.push(p); }
   // the six cushions: the nose shorter than the back, so the jaws open towards the table
   const cush = [], cu = (pts) => { const s = new THREE.Shape(pts.map(([x, z]) => V(x, z))); return ex(s, 0.0435, plainShapes ? 0 : 0.005); };
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) cush.push(cu([[sx * 0.555, sz * 0.053], [sx * 0.555, sz * 1.036], [sx * 0.606, sz * 1.082], [sx * 0.606, sz * 0.043]]));
