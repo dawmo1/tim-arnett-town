@@ -4,6 +4,24 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '1.1.00', date: '2026-12-22', title: 'Smoother driving, fuller towns', items: [
+    'Cars are faster and turn much harder, even past 30 mph. Bikes turn far tighter too, and riders hold the handlebars and lean into corners.',
+    'A new vehicle display. Planes and helicopters get their own, with height, heading and help lining up a landing. Bikes have none.',
+    'Landing a plane is much easier, planes fly overhead now and then, and Davenport Municipal is a real airport you can fly to.',
+    'Get into every kind of vehicle the way it really works, from sports cars to helicopters. A dragged-out driver is really pulled from the seat.',
+    'Movement feels better: running, falling, punching, jumping with momentum and getting back up. Jumping over and over now tires you out.',
+    'Walk into a casino, arcade or shop with its own entrance scene. Sit at the slots, lean on the tables, and hold what you drink and eat. Names show over other players in every building.',
+    'Corner stores sell snacks, and every store has scratch-offs.',
+    'Sit on backyard swings and bounce on trampolines. Press E, then W to swing or Space to bounce.',
+    'See where a grenade, molotov or sticky bomb will land before you throw it.',
+    'School zones: a circle around every school on the map where nobody can hold or fire a weapon. Contract and combat timers pause inside.',
+    'State Street in downtown Geneseo is rebuilt.',
+    'Missions set your GPS by themselves, and you can quit one from your phone.',
+    'Hold N in a car for the radio wheel. Every station keeps playing where it left off.',
+    'Hold Space to hotwire a parked car. You only have to do it once.',
+    'Meme coins only disappear once nobody has held any for 2 days.',
+    'Fixed: ground missing in fast vehicles and planes, flashing road lines, welcome signs in the road, porches you could walk through, floating railings, hydrant water, plane lights that did not tilt, and Esc in a shop opening the map.',
+  ] },
   { v: '1.0.00', date: '2026-12-22', title: 'Version 1.0: the whole Quad Cities, rebuilt', showcase: [
     { art: 'assets/showcase/v1-river.webp', title: 'A whole new Quad Cities', text: 'Every street, building, tree and person has been rebuilt, with a moving Mississippi, new skies and windows that light up at night.' },
     { art: 'assets/showcase/v1-crash.webp', title: 'New cars that really crash', text: 'Every vehicle is remade, inside and out. Panels bend, bumpers come off, glass shatters and engines burn.' },
