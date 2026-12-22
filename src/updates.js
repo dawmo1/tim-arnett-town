@@ -4,6 +4,26 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '1.0.00', date: '2026-12-22', title: 'Version 1.0: the whole Quad Cities, rebuilt', items: [
+    'Everyone in town is rebuilt from scratch: new bodies, faces, hair and clothes that hang and fold, faces that blink, talk and react, and new walks, runs and poses. Your character carries over with the same options.',
+    'Every car, truck, bus, bike, boat, plane and helicopter is rebuilt with smooth bodywork, real lights and full interiors. Crashes bend the new panels, and repairs put them right.',
+    'Every building has a new look: real brick, stone and siding, deep windows with rooms behind them, storefronts and rooflines, and windows that glow at night. Streets have worn asphalt, curbs, jointed sidewalks and brick pavers.',
+    'Real trees with branches and seasons, grass and shrubs in the yards, a Mississippi with waves and reflections, lit bridges at night, new skies, clouds, rain and snow, and a Weather app on your phone.',
+    'Every shop, home, penthouse, garage, hangar, casino, bank and business is redone inside. Barbers and tattoo parlors are real shops you walk into, and websites show real photos of the inside.',
+    'Every weapon is remade, with new pictures that show your own parts and finish. A new weapon wheel, and a gunsmith bench in your garage with barrels, stocks, scopes, special ammo and liveries.',
+    'Bigger explosions, fire, smoke and gunfire. Every gun has its own sound, and effects, radio and music have their own volume sliders.',
+    'Play with a controller: walking, driving, aiming, menus and the weapon wheel all work.',
+    'Robberies have more to them: clerks react differently, cameras can be shot out, safes cracked, ATMs drilled or towed away, armored trucks stopped, and jewelry and pawn shops smashed. Sell what you take to a fence. A place somebody just robbed is empty for everyone.',
+    'Things to do: fishing, golf, bowling, a drive-in movie, tractor pulls, trap shooting, parachute jumps, and shifts as a taxi, tow, delivery or ambulance driver. Get a haircut, dye, beard or tattoo.',
+    'Falls, fights and climbing feel real: people stumble before they drop, you can dodge, counter, take someone down from behind, vault fences and climb walls.',
+    'Smarter police chases with spike strips, PIT moves, box-ins and a searchlight. Stay in a stolen police car and they always know where you are.',
+    'Semi trailers to haul, tractors on the farms, a working lock on the river, tornadoes, floods, and holiday lights, fireworks and costumes.',
+    'A Profile in the main menu: lifetime stats, badges, leaderboards, friends and messages. Open other players\' cards too, and choose who sees yours.',
+    'Trade cash and cars safely with a player next to you, send money to friends who are offline, and see where your crew\'s treasury goes.',
+    'Stock alerts: get told when a price hits your number, a stock moves fast, there is news, or earnings are close.',
+    'Busier streets with rush hours, stopping buses and breakdowns, no more parked cars jamming narrow roads, and drivers who take a moment to start up.',
+    'Loads much faster and runs smoother on Chromebooks and the Low setting. A new Ultra setting for strong computers.',
+  ] },
   { v: '0.11.02', date: '2026-12-21', title: 'Battery saver, index funds and sharper steering', items: [
     'Battery saver in Settings: the game runs lighter while your laptop is unplugged (or always, if you turn it on), so the battery lasts much longer.',
     'BargeX: 13 new companies, three new sectors (Tech, Energy, Real Estate), and funds you can buy: the QC Index itself (QCIX) and one for every sector.',
