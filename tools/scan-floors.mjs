@@ -20,6 +20,8 @@ import { register } from 'node:module';
 import { pathToFileURL } from 'node:url';
 const addons = pathToFileURL(ROOT + 'vendor/addons/').href;
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, next) { if (s.startsWith('three/addons/')) return { url: ${JSON.stringify(addons)} + s.slice(13), shortCircuit: true }; return next(s, c); }`));
+// a walk-in shop's clerk and customers need the people models, which don't load here: stand-ins with no body
+register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, next) { if (s === './character.js' && (c.parentURL.endsWith('/interiors.js') || c.parentURL.endsWith('/walkin.js'))) return { url: ${JSON.stringify(pathToFileURL(ROOT + 'tools/character-stub.mjs').href)}, shortCircuit: true }; return next(s, c); }`));
 
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const ONLY = arg('--only') ? arg('--only').split(',') : null, OLD = process.argv.includes('--old');

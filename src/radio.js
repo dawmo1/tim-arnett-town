@@ -3,7 +3,8 @@
 // 3-minute parts. Getting in a car tunes a random station; turning it on or changing station starts at a random spot
 // (shuffle). The sound goes through a car-speaker EQ.
 // If a track can't load (offline, blocked), the old procedural music (original, made with WebAudio) plays instead.
-import { audio, play } from './fx.js';
+import { audio, play, radioOut } from './fx.js';
+import { listenerPos } from './sound.js';
 
 const STATIONS = [
   { name: 'Tim FM', sub: 'Non-stop pop', tracks: [['timfm_1', 180.0, 'Part 1'], ['timfm_2', 180.0, 'Part 2'], ['timfm_3', 179.9, 'Part 3'], ['timfm_4', 180.0, 'Part 4'], ['timfm_5', 180.0, 'Part 5'], ['timfm_6', 179.9, 'Part 6'], ['timfm_7', 180.0, 'Part 7'], ['timfm_8', 179.9, 'Part 8'], ['timfm_9', 180.0, 'Part 9'], ['timfm_10', 180.0, 'Part 10'], ['timfm_11', 179.9, 'Part 11'], ['timfm_12', 180.0, 'Part 12'], ['timfm_13', 180.0, 'Part 13'], ['timfm_14', 179.9, 'Part 14'], ['timfm_15', 180.0, 'Part 15'], ['timfm_16', 179.9, 'Part 16'], ['timfm_17', 180.0, 'Part 17'], ['timfm_18', 180.0, 'Part 18'], ['timfm_19', 179.9, 'Part 19'], ['timfm_20', 180.0, 'Part 20'], ['timfm_21', 180.0, 'Part 21'], ['timfm_22', 18.6, 'Part 22']],
@@ -21,13 +22,19 @@ export const radio = { station: 0, on: true };
 const DRIVEIN = { name: 'Drive-in 88.7', sub: "Tonight's feature", bpm: 66, wave: 'sine', bassWave: 'sine', prog: [[0, 4, 7], [9, 0, 4], [5, 9, 0], [7, 11, 2]], root: 62, hat: 0.08, density: 0.3, swing: 0.1 };
 let driveIn = false;
 export function setDriveIn(on) { on = !!on; if (on === driveIn) return; driveIn = on; cur = null; step = 0; if (on && el) el.pause(); }
-let master = null, eq = null, timer = 0, nextNote = 0, step = 0;
+let master = null, eq = null, tone = null, offByPlayer = false, timer = 0, nextNote = 0, step = 0;
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
 // ---------- the streamed music ----------
 const T0 = Date.now() / 1000 - Math.random() * 3600; // the stations have been on air a while
 const OFFSET = STATIONS.map(() => Math.random() * 1000);
-let el = null, elSrc = null, cur = null, failed = new Set(), want = false, waitT = 0, wasIn = false;
+// two decks: the next part is loaded on the other one a little before the end, so a station never drops out between parts
+let deck = 0, ahead = null;
+const decks = [null, null];
+// a bar's jukebox plays one station, always the same in that bar (radio.js picks it from the bar's spot)
+let juke = null, jukeSt = 0;
+const station = () => (juke ? jukeSt : radio.station);
+let el = null, cur = null, failed = new Set(), want = false, waitT = 0, wasIn = false;
 // which track (and how far in) a station is playing right now
 function onAir(i) {
   const st = STATIONS[i], total = st.tracks.reduce((s, t) => s + t[1], 0);
@@ -38,25 +45,43 @@ function onAir(i) {
 // a random spot on the station's playlist (Dain, 2026-12-14): turning the radio on, getting in a car or changing station
 // never starts from the same place twice
 function shuffle(i) { const total = STATIONS[i].tracks.reduce((a, t) => a + t[1], 0); OFFSET[i] = Math.random() * total; cur = null; }
-function tune(ac) {
-  const i = radio.station, A = onAir(i);
-  if (failed.has(A.file)) { cur = null; return; }
-  if (!el) {
-    el = new Audio(); el.preload = 'auto';
-    el.addEventListener('ended', () => { // on to the next song (nudging the station's clock if it ran a little behind the file)
-      if (cur) { const A2 = onAir(cur.station); if (A2.file === cur.file) OFFSET[cur.station] += A2.len - A2.at + 0.2; }
-      cur = null; if (want) tune(ac);
-    });
-    el.addEventListener('error', () => { if (cur) failed.add(cur.file); cur = null; });
-    try { elSrc = ac.createMediaElementSource(el); elSrc.connect(eq); } catch { elSrc = null; }
+function makeDeck(ac, k) {
+  const e = new Audio(); e.preload = 'auto';
+  e.addEventListener('ended', () => { // on to the next song (nudging the station's clock if it ran a little behind the file)
+    if (e !== el) return;
+    step1();
+    if (want) tune(ac);
+  });
+  e.addEventListener('error', () => { if (e === el) { if (cur) failed.add(cur.file); cur = null; } else ahead = null; });
+  try { ac.createMediaElementSource(e).connect(eq); } catch { /* no routing: it plays straight out */ }
+  return (decks[k] = e);
+}
+function step1() { if (cur) { const A2 = onAir(cur.station); if (A2.file === cur.file) OFFSET[cur.station] += A2.len - A2.at + 0.02; } cur = null; }
+// the part after this one: loaded 12 s early on the other deck, started the moment this one runs out
+function handOver(ac) {
+  if (!cur || !cur.ok || !el || !el.duration) return;
+  const left = el.duration - el.currentTime;
+  if (left > 12 || left < 0) return;
+  const T = STATIONS[cur.station].tracks, n = T[(T.findIndex((t) => t[0] === cur.file) + 1) % T.length][0];
+  if (!ahead || ahead.file !== n) { if (failed.has(n)) return; const e = decks[1 - deck] || makeDeck(ac, 1 - deck); ahead = { file: n, e }; e.src = `assets/music/radio/${n}.mp3`; e.load(); return; }
+  if (left < 0.045 && ahead.e.readyState >= 3) {
+    const st = cur.station, old = el; step1();
+    deck = 1 - deck; el = ahead.e; ahead = null; cur = { file: n, station: st, at: 0, ok: true };
+    el.play().catch(() => {}); setTimeout(() => { if (old !== el) old.pause(); }, 80);
   }
+}
+function tune(ac) {
+  const i = station(), A = onAir(i);
+  if (failed.has(A.file)) { cur = null; return; }
+  if (!el) el = makeDeck(ac, deck);
   if (cur && cur.file === A.file && cur.station === i) { if (el.paused) el.play().catch(() => {}); return; }
   cur = { file: A.file, station: i, at: A.at, ok: false };
-  el.src = `assets/music/radio/${A.file}.mp3`;
+  const e = el;
+  e.src = `assets/music/radio/${A.file}.mp3`;
   waitT = 8;
-  const seek = () => { el.removeEventListener('loadedmetadata', seek); if (cur && cur.file === A.file) { try { el.currentTime = Math.min(A.at, (el.duration || A.at + 1) - 1); } catch { /* not seekable yet */ } cur.ok = true; } if (want) el.play().catch(() => {}); };
-  el.addEventListener('loadedmetadata', seek);
-  el.load();
+  const seek = () => { e.removeEventListener('loadedmetadata', seek); if (cur && cur.file === A.file) { try { e.currentTime = Math.min(A.at, (e.duration || A.at + 1) - 1); } catch { /* not seekable yet */ } cur.ok = true; } if (want) e.play().catch(() => {}); };
+  e.addEventListener('loadedmetadata', seek);
+  e.load();
 }
 // a car stereo: no deep bass, rolled-off top, a little bump in the mids
 function chain(ac, out) {
@@ -65,7 +90,7 @@ function chain(ac, out) {
   const mid = ac.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 2500; mid.gain.value = 2; mid.Q.value = 0.8;
   const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 12000;
   const g = ac.createGain(); g.gain.value = 0.62; // the tracks are mastered to -16 LUFS; this sits them under the engine
-  hp.connect(mid); mid.connect(lp); lp.connect(g); g.connect(master);
+  tone = lp; hp.connect(mid); mid.connect(lp); lp.connect(g); g.connect(master);
   eq = hp;
 }
 
@@ -91,7 +116,7 @@ function kick(ac, t, vol) {
 function schedule() {
   const { ac, noise } = audio();
   if (!ac || !master || (cur && !driveIn)) return; // a real track is playing
-  const st = driveIn ? DRIVEIN : STATIONS[radio.station];
+  const st = driveIn ? DRIVEIN : STATIONS[station()];
   const eighth = 60 / st.bpm / 2;
   if (nextNote < ac.currentTime) nextNote = ac.currentTime + 0.05;
   while (nextNote < ac.currentTime + 0.35) {
@@ -108,22 +133,30 @@ function schedule() {
 }
 
 // Call every frame: plays while you're in a car with the radio on. Returns the station's name as you get in, else ''.
-export function updateRadio(inCar, dt = 1 / 60) {
-  const { ac, out } = audio();
+// jk: { x, z } = the jukebox of the bar you're in: its station, from over there, through a box in the corner
+export function updateRadio(inCar, dt = 1 / 60, jk = null) {
+  const { ac } = audio();
   if (!ac) return '';
-  if (!master) chain(ac, out);
+  if (!master) chain(ac, radioOut());
+  if (inCar) jk = null;
+  if (!jk !== !juke) { juke = jk; if (jk) jukeSt = Math.abs(Math.round(jk.x * 7 + jk.z * 13)) % STATIONS.length; if (want) { want = false; if (el) el.pause(); } cur = null; ahead = null; } else juke = jk;
   // getting in a car tunes a random station, like hopping into someone else's ride (Dain, 2026-12-14)
   let hello = '';
-  if (inCar && !wasIn) { radio.on = true; radio.station = Math.floor(Math.random() * STATIONS.length); if (want) { shuffle(radio.station); tune(ac); } hello = STATIONS[radio.station].name; }
+  if (inCar && !wasIn && !offByPlayer) { radio.on = true; // (switched off by the player: it stays off until they switch it on again)
+    radio.station = Math.floor(Math.random() * STATIONS.length); if (want) { shuffle(radio.station); tune(ac); } hello = STATIONS[radio.station].name; }
   wasIn = inCar;
-  const on = inCar && (radio.on || driveIn);
-  master.gain.setTargetAtTime(on ? 0.55 : 0, ac.currentTime, 0.3);
+  const on = (inCar && (radio.on || driveIn)) || !!juke;
+  let lvl = 0.55, top = 12000;
+  if (juke) { const L = listenerPos(), d = Math.hypot(juke.x - L.x, juke.z - L.z); lvl = 0.95 / (1 + d * 0.11); top = Math.max(1500, 5200 - d * 260); }
+  tone.frequency.setTargetAtTime(top, ac.currentTime, 0.2);
+  master.gain.setTargetAtTime(on ? lvl : 0, ac.currentTime, 0.3);
+  if (on && want) handOver(ac);
   if (driveIn) { if (el && !el.paused) el.pause(); cur = null; want = false; }
-  else if (on && !want) { want = true; shuffle(radio.station); tune(ac); }
+  else if (on && !want) { want = true; shuffle(station()); tune(ac); }
   if (!on && want) { want = false; setTimeout(() => { if (!want && el) el.pause(); }, 900); }
   // a track that won't start within a few seconds: fall back to the synth for now
   if (on && cur && !cur.ok && (waitT -= dt) <= 0) { failed.add(cur.file); cur = null; }
-  if (on && !driveIn && !cur && !failed.has(onAir(radio.station).file)) tune(ac);
+  if (on && !driveIn && !cur && !failed.has(onAir(station()).file)) tune(ac);
   const synth = on && !cur;
   if (synth && !timer) timer = setInterval(schedule, 100);
   if (!synth && timer) { clearInterval(timer); timer = 0; }
@@ -134,6 +167,7 @@ export function nextStation() {
   if (!radio.on) { radio.on = true; radio.station = 0; }
   else if (radio.station === STATIONS.length - 1) radio.on = false;
   else radio.station++;
+  offByPlayer = !radio.on; ahead = null;
   step = 0; if (radio.on) shuffle(radio.station);
   const { ac } = audio();
   play('radio_tune', 0.22, { dur: 0.35, offset: Math.random() * 1.0 }); // the dial's hiss between stations

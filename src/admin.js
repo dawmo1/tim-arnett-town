@@ -15,6 +15,7 @@ import { radarCommands } from './adminradar.js';
 import { musicCommands } from './adminmusic.js';
 import * as storms from './storms.js';
 import * as holidays from './holidays.js';
+import { setSeason } from './season.js';
 import { describe as luckLine } from './luck.js'; // casino luck (src/luck.js) // odds / stock / econ: hidden economy rebalancing
 
 // cheat state main.js reads every frame
@@ -348,6 +349,10 @@ const CMDS = {
     if (/^off$/i.test(s)) { shareWorld({ fl: null }); return ok('Flood over'); }
     const m = Math.min(360, Math.max(5, num(s) || 20)), t = Math.round(net.now());
     shareWorld({ fl: { t, e: t + m * 60000 } }); ok(`The river's rising for ${m} minutes (12.5 ft at its height)`);
+  } },
+  season: { a: 1, use: '<spring|summer|autumn|winter|auto>', help: 'Show a season on this screen only (testing)', run([s = '']) {
+    const h = s.toLowerCase(); if (!['spring', 'summer', 'autumn', 'winter', 'auto'].includes(h)) return err('season <spring|summer|autumn|winter|auto>');
+    const n = setSeason(h); ok(h === 'auto' ? `The season by the date again (${n})` : `Season: ${n}`);
   } },
   holiday: { a: 1, use: '<xmas|july4|halloween|none|auto>', help: 'Show a holiday on this screen only (testing)', run([s = '']) {
     const h = s.toLowerCase(); if (!['xmas', 'july4', 'halloween', 'none', 'auto'].includes(h)) return err('holiday <xmas|july4|halloween|none|auto>');

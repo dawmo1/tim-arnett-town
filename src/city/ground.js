@@ -43,6 +43,7 @@ export function terrainMaterial(opt = {}) {
       c *= vColor.rgb * 2.0; float green = max(0.0, w[0] + w[1]) * step(0.0, float(1 - ia));
       c = mix(c, c * vec3(1.22, 1.06, 0.7), smoothstep(0.5, 0.85, n3 * 0.6 + n1 * 0.4) * 0.7 * green); c *= mix(1.0, 0.72 + 0.56 * n3, ia == 7 ? 0.12 : ia == 6 ? 0.2 : 0.6); c *= ia > 5 ? 0.97 + 0.06 * n1 : 0.88 + 0.24 * n1;
       float wet = smoothstep(0.55, 0.0, vGp.y + (n2 - 0.5) * 0.5) * clamp(w[5] + w[3], 0.0, 1.0); c *= 1.0 - 0.55 * wet; c = mix(c, c * vec3(0.8, 0.92, 0.72), wet * step(0.45, n1));
+      c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(1.2, 1.04, 0.66), clamp(green, 0.0, 1.0) * wxDorm * (0.5 + 0.3 * n1)); // (lawns go tan in winter: season.js)
       gN = vec3(nr.r * 2.0 - 1.0, 0.0, nr.g * 2.0 - 1.0) * (1.0 - far); gRough = mix(0.86 + 0.14 * nr.b, 0.35, wet); diffuseColor.rgb = c; }`);
   };
   m.customProgramCacheKey = () => 'terrain2';
@@ -88,9 +89,10 @@ export function streetMaterial(opt = {}) {
       else if (kind == 3 || kind == 4) { int L = kind == 3 ? ${S('gravel')} : ${S('dirt')}; c = gT(L, p, nr, dx, dy) * base * (0.8 + 0.4 * n1); rg = nr.b;
         if (hw > 0.0) { float x = abs(r.x), tr = exp(-pow((mod(x, 1.9) - 0.9) / 0.35, 2.0)); c *= 0.9 + 0.22 * tr; vec3 n9; vec3 g = gT(${S('grass')}, p, n9, dx, dy) * vec3(0.105, 0.145, 0.038); float q = max(smoothstep(0.5, 0.0, hw - x + (n2 - 0.5) * 1.2), kind == 4 ? 0.8 * smoothstep(0.45, 0.15, x + (n2 - 0.5) * 0.5) : 0.0); c = mix(c, g, q); } }
       else if (kind == 13) { // a field: rows of leaves over bare soil, 30 inches apart (hw < 1: how tall / full the crop is)
-        float d = abs(fract(r.x / 0.762) - 0.5) * 0.762, full = 0.13 + 0.17 * hw; vec3 n9, soil = gT(${S('dirt')}, p, n9, dx, dy) * vec3(0.105, 0.072, 0.046); vec3 lf = gT(${S('meadow')}, r * 1.7, nr, rx * 1.7, ry * 1.7); float lum = dot(lf, vec3(0.333)); vec2 g = vec2(r.x * 4.0, r.y * 2.6);
+        float d = abs(fract(r.x / 0.762) - 0.5) * 0.762, full = (0.13 + 0.17 * hw) * (1.0 - 0.5 * wxDorm); vec3 n9, soil = gT(${S('dirt')}, p, n9, dx, dy) * vec3(0.105, 0.072, 0.046); vec3 lf = gT(${S('meadow')}, r * 1.7, nr, rx * 1.7, ry * 1.7); float lum = dot(lf, vec3(0.333)); vec2 g = vec2(r.x * 4.0, r.y * 2.6);
         float edge = full * (0.75 + 0.5 * gMac(r * vec2(0.31, 0.23)) + 0.25 * (lum - 1.0)), k = clamp((edge - d) / max(pr.x, 0.03) + 0.5, 0.0, 1.0); k = mix(k, clamp(edge * 2.0 / 0.762, 0.0, 1.0), smoothstep(0.25, 0.8, pr.x));
-        vec3 leaf = vColor.rgb * mix(lum, 1.0, 0.35) * (0.7 + 0.45 * smoothstep(edge, 0.0, d)) * (0.85 + 0.3 * n1); c = mix(soil * (1.0 - 0.45 * smoothstep(0.38, 0.1, d)), leaf, k); nr = mix(n9, nr, k); rg = 0.8; }
+        vec3 leaf = vColor.rgb * mix(lum, 1.0, 0.35) * (0.7 + 0.45 * smoothstep(edge, 0.0, d)) * (0.85 + 0.3 * n1); leaf = mix(leaf, vec3(0.27, 0.2, 0.108) * (0.7 + 0.45 * lum), wxDorm); // (stubble from late fall to spring)
+        c = mix(soil * (1.0 - 0.45 * smoothstep(0.38, 0.1, d)), leaf, k); nr = mix(n9, nr, k); rg = 0.8; }
       else { // concrete you walk on: slabs with tooled joints, each poured a little different, some cracked
         { vec4 T = cyTab[${S('walk')}]; c = gT(${S('walk')}, p, nr, dx, dy) / (textureLod(cyCol, vec3(p / T.w, ${S('walk')}.0), 5.0).rgb / T.rgb); c = mix(vec3(1.0), c, 0.55) * base * 1.12; } // (the photo's grain without its clouds)
         rg = nr.b; vec2 q = kind == 11 || kind == 6 ? p : r, qp = kind == 11 || kind == 6 ? pp : pr; float sl = kind == 9 ? 3.0 : kind == 6 ? 2.5 : 1.6;

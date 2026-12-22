@@ -2,19 +2,19 @@
 // the rest of the game uses: ground height, land/water, walls, line of sight, places and area names.
 import { D, G, tiles, loadData, roofAt, surfaceHeight, buildingKindAt, walledAt, groundHeight, terrainHeight, isLand, offMap, WATER_Y, hoodAt, nearestEdge, edgesNear, sidewalkSpot, nearestHospital, route, district, classAt, C, ensureRoads, roadsReady, townAt, noGo, setNoGo } from './city/data.js';
 import { pushOutCircle, rayBuildings, rayGround, lineOfSight, boxesNear, wallNormal, solidTopAt } from './city/collide.js';
-import { initStream, updateStream, preload, prefetch, setDetailRadius, setPropQuality, footprintsNear, doorNear, propsAt, builtTiles, streamStats, setStreamMotion, streamRadius, on as onStream } from './city/stream.js';
+import { initStream, updateStream, preload, prefetch, setDetailRadius, setPropQuality, footprintsNear, doorNear, propsAt, builtTiles, streamStats, setStreamMotion, streamRadius, drawRiverMirror, on as onStream } from './city/stream.js';
 import { M } from './city/mats.js';
 
 export { noGo, setNoGo, sidewalkSpot, edgesNear, tiles, roofAt, surfaceHeight, buildingKindAt, walledAt, ensureRoads, roadsReady, townAt };
-export { solidTopAt, wallNormal, D, G, groundHeight, terrainHeight, isLand, offMap, WATER_Y, pushOutCircle, rayBuildings, rayGround, lineOfSight, boxesNear, nearestEdge, route, district, classAt, C, preload, prefetch, footprintsNear, doorNear, propsAt, builtTiles, streamStats, setStreamMotion, streamRadius, onStream, setDetailRadius, setPropQuality };
+export { solidTopAt, wallNormal, D, G, groundHeight, terrainHeight, isLand, offMap, WATER_Y, pushOutCircle, rayBuildings, rayGround, lineOfSight, boxesNear, nearestEdge, route, district, classAt, C, preload, prefetch, footprintsNear, doorNear, propsAt, builtTiles, streamStats, setStreamMotion, streamRadius, drawRiverMirror, onStream, setDetailRadius, setPropQuality };
 export const SWIM_Y = WATER_Y - 0.8; // where a swimmer's feet are
 // Materials the day/night + weather system tweaks at runtime.
 export const env = { glowSpots: [] };
 export const places = {};
 
-export async function initWorld(scene, quality) {
+export async function initWorld(scene, quality, renderer) {
   await loadData();
-  initStream(scene, quality);
+  initStream(scene, quality, renderer);
   env.buildings = M.building; env.signs = M.signs; env.ground = M.terrain; env.roads = M.road; env.water = M.water; env.lampMat = M.lamp; env.poolMat = M.lpool; env.farBox = M.farBox;
   places.hospitals = D.index.hospitals; places.police = D.index.police; places.fire = D.index.fire;
   places.menu = { x: -40, z: 120 }; // looking over the riverfront downtown

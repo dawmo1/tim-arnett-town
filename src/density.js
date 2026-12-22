@@ -2,7 +2,7 @@
 // davenport"). His ranked map: every town 1-5, the countryside 1. density(x, z) is a multiplier for walkers, traffic
 // and parked cars there, blended smoothly over about 600 m so nothing pops at a town line. Pure: every client gets the
 // same number for the same spot (parked cars come from the spot alone, so they must agree).
-import { D, townAt } from './city/data.js';
+import { D, townAt, district } from './city/data.js';
 
 // Dain's ranks; towns not on his map get a rank by size (villages 2, hamlets 1.5)
 const RANK = {
@@ -41,4 +41,35 @@ export function rank(x, z) {
 export function density(x, z) {
   const r = Math.min(5, Math.max(1, rank(x, z))), i = Math.min(3, Math.floor(r - 1)), f = r - 1 - i;
   return MULT[i] + (MULT[i + 1] - MULT[i]) * f;
+}
+
+// ---------- what kind of street it is (Phase 11.g: "every town feels the same") ----------
+// The hand-drawn middles of the other towns (Davenport has its own districts), then anywhere the map has a cluster of
+// shops; the rest of a town is a quiet suburb. busy() goes on top of density(): people and moving cars only, not the
+// parked ones (every client has to agree on those).
+const MIDDLES = [
+  [4650, 1450, 5550, 2250, 'downtown'], // Moline: 5th Avenue and John Deere Commons
+  [-150, 1300, 750, 1950, 'downtown'], // Rock Island: the District
+  [4700, -150, 6900, 330, 'strip'], // Bettendorf: State Street
+  [11000, 450, 11800, 1150, 'strip'], // East Moline: 15th Avenue
+  [19150, -8650, 19850, -7850, 'river'], // Le Claire: Cody Road and the levee
+  [34800, 7450, 35400, 8200, 'strip'], // Geneseo: State Street and the park
+  [2050, 1950, 2650, 2550, 'campus'], // Rock Island: Augustana
+];
+const BUSY = { downtown: 1, village: 0.8, riverfront: 0.7, river: 0.75, strip: 0.8, campus: 0.8, shops: 0.7, north: 0.7, west: 0.5, hilltop: 0.5, suburb: 0.42, rural: 1 };
+const kinds = new Map();
+export function streetKind(x, z) {
+  const k = Math.floor(x / 100) * 100000 + Math.floor(z / 100); let s = kinds.get(k); if (s) return s; if (!D.index) return 'suburb';
+  const cx = Math.floor(x / 100) * 100 + 50, cz = Math.floor(z / 100) * 100 + 50, m = MIDDLES.find((b) => cx > b[0] && cz > b[1] && cx < b[2] && cz < b[3]), d = district(cx, cz);
+  if (m) s = m[4]; else if (d === 'rural') s = 'rural';
+  else { s = d === 'town' ? 'suburb' : d; if (s === 'suburb' || s === 'west' || s === 'hilltop') { let n = 0; for (const p of D.index.poi) if (Math.abs(p.x - cx) < 170 && Math.abs(p.z - cz) < 170 && ++n > 5) break; if (n > 5) s = 'shops'; } }
+  if (kinds.size > 20000) kinds.clear(); kinds.set(k, s); return s;
+}
+// the share of the town's crowd here, blended over the streets round about so it doesn't jump at a corner
+export function busy(x, z) { let s = BUSY[streetKind(x, z)] * 2; for (const [a, b] of [[200, 0], [-200, 0], [0, 200], [0, -200]]) s += BUSY[streetKind(x + a, z + b)]; return s / 6; }
+// the day's rhythm: [hour, cars, people]. Rush hour, lunch, a quiet small-hours city; bars keep the evening going
+const HOURLY = [[0, 0.42, 0.34], [2, 0.24, 0.14], [4.5, 0.2, 0.1], [6, 0.65, 0.4], [7.5, 1.25, 0.85], [9.5, 0.9, 0.85], [11.5, 1, 1.15], [13.5, 0.95, 1], [15.5, 1.05, 0.95], [16.5, 1.3, 1.05], [18, 1.15, 1], [20, 0.8, 0.8], [22, 0.6, 0.55], [24, 0.42, 0.34]];
+export function hourly(hour, who = 'people') {
+  const c = who === 'cars' ? 1 : 2, h = ((hour % 24) + 24) % 24; let i = 0; while (i < HOURLY.length - 2 && HOURLY[i + 1][0] <= h) i++;
+  const a = HOURLY[i], b = HOURLY[i + 1], k = (h - a[0]) / (b[0] - a[0]); return a[c] + (b[c] - a[c]) * k;
 }

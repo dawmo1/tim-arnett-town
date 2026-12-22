@@ -16,7 +16,7 @@ import { audio } from './sound.js';
 import { clamp } from './util.js';
 
 const hash = (n) => { const s = Math.sin(n * 91.345 + 47.123) * 43758.5453; return s - Math.floor(s); };
-const PERIOD = 360000; // daynight.js weatherAt: a weather period is 6 real minutes
+const PERIOD = 1080000; // daynight.js SPELL: a spell of weather is 18 real minutes
 const CT = 6 * 3600000; // Central (standard) time, for the month and the day
 export const T_LEAD = 25, T_LIFE = 180, T_SPEED = 11; // s of sirens before touchdown, s on the ground, m/s
 export const FLOOD_LVL = 3.8, FLOOD_RAMP = 240; // m over the river at its height (12.5 ft: LeClaire Park and the riverside roads go under, downtown stays dry); s to rise / fall

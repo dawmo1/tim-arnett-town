@@ -65,6 +65,8 @@
   <link rel="modulepreload" href="src/city/crewspots.js">
   <link rel="modulepreload" href="src/city/tile.js">
   <link rel="modulepreload" href="src/city/mats.js">
+  <link rel="modulepreload" href="src/city/water.js">
+  <link rel="modulepreload" href="src/shadowcache.js">
   <link rel="modulepreload" href="src/city/names.js">
   <link rel="modulepreload" href="src/city/ground.js">
   <link rel="modulepreload" href="src/city/geom.js">
@@ -78,8 +80,10 @@
   <link rel="modulepreload" href="vendor/addons/loaders/GLTFLoader.js">
   <link rel="modulepreload" href="vendor/addons/utils/BufferGeometryUtils.js">
   <link rel="modulepreload" href="vendor/addons/libs/meshopt_decoder.module.js">
-  <link rel="modulepreload" href="src/shadowcache.js">
   <link rel="modulepreload" href="src/matrices.js">
+  <link rel="modulepreload" href="src/city/trees.js">
+  <link rel="modulepreload" href="src/season.js">
+  <link rel="modulepreload" href="src/city/plants.js">
   <link rel="modulepreload" href="src/character.js">
   <link rel="modulepreload" href="src/people/rig.js">
   <link rel="modulepreload" href="vendor/addons/utils/SkeletonUtils.js">
@@ -92,7 +96,10 @@
   <link rel="modulepreload" href="src/vehicles.js">
   <link rel="modulepreload" href="src/fx.js">
   <link rel="modulepreload" href="src/sound.js">
+  <link rel="modulepreload" href="src/sfxlevels.js">
+  <link rel="modulepreload" href="src/puffs.js">
   <link rel="modulepreload" href="src/daynight.js">
+  <link rel="modulepreload" href="src/precip.js">
   <link rel="modulepreload" href="src/carmodel.js">
   <link rel="modulepreload" href="src/planes.js">
   <link rel="modulepreload" href="src/ebikemodel.js">
@@ -100,6 +107,9 @@
   <link rel="modulepreload" href="src/handling.js">
   <link rel="modulepreload" href="src/traffic.js">
   <link rel="modulepreload" href="src/npc.js">
+  <link rel="modulepreload" href="src/people/farfolk.js">
+  <link rel="modulepreload" href="src/street.js">
+  <link rel="modulepreload" href="src/vehfx.js">
   <link rel="modulepreload" href="src/ragdoll.js">
   <link rel="modulepreload" href="src/gangs.js">
   <link rel="modulepreload" href="src/combat.js">
@@ -122,6 +132,7 @@
   <link rel="modulepreload" href="src/landmark-rooms.js">
   <link rel="modulepreload" href="src/modelcollide.js">
   <link rel="modulepreload" href="src/modelfloors.js">
+  <link rel="modulepreload" href="src/bridgelights.js">
   <link rel="modulepreload" href="src/soundscape.js">
   <link rel="modulepreload" href="src/venues.js">
   <link rel="modulepreload" href="src/minigames/index.js">
@@ -195,7 +206,6 @@
   <link rel="modulepreload" href="src/farms.js">
   <link rel="modulepreload" href="src/storms.js">
   <link rel="modulepreload" href="src/holidays.js">
-  <link rel="modulepreload" href="src/vehfx.js">
   <link rel="modulepreload" href="src/compass.js">
   <link rel="modulepreload" href="src/heli.js">
   <link rel="modulepreload" href="src/carjack.js">
@@ -633,6 +643,12 @@
             <input id="sensSlider" type="range" min="0.3" max="2.5" step="0.05">
             <label for="volSlider">Volume <output id="volOut"></output></label>
             <input id="volSlider" type="range" min="0" max="1" step="0.05">
+            <label for="sfxSlider">Effects volume <output id="sfxSliderOut"></output></label>
+            <input id="sfxSlider" type="range" min="0" max="1" step="0.05">
+            <label for="radioSlider">Radio volume <output id="radioSliderOut"></output></label>
+            <input id="radioSlider" type="range" min="0" max="1" step="0.05">
+            <label for="musicSlider">Music volume <output id="musicSliderOut"></output></label>
+            <input id="musicSlider" type="range" min="0" max="1" step="0.05">
             <label class="check"><input id="invertY" type="checkbox"> Invert mouse Y</label>
             <label class="check" title="A strip at the top of the screen with the compass heading and nearby map markers"><input id="compassOn" type="checkbox"> Compass</label>
             <label for="devCode">Debug code <output id="devOut"></output></label>
@@ -680,7 +696,7 @@
       <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Elevation from AWS Open Data Terrain Tiles. Geneseo's roof colours sampled from USDA NAIP aerial imagery (public domain, via USGS The National Map).</p>
       <p>Online play uses the Firebase JavaScript SDK by Google (Apache License 2.0). Models built in Blender. Fonts: Pricedown by Typodermic Fonts; Figtree by Erik Kennedy (SIL Open Font License); Permanent Marker by Font Diner (Apache License 2.0); Pacifico by Vernon Adams (SIL Open Font License).</p>
       <p>Menu music: the Tim Arnett Town V main theme by Dain. Radio: Tim FM, Bayside Lo-Fi, Gator Country and QC Beats 563 play pop, lo-fi, country and hip-hop mixes made by Dain.</p>
-      <p>Surfaces (all CC0): photo-scanned materials from ambientCG.com.</p>
+      <p>Surfaces (all CC0): photo-scanned materials, leaves and bark from ambientCG.com.</p>
       <p>Sounds (all CC0): Freesound.org recordings by qubodup, unfa, Jefflix, audible-edge, Nox_Sound, Deganoth, ibirdfilm, Mozfoo, holderall, kyles, nomerodin1, bruno.auzet, OBXJohn, artemditkovsky and 80 more (engines, rain, thunder, sirens, trains, doors, casino, footsteps and more; the full list is in docs/audio-credits.md), The Free Firearm Sound Library, Kenney Interface Sounds, Independent.nu hits &amp; punches, Fantozzi's footsteps, and rubberduck's CC0 SFX and water packs (OpenGameArt).</p>
       <h3 class="mmSub">Legal / Disclaimer</h3>
       <p>Tim Arnett Town V is a free, non-commercial work of fiction, parody and satire.</p>
