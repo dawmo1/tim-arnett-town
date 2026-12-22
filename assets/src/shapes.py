@@ -171,7 +171,7 @@ def hang_plate(M, c, tilt=0.25, w=0.18, h=0.11, part='body', arm=None):
         return
     R = (Vector((-1, 0, 0)), Vector((0, -math.sin(tilt), math.cos(tilt))), Vector((0, math.cos(tilt), math.sin(tilt))))
     chamfer(M, c - R[2] * 0.006, (w + 0.016, h + 0.016, 0.01), R, 'trim', part, 0.004)
-    panel(M, c, R, w, h, 'plate', part, uv=(0.0, 0.0, 0.5, 0.25))
+    panel(M, c + R[2] * 0.0025, R, w, h, 'plate', part, uv=(0.0, 0.0, 0.5, 0.25))
     if arm:
         tube(M, [arm, c + R[1] * h * 0.4 - R[2] * 0.012], 0.012, 7, 'trim', part)
 

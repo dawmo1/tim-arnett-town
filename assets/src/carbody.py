@@ -1506,7 +1506,7 @@ def plate(M, S, B, front):
     c = Vector((0, y, P[0]))
     R = (R[0], R[1], N)
     rbox(M, c - N * 0.004, (0.322, 0.168, 0.014), R, 'trim', P[1], seg=(4, 2), e=0.18)
-    vs = [M.vert(c + N * 0.0045 + R[0] * a * 0.1525 + R[1] * b * 0.076) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    vs = [M.vert(c + N * 0.0065 + R[0] * a * 0.1525 + R[1] * b * 0.076) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     M.face(vs, 'plate', P[1], [(0.5 * (0.5 + 0.5 * a), 0.25 * (0.5 + 0.5 * b)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
 
 
@@ -2085,7 +2085,7 @@ def door_cards(M, S, B):
             c = c if sx > 0 else flipx(c)
             rbox(M, c, (0.075, 0.055, L_), RF, 'interior', pt, seg=(3, 3), e=0.5)
             rbox(M, c + Vector((sx * 0.012, -L_ * 0.3, 0.11)), (0.03, 0.022, 0.1), RF, 'chrome', pt, seg=(2, 2), e=0.5)
-            sp = Vector((c.x + sx * 0.02, y0 + 0.2, c.z - 0.2))
+            sp = Vector((c.x + sx * 0.012, y0 + 0.2, c.z - 0.2))
             if y1 - y0 > 0.7:
                 spin(M, sp, (-sx, 0, 0), [(-0.02, 0.075), (0.012, 0.072), (0.006, 0.0)], 14, ['trim'] * 2, pt, both=False)
 

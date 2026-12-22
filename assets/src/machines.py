@@ -104,7 +104,7 @@ def build_bus(key):
             skin(M, P, 'trim', pn, rcut=(1, 5), out=(0, -sgn, 0) if False else (lambda p: Vector((p.x * 0.3, p.y, 0))))
         plate_y = y0 - 0.095
         chamfer(M, (0, plate_y - 0.002, 0.47), (0.33, 0.175, 0.012), RF, 'trim', 'bumpF', 0.004)
-        panel(M, (0, plate_y - 0.0095, 0.47), RF, 0.305, 0.152, 'plate', 'bumpF', uv=(0.0, 0.0, 0.5, 0.25))
+        panel(M, (0, plate_y - 0.0115, 0.47), RF, 0.305, 0.152, 'plate', 'bumpF', uv=(0.0, 0.0, 0.5, 0.25))
         # bike rack, folded up
         for x in (-0.62, 0.62):
             tube(M, [(x, y0 - 0.08, 0.6), (x, y0 - 0.2, 0.64), (x, y0 - 0.22, 1.02)], 0.018, 8, 'steel', 'bumpF')

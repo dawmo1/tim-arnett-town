@@ -192,6 +192,7 @@ function paintShader(m, flake, scuff) {
       .replace('#include <lights_physical_fragment>', `{
         float nv = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
         diffuseColor.rgb *= mix(${flake ? '0.42' : '0.6'}, 1.0, pow(nv, 0.75)) * (0.66 + 0.34 * smoothstep(0.12, 0.8, vCar.y));
+        diffuseColor.rgb *= 1.0 - 0.36 * smoothstep(0.35, 0.8, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))); // (white paint would glow in the sun)
       }
       #include <lights_physical_fragment>`)
       // a sun glint off a near-mirror facet can overflow the half-float frame (black specks after tone mapping)

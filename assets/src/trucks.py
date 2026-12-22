@@ -130,7 +130,7 @@ def rear_plate(M, x, yR, z, part='cargo'):
     if M.lo:
         return
     chamfer(M, (x, yR + 0.006, z), (0.33, 0.175, 0.012), RB, 'trim', part, 0.004)
-    panel(M, (x, yR + 0.0135, z), RB, 0.305, 0.152, 'plate', part, uv=(0.0, 0.0, 0.5, 0.25))
+    panel(M, (x, yR + 0.0155, z), RB, 0.305, 0.152, 'plate', part, uv=(0.0, 0.0, 0.5, 0.25))
 
 
 def tread(M, x0, x1, y0, y1, z, part='cargo', m='steel'):
