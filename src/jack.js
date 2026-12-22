@@ -13,6 +13,7 @@ import { reach } from './people/ik.js';
 import { angDiff } from './util.js';
 
 const sm = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const SEATS = ['D', 'P', 'RL', 'RR', 'R2L', 'R2R'];
 const KEYS = ['doorL', 'doorR', 'doorL2', 'doorR2'];
 
 // ---------- doors ----------
@@ -35,7 +36,8 @@ export function standAt(v, seat, o) {
   const T = v.T, g = T.bike || T.open ? null : doorGeom(v, seat);
   if (T.bike || T.open) { o.out = T.bike && !T.open ? 0.62 : T.wid / 2 + 0.34; o.fw = (v.mesh.userData.parts?.seats?.D?.z ?? 0) + 0.05; o.sill = T.bike ? 0.3 : T.wid / 2; }
   else if (g) { o.out = Math.max(g.face, T.wid / 2 - 0.05) + 0.42; o.fw = g.hz - g.len - 0.08; o.sill = g.face; }
-  else { o.out = T.wid / 2 + 0.42; o.fw = T.doorZ ? T.doorZ : seat > 1 ? 0.25 - (seat >> 1) * Math.min(1.1, T.len * 0.2) : 0.25; o.sill = T.wid / 2; }
+  else { o.out = T.wid / 2 + 0.42; { const D = v.mesh.userData.parts?.seats?.[SEATS[seat]]; o.fw = T.doorZ ? T.doorZ : D ? D.z + 0.25 : seat > 1 ? 0.25 - (seat >> 1) * Math.min(1.1, T.len * 0.2) : 0.25; } // (no door that opens: beside the seat itself; a jet's cockpit is 4 m ahead of its middle)
+    o.sill = T.wid / 2; }
   o.S = seat & 1 ? -1 : 1;
   return o;
 }

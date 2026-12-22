@@ -25,9 +25,12 @@ function turnWorld(b, r) {
 
 // Put the hand (side 'L' | 'R') at the world point (tx, ty, tz), weight w 0..1. The elbow bends in the plane it's already
 // bent in (the pose's own bend picks which way it points); a straight arm bends outward and down.
-export function reach(ch, side, tx, ty, tz, w = 1) {
+const UP = { L: 'upper_armL', R: 'upper_armR' }, LO = { L: 'forearmL', R: 'forearmR' }, HD = { L: 'handL', R: 'handR' };
+export function reach(ch, side, tx, ty, tz, w = 1) { pull(ch, UP[side], LO[side], HD[side], tx, ty, tz, side, w); }
+// the same for any two bones and what's on the end of them (a leg: thigh, shin, foot)
+export function pull(ch, a, b, c, tx, ty, tz, side, w = 1) {
   if (!(w > 0.001) || !ch.bones) return;
-  const up = ch.bones['upper_arm' + side], lo = ch.bones['forearm' + side], hd = ch.bones['hand' + side];
+  const up = ch.bones[a], lo = ch.bones[b], hd = ch.bones[c];
   if (!up || !lo || !hd) return;
   up.getWorldPosition(A); lo.getWorldPosition(B); hd.getWorldPosition(C);
   T.set(tx, ty, tz);

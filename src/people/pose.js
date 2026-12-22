@@ -37,6 +37,7 @@ export function initPose() {
 
 const e = new THREE.Euler(0, 0, 0, 'XYZ'), dq = new THREE.Quaternion(), wq = new THREE.Quaternion();
 // write a pose (angles in degrees) to a character's bones
+export const restOf = (n) => REST[n]?.C; // a bone's turn in the body's frame with the pose at zero
 export function writePose(ch, P) {
   for (const n of BONES) {
     const b = ch.bones[n], r = REST[n], a = P[n];
@@ -292,7 +293,12 @@ function pedalPose(P, pd) {
   const L = pd.legs;
   set(P, 'thighL', L[0], 0, 3); set(P, 'shinL', L[1]); set(P, 'footL', L[2]);
   set(P, 'thighR', L[3], 0, -3); set(P, 'shinR', L[4]); set(P, 'footR', L[5]);
+  if (pd.aim) return; // (twisted round with a gun out: the shoulders and the arm are the aim's)
   set(P, 'spine', pd.lean || 0); set(P, 'chest', (pd.lean || 0) * 0.3); set(P, 'head', -(pd.lean || 0) * 0.9);
+  if (pd.ride) { // a motorbike and the like (people/ride.js): the inside knee out, the head kept level
+    add(P, 'thighL', 0, 0, 5 + pd.out[0]); add(P, 'thighR', 0, 0, -5 - pd.out[1]);
+    add(P, 'spine', 0, 0, -pd.roll * 0.12); add(P, 'head', 0, 0, pd.roll); set(P, 'neck', -(pd.lean || 0) * 0.3);
+  }
   if (pd.reach) { const [x, o, el] = pd.reach; armsUp(P, 'L', x, o, el); armsUp(P, 'R', x, o, el); set(P, 'handL', 0, 0, -10); set(P, 'handR', 0, 0, 10); }
 }
 
@@ -1144,7 +1150,7 @@ export function animate(ch, dt, st) {
       if (over) add(P, 'upper_armR', 0, over * 0.8); // (past the twist: the arm swings the rest of the way)
       if (!st.drive) armsUp(P, 'L', -30, 6, -60); // a passenger braces on the door; the driver keeps a hand on the wheel
     }
-    if (st.pedal) { pedalPose(P, st.pedal); rate = 40; } // riding a bicycle (ebike.js works out the leg angles from the crank)
+    if (st.pedal) { st.pedal.aim = !!st.seatAim; pedalPose(P, st.pedal); rate = 40; } // riding a bicycle (ebike.js works out the leg angles from the crank)
   } else if (st.sitGround) {
     P.root[1] = -0.72; set(P, 'thighL', -132, 0, 18); set(P, 'thighR', -132, 0, -18); set(P, 'shinL', 128); set(P, 'shinR', 128); set(P, 'footL', 10); set(P, 'footR', 10); set(P, 'spine', 8); // (knees up, feet flat by the seat) armsUp(P, 'L', -30, 15, -40); armsUp(P, 'R', -30, 15, -40);
   } else if (st.lie) {

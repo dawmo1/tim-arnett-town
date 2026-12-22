@@ -5,6 +5,7 @@
 // The Quad Cities has no docked bike share today. The two real rental points are the free Visit Quad Cities
 // bike rentals at Davenport's Union Station and Moline's RiverStation; the rest sit where a share system would:
 // riverfront trail heads, downtowns, Augustana and the riverfront parks.
+import { gripHands } from './people/ride.js';
 import * as THREE from 'three';
 import { V } from './vehicles.js';
 import { buildDockMesh, loadEbikeModel, ebikeModelReady, RIG } from './ebikemodel.js';
@@ -144,8 +145,9 @@ export function rideEbike(ch, v, dt, pedaling) {
   const hip = ch._hipL || (ch._hipL = new THREE.Vector3(0.09, 0.53, 0));
   // character origin in bike space: the hips just above the saddle
   const ox = 0, oy = RIG.seat.y + 0.07 - hip.y, oz = RIG.seat.z + 0.02 - hip.z;
+  ch._bkV = v;
   if (root) {
-    root.updateWorldMatrix(true, false);
+    v.mesh.position.set(v.x, v.mesh.position.y, v.z); root.updateWorldMatrix(true, false);
     tv.set(ox, oy, oz); root.localToWorld(tv); ch.g.position.copy(tv);
     root.getWorldQuaternion(tq); ch.g.quaternion.copy(tq);
   } else { ch.g.position.set(v.x, v.y + 0.2, v.z); ch.g.rotation.set(0, v.h, v.tilt || 0); }
@@ -159,12 +161,15 @@ export function rideEbike(ch, v, dt, pedaling) {
   return { sit: true, pedal: { legs, lean: 16, reach: [-62, 8, -28] } };
 }
 // after animateCharacter: remember where the hip joint ended up (character space), for the next frame's seat
+const GR = [0, 0, 0];
 export function afterRide(ch) {
   const t = ch.bones && ch.bones.thighL; if (!t) return;
   ch.g.updateMatrixWorld(true);
   t.getWorldPosition(tv); ch.g.worldToLocal(tv);
   const h = ch._hipL || (ch._hipL = new THREE.Vector3());
   h.y += (tv.y - h.y) * 0.5; h.z += (tv.z - h.z) * 0.5; h.x = Math.abs(tv.x);
+  const root = ch._bkV?.mesh.userData.body?.children[0]; // hands on the grips (people/ride.js)
+  if (root) { GR[0] = RIG.grip.x; GR[1] = RIG.grip.y; GR[2] = RIG.grip.z; gripHands(ch, root, GR, ch._bkAim); }
 }
 
 // ---------- sound: a soft motor whine while assisting, the freewheel ticking when you coast, a bell ----------
