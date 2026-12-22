@@ -450,6 +450,25 @@ async function disbandNow(id) {
   return '';
 }
 export const disband = () => act(async () => { const id = myId(); if (myRank() !== 2) return 'Only the leader can disband the crew'; return disbandNow(id); });
+// ---------- the treasury statement (review ECO-IDEA-5): who put in or took out what, two weeks of it ----------
+// crewLog/{cid}/{id} = { w: what, a: dollars (minus = out), n: who, u, t }; the crew reads it, whoever's game moved the
+// money writes the line. Turf income is one line a day that adds up. Older rules: refused, nothing is kept.
+const LOG_KEEP = 14 * 86400000;
+export function logBk(w, a, id = myId()) {
+  const d = fbDb(); a = Math.round(a);
+  if (!d || !id || !a) return;
+  const turf = w === 'Turf income', key = turf ? 'turf' + Math.floor((net.now() - 21600000) / 86400000) : newId('l');
+  d.M.update(d.M.ref(d.db, `crewLog/${id}/${key}`), { w: censor(String(w)).slice(0, 40), a: turf ? d.M.increment(a) : a, n: String(ctx?.name?.() || 'Player').slice(0, 24), u: net.uid, t: TS() }).catch(() => {});
+}
+export async function statement(n = 60) { // newest first
+  const d = fbDb(), id = myId(); if (!d || !id) return [];
+  const s = await d.M.get(d.M.query(d.M.ref(d.db, 'crewLog/' + id), d.M.orderByChild('t'), d.M.limitToLast(n))), out = [];
+  s.forEach((c) => { const v = c.val(); if (v) out.push({ id: c.key, ...v }); });
+  // (lines past two weeks: any member's game clears them, a few at a time)
+  d.M.get(d.M.query(d.M.ref(d.db, 'crewLog/' + id), d.M.orderByChild('t'), d.M.endAt(net.now() - LOG_KEEP - 60000), d.M.limitToFirst(20)))
+    .then((o) => { const del = {}; o.forEach((c) => { del[`crewLog/${id}/${c.key}`] = null; }); if (Object.keys(del).length) up(del).catch(() => {}); }, () => {});
+  return out.reverse();
+}
 // pay a member out of the treasury (leader only)
 export const payOut = (uid, a) => act(async () => {
   const id = myId(), c = mine(); a = Math.floor(+a || 0);
@@ -458,7 +477,9 @@ export const payOut = (uid, a) => act(async () => {
   if (!(a >= 1) || a > (+c.bk || 0)) return `The treasury has ${fmt(+c.bk || 0)}`;
   if (warActive(S.wars[id])) return 'No pay-outs during a war: the treasury is what the winner takes'; // (review ACT-01)
   const pid = newId('p');
+  const to = c.m[uid]?.n;
   await up({ [W + `crews/${id}/bk`]: (+c.bk || 0) - a, [W + `crewPay/${uid}/${pid}`]: { a, c: id, n: String(c.n).slice(0, 24), t: TS() }, [`rl/${net.uid}/cy`]: { t: TS(), i: `${uid}/${pid}` } });
+  logBk(`Paid out to ${to || 'a member'}`, -a);
   return '';
 });
 
@@ -475,6 +496,7 @@ export const deposit = (a) => act(async () => {
   const e = await charged(a, 'Crew treasury', () => p2 ? up({ [W + `crews/${id}/bk`]: d.M.increment(a), [`rl/${net.uid}/dp`]: { t: TS(), i: `${id}|${a}` } })
     : up({ [W + `crews/${id}/bk`]: (+c.bk || 0) + a, [`rl/${net.uid}/dp`]: { t: TS(), i: id } }));
   if (e) return e;
+  logBk('Put in', a);
   return '';
 });
 // the leader's message to the crew (Dain 2026-12-17): every member gets it once, as they come online (or at once)
@@ -713,6 +735,8 @@ async function settle() {
       const lb = +crew(lose)?.bk || 0, x = win ? spoilsOf(lb, S.wars[lose], S.wars[win]) : 0;
       if (win && x > 0) { o[W + `crews/${lose}/bk`] = lb - x; o[W + `crews/${win}/bk`] = (+crew(win).bk || 0) + x; }
       await up(o);
+      // (whoever settles it may be in either crew, or neither: only our own crew's statement takes a line from us)
+      if (win && x > 0 && myId() === win) logBk(`Won the war with ${label(lose)}`, x); else if (win && x > 0 && myId() === lose) logBk(`Lost the war with ${label(win)}`, -x);
     } catch (e) { console.warn('war settle', e); }
     return; // (one a go)
   }
@@ -745,7 +769,7 @@ async function bankIncome() {
   bankTry = Date.now();
   const el = Math.min(since, WAR_DUR) - 5000, a = Math.floor(Math.min(n, MAX_TURF) * RATE * (el / 60000));
   if (a < 1) return;
-  try { await up({ [W + `crews/${id}/bk`]: (+c.bk || 0) + a, [W + `crews/${id}/bt`]: TS() }); } catch { /* another member just did it */ }
+  try { await up({ [W + `crews/${id}/bk`]: (+c.bk || 0) + a, [W + `crews/${id}/bt`]: TS() }); logBk('Turf income', a); } catch { /* another member just did it */ }
 }
 
 // over the turf cap (zones taken past it in a war, or members gone): once no war is on, an officer's game lets the

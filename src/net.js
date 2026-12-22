@@ -6,14 +6,14 @@ import { skey, STORY } from './story/mode.js';
 import { firebaseConfig } from './firebase-config.js';
 import { censor } from './chatfilter.js';
 
-const V = '10.12.2';
+const SDK = '../vendor/firebase/10.12.2/firebase-'; // (Google's own files, served from our site: a school or work filter that blocks gstatic.com no longer means solo mode)
 // Firebase App Check (review SEC-IDEA-1): the reCAPTCHA v3 site key from the Firebase console (App Check > Apps). Empty =
 // off. Turn it on here first, check players still get in, and only then press Enforce for Realtime Database and Auth.
 const APPCHECK_KEY = '';
 async function appCheck(fb) {
   if (!APPCHECK_KEY || location.hostname === 'localhost') return;
   try {
-    const ac = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app-check.js`);
+    const ac = await import(`${SDK}app-check.js`);
     ac.initializeAppCheck(fb, { provider: new ac.ReCaptchaV3Provider(APPCHECK_KEY), isTokenAutoRefreshEnabled: true });
   } catch (e) { console.warn('App Check could not start', e); }
 }
@@ -183,9 +183,9 @@ export async function connect() {
   if (!firebaseConfig || !firebaseConfig.databaseURL) { net.error = 'Firebase not set up yet: solo mode.'; return false; }
   try {
     const [app, auth, dbm] = await Promise.all([
-      import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`),
-      import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`),
-      import(`https://www.gstatic.com/firebasejs/${V}/firebase-database.js`),
+      import(`${SDK}app.js`),
+      import(`${SDK}auth.js`),
+      import(`${SDK}database.js`),
     ]);
     M = dbm;
     const fb = app.initializeApp(firebaseConfig);
@@ -218,7 +218,7 @@ export async function connect() {
     watchStoryLive(db, () => net.offset);
     return true;
   } catch (e) {
-    console.error(e);
+    console.warn('online unavailable:', e?.message || e);
     net.error = "Couldn't reach the online server: solo mode. (" + (e.code || e.message) + ')';
     return false;
   }
@@ -591,7 +591,7 @@ export const roomDb = () => (net.online && roomRef && M ? { M, room: roomRef } :
 // gun was a dozen events a second to every player on the map). They go to rooms/WORLD/evto/{to}/{id} instead, which
 // only that player listens to. Rules that don't have evto yet refuse the first one: it goes the old way, and so does
 // everything after it this session.
-const TO_TYPES = new Set(['hit', 'jack', 'bust', 'towed', 'ring', 'ringAns', 'vehHit', 'bump', 'vkick', 'jinv', 'robLook', 'robSplit']); // (vkick: a driver kicks a passenger out, src/imenu.js; jinv: a co-op job invite, jobnet.js; robLook / robSplit: robbing with a friend, robbery.js)
+const TO_TYPES = new Set(['hit', 'jack', 'bust', 'towed', 'ring', 'ringAns', 'vehHit', 'bump', 'vkick', 'jinv', 'robLook', 'robSplit', 'trade']); // (vkick: a driver kicks a passenger out, src/imenu.js; jinv: a co-op job invite, jobnet.js; robLook / robSplit: robbing with a friend, robbery.js)
 let evtoOk = null;
 const myEv = [];
 let evT = 0;
@@ -1097,7 +1097,7 @@ export async function richest(n = 10) {
   for (const [uid, p] of got) {
     if (!p || net.admins?.[uid] === true) continue;
     const cash = +p.cash || 0, bank = +p.bank?.b || 0, chips = +p.chp || 0;
-    rows.push({ uid, n: String(p.n || '?'), cash, bank, chips, total: cash + bank + chips, t: p.t });
+    rows.push({ uid, n: String(p.n || '?'), cash, bank, chips, total: cash + bank + chips, t: p.t, pt: +p.ls?.pt || 0, log: [...Object.values(p.bank?.tx || {}), ...Object.values(p.cl || {})] });
   }
   return rows.sort((a, b) => b.total - a.total).slice(0, n);
 }
@@ -1226,6 +1226,24 @@ export async function listReports(n = 20) {
   return out.reverse();
 }
 export async function delReport(id) { await M.remove(M.ref(db, 'reports/' + id)); }
+// ---------- errors in players' games (faults.js) ----------
+// faults/{id} = { b: build, m: message, s: where, n: how many games hit it, t: last time, u: the last one's uid }; admins read
+export async function sendFault(id, r) {
+  if (!net.online || !db || !net.connected) return false;
+  const old = 'faults/' + id, f = { n: M.increment(1), t: M.serverTimestamp(), u: net.uid };
+  const rl = { [`rl/${net.uid}/fl`]: { t: M.serverTimestamp(), i: id } };
+  // (nobody but admins can read the list, so it's "one more of these" first and a new entry if there's none yet)
+  try { await M.update(M.ref(db), { [old + '/n']: f.n, [old + '/t']: f.t, [old + '/u']: f.u, ...rl }); return true; } catch { /* a new kind */ }
+  try { await M.update(M.ref(db), { [old]: { ...r, n: 1, t: f.t, u: f.u }, ...rl }); return true; } catch { return false; }
+}
+export async function listFaults() { return (await M.get(M.ref(db, 'faults'))).val() || {}; }
+// the admin console's radar: who sent what to other players today, and the room's busiest writers right now
+export async function radarData() {
+  const at = async (p) => { try { return (await M.get(M.ref(db, p))).val() || {}; } catch { return {}; } }, R = 'rooms/WORLD/';
+  const [sent, vehicles, events, chat, cells] = await Promise.all(['sent', R + 'vehicles', R + 'events', R + 'chat', R + 'cells'].map(at));
+  return { sent, vehicles, events, chat, cells };
+}
+export async function delFaults(ids) { await M.update(M.ref(db), Object.fromEntries(ids.map((i) => ['faults/' + i, null]))); }
 // ---------- rate stamps (database.rules.json rl/{uid}/{k} = { t: server time, i: the record's id }) ----------
 // Texts (dm), bug reports (rep), decal pictures (dec), account names (un) and car listings (mkt) each have to be written
 // in one update with a fresh stamp naming that record, and a stamp can't be renewed before its wait is over (1 s, 20 s,
@@ -1286,9 +1304,9 @@ export async function storyPull(ms = 6000) {
   let late = false; // (the game started without it: a late answer must not change the save under it, nor upload over the account's)
   const go = (async () => {
     const [app, auth, dbm] = await Promise.all([
-      import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`),
-      import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`),
-      import(`https://www.gstatic.com/firebasejs/${V}/firebase-database.js`),
+      import(`${SDK}app.js`),
+      import(`${SDK}auth.js`),
+      import(`${SDK}database.js`),
     ]);
     M = M || dbm;
     const fb = app.initializeApp(firebaseConfig);

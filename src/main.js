@@ -99,6 +99,8 @@ import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
 import { cleanDec, shareImages } from './decals.js';
 import * as phone from './phone.js';
 import * as pay from './paytx.js';
+import * as trade from './trade.js'; // trades with a player next to you
+import { initFaults } from './faults.js'; // errors sent in for the admins (console: faults)
 import { STORY, switchMode, skey } from './story/mode.js'; // story mode: offline, its own save (docs/story.md)
 import * as storyOff from './story/off.js';
 // story mode's code (missions, side jobs, rage...) only in story mode; online a stand-in with the same names (review PRF-07)
@@ -2067,6 +2069,7 @@ net.handlers.event = (e) => {
       if (e.ku === net.uid && performance.now() - (remotes.get(e.from)?.myHitAt || -1e9) < 15000) { report('kill'); lstats.add('pk'); }
       break;
     }
+    case 'trade': if (e.to === net.uid) trade.invited(e); break; // a player next to us opened a trade (trade.js)
     case 'jinv': if (e.to === net.uid) jobInvite(e); break; // a co-op job invite (jobnet.js)
     case 'adm': if (net.admins[e.from] === true) onAdminEvent(e); break; // the rules make from = the sender's real uid
     case 'bust': if (e.to === net.uid && wanted.stars > 0 && copNear(8)) bustMe(); else if (e.to === net.uid) evDrop(e, 'no officer next to us'); break; // the police host's officer cuffed me
@@ -5593,7 +5596,13 @@ function shopSeat(v, dt) {
 }
 // fixed in place (same mesh: plate, rims, neon stay); repair() straightens panels, refits lost parts, glass and lamps, applyMods puts the tint back
 function repairCar(v) { v.hp = v.T.hp; v.burnAt = 0; v.burnBy = ''; fx.stopFire(v.fire); v.fire = null; v.flat = false; repair(v); applyMods(v); writeVeh(v, true); }
-pay.initPay({ send: sendEvent, uid: () => net.uid, players: () => net.players, online: () => net.online, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
+pay.initPay({ send: sendEvent, uid: () => net.uid, players: () => net.players, online: () => net.online, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(), name: () => me.name, ready: () => profileReady, friends: () => friends.list() });
+if (!STORY) {
+  initFaults();
+  trade.initTrade({ name: () => me.name, ready: () => profileReady, busy: () => me.dead || !playing,
+    others: () => [...remotes.values()].filter((r) => !r.dead && Math.abs((r.y || 0) - me.y) < 6).map((r) => ({ uid: r.uid, name: r.name, d: Math.hypot((r.vehObj ? r.vehObj.x : r.x) - (me.veh ? me.veh.x : me.x), (r.vehObj ? r.vehObj.z : r.z) - (me.veh ? me.veh.z : me.z)) })),
+    text: (f, m, r) => phone.text(f, m, r), flash: (t) => ui.flashPrompt(t), open: () => phone.openWeb('trade', null, 'phone'), sound: () => fx.soundCash(), save: () => saveNow() });
+}
 initCarMkt({ name: () => me.name, ready: () => profileReady, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
 initCoins({ name: () => me.name, ready: () => profileReady, sound: () => fx.soundCash(), save: () => saveNow() });
 market.watchShorts({ addBank, name: () => me.name, text: (f, m) => phone.text(f, m), save: () => saveNow() }); // short positions' margin calls; trades credited to you in the news
@@ -5835,7 +5844,7 @@ initAdmin({
   killMe: () => { me.lastBy = ''; me.lastByUid = ''; die(); },
   killPeds: (r) => { let n = 0; for (const w of walkers) if (!w.dead && nearMe(w, r)) { hurtWalker(w, 999, 0, 0, null, 3, true); n++; } return n; },
   clearCops: () => { police.clearAll(); resetWanted(); }, // shortcut: on a non-host the host's cops sync back in
-  perf: () => perfStats.stats(),
+  perf: () => perfStats.stats(), featTimes,
   drawOwners: () => perfStats.drawOwners(scene),
   netInfo: () => ({ group: [...net.group], host: hostUid(), isHost, amb: amb.stats(), cops: police.cops.size, cells: listening().length }),
   // the ghosts command: each presence record next to what our screen does with that player
@@ -6947,9 +6956,19 @@ function fault(k, e) {
   if (n === 1 || n % 1200 === 0) setTimeout(() => { throw e; }); // (the console and error handlers see it as before, not 60 times a second)
 }
 // a feature tick nothing else in the frame depends on: if it throws, the rest of the frame still runs
-function safe(k, f, a, b, c, d, e) { try { f(a, b, c, d, e); } catch (err) { fault(k + ': ' + String(err?.message ?? err), err); } }
+const feat = { on: false, frames: 0, m: new Map() }; // the admin console's features command: time and failures by part
+function safe(k, f, a, b, c, d, e) {
+  const t = feat.on ? performance.now() : 0;
+  try { f(a, b, c, d, e); } catch (err) { fault(k + ': ' + String(err?.message ?? err), err); if (t) featAdd(k, 0, 1); }
+  if (t) featAdd(k, performance.now() - t, 0);
+}
+function featAdd(k, ms, bad) { const r = feat.m.get(k) || { k, ms: 0, bad: 0 }; r.ms += ms; r.bad += bad; feat.m.set(k, r); }
+function featTimes(s) {
+  feat.on = true; feat.frames = 0; feat.m.clear();
+  return new Promise((res) => setTimeout(() => { feat.on = false; res({ frames: Math.max(1, feat.frames), rows: [...feat.m.values()].sort((a, b) => b.ms - a.ms) }); }, s * 1000));
+}
 function updateSafe(dt, t) {
-  camStepped = netSent = profTicked = false;
+  camStepped = netSent = profTicked = false; if (feat.on) feat.frames++;
   try { update(dt, t); } catch (e) {
     fault(String(e?.message ?? e), e);
     if (!netSent) try { netSend(dt); } catch { /* the save and the draw below still happen */ }

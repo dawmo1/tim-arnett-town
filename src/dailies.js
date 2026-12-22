@@ -139,7 +139,7 @@ async function crewTick() {
     CG.rec = v ? { ...v, cid } : null;
     if (v && +v.w === w && v.p !== true && +v.c >= +v.n) {
       const bk = (await d.M.get(d.M.ref(d.db, `rooms/WORLD/crews/${cid}/bk`))).val();
-      if (typeof bk === 'number') await up({ [`rooms/WORLD/cgoal/${cid}/p`]: true, [`rooms/WORLD/crews/${cid}/bk`]: bk + CG_PAY }).then(() => { CG.rec.p = true; }, () => {});
+      if (typeof bk === 'number') await up({ [`rooms/WORLD/cgoal/${cid}/p`]: true, [`rooms/WORLD/crews/${cid}/bk`]: bk + CG_PAY }).then(() => { CG.rec.p = true; crews.logBk('Weekly crew goal', CG_PAY, cid); }, () => {});
     }
     const key = cid + ':' + w;
     if (CG.rec?.p === true && +CG.rec.w === w && !CG.seen[key]) {

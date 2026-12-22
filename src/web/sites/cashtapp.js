@@ -1,5 +1,5 @@
 // Cash Tapp (phone home-screen app, and a tile in the browser): send money to another online player, or ask them for
-// some. Up to $10,000 a transfer, bank to bank (yours pays from the bank first, then cash). The rules and the network
+// some. A friend who's off gets it next time they play. Up to $10,000 a transfer, bank to bank (yours pays from the bank first, then cash). The rules and the network
 // side are in src/paytx.js; this is only the page.
 import { registerSite } from '../registry.js';
 import { h, money } from '../dom.js';
@@ -37,9 +37,9 @@ registerSite({
     // pick a player and an amount
     const ppl = pay.people();
     if (who && !ppl.some((p) => p.uid === who)) who = '';
-    list.append(h('h4.rkH', 'Players online'));
+    list.append(h('h4.rkH', pay.wire ? 'Players online and friends' : 'Players online'));
     if (!ppl.length) list.append(h('p.rkNote', 'Nobody else is online right now.'));
-    else list.append(h('div.ctPeople', ppl.map((p) => h('button.ctWho', { cls: p.uid === who ? 'on' : '', onclick: () => { who = p.uid; api.rerender(); } }, p.name))));
+    else list.append(h('div.ctPeople', ppl.map((p) => h('button.ctWho', { cls: p.uid === who ? 'on' : '', onclick: () => { who = p.uid; api.rerender(); } }, p.name, p.off ? h('em', ' (offline)') : null))));
     const box = h('input.ctAmt', { type: 'number', min: '1', max: String(pay.MAX), step: '1', inputmode: 'numeric', placeholder: 'Amount', value: amt, 'aria-label': 'Amount in dollars', oninput: (e) => { amt = e.target.value; } });
     const chip = (n) => h('button.ctChip', { onclick: () => { amt = String(n); box.value = amt; } }, money(n));
     const val = () => Math.floor(+amt || 0);
@@ -56,7 +56,7 @@ registerSite({
       h('div.rkActs',
         btn(name ? `Send to ${name}` : 'Send', 'From your bank', go(pay.send, `Sent $ to ${name}`), !who, 'gold'),
         btn(name ? `Request from ${name}` : 'Request', 'They can pay or decline', go(pay.request, `Asked ${name} for $`), !who)),
-      h('p.rkNote', `Up to ${money(pay.MAX)} a transfer. It goes straight to their bank.`)));
+      h('p.rkNote', `Up to ${money(pay.MAX)} a transfer. It goes straight to their bank.${pay.wire ? ` You've sent ${money(pay.sentToday())} of the ${money(pay.DAY_MAX)} a day you can send.` : ''}`)));
     // on the way, and what you asked for
     const out = pay.pending();
     if (out.length || pay.asked.length) {

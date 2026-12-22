@@ -15,7 +15,7 @@ const log = (...a) => console.log(...a.map((x) => typeof x === 'string' ? x : JS
   const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-gl=swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--autoplay-policy=no-user-gesture-required', '--js-flags=--expose-gc'] });
   const page = await browser.newPage({ viewport: { width: +(process.env.VW || 128), height: +(process.env.VH || 72) } });
   const cdp = await page.context().newCDPSession(page);
-  await page.route(/gstatic\.com\/firebasejs|firebaseio|googleapis|firebasedatabase|fonts\.g/, (r) => r.abort());
+  await page.route(/gstatic\.com\/firebasejs|vendor\/firebase|firebaseio|googleapis|firebasedatabase|fonts\.g/, (r) => r.abort());
   await page.addInitScript((q) => { localStorage.setItem('tat-name', 'Tester'); localStorage.setItem('tat-settings', JSON.stringify({ quality: q, autoQ: false, dynRes: false })); sessionStorage.setItem('tat-go', ''); }, Q);
   if (process.env.PATCH) await page.addInitScript(process.env.PATCH); // (an experiment: script run before the page's own)
   const net = { n: 0, bytes: 0, by: {}, list: [] };

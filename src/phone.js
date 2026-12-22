@@ -526,6 +526,7 @@ const APPS = [
   ...(STORY ? [] : [{ name: 'Jobs', icon: 'jobs', bg: 'linear-gradient(160deg, #42a5f5, #0d3c78)', act: () => web.openWeb('jobs', null, 'phone') }]), // co-op jobs, races, dailies, boards (src/web/sites/jobs.js; online only)
   ...(STORY ? [] : [{ name: 'Goals', icon: 'goal', bg: 'linear-gradient(160deg, #ffc94a, #e07b12)', act: () => web.openWeb('goals', null, 'phone') }]), // the goals ladder (src/web/sites/goals.js, src/ladder.js; online only)
   ...(STORY ? [] : [{ name: 'Passive', icon: 'dove', bg: 'linear-gradient(160deg, #8fd3ff, #2a7fc9)', fn: passiveApp }]), // passive mode (src/passive.js; online only)
+  ...(STORY ? [] : [{ name: 'Trade', icon: 'cash', bg: 'linear-gradient(160deg, #f0b04a, #7a4a10)', act: () => web.openWeb('trade', null, 'phone') }]), // cash and cars with a player next to you (src/web/sites/trade.js; online only)
   ...(STORY ? [] : [{ name: 'Friends', icon: 'friends', bg: 'linear-gradient(160deg, #5fd889, #1f7a43)', act: () => web.openWeb('friends', null, 'phone') }]), // friends and last online (src/web/sites/friends.js, src/friends.js; online only)
   // (review UIX-16: money and the map one tap away, not Internet -> a site)
   { name: 'Bank', icon: 'bank', bg: 'linear-gradient(160deg, #4f8ee0, #1f4e8c)', act: () => web.openWeb('bank', null, 'phone') }, // the bank site (src/web/sites/bank.js)

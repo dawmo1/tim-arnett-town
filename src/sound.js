@@ -257,7 +257,7 @@ export function emit(id, name, o) {
     const v = loopVoice(name); if (!v) return;
     e = v; emitters.set(id, e);
   }
-  e.frame = frame;
+  e.frame = frame; e.d = P.d;
   const t = ac.currentTime, dop = Math.max(0.7, Math.min(1.4, 343 / (343 + P.vr)));
   e.g.gain.setTargetAtTime((o.vol ?? 1) * att(P.d, max) * e.k, t, 0.06);
   e.s.playbackRate.setTargetAtTime((o.rate || 1) * dop, t, 0.06);
@@ -271,7 +271,12 @@ export function emitFlush() {
   for (const [id, e] of emitters) if (frame - e.frame > 1) { kill(e); emitters.delete(id); }
   frame++;
 }
-export const emitterCount = () => emitters.size;
+// the admin console's audio command: what's playing right now, the loudest loops and how far off they are
+export function audioState() {
+  const loops = [];
+  for (const [id, e] of emitters) loops.push({ id: String(id), name: e.name, g: e.g.gain.value, d: e.d });
+  return { voices, loops: loops.sort((a, b) => b.g - a.g), meter: meter() };
+}
 
 // ---------- loading / menu music: the TATV soundtrack Dain supplied (2026-12-13), looped ----------
 let music = null, musicOn = false, musicFade = 0;
