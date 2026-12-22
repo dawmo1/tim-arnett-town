@@ -108,7 +108,9 @@ export const warmSurf = () => [surfAll(), surfAll(true), surf('plaster'), surf('
 // Detail levels for a thing that stands in the world: new Detail([[near, 0], [mid, 18], [far, 60], [null, 160]]) (metres
 // at Medium; null = nothing drawn). Low brings the switches closer, High and Ultra push them out.
 let detailK = 1;
-export const setDetail = (q) => { detailK = q === 'low' ? 0.6 : q === 'high' ? 1.35 : q === 'ultra' ? 2 : 1; };
+export let plainShapes = false; // (Low: rooms are built with square edges and fewer-sided round things)
+const sides = (n, r) => (plainShapes && n > 6 && r < 0.4 ? Math.max(6, Math.round(n * 0.3) * 2) : n);
+export const setDetail = (q) => { plainShapes = q === 'low'; detailK = q === 'low' ? 0.6 : q === 'high' ? 1.35 : q === 'ultra' ? 2 : 1; };
 export class Detail extends THREE.LOD {
   constructor(levels) { super(); for (const [o, d] of levels) this.addLevel(o || new THREE.Object3D(), d, 0.08); }
   update(camera) {
@@ -125,7 +127,7 @@ export class Detail extends THREE.LOD {
 // (a shop is thousands of boxes, put together while you drive past).
 const BOXES = new Map();
 export function bevelBox(w, h, d, bevel = 0.01) {
-  const b = Math.min(bevel, w * 0.45, h * 0.45, d * 0.45), kind = b >= 0.05 ? 3 : b >= 0.02 ? 2 : b > 0 ? 1 : 0;
+  const b = plainShapes ? (bevel < 0.02 ? 0 : Math.min(0.019, w * 0.45, h * 0.45, d * 0.45)) : Math.min(bevel, w * 0.45, h * 0.45, d * 0.45), kind = b >= 0.05 ? 3 : b >= 0.02 ? 2 : b > 0 ? 1 : 0;
   if (!kind) return shapeBox(w, h, d, 0);
   let T = BOXES.get(kind);
   if (!T) { // P = core + V * edge, core = the sign of each corner times what's left of the half size
@@ -184,8 +186,8 @@ export class Batch {
     return this;
   }
   box(x, y, z, w, h, d, name, color = null, o = {}) { return this.add(bevelBox(w, h, d, o.bevel ?? 0.008), x, y, z, name, color, o); }
-  cyl(x, y, z, r, h, name, color = null, o = {}) { return this.add(new THREE.CylinderGeometry(o.r2 ?? r, r, h, o.seg ?? 16, 1), x, y, z, name, color, o); }
-  ball(x, y, z, r, name, color = null, o = {}) { return this.add(new THREE.SphereGeometry(r, o.seg ?? 14, o.seg2 ?? 10), x, y, z, name, color, o); }
+  cyl(x, y, z, r, h, name, color = null, o = {}) { return this.add(new THREE.CylinderGeometry(o.r2 ?? r, r, h, sides(o.seg ?? 16, r), 1), x, y, z, name, color, o); }
+  ball(x, y, z, r, name, color = null, o = {}) { return this.add(new THREE.SphereGeometry(r, sides(o.seg ?? 14, r), sides(o.seg2 ?? 10, r)), x, y, z, name, color, o); }
   mesh({ object = false, cast = false, receive = true } = {}) {
     const P = new Float32Array(this.nv * 3), Q = new Float32Array(this.nv * 3), C = new Float32Array(this.nv * 3), L = new Float32Array(this.nv), I = this.nv > 65535 ? new Uint32Array(this.ni) : new Uint16Array(this.ni);
     let v = 0, k = 0;

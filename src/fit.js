@@ -5,7 +5,7 @@
 //   const F = new Fit(); F.shell({...}); F.lamp(...); F.box(...); F.at(x, z, turn, () => { F.pack(...); }); F.done(group)
 // Everything takes the room's coordinates (metres), or the frame given to at(): local +z is a thing's front.
 import * as THREE from 'three';
-import { Batch, surfAll } from './matlib.js';
+import { Batch, surfAll, plainShapes } from './matlib.js';
 import { cellOf, printTex } from './fitprint.js';
 
 const _c = new THREE.Color(), rgb = (h) => { _c.set(h ?? 0xffffff); return [_c.r, _c.g, _c.b]; };
@@ -105,7 +105,7 @@ export class Fit {
   }
   // something round with a label round it: a can, a jar, a bottle (neck: true). y = its foot
   can(x, y, z, r, h, cell, col = 0xffffff, o = {}) {
-    const S = o.S || this.pr, n = o.seg || 10, [u0, v0, u1, v1] = cellOf(cell), C = rgb(col), W = cellOf('white'), wu = (W[0] + W[2]) / 2, wv = (W[1] + W[3]) / 2, rot = o.ry || 0;
+    const S = o.S || this.pr, n = plainShapes ? 6 : o.seg || 10, [u0, v0, u1, v1] = cellOf(cell), C = rgb(col), W = cellOf('white'), wu = (W[0] + W[2]) / 2, wv = (W[1] + W[3]) / 2, rot = o.ry || 0;
     const ring = (rows, cc) => { const k = S.n; for (const [rr, yy, ny] of rows) for (let i = 0; i <= n; i++) { const a = rot + (i / n) * 6.28319, s = Math.sin(a), c = Math.cos(a); S.vert(this.pt(x + s * rr, y + yy, z + c * rr), this.dir(s, ny || 0, c), wu, wv, cc, this.nb); }
       const m = n + 1; for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i < n; i++) { const q = k + j * m + i; S.I.push(q, q + 1, q + m + 1, q, q + m + 1, q + m); } };
     const body = (hh) => { const H = n / 2; for (let i = 0; i < n; i++) { const k = S.n, f = (i % H) / H, t = f + 1 / H; for (const [a, u] of [[i, f], [i + 1, t]]) { const g = rot + (a / n) * 6.28319 - Math.PI / 2, s = Math.sin(g), c = Math.cos(g), N = this.dir(s, 0, c); for (const [yy, v] of [[0, v0], [hh, v1]]) S.vert(this.pt(x + s * r, y + yy, z + c * r), N, u0 + (u1 - u0) * u, v, C, this.nb); } S.I.push(k, k + 2, k + 3, k, k + 3, k + 1); } }; // (the label goes round twice: one facing out, one at the back)

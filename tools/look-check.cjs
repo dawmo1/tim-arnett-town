@@ -21,7 +21,7 @@ async function rooms() {
   const open = async () => {
     const p = await b.newPage({ viewport: { width: 900, height: 560 } });
     await p.route(/vendor\/firebase|gstatic\.com|firebaseio|firebasedatabase|firebaseapp|googleapis\.com/, (r) => r.abort());
-    await p.addInitScript(() => { localStorage.setItem('tat-name', 'Tester'); localStorage.setItem('tat-settings', JSON.stringify({ quality: 'low' })); });
+    await p.addInitScript((q) => { localStorage.setItem('tat-name', 'Tester'); localStorage.setItem('tat-settings', JSON.stringify({ quality: q, autoQ: false })); }, process.env.QUALITY || 'medium');
     p.on('pageerror', (e) => { console.log('PAGE ERROR ' + e.message); bad++; });
     await p.goto(URL_); await p.waitForFunction(() => { const m = document.getElementById('menu'); return m && !m.hidden; }, null, { timeout: 180000 });
     await p.evaluate(async () => {
