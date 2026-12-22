@@ -1,7 +1,9 @@
 // Planes: a Cessna-style high-wing prop plane and a crop duster. Forgiving arcade flight:
 // W / S throttle up / down (S on the ground with the throttle closed = brakes), A / D bank and turn (steer the
 // nosewheel on the ground), Space pull up, Shift nose down. Lift grows with airspeed; under the stall speed the
-// nose drops and it sinks. Take off from runways, roads or flat fields; hard landings and hitting things wreck it.
+// nose drops and it sinks. Take off from runways, roads or flat fields. Landing is easy on purpose: near the ground the
+// sink is held to what's safe for the height left (it rounds out by itself), the wings stay level, a throttle shut over
+// the runway settles it, a hard touchdown bounces and dents. Only a held nose-dive, a building or a wreck goes up.
 // Flying is free: no stars just for taking off. The Arsenal's fighter jet (T.jet, military.js) flies on the same code
 // with its own numbers: T.ab afterburner thrust (hold W at full throttle), T.pitchR, T.rollMax, retractable gear (v.gear
 // 1 down / 0 up: it can't come up on the ground, and touching down with it up is a belly-in crash).
@@ -28,6 +30,9 @@ export function stepPlane(v, inp, dt, hitWalls) {
   // throttle is a lever: it stays where you leave it (an empty plane's engine winds down)
   const thrIn = (inp.throttle ? 1 : 0) - (inp.brake ? 1 : 0);
   v.thr = clamp((v.thr || 0) + (v.driver ? thrIn * 0.55 * dt : -0.3 * dt), 0, 1);
+  // the ground coming up: under us, and where we'll be in a moment
+  let up = ground; if (!onGround) { const ax = v.x + (v.vx || 0) * 0.8, az = v.z + (v.vz || 0) * 0.8; if (W.isLand(ax, az)) up = Math.max(up, W.groundHeight(ax, az)); }
+  const h = v.y - up;
   // speed: prop thrust against drag (full throttle settles at T.max); climbing costs speed, diving gains it
   const ab = T.ab && alive && v.driver && inp.throttle && v.thr > 0.97 ? T.ab : 1;
   v.ab = ab > 1 ? 1 : 0;
@@ -48,29 +53,37 @@ export function stepPlane(v, inp, dt, hitWalls) {
   // pitch input eases in and out (about 0.2 s) so the nose doesn't jerk
   v.pinS = (v.pinS || 0) + (((inp.up ? 1 : 0) - (inp.down ? 1 : 0)) - (v.pinS || 0)) * Math.min(1, dt * 5);
   const pin = Math.abs(v.pinS) < 0.02 ? 0 : v.pinS, steer = inp.steer || 0;
+  // a real nose-dive: Shift held with the nose well down for a couple of seconds. Nothing saves that one until it's pulled out
+  if (onGround || pin > -0.2 && v.pitch > -0.35) { v.diveT = 0; v.diving = false; } else if (pin < -0.5 && v.pitch < -0.5 && (v.diveT = (v.diveT || 0) + dt) > 2.2) v.diving = true;
+  const help = !onGround && alive && !!v.driver && !v.diving, S = 1.4 + 0.42 * Math.max(0, h); // S: the sink allowed at this height (m/s)
+
   if (onGround) {
     // rotate for take-off once fast enough, otherwise sit level; steer the nosewheel
-    v.pitch += ((pin > 0.3 && lift > 0.8 ? 0.16 : 0) - v.pitch) * Math.min(1, dt * 3);
+    v.pitch += ((pin > 0.3 && lift > 0.8 && v.thr > 0.2 ? 0.16 : 0) - v.pitch) * Math.min(1, dt * 3);
     v.roll *= Math.exp(-6 * dt);
     v.w = steer * T.turn * clamp(sp / 6, 0, 1) * (1 - 0.6 * smooth(0, T.stall, sp));
   } else {
     v.pitch += pin * (T.pitchR || 0.6) * dt * (0.35 + 0.65 * lift);
-    if (!pin) v.pitch += (0.03 - v.pitch) * 0.3 * dt; // trimmed: drifts back toward level flight
-    if (v.y - ground > 1.5 || lift > 0.6) v.pitch -= (1 - lift) * 0.9 * dt; // stall: the nose falls through (not on a hop over a bump while taxiing)
+    const trim = v.thr < 0.1 ? -0.05 : 0.03; // engine idling: a shallow glide
+    if (!pin) v.pitch += (trim - v.pitch) * (0.3 + 1.2 * smooth(0.1, 0.4, Math.abs(v.pitch))) * dt; // trimmed: back toward level flight, quicker from a steep nose (a tap of Shift used to leave it diving for seconds)
+    if ((v.y - ground > 1.5 || lift > 0.6) && v.pitch > -0.22) v.pitch -= (1 - lift) * 0.9 * dt; // stall: the nose falls through (not on a hop over a bump while taxiing)
     v.pitch = clamp(v.pitch, -0.8, T.jet ? 0.9 : 0.5);
-    const low = v.y - ground < 8 ? 0.3 : 1; // close to the ground the bank stays shallow, so a steering touch on final can't dip a wing in
-    v.roll += (-steer * (T.rollMax || 0.75) * low - v.roll) * Math.min(1, dt * (T.jet ? 3.2 : T.liner === 'n' ? 1.3 : 2.2));
+    if (help && h < 120) { // rounding out: never steeper than the height left allows
+      const pf = -Math.asin(Math.min(0.9, S / Math.max(8, sp))); if (v.pitch < pf) v.pitch += (pf - v.pitch) * Math.min(1, dt * 6);
+      if (h < 5 && !pin && v.pitch < 0.05) v.pitch += (0.05 - v.pitch) * Math.min(1, dt * 2);
+    }
+    const low = clamp(0.15 + (h - 2) / 28, 0.15, 1); // close to the ground the wings come level, so a steering touch on final can't dip one in
+    v.roll += (-steer * (T.rollMax || 0.75) * low - v.roll) * Math.min(1, dt * (T.jet ? 3.2 : low < 0.6 ? 2.6 : T.liner === 'n' ? 1.3 : 2.2));
     v.w = -(9.8 * Math.tan(v.roll) / Math.max(18, sp)) * 2.2 * T.turn; // banked turn (right bank = h decreasing)
   }
   if (!alive) v.w *= 0.3;
   v.h += v.w * dt;
   // where it goes: along the nose with lift, sinking without
-  const want = sp * Math.sin(v.pitch) * lift - (1 - lift) * 9 - (1 - Math.cos(v.roll)) * 5 * lift;
-  const cushion = !onGround && v.y - ground < 6 && v.pitch > -0.3 && sp > T.stall * 0.6;
-  if (cushion && !pin && v.pitch < 0.02) v.pitch += (0.02 - v.pitch) * Math.min(1, dt * 1.5); // a gentle flare on its own over the runway
+  let want = sp * Math.sin(v.pitch) * lift - (1 - lift) * 6.5 - (1 - Math.cos(v.roll)) * 5 * lift;
+  if (help) { if (h < 15 && !pin && v.thr < 0.75) want = Math.min(want, (v.thr < 0.15 ? -0.9 : -0.6) - 0.08 * h); want = Math.max(want, -S); } // (low with the throttle back: it settles instead of floating on)
   // the jet lowers its gear by itself when it's sinking near the ground (a forgotten G was a belly landing and a fireball)
-  if (T.jet && !onGround && !v.gear && v.y - ground < 30 && v.vy < -0.5 && sp < T.stall * 1.8) v.gear = 1; // ground effect: a shallow approach settles softly
-  v.vy += ((cushion ? Math.max(want, -2.5) : want) - v.vy) * Math.min(1, dt * (onGround ? 10 : 3));
+  if (T.jet && !onGround && !v.gear && v.y - ground < 30 && v.vy < -0.5 && sp < T.stall * 1.8) v.gear = 1;
+  v.vy += (want - v.vy) * Math.min(1, dt * (onGround ? 10 : help && v.vy < -S ? 9 : 3));
   if (onGround && v.vy < 0) v.vy = 0;
   const fx = Math.sin(v.h), fz = Math.cos(v.h), hs = sp * Math.cos(v.pitch);
   v.vx = fx * hs; v.vz = fz * hs;
@@ -84,20 +97,24 @@ export function stepPlane(v, inp, dt, hitWalls) {
     impact = Math.max(impact, sp); v.hit = { imp: sp, cp: [v.x + fx * T.len * 0.4, v.z + fz * T.len * 0.4], nx: -fx, nz: -fz, wall: true };
     v.x -= v.vx * dt; v.z -= v.vz * dt; sp *= 0.2;
   }
-  // touching down: gentle is free; a hard landing, a wing tip or the nose first is a crash
+  // clipped a tree, a pole or a fence (vehicles.js hitWalls): it breaks off and costs some speed
+  if (v.clipN) { sp *= 0.9; v.clipN = 0; }
+  // touching down: gentle is free, hard bounces and dents it (v.dent: the share of its health, main.js takes it off);
+  // a nose-dive or a wing tip dug in is a crash
   const g2 = Math.max(W.isLand(v.x, v.z) ? W.groundHeight(v.x, v.z) : W.WATER_Y, st > v.y + 1.5 ? -Infinity : solidTop(v.x, v.z, v.y + 0.5)); // (a landmark roof is ground too)
-  v.landed = 0;
+  v.landed = 0; let hop = 0;
   if (v.y <= g2) {
     if (!onGround) {
       const down = -v.vy; v.landed = down;
-      let crash = down > (T.jet || T.liner ? 7.5 : 6.5) ? down * 2.5 : 0; // the gear soaks up a firm landing; a drop over ~6.5 m/s (the jet's 7.5) is a crash
-      if (Math.abs(v.roll) > 0.7 || (v.pitch < -0.35 && down > 2)) crash += sp * 1.3; // wing tip in / nose dug in
-      if (T.jet && !v.gear && sp > T.stall * 1.2) crash += 10 + sp * 0.6; // a fast belly landing (a slow one scrapes to a stop)
+      const crash = down > 20 || (v.pitch < -0.35 && down > 9) || (Math.abs(v.roll) > 0.95 && sp > 12) ? 16 + down * 2 : 0;
+      if (!crash && down > 5) v.dent = Math.min(0.5, (v.dent || 0) + (down - 5) * 0.05);
+      if (!crash && T.jet && !v.gear && sp > T.stall * 1.2) v.dent = Math.min(0.5, (v.dent || 0) + 0.3); // on its belly: it scrapes to a stop
+      if (!crash && down > 3 && W.isLand(v.x, v.z)) hop = Math.min(2.4, down * 0.28);
       if (crash) { impact = Math.max(impact, crash); v.hit = { imp: crash, cp: [v.x + fx * T.len * 0.4, v.z + fz * T.len * 0.4], nx: -fx, nz: -fz, wall: true }; sp *= 0.4; }
     }
     if (!W.isLand(v.x, v.z)) { v.sinkT = (v.sinkT || 0) + dt; sp *= Math.exp(-2.5 * dt); v.y = g2 - Math.min(2.2, v.sinkT * 0.7); }
     else { v.sinkT = 0; v.y = g2; }
-    v.vy = 0; v.air = 0;
+    v.vy = hop; v.air = hop ? 0.001 : 0; if (hop) v.y += 0.02;
     if (v.pitch < 0) v.pitch = 0;
   } else {
     v.air = (v.air || 0) + dt; v.sinkT = 0;
@@ -228,11 +245,16 @@ const atMLI = (r) => Math.hypot((r.x1 + r.x2) / 2 - (MLI.x1 + MLI.x2) / 2, (r.z1
 const RAMP = [['plane', 0xf4f4f4, 5660, 8890, Math.PI, 1], ['plane', 0xe8e2d0, 5742, 8890, Math.PI, 1], ['duster', 0xf2c230, 5760, 8890, Math.PI, 1], ['bizjet', 0xf4f4f4, 5788, 8886, Math.PI, 0.7], ['bizjet', 0x24272c, 5812, 8886, Math.PI, 0.5], ['airliner', 0xf4f4f4, 6262, 7905, -0.863, 0.45], ['taxi', 0xf2c21a, 6004, 7671.5, 0, 0.9], ['taxi', 0xf2c21a, 6011, 7671.5, 0, 0.8], ['taxi', 0xf2c21a, 6018, 7671.5, 0, 0.7], ['taxi', 0xf2c21a, 5883.1, 7638.5, 0.9197, 0.9], ['taxi', 0xf2c21a, 5895.5, 7647.9, 0.9197, 0.8], ['sedan', 0x7c1f24, 5901.8, 7652.8, 0.9197, 0.8], ['suv', 0x23303f, 5908.6, 7657.9, 0.9197, 0.75], ['shuttle', 0xf4f4f4, 5922.5, 7668.5, 0.9197, 0.9], ['sedan', 0xb9bec4, 5930.9, 7674.9, 0.9197, 0.7], ['suv', 0xe9e7e0, 5937.2, 7679.7, 0.9197, 0.7], ['taxi', 0xf2c21a, 5951.9, 7690.9, 0.9197, 0.85]]; // (and the taxi rank out front, and who's stopped at the doors)
 const inToday = (i, k) => { const s = Math.sin(Math.floor(Date.now() / 2280e3) * 12.9898 + i * 78.233) * 43758.5453; return s - Math.floor(s) < k; };
 let spots = null;
+// Davenport's stand on their tie-downs: the freight ramp's south edge, and the flight center's apron
+const atDVN = (r) => r.kind !== 'airstrip' && Math.abs(r.x1 + 900) < 700 && Math.abs(r.z1 + 9500) < 1000;
+export const DVN_TIES = [[-566, -553, -540, -527, -514].map((x) => [x, -9846, Math.PI]), [[-722, -9650, 0.51], [-710.5, -9656.5, 0.51], [-699, -9663, 0.51], [-701, -9613, -1.06], [-694, -9601.5, -1.06]]];
 function makeSpots() {
   const rw = runwayList(), mli = !STORY && rw.some(atMLI), list = mli ? rw : [MLI, ...rw];
   const out = mli ? RAMP.map(([kind, color, x, z, h, k], i) => ({ id: `plane_q_${i}`, kind, color, x, z, h, i, k })) : [];
+  let dvn = 0;
   list.forEach((r, ri) => {
     if (mli && atMLI(r)) return;
+    if (atDVN(r)) { const T = DVN_TIES[dvn++ % 2]; T.forEach(([x, z, h], i) => { const duster = i === T.length - 1; out.push({ id: `plane_${ri}_${i}`, kind: duster ? 'duster' : 'plane', color: duster ? 0xf2c230 : COLORS[(i + dvn) % COLORS.length], x, z, h }); }); return; }
     const L = Math.hypot(r.x2 - r.x1, r.z2 - r.z1) || 1, ux = (r.x2 - r.x1) / L, uz = (r.z2 - r.z1) / L;
     const big = r.kind !== 'airstrip' && L > 1200, side = (r.width || 30) / 2 + (big ? 140 : 22);
     // parked in a row beside the runway, a third of the way along, noses toward it
@@ -246,7 +268,7 @@ function makeSpots() {
   return out;
 }
 // ---------- landing aid (DRV-IDEA-3) ----------
-// Low and slow in the air: the sink rate against what the gear takes (stepPlane's touchdown limit), and near a runway
+// Low and slow in the air: the sink rate against what the gear takes (stepPlane: harder than that dents it), and near a runway
 // lined up within ~35°, where it is, which way to steer and whether you're above or below a 3° glide path to its
 // threshold. ui.js setSpeedo shows it under the dial; null when it doesn't apply.
 let rwList = null;
@@ -259,7 +281,7 @@ const GLIDE = Math.tan((3 * Math.PI) / 180);
 export function approach(v) {
   const T = v.T, sp = v.speed || 0, alt = v.alt ?? 0;
   if (!(v.air > 0) || alt > 180 || sp > T.stall * 2.4) return null;
-  const lim = T.jet || T.liner ? 7.5 : 6.5, sink = -(v.vy || 0), out = { sink, lim, rw: null };
+  const lim = 5, sink = -(v.vy || 0), out = { sink, lim, rw: null };
   let best = 1e9;
   for (const r of runways()) {
     const L = Math.hypot(r.x2 - r.x1, r.z2 - r.z1) || 1;

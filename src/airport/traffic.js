@@ -14,7 +14,7 @@ import { startFire, stopFire, explosion, smokePuff } from '../fx.js';
 
 let C = null, pts = null, nL = 0;
 export const live = new Map(); // flight number -> { f, o, L, y, d }
-const gone = new Map();        // flights blown up here: number -> when
+export const gone = new Map(); // flights blown up here: number -> when
 const small = [];              // the light aircraft
 const free = {};               // models to use again
 const LAMPS = 260;
@@ -69,7 +69,7 @@ export function updateTraffic(dt, t, cam, night) {
     if (o.ph === 'roll' && o.tph < 0.9 && dd < 900 && (e.was === 'final' || o.tph < 0.3)) for (const s of [1, -1]) for (let i = 0; i < 2; i++) { const [x, z] = local(o, s * (f.k === 'n' ? 3.6 : 2), -1); emit({ x, y: e.y + 0.3, z, vx: Math.sin(o.h) * 14, vy: 1.2, vz: Math.cos(o.h) * 14, size: 1.2, grow: 3.5, life: 1.8, col: [0.82, 0.82, 0.84], a: 0.5, drag: 1.4 }); }
     e.was = o.ph;
     const mx = me.veh ? me.veh.x : me.x, mz = me.veh ? me.veh.z : me.z, my = me.veh ? me.veh.y : me.y, md = Math.hypot(o.x - mx, o.z - mz), still = o.ph === 'gate' || o.v === 0;
-    if (md < 130) { const key = still ? 1 : 2; if (key === 2 || e.box !== 1) { removeBoxes('air-' + f.n); addBoxes('air-' + f.n, solids(f.k, o, e.y + (o.g ? 0 : 0))); } e.box = key; } else if (e.box) { removeBoxes('air-' + f.n); e.box = 0; }
+    if (md < 130 && !(me.veh?.T.plane && !me.seat && o.v > 15)) { const key = still ? 1 : 2; if (key === 2 || e.box !== 1) { removeBoxes('air-' + f.n); addBoxes('air-' + f.n, solids(f.k, o, e.y + (o.g ? 0 : 0))); } e.box = key; } else if (e.box) { removeBoxes('air-' + f.n); e.box = 0; }
     if (md < 70 && o.g && Math.abs(my - e.y) < 5) near(e, o, S, me, mx, mz, dt);
   }
   for (const [n, e] of [...live]) if (!seen.has(n)) drop(e, n);
