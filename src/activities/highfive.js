@@ -19,7 +19,7 @@ import * as W from '../world.js';
 export const HALL = { n: 'High Five Lanes', x: 9421.5, z: -7605.5, door: { x: 9421.5, z: -7579 } };
 const HW = 33.1, HD = 24.75, HN = 24.3, CH = 5.3, N = 24, PITCH = 1.98, FX = 12, OWNER = 'act-highfive'; // the room; the foul line's x (the lanes run east from it)
 let C = null, done = null, S = null, job = null, playing = false;
-export function init(ctx, onDone) { C = ctx; done = onDone; zone({ id: 'hifive', x: HALL.x, z: HALL.door.z, near: 400, far: 560, build(g) { const y = W.groundHeight(HALL.x, HALL.door.z); sign(g, ['HIGH FIVE LANES', 'BOWLING · GRILL · POOL'], 6.4, 1.5, HALL.x, y + 5.75, HALL.door.z + 5.2, 0, { bg: '#14205a', fg: '#4de3ff', sub: '#ff8ac6' }); return []; } }); }
+export function init(ctx, onDone) { C = ctx; done = onDone; zone({ id: 'hifive', x: HALL.x, z: HALL.door.z, near: 400, far: 560, build(g) { const y = W.groundHeight(HALL.x, HALL.door.z); sign(g, ['HIGH FIVE LANES', 'BOWLING · GRILL · POOL'], 6.4, 1.5, HALL.x + 15.6, y + 4.9, HALL.door.z + 0.3, 0, { bg: '#14205a', fg: '#4de3ff', sub: '#ff8ac6' }); return []; } }); }
 const xs = Array.from({ length: N }, (_, i) => (i - (N - 1) / 2) * PITCH);
 const hallRoom = () => { for (const h of interior.halls) if (h.w === 67 && h.d === 50 && Math.abs(h.x - HALL.x) < 1) return h; return null; };
 
@@ -27,7 +27,7 @@ function* steps(H) {
   const y = H.y + 0.02, g = new THREE.Group(), F = new Fit(), rnd = seed(24), PI = Math.PI, PK = 0xff3fa4, CY = 0x2ee6ff, YE = 0xffd23f, OR = 0xff7a2a, boxes = [], RM = { x: HALL.x, y, z: HALL.z, rot: 0 };
   g.position.set(HALL.x, y, HALL.z); g.visible = false; C.scene.add(g); S = { g, H, ready: false }; const solid = (x, z, sx, sz, h) => boxes.push(makeBox(HALL.x + x, HALL.z + z, 1, 0, sx / 2, sz / 2, y - 1, h + 1));
   // the shell: dark walls with a band of colour, an open black ceiling; the south and north walls leave the doorways
-  F.shell({ w: HW * 2, d: HD * 2, h: CH, floor: null, sides: 'ew', wall: { all: ['plaster', 0x6a70bc], e: ['powder', 0x0d0d13] }, ceil: ['ceiling', 0xa4a6cc], base: ['powder', 0x101117], dado: [1.05, 'carpet', 0x3f4690, undefined, ['steel', 0x9aa0a8]] });
+  F.shell({ w: HW * 2, d: HD * 2, h: CH, floor: null, sides: 'ew', wall: { all: ['plaster', 0x6a70bc], e: ['powder', 0x0d0d13] }, ceil: ['ceiling', 0x74769c], base: ['powder', 0x101117], dado: [1.05, 'carpet', 0x3f4690, undefined, ['steel', 0x9aa0a8]] });
   const wallRun = (z, ry, runs) => { for (const [a, b, y0 = 0] of runs) { const w = b - a, m = (a + b) / 2; F.box(m, (CH + y0) / 2, z, w, CH - y0, 0.12, 'plaster', 0x6a70bc, { bevel: 0 }); if (!y0) F.box(m, 0.52, z - Math.sign(z) * 0.075, w, 1.04, 0.03, 'carpet', 0x3f4690, { bevel: 0 }).box(m, 1.06, z - Math.sign(z) * 0.09, w, 0.05, 0.05, 'steel', 0x9aa0a8).box(m, 0.06, z - Math.sign(z) * 0.1, w, 0.12, 0.03, 'powder', 0x101117); } };
   wallRun(HD, PI, [[-HW, -7.6], [7.6, HW], [-7.6, 7.6, 2.95]]); wallRun(-HN, 0, [[-HW, -11.6], [4.6, HW], [-11.6, 4.6, 3.6]]);
   F.sheet([2.6, 0, HD], [FX - 2.6, 0, 0], [0, 0, -(HD + HN)], 'woodFloor', 0xcf9d66); F.sheet([FX, -0.14, HD], [HW - FX, 0, 0], [0, 0, -(HD + HN)], 'powder', 0x14141c); F.box(2.6, 0.006, 0, 0.06, 0.012, (HD + HN), 'steel', 0x9aa0a8, { bevel: 0 });
@@ -69,7 +69,7 @@ function* steps(H) {
   for (let i = 0; i < 6; i++) { const z = -19.8 + i * 7.92; F.box(3.4, 1.02, z, 0.34, 0.05, 4.6, 'wood', 0x3a2a6a, { bevel: 0.012 }); for (const s of [-2.1, 0, 2.1]) F.cyl(3.4, 0.5, z + s, 0.03, 1.0, 'steel', 0x9aa0a8, { seg: 10 }).cyl(3.4, 0.015, z + s, 0.12, 0.03, 'steel', 0x55595e, { seg: 14 }); solid(3.4, z, 0.4, 4.6, 1.05); }
   for (const s of [-1, 1]) for (const dz of [0]) { void dz; F.box(-3.5 * (s < 0 ? 1 : 0) + (s > 0 ? 0 : 0), 2.98, s * (HD - 0.08), s > 0 ? 15 : 16, 0.06, 0.18, 'steel', 0x9aa0a8, { bevel: 0.004 }); }
   const plane = (m, w, h, x, yy, z, ry) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(x, yy, z); o.rotation.y = ry; o.renderOrder = 3; g.add(o); }; plane(D2.neonMat('High Five Lanes', '#4de3ff'), 8, 1.5, -15.5, 3.9, HD - 0.1, PI); plane(D2.neonMat('The Grill', '#ff5fb4'), 3.6, 0.9, -HW + 0.14, 4.6, -2, PI / 2); plane(D2.neonMat('Pro Shop', '#ffd23f'), 3.4, 0.85, -24.5, 3.3, -HN + 0.1, 0);
-  yield* F.doneSteps(g, { amb: 0.95 }); addBoxes(OWNER, boxes); g.visible = true;
+  yield* F.doneSteps(g, { amb: 1.2 }); addBoxes(OWNER, boxes); g.visible = true;
   // what E opens in here: the two pool tables, the grill's bar and its counter (venues.js)
   H.spots = T.map((t) => ({ x: t.x, z: t.z, r: 2.3, act: 'pool', table: t })); H.spots.push({ x: HALL.x - HW + 4.2, z: HALL.z - 2, r: 7, act: 'menu', title: 'The Grill', menu: 'grill' }, { x: HALL.x - HW + 3, z: HALL.z + 8.6, r: 2.2, act: 'menu', title: 'Snack bar', menu: 'concessions' }); H.lit = true; H.half2 = [HW, HD]; S.ready = true;
 }

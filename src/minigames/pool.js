@@ -17,7 +17,8 @@ export default function pool(ctx) {
   const loc = (x, y) => sport.poolXZ(x, y), W = (lx, y, lz) => [T.x + lx * c0 + lz * s0, T.y + y, T.z - lx * s0 + lz * c0], head = (a) => a + T.ry; // (a shot's angle: cos along the table, sin across it)
   const g = new THREE.Group(); g.position.set(T.x, T.y, T.z); g.rotation.y = T.ry; st.add(g); for (const m of T.idle || []) m.visible = false;
   const meshes = Array.from({ length: 16 }, (_, n) => { const m = sport.poolBall(n); m.quaternion.random(); g.add(m); return m; });
-  const cueM = sport.cue(); cueM.rotation.order = 'YXZ'; cueM.visible = false; g.add(cueM); const stood = [0, 1].map((i) => { const m = sport.cue(i ? 0x1b3f8f : 0x5a1a14); m.rotation.set(Math.PI / 2 + 0.06, 0, 0); m.visible = false; g.add(m); return m; }); // (and the two stood on their butts while somebody waits) const ln = st.strokes(g);
+  const cueM = sport.cue(); cueM.rotation.order = 'YXZ'; cueM.visible = false; g.add(cueM); const stood = [0, 1].map((i) => { const m = sport.cue(i ? 0x1b3f8f : 0x5a1a14); m.rotation.set(Math.PI / 2 + 0.06, 0, 0); m.visible = false; g.add(m); return m; }); // (and the two stood on their butts while somebody waits)
+  const ln = st.strokes(g);
   const tray = el('div', 'mg-tray'), spinEl = el('div', 'mg-spin', '<b></b><small>Spin</small>'), met = st.meter(ctx, 'Power'); ctx.body.append(tray, spinEl); spinEl.hidden = true;
   let balls = rack(), phase = 'setup', turn = 0, breaker = 0, groups = [null, null], isBreak = true, stake = 0, gen = 0, rollT = 0, ang = 0, power = 0, firstHit = null, potted = [], ai = null, tt = 0, lastSnd = 0, holdT = 0;
   let rv = null, idx = 0, w = null, high = false, tilt = 0.42, sx = 0, sy = 0, hand = [L * 0.2, H / 2], card = null, strike = -1, sinking = [], lastAng = 0;

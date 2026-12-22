@@ -27,10 +27,10 @@ const slugger = () => { // a maple bat along its own +y: the hands near the knob
   const g = sport.tint(new THREE.LatheGeometry([[0.001, -0.17], [0.024, -0.168], [0.025, -0.155], [0.0135, -0.145], [0.0125, -0.05], [0.0135, 0.12], [0.02, 0.28], [0.031, 0.46], [0.0335, 0.56], [0.0335, 0.655], [0.026, 0.675], [0.001, 0.68]].map(([r, y]) => new THREE.Vector2(r, y)), 18), (x, y) => (y < 0.1 ? 0x17181a : y > 0.36 && y < 0.4 ? 0xc62828 : 0xc99a5b)); const m = new THREE.Mesh(g, sport.sportMat); m.castShadow = true; return m;
 };
 // the bat's way through a swing: when (in REACHes after the click), where the hands are (x, y, d), where the bat points
-const PATH = [[0, [-0.5, 1.36, -0.2], [-0.22, 0.86, -0.46]], [0.5, [-0.46, 1.14, -0.02], [0.05, 0.1, -1]], [1, null, null], [1.5, [-0.38, 1.12, 0.4], [0.25, 0.2, 0.95]], [2.3, [-0.52, 1.36, 0.34], [-0.75, 0.5, 0.3]], [3.4, [-0.6, 1.42, 0.26], [-0.62, 0.5, -0.6]]];
+const PATH = [[0, [-0.5, 1.36, -0.2], [-0.22, 0.86, -0.46]], [0.5, [-0.46, 1.14, -0.02], [0.05, 0.1, -1]], [1, null, null], [1.5, [-0.38, 1.12, 0.4], [0.25, 0.2, 0.95]], [2.3, [-0.6, 1.32, 0.52], [-0.88, 0.36, 0.3]], [3.4, [-0.84, 1.4, 0.48], [-0.5, 0.36, -0.78]]];
 registerProp('helmet', ['head', [0, 0.085, 0.005], [0, 0, 0]], () => {
   const c = 0x14305e, dome = sport.tint(new THREE.SphereGeometry(0.128, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(0.96, 1.02, 1.1), c), brim = sport.tint(new THREE.CylinderGeometry(0.105, 0.105, 0.008, 24, 1, false, -1.1, 2.2).scale(1, 1, 1.25).translate(0, -0.005, 0.075), c), ear = sport.tint(new THREE.SphereGeometry(0.052, 14, 10).scale(0.35, 1.25, 1).translate(0.116, -0.065, 0.005), c);
-  const m = new THREE.Mesh(sport.join([dome, brim, ear]), sport.sportMat); m.castShadow = true; return m;
+  const m = new THREE.Mesh(sport.join([dome, brim, ear]).scale(1.09, 1.07, 1.09), sport.sportMat); m.castShadow = true; return m;
 });
 
 export default function batting(ctx) {

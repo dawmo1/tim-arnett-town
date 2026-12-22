@@ -63,7 +63,7 @@ function machine(F, x, z, c) { F.at(x, z, Math.PI, () => { // two wheels on a st
 }); }
 export function near(me) {
   if (me.veh) return null;
-  for (const S of CAGES) { if (S.y == null || Math.hypot(me.x - S.x, me.z - S.z) > 40) continue; const c = Math.cos(S.a), s = Math.sin(S.a), dx = me.x - S.x, dz = me.z - S.z, lx = dx * c - dz * s, lz = dx * s + dz * c; if (lz < 0.2 || lz > 5) continue;
+  for (const S of CAGES) { if (S.y == null || Math.hypot(me.x - S.x, me.z - S.z) > 40) continue; const c = Math.cos(S.a), s = Math.sin(S.a), dx = me.x - S.x, dz = me.z - S.z, lx = dx * c - dz * s, lz = dx * s + dz * c; if (lz < -0.2 || lz > 5) continue;
     for (let i = 0; i < S.k; i++) if (Math.abs(lx - laneX(S, i)) < CW / 2 - 0.2) { const [x, z] = at(S, laneX(S, i), PLATE); return { kind: 'bat', hint: 'Press <kbd>E</kbd> to step into the batting cage', use: () => C.start('batting', { cage: { x, y: S.y + 0.03, z, a: S.a, d: D }, sub: S.n, done: S.done }).catch((e) => console.warn('activity', e)) }; } }
   return null;
 }
