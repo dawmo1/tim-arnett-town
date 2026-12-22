@@ -1703,6 +1703,9 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .bx-shortpos { margin-top: 10px; padding: 10px 12px; border: 1px solid #5a4210; border-radius: 8px; background: #1d1708; display: grid; gap: 4px; justify-items: start; }
 @media (max-width: 760px) { .bx-btns { flex-wrap: wrap; } .bx-buy, .bx-sell { flex: 1; min-width: 80px; } }
 /* BargeX overhaul (2026-12-19): tabs, indexes, movers, sectors, news feed, candles, order tabs, leverage, bonds */
+.bx-tog { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; color: #cfe0f5; } .bx-tog input { width: 18px; height: 18px; accent-color: #39d98a; }
+.bx-sel { height: 36px; background: #0d1a2a; color: #fff; border: 1px solid #2b4a70; border-radius: 6px; padding: 0 8px; font: inherit; }
+.bx-alerts { list-style: none; margin: 10px 0; padding: 0; } .bx-alerts li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid #1d3452; } .bx-alerts b { cursor: pointer; color: #fff; } .bx-alerts small { display: block; color: #8aa2c0; }
 .bx-nav { max-width: 1180px; margin: 0 auto 12px; padding: 0 16px; display: flex; gap: 4px; border-bottom: 1px solid #1d3452; overflow-x: auto; }
 .bx-nav button { background: none; border: 0; border-bottom: 3px solid transparent; color: #8aa2c0; font-weight: 800; font-size: 14px; letter-spacing: .5px; padding: 10px 14px; cursor: pointer; white-space: nowrap; }
 .bx-nav button.on { color: #fff; border-bottom-color: #39d98a; }

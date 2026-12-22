@@ -43,6 +43,7 @@ export function note(kind, title, sub = '', data = {}) {
   const go = kind === 'text' ? 'thread' : data.go ?? routeOf(all);
   const n = { t: now, k: kind === 'text' ? 'text' : KIND_OF[go] || kind, title, sub, go };
   if (data.from) n.from = String(data.from).slice(0, 40);
+  if (data.arg) n.arg = String(data.arg).slice(0, 40); // (the page of that site: a stock's ticker)
   list.unshift(n); if (list.length > MAX) list.length = MAX;
   save(); changed();
 }

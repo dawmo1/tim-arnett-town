@@ -143,6 +143,7 @@ import * as ray from './raygun.js';
 import * as passive from './passive.js'; // passive mode (Phase 4): no player damage either way
 import * as imenu from './imenu.js'; // the interaction menu (I): inventory, wardrobe, vehicle, passive, crew, GPS, players
 import * as blocks from './blocks.js'; // players you blocked: their chat, texts and Instasnap posts hidden
+import { initStockAlerts } from './stockalerts.js';
 import './notify.js'; // the phone's notification centre (listens to the feed and the announcements)
 import './mapfilter.js'; // the pause map's filter chips and blip names under the mouse
 import * as perfStats from './perfwatch.js';
@@ -4641,6 +4642,7 @@ if (!STORY) {
 initCarMkt({ name: () => me.name, ready: () => profileReady, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
 initCoins({ name: () => me.name, ready: () => profileReady, sound: () => fx.soundCash(), save: () => saveNow() });
 market.watchShorts({ addBank, name: () => me.name, text: (f, m) => phone.text(f, m), save: () => saveNow() }); // short positions' margin calls; trades credited to you in the news
+if (!STORY) initStockAlerts({ ready: () => playing && profileReady, card: (f, m) => phone.card(f, m) }); // price, move, news and earnings alerts (BargeX)
 initPayouts({ db: roomDb, uid: () => net.uid, ready: () => profileReady, save: () => saveNow() });
 // poker: a seat left behind when the game closed mid-table, or one the dealer cleared, comes back as chips (src/poker.js)
 initPoker({ name: () => me.name });

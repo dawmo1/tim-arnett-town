@@ -408,7 +408,7 @@ function alertsApp() {
 }
 function alertsList(seen) {
   const L = notify.all();
-  if (!L.length) return { title: 'Notifications', color: '#1c1c1e', rows: [{ label: 'Nothing yet', sub: 'Texts, payouts, crew news, contracts and tows land here', wrap: true }] };
+  if (!L.length) return { title: 'Notifications', color: '#1c1c1e', rows: [{ label: 'Nothing yet', sub: 'Texts, payouts, crew news, stock alerts, contracts and tows land here', wrap: true }] };
   return { title: 'Notifications', color: '#1c1c1e', rows: [
     { label: 'Clear all', cls: 'newMsg', act: () => { notify.clear(); render(); } },
     ...L.map((n) => ({ label: n.title, sub: n.sub || undefined, right: (n.t > seen ? '● ' : '') + notify.ago(n.t), wrap: true, cls: 'alrt' + (n.t > seen ? ' unread' : ''), act: jumpOf(n) })),
@@ -417,7 +417,7 @@ function alertsList(seen) {
 function jumpOf(n) {
   if (n.go === 'thread') return threads.has(n.from) ? () => openThread(n.from) : null;
   if (n.go === 'map') return ctx.openMap ? () => ctx.openMap() : null;
-  if (n.go && !STORY) return () => web.openWeb(n.go, null, 'phone');
+  if (n.go && !STORY) return () => web.openWeb(n.go, n.arg || null, 'phone');
   if (n.go === 'bank') return () => web.openWeb('bank', null, 'phone');
   return null;
 }
