@@ -27,7 +27,7 @@ export default function axes(ctx) {
     key(e) { if (st === 'pick' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { pick(e.code === 'ArrowLeft' ? -1 : 1); return true; } return I.key(e); }, keyup: I.keyup,
     frame(dt, t) {
       I.tick(dt); tm += dt; stage.stand(s.x, s.z, s.h, s.y); shake = Math.max(0, shake - dt * 5); const watch = st === 'foe' ? -0.95 : 0, close = st === 'fly' || (st === 'foe' && tp) ? 1 : 0; cut += (watch - cut) * Math.min(1, dt * 4);
-      stage.camTo(fr.pt(cut + 0.52, 1.95 - close * 0.1, TG.z + TG.stand + 0.95 - close * 0.9), fr.pt(cut - 0.03, 1.38 + shake * 0.012, TG.z), dt, 5);
+      stage.camTo(fr.pt(cut + 0.52, 1.95 - close * 0.1, TG.z + TG.stand + 1.25 - close * 1.15), fr.pt(cut - 0.03, 1.38 + shake * 0.012, TG.z), dt, 5);
       // where you point, as a spot on the target; the arms sway, more the longer you hold it back
       const hold = st === 'draw' ? Math.min(1, I.t / 2.5) : 0; sway += dt; const w = 0.022 + hold * 0.05, ux = I.x * 0.72 + Math.sin(sway * 1.7) * w + Math.sin(sway * 3.1) * w * 0.4, uy = -I.y * 0.62 + Math.cos(sway * 1.35) * w;
       if (st === 'aim' || st === 'draw' || st === 'swing') { const v = R.group.position.clone(); v.x += o.lanes[0] + ux; v.y += TG.y + uy; v.z += TG.z; v.project(o.camera); H.aim(v.x, -v.y); } else H.aim(null);
