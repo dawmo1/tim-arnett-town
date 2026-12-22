@@ -315,7 +315,8 @@ function rebuildInstances() {
   for (const j of all.junk) {
     if (j.broken) continue; // knocked over (breakables.js) until the tile is rebuilt or it respawns
     const far = (PROP_FAR[j.kind] || 200) * propScale; if ((j.x - instAt.x) ** 2 + (j.z - instAt.z) ** 2 > far * far) continue;
-    const kind = j.kind === 'hedge' && treesReady() ? 'g_hedge' : lod(j) ? j.kind + '_far' : j.kind; let a = byKind.get(kind); if (!a) byKind.set(kind, a = []); a.push(j);
+    if (j.kind === 'shrub' && !treesReady()) continue;
+    const kind = j.kind === 'shrub' ? 'g_shrub' : j.kind === 'hedge' && treesReady() ? 'g_hedge' : lod(j) ? j.kind + '_far' : j.kind; let a = byKind.get(kind); if (!a) byKind.set(kind, a = []); a.push(j);
   }
   for (const name of Object.keys(inst)) if (!byKind.has(name) && (PROP_GEO.has(name) || name.startsWith('g_')) && !/_lens$|^streetlight(_far)?$/.test(name)) inst[name].count = 0;
   for (const [kind, list] of byKind) {

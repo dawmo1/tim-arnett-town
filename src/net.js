@@ -383,7 +383,8 @@ export function startPlaying() {
   setTimeout(() => probeRules().then(probeP2), 4000); // (which rules are published: rate stamps, contract kill stamps)
   slStop?.(); slStop = null;
   if (net.online && !activeTimer) { stampActive(); activeTimer = setInterval(stampActive, 60000); }
-  if (net.online && meRef) M.set(M.child(meRef, 'j'), M.serverTimestamp());
+  const stampJoin = (n) => M.set(M.child(meRef, 'j'), M.serverTimestamp()).catch(() => { if (n > 0) setTimeout(() => { if (net.online && meRef) stampJoin(n - 1); }, 3000); }); // (refused while our record is being put back)
+  if (net.online && meRef) stampJoin(3);
   else if (net.players[net.uid]) net.players[net.uid].j = 0;
 }
 const setMine = (k, val) => {

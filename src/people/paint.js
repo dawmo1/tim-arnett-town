@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 // the tattoo designs by L[17] (the shop's names; 0 = none)
-export const TATTOOS = ['None', 'Arm sleeves', 'Anchors', 'Chest eagle', 'Roses', 'Tribal bands', 'QC across the back', 'Swallows', 'Corn vine', 'Skulls'];
+export const TATTOOS = ['None', 'Arm sleeves', 'Anchors', 'Eagles', 'Roses', 'Tribal bands', 'QC lettering', 'Swallows', 'Corn vine', 'Skulls'];
 const S = 256;
 let g, ox = 0;
 const rnd = mulberry(1234);

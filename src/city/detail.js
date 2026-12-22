@@ -466,7 +466,8 @@ export function regionPlaces(t, X) {
     const h = p.h ?? faceRoad(px, pz).h + Math.PI, at = (r, o = {}) => placeOff(px, pz, r, o);
     switch (p.kind) {
       case 'prop': { const q = at(PROP_R[p.prop] ?? 0.4); if (q) junk.push({ kind: p.prop, x: q.x, z: q.z, y: terrainHeight(q.x, q.z), h, s: p.scale || 1, placed: true }); break; }
-      case 'tree': { const q = at(0.5); if (q) trees.push({ x: q.x, z: q.z, y: terrainHeight(q.x, q.z), kind: p.tree ?? 0, s: p.scale || 1, seed: hash(q.x * 3.1 + q.z) }); break; }
+      case 'shrub': junk.push({ kind: 'shrub', x: px, z: pz, y: terrainHeight(px, pz), h: hash(px * 5.3 + pz) * 6.28, s: p.scale || 1, placed: true }); break; // (plants.js's; geneseo-plants.js)
+      case 'tree': { const q = p.exact ? { x: px, z: pz } : at(0.5); if (q) trees.push({ x: q.x, z: q.z, y: terrainHeight(q.x, q.z), kind: p.tree ?? 0, s: p.scale || 1, seed: hash(q.x * 3.1 + q.z) }); break; }
       case 'light': { const q = at(0.2); if (q) lights.push({ x: q.x, z: q.z, y: terrainHeight(q.x, q.z), h, placed: true }); break; }
       case 'sign': { // a post with a text panel: style 'street' (green blade), 'shop', 'pole' (big lit pylon face)
         const q = at(0.2); if (!q) break;

@@ -4,6 +4,7 @@
 // Coordinates are game metres (tools/map-config.mjs project()), mostly from OSM nodes/ways (ids in the notes).
 const E = Math.PI / 2, W = -Math.PI / 2, N = Math.PI, S = 0; // headings: the way a sign/mural faces
 
+import { HOUSE_PLANTS } from './geneseo-plants.js';
 export default {
   id: 'geneseo',
   name: 'Geneseo',
@@ -21,6 +22,7 @@ export default {
     { match: 707598411, name: 'Central Theatre' }, // 111 N State: renamed from the (New) Geneseo Theatre (1924)
   ],
   places: [
+    ...Object.values(HOUSE_PLANTS).flat(), // the yards of the houses in models: (tools/strip-trees.mjs)
     // ---- City Park (OSM ways 276742730 north block, 267003401 south block) and the State St boulevard
     { kind: 'sign', x: 35090, z: 8079, h: N, text: 'GENESEO CITY PARK', style: 'shop', w: 2.8 },
     { kind: 'sign', x: 35100, z: 8352, h: S, text: 'GENESEO CITY PARK', style: 'shop', w: 2.8 },

@@ -494,7 +494,7 @@ function decals2() {
   const word = (t, x, y, w, h, bg, fg, font, k = 0.62) => { g.fillStyle = bg; g.fillRect(x, y, w, h); g.fillStyle = fg; g.font = `${font} ${h * k}px Arial Black, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + w / 2, y + h / 2 + h * 0.04, w * 0.94); };
   word('SCHOOL BUS', ...R(0, 0.875, 1, 1), '#f0b21a', '#111', '900');
   word('SHERIFF', ...R(0, 0.75, 1, 0.875), '#284a2c', '#e8c35a', '900');
-  word('PDQ PARCEL', ...R(0, 0.625, 1, 0.75), '#5a3b22', '#f0c419', 'italic 900');
+  word('PDQ PARCEL', ...R(0, 0.625, 1, 0.75), '#eab317', '#3d2614', 'italic 900');
   word('Mr. Scoops', ...R(0, 0.5, 0.5, 0.625), '#f7c6d9', '#c2185b', 'italic 900', 0.55);
   let [x, y, w, h] = R(0.5, 0.5, 0.75, 0.625); // the menu board: a cone, a popsicle and prices
   g.fillStyle = '#bfe3f5'; g.fillRect(x, y, w, h);

@@ -1,7 +1,7 @@
 // Barber shops and tattoo parlours (Phase 10, ACT-24): on the real shops' spots; the shop inside is a room under its door (interiors.js, fitsalon.js) (economy.js FIXED,
 // kinds 'barber' and 'tattoo'; independent shops keep their names, the chain is a parody). The barber cuts hair, trims
 // beards and dyes; the parlour inks one of the designs painted in people/paint.js (TATTOOS: the look's slot 17 holds the
-// design, so it rides the look array everyone already syncs, no new field). Tattoos show where the outfit leaves skin
+// design, so it rides the look array everyone already syncs, no new field). The ink is on the arms: it shows where the outfit leaves skin
 // bare. Flynn is 17 in story mode: the parlour turns him away.
 import { TATTOOS } from '../people/paint.js';
 import { HAIRS, BEARDS } from '../people/looks.js';
@@ -16,7 +16,7 @@ const HAIR_N = { short: 'Short', crew: 'Crew cut', buzz: 'Buzz cut', curly: 'Cur
 const BEARD_N = { full: 'Full beard', goatee: 'Goatee', mustache: 'Mustache', chinstrap: 'Chin strap', boxed: 'Short beard' };
 const DYES = [['Black', 0], ['Dark brown', 1], ['Brown', 3], ['Auburn', 4], ['Blonde', 6], ['Grey', 7], ['Pink', 10], ['Blue', 11]];
 const TAT_PRICE = [0, 120, 150, 400, 180, 220, 350, 260, 300, 240];
-const TAT_SUB = ['', 'Both arms', 'Both forearms', 'Across the chest', 'Both upper arms', 'Both arms', 'Across the shoulders, back', 'On the chest', 'Down the right arm', 'Both forearms'];
+const TAT_SUB = ['', 'Shoulder to wrist', 'Upper arm and forearm', 'Upper arms', 'Upper arm and forearm', 'Round both arms', 'Upper arms', 'Upper arm and forearm', 'Winds all the way down', 'Upper arm and forearm'];
 
 // the counter's menu rows (main.js useStore opens them with openShop / clothesMenu): { label, sub, price, slot, buy }
 // look() gives a copy of the current look array, set(l) applies one (main.js setLook)
@@ -30,7 +30,7 @@ export function items(kind, look, set) {
     put('Beard: Clean shave', 10, 16, 0);
   } else {
     if (STORY) return [{ label: 'You have to be 18 for a tattoo', price: 0, ok: () => false, buy: () => {} }];
-    for (let i = 1; i < TATTOOS.length; i++) put(`Tattoo: ${TATTOOS[i]}`, TAT_PRICE[i] || 200, 17, i, `${TAT_SUB[i]} · shows on bare skin`);
+    for (let i = 1; i < TATTOOS.length; i++) put(`Tattoo: ${TATTOOS[i]}`, TAT_PRICE[i] || 200, 17, i, `Both arms · ${TAT_SUB[i].toLowerCase()} · shows with bare arms`);
     put('Laser tattoo removal', 60, 17, 0);
   }
   return out;
