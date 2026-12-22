@@ -22,7 +22,7 @@ function lightMat() {
   return (lightM ||= new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 }, k: { value: 0 }, px: { value: 500 }, far: { value: 1500 } },
     vertexShader: `attribute vec4 lamp; attribute vec2 kind; uniform float t, k, px, far; varying vec3 c;
-      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vec4 v = viewMatrix * w; gl_Position = projectionMatrix * v; float d = max(1.0, -v.z); vec3 q = cameraPosition - w.xyz; float flat_ = length(q.xz);
+      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vec4 v = viewMatrix * w; float d = max(1.0, -v.z); gl_Position = projectionMatrix * vec4(v.xyz * (1.0 - min(0.06, 5.0 / d)), 1.0); vec3 q = cameraPosition - w.xyz; float flat_ = length(q.xz);
         c = lamp.rgb; float n = k, id = kind.x; vec2 dir = vec2(sin(kind.y), cos(kind.y)); float face = dot(q.xz / max(flat_, 0.01), dir);
         if (id > 3.5 && id < 7.5) { float el = degrees(atan(q.y, flat_)), lim = 3.5 - (id - 4.0) * 0.33; c = el > lim ? vec3(1.0, 0.97, 0.9) : vec3(1.0, 0.05, 0.03); n = max(k, 0.55) * smoothstep(0.75, 0.95, face); } // the PAPI: white from above its beam, red from under it
         else if (id == 3.0) { c = face > 0.0 ? vec3(0.08, 1.0, 0.35) : vec3(1.0, 0.04, 0.03); } // green to land over, red at the far end
