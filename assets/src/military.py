@@ -28,7 +28,7 @@ MAT.update({
     'jet_glass': mat('jet_glass', lin('#3b3424'), 0.06, 0.6),
     'jet_metal': mat('jet_metal', lin('#6d6a64'), 0.32, 0.9),
     'jet_black': mat('jet_black', lin('#121314'), 0.8),
-    'jet_white': mat('jet_white', lin('#e8e8e4'), 0.45),
+    'jet_white': mat('jet_white', lin('#b4b6b3'), 0.5),
     'jet_flame': mat('jet_flame', (1.0, 0.45, 0.08), 0.5, 0.0, emit=(1.0, 0.5, 0.12)),
     # tank: army green, darker track guards and grilles, steel, rubber
     'tank_paint': mat('tank_paint', lin('#5b6239'), 0.72, 0.1),

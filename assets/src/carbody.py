@@ -844,7 +844,8 @@ def spin(M, c, ax, prof, n, mats, part, both=True, up=(0, 0, 1)):
 
 def grid_s(B, lo):
     """places round the wrap for its grid: every 13 cm on the flat, closer round the corners"""
-    out, a, mx, da = [0.0], 0.0, (0.5 if lo else 0.13), math.radians(24 if lo else 9.3)
+    big = B.S['L'] > 5.6 or B.S.get('cargo') or B.S.get('heavy')  # (long bodies and truck cabs get by with wider steps)
+    out, a, mx, da = [0.0], 0.0, (0.5 if lo else 0.21 if big else 0.14), math.radians(24 if lo else 12 if big else 9.8)
     last = 0
     ang = np.unwrap(np.arctan2(B.NY, B.NX))
     for i in range(1, len(B.g)):
@@ -1473,8 +1474,9 @@ def build_shell(M, S, lo):
                 if x > 0.01 and math.dist((x, y), keep[-1]) > 0.012:
                     keep.append((x, y))
             tl_.append((keep + [(0.0, row[-1][1])], False))
-    xs = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9] if not lo else [0, 0.45]
-    ys = [y_of(S, k / (60 if not lo else 10)) for k in range(61 if not lo else 11)]
+    xs = [0, 0.13, 0.26, 0.39, 0.52, 0.65, 0.78, 0.9] if not lo else [0, 0.45]
+    ny = 10 if lo else 46
+    ys = [y_of(S, k / ny) for k in range(ny + 1)]
     if not lo:
         ys = merge(ys, [sg_ * (L / 2 - d) for d in (0.065, 0.095, 0.125, 0.165, 0.21, 0.26) for sg_ in (1, -1)], 0.022)
     mesh_sheet(M, B.top, 't', dm2, xs, ys, tl_, tcl, lambda x, y: True, lo)

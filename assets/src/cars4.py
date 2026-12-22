@@ -128,7 +128,7 @@ def build_mudcat(key):
     fl, rl, r, tr = -1.6, 1.7, 0.47, 1.84
     HW = 1.09
     D1, D2 = (-0.46, 0.3), (0.32, 1.12)  # front, rear door
-    Mh, Ml = Mesh(), Mesh()
+    Mh, Ml = Mesh(), Mesh(True)
 
     def hood_sec(zb, zs, zh, zc):
         return [(HW, zb), (HW, zs), (0.99, zh), (0.55, zc - 0.006), (0, zc), (-0.55, zc - 0.006), (-0.99, zh), (-HW, zs), (-HW, zb)]
@@ -314,7 +314,7 @@ def build_packmule(key):
     cy0, cy1 = -1.55, -0.12  # cab
     by0, by1 = 0.25, 3.36  # bed
     BW = 1.22
-    Mh, Ml = Mesh(), Mesh()
+    Mh, Ml = Mesh(), Mesh(True)
 
     def canvas_sec(sag):
         return [(BW, 1.88), (BW, 2.5 + sag * 0.2), (1.16, 2.68 + sag * 0.5), (0.95, 2.8 + sag * 0.8), (0.5, 2.86 + sag), (0, 2.88 + sag),
@@ -530,7 +530,7 @@ RH_TR = (-0.36, 7.55, 3.55)
 def build_riverhawk(key):
     root = new_root(key)
     yN, yT = -7.0, 8.0
-    Mh, Ml = Mesh(), Mesh()
+    Mh, Ml = Mesh(), Mesh(True)
     # fuselage stations: y, half width, belly, top, squareness (1 round .. 0.3 boxy)
     ST = [(-7.0, 0.1, 1.06, 1.34, 0.8), (-6.9, 0.42, 0.9, 1.6, 0.65), (-6.6, 0.72, 0.75, 1.86, 0.55), (-6.1, 0.95, 0.65, 2.16, 0.45),
           (-5.5, 1.08, 0.6, 2.42, 0.38), (-4.8, 1.16, 0.57, 2.54, 0.32), (-4.5, 1.18, 0.56, 2.55, 0.3), (-1.2, 1.18, 0.56, 2.55, 0.3), (-0.4, 1.1, 0.7, 2.52, 0.36),

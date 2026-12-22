@@ -118,7 +118,7 @@ const M = (c) => { if (!mats.has(c)) mats.set(c, new THREE.MeshStandardMaterial(
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const WHEEL = new THREE.CylinderGeometry(0.3, 0.3, 0.18, 10).rotateZ(Math.PI / 2);
 // Blender planes (assets/models/planes.glb, listed in assets/manifest.json as 'planes'): a root node whose name
-// contains 'duster' or 'cessna', nose toward +z, wheels at y = 0, the propeller a child named '*prop*'.
+// contains 'duster' or 'cessna', nose toward +z, wheels at y = 0, the propeller a child named '*prop*' (assets/src/planes.py).
 function fromGlb(T) {
   const g = gltf('planes'); if (!g) return null;
   let src = null;
@@ -134,6 +134,9 @@ export function planeMesh(T, color) {
   if (model) {
     body.add(model);
     model.traverse((o) => { if (o.isMesh) o.castShadow = true; if (!prop && o.name && o.name.toLowerCase().includes('prop')) prop = o; });
+    // past 110 m the plain body stands in for the detailed one
+    const hi = model.children.find((o) => /_hi$/.test(o.name)), lo = model.children.find((o) => /_lo$/.test(o.name));
+    if (hi && lo) { const L = new THREE.LOD(); L.addLevel(hi, 0); L.addLevel(lo, 110); model.add(L); }
   } else {
     const bx = (c, sx, sy, sz, x, y, z, m) => { const k = new THREE.Mesh(BOX, m || M(c)); k.scale.set(sx, sy, sz); k.position.set(x, y, z); k.castShadow = true; body.add(k); return k; };
     const trim = T.duster ? 0x1b1b1b : 0x1f4e9a, L = T.len;
