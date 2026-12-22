@@ -32,6 +32,9 @@ import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { stores } from './economy.js';
 import { addLoot, gained } from './robloot.js';
 import { angDiff } from './util.js';
+import { Fit, seed } from './fit.js';
+import * as fr from './fitrob.js';
+import { guitar } from './fitbiz.js';
 
 let ctx = null;
 export function initRobbery(c) { ctx = c; }
@@ -88,19 +91,8 @@ const GIVEUP = ['Okay! Okay! I give up!', "Don't shoot! Take it!", 'Forget it, t
 // ---------- room fit-out: cameras, the safe, jewellery cases ----------
 const M = {};
 function mats() {
-  if (M.cam) return M;
-  M.cam = new THREE.MeshStandardMaterial({ color: 0xdedede, roughness: 0.5, metalness: 0.3 });
-  M.lens = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2, metalness: 0.6 });
+  if (M.led) return M;
   M.led = new THREE.MeshBasicMaterial({ color: 0xff2020 }); M.off = new THREE.MeshBasicMaterial({ color: 0x220808 });
-  M.safe = new THREE.MeshStandardMaterial({ color: 0x3f4448, roughness: 0.45, metalness: 0.7 });
-  M.dial = new THREE.MeshStandardMaterial({ color: 0xc9c9c9, roughness: 0.3, metalness: 0.9 });
-  M.wood = new THREE.MeshStandardMaterial({ color: 0x2c1d14, roughness: 0.6 });
-  M.glass = new THREE.MeshStandardMaterial({ color: 0xbfe3f0, transparent: true, opacity: 0.25, roughness: 0.05, metalness: 0.5, depthWrite: false });
-  M.velvet = new THREE.MeshStandardMaterial({ color: 0x1b1f4a, roughness: 0.9 });
-  M.gold = new THREE.MeshStandardMaterial({ color: 0xe8c45a, roughness: 0.25, metalness: 0.9, emissive: 0x3a2a00 });
-  M.gem = new THREE.MeshStandardMaterial({ color: 0xbfefff, roughness: 0.05, metalness: 0.2, emissive: 0x2a5a6a });
-  M.sign = new THREE.MeshBasicMaterial({ color: 0x8b1a1a });
-  M.guitar = new THREE.MeshStandardMaterial({ color: 0xa0522d, roughness: 0.5 });
   return M;
 }
 const geo = {};
@@ -115,21 +107,21 @@ function dress(R) {
   if (!R.group || R.hall || !robbable(R)) return; // (a walk-in shop inside a region model: the hold-up works, no extras)
   const m = mats(), g = R.group, w = R.w, d = R.d, ch = R.store.inside ? 3.9 : 4.2, sub = subOf(R), boxes = [], owner = `rob_${Math.round(R.x)}_${Math.round(R.z)}`;
   const cb = (lx, lz, hx, hz, h) => { const p = wpos(R, lx, lz); boxes.push(makeBox(p.x, p.z, R.sn, R.cs, hx, hz, R.y - 0.5, h + 0.5)); };
+  const F = new Fit(), rnd = seed(Math.round(R.x * 3 + R.z)), extra = new THREE.Group(); extra.userData.robGeo = true; // (fitrob.js: what's fitted here)
   // two ceiling cameras: one in a back corner over the counter looking at the door, one by the door looking at the counter
   R.cams = [];
   for (const [lx, lz, yaw] of [[-w / 2 + 0.5, d / 2 - 0.5, Math.PI + 0.6], [w / 2 - 0.5, -d / 2 + 0.6, -0.5]]) {
     const c = new THREE.Group(); c.position.set(lx, ch - 0.25, lz); c.rotation.y = yaw; g.add(c);
-    bx(c, m.cam, 0.08, 0.25, 0.08, 0, 0.1, 0, 'cmount'); const body = bx(c, m.cam, 0.18, 0.16, 0.36, 0, -0.06, 0.12, 'cbody'); body.rotation.x = 0.35;
-    bx(c, m.lens, 0.12, 0.1, 0.03, 0, -0.13, 0.31, 'clens'); const led = bx(c, m.led, 0.03, 0.03, 0.03, 0.06, -0.01, 0.3, 'cled');
+    c.userData.robGeo = true; const body = new THREE.Group(); body.rotation.x = 0.35; c.add(body); const F1 = new Fit(), F2 = new Fit(); fr.camMount(F1); F1.done(c); fr.cam(F2); F2.done(body);
+    const led = bx(body, m.led, 0.012, 0.012, 0.006, 0.045, -0.02, 0.255, 'cled');
     const p = wpos(R, lx, lz);
     R.cams.push({ g: c, body, led, x: p.x, y: R.y + ch - 0.32, z: p.z, dead: false });
   }
   // the back-office safe (gas stations, pawn shops): in the back corner behind a STAFF ONLY partition
   if (SUB[sub].safe) {
     const lx = -w / 2 + 0.75, lz = d / 2 - 0.8;
-    bx(g, m.safe, 0.9, 1.1, 0.8, lx, 0.55, lz, 'safe'); const dial = bx(g, m.dial, 0.16, 0.16, 0.05, lx + 0.12, 0.7, lz - 0.42, 'sdial');
-    const door = bx(g, m.safe, 0.06, 0.95, 0.66, lx + 0.47, 0.55, lz, 'sdoor');
-    bx(g, m.wood, 0.12, 2.4, 1.6, -w / 2 + 1.9, 1.2, d / 2 - 0.8, 'part'); bx(g, m.sign, 0.02, 0.22, 0.7, -w / 2 + 1.97, 1.9, d / 2 - 0.8, 'psign');
+    fr.safeBody(F, lx, lz); fr.partition(F, -w / 2 + 1.9, d / 2 - 0.8, 'staffonly');
+    const door = fr.safeDoor(); door.position.set(lx + 0.47, 0.61, lz + 0.34); extra.add(door); const dial = fr.safeDial(); dial.position.set(0.055, 0.14, -0.34); door.add(dial);
     cb(lx, lz, 0.45, 0.4, 1.1); cb(-w / 2 + 1.9, d / 2 - 0.8, 0.06, 0.8, 2.4);
     const p = wpos(R, lx + 0.9, lz); // (where you kneel at it: in front of the door side)
     R.safe = { x: p.x, z: p.z, dial, door, key: placeKey(R.store.x, R.store.z, 's'), open: cdLeft(placeKey(R.store.x, R.store.z, 's')) > 0 };
@@ -142,20 +134,20 @@ function dress(R) {
     const key = placeKey(R.store.x, R.store.z, 'c'), done = cdLeft(key) > 0;
     for (const [lx, lz] of spots) {
       const rot = sub === 'pawn' ? Math.PI / 2 : 0, sx = 1.7, sz = 0.75;
-      const cg = new THREE.Group(); cg.position.set(lx, 0, lz); cg.rotation.y = rot; g.add(cg);
-      bx(cg, m.wood, sx, 0.9, sz, 0, 0.45, 0, 'cbase'); bx(cg, m.velvet, sx - 0.1, 0.03, sz - 0.1, 0, 0.92, 0, 'cvel');
-      const items = new THREE.Group(); cg.add(items);
-      for (let i = 0; i < 5; i++) { bx(items, i % 2 ? m.gem : m.gold, 0.1, 0.06, 0.1, -0.6 + i * 0.3, 0.97, (i % 2 ? 0.12 : -0.1), 'gem'); }
-      const glass = bx(cg, m.glass, sx, 0.38, sz, 0, 1.13, 0, 'cglass');
+      const cg = new THREE.Group(); cg.position.set(lx, 0, lz); cg.rotation.y = rot; extra.add(cg);
+      F.at(lx, lz, rot, () => fr.caseBase(F, sx, sz, sub === 'pawn')); const items = fr.caseItems(rnd, sx, sz), glass = fr.caseGlass(sx, sz, sub === 'pawn'); cg.add(items, glass);
       cb(lx, lz, rot ? sz / 2 : sx / 2, rot ? sx / 2 : sz / 2, 1.3);
       const p = wpos(R, lx, lz);
       R.cases.push({ x: p.x, z: p.z, y: R.y + 1.1, lx, lz, rot, glass, items, broken: done, taken: done });
       if (done) { glass.visible = false; items.visible = false; }
     }
-    if (sub === 'pawn') for (let i = 0; i < 4; i++) { const gt = bx(g, m.guitar, 0.4, 1.0, 0.08, -2 + i * 1.3, 2.2, d / 2 - 0.25, 'guitar'); gt.rotation.z = 0.1 * (i - 1.5); }
+    if (sub === 'pawn') for (let i = 0; i < 5; i++) F.at(-2 + i * 0.8, d / 2 - 0.15, Math.PI, () => guitar(F, 2.35, [0xc0392b, 0x8a5a2c, 0xd4a017, 0x5a3420, 0x2a5fa8][i], i % 2 === 0));
   }
+  F.done(extra); g.add(extra);
   if (boxes.length) { addBoxes(owner, boxes); R.robOwner = owner; const prev = R.onLeave; R.onLeave = () => { removeBoxes(owner); prev?.(); }; R.robBoxes = owner; }
 }
+
+export const lookDress = dress; // (tools/look-check.cjs)
 
 // ---------- state ----------
 let lastR = null, dial = null, lookFor = null;
@@ -170,7 +162,7 @@ function leftRoom(R) {
   if (H && H.phase === 1) { if (!H.alarm && H.bar > 0.08) alarm(R, true); R.hu = null; }
   else if (H && H.phase === 2 && !H.alarm) { alarm(R, true); }
   R.clerkPose = null;
-  if (R.robBoxes && !R.under) { removeBoxes(R.robBoxes); R.robBoxes = null; R.dressed = false; for (const o of [...(R.group?.children || [])]) if (o.userData.robGeo || o.children?.some((c) => c.userData.robGeo)) R.group.remove(o); R.cams = null; R.safe = null; R.cases = null; } // (a storefront you walk out of keeps standing: its extras come back when you're in it again)
+  if (R.robBoxes && !R.under) { removeBoxes(R.robBoxes); R.robBoxes = null; R.dressed = false; for (const o of [...(R.group?.children || [])]) if (o.userData.robGeo || o.children?.some((c) => c.userData.robGeo)) { R.group.remove(o); o.traverse((q) => { if (q.userData.fit) q.geometry.dispose(); }); } R.cams = null; R.safe = null; R.cases = null; } // (a storefront you walk out of keeps standing: its extras come back when you're in it again)
 }
 function enteredRoom(R) {
   const st = R.store;

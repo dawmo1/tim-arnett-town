@@ -16,6 +16,7 @@ import { furnish, BRANDS } from './furnstore.js';
 import { Fit, warmFit, seed } from './fit.js';
 import * as fs from './fitshop.js';
 import * as fc from './fitcasino.js';
+import { barberRoom, inkRoom } from './fitsalon.js';
 import * as fb from './fitbiz.js';
 import { mergeStatic, dropStatic } from './city/kit.js';
 import { setAudioRoom } from './sound.js';
@@ -43,7 +44,7 @@ const sign = (g, text, w, h, x, y, z, ry, bg, fg) => {
   let px = H * 0.66; const F = (n) => `900 ${n}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`; q.font = F(px); const m = q.measureText(text).width; if (m > 700) q.font = F((px = (px * 700) / m)); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = 'rgba(0,0,0,.5)'; q.fillText(text, 384 + px * 0.05, H / 2 + px * 0.09); q.fillStyle = fg; q.fillText(text, 384, H / 2 + px * 0.04);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t })); o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o;
 };
-const SIZES = { casino: [40, 30], cologne: [14, 12], rob: [16, 12] }; // (cologne: Eau Bro, story mode's cologne shop at SouthPark Mall)
+const SIZES = { casino: [40, 30], cologne: [14, 12], rob: [16, 12], barber: [9.6, 9], tattoo: [9.6, 9] }; // (cologne: Eau Bro, story mode's cologne shop at SouthPark Mall)
 // shared materials (cached so building and removing shops doesn't leak them)
 const basics = new Map(), basic = (c) => basics.get(c) || basics.set(c, new THREE.MeshBasicMaterial({ color: c })).get(c);
 const GLASS = new THREE.MeshStandardMaterial({ color: 0x9fc6d8, transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0.6, depthWrite: false });
@@ -148,6 +149,8 @@ const STYLE = {
   furniture: { floor: ['concrete', 0xc9c5bc], wall: ['plaster', 0xf2efe8], ceil: ['plaster', 0x3a3c40], base: ['wood', 0x2b2b2e], amb: 0.52 },
   cologne: { floor: ['marbleDark', null], wall: ['plaster', 0x2f2a34], ceil: ['plaster', 0x1d1a20], base: ['steel', 0xd9b45a], crown: ['steel', 0xd9b45a], amb: 0.45, gain: 1.15 },
   bar: { floor: ['planks', 0x7a5236], wall: ['brickOld', null], ceil: ['planks', 0x4a3324], dado: [1.15, 'planks', 0x54301c, undefined, ['wood', 0x3a1f12]], base: ['wood', 0x2a170d], amb: 0.42, gain: 1.05 },
+  barber: { floor: ['woodFloor', 0x7c5e42], wall: ['plaster', 0xd9d2c0], ceil: ['ceiling', null], dado: [1.05, 'tileSmall', 0x2c5a4a, undefined, ['wood', 0x3a2418]], base: ['wood', 0x3a2418], amb: 0.5 },
+  tattoo: { floor: ['concrete', 0x5a5c62], wall: { all: ['plaster', 0x3a3a42], w: ['brickOld', null] }, ceil: ['plaster', 0x26262c], base: ['powder', 0x111113], amb: 0.5, gain: 1.1 },
   casino: { wall: ['plaster', 0x5a1a2c], ceil: ['plaster', 0x23101a], dado: [1.2, 'wood', 0x4a2616, undefined, ['steel', 0xd9b45a]], base: ['steel', 0xd9b45a], crown: ['steel', 0xd9b45a], amb: 0.5 },
   biz: { floor: ['concrete', null], wall: ['plaster', 0xd8d4ca], base: ['rubber', 0x2a2c30], amb: 0.52 },
 };
@@ -323,7 +326,13 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     else if (kind === 'guns') gunShop(I, store, w, d, rnd, S, solid, cxx, cL, back, sign, g);
     else if (kind === 'clothes') clothesShop(I, store, w, d, rnd, S, solid, cxx, cL, back, sign, g, person);
   }
-  if (kind === 'rob' || kind === 'guns' || kind === 'clothes') { /* (fitted above) */
+  if (kind === 'barber' || kind === 'tattoo') { // a small counter at the back right with whoever's cutting or inking behind it
+    const ink = kind === 'tattoo', S = (x, z, ry, fn) => I.at(x, z, ry, fn), cx = 1.9, cz = d / 2 - 1.75;
+    S(cx, cz, Math.PI, () => { if (ink) { fs.gunCase(I, 2.4, { names: [], wood: 0x1b1b1f }); for (let i = 0; i < 9; i++) for (const q of [0.12, -0.12]) I.geo(new THREE.TorusGeometry(0.012 + (i % 3) * 0.005, 0.003, 5, 14), -0.95 + i * 0.235, 0.62, q, 'steel', i % 2 ? 0xe8c45a : 0xe4e8ec); } else fs.counter(I, 2.4, { d: 0.7, front: ['wood', 0x4a2e1c], top: ['marble', null], panel: ['wood', 0x5e3c26] }); fs.till(I, 0.75, 1.055, 0); });
+    solid(cx, cz, 1.2, 0.4, 1.1); clerk = person(ink ? [0xd9a47c, 0x17171a, 0x1b1b1f, 0x1a1210, 8] : [0xc68642, 0xf2f2f2, 0x263238, 0x1a1210, 8], cx, d / 2 - 0.85, Math.PI, 'stand');
+    counter = { x: wx(cx, cz - 0.85), z: wz(cx, cz - 0.85), seg: [cx - 1.0, cx + 1.0, cz - 0.9] };
+    if (ink) { inkRoom(I, w, d, rnd, S, solid); neon(g, 'TATTOO', '#ff2a4a', 2.0, 1.9, 3.15, d / 2 - 0.17, Math.PI); } else barberRoom(I, w, d, rnd, S, solid);
+  } else if (kind === 'rob' || kind === 'guns' || kind === 'clothes') { /* (fitted above) */
   } else if (kind === 'cologne') { // Eau Bro: lit wall shelves of cologne all round, glass display tables down the middle, gold trim
     const gold = 0xd9b45a, W2 = w / 2, D2 = d / 2;
     const unit = (x, z, ry, L) => I.at(x, z, ry, () => { // a lit wall unit: panelled back, drawers, four gold-edged shelves of bottles

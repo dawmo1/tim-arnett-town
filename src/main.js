@@ -4281,6 +4281,7 @@ function useStore() {
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { const name = interior.room.store.name; setGunStore(name); openShop(name, gunShopItems(), gunShopItems); return true; }
     if (canBuyAtCounter()) { const basic = () => [...story.counterItems(), ...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openClothes(interior.room.store.name); return true; }
+    if (interior.nearCounter(me.x, me.z) && (interior.room.kind === 'barber' || interior.room.kind === 'tattoo')) { const k = interior.room.kind, it = () => salonItems(k, () => normLook(me.look).slice(), setLook); openShop(interior.room.store.name, it(), it); return true; } // (src/activities/salon.js)
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'furniture') { fur.storeMenu(interior.room.store.name); return true; } // (furniture.js)
     return true;
   }
@@ -4300,7 +4301,6 @@ function useStore() {
     else { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(st.name, basic(), basic); }
     return true;
   }
-  if (st.kind === 'barber' || st.kind === 'tattoo') { me.h = Math.atan2(st.x - me.x, st.z - me.z); const it = () => salonItems(st.kind, () => normLook(me.look).slice(), setLook); openShop(st.name, it(), it); return true; } // (src/activities/salon.js)
   if (st.kind === 'casino' || st.story || st.under) { enterRoom(st); return true; } // (story mode's Eau Bro too) other shops are buildings you walk into (interiors.js)
   if (st.kind === 'food') { if (me.hp >= 100) { ui.flashPrompt("You're not hungry"); return true; } if (!payCounter(8, 'Hot dog')) { ui.flashPrompt('A hot dog is $8'); return true; } me.hp = Math.min(100, me.hp + 30); fx.soundCash(); ui.flashPrompt('Hot dog: +30 health'); me.h = Math.atan2(st.x - me.x, st.z - me.z); anim.play('give', 0.55).then('eat', 1.8); return true; }
   if (st.kind === 'meds') { openShop('Hospital Pharmacy', [{ label: 'Full heal', sub: 'Restores full health', price: 60, ok: () => me.hp < 100, buy: () => { me.hp = 100; } }]); return true; }

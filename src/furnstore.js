@@ -25,7 +25,7 @@ const tagOf = (k, oi) => { const c = CATS[catByKey.get(k)], o = c.o[oi]; return 
 export function furnish(g, w, d, store, box, F) {
   const W2 = w / 2, D2 = d / 2, PI = Math.PI, brand = BRANDS[store.name] ? store.name : 'Smashley HomeStore', accent = BRANDS[brand][2], ac = BRANDS[brand][1], K = D.kit(g);
   // the aisle from the door to the counter: carpet with a steel edge, the sets on oak and carpet islands either side
-  F.box(0, 0.006, -1.4, 2.4, 0.012, d - 3.4, 'carpetDeep', 0x4a4e55, { bevel: 0.003 }); for (const s of [-1, 1]) F.box(s * 1.21, 0.007, -1.4, 0.03, 0.014, d - 3.4, 'steel', null, { bevel: 0 });
+  F.box(0, 0.01, -1.4, 2.4, 0.02, d - 3.4, 'carpetDeep', 0x4a4e55, { bevel: 0.003 }); for (const s of [-1, 1]) F.box(s * 1.215, 0.0115, -1.4, 0.03, 0.023, d - 3.4, 'steel', null, { bevel: 0 });
   // an island: its floor, a back panel standing behind it (at local z = -hz) painted, with a skirting and a picture on it
   const island = (x, z, ry, hx, hz, floor, wall, H = 2.35) => F.at(x, z, ry, () => {
     F.box(0, 0.018, 0, hx * 2, 0.036, hz * 2, floor[0], floor[1], { bevel: 0.006 });
@@ -33,7 +33,7 @@ export function furnish(g, w, d, store, box, F) {
   });
   // a price tag on a little stand: lines of text
   const tag = (x, z, ry, lines) => {
-    F.at(x, z, ry, () => F.cyl(0, 0.045, 0, 0.13, 0.02, 'steel', 0x3a3d42, { seg: 22 }).cyl(0, 0.48, 0, 0.012, 0.86, 'steel', 0x3a3d42, { seg: 8 }).box(0, 0.98, 0, 0.5, 0.31, 0.02, 'powder', 0x2a2c31, { rx: -0.3, bevel: 0.006 }));
+    F.at(x, z, ry, () => F.cyl(0, 0.032, 0, 0.13, 0.06, 'steel', 0x3a3d42, { seg: 22 }).cyl(0, 0.48, 0, 0.012, 0.86, 'steel', 0x3a3d42, { seg: 8 }).box(0, 0.98, 0, 0.5, 0.31, 0.02, 'powder', 0x2a2c31, { rx: -0.3, bevel: 0.006 }));
     const o = new THREE.Group(); o.position.set(x, 0, z); o.rotation.y = ry; g.add(o); const t = K.plane(0.46, 0.276, 0, 0.984, 0.0145, 0, D.signMat(`ftag_${lines.join('_')}`, lines, '#ffffff', '#1b1b1b', 200, 120, false, '900 26px Arial'), o); t.rotation.x = -0.3;
   };
   const pic = (x, y, z, ry, wd, h, k) => { const o = new THREE.Group(); o.position.set(x, 0, z); o.rotation.y = ry; g.add(o); D.framed(D.kit(o), wd, h, 0, y, 0, 0, k, 0x1b1b1b); };
@@ -53,7 +53,7 @@ export function furnish(g, w, d, store, box, F) {
     F.box(cx, 0.018, cz - 0.25, 6.0, 0.036, 3.5, 'carpetDeep', 0xc9bda8, { bevel: 0.005 }).box(cx, 1.3, D2 - 0.17, 6.0, 2.6, 0.05, 'plaster', 0x5a6a80, { bevel: 0 }); for (let i = 0; i < 7; i++) F.box(cx - 2.7 + i * 0.9, 1.3, D2 - 0.21, 0.05, 2.5, 0.03, 'wood', 0x66788e, { bevel: 0.006 }); F.box(cx, 2.62, D2 - 0.2, 6.05, 0.06, 0.1, 'wood', 0xf0ece2);
     F.at(cx, cz, PI, () => fs.bed(F, wb, 0x23405c, 0x2a3c58, 0xf4f1ea), 0.036); for (const s of [-1, 1]) F.at(cx + s * (wb / 2 + 0.36), cz + l / 2 - 0.3, PI, () => { fs.nightstand(F, 0, 0, 0x5a3a26); fs.tableLamp(F, 0, 0.56, 0); }, 0.036);
     box(cx, cz, wb / 2 + 0.7, l / 2, 0.8); F.at(-W2 + 0.55, 1.0, PI / 2, () => fs.wardrobe(F, 1.6, 2.2, 0.6, 0xeae5da)); box(-W2 + 0.6, 1.0, 0.3, 0.8, 2.2); // a wardrobe on the side wall
-    F.at(cx + 2.5, cz + 0.7, PI, () => fs.floorMirror(F, 0x5a3a26), 0.036); F.at(cx - 2.3, cz - 0.9, PI * 0.75, () => fs.armchair(F, 0xb9826a), 0.036); box(cx - 2.3, cz - 0.9, 0.36, 0.36, 0.8);
+    F.at(cx + 2.5, cz + 0.7, PI, () => fs.floorMirror(F, 0x5a3a26), 0.012); F.at(cx - 2.3, cz - 0.9, PI * 0.75, () => fs.armchair(F, 0xb9826a), 0.036); box(cx - 2.3, cz - 0.9, 0.36, 0.36, 0.8);
     tag(cx + 1.8, cz - 1.6, PI, tagOf('bed', 3)); spots(cx, cz - 0.3, 3, 1.8);
   }
   // ---- a dining set and a kitchen run, front right ----
