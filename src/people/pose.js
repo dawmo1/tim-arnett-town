@@ -1386,7 +1386,7 @@ export function animate(ch, dt, st) {
   if (ch.blendFrom?.on) blendIn(ch, dt);
 }
 // acts that go into, out of or stay in a seat (their feet are checked, not the seat)
-const SEATING = new Set(['swingSit', 'carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'carIn', 'carOut', 'carShut', 'carTake', 'yanked', 'sit', 'stool']);
+const SEATING = new Set(['carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'carIn', 'carOut', 'carShut', 'carTake', 'yanked', 'sit', 'stool']);
 // acts done standing or getting up off the ground (the others: in a car seat, on a chair or a stool)
 const GROUNDED = new Set(['dodgeL', 'dodgeR', 'dodgeB', 'counter', 'takedown', 'takenDown', 'getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts', 'bowl', 'dartThrow', 'cueStand', 'batUp', 'batSwing', 'putt', 'skee', 'hoop', 'axethrow', 'mallet', 'joystick', 'claw']);
 // how far each contact point's surface is from its joint (m): the sole under the ankle, the kneecap, the seat, the palm
