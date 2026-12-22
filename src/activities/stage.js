@@ -43,7 +43,7 @@ export function hand(both = false) {
   if (both) { b.handL.getWorldPosition(hv); return [(o[0] + hv.x) / 2, (o[1] + hv.y) / 2, (o[2] + hv.z) / 2]; }
   return o;
 }
-export function shown(on) { const g = C.me().ch.g; if (g) g.visible = on; }
+export function shown(on) { C.me().hidden = !on; } // (main.js keeps you out of sight while it's set)
 export function off(n) { camOff(); anim.stop(n); shown(true); }
 export const pad = () => (gamepad.active() ? gamepad.sticks() : null);
 export const me = () => C.me();

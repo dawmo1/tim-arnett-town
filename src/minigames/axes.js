@@ -1,8 +1,8 @@
 // Axe throwing at Brady Street Axe Co.: five throws each against a regular, rings 5 / 3 / 1, the two green clutch dots 7 on
 // the last throw. Point at the target (your aim sways), hold to draw back and let go: the power sets how far the axe
 // turns, and only one clean turn lands it blade first. The room and an axe's flight are in src/activities/axes.js.
-import { sfx, hiss, tone } from './core.js';
-import { input, hud, wave, stage } from './world.js';
+import { sfx } from './core.js';
+import { input, hud, wave, stage, hiss, tone } from './world.js';
 import { Thrower, TG, REGULARS, hands } from '../activities/axes.js';
 const money = (n) => `$${n.toLocaleString('en-US')}`;
 

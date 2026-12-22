@@ -3,13 +3,16 @@
 // input(ctx): one way to aim and to press for the mouse, a trackpad, the keyboard and a controller:
 //   I.x, I.y = -1..1 where you point (the pointer, or moved by the arrows / WASD / left stick), I.down = held right now,
 //   onPress() / onRelease(secs held). Space, Enter, a click and the controller's A all press.
-import { el } from './core.js';
+import { el, tone as beep, hiss as noise } from './core.js';
 import * as stage from '../activities/stage.js';
 
 export { stage };
+// the machines' own sounds: tone(hz or [from, .., to], secs, wave, volume), hiss(secs, volume, hz from, hz to)
+export const tone = (f, dur, type = 'sine', vol = 0.1) => { const a = Array.isArray(f) ? f[0] : f, b = Array.isArray(f) ? f[f.length - 1] : f; beep(a, dur, { type, vol, slide: b - a }); };
+export const hiss = (dur, vol = 0.1, a = 1000, b = a) => noise(dur, { vol: vol * 1.6, freq: (a + b) / 2, q: 0.8 });
 export function input(ctx, { onPress, onRelease, nudge = 1.1, digital = false } = {}) {
   ctx.root.classList.add('mg-w'); const I = { x: 0, y: 0, down: false, t: 0, keys: new Set(), kx: 0, ky: 0, mouse: false, moved: 0 };
-  const box = ctx.body, set = (e) => { const r = ctx.root.getBoundingClientRect(); I.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1)); I.y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1)); I.mouse = true; I.moved = performance.now(); I.px = e.clientX - r.left; I.py = e.clientY - r.top; };
+  const box = ctx.body, set = (e) => { if (e.type === 'pointermove' && !e.movementX && !e.movementY) return; const r = ctx.root.getBoundingClientRect(); I.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1)); I.y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1)); I.mouse = true; I.moved = performance.now(); I.px = e.clientX - r.left; I.py = e.clientY - r.top; };
   const press = () => { if (I.down || ctx.closed) return; I.down = true; I.t = 0; onPress?.(); }, lift = () => { if (!I.down) return; I.down = false; if (!ctx.closed) onRelease?.(I.t); };
   ctx.root.addEventListener('pointermove', set); box.addEventListener('pointerdown', (e) => { if (e.button) return; set(e); try { box.setPointerCapture(e.pointerId); } catch { /* */ } press(); }); box.addEventListener('pointerup', lift); box.addEventListener('pointercancel', lift);
   const DIR = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };

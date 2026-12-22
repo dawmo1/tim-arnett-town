@@ -1,8 +1,8 @@
 // Levee Hoops: 45 seconds of set shots. Point left and right, hold for power and let go. The rim slides from side to side
 // once the clock is under 25; the last ten seconds count three. Balls fly by src/activities/rolling.js.
 import * as THREE from 'three';
-import { sfx, hiss, tone } from './core.js';
-import { input, hud, wave, rounds, stage } from './world.js';
+import { sfx } from './core.js';
+import { input, hud, wave, rounds, stage, hiss, tone } from './world.js';
 import { HP, hpBall, hpStep } from '../activities/rolling.js';
 import { Batch } from '../matlib.js';
 
@@ -19,7 +19,7 @@ export default function hoops(ctx) {
     key: I.key, keyup: I.keyup,
     frame(dt, t) {
       I.tick(dt); stage.stand(s.x, s.z, s.h, s.y); const ax = I.x * 0.8;
-      stage.camTo(fr.pt(0.62, 2.22, 2.35), fr.pt(-0.08, 1.98, -1.5), dt);
+      stage.camTo(fr.pt(0.42, 2.3, 1.8), fr.pt(-0.04, 2.0, -1.5), dt);
       if (R.on && T > 0) { T -= dt; if (T < 10 && !warned) { warned = 1; H.big('3 POINTS', 'good', 900); tone([880, 0, 1100], 0.3, 'square', 0.04); } if (T <= 0) { T = 0; st = 'idle'; } }
       rx += ((R.on && T > 0 && T < 25 ? Math.sin((25 - T) * 1.5) * 0.17 : 0) - rx) * Math.min(1, dt * 8); net = Math.max(0, net - dt * 4); if (rim) { rim.position.x = rim0 + rx * Math.cos(fr.ry); rim.position.z = o.m.z - rx * Math.sin(fr.ry); rim.scale.y = 1; }
       if (st === 'charge') pw = wave(I.t, 0.85); H.power(st === 'charge' ? pw : null, [0.5, 0.62]);

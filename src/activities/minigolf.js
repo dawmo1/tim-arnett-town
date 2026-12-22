@@ -7,7 +7,7 @@ import { makeCharacter, animateCharacter, disposeCharacter, randomLook } from '.
 import { sky } from '../daynight.js';
 import { surf, Batch } from '../matlib.js';
 import { seed } from '../fit.js';
-import { zone, canvasTex, solid, groundPatch, circle } from './kit.js';
+import { zone, canvasTex, solid, groundPatch } from './kit.js';
 import { frameOf } from './stage.js';
 import { COURSE, HUT, FEE } from './funplaces.js';
 import { HOLES, PAR, gate, pend, wheelA, WHEEL, bale } from './holes.js';
@@ -72,12 +72,12 @@ const LAND = [
 ];
 
 function build(g) {
-  const T = [], movers = [], boxes = [], groups = [], rnd = seed(77), glowM = new THREE.MeshBasicMaterial({ vertexColors: true }), GP = [], GC = [], GI = [], wat = [], col = new THREE.Color(), v = new THREE.Vector3();
+  const T = [], movers = [], boxes = [], groups = [], rnd = seed(77), glowM = new THREE.MeshBasicMaterial({ vertexColors: true }), GP = [], GC = [], GI = [], wat = [], col = new THREE.Color();
   glowM.userData.own = true; G = { groups, movers, tex: T, y: [], water: null };
   const gquad = (F, x, y, z, w, h, ry, c, k = 1) => { const n = GP.length / 3, a = Math.cos(ry), s = Math.sin(ry); col.set(c).multiplyScalar(k); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { GP.push(...F(x + (i * w * a) / 2, y + (j * h) / 2, z - (i * w * s) / 2)); GC.push(col.r, col.g, col.b); } GI.push(n, n + 1, n + 2, n, n + 2, n + 3); };
   const bulbAt = (p, c, r = 0.05) => { const q = new THREE.OctahedronGeometry(r, 1), P = q.attributes.position, n = GP.length / 3; col.set(c); for (let i = 0; i < P.count; i++) { GP.push(P.getX(i) + p[0], P.getY(i) + p[1], P.getZ(i) + p[2]); GC.push(col.r, col.g, col.b); GI.push(n + i); } };
   // every sign on one sheet: 9 tee boards, the landmarks' boards, the big sign, the rules
-  const cells = [], sheet = document.createElement('canvas'); sheet.width = 1024; sheet.height = 1024; const c2 = sheet.getContext('2d'); let sx = 0, sy = 0, sh = 0; const SP = [], SU = [], SI = [];
+  const sheet = document.createElement('canvas'); sheet.width = 1024; sheet.height = 1024; const c2 = sheet.getContext('2d'); let sx = 0, sy = 0, sh = 0; const SP = [], SU = [], SI = [];
   const cell = (w, h, draw) => { if (sx + w > 1024) { sx = 0; sy += sh; sh = 0; } const r = [sx, sy, w, h]; c2.save(); c2.beginPath(); c2.rect(sx, sy, w, h); c2.clip(); c2.translate(sx, sy); draw(c2, w, h); c2.restore(); sx += w; sh = Math.max(sh, h); return r; };
   const squad = (F, r, x, y, z, w, h, ry) => { const n = SP.length / 3, a = Math.cos(ry), s = Math.sin(ry), e = 1; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { SP.push(...F(x + (i * w * a) / 2, y + (j * h) / 2, z - (i * w * s) / 2)); SU.push((r[0] + (i > 0 ? r[2] - e : e)) / 1024, 1 - (r[1] + (j > 0 ? e : r[3] - e)) / 1024); } SI.push(n, n + 1, n + 2, n, n + 2, n + 3); };
   const known = new Map(), board = (t, s, bg, fg, w, h) => { const k = t + s; if (!known.has(k)) known.set(k, cell(248, Math.max(28, Math.round((248 * h) / w)), (c, W2, H2) => { c.fillStyle = bg; c.fillRect(0, 0, W2, H2); c.strokeStyle = fg; c.lineWidth = 3; c.strokeRect(4, 4, W2 - 8, H2 - 8); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${H2 * (s ? 0.44 : 0.66)}px Impact, "Arial Black", sans-serif`; c.fillText(t, W2 / 2, H2 * (s ? 0.36 : 0.53), W2 - 18); if (s) { c.font = `700 ${H2 * 0.24}px "Barlow Condensed", sans-serif`; c.fillText(s, W2 / 2, H2 * 0.75, W2 - 18); } })); return known.get(k); };
@@ -97,7 +97,7 @@ function build(g) {
       move: (m, f) => { const q = m.mesh({ object: true, cast: true }); o.add(q); movers.push({ q, f, i }); } };
     X.move(fl, (q, t) => { q.position.set(cx, cy + 1.08, cz); q.rotation.y = Math.sin(t * 0.9 + i) * 0.5 + 0.6 - ry; }); LAND[i](b, H, X);
     // the tee board on a post
-    const bz = H.rects[0][1] - 0.5, bxx = -5.3; b.box(bxx, 0.42, bz, 0.07, 1.5, 0.07, 'wood', 0x5a3c22).box(bxx + 0.035, 1.05, bz, 0.05, 0.62, 0.84, 'wood', 0x5a3c22, { bevel: 0.01 }); squad(F, cell(200, 148, (c, w, h) => { c.fillStyle = '#17402a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffd23f'; c.lineWidth = 5; c.strokeRect(6, 6, w - 12, h - 12); c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillStyle = '#ffd23f'; c.font = '900 70px Impact, sans-serif'; c.fillText(String(i + 1), 44, 52); c.fillStyle = '#fff'; c.font = '700 34px "Barlow Condensed", sans-serif'; c.fillText(`PAR ${H.par}`, 132, 52); c.font = '700 27px "Barlow Condensed", sans-serif'; c.fillText(H.n.toUpperCase(), w / 2, 114, w - 24); }), bxx + 0.008, 1.05, bz, 0.78, 0.57, -PI / 2);
+    const bz = H.rects[0][1] - 0.5, bxx = -5.3; b.box(bxx, 0.42, bz, 0.07, 1.5, 0.07, 'wood', 0x5a3c22).box(bxx - 0.05, 1.05, bz, 0.05, 0.62, 0.84, 'wood', 0x5a3c22, { bevel: 0.01 }); squad(F, cell(200, 148, (c, w, h) => { c.fillStyle = '#17402a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#ffd23f'; c.lineWidth = 5; c.strokeRect(6, 6, w - 12, h - 12); c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillStyle = '#ffd23f'; c.font = '900 70px Impact, sans-serif'; c.fillText(String(i + 1), 44, 52); c.fillStyle = '#fff'; c.font = '700 34px "Barlow Condensed", sans-serif'; c.fillText(`PAR ${H.par}`, 132, 52); c.font = '700 27px "Barlow Condensed", sans-serif'; c.fillText(H.n.toUpperCase(), w / 2, 114, w - 24); }), bxx - 0.079, 1.05, bz, 0.78, 0.57, -PI / 2);
     const m = b.mesh({ object: true, cast: true }); o.add(m);
     for (const [x0, z0, x1, z1] of H.rects) { const p = fr.pt((x0 + x1) / 2, 0, (z0 + z1) / 2); boxes.push(solid(p[0], p[2], (x1 - x0) / 2 + 0.1, (z1 - z0) / 2 + 0.1, base - 1.2, 1.35 + H.h((x0 + x1) / 2, 0))); }
     for (const [x, z, a, d, h] of [null, [[1.4, 0, 1.15, 1.15, 4]], null, [[1.2, 0, 0.65, 0.95, 5]], [[0, 0, 2.2, 0.6, 2]], [[0.4, 0, 1.95, 1.0, 1], [0.4, 2.7, 0.5, 1.7, 1.5]], [[1.4, -0.5, 1.4, 0.85, 2]], [[-2.8, 0, 2.8, 1.2, 1]], [[5, 0, 1.6, 1.3, 2]]][i] || []) { const p = fr.pt(x, 0, z); boxes.push(solid(p[0], p[2], a, d, base - 1, h + 1)); }

@@ -1,12 +1,12 @@
 // The arcade cabinets' own video games (src/activities/cabgames.js) on a big screen in a cabinet's bezel.
-import { canvas, sfx, tone, hiss } from './core.js';
+import { canvas, sfx } from './core.js';
 import * as stage from '../activities/stage.js';
-import { rounds } from './world.js';
+import { rounds, tone, hiss } from './world.js';
 import { Plow, Rat, title, SW, SH } from '../activities/cabgames.js';
 
 const SND = { plow: () => hiss(0.1, 0.06, 700, 300), splat: () => hiss(0.16, 0.12, 1200, 300), wash: () => hiss(0.5, 0.07, 3000, 1800), pick: () => tone([780, 0, 1170], 0.14, 'square', 0.04), jump: () => tone([300, 0, 620], 0.14, 'square', 0.035), crash: () => { hiss(0.35, 0.18, 400, 100); tone(90, 0.3, 'sawtooth', 0.06); }, honk: () => tone([420, 0, 300], 0.22, 'sawtooth', 0.05), splash: () => hiss(0.4, 0.16, 900, 200), over: () => sfx.lose() };
 export default function cabinet(ctx) {
-  const o = ctx.opts, k = o.m.k, G = k === 'plow' ? new Plow() : new Rat(), cv = canvas(960, 720, 'mg-cv cab-scr'), g = cv.getContext('2d'); ctx.body.append(cv); ctx.root.classList.add('mg-cab'); const keys = new Set(); let press = false, t = 0, touch = 0, tx = 0;
+  const o = ctx.opts, k = o.m.k, G = k === 'plow' ? new Plow() : new Rat(), [cv, g] = canvas(960, 720, 'cab-scr'); ctx.body.append(cv); ctx.root.classList.add('mg-cab'); const keys = new Set(); let press = false, t = 0, touch = 0, tx = 0;
   const R = rounds(ctx, { price: o.price, intro: k === 'plow' ? 'The mayflies have hatched. Clear the bridge before it gets slick: plow the drifts, miss the stalled cars.' : 'Jump the geese and the gaps, duck the anchors and gulls, eat every cheese curd on the levee.', keys: G.help, start() { G.reset(); press = false; ctx.say(''); sfx.coin(); } });
   const hit = () => { if (!R.on) { if (R.over) R.begin(); return; } press = true; };
   cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture?.(e.pointerId); touch = 1; mv(e); hit(); }); cv.addEventListener('pointerup', () => { touch = 0; }); const mv = (e) => { const r = cv.getBoundingClientRect(); tx = ((e.clientX - r.left) / r.width) * SW; cv.mouse = performance.now(); }; cv.addEventListener('pointermove', mv);

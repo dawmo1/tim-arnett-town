@@ -2,8 +2,8 @@
 // Turn with the mouse, the arrows or the stick; hold for power and let go. Seven strokes a hole at most; in the water or
 // over the rail is one more stroke from where you putted.
 import * as THREE from 'three';
-import { sfx, hiss, tone } from './core.js';
-import { input, hud, wave, stage } from './world.js';
+import { sfx } from './core.js';
+import { input, hud, wave, stage, hiss, tone } from './world.js';
 import { golfBall, golfStep, putt, GB } from '../activities/rolling.js';
 import { HOLES, PAR } from '../activities/holes.js';
 import { clock, FEE } from '../activities/minigolf.js';

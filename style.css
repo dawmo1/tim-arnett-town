@@ -1054,7 +1054,7 @@ body:not(.storyMode) #help [data-story], body.storyMode #help [data-online] { di
 .mg-w .mg-msg { background: rgba(0,0,0,.6); min-height: 0; } .mg-w .mg-msg:empty { display: none; }
 .mg-w .mg-foot { background: rgba(0,0,0,.75); }
 .wg-tiles { position: absolute; top: 8px; right: 16px; display: grid; gap: 4px; pointer-events: none; }
-.wg-tiles div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; min-width: 132px; padding: 3px 12px; background: rgba(0,0,0,.6); }
+.wg-tiles div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; min-width: 132px; padding: 3px 12px; background: rgba(0,0,0,.78); }
 .wg-tiles small { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; color: rgba(255,255,255,.72); } .wg-tiles b { font: 400 30px/1 var(--display); color: #fff; }
 .wg-bar { position: absolute; left: 50%; bottom: 20px; width: min(420px, 74%); height: 20px; margin-left: calc(min(420px, 74%) / -2); background: rgba(0,0,0,.7); box-shadow: 0 0 0 2px rgba(255,255,255,.85); pointer-events: none; }
 .wg-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #5cff6a, #ffe14a 60%, #ff4a3a); background-size: min(420px, 74vw) 100%; } .wg-bar u { position: absolute; top: -5px; bottom: -5px; border: solid #fff; border-width: 0 2px; }

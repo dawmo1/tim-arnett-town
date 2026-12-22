@@ -34,7 +34,7 @@ export function init(ctx) {
     items: () => A().toyList().map((t) => ({ label: `Plush ${t.name.toLowerCase()}`, sub: t.n > 1 ? `You have ${t.n}` : '', right: t.on ? 'Carrying' : 'Carry', act: () => A().carry(t.k) })) });
 }
 export function tick(dt, me) {
-  if ((wait -= dt) <= 0) { wait = 1; if (!PARTS.arcade.on && toysKept()) need('arcade'); for (const id in PARTS) if (!PARTS[id].on && PARTS[id].at.some((s) => Math.hypot(me.x - s.x, me.z - s.z) < 800)) need(id); }
+  if (performance.now() > wait) { wait = performance.now() + 1000; if (!PARTS.arcade.on && toysKept()) need('arcade'); for (const id in PARTS) if (!PARTS[id].on && PARTS[id].at.some((s) => Math.hypot(me.x - s.x, me.z - s.z) < 800)) need(id); }
   for (const m of ON) m.tick(dt, me);
 }
 export function near(me) { for (const m of ON) { const n = m.near(me); if (n) return n; } return null; }

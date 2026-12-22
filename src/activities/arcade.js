@@ -68,7 +68,7 @@ function build(site) {
   const turned = (x, z, ry, sx, sz, h) => { const q = Math.abs(Math.sin(ry)) > 0.5; solidL(x, z, q ? sz : sx, q ? sx : sz, h); };
   solidL(0, -HD, HW * 2, 0.3, CH); solidL(0, HD, HW * 2, 0.3, CH); solidL(-HW, 0, 0.3, HD * 2, CH); solidL(HW, 0, 0.3, HD * 2, CH); // (no gap at the door: E takes you out)
   const F = new Fit(), rnd = seed(41); A = new fa.Art(F); SCREENS.length = 0;
-  F.shell({ w: X * 2, d: Z * 2, h: CH, floor: null, sides: 'nsew', wall: { all: ['plaster', 0x2c1f5e], s: ['plaster', 0x241a50] }, ceil: ['ceiling', 0x17151f], base: ['powder', 0x0c0b12], dado: [1.05, 'carpet', 0x1a1240, undefined, ['steel', 0x6a7078]] });
+  F.shell({ w: X * 2, d: Z * 2, h: CH, floor: null, sides: 'nsew', wall: { all: ['plaster', 0x6a4fc8], s: ['plaster', 0x5a42b0] }, ceil: ['ceiling', 0x2b2740], base: ['powder', 0x0c0b12], dado: [1.05, 'carpet', 0x35257c, undefined, ['steel', 0x6a7078]] });
   const cabCol = [0x141c3c, 0x2a0f34, 0x12301a], cabNeon = [N.or, N.pk, N.gn];
   for (const m of M) F.at(m.x, m.z, m.ry, () => {
     const c = kinds.indexOf(m.k);
@@ -101,7 +101,7 @@ function build(site) {
   });
   // the snack bar and its tables
   F.at(SB.x, SB.z, PI, () => { fs.counter(F, SB.L, { h: 1.08, d: 0.8, front: ['powder', 0xc8401a], top: ['terrazzo', 0xe8e2ea] }); fs.till(F, -1.75, 1.09, 0.05); fb.snackBar(F); F.glowBox(0, 1.03, 0.412, SB.L - 0.1, 0.018, 0.012, N.yl); }); solidL(SB.x, SB.z, SB.L, 0.8, 1.1); solidL(SB.x - SB.L / 2 + 0.05, (SB.z + Z) / 2, 0.1, Z - SB.z, 1.1); F.box(SB.x - SB.L / 2 + 0.05, 0.54, (SB.z + Z) / 2 + 0.2, 0.08, 1.08, Z - SB.z - 0.4, 'powder', 0xc8401a, { bevel: 0.01 });
-  F.at(SB.x + 0.3, Z, PI, () => { fs.cooler(F, 2.4, rnd, { h: 2.1 }); F.at(2.1, 0.0, 0, () => fs.wallShelf(F, 1.4, rnd, ['candy', 'chips', 'candy', 'chips'], { d: 0.3, h: 1.9 })); }); F.at(SB.x, Z, PI, () => { F.box(0, 2.95, 0.1, 3.4, 0.72, 0.16, 'powder', 0x17142c, { bevel: 0.02 }); A.pic('m:snack', 0, 2.95, 0.1845, 2.7, 0.64, 1.1); }); F.lamp(SB.x, 2.9, Z - 1.1, 0xffe8c8, 1.0, 2.4);
+  F.at(SB.x + 0.3, Z, PI, () => { fs.cooler(F, 2.4, rnd, { h: 2.1 }); F.at(2.1, 0.0, 0, () => fs.wallShelf(F, 1.4, rnd, [[0.3, 'chips'], [0.72, 'chips'], [1.14, 'candy'], [1.48, 'candy']], { d: 0.3, h: 1.9 })); }); F.at(SB.x, Z, PI, () => { F.box(0, 2.95, 0.1, 3.4, 0.72, 0.16, 'powder', 0x17142c, { bevel: 0.02 }); A.pic('m:snack', 0, 2.95, 0.1845, 2.7, 0.64, 1.1); }); F.lamp(SB.x, 2.9, Z - 1.1, 0xffe8c8, 1.0, 2.4);
   for (const [x, z] of [[4.1, 3.6], [5.7, 4.35], [3.5, 5.6]]) { fs.roundTable(F, x, z, 0.4, 0.75, ['powder', 0xe8e2ea]); solidL(x, z, 0.7, 0.7, 0.8); for (let k = 0; k < 3; k++) { const a = k * 2.09 + x; fs.chair(F, x + Math.sin(a) * 0.62, z + Math.cos(a) * 0.62, a + PI, 0x2a2438, [N.pk, N.cy, N.yl][k]); } F.can(x + 0.12, 0.755, z - 0.08, 0.035, 0.12, 'white', N.pk).box(x - 0.1, 0.762, z + 0.06, 0.2, 0.012, 0.13, 'powder', 0xf4f1e8, { bevel: 0 }); }
   // murals, neon, the best-scores screen, posters, plants, bins
   A.pic('mu:zap', -X + 0.004, 2.75, 1.6, 6.4, 1.6, [0.62, 0.62, 0.8, 0.8], PI / 2); A.pic('mu:river', -6.6, 3.2, -Z + 0.004, 6.4, 1.6, [0.7, 0.7, 0.9, 0.9]); A.pic('mu:river', X - 0.004, 2.95, -0.2, 5.6, 1.4, [0.62, 0.62, 0.8, 0.8], -PI / 2);
@@ -113,7 +113,7 @@ function build(site) {
   for (let k = 0; k < 5; k++) { const x = -8.6 + k * 4.3, c = [N.pk, N.cy, N.vi, N.pk, N.cy][k]; F.box(x, CH - 0.03, 0, 0.14, 0.05, 13.6, 'powder', 0x0c0b12, { bevel: 0 }).glowBox(x, CH - 0.068, 0, 0.06, 0.028, 13.4, c); for (let z = -5.4; z <= 5.5; z += 3.6) F.lamp(x, CH - 0.5, z, c, 0.62, 2.8); }
   for (const z of [-3.2, 3.1, 6.2]) for (const x of [-7.6, -3.4, 0.9, 5.2]) F.spot(x, CH, z, 0xf0e2ff, 0.5);
   A2 = { g, F, site, y, owner, boxes };
-  const amb = 0.5; F.done(g, { amb }); A.carpet(X * 2, Z * 2, 3.1, F.run); A.done(g); A = null;
+  const amb = 0.72; F.done(g, { amb }); A.carpet(X * 2, Z * 2, 3.1, F.run); A.done(g); A = null;
   const ne = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.95), D2.neonMat(site.short.toUpperCase(), site.sign[1])); ne.position.set(0, 3.25, Z - 0.02); ne.rotation.y = PI; ne.renderOrder = 3; g.add(ne);
   buildLive(g); // screens, rims, claws and their toys: the things that move
   const people = buildPeople(g, site, y);
@@ -218,7 +218,7 @@ function play(m) {
 function rood(m) { // James Roodhouse Town 5, on the cabinet's own screen (main.js runs it like the TV at home)
   if (!C.roodhouse || !C.pay(PLAY, 'Arcade')) { C.flash(`It takes $${PLAY}`); return; }
   playing = m; const fr = frameOf(R.x + m.x, R.y, R.z + m.z, m.ry), S = fa.CAB, w = fr.pt(...S.scr), scr = new THREE.Mesh(new THREE.PlaneGeometry(S.sw, S.sh), new THREE.MeshBasicMaterial({ color: 0 })), n = Math.sin(-S.rx); scr.position.set(m.x + Math.sin(m.ry) * (S.scr[2] + 0.004), S.scr[1], m.z + Math.cos(m.ry) * (S.scr[2] + 0.004)); scr.rotation.set(0, m.ry, 0, 'YXZ'); scr.rotation.x = S.rx; R.group.add(scr);
-  const [sx, sz] = at(m, -0.02, 0.76), c = fr.pt(0.2, S.scr[1] + 0.52, 1.02 + n * 0.2);
+  const [sx, sz] = at(m, -0.02, 0.76), c = fr.pt(0.24, S.scr[1] + 0.4, 0.62 + n * 0.2);
   C.roodhouse(scr, { x: R.x + sx, y: R.y, z: R.z + sz, h: m.ry + PI, cam: c, look: [w[0], w[1] - 0.02, w[2]] }).then((cash) => { const t = Math.min(60, Math.round((cash || 0) / 60)); if (t > 0) { addTickets(t); C.feed(`🎟 ${t} tickets from James Roodhouse Town 5`); } record('arc:rood', cash || 0); }).finally(() => { playing = null; scr.parent?.remove(scr); scr.geometry.dispose(); scr.material.dispose(); });
 }
 // ---------- the counters ----------
@@ -246,4 +246,5 @@ export function tick(dt, me) {
 }
 export const busy = () => !!playing;
 export const lostToys = () => { held = -2; };
-export { build as buildRoom };
+export const machines = () => M, spots = { prize: [PC.x, PC.z + 0.8], snack: [SB.x, SB.z - 0.8] };
+export const buildRoom = (site, scene) => { C ||= { scene }; return build(site); }; // (scene: the look checker builds it before play)

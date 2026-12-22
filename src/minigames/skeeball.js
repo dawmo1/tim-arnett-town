@@ -1,8 +1,8 @@
 // Alley Roll (skee-ball) on the arcade's own alleys: nine balls up the lane and over the hump into the rings. Point left
 // and right, hold for power and let go; the ball rolls by src/activities/rolling.js.
 import * as THREE from 'three';
-import { sfx, hiss, tone } from './core.js';
-import { input, hud, wave, rounds, stage } from './world.js';
+import { sfx } from './core.js';
+import { input, hud, wave, rounds, stage, hiss, tone } from './world.js';
 import { SK, skBall, skStep } from '../activities/rolling.js';
 import { surf } from '../matlib.js';
 
@@ -22,7 +22,7 @@ export default function skee(ctx) {
     key: I.key, keyup: I.keyup,
     frame(dt) {
       I.tick(dt); stage.stand(s.x, s.z, s.h, s.y); shake = Math.max(0, shake - dt * 3);
-      const ax = I.x, bx = -0.04; stage.camTo(fr.pt(0.5 - ax * 0.03, 1.94, 2.62), fr.pt(-0.02 + ax * 0.03, 0.98 + shake * 0.01, -1.3), dt);
+      const ax = I.x, bx = -0.04; stage.camTo(fr.pt(0.44 - ax * 0.03, 1.92, 2.34), fr.pt(-0.02 + ax * 0.03, 0.98 + shake * 0.01, -1.3), dt);
       if (st === 'charge') pw = wave(I.t, 1.05); H.power(st === 'charge' ? pw : null, [0.52, 0.9]);
       line.visible = st === 'aim' || st === 'charge'; if (line.visible) { line.position.set(bx, SK.laneY + 0.006, 1.15); line.scale.z = 1.7; line.rotation.y = -Math.atan2(ax * 0.62, 4.6); }
       let k = 0; if (st === 'charge') k = 0.45 * Math.min(1, I.t * 3); else if (st === 'swing') { ph += dt * 1.5; k = ph; if (ph >= 0.66) { b = skBall(Math.max(0.02, Math.min(1, pw + (Math.random() - 0.5) * 0.03)), ax + (Math.random() - 0.5) * 0.03, bx); st = 'roll'; left--; hiss(0.25, 0.05, 900, 300); } } else if (st === 'roll') { ph += dt * 1.5; k = Math.min(1, ph); }

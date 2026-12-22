@@ -11,7 +11,7 @@ import { normLook, TOPS, HATS } from '../people/looks.js';
 import { Batch } from '../matlib.js';
 import { Fit, seed } from '../fit.js';
 import * as fs from '../fitshop.js';
-import * as fb from '../fitbiz.js';
+
 import * as D2 from '../decor.js';
 import { AXE_SHOP as SHOP } from './funplaces.js';
 import { zone, canvasTex, solid } from './kit.js';
@@ -88,7 +88,9 @@ function build() {
   // on the walls: the league board, the rules, a deer, stacked firewood by the door
   F.at(-X, 4.6, PI / 2, () => { F.box(0, 1.9, 0.03, 2.5, 1.5, 0.05, 'wood', 0x4a2e1a, { bevel: 0.01 }); }); F.at(X, 1.4, -PI / 2, () => fs.deerHead(F, 2.35)); F.at(-3.3, Z, PI, () => { F.box(0, 0.03, 0.22, 1.7, 0.05, 0.4, 'wood', dark); for (let r = 0; r < 6; r++) for (let i = 0; i < 9 - (r % 2); i++) F.cyl(-0.72 + (i + (r % 2) * 0.5) * 0.18, 0.145 + r * 0.157, 0.22, 0.086, 0.36, 'wood', [0x8a6238, 0x9a7044, 0x7a5430][(i + r) % 3], { rx: PI / 2, seg: 9 }).cyl(-0.72 + (i + (r % 2) * 0.5) * 0.18, 0.145 + r * 0.157, 0.406, 0.074, 0.012, 'wood', 0xe0bc84, { rx: PI / 2, seg: 9 }); }); sl(-3.3, Z - 0.22, 1.8, 0.45, 1); fs.trashCan(F, 1.9, Z - 0.35); fs.plant(F, X - 0.5, Z - 0.5, 1.3);
   F.at(0, Z, PI, () => { for (const s of [-1, 1]) F.at(s * 0.5, 0, 0, () => fs.roomDoor(F, 0x4a2e1a, 0x2a1a10, { w: 0.98, h: 2.12, metal: 0x2a2c30 })); F.glowBox(0, 2.42, 0.05, 0.62, 0.26, 0.07, 0xffffff, 'exit'); }); for (const x of [-5.6, -1.4, 2.6, 6]) F.lamp(x, 3.4, 6.2, 0xffd8a0, 0.5, 2.4);
-  F.done(g, { amb: 0.46 });
+  for (const [z, cell, w, h] of [[3.1, 'po:safety', 0.7, 0.9], [4.3, 'po:deer', 0.8, 0.8], [5.4, 'po:bull', 0.7, 0.9]]) fs.poster(F, X, 1.95, z, cell, w, h, -PI / 2, 0x3a2414);
+  for (const [s, zs] of [[-1, [-0.2, 2.4, 6.6]], [1, [-1.6, 2.35, 6.5]]]) for (const z of zs) { F.box(s * (X - 0.03), 2.5, z, 0.06, 0.2, 0.12, 'steel', 0x2a2c30, { bevel: 0.006 }).rod([s * (X - 0.05), 2.46, z], [s * (X - 0.17), 2.46, z], 0.011, 'steel', 0x2a2c30, 6).cyl(s * (X - 0.17), 2.475, z, 0.035, 0.05, 'steel', 0x2a2c30, { seg: 10 }).glowBall(s * (X - 0.17), 2.57, z, 0.06, 0xffdc9a, 10); F.lamp(s * (X - 0.45), 2.6, z, 0xffc880, 0.8, 1.7); } // lanterns on the brick
+  F.done(g, { amb: 0.66 });
   const plane = (m, w, h, x, yy, z, ry) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(x, yy, z); o.rotation.y = ry; g.add(o); return o; };
   const chalk = canvasTex(640, 368, (c, w, h) => { c.fillStyle = '#1d2321'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(255,255,255,.04)'; for (let i = 0; i < 30; i++) c.fillRect((i * 97) % w, (i * 53) % h, 120, 14); c.textBaseline = 'middle'; const f = (p) => { c.font = `400 ${p}px "Permanent Marker", "Comic Sans MS", cursive`; }; c.textAlign = 'center'; f(38); c.fillStyle = '#ffd98a'; c.fillText('TUESDAY LEAGUE', w / 2, 36); f(25); [['Big Swede', '412'], ['Dutch', '388'], ['Deb', '371'], ['Pastor Rick', '340'], ['The Vander-somethings', '305'], ['Gary (banned: juggling)', '0']].forEach(([a, b], i) => { c.textAlign = 'left'; c.fillStyle = i ? '#e8ece8' : '#9be8a0'; c.fillText(`${i + 1}. ${a}`, 34, 88 + i * 40); c.textAlign = 'right'; c.fillText(b, w - 34, 88 + i * 40); }); c.textAlign = 'center'; f(20); c.fillStyle = '#ff9a8a'; c.fillText('BULL 5 · RED 3 · BLUE 1 · GREEN DOTS 7 (LAST THROW)', w / 2, 340); });
   plane(new THREE.MeshBasicMaterial({ map: chalk }), 2.36, 1.36, -X + 0.058, 1.9, 4.6, PI / 2);
@@ -152,4 +154,4 @@ export function tick(dt, me) {
   if (!inside()) return; for (const p of R.crowd) { if (p.hold) continue; const dd = Math.hypot(me.x - R.x - p.x, me.z - R.z - p.z); p.acc = (p.acc || 0) + dt; if (dd > 9 && p.acc < 0.05) continue; animateCharacter(p.ch, p.acc, p.st(p.acc)); p.acc = 0; }
 }
 export const busy = () => playing;
-export { build as buildRoom };
+export const buildRoom = (scene) => { C ||= { scene }; return build(); }; // (scene: the look checker builds it before play)

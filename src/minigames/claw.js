@@ -1,8 +1,8 @@
 // Catfish Claw: steer the claw over a toy (the pointer over the glass, arrows / WASD, or the stick), drop it, hope. How
 // well it's centred decides the grip; a poor grip slips on the way up. What you win is a plush toy to keep.
 import * as THREE from 'three';
-import { sfx, hiss, tone } from './core.js';
-import { input, hud, rounds, stage } from './world.js';
+import { sfx } from './core.js';
+import { input, hud, rounds, stage, tone } from './world.js';
 import * as fa from '../fitarcade.js';
 import { Batch, surf } from '../matlib.js';
 
@@ -23,7 +23,7 @@ export default function claw(ctx) {
   return {
     key: I.key, keyup: I.keyup,
     frame(dt) {
-      I.tick(dt); stage.stand(s.x, s.z, s.h, s.y); stage.pose('claw', 0); const deep = st === 'drop' || st === 'grab'; stage.camTo(fr.pt(0.62, deep ? 1.72 : 1.95, 1.18), fr.pt(-0.04, deep ? 1.0 : 1.12, -0.06), dt, 3);
+      I.tick(dt); stage.stand(s.x, s.z, s.h, s.y); stage.pose('claw', 0); const deep = st === 'drop' || st === 'grab'; stage.shown(st === 'idle'); if (st === 'idle') stage.camTo(fr.pt(0.95, 1.85, 1.6), fr.pt(0, 1.2, 0), dt, 3); else stage.camTo(fr.pt(0.14, deep ? 1.62 : 1.84, 0.98), fr.pt(0, deep ? 1.02 : 1.12, -0.1), dt, 3);
       const mv = (tx, tz, sp) => { const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz), k = Math.min(1, (sp * dt) / (d || 1)); x += dx * k; z += dz * k; return d < 0.012; }; let moving = false;
       if (st === 'steer') { T -= dt; const v = 0.34; if (I.kx || I.ky) { x += I.kx * v * dt; z += I.ky * v * dt; moving = true; } else if (I.mouse) { ray.setFromCamera({ x: I.x, y: -I.y }, o.camera); if (ray.ray.intersectPlane(pl, hitP)) { const l = fr.local(hitP.x, hitP.z); moving = !mv(Math.max(-L.hw, Math.min(L.hw, l[0])), Math.max(-L.hd, Math.min(L.hd, l[1])), v); } } x = Math.max(-L.hw, Math.min(L.hw, x)); z = Math.max(-L.hd, Math.min(L.hd, z)); op += (1 - op) * Math.min(1, dt * 6); if (T <= 0) { T = 0; st = 'drop'; } }
       else if (st === 'drop') { y -= 0.46 * dt; moving = true; let b = null, bd = 0.13; for (const t of toys) { const d = Math.hypot(t.t.x - x, t.t.z - z); if (d < bd) { bd = d; b = t; } } const bot = L.floor + (b ? 0.255 : 0.2); if (y <= bot) { y = bot; st = 'grab'; q = 0; got = null; if (b) { const c = 1 - bd / 0.13; if (Math.random() < 0.18 + c * 0.86) { got = b; slip = Math.random() < 0.42 - c * 0.38 ? 0.15 + Math.random() * 0.7 : 9; } } } }

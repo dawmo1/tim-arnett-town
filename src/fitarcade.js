@@ -8,7 +8,7 @@ const PI = Math.PI, BC = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif'
 export const NEON = { pk: 0xff3fa4, cy: 0x2ee6ff, vi: 0x8a4cff, gn: 0x5cff6a, yl: 0xffe14a, or: 0xff8a2a };
 
 // ---------- the art sheet ----------
-const W = 2048, H = 1536, cells = new Map(); let tex = null;
+const W = 2048, H = 2048, cells = new Map(); let tex = null;
 const outline = (g, t, x, y, w, px, fill, edge, lw, f = IMP, wt = 900) => { g.font = `${wt} ${px}px ${f}`; const m = g.measureText(t).width; if (m > w) g.font = `${wt} ${(px * w) / m}px ${f}`; g.lineJoin = 'round'; g.strokeStyle = edge; g.lineWidth = lw; g.strokeText(t, x, y); g.fillStyle = fill; g.fillText(t, x, y); };
 const grad = (g, x0, y0, x1, y1, ...s) => { const q = g.createLinearGradient(x0, y0, x1, y1); s.forEach((c, i) => q.addColorStop(i / (s.length - 1), c)); return q; };
 const blob = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
@@ -22,7 +22,7 @@ function rat(g, x, y, s) { g.save(); g.translate(x, y); g.scale(s, s); g.strokeS
 function sheet() {
   if (tex) return tex; const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g0 = cv.getContext('2d'); g0.fillStyle = '#0b0818'; g0.fillRect(0, 0, W, H); let cx = 0, cy = 0, row = 0;
   const cell = (n, w, h, draw) => { if (cx + w > W) { cx = 0; cy += row; row = 0; } const x = cx, y = cy; cx += w; row = Math.max(row, h); g0.save(); g0.beginPath(); g0.rect(x, y, w, h); g0.clip(); g0.translate(x, y); g0.textAlign = 'center'; g0.textBaseline = 'middle'; draw(g0, w, h); g0.restore(); cells.set(n, [(x + 1.5) / W, 1 - (y + h - 1.5) / H, (x + w - 1.5) / W, 1 - (y + 1.5) / H]); };
-  const marq = (n, t, a, b, c, fill, edge, deco) => cell(n, 512, 128, (g, w, h) => { g.fillStyle = grad(g, 0, 0, w, h, a, b, c); g.fillRect(0, 0, w, h); deco?.(g, w, h); outline(g, t, w / 2, h / 2 + 4, w - 40, 84, fill, edge, 14); g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6); });
+  const marq = (n, t, a, b, c, fill, edge, deco) => cell(n, 512, 128, (g, w, h) => { g.fillStyle = grad(g, 0, 0, w, h, a, b, c); g.fillRect(0, 0, w, h); deco?.(g, w, h); outline(g, t, w / 2, h / 2 + 4, n === 'm:skee' ? 300 : n === 'm:whack' ? 320 : n === 'm:hoop' || n === 'm:claw' ? 372 : w - 40, 84, fill, edge, 14); g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6); });
   marq('m:plow', 'MAYFLY PLOW', '#0d2a6e', '#2a7fd0', '#0d2a6e', '#ffd23f', '#3a1604', (g, w, h) => { for (let i = 0; i < 26; i++) mayfly(g, (i * 83) % w, (i * 47) % h, 0.55 + (i % 3) * 0.2, i); });
   marq('m:rat', 'RIVER RAT RUN', '#5a1060', '#f06a2a', '#ffc23f', '#fff', '#3a0a3a', (g) => { g.fillStyle = 'rgba(20,8,50,.5)'; g.fillRect(0, 98, 512, 30); rat(g, 76, 82, 0.7); });
   marq('m:rood', 'JAMES ROODHOUSE TOWN 5', '#0a3a12', '#3c8f3c', '#0a3a12', '#fff', '#111', (g) => { for (const x of [40, 470]) { g.fillStyle = '#2e7d32'; g.fillRect(x - 14, 92, 28, 22); } });
@@ -173,7 +173,7 @@ export function plushParts(k, q) { // q(x, y, z, r, colour, sx, sy, sz)
   else if (k === 4) { body(0xf4f2ee, 0xf4f2ee); q(0.035, 0.1, 0.03, 0.036, 0x18181a); q(-0.05, 0.06, -0.02, 0.036, 0x18181a); q(0, 0.188, 0.004, 0.052, 0xf4f2ee); q(-0.026, 0.205, 0.012, 0.036, 0x18181a); q(0, 0.17, 0.05, 0.034, 0xf0a8b0, 1.15, 0.8, 0.8); for (const s of [-1, 1]) { q(s * 0.012, 0.176, 0.078, 0.005, 0x8a3a48); q(s * 0.062, 0.205, -0.004, 0.02, 0x18181a, 1.5, 0.7, 0.5); q(s * 0.028, 0.24, -0.006, 0.01, 0xd8c090, 0.8, 1.5, 0.8); } face(0.204, 0.048, 0.022, 0.009); }
   else { body(0xe8b01a, 0xfff2cf); q(0, 0.185, 0, 0.055, 0x18181a); q(0, 0.18, 0.05, 0.02, 0xf08a1a, 0.9, 0.8, 1.5); face(0.202, 0.044, 0.026, 0.012); for (const s of [-1, 1]) q(s * 0.082, 0.09, -0.01, 0.034, 0x18181a, 0.5, 1.7, 1); q(0, 0.245, -0.01, 0.013, 0xe8b01a, 0.7, 1.7, 0.7); }
 }
-export const plush = (F, k, x, y, z, s = 1, ry = 0, lo = false) => F.at(x, z, ry, () => plushParts(k, (a, b, c, r, col, sx = 1, sy = 1, sz = 1) => F.ball(a * s, b * s, c * s, r * s, 'carpetDeep', col, { sx, sy, sz, seg: r > 0.04 ? (lo ? 9 : 12) : 6, seg2: r > 0.04 ? (lo ? 6 : 8) : 4 })), y);
+export const plush = (F, k, x, y, z, s = 1, ry = 0, lo = false) => F.at(x, z, ry, () => plushParts(k, (a, b, c, r, col, sx = 1, sy = 1, sz = 1) => F.ball(a * s, b * s, c * s, r * s, 'carpetDeep', col, { sx, sy, sz, seg: r > 0.04 ? (lo ? 7 : 12) : lo ? 5 : 6, seg2: r > 0.04 ? (lo ? 5 : 8) : lo ? 3 : 4 })), y);
 export function plushMesh(b, k, s = 1) { plushParts(k, (a, y, c, r, col, sx = 1, sy = 1, sz = 1) => b.ball(a * s, y * s, c * s, r * s, 'carpetDeep', col, { sx, sy, sz, seg: r > 0.04 ? 14 : 8, seg2: r > 0.04 ? 10 : 6 })); return b.mesh({ object: true }); }
 
 // ---------- the rest of the floor ----------
