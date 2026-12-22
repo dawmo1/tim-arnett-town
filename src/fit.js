@@ -24,6 +24,18 @@ export function fitMats() {
 }
 export const warmFit = () => Object.values(fitMats());
 
+// a leaf, 1 m long, growing up and bending over towards -z; a plump cushion 1 x 1 x 1 (both kept, never freed)
+let LEAF = null, CUSH = null;
+export function leafGeo() {
+  if (LEAF) return LEAF; const P = [], N = [], I = [], n = 5; for (let i = 0; i <= n; i++) { const t = i / n, w = Math.sin(Math.min(1, t * 1.08) * Math.PI) * 0.13 + 0.004, z = -t * t * 0.42; for (const s of [-1, 0, 1]) { P.push(s * w, t, z + (s ? -0.03 : 0.012)); N.push(s * 0.35, 0.3, 0.9); } }
+  const m = P.length / 3; for (let i = 0; i < n; i++) for (const s of [0, 1]) { const k = i * 3 + s; I.push(k, k + 1, k + 4, k, k + 4, k + 3); } for (let i = 0; i < m; i++) { P.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2] - 0.003); N.push(-N[i * 3], 0.3, -N[i * 3 + 2]); } const q = I.length; for (let i = 0; i < q; i += 3) I.push(I[i] + m, I[i + 2] + m, I[i + 1] + m);
+  LEAF = new THREE.BufferGeometry(); LEAF.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); LEAF.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); LEAF.setIndex(I); LEAF.userData.keep = true; return LEAF;
+}
+export function cushionGeo() {
+  if (CUSH) return CUSH; const g = new THREE.SphereGeometry(0.5, 20, 12), P = g.attributes.position, sg = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e);
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i) * 2, y = P.getY(i) * 2, z = P.getZ(i) * 2, r = Math.hypot(x, z) || 1; P.setXYZ(i, 0.5 * sg(x / r, 0.42) * Math.pow(r, 0.42), 0.5 * sg(y, 0.5), 0.5 * sg(z / r, 0.42) * Math.pow(r, 0.42)); }
+  g.computeVertexNormals(); g.deleteAttribute('uv'); g.userData.keep = true; return (CUSH = g);
+}
 // a growing pile of textured triangles
 class Soup {
   constructor() { this.P = []; this.N = []; this.U = []; this.C = []; this.I = []; this.nb = []; }
@@ -106,6 +118,8 @@ export class Fit {
   pane(x, y, z, w, h, ry = 0, rx = 0) { this.quad(this.gs, x, y, z, w, h, 'white', 0xffffff, ry, rx); return this.quad(this.gs, x, y, z, w, h, 'white', 0xffffff, ry + Math.PI, -rx); }
   mirror(x, y, z, w, h, ry = 0) { return this.quad(this.mi, x, y, z, w, h, 'white', 0xffffff, ry); }
   glassBox(x, y, z, w, h, d) { this.pane(x, y, z + d / 2, w, h); this.pane(x - w / 2, y, z, d, h, Math.PI / 2); this.pane(x + w / 2, y, z, d, h, Math.PI / 2); return this.flat(this.gs, x, y + h / 2, z, w, d, 'white', 0xffffff, 1); }
+  rgb(c) { return rgb(c); }
+  whiteUV() { const W = cellOf('white'); return [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2]; }
   // a lamp for the light that's worked in: k = how strong, r = how far it carries (it draws nothing: see troffer / pendant)
   lamp(x, y, z, col = 0xfff4e2, k = 1, r = 2.6) { const p = this.pt(x, y, z); this.lamps.push({ x: p[0], y: p[1], z: p[2], c: rgb(col), k, r2: r * r }); return this; }
   // something that throws a shadow on the floor and walls: middle, half sizes, from the floor up
@@ -125,7 +139,7 @@ export class Fit {
     const M = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s)); o.updateMatrixWorld(true); const inv = o.matrixWorld.clone().invert(), k0 = this.b.parts.length;
     o.traverse((m) => {
       if (!m.isMesh || !m.visible || m.isSkinnedMesh) return; const mt = m.material, c = mt.color?.getHex() ?? 0xffffff, got = map ? map(mt, m) : undefined; if (got === null) return;
-      const [nm, col] = got || (mt.metalness > 0.45 ? ['steel', c] : ['powder', c]), g = m.geometry.clone(); g.userData = {}; g.applyMatrix4(M.clone().multiply(inv).multiply(m.matrixWorld)); if (!g.attributes.normal) g.computeVertexNormals(); this.b.add(g, 0, 0, 0, nm, col); const p = this.b.parts[this.b.parts.length - 1], e = ((this.b.parts.length - k0) % 17 - 6) * 0.0007; p.asis = true; for (let i = 0; i < p.P.length; i++) p.P[i] += p.Q[i] * e; // (its materials a hair apart, so none of them flicker on each other)
+      const [nm, col] = got || (mt.metalness > 0.45 ? ['steel', c] : ['powder', c]), g = m.geometry.clone(); g.userData = {}; g.applyMatrix4(M.clone().multiply(inv).multiply(m.matrixWorld)); if (!g.attributes.normal) g.computeVertexNormals(); this.b.add(g, 0, 0, 0, nm, col); const p = this.b.parts[this.b.parts.length - 1], e = (nm === 'steel' && (col ?? 0) > 0x808080 ? 0.0011 : nm === 'wood' ? -0.0011 : 0); p.asis = true; for (let i = 0; i < p.P.length; i++) p.P[i] += p.Q[i] * e; // (its materials a hair apart, so none of them flicker on each other)
     });
     return this.fix(k0);
   }
@@ -164,7 +178,7 @@ export class Fit {
   glowBox(x, y, z, w, h, d, col, cell = 'white') { return this.pack(x, y, z, w, h, d, cell, col, col, { S: this.gl, back: true }).flat(this.gl, x, y - h / 2, z, w, d, 'white', col, -1); }
   // ---- the light
   light(amb = 0.5, gain = 1) {
-    const L = this.lamps, B = this.blk, R = this.room; if (!L.length) return this;
+    const L = this.lamps, B = this.blk, R = this.room, X0 = R?.cx || 0, Z0 = R?.cz || 0; if (!L.length) return this;
     const E = (x, y, z, nx, ny, nz, out, shade) => {
       let r = 0, g = 0, b = 0;
       for (const l of L) {
@@ -175,19 +189,19 @@ export class Fit {
       out[0] = r; out[1] = g; out[2] = b;
     };
     // how bright the open floor is on average: the light is set so that comes to 1
-    const o = [0, 0, 0]; let s = 0, n = 0; if (R) for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { E((i / 4 - 1) * R.W * 0.9, R.y + 0.4, (j / 4 - 1) * R.D * 0.9, 0, 1, 0, o, false); s += (o[0] + o[1] + o[2]) / 3; n++; }
+    const o = [0, 0, 0]; let s = 0, n = 0; if (R) for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) { E(X0 + (i / 4 - 1) * R.W * 0.9, R.y + 0.4, Z0 + (j / 4 - 1) * R.D * 0.9, 0, 1, 0, o, false); s += (o[0] + o[1] + o[2]) / 3; n++; }
     const K = ((1.06 - amb) * gain) / Math.max(1e-3, n ? s / n : 1);
     const run = (P, N, C, i, j, shell) => {
       const x = P[i], y = P[i + 1], z = P[i + 2], nx = N[i], ny = N[i + 1], nz = N[i + 2]; E(x + nx * 0.02, y + ny * 0.02, z + nz * 0.02, nx, ny, nz, o, shell);
       let a = 1;
       if (shell && R) { // darker into the corners, and where something stands on the floor
-        const e = [R.W - Math.abs(x), R.D - Math.abs(z), y - R.y, R.y + R.h - y].map((v) => Math.max(0, v)); const near = (v) => 0.66 + 0.34 * Math.min(1, v / 0.65);
+        const e = [R.W - Math.abs(x - X0), R.D - Math.abs(z - Z0), y - R.y, R.y + R.h - y].map((v) => Math.max(0, v)); const near = (v) => 0.66 + 0.34 * Math.min(1, v / 0.65);
         if (Math.abs(nx) < 0.5) a *= near(e[0]); if (Math.abs(nz) < 0.5) a *= near(e[1]); if (Math.abs(ny) < 0.5) a *= near(e[2]) * near(e[3]);
         for (const k of B) { const dx = Math.max(k[0] - x, 0, x - k[3]), dy = Math.max(k[1] - y, 0, y - k[4]), dz = Math.max(k[2] - z, 0, z - k[5]), q = Math.sqrt(dx * dx + dy * dy + dz * dz); if (q < 0.42) a = Math.min(a, 0.42 + 0.58 * (q / 0.42)); }
       } else if (R && ny < 0.5) a = 0.7 + 0.3 * Math.min(1, Math.max(0, y - R.y) / 0.7);
       const am = amb + (ny < -0.5 ? (shell ? 0.85 : 0.24) : 0); C[j] *= (am + o[0] * K) * a; C[j + 1] *= (am + o[1] * K) * a; C[j + 2] *= (am + o[2] * K) * a;
     };
-    for (const p of this.b.parts) { if (p.nb) continue; p.C = new Float32Array(p.n * 3); for (let i = 0; i < p.n; i++) { p.C[i * 3] = p.r; p.C[i * 3 + 1] = p.g; p.C[i * 3 + 2] = p.b; run(p.P, p.Q, p.C, i * 3, i * 3, p.shell); } }
+    this.run = run; for (const p of this.b.parts) { if (p.nb) continue; p.C = new Float32Array(p.n * 3); for (let i = 0; i < p.n; i++) { p.C[i * 3] = p.r; p.C[i * 3 + 1] = p.g; p.C[i * 3 + 2] = p.b; run(p.P, p.Q, p.C, i * 3, i * 3, p.shell); } }
     const S = this.pr; for (let i = 0; i < S.n; i++) if (!S.nb[i]) run(S.P, S.N, S.C, i * 3, i * 3, false);
     return this;
   }
@@ -196,7 +210,7 @@ export class Fit {
     settle(this.b.parts, this.planes); this.light(amb, gain); const M = fitMats(), out = []; const lit = this.b.parts;
     if (lit.length) { const m = this.b.mesh({ cast }); const C = m.geometry.attributes.color.array; let v = 0; for (const p of lit) { if (p.C) C.set(p.C, v * 3); v += p.n; } m.name = 'fit'; m.material = surfAll(false); out.push(m); }
     if (this.pr.n) out.push(this.pr.mesh(M.print)); if (this.gl.n) out.push(this.gl.mesh(M.glow)); if (this.mi.n) out.push(this.mi.mesh(M.mirror, false)); if (this.gs.n) { const g = this.gs.mesh(M.glass, false); g.renderOrder = 2; out.push(g); }
-    for (const m of out) group.add(m); this.pr = this.gl = this.gs = this.mi = null; return out;
+    for (const m of out) { m.userData.fit = true; group.add(m); } this.pr = this.gl = this.gs = this.mi = null; return out;
   }
 }
 // Pieces built flush with each other would flicker where their faces meet in one plane: each piece whose outer faces share

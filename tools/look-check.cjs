@@ -37,6 +37,7 @@ async function rooms() {
       st({ ...Z.crewRoomStore({ id: 'c', type: 'club', name: 'hq', x: 0, z: 0, h: 0, hqU: 15, tag: 'QC' }) }, 'crew hangout');
       const own = (n, f, x, z) => { J[n] = () => { const R = f(); return { R, free: () => { R.group.parent?.remove(R.group); } }; }; };
       own('bank vault', () => HB.buildVault(G.scene)); own('casino back of house', () => HC.buildBack(G.scene)); own('bowling', () => { const r = BW.build(); return r?.group ? r : I.room; }); own('bank hall', () => { BH.build(G.scene); const h = BH.built(); (h.g || h.group).visible = true; return { group: h.g || h.group }; });
+      { const st = (await u('src/regions/geneseo.js')).default.stores, big = {}; for (const s of st) if (s.room?.h) { const k = s.kind + (/liquor/i.test(s.name) ? ' liquor' : ''), a = s.room.w * s.room.d; if (!big[k] || a > big[k].room.w * big[k].room.d) big[k] = s; } for (const k in big) own('walk-in ' + k, () => { const s = big[k], r = W.buildShop(G.scene, { name: s.name }, s); return { ...r, lx: s.room.x, lz: s.room.z, ly: s.room.h - 0.25 }; }); }
       window.__names = Object.keys(J);
       window.__check = (n, shot) => {
         let o; try { o = J[n](); } catch (e) { return { err: String(e.stack || e).slice(0, 300) }; }
@@ -45,7 +46,7 @@ async function rooms() {
         const r = L.check(g, { solids: sol });
         let pic = null; if (shot && r.room) { const S = new T.Scene(), cam = new T.PerspectiveCamera(78, 900 / 560, 0.1, 200), par = g.parent; const pl = new T.PointLight(0xfff4e0, 12, 40, 1.6), RR = o.R, bp = g.position; S.add(g, new T.HemisphereLight(0xfff2e0, 0x6a5d50, 0.8), pl); S.environment = DN.roomEnv(G.renderer); pl.position.set(RR.lx ?? bp.x, bp.y + (RR.ly ?? 3.8), RR.lz ?? bp.z); if (RR.light) { pl.color.setHex(RR.light[0]); pl.intensity = RR.light[1]; } else if (RR.kind === 'casino') { pl.color.setHex(0xffc27a); pl.intensity = 30; } else if (RR.kind === 'bar') { pl.color.setHex(0xffc48a); pl.intensity = 9; } // (as daynight.js and interiors.js light a room)
           const f = r.room, w = f.x1 - f.x0, d = f.z1 - f.z0, q = g.localToWorld(new T.Vector3((f.x0 + f.x1) / 2, f.y, (f.z0 + f.z1) / 2)); pic = []; cam.layers.enableAll();
-          for (const [a, bb] of [[-1, -1], [1, 1]]) { cam.position.set(q.x + a * w * 0.42, q.y + 2, q.z + bb * d * 0.42); cam.lookAt(q.x - a * w * 0.2, q.y + 0.9, q.z - bb * d * 0.2); G.renderer.setRenderTarget(null); G.renderer.setPixelRatio(1); G.renderer.setSize(900, 560, false); G.renderer.render(S, cam); pic.push(G.renderer.domElement.toDataURL('image/jpeg', 0.85)); } if (par) par.add(g); }
+          for (const [a, bb] of [[-1, -1], [1, 1]]) { const at = (kx, kz, up) => g.localToWorld(new T.Vector3((f.x0 + f.x1) / 2 + kx * w, f.y + up, (f.z0 + f.z1) / 2 + kz * d)); cam.position.copy(at(a * 0.42, bb * 0.42, 2)); cam.lookAt(at(-a * 0.2, -bb * 0.2, 0.9)); G.renderer.setRenderTarget(null); G.renderer.setPixelRatio(1); G.renderer.setSize(900, 560, false); G.renderer.render(S, cam); pic.push(G.renderer.domElement.toDataURL('image/jpeg', 0.85)); } if (par) par.add(g); }
         o.free(); return { ...r, draws, pic };
       };
     });

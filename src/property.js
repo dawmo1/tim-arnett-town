@@ -20,6 +20,8 @@ import { makeVehicle, TYPES } from './vehicles.js';
 import { applyMods } from './carmods.js';
 import { freeCarMesh } from './carmodel.js';
 import * as D from './decor.js';
+import * as FT from './fitshop.js';
+import { seed } from './fit.js';
 import { textTexture } from './util.js';
 import * as F from './furniture.js';
 const G = D.G;
@@ -437,26 +439,24 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   const K = D.kit(g);
   const add = (geo, mt, lx, ly, lz, parent = g) => K.add(geo, mt, lx, ly, lz, parent);
   const bx = (sx, sy, sz, lx, ly, lz, mt, parent) => K.box(sx, sy, sz, lx, ly, lz, mt, parent);
-  const solid = (lx, lz, hx, hz, h = 3) => boxes.push(makeBox(x + lx, z + lz, 1, 0, hx, hz, y - 1, h + 1)); // axis-aligned, in room coords
+  const solid = (lx, lz, hx, hz, h = 3) => (h < 6 && K.F.block(lx, lz, hx, hz, h)) && 0 || boxes.push(makeBox(x + lx, z + lz, 1, 0, hx, hz, y - 1, h + 1)); // axis-aligned, in room coords
   let H = 3; // the room's height (set below; the lights hang from it)
   // a room's shell: floor, ceiling, walls with gaps ([from, to] along the wall) for doors and windows
   function shell(cx, cz, w, d, Hs, look, gaps = {}) {
-    const [fk, fc, ft, fr] = look.floor, [wc, wk, wt] = look.wall, wm = std(wc, 0.92, 0, wk), trim = std(look.trim, 0.45);
-    K.tbox(w, 0.2, d, cx, -0.1, cz, std(fc, fr, 0, fk), ft);
-    K.tbox(w, 0.2, d, cx, Hs + 0.1, cz, D.basic(look.ceil, look.ceilTex || 'ceil'), look.ceilTile || 2);
-    const side = (key, ax, len, at) => { // ax 'x': a wall along x at z = at; 'z': along z at x = at
-      const gs = (gaps[key] || []).slice().sort((a, b) => a[0] - b[0]), segs = []; let s = -len / 2;
-      for (const [a, b] of gs) { if (a > s) segs.push([s, a]); s = Math.max(s, b); }
-      if (s < len / 2) segs.push([s, len / 2]);
-      for (const [a, b] of segs) {
-        const c = (a + b) / 2, l = b - a;
-        if (ax === 'x') { K.tbox(l, Hs, 0.25, cx + c, Hs / 2, at, wm, wt); solid(cx + c, at, l / 2, 0.3, 6); }
-        else { K.tbox(0.25, Hs, l, at, Hs / 2, cz + c, wm, wt); solid(at, cz + c, 0.3, l / 2, 6); }
-      }
-      for (const [a, b] of gs) { const c = (a + b) / 2, l = b - a; // a lintel over each gap
-        if (ax === 'x') K.tbox(l, 0.6, 0.25, cx + c, Hs - 0.3, at, wm, wt); else K.tbox(0.25, 0.6, l, at, Hs - 0.3, cz + c, wm, wt); }
-    };
-    side('n', 'x', w, cz - d / 2); side('s', 'x', w, cz + d / 2); side('w', 'z', d, cx - w / 2); side('e', 'z', d, cx + w / 2);
+    const FF = K.F, wl = D.surfOf(look.wall[0], 0.92, 0, look.wall[1]) || ['plaster', look.wall[0]], fl = D.surfOf(look.floor[1], look.floor[3], 0, look.floor[0]), trim = std(look.trim, 0.45), t = 0.125, X = w / 2 - t, Z = d / 2 - t;
+    FF.room = { W: X, D: Z, h: Hs, y: 0, cx, cz }; const st = Math.max(0.42, Math.sqrt(w * d) / 44);
+    FF.at(cx, cz, 0, () => {
+      FF.sheet([-X, 0, Z], [2 * X, 0, 0], [0, 0, -2 * Z], fl[0], fl[1], st * 0.8, fl[2]);
+      const cl = look.ceilTex === 'concrete' ? ['concrete', D.shadeHex(look.ceil, 1.1)] : ['plaster', look.ceilTint ?? 0xf1eee6]; FF.sheet([-X, Hs, -Z], [2 * X, 0, 0], [0, 0, 2 * Z], cl[0], cl[1], st);
+      const side = (key, len, H2, at, o) => { // len: the wall's half length; the gaps in it run from door / window to door / window
+        const put = (a, b2, y0, y1) => FF.sheet(o === 'x' ? [at < 0 ? a : b2, y0, at] : [at, y0, at > 0 ? a : b2], o === 'x' ? [at < 0 ? b2 - a : a - b2, 0, 0] : [0, 0, at > 0 ? b2 - a : a - b2], [0, y1 - y0, 0], wl[0], wl[1], st, wl[2]);
+        const gs = (gaps[key] || []).slice().sort((a, b2) => a[0] - b2[0]), segs = []; let q = -len;
+        for (const [a, b2] of gs) { if (a > q) segs.push([q, a]); q = Math.max(q, b2); }
+        if (q < len) segs.push([q, len]);
+        for (const [a, b2] of segs) { put(a, b2, 0, H2); const c = (a + b2) / 2, l = b2 - a; if (o === 'x') solid(cx + c, cz + Math.sign(at) * d / 2, l / 2 + t, 0.3, 6); else solid(cx + Math.sign(at) * w / 2, cz + c, 0.3, l / 2 + t, 6); }
+      };
+      side('n', X, Hs, -Z, 'x'); side('s', X, Hs, Z, 'x'); side('w', Z, Hs, -X, 'z'); side('e', Z, Hs, X, 'z');
+    });
     // skirting all round (and a crown moulding where the look has one)
     const sk = (h, yy, t) => { bx(w - 0.25, h, t, cx, yy, cz + d / 2 - 0.125 - t / 2, trim); bx(w - 0.25, h, t, cx, yy, cz - d / 2 + 0.125 + t / 2, trim); bx(t, h, d - 0.25, cx + w / 2 - 0.125 - t / 2, yy, cz, trim); bx(t, h, d - 0.25, cx - w / 2 + 0.125 + t / 2, yy, cz, trim); };
     sk(0.12, 0.06, 0.03);
@@ -464,13 +464,9 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   }
   // the front door you came in by (on the -z wall at lx), with an EXIT plaque
   function frontDoor(lx, lz, rot = 0) {
-    const d = new THREE.Group(); d.position.set(lx, 0, lz); d.rotation.y = rot; g.add(d);
-    const gar = p.tier === 'garage' || part === 'garage', casing = std(gar ? 0x3a3f44 : L.trim, 0.45);
-    K.tbox(1.0, 2.15, 0.06, 0, 1.075, 0.03, D.cabMat(gar ? 0x6a7680 : hi ? 0x2a2a2a : p.tier === 'mid' ? 0x3a2c22 : 0x6b4630), 1.0, d); // (one big panel door)
-    for (const s of [-1, 1]) bx(0.08, 2.25, 0.1, s * 0.54, 1.12, 0.05, casing, d); bx(1.16, 0.08, 0.1, 0, 2.2, 0.05, casing, d);
-    bx(0.04, 0.04, 0.16, 0.38, 1.05, 0.1, std(0xc8a24a, 0.25, 0.9), d); bx(0.14, 0.025, 0.025, 0.33, 1.05, 0.17, std(0xc8a24a, 0.25, 0.9), d); // the handle
-    add(new THREE.PlaneGeometry(0.5, 0.16), texMat('exit', 128, 40, (c, w, h) => { c.fillStyle = '#2e7d32'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '900 28px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('EXIT', w / 2, h / 2 + 1); }, true), 0, 2.45, 0.06, d);
-    if (!gar) { const mt = add(G.plane, std(0x3b352e, 1, 0, 'carpet'), 0, 0.008, 0.6, d); mt.scale.set(1.1, 0.7, 1); mt.rotation.x = -Math.PI / 2; } // the doormat
+    const gar = p.tier === 'garage' || part === 'garage', c = gar ? 0x6a7680 : hi ? 0x2f2c2b : p.tier === 'mid' ? 0x4a372a : 0x7a5236;
+    K.fit(lx, lz - (rot ? 0 : 0.025), rot, (F2) => { FT.roomDoor(F2, c, gar ? 0x3a3f44 : L.trim, { steel: gar, metal: hi || p.tier === 'cheap' ? 0xc9ccd0 : 0xc9a45a }); F2.box(0, 2.42, 0.03, 0.5, 0.2, 0.05, 'powder', 0x1f6a2a, { bevel: 0.01 }).lit(0, 2.42, 0.0565, 0.46, 0.17, 'exit', 0xffffff); });
+    if (!gar) K.fit(lx, lz + 0.6, 0, (F2) => { F2.box(0, 0.008, 0, 1.1, 0.016, 0.68, 'carpetDeep', 0x4a4238, { bevel: 0.006 }).box(0, 0.012, 0, 0.98, 0.014, 0.56, 'carpetDeep', 0x7a6a52, { bevel: 0 }); });
   }
   // a window onto the view (backdrop plane behind the opening): on the +z wall (z = at) from a to b along x;
   // style: 'blinds' (half down), 'loft' (black steel grid), 'curtains', 'glass' (thin black frames, floor to ceiling)
@@ -483,13 +479,13 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     for (let k = 0; k <= n; k++) bx(style === 'glass' ? 0.05 : 0.07, y1 - y0, 0.12, a + (w * k) / n, (y0 + y1) / 2, at, tm);
     if (style === 'loft') for (let yy = y0 + 0.7; yy < y1 - 0.2; yy += 0.7) bx(w, 0.05, 0.1, c, yy, at, tm); // the steel grid
     if (style !== 'glass') bx(w + 0.2, 0.05, 0.28, c, y0 + 0.03, at - 0.12, std(L.trim, 0.45)); // the sill
-    if (style === 'blinds') { const bl = K.tbox(w, (y1 - y0) * 0.42, 0.03, c, y1 - (y1 - y0) * 0.21 - 0.04, at - 0.09, std(0xf2f0ea, 0.7, 0, 'blind'), 0.6); bx(w + 0.1, 0.08, 0.1, c, y1 - 0.02, at - 0.09, std(0xe8e6e0, 0.5)); void bl; }
+    if (style === 'blinds') K.fit(0, at - 0.1, 0, (F2) => { const hh = (y1 - y0) * 0.42, nb = Math.round(hh / 0.045); for (let i = 0; i < nb; i++) F2.box(c, y1 - 0.06 - i * 0.045, 0, w - 0.04, 0.003, 0.045, 'powder', 0xf2f0ea, { bevel: 0, rx: 0.55 }); F2.box(c, y1 - 0.02, 0, w + 0.06, 0.06, 0.07, 'powder', 0xe8e6e0).box(c, y1 - 0.08 - nb * 0.045, 0, w - 0.04, 0.025, 0.04, 'powder', 0xe8e6e0); for (let q = a + 0.4; q < b; q += 1.2) F2.box(q, y1 - hh / 2, -0.024, 0.02, hh, 0.002, 'fabric', 0xe0ddd4, { bevel: 0 }); });
     if (style === 'curtains') {
       const cm = std(p.tier === 'house' ? 0x8a3a2e : 0x6e7f8a, 0.95, 0, 'curtain'), top = Math.min(H - 0.12, y1 + 0.35);
-      for (const s of [-1, 1]) K.tbox(0.9, top - 0.05, 0.08, c + s * (w / 2 + 0.05), top / 2, at - 0.2, cm, 0.5);
-      K.cyl(0.02, w + 2, c, top, at - 0.2, std(0x2a2a2a, 0.4, 0.6)).rotation.z = Math.PI / 2;
+      void cm; K.fit(0, 0, 0, (F2) => { for (const s of [-1, 1]) FT.curtain(F2, c + s * (w / 2 - 0.35), at - 0.22, 0.9, top - 0.03, p.tier === 'house' ? 0x8a3a2e : 0x6e7f8a); F2.rod([c - w / 2 - 0.4, top, at - 0.22], [c + w / 2 + 0.4, top, at - 0.22], 0.014, 'steel', 0x3a3a3c); for (const s of [-1, 1]) F2.ball(c + s * (w / 2 + 0.42), top, at - 0.22, 0.03, 'steel', 0x3a3a3c); });
     }
     // the daylight through it, a soft patch on the floor
+    for (let q = a + 1; q < b; q += 2.2) K.light(q, Math.min(y1 - 0.2, 2.6), at - 0.5, night ? 0x5a6a9a : 0xeaf2ff, night ? 0.12 : 0.75, 4);
     if (!night) { const sp = add(G.plane, D.glowMat(0xfff1d8, 0.09), c, 0.015, at - 1.6); sp.scale.set(w * 1.05, 3.4, 1); sp.rotation.x = -Math.PI / 2; sp.renderOrder = 2; }
   }
   // furniture (axis-aligned; r = 0 / 1 / 2 / 3 quarter turns)
@@ -498,114 +494,70 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   // where a local (u, v) offset of a turned piece lands in the room
   const at2 = (lx, lz, r, u, v) => { const a = (r * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a); return [lx + u * c + v * s, lz - u * s + v * c]; };
   const wood = (c) => std(c, 0.55, 0, 'wood');
-  function lampOn(o, lx, ly, lz) { K.cyl(0.07, 0.02, lx, ly, lz, std(0x2a2a2a, 0.4, 0.5), o); K.cyl(0.015, 0.3, lx, ly + 0.15, lz, std(0xb08d57, 0.3, 0.8), o); const sh = add(D.G.cone, D.basic(0xffe6bf), lx, ly + 0.38, lz, o); sh.scale.set(0.34, 0.24, 0.34); K.pool(0.55, lx, ly + 0.55, lz, 0xffd9a0, 0.16, 'down', o); }
-  function nightstand(o, u, v, col) { bx(0.48, 0.55, 0.42, u, 0.275, v, wood(col), o); bx(0.4, 0.02, 0.01, u, 0.38, v + 0.215, std(0x1a1a1a, 0.5), o); lampOn(o, u, 0.56, v); }
   function bed(lx, lz, r, wide, col, opt = {}) {
     if (FX.bed) { col = FX.bed.lin; opt = { ...opt, frame: FX.bed.frame, soft: !!FX.bed.soft }; } // (the bed bought for the place)
     mark('bed', lx, 0.5 + (opt.y || 0), lz);
     const ly = opt.y || 0, o = rotG(lx, lz, r, ly), w = wide ? 1.9 : 1.4, l = 2.1, frame = opt.frame ?? 0x3b2a1e;
-    const fm = opt.soft ? std(frame, 0.95, 0, 'fabric') : wood(frame);
-    bx(w + 0.1, 0.3, l, 0, 0.2, 0, fm, o); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(0.07, 0.06, 0.07, sx * (w / 2), 0.03, sz * (l / 2 - 0.05), std(0x1a1a1a, 0.5), o);
-    bx(w, 0.22, l - 0.1, 0, 0.46, 0.02, std(0xf4f1ea, 0.95, 0, 'fabric'), o);
-    bx(w + 0.06, 0.07, l * 0.66, 0, 0.6, 0.32, std(col, 0.95, 0, 'fabric'), o); // the duvet
-    bx(w + 0.08, 0.075, 0.12, 0, 0.6, 0.32 - l * 0.33 + 0.06, std(0xf4f1ea, 0.95, 0, 'fabric'), o); // its turned-down top
-    bx(w + 0.1, 0.03, 0.5, 0, 0.645, l / 2 - 0.35, std(D.shadeHex(col, 0.6), 0.95, 0, 'fabric'), o); // a throw over the foot
-    K.tbox(w + 0.14, opt.soft ? 1.25 : 1.0, 0.1, 0, opt.soft ? 0.72 : 0.6, -l / 2, fm, 0.8, o); // the headboard
-    for (const sx of wide ? [-0.46, 0.46] : [0]) { const pw = add(D.G.blob, std(0xffffff, 0.95, 0, 'fabric'), sx, 0.68, -l / 2 + 0.3, o); pw.scale.set(0.62, 0.16, 0.34); }
-    if (wide) { const cu = add(D.G.blob, std(D.shadeHex(col, 1.3), 0.95, 0, 'fabric'), 0, 0.72, -l / 2 + 0.48, o); cu.scale.set(0.4, 0.26, 0.14); }
-    for (const s of opt.stands || []) { nightstand(o, s * (w / 2 + 0.36), -l / 2 + 0.28, frame); const [sx2, sz2] = at2(lx, lz, r, s * (w / 2 + 0.36), -l / 2 + 0.28); const [hx2, hz2] = ext(r, 0.24, 0.21); solid(sx2, sz2, hx2, hz2, 0.6); }
+    K.fit(0, 0, 0, (F2) => FT.bed(F2, w, col, frame, !!opt.soft), o);
+    for (const s of opt.stands || []) { K.fit(0, 0, 0, (F2) => FT.nightstand(F2, s * (w / 2 + 0.36), -l / 2 + 0.28, opt.soft ? 0x4a3a30 : frame), o); const [sx2, sz2] = at2(lx, lz, r, s * (w / 2 + 0.36), -l / 2 + 0.28); const [hx2, hz2] = ext(r, 0.24, 0.21); solid(sx2, sz2, hx2, hz2, 0.6); }
     const [hx, hz] = ext(r, w / 2 + 0.1, l / 2); solid(lx, lz, hx, hz, 0.7 + ly);
     spots.push({ kind: 'bed', x: x + lx, z: z + lz, r: Math.max(hx, hz) + 1.1 });
   }
   function couch(lx, lz, r, len, col) {
     const so = FX.sofa; if (so) col = so.col; // (a sofa bought for the place: its colour, leather or fabric)
     mark('sofa', lx, 0.5, lz);
-    const sm = (c) => (so?.leather ? std(c, 0.42, 0.05) : std(c, 0.95, 0, 'fabric'));
-    const o = rotG(lx, lz, r), fab = sm(col), dk = sm(D.shadeHex(col, 0.82));
-    bx(len, 0.3, 0.9, 0, 0.21, 0, dk, o); bx(len - 0.36, 0.5, 0.2, 0, 0.62, -0.35, fab, o);
-    for (const s of [-1, 1]) { bx(0.2, 0.58, 0.9, s * (len / 2 - 0.1), 0.35, 0, dk, o); bx(0.06, 0.06, 0.06, s * (len / 2 - 0.12), 0.03, 0.36, std(0x1a1a1a, 0.5), o); bx(0.06, 0.06, 0.06, s * (len / 2 - 0.12), 0.03, -0.36, std(0x1a1a1a, 0.5), o); }
-    const n = Math.max(1, Math.round((len - 0.4) / 0.78)), cw = (len - 0.4) / n;
-    for (let k = 0; k < n; k++) { const cx2 = -len / 2 + 0.2 + cw * (k + 0.5); bx(cw - 0.03, 0.14, 0.66, cx2, 0.43, 0.08, fab, o); const bk = add(D.G.blob, fab, cx2, 0.72, -0.2, o); bk.scale.set(cw - 0.06, 0.42, 0.18); }
     const pc = [0xe9dfc8, 0xc0392b, 0x2c3e50, 0xd4a017][Math.floor(R() * 4)];
-    for (const s of [-1, 1]) { const pl = add(D.G.blob, std(pc, 0.95, 0, 'fabric'), s * (len / 2 - 0.38), 0.66, -0.12, o); pl.scale.set(0.38, 0.34, 0.13); pl.rotation.z = s * 0.25; }
+    K.fit(lx, lz, (r * Math.PI) / 2, (F2) => FT.sofa(F2, len, col, !!so?.leather, pc));
     const [hx, hz] = ext(r, len / 2, 0.45); solid(lx, lz, hx, hz, 0.8);
   }
   function tv(lx, lz, r, size) {
     const o = rotG(lx, lz, r), w = size * 0.9;
-    bx(w, 0.45, 0.42, 0, 0.27, 0, D.cabMat(hi ? 0x232323 : 0x5a3f2c), o); bx(w + 0.02, 0.03, 0.44, 0, 0.51, 0, wood(0x4a3424), o); // the media console
-    for (const sx of [-1, 1]) bx(0.05, 0.05, 0.4, sx * (w / 2 - 0.06), 0.025, 0, std(0x1a1a1a, 0.4, 0.6), o);
-    bx(0.04, 0.3, 0.04, 0, 0.66, -0.05, std(0x1a1a1a, 0.4, 0.6), o); bx(0.3, 0.02, 0.2, 0, 0.53, -0.05, std(0x1a1a1a, 0.4, 0.6), o); // the stand
-    bx(size, size * 0.58, 0.05, 0, 0.55 + size * 0.32, -0.05, std(0x0b0b0c, 0.25, 0.3), o);
-    const scr = add(new THREE.PlaneGeometry(size * 0.95, size * 0.535), glow(0x0a0a0c), 0, 0.55 + size * 0.32, -0.02, o); scr.userData.live = true;
-    bx(size * 0.55, 0.06, 0.08, 0, 0.56, 0.1, std(0x161616, 0.5), o); // a soundbar
-    bx(0.16, 0.2, 0.1, -w / 2 + 0.14, 0.62, 0.05, std(0x2a2a2a, 0.5), o); K.plant(w / 2 - 0.16, 0.02, 0.45, o); // a game console, a little plant
+    K.fit(0, 0, 0, (F2) => { FT.mediaUnit(F2, w, hi ? 0x2a2624 : 0x6b4a34); FT.tvSet(F2, 0.55 + size * 0.32, size); F2.box(-w / 2 + 0.14, 0.62, 0.05, 0.08, 0.2, 0.18, 'powder', 0x2a2a2e, { bevel: 0.012 }); }, o);
+    const scr = add(new THREE.PlaneGeometry(size * 0.95, size * 0.535), glow(0x0a0a0c), 0, 0.55 + size * 0.32, -0.036, o); scr.userData.live = true;
+    K.fit(w / 2 - 0.14, 0.02, 0, (F2) => FT.plant(F2, 0, 0, 0.34, { potR: 0.055, seedN: 9 }), o, 0.527); // a little plant
     K.pool(size * 0.9, 0, 0.55 + size * 0.32, -0.12, 0x9fb4ff, 0.06, Math.PI, o); // the glow on the wall behind
     const [hx, hz] = ext(r, size * 0.45, 0.25); solid(lx, lz, hx, hz, 0.6);
     spots.push({ kind: 'tv', x: x + lx, z: z + lz, r: 2.4, screen: scr });
   }
   function wardrobe(lx, lz, r, w = 1.6) {
     const o = rotG(lx, lz, r), col = hi ? 0x2b2b2b : p.tier === 'mid' ? 0x3a2c22 : p.tier === 'house' ? 0xeae5da : 0x8a6a4a;
-    K.tbox(w, 2.2, 0.6, 0, 1.1, 0, D.cabMat(col), 0.55, o); bx(w + 0.06, 0.06, 0.64, 0, 2.23, 0, std(col, 0.5), o); bx(w, 0.08, 0.58, 0, 0.04, 0, std(D.shadeHex(col, 0.6), 0.6), o);
+    K.fit(0, 0, 0, (F2) => FT.wardrobe(F2, w, 2.2, 0.6, col), o);
     const [hx, hz] = ext(r, w / 2, 0.3); solid(lx, lz, hx, hz, 2.2);
     spots.push({ kind: 'wardrobe', x: x + lx, z: z + lz, r: 1.6 });
   }
   function counter(lx, lz, len, r, top = 0x2c2c2c, body = 0xf4f1ea, fridge = true) {
     const kf = FX.kitchen; if (kf) { top = kf.top; body = kf.body; } // (a kitchen bought for the place)
     mark('kitchen', lx, 1.0, lz);
-    const o = rotG(lx, lz, r), cab = D.cabMat(body), tp = std(top, 0.25, 0.05, (kf ? kf.marble : top > 0xb00000) ? 'marble' : '');
-    K.tbox(len, 0.84, 0.6, 0, 0.47, 0.01, cab, 0.6, o); bx(len, 0.08, 0.56, 0, 0.04, 0.02, std(0x1a1a1a, 0.6), o); // base cabinets, the kick
-    K.tbox(len + 0.04, 0.05, 0.66, 0, 0.915, 0, tp, 0.6, o);
-    K.tbox(len, 0.6, 0.02, 0, 1.24, -0.31, std(0xffffff, 0.3, 0, 'subway'), 0.6, o); // the backsplash
-    K.tbox(len, 0.72, 0.34, 0, 1.92, -0.14, cab, 0.6, o); // wall cupboards
-    for (let k = 0; k < Math.floor(len / 0.6); k++) K.pool(0.32, -len / 2 + 0.3 + k * 0.6, 1.0, -0.29, 0xfff1d6, 0.18, 0, o); // under-cupboard lights
-    bx(0.5, 0.02, 0.38, -len / 4, 0.945, 0.02, std(0xbfc4c8, 0.2, 0.9), o); bx(0.44, 0.04, 0.32, -len / 4, 0.93, 0.02, std(0x6f767c, 0.3, 0.8), o); // the sink
-    bx(0.03, 0.3, 0.03, -len / 4, 1.09, -0.2, std(0xd0d4d8, 0.15, 1), o); bx(0.03, 0.03, 0.18, -len / 4, 1.24, -0.12, std(0xd0d4d8, 0.15, 1), o); // the tap
-    if (len >= 1.8) { // the hob, an oven door under it and a hood over it
-      const hx2 = len / 4; add(G.plane, D.pic('hob', 64, 64, (c, w, h) => { c.fillStyle = '#111214'; c.fillRect(0, 0, w, h); c.strokeStyle = '#555a60'; c.lineWidth = 2; for (const [a, b, r2] of [[18, 18, 11], [46, 18, 9], [18, 46, 9], [46, 46, 11]]) { c.beginPath(); c.arc(a, b, r2, 0, 7); c.stroke(); } }, true, 0.15), hx2, 0.943, 0.02, o).rotation.x = -Math.PI / 2;
-      o.children[o.children.length - 1].scale.set(0.58, 0.5, 1);
-      bx(0.58, 0.5, 0.02, hx2, 0.55, 0.315, std(0x1a1a1a, 0.2, 0.4), o); bx(0.5, 0.025, 0.03, hx2, 0.82, 0.335, std(0xc0c4c8, 0.2, 0.9), o);
-      if (len >= 2.6) { bx(0.7, 0.36, 0.48, hx2, 1.7, -0.07, std(0xb8bcc0, 0.25, 0.9, 'metal'), o); }
-    }
-    for (let k = 0; k < Math.floor(len / 0.6); k++) bx(0.12, 0.012, 0.012, -len / 2 + 0.3 + k * 0.6, 0.8, 0.32, std(0x9aa0a6, 0.3, 0.8), o); // drawer pulls
-    // a kettle and a fruit bowl
-    K.cyl(0.08, 0.2, len / 2 - 0.25, 1.04, -0.12, std(0xb71c1c, 0.3, 0.3), o); K.cyl(0.13, 0.06, -len / 2 + 0.3, 0.97, 0.05, std(0xe8e2d6, 0.4), o); for (let k = 0; k < 3; k++) K.ball(0.045, -len / 2 + 0.26 + k * 0.04, 1.03, 0.04 + (k % 2) * 0.04, std([0xe53935, 0xfdd835, 0x7cb342][k], 0.5), o);
-    if (fridge) { K.tbox(0.8, 1.95, 0.68, len / 2 + 0.42, 0.975, 0, std(0xc9cdd1, 0.3, 0.75, 'metal'), 1, o); bx(0.02, 1.9, 0.01, len / 2 + 0.42, 0.975, 0.345, std(0x55595e, 0.4, 0.6), o); for (const s of [-1, 1]) bx(0.03, 0.6, 0.04, len / 2 + 0.42 + s * 0.06, 1.2, 0.37, std(0xdcdfe2, 0.2, 0.9), o); }
+    K.fit(lx, lz, (r * Math.PI) / 2, (F2) => FT.kitchen(F2, len, body, top, kf ? kf.marble : top > 0xb00000, fridge));
     const [hx, hz] = ext(r, len / 2 + (fridge ? 0.85 : 0), 0.33); solid(lx + (fridge && r % 2 === 0 ? 0.42 : 0), lz, hx, hz, 1);
   }
-  function stool(o, sx, sz) { K.cyl(0.19, 0.06, sx, 0.74, sz, std(0x1d1d1d, 0.5), o); K.cyl(0.025, 0.72, sx, 0.37, sz, std(0xb0b4b8, 0.25, 0.9), o); K.cyl(0.17, 0.02, sx, 0.01, sz, std(0xb0b4b8, 0.25, 0.9), o); K.cyl(0.14, 0.015, sx, 0.3, sz, std(0xb0b4b8, 0.25, 0.9), o); }
+  function stool(o, sx, sz) { K.fit(sx, sz, 0, (F2) => FT.barStool(F2, 0, 0), o); }
   function island(lx, lz, len, top) {
     const kf = FX.kitchen; if (kf) top = kf.top;
-    K.tbox(len, 0.88, 0.9, lx, 0.44, lz, D.cabMat(kf ? kf.body : hi ? 0x1e1e1e : 0x34404a), 0.6); K.tbox(len + 0.1, 0.05, 1.0, lx, 0.925, lz, std(top, 0.2, 0.05, kf && !kf.marble ? '' : 'marble'), 0.8); solid(lx, lz, len / 2, 0.45, 1);
+    K.fit(lx, lz, 0, (F2) => FT.island(F2, len, kf ? kf.body : hi ? 0x2a2826 : 0x3f4e58, top, !kf || kf.marble)); solid(lx, lz, len / 2, 0.45, 1);
     for (let k = -1; k <= 1; k++) stool(g, lx + (k * len) / 3, lz + 0.8);
     for (let k = -1; k <= 1; k += 2) K.pendant(lx + k * len * 0.28, H, lz, Math.max(0.6, H - 2.1), hi ? 0xd4af37 : 0x1b1b1b);
-    K.add(D.G.sphere, std(0xf2efe8, 0.4), lx, 1.0, lz - 0.1).scale.set(0.3, 0.12, 0.3); // a bowl
   }
-  const rug = (lx, lz, w, d, c, k = Math.floor(R() * 4)) => { mark('rug', lx, 0, lz); if (FX.rug?.none) return; if (FX.rug) [k, c] = FX.rug.rug; const o = add(G.plane, D.rugMat(k, c), lx, 0.012, lz); o.scale.set(w, d, 1); o.rotation.x = -Math.PI / 2; };
-  function chair(lx, lz, face, c = 0x5b3a26) { const o = rotG(lx, lz, face); bx(0.44, 0.05, 0.44, 0, 0.46, 0, wood(c), o); bx(0.44, 0.5, 0.05, 0, 0.73, -0.2, wood(c), o); for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(0.04, 0.46, 0.04, sx * 0.19, 0.23, sz * 0.19, wood(c), o); solid(lx, lz, 0.22, 0.22, 0.9); }
+  const rug = (lx, lz, w, d, c, k = Math.floor(R() * 4)) => { mark('rug', lx, 0, lz); if (FX.rug?.none) return; if (FX.rug) [k, c] = FX.rug.rug; K.fit(lx, lz, 0, (F2) => F2.box(0, 0.007, 0, w, 0.014, d, 'carpetDeep', D.shadeHex(c, 0.7), { bevel: 0.005 })); const o = add(G.plane, D.rugMat(k, c), lx, 0.017, lz); o.scale.set(w - 0.05, d - 0.05, 1); o.rotation.x = -Math.PI / 2; };
+  function chair(lx, lz, face, c = 0x5b3a26) { K.fit(lx, lz, (face * Math.PI) / 2, (F2) => FT.dining(F2, c, hi ? 0xb8b0a4 : 0)); solid(lx, lz, 0.22, 0.22, 0.9); }
   const table = (lx, lz, w, d, h, c, seats = 0, chairCol = c, topM = null) => {
-    K.tbox(w, 0.05, d, lx, h, lz, topM || (h > 0.6 ? wood(c) : std(c, 0.25, 0.1)), 0.8);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(0.06, h, 0.06, lx + sx * (w / 2 - 0.08), h / 2, lz + sz * (d / 2 - 0.08), h > 0.6 ? wood(c) : std(0x1a1a1a, 0.4, 0.6));
+    K.fit(lx, lz, 0, (F2) => { if (h > 0.6) { FT.tableTop(F2, w, d, h, topM ? 'marble' : 'wood', topM ? 0xf4f2ec : c, ['wood', topM ? 0x3a2a20 : D.shadeHex(c, 0.8)]); FT.vase(F2, 0, h + 0.022, 0); } else FT.lowTable(F2, w, d, h, hi ? 'marbleDark' : 'wood', hi ? null : c); });
     solid(lx, lz, w / 2, d / 2, h);
-    if (h < 0.6) { K.add(D.G.sphere, std(0xf2efe8, 0.4), lx + w * 0.2, h + 0.06, lz).scale.set(0.22, 0.1, 0.22); bx(0.3, 0.04, 0.22, lx - w * 0.2, h + 0.045, lz, std(0x7a1f1f, 0.6)); } // a bowl and books on a coffee table
     if (seats >= 2) for (const s of [-1, 1]) for (const ox of seats >= 4 && w >= 1.2 ? [-w / 4, w / 4] : [0]) chair(lx + ox, lz + s * (d / 2 + 0.25), s > 0 ? 2 : 0, chairCol);
     if (seats >= 6) for (const s of [-1, 1]) chair(lx + s * (w / 2 + 0.25), lz, s > 0 ? 3 : 1, chairCol);
-    if (h > 0.6) { K.cyl(0.07, 0.22, lx, h + 0.13, lz, std(0xe8e2d6, 0.3), g); for (let k = 0; k < 3; k++) K.ball(0.05, lx + (k - 1) * 0.06, h + 0.3, lz, std([0xe57373, 0xfff176, 0xf8bbd0][k], 0.8)); } // flowers
   };
-  const lamp = (lx, lz) => { K.cyl(0.16, 0.03, lx, 0.015, lz, std(0x222222, 0.4, 0.6)); K.cyl(0.015, 1.5, lx, 0.75, lz, std(0x222222, 0.4, 0.6)); const sh = add(D.G.cone, D.basic(0xfff1d0), lx, 1.6, lz); sh.scale.set(0.5, 0.34, 0.5); K.pool(0.9, lx, Math.min(H - 0.03, 2.4), lz, 0xffe0b0, 0.14, 'down'); solid(lx, lz, 0.16, 0.16, 1.7); };
+  const lamp = (lx, lz) => { K.fit(lx, lz, 0, (F2) => FT.floorLamp(F2, 0, 0)); solid(lx, lz, 0.16, 0.16, 1.7); };
   const plant = (lx, lz) => { if (FX.plants?.none) return; K.plant(lx, lz, 1.2); solid(lx, lz, 0.22, 0.22, 1); };
   const tallPlant = (lx, lz) => { if (FX.plants?.none) return; K.tallPlant(lx, lz); solid(lx, lz, 0.22, 0.22, 1); };
   const art = (lx, ly, lz, w, h, rotY) => { mark('art', lx, ly, lz); const k = Math.floor(R() * 6); if (FX.art?.none) return null; return D.framed(K, w, h, lx, ly, lz, rotY, FX.art ? FX.art.art : k, p.tier === 'house' ? 0x6b4a2f : 0x1b1b1b); };
   // a bookcase against a wall (facing r)
   function bookcase(lx, lz, r, w = 1.6, h = 2.0, col) {
-    const o = rotG(lx, lz, r), c = col ?? (hi ? 0x1e1e1e : p.tier === 'mid' ? 0x2b2622 : 0x6b4a2f);
-    bx(w, h, 0.04, 0, h / 2, -0.16, wood(c), o); for (const s of [-1, 1]) bx(0.04, h, 0.34, s * (w / 2 - 0.02), h / 2, 0, wood(c), o);
-    const n = Math.max(3, Math.round(h / 0.4));
-    for (let k = 0; k <= n; k++) { const yy = 0.03 + (k * (h - 0.06)) / n; bx(w - 0.04, 0.03, 0.32, 0, yy, 0, wood(c), o); if (k < n) { const bk = add(G.plane, D.booksMat(), 0, yy + 0.15, 0.02, o); bk.scale.set(w - 0.1, 0.28, 1); } }
+    K.fit(lx, lz, (r * Math.PI) / 2, (F2) => FT.bookcase(F2, w, h, col ?? (hi ? 0x2a2624 : p.tier === 'mid' ? 0x3a2f28 : 0x7a5538), seed(31 + Math.round(lx * 7 + lz * 3))));
     const [hx, hz] = ext(r, w / 2, 0.18); solid(lx, lz, hx, hz, h);
   }
   // ceiling lights: downlights in a grid over the given box (or flush domes)
   function downlights(x0, x1, z0, z1, nx, nz, c = 0xfff2dc) { for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) K.downlight(x0 + ((i + 0.5) * (x1 - x0)) / nx, H, z0 + ((j + 0.5) * (z1 - z0)) / nz, c); }
-  function dome(lx, lz) { const o = add(D.G.sphere, D.basic(0xfff4e2), lx, H - 0.02, lz); o.scale.set(0.42, 0.14, 0.42); K.pool(1.3, lx, H - 0.035, lz, 0xfff0d8, 0.2); }
+  function dome(lx, lz) { K.fit(lx, lz, 0, (F2) => FT.flushLight(F2, 0, H, 0)); }
   // ---- the extras bought at a furniture store (furniture.js), each built facing local +z (its back to a wall) at a
   // spot planned per tier (DECOR_SPOTS) so it never lands on the furniture every place has ----
   function aquarium(lx, lz, r, kind, w = 1.4) {
@@ -656,26 +608,11 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   }
   // a pool table (its long side along local z) under a billiard lamp
   function poolTable(lx, lz, r, felt) {
-    const o = rotG(lx, lz, r), wd = std(0x4a2a1a, 0.5), fm = std(felt, 1);
-    bx(1.45, 0.16, 2.6, 0, 0.76, 0, wd, o); bx(1.24, 0.04, 2.36, 0, 0.85, 0, fm, o);
-    for (const sx of [-1, 1]) { bx(0.1, 0.06, 2.4, sx * 0.67, 0.88, 0, fm, o); } for (const sz of [-1, 1]) bx(1.3, 0.06, 0.1, 0, 0.88, sz * 1.23, fm, o); // cushions
-    for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) K.cyl(0.05, 0.02, sx * 0.62, 0.871, sz * 1.15, std(0x050505, 1), o); // pockets
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(0.14, 0.68, 0.14, sx * 0.6, 0.34, sz * 1.15, wd, o);
-    const bc = [0xffffff, 0xffd600, 0x1565c0, 0xc62828, 0x6a1b9a, 0xff6d00, 0x2e7d32, 0x111111, 0x8b1a1a, 0xf9a825];
-    bc.forEach((c, i) => K.ball(0.028, i ? -0.12 + ((i - 1) % 4) * 0.06 + (Math.floor((i - 1) / 4) % 2) * 0.03 : 0, 0.9, i ? 0.55 + Math.floor((i - 1) / 4) * 0.055 : -0.6, std(c, 0.2), o));
-    K.cyl(0.012, 1.4, 0.3, 0.9, -0.1, std(0xc8a070, 0.5), o).rotation.x = Math.PI / 2 - 0.02; // a cue on the felt
-    const lh = Math.min(H - 0.95, 2.2);
-    bx(0.36, 0.16, 1.2, 0, lh, 0, std(0x2e5d32, 0.4, 0.2), o); bx(0.3, 0.02, 1.1, 0, lh - 0.085, 0, D.basic(0xffe3b0), o); K.pool(1.3, 0, 0.9, 0, 0xffe3b0, 0.12, 'up', o);
-    for (const sz of [-0.5, 0.5]) K.cyl(0.006, H - lh, 0, (H + lh) / 2, sz, std(0x111111, 0.4), o);
+    K.fit(lx, lz, (r * Math.PI) / 2, (F2) => { FT.poolTable(F2, 0, 0, 0, felt); FT.poolLamp(F2, 0, 0, H, Math.min(H - 0.75, 2.2)); });
     const [hx, hz] = ext(r, 0.73, 1.3); solid(lx, lz, hx, hz, 1);
   }
   function jukebox(lx, lz, r) {
-    const o = rotG(lx, lz, r);
-    bx(0.9, 1.25, 0.6, 0, 0.625, 0, std(0x5d2f1a, 0.45, 0.1, 'wood'), o);
-    const top = K.cyl(0.45, 0.6, 0, 1.25, 0, std(0x5d2f1a, 0.45, 0.1, 'wood'), o); top.rotation.x = Math.PI / 2; top.scale.set(0.9, 0.6, 0.9);
-    bx(0.62, 0.5, 0.02, 0, 0.95, 0.305, D.basic(0xff8a2a), o); bx(0.5, 0.06, 0.03, 0, 1.28, 0.31, D.basic(0x40c4ff), o); for (const sx of [-0.36, 0.36]) bx(0.05, 1.05, 0.03, sx, 0.8, 0.31, D.basic(0xff3b6b), o);
-    bx(0.6, 0.25, 0.02, 0, 0.35, 0.305, std(0xc8a24a, 0.3, 0.8), o); // the grille
-    K.pool(1.1, 0, 0.9, 0.36, 0xff8a2a, 0.16, 0, o); K.pool(0.8, 0, 0.02, 0.5, 0xff8a2a, 0.1, 'up', o);
+    K.fit(lx, lz, (r * Math.PI) / 2, (F2) => FT.jukebox(F2, 0, 0, 0));
     const [hx, hz] = ext(r, 0.45, 0.3); solid(lx, lz, hx, hz, 1.6);
   }
   function arcade(lx, lz, r) {
@@ -766,7 +703,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     K.tbox(3.2, 1.08, 0.6, 4.5, 0.54, -Dp / 2 + 0.7, walnut, 1.2); solid(4.5, -Dp / 2 + 0.7, 1.6, 0.3, 1.1);
     bx(3.2, 0.04, 0.04, 4.5, 0.25, -Dp / 2 + 1.02, brass); bx(3.3, 0.05, 0.7, 4.5, 1.1, -Dp / 2 + 0.7, std(0x161616, 0.2, 0.1, 'marble'));
     add(G.plane, std(0xcfd8dc, 0.05, 1), 4.5, 1.9, -Dp / 2 + 0.14).scale.set(3.0, 1.2, 1);
-    for (const sy of [1.45, 1.9, 2.35]) { bx(3.0, 0.03, 0.22, 4.5, sy, -Dp / 2 + 0.24, std(0xd8d4cc, 0.2, 0.2)); K.pool(1.2, 4.5, sy + 0.12, -Dp / 2 + 0.14, 0xffc98a, 0.18, 0); for (let k = 0; k < 10; k++) K.cyl(0.04, 0.28, 3.2 + k * 0.29, sy + 0.155, -Dp / 2 + 0.24, std([0x2e7d32, 0x8d6e63, 0xc62828, 0xd7ccc8, 0x1565c0, 0xffb300][k % 6], 0.2)); }
+    for (const sy of [1.45, 1.9, 2.35]) { bx(3.0, 0.03, 0.22, 4.5, sy, -Dp / 2 + 0.24, std(0xd8d4cc, 0.2, 0.2)); K.pool(1.2, 4.5, sy + 0.12, -Dp / 2 + 0.14, 0xffc98a, 0.18, 0); K.fit(0, 0, 0, (F2) => FT.bottles(F2, 3.05, 5.95, sy + 0.017, -Dp / 2 + 0.24, seed(Math.round(sy * 9)))); }
     for (let k = 0; k < 4; k++) stool(g, 3.3 + k * 0.8, -Dp / 2 + 1.5);
     // dining: a long stone table, eight chairs, a crystal chandelier over it
     table(-1.5, -6.4, 3.2, 1.1, 0.76, 0x1a1a1a, 6, 0x2a2a2a, std(0xf0eee8, 0.25, 0.05, 'marble'));
@@ -839,16 +776,11 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     const rail = std(0x3a3f44, 0.5, 0.6);
     for (const yy of [2.62, 3.5]) bx(2.8, 0.05, 0.06, bxc, yy, wz - 0.05, rail); bx(2.8, 0.04, 0.4, bxc, 2.6, wz - 0.22, rail);
     for (const sx of [-1.35, 1.35]) bx(0.05, 0.95, 0.42, bxc + sx, 3.08, wz - 0.22, rail);
-    for (let k = 0; k < 8; k++) { const t = add(G.tyre, std(0x161616, 0.9), bxc - 1.12 + k * 0.32, 3.06, wz - 0.24); t.rotation.z = Math.PI / 2; } // (standing on edge, side by side)
+    for (let k = 0; k < 8; k++) { K.fit(bxc - 1.12 + k * 0.32, wz - 0.24, 0, (F2) => FT.tyre(F2, 0, 2.955, 0, { stand: true })); } // (standing on edge, side by side)
   }
   // a tool wall: a pegboard of tools over a bay (under the cabinets)
   function toolWall(bxc, wz) {
-    const pg = add(G.plane, texMat('pegtools', 128, 72, (c, W2, H2) => {
-      c.fillStyle = '#c8b48c'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#5a4c34'; for (let i = 4; i < W2; i += 7) for (let j = 4; j < H2; j += 7) c.fillRect(i, j, 1.5, 1.5);
-      const tools = ['#9aa0a6', '#c62828', '#1f5fa8', '#e0b416', '#9aa0a6', '#2e7d32'];
-      tools.forEach((col, i) => { c.fillStyle = col; c.fillRect(10 + i * 19, 14, 5, 30 + (i % 3) * 8); c.fillRect(6 + i * 19, 12, 13, 6); });
-    }), bxc, 2.05, wz - 0.02); pg.scale.set(2.4, 1.15, 1); pg.rotation.y = Math.PI;
-    bx(2.5, 0.05, 0.05, bxc, 1.45, wz - 0.04, std(0x3a3f44, 0.5, 0.6)); bx(2.5, 0.05, 0.05, bxc, 2.65, wz - 0.04, std(0x3a3f44, 0.5, 0.6));
+    K.fit(bxc, wz, Math.PI, (F2) => FT.toolBoard(F2, 2.4, 1.15, 2.05, seed(Math.round(bxc * 10) + 3)));
   }
   // a two-post car lift at the bay centred (bxc, bz): posts either side, arms on the floor, a beam over the top
   function carLift(bxc, bz, lh = 3.2, px = 1.62) { // (lh: the posts' height, px: how far out they stand: a tall or wide vehicle in the bay fits under and between)
@@ -869,7 +801,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     if (kind === 'bar') {
       const bxc = (x0 + x1) / 2 + 0.3, bz = z1 - 1.2;
       K.tbox(3.0, 1.05, 0.55, bxc, 0.52, bz, std(0x3b2418, 0.4, 0, 'walnut'), 1.2); bx(3.1, 0.05, 0.65, bxc, 1.07, bz, std(0x1a1a1a, 0.3, 0.2)); solid(bxc, bz, 1.5, 0.3, 1.1);
-      for (const sy of [1.5, 1.95]) { bx(2.6, 0.03, 0.24, bxc, sy, z1 - 0.3, std(0xd8d4cc, 0.2, 0.2)); K.pool(0.9, bxc, sy + 0.12, z1 - 0.2, 0xffc98a, 0.2, Math.PI); for (let k = 0; k < 8; k++) K.cyl(0.04, 0.28, bxc - 1.1 + k * 0.31, sy + 0.155, z1 - 0.3, std([0x2e7d32, 0x8d6e63, 0xc62828, 0xd7ccc8, 0x1565c0, 0xffb300][(k + (sy > 1.7 ? 3 : 0)) % 6], 0.15, 0.1)); }
+      for (const sy of [1.5, 1.95]) { bx(2.6, 0.03, 0.24, bxc, sy, z1 - 0.3, std(0xd8d4cc, 0.2, 0.2)); K.pool(0.9, bxc, sy + 0.12, z1 - 0.2, 0xffc98a, 0.2, Math.PI); K.fit(bxc, z1 - 0.3, Math.PI, (F2) => FT.bottles(F2, -1.25, 1.25, sy + 0.017, 0, seed(Math.round(sy * 9)))); }
       for (let k = -1; k <= 1; k++) stool(g, bxc + k * 0.9, bz - 0.7);
       neonSign(bxc, 2.65, z1 - 0.17, Math.PI, 'Bar', '#ff3b6b', 1.4);
       K.plant(x1 - 0.5, z0 + 0.5, 1.1); solid(x1 - 0.5, z0 + 0.5, 0.25, 0.25, 1);
@@ -884,16 +816,10 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   function workshop(wx, full) {
     const bz = -2.0, red = benchM(0xb3261e, 0.35, 0.4);
     mark('bench', wx + 0.45, 0.9, bz);
-    bx(0.62, 0.9, 1.8, wx + 0.45, 0.45, bz, full ? red : benchM(0x6d6a64, 0.7, 0.2)); K.tbox(0.7, 0.06, 1.9, wx + 0.47, 0.93, bz, wood(0x8a6440), 0.8);
+    void red; K.fit(wx + 0.46, bz, Math.PI / 2, (F2) => FT.workbench(F2, 1.8, FX.bench ? (FX.bench.wood ? { body: FX.bench.body } : FX.bench.body) : full ? 0xb3261e : 0x6d747a, { clear: !full }));
     solid(wx + 0.45, bz, 0.35, 0.95, 1);
     if (full) {
-      for (let k = 0; k < 5; k++) bx(0.02, 0.1, 1.6, wx + 0.77, 0.15 + k * 0.17, bz, FX.bench ? std(D.shadeHex(FX.bench.body, 0.7), 0.5, 0.3) : std(0x7d1913, 0.5, 0.3)); // drawer fronts
-      for (let k = 0; k < 5; k++) bx(0.02, 0.02, 0.5, wx + 0.785, 0.2 + k * 0.17, bz, std(0xd8dadc, 0.25, 0.9)); // their handles
-      add(new THREE.PlaneGeometry(1.8, 1.0).rotateY(Math.PI / 2), texMat('pegtools', 128, 72, (c, W2, H2) => {
-        c.fillStyle = '#c8b48c'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#5a4c34'; for (let i = 4; i < W2; i += 7) for (let j = 4; j < H2; j += 7) c.fillRect(i, j, 1.5, 1.5);
-        const tools = ['#9aa0a6', '#c62828', '#1f5fa8', '#e0b416', '#9aa0a6', '#2e7d32'];
-        tools.forEach((col, i) => { c.fillStyle = col; c.fillRect(10 + i * 19, 14, 5, 30 + (i % 3) * 8); c.fillRect(6 + i * 19, 12, 13, 6); });
-      }), wx + 0.16, 1.75, bz);
+      K.fit(wx + 0.135, bz, Math.PI / 2, (F2) => FT.toolBoard(F2, 1.8, 1.0, 1.75));
       add(new THREE.PlaneGeometry(2.0, 0.5).rotateY(Math.PI / 2), texMat('modsign', 256, 64, (c, W2, H2) => {
         c.fillStyle = '#111'; c.fillRect(0, 0, W2, H2); c.strokeStyle = '#ff3b3b'; c.lineWidth = 4; c.strokeRect(4, 4, W2 - 8, H2 - 8);
         c.fillStyle = '#ff5a5a'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MOD SHOP', W2 / 2, H2 / 2 + 1);
@@ -905,7 +831,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       K.strip(1.6, wx + 0.9, 3.6, bz, true, 0xf4f8ff); // a work light over the bench
     } else {
       // an empty pegboard: the upgrade puts the tools on it
-      add(new THREE.PlaneGeometry(1.8, 1.0).rotateY(Math.PI / 2), texMat('pegempty', 128, 72, (c, W2, H2) => { c.fillStyle = '#c8b48c'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#5a4c34'; for (let i = 4; i < W2; i += 7) for (let j = 4; j < H2; j += 7) c.fillRect(i, j, 1.5, 1.5); }), wx + 0.16, 1.75, bz);
+      K.fit(wx + 0.135, bz, Math.PI / 2, (F2) => { F2.box(0, 1.75, 0.012, 1.8, 1.0, 0.024, 'wood', 0xb8986a, { bevel: 0 }); for (const s of [-1, 1]) F2.box(0, 1.75 + s * 0.5, 0.02, 1.84, 0.03, 0.04, 'steel', 0x5a5f65).box(s * 0.9, 1.75, 0.02, 0.03, 1.0, 0.04, 'steel', 0x5a5f65); for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) F2.rod([-0.76 + i * 0.19, 1.45 + j * 0.3, 0.02], [-0.76 + i * 0.19, 1.46 + j * 0.3, 0.07], 0.004, 'steel', null, 5); });
       K.carton(wx + 0.4, 0.96, bz + 0.5, 0.4, 0.3, 0.4);
     }
     spots.push({ kind: 'modbench', x: x + wx + 0.9, z: z + bz, r: 1.3 });
@@ -928,7 +854,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   }
   function gunBench(wx, bz) { // on the -x wall at x = wx, centred at z = bz, facing +x
     const bxc = wx + 0.45;
-    bx(0.62, 0.88, 1.5, bxc, 0.44, bz, benchM(0x4a5058)); K.tbox(0.7, 0.05, 1.6, bxc + 0.02, 0.905, bz, wood(0x8a6440), 0.8);
+    K.fit(bxc, bz, Math.PI / 2, (F2) => FT.workbench(F2, 1.5, FX.bench ? (FX.bench.wood ? { body: FX.bench.body } : FX.bench.body) : 0x4a5058, { clear: true, vice: false }));
     solid(bxc, bz, 0.35, 0.8, 1);
     gunDressing(bxc, bz, 1, 1.5);
   }
@@ -964,9 +890,9 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     // the +x wall (beside the last bay): tall cabinets, a roll cabinet, a tyre rack, a fire extinguisher
     const ex = cx + W2 - 0.45, cabM = D.cabMat(0x2f3a45), rz0 = cz + (n > 4 ? -2.6 : -D2 + 1.2);
     K.tbox(0.6, 2.0, 1.2, ex, 1.0, rz0, cabM, 0.6); solid(ex, rz0, 0.3, 0.6, 2);
-    bx(0.6, 1.0, 1.0, ex, 0.5, rz0 + 1.3, std(0x1f5fa8, 0.35, 0.4)); for (let k = 0; k < 5; k++) bx(0.02, 0.012, 0.8, ex - 0.31, 0.2 + k * 0.17, rz0 + 1.3, std(0xd8dadc, 0.25, 0.9)); bx(0.62, 0.04, 1.02, ex, 1.02, rz0 + 1.3, std(0x1a1a1a, 0.6)); solid(ex, rz0 + 1.3, 0.3, 0.5, 1);
+    K.fit(ex + 0.02, rz0 + 1.3, -Math.PI / 2, (F2) => FT.toolChest(F2, 0.96, 0x1f5fa8)); solid(ex, rz0 + 1.3, 0.3, 0.5, 1);
     if (n <= 4) { K.tyres(ex - 0.05, rz0 + 2.6, 3); K.tyres(ex - 0.05, rz0 + 3.4, 2); solid(ex - 0.05, rz0 + 3.0, 0.45, 0.85, 1); }
-    K.cyl(0.08, 0.5, ex + 0.2, 0.95, rz0 - 0.85, std(0xc62828, 0.35, 0.3)); bx(0.02, 0.3, 0.22, cx + W2 - 0.16, 1.6, rz0 - 0.85, D.signMat('fire', ['FIRE'], '#c62828', '#ffffff', 96, 128, false));
+    K.fit(cx + W2 - 0.23, rz0 - 0.85, -Math.PI / 2, (F2) => FT.extinguisher(F2, 0, 0.85, 0)); bx(0.02, 0.3, 0.22, cx + W2 - 0.16, 1.6, rz0 - 0.85, D.signMat('fire', ['FIRE'], '#c62828', '#ffffff', 96, 128, false));
     // signs: a parody oil brand and a speed shop banner high on the walls
     if (!FX.gsign) {
       add(G.plane, D.signMat('glug', ['GLUG', 'MOTOR OIL · SINCE 1961'], '#1b3a6b', '#ffd23f', 256, 96, false, '900 44px Arial'), cx + W2 - 0.16, 2.6, cz + (n > 4 ? 2.6 : 0)).scale.set(1.8, 0.68, 1);
@@ -981,8 +907,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       K.shelving(Math.min(2.4, len * 0.45), 0.5, 2.0, x0 + Math.min(2.4, len * 0.45) / 2, fz - 0.05, 0, [0.15, 0.85, 1.55], (o, yy, l) => { for (let k = 0; k < Math.floor(l / 0.55); k++) K.carton(-l / 2 + 0.3 + k * 0.55, yy, (k % 2) * 0.04, 0.45, 0.3 + (k % 3) * 0.06, 0.38, o); });
       solid(x0 + Math.min(2.4, len * 0.45) / 2, fz - 0.05, Math.min(2.4, len * 0.45) / 2, 0.25, 2);
       const bl = Math.min(2.2, len * 0.45), bxc2 = x1 - bl / 2;
-      bx(bl, 0.88, 0.6, bxc2, 0.44, fz, benchM(0x4a5058)); K.tbox(bl + 0.04, 0.05, 0.64, bxc2, 0.905, fz, wood(0x8a6440), 0.8); solid(bxc2, fz, bl / 2, 0.3, 1);
-      bx(0.12, 0.14, 0.2, bxc2 - bl / 2 + 0.25, 1.0, fz, std(0x1f5fa8, 0.4, 0.5)); // a vice
+      K.fit(bxc2, fz, 0, (F2) => FT.workbench(F2, bl, FX.bench ? (FX.bench.wood ? { body: FX.bench.body } : FX.bench.body) : 0x4a5058, { clear: true })); solid(bxc2, fz, bl / 2, 0.3, 1);
       K.drum(bxc2 + bl / 2 + 0.05, fz + 0.9, 0x1f5fa8); solid(bxc2 + bl / 2 + 0.05, fz + 0.9, 0.3, 0.3, 1);
       gunDressing(bxc2 + 0.15, fz, 0, bl); // (this bench doubles as the gunsmith bench: Phase 10)
     } else {
@@ -1045,8 +970,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     for (let k = 0; k < n; k++) { const bxc = -w / 2 + 3 + HB / 2 + k * HB;
       for (const lx of [-5.5, 5.5]) for (const lz of [-10, 1, 11]) {
         const X = bxc + lx; K.cyl(0.02, 1.2, X, HH - 0.6, lz, dark);
-        const r = add(G.cone, std(0x9aa0a6, 0.35, 0.8), X, HH - 1.35, lz); r.scale.set(0.95, 0.45, 0.95);
-        K.cyl(0.32, 0.04, X, HH - 1.6, lz, D.basic(lampC)); K.pool(2.6, X, 0.02, lz, lampC, 0.07, 'up');
+        K.fit(X, lz, 0, (F2) => { F2.lathe([[0.06, 0.45], [0.1, 0.42], [0.16, 0.3], [0.44, 0.06], [0.46, 0], [0.45, 0], [0.42, 0.06], [0.14, 0.3]], 0, HH - 1.62, 0, 'steel', 0xb8bec4, 26); F2.disc(0, HH - 1.6, 0, 0.4, lampC, 22); F2.lamp(0, HH - 1.8, 0, lampC, 1, 7); });
       } }
     // the bays: lines, a number on the floor and on the wall, chocks and the tow-in line
     for (let k = 0; k < n; k++) {
@@ -1221,8 +1145,8 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       counter(-Wd / 2 + 3.4, -Dp / 2 + 0.45, 4.4, 0, 0xf2f2f2, 0x1d1d1d, true); island(-Wd / 2 + 3.6, -Dp / 2 + 3.0, 3.4, 0xf4f4f4);
       // the bar: a walnut counter, lit shelves of bottles behind it, a mirror
       K.tbox(1.8, 1.05, 0.55, 2.4, 0.52, -Dp / 2 + 0.6, std(0x3b2418, 0.4, 0, 'walnut'), 1.2);
-      for (const sy of [1.45, 1.85]) { bx(1.6, 0.03, 0.22, 2.4, sy, -Dp / 2 + 0.24, std(0xd8d4cc, 0.2, 0.2)); K.pool(0.7, 2.4, sy + 0.12, -Dp / 2 + 0.14, 0xffc98a, 0.18, 0); for (let k = 0; k < 6; k++) K.cyl(0.04, 0.28, 1.8 + k * 0.24, sy + 0.155, -Dp / 2 + 0.24, std([0x2e7d32, 0x8d6e63, 0xc62828, 0xd7ccc8, 0x1565c0, 0xffb300][(k + (sy > 1.6 ? 3 : 0)) % 6], 0.15, 0.1)); }
-      for (let k = 0; k < 6; k++) K.cyl(0.04, 0.3, 1.8 + k * 0.24, 1.2, -Dp / 2 + 0.6, std([0x2e7d32, 0x8d6e63, 0xc62828][k % 3], 0.2));
+      for (const sy of [1.45, 1.85]) { bx(1.6, 0.03, 0.22, 2.4, sy, -Dp / 2 + 0.24, std(0xd8d4cc, 0.2, 0.2)); K.pool(0.7, 2.4, sy + 0.12, -Dp / 2 + 0.14, 0xffc98a, 0.18, 0); K.fit(0, 0, 0, (F2) => FT.bottles(F2, 1.65, 3.15, sy + 0.017, -Dp / 2 + 0.24, seed(Math.round(sy * 9)))); }
+      bx(1.86, 0.05, 0.62, 2.4, 1.07, -Dp / 2 + 0.6, std(0x161616, 0.2, 0.1, 'marble')); K.fit(0, 0, 0, (F2) => FT.bottles(F2, 1.65, 2.3, 1.097, -Dp / 2 + 0.5, seed(4)));
       // the dining table (white stone, six chairs) and its chandelier
       table(2.5, -3.0, 2.4, 1.0, 0.76, 0x1a1a1a, 6, 0x2a2a2a, std(0xf0eee8, 0.25, 0.05, 'marble'));
       for (let k = -2; k <= 2; k++) K.ball(0.07, 2.5 + k * 0.32, H - 0.9 - Math.abs(k) * 0.05, -3.0, D.basic(0xfff1d6)); bx(1.8, 0.02, 0.06, 2.5, H - 0.75, -3.0, std(0xd4af37, 0.3, 0.9)); for (const s of [-1, 1]) K.cyl(0.006, 0.75, 2.5 + s * 0.85, H - 0.375, -3.0, std(0x111111, 0.4)); K.pool(1.4, 2.5, H - 1.0, -3.0, 0xffe0b0, 0.16);
