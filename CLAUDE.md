@@ -523,6 +523,7 @@ chip gains). Nothing changes how the game looks or plays.
 - **For later (Dain, 2026-12-22):** some areas have lines coming up out of the roads and textures clashing with each other (overlapping ground layers); city welcome signs stand in the middle of roads. Ask him for a spot if they're hard to find.
 - **For later (Dain, 2026-12-22):** fix the water splash when you run over a fire hydrant (`breakables.js`; ask what looks wrong if it isn't obvious).
 - **For later (Dain, 2026-12-22):** build a proper airport at Davenport where the plane lands: Davenport Municipal, the air freight / charter drop-off ramp (`DVN` in `events/airport.js`, about -548, -9868), in the style of Quad City International (`src/airport/`). Look up the real one first.
+- **For later (Dain, 2026-12-22):** better getting-in animations for every kind of vehicle: cars, trucks, bikes and mopeds, boats, planes, helicopters, tank and jet, driver and passengers (`entryAct` in `main.js`, `people/pose.js`).
 
 - Fountain, playground and billboard place kinds; Welcome to Iowa / Illinois bridge signs.
 - Tractor and semi-trailer vehicle types; Lock & Dam 15 lock animation; exact Channel Cat landings.
