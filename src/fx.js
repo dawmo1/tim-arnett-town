@@ -97,9 +97,27 @@ export function glass(x, y, z, n = 12) {
 }
 // Loose car parts (bumpers, hoods, wheels) that tumble and then lie in the road for a while.
 export const debrisList = [];
+// How a loose part lies once it stops: on its flat side (a door or a wheel used to come to rest standing up, beside the
+// car as if it were still on it). ax: its thinnest local axis; th: half that thickness; off: its middle along that axis.
+const fbA = new THREE.Box3(), fbB = new THREE.Box3(), fmI = new THREE.Matrix4(), fmR = new THREE.Matrix4(), fUp = new THREE.Vector3(), fQ = new THREE.Quaternion(), Y1 = new THREE.Vector3(0, 1, 0);
+function flat(m) {
+  m.updateWorldMatrix(true, true); fmI.copy(m.matrixWorld).invert(); fbA.makeEmpty();
+  m.traverse((o) => { if (!o.isMesh || !o.visible || o.isInstancedMesh) return; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); fbA.union(fbB.copy(g.boundingBox).applyMatrix4(fmR.multiplyMatrices(fmI, o.matrixWorld))); });
+  if (fbA.isEmpty()) return { ax: 1, th: 0.05, off: 0 };
+  const w = [0, 1, 2].map((k) => (fbA.max.getComponent(k) - fbA.min.getComponent(k)) * m.scale.getComponent(k)), ax = w[0] < w[1] && w[0] < w[2] ? 0 : w[2] < w[1] ? 2 : 1;
+  return { ax, th: Math.min(0.4, w[ax] / 2), off: (fbA.max.getComponent(ax) + fbA.min.getComponent(ax)) / 2 * m.scale.getComponent(ax) };
+}
+// turn a part that has stopped onto its flat side, the short way round; true once it lies
+function layDown(d, dt, gy) {
+  fUp.set(0, 0, 0).setComponent(d.ax, 1).applyQuaternion(d.m.quaternion); const s = fUp.y < 0 ? -1 : 1; fUp.multiplyScalar(s);
+  const a = fUp.angleTo(Y1), k = a < 0.02 ? 1 : Math.min(1, dt * (4 + 6 * (1.6 - Math.min(1.6, a))));
+  fQ.setFromUnitVectors(fUp, Y1).multiply(d.m.quaternion); d.m.quaternion.slerp(fQ, k);
+  d.m.position.y += (gy + d.th + 0.01 - s * d.off - d.m.position.y) * k;
+  return k === 1;
+}
 export function debris(m, vx, vy, vz) {
   scene.add(m);
-  debrisList.push({ m, vx, vy, vz, wx: (Math.random() - 0.5) * 8, wz: (Math.random() - 0.5) * 8, life: 40, rest: false });
+  debrisList.push({ m, vx, vy, vz, wx: (Math.random() - 0.5) * 8, wz: (Math.random() - 0.5) * 8, life: 40, rest: false, ...flat(m) });
   if (debrisList.length > 40) { const d = debrisList.shift(); scene.remove(d.m); }
 }
 // A helicopter blown apart: two rotor blades and a handful of charred panels thrown out (vx, vz: how it was moving).
@@ -308,6 +326,7 @@ export function updateFx(dt) {
     d.life -= dt;
     if (d.life <= 0) { scene.remove(d.m); debrisList.splice(i, 1); continue; }
     if (d.rest) continue;
+    if (d.lay !== undefined) { d.rest = layDown(d, dt, d.lay); continue; }
     d.vy -= 20 * dt;
     d.m.position.x += d.vx * dt; d.m.position.y += d.vy * dt; d.m.position.z += d.vz * dt;
     d.m.rotation.x += d.wx * dt; d.m.rotation.z += d.wz * dt;
@@ -317,7 +336,7 @@ export function updateFx(dt) {
     const gy = land ? groundHeight(d.m.position.x, d.m.position.z) + 0.15 : -1.5;
     if (d.m.position.y < gy) {
       d.m.position.y = gy; d.vy = -d.vy * 0.3; d.vx *= 0.6; d.vz *= 0.6; d.wx *= 0.5; d.wz *= 0.5;
-      if (Math.abs(d.vy) < 0.8 && Math.hypot(d.vx, d.vz) < 0.5) { d.rest = true; d.m.rotation.x = Math.round(d.m.rotation.x / Math.PI) * Math.PI; d.m.rotation.z = Math.round(d.m.rotation.z / Math.PI) * Math.PI; }
+      if (Math.abs(d.vy) < 0.8 && Math.hypot(d.vx, d.vz) < 0.5) { if (land) d.lay = gy - 0.15; else d.rest = true; }
     }
   }
   for (let i = decals.length - 1; i >= 0; i--) {

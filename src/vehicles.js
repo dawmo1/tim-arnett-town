@@ -412,7 +412,8 @@ function launchPart(v, m, power) {
   const s = new THREE.Vector3(); m.getWorldScale(s);
   m.parent.remove(m);
   m.position.copy(p); m.quaternion.copy(q); m.scale.copy(s);
-  fx.debris(m, (v.vx || 0) * 0.6 + (Math.random() - 0.5) * power, 2 + Math.random() * power * 0.6, (v.vz || 0) * 0.6 + (Math.random() - 0.5) * power);
+  const ox = p.x - v.x, oz = p.z - v.z, k = (1.6 + Math.random() * 1.4) / (Math.hypot(ox, oz) || 1); // (away from the car, so it lands clear of it)
+  fx.debris(m, (v.vx || 0) * 0.6 + ox * k + (Math.random() - 0.5) * power * 0.7, 2 + Math.random() * power * 0.6, (v.vz || 0) * 0.6 + oz * k + (Math.random() - 0.5) * power * 0.7);
 }
 // the part's factory pose, remembered before it first gets bent, hung or knocked off (repair puts it back)
 function base(m) { return m.userData.t0 || (m.userData.t0 = { p: m.position.clone(), q: m.quaternion.clone(), s: m.scale.clone() }); }
