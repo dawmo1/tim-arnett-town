@@ -10,7 +10,7 @@ const FONT = JSON.parse(readFileSync(new URL('./letters.json', import.meta.url))
 export const PAINT = 255;
 export const lin = (h) => { const n = typeof h === 'string' ? parseInt(h.slice(1), 16) : h; return [n >> 16 & 255, n >> 8 & 255, n & 255].map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); };
 export const mul = (c, k) => c.map((v) => Math.min(1, v * k));
-export const rnd = (s) => { let q = Math.floor(s * 7919) % 2147483646 + 1; return () => (q = (q * 16807) % 2147483647) / 2147483647; };
+export const rnd = (s) => { let q = Math.floor(Math.abs(s) * 7919) % 2147483646 + 1; return () => (q = (q * 16807) % 2147483647) / 2147483647; };
 const surfOf = (s) => (s === undefined || s === 'paint' ? PAINT : SF[s]);
 
 export class Buf { constructor() { this.p = []; this.c = []; this.uv = []; this.i = []; }
