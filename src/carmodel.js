@@ -20,7 +20,7 @@ const SECOND = { police: 0xdcdcd8, truck: 0xdcdcd8, ambulance: 0xdededc, garbage
 KEYS.length = 28;
 KEYS.push('compact', 'coupe', 'wagon', 'luxury', 'supercar', 'classic', 'landyacht', 'offroad', 'lifted', 'dually', 'policesuv', 'interceptor',
   'sheriff', 'hearse', 'schoolbus', 'stepvan', 'icecream', 'rv', 'semi', 'tractor', 'combine', 'atv', 'dirtbike', 'golfcart', 'jetski', 'pontoon');
-Object.assign(SECOND, { policesuv: 0xdcdcd8, interceptor: 0xdcdcd8, sheriff: 0xdcdcd8, rv: 0xdedbd2, schoolbus: 0x1c1d20, golfcart: 0xdcdcd8, pontoon: 0xdcdcd8, jetski: 0xdcdcd8, icecream: 0xe0dbd0, compact: 0xdcdcd8, classic: 0xdad6ca, tractor: 0xdcdcd8, combine: 0xdcdcd8 });
+Object.assign(SECOND, { policesuv: 0xdcdcd8, interceptor: 0xdcdcd8, sheriff: 0xdcdcd8, rv: 0xdedbd2, schoolbus: 0xe4e2da, golfcart: 0xdcdcd8, pontoon: 0xdcdcd8, jetski: 0xdcdcd8, icecream: 0xe0dbd0, compact: 0xdcdcd8, classic: 0xdad6ca, tractor: 0xdcdcd8, combine: 0xdcdcd8 });
 // liveries that don't take the car's colour: black-and-white police, the county's green, school bus yellow, the parcel van's brown
 const FIXED = { police: 0x15171b, policesuv: 0x15171b, interceptor: 0x15171b, sheriff: 0x284a2c, schoolbus: 0xf0b21a, stepvan: 0x5a3b22 };
 // The 0.8.00 "cars and people" types (TYPES 54 on) live in a third file, assets/src/cars3.py -> cars3.glb, loaded after the
@@ -45,17 +45,22 @@ const BIG_WHEELS = new Set(['truck', 'bus', 'garbage', 'tow', 'ambulance', 'fire
 const CHROME_RIMS = new Set(['lowrider', 'donk', 'vroadster']); // wire wheels and big chrome rims
 const KART_KEYS = new Set(['gokart']); // tiny wide wheels (makeWheel)
 const FARM_KEYS = new Set(['tractor', 'combine']); // yellow rims
+// which of cars.glb's wheels a type rolls on ('wheel' unless named here): cast bike, wire-spoked bike, truck steel, farm lugs
+const WHEEL_OF = { bike: 'bike', scooter: 'bike', sportbike: 'bike', dirtbike: 'wire', cruiser: 'wire', tractor: 'farm', combine: 'farm' };
+for (const k of BIG_WHEELS) WHEEL_OF[k] = 'truck';
 let T = null;
 function templates() {
   if (T && T.n2 && T.n3 && T.n4) return T;
   const g = gltf('cars'); if (!g) return null;
   if (!T) {
-    T = { types: new Map(), wheel: null, n2: false };
+    T = { types: new Map(), wheel: null, wheels: {}, n2: false };
     for (const c of g.scene.children) {
       if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c);
       else if (c.name === 'wheel') T.wheel = c;
+      else if (c.name.startsWith('wheel_')) T.wheels[c.name.slice(6)] = c;
     }
     if (T.wheel) wheelBacks(T.wheel);
+    if (T.wheels.truck) wheelBacks(T.wheels.truck);
     unfoldTwins(g.scene);
   }
   const g2 = gltf('cars2');
@@ -417,13 +422,15 @@ function decals() {
   [x, y, w, h] = R(0.5, 0.75, 1, 1); // taxi roof sign
   g.fillStyle = '#ffd23a'; g.fillRect(x, y, w, h); g.fillStyle = '#111'; g.font = `900 ${h * 0.55}px Arial Black, Arial`; mirrorText('TAXI', x + w / 2, y + h * 0.72);
   [x, y, w, h] = R(0, 0.25, 0.5, 0.5); // ambulance stripe
-  g.fillStyle = '#d32f2f'; g.fillRect(x, y, w, h); g.fillStyle = '#fff'; g.font = `900 ${h * 0.5}px Arial Black, Arial`; g.fillText('AMBULANCE', x + w / 2, y + h * 0.68);
+  g.fillStyle = '#d32f2f'; g.fillRect(x, y, w, h); g.fillStyle = '#fff'; g.font = `900 ${h * 0.42}px Arial Black, Arial`; g.fillText('AMBULANCE', x + w / 2, y + h * 0.66, w * 0.92);
   [x, y, w, h] = R(0.5, 0.25, 0.75, 0.5); // star-ish cross
   g.fillStyle = '#fff'; g.fillRect(x, y, w, h); g.fillStyle = '#1e5fbf';
   for (const r of [0, Math.PI / 3, -Math.PI / 3]) { g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(r); g.fillRect(-w * 0.1, -h * 0.42, w * 0.2, h * 0.84); g.restore(); }
   [x, y, w, h] = R(0.75, 0.25, 1, 0.5); // hazard stripes
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); // (the stripes used to run on into the star)
   g.fillStyle = '#f6c21c'; g.fillRect(x, y, w, h); g.fillStyle = '#111';
-  for (let k = -4; k < 8; k++) { g.beginPath(); g.moveTo(x + k * 20, y + h); g.lineTo(x + k * 20 + 10, y + h); g.lineTo(x + k * 20 + 10 + h, y); g.lineTo(x + k * 20 + h, y); g.fill(); }
+  for (let k = -8; k < 8; k++) { g.beginPath(); g.moveTo(x + k * 20, y + h); g.lineTo(x + k * 20 + 10, y + h); g.lineTo(x + k * 20 + 10 + h, y); g.lineTo(x + k * 20 + h, y); g.fill(); }
+  g.restore();
   [x, y, w, h] = R(0, 0.5, 1, 0.625); // bus destination
   g.fillStyle = '#111'; g.fillRect(x, y, w, h); g.fillStyle = '#ffb300'; g.font = `bold ${h * 0.6}px monospace`; mirrorText('12  ARNETT AVE', x + w / 2, y + h * 0.72);
   decalTex = new THREE.CanvasTexture(c); decalTex.colorSpace = THREE.SRGBColorSpace; decalTex.flipY = false; decalTex.anisotropy = 4;
@@ -943,7 +950,7 @@ export function buildCarMesh(ti, color, opts = {}) {
     if (!c.isMesh && !c.isGroup && c.children.length === 0) {
       // empties: wheels, seats, lamps
       const p = c.position;
-      if (part.startsWith('w_')) parts.wheels.push(makeWheel(t.wheel, p, part, key));
+      if (part.startsWith('w_')) parts.wheels.push(makeWheel(t.wheels[WHEEL_OF[key]] || t.wheel, p, part, key));
       else if (part.startsWith('seat_')) parts.seats[part.slice(5)] = p.clone();
       else if (part.startsWith('lamp_head')) parts.lamps.head.push([p.x, p.y, p.z]);
       else if (part.startsWith('lamp_tail')) parts.lamps.tail.push([p.x, p.y, p.z]);
@@ -1019,7 +1026,7 @@ function twoSided(mt, n) {
 const SHADOWLESS = new Set(['lamp_head', 'lamp_tail', 'lamp_rev', 'lamp_drl', 'lamp_amber', 'decal', 'plate', 'chrome', 'rim', 'caliper', 'under']);
 function makeWheel(src, p, part, key) {
   const w = new THREE.Group(); // steering pivot
-  const spin = src.clone(true); spin.position.set(0, 0, 0);
+  const spin = src.clone(true); spin.userData.kind = src.name; spin.position.set(0, 0, 0);
   w.add(spin); w.userData.spin = spin;
   const r = Math.max(KART_KEYS.has(key) ? 0.1 : 0.2, p.y);
   let sx = r / WHEEL_R, sw = sx;

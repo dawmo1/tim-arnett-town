@@ -140,23 +140,24 @@ function plateMat(text, src) {
 }
 
 // ---------- rims: built once per style to fit the template wheel's rim, in wheel (spin) space ----------
-let rimFit = null;
-const rimGeos = [];
+const rimFits = {}, rimGeos = {}; // by the wheel's kind (car, bike, truck, farm)
 function fitRim(spin) {
-  if (rimFit !== null) return rimFit;
+  const kind = spin.userData.kind || 'wheel';
+  if (rimFits[kind] !== undefined) return rimFits[kind];
   const box = new THREE.Box3(), mtx = new THREE.Matrix4();
   spin.updateMatrixWorld(true);
   const inv = spin.matrixWorld.clone().invert();
   spin.traverse((m) => { if (m.isMesh && (m.material.name === 'rim' || m.userData.rim)) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox.clone().applyMatrix4(mtx.multiplyMatrices(inv, m.matrixWorld))); } });
-  if (box.isEmpty()) return (rimFit = false);
-  // spin-local = the template wheel's own units (every car shares it); the axle is the rim's thinnest axis
+  if (box.isEmpty()) return (rimFits[kind] = false);
+  // spin-local = the template wheel's own units (every car of a kind shares it); the axle is the rim's thinnest axis
   const sz = box.getSize(new THREE.Vector3()), axis = sz.x <= sz.y && sz.x <= sz.z ? 'x' : sz.y <= sz.z ? 'y' : 'z';
   const R = Math.max(...['x', 'y', 'z'].filter((k) => k !== axis).map((k) => sz[k])) / 2;
-  return (rimFit = { c: box.getCenter(new THREE.Vector3()), axis, hw: sz[axis] / 2, R });
+  return (rimFits[kind] = { kind, c: box.getCenter(new THREE.Vector3()), axis, hw: sz[axis] / 2, R });
 }
 // built with the axle along X around the origin, then turned onto the real axle
 function rimGeo(style, F) {
-  if (rimGeos[style]) return rimGeos[style];
+  const key = F.kind + style;
+  if (rimGeos[key]) return rimGeos[key];
   const parts = [], R = F.R * 0.96, t = R * 0.11, xs = [F.hw - t / 2, -F.hw + t / 2], put = (g, x, y = 0, z = 0, ax = 0) => { g.rotateX(ax); g.translate(x, y, z); parts.push(g.toNonIndexed()); };
   const cyl = (r, w, n = 18) => new THREE.CylinderGeometry(r, r, w, n).rotateZ(Math.PI / 2);
   const spokes = (x, n, w, r0, r1, off = 0, depth = t) => { for (let i = 0; i < n; i++) { const a = off + (i / n) * Math.PI * 2, r = (r0 + r1) / 2; put(new THREE.BoxGeometry(depth, r1 - r0, w), x, Math.cos(a) * r, Math.sin(a) * r, a); } };
@@ -179,7 +180,7 @@ function rimGeo(style, F) {
   const g = mergeGeometries(parts);
   if (F.axis === 'y') g.rotateZ(Math.PI / 2); else if (F.axis === 'z') g.rotateY(-Math.PI / 2);
   g.translate(F.c.x, F.c.y, F.c.z);
-  return (rimGeos[style] = g);
+  return (rimGeos[key] = g);
 }
 function applyRims(v, P, m) {
   const st = m.rims || { s: 0, c: null }, mat = rimMat(st.c ?? null);

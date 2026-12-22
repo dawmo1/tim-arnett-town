@@ -1807,10 +1807,21 @@ def keep_in(M, B, i0, m=0.018):
         M.v[i] = (math.copysign(max(ax, 0), x), y, z)
 
 
+def clear_wells(M, S, i0):
+    """lift whatever was built since vertex i0 out of the wheel wells"""
+    for ta in axles(S):
+        yc, xi, Ra = y_of(S, ta), well_x(S, ta) - 0.004, S['r'] + S.get('arch_gap', 0.055) + 0.012
+        for i in range(i0, len(M.v)):
+            x, y, z = M.v[i]
+            if abs(x) > xi and abs(y - yc) < Ra and z < S['r'] + math.sqrt(Ra * Ra - (y - yc) ** 2):
+                M.v[i] = (x, y, S['r'] + math.sqrt(Ra * Ra - (y - yc) ** 2))
+
+
 def cabin_in(M, S, B, lo):
     i0 = len(M.v)
     r = cabin_fit(M, S, B, lo)
     keep_in(M, B, i0)
+    clear_wells(M, S, i0)
     return r
 
 

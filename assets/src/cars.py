@@ -93,6 +93,8 @@ class Mesh:
         g = Vector()
         for i in range(1, len(P) - 1):
             g += (P[i] - P[0]).cross(P[i + 1] - P[0])
+        if g.length < 1e-9:
+            return
         if g.dot(sum((Vector(n) for _, n in vs), Vector())) < 0:
             vs, uv = vs[::-1], uv[::-1] if uv else None
         ix = []
@@ -199,10 +201,10 @@ def xf(p, c, R):
     return Vector(c) + r * p[0] + u * p[1] + n * p[2]
 
 
-def rbox(M, c, size, R, m, part, seg=(6, 4), e=0.35, front_m=None):
+def rbox(M, c, size, R, m, part, seg=(6, 4), e=0.35, front_m=None, raw=False):
     """rounded box (superellipsoid): size = (sx, sy, sz) along (r, u, n). front_m paints the +n face."""
     big = max(size)
-    if not M.lo:  # enough steps for the edges to read as round
+    if not M.lo and not raw:  # enough steps for the edges to read as round
         seg = (max(seg[0], 4 if big > 0.12 else 3), max(seg[1], 3 if big > 0.12 else 2))
     nu, nv = seg[0] * 2, seg[1] * 2
     sx, sy, sz = size[0] / 2, size[1] / 2, size[2] / 2
@@ -1714,7 +1716,9 @@ def build_car(key, S, trim=True):
         seats = cabin_in(M, S, S['_B'], lo)
         underbody(M, S, lo)
         if not lo:
+            i0 = len(M.v)
             door_cards(M, S, S['_B'])
+            clear_wells(M, S, i0)
             hiseats = seats
         if S.get('extra'):
             S['extra'](M, S, Sf, lo)
@@ -2365,7 +2369,7 @@ spec('garbage', **cabover(2.35, 2.45, 2.7, 1.75, 4.9, 0.5, 2.0, duals=True, tand
      belt=[(0, 1.1), (0.02, 1.15), (0.06, 1.18), (1, 1.2)], sill=[(0, 0.42), (0.03, 0.48), (1, 0.48)],
      cabin=dict(a=0.03, r1=0.12, r2=0.985, c=0.998, roof=2.7, roofw=0.94, crown=0.02, wcurve=1.0, rcurve=1.0),
      doors=[(0.12, 0.42)], sideglass=[(0.1, 0.41), (0.43, 0.9)], head=dict(x0=0.7, x1=1.0, z0=0.62, z1=0.74, wrap=0.4),
-     grille=dict(z0=0.78, z1=1.05, w=0.6, bars=5, surround='trim'), floor=0.75, hip=1.15, seat_t=0.27, seat_x=0.55))
+     grille=dict(z0=0.78, z1=1.05, w=0.6, bars=5, surround='trim'), floor=1.1, hip=1.45, seat_t=0.27, seat_x=0.55))
 # wrecker on a medium-duty conventional cab (F-550 class): 6.9 x 2.4 x 2.6 m, wheelbase 4.2 m
 spec('tow', **base_spec(3.2, 2.03, 2.45, 4.2, 0.95, 0.4, 1.75,
     belt=[(0, 1.12), (0.015, 1.2), (0.05, 1.26), (0.15, 1.3), (0.45, 1.34), (0.56, 1.38), (1, 1.42)],
@@ -2400,353 +2404,8 @@ spec('fire', **cabover(3.45, 2.5, 2.95, 1.55, 5.0, 0.5, 2.05, duals=True,
      floor=0.95, hip=1.35, seat_t=0.3, rear_t=0.8, seat_x=0.55))
 
 
-# ---------------------------------------------------------------- city bus (Gillig Low Floor 35 ft)
-def build_bus(key):
-    L, W, H = 10.7, 2.59, 3.1
-    fo, wb, r, track = 2.1, 5.18, 0.5, 2.1
-    root = bpy.data.objects.new('car_' + key, None)
-    link(root)
-    yF, yR = -L / 2, L / 2
-    Mh, Ml = Mesh(), Mesh(True)
-    for M, lo in ((Mh, False), (Ml, True)):
-        seg = 1 if lo else 3
-        # shell: rounded rectangle section; the front face is the windshield end, slightly raked
-        z0, z1 = 0.32, H - 0.05
-        rr = 0.18
-        pts = []
-        for (cx, cz, a0) in ((W / 2 - 0.06, z0 + 0.06, -90), (W / 2 - rr, z1 - rr, 0), (-W / 2 + rr, z1 - rr, 90), (-W / 2 + 0.06, z0 + 0.06, 180)):
-            rad = 0.06 if a0 in (-90, 180) else rr
-            for k in range(seg + 1):
-                a = math.radians(a0 + 90 * k / seg)
-                pts.append((cx + math.cos(a) * rad, cz + math.sin(a) * rad))
-        ys = [yF + 0.12, yF + 0.3] + [yF + 0.3 + (yR - yF - 0.5) * k / (3 if lo else 10) for k in range(1, (3 if lo else 10) + 1)]
-        rings = []
-        for y in ys:
-            k = 1.0 if y > yF + 0.25 else 0.97
-            rings.append([M.vert((x * k, y, z if y > yF + 0.25 else z0 + (z - z0) * 0.985)) for x, z in pts])
-        n = len(pts)
-        for A, B in zip(rings, rings[1:]):
-            for k in range(n):
-                k2 = (k + 1) % n
-                M.quad(A[k], B[k], B[k2], A[k2], 'paint2', 'body')
-        # caps
-        cF = M.vert((0, yF + 0.12, (z0 + z1) / 2))
-        cR = M.vert((0, yR - 0.2, (z0 + z1) / 2))
-        for k in range(n):
-            k2 = (k + 1) % n
-            M.face([rings[0][k], rings[0][k2], cF], 'paint2', 'body')
-            M.face([rings[-1][k2], rings[-1][k], cR], 'paint2', 'body')
-        Sf = Surf(M)
-        # wheel wells (dark boxes cut visually into the sides)
-        for ya in (yF + fo, yF + fo + wb):
-            for sx in (1, -1):
-                pts2 = []
-                for k in range(9):
-                    a = math.radians(-90 + 180 * k / 8)
-                    pts2.append((ya + math.sin(a) * (r + 0.08), r + math.cos(a) * (r + 0.08)))
-                vs = [M.vert((sx * (W / 2 + 0.004), y, max(z0, z))) for y, z in pts2]
-                bt = [M.vert((sx * (W / 2 + 0.004), y, z0 - 0.0)) for y, z in pts2]
-                for k in range(8):
-                    f = [bt[k], bt[k + 1], vs[k + 1], vs[k]]
-                    M.face(f if sx < 0 else f[::-1], 'trim', 'body')
-        # side windows: dark band with mullions, a colour stripe and skirt
-        for sx in (1, -1):
-            yw0, yw1 = yF + 1.0 if sx > 0 else yF + 1.55, yR - 2.6
-            panel(M, (sx * (W / 2 + 0.003), (yw0 + yw1) / 2, 2.05), RX(sx), yw1 - yw0, 1.0, 'glass', 'body')
-            if not lo:
-                nwin = 6
-                for k in range(nwin + 1):
-                    y = yw0 + (yw1 - yw0) * k / nwin
-                    panel(M, (sx * (W / 2 + 0.006), y, 2.05), RX(sx), 0.07, 1.0, 'trim', 'body')
-                panel(M, (sx * (W / 2 + 0.006), (yw0 + yw1) / 2, 1.53), RX(sx), yw1 - yw0 + 0.1, 0.05, 'trim', 'body')
-                panel(M, (sx * (W / 2 + 0.006), (yw0 + yw1) / 2, 2.57), RX(sx), yw1 - yw0 + 0.1, 0.05, 'trim', 'body')
-            panel(M, (sx * (W / 2 + 0.005), 0.0, 1.15), RX(sx), L - 0.8, 0.3, 'paint', 'body')
-            panel(M, (sx * (W / 2 + 0.005), 0.0, 0.42), RX(sx), L - 0.6, 0.16, 'trim', 'body')
-        # doors on the curb side (right, -x): front double door and the rear door
-        for (yd, wd) in ((yF + 0.85, 1.05), (yF + fo + wb - 1.3, 0.95)):
-            # (6 mm clear of the colour stripe it crosses, so the far model doesn't flicker either)
-            panel(M, (-(W / 2 + 0.011), yd, 1.5), RX(-1), wd, 2.25, 'trim', 'body')
-            for sy in (-1, 1):
-                panel(M, (-(W / 2 + 0.017), yd + sy * wd / 4, 1.6), RX(-1), wd / 2 - 0.08, 1.85, 'glass', 'body')
-        # front: two-piece windshield, destination sign, headlamps, bumper, bike rack
-        yf = yF + 0.12
-        panel(M, (0, yf - 0.005, 1.95), RF, W - 0.3, 1.55, 'glass', 'body')
-        if not lo:
-            panel(M, (0, yf - 0.01, 1.95), RF, 0.06, 1.55, 'trim', 'body')
-        panel(M, (0, yf - 0.006, 2.88), RF, W - 0.5, 0.26, 'decal', 'body', uv=(0.0, 0.5, 1.0, 0.625))
-        if not lo:
-            panel(M, (0, yf - 0.004, 2.89), RF, W - 0.4, 0.32, 'trim', 'body')  # (clear of the windshield's top edge)
-        for sx in (1, -1):
-            box(M, (sx * (W / 2 - 0.35), yf - 0.01, 0.82), (0.42, 0.03, 0.16), RF, 'lamp_head', 'body')
-            if not lo:
-                box(M, (sx * (W / 2 - 0.35), yf - 0.005, 0.82), (0.48, 0.02, 0.22), RF, 'trim', 'body')
-                box(M, (sx * (W / 2 - 0.08), yf - 0.013, 0.82), (0.1, 0.03, 0.15), RF, 'lamp_amber', 'body')  # (beside the headlamp, not through it)
-        slab(M, -W / 2 + 0.02, W / 2 - 0.02, yF - 0.08, yF + 0.13, 0.35, 0.62, 'trim', 'bumpF', r=0.04 if not lo else 0, seg=1)
-        if not lo:
-            panel(M, (0, yF - 0.085, 0.48), RF, 0.305, 0.152, 'plate', 'bumpF', uv=(0.0, 0.0, 0.5, 0.25))
-            for x in (-0.5, 0.5):
-                tube(M, [(x, yF - 0.06, 0.6), (x, yF - 0.35, 0.65), (x, yF - 0.35, 1.0)], 0.02, 5, 'chrome', 'bumpF')
-            for x in (-0.9, 0.9):
-                tube(M, [(x, yF - 0.33, 0.66), (-x * 0.1, yF - 0.33, 0.66)], 0.018, 5, 'chrome', 'bumpF')
-            # mirrors on arms
-            for sx in (1, -1):
-                tube(M, [(sx * (W / 2 - 0.1), yF + 0.25, 2.5), (sx * (W / 2 + 0.2), yF - 0.15, 2.6), (sx * (W / 2 + 0.2), yF - 0.25, 2.3)], 0.018, 5, 'trim', 'body')
-                rbox(M, (sx * (W / 2 + 0.2), yF - 0.27, 2.15), (0.26, 0.4, 0.06), RF, 'trim', 'body', seg=(2, 2), e=0.5)
-        # rear: engine grille, round tail lamps, bumper, roof A/C pod
-        yr = yR - 0.2
-        if not lo:
-            panel(M, (0, yr + 0.006, 1.4), RB, 1.9, 0.9, 'trim', 'body')
-            for k in range(6):
-                panel(M, (0, yr + 0.01, 1.05 + k * 0.14), RB, 1.85, 0.03, 'chrome', 'body')
-        for sx in (1, -1):
-            for k, (z, nm) in enumerate(((1.05, 'lamp_tail'), (1.27, 'lamp_tail'), (1.49, 'lamp_amber'), (0.83, 'lamp_rev'))):
-                if lo and k > 0:
-                    continue
-                ring = [M.vert((sx * (W / 2 - 0.2) + math.cos(2 * math.pi * i / 10) * 0.09, yr + 0.012, z + math.sin(2 * math.pi * i / 10) * 0.09)) for i in range(10)]
-                disk(M, ring, (sx * (W / 2 - 0.2), yr + 0.012, z), nm, 'body', flip=True)
-        slab(M, -W / 2 + 0.02, W / 2 - 0.02, yR - 0.25, yR - 0.02, 0.35, 0.6, 'trim', 'bumpR', r=0.04 if not lo else 0, seg=1)
-        slab(M, -W / 2 + 0.25, W / 2 - 0.25, yF + 2.2, yF + 5.2, H - 0.06, H + 0.12, 'paint2', 'body', r=0.08 if not lo else 0, seg=1)
-        # interior: driver seat, rows of seats seen through the windows, handrails
-        if not lo:
-            for k in range(7):
-                y = yF + 2.7 + k * 0.85
-                for sx in (1, -1):
-                    rbox(M, (sx * 0.72, y, 1.0), (0.85, 0.42, 0.42), (Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))), 'interior', 'interior', seg=(2, 2), e=0.3)
-                    rbox(M, (sx * 0.72, y + 0.22, 1.32), (0.85, 0.08, 0.55), RF, 'interior', 'interior', seg=(2, 2), e=0.3)
-            cyl(M, (0.35, yF + 1.0, 2.55), (0.35, yR - 1.0, 2.55), 0.02, 5, 'chrome', 'interior', caps=False)
-            cyl(M, (-0.35, yF + 1.0, 2.55), (-0.35, yR - 1.0, 2.55), 0.02, 5, 'chrome', 'interior', caps=False)
-            rbox(M, (0.72, yF + 1.15, 1.05), (0.5, 0.5, 0.15), RU, 'interior', 'interior', seg=(2, 2), e=0.3)
-            rbox(M, (0.72, yF + 1.43, 1.4), (0.5, 0.12, 0.6), RF, 'interior', 'interior', seg=(2, 2), e=0.3)
-            rbox(M, (0, yF + 0.45, 1.25), (W - 0.3, 0.4, 0.35), RF, 'interior', 'interior', seg=(3, 2), e=0.3)
-            sc = Vector((0.72, yF + 0.72, 1.55))
-            ring = [tuple(sc + Vector((math.cos(2 * math.pi * k / 14) * 0.24, math.sin(2 * math.pi * k / 14) * 0.24 * 0.5, math.sin(2 * math.pi * k / 14) * 0.24 * 0.86))) for k in range(14)]
-            tube(M, ring, 0.02, 5, 'trim', 'interior', closed=True)
-            M.face([M.vert((W / 2 - 0.05, yF + 0.3, 0.45)), M.vert((-W / 2 + 0.05, yF + 0.3, 0.45)), M.vert((-W / 2 + 0.05, yR - 0.4, 0.45)), M.vert((W / 2 - 0.05, yR - 0.4, 0.45))], 'interior', 'interior')
-    assemble(key, root, Mh, Ml, None, pivots={'bumpF': (0, yF, 0.5), 'bumpR': (0, yR, 0.5)})
-    for nm, p in {'w_FL': (track / 2, yF + fo, r), 'w_FR': (-track / 2, yF + fo, r), 'w_RL': (track / 2, yF + fo + wb, r), 'w_RR': (-track / 2, yF + fo + wb, r),
-                  'w_RL2': (track / 2 - 0.3, yF + fo + wb, r), 'w_RR2': (-track / 2 + 0.3, yF + fo + wb, r),
-                  'seat_D': (0.72, yF + 1.15, 1.12), 'seat_P': (-0.72, yF + 2.7, 1.22), 'seat_RL': (0.72, yF + 3.55, 1.22), 'seat_RR': (-0.72, yF + 3.55, 1.22),
-                  'lamp_head_L': (W / 2 - 0.35, yF + 0.06, 0.82), 'lamp_head_R': (-W / 2 + 0.35, yF + 0.06, 0.82),
-                  'lamp_tail_L': (W / 2 - 0.2, yR - 0.16, 1.05), 'lamp_tail_R': (-W / 2 + 0.2, yR - 0.16, 1.05)}.items():
-        E(root, nm, p)
-    return root
-
-
-# ---------------------------------------------------------------- motorbike and scooter
-def build_bike(key, scooter=False):
-    root = bpy.data.objects.new('car_' + key, None)
-    link(root)
-    Mh, Ml = Mesh(), Mesh(True)
-    if scooter:  # Vespa-style: step-through body, leg shield, 12 in wheels
-        wf, wr, rad = -0.66, 0.66, 0.235
-    else:  # naked roadster (MT-07 / CB650 class): wheelbase 1.4 m, 17 in wheels
-        wf, wr, rad = -0.7, 0.7, 0.31
-    for M, lo in ((Mh, False), (Ml, True)):
-        sg = (2, 2) if lo else (5, 3)
-        if scooter:
-            rbox(M, (0, 0.38, 0.58), (0.4, 0.5, 0.7), RF, 'paint', 'body', seg=sg, e=0.45)  # rear cowl over the engine
-            rbox(M, (0, -0.08, 0.3), (0.3, 0.12, 0.62), RF, 'trim', 'body', seg=sg, e=0.3)  # floorboard
-            rbox(M, (0, -0.48, 0.66), (0.42, 0.75, 0.16), (Vector((1, 0, 0)), Vector((0, math.sin(0.25), math.cos(0.25))), Vector((0, -math.cos(0.25), math.sin(0.25)))), 'paint', 'body', seg=sg, e=0.35)  # leg shield
-            rbox(M, (0, 0.3, 0.86), (0.3, 0.1, 0.66), RF, 'interior', 'body', seg=sg, e=0.35)  # seat
-            rbox(M, (0, wf, 2 * rad + 0.08), (0.16, 0.12, 0.4), RF, 'paint', 'body', seg=(3, 2), e=0.4)  # front mudguard (over the tyre, 2 cm clear)
-            cyl(M, (0, -0.62, 0.45), (0, -0.56, 1.0), 0.03, 6, 'trim', 'body')  # steering column
-            rbox(M, (0, -0.58, 1.04), (0.3, 0.12, 0.2), RF, 'paint', 'body', seg=sg, e=0.4)  # headset
-            tube(M, [(-0.34, -0.55, 1.06), (0.34, -0.55, 1.06)], 0.014, 5, 'trim', 'body')
-            for sx in (1, -1):
-                cyl(M, (sx * 0.26, -0.55, 1.06), (sx * 0.36, -0.55, 1.06), 0.02, 6, 'trim', 'body')
-            ring = [M.vert((math.cos(2 * math.pi * k / 10) * 0.06, -0.655, 1.05 + math.sin(2 * math.pi * k / 10) * 0.06)) for k in range(10)]
-            disk(M, ring, (0, -0.656, 1.05), 'lamp_head', 'body', flip=True)
-            box(M, (0, 0.73, 0.74), (0.14, 0.04, 0.06), RB, 'lamp_tail', 'body')
-            if not lo:
-                box(M, (0, 0.72, 0.64), (0.17, 0.008, 0.09), RB, 'plate', 'body')
-                cyl(M, (-0.15, 0.3, 0.3), (-0.15, 0.75, 0.33), 0.04, 8, 'chrome', 'body')  # exhaust
-                for sx in (1, -1):
-                    box(M, (sx * 0.14, -0.6, 1.0), (0.05, 0.03, 0.03), RF, 'lamp_amber', 'body')
-                    tube(M, [(sx * 0.18, -0.55, 1.08), (sx * 0.26, -0.5, 1.22)], 0.007, 4, 'chrome', 'body')
-                    rbox(M, (sx * 0.27, -0.5, 1.25), (0.09, 0.02, 0.06), RF, 'chrome', 'body', seg=(2, 2), e=0.5)
-                rbox(M, (0, 0.5, 0.9), (0.28, 0.04, 0.2), RF, 'chrome', 'body', seg=(2, 2), e=0.3)  # rear rack
-            seat = (0, 0.25, 0.86)
-            head, tail = (0, -0.68, 1.05), (0, 0.76, 0.74)
-        else:
-            Rt = (Vector((1, 0, 0)), Vector((0, math.sin(0.12), math.cos(0.12))), Vector((0, -math.cos(0.12), math.sin(0.12))))
-            rbox(M, (0, -0.18, 0.95), (0.34, 0.24, 0.5), Rt, 'paint', 'body', seg=sg, e=0.5)  # tank
-            rbox(M, (0, 0.28, 0.85), (0.26, 0.09, 0.5), RF, 'interior', 'body', seg=sg, e=0.35)  # seat
-            rbox(M, (0, 0.62, 0.9), (0.2, 0.1, 0.36), (Vector((1, 0, 0)), Vector((0, math.sin(-0.3), math.cos(-0.3))), Vector((0, -math.cos(-0.3), math.sin(-0.3)))), 'paint', 'body', seg=sg, e=0.4)  # tail
-            rbox(M, (0, -0.06, 0.55), (0.3, 0.32, 0.4), RF, 'trim', 'body', seg=sg, e=0.3)  # engine block
-            if not lo:
-                for k in range(2):
-                    cyl(M, (0.03 - k * 0.06, -0.12, 0.62), (0.03 - k * 0.06, -0.3, 0.82), 0.05, 8, 'chrome', 'body')  # cylinders
-                rbox(M, (0, -0.38, 0.68), (0.32, 0.3, 0.06), RF, 'trim', 'body', seg=(2, 2), e=0.3)  # radiator
-                tube(M, [(0, -0.35, 0.5), (0.05, -0.2, 0.3), (0.12, 0.2, 0.3), (0.17, 0.55, 0.45)], 0.035, 6, 'chrome', 'body')  # header + pipe
-                cyl(M, (0.17, 0.5, 0.42), (0.17, 0.8, 0.52), 0.06, 10, 'trim', 'body')  # muffler
-                for sx in (1, -1):  # swingarm, footpegs
-                    tube(M, [(sx * 0.1, 0.05, 0.42), (sx * 0.1, wr, rad)], 0.025, 5, 'trim', 'body')
-                    box(M, (sx * 0.17, 0.05, 0.38), (0.1, 0.03, 0.03), RF, 'trim', 'body')
-                cyl(M, (0, 0.35, 0.6), (0, 0.55, 0.85), 0.03, 6, 'caliper', 'body')  # shock
-                rbox(M, (0, wf + 0.02, 2 * rad + 0.06), (0.13, 0.08, 0.42), RF, 'paint', 'body', seg=(3, 2), e=0.4)  # front fender (over the tyre, 2 cm clear)
-                box(M, (0, 0.92, 0.74), (0.18, 0.008, 0.11), RB, 'plate', 'body')
-                for sx in (1, -1):
-                    box(M, (sx * 0.12, 0.88, 0.8), (0.05, 0.03, 0.03), RB, 'lamp_amber', 'body')
-                    box(M, (sx * 0.12, -0.84, 1.0), (0.05, 0.03, 0.03), RF, 'lamp_amber', 'body')
-                    tube(M, [(sx * 0.2, -0.56, 1.12), (sx * 0.26, -0.5, 1.28)], 0.007, 4, 'chrome', 'body')
-                    rbox(M, (sx * 0.27, -0.5, 1.3), (0.1, 0.02, 0.06), RF, 'chrome', 'body', seg=(2, 2), e=0.5)
-            for sx in (1, -1):  # forks
-                cyl(M, (sx * 0.08, wf, rad), (sx * 0.08, -0.52, 1.02), 0.025, 6, 'chrome', 'body')
-            tube(M, [(-0.36, -0.5, 1.1), (-0.12, -0.53, 1.08), (0.12, -0.53, 1.08), (0.36, -0.5, 1.1)], 0.012, 5, 'trim', 'body')
-            for sx in (1, -1):
-                cyl(M, (sx * 0.28, -0.5, 1.1), (sx * 0.38, -0.5, 1.1), 0.018, 6, 'trim', 'body')
-            ring = [M.vert((math.cos(2 * math.pi * k / 12) * 0.085, -0.66, 1.0 + math.sin(2 * math.pi * k / 12) * 0.085)) for k in range(12)]
-            if not lo:
-                cyl(M, (0, -0.58, 1.0), (0, -0.66, 1.0), 0.095, 12, 'trim', 'body', caps=False)
-            disk(M, ring, (0, -0.665, 1.0), 'lamp_head', 'body', flip=True)
-            box(M, (0, 0.82, 0.86), (0.12, 0.04, 0.05), RB, 'lamp_tail', 'body')
-            seat = (0, 0.22, 0.86)
-            head, tail = (0, -0.7, 1.0), (0, 0.85, 0.86)
-    assemble(key, root, Mh, Ml, None)
-    E(root, 'w_F', (0, wf, rad))
-    E(root, 'w_R', (0, wr, rad))
-    E(root, 'seat_D', seat)
-    E(root, 'lamp_head_L', head)
-    E(root, 'lamp_tail_L', tail)
-    return root
-
-
-# ---------------------------------------------------------------- speedboat (6 m bowrider) and helicopter (Bell 407 class)
-def build_boat(key):
-    root = bpy.data.objects.new('car_' + key, None)
-    link(root)
-    L, W = 6.0, 2.3
-    Mh, Ml = Mesh(), Mesh(True)
-    for M, lo in ((Mh, False), (Ml, True)):
-        N = 8 if lo else 20
-        rings = []
-        for i in range(N + 1):
-            t = i / N
-            y = -L / 2 + t * L
-            hw = W / 2 * curve([(0, 0.04), (0.12, 0.55), (0.35, 0.95), (1, 0.93)], t)
-            keel = curve([(0, 0.62), (0.18, 0.12), (1, 0.18)], t)
-            deck = curve([(0, 1.12), (0.3, 1.0), (1, 0.92)], t)
-            chine = keel + (deck - keel) * 0.35
-            pts = [(0, keel - 0.32), (hw * 0.55, keel - 0.12), (hw * 0.95, chine - 0.08), (hw, chine), (hw * 1.01, deck - 0.12), (hw, deck), (hw - 0.08, deck)]
-            if lo:
-                pts = [pts[0], pts[2], pts[3], pts[5]]
-            ring = [M.vert((x, y, z)) for x, z in pts] + [M.vert((-x, y, z)) for x, z in reversed(pts[1:])]
-            rings.append((ring, len(pts)))
-        n = len(rings[0][0])
-        np_ = rings[0][1]
-        for (r0, _), (r1, _) in zip(rings, rings[1:]):
-            for k in range(n - 1):
-                kk = k if k < np_ - 1 else n - 2 - k
-                m = 'paint' if kk in (2, 3) else 'paint2' if kk < 5 else 'trim'
-                M.quad(r0[k], r1[k], r1[k + 1], r0[k + 1], m, 'body')
-        # transom
-        rr, _ = rings[-1]
-        c = M.vert((0, L / 2, 0.5))
-        for k in range(n - 1):
-            M.face([rr[k], rr[k + 1], c], 'paint2', 'body')
-        Rf = RF
-        # deck, cockpit, console + windscreen, seats, rails, outboard
-        box(M, (0, 0.4, 0.86), (W - 0.36, L * 0.72, 0.04), RU, 'interior' if not lo else 'paint2', 'details')
-        rbox(M, (0.35, -0.05, 1.18), (0.6, 0.65, 0.5), Rf, 'paint2', 'details', seg=(3, 2), e=0.3)
-        Rw = (Vector((1, 0, 0)), Vector((0, 0.45, 0.9)).normalized(), Vector((0, -0.9, 0.45)).normalized())
-        box(M, (0.35, -0.38, 1.55), (0.68, 0.36, 0.01), Rw, 'glass', 'details')
-        box(M, (-0.35, -0.05, 1.12), (0.55, 0.5, 0.45), Rf, 'paint2', 'details')
-        box(M, (-0.35, -0.38, 1.45), (0.62, 0.3, 0.01), Rw, 'glass', 'details')
-        if not lo:
-            rbox(M, (0.35, 0.55, 1.0), (0.5, 0.15, 0.5), Rf, 'interior', 'details', seg=(3, 2), e=0.3)
-            rbox(M, (0.35, 0.78, 1.25), (0.5, 0.45, 0.1), Rf, 'interior', 'details', seg=(3, 2), e=0.3)
-            rbox(M, (-0.35, 0.55, 1.0), (0.5, 0.15, 0.5), Rf, 'interior', 'details', seg=(3, 2), e=0.3)
-            rbox(M, (0, 1.7, 0.98), (W - 0.45, 0.2, 0.55), Rf, 'interior', 'details', seg=(4, 2), e=0.3)
-            rbox(M, (0, -1.4, 1.02), (1.2, 0.2, 0.9), Rf, 'interior', 'details', seg=(4, 2), e=0.3)
-            for sx in (1, -1):
-                tube(M, [(sx * 0.12, -2.85, 1.2), (sx * 0.6, -2.3, 1.22), (sx * 0.95, -1.4, 1.15)], 0.015, 5, 'chrome', 'details')
-            sc = Vector((0.35, -0.22, 1.5))
-            ring = [tuple(sc + Vector((math.cos(2 * math.pi * k / 12) * 0.16, math.sin(2 * math.pi * k / 12) * 0.16 * 0.5, math.sin(2 * math.pi * k / 12) * 0.16 * 0.85))) for k in range(12)]
-            tube(M, ring, 0.014, 4, 'trim', 'details', closed=True)
-        rbox(M, (0, L / 2 + 0.228, 1.05), (0.38, 0.45, 0.62), Rf, 'trim', 'details', seg=(3, 2) if not lo else (2, 1), e=0.4)  # (clear of the transom)
-        box(M, (0, L / 2 + 0.305, 0.55), (0.1, 0.2, 0.6), Rf, 'trim', 'details')  # (its face 5 mm off the transom)
-        if not lo:
-            box(M, (0, L / 2 + 0.33, 0.22), (0.05, 0.14, 0.2), Rf, 'chrome', 'details')
-            for sx, nm in ((1, 'lamp_tail'), (-1, 'lamp_head')):
-                box(M, (sx * 0.15, -2.75, 1.13), (0.08, 0.06, 0.04), Rf, nm, 'details')
-    assemble(key, root, Mh, Ml, None)
-    E(root, 'seat_D', (0.35, 0.55, 1.0))
-    E(root, 'seat_P', (-0.35, 0.55, 1.0))
-    E(root, 'lamp_head_L', (0.0, -L / 2 + 0.4, 1.15))
-    E(root, 'lamp_tail_L', (0.0, L / 2 - 0.1, 1.2))
-    return root
-
-
-def build_heli(key):
-    root = bpy.data.objects.new('car_' + key, None)
-    link(root)
-    Mh, Ml = Mesh(), Mesh(True)
-    for M, lo in ((Mh, False), (Ml, True)):
-        N, K = (8, 8) if lo else (22, 16)
-        rings = []
-        for i in range(N + 1):
-            t = i / N
-            y = -2.45 + t * 4.2
-            r = curve([(0, 0.15), (0.08, 0.62), (0.3, 0.92), (0.6, 0.88), (0.85, 0.55), (1, 0.32)], t)
-            zc = curve([(0, 1.15), (0.25, 1.35), (0.7, 1.45), (1, 1.75)], t)
-            hz = curve([(0, 0.6), (0.3, 1.0), (0.7, 1.0), (1, 0.8)], t)
-            ring = []
-            for k in range(K):
-                a = 2 * math.pi * k / K
-                ring.append(M.vert((math.sin(a) * r * 0.82, y, zc + math.cos(a) * r * hz)))
-            rings.append((t, ring))
-        for (t0, r0), (t1, r1) in zip(rings, rings[1:]):
-            for k in range(K):
-                k2 = (k + 1) % K
-                am = 2 * math.pi * (k + 0.5) / K
-                canopy = (t0 < 0.38 and math.cos(am) > -0.2) or (0.38 <= t0 < 0.6 and 0.0 < math.cos(am) < 0.8 and abs(math.sin(am)) > 0.45)
-                m = 'glass' if canopy else ('paint2' if math.cos(am) < -0.45 else 'paint')
-                M.quad(r0[k], r0[k2], r1[k2], r1[k], m, 'body')
-        c = M.vert((0, 1.75, 1.75))
-        rr = rings[-1][1]
-        for k in range(K):
-            M.face([rr[k], rr[(k + 1) % K], c], 'paint', 'body')
-        # tail boom, fins, engine fairing, skids
-        cyl(M, (0, 1.6, 1.78), (0, 6.6, 1.95), 0.26 if not lo else 0.25, 10 if not lo else 6, 'paint', 'body', r1=0.12)
-        rbox(M, (0, 0.6, 2.25), (0.85, 0.5, 1.7), RF, 'paint', 'body', seg=(4, 2) if not lo else (2, 1), e=0.4)
-        box(M, (0, 6.55, 2.45), (0.06, 0.55, 1.0), RX(1), 'paint', 'body')
-        box(M, (0, 5.4, 1.95), (1.4, 0.32, 0.05), RU, 'paint', 'body')
-        for sx in (1, -1):
-            tube(M, [(sx * 0.95, -1.3, 0.2), (sx * 0.95, -1.0, 0.08), (sx * 0.95, 1.6, 0.08)], 0.04, 6 if not lo else 4, 'trim', 'body')
-            for y in (-0.6, 0.9):
-                tube(M, [(sx * 0.95, y, 0.08), (sx * 0.62, y, 0.75)], 0.035, 5 if not lo else 3, 'trim', 'body')
-        if not lo:
-            cyl(M, (0, 0.6, 3.05), (0, 0.6, 3.25), 0.16, 10, 'trim', 'body')
-            for sx in (1, -1):  # cabin seats behind the glass
-                rbox(M, (sx * 0.32, -1.05, 1.05), (0.42, 0.12, 0.42), RF, 'interior', 'interior', seg=(2, 2), e=0.3)
-                rbox(M, (sx * 0.32, -0.82, 1.35), (0.42, 0.5, 0.12), RF, 'interior', 'interior', seg=(2, 2), e=0.3)
-            rbox(M, (0, -1.7, 1.3), (1.0, 0.18, 0.3), RF, 'interior', 'interior', seg=(3, 2), e=0.3)
-            box(M, (0, 6.75, 2.0), (0.08, 0.08, 0.08), RF, 'lamp_tail', 'body')
-            box(M, (0, -2.4, 1.0), (0.14, 0.05, 0.08), RF, 'lamp_head', 'body')
-    assemble(key, root, Mh, Ml, None)
-    # rotors: separate parts the game spins
-    for nm, loc, rot, size, nb in (('rotor', (0, 0.6, 3.28), (0, 0, 0), (0.3, 10.6, 0.05), 2), ('tailrotor', (0.16, 6.6, 2.05), (0, 0, 0), (0.12, 1.65, 0.03), 1)):
-        Mr = Mesh()
-        Rr = RU
-        for k in range(nb):
-            a = math.pi * k / nb + 0.3
-            Rk = (Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0)), Vector((0, 0, 1)))
-            box(Mr, (0, 0, 0), size, Rk, 'trim', 'hi')
-        cyl(Mr, (0, 0, -0.06), (0, 0, 0.08), 0.12 if nm == 'rotor' else 0.06, 8, 'chrome', 'hi')
-        e = bpy.data.objects.new(nm, None)
-        link(e)
-        e.location = loc
-        e.rotation_euler = rot
-        e.parent = root
-        o = Mr.build(key + '__' + nm + '_hi', 'hi', (0, 0, 0))
-        o.parent = e
-        if nm == 'tailrotor':  # the tail rotor spins about its own axis across the boom
-            o.rotation_euler = (0, math.pi / 2, 0)
-    E(root, 'seat_D', (0.32, -1.05, 1.05))
-    E(root, 'seat_P', (-0.32, -1.05, 1.05))
-    E(root, 'lamp_head_L', (0, -2.45, 1.0))
-    E(root, 'lamp_tail_L', (0, 6.8, 2.0))
-    return root
+for _f in ('shapes', 'machines'):  # smooth shapes; the bus, bikes, boat and helicopter
+    exec(open(os.environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/') + 'assets/src/' + _f + '.py').read(), globals())
 
 
 # ---------------------------------------------------------------- build + export
@@ -2775,7 +2434,7 @@ def build_all(keys=None):
                 base = base.split('__', 1)[1]
             c.name = k + '__' + base
         roots.append(r)
-    wh = make_wheel()
+    wh = [make_wheel(), *more_wheels()]
     return roots, wh
 
 
@@ -2783,7 +2442,7 @@ ONLY = os.environ.get('ONLY')
 roots, wh = build_all(ONLY.split(',') if ONLY else globals().get('ONLY_KEYS'))
 result = {'built': [r.name for r in roots]}
 if os.environ.get('EXPORT', '1') == '1':
-    objs = [o for o in bpy.data.objects if o.name.startswith('car_')] + [wh]
+    objs = [o for o in bpy.data.objects if o.name.startswith('car_')] + wh
     for o in objs:
         o.location = (0, 0, 0)
     result['kb'] = export_glb(os.environ.get('OUTNAME', 'cars'), objs)
