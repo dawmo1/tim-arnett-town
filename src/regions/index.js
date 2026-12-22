@@ -10,7 +10,7 @@ export const REGIONS = [
   ['davenport-downtown', -1500, -900, 2200, 900],
   ['davenport', -9200, -11100, 7250, 1200],
   ['bettendorf', 3750, -9800, 12700, 250], // incl. Riverdale and Panorama Park
-  ['le-claire', 14300, -10000, 19850, -6300],
+  ['le-claire', 14300, -10450, 19850, -6300],
   ['port-byron', 13100, -12600, 26200, -2200], // incl. Rapids City and Hampton
   ['rock-island', -11750, 100, 5100, 12000], // incl. the Arsenal and Andalusia
   ['milan', -2350, 6600, 4600, 12650],

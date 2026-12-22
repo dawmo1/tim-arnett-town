@@ -108,7 +108,7 @@ function newGames(F, q) {
   put([T[0][0], T[0][1] + 0.6], fc2.threeCardTable, 'threecard', 1.7, -0.8, 'Three Card', '#59c8ff', [[0, 0.6]], [[-1.72, -1.38, 0.9]]);
   put([T[1][0], T[1][1] + 0.6], fc2.baccaratTable, 'baccarat', 1.95, -0.8, 'Baccarat', '#ffc04a', [[0, 0.6]], [[1.9, -1.4, -0.9]]);
   const m = NEW_GAMES.machines; for (let i = 0; i < 7; i++) { const x = m.x0 + 1 + i, z = m.z + 0.34; F.at(x, z, 0, () => fc2.videoPoker(F, i)); fc.chair(F, x, z + 0.98, PI, i % 2 ? ORANGE : VIOLET); spot(x, z + 1.15, 0.95, 'videopoker', PI); }
-  cb((m.x0 + m.x1) / 2, m.z + 0.34, 1, 0, 3.5, 0.36, 1.4); K.neon(g, 'Video Poker', '#a08aff', 3.2, (m.x0 + m.x1) / 2, 2.6, m.z + 0.08, 0);
+  cb((m.x0 + m.x1) / 2, m.z + 0.34, 1, 0, 3.5, 0.36, 1.4); K.neon(g, 'Video Poker', '#a08aff', 3.2, (m.x0 + m.x1) / 2, 2.6, m.z + 0.08, 0); for (const v of [2.42, 2.78]) F.box((m.x0 + m.x1) / 2, v, m.z + 0.03, 3, 0.02, 0.08, 'steel', CHROME, { bevel: 0 });
   // the two lounges, their screens on the wall: x, z, which way the screen's back faces (its +z)
   for (const [x, z, ry, fn, which, act, hx, oz, hz, back] of [[-W2 + IN + 0.32, NEW_GAMES.lounge.z, -PI / 2, fc2.raceLounge, 'race', 'races', 2.05, -1.12, 0.3, 2.1], [W2 - IN - 0.32, T[2][1], PI / 2, fc2.kenoLounge, 'keno', 'keno', 1.8, -0.72, 0.32, 1.9]]) {
     const c = Math.cos(ry), s = Math.sin(ry), P = (a, b) => [x + a * c + b * s, z - a * s + b * c]; F.at(x, z, ry, () => fn(F)); fc2.liveScreens(g, which, x, z, ry);

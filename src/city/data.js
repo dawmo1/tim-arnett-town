@@ -107,7 +107,7 @@ export function lotHits(L, rel, ox, oz) {
 export const lotNear = (L, ox, oz) => Math.abs(L.x - ox - TILE / 2) < TILE / 2 + 30 && Math.abs(L.z - oz - TILE / 2) < TILE / 2 + 30;
 // src/regions name overrides: by OSM id (extra.id) or position; the new name shows on the shop / pylon / big-box signs
 // Buildings the height data puts inside a hill (their lowest corner is over a drop): id -> [floor height, how far down the walls go]
-const RAISE = { 861090427: [14.2, 15] }; // the Quarry House, Le Claire
+const RAISE = { 861090427: [16.8, 17.5] }; // the Quarry House, Le Claire
 function regionNames(b, ox, oz) {
   for (const rec of b) { const r = RAISE[rec[7]?.id]; if (r) { rec[1] = r[0]; rec[7] = { ...rec[7], deep: r[1] }; } }
   if (!regionsLoaded.length) return b;
