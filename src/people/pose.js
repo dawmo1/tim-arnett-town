@@ -1368,6 +1368,7 @@ export function animate(ch, dt, st) {
   }
   if (ch.react && (ch.react.t += dt) >= ch.react.dur) ch.react = null;
   if (st.flinch) ch.flinch = 1;
+  if (st.over && !dead && !st.melee && !(st.swing > 0) && !st.act) { gestPose(P, st.over, st); rate = Math.max(rate, 22); ch.idle = null; } // a small hand job over the rest (people/gest.js)
   // ease toward the target pose
   if (!ch.posed) { copyPose(cur, P); ch.posed = true; } else lerpPose(cur, P, 1 - Math.exp(-dt * rate));
   writePose(ch, cur);
@@ -1376,7 +1377,6 @@ export function animate(ch, dt, st) {
   // poses' hip drops were tuned by eye and sank feet 5-30 cm into the ground)
   if (!(st.aim && st.weapon === 'gun')) ch.aimT = 0;
   const low = (cur.root[1] < -0.07 && !(sp > 0.25 && !st.crouch)) || st.aim || st.melee; // (not walking or running: their bob dips in and out of it)
-  if (st.over && !dead && !st.melee && !(st.swing > 0) && !st.act) { gestPose(P, st.over, st); rate = Math.max(rate, 22); ch.idle = null; } // a small hand job over the rest (people/gest.js)
   const want = (low || st.stagger) && !dead && !st.swim && !st.drive && !st.sit && !st.skydive && !st.chute && !(ch.airT > 0) && !(st.act && !GROUNDED.has(st.act.n));
   // sitting down, getting into or out of a car seat: the hips drop before the thighs come round, so on the way the feet
   // went 3-8 cm through the floor. Only the feet count here (the seat is meant to be low), and only while the pose is

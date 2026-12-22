@@ -75,6 +75,6 @@ export function gestPose(P, a, st) {
   for (let i = 0; i < 2; i++) { // the arm roughly there with the elbow bent (ik.js takes the hand the rest of the way)
     const S = i ? 'R' : 'L', w = (F.a[S] ? 1 - F.u : 0) + (F.b[S] ? F.u : 0); if (w < 0.001 || st.drive) continue;
     const s = i ? -1 : 1, u = i ? P.upper_armR : P.upper_armL, f = i ? P.forearmR : P.forearmL, p = F.u < 0.5 ? F.a[S] || F.b[S] : F.b[S] || F.a[S], back = Array.isArray(p) && p[0] < -0.08, up = !Array.isArray(p) || p[1] > 1.4;
-    to(u, 0, back ? (up ? -120 : 24) : up ? -72 : -44, w); to(u, 1, 0, w); to(u, 2, (back ? 58 : 14) * s, w); to(f, 0, back || up ? -96 : -62, w);
+    const hd = !Array.isArray(p); to(u, 0, hd ? -64 : back ? (up ? -120 : 24) : up ? -72 : -44, w); to(u, 1, 0, w); to(u, 2, (hd ? 34 : back ? 58 : 14) * s, w); to(f, 0, hd ? -118 : back || up ? -96 : -62, w);
   }
 }
