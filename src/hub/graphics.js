@@ -24,6 +24,8 @@ import * as trailer from '../trailer.js';
 import * as lockdam from '../lockdam.js';
 import * as storms from '../storms.js';
 import * as holidays from '../holidays.js';
+import { precipMeshes } from '../precip.js';
+import { treeWarm } from '../city/trees.js';
 import { warmMats as arsenalMats } from '../arsenal.js';
 import { warmMats as bankMats } from '../heistbank.js';
 import { warmMats as casinoBackMats } from '../heistcasino.js';
@@ -290,6 +292,8 @@ export function prewarmShaders() {
   // the instanced kinds with a colour per copy (shop goods, the casino's ceiling lights): another program each
   const col = new THREE.Color(1, 1, 1);
   for (const m of [...interior.warmInst(), ...shopInst()]) { const im = new THREE.InstancedMesh(geo, m, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, col); im.receiveShadow = true; g.add(im); }
+  for (const m of treeWarm()) g.add(m); // (leaves, the far trees' pictures, shrubs)
+  for (const m of precipMeshes()) { const w = new THREE.Mesh(m.geometry.clone(), m.material); w.geometry.instanceCount = 1; w.frustumCulled = false; g.add(w); } // (rain, snow, splashes)
   // The shadow pass's own programs: three.js draws every caster (and with VSM every receiver) with its own depth
   // material, one program per side (front / back / both), with or without an alpha-tested map, instanced or not. A
   // two-sided car body or an instanced decal made theirs mid-game. One small caster of each kind makes them all here.

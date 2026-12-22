@@ -2,9 +2,11 @@
 // The clock runs slower by day (Dain, 2026-12-15): 6:00-20:00 is 2 real seconds a game minute, 20:00-6:00 one second a
 // minute, so a game day is 38 real minutes (28 of daylight). Weather changes every 6 minutes.
 import * as THREE from 'three';
-import { env } from './world.js';
+import { env, groundHeight } from './world.js';
+import { initPrecip, updatePrecip } from './precip.js';
 import { WX } from './city/mats.js';
 import { grade } from './grade.js';
+import { GUST } from './city/trees.js';
 
 const DAY_S = 14 * 60 * 2, NIGHT_S = 10 * 60; // real seconds of day (6:00-20:00) and of night
 export const DAY_SECONDS = DAY_S + NIGHT_S; // one game day in real seconds
@@ -25,14 +27,12 @@ export const sky = {
   hour: 12, day: 1, night: 0, dusk: 0, wet: 0, rain: 0, cloud: 0, storm: false, flash: 0, weather: 'clear', grip: 1, fog: 0, snow: 0, snowing: 0, tornado: 0,
   sunDir: new THREE.Vector3(0.45, 0.85, 0.25),
 };
-let R, stars, rain, rainPos, moon, snowP, snowPos;
-const SNOW_N = 1600, SNOW_BOX = 70;
-const RAIN_N = 1400, RAIN_BOX = 60;
+let R;
 const C = (h) => new THREE.Color(h);
 const SKY = { // night is a deep blue, not black, so you can still see the street
 
-  day: { top: C(0x2f8fe0), bot: C(0xa8def2) },
-  dusk: { top: C(0x3b4a8c), bot: C(0xff9a5c) },
+  day: { top: C(0x2f7fd0), bot: C(0xb9d9ea) },
+  dusk: { top: C(0x41558f), bot: C(0xf59a66) },
   night: { top: C(0x060d24), bot: C(0x22325a) },
   storm: { top: C(0x4a5260), bot: C(0x7d8794) },
 };
@@ -77,7 +77,8 @@ function envChanged() {
 function refreshEnvLight() {
   if (!pmrem || !envChanged()) return;
   envGround.material.color.copy(C(0x6f8a60).lerp(C(0x1a2236), sky.night).lerp(C(0x555a60), sky.cloud * 0.5));
-  const rt = pmrem.fromScene(envScene, 0, 0.1, 50);
+  const amb = R.skyMat.uniforms.amb; if (amb) amb.value = 1;
+  const rt = pmrem.fromScene(envScene, 0, 0.1, 50); if (amb) amb.value = 0;
   if (!sky.room) R.scene.environment = rt.texture;
   if (envRT) envRT.dispose();
   envRT = rt;
@@ -101,78 +102,69 @@ function roomEnv() {
 // refs: { scene, sun, hemi, skyMat, renderer }
 // fog distances follow the graphics setting (set from main)
 export const view = { near: 260, far: 1100 };
-// The sky (graphics pass, 2026-12-19): the same gradient, sun and drifting clouds as before, plus a glow round the
-// sun matching the fog's (grade.js: the far end of a street towards the sun and the sky behind it warm up together),
-// clouds with a fourth level of detail, lit sides and shaded bellies (a second look at the noise a step towards the
-// sun), a silver edge near the sun, and a band of haze over the horizon.
+// The sky (Phase 11.g): blue overhead paling to the horizon, a sunset that burns on the sun's side and goes mauve
+// behind you, heaped clouds lit from the sun's side with grey bellies (a short walk through the noise towards the sun),
+// thin high cloud over them, the towns' glow on the horizon at night, stars that twinkle, the Milky Way and a real
+// moon. `amb` is 1 while the sky is drawn for the fill light (refreshEnvLight): paler, and without sun, stars or moon.
 const SKY_FRAG = `
-  uniform vec3 top, bottom, sunDir, sunCol, cloudCol; uniform float cloud, time, sunVis, dusk, clouds, glow; varying vec3 vD;
-  float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  uniform vec3 top, bottom, sunDir, sunCol, cloudCol, moonDir; uniform float cloud, time, sunVis, dusk, clouds, glow, night, amb; varying vec3 vD;
+  float h2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.77); }
+  float h3(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
-  float fbm(vec2 uv){ return n2(uv) * 0.5 + n2(uv * 2.3 + 7.0) * 0.27 + n2(uv * 5.1 + 3.0) * 0.15 + n2(uv * 11.3 + 1.7) * 0.08; }
+  const mat2 R2 = mat2(0.8, 0.6, -0.6, 0.8);
+  float fbm(vec2 p){ float s = n2(p) * 0.5; p = R2 * p * 2.1; s += n2(p) * 0.26; p = R2 * p * 2.2; s += n2(p) * 0.13; p = R2 * p * 2.3; s += n2(p) * 0.07; return s + n2(R2 * p * 2.3) * 0.04; }
+  float fbm3(vec2 p){ float s = n2(p) * 0.5; p = R2 * p * 2.1; s += n2(p) * 0.27; return s + n2(R2 * p * 2.2) * 0.2; }
   void main(){
-    vec3 d = normalize(vD); float h = d.y;
-    vec3 col = mix(bottom, top, clamp(pow(max(h, 0.0), 0.55), 0.0, 1.0));
-    vec3 sdir = normalize(sunDir);
-    float sd = max(dot(d, sdir), 0.0);
+    vec3 d = normalize(vD); float h = d.y, hp = max(h, 0.0);
+    vec3 sdir = normalize(sunDir); float sd = max(dot(d, sdir), 0.0);
+    float az = dot(normalize(d.xz + 1e-5), normalize(sdir.xz + 1e-5)) * 0.5 + 0.5; // 1 towards the sun, 0 behind you
+    vec3 bot = mix(bottom, mix(vec3(0.42, 0.33, 0.46), bottom * vec3(1.08, 0.98, 0.9), smoothstep(0.1, 0.95, az)), dusk * 0.85);
+    vec3 col = mix(bot, top, clamp(pow(hp, 0.5) * 1.06, 0.0, 1.0));
     float low = 1.0 - smoothstep(0.0, 0.35, h);
-    // haze over the horizon: a little paler than the fog line, fading up into the blue
-    col = mix(col, bottom * 1.06 + vec3(0.015), (1.0 - smoothstep(0.0, 0.16, abs(h))) * 0.35);
-    col += sunCol * dusk * pow(sd, 6.0) * low * 0.8;
+    col = mix(col, bot * 1.05 + vec3(0.012), (1.0 - smoothstep(0.0, 0.16, abs(h))) * 0.4);
+    col += sunCol * dusk * (pow(sd, 5.0) * low * 0.65 + pow(sd, 40.0) * 0.5);
     col += sunCol * glow * pow(sd, 8.0) * (1.0 - smoothstep(0.0, 0.5, h)); // (as the fog's in-scatter, grade.js)
-    col += sunCol * sunVis * (pow(sd, 400.0) * 6.0 + pow(sd, 24.0) * 0.35);
-    if (clouds > 0.5 && h > 0.0) {
-      vec2 uv = d.xz / (h + 0.12) * 1.6 + vec2(time * 0.006, time * 0.002);
-      float c = fbm(uv);
-      float cov = mix(0.62, 0.28, cloud);
-      float a = smoothstep(cov, cov + 0.22, c) * smoothstep(0.0, 0.18, h) * (0.55 + 0.45 * cloud);
-      float c2 = fbm(uv + sdir.xz * 0.35);
-      float lit = clamp(0.5 + (c - c2) * 2.6, 0.0, 1.0); // thinner towards the sun = lit side
-      vec3 cc = cloudCol * (0.72 + 0.42 * lit) + sunCol * pow(sd, 8.0) * 0.4 * sunVis;
-      cc += sunCol * sunVis * pow(sd, 18.0) * (1.0 - smoothstep(cov, cov + 0.3, c)) * 1.2; // silver edge
-      cc = mix(cc, bottom, (1.0 - smoothstep(0.0, 0.25, h)) * 0.55); // far clouds sink into the haze
-      col = mix(col, cc, a);
+    col += vec3(0.13, 0.085, 0.045) * night * pow(1.0 - smoothstep(0.0, 0.32, abs(h)), 2.0); // (the towns' lights on the haze)
+    if (amb < 0.5) {
+      col += sunCol * sunVis * (smoothstep(0.99985, 0.99994, sd) * 14.0 + pow(sd, 900.0) * 1.6 + pow(sd, 60.0) * 0.22 + pow(sd, 9.0) * 0.07);
+      if (night > 0.02 && h > 0.0) {
+        float cl = 1.0 - cloud * 0.95; vec3 sp = d * 190.0, si = floor(sp), sf = fract(sp) - 0.5; float r = h3(si), r2 = h3(si + 17.0);
+        vec3 off = (vec3(r2, h3(si + 5.0), h3(si + 9.0)) - 0.5) * 0.5; float mag = step(0.9925, r) * (0.25 + 1.3 * pow(r2, 5.0));
+        float tw = 0.75 + 0.25 * sin(time * (2.0 + r2 * 4.0) + r * 900.0);
+        float band = exp(-pow(dot(d, normalize(vec3(0.55, 0.35, -0.75))) * 3.6, 2.0)); // the Milky Way
+        col += mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.86, 0.7), r2) * mag * tw * smoothstep(0.24, 0.02, length(sf - off)) * night * cl * smoothstep(0.02, 0.25, h);
+        col += vec3(0.05, 0.055, 0.085) * band * (0.3 + 1.1 * fbm3(d.xz * 7.0 + d.y * 5.0)) * night * cl * smoothstep(0.05, 0.4, h);
+        vec3 md = normalize(moonDir); float m = dot(d, md); vec3 mx = normalize(cross(md, vec3(0.0, 1.0, 0.0))), my = cross(mx, md); vec2 mp = vec2(dot(d, mx), dot(d, my)) / 0.034; float mr = length(mp);
+        float disc = smoothstep(1.0, 0.94, mr) * step(0.0, m); float sea = smoothstep(0.42, 0.62, fbm(mp * 1.7 + 4.0)); vec3 mc = vec3(1.05, 1.03, 0.96) * (1.0 - 0.38 * sea) * (0.78 + 0.22 * sqrt(max(0.0, 1.0 - mr * mr)));
+        col = mix(col, mc * 1.15, disc * night * cl); col += vec3(0.55, 0.65, 0.9) * night * cl * (pow(max(m, 0.0), 700.0) * 0.16 + pow(max(m, 0.0), 40.0) * 0.045) * (1.0 - disc);
+      }
     }
+    if (clouds > 0.5 && h > 0.0) {
+      vec2 base = d.xz / (h + 0.1);
+      float ci = smoothstep(0.45, 0.85, fbm3(vec2(base.x * 0.55 + base.y * 0.2, base.y * 1.7) + time * 0.0016)); // thin high cloud, combed by the wind
+      col = mix(col, mix(cloudCol, sunCol, 0.25 * dusk) * (0.95 + 0.35 * pow(sd, 6.0) * sunVis), ci * 0.32 * smoothstep(0.02, 0.3, h) * (1.0 - night * 0.75) * (1.0 - cloud));
+      vec2 uv = base * 1.25 + vec2(time * 0.006, time * 0.002); float over = smoothstep(0.0, 0.85, cloud);
+      float c = fbm(uv), cov = mix(0.55, 0.14, over), dens = c - cov, a = smoothstep(0.0, mix(0.075, 0.16, over), dens) * smoothstep(0.0, 0.12, h);
+      if (a > 0.003) {
+        vec2 st = sdir.xz / (sdir.y + 0.35) * 0.11; float th = max(0.0, fbm3(uv + st) - cov) + max(0.0, fbm3(uv + st * 2.3) - cov) * 0.8;
+        float lit = exp(-th * mix(7.5, 3.2, over)), belly = smoothstep(0.0, 0.3, dens); // how much sun comes through, and how thick it is overhead
+        vec3 shade = mix(cloudCol * vec3(0.56, 0.61, 0.7), bot, 0.22), cc = mix(shade, cloudCol * 1.1 + sunCol * (0.12 + 0.35 * dusk) * (1.0 - over * 0.8), lit * (1.0 - 0.45 * belly));
+        cc *= mix(1.0, 0.74 + 0.4 * c, over); cc += sunCol * sunVis * pow(sd, 16.0) * (1.0 - smoothstep(0.0, 0.16, dens)) * 1.1; // silver edge
+        cc = mix(cc, bot, (1.0 - smoothstep(0.0, 0.22, h)) * 0.6); // far clouds sink into the haze
+        col = mix(col, cc, a);
+      }
+    }
+    if (amb > 0.5) col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))) * vec3(1.0, 1.01, 1.05), 0.55);
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
 export function initDayNight(refs) {
   R = refs;
-  if (R.skyMat && R.skyMat.uniforms.sunDir) { R.skyMat.uniforms.glow = { value: 0 }; R.skyMat.fragmentShader = SKY_FRAG; R.skyMat.needsUpdate = true; }
+  if (R.skyMat && R.skyMat.uniforms.sunDir) { Object.assign(R.skyMat.uniforms, { glow: { value: 0 }, night: { value: 0 }, amb: { value: 0 }, moonDir: { value: new THREE.Vector3(0, 1, 0) } }); R.skyMat.fragmentShader = SKY_FRAG; R.skyMat.needsUpdate = true; }
   if (R.renderer) initEnvLight();
-  const sp = [];
-  for (let i = 0; i < 700; i++) {
-    const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, y = Math.abs(u) * 0.9 + 0.1;
-    const r = Math.sqrt(1 - y * y);
-    sp.push(Math.cos(a) * r * 330, y * 330, Math.sin(a) * r * 330);
-  }
-  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-  stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
-  stars.renderOrder = -1;
-  R.scene.add(stars);
-  moon = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 12), new THREE.MeshBasicMaterial({ color: 0xf2f4ff, fog: false, transparent: true, opacity: 0 }));
-  R.scene.add(moon);
-  rainPos = new Float32Array(RAIN_N * 6);
-  for (let i = 0; i < RAIN_N; i++) resetDrop(i, 0, 0, Math.random() * 30);
-  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-  rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xaecbe6, transparent: true, opacity: 0.55, depthWrite: false }));
-  rain.frustumCulled = false; rain.visible = false;
-  R.scene.add(rain);
-  // snowflakes: soft round points drifting down
-  snowPos = new Float32Array(SNOW_N * 3);
-  for (let i = 0; i < SNOW_N; i++) snowPos.set([(Math.random() - 0.5) * SNOW_BOX, Math.random() * 30, (Math.random() - 0.5) * SNOW_BOX], i * 3);
-  const sgeo = new THREE.BufferGeometry(); sgeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
-  const fc = document.createElement('canvas'); fc.width = fc.height = 32; const fg = fc.getContext('2d'), gr = fg.createRadialGradient(16, 16, 0, 16, 16, 16);
-  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); fg.fillStyle = gr; fg.fillRect(0, 0, 32, 32);
-  snowP = new THREE.Points(sgeo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(fc), size: 0.16, transparent: true, depthWrite: false, opacity: 0.9 }));
-  snowP.frustumCulled = false; snowP.visible = false;
-  R.scene.add(snowP);
-}
-function resetDrop(i, cx, cz, y) {
-  const x = cx + (Math.random() - 0.5) * RAIN_BOX, z = cz + (Math.random() - 0.5) * RAIN_BOX;
-  rainPos.set([x, y, z, x + 0.15, y + 0.9, z + 0.05], i * 6);
+  initPrecip(R.scene);
 }
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const tmp = new THREE.Color(), tmp2 = new THREE.Color();
@@ -206,6 +198,7 @@ export function updateDayNight(dt, nowMs, cam) {
   sky.storm = sky.weather === 'storm' && sky.rain > 0.5;
   sky.grip = 1 - 0.35 * sky.wet * (1 - sky.snow) - 0.5 * sky.snow;
   WX.wet.value = sky.wet; WX.snow.value = sky.snow;
+  { const s = nowMs / 1000 % 5000; GUST.value = 0.75 + 0.35 * sky.cloud + 0.5 * sky.rain + (sky.storm ? 0.7 : 0) + (0.25 + 0.4 * sky.rain) * (Math.sin(s * 0.31) * Math.sin(s * 0.17 + 1) + 0.3); } // (the wind comes in gusts)
 
   let thunder = null;
   if (sky.storm && Math.random() < dt * 0.07) { sky.flash = 1; thunder = 0.4 + Math.random() * 3; }
@@ -227,20 +220,20 @@ export function updateDayNight(dt, nowMs, cam) {
     U.dusk.value = sky.dusk * (1 - sky.cloud * 0.6);
     U.cloud.value = sky.cloud;
     U.cloudCol.value.copy(C(0xffffff).lerp(C(0x8c939c), sky.cloud * 0.7).lerp(C(0xffb48a), sky.dusk * 0.6).lerp(C(0x2a3350), sky.night));
-    if (U.glow) U.glow.value = 0.055 * (2.4 * sky.day * (1 - 0.6 * sky.cloud)) * (1 - sky.fog * 0.5); // = the sun light's intensity x the fog's in-scatter
+    if (U.glow) U.glow.value = 0.055 * (2.75 * sky.day * (1 - 0.6 * sky.cloud)) * (1 - sky.fog * 0.5); // = the sun light's intensity x the fog's in-scatter
   }
   R.scene.fog.color.copy(bot);
   R.scene.background.copy(bot);
   const fogK = 1 - 0.55 * sky.rain - 0.3 * sky.snowing;
-  const fk = Math.pow(sky.fog, 0.6);
-  R.scene.fog.near = (view.near * (1 - 0.6 * sky.rain)) * (1 - fk) + 4 * fk; R.scene.fog.far = (view.far * fogK) * (1 - fk) + 130 * fk;
+  const fk = Math.pow(sm(0.08, 0.8, sky.fog), 0.8);
+  R.scene.fog.near = (view.near * (1 - 0.6 * sky.rain)) * (1 - fk) - 12 * fk; R.scene.fog.far = (view.far * fogK) * (1 - fk) + 95 * fk;
 
   // lights
   // the same light is the sun by day and the moon by night (cool, soft, still casting shadows)
   const moonLight = sky.night * (1 - sky.cloud * 0.7);
   const sunCol = C(0xfff4e0).lerp(C(0xff8a3d), sky.dusk).lerp(C(0x9fb6ff), sky.night);
   R.sun.color.copy(sunCol);
-  R.sun.intensity = 2.4 * sky.day * (1 - 0.6 * sky.cloud) + 0.55 * moonLight;
+  R.sun.intensity = 2.75 * sky.day * (1 - 0.6 * sky.cloud) + 0.55 * moonLight;
   // moon shadows cost a lot of draw calls with a low light; only on High
   // Turning castShadow on/off recompiles every material (a freeze, and weather runs on the real clock, so
   // everyone froze at once). Instead the shadow camera collapses to a sliver: nothing casts, nothing is drawn.
@@ -248,6 +241,7 @@ export function updateDayNight(dt, nowMs, cam) {
   const sc = R.sun.shadow.camera, far = shadowsOn ? 300 : sc.near + 0.01;
   if (sc.far !== far) { sc.far = far; sc.updateProjectionMatrix(); }
   if (sky.night > 0.5) sky.sunDir.set(-sky.sunDir.x, Math.max(0.35, -Math.sin(ang)), sky.sunDir.z).normalize();
+  if (U.night) { U.night.value = sky.night; U.moonDir.value.copy(sky.sunDir); if (sky.night <= 0.5) U.moonDir.value.set(-sky.sunDir.x, 0.35, sky.sunDir.z); } // (the moon hangs where its light comes from)
   R.hemi.intensity = 0.55 - 0.08 * sky.day + 0.53 * sky.day * (1 - 0.3 * sky.cloud) + sky.cloud * 0.1 + sky.flash * 3; // (a bit less flat fill than before by day: shade reads as shade; nights as before)
   R.hemi.color.copy(C(0xffffff).lerp(C(0x8ea2e0), sky.night));
   R.hemi.groundColor.copy(C(0x99bb99).lerp(C(0x2a3550), sky.night));
@@ -266,7 +260,7 @@ export function updateDayNight(dt, nowMs, cam) {
     else {
       grade.tint.value.setRGB(1.0 + 0.05 * dk - 0.04 * n, 0.995 - 0.015 * dk - 0.01 * n, 0.975 - 0.07 * dk + 0.06 * n);
       grade.lift.value.setRGB(0.008 * n, 0.011 * n, 0.022 * n);
-      grade.sat.value = 1.13 + 0.05 * dk - 0.15 * n - 0.12 * gloom;
+      grade.sat.value = 1.08 + 0.05 * dk - 0.15 * n - 0.12 * gloom;
       grade.con.value = 1.1 - 0.05 * gloom - 0.1 * n; // (no crushed blacks at night)
       grade.exp.value = 1 + 0.07 * sky.day + 0.12 * n;
       const st = (1 - n) * (1 - gloom * 0.6); // split tone by day, softer in dull weather; at night all cool
@@ -275,49 +269,16 @@ export function updateDayNight(dt, nowMs, cam) {
     } }
   if (env.buildings) env.buildings.emissiveIntensity = n * 0.95;
   if (env.lampMat) env.lampMat.color.setScalar(0.75 + n * 0.25).multiply(C(0xfff3c4));
-  if (env.poolMat) env.poolMat.opacity = n * 0.32;
+  if (env.poolMat) env.poolMat.opacity = n * 0.42;
   if (env.beam) { env.beam.material.opacity = n * 0.16; env.beam.rotation.y += dt * 0.9; }
-  if (env.water) env.water.color.copy(C(0x4d7378).lerp(C(0x0b2230), n * 0.85).lerp(C(0x56676a), sky.cloud * 0.4));
+  if (env.water) env.water.color.setScalar(1).lerp(C(0x3a4a66), n * 0.85); // (the river's own colours: city/water.js)
   if (env.farBox) env.farBox.emissiveIntensity = n * 0.35;
   if (env.signs) env.signs.emissiveIntensity = n * 1.2;
-
-  stars.material.opacity = Math.max(0, n - sky.cloud) * 0.9;
-  stars.position.set(cam.x, 0, cam.z);
-  moon.material.opacity = n * (1 - sky.cloud * 0.8);
-  moon.position.set(cam.x - sky.sunDir.x * 300, 40 + Math.max(0, -Math.sin(ang)) * 220, cam.z - sky.sunDir.z * 300);
 
   envT -= dt;
   if (envT <= 0) { envT = 2.5; refreshEnvLight(); }
 
-  // rain streaks around the camera
-  rain.visible = sky.rain > 0.05 && !sky.indoors; // indoors: main.js sets it while you stand in a room
-  if (rain.visible) {
-    const count = Math.floor(RAIN_N * sky.rain);
-    rain.geometry.setDrawRange(0, count * 2);
-    const fall = 28 * dt;
-    for (let i = 0; i < count; i++) {
-      const o = i * 6;
-      rainPos[o + 1] -= fall; rainPos[o + 4] -= fall;
-      rainPos[o] -= fall * 0.15; rainPos[o + 3] -= fall * 0.15;
-      if (rainPos[o + 1] < cam.y - 8 || Math.abs(rainPos[o] - cam.x) > RAIN_BOX / 2 + 4 || Math.abs(rainPos[o + 2] - cam.z) > RAIN_BOX / 2 + 4) resetDrop(i, cam.x, cam.z, cam.y + 10 + Math.random() * 15);
-    }
-    rain.geometry.attributes.position.needsUpdate = true;
-  }
-  // snowflakes around the camera
-  snowP.visible = sky.snowing > 0.05 && !sky.indoors;
-  if (snowP.visible) {
-    const count = Math.floor(SNOW_N * sky.snowing), t = nowMs / 1000;
-    snowP.geometry.setDrawRange(0, count);
-    for (let i = 0; i < count; i++) {
-      const o = i * 3;
-      snowPos[o + 1] -= (1.2 + (i % 7) * 0.12) * dt;
-      snowPos[o] += Math.sin(t * 0.8 + i) * 0.5 * dt; snowPos[o + 2] += Math.cos(t * 0.6 + i * 1.3) * 0.5 * dt;
-      if (snowPos[o + 1] < cam.y - 6 || Math.abs(snowPos[o] - cam.x) > SNOW_BOX / 2 || Math.abs(snowPos[o + 2] - cam.z) > SNOW_BOX / 2) {
-        snowPos[o] = cam.x + (Math.random() - 0.5) * SNOW_BOX; snowPos[o + 1] = cam.y + 6 + Math.random() * 18; snowPos[o + 2] = cam.z + (Math.random() - 0.5) * SNOW_BOX;
-      }
-    }
-    snowP.geometry.attributes.position.needsUpdate = true;
-  }
+  updatePrecip(dt, nowMs / 1000, cam, { rain: sky.rain, snow: sky.snowing, wind: GUST.value, light: Math.max(sky.flash, (0.25 + 0.75 * sky.day) * (1 - 0.35 * sky.cloud)), indoors: sky.indoors }, groundHeight); // (indoors: main.js sets it while you stand in a room)
   return thunder;
 }
 

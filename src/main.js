@@ -270,7 +270,7 @@ const loadBar = () => loadProgress(pModels * 0.4 + pCity * 0.6);
 const modelsReady = loadAssets((p) => { pModels = p; loadBar(); });
 // Auto: a quick CPU / GPU test behind the loading screen (first visit on this device) before the city is built for it
 if (settings.quality === 'auto') { const a = await confirmPick(renderer); if (a.level !== activeQuality) applyQuality(a.level); }
-await W.initWorld(scene, activeQuality);
+await W.initWorld(scene, activeQuality, renderer);
 initBreakables(scene, activeQuality);
 setPumpBoom((x, y, z) => boom(x, y, z, me.name, net.uid, 1.6)); // a gas pump going up (shot, rammed, or caught in a blast)
 await Promise.all([modelsReady, W.prefetch(W.places.menu.x, W.places.menu.z, 320)]);
@@ -5809,6 +5809,7 @@ function frame(now) {
   // picture while the game ran on underneath, which reads as being stuck on joining. A shader warm-up group still in the
   // scene is taken out at once; anything else is reported once per kind and the next frame tries again.
   try {
+    if (!interior.room) W.drawRiverMirror(renderer, camera); // (the far bank in the river: city/water.js, High and Ultra)
     if (activeQuality === 'low' && !drunkPass.enabled && !drugs.drugPass.enabled) renderer.render(scene, camera); else composer.render();
   } catch (e) {
     for (const g of warmGroups) scene.remove(g);

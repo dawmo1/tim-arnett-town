@@ -1,5 +1,6 @@
 // Materials for the city. Building walls share one texture atlas (4x4 cells, each 4 bays x 4 floors)
 // so a whole tile's buildings draw in one call; a small shader patch repeats a cell across a wall.
+import { waterMaterial } from './water.js';
 import * as THREE from 'three';
 import { rng } from '../util.js';
 import { nameTexture } from './names.js';
@@ -264,7 +265,7 @@ function graffitiAtlas() {
 }
 // Weather on the city's surfaces: wet roads go dark and glossy with puddles that mirror the sky and
 // headlights; snow settles on anything facing up (roofs, lawns, and a thinner, slushy layer on roads).
-export const WX = { wet: { value: 0 }, snow: { value: 0 }, puddles: { value: null }, macro: { value: null }, time: { value: 0 }, late: { value: 0 } };
+export const WX = { wet: { value: 0 }, snow: { value: 0 }, puddles: { value: null }, macro: { value: null }, time: { value: 0 }, late: { value: 0 }, dormant: { value: 0 } };
 // (WX.macro: a soft tileable noise for large-scale variation on the ground, roads and water; WX.time: seconds, for the
 // water's ripples; WX.late: 0 in the evening -> 1 in the small hours, as windows go dark. daynight.js moves them.)
 // Tileable value-noise fbm (R: broad 4-octave, G: finer 3-octave), grey levels round 0.5. 256 px, made once.
@@ -305,7 +306,8 @@ const MACRO = {
     float m1 = mc.x - 0.5, m2 = mc.y - 0.5, green = up * smoothstep(0.0, 0.06, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
     diffuseColor.rgb *= 1.0 + m1 * 0.3 + m2 * 0.16;
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 1.04, 0.72), smoothstep(0.05, 0.4, m1) * 0.55 * green); // (grass only: drier,
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 1.02, 0.9), smoothstep(-0.05, -0.35, m1) * 0.6 * green); } // lusher)`,
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 1.02, 0.9), smoothstep(-0.05, -0.35, m1) * 0.6 * green); // lusher)
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.2, 1.04, 0.66), wxDorm * green * (0.5 + 0.3 * smoothstep(-0.2, 0.3, m2))); } // (lawns go tan in winter: season.js)`,
   road: `{ vec2 mc = vec2(texture2D(wxMac, vWxP * 0.006).r, texture2D(wxMac, vWxP * 0.045).g);
     diffuseColor.rgb *= 1.0 + (mc.x - 0.5) * 0.26 + (mc.y - 0.5) * 0.12;
     roughnessFactor *= 1.0 - (mc.y - 0.5) * 0.18; }`,
@@ -319,14 +321,14 @@ function weatherPatch(m, kind) {
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
   m.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(m, sh, r);
-    sh.uniforms.wxWet = WX.wet; sh.uniforms.wxSnow = WX.snow; sh.uniforms.wxPud = WX.puddles; sh.uniforms.wxMac = WX.macro;
+    sh.uniforms.wxWet = WX.wet; sh.uniforms.wxSnow = WX.snow; sh.uniforms.wxPud = WX.puddles; sh.uniforms.wxMac = WX.macro; sh.uniforms.wxDorm = WX.dormant;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWxN; varying vec2 vWxP;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvWxN = normalize(mat3(modelMatrix) * objectNormal);')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxP = (modelMatrix * vec4(position, 1.0)).xz;');
     const road = kind === 'road', walk = kind === 'walk';
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float wxWet; uniform float wxSnow; uniform sampler2D wxPud; uniform sampler2D wxMac; varying vec3 vWxN; varying vec2 vWxP;')
+      .replace('#include <common>', '#include <common>\nuniform float wxWet; uniform float wxSnow; uniform sampler2D wxPud; uniform sampler2D wxMac; uniform float wxDorm; varying vec3 vWxN; varying vec2 vWxP;')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         {
           float up = smoothstep(0.55, 0.9, normalize(vWxN).y);
@@ -338,7 +340,7 @@ function weatherPatch(m, kind) {
           diffuseColor.rgb *= 1.0 - ${road ? '0.5' : '0.3'} * wk;` : kind === 'ground' ? `
           diffuseColor.rgb *= 1.0 - 0.22 * wxWet * (1.0 - wxSnow);` : ''}
           float sn = wxSnow * up * ${road ? '(0.55 + 0.25 * texture2D(wxPud, vWxP * 0.11).r)' : kind === 'roof' ? '1.0' : '0.95'};
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.98), sn);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.54, 0.61) * (0.93 + 0.14 * texture2D(wxMac, vWxP * 0.05).r), sn);
           roughnessFactor = mix(roughnessFactor, 0.75, sn);
         }`);
   };
@@ -384,37 +386,6 @@ function glowMaterial() {
       }`);
   };
   m.customProgramCacheKey = () => 'houseGlow';
-  return m;
-}
-// The river (graphics pass, 2026-12-19): two layers of ripples drifting different ways (one small normal map sampled
-// twice in world space) catch the sky and the sun; they fade out with distance, where they would only shimmer, and the
-// surface gets a touch rougher there so the far river is a soft sheen rather than a mirror. Low: the plain surface.
-function waveNormals() {
-  const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
-  const g = c.getContext('2d'), img = g.createImageData(n, n), d = img.data, r = rng(321);
-  const W = []; for (let k = 0; k < 14; k++) { const a = r() * Math.PI * 2, f = 1 + Math.floor(r() * (k < 5 ? 4 : 11)); W.push([Math.round(Math.cos(a) * f), Math.round(Math.sin(a) * f), r() * 6.28, 1 / (1 + 0.6 * Math.hypot(Math.cos(a) * f, Math.sin(a) * f))]); }
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    let h = 0; for (const [kx, ky, ph, a] of W) { const t = ((kx * x + ky * y) / n) * Math.PI * 2 + ph; h += Math.sin(t) * a + Math.sin(t * 2.0 + ph) * a * 0.25; }
-    const v = Math.round(Math.min(1, Math.max(0, 0.5 + h * 0.14)) * 255), i = (y * n + x) * 4; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(heightToNormal(c, 3.2)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4;
-  return t;
-}
-function waterMaterial(quality) {
-  const m = new THREE.MeshStandardMaterial({ color: 0x3f6f7a, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.93 });
-  if (quality === 'low') return m;
-  m.normalMap = waveNormals(); m.normalScale.set(0.3, 0.3); m.envMapIntensity = 0.7;
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.wTime = WX.time;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWaterP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWaterP = (modelMatrix * vec4(position, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWaterP; uniform float wTime;')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat wDist = length(vViewPosition); roughnessFactor = mix(roughnessFactor, 0.2, smoothstep(80.0, 900.0, wDist));')
-      .replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', `(texture2D(normalMap, vWaterP * 0.031 + vec2(wTime * 0.011, wTime * 0.004)).xyz + texture2D(normalMap, vWaterP * vec2(-0.057, 0.049) + vec2(-wTime * 0.006, wTime * 0.013)).xyz - 1.0)`)
-      .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - 0.8 * smoothstep(40.0, 500.0, wDist));');
-  };
-  m.customProgramCacheKey = () => 'river2';
   return m;
 }
 export const M = {};
