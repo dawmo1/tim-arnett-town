@@ -80,7 +80,7 @@ function show(o, p, lim, night, t, dt) {
     if (!g) { if (near) g = planeMesh(TYPES.find((q) => q.name === 'Prop plane'), o.col); else { g = new THREE.Group(); g.add(new THREE.Mesh(o.k === 's' ? smallGeo() : planeGeo(o.k, 2).body, o.k === 's' ? smallMat(o.col) : clear(planeMat(o.k, o.al), o.k + o.al))); if (o.kind === 'high') { const q = new THREE.Mesh(trailGeo(), trailMat()); q.matrixAutoUpdate = false; q.frustumCulled = false; q.renderOrder = 3; g.userData.trail = q; } } }
     e = { g, kk, near }; shown.set(key, e); group.add(g); if (g.userData.trail) group.add(g.userData.trail); }
   const g = e.g, m = near ? g.userData.body : g.children[0]; e.seen = t; e.o = o; e.D = D;
-  g.position.set(p.x + dx * s, p.y + dy * s, p.z + dz * s); g.scale.setScalar(s * (near ? 1 : 1 + Math.min(0.5, D / 9000))); g.rotation.y = o.h; m.rotation.set(-o.pitch, 0, -o.roll, 'YXZ'); if (near && g.userData.prop) g.userData.prop.rotation.z += dt * 50;
+  g.position.set(p.x + dx * s, p.y + dy * s, p.z + dz * s); g.scale.setScalar(s * (near ? 1 : 1 + Math.min(1.6, D / 4000))); g.rotation.y = o.h; m.rotation.set(-o.pitch, 0, -o.roll, 'YXZ'); if (near && g.userData.prop) g.userData.prop.rotation.z += dt * 50;
   if (!near && o.k !== 's') { const l = D < 260 ? 0 : D < 700 ? 1 : 2; if (e.l !== l) { e.l = l; m.geometry = planeGeo(o.k, l).body; } }
   const q = g.userData.trail; // the trail: a ribbon turned to face you
   if (q) { const len = 3400 * s * o.trail, w = 30 * s; q.visible = o.trail > 0.05; Z.set(Math.sin(o.h), 0, Math.cos(o.h)); V.set(dx, dy, dz).normalize(); X.crossVectors(Z, V).normalize(); Y.crossVectors(Z, X); q.matrix.makeBasis(X.multiplyScalar(w), Y, Z.multiplyScalar(len)).setPosition(g.position.x - Math.sin(o.h) * 14 * s, g.position.y, g.position.z - Math.cos(o.h) * 14 * s); q.matrixWorldNeedsUpdate = true; }
@@ -113,3 +113,4 @@ export function updateOver(dt, t, cam, night) {
   for (const e of L) { const o = e.o, prop = o.k === 's' || o.k === 'c', hi = o.kind === 'high', max = hi ? 5200 : prop && o.k === 's' ? 1500 : 2600; snd.emit('ov' + o.id, prop ? 'eng_plane' : 'eng_jet', { x: o.x, y: o.y, z: o.z, vx: Math.sin(o.h) * o.v, vz: Math.cos(o.h) * o.v, vol: (hi ? 0.2 : prop ? 0.5 : 0.5) * Math.max(0, 1 - e.D / (max * 1.15)), rate: hi ? 0.55 : o.k === 's' ? 0.95 : 0.85, cut: hi ? 420 : prop ? 1700 : 1400, max }); }
 }
 export const overAll = () => [...shown.values()].map((e) => ({ id: e.o.id, k: e.o.k, kind: e.o.kind, D: Math.round(e.D) })); // (for checks)
+export const at = (id) => shown.get(id)?.o;

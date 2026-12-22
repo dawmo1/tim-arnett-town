@@ -124,14 +124,16 @@ onRegion((r) => { for (const L of r.models) for (const [x, z, hw, hd] of L.clear
 // Runways are kept clear, ends included: the building outlines (read off aerial photos) had bright concrete down as sheds,
 // up to 11 m tall across Davenport's 3/21 and on both farm strips, and trees stood in the approaches
 const GHOSTS = [[-1200, -10200, 95, 110], [-1014, -9984, 18, 18], [-584, -9270, 24, 48], [-681, -10192, 34, 44]]; // Davenport's taxiways: [cx, cz, half x, half z]
-const OWN = [[-555, -9915, 24, 16], [-512, -9908, 20, 12], [-380, -10040, 176, 63]]; // (the freight hangar and the rows of T-hangars there: src/airport/dvn.js builds its own, online)
+const OWN = [[-555, -9915, 24, 16], [-512, -9908, 20, 12], ...[-505, -385, -255].flatMap((x) => [-10092, -10057, -10024, -9990].map((z) => [x, z, 52, 9]))]; // (the freight hangar and the rows of T-hangars there: src/airport/dvn.js builds its own, online)
 function clearStrips(runways) {
-  const add = (L) => { lots.extra.push(L); if (lots.list) lots.list.push(L); };
+  let strips = 0; const add = (L) => { strips++; lots.extra.push(L); if (lots.list) lots.list.push(L); };
   for (const r of runways || []) {
     const L = Math.hypot(r.x2 - r.x1, r.z2 - r.z1), fx = (r.x2 - r.x1) / L, fz = (r.z2 - r.z1) / L, soft = /turf|grass|dirt/i.test(r.surface || ''), over = soft ? 160 : 90, n = Math.ceil((L + over * 2) / 100), st = (L + over * 2) / n;
     for (let i = 0; i < n; i++) { const s = -over + st * (i + 0.5); add({ x: r.x1 + fx * s, z: r.z1 + fz * s, fx, fz, hw: r.width / 2 + (soft ? 13 : 8), hd: st / 2 + 0.1 }); }
   }
-  for (const [x, z, hw, hd] of STORY ? GHOSTS : [...GHOSTS, ...OWN]) add({ x, z, fx: 0, fz: 1, hw, hd });
+  for (const [x, z, hw, hd] of GHOSTS) add({ x, z, fx: 0, fz: 1, hw, hd });
+  { const b = D.overview.b, out = [], L = lots.extra.slice(-strips); for (let i = 0; i < b.length; i += 6) if (!L.some((q) => { const dx = b[i] - q.x, dz = b[i + 1] - q.z; return Math.abs(dx * q.fz - dz * q.fx) < q.hw + 12 && Math.abs(dx * q.fx + dz * q.fz) < q.hd + 12; })) for (let k = 0; k < 6; k++) out.push(b[i + k]); D.overview.b = out; } // (and their boxes in the far city)
+  if (!STORY) for (const [x, z, hw, hd] of OWN) add({ x, z, fx: 0, fz: 1, hw, hd });
 }
 // a region model that carries a bridge's girders and its real piers (src/regions/colona.js) lists `nopiers` boxes
 // ([cx, cz, half x, half z]): tile.js bridgeSlab leaves its standard piers out there (regions load before their tiles)
