@@ -524,6 +524,8 @@ chip gains). Nothing changes how the game looks or plays.
 - **For later (Dain, 2026-12-22):** fix the water splash when you run over a fire hydrant (`breakables.js`; ask what looks wrong if it isn't obvious).
 - **For later (Dain, 2026-12-22):** build a proper airport at Davenport where the plane lands: Davenport Municipal, the air freight / charter drop-off ramp (`DVN` in `events/airport.js`, about -548, -9868), in the style of Quad City International (`src/airport/`). Look up the real one first.
 - **For later (Dain, 2026-12-22):** better getting-in animations for every kind of vehicle: cars, trucks, bikes and mopeds, boats, planes, helicopters, tank and jet, driver and passengers (`entryAct` in `main.js`, `people/pose.js`).
+- **For later (Dain, 2026-12-22):** the vehicle display (`ui.js` `setSpeedo`, `#speedo`): he doesn't like it, so redesign it; a different one for aircraft; none on bikes. It flickers with a ghost display when a plane takes off: not confirmed, but the landing-aid lines (`v.appr`) come and go under the dial and move everything, so give them fixed places.
+- **For later (Dain, 2026-12-22):** the lights on planes stay in place when the plane climbs, dives or banks. Cause: `carlights.js` places them with `v.mesh.matrixWorld`, but the pitch and roll are on `v.mesh.userData.body` (`planes.js` `planeVisual`): use the body's matrix for aircraft. Branch `v1/roads` (local, unmerged) rewrites the glows in the same file: merge that first.
 
 - Fountain, playground and billboard place kinds; Welcome to Iowa / Illinois bridge signs.
 - Tractor and semi-trailer vehicle types; Lock & Dam 15 lock animation; exact Channel Cat landings.
