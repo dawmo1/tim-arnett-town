@@ -94,7 +94,7 @@ const PARODY = [
   [/\bliberty tax\b/i, 'Liberty Taxing'], [/\bcharles schwab\b/i, 'Charles Swab'], [/^chase( bank)?$/i, 'Chaste Bank'], [/^ameriprise\b/i, 'Ameriprize Financial'], [/\bsentry insurance\b/i, 'Sentinel Insurance'],
   [/\bunited ?health ?care\b/i, 'Untied Health Care'], [/\bfedex\b/i, 'FedUp'], [/^mediacom\b/i, 'Mediocrecom'], [/\bpella windows\b/i, 'Pellet Windows and Doors'], [/\bxerox\b/i, 'Zerox', true],
   [/\bgordon food service\b/i, 'Gordo Food Service'], [/\bkraft heinz\b/i, 'Craft Hines'], [/\bnestl[eé] purina\b/i, 'Nestled Purrina'], [/^pepsi\b/i, 'Popsi Bottling Co.'], [/\btyson fresh\b/i, 'Bison Fresh Meats'],
-  [/\bcinemark\b/i, 'Cinemarked'], [/^bally'?s\b/i, "Balmy's Quad Cities Casino"], [/^isle casino( hotel)?\b/i, 'The Lucky Arnett', true], [/\bby hilton\b/i, 'by Hiltop', true], [/\bby wyndham\b/i, 'by Windham', true],
+  [/\bcinemark\b/i, 'Cinemarked'], [/^bally'?s\b/i, "Balmy's Quad Cities Casino"], [/^isle casino( hotel)?\b/i, 'The Lucky Arnett', true], [/^rhythm city( casino( resort)?)?\b/i, 'Rhythm Ditty Casino Resort', true], [/\bby hilton\b/i, 'by Hiltop', true], [/\bby wyndham\b/i, 'by Windham', true],
 ];
 export function displayName(name) {
   if (!name) return '';

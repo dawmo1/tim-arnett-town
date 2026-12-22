@@ -378,14 +378,15 @@ export function parkingDetail(t, markB, lights, junk, bigBoxes, dealers, SB) {
   }
   // tiles without lot polygons: stripe the parking cells around the lot spots the map build laid out
   const spots = [];
-  if (!lots.length) for (let i = 0; i < t.k.length; i += 4) if (t.k[i + 3] === 1) spots.push({ x: t.k[i] + t.ox, z: t.k[i + 1] + t.oz, h: t.k[i + 2] });
+  if (t.stalls) { for (let i = 0; i < t.stalls.length; i += 4) flat(t.stalls[i], t.stalls[i + 1], t.stalls[i + 2], t.stalls[i + 3], 0.1); for (const q of t.lotLamps) if (inTile(t, q.x, q.z)) lights.push({ ...q, y: terrainHeight(q.x, q.z), lot: true }); } // (a lot repaint.js laid out)
+  if (!lots.length && !t.stalls) for (let i = 0; i < t.k.length; i += 4) if (t.k[i + 3] === 1) spots.push({ x: t.k[i] + t.ox, z: t.k[i + 1] + t.oz, h: t.k[i + 2] });
   const nearest = (x, z) => { let b = null, bd = 45 * 45; for (const s of spots) { const d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < bd) { bd = d; b = s; } } return b; };
   const corralFor = bigBoxes.map(() => 0);
   for (let j = 0; j < 50; j++) for (let i = 0; i < 50; i++) {
     if (cellAt(i, j) !== C.parking) continue;
     const cx = t.ox + i * 4 + 2, cz = t.oz + j * 4 + 2;
     const lot = lots.find((L) => inPoly(cx, cz, L.P)), s = lot ? { x: cx, z: cz, h: lot.h } : nearest(cx, cz);
-    if (!lots.length && i % 8 === 4 && j % 8 === 4 && cellAt(i - 2, j) === C.parking && cellAt(i + 2, j) === C.parking && cellAt(i, j - 2) === C.parking && cellAt(i, j + 2) === C.parking) lights.push({ x: cx, z: cz, y: terrainHeight(cx, cz), h: s ? s.h : 0, lot: true });
+    if (!lots.length && !t.stalls && i % 8 === 4 && j % 8 === 4 && cellAt(i - 2, j) === C.parking && cellAt(i + 2, j) === C.parking && cellAt(i, j - 2) === C.parking && cellAt(i, j + 2) === C.parking) lights.push({ x: cx, z: cz, y: terrainHeight(cx, cz), h: s ? s.h : 0, lot: true });
     if (!s) continue;
     if (!lot) {
       const vx = Math.sin(s.h), vz = Math.cos(s.h), ux = vz, uz = -vx;

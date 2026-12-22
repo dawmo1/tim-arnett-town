@@ -3,8 +3,10 @@
 // Sources and notes: docs/regions/davenport.md. Coordinates: game metres (tools/map-config.mjs project()).
 // OSM already names ~740 buildings here; these fill the gaps: real tenants of unnamed buildings (OSM shop/amenity nodes
 // matched to the footprint they stand in), schools / hospitals / churches whose OSM name sits on a site polygon or node.
+import { RHYTHM_GROUND, RHYTHM_PLACES } from './rhythm-ditty.js';
 export default {
   id: 'davenport',
+  ground: RHYTHM_GROUND, // the casino resort's lawns and lots (city/repaint.js)
   name: 'Davenport',
   bounds: [-9200, -11100, 7250, 1200],
   // ATMs (src/atm.js): the sidewalk in front of real banks (OSM bank points), [x, z, heading the screen faces]
@@ -127,6 +129,7 @@ export default {
     { match: { x: -9104, z: -1714, r: 15 }, name: 'New Life Baptist Church' },
   ],
   places: [
+    ...RHYTHM_PLACES,
     // ---- Village of East Davenport: gateway signs, E 11th St street furniture, Lindsay Park
     { kind: 'sign', x: 2582, z: -820, text: 'VILLAGE OF EAST DAVENPORT', style: 'shop', w: 3.2, height: 2.4 },
     { kind: 'sign', x: 2812, z: -818, text: 'VILLAGE OF EAST DAVENPORT', style: 'shop', w: 3.2, height: 2.4 },

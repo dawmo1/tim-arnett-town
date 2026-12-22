@@ -116,7 +116,7 @@ export function useVenue(me) {
   else if (best.act !== 'drinks') play(best.act, R, best, me);
   else if (R.kind === 'bar' && R.clerk?.dead) ui.flashPrompt('Nobody is serving');
   else if (R.kind === 'bar' && (R.store.alarmed || R.store.cooldown > 0)) ui.flashPrompt("The bartender won't serve you");
-  else hooks.openShop(R.kind === 'casino' ? (R.hall ? 'Lone Wolf Bar' : 'Belle Bar') : R.store.name, drinkMenu(R, me));
+  else hooks.openShop(R.kind === 'casino' ? R.store.bar || (R.hall ? 'Lone Wolf Bar' : 'Belle Bar') : R.store.name, drinkMenu(R, me));
   return true;
 }
 
