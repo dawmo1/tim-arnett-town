@@ -37,6 +37,7 @@ async function rooms() {
       { const RB = await u('src/robbery.js'); for (const sub of ['jewel', 'pawn', 'fuel']) J['held-up ' + sub] = () => { I.enter({ progress: 0, cooldown: 0, face: 0, name: 'ARNETT', kind: 'rob', sub, x: 0, z: 0, ...(sub === 'fuel' ? { w: E.WALK_IN.rob[0], d: E.WALK_IN.rob[1] } : {}) }, 400); const R = I.room; RB.lookDress(R); return { R, free: () => I.leave() }; }; }
       for (let i = 0; i < 150 && !['barber', 'tattoo'].every((k) => E.stores.some((s) => s.under && s.kind === k)); i++) await new Promise((r) => setTimeout(r, 100)); // (every page lists the same rooms)
       const done = new Set(); for (const s of E.stores) if (s.under && s.kind !== 'casino' && !done.has(s.kind)) { done.add(s.kind); J['shop ' + s.kind] = () => { I.enter({ ...s, x: 0, z: 0 }, 400); const R = I.room; return { R, free: () => I.leave() }; }; }
+      for (const k of ['barber', 'tattoo']) J['shop ' + k] ||= J['store ' + k]; // (a page that started far from one: the same room without its street front)
       for (const t in Z.TYPES) st({ ...Z.crewRoomStore({ id: 'c', type: t, name: Z.TYPES[t].name, x: 0, z: 0, h: 0 }) }, 'business ' + t);
       st({ ...Z.crewRoomStore({ id: 'c', type: 'hq', name: 'hq', x: 0, z: 0, h: 0, hqU: 15, tag: 'QC' }) }, 'crew hangout');
       const own = (n, f, x, z) => { J[n] = () => { const R = f(); return { R, free: () => { R.group.parent?.remove(R.group); } }; }; };
