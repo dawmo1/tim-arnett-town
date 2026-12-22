@@ -76,9 +76,9 @@ export function skinRow(m, WX) {
 }
 // Panes with a room behind them (surfaces.js cyRoom). uv = metres along the room and over its floor, colour = [seed, width of
 // the room / 25 m, 1 a shop / 0 a room upstairs, the pane's top / 5 m upstairs]. Blinds and curtains upstairs, lit rooms at night.
-export function skinShop(m, WX) {
+export function skinShop(m, WX, GLOW) {
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, CY, { lmMac: WX.macro, lmSnow: WX.snow, lmWet: WX.wet }); VERT(sh);
+    Object.assign(sh.uniforms, CY, { cyLate: WX.late, cyNight: GLOW.night, lmMac: WX.macro, lmSnow: WX.snow, lmWet: WX.wet }); VERT(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRm = uv;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}\n${ALPHA}\n${ROOM_GLSL}\nvarying vec2 vRm; vec3 kEm = vec3(0.0);`).replace('#include <color_fragment>', `
       { vec3 nn = lmN(); vec3 T = normalize(vec3(nn.z, 0.0, -nn.x) + vec3(1e-5, 0.0, 0.0)), V = -(vec4(vViewPosition, 0.0) * viewMatrix).xyz; vec2 p = vRm; float h = vColor.r, shop = step(0.5, vColor.b), w = max(vColor.g * 25.0, 1.0);

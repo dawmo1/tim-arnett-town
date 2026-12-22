@@ -81,7 +81,7 @@ export function awning(K, F, u0, u1, h1, h0, d, { cols, stripe = 0.32, valance =
     else { K.q(F, a, b, h0 - valance, h0, d, mul(cc, 0.94)); K.face([F(b, h0 - valance, d - 0.012), F(a, h0 - valance, d - 0.012), F(a, h0, d - 0.012), F(b, h0, d - 0.012)], mul(cc, 0.42)); } }
   for (const [u, s] of [[u0, 1], [u1, -1]]) { const E = []; for (let k = 0; k <= S; k++) { const [p, q] = P(k); E.push(F(u, p, q)); } E.push(F(u, h0, d0)); const G = s > 0 ? E : [...E].reverse(); K.face(G.reverse(), mul(c[0], 0.8)); K.face([...G].reverse().map((q) => q), mul(c[0], 0.45)); }
   if (text && !K.far) { const L = u1 - u0; if (on === 'valance') K.text(F, text, (u0 + u1) / 2, h0 - valance * 0.78, d + 0.01, Math.min(size, valance * 0.62), textCol, { font, width: L * 0.9 });
-    else { const m = (h0 + h1) / 2 - size * 0.5, k = (d - d0) / (h1 - h0); K.text(F, text, (u0 + u1) / 2, m, 0, size, textCol, { font, width: L * 0.86, slope: (u, h) => F(u, h + 0.012, d0 + (h1 - h) * k + 0.014) }); } }
+    else if (h1 - h0 > 0.5) { const m = (h0 + h1) / 2 - size * 0.5, k = (d - d0) / (h1 - h0); K.text(F, text, (u0 + u1) / 2, m, 0, size, textCol, { font, width: L * 0.86, slope: (u, h) => F(u, h + 0.012, d0 + (h1 - h) * k + 0.014) }); } }
 }
 export function canopy(K, F, u0, u1, h, d, th, col, { rods = true, under = '#cfc6b0', lamps = true, trim } = {}) { K.box(F, u0, u1, h, h + th, 0, d, col, 'paint', 'flrt'); K.face([F(u0, h, 0), F(u1, h, 0), F(u1, h, d), F(u0, h, d)], mul(C(under), 0.6)); if (K.far) return;
   if (trim) { K.box(F, u0 - 0.03, u1 + 0.03, h + th - 0.07, h + th, 0, d + 0.04, trim); K.box(F, u0 - 0.03, u1 + 0.03, h, h + 0.06, d - 0.02, d + 0.04, trim); }
