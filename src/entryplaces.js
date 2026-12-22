@@ -13,8 +13,8 @@ const PI = Math.PI, WOOD = { col: 0x5a3820, wood: true, metal: 0xc9a45a }, OAK =
 // file (landmarks.js MODELS, with its _int), x, z on the line of the hall's wall, h out, w, top; f: how far out the model's
 // face stands, up: the floor over the model's base, v1: how far out the cut reaches; the rest goes to addEntry
 const ROWS = [
-  ['tbk', 9421.5, -7579, 0, 15, 3.0, { f: 0.06, n: 3, dh: 2.45, pair: 2.6, col: 0x23304a, mat: 0x1f3d7a, rc: 0x3a4660 }],
-  ['isle', 5916.5, 28, PI / 2, 8, 3.95, { f: -0.36, n: 2, dh: 2.6, pair: 2.4, col: 0x7a5a1a, mat: 0x5a1218, rc: 0xb8a890 }],
+  ['tbk', 9421.5, -7579, 0, 15, 3.22, { f: 0.06, n: 3, dh: 2.45, pair: 3.2, col: 0x23304a, mat: 0x1f3d7a, rc: 0x3a4660 }],
+  ['isle', 5916.5, 28, PI / 2, 8, 3.95, { f: -0.36, n: 2, dh: 2.6, pair: 2.4, col: 0x7a5a1a, mat: 0x5a1218, rc: 0xb8a890, fill: [[4, 6.4, 4.0, 0xb3a68c]] }],
   ['blackhawk', 451.6, 118.4, 0, 4, 3.2, { v1: 0.75, dh: 2.45, kind: 'swing', n: 2, col: 0x8a6a2c, mat: 0x5a1a20 }],
   ['adler', 342.4, 109.4, 0, 6, 3.12, { v0: -1.95, dh: 2.45, kind: 'swing', n: 3, col: 0x8a6a2c, mat: 0x5a1a20 }],
   ['adler', 342.4, 99, 0, 7.4, 3.3, { f: 0.24, v1: 0.45, v0: -0.85, dh: 2.6, kind: 'swing', n: 3, col: 0x6a4a1c, leaf: WOOD, mat: false, deep: 0.12, inside: true }],
@@ -30,7 +30,7 @@ const ROWS = [
   ['oldmain', 2332.9, 2114.9, PI, 3.0, 3.4, { f: 0.1, dh: 2.5, kind: 'swing', pair: 2.2, col: 0x3a2a1a, leaf: OAK, rc: STONE, up: 0.45 }],
   ['lodge', 400.2, 6547.7, PI, 2.35, 3.2, { f: -0.36, dh: 2.35, kind: 'swing', col: 0x3a2a1a, leaf: OAK, rc: STONE, up: 1.0 }],
   ['clocktower', 1131.2, 764.52, 0.624 + PI, 2.45, 3.3, { f: -0.36, dh: 2.5, kind: 'swing', col: 0x3a2a1a, leaf: WOOD, rc: STONE, up: 0.5 }],
-  ['deerehq', 12784.5, 5171.08, 1.489, 3.8, 3.15, { f: -0.1, dh: 2.45, pair: 2.0, col: 0x5a3222, up: 14 }],
+  ['deerehq', 12784.5, 5171.08, 1.489, 3.8, 3.15, { f: -0.1, dh: 2.45, pair: 2.0, col: 0x5a3222, up: 14, steps: false }],
   ['northpark', 131.57, -4247.54, -0.2672, 11.7, 3.35, { f: -0.2, n: 3, dh: 2.45, pair: 2.2, col: 0x9aa4aa }],
   ['arena', 4839.6, 1740, PI / 2, 4.0, 3.15, { f: 0.1, v1: 0.6, n: 2, dh: 2.45, kind: 'swing', col: 0x2b2b2b }],
   ['balmys', -3033, 7089.55, PI + 0.0972, 9.9, 2.92, { f: 0.2, v0: -1.5, v1: 1.8, n: 3, dh: 2.55, pair: 2.2, col: 0xb08a3a, lobby: 2, tint: 0xd06a2a, mat: 0x7a1f16, up: 0.05, block: true, on: () => !STORY }],
@@ -88,7 +88,7 @@ export function initEntries(c) {
   ctx = c; initDoors(c.scene, c.people);
   for (const [f, x, z, h, w, top, o] of ROWS) {
     const { f: out = 0, v0, v1, up, inside, rc, ...rest } = o, d = out - 0.16, sx = Math.sin(h), sz = Math.cos(h), id = `${f}${inside ? '-in' : ''}`;
-    addEntry({ id, x: x + sx * d, z: z + sz * d, h, w, top, solid: !o.lobby, reveal: o.lobby ? 0 : inside ? 0.3 : d + 0.75, rc, y: o.lobby ? undefined : () => c.floor(x - sx * 1.6, z - sz * 1.6), on: () => (o.on?.() ?? true) && (!!o.lobby || c.floor(x - sx * 1.6, z - sz * 1.6) != null), ...rest });
+    addEntry({ id, x: x + sx * d, z: z + sz * d, h, w, top, solid: !o.lobby, lvl: !inside, reveal: o.lobby ? 0 : inside ? 0.3 : d + 0.75, rc, y: o.lobby ? undefined : () => c.floor(x - sx * 1.6, z - sz * 1.6), on: () => (o.on?.() ?? true) && (!!o.lobby || c.floor(x - sx * 1.6, z - sz * 1.6) != null), ...rest });
     if (!inside) addDoor(x + sx * (Math.max(out, 0) + 1.4), z + sz * (Math.max(out, 0) + 1.4), Math.min(w / 2 + 0.4, 4));
   }
   if (!STORY) for (const e of FIXED) { const { y: off, ...r } = e; addEntry({ ...r, y: off ? () => W.groundHeight(e.x + Math.sin(e.h) * off, e.z + Math.cos(e.h) * off) : undefined }); }

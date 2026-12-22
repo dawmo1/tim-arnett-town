@@ -8,6 +8,7 @@
 //     one: one leaf instead of a pair; col: the frame; leaf: { col, wood } a wooden or painted leaf round a smaller pane
 //     lobby: 0 none (you walk straight through: there's a real room behind) or what shows behind the glass of a door on a
 //       solid wall that E takes you through: 1 a shop, 2 a casino or arcade, 3 a pub, 4 a bright hall; tint: its colour
+//     lvl: true = the hall's floor may stand over the ground outside: steps lead up to it (steps: false: never)
 //     mat: its colour (false: none); on(): shown at all?; solid: true = the fixed glass stops you (its own boxes)
 // Everything near is three draws in all: every solid piece a copy of one box, every pane one of another, and one flat
 // picture per lobby whose shader works out a room behind it (no holes, no lights, nothing else to draw).
@@ -15,6 +16,7 @@ import * as THREE from 'three';
 import * as W from './world.js';
 import { soundEntry } from './sound.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
+import { addFloors, removeFloors, floorsOf } from './modelfloors.js';
 
 const NEAR = 130, FAR = 160, REACH = 4.2, MAXS = 3000, MAXG = 700, MAXL = 60;
 const list = new Map(); // id -> entry
@@ -75,7 +77,7 @@ export function init(s, who) {
   const q = new THREE.PlaneGeometry(1, 1); q.setAttribute('aL', new THREE.InstancedBufferAttribute(new Float32Array(MAXL * 4), 4)); L = pool(lobbyMat, q, MAXL); L.instanceColor = null;
 }
 export function addEntry(e) { removeEntry(e.id); list.set(e.id, { n: 1, kind: 'slide', w: 4, dh: 2.4, col: 0x2b2f34, mat: 0x2a2c30, lobby: 0, tint: 0xd8cdb8, ...e, k: 0, v: 0, want: false }); scanT = 0; return e.id; }
-export function removeEntry(id) { const e = list.get(id); if (!e) return; list.delete(id); const i = near.indexOf(e); if (i >= 0) { near.splice(i, 1); dirty = true; } if (e.boxed) removeBoxes('ed-' + id); }
+export function removeEntry(id) { const e = list.get(id); if (!e) return; list.delete(id); const i = near.indexOf(e); if (i >= 0) { near.splice(i, 1); dirty = true; } if (e.boxed) removeBoxes('ed-' + id); if (e.floors) removeFloors('ed-' + id); }
 // the door set at a spot (for whoever films someone going in): { x, y, z, h, w, open 0..1 }
 export function entryAt(x, z, r = 6) { let b = null, bd = r; for (const e of near) { const d = Math.hypot(e.x - x, e.z - z); if (d < bd) { bd = d; b = e; } } return b && { x: b.x, y: b.gy, z: b.z, h: b.h, w: b.w, open: b.k }; }
 
@@ -87,6 +89,8 @@ function pieces(e) {
   for (const s of [-1, 1]) put(0, f, H, dp, s * (w / 2 - f / 2), H / 2, z0 + dp / 2);
   put(0, w, 0.1, dp, 0, dh + 0.05, z0 + dp / 2); if (H > dh) { put(0, w, 0.08, dp, 0, H - 0.04, z0 + dp / 2); put(1, w - 0.1, H - dh - 0.16, 0.012, 0, (H + dh) / 2 + 0.02, z0 + dp * 0.4, gl); for (let i = 1; i < n * 2; i++) put(0, 0.045, H - dh - 0.1, dp * 0.6, -w / 2 + (i * w) / n / 2, (H + dh) / 2, z0 + dp * 0.4); }
   put(0, w - 0.04, 0.02, dp + 0.1, 0, 0.012, z0 + dp / 2, steel); // the threshold
+  for (const [u0, u1, fh, col] of e.fill || []) put(0, u1 - u0, fh, 0.3, (u0 + u1) / 2, fh / 2, z0 - 0.05, col); // (wall either side of it, where the model's opening is wider)
+  for (const q of e.treads || []) put(0, q.w, q.top + q.dep, q.d, 0, (q.top - q.dep) / 2, q.z, e.stone ?? 0xaaa59a);
   if (e.reveal) { const r = e.reveal, rc = e.rc ?? e.col; for (const s of [-1, 1]) put(0, 0.05, H, r, s * (w / 2 - 0.025), H / 2, z0 - r / 2, rc); put(0, w, 0.05, r, 0, H - 0.025, z0 - r / 2, rc); put(0, w, 0.02, r, 0, 0.012, z0 - r / 2, 0x6f6b64); } // (the thickness of the wall it's in)
   if (e.mat !== false) { const mw = Math.min(w - 0.4, pair * n + 0.5); put(0, mw, 0.022, 1.15, 0, 0.014, z0 + dp + 0.72, 0x15161a); put(0, mw - 0.14, 0.006, 1.01, 0, 0.028, z0 + dp + 0.72, e.mat); }
   for (let i = 0; i < n; i++) {
@@ -129,7 +133,16 @@ function build(e) {
     e.found = true; const sx = Math.sin(e.h), sz = Math.cos(e.h), ox = e.x + sx, oz = e.z + sz, y = W.groundHeight(ox, oz) + 1.3, d = W.rayBuildings(ox, y, oz, -sx, 0, -sz, e.wall + 1);
     if (d > 0.3 && d < e.wall + 0.9) { const n = W.wallNormal(ox - sx * d, y, oz - sz * d); if (n.y < 0.5 && n.x * sx + n.z * sz > 0.6) { e.h = Math.atan2(n.x, n.z); e.x = ox - sx * d; e.z = oz - sz * d; e.onFound?.(e); } }
   }
-  e.gy = typeof e.y === 'function' ? e.y() : e.y ?? W.groundHeight(e.x + Math.sin(e.h) * 0.6, e.z + Math.cos(e.h) * 0.6); e.P = pieces(e);
+  e.gy = typeof e.y === 'function' ? e.y() : e.y ?? W.groundHeight(e.x + Math.sin(e.h) * 0.6, e.z + Math.cos(e.h) * 0.6);
+  e.treads = null; if (!e.lobby && e.steps !== false && e.lvl) { // the floor stands over the ground outside: a landing and steps down to it
+    const sx = Math.sin(e.h), sz = Math.cos(e.h), z0 = (e.dz || 0) + (e.deep ?? 0.14), low = (v) => Math.min(...[-0.4, 0, 0.4].map((k) => W.groundHeight(e.x + sx * v + sz * k * e.w, e.z + sz * v - sx * k * e.w))); let n = 0;
+    while (n < 14 && e.gy - n * 0.18 - low(z0 + 1.35 + n * 0.34) > 0.2) n++;
+    if (n && n < 14) {
+      const dep = e.gy - low(z0 + 1.4 + n * 0.34) + 0.5, wd = Math.min(e.w, 9), T = []; for (let i = 0; i < n; i++) T.push(i ? { w: wd, top: -i * 0.18, dep, d: 0.34, z: z0 + 1.35 + (i - 0.5) * 0.34 } : { w: wd, top: -0.006, dep, d: 1.35, z: z0 + 0.675 }); e.treads = T;
+      const M2 = T.map((q) => { const m = new THREE.Mesh(new THREE.BoxGeometry(q.w, 0.1, q.d).translate(0, q.top - 0.05, q.z)); m.position.set(e.x, e.gy, e.z); m.rotation.y = e.h; m.updateMatrixWorld(true); return m; }); addFloors('ed-' + e.id, floorsOf(M2)); for (const m of M2) m.geometry.dispose(); e.floors = true;
+    }
+  }
+  e.P = pieces(e);
   if (e.block) { addBoxes('ed-' + e.id, [makeBox(e.x - Math.sin(e.h) * 0.2, e.z - Math.cos(e.h) * 0.2, Math.cos(e.h), -Math.sin(e.h), e.w / 2, 0.15, e.gy - 1, 4)]); e.boxed = true; }
   if (e.solid) { // the fixed glass either side of each pair
     const B = e.w / e.n, pair = e.pair || (e.kind === 'slide' ? B / 2 : B), sd = (B - pair) / 2, c = Math.cos(e.h), s = Math.sin(e.h), out = [];
@@ -144,7 +157,7 @@ export function tick(dt, me) {
     for (const e of list.values()) {
       const d = Math.hypot(e.x - px, e.z - pz), i = near.indexOf(e); if (d > FAR && i < 0) continue; const ok = !e.on || e.on();
       if (i < 0 && d < NEAR && ok && W.tiles.has(`${Math.floor(e.x / 200)}_${Math.floor(e.z / 200)}`)) { build(e); near.push(e); dirty = true; }
-      else if (i >= 0 && (d > FAR || !ok)) { near.splice(i, 1); if (e.boxed) { removeBoxes('ed-' + e.id); e.boxed = false; } e.k = 0; e.want = false; dirty = true; }
+      else if (i >= 0 && (d > FAR || !ok)) { near.splice(i, 1); if (e.boxed) { removeBoxes('ed-' + e.id); e.boxed = false; } if (e.floors) { removeFloors('ed-' + e.id); e.floors = false; } e.k = 0; e.want = false; dirty = true; }
     }
     if (dirty && near.length > 1) near.sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
   }

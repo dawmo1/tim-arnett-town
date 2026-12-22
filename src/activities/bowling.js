@@ -7,7 +7,7 @@ import * as W from '../world.js';
 import { addBoxes, removeBoxes, makeBox } from '../city/collide.js';
 import { addDoor } from '../city/doors.js';
 import * as interior from '../interiors.js';
-import { canvasTex } from './kit.js';
+import { canvasTex, zone, sign } from './kit.js';
 import * as alley from './alley.js';
 import * as D2 from '../decor.js';
 import { Fit, seed } from '../fit.js';
@@ -19,7 +19,7 @@ import { bowlDone } from './index.js';
 export const DOOR = { x: 8317, z: 3847, face: 0, n: 'Highland Park Bowl' }; // (the building's north face is z 3850; face: the way you look walking in, south)
 const DEPTH = 400, HW = 13, HD = 16, CH = 4.2, LANES = 10, FOUL = 4.3;
 let C = null, R = null, A = null, playing = false;
-export function init(ctx) { C = ctx; addDoor(DOOR.x, DOOR.z, 3); }
+export function init(ctx) { C = ctx; addDoor(DOOR.x, DOOR.z, 3); zone({ id: 'bowl-f', x: DOOR.x, z: DOOR.z, near: 300, far: 420, build(g) { sign(g, ['HIGHLAND PARK BOWL', 'BOWLING · SNACKS · OPEN LATE'], 5.6, 1.3, DOOR.x, W.groundHeight(DOOR.x, DOOR.z + 2) + 3.9, DOOR.z + 2.86, Math.PI, { bg: '#5a1218', fg: '#ffe9c0', sub: '#9fe0ff' }); return []; } }); }
 
 const laneX = (i) => (i - (LANES - 1) / 2) * 2.3; // lane i's middle (local x)
 const APPROACH_Z = FOUL + 2.2; // the approach (local z); the pins are towards -z
