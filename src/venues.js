@@ -201,7 +201,7 @@ const CROWD_LINES = {
 const LINE_FOR = { fan: 'fan', shopper: 'shopper', traveller: 'traveller', diner: 'diner', student: 'student', office: 'office', visitor: 'visitor', vendor: 'visitor' };
 const ROLE_OF = { fan: 'walk', traveller: 'walk', diner: 'walk', visitor: 'walk' };
 function fillCrowd(R) {
-  const out = [], list = R.crowd.length > 32 ? R.crowd.slice().sort(() => Math.random() - 0.5).slice(0, 32) : R.crowd; // a busy day, not a riot
+  const out = [], list = R.crowd.length > 32 ? R.crowd.slice().map((p) => [p, Math.random() - (R.airport && p[5] === 'office' ? 2 : 0)]).sort((a, b) => a[1] - b[1]).map((q) => q[0]).slice(0, R.airport ? 40 : 32) : R.crowd; // a busy day, not a riot
   for (const [x, z, h, pose, up = 0, role = 'walk'] of list) {
     const w = addScripted(ROLE_OF[role] || role, x, z, h);
     const lines = CROWD_LINES[LINE_FOR[role]] || null;

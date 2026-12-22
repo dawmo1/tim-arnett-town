@@ -101,7 +101,7 @@ let discM = null; function propDisc() { return (discM ||= new THREE.MeshBasicMat
 const V = (x, y, z) => [x, y, z];
 // rings of points joined up; uv either a swatch name or a function (ring, k, point); smooth all round
 function loft(rings, uv, { flip = false, caps = false } = {}) {
-  const n = rings[0].length, P = [], U = [], I = [], sw = typeof uv === 'string' ? swUV(uv) : null;
+  flip = !flip; const n = rings[0].length, P = [], U = [], I = [], sw = typeof uv === 'string' ? swUV(uv) : null;
   rings.forEach((r, j) => r.forEach((p, i) => { P.push(...p); U.push(...(sw || uv(j, i, p))); }));
   for (let j = 0; j + 1 < rings.length; j++) for (let i = 0; i + 1 < n; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; if (flip) I.push(a, b, c, b, d, c); else I.push(a, c, b, b, c, d); }
   if (caps) for (const j of [0, rings.length - 1]) { const k = P.length / 3, r = rings[j]; let x = 0, y = 0, z = 0; for (const p of r) { x += p[0] / n; y += p[1] / n; z += p[2] / n; } r.forEach((p) => { P.push(...p); U.push(...(sw || uv(j, 0, p))); }); P.push(x, y, z); U.push(...(sw || uv(j, 0, r[0]))); for (let i = 0; i + 1 < n; i++) if ((j === 0) !== flip) I.push(k + n, k + i, k + i + 1); else I.push(k + n, k + i + 1, k + i); }
@@ -134,7 +134,7 @@ export function planeGeo(k, lod) {
   for (const s of [1, -1]) {
     const P = [], U = [], NN = [], I = [], n = seg + 1;
     st.forEach(([z, r, y], j) => { const a = st[Math.max(0, j - 1)], b = st[Math.min(st.length - 1, j + 1)], dz = b[0] - a[0] || -1e-3, dr = (b[1] - a[1]) / dz, dy = (b[2] - a[2]) / dz; for (let i = 0; i <= seg; i++) { const t = (i / seg) * Math.PI, sn = Math.sin(t), cs = Math.cos(t); P.push(s * sn * r, y + cs * r, z); const nz = -(dr + dy * cs), l = Math.hypot(1, nz); NN.push(s * sn / l, cs / l, nz / l); const u = (z - S.tail) / len; U.push(s > 0 ? u : 1 - u, 1 - ((s > 0 ? 0 : BAND) + 1 + (i / seg) * (BAND - 2)) / TH); } });
-    for (let j = 0; j + 1 < st.length; j++) for (let i = 0; i < seg; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; if (s > 0) I.push(a, c, b, b, c, d); else I.push(a, b, c, b, d, c); }
+    for (let j = 0; j + 1 < st.length; j++) for (let i = 0; i < seg; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; if (s < 0) I.push(a, c, b, b, c, d); else I.push(a, b, c, b, d, c); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NN, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); B.push(g);
   }
   const finUV = (z0, z1, y0, y1) => (_, __, p) => [(FIN[0] + ((z1 - p[2]) / (z1 - z0)) * FIN[2]) / TW, 1 - (FIN[1] + FIN[3] - ((p[1] - y0) / (y1 - y0)) * FIN[3]) / TH];
@@ -152,7 +152,7 @@ export function planeGeo(k, lod) {
     B.push(...pair(F, [[0.9, 2.35, 6.9, 7.9, 0.95], [2.6, 2.5, 5.7, 6.6, 0.8], [6.4, 2.95, 3.4, 4.1, 0.5], [16.4, 3.95, -2.1, 1.7, 0.2], [17.0, 4.35, -2.7, 1.45, 0.14], [17.5, 5.9, -4.0, 0.7, 0.08]], 'wing'));
     B.push(loft([[7.4, 0.25], [6.4, 0.95], [3, 1.15], [-2.4, 1.15], [-4.6, 0.7], [-5.8, 0.1]].map(([z, r]) => Array.from({ length: es + 1 }, (_, i) => { const a = (i / es) * Math.PI * 2; return V(Math.sin(a) * (r * 1.75), 2.12 + Math.cos(a) * r * 0.72, z); })), 'belly'));
     B.push(...pair(F, [[0.5, 4.75, -14.6, 3.6, 0.4], [6.2, 5.3, -17.6, 1.6, 0.16]], 'wing')); fin([[4.9, -10.6, 7.6, 0.5], [5.7, -12.4, 5.9, 0.45], [11.4, -17.2, 2.3, 0.18]]);
-    for (const s of [1, -1]) { pod(s * 5.7, 1.62, 8.2, 1.08, 4.3); B.push(at(box(0.28, 0.9, 3.4, 'wing'), s * 5.7, 2.72, 5.0, 0.12)); }
+    for (const s of [1, -1]) { pod(s * 5.7, 1.62, 8.2, 1.08, 4.3); if (lod === 2) B.push(at(box(0.28, 0.9, 3.4, 'wing'), s * 5.7, 2.72, 5.0, 0.12)); }
     for (const s of [1, -1]) flaps.push([s, [[2.3, 2.42, -0.55, 1.55, 0.2], [6.4, 2.86, -0.35, 1.15, 0.16], [12.2, 3.45, -1.55, 0.85, 0.12]]]);
     for (const s of [1, -1]) { G.push(at(cyl(0.13, 0.15, 1.9, 8, 'metal'), s * 3.6, 1.5, 0, 0, 0, s * 0.06), at(box(0.08, 1.3, 1.1, 'belly'), s * 3.95, 1.7, 0)); for (const d of [-0.42, 0.42]) wheel(G, s * 3.6 + d, 0.56, 0, 0.56, 0.38); }
     N.push(at(cyl(0.08, 0.1, 1.6, 8, 'metal'), 0, 1.1, 0)); for (const d of [-0.2, 0.2]) wheel(N, d, 0.38, 0, 0.38, 0.22);

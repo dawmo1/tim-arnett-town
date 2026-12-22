@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import * as FL from './flights.js';
 import { Liner, SPEC, planeNight } from './planes3d.js';
 import { fieldY, points } from './field.js';
+import * as W from '../world.js';
 import { addBoxes, removeBoxes, makeBox } from '../city/collide.js';
 import { planeMesh } from '../planes.js';
 import { TYPES } from '../vehicles.js';
