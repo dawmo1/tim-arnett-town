@@ -206,7 +206,7 @@ function fixtures(p) {
   if (near.some(([x, z]) => W.tiles.has(`${Math.floor(x / 200)}_${Math.floor(z / 200)}`) !== doorsBuilt(x, z) || !W.tiles.has(`${Math.floor(p.x / 200)}_${Math.floor(p.z / 200)}`))) return null; // (its buildings aren't built in full yet: which door is the real one isn't known)
   f = { p, front: null, gar: null };
   const fs = frontSpot(p);
-  if (fs) { fs.cam = camSide(fs, 4.4, 2.6, 1.7); f.front = { spot: fs, mesh: buildFront(p, fs), open: 0, want: 0, shown: -1 }; door(f.front); }
+  if (fs) { const deep = (fs.own?.dep || 0) > 1.5; fs.cam = deep ? camSide(fs, 6.4, 1.1, 2.1) : camSide(fs, 4.4, 2.6, 1.7); /* (a porch: from out in front, between its posts) */ f.front = { spot: fs, mesh: buildFront(p, fs), open: 0, want: 0, shown: -1 }; door(f.front); }
   if (property.isHangar(p)) {
     const hd = property.hangarDoor(p); if (!hd) return null; // (its building isn't in yet)
     f.gar = { spot: hd, mesh: buildGarage(p, hd), open: 0, want: 0, shown: -1 }; door(f.gar);
