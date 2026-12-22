@@ -285,6 +285,7 @@ export function dropScuff(v) { if (!v.scuffMats) return; for (const m of v.scuff
 export function setCarQuality(q) {
   carEnv.every = q === 'low' ? 40 : q === 'medium' ? 8 : 4;
   dentCap = q === 'low' ? 6 : q === 'medium' ? 16 : 40;
+  lodDist = q === 'low' ? 13 : q === 'medium' ? 24 : 30; farDist = q === 'low' ? 24 : q === 'medium' ? 42 : 55;
   if (q === carQ) return; carQ = q;
   for (const m of PAINTS) paintQuality(m);
 }
@@ -575,11 +576,11 @@ function milPaint(c) { let m = milPaints.get(c); if (!m) milPaints.set(c, (m = m
 // High detail within lodDist metres of the camera, low beyond (with a little hysteresis so a car on the
 // edge doesn't flicker). The renderer calls update(camera) on anything flagged isLOD while drawing, so no
 // per-frame bookkeeping is needed elsewhere. Far cars are drawn as instanced boxes by vehicles.js anyway.
-const lodDist = 30;
+let lodDist = 30, farDist = 55; // (setCarQuality: closer in on Low, whose cars also turn into boxes sooner: main.js farCarDist)
 const LOD_RE = /_(hi|lo)(?:_\d+)?$/, lodTmp = new THREE.Vector3(), camTmp = new THREE.Vector3();
 let lodSeq = 0;
 class LodSwitch extends THREE.Object3D {
-  constructor(hi, lo) { super(); this.isLOD = true; this.autoUpdate = true; this.hi = hi; this.lo = lo; this.near = null; this.mode = -1; this.mg = null; this.near0 = null; this.okC = false; this.tick = (lodSeq++) & 3; }
+  constructor(hi, lo) { super(); this.isLOD = true; this.autoUpdate = true; this.hi = hi; this.lo = lo; this.near = null; this.far = false; this.mode = -1; this.mg = null; this.near0 = null; this.okC = false; this.tick = (lodSeq++) & 3; }
   update(camera) {
     const g = this.parent; if (!g) return;
     lodTmp.setFromMatrixPosition(g.matrixWorld); camTmp.setFromMatrixPosition(camera.matrixWorld);
@@ -603,6 +604,7 @@ class LodSwitch extends THREE.Object3D {
     if (ok) mode = !near ? 2 : !mg.near || !nearOk(mg.near) ? 3 : wheelsAtRest(mg.near) ? 5 : 4;
     if (ok) syncMerged(mg, mode >= 4);
     if (mg) quietParts(mg, mode);
+    if (mode >= 1 && mg) { const far = mode === 2 && d > farDist * (this.far ? 0.93 : 1.07); if (far !== this.far) { this.far = far; showFar(mg, far); } }
     if (mode === this.mode) return;
     const was = this.mode; this.mode = mode;
     const hiOn = mode === 0 || mode === 3, wheelOn = hiOn || mode === 4;
@@ -697,9 +699,49 @@ function classMeshes(tplClasses, meshes, classify, holder, cast) {
     if (C.c === 2) mesh.renderOrder = 2;
     holder.add(mesh);
     const members = meshes.filter((m) => classify(m, matKey(m)) === C.c).map((m) => [m, reps[C.keys.indexOf(matKey(m))]]);
-    out.push({ mesh, reps, mats: mesh.material, members, c: C.c, wheel: !!C.wheel });
+    out.push({ mesh, tpl: C, reps, mats: mesh.material, members, c: C.c, wheel: !!C.wheel });
   }
   return out;
+}
+// The far level (past farDist): the merged simple model with its vertices gathered into cells, 1,500 triangles at most
+// for the whole car. It's only another index over the same vertices and the same material groups, worked out once a type.
+const FAR_TRIS = 1500;
+function gather(geo, cell) {
+  const P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index.array, idx = [], groups = [];
+  for (const G of geo.groups) {
+    const cells = new Map(), rep = new Map(), at = idx.length, seen = new Set();
+    for (let i = G.start; i < G.start + G.count; i++) {
+      const v = I[i], o = v * 3; if (rep.has(v)) continue;
+      // (a cell keeps faces that look different ways apart, or a roof's edge would take the window's shade)
+      const nx = Math.abs(N[o]), ny = Math.abs(N[o + 1]), nz = Math.abs(N[o + 2]), ax = nx > ny && nx > nz ? 0 : ny > nz ? 2 : 4;
+      const k = (((Math.round(P[o] / cell) + 512) * 1024 + Math.round(P[o + 1] / cell) + 512) * 1024 + Math.round(P[o + 2] / cell) + 512) * 8 + ax + (N[o + ax / 2] < 0 ? 1 : 0);
+      let c = cells.get(k); if (!c) cells.set(k, (c = v)); rep.set(v, c);
+    }
+    for (let i = G.start; i < G.start + G.count; i += 3) {
+      const a = rep.get(I[i]), b = rep.get(I[i + 1]), c = rep.get(I[i + 2]); if (a === b || b === c || a === c) continue;
+      const same = (p, q) => P[p * 3] === P[q * 3] && P[p * 3 + 1] === P[q * 3 + 1] && P[p * 3 + 2] === P[q * 3 + 2];
+      if (same(a, b) || same(b, c) || same(a, c)) continue;
+      const lo = Math.min(a, b, c), hi = Math.max(a, b, c), k = (lo * 65536 + (a + b + c - lo - hi)) * 65536 + hi; if (seen.has(k)) continue; seen.add(k);
+      idx.push(a, b, c);
+    }
+    groups.push([at, idx.length - at, G.materialIndex]);
+  }
+  return { idx, groups };
+}
+function makeFar(tpl) {
+  let out = null; const all = tpl.reduce((n, C) => n + C.geo.index.count / 3, 0);
+  for (const cell of all > 2600 ? [0.11, 0.15, 0.2, 0.26, 0.34, 0.45] : [0.05, 0.08, 0.11, 0.15, 0.2, 0.26, 0.34, 0.45]) { out = tpl.map((C) => gather(C.geo, cell)); if (out.reduce((n, o) => n + o.idx.length / 3, 0) <= FAR_TRIS) break; }
+  tpl.forEach((C, i) => {
+    const g = new THREE.BufferGeometry();
+    for (const k in C.geo.attributes) g.setAttribute(k, C.geo.attributes[k]);
+    g.setIndex(out[i].idx); for (const q of out[i].groups) g.addGroup(...q);
+    g.boundingSphere = C.geo.boundingSphere; C.far = g;
+  });
+}
+function showFar(mg, far) {
+  if (far && !mg.classes[0].tpl.far) makeFar(mg.classes.map((C) => C.tpl));
+  for (const C of mg.classes) C.mesh.geometry = far ? C.tpl.far : C.tpl.geo;
+  if (mg.proxy) { const C = mg.classes.find((q) => q.c === 0); mg.proxy.geometry = C.mesh.geometry; }
 }
 const inWheel = (o) => { for (let p = o; p; p = p.parent) if (p.userData.spin || p.userData.caliper || p.userData.front !== undefined) return true; return false; };
 function setupMerged(sw, g, body, key) {
@@ -743,7 +785,7 @@ const tplUse = new Map(); // car key -> { n: cars holding it, t: when the last r
 const TPL_IDLE = 10 * 60e3;
 function tplHold(key) { let u = tplUse.get(key); if (!u) tplUse.set(key, (u = { n: 0, t: 0 })); u.n++; }
 function tplFree(key, warm) { const u = tplUse.get(key); if (!u) return; u.n = Math.max(0, u.n - 1); if (!warm) u.t = Date.now(); }
-function dropTpl(cache, key) { const tpl = cache.get(key); if (!tpl) return; for (const C of tpl) C.geo.dispose(); cache.delete(key); }
+function dropTpl(cache, key) { const tpl = cache.get(key); if (!tpl) return; for (const C of tpl) { C.geo.dispose(); C.far?.dispose(); C.far = null; } cache.delete(key); }
 export function sweepCarTemplates(now = Date.now()) {
   for (const [key, u] of tplUse) if (u.n === 0 && now - u.t > TPL_IDLE) { dropTpl(mergeCache, key); dropTpl(nearCache, key); tplUse.delete(key); }
 }
@@ -1067,7 +1109,7 @@ function makeWheel(src, p, part, key) {
   const w = new THREE.Group(); // steering pivot
   const spin = src.clone(true); spin.userData.kind = src.name; spin.position.set(0, 0, 0);
   // the inner tyre of a pair sits behind the outer one: the plain wheel does (2,000 triangles less each)
-  if (part.endsWith('2')) { const h = spin.children.find((c) => /_hi$/.test(c.name)), l = spin.children.find((c) => /_lo$/.test(c.name)); if (h && l) { spin.remove(h); l.name = src.name + '_inner'; l.visible = true; } }
+  if (/[24]$/.test(part)) { const h = spin.children.find((c) => /_hi$/.test(c.name)), l = spin.children.find((c) => /_lo$/.test(c.name)); if (h && l) { spin.remove(h); l.name = src.name + '_inner'; l.visible = true; } }
   w.add(spin); w.userData.spin = spin;
   const r = Math.max(KART_KEYS.has(key) ? 0.1 : 0.2, p.y);
   let sx = r / WHEEL_R, sw = sx;

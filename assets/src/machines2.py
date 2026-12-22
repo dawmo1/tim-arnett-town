@@ -415,7 +415,7 @@ def semi_body(M, S, total, yc, yR, lo):
         tube(M, [(1.1, ys + 0.14, 3.18), (1.1, ys + 0.14, 3.75), (1.1, ys + 0.26, 3.98)], 0.062, 14, 'chrome', 'cargo')
         for k in range(8):
             for a in (-0.35, 0.35):
-                chamfer(M, (1.1 + math.cos(a) * 0.094, ys + 0.14 + math.sin(a) * 0.094, 2.05 + k * 0.13), (0.02, 0.07, 0.008), (Vector((-math.sin(a), math.cos(a), 0)), Vector((0, 0, 1)), Vector((math.cos(a), math.sin(a), 0))), 'trim', 'cargo', 0.003)
+                box(M, (1.1 + math.cos(a) * 0.094, ys + 0.14 + math.sin(a) * 0.094, 2.05 + k * 0.13), (0.02, 0.07, 0.008), (Vector((-math.sin(a), math.cos(a), 0)), Vector((0, 0, 1)), Vector((math.cos(a), math.sin(a), 0))), 'trim', 'cargo')
         for y in (yc + 0.2, ys - 0.2):
             lite(M, (C.h, y, 3.15), RX(1), 0.1, 0.045, 'lamp_amber')
         # quarter fenders, flaps, lamp bar
@@ -442,10 +442,10 @@ def semi_body(M, S, total, yc, yR, lo):
     slab(M, -0.5, 0.5, ys + 0.03, ys + 0.62, 1.0, 1.05, 'steel', 'cargo', r=0.01)
     for x, m in ((0.12, 'lamp_tail'), (0.0, 'trim'), (-0.12, 'steel')):  # coiled air lines
         pts = []
-        for k in range(15):
-            t = k / 14
+        for k in range(11):
+            t = k / 10
             pts.append((x + math.cos(k * 1.9) * 0.03, ys + 0.12 + t * 0.45 + math.sin(k * 1.9) * 0.025, 2.35 - 1.05 * math.sin(t * math.pi * 0.62) ** 1.2))
-        tube(M, [(x, ys, 2.42), *pts], 0.008, 4, m, 'cargo')
+        tube(M, [(x, ys, 2.42), *pts], 0.008, 3, m, 'cargo')
     for x in (-0.6, -0.3, 0, 0.3, 0.6):
         rbox(M, (x, yk + 0.08, roof + 0.045), (0.11, 0.05, 0.07), RF, 'lamp_amber', 'cargo', seg=(4, 3), e=0.6)
     return out

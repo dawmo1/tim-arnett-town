@@ -811,6 +811,8 @@ class Body:
 def spin(M, c, ax, prof, n, mats, part, both=True, up=(0, 0, 1)):
     """a turned piece: (distance along ax, radius) points round the axis ax through c, smooth between them; mats: one a segment"""
     ax = Vector(ax).normalized()
+    if LIGHT[0]:
+        n = max(8, round(n * 0.7))
     R = frame_from(ax, up)
     em, ky = Emit(M), object()
     def seg(i):
@@ -845,7 +847,7 @@ def spin(M, c, ax, prof, n, mats, part, both=True, up=(0, 0, 1)):
 def grid_s(B, lo):
     """places round the wrap for its grid: every 13 cm on the flat, closer round the corners"""
     big = B.S['L'] > 5.6 or B.S.get('cargo') or B.S.get('heavy')  # (long bodies and truck cabs get by with wider steps)
-    out, a, mx, da = [0.0], 0.0, (0.5 if lo else 0.21 if big else 0.14), math.radians(24 if lo else 12 if big else 9.8)
+    out, a, mx, da = [0.0], 0.0, (0.5 if lo else 0.32 if big else 0.14), math.radians(24 if lo else 15 if big else 9.8)
     last = 0
     ang = np.unwrap(np.arctan2(B.NY, B.NX))
     for i in range(1, len(B.g)):
@@ -2204,6 +2206,7 @@ def fit(M, S, B, x, out):
         ribbon(M, W, PL([(lerp(s0, s1, 0.08 + i * 0.1), lerp(*mid(lerp(s0, s1, 0.08 + i * 0.1)), 0.93)) for i in range(9)]), 0.012, -0.022, -0.05, 'chrome', 'body')
     elif k in 'GI':
         _, P, poly, g, part = x
+        big = S['L'] > 5.6 or S.get('heavy')
         zs = [p[1] for p in P]
         z0, z1 = min(zs), max(zs)
         def wid(z):
@@ -2217,17 +2220,17 @@ def fit(M, S, B, x, out):
         style = st.get('grillS' if k == 'G' else 'intakeS') or ('mesh' if k == 'I' else 'bars')
         bm = g.get('bar_m', 'chrome') if k == 'G' else 'trim'
         if style == 'bars':
-            nb, dp = g.get('bars', 3), -g.get('deep', 0.05)
+            nb, dp, nq = g.get('bars', 3), -g.get('deep', 0.05), 4 if big else 6
             barx = B.s_of_x(g['barx']) if g.get('barx') else 9
             for i in range(nb):
                 z = lerp(z0, z1, (i + 1) / (nb + 1))
                 w = min(wid(z) - 0.004, barx)
-                ribbon(M, W, PL([(lerp(-w, w, q / 6), z) for q in range(7)]), st.get('barw', 0.02), -0.01, dp, bm, part, both=False)
-            nv = max(4, int(max(wid(z0), wid(z1)) / 0.06))
+                ribbon(M, W, PL([(lerp(-w, w, q / nq), z) for q in range(nq + 1)]), st.get('barw', 0.02), -0.01, dp, bm, part, both=False)
+            nv = max(4, int(max(wid(z0), wid(z1)) / (0.1 if big else 0.06)))
             for i in range(nv):
                 s = lerp(0.03, min(barx, max(p[0] for p in P) - 0.03), i / (nv - 1))
                 za = z0 + 0.004
-                ribbon(M, W, PL([(s, lerp(za, z1 - 0.004, q / 2)) for q in range(3)]), 0.008, -0.026, dp, 'trim', part)
+                ribbon(M, W, PL([(s, lerp(za, z1 - 0.004, q)) for q in range(2)] if big else [(s, lerp(za, z1 - 0.004, q / 2)) for q in range(3)]), 0.008, -0.026, dp, 'trim', part)
         elif style == 'vert':
             nv = g.get('slats', 11)
             for i in range(nv):
@@ -2235,7 +2238,7 @@ def fit(M, S, B, x, out):
                 if s < max(p[0] for p in P) - 0.015:
                     ribbon(M, W, PL([(s, lerp(z0 + 0.004, z1 - 0.004, q / 3)) for q in range(4)]), 0.012, -0.008, -0.05, bm, part)
         elif style == 'mesh':  # a lattice of slanting bars, cut to the outline
-            stp, sm = 0.055, max(p[0] for p in P)
+            stp, sm = 0.075 if big else 0.055, max(p[0] for p in P)
             split = k == 'I' and st.get('split')
             full = grow(P if split else P + [(-a, z) for a, z in P[::-1]], -0.004)
             hgt = z1 - z0
@@ -2255,7 +2258,7 @@ def fit(M, S, B, x, out):
         sur = g.get('surround', 'chrome') if k == 'G' else st.get('intakeR')
         if sur and st.get('ring', True):
             full = P + [(-a, z) for a, z in P[::-1]]
-            ribbon(M, W, P2(dense(grow(rounded(full, st.get('gr', 0.03), 3), 0.002), 0.09, True)), st.get('ringw', 0.014), 0.005, -0.02, sur, part, closed=True, both=False)
+            ribbon(M, W, P2(dense(grow(rounded(full, st.get('gr', 0.03), 3), 0.002), 0.3 if big else 0.09, True)), st.get('ringw', 0.014), 0.005, -0.02, sur, part, closed=True, both=False)
         if k == 'G' and st.get('badge', True):
             z = st.get('badgez') or lerp(z0, z1, 0.5)
             p, n = W.at(0, B.v_of(0, z))

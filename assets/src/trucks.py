@@ -35,7 +35,7 @@ def shutter(M, c, R, w, h, m='steel', part='cargo', pitch=0.075, rails='chrome')
         return
     n = max(3, round(h / pitch))
     p = h / n
-    prof = [(0.0, 0.002, -0.5), (0.12, 0.011, -0.55), (0.5, 0.015, 0.0), (0.88, 0.011, 0.55), (1.0, 0.002, 0.5)]
+    prof = [(0.0, 0.002, -0.5), (0.3, 0.014, -0.3), (0.7, 0.014, 0.3), (1.0, 0.002, 0.5)]
     for k in range(n):
         z = -h / 2 + k * p
         for (a, d0, t0), (b, d1, t1) in zip(prof, prof[1:]):
@@ -141,7 +141,7 @@ def tread(M, x0, x1, y0, y1, z, part='cargo', m='steel'):
     n = max(2, int((x1 - x0) / 0.16))
     for k in range(n):
         x = lerp(x0 + 0.06, x1 - 0.06, k / max(1, n - 1))
-        chamfer(M, (x, (y0 + y1) / 2, z + 0.003), (0.03, (y1 - y0) * 0.75, 0.008), RU, 'trim', part, 0.003)
+        box(M, (x, (y0 + y1) / 2, z + 0.003), (0.03, (y1 - y0) * 0.75, 0.008), RU, 'trim', part)
 
 
 def fender(M, y, r, x0, x1, part='cargo', m='trim', a0=-80, a1=80, off=0.07, z0=None):
@@ -518,7 +518,7 @@ def fire_body(M, S, total, yc, yR, lo):
             cyl(M, (x, y0 + 0.14 + i * 0.16, 1.6), (x + 0.07, y0 + 0.14 + i * 0.16, 1.6), 0.012, 8, 'chrome', 'cargo')
             rbox(M, (x + 0.08, y0 + 0.14 + i * 0.16, 1.6), (0.05, 0.09, 0.035), RX(1), 'trim', 'cargo', seg=(3, 3), e=0.6)
         for (yy, zz, rr) in ((y0 + 0.21, 1.33, 0.06), (y0 + 0.21, 1.1, 0.06), (y0 + 0.5, 1.2, 0.1)):
-            spin(M, (x + 0.004, yy, zz), (1, 0, 0), [(0, rr * 1.25), (0.03, rr * 1.25), (0.034, rr), (0.09, rr), (0.092, rr * 1.12), (0.125, rr * 1.12), (0.13, rr * 0.9), (0.13, 0)], 18, ['chrome'] * 7, 'cargo')
+            spin(M, (x + 0.004, yy, zz), (1, 0, 0), [(0, rr * 1.25), (0.03, rr * 1.25), (0.034, rr), (0.09, rr), (0.092, rr * 1.12), (0.125, rr * 1.12), (0.13, rr * 0.9), (0.13, 0)], 12, ['chrome'] * 7, 'cargo')
             for q in (0, math.pi):
                 cyl(M, (x + 0.11, yy + math.cos(q) * rr, zz + math.sin(q) * rr), (x + 0.11, yy + math.cos(q) * rr * 1.5, zz + math.sin(q) * rr * 1.5), 0.01, 6, 'chrome', 'cargo')
         tread(M, x - 0.12, x + 0.14, y0 + 0.05, y0 + 0.72, 0.64)
@@ -544,7 +544,7 @@ def fire_body(M, S, total, yc, yR, lo):
     # folded hose in the bed: flat loops lying side by side, their ends showing at the back
     for k in range(13):
         x = lerp(-0.98, 0.98, k / 12)
-        rbox(M, (x, yR - 1.4, 2.47), (0.135, 0.19 if k % 3 else 0.24, 2.5), (P((1, 0, 0)), P((0, 0, 1)), P((0, -1, 0))), ('paint2', 'implement', 'paint2')[k % 3], 'cargo', seg=(3, 3), e=0.3)
+        rbox(M, (x, yR - 1.4, 2.47), (0.135, 0.19 if k % 3 else 0.24, 2.5), (P((1, 0, 0)), P((0, 0, 1)), P((0, -1, 0))), ('paint2', 'implement', 'paint2')[k % 3], 'cargo', seg=(2, 2), e=0.3)
     # chevrons and the roll-up at the back
     shutter(M, (0, yR, 1.52), RB, 1.3, 1.05, 'steel')
     panel(M, (0, yR + 0.004, 2.2), RB, 1.5, 0.16, 'decal', 'cargo', uv=(0.752, 0.26, 0.99, 0.36))

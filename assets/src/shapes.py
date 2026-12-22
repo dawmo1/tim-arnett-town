@@ -509,12 +509,12 @@ def more_wheels():
         turn([(0.115, 0.035), (0.115, 0.075)], 12, 'trim')
     make('wheel_wire', wire, ty, 0.262)
 
-    def steel(M, turn):  # a truck's pressed steel disc: hand holes, ten nuts, a grease cap
+    def steel(M, turn):  # a truck's pressed steel disc: hand holes, eight nuts, a grease cap
         half = [(0.092, 0.222), (0.107, 0.232), (0.1135, 0.272), (0.109, 0.31), (0.094, 0.329)]
-        tread = [(0.056, 0.331), (0.053, 0.32), (0.04, 0.32), (0.037, 0.332)]
+        tread = [(0.05, 0.331), (0.043, 0.32), (0.036, 0.332)]
         side = half + tread
         turn([(-x, r) for x, r in half[::2] + tread] + [(x, r) for x, r in side[::-1]], 28, 'tire')  # (its inner side is plainer)
-        turn([(0.092, 0.222), (0.102, 0.2225), (0.107, 0.218), (0.104, 0.21), (0.05, 0.2), (0.02, 0.196)], 26, 'rim')
+        turn([(0.092, 0.222), (0.102, 0.2225), (0.107, 0.218), (0.05, 0.2), (0.02, 0.196)], 26, 'rim')
         turn([(-0.09, 0.216), (0.0, 0.2)], 24, 'trim')
         N = 8
         for k in range(N):  # the ring with its holes
@@ -538,8 +538,8 @@ def more_wheels():
                 M.nface([(p, (c - p).normalized()), (q, (c - q).normalized()), (q - Vector((0.02, 0, 0)), (c - q).normalized()), (p - Vector((0.02, 0, 0)), (c - p).normalized())], 'rim', 'hi')
         turn([(-0.01, 0.2), (-0.01, 0.1)], 24, 'tire')
         turn([(0.034, 0.118), (0.052, 0.108), (0.055, 0.1), (0.055, 0.05), (0.09, 0.046), (0.097, 0.038), (0.099, 0.0)], 16, ['rim', 'rim', 'rim', 'chrome', 'chrome', 'chrome'])
-        for k in range(10):
-            a = 2 * math.pi * k / 10
+        for k in range(8):
+            a = 2 * math.pi * k / 8
             cyl(M, pt(0.052, 0.076, a), pt(0.071, 0.076, a), 0.0085, 4, 'chrome', 'hi')
     make('wheel_truck', steel, [(-0.1, 0.222), (-0.112, 0.29), (-0.095, 0.33), (0.095, 0.33), (0.112, 0.29), (0.1, 0.222)], 0.222, 20)  # (the inner twin of a pair always wears the plain one)
 

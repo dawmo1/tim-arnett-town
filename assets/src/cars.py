@@ -201,11 +201,14 @@ def xf(p, c, R):
     return Vector(c) + r * p[0] + u * p[1] + n * p[2]
 
 
+LIGHT = [False]  # the big trucks: so many fittings that each one makes do with fewer sides (cab_truck)
+
+
 def rbox(M, c, size, R, m, part, seg=(6, 4), e=0.35, front_m=None, raw=False):
     """rounded box (superellipsoid): size = (sx, sy, sz) along (r, u, n). front_m paints the +n face."""
     big = max(size)
     if not M.lo and not raw:  # enough steps for the edges to read as round
-        seg = (max(seg[0], 4 if big > 0.12 else 3), max(seg[1], 3 if big > 0.12 else 2))
+        seg = (3 if big > 0.12 else 2, 2) if LIGHT[0] else (max(seg[0], 4 if big > 0.12 else 3), max(seg[1], 3 if big > 0.12 else 2))
     nu, nv = seg[0] * 2, seg[1] * 2
     sx, sy, sz = size[0] / 2, size[1] / 2, size[2] / 2
     sgn = lambda a: (1 if a >= 0 else -1)
@@ -317,6 +320,8 @@ def box(M, c, size, R, m, part, mats=None):
 
 def round_n(r, n):
     """sides for a round thing of radius r (its normals are true, so few are enough up close)"""
+    if LIGHT[0]:
+        return min(n, 5 if r < 0.02 else 8 if r < 0.05 else 11 if r < 0.12 else 18)
     return max(n, 7 if r < 0.02 else 10 if r < 0.05 else 14 if r < 0.12 else 20)
 
 
@@ -2397,6 +2402,8 @@ def side_markers(M, x, ys, z, part, m='lamp_amber', sx=(1, -1)):
 def cab_truck(key, S, total, kind):
     """cab built by the car loft, shifted to the front of a longer vehicle; the body behind it is 'cargo'"""
     L0, fo0 = S['L'], S['fo']
+    LIGHT[0] = kind in ('fire', 'semi', 'mixer')
+    S['heavy'] = True  # (the body behind carries its own detail: wider steps on the cab)
     trim_ends(S, rear=False)  # the cab's tail is hidden in the body behind it
     S['_ry'] = -total / 2 + fo0 + S['wb']
     root = build_car(key, S, trim=False)
@@ -2411,6 +2418,7 @@ def cab_truck(key, S, total, kind):
     lamps = {}
     for M, lo in ((Mh, False), (Ml, True)):
         lamps = BODY[kind](M, S, total, yc, yR, lo) or lamps
+    LIGHT[0] = False
     assemble(key, root, Mh, Ml, None)
     names = {c.name.split('__')[-1].split('.')[0]: c for c in root.children}
     for k, p in lamps.items():

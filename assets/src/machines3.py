@@ -179,7 +179,7 @@ def mixer_body(M, S, total, yc, yR, lo):
     c0 = Vector((0, y0 + 0.3, 1.95))
     ax, up, X = Vector((0, math.cos(a), math.sin(a))), Vector((0, -math.sin(a), math.cos(a))), Vector((1, 0, 0))
     prof = [(0.0, 0.3), (0.04, 0.5), (0.2, 0.74), (0.55, 0.98), (1.0, 1.12), (1.5, 1.17), (2.0, 1.18), (2.5, 1.16), (3.0, 1.06), (3.5, 0.9), (4.0, 0.72), (4.4, 0.58), (4.6, 0.5)]
-    n, sub = (12, 1) if lo else (40, 2)
+    n, sub = (12, 1) if lo else (32, 1)
     pr = [(curve([(k, p[0]) for k, p in enumerate(prof)], i / sub), curve([(k, p[1]) for k, p in enumerate(prof)], i / sub)) for i in range((len(prof) - 1) * sub + 1)]
     if lo:
         pr = pr[::2]
