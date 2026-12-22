@@ -443,8 +443,9 @@ export function crops(t, B, yards) {
     if (f) { h = f.h; cr = f.c; } else { const qx = Math.floor((x + 2) / 402), qz = Math.floor((z + 2) / 402); h = hash(qx * 17 + qz * 3) < 0.5 ? 0 : Math.PI / 2; cr = hash(qx * 131 + qz * 977); }
     const ax = Math.cos(h), az = -Math.sin(h); // across the rows
     const K = KS[Math.floor(cr * CROPS.length)], cc = lin(CROPS[Math.floor(cr * CROPS.length)]), shade = 0.92 + hash(x * 0.37 + z * 1.13) * 0.06, tint = [cc[0] * shade, cc[1] * shade, cc[2] * shade];
+    const u0 = Math.floor((x * ax + z * az) / 762) * 762, v0 = Math.floor((x * az - z * ax) / 800) * 800; // (wrapped a cell at a time: a corner on its own would stretch 800 m over one cell)
     const k = j * S + i, corner = [[x, z, k], [x, z + 4, k + S], [x + 4, z + 4, k + S + 1], [x + 4, z, k + 1]];
-    const id = corner.map(([px, pz, kk]) => B.v(px, H[kk], pz, 0, 1, 0, ...tint, (px * ax + pz * az) % 762, (px * az - pz * ax) % 800, K));
+    const id = corner.map(([px, pz, kk]) => B.v(px, H[kk], pz, 0, 1, 0, ...tint, px * ax + pz * az - u0, px * az - pz * ax - v0, K));
     B.quad(id[0], id[1], id[2], id[3]);
   }
 }
