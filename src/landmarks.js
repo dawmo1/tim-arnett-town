@@ -6,6 +6,7 @@
 // crossing gates, the Channel Cat water taxi, "Welcome to ___" signs at the real town limits, speedboats, and a
 // helicopter on a downtown rooftop (stairs from the street).
 // Trains, barges and the Channel Cat run on the shared clock, so every player sees them in the same place.
+import { skinBody, skinGlass, windowTrim } from './city/skins.js';
 import * as THREE from 'three';
 import * as W from './world.js';
 import { G, D, pointOnEdge, terrainHeight, railY, WATER_Y, lots, edgesNear, setWalkway } from './city/data.js';
@@ -232,14 +233,16 @@ function weathered(m) {
 function lmMats() {
   if (LM) return LM;
   const base = { vertexColors: true, flatShading: true };
-  const lit = new THREE.MeshStandardMaterial({ ...base, roughness: 0.25, emissive: 0xffc77a, emissiveIntensity: 0 });
+  const lit = skinGlass(new THREE.MeshStandardMaterial({ ...base, roughness: 0.25, metalness: 0.3, emissive: 0xffc77a, emissiveIntensity: 0 }), WX, true), inLit = new THREE.MeshStandardMaterial({ ...base, roughness: 0.25, emissive: 0xffc77a, emissiveIntensity: 0 });
   const neon = new THREE.MeshStandardMaterial({ ...base, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 });
   neon.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;'); };
-  night.push([lit, 1.2], [neon, 2.5]);
-  LM = { lm_body: weathered(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 })), lm_glass: new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.25 }), lm_lit: lit, lm_neon: neon };
+  night.push([lit, 1.2], [inLit, 1.2], [neon, 2.5]);
+  LM = { lm_body: skinBody(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), WX), lm_glass: skinGlass(new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.35 }), WX), lm_lit: lit, lm_neon: neon,
+    in_body: weathered(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 })), in_glass: new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.25 }), in_lit: inLit }; // (in_: the rooms inside, which keep their painted surfaces)
   // the same four for the far levels (_lod1), which get no shadows: a material drawn both with and without shadows
   // makes three.js work out its shader settings again at every switch between the two (each frame, downtown)
   for (const k in LM) { LM[k].clippingPlanes = CUT; LM[k].clipIntersection = true; LM[k].clipShadows = true; } // (one cut box, see setLandmarkCut)
+  for (const k in LM) LM[k].userData.lm = k;
   LMF = {};
   for (const k in LM) { const c = LM[k].clone(); c.onBeforeCompile = LM[k].onBeforeCompile; c.customProgramCacheKey = LM[k].customProgramCacheKey; c.clippingPlanes = CUT; LMF[k] = c; const nt = night.find((e) => e[0] === LM[k]); if (nt) night.push([c, nt[1]]); }
   return LM;
@@ -382,11 +385,13 @@ function trimPier(b, roads) {
   return b;
 }
 // L.h: heading (rotation.y); L.len: stretch a 100 m bridge module to this length; L.load: own load radius.
+const inInt = (o) => { for (; o; o = o.parent) if (/_int$/.test(o.name)) return true; return false; };
 function placeModel(L, g) {
+  const inside = /_int$/.test(L.file);
   const M = lmMats(), root = new THREE.Group(), lod = new THREE.LOD(), sc = g.scene.clone();
   root.position.set(L.x, L.y, L.z); root.rotation.order = 'YXZ'; root.rotation.y = L.h || 0; root.rotation.x = -(L.pitch || 0); if (L.len) root.scale.z = L.len / 100; root.add(lod);
   // L.own: a textured model (tools/add-region-model.mjs) keeps its own materials
-  sc.traverse((o) => { if (o.isMesh) { const near = /_lod0/.test(o.name) || /_lod0/.test(o.parent?.name); if (!L.own) o.material = (near ? M : LMF)[o.material.name] || (near ? M : LMF).lm_body; o.castShadow = o.receiveShadow = near; } });
+  sc.traverse((o) => { if (o.isMesh) { const near = /_lod0/.test(o.name) || /_lod0/.test(o.parent?.name); if (!L.own) { const S = near ? M : LMF, k = o.material.name, inn = inside || inInt(o); o.material = ((inn || L.file === 'i74') && S[k.replace('lm_', 'in_')]) || S[k] || S.lm_body; } o.castShadow = o.receiveShadow = near; } });
   const lod0 = sc.children.find((o) => o.name.endsWith('_lod0'));
   for (const o of [...sc.children]) {
     if (o === lod0) lod.addLevel(o, 0);
@@ -483,7 +488,7 @@ export function setModelState(id, state) {
   const ruined = state === 'destroyed'; if (!!L.ruined === ruined) return true;
   L.ruined = ruined;
   L.path = L.path.replace(/[^/]+\.glb$/, `${ruined ? L.ruin : L.file}.glb`);
-  if (L.obj) { scene.remove(L.obj); L.obj = null; L.int = null; L.onUnload?.(); removeBoxes('lmg-' + uidOf(L)); removeFloors('lmg-' + uidOf(L)); }
+  if (L.obj) { scene.remove(L.obj); L.obj = null; dropTrim(L); L.int = null; L.onUnload?.(); removeBoxes('lmg-' + uidOf(L)); removeFloors('lmg-' + uidOf(L)); }
   for (const R of L.rooms || []) removeHall(R);
   L.rooms = null; L.halls = ruined ? null : L.hallsIntact;
   L.solidIntact ??= L.solid;
@@ -494,10 +499,27 @@ export function setModelState(id, state) {
 }
 export const modelState = (id) => { const L = MODELS.find((m) => m.id === id); return L ? (L.ruined ? 'destroyed' : 'intact') : null; };
 let modelT = 0;
+// Window frames on a model you're near (skins.js windowTrim): made once the player is within TRIM of its edge (one model a
+// look, so a town's models never all come at once), shown only that close, gone with the model.
+const TRIM = 120, BARE = new Set(['figge', 'deerehq', 'arena', 'i74']); // (BARE: glass walls with bars of their own)
+let trimmed = false;
+function trimWindows(L, focus) {
+  const lod0 = L.obj.children[0]?.levels?.[0]?.object; if (!lod0) return;
+  if (L.rad === undefined) { const s = new THREE.Box3().setFromObject(lod0).getBoundingSphere(new THREE.Sphere()); L.rad = s.radius; L.cx = s.center.x; L.cz = s.center.z; }
+  const near = Math.hypot(L.cx - focus.x, L.cz - focus.z) - L.rad < TRIM;
+  if (L.trim?.parent !== lod0 && L.trim !== null) { // (null: it has no windows)
+    if (!near || trimmed) return; trimmed = true;
+    const g = windowTrim(lod0); L.trim = null; if (!g) return;
+    const m = L.trim = new THREE.Mesh(g, LM.in_body); m.name = 'trim'; m.userData.trim = true; m.receiveShadow = true; lod0.add(m);
+  }
+  if (L.trim) L.trim.visible = near;
+}
+const dropTrim = (L) => { L.trim?.geometry.dispose(); L.trim = undefined; };
 function updateModels(dt, focus) {
-  if ((modelT -= dt) > 0 || !focus) return; modelT = 0.5;
+  if ((modelT -= dt) > 0 || !focus) return; modelT = 0.5; trimmed = false;
   for (const L of MODELS) {
     const d = Math.hypot(L.x - focus.x, L.z - focus.z), file = L.path || `landmarks/${L.file}.glb`, load = L.load || LOAD;
+    if (L.obj && !L.own && !BARE.has(L.file)) trimWindows(L, focus);
     if (L.int && L.own) L.int.visible = d < 45; // a house's rooms only when you're at it
     if (d < load && !L.obj && !L.loading) {
       if (L.y === undefined) { // ground: wait for the anchor's tile so the base sits on the detailed terrain
@@ -513,7 +535,7 @@ function updateModels(dt, focus) {
       L.loading = true;
       loadLazy(file).then((g) => { L.loading = false; if (g && !L.obj && file === (L.path || `landmarks/${L.file}.glb`)) placeModel(L, g); });
     } else if (d > load + DROP - LOAD && L.obj) {
-      scene.remove(L.obj); L.obj = null; L.onUnload?.(); removeBoxes('lmg-' + uidOf(L)); removeFloors('lmg-' + uidOf(L));
+      scene.remove(L.obj); L.obj = null; dropTrim(L); L.onUnload?.(); removeBoxes('lmg-' + uidOf(L)); removeFloors('lmg-' + uidOf(L));
       for (const R of L.rooms || []) removeHall(R);
       L.rooms = null;
       // bridge modules share one file: free it when the last copy goes

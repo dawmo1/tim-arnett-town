@@ -13,8 +13,9 @@ skyM.renderOrder = -1; skyM.scale.setScalar(cam.far * 0.9); S.add(skyM); fogView
 const hemi = new THREE.HemisphereLight(0xffffff, 0x99bb99, 2.3), sun = new THREE.DirectionalLight(0xfff4e0, 2.6); sun.castShadow = true; sun.shadow.mapSize.setScalar({ low: 1024, medium: 1024, high: 2048, ultra: 4096 }[q]); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 10, far: 300 }); sun.shadow.bias = -0.0005; sun.shadow.radius = 7; sun.shadow.blurSamples = 12; sun.shadow.camera.layers.enable(2); S.add(hemi, sun, sun.target);
 initDayNight({ scene: S, sun, hemi, skyMat: skyM.material, renderer: R });
 const C = new EffectComposer(R), plain = new RenderPass(S, cam), full = new ScenePass(S, cam); C.addPass(plain); C.addPass(full); const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.88); if (q !== 'low') C.addPass(bloom); C.addPass(gradedOutputPass()); C.setPixelRatio(1); C.setSize(innerWidth, innerHeight); plain.enabled = !rich; full.set(rich, { samples: q === 'ultra' ? 4 : 0, taps: 9 });
+let lm = A.get('lm') ? await import('./src/landmarks.js') : null; // (before the world: its models clear the buildings under them)
 await loadAssets?.().catch?.(() => {}); await W.initWorld(S, q); const R0 = { low: 260, medium: 400, high: 520, ultra: 640 }[q]; W.setDetailRadius(R0); W.setPropQuality(q); loadSurfaces(q);
-let lm = null; if (A.get('lm')) { lm = await import('./src/landmarks.js'); lm.initLandmarks(S, { sound: new Proxy({}, { get: () => () => {} }) }); }
+if (lm) { lm.initLandmarks(S, new Proxy({}, { get: () => () => {} })); }
 let at = null; window.M = M; window.S = S; window.W = W; window.R = R; window.THREE = THREE; window.cam = cam;
 window.view = async (o) => {
   const t0 = performance.now(); if (!at || Math.hypot(at.x - o.x, at.z - o.z) > 60) { await W.ensureRoads(o.x - 900, o.z - 900, o.x + 900, o.z + 900); await loadRegionsNear(o.x, o.z); await W.preload(o.x, o.z, A.get('r') ? +A.get('r') : R0); at = o; }
