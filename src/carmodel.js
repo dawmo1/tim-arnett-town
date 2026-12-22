@@ -56,14 +56,71 @@ function templates() {
       else if (c.name === 'wheel') T.wheel = c;
     }
     if (T.wheel) wheelBacks(T.wheel);
+    unfoldTwins(g.scene);
   }
   const g2 = gltf('cars2');
-  if (g2 && !T.n2) { for (const c of g2.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n2 = true; }
+  if (g2 && !T.n2) { for (const c of g2.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); unfoldTwins(g2.scene); T.n2 = true; }
   const g3 = !T.n3 && gltf('cars3');
-  if (g3) { for (const c of g3.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n3 = true; }
+  if (g3) { for (const c of g3.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); unfoldTwins(g3.scene); T.n3 = true; }
   const g4 = !T.n4 && gltf('cars4');
-  if (g4) { for (const c of g4.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); T.n4 = true; }
+  if (g4) { for (const c of g4.scene.children) if (c.name.startsWith('car_')) T.types.set(c.name.slice(4), c); unfoldTwins(g4.scene); T.n4 = true; }
   return T;
+}
+
+// Most of a car is the same on both sides, so the files hold only the left half of that (meshes named <part>_hm, and _lm for
+// the low-detail model): about 40% less to download. Here each part's _hi / _lo mesh gets those triangles and their mirror
+// image (a left door's half makes the right door), one mesh per material as before, and the halves go.
+const TWIN = { doorL: 'doorR', doorR: 'doorL', doorL2: 'doorR2', doorR2: 'doorL2' };
+function unfoldTwins(scene) {
+  const made = new Map(); // (a model made from another's meshes shares the result)
+  for (const car of scene.children) {
+    if (!car.name.startsWith('car_')) continue;
+    const at = {};
+    for (const p of car.children) at[p.name.split('__')[1]] = p;
+    const node = (p, sfx) => p?.children.find((c) => c.name.replace(/_\d+$/, '').endsWith(sfx));
+    const list = (n) => { const a = []; n?.traverse((m) => { if (m.isMesh) a.push(m); }); return a; };
+    const todo = [];
+    for (const part in at) for (const [full, half] of [['_hi', '_hm'], ['_lo', '_lm']]) {
+      const own = list(node(at[part], half)), other = TWIN[part] ? list(node(at[TWIN[part]], half)) : own;
+      if (own.length || other.length) todo.push({ part, full, base: node(at[part], full), own, other });
+    }
+    for (const { part, full, base, own, other } of todo) {
+      const byMat = new Map();
+      for (const [a, k] of [[list(base), 0], [own, 0], [other, 1]]) for (const m of a) { let L = byMat.get(m.material); if (!L) byMat.set(m.material, (L = [])); L.push([m.geometry, k]); }
+      const holder = new THREE.Group(); holder.name = `${car.name.slice(4)}__${part}${full}`;
+      for (const [mat, L] of byMat) {
+        const id = L.map(([g, k]) => g.id + (k ? 'm' : '')).join();
+        let g = made.get(id); if (!g) made.set(id, (g = joinTwins(L)));
+        const m = new THREE.Mesh(g, mat); m.name = holder.name + '_' + (holder.children.length + 1); holder.add(m);
+      }
+      if (base) at[part].remove(base);
+      at[part].add(holder);
+    }
+    for (const part in at) for (const h of ['_hm', '_lm']) { const n = node(at[part], h); if (n) at[part].remove(n); }
+  }
+}
+// geometries -> one ([geometry, mirrored?]); texture places are kept only where one of them has them
+function joinTwins(L) {
+  let nv = 0, ni = 0; const uv = L.some(([g]) => g.attributes.uv);
+  for (const [g] of L) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+  const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = uv && new Float32Array(nv * 2), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let v = 0, i = 0;
+  for (const [g, mir] of L) {
+    const p = g.attributes.position, n = g.attributes.normal, t = g.attributes.uv, s = mir ? -1 : 1;
+    for (let k = 0; k < p.count; k++) {
+      const o = (v + k) * 3;
+      P[o] = s * p.getX(k); P[o + 1] = p.getY(k); P[o + 2] = p.getZ(k); N[o] = s * n.getX(k); N[o + 1] = n.getY(k); N[o + 2] = n.getZ(k);
+      if (U && t) { U[(v + k) * 2] = t.getX(k); U[(v + k) * 2 + 1] = t.getY(k); }
+    }
+    const c = g.index ? g.index.count : p.count, at = (k) => v + (g.index ? g.index.getX(k) : k);
+    for (let k = 0; k < c; k += 3) { I[i++] = at(k); I[i++] = at(mir ? k + 2 : k + 1); I[i++] = at(mir ? k + 1 : k + 2); }
+    v += p.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  if (U) out.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+  out.setIndex(new THREE.BufferAttribute(I, 1)); out.computeBoundingSphere();
+  return out;
 }
 
 // ---------- materials ----------
@@ -958,8 +1015,6 @@ function twoSided(mt, n) {
   mt.side = THREE.DoubleSide; mt.needsUpdate = true;
 }
 const SHADOWLESS = new Set(['lamp_head', 'lamp_tail', 'lamp_rev', 'lamp_drl', 'lamp_amber', 'decal', 'plate', 'chrome', 'rim', 'caliper', 'under']);
-// metres the tyre top is tucked in at stock height, per model (their arches sit low over the tyres)
-const STOCK_TUCK = { sports: 0.08, supercar: 0.13 };
 function makeWheel(src, p, part, key) {
   const w = new THREE.Group(); // steering pivot
   const spin = src.clone(true); spin.position.set(0, 0, 0);
@@ -983,10 +1038,6 @@ function makeWheel(src, p, part, key) {
   if (FARM_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = IMPLEMENT; }); // Doe yellow wheels
   if (MIL_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = MIL_RIM; });
   if (CHROME_RIMS.has(key)) { const ch = stockMaterial('chrome'); spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = ch; }); }
-  // models whose wings sit lower than the stock tyre: a slightly lower-profile tyre (outer radius r - t / 2, centre down t / 2)
-  // so its top sits t lower, under the wing, and it still touches the road
-  const t = STOCK_TUCK[key];
-  if (t) { const k = 1 - t / (2 * r); spin.traverse((m) => { if (m.isMesh && m.material?.name === 'tire') { m.scale.y *= k; m.scale.z *= k; } }); w.position.y -= t / 2; }
   return w;
 }
 

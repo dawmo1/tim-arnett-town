@@ -31,7 +31,6 @@ const MON_X = +(process.env.MON_X || 1.5), MON_W = +(process.env.MON_W || 2), ST
 const BIG = new Set(['truck', 'bus', 'garbage', 'tow', 'ambulance', 'fire', 'schoolbus', 'stepvan', 'icecream', 'rv', 'semi',
   'stake', 'dump', 'mixer', 'bucket', 'rollback', 'shuttle', 'partybus']);
 const FARM = new Set(['tractor', 'combine']);
-const STOCK_TUCK = { sports: 0.08, supercar: 0.13 };
 const SHELL = /^(body|cabin|door[LR]2?|hood|trunk|bumpF|bumpR|roof|bed|box|cargo|tank|hull|deck)$/;
 
 // ---- reading ----
@@ -216,7 +215,6 @@ function scanCar(F, ni, key, wheelT) {
       let sx = r / WHEEL_R, sw = BIKE.has(key) ? 0.4 : KART.has(key) ? sx * 2.2 : BIG.has(key) ? sx * 0.95 : FARM.has(key) ? sx * (p[1] > 0.7 ? 0.85 : 0.8) : sx;
       let R = wheelT.R * sx, hw = wheelT.hw * sw;
       if (key === 'monster') { sx *= 2.3; sw *= MON_W; R = wheelT.R * sx; hw = wheelT.hw * sw; c = [p[0] * MON_X, 0.95, p[2]]; r = R; }
-      const tk = STOCK_TUCK[key]; if (tk) { R -= tk / 2; c[1] -= tk / 2; }
       wheels.push({ nm, c, R, hw, front: nm.includes('F') });
     }
     // the bump stop as animateWheels has it: min(3 cm, the arch room), the room as carmodel.js underside() works it out
