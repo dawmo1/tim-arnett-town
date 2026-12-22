@@ -14,13 +14,13 @@ import { setQuiet, subVersion } from './matrices.js';
 
 export const KEYS = ['sedan', 'sports', 'truck', 'van', 'bike', 'scooter', 'police', 'bus', 'boat', 'heli', 'hatch', 'suv', 'pickup', 'minivan',
   'muscle', 'convertible', 'limo', 'monster', 'taxi', 'garbage', 'tow', 'ambulance', 'fire'];
-const SECOND = { police: 0xf2f2f0, truck: 0xf2f2f0, ambulance: 0xf4f4f4, garbage: 0x2e7d32, bus: 0xf2f2f0, boat: 0xf4f4f4, heli: 0xf4f4f4, fire: 0xd8d8d8 };
+const SECOND = { police: 0xdcdcd8, truck: 0xdcdcd8, ambulance: 0xdededc, garbage: 0x2e7d32, bus: 0xdcdcd8, boat: 0xdededc, heli: 0xdededc, fire: 0xd8d8d8 };
 // The types added in the 2026-12-08 overhaul (TYPES 28 on) live in a second file, assets/src/cars2.py -> cars2.glb,
 // with the same parts contract (and cars.glb's shared wheel).
 KEYS.length = 28;
 KEYS.push('compact', 'coupe', 'wagon', 'luxury', 'supercar', 'classic', 'landyacht', 'offroad', 'lifted', 'dually', 'policesuv', 'interceptor',
   'sheriff', 'hearse', 'schoolbus', 'stepvan', 'icecream', 'rv', 'semi', 'tractor', 'combine', 'atv', 'dirtbike', 'golfcart', 'jetski', 'pontoon');
-Object.assign(SECOND, { policesuv: 0xf2f2f0, interceptor: 0xf2f2f0, sheriff: 0xf2f2f0, rv: 0xf4f2ec, schoolbus: 0x1c1d20, golfcart: 0xf2f2f0, pontoon: 0xf2f2f0, jetski: 0xf2f2f0, icecream: 0xf7f3ea, compact: 0xf2f2f0, classic: 0xf2efe6, tractor: 0xf2f2f0, combine: 0xf2f2f0 });
+Object.assign(SECOND, { policesuv: 0xdcdcd8, interceptor: 0xdcdcd8, sheriff: 0xdcdcd8, rv: 0xdedbd2, schoolbus: 0x1c1d20, golfcart: 0xdcdcd8, pontoon: 0xdcdcd8, jetski: 0xdcdcd8, icecream: 0xe0dbd0, compact: 0xdcdcd8, classic: 0xdad6ca, tractor: 0xdcdcd8, combine: 0xdcdcd8 });
 // liveries that don't take the car's colour: black-and-white police, the county's green, school bus yellow, the parcel van's brown
 const FIXED = { police: 0x15171b, policesuv: 0x15171b, interceptor: 0x15171b, sheriff: 0x284a2c, schoolbus: 0xf0b21a, stepvan: 0x5a3b22 };
 // The 0.8.00 "cars and people" types (TYPES 54 on) live in a third file, assets/src/cars3.py -> cars3.glb, loaded after the
@@ -30,9 +30,9 @@ KEYS.push('hothatch', 'sedan90', 'beater', 'compsedan', 'evsedan', 'crossover', 
   'muscle70', 'pony', 'gt', 'vroadster', 'rally', 'drift', 'lowrider', 'donk', 'keitruck', 'farmtruck', 'stake', 'dump', 'mixer', 'bucket', 'rollback',
   'shuttle', 'partybus', 'gokart', 'cruiser', 'sportbike');
 // second colours: a primer door and roof on the rust bucket, the cream vinyl top, the '70s stripes, white work bodies
-Object.assign(SECOND, { beater: 0x8b8d88, lowrider: 0xf2efe6, muscle70: 0x111214, dump: 0x3a3d40, mixer: 0xf2f2f0, bucket: 0xf2f2f0, rollback: 0x2b2e33,
-  shuttle: 0xf2f2f0, partybus: 0xf2f2f0, gokart: 0xf2f2f0, sportbike: 0x15171b, stake: 0x2b2e33, cargovan: 0xf2f2f0, workvan: 0xf2f2f0 });
-FIXED.shuttle = 0xf2f2f0; // airport shuttles are white
+Object.assign(SECOND, { beater: 0x8b8d88, lowrider: 0xdad6ca, muscle70: 0x111214, dump: 0x3a3d40, mixer: 0xdcdcd8, bucket: 0xdcdcd8, rollback: 0x2b2e33,
+  shuttle: 0xdcdcd8, partybus: 0xdcdcd8, gokart: 0xdcdcd8, sportbike: 0x15171b, stake: 0x2b2e33, cargovan: 0xdcdcd8, workvan: 0xdcdcd8 });
+FIXED.shuttle = 0xdcdcd8; // airport shuttles are white
 // Big Muddy Defense Surplus's trucks and transport helicopter (TYPES 86 on) live in a fourth file, assets/src/cars4.py ->
 // cars4.glb, loaded late like cars3. Matte paint (the surplus site's finishes recolour it), dark steel wheels.
 KEYS.length = 86;
@@ -301,13 +301,16 @@ const STOCK = {
   caliper: () => envd(new THREE.MeshStandardMaterial({ color: 0x4a4b4f, roughness: 0.45, metalness: 0.5 })),
   interior: () => envd(new THREE.MeshStandardMaterial({ color: 0x4b4743, roughness: 0.8, metalness: 0, envMapIntensity: 0.5 })),
   lamp_amber: () => envd(new THREE.MeshStandardMaterial({ color: 0xe0650a, roughness: 0.12, metalness: 0.3, envMapIntensity: 1.3 })),
+  steel: () => envd(new THREE.MeshStandardMaterial({ color: 0xa9adb2, roughness: 0.42, metalness: 0.55, envMapIntensity: 1.0 })), // brushed aluminium and galvanised steel
+  implement: () => envd(new THREE.MeshStandardMaterial({ color: 0xf2c21a, roughness: 0.4, metalness: 0.05, envMapIntensity: 0.9 })), // machinery yellow
+  rubber: () => stockMaterial('tire'),
   under: () => new THREE.MeshBasicMaterial({ color: 0x060606 }),
 };
 const stockMats = new Map();
 // the game's material for a file material name (null: keep the file's)
 export function stockMaterial(name) {
   if (!STOCK[name]) return null;
-  let m = stockMats.get(name); if (!m) { stockMats.set(name, (m = STOCK[name]())); m.name = name; }
+  let m = stockMats.get(name); if (!m) { stockMats.set(name, (m = STOCK[name]())); m.name = m.name || name; }
   return m;
 }
 // adds aCar (see paintShader) to every mesh of a model, once per geometry: the vertex in the model root's space
@@ -517,7 +520,6 @@ function decals3() {
   return decal3Tex;
 }
 const DECAL3 = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.1, alphaTest: 0.5 });
-const IMPLEMENT = new THREE.MeshStandardMaterial({ color: 0xf2c21a, roughness: 0.45, metalness: 0.2 });
 const MIL_RIM = new THREE.MeshStandardMaterial({ color: 0x2c2f26, roughness: 0.7, metalness: 0.25 }); // military steel wheels
 // the military vehicles' stock paint: matte (one cached material per colour)
 const milPaints = new Map();
@@ -935,7 +937,7 @@ export function buildCarMesh(ti, color, opts = {}) {
   const parts = { model: true, wheels: [], seats: {}, lamps: { head: [], tail: [] }, exhaust: [], meshes: [], lampMeshes: [], glass: [], key, parts: {} };
   const glassMat = GLASS; // replaced by a per-car copy the first time it cracks
   parts.glassMat = glassMat;
-  const p1 = MIL_KEYS.has(key) ? milPaint(color) : paintMaterial(color, dirt), p2 = paintMaterial(SECOND[key] ?? 0xf2f2f0, dirt);
+  const p1 = MIL_KEYS.has(key) ? milPaint(color) : paintMaterial(color, dirt), p2 = paintMaterial(SECOND[key] ?? 0xdcdcd8, dirt);
   for (const c of [...root.children]) {
     const part = c.name.split('__')[1] || c.name;
     if (!c.isMesh && !c.isGroup && c.children.length === 0) {
@@ -1035,7 +1037,7 @@ function makeWheel(src, p, part, key) {
   w.userData.r = r;
   spin.traverse((m) => { if (!m.isMesh) return; const n = m.material?.name; m.castShadow = !SHADOWLESS.has(n); const sm = stockMaterial(n); if (sm) m.material = sm; twoSided(m.material, n); }); // the tyre's shadow covers the rim
   if (cal) { const sm = stockMaterial('caliper'); if (sm) cal.material = sm; }
-  if (FARM_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = IMPLEMENT; }); // Doe yellow wheels
+  if (FARM_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = stockMaterial('implement'); }); // Doe yellow wheels
   if (MIL_KEYS.has(key)) spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = MIL_RIM; });
   if (CHROME_RIMS.has(key)) { const ch = stockMaterial('chrome'); spin.traverse((m) => { if (m.isMesh && m.material?.name === 'rim') m.material = ch; }); }
   return w;

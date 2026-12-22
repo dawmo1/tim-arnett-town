@@ -18,7 +18,7 @@
 # Blender axes: Z up, the car faces -Y, its left side is +X. Lengths in metres.
 # Material names the game recognises: paint, paint2 (second colour), glass, trim, chrome, lamp_head,
 # lamp_tail, lamp_rev (reverse lamps), lamp_drl (daytime running lights), lamp_amber, interior, tire, rim, disc,
-# caliper, plate, decal. carmodel.js swaps each for its own game material.
+# caliper, steel, implement (yellow machinery), plate, decal. carmodel.js swaps each for its own game material.
 import math, os
 exec(open(os.environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/') + 'assets/src/tat.py').read(), globals())
 from mathutils import Vector, Matrix
@@ -46,6 +46,8 @@ def make_mats():
         'caliper': mat('caliper', (0.16, 0.16, 0.17), 0.5, 0.3),
         'plate': mat('plate', (0.95, 0.95, 0.95), 0.5),
         'decal': mat('decal', (1, 1, 1), 0.4),
+        'steel': mat('steel', (0.55, 0.56, 0.58), 0.45, 0.6),
+        'implement': mat('implement', (0.95, 0.72, 0.05), 0.45, 0.1),
     })
 
 
@@ -74,14 +76,34 @@ def curve(keys, t):
 # ---------------------------------------------------------------- mesh accumulator
 class Mesh:
     """Collects verts and faces, each face tagged with a material and a part name."""
-    def __init__(s):
+    def __init__(s, lo=False):
+        s.lo = lo  # the far model: the primitives below stay plain
         s.v, s.f, s.m, s.p, s.uv = [], [], [], [], []
         s.tw, s.sym = [], False  # faces the game mirrors to the other side when it loads the model (only the left ones are stored)
+        s.nix = {}
         s.vn = {}  # corner -> its true normal, where the builder knows it (carbody.py): the rest are smoothed from the faces
 
     def vert(s, p):
         s.v.append((p[0], p[1], p[2]))
         return len(s.v) - 1
+
+    def nface(s, vs, m, part, uv=None):
+        """a face from (point, true normal) corners, turned to face the way its normals do"""
+        P = [Vector(p) for p, _ in vs]
+        g = Vector()
+        for i in range(1, len(P) - 1):
+            g += (P[i] - P[0]).cross(P[i + 1] - P[0])
+        if g.dot(sum((Vector(n) for _, n in vs), Vector())) < 0:
+            vs, uv = vs[::-1], uv[::-1] if uv else None
+        ix = []
+        for p, n in vs:
+            k = (round(p[0], 5), round(p[1], 5), round(p[2], 5), round(n[0], 3), round(n[1], 3), round(n[2], 3))
+            i = s.nix.get(k)
+            if i is None:
+                i = s.nix[k] = s.vert(p)
+                s.vn[i] = Vector(n)
+            ix.append(i)
+        s.face(ix, m, part, uv)
 
     def sides(s):
         """`for sx in M.sides()`: what's built for the left side (sx = 1) is mirrored for the right"""
@@ -179,20 +201,30 @@ def xf(p, c, R):
 
 def rbox(M, c, size, R, m, part, seg=(6, 4), e=0.35, front_m=None):
     """rounded box (superellipsoid): size = (sx, sy, sz) along (r, u, n). front_m paints the +n face."""
+    big = max(size)
+    if not M.lo:  # enough steps for the edges to read as round
+        seg = (max(seg[0], 4 if big > 0.12 else 3), max(seg[1], 3 if big > 0.12 else 2))
     nu, nv = seg[0] * 2, seg[1] * 2
     sx, sy, sz = size[0] / 2, size[1] / 2, size[2] / 2
     sgn = lambda a: (1 if a >= 0 else -1)
-    pw = lambda a, k: sgn(a) * abs(a) ** k
+    pw = lambda a, k: sgn(a) * abs(a) ** k if abs(a) > 1e-9 else 0.0
     ring = []
     for j in range(nv + 1):
         v = -math.pi / 2 + math.pi * j / nv
         row = []
         for i in range(nu):
             u = -math.pi + 2 * math.pi * i / nu
-            x = pw(math.cos(v), e) * pw(math.cos(u), e) * sx
-            z = pw(math.cos(v), e) * pw(math.sin(u), e) * sz
-            y = pw(math.sin(v), e) * sy
-            row.append(M.vert(xf((x, y, z), c, R)))
+            cv, sv, cu, su = math.cos(v), math.sin(v), math.cos(u), math.sin(u)
+            p = (pw(cv, e) * pw(cu, e) * sx, pw(sv, e) * sy, pw(cv, e) * pw(su, e) * sz)
+            k = 2 - e
+            n = Vector((pw(cv, k) * pw(cu, k) / sx, pw(sv, k) / sy, pw(cv, k) * pw(su, k) / sz))
+            i_ = M.vert(xf(p, c, R))
+            if not M.lo and n.length > 1e-9:
+                n.normalize()
+                M.vn[i_] = (R[0] * n.x + R[1] * n.y + R[2] * n.z).normalized()
+            row.append(i_)
+        if j in (0, nv):  # the poles are one corner
+            row = [row[0]] * nu
         ring.append(row)
     for j in range(nv):
         for i in range(nu):
@@ -206,8 +238,68 @@ def rbox(M, c, size, R, m, part, seg=(6, 4), e=0.35, front_m=None):
             M.quad(ring[j][i], ring[j + 1][i], ring[j + 1][i2], ring[j][i2], mm, part)
 
 
+def chamfer(M, c, size, R, m, part, b, mats=None):
+    """a box with its edges taken off: flat faces keep flat normals and the narrow bevels turn between them, so an edge
+    catches the light like a rounded one for 44 triangles"""
+    h = [size[0] / 2, size[1] / 2, size[2] / 2]
+    b = min(b, min(h) * 0.6)
+    names = ('r', 'u', 'n')
+    P = lambda s_, a: xf(tuple(s_[k] * (h[k] - (0 if k == a else b)) for k in range(3)), c, R)
+    N = lambda s_, a: R[a] * s_[a]
+    get = lambda a, sg: (mats or {}).get(('+' if sg > 0 else '-') + names[a], m)
+    for a in range(3):
+        q, w = [k for k in range(3) if k != a]
+        for sg in (-1, 1):
+            f = []
+            for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                s_ = [0, 0, 0]
+                s_[a], s_[q], s_[w] = sg, x, y
+                f.append((P(s_, a), N(s_, a)))
+            if get(a, sg):
+                M.nface(f, get(a, sg), part)
+        for x in (-1, 1):  # the four edges running along a
+            for y in (-1, 1):
+                f = []
+                for sg, k in ((-1, q), (1, q), (1, w), (-1, w)):
+                    s_ = [0, 0, 0]
+                    s_[a], s_[q], s_[w] = sg, x, y
+                    f.append((P(s_, k), N(s_, k)))
+                if get(q, x) and get(w, y):
+                    M.nface(f, m, part)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            for z in (-1, 1):
+                if get(0, x) and get(1, y) and get(2, z):
+                    M.nface([(P((x, y, z), k), N((x, y, z), k)) for k in range(3)], m, part)
+
+
+def lens(M, c, size, R, m, part):
+    """a lamp: a dark bezel with a domed lens in it"""
+    w, h, d = size
+    c = Vector(c)
+    b = min(0.012, min(w, h) * 0.22)
+    chamfer(M, c, (w + b * 1.6, h + b * 1.6, d), R, 'trim', part, b * 0.5)
+    rx, ry, o = w / 2 - b * 0.3, h / 2 - b * 0.3, min(0.012, min(w, h) * 0.2)
+    q = rounded([(-rx, -ry), (rx, -ry), (rx, ry), (-rx, ry)], min(rx, ry) * 0.35, 2)
+    z0 = c + R[2] * d / 2
+    A = [(z0 + R[0] * x + R[1] * y + R[2] * -0.002, (R[0] * x / rx + R[1] * y / ry).normalized()) for x, y in q]
+    B = [(z0 + R[0] * x * 0.95 + R[1] * y * 0.93 + R[2] * o * 0.75, (R[0] * x / rx + R[1] * y / ry + R[2] * 1.6).normalized()) for x, y in q]
+    n = len(q)
+    top = (z0 + R[2] * o, R[2])
+    for k in range(n):
+        j = (k + 1) % n
+        M.nface([A[k], A[j], B[j], B[k]], m, part)
+        M.nface([B[k], B[j], top], m, part)
+
+
 def box(M, c, size, R, m, part, mats=None):
-    """plain box; mats optional dict face->material for '+n' '-n' '+r' '-r' '+u' '-u'"""
+    """a box with its edges eased (lamp materials: a lens in a bezel); mats optional dict face->material for '+n' '-n' '+r' '-r' '+u' '-u'"""
+    size = [abs(x) for x in size]
+    if not M.lo:
+        if m.startswith('lamp_') and not mats and min(size[0], size[1]) > 0.02:
+            return lens(M, c, size, R, m, part)
+        if min(size) > 0.004:
+            return chamfer(M, c, size, R, m, part, min(0.012, min(size) * 0.28), mats)
     sx, sy, sz = size[0] / 2, size[1] / 2, size[2] / 2
     P = [M.vert(xf((x * sx, y * sy, z * sz), c, R)) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
     idx = lambda x, y, z: P[(x > 0) * 4 + (y > 0) * 2 + (z > 0)]
@@ -221,11 +313,35 @@ def box(M, c, size, R, m, part, mats=None):
         M.face([idx(*p) for p in f], mm, part)
 
 
+def round_n(r, n):
+    """sides for a round thing of radius r (its normals are true, so few are enough up close)"""
+    return max(n, 7 if r < 0.02 else 10 if r < 0.05 else 14 if r < 0.12 else 20)
+
+
 def cyl(M, p0, p1, r, n, m, part, caps=True, r1=None, cap_m=None):
     p0, p1 = Vector(p0), Vector(p1)
     ax = (p1 - p0)
     R = frame_from(ax)
     r1 = r if r1 is None else r1
+    if not M.lo:
+        n = round_n(max(r, r1), n)
+        d = [R[0] * math.cos(2 * math.pi * i / n) + R[1] * math.sin(2 * math.pi * i / n) for i in range(n)]
+        t = R[2] * ((r - r1) / max(1e-6, ax.length))
+        N = [(x + t).normalized() for x in d]
+        b = min(0.006, max(r, r1) * 0.2, ax.length * 0.2) if caps else 0
+        rows = [(p0 + R[2] * b, r, 0), (p1 - R[2] * b, r1, 0)]
+        for i in range(n):
+            j = (i + 1) % n
+            M.nface([(rows[0][0] + d[i] * r, N[i]), (rows[0][0] + d[j] * r, N[j]), (rows[1][0] + d[j] * r1, N[j]), (rows[1][0] + d[i] * r1, N[i])], m, part)
+            if caps:
+                for (q, rr, _), e, sg in ((rows[0], p0, -1), (rows[1], p1, 1)):
+                    if rr > b * 1.5:
+                        M.nface([(q + d[i] * rr, N[i]), (q + d[j] * rr, N[j]), (e + d[j] * (rr - b), R[2] * sg), (e + d[i] * (rr - b), R[2] * sg)], m, part)
+        if caps:
+            for rr, e, sg in ((r, p0, -1), (r1, p1, 1)):
+                if rr > b * 1.5:
+                    M.nface([(e + x * (rr - b), R[2] * sg) for x in d], cap_m or m, part)
+        return
     a = [M.vert(p0 + R[0] * math.cos(2 * math.pi * i / n) * r + R[1] * math.sin(2 * math.pi * i / n) * r) for i in range(n)]
     b = [M.vert(p1 + R[0] * math.cos(2 * math.pi * i / n) * r1 + R[1] * math.sin(2 * math.pi * i / n) * r1) for i in range(n)]
     for i in range(n):
@@ -237,19 +353,53 @@ def cyl(M, p0, p1, r, n, m, part, caps=True, r1=None, cap_m=None):
 
 
 def tube(M, pts, r, n, m, part, closed=False):
-    """sweep a circle of radius r along pts"""
+    """sweep a circle of radius r along pts (its corners rounded off, up close)"""
+    pts = [Vector(p) for p in pts]
+    if not M.lo:
+        n = round_n(r, n)
+        out, N = [], len(pts)
+        for i, p in enumerate(pts):
+            if not closed and i in (0, N - 1):
+                out.append(p)
+                continue
+            a, b = pts[i - 1] - p, pts[(i + 1) % N] - p
+            if a.length < 1e-6 or b.length < 1e-6 or a.normalized().dot(b.normalized()) < -0.94:
+                out.append(p)
+                continue
+            q = min(a.length * 0.45, b.length * 0.45, r * 5)
+            A, B = p + a.normalized() * q, p + b.normalized() * q
+            for k in range(4):
+                u = k / 3
+                out.append(A * (1 - u) ** 2 + p * 2 * u * (1 - u) + B * u * u)
+        pts = out
     rings = []
     N = len(pts)
+    ref = None
     for i, p in enumerate(pts):
-        p = Vector(p)
-        a = Vector(pts[(i + 1) % N] if closed or i + 1 < N else pts[i]) - Vector(pts[i - 1] if closed or i > 0 else pts[i])
-        R = frame_from(a)
-        rings.append([M.vert(p + R[0] * math.cos(2 * math.pi * k / n) * r + R[1] * math.sin(2 * math.pi * k / n) * r) for k in range(n)])
+        a = pts[(i + 1) % N] - (pts[i - 1] if closed or i > 0 else p) if closed or i + 1 < N else p - pts[i - 1]
+        a.normalize()
+        # carry the frame along, so the skin doesn't twist where the line turns
+        r_ = frame_from(a)[0] if ref is None else (ref - a * ref.dot(a)).normalized()
+        ref = r_
+        u_ = a.cross(r_)
+        d = [r_ * math.cos(2 * math.pi * k / n) + u_ * math.sin(2 * math.pi * k / n) for k in range(n)]
+        ring = [M.vert(p + x * r) for x in d]
+        if not M.lo:
+            for j, x in zip(ring, d):
+                M.vn[j] = x
+        rings.append(ring)
     for i in range(N if closed else N - 1):
         A, B = rings[i], rings[(i + 1) % N]
+        o = 0
+        if closed and i == N - 1:  # meet the first ring where it stands
+            o = min(range(n), key=lambda q: (Vector(M.v[A[0]]) - Vector(M.v[B[q]])).length)
         for k in range(n):
             k2 = (k + 1) % n
-            M.quad(A[k], A[k2], B[k2], B[k], m, part)
+            M.quad(A[k], A[k2], B[(k2 + o) % n], B[(k + o) % n], m, part)
+    if not M.lo and not closed and r > 0.006:
+        for ring, p, sg in ((rings[0], pts[0] - pts[1], 1), (rings[-1], pts[-1] - pts[-2], 1)):
+            nn = p.normalized()
+            M.nface([(Vector(M.v[i]), nn) for i in ring], m, part)
 
 
 def lathe(M, prof, n, m, part, c=(0, 0, 0), mats=None, phase=0.0):
@@ -1522,7 +1672,7 @@ def clone_car(key, src, S=None):
             link(o)
             o.parent = e
     if S and S.get('extra'):
-        Mh, Ml = Mesh(), Mesh()
+        Mh, Ml = Mesh(), Mesh(True)
         for M, lo in ((Mh, False), (Ml, True)):
             S['extra'](M, S, None, lo)
         assemble(key, root, Mh, Ml, S)
@@ -1553,7 +1703,7 @@ def build_car(key, S, trim=True):
             BUILT.pop(S['share'], None)
         return r
     S['_trimmed'] = (0.0, 0.0)  # the body's own surfaces end exactly at its length
-    Mh, Ml = Mesh(), Mesh()
+    Mh, Ml = Mesh(), Mesh(True)
     S['_exh'] = []
     lamps = build_shell(Mh, S, False)
     build_shell(Ml, S, True)
@@ -1994,9 +2144,43 @@ spec('van', **base_spec(5.69, 2.01, 2.08, 3.43, 0.92, 0.37, 1.73,
 
 # ---------------------------------------------------------------- trucks: a lofted cab + a body on a chassis
 def slab(M, x0, x1, y0, y1, z0, z1, m, part, r=0.0, seg=2, caps=(True, True), mats=None):
-    """box from y0 to y1 with rounded vertical/horizontal edges of radius r (cross-section in x/z)"""
+    """box from y0 to y1 with rounded vertical/horizontal edges of radius r (cross-section in x/z); its ends eased"""
     hw = (x1 - x0) / 2
     cx = (x0 + x1) / 2
+    mt = mats or {}
+    if not M.lo:
+        if r <= 0:
+            fm = {'-n': mt.get('front', m), '+n': mt.get('rear', m), '-u': mt.get('bottom', m), '+u': mt.get('top', m)}
+            if not caps[0]:
+                fm['-n'] = None
+            if not caps[1]:
+                fm['+n'] = None
+            return chamfer(M, (cx, (y0 + y1) / 2, (z0 + z1) / 2), (abs(x1 - x0), abs(z1 - z0), abs(y1 - y0)), (Vector((1, 0, 0)), Vector((0, 0, 1)), Vector((0, 1, 0))), m, part, min(0.014, 0.25 * min(abs(x1 - x0), abs(z1 - z0))), fm)
+        seg = max(seg, 2 if r < 0.05 else 4)
+        S_ = []
+        for (ccx, ccz, a0) in ((x1 - r, z0 + r, -90), (x1 - r, z1 - r, 0), (x0 + r, z1 - r, 90), (x0 + r, z0 + r, 180)):
+            for k in range(seg + 1):
+                a = math.radians(a0 + 90 * k / seg)
+                S_.append((ccx, ccz, Vector((math.cos(a), 0, math.sin(a)))))
+        b = min(r * 0.5, 0.03)
+        ring = lambda y, q: [Vector((x, y, z)) + n * (r - q) for x, z, n in S_]
+        ya, yb = y0 + (b if caps[0] else 0), y1 - (b if caps[1] else 0)
+        A, B, N = ring(ya, 0), ring(yb, 0), [n for _, _, n in S_]
+        n = len(S_)
+        for k in range(n):
+            j = (k + 1) % n
+            zm, flat = (A[k].z + A[j].z) / 2, (k + 1) % (seg + 1) == 0
+            mm = mt.get('bottom', m) if zm < z0 + 0.01 and flat else mt.get('top', m) if zm > z1 - 0.01 and flat else m
+            M.nface([(A[k], N[k]), (B[k], N[k]), (B[j], N[j]), (A[j], N[j])], mm, part)
+        for on, y, yy, sg, R_, nm in ((caps[0], y0, ya, -1, A, 'front'), (caps[1], y1, yb, 1, B, 'rear')):
+            if not on:
+                continue
+            q, e = ring(y, b), Vector((0, sg, 0))
+            for k in range(n):
+                j = (k + 1) % n
+                M.nface([(R_[k], N[k]), (R_[j], N[j]), (q[j], e), (q[k], e)], m, part)
+            M.nface([(p, e) for p in q], mt.get(nm, m), part)
+        return
     pts = []
     if r <= 0:
         pts = [(x1, z0), (x1, z1), (x0, z1), (x0, z0)]
@@ -2025,8 +2209,20 @@ def slab(M, x0, x1, y0, y1, z0, z1, m, part, r=0.0, seg=2, caps=(True, True), ma
 
 
 def panel(M, c, R, w, h, m, part, uv=None):
-    """flat quad centred at c in the plane (R[0], R[1]), facing R[2]. uv box (u0, v0, u1, v1) reads left to right"""
+    """a quad centred at c in the plane (R[0], R[1]), facing R[2]. uv box (u0, v0, u1, v1) reads left to right. Up close a
+    painted, chrome or dark one is a thin plate with eased edges, standing on what's behind it"""
     c = Vector(c)
+    if not M.lo and not uv and m not in ('glass', 'plate') and not m.startswith(('decal', 'lamp_')):
+        b = min(0.004, min(w, h) * 0.2)
+        A = [c + R[0] * a * w / 2 + R[1] * q * h / 2 for (a, q) in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        T = [c + R[0] * a * (w / 2 - b) + R[1] * q * (h / 2 - b) + R[2] * b for (a, q) in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        sd = (R[1] * -1, R[0], R[1], R[0] * -1)
+        for k in range(4):
+            j = (k + 1) % 4
+            M.nface([(A[k] - R[2] * 0.012, sd[k]), (A[j] - R[2] * 0.012, sd[k]), (A[j], sd[k]), (A[k], sd[k])], m, part)
+            M.nface([(A[k], sd[k]), (A[j], sd[k]), (T[j], R[2]), (T[k], R[2])], m, part)
+        M.nface([(p, R[2]) for p in T], m, part)
+        return
     vs = [M.vert(c + R[0] * a * w / 2 + R[1] * b * h / 2) for (a, b) in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     uvs = None
     if uv:
@@ -2041,19 +2237,53 @@ RB = (Vector((-1, 0, 0)), Vector((0, 0, 1)), Vector((0, 1, 0)))  # facing back (
 RU = (Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))  # facing up
 
 
-def chassis(M, S, y0, y1, lo, fuel=True):
-    """frame rails, fuel tank, mud flaps, rear bumper bar"""
+def chassis(M, S, y0, y1, lo, fuel=True, air=True):
+    """what a truck body stands on: C-channel rails on cross members, leaf springs, axle and prop shaft, tank, mud flaps,
+    air tanks and the rear bumper bar"""
     zr = S.get('frame_z', 0.85)
-    for sx in (1, -1):
-        slab(M, sx * 0.43 - 0.05, sx * 0.43 + 0.05, y0, y1, zr - 0.12, zr + 0.12, 'trim', 'cargo')
     if lo:
+        for sx in (1, -1):
+            slab(M, sx * 0.43 - 0.05, sx * 0.43 + 0.05, y0, y1, zr - 0.12, zr + 0.12, 'trim', 'cargo')
         return
+    for sx in M.sides():
+        slab(M, 0.42, 0.435, y0, y1, zr - 0.12, zr + 0.12, 'trim', 'cargo')
+        for z in (zr - 0.112, zr + 0.112):
+            slab(M, 0.35, 0.43, y0, y1, z - 0.008, z + 0.008, 'trim', 'cargo')
+    n = max(2, int((y1 - y0) / 0.9))
+    for k in range(n + 1):
+        y = lerp(y0 + 0.08, y1 - 0.12, k / n)
+        slab(M, -0.42, 0.42, y - 0.035, y + 0.035, zr - 0.09, zr + 0.09, 'trim', 'cargo')
+    r, W = S['r'], S['W']
+    ry = S.get('_ry')  # the rear axle (cab_truck works it out)
+    if ry is not None:
+        for ya in ([ry] if not S.get('tandem') else [ry - S['tandem'] / 2, ry + S['tandem'] / 2]):
+            cyl(M, (-S['track'] / 2 + 0.2, ya, r), (S['track'] / 2 - 0.2, ya, r), 0.07, 10, 'trim', 'cargo')
+            rbox(M, (0, ya, r), (0.36, 0.34, 0.36), RU, 'trim', 'cargo', seg=(4, 4), e=0.75)
+            for sx in M.sides():
+                for k in range(4):  # the leaves of the spring
+                    a = 0.62 - k * 0.13
+                    tube(M, [(0.48, ya - a, r + 0.19 - k * 0.022), (0.48, ya, r + 0.09 - k * 0.022), (0.48, ya + a, r + 0.19 - k * 0.022)], 0.012, 6, 'steel' if 'steel' in MAT else 'trim', 'cargo')
+                cyl(M, (0.5, ya + 0.12, r + 0.02), (0.44, ya + 0.2, zr + 0.02), 0.035, 8, 'trim', 'cargo')
+        tube(M, [(0, y0, zr - 0.05), (0, ry - (S.get('tandem') or 0) / 2 - 0.15, r + 0.02)], 0.05, 10, 'trim', 'cargo')
     if fuel:
-        yt = y0 + 0.6
-        cyl(M, (S['W'] / 2 - 0.35, yt, zr - 0.15), (S['W'] / 2 - 0.35, yt + 0.8, zr - 0.15), 0.25, 10, 'chrome', 'cargo')
-    for sx in (1, -1):
-        box(M, (sx * (S['track'] / 2), y1 - 0.25, 0.45), (0.5, 0.02, 0.6), RB, 'trim', 'cargo')
-    slab(M, -S['W'] / 2 + 0.1, S['W'] / 2 - 0.1, y1 - 0.05, y1 + 0.08, 0.5, 0.65, 'trim', 'cargo', r=0.02, seg=1)
+        yt = y0 + 0.62
+        x = W / 2 - 0.33
+        cyl(M, (x, yt, zr - 0.15), (x, yt + 0.85, zr - 0.15), 0.26, 24, 'chrome', 'cargo')
+        for k in (0.16, 0.69):  # straps, and the filler cap
+            cyl(M, (x, yt + k - 0.025, zr - 0.15), (x, yt + k + 0.025, zr - 0.15), 0.268, 24, 'trim', 'cargo', caps=False)
+        cyl(M, (x + 0.1, yt + 0.4, zr + 0.06), (x + 0.13, yt + 0.4, zr + 0.14), 0.045, 12, 'trim', 'cargo')
+        slab(M, x - 0.1, x + 0.24, yt + 0.02, yt + 0.83, zr - 0.44, zr - 0.41, 'chrome', 'cargo')
+    if air:
+        for k in range(2):
+            cyl(M, (-W / 2 + 0.3, y0 + 0.62, zr - 0.03 - k * 0.23), (-W / 2 + 0.3, y0 + 1.3, zr - 0.03 - k * 0.23), 0.1, 14, 'trim', 'cargo')
+        rbox(M, (-W / 2 + 0.3, y0 + 1.62, zr - 0.12), (0.34, 0.34, 0.42), RU, 'trim', 'cargo', seg=(4, 3), e=0.25)
+    for sx in M.sides():
+        x = S['track'] / 2 - (0.12 if S.get('duals') else 0)
+        w = 0.56 if S.get('duals') else 0.34
+        box(M, (x, min(y1 - 0.22, (ry + r + 0.22 + (S.get('tandem') or 0) / 2) if ry is not None else 1e9), 0.44), (w, 0.62, 0.014), RB, 'tire', 'cargo')
+    slab(M, -W / 2 + 0.12, W / 2 - 0.12, y1 - 0.05, y1 + 0.07, 0.5, 0.64, 'trim', 'cargo', r=0.025, seg=2)
+    for sx in M.sides():
+        slab(M, 0.36, 0.42, y1 - 0.12, y1 - 0.02, 0.56, zr - 0.05, 'trim', 'cargo')
 
 
 def side_markers(M, x, ys, z, part, m='lamp_amber', sx=(1, -1)):
@@ -2066,13 +2296,14 @@ def cab_truck(key, S, total, kind):
     """cab built by the car loft, shifted to the front of a longer vehicle; the body behind it is 'cargo'"""
     L0, fo0 = S['L'], S['fo']
     trim_ends(S, rear=False)  # the cab's tail is hidden in the body behind it
+    S['_ry'] = -total / 2 + fo0 + S['wb']
     root = build_car(key, S, trim=False)
     Df = S['_trimmed'][0] if S.get('_trimmed') else 0.0
     S['L'], S['fo'] = L0, fo0
     dy = -(total - S['L']) / 2 + Df / 2
     for c in root.children:
         c.location.y += dy
-    Mh, Ml = Mesh(), Mesh()
+    Mh, Ml = Mesh(), Mesh(True)
     yc = -total / 2 + S['L']  # back of the cab
     yR = total / 2
     lamps = {}
@@ -2102,249 +2333,12 @@ def cab_truck(key, S, total, kind):
     return root
 
 
-def box_body(M, S, total, yc, yR, lo):
-    """16 ft dry-freight box with a roll-up rear door"""
-    W = 2.44
-    y0 = yc + 0.12
-    chassis(M, S, yc - 0.3, yR - 0.05, lo)
-    slab(M, -W / 2, W / 2, y0, yR, 1.05, 3.35, 'paint2', 'cargo', r=0.04 if not lo else 0, seg=1, mats={'bottom': 'trim'})
-    if not lo:
-        # corner posts, top rails and the rear door frame
-        for sx in (1, -1):
-            slab(M, sx * W / 2 - 0.035, sx * W / 2 + 0.035, yR - 0.08, yR + 0.02, 1.05, 3.35, 'chrome', 'cargo')
-            slab(M, sx * W / 2 - 0.035, sx * W / 2 + 0.035, y0 - 0.02, y0 + 0.06, 1.05, 3.35, 'chrome', 'cargo')
-            slab(M, sx * (W / 2 + 0.008) - 0.012, sx * (W / 2 + 0.008) + 0.012, y0, yR, 3.28, 3.36, 'chrome', 'cargo', caps=(False, False))
-            slab(M, sx * (W / 2 + 0.008) - 0.012, sx * (W / 2 + 0.008) + 0.012, y0, yR, 1.03, 1.12, 'trim', 'cargo', caps=(False, False))
-        # roll-up door slats
-        for k in range(12):
-            z = 1.2 + k * 0.17
-            panel(M, (0, yR + 0.004, z), RB, W - 0.2, 0.012, 'trim', 'cargo')
-        box(M, (0, yR + 0.03, 1.22), (0.25, 0.04, 0.05), RB, 'chrome', 'cargo')
-        side_markers(M, W / 2 + 0.005, (y0 + 0.2,), 3.2, 'cargo')
-        side_markers(M, W / 2 + 0.005, (yR - 0.2,), 3.2, 'cargo', 'lamp_tail')
-        for x in (-0.3, 0, 0.3):
-            box(M, (x, yR + 0.004, 3.3), (0.1, 0.02, 0.04), RB, 'lamp_tail', 'cargo')
-        # tail lamps on the rear sill
-        for sx in (1, -1):
-            box(M, (sx * 0.95, yR + 0.03, 0.9), (0.3, 0.04, 0.12), RB, 'lamp_tail', 'cargo')
-            box(M, (sx * 0.62, yR + 0.03, 0.9), (0.14, 0.04, 0.12), RB, 'lamp_rev', 'cargo')
-        panel(M, (0, yR + 0.09, 0.73), RB, 0.305, 0.152, 'plate', 'cargo', uv=(0.0, 0.0, 0.5, 0.25))
-    return {'lamp_tail_L': (0.95, yR + 0.05, 0.9), 'lamp_tail_R': (-0.95, yR + 0.05, 0.9)}
-
-
-def garbage_body(M, S, total, yc, yR, lo):
-    """rear-loader refuse body: a tall hopper, then the packer tailgate with its loading opening"""
-    W = 2.48
-    y0 = yc + 0.1
-    yt = yR - 1.75  # tailgate seam
-    chassis(M, S, yc - 0.3, yR - 0.3, lo, fuel=False)
-    slab(M, -W / 2, W / 2, y0, yt, 1.0, 3.45, 'paint2', 'cargo', r=0.12 if not lo else 0, seg=2, mats={'bottom': 'trim'})
-    # tailgate: slopes back from the roof to the hopper lip
-    tg = [(yt, 1.0), (yt, 3.45), (yt + 0.9, 3.3), (yR, 2.0), (yR, 1.1), (yR - 0.3, 0.75), (yt + 0.2, 0.75)]
-    for sx in (1, -1):
-        vs = [M.vert((sx * (W / 2 - 0.02), y, z)) for y, z in tg]
-        M.face(vs if sx < 0 else vs[::-1], 'paint', 'cargo')
-    n = len(tg)
-    for k in range(n):
-        k2 = (k + 1) % n
-        a, b = tg[k], tg[k2]
-        q = [M.vert((W / 2 - 0.02, a[0], a[1])), M.vert((W / 2 - 0.02, b[0], b[1])), M.vert((-W / 2 + 0.02, b[0], b[1])), M.vert((-W / 2 + 0.02, a[0], a[1]))]
-        M.face(q, 'trim' if k == 4 else 'paint', 'cargo')
-    if not lo:
-        # hopper opening (dark) and the riding steps / grab bars
-        panel(M, (0, yR + 0.004, 1.55), RB, W - 0.3, 0.75, 'trim', 'cargo')
-        for sx in (1, -1):
-            box(M, (sx * (W / 2 - 0.25), yR + 0.2, 0.62), (0.45, 0.35, 0.04), RU, 'chrome', 'cargo')
-            tube(M, [(sx * (W / 2 + 0.03), yR - 0.4, 1.4), (sx * (W / 2 + 0.06), yR - 0.4, 2.2)], 0.02, 5, 'chrome', 'cargo')
-            # body ribs
-            for k in range(5):
-                y = y0 + 0.5 + k * (yt - y0 - 0.8) / 4
-                slab(M, sx * (W / 2) - 0.03, sx * (W / 2) + 0.03, y - 0.05, y + 0.05, 1.05, 3.4, 'paint2', 'cargo', caps=(False, False))
-            # hydraulic cylinder for the tailgate
-            cyl(M, (sx * (W / 2 + 0.06), yt - 0.4, 2.6), (sx * (W / 2 + 0.06), yt + 0.5, 3.2), 0.06, 8, 'chrome', 'cargo')
-        side_markers(M, W / 2 + 0.005, (y0 + 0.2, yt - 0.2), 3.3, 'cargo')
-        for sx in (1, -1):
-            box(M, (sx * (W / 2 - 0.15), yR + 0.02, 2.2), (0.18, 0.04, 0.3), RB, 'lamp_tail', 'cargo')
-            box(M, (sx * (W / 2 - 0.15), yR + 0.02, 2.55), (0.18, 0.04, 0.16), RB, 'lamp_amber', 'cargo')
-        # beacon on the cab roof
-        cyl(M, (0, yc - 0.6, S['cabin']['roof'] + 0.03), (0, yc - 0.6, S['cabin']['roof'] + 0.15), 0.08, 10, 'lamp_amber', 'cargo')
-    return {'lamp_tail_L': (W / 2 - 0.15, yR + 0.04, 2.2), 'lamp_tail_R': (-W / 2 + 0.15, yR + 0.04, 2.2)}
-
-
-def tow_body(M, S, total, yc, yR, lo):
-    """wrecker: side toolboxes, deck, hydraulic boom with hazard stripes and a wheel-lift"""
-    W = 2.36
-    y0 = yc + 0.12
-    chassis(M, S, yc - 0.3, yR - 0.1, lo, fuel=False)
-    for sx in (1, -1):
-        xa, xb = sorted((sx * W / 2, sx * (W / 2 - 0.5)))
-        slab(M, xa, xb, y0, yR - 0.35, 0.62, 1.45, 'paint', 'cargo', r=0.03 if not lo else 0, seg=1)
-        if not lo:
-            for k in range(3):
-                yy = y0 + 0.15 + k * (yR - 0.5 - y0) / 3
-                panel(M, (sx * (W / 2 + 0.003), yy + (yR - 0.5 - y0) / 6 - 0.05, 1.03), RX(sx), (yR - 0.5 - y0) / 3 - 0.1, 0.7, 'chrome', 'cargo')
-                box(M, (sx * (W / 2 + 0.012), yy + (yR - 0.5 - y0) / 6 - 0.05, 1.25), (0.14, 0.04, 0.02), RX(sx), 'trim', 'cargo')
-    slab(M, -W / 2 + 0.5, W / 2 - 0.5, y0, yR - 0.35, 1.0, 1.08, 'trim', 'cargo')
-    # boom: from the deck up and back
-    by0, by1 = y0 + 0.6, yR - 0.2
-    if lo:
-        box(M, (0, (by0 + by1) / 2, 1.75), (0.3, by1 - by0, 0.3), (Vector((1, 0, 0)), Vector((0, math.cos(0.25), math.sin(0.25))), Vector((0, -math.sin(0.25), math.cos(0.25)))), 'decal', 'cargo')
-    else:
-        bm = Mesh()
-        a = 0.28
-        Rb = (Vector((1, 0, 0)), Vector((0, math.cos(a), math.sin(a))), Vector((0, -math.sin(a), math.cos(a))))
-        c = Vector((0, (by0 + by1) / 2, 1.55))
-        Lb = by1 - by0 + 0.4
-        # four faces with hazard-stripe UVs (uv box 0.75, 0.25 - 1, 0.5)
-        for face_n, (ax, ay) in (('+r', (1, 0)), ('-r', (-1, 0)), ('+n', (0, 1)), ('-n', (0, -1))):
-            pass
-        hx, hz = 0.15, 0.15
-        corners = [(-hx, -hz), (hx, -hz), (hx, hz), (-hx, hz)]
-        ends = []
-        for s_ in (-1, 1):
-            ends.append([M.vert(c + Rb[0] * x + Rb[1] * s_ * Lb / 2 + Rb[2] * z) for x, z in corners])
-        for k in range(4):
-            k2 = (k + 1) % 4
-            uv = [(0.75, 0.25), (0.75, 0.5), (1.0, 0.5), (1.0, 0.25)]
-            M.face([ends[0][k], ends[1][k], ends[1][k2], ends[0][k2]][::-1], 'decal', 'cargo', uv[::-1])
-        M.face(ends[0], 'trim', 'cargo')
-        M.face(ends[1][::-1], 'trim', 'cargo')
-        cyl(M, (0, by0 + 0.3, 1.1), (0, by0 + 1.2, 1.6), 0.07, 8, 'chrome', 'cargo')
-        # cable and hook at the boom tip
-        tip = c + Rb[1] * Lb / 2 + Rb[2] * -0.1
-        cyl(M, tip, tip + Vector((0, 0.02, -0.7)), 0.01, 4, 'trim', 'cargo', caps=False)
-        rbox(M, tip + Vector((0, 0.02, -0.76)), (0.08, 0.12, 0.04), RF, 'chrome', 'cargo', seg=(2, 2))
-        # wheel-lift underneath at the back
-        slab(M, -0.08, 0.08, yR - 0.5, yR + 0.3, 0.45, 0.6, 'trim', 'cargo')
-        slab(M, -0.9, 0.9, yR + 0.25, yR + 0.4, 0.4, 0.55, 'decal', 'cargo')
-        for sx in (1, -1):
-            box(M, (sx * 0.95, yR - 0.33, 0.9), (0.26, 0.04, 0.12), RB, 'lamp_tail', 'cargo')
-        # amber light bar on the cab roof
-        z = S['cabin']['roof'] + 0.035
-        rbox(M, (0, yc - 0.8, z + 0.05), (1.3, 0.08, 0.28), RF, 'lamp_amber', 'cargo', seg=(5, 2), e=0.3)
-        rbox(M, (0, yc - 0.8, z + 0.01), (1.34, 0.04, 0.3), RF, 'trim', 'cargo', seg=(5, 2), e=0.3)
-    return {'lamp_tail_L': (0.95, yR - 0.3, 0.9), 'lamp_tail_R': (-0.95, yR - 0.3, 0.9)}
-
-
-def ambulance_body(M, S, total, yc, yR, lo):
-    """Type III module: a white box with a red stripe, star of life, warning lamps and rear doors"""
-    W = 2.36
-    y0 = yc - 0.15  # the module front sits just behind the cab, overhanging it a little
-    chassis(M, S, yc - 0.3, yR - 0.2, lo, fuel=False)
-    slab(M, -W / 2, W / 2, y0, yR, 0.78, 2.85, 'paint2', 'cargo', r=0.06 if not lo else 0, seg=2, mats={'bottom': 'trim'})
-    if lo:
-        for sx in (1, -1):
-            panel(M, (sx * (W / 2 + 0.008), (y0 + yR) / 2, 1.45), RX(sx), yR - y0 - 0.1, 0.28, 'decal', 'cargo', uv=(0.0, 0.25, 0.5, 0.5))
-        for sx, nm in ((1, 'lamp_tail'), (-1, 'lamp_tail')):
-            box(M, (sx * 0.5, y0 - 0.02, 2.75), (0.4, 0.04, 0.14), RF, nm, 'cargo')
-        return {'lamp_tail_L': (0.85, yR + 0.04, 1.0), 'lamp_tail_R': (-0.85, yR + 0.04, 1.0)}
-    for sx in (1, -1):
-        # red stripe with AMBULANCE text, star of life, side windows, compartment doors (3 mm layers: the side door
-        # 2 mm off the box, these over it, the compartment doors over the stripe)
-        panel(M, (sx * (W / 2 + 0.005), (y0 + yR) / 2, 1.45), RX(sx), yR - y0 - 0.2, 0.3, 'decal', 'cargo', uv=(0.0, 0.25, 0.5, 0.5))
-        panel(M, (sx * (W / 2 + 0.005), y0 + (yR - y0) * 0.62, 2.25), RX(sx), 0.75, 0.75, 'decal', 'cargo', uv=(0.5, 0.25, 0.75, 0.5))
-        panel(M, (sx * (W / 2 + 0.005), y0 + 0.55, 2.2), RX(sx), 0.6, 0.45, 'glass', 'cargo')
-        for k, (ya, yb) in enumerate(((y0 + 0.25, y0 + 0.95), (yR - 0.95, yR - 0.25))):
-            if sx < 0 and k == 0:
-                continue
-            panel(M, (sx * (W / 2 + 0.008), (ya + yb) / 2, 1.1), RX(sx), yb - ya, 0.42, 'chrome', 'cargo')
-        # warning lamps at the top corners
-        for y in (y0 + 0.1, yR - 0.1):
-            box(M, (sx * (W / 2 - 0.12), y, 2.88), (0.18, 0.1, 0.07), RU, 'lamp_tail', 'cargo')
-        for y in (y0 + 1.2, yR - 1.2):
-            box(M, (sx * (W / 2 + 0.01), y, 2.65), (0.2, 0.02, 0.1), RX(sx), 'lamp_tail', 'cargo')
-    # side door (right) with a window
-    panel(M, (-(W / 2 + 0.002), y0 + 0.75, 1.8), RX(-1), 0.75, 1.9, 'trim', 'cargo')
-    panel(M, (-(W / 2 + 0.005), y0 + 0.75, 2.25), RX(-1), 0.5, 0.45, 'glass', 'cargo')
-    # front of the module above the cab: red-white-red light bar
-    for x, nm in ((0.75, 'lamp_tail'), (0.25, 'lamp_head'), (-0.25, 'lamp_head'), (-0.75, 'lamp_tail')):
-        rbox(M, (x, y0 - 0.02, 2.72), (0.4, 0.12, 0.05), RF, nm, 'cargo', seg=(3, 2), e=0.3)
-    # rear doors: two windows, handles, lamps, step
-    panel(M, (0, yR + 0.004, 1.8), RB, 0.02, 1.9, 'trim', 'cargo')
-    for sx in (1, -1):
-        panel(M, (sx * 0.45, yR + 0.004, 2.25), RB, 0.6, 0.5, 'glass', 'cargo')
-        panel(M, (sx * 0.45, yR + 0.004, 1.45), RB, 0.75, 0.25, 'decal', 'cargo', uv=(0.0, 0.25, 0.5, 0.5))
-        box(M, (sx * 0.85, yR + 0.02, 1.0), (0.2, 0.04, 0.3), RB, 'lamp_tail', 'cargo')
-        box(M, (sx * 0.85, yR + 0.02, 0.85), (0.2, 0.04, 0.08), RB, 'lamp_rev', 'cargo')
-        box(M, (sx * (W / 2 - 0.12), yR + 0.02, 2.88), (0.18, 0.04, 0.07), RB, 'lamp_amber', 'cargo')
-    slab(M, -0.8, 0.8, yR, yR + 0.3, 0.55, 0.62, 'chrome', 'cargo')
-    panel(M, (0, yR + 0.004, 0.68), RB, 0.305, 0.152, 'plate', 'cargo', uv=(0.0, 0.0, 0.5, 0.25))
-    return {'lamp_tail_L': (0.85, yR + 0.04, 1.0), 'lamp_tail_R': (-0.85, yR + 0.04, 1.0)}
-
-
-def fire_body(M, S, total, yc, yR, lo):
-    """pumper: pump panel, roll-up compartment doors, hose bed, ladders, light bars"""
-    W = 2.48
-    y0 = yc + 0.1
-    yp = y0 + 0.75  # pump panel width
-    chassis(M, S, yc - 0.3, yR - 0.2, lo, fuel=False)
-    slab(M, -W / 2, W / 2, y0, yR, 0.7, 2.35, 'paint', 'cargo', r=0.04 if not lo else 0, seg=1, mats={'bottom': 'trim'})
-    if lo:
-        for sx in (1, -1):
-            panel(M, (sx * (W / 2 + 0.004), (yp + yR) / 2, 1.5), RX(sx), yR - yp - 0.3, 1.3, 'chrome', 'cargo')
-        box(M, (0.55, (y0 + yR) / 2, 2.55), (0.5, yR - y0, 0.12), RU, 'chrome', 'cargo')
-        return {'lamp_tail_L': (0.9, yR + 0.04, 0.95), 'lamp_tail_R': (-0.9, yR + 0.04, 0.95)}
-    for sx in (1, -1):
-        # pump panel with gauges
-        panel(M, (sx * (W / 2 + 0.004), y0 + 0.37, 1.5), RX(sx), 0.66, 1.4, 'chrome', 'cargo')
-        for k in range(3):
-            disc_patch_flat(M, (sx * (W / 2 + 0.01), y0 + 0.2 + k * 0.17, 1.85), sx, 0.05, 'trim', 'cargo')
-        cyl(M, (sx * (W / 2), y0 + 0.37, 1.1), (sx * (W / 2 + 0.12), y0 + 0.37, 1.1), 0.07, 8, 'chrome', 'cargo')
-        # compartments: roll-up doors (chrome slats) separated by red posts
-        n = 3
-        span = yR - yp - 0.25
-        for k in range(n):
-            ya = yp + 0.1 + k * span / n
-            yb = ya + span / n - 0.1
-            if k == 1:  # rear wheel well under this one: a shorter door
-                panel(M, (sx * (W / 2 + 0.004), (ya + yb) / 2, 1.75), RX(sx), yb - ya, 1.1, 'chrome', 'cargo')
-            else:
-                panel(M, (sx * (W / 2 + 0.004), (ya + yb) / 2, 1.5), RX(sx), yb - ya, 1.6, 'chrome', 'cargo')
-            for j in range(8):
-                z = 0.85 + j * 0.19 if k != 1 else 1.3 + j * 0.12
-                panel(M, (sx * (W / 2 + 0.007), (ya + yb) / 2, z), RX(sx), yb - ya, 0.01, 'trim', 'cargo')
-        # rub rail and a white reflective stripe
-        slab(M, sx * W / 2 - 0.02, sx * W / 2 + 0.03, y0, yR, 0.72, 0.8, 'chrome', 'cargo', caps=(False, False))
-        panel(M, (sx * (W / 2 + 0.006), (y0 + yR) / 2, 2.25), RX(sx), yR - y0 - 0.05, 0.1, 'paint2', 'cargo')
-        # warning lamps along the body
-        for y in (y0 + 0.1, (y0 + yR) / 2, yR - 0.1):
-            box(M, (sx * (W / 2 + 0.01), y, 2.15), (0.16, 0.02, 0.09), RX(sx), 'lamp_tail', 'cargo')
-    # hose bed on top and ladders on a rack (right side)
-    slab(M, -W / 2 + 0.06, W / 2 - 0.06, yR - 2.6, yR - 0.05, 2.35, 2.5, 'trim', 'cargo')
-    for k in range(5):
-        slab(M, -0.9 + k * 0.4, -0.7 + k * 0.4, yR - 2.5, yR - 0.1, 2.36, 2.47, 'lamp_amber' if k % 2 else 'paint2', 'cargo', caps=(False, True))
-    ly0, ly1 = y0 + 0.2, yR - 0.4
-    for x0 in (-0.95, -0.55):
-        for sx in (0, 1):
-            xr = x0 + sx * 0.36
-            slab(M, xr - 0.02, xr + 0.02, ly0, ly1, 2.62, 2.7, 'chrome', 'cargo', caps=(True, True))
-        for k in range(int((ly1 - ly0) / 0.3) + 1):
-            yy = ly0 + k * 0.3
-            cyl(M, (x0, yy, 2.66), (x0 + 0.36, yy, 2.66), 0.012, 4, 'chrome', 'cargo', caps=False)
-    for y in (ly0 + 0.3, ly1 - 0.3):
-        slab(M, -1.1, -0.35, y - 0.04, y + 0.04, 2.35, 2.62, 'trim', 'cargo')
-    # rear: tail step, lamps, plate
-    slab(M, -W / 2 + 0.1, W / 2 - 0.1, yR, yR + 0.35, 0.5, 0.6, 'chrome', 'cargo')
-    for sx in (1, -1):
-        box(M, (sx * 0.95, yR + 0.02, 0.95), (0.22, 0.04, 0.22), RB, 'lamp_tail', 'cargo')
-        box(M, (sx * 0.95, yR + 0.02, 1.2), (0.22, 0.04, 0.12), RB, 'lamp_amber', 'cargo')
-        box(M, (sx * 0.95, yR + 0.02, 2.2), (0.22, 0.04, 0.12), RB, 'lamp_tail', 'cargo')
-    panel(M, (0, yR + 0.004, 0.9), RB, 0.305, 0.152, 'plate', 'cargo', uv=(0.0, 0.0, 0.5, 0.25))
-    # cab roof light bar: red ends, white middle
-    z = S['cabin']['roof'] + 0.05
-    yb = -total / 2 + 0.75
-    rbox(M, (0, yb, z), (2.2, 0.04, 0.3), RF, 'trim', 'cargo', seg=(5, 2), e=0.3)
-    for x, nm in ((0.75, 'lamp_tail'), (0.0, 'lamp_head'), (-0.75, 'lamp_tail')):
-        rbox(M, (x, yb, z + 0.05), (0.66 if x else 0.7, 0.08, 0.26), RF, nm, 'cargo', seg=(4, 2), e=0.3)
-    return {'lamp_tail_L': (0.95, yR + 0.04, 0.95), 'lamp_tail_R': (-0.95, yR + 0.04, 0.95)}
-
-
 def disc_patch_flat(M, c, sx, r, m, part, n=10):
     ring = [M.vert((c[0], c[1] + math.cos(2 * math.pi * k / n) * r, c[2] + math.sin(2 * math.pi * k / n) * r)) for k in range(n)]
     disk(M, ring, c, m, part, flip=sx < 0)
 
 
-BODY = {'box': box_body, 'garbage': garbage_body, 'tow': tow_body, 'ambulance': ambulance_body, 'fire': fire_body}
+exec(open(os.environ.get('TAT_ROOT', '/Users/dainmoens/Documents/Tim Arnett Town/') + 'assets/src/trucks.py').read(), globals())  # the truck bodies (BODY)
 
 
 def cabover(L, W, roof, fo, wb, r, track, **kw):
@@ -2413,7 +2407,7 @@ def build_bus(key):
     root = bpy.data.objects.new('car_' + key, None)
     link(root)
     yF, yR = -L / 2, L / 2
-    Mh, Ml = Mesh(), Mesh()
+    Mh, Ml = Mesh(), Mesh(True)
     for M, lo in ((Mh, False), (Ml, True)):
         seg = 1 if lo else 3
         # shell: rounded rectangle section; the front face is the windshield end, slightly raked
@@ -2542,7 +2536,7 @@ def build_bus(key):
 def build_bike(key, scooter=False):
     root = bpy.data.objects.new('car_' + key, None)
     link(root)
-    Mh, Ml = Mesh(), Mesh()
+    Mh, Ml = Mesh(), Mesh(True)
     if scooter:  # Vespa-style: step-through body, leg shield, 12 in wheels
         wf, wr, rad = -0.66, 0.66, 0.235
     else:  # naked roadster (MT-07 / CB650 class): wheelbase 1.4 m, 17 in wheels
@@ -2622,7 +2616,7 @@ def build_boat(key):
     root = bpy.data.objects.new('car_' + key, None)
     link(root)
     L, W = 6.0, 2.3
-    Mh, Ml = Mesh(), Mesh()
+    Mh, Ml = Mesh(), Mesh(True)
     for M, lo in ((Mh, False), (Ml, True)):
         N = 8 if lo else 20
         rings = []
@@ -2686,7 +2680,7 @@ def build_boat(key):
 def build_heli(key):
     root = bpy.data.objects.new('car_' + key, None)
     link(root)
-    Mh, Ml = Mesh(), Mesh()
+    Mh, Ml = Mesh(), Mesh(True)
     for M, lo in ((Mh, False), (Ml, True)):
         N, K = (8, 8) if lo else (22, 16)
         rings = []

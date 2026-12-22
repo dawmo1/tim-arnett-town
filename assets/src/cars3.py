@@ -370,7 +370,8 @@ spec('oldpickup', **derive(zscale(SPECS['pickup'], 0.94), L=5.45, W=2.0, wb=3.33
 spec('cargovan', **derive(zscale(SPECS['minivan'], 1.05), L=4.82, W=1.83, wb=3.06, fo=0.86, r=0.33, track=1.56,
     cabin=dict(a=0.25, r1=0.42, r2=0.97, c=0.99, roof=1.86, roofw=0.9, crown=0.03, rcurve=1.0, wcurve=1.6),
     doors=[(0.32, 0.5), (0.5, 0.7)], slide=True, sideglass=[(0.29, 0.493)], cargo=True, cargo_rear=True, cpillar='paint',
-    hood=(0.03, 0.24), bumper_m='trim', plateR=(0.5, 'bumpR'), rear_seat=False, extra=None))
+    hood=(0.03, 0.24), bumper_m='trim', plateR=(0.5, 'bumpR'), rear_seat=False, extra=None,
+    tail=dict(x0=0.86, x1=1.0, z0=0.76, z1=1.06, wrap=1.6, part='body')))
 
 
 # --- high-roof work van (full-size high-roof van class): 5.98 x 2.06 x 2.72 m, wheelbase 3.75 m
