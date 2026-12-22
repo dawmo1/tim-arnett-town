@@ -10,13 +10,14 @@ import { sky } from './daynight.js';
 import * as W from './world.js';
 import { walkers, dropScripted } from './npc.js';
 import { K, unseen, dP, mission, clearMission, tickMission, pulseMarkers, dropMarker, move, fail, carGone, dropOff } from './events/kit.js';
+import { eventGps } from './events/gps.js';
 import crime from './events/crime.js';
 import chaos from './events/chaos.js';
 import help from './events/help.js';
 import jobs from './events/jobs.js';
 import heist from './events/heist.js'; // bank heist setups (heist.js starts them through biz.js)
 import cheist from './events/cheist.js'; // casino heist setups (cheist.js)
-import biz from './events/biz.js'; // business sell / supply runs (biz.js starts them)
+import biz, { bizJob } from './events/biz.js'; // business sell / supply runs (biz.js starts them)
 import starter from './events/starter.js'; // starter jobs: courier, delivery, tow (a giver in the street; events/biz.js runs the job)
 import airwork from './events/airport.js'; // air freight, charters and ramp work out of the airport
 import careers from './events/careers.js'; // career shifts with no side job of their own: tow calls, van deliveries (src/careers.js)
@@ -103,6 +104,7 @@ export function updateEvents(dt, focus, cam, quiet) {
     }
   }
   for (const ev of [...events]) step(ev, dt);
+  eventGps(dt, P.dead || jobnet.inJob() || races.busy() ? null : current() || waitAt());
   try { jobnet.tick(dt, events); races.tick(dt); dailies.tick(dt); } catch (e) { console.warn('co-op', e); }
 }
 
@@ -212,6 +214,29 @@ function endShift() {
     ev.dest = null;
   }
   mission(s, `${s.T.job} ended · $${s.earned.toLocaleString('en-US')} earned`, 5);
+}
+// the event or side job you're on (the last one you took on), or null
+const current = () => { let b = null; for (const e of events) if (!e.done && (e.seen || e.job) && (!b || e.t - (e.seenT || 0) < b.t - (b.seenT || 0))) b = e; return b; };
+// a shift waiting on you to be somewhere before its next job (the pizza job: a restaurant): there
+let waitP = null, waitAtT = 0;
+function waitAt() {
+  if (!shift?.T.seek || !shift.told || !K.P.veh) return (waitP = null);
+  if (!waitP || clock > waitAtT) { waitAtT = clock + 5; const p = shift.T.seek(K.P); if (!waitP || !p || p.x !== waitP.x || p.z !== waitP.z) waitP = p && { x: p.x, z: p.z }; }
+  return waitP;
+}
+// what you're on, for the phone's Mission page: { title, line, x, z, quit() } or null. Quitting costs nothing.
+export function currentMission() {
+  const ev = current(), clean = (t) => String(t || '').replace(/[*#@]/g, '');
+  if (ev) {
+    const own = shift && ev.T === shift.T, at = ev.dest || ev;
+    return { title: own ? shift.T.job : ev.label, line: clean(ev._ln || ev.goal), x: at.x, z: at.z, quit: () => {
+      if (ev.done) return;
+      if (ev.wp || ev.J) bizJob.cancel = true; // (business jobs and heist setups end themselves on their next tick)
+      else if (own) endShift();
+      else { if (ev.ride) dropOff(ev); fail(ev, 'You quit the mission.'); }
+    } };
+  }
+  return shift ? { title: shift.T.job, line: 'Waiting for the next one.', quit: endShift } : null;
 }
 // map blips: the event itself (orange !), or where you're headed (yellow) during a ride, a delivery or a race
 export function eventBlips() {

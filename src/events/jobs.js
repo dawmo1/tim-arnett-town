@@ -389,7 +389,7 @@ export default [
   },
   { // ---------- scooter: pizza (and friends) delivery ----------
     id: 'pizza', theme: 'job', name: 'Delivery', job: 'Pizza job', trigger: (c) => inA(c, (T) => T.name === 'Scooter'),
-    ready: (c) => nearFood(c.veh), wait: 'ride up to a *restaurant* for an order.', // each order starts at a restaurant
+    ready: (c) => nearFood(c.veh), wait: 'ride up to a *restaurant* for an order.', seek: (P) => { let b = null, bd = 3000; for (const p of W.D.index.poi || []) if (FOOD.has(p.kind) && !W.noGo(p.x, p.z)) { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < bd) { bd = d; b = p; } } return b; }, // each order starts at a restaurant
     variants: [{ what: 'pizza', from: "Tim's Pizza", cash: 30 }, { what: 'tacos', from: 'Taco Tim', cash: 28 }, { what: 'noodles', from: 'Wok n Roll', cash: 32 }, { what: 'wings', from: 'Wing Arnett', cash: 34 }, { what: 'sushi', from: 'Mississushi', cash: 40 }],
     start(ev) {
       ev.to = destination(250, 750); if (!ev.to) return false;

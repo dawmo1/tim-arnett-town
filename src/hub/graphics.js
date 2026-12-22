@@ -8,6 +8,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { gradedOutputPass } from '../grade.js'; // (also patches the fog chunks: main.js imports it before anything compiles)
+import { propLook } from '../city/stream.js';
 import * as W from '../world.js';
 import { makeCharacter, randomLook, disposeCharacter, setProp } from '../character.js';
 import { setReach } from '../people/folk.js';
@@ -322,6 +323,7 @@ export function prewarmShaders() {
   // the instanced kinds with a colour per copy (shop goods, the casino's ceiling lights): another program each
   const col = new THREE.Color(1, 1, 1);
   for (const m of [...interior.warmInst(), ...shopInst(), fx.chipMat]) { const im = new THREE.InstancedMesh(geo, m, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, col); im.receiveShadow = true; g.add(im); }
+  { const f = propLook('flagpole'); if (f.geo?.attributes.aFl) { const im = new THREE.InstancedMesh(f.geo, f.mat, 1); im.setMatrixAt(0, new THREE.Matrix4().makeScale(0.001, 0.001, 0.001)); im.castShadow = im.receiveShadow = true; g.add(im); } } // (flags in the wind)
   for (const m of treeWarm()) g.add(m); // (leaves, the far trees' pictures, shrubs)
   for (const m of [...precipMeshes(), puffMesh()]) { const w = new THREE.Mesh(m.geometry.clone(), m.material); w.geometry.instanceCount = 1; w.frustumCulled = false; g.add(w); } // (rain, snow, splashes)
   { const b = bridgeLightMesh(); if (b) { const gg = b.geometry.clone(); gg.setDrawRange(0, 1); const w = new THREE.Points(gg, b.material); w.frustumCulled = false; g.add(w); } } // (the lit bridges)

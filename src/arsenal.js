@@ -12,6 +12,7 @@
 // Soldiers (scripted walkers, never shared online: ambnet.js skips them) stand their posts and walk patrols with
 // carbines; anyone on the island they can see gets shot at (npc.js soldierFight), and they go back to their posts once
 // you're gone. Taxis won't drive onto the island (phone.js, main.js taxiMove).
+import { clothFlag, tickSock } from './city/flags.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as W from './world.js';
@@ -366,7 +367,7 @@ function buildPool() {
   k.quad(signMat('pool'), hx, hy + 3.1, hz - 4.56, 5, 1.2);
   const fx_ = hx - 10, fz = hz - 8, fy = k.gy(fx_, fz);
   k.cyl(m.white, fx_, fy + 6, fz, 0.06, 0.1, 12, 8); k.solid(fx_, fz, 0.15, 0.15, fy, 12);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.5, 8, 2), m.flag); flag.position.set(fx_ + 1.45, fy + 11.1, fz); flag.castShadow = true; k.extra.push(flag);
+  const flag = clothFlag(2.8, 1.5, m.flag); flag.pivot.position.set(fx_ + 0.06, fy + 11.1, fz); k.extra.push(flag.pivot);
   // stores and camo nets
   crates(k, x0 + 10, z0 + 30, 0, 9); crates(k, x0 + 12, z0 + 44, 0.3, 12); drums(k, x1 - 8, z1 - 22, 9); drums(k, x0 + 104, z1 - 6, 7);
   camoNet(k, x0 + 116, z1 - 16, 7, 9, 0); camoNet(k, x0 + 126, z1 - 16, 7, 9, 0);
@@ -412,7 +413,7 @@ function buildLine() {
   const arm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 1.4), m.steel); radar.add(dish, arm); k.extra.push(radar);
   const [wx, wz] = L(3266, 602), wy = k.gy(wx, wz);
   k.cyl(m.steel, wx, wy + 3.5, wz, 0.06, 0.08, 7, 6);
-  const sock = new THREE.Group(); sock.position.set(wx, wy + 6.8, wz);
+  const sock = new THREE.Group(); sock.rotation.order = 'YXZ'; sock.position.set(wx, wy + 6.8, wz);
   const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.4, 2.2, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0xff7a1a, side: THREE.DoubleSide })); cone.rotation.x = Math.PI / 2; cone.position.z = 1.1; sock.add(cone); k.extra.push(sock);
   floodPole(k, x0 + 3, z1 - 4, 11); floodPole(k, (x0 + x1) / 2, z0 + 3, 11); floodPole(k, x1 - 3, z1 - 10, 11);
   tower(k, x0 + 4, z0 + 4, Math.PI * 0.25, posts, spots); tower(k, x1 - 4, z0 + 12, -Math.PI * 0.25, posts, spots);
@@ -483,8 +484,8 @@ export function updateArsenal(dt, nowMs) {
   for (const a of built.values()) {
     for (const s of a.beams) { s.pv.visible = night > 0.3; if (s.pv.visible) s.pv.rotation.y = s.s.rot + Math.sin(t * 0.35 + s.s.ph) * 1.1; }
     if (a.b.radar) a.b.radar.rotation.y += dt * 1.2;
-    if (a.b.sock) a.b.sock.rotation.y = 0.8 + Math.sin(t * 0.3) * 0.4;
-    if (a.b.flag) { const p = a.b.flag.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 1.4; p.setZ(i, Math.sin(x * 2.2 - t * 5) * 0.12 * x); } p.needsUpdate = true; }
+    if (a.b.sock) { const g = tickSock(a.b.sock, 'z'); a.b.sock.rotation.x = (1 - g) * 0.9; }
+    if (a.b.flag) a.b.flag.tick();
     // barrier arms: up while a vehicle is close
     for (const arm of a.b.arms) {
       arm.pivot.getWorldPosition(tmpV);

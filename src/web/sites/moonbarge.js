@@ -49,7 +49,7 @@ function home(el, api) {
     tab === 'bags' && C.bags().length ? h('div.mbBagSum', 'your bags are worth ', h('b', money(C.bags().reduce((a, b) => a + b.value, 0))), ' if you sold right now') : null,
     list.length ? h('div.mbGrid', list.map((c) => card(c, api, k && k.tk === c.tk)))
       : h('p.mbNote', tab === 'bags' ? "You aren't holding any meme coins. Ape into one." : 'No coins yet. Be the first: start a new coin.'),
-    h('p.mbFine', `Coins trade on a bonding curve: every buy raises the price, every sell lowers it. ${Math.round(C.FEE * 100)}% fee + $${C.GAS} gas a trade. A coin with no trades for 3 days dies and its bags are worth nothing. Not financial advice.`)));
+    h('p.mbFine', `Coins trade on a bonding curve: every buy raises the price, every sell lowers it. ${Math.round(C.FEE * 100)}% fee + $${C.GAS} gas a trade. A coin only goes away once nobody has held any of it for 2 days. Not financial advice.`)));
 }
 function launchPage(el, api) {
   const s = form.s, lq = C.quoteLaunch(s, Math.floor(+form.dev || 0)), tkErr = form.tk ? C.checkTicker(form.tk) : '';

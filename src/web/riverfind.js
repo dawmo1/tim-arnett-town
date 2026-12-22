@@ -6,6 +6,7 @@ import { h } from './dom.js';
 import { STORY } from '../story/mode.js';
 import { INFO, SECTIONS, POPULAR, pins, isPinned, recent, sectionOf, short } from './pins.js';
 import { pending } from './pending.js';
+import { siteIcon, siteBg } from './icons.js';
 
 const WAVE = '<path d="M0 7 Q10 0 20 7 T40 7 T60 7 T80 7 T100 7 T120 7" fill="none" stroke="currentColor" stroke-width="3"/>';
 const count = (id) => { const n = pending(id); return n ? h('i.rf-n', { 'aria-label': `${n} waiting` }, n > 99 ? '99+' : n) : null; };
@@ -24,9 +25,9 @@ export function riverFind(el, { go, legacy = [], side = [] }) {
   const search = h('input.rf-q', { type: 'search', placeholder: 'Search the Quad Cities web', spellcheck: 'false', 'aria-label': 'Search' });
   const out = h('div.rf-groups');
   const tile = (s) => h('button.rf-tile', { style: { '--c': s.color || '#456' }, onclick: () => open(s) },
-    h('span.rf-ico', s.icon || s.name[0]), h('b', s.name), h('small', INFO[s.id]?.[2] || s.url), count(s.id), STORY && s.adult ? h('i.rf-18', '18+') : null);
+    h('span.rf-ico', { style: { background: siteBg(s) }, html: siteIcon(s) }), h('b', s.name), h('small', INFO[s.id]?.[2] || s.url), count(s.id), STORY && s.adult ? h('i.rf-18', '18+') : null);
   const chip = (s) => h('button.rf-fav', { onclick: () => open(s), title: s.name },
-    h('span.rf-favI', { style: { '--c': s.color || '#456' } }, s.icon || s.name[0], count(s.id), isPinned(s.id) ? h('i.rf-pin', { 'aria-label': 'On your home screen' }, '★') : null), h('b', short(s)));
+    h('span.rf-favI', { style: { background: siteBg(s) } }, h('span.rf-gl', { html: siteIcon(s) }), count(s.id), isPinned(s.id) ? h('i.rf-pin', { 'aria-label': 'On your home screen' }, '★') : null), h('b', short(s)));
   const mine = () => {
     const ids = [...new Set([...pins().map((p) => p.id), ...recent(), ...POPULAR])], list = ids.map((id) => all.find((s) => s.id === id)).filter((s) => s && !(STORY && s.adult));
     return list.slice(0, 8);

@@ -9,6 +9,7 @@ import { h, money } from './dom.js';
 import { STORY } from '../story/mode.js';
 import { riverFind } from './riverfind.js';
 import * as pins from './pins.js';
+import { siteIcon, siteBg } from './icons.js';
 import { eco, addCash, addBank, payFromBank, deposit, withdraw } from '../economy.js';
 
 let ctx = null, hooks = { text() {}, legacy: () => [] }, root, page, addr, wallet, noteEl, pinB, loaded = null;
@@ -195,7 +196,7 @@ function steer(dir) {
 function ageGate(el, site) {
   el.classList.add('wb-age');
   el.append(h('div.wb-ageCard',
-    h('div.wb-ageIco', site.icon || site.name[0]),
+    h('div.wb-ageIco', { style: { background: siteBg(site) }, html: siteIcon(site) }),
     h('h2', site.name),
     h('div.wb-age18', '18+'),
     h('p', `You must be 18 or older to ${site.adult}.`),

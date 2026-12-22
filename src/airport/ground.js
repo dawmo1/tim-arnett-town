@@ -1,6 +1,7 @@
 // What stands about the field: the control tower and the big flight-centre hangar beside it, the radar, the windsock, the
 // fuel farm, the fire station's rigs, the cargo shed, the tall apron lights, and the vehicle gates in the fence whose arms
 // lift for whoever's allowed through. Each group is a Site (two draws), built when you're near and dropped once you're off.
+import { tickSock } from '../city/flags.js';
 import * as THREE from 'three';
 import { Site, siteMat, siteNight, setSiteQuality, flat, glass, cell } from './site.js';
 import { fieldY, points } from './field.js';
@@ -78,7 +79,7 @@ function radar(s, A, g) {
   const wx = 6054, wz = 8641, wy = G(wx, wz); sock(s, g, wx, wy, wz); A.lamps.push([wx, wy + 7.4, wz, LAMP, 1.4, 0, 0]);
 }
 export function sock(s, g, x, y, z) {
-  s.cyl(x, y + 3.5, z, 0.08, 7, 'steel', 0xd9402a, { seg: 6 }); s.solid(x, z, 0.12, 0.12, y, 7); const q = new Site(0, 0); for (let i = 0; i < 6; i++) q.cyl(0, 0, 0.35 + i * 0.6, 0.42 - i * 0.05, 0.62, 'fabric', i % 2 ? 0xf5f5f0 : 0xf2571a, { r2: 0.37 - i * 0.05, rx: PI / 2, seg: 10 }); const m = q.mesh(false); m.position.set(x, y + 6.9, z); g.add(m); m.userData.move = 1; moving.push({ o: m, g, fn: (t) => { m.rotation.set(0.35 + Math.sin(t * 1.3) * 0.08, 1.2 + Math.sin(t * 0.21) * 0.35, 0); } });
+  s.cyl(x, y + 3.5, z, 0.08, 7, 'steel', 0xd9402a, { seg: 6 }); s.solid(x, z, 0.12, 0.12, y, 7); const q = new Site(0, 0); for (let i = 0; i < 6; i++) q.cyl(0, 0, 0.35 + i * 0.6, 0.42 - i * 0.05, 0.62, 'fabric', i % 2 ? 0xf5f5f0 : 0xf2571a, { r2: 0.37 - i * 0.05, rx: PI / 2, seg: 10 }); const m = q.mesh(false); m.position.set(x, y + 6.9, z); g.add(m); m.userData.move = 1; m.rotation.order = 'YXZ'; moving.push({ o: m, g, fn: (t) => { const k = tickSock(m, 'z'); m.rotation.x = (1 - k) * 0.95 + Math.sin(t * 1.3) * 0.06; } });
 }
 // ---------- tall lights round the apron ----------
 const MASTS = [[5648, 7700], [5735, 7672], [5790, 7850], [5865, 7905], [5985, 7955], [6062, 7880], [5730, 7560], [6200, 7990], [5650, 8842], [5800, 8842], [5925, 8842]];

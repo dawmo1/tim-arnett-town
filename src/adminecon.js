@@ -172,7 +172,33 @@ export function econCommands({ print, ok, err }) {
     if (!what) return err(`${label(tk)} is within 1% of its ${durS(look)} high: nothing to recover.`);
     return write(up, what);
   }
-  const STOCK_USE = 'stock list  ·  stock <TICKER>  ·  stock <TICKER|market|crypto> recover [look back 2d] [ease 2h]  ·  stock <TICKER|market|crypto> <+/-pct> [ease 2h] [hold 1d] [news "headline"]  ·  stock <TICKER|market|crypto> crash|moon [news "..."]  ·  stock <TICKER> news "headline"  ·  stock vol <TICKER|market|crypto> <x> [ease]  ·  stock clear <TICKER|market|crypto|id|all> [fade 2h]';
+  // Settle (Dain 2026-12-22: "similar to recover but it just settles from a spike like the moon commands"): admin pushes up
+  // on the target fade out over the ease time; if it's still over 1% above its usual level then (the middle of what it read
+  // over the look-back, with those pushes taken out), one move eases it down there, held a day, faded over 2.
+  function settle(tk, look, r, news) {
+    const t = Math.round(M.now()), up = {};
+    const ups = M.controls().filter((c) => live(c) && c.k === 'm' && c.a > 0 && c.t < t && !(Number.isFinite(c.e) && c.e <= t) && c.tk === tk);
+    for (const c of ups) { up[`st/${c.id}/e`] = t; up[`st/${c.id}/f`] = r; }
+    const list = tk === 'MKT' ? M.STOCKS : tk === 'COIN' ? M.CRYPTO : null, at = (ms) => (list ? M.indexOf(list, ms) : M.price(tk, ms));
+    const keep = Object.fromEntries(M.controls().map((c) => [c.id, c])), off = new Set(ups.map((c) => c.id));
+    const seen = [];
+    let now;
+    try {
+      M.setControls(Object.fromEntries(Object.entries(keep).filter(([id]) => !off.has(id))));
+      for (let ms = t - look; ms <= t; ms += Math.max(10 * MIN, look / 144)) seen.push(at(ms));
+      now = at(t);
+    } finally { M.setControls(keep); }
+    const mid = seen.sort((a, b) => a - b)[seen.length >> 1], gap = mid > 0 && now > 0 ? Math.log(now / mid) : 0;
+    let what = ups.length ? `${ups.length} push${ups.length > 1 ? 'es' : ''} up on ${label(tk)} fading out over ${durS(r)}` : '';
+    if (gap > 0.01) {
+      const id = newId(), a = -Math.round(Math.min(gap, Math.log(4)) * 1e4) / 1e4;
+      up['st/' + id] = { tk, k: 'm', a, t, r, e: t + r + DAY, f: 2 * DAY, v: Math.floor(Math.random() * 1e6), ...(news ? { n: news } : {}) };
+      what = (what ? what + '; ' : '') + `${label(tk)} ${((Math.exp(a) - 1) * 100).toFixed(1)}% back to its usual level of the last ${durS(look)} over ${durS(r)}, held a day, faded over 2${news ? ` · news: "${news}"` : ''} (id ${id})`;
+    }
+    if (!what) return err(`${label(tk)} is within 1% of its usual level of the last ${durS(look)}: nothing to settle.`);
+    return write(up, what);
+  }
+  const STOCK_USE = 'stock list  ·  stock <TICKER>  ·  stock <TICKER|market|crypto> recover|settle [look back 2d] [ease 2h]  ·  stock <TICKER|market|crypto> <+/-pct> [ease 2h] [hold 1d] [news "headline"]  ·  stock <TICKER|market|crypto> crash|moon [news "..."]  ·  stock <TICKER> news "headline"  ·  stock vol <TICKER|market|crypto> <x> [ease]  ·  stock clear <TICKER|market|crypto|id|all> [fade 2h]';
   const stockCmd = { a: 1, use: '<TICKER|market|crypto> <+/-pct | crash | moon | news "..."> [ease] [hold]  (help stock)', help: 'Push BargeX prices for everyone, hidden (help stock for more)', long: [
     'stock BUCK +20 2h: Buck & Doe eases up 20% over 2 hours and stays there until cleared. Moves on one ticker add up.',
     'stock BUCK -15 30m 1d: down 15% over 30 minutes, held a day, then it fades back over 30 minutes.',
@@ -181,6 +207,7 @@ export function econCommands({ print, ok, err }) {
     'stock ARMS +12 20m news "Arnett Arms wins state contract": the move shows in BargeX News with that headline. Without one a ticker move gets a normal company line.',
     'stock ARMS news "...": puts a headline on its latest move (under 2 hours old), or posts the headline alone.',
     'stock QJET recover / stock market recover 3d 4h: undoes a recent crash: admin pushes down fade out, then it eases back up to its high of the last 2 days (or the given look-back) over 2 hours (or the given ease), held a day, faded over 2.',
+    'stock QJET settle / stock market settle 3d 4h: the opposite, after a spike or a moon: admin pushes up fade out, then it eases down to its usual level of the last 2 days (or the given look-back) over 2 hours (or the given ease).',
     'stock vol TOAD 3: noise x3 (eased in over 10 minutes; 1 ends it).   stock clear BUCK [2h]: its controls fade out (2 hours unless given).   stock clear all.',
     'Past prices never change: a control starts at the moment it is made. Shorts, leverage and margin calls all use the controlled price.',
   ], run(a) {
@@ -224,10 +251,10 @@ export function econCommands({ print, ok, err }) {
       return write({ ['st/' + id]: { tk, k: 'm', a: 0, t: Math.round(t), r: 0, n: news } }, `News posted for ${label(tk)}: "${news}" (no price move)`);
     }
     const w1 = String(rest[0]).toLowerCase();
-    if (w1 === 'recover') {
+    if (w1 === 'recover' || w1 === 'settle') {
       const look = rest[1] === undefined ? 2 * DAY : dur(rest[1]), r = rest[2] === undefined ? 2 * HOUR : dur(rest[2]);
-      if (look === null || r === null || look > 30 * DAY || r > 7 * DAY) return err('stock <TICKER|market|crypto> recover [look back, up to 30d] [ease, up to 7d]');
-      return recover(tk, look, r, news);
+      if (look === null || r === null || look > 30 * DAY || r > 7 * DAY) return err('stock <TICKER|market|crypto> ' + w1 + ' [look back, up to 30d] [ease, up to 7d]');
+      return (w1 === 'settle' ? settle : recover)(tk, look, r, news);
     }
     if (PRESET[w1]) {
       const P = PRESET[w1], s = M.byTk[tk];

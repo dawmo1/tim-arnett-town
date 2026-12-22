@@ -5,7 +5,7 @@
 //     name: 'Dynasty Ate Real Estate', // shown on the browser's home page
 //     url: 'www.dynastyate.com',     // shown in the address bar
 //     color: '#1d6b4a',              // theme colour for its tile and header
-//     icon: '🏠',                    // a short glyph for its home-page tile
+//                                    // (its tile's icon is drawn in src/web/icons.js, by id; no emoji)
 //     group: 'Property',             // optional: its home-page section (Money and Services, Property, Travel and Transport,
 //                                    //   Shopping, Media and News, Government and Politics, Other)
 //     side(api) { return el },       // optional: a small card for the home page's sidebar

@@ -33,8 +33,9 @@ let deck = 0, ahead = null;
 const decks = [null, null];
 // a bar's jukebox plays one station, always the same in that bar (radio.js picks it from the bar's spot)
 let juke = null, jukeSt = 0;
+const bad = (f) => performance.now() - (failed.get(f) ?? -1e9) < 25000; // (a part that wouldn't load is tried again after a while: a slow moment used to lose it for good, so the station jumped on)
 const station = () => (juke ? jukeSt : radio.station);
-let el = null, cur = null, failed = new Set(), want = false, waitT = 0, wasIn = false;
+let el = null, cur = null, failed = new Map(), want = false, waitT = 0, wasIn = false;
 // which track (and how far in) a station is playing right now
 function onAir(i) {
   const st = STATIONS[i], total = st.tracks.reduce((s, t) => s + t[1], 0);
@@ -48,8 +49,8 @@ function onAir(i) {
 const HOLD = STATIONS.map(() => null), lengthOf = (i) => STATIONS[i].tracks.reduce((a, t) => a + t[1], 0);
 function leave() {
   if (!cur || HOLD[cur.station] === undefined) return;
-  let p = 0; for (const t of STATIONS[cur.station].tracks) { if (t[0] === cur.file) break; p += t[1]; }
-  HOLD[cur.station] = p + (cur.ok && el ? Math.min(el.currentTime, 179) : cur.at);
+  let p = 0; for (const t of STATIONS[cur.station].tracks) { if (t[0] === cur.file) { p += Math.min(cur.ok && el ? el.currentTime : cur.at, t[1] - 1); break; } p += t[1]; }
+  HOLD[cur.station] = p;
 }
 function resume(i) {
   const p = HOLD[i] ?? Math.random() * lengthOf(i), total = lengthOf(i);
@@ -63,7 +64,7 @@ function makeDeck(ac, k) {
     step1();
     if (want) tune(ac);
   });
-  e.addEventListener('error', () => { if (e === el) { if (cur) failed.add(cur.file); cur = null; } else ahead = null; });
+  e.addEventListener('error', () => { if (e === el) { if (cur) failed.set(cur.file, performance.now()); cur = null; } else ahead = null; });
   try { ac.createMediaElementSource(e).connect(eq); } catch { /* no routing: it plays straight out */ }
   return (decks[k] = e);
 }
@@ -74,7 +75,7 @@ function handOver(ac) {
   const left = el.duration - el.currentTime;
   if (left > 12 || left < 0) return;
   const T = STATIONS[cur.station].tracks, n = T[(T.findIndex((t) => t[0] === cur.file) + 1) % T.length][0];
-  if (!ahead || ahead.file !== n) { if (failed.has(n)) return; const e = decks[1 - deck] || makeDeck(ac, 1 - deck); ahead = { file: n, e }; e.src = `assets/music/radio/${n}.mp3`; e.load(); return; }
+  if (!ahead || ahead.file !== n) { if (bad(n)) return; const e = decks[1 - deck] || makeDeck(ac, 1 - deck); ahead = { file: n, e }; e.src = `assets/music/radio/${n}.mp3`; e.load(); return; }
   if (left < 0.045 && ahead.e.readyState >= 3) {
     const st = cur.station, old = el; step1();
     deck = 1 - deck; el = ahead.e; ahead = null; cur = { file: n, station: st, at: 0, ok: true };
@@ -83,13 +84,13 @@ function handOver(ac) {
 }
 function tune(ac) {
   const i = station(), A = onAir(i);
-  if (failed.has(A.file)) { cur = null; return; }
+  if (bad(A.file)) { cur = null; return; }
   if (!el) el = makeDeck(ac, deck);
   if (cur && cur.file === A.file && cur.station === i) { if (el.paused) el.play().catch(() => {}); return; }
   cur = { file: A.file, station: i, at: A.at, ok: false };
   const e = el;
   e.src = `assets/music/radio/${A.file}.mp3`;
-  waitT = 8;
+  waitT = 15;
   const seek = () => { e.removeEventListener('loadedmetadata', seek); if (cur && cur.file === A.file) { try { e.currentTime = Math.min(A.at, (e.duration || A.at + 1) - 1); } catch { /* not seekable yet */ } cur.ok = true; } if (want) e.play().catch(() => {}); };
   e.addEventListener('loadedmetadata', seek);
   e.load();
@@ -169,8 +170,8 @@ export function updateRadio(inCar, dt = 1 / 60, jk = null, car = null) {
   else if (on && !want) { want = true; resume(station()); tune(ac); }
   if (!on && want) { want = false; leave(); setTimeout(() => { if (!want && el) el.pause(); }, 900); }
   // a track that won't start within a few seconds: fall back to the synth for now
-  if (on && cur && !cur.ok && (waitT -= dt) <= 0) { failed.add(cur.file); cur = null; }
-  if (on && !driveIn && !cur && !failed.has(onAir(station()).file)) tune(ac);
+  if (on && cur && !cur.ok && (waitT -= dt) <= 0) { failed.set(cur.file, performance.now()); cur = null; }
+  if (on && !driveIn && !cur && !bad(onAir(station()).file)) tune(ac);
   const synth = on && !cur;
   if (synth && !timer) timer = setInterval(schedule, 100);
   if (!synth && timer) { clearInterval(timer); timer = 0; }

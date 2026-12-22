@@ -7,7 +7,7 @@ import { K } from '../events/kit.js';
 
 const none = () => false, empty = () => [];
 export function initStory(c) { cut.setSolids(() => K.ctx?.vehicles() || []); cut.setPeople(() => [c.me()]); }
-export const autoNext = none, midMission = none, use = none, ownsEsc = none, shot = none, melee = none;
+export const autoNext = none, midMission = none, mission = none, use = none, ownsEsc = none, shot = none, melee = none;
 export const busy = () => cut.active();
 export const cam = (camera) => cut.cam(camera);
 export const blips = empty, counterItems = empty;

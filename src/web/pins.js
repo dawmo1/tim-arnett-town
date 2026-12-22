@@ -16,7 +16,7 @@ export const isPinned = (id) => P.some((p) => p.id === id);
 export function toggle(site) {
   if (isPinned(site.id)) { P = P.filter((p) => p.id !== site.id); save(KEY, P); return false; }
   if (P.length >= MAX_PINS) return null;
-  P = [...P, { id: site.id, n: short(site), i: site.icon || site.name[0], c: site.color || '#456' }]; save(KEY, P); return true;
+  P = [...P, { id: site.id, n: short(site), c: site.color || '#456' }]; save(KEY, P); return true;
 }
 export const recent = () => R;
 export function visited(id) { if (R[0] === id) return; R = [id, ...R.filter((x) => x !== id)].slice(0, 12); save(REC, R); }

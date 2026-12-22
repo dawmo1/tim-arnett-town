@@ -17,6 +17,7 @@ import { KIND as WX, temp } from './weathertext.js';
 import { net } from './net.js';
 import * as ladder from './ladder.js';
 import * as pins from './web/pins.js';
+import { siteIcon, siteBg } from './web/icons.js';
 import { pending, pendingAll } from './web/pending.js';
 // the phone tells 12-hour time (Dain, 2026-12-14): "10:14 PM" on texts and the news, "10:14" in the status bar and widget
 const clockText = () => { const [h, m] = clock24().split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
@@ -391,6 +392,19 @@ function contacts() {
   return { title: 'Contacts', color: '#3b8a4a', rows: CONTACTS().map((c) => ({ label: c.name, sub: c.sub, sec: c.sec, av: c.ic ? null : c.name, ic: c.ic ? [c.ic, ROWBG[c.ic]] : null, act: () => (c.menu ? c.menu() : dial(c.name, c.answer)) })) };
 }
 // Passive mode (Phase 4): players can't hurt you and you can't hurt them (src/passive.js does the work)
+// the mission you're on (a card at the top of the home screen): where it is, and quitting it (two presses)
+let quitAt = 0;
+function missionApp() {
+  const m = ctx.mission?.();
+  if (!m) return { title: 'Mission', color: '#c9372c', rows: [{ label: 'No mission right now', sub: 'It\'s over.', wrap: true }] };
+  const sure = quitAt > performance.now();
+  return { title: m.title || 'Mission', color: '#c9372c', rows: [
+    { label: m.line || 'On a mission', sec: 'Now', wrap: true },
+    Number.isFinite(m.x) ? { label: 'Set GPS', sub: fmtDist(Math.hypot(m.x - ctx.player().x, m.z - ctx.player().z)) + ' away', ic: ['map', '#2f7de1'], act: () => { ctx.setWaypoint?.(m.x, m.z); close(); } } : null,
+    m.why ? { label: 'Quit mission', sub: m.why, sec: 'Quit', wrap: true, dim: true }
+      : { label: sure ? 'Press again to quit' : 'Quit mission', sub: m.warn || 'It ends here, with no fine.', sec: 'Quit', wrap: true, ic: ['stop', '#d70015'], act: () => { if (quitAt < performance.now()) { quitAt = performance.now() + 5000; render(); return; } quitAt = 0; m.quit(); close(); } },
+  ].filter(Boolean) };
+}
 function passiveApp() {
   const P = ctx.passive;
   if (!P) return { title: 'Passive Mode', color: '#2a7fc9', rows: [{ label: 'Not available' }] };
@@ -503,6 +517,7 @@ function pick2(a, e) { return a[(e.time.charCodeAt(4) + e.area.length) % a.lengt
 // after it), DOCK the bottom row.
 const svg = (inner, vb = '0 0 24 24') => `<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
 const ICON = {
+  snap: svg('<path fill="#fff" d="M8.6 5h6.800l1.500 2.300h2.800a1.800 1.800 0 0 1 1.800 1.800v8.600a1.800 1.800 0 0 1-1.800 1.800H4.300a1.800 1.800 0 0 1-1.800-1.800V9.100a1.800 1.800 0 0 1 1.800-1.800h2.800z"/><circle cx="12" cy="13.200" r="4" fill="rgba(0,0,0,.4)"/><circle cx="12" cy="13.200" r="2.300" fill="#fff"/>'),
   phone: svg('<path fill="#fff" d="M7 3.6c.8-.4 1.7 0 2 .8l1.2 3c.3.7 0 1.5-.6 1.9l-1.3.9c1 2.2 2.6 3.8 4.8 4.8l.9-1.3c.4-.6 1.2-.9 1.9-.6l3 1.2c.8.3 1.2 1.2.8 2l-.9 2c-.5 1-1.6 1.6-2.7 1.3C10.6 18.3 5.7 13.4 4.5 7.9c-.3-1.1.3-2.2 1.3-2.7z"/>'),
   chat: svg('<path fill="rgba(255,255,255,.55)" d="M15.5 8.5c3.3 0 6 2.1 6 4.8 0 1.4-.8 2.7-2 3.5l.6 2.2-2.6-1.3c-.6.2-1.3.3-2 .3-3.3 0-6-2.1-6-4.7s2.7-4.8 6-4.8z"/><path fill="#fff" d="M9.5 3.5c3.9 0 7 2.5 7 5.6s-3.1 5.6-7 5.6c-.8 0-1.6-.1-2.3-.3L3.8 16l.9-3.1C3.3 11.9 2.5 10.6 2.5 9.1c0-3.1 3.1-5.6 7-5.6z"/>'),
   globe: svg('<g fill="none" stroke="#fff" stroke-width="1.7"><circle cx="12" cy="12" r="8.6"/><ellipse cx="12" cy="12" rx="3.7" ry="8.6"/><path d="M3.4 12h17.2M5.2 7.4h13.6M5.2 16.6h13.6"/></g>'),
@@ -510,12 +525,12 @@ const ICON = {
   taxi: svg('<rect x="9.2" y="4" width="5.6" height="2.6" rx=".8" fill="#1d1d1f"/><path fill="#1d1d1f" d="M6.6 8.4c.3-.8 1-1.4 1.9-1.4h7c.9 0 1.6.6 1.9 1.4l1.4 3.6c1 .3 1.7 1.2 1.7 2.3V17c0 .6-.4 1-1 1h-1v1.2c0 .6-.4 1-1 1h-.8c-.6 0-1-.4-1-1V18H8.3v1.2c0 .6-.4 1-1 1h-.8c-.6 0-1-.4-1-1V18h-1c-.6 0-1-.4-1-1v-2.7c0-1.1.7-2 1.7-2.3z"/><path fill="#ffd60a" d="M8 11.6 9 9c.1-.3.4-.5.7-.5h4.6c.3 0 .6.2.7.5l1 2.6z"/><circle cx="7.2" cy="14.6" r="1.2" fill="#ffd60a"/><circle cx="16.8" cy="14.6" r="1.2" fill="#ffd60a"/>'),
   sos: svg('<rect x="9.6" y="4" width="4.8" height="16" rx="1.2" fill="#fff"/><rect x="4" y="9.6" width="16" height="4.8" rx="1.2" fill="#fff"/>'),
   crew: svg('<path fill="#fff" d="M12 2.8 19.5 5.6v5.6c0 4.6-3.1 8.3-7.5 10-4.4-1.7-7.5-5.4-7.5-10V5.6z"/><path fill="#b71c1c" d="M8.4 8.2 12 15.6l3.6-7.4h-2.1L12 11.6l-1.5-3.4z"/>'),
-  snap: svg('<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="4.8" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="17.2" cy="6.8" r="1.25" fill="#fff"/>'),
   dove: svg('<path fill="#fff" d="M3 13.6c2.6.2 4.6-.6 6-2.4 1.2-1.6 1.6-3.6 1.4-6 2.4 1.4 3.8 3.4 4.2 6 .8-1.8 2.2-3 4.2-3.4.6-.1 1.2.2 1.4.8l.4 1.2 1.8.6-1.8.8c-.4 2.8-2.2 4.8-5 5.8-1.8.6-3.8.6-5.8.2L6 19.6l.8-3.6C5 15.6 3.8 14.8 3 13.6z"/>'),
   friends: svg('<circle cx="9" cy="8.4" r="3.4" fill="#fff"/><path fill="#fff" d="M2.6 19.2c.4-3.6 3-5.8 6.4-5.8s6 2.2 6.4 5.8z"/><circle cx="16.6" cy="9.2" r="2.7" fill="rgba(255,255,255,.75)"/><path fill="rgba(255,255,255,.75)" d="M16.4 13.4c2.8 0 4.7 1.9 5 5h-4.6c-.2-1.9-1-3.5-2.3-4.6.6-.3 1.2-.4 1.9-.4z"/>'),
   jobs: svg('<circle cx="8.6" cy="8" r="3" fill="#fff"/><circle cx="15.6" cy="8.6" r="2.6" fill="rgba(255,255,255,.75)"/><path fill="#fff" d="M3 19c0-3.3 2.5-5.6 5.6-5.6s5.6 2.3 5.6 5.6z"/><path fill="rgba(255,255,255,.75)" d="M14.6 19c0-1.9-.7-3.6-1.9-4.7.9-.5 1.9-.8 2.9-.8 2.8 0 5 2.1 5 5.5z"/>'),
   chart: svg('<path fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3.5 17.5 9 11.6l3.6 3.4 7.6-8.6"/><path fill="#fff" d="M15.4 5.6h5.4V11z"/><path fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.4" d="M3.5 20.5h17"/>'),
   map: svg('<path fill="rgba(255,255,255,.55)" d="M3 6.2 8.6 4l6.8 2.4L21 4.2v13.6L15.4 20l-6.8-2.4L3 19.8z"/><path fill="#fff" d="M8.6 4v13.6L3 19.8V6.2zM21 4.2v13.6L15.4 20V6.4z"/><path fill="#e5484d" d="M12 7.2a3 3 0 0 1 3 3c0 2.2-3 5.4-3 5.4s-3-3.2-3-5.4a3 3 0 0 1 3-3z"/><circle cx="12" cy="10.2" r="1.1" fill="#fff"/>'),
+  stop: svg('<path fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" d="m6.500 6.500 11 11m0-11-11 11"/>'),
   bell: svg('<path fill="#fff" d="M12 3.2c3.3 0 5.6 2.5 5.6 5.8v3.6l1.7 3c.3.6-.1 1.3-.8 1.3H5.5c-.7 0-1.1-.7-.8-1.3l1.7-3V9c0-3.3 2.3-5.8 5.6-5.8z"/><path fill="#fff" d="M9.6 18.6h4.8a2.4 2.4 0 0 1-4.8 0z"/>'),
   car: svg('<path fill="#fff" d="M6.4 6.9c.3-.9 1.1-1.5 2.1-1.5h7c1 0 1.8.6 2.1 1.5l1.3 3.8c1.1.3 1.9 1.3 1.9 2.4v3.6c0 .6-.4 1-1 1h-.9v1.1c0 .7-.5 1.2-1.2 1.2h-.9c-.7 0-1.2-.5-1.2-1.2v-1.1H8.4v1.1c0 .7-.5 1.2-1.2 1.2h-.9c-.7 0-1.2-.5-1.2-1.2v-1.1h-.9c-.6 0-1-.4-1-1v-3.6c0-1.1.8-2.1 1.9-2.4z"/><path fill="rgba(0,0,0,.45)" d="m7.6 10.5 1-3c.1-.3.4-.5.7-.5h5.4c.3 0 .6.2.7.5l1 3z"/><circle cx="7" cy="13.8" r="1.2" fill="rgba(0,0,0,.4)"/><circle cx="17" cy="13.8" r="1.2" fill="rgba(0,0,0,.4)"/>'),
   house: svg('<path fill="#fff" d="M12 3.4 21 11h-2.4v8.2c0 .6-.4 1-1 1h-3.8v-5.4h-3.6v5.4H6.4c-.6 0-1-.4-1-1V11H3z"/>'),
@@ -527,7 +542,7 @@ const ICON = {
 };
 const APPS = [
   ...(STORY ? [] : [{ name: 'Crew', icon: 'crew', bg: 'linear-gradient(160deg, #f0524e, #7d1212)', badge: () => pending('crews'), act: () => web.openWeb('crews', null, 'phone') }, // crews, turf and wars (src/web/sites/crews.js; online only)
-    { name: 'Instasnap', icon: 'snap', bg: 'linear-gradient(45deg, #feda75, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5)', act: () => web.openWeb('instasnap', null, 'phone') }]), // the photo feed and camera (src/web/sites/instasnap.js, src/snap.js; online only; Dain 2026-12-22: it stays here)
+    { name: 'Instasnap', svg: siteIcon({ id: 'instasnap' }), bg: siteBg({ id: 'instasnap' }), act: () => web.openWeb('instasnap', null, 'phone') }]), // the photo feed and camera (src/web/sites/instasnap.js, src/snap.js; online only; Dain 2026-12-22: it stays here)
   { name: 'Alerts', icon: 'bell', bg: 'linear-gradient(160deg, #ff7a6b, #d6283a)', badge: () => notify.unread(), act: alertsApp }, // the notification centre (src/notify.js)
   { name: 'Taxi', icon: 'taxi', bg: 'linear-gradient(160deg, #ffe45c, #f5b800)', act: () => dial('Quad City Cab', taxi) },
   { name: 'Mechanic', icon: 'wrench', bg: 'linear-gradient(160deg, #ffad5c, #e8661c)', act: () => dial('Mechanic', mechanic) },
@@ -546,9 +561,10 @@ const homeScreen = () => ({ fn: () => ({ home: true }), sel: 0, key: 'Contacts' 
 // everything you can pick on the home screen, with where it stands: row, col (a widget's is its middle)
 function homeItems() {
   const go = (id) => () => web.openWeb(id, null, 'phone'), L = [{ key: 'w:now', row: 0, col: 1.5, act: go('weather') }];
+  if (ctx.mission?.()) L.push({ key: 'w:mission', row: 0.5, col: 1.5, fn: missionApp });
   if (STORY) L.push({ key: 'w:cash', row: 1, col: 1.5, act: go('bank') });
   else L.push({ key: 'w:cash', row: 1, col: 0.5, act: go('bank') }, { key: 'w:goal', row: 1, col: 2.5, act: go(ladder.next() ? 'goals' : 'jobs') });
-  const grid = [...APPS, ...pins.pins().map((p) => ({ name: p.n, emoji: p.i, bg: p.c, pin: p.id, badge: () => pending(p.id), act: go(p.id) }))];
+  const grid = [...APPS, ...pins.pins().map((p) => ({ name: p.n, svg: siteIcon({ id: p.id, name: p.n }), bg: siteBg({ id: p.id, color: p.c }), pin: p.id, badge: () => pending(p.id), act: go(p.id) }))];
   grid.forEach((a, i) => L.push({ ...a, key: a.pin ? 'p:' + a.pin : a.name, row: 2 + Math.floor(i / COLS), col: i % COLS, app: true }));
   const last = 3 + Math.floor((grid.length - 1) / COLS);
   DOCK.forEach((a, i) => L.push({ ...a, key: a.name, row: last, col: i, app: true, dock: true }));
@@ -648,6 +664,9 @@ const CSS = `
 #phone .wdg .w-wx .w-deg { font: 400 25px/1 var(--ios); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #phone .wdg .w-wx small, #phone .wdg .w-kk { font: 600 11.5px/1.2 var(--ios); color: rgba(255,255,255,.72); white-space: nowrap; }
 #phone .wdg.sm { min-height: 66px; }
+#phone .wdg.mis { grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-height: 0; padding: 9px 10px 9px 13px; background: rgba(176,30,26,.72); }
+#phone .wdg.mis .w-mt { display: grid; gap: 1px; min-width: 0; } #phone .wdg.mis .w-mt b { font: 600 14px/1.2 var(--ios); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .wdg.mis .w-mq { padding: 6px 12px; border-radius: 14px; background: rgba(255,255,255,.92); color: #a3170f; font: 700 12.5px/1 var(--ios); }
 #phone .wdg .w-ch { font: 700 18px/1.15 var(--ios); letter-spacing: -.3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #phone .wdg .w-gl { font: 600 12.5px/1.2 var(--ios); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #phone .wdg .w-lo { font: 500 11.5px/1.2 var(--ios); color: rgba(255,255,255,.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
@@ -657,8 +676,6 @@ const CSS = `
 #phone .dock { flex: none; display: grid; grid-template-columns: repeat(${COLS}, 1fr); gap: 4px; margin-top: 8px; padding: 9px 8px; border-radius: 26px; background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); }
 #phone .app { position: relative; display: grid; justify-items: center; gap: 5px; min-width: 0; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
 #phone .app .ico { position: relative; display: grid; place-items: center; width: min(50px, 100%); aspect-ratio: 1; border-radius: 24%; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.18), 0 2px 6px rgba(0,0,0,.25); transition: transform .12s, box-shadow .12s; }
-#phone .app .ico { font-size: 24px; line-height: 1; }
-#phone .app .ico.em { background-image: linear-gradient(160deg, rgba(255,255,255,.3), rgba(0,0,0,.25)); }
 #phone .app .ico svg { width: 64%; height: 64%; }
 #phone .app small { max-width: calc(100% + 10px); font: 500 11px/1.2 var(--ios); letter-spacing: -.1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px rgba(0,0,0,.45); }
 #phone .dock .app small { display: none; }
@@ -851,7 +868,7 @@ function renderHome(top) {
     top.els.push(b);
     if (!a.app) { WIDGET[a.key](b, el); wds.append(b); return; }
     b.setAttribute('aria-label', a.name);
-    const ic = el('span', 'ico' + (a.emoji ? ' em' : '')); if (a.emoji) { ic.style.backgroundColor = a.bg; ic.textContent = a.emoji; } else { ic.style.background = a.bg; ic.innerHTML = ICON[a.icon]; }
+    const ic = el('span', 'ico'); ic.style.background = a.bg; ic.innerHTML = a.svg || ICON[a.icon];
     const n = a.badge ? +a.badge() || 0 : 0; if (n) ic.append(el('i', 'badge', n > 99 ? '99+' : n));
     b.append(ic, el('small', '', a.name));
     (a.dock ? dock : grid).append(b);
@@ -860,6 +877,7 @@ function renderHome(top) {
   tickHome(); homeSeen(top);
 }
 const WIDGET = {
+  'w:mission': (b, el) => { const m = ctx.mission() || {}; b.setAttribute('aria-label', 'Your mission'); b.classList.add('mis'); const t = el('span', 'w-mt'); t.append(el('span', 'w-kk', 'On a mission'), el('b', '', m.title || 'Mission')); b.append(t, el('span', 'w-mq', m.why ? 'Open' : 'Quit')); },
   'w:now': (b, el) => { b.setAttribute('aria-label', 'Weather'); const wx = el('span', 'w-wx'); wx.append(el('b', 'w-deg'), el('small', 'w-cond')); b.append(el('b', 'w-tm'), wx, el('span', 'w-pl')); },
   'w:cash': (b, el) => { b.setAttribute('aria-label', 'Bank'); const lo = el('span', 'w-lo'); lo.append('Bank ', el('b', 'w-bk')); b.append(el('span', 'w-kk', 'Cash'), el('span', 'w-ch'), lo); },
   'w:goal': (b, el) => {

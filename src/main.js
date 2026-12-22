@@ -19,7 +19,7 @@ import { updateSoundscape, updateFeet, engineKind } from './soundscape.js';
 import * as interior from './interiors.js';
 import { standHeight, floorAt } from './modelfloors.js';
 import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
-import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer, forceEvent, shiftJob } from './events.js';
+import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer, forceEvent, shiftJob, currentMission } from './events.js';
 import { onInvite as jobInvite } from './jobnet.js'; // co-op job invites (Phase 8)
 import { say, line } from './npc.js';
 import { initDayNight, updateDayNight, sky as weather, clockText, DAY_SECONDS, weatherAt, todAt, msToHour } from './daynight.js';
@@ -122,6 +122,8 @@ import * as snap from './snap.js'; // Instasnap: the phone's camera and photo fe
 import { scoutHint } from './events/heist.js';
 import { store as balmysStore } from './balmys.js';
 import * as cheist from './cheist.js'; // the casino heist (The Lucky Arnett; the place: src/heistcasino.js)
+import * as races from './races.js'; // (the phone's Mission page)
+import * as jobnet from './jobnet.js';
 import { cscoutHint } from './events/cheist.js';
 import { initPayouts } from './payouts.js';
 import { initPoker, recover as recoverPoker } from './poker.js';
@@ -619,7 +621,7 @@ ui.el.bigmap.addEventListener('click', (e) => {
 });
 // ---------- GPS: a route along real streets to the waypoint ----------
 // (in a plane, helicopter or boat it's a straight line to the waypoint instead: no streets up there)
-let gpsRoute = null, routeT = 0;
+let gpsRoute = null, routeT = 0, gpsStale = false;
 const gpsDirect = () => !!(me.veh && (me.veh.T.plane || me.veh.T.heli || me.veh.T.boat));
 // the GPS keeps you off Arsenal Island (5 stars and soldiers) unless you start or end there (Dain, 2026-12-18)
 const streetRoute = (x, z) => W.route(x, z, waypoint.x, waypoint.z, inBase(x, z) || inBase(waypoint.x, waypoint.z) ? {} : { avoid: inBase });
@@ -636,7 +638,7 @@ function updateRoute(dt) {
     gpsRoute[0] = [x, z];
     while (gpsRoute.length > 2 && Math.hypot(gpsRoute[2][0] - x, gpsRoute[2][1] - z) < Math.hypot(gpsRoute[2][0] - gpsRoute[1][0], gpsRoute[2][1] - gpsRoute[1][1]) + 2) gpsRoute.splice(1, 1);
     const off = Math.hypot(gpsRoute[1][0] - x, gpsRoute[1][1] - z) > 45;
-    if (routeT <= 0 && off) { gpsRoute = streetRoute(x, z); routeT = 3; }
+    if (routeT <= 0 && (off || gpsStale)) { gpsRoute = streetRoute(x, z); routeT = 3; gpsStale = false; }
   } else if (routeT <= 0) { gpsRoute = streetRoute(x, z); routeT = 3; }
   gpsText(x, z);
 }
@@ -5227,12 +5229,25 @@ passive.initPassive({ // passive mode (src/passive.js): the phone's Passive app 
   heist: () => heist.busy() || cheist.busy(), contract: () => !!bounty.amount(net.uid),
   feed: (t) => ui.addFeed(t), announce: (t, sub) => ui.announce(t, sub, '#6ec6ff'),
 });
+// what you're on right now, for the phone's Mission page (Dain, 2026-12-22: "let people quit the mission they are doing
+// in their phone"): { title, line, x, z, quit(), why (can't quit it: why not), warn (what quitting does) } or null
+function missionNow() {
+  if (!playing) return null;
+  if (STORY) { const m = story.mission(); if (m) return m; }
+  for (const [H, name] of [[heist, 'Bank heist'], [cheist, 'Casino heist']]) {
+    if (H.inJob()) { const why = H.abortBlock(); return { title: name, line: 'With your crew.', why, warn: 'This ends the heist for the whole crew. It counts as a failed try.', quit: () => H.abort() }; }
+  }
+  if (races.myRace()) return { title: 'Race', line: String(races.races[races.myRace()]?.nm || ''), warn: races.busy() ? 'You drop out. The entry fee stays in the pot.' : 'You leave the grid and get your entry fee back.', quit: () => races.leave() };
+  if (jobnet.inJob()) return { title: 'Co-op job', line: 'Helping another player.', warn: 'They carry on without you.', quit: () => jobnet.leave() };
+  return currentMission();
+}
 phone.initPhone({
   passive: passive, // (the Passive app)
   players: () => (net.online ? Object.entries(net.players).filter(([u]) => u !== net.uid).map(([uid, p]) => ({ uid, name: String(p?.n || 'Player') })) : null), // (for texting: online only)
   sendDm: (to, m) => sendDm(to, m),
   player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z, dead: me.dead, inVeh: !!me.veh, inRoom: !!interior.room, inHall: !!interior.room?.hall, speed: me.veh ? Math.abs(me.veh.speed || 0) : 0 }),
-  waypoint: () => waypoint,
+  waypoint: () => waypoint, setWaypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
+  mission: missionNow, // (the Mission page: what you're on, and quitting it)
   mechanic: () => callMechanic(),
   taxi: (x, z) => taxiTo(x, z),
   inBase: (x, z) => inBase(x, z),
@@ -5357,7 +5372,7 @@ initEvents({
   scene, me: () => me, threat: () => threatState, remove: (v) => resetVehicle(v), feed: (t) => ui.addFeed(t), now: () => net.now(), dropLoad: (v) => dropLoad(v, true), // (a tow shift's car let down at the yard: events/careers.js)
   collide: (v) => collideAround(v, true), // street racers crash into traffic, free cars and you like any car
   // business jobs (events/biz.js): the GPS to what you're after; clearing only takes the waypoint the job set
-  waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
+  waypoint: (x, z, soft) => { waypoint = { x, z }; if (soft && gpsRoute) gpsStale = true; else { gpsRoute = null; routeT = 0; } }, // (soft: someone on the move: the old route stays up until the next plan, events/gps.js)
   clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
   uid: () => net.uid, cargoOn, cargoOff,
   remote: (u) => remotes.get(u) || null, getWaypoint: () => waypoint, // (co-op jobs and player races: jobnet.js, races.js)

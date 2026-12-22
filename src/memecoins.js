@@ -28,7 +28,7 @@ import { censor } from './chatfilter.js';
 
 export const SUPPLIES = [1e6, 1e7, 1e8, 1e9];
 export const X0 = 50000, LAUNCH_FEE = 2500, FEE = 0.01, GAS = 5, GRAD = 100000, DEV_MAX = 0.2, SLOTS = 3;
-export const DEAD = 3 * 86400000, TRADE_GAP = 1600;
+export const DEAD = 2 * 86400000, TRADE_GAP = 1600;
 export const EMOJI = ['🐸', '🐕', '🦝', '🐊', '🚀', '🌽', '💎', '🦅', '🐟', '🍕', '🤡', '🔥', '👽', '🧀', '🐻', '🦆'];
 export const COLORS = ['#ff4fa3', '#ffb020', '#3fd47a', '#2fb5ff', '#9b6bff', '#ff5a3c', '#f2e14c', '#20d3c2'];
 const RESERVED = new Set(['USD', 'USDT', 'BTC', 'ETH']);
@@ -61,7 +61,9 @@ export const sold = (c, y = c.y) => (Y0(c) - y) / c.s; // share of the supply in
 export const graduated = (c) => reserve(c) >= GRAD;
 export const holders = (c) => Object.keys(c.hd || {}).length;
 export const bag = (c, uid = me()) => c?.hd?.[uid] || 0;
-export const dead = (c) => net.now() - c.la > DEAD;
+// a coin only goes once nobody has held any of it for 2 days (Dain, 2026-12-22; it used to be 3 days without a trade,
+// whoever held it, and people lost their bags). The last sale stamps `la`, so that's when the 2 days start.
+export const dead = (c) => !holders(c) && net.now() - c.la > DEAD;
 // spend `dollars` in all (fee and gas included): { tokens, cost (into the curve), fee, total, y } or null
 export function quoteBuy(c, dollars, y = c.y) {
   const net$ = (dollars - GAS) / (1 + FEE);
@@ -132,7 +134,7 @@ export function watch() {
     if (--users <= 0) { users = 0; stopT = setTimeout(() => { if (!users && unsub) { unsub(); unsub = null; } }, 5000); }
   };
 }
-// coins nobody traded for 3 days die: delete them and their logs (the rules allow anyone)
+// coins nobody has held for 2 days: delete them and their logs (the rules allow anyone)
 function sweep() {
   const { M, db } = fbDb() || {}; if (!M) return;
   for (const c of coins.values()) {
@@ -204,9 +206,9 @@ export async function launch(o) {
       if (!old) { sl = i; break; }
       const v = (await M.get(M.ref(db, W + 'coins/' + old))).val();
       if (!v || v.by !== me()) sl = i; // gone, or handed on to another holder
-      else if (net.now() - (+v.la || 0) > DEAD + 60000) { sl = i; gone = old; }
+      else if (!Object.keys(v.hd || {}).length && net.now() - (+v.la || 0) > DEAD + 60000) { sl = i; gone = old; }
     }
-    if (sl < 0) { busy = false; return `You can have ${SLOTS} live coins at once. One has to die first (3 days with no trades)`; }
+    if (sl < 0) { busy = false; return `You can have ${SLOTS} live coins at once. Close one first (on its page)`; }
     const q = lq.q, y = q ? q.y : o.s * 1.25, TS = M.serverTimestamp();
     const rec = { n, d, e, c, s: o.s, by: me(), bn: myName(), t: TS, y, la: TS, v: q ? Math.round(q.cost) : 0, nt: q ? 1 : 0, sl: String(sl) };
     if (q) rec.hd = { [me()]: q.tokens };

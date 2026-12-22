@@ -33,7 +33,7 @@ export function initPrecip(s) {
 }
 // amount of rain and snow 0-1, light 0-1 (how bright the air is), ground(x, z) the height of what the rain lands on
 export function updatePrecip(dt, sec, cam, k, ground) {
-  U.t.value = sec % 3000; U.eye.value.copy(cam); const w = k.wind; U.lean.value.set(0.05 + 0.13 * w, 0.03 + 0.05 * w);
+  U.t.value = sec % 3000; U.eye.value.copy(cam); const w = k.wind; U.lean.value.set((0.058 + 0.14 * w) * k.dir.x, (0.058 + 0.14 * w) * k.dir.y); // (down the wind: city/flags.js)
   const b = 0.16 + 0.62 * k.light; U.col.value.setRGB(b * 0.96, b, b * 1.05);
   rain.visible = k.rain > 0.05 && !k.indoors; rain.geometry.instanceCount = Math.floor(RAIN * Math.min(1, k.rain));
   snow.visible = k.snow > 0.05 && !k.indoors; snow.geometry.instanceCount = Math.floor(SNOW * Math.min(1, k.snow));

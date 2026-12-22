@@ -9,6 +9,7 @@
 // Everything that moves is worked out from the shared clock (guards walk set beats, cameras sweep), so every game in
 // the crew sees the same thing without sending it. Coordinates: game x east, z south; the vault's local x/z are from
 // its middle, its floor DEPTH m under the street.
+import { swayFlag } from './city/flags.js';
 import * as THREE from 'three';
 import * as W from './world.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
@@ -454,8 +455,8 @@ function buildPortal(g, y, gy, boxes) {
     const pole = new THREE.Group(); pole.position.set(fx, base + 7.6, FACADE_Z - 0.05); pole.rotation.x = 0.55; g.add(pole); // (tilted out over the street)
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 3.4, 8), F.pole); p.rotation.x = Math.PI / 2; p.position.z = -1.7; pole.add(p);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), F.pole); ball.position.z = -3.42; pole.add(ball);
-    const fl = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.15, 6, 1), F.flag); fl.rotation.set(-0.55, Math.PI / 2, 0); fl.position.set(0, -0.55, -2.45); // (hangs straight down, not along the pole) pole.add(fl);
-    const P = fl.geometry.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, Math.sin((P.getX(i) + 0.95) * 2.6) * 0.07 * (P.getX(i) + 0.95)); P.needsUpdate = true; fl.geometry.computeVertexNormals(); // (a ripple)
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.15, 8, 4), F.flag); fl.rotation.set(-0.55, Math.PI / 2, 0); fl.position.set(0, -0.55, -2.45); // (hangs straight down, not along the pole)
+    fl.userData.live = true; (g.userData.flags ||= []).push(fl); pole.add(fl);
     bx(g, F.pole, 0.24, 0.24, 0.12, fx, base + 7.48, FACADE_Z - 0.06);
   }
 }
@@ -496,6 +497,7 @@ export function frontTick(scene, me, dt, others = []) {
   if (!PB) buildPower(scene);
   if (FD && Math.abs(FD.y - hallY()) > 0.3) dropFront(); // (the hall loaded after: its floor height)
   if (!FD) FD = buildFront(scene);
+  for (const fl of FD.g.userData.flags || []) swayFlag(fl); // (hung by the top edge: they swing and ripple)
   const by = (p) => p && Math.abs(p.x - 141) < 3.4 && Math.abs(p.z - FRONT_Z) < 3.6 && Math.abs((p.y ?? FD.y) - FD.y) < 3;
   let want = !me.veh && by(me);
   if (!want) for (const o of others) if (by(o)) { want = true; break; }

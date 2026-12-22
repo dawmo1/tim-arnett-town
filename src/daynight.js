@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { env, groundHeight } from './world.js';
 import { AIR } from './puffs.js';
 import { initPrecip, updatePrecip } from './precip.js';
+import { setWind, WDIR } from './city/flags.js'; // which way the wind blows
 import { WX } from './city/mats.js';
 import { grade } from './grade.js';
 import { GUST } from './city/trees.js';
@@ -207,6 +208,7 @@ export function updateDayNight(dt, nowMs, cam) {
   sky.storm = sky.weather === 'storm' && sky.rain > 0.5;
   sky.grip = 1 - 0.35 * sky.wet * (1 - sky.snow) - 0.5 * sky.snow;
   WX.wet.value = sky.wet; WX.snow.value = sky.snow;
+  setWind(nowMs);
   { const s = nowMs / 1000 % 5000; GUST.value = 0.75 + 0.35 * sky.cloud + 0.5 * sky.rain + (sky.storm ? 0.7 : 0) + (0.25 + 0.4 * sky.rain) * (Math.sin(s * 0.31) * Math.sin(s * 0.17 + 1) + 0.3); } // (the wind comes in gusts)
 
   let thunder = null;
@@ -288,7 +290,7 @@ export function updateDayNight(dt, nowMs, cam) {
   if (envT <= 0) { envT = 2.5; refreshEnvLight(); }
 
   AIR.sky.copy(R.hemi.color).multiplyScalar(R.hemi.intensity * 0.42 + 0.3 * sky.day + sky.flash * 0.4); AIR.sun.copy(R.sun.color).multiplyScalar(R.sun.intensity * 0.3); AIR.dir.copy(sky.sunDir); AIR.wind.x = 0.4 + 1.6 * GUST.value; AIR.wind.z = 0.25 + 0.6 * GUST.value; // (how smoke is lit and blown)
-  updatePrecip(dt, nowMs / 1000, cam, { rain: sky.rain, snow: sky.snowing, wind: GUST.value, light: Math.max(sky.flash, (0.25 + 0.75 * sky.day) * (1 - 0.35 * sky.cloud)), indoors: sky.indoors }, groundHeight); // (indoors: main.js sets it while you stand in a room)
+  updatePrecip(dt, nowMs / 1000, cam, { rain: sky.rain, snow: sky.snowing, wind: GUST.value, dir: WDIR.value, light: Math.max(sky.flash, (0.25 + 0.75 * sky.day) * (1 - 0.35 * sky.cloud)), indoors: sky.indoors }, groundHeight); // (indoors: main.js sets it while you stand in a room)
   return thunder;
 }
 

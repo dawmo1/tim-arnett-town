@@ -10,6 +10,7 @@ import { buildTileSteps, buildTileLiteSteps } from './tile.js';
 import { M, initMaterials, GLOW } from './mats.js';
 import { applyArchetypes } from './areas.js';
 import { streetMat } from '../partmat.js';
+import { isFlag, flagGeometry, flagMat } from './flags.js'; // flags turn and wave with the wind
 import { releaseNames, flushNames } from './names.js';
 import { gltf } from '../assets.js';
 import { STATIC_LAYER, staticChanged, staticChangedIn } from '../shadowcache.js';
@@ -188,13 +189,14 @@ function propGeometry(name) {
   let geo = null;
   for (const f of [st, g]) f.scene.traverse((o) => { if (!geo && o.isMesh && o.name === 'p_' + name) { geo = o.geometry; geo.userData.street = f === st; } });
   geo = geo || FALLBACK.get(name) || null;
+  if (geo?.userData.street && isFlag(name)) flagGeometry(name, geo);
   PROP_GEO.set(name, geo);
   if (geo && FALLBACK.has(name) && geo !== FALLBACK.get(name)) instDirty = true;
   return geo;
 }
 let PROP_MAT, LENS_MAT;
 const SHADOW = new Set(['dumpster', 'tank', 'fesc', 'busstop', 'streetlight', 'bench', 'ac', 'upole', 'upolet', 'shed', 'swing', 'tramp', 'corral', 'haybale']);
-const matOf = (name, geo) => (name === 'streetlight_lens' ? LENS_MAT : geo.userData.street ? streetMat() : PROP_MAT);
+const matOf = (name, geo) => (name === 'streetlight_lens' ? LENS_MAT : geo.userData.street ? (geo.attributes.aFl ? flagMat(streetMat()) : streetMat()) : PROP_MAT);
 function propMesh(name, cap = 16) {
   const L = treeLook(name), geo = L ? L.geo : propGeometry(name); if (!geo) return null;
   const mat = L ? L.mat : matOf(name, geo);
@@ -552,7 +554,7 @@ export async function preload(px, pz, rad, onProgress) {
   CY.cyOrg.value.set(Math.round(px / 400) * 400, Math.round(pz / 400) * 400); discard.center.value.set(px, pz); discard.radius.value = solidRadius(wantData(px, pz, Rw));
 }
 // breakables.js: a prop's look for its debris, and a redraw once it's broken or respawned
-export const propLook = (name) => ({ geo: propGeometry(name), mat: name === 'streetlight_lens' ? LENS_MAT : propGeometry(name)?.userData.street ? streetMat() : PROP_MAT });
+export const propLook = (name) => ({ geo: propGeometry(name), mat: propGeometry(name) ? matOf(name, propGeometry(name)) : PROP_MAT });
 export const propsAt = instAt; // where the near / far lists were last picked (traffic.js does its signals by it)
 export function refreshProps() { instDirty = true; instT = 0; }
 export function footprintsNear(x, z, r) {

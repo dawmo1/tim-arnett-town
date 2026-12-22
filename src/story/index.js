@@ -62,6 +62,19 @@ export const escapeCar = () => escape;
 export const ownsEsc = () => cut.active() || screens.showing() || performance.now() - Math.max(cut.closedAt(), screens.closedAt()) < 700;
 export const cutscene = () => cut.active();
 export const cam = (camera) => cut.cam(camera);
+const quitAuto = new Set(); // (quit once: it doesn't start by itself again, its marker does)
+// the phone's Mission page: a main mission quit waits at its marker with its checkpoint; a side job is off for good
+export function mission() {
+  if (!run || cut.active()) return null;
+  const r = run, b = (r.M.blips?.(r) || []).find((q) => q.gps !== false), side = !!(r.M.side || r.M.repeat);
+  return { title: r.M.title, line: 'Story mission', x: b?.x, z: b?.z, warn: side ? 'The job is off.' : 'You can carry on from your last checkpoint at the mission marker.', quit: () => {
+    if (run !== r) return;
+    r.done = true; cleanup(r); run = null; armed = false;
+    if (side) { prog.cp = null; if (r.M.repeat) { delete prog.side[r.M.id]; prog.dropT = 30; } else prog.side[r.M.id] = 'declined'; }
+    else if (!prog.cp || prog.cp.m !== r.M.id) prog.cp = null;
+    autoUsed = true; quitAuto.add(r.M.id); save(); ctx.feed?.(keep(`Mission quit: ${r.M.title}`));
+  } };
+}
 export const progress = () => ({ done: [...prog.done], cur: run ? run.M.id : null });
 
 function newRun(M) {
@@ -182,7 +195,7 @@ export function updateStory(dt) {
   if (M.gate && !M.gate(prog) && !hasCp(M)) return; // (no marker until he's answered)
   const cp = prog.cp && prog.cp.m === M.id ? prog.cp : null; // (quit mid-mission last time: carry on from its checkpoint)
   if (M.auto && !autoUsed) { autoUsed = true; if (cp) restart(cp); else begin(M); return; }
-  if (M.autoGo && !cp && !me.dead && !cut.active() && !(ctx.stars?.() > 0)) { begin(M); return; } // (Mission 5: 15 s after Tim's list is done, wherever he is) // (a new story opens on the first mission's cut-scene, once a session)
+  if (M.autoGo && !cp && !quitAuto.has(M.id) && !me.dead && !cut.active() && !(ctx.stars?.() > 0)) { begin(M); return; } // (Mission 5: 15 s after Tim's list is done, wherever he is) // (a new story opens on the first mission's cut-scene, once a session)
   const S = M.start; // (can move: Mission 2 starts where the last one left him)
   if (startMark && (startMark.userData.mid !== M.id || Math.hypot(startMark.position.x - S.x, startMark.position.z - S.z) > 3)) { dropMarker(startRun, startMark); startMark = null; }
   if (!startMark) { startRun = { marks: [] }; startMark = marker(startRun, S.x, S.z, 0xffd23f, 1.4, 2.2); startMark.userData.mid = M.id; }

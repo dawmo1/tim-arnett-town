@@ -332,7 +332,12 @@ async function t(name, expect, method, p, body, uid = 'evil') {
   await rest('PUT', W + 'coins/DEAD', coin({ la: now - 4 * 86400000, t: now - 5 * 86400000, by: 'vic', hd: { vic: 100000 } }));
   await rest('PUT', W + 'coinSlot/vic/0', 'DEAD');
   await rest('PUT', W + 'coinTx/DEAD/old1', { u: 'vic', n: 'V', b: true, a: 1, d: 1, y: 1, t: now - 4 * 86400000 });
-  await t('coin: a coin dead for 3 days dies (anyone)', 'ALLOW', 'DELETE', W + 'coins/DEAD');
+  await t('coin: no trades for 4 days but somebody holds it: nobody can delete it', 'DENY', 'DELETE', W + 'coins/DEAD');
+  await t('coin: not its owner either', 'DENY', 'DELETE', W + 'coins/DEAD', undefined, 'vic');
+  await rest('PUT', W + 'coins/DEAD', coin({ la: now - 1.5 * 86400000, t: now - 5 * 86400000, by: 'vic', hd: null, y: 1250000 }));
+  await t('coin: no holders for a day and a half: it stays', 'DENY', 'DELETE', W + 'coins/DEAD');
+  await rest('PUT', W + 'coins/DEAD', coin({ la: now - 2.1 * 86400000, t: now - 5 * 86400000, by: 'vic', hd: null, y: 1250000 }));
+  await t('coin: no holders for 2 days: anyone tidies it up', 'ALLOW', 'DELETE', W + 'coins/DEAD');
   await t('coin: its trade log goes too', 'ALLOW', 'DELETE', W + 'coinTx/DEAD');
   await t('coin: relaunch into the dead coin\'s slot', 'ALLOW', 'PATCH', '', launch('PSUM', {}, {}, 'vic'), 'vic');
   console.log('--- crews, turf and wars');
