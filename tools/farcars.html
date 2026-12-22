@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>Far cars</title><style>body{margin:0}</style>
+<!-- The far-off car shapes (src/farcars.js) close up, side by side -->
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { initFarCars, farCarsBegin, farCarAdd, farCarsEnd, farCarMeshes } from '../src/farcars.js';
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(innerWidth, innerHeight); document.body.append(R.domElement); const S = new THREE.Scene(); S.background = new THREE.Color(0x9aa6b0); S.add(new THREE.HemisphereLight(0xdfeaff, 0x776a5c, 1.6)); const d = new THREE.DirectionalLight(0xfff2dd, 2.6); d.position.set(-4, 7, 5); S.add(d);
+initFarCars(S); farCarsBegin(); const T = [['Sedan', 4.86, 1.85, 1.45], ['SUV', 5.05, 2, 1.8, 'suv'], ['Pickup', 5.89, 2.03, 1.96, 'pickup'], ['Van', 5.69, 2.01, 2.08, 'van'], ['Truck', 7.3, 2.44, 3.36, 'truck'], ['Rollback', 8.6, 2.44, 2.6, 'truck'], ['City bus', 10.7, 2.59, 3.2, 'bus'], ['Motorbike', 2.1, 0.8, 1.1, 'bike']], C = [0xb01818, 0x24497a, 0xd9d9d6, 0xe8a516, 0xf2f2f2, 0x2a7a3a, 0x3066b0, 0x222222];
+T.forEach(([name, len, wid, hgt, k], i) => { for (const b of [0, 1]) farCarAdd({ T: { name, len, wid, hgt, [k]: true }, x: ((i % 4) - 1.5) * 9 + b * 3.4, y: 0, z: (i > 3 ? 9 : 0), h: b ? 0.6 : Math.PI + 0.6, color: C[i] }); }); farCarsEnd();
+const c = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 200); c.position.set(0, 13, 42); c.lookAt(1, 0.5, 4); R.render(S, c); window.__done = farCarMeshes().map((m) => [m.name, m.geometry.attributes.position.count / 3]);
+</script>

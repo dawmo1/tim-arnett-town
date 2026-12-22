@@ -7,7 +7,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { MeshoptSimplifier as S } from './node_modules/meshoptimizer/index.module.js';
 import { readGlb, writeGlb, readAcc } from './glb-lib.mjs';
 await S.ready;
-const [, , IN, OUT, SHARE = 0.12, LEAST = 220] = process.argv, { json, bin } = readGlb(readFileSync(IN));
+// With --far the full models stay and every one of 500 triangles or more without a <name>_far gets one (street.glb).
+const FAR = process.argv.includes('--far'), [, , IN, OUT, SHARE = FAR ? 0.09 : 0.12, LEAST = FAR ? 110 : 220] = process.argv.filter((a) => a !== '--far'), { json, bin } = readGlb(readFileSync(IN));
 const parts = [], views = [], acc = []; let off = 0, was = 0, now = 0;
 const add = (buf, target, stride) => { const v = { buffer: 0, byteOffset: off, byteLength: buf.length, target }; if (stride) v.byteStride = stride; views.push(v); parts.push(buf); off += buf.length; const p = (4 - off % 4) % 4; if (p) { parts.push(Buffer.alloc(p)); off += p; } return views.length - 1; };
 const sub = (P, a, b) => [P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]];
@@ -33,17 +34,24 @@ function unfold(I, P) {
   }
   return keep.flatMap((A) => A.t);
 }
-for (const m of json.meshes) for (const p of m.primitives) {
+const jobs = json.meshes.flatMap((m) => m.primitives.map((p) => [m, p, !FAR]));
+if (FAR) for (const nd of [...json.nodes]) if (nd.mesh !== undefined && !/_far$|banner/.test(nd.name) && !json.nodes.some((x) => x.name === nd.name + '_far')) {
+  const m = json.meshes[nd.mesh]; if (m.primitives.reduce((t, p) => t + json.accessors[p.indices].count / 3, 0) < 500) continue;
+  const w = { name: nd.name + '_far', primitives: m.primitives.map((p) => ({ ...p, attributes: { ...p.attributes } })) }; json.meshes.push(w); const c = { ...nd, name: nd.name + '_far', mesh: json.meshes.length - 1 }; delete c.children; json.nodes.push(c);
+  for (const S of json.scenes) if (S.nodes.includes(json.nodes.indexOf(nd))) S.nodes.push(json.nodes.length - 1); for (const p of w.primitives) jobs.push([w, p, true]);
+}
+for (const [m, p, cut] of jobs) {
   const names = Object.keys(p.attributes), A = Object.fromEntries(names.map((n) => [n, readAcc(json, bin, p.attributes[n])])), T = Object.fromEntries(names.map((n) => [n, json.accessors[p.attributes[n]].type]));
-  const P = A.POSITION, N = A.NORMAL, idx = readAcc(json, bin, p.indices), n0 = idx.length / 3, want = Math.max(+LEAST, Math.round(n0 * SHARE), Math.min(850, Math.round(n0 * 0.22))); // (a small gun keeps more: it lies in a glass case under your nose)
+  const P = A.POSITION, N = A.NORMAL, idx = readAcc(json, bin, p.indices), n0 = idx.length / 3, want = Math.max(+LEAST, Math.round(n0 * SHARE), FAR ? 0 : Math.min(850, Math.round(n0 * 0.22))); // (a small gun keeps more: it lies in a glass case under your nose)
   was += n0;
   const id = weld(P, 1e-4); let I = clean([...idx].map((i) => id[i]));
-  if (I.length / 3 > want) for (const step of [0.004, 0.007, 0.011, 0.016]) { // (first the bits nobody sees from a few metres, then the simplifier, then a coarser weld until it fits)
+  if (cut && I.length / 3 > want) for (const step of [0.004, 0.007, 0.011, 0.016]) { // (first the bits nobody sees from a few metres, then the simplifier, then a coarser weld until it fits)
     I = dropSmall(I, P, step * 2); if (I.length / 3 <= want * 1.1) break;
     I = clean([...S.simplify(Uint32Array.from(I), P, 3, want * 3, 0.03)[0]]); if (I.length / 3 <= want * 1.25) break;
     const w = weld(P, step), use = new Set(I), rep = new Map(); for (const v of use) if (!rep.has(w[v])) rep.set(w[v], v); I = clean(I.map((v) => rep.get(w[v])));
   }
-  if (I.length / 3 < n0 * 0.9) I = unfold(I, P);
+  if (cut && I.length / 3 < n0 * 0.9) I = unfold(I, P);
+  if (!cut) I = []; // (kept whole: written out below as it was)
   // corners at each kept place, to dress the new triangles from
   const at = new Map(); for (const i of new Set(idx)) { const k = id[i]; if (!at.has(k)) at.set(k, []); at.get(k).push(i); }
   const U1 = A.TEXCOORD_1, look = (i) => (U1 ? U1[i * 2] * 16 + U1[i * 2 + 1] : 0);
@@ -56,7 +64,8 @@ for (const m of json.meshes) for (const p of m.primitives) {
     [a, b, c].forEach((q, n) => { let [i, bd] = pick(q, L3[most]), from = null; if (i < 0) { [i, bd] = pick(q); from = c3[most]; } // (nothing of it at that corner: its look comes from the face's own)
       const flat = bd < 0.5, key = i + ':' + (flat ? f.map((x) => Math.round(x / l * 8)).join() : '') + ':' + (from ?? ''); let j = map.get(key); if (j === undefined) { map.set(key, j = used.length); used.push([i, flat ? f.map((x) => x / l) : null, from]); } tri.push(j); });
   }
-  now += tri.length / 3; console.log(`${m.name}: ${n0} -> ${tri.length / 3}`);
+  if (!cut) { for (let i = 0; i < P.length / 3; i++) used.push([i, null, null]); for (const i of idx) tri.push(i); }
+  now += tri.length / 3; if (cut) console.log(`${m.name}: ${n0} -> ${tri.length / 3}`);
   for (const n of names) {
     const C = { VEC2: 2, VEC3: 3, VEC4: 4 }[T[n]], fl = n === 'POSITION' || n === 'TEXCOORD_1', st = fl ? C * 4 : 4, b = Buffer.alloc(used.length * st), lo = Array(C).fill(1e9), hi = Array(C).fill(-1e9);
     used.forEach(([i0, f, from], j) => { const i = from !== null && n !== 'POSITION' && n !== 'NORMAL' ? from : i0; for (let q = 0; q < C; q++) { const v = n === 'NORMAL' && f ? f[q] : A[n][i * C + q]; if (fl) b.writeFloatLE(v, j * st + q * 4); else if (n === 'NORMAL') b.writeInt8(Math.round(Math.max(-1, Math.min(1, v)) * 127), j * st + q); else b.writeUInt8(Math.round(Math.min(1, Math.max(0, v)) * 255), j * st + q); lo[q] = Math.min(lo[q], Math.fround(v)); hi[q] = Math.max(hi[q], Math.fround(v)); } });

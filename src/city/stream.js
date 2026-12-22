@@ -29,7 +29,7 @@ export const builtTiles = built;
 export function setDetailRadius(r) { R = r; }
 // Low draws small props and full tree canopies over a shorter range
 let propScale = 1, treeQ = [50, 130];
-export function setPropQuality(q) { propScale = q === 'low' ? 0.55 : q === 'high' ? 1.25 : q === 'ultra' ? 1.7 : 1; treeQ = q === 'low' ? [22, 65] : q === 'high' ? [62, 170] : q === 'ultra' ? [95, 260] : [48, 130]; setTreeRange(...treeQ); setGrass(q); setWaterQuality(q); loadCitySurfaces(q); RD = q === 'low' ? 150 : q === 'high' ? 320 : q === 'ultra' ? 420 : 250; instDirty = true; }
+export function setPropQuality(q) { NEAR_PROP = q === 'low' ? 24 : q === 'medium' ? 44 : q === 'ultra' ? 110 : 65; instDirty = true; propScale = q === 'low' ? 0.55 : q === 'high' ? 1.25 : q === 'ultra' ? 1.7 : 1; treeQ = q === 'low' ? [18, 62] : q === 'high' ? [56, 170] : q === 'ultra' ? [95, 260] : [40, 125]; setTreeRange(...treeQ); setGrass(q); setWaterQuality(q); loadCitySurfaces(q); RD = q === 'low' ? 150 : q === 'high' ? 320 : q === 'ultra' ? 420 : 250; instDirty = true; }
 
 // ---------- collision walls straight from tile data (so far-off tiles still block police cars) ----------
 function pointInPoly(x, z, p) { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; } return c; }
@@ -168,7 +168,7 @@ const PROP_FAR = { fesc: 260, ac: 240, tank: 320, busstop: 220, dumpster: 150, b
 // Blender props: every kind is one instanced mesh. The street, yard and rooftop pieces are assets/models/street.glb
 // (assets/src/street.py, material partmat.js streetMat), the rest assets/models/props.glb; trees and shrubs are trees.js / plants.js. A kind with a p_<name>_far
 // in street.glb swaps to that plain version past NEAR_PROP m (and casts no shadow there).
-const NEAR_PROP = 85;
+let NEAR_PROP = 65; // (by quality: setPropQuality)
 // (A stand-in shape, FALLBACK, is used only until props.glb has loaded: the map data usually arrives first, and the
 // stand-ins used to be kept for good, so the street trees were plain low-poly balls instead of the modelled canopies.
 // Once the file is in, the answer is final and the instanced meshes swap to it at their next rebuild, see ensure.)
@@ -508,7 +508,7 @@ export function updateStream(px, pz, dt) {
   nameT -= dt; if (nameT <= 0) { nameT = 0.5; flushNames(); }
   instT -= dt;
   // small props only draw near the player: re-pick them after a walk or drive of 40 m
-  if (!instDirty && (px - instAt.x) ** 2 + (pz - instAt.z) ** 2 > 1600) instDirty = true;
+  if (!instDirty && (px - instAt.x) ** 2 + (pz - instAt.z) ** 2 > Math.min(1600, Math.max(144, NEAR_PROP * NEAR_PROP * 0.25))) instDirty = true;
   if (instDirty && instT <= 0) { instDirty = false; instT = mot.high ? 1.5 : 0.4; instAt.x = px; instAt.z = pz; rebuildInstances(); } // (up high: trees only, and seldom)
   updatePlants(px, pz, recAt, scene); updateWater(px, pz, dt, Math.max(0, GUST.value - 1));
   CY.cyOrg.value.set(Math.round(px / 400) * 400, Math.round(pz / 400) * 400); discard.center.value.set(px, pz); discard.radius.value = solidRadius(want);

@@ -365,11 +365,17 @@ export function carSpace(root) {
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), mtx = new THREE.Matrix4(), p = new THREE.Vector3();
   root.traverse((m) => {
     if (!m.isMesh || carSpaced.has(m.geometry)) return;
-    const P = m.geometry.attributes.position, a = new Float32Array(P.count * 3);
-    mtx.multiplyMatrices(inv, m.matrixWorld);
-    for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).applyMatrix4(mtx); a[i * 3] = p.x; a[i * 3 + 1] = p.y; a[i * 3 + 2] = p.z; }
-    m.geometry.setAttribute('aCar', new THREE.BufferAttribute(a, 3));
-    carSpaced.add(m.geometry);
+    const P = m.geometry.attributes.position, N = m.geometry.attributes.normal;
+    mtx.multiplyMatrices(inv, m.matrixWorld); carSpaced.add(m.geometry);
+    if (N?.array instanceof Float32Array && N.isBufferAttribute) { // (normals as 16-bit numbers: finer than the eye can tell, a third smaller here and on the graphics chip)
+      const b = new Int16Array(N.count * 4); for (let i = 0; i < N.count; i++) { b[i * 4] = Math.round(N.getX(i) * 32767); b[i * 4 + 1] = Math.round(N.getY(i) * 32767); b[i * 4 + 2] = Math.round(N.getZ(i) * 32767); }
+      m.geometry.setAttribute('normal', new THREE.BufferAttribute(b, 4, true));
+    }
+    // (a part that isn't moved within the car: its place in the car is its position, so the same numbers do for both)
+    if (P.isBufferAttribute && mtx.elements.every((v, i) => Math.abs(v - (i % 5 ? 0 : 1)) < 1e-5)) { m.geometry.setAttribute('aCar', P); return; }
+    const a = new Uint16Array(P.count * 4); // (half floats: to a few millimetres, and only dirt, rain and scrapes go by it)
+    for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).applyMatrix4(mtx); a[i * 4] = THREE.DataUtils.toHalfFloat(p.x); a[i * 4 + 1] = THREE.DataUtils.toHalfFloat(p.y); a[i * 4 + 2] = THREE.DataUtils.toHalfFloat(p.z); }
+    m.geometry.setAttribute('aCar', new THREE.Float16BufferAttribute(a, 4));
   });
 }
 
@@ -1220,7 +1226,7 @@ function bentNormals(m) {
   const g = m.geometry, N = g.attributes.normal, n0 = m.userData.nrm0, o = m.userData.pos0, a = g.attributes.position.array, n = g.attributes.position.count;
   if (!N || !n0) { g.computeVertexNormals(); return; }
   if (fA.length < n * 3) { fA = new Float32Array(n * 3); fB = new Float32Array(n * 3); }
-  const ix = g.index ? g.index.array : null, nn = N.array, st = N.itemSize === 3 && !N.isInterleavedBufferAttribute ? nn.length / n : 3;
+  const ix = g.index ? g.index.array : null, nn = N.array, st = N.isInterleavedBufferAttribute ? 3 : nn.length / n;
   const q = nn instanceof Int8Array ? 127 : nn instanceof Int16Array ? 32767 : 1;
   faceNormals(ix, o, n, fA); faceNormals(ix, a, n, fB);
   for (let i = 0; i < n; i++) {

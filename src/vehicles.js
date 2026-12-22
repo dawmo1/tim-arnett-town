@@ -318,7 +318,7 @@ function mergeStatic(group, keep) {
     for (const m of list) {
       m.updateMatrix();
       const gg = m.geometry.clone().applyMatrix4(m.matrix), base = pos.length / 3;
-      pos.push(...gg.attributes.position.array); nor.push(...gg.attributes.normal.array); uv.push(...gg.attributes.uv.array);
+      pos.push(...gg.attributes.position.array); { const N = gg.attributes.normal; for (let i = 0; i < N.count; i++) nor.push(N.getX(i), N.getY(i), N.getZ(i)); } uv.push(...gg.attributes.uv.array);
       for (const i of gg.index.array) idx.push(base + i);
       group.remove(m);
     }
@@ -997,42 +997,8 @@ function bodyMotion(v, inp, dt, tn, F, aLon, vr, alive) {
   return 0;
 }
 
-// ---------- far-away cars: one instanced silhouette each (two draw calls for all of them) ----------
-const far = { body: null, cab: null, n: 0, o: new THREE.Object3D(), c: new THREE.Color() };
-export function initFarCars(scene) {
-  const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  far.body = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 0.6 }), 260);
-  far.cab = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0x2a3440, roughness: 0.3 }), 260);
-  for (const m of [far.body, far.cab]) { m.count = 0; m.frustumCulled = false; scene.add(m); }
-}
-export function farCarsBegin() { far.n = 0; }
-// position, rotation (Euler order YXZ, as three.js makeRotationFromEuler) and scale written straight into an instance
-// matrix array: the Object3D / Euler / Quaternion route boxed its numbers every call (review PRF-09)
-function putTRS(a, i, px, py, pz, rx, ry, rz, sx, sy, sz) {
-  const A = Math.cos(rx), B = Math.sin(rx), C = Math.cos(ry), D = Math.sin(ry), E = Math.cos(rz), F = Math.sin(rz);
-  const ce = C * E, cf = C * F, de = D * E, df = D * F;
-  a[i] = (ce + df * B) * sx; a[i + 1] = A * F * sx; a[i + 2] = (cf * B - de) * sx; a[i + 3] = 0;
-  a[i + 4] = (de * B - cf) * sy; a[i + 5] = A * E * sy; a[i + 6] = (df + ce * B) * sy; a[i + 7] = 0;
-  a[i + 8] = A * D * sz; a[i + 9] = -B * sz; a[i + 10] = A * C * sz; a[i + 11] = 0;
-  a[i + 12] = px; a[i + 13] = py; a[i + 14] = pz; a[i + 15] = 1;
-}
-export function farCarAdd(v) {
-  if (!far.body || far.n >= 260 || v.T.heli || v.T.boat || v.T.plane || v.T.tank) return false;
-  const T = v.T, lo = T.bike ? 0.9 : 0.3 + T.hgt * 0.5, y = v.y + (T.monster ? 1 : 0.25);
-  const ex = v.gp || 0, ey = v.h, ez = v.gr || 0;
-  putTRS(far.body.instanceMatrix.array, far.n * 16, v.x, y, v.z, ex, ey, ez, T.bike ? 0.5 : T.wid, lo, T.len);
-  far.body.setColorAt(far.n, v.exploded ? far.c.setHex(0x2b2b2b) : far.c.setHex(v.color));
-  const big = T.bus || T.truck || T.cabbed || T.van;
-  putTRS(far.cab.instanceMatrix.array, far.n * 16, v.x, y + lo, v.z, ex, ey, ez, T.wid * 0.86, T.bike ? 0.01 : T.hgt * (big ? 0.45 : 0.4), T.len * (big ? 0.85 : 0.5));
-  far.n++;
-  return true;
-}
-export function farCarsEnd() {
-  if (!far.body) return;
-  far.body.count = far.cab.count = far.n;
-  far.body.instanceMatrix.needsUpdate = far.cab.instanceMatrix.needsUpdate = true;
-  if (far.body.instanceColor) far.body.instanceColor.needsUpdate = true;
-}
+// (cars past the last real model: farcars.js)
+export { initFarCars, farCarsBegin, farCarAdd, farCarsEnd } from './farcars.js';
 
 // Lean with the slope of the ground under the wheels (v.gp pitch, v.gr roll).
 export function alignToGround(v, dt) {

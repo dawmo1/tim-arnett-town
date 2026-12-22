@@ -155,7 +155,7 @@ import { items as salonItems } from './activities/salon.js'; // barber shops and
 import { initRemotes, updateRemotes, snapRemotesNow, nearMiss } from './hub/remotes.js'; // the other players on your screen
 import { initCamera, updateCamera, camView, settled, frameTimed, frameRaw, vcam, nextVcam, spawnCam, startSpawnCam, SPAWN_STEPS, resetCamDist, resetDeathSpin } from './hub/camera.js'; // the play camera
 import { initMenu, showMenu, mmShow, mmItems, mmIndex, mmOpen, openCreator, creator, creatorClk, acct, startMap, modePick, storyOpen, mdStory, mdOnline, stillMotion } from './hub/menu.js'; // the main menu
-import { initGraphics, canvas, renderer, scene, camera, hemi, sun, composer, bloom, settings, activeQuality, applyQuality, followSun, fpsCap, watchFps, restartFpsWatch, prewarmShaders, prewarmCars, warmGroups } from './hub/graphics.js'; // renderer, scene, camera, quality settings, shader warm-up
+import { initGraphics, canvas, renderer, scene, camera, hemi, sun, composer, bloom, settings, activeQuality, applyQuality, followSun, fpsCap, watchFps, restartFpsWatch, prewarmShaders, prewarmCars, warmGroups, drawScene } from './hub/graphics.js'; // renderer, scene, camera, quality settings, shader warm-up
 import { initGunshop, gunShopItems, canBuyAtCounter, counterSale, setGunStore, gmCode, setGunMods, gunView, laserRay, useGunbench, gunModsApi } from './hub/gunshop.js'; // the gun counter and the gunsmith workshop
 
 // Unlimited ammo for everybody was on from 2026-12-04; 0.9.00 (Dain, 2026-12-09): ammo is limited again and bought
@@ -3309,8 +3309,8 @@ function updateTraffic(dt, tSec) {
   updateSignals(tSec);
 }
 
-// beyond this distance a car is drawn as a simple instanced silhouette
-const farCarDist = () => (activeQuality === 'low' ? 45 : activeQuality === 'medium' ? 70 : 95) * (weather.night > 0.5 ? 1.6 : 1);
+// beyond this distance a car is drawn as a small instanced shape (farcars.js)
+const farCarDist = () => (activeQuality === 'low' ? 45 : activeQuality === 'medium' ? 60 : activeQuality === 'ultra' ? 110 : 80) * (weather.night > 0.5 ? 1.6 : 1);
 function updateVehicles(dt, tSec, nowMs) {
   applyNetSnapshots(dt);
   updateTraffic(dt, tSec);
@@ -5843,7 +5843,7 @@ function frame(now) {
   // scene is taken out at once; anything else is reported once per kind and the next frame tries again.
   try {
     if (!interior.room) W.drawRiverMirror(renderer, camera); // (the far bank in the river: city/water.js, High and Ultra)
-    if (activeQuality === 'low' && !drunkPass.enabled && !drugs.drugPass.enabled) renderer.render(scene, camera); else composer.render();
+    drawScene();
   } catch (e) {
     for (const g of warmGroups) scene.remove(g);
     fault('draw: ' + String(e?.message ?? e), e);

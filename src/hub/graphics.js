@@ -283,6 +283,22 @@ function resize() {
 // Compile the shaders that otherwise first show up mid-game (landmark models, explosions, fire, blood, glass, the city's
 // own materials a tile only uses now and then, like graffiti) while the loading art is up, so the first landmark or
 // gunfight doesn't hitch.
+// which of the two a material is really used with (its own program key says what it is); one we can't tell gets both
+const colourBoxes = (m, g3, g4) => { const k = m.customProgramCacheKey(); return /^(lm[A-Z]|chase|facade|street|terrain|partmat)/.test(k) ? [g4] : /^(surf|deck|paint|farcar|farDiscard|houseGlow|tree)/.test(k) || /^fit:/.test(m.name) ? [g3] : [g3, g4]; };
+// Low draws straight to the screen (tone mapped in each material's shader) instead of into the composer's buffer: other
+// programs. The warm-up has to aim at the same place, or all of it is for nothing and everything compiles again in play.
+export const drawsDirect = () => activeQuality === 'low';
+let copyTex = null; const copyAt = new THREE.Vector2(0, 0), copySize = new THREE.Vector2();
+export function drawScene() {
+  if (!drawsDirect()) { composer.render(); return; }
+  renderer.setRenderTarget(null); renderer.render(scene, camera);
+  // drunk or high on Low: the finished picture is copied and warped, so the scene keeps the programs it already has
+  for (const p of [drunkPass, drugs.drugPass]) if (p.enabled) {
+    renderer.getDrawingBufferSize(copySize);
+    if (!copyTex || copyTex.image.width !== copySize.x || copyTex.image.height !== copySize.y) { copyTex?.dispose(); copyTex = new THREE.FramebufferTexture(copySize.x, copySize.y); copyTex.minFilter = copyTex.magFilter = THREE.LinearFilter; }
+    renderer.copyFramebufferToTexture(copyAt, copyTex); p.uniforms.tDiffuse.value = copyTex; p.fsQuad.material = p.material; p.fsQuad.render(renderer);
+  }
+}
 export function prewarmShaders() {
   const g = new THREE.Group(), geo = new THREE.BoxGeometry(0.01, 0.01, 0.01);
   // vertex-coloured materials get a box with RGB and one with RGBA colours too: three.js compiles a separate program
@@ -298,7 +314,7 @@ export function prewarmShaders() {
   for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats), ...built]) {
     if (!m?.isMaterial || seen.has(m)) continue; seen.add(m);
     if (m.isSpriteMaterial) { g.add(new THREE.Sprite(m)); continue; } // (a sprite material on a plain mesh threw in three.js: it reads the sprite's own centre)
-    for (const gg of m.vertexColors ? [geo, geo3, geo4] : [geo]) { const o = new THREE.Mesh(gg, m); o.castShadow = !m.transparent || m.alphaTest > 0; o.receiveShadow = true; g.add(o); }
+    for (const gg of m.vertexColors ? colourBoxes(m, geo3, geo4) : [geo]) { const o = new THREE.Mesh(gg, m); o.castShadow = !m.transparent || m.alphaTest > 0; o.receiveShadow = true; g.add(o); }
   }
   // the instanced kinds with a colour per copy (shop goods, the casino's ceiling lights): another program each
   const col = new THREE.Color(1, 1, 1);
@@ -351,12 +367,12 @@ function warmUp(g, after, tries = 0) {
   scene.add(g); warmGroups.add(g);
   let fin = false;
   const done = () => { scene.remove(g); warmGroups.delete(g); try { after?.(); } catch { /* (only tidying up) */ } };
-  const draw = () => { if (fin) return; fin = true; clearTimeout(cap); if (g.parent) { try { composer.render(); } catch { /* see above */ } } done(); };
+  const draw = () => { if (fin) return; fin = true; clearTimeout(cap); if (g.parent) { try { drawScene(); } catch { /* see above */ } } done(); };
   // compileAsync waits on the graphics driver; one that never answers (a lost context, a driver that never reports a
   // program ready) left the group in the scene for good. It goes after 12 s whatever happens.
   const cap = setTimeout(draw, 12000);
   const rt = renderer.getRenderTarget();
-  try { renderer.setRenderTarget(composer.readBuffer); renderer.compileAsync(g, camera, scene).catch(() => {}).finally(draw); } catch { draw(); } finally { renderer.setRenderTarget(rt); }
+  try { renderer.setRenderTarget(drawsDirect() ? null : composer.readBuffer); renderer.compileAsync(g, camera, scene).catch(() => {}).finally(draw); } catch { draw(); } finally { renderer.setRenderTarget(rt); }
 }
 
 // Called by main.js as soon as it runs: hooks up the resize and battery events, picks the quality and fills in Settings.

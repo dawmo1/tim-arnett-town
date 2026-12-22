@@ -31,7 +31,7 @@ export function loadCitySurfaces(quality = 'medium') { // 'low' / 'medium' the h
       if (i % 4 === 3) await new Promise((r) => setTimeout(r)); // (a few at a time: no long freeze)
     }
     const t = new THREE.DataArrayTexture(d, cell, cell, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true;
+    t.generateMipmaps = true; t.anisotropy = 8; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; // (the graphics chip has its copy: 6-32 MB less in memory)
     return t;
   };
   return (loading = Promise.all([sheet(`city_col${suf}.webp`, true), sheet(`city_nr${suf}.jpg`, false)]).then(([a, b]) => {
