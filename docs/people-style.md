@@ -66,14 +66,18 @@ without sockets, lips or ears; helmet hair; a stiff A-frame stance; one silhouet
 - **Pipeline:** `assets/src/people/make.py` (Python + numpy, no Blender) takes MakeHuman's CC0 base person, shapes 8 bodies and 15
   faces (`bodies.py`), fits real garments over them (`cloth.py`, `wear.py`, `extra.py`), builds our own shoes, hats, glasses, beards,
   masks and most hair (`forms.py`), relaxes the hands (`hands.py`) and paints every skin, face and cloth (`skin.py`, `wear.py`).
-  `build.py` / `simplify.mjs` / `pack.py` write `assets/models/folk.bin` (geometry, 3 levels) and `assets/textures/folk_l.webp` +
-  `folk_m.webp` (100 layers: light and tint). Run it with `MH_DATA=<makehuman/data> PEOPLE_WORK=<cache folder> python3 make.py
+  `build.py` / `simplify.mjs` / `pack.py` write two sets of files. Before play: `assets/models/folk.bin` (the mid and far levels of
+  everything) and `assets/textures/folk_ls.webp` + `folk_ms.webp` (every picture at 192 px), 1.2 MB in all. Right after the menu
+  loads: `folk_near.bin` (the finest level's extra corners) and `folk_l.webp` + `folk_m.webp` (512 px), 2.6 MB; Low never fetches
+  these. A sheet has about 100 layers, each a light and a tint. Run it with `MH_DATA=<makehuman/data> PEOPLE_WORK=<cache folder> python3 make.py
   <layers to repaint | none>`, about a minute. MakeHuman's data (300 MB) isn't in the repo.
 - **At run time:** `src/people/folk.js` puts one person together from their look (`wardrobe.js` says what each look wears): one
-  skinned mesh, one material, one draw. The levels are index ranges of the same mesh. The coarse levels are built at once; the fine
-  one only within about 9 m, one person a frame, never on Low. Bodies are cached by look and counted.
-- **Budget:** about 6,000 triangles near on Medium / High (10,000 at most with a vest or coat), about 4,200 on Low, about 1,300 far
-  off, 1 draw each; the painted sheets are 256 px on Low, 384 on Medium, 512 on High and Ultra.
+  skinned mesh, one material, one draw. The levels are index ranges of the same mesh. One body
+  is put together at a time with a rest in between (`pump`, about 1.5 ms each; nobody is drawn before theirs is ready; you and the
+  creator's person go first: `hurry`), and the finest level only within about 9 m. Shadows always use the far shape. Bodies
+  are cached by look and counted.
+- **Budget:** about 6,000 triangles near on Medium / High, about 4,000 on Low, about 1,100 far off and in the shadow, 1 draw each;
+  the painted sheets are 160 px on Low, 384 on Medium, 512 on High and Ultra.
 - **`people.glb`** is now only the 19-bone skeleton and the held props (`acc_*`). After re-exporting it from `assets/src/people.py`
   run `assets/src/people/slim.mjs` and `tools/pack-glb.mjs` on it.
 - **The look array hasn't changed** (`src/people/looks.js`): every slot, number and creator option means what it did, so saved

@@ -84,7 +84,7 @@ export function makeCharacter(look, opts = {}) {
   let L = look;
   if (opts.hat === 'cop') L = roleLook('police');
   else if (opts.role) L = roleLook(opts.role);
-  const p = buildPerson(L);
+  const p = buildPerson(L, opts.now);
   const g = new THREE.Group(), body = new THREE.Group();
   g.add(body); body.add(p.rig);
   const seed = Math.random() * 100;

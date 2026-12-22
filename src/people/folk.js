@@ -133,13 +133,15 @@ function normals(P, I, weld, n) {
 const KEEP_IDLE = 24;
 // one shape is put together at a time, with a breath in between (a weak laptop would stutter when a street fills up); whoever
 // is on screen goes first, and nobody is drawn until their own shape is there
-const EMPTY = new THREE.BufferGeometry(); EMPTY.userData.lod = [[0, 0], [0, 0], [0, 0]]; EMPTY.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)); EMPTY.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7);
+export const EMPTY = new THREE.BufferGeometry(); EMPTY.userData.lod = [[0, 0], [0, 0], [0, 0]]; EMPTY.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)); EMPTY.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(4), 4)); EMPTY.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array([1, 0, 0, 0]), 4)); EMPTY.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7);
 const queue = []; let done = -1e9; const REST = 14;
 export function pump(e) {
   if (!queue.length || performance.now() - done < REST) return;
   if (e && e.geo === EMPTY) { const i = queue.indexOf(e); if (i > 0) { queue.splice(i, 1); queue.unshift(e); } }
   const q = queue.shift(); if (q.n > 0) { q.geo = build(q.W, q.L, 1); q.W = q.L = null; } else if (cache.get(q.key) === q) cache.delete(q.key); done = performance.now();
 }
+// you, and the person in the creator: at once, not in turn
+export function hurry(e) { const i = queue.indexOf(e); if (i < 0) return; queue.splice(i, 1); queue.unshift(e); done = -1e9; pump(e); }
 export function bodyFor(L) {
   const W = wear(L), key = L[1] + '|' + (L[2] % FACES) + '|' + W.parts.map((p) => p.join('.')).join('|') + (W.noHead ? 'h' : '');
   let e = cache.get(key); if (!e) { e = { key, geo: EMPTY, fine: null, n: 0, W, L }; cache.set(key, e); queue.push(e); } else if (e.geo === EMPTY && !queue.includes(e)) queue.push(e);

@@ -5,7 +5,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { gltf } from '../assets.js';
 import { unseeded } from '../netsync.js';
 import { normLook, CLOTH, MASKS } from './looks.js';
-import { initFolk, bodyFor, makeMaterial, dress, letGo, pickLevel, shadowLevel, setReach, ready, pump } from './folk.js';
+import { initFolk, bodyFor, makeMaterial, dress, letGo, pickLevel, shadowLevel, setReach, ready, pump, hurry, EMPTY } from './folk.js';
 import { propTexture, PAD } from './paint.js';
 
 export let T = null; // template
@@ -40,9 +40,9 @@ export function propMesh(name, m) {
   const mesh = new THREE.Mesh(geo, propMat); mesh.castShadow = true; return mesh;
 }
 
-export function buildPerson(look) {
+export function buildPerson(look, now) {
   const L = normLook(look), rig = unseeded(() => SkeletonUtils.clone(T.rig)), by = {}; rig.traverse((o) => { if (o.isBone) by[o.name] = o; });
-  const { e, W } = bodyFor(L), mat = unseeded(() => makeMaterial(L, W)); mat.userData.hat = L[14];
+  const { e, W } = bodyFor(L); if (now) hurry(e); const mat = unseeded(() => makeMaterial(L, W)); mat.userData.hat = L[14];
   const body = unseeded(() => new THREE.SkinnedMesh(e.geo, mat)); body.name = 'body'; body.userData.folk = e; body.userData.look = L; body.castShadow = true; body.receiveShadow = false;
   body.onBeforeRender = pickLevel; body.onBeforeShadow = shadowLevel;
   const sk = unseeded(() => new THREE.Skeleton(T.bones.map((b) => by[b.name]), T.inverses));
@@ -50,7 +50,6 @@ export function buildPerson(look) {
   body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7); // fixed and roomy: three.js would work it out from the first pose it sees
   return { rig, body, acc: null, mat, bones: by, look: L, folk: e, free: () => { if (e) { letGo(e); body.geometry = EMPTY; } } };
 }
-const EMPTY = new THREE.BufferGeometry();
 export function applyLook(m, L) { dress(m, L); }
 
 // ---- faces and hands that move: weights of the shapes in folk.js (1 jaw, 2 lids, 3 brows, 4 left hand, 5 right hand) ----
@@ -59,7 +58,7 @@ export function setExpression(ch, scared) { ch.scared = !!scared && !MASKS[ch.lo
 // the face and the hands, alive: blinks, a mouth that moves on the words, wide eyes and a dropped jaw when scared, a
 // frown behind a gun or a fist; fingers close round what's held (shader weights only, so it costs nothing to speak of)
 export function faceLife(ch, dt, st) {
-  pump(); const b = ch.folk; if (b && b.n > 0 && ch.mesh.geometry !== b.geo && ch.mesh.geometry !== b.fine) ch.mesh.geometry = b.geo; // (their shape came in since)
+  pump(); const b = ch.mesh?.userData.folk; if (b && b.n > 0 && ch.mesh.geometry !== b.geo && ch.mesh.geometry !== b.fine) ch.mesh.geometry = b.geo; // (their shape came in since)
   const w = ch.mat?.userData.U?.pW.value; if (!w) return;
   const t = ch.time || 0, k = Math.min(1, dt * 14), fight = st.melee || st.punch || (st.aim && st.weapon), out = st.dead || st.playDead;
   if ((ch.blinkT = (ch.blinkT ?? (ch.seed * 1.7) % 4) - dt) < -0.16) ch.blinkT = 1.6 + ((t * 3.7 + ch.seed) % 4);

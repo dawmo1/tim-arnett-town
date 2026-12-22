@@ -878,7 +878,7 @@ async function startGame(id) {
   if (STORY && adm.clockFrozen === null) { // story mode always opens in the late morning (Dain, 2026-12-13): single player, so only this clock
     adm.clockOff += msToHour(net.now() + adm.clockOff, 10);
   }
-  me.ch = makeCharacter(me.look);
+  me.ch = makeCharacter(me.look, { now: 1 });
   scene.add(me.ch.g);
   respawn(true, sp);
   if (profile && profile.hp > 0) me.hp = clamp(profile.hp, 25, 100); // respawn() just set a full bar
@@ -4676,7 +4676,7 @@ function setLook(look) {
   me.look = look;
   if (STORY) try { localStorage.setItem('tat-story-look', JSON.stringify(look)); } catch { /* private mode */ }
   const g = me.ch.g, pos = g.position.clone(), rot = g.rotation.y;
-  scene.remove(g); me.ch = makeCharacter(look); scene.add(me.ch.g); me.ch.g.position.copy(pos); me.ch.g.rotation.y = rot;
+  scene.remove(g); me.ch = makeCharacter(look, { now: 1 }); scene.add(me.ch.g); me.ch.g.position.copy(pos); me.ch.g.rotation.y = rot;
   netSetLook(look); markDirty();
 }
 const openClothes = (title) => clothesMenu(openShop, title, clothingItems, { cash: true }); // by category (src/clothesmenu.js)

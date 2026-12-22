@@ -112,7 +112,7 @@ export function createCreator(ctx) {
   function rebuild() {
     const pos = C.ch ? C.ch.g.rotation.y : C.yaw;
     if (C.ch) { scene.remove(C.ch.g); disposeCharacter(C.ch); }
-    C.ch = makeCharacter(C.L); C.ch.g.position.copy(C.at); C.ch.g.rotation.y = pos; scene.add(C.ch.g);
+    C.ch = makeCharacter(C.L, { now: 1 }); C.ch.g.position.copy(C.at); C.ch.g.rotation.y = pos; scene.add(C.ch.g);
   }
   function change(i, d) {
     const r = ROWS[i]; if (!r || r.cat) return;
