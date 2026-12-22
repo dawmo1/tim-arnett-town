@@ -106,12 +106,12 @@ function build(W, L, from) {
   }
   // indices: level 0, 1, 2 one after another; hair and other thin sheets again from behind
   let ni = 0; const lod = [], cnt = [];
-  for (let l = 0; l < 3; l++) { if (l < from) { lod.push(null); continue; } let t = 0; for (const c of cov[l]) if (!c) t++; t *= 3; for (const { p } of list) t += (p.idx[l] || p.idx[p.idx.length - 1]).length * (p.ds ? 2 : 1); lod.push([ni, t]); ni += t; }
+  for (let l = 0; l < 3; l++) { if (l < from) { lod.push(null); continue; } let t = 0; for (const c of cov[l]) if (!c) t++; t *= 3; for (const { p } of list) t += (p.idx[l] || p.idx[p.idx.length - 1]).length; lod.push([ni, t]); ni += t; }
   const I = new (nv > 65535 ? Uint32Array : Uint16Array)(ni); let w = 0;
   if (from) lod[0] = lod[1];
   for (let l = from; l < 3; l++) {
     const ix = K.idx[l], c = cov[l]; for (let t = 0; t < c.length; t++) if (!c[t]) { I[w++] = map[ix[t * 3]]; I[w++] = map[ix[t * 3 + 1]]; I[w++] = map[ix[t * 3 + 2]]; }
-    for (const { p, at } of list) { const j = p.idx[l] || p.idx[p.idx.length - 1]; for (let t = 0; t < j.length; t++) I[w++] = j[t] + at; if (p.ds) for (let t = 0; t < j.length; t += 3) { I[w++] = j[t] + at; I[w++] = j[t + 2] + at; I[w++] = j[t + 1] + at; } }
+    for (const { p, at } of list) { const j = p.idx[l] || p.idx[p.idx.length - 1]; for (let t = 0; t < j.length; t++) I[w++] = j[t] + at; }
   }
   const g = new THREE.BufferGeometry(), at = (name, a, s, norm) => { const t = new THREE.BufferAttribute(a, s, norm); t.onUpload(drop); g.setAttribute(name, t); };
   at('position', P, 3); at('normal', N, 4, true); at('pUv', UV, 4); at('skinIndex', BI, 4); at('skinWeight', BW, 4, true); at('pMor', M, 4);
@@ -167,6 +167,7 @@ const FRAG_MAP = `
     float pr = 0.0; if (pScalp.x + pScalp.y > 0.0) pr = dot(texture(pTex, vec3(vPuv, pScalp.z)).rg, pScalp.xy);
     if (pBeard.x + pBeard.y > 0.0) pr = max(pr, dot(texture(pTex, vec3(vPuv, pBeard.z)).rg, pBeard.xy));
     pc = mix(pc, pA[5] * (0.45 + 0.5 * pl), min(1.0, pr) * 0.92); }
+  if (!pHair && !gl_FrontFacing) pc *= 0.4; // (up a sleeve, inside a collar)
   diffuseColor.rgb *= pc; pWrap = ps < 2 ? 0.34 : pHair ? 0.2 : 0.12;`;
 const DOT = 'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\tvec3 irradiance = dotNL * directLight.color;';
 // skin (and a little, cloth) lets light round the edge of the shadow, reddest last: people don't look like plastic
@@ -176,17 +177,18 @@ let PHYS = null;
 export function makeMaterial(L, W) {
   const vec = () => Array.from({ length: NS }, () => new THREE.Color(1, 1, 1));
   const u = { pTex: TEX, pLay: { value: new Float32Array(NS) }, pA: { value: vec() }, pB: { value: vec() }, pN: { value: vec() }, pR: { value: new Float32Array(NS).fill(0.85) }, pW: { value: new Float32Array(8) }, pTat: { value: -1 }, pScalp: { value: new THREE.Vector3() }, pBeard: { value: new THREE.Vector3() } };
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.55 });
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.55, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     if (!PHYS) { PHYS = THREE.ShaderChunk.lights_physical_pars_fragment.replace(DOT, WRAP).replace('directSpecular += irradiance *', 'directSpecular += dotNL * directLight.color *'); // (the soft edge is for the skin, not its shine)
       if (PHYS === THREE.ShaderChunk.lights_physical_pars_fragment) console.warn('people: the light chunk changed, no soft skin'); }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MOVE);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_HEAD).replace('#include <map_fragment>', FRAG_MAP)
+      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', 'pHair || gl_FrontFacing ? 1.0 : - 1.0')) // (hair is lit from its own side whichever way a strand faces)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pR[ps];').replace('#include <lights_physical_pars_fragment>', PHYS)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  if (pR[ps] > 0.88) { material.specularColor *= 0.3; }'); // (cloth has next to no shine)
   };
-  m.customProgramCacheKey = () => 'folk3'; m.userData.U = u; dress(m, L, W); return m;
+  m.customProgramCacheKey = () => 'folk4'; m.userData.U = u; dress(m, L, W); return m;
 }
 const col = (pal, i) => pal[((i % pal.length) + pal.length) % pal.length];
 const EYES = [0x4b2e1e, 0x55371f, 0x5a7d96, 0x5a3a20, 0x5c5c38, 0x4e3220, 0x66603e, 0x5c3a22, 0x4a3020, 0x6b7f8c, 0x5a7d96, 0x5a3c22, 0x66747c, 0x5d7044, 0x3a2617];
