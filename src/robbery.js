@@ -326,6 +326,8 @@ export function update(dt, R) {
 const inRoom = (R, o) => { const p = lpos(R, o.x, o.z); return Math.abs(p.lx) < R.w / 2 && Math.abs(p.lz) < R.d / 2 && Math.abs((o.y || 0) - (R.y || 0)) < 3; };
 
 // ---------- E inside a store ----------
+// what your hands are at (main.js handJob, people/gest.js)
+export const doing = () => (dial ? 'dial' : ctx?.room()?.hu?.act === 'till' ? 'scoop' : '');
 // E: shout at the clerk during a hold-up, turn the safe's dial, take from a smashed case, empty a dead clerk's till.
 // Returns true when it used the key (main.js then does nothing else with it).
 export function use() {
@@ -431,7 +433,7 @@ function smash(R, k) {
 function takeCase(R, k) {
   k.taken = true; k.items.visible = false;
   const n = subOf(R) === 'jewel' ? 2 + Math.floor(Math.random() * 3) : 1 + Math.floor(Math.random() * 2), got = addLoot('jewels', n);
-  ctx.playAnim('take', 0.5, { lock: false });
+  ctx.gest?.('press');
   ctx.feed(gained('jewels', n, got)); fx.soundUi('click');
 }
 const caseHit = (R, ox, oy, oz, dx, dy, dz, tmax) => { // a ray against the cases' glass tops (in each case's own frame)

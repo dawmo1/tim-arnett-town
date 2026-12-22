@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { T } from './rig.js';
 import { isPlay, playPose } from './play.js';
+import { gestPose } from './gest.js';
 
 const DEG = Math.PI / 180;
 export const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'upper_armL', 'forearmL', 'handL', 'shoulderR', 'upper_armR', 'forearmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
@@ -598,6 +599,9 @@ function actPose(P, ch, a, t, st) {
       if (r === 'fail' && rt > 0) { armsUp(P, 'L', -10, 0, -8, -40); armsUp(P, 'R', -10, 0, -8, -40); set(P, 'head', -24); set(P, 'spine', -8); } // head back: no!
       rate = 12; break;
     }
+    case 'swingSit': // on a swing: hands up on the chains, legs out in front swinging forward, tucked back (k: yard.js's place in the swing)
+      seated(P, t, ch, false); armsUp(P, 'L', -58, 0, 16, -78); armsUp(P, 'R', -58, 0, 16, -78); set(P, 'spine', 10 - 22 * k); set(P, 'head', -4 + 8 * k);
+      set(P, 'thighL', -84 - 8 * k, 0, 4); set(P, 'thighR', -84 - 8 * k, 0, -4); set(P, 'shinL', 104 - 86 * k); set(P, 'shinR', 104 - 86 * k); set(P, 'footL', 20); set(P, 'footR', 20); rate = 12; break;
     case 'sit': seated(P, t, ch, false); set(P, 'head', Math.sin(t * 0.4 + ch.seed) * 6, Math.sin(t * 0.23 + ch.seed) * 18); rate = 10; break;
     case 'stool': stool(P, t, ch); set(P, 'head', 0, Math.sin(t * 0.3 + ch.seed) * 20); rate = 10; break;
     case 'getUpFront': // face down: push up, get a knee under you, stand
@@ -1364,6 +1368,7 @@ export function animate(ch, dt, st) {
   }
   if (ch.react && (ch.react.t += dt) >= ch.react.dur) ch.react = null;
   if (st.flinch) ch.flinch = 1;
+  if (st.over && !dead && !st.melee && !(st.swing > 0) && !st.act) { gestPose(P, st.over, st); rate = Math.max(rate, 22); ch.idle = null; } // a small hand job over the rest (people/gest.js)
   // ease toward the target pose
   if (!ch.posed) { copyPose(cur, P); ch.posed = true; } else lerpPose(cur, P, 1 - Math.exp(-dt * rate));
   writePose(ch, cur);

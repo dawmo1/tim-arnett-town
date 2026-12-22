@@ -286,6 +286,7 @@ export function blips() {
   if (dropped) b.push({ x: dropped.x, z: dropped.z, type: 'mdrop', name: 'The ATM you dragged off' });
   return b;
 }
+export const doing = () => (drill || crack ? 'drill' : truck?.pryT > 0 ? 'pry' : ''); // what your hands are at (main.js handJob)
 export const busy = () => !!(drill || crack || drag || truck?.pryT > 0);
 // (checks: the headless tests read this)
 export const debug = () => ({ drill: drill && { t: drill.t }, drag: !!drag, dropped: dropped && { x: dropped.x, z: dropped.z }, crack: crack && { t: crack.t }, truck: truck && { st: truck.st, x: truck.v.x, z: truck.v.z, mode: truck.v.mode, hp: truck.v.hp, goal: truck.goal, guards: truck.guards.map((w) => ({ hp: w.hp, dead: !!w.dead, mode: w.mode })) } });

@@ -45,7 +45,7 @@ export function use() {
     const lx = (me.x - s.x) * Math.cos(s.h) - (me.z - s.z) * Math.sin(s.h), side = lx < 0 ? 0 : 1, g = new THREE.Group(), seats = [];
     g.position.set(s.x, s.y, s.z); g.rotation.y = s.h; K.parts.forEach((p, i) => { const m = new THREE.Mesh(p, K.mat); m.castShadow = m.receiveShadow = true; if (i) { m.position.y = PIVOT; seats.push(m); } g.add(m); });
     C.scene.add(g); s.used = true; refreshProps(); const front = (me.x - s.x) * Math.sin(s.h) + (me.z - s.z) * Math.cos(s.h) >= 0 ? 1 : -1; // (face the side you came from)
-    on = { kind: 'swing', ref: s, g, seat: seats[side], x: side ? 0.7 : -0.7, dir: front, a: 0.08, w: 0, t: 0, sp: 0 }; anim.play('sit', 9e3, { loop: true });
+    on = { kind: 'swing', ref: s, g, seat: seats[side], x: side ? 0.7 : -0.7, dir: front, a: 0.08, w: 0, t: 0, sp: 0 }; anim.pose('swingSit', 0.3);
   } else on = { kind: 'tramp', ref: s, vy: 3.2, y: s.y + MAT, flip: 0, lx: 0, lz: 0, press: 9, t: 0 };
   me.crouch = false; me.gx = me.gz = 0; me.pushT = 0; me.jumpBuf = 0; return true;
 }
@@ -53,7 +53,7 @@ export function use() {
 export function leave(fling = false) {
   if (!on) return; const o = on, me = C.me, s = o.ref; on = null; me.ch.g.rotation.order = 'XYZ';
   if (o.kind === 'swing') {
-    C.scene.remove(o.g); s.used = false; refreshProps(); anim.stop('sit'); const v = o.w * LEN;
+    C.scene.remove(o.g); s.used = false; refreshProps(); anim.stop('swingSit'); const v = o.w * LEN;
     if (fling && Math.abs(v) > 1) { me.vy = Math.max(1.5, Math.abs(v * Math.sin(o.a)) + 2.2); const f = v * Math.cos(o.a); me.gx = Math.sin(me.h) * f; me.gz = Math.cos(me.h) * f; me.grounded = false; me.jumped = true; me.y += 0.1; me.fallTop = me.y; me.spaceWas = true; }
     else { me.x += Math.sin(me.h) * 0.75; me.z += Math.cos(me.h) * 0.75; me.y = s.y; me.vy = 0; }
   } else { let dx = me.x - s.x, dz = me.z - s.z; const d = Math.hypot(dx, dz); if (d < 0.2) { dx = Math.sin(me.h); dz = Math.cos(me.h); } const k = 2.35 / Math.max(0.2, Math.hypot(dx, dz)); me.x = s.x + dx * k; me.z = s.z + dz * k; me.y = Math.max(me.y, s.y + 0.5); me.vy = 1; me.grounded = false; me.fallTop = me.y; me.spaceWas = true; }
@@ -73,6 +73,8 @@ export function update(dt, keys, fwd, side, camYaw) {
     me.h = s.h + (o.dir > 0 ? 0 : Math.PI); me.x = s.x + o.x * c + f * n; me.z = s.z - o.x * n + f * c; me.y = s.y + up; me.vy = 0; me.grounded = true; me.moveSpeed = 0; me.fallTop = me.y; me.netPose = 0; me.netK = 0;
     me.ch.g.visible = true; me.ch.g.rotation.order = 'YXZ'; me.ch.g.rotation.set(-o.a, me.h, 0);
     me.ch.g.position.set(me.x, me.y, me.z); const q = SEAT; me.ch.g.position.x += Math.sin(me.h) * Math.sin(o.a) * q; me.ch.g.position.z += Math.cos(me.h) * Math.sin(o.a) * q; me.ch.g.position.y += q * (1 - Math.cos(o.a)); // (turn about the seat, not the feet)
+    { const bk = 0.15, cb = Math.cos(o.a) * bk; me.ch.g.position.x -= Math.sin(me.h) * cb; me.ch.g.position.z -= Math.cos(me.h) * cb; me.ch.g.position.y -= Math.sin(o.a) * bk; } // (back so the seat is under you: the legs start in front of the hips)
+    anim.pose('swingSit', Math.max(0, Math.min(1, 0.35 + o.w * 0.4 + o.a * 0.25)));
     if (hop) { leave(true); return true; } C.animate(dt); return true;
   }
   // the trampoline: the mat throws you back up a little lower each time, higher if Space goes down as you land

@@ -149,7 +149,7 @@ export const linerColors = (T) => PAINT[T.liner].map(([c]) => c);
 function linerMesh(T, color) {
   let al = '', bd = 1e9; const q = (c, i) => (c >> (i * 8)) & 255; for (const [c, a] of PAINT[T.liner]) { const d = [0, 1, 2].reduce((n, i) => n + (q(c, i) - q(color, i)) ** 2, 0); if (d < bd) { bd = d; al = a; } }
   const L = new Liner(T.liner, al), g = new THREE.Group(), body = new THREE.Group(), seat = new THREE.Group(), b = T.liner === 'b'; g.add(body); body.add(seat, L.g); L.set({ gear: 1 }, 20, 0); // (body.children[0]: what seats are measured from)
-  const head = new THREE.Object3D(); head.visible = false; body.add(head); const z = b ? 5.6 : 14.4, y = b ? 1.75 : 3.7;
+  const head = new THREE.Object3D(); head.visible = false; body.add(head); const z = b ? 5.6 : 14.4, y = b ? 1.66 : 3.7;
   const at = (x, zz) => new THREE.Vector3(x, y, zz); // (up front, then the cabin; nobody shows through the skin)
   g.userData = { body, liner: L, driverHead: head, prop: null, parts: { wheels: [], glassMat: L.mat, segL: 1, seats: { D: at(b ? 0.3 : 0.5, z), P: at(b ? -0.3 : -0.5, z), RL: at(0.35, z - 3), RR: at(-0.35, z - 3), R2L: at(0.35, z - 4.2), R2R: at(-0.35, z - 4.2) } } };
   return g;

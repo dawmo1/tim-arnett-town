@@ -29,6 +29,7 @@ const myName = () => String(ctx?.name?.() || 'Player').slice(0, 24) || 'Player';
 // cam: null, or { selfie, yaw, pitch, shot: null | dataURL, want: true while waiting for the next frame, el }
 let cam = null;
 export const cameraOn = () => !!cam;
+export const selfie = () => !!cam?.selfie;
 export function startCamera() {
   if (!online()) return 'Instasnap only works online';
   const me = ctx.me();
