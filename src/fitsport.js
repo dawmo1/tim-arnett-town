@@ -89,7 +89,7 @@ function tableShapes() {
   const bite = (c, sx, sz) => { const ax = Math.asin(Math.min(1, (W - Math.abs(c[0])) / c[2])), az = Math.acos(Math.min(1, (D - Math.abs(c[1])) / c[2])); return [Math.atan2(sx * Math.sin(ax), -sz * Math.cos(ax)), Math.atan2(-sx * Math.sin(az), sz * Math.cos(az))]; }; // (where the circle meets the side rail's line, the end rail's line)
   const corner = (sx, sz, fromSide) => { const c = C.find((q) => q[2] > 0.06 && Math.sign(q[0]) === sx && Math.sign(q[1]) === sz); let [a, b] = bite(c, sx, sz); const out = Math.atan2(sx, sz); const n = (v) => { while (v - out > PI) v -= 2 * PI; while (v - out < -PI) v += 2 * PI; return v; }; a = n(a); b = n(b); fromSide ? arc(c, a, b) : arc(c, b, a); };
   const side = (sx, up) => { const c = C.find((q) => q[2] < 0.06 && Math.sign(q[0]) === sx), h = Math.acos((W - Math.abs(c[0])) / c[2]); arc(c, sx * PI / 2 - h * up * sx, sx * PI / 2 + h * up * sx); };
-  corner(-1, -1, false); side(-1, -1); corner(-1, 1, true); corner(1, 1, false); side(1, -1); corner(1, -1, true);
+  corner(-1, -1, false); side(-1, -1); corner(-1, 1, true); corner(1, 1, false); side(1, 1); corner(1, -1, true);
   const rr = (w, d, r) => { const s = new THREE.Shape(); s.moveTo(-w + r, -d); s.lineTo(w - r, -d); s.absarc(w - r, -d + r, r, -PI / 2, 0); s.lineTo(w, d - r); s.absarc(w - r, d - r, r, 0, PI / 2); s.lineTo(-w + r, d); s.absarc(-w + r, d - r, r, PI / 2, PI); s.lineTo(-w, -d + r); s.absarc(-w + r, -d + r, r, PI, PI * 1.5); return s; };
   const ex = (s, h, b = 0) => { const g = new THREE.ExtrudeGeometry(s, { depth: h - b * 2, bevelEnabled: b > 0, bevelSize: b, bevelThickness: b, bevelOffset: -b, bevelSegments: 2, curveSegments: 6 }); g.rotateX(-PI / 2); if (b) g.translate(0, b, 0); return g; };
   const rail = rr(0.76, 1.315, 0.07); rail.holes.push(new THREE.Path(hole.slice().reverse()));
@@ -114,7 +114,7 @@ export function poolTable(F, x, z, ry = 0, felt = 0x1c6a3e, { bare = false, wood
       for (const t of [-1, 1]) F.lathe([[0.05, 0], [0.07, 0.015], [0.07, 0.04], [0.046, 0.075], [0.06, 0.16], [0.094, 0.36], [0.07, 0.5], [0.058, 0.53], [0.085, 0.56], [0.09, 0.64]], s * 0.52, 0, t * 1.02, 'wood', dk, plainShapes ? 8 : 14).box(s * 0.52, 0.645, t * 1.02, 0.2, 0.05, 0.2, 'wood', dk, { bevel: 0.01 }); }
     for (const s of [-1, 1]) F.box(0, 0.735, s * 1.2395, 0.24, 0.045, 0.012, 'steel', 0xc9a04a, { bevel: 0.004 });
     for (const [q, w] of [[0.72, 0.0065]]) F.cyl(0, BED + 0.003, (q - 0.5) * 100 * PU, w, 0.005, 'powder', 0xe8e4d8, { seg: 8 }); // the foot spot
-    if (!bare) rackBalls(F); if (!bare) F.rod([0.3, 0.897, -0.95], [0.42, 0.897, 0.5], 0.0075, 'wood', 0xd8b070, 6);
+    if (!bare) rackBalls(F); if (!bare) F.rod([0.32, 0.8485, -0.28], [0.42, 0.896, 1.26], 0.0075, 'wood', 0xd8b070, 6);
   }); return F.block(x, z, 0.76, 1.31, 0.88);
 }
 const PC = [0xf6f3e8, 0xf0b918, 0x1a49b0, 0xcf2027, 0x52247f, 0xef6f14, 0x0e6f35, 0x7a1719, 0x101012];
