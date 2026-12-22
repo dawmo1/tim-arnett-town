@@ -17,7 +17,7 @@ import { mat } from './character.js';
 import { RHYTHM_MODELS, updateRhythm } from './rhythmsite.js';
 import { STORY } from './story/mode.js';
 import { textTexture } from './util.js';
-import { WX } from './city/mats.js';
+import { WX, GLOW } from './city/mats.js';
 import { loadLazy, dropLazy } from './assets.js';
 import { addHall, removeHall } from './interiors.js';
 import { ROOMS } from './landmark-rooms.js';
@@ -248,7 +248,7 @@ function lmMats() {
   neon.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;'); };
   night.push([lit, 1.2], [inLit, 1.2], [neon, 2.5]);
   LM = { lm_body: skinBody(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), WX), lm_house: skinBody(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), WX, true), lm_glass: skinGlass(new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.35 }), WX), lm_lit: lit, lm_neon: neon, lm_copper: balmys.copperMat(),
-    lm_row: skinRow(new THREE.MeshStandardMaterial({ ...base, roughness: 0.8 }), WX), lm_shop: skinShop(new THREE.MeshStandardMaterial({ ...base, roughness: 0.1 }), WX), // (State Street's brick rows: state-street.mjs)
+    lm_row: skinRow(new THREE.MeshStandardMaterial({ ...base, roughness: 0.8 }), WX), lm_shop: skinShop(new THREE.MeshStandardMaterial({ ...base, roughness: 0.1 }), WX, GLOW), // (State Street's brick rows: state-street.mjs)
     in_body: weathered(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 })), in_glass: new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.25 }), in_lit: inLit }; // (in_: the rooms inside, which keep their painted surfaces)
   // the same four for the far levels (_lod1), which get no shadows: a material drawn both with and without shadows
   // makes three.js work out its shader settings again at every switch between the two (each frame, downtown)
