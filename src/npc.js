@@ -17,6 +17,7 @@ import { G, pointOnEdge } from './city/data.js';
 import { nodeRadius } from './city/tile.js';
 import { doorsIn } from './city/doors.js';
 import { angDiff } from './util.js';
+import { doorSpot, follow } from './jack.js';
 import { makeCharacter, randomLook, roleLook, animateCharacter, placeCharacter, mat, disposeCharacter, setProp } from './character.js';
 import { ragdoll, release, ragPos, standUp } from './ragdoll.js';
 import { signalState } from './traffic.js';
@@ -184,7 +185,7 @@ let groups = []; // {props: [Object3D], members: [walker], x, z}
 // ever hold a boxed number, so each frame's write made a new heap object per walker (most of updateWalkers' garbage).
 // Only fields every reader treats the same at 0 and undefined (|| 0, > 0, a sum) are here.
 const W_NUM = new Set(['look', 'waveT', 'startle', 'wary', 'animDt', 'shoveT', 'freezeT', 's']);
-const W_LATE = Object.fromEntries(('seed nid owner net np ns shots foeUid predDead ragAt modeT watch enemy cd s link leaveNow goal freezeT fleeSp fh wary spd pending limp heldUp giveUp gang fz fx fpose ' +
+const W_LATE = Object.fromEntries(('yanked letGo route downT seed nid owner net np ns shots foeUid predDead ragAt modeT watch enemy cd s link leaveNow goal freezeT fleeSp fh wary spd pending limp heldUp giveUp gang fz fx fpose ' +
   'farCol dir coverAt carT warnT wait up texting stagger shoveT runT runH popT onRoad look fixed ducked covT cov commentCd clutch chain burnT ' +
   'bumpCd bubble animDt animPh warned skate side scripted script saidAt pose mv e dog chatty cane call aimT ' +
   'persona pain painT hitN hurt act actCd waveT greetCd phOn panicArms startle startX startZ sip dialing backCall backFace staggerDur staggerKind staggerSx').split(' ').map((k) => [k, W_NUM.has(k) ? 0 : undefined]));
@@ -438,7 +439,7 @@ function manageCrowds(focus, hour, dt) {
     spawnCrowd(q.x + (dx / l) * o, q.z + (dz / l) * o, 3 + Math.floor(Math.random() * 4), b.x, b.z).bar = b;
   }
 }
-function removeWalker(w) {
+export function removeWalker(w) {
   scene.remove(w.ch.g); release(w.ch); disposeCharacter(w.ch);
   if (w.dog) scene.remove(w.dog.g);
   const i = walkers.indexOf(w); if (i >= 0) walkers.splice(i, 1);
@@ -793,6 +794,17 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
       w.ch.g.visible = true; if (w.dog) w.dog.g.visible = false;
       continue;
     }
+    if (w.yanked > 0 && !w.dead) { // someone's moving them (src/carjack.js); let go of if that stops for any reason
+      if ((w.yanked -= dt) <= 0) w.letGo?.({ x: 0, y: 0.5, z: 0 });
+      else { w.x = w.ch.g.position.x; w.z = w.ch.g.position.z; w.ch.g.visible = true; }
+      continue;
+    }
+    if (w.ch.getUp > 0 && !w.dead && w.mode !== 'script') { // getting up: they stay put until they're on their feet, then do whatever they're going to (they used to run off lying down)
+      const left = w.ch.getUp;
+      w.y = W.groundHeight(w.x, w.z); drawWalker(w, cam, 0, P_NONE, dt, nearR);
+      if (!w.ch.g.visible) w.ch.getUp = Math.max(0, left - dt); // (too far off to be animated)
+      continue;
+    }
     if (w.dead) {
       w.x = w.dead.x; w.z = w.dead.z; w.h = w.dead.h;
     } else if (w.mode === 'script') {
@@ -862,12 +874,12 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         if (v.exploded || (!mine && (w.seenMine || !c.coming())) || vs > 3.5 || w.modeT <= 0) {
           w.reclaim = null; say(w, pick(['Get back here!', "You're dead!", 'My car!']), 2.4);
           if (c.mine() || vs > 3.5) { w.enemy = null; goHostile(w, 'melee', false); w.modeT = 12; } else startFlee(w, v.x, v.z);
-        } else if (dist < 0.9) {
-          if (c.grab()) { removeWalker(w); continue; }
+        } else if (dist < 0.35) {
+          if (c.grab(w)) { w.reclaim = null; w.enemy = null; w.mode = 'hostile'; w.hostile = 'melee'; w.modeT = 12; continue; } // (main.js moves them from here: they pull you out and get in; if that fails they fight)
           w.reclaim = null; w.enemy = null; goHostile(w, 'melee', false); w.modeT = 12;
         } else {
-          const p = W.pushOutCircle(w.x + (dx / dist) * 6.5 * dt, w.z + (dz / dist) * 6.5 * dt, 0.35);
-          w.x = p.x; w.z = p.z; w.h = Math.atan2(dx, dz); speed = 7;
+          if (follow(w, v, 0, 6, dt, ctx.allVehicles()) < 0) w.modeT -= dt * 4; // (round the car to the door, not through it; no way there: they give up sooner)
+          speed = 7;
         }
       } else if (w.mode === 'gone') {
         w.ch.g.visible = false; if (w.dog) w.dog.g.visible = false;
@@ -925,10 +937,13 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         continue;
       }
       if (w.mode === 'enter' || w.mode === 'tocar') { // walking into a shop / over to their parked car
-        const T_ = w.goal, G_ = T_.via || T_, dx = G_.x - w.x, dz = G_.z - w.z, d = Math.hypot(dx, dz);
+        const T_ = w.goal, G_ = T_, dx = G_.x - w.x, dz = G_.z - w.z; let d = Math.hypot(dx, dz);
         if (w.mode === 'tocar' && (!T_.v || T_.v.mode !== 'parked')) { w.goal = null; calmDown(w); continue; }
+        if (w.mode === 'tocar') { // round the car (and its neighbours) to the driver's door
+          if (d > 0.35) { d = 0; speed = w.speed * 1.45; if (follow(w, T_.v, 0, w.speed, dt, ctx.allVehicles(), 7) < 0) { w.goal = null; calmDown(w); continue; } w.y = W.groundHeight(w.x, w.z); drawWalker(w, cam, speed, pose, dt, nearR); continue; }
+          w.h += angDiff(w.h, T_.v.h - Math.PI / 2) * Math.min(1, dt * 7);
+        }
         if (d > 0.35) { w.x += (dx / d) * w.speed * dt; w.z += (dz / d) * w.speed * dt; w.h += angDiff(w.h, Math.atan2(dx, dz)) * Math.min(1, dt * 7); speed = w.speed * 1.45; }
-        else if (T_.via) { T_.via = T_.via2 || null; T_.via2 = null; } // round the end of the car, then along its side to the door
         else if (w.mode === 'enter') { w.mode = 'gone'; w.modeT = 0; }
         else { // at the driver's door: open it, get in, drive away (a lane full of traffic: wait a few seconds for a gap)
           T_.wait = (T_.wait || 0) - dt;
@@ -954,12 +969,8 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
         else if (t >= 7) {
           const car = ctx.allVehicles().find((v) => v.mode === 'parked' && !v.T.bike && !v.T.boat && !v.T.heli && !v.mods && Math.hypot(v.x - w.x, v.z - w.z) < 18);
           if (car) {
-            // the driver's door (left of the car's heading); from the other side, round the nearer end of the car first
-            const lx = Math.cos(car.h), lz = -Math.sin(car.h), fx2 = Math.sin(car.h), fz2 = Math.cos(car.h), o = car.T.wid / 2 + 0.6;
-            const rx = w.x - car.x, rz = w.z - car.z, end = rx * fx2 + rz * fz2 >= 0 ? 1 : -1, e2 = car.T.len / 2 + 0.8;
-            const via = rx * lx + rz * lz < o * 0.5 ? { x: car.x + fx2 * end * e2 + lx * o, z: car.z + fz2 * end * e2 + lz * o } : null;
-            const via0 = via && rx * lx + rz * lz < 0 ? { x: car.x + fx2 * end * e2 - lx * o, z: car.z + fz2 * end * e2 - lz * o } : null;
-            w.mode = 'tocar'; w.goal = { v: car, x: car.x + lx * o, z: car.z + lz * o, via: via0 || via, via2: via0 ? via : null };
+            const d = doorSpot(car, 0);
+            w.mode = 'tocar'; w.route = null; w.goal = { v: car, x: d.x, z: d.z };
           }
         }
       }
@@ -1331,6 +1342,7 @@ const JACK_LINES = { fight: ['My car!', 'Get out of my car!', "You're dead!", 'O
   call: ['Police? My car just got stolen!', 'Hello, 911? Someone took my car!', "I'm calling the cops!"], flee: ['My car!', 'Take it! Take it!', 'Help!', 'Thief!'], surrender: ["Don't shoot!", "OK, OK! It's yours!", 'Easy! Easy!'] };
 export function spawnJacked(x, z, h, react, o = {}) {
   const w = newWalker(o.gang ? 'gang:' + o.gang : o.role || 'walk', x, z, h, null);
+  if (o.ch) { scene.remove(w.ch.g); disposeCharacter(w.ch); w.ch = o.ch; } // (the same person who was sat in the car)
   if (o.gang) w.gang = o.gang;
   w.temper = react === 'gun' ? 'gunman' : react === 'fight' ? 'brawler' : 'normal';
   w.texting = false; w.jacked = true;
@@ -1349,6 +1361,17 @@ export function spawnJacked(x, z, h, react, o = {}) {
     else if (react === 'surrender') { w.mode = 'surrender'; w.modeT = 1.6 + Math.random(); w.heldUp = 0; w.giveUp = null; }
     else startFlee(w, f.x, f.z);
   };
+  // held: someone else moves the body (being pulled out of the car, climbing out of it: src/carjack.js) until letGo
+  if (o.hold) {
+    w.yanked = o.hold;
+    w.letGo = (vel, down) => {
+      w.yanked = 0; w.letGo = null; if (w.dead || w.ch.rag) return;
+      w.x = w.ch.g.position.x; w.z = w.ch.g.position.z; w.h = w.ch.g.rotation.y;
+      if (!vel) { go(); return; }
+      ragdoll(w.ch, vel, { getUp: down || 1.4, stagger: 0, onUp: (p, hh) => { w.x = p.x; w.z = p.z; w.h = hh; go(); } }) || go();
+    };
+    return w;
+  }
   if (o.fall) ragdoll(w.ch, o.fall, { getUp: o.down || 1.4, onUp: (p, hh) => { w.x = p.x; w.z = p.z; w.h = hh; go(); } }) || go();
   else go();
   return w;

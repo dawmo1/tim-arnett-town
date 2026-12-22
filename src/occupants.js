@@ -44,7 +44,7 @@ export function updateOccupants(cars, cam, dt) {
       list = [];
       const rnd = seeded(crew.seed);
       const P = v.mesh.userData.parts;
-      for (let i = 0; i < crew.n; i++) {
+      for (let i = crew.noD ? 1 : 0; i < crew.n; i++) {
         const seat = P.seats[SEATS[i]]; if (!seat) break;
         const ch = makeCharacter(crew.looks?.[i] || roleLook(i === 0 || crew.role === 'police' ? crew.role || 'x' : 'x', rnd)); // (crew.looks: story mode's own people at the wheel)
         ch.g.position.set(seat.x, seat.y - 0.5, seat.z);
@@ -69,6 +69,15 @@ export function updateOccupants(cars, cam, dt) {
     for (const o of list) { o.ch.g.parent && o.ch.g.parent.remove(o.ch.g); disposeCharacter(o.ch); }
     seated.delete(v);
   }
+}
+// who's at the wheel (their character), if they're being drawn
+export const driverOf = (v) => { const o = seated.get(v)?.[0]; return o && o.seat === 'D' ? o.ch : null; };
+// Someone lifted out of their seat as they are, to carry on outside the car (src/carjack.js): the character itself, off
+// the car and in the scene; the caller owns it from here. null: nobody drawn in that seat.
+export function takeOut(v, seat, scene) {
+  const list = seated.get(v), i = list ? list.findIndex((o) => o.seat === SEATS[seat]) : -1; if (i < 0) return null;
+  const ch = list[i].ch; list.splice(i, 1); scene.attach(ch.g); ch.g.scale.set(1, 1, 1);
+  return ch;
 }
 // the car's people get out (carjack, crash): returns their seats so callers can spawn runners
 export function emptyCar(v) {

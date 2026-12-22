@@ -106,7 +106,7 @@ function legs() {
   let y = 0; T.rig.updateMatrixWorld(true); for (const b of T.bones) if (b.name === 'thighL') { y = b.getWorldPosition(new THREE.Vector3()).y; } else if (b.name === 'footL') LEG = { ...(LEG || {}), a: b.getWorldPosition(new THREE.Vector3()).y };
   LEG = { ...LEG, t, s, y, h, wide: Math.abs(REST.thighL.p0.x) };
 }
-const cadence = (s, w, sty) => ((1 - w) * (0.58 + 0.27 * s) + w * (0.92 + 0.115 * s)) * (sty === 'old' ? 1.35 : sty === 'fat' ? 1.16 : sty === 'gang' ? 0.9 : sty === 'woman' ? 1.06 : 1); // strides a second
+const cadence = (s, w, sty) => ((1 - w) * (0.58 + 0.27 * s) + w * (0.8 + 0.16 * s)) * (sty === 'old' ? 1.35 : sty === 'fat' ? 1.16 : sty === 'gang' ? 0.9 : sty === 'woman' ? 1.06 : 1); // strides a second
 const mix = (a, b, k) => a + (b - a) * k;
 const BALL = 0.115, HEEL = 0.055; // from the ankle, forward to the ball of the foot and back to the heel (m)
 // where one ankle is at phase u (0 = its heel strikes) and how the foot is pitched (degrees, + = heel up)
@@ -126,12 +126,12 @@ const AK = { z: 0, y: 0, p: 0 };
 function locomote(P, p, s, w, ch, spr = 0) {
   if (!LEG) legs();
   const sty = ch.style, hf = HEFT[ch.build] || 1, ws = 1 - w * 0.75, sd = Math.sin(ch.seed * 7.3), sd2 = Math.sin(ch.seed * 3.1 + 1), amp = Math.min(1, s / 1.1);
-  const f = cadence(s, w, sty), d = mix(0.62, mix(0.36, 0.27, spr), w), reach = Math.min(mix(0.98, 1.0, w), s * d / f), front = reach * mix(0.44, 0.40, w), rear = front - reach;
+  const f = cadence(s, w, sty), d = mix(0.62, mix(0.34, 0.27, spr), w), reach = Math.min(mix(0.98, 1.06, w), s * d / f), front = reach * mix(0.44, 0.40, w), rear = front - reach;
   const s1 = Math.sin(p), c1 = Math.cos(p), two = Math.cos(2 * p); // s1 1: left foot in front; c1 -1: over the left foot
   const knee = sty === 'old' ? 0.045 : sty === 'gang' ? 0.014 : 0, up = mix(0.055, mix(0.20, 0.34, spr), w) * amp;
   // the pelvis: lowest just after each heel lands, highest over the planted foot (a run: highest in the air)
   const wl = 0.004 - knee - 0.004 * hf - (0.022 + 0.008 * hf) * amp * (0.5 - 0.5 * Math.cos(2 * p + 0.35 + Math.PI));
-  const rl = -0.052 - 0.008 * hf + (0.034 + 0.006 * spr) * Math.cos(2 * (p - 0.62));
+  const rl = -0.04 - 0.008 * hf + (0.034 + 0.006 * spr) * Math.cos(2 * (p - 0.62));
   let y0 = mix(wl, rl, w); P.root[2] = 0.012 * w;
   // (and never higher than the planted legs reach, all but straight)
   for (let i = 0; i < 2; i++) { let u = (p - Math.PI / 2) / (2 * Math.PI) + i * 0.5; u -= Math.floor(u); if (u > d) continue; ankle(u, d, front, rear, w, spr, up, AK); const m = (LEG.t + LEG.s) * 0.992; y0 = Math.min(y0, Math.sqrt(Math.max(0.3, m * m - AK.z * AK.z)) + AK.y - LEG.y); }
@@ -152,7 +152,7 @@ function locomote(P, p, s, w, ch, spr = 0) {
   }
   // arms: hung from the shoulder, swinging against the legs and a touch behind them; the elbow opens at the back and
   // closes in front; running they fold and drive, fists coming in towards the chest
-  const lag = p - 0.22, sw = (sty === 'old' ? 9 : 17 + 4 * sd2) * amp * Math.min(1.25, 0.6 + s * 0.3), ru = 34 + 12 * spr, o = (ch.armOut || 0) * 0.6 + (sty === 'gang' ? 7 : sty === 'fat' ? 6 : sty === 'woman' ? 1 : 3);
+  const lag = p - 0.22, sw = (sty === 'old' ? 9 : 17 + 4 * sd2) * amp * Math.min(1.25, 0.6 + s * 0.3), ru = 42 + 14 * spr, o = (ch.armOut || 0) * 0.6 + (sty === 'gang' ? 7 : sty === 'fat' ? 6 : sty === 'woman' ? 1 : 3);
   for (let i = 0; i < 2; i++) {
     const g = i === 0 ? 1 : -1, S = i === 0 ? 'L' : 'R', q = -g * Math.sin(lag), q2 = -g * Math.sin(lag - 0.4), fwd = Math.max(0, q), bk = Math.max(0, -q); // q 1: this arm forward
     set(P, 'shoulder' + S, 0, g * q * -4 * amp, -g * (5 - 3 * w)); // (shoulders down, rolling with the arm)
@@ -193,7 +193,22 @@ function turnStep(P, ch, rate, dt) {
   add(P, 'hips', 0, 6 * lead); add(P, 'head', 0, 14 * lead); P.root[1] -= 0.012 * (a + b);
 }
 // in the air: tucked on the way up, reaching for the ground coming down; a long fall flails (vy in m/s, ta = time aloft)
-function airPose(P, vy, ta, t) {
+// A jump off a run is a leap: the leg opposite the foot that pushed off drives through (airLead), the other trails, the
+// arms work against them; a standing jump swings both arms up over tucked legs. Both reach for the ground at the end.
+function airPose(P, vy, ta, t, ch) {
+  const run = clamp01(((ch?.airSp || 0) - 2) / 3);
+  if (ta < 0.9) {
+    const up = clamp01((vy + 1) / 5), dn = clamp01((-vy - 1) / 4), mid = 1 - Math.max(up, dn), g = ch?.airLead || 1;
+    for (let i = 0; i < 2; i++) {
+      const S = i ? 'R' : 'L', sg = i ? -1 : 1, lead = sg === g;
+      const th = lead ? -48 * up - 58 * mid - 40 * dn : 30 * up + 16 * mid - 8 * dn, sh = lead ? 62 * up + 48 * mid + 22 * dn : 28 * up + 62 * mid + 44 * dn;
+      const th0 = 6 * up - 44 * mid - 24 * dn, sh0 = 10 * up + 72 * mid + 30 * dn;
+      set(P, 'thigh' + S, mix(th0, th, run), 0, sg * 4); set(P, 'shin' + S, mix(sh0, sh, run)); set(P, 'foot' + S, 28 * up + 8 * mid - 6 * dn);
+      armsUp(P, S, mix(-120 * up - 62 * mid - 38 * dn, lead ? 34 * up + 14 * mid - 20 * dn : -62 * up - 48 * mid - 34 * dn, run), 0, 14 + 16 * dn, mix(-30, -74, run) + 12 * dn);
+    }
+    set(P, 'spine', mix(-3 * up + 12 * mid + 9 * dn, 11, run)); set(P, 'chest', 3, run * g * 8 * (up + mid)); set(P, 'head', -7, -run * g * 5);
+    return;
+  }
   const up = clamp01(vy / 5), down = clamp01(-vy / 6), flail = clamp01((ta - 0.9) / 0.5) * down;
   set(P, 'thighL', -38 * up - 18 * down, 0, 4); set(P, 'shinL', 62 * up + 16 * down); set(P, 'footL', 12 - 20 * down);
   set(P, 'thighR', -10 * up - 30 * down, 0, -4); set(P, 'shinR', 40 * up + 30 * down); set(P, 'footR', 18 - 16 * down);
@@ -228,8 +243,8 @@ function moveFeel(P, ch, sp, dt, st) {
     add(P, 'spine', -3 * e); add(P, 'head', 2 * e); add(P, 'upper_armL', -14 * e, 0, 5 * e); add(P, 'upper_armR', 11 * e, 0, -5 * e);
     P.root[1] -= 0.045 * e; P.root[2] -= 0.02 * e;
   }
-  if (sp > 1.5) { // into the turn (yawRate > 0 turning left; a lean left tips the spine's tip toward +X)
-    const roll = Math.max(-18, Math.min(18, (ch.yawRate || 0) * sp * 1.7));
+  if (sp > 1.5) { // into the turn (yawRate > 0 turning left; a lean left is a turn about -z)
+    const roll = -Math.max(-12, Math.min(12, (ch.yawRate || 0) * sp * 0.9)); // (+z tips the top to the right)
     add(P, 'hips', 0, 0, roll * 0.35); add(P, 'spine', 0, 0, roll * 0.55); add(P, 'head', 0, 0, -roll * 0.6);
   }
   const mr = st.moveRel || 0;
@@ -352,6 +367,32 @@ function actPose(P, ch, a, t, st) {
         [1, S((Q) => { stand(Q, t, ch); armsUp(Q, 'R', -55, 0, 55, -55); set(Q, 'spine', 2, 28); set(Q, 'thighR', 14); set(Q, 'thighL', -10); Q.root[2] -= 0.12; })],
       ]);
       rate = 16; break;
+    case 'carYank': { // facing the open door: lean in, both hands on the driver, haul them out leaning back, swing round, throw (src/jack.js holdOn puts the hands on them)
+      const wide = (Q, a, b) => { set(Q, 'thighL', -a, 0, 9); set(Q, 'shinL', a * 1.25); set(Q, 'footL', -a * 0.25); set(Q, 'thighR', b, 0, -9); set(Q, 'shinR', 16); set(Q, 'footR', -b - 16); };
+      keys(P, k, [
+        [0, S((Q) => { stand(Q, t, ch); armsUp(Q, 'L', -45, 0, 10, -40); armsUp(Q, 'R', -45, 0, 10, -40); })],
+        [0.16, S((Q) => { stand(Q, t, ch); wide(Q, 34, 14); Q.root[1] = -0.09; Q.root[2] = 0.14; set(Q, 'hips', 10); set(Q, 'spine', 32); set(Q, 'chest', 10); set(Q, 'head', -14); armsUp(Q, 'L', -92, 0, 6, -24); armsUp(Q, 'R', -92, 0, 6, -24); })],
+        [0.27, S((Q) => { stand(Q, t, ch); wide(Q, 44, 6); Q.root[1] = -0.13; Q.root[2] = 0.05; set(Q, 'hips', -4); set(Q, 'spine', 10); set(Q, 'chest', 2); set(Q, 'head', 2); armsUp(Q, 'L', -80, 0, 10, -50); armsUp(Q, 'R', -80, 0, 10, -50); })],
+        [0.42, S((Q) => { stand(Q, t, ch); wide(Q, 40, -8); Q.root[1] = -0.12; Q.root[2] = -0.08; set(Q, 'hips', -10); set(Q, 'spine', -8, 8); set(Q, 'chest', -4, 4); set(Q, 'head', 10); armsUp(Q, 'L', -66, 0, 12, -80); armsUp(Q, 'R', -66, 0, 12, -80); })],
+        [0.6, S((Q) => { stand(Q, t, ch); wide(Q, 26, 16); Q.root[1] = -0.09; set(Q, 'hips', -4, 14); set(Q, 'spine', 0, 24); set(Q, 'chest', 2, 12); set(Q, 'head', 6, 10); armsUp(Q, 'L', -76, 0, 14, -60); armsUp(Q, 'R', -70, 0, 8, -70); })],
+        [0.76, S((Q) => { stand(Q, t, ch); wide(Q, 40, 24); Q.root[1] = -0.13; Q.root[2] = 0.1; set(Q, 'hips', 8, -12); set(Q, 'spine', 22, -22); set(Q, 'chest', 8, -10); set(Q, 'head', -4, 14); armsUp(Q, 'L', -84, 0, 8, -10); armsUp(Q, 'R', -84, 0, 8, -10); })],
+        [1, S((Q) => { stand(Q, t, ch); set(Q, 'spine', 6); })],
+      ]);
+      rate = 26; break;
+    }
+    case 'yanked': { // the one being pulled out: grabbed at the wheel, dragged sideways out of the seat, stumbling bent over, thrown
+      const legs = (Q, a, b) => { const w = Math.sin(k * 46); set(Q, 'thighL', -a - 24 * w, 0, 8); set(Q, 'shinL', b + 22 * Math.max(0, w)); set(Q, 'thighR', -a + 24 * w, 0, -8); set(Q, 'shinR', b + 22 * Math.max(0, -w)); };
+      keys(P, k, [
+        [0, S((Q) => seated(Q, t, ch, true))],
+        [0.15, S((Q) => { seated(Q, t, ch, true); set(Q, 'spine', -6, 14, -12); set(Q, 'head', -4, 44); armsUp(Q, 'L', -78, 0, 46, -80); })],
+        [0.3, S((Q) => { seated(Q, t, ch, false); Q.root[1] = -0.38; set(Q, 'spine', 14, 10, -40); set(Q, 'chest', 0, 6, -14); set(Q, 'head', -8, 20, 22); armsUp(Q, 'L', -80, 0, 50, -50); armsUp(Q, 'R', -96, 0, 24, -20); set(Q, 'thighL', -78, 0, 14); set(Q, 'thighR', -92, 0, -2); set(Q, 'shinL', 70); set(Q, 'shinR', 62); })],
+        [0.44, S((Q) => { Q.root[1] = -0.34; legs(Q, 66, 74); set(Q, 'hips', 16, 0, -8); set(Q, 'spine', 40, 0, -14); set(Q, 'chest', 12); set(Q, 'head', -22); armsUp(Q, 'L', -92, 0, 34, -40); armsUp(Q, 'R', -70, 0, 50, -36); })],
+        [0.6, S((Q) => { Q.root[1] = -0.22; legs(Q, 34, 50); set(Q, 'hips', 22); set(Q, 'spine', 42, 10); set(Q, 'chest', 14); set(Q, 'head', -26, -10); armsUp(Q, 'L', -88, 0, 28, -30); armsUp(Q, 'R', -50, 0, 56, -30); })],
+        [0.76, S((Q) => { Q.root[1] = -0.16; legs(Q, 14, 40); set(Q, 'hips', 34); set(Q, 'spine', 34); set(Q, 'chest', 10); set(Q, 'head', -34); armsUp(Q, 'L', -128, 0, 22, -26); armsUp(Q, 'R', -122, 0, 26, -30); })],
+        [1, S((Q) => { stand(Q, t, ch); set(Q, 'spine', 30); })],
+      ]);
+      rate = 26; break;
+    }
     case 'carIn': // duck under the roof, swing a leg in, drop into the seat (the body turns and slides in main.js)
       keys(P, k, [
         [0, S((Q) => stand(Q, t, ch))],
@@ -988,7 +1029,7 @@ function airState(ch, st, dt) {
   if (st.air != null) return { vy: st.air };
   if (!st.inferAir || !ch.g || dt <= 0) return null;
   const y = ch.g.position.y;
-  if (ch.yPrev !== undefined) { const v = (y - ch.yPrev) / dt; ch.vyS = (ch.vyS || 0) + (Math.max(-30, Math.min(30, v)) - (ch.vyS || 0)) * Math.min(1, dt * 8); }
+  if (ch.yPrev !== undefined) { const v = (y - ch.yPrev) / dt; ch.vyS = (ch.vyS || 0) + (Math.max(-30, Math.min(30, v)) - (ch.vyS || 0)) * Math.min(1, dt * 14); }
   ch.yPrev = y;
   const v = ch.vyS || 0;
   return v > 2.4 || v < -3.2 ? { vy: v } : null;
@@ -1167,7 +1208,7 @@ export function animate(ch, dt, st) {
       if (ch.airT > 0.2) ch.land = { t: 0, mag: clamp01(-(ch.airVy || 0) / 9) * 0.8 + 0.25 };
       ch.airT = 0;
     }
-    if (air && !st.swim) { airPose(P, air.vy, ch.airT, t); rate = 12; }
+    if (air && !st.swim) { if (ch.airT <= dt * 1.5) { ch.airSp = sp; ch.airLead = Math.cos(ch.walk || 0) < 0 ? -1 : 1; } airPose(P, air.vy, ch.airT, t, ch); rate = 20; }
     else if (st.reel) { reelPose(P, st.reel, ch, t, dt); rate = 24; ch.idle = null; }
     else if (st.tie) { tiePose(P, t, ch); rate = 10; ch.idle = null; }
     else if (st.crouch) {
@@ -1190,10 +1231,11 @@ export function animate(ch, dt, st) {
       ch.goT = 0; ch.standT = (ch.standT || 0) + dt; lounge(P, t, ch);
       if (Math.abs(ch.yawRate || 0) > 0.9 && !st.coverPose) { turnStep(P, ch, ch.yawRate, dt); ch.idle = null; }
     }
+    if (st.push) { P.root[1] -= 0.1; for (const S of ['L', 'R']) { add(P, 'thigh' + S, -26); add(P, 'shin' + S, 46); add(P, 'foot' + S, -18); add(P, 'upper_arm' + S, sp > 3 ? 0 : 38); } add(P, 'spine', 14); rate = 45; } // the push before a jump
     if (ch.land) { // landing: knees give, the body drops and the arms come out for balance
       const L = ch.land; L.t += dt; const k = L.t / 0.38;
       if (k >= 1) ch.land = null;
-      else { const e = (k < 0.25 ? sm(k / 0.25) : 1 - sm((k - 0.25) / 0.75)) * L.mag; P.root[1] -= 0.16 * e;
+      else { const e = (k < 0.25 ? sm(k / 0.25) : 1 - sm((k - 0.25) / 0.75)) * L.mag * (sp > 2 && L.mag < 0.75 ? 0.45 : 1); P.root[1] -= 0.16 * e;
         if (L.mag > 0.75) { const h = (L.mag - 0.75) * 4 * e; P.root[1] -= 0.14 * h; add(P, 'spine', 20 * h); add(P, 'upper_armL', -40 * h, 0, -10 * h); add(P, 'upper_armR', -44 * h, 0, 10 * h); add(P, 'forearmL', 20 * h); add(P, 'forearmR', 20 * h); } /* (a big drop: down into a crouch, hands to the ground) */
         add(P, 'thighL', -34 * e); add(P, 'thighR', -30 * e); add(P, 'shinL', 60 * e); add(P, 'shinR', 56 * e); add(P, 'footL', -22 * e); add(P, 'footR', -22 * e); add(P, 'spine', 18 * e); add(P, 'head', -12 * e); add(P, 'upper_armL', -20 * e, 0, 14 * e); add(P, 'upper_armR', -20 * e, 0, -14 * e); rate = Math.max(rate, 26); }
     }
@@ -1331,7 +1373,7 @@ export function animate(ch, dt, st) {
   if (ch.blendFrom?.on) blendIn(ch, dt);
 }
 // acts that go into, out of or stay in a seat (their feet are checked, not the seat)
-const SEATING = new Set(['carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'carIn', 'carOut', 'carShut', 'carTake', 'sit', 'stool']);
+const SEATING = new Set(['carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'carIn', 'carOut', 'carShut', 'carTake', 'yanked', 'sit', 'stool']);
 // acts done standing or getting up off the ground (the others: in a car seat, on a chair or a stool)
 const GROUNDED = new Set(['dodgeL', 'dodgeR', 'dodgeB', 'counter', 'takedown', 'takenDown', 'getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts', 'bowl', 'dartThrow', 'cueStand', 'batUp', 'batSwing', 'putt', 'skee', 'hoop', 'axethrow', 'mallet', 'joystick', 'claw']);
 // how far each contact point's surface is from its joint (m): the sole under the ankle, the kneecap, the seat, the palm

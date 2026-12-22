@@ -396,7 +396,7 @@ function dressLate(v) {
 // updateVehicles) kept seeing new shapes, deoptimizing and falling back to slow baseline code.
 const LATE = Object.fromEntries(('vy pitch roll air frV fpV spV syV srV slip ag patrol braking signal gp gr grRate fr fp sy sr sp steerVis steerIn ' +
   'prevH touchedAt netRec remote wH wY crew sirenOn doorOpen doorAng doorCloseAt fire keep stolenOnce npcDriver jackHold mods flat ' +
-  'brokenHead brokenTail netBrake netRev netPedal headFor modKey spotKey lastGh lastDy lastAir landed dock unlocked needsHotwire hotwireT ' +
+  'brokenHead brokenTail netBrake netRev netPedal headFor modKey spotKey lastGh lastDy lastAir landed dock unlocked needsHotwire hotK ' +
   'handsUp ko alarmUntil rough upset thr boosting pending npcOutT crankA lastStep personal modSpent ' +
   'gearN rpm shiftT shifted steerSm ax ay spin drift wh whV hbT latF latR surf looped burnout spool nitro brk netGear netSlide netWh lastSp thrHeli planing prevSurf slam slamHeard pinS spinT lockDy lockSide trailer hooked farm drowned').split(' ').map((k) => [k, undefined]));
 
