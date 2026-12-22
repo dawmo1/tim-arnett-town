@@ -158,7 +158,7 @@ export function playHands(ch, reach) {
 // the left hand brings the glass's rim to the lips
 export function sipHand(ch, reach, w) {
   const h = ch.bones.head; if (!h) return;
-  h.getWorldPosition(v); ch.g.getWorldQuaternion(gq); g0.set(0.075, -0.075, 0.2).applyQuaternion(gq); v.add(g0); reach(ch, 'L', v.x, v.y, v.z, w);
+  h.getWorldPosition(v); ch.g.getWorldQuaternion(gq); g0.set(0.005, -0.1, 0.2).applyQuaternion(gq); v.add(g0); reach(ch, 'L', v.x, v.y, v.z, w);
 }
 // Another player's gesture, on this screen's own clock: their record only says which one (r[21]) and a count (r[22]) that
 // changes when the same one is played again. S: where to keep it (the remote).
