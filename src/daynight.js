@@ -25,7 +25,7 @@ export function msToHour(ms, hour) { return ((((cyc(hour) - cyc(todAt(ms) * 24))
 // the game-day number at a clock reading (changes at 6:00)
 export const dayAt = (ms) => Math.floor((ms / 1000 + PHASE) / DAY_SECONDS);
 export const sky = {
-  hour: 12, day: 1, night: 0, dusk: 0, wet: 0, rain: 0, cloud: 0, storm: false, flash: 0, weather: 'clear', grip: 1, fog: 0, snow: 0, snowing: 0, tornado: 0,
+  hour: 12, day: 1, night: 0, dusk: 0, wet: 0, rain: 0, cloud: 0, storm: false, flash: 0, weather: 'clear', grip: 1, fog: 0, snow: 0, snowing: 0, tornado: 0, edge: 0,
   sunDir: new THREE.Vector3(0.45, 0.85, 0.25),
 };
 let R;
@@ -234,7 +234,7 @@ export function updateDayNight(dt, nowMs, cam) {
   R.scene.fog.color.copy(bot);
   R.scene.background.copy(bot);
   const fogK = 1 - 0.55 * sky.rain - 0.3 * sky.snowing;
-  const fk = Math.pow(sm(0.08, 0.8, sky.fog), 0.8);
+  const fk = Math.pow(sm(0.08, 0.8, Math.max(sky.fog, 0.4 * sky.edge)), 0.8); // (edge: haze closing in where the map ends)
   R.scene.fog.near = (view.near * (1 - 0.6 * sky.rain)) * (1 - fk) - 12 * fk; R.scene.fog.far = (view.far * fogK) * (1 - fk) + 95 * fk;
 
   // lights

@@ -708,6 +708,15 @@ function stepKind(w) {
 // the jukebox of the bar you're in, in the world (interiors.js store.juke is in room terms)
 const JK = { x: 0, z: 0 };
 function jukeSpot() { const R = interior.room, j = R?.kind === 'bar' && R.store?.juke; if (!j || me.dead) return null; const cs = R.cs ?? 1, sn = R.sn ?? 0; JK.x = R.x + j[0] * cs + j[1] * sn; JK.z = R.z - j[0] * sn + j[1] * cs; return JK; }
+// where the map ends the haze closes in over the last 350 m, so the edge reads as weather rather than a wall (WLD-IDEA-2)
+let edgeT = 0, edgeAt = 0;
+function edgeHaze(dt) {
+  if ((edgeT -= dt) <= 0) {
+    edgeT = 0.5; edgeAt = 0;
+    if (playing && !interior.room && !(me.veh && me.veh.air)) for (let i = 0; i < 8; i++) for (const [r, k] of [[120, 1], [230, 0.6], [350, 0.3]]) if (k > edgeAt && W.offMap(me.x + Math.sin(i * 0.785) * r, me.z + Math.cos(i * 0.785) * r)) edgeAt = k;
+  }
+  weather.edge += (edgeAt - weather.edge) * Math.min(1, dt * 0.5);
+}
 function selectWeapon(i) {
   if (!me.owned.has(i)) return; // (0.9.00: bought at Arnett Arms)
   if (i !== me.weapon) { lastWeapon = me.weapon; if (playing) { const w = WEAPONS[i]; fx.soundDraw(w.kind === 'gun' || w.launcher || w.flame ? Math.min(1, (w.force || 3) / 7) : null); } }
@@ -5570,6 +5579,7 @@ function seatPeople(dt) {
 // Sky, weather, lights, wildlife and ambience. Runs in the menu too.
 function updateWorldLife(dt, nowMs, t) {
   weather.indoors = !!interior.room;
+  edgeHaze(dt);
   weather.room = !!interior.room?.under && (interior.room.kind === 'home' || interior.room.kind === 'biz' || interior.room.kind === 'safehouse' || !!interior.room.story); // (daynight.js: indoor fill light in your own rooms)
   const thunder = updateDayNight(dt, !playing && creator.active ? creatorClk : adm.clockFrozen ?? nowMs + adm.clockOff, camera.position); // admin time cheats (local only); the creator's lineup has its own afternoon light
   if (thunder) setTimeout(() => fx.soundThunder(0.6 + Math.random() * 0.4), thunder * 1000);
