@@ -13,7 +13,7 @@
 // SPOTS says where the player of each stands. liveScreens(g, 'race' | 'keno', x, z, turn) hangs the moving picture on a
 // lounge placed at the same x, z, turn; animateScreens(dt) redraws them (interiors.js animateCasino calls it).
 import * as THREE from 'three';
-import { oval, chips, card, chair } from './fitcasino.js';
+import { oval, chips, card, chair, tableChairs } from './fitcasino.js';
 import { withSeed } from './netsync.js';
 import { makeRace, raceDraw, kenoDraw } from './minigames/rules2.js';
 import { drawRace, banner, runRace, camFor, SILK } from './minigames/raceart.js';
@@ -61,7 +61,7 @@ function moon(F, k, sx, wood, pad) {
 function rack(F, w, z) { F.box(0, 0.866, z, w, 0.03, 0.2, 'steel', 0x23242a, { bevel: 0.006 }); const n = Math.round(w / 0.1); for (let i = 0; i < n; i++) F.geo(new THREE.CylinderGeometry(0.0195, 0.0195, 0.16, 10), -w / 2 + 0.07 + (i * (w - 0.14)) / (n - 1), 0.885, z, 'powder', CHIPS[(i * 3) % 7], { rx: PI / 2 }); }
 // baccarat: seven places in deep red, the shoe on the dealer's left, a hand of each out on the felt
 export function baccaratTable(F, rnd) {
-  const S = 1.15; moon(F, 'cs2:bac', S, 0x2a1210, 0x1a0f0e); rack(F, 0.62, -0.12);
+  tableChairs(F, 1.12, 0x5a0f1f); const S = 1.15; moon(F, 'cs2:bac', S, 0x2a1210, 0x1a0f0e); rack(F, 0.62, -0.12);
   F.box(1.02, 0.92, -0.22, 0.2, 0.13, 0.36, 'powder', 0x141416, { rx: -0.12, bevel: 0.015 }).box(1.02, 0.935, -0.415, 0.13, 0.012, 0.06, 'powder', 0xf4f2ec, { rx: 0.5, bevel: 0 }).box(-1.02, 0.9, -0.2, 0.15, 0.09, 0.15, 'powder', 0x5a0f1f, { bevel: 0.01 });
   for (const s of [-1, 1]) for (let k = 0; k < 2 + (s > 0 ? 1 : 0); k++) card(F, s * 0.55 - s * 0.02 + (k - 0.5) * 0.095, 0.8565, -0.13, (k * 2 + (s > 0 ? 1 : 0)) % 4, PI, 1.35);
   for (let i = 0; i < 7; i++) { if (i !== 3 && rnd() < 0.3) continue; const a = PI + (i - 3) * 0.39, r = rnd() < 0.5 ? 1.02 : 1.28, n = 3 + Math.floor(rnd() * 11); for (let k = 0; k < 2; k++) chips(F, Math.sin(a) * r * S + k * 0.055, 0.854, Math.cos(a) * r, n - k * 2, CHIPS[(i * 2 + k) % 7], 0.025); chips(F, Math.sin(a) * 1.5 * S - 0.03, 0.854, Math.cos(a) * 1.5 + 0.03, 6 + i, CHIPS[(i + 3) % 7], 0.022); }
@@ -69,7 +69,7 @@ export function baccaratTable(F, rnd) {
 }
 // three card poker: five places in blue, three cards each, a shuffler by the dealer
 export function threeCardTable(F, rnd) {
-  moon(F, 'cs2:three', 1, 0x3a1a10, 0x14182a); rack(F, 1.0, -0.14); F.box(0.86, 0.92, -0.2, 0.26, 0.14, 0.3, 'powder', 0x17181c, { bevel: 0.02 }).box(0.86, 0.996, -0.2, 0.12, 0.014, 0.18, 'steel', 0x8c9096, { bevel: 0.004 }).glowBox(0.86, 0.93, -0.354, 0.1, 0.02, 0.006, 0x50d0ff);
+  tableChairs(F, 1, 0x1f3a6a); moon(F, 'cs2:three', 1, 0x3a1a10, 0x14182a); rack(F, 1.0, -0.14); F.box(0.86, 0.92, -0.2, 0.26, 0.14, 0.3, 'powder', 0x17181c, { bevel: 0.02 }).box(0.86, 0.996, -0.2, 0.12, 0.014, 0.18, 'steel', 0x8c9096, { bevel: 0.004 }).glowBox(0.86, 0.93, -0.354, 0.1, 0.02, 0.006, 0x50d0ff);
   for (let k = 0; k < 3; k++) card(F, -0.12 + k * 0.105, 0.8565, -0.32, k ? -1 : 1, PI, 1.35);
   for (let i = 0; i < 5; i++) { const a = PI + (i - 2) * 0.575, s = Math.sin(a), c = Math.cos(a); if (i !== 2 && rnd() < 0.3) continue; for (let k = 0; k < 3; k++) card(F, s * 1.43 + c * (k - 1) * 0.075, 0.8565 + k * 0.003, c * 1.43 - s * (k - 1) * 0.075, i === 2 ? k : -1, a + PI, 1.1); for (const [r, m] of [[0.875, 0], [1.13, 1], [1.31, 2]]) if (rnd() < (m ? 0.85 : 0.5)) chips(F, s * r, 0.862, c * r, 2 + Math.floor(rnd() * 8), CHIPS[(i + m) % 7], 0.024); chips(F, s * 1.42 + c * 0.2, 0.854, c * 1.42 - s * 0.2, 5 + i * 2, CHIPS[(i + 4) % 7], 0.022); }
   F.box(-1.3, 0.94, -0.16, 0.2, 0.13, 0.012, 'steel', GOLD, { ry: -0.5, bevel: 0.003 }); return F.block(0, -0.75, 1.5, 0.75, 0.85);

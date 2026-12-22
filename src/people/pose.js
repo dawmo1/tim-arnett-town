@@ -1139,7 +1139,7 @@ export function animate(ch, dt, st) {
     if (st.sit && !st.drive && !st.seatAim && !st.pedal) { // what someone sitting on a bench does with their hands
       if (st.text) { armsUp(P, 'L', -26, 30, 5, -86); armsUp(P, 'R', -26, 30, 5, -86); set(P, 'head', 24); add(P, 'spine', 8); }
       else if (st.chat) talkArms(P, ch, dt, true);
-      else if (st.drink) { const k = sm(clamp01(Math.sin(t * 0.7 + ch.seed) * 2 - 1)); armsUp(P, 'L', -30 - 20 * k, 0, -10, -80 - 50 * k); set(P, 'head', -12 * k); }
+      else if (st.drink) { const k = ch.sipK ?? sm(clamp01(Math.sin(t * 0.7 + ch.seed) * 2 - 1)); armsUp(P, 'L', -30 - 20 * k, 0, -10, -80 - 50 * k); set(P, 'head', -12 * k); }
     }
     // aiming from a seat (a drive-by, a passenger leaning out): st.seatAim = { yaw (radians from the car's nose, + left),
     // pitch (degrees, + up) }; the shoulders twist round (as far as a seat lets them) and the gun arm comes up
@@ -1342,7 +1342,7 @@ export function animate(ch, dt, st) {
       if (st.phone) { const w = sm(clamp01(Math.sin(t * 0.37 + ch.seed * 4) * 3)); armsUp(P, 'L', -30, 6, 16, -142); set(P, 'handL', 0, 0, -22); set(P, 'head', 4 + Math.sin(t * 1.1) * 2, 6 + Math.sin(t * 0.31 + ch.seed) * 10, 9); if (sp <= 0.25) { armsUp(P, 'R', -6 - 20 * w, 50 * w, 7, -14 - 74 * w); add(P, 'spine', 2); } }
       if (st.text || st.film) { if (st.film) { armsUp(P, 'L', -92, 14, 0, -44); armsUp(P, 'R', -92, 14, 0, -44); set(P, 'head', 0); } else { armsUp(P, 'L', -24, 30, 5, -92); armsUp(P, 'R', -24, 30, 5, -92); set(P, 'head', 25, Math.sin(t * 0.4 + ch.seed) * 5); } }
       if (st.smoke) { const k = sm(clamp01(Math.sin(t * 0.9 + ch.seed) * 2 - 1)); armsUp(P, 'R', -30 - 20 * k, 0, -10, -60 - 70 * k); set(P, 'handR', 0, 0, 20); if (k > 0.8) set(P, 'head', -6); }
-      if (st.drink) { const k = sm(clamp01(Math.sin(t * 0.7 + ch.seed) * 2 - 1)); armsUp(P, 'L', -30 - 20 * k, 0, -10, -80 - 50 * k); set(P, 'head', -12 * k); }
+      if (st.drink) { const k = ch.sipK ?? sm(clamp01(Math.sin(t * 0.7 + ch.seed) * 2 - 1)); armsUp(P, 'L', -30 - 20 * k, 0, -10, -80 - 50 * k); set(P, 'head', -12 * k); }
       if (st.chat) talkArms(P, ch, dt);
       if (st.lean) { add(P, 'hips', 0, 0, 0); P.root[2] -= 0.08; add(P, 'spine', -10); armsUp(P, 'L', 15, 0, -15, -20); armsUp(P, 'R', 15, 0, -15, -20); set(P, 'thighL', -15, 0, -8); set(P, 'shinL', 20); }
       if (st.aim && st.weapon === 'bat') { armsUp(P, 'R', -100, 0, 15, -60); armsUp(P, 'L', -90, 0, -20, -70); set(P, 'spine', 5, -20); }

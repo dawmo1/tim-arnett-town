@@ -26,7 +26,7 @@ export default function videopoker(ctx) {
   }
   const final = () => vpDraw(R.lw, R.bet, hand, held, R.pay);
   async function draw() {
-    const my = token; phase = 'deal'; const f = (R.final = final()); N.clear(); show(); slot.forEach((s, i) => s.classList.toggle('held', held[i]));
+    const my = token; phase = 'deal'; ctx.act?.('press'); const f = (R.final = final()); N.clear(); show(); slot.forEach((s, i) => s.classList.toggle('held', held[i]));
     const es = f.map((c, i) => (held[i] ? null : put(i, c, true))); for (const e of es) if (e) { await wait(150); if (ctx.closed || my !== token) return; flip(e); } await wait(300); if (ctx.closed || my !== token) return; hand = f; finish();
   }
   function settle(f) { const back = cap(R.pay(f), R.bet); done(ctx.chips, R.bet, back, R.lw.tag); if (back) ctx.pay(back, 'Video poker'); return back; }
