@@ -6,6 +6,7 @@
 // crossing gates, the Channel Cat water taxi, "Welcome to ___" signs at the real town limits, speedboats, and a
 // helicopter on a downtown rooftop (stairs from the street).
 // Trains, barges and the Channel Cat run on the shared clock, so every player sees them in the same place.
+import { signSpot } from './city/roadside.js';
 import { skinBody, skinGlass, windowTrim } from './city/skins.js';
 import * as THREE from 'three';
 import * as W from './world.js';
@@ -654,12 +655,15 @@ const signDone = new Set();
 function buildSigns(t) {
   const S = D.index.signs || [];
   for (let i = 0; i < S.length; i++) {
-    const [x, z, h, ti, big] = S[i];
+    const [, , , ti, big] = S[i]; let [x, z, h] = S[i];
     if (signDone.has(i) || x < t.ox || x >= t.ox + TILE_M || z < t.oz || z >= t.oz + TILE_M) continue;
     signDone.add(i);
     const town = D.index.towns[ti]; if (!town) continue;
+    // the data gives a point on the town line, often in a lane or a junction: the nearest clear verge for drivers coming in (city/roadside.js)
+    const w = big ? 7 : 4.2, at = signSpot(x, z, h, w + 0.4); if (!at) continue;
+    x = at.x; z = at.z; h = at.h - Math.PI;
     const y = terrainHeight(x, z), g = group(x, y, z, h + Math.PI); // faces drivers coming in
-    const w = big ? 7 : 4.2, ht = big ? 2.6 : 1.9, post = big ? 3.2 : 1.6;
+    const ht = big ? 2.6 : 1.9, post = big ? 3.2 : 1.6;
     const sg = signMesh(['WELCOME TO', town.name.toUpperCase()], w, ht, big ? { bg: '#1b5e20', fg: '#ffffff', size: 70, border: '#ffffff', glow: 0.15 } : { bg: '#4e342e', fg: '#fff3d6', size: 64, border: '#d7b98e', glow: 0.15 });
     sg.position.set(0, post + ht / 2, 0.08); g.add(sg);
     box(g, big ? 0x9e9e9e : 0x5d4037, w + 0.2, ht + 0.2, 0.12, 0, post + ht / 2, 0);

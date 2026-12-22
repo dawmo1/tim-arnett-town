@@ -167,7 +167,7 @@ import { items as salonItems } from './activities/salon.js'; // barber shops and
 import { initRemotes, updateRemotes, snapRemotesNow, nearMiss } from './hub/remotes.js'; // the other players on your screen
 import { initCamera, updateCamera, camView, settled, frameTimed, frameRaw, vcam, nextVcam, spawnCam, startSpawnCam, SPAWN_STEPS, resetCamDist, resetDeathSpin } from './hub/camera.js'; // the play camera
 import { initMenu, showMenu, mmShow, mmItems, mmIndex, mmOpen, openCreator, creator, creatorClk, acct, startMap, modePick, storyOpen, mdStory, mdOnline, stillMotion } from './hub/menu.js'; // the main menu
-import { initGraphics, canvas, renderer, scene, camera, hemi, sun, composer, bloom, settings, activeQuality, applyQuality, followSun, fpsCap, watchFps, restartFpsWatch, prewarmShaders, prewarmCars, warmGroups, drawScene } from './hub/graphics.js'; // renderer, scene, camera, quality settings, shader warm-up
+import { initGraphics, canvas, renderer, scene, camera, hemi, sun, composer, bloom, settings, activeQuality, applyQuality, followSun, fpsCap, watchFps, restartFpsWatch, prewarmShaders, prewarmCars, warmGroups, drawScene, liftView } from './hub/graphics.js'; // renderer, scene, camera, quality settings, shader warm-up
 import { initGunshop, gunShopItems, canBuyAtCounter, counterSale, setGunStore, gmCode, setGunMods, gunView, laserRay, useGunbench, gunModsApi } from './hub/gunshop.js'; // the gun counter and the gunsmith workshop
 
 // Unlimited ammo for everybody was on from 2026-12-04; 0.9.00 (Dain, 2026-12-09): ammo is limited again and bought
@@ -5887,7 +5887,8 @@ function update(dt, t) {
   const fxp = spec ? spec.x : me.veh ? me.veh.x : me.x, fzp = spec ? spec.z : me.veh ? me.veh.z : me.z;
   { const v = spec ? null : me.veh, air = !!v && !me.dead && (v.T.plane || v.T.heli);
     aloft = air && (v.alt ?? 0) > (aloft ? 70 : 100); skyOnly = aloft && amb.foci().length === 1;
-    W.setStreamMotion(v ? v.vx || 0 : 0, v ? v.vz || 0 : 0, aloft); } // (the streaming looks ahead when you're fast)
+    W.setStreamMotion(v ? v.vx || 0 : 0, v ? v.vz || 0 : 0, aloft || (!v && !interior.room && me.y - W.terrainHeight(me.x, me.z) > 90)); // (the streaming looks ahead when you're fast; under a parachute too)
+    liftView(interior.room ? 0 : camera.position.y - Math.max(0, W.terrainHeight(camera.position.x, camera.position.z))); }
   W.updateWorld(fxp, fzp, dt);
   if (!skyOnly) manageParked(dt, fxp, fzp);
   updateRoute(dt);

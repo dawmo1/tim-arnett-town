@@ -7,6 +7,7 @@
 //   one side of the street elsewhere, buried in post-1975 subdivisions and downtowns)
 // - OSM fences / walls / hedges (never across a carriageway), driveways, parking aisles, drive-throughs, farm tracks, tree rows
 // - parking-lot striping, lot lights, cart corrals, dealership rows; crop rows on farmland fields
+import { signFits, signSpot } from './roadside.js';
 import { GK, strip } from './ground.js';
 import { at } from './surfaces.js';
 import { TILE, C, G, tiles, terrainHeight, pointOnEdge, nearestEdge, townAt, edgesNear, closestOnEdge, mayPark } from './data.js';
@@ -473,8 +474,9 @@ export function regionPlaces(t, X) {
       case 'tree': { const q = p.exact ? { x: px, z: pz } : at(0.5); if (q) trees.push({ x: q.x, z: q.z, y: terrainHeight(q.x, q.z), kind: p.tree ?? 0, s: p.scale || 1, seed: hash(q.x * 3.1 + q.z) }); break; }
       case 'light': { const q = at(0.2); if (q) lights.push({ x: q.x, z: q.z, y: terrainHeight(q.x, q.z), h, placed: true }); break; }
       case 'sign': { // a post with a text panel: style 'street' (green blade), 'shop', 'pole' (big lit pylon face)
-        const q = at(0.2); if (!q) break;
-        const y = terrainHeight(q.x, q.z), w = p.w || 2.4, hgt = p.height || 2.6, nx = Math.sin(h), nz = Math.cos(h);
+        let q = at(0.2); const w = p.w || 2.4; if (!q) break;
+        if (/^WELCOME TO/.test(p.text || '') && !signFits(q.x, q.z, h, w)) { q = signSpot(px, pz, h + Math.PI, w); if (!q) break; } // (a wide board's ends hung over the street)
+        const y = terrainHeight(q.x, q.z), hgt = p.height || 2.6, sh = q.h ?? h, nx = Math.sin(sh), nz = Math.cos(sh);
         obox(SB, q.x, q.z, 1, 0, 0.05, 0.05, y - 0.2, y + hgt, POST, PL);
         panel(NB, q.x + nx * 0.06, y + hgt - w / 8, q.z + nz * 0.06, nx, nz, w, w / 4.67, nameUV(p.style || 'shop', p.text || reg.name, t.key), undefined, false, p.lit ? 1 : 0);
         posts.push({ kind: 'region sign', x: q.x, z: q.z }); break;

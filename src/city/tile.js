@@ -21,7 +21,7 @@ import { streetSigns, powerLines, parkingDetail, crops, dataPoints, dataLines, p
 // ---------- ground: what each map class is made of (ground.js TERR weights) and its tint ----------
 const TI = Object.fromEntries(TERR.map((k, i) => [k, i]));
 const mix8 = (o) => { const w = new Float32Array(11); for (const k in o) if (k !== 'c') w[TI[k]] = o[k]; const c = o.c || [1, 1, 1]; w.set(c, 8); return w; };
-const LAWN = mix8({ grass: 1 }), GROUND = [];
+const LAWN = mix8({ grass: 1 }); export const GROUND = []; // (tools/far-ground.mjs bakes the far ground from these too)
 const MADE = { lawn: { grass: 1 }, water: { rock: 0.55, dirt: 0.45 }, park: { grass: 1, c: [0.94, 1.04, 0.92] }, wood: { leaves: 0.62, grass: 0.38, c: [0.86, 0.92, 0.84] }, parking: { asphaltOld: 1 }, paved: { walk: 1 }, industrial: { gravel: 0.72, asphaltOld: 0.28 }, cemetery: { grass: 1, c: [0.97, 1, 0.92] },
   sand: { gravel: 0.3, dirt: 0.7, c: [1.7, 1.75, 1.6] }, road: { asphaltOld: 1 }, walk: { walk: 1 }, building: { gravel: 0.6, walk: 0.4 }, pitch: { grass: 1, c: [0.88, 1.08, 0.86] }, offmap: { grass: 0.6, meadow: 0.4 },
   farm: { meadow: 0.55, dirt: 0.45 }, meadow: { meadow: 0.75, grass: 0.25 }, orchard: { grass: 1, c: [0.9, 0.98, 0.85] }, golf: { grass: 1, c: [0.86, 1.13, 0.84] }, rail: { gravel: 1, c: [0.82, 0.8, 0.78] }, wetland: { meadow: 0.6, dirt: 0.4, c: [0.75, 0.85, 0.7] }, creek: { dirt: 0.5, rock: 0.5 }, pond: { dirt: 0.8, rock: 0.2 },
@@ -56,6 +56,7 @@ function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights
     } else G0 = GROUND[k] || LAWN;
     return (made[id] = G0);
   };
+  const rim = [[], [], [], []]; // (its four edges, for the skirt)
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     if (i === 0 && j % 12 === 11) yield;
     const x = t.ox + i * step, z = t.oz + j * step, y = hgt[j * S + i];
@@ -72,9 +73,12 @@ function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights
     }
     if (nl > 4.6) { const f = Math.min(0.8, (nl - 4.6) * 0.7) * (w[0] + w[1]); w[0] *= 1 - f; w[1] *= 1 - f; w[2] += f * 0.5; w[3] += f * 0.5; } // steep: bare earth and leaves
     const k = (0.95 + hash(x * 0.37 + z * 1.13) * 0.1) / 4;
-    B.v(x, y, z, -hx / nl, 4 / nl, -hz / nl, r * k, g * k, b * k, 0, 0, w);
+    const top = B.v(x, y, z, -hx / nl, 4 / nl, -hz / nl, r * k, g * k, b * k, 0, 0, w);
+    if (i === 0 || j === 0 || i === S - 1 || j === S - 1) { const low = [top, x, y - 9, z, -hx / nl, 4 / nl, -hz / nl, r * k, g * k, b * k, w]; if (j === 0) rim[0].unshift(low); if (i === 0) rim[1].push(low); if (j === S - 1) rim[2].push(low); if (i === S - 1) rim[3].unshift(low); }
   }
   for (let j = 0; j < S - 1; j++) for (let i = 0; i < S - 1; i++) { const a = j * S + i; B.quad(a, a + S, a + S + 1, a + 1); }
+  // a skirt of earth hangs down round the tile: next to ground that isn't built yet (farground.js) a step shows earth, not a slit
+  for (const e of rim) { let was = -1; e.forEach(([top, x, y, z, nx, ny, nz, r, g, b, w], n) => { const v = B.v(x, y, z, nx, ny, nz, r, g, b, 0, 0, w); if (n) B.quad(e[n - 1][0], was, v, top); was = v; }); }
 }
 
 // ---------- roads ----------
