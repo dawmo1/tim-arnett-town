@@ -1,9 +1,11 @@
-// Walking into a casino (and, shorter, the other places you go into through a door), 2026-12-22: the first time each
-// session you're seen from outside walking up to the doors, then a cut inside: you come in and the camera swings round
+// Walking into places (Dain, 2026-12-22: "animate scenes of people walking into places like the casinos", "for entering all
+// places like the arcades too"): casinos, arcades, lanes, halls in full, small shops a push on the door and one camera
+// move. The first time each session you're seen from outside walking up to the doors, then a cut inside: you come in and the camera swings round
 // over the floor to its usual place behind you. After that only a short walk under the fade. Any key or click skips it;
 // it runs on the clock, not on frames, and gives up by itself (CAP), so nothing here can hold you.
 //   walkIn(st, go, me) / walkOut(st, go, me): go() is the caller's own swap of rooms (main.js enterRoom / leaveRoom)
-//   hall(R, me): a casino floor you just walked into by yourself (The Lucky Arnett): only the sweep
+//   tick(me, room): also the places you walk into by yourself (shops on the street, The Lucky Arnett, the terminal): only
+//   the camera move, once a session. Rooms under the street all go through walkIn: a new kind of place needs nothing here.
 import * as W from './world.js';
 import { letterbox } from './cutscene.js';
 
@@ -13,16 +15,17 @@ export function initEntrance(c) { X = c; } // { fade(on), lock(), quiet() (nothi
 export const active = () => !!C;
 const now = () => performance.now() / 1000, ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)), mix = (a, b, k) => a + (b - a) * k;
 const key = (st) => st.pid || st.name || 'x';
+const BIG = (st, R) => st?.big || st?.kind === 'casino' || (R && R.w * R.d > 260); // the full scene
 function begin(c) { C = { t0: now(), pt: now(), ...c }; X.lock(); if (C.full) letterbox(true); }
 function to(ph) { C.ph = ph; C.pt = now(); }
 
 export function walkIn(st, go, me) {
   if (C || !X || me.veh || me.swim || me.ch.rag || !X.quiet()) return false;
-  const casino = st.kind === 'casino', full = !seen.has(key(st)); seen.add(key(st));
+  const casino = BIG(st), full = !seen.has(key(st)); seen.add(key(st));
   const o = st.face + Math.PI, ox = Math.sin(o), oz = Math.cos(o); // out into the street from the door
   let ax = me.x, az = me.z; const d = (ax - st.x) * ox + (az - st.z) * oz;
   if (full && d < 1.2) { ax = st.x + ox * 1.8; az = st.z + oz * 1.8; } // (seen from the street: a step or two to walk)
-  begin({ kind: 'in', me, go, full, casino, ph: 'out', T: full ? (casino ? 1.55 : 0.95) : FADE, a: [ax, az], b: full ? [st.x - ox * 0.4, st.z - oz * 0.4] : [me.x - ox * 0.35, me.z - oz * 0.35], y: me.y, h: st.face });
+  begin({ kind: 'in', me, go, full, casino, ph: 'out', T: full ? (casino ? 1.6 : 0.85) : FADE, a: [ax, az], b: full ? [st.x - ox * 0.4, st.z - oz * 0.4] : [me.x - ox * 0.35, me.z - oz * 0.35], y: me.y, h: st.face });
   if (full) C.cam = street(st.x, st.z, me.y, ox, oz, casino ? 9 : 6); else X.fade(true);
   return true;
 }
@@ -38,16 +41,18 @@ function street(x, z, y, ox, oz, far) {
 }
 function inside() { // the other side of the doors: you're on the room's own spot now
   const c = C, me = c.me; if (!C) return;
-  const h = me.h, fx = Math.sin(h), fz = Math.cos(h), k = c.full ? 1.15 : 0.9; c.h = h; c.y = me.y; c.b = [me.x, me.z]; c.a = [me.x - fx * k, me.z - fz * k]; c.T = c.full ? (c.casino ? 2.1 : 1.0) : 0.6; c.cam = null; c.sweep = c.full; to('in');
+  const h = me.h, fx = Math.sin(h), fz = Math.cos(h), k = c.full ? 1.15 : 0.9; c.h = h; c.y = me.y; c.b = [me.x, me.z]; c.a = [me.x - fx * k, me.z - fz * k]; c.T = c.full ? (c.casino ? 2.1 : 0.8) : 0.55; c.cam = null; c.sweep = c.full; to('in');
 }
-export function hall(R, me) {
-  if (C || !X || R.kind !== 'casino' || seen.has(key(R.store || R)) || me.veh || me.ch.rag || !X.quiet()) return;
-  seen.add(key(R.store || R)); const h = me.h, fx = Math.sin(h), fz = Math.cos(h);
-  begin({ kind: 'in', me, go: null, full: true, casino: true, ph: 'in', T: 2.1, a: [me.x, me.z], b: [me.x + fx * 1.1, me.z + fz * 1.1], y: me.y, h, sweep: true });
+// not into a counter or a shelf on the way in
+function free(c) { const dx = c.b[0] - c.a[0], dz = c.b[1] - c.a[1], l = Math.hypot(dx, dz); if (l < 0.05) return; const d = Math.max(0, Math.min(l, W.rayBuildings(c.a[0], c.y + 0.7, c.a[1], dx / l, 0, dz / l, l + 0.6) - 0.45)); c.b = [c.a[0] + (dx / l) * d, c.a[1] + (dz / l) * d]; }
+function hall(R, me) {
+  const k = key(R.store || R); if (C || !X || R.own || R.storey || R.story || seen.has(k) || me.veh || me.ch.rag || me.weapon || !X.quiet()) return;
+  seen.add(k); const big = BIG(R, R), h = me.h, fx = Math.sin(h), fz = Math.cos(h);
+  begin({ kind: 'in', me, go: null, full: true, casino: big, ph: 'in', T: big ? 2.1 : 1.0, a: [me.x, me.z], b: [me.x + fx * 1.1, me.z + fz * 1.1], y: Math.max(me.y, R.y), h, sweep: true }); free(C);
 }
 export function walkOut(st, go, me) {
-  if (C || !X || !st || me.ch.rag || !X.quiet()) return false;
-  begin({ kind: 'out', me, go, full: false, ph: 'black', T: FADE, a: [me.x, me.z], b: [me.x, me.z], y: me.y, h: me.h, st, casino: st.kind === 'casino' }); X.fade(true); return true;
+  if (C || !X || me.ch.rag || !X.quiet()) return false;
+  begin({ kind: 'out', me, go, full: false, ph: 'black', T: FADE, a: [me.x, me.z], b: [me.x, me.z], y: me.y, h: me.h, casino: BIG(st) }); X.fade(true); return true;
 }
 function swap() { const c = C; if (c.did) return true; c.did = true; try { c.go(); } catch (e) { finish(); throw e; } if (X.dead()) { finish(); return false; } return true; }
 function finish() { const c = C; C = null; if (!c) return; letterbox(false); X.fade(false); }
@@ -70,10 +75,14 @@ export function walk(dt) {
     land(); return false;
   }
   const x = mix(c.a[0], c.b[0], k), z = mix(c.a[1], c.b[1], k), l = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]);
-  X.pose(x, c.y, z, l > 0.05 ? Math.atan2(c.b[0] - c.a[0], c.b[1] - c.a[1]) : c.h, l / c.T, dt); return true;
+  X.pose(x, c.y, z, l > 0.05 ? Math.atan2(c.b[0] - c.a[0], c.b[1] - c.a[1]) : c.h, l / c.T, dt, c.ph === 'out' && c.full && t > c.T - 0.6 ? Math.min(1, (t - c.T + 0.6) / 0.6) : 0); return true;
 }
 // every frame, whatever else is going on: dead, down or too long = let go
-export function tick() { if (C && (X.dead() || C.me.veh || C.me.ch.rag || now() - C.t0 > CAP)) walk(0); }
+let was = null, lx = 0, lz = 0;
+export function tick(me, room) {
+  if (room !== was) { was = room; if (room && !room.under && Math.hypot(me.x - lx, me.z - lz) < 1.5) hall(room, me); } lx = me.x; lz = me.z; // (walked in, not put there)
+  if (C && (X.dead() || C.me.veh || C.me.ch.rag || now() - C.t0 > CAP)) walk(0);
+}
 // true: the camera is ours this frame (hub/camera.js)
 export function cam(camera) {
   const c = C; if (!c) return false; const me = c.me;

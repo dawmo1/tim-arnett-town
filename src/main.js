@@ -5348,11 +5348,10 @@ function clearAmbient(x, z, h, T, ign) {
     if (!spotClear([v], x, z, h, T, { margin: 0.6 })) resetVehicle(v);
   }
 }
-let roomWas = null;
 // walking in and out of the casinos and other places (entrance.js), what you hold to eat or drink (drinks.js)
 entrance.initEntrance({ fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; }, lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, dead: () => !!(me.dead || respawning || me.busted),
-  quiet: () => playing && !me.dead && !respawning && !me.busted && wanted.stars === 0 && !inCombat() && !heist.busy() && !cheist.busy() && !story.busy() && !propcut.active() && !modshop.active(), headroom: () => interior.room?.ceil ?? 3.2,
-  pose: (x, y, z, h, speed, dt) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = 0; me.vx = me.vz = 0; me.moveSpeed = speed; me.netPose = 0; me.netK = 0; myAct = null; me.ch.g.visible = true; me.ch.g.position.set(x, y, z); me.ch.g.rotation.set(0, h, 0); animateCharacter(me.ch, dt, { speed, weapon: 'none', wmodel: null }); },
+  quiet: () => !STORY && playing && !adm.fly && !(interior.room && (interior.room.held || interior.room.store?.alarm || interior.room.store?.progress > 0)) && !me.dead && !respawning && !me.busted && wanted.stars === 0 && !inCombat() && !heist.busy() && !cheist.busy() && !story.busy() && !propcut.active() && !modshop.active(), headroom: () => interior.room?.ceil ?? 3.2,
+  pose: (x, y, z, h, speed, dt, push) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = 0; me.vx = me.vz = 0; me.moveSpeed = speed; me.netPose = 0; me.netK = 0; myAct = push ? { n: 'door', k: push, side: 1 } : null; me.ch.g.visible = true; me.ch.g.position.set(x, y, z); me.ch.g.rotation.set(0, h, 0); animateCharacter(me.ch, dt, push ? { act: myAct, weapon: 'none', wmodel: null } : { speed, weapon: 'none', wmodel: null }); },
   place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; camPitch = 0.12; resetCamDist(); me.moveSpeed = 0; me.ch.g.position.set(x, y, z); } });
 drinks.initDrinks({ me: () => me, fists: () => { if (me.weapon) selectWeapon(0); }, sound: (n) => { if (n === 'bite') return; fx.play(n, 0.25, { bus: 'ui' }); }, busy: () => aiming || !!me.move || me.weapon !== 0 || !!combat.meleeNow() || (anim.busy() && !['give', 'take', 'sit', 'stool', 'door'].includes(anim.name())) });
 // your house and garage doors' cut-scenes (propcut.js)
@@ -5642,12 +5641,13 @@ const actCtx = { scene, me: () => me, room: () => interior.room,
   skydive: (vx, vy, vz) => { me.hasChute = true; sky.start(me, vx, vy, vz); },
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
-  enterRoom: (build, at, out) => { fadeEl.style.opacity = '1'; setTimeout(() => {
+  enterRoom: (build, at, out) => { fx.soundRoomDoor(true); const go = () => {
     if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; }
     const R = build(); me.outside = { x: out.x, z: out.z, y: W.groundHeight(out.x, out.z), h: out.h };
     interior.enterOwn(R); if (me.swim) { me.swim = false; swim.reset(); }
     me.x = at.x; me.z = at.z; me.y = R.y + 0.05; me.vy = 0; me.h = at.h; camYaw = at.h; camPitch = 0.12; resetCamDist();
-    fadeEl.style.opacity = '0'; }, 350); },
+    fadeEl.style.opacity = '0'; }; // (arcades, lanes, the pool hall, axes: the big scene of entrance.js)
+    if (!entrance.walkIn({ name: `act${Math.round(out.x)}_${Math.round(out.z)}`, big: true, x: out.x, z: out.z, face: out.h - Math.PI }, go, me)) { fadeEl.style.opacity = '1'; setTimeout(go, 350); } },
   spawnVeh: (ti, x, z, h) => { const f = freeSpot(vehicles, x, z, h, ti, { reach: 30 }); if (!f) return null;
     const v = makeVehicle(newId('d'), ti, [0xf2f2f0, 0x111214, 0xe0a526][Math.floor(Math.random() * 3)], { x: f.x, z: f.z, h });
     v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); writeVeh(v, true);
@@ -5929,10 +5929,10 @@ function update(dt, t) {
   safe('amb', amb.updateAmb, dt);
   updateEmergency(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), tSec);
   safe('landmarks', updateLandmarks, dt, tSec, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, weather.night);
-  interior.updateRoom(dt, me, threatState); if (interior.room !== roomWas) { roomWas = interior.room; if (roomWas && !roomWas.under) entrance.hall(roomWas, me); }
+  interior.updateRoom(dt, me, threatState); entrance.tick(me, interior.room);
   property.update(dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, !!me.veh && !me.seat);
   modshop.update(dt, me);
-  propcut.update(dt, me); entrance.tick(); safe('drinks', drinks.tick, dt);
+  propcut.update(dt, me); safe('drinks', drinks.tick, dt);
   if (padSkip && !property.padNear(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, 9)) padSkip = null;
   safe('dealers', updateDealers, dt, me, threatState);
   safe('biz', biz.updateBiz, dt, me, wanted.stars);
