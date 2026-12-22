@@ -75,7 +75,7 @@ const log = (...a) => console.log(...a.map((x) => typeof x === 'string' ? x : JS
     r.name = name;
     // draws by owner (src/perfwatch.js, the same table as the console's perf): only with drawing on
     if (!process.env.NORENDER) {
-      const own = await page.evaluate(() => __ev('perfStats.drawOwners(scene, undefined, 3)').then((o) => o && { ...o, agg: [...perfStats.AGGREGATE] }));
+      const own = await page.evaluate(() => __ev('Promise.resolve(perfStats.drawOwners(scene, undefined, 3)).then((o) => o && { ...o, agg: [...perfStats.AGGREGATE] })'));
       if (own) {
         r.owners = { main: own.main.slice(0, 15), shadow: own.shadow.slice(0, 15), mainTotal: own.mainTotal, shadowTotal: own.shadowTotal };
         log('draws by owner, main ' + Math.round(own.mainTotal) + ': ' + own.main.slice(0, 15).map(([k, v]) => k + ' ' + v).join(', '));
