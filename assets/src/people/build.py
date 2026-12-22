@@ -30,18 +30,18 @@ def build_skin():
     foot = (W0[VI][:, BI['footL']] + W0[VI][:, BI['footR']]) > .6  # (always inside a shoe)
     t = TRI[~foot[TRI].all(1)]
     at = np.concatenate([N[VI], W0[VI] * .5], 1)
-    lods = simplify([(Z, at[:, :3], [.35, .35, .35], t, [7600, 2000, 540], {})])[0]
+    lods = simplify([(Z, at[:, :3], [.35, .35, .35], t, [6400, 2000, 520], {})])[0]
     use = order(lods); new = np.full(len(VI), -1); new[use] = np.arange(len(use)); lods = [new[l] for l in lods]
-    v = VI[use]; bi, bw = topw(W0[v]); P0 = X0[v]
-    h = dict(p=OUT.put(Q(P0).ravel()), n=OUT.put(nrm8(np.column_stack([N[v]])).ravel()), uv=OUT.put(uv16(UVN[use]).ravel()), slot=OUT.put((~isHead[use]).astype('u1')), bi=OUT.put(bi.ravel()), bw=OUT.put(bw.ravel()), weld=OUT.put(weld(P0).astype('u2')))
+    v = VI[use]; bi, bw = topw(W0[v]); P0 = X0[v]; k1 = int(max(l.max() for l in lods[1:])) + 1; cut = lambda a: OUT.cut(a, k1 * (np.asarray(a).size // len(v)))
+    h = dict(at1=k1, p=cut(Q(P0)), uv=cut(uv16(UVN[use])), slot=cut((~isHead[use]).astype('u1')), bi=cut(bi), bw=cut(bw), weld=cut(weld(P0).astype('u2')))
     h['body'] = []
     global BODYX; BODYX = [ref(b)[2] for b in range(8)]
-    for b in range(8): h['body'].append(OUT.put((Q(BODYX[b][v]).astype(int) - Q(P0)).astype('i2').ravel()))
+    for b in range(8): h['body'].append(cut((Q(BODYX[b][v]).astype(int) - Q(P0)).astype('i2')))
     # faces: how each differs from the plain head of its gender, fading out down the neck
-    hv = np.nonzero(W0[v][:, [BI['head'], BI['neck']]].sum(1) > .02)[0]; h['hv'] = OUT.put(hv.astype('u2')); h['face'] = []
+    hv = np.nonzero(W0[v][:, [BI['head'], BI['neck']]].sum(1) > .02)[0]; kh = int((hv < k1).sum()); h['hv'] = OUT.cut(hv.astype('u2'), kh); h['face'] = []
     global FACEX; FACEX = []
     for f in range(len(FACES)):
-        C, Fi, g = face(f); X = Fi.x(C, W0); D = (X - BODYX[REF[g]]) * smooth(X0[:, 1] + .35 * X0[:, 2], 1.455, 1.51)[:, None]; FACEX.append(BODYX[REF[g]] + D); h['face'].append(OUT.put(Q(D[v[hv]]).ravel()))
+        C, Fi, g = face(f); X = Fi.x(C, W0); D = (X - BODYX[REF[g]]) * smooth(X0[:, 1] + .35 * X0[:, 2], 1.455, 1.51)[:, None]; FACEX.append(BODYX[REF[g]] + D); h['face'].append(OUT.cut(Q(D[v[hv]]), kh * 3))
     # moving shapes: jaw 1, lids 2, brows 3 on the plain head; grips 4 / 5; tattoo places on the arms 7
     ex = lambda *n: F0.x(C0 + sum(w * target('expression/units/caucasian/' + k) for k, w in n), W0) - X0
     jaw = ex(('mouth-open', .75)); lid = ex(('eye-left-closure', 1), ('eye-right-closure', 1)); brow = ex(('eyebrows-left-up', 1), ('eyebrows-right-up', 1), ('eyebrows-left-inner-up', .6), ('eyebrows-right-inner-up', .6))
@@ -54,13 +54,13 @@ def build_skin():
         arm = (W0[v][:, BI['forearm' + sd]] + W0[v][:, BI['upper_arm' + sd]] > .5) & (M[:, 3] == 0) & (~isHead[use]); S_ = J['sh'] * [sx, 1, 1]; w_ = J['wr'] * [sx, 1, 1]; d = w_ - S_; L = np.linalg.norm(d); d /= L
         q = P0 - S_; al = q @ d / L; e1 = np.array([0, 0, 1.]); e2 = np.cross(d, e1); an = np.arctan2(q @ e1, q @ e2 * sx) / (2 * np.pi) + .5
         m = arm & (al > 0) & (al < 1); mm[m, 0] = (an[m] * .5 + (0 if sd == 'L' else .5)) * 32767; mm[m, 1] = al[m] * 32767; mm[m, 3] = 7
-    h['mor'] = OUT.put(mm.astype('i2').ravel()); h['idx'] = [OUT.put(l.astype('u2').ravel()) for l in lods]; OUT.h['skin'] = h
-    print('skin', len(use), [len(l) for l in lods]); return dict(use=use, v=v, P=P0, W=W0[v], lods=lods, N=N[v])
+    h['mor'] = cut(mm.astype('i2')); h['idx'] = [OUT.cut(l.astype('u2'), 0 if i == 0 else l.size) for i, l in enumerate(lods)]; OUT.h['skin'] = h
+    print('skin', len(use), [len(l) for l in lods]); return dict(use=use, v=v, P=P0, W=W0[v], lods=lods, N=N[v], k1=k1)
 
 
 def bind(P, W, sk, k=4):
     """each point hangs off the k nearest skin points moving with the same bones"""
-    a = np.concatenate([sk['P'], sk['W'] * .12], 1); d, i = cKDTree(a).query(np.concatenate([P, W * .12], 1), k=k); w = 1 / (d + .012)**2; w /= w.sum(1, keepdims=True); q = np.floor(w * 255 + .5).astype(int); q[:, 0] += 255 - q.sum(1)
+    k1 = sk['k1']; a = np.concatenate([sk['P'][:k1], sk['W'][:k1] * .12], 1); d, i = cKDTree(a).query(np.concatenate([P, W * .12], 1), k=k); w = 1 / (d + .012)**2; w /= w.sum(1, keepdims=True); q = np.floor(w * 255 + .5).astype(int); q[:, 0] += 255 - q.sum(1)
     return i.astype('u2'), q.astype('u1')
 
 
@@ -72,7 +72,7 @@ def covered(sk, V, T, reach=.09, force=None, open_=False):
     pv = hit(P, N)
     if force: pv = pv | force(P, sk['W']); h0 = hit; hit = lambda p, n: h0(p, n) | force(p, None)
     for i, l in enumerate(sk['lods']):
-        c = P[l].mean(1); n = N[l].mean(1); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9; m = pv[l].all(1) & ((i == 2) | hit(c, n)); out.append(OUT.put(np.packbits(m, bitorder='little')))
+        c = P[l].mean(1); n = N[l].mean(1); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9; m = pv[l].all(1) & ((i == 2) | hit(c, n)); m = np.packbits(m, bitorder='little'); out.append(OUT.cut(m, 0 if i == 0 else m.size))
     return out
 
 
@@ -84,8 +84,9 @@ def put_part(name, V, W, T, uv, sk, ref_=0, targets=(1, .45, .12), N=None, ds=0,
     else:  # (the strip of shirt in an open jacket is thinned out by itself, or the coarse levels lose it)
         m = under[T].all(1); a, b = simplify([(V, at, [.12] * 3 + [.6] * 2, T[~m], [max(60, t - u) for t, u in zip(tg, (260, 110, 110))], {}), (V, at, [.05] * 3 + [.2] * 2, T[m], [260, 110, 110], {})]); lods = [np.concatenate(q) for q in zip(a, b)]
     use = order(lods); new = np.full(len(V), -1); new[use] = np.arange(len(use)); lods = [new[l] for l in lods]; V, W, uv, Nn = V[use], W[use], uv[use], Nn[use]
-    bi, bw = topw(W); b, w = bind(V, W, sk); h = dict(p=OUT.put(Q(V).ravel()), n=OUT.put(nrm8(Nn).ravel()), uv=OUT.put(uv16(uv).ravel()), bi=OUT.put(bi.ravel()), bw=OUT.put(bw.ravel()), bind=OUT.put(b.ravel()), bindw=OUT.put(w.ravel()), ref=ref_, idx=[OUT.put(l.astype('u2').ravel()) for l in lods], ds=ds)
-    if N is None: h['weld'] = OUT.put(weld(V).astype('u2'))
+    bi, bw = topw(W); b, w = bind(V, W, sk); k1 = int(max(l.max() for l in lods[1:])) + 1 if len(lods) > 1 else len(V); cut = lambda a: OUT.cut(a, k1 * (np.asarray(a).size // len(V))); h = dict(at1=k1, p=cut(Q(V)), uv=cut(uv16(uv)), bi=cut(bi), bw=cut(bw), bind=cut(b), bindw=cut(w), ref=ref_, idx=[OUT.cut(l.astype('u2'), 0 if i == 0 and len(lods) > 1 else l.size) for i, l in enumerate(lods)], ds=ds)
+    if N is None: h['weld'] = cut(weld(V).astype('u2'))
+    else: h['n'] = cut(nrm8(Nn))
     if cover: sk['Pb'] = B; sk['Nb'] = normals(BODYX[ref_], tris(FVs))[sk['v']]; h['cover'] = covered(sk, V, lods[0], force=force, open_=open_)
     OUT.h['parts'][name] = h; print(f'{name}: {len(V)} v', [len(l) for l in lods]); return h
 
@@ -132,13 +133,17 @@ def small(name, a):
 def tile(name, uv): k = SMALL.index(name) % 4; e = .012 * 2 / 2; return e + np.clip(uv, 0, 1) * (.5 - 2 * e) + [(k % 2) * .5, .5 - (k // 2) * .5]
 
 
+SMALLPX = 192
+
+
 def write(S=512, q=(72, 78)):
     """the layers go into one sheet each for light and mask, 10 across"""
     names = list(LAY); cols = 10; rows = (len(names) + cols - 1) // cols; sh = np.zeros((2, rows * S, cols * S), 'u1')
     for i, n in enumerate(names):
         a = LAY[n].astype(np.float32); a = a if a.shape[0] == S else cv2.resize(a, (S, S), interpolation=cv2.INTER_AREA); y, x = i // cols * S, i % cols * S
         for k in range(2): sh[k, y:y + S, x:x + S] = np.clip(a[..., k] * 255 + .5, 0, 255)
-    OUT.h['layers'] = names; OUT.h['cols'] = cols; OUT.h['bones'] = BONES; OUT.write(ROOT + '/assets/models/folk.bin')
+    OUT.h['layers'] = names; OUT.h['cols'] = cols; OUT.h['bones'] = BONES; OUT.write(ROOT + '/assets/models/folk.bin'); OUT.late.write(ROOT + '/assets/models/folk_near.bin')
     from PIL import Image
     for k, n in enumerate('lm'): Image.fromarray(np.repeat(sh[k][..., None], 3, 2)).save(ROOT + f'/assets/textures/folk_{n}.webp', quality=q[k], method=5)
-    for f in ('models/folk.bin', 'textures/folk_l.webp', 'textures/folk_m.webp'): print(f, os.path.getsize(ROOT + '/assets/' + f) // 1024, 'KB')
+    for k, n in enumerate('lm'): Image.fromarray(np.repeat(cv2.resize(sh[k], (cols * SMALLPX, rows * SMALLPX), interpolation=cv2.INTER_AREA)[..., None], 3, 2)).save(ROOT + f'/assets/textures/folk_{n}s.webp', quality=q[k], method=6)  # (the small sheets everyone starts with, all Low ever has)
+    for f in ('models/folk.bin', 'models/folk_near.bin', 'textures/folk_ls.webp', 'textures/folk_ms.webp', 'textures/folk_l.webp', 'textures/folk_m.webp'): print(f, os.path.getsize(ROOT + '/assets/' + f) // 1024, 'KB')

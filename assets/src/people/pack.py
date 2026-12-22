@@ -6,12 +6,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 class Pack:
-    def __init__(s): s.h, s.b, s.n = {}, [], 0
+    def __init__(s): s.h, s.b, s.n, s.late = {}, [], 0, None  # (late: a second file for what only the finest level needs)
 
     def put(s, a):
         a = np.ascontiguousarray(a); t = {'int8': 'i1', 'uint8': 'u1', 'int16': 'i2', 'uint16': 'u2', 'uint32': 'u4', 'float32': 'f4'}[a.dtype.name]
         pad = -s.n % 4; s.b.append(b'\0' * pad); s.n += pad
         r = [s.n, t, a.size]; s.b.append(a.tobytes()); s.n += a.nbytes; return r
+
+    def cut(s, a, k):
+        """the first k numbers here, the rest in the late file: [at, type, count, at in the late file, count there]"""
+        a = np.ascontiguousarray(a).ravel(); s.late = s.late or Pack(); return s.put(a[:k]) + s.late.put(a[k:])[::2]
 
     def write(s, path):
         h = json.dumps(s.h, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4)

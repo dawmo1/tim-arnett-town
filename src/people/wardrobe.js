@@ -23,7 +23,7 @@ const BOTTOM = {
 };
 const SHOE = { sneaker: { m: 'sneaker', l: 'sneaker', b: 'trim', r: 0.9 }, dress: { m: 'dress', l: 'dress', b: 0x1c1512, r: 0.5 }, boot: { m: 'boot', l: 'boot', b: 0x2a2018, r: 0.82 } };
 // hair: [mesh, picture]
-const pic = { short: 'hair_short', long: 'hair_long', pony: 'hair_pony', bob: 'hair_bob', shoulder: 'hair_bob', wavy: 'hair_wavy', buzz: 'hair_b', curly: 'hair_c', afro: 'hair_c', fade: 'hair_f', flattop: 'hair_f', dreads: 'hair_d', braids: 'hair_d', cornrows: 'hair_k' };
+const pic = { long: 'hair_long', pony: 'hair_pony', bob: 'hair_bob', shoulder: 'hair_bob', wavy: 'hair_wavy', buzz: 'hair_b', curly: 'hair_c', afro: 'hair_c', fade: 'hair_f', flattop: 'hair_f', dreads: 'hair_d', braids: 'hair_d', cornrows: 'hair_k' };
 const TALL = ['afro', 'mohawk', 'bun', 'dreads', 'manbun', 'flattop', 'spiky', 'pompadour', 'curly'], LONG = ['long', 'shoulder', 'pony', 'wavy', 'braids', 'mullet'], HELMETS = ['swat', 'fire', 'hard', 'police', 'cowboy'];
 const HAT = { cap: {}, trucker: {}, beanie: { r: 1 }, bucket: {}, cowboy: { r: 0.8 }, hard: { r: 0.45, b: 0x2a2f36 }, police: { a: NAVY, b: GOLD, n: BLACK, r: 0.75 }, fire: { a: 0x23231f, b: LIME, r: 0.5 }, swat: { a: 0x25282c, n: BLACK, r: 0.7 } };
 

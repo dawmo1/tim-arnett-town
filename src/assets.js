@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { loadFolk } from './people/folk.js';
+import { loadFolk, loadRest } from './people/folk.js';
 
 // cars.glb is meshopt-compressed (tools/pack-glb.mjs); the decoder is plain JS with its WebAssembly inlined
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -53,6 +53,7 @@ export async function loadAssets(onProgress) {
       done += a.kb || 100; onProgress?.(done / total); res();
     }, (err) => { console.warn('asset failed', a.file, err); done += a.kb || 100; res(); });
   })));
+  setTimeout(loadRest, 4000); // (finer bodies and sharper paint, once what's needed is in)
 }
 // Models fetched on demand (landmarks near you), not behind the loading screen. Resolves to the gltf, or null.
 const lazy = new Map();

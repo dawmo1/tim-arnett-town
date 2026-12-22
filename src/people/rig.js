@@ -5,7 +5,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { gltf } from '../assets.js';
 import { unseeded } from '../netsync.js';
 import { normLook, CLOTH, MASKS } from './looks.js';
-import { initFolk, bodyFor, makeMaterial, dress, letGo, pickLevel, shadowLevel, setReach, ready } from './folk.js';
+import { initFolk, bodyFor, makeMaterial, dress, letGo, pickLevel, shadowLevel, setReach, ready, pump } from './folk.js';
 import { propTexture, PAD } from './paint.js';
 
 export let T = null; // template
@@ -59,6 +59,7 @@ export function setExpression(ch, scared) { ch.scared = !!scared && !MASKS[ch.lo
 // the face and the hands, alive: blinks, a mouth that moves on the words, wide eyes and a dropped jaw when scared, a
 // frown behind a gun or a fist; fingers close round what's held (shader weights only, so it costs nothing to speak of)
 export function faceLife(ch, dt, st) {
+  pump(); const b = ch.folk; if (b && b.n > 0 && ch.mesh.geometry !== b.geo && ch.mesh.geometry !== b.fine) ch.mesh.geometry = b.geo; // (their shape came in since)
   const w = ch.mat?.userData.U?.pW.value; if (!w) return;
   const t = ch.time || 0, k = Math.min(1, dt * 14), fight = st.melee || st.punch || (st.aim && st.weapon), out = st.dead || st.playDead;
   if ((ch.blinkT = (ch.blinkT ?? (ch.seed * 1.7) % 4) - dt) < -0.16) ch.blinkT = 1.6 + ((t * 3.7 + ch.seed) % 4);
