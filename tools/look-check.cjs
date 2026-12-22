@@ -26,7 +26,7 @@ async function rooms() {
     await p.goto(URL_); await p.waitForFunction(() => { const m = document.getElementById('menu'); return m && !m.hidden; }, null, { timeout: 60000 });
     await p.evaluate(async () => {
       const u = (f) => import(new URL(f, location.href).href), I = await u('src/interiors.js'), P = await u('src/property.js'), E = await u('src/economy.js'), Z = await u('src/biz.js'), L = await u('tools/lookcheck.js'), G = await u('src/hub/graphics.js'), T = await import('three');
-      const HB = await u('src/heistbank.js'), HC = await u('src/heistcasino.js'), BH = await u('src/bankhall.js'), BW = await u('src/activities/bowling.js'), W = await u('src/walkin.js');
+      const HB = await u('src/heistbank.js'), HC = await u('src/heistcasino.js'), BH = await u('src/bankhall.js'), BW = await u('src/activities/bowling.js'), W = await u('src/walkin.js'), DN = await u('src/daynight.js');
       P.ready(); const J = window.__rooms = {}, big = {};
       for (const p of P.list) for (const part of ['home', 'garage']) { if (part === 'home' ? !P.hasHome(p) : !P.hasGarage(p)) continue; const k = `${part} ${p.tier}${part === 'garage' ? ' ' + p.slots : ''}`; (big[k] ||= []).push(p); }
       for (const k in big) { const l = big[k], part = k.split(' ')[0]; for (const p of [l[0]]) J[k] = () => { const R = P.photoRoom(p, part); return { R, free: () => P.freePhoto(R) }; }; }
@@ -43,7 +43,8 @@ async function rooms() {
         const R = o.R, g = R.group, c = new T.Box3(); let draws = 0; g.updateMatrixWorld(true); g.traverse((m) => { if (m.isMesh && m.visible) draws++; });
         const sol = (R.boxes || []).filter((b) => Math.abs(b.ux * b.uz) < 1e-6 && Math.max(b.hu, b.hv) < 3).map((b) => { const ex = Math.abs(b.ux) > 0.5 ? b.hu : b.hv, ez = Math.abs(b.ux) > 0.5 ? b.hv : b.hu, X = b.cx - g.position.x, Z = b.cz - g.position.z; return [X - ex, Z - ez, X + ex, Z + ez, b.y0 - g.position.y, b.y0 + b.h - g.position.y]; });
         const r = L.check(g, { solids: sol });
-        let pic = null; if (shot && r.room) { const S = new T.Scene(), cam = new T.PerspectiveCamera(78, 900 / 560, 0.1, 200), par = g.parent; S.add(g, new T.HemisphereLight(0xffffff, 0x887766, 2.4)); S.environment = G.scene.environment; const f = r.room, w = f.x1 - f.x0, d = f.z1 - f.z0, q = g.localToWorld(new T.Vector3((f.x0 + f.x1) / 2, f.y, (f.z0 + f.z1) / 2)); pic = []; cam.layers.enableAll();
+        let pic = null; if (shot && r.room) { const S = new T.Scene(), cam = new T.PerspectiveCamera(78, 900 / 560, 0.1, 200), par = g.parent; const pl = new T.PointLight(0xfff4e0, 12, 40, 1.6), RR = o.R, bp = g.position; S.add(g, new T.HemisphereLight(0xfff2e0, 0x6a5d50, 0.8), pl); S.environment = DN.roomEnv(G.renderer); pl.position.set(RR.lx ?? bp.x, bp.y + (RR.ly ?? 3.8), RR.lz ?? bp.z); if (RR.light) { pl.color.setHex(RR.light[0]); pl.intensity = RR.light[1]; } else if (RR.kind === 'casino') { pl.color.setHex(0xffc27a); pl.intensity = 30; } else if (RR.kind === 'bar') { pl.color.setHex(0xffc48a); pl.intensity = 9; } // (as daynight.js and interiors.js light a room)
+          const f = r.room, w = f.x1 - f.x0, d = f.z1 - f.z0, q = g.localToWorld(new T.Vector3((f.x0 + f.x1) / 2, f.y, (f.z0 + f.z1) / 2)); pic = []; cam.layers.enableAll();
           for (const [a, bb] of [[-1, -1], [1, 1]]) { cam.position.set(q.x + a * w * 0.42, q.y + 2, q.z + bb * d * 0.42); cam.lookAt(q.x - a * w * 0.2, q.y + 0.9, q.z - bb * d * 0.2); G.renderer.setRenderTarget(null); G.renderer.setPixelRatio(1); G.renderer.setSize(900, 560, false); G.renderer.render(S, cam); pic.push(G.renderer.domElement.toDataURL('image/jpeg', 0.85)); } if (par) par.add(g); }
         o.free(); return { ...r, draws, pic };
       };

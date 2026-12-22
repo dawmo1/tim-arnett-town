@@ -86,8 +86,8 @@ function refreshEnvLight() {
 // In a room of your own under the street (sky.room, set by main.js: your place, a business) the fill light is the room's,
 // not the sky's: a warm white from above, the floor's bounce from below (the sky and the grass tinted ceilings green)
 let roomRT = null;
-function roomEnv() {
-  if (!pmrem) return null;
+export function roomEnv(renderer) { // (renderer: the look check asks before there's a sky)
+  if (!pmrem) { if (!renderer) return null; pmrem = new THREE.PMREMGenerator(renderer); }
   if (!roomRT) {
     const s = new THREE.Scene();
     s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 12), new THREE.MeshBasicMaterial({ color: 0xb8aea2, side: THREE.BackSide })));

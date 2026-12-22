@@ -13,6 +13,8 @@ import { buildCarMesh, freeCarMesh } from './carmodel.js';
 import { stores, hallStore } from './economy.js';
 import { buildShop } from './walkin.js';
 import { furnish, BRANDS } from './furnstore.js';
+import { Fit, warmFit, seed } from './fit.js';
+import * as fs from './fitshop.js';
 import { mergeStatic, dropStatic } from './city/kit.js';
 import { setAudioRoom } from './sound.js';
 
@@ -32,7 +34,13 @@ export function initInteriors(s) {
 }
 
 const box = (g, c, sx, sy, sz, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m || mat(c)); b.position.set(x, y, z); b.castShadow = false; b.receiveShadow = true; g.add(b); return b; };
-const sign = (g, text, w, h, x, y, z, ry, bg, fg) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: textTexture(text, { w: 512, h: Math.round((512 * h) / w), bg, fg, size: 56 }) })); m.position.set(x, y, z); m.rotation.y = ry; g.add(m); return m; };
+// a lettered board: the shop's name in raised-looking letters on a shaded panel with a thin rim
+const sign = (g, text, w, h, x, y, z, ry, bg, fg) => {
+  const c = document.createElement('canvas'), H = Math.round((768 * h) / w); c.width = 768; c.height = H; const q = c.getContext('2d'), gr = q.createLinearGradient(0, 0, 0, H);
+  q.fillStyle = bg; q.fillRect(0, 0, 768, H); gr.addColorStop(0, 'rgba(255,255,255,.16)'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,.28)'); q.fillStyle = gr; q.fillRect(0, 0, 768, H); q.strokeStyle = fg; q.globalAlpha = 0.55; q.lineWidth = 3; q.strokeRect(8, 8, 752, H - 16); q.globalAlpha = 1;
+  let px = H * 0.66; const F = (n) => `900 ${n}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`; q.font = F(px); const m = q.measureText(text).width; if (m > 700) q.font = F((px = (px * 700) / m)); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = 'rgba(0,0,0,.5)'; q.fillText(text, 384 + px * 0.05, H / 2 + px * 0.09); q.fillStyle = fg; q.fillText(text, 384, H / 2 + px * 0.04);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t })); o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o;
+};
 const SIZES = { casino: [40, 30], cologne: [14, 12], rob: [16, 12] }; // (cologne: Eau Bro, story mode's cologne shop at SouthPark Mall)
 // shared materials (cached so building and removing shops doesn't leak them)
 const basics = new Map(), basic = (c) => basics.get(c) || basics.set(c, new THREE.MeshBasicMaterial({ color: c })).get(c);
@@ -47,7 +55,7 @@ let S = null;
 const keep = (x) => { x.userData.keep = true; return x; };
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return keep(t); }
 // (main.js prewarmShaders: the shops' and casino's materials, compiled behind the loading pictures)
-export const warmMats = () => [GLASS, COOLER, MIRROR, basic(0xffffff), mat(0xffffff), ...Object.values(shared()).filter((m) => m?.isMaterial)];
+export const warmMats = () => [...warmFit(), GLASS, basic(0xffffff), mat(0xffffff), ...Object.values(shared()).filter((m) => m?.isMaterial)];
 export const warmInst = () => [shared().glow];
 function shared() {
   if (S) return S;
@@ -123,6 +131,119 @@ function neon(g, text, col, w, x, y, z, ry) {
 }
 const NEONS = [['Cold Beer', '#ff4f9a'], ['Hawks', '#ffd23f'], ['Busch-ish Light', '#3fc8ff'], ['Pabst Blue Ripoff', '#4f8bff'], ['Miller Time-ish', '#ffcf3f'], ['Live Bait', '#7dff6a'], ['Cocktails', '#ff6ae0'], ['Karaoke Tues', '#b388ff']];
 
+// What each kind of shop's room is made of: [surface, colour] for the floor, walls (all, or by side: s = the back), ceiling;
+// dado = a lower wall band; amb / gain: how much of the light is even, how bright the lamps are
+const STYLE = {
+  rob: { floor: ['tile', 0xc9c3b6], wall: { all: ['plaster', 0xf0ebe0], s: ['plaster', 0xd8433c] }, base: ['rubber', 0x2a2c30], amb: 0.62 },
+  guns: { floor: ['woodFloor', 0x8a6a4c], wall: ['plaster', 0x77806a], dado: [1.05, 'planks', 0x6e4a2e, undefined, ['wood', 0x3c2414]], base: ['wood', 0x3c2414], amb: 0.5 },
+  clothes: { floor: ['woodFloor', 0xd2b48c], wall: { all: ['plaster', 0xf4efe6], s: ['plaster', 0xb8566f] }, ceil: ['plaster', 0xfbf9f4], base: ['wood', 0xf6f2ea], crown: ['wood', 0xf6f2ea], amb: 0.52 },
+  furniture: { floor: ['concrete', 0xc9c5bc], wall: ['plaster', 0xf2efe8], ceil: ['plaster', 0x3a3c40], base: ['wood', 0x2b2b2e], amb: 0.52 },
+  cologne: { floor: ['marbleDark', null], wall: ['plaster', 0x2f2a34], ceil: ['plaster', 0x1d1a20], base: ['steel', 0xd9b45a], crown: ['steel', 0xd9b45a], amb: 0.45, gain: 1.15 },
+  bar: { floor: ['planks', 0x7a5236], wall: ['brickOld', null], ceil: ['planks', 0x4a3324], dado: [1.15, 'planks', 0x54301c, undefined, ['wood', 0x3a1f12]], base: ['wood', 0x2a170d], amb: 0.42, gain: 1.05 },
+  casino: { wall: ['plaster', 0x5a1a2c], ceil: ['plaster', 0x23101a], dado: [1.2, 'wood', 0x4a2616, undefined, ['steel', 0xd9b45a]], base: ['steel', 0xd9b45a], crown: ['steel', 0xd9b45a], amb: 0.5 },
+  biz: { floor: ['concrete', null], wall: ['plaster', 0xd8d4ca], base: ['rubber', 0x2a2c30], amb: 0.52 },
+};
+// a glass door standing open: hinge at (x, z), turned by ry, w wide
+function glassDoor(F, x, z, ry, w, h) { F.at(x, z, ry, () => { const m = 0x22252a; for (const s of [0.03, w - 0.03]) F.box(s, h / 2, 0, 0.06, h, 0.045, 'powder', m); F.box(w / 2, 0.11, 0, w - 0.12, 0.2, 0.045, 'powder', m).box(w / 2, h - 0.04, 0, w - 0.12, 0.08, 0.045, 'powder', m).box(w / 2, 1.02, 0.045, w - 0.2, 0.05, 0.03, 'steel').pane(w / 2, h / 2 + 0.06, 0, w - 0.12, h - 0.29); }); }
+// The shop front on its own lot: masonry piers, a panelled stall riser, tall glazing, a transom, a lit fascia with the name,
+// a canopy, lamps, a parapet with a coping; brick / block sides and back
+function storefront1(F, g, store, kind, w, d, front, cb) {
+  const [, awn, signBg] = (kind === 'furniture' && BRANDS[store.name]) || LOOK[kind], L = w / 2 - 1.1, z0 = -d / 2, v = Math.abs(Math.round(store.x * 3 + store.z * 5)) % 4;
+  const wallM = kind === 'bar' ? ['brickOld', null] : kind === 'guns' ? ['brick', 0x8a7f74] : kind === 'clothes' || kind === 'furniture' ? ['plaster', [0xe9e2d4, 0xd9dcd8, 0xe4d6c4, 0xcfd4d6][v]] : [['brick', null], ['brick', 0xb99a7a], ['concrete', 0xd8d2c4], ['brick', 0x9a6a54]][v], trim = kind === 'bar' ? ['wood', 0x1f3a26] : kind === 'guns' ? ['wood', 0x2a1a10] : ['powder', 0x2b2e33];
+  F.nb = true;
+  for (const side of [-1, 1]) {
+    const cx = side * (1.1 + L / 2), gx = side * (1.2 + (L - 0.1) / 2);
+    F.box(cx, 0.29, z0 - 0.02, L, 0.58, 0.26, trim[0], trim[1], { bevel: 0.006 }); const n = Math.max(1, Math.round(L / 1.5)); for (let i = 0; i < n; i++) F.box(side * 1.1 + (side * (i + 0.5) * L) / n, 0.3, z0 - 0.155, L / n - 0.16, 0.36, 0.018, trim[0], trim[1], { bevel: 0.008 });
+    F.box(cx, 0.6, z0 - 0.02, L, 0.05, 0.34, 'concrete', 0xb9b5aa, { bevel: 0.01 }); F.pane(gx, 1.62, z0, L - 0.1, 1.98); for (let i = 0; i <= n; i++) F.box(side * 1.15 + (side * i * (L - 0.1)) / n, 1.62, z0, 0.05, 2.0, 0.09, trim[0], trim[1], { bevel: 0.005 }); F.box(cx, 2.2, z0, L - 0.05, 0.045, 0.08, trim[0], trim[1], { bevel: 0.004 });
+    front(Math.min(side * 1.1, side * (w / 2 - 0.15)), Math.max(side * 1.1, side * (w / 2 - 0.15)), 0, 0.58); front(Math.min(side * 1.1, side * (w / 2 - 0.15)), Math.max(side * 1.1, side * (w / 2 - 0.15)), 2.66, 4.1);
+    F.box(side * 1.1, 1.3, z0, 0.12, 2.6, 0.34, trim[0], trim[1]); // door frame
+    cb(cx, z0 - 0.15, 0, 1, 0.3, L / 2, 6); // thinner than the others so the glass isn't fenced off outside
+    F.box(side * (w / 2 + 0.3), 2.42, z0 - 0.06, 0.62, 4.84, 0.44, wallM[0], wallM[1], { bevel: 0.012 }).box(side * (w / 2 + 0.3), 0.22, z0 - 0.07, 0.68, 0.44, 0.5, 'concrete', 0xb9b5aa, { bevel: 0.015 }).box(side * (w / 2 + 0.3), 4.6, z0 - 0.07, 0.7, 0.14, 0.52, 'concrete', 0xcfcabd, { bevel: 0.015 }); // corner piers
+    F.tube([[side * (w / 2 - 1.6), 4.42, z0 - 0.3], [side * (w / 2 - 1.6), 4.62, z0 - 0.5], [side * (w / 2 - 1.6), 4.5, z0 - 0.78]], 0.018, 'powder', 0x1b1b1b, 10, 6).geo(new THREE.CylinderGeometry(0.05, 0.17, 0.16, 14, 1, true), side * (w / 2 - 1.6), 4.43, z0 - 0.8, 'powder', 0x1b1b1b).glowBall(side * (w / 2 - 1.6), 4.4, z0 - 0.8, 0.045, 0xffe2b0);
+  }
+  front(-1.1, 1.1, 2.66, 4.1); F.box(0, 2.63, z0, 2.32, 0.1, 0.34, trim[0], trim[1]);
+  F.box(0, 3.62, z0 - 0.02, w - 0.02, 1.94, 0.28, wallM[0], wallM[1], { bevel: 0 }).box(0, 3.62, z0 - 0.2, w - 0.9, 1.3, 0.1, trim[0], trim[1], { bevel: 0.012 }).box(0, 2.72, z0 - 0.2, w - 0.1, 0.1, 0.2, 'concrete', 0xcfcabd, { bevel: 0.012 }); // over the glass: the wall, the fascia, a string course
+  F.box(0, 2.42, d / 2 + 0.62, w + 1.3, 4.84, 0.12, wallM[0], wallM[1], { bevel: 0 }); for (const s of [-1, 1]) F.box(s * (w / 2 + 0.62), 2.42, 0.32, 0.12, 4.84, d + 0.44, wallM[0], wallM[1], { bevel: 0 });
+  F.box(0, 4.85, 0.24, w + 1.2, 0.06, d + 0.7, 'gravel', 0x6f6d68, { bevel: 0 }); for (const s of [-1, 1]) F.box(s * (w / 2 + 0.6), 4.96, 0.22, 0.32, 0.12, d + 1.3, 'concrete', 0xcfcabd, { bevel: 0.012 }); F.box(0, 4.965, z0 - 0.1, w + 1.52, 0.13, 0.46, 'concrete', 0xcfcabd, { bevel: 0.012 }).box(0, 4.96, d / 2 + 0.62, w + 0.88, 0.12, 0.32, 'concrete', 0xcfcabd, { bevel: 0.012 }).box(0, 4.78, z0 - 0.03, w, 0.3, 0.26, wallM[0], wallM[1], { bevel: 0 });
+  F.box(0, -1.55, 0.2, w + 1.3, 3.0, d + 1.0, 'concreteWorn', 0xa9a59b, { bevel: 0 }).box(0, -0.055, z0 - 0.38, 2.6, 0.09, 0.62, 'concrete', 0xb9b5aa, { bevel: 0.015 }); // foundation, the step at the door
+  F.box(-w * 0.2, 5.25, d * 0.18, 1.5, 0.75, 1.2, 'corrugated', 0xc9ccce, { bevel: 0.01 }); // the air conditioner on the roof
+  // the canopy over the door: a striped cloth on a frame
+  const n = 9, aw = 3.3, C2 = kind === 'bar' || kind === 'guns' ? 0x2a2a2a : 0xf4efe4; for (let i = 0; i < n; i++) F.box(-aw / 2 + ((i + 0.5) * aw) / n, 2.98, z0 - 0.86, aw / n, 0.022, 1.36, 'fabric', i % 2 ? C2 : awn, { rx: -0.34, bevel: 0 }).box(-aw / 2 + ((i + 0.5) * aw) / n, 2.665, z0 - 1.505, aw / n, 0.18, 0.014, 'fabric', i % 2 ? C2 : awn, { bevel: 0 });
+  glassDoor(F, 1.02, z0 + 0.16, -Math.PI / 2, 0.98, 2.5);
+  if (kind === 'rob') { F.print(-1.75 - L * 0.1, 1.05, z0 - 0.012, 0.6, 0.6, 'po:fizz', 0xffffff, Math.PI).print(L * 0.5 + 1.1, 1.05, z0 - 0.012, 0.62, 0.62, 'po:chipsad', 0xffffff, Math.PI).print(-w / 2 + 0.9, 1.0, z0 - 0.012, 0.8, 0.4, 'lottosign', 0xffffff, Math.PI); }
+  if (kind === 'clothes') F.print(-L * 0.5 - 1.1, 2.32, z0 - 0.012, 1.0, 0.2, 'sale', 0xffffff, Math.PI);
+  F.nb = false;
+  sign(g, store.name.toUpperCase(), Math.min(w - 2, 9), 1.02, 0, 3.62, z0 - 0.262, Math.PI, signBg, '#ffffff');
+  if (kind === 'rob') { const t = new THREE.Sprite(new THREE.SpriteMaterial({ map: ROB_TEX, transparent: true, opacity: 0.9 })); t.scale.set(1.1, 1.1, 1); t.position.set(0, 5.8, z0); g.add(t); store.tag = t; } // faded while the till is empty (economy.js)
+  fs.mat(F, 0, z0 + 0.85, 1.9, 1.1);
+}
+// the corner store: three runs of shelving, the coolers down the right wall, coffee at the back, magazines, an ice chest
+function robShop(I, store, w, d, rnd, S, solid, cxx, cL, back, person, sign, g) {
+  const L = d * 0.5, liquor = store.sub === 'liquor' || /liquor/i.test(store.name || ''), sets = liquor ? [[['liquor', 'liquor'], ['beer', 'liquor']], [['liquor', 'chips'], ['liquor', 'liquor']], [['liquor', 'liquor'], ['chips', 'candy']]] : [[['chips', 'grocery', 'tins', 'grocery'], ['grocery', 'chips', 'grocery', 'tins']], [['candy', 'chips', 'grocery'], ['chips', 'candy', 'chips']], [['house', 'grocery', 'house'], ['auto', 'house', 'tins', 'chips']]];
+  for (let r = 0; r < 3; r++) { const sx = -w / 2 + 3 + r * 2.6; S(sx, -0.5, Math.PI / 2, () => fs.gondola(I, L, sets[r], rnd)); S(sx, -0.5 - L / 2 - 0.02, Math.PI, () => fs.endcap(I, r === 1 ? 'candy' : 'chips', rnd, r === 1 ? 'sale' : 'lottosign')); solid(sx, -0.5, 0.45, L / 2, 2); }
+  S(w / 2 - 0.15, -0.5, -Math.PI / 2, () => fs.cooler(I, d * 0.7, rnd, { sign: liquor ? 'beercave' : 'cold', sets: liquor ? ['beer', 'beer', 'liquor'] : ['soda', 'soda', 'water', 'milk', 'beer', 'beer'] })); solid(w / 2 - 0.55, -0.5, 0.42, d * 0.35, 2.2);
+  S(cxx, back, Math.PI, () => fs.backWall(I, cL + 0.3, rnd, { set: liquor ? 'liquor' : 'cigs' })); solid(cxx, back - 0.2, cL / 2 + 0.15, 0.2, 1);
+  const cb0 = store.sub === 'fuel' ? -w / 2 + 2.05 : -w / 2 + 0.2, cb1 = cxx - cL / 2 - 0.35, bl = Math.min(3.8, cb1 - cb0 - 0.1), bxx = cb1 - bl / 2 - 0.05;
+  if (!liquor && bl > 2) { S(bxx, back, Math.PI, () => fs.coffeeBar(I, bl, rnd)); solid(bxx, back - 0.32, bl / 2, 0.33, 1.4); } else if (liquor) { S(bxx, back, Math.PI, () => fs.wallShelf(I, bl, rnd, [[0.12, 'liquor'], [0.55, 'liquor'], [0.98, 'liquor'], [1.41, 'liquor']])); solid(bxx, back - 0.18, bl / 2, 0.18, 2); }
+  S(-w / 2 + 0.15, -1.2, Math.PI / 2, () => fs.magRack(I, 3.0, rnd)); solid(-w / 2 + 0.3, -1.2, 0.16, 1.5, 1.5); S(-w / 2 + 0.15, 1.7, Math.PI / 2, () => fs.wallShelf(I, 2.2, rnd, [[0.12, 'house'], [0.55, 'auto'], [0.98, 'auto'], [1.41, 'gungear']], { name: 'powder', col: 0x3a3d42, back: 0xe7e3d8 })); solid(-w / 2 + 0.33, 1.7, 0.18, 1.1, 2);
+  S(3.4, -d / 2 + 0.2, 0, () => fs.iceChest(I, 1.7, rnd)); solid(3.4, -d / 2 + 0.55, 0.85, 0.36, 0.9); S(-3.4, -d / 2 + 0.2, 0, () => fs.sodaStack(I, rnd, 4, 5)); solid(-3.4, -d / 2 + 0.34, 0.85, 0.15, 0.7);
+  S(3.45, -2.3, 0.4, () => fs.iceTub(I, rnd)); solid(3.45, -2.3, 0.42, 0.42, 0.9); for (const r of [0, Math.PI]) S(3.45, 0.35 + (r ? 0.29 : -0.29) * 0, r, () => fs.sodaStack(I, rnd, 3, 6)); solid(3.45, 0.35, 0.65, 0.3, 0.9);
+  fs.trashCan(I, 1.75, -d / 2 + 0.5);
+  for (const [x, z, ry, c, pw, ph] of [[-w / 2 + 0.15, -1.2, Math.PI / 2, 'po:fizz', 0.9, 0.9], [-w / 2 + 0.15, 0.1, Math.PI / 2, 'po:chipsad', 0.9, 0.9], [-w / 2 + 0.15, -2.5, Math.PI / 2, 'po:beer1', 0.9, 0.9]]) fs.poster(I, x, 2.35 + (c === 'po:chipsad' ? 0.02 : 0), z, c, pw, ph, ry);
+  S(cxx - cL / 2 - 0.02, back, Math.PI, () => I.pack(0, 2.75, 0.025, 0.7, 0.35, 0.04, 'smile')); S(cxx + cL / 2 - 0.1, back, Math.PI, () => I.box(0, 2.72, 0.02, 0.44, 0.44, 0.04, 'powder', 0x1b1b1b).print(0, 2.72, 0.045, 0.38, 0.38, 'clock'));
+  sign(g, store.name.toUpperCase(), 5.4, 0.7, w * 0.18, 3.55, d / 2 - 0.17, Math.PI, '#c62828', '#ffffff');
+  for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) person(randomLook(), -w / 2 + 4.3 + i * 2.6, -1 + Math.random() * 2, Math.random() * 6, 'browse');
+}
+// the jeweller's and the pawn shop: robbery.js stands the cases that break; this is the room round them
+function pawnShop(I, store, w, d, rnd, S, solid, cxx, cL, back, sub) {
+  if (sub === 'jewel') {
+    S(cxx, back, Math.PI, () => { I.box(0, 1.6, 0.03, cL + 0.4, 2.6, 0.06, 'marble', null); for (let i = 0; i < 5; i++) { const x = -cL / 2 + ((i + 0.5) * cL) / 5; I.box(x, 1.75, 0.1, cL / 5 - 0.2, 1.3, 0.12, 'wood', 0x15100d, { bevel: 0.012 }).lit(x, 1.75, 0.163, cL / 5 - 0.32, 1.18, 'white', 0xf4e2bc); for (const y of [1.4, 1.75, 2.1]) { I.box(x, y, 0.2, cL / 5 - 0.32, 0.014, 0.08, 'steel', 0xd9b45a, { bevel: 0 }); for (let k = 0; k < 4; k++) I.lathe([[0.001, 0], [0.028, 0], [0.034, 0.09], [0.022, 0.14], [0.03, 0.16], [0.001, 0.17]], x - 0.24 + k * 0.16, y + 0.008, 0.2, 'fabric', 0x14161f, 10).geo(new THREE.TorusGeometry(0.03, 0.005, 5, 12), x - 0.24 + k * 0.16, y + 0.12, 0.228, 'steel', k % 2 ? 0xe8c45a : null, { rx: 0.4 }); } } });
+    I.box(0, 0.008, -0.8, 2.4, 0.014, d - 4.2, 'carpetDeep', 0x23305a, { bevel: 0.004 }); for (const x of [-w / 2 + 0.6, w / 2 - 0.6]) { fs.plant(I, x, -d / 2 + 0.8, 1.7, { kind: 'spike', pot: 0x1b1b1f, potR: 0.22 }); solid(x, -d / 2 + 0.8, 0.22, 0.22, 0.5); }
+    for (const s of [-1, 1]) for (const z of [-3, 0.4]) S(s * (w / 2 - 0.15), z, -s * Math.PI / 2, () => { I.box(0, 1.9, 0.02, 1.5, 1.2, 0.04, 'steel', 0xd9b45a, { bevel: 0.01 }).print(0, 1.9, 0.046, 1.4, 1.1, s > 0 ? 'po:abstract' : 'po:lock'); });
+    for (const [x, z] of [[-4.5, -1], [4.2, -1], [0, -2.5]]) { chand(I, x, z, 4.1); }
+  } else {
+    S(cxx - 0.2, back, Math.PI, () => fs.wallShelf(I, cL + 0.2, rnd, [[0.12, 'shoes'], [0.62, 'auto'], [1.04, 'ammo'], [1.46, 'house']], { d: 0.34, h: 1.75 })); S(w / 2 - 0.15, -1.6, -Math.PI / 2, () => { fs.wallShelf(I, 5.6, rnd, [[0.12, 'house'], [0.55, 'shoes'], [0.98, 'gungear'], [1.41, 'mags']], { d: 0.42 }); }); solid(w / 2 - 0.36, -1.6, 0.22, 2.8, 2);
+    S(w / 2 - 0.15, -1.6, -Math.PI / 2, () => { for (let i = 0; i < 4; i++) fs.tv(I, -2 + i * 1.3, 2.55, 0, 0, 1.05, ['tv:news', 'tv:game', 'tv:menu', 'cctv'][i]); });
+    for (let i = 0; i < 3; i++) S(-0.8 + i * 1.7, -2.4, 0, () => { fs.displayTable(I, 1.4, 0.8, rnd); solid(-0.8 + i * 1.7, -2.4, 0.7, 0.4, 0.85); });
+    for (const [z, c] of [[-3.2, 'po:jazz'], [-1.2, 'po:rights'], [0.8, 'po:deer']]) fs.poster(I, -w / 2 + 0.15, 2.3, z, c, 0.9, 0.9, Math.PI / 2, 0x6a4a1a);
+  }
+}
+function chand(I, x, z, top, r = 0.5, y = 2.95) { I.cyl(x, (top + y) / 2, z, 0.012, top - y, 'steel', 0xd9b45a, { seg: 8 }).cyl(x, top - 0.015, z, 0.09, 0.03, 'steel', 0xd9b45a, { seg: 16 }); for (const [k, yy] of [[1, y], [0.6, y + 0.22]]) { I.geo(new THREE.TorusGeometry(r * k, 0.022, 8, 32), x, yy, z, 'steel', 0xd9b45a, { rx: Math.PI / 2 }); const n = Math.round(12 * k); for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; I.glowBall(x + Math.cos(a) * r * k, yy + 0.05, z + Math.sin(a) * r * k, 0.03, 0xfff0c8, 8).ball(x + Math.cos(a + 0.2) * r * k, yy - 0.06, z + Math.sin(a + 0.2) * r * k, 0.02, 'powder', 0xf4f8ff, { sy: 2, seg: 6, seg2: 4 }); } for (let i = 0; i < 4; i++) I.rod([x, yy + 0.16, z], [x + Math.cos(i * 1.571) * r * k, yy, z + Math.sin(i * 1.571) * r * k], 0.007, 'steel', 0xd9b45a, 5); } I.lamp(x, y - 0.1, z, 0xffe6b8, 1.1, 2.6); }
+// the gun store: guns on every wall, glass cases, ammunition, a deer
+function gunShop(I, store, w, d, rnd, S, solid, cxx, cL, back, sign, g) {
+  S(0, back, Math.PI, () => { I.at(-cxx, 0, 0, () => fs.gunWall(I, cL + 0.6, { y0: 1.2, H: 1.75 })); const L2 = w / 2 + cxx - cL / 2 - 0.9; I.at(w / 2 - 0.45 - L2 / 2, 0, 0, () => { fs.gunWall(I, L2, { y0: 1.2, H: 1.75, off: 5 }); fs.gunCase(I, 0.001 + L2, { off: 4 }); }); });
+  // (the case under the left-hand wall of guns stands against the wall)
+  const L2 = w / 2 + cxx - cL / 2 - 0.9, x2 = -(w / 2 - 0.45 - L2 / 2); void x2;
+  S(-w * 0.25, -1, 0, () => fs.gunCase(I, w * 0.3)); solid(-w * 0.25, -1, w * 0.15, 0.45, 1.05);
+  S(w / 2 - 0.15, -1.2, -Math.PI / 2, () => { fs.wallShelf(I, 5.4, rnd, [[0.12, ['ammo', 'ammo']], [0.5, ['ammo', 'ammo']], [0.86, ['ammo', 'gungear']], [1.24, ['ammo', 'ammo']], [1.6, ['gungear', 'ammo']]], { d: 0.34, k: 1.15 }); fs.poster(I, -1.6, 2.6, 0, 'po:target', 0.85, 0.85); fs.poster(I, -0.4, 2.6, 0, 'po:bull', 0.85, 0.85); fs.poster(I, 1.6, 2.6, 0, 'po:rights', 0.95, 0.85); }); solid(w / 2 - 0.33, -1.2, 0.18, 2.7, 2);
+  S(-w / 2 + 0.15, -1.4, Math.PI / 2, () => { fs.pegs(I, 4.6, rnd, 'gungear', 0.55, 1.65); fs.poster(I, -1.2, 2.75, 0, 'po:deer', 0.85, 0.85); }); S(-w / 2 + 0.15, 0.4, Math.PI / 2, () => fs.deerHead(I, 2.75));
+  S(2.6, -1.7, 0, () => { fs.gondola(I, 2.4, [['ammo', 'ammo'], ['ammo', 'gungear']], rnd, { h: 1.35 }); }); solid(2.6, -1.7, 1.2, 0.4, 1.4);
+  for (let i = 0; i < 2; i++) S(5.3 + i * 0.95 - 0.4, -d / 2 + 0.22, 0, () => gunSafe(I)); solid(5.4, -d / 2 + 0.55, 1.0, 0.35, 1.6);
+  S(-4.6, -d / 2 + 0.55, 0, () => fs.rail(I, 2.4, 1.6, rnd, { kinds: ['coat', 'coat', 'shirt'] })); solid(-4.6, -d / 2 + 0.55, 1.2, 0.3, 1.6);
+  S(cxx + cL / 2 + 0.25, back, Math.PI, () => I.pack(0, 2.0, 0.02, 0.8, 0.4, 0.03, 'gunrules'));
+  sign(g, 'ARNETT ARMS', 6, 0.72, cxx, 3.55, d / 2 - 0.17, Math.PI, '#7a1414', '#ffffff');
+}
+function gunSafe(I) { I.box(0, 0.78, 0.33, 0.84, 1.52, 0.62, 'powder', 0x20342a, { bevel: 0.02 }).box(0, 0.79, 0.65, 0.74, 1.4, 0.03, 'powder', 0x2a4436, { bevel: 0.012 }).cyl(0.2, 0.86, 0.68, 0.055, 0.03, 'steel', null, { rx: Math.PI / 2, seg: 20 }); for (let i = 0; i < 5; i++) I.rod([-0.05, 0.86, 0.71], [-0.05 + Math.cos(i * 1.257) * 0.1, 0.86 + Math.sin(i * 1.257) * 0.1, 0.71], 0.009, 'steel', 0xd9b45a, 6); I.cyl(-0.05, 0.86, 0.69, 0.025, 0.05, 'steel', 0xd9b45a, { rx: Math.PI / 2, seg: 12 }); return I.block(0, 0.33, 0.42, 0.31, 1.54); }
+// the clothes store: rails either side of the aisle, mannequins in the window, pigeonholes, shoes, fitting rooms, mirrors
+function clothesShop(I, store, w, d, rnd, S, solid, cxx, cL, back, sign, g, person) {
+  for (const x of [-6.6, -3.6, 3.6, 6.6]) { S(x, -d / 2 + 4.5, Math.PI / 2, () => fs.rail(I, 4, 1.62, rnd, { kinds: x < 0 ? ['shirt', 'coat', 'pants'] : ['dress', 'shirt', 'coat', 'pants'] })); cb0(solid, x, -d / 2 + 4.5); } // racks either side of an aisle from the door to the counter
+  const Wd = [[-6.3, 0x24364f, 0xd8c9a8, true], [-3.4, 0xb23a48, 0x1f1f24, false], [3.4, 0xd8a13a, 0x24364f, false], [6.3, 0x3f5d45, 0x6a4a3a, true]]; for (const [x, a, b, c] of Wd) { fs.mannequin(I, x, -d / 2 + 1.0, Math.PI + (x > 0 ? 0.3 : -0.3), a, b, rnd, { coat: c }); solid(x, -d / 2 + 1.0, 0.38, 0.38, 1.8); }
+  fs.mirrorPanel(I, w / 2 - 0.15, 1, -Math.PI / 2, 1.3, 2.3, 0xc9a45a); fs.mirrorPanel(I, -w / 2 + 0.15, 1.1, Math.PI / 2, 1.0, 2.2, 0xc9a45a);
+  S(-w / 2 + 0.15, -2.3, Math.PI / 2, () => { fs.cubby(I, 5.0, rnd); fs.poster(I, -1.3, 2.9, 0, 'po:fash1', 1.1, 1.1, 0, 0xf4efe6); fs.poster(I, 1.3, 2.9, 0, 'po:fash3', 1.1, 1.1, 0, 0xf4efe6); }); solid(-w / 2 + 0.36, -2.3, 0.2, 2.5, 2.1);
+  S(w / 2 - 0.15, -2.6, -Math.PI / 2, () => { fs.cubby(I, 5.0, rnd, { shoes: true }); fs.poster(I, 0, 2.9, 0, 'po:fash2', 1.1, 1.1, 0, 0xf4efe6); }); solid(w / 2 - 0.36, -2.6, 0.2, 2.5, 2.1);
+  // three fitting rooms along the back on the left
+  const x0 = -w / 2 + 0.7, fw = 1.25; for (let i = 0; i <= 3; i++) I.box(x0 + i * fw, 1.15, back - 0.55, 0.06, 2.3, 1.1, 'wood', 0xf0e8da); I.box(x0 + 1.5 * fw, 2.38, back - 1.08, 3 * fw + 0.16, 0.16, 0.08, 'wood', 0xf0e8da); for (let i = 0; i < 3; i++) { fs.curtain(I, x0 + (i + 0.5) * fw, back - 1.0, fw - 0.12, 2.24, 0x8a2f4a, { ry: Math.PI, open: i === 1 ? 0.45 : 0.04 }); I.box(x0 + (i + 0.5) * fw, 0.44, back - 0.18, fw - 0.1, 0.05, 0.34, 'wood', 0xc9a478); } solid(x0 + 1.5 * fw, back - 0.55, 1.5 * fw + 0.05, 0.56, 2.3); S(x0 + 1.5 * fw, back - 1.13, Math.PI, () => I.pack(0, 2.62, 0.0, 1.0, 0.32, 0.04, 'fitting', 0xffffff, 0x241c28)); I.block(x0 + 1.5 * fw, back - 0.55, 1.5 * fw, 0.55, 2.3);
+  S(cxx, back, Math.PI, () => { fs.cubby(I, cL - 1, rnd, { h: 1.7, d: 0.34 }); }); solid(cxx, back - 0.17, cL / 2 - 0.5, 0.18, 1.7);
+  for (const z of [-2.4, 0.4]) { S(z < 0 ? -1.95 : 1.95, z, Math.PI / 2, () => fs.displayTable(I, 1.5, 0.72, rnd)); solid(z < 0 ? -1.95 : 1.95, z, 0.36, 0.75, 0.85); }
+  sign(g, store.name.toUpperCase(), 7, 0.8, cxx, 3.05, d / 2 - 0.17, Math.PI, '#ad1457', '#ffffff');
+  person(randomLook(), -w / 2 + 4.0, -d / 2 + 5, 1, 'browse');
+}
+const cb0 = (solid, x, z) => solid(x, z, 0.3, 2, 1);
+// a dartboard in its cabinet on a wall facing the door, the scoreboard, the line on the floor
+function dartBoard(I, x, z, line) { I.at(x, z, Math.PI, () => { I.box(0, 1.73, 0.02, 0.86, 0.86, 0.04, 'wood', 0x2a170d, { bevel: 0.01 }).cyl(0, 1.73, 0.055, 0.235, 0.03, 'rubber', 0x111111, { rx: Math.PI / 2, seg: 32 }).print(0, 1.73, 0.073, 0.46, 0.46, 'dart'); for (const s of [-1, 1]) I.box(s * 0.65, 1.73, 0.018, 0.4, 0.82, 0.03, 'wood', 0x2a170d).box(s * 0.65, 1.73, 0.038, 0.34, 0.74, 0.012, 'powder', 0x1b2420, { bevel: 0 }); }); I.box(x, 0.004, line, 0.8, 0.006, 0.05, 'powder', 0xf4f4f0, { bevel: 0 }).lamp(x, 2.4, z - 0.8, 0xffdca8, 0.7, 1.2); }
+function cueRack(I, x, z) { I.at(x, z, Math.PI, () => { I.box(0, 1.45, 0.02, 0.8, 0.12, 0.04, 'wood', 0x3a1f12).box(0, 0.7, 0.05, 0.8, 0.08, 0.1, 'wood', 0x3a1f12); for (let i = 0; i < 6; i++) I.geo(new THREE.CylinderGeometry(0.006, 0.014, 1.42, 8), -0.32 + i * 0.128, 1.45, 0.056, 'wood', [0xd8b070, 0x7a3a1a, 0xc89a5a][i % 3]); }); }
+function restDoor(I, x, z) { I.at(x, z, Math.PI, () => { I.box(0, 1.05, 0.02, 0.92, 2.1, 0.04, 'wood', 0x4a2a18, { bevel: 0.006 }); for (const [y, h] of [[0.55, 0.7], [1.5, 0.85]]) I.box(0, y, 0.045, 0.66, h, 0.014, 'wood', 0x5a3420, { bevel: 0.006 }); for (const s of [-1, 1]) I.box(s * 0.51, 1.09, 0.03, 0.1, 2.18, 0.06, 'wood', 0x2a170d); I.box(0, 2.18, 0.03, 1.12, 0.1, 0.06, 'wood', 0x2a170d).ball(0.36, 1.02, 0.075, 0.03, 'steel', 0xd9a93f).pack(0, 2.4, 0.02, 0.56, 0.28, 0.03, 'restroom'); }); }
+
 // Build a store's room at (x, y, z) turned by rot (local -z is the door side). under: the casino's hidden room.
 // bare: furniture and people only (a landmark hall: the shell is modelled in the landmark's GLB).
 function buildRoom(store, x, y, z, rot, under, bare) {
@@ -137,56 +258,42 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   // inside: a room inside a real building (a 1:1 town's region model, economy.js insideStore): no facade of its own, just the
   // walls' inner faces, a ceiling under the shop front's transom and a glazed doorway in the shop window cut out of the model
   const ins = store.inside, CH = ins ? 3.9 : 4.2;
+  const cas = kind === 'casino', biz = kind === 'biz', rnd = seed(Math.round(store.x * 7 + store.z * 13) + 3); // (the same goods on the shelves for everyone)
+  // F: the building itself, seen from the street; I: what's inside, only drawn when you're near. They share lamps and shadows
+  const F = new Fit(), I = new Fit(), ST = STYLE[kind] || STYLE.rob, RH = CH - 0.1; I.share(F);
+  const solid = (lx, lz, hx, hz, h) => { cb(lx, lz, 1, 0, hx, hz, h + 1); };
   if (!bare) {
-  const floorCol = kind === 'bar' ? 0x3b2619 : kind === 'guns' ? 0x5d5348 : 0x9c958a;
-  box(g, floorCol, w, 0.2, d, 0, -0.1 + (ins ? 0.02 : 0), 0, kind === 'casino' ? shared().carpet : null); box(g, kind === 'casino' ? 0x2a0f18 : kind === 'bar' ? 0x22170f : 0xb9b8b2, w, 0.2, d, 0, CH, 0);
-  const wallCol = kind === 'casino' ? 0x3b1222 : kind === 'bar' ? 0x5a3626 : kind === 'guns' ? 0x7a6f63 : kind === 'clothes' ? 0xc9b8cc : kind === 'cologne' ? 0x2b2630 : kind === 'furniture' ? 0xefece6 : 0xc7c1b4;
-  box(g, wallCol, w, CH, 0.3, 0, CH / 2, d / 2); box(g, wallCol, 0.3, CH, d, w / 2, CH / 2, 0); box(g, wallCol, 0.3, CH, d, -w / 2, CH / 2, 0);
-  if (!ins) { wall(0, d / 2 + 0.4, 0, -1, w); wall(w / 2 + 0.4, 0, -1, 0, d); wall(-w / 2 - 0.4, 0, 1, 0, d); }
-  else { // thinner, round the corners, 0.2 m past the building's walls (a party wall's neighbour may be a walk-in shop too)
-    cb(0, d / 2 + 0.2, 0, 1, 0.2, w / 2 + 0.4, 6); cb(w / 2 + 0.2, -0.225, 1, 0, 0.2, d / 2 + 0.425, 6); cb(-w / 2 - 0.2, -0.225, 1, 0, 0.2, d / 2 + 0.425, 6);
-  }
-  if (ins) {
-    // the front: wall either side of the old shop window, which becomes a doorway between two glass side lights
-    const dx = ins.door, bay = ins.bay, a = dx - bay, b = dx + bay, frame = 0x2b2622, fz = -d / 2 - 0.1;
-    for (const [u0, u1] of [[-w / 2, a], [b, w / 2]]) if (u1 - u0 > 0.05) { box(g, wallCol, u1 - u0, CH, 0.3, (u0 + u1) / 2, CH / 2, -d / 2 + 0.15); cb((u0 + u1) / 2, -d / 2 - 0.15, 0, 1, 0.3, (u1 - u0) / 2, 6); }
-    box(g, wallCol, b - a, CH - 2.9, 0.3, dx, (CH + 2.9) / 2, -d / 2 + 0.15); // over the doorway and lights (the model's transom shows outside)
-    for (const side of [-1, 1]) {
-      const l0 = dx + side * 0.62, l1 = dx + side * bay, lc = (l0 + l1) / 2, lw = Math.abs(l1 - l0);
-      if (lw > 0.1) { box(g, frame, lw, 0.5, 0.12, lc, 0.25, fz); box(g, 0, lw, 2.4, 0.05, lc, 1.7, fz, GLASS); cb(lc, fz, 0, 1, 0.12, lw / 2, 6); }
-      box(g, frame, 0.1, 2.9, 0.16, l0, 1.45, fz); box(g, frame, 0.1, 2.9, 0.16, l1 - side * 0.05, 1.45, fz); // door posts, end posts
+    if (cas) box(g, 0, w, 0.2, d, 0, -0.1, 0, shared().carpet);
+    F.shell({ w: w - 0.3, d: d - 0.3, h: RH, y: ins && !cas ? 0.02 : 0, floor: cas ? null : ST.floor, wall: ST.wall, ceil: ST.ceil, dado: ST.dado, base: ST.base, crown: ST.crown, sides: under ? 'nsew' : 'sew' });
+    if (!ins) { wall(0, d / 2 + 0.4, 0, -1, w); wall(w / 2 + 0.4, 0, -1, 0, d); wall(-w / 2 - 0.4, 0, 1, 0, d); }
+    else { // thinner, round the corners, 0.2 m past the building's walls (a party wall's neighbour may be a walk-in shop too)
+      cb(0, d / 2 + 0.2, 0, 1, 0.2, w / 2 + 0.4, 6); cb(w / 2 + 0.2, -0.225, 1, 0, 0.2, d / 2 + 0.425, 6); cb(-w / 2 - 0.2, -0.225, 1, 0, 0.2, d / 2 + 0.425, 6);
     }
-    box(g, frame, 2 * bay, 0.12, 0.16, dx, 2.36, fz); box(g, 0, 1.14, 0.5, 0.05, dx, 2.66, fz, GLASS); // header, the glass over the door
-    const lintel = makeBox(wx(dx, fz), wz(dx, fz), sn, cs, 0.15, 0.7, y + 2.3, 3); lintel.high = true; boxes.push(lintel); // (stops the camera, not your head)
-    box(g, frame, 0.06, 2.3, 1.0, dx - 0.55, 1.15, fz + 0.62); box(g, 0, 0.02, 1.5, 0.7, dx - 0.51, 1.3, fz + 0.62, GLASS); // the door, standing open inside
-    box(g, 0x6b6b6b, 1.3, 0.03, 0.9, dx, 0.03, -d / 2 + 0.55); // door mat
-  } else if (under) {
-    box(g, wallCol, w, 4.2, 0.3, 0, 2.1, -d / 2); wall(0, -d / 2 - 0.4, 0, 1, w);
-    box(g, 0x37474f, 2, 2.4, 0.1, 0, 1.2, -d / 2 + 0.2); // the door you came in by
-    sign(g, 'EXIT', 1, 0.3, 0, 2.7, -d / 2 + 0.2, 0, '#2e7d32', '#ffffff');
-  } else {
-    // shop front: glass either side of an open doorway, a header with the sign, outer walls, roof and a foundation
-    const [ext, awn, signBg] = (kind === 'furniture' && BRANDS[store.name]) || LOOK[kind], L = w / 2 - 1.1;
-    for (const side of [-1, 1]) {
-      const cx = side * (1.1 + L / 2);
-      box(g, wallCol, L, 0.6, 0.3, cx, 0.3, -d / 2); box(g, 0, L, 2, 0.08, cx, 1.6, -d / 2, GLASS); box(g, wallCol, L, 1.6, 0.3, cx, 3.4, -d / 2);
-      box(g, 0x37474f, 0.14, 2.6, 0.34, side * 1.1, 1.3, -d / 2); // door frame
-      cb(cx, -d / 2 - 0.15, 0, 1, 0.3, L / 2, 6); // thinner than the others so the glass isn't fenced off outside
-      box(g, ext, 0.6, 4.8, 0.4, side * (w / 2 + 0.3), 2.4, -d / 2 - 0.05); // corner pillar
-    }
-    box(g, wallCol, 2.2, 1.6, 0.3, 0, 3.4, -d / 2);
-    // outer walls sit just inside the collision boxes (which run 0.8 m out from the inner walls)
-    box(g, ext, w + 1.3, 2, 0.1, 0, 3.6, -d / 2 - 0.2); box(g, ext, w + 1.3, 4.8, 0.1, 0, 2.4, d / 2 + 0.6);
-    box(g, ext, 0.1, 4.8, d + 1.2, w / 2 + 0.6, 2.4, 0.3); box(g, ext, 0.1, 4.8, d + 1.2, -w / 2 - 0.6, 2.4, 0.3);
-    box(g, 0x4a4a4a, w + 1.6, 0.25, d + 1.6, 0, 4.85, 0.2); box(g, 0x8d8a84, w + 1.3, 3, d + 1.3, 0, -1.6, 0.2);
-    box(g, awn, 3.2, 0.12, 1.3, 0, 2.75, -d / 2 - 0.85); // awning over the door
-    sign(g, store.name.toUpperCase(), Math.min(w - 2, 9), 1.1, 0, 3.65, -d / 2 - 0.3, Math.PI, signBg, '#ffffff');
-    if (kind === 'rob') { const t = new THREE.Sprite(new THREE.SpriteMaterial({ map: ROB_TEX, transparent: true, opacity: 0.9 })); t.scale.set(1.1, 1.1, 1); t.position.set(0, 5.8, -d / 2); g.add(t); store.tag = t; } // faded while the till is empty (economy.js)
+    const W0 = Array.isArray(ST.wall) ? ST.wall : ST.wall.all, zi = -d / 2 + 0.15, front = (u0, u1, y0, y1) => F.sheet([u0, y0, zi], [u1 - u0, 0, 0], [0, y1 - y0, 0], W0[0], W0[1], 0.45, W0[2]);
+    if (ins) {
+      // the front: wall either side of the old shop window, which becomes a doorway between two glass side lights
+      const dx = ins.door, bay = ins.bay, a = dx - bay, b = dx + bay, frame = 0x2b2622, fz = -d / 2 - 0.1;
+      for (const [u0, u1] of [[-w / 2, a], [b, w / 2]]) if (u1 - u0 > 0.05) { F.box((u0 + u1) / 2, RH / 2, -d / 2 + 0.14, u1 - u0, RH, 0.27, W0[0], W0[1], { bevel: 0 }); front(u0, u1, 0.02, RH); cb((u0 + u1) / 2, -d / 2 - 0.15, 0, 1, 0.3, (u1 - u0) / 2, 6); }
+      F.box(dx, (RH + 2.9) / 2, -d / 2 + 0.14, b - a, RH - 2.9, 0.27, W0[0], W0[1], { bevel: 0 }); front(a, b, 2.9, RH); // over the doorway and lights (the model's transom shows outside)
+      for (const side of [-1, 1]) {
+        const l0 = dx + side * 0.62, l1 = dx + side * bay, lc = (l0 + l1) / 2, lw = Math.abs(l1 - l0);
+        if (lw > 0.1) { F.box(lc, 0.25, fz, lw - 0.06, 0.5, 0.12, 'wood', frame); F.pane(lc, 1.7, fz, lw - 0.06, 2.4); cb(lc, fz, 0, 1, 0.12, lw / 2, 6); }
+        F.box(l0, 1.45, fz, 0.1, 2.9, 0.16, 'wood', frame).box(l1 - side * 0.05, 1.45, fz, 0.1, 2.9, 0.16, 'wood', frame); // door posts, end posts
+      }
+      F.box(dx, 2.36, fz + 0.005, 2 * bay - 0.12, 0.12, 0.13, 'wood', frame).pane(dx, 2.66, fz, 1.14, 0.48); // header, the glass over the door
+      const lintel = makeBox(wx(dx, fz), wz(dx, fz), sn, cs, 0.15, 0.7, y + 2.3, 3); lintel.high = true; boxes.push(lintel); // (stops the camera, not your head)
+      glassDoor(F, dx - 0.55, fz + 0.11, -Math.PI / 2, 1.0, 2.26); fs.mat(F, dx, -d / 2 + 0.75, 1.3, 0.9);
+    } else if (under) {
+      wall(0, -d / 2 - 0.4, 0, 1, w);
+      F.at(0, zi, 0, () => { // the door you came in by: a pair of steel and glass doors, the exit sign
+        F.box(0, 1.24, 0.03, 2.3, 2.48, 0.06, 'powder', 0x24272b).box(0, 1.16, 0.05, 0.03, 2.3, 0.07, 'powder', 0x101214); for (const s of [-1, 1]) { F.box(s * 0.54, 1.16, 0.065, 0.96, 2.26, 0.04, 'powder', cas ? 0x7a5a1a : 0x4d545b).print(s * 0.54, 1.45, 0.092, 0.6, 1.3, 'white', 0x243038); F.cyl(s * 0.12, 1.1, 0.14, 0.013, 0.7, 'steel', null, { seg: 8 }); for (const yy of [0.8, 1.4]) F.box(s * 0.12, yy, 0.115, 0.02, 0.02, 0.05, 'steel', null, { bevel: 0 }); }
+        F.glowBox(0, 2.72, 0.05, 0.62, 0.26, 0.07, 0xffffff, 'exit');
+      });
+      if (!cas) fs.mat(F, 0, -d / 2 + 0.85, 2, 1.1);
+    } else storefront1(F, g, store, kind, w, d, front, cb);
+    if (!cas && !biz && kind !== 'bar') { const nx = Math.max(2, Math.round(w / 3.8)), nz = Math.max(2, Math.round(d / 3.6)); for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const lx = -w / 2 + ((i + 0.5) * w) / nx, lz = -d / 2 + ((k + 0.5) * d) / nz; if (kind === 'clothes' || kind === 'cologne') F.spot(lx, RH, lz, 0xfff0dc, 0.9).spot(lx + 0.5, RH, lz, 0xfff0dc, 0.5); else F.troffer(lx, RH, lz, 1.2, 0.6, kind === 'guns' ? 0xffefd4 : 0xfaf8f2, 1); } }
   }
-  }
-  // ceiling lights (bars hang dim pendants, the casino chandeliers)
-  if (bare && kind === 'casino') box(g, 0, w, 0.02, d, 0, 0.012, 0, shared().carpet); // (the hall's own floor is bare stone under the tables)
-  if (kind !== 'bar' && kind !== 'casino' && kind !== 'biz') for (let i = -1; i <= 1; i++) box(g, 0, w * 0.25, 0.08, 0.5, i * w * 0.3, CH - 0.15, 0, basic(0xfffbe8)); // (a business lights itself: biz.js)
+  if (bare && cas) box(g, 0, w, 0.02, d, 0, 0.012, 0, shared().carpet); // (the hall's own floor is bare stone under the tables)
   // spots: where E does something (venues.js); seats: where the bar's regulars sit or stand (venues.js spawns them)
   // (lh: which way you face there, in room terms: venues.js turns you to the table or the machine)
   const spots = [], seats = [], spot = (lx, lz, r, act, lh) => spots.push({ x: wx(lx, lz), z: wz(lx, lz), r, act, h: lh === undefined ? undefined : rot + lh }), seat = (lx, lz, h, pose) => seats.push({ x: wx(lx, lz), z: wz(lx, lz), h: rot + h, pose });
@@ -195,36 +302,21 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   let clerk = null, counter = null;
   if (kind === 'rob' || kind === 'guns' || kind === 'clothes' || kind === 'furniture' || kind === 'cologne') {
     // counter across the back with the clerk behind it
-    box(g, kind === 'guns' ? 0x4e342e : kind === 'cologne' ? 0x111015 : 0x8d6e63, w * 0.45, 1.05, 0.8, w * 0.18, 0.52, d / 2 - 2.6);
-    box(g, 0x212121, 0.5, 0.35, 0.4, w * 0.22, 1.22, d / 2 - 2.6); // register
-    cb(w * 0.18, d / 2 - 2.6, 0, 1, 0.45, w * 0.23, 2.1);
+    const cxx = w * 0.18, cL = w * 0.45, cz = d / 2 - 2.6, back = d / 2 - 0.15, sub = store.sub, S = (x, z, ry, fn) => I.at(x, z, ry, fn);
+    S(cxx, cz, Math.PI, () => {
+      if (kind === 'rob' && sub !== 'jewel' && sub !== 'pawn') fs.storeCounter(I, cL, rnd, { liquor: sub === 'liquor' });
+      else if (kind === 'guns' || sub === 'pawn') { fs.gunCase(I, cL, { off: 2 }); fs.till(I, cL / 2 - 0.5, 1.055, 0); I.at(-cL / 2 + 0.7, 0.05, 0, () => { fs.row(I, -0.4, 0.4, 1.055, 0.1, 'ammo', rnd, { clear: 0.3 }); I.box(0.85, 1.058, 0.1, 0.6, 0.008, 0.36, 'rubber', 0x1f3a28); }); }
+      else { const lux = kind === 'cologne' || sub === 'jewel'; fs.counter(I, cL, lux ? { front: ['marbleDark', null], top: ['steel', 0xd9b45a], panel: ['wood', 0x15100d] } : { front: ['wood', 0xe9e0d2], top: ['marble', null], panel: ['planks', 0xc9a478] }); fs.till(I, cL / 2 - 0.7, 1.055, 0); if (!lux) { fs.pile(I, -cL / 2 + 0.6, 1.055, 0, 4, 0xe3d9c6); I.box(0.2, 1.17, 0.05, 0.26, 0.24, 0.13, 'fabric', 0xd9c9a4, { bevel: 0.01 }); } }
+    });
+    cb(cxx, cz, 0, 1, 0.45, w * 0.23, 2.1);
     clerk = person([0xe0ac69, kind === 'guns' ? 0x4e342e : kind === 'cologne' ? 0x111111 : kind === 'clothes' ? 0xad1457 : kind === 'furniture' ? 0x2b4a6b : 0xc62828, 0x263238, 0x3b2314, 8 | 64], w * 0.18, d / 2 - 1.7, Math.PI, 'stand');
     counter = { x: wx(w * 0.18, d / 2 - 3.4), z: wz(w * 0.18, d / 2 - 3.4), seg: [w * 0.18 - w * 0.225 + 0.3, w * 0.18 + w * 0.225 - 0.3, d / 2 - 3.45] }; // seg: [x0, x1, z] the line you stand on along its front
+    if (kind === 'rob' && !(sub === 'jewel' || sub === 'pawn')) robShop(I, store, w, d, rnd, S, solid, cxx, cL, back, person, sign, g);
+    else if (kind === 'rob') pawnShop(I, store, w, d, rnd, S, solid, cxx, cL, back, sub);
+    else if (kind === 'guns') gunShop(I, store, w, d, rnd, S, solid, cxx, cL, back, sign, g);
+    else if (kind === 'clothes') clothesShop(I, store, w, d, rnd, S, solid, cxx, cL, back, sign, g, person);
   }
-  if (kind === 'rob' && !(store.sub === 'jewel' || store.sub === 'pawn')) { // (a jewellery store or pawn shop: robbery.js fits its own cases)
-    // shelves of snacks, a drinks cooler down the side
-    for (let r = 0; r < 3; r++) {
-      const sx = -w / 2 + 3 + r * 2.6;
-      box(g, 0xcfd8dc, 0.8, 1.7, d * 0.5, sx, 0.85, -0.5);
-      for (let k = 0; k < 6; k++) box(g, [0xe53935, 0xffb300, 0x43a047, 0x1e88e5, 0x8e24aa, 0xff7043][(k + r) % 6], 0.82, 0.22, d * 0.5 / 6 - 0.1, sx, 0.4 + (k % 3) * 0.5, -0.5 - d * 0.25 + (k + 0.5) * (d * 0.5 / 6));
-      cb(sx, -0.5, 1, 0, 0.45, d * 0.25, 3);
-    }
-    box(g, 0xb0bec5, 0.8, 2.2, d * 0.7, w / 2 - 0.6, 1.1, -0.5); box(g, 0x81d4fa, 0.05, 1.8, d * 0.68, w / 2 - 1.01, 1.2, -0.5, COOLER);
-    sign(g, store.name.toUpperCase(), 6, 0.8, w * 0.18, 3.3, d / 2 - 0.2, Math.PI, '#c62828', '#ffffff');
-    for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) person(randomLook(), -w / 2 + 4.3 + i * 2.6, -1 + Math.random() * 2, Math.random() * 6, 'browse');
-  } else if (kind === 'guns') {
-    // the gun wall
-    for (let i = 0; i < 9; i++) { box(g, 0x212121, 1.1, 0.14, 0.12, -w / 2 + 2 + i * 1.5, 2 + (i % 3) * 0.5, d / 2 - 0.3); box(g, 0x3e2723, 0.18, 0.2, 0.12, -w / 2 + 1.6 + i * 1.5, 1.92 + (i % 3) * 0.5, d / 2 - 0.3); }
-    box(g, 0x6d4c41, w * 0.3, 1, 0.8, -w * 0.25, 0.5, -1); cb(-w * 0.25, -1, 0, 1, 0.45, w * 0.15, 2);
-    for (let i = 0; i < 4; i++) box(g, 0x8bc34a, 0.3, 0.3, 0.5, -w * 0.25 - 1.5 + i, 1.15, -1); // ammo boxes
-    sign(g, 'ARNETT ARMS', 6, 0.9, 0, 3.4, d / 2 - 0.2, Math.PI, '#b71c1c', '#ffffff');
-  } else if (kind === 'clothes') {
-    const RX = [-6.6, -3.6, 3.6, 6.6]; // racks either side of an aisle from the door to the counter
-    for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) box(g, [0xe53935, 0x1e88e5, 0xfdd835, 0x43a047, 0x212121, 0xffffff, 0x8e24aa][(r + k) % 7], 0.3, 0.9, 0.5, RX[r], 1.3, -d / 2 + 3 + k * 0.6);
-    for (let r = 0; r < 4; r++) { box(g, 0x9e9e9e, 0.05, 0.05, 4, RX[r], 1.85, -d / 2 + 4.5); cb(RX[r], -d / 2 + 4.5, 1, 0, 0.3, 2, 2); }
-    box(g, 0xb0bec5, 1.4, 2.4, 0.05, w / 2 - 0.3, 1.3, 1, MIRROR); // mirror
-    sign(g, store.name.toUpperCase(), 7, 0.9, 0, 3.4, d / 2 - 0.2, Math.PI, '#ad1457', '#ffffff');
-    person(randomLook(), -w / 2 + 4.5, -d / 2 + 5, 1, 'browse');
+  if (kind === 'rob' || kind === 'guns' || kind === 'clothes') { /* (fitted above) */
   } else if (kind === 'cologne') { // Eau Bro: lit wall shelves of cologne all round, glass display tables down the middle, gold trim
     const sh = shared(), bottles = [], caps = [], COLS = [0xd4a017, 0x1565c0, 0x2e7d32, 0xb71c1c, 0x6a1b9a, 0x37474f, 0xf5f5f5, 0xff8f00, 0x00838f, 0x111111];
     const shelf = (x0, z0, ux, uz, len, nx, nz) => { // a lit wall unit: back panel against the wall, four shelves of bottles out from it (n: into the room)
@@ -255,53 +347,30 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     const f = fitBar(g, store, w, d, ins, CH, cb, spot, seat, person);
     clerk = f.clerk; counter = { x: wx(f.cx, f.cz), z: wz(f.cx, f.cz) };
   } else if (kind === 'bar') {
-    const sh = shared(), W2 = w / 2, D2 = d / 2, bx = W2 - 2.6;
-    // the bar: a long counter down the right side, bottles on the back bar, the bartender between them
-    box(g, 0, 0.8, 1.05, 8, bx, 0.52, 1, sh.wood); box(g, 0x1c110b, 1.1, 0.08, 8.2, bx, 1.08, 1); box(g, 0, 0.06, 0.06, 8, bx - 0.5, 0.25, 1, sh.gold); // counter, top, brass foot rail
-    for (let i = 0; i < 3; i++) box(g, 0, 0.08, 0.45, 0.08, bx + 0.1, 1.33, -1 + i * 0.25, sh.chrome); // beer taps
-    cb(bx, 1, 1, 0, 0.55, 4.1, 2.1);
-    box(g, 0x2a1a12, 0.5, 2.6, 8, W2 - 0.3, 1.3, 1); cb(W2 - 0.3, 1, 1, 0, 0.3, 4, 3);
-    const bottles = [];
-    for (let k = 0; k < 3; k++) { box(g, 0x5d4037, 0.55, 0.05, 7.98, W2 - 0.35, 1.15 + k * 0.55, 1); for (let i = 0; i < 16; i++) bottles.push([W2 - 0.4, 1.33 + k * 0.55, -2.7 + i * 0.49, 0, [0x2e7d32, 0x8d5524, 0xd7ccc8, 0x1565c0, 0xb71c1c, 0xffb300][(i * 7 + k) % 6]]); }
-    inst(g, sh.bottle, sh.glow, bottles);
-    sign(g, store.name.toUpperCase(), 5, 0.75, W2 - 0.17, 3.3, 1, -Math.PI / 2, '#14110f', '#ffb74d');
+    const W2 = w / 2, D2 = d / 2, bx = W2 - 2.6;
+    // the bar: a long counter down the right side, the lit back bar, the bartender between them
+    I.at(bx, 1, -Math.PI / 2, () => fs.barCounter(I, 8, { tx: 2 })); cb(bx, 1, 1, 0, 0.55, 4.1, 2.1);
+    I.at(W2 - 0.15, 1, -Math.PI / 2, () => fs.backBar(I, 8, rnd)); cb(W2 - 0.3, 1, 1, 0, 0.3, 4, 3);
     clerk = person([0xc68642, 0x212121, 0x263238, 0x1b1b1b, 8 | 64], W2 - 1.4, 1, -Math.PI / 2, 'stand');
     counter = { x: wx(bx - 1, 1), z: wz(bx - 1, 1) };
     spot(bx - 1, 1, 1.7, 'drinks');
-    // stools, with regulars standing at them
-    const stoolZ = [-2.4, -1.2, 3.2, 4.4];
-    inst(g, sh.seat, sh.red, stoolZ.map((z) => [bx - 0.85, 0.76, z])); inst(g, sh.pole, sh.chrome, stoolZ.map((z) => [bx - 0.85, 0.36, z]));
-    for (const z of stoolZ) seat(bx - 1.2, z, Math.PI / 2, 'coffee');
+    for (const z of [-2.4, -1.2, 3.2, 4.4]) { fs.stool(I, bx - 0.92, z); seat(bx - 1.2, z, Math.PI / 2, 'coffee'); } // stools, with regulars standing at them
+    for (const z of [-2.0, 0.2, 3.7]) fs.beerGlass(I, bx - 0.2, 1.12, z, 1);
     // two booths along the left wall
-    for (const zc of [-2.2, 2.6]) {
-      box(g, 0x4a2a1c, 1.0, 0.06, 0.9, -W2 + 1.3, 0.75, zc); box(g, 0x222222, 0.12, 0.72, 0.12, -W2 + 1.3, 0.37, zc);
-      for (const sd of [-1, 1]) { box(g, 0, 1.8, 0.45, 0.6, -W2 + 1.0, 0.22, zc + sd * 1.0, sh.red); box(g, 0, 1.8, 1.2, 0.15, -W2 + 1.0, 0.75, zc + sd * 1.35, sh.red); }
-      cb(-W2 + 1.1, zc, 1, 0, 1.0, 1.45, 1.4);
-      seat(-W2 + 1.2, zc - 1.0, 0, 'sit'); seat(-W2 + 1.2, zc + 1.0, Math.PI, 'sit');
-      box(g, 0, 0.3, 0.25, 0.3, -W2 + 1.3, 3.75, zc, basic(0xffb060)); // pendant
-    }
-    // pool table under its lamp
-    const px = -1.8, pz = 1.2;
-    box(g, 0, 1.45, 0.16, 2.6, px, 0.76, pz, sh.wood); box(g, 0, 1.2, 0.04, 2.3, px, 0.85, pz, sh.felt);
-    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(g, 0, 0.14, 0.7, 0.14, px + a * 0.6, 0.35, pz + b * 1.15, sh.wood);
-    inst(g, sh.ball, sh.glow, [0xffffff, 0xffd600, 0x1565c0, 0xc62828, 0x6a1b9a, 0xff6d00, 0x2e7d32, 0x111111].map((c, i) => [px - 0.3 + (i % 3) * 0.2, 0.92, pz - 0.6 + Math.floor(i / 3) * 0.45 + (i ? 0.5 : -0.3), 0, c]));
-    box(g, 0x2e5d32, 1.1, 0.15, 0.4, px, 3.2, pz); box(g, 0, 1.0, 0.03, 0.34, px, 3.12, pz, basic(0xffcf80));
-    cb(px, pz, 1, 0, 0.75, 1.3, 1);
-    spot(px, pz, 2.2, 'pool');
-    seat(px + 1.7, pz + 1.9, -2.4, 'chat'); seat(px - 1.6, pz - 2.1, 0.6, 'chat');
-    // dartboard on the back wall with the throw line on the floor
-    const dart = new THREE.Mesh(sh.disc, sh.board); dart.scale.setScalar(0.24); dart.position.set(-4.2, 1.73, D2 - 0.12); dart.rotation.y = Math.PI; g.add(dart);
-    box(g, 0x1c110b, 0.75, 0.75, 0.06, -4.2, 1.73, D2 - 0.07); box(g, 0, 0.8, 0.01, 0.05, -4.2, 0.01, D2 - 2.37, basic(0xeeeeee));
-    spot(-4.2, D2 - 2.6, 1.5, 'darts');
-    seat(-2.6, D2 - 1.2, Math.PI + 0.6, 'chat');
-    // jukebox in the back corner
-    box(g, 0x5d2f1a, 0.9, 1.5, 0.6, -W2 + 2.6, 0.75, D2 - 0.45); box(g, 0, 0.7, 0.9, 0.02, -W2 + 2.6, 0.95, D2 - 0.76, basic(0xff7a2a)); box(g, 0, 0.8, 0.08, 0.03, -W2 + 2.6, 1.45, D2 - 0.77, basic(0x40c4ff));
-    cb(-W2 + 2.6, D2 - 0.45, 1, 0, 0.5, 0.35, 1.6);
-    // neon beer signs: back wall, left wall, over the back bar, and OPEN in the window
+    for (const zc of [-2.2, 2.6]) { I.at(-W2 + 0.16, zc, 0, () => fs.booth(I, 1.8)); cb(-W2 + 1.1, zc, 1, 0, 1.0, 1.45, 1.4); seat(-W2 + 1.2, zc - 1.0, 0, 'sit'); seat(-W2 + 1.2, zc + 1.0, Math.PI, 'sit'); I.pendant(-W2 + 1.2, RH, zc, 1.75, 0x7a1a1a, 0.24, 0xffb870, 1.3); fs.poster(I, -W2 + 0.17, 2.1, zc, zc < 0 ? 'po:beer1' : 'po:beer2', 0.72, 0.72, Math.PI / 2, 0x3a1f12); }
+    const px = -1.8, pz = 1.2; fs.poolTable(I, px, pz); fs.poolLamp(I, px, pz, RH); cb(px, pz, 1, 0, 0.75, 1.3, 1);
+    spot(px, pz, 2.2, 'pool'); seat(px + 1.7, pz + 1.9, -2.4, 'chat'); seat(px - 1.6, pz - 2.1, 0.6, 'chat');
+    dartBoard(I, -4.2, D2 - 0.15, D2 - 2.37); spot(-4.2, D2 - 2.6, 1.5, 'darts'); seat(-2.6, D2 - 1.2, Math.PI + 0.6, 'chat');
+    fs.jukebox(I, -W2 + 2.6, D2 - 0.45, Math.PI); cb(-W2 + 2.6, D2 - 0.45, 1, 0, 0.5, 0.35, 1.6);
+    cueRack(I, -1.2, D2 - 0.15); fs.tv(I, 2.9, 2.75, D2 - 0.15, Math.PI, 1.5, 'tv:game'); fs.tv(I, -W2 + 0.15, 2.95, 0.2, Math.PI / 2, 1.3, 'tv:news'); restDoor(I, 4.3, D2 - 0.15);
+    for (const [cx, cz2, tz] of [[1.6, -3.7, 0]]) { void tz; fs.roundTable(I, cx, cz2, 0.4, 1.05); cb(cx, cz2, 1, 0, 0.4, 0.4, 2.05); fs.beerGlass(I, cx + 0.12, 1.05, cz2 + 0.05, 1); }
+    // neon beer signs: back wall, over the back bar, and OPEN in the window
     const pickN = NEONS.slice().sort(() => Math.random() - 0.5);
-    neon(g, pickN[0][0], pickN[0][1], 2.4, 0.6, 2.6, D2 - 0.16, Math.PI); neon(g, pickN[1][0], pickN[1][1], 2.2, -W2 + 0.16, 2.6, 0.2, Math.PI / 2); neon(g, pickN[2][0], pickN[2][1], 2.6, W2 - 0.16, 2.95, -2.6, -Math.PI / 2);
-    neon(g, 'OPEN', '#ff2a2a', 1.4, -4, 2.1, -D2 + 0.12, Math.PI);
-    for (let i = 0; i < 3; i++) box(g, 0, 0.3, 0.25, 0.3, bx - 0.4, 3.75, -1.5 + i * 2.5, basic(0xffb060)); // pendants over the counter
+    sign(g, store.name.toUpperCase(), 4.6, 0.6, W2 - 0.17, 3.45, 1, -Math.PI / 2, '#14110f', '#ffb74d');
+    neon(g, pickN[0][0], pickN[0][1], 2.4, 0.6, 2.6, D2 - 0.17, Math.PI); neon(g, pickN[2][0], pickN[2][1], 2.2, W2 - 0.17, 2.75, -4.2, -Math.PI / 2);
+    neon(g, 'OPEN', '#ff2a2a', 1.4, -4, 2.1, under ? -D2 + 0.17 : -D2 + 0.12, under ? 0 : Math.PI);
+    for (let i = 0; i < 4; i++) I.pendant(bx - 0.35, RH, -1.9 + i * 1.95, 2.15, 0x1f5a34, 0.17, 0xffc478, 1.1); // pendants over the counter
+    for (const [lx, lz] of [[-4.6, -4.2], [0.6, -3.6], [-4.4, 4.2], [1, 4.2]]) I.spot(lx, RH, lz, 0xffb870, 0.8);
   } else if (kind === 'casino') {
     const sh = shared(), W2 = w / 2, D2 = d / 2;
     // chandeliers: gold rings of glowing bulbs (no extra lights: the one pooled shop light does the lighting)
@@ -461,12 +530,14 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     ({ clerk = null, counter = null, cars = null } = store.fit({ g, box, cb, sign, basic, person, spot, wx, wz, w, d, CH }) || {});
     if (cars?.length) fx = { beams: [], car: null, turn: null, cars }; // (show cars: the crew hangout's garage floor, freed in drop)
   }
+  const LG = { amb: ST.amb ?? 0.5, gain: ST.gain ?? 1 }; I.room = F.room; const inn = bare && !I.b.parts.length ? [] : I.done(g, LG); if (!bare) F.done(g, LG);
   const owner = `shop_${Math.round(x)}_${Math.round(y)}_${Math.round(z)}`;
   addBoxes(owner, boxes);
   // the shell, shelves, counter and trim: one mesh per material (city/kit.js); what moves or is swapped stays its own
   g.name = 'shop:' + kind;
+  for (const m of inn) m.userData.inn = true; const near = [...inn]; // (updateRoom hides these when you're well away)
   mergeStatic(g, { keep: [spin, store.tag, fx?.turn, fx?.car, ...(fx?.beams || []).map((b) => b.m)] });
-  return { kind, store, group: g, owner, x, y, z, w, d, cs, sn, clerk, people, counter, spots, seats, spin, fx, under, exit: under ? { x: wx(0, -d / 2 + 1.4), z: wz(0, -d / 2 + 1.4) } : null, ly: ins ? CH - 0.4 : undefined };
+  return { kind, store, group: g, ly: cas || biz ? undefined : 2.7, near: under || bare ? null : near, owner, x, y, z, w, d, cs, sn, clerk, people, counter, spots, seats, spin, fx, under, exit: under ? { x: wx(0, -d / 2 + 1.4), z: wz(0, -d / 2 + 1.4) } : null, ly: ins ? CH - 0.4 : undefined };
 }
 // A bar fitted to a real building's room (from a 6 m wide shotgun bar to a wide corner tavern), the doorway at local x
 // ins.door on the -z wall: the counter and back bar down the right (+x) wall from just inside the door, the bartender and
@@ -658,13 +729,14 @@ export function updateRoom(dt, me, threat) {
   // the shop light follows the shop you're in, or the nearest one when you're outside
   let lit = room, ld = 40;
   if (!lit) for (const set of [built, halls]) for (const R of set) { if (set === halls && !R.shop) continue; const d = Math.hypot(R.x - px, R.z - pz); if (d < ld) { ld = d; lit = R; } }
-  if (lit) { light.position.set(lit.lx ?? lit.x, lit.y + (lit.ly ?? 3.8), lit.lz ?? lit.z); light.color.setHex(lit.light?.[0] ?? (lit.kind === 'casino' ? 0xffc27a : lit.kind === 'bar' ? 0xff9a4a : 0xfff4e0)); }
-  light.intensity = !lit ? 0 : lit.light ? lit.light[1] : lit.kind === 'casino' ? 30 : lit.kind === 'bar' ? 7 : 12;
+  if (lit) { light.position.set(lit.lx ?? lit.x, lit.y + (lit.ly ?? 3.8), lit.lz ?? lit.z); light.color.setHex(lit.light?.[0] ?? (lit.kind === 'casino' ? 0xffc27a : lit.kind === 'bar' ? 0xffc48a : 0xfff4e0)); }
+  light.intensity = !lit ? 0 : lit.light ? lit.light[1] : lit.kind === 'casino' ? 30 : lit.kind === 'bar' ? 9 : 12;
   if (fill && !room) { light.position.set(fill.x, fill.y, fill.z); light.color.setHex(fill.c); light.intensity = fill.i; } // (a story scene's own lamp)
   if (room?.spin) room.spin.rotation.z += dt * 1.6;
   // sound.js: the street over a room under it isn't heard down there (and the room isn't heard up on the street)
   if (room !== audioRoom) { audioRoom = room; audioStreet = room ? W.groundHeight(room.x, room.z) : 0; }
   setAudioRoom(room, audioStreet);
+  for (const R of built) if (R.near) { const v = R === room || Math.hypot(R.x - px, R.z - pz) < 55; if (R.shown !== v) { R.shown = v; for (const m of R.near) m.visible = v; } }
   const act = new Set(built); if (room?.under || room?.hall) act.add(room);
   for (const R of halls) if (R.shop && Math.hypot(R.x - px, R.z - pz) < 60) act.add(R); // (the walk-in shops in region models)
   for (const R of act) {
