@@ -626,7 +626,7 @@ const CSS = `
 #phone .row.thr.hasAv + .row.thr.hasAv::before { left: 60px; }
 #phone .row.thr b { font-weight: 600; }
 #phone .row.thr small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13px; }
-#phone .row.thr em { color: var(--lab2); font-size: 12.5px; margin-top: 1px; }
+#phone .row.thr em { position: absolute; top: 9px; right: 29px; color: var(--lab2); font-size: 12.5px; margin-top: 1px; } #phone .row.thr .chev { position: absolute; top: 9px; right: 10px; } #phone .row.thr b { padding-right: 84px; }
 #phone .row.thr.unread em { color: var(--blue); }
 #phone .row.thr.unread small { color: rgba(255,255,255,.85); }
 #phone .row.alrt { align-items: flex-start; }
@@ -732,7 +732,7 @@ const CSS = `
 #phone .note { position: absolute; z-index: 4; left: 10px; right: 10px; bottom: 20px; padding: 9px 12px; border-radius: 14px; font-size: 13px; font-weight: 500; background: rgba(44,44,46,.94); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.45); animation: phBub .2s ease-out both; }
 #phone .note[hidden] { display: none; }
 /* small windows and phone-width screens */
-@media (max-height: 700px) { #phone .lt { font-size: 23px; } #phone .wdg { padding: 7px 10px; border-radius: 16px; } #phone .wdg.now { padding: 8px 12px 9px; } #phone .wdg .w-tm { font-size: 34px; } #phone .wdg.sm { min-height: 54px; } #phone .wds { gap: 7px; } #phone .apps { margin-top: 6px; gap: 9px 4px; } #phone .row { min-height: 40px; padding: 6px 11px; } }
+@media (max-height: 700px) { #phone .lt { font-size: 23px; } #phone .wdg { padding: 7px 10px; border-radius: 16px; } #phone .wdg.now { padding: 8px 12px 9px; } #phone .wdg .w-tm { font-size: 30px; } #phone .wdg .w-wx .w-deg { font-size: 20px; } #phone .bar .isl { width: 50px; } #phone .wdg.sm { min-height: 54px; } #phone .wds { gap: 7px; } #phone .apps { margin-top: 6px; gap: 9px 4px; } #phone .row { min-height: 40px; padding: 6px 11px; } }
 @media (max-width: 520px) { #phone { right: 12px; } }
 /* the text alert in the feed: an iOS-style notification banner */
 #feed li.phCard { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 9px 12px; border-radius: 16px; background: rgba(30,30,32,.86); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.12); font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Figtree', sans-serif; }
@@ -873,7 +873,7 @@ function tickHome() {
   const p = ctx.player(), w = WX[sky.weather] ? sky.weather : 'clear', night = sky.hour >= 20.5 || sky.hour < 6;
   put('.wdg .w-tm', clockShort()); put('.wdg .w-pl', (p && W.areaAt(p.x, p.z)[0]) || 'Quad Cities');
   put('.wdg .w-deg', `${w === 'clear' && night ? '🌙' : WX[w][0]} ${temp(net.now(), sky.hour, w)}°`); put('.wdg .w-cond', WX[w][1]);
-  put('.wdg .w-ch', money(eco.cash)); put('.wdg .w-bk', money(eco.bank));
+  put('.wdg .w-ch', money(eco.cash)); put('.wdg .w-bk', Math.abs(eco.bank) >= 1e6 ? `$${(Math.floor(eco.bank / 1e4) / 100).toFixed(2)}M` : money(eco.bank));
 }
 function pickHome(top, i) { top.els[top.sel]?.classList.remove('sel'); top.sel = i; top.key = top.items[i].key; top.els[i].classList.add('sel'); homeSeen(top); }
 // (the grid scrolls on its own, the widgets and the dock stay put)
