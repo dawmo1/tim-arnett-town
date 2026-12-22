@@ -172,7 +172,7 @@ export function dataPoints(t, junk, lights, boxes, SB, NB, trees, posts) {
   for (const p of pointsOf(t, 'sl')) { if (modelled(p)) continue; if (roadHit(p.x, p.z, (p.v || 14) >= 10 ? 2.8 : 5)) continue; const y = terrainHeight(p.x, p.z), hh = p.v || 14, r = hh >= 10 ? 2.8 : 5; lathe(SB, p.x, y, p.z, [[r, -0.5], [r, hh], [r * 0.7, hh + r * 0.35], [0.01, hh + r * 0.55]], lin(hh >= 10 ? 0xcfcabd : 0xd9dbdc)); boxes.push(makeBox(p.x, p.z, 1, 0, r, r, y - 1, hh)); }
   for (const p of pointsOf(t, 'wt')) if (!modelled(p) && !roadHit(p.x, p.z, 1.8)) waterTower(t, SB, NB, boxes, p.x, p.z, p.v || 38, (townAt?.(p.x, p.z)?.name || t.st?.town?.name || ''));
   for (const p of pointsOf(t, 'ch')) {
-    if (modelled(p)) continue;
+    if (modelled(p) || airportMast(p.x, p.z)) continue;
     if (DIVING.some(([x, z]) => Math.abs(p.x - x) < 1.5 && Math.abs(p.z - z) < 1.5)) { divingTower(SB, boxes, p.x, p.z); continue; }
     if (roadHit(p.x, p.z, 1.4)) continue; const y = terrainHeight(p.x, p.z), hh = p.v || 30; lathe(SB, p.x, y, p.z, [[1.4, -0.5], [0.8, hh], [0.01, hh]], lin(hh > 60 ? 0xc8442f : 0x8a4a3a), 8); boxes.push(makeBox(p.x, p.z, 1, 0, 1.2, 1.2, y - 1, hh)); }
   // OSM tree rows (windbreaks along farm fields, rows along drives)
@@ -184,6 +184,8 @@ export function dataPoints(t, junk, lights, boxes, SB, NB, trees, posts) {
 // tower in 'ch', drawn as a 30 m mast), so they're listed by position until the next map rebuild skips them:
 // the John & Carla Edwards Aquatic Center's diving tower (OSM node 13830088487), Geneseo
 const DIVING = [[35803.6, 8031.1]];
+// (and the airport's parking lot and apron lights, man_made=mast: src/airport/ground.js puts its own there)
+const airportMast = (x, z) => x > 5400 && x < 6400 && z > 7350 && z < 8060;
 // a pool diving platform: two steel legs, a 1.6 x 3 m deck at 5 m with rails, a ladder at the back
 function divingTower(SB, boxes, x, z) {
   const y = terrainHeight(x, z), top = 5, steel = lin(0xd8dcdf), blue = lin(0x2f6fb3);

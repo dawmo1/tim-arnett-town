@@ -274,12 +274,17 @@ function stockStations() {
 }
 // The next unit for suspect p (pre 'c' cruiser, 's' SWAT van): a parked cruiser at the nearest station,
 // else a fresh car pulling out of that station. Response time is the drive over.
+export const posts = { fn: null }; // the airport's own cars (airport/security.js): [[x, z]...] inside its fence for a call out there
 const FAR_STATION = 900; // beyond this the unit is already on its way when it comes into the world (see below)
 function dispatch(pre, p, cx, cz) {
   if (!room(cx, cz)) return null;
   const all = byDist(cx, cz), near = all.filter(([d]) => d < FAR_STATION);
   const laneFree = (q) => ![...cops.values()].some((o) => o.kind < 2 && Math.hypot(o.v.x - q.x, o.v.z - q.z) < 8);
   let busy = false;
+  if (pre === 'c') { // (inside the airport's fence: its police are in there already, streets or no streets)
+    const L = (posts.fn?.(cx, cz) || []).map(([x, z]) => [Math.hypot(x - cx, z - cz), x, z]).sort((a, b) => a[0] - b[0]).find(([, x, z]) => hiddenSpawn(x, z) && laneFree({ x, z }));
+    if (L) { const c = spawnCar(pre + nextId++ + 'u', L[1], L[2], Math.atan2(cx - L[1], cz - L[2]), 0, p.uid); c.aimT = 0; return c; }
+  }
   for (const [, s] of near) {
     // a parked cruiser takes the call, but only the one at the front of the line (nobody parked just ahead of it):
     // the others are boxed in nose to tail and would only shunt back and forth at the curb

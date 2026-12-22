@@ -5435,6 +5435,8 @@ const actCtx = { scene, me: () => me, room: () => interior.room,
   seat: actSeat };
 if (!STORY) { act.initActivities(actCtx); careers.initCareers(actCtx); }
 if (!STORY) airport.initAirport({ ...actCtx, camera, now: () => net.now(), night: () => weather.night, murk: () => Math.max(weather.rain || 0, weather.fog || 0) * 0.7, height: () => renderer.domElement.height,
+  tenant: () => property.owned().some((q) => q.id.startsWith('mli-hangar')) || garage.cars().some((c) => { const T = TYPES[c.ti]; return (T?.plane || T?.heli) && !c.dead && (c.out || garage.isWaiting(c.i)); }) || crewbiz.mineOf('dock')?.b === 'dock-qci', // (airport/security.js: who has business inside the fence)
+  armed: () => WEAPONS[me.weapon].kind === 'gun', report: (type) => report(type), alarm: (x, z) => cj.siren?.(x, z), chime: () => fx.soundDoorbell(), busyScene: () => story.busy(),
   knock: (x, y, z) => knockMe({ x, y, z }), hurt: (n, by) => damageMe(n, by), boomSound: (x, z, size) => fx.soundBoom(distCam(x, z), x, z, size), vehicles, stars: () => wanted.stars,
   clockAt: (d) => { const h = todAt(net.now() + adm.clockOff + d * 1000) * 24, m = Math.floor((h % 1) * 60), H = Math.floor(h); return `${H % 12 || 12}:${String(m).padStart(2, '0')}${H < 12 ? 'a' : 'p'}`; } });
 police.initPolice(scene, {

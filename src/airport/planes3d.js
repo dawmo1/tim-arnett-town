@@ -44,7 +44,7 @@ function logo(g, al, x, y, s, L) { // the tail badge, in a square s across
 }
 function paint(k, al) {
   const key = k + al; if (paints.has(key)) return paints.get(key);
-  const S = SPEC[k], L = LIVERY[al], sc = low ? 0.5 : 1, mk = () => { const c = document.createElement('canvas'); c.width = TW * sc; c.height = TH * sc; const g = c.getContext('2d'); g.scale(sc, sc); return [c, g]; };
+  const S = SPEC[k], L = LIVERY[al], sc = low ? 0.5 : 1.5, mk = () => { const c = document.createElement('canvas'); c.width = TW * sc; c.height = TH * sc; const g = c.getContext('2d'); g.scale(sc, sc); return [c, g]; };
   const [c, g] = mk(), [c2, e] = glows.has(k) ? [null, null] : mk(), len = S.nose - S.tail, X = (z) => ((z - S.tail) / len) * TW, W1 = TW / len; // (px a metre along)
   const VM = BAND / (Math.PI * S.R); // px a metre round
   if (e) { e.fillStyle = '#000'; e.fillRect(0, 0, TW, TH); }
@@ -64,8 +64,13 @@ function paint(k, al) {
     const door = (z, w, h, a = 72) => { g.strokeStyle = 'rgba(30,36,46,0.75)'; g.lineWidth = 1.6; g.beginPath(); g.roundRect(xx(z) - w * W1 / 2, Y(a) - h * VM * 0.42, w * W1, h * VM, 4); g.stroke(); g.fillStyle = '#20262e'; if (k !== 'c') g.fillRect(xx(z) - 1.6, Y(a) - h * VM * 0.2, 3.2, 5); };
     if (k === 'n') { door(S.door, 0.85, 1.85); door(-14.6, 0.8, 1.8); door(1.4, 0.55, 1.0, 74); if (side) { door(6.6, 1.8, 1.25, 122); door(-8.6, 1.8, 1.2, 122); } } else if (k === 'r') { door(S.door, 0.85, 1.8); if (side) door(-10.5, 1.2, 1.1, 88); } else if (k === 'c') { door(S.door, 0.8, 1.7, 78); if (!side) door(5.6, 2.6, 1.95, 78); door(-9.4, 0.7, 1.4, 78); } else door(S.door, 0.75, 1.6, 78);
     // the cockpit glass
-    const cz = S.nose - S.nl * (k === 'c' ? 0.5 : k === 'b' ? 0.62 : 0.42); g.fillStyle = '#10151b'; const cw = (k === 'b' ? 1.15 : k === 'n' ? 1.35 : 1.25);
-    for (const [z0, z1, a0, a1, d] of [[0.05, 0.62, 16, 50, 6], [-0.5, 0.02, 36, 62, 3], [-1.0, -0.55, 46, 66, 2]]) { g.beginPath(); g.moveTo(xx(cz + z0 * cw), Y(a0)); g.lineTo(xx(cz + z1 * cw), Y(a0 + d + 8)); g.lineTo(xx(cz + z1 * cw), Y(a1 + 4)); g.lineTo(xx(cz + z0 * cw), Y(a1)); g.closePath(); g.fill(); g.strokeStyle = '#aab1b8'; g.lineWidth = 1.4; g.stroke(); if (e) { e.fillStyle = '#6a5228'; e.fillRect(Math.min(xx(cz + z0 * cw), xx(cz + z1 * cw)), Y(a0 + d), Math.abs(xx(z1 * cw) - xx(z0 * cw)), Y(a1) - Y(a0 + d)); } }
+    { // (a band whose edges run level along the nose, wrapping over the top where the nose dips under them: a windscreen)
+      const f0 = (f) => [S.nose - S.nl * f, S.R * Math.pow(Math.max(1e-4, 1 - (1 - f) ** 2.1), k === 'c' ? 0.5 : 0.56), S.cy - S.R * (k === 'b' ? 0.34 : 0.3) * (1 - f) ** 1.6], yb = S.cy + S.R * (k === 'b' ? 0.2 : 0.26), yt = S.cy + S.R * (k === 'b' ? 0.66 : 0.68), an = (y, r, c) => Math.acos(Math.max(-1, Math.min(1, (y - c) / r))) * 180 / Math.PI;
+      let a0 = 0; while (a0 < 1 && f0(a0)[2] + f0(a0)[1] < yb + 0.07 * S.R) a0 += 0.004; const back = k === 'n' ? 2.35 : k === 'r' ? 1.9 : k === 'c' ? 1.9 : 1.7, a1 = a0 + back / S.nl, up = [], dn = [];
+      for (let i = 0; i <= 16; i++) { const q = i / 16, [z, r, c] = f0(a0 + (a1 - a0) * q), e = Math.max(0, (q - 0.8) / 0.2); up.push([xx(z), Y(Math.max(2, an(yt - e * e * 0.1 * S.R, r, c)))]); dn.push([xx(z), Y(an(yb + e * e * 0.2 * S.R, r, c))]); }
+      for (const [gg, col] of [[g, '#10151b'], [e, '#5a4522']]) if (gg) { gg.fillStyle = col; gg.beginPath(); [...up, ...dn.reverse()].forEach(([x, y], i) => (i ? gg.lineTo(x, y) : gg.moveTo(x, y))); gg.closePath(); gg.fill(); dn.reverse(); }
+      g.strokeStyle = L.body; g.lineWidth = 0.075 * W1; for (const i of k === 'b' ? [8] : [6, 11]) { g.beginPath(); g.moveTo(up[i][0], up[i][1] - 1); g.lineTo(dn[i][0], dn[i][1] + 1); g.stroke(); }
+    }
     // titles and the registration
     if (L.name) { const big = k === 'c' ? 1.05 : 0.95, fs = big * VM; g.fillStyle = al === 'AG' ? L.tail : al === 'GR' ? L.tail : al === 'CB' ? L.tail : '#12325f'; if (al === 'PP') g.fillStyle = L.tail; g.save(); g.translate(xx(k === 'c' ? -2.6 : S.door - 1.4), Y(k === 'c' ? 74 : 44)); g.textAlign = k === 'c' ? 'center' : side ? 'left' : 'right'; g.textBaseline = 'middle'; g.scale(W1 / VM, 1); g.font = `${al === 'AG' ? '900 italic' : al === 'CB' || al === 'GR' ? 'italic 700' : '800'} ${fs}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`; g.fillText(L.name, 0, 0); g.restore(); }
     g.save(); g.fillStyle = al === 'W2' ? '#c9a24a' : al === 'QJ' || al === 'PP' ? '#ffffff' : '#333'; g.translate(xx(S.tail + len * 0.2), Y(k === 'c' || k === 'b' ? 70 : 60)); g.scale(W1 / VM, 1); g.textAlign = 'center'; g.font = `600 ${0.42 * VM}px Arial`; g.fillText('N' + (100 + (LIST.indexOf(al) * 137 + k.charCodeAt(0) * 7) % 880) + al, 0, 0); g.restore();
@@ -135,7 +140,7 @@ export function planeGeo(k, lod) {
     B.push(loft([ring(0.84, -L), ring(0.8, -L + 0.4), ring(0.02, -L + 0.4)], 'dark', { flip: true })); B.push(loft([ring(0.6, -L + 0.3), ring(0.5, -L * 1.14), ring(0.3, -L * 1.16)], 'metal', { caps: true })); B.push(loft([ring(0.28, -L), ring(0.03, -L * 1.3)], 'metal'));
     fans.push([x, y, z - 0.75 * R]);
   };
-  const wheel = (g, x, y, z, r, w) => { g.push(at(cyl(r, r, w, lod ? 8 : 18, 'tyre'), x, y, z, 0, 0, Math.PI / 2)); if (!lod) g.push(at(cyl(r * 0.52, r * 0.52, w + 0.03, 12, 'metal'), x, y, z, 0, 0, Math.PI / 2)); };
+  const wheel = (g, x, y, z, r, w) => { g.push(at(cyl(r, r, w, lod ? 12 : 20, 'tyre'), x, y, z, 0, 0, Math.PI / 2)); if (!lod) g.push(at(cyl(r * 0.52, r * 0.52, w + 0.03, 12, 'metal'), x, y, z, 0, 0, Math.PI / 2)); };
   if (k === 'n') {
     B.push(...pair(F, [[0.9, 2.35, 6.9, 7.9, 0.95], [2.6, 2.5, 5.7, 6.6, 0.8], [6.4, 2.95, 3.4, 4.1, 0.5], [16.4, 3.95, -2.1, 1.7, 0.2], [17.0, 4.35, -2.7, 1.45, 0.14], [17.5, 5.9, -4.0, 0.7, 0.08]], 'wing'));
     B.push(loft([[7.4, 0.25], [6.4, 0.95], [3, 1.15], [-2.4, 1.15], [-4.6, 0.7], [-5.8, 0.1]].map(([z, r]) => Array.from({ length: es + 1 }, (_, i) => { const a = (i / es) * Math.PI * 2; return V(Math.sin(a) * (r * 1.75), 2.12 + Math.cos(a) * r * 0.72, z); })), 'belly'));

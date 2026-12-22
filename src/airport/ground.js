@@ -82,13 +82,13 @@ function mast(s, A, [x, z]) { const y = G(x, z), H = 19; s.cyl(x, y + H / 2, z, 
 
 // ---------- the gates: a booth, a pair of arms, a sign. h: the way in ----------
 export const GATES = [
-  { id: 'gA', x: 5780.6, z: 7581.7, h: 2.5, w: 7 }, { id: 'gB', x: 6191, z: 7832.4, h: -2.2, w: 7 }, { id: 'gC', x: 6735.9, z: 7978.2, h: 0.2, w: 7 }, { id: 'gD', x: 6161.2, z: 8940.4, h: PI, w: 7 }, { id: 'gE', x: 5113, z: 7768.4, h: 0.8, w: 7 },
+  { id: 'gA', x: 5780.6, z: 7581.7, h: 2.5 - PI, w: 7 }, { id: 'gB', x: 6185, z: 7882.4, h: 0.745, w: 7 }, { id: 'gC', x: 6735.9, z: 7978.2, h: 0.2, w: 7 }, { id: 'gD', x: 6161.2, z: 8940.4, h: PI, w: 7 }, { id: 'gE', x: 5113, z: 7768.4, h: 0.8, w: 7, pub: true },
 ];
 function gate(s, g, G0, q) {
   const { x, z, h, w } = q, y = G(x, z), c = Math.cos(h), n = Math.sin(h), P = (a, b) => [x + a * c + b * n, z - a * n + b * c];
   let [X, Z] = P(w / 2 + 2.4, 0); s.box(X, y + 1.25, Z, 2.2, 2.7, 2.6, 'powder', 0xe8eaea, { ry: h, bevel: 0.04 }).box(X, y + 2.75, Z, 2.9, 0.22, 3.3, 'powder', BLUE, { ry: h }); for (const [a, b, r, l] of [[0, 1.31, 0, 1.7], [0, -1.31, PI, 1.7], [-1.11, 0, -PI / 2, 2]]) { const e = h + r, [u, v] = [X + a * c + b * n, Z - a * n + b * c]; s.quad(u, y + 1.75, v, l, 1.0, e, glass(1)); } s.solid(X, Z, 1.1, 1.3, y - 0.5, 3.4, h);
   for (const d of [-1, 1]) { const [u, v] = P(d * (w / 2 + 0.35), -1.6); s.box(u, y + 0.55, v, 0.42, 1.2, 0.5, 'powder', 0xf2b41a, { ry: h }); s.solid(u, v, 0.25, 0.3, y, 1.2, h); const a = new Site(0, 0), L = w / 2 + 0.2; for (let i = 0; i < 5; i++) a.box(-d * (0.35 + (i + 0.5) * L / 5), 0, 0, L / 5, 0.13, 0.06, 'powder', i % 2 ? 0xf5f5f0 : 0xd0242c, { bevel: 0 }); const m = a.mesh(); m.rotation.y = h; m.position.set(u, y + 1.02, v); g.add(m); m.userData.move = 1; G0.arms.push({ m, d, q, up: 0 }); }
-  const [u, v] = P(-(w / 2 + 2.6), -2.5); s.board(u, G(u, v), v, 0.9, h + PI, 'AIRFIELD ACCESS', { bg: '#12325f', sub: 'BADGE HOLDERS AND TENANTS ONLY', h: 128, w: 420 }, 1.4); q.y = y;
+  const [u, v] = P(-(w / 2 + 2.6), -2.5); s.board(u, G(u, v), v, 0.9, h + PI, 'AIRFIELD ACCESS', { bg: '#12325f', sub: q.pub ? 'TENANTS AND VISITORS' : 'BADGE HOLDERS AND TENANTS ONLY', h: 128, w: 420 }, 1.4); q.y = y;
 }
 
 // ---------- groups ----------
@@ -117,7 +117,7 @@ export function updateGround(dt, t, cam, night) {
 // the arms go up for a vehicle that may come through (or on its way out)
 function arms(Z, dt) {
   const q = Z.A.arms[0].q, me = C.me(), v = me.veh; let want = false;
-  if (v) { const d = Math.hypot(v.x - q.x, v.z - q.z), out = (v.x - q.x) * Math.sin(q.h) + (v.z - q.z) * Math.cos(q.h) > 0; want = d < 14 && (out || allowed.fn(v)); }
+  if (v) { const d = Math.hypot(v.x - q.x, v.z - q.z), out = (v.x - q.x) * Math.sin(q.h) + (v.z - q.z) * Math.cos(q.h) > 0; want = d < 14 && (out || q.pub || allowed.fn(v)); }
   if (!want) for (const e of C.vehicles) if (e !== v && e.driver && Math.abs(e.x - q.x) < 13 && Math.abs(e.z - q.z) < 13) { want = true; break; }
   for (const a of Z.A.arms) { if (a.broken) continue; a.up += Math.max(-dt * 0.8, Math.min(dt * 1.1, (want ? 1 : 0) - a.up)); a.m.rotation.set(0, q.h, 0); a.m.rotateZ(-a.d * a.up * 1.4);
     if (v && a.up < 0.4 && Math.abs(v.speed) > 6) { const b = (v.x - q.x) * Math.sin(q.h) + (v.z - q.z) * Math.cos(q.h) + 1.6, l = (v.x - q.x) * Math.cos(q.h) - (v.z - q.z) * Math.sin(q.h); if (Math.abs(b) < 2.4 && Math.abs(l) < q.w / 2 + 1) { a.broken = true; a.m.rotation.x = 1.4; a.m.position.y = q.y + 0.1; C.smash?.(v.x, v.z); } } }
