@@ -13,7 +13,7 @@ if (!STORY) registerSite({
   id: 'trade', name: 'Trade', url: 'www.shakeonit.com', color: '#c98a2b', icon: '🤝', group: 'Money and Services',
   render(el, api) {
     const said = (p, ok = '') => Promise.resolve(p).then((e) => { msg = e || ok; bad = !!e; api.rerender(); });
-    const page = K.sitePage({ accent: '#e0a040', accentFg: '#1b1305', bg: '#15120d', head: 'linear-gradient(135deg,#c98a2b,#4a2f0c)' }, 'td'), b = K.body(), t = trade.current();
+    const page = K.sitePage({ accent: '#e0a040', accentFg: '#1b1305', bg: '#15120d', head: 'linear-gradient(135deg,#4a2f0c,#1d140a)' }, 'td'), b = K.body(), t = trade.current();
     page.append(K.siteHead({ logo: 'SHAKE ON IT', tag: 'Trade cash and cars, face to face', api }), b);
     if (msg) b.append(bad ? K.warn(msg) : K.note(msg));
     if ((t?.id || '') !== last) { last = t?.id || ''; amt = ''; car = -1; }

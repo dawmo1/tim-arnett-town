@@ -1036,7 +1036,6 @@ export function writeProfile(p, put) {
     return put(leanProfile(p)).catch((e2) => console.warn('profile save failed', e2));
   });
 }
-export const profileLean = () => lean;
 export function saveProfile(p) {
   try { localStorage.setItem(PKEY, JSON.stringify(p)); if (net.online) localStorage.setItem(PKEY + '-uid', net.uid); } catch { /* private mode */ }
   // OUT is set before each server write and cleared once the latest one is in, so a page that closes before its last

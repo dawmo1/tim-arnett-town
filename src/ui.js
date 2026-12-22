@@ -1098,7 +1098,6 @@ legendTab.addEventListener('click', () => toggleLegend());
 const turfTab = $('mapTurfTab');
 function toggleTurf(on = !big.turf) { if (!turfOn()) on = false; big.turf = on; turfTab?.setAttribute('aria-pressed', String(on)); redraw(); }
 turfTab?.addEventListener('click', () => toggleTurf());
-export function turfTabShown(on) { if (turfTab) turfTab.hidden = !on; if (!on && big.turf) toggleTurf(false); }
 const ZOOM_KEYS = { Equal: 1.4, NumpadAdd: 1.4, PageUp: 1.4, Minus: 1 / 1.4, NumpadSubtract: 1 / 1.4, PageDown: 1 / 1.4 };
 addEventListener('keydown', (e) => {
   if (!mapActive() || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;

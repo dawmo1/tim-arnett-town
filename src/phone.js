@@ -475,7 +475,6 @@ export function reopen(to) { if (!threads.has(to)) return; if (!open) { open = t
 export function viewing(uid) { if (!open) return false; const t = stack[stack.length - 1]; try { const v = t?.fn?.(); return !!(v?.chat && v.th?.uid === uid); } catch { return false; } }
 export function refresh() { saveTexts(); if (open) render(); }
 export function shut() { if (open) close(); }
-export const unreadFrom = (from) => threads.get(from)?.unread || 0;
 export const repliesFor = (from) => (threads.get(from)?.replies || quickFor(from)).map((r) => r.label); // (debug / testing)
 export function replyTo(from, i) { const th = threads.get(from), r = (th?.replies || quickFor(from))[i]; if (!r) return false; th.replies = null; addMsg(th, { msg: r.label, time: clockText(), me: true }); r.act?.(); return true; } // (debug / testing)
 

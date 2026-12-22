@@ -109,7 +109,6 @@ export function markLast(force = false) {
 
 // ---------- what the lists show ----------
 export const isFriend = (uid) => S.friends.has(uid);
-export const friendUids = () => [...S.friends.keys()];
 export const sentTo = (uid) => S.sent.has(uid);
 export const askedBy = (uid) => S.inbox.has(uid);
 export const requests = () => [...S.inbox].map(([uid, r]) => ({ uid, ...r })).sort((a, b) => b.t - a.t);

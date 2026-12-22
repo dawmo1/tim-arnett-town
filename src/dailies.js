@@ -177,7 +177,6 @@ export function tick(dt) {
   }
   if ((crewT -= dt) <= 0) { crewT = 60; crewTick(); }
 }
-export const pokeCrew = () => { crewT = Math.min(crewT, 1); };
 // a street event / job / setup finished (events.js)
 export function evDone(ev) {
   if (!ev.ok) return;

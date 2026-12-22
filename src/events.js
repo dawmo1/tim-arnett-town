@@ -227,4 +227,3 @@ export function eventBlips() {
 export function list() { return events.filter((e) => !e.done).map((e) => ({ id: e.id, theme: e.theme, name: e.label, x: e.x, z: e.z, job: e.job })); }
 // debug / testing: start a type by id right now (ignores the history and the timers)
 export function forceEvent(id) { const T = TYPES.find((t) => t.id === id); return !!T && launch(T); }
-export const eventTypes = TYPES.map((t) => ({ id: t.id, theme: t.theme, name: t.name, variants: t.variants.length }));

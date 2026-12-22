@@ -601,7 +601,6 @@ export function beams(m, night, ray, scene) {
     if (s) { s.visible = t < 59; s.position.copy(_o).addScaledVector(_d, t - 0.03); }
   } else { const s = spots.get(m); if (s) s.visible = false; }
 }
-export function hideSpot(m) { const s = spots.get(m); if (s) s.visible = false; }
 
 // ---------- the scope view, red dot and holo crosshairs ----------
 let ov = null;
@@ -621,7 +620,6 @@ export function scopeView(k, kind, fx = '') {
   overlay(); ovOn = on; ovKind = kind; ovFx = fx;
   ov.hidden = !on; ov.className = on ? 'k' + kind + (fx ? ' fx' + fx : '') : '';
 }
-export const scopeOn = () => ovOn;
 // the crosshair's look: '' plain, 'dot' red dot, 'holo' ring
 let xhKind = null;
 export function crosshairKind(kind) {

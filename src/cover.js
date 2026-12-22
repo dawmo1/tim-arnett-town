@@ -28,7 +28,6 @@ const S = { on: false, phase: '', t: 0, dur: 0, from: null, to: null, f: null, s
 export const active = () => S.on;
 export const inCover = () => S.on && S.phase === 'in';
 export const peeking = () => S.on && S.phase === 'in' && S.peek > 0.5;
-export const isHigh = () => !!S.f && S.f.high;
 export function leave() { S.on = false; S.phase = ''; S.f = null; S.peek = 0; S.blindT = 0; }
 
 // ---------- faces ----------

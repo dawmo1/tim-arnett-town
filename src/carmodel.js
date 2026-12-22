@@ -729,7 +729,6 @@ const WHEEL_R = 0.33;
 const STEER_MAX = { bus: 0.2, monster: 0.2 };
 const NO_PAN = new Set([...BIKE_KEYS, 'boat', 'heli', 'jetski', 'pontoon', 'monster', 'tractor', 'combine', 'atv', 'golfcart', 'riverhawk']);
 const archRoom = new Map(); // key -> metres the body can come down over its wheels before a tyre shows through (Infinity: no arches)
-export const roomOf = (v) => v?.mesh?.userData?.parts?.room ?? Infinity;
 // a wheel's half width (as makeWheel scales the shared wheel; its tyre is 0.112 m either side of the hub)
 function wheelHalfW(key, r) {
   const sx = r / WHEEL_R;

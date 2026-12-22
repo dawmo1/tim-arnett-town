@@ -9,7 +9,6 @@ import { addBoxes, removeBoxes, makeBox } from '../city/collide.js';
 export const NEAR = 500, FAR = 700;
 let scene = null;
 export function initKit(s) { scene = s; }
-export const sceneOf = () => scene;
 
 // ---------- materials (one per colour, shared; all listed for main.js prewarmShaders) ----------
 const mats = new Map(), basics = new Map();
