@@ -17,6 +17,8 @@ import { Fit, seed } from './fit.js';
 import { warmDecor } from './decor.js';
 import * as fs from './fitshop.js';
 import * as fc from './fitcasino.js';
+import * as fc2 from './fitcasino2.js';
+import { STORY } from './story/mode.js';
 import { barberRoom, inkRoom } from './fitsalon.js';
 import * as fb from './fitbiz.js';
 import { mergeStatic, dropStatic } from './city/kit.js';
@@ -57,7 +59,7 @@ let S = null;
 const keep = (x) => { x.userData.keep = true; return x; };
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return keep(t); }
 // (main.js prewarmShaders: the shops' and casino's materials, compiled behind the loading pictures)
-export const warmMats = () => [...warmDecor(), GLASS, basic(0xffffff), mat(0xffffff), ...Object.values(shared()).filter((m) => m?.isMaterial)];
+export const warmMats = () => [...warmDecor(), GLASS, basic(0xffffff), mat(0xffffff), ...Object.values(shared()).filter((m) => m?.isMaterial), ...(STORY ? [] : fc2.warmScreens())];
 export const warmInst = () => [shared().glow];
 function shared() {
   if (S) return S;
@@ -103,6 +105,7 @@ function shared() {
 let jpT = 0;
 export function animateCasino(R, dt) {
   const sh = S; if (!sh) return;
+  fc2.animateScreens(dt);
   const t = performance.now() / 1000;
   sh.led2?.color.setHSL((t * 0.04) % 1, 1, 0.55);
   sh.led?.color.setHSL((t * 0.04 + 0.5) % 1, 0.9, 0.5);
@@ -402,7 +405,9 @@ function* roomSteps(store, x, y, z, rot, under, bare) {
     for (let i = 0; i < 17; i++) slots.push([-12.36, -8 + i, -1], [-11.64, -8 + i, 1]);
     cb(-W2 + 0.8, 0, 1, 0, 0.5, 11.2, 2); cb(-12, 0, 1, 0, 1.1, 9.2, 2);
     for (const s of [-1, 1]) { I.box(-12, 0.95, s * 8.52, 1.3, 1.9, 0.06, 'wood', 0x3a1a10, { bevel: 0.012 }).box(-12, 2.0, s * 8.52, 1.36, 0.2, 0.1, 'steel', 0xd9b45a, { bevel: 0.015 }); fs.plant(I, -12, s * 8.95, 1.3, { pot: 0x2a2326 }); }
+    const VP0 = STORY ? 99 : 15; // (the last six down the left wall are video poker)
     slots.forEach(([x, z, f], i) => {
+      const vp = i >= VP0 && i < 21; if (vp) { I.at(x, z, (f * Math.PI) / 2, () => fc2.videoPoker(I, i)); fc.chair(I, x + f * 0.98, z, (-f * Math.PI) / 2, 0x1f2f5c); spot(x + f * 1.15, z, 0.95, 'videopoker', f > 0 ? -Math.PI / 2 : Math.PI / 2); return; }
       I.at(x, z, (f * Math.PI) / 2, () => fc.slot(I, Math.floor(i / (i < 21 ? 3 : 4)) + (i < 21 ? 0 : 2))); fc.chair(I, x + f * 0.98, z, (-f * Math.PI) / 2, i < 21 ? 0x7a1420 : 0x1f2f5c);
       spot(x + f * 1.15, z, 0.95, 'slots', f > 0 ? -Math.PI / 2 : Math.PI / 2);
       if (i % 2 === 0 && people.length < 7 && Math.random() < 0.3) { person(randomLook(), x + f * 1.32, z, f > 0 ? -Math.PI / 2 : Math.PI / 2, 'stand'); spots[spots.length - 1].busy = true; } // (someone's playing that one)
@@ -450,6 +455,22 @@ function* roomSteps(store, x, y, z, rot, under, bare) {
     };
     pk(-4, 6.4, false); pk(9.5, 7.6, true);
     neon(g, 'Poker', '#69f0ae', 3, -4, 3.05, D2 - 0.17, Math.PI); neon(g, 'High Rollers', '#ff5252', 3.6, 9.5, 3.05, D2 - 0.17, Math.PI);
+    if (!STORY) { // the newer games (fitcasino2.js): craps, three card poker, baccarat, the keno lounge and the race lounge
+      const tbl = (x, z, ry, fn, act, hx, hz, oz, ppl, deal) => {
+        const c = Math.cos(ry), s = Math.sin(ry), P = (a, b) => [x + a * c + b * s, z - a * s + b * c], q = fc2.SPOTS[act];
+        I.at(x, z, ry, () => fn(I, rnd)); I.lamp(...[P(0, oz)].flatMap(([a, b]) => [a, 2.4, b]), 0xffe6b8, 0.5, 2); cb(...P(0, oz), c, -s, hx, hz, 1.15);
+        for (const [a, b, h, k] of ppl) { const [X, Z] = P(a, b); if (deal && k) person(dealer, X, Z, h + ry, 'chat'); else if (Math.random() < 0.5) person(randomLook(), X, Z, h + ry, 'stand'); } spot(...P(...q), 1.7, act, ry);
+      };
+      tbl(-10, 12.1, 0, fc2.crapsTable, 'craps', 1.85, 0.85, 0, [[-0.75, 1.3, Math.PI, 1], [0.75, 1.3, Math.PI, 1], [-1.45, -1.3, 0.3], [1.45, -1.3, -0.3], [-2.3, 0, Math.PI / 2], [2.3, 0, -Math.PI / 2]], true);
+      const t3 = bare ? -16.2 : 6, tb = bare ? -11.4 : 13.9; // (The Lucky Arnett's front doors are where the Belle has these two)
+      tbl(t3, -13.2, Math.PI, fc2.threeCardTable, 'threecard', 1.7, 0.85, -0.8, [[0, 0.6, Math.PI, 1], [-1.72, -1.38, 0.9], [1.72, -1.38, -0.9]], true);
+      tbl(tb, -13.2, Math.PI, fc2.baccaratTable, 'baccarat', 1.95, 0.85, -0.8, [[0, 0.6, Math.PI, 1], [-1.9, -1.4, 0.9], [1.9, -1.4, -0.9]], true);
+      const lounge = (x, z, ry, fn, which, act, hx, oz, hz, back) => { const c = Math.cos(ry), s = Math.sin(ry), P = (a, b) => [x + a * c + b * s, z - a * s + b * c]; I.at(x, z, ry, () => fn(I)); fc2.liveScreens(g, which, x, z, ry); cb(...P(0, oz), c, -s, hx, hz, 1.2); cb(...P(0, 0.12), c, -s, back, 0.2, 3.4); spot(...P(...fc2.SPOTS[act]), 1.8, act, ry); if (Math.random() < 0.7) { const a = which === 'race' ? 1.65 : 1.2; person(randomLook(), ...P(a, fc2.SPOTS[act][1] - 0.15), ry, 'stand'); } };
+      lounge(W2 - 0.5, 6, Math.PI / 2, fc2.raceLounge, 'race', 'races', 2.05, -1.12, 0.3, 2.1); lounge(16, D2 - 0.5, 0, fc2.kenoLounge, 'keno', 'keno', 1.8, -0.72, 0.32, 1.9);
+      for (const [t, c, x, z] of [['Craps', '#ff5252', -10, 12.1], ['Blackjack', '#40c4ff', 4.5, -7]]) { for (const s of [-1, 1]) { neon(g, t, c, 3, x, 3.25, z + s * 0.045, s < 0 ? Math.PI : 0); I.rod([x + s * 1.4, 3.7, z], [x + s * 1.4, TOP, z], 0.012, 'steel', 0xd9b45a); } I.box(x, 3.25, z, 3.1, 0.92, 0.06, 'powder', 0x121014, { bevel: 0.018 }); } // (signs hung over the tables)
+      neon(g, 'Baccarat', '#ffd54f', 3, tb, 3.1, -D2 + 0.17, 0); neon(g, 'Three Card', '#40c4ff', 3, t3, 3.1, -D2 + 0.17, 0);
+      neon(g, 'Video Poker', '#7c9cff', 3.2, -W2 + 0.17, 3, 7.5, Math.PI / 2); neon(g, 'Keno', '#c77dff', 2.6, 16, 3.5, D2 - 0.17, Math.PI);
+    }
     // a jackpot board over the slots, and LED coves along the top of every wall, slowly cycling colour (animateCasino)
     if (!sh.jpTex) { sh.jpCv = document.createElement('canvas'); sh.jpCv.width = 512; sh.jpCv.height = 128; sh.jpTex = new THREE.CanvasTexture(sh.jpCv); sh.jpTex.colorSpace = THREE.SRGBColorSpace; sh.jpMat = keep(new THREE.MeshBasicMaterial({ map: sh.jpTex })); }
     const jp = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.3), sh.jpMat); jp.position.set(-W2 + 0.29, 3.05, -4); jp.rotation.y = Math.PI / 2; g.add(jp);
@@ -470,10 +491,10 @@ function* roomSteps(store, x, y, z, rot, under, bare) {
       for (const [r, y] of [[6.5, TOP - 0.1], [4.6, TOP - 0.18]]) { const h = new THREE.Mesh(new THREE.TorusGeometry(r, 0.03, 6, 96), r > 5 ? sh.led2 : sh.led); h.rotation.x = Math.PI / 2; h.position.set(0, y, 0); g.add(h); I.geo(new THREE.TorusGeometry(r, 0.06, 6, 96), 0, y + 0.055, 0, 'steel', 0xd9b45a, { rx: Math.PI / 2 }); for (let k = 0; k < 8; k++) I.rod([Math.sin(k * 0.785) * r, y + 0.05, Math.cos(k * 0.785) * r], [Math.sin(k * 0.785) * r, TOP, Math.cos(k * 0.785) * r], 0.006, 'steel', 0xd9b45a, 5); }
       // gold pilasters with wall lights down every wall
       const pil = (x, z, ry) => I.at(x, z, ry, () => { I.box(0, 1.9, 0.05, 0.36, 3.75, 0.1, 'wood', 0x3a1a10, { bevel: 0.015 }).box(0, 1.95, 0.108, 0.2, 3.2, 0.02, 'steel', 0xd9b45a, { bevel: 0.006 }).box(0, 3.74, 0.09, 0.46, 0.12, 0.18, 'steel', 0xd9b45a, { bevel: 0.03 }).box(0, 0.16, 0.08, 0.44, 0.32, 0.16, 'steel', 0xd9b45a, { bevel: 0.02 }); I.at(0, 0.11, 0, () => fc.sconce(I, 2.35)); });
-      for (let x = -16; x <= 16; x += 4) for (const s of [-1, 1]) if (!(s > 0 && Math.abs(x) < 6) && !(s < 0 && (x === 0 || Math.abs(x - lwx) < 2.2))) pil(x, s * (D2 - 0.15), s > 0 ? Math.PI : 0);
-      for (const z of [0, 4, 8, 12]) pil(W2 - 0.15, z, -Math.PI / 2); for (const z of [-13, 12.6]) pil(-W2 + 0.15, z, Math.PI / 2);
+      for (let x = -16; x <= 16; x += 4) for (const s of [-1, 1]) if (!(s > 0 && (Math.abs(x) < 6 || (!STORY && x === 16))) && !(s < 0 && (x === 0 || Math.abs(x - lwx) < 2.2))) pil(x, s * (D2 - 0.15), s > 0 ? Math.PI : 0);
+      for (const z of STORY ? [0, 4, 8, 12] : [0, 12]) pil(W2 - 0.15, z, -Math.PI / 2); for (const z of [-13, 12.6]) pil(-W2 + 0.15, z, Math.PI / 2);
       // big pictures between the pilasters on the right wall and at the front
-      for (const [x, z, ry, k] of [[W2 - 0.15, 2, -Math.PI / 2, 'cs:slot1'], [W2 - 0.15, 6, -Math.PI / 2, 'cs:slot2'], [W2 - 0.15, 10, -Math.PI / 2, 'cs:slot0'], [6, -D2 + 0.15, 0, 'cs:slot3'], [14, -D2 + 0.15, 0, 'cs:slot5']]) I.at(x, z, ry, () => I.box(0, 2.35, 0.02, 1.5, 1.5, 0.04, 'steel', 0xd9b45a, { bevel: 0.012 }).glowBox(0, 2.35, 0.045, 1.36, 1.36, 0.02, 0xd0d0d0, k).lamp(0, 2.4, 0.8, 0xffd0a0, 0.25, 1.4));
+      for (const [x, z, ry, k] of [[W2 - 0.15, 2, -Math.PI / 2, 'cs:slot1'], [W2 - 0.15, 6, -Math.PI / 2, 'cs:slot2'], [W2 - 0.15, 10, -Math.PI / 2, 'cs:slot0'], [6, -D2 + 0.15, 0, 'cs:slot3'], [14, -D2 + 0.15, 0, 'cs:slot5']].slice(0, STORY ? 5 : 3).filter((q) => STORY || q[1] !== 6)) I.at(x, z, ry, () => I.box(0, 2.35, 0.02, 1.5, 1.5, 0.04, 'steel', 0xd9b45a, { bevel: 0.012 }).glowBox(0, 2.35, 0.045, 1.36, 1.36, 0.02, 0xd0d0d0, k).lamp(0, 2.4, 0.8, 0xffd0a0, 0.25, 1.4));
       // sweeping light beams from the ceiling
       for (const [bx, bz, k] of [[-10, -9, 0], [10, -9, 1], [-10, 9, 2], [10, 9, 3], [0, -11, 1], [0, 11, 0]]) {
         I.cyl(bx, TOP - 0.05, bz, 0.12, 0.1, 'powder', 0x111113, { seg: 18 }).ball(bx, TOP - 0.13, bz, 0.09, 'powder', 0x1b1b1e, { seg: 14, seg2: 10 });
@@ -503,7 +524,7 @@ function* roomSteps(store, x, y, z, rot, under, bare) {
     sign(g, store.name.toUpperCase(), 10, 1.0, 0, 3.4, D2 - 0.2, Math.PI, '#1a0033', '#ffd54f');
     sign(g, 'CASHIER · CHIPS', 3.6, 0.44, 0, 0.62, D2 - 3.49, Math.PI, '#ffd54f', '#1a0033'); // (on the counter front: up on the bars it sat over the casino's name)
     spot(0, D2 - 4.1, 2.4, 'cage', 0); // buy and cash in chips (venues.js)
-    neon(g, 'Slots', '#ff4081', 3, -W2 + 0.17, 3, 0, Math.PI / 2); neon(g, 'Blackjack', '#40c4ff', 3.4, -9.9, 3, D2 - 0.17, Math.PI); neon(g, bare ? 'Lone Wolf' : 'Belle Bar', '#ffd54f', 3, W2 - 0.17, 3.42, -6, -Math.PI / 2);
+    neon(g, 'Slots', '#ff4081', 3, -W2 + 0.17, 3, 0, Math.PI / 2); if (STORY) neon(g, 'Blackjack', '#40c4ff', 3.4, -9.9, 3, D2 - 0.17, Math.PI); neon(g, bare ? 'Lone Wolf' : 'Belle Bar', '#ffd54f', 3, W2 - 0.17, 3.42, -6, -Math.PI / 2);
   } else if (store.fit) { // a room furnished by its owner module (biz.js: a business you own)
     let cars = null;
     ({ clerk = null, counter = null, cars = null } = store.fit({ g, box, cb, sign, basic, person, spot, wx, wz, w, d, CH }) || {});

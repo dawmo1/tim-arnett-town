@@ -24,7 +24,7 @@ export function slot(F, k) {
   F.box(0, 0.79, 0.2, 0.78, 0.07, 0.4, 'powder', 0x26272d, { rx: 0.14, bevel: 0.02 }); for (let i = 0; i < 5; i++) F.box(-0.24 + i * 0.09, 0.834, 0.27, 0.066, 0.016, 0.044, 'powder', [0xf2f2f2, 0xf2f2f2, 0xf2c030, 0xf2c030, 0x3aa0ff][i], { rx: 0.14, bevel: 0.005 });
   F.cyl(0.26, 0.838, 0.27, 0.045, 0.02, 'steel', 0xc9cdd1, { seg: 12, rx: 0.14 }).cyl(0.26, 0.85, 0.272, 0.036, 0.016, 'powder', 0xd81e28, { seg: 12, rx: 0.14 }).box(-0.29, 0.856, 0.12, 0.13, 0.05, 0.09, 'powder', 0x111113, { rx: 0.14, bevel: 0.008 }).box(-0.29, 0.875, 0.166, 0.09, 0.008, 0.012, 'steel', 0x5fe08a, { bevel: 0 });
   F.box(0, 1.25, -0.07, 0.75, 0.94, 0.42, 'powder', 0x15161a, { bevel: 0.02 }).box(0, 1.25, 0.145, 0.68, 0.78, 0.03, 'powder', 0x050507, { bevel: 0.012 }).lit(0, 1.25, 0.1645, 0.62, 0.7, 'cs:slot' + q, 0xe4e4e4);
-  F.plain = false; F.box(0, 1.9, -0.07, 0.8, 0.34, 0.36, 'powder', 0x1a1b20, { bevel: 0.05 }).lit(0, 1.9, 0.1145, 0.68, 0.25, 'cs:top' + q, 0xf0f0f0).geo(new THREE.CylinderGeometry(0.028, 0.028, 0.8, 14), 0, 2.095, -0.07, 'steel', GOLD, { rz: PI / 2 });
+  F.plain = false; F.box(0, 1.9, -0.07, 0.8, 0.34, 0.36, 'powder', 0x1a1b20, { bevel: 0.045 }).lit(0, 1.9, 0.1145, 0.68, 0.25, 'cs:top' + q, 0xf0f0f0).geo(new THREE.CylinderGeometry(0.028, 0.028, 0.8, 14), 0, 2.095, -0.07, 'steel', GOLD, { rz: PI / 2 });
   F.cyl(0, 2.15, -0.07, 0.035, 0.08, 'steel', GOLD, { seg: 14 }); F.glowBall(0, 2.21, -0.07, 0.042, L, 8);
   F.lamp(0, 1.25, 0.6, L, 0.16, 1.1); F.plain = false; return F.block(0, 0, 0.38, 0.3, 1.9);
 }

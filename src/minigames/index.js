@@ -6,6 +6,7 @@ import { el, money, sfx } from './core.js';
 // each game's own module loads the first time it's played (most sessions never sit down at a table)
 const slots = () => import('./slots.js'), blackjack = () => import('./blackjack.js'), roulette = () => import('./roulette.js'),
   darts = () => import('./darts.js'), pool = () => import('./pool.js'), wheel = () => import('./wheel.js'), poker = () => import('./poker.js');
+const craps = () => import('./craps.js'), baccarat = () => import('./baccarat.js'), threecard = () => import('./threecard.js'), videopoker = () => import('./videopoker.js'), keno = () => import('./keno.js'), races = () => import('./races.js'); // (rules, odds and limits: rules2.js)
 // the activities (src/activities/*: Phase 10, ACT-21): played free, prizes paid by the activity itself
 const fishing = () => import('./fishing.js'), golf = () => import('./golf.js'), bowling = () => import('./bowling.js'), trap = () => import('./trap.js');
 
@@ -17,6 +18,12 @@ const GAMES = {
   roulette: { load: roulette, title: 'Roulette', sub: 'Riverboat Casino · European wheel', bets: [5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000, 25000, 50000, 100000], chips: true },
   wheel: { load: wheel, title: 'Lucky Wheel', sub: 'Riverboat Casino · One free spin a day', bets: [0], free: true },
   poker: { load: poker, title: "Texas Hold'em", sub: 'Player vs player · No limit', bets: [0], free: true }, // (src/poker.js: real players at one table)
+  craps: { load: craps, title: 'Craps', sub: 'Riverboat Casino · 3-4-5x odds', bets: [5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000, 25000, 50000, 100000], chips: true },
+  baccarat: { load: baccarat, title: 'Baccarat', sub: 'Riverboat Casino · Eight decks', bets: [10, 25, 50, 100, 250, 500, 1000, 5000, 10000, 25000, 50000, 100000, 250000], chips: true },
+  threecard: { load: threecard, title: 'Three Card Poker', sub: 'Riverboat Casino', bets: [5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000, 25000, 50000, 100000], chips: true },
+  videopoker: { load: videopoker, title: 'Video Poker', sub: 'Jacks or Better', bets: [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2000], chips: true },
+  keno: { load: keno, title: 'Keno', sub: 'Riverboat Casino', bets: [5, 10, 25, 50, 100, 250, 500, 1000, 2500] },
+  races: { load: races, title: 'The Races', sub: 'Win, place and trifecta', bets: [5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000, 25000, 50000, 100000] },
   darts: { load: darts, title: 'Darts', sub: '301 · straight out', bets: [0, 10, 50, 100, 500] },
   pool: { load: pool, title: '8-Ball', sub: 'Pool · solids and stripes', bets: [0, 10, 50, 100, 500] },
   fishing: { load: fishing, title: 'Fishing', sub: 'Upper Mississippi', bets: [0], free: true },
@@ -30,6 +37,9 @@ let cur = null, opening = null; // { kind, leave }; opening: { cancelled } while
 export const isOpen = () => !!cur;
 export const current = () => cur?.kind || null; // which game is open (main.js poses the player for it)
 // Force-close whatever is open (player died, got arrested...): bets still on the table or mid-round are refunded.
+// (the tab going away in the middle of a round: these settle what's on the table, before the last save goes out)
+const SETTLES = ['craps', 'baccarat', 'threecard', 'videopoker', 'keno', 'races'];
+if (typeof addEventListener === 'function') addEventListener('pagehide', () => { if (SETTLES.includes(cur?.kind)) close(); }, { capture: true });
 export function close() { cur?.leave(true); if (opening) opening.cancelled = true; } // (a game still loading doesn't open)
 
 export function start(kind, opts = {}) {

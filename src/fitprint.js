@@ -1,9 +1,10 @@
 // The printed sheet every room shares (fit.js): packets, cans, bottles, magazines, cigarettes, lottery tickets, ammunition,
-// posters, menus, signs and pictures, drawn once into one 2048 x 3584 canvas. All brands are made up.
+// posters, menus, signs and pictures, drawn once into one 2048 x 4096 canvas. All brands are made up.
 // cellOf(name) -> [u0, v0, u1, v1]; SETS: which names make a shelf of something; colOf(name): a packet's own colour.
 import * as THREE from 'three';
+import { casinoCells } from './fitcasino2print.js';
 
-const N = 2048, NH = 3584, ROWS = NH / 128, C = 128, at = new Map(), cols = new Map();
+const N = 2048, NH = 4096, ROWS = NH / 128, C = 128, at = new Map(), cols = new Map();
 export const SETS = {};
 let tex = null, cv = null;
 const full = new Uint8Array(16 * ROWS); // (16 cells across)
@@ -177,6 +178,7 @@ function draw() {
   cell('cs:back', 1, 1, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#8a1522'; g.fillRect(9, 9, 110, 110); g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 2; for (let i = -8; i < 16; i++) { line(g, 'rgba(255,255,255,.4)', 2, [i * 14, 9], [i * 14 + 110, 119]); line(g, 'rgba(255,255,255,.4)', 2, [i * 14 + 110, 9], [i * 14, 119]); } g.fillStyle = '#fff'; g.fillRect(0, 0, 9, 128); g.fillRect(119, 0, 9, 128); });
   cell('cs:chip', 1, 1, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#f4f0e6' : '#9a9a9a'; g.beginPath(); g.moveTo(64, 64); g.arc(64, 64, 64, i * 0.785, i * 0.785 + 0.785); g.fill(); } blob(g, 64, 64, 44, '#c8c8c8'); blob(g, 64, 64, 34, '#f8f6f0'); g.fillStyle = '#444'; fit(g, '100', 64, 66, 54, 30, 900); });
   cell('cs:rates', 2, 1, (g, W, H) => { g.fillStyle = '#14060c'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffd24a'; fit(g, 'CASHIER', 128, 22, 200, 30, 900, SER); g.font = F(17, 700); ['Chips bought and cashed', 'Checks with ID only', 'No credit. Don’t ask.', 'Know when to walk away'].forEach((t, i) => { g.fillStyle = i === 3 ? '#9ad0ff' : '#fff'; fit(g, t, 128, 50 + i * 21, 230, 17, 700); }); });
+  casinoCells({ cell, fit, grad, blob, line, outline, F, FELT, SER, IMP });
 }
 export function printTex() {
   if (tex) return tex;

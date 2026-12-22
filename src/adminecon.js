@@ -1,6 +1,7 @@
 // Admin console: hidden economy rebalancing (src/econ.js). `odds` sets the casino games' payouts and odds for everyone,
 // `stock` pushes BargeX prices round, `econ` sums both up. Everything goes to rooms/WORLD/econ (admins only, by the
 // rules) and every online client applies it at once without a word to the player.
+import { rtps } from './minigames/rules2.js';
 import { net, isAdmin, setEcon } from './net.js';
 import { odds, DEF, DEF_WH, sameWh, LIMITS, oddsRecord, slotsRtp, bjRtp, rouletteRtp, wheelAvg, wheelLuck, short } from './econ.js';
 import * as M from './market.js';
@@ -35,6 +36,7 @@ export function econCommands({ print, ok, err }) {
       [`Slots      pay x${short(o.sp)}, win chance x${short(o.sw)}   RTP ${pctS(sR)}  (normal ${pctS(slotsRtp(SL.r0, SL.p, DEF))}, fair paytable ${pctS(SL.r0)})`, o.sp !== DEF.sp || o.sw !== DEF.sw ? 'ok' : ''],
       [`Blackjack  dealer tilt ${short(o.bj)}${o.all !== 1 ? `, wins pay x${short(o.all)}` : ''}   RTP ${pctS(b)} with basic strategy  (normal ${pctS(bjRtp(DEF))})`, o.bj !== DEF.bj ? 'ok' : ''],
       [`Roulette   pay x${short(o.rp)}, tilt ${short(o.re)}   RTP ${pctS(red)} on red, ${pctS(one)} on a number  (normal ${pctS(rouletteRtp(18 / 37, 2, DEF))} / ${pctS(rouletteRtp(1 / 37, 36, DEF))})`, o.rp !== DEF.rp || o.re !== DEF.re ? 'ok' : ''],
+      [`Other games (global payout and cap only)   RTP ${Object.entries(rtps(o)).map(([k, v]) => `${k} ${pctS(v)}`).join(', ')}`, o.all !== 1 ? 'ok' : ''],
       [`Sportsbook house margin ${(o.bk * 100).toFixed(1)}%   about ${pctS(1 / (1 + o.bk))} returned on a single  (normal ${(DEF.bk * 100).toFixed(1)}%)`, o.bk !== DEF.bk ? 'ok' : ''],
       [`Wheel      weights ${wTxt}   ${usd(wa)} a free spin on average  (normal ${usd(wheelAvg(PRIZES, DEF_WH))})`, !sameWh(o.wh, DEF_WH) ? 'ok' : ''],
     ];

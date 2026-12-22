@@ -15,8 +15,8 @@ let hooks = { openShop() {} };
 export function initVenues(h) { hooks = { ...hooks, ...h }; }
 
 // ---------- games ----------
-const BET = { pool: 20, darts: 10, slots: 10, blackjack: 50, roulette: 25 };
-const CASINO_GAMES = new Set(['slots', 'blackjack', 'roulette', 'wheel', 'poker']);
+const BET = { pool: 20, darts: 10, slots: 10, blackjack: 50, roulette: 25, craps: 25, baccarat: 50, threecard: 25, videopoker: 5, keno: 10, races: 25 };
+const CASINO_GAMES = new Set(['slots', 'blackjack', 'roulette', 'wheel', 'poker', 'craps', 'baccarat', 'threecard', 'videopoker', 'keno', 'races']);
 // the poker tables: one shared table per casino and stake (src/poker.js), named after the casino
 const slug = (n) => String(n || 'casino').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'casino';
 let gaming = false;
