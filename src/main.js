@@ -4800,8 +4800,8 @@ function propertyHint() {
   if (!me.seat) { const oh = offerHint(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh); if (oh) return oh; } // a street event waiting to be started
   if (me.veh) { const pp = !me.seat && property.padNear(me.veh.x, me.veh.z); return pp && pp.id !== padSkip && property.storableAt(pp, me.veh) && landed(me.veh) ? `Press <kbd>E</kbd> to park in your ${property.isHangar(pp) ? 'hangar' : 'garage'}` : ''; }
   const pd = !me.swim && property.doorNear(me.x, me.z);
-  if (!pd && !me.swim) return biz.doorHint(me, null) || crewbiz.doorHint(me);
-  return !pd ? yard.hint() : property.isOwned(pd.id) ? 'Press <kbd>E</kbd> to enter' : inAt(pd).length ? 'Press <kbd>E</kbd> to ring the doorbell' : 'Press <kbd>E</kbd> to see the listing';
+  if (!pd && !me.swim) return biz.doorHint(me, null) || crewbiz.doorHint(me) || yard.hint();
+  return !pd ? '' : property.isOwned(pd.id) ? 'Press <kbd>E</kbd> to enter' : inAt(pd).length ? 'Press <kbd>E</kbd> to ring the doorbell' : 'Press <kbd>E</kbd> to see the listing';
 }
 // sleep: health back and the game saved. The clock is shared online, so only alone (offline) do you sleep till morning
 function sleepHome() {

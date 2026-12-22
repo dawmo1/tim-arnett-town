@@ -227,7 +227,7 @@ export function updateRemotes(dt) {
     r.hideRoom = inOtherRoom(r); // in a room under the street that isn't the one we're in: not drawn, not hittable
     if (r.hideRoom) r.ch.g.visible = false;
     r.tagT = (r.tagT || 0) - dt;
-    if (r.tagT <= 0) { r.tagT = 0.3; const d = Math.hypot(r.x - camera.position.x, r.z - camera.position.z); r.tagOn = !r.dead && d < 40 && ((interior.room?.kind === 'casino' && !r.hideRoom) || W.lineOfSight(camera.position.x, camera.position.y, camera.position.z, r.x, r.y + 2.2, r.z)); } // (in a casino: the room is under the street, so the ground blocked every tag; Dain 2026-12-18)
+    if (r.tagT <= 0) { r.tagT = 0.3; const d = Math.hypot(r.x - camera.position.x, r.z - camera.position.z); r.tagOn = !r.dead && d < 40 && ((interior.room && !r.hideRoom && Math.abs(r.y - me.y) < 12) || W.lineOfSight(camera.position.x, camera.position.y, camera.position.z, r.x, r.y + 2.2, r.z)); } // (indoors with you, any shop, arcade, casino...: the room is under the street, so the ground blocked every tag; Dain 2026-12-18)
     r.tag.visible = !!r.tagOn && !r.hideRoom;
   }
   for (const [uid, r] of remotes) if (!net.players[uid]) { sky.remoteEnd(r); scene.remove(r.ch.g); release(r.ch); disposeCharacter(r.ch); disposeTag(r.tag); remotes.delete(uid); ui.addFeed(`${r.name} left`); }
