@@ -212,6 +212,9 @@ const pickOne = (a) => a[(Math.random() * a.length) | 0];
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100; const r3 = (n) => Math.round(n * 1000) / 1000;
 
 // ---------- renderer & scene: src/hub/graphics.js ----------
+// (up here, before anything is waited for: a callback that came back while the page was still loading, like the menu's
+// default town, read them before their line had run, and the rest of the start-up stopped there)
+let playing = false, isHost = true, shake = 0, lastAttack = -1e9, hostHold = 0;
 initGraphics({ get creator() { return creator; }, get vehicles() { return vehicles; }, get me() { return me; }, get playing() { return playing; },
   get paused() { return paused; } });
 function matrixPass() { sceneMatrices(scene, false); } // (once a frame, before the draw; a function of its own: tools/perf times it)
@@ -355,7 +358,6 @@ const me = {
   armor: 0, owned: new Set(START_OWNED), ammo: startAmmo(), reloadT: 0, aimT: 0, lockOn: null,
 };
 let aiming = false;
-let playing = false, isHost = true, shake = 0, lastAttack = -1e9, hostHold = 0;
 let myAct = null; // the player's current action pose { n, k, side } (src/anim.js), also sent to other players
 let wheelOpen = false;
 
