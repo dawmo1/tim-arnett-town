@@ -16,6 +16,7 @@ export const AIRLINES = {
 };
 const CITY = { QJ: [['Chicago', 'ORD'], ['Denver', 'DEN'], ['Dallas', 'DFW'], ['Charlotte', 'CLT'], ['Atlanta', 'ATL'], ['Minneapolis', 'MSP']], CB: [['Des Moines', 'DSM'], ['Chicago', 'ORD'], ['Omaha', 'OMA'], ['St. Louis', 'STL'], ['Peoria', 'PIA']], AG: [['Las Vegas', 'LAS'], ['Orlando', 'SFB'], ['Phoenix', 'AZA'], ['Tampa Bay', 'PIE'], ['Nashville', 'BNA']], PP: [['Louisville', 'SDF'], ['Memphis', 'MEM'], ['Rockford', 'RFD']], GR: [['Kansas City', 'MCI'], ['Rockford', 'RFD']] };
 // aircraft: nose wheel to main wheels (wb), nose to nose wheel (nw), length, half span, seat of the cabin door
+export const FROM = 440, UNTIL = 230; // seconds before the landing / after the take-off roll starts: it comes in over the map's east edge and is gone past its west one
 export const TYPES = { n: { wb: 12.8, nw: 5, len: 37.6, hs: 17.6 }, r: { wb: 11.4, nw: 3.4, len: 32, hs: 12.4 }, c: { wb: 10.2, nw: 3, len: 27, hs: 13.6 } };
 
 // ---------- paths ----------
@@ -91,7 +92,7 @@ export function flight(n) {
 // where a flight is at time t (seconds of the shared clock), or null when it isn't in the sky or on the field.
 // y is height over the ground on the ground (g true), over the runway's height in the air
 export function where(f, t, o = {}) {
-  const p = PLANS[f.si], ty = p.ty; if (t < f.td - 200 || t > f.roll + 200) return null;
+  const p = PLANS[f.si], ty = p.ty; if (t < f.td - FROM || t > f.roll + UNTIL) return null;
   Object.assign(o, { f, x: 0, z: 0, h: 0, y: 0, pitch: 0, roll: 0, g: true, v: 0, gear: 1, flap: 0, spoil: 0, rev: 0, eng: 0.25, steer: 0, ph: '', tph: 0 });
   const put = (P, H, i, C) => { const k = Math.min(P.length - 2, Math.floor(i)), u = i - k, a = P[k], b = P[k + 1]; let d = H[k + 1] - H[k]; if (d > 3) d -= 6.28319; else if (d < -3) d += 6.28319; o.h = H[k] + d * u; const nx = a[0] + (b[0] - a[0]) * u, nz = a[1] + (b[1] - a[1]) * u, l = ty.wb; o.x = nx - Math.sin(o.h) * l; o.z = nz - Math.cos(o.h) * l; o.v = C.v[k] + (C.v[k + 1] - C.v[k]) * u; o.steer = Math.atan2(b[0] - a[0], b[1] - a[1]) - o.h; if (o.steer > 3.14159) o.steer -= 6.28319; if (o.steer < -3.14159) o.steer += 6.28319; };
   // (x, z is the point between the main wheels: what the models are built round)
@@ -117,7 +118,7 @@ export function where(f, t, o = {}) {
   o.v = v; o.ph = 'climb'; o.pitch = 0.14 + 0.07 * Math.min(1, a / 5); o.gear = Math.max(0, 1 - Math.max(0, a - 4) / 8); o.flap = 0.4 * Math.max(0, 1 - Math.max(0, a - 18) / 12); return o;
 }
 // every flight that's anywhere about at time t
-export function active(t) { const a = []; for (let n = Math.floor((t - TO - S * 2 - 200) / S); n <= Math.ceil((t + 200) / S); n++) { const f = flight(n); if (f && t >= f.td - 200 && t <= f.roll + 200) a.push(f); } return a; }
+export function active(t) { const a = []; for (let n = Math.floor((t - TO - S * 2 - UNTIL) / S); n <= Math.ceil((t + FROM) / S); n++) { const f = flight(n); if (f && t >= f.td - FROM && t <= f.roll + UNTIL) a.push(f); } return a; }
 
 // the terminal's boards: the next landings and take-offs. st: what the board says
 export function board(t, dep, n = 9) {
@@ -127,4 +128,25 @@ export function board(t, dep, n = 9) {
     out.push({ at, f, code: dep ? f.codeOut : f.code, city: (dep ? f.to : f.from)[0], gate: f.st.id, st, al: f.al });
   }
   return out.sort((a, b) => a.at - b.at).slice(0, n);
+}
+
+// ---------- light aircraft: two on the south ramp, each out for a hop off runway 5/23 once every GP seconds ----------
+const GP = 720, GA0 = [5151.2, 9059.5], GA1 = [5954.8, 8359.5], GL = Math.hypot(GA1[0] - GA0[0], GA1[1] - GA0[1]), GU = [(GA1[0] - GA0[0]) / GL, (GA1[1] - GA0[1]) / GL], gat = (l, w = 0) => [GA0[0] + GU[0] * l - GU[1] * w, GA0[1] + GU[1] * l + GU[0] * w];
+export const GA = [0, 1].map((i) => {
+  const px = 5690 + i * 26, wb = 1.6;
+  const out = smooth([[px, 8888], [px + 2, 8842, 16], [px + 30, 8809, 16], [6140, 8811, 34], [6165, 8780, 30], [6166, 8520, 40], [6090, 8494, 30], [5972, 8490, 26], [5972, 8400, 22], gat(GL - 20)]), oH = trail(out, wb, Math.PI), oc = clock(out, { cap: (k, t) => (t > 0.15 ? 5 : 9) });
+  const fly = []; // take-off to the south-west, a wide turn over the river bottom and back in on 5 (metres along the runway, off it, height)
+  { const pts = [[GL - 20, 0, 0], [GL - 260, 0, 0], [500, 0, 34], [0, 0, 74], [-900, 0, 140], [-1900, -260, 190], [-2900, -760, 210], [-3700, -560, 205], [-3900, 0, 190], [-3500, 0, 176], [-2000, 0, 104], [-900, 0, 52], [-250, 0, 19], [60, 0, 3], [170, 0, 0]], P = pts.map(([l, w]) => { const [x, z] = gat(l, w); return [x, z]; });
+    const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t), n = pts.length; for (let k = 0; k < n - 1; k++) { const L = Math.hypot(P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]), m = Math.max(2, Math.round(L / 8)), q = (j) => P[Math.max(0, Math.min(n - 1, j))], y = (j) => pts[Math.max(0, Math.min(n - 1, j))][2]; for (let j = 0; j < m; j++) { const t = j / m; fly.push([cr(q(k - 1)[0], q(k)[0], q(k + 1)[0], q(k + 2)[0], t), cr(q(k - 1)[1], q(k)[1], q(k + 1)[1], q(k + 2)[1], t), Math.max(0, k === 0 || k === n - 2 ? y(k) * (1 - t) * (1 - t) : cr(y(k - 1), y(k), y(k + 1), y(k + 2), t))]); } } fly.push([...P[n - 1], 0]); }
+  const fT = new Float32Array(fly.length), fv = new Float32Array(fly.length); fv[0] = 1; for (let k = 1; k < fly.length; k++) { const d = Math.hypot(fly[k][0] - fly[k - 1][0], fly[k][1] - fly[k - 1][1]); const left = fly.length - k; fv[k] = Math.min(left < 90 ? 30 : 42, Math.sqrt(fv[k - 1] ** 2 + 2 * 2.6 * d)); fT[k] = fT[k - 1] + d / Math.max(1, (fv[k] + fv[k - 1]) / 2); }
+  const back = smooth([gat(170), gat(520, 0).concat(30), [5520, 8752, 24], [5592, 8808, 24], [px - 26, 8810, 18], [px - 2, 8842, 14], [px, 8888]]), bH = trail(back, wb), bc = clock(back, { v0: 30, cap: (k, t) => (k < 200 ? 40 : t > 0.15 ? 5 : 9), hard: (k) => (k < 330 ? 2 : 0) });
+  return { i, out, oH, oc, fly, fT, fv, back, bH, bc, wb };
+});
+export function light(i, t, o = {}) {
+  const g = GA[i], A = 60, a = g.oc.T[g.out.length - 1], b = g.fT[g.fly.length - 1], c = g.bc.T[g.back.length - 1]; let s = ((t + i * 350) % GP + GP) % GP; Object.assign(o, { y: 0, pitch: 0, roll: 0, g: true, v: 0, eng: 0 });
+  const on = (P, H, C, s2) => { const q = find(C.T, s2), k = Math.min(P.length - 2, Math.floor(q)), u = q - k; let d = H[k + 1] - H[k]; if (d > 3) d -= 6.28319; else if (d < -3) d += 6.28319; o.h = H[k] + d * u; o.x = P[k][0] + (P[k + 1][0] - P[k][0]) * u; o.z = P[k][1] + (P[k + 1][1] - P[k][1]) * u; o.v = C.v[k]; o.eng = 0.3; };
+  if (s < A) { on(g.out, g.oH, g.oc, 0); o.v = 0; o.h = Math.PI; o.eng = s > 25 ? 0.25 : 0; return o; } s -= A;
+  if (s < a) { on(g.out, g.oH, g.oc, s); return o; } s -= a; if (s < 12) { on(g.out, g.oH, g.oc, a); const w = Math.atan2(-GU[0], -GU[1]); o.h += (((w - o.h + 9.42478) % 6.28319) - 3.14159) * s / 12; o.v = 0; return o; } s -= 12;
+  if (s < b) { const q = find(g.fT, s), k = Math.min(g.fly.length - 2, Math.floor(q)), u = q - k, A0 = g.fly[k], B0 = g.fly[k + 1], hd = (j) => { const p = g.fly[Math.max(0, j - 2)], r = g.fly[Math.min(g.fly.length - 1, j + 2)]; return Math.atan2(r[0] - p[0], r[1] - p[1]); }, h0 = hd(k), h1 = hd(k + 1); let d = h1 - h0; if (d > 3) d -= 6.28319; else if (d < -3) d += 6.28319; o.h = h0 + d * u; o.x = A0[0] + (B0[0] - A0[0]) * u; o.z = A0[1] + (B0[1] - A0[1]) * u; o.y = A0[2] + (B0[2] - A0[2]) * u; o.v = g.fv[k]; o.g = o.y < 0.05; o.eng = s > b - 40 ? 0.35 : 1; o.pitch = o.g ? 0 : Math.max(-0.12, Math.min(0.2, (B0[2] - A0[2]) / 9)) + 0.03; o.roll = Math.max(-0.6, Math.min(0.6, -d * 5)); return o; } s -= b;
+  if (s < c) { on(g.back, g.bH, g.bc, s); return o; } on(g.back, g.bH, g.bc, c); o.v = 0; o.eng = 0; { const k = Math.min(1, (s - c) / 14); o.h += (((Math.PI - o.h + 9.42478) % 6.28319) - 3.14159) * k; } return o;
 }

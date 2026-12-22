@@ -1,14 +1,23 @@
-// Quad Cities International, up and running (online only): the airfield (field.js) and everything that moves on it.
-// main.js calls initAirport once and updateAirport every frame; nothing is built until you're within a couple of miles.
+// Quad Cities International, up and running (online only): the airfield (field.js), the timetable and everything that
+// moves on it (flights.js, traffic.js, service.js), the buildings and gates (ground.js). main.js calls initAirport once
+// and updateAirport every frame; nothing is built until you're within a couple of miles.
 import * as field from './field.js';
+import * as traffic from './traffic.js';
+import * as service from './service.js';
+import * as ground from './ground.js';
+import { warmPlaneMats, setPlaneQuality } from './planes3d.js';
 
 let C = null;
-export function initAirport(ctx) { C = ctx; field.initField(ctx.scene); }
-export const warmMats = () => [...field.warmMats()];
-export const warmPoints = () => field.warmLights();
+export function initAirport(ctx) { C = ctx; field.initField(ctx.scene); traffic.initTraffic(ctx); service.initService(ctx); ground.initGround(ctx); }
+export const warmMats = () => [...field.warmMats(), ...warmPlaneMats(), ...ground.warmMats()];
+export const warmObjects = () => [field.warmLights(), service.warmMesh()];
+export const setQuality = (q) => { setPlaneQuality(q); ground.setQuality(q); };
+export const blast = (x, y, z, size) => { if (C) traffic.blast(x, y, z, size); };
 
 export function updateAirport(dt) {
   if (!C) return;
   const c = C.camera, p = c.position, t = C.now() / 1000, night = C.night();
   field.updateField(p.x, p.y, p.z, t, Math.max(night, C.murk()), C.height(), c.fov, c.far);
+  if (!field.fieldReady()) return;
+  traffic.updateTraffic(dt, t, c, night); service.updateService(dt, t, c); ground.updateGround(dt, t, c, night);
 }

@@ -28,6 +28,8 @@ function lightMat() {
         else if (id == 3.0) { c = face > 0.0 ? vec3(0.08, 1.0, 0.35) : vec3(1.0, 0.04, 0.03); } // green to land over, red at the far end
         else if (id == 9.0) { float ph = fract(t * 0.5) * 2.0 - (13.0 - kind.y) * 0.04; n = max(k, 0.4) * smoothstep(0.0, 0.01, ph) * smoothstep(0.09, 0.03, ph) * 1.6; } // the flash that runs in to the runway
         else if (id == 11.0) { n = max(k, 0.35) * (fract(t * 0.8 + kind.y * 0.5) < 0.5 ? 1.0 : 0.08); }
+        else if (id == 12.0) { n = 1.0; } // an aircraft's own, day and night
+        else if (id == 13.0) { n = pow(max(face, 0.0), 6.0) * 1.8 + 0.1; } // a landing light: blinding from in front
         float s = lamp.a * px / d; gl_PointSize = clamp(s, 1.6, 44.0);
         c *= n * min(1.0, s / 2.0 + 0.3) * (1.0 - smoothstep(far * 0.55, far * 0.95, d)); if (n < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
     fragmentShader: 'varying vec3 c; void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q); if (r > 1.0) discard; float a = (1.0 - r) * (1.0 - r); gl_FragColor = vec4(c * (a * 0.5 + 1.7 * pow(a, 6.0)), 1.0); }',

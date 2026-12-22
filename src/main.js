@@ -1914,7 +1914,7 @@ function explode(x, y, z, by, bu, origin, size = 1) {
   shake = Math.max(shake, 1.2 * Math.sqrt(size) * (1 - dc / (60 * Math.sqrt(size))));
   const R = 7.5 * Math.sqrt(size), dk = size < 1 ? Math.max(0.1, size) : 1; // (dk: an explosive round's small blast hurts that much less, Phase 10)
   egg.blast(x, y, z, R);
-  if (!STORY) { rob.blast(x, y, z, R); robt.blast(x, y, z, R); } // (a safe, the jewellery cases, cameras, the armored truck's doors)
+  if (!STORY) { rob.blast(x, y, z, R); robt.blast(x, y, z, R); airport.blast(x, y, z, size); } // (a safe, the jewellery cases, cameras, the armored truck's doors)
   // (3D from the body's middle, and a wall or hill in between takes most of it; the shove fades with distance, so
   // only a blast within about 5 m knocks you down)
   const dm = Math.hypot(me.x - x, me.y + 1 - y, me.z - z);
@@ -5434,7 +5434,8 @@ const actCtx = { scene, me: () => me, room: () => interior.room,
     setTimeout(() => { if (v.personal === undefined) v.keep = false; }, 600000); return v; },
   seat: actSeat };
 if (!STORY) { act.initActivities(actCtx); careers.initCareers(actCtx); }
-if (!STORY) airport.initAirport({ ...actCtx, camera, now: () => net.now(), night: () => weather.night, murk: () => Math.max(weather.rain || 0, weather.fog || 0) * 0.7, height: () => renderer.domElement.height });
+if (!STORY) airport.initAirport({ ...actCtx, camera, now: () => net.now(), night: () => weather.night, murk: () => Math.max(weather.rain || 0, weather.fog || 0) * 0.7, height: () => renderer.domElement.height,
+  knock: (x, y, z) => knockMe({ x, y, z }), hurt: (n, by) => damageMe(n, by), boomSound: (x, z, size) => fx.soundBoom(distCam(x, z), x, z, size), vehicles, stars: () => wanted.stars });
 police.initPolice(scene, {
   dist: distCam,
   claimPatrol,
