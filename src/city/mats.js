@@ -317,6 +317,9 @@ const MACRO = {
   walk: `{ vec2 mc = vec2(texture2D(wxMac, vWxP * 0.011).r, texture2D(wxMac, vWxP * 0.07).g);
     diffuseColor.rgb *= 1.0 + (mc.x - 0.5) * 0.16 + (mc.y - 0.5) * 0.1; }`,
 };
+// crop fields: the lawns' variation, and from late fall to spring pale stubble rows on bare dark soil (wxDorm: season.js)
+MACRO.crop = `{ float row = smoothstep(0.25, 0.8, texture2D(map, vMapUv).r); vec3 stub = mix(vec3(0.13, 0.092, 0.06), vec3(0.4, 0.31, 0.17), row * 0.75) * (0.8 + 0.45 * texture2D(wxMac, vWxP * 0.004).r);
+    diffuseColor.rgb = mix(diffuseColor.rgb, stub, clamp(wxDorm * 1.05, 0.0, 1.0)); }` + MACRO.ground;
 function weatherPatch(m, kind) {
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
   m.onBeforeCompile = (sh, r) => {
@@ -337,7 +340,7 @@ function weatherPatch(m, kind) {
           float pud = texture2D(wxPud, vWxP * 0.045).r;
           float wk = wxWet * (1.0 - wxSnow) * (${road ? '0.6 + 0.4 * pud' : '0.45 + 0.3 * pud'});
           roughnessFactor = mix(roughnessFactor, ${road ? '0.06' : '0.22'}, wk);
-          diffuseColor.rgb *= 1.0 - ${road ? '0.5' : '0.3'} * wk;` : kind === 'ground' ? `
+          diffuseColor.rgb *= 1.0 - ${road ? '0.5' : '0.3'} * wk;` : kind === 'ground' || kind === 'crop' ? `
           diffuseColor.rgb *= 1.0 - 0.22 * wxWet * (1.0 - wxSnow);` : ''}
           float sn = wxSnow * up * ${road ? '(0.55 + 0.25 * texture2D(wxPud, vWxP * 0.11).r)' : kind === 'roof' ? '1.0' : '0.95'};
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.54, 0.61) * (0.93 + 0.14 * texture2D(wxMac, vWxP * 0.05).r), sn);
@@ -424,6 +427,6 @@ export function initMaterials(quality = 'medium') {
   M.namesLit = M.names;
   M.glow = glowMaterial();
   WX.puddles.value = puddleTex(); WX.macro.value = macroTex();
-  weatherPatch(M.crop, 'ground'); weatherPatch(M.building, 'roof'); weatherPatch(M.terrain, 'ground'); weatherPatch(M.road, 'road'); weatherPatch(M.roadLo, 'road'); weatherPatch(M.lot, 'road'); weatherPatch(M.lod, 'roof'); weatherPatch(M.walk, 'walk'); weatherPatch(M.far, 'ground'); weatherPatch(M.farBox, 'roof');
+  weatherPatch(M.crop, 'crop'); weatherPatch(M.building, 'roof'); weatherPatch(M.terrain, 'ground'); weatherPatch(M.road, 'road'); weatherPatch(M.roadLo, 'road'); weatherPatch(M.lot, 'road'); weatherPatch(M.lod, 'roof'); weatherPatch(M.walk, 'walk'); weatherPatch(M.far, 'ground'); weatherPatch(M.farBox, 'roof');
   return M;
 }
