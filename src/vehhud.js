@@ -25,7 +25,8 @@ export const kindOf = (T) => (T.heli || T.plane ? 'air' : T.bike ? '' : 'car');
 export function reset(v) { S = { sp: Math.abs(v.speed || 0) * MPH, rpm: 0, hp: hpOf(v), lag: hpOf(v), lagT: 0, alt: null, vs: 0, y: v.y, pit: 0, rol: 0, thr: v.thr || 0, pop: 0, gear: '' }; wait = 0; }
 
 const font = (px, w = 700) => { g.font = `${w} ${px}px ${NUM}`; };
-function txt(s, x, y, px, col = WHITE, al = 'left', w = 700) { font(px, w); g.textAlign = al; g.lineWidth = Math.max(2.5, px * 0.13); g.strokeStyle = 'rgba(0,0,0,.72)'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); }
+// (mw: the widest it may be, so it stays clear of its neighbour even in a stand-in font)
+function txt(s, x, y, px, col = WHITE, al = 'left', w = 700, mw = 999) { font(px, w); g.textAlign = al; g.lineWidth = Math.max(2.5, px * 0.13); g.strokeStyle = 'rgba(0,0,0,.72)'; g.strokeText(s, x, y, mw); g.fillStyle = col; g.fillText(s, x, y, mw); }
 function slant(x, y, w, h, col) { const k = h * 0.32; g.fillStyle = col; g.beginPath(); g.moveTo(x + k, y); g.lineTo(x + w + k, y); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.fill(); }
 function bar(x, y, w, h, f, col, lag = f) { slant(x - 1.5, y - 1.5, w + 3, h + 3, 'rgba(0,0,0,.55)'); slant(x, y, w, h, OFF); if (lag > f + 0.004) slant(x, y, w * lag, h, 'rgba(255,255,255,.85)'); if (f > 0.004) slant(x, y, w * f, h, col); }
 const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
@@ -56,16 +57,16 @@ function drawCar(v, w, h, nitro, blink, geared, mph) {
   const T = v.T, X = w - 8;
   // the speed: big and slanted, with the empty hundreds showing faintly
   const n = String(Math.round(S.sp)), red = geared && S.rpm > 0.9;
-  g.save(); g.transform(1, 0, -0.16, 1, 12, 0); txt('MPH', X, 58, 17, DIM, 'right', 700); font(70, 800); const x1 = X - 38, wd = g.measureText('0').width; g.textAlign = 'right';
-  g.fillStyle = 'rgba(255,255,255,.13)'; g.fillText('0'.repeat(Math.max(0, 3 - n.length)), x1 - wd * n.length, 58); txt(n, x1, 58, 70, WHITE, 'right', 800); g.restore();
+  g.save(); g.transform(1, 0, -0.16, 1, 12, 0); txt('MPH', X, 58, 17, DIM, 'right', 700, 28); font(66, 800); const x1 = X - 38, wd = g.measureText('0').width; g.textAlign = 'right';
+  g.fillStyle = 'rgba(255,255,255,.13)'; g.fillText('0'.repeat(Math.max(0, 3 - n.length)), x1 - wd * n.length, 58); txt(n, x1, 58, 66, WHITE, 'right', 800); g.restore();
   // the gear, or what sort of thing this is
   const G = !geared ? '' : v.gearN === -1 ? 'R' : mph < 1 && !(v.rpm > 0.2) ? 'N' : String(v.gearN || 1); if (G !== S.gear) { S.gear = G; S.pop = 1; }
   if (G) { const px = 30 + 9 * S.pop; txt(G, 25, 57, px, red && blink ? RED : AMBER, 'center', 800); txt('GEAR', 25, 24, 11, DIM, 'center'); }
   // the rev bar: 30 slanted blocks that rise towards the red line
   const N = 30, bw = (w - 22) / N; for (let i = 0; i < N; i++) { const k = (i + 0.5) / N, hh = 5 + 12 * k * k, on = k < S.rpm; slant(8 + i * bw - 1, 84 - hh - 1, bw - 0.6, hh + 2, 'rgba(0,0,0,.5)'); slant(8 + i * bw, 84 - hh, bw - 2.4, hh, on ? (geared && k > 0.86 ? RED : geared && k > 0.72 ? AMBER : WHITE) : geared && k > 0.86 ? 'rgba(255,81,72,.3)' : OFF); }
   // body, then nitro or the tank's gun
-  const [pct, col] = wear(v, S.hp, blink); txt('BODY', 8, 104, 13, DIM); bar(44, 95, 158, 8, S.hp, S.hp > 0.6 ? GREEN : S.hp > 0.3 ? AMBER : RED, S.lag); txt(pct, X, 104, 14, col, 'right');
-  if (nitroOf(v)) { txt('NOS', 8, 122, 13, DIM); bar(44, 113, 158, 8, clamp(nitro, 0, 1), v.boosting && blink ? WHITE : BLUE); txt(Math.round(clamp(nitro, 0, 1) * 100) + '%', X, 122, 14, nitro > 0.02 ? BLUE : DIM, 'right'); }
+  const [pct, col] = wear(v, S.hp, blink); txt('BODY', 8, 104, 13, DIM, 'left', 700, 31); bar(44, 95, 155, 8, S.hp, S.hp > 0.6 ? GREEN : S.hp > 0.3 ? AMBER : RED, S.lag); txt(pct, X, 104, 14, col, 'right', 700, 34);
+  if (nitroOf(v)) { txt('NOS', 8, 122, 13, DIM); bar(44, 113, 155, 8, clamp(nitro, 0, 1), v.boosting && blink ? WHITE : BLUE); txt(Math.round(clamp(nitro, 0, 1) * 100) + '%', X, 122, 14, nitro > 0.02 ? BLUE : DIM, 'right'); }
   else if (T.tank && !(v.uiSeat > 1)) { const rdy = v.uiSeat === 1 || !(v.reload > 0); txt(v.uiSeat === 1 ? 'ROOF GUN' : 'MAIN GUN', 8, 122, 13, DIM); txt(rdy ? 'READY' : 'LOADING', X, 122, 14, rdy ? GREEN : AMBER, 'right'); }
 }
 
@@ -87,18 +88,18 @@ function drawAir(v, w, h, nitro, blink) {
   // speed left, height right
   const slow = T.stall && up && Math.abs(v.speed || 0) < T.stall * 1.12;
   txt('SPEED', 12, 60, 11, DIM); txt(String(Math.round(S.sp)), 12, 90, 32, slow ? (blink ? RED : WHITE) : WHITE, 'left', 800); txt('MPH', 12, 104, 11, DIM);
-  const A = S.alt; txt('HEIGHT', w - 12, 60, 11, DIM, 'right'); txt((A < 100 ? Math.round(A) : Math.round(A / 10) * 10).toLocaleString('en-US'), w - 12, 90, A >= 1000 ? 28 : 32, WHITE, 'right', 800); txt('FT', w - 12, 104, 11, DIM, 'right');
+  const A = S.alt; txt('HEIGHT', w - 12, 60, 11, DIM, 'right'); txt((A < 100 ? Math.round(A) : Math.round(A / 10) * 10).toLocaleString('en-US'), w - 12, 90, A >= 1000 ? 28 : 32, WHITE, 'right', 800, 70); txt('FT', w - 12, 104, 11, DIM, 'right');
   // climb or sink, coloured by what the gear takes when you're low
   const vs = Math.round((S.vs * 196.85) / 50) * 50, ap = T.plane ? v.appr : null, kk = ap ? Math.max(0, ap.sink) / ap.lim : 0;
   txt((vs > 0 ? '▲ ' : vs < 0 ? '▼ ' : '') + Math.abs(vs).toLocaleString('en-US'), w - 12, 128, 15, ap ? (kk < 0.55 ? GREEN : kk < 0.85 ? AMBER : RED) : DIM, 'right'); txt('FT/MIN', w - 12, 140, 9, DIM, 'right');
   // throttle and body
-  txt(T.plane ? 'THROTTLE' : 'LIFT', 12, 166, 12, DIM); bar(66, 157, 74, 8, clamp(S.thr, 0, 1), v.ab ? '#ff9f43' : BLUE);
-  const [pct, col] = wear(v, S.hp, blink); txt('BODY', 158, 166, 12, DIM); bar(188, 157, 62, 8, S.hp, S.hp > 0.6 ? GREEN : S.hp > 0.3 ? AMBER : RED, S.lag); txt(pct, w - 12, 166, 13, col, 'right');
+  txt(T.plane ? 'THROTTLE' : 'LIFT', 12, 166, 12, DIM, 'left', 700, 48); bar(66, 157, 74, 8, clamp(S.thr, 0, 1), v.ab ? '#ff9f43' : BLUE);
+  const [pct, col] = wear(v, S.hp, blink); txt('BODY', 158, 166, 12, DIM, 'left', 700, 25); bar(189, 157, 58, 8, S.hp, S.hp > 0.6 ? GREEN : S.hp > 0.3 ? AMBER : RED, S.lag); txt(pct, w - 12, 166, 13, col, 'right', 700, 33);
   // the landing aid: always this row (empty when there's no runway ahead)
   const L = ap && ap.rw; rr(10, 174, w - 20, 22, 5); g.fillStyle = L ? 'rgba(88,199,255,.16)' : 'rgba(255,255,255,.05)'; g.fill();
   if (L) {
     const d = Math.round((L.steer * 180) / Math.PI), dist = L.dist < 30 ? 'OVER THE RUNWAY' : 'RUNWAY ' + (L.dist > 950 ? (L.dist / 1609).toFixed(1) + ' mi' : Math.round(L.dist * 3.281 / 50) * 50 + ' ft');
-    txt(dist, 18, 190, 14); txt(d > 2 ? `◄ ${d}°` : d < -2 ? `${-d}° ►` : '▲', cx + 30, 190, 14, Math.abs(d) > 2 ? AMBER : GREEN, 'center'); txt(L.glide > 0 ? 'TOO HIGH' : L.glide < 0 ? 'TOO LOW' : 'ON PATH', w - 18, 190, 14, L.glide ? AMBER : GREEN, 'right');
+    txt(dist, 18, 190, 14, WHITE, 'left', 700, 122); txt(d > 2 ? `◄ ${d}°` : d < -2 ? `${-d}° ►` : '▲', cx + 18, 190, 14, Math.abs(d) > 2 ? AMBER : GREEN, 'center', 700, 40); txt(L.glide > 0 ? 'TOO HIGH' : L.glide < 0 ? 'TOO LOW' : 'ON PATH', w - 18, 190, 14, L.glide ? AMBER : GREEN, 'right', 700, 78);
   } else txt(up ? 'NO RUNWAY AHEAD' : 'ON THE GROUND', cx, 190, 12, 'rgba(255,255,255,.35)', 'center');
   // lamps: each has its own place and only lights up
   const gear = T.jet ? v.gear !== 0 : T.liner ? !v.gearUp : true, lamps = [['STALL', slow, RED], ['GEAR', gear, GREEN], T.jet ? ['A/B', !!v.ab, '#ff9f43'] : ['SINK', kk > 0.85, RED], T.jet ? [`MSL ${v.msl ?? 4}`, (v.msl ?? 4) > 0, BLUE] : ['ENGINE', S.hp > 0.3, GREEN]], lw = (w - 20 - 18) / 4;
