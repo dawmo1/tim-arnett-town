@@ -270,11 +270,11 @@ const PAD = lin(0xa8523c), UP = 0.065; // how far a kerb stands up (feet and whe
 function bends(e, d, k, fa, fb, hw) {
   if (e.bridge) return FLAT1;
   const y = (f, o) => { const xa = d.x[k] + d.nx[k] * o * d.sc[k], za = d.z[k] + d.nz[k] * o * d.sc[k], xb = d.x[k + 1] + d.nx[k + 1] * o * d.sc[k + 1], zb = d.z[k + 1] + d.nz[k + 1] * o * d.sc[k + 1]; return terrainHeight(xa + (xb - xa) * f, za + (zb - za) * f); };
-  const fm = (fa + fb) / 2; let along = 0, across = 0;
+  const fm = (fa + fb) / 2; let along = 0, across = 0; // (across: the same all along the street, so no seams open between its pieces)
   const g = [fa, fm, fb].map((f) => [-hw, -hw / 2, 0, hw / 2, hw].map((o) => y(f, o)));
   for (let i = 0; i < 5; i++) along = Math.max(along, Math.abs(g[1][i] - (g[0][i] + g[2][i]) / 2));
   for (const r of g) across = Math.max(across, Math.abs(r[2] - (r[0] + r[4]) / 2), Math.abs(r[1] - (r[0] + r[2]) / 2), Math.abs(r[3] - (r[2] + r[4]) / 2), Math.abs(r[1] - (r[0] * 3 + r[4]) / 4), Math.abs(r[3] - (r[0] + r[4] * 3) / 4));
-  return { nl: along > 0.1 ? 3 : along > 0.025 ? 2 : 1, nw: across > 0.025 ? Math.max(2, Math.ceil((hw * 2) / (across > 0.1 ? 2 : 3))) : 1 };
+  return { nl: along > 0.12 ? 4 : along > 0.05 ? 3 : along > 0.015 ? 2 : 1, nw: across > 0.015 ? Math.max(2, Math.ceil((hw * 2) / (across > 0.08 ? 1.6 : 2.6))) : 1 };
 }
 const FLAT1 = { nl: 1, nw: 1 };
 // does another road's surface run over this road's sidewalk here (dual carriageways, sharp merges)?
@@ -336,10 +336,14 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
         };
         return [put(o0, l0), put(o1, l1)];
       };
-      const RS = (e.rs ||= roadStrip(e, L)), { nl, nw } = bends(e, d, k, FA, FB, hw), DF = (FB - FA) / nl;
+      const RS = (e.rs ||= roadStrip(e, L)), nl = lite ? 1 : bends(e, d, k, FA, FB, hw).nl, nw = lite ? 1 : (e.nw ||= Array.from({ length: d.m - 1 }, (_, i) => bends(e, d, i, 0, 1, hw).nw).reduce((a, b) => Math.max(a, b), 1)), DF = (FB - FA) / nl;
       for (let u = 0; u < nl; u++) {
       const fa = FA + DF * u, fb = u === nl - 1 ? FB : fa + DF, sa = d.s[k] + span * fa, sb = d.s[k] + span * fb, WS = (hw * 2) / nw;
       for (let c = 0; c < nw; c++) { const o0 = -hw + WS * c, [a0, a1] = row(RB, fa, o0, o0 + WS, 0.06, 0.06, rcol, RS), [b0, b1] = row(RB, fb, o0, o0 + WS, 0.06, 0.06, rcol, RS); RB.quad(a0, a1, b1, b0); }
+      // its end runs on a little way under the junction: the two only met edge to edge, and the pale walk below blinked through the seam as a broken white line
+      for (const [end, f, g] of [[u === 0 && cutA && SA === lo, fa, -0.6], [u === nl - 1 && cutB && SB === hi, fb, 0.6]]) if (end) for (let c = 0; c < nw; c++) {
+        const o0 = -hw + WS * c, p = row(RB, f, o0, o0 + WS, 0.06, 0.06, rcol, RS), q = row(RB, f + g / span, o0, o0 + WS, 0.045, 0.045, rcol, RS); if (g < 0) RB.quad(q[0], q[1], p[1], p[0]); else RB.quad(p[0], p[1], q[1], q[0]);
+      }
       for (const side of L.sw) {
         // the kerb stone stands up out of the gutter and the walk behind it is level with its top; both come down to the
         // road at a corner, and stay flat where another road's surface runs over them
@@ -409,7 +413,7 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
   const fan = (B, poly, x, z, yAt, lift, c, at) => {
     let dev = 0; const yc = yAt(x, z);
     for (let i = 0; i < poly.length; i++) { const [px, pz] = poly[i], [qx, qz] = poly[(i + 1) % poly.length], yp = yAt(px, pz); dev = Math.max(dev, Math.abs(yAt((x + px) / 2, (z + pz) / 2) - (yc + yp) / 2), Math.abs(yAt((px + qx) / 2, (pz + qz) / 2) - (yp + yAt(qx, qz)) / 2)); }
-    if (dev > 0.03) { // bumpy ground: more rings, and the long sides cut up
+    if (dev > 0.03 && !lite) { // bumpy ground: more rings, and the long sides cut up
       const P = []; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2.5)); for (let u = 0; u < n; u++) P.push([p[0] + ((q[0] - p[0]) * u) / n, p[1] + ((q[1] - p[1]) * u) / n]); }
       let R = 0; for (const p of P) R = Math.max(R, Math.hypot(p[0] - x, p[1] - z)); const nr = Math.max(2, Math.ceil(R / 2.5)), c0 = B.v(x, yc + lift, z, 0, 1, 0, ...c, x, z, at); let prev = null;
       for (let u = 1; u <= nr; u++) {
