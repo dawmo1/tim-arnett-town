@@ -33,7 +33,9 @@ export function tick(dt, o) {
     if (S.t > 3 && !stuck && trapped(o)) stuck = true;
     if (S.t > 6 && S.tried === 3) stuck = true;
   }
-  if (!stuck || S.cool > 0) return null;
+  // (the wait is there to stop a rescue loop on the pushing rule; inside a building's walls there's no way out at all, so
+  // it's cut short: a windshield launch into a warehouse right after the car's own rescue left people in there, QA-04)
+  if (!stuck || S.cool > (S.inside > 1 ? 4.5 : 0)) return null;
   const at = spot(o);
   reset(); S.cool = 6;
   if (at) { S.ax = at.x; S.az = at.z; }

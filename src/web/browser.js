@@ -40,7 +40,6 @@ export function initBrowser(c, hk) {
   root.addEventListener('keydown', (e) => e.stopPropagation());
 }
 export const isOpen = () => open;
-export const openedFrom = () => from;
 
 // open(id = home, arg, where): where 'phone' closes back to the phone, 'atm' straight back to the game
 export async function openWeb(id = 'home', arg, where = 'phone') {

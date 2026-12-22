@@ -1,0 +1,10 @@
+const user = { uid: globalThis.__uid || 'u' + Math.random().toString(36).slice(2, 10), isAnonymous: globalThis.__anon !== false, email: globalThis.__anon === false ? (globalThis.__uid + '@players.tim-arnett-town.local') : null, metadata: { creationTime: 'Mon, 01 Dec 2026 10:00:00 GMT' } };
+export const getAuth = () => ({ currentUser: user });
+export const onAuthStateChanged = (a, cb) => { setTimeout(() => cb(user), 0); return () => {}; };
+export const signInAnonymously = async () => ({ user });
+export const signOut = async () => {};
+export const signInWithEmailAndPassword = async () => { throw new Error('no'); };
+export const createUserWithEmailAndPassword = async () => { throw new Error('no'); };
+export const linkWithCredential = async () => { throw new Error('no'); };
+export const EmailAuthProvider = { credential: () => ({}) };
+export const updatePassword = async () => {};

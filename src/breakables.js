@@ -246,4 +246,3 @@ export function updateBreakables(dt, px, pz) {
   }
   if (redraw) refreshProps();
 }
-export function clearBreakables() { for (const p of poles) scene.remove(p.g); for (const g of geysers) scene.remove(g.m); poles.length = geysers.length = 0; }

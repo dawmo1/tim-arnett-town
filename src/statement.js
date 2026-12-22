@@ -56,7 +56,6 @@ const CATS = [
 ];
 const INV_WORDS = /bargex|stock|share|bond|dividend|short|leverag|coin|moonbarge|crypto|interest|margin call|liquidat|covered|launch/i;
 export function category(w) { w = w || ''; for (const [id, name, re] of CATS) if (re.test(w) || (id === 'invest' && INV_WORDS.test(w))) return { id, name }; return { id: 'other', name: 'Other' }; }
-export const isTransfer = (x) => category(x.w).id === 'transfer';
 // totals over lines: { in, out, byOut: [{ id, name, a, n }], byIn: [...] } (transfers left out)
 export function summary(ls) {
   let tin = 0, tout = 0; const mo = new Map(), mi = new Map();

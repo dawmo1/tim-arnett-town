@@ -257,7 +257,7 @@ export function emit(id, name, o) {
     const v = loopVoice(name); if (!v) return;
     e = v; emitters.set(id, e);
   }
-  e.frame = frame;
+  e.frame = frame; e.d = P.d;
   const t = ac.currentTime, dop = Math.max(0.7, Math.min(1.4, 343 / (343 + P.vr)));
   e.g.gain.setTargetAtTime((o.vol ?? 1) * att(P.d, max) * e.k, t, 0.06);
   e.s.playbackRate.setTargetAtTime((o.rate || 1) * dop, t, 0.06);
@@ -271,7 +271,12 @@ export function emitFlush() {
   for (const [id, e] of emitters) if (frame - e.frame > 1) { kill(e); emitters.delete(id); }
   frame++;
 }
-export const emitterCount = () => emitters.size;
+// the admin console's audio command: what's playing right now, the loudest loops and how far off they are
+export function audioState() {
+  const loops = [];
+  for (const [id, e] of emitters) loops.push({ id: String(id), name: e.name, g: e.g.gain.value, d: e.d });
+  return { voices, loops: loops.sort((a, b) => b.g - a.g), meter: meter() };
+}
 
 // ---------- loading / menu music: the TATV soundtrack Dain supplied (2026-12-13), looped ----------
 let music = null, musicOn = false, musicFade = 0;
@@ -904,7 +909,6 @@ export function soundFail() { if (!ac) return; tone('square', 330, 0.18, 0.05, 0
 // lost the police: a lower dispatcher's chirp
 export function soundClear() { if (!sample('chirp', 0.2, { bus: 'ui', rate: 0.8 })) tone('sine', 660, 0.12, 0.05, 0, uiBus); }
 export function soundCash() { if (!sample('cash', 0.25, { bus: 'ui' })) { tone('square', 1318, 0.06, 0.06, 0, uiBus); tone('square', 1760, 0.08, 0.06, 0.06, uiBus); } }
-export function soundGnome() { [880, 1108, 1318, 1760].forEach((f, i) => tone('sine', f, 0.25, 0.12, i * 0.07, uiBus)); }
 export function soundWhoosh() { if (!sample('whoosh', 0.35, { bus: 'ui' })) { burst(0.32, 1400, 0.3, uiBus); burst(0.5, 400, 0.25, uiBus); } } // the spawn camera's cuts
 export function soundClick() { soundUi('click'); }
 

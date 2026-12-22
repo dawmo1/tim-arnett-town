@@ -183,7 +183,6 @@ export function buy(id, payFn = pay) {
 }
 // ordered supplies turn up a little later (ORDER_SECS); a save counts them as delivered
 export const ORDER_SECS = 75;
-export const orderLeft = (id) => { const b = owned.get(id); return b && b.order ? Math.ceil(b.order.left) : 0; };
 export function buySupplies(id, payFn = pay) {
   const s = spotById(id), b = owned.get(id);
   if (!b) return 'Not yours';

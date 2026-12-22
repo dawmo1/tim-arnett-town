@@ -17,6 +17,7 @@ import './sites/mutual.js';
 import './sites/arms.js';
 import './sites/bank.js';
 import './sites/cashtapp.js'; // send / request money between players (paytx.js)
+import './sites/trade.js'; // trades with a player next to you (trade.js; online only)
 import './sites/craigslot.js'; // Craig's Lot: players buy and sell cars (carmkt.js)
 import './sites/looseends.js'; // contracts (bounties) on other players (bounty.js)
 import './sites/stocks.js'; // BargeX: stocks and crypto (market.js)

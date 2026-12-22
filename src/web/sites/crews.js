@@ -13,6 +13,7 @@ import { STORY } from '../../story/mode.js';
 import { bizJob } from '../../events/biz.js';
 import { cancelJob } from '../../biz.js';
 
+let stmt = null, stmtFor = ''; // the treasury statement, while it's open
 let tab = 'crew', nm = '', tg = '', rnm = '', dep = '', shm = '', col = C.COLORS[5], payWho = '', payAmt = '', sure = '', sureAt = 0;
 const RANK = ['Member', 'Officer', 'Leader'];
 const left = (ms) => { const hr = Math.floor(ms / 3600000), m = Math.ceil((ms % 3600000) / 60000); return hr ? `${hr} h ${m} min` : `${m} min`; };
@@ -89,6 +90,11 @@ if (!STORY) registerSite({
         const da = h('input.ctAmt', { type: 'number', min: '1', step: '100', placeholder: '0', inputmode: 'numeric', value: dep, 'aria-label': 'Amount to put in', oninput: (e) => { dep = e.target.value; } });
         list.append(h('div.rkCard', h('p.rkNote', `${money(+my.bk || 0)} in the treasury. Put money in from your bank (${money(api.bank())}).`), h('div.ctAmtRow', h('span', '$'), da),
           h('div.rkActs', btn('Put it in', 'From your bank', () => said(C.deposit(dep).then((e) => { if (!e) dep = ''; return e; }), 'Money put in'), false, 'gold'))));
+      }
+      list.append(h('div.rkActs', btn(stmt ? 'Hide the treasury statement' : 'Treasury statement', 'Who put in or took out what', () => { if (stmt) { stmt = null; api.rerender(); return; } stmt = []; C.statement().then((s) => { stmt = s; stmtFor = C.myId(); api.rerender(); }, () => { stmt = null; api.note("Couldn't load it. Try again", true); }); })));
+      if (stmt && stmtFor === id) {
+        if (!stmt.length) list.append(h('p.rkNote', 'Nothing in the last two weeks.'));
+        for (const s of stmt) list.append(h('div.rkRow', h('span', h('b', String(s.w)), h('em', `${s.w === 'Turf income' ? '' : String(s.n || '') + ' · '}${new Date(+s.t || 0).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`)), h('strong', { style: { color: s.a < 0 ? '#ff8a80' : '#7cf29a' } }, `${s.a < 0 ? '-' : '+'}${money(Math.abs(+s.a || 0))}`)));
       }
       if (r === 2) {
         list.append(h('h4.rkH', 'Pay out'));

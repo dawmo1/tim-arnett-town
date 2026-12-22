@@ -12,7 +12,7 @@ const IGN = /GL Driver|KHR_|ERR_FAILED|GPU stall|WebGL|net::ERR|Failed to load r
 (async () => {
   const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-gl=swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: RENDER ? 640 : 480, height: RENDER ? 400 : 270 } });
-  await page.route(/gstatic\.com\/firebasejs|firebaseio|googleapis|firebasedatabase/, (r) => r.abort());
+  await page.route(/gstatic\.com\/firebasejs|vendor\/firebase|firebaseio|googleapis|firebasedatabase/, (r) => r.abort());
   await page.addInitScript(([story, P, extra]) => {
     localStorage.setItem('tat-name', 'Tester'); localStorage.setItem('tat-settings', JSON.stringify({ quality: 'low' }));
     if (story) { sessionStorage.setItem('tat-mode', 'story'); if (P) localStorage.setItem('tat-story-progress', P); }
