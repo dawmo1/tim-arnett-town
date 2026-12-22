@@ -2507,9 +2507,9 @@ const bo = { x: 0, y: 0, z: 0, h: 0, k: 0, up: -1, hide: false, done: false };
 function boardPose(v, P, o, sg) {
   if (o.up >= 0) return { act: { n: 'carInHigh', k: 0.32 + 0.1 * Math.sin(o.up * Math.PI), side: sg } };
   if (P.inside) return { speed: 1.4 };
-  if (P.top) return o.k < 0.55 ? { act: { n: 'carInHigh', k: 0.5, side: sg } } : { act: { n: 'carInHigh', k: 0.55 + 0.45 * (o.k - 0.55) / 0.45, side: sg } };
+  if (P.top) return o.k < 0.5 ? { speed: 1.2 } : { act: { n: 'carIn', k: 0.25 + 0.75 * (o.k - 0.5) / 0.5, side: sg } };
   if (v.T.bike) return { act: { n: 'bikeOn', k: o.k, side: sg } };
-  return { act: { n: entryAct(v), k: P.n ? 0.45 + 0.55 * o.k : o.k, side: sg } };
+  return { act: { n: P.n ? 'carIn' : entryAct(v), k: P.n ? 0.3 + 0.7 * o.k : o.k, side: sg } };
 }
 const e0 = { x: 0, y: 0, z: 0, h: 0 }, e1 = {}, stand0 = {};
 function enterUpdate(dt) {
@@ -2784,7 +2784,7 @@ function ejectMe() {
   // (and never through a wall: a spot on the far side of a building's wall is inside it, and you were stuck in there)
   // (nor inside the car itself: with the doors and both ends walled off, the nearest clear spot was in its own body,
   // where you couldn't take a step)
-  const hl = v.T.len / 2 + 0.35, hw = v.T.wid / 2 + 0.35, fx_ = Math.sin(v.h), fz_ = Math.cos(v.h);
+  const hl = v.T.len / 2 + 0.35, hw = v.T.bike ? 0.5 : v.T.wid / 2 + 0.3, fx_ = Math.sin(v.h), fz_ = Math.cos(v.h);
   const reach = (x, z) => { const dx = x - v.x, dz = z - v.z; return !(Math.abs(dx * lx + dz * lz) < hw && Math.abs(dx * fx_ + dz * fz_) < hl) && W.lineOfSight(v.x, v.y + 0.9, v.z, x, v.y + 0.9, z); };
   const p = W.isLand(d.x, d.z) ? W.standSpot(d.x, d.z, [[v.x - lx * off, v.z - lz * off], [v.x - ex, v.z - ez], [v.x + ex, v.z + ez]], v.y, reach) : W.pushOutCircle(d.x, d.z, 0.4);
   me.x = p.x; me.z = p.z; me.y = W.isLand(p.x, p.z) ? underY(p.x, p.z, v.y + 0.5) : W.SWIM_Y; me.vy = 0; me.h = v.h; // (a helicopter on a roof: out onto the roof)
@@ -3732,6 +3732,7 @@ function stepOut(v) {
   const e = me.exitStep = { v, from: p, to: { x: me.x, y: me.y, z: me.z }, h0: v.h, t: 0, side: seat & 1 ? -1 : 1, seat };
   const w = jack.doorSpot(v, seat), d = Math.hypot(w.x - me.x, w.z - me.z);
   if (d < 1.1) { e.P = P; e.t = P.up + P.over * 0.85; if (d > 0.05 && !W.pushOutCircle(w.x, w.z, 0.3, me.y).hit) { e.to.x = w.x; e.to.z = w.z; } }
+  me.x = p.x; me.y = p.y; me.z = p.z; me.ch.g.position.set(p.x, p.y, p.z); // (still in the seat: not a frame at the far end first)
   if (seat) openDoor(v, seat, 900 + P.up * 400); else v.doorCloseAt = performance.now() + 1200 + P.up * 400;
 }
 // Out of the seat: swing the legs out, stand up beside the car (turning toward the door and back), then shove it shut.
@@ -3744,7 +3745,7 @@ function exitStep(dt) {
     if (P.lad) board.ladder(v, P, scene);
     const q = Math.max(0, e.t); board.inAt(v, P, q < P.up ? q : P.up + (q - P.up) / 0.85, e.to, bo);
     me.x = bo.x; me.y = bo.y; me.z = bo.z; me.h += angDiff(me.h, bo.h) * Math.min(1, dt * 14); me.moveSpeed = 0; me.vy = 0; me.fallTop = null;
-    const po = boardPose(v, P, bo, e.side); if (po.act && po.act.n === 'carIn') po.act = { n: 'carOut', k: 1 - bo.k, side: e.side };
+    const po = boardPose(v, P, bo, e.side); if (po.act && po.act.n === 'carIn') po.act = { n: 'carOut', k: 1 - po.act.k, side: e.side };
     myAct = po.act || null;
     me.ch.g.visible = !bo.hide; me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0);
     animateCharacter(me.ch, dt, po); board.limbs(me.ch, v, P, e.to, bo, false);
@@ -4343,7 +4344,7 @@ function driveUpdate(dt, fwd, side) {
   } else { // at the wheel (pulling the door shut just after getting in)
     const p = seatPos(v, 0);
     me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
-    animateCharacter(me.ch, dt, myAct ? { act: myAct } : { drive: true, steer: v.steerVis || 0, brace: braceOf(v, dt), ...seatAimFields(v) });
+    animateCharacter(me.ch, dt, myAct ? { act: myAct } : { drive: true, steer: v.steerVis || 0, brace: braceOf(v, dt), ...seatAimFields(v) }); if (!myAct) board.cabinFeet(me.ch, v);
   }
 }
 

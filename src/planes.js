@@ -196,6 +196,7 @@ export function planeMesh(T, color) {
   }
   // hidden driver head (vehicles.js API)
   const head = new THREE.Mesh(BOX, M(0xe0ac69)); head.scale.setScalar(0.3); head.position.set(0, 1.85, 0.6); head.visible = false; body.add(head);
+  if (!parts.seats) { const s = (x, y, z) => new THREE.Vector3(x, y, z); parts.seats = T.duster ? { D: s(0, 2.05, 0.15) } : { D: s(0.26, 1.17, 1.02), P: s(-0.26, 1.17, 1.02), RL: s(0.26, 1.19, -0.02), RR: s(-0.26, 1.19, -0.02) }; } // (planes.py's seat cushions)
   g.userData = { body, parts, driverHead: head, prop };
   return g;
 }

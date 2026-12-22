@@ -20,6 +20,9 @@ const SPECIAL = {
   'Fighter jet': { sill: 0.95, F: 2.35, top: 2.45, fw: 0.1, lad: 1 },
   Tank: { sill: 1.75, F: 1.45, top: 2.5, fw: 0.2, hatch: 1 },
   'Business jet': { sill: 1.0, F: 1.05, door: 5.2, lad: 1, inside: 1 },
+  Helicopter: { sill: 0.8 }, 'Riverhawk UH-6': { sill: 1.12 }, 'Prop plane': { sill: 0.6 },
+  'Crop duster': { sill: 0.55, F: 1.62, fw: -0.55 }, // (behind the wing, up the two steps in its side)
+  Tractor: { sill: 0.92, fw: 1.21 }, Combine: { sill: 1.62, fw: 0.45 }, // (where their ladders are)
   Airliner: { sill: 1.95, F: 2.95, door: 12.6, lad: 1, inside: 1 },
 };
 export const noDoor = (v) => !!SPECIAL[v.T.name] || (!v.T.bike && !v.T.open && !v.mesh.userData.parts?.doorL); // (no door that opens: straight up or in)
@@ -32,7 +35,8 @@ export function planOf(v, seat, door, root) {
   const hip = sy + 0.5; P.F = X.F ?? (P.kind === 'boat' ? Math.max(0.2, hip - 0.45) : Math.max(0.15, hip - 0.28 - 0.16 * cl((hip - 0.55) / 0.5, 0, 1)));
   P.fw = X.door ?? (X.fw !== undefined ? sz + X.fw : Math.max(st.fw, Math.min(sz + 0.3, st.fw + 0.6)));
   P.top = X.top || 0; P.lad = X.lad; P.inside = X.inside; P.rim = P.kind === 'boat' ? Math.max(P.F + 0.12, T.hull === 'disp' ? 0.62 : T.name === 'Jet ski' ? 0.6 : 0.85) : 0;
-  P.n = P.kind === 'car' && P.F > 0.62 ? Math.max(2, Math.round(P.F / (X.lad ? 0.3 : 0.38))) : 0; P.h = P.n ? P.F / P.n : 0;
+  P.n = P.kind === 'car' && P.F > 0.55 ? Math.max(2, Math.round(P.F / (X.lad ? 0.3 : 0.38))) : 0; P.h = P.n ? P.F / P.n : 0;
+  P.duck = P.n && !P.top && !P.inside ? 0.52 : 0; // (up the last step with the knees bent: the head goes in under the roof)
   P.up = P.n ? 0.25 + P.n * (X.lad ? 0.19 : 0.26) : 0; // (seconds on the steps)
   P.over = P.inside ? 1.1 : P.top ? 1.5 : P.kind === 'boat' ? 1 : T.bike ? 0.75 : T.hgt < 1.32 ? 1 : 0.9;
   P.door = door; P.seat = seat; P.floor = P.kind === 'car' && !X.F ? P.F : sy + 0.08;
@@ -53,10 +57,10 @@ export function inAt(v, P, t, g, o) {
   o.hide = false; o.done = t >= P.up + P.over; o.up = -1; o.k = 0;
   if (t < P.up) { // up the steps, facing them
     const u = t / P.up, r = u * P.n, a = sm(u * P.n * 0.9);
-    put(v, P, mix(go, P.sill + 0.27, a), mix(gy, 0, a) + P.h * Math.max(0, r - 0.4 * Math.min(1, r) * Math.min(1, P.n - r)), mix(gf, P.fw, a), o);
+    put(v, P, mix(go, P.sill + 0.27, a), mix(gy, 0, a) + Math.max(0, P.h * (r - 0.4 * Math.min(1, r) * Math.min(1, P.n - r)) - P.duck * sm(u * 1.4 - 0.4)), mix(gf, P.fw, a), o);
     o.h = v.h + face; o.up = r; o.gy = gy; return o;
   }
-  const k = o.k = Math.min(1, (t - P.up) / P.over), out0 = P.n ? P.sill + 0.27 : go, f0 = P.n ? P.fw : gf, y0 = P.n ? P.F : gy;
+  const k = o.k = Math.min(1, (t - P.up) / P.over), out0 = P.n ? P.sill + 0.27 : go, f0 = P.n ? P.fw : gf, y0 = P.n ? P.F - P.duck : gy;
   if (P.inside) { // in through the door and forward to the seat, out of sight once inside
     const a = sm(k / 0.4), b = sm((k - 0.4) / 0.6); o.hide = k > 0.42;
     put(v, P, mix(mix(out0, P.sill - 0.75, a), P.so, b), mix(P.F, P.sy, sm((k - 0.7) / 0.3)), mix(P.fw, P.sz, b), o); o.h = v.h + face * (1 - b); return o;
@@ -73,7 +77,7 @@ export function inAt(v, P, t, g, o) {
   if (P.kind === 'bike') { const u = sm((k - 0.15) / 0.75); put(v, P, mix(out0, P.so, u), mix(y0, P.sy, sm((k - 0.45) / 0.5)) + 0.1 * Math.sin(Math.PI * cl((k - 0.2) / 0.6, 0, 1)), mix(f0, P.sz, u), o); o.h = v.h + face * (1 - sm((k - 0.05) / 0.4)); return o; }
   // a car seat: turn your back to it first, in under the roof, then drop; along the car before into it (through the middle
   // of the opening, not across its back edge)
-  const u = sm((k - 0.12) / 0.72), uf = Math.min(1, u * 1.6), uy = P.n ? sm((k - 0.3) / 0.6) : sm((k - 0.38) / 0.6);
+  const u = sm((k - 0.18) / 0.7), uf = Math.min(1, u * 1.6), uy = P.n ? sm((k - 0.25) / 0.55) : sm((k - 0.12) / 0.45); // (down before across: the head goes in under the roof)
   put(v, P, mix(out0, P.so, u), mix(y0, P.sy, uy), mix(f0, P.sz, uf), o); o.h = v.h + face * (1 - sm(k / 0.55)); return o;
 }
 
@@ -122,13 +126,19 @@ export function limbs(ch, v, P, g, o, wheel) {
     foot(ch, far, v, P, mix(out0, P.so + 0.12, b), mix(y0, fl, b) + (rim - Math.min(y0, fl) + 0.12) * Math.sin(Math.PI * b) * 0.9, mix(f0 + side(far), P.sz + 0.3, b), w);
     return;
   }
-  const lift = Math.max(0.1, P.n ? 0.12 : fl + 0.12 - gy);
+  const lift = P.n ? 0.12 : 0.24;
   foot(ch, near, v, P, mix(out0, P.so - 0.1, a), mix(y0, fl, a) + lift * Math.sin(Math.PI * a), mix(f0 + side(near), P.sz + 0.5, a), w);
   foot(ch, far, v, P, mix(out0, P.so + 0.12, b), mix(y0, fl, b) + lift * Math.sin(Math.PI * b), mix(f0 + side(far), P.sz + 0.45, b), w);
   if (!wheel) return;
   const h = P.sy + 0.5; // the near hand to the wheel, the other off the door (jack.handleAt) and onto it last
   hand(ch, near, v, P, P.so - 0.12, h + 0.34, P.sz + 0.42, sm((k - 0.3) / 0.25) * (1 - sm((k - 0.88) / 0.12)));
   if (k < 0.5 && P.S > 0 && jack.handleAt(v, 0, q)) { q.y += 0.15; const ua = ch.bones['upper_arm' + SD[far]].getWorldPosition(q2); if (ua.distanceTo(q) < 0.8) reach(ch, SD[far], q.x, q.y, q.z, sm(k / 0.12) * (1 - sm((k - 0.36) / 0.14))); }
+}
+// sat in a helicopter: feet on the pedals, not through its belly
+export function cabinFeet(ch, v) {
+  if (!v.T.heli || !ch.bones || !ch.g.visible) return;
+  ch.g.updateMatrixWorld(true);
+  for (let i = 0; i < 2; i++) { q.set(i ? -0.13 : 0.13, 0.27, 0.5); ch.g.localToWorld(q); pull(ch, TH[i], SH[i], HL[i], q.x, q.y, q.z, SD[i]); }
 }
 const q2 = new THREE.Vector3(), EG = [0, 0, 0];
 

@@ -41,12 +41,12 @@ export function ride(ch, v, dt, seat = 0, child = false) {
   S.tuck += (sm(sp / (v.T.max * 0.8)) - S.tuck) * k; S.back += (((v.brk || 0) > 0.05 && sp > 3 ? 1 : 0) - S.back) * k;
   S.foot += ((R.foot && !seat && sp < 0.9 && !(v.air > 0.05) ? 1 : 0) - S.foot) * Math.min(1, dt * 7);
   const hard = cl(Math.abs(lean) / 0.6, 0, 1), sg = Math.sign(lean); // (+ leans to the right)
-  pd.lean = seat ? 8 + R.lean * 0.4 : R.lean + R.tuck * S.tuck - (7 + R.lean * 0.15) * S.back;
+  pd.lean = seat ? 8 + R.lean * 0.4 : R.lean + R.tuck * S.tuck - (7 + R.lean * 0.15) * S.back + (seat ? 0 : (ch._gr || 0) * 17);
   pd.roll = -lean / HL * 0.75; pd.out[0] = sg < 0 ? R.knee * hard : 0; pd.out[1] = sg > 0 ? R.knee * hard : 0;
   // the hips: on the seat, over towards the inside of the corner, slid back under braking
   const hip = ch._hipL || (ch._hipL = new THREE.Vector3(0.09, 0.53, 0));
   const sy = D ? D.y : 0.85, sz = D ? D.z : -0.2, p = seat ? P?.seats?.P : null;
-  const ox = -sg * hard * (R.knee > 10 ? 0.07 : 0.03), oy = (seat ? (p ? p.y : sy + 0.05) : sy) + 0.085 - hip.y, oz = (seat ? (p ? p.z : sz - 0.36) : sz - 0.05 * S.back) - hip.z;
+  const ox = -sg * hard * (R.knee > 10 ? 0.07 : 0.03), oy = (seat ? (p ? p.y : sy + 0.05) : sy) + 0.085 - hip.y, oz = (seat ? (p ? p.z : sz - 0.36) : sz - 0.05 * S.back + (ch._gr || 0) * 0.14) - hip.z;
   if (child) { ch.g.position.set(ox, oy, oz); ch.g.rotation.set(0, 0, 0); }
   else if (root) {
     v.mesh.position.set(v.x, v.y, v.z); v.mesh.rotation.y = v.h; root.updateWorldMatrix(true, false);
@@ -68,7 +68,16 @@ function palm(ch, root, side, x, y, z) {
     pull(ch, 'upper_arm' + side, 'forearm' + side, 'hand' + side, X - ax.x, Y - ax.y + 0.012, Z - ax.z, side);
   }
 }
-export function gripHands(ch, root, g, aim) { palm(ch, root, 'L', g[0], g[1], g[2]); if (!aim) palm(ch, root, 'R', -g[0], g[1], g[2]); }
+// (short arms or far bars: what's missing brings the rider forward over the next few frames, bent further and up the seat)
+export function gripHands(ch, root, g, aim) {
+  const u = ch.bones.upper_armL, f = ch.bones.forearmL, h = ch.bones.handL;
+  if (u && f && h) {
+    u.getWorldPosition(ax); f.getWorldPosition(bx); const l1 = ax.distanceTo(bx); h.getWorldPosition(tv); const l2 = bx.distanceTo(tv);
+    const miss = ax.distanceTo(at(root, g[0], g[1], g[2])) - (l1 + l2 + 0.075) * 0.975;
+    ch._gr = cl((ch._gr || 0) + cl(miss, -0.03, 0.12) * 0.9, 0, 1);
+  }
+  palm(ch, root, 'L', g[0], g[1], g[2]); if (!aim) palm(ch, root, 'R', -g[0], g[1], g[2]);
+}
 
 export function rideHands(ch, v, seat = 0, aim = false) {
   const R = RIDE[v.T.name], root = v.mesh.userData.body?.children[0]; if (!R || !root || !ch.bones || !ch.g.visible) return;

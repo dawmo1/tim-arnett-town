@@ -158,7 +158,7 @@ export function rideEbike(ch, v, dt, pedaling) {
     leg(L.a, L.c, hip.y, hip.z, by + Math.cos(a0) * cr + ay, bz + Math.sin(a0) * cr - 0.03, legs, 0);
     leg(L.a, L.c, hip.y, hip.z, by - Math.cos(a0) * cr + ay, bz - Math.sin(a0) * cr - 0.03, legs, 3);
   }
-  return { sit: true, pedal: { legs, lean: 16, reach: [-62, 8, -28] } };
+  return { sit: true, pedal: { legs, lean: 16 + (ch._gr || 0) * 17, reach: [-62, 8, -28] } };
 }
 // after animateCharacter: remember where the hip joint ended up (character space), for the next frame's seat
 const GR = [0, 0, 0];
