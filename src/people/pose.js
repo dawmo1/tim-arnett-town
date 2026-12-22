@@ -76,6 +76,22 @@ function stand(P, t, ch) {
   const ws = Math.sin(t * 0.35 + ch.seed * 3) * 1.5;
   add(P, 'hips', 0, 0, ws); add(P, 'spine', 0, 0, -ws); P.root[0] += ws * 0.004;
 }
+// standing about like you own the pavement: the weight on one leg with that hip pushed out, the other knee loose and its
+// foot turned, the shoulders tipped the other way, elbows soft and hanging clear of the body, the head cocked. Which leg,
+// and how much, is each person's own (their seed); every half minute or so they swap.
+function lounge(P, t, ch) {
+  stand(P, t, ch);
+  const w = Math.sin(t * 0.21 + ch.seed * 5), q = Math.max(-1, Math.min(1, w * 5)), k = ch.style === 'old' ? 0.5 : 1, a = Math.abs(q) * k; // q 1: on the left leg
+  const S = q > 0 ? 'L' : 'R', F = q > 0 ? 'R' : 'L', s = q > 0 ? 1 : -1, fem = ch.style === 'woman' ? 1.35 : 1, br = Math.sin(t * 1.6 + ch.seed);
+  P.root[0] += s * 0.035 * a; P.root[1] -= 0.012 * a;
+  add(P, 'hips', 0, -s * 5 * a, -s * 5.5 * fem * a); add(P, 'spine', -2.5, s * 3 * a, s * 7 * fem * a); add(P, 'chest', -2 - br * 0.4, s * 2 * a, s * 2.5 * a); add(P, 'neck', 3, 0, -s * 2 * a); add(P, 'head', 1, 0, -s * 3.5 * a);
+  set(P, 'thigh' + S, 1, s * 4, s * (5.5 * fem - 1.5) * a - s * 1); set(P, 'shin' + S, 2); set(P, 'foot' + S, -2, s * 6);
+  set(P, 'thigh' + F, -13 * a, -s * 14 * a, s * (5.5 * fem - 7) * a); set(P, 'shin' + F, 20 * a + 2); set(P, 'foot' + F, -7 * a, -s * 10 * a);
+  const o = (ch.armOut || 0) - 1;
+  set(P, 'upper_arm' + S, 7, s * 8, s * (7 + o)); set(P, 'forearm' + S, -20, 0, -s * 6); set(P, 'hand' + S, -4, s * 6, -s * 6);
+  set(P, 'upper_arm' + F, 1, -s * 10, -s * (9 + o)); set(P, 'forearm' + F, -27, 0, s * 8); set(P, 'hand' + F, -6, -s * 8, s * 8);
+  set(P, 'shoulderL', 0, 0, -3); set(P, 'shoulderR', 0, 0, 3); // (shoulders down)
+}
 // how much a build's weight shows in the way it moves (bounce, sway, arm swing out from the body)
 const HEFT = { heavy: 1.5, dad: 1.25, curvy: 1.2, muscle: 1.1, base: 1, female: 0.95, slim: 0.85, fit: 0.9 };
 // walk/run/sprint cycle: phase p (one stride = 2 pi; the left foot strikes the ground at p = pi/2), blend w (0 walk .. 1 run),
@@ -1034,7 +1050,7 @@ export function animate(ch, dt, st) {
       }
       ch.idle = null;
     } else {
-      stand(P, t, ch);
+      lounge(P, t, ch);
       if (Math.abs(ch.yawRate || 0) > 0.9 && !st.coverPose) { turnStep(P, ch, ch.yawRate, dt); ch.idle = null; }
     }
     if (ch.land) { // landing: knees give, the body drops and the arms come out for balance

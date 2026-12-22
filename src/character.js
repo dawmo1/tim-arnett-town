@@ -91,7 +91,7 @@ export function makeCharacter(look, opts = {}) {
   const female = isFemale(p.look);
   p.rig.scale.setScalar((female ? 0.95 : 1.0) * (0.96 + (seed % 1) * 0.08));
   const B = p.bones;
-  const ch = { g, body, rig: p.rig, mesh: p.body, acc: p.acc, mat: p.mat, bones: B, look: p.look, weapons: {}, held: null, heldName: null, props: {}, seed, roll: (Math.random() - 0.5) * 2, walk: 0, deadT: 0 };
+  const ch = { g, body, rig: p.rig, mesh: p.body, acc: p.acc, mat: p.mat, bones: B, look: p.look, free: p.free, weapons: {}, held: null, heldName: null, props: {}, seed, roll: (Math.random() - 0.5) * 2, walk: 0, deadT: 0 };
   ch.armOut = [3, 10, 0, 2, 8, 6, 2, 6][p.look[1]] ?? 3; // arms clear of the hips and belly, by build
   // walk style (people/pose.js): heavy people waddle, women sway, grey-haired people shuffle; npc.js sets 'gang'
   const bt = BODIES[p.look[1]];
@@ -233,7 +233,7 @@ export function setProp(ch, name, on = true) {
 
 // (the skeleton too: three.js gives each drawn skeleton its own bone texture, which stayed on the GPU for every person who
 // ever walked past)
-export function disposeCharacter(c) { c.mat?.dispose(); c.mesh?.skeleton?.dispose(); }
+export function disposeCharacter(c) { c.mat?.dispose(); c.mesh?.skeleton?.dispose(); c.free?.(); c.free = null; }
 
 export function placeCharacter(c, x, y, z, h) {
   if (c.rag) return;

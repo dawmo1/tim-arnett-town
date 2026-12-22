@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { loadFolk } from './people/folk.js';
 
 // cars.glb is meshopt-compressed (tools/pack-glb.mjs); the decoder is plain JS with its WebAssembly inlined
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -33,12 +34,20 @@ function load(file, ok0, fail) {
   });
 }
 
+// a plain binary file from assets/models, through its .gz when the list has one
+async function bytes(file) {
+  const l = await gzReady, url = `assets/models/${file}`;
+  if (l[file]) try { const r = await fetch(url + '.gz'); if (r.ok) return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } catch { /* the plain one */ }
+  return (await fetch(url)).arrayBuffer();
+}
+
 export async function loadAssets(onProgress) {
   let list = [];
   try { list = await (await fetch('assets/manifest.json', { cache: 'no-cache' })).json(); } catch (e) { console.warn('no asset manifest', e); return; }
   let done = 0;
   const total = list.reduce((t, a) => t + (a.kb || 100), 0) || 1;
   await Promise.all(list.map((a) => new Promise((res) => {
+    if (a.folk) { loadFolk(bytes).catch((e) => console.warn('people failed', e)).then(() => { done += a.kb || 100; onProgress?.(done / total); res(); }); return; } // (bodies, clothes and their paint: people/folk.js)
     load(a.file, (g) => {
       store.set(a.name, g);
       done += a.kb || 100; onProgress?.(done / total); res();

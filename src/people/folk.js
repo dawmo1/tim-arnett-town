@@ -1,0 +1,187 @@
+// The people themselves: bodies, faces, clothes, hair and hats from assets/models/folk.bin (built by assets/src/people/
+// build.py from the CC0 MakeHuman base) and their painted layers (assets/textures/folk_l.webp, folk_m.webp).
+// Everyone is put together on the CPU when they're made: the skin of their body type and face, minus what their clothes
+// cover, plus their garments, hair and so on, stretched to that same body, all in one skinned geometry with three levels of
+// detail (one index range each). So a person is one draw, near or far, and shares one shader with everybody else.
+import * as THREE from 'three';
+import { normLook, SKIN, HAIRC, CLOTH, BODIES, FACES, FEMALE_BODIES } from './looks.js';
+import { wear, SLOTS } from './wardrobe.js';
+
+let H = null, buf = null, tex = null, sheets = null;
+export const ready = () => !!H;
+const TA = { i1: Int8Array, u1: Uint8Array, i2: Int16Array, u2: Uint16Array, u4: Uint32Array, f4: Float32Array };
+const arr = (r) => new TA[r[1]](buf, r[0], r[2]);
+const image = (url) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+
+// fetched with the other models behind the loading screen (assets.js loadAssets)
+export async function loadFolk(bytes) {
+  if (H) return;
+  const [b, l, m] = await Promise.all([bytes('folk.bin'), image('assets/textures/folk_l.webp'), image('assets/textures/folk_m.webp')]);
+  const n = new Uint32Array(b, 0, 1)[0], h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
+  buf = b.slice(4 + n); sheets = [l, m]; H = h;
+}
+export const layerOf = (name) => { const i = H.layers.indexOf(name); return i < 0 ? 0 : i; };
+export const hasPart = (n) => !!H.parts[n];
+
+// ---- the layers: a texture array, two bytes a texel (lightness, mask) ----
+const CELLS = { low: 256, medium: 512, high: 768, ultra: 768 };
+function layers(quality) {
+  const S = CELLS[quality] || 512, n = H.layers.length, cols = H.cols, d = new Uint8Array(S * S * 2 * n);
+  const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high';
+  sheets.forEach((im, k) => { const w = im.width / cols; for (let i = 0; i < n; i++) { x.drawImage(im, (i % cols) * w, Math.floor(i / cols) * w, w, w, 0, 0, S, S); const p = x.getImageData(0, 0, S, S).data, o = i * S * S * 2 + k; for (let j = 0, e = S * S; j < e; j++) d[o + j * 2] = p[j * 4]; } });
+  const t = new THREE.DataArrayTexture(d, S, S, n); t.format = THREE.RGFormat; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = quality === 'low' ? 1 : 4; t.needsUpdate = true;
+  t.onUpdate = () => { t.image.data = null; t.onUpdate = null; };
+  sheets = null; c.width = c.height = 1; return t;
+}
+let bmap = null; // the file's bone order -> the skeleton's
+export function initFolk(quality, bones) { if (!tex) tex = layers(quality); bmap = H.bones.map((n) => Math.max(0, bones.indexOf(n))); return tex; }
+const boned = (a) => { for (let i = 0; i < a.length; i++) a[i] = bmap[a[i]]; return a; };
+
+// ---- putting a body together ----
+const parts = new Map();
+function part(name) {
+  let p = parts.get(name); if (p) return p;
+  const s = H.parts[name]; if (!s) return null;
+  p = { ...s }; for (const k of ['p', 'n', 'uv', 'bi', 'bw', 'weld', 'bind', 'bindw', 'mor']) if (s[k]) p[k] = arr(s[k]);
+  boned(p.bi); p.idx = s.idx.map(arr); p.cover = s.cover && s.cover.map(arr); parts.set(name, p); return p;
+}
+let skin = null;
+function skinData() {
+  if (skin) return skin;
+  const s = H.skin; skin = { ...s }; for (const k of ['p', 'n', 'uv', 'slot', 'bi', 'bw', 'weld', 'mor', 'hv']) skin[k] = arr(s[k]);
+  boned(skin.bi); skin.idx = s.idx.map(arr); skin.body = s.body.map(arr); skin.face = s.face.map(arr); return skin;
+}
+const cache = new Map(); // key -> { geo, n (people using it), at }
+const U = 1e-4; // positions are in tenths of a millimetre
+let CAGE = null, DLT = [null, null], fn = null;
+
+function build(W, L) {
+  const K = skinData(), nS = K.p.length / 3, body = K.body[L[1]] || K.body[0], face = K.face[L[2] % FACES] || K.face[0], fem = FEMALE_BODIES.includes(L[1]);
+  CAGE ||= new Float32Array(nS * 3); DLT[0] ||= new Float32Array(nS * 3); DLT[1] ||= new Float32Array(nS * 3);
+  for (let i = 0; i < CAGE.length; i++) CAGE[i] = (K.p[i] + body[i]) * U;
+  const hv = K.hv; for (let j = 0; j < hv.length; j++) { const v = hv[j] * 3; CAGE[v] += face[j * 3] * U; CAGE[v + 1] += face[j * 3 + 1] * U; CAGE[v + 2] += face[j * 3 + 2] * U; }
+  const ref = [K.body[0], K.body[3]], d0 = DLT[0], d1 = DLT[1];
+  for (let i = 0; i < CAGE.length; i++) { const p = K.p[i]; d0[i] = CAGE[i] - (p + ref[0][i]) * U; d1[i] = CAGE[i] - (p + ref[1][i]) * U; }
+  const list = W.parts.map(([n, slot, o]) => { const p = part(n); return p && { p, slot, o }; }).filter(Boolean);
+  // which skin triangles the clothes leave showing, per level
+  const cov = K.idx.map((ix, l) => { const m = new Uint8Array(ix.length / 3); for (const { p } of list) { const c = p.cover?.[l]; if (c) for (let t = 0; t < m.length; t++) if (c[t >> 3] & (1 << (t & 7))) m[t] = 1; } if (W.noHead) for (let t = 0; t < m.length; t++) if (!K.slot[ix[t * 3]]) m[t] = 1; return m; });
+  const map = new Int32Array(nS).fill(-1); let nv = 0; const use = [];
+  for (let l = 0; l < 3; l++) { const ix = K.idx[l], c = cov[l]; for (let t = 0; t < c.length; t++) if (!c[t]) for (let k = 0; k < 3; k++) { const v = ix[t * 3 + k]; if (map[v] < 0) { map[v] = nv++; use.push(v); } } }
+  const nSk = nv; for (const q of list) { q.at = nv; nv += q.p.p.length / 3; }
+  const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), UV = new Uint16Array(nv * 4), BI = new Uint8Array(nv * 4), BW = new Uint8Array(nv * 4), M = new Int16Array(nv * 4);
+  // skin
+  const sn = normals(CAGE, K.idx[0], K.weld, nS);
+  for (let i = 0; i < nSk; i++) {
+    const v = use[i]; for (let k = 0; k < 3; k++) { P[i * 3 + k] = CAGE[v * 3 + k]; N[i * 4 + k] = sn[v * 3 + k] * 127; }
+    UV[i * 4] = K.uv[v * 2]; UV[i * 4 + 1] = K.uv[v * 2 + 1]; UV[i * 4 + 2] = K.slot[v]; for (let k = 0; k < 4; k++) { BI[i * 4 + k] = K.bi[v * 4 + k]; BW[i * 4 + k] = K.bw[v * 4 + k]; M[i * 4 + k] = K.mor[v * 4 + k]; }
+  }
+  for (const { p, slot, at, o } of list) {
+    const n = p.p.length / 3, D = p.ref === 3 ? d1 : d0, q = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      let x = 0, y = 0, z = 0; for (let k = 0; k < 4; k++) { const w = p.bindw[i * 4 + k]; if (!w) continue; const v = p.bind[i * 4 + k] * 3; x += D[v] * w; y += D[v + 1] * w; z += D[v + 2] * w; }
+      q[i * 3] = p.p[i * 3] * U + x / 255; q[i * 3 + 1] = p.p[i * 3 + 1] * U + y / 255; q[i * 3 + 2] = p.p[i * 3 + 2] * U + z / 255;
+    }
+    P.set(q, at * 3); const nn = p.weld ? normals(q, p.idx[0], p.weld, n) : null, s = SLOTS[slot];
+    for (let i = 0; i < n; i++) {
+      const a = (at + i) * 4; for (let k = 0; k < 3; k++) N[a + k] = nn ? nn[i * 3 + k] * 127 : p.n[i * 3 + k];
+      UV[a] = p.uv[i * 2]; UV[a + 1] = p.uv[i * 2 + 1]; UV[a + 2] = s; UV[a + 3] = o || 0; for (let k = 0; k < 4; k++) { BI[a + k] = p.bi[i * 4 + k]; BW[a + k] = p.bw[i * 4 + k]; if (p.mor) M[a + k] = p.mor[i * 4 + k]; }
+    }
+  }
+  // indices: level 0, 1, 2 one after another; hair and other thin sheets again from behind
+  let ni = 0; const lod = [], cnt = [];
+  for (let l = 0; l < 3; l++) { let t = 0; for (const c of cov[l]) if (!c) t++; t *= 3; for (const { p } of list) t += (p.idx[l] || p.idx[p.idx.length - 1]).length * (p.ds ? 2 : 1); lod.push([ni, t]); ni += t; }
+  const I = new (nv > 65535 ? Uint32Array : Uint16Array)(ni); let w = 0;
+  for (let l = 0; l < 3; l++) {
+    const ix = K.idx[l], c = cov[l]; for (let t = 0; t < c.length; t++) if (!c[t]) { I[w++] = map[ix[t * 3]]; I[w++] = map[ix[t * 3 + 1]]; I[w++] = map[ix[t * 3 + 2]]; }
+    for (const { p, at } of list) { const j = p.idx[l] || p.idx[p.idx.length - 1]; for (let t = 0; t < j.length; t++) I[w++] = j[t] + at; if (p.ds) for (let t = 0; t < j.length; t += 3) { I[w++] = j[t] + at; I[w++] = j[t + 2] + at; I[w++] = j[t + 1] + at; } }
+  }
+  const g = new THREE.BufferGeometry(), at = (name, a, s, norm) => { const t = new THREE.BufferAttribute(a, s, norm); t.onUpload(drop); g.setAttribute(name, t); };
+  at('position', P, 3); at('normal', N, 4, true); at('pUv', UV, 4); at('skinIndex', BI, 4); at('skinWeight', BW, 4, true); at('pMor', M, 4);
+  const ia = new THREE.BufferAttribute(I, 1); ia.onUpload(drop); g.setIndex(ia);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7); g.userData.lod = lod; g.userData.fem = fem; return g;
+}
+function drop() { this.array = new this.array.constructor(0); } // (the graphics chip has it now; `count` stays)
+function normals(P, I, weld, n) {
+  if (!fn || fn.length < n * 3) fn = new Float32Array(n * 3); const N = fn; N.fill(0, 0, n * 3);
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (const v of [I[t], I[t + 1], I[t + 2]]) { const w = weld[v] * 3; N[w] += x; N[w + 1] += y; N[w + 2] += z; }
+  }
+  for (let i = 0; i < n; i++) { const w = weld[i] * 3; if (w !== i * 3) continue; const l = 1 / (Math.sqrt(N[w] * N[w] + N[w + 1] * N[w + 1] + N[w + 2] * N[w + 2]) || 1); N[w] *= l; N[w + 1] *= l; N[w + 2] *= l; }
+  for (let i = 0; i < n; i++) { const w = weld[i] * 3, v = i * 3; if (w === v) continue; N[v] = N[w]; N[v + 1] = N[w + 1]; N[v + 2] = N[w + 2]; }
+  return N;
+}
+const KEEP_IDLE = 24;
+export function bodyFor(L) {
+  const W = wear(L), key = L[1] + '|' + (L[2] % FACES) + '|' + W.parts.map((p) => p.join('.')).join('|') + (W.noHead ? 'h' : '');
+  let e = cache.get(key); if (!e) { e = { key, geo: build(W, L), n: 0 }; cache.set(key, e); }
+  e.n++; cache.delete(key); cache.set(key, e); return { e, W };
+}
+export function letGo(e) {
+  if (!e || --e.n > 0) return; let idle = 0; for (const x of cache.values()) if (x.n <= 0) idle++;
+  if (idle > KEEP_IDLE) for (const [k, x] of cache) if (x.n <= 0) { x.geo.dispose(); cache.delete(k); if (--idle <= KEEP_IDLE) break; }
+}
+export const folkStats = () => ({ geos: cache.size, layers: H?.layers.length });
+
+// ---- the material ----
+const NS = Object.keys(SLOTS).length;
+const VERT_HEAD = `attribute vec4 pUv; attribute vec4 pMor; uniform float pW[8]; varying vec2 vPuv; varying float vSlot; varying vec2 vTat;`;
+const VERT_MOVE = `{ int r = int(pMor.w + 0.5); if (r > 0 && r < 7) transformed += pMor.xyz * (0.15 / 32767.0) * pW[r]; vPuv = pUv.xy / 65535.0; vSlot = pUv.z; vTat = r == 7 ? pMor.xy / 32767.0 : vec2(-1.0); }`;
+const FRAG_HEAD = `varying vec2 vPuv; varying float vSlot; varying vec2 vTat; uniform highp sampler2DArray pTex; uniform float pLay[${NS}]; uniform vec3 pA[${NS}]; uniform vec3 pB[${NS}]; uniform vec3 pN[${NS}]; uniform float pR[${NS}]; uniform float pTat; float pWrap = 0.0;`;
+const FRAG_MAP = `
+  int ps = int(vSlot + 0.5); vec2 pt = texture(pTex, vec3(vPuv, pLay[ps])).rg;
+  bool pHair = ps == ${SLOTS.hair} || ps == ${SLOTS.beard};
+  if (pHair && pt.g < 0.42) discard;
+  float pl = pow(pt.r * 2.0, 2.2); vec3 ps3 = ps < 2 ? pow(vec3(pl), vec3(0.80, 1.08, 1.26)) : vec3(pl); float wb = pHair ? 0.0 : clamp(1.0 - 2.0 * pt.g, 0.0, 1.0), wn = pHair ? 0.0 : clamp(2.0 * pt.g - 1.0, 0.0, 1.0);
+  vec3 pc = (pA[ps] * (1.0 - wb - wn) + pB[ps] * wb + pN[ps] * wn) * ps3;
+  if (pTat >= 0.0 && vTat.x >= 0.0) { vec2 tt = texture(pTex, vec3(vTat, pTat)).rg; pc = mix(pc, vec3(0.012, 0.02, 0.03) + pA[1] * 0.1 * tt.r, tt.g * 0.86); }
+  diffuseColor.rgb *= pc; pWrap = ps < 2 ? 0.34 : pHair ? 0.2 : 0.08;`;
+const DOT = 'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\tvec3 irradiance = dotNL * directLight.color;';
+// skin (and a little, cloth) lets light round the edge of the shadow, reddest last: people don't look like plastic
+const WRAP = `float pDot = dot( geometryNormal, directLight.direction ); float dotNL = saturate( pDot ); vec3 pk = pWrap * vec3( 1.0, 0.42, 0.3 );
+  vec3 irradiance = saturate( ( vec3( pDot ) + pk ) / ( 1.0 + pk ) ) * directLight.color;`;
+let PHYS = null;
+export function makeMaterial(L, W) {
+  const vec = () => Array.from({ length: NS }, () => new THREE.Color(1, 1, 1));
+  const u = { pTex: { value: tex }, pLay: { value: new Float32Array(NS) }, pA: { value: vec() }, pB: { value: vec() }, pN: { value: vec() }, pR: { value: new Float32Array(NS).fill(0.85) }, pW: { value: new Float32Array(8) }, pTat: { value: -1 } };
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.55 });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    if (!PHYS) { PHYS = THREE.ShaderChunk.lights_physical_pars_fragment.replace(DOT, WRAP).replace('directSpecular += irradiance *', 'directSpecular += dotNL * directLight.color *'); // (the soft edge is for the skin, not its shine)
+      if (PHYS === THREE.ShaderChunk.lights_physical_pars_fragment) console.warn('people: the light chunk changed, no soft skin'); }
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MOVE);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_HEAD).replace('#include <map_fragment>', FRAG_MAP)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pR[ps];').replace('#include <lights_physical_pars_fragment>', PHYS);
+  };
+  m.customProgramCacheKey = () => 'folk1'; m.userData.U = u; dress(m, L, W); return m;
+}
+const col = (pal, i) => pal[((i % pal.length) + pal.length) % pal.length];
+const EYES = [0x4b2e1e, 0x2d1d14, 0x5a7d96, 0x2a1a10, 0x56633a, 0x2b1c12, 0x4a6b5a, 0x2b1b12, 0x1f140d, 0x6b7f8c, 0x5a7d96, 0x5a3c22, 0x66747c, 0x5d7044, 0x3a2617];
+// (the palette's skin tones are what's saved; painted skin wants them a little tanned, or pale people look like wax)
+const warm = (h) => { const c = new THREE.Color(h), k = 0.5 + c.g * 0.5; c.r *= 1 - 0.19 * k; c.g *= 1 - 0.40 * k; c.b *= 1 - 0.47 * k; return c; };
+// colours, layers and how shiny each piece is
+export function dress(m, L, W = wear(L)) {
+  const u = m.userData.U, A = u.pA.value, B = u.pB.value, N = u.pN.value, lay = u.pLay.value, R = u.pR.value, f = L[2] % FACES;
+  const skinC = warm(col(SKIN, L[3])), hairC = col(HAIRC, L[5]);
+  const set = (s, layer, a, b, n, r = 0.85) => { const i = SLOTS[s]; lay[i] = layerOf(layer); A[i].set(a); B[i].set(b); N[i].set(n); R[i] = r; };
+  const red = new THREE.Color(skinC); red.r = Math.min(1, red.r * 1.02); red.g *= 0.36; red.b *= 0.38;
+  set('face', W.face || 'face' + f, skinC, hairC, red, 0.68); set('skin', FEMALE_BODIES.includes(L[1]) ? 'skin_f' : 'skin_m', skinC, hairC, red, 0.74);
+  B[0].lerp(new THREE.Color(0x120c08), 0.35); // brows run darker than the hair
+  if (W.faceTint) { A[0].set(W.faceTint[0]); B[0].set(W.faceTint[1]); N[0].set(W.faceTint[2]); R[0] = 0.9; }
+  set('eye', 'eye', EYES[f] ?? EYES[0], 0x080606, 0xf4efe9, 0.22);
+  set('hair', W.hairLayer || 'hair_a', hairC, hairC, hairC, 0.55); set('beard', 'beard', hairC, hairC, hairC, 0.7);
+  const c = { a: col(CLOTH, L[7]), b: col(CLOTH, L[8]), c: col(CLOTH, L[10]), d: col(CLOTH, L[19]), s: col(CLOTH, L[12]), h: col(CLOTH, L[14]) };
+  const tint = (t, d) => (typeof t === 'string' ? c[t] : t ?? d);
+  for (const s of ['top', 'bottom', 'shoe', 'hat', 'over']) { const w = W[s]; if (w) set(s, w.layer, tint(w.a, 0xffffff), tint(w.b, 0xffffff), tint(w.n, 0xf0eee8), w.r ?? 0.86); }
+  u.pTat.value = L[17] ? layerOf('tat' + Math.max(1, Math.min(H.tats || 9, Math.round(+L[17]) || 1))) : -1;
+}
+// how far each level of detail is drawn (metres at a normal field of view); the quality menu scales it
+const REACH = { low: 0.6, medium: 1, high: 1.4, ultra: 2 }; let reach = 1;
+export const setReach = (q) => { reach = REACH[q] || 1; };
+const V = new THREE.Vector3(), C = new THREE.Vector3();
+export function pickLevel(r, s, cam, g) { // (Mesh.onBeforeRender)
+  const l = g.userData.lod; V.setFromMatrixPosition(this.matrixWorld); C.setFromMatrixPosition(cam.matrixWorld); const e = cam.projectionMatrix.elements, d = e[11] ? V.distanceTo(C) * 1.6 / e[5] : 0;
+  const k = d < 9 * reach ? 0 : d < 27 * reach ? 1 : 2; g.setDrawRange(l[k][0], l[k][1]); this.userData.lod = k;
+}
+export function shadowLevel(r, o, cam, sh, g) { const l = g.userData.lod, k = this.userData.lod === 0 ? 1 : 2; g.setDrawRange(l[k][0], l[k][1]); }

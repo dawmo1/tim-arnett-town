@@ -648,3 +648,12 @@ export function paintAtlas(size = SIZE) {
   t.userData.debugCanvas = cv;
   return t;
 }
+
+// the held props' texture: the dyed cloth (tinted per vertex, rig.js propMesh) on the left, the fixed plastics, metals
+// and woods on the right
+export function propTexture() {
+  const cv = document.createElement('canvas'), mk = document.createElement('canvas'); cv.width = mk.width = 512; cv.height = mk.height = 256;
+  g = cv.getContext('2d'); m = mk.getContext('2d'); noiseCanvas ||= makeNoise(); g.fillStyle = '#ccc'; g.fillRect(0, 0, 512, 256);
+  ox = oy = 0; paintHat(false); ox = S; paintFixed(); ox = 0;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
