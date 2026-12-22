@@ -187,7 +187,7 @@ def hothatch_extra(M, S, Sf, lo):
     z = curve(S['sill'], 0.5)
     for sx in M.sides():
         girt(M, S, tf + d, tr - d, 0.035, z + 0.002, z + 0.05, 'trim')
-        girdle(M, B, B.X.max() * 0.9, z + 0.13, sec_box(-0.08, 0.035, z + 0.05, z + 0.068, 0.006), 'trim', 'bumpF')
+        girdle(M, B, B.X.max() * 0.9, B.knots(0)[5][1] + 0.03, sec_box(-0.08, 0.035, B.knots(0)[5][1] - 0.008, B.knots(0)[5][1] + 0.01, 0.006), 'trim', 'bumpF')
 
 
 spec('hothatch', **derive('hatch', L=4.26, W=1.8, wb=2.63, fo=0.87, r=0.33, track=1.56, flare=0.03,
@@ -282,7 +282,7 @@ spec('crossover', **derive(zscale(SPECS['suv'], 0.945), L=4.62, W=1.86, wb=2.66,
     head=dict(x0=0.44, x1=0.86, z0=0.84, z1=0.9, slant=0.03, wrap=0.5),
     tail=dict(x0=0.58, x1=0.92, z0=0.92, z1=1.02, wrap=0.7, part='body'),
     grille=dict(z0=0.6, z1=0.82, w=0.38, bars=3, taper=0.05),
-    st=dict(lampF=[(0.46, 0.79), (0.98, 0.815), (1.22, 0.905), (1.0, 0.915), (0.46, 0.855)], lampR=[(0.56, 0.87), (1.0, 0.86), (1.3, 1.0), (0.98, 1.02), (0.56, 0.97)][:4])))
+    st=dict(lampF=[(0.46, 0.79), (0.98, 0.815), (1.22, 0.905), (1.0, 0.915), (0.46, 0.855)], lampR=[(0.56, 0.87), (1.02, 0.875), (1.24, 0.99), (0.56, 0.96)])))
 
 
 # --- '90s boxy compact SUV (two-box unibody 4x4 class): 4.25 x 1.79 x 1.63 m, wheelbase 2.58 m, 225/75R15
@@ -410,7 +410,8 @@ spec('workvan', **derive(zscale(SPECS['minivan'], 1.12), L=5.98, W=2.06, wb=3.75
     tail=dict(x0=0.86, x1=1.0, z0=0.82, z1=1.3, wrap=1.6, part='body'),
     grille=dict(z0=0.66, z1=0.92, w=0.44, bars=3, surround='trim'), intake=dict(z0=0.36, z1=0.5, w=0.6),
     plateF=(0.5, 'bumpF'), plateR=(0.54, 'bumpR'), chmsl=False, rear_seat=False,
-    floor=0.5, hip=0.88, seat_t=0.29, mirror_k=1.35, extra=workvan_extra))
+    floor=0.5, hip=0.88, seat_t=0.29, mirror_k=1.35, extra=workvan_extra,
+    st=dict(wtop=0.6, dlo_top=0.58)))
 
 
 # --- '70 muscle hardtop (mid-size two-door hardtop class): 5.2 x 1.92 x 1.33 m, wheelbase 2.97 m, 255/60R15
@@ -420,7 +421,7 @@ def muscle70_extra(M, S, Sf, lo):
         return
     z = curve(S['sill'], 0.5)
     for sx in M.sides():
-        strip(M, S, z + 0.13, 0.018, 'chrome', 0.04, 0.97)
+        strip(M, S, z + 0.13, 0.018, 'chrome', 0.2, 0.84)
 
 
 spec('muscle70', **derive(SPECS['muscle'], L=5.2, W=1.92, wb=2.97, fo=0.96, r=0.35, track=1.55, flare=0.01,
@@ -548,7 +549,7 @@ def drift_extra(M, S, Sf, lo):
     if lo:
         return
     B = S['_B']
-    z = curve(S['sill'], 0) + 0.0
+    z = B.knots(0)[5][1]
     for sx in M.sides():
         # the pop-up lamp lids (shut)
         y0, y1 = y_of(S, 0.05), y_of(S, 0.092)

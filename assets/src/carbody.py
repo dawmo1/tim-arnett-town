@@ -259,7 +259,7 @@ def mesh_sheet(M, sh, name, outline, us, vs, lines, classify, join, lo=False, ke
             if not o[i][1] and (closed or 0 < i < len(o) - 1):
                 (px, py), (ax, ay), (bx, by) = [(q[0], fwd(q[1])) for q, _ in (o[i], o[i - 1], o[(i + 1) % len(o)])]
                 l = math.hypot(bx - ax, by - ay)
-                if l < 1e-9 or (abs((px - ax) * (by - ay) - (py - ay) * (bx - ax)) / l < 0.0012 and (px - ax) * (bx - ax) + (py - ay) * (by - ay) > 0 and l < 0.3):
+                if l < 1e-9 or (abs((px - ax) * (by - ay) - (py - ay) * (bx - ax)) / l < 0.0004 and (px - ax) * (bx - ax) + (py - ay) * (by - ay) > 0 and l < 0.3):
                     del o[i]
                     continue
             i += 1
@@ -441,7 +441,7 @@ DEF = dict(
 class Body:
     def __init__(s, S):
         s.S, s.L, s.W = S, S['L'], S['W']
-        st = s.st = dict(DEF, **(dict(dc=0.09, nc=3.3, da=0.18) if S.get('gate') or S.get('cargo') else {}), **(dict(dr=0.075, nr=3.0) if S.get('bed') or S.get('cargo_rear') else {}))
+        st = s.st = dict(DEF, **(dict(dc=0.09, nc=3.3, da=0.18) if S.get('gate') or S.get('cargo') else {}), **(dict(dr=0.075, nr=3.0) if S.get('bed') else dict(dr=0.12, nr=2.4) if S.get('cargo_rear') else {}))
         st.update(S.get('st') or {})
         s.C = S['cabin']
         s.F = {k: soft(S.get(k, d)) for k, d in (('belt', 1), ('sill', 0.2), ('plan', 1), ('shdrop', 0.1), ('tumble', 0.05))}
@@ -456,7 +456,7 @@ class Body:
         s.humps, s.humpl = [], 0.85
         for ta in axles(S):
             ya = y_of(S, ta)
-            up = 2 * S['r'] + S.get('arch_gap', 0.055) + st.get('overarch', 0.055) - s.belt(ya)
+            up = 2 * S['r'] + S.get('arch_gap', 0.055) + st.get('overarch', 0.08) - s.belt(ya)
             if up > 0 and not S.get('bed'):
                 s.humps.append((ya, up))
         s.wrap = Sheet(lambda u, v: s.wpos(u, v))
@@ -957,14 +957,14 @@ def build_shell(M, S, lo):
         else:
             s0, s1 = (sST(T['x0']) if T['x0'] > 0.02 else 0.0), sST(T['x1']) + clamp(T.get('wrap', 0.35), 0, 0.9) * 0.34
             z0, z1 = T['z0'], T['z1']
-            dz = max(0, z1 - (min(ztop(B.ST - s0), ztop(B.ST - s1)) - 0.035))
+            dz = max(0, z1 - (min(ztop(B.ST - lerp(s0, s1, k / 8)) for k in range(9)) - 0.05))
             z0, z1 = z0 - dz, z1 - dz
             tl = [(s0, z0), (s1, z0 + T.get('slant', 0) + (z1 - z0) * 0.12), (s1, z1), (s0, z1)]
     # the lid's / tailgate's share of the tail
     wt = None
     if (trk or tg) and not S.get('cargo_rear') or S.get('cargo_rear'):
         hwr = B.X[B.iside[1]]
-        wt = sST(hwr * (st.get('lidw') or (0.86 if gate or tg or S.get('cargo_rear') else 0.68)))
+        wt = sST(hwr * (st.get('lidw') or (0.8 if S.get('cargo_rear') else 0.86 if gate or tg else 0.68)))
         if tl and tl[0][0] > sST(hwr * (0.42 if not gate else 0.8)):
             wt = tl[0][0] - 0.014
         S['_wt'] = wt
@@ -1132,7 +1132,8 @@ def build_shell(M, S, lo):
     sg = 0.07 if not lo else 0.3
     def greg(poly, q, step=None):
         region(poly, q, glines, gcls, step or sg)
-    lg = lift(-0.004)
+    wtop = st.get('wtop', 0.875)
+    glines.append(([(0, kv(0.03)), (gl[1] - 0.02, kv(0.03)), (gl[1] - 0.02, 0)], False))
     def pane(poly, part):
         """a window: glass, set in a dark band that's a little proud of it"""
         if lo:
@@ -1140,7 +1141,7 @@ def build_shell(M, S, lo):
         else:
             greg(grow(poly, -0.016), Cls(part, 'glass', -0.0045))
             greg(poly, Cls(part, 'trim', -0.002))
-    pane(rounded([(-ug, kv(0.03)), (ug, kv(0.03)), (ug, kv(0.875)), (-ug, kv(0.875))], [0.02, 0.02, 0.07, 0.07], 4), 'cabin')
+    pane(rounded([(-ug, kv(0.03)), (ug, kv(0.03)), (ug, kv(wtop)), (-ug, kv(wtop))], [0.02, 0.02, 0.07, 0.07], 4), 'cabin')
     # the tailgate's glass, or the back window
     qw = None
     if wt is not None and gate:
@@ -1227,6 +1228,8 @@ def build_shell(M, S, lo):
         if U and inside(U, u, v):
             y = B.gpos(u, v).y
             return mk('cabin', 'paint' if carg and y > DR[0][1] + 0.03 else fm)
+        if v < kv(0.03) and u < gl[1] - 0.02:
+            return mk('cabin', 'trim')
         if v > kv(0.9):
             return mk('cabin', rm if gl[1] - 0.05 < u else rm)
         if cp and cp != 'paint' and u > ulast - 0.02 and u < gl[2] + apw * 0.5:
@@ -1780,7 +1783,38 @@ def seat(M, x, y, z, bh, tilt, w=0.5, head=True, part='interior', bol=True):
             cyl(M, back + up * (bh - 0.03) + Vector((sx * 0.055, 0, 0)), back + up * (bh + 0.06) + Vector((sx * 0.055, 0, 0)), 0.007, 5, 'chrome', part, caps=False)
 
 
+def keep_in(M, B, i0, m=0.018):
+    """hold what's been built since vertex i0 inside the body's skin"""
+    ring = [B.base(3 * k / 60) for k in range(61)]
+    ring = [(x - 0.01 if x > 0.02 else x, y) for x, y in ring]
+    ring += [(-x, y) for x, y in ring[::-1]]
+    v0, v1 = B.V0[0], B.V0[-1]
+    for i in range(i0, len(M.v)):
+        x, y, z = M.v[i]
+        ax = abs(x)
+        y = clamp(y, nose(B, z, min(ax, B.X.max() * 0.9)) + m, nose(B, z, min(ax, B.X.max() * 0.9), True) - m)
+        s = B.s_of_y(y)
+        h = B.H(min(ax, B.edge(y)), y)
+        if inside(ring, ax, y) or z <= h - m or B.S.get('open') and y > B.y1:
+            if z > h and not B.S.get('open'):
+                v = clamp((z - h) / max(0.1, B.R(ax, y) - h), 0, 1) * B.gh
+                if B.ya + 0.35 < y < B.yc - 0.25:
+                    ax = min(ax, B.gpos(B.u_at_y(y, v), v).x - m)
+            else:
+                ax = min(ax, B.wpos(s, clamp(B.v_of(s, z), v0, v1)).x - m)
+        else:
+            z = h - m
+        M.v[i] = (math.copysign(max(ax, 0), x), y, z)
+
+
 def cabin_in(M, S, B, lo):
+    i0 = len(M.v)
+    r = cabin_fit(M, S, B, lo)
+    keep_in(M, B, i0)
+    return r
+
+
+def cabin_fit(M, S, B, lo):
     """the inside: seats, dash, console, wheel, door cards, floor. Everything keeps under the hood line and inside the skin"""
     C, st, L = S['cabin'], B.st, S['L']
     part, seats = 'interior', {}
