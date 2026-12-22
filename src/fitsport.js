@@ -56,7 +56,7 @@ export function lane(F, { half = 1, led = 0x2ee6ff, wood = 0xd2a468, no = 0 } = 
 // The end of a run of lanes, from x0 to x1 across: the kickbacks, the pit curtain, the machines' masking wall over the
 // deck (left for the caller to picture: returns its face { z, y, h }).
 export function deckEnd(F, xs, x0, x1, { h = 2.6, col = 0x17142c, glow = 0xffffff } = {}) {
-  for (const x of xs) { F.box(x, 0.34, -DECK_END - 0.62, HALF * 2 + GUT_W * 2, 0.9, 0.05, 'fabric', 0x0d0d11); F.box(x, -0.2, -DECK_END - 0.3, HALF * 2 + GUT_W * 2, 0.04, 0.66, 'carpet', 0x111114, { bevel: 0 }); F.lamp(x, 0.95, -LANE - 0.1, 0xfff8ee, 1.5, 1.2).glowBox(x, 0.985, -LANE + 0.55, HALF * 2 + 0.3, 0.03, 0.05, glow); }
+  for (const x of xs) { F.box(x, 0.285, -DECK_END - 0.62, HALF * 2 + GUT_W * 2, 1.01, 0.05, 'fabric', 0x0d0d11); F.box(x, -0.2, -DECK_END - 0.3, HALF * 2 + GUT_W * 2, 0.04, 0.66, 'carpet', 0x111114, { bevel: 0 }); F.lamp(x, 0.95, -LANE - 0.1, 0xfff8ee, 1.5, 1.2).glowBox(x, 1.008, -LANE + 0.17, HALF * 2 + 0.3, 0.03, 0.05, glow); }
   const E = [x0, ...xs.flatMap((x) => [x - HALF - GUT_W, x + HALF + GUT_W]), x1]; for (let i = 0; i < E.length; i += 2) { const w = E[i + 1] - E[i]; if (w > 0.02) F.box((E[i] + E[i + 1]) / 2, 0.42, -DECK_END + 0.35, w, 1.1, 2.0, 'powder', 0x24223a, { bevel: 0.008 }); }
   F.box((x0 + x1) / 2, 1.02 + h / 2, -LANE + 0.2 - 0.95, x1 - x0, h, 1.9, 'powder', col, { bevel: 0 });
   return { z: -LANE + 0.2, y: 1.02 + h / 2, h };
@@ -96,7 +96,7 @@ function tableShapes() {
   const rail = rr(0.76, 1.315, 0.07); rail.holes.push(new THREE.Path(hole.slice().reverse()));
   const bed = rr(0.62, 1.175, 0.02); for (const c of C) { const p = new THREE.Path(); p.absarc(c[0], -c[1], c[2] - 0.002, 0, 2 * PI, true); bed.holes.push(p); }
   // the six cushions: the nose shorter than the back, so the jaws open towards the table
-  const cush = [], cu = (pts) => { const s = new THREE.Shape(pts.map(([x, z]) => V(x, z))); return ex(s, 0.038, plainShapes ? 0 : 0.005); };
+  const cush = [], cu = (pts) => { const s = new THREE.Shape(pts.map(([x, z]) => V(x, z))); return ex(s, 0.0435, plainShapes ? 0 : 0.005); };
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) cush.push(cu([[sx * 0.555, sz * 0.053], [sx * 0.555, sz * 1.036], [sx * 0.606, sz * 1.082], [sx * 0.606, sz * 0.043]]));
   for (const sz of [-1, 1]) cush.push(cu([[-0.481, sz * 1.11], [0.481, sz * 1.11], [0.527, sz * 1.161], [-0.527, sz * 1.161]]));
   return (tableGeo = { rail: ex(rail, 0.062, plainShapes ? 0 : 0.009), bed: ex(bed, 0.03), cush, C, plain: plainShapes });
@@ -105,14 +105,14 @@ const dim = (c, k) => { const f = (v) => Math.max(0, Math.min(255, Math.round(v 
 export function poolTable(F, x, z, ry = 0, felt = 0x1c6a3e, { bare = false, wood = 0x6b3a1e } = {}) { // long along z, 2.63 x 1.52
   if (tableGeo && tableGeo.plain !== plainShapes) tableGeo = null; const T = tableShapes(), dk = dim(wood, 0.62);
   F.at(x, z, ry, () => {
-    F.geo(T.bed.clone(), 0, BED - 0.03, 0, 'fabric', felt).geo(T.rail.clone(), 0, 0.826, 0, 'wood', wood); for (const c of T.cush) F.geo(c.clone(), 0, BED - 0.0005, 0, 'fabric', dim(felt, 0.86));
+    F.geo(T.bed.clone(), 0, BED - 0.03, 0, 'fabric', felt).geo(T.rail.clone(), 0, 0.826, 0, 'wood', wood); for (const c of T.cush) F.geo(c.clone(), 0, BED - 0.006, 0, 'fabric', dim(felt, 0.86));
     for (const [px, pz, r] of T.C) { // the pockets: a leather bucket under each hole, its collar on the rail
       F.geo(new THREE.CylinderGeometry(r, r * 0.86, 0.15, plainShapes ? 10 : 18, 1, true).scale(-1, 1, 1), px, 0.766, pz, 'leather', 0x0d0b0a).cyl(px, 0.7, pz, r * 0.86, 0.012, 'rubber', 0x050505, { seg: 14 });
-      const a = Math.atan2(px, r > 0.06 ? pz : 0), h = r > 0.06 ? 1.75 : 1.05, n = 9, pts = []; for (let i = 0; i <= n; i++) { const q = a - h + 2 * h * i / n; pts.push([px + Math.sin(q) * (r + 0.004), 0.891, pz + Math.cos(q) * (r + 0.004)]); } F.tube(pts, 0.009, 'leather', 0x17120f, plainShapes ? 8 : 14, 6);
+      const a = Math.atan2(px, r > 0.06 ? pz : 0), h = r > 0.06 ? 1.75 : 1.05, n = 9, pts = []; for (let i = 0; i <= n; i++) { const q = a - h + 2 * h * i / n; pts.push([px + Math.sin(q) * (r + 0.004), 0.891, pz + Math.cos(q) * (r + 0.004)]); } F.tube(pts, 0.009, 'leather', 0x17120f, plainShapes ? 8 : 11, 5);
     }
     F.box(0, 0.735, 0, 1.36, 0.17, 2.47, 'wood', dk, { bevel: 0.012 }).box(0, 0.64, 0, 1.26, 0.03, 2.36, 'wood', dim(wood, 0.45), { bevel: 0.008 });
     for (const s of [-1, 1]) { for (let i = 1; i < 8; i++) if (i !== 4) F.cyl(s * 0.683, 0.8895, -1.11 + i * 0.2775, 0.0075, 0.005, 'powder', 0xf4ecd8, { seg: 8 }); for (let i = 1; i < 4; i++) F.cyl(-0.555 + i * 0.2775, 0.8895, s * 1.238, 0.0075, 0.005, 'powder', 0xf4ecd8, { seg: 8 });
-      for (const t of [-1, 1]) F.lathe([[0.05, 0], [0.07, 0.015], [0.07, 0.04], [0.046, 0.075], [0.06, 0.16], [0.094, 0.36], [0.07, 0.5], [0.058, 0.53], [0.085, 0.56], [0.09, 0.64]], s * 0.52, 0, t * 1.02, 'wood', dk, plainShapes ? 8 : 18).box(s * 0.52, 0.645, t * 1.02, 0.2, 0.05, 0.2, 'wood', dk, { bevel: 0.01 }); }
+      for (const t of [-1, 1]) F.lathe([[0.05, 0], [0.07, 0.015], [0.07, 0.04], [0.046, 0.075], [0.06, 0.16], [0.094, 0.36], [0.07, 0.5], [0.058, 0.53], [0.085, 0.56], [0.09, 0.64]], s * 0.52, 0, t * 1.02, 'wood', dk, plainShapes ? 8 : 14).box(s * 0.52, 0.645, t * 1.02, 0.2, 0.05, 0.2, 'wood', dk, { bevel: 0.01 }); }
     for (const s of [-1, 1]) F.box(0, 0.735, s * 1.2395, 0.24, 0.045, 0.012, 'steel', 0xc9a04a, { bevel: 0.004 });
     for (const [q, w] of [[0.72, 0.0065]]) F.cyl(0, BED + 0.003, (q - 0.5) * 100 * PU, w, 0.005, 'powder', 0xe8e4d8, { seg: 8 }); // the foot spot
     if (!bare) rackBalls(F); if (!bare) F.rod([0.3, 0.905, -0.95], [0.42, 0.905, 0.5], 0.0075, 'wood', 0xd8b070, 6);
@@ -120,7 +120,7 @@ export function poolTable(F, x, z, ry = 0, felt = 0x1c6a3e, { bare = false, wood
 }
 const PC = [0xf6f3e8, 0xf0b918, 0x1a49b0, 0xcf2027, 0x52247f, 0xef6f14, 0x0e6f35, 0x7a1719, 0x101012];
 const RACK = [1, 11, 3, 14, 8, 6, 9, 4, 15, 13, 12, 2, 10, 7, 5];
-function rackBalls(F) { const r = 0.0277; let k = 0; F.ball(0.04, BED + r, -0.555, r, 'powder', PC[0], { seg: 14, seg2: 10 }); for (let row = 0; row < 5; row++) for (let i = 0; i <= row; i++) { const n = RACK[k++], x = (i - row / 2) * r * 2.03, z = 0.488 + row * r * 1.77; F.ball(x, BED + r, z, r, 'powder', n > 8 ? PC[0] : PC[n], { seg: 14, seg2: 10 }); if (n > 8) F.cyl(x, BED + r, z, r + 0.0006, r * 1.05, 'powder', PC[n - 8], { seg: 14, rz: 1.1, ry: i }); } }
+function rackBalls(F) { const r = 0.0277; let k = 0; F.ball(0.04, BED + r, -0.555, r, 'powder', PC[0], { seg: 11, seg2: 7 }); for (let row = 0; row < 5; row++) for (let i = 0; i <= row; i++) { const n = RACK[k++], x = (i - row / 2) * r * 2.03, z = 0.488 + row * r * 1.77; F.ball(x, BED + r, z, r, 'powder', n > 8 ? PC[0] : PC[n], { seg: 11, seg2: 7 }); if (n > 8) F.cyl(x, BED + r, z, r + 0.0011, r * 1.05, 'powder', PC[n - 8], { seg: 14, rz: 1.1, ry: i }); } }
 // the balls lying on a table nobody's playing on: their own meshes, put away when a game starts
 export function idleBalls(Fit, g, x, z, ry, lamps) { const F = new Fit(); if (lamps) F.share(lamps); F.at(x, z, ry, () => rackBalls(F)); return F.done(g, { amb: 0.95 }); }
 const ballTex = () => canvasTex(1024, 1024, (c) => {
@@ -157,7 +157,7 @@ export function dartCabinet(F, { mat = true, wood = 0x2a170d } = {}) {
   F.box(0, 1.73, 0.02, 0.6, 0.86, 0.04, 'wood', wood, { bevel: 0.01 }).cyl(0, 1.73, 0.055, 0.2285, 0.034, 'rubber', 0x111111, { rx: PI / 2, seg: 32 }).geo(new THREE.TorusGeometry(0.2285, 0.006, 6, 32), 0, 1.73, 0.07, 'steel', 0x23252a);
   for (const s of [-1, 1]) F.box(s * 0.52, 1.73, 0.018, 0.42, 0.86, 0.03, 'wood', wood).box(s * 0.52, 1.73, 0.038, 0.35, 0.76, 0.012, 'powder', 0x1b2420, { bevel: 0 });
   if (mat) F.box(0, 0.004, 1.5, 0.62, 0.008, 2.6, 'rubber', 0x1c1d20, { bevel: 0 }); F.box(0, 0.0105, 2.44, 0.62, 0.007, 0.045, 'powder', 0xf4f4f0, { bevel: 0 }).lamp(0, 2.4, 0.8, 0xffdca8, 0.9, 1.3);
-  F.box(0, 2.3, 0.3, 0.5, 0.05, 0.09, 'powder', 0x17181b, { bevel: 0.01 }).rod([0, 2.3, 0.02], [0, 2.3, 0.3], 0.012, 'powder', 0x17181b, 6).glowBox(0, 2.272, 0.3, 0.44, 0.008, 0.06, 0xffeccb);
+  F.box(0, 2.3, 0.3, 0.5, 0.05, 0.09, 'powder', 0x17181b, { bevel: 0.01 }).rod([0, 2.3, -0.04], [0, 2.3, 0.3], 0.012, 'powder', 0x17181b, 6).glowBox(0, 2.272, 0.3, 0.44, 0.008, 0.06, 0xffeccb);
 }
 export const BOARD_Z = 0.0795, BOARD_Y = 1.73, THROW = 2.37; // the board mesh's place in the cabinet, the throwing distance
 // a table and a board somebody can play on. R = the room's { x, y, z, rot }; what they return goes on the spot (venues.js, poolhall.js)
