@@ -15,6 +15,8 @@ import { buildShop } from './walkin.js';
 import { furnish, BRANDS } from './furnstore.js';
 import { Fit, warmFit, seed } from './fit.js';
 import * as fs from './fitshop.js';
+import * as fc from './fitcasino.js';
+import * as fb from './fitbiz.js';
 import { mergeStatic, dropStatic } from './city/kit.js';
 import { setAudioRoom } from './sound.js';
 
@@ -57,13 +59,13 @@ export const warmMats = () => [...warmFit(), GLASS, basic(0xffffff), mat(0xfffff
 export const warmInst = () => [shared().glow];
 function shared() {
   if (S) return S;
-  const carpet = canvasTex(128, 128, (x) => {
-    x.fillStyle = '#5a0f22'; x.fillRect(0, 0, 128, 128); x.strokeStyle = '#c9a23a'; x.lineWidth = 3;
-    x.beginPath(); x.moveTo(64, 10); x.lineTo(118, 64); x.lineTo(64, 118); x.lineTo(10, 64); x.closePath(); x.stroke();
-    x.fillStyle = '#1d2f5c'; x.beginPath(); x.arc(64, 64, 15, 0, 7); x.fill(); x.fillStyle = '#c9a23a';
-    for (const [a, b] of [[0, 0], [128, 0], [0, 128], [128, 128]]) { x.beginPath(); x.arc(a, b, 11, 0, 7); x.fill(); }
+  const carpet = canvasTex(512, 512, (x) => { // (4 m of it: scrolls and medallions on deep red)
+    x.fillStyle = '#4a0d1c'; x.fillRect(0, 0, 512, 512); const med = (cx, cy, r, a, b, c) => { for (let i = 0; i < 12; i++) { x.save(); x.translate(cx, cy); x.rotate(i * 0.5236); x.fillStyle = i % 2 ? a : b; x.beginPath(); x.ellipse(0, -r * 0.62, r * 0.17, r * 0.38, 0, 0, 7); x.fill(); x.restore(); } x.strokeStyle = c; x.lineWidth = 5; for (const q of [1.08, 0.3]) { x.beginPath(); x.arc(cx, cy, r * q, 0, 7); x.stroke(); } x.fillStyle = c; x.beginPath(); x.arc(cx, cy, r * 0.12, 0, 7); x.fill(); };
+    x.strokeStyle = '#641828'; x.lineWidth = 26; for (const k of [0, 1]) { x.beginPath(); x.moveTo(256, -40 + k * 0); x.lineTo(k ? 552 : -40, 256); x.lineTo(256, 552); x.stroke(); } x.strokeStyle = '#8f7030'; x.lineWidth = 4; for (const o of [0, 20, -20]) { x.beginPath(); x.moveTo(256, o); x.lineTo(512 - o, 256); x.lineTo(256, 512 - o); x.lineTo(o, 256); x.closePath(); x.stroke(); }
+    med(256, 256, 104, '#1c2a50', '#7a2032', '#a07a30'); for (const [a, b] of [[0, 0], [512, 0], [0, 512], [512, 512]]) med(a, b, 74, '#7a2032', '#1c2a50', '#a07a30');
+    for (let i = 0; i < 14000; i++) { x.fillStyle = i % 2 ? 'rgba(255,220,200,.045)' : 'rgba(0,0,0,.09)'; x.fillRect((i * 193) % 512, (i * 71 + (i >> 3)) % 512, 2, 3); }
   });
-  carpet.wrapS = carpet.wrapT = THREE.RepeatWrapping; carpet.repeat.set(10, 7.5);
+  carpet.wrapS = carpet.wrapT = THREE.RepeatWrapping; carpet.anisotropy = 8;
   const sectors = (x, n, cols, r0, r1) => { for (let i = 0; i < n; i++) { x.fillStyle = cols(i); x.beginPath(); x.moveTo(64, 64); x.arc(64, 64, r1, (i / n) * 6.283, ((i + 1) / n) * 6.283); x.fill(); } if (r0) { x.fillStyle = '#c9a23a'; x.beginPath(); x.arc(64, 64, r0, 0, 7); x.fill(); } };
   const board = canvasTex(128, 128, (x) => {
     x.fillStyle = '#111'; x.fillRect(0, 0, 128, 128);
@@ -71,16 +73,24 @@ function shared() {
     sectors(x, 20, (i) => (i % 2 ? '#c62828' : '#2e7d32'), 0, 36); sectors(x, 20, (i) => (i % 2 ? '#111' : '#f3e5c0'), 0, 31);
     x.fillStyle = '#2e7d32'; x.beginPath(); x.arc(64, 64, 7, 0, 7); x.fill(); x.fillStyle = '#c62828'; x.beginPath(); x.arc(64, 64, 3.5, 0, 7); x.fill();
   });
-  const wheel = canvasTex(128, 128, (x) => { x.clearRect(0, 0, 128, 128); sectors(x, 37, (i) => (i === 0 ? '#1b8a3a' : i % 2 ? '#b71c1c' : '#111'), 0, 63); x.fillStyle = '#4e2c1a'; x.beginPath(); x.arc(64, 64, 40, 0, 7); x.fill(); sectors(x, 8, () => '#c9a23a', 10, 0); });
+  const wheel = canvasTex(512, 512, (x) => { x.clearRect(0, 0, 512, 512); x.scale(4, 4); sectors(x, 37, (i) => (i === 0 ? '#1b8a3a' : i % 2 ? '#b71c1c' : '#111'), 0, 63); x.strokeStyle = '#d9b45a'; x.lineWidth = 0.6; for (let i = 0; i < 37; i++) { const a = (i / 37) * 6.283; x.beginPath(); x.moveTo(64 + Math.cos(a) * 38, 64 + Math.sin(a) * 38); x.lineTo(64 + Math.cos(a) * 63, 64 + Math.sin(a) * 63); x.stroke(); }
+    const N = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26]; x.fillStyle = '#fff'; x.font = '700 5.4px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; N.forEach((n, i) => { x.save(); x.translate(64, 64); x.rotate(((i + 0.5) / 37) * 6.283 + 1.5708); x.fillText(String(n), 0, -56); x.restore(); });
+    x.fillStyle = '#d9b45a'; x.beginPath(); x.arc(64, 64, 41, 0, 7); x.fill(); x.fillStyle = '#5a2e1a'; x.beginPath(); x.arc(64, 64, 39, 0, 7); x.fill(); for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#6a3820' : '#4a2414'; x.beginPath(); x.moveTo(64, 64); x.arc(64, 64, 38, i * 0.3927, i * 0.3927 + 0.3927); x.fill(); } x.fillStyle = '#d9b45a'; x.beginPath(); x.arc(64, 64, 13, 0, 7); x.fill(); });
   const std = (o) => keep(new THREE.MeshStandardMaterial(o));
   S = {
-    carpet: std({ map: carpet, roughness: 1 }), felt: std({ color: 0x1f6b35, roughness: 1 }), gold: std({ color: 0xd4af37, metalness: 0.8, roughness: 0.3, emissive: 0x3a2a00 }),
+    carpet: std({ map: carpet, roughness: 1, vertexColors: true }), felt: std({ color: 0x1f6b35, roughness: 1 }), gold: std({ color: 0xd4af37, metalness: 0.8, roughness: 0.3, emissive: 0x3a2a00 }),
     wood: std({ color: 0x3e2418, roughness: 0.6 }), red: std({ color: 0x8e1b2b, roughness: 0.8 }), slot: std({ color: 0x2a1450, metalness: 0.4, roughness: 0.4 }), chrome: std({ color: 0xcfd8dc, metalness: 0.9, roughness: 0.2 }),
     board: keep(new THREE.MeshBasicMaterial({ map: board })), wheel: keep(new THREE.MeshBasicMaterial({ map: wheel, transparent: true })), glow: keep(new THREE.MeshBasicMaterial({ color: 0xffffff })),
     ring: keep(new THREE.TorusGeometry(1.1, 0.07, 6, 24)), bulb: keep(new THREE.SphereGeometry(0.11, 8, 6)), crystal: keep(new THREE.OctahedronGeometry(0.35)), ball: keep(new THREE.SphereGeometry(0.045, 8, 6)),
     cab: keep(new THREE.BoxGeometry(1, 1.9, 0.9)), screen: keep(new THREE.PlaneGeometry(0.7, 0.6)), topper: keep(new THREE.BoxGeometry(0.9, 0.25, 0.8)), seat: keep(new THREE.CylinderGeometry(0.22, 0.2, 0.08, 10)), pole: keep(new THREE.CylinderGeometry(0.04, 0.04, 0.72, 6)),
     bottle: keep(new THREE.CylinderGeometry(0.05, 0.06, 0.3, 6)), half: keep(new THREE.CylinderGeometry(1.7, 1.7, 0.1, 20, 1, false, Math.PI / 2, Math.PI)), halfBase: keep(new THREE.CylinderGeometry(1.5, 1.5, 0.8, 20, 1, false, Math.PI / 2, Math.PI)),
-    disc: keep(new THREE.CircleGeometry(1, 32)),
+    disc: keep(new THREE.CircleGeometry(1, 48)), pkRim: keep(new THREE.TorusGeometry(1, 0.09, 8, 40)),
+    // the Lucky Wheel's face: 20 prizes (minigames/wheel.js)
+    lucky: keep(new THREE.MeshBasicMaterial({ map: canvasTex(512, 512, (x) => {
+      const P = [25000, 100, 500, 250, 1000, 100, 2500, 250, 500, 100, 5000, 250, 1000, 100, 500, 250, 2500, 100, 1000, 500], COL = { 100: '#3b6fb8', 250: '#2e8b57', 500: '#7a3fb0', 1000: '#c46a1b', 2500: '#b8141c', 5000: '#1b8a8a', 25000: '#d4af37' }, st = 6.2832 / 20;
+      P.forEach((p, i) => { const a0 = -1.5708 + (i - 0.5) * st; x.fillStyle = COL[p]; x.beginPath(); x.moveTo(256, 256); x.arc(256, 256, 254, a0, a0 + st); x.closePath(); x.fill(); x.strokeStyle = '#f5e6b0'; x.lineWidth = 4; x.stroke(); x.save(); x.translate(256, 256); x.rotate(a0 + st / 2); x.fillStyle = p === 25000 ? '#3a1a00' : '#fff'; x.font = '900 32px "Barlow Condensed", "Arial Narrow", Arial'; x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillText('$' + p.toLocaleString('en-US'), 236, 2); x.restore(); });
+      const q = x.createRadialGradient(236, 236, 10, 256, 256, 74); q.addColorStop(0, '#fff2c0'); q.addColorStop(1, '#a87a1c'); x.fillStyle = q; x.beginPath(); x.arc(256, 256, 72, 0, 7); x.fill(); x.fillStyle = '#5a0f1a'; x.font = '900 34px Georgia, serif'; x.textAlign = 'center'; x.fillText('LUCKY', 256, 240); x.fillText('WHEEL', 256, 276);
+    }) })),
     scent: std({ color: 0xffffff, roughness: 0.15, metalness: 0.2, emissive: 0x111111 }), // (Eau Bro's bottles: tinted per instance)
   };
   return S;
@@ -111,11 +121,11 @@ export function animateCasino(R, dt) {
     sh.jpTex.needsUpdate = true;
   }
 }
-// many copies of one shape in one draw call: at = [[lx, ly, lz, rotY, colour?], ...]
-function inst(g, geo, m, at) {
-  const im = new THREE.InstancedMesh(geo, m, at.length), o = new THREE.Object3D(), c = new THREE.Color();
-  at.forEach(([x, y, z, ry = 0, col], i) => { o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); if (col !== undefined) im.setColorAt(i, c.setHex(col)); });
-  im.receiveShadow = true; g.add(im); return im;
+// the casino's carpet, with the lamps' light worked into it (on a landmark hall's bare stone it lies on top)
+function carpetFloor(g, I, w, d, y) {
+  const q = new THREE.PlaneGeometry(w - 0.3, d - 0.3, Math.round(w / 0.8), Math.round(d / 0.8)).rotateX(-Math.PI / 2).translate(0, y, 0), P = q.attributes.position.array, N = q.attributes.normal.array, C = new Float32Array(P.length).fill(1.1), U = q.attributes.uv.array;
+  for (let i = 0; i < P.length; i += 3) { I.run?.(P, N, C, i, i, true); U[(i / 3) * 2] = P[i] / 2.6; U[(i / 3) * 2 + 1] = -P[i + 2] / 2.6; }
+  q.setAttribute('color', new THREE.BufferAttribute(C, 3)); const m = new THREE.Mesh(q, shared().carpet); m.receiveShadow = true; m.name = 'casino carpet'; g.add(m); return m;
 }
 // a glowing neon sign (cached per text, shared by every bar)
 const neonTex = new Map();
@@ -261,7 +271,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   const F = new Fit(), I = new Fit(), ST = STYLE[kind] || STYLE.rob, RH = CH - 0.1; I.share(F);
   const solid = (lx, lz, hx, hz, h) => { cb(lx, lz, 1, 0, hx, hz, h + 1); };
   if (!bare) {
-    if (cas) box(g, 0, w, 0.2, d, 0, -0.1, 0, shared().carpet);
+    
     F.shell({ w: w - 0.3, d: d - 0.3, h: RH, y: ins && !cas ? 0.02 : 0, floor: cas || biz ? null : ST.floor, wall: ST.wall, ceil: biz ? null : ST.ceil, dado: ST.dado, base: ST.base, crown: ST.crown, sides: biz ? '' : under ? 'nsew' : 'sew' }); // (a business dresses its own walls, biz.js)
     if (!ins) { wall(0, d / 2 + 0.4, 0, -1, w); wall(w / 2 + 0.4, 0, -1, 0, d); wall(-w / 2 - 0.4, 0, 1, 0, d); }
     else { // thinner, round the corners, 0.2 m past the building's walls (a party wall's neighbour may be a walk-in shop too)
@@ -291,7 +301,6 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     } else storefront1(F, g, store, kind, w, d, front, cb);
     if (!cas && !biz && kind !== 'bar') { const nx = Math.max(2, Math.round(w / 3.8)), nz = Math.max(2, Math.round(d / 3.6)); for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const lx = -w / 2 + ((i + 0.5) * w) / nx, lz = -d / 2 + ((k + 0.5) * d) / nz; if (kind === 'clothes' || kind === 'cologne') F.spot(lx, RH, lz, 0xfff0dc, 0.9).spot(lx + 0.5, RH, lz, 0xfff0dc, 0.5); else F.troffer(lx, RH, lz, 1.2, 0.6, kind === 'guns' ? 0xffefd4 : 0xfaf8f2, 1); } }
   }
-  if (bare && cas) box(g, 0, w, 0.02, d, 0, 0.012, 0, shared().carpet); // (the hall's own floor is bare stone under the tables)
   // spots: where E does something (venues.js); seats: where the bar's regulars sit or stand (venues.js spawns them)
   // (lh: which way you face there, in room terms: venues.js turns you to the table or the machine)
   const spots = [], seats = [], spot = (lx, lz, r, act, lh) => spots.push({ x: wx(lx, lz), z: wz(lx, lz), r, act, h: lh === undefined ? undefined : rot + lh }), seat = (lx, lz, h, pose) => seats.push({ x: wx(lx, lz), z: wz(lx, lz), h: rot + h, pose });
@@ -316,33 +325,27 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   }
   if (kind === 'rob' || kind === 'guns' || kind === 'clothes') { /* (fitted above) */
   } else if (kind === 'cologne') { // Eau Bro: lit wall shelves of cologne all round, glass display tables down the middle, gold trim
-    const sh = shared(), bottles = [], caps = [], COLS = [0xd4a017, 0x1565c0, 0x2e7d32, 0xb71c1c, 0x6a1b9a, 0x37474f, 0xf5f5f5, 0xff8f00, 0x00838f, 0x111111];
-    const shelf = (x0, z0, ux, uz, len, nx, nz) => { // a lit wall unit: back panel against the wall, four shelves of bottles out from it (n: into the room)
-      const n = Math.floor(len / 0.32), ry = Math.atan2(ux, uz);
-      x0 += nx * 0.12; z0 += nz * 0.12;
-      for (let k = 0; k < 4; k++) {
-        const y = 0.55 + k * 0.5;
-        box(g, 0xd9c48a, Math.abs(uz) > 0.5 ? 0.42 : len, 0.03, Math.abs(uz) > 0.5 ? len : 0.42, x0 + ux * len / 2, y, z0 + uz * len / 2); // (gold edge)
-        for (let i = 0; i < n; i++) { const t = (i + 0.5) * len / n, c = COLS[(i * 7 + k * 3) % COLS.length]; bottles.push([x0 + ux * t, y + 0.17, z0 + uz * t, ry, c]); caps.push([x0 + ux * t, y + 0.36, z0 + uz * t, ry, 0xd4af37]); }
-      }
-      box(g, 0x17151a, Math.abs(uz) > 0.5 ? 0.12 : len, 2.6, Math.abs(uz) > 0.5 ? len : 0.12, x0 + ux * len / 2 - nx * 0.27, 1.5, z0 + uz * len / 2 - nz * 0.27); // back panel
-    };
-    shelf(-w / 2 + 0.45, -d / 2 + 1.2, 0, 1, d - 4.4, 1, 0); shelf(w / 2 - 0.45, -d / 2 + 1.2, 0, 1, d - 4.4, -1, 0); shelf(-w / 2 + 1.2, d / 2 - 0.45, 1, 0, w * 0.36, 0, -1);
+    const gold = 0xd9b45a, W2 = w / 2, D2 = d / 2;
+    const unit = (x, z, ry, L) => I.at(x, z, ry, () => { // a lit wall unit: panelled back, drawers, four gold-edged shelves of bottles
+      I.box(0, 1.5, 0.025, L, 2.9, 0.05, 'wood', 0x1a1412, { bevel: 0.006 }).box(0, 0.25, 0.22, L, 0.5, 0.42, 'marbleDark', null, { bevel: 0.01 }).box(0, 0.515, 0.23, L + 0.02, 0.03, 0.46, 'steel', gold).box(0, 2.96, 0.2, L + 0.04, 0.12, 0.42, 'wood', 0x1a1412, { bevel: 0.015 }).box(0, 2.885, 0.2, L, 0.025, 0.4, 'steel', gold);
+      const n = Math.max(1, Math.round(L / 1.6)); for (let i = 0; i <= n; i++) I.box(-L / 2 + (i * L) / n + (i === 0 ? 0.025 : i === n ? -0.025 : 0), 1.7, 0.18, 0.05, 2.35, 0.32, 'wood', 0x241a16, { bevel: 0.008 });
+      for (let k = 0; k < 4; k++) { const y = 0.53 + k * 0.58; if (k) I.box(0, y - 0.012, 0.18, L - 0.06, 0.024, 0.3, 'steel', gold, { bevel: 0.004 }); I.lit(0, y + 0.5, 0.056, L - 0.12, 0.03, 'white', 0xffe2a8); I.nb = false; scent(I, -L / 2 + 0.1, L / 2 - 0.1, y + 0.001, 0.2, rnd); }
+      for (let i = 0; i < n; i++) I.lamp(-L / 2 + ((i + 0.5) * L) / n, 1.7, 0.7, 0xffdca0, 0.45, 1.6); I.block(0, 0.22, L / 2, 0.22, 2.9);
+    });
+    unit(-W2 + 0.15, (-d / 2 + 1.2 + d / 2 - 3.2) / 2, Math.PI / 2, d - 4.4); unit(W2 - 0.15, (-d / 2 + 1.2 + d / 2 - 3.2) / 2, -Math.PI / 2, d - 4.4); unit(-W2 + 1.2 + w * 0.18, D2 - 0.15, Math.PI, w * 0.36);
     cb(-w / 2 + 0.45, 0, 1, 0, 0.35, d / 2, 3); cb(w / 2 - 0.45, 0, 1, 0, 0.35, d / 2, 3);
-    for (const [tx, tz] of [[-2.2, -1.8], [2.2, -1.8], [-2.2, 1.0], [2.2, 1.0]]) { // display tables: a black plinth, a glass box, testers on top
-      box(g, 0x111015, 1.6, 0.85, 1.0, tx, 0.43, tz); box(g, 0, 1.5, 0.4, 0.9, tx, 1.05, tz, GLASS); cb(tx, tz, 1, 0, 0.55, 0.85, 1.4);
-      for (let i = 0; i < 5; i++) { bottles.push([tx - 0.6 + i * 0.3, 1.0, tz, 0, COLS[(i + Math.round(tx)) & 7]]); bottles.push([tx - 0.6 + i * 0.3, 1.43, tz + 0.2, 0, COLS[(i + 3) % COLS.length]]); }
-    }
-    inst(g, sh.bottle, sh.scent, bottles); inst(g, sh.ball, sh.gold, caps);
-    for (const z of [-d / 2 + 2, 0, d / 2 - 3]) for (const x of [-w / 2 + 0.8, w / 2 - 0.8]) box(g, 0, 0.06, 2.4, 0.04, x, 1.5, z, basic(0xfff1c9)); // shelf strip lights
-    box(g, 0, w - 1, 0.04, 0.2, 0, CH - 0.3, -d / 2 + 0.6, sh.gold); box(g, 0, w - 1, 0.04, 0.2, 0, CH - 0.3, d / 2 - 0.6, sh.gold);
-    box(g, 0x0d0c10, 3.4, 0.02, d - 2, 0, 0.012, 0); // a black runner up the middle
-    sign(g, 'EAU BRO', 5, 0.9, w * 0.18, 3.25, d / 2 - 0.2, Math.PI, '#111015', '#d4af37');
+    for (const [tx, tz] of [[-2.2, -1.8], [2.2, -1.8], [-2.2, 1.0], [2.2, 1.0]]) I.at(tx, tz, 0, () => { // display tables: a black plinth, a glass box, testers on top
+      I.box(0, 0.05, 0, 1.4, 0.1, 0.8, 'steel', gold).box(0, 0.47, 0, 1.6, 0.76, 1.0, 'marbleDark', null, { bevel: 0.012 }).box(0, 0.865, 0, 1.62, 0.03, 1.02, 'steel', gold).lit(0, 0.8855, 0, 1.4, 0.8, 'white', 0x8a7a5a, 0, -Math.PI / 2).glassBox(0, 1.07, 0, 1.5, 0.36, 0.9); for (const a of [-1, 1]) for (const b of [-1, 1]) I.box(a * 0.75, 1.07, b * 0.45, 0.022, 0.38, 0.022, 'steel', gold);
+      I.box(0, 1.262, 0, 1.54, 0.024, 0.94, 'powder', 0x15131a, { bevel: 0.006 }); scent(I, -0.65, 0.65, 0.89, 0.05, rnd, 1.25); scent(I, -0.65, 0.65, 1.275, 0.18, rnd, 1); I.lathe([[0.001, 0], [0.11, 0], [0.13, 0.02], [0.11, 0.025], [0.001, 0.012]], 0, 1.275, -0.2, 'steel', gold, 24); I.lamp(0, 1.9, 0, 0xffe6b8, 0.4, 1.4); cb(tx, tz, 1, 0, 0.55, 0.85, 1.4); I.block(0, 0, 0.8, 0.5, 0.9);
+    });
+    I.box(0, 0.008, -0.4, 1.9, 0.014, d - 4.6, 'carpetDeep', 0x16121a, { bevel: 0.004 }).box(-0.93, 0.0095, -0.4, 0.04, 0.0155, d - 4.62, 'steel', gold, { bevel: 0 }).box(0.93, 0.0095, -0.4, 0.04, 0.0155, d - 4.62, 'steel', gold, { bevel: 0 }); // a black runner up the middle
+    fs.chandelier(I, 0, 2.95, -0.4, CH - 0.1, 0.5, gold);
+    sign(g, 'EAU BRO', 4.2, 0.8, w * 0.18, 2.95, d / 2 - 0.17, Math.PI, '#111015', '#d4af37');
   } else if (kind === 'furniture') { // a showroom of room sets (furnstore.js)
-    furnish(g, w, d, store, (lx, lz, hx, hz, h) => cb(lx, lz, 0, 1, hz, hx, h));
+    furnish(g, w, d, store, (lx, lz, hx, hz, h) => cb(lx, lz, 0, 1, hz, hx, h), I);
     person(randomLook(), -w / 2 + 6.5, -d / 2 + 4.2, 2.2, 'browse'); person(randomLook(), w / 2 - 6.2, -d / 2 + 5.0, -0.6, 'browse');
   } else if (kind === 'bar' && ins) {
-    const f = fitBar(g, store, w, d, ins, CH, cb, spot, seat, person);
+    const f = fitBar(g, store, w, d, ins, CH, cb, spot, seat, person, I, rnd);
     clerk = f.clerk; counter = { x: wx(f.cx, f.cz), z: wz(f.cx, f.cz) };
   } else if (kind === 'bar') {
     const W2 = w / 2, D2 = d / 2, bx = W2 - 2.6;
@@ -369,166 +372,124 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     neon(g, 'OPEN', '#ff2a2a', 1.4, -4, 2.1, under ? -D2 + 0.17 : -D2 + 0.12, under ? 0 : Math.PI);
     for (let i = 0; i < 4; i++) I.pendant(bx - 0.35, RH, -1.9 + i * 1.95, 2.15, 0x1f5a34, 0.17, 0xffc478, 1.1); // pendants over the counter
     for (const [lx, lz] of [[-4.6, -4.2], [0.6, -3.6], [-4.4, 4.2], [1, 4.2]]) I.spot(lx, RH, lz, 0xffb870, 0.8);
-  } else if (kind === 'casino') {
-    const sh = shared(), W2 = w / 2, D2 = d / 2;
-    // chandeliers: gold rings of glowing bulbs (no extra lights: the one pooled shop light does the lighting)
-    const CH = [[-8, -5], [8, -5], [-8, 6], [8, 6], [0, 0]];
-    for (const [cx, cz] of CH) { const r = new THREE.Mesh(sh.ring, sh.gold); r.position.set(cx, 3.5, cz); r.rotation.x = Math.PI / 2; g.add(r); box(g, 0, 0.04, 0.6, 0.04, cx, 3.85, cz, sh.gold); }
-    inst(g, sh.bulb, basic(0xfff1c4), CH.flatMap(([cx, cz]) => Array.from({ length: 10 }, (_, i) => [cx + Math.cos(i * 0.628) * 1.1, 3.47 - (i % 2) * 0.12, cz + Math.sin(i * 0.628) * 1.1])));
-    inst(g, sh.crystal, basic(0xfff8e1), CH.map(([cx, cz]) => [cx, 3.1, cz]));
+  } else if (kind === 'casino') { // (what stands on the floor: fitcasino.js)
+    const sh = shared(), W2 = w / 2, D2 = d / 2, TOP = bare ? 4.1 : RH, led = (len, x, y, z, ry, m, hh = 0.05) => { const b = box(g, 0, len, hh, 0.05, x, y, z, m); b.rotation.y = ry; return b; };
+    if (!sh.led) { sh.led = keep(new THREE.MeshBasicMaterial({ color: 0xffffff })); sh.led2 = keep(new THREE.MeshBasicMaterial({ color: 0xff2bd6 })); }
+    if (bare) I.room = { W: W2, D: D2, h: 4.1, y: 0 };
+    for (const [cx, cz] of [[-8, -8], [8, -4.4], [-8, 6], [8, 5], [0, 0]]) if (bare) { for (let i = 0; i < 6; i++) I.lamp(cx + Math.sin(i) * 0.8, 3.2, cz + Math.cos(i) * 0.8, 0xffe2b0, 0.4, 2.6); } else fs.chandelier(I, cx, 3.05, cz, TOP, 0.72);
     // slot machines: a row down the left wall and a back-to-back island ([x, z, facing +x or -x])
     const slots = [];
-    for (let i = 0; i < 11; i++) slots.push([-W2 + 0.8, -10 + i * 2, 1]);
-    for (let i = 0; i < 9; i++) slots.push([-12.6, -8 + i * 2, -1], [-11.4, -8 + i * 2, 1]);
-    const SC = [0xff4081, 0x40c4ff, 0xffeb3b, 0x69f0ae];
-    inst(g, sh.cab, sh.slot, slots.map(([x, z, f]) => [x, 0.95, z, (f * Math.PI) / 2]));
-    inst(g, sh.screen, sh.glow, slots.map(([x, z, f], i) => [x + f * 0.46, 1.35, z, (f * Math.PI) / 2, SC[i % 4]]));
-    inst(g, sh.topper, sh.glow, slots.map(([x, z, f], i) => [x, 2.02, z, (f * Math.PI) / 2, SC[(i + 2) % 4]]));
-    inst(g, sh.seat, sh.red, slots.map(([x, z, f]) => [x + f * 1.1, 0.62, z])); inst(g, sh.pole, sh.chrome, slots.map(([x, z, f]) => [x + f * 1.1, 0.3, z]));
+    for (let i = 0; i < 21; i++) slots.push([-W2 + 0.62, -10 + i, 1]);
+    for (let i = 0; i < 17; i++) slots.push([-12.36, -8 + i, -1], [-11.64, -8 + i, 1]);
     cb(-W2 + 0.8, 0, 1, 0, 0.5, 11.2, 2); cb(-12, 0, 1, 0, 1.1, 9.2, 2);
-    for (const [x, z, f] of slots) {
-      spot(x + f * 1.1, z, 0.95, 'slots', f > 0 ? -Math.PI / 2 : Math.PI / 2);
-      if (people.length < 9 && Math.random() < 0.35) { person(randomLook(), x + f * 1.25, z, f > 0 ? -Math.PI / 2 : Math.PI / 2, 'stand'); spots[spots.length - 1].busy = true; } // (someone's playing that one)
-    }
+    for (const s of [-1, 1]) { I.box(-12, 0.95, s * 8.52, 1.3, 1.9, 0.06, 'wood', 0x3a1a10, { bevel: 0.012 }).box(-12, 2.0, s * 8.52, 1.36, 0.2, 0.1, 'steel', 0xd9b45a, { bevel: 0.015 }); fs.plant(I, -12, s * 8.95, 1.3, { pot: 0x2a2326 }); }
+    slots.forEach(([x, z, f], i) => {
+      I.at(x, z, (f * Math.PI) / 2, () => fc.slot(I, Math.floor(i / (i < 21 ? 3 : 4)) + (i < 21 ? 0 : 2))); fc.chair(I, x + f * 0.98, z, (-f * Math.PI) / 2, i < 21 ? 0x7a1420 : 0x1f2f5c);
+      spot(x + f * 1.15, z, 0.95, 'slots', f > 0 ? -Math.PI / 2 : Math.PI / 2);
+      if (i % 2 === 0 && people.length < 7 && Math.random() < 0.3) { person(randomLook(), x + f * 1.32, z, f > 0 ? -Math.PI / 2 : Math.PI / 2, 'stand'); spots[spots.length - 1].busy = true; } // (someone's playing that one)
+    });
     // blackjack: half-moon tables, a dealer behind each
     const dealer = [0xffdbac, 0xffffff, 0x111111, 0x111111, 8 | 64];
     for (const [tx, tz] of [[1, -7], [8, -7], [1, 1.5]]) {
-      const top = new THREE.Mesh(sh.half, sh.felt); top.position.set(tx, 0.85, tz); g.add(top);
-      const base = new THREE.Mesh(sh.halfBase, sh.wood); base.position.set(tx, 0.4, tz); g.add(base);
-      box(g, 0, 0.9, 0.08, 0.25, tx, 0.93, tz + 0.15, sh.gold); // chip tray
-      for (let k = 0; k < 3; k++) box(g, 0, 0.12, 0.01, 0.17, tx - 0.6 + k * 0.6, 0.91, tz - 1.1, basic(0xffffff)); // cards
+      I.at(tx, tz, 0, () => fc.blackjack(I, rnd)); I.lamp(tx, 2.4, tz - 0.8, 0xffe6b8, 0.8, 1.8);
       cb(tx, tz - 0.8, 1, 0, 1.7, 0.85, 1.2);
       person(dealer, tx, tz + 0.6, Math.PI, 'chat');
-      for (const a of [-0.9, 0.9]) if (Math.random() < 0.55) person(randomLook(), tx + Math.sin(a) * 2.2, tz - Math.cos(a) * 2.2, -a, 'stand'); // (the middle seat is kept for you)
+      for (const a of [-0.9, 0.9]) if (Math.random() < 0.45) person(randomLook(), tx + Math.sin(a) * 2.2, tz - Math.cos(a) * 2.2, -a, 'stand'); // (the middle seat is kept for you)
       spot(tx, tz - 2.2, 1.6, 'blackjack', 0);
     }
     // roulette, its wheel turning
-    const rx = 8, rz = 1.5;
-    box(g, 0, 3.4, 0.8, 1.6, rx, 0.4, rz, sh.wood); box(g, 0, 3.2, 0.05, 1.4, rx - 0.3, 0.83, rz, sh.felt);
-    box(g, 0, 1.3, 0.25, 1.3, rx + 1.1, 0.95, rz, sh.wood);
-    spin = new THREE.Mesh(sh.disc, sh.wheel); spin.scale.setScalar(0.6); spin.rotation.x = -Math.PI / 2; spin.position.set(rx + 1.1, 1.085, rz); g.add(spin);
+    const rx = 8, rz = 1.5; I.at(rx, rz, 0, () => fc.roulette(I, rnd)); I.lamp(rx, 2.4, rz, 0xffe6b8, 0.9, 1.9);
+    spin = new THREE.Mesh(sh.disc, sh.wheel); spin.scale.setScalar(0.61); spin.rotation.x = -Math.PI / 2; spin.position.set(rx + 1.02, 1.052, rz); g.add(spin);
+    I.lathe([[0.001, 0], [0.09, 0], [0.05, 0.03], [0.03, 0.1], [0.045, 0.13], [0.001, 0.17]], rx + 1.02, 1.056, rz, 'steel', 0xd9b45a, 20);
     cb(rx, rz, 1, 0, 1.75, 0.85, 1.2);
     person(dealer, rx, rz + 1.3, Math.PI, 'chat');
     for (const k of [0, 2]) if (Math.random() < 0.6) person(randomLook(), rx - 1.3 + k * 1.3, rz - 1.4, 0, 'stand');
     spot(rx, rz - 1.5, 1.6, 'roulette', 0);
     // the Lucky Wheel by the doors: a free spin a day (minigames/wheel.js)
-    if (!sh.lucky) sh.lucky = keep(new THREE.MeshBasicMaterial({ map: canvasTex(256, 256, (x) => {
-      const P = [25000, 100, 500, 250, 1000, 100, 2500, 250, 500, 100, 5000, 250, 1000, 100, 500, 250, 2500, 100, 1000, 500];
-      const COL = { 100: '#3b6fb8', 250: '#2e8b57', 500: '#7a3fb0', 1000: '#c46a1b', 2500: '#b8141c', 5000: '#1b8a8a', 25000: '#d4af37' }, st = 6.2832 / 20;
-      P.forEach((p, i) => { const a0 = -1.5708 + (i - 0.5) * st; x.fillStyle = COL[p]; x.beginPath(); x.moveTo(128, 128); x.arc(128, 128, 126, a0, a0 + st); x.closePath(); x.fill(); x.strokeStyle = '#f5e6b0'; x.lineWidth = 2; x.stroke(); });
-      x.fillStyle = '#d4af37'; x.beginPath(); x.arc(128, 128, 30, 0, 7); x.fill();
-    }) }));
-    const lwx = -6, lwz = -D2 + 0.45;
-    const face = new THREE.Mesh(sh.disc, sh.lucky); face.scale.setScalar(1.35); face.position.set(lwx, 2.15, lwz + 0.06); g.add(face);
-    const rim = new THREE.Mesh(sh.ring, sh.gold); rim.scale.set(1.3, 1.3, 2); rim.position.set(lwx, 2.15, lwz + 0.06); g.add(rim);
-    box(g, 0, 0.5, 0.8, 0.5, lwx, 0.4, lwz, sh.gold); box(g, 0, 0.16, 0.9, 0.1, lwx, 1.1, lwz, sh.gold); box(g, 0, 0.14, 0.3, 0.12, lwx, 3.6, lwz + 0.1, basic(0xffffff)); // stand and pointer
+    const lwx = -6, lwz = -D2 + 0.45; I.at(lwx, lwz, 0, () => fc.luckyStand(I, 2.2, 1.3));
+    const face = new THREE.Mesh(sh.disc, sh.lucky); face.scale.setScalar(1.3); face.position.set(lwx, 2.2, lwz + 0.05); g.add(face);
     cb(lwx, lwz, 1, 0, 0.9, 0.3, 3.6);
     spot(lwx, lwz + 1.9, 1.3, 'wheel', Math.PI);
     // the bar down the right wall
     const bx = W2 - 2.6;
-    box(g, 0, 0.8, 1.05, 10, bx, 0.52, -6, sh.wood); box(g, 0, 1.1, 0.08, 10.2, bx, 1.08, -6, sh.gold);
-    box(g, 0x2a1a12, 0.5, 2.6, 10, W2 - 0.3, 1.3, -6);
-    const bottles = [];
-    for (let k = 0; k < 3; k++) { box(g, 0x5d4037, 0.55, 0.05, 9.98, W2 - 0.35, 1.15 + k * 0.55, -6); for (let i = 0; i < 20; i++) bottles.push([W2 - 0.4, 1.33 + k * 0.55, -10.7 + i * 0.49, 0, [0x2e7d32, 0x8d5524, 0xd7ccc8, 0x1565c0, 0xb71c1c, 0xffb300][(i * 5 + k) % 6]]); }
-    inst(g, sh.bottle, sh.glow, bottles);
+    I.at(bx, -6, -Math.PI / 2, () => fs.barCounter(I, 10, { wood: 0x3a1a10, top: 0x1c1012, tx: 3 })); I.at(W2 - 0.15, -6, -Math.PI / 2, () => fs.backBar(I, 10, rnd, { wood: 0x3a1a10 }));
     cb(bx, -6, 1, 0, 0.55, 5.1, 2.1); cb(W2 - 0.3, -6, 1, 0, 0.3, 5, 3);
-    const stoolZ = [-10, -8, -4, -2];
-    inst(g, sh.seat, sh.red, stoolZ.map((z) => [bx - 0.85, 0.76, z])); inst(g, sh.pole, sh.chrome, stoolZ.map((z) => [bx - 0.85, 0.36, z]));
+    const stoolZ = [-10, -8, -4, -2]; for (const z of [-10, -9, -8, -7, -5, -4, -3, -2]) fc.chair(I, bx - 0.95, z, Math.PI / 2, 0x7a1420, 0.76);
+    if (!bare) for (let i = 0; i < 5; i++) I.pendant(bx - 0.2, TOP, -10 + i * 2, 2.2, 0x7a1420, 0.17, 0xffc478, 0.9);
     person([0xc68642, 0x111111, 0x111111, 0x1b1b1b, 8 | 64], W2 - 1.4, -6, -Math.PI / 2, 'stand');
-    for (const z of stoolZ) if (Math.random() < 0.5) person(randomLook(), bx - 1.15, z, Math.PI / 2, 'chat');
+    for (const z of stoolZ) if (Math.random() < 0.4) person(randomLook(), bx - 1.35, z, Math.PI / 2, 'chat');
     spot(bx - 1, -6, 1.8, 'drinks');
     // poker: two oval tables for player vs player hold'em (src/poker.js), the high-roller one behind a velvet rope
-    if (!sh.pkTop) {
-      sh.pkTop = keep(new THREE.CylinderGeometry(1, 1, 0.08, 32)); sh.pkRim = keep(new THREE.TorusGeometry(1, 0.09, 8, 40));
-      const std2 = (o) => keep(new THREE.MeshStandardMaterial(o));
-      sh.pkFelt = std2({ color: 0x0f5a3a, roughness: 1 }); sh.pkFeltHi = std2({ color: 0x5a0f1f, roughness: 1 });
-      sh.pkLeather = std2({ color: 0x1b1110, roughness: 0.55 }); sh.chip = keep(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 10));
-      sh.led = keep(new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    }
     const pk = (tx, tz, hi) => {
-      const top = new THREE.Mesh(sh.pkTop, hi ? sh.pkFeltHi : sh.pkFelt); top.scale.set(1.55, 1, 0.95); top.position.set(tx, 0.82, tz); g.add(top);
-      const rim = new THREE.Mesh(sh.pkRim, sh.pkLeather); rim.scale.set(1.55, 0.95, 1); rim.rotation.x = Math.PI / 2; rim.position.set(tx, 0.86, tz); g.add(rim);
-      const glow = new THREE.Mesh(sh.pkRim, sh.led); glow.scale.set(1.5, 0.9, 0.25); glow.rotation.x = Math.PI / 2; glow.position.set(tx, 0.62, tz); g.add(glow); // (an LED ring under the rail)
-      box(g, 0, 0.9, 0.7, 0.5, tx, 0.4, tz, sh.wood);
-      box(g, 0, 1.2, 0.05, 0.4, tx, 0.88, tz + 0.55, sh.gold); // the dealer's chip rack
-      const chips = []; for (let k = 0; k < 18; k++) chips.push([tx - 0.5 + (k % 6) * 0.2, 0.9 + Math.floor(k / 6) * 0.022, tz + 0.55, 0, [0xc62828, 0x1565c0, 0x2e7d32, 0x111111, 0x6a1b9a, 0xffb300][k % 6]]);
-      inst(g, sh.chip, sh.glow, chips);
-      const seatsAt = [[-1.25, -0.2], [-0.75, -0.85], [0, -1.0], [0.75, -0.85], [1.25, -0.2]];
-      inst(g, sh.seat, sh.red, seatsAt.map(([a, b]) => [tx + a * 1.35, 0.62, tz + b * 1.3])); inst(g, sh.pole, sh.chrome, seatsAt.map(([a, b]) => [tx + a * 1.35, 0.3, tz + b * 1.3]));
+      I.at(tx, tz, 0, () => fc.poker(I, rnd, hi)); I.lamp(tx, 2.5, tz, 0xffe6b8, 0.9, 2);
+      const glow = new THREE.Mesh(sh.pkRim, sh.led); glow.scale.set(1.5, 0.92, 0.22); glow.rotation.x = Math.PI / 2; glow.position.set(tx, 0.735, tz); g.add(glow); // (an LED ring under the rail)
+      for (const [a, b] of [[-1.55, -0.55], [-0.85, -1.05], [0, -1.18], [0.85, -1.05], [1.55, -0.55]]) fc.chair(I, tx + a * 1.12, tz + b * 1.12, Math.atan2(-a, -b), hi ? 0x5a0f1f : 0x1d4a34, 0.5);
       cb(tx, tz, 1, 0, 1.6, 1.0, 1.1);
       person([0xf1c27d, 0xffffff, 0x111111, 0x111111, 8 | 64], tx, tz + 1.35, Math.PI, 'chat'); // the dealer
       spot(tx, tz - 1.55, 1.8, hi ? 'pokerhi' : 'poker', 0);
-      if (hi) { // velvet rope posts
-        const posts = [[-2.2, -1.9], [-1.1, -2.3], [1.1, -2.3], [2.2, -1.9]];
-        for (const [a, b] of posts) { box(g, 0, 0.08, 1, 0.08, tx + a, 0.5, tz + b, sh.gold); box(g, 0, 0.16, 0.06, 0.16, tx + a, 1.02, tz + b, sh.gold); }
-        for (let k = 0; k < 3; k++) if (k !== 1) { const [a0, b0] = posts[k], [a1, b1] = posts[k + 1], mx = (a0 + a1) / 2, mz = (b0 + b1) / 2, len = Math.hypot(a1 - a0, b1 - b0); const r = box(g, 0, len, 0.05, 0.05, tx + mx, 0.85, tz + mz, sh.red); r.rotation.y = -Math.atan2(b1 - b0, a1 - a0); }
-      }
+      if (hi) for (const s of [-1, 1]) I.at(tx + s * 2.0, tz - 2.15, s * 0.3, () => fb.ropeLine(I, -0.62, 0.62, 0, 0x8e1b2b, 2));
     };
     pk(-4, 6.4, false); pk(9.5, 7.6, true);
-    neon(g, 'Poker', '#69f0ae', 3, -4, 3.05, D2 - 0.16, Math.PI); neon(g, 'High Rollers', '#ff5252', 3.6, 9.5, 3.05, D2 - 0.16, Math.PI);
-    // LED strips along the top of every wall, slowly cycling colour (venues: updateCasino) and a jackpot board over the slots
-    const strip = (len, x, z, ry) => { const m = box(g, 0, len, 0.08, 0.06, x, 3.95, z, sh.led2 || (sh.led2 = keep(new THREE.MeshBasicMaterial({ color: 0xff2bd6 })))); m.rotation.y = ry; return m; };
-    strip(w - 0.4, 0, D2 - 0.1, 0); strip(w - 0.4, 0, -D2 + 0.1, 0); strip(d - 0.4, -W2 + 0.1, 0, Math.PI / 2); strip(d - 0.4, W2 - 0.1, 0, Math.PI / 2);
+    neon(g, 'Poker', '#69f0ae', 3, -4, 3.05, D2 - 0.17, Math.PI); neon(g, 'High Rollers', '#ff5252', 3.6, 9.5, 3.05, D2 - 0.17, Math.PI);
+    // a jackpot board over the slots, and LED coves along the top of every wall, slowly cycling colour (animateCasino)
     if (!sh.jpTex) { sh.jpCv = document.createElement('canvas'); sh.jpCv.width = 512; sh.jpCv.height = 128; sh.jpTex = new THREE.CanvasTexture(sh.jpCv); sh.jpTex.colorSpace = THREE.SRGBColorSpace; sh.jpMat = keep(new THREE.MeshBasicMaterial({ map: sh.jpTex })); }
-    const jp = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.3), sh.jpMat); jp.position.set(-W2 + 0.18, 3.15, -4); jp.rotation.y = Math.PI / 2; g.add(jp);
-    box(g, 0, 0.1, 1.45, 5.35, -W2 + 0.12, 3.15, -4, sh.gold);
+    const jp = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.3), sh.jpMat); jp.position.set(-W2 + 0.29, 3.05, -4); jp.rotation.y = Math.PI / 2; g.add(jp);
+    I.box(-W2 + 0.2, 3.05, -4, 0.16, 1.5, 5.4, 'steel', 0xd9b45a, { bevel: 0.03 }).lamp(-W2 + 1.2, 3, -4, 0xffb0d0, 0.5, 2);
+    if (!bare) { const y = TOP - 0.17; for (const [len, x, z, ry, s] of [[w - 1.1, 0, D2 - 0.42, 0, 0], [w - 1.1, 0, -D2 + 0.42, 0, 0], [d - 1.1, -W2 + 0.42, 0, Math.PI / 2, 1], [d - 1.1, W2 - 0.42, 0, Math.PI / 2, 1]]) { led(len, x, y + 0.075, z, ry, sh.led2, 0.03); I.box(x + (s ? Math.sign(x) * 0.12 : 0), y, z + (s ? 0 : Math.sign(z) * 0.12), s ? 0.32 : w - 0.4, 0.1, s ? d - 0.4 : 0.32, 'wood', 0x3a1a10, { bevel: 0.02 }); } }
     // ---- the show ----
     if (!sh.beam) {
       sh.beam = keep(new THREE.ConeGeometry(1.1, 4, 20, 1, true)); sh.beam.translate(0, -2, 0); // (apex at the origin, pointing down)
       sh.beamMats = [0xff2bd6, 0x40c4ff, 0xffd54f, 0x69f0ae].map((c) => keep(new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
-      sh.halo = keep(new THREE.TorusGeometry(1, 0.06, 6, 64)); sh.star = keep(new THREE.SphereGeometry(0.035, 5, 4));
-      sh.turn = keep(new THREE.CylinderGeometry(2.3, 2.45, 0.32, 40)); sh.turnTop = keep(new THREE.CylinderGeometry(2.2, 2.2, 0.02, 40));
+      sh.halo = keep(new THREE.TorusGeometry(1, 0.012, 6, 72)); sh.turnTop = keep(new THREE.CylinderGeometry(2.2, 2.2, 0.02, 56));
       sh.mirror = keep(new THREE.MeshStandardMaterial({ color: 0x111116, roughness: 0.15, metalness: 0.9 }));
     }
     fx = { beams: [], car: null, turn: null };
-    // a starry ceiling: hundreds of tiny lights, and a big LED halo round the middle chandelier
+    // a starry ceiling: hundreds of tiny lights, and two big LED halos round the middle chandelier
     if (!bare) { // (a landmark hall has its own ceiling and walls)
-    const stars = []; for (let i = 0; i < 320; i++) stars.push([(Math.random() - 0.5) * (w - 1), 4.12, (Math.random() - 0.5) * (d - 1), 0, [0xffffff, 0xfff1c4, 0xffd54f, 0xff80df][i % 4]]);
-    inst(g, sh.star, sh.glow, stars);
-    for (const [r, y] of [[6.5, 3.98], [4.6, 3.9]]) { const h = new THREE.Mesh(new THREE.TorusGeometry(r, 0.045, 6, 96), r > 5 ? sh.led2 : sh.led); h.rotation.x = Math.PI / 2; h.position.set(0, y, 0); g.add(h); }
-    // gold pilasters with wall lights down both long walls and the back
-    const lamps = [];
-    for (let x = -16; x <= 16; x += 4) for (const zz of [-D2 + 0.12, D2 - 0.12]) { if (zz > 0 && Math.abs(x) < 6) continue; box(g, 0, 0.32, 4, 0.12, x, 2, zz, sh.gold); lamps.push([x, 2.6, zz + (zz > 0 ? -0.12 : 0.12), 0, 0xffe0a0]); }
-    for (let z = -12; z <= 12; z += 4) { box(g, 0, 0.12, 4, 0.32, W2 - 0.12, 2, z, sh.gold); }
-    inst(g, sh.bulb, sh.glow, lamps);
-    // sweeping light beams from the ceiling
-    for (const [bx, bz, k] of [[-10, -9, 0], [10, -9, 1], [-10, 9, 2], [10, 9, 3], [0, -11, 1], [0, 11, 0]]) {
-      const b = new THREE.Mesh(sh.beam, sh.beamMats[k]); b.position.set(bx, 4.15, bz); b.renderOrder = 5; g.add(b);
-      fx.beams.push({ m: b, p: Math.random() * 6.28, s: 0.35 + Math.random() * 0.3 });
-    }
+      for (let i = 0; i < 420; i++) I.disc((rnd() - 0.5) * (w - 1.4), TOP - 0.006, (rnd() - 0.5) * (d - 1.4), 0.012 + rnd() * 0.022, [0xffffff, 0xfff1c4, 0xffd54f, 0xffa8e8][i % 4], 6);
+      for (const [r, y] of [[6.5, TOP - 0.1], [4.6, TOP - 0.18]]) { const h = new THREE.Mesh(new THREE.TorusGeometry(r, 0.03, 6, 96), r > 5 ? sh.led2 : sh.led); h.rotation.x = Math.PI / 2; h.position.set(0, y, 0); g.add(h); I.geo(new THREE.TorusGeometry(r, 0.06, 6, 96), 0, y + 0.055, 0, 'steel', 0xd9b45a, { rx: Math.PI / 2 }); for (let k = 0; k < 8; k++) I.rod([Math.sin(k * 0.785) * r, y + 0.05, Math.cos(k * 0.785) * r], [Math.sin(k * 0.785) * r, TOP, Math.cos(k * 0.785) * r], 0.006, 'steel', 0xd9b45a, 5); }
+      // gold pilasters with wall lights down every wall
+      const pil = (x, z, ry) => I.at(x, z, ry, () => { I.box(0, 1.9, 0.05, 0.36, 3.75, 0.1, 'wood', 0x3a1a10, { bevel: 0.015 }).box(0, 1.95, 0.108, 0.2, 3.2, 0.02, 'steel', 0xd9b45a, { bevel: 0.006 }).box(0, 3.74, 0.09, 0.46, 0.12, 0.18, 'steel', 0xd9b45a, { bevel: 0.03 }).box(0, 0.16, 0.08, 0.44, 0.32, 0.16, 'steel', 0xd9b45a, { bevel: 0.02 }); I.at(0, 0.11, 0, () => fc.sconce(I, 2.35)); });
+      for (let x = -16; x <= 16; x += 4) for (const s of [-1, 1]) if (!(s > 0 && Math.abs(x) < 6) && !(s < 0 && (x === 0 || Math.abs(x - lwx) < 2.2))) pil(x, s * (D2 - 0.15), s > 0 ? Math.PI : 0);
+      for (const z of [0, 4, 8, 12]) pil(W2 - 0.15, z, -Math.PI / 2); for (const z of [-13, 12.6]) pil(-W2 + 0.15, z, Math.PI / 2);
+      // big pictures between the pilasters on the right wall and at the front
+      for (const [x, z, ry, k] of [[W2 - 0.15, 2, -Math.PI / 2, 'cs:slot1'], [W2 - 0.15, 6, -Math.PI / 2, 'cs:slot2'], [W2 - 0.15, 10, -Math.PI / 2, 'cs:slot0'], [6, -D2 + 0.15, 0, 'cs:slot3'], [14, -D2 + 0.15, 0, 'cs:slot5']]) I.at(x, z, ry, () => I.box(0, 2.35, 0.02, 1.5, 1.5, 0.04, 'steel', 0xd9b45a, { bevel: 0.012 }).glowBox(0, 2.35, 0.045, 1.36, 1.36, 0.02, 0xd0d0d0, k).lamp(0, 2.4, 0.8, 0xffd0a0, 0.25, 1.4));
+      // sweeping light beams from the ceiling
+      for (const [bx, bz, k] of [[-10, -9, 0], [10, -9, 1], [-10, 9, 2], [10, 9, 3], [0, -11, 1], [0, 11, 0]]) {
+        I.cyl(bx, TOP - 0.05, bz, 0.12, 0.1, 'powder', 0x111113, { seg: 18 }).ball(bx, TOP - 0.13, bz, 0.09, 'powder', 0x1b1b1e, { seg: 14, seg2: 10 });
+        const b = new THREE.Mesh(sh.beam, sh.beamMats[k]); b.position.set(bx, TOP - 0.15, bz); b.renderOrder = 5; b.userData.look = 'ok'; g.add(b);
+        fx.beams.push({ m: b, p: Math.random() * 6.28, s: 0.35 + Math.random() * 0.3 });
+      }
     }
     // car of the week on a turntable, with glowing aisle lines round it
-    const px = -5.5, pz = -3;
-    const turn = new THREE.Mesh(sh.turn, sh.mirror); turn.position.set(px, 0.16, pz); g.add(turn);
-    const ring = new THREE.Mesh(sh.halo, sh.led2); ring.scale.set(2.5, 2.5, 0.6); ring.rotation.x = Math.PI / 2; ring.position.set(px, 0.05, pz); g.add(ring);
-    const ring2 = new THREE.Mesh(sh.halo, sh.gold); ring2.scale.set(2.27, 2.27, 0.5); ring2.rotation.x = Math.PI / 2; ring2.position.set(px, 0.33, pz); g.add(ring2);
-    fx.turn = new THREE.Group(); fx.turn.position.set(px, 0.33, pz); g.add(fx.turn);
+    const px = -5.5, pz = -3; I.at(px, pz, 0, () => fc.turntable(I, 2.4)); for (const [a, b] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) I.lamp(px + a * 0.5, 2.8, pz + b * 0.5, 0xffffff, 0.5, 2);
+    const ring = new THREE.Mesh(sh.halo, sh.led2); ring.scale.set(2.62, 2.62, 2); ring.rotation.x = Math.PI / 2; ring.position.set(px, 0.03, pz); g.add(ring);
+    fx.turn = new THREE.Group(); fx.turn.position.set(px, 0.335, pz); g.add(fx.turn);
     const top = new THREE.Mesh(sh.turnTop, sh.mirror); fx.turn.add(top);
     try {
       const day = Math.floor(Date.now() / 86400000), COLS = [0xd4af37, 0xc8102e, 0x111111, 0xffffff, 0x1e5bd8, 0xff6d00, 0x7b1fa2];
       const car = buildCarMesh(32, COLS[day % COLS.length]); // (the supercar, a new colour each day)
-      if (car) { car.position.y = 0.01; fx.turn.add(car); fx.car = car; }
+      if (car) { car.position.y = 0.01; car.userData.look = 'ok'; fx.turn.add(car); fx.car = car; }
     } catch (e) { console.warn('casino car', e); }
     cb(px, pz, 1, 0, 2.5, 2.5, 1.6);
-    neon(g, 'Car of the Week', '#ffd54f', 3.6, px, 3.2, pz - 0.01, 0);
-    neon(g, 'Car of the Week', '#ffd54f', 3.6, px, 3.2, pz + 0.01, Math.PI);
-    for (const [ax, az, len, ry] of [[px, pz - 3.4, 6, 0], [px, pz + 3.4, 6, 0], [px - 3.4, pz, 6, Math.PI / 2], [px + 3.4, pz, 6, Math.PI / 2]]) { const m = box(g, 0, len, 0.012, 0.07, ax, 0.02, az, sh.led); m.rotation.y = ry; }
+    for (const s of [-1, 1]) neon(g, 'Car of the Week', '#ffd54f', 3.6, px, 3.2, pz + s * 0.045, s < 0 ? Math.PI : 0);
+    I.box(px, 3.2, pz, 3.7, 1.14, 0.06, 'powder', 0x121014, { bevel: 0.02 }); for (const s of [-1, 1]) I.rod([px + s * 1.6, 3.76, pz], [px + s * 1.6, TOP, pz], 0.012, 'steel', 0xd9b45a);
+    for (const [ax, az, len, ry] of [[px, pz - 3.4, 6, 0], [px, pz + 3.4, 6, 0], [px - 3.4, pz, 6, Math.PI / 2], [px + 3.4, pz, 6, Math.PI / 2]]) { const m = box(g, 0, len, 0.012, 0.06, ax, 0.022, az, sh.led); m.rotation.y = ry; }
     // cashier cage (rob it: aim at the cashier, main.js)
-    box(g, 0x8d6e63, 10, 1.2, 1, 0, 0.6, D2 - 3); cb(0, D2 - 3, 0, 1, 0.5, 5, 2.2); cb(0, D2 - 3, 0, 1, 0.5, 5, 3); boxes[boxes.length - 1].thru = true; // (the bars over the counter: bullets go through)
-    for (let i = -5; i <= 5; i += 0.5) box(g, 0xffd54f, 0.04, 2.6, 0.04, i, 2.5, D2 - 3);
-    box(g, 0xffd54f, 10, 0.08, 0.08, 0, 3.8, D2 - 3);
+    I.at(0, D2 - 3, Math.PI, () => fc.cage(I, 10)); cb(0, D2 - 3, 0, 1, 0.5, 5, 2.2); cb(0, D2 - 3, 0, 1, 0.5, 5, 3); boxes[boxes.length - 1].thru = true; // (the bars over the counter: bullets go through)
+    if (!bare) I.at(0, D2 - 0.15, Math.PI, () => fc.cageBack(I));
     clerk = person([0xe0ac69, 0xffffff, 0x111111, 0x3b2314, 8 | 64], 0, D2 - 1.8, Math.PI, 'stand');
     counter = { x: wx(0, D2 - 4), z: wz(0, D2 - 4), seg: [-4.6, 4.6, D2 - 3.9] };
-    sign(g, store.name.toUpperCase(), 10, 1.2, 0, 3.5, D2 - 0.2, Math.PI, '#1a0033', '#ffd54f');
-    sign(g, 'CASHIER · CHIPS', 4.4, 0.6, 0, 0.66, D2 - 3.53, Math.PI, '#ffd54f', '#1a0033'); // (on the counter front: up on the bars it sat over the casino's name)
+    sign(g, store.name.toUpperCase(), 10, 1.0, 0, 3.4, D2 - 0.2, Math.PI, '#1a0033', '#ffd54f');
+    sign(g, 'CASHIER · CHIPS', 3.6, 0.44, 0, 0.62, D2 - 3.49, Math.PI, '#ffd54f', '#1a0033'); // (on the counter front: up on the bars it sat over the casino's name)
     spot(0, D2 - 4.1, 2.4, 'cage', 0); // buy and cash in chips (venues.js)
-    neon(g, 'Slots', '#ff4081', 3, -W2 + 0.16, 3, 0, Math.PI / 2); neon(g, 'Blackjack', '#40c4ff', 3.4, -9, 3, D2 - 0.16, Math.PI); neon(g, bare ? 'Lone Wolf' : 'Belle Bar', '#ffd54f', 3, W2 - 0.16, 3.1, -6, -Math.PI / 2);
+    neon(g, 'Slots', '#ff4081', 3, -W2 + 0.17, 3, 0, Math.PI / 2); neon(g, 'Blackjack', '#40c4ff', 3.4, -9.9, 3, D2 - 0.17, Math.PI); neon(g, bare ? 'Lone Wolf' : 'Belle Bar', '#ffd54f', 3, W2 - 0.17, 3.42, -6, -Math.PI / 2);
   } else if (store.fit) { // a room furnished by its owner module (biz.js: a business you own)
     let cars = null;
     ({ clerk = null, counter = null, cars = null } = store.fit({ g, box, cb, sign, basic, person, spot, wx, wz, w, d, CH }) || {});
     if (cars?.length) fx = { beams: [], car: null, turn: null, cars }; // (show cars: the crew hangout's garage floor, freed in drop)
   }
-  const LG = { amb: ST.amb ?? 0.5, gain: ST.gain ?? 1 }; I.room = F.room; const inn = bare && !I.b.parts.length ? [] : I.done(g, LG); if (!bare) F.done(g, LG);
+  const LG = { amb: ST.amb ?? 0.5, gain: ST.gain ?? 1 }; I.room = F.room || I.room; const inn = bare && !I.b.parts.length ? [] : I.done(g, LG); if (cas) carpetFloor(g, I, w, d, bare ? 0.022 : 0); if (!bare) F.done(g, LG);
   const owner = `shop_${Math.round(x)}_${Math.round(y)}_${Math.round(z)}`;
   addBoxes(owner, boxes);
   // the shell, shelves, counter and trim: one mesh per material (city/kit.js); what moves or is swapped stays its own
@@ -537,78 +498,76 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   mergeStatic(g, { keep: [spin, store.tag, fx?.turn, fx?.car, ...(fx?.beams || []).map((b) => b.m)] });
   return { kind, store, group: g, ly: cas || biz ? undefined : 2.7, near: under || bare ? null : near, owner, x, y, z, w, d, cs, sn, clerk, people, counter, spots, seats, spin, fx, under, exit: under ? { x: wx(0, -d / 2 + 1.4), z: wz(0, -d / 2 + 1.4) } : null, ly: ins ? CH - 0.4 : undefined };
 }
+// cologne on a shelf: square, round and tall bottles with gold and silver caps, a gift box here and there
+function scent(F, x0, x1, y, z, rnd, k = 1) {
+  const COL = [0xd9a017, 0x2a6fc0, 0x2e8a5a, 0xb02a3a, 0x7a3aa0, 0x4a5a66, 0xe8e6e0, 0xf0902a, 0x1f8a90, 0x1a1a1c]; let x = x0 + 0.05; F.nb = true;
+  while (x < x1 - 0.05) {
+    const c = COL[Math.floor(rnd() * 10)], q = Math.floor(rnd() * 4), n = 1 + Math.floor(rnd() * 3), cap = rnd() < 0.6 ? 0xd9b45a : 0xc9cdd1, H = (0.13 + rnd() * 0.07) * k, W = (0.07 + rnd() * 0.035) * k;
+    for (let i = 0; i < n && x < x1 - 0.05; i++, x += W + 0.035 * k) {
+      if (q === 3) { F.box(x, y + H * 0.6, z, W, H * 1.2, W * 0.7, 'powder', c, { bevel: 0.002 }).box(x, y + H * 0.7, z + W * 0.35, W * 0.7, H * 0.25, 0.003, 'steel', cap, { bevel: 0 }); continue; }
+      if (q === 0) F.box(x, y + H * 0.42, z, W, H * 0.84, W * 0.5, 'tile', c, { bevel: 0.006 }); else F.cyl(x, y + H * 0.42, z, W * (q === 1 ? 0.5 : 0.36), H * 0.84, 'tile', c, { seg: 14 });
+      F.cyl(x, y + H * 0.88, z, W * 0.13, H * 0.1, 'steel', cap, { seg: 8 }).cyl(x, y + H * 1.05, z, W * 0.2, H * 0.26, 'steel', cap, { seg: 10 }).box(x, y + H * 0.4, z + W * (q === 0 ? 0.252 : q === 1 ? 0.49 : 0.35), W * 0.5, H * 0.26, 0.003, 'powder', 0xf6f2e6, { bevel: 0 });
+    }
+    x += 0.05 * k;
+  }
+  F.nb = false;
+}
 // A bar fitted to a real building's room (from a 6 m wide shotgun bar to a wide corner tavern), the doorway at local x
 // ins.door on the -z wall: the counter and back bar down the right (+x) wall from just inside the door, the bartender and
 // stools; booths down the left wall where there's an aisle beside them (else a drink rail with standing room); the pool
 // table, dartboard, jukebox and restrooms at the back (in a shallow room the pool table stands in the middle and two
 // tables fill the front). The same spots and seats as the other bars (venues.js). Returns the bartender and where you
 // stand to order (room coordinates).
-function fitBar(g, store, w, d, ins, CH, cb, spot, seat, person) {
-  const sh = shared(), W2 = w / 2, D2 = d / 2, bx = W2 - 2.6, narrow = w < 9, deep = d >= 16;
+function fitBar(g, store, w, d, ins, CH, cb, spot, seat, person, I, rnd) {
+  const W2 = w / 2, D2 = d / 2, bx = W2 - 2.6, narrow = w < 9, deep = d >= 16, TOP = CH - 0.1, wl = -W2 + 0.15;
   const Lc = Math.max(5, Math.min(8, d * 0.42)), z0 = -D2 + 2.6, zc = z0 + Lc / 2, zEnd = z0 + Lc;
-  const lamp = (lx, lz) => box(g, 0, 0.3, 0.25, 0.3, lx, CH - 0.45, lz, basic(0xffb060)); // a pendant
-  // the counter, its top, the brass foot rail, beer taps; the back bar and its bottles; the bartender
-  box(g, 0, 0.8, 1.05, Lc, bx, 0.52, zc, sh.wood); box(g, 0x1c110b, 1.1, 0.08, Lc + 0.2, bx, 1.08, zc); box(g, 0, 0.06, 0.06, Lc, bx - 0.5, 0.25, zc, sh.gold);
-  for (let i = 0; i < 3; i++) box(g, 0, 0.08, 0.45, 0.08, bx + 0.1, 1.33, zc - 1.6 + i * 0.25, sh.chrome);
-  cb(bx, zc, 1, 0, 0.55, Lc / 2 + 0.1, 2.1);
-  box(g, 0x2a1a12, 0.5, 2.6, Lc, W2 - 0.3, 1.3, zc); cb(W2 - 0.3, zc, 1, 0, 0.3, Lc / 2, 3);
-  const bottles = [], nb = Math.floor((Lc - 0.4) / 0.49);
-  for (let k = 0; k < 3; k++) { box(g, 0x5d4037, 0.55, 0.05, Lc - 0.02, W2 - 0.35, 1.15 + k * 0.55, zc); for (let i = 0; i < nb; i++) bottles.push([W2 - 0.6, 1.33 + k * 0.55, zc - (nb - 1) * 0.245 + i * 0.49, 0, [0x2e7d32, 0x8d5524, 0xd7ccc8, 0x1565c0, 0xb71c1c, 0xffb300][(i * 7 + k) % 6]]); }
-  inst(g, sh.bottle, sh.glow, bottles);
-  sign(g, store.name.toUpperCase(), Math.min(5, Lc - 1), 0.75, W2 - 0.17, CH - 0.55, zc, -Math.PI / 2, '#14110f', '#ffb74d');
+  const lamp = (lx, lz, y = 1.85, c = 0x7a1a1a) => I.pendant(lx, TOP, lz, y, c, 0.22, 0xffb870, 1.2);
+  // the counter with its rail and taps; the lit back bar; the bartender
+  I.at(bx, zc, -Math.PI / 2, () => fs.barCounter(I, Lc, { tx: Lc / 5 })); cb(bx, zc, 1, 0, 0.55, Lc / 2 + 0.1, 2.1);
+  I.at(W2 - 0.15, zc, -Math.PI / 2, () => fs.backBar(I, Lc, rnd)); cb(W2 - 0.3, zc, 1, 0, 0.3, Lc / 2, 3);
+  sign(g, store.name.toUpperCase(), Math.min(4.6, Lc - 1), 0.6, W2 - 0.17, CH - 0.5, zc, -Math.PI / 2, '#14110f', '#ffb74d');
   const clerk = person([0xc68642, 0x212121, 0x263238, 0x1b1b1b, 8 | 64], W2 - 1.4, zc, -Math.PI / 2, 'stand');
   spot(bx - 1, zc, 1.7, 'drinks');
-  const stoolZ = [-0.42, -0.27, 0.27, 0.42].map((k) => zc + k * Lc);
-  inst(g, sh.seat, sh.red, stoolZ.map((z) => [bx - 0.85, 0.76, z])); inst(g, sh.pole, sh.chrome, stoolZ.map((z) => [bx - 0.85, 0.36, z]));
-  for (const z of stoolZ) seat(bx - 1.2, z, Math.PI / 2, 'coffee');
-  for (let i = 0; i < Math.round(Lc / 3); i++) lamp(bx - 0.4, zc - Lc / 2 + 1.5 + i * 3);
+  for (const k of [-0.42, -0.27, 0.27, 0.42]) { const z = zc + k * Lc; fs.stool(I, bx - 0.92, z); seat(bx - 1.2, z, Math.PI / 2, 'coffee'); fs.beerGlass(I, bx - 0.2, 1.12, z + 0.2, 1); }
+  for (let i = 0; i < Math.round(Lc / 2); i++) I.pendant(bx - 0.35, TOP, zc - Lc / 2 + 1 + i * 2, 2.15, 0x1f5a34, 0.17, 0xffc478, 1.1);
   // a booth against the left wall: a table between two red benches, centred at z
   const booth = (zb) => {
-    box(g, 0x4a2a1c, 1.0, 0.06, 0.9, -W2 + 1.3, 0.75, zb); box(g, 0x222222, 0.12, 0.72, 0.12, -W2 + 1.3, 0.37, zb);
-    for (const sd of [-1, 1]) { box(g, 0, 1.8, 0.45, 0.6, -W2 + 1.0, 0.22, zb + sd * 1.0, sh.red); box(g, 0, 1.8, 1.2, 0.15, -W2 + 1.0, 0.75, zb + sd * 1.35, sh.red); }
-    cb(-W2 + 1.1, zb, 1, 0, 1.0, 1.45, 1.4);
+    I.at(wl + 0.01, zb, 0, () => fs.booth(I, 1.8)); cb(-W2 + 1.1, zb, 1, 0, 1.0, 1.45, 1.4);
     seat(-W2 + 1.2, zb - 1.0, 0, 'sit'); seat(-W2 + 1.2, zb + 1.0, Math.PI, 'sit');
-    lamp(-W2 + 1.3, zb);
+    lamp(-W2 + 1.2, zb, 1.75); fs.poster(I, wl + 0.02, 2.1, zb, rnd() < 0.5 ? 'po:beer1' : 'po:beer2', 0.72, 0.72, Math.PI / 2, 0x3a1f12);
   };
   const px = narrow ? 0.6 : deep ? 0 : -1, pz = deep ? D2 - 5.8 : Math.min(D2 - 5.2, 1.5), dartX = narrow ? -W2 + 1.3 : -W2 + 3;
   // the left wall: booths beside the counter when an aisle is left, else a drink rail; in a narrow room booths behind it
   if (!narrow) for (let zb = z0 + 1.45; zb + 1.45 < (deep ? pz - 2.2 : D2 - 3.1); zb += 3) booth(zb);
   else {
-    box(g, 0x3e2418, 0.3, 0.06, Lc, -W2 + 0.15, 1.1, zc, sh.wood); box(g, 0, 0.04, 0.04, Lc, -W2 + 0.3, 0.25, zc, sh.gold); // drink rail, foot rail
-    for (const k of [-0.3, 0, 0.3]) seat(-W2 + 0.7, zc + k * Lc, -Math.PI / 2, 'chat');
+    I.box(wl + 0.16, 1.1, zc, 0.32, 0.06, Lc, 'wood', 0x5a3220, { bevel: 0.016 }); for (let q = -Lc / 2 + 0.4; q < Lc / 2; q += 1.2) I.box(wl + 0.1, 0.98, zc + q, 0.2, 0.18, 0.05, 'wood', 0x3a1f12, { bevel: 0.01 }); // a drink rail on brackets
+    I.geo(new THREE.CylinderGeometry(0.022, 0.022, Lc, 10), wl + 0.16, 0.22, zc, 'steel', 0xd9a93f, { rx: Math.PI / 2 }); for (let q = -Lc / 2 + 0.3; q < Lc / 2; q += 1.3) I.rod([wl, 0.22, zc + q], [wl + 0.16, 0.22, zc + q], 0.012, 'steel', 0xd9a93f, 6);
+    for (const k of [-0.3, 0, 0.3]) { seat(-W2 + 0.7, zc + k * Lc, -Math.PI / 2, 'chat'); fs.beerGlass(I, wl + 0.15, 1.13, zc + k * Lc + 0.25, 1); fs.poster(I, wl + 0.02, 1.95, zc + k * Lc + 0.9, k < 0 ? 'po:beer1' : 'po:beer2', 0.62, 0.62, Math.PI / 2, 0x3a1f12); }
     for (let zb = zEnd + 1.6; zb + 1.45 < D2 - 3.2; zb += 3) booth(zb);
   }
   if (!deep) for (const tx of [-W2 + 5, -W2 + 8.5]) if (tx + 1.6 < bx - 2) { // two tables with chairs in the front of a wide, shallow room
     const tz = z0 + 0.8;
-    box(g, 0x4a2a1c, 0.9, 0.05, 0.9, tx, 0.76, tz); box(g, 0x222222, 0.1, 0.74, 0.1, tx, 0.37, tz); cb(tx, tz, 1, 0, 0.45, 0.45, 0.8);
-    for (const sd of [-1, 1]) { box(g, 0x5d4037, 0.45, 0.06, 0.45, tx + sd * 0.8, 0.46, tz); box(g, 0x5d4037, 0.06, 0.5, 0.45, tx + sd * 1.02, 0.72, tz); seat(tx + sd * 0.8, tz, sd < 0 ? Math.PI / 2 : -Math.PI / 2, 'sit'); }
-    lamp(tx, tz);
+    fs.roundTable(I, tx, tz, 0.46, 0.76); fs.beerGlass(I, tx + 0.15, 0.76, tz, 1); cb(tx, tz, 1, 0, 0.45, 0.45, 0.8);
+    for (const sd of [-1, 1]) { fs.chair(I, tx + sd * 0.8, tz, -sd * Math.PI / 2); seat(tx + sd * 0.8, tz, sd < 0 ? Math.PI / 2 : -Math.PI / 2, 'sit'); }
+    lamp(tx, tz, 2.0);
   }
-  // the pool table under its lamp
-  box(g, 0, 1.45, 0.16, 2.6, px, 0.76, pz, sh.wood); box(g, 0, 1.2, 0.04, 2.3, px, 0.85, pz, sh.felt);
-  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(g, 0, 0.14, 0.7, 0.14, px + a * 0.6, 0.35, pz + b * 1.15, sh.wood);
-  inst(g, sh.ball, sh.glow, [0xffffff, 0xffd600, 0x1565c0, 0xc62828, 0x6a1b9a, 0xff6d00, 0x2e7d32, 0x111111].map((c, i) => [px - 0.3 + (i % 3) * 0.2, 0.92, pz - 0.6 + Math.floor(i / 3) * 0.45 + (i ? 0.5 : -0.3), 0, c]));
-  box(g, 0x2e5d32, 1.1, 0.15, 0.4, px, CH - 1, pz); box(g, 0, 1.0, 0.03, 0.34, px, CH - 1.08, pz, basic(0xffcf80)); box(g, 0, 0.02, 0.9, 0.02, px, CH - 0.48, pz, sh.chrome);
-  cb(px, pz, 1, 0, 0.75, 1.3, 1);
+  fs.poolTable(I, px, pz); fs.poolLamp(I, px, pz, TOP); cb(px, pz, 1, 0, 0.75, 1.3, 1);
   spot(px, pz, 2.2, 'pool');
   seat(px + (narrow ? -1.5 : 1.7), pz + 1.9, -2.4, 'chat'); if (!narrow) seat(px - 1.6, pz - 2.1, 0.6, 'chat');
   // the dartboard on the back wall and the throw line on the floor
-  const dart = new THREE.Mesh(sh.disc, sh.board); dart.scale.setScalar(0.24); dart.position.set(dartX, 1.73, D2 - 0.19); dart.rotation.y = Math.PI; g.add(dart);
-  box(g, 0x1c110b, 0.75, 0.75, 0.06, dartX, 1.73, D2 - 0.12); box(g, 0, 0.8, 0.01, 0.05, dartX, 0.01, D2 - 2.37, basic(0xeeeeee));
+  dartBoard(I, dartX, D2 - 0.15, D2 - 2.37);
   spot(dartX, D2 - 2.6, 1.5, 'darts');
   seat(dartX + 1.4, D2 - 1.2, Math.PI + 0.6, 'chat');
   // the jukebox in the back corner on the bar's side, the restrooms' door between it and the darts
-  box(g, 0x5d2f1a, 0.9, 1.5, 0.6, W2 - 0.9, 0.75, D2 - 0.45); box(g, 0, 0.7, 0.9, 0.02, W2 - 0.9, 0.95, D2 - 0.76, basic(0xff7a2a)); box(g, 0, 0.8, 0.08, 0.03, W2 - 0.9, 1.45, D2 - 0.77, basic(0x40c4ff));
-  cb(W2 - 0.9, D2 - 0.45, 1, 0, 0.5, 0.35, 1.6);
-  const r0 = dartX + 2.2, r1 = W2 - 1.5;
-  if (r1 - r0 > 1.1) { const rx = (r0 + r1) / 2; box(g, 0x3b2a20, 0.95, 2.1, 0.05, rx, 1.05, D2 - 0.17); sign(g, 'RESTROOMS', 1.1, 0.25, rx, 2.35, D2 - 0.17, Math.PI, '#1b1b1b', '#e0e0e0'); }
+  fs.jukebox(I, W2 - 0.9, D2 - 0.46, Math.PI); cb(W2 - 0.9, D2 - 0.45, 1, 0, 0.5, 0.35, 1.6);
+  const r0 = dartX + 2.2, r1 = W2 - 1.5; if (r1 - r0 > 1.1) restDoor(I, (r0 + r1) / 2, D2 - 0.15);
+  if (!narrow) fs.tv(I, wl, Math.min(2.95, CH - 0.9), 0.4, Math.PI / 2, 1.3, 'tv:news');
   // neon beer signs: back wall, left wall, over the back bar, OPEN in the side light by the door
-  const pickN = NEONS.slice().sort(() => Math.random() - 0.5), ny = Math.min(2.6, CH - 1.2);
-  neon(g, pickN[0][0], pickN[0][1], Math.min(2.4, w * 0.3), narrow ? 0.9 : 0.6, ny, D2 - 0.16, Math.PI);
-  neon(g, pickN[1][0], pickN[1][1], 2.2, -W2 + 0.16, ny, narrow ? D2 - 4.5 : 0.2, Math.PI / 2);
-  neon(g, pickN[2][0], pickN[2][1], Math.min(2.6, Lc - 1.5), W2 - 0.17, ny + 0.4, zc - Lc / 4, -Math.PI / 2);
+  const pickN = NEONS.slice().sort(() => Math.random() - 0.5), ny = Math.min(2.75, CH - 1.1);
+  neon(g, pickN[0][0], pickN[0][1], Math.min(2.2, w * 0.3), narrow ? 0.9 : 0.6, ny, D2 - 0.17, Math.PI);
+  neon(g, pickN[1][0], pickN[1][1], 2.0, -W2 + 0.17, ny, narrow ? D2 - 4.5 : -D2 + 1.6, Math.PI / 2);
   if (ins.bay > 0.9) neon(g, 'OPEN', '#ff2a2a', Math.min(0.9, ins.bay - 0.62), ins.door + (0.62 + ins.bay) / 2, 1.9, -D2 - 0.04, Math.PI);
-  for (const [lx, lz] of [[-W2 / 2, -D2 / 2], [-W2 / 2, D2 / 2], [0, 0]]) lamp(lx, lz);
+  for (const [lx, lz] of [[-W2 / 2, -D2 / 2], [-W2 / 2, D2 / 2], [0, 0]]) I.spot(lx, TOP, lz, 0xffb870, 0.8);
   return { clerk, cx: bx - 1, cz: zc };
 }
 function drop(R) {

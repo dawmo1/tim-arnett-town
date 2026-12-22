@@ -5,9 +5,11 @@
 //   Smashley HomeStore      Ashley HomeStore, 4800 Elmore Avenue, Davenport, and 4500 16th Street, Moline
 //   Slumberbland Furniture  Slumberland Furniture, 616 East Kimberly Road, Davenport
 //   HomeBads                HomeGoods, Elmore Avenue at East Kimberly Road, Davenport
-// Built with the decor kit (decor.js) and baked into a few draw calls.
+// Built with the shared fittings (fit.js, fitshop.js), like every other shop.
 import * as THREE from 'three';
 import * as D from './decor.js';
+import * as fs from './fitshop.js';
+import * as fb from './fitbiz.js';
 import { CATS, catByKey, money } from './furniture.js';
 
 // the storefront: [facade, awning, sign background] per brand (interiors.js LOOK)
@@ -16,88 +18,71 @@ export const BRANDS = {
   'Slumberbland Furniture': [0xdfe3ea, 0x1f3a6b, '#1f3a6b'],
   HomeBads: [0xf0ece4, 0x6a2a7a, '#6a2a7a'],
 };
-const std = D.std;
 const tagOf = (k, oi) => { const c = CATS[catByKey.get(k)], o = c.o[oi]; return [o[0].replace(/"/g, ''), money(o[1])]; };
 
-// furnish(g, w, d, store, box): g = the room's group (local -z is the door wall, the door at x = 0), box(lx, lz, hx, hz, h)
-// a solid. The counter runs along the back right (interiors.js), its front at z = d / 2 - 3.
-export function furnish(g, w, d, store, box) {
-  const G = new THREE.Group(); g.add(G);
-  const K = D.kit(G), W2 = w / 2, D2 = d / 2, bx = (sx, sy, sz, x, y, z, m, p) => K.box(sx, sy, sz, x, y, z, m, p);
-  const rot = (x, z, r) => { const o = new THREE.Group(); o.position.set(x, 0, z); o.rotation.y = (r * Math.PI) / 2; G.add(o); return o; };
-  const brand = BRANDS[store.name] ? store.name : 'Smashley HomeStore', accent = BRANDS[brand][2];
-  // the floor: oak planks, a polished concrete aisle from the door to the counter
-  K.tbox(w - 0.4, 0.02, d - 0.4, 0, 0.012, 0, std(0xffffff, 0.5, 0, 'oak'), 2.4);
-  K.tbox(2.6, 0.02, d - 3.2, 0, 0.022, -1.4, std(0xd6d2ca, 0.35, 0, 'concrete'), 4);
+// furnish(g, w, d, store, box, F): g = the room's group (local -z is the door wall, the door at x = 0), box(lx, lz, hx, hz,
+// h) a solid, F = the room's fittings (fit.js). The counter runs along the back right (interiors.js), front at d / 2 - 3.
+export function furnish(g, w, d, store, box, F) {
+  const W2 = w / 2, D2 = d / 2, PI = Math.PI, brand = BRANDS[store.name] ? store.name : 'Smashley HomeStore', accent = BRANDS[brand][2], ac = BRANDS[brand][1], K = D.kit(g);
+  // the aisle from the door to the counter: carpet with a steel edge, the sets on oak and carpet islands either side
+  F.box(0, 0.006, -1.4, 2.4, 0.012, d - 3.4, 'carpetDeep', 0x4a4e55, { bevel: 0.003 }); for (const s of [-1, 1]) F.box(s * 1.21, 0.007, -1.4, 0.03, 0.014, d - 3.4, 'steel', null, { bevel: 0 });
+  // an island: its floor, a back panel standing behind it (at local z = -hz) painted, with a skirting and a picture on it
+  const island = (x, z, ry, hx, hz, floor, wall, H = 2.35) => F.at(x, z, ry, () => {
+    F.box(0, 0.018, 0, hx * 2, 0.036, hz * 2, floor[0], floor[1], { bevel: 0.006 });
+    if (wall) { F.box(0, H / 2, -hz, hx * 2, H, 0.1, wall[0], wall[1], { bevel: 0.004 }).box(0, 0.1, -hz + 0.055, hx * 2, 0.13, 0.024, 'wood', 0xf0ece2, { bevel: 0.004 }).box(0, H + 0.02, -hz, hx * 2 + 0.05, 0.05, 0.15, 'wood', 0xf0ece2, { bevel: 0.006 }); F.block(0, -hz, hx, 0.05, H); }
+  });
   // a price tag on a little stand: lines of text
-  const tag = (x, z, ry, lines) => { const o = rot(x, z, 0); o.rotation.y = ry; bx(0.03, 0.8, 0.03, 0, 0.4, 0, std(0x222222, 0.4, 0.6), o); const t = K.plane(0.5, 0.3, 0, 0.92, 0.02, 0, D.signMat(`ftag_${lines.join('_')}`, lines, '#ffffff', '#1b1b1b', 200, 120, false, '900 26px Arial'), o); t.rotation.x = -0.3; bx(0.52, 0.32, 0.02, 0, 0.92, 0.005, std(0x222222, 0.4), o).rotation.x = -0.3; };
-  // ---- a living room set, front left ----
-  const sofa = (x, z, r, len, col, leather) => {
-    const o = rot(x, z, r), fab = leather ? std(col, 0.42, 0.05) : std(col, 0.95, 0, 'fabric'), dk = leather ? std(D.shadeHex(col, 0.8), 0.42, 0.05) : std(D.shadeHex(col, 0.82), 0.95, 0, 'fabric');
-    bx(len, 0.3, 0.9, 0, 0.21, 0, dk, o); bx(len - 0.36, 0.5, 0.2, 0, 0.62, -0.35, fab, o);
-    for (const s of [-1, 1]) bx(0.2, 0.58, 0.9, s * (len / 2 - 0.1), 0.35, 0, dk, o);
-    const n = Math.max(1, Math.round((len - 0.4) / 0.78)), cw = (len - 0.4) / n;
-    for (let k = 0; k < n; k++) { const cx = -len / 2 + 0.2 + cw * (k + 0.5); bx(cw - 0.03, 0.14, 0.66, cx, 0.43, 0.08, fab, o); const b = K.add(D.G.blob, fab, cx, 0.72, -0.2, o); b.scale.set(cw - 0.06, 0.42, 0.18); }
-    const hx = r % 2 ? 0.45 : len / 2, hz = r % 2 ? len / 2 : 0.45; box(x, z, hx, hz, 0.8);
+  const tag = (x, z, ry, lines) => {
+    F.at(x, z, ry, () => F.cyl(0, 0.045, 0, 0.13, 0.02, 'steel', 0x3a3d42, { seg: 22 }).cyl(0, 0.48, 0, 0.012, 0.86, 'steel', 0x3a3d42, { seg: 8 }).box(0, 0.98, 0, 0.5, 0.31, 0.02, 'powder', 0x2a2c31, { rx: -0.3, bevel: 0.006 }));
+    const o = new THREE.Group(); o.position.set(x, 0, z); o.rotation.y = ry; g.add(o); const t = K.plane(0.46, 0.276, 0, 0.984, 0.0145, 0, D.signMat(`ftag_${lines.join('_')}`, lines, '#ffffff', '#1b1b1b', 200, 120, false, '900 26px Arial'), o); t.rotation.x = -0.3;
   };
+  const pic = (x, y, z, ry, wd, h, k) => { const o = new THREE.Group(); o.position.set(x, 0, z); o.rotation.y = ry; g.add(o); D.framed(D.kit(o), wd, h, 0, y, 0, 0, k, 0x1b1b1b); };
+  const spots = (x, z, n, dx) => { for (let i = 0; i < n; i++) F.spot(x + (i - (n - 1) / 2) * dx, 4.1, z, 0xffe9c8, 0.9); };
+  // ---- a living room set, front left ----
   { const cx = -W2 + 4.6, cz = -D2 + 3.6;
-    const rg = K.flat(3.4, 2.4, cx, 0.03, cz + 0.2, D.rugMat(0, 0x7a2e2e)); void rg;
-    sofa(cx, cz + 1.4, 2, 2.6, 0x7a4526, true); sofa(cx - 1.9, cz + 0.1, 1, 1.8, 0x1f5c45);
-    K.tbox(1.1, 0.06, 0.6, cx, 0.42, cz - 0.1, std(0x2a2018, 0.4, 0, 'walnut'), 0.8); for (const sx of [-0.5, 0.5]) for (const sz of [-0.25, 0.25]) bx(0.04, 0.4, 0.04, cx + sx, 0.2, cz - 0.1 + sz, std(0x111111, 0.4, 0.6)); box(cx, cz - 0.1, 0.55, 0.3, 0.5);
-    K.tbox(1.6, 0.5, 0.42, cx, 0.25, cz - 1.6, D.cabMat(0x2b2b2b), 0.6); bx(1.4, 0.8, 0.05, cx, 0.95, cz - 1.62, std(0x0b0b0c, 0.25, 0.3)); K.plane(1.34, 0.74, cx, 0.95, cz - 1.59, 0, D.screenMat('news')); box(cx, cz - 1.6, 0.8, 0.25, 1.4);
-    K.plant(cx + 1.6, cz - 1.5, 1.0); box(cx + 1.6, cz - 1.5, 0.22, 0.22, 1);
-    tag(cx + 1.6, cz + 1.3, Math.PI, tagOf('sofa', 1)); tag(cx - 1.9, cz - 1.1, Math.PI, tagOf('sofa', 4));
+    island(cx - 0.2, cz, 0, 3.1, 2.25, ['woodFloor', 0x8a6844], ['plaster', 0x4f6a5c]);
+    F.box(cx, 0.045, cz + 0.2, 3.4, 0.016, 2.4, 'carpetDeep', 0xb8a894, { bevel: 0.004 }).box(cx, 0.047, cz + 0.2, 2.9, 0.018, 1.9, 'carpetDeep', 0x8a3a30, { bevel: 0.003 });
+    F.at(cx, cz + 1.4, PI, () => fs.sofa(F, 2.6, 0x7a4526, true, 0xd9b48a), 0.036); box(cx, cz + 1.4, 1.3, 0.45, 0.8); F.at(cx - 1.9, cz + 0.1, PI / 2, () => fs.sofa(F, 1.8, 0x1f5c45, false, 0xe0c890), 0.036); box(cx - 1.9, cz + 0.1, 0.45, 0.9, 0.8);
+    F.at(cx, cz - 0.1, 0, () => { fs.lowTable(F, 1.1, 0.6, 0.42, 'wood', 0x5a3824); fs.vase(F, 0.2, 0.42, 0, 0xe8e2d6); F.box(-0.25, 0.435, 0.05, 0.28, 0.03, 0.2, 'fabric', 0xb84a3a, { ry: 0.2, bevel: 0.004 }).box(-0.24, 0.46, 0.05, 0.24, 0.02, 0.17, 'fabric', 0xe8e2d4, { ry: 0.05, bevel: 0.004 }); }, 0.054); box(cx, cz - 0.1, 0.55, 0.3, 0.5);
+    F.at(cx, cz - 1.75, 0, () => { fs.mediaUnit(F, 1.7, 0x6b4a30); fs.tvSet(F, 1.02, 1.4); }, 0.036); K.plane(1.34, 0.75, cx, 1.056, cz - 1.774, 0, D.screenMat('news')); box(cx, cz - 1.7, 0.85, 0.3, 1.4);
+    fs.plant(F, cx + 1.7, cz - 1.7, 1.3); fs.floorLamp(F, cx - 2.2, cz + 1.45); box(cx + 1.7, cz - 1.7, 0.22, 0.22, 1); pic(cx - 1.9, 1.6, cz - 2.19, 0, 0.8, 1.0, 3); pic(cx + 2.3, 1.6, cz - 2.19, 0, 0.6, 0.8, 7);
+    tag(cx + 1.6, cz + 1.75, 0, tagOf('sofa', 1)); tag(cx - 1.9, cz + 1.95, 0, tagOf('sofa', 4)); spots(cx, cz - 0.6, 3, 1.7); spots(cx, cz + 1.5, 2, 2);
   }
   // ---- a bedroom set, back left: the headboard to the back wall ----
-  { const cx = -W2 + 4.2, cz = D2 - 2.0, o = rot(cx, cz, 2), wb = 1.9, l = 2.1;
-    bx(wb + 0.1, 0.3, l, 0, 0.2, 0, std(0x23304a, 0.95, 0, 'fabric'), o); bx(wb, 0.22, l - 0.1, 0, 0.46, 0.02, std(0xf4f1ea, 0.95, 0, 'fabric'), o);
-    bx(wb + 0.06, 0.07, l * 0.66, 0, 0.6, 0.32, std(0x1f2a44, 0.95, 0, 'fabric'), o); K.tbox(wb + 0.14, 1.25, 0.1, 0, 0.72, -l / 2, std(0x23304a, 0.95, 0, 'fabric'), 0.8, o);
-    for (const sx of [-0.46, 0.46]) { const pw = K.add(D.G.blob, std(0xffffff, 0.95, 0, 'fabric'), sx, 0.68, -l / 2 + 0.3, o); pw.scale.set(0.62, 0.16, 0.34); }
-    for (const s of [-1, 1]) { bx(0.48, 0.55, 0.42, s * (wb / 2 + 0.36), 0.275, -l / 2 + 0.28, std(0x4a3020, 0.55, 0, 'wood'), o); K.cyl(0.06, 0.3, s * (wb / 2 + 0.36), 0.7, -l / 2 + 0.28, D.basic(0xffe6bf), o); }
-    box(cx, cz, wb / 2 + 0.7, l / 2, 0.8);
-    K.tbox(1.6, 2.2, 0.6, -W2 + 0.6, 1.1, 1.0, D.cabMat(0xeae5da), 0.55).rotation.y = Math.PI / 2; box(-W2 + 0.6, 1.0, 0.3, 0.8, 2.2); // a wardrobe on the side wall
-    tag(cx + 1.8, cz - 1.4, Math.PI, tagOf('bed', 3));
+  { const cx = -W2 + 4.2, cz = D2 - 2.0, wb = 1.9, l = 2.1;
+    F.box(cx, 0.018, cz - 0.25, 6.0, 0.036, 3.5, 'carpetDeep', 0xc9bda8, { bevel: 0.005 }).box(cx, 1.3, D2 - 0.17, 6.0, 2.6, 0.05, 'plaster', 0x5a6a80, { bevel: 0 }); for (let i = 0; i < 7; i++) F.box(cx - 2.7 + i * 0.9, 1.3, D2 - 0.21, 0.05, 2.5, 0.03, 'wood', 0x66788e, { bevel: 0.006 }); F.box(cx, 2.62, D2 - 0.2, 6.05, 0.06, 0.1, 'wood', 0xf0ece2);
+    F.at(cx, cz, PI, () => fs.bed(F, wb, 0x23405c, 0x2a3c58, 0xf4f1ea), 0.036); for (const s of [-1, 1]) F.at(cx + s * (wb / 2 + 0.36), cz + l / 2 - 0.3, PI, () => { fs.nightstand(F, 0, 0, 0x5a3a26); fs.tableLamp(F, 0, 0.56, 0); }, 0.036);
+    box(cx, cz, wb / 2 + 0.7, l / 2, 0.8); F.at(-W2 + 0.55, 1.0, PI / 2, () => fs.wardrobe(F, 1.6, 2.2, 0.6, 0xeae5da)); box(-W2 + 0.6, 1.0, 0.3, 0.8, 2.2); // a wardrobe on the side wall
+    F.at(cx + 2.5, cz + 0.7, PI, () => fs.floorMirror(F, 0x5a3a26), 0.036); F.at(cx - 2.3, cz - 0.9, PI * 0.75, () => fs.armchair(F, 0xb9826a), 0.036); box(cx - 2.3, cz - 0.9, 0.36, 0.36, 0.8);
+    tag(cx + 1.8, cz - 1.6, PI, tagOf('bed', 3)); spots(cx, cz - 0.3, 3, 1.8);
   }
   // ---- a dining set and a kitchen run, front right ----
-  { const cx = W2 - 5.0, cz = -D2 + 3.4;
-    K.tbox(1.8, 0.05, 0.9, cx, 0.76, cz, std(0x6b4a2f, 0.55, 0, 'wood'), 0.8); for (const sx of [-0.8, 0.8]) for (const sz of [-0.37, 0.37]) bx(0.06, 0.76, 0.06, cx + sx, 0.38, cz + sz, std(0x3b2418, 0.5));
-    for (const s of [-1, 1]) for (const ox of [-0.45, 0.45]) { const o = rot(cx + ox, cz + s * 0.7, s > 0 ? 2 : 0), wm = std(0x1b1b1b, 0.5); bx(0.44, 0.05, 0.44, 0, 0.46, 0, wm, o); bx(0.44, 0.5, 0.05, 0, 0.73, -0.2, wm, o); for (const a of [-0.19, 0.19]) for (const b of [-0.19, 0.19]) bx(0.04, 0.46, 0.04, a, 0.23, b, wm, o); }
-    box(cx, cz, 0.95, 0.95, 1);
-    K.pendant(cx, 4.2, cz, 2.0, 0x1b1b1b);
-    // the kitchen run on the side wall: cabinets, a marble top, wall cupboards, a fridge
-    const kx = W2 - 0.55, kz = -D2 + 3.2, len = 3.4, o = rot(kx, kz, 3), cab = D.cabMat(0x2b3a55);
-    K.tbox(len, 0.84, 0.6, 0, 0.47, 0, cab, 0.6, o); K.tbox(len + 0.04, 0.05, 0.66, 0, 0.915, 0, std(0xf2f2f2, 0.25, 0.05, 'marble'), 0.6, o);
-    K.tbox(len, 0.6, 0.02, 0, 1.24, -0.31, std(0xffffff, 0.3, 0, 'subway'), 0.6, o); K.tbox(len, 0.72, 0.34, 0, 1.92, -0.14, cab, 0.6, o);
-    K.tbox(0.8, 1.95, 0.68, len / 2 + 0.42, 0.975, 0, std(0xc9cdd1, 0.3, 0.75, 'metal'), 1, o);
-    for (let k = 0; k < 5; k++) bx(0.12, 0.012, 0.012, -len / 2 + 0.3 + k * 0.6, 0.8, 0.32, std(0xc8a24a, 0.3, 0.8), o);
-    box(kx, kz + 0.4, 0.35, len / 2 + 0.85, 2);
-    tag(cx - 1.3, cz - 1.0, Math.PI, ['Dining set', '$2,400']); tag(kx - 1.0, kz - 2.2, Math.PI, tagOf('kitchen', 3));
+  { const cx = W2 - 5.0, cz = -D2 + 3.4, kx = W2 - 0.5, kz = -D2 + 3.2, len = 3.4;
+    F.box(W2 - 3.3, 0.018, cz - 0.1, 6.2, 0.036, 4.6, 'tileStone', 0xc8c0b0, { bevel: 0.005 }).box(W2 - 0.18, 1.4, cz - 0.1, 0.05, 2.8, 4.6, 'plaster', 0xe6e0d2, { bevel: 0 });
+    F.at(cx, cz, 0, () => fs.tableTop(F, 1.8, 0.9, 0.76, 'wood', 0x7a5232), 0.036); for (const s of [-1, 1]) for (const ox of [-0.45, 0.45]) F.at(cx + ox, cz + s * 0.72, s > 0 ? PI : 0, () => fs.dining(F, 0x2a2320, 0xb8862e), 0.036); fs.vase(F, cx, 0.82, cz, 0x3a6a7a);
+    for (const [x, q] of [[-0.45, 1], [0.45, 1], [-0.45, -1], [0.45, -1]]) F.cyl(cx + x, 0.825, cz + q * 0.27, 0.13, 0.012, 'tile', 0xf4f1ea, { seg: 26 }).cyl(cx + x, 0.833, cz + q * 0.27, 0.09, 0.01, 'tile', 0x3a6a7a, { seg: 24 });
+    box(cx, cz, 0.95, 0.95, 1); fs.linearPendant(F, cx, 1.95, cz, 4.1, 1.3);
+    F.at(kx, kz, -PI / 2, () => fs.kitchen(F, len, 0x2b3a55, 0x2b3a55, true, true), 0.036); box(kx, kz + 0.4, 0.35, len / 2 + 0.85, 2);
+    tag(cx - 1.5, cz - 1.0, PI * 0.9, ['Dining set', '$2,400']); tag(kx - 1.0, kz - 2.2, PI, tagOf('kitchen', 3)); spots(cx + 0.6, cz - 1, 3, 1.6); spots(cx + 2.4, cz + 1.2, 2, 1.4);
   }
   // ---- the garage corner, right middle: an epoxy floor sample, a red tool chest, a tyre rack, a neon sign ----
   { const cx = W2 - 3.4, cz = 0.6;
-    K.flat(3.2, 2.2, cx, 0.035, cz, std(0xf08a80, 0.4, 0, 'epoxy')); K.flat(3.3, 2.3, cx, 0.03, cz, std(0x222222, 0.6));
-    bx(1.2, 1.0, 0.55, W2 - 0.5, 0.5, cz, std(0xb3261e, 0.35, 0.4)).rotation.y = Math.PI / 2; for (let k = 0; k < 5; k++) bx(0.02, 0.012, 0.9, W2 - 0.79, 0.2 + k * 0.17, cz, std(0xd8dadc, 0.25, 0.9));
-    bx(0.62, 0.04, 1.22, W2 - 0.5, 1.02, cz, std(0x1a1a1a, 0.6)); box(W2 - 0.5, cz, 0.3, 0.6, 1.1);
-    K.tyres(cx - 0.9, cz + 0.6, 3); K.tyres(cx - 0.9, cz - 0.4, 4); box(cx - 0.9, cz + 0.1, 0.4, 0.9, 1);
-    const n = K.plane(2.4, 0.6, W2 - 0.16, 2.7, cz, -Math.PI / 2, D.neonMat('Garage Goals', '#ff3b3b')); n.renderOrder = 3; K.pool(1.4, W2 - 0.18, 2.7, cz, 0xff3b3b, 0.18, -Math.PI / 2);
-    tag(cx + 0.2, cz - 1.5, Math.PI, tagOf('gfloor', 1));
+    F.box(cx + 0.9, 0.012, cz, 5.0, 0.024, 2.7, 'concrete', 0x8c2a26, { bevel: 0.004 }); for (const s of [-1, 1]) F.box(cx + 0.9, 0.013, cz + s * 1.36, 5.06, 0.026, 0.05, 'powder', 0xf2c21b, { bevel: 0 });
+    F.box(W2 - 0.18, 1.45, cz, 0.05, 2.9, 2.75, 'corrugated', 0x9aa0a6, { bevel: 0 }); F.at(W2 - 0.5, cz, -PI / 2, () => fs.toolChest(F, 1.3, 0xb3261e), 0.024); box(W2 - 0.5, cz, 0.3, 0.65, 1.1);
+    for (const [q, n] of [[0.62, 3], [-0.42, 4]]) for (let i = 0; i < n; i++) fs.tyre(F, cx - 0.9, 0.024 + i * 0.205, cz + q); box(cx - 0.9, cz + 0.1, 0.4, 0.9, 1); fs.floorJack(F, cx + 0.5, cz - 0.6, 0.5); fs.compressor(F, cx + 1.7, cz + 0.95, PI);
+    const n = K.plane(2.4, 0.6, W2 - 0.2, 2.45, cz, -PI / 2, D.neonMat('Garage Goals', '#ff3b3b')); n.renderOrder = 3; K.pool(1.4, W2 - 0.198, 2.45, cz, 0xff3b3b, 0.18, -PI / 2);
+    tag(cx + 0.2, cz - 1.7, PI, tagOf('gfloor', 1)); spots(cx + 0.6, cz, 3, 1.6);
   }
   // ---- a games corner between the sets: an arcade cabinet, a jukebox ----
   { const ax = -2.4, az = 1.4;
-    for (const [x, c] of [[ax, 0x1b1b3a], [ax - 1.0, 0x5d2f1a]]) { const o = rot(x, az, 1); bx(0.7, 1.8, 0.7, 0, 0.9, 0, std(c, 0.5, 0.2), o); const s2 = K.plane(0.5, 0.5, 0, 1.25, 0.36, 0, c === 0x1b1b3a ? D.screenMat('game') : D.basic(0xff8a2a), o); void s2; }
-    box(ax - 0.5, az, 0.9, 0.4, 1.8);
-    tag(ax - 0.5, az - 1.0, Math.PI, tagOf('arcade', 1));
+    F.box(ax - 0.5, 0.012, az, 2.5, 0.024, 1.9, 'carpet', 0x2a2440, { bevel: 0.004 }); F.at(ax, az, PI, () => fb.arcade(F), 0.024); fs.jukebox(F, ax - 1.0, az, PI);
+    box(ax - 0.5, az, 0.9, 0.4, 1.8); tag(ax - 0.5, az - 1.15, PI, tagOf('arcade', 1)); spots(ax - 0.5, az - 0.7, 2, 1);
   }
   // ---- behind the counter: paint and flooring swatch boards, the brand's name ----
-  { const z = D2 - 0.17;
-    const sw = D.pic('swatch_paint', 256, 160, (c, W3, H3) => { c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, W3, H3); const cols = ['#f7f5f0', '#d2c6b4', '#a3b394', '#8fa6bb', '#34425e', '#4a4a4e', '#9a4a34', '#9a6a44', '#c99a98', '#1f5c45', '#c4962c', '#b8562c']; cols.forEach((col, i) => { c.fillStyle = col; c.fillRect(14 + (i % 6) * 40, 30 + Math.floor(i / 6) * 62, 34, 52); }); c.fillStyle = '#1b1b1b'; c.font = '900 20px Arial'; c.textAlign = 'center'; c.fillText('PAINT & FINISHES', W3 / 2, 22); });
-    K.plane(2.4, 1.5, -2.6, 1.9, z, Math.PI, sw);
-    const fl = D.pic('swatch_floor', 256, 160, (c, W3, H3) => { c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, W3, H3); const cols = ['#b88a5a', '#6e4a30', '#9c9286', '#c8975e', '#e9e6e0', '#a8a7a2', '#b8ab98', '#2b2b2e', '#d8d8d4', '#f08a80', '#8aa6f0', '#55576a']; cols.forEach((col, i) => { c.fillStyle = col; c.fillRect(14 + (i % 6) * 40, 30 + Math.floor(i / 6) * 62, 34, 52); }); c.fillStyle = '#1b1b1b'; c.font = '900 20px Arial'; c.textAlign = 'center'; c.fillText('FLOORING', W3 / 2, 22); });
-    K.plane(2.4, 1.5, 6.6, 1.9, z, Math.PI, fl);
-    K.plane(5, 0.7, 2.0, 3.3, z, Math.PI, D.signMat(`fbrand_${brand}`, [brand.toUpperCase(), 'DELIVERED & FITTED TODAY'], accent, '#ffffff', 512, 96, false, '900 40px Arial'));
+  { const z = D2 - 0.15, chip = (x, y, c, nm) => F.box(x, y, z - 0.045, 0.3, 0.3, 0.02, nm || 'plaster', c, { bevel: 0.004 });
+    for (const x of [-2.4, 6.6]) F.box(x, 1.75, z - 0.018, 2.4, 1.6, 0.035, 'wood', 0xe9e4d8, { bevel: 0.006 });
+    [0xf7f5f0, 0xd2c6b4, 0xa3b394, 0x8fa6bb, 0x34425e, 0x4a4a4e, 0x9a4a34, 0x9a6a44, 0xc99a98, 0x1f5c45, 0xc4962c, 0xb8562c, 0xe6d8b8, 0x6a8a9a, 0x7a3a4a].forEach((c, i) => chip(-3.24 + (i % 5) * 0.42, 2.25 - Math.floor(i / 5) * 0.42, c));
+    [['woodFloor'], ['parquet'], ['planks'], ['wood', 0x6e4a30], ['marble'], ['marbleDark'], ['tile'], ['tileStone'], ['checker'], ['terrazzo'], ['concrete'], ['carpet', 0x55576a], ['tileSmall'], ['carpetDeep', 0x8a6a4a], ['brick']].forEach(([n, c], i) => chip(5.76 + (i % 5) * 0.42, 2.25 - Math.floor(i / 5) * 0.42, c ?? null, n));
+    F.box(2.0, 3.25, z - 0.02, 5.1, 0.8, 0.036, 'powder', ac, { bevel: 0.01 }); K.plane(5, 0.7, 2.0, 3.25, z - 0.042, PI, D.signMat(`fbrand_${brand}`, [brand.toUpperCase(), 'DELIVERED & FITTED TODAY'], accent, '#ffffff', 512, 72, false, '900 40px Arial'));
   }
-  // track lights over the room sets
-  for (const [x, z] of [[-W2 + 4.6, -D2 + 3.8], [-W2 + 4.2, D2 - 2.4], [W2 - 5, -D2 + 3.4], [W2 - 3.4, 0.6]]) { K.pool(2.2, x, 0.04, z, 0xfff1d8, 0.1, 'up'); }
-  D.bake(G);
-  return G;
 }

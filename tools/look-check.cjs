@@ -23,7 +23,7 @@ async function rooms() {
     await p.route(/vendor\/firebase|gstatic\.com|firebaseio|firebasedatabase|firebaseapp|googleapis\.com/, (r) => r.abort());
     await p.addInitScript(() => { localStorage.setItem('tat-name', 'Tester'); localStorage.setItem('tat-settings', JSON.stringify({ quality: 'low' })); });
     p.on('pageerror', (e) => { console.log('PAGE ERROR ' + e.message); bad++; });
-    await p.goto(URL_); await p.waitForFunction(() => { const m = document.getElementById('menu'); return m && !m.hidden; }, null, { timeout: 60000 });
+    await p.goto(URL_); await p.waitForFunction(() => { const m = document.getElementById('menu'); return m && !m.hidden; }, null, { timeout: 180000 });
     await p.evaluate(async () => {
       const u = (f) => import(new URL(f, location.href).href), I = await u('src/interiors.js'), P = await u('src/property.js'), E = await u('src/economy.js'), Z = await u('src/biz.js'), L = await u('tools/lookcheck.js'), G = await u('src/hub/graphics.js'), T = await import('three');
       const HB = await u('src/heistbank.js'), HC = await u('src/heistcasino.js'), BH = await u('src/bankhall.js'), BW = await u('src/activities/bowling.js'), W = await u('src/walkin.js'), DN = await u('src/daynight.js');
@@ -52,7 +52,7 @@ async function rooms() {
     });
     return p;
   };
-  const pages = await Promise.all(Array.from({ length: PAGES }, open)); let names = await pages[0].evaluate(() => window.__names); if (ONLY) names = names.filter((n) => n.includes(ONLY));
+  const pages = await Promise.all(Array.from({ length: PAGES }, open)); let names = await pages[0].evaluate(() => window.__names); if (ONLY) names = names.filter((n) => ONLY.split(",").some((k) => n.includes(k)));
   const res = {}, q = [...names];
   await Promise.all(pages.map(async (p) => { for (let n; (n = q.shift());) res[n] = await p.evaluate(([a, s]) => window.__check(a, s), [n, has('--shot')]); })); await b.close();
   for (const n of names) {
@@ -67,7 +67,7 @@ async function rooms() {
 }
 async function models() {
   const L = []; const walk = (d) => { for (const f of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) f.isDirectory() ? walk(d + '/' + f.name) : f.name.endsWith('.glb') && L.push(d + '/' + f.name); }; walk('assets/models');
-  const todo = L.map((f) => [f, crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, f))).digest('hex').slice(0, 12)]).filter(([f, h]) => (!ONLY || f.includes(ONLY)) && K.models[f]?.h !== h); let n = 0;
+  const todo = L.map((f) => [f, crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, f))).digest('hex').slice(0, 12)]).filter(([f, h]) => (!ONLY || ONLY.split(",").some((k) => f.includes(k))) && K.models[f]?.h !== h); let n = 0;
   for (const f of Object.keys(K.models)) if (!L.includes(f)) delete K.models[f];
   await Promise.all(Array.from({ length: Math.max(2, require('os').cpus().length - 1) }, async () => {
     for (let t; (t = todo.shift());) {

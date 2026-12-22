@@ -66,7 +66,7 @@ export class Fit {
     return this;
   }
   // surfaces (matlib.js names): the middle of the thing at x, y, z
-  box(x, y, z, w, h, d, name, col = null, o) { const k = this.b.parts.length; this.b.box(x, y, z, w, h, d, paint(name, col), col, o); return this.fix(k); }
+  box(x, y, z, w, h, d, name, col = null, o) { const k = this.b.parts.length; this.b.box(x, y, z, w, h, d, paint(name, col), col, this.plain ? { ...o, bevel: 0 } : o); return this.fix(k); } // (plain: square edges, for things drawn dozens of times)
   cyl(x, y, z, r, h, name, col = null, o) { const k = this.b.parts.length; this.b.cyl(x, y, z, r, h, paint(name, col), col, o); return this.fix(k); }
   ball(x, y, z, r, name, col = null, o) { const k = this.b.parts.length; this.b.ball(x, y, z, r, name, col, o); return this.fix(k); }
   // (yaw / lean: turned about the up axis, then leant over that way: leaves, tilted things)
@@ -121,6 +121,7 @@ export class Fit {
   mirror(x, y, z, w, h, ry = 0) { return this.quad(this.mi, x, y, z, w, h, 'white', 0xffffff, ry); }
   glassBox(x, y, z, w, h, d) { this.pane(x, y, z + d / 2, w, h); this.pane(x - w / 2, y, z, d, h, Math.PI / 2); this.pane(x + w / 2, y, z, d, h, Math.PI / 2); return this.flat(this.gs, x, y + h / 2, z, w, d, 'white', 0xffffff, 1); }
   rgb(c) { return rgb(c); }
+  uv(cell) { return cellOf(cell); }
   whiteUV() { const W = cellOf('white'); return [(W[0] + W[2]) / 2, (W[1] + W[3]) / 2]; }
   // a lamp for the light that's worked in: k = how strong, r = how far it carries (it draws nothing: see troffer / pendant)
   lamp(x, y, z, col = 0xfff4e2, k = 1, r = 2.6) { const p = this.pt(x, y, z); this.lamps.push({ x: p[0], y: p[1], z: p[2], c: rgb(col), k, r2: r * r }); return this; }
@@ -176,7 +177,7 @@ export class Fit {
   }
   spot(x, y, z, col = 0xfff0d8, k = 0.7) { this.cyl(x, y - 0.008, z, 0.075, 0.02, 'powder', 0xf4f4f4, { seg: 16 }); this.disc(x, y - 0.022, z, 0.055, col); return this.lamp(x, y - 0.05, z, col, k, 2.2); }
   disc(x, y, z, r, col, n = 12) { const S = this.gl, W = cellOf('white'), u = (W[0] + W[2]) / 2, v = (W[1] + W[3]) / 2, C = rgb(col), k = S.n; S.vert(this.pt(x, y, z), [0, -1, 0], u, v, C, 1); for (let i = 0; i <= n; i++) { const a = (i / n) * 6.28319; S.vert(this.pt(x + Math.cos(a) * r, y, z + Math.sin(a) * r), [0, -1, 0], u, v, C, 1); } for (let i = 1; i <= n; i++) S.I.push(k, k + i, k + i + 1); return this; }
-  glowBall(x, y, z, r, col, seg = 10) { const g = new THREE.SphereGeometry(r, seg, 7), P = g.attributes.position, S = this.gl, W = cellOf('white'), u = (W[0] + W[2]) / 2, v = (W[1] + W[3]) / 2, C = rgb(col), k = S.n; for (let i = 0; i < P.count; i++) S.vert(this.pt(x + P.getX(i), y + P.getY(i), z + P.getZ(i)), [0, 1, 0], u, v, C, 1); for (const i of g.index.array) S.I.push(k + i); g.dispose(); return this; }
+  glowBall(x, y, z, r, col, seg = 10) { const g = new THREE.SphereGeometry(r, seg, seg < 7 ? 4 : 7), P = g.attributes.position, S = this.gl, W = cellOf('white'), u = (W[0] + W[2]) / 2, v = (W[1] + W[3]) / 2, C = rgb(col), k = S.n; for (let i = 0; i < P.count; i++) S.vert(this.pt(x + P.getX(i), y + P.getY(i), z + P.getZ(i)), [0, 1, 0], u, v, C, 1); for (const i of g.index.array) S.I.push(k + i); g.dispose(); return this; }
   glowBox(x, y, z, w, h, d, col, cell = 'white') { return this.pack(x, y, z, w, h, d, cell, col, col, { S: this.gl, back: true }).flat(this.gl, x, y - h / 2, z, w, d, 'white', col, -1); }
   // ---- the light
   light(amb = 0.5, gain = 1) {

@@ -21,6 +21,7 @@ import { applyMods } from './carmods.js';
 import { freeCarMesh } from './carmodel.js';
 import * as D from './decor.js';
 import * as FT from './fitshop.js';
+import * as FB from './fitbiz.js';
 import { seed } from './fit.js';
 import { drawView } from './views.js';
 import { textTexture } from './util.js';
@@ -604,16 +605,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     const [hx, hz] = ext(r, 0.45, 0.3); solid(lx, lz, hx, hz, 1.6);
   }
   function arcade(lx, lz, r) {
-    const o = rotG(lx, lz, r), body = std(0x1b1b3a, 0.5, 0.2), side = std(0x2a2a6a, 0.6, 0, 'wood');
-    for (const sx of [-0.35, 0.35]) bx(0.04, 1.8, 0.8, sx, 0.9, 0, side, o);
-    bx(0.66, 0.9, 0.6, 0, 0.45, -0.08, body, o); bx(0.66, 0.08, 0.36, 0, 0.95, 0.18, body, o); // the cabinet, the control deck
-    const scr = add(G.plane, D.screenMat('game'), 0, 1.28, 0.05, o); scr.scale.set(0.56, 0.42, 1); scr.rotation.x = -0.2;
-    bx(0.66, 0.6, 0.5, 0, 1.3, -0.18, body, o);
-    add(G.plane, D.signMat('barge', ['BARGE BLASTER'], '#14082e', '#ffcf3f', 256, 64, true, '900 30px Impact, Arial'), 0, 1.68, 0.1, o).scale.set(0.62, 0.17, 1);
-    bx(0.66, 0.2, 0.32, 0, 1.68, -0.05, body, o);
-    for (const [bxp, c] of [[-0.18, 0xff2a2a], [0.05, 0x2a8aff], [0.14, 0xffd23f], [0.23, 0x2aff7a]]) K.cyl(0.022, 0.02, bxp, 1.0, 0.24, D.basic(c), o);
-    K.cyl(0.012, 0.1, -0.18, 1.04, 0.24, std(0x111111, 0.4), o);
-    K.pool(0.8, 0, 1.3, 0.3, 0x7a6aff, 0.14, 0, o);
+    K.fit(lx, lz, (r * Math.PI) / 2, (F2) => FB.arcade(F2));
     const [hx, hz] = ext(r, 0.37, 0.4); solid(lx, lz, hx, hz, 1.8);
   }
   // a neon word on a wall (facing ry), with its glow
