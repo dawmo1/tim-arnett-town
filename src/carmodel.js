@@ -48,6 +48,10 @@ const FARM_KEYS = new Set(['tractor', 'combine']); // yellow rims
 // which of cars.glb's wheels a type rolls on ('wheel' unless named here): cast bike, wire-spoked bike, truck steel, farm lugs
 const WHEEL_OF = { bike: 'bike', scooter: 'bike', sportbike: 'bike', dirtbike: 'wire', cruiser: 'wire', tractor: 'farm', combine: 'farm' };
 for (const k of BIG_WHEELS) WHEEL_OF[k] = 'truck';
+for (const [w, l] of Object.entries({
+  multi: 'luxury wagon limo hearse evsedan coupe crossover compsedan', five: 'muscle classic landyacht muscle70 pony vroadster lowrider oldpickup farmtruck', blade: 'sports convertible gt drift hothatch rally',
+  turbine: 'supercar', six: 'suv pickup monster offroad lifted dually fullsuv stretchsuv suv90 atv mudcat', steel: 'police policesuv interceptor sheriff taxi van workvan cargovan beater sedan90 keitruck',
+})) for (const k of l.split(' ')) WHEEL_OF[k] = w;
 let T = null;
 function templates() {
   if (T && T.n2 && T.n3 && T.n4) return T;
@@ -60,7 +64,7 @@ function templates() {
       else if (c.name.startsWith('wheel_')) T.wheels[c.name.slice(6)] = c;
     }
     if (T.wheel) wheelBacks(T.wheel);
-    if (T.wheels.truck) wheelBacks(T.wheels.truck);
+    for (const k in T.wheels) if (!['bike', 'wire', 'farm'].includes(k)) wheelBacks(T.wheels[k]);
     unfoldTwins(g.scene);
   }
   const g2 = gltf('cars2');
@@ -183,6 +187,13 @@ function paintShader(m, flake, scuff) {
         diffuseColor.rgb *= 1.0 - 0.16 * wt;
         roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.08), wt);
       }`)
+      // paint falls darker as it turns away from you (the coat's shine takes over there) and down towards the road's shade,
+      // which is what makes a panel's shape readable; metallics do it most
+      .replace('#include <lights_physical_fragment>', `{
+        float nv = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
+        diffuseColor.rgb *= mix(${flake ? '0.42' : '0.6'}, 1.0, pow(nv, 0.75)) * (0.66 + 0.34 * smoothstep(0.12, 0.8, vCar.y));
+      }
+      #include <lights_physical_fragment>`)
       // a sun glint off a near-mirror facet can overflow the half-float frame (black specks after tone mapping)
       .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(48.0));\n#include <opaque_fragment>');
   };
@@ -198,8 +209,8 @@ export function makePaint(color, finish = 0, pearl = null, dirt = 0) {
   else if (finish === 2) m = new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.62, metalness: 0.1, envMapIntensity: 0.55 });
   else {
     const met = finish === 1 || finish === 3 || hasPearl;
-    m = new THREE.MeshPhysicalMaterial({ color: c, roughness: met ? 0.36 : 0.42, metalness: finish === 1 ? 0.62 : finish === 3 ? 0.4 : met ? 0.3 : 0.05, envMapIntensity: 1.0 });
-    m.userData.cc = { clearcoat: 1, clearcoatRoughness: 0.035 };
+    m = new THREE.MeshPhysicalMaterial({ color: c, roughness: met ? 0.36 : 0.42, metalness: finish === 1 ? 0.62 : finish === 3 ? 0.4 : met ? 0.3 : 0.05, envMapIntensity: 1.35 });
+    m.userData.cc = { clearcoat: 1, clearcoatRoughness: 0.1 };
     if (hasPearl) { m.userData.cc.sheen = 1; m.sheenColor = new THREE.Color(pearl); m.sheenRoughness = 0.35; }
     if (finish === 3) { m.userData.cc.iridescence = 0.7; m.iridescenceIOR = 1.6; }
   }
@@ -292,7 +303,7 @@ export const LAMP = {
   tailOn: lampMat({ color: 0xff2020, emissive: 0xff1010, emissiveIntensity: 1.3, roughness: 0.2 }),
   // braking: clearly brighter than plain tail lights, so the lens itself flares up (bloom does the glow)
   tailBrake: lampMat({ color: 0xff3030, emissive: 0xff1a12, emissiveIntensity: 4.2, roughness: 0.2 }),
-  revOff: lampMat({ color: 0xd2d4d8, roughness: 0.08, metalness: 0.6, envMapIntensity: 1.4 }),
+  revOff: lampMat({ color: 0x84888d, roughness: 0.12, metalness: 0.75, envMapIntensity: 0.9 }),
   revOn: lampMat({ color: 0xffffff, emissive: 0xf4f6ff, emissiveIntensity: 2.4, roughness: 0.1 }),
   drlOn: lampMat({ color: 0xffffff, emissive: 0xeef4ff, emissiveIntensity: 3.2, roughness: 0.1 }), // daytime running lights: a crisp white strip
 };
@@ -353,7 +364,7 @@ export function initCarEnv(renderer, skyMat) {
   carEnv.pmrem = new THREE.PMREMGenerator(renderer);
   const S = (carEnv.scene = new THREE.Scene());
   S.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 12), skyMat));
-  carEnv.ground = new THREE.Mesh(new THREE.CircleGeometry(9.6, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2e2f33 }));
+  carEnv.ground = new THREE.Mesh(new THREE.CircleGeometry(9.6, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x4c4d50 }));
   carEnv.ground.position.y = -0.55; S.add(carEnv.ground);
   carEnv.day = facade(false); carEnv.night = facade(true);
   const bm = (carEnv.blocks = new THREE.MeshBasicMaterial({ map: carEnv.day }));
@@ -379,7 +390,7 @@ function refreshCarEnv(force) {
   const day = 1 - n, dim = 0.25 + 0.75 * day * (1 - sky.cloud * 0.35);
   E.blocks.map = n > 0.55 ? E.night : E.day;
   E.blocks.color.setScalar(n > 0.55 ? 1 : dim);
-  E.ground.material.color.copy(envCol.setHex(0x2e2f33).multiplyScalar(0.15 + 0.85 * day).lerp(new THREE.Color(0x0c0d10), sky.wet * 0.5));
+  E.ground.material.color.copy(envCol.setHex(0x4c4d50).multiplyScalar(0.15 + 0.85 * day).lerp(new THREE.Color(0x0c0d10), sky.wet * 0.5));
   const rt = E.pmrem.fromScene(E.scene, 0, 0.1, 50);
   const old = E.rt; E.rt = rt; E.tex = rt.texture;
   for (const m of CAR_MATS) { if (!m.envMap) m.needsUpdate = true; m.envMap = E.tex; }

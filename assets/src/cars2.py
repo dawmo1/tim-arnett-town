@@ -194,6 +194,8 @@ def supercar_extra(M, S, Sf, lo):
     if lo:
         return
     slats(M, B, S, [0.888, 0.902, 0.916, 0.93], 0.42)
+    yr = y_of(S, S['cabin']['r2'])  # the engine's air scoop on the roof
+    rbox(M, (0, yr + 0.02, B.R(0, yr - 0.1) + 0.012), (0.46, 0.5, 0.1), RU, 'trim', 'cabin', seg=(6, 3), e=0.5)
     z = curve(S['sill'], 0) + 0.004
     for sx in M.sides():
         girdle(M, B, B.X.max() * 0.93, z + 0.05, sec_box(-0.1, 0.05, z - 0.02, z - 0.002, 0.007), 'trim', 'bumpF')
@@ -216,9 +218,10 @@ spec('supercar', **base_spec(4.62, 2.0, 1.14, 2.7, 1.02, 0.35, 1.7,
     grille=dict(z0=0.2, z1=0.3, w=0.3, bars=1), intake=dict(z0=0.14, z1=0.3, w=0.82),
     plateF=None, plateR=(0.45, 'bumpR'), exhaust=[(-0.12, 0.05), (0.12, 0.05)],
     st=dict(lampF=[(0.6, 0.45), (1.0, 0.47), (1.42, 0.6), (1.2, 0.6), (0.72, 0.505)], pj0=0.22, pjd=0.15, split=True, grilleP=[(0.2, 0.17), (0.28, 0.2), (0.2, 0.25)],
-            intakeP=[(0.94, 0.16), (0.98, 0.33), (0.62, 0.35), (0.34, 0.2), (0.36, 0.165)], grillS='mesh', ring=False, badgez=0.42, quarter=0.1, scoop=0.05, crease=0.9,
+            intakeP=[(0.94, 0.16), (0.98, 0.33), (0.62, 0.35), (0.34, 0.2), (0.36, 0.165)], grillS='mesh', ring=False, badgez=0.42, quarter=0.1, scoop=0.03, crease=0.9, lowR=0.21, bulge=-0.022, hoodedge=0.03,
+            cuts=[(0.29, 0.4, 0.6, 0.2, 0.045, 1, 0.2), (0.66, 0.66, 0.97, 0.71, 0.018, -1, 0.14)],
             lampR=[(0.4, 0.66), (1.0, 0.67), (1.2, 0.77), (0.4, 0.735)], vents=[([(0.585, 0.3), (0.655, 0.38), (0.668, 0.72), (0.6, 0.62)], 'body')]),
-    floor=0.15, hip=0.33, seat_x=0.4, recline=28, extra=supercar_extra))
+    floor=0.15, hip=0.33, seat_x=0.4, recline=28, roof_m='trim', apillar='trim', noantenna=True, extra=supercar_extra))
 
 
 def classic_extra(M, S, Sf, lo):

@@ -433,9 +433,9 @@ def ribbon(M, sh, pts, w, hi, lo_, mat, part, closed=False, both=True, taper=Fal
 
 # ---------------------------------------------------------------- the body's shape
 DEF = dict(
-    lean=None, rrf=0.05, rrr=0.03, low=0.014, scoop=0.02, crease=0.7, drop=0.035, taper=0.03, liph=0.012, bulge=0.014, duck=0.0,
+    lean=None, rrf=0.05, rrr=0.03, low=0.014, scoop=0.02, crease=0.7, drop=0.035, taper=0.03, liph=0.012, bulge=0.017, duck=0.0,
     df=None, nf=None, dr=None, nr=None, da=0.2, dc=0.13, na=2.3, nc=2.6, bend=(0.035, 0.022, 0.03), roofdrop=(0.028, 0.045), apw=0.075, dlo_top=0.86,
-    chrome=False, chin=None, bumper='cover', shelf=0.012, frame='trim')
+    chrome=False, chin=None, bumper='cover', shelf=0.012, frame='trim', cuts=None, hoodedge=0.05)
 
 
 class Body:
@@ -453,6 +453,8 @@ class Body:
         s.lean = st['lean'] if st['lean'] is not None else clamp(0.05 + S.get('lean_f', 0.12) * 0.42, 0.02, 0.3)
         s.leanr = clamp(0.03 + S.get('lean_r', 0.1) * 0.35, 0.015, 0.12)
         s._outline()
+        s.Ra = S['r'] + S.get('arch_gap', 0.055)
+        s.cuts = s._cuts()
         s.humps, s.humpl = [], 0.85
         for ta in axles(S):
             ya = y_of(S, ta)
@@ -584,7 +586,7 @@ class Body:
             if t < h1 + 0.03:
                 u = clamp((t - h0) / max(1e-3, h1 - h0), 0, 1)
                 xr = w * lerp(0.5, 0.74, u)
-                z += st['bulge'] * (1 - smooth(xr - 0.07, xr + 0.015, abs(x))) * smooth(0.0, 0.3, u)
+                z += st['bulge'] * (1 - clamp((abs(x) - xr + st['hoodedge']) / st['hoodedge'], 0, 1)) * smooth(0.0, 0.3, u)
         return z
 
     # ---- the wrap: section profiles
@@ -644,10 +646,48 @@ class Body:
             return hermite(V[:7], K[4][:7], K[6][0], v), hermite(V[:7], K[5][:7], K[7][0], v)
         return hermite(V[6:], K[4][6:], K[6][1], v), hermite(V[6:], K[5][6:], K[7][1], v)
 
+    # ---- the lines pressed into the flanks
+    def _cuts(s):
+        """creases along the sides: (place on the length, height) at each end, how deep the metal steps in, which way it steps
+        in (-1 below the line, 1 above it) and over what height it comes back out. Two on every car unless its `cuts` says
+        otherwise: one under the door handles, one low on the doors where the light turns over"""
+        S, st = s.S, s.st
+        if st['cuts'] is not None:
+            return st['cuts']
+        f0, f1 = axles(S)[0] + (s.Ra - 0.05) / s.L, axles(S)[-1] - (s.Ra - 0.05) / s.L
+        sh = lambda t: s.F['belt'](t) - s.F['shdrop'](t)
+        z0 = s.F['sill'](0.5)
+        h = sh(0.5) - z0
+        c = [(f0, z0 + h * 0.34, f1 + 0.01, z0 + h * 0.45, 0.02, 1, h * 0.34)]
+        if h > 0.42:
+            c.append((f0 - 0.03, sh(f0) - 0.105, 0.965, sh(0.965) - 0.075, 0.013, -1, 0.17))
+        return c
+
+    def press(s, y, z, ny):
+        o, t = 0.0, (y + s.L / 2) / s.L
+        k = 1 - smooth(0.3, 0.65, abs(ny))
+        if k <= 0:
+            return 0.0
+        for t0, z0, t1, z1, dep, way, fall in s.cuts:
+            if t <= t0 or t >= t1:
+                continue
+            f = (t - t0) / (t1 - t0)
+            d = (z - lerp(z0, z1, f)) * way
+            if d <= 0 or d >= 0.012 + fall:
+                continue
+            g = d / 0.012 if d < 0.012 else 1 - smooth(0.0, 1.0, (d - 0.012) / fall)
+            o -= dep * g * k * smooth(0, 0.16, f) * smooth(0, 0.16, 1 - f)
+        if o:
+            for ta in axles(s.S):
+                o *= smooth(s.Ra + 0.03, s.Ra + 0.15, math.hypot(y - y_of(s.S, ta), z - s.S['r']))
+        return o
+
     def wpos(s, u, v):
         K = s.knots(u)
         o, z = s.prof(K, v)
         x, y, nx, ny = K[:4]
+        if s.cuts:
+            o += s.press(y, z, ny)
         # the rolled lip round a wheel arch
         lp = s.st['liph'] + s.S.get('lip', 0) * 0.5
         if lp and abs(ny) < 0.8:
@@ -1074,6 +1114,12 @@ def build_shell(M, S, lo):
     lines.append(([(s, B.v_of(s, sill(s) + lowR)) for s in gs if s > sAR], False))
     if clad:
         lines.append(([(s, B.v_of(s, clad)) for s in gs], False))
+    if not lo:
+        for t0, z0, t1, z1, dep, way, fall in B.cuts:  # the pressed lines get their own edges, so they stay crisp
+            for d in (0, 0.012, 0.012 + fall * 0.3):
+                q = [(s, B.v_of(s, lerp(z0, z1, (t_of(S, B.ref(s)[1]) - t0) / (t1 - t0)) + d * way)) for s in gs if t0 < t_of(S, B.ref(s)[1]) < t1 and 0.02 < s < B.ST - 0.02]
+                if len(q) > 1:
+                    lines.append((q, False))
     rock = S.get('rocker', 'paint')
     def lowmat(u, v, m, h):
         z = B.prof(B.knots(clamp(u, 0, B.ST)), v)[1]
@@ -1222,7 +1268,7 @@ def build_shell(M, S, lo):
                     return q
                 if U and q[0] == 'door' and inside(U, u, v):
                     return mk(part, fm)
-                return mk(part, dm if q[0] == 'door' else 'paint' if cp != 'trim' or gate else 'trim')
+                return mk(part, 'paint' if q[0] == 'door' or cp != 'trim' or gate else 'trim')
         if opn and u > umax - 1e-3:
             return None
         if U and inside(U, u, v):
@@ -1319,6 +1365,14 @@ def build_shell(M, S, lo):
         if S.get('stripes'):
             treg([(0.08, -9), (0.33, -9), (0.33, 9), (0.08, 9)], ('stripe',), 0.4)
         tl_.append((dense(half, 0.09 if not lo else 0.4), False))
+        if st['bulge'] and not lo:  # the raised middle's two edges
+            for o in (0.0, st['hoodedge']):
+                q = []
+                for k in range(9):
+                    t = lerp(h0 + (h1 - h0) * 0.1, h1 - 0.012, k / 8)
+                    y = y_of(S, t)
+                    q.append((max(0.3, B.edge(y)) * lerp(0.5, 0.74, clamp((t - h0) / (h1 - h0), 0, 1)) - o, y))
+                tl_.append((q, False))
         tc_.append((hood, ('part', 'hood')))
     # the cowl: dark plastic at the foot of the windshield
     cw = [(x, y - 0.075) for x, y in [B.base(q) for q in (0, 0.16, 0.33, 0.5, 0.66, 0.78, 0.88)]]
@@ -2218,12 +2272,15 @@ def fit(M, S, B, x, out):
                 pane(a + e, b - e, f + 0.03, 0.95, 'lamp_tail', part)
                 c = lerp(a, b, 0.4) if part == spans[0][2] else a + e
                 if part == spans[0][2]:
-                    pane(a + e, c - 0.005, 0.06, f, 'lamp_rev', part)
+                    d = min(c, a + e + 0.12)
+                    pane(a + e, d - 0.005, 0.06, f, 'lamp_rev', part)
+                    c = d
                 pane(c + 0.005, b - e, 0.06, f, 'lamp_tail', part)
             elif h > 0.05 and part == spans[0][2] and b - a > 0.2:
-                c = lerp(a, b, 0.26)
-                pane(a + e, c, 0.08, 0.92, 'lamp_rev', part)
-                pane(c + 0.008, b - e, 0.08, 0.92, 'lamp_tail', part)
+                c = min(lerp(a, b, 0.4), a + 0.13)
+                pane(a + e, c, 0.08, 0.36, 'lamp_rev', part)
+                pane(a + e, c, 0.42, 0.92, 'lamp_tail', part)
+                pane(c + 0.006, b - e, 0.08, 0.92, 'lamp_tail', part)
             else:
                 pane(a + e, b - e, 0.1, 0.9, 'lamp_tail', part)
 

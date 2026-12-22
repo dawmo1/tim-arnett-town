@@ -1530,70 +1530,146 @@ def underbody(M, S, lo):
     box(M, (0, ya + 0.04, (zf + zt) / 2), (xb * 1.7, zt - zf - 0.05, 0.05), RF, 'trim', 'body')  # radiator
 
 
-def make_wheel():
-    """one shared wheel, radius 0.33, axle along X; outer face +X (right-side wheels are mirrored in-game)"""
-    root = bpy.data.objects.new('wheel', None)
+def spoke(M, base, rows, m='rim', b=0.0035):
+    """one blade of a wheel, hub to rim: rows of (x, radius, half width, turn, thickness), its edges bevelled"""
+    R = []
+    for x, r, hw, spread, th in rows:
+        a = base + spread
+        c, s_ = math.cos(a), math.sin(a)
+        P = lambda xx, off: (xx, c * r - s_ * off, s_ * r + c * off)
+        R.append([M.vert(p) for p in (P(x - th, -hw * 0.8), P(x - b, -hw), P(x, -hw + b), P(x, hw - b), P(x - b, hw), P(x - th, hw * 0.8))])
+    for A, B in zip(R, R[1:]):
+        for j in range(5):
+            M.face([A[j], A[j + 1], B[j + 1], B[j]], m, 'hi')
+
+
+# the road wheels: how each one's face is drawn (carmodel.js WHEEL_OF picks one for each car), the rim's radius
+# (a bigger rim = a lower tyre), how many nuts it has
+def w_pairs(M):  # five pairs of blades, dished in towards the hub
+    for k in range(10):
+        sg = 1 if k % 2 else -1
+        spoke(M, 2 * math.pi * (k // 2) / 5, [(x, r, hw, sg * q, th) for x, r, hw, q, th in ((0.07, 0.05, 0.02, 0.2, 0.03), (0.075, 0.08, 0.0165, 0.17, 0.03), (0.082, 0.12, 0.0145, 0.165, 0.028), (0.0915, 0.165, 0.0155, 0.185, 0.026), (0.0965, 0.201, 0.0205, 0.21, 0.024))])
+
+
+def w_multi(M):  # fifteen slim blades: saloons and estates
+    for k in range(15):
+        spoke(M, 2 * math.pi * k / 15, [(0.078, 0.05, 0.0085, 0, 0.03), (0.086, 0.09, 0.0085, 0, 0.026), (0.092, 0.15, 0.0095, 0, 0.022), (0.094, 0.203, 0.0125, 0, 0.02)], b=0.0025)
+
+
+def w_five(M):  # the old mag: five fat spokes, deep in a polished rim
+    for k in range(5):
+        spoke(M, 2 * math.pi * k / 5, [(0.062, 0.05, 0.03, 0, 0.03), (0.06, 0.09, 0.024, 0, 0.03), (0.054, 0.14, 0.024, 0, 0.026), (0.044, 0.18, 0.032, 0, 0.02), (0.036, 0.203, 0.042, 0, 0.016)], b=0.007)
+
+
+def w_blade(M):  # five Y blades that sweep round, on a low tyre: sports cars
+    for k in range(5):
+        a = 2 * math.pi * k / 5
+        spoke(M, a, [(0.066, 0.045, 0.021, 0, 0.03), (0.074, 0.085, 0.017, 0.04, 0.03), (0.081, 0.12, 0.0165, 0.09, 0.03)])
+        for q in (-1, 1):
+            spoke(M, a, [(0.081, 0.115, 0.009, 0.09 + q * 0.05, 0.028), (0.089, 0.16, 0.0095, 0.13 + q * 0.17, 0.026), (0.0955, 0.203, 0.013, 0.17 + q * 0.27, 0.022)])
+
+
+def w_turbine(M):  # ten hooked blades round a single big nut: the supercar
+    for k in range(10):
+        spoke(M, 2 * math.pi * k / 10, [(0.06, 0.04, 0.012, -0.25, 0.03), (0.07, 0.075, 0.0125, -0.1, 0.03), (0.082, 0.125, 0.011, 0.02, 0.026), (0.091, 0.17, 0.0105, 0.05, 0.024), (0.097, 0.203, 0.015, 0.02, 0.02)])
+
+
+def w_six(M):  # six broad spokes with a groove down each: pickups and SUVs
+    for k in range(6):
+        a = 2 * math.pi * k / 6
+        for q in (-1, 1):
+            spoke(M, a, [(0.076, 0.05, 0.012, q * 0.26, 0.03), (0.084, 0.09, 0.0115, q * 0.15, 0.03), (0.091, 0.15, 0.013, q * 0.115, 0.026), (0.096, 0.203, 0.0175, q * 0.12, 0.024)], b=0.0045)
+        spoke(M, a, [(0.07, 0.06, 0.012, 0, 0.01), (0.077, 0.1, 0.009, 0, 0.01), (0.086, 0.203, 0.018, 0, 0.01)], 'trim', b=0.002)
+
+
+def w_steel(M):  # a pressed steel wheel with slots and a chrome cap: patrol cars, work vans
+    O, X = Vector((0, 0, 0)), (1, 0, 0)
+    spin(M, O, X, [(0.084, 0.203), (0.06, 0.197), (0.052, 0.185)], 36, ['rim'] * 2, 'hi', both=False)
+    N = 16
+    for k in range(N):  # the ring between the slots
+        a = 2 * math.pi * k / N
+        spoke(M, a, [(0.062, 0.128, 0.0135, 0, 0.012), (0.052, 0.188, 0.024, 0, 0.012)], b=0.003)
+    spin(M, O, X, [(0.05, 0.19), (0.058, 0.158), (0.058, 0.157)], 36, ['rim'] * 2, 'hi', both=False)
+    spin(M, O, X, [(0.058, 0.136), (0.066, 0.122), (0.078, 0.11), (0.08, 0.1), (0.066, 0.09), (0.062, 0.07)], 32, ['rim'] * 5, 'hi', both=False)
+
+
+WHEELS = {'wheel': (w_pairs, 0.216, 5), 'wheel_multi': (w_multi, 0.222, 5), 'wheel_five': (w_five, 0.212, 5), 'wheel_blade': (w_blade, 0.24, 5),
+          'wheel_turbine': (w_turbine, 0.244, 0), 'wheel_six': (w_six, 0.212, 6), 'wheel_steel': (w_steel, 0.21, 5)}
+
+
+def make_wheel(name='wheel'):
+    """a road wheel, radius 0.33, axle along X; outer face +X (right-side wheels are mirrored in-game)"""
+    face, rim, nuts = WHEELS[name]
+    root = bpy.data.objects.new(name, None)
     link(root)
     M = Mesh()
     O, X = Vector((0, 0, 0)), (1, 0, 0)
     turn = lambda prof, n, mats: spin(M, O, X, prof, n, mats if isinstance(mats, list) else [mats] * (len(prof) - 1), 'hi', both=False, up=(0, 0, 1))
+    d = rim - 0.216
     # the tyre: bead, a sidewall that bulges past the rim with a raised band, a rounded shoulder, four tread grooves
-    half = [(0.094, 0.216), (0.103, 0.221), (0.109, 0.236), (0.1135, 0.27), (0.1115, 0.294), (0.103, 0.316), (0.09, 0.3265), (0.078, 0.3305)]
+    w = lambda r: r + d * clamp((0.32 - r) / 0.104, 0, 1)
+    half = [(x, w(r)) for x, r in ((0.094, 0.216), (0.103, 0.221), (0.109, 0.236), (0.1135, 0.27), (0.1115, 0.294), (0.103, 0.316), (0.09, 0.3265), (0.078, 0.3305))]
     tread = [(0.038, 0.3315), (0.036, 0.323), (0.025, 0.323), (0.023, 0.332)]
     side = half + tread
     turn([(-x, r) for x, r in side] + [(x, r) for x, r in side[::-1]], 36, 'tire')
     # rim: barrel (dark inside), a stepped, rolled lip
-    turn([(0.084, 0.205), (0.066, 0.197), (-0.086, 0.203), (-0.094, 0.216)], 28, ['rim', 'trim', 'rim'])
-    turn([(0.094, 0.216), (0.101, 0.2165), (0.106, 0.2125), (0.105, 0.203), (0.084, 0.202)], 36, 'rim')
-    # five pairs of blades: flat-faced with bevelled edges, dished in towards the hub
-    for k in range(10):
-        base, sg = 2 * math.pi * (k // 2) / 5, 1 if k % 2 else -1
-        rows = []
-        for x, r, hw, spread, th in ((0.07, 0.05, 0.02, 0.2, 0.03), (0.075, 0.08, 0.0165, 0.17, 0.03), (0.082, 0.12, 0.0145, 0.165, 0.028), (0.0915, 0.165, 0.0155, 0.185, 0.026), (0.0965, 0.201, 0.0205, 0.21, 0.024)):
-            a = base + sg * spread
-            c, s_ = math.cos(a), math.sin(a)
-            P = lambda xx, off: (xx, c * r - s_ * off, s_ * r + c * off)
-            b = 0.0035
-            rows.append([M.vert(p) for p in (P(x - th, -hw * 0.8), P(x - b, -hw), P(x, -hw + b), P(x, hw - b), P(x - b, hw), P(x - th, hw * 0.8))])
-        for A, B in zip(rows, rows[1:]):
-            for j in range(5):
-                M.face([A[j], A[j + 1], B[j + 1], B[j]], 'rim', 'hi')
-    # hub: a dished centre with five sunk nuts and a capped middle
-    turn([(0.05, 0.07), (0.066, 0.069), (0.07, 0.064), (0.07, 0.036), (0.08, 0.033), (0.083, 0.0)], 20, ['rim', 'rim', 'rim', 'rim', 'trim'])
-    turn([(0.082, 0.0215), (0.0855, 0.02), (0.083, 0.0165)], 14, 'chrome')
-    for k in range(5):
-        a = 2 * math.pi * (k + 0.5) / 5
-        cyl(M, (0.068, math.cos(a) * 0.05, math.sin(a) * 0.05), (0.08, math.cos(a) * 0.05, math.sin(a) * 0.05), 0.0085, 5, 'chrome', 'hi', r1=0.0075)
+    turn([(x, r + d) for x, r in ((0.084, 0.205), (0.066, 0.197), (-0.086, 0.203), (-0.094, 0.216))], 28, ['rim', 'trim', 'rim'])
+    turn([(x, r + d) for x, r in ((0.094, 0.216), (0.101, 0.2165), (0.106, 0.2125), (0.105, 0.203), (0.084, 0.202))], 36, 'chrome' if name == 'wheel_five' else 'rim')
+    n0 = len(M.v)
+    face(M)
+    k = rim / 0.216
+    for i in range(n0, len(M.v)):  # drawn for the first wheel's rim, stretched out to this one's
+        v = M.v[i]
+        r = math.hypot(v[1], v[2])
+        f = lerp(1, k, clamp((r - 0.07) / 0.13, 0, 1)) if r > 1e-6 else 1
+        M.v[i] = type(v)((v[0], v[1] * f, v[2] * f))
+    # hub: a dished centre with sunk nuts and a capped middle, or one big centre nut
+    if nuts:
+        cap = name in ('wheel_five', 'wheel_steel')
+        turn([(0.05, 0.07), (0.066, 0.069), (0.07, 0.064), (0.07, 0.036), (0.08, 0.033), (0.083, 0.0)], 20, ['rim'] * 4 + ['chrome' if cap else 'trim'])
+        turn([(0.082, 0.0215), (0.0855, 0.02), (0.083, 0.0165)], 14, 'chrome')
+        for k in range(nuts):
+            a = 2 * math.pi * (k + 0.5) / nuts
+            cyl(M, (0.068, math.cos(a) * 0.05, math.sin(a) * 0.05), (0.08, math.cos(a) * 0.05, math.sin(a) * 0.05), 0.0085, 5, 'chrome', 'hi', r1=0.0075)
+    else:
+        turn([(0.04, 0.055), (0.066, 0.052), (0.068, 0.036), (0.06, 0.034)], 20, 'rim')
+        turn([(0.06, 0.031), (0.088, 0.028), (0.094, 0.022), (0.092, 0.012), (0.08, 0.0)], 6, ['disc', 'disc', 'disc', 'trim'])
     # vented brake disc: two faces with a dark vane gap between them, a raised hat in the middle
-    turn([(-0.016, 0.075), (-0.016, 0.174), (-0.004, 0.176), (0.004, 0.176), (0.016, 0.174), (0.016, 0.075), (0.04, 0.074)], 24,
-         ['disc', 'disc', 'trim', 'disc', 'disc', 'disc'])
-    # caliper (does not spin): a curved block hugging the disc behind the top, its edges rounded
-    C = Mesh()
-    rows = []
-    sec = [(-0.03, 0.125), (0.03, 0.125), (0.037, 0.131), (0.037, 0.181), (0.03, 0.19), (-0.03, 0.19)]
-    for i in range(8):
-        a = lerp(math.radians(22), math.radians(78), i / 7)
-        q = 0.94 if i in (0, 7) else 1.0
-        rows.append([C.vert((x * q, math.sin(a) * lerp(0.158, r, q), math.cos(a) * lerp(0.158, r, q))) for x, r in sec])
-    for i in range(7):
-        for k in range(6):
-            k2 = (k + 1) % 6
-            C.quad(rows[i][k], rows[i + 1][k], rows[i + 1][k2], rows[i][k2], 'caliper', 'hi')
-    C.face(rows[0], 'caliper', 'hi')
-    C.face(list(reversed(rows[-1])), 'caliper', 'hi')
-    Lm = Mesh()  # lo: a 14-sided tyre and a flat rim face
-    lathe(Lm, [(-0.1, 0.215), (-0.112, 0.29), (-0.09, 0.33), (0.09, 0.33), (0.112, 0.29), (0.1, 0.215)], 14, 'tire', 'lo')
-    rr = lathe(Lm, [(0.1, 0.215), (0.085, 0.2)], 14, 'rim', 'lo')
+    if name != 'wheel_steel':
+        turn([(-0.016, 0.075), (-0.016, 0.174), (-0.004, 0.176), (0.004, 0.176), (0.016, 0.174), (0.016, 0.075), (0.04, 0.074)], 24,
+             ['disc', 'disc', 'trim', 'disc', 'disc', 'disc'])
+    else:
+        turn([(0.02, 0.0), (0.02, 0.196)], 20, 'trim')
+    built = [M.build(name + '_hi', 'hi', sharp=30)]
+    Lm = Mesh(True)  # lo: a 14-sided tyre and a flat rim face
+    lathe(Lm, [(-0.1, rim), (-0.112, 0.29), (-0.09, 0.33), (0.09, 0.33), (0.112, 0.29), (0.1, rim)], 14, 'tire', 'lo')
+    rr = lathe(Lm, [(0.1, rim), (0.085, rim - 0.015)], 14, 'rim', 'lo')
     disk(Lm, rr[-1], (0.085, 0, 0), 'rim', 'lo')
-    for o in (M.build('wheel_hi', 'hi', sharp=30), Lm.build('wheel_lo', 'lo', sharp=40), C.build('caliper_hi', 'hi', sharp=40)):
-        o.parent = root
-    for nm in ('caliper_hi',):
-        me = bpy.data.objects[nm].data
+    built.append(Lm.build(name + '_lo', 'lo', sharp=40))
+    if name != 'wheel_steel':
+        # caliper (does not spin): a curved block hugging the disc behind the top, its edges rounded
+        C = Mesh()
+        rows = []
+        sec = [(-0.03, 0.125), (0.03, 0.125), (0.037, 0.131), (0.037, 0.181), (0.03, 0.19), (-0.03, 0.19)]
+        for i in range(8):
+            a = lerp(math.radians(22), math.radians(78), i / 7)
+            q = 0.94 if i in (0, 7) else 1.0
+            rows.append([C.vert((x * q, math.sin(a) * lerp(0.158, r, q), math.cos(a) * lerp(0.158, r, q))) for x, r in sec])
+        for i in range(7):
+            for k in range(6):
+                k2 = (k + 1) % 6
+                C.quad(rows[i][k], rows[i + 1][k], rows[i + 1][k2], rows[i][k2], 'caliper', 'hi')
+        C.face(rows[0], 'caliper', 'hi')
+        C.face(list(reversed(rows[-1])), 'caliper', 'hi')
+        o = C.build('caliper_hi' if name == 'wheel' else 'caliper' + name[5:] + '_hi', 'hi', sharp=40)
+        built.append(o)
         bm = bmesh.new()
-        bm.from_mesh(me)
+        bm.from_mesh(o.data)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        bm.to_mesh(me)
+        bm.to_mesh(o.data)
         bm.free()
+    for o in built:
+        o.parent = root
     return root
 
 
@@ -1975,11 +2051,11 @@ def muscle_extra(M, S, Sf, lo):
 
 def sports_extra(M, S, Sf, lo):
     B = S['_B']
-    y = y_of(S, 0.955)
-    z = B.H(0, y) + 0.17
-    wing(M, S, y, z, S['W'] / 2 - 0.13, chord=0.28, lo=lo, h=0.2)
-    if not lo:
-        slats(M, B, S, [0.905, 0.92, 0.935], 0.36)
+    if lo:
+        return
+    for sx in M.sides():  # outlets in the hood
+        for t in (0.25, 0.265, 0.28):
+            ribbon(M, B.top, [(lerp(0.16, 0.36, k / 4), y_of(S, t + 0.004 * k)) for k in range(5)], 0.03, 0.006, -0.004, 'trim', 'hood', both=False)
 
 
 def roadster_extra(M, S, Sf, lo):
@@ -2083,22 +2159,25 @@ spec('muscle', **base_spec(5.0, 1.93, 1.42, 2.95, 0.97, 0.36, 1.62,
     intake=dict(z0=0.3, z1=0.44, w=0.65), plateF=(0.42, 'bumpF'), plateR=(0.66, 'bumpR'),
     exhaust=[(-0.6, 0.048), (0.6, 0.048)], hip=0.48, floor=0.24, extra=muscle_extra))
 
-# mid-engine sports car (C8 class): 4.63 x 1.93 x 1.24 m, wheelbase 2.72 m
+# front-engine sports car (a long hood, the cabin well back, a fastback tail): 4.6 x 1.93 x 1.24 m, wheelbase 2.72 m
 spec('sports', **base_spec(4.6, 1.93, 1.24, 2.72, 1.0, 0.34, 1.65,
-    belt=[(0, 0.5), (0.012, 0.56), (0.05, 0.62), (0.15, 0.68), (0.27, 0.74), (0.5, 0.84), (0.75, 0.9), (0.95, 0.92), (0.99, 0.86), (1, 0.78)],
-    sill=[(0, 0.2), (0.05, 0.14), (0.13, 0.11), (0.87, 0.11), (0.95, 0.17), (1, 0.3)],
-    plan=[(0, 0.76), (0.02, 0.86), (0.08, 0.95), (0.2, 0.985), (0.45, 0.965), (0.75, 1), (0.95, 0.98), (0.99, 0.92), (1, 0.88)],
-    shdrop=[(0, 0.05), (0.15, 0.08), (0.5, 0.12), (1, 0.1)], tumble=0.08, rr=0.06, noseb=0.12, tailb=0.03, lean_f=0.5, lean_r=0.1, flare=0.035,
-    cabin=dict(a=0.3, r1=0.45, r2=0.56, c=0.88, roof=1.24, roofw=0.62, crown=0.03, rcurve=1.0, wcurve=1.3),
-    doors=[(0.33, 0.58)], sideglass=[(0.31, 0.57)], cpillar='paint',
-    hood=(0.02, 0.29), trunk=(0.885, 0.985), bumpers=((0.05, 0.5), (0.95, 0.6)),
-    head=dict(x0=0.45, x1=0.84, z0=0.41, z1=0.47, slant=0.02, wrap=0.55, proj=3),
-    tail=dict(x0=0.48, x1=0.88, z0=0.8, z1=0.86, wrap=0.5, bar=True),
-    grille=dict(z0=0.2, z1=0.33, w=0.3, surround=None), intake=dict(z0=0.19, z1=0.34, w=0.7),
-    plateF=None, plateR=(0.5, 'bumpR'), exhaust=[(-0.08, 0.04), (0.08, 0.04), (-0.2, 0.04), (0.2, 0.04)],
-    st=dict(lampF=[(0.52, 0.46), (0.98, 0.5), (1.34, 0.62), (1.14, 0.615), (0.6, 0.53)], pj0=0.2, pjd=0.16, grilleP=[(0.22, 0.2), (0.3, 0.24), (0.24, 0.33)], intakeP=[(0.86, 0.19), (0.9, 0.3), (0.42, 0.34), (0.38, 0.2)],
-            split=True, grillS='mesh', ring=False, badgez=0.45, lampR=[(0.42, 0.74), (0.96, 0.75), (1.16, 0.84), (0.42, 0.815)], vents=[([(0.6, 0.36), (0.66, 0.4), (0.665, 0.66), (0.605, 0.6)], 'body')], quarter=0.12, scoop=0.03),
-    floor=0.16, hip=0.36, seat_x=0.38, recline=24, extra=sports_extra))
+    belt=[(0, 0.54), (0.012, 0.6), (0.05, 0.66), (0.15, 0.73), (0.3, 0.79), (0.5, 0.84), (0.75, 0.89), (0.9, 0.9), (0.99, 0.86), (1, 0.78)],
+    sill=[(0, 0.2), (0.05, 0.14), (0.13, 0.12), (0.87, 0.12), (0.95, 0.17), (1, 0.3)],
+    plan=[(0, 0.8), (0.02, 0.89), (0.08, 0.96), (0.2, 0.985), (0.5, 0.955), (0.78, 1), (0.95, 0.965), (0.99, 0.9), (1, 0.86)],
+    shdrop=[(0, 0.05), (0.15, 0.08), (0.5, 0.11), (1, 0.1)], tumble=0.08, rr=0.06, noseb=0.1, tailb=0.03, lean_f=0.3, lean_r=0.1, flare=0.04,
+    cabin=dict(a=0.385, r1=0.52, r2=0.625, c=0.93, roof=1.24, roofw=0.63, crown=0.03, rcurve=1.0, wcurve=1.3),
+    doors=[(0.415, 0.655)], sideglass=[(0.4, 0.65)], cpillar='paint',
+    hood=(0.02, 0.375), trunk=(0.94, 0.985), bumpers=((0.05, 0.5), (0.95, 0.6)),
+    head=dict(x0=0.45, x1=0.84, z0=0.5, z1=0.58, slant=0.02, wrap=0.55, proj=3),
+    tail=dict(x0=0.48, x1=0.88, z0=0.74, z1=0.8, wrap=0.5),
+    grille=dict(z0=0.24, z1=0.5, w=0.42, surround='trim'), intake=dict(z0=0.17, z1=0.22, w=0.7),
+    plateF=None, plateR=(0.5, 'bumpR'), exhaust=[(-0.5, 0.042), (0.5, 0.042), (-0.6, 0.042), (0.6, 0.042)],
+    st=dict(lampF=[(0.6, 0.545), (1.02, 0.55), (1.36, 0.68), (1.16, 0.7), (0.7, 0.62)], pj0=0.2, pjd=0.16,
+            grilleP=[(0.42, 0.2), (0.52, 0.3), (0.42, 0.5)], duck=0.04, bulge=0.028, hoodedge=0.04, quarter=0.2,
+            cuts=[(0.36, 0.28, 0.72, 0.4, 0.034, 1, 0.24), (0.36, 0.67, 0.97, 0.7, 0.013, -1, 0.16)],
+            grillS='mesh', ring=True, lampR=[(0.42, 0.72), (0.84, 0.71), (1.12, 0.8), (0.42, 0.785)],
+            vents=[([(0.355, 0.44), (0.395, 0.46), (0.385, 0.63), (0.345, 0.6)], 'body')], scoop=0.03),
+    seat_t=0.56, floor=0.16, hip=0.36, seat_x=0.38, recline=24, extra=sports_extra))
 
 # two-seat roadster (Z4 / MX-5 class): 4.32 x 1.86 x 1.30 m, wheelbase 2.47 m
 spec('convertible', **base_spec(4.32, 1.86, 1.3, 2.47, 0.86, 0.33, 1.6,
@@ -2434,7 +2513,7 @@ def build_all(keys=None):
                 base = base.split('__', 1)[1]
             c.name = k + '__' + base
         roots.append(r)
-    wh = [make_wheel(), *more_wheels()]
+    wh = [*(make_wheel(k) for k in WHEELS), *more_wheels()]
     return roots, wh
 
 
