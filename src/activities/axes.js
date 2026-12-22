@@ -16,7 +16,8 @@ import * as D2 from '../decor.js';
 import { AXE_SHOP as SHOP } from './funplaces.js';
 import { zone, canvasTex, solid } from './kit.js';
 import { frameOf } from './stage.js';
-import { record, best } from './prize.js';
+import { record, best, dayKey } from './prize.js';
+import { skey } from '../story/mode.js';
 
 const PI = Math.PI, DEPTH = 400, HW = 7.6, HD = 7.6, CH = 4.4, X = HW - 0.15, Z = HD - 0.15;
 export { SHOP };
@@ -72,7 +73,7 @@ function build() {
     for (const q of [-Z + 0.05, mid, lz1]) F.cyl(x, 1.25, q, 0.026, 2.5, 'steel', 0x8a8f96, { seg: 10 }); F.rod([x, 2.48, -Z], [x, 2.48, lz1], 0.022, 'steel', 0x8a8f96).rod([x, 0.1, -Z], [x, 0.1, lz1], 0.012, 'steel', 0x8a8f96); const st = 0.17; for (let i = -14; i < len / st; i++) for (const s of [0, 1]) { const a = -Z + i * st, b = a + 2.36; const cl = (t) => Math.max(-Z, Math.min(lz1, t)), za = cl(a), zb = cl(b); if (zb - za < 0.05) continue; const ya = 0.1 + (za - a), yb = 0.1 + (zb - a); F.rod([x + s * 0.006, s ? 2.56 - ya : ya, za], [x + s * 0.006, s ? 2.56 - yb : yb, zb], 0.0028, 'steel', 0x9aa0a8, 3); } sl(x, mid, 0.08, len, 2.5); }
   for (const lx of LANES) { // the target: a frame of heavy boards on the back wall, a rubber mat under it, the lane's boards and lines, a lamp
     F.box(lx, TG.y, TG.z - 0.12, TG.w + 0.02, TG.h + 0.02, 0.2, 'wood', 0xa67c4c, { bevel: 0.006 }).box(lx, 1.35, TG.z - 0.27, 1.7, 2.7, 0.06, 'planks', 0x5a3c22); for (const s of [-1, 1]) F.box(lx + s * (TG.w / 2 + 0.05), TG.y, TG.z - 0.12, 0.09, TG.h + 0.2, 0.26, 'wood', dark, { bevel: 0.008 }).box(lx, TG.y + s * (TG.h / 2 + 0.05), TG.z - 0.12, TG.w + 0.02, 0.09, 0.26, 'wood', dark, { bevel: 0.008 });
-    F.box(lx, 0.012, TG.z + 0.95, 1.62, 0.024, 2.1, 'rubber', 0x1b1c1e, { bevel: 0.004 }); F.box(lx, 0.006, TG.z + TG.line, 1.62, 0.012, 0.07, 'powder', 0xd42a2a, { bevel: 0 }).box(lx, 0.005, TG.z + TG.line + 0.9, 1.62, 0.01, 0.04, 'powder', 0xe8e0c8, { bevel: 0 }); F.pendant(lx, CH, TG.z + 1.1, 3.0, 0x1c1c1e, 0.17, 0xffdca8, 1.1); F.lamp(lx, 2.6, TG.z + 0.8, 0xffe0b0, 0.7, 1.4); F.pendant(lx, CH, TG.z + 5.0, 2.75, 0x1c1c1e, 0.17, 0xffdca8, 0.8);
+    F.box(lx, 0.012, TG.z + 0.95, 1.62, 0.024, 2.1, 'rubber', 0x1b1c1e, { bevel: 0.004 }); F.box(lx, 0.006, TG.z + TG.line, 1.62, 0.012, 0.07, 'powder', 0xd42a2a, { bevel: 0 }).box(lx, 0.005, TG.z + TG.line + 0.9, 1.62, 0.01, 0.04, 'powder', 0xe8e0c8, { bevel: 0 }); F.pendant(lx, CH, TG.z + 1.1, 3.0, 0x1c1c1e, 0.17, 0xffdca8, 1.1); F.lamp(lx, 2.6, TG.z + 0.9, 0xffe0b0, 1.2, 1.8); F.pendant(lx, CH, TG.z + 5.0, 2.75, 0x1c1c1e, 0.17, 0xffdca8, 0.8);
     F.at(lx + 0.62, TG.z + TG.stand + 0.75, 0, () => { F.cyl(0, 0.26, 0, 0.2, 0.52, 'wood', 0x7a5230, { seg: 16, r2: 0.18 }).cyl(0, 0.524, 0, 0.178, 0.012, 'wood', 0xd0a870, { seg: 16 }); }); sl(lx + 0.62, TG.z + TG.stand + 0.75, 0.36, 0.36, 0.6);
     for (let i = 0; i < 9; i++) F.box(lx + (rnd() - 0.5) * 1.3, 0.028, TG.z + 0.2 + rnd() * 1.2, 0.02 + rnd() * 0.05, 0.006, 0.012, 'wood', 0xd8b080, { ry: rnd() * 3, bevel: 0 }); }
   { const m = targetMat(), P = [], U = [], I = []; for (const lx of LANES) { const k = P.length / 3; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(lx + (a * TG.w) / 2, TG.y + (b * TG.h) / 2, TG.z + 0.002); U.push((a + 1) / 2, (b + 1) / 2); } I.push(k, k + 1, k + 2, k, k + 2, k + 3); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); q.setIndex(I); const o = new THREE.Mesh(q, m); o.name = 'targets'; g.add(o); }
@@ -90,7 +91,7 @@ function build() {
   F.at(0, Z, PI, () => { for (const s of [-1, 1]) F.at(s * 0.5, 0, 0, () => fs.roomDoor(F, 0x4a2e1a, 0x2a1a10, { w: 0.98, h: 2.12, metal: 0x2a2c30 })); F.glowBox(0, 2.42, 0.05, 0.62, 0.26, 0.07, 0xffffff, 'exit'); }); for (const x of [-5.6, -1.4, 2.6, 6]) F.lamp(x, 3.4, 6.2, 0xffd8a0, 0.5, 2.4);
   for (const [z, cell, w, h] of [[3.1, 'po:safety', 0.7, 0.9], [4.3, 'po:deer', 0.8, 0.8], [5.4, 'po:bull', 0.7, 0.9]]) fs.poster(F, X, 1.95, z, cell, w, h, -PI / 2, 0x3a2414);
   for (const [s, zs] of [[-1, [-0.2, 2.4, 6.6]], [1, [-1.6, 2.35, 6.5]]]) for (const z of zs) { F.box(s * (X - 0.03), 2.5, z, 0.06, 0.2, 0.12, 'steel', 0x2a2c30, { bevel: 0.006 }).rod([s * (X - 0.05), 2.46, z], [s * (X - 0.17), 2.46, z], 0.011, 'steel', 0x2a2c30, 6).cyl(s * (X - 0.17), 2.475, z, 0.035, 0.05, 'steel', 0x2a2c30, { seg: 10 }).glowBall(s * (X - 0.17), 2.57, z, 0.06, 0xffdc9a, 10); F.lamp(s * (X - 0.45), 2.6, z, 0xffc880, 0.8, 1.7); } // lanterns on the brick
-  F.done(g, { amb: 0.66 });
+  F.done(g, { amb: 0.95 });
   const plane = (m, w, h, x, yy, z, ry) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(x, yy, z); o.rotation.y = ry; g.add(o); return o; };
   const chalk = canvasTex(640, 368, (c, w, h) => { c.fillStyle = '#1d2321'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(255,255,255,.04)'; for (let i = 0; i < 30; i++) c.fillRect((i * 97) % w, (i * 53) % h, 120, 14); c.textBaseline = 'middle'; const f = (p) => { c.font = `400 ${p}px "Permanent Marker", "Comic Sans MS", cursive`; }; c.textAlign = 'center'; f(38); c.fillStyle = '#ffd98a'; c.fillText('TUESDAY LEAGUE', w / 2, 36); f(25); [['Big Swede', '412'], ['Dutch', '388'], ['Deb', '371'], ['Pastor Rick', '340'], ['The Vander-somethings', '305'], ['Gary (banned: juggling)', '0']].forEach(([a, b], i) => { c.textAlign = 'left'; c.fillStyle = i ? '#e8ece8' : '#9be8a0'; c.fillText(`${i + 1}. ${a}`, 34, 88 + i * 40); c.textAlign = 'right'; c.fillText(b, w - 34, 88 + i * 40); }); c.textAlign = 'center'; f(20); c.fillStyle = '#ff9a8a'; c.fillText('BULL 5 · RED 3 · BLUE 1 · GREEN DOTS 7 (LAST THROW)', w / 2, 340); });
   plane(new THREE.MeshBasicMaterial({ map: chalk }), 2.36, 1.36, -X + 0.058, 1.9, 4.6, PI / 2);
@@ -139,12 +140,15 @@ export function near(me) {
   if (!inside()) { if (!C.room() && Math.hypot(me.x - SHOP.x, me.z - SHOP.z) < 2.4) return { kind: 'axedoor', hint: `Press <kbd>E</kbd> to go into ${SHOP.n}`, use: enter }; return null; }
   if (playing) return null; const lx = me.x - R.x, lz = me.z - R.z;
   if (Math.abs(lx - R.bar[0]) < 2.1 && lz > R.bar[1] && lz < R.bar[1] + 1.6) return { kind: 'axe', hint: 'Press <kbd>E</kbd> to order at the counter', use: drinks };
-  if (lz > TG.z + TG.line - 0.6 && lz < TG.z + TG.stand + 1.3) for (let i = 0; i < 4; i++) if (Math.abs(lx - LANES[i]) < 0.85) return i < 2 ? { kind: 'axe', hint: 'Press <kbd>E</kbd> to throw axes: a match against a regular', use: () => play(i) } : { kind: 'axe', hint: 'This lane is taken', use: () => C.flash('This lane is taken: the first two are open') };
+  if (lz > TG.z + TG.line - 0.6 && lz < TG.z + TG.stand + 1.3) for (let i = 0; i < 4; i++) if (Math.abs(lx - LANES[i]) < 0.85) return i < 2 ? { kind: 'axe', hint: 'Press <kbd>E</kbd> to throw axes: a match against a regular', use: () => play() } : { kind: 'axe', hint: 'This lane is taken', use: () => C.flash('This lane is taken: the first two are open') };
   return null;
 }
-function play(i) {
+// what you've won off the regulars today (Central day): they stop betting after STAKE_CAP
+const STAKE_CAP = 1000;
+function staked(n = 0) { let o = {}; try { o = JSON.parse(localStorage.getItem(skey('tat-axe-won')) || '{}') || {}; } catch { /* */ } if (o.day !== dayKey()) o = { day: dayKey(), n: 0 }; if (n) { o.n += n; try { localStorage.setItem(skey('tat-axe-won'), JSON.stringify(o)); } catch { /* private window */ } } return o.n || 0; }
+function play() {
   playing = true; const x = R.x + LANES[1], o = R.crowd; // (you throw in lane 2, the regular in lane 1 next to you)
-  C.start('axes', { fr: frameOf(x, R.y, R.z, 0), R, lanes: [LANES[1], LANES[0]], stand: { x, y: R.y, z: R.z + TG.z + TG.stand, h: PI }, people: o, camera: C.camera, animate: animateCharacter, best: best('axe'), pay, done: (score) => record('axe', score) }).catch((e) => console.warn('axes', e)).finally(() => { playing = false; });
+  C.start('axes', { fr: frameOf(x, R.y, R.z, 0), R, lanes: [LANES[1], LANES[0]], stand: { x, y: R.y, z: R.z + TG.z + TG.stand, h: PI }, people: o, camera: C.camera, animate: animateCharacter, best: best('axe'), pay, staked, stakeCap: STAKE_CAP, done: (score) => record('axe', score) }).catch((e) => console.warn('axes', e)).finally(() => { playing = false; });
 }
 function drinks() {
   const it = () => [['Root beer in a frosty mug', 'Brewed two doors down, or so they say', 4, 20], ['Pretzel and beer cheese', 'Hold the beer', 7, 40], ['Venison jerky', 'You could shingle a roof with it', 6, 30], ['Kettle chips', '', 3, 15]].map(([label, sub, price, h]) => ({ label, sub: `${sub ? sub + ' · ' : ''}+${h} health`, price, ok: () => C.me().hp < 100, buy: () => { const me = C.me(); me.hp = Math.min(100, me.hp + h); C.act('eat', 1.6); } }));

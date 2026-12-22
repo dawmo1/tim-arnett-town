@@ -17,7 +17,7 @@ import { ARCADES } from './funplaces.js';
 import * as fa from '../fitarcade.js';
 import * as D2 from '../decor.js';
 import { zone, canvasTex, solid } from './kit.js';
-import { frameOf } from './stage.js';
+import { frameOf, shown } from './stage.js';
 import { record, best } from './prize.js';
 import { Plow, Rat, title, roodCard, SW, SH } from './cabgames.js';
 import { skey } from '../story/mode.js';
@@ -218,8 +218,8 @@ function play(m) {
 function rood(m) { // James Roodhouse Town 5, on the cabinet's own screen (main.js runs it like the TV at home)
   if (!C.roodhouse || !C.pay(PLAY, 'Arcade')) { C.flash(`It takes $${PLAY}`); return; }
   playing = m; const fr = frameOf(R.x + m.x, R.y, R.z + m.z, m.ry), S = fa.CAB, w = fr.pt(...S.scr), scr = new THREE.Mesh(new THREE.PlaneGeometry(S.sw, S.sh), new THREE.MeshBasicMaterial({ color: 0 })), n = Math.sin(-S.rx); scr.position.set(m.x + Math.sin(m.ry) * (S.scr[2] + 0.004), S.scr[1], m.z + Math.cos(m.ry) * (S.scr[2] + 0.004)); scr.rotation.set(0, m.ry, 0, 'YXZ'); scr.rotation.x = S.rx; R.group.add(scr);
-  const [sx, sz] = at(m, -0.02, 0.76), c = fr.pt(0.24, S.scr[1] + 0.4, 0.62 + n * 0.2);
-  C.roodhouse(scr, { x: R.x + sx, y: R.y, z: R.z + sz, h: m.ry + PI, cam: c, look: [w[0], w[1] - 0.02, w[2]] }).then((cash) => { const t = Math.min(60, Math.round((cash || 0) / 60)); if (t > 0) { addTickets(t); C.feed(`🎟 ${t} tickets from James Roodhouse Town 5`); } record('arc:rood', cash || 0); }).finally(() => { playing = null; scr.parent?.remove(scr); scr.geometry.dispose(); scr.material.dispose(); });
+  const [sx, sz] = at(m, -0.02, 0.76), c = fr.pt(0.05, S.scr[1] + 0.3, 0.72 + n * 0.2); shown(false);
+  C.roodhouse(scr, { x: R.x + sx, y: R.y, z: R.z + sz, h: m.ry + PI, cam: c, look: [w[0], w[1] - 0.02, w[2]] }).then((cash) => { const t = Math.min(60, Math.round((cash || 0) / 60)); if (t > 0) { addTickets(t); C.feed(`🎟 ${t} tickets from James Roodhouse Town 5`); } record('arc:rood', cash || 0); }).finally(() => { playing = null; shown(true); scr.parent?.remove(scr); scr.geometry.dispose(); scr.material.dispose(); });
 }
 // ---------- the counters ----------
 const T = (n) => `${n.toLocaleString('en-US')} 🎟`;
