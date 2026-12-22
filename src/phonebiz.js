@@ -1,4 +1,4 @@
-// Phone businesses: hustles with no building that you start and run from the Business app (src/web/sites/rookco.js):
+// Phone businesses: hustles with no building that you start and run from the Business site (src/web/sites/rookco.js):
 // a dropshipping store, a merch shop, a meme-coin rig, sneaker flips, an influencer channel, a ghost kitchen, phone
 // repairs and car flips. Each one:
 // - costs a start-up fee, then runs on its fuel (s, 0-100 %: stock, ad budget, buzz, power...) which drains while it
@@ -297,7 +297,7 @@ export function setData(list) {
     if (secs < 60) continue;
     const k0 = b.k; run(b, T, secs * OFFLINE_RATE); made += (b.k - k0) * K_UNIT;
   }
-  if (made >= 25) setTimeout(() => hooks.feed(`Your phone businesses made ${fmt(made)} while you were away. Collect it in the Business app`), 5000);
+  if (made >= 25) setTimeout(() => hooks.feed(`Your phone businesses made ${fmt(made)} while you were away. Collect it on the Business site`), 5000);
 }
 
 // ---------- running ----------
@@ -313,9 +313,9 @@ export function update(dt) {
   for (const b of owned.values()) {
     const T = PTYPES[b.i];
     run(b, T, dt);
-    if (b.s <= 0 && !b.outSaid) { b.outSaid = true; hooks.text(T.contact, `${T.fuel} ran out. ${T.name} has stopped earning. Refill it in the Business app.`); }
+    if (b.s <= 0 && !b.outSaid) { b.outSaid = true; hooks.text(T.contact, `${T.fuel} ran out. ${T.name} has stopped earning. Refill it on the Business site.`); }
     if (b.s > 5) b.outSaid = false;
-    if (b.k >= K_MAX && !b.fullSaid) { b.fullSaid = true; hooks.text(T.contact, `The ${T.name} account is full (${fmt(K_MAX * K_UNIT)}). Collect it in the Business app to keep it filling.`); }
+    if (b.k >= K_MAX && !b.fullSaid) { b.fullSaid = true; hooks.text(T.contact, `The ${T.name} account is full (${fmt(K_MAX * K_UNIT)}). Collect it on the Business site to keep it filling.`); }
     if (b.k < K_MAX * 0.9) b.fullSaid = false;
   }
   if ((saveT -= dt) <= 0) { saveT = 60; dirty = true; } // (the account fills slowly: a save now and then is enough)
@@ -331,7 +331,7 @@ export function update(dt) {
   }
 }
 
-// ---------- doing things (the Business app calls these; payFn: how to pay; null = done, else a message) ----------
+// ---------- doing things (the Business site calls these; payFn: how to pay; null = done, else a message) ----------
 const pay = (n, why) => ECO.payFromBank(n, why);
 export function start(id, payFn = pay) {
   const T = PTYPES[id];
@@ -341,7 +341,7 @@ export function start(id, payFn = pay) {
   if (!payFn(T.cost, T.name)) return 'Not enough money';
   owned.set(id, { i: id, s: 60, k: 0, u: 0, t: Date.now() }); paidTo.set(id, Date.now()); dirty = true;
   hooks.sound('cash'); hooks.announce('BUSINESS LAUNCHED', T.name);
-  hooks.text(T.contact, `${T.name} is open. ${T.fuel} at 60%. Refill it and collect earnings in the Business app.`);
+  hooks.text(T.contact, `${T.name} is open. ${T.fuel} at 60%. Refill it and collect earnings on the Business site.`);
   return null;
 }
 export function close(id) { if (!owned.delete(id)) return 'Not yours'; dirty = true; return null; }

@@ -1,4 +1,4 @@
-// The Trade app (phone home screen, online only): swap cash and cars with a player standing next to you. trade.js holds
+// Trade (online only): swap cash and cars with a player standing next to you. trade.js holds
 // both sides until each is in. Built from the site kit (src/web/kit.js).
 import { registerSite } from '../registry.js';
 import { h, money } from '../dom.js';

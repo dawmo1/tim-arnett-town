@@ -1,5 +1,5 @@
 // Trades between two players standing together (review ECO-IDEA-5): cash and one car each, held in the middle until both
-// sides are in, so nobody can walk off with half of it. The phone's Trade app draws it (web/sites/trade.js).
+// sides are in, so nobody can walk off with half of it. The phone's Trade site draws it (web/sites/trade.js).
 //   trades/{id} = { a, b: the two uids, an, bn: names, t: opened, v: version of the offers,
 //     oa, ob: { c: dollars, k?: a car (JSON of carmkt.js cleanCar) }, ya, yb: the version each agreed to,
 //     ia, ib: true once that side has put its things in, st: 'ok' | 'no' (once, for good), ca, cb: that side has collected }

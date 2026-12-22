@@ -1,4 +1,4 @@
-// The Goals app (phone home screen, online only): the goals ladder from src/ladder.js, the next step at the top, each
+// Goals (online only): the goals ladder from src/ladder.js, the next step at the top, each
 // goal with how to do it and its reward. Nothing pops up when one is done: the banner and feed line are enough.
 // Built from the site kit (src/web/kit.js).
 import { registerSite } from '../registry.js';

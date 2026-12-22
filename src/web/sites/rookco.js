@@ -1,4 +1,4 @@
-// The Business app (phone home screen, and a tile in the browser): Rook & Co., the one place to run everything you own.
+// The Business site: Rook & Co., the one place to run everything you own.
 // - Overview: the job you're on (with its objective, GPS and a way to call it off), every business you run with its
 //   stock, supplies, safe / account and buttons for all of it (orders, supply runs, sales, upgrades, collecting)
 // - Hustles: the phone-only businesses (phonebiz.js) to start

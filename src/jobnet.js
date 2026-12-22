@@ -9,7 +9,7 @@
 //   rooms/WORLD/jobp/{id} = { p/{pid} = { k: "role|look|fair", d: packed person (netsync.packPed) }, mk: "x,z,colour,r;..." }
 // Everyone listens to jobs (small headers); only the job's members listen to its jobp, and the host only writes
 // jobp while someone has joined. Who may join: anyone within JOIN_R, crewmates from anywhere, and anyone the host
-// invites (the Jobs app: a 'jinv' event, a text with a Join reply). Heist setups: crewmates only. Four at most.
+// invites (the Jobs site: a 'jinv' event, a text with a Join reply). Heist setups: crewmates only. Four at most.
 // Pay (the split keeps two players trading wins from earning more than they would alone): a street job's pay (after
 // kit.js streetPay) x SHARE[n] each, n = the host plus members who spent PART_S near it; heist setup helpers get
 // SETUP_HELP into the bank (the setup itself still counts for the crew, as before). A member's game pays itself once,
@@ -73,7 +73,7 @@ export function joinBlock(id) {
   if (!near && !mate && !invited.has(id)) return 'Get closer to join (or get an invite).';
   return '';
 }
-// the Jobs app's list: jobs I could join or am in
+// the Jobs site's list: jobs I could join or am in
 export function openJobs() {
   const out = [];
   for (const [id, j] of Object.entries(jobs)) {
@@ -272,7 +272,7 @@ function bumpDone() { for (const f of doneHooks) try { f(); } catch (e) { /* */ 
 const doneHooks = [];
 export const onCoopDone = (f) => doneHooks.push(f); // (dailies.js, boards.js: a co-op job finished with someone else)
 
-// ---------- invites (the Jobs app) ----------
+// ---------- invites (the Jobs site) ----------
 export function invite(uid) {
   const id = myJobId(); if (!id || !uid || uid === net.uid) return 'Start a job first.';
   const ev = [...hosted.keys()].find((e) => hosted.get(e).id === id);
@@ -284,7 +284,7 @@ export function onInvite(e) {
   if (STORY || typeof e.id !== 'string' || !/^j[A-Za-z0-9]{4,24}$/.test(e.id)) return;
   invited.add(e.id);
   const who = String(e.msg || net.players[e.from]?.n || 'A player').slice(0, 24), what = String(e.n || 'a job').slice(0, 40);
-  phoneText(who, `Come help me with ${what}. Join in the Jobs app, or reply Join.`, [{ label: 'Join', act: () => { join(e.id).then((why) => { if (why) K.ctx.feed?.(why); }); } }, { label: 'Not now', act: () => {} }]);
+  phoneText(who, `Come help me with ${what}. Join on the Jobs site, or reply Join.`, [{ label: 'Join', act: () => { join(e.id).then((why) => { if (why) K.ctx.feed?.(why); }); } }, { label: 'Not now', act: () => {} }]);
 }
 
 // ---------- the map and the street ----------

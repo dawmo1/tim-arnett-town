@@ -108,7 +108,7 @@ import * as bounty from './bounty.js'; // contracts on other players' heads (the
 import { initDms, sendDm } from './dms.js'; // texts between players (the phone's Messages app)
 import { clothesMenu } from './clothesmenu.js'; // the clothing shop by category
 import { initGuide } from './guide.js'; // the phone's cast as a guide: first-day texts, tips, reactions
-import * as ladder from './ladder.js'; // the goals ladder (the phone's Goals app)
+import * as ladder from './ladder.js'; // the goals ladder (the phone's Goals site)
 import * as beats from './beats.js'; // Spudify: posted beats and paid listens (src/web/sites/spudify.js, cornloops.js)
 import * as statement from './statement.js'; // the bank statement's longer browser copy (src/statement.js)
 import * as book from './book.js'; // BETtendorf Sportsbook: fixtures, odds, bets (saved as sb; src/web/sites/bettendorf.js)
@@ -144,6 +144,7 @@ import * as robt from './robtargets.js'; // ATMs, the armored truck, the jewelle
 import * as loot from './robloot.js'; // hot goods and the fences
 import * as ray from './raygun.js';
 import * as passive from './passive.js'; // passive mode (Phase 4): no player damage either way
+import { initScratchMenu, lottoItems } from './scratchmenu.js'; // scratch-off tickets: the gas stations' counters and the I menu
 import * as imenu from './imenu.js'; // the interaction menu (I): inventory, wardrobe, vehicle, passive, crew, GPS, players
 import * as blocks from './blocks.js'; // players you blocked: their chat, texts and Instasnap posts hidden
 import { initStockAlerts } from './stockalerts.js';
@@ -4308,7 +4309,7 @@ function useStore() {
     if (seat) { me.sitAt = seat; anim.play(seat.pose === 'coffee' ? 'stool' : 'sit', 6, { loop: true }); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.clerk?.dead) { ui.flashPrompt('Nobody is serving'); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { const name = interior.room.store.name; setGunStore(name); openShop(name, gunShopItems(), gunShopItems); return true; }
-    if (canBuyAtCounter()) { const basic = () => [...story.counterItems(), ...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
+    if (canBuyAtCounter()) { const basic = () => [...story.counterItems(), ...lottoItems(interior.room.store), ...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openClothes(interior.room.store.name); return true; }
     if (interior.nearCounter(me.x, me.z) && (interior.room.kind === 'barber' || interior.room.kind === 'tattoo')) { const k = interior.room.kind, it = () => salonItems(k, () => normLook(me.look).slice(), setLook); openShop(interior.room.store.name, it(), it); return true; } // (src/activities/salon.js)
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'furniture') { fur.storeMenu(interior.room.store.name); return true; } // (furniture.js)
@@ -5274,6 +5275,7 @@ crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode).
   feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
 });
+initScratchMenu({ uid: () => net.uid, ready: () => profileReady, save: () => saveNow(), feed: (t) => ui.addFeed(t), flash: (t) => ui.flashPrompt(t), closeShop: () => closeShop() }); // scratch-off tickets (src/scratch.js)
 luck.initLuck({ on: () => profileReady && net.online && !STORY, guest: () => account().guest }); // (src/luck.js)
 ladder.initLadder({ ready: () => profileReady && playing && net.online, announce: (t, sub, col) => ui.announce(t, sub, col), sound: () => fx.soundGoal() }); // the goals ladder (src/ladder.js)
 initGuide({ ready: () => profileReady && playing && net.online && !idleOff, busy: () => paused || shopOpen || inCombat() || heist.busy() || cheist.busy() || modshop.active() || !!snap.cameraOn() || egg.busy(), pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), dead: () => !!me.dead, stars: () => wanted.stars,

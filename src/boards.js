@@ -1,4 +1,4 @@
-// Public leaderboards (review ACT-IDEA-4, Phase 8), in the phone's Jobs app. No money boards (the rich list stays
+// Public leaderboards (review ACT-IDEA-4, Phase 8), in the phone's Jobs site. No money boards (the rich list stays
 // admin-only: baltop). rooms/WORLD/lb/{board}/{key} = { v, n, t (server ms), w? }:
 //   heists  (uid)  heists finished (a cut paid)          coop   (uid)  co-op jobs finished with someone else
 //   races   (uid)  player races won (2+ racers)           streak (uid)  best daily-objective streak (days)

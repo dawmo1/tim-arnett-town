@@ -21,7 +21,7 @@ export const onChange = (f) => { listeners.push(f); };
 
 // where an entry goes when tapped, from what it says (the web site ids are src/web/sites/*.js)
 const ROUTES = [
-  [/^(race won|race over|daily done|streak bonus|crew goal done|setup complete|co-op job)\b/i, 'jobs'], // (the Jobs app: races.js, dailies.js, jobnet.js)
+  [/^(race won|race over|daily done|streak bonus|crew goal done|setup complete|co-op job)\b/i, 'jobs'], // (the Jobs site: races.js, dailies.js, jobnet.js)
   [/contract|loose ends|bounty/i, 'looseends'],
   [/\bcrew\b|\bwar\b|alliance|\bturf\b|captur|treasury|surrender/i, 'crews'],
   [/towed|dropped your .* off|marked on your map/i, 'map'],

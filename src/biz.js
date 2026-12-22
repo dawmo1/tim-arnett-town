@@ -125,7 +125,7 @@ export function setData(list) {
     const k0 = b.k; produce(b, s.T, secs * OFFLINE_RATE); made += b.k - k0;
     const f = (s.T.front * secs * OFFLINE_RATE) / 3600; toSafe(s, f); front += f;
   }
-  if (front >= 1) { keepSafe(); setTimeout(() => ctx?.feed(`Your fronts took ${fmt(front)} while you were away. Collect it from their safes in the Business app`), 4500); }
+  if (front >= 1) { keepSafe(); setTimeout(() => ctx?.feed(`Your fronts took ${fmt(front)} while you were away. Collect it from their safes on the Business site`), 4500); }
   if (made >= 1) setTimeout(() => ctx?.feed(`Your businesses made ${Math.floor(made)} stock while you were away`), 4000);
 }
 
@@ -175,13 +175,13 @@ export function buy(id, payFn = pay) {
   if (STORY) return 'You have to be 18 to buy a business';
   const s = spotById(id);
   if (!s || owned.has(id)) return 'You already own it';
-  if (!room()) return `You can run ${MAX_OWN} businesses at most. Sell one in the Business app first`;
+  if (!room()) return `You can run ${MAX_OWN} businesses at most. Sell one on the Business site first`;
   if (!payFn(s.T.price)) return 'Not enough money';
   owned.set(id, { i: id, s: 50, k: 0, u: 0, t: Date.now() }); dirty = true;
   paidTo.set(id, Date.now());
   ctx.sound('cash');
   ctx.announce('BUSINESS ACQUIRED', s.name);
-  text(`The ${s.name} is yours. Supplies start at 50%. Run it from the Business app or the laptop inside.`);
+  text(`The ${s.name} is yours. Supplies start at 50%. Run it from the Business site on your phone or the laptop inside.`);
   return null;
 }
 // ordered supplies turn up a little later (ORDER_SECS); a save counts them as delivered
@@ -763,7 +763,7 @@ export function phoneMenu(push, note, render = () => {}) {
   };
   push(() => {
     const L = ownedList();
-    if (!L.length) return { title: ASSOC, color: '#37474f', rows: [{ label: "You don't own a business yet.", sub: 'Buy one in the Business app or at a For Sale sign', wrap: true }] };
+    if (!L.length) return { title: ASSOC, color: '#37474f', rows: [{ label: "You don't own a business yet.", sub: 'Buy one on the Business site or at a For Sale sign', wrap: true }] };
     return { title: ASSOC, color: '#37474f', rows: L.map((s) => { const st = status(s.id); return { label: s.name, sub: `Stock ${st.stock}/${st.cap} · supplies ${st.supplies}%`, right: fmt(st.value), act: () => push(one(s.id)) }; }) };
   });
 }

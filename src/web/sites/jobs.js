@@ -1,5 +1,5 @@
 import { fmtDist } from '../../util.js';
-// The Jobs app (phone home screen, online only; Phase 8): co-op jobs to join or invite people to (jobnet.js), player
+// Jobs (a site in the browser, online only; Phase 8): co-op jobs to join or invite people to (jobnet.js), player
 // races to make or join (races.js), today's daily objectives and the crew's weekly goal (dailies.js), leaderboards
 // (boards.js). Built from the site kit (src/web/kit.js). Another module opens it on a tab with jobsTab('races') and
 // then openWeb('jobs').

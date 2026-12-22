@@ -9,6 +9,9 @@ const slots = () => import('./slots.js'), blackjack = () => import('./blackjack.
 // the activities (src/activities/*: Phase 10, ACT-21): played free, prizes paid by the activity itself
 const fishing = () => import('./fishing.js'), golf = () => import('./golf.js'), bowling = () => import('./bowling.js'), trap = () => import('./trap.js');
 
+// the gas stations' scratch-off tickets (src/scratch.js)
+const scratch = () => import('./scratch.js');
+
 const GAMES = {
   // bets: the steps the bet goes through (the first and last are the table limits)
   // (table limits raised, Dain 2026-12-18: "increase the cap of the amount people can gamble")
@@ -22,6 +25,7 @@ const GAMES = {
   fishing: { load: fishing, title: 'Fishing', sub: 'Upper Mississippi', bets: [0], free: true },
   golf: { load: golf, title: 'Golf', sub: 'Duck Creek Golf Course', bets: [0], free: true },
   bowling: { load: bowling, title: 'Bowling', sub: 'Highland Park Bowl', bets: [0], free: true },
+  scratch: { load: scratch, title: 'Scratch-Offs', sub: 'Quad Cities Lottery', bets: [0], free: true },
   trap: { load: trap, title: 'Trap Shooting', sub: "Bi-State Sportsman's Club · Colona", bets: [0], free: true },
 };
 

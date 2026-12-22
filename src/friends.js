@@ -8,7 +8,7 @@
 //   joined, every LAST_EVERY while online, when play starts, on pagehide, and by the server itself when the connection
 //   drops (onDisconnect). A friend who's online now is one with a live presence record (net.players): "Online · in
 //   Davenport" / "Online · in the menu"; anyone else shows "Last on 3 h ago".
-// Rules: tools/rules-friends.mjs. The phone's Friends app and the menu's Players & chat panel draw it
+// Rules: tools/rules-friends.mjs. The phone's Friends site and the menu's Players & chat panel draw it
 // (src/web/sites/friends.js); main.js gives friends a green map blip and name tag and lets you spawn by them.
 import { net, fbDb, nameKey, validAccountName, account } from './net.js';
 import { STORY } from './story/mode.js';
@@ -76,7 +76,7 @@ function readInbox() {
     if (blocks.has(uid)) { const db = fbDb(); if (db) db.M.remove(db.M.ref(db.db, `friendReq/${net.uid}/${uid}`)).catch(() => {}); continue; }
     const n = clean(r.n); S.inbox.set(uid, { n, t: r.t || 0 });
     const k = uid + '|' + (r.t || 0);
-    if (!seen.has(k)) { seen.add(k); fresh = true; try { ctx?.card?.(n, 'Sent you a friend request. Accept it in the Friends app'); } catch { /* no HUD */ } try { notify.note('friend', `${n} wants to be friends`, 'Accept or decline in the Friends app', { go: 'friends' }); } catch { /* alerts off */ } }
+    if (!seen.has(k)) { seen.add(k); fresh = true; try { ctx?.card?.(n, 'Sent you a friend request. Accept it on the Friends site'); } catch { /* no HUD */ } try { notify.note('friend', `${n} wants to be friends`, 'Accept or decline on the Friends site', { go: 'friends' }); } catch { /* alerts off */ } }
   }
   if (fresh) try { localStorage.setItem(NOTED, JSON.stringify([...seen].slice(-60))); } catch { /* full */ }
   changed();

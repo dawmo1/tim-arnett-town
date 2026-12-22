@@ -78,7 +78,7 @@ function crew() {
 }
 function gps() {
   const out = ctx.places().map((p) => ({ label: p.name, sub: `${p.kind} · ${dist(ctx.distTo(p.x, p.z))}`, act: () => { ctx.waypoint(p.x, p.z); ctx.flash(`Waypoint set: ${p.name}`); close(); } }));
-  if (!out.length) out.push({ label: 'You don\'t own anywhere yet', sub: 'Homes on Dynasty Ate, businesses on the phone', dim: true });
+  if (!out.length) out.push({ label: 'You don\'t own anywhere yet', sub: 'Homes on Dynasty Ate, businesses on Lien Street', dim: true });
   if (ctx.hasWaypoint()) out.unshift({ label: 'Clear the waypoint', act: () => { ctx.clearWaypoint(); ctx.flash('Waypoint cleared'); return 'keep'; } });
   return out;
 }

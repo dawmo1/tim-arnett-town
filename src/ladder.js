@@ -1,5 +1,5 @@
 // The goals ladder (review ECO-08, Dain 2026-12-20): a short list of first steps for a new player, shown in the phone's
-// Goals app (src/web/sites/goals.js), each with a small reward. No pop-ups: a finished goal shows the usual GOAL COMPLETE
+// Goals site (src/web/sites/goals.js), each with a small reward. No pop-ups: a finished goal shows the usual GOAL COMPLETE
 // banner and a feed line, and its reward goes into your cash. Online only (story mode has its own missions).
 // Saved on the profile as gl = { d: [ids done], j: starter jobs finished } (rules: profiles/$uid/gl; net.js drops it
 // from a save the rules refuse).
@@ -19,8 +19,8 @@ export const GOALS = [
   { id: 'car', text: 'Get your first car', how: "Buy one on Tim's Used Cars (Internet), or register one at a mod shop", reward: 500 },
   { id: 'jobs5', text: 'Finish 5 starter jobs', how: 'Courier, delivery and tow jobs pay $400-$900 each', reward: 750, max: 5, get: () => S.j },
   { id: 'prop', text: 'Buy your first property', how: 'A For Sale sign, or Dynasty Ate Real Estate (Internet)', reward: 1000 },
-  { id: 'biz', text: 'Start your first business', how: 'A food cart or a corner racket from $3,500 (Business app, Hustles)', reward: 1000 },
-  { id: 'bizb', text: 'Buy a building business', how: 'Lien Street (Internet), or the Business app, For sale', reward: 2500 },
+  { id: 'biz', text: 'Start your first business', how: "A food cart or a corner racket from $3,500 (the Business site on your phone's Internet, Hustles)", reward: 1000 },
+  { id: 'bizb', text: 'Buy a building business', how: 'Lien Street (Internet), or the Business site, For sale', reward: 2500 },
   { id: 'k100', text: 'Have $100,000 to your name', how: 'Cash and bank together', reward: 2500 },
   { id: 'crew', text: 'Join or found a crew', how: 'The Crew app: found one, or get an invite', reward: 1000 },
   { id: 'heist', text: 'Finish a heist', how: 'With your crew: the Crew app, Heists', reward: 5000 },
