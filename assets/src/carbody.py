@@ -224,16 +224,57 @@ def mesh_sheet(M, sh, name, outline, us, vs, lines, classify, join, lo=False, ke
             q = [v for v in vs if min(a[1], b[1]) + 1e-3 < v < max(a[1], b[1]) - 1e-3]
             o2 += [(a[0], v) for v in (q if b[1] > a[1] else q[::-1])]
     outline = o2
+    # heights in true lengths: the wrap's own v is squeezed near the top edge, and flat, squeezed triangles make the shine jagged
+    sv = [vs[0] - 1.0, *vs, vs[-1] + 1.0]
+    su = [us[0] + (us[-1] - us[0]) * (k + 0.5) / 12 for k in range(12)]
+    sd = [0.0]
+    for a, b in zip(vs, vs[1:]):
+        sd.append(sd[-1] + (max(0.004, sum((sh.f(u, b) - sh.f(u, a)).length for u in su) / 12) if name in 'wg' else b - a))
+    sd = [sd[0] - 1.0, *sd, sd[-1] + 1.0]
+    fwd, inv = (lambda v: float(np.interp(v, sv, sd))), (lambda v: float(np.interp(v, sd, sv)))
     P, E = [], []
     def add(pts, closed):
         i0 = len(P)
-        P.extend(pts)
+        P.extend((q[0], fwd(q[1])) for q in pts)
         E.extend((i0 + k, i0 + k + 1) for k in range(len(pts) - 1))
         if closed:
             E.append((len(P) - 1, i0))
     add(outline, True)
+    def align(pts, closed):
+        """the line cut where the grid crosses it, its other points dropped where it's straight, so the faces along it stay
+        square (loose points fan out and the shine goes jagged)"""
+        o, N = [], len(pts)
+        for i in range(N if closed else N - 1):
+            a, b = pts[i], pts[(i + 1) % N]
+            k = 0 if abs(b[0] - a[0]) >= abs(b[1] - a[1]) else 1
+            o.append((a, False))
+            if abs(b[k] - a[k]) < 1e-6:
+                continue
+            t = sorted((g - a[k]) / (b[k] - a[k]) for g in (us, vs)[k])
+            o += [((lerp(a[0], b[0], f), lerp(a[1], b[1], f)), True) for f in t if 1e-4 < f < 1 - 1e-4]
+        if not closed:
+            o.append((tuple(pts[-1]), False))
+        i = 0
+        while i < len(o) and len(o) > 4:
+            if not o[i][1] and (closed or 0 < i < len(o) - 1):
+                (px, py), (ax, ay), (bx, by) = [(q[0], fwd(q[1])) for q, _ in (o[i], o[i - 1], o[(i + 1) % len(o)])]
+                l = math.hypot(bx - ax, by - ay)
+                if l < 1e-9 or (abs((px - ax) * (by - ay) - (py - ay) * (bx - ax)) / l < 0.0012 and (px - ax) * (bx - ax) + (py - ay) * (by - ay) > 0 and l < 0.3):
+                    del o[i]
+                    continue
+            i += 1
+        # a crossing right beside a corner: one of them is enough
+        q = [o[0]]
+        for x in o[1:]:
+            if x[1] != q[-1][1] and math.dist((x[0][0], fwd(x[0][1])), (q[-1][0][0], fwd(q[-1][0][1]))) < 0.006:
+                if x[1]:
+                    continue
+                q[-1] = x
+            else:
+                q.append(x)
+        return [x[0] for x in q]
     for pts, closed in lines:
-        add(pts, closed)
+        add(align(pts, closed) if name in 'wg' and not lo else pts, closed)
     a = np.array([P[i] for i, _ in E])
     d = np.array([P[j] for _, j in E]) - a
     dd = np.maximum((d * d).sum(1), 1e-12)
@@ -242,15 +283,15 @@ def mesh_sheet(M, sh, name, outline, us, vs, lines, classify, join, lo=False, ke
         for iv, v in enumerate(vs):
             if not inside(outline, u, v):
                 continue
-            hv = min([abs(vs[k] - v) for k in (iv - 1, iv + 1) if 0 <= k < len(vs)])
-            w = np.array([u, v]) - a
+            hv = min([abs(fwd(vs[k]) - fwd(v)) for k in (iv - 1, iv + 1) if 0 <= k < len(vs)])
+            w = np.array([u, fwd(v)]) - a
             t = np.clip((w * d).sum(1) / dd, 0, 1)[:, None]
             if np.sqrt(((w - d * t) ** 2).sum(1)).min() > keep * min(hu, hv):
-                P.append((u, v))
+                P.append((u, fwd(v)))
     if os.environ.get('CDT'):
         print('CDT', name, lo, len(P), len(E), flush=True)
     vo, eo, fo = delaunay_2d_cdt([Vector(p) for p in P], E, [], 0, 1e-5)[:3]
-    vo = [(p.x, p.y) for p in vo]
+    vo = [(p.x, inv(p.y)) for p in vo]
     tri = []
     for f in fo:
         c = [sum(vo[i][k] for i in f) / len(f) for k in (0, 1)]
@@ -813,7 +854,7 @@ def build_shell(M, S, lo):
     sc = 0.05 if not lo else 0.16  # how finely outlines are drawn
     lines, cls = [], []  # the wrap's outlines, and (outline, what's in it), first match wins
     def region(poly, q, ls=lines, cs=cls, step=None):
-        ls.append((dense(poly, step or sc, True), True))
+        ls.append((list(poly) if ls is lines else dense(poly, step or sc, True), True))
         cs.append((poly, q))
     lift = (lambda x: 0.0) if lo else (lambda x: x)
 
@@ -953,6 +994,8 @@ def build_shell(M, S, lo):
             pz = P[0]
             region(B.W2(rounded([(-0.27, pz - 0.095), (0.27, pz - 0.095), (0.24, pz + 0.1), (-0.24, pz + 0.1)], 0.03, 3), True), Cls(P[1], 'paint' if P[1] == 'trunk' or not S.get('bumper_m') else S['bumper_m'], -0.012, wall='paint'))
 
+    for P, part, m_ in st.get('patches') or []:  # a patch of another colour (outline: place on the length, height)
+        region(B.WY([(y_of(S, a), z) for a, z in P]), Cls(part, m_, lift(0.0), gap=False))
     for P, part in st.get('vents') or []:  # air intakes / outlets on the flanks: outlines given as (place on the length, height)
         W_ = B.WY([(y_of(S, a), z) for a, z in P])
         region(W_ if lo else rounded(W_, 0.03, 3), Cls(part, 'trim', lift(-0.045)))
@@ -1000,7 +1043,7 @@ def build_shell(M, S, lo):
             region(B.WY([(yh + math.cos(a) * 0.062, zh + math.sin(a) * 0.026) for a in [2 * math.pi * k / 14 for k in range(14)]]), Cls(part, dm, -0.014, wall=dm), step=1)
             hz.append((yh, zh, part))
     for y0, y1, part, poly in DR:
-        lines.append((dense(poly, 0.12 if not lo else 0.4, True), True))
+        lines.append((list(poly), True))
         cls.append((poly, ('low', part, dm)))
     # ---- bumpers
     sAF, sAR = B.s_of_y(yaf - Ra) + 0.03, B.s_of_y(yar + Ra) - 0.03
@@ -1243,7 +1286,10 @@ def build_shell(M, S, lo):
         xb = B.edge((yb0 + yb1) / 2) - 0.012
         while B.xo(yb1) < xb + 0.02 and yb1 > L / 2 - 0.2:
             yb1 -= 0.005
-        bp = rounded([(-xb, yb0), (xb, yb0), (xb, yb1), (-xb, yb1)], 0.03, 2)
+        B.bedx = lambda y: min(xb, B.edge(y) - 0.012, B.xo(y) - 0.02)
+        rail = [(B.bedx(y), y) for y in np.linspace(yb0, yb1, 14)]
+        rail = [p for i, p in enumerate(rail) if i in (0, 13) or abs(rail[i - 1][0] - 2 * p[0] + rail[i + 1][0]) > 1e-3]
+        bp = rounded(rail + [(-x, y) for x, y in rail[::-1]], [0.03] + [0] * (len(rail) - 2) + [0.03] * 2 + [0] * (len(rail) - 2) + [0.03], 2)
         treg(bp, Hole(0.06, 'trim'))
         B.bed = (xb, yb0, yb1)
     h0, h1 = S['hood']
@@ -1405,6 +1451,124 @@ def plate(M, S, B, front):
     rbox(M, c - N * 0.004, (0.322, 0.168, 0.014), R, 'trim', P[1], seg=(4, 2), e=0.18)
     vs = [M.vert(c + N * 0.0045 + R[0] * a * 0.1525 + R[1] * b * 0.076) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     M.face(vs, 'plate', P[1], [(0.5 * (0.5 + 0.5 * a), 0.25 * (0.5 + 0.5 * b)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+
+
+def nose(B, z, x=0.0, rear=False):
+    """y of the body's front (or back) at a height and a place across it"""
+    s = B.s_of_x(abs(x), rear)
+    if rear:
+        s = B.ST - s
+    lo_, hi_ = B.V0[0] + 1e-3, B.V0[-1]
+    return B.wpos(s, clamp(B.v_of(s, z), lo_, hi_)).y
+
+
+def girdle(M, B, x1, z, sec, mat, part, rear=False, n=11, sm=True):
+    """a bar round the nose or tail that follows its curve: sec = its outline as (out from the body, height), x1 = half its width"""
+    em, ky = Emit(M), object()
+    R = []
+    for i in range(n):
+        x = x1 * math.sin(math.pi / 2 * i / (n - 1))
+        s = B.s_of_x(x, rear)
+        s = B.ST - s if rear else s
+        p, nn = B.wrap.at(s, clamp(B.v_of(s, z), B.V0[0] + 0.02, B.V0[-1] - 0.05))
+        h = Vector((nn.x, nn.y, 0)).normalized()
+        if i == 0:
+            p, h = Vector((0, p.y, p.z)), Vector((0, 1 if rear else -1, 0))
+        R.append([(Vector((p.x, p.y, 0)) + h * o + Vector((0, 0, zz)), h) for o, zz in sec])
+    m = len(sec)
+    def nrm(i, k):
+        a, b = sec[k], sec[(k + 1) % m]
+        l = math.hypot(b[0] - a[0], b[1] - a[1]) or 1
+        # the outline runs anticlockwise seen with "out" to the right and up
+        return (R[i][k][1] * ((b[1] - a[1]) / l) + Vector((0, 0, -(b[0] - a[0]) / l))).normalized()
+    for i in range(n - 1):
+        for k in range(m):
+            j = (k + 1) % m
+            em.face([((ky, i, k, 0), R[i][k][0], nrm(i, k)), ((ky, i + 1, k, 0), R[i + 1][k][0], nrm(i + 1, k)), ((ky, i + 1, k, 1), R[i + 1][j][0], nrm(i + 1, k)), ((ky, i, k, 1), R[i][j][0], nrm(i, k))], mat, part)
+    t = (R[-1][0][0] - R[-2][0][0]).normalized()
+    em.face([((ky, 'e', k), R[-1][k][0], t) for k in range(m)], mat, part)
+    return R
+
+
+def sec_box(o0, o1, z0, z1, b=0.02):
+    """a girdle section: a box with its two outer corners cut"""
+    return [(o0, z0), (o1 - b, z0), (o1, z0 + b), (o1, z1 - b), (o1 - b, z1), (o0, z1)]
+
+
+def fin(M, B, S, t0, t1, x0, h, w, mat, part):
+    """a tail fin: a sharp ridge rising out of the rear wing towards the tail; h: heights at places along it, x0: in from the edge"""
+    em, ky = Emit(M), object()
+    n, rows = 12, []
+    for i in range(n + 1):
+        u = i / n
+        y = lerp(y_of(S, t0), y_of(S, t1), u)
+        xc = B.edge(y) - x0
+        hh = h * smooth(0, 1, u) ** 0.8
+        q = []
+        for dx, k in ((-w, 0), (-w * 0.35, 0.45), (-0.012, 0.95), (0.0, 1.0), (0.012, 0.95), (w * 0.35, 0.5), (w, 0)):
+            p = B.top.at(xc + dx, y)[0]
+            q.append(p + Vector((0, 0, hh * k - (0.004 if k == 0 else 0))))
+        rows.append(q)
+    def N(i, k):
+        a, b = rows[max(0, i - 1)][k], rows[min(n, i + 1)][k]
+        c, d = rows[i][max(0, k - 1)], rows[i][min(6, k + 1)]
+        v = (d - c).cross(b - a)
+        v = v if v.z >= 0 else -v
+        return v.normalized() if v.length > 1e-9 else Vector((0, 0, 1))
+    for i in range(n):
+        for k in range(6):
+            em.face([((ky, a, b), rows[a][b], N(a, b)) for a, b in ((i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1))], mat, part)
+    em.face([((ky, 'e', k), p, Vector((0, 1, 0))) for k, p in enumerate(rows[-1])], mat, part)
+    return rows[-1]
+
+
+def strip(M, S, z, w, mat, t0=0.0, t1=1.0, hi=0.007, z1=None):
+    """a moulding along the flank between two places on the length, cut at the doors' gaps and round the wheel arches"""
+    B, z1 = S['_B'], z if z1 is None else z1
+    Ra = S['r'] + S.get('arch_gap', 0.055) + 0.05 + S.get('lip', 0) * 0.7
+    cuts = [(t0, t1, 'body')]
+    for i, (d0, d1) in enumerate(S['doors']):
+        out = []
+        for a, b, p in cuts:
+            if p != 'body' or d1 <= a or d0 >= b:
+                out.append((a, b, p))
+                continue
+            out += [(a, d0, 'body')] * (d0 > a) + [(max(a, d0), min(b, d1), 'doorL' + ('2' if i else ''))] + [(d1, b, 'body')] * (b > d1)
+        cuts = out
+    for a, b, p in cuts:
+        y0, y1 = y_of(S, a) + 0.007, y_of(S, b) - 0.007
+        L_, run = [], []
+        for k in range(41):
+            y = lerp(y0, y1, k / 40)
+            zz = lerp(z, z1, (t_of(S, y) - t0) / (t1 - t0))
+            if any(math.hypot(y - y_of(S, ta), zz - S['r']) < Ra for ta in axles(S)):
+                L_.append(run)
+                run = []
+            else:
+                run.append((y, zz))
+        for run in L_ + [run]:
+            if len(run) > 2 and run[-1][0] - run[0][0] > 0.04:
+                q = run[::4] + ([run[-1]] if (len(run) - 1) % 4 else [])
+                ribbon(M, B.wrap, B.WY(q), w, hi, -0.003, mat, p, both=False)
+
+
+def girt(M, S, t0, t1, out, z0, z1, mat, part='body', b=0.012):
+    """a side skirt or a running board: a bar along the sills"""
+    B = S['_B']
+    y0, y1 = y_of(S, t0), y_of(S, t1)
+    zc = (z0 + z1) / 2
+    x = lambda y: B.wpos(B.s_of_y(y), clamp(B.v_of(B.s_of_y(y), zc), B.V0[0], B.V0[4])).x
+    n, rows = 8, []
+    for k in range(n + 1):
+        y = lerp(y0, y1, k / n)
+        e = 0.35 if k in (0, n) else 1
+        rows.append([M.vert((x(y) + o * (e if o > 0 else 1), y, z)) for o, z in ((-0.06, z0), (out - b, z0), (out, z0 + b), (out, z1 - b), (out - b, z1), (-0.06, z1))])
+    for a, c in zip(rows, rows[1:]):
+        for k in range(6):
+            k2 = (k + 1) % 6
+            M.face([a[k], c[k], c[k2], a[k2]], mat, part)
+    M.face(rows[0], mat, part)
+    M.face(rows[-1][::-1], mat, part)
 
 
 def swell(M, B, x1, y0, y1, h, mat, part, x0=0.0, front='trim', nose=0.0):

@@ -1646,6 +1646,22 @@ def taxi_sign(M, S, Sf, lo):
     M.face([pts[1, -1, 1], pts[1, 1, 1], pts[-1, 1, 1], pts[-1, -1, 1]], 'decal', 'details', [(0.98, 0.98)] * 4)
 
 
+def push_bar(M, S, lo, w=0.32, z0=0.3, z1=0.8):
+    if lo:
+        return
+    B = S['_B']
+    f = lambda z: nose(B, z, w)
+    for sx in M.sides():
+        tube(M, [(w, f(z0 + 0.05) + 0.06, z0), (w, f(z0 + 0.1) - 0.05, z0 + 0.04), (w, min(f(z0 + 0.1), f(z1 - 0.1)) - 0.075, lerp(z0, z1, 0.5)), (w, f(z1 - 0.1) - 0.05, z1 - 0.07), (w, f(z1 - 0.1) - 0.012, z1)], 0.026, 8, 'trim', 'bumpF')
+        rbox(M, (w, f(z0 + 0.05) - 0.02, z0 + 0.07), (0.06, 0.1, 0.1), RF, 'trim', 'bumpF', seg=(3, 2), e=0.3)
+    yF = min(nose(B, z0 + 0.1, w), nose(B, z1 - 0.1, w), nose(B, lerp(z0, z1, 0.4))) - 0.07
+    for k in (0.3, 0.68):
+        rbox(M, (0, yF, lerp(z0, z1, k)), (w * 2.3, 0.07, 0.045), RF, 'trim', 'bumpF', seg=(6, 2), e=0.35)
+    for sx in (1, -1):
+        rbox(M, (sx * w * 0.55, yF - 0.01, lerp(z0, z1, 0.49)), (0.13, 0.05, 0.03), RF, 'trim', 'bumpF', seg=(3, 2), e=0.3)
+        box(M, (sx * w * 0.55, yF - 0.026, lerp(z0, z1, 0.49)), (0.11, 0.03, 0.006), RF, 'lamp_tail' if sx > 0 else 'lamp_head', 'bumpF')
+
+
 def police_kit(M, S, Sf, lo):
     C = S['cabin']
     t = (C['r1'] + C['r2']) / 2 - 0.03
@@ -1664,14 +1680,7 @@ def police_kit(M, S, Sf, lo):
     for sx, nm in ((1, 'lamp_tail'), (-1, 'lamp_head')):
         rbox(M, (sx * 0.33, y, z + 0.09), (0.56, 0.075, 0.27), Rf, nm, 'details', seg=(6, 2), e=0.3)
     rbox(M, (0, y, z + 0.09), (0.1, 0.07, 0.25), Rf, 'chrome', 'details', seg=(2, 2), e=0.4)
-    # push bar
-    yF = y_end(S, 0) - 0.06
-    for sx in (1, -1):
-        tube(M, [(sx * 0.32, yF + 0.12, 0.3), (sx * 0.32, yF - 0.02, 0.34), (sx * 0.32, yF - 0.04, 0.74), (sx * 0.32, yF + 0.04, 0.8)], 0.028, 6, 'trim', 'bumpF')
-    box(M, (0, yF - 0.03, 0.62), (0.75, 0.06, 0.05), Rf, 'trim', 'bumpF')
-    box(M, (0, yF - 0.03, 0.44), (0.75, 0.06, 0.05), Rf, 'trim', 'bumpF')
-    for sx in (1, -1):
-        box(M, (sx * 0.2, yF - 0.07, 0.54), (0.1, 0.02, 0.05), Rf, 'lamp_tail' if sx > 0 else 'lamp_head', 'bumpF')
+    push_bar(M, S, lo, 0.32, 0.3, 0.8)
     # A-pillar spotlight (driver side)
     tA = C['a'] + (C['r1'] - C['a']) * 0.3
     p = place(Sf, (0.95 + 0.5, y_of(S, tA), curve(S['belt'], tA) + 0.12), (-1, 0, 0))
@@ -1724,13 +1733,22 @@ def pickup_bed(M, S, Sf, lo):
     B = S['_B']
     xb, y0, y1 = B.bed
     zf = S.get('bed_floor', 0.9)
-    zt = lambda y: B.H(xb, y) - 0.004
+    zt = lambda y: B.H(B.bedx(y), y) - 0.004
     xi, xg = xb + 0.004, B.X[B.iside[1]] * 0.84
+    def wx(y, z):
+        """the wall: straight down from the rail, but never out through the flank"""
+        s = B.s_of_y(y)
+        return min(B.bedx(y) + 0.004, B.wpos(s, B.v_of(s, min(z, B.knots(s)[5][8]))).x - 0.03)
+    def wall(ys, dz=()):
+        for a, b in zip(ys, ys[1:]):
+            R = [[(wx(y, z), y, z) for z in (zf, lerp(zf, zt(y), 0.33), lerp(zf, zt(y), 0.66))] + [(B.bedx(y) + 0.004, y, zt(y))] for y in (a, b)]
+            for k in range(3):
+                F([R[0][k + 1], R[1][k + 1], R[1][k], R[0][k]])
     F = lambda pts, part='body', m='trim': M.face([M.vert(p) for p in pts], m, part)
     if lo:
         F([(xi, y0, zf), (-xi, y0, zf), (-xi, y1, zf), (xi, y1, zf)])
         for sx in M.sides():
-            F([(xi, y0, zf), (xi, y1, zf), (xi, y1, zt(y1)), (xi, y0, zt(y0))][::-1])
+            wall([lerp(y0, y1, k / 4) for k in range(5)])
         F([(xi, y0, zt(y0)), (-xi, y0, zt(y0)), (-xi, y0, zf), (xi, y0, zf)][::-1])
         F([(xg, y1, zf), (-xg, y1, zf), (-xg, y1, zt(y1)), (xg, y1, zt(y1))][::-1], 'trunk')
         return
@@ -1744,13 +1762,21 @@ def pickup_bed(M, S, Sf, lo):
             w = b - a
             xs += [(a, 0), (a + w * 0.3, 0), (a + w * 0.38, 0.012), (a + w * 0.92, 0.012)]
         xs.append((xi, 0))
-        for (a, za), (b, zb) in zip(xs, xs[1:]):
-            F([(a, y0, zf + za), (b, y0, zf + zb), (b, y1, zf + zb), (a, y1, zf + za)])
+        yf = [lerp(y0, y1, k / 12) for k in range(13)]
+        if all(wx(y, zf) > xi - 0.005 for y in yf):
+            yf = [y0, y1]
+        for c, d in zip(yf, yf[1:]):
+            lc, ld = wx(c, zf), wx(d, zf)
+            for (a, za), (b, zb) in zip(xs, xs[1:]):
+                if a < max(lc, ld):
+                    F([(min(a, lc), c, zf + za), (min(b, lc), c, zf + zb), (min(b, ld), d, zf + zb), (min(a, ld), d, zf + za)])
+        wall([lerp(y0, y1, k / 12) for k in range(13)])
         ys = [lerp(y0, y1, k / 6) for k in range(7)]
         for a, b in zip(ys, ys[1:]):
-            F([(xi, a, zt(a)), (xi, b, zt(b)), (xi, b, zf), (xi, a, zf)])
             for k in (0.45,):  # a pressed line along the wall
                 h = lambda y: lerp(zf, zt(y), k)
+                if min(wx(a, h(a)), wx(b, h(b))) < xi - 0.004:
+                    continue
                 F([(xi - 0.012, a, h(a) - 0.03), (xi - 0.012, a, h(a) + 0.03), (xi - 0.012, b, h(b) + 0.03), (xi - 0.012, b, h(b) - 0.03)][::-1])
                 F([(xi - 0.012, a, h(a) + 0.03), (xi, a, h(a) + 0.045), (xi, b, h(b) + 0.045), (xi - 0.012, b, h(b) + 0.03)][::-1])
                 F([(xi, a, h(a) - 0.045), (xi - 0.012, a, h(a) - 0.03), (xi - 0.012, b, h(b) - 0.03), (xi, b, h(b) - 0.045)][::-1])
@@ -1763,7 +1789,8 @@ def pickup_bed(M, S, Sf, lo):
                 F([(xi - w, a, za), (xi - w, b, zb), (xi, b, zb), (xi, a, za)][::-1])
             F([(xi - w, a, z) for a, z in ring])
     zz = zt(y0)
-    F([(xi, y0, zz), (-xi, y0, zz), (-xi, y0, zf), (xi, y0, zf)][::-1])
+    xf_, xm = wx(y0, zf), min(wx(y0, lerp(zf, zz, k)) for k in (0.33, 0.66))
+    F([(B.bedx(y0) + 0.004, y0, zz), (-B.bedx(y0) - 0.004, y0, zz), (-xm, y0, lerp(zf, zz, 0.5)), (-xf_, y0, zf), (xf_, y0, zf), (xm, y0, lerp(zf, zz, 0.5))][::-1])
     for x in (-0.45, 0, 0.45):
         slab(M, x - 0.12, x + 0.12, y0 + 0.001, y0 + 0.012, zf + 0.06, zz - 0.07, 'trim', 'body', r=0.004)
     # tailgate inner face (moves with the tailgate)

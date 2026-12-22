@@ -88,25 +88,19 @@ def light_bar(M, S, lo, t=None, wide=1.25):
     rbox(M, (0, y, z + 0.09), (0.1, 0.07, 0.25), Rf, 'chrome', 'details', seg=(2, 2), e=0.4)
 
 
-def push_bar(M, S, lo, w=0.32, z0=0.3, z1=0.8):
-    if lo:
-        return
-    yF = y_end(S, 0) - 0.06
-    for sx in (1, -1):
-        tube(M, [(sx * w, yF + 0.12, z0), (sx * w, yF - 0.02, z0 + 0.04), (sx * w, yF - 0.04, z1 - 0.06), (sx * w, yF + 0.04, z1)], 0.028, 6, 'trim', 'bumpF')
-    box(M, (0, yF - 0.03, lerp(z0, z1, 0.65)), (w * 2.3, 0.06, 0.05), RF, 'trim', 'bumpF')
-    box(M, (0, yF - 0.03, lerp(z0, z1, 0.3)), (w * 2.3, 0.06, 0.05), RF, 'trim', 'bumpF')
-    for sx in (1, -1):
-        box(M, (sx * w * 0.6, yF - 0.07, lerp(z0, z1, 0.48)), (0.1, 0.02, 0.05), RF, 'lamp_tail' if sx > 0 else 'lamp_head', 'bumpF')
-
-
 def spare_tire(M, c, r, w, lo, part='trunk'):
     """a spare wheel standing on its tread face to the rear (c = centre, facing +y)"""
-    n = 8 if lo else 16
-    c = V3(c)
-    lathe_y(M, [(-w / 2, r * 0.62), (-w / 2, r * 0.95), (-w / 2 + 0.03, r), (w / 2 - 0.03, r), (w / 2, r * 0.95), (w / 2, r * 0.62)], n, 'tire', part, c)
-    ring = [M.vert(c + V3((math.cos(2 * math.pi * k / n) * r * 0.62, w / 2, math.sin(2 * math.pi * k / n) * r * 0.62))) for k in range(n)]
-    disk(M, ring, c + V3((0, w / 2 + 0.02, 0)), 'rim', part, flip=True)
+    n = 12 if lo else 32
+    ri = r * 0.6
+    spin(M, c, (0, 1, 0), [(-w / 2, ri), (-w / 2, r * 0.92), (-w / 2 + 0.03, r * 0.985), (-w / 2 + 0.05, r), (w / 2 - 0.05, r), (w / 2 - 0.03, r * 0.985), (w / 2, r * 0.9), (w / 2 - 0.004, ri * 1.04), (w / 2 - 0.02, ri)], n, ['tire'] * 8, part)
+    if lo:
+        spin(M, c, (0, 1, 0), [(w / 2 - 0.02, ri), (w / 2 - 0.02, 0)], n, ['rim'], part)
+        return
+    spin(M, c, (0, 1, 0), [(w / 2 - 0.02, ri), (w / 2 - 0.012, ri * 0.94), (w / 2 - 0.05, ri * 0.88), (w / 2 - 0.06, ri * 0.4), (w / 2 - 0.025, ri * 0.32), (w / 2 - 0.02, 0)], n, ['rim', 'rim', 'trim', 'rim', 'rim'], part)
+    for k in range(6):
+        a = 2 * math.pi * k / 6
+        d, t = V3((math.cos(a), 0, math.sin(a))), V3((-math.sin(a), 0, math.cos(a)))
+        rbox(M, V3(c) + V3((0, w / 2 - 0.042, 0)) + d * ri * 0.62, (ri * 0.26, 0.03, ri * 0.66), (t, V3((0, 1, 0)), t.cross(V3((0, 1, 0)))), 'rim', part, seg=(3, 3), e=0.4)
 
 
 def lathe_y(M, prof, n, m, part, c):
@@ -124,7 +118,17 @@ def lathe_y(M, prof, n, m, part, c):
 # ================================================================ lofted cars
 def derive(src, **kw):
     d = dict(SPECS[src] if isinstance(src, str) else src)
+    st = dict(d.get('st') or {})
+    # a lamp / grille outline drawn for the parent goes when this car has lamps or a grille of its own
+    for k, dead in (('head', ('lampF', 'pj0', 'pjd', 'lampr')), ('tail', ('lampR', 'lampRr')), ('grille', ('grilleP', 'badgez')), ('intake', ('intakeP', 'split'))):
+        if k in kw:
+            for q in dead:
+                st.pop(q, None)
+    if 'plan' in kw or 'L' in kw:
+        st.pop('vents', None)
+    st.update(kw.pop('st', None) or {})
     d.update(kw)
+    d['st'] = st
     return d
 
 
@@ -155,7 +159,8 @@ spec('coupe', **base_spec(4.7, 1.83, 1.38, 2.81, 0.92, 0.34, 1.58,
     tail=dict(x0=0.45, x1=0.86, z0=0.78, z1=0.86, wrap=0.6),
     grille=dict(z0=0.44, z1=0.58, w=0.28, bars=3, surround='chrome'), intake=dict(z0=0.26, z1=0.4, w=0.62),
     plateF=(0.4, 'bumpF'), plateR=(0.6, 'bumpR'), exhaust=[(-0.55, 0.04), (0.55, 0.04)],
-    floor=0.22, hip=0.44, seat_t=0.47, rear_t=0.7, recline=20))
+    floor=0.22, hip=0.44, seat_t=0.47, rear_t=0.7, recline=20,
+    st=dict(lampF=[(0.42, 0.575), (0.9, 0.6), (1.24, 0.7), (1.0, 0.705), (0.44, 0.645)], lampR=[(0.42, 0.74), (0.96, 0.76), (1.12, 0.86), (0.42, 0.825)], quarter=0.1)))
 
 # --- station wagon (V90 / Outback class): 4.94 x 1.88 x 1.5 m, wheelbase 2.94 m
 spec('wagon', **derive('sedan', L=4.94, W=1.88, H=1.5, wb=2.94, fo=0.96, r=0.345, track=1.6,
@@ -177,32 +182,24 @@ spec('luxury', **derive('sedan', L=5.26, W=1.92, H=1.5, wb=3.21, fo=0.98, r=0.36
     head=dict(x0=0.4, x1=0.86, z0=0.66, z1=0.74, slant=0.02, wrap=0.4, proj=3, housing='chrome'),
     tail=dict(x0=0.4, x1=0.9, z0=0.84, z1=0.92, wrap=0.55, bar=True),
     grille=dict(z0=0.5, z1=0.68, w=0.34, bars=6, surround='chrome', bar_m='chrome'),
-    exhaust=[(-0.62, 0.04), (0.62, 0.04)], rear_t=0.66, recline=22))
+    exhaust=[(-0.62, 0.04), (0.62, 0.04)], rear_t=0.66, recline=22,
+    st=dict(lampF=[(0.56, 0.63), (1.02, 0.66), (1.26, 0.755), (1.0, 0.765), (0.56, 0.725)], chrome=True, barw=0.012)))
 
 
 def supercar_extra(M, S, Sf, lo):
-    # fixed rear deck spoiler, engine louvres, side intakes, centre-lock look
-    t = 0.965
-    z = curve(S['belt'], t)
-    y = y_of(S, t)
-    box(M, (0, y, z + 0.04), (S['W'] - 0.3, 0.22, 0.025), RU, 'trim', 'trunk')
+    """the rear wing, engine louvres, a splitter and a diffuser"""
+    B = S['_B']
+    y = y_of(S, 0.95)
+    wing(M, S, y + 0.03, B.H(0, y) + 0.2, S['W'] / 2 - 0.1, chord=0.3, lo=lo, h=0.22)
     if lo:
         return
-    for sx in (1, -1):
-        box(M, (sx * (S['W'] / 2 - 0.2), y + 0.02, z + 0.015), (0.02, 0.16, 0.05), RU, 'trim', 'trunk')
-    C = S['cabin']
-    for k in range(6):
-        tt = C['c'] + 0.012 + k * 0.012
-        p = Sf.hit((0, y_of(S, tt), 3), (0, 0, -1))
-        if p:
-            box(M, p[0] + V3((0, 0, 0.005)), (0.7, 0.025, 0.008), RU, 'trim', 'trunk')
-    for sx in (1, -1):
-        t0 = S['doors'][0][1] + 0.005
-        z0 = curve(S['sill'], t0) + 0.12
-        patch(M, Sf, [(sx * 2, y_of(S, t0), z0), (sx * 2, y_of(S, t0 + 0.1), z0 + 0.04), (sx * 2, y_of(S, t0 + 0.08), z0 + 0.3), (sx * 2, y_of(S, t0), z0 + 0.22)],
-              (-sx, 0, 0), 4, 3, 0.004, 'trim', 'body', wall='trim')
-    # front splitter
-    box(M, (0, y_end(S, 0) - 0.02, 0.12), (S['W'] - 0.25, 0.14, 0.02), RU, 'trim', 'bumpF')
+    slats(M, B, S, [0.888, 0.902, 0.916, 0.93], 0.42)
+    z = curve(S['sill'], 0) + 0.004
+    for sx in M.sides():
+        girdle(M, B, B.X.max() * 0.93, z + 0.05, sec_box(-0.1, 0.05, z - 0.02, z - 0.002, 0.007), 'trim', 'bumpF')
+        yt = nose(B, 0.24, 0, True)
+        for x in (0.12, 0.34, 0.56):  # the diffuser's fins
+            M.face([M.vert((x, yt - 0.42, 0.13)), M.vert((x, yt - 0.05, 0.13)), M.vert((x, yt - 0.03, 0.25)), M.vert((x, yt - 0.2, 0.22))], 'trim', 'bumpR')
 
 
 # --- mid-engine supercar (Huracan / Aventador class wedge): 4.62 x 2.0 x 1.14 m, wheelbase 2.7 m
@@ -218,43 +215,32 @@ spec('supercar', **base_spec(4.62, 2.0, 1.14, 2.7, 1.02, 0.35, 1.7,
     tail=dict(x0=0.3, x1=0.9, z0=0.74, z1=0.78, wrap=0.5, bar=True),
     grille=dict(z0=0.2, z1=0.3, w=0.3, bars=1), intake=dict(z0=0.14, z1=0.3, w=0.82),
     plateF=None, plateR=(0.45, 'bumpR'), exhaust=[(-0.12, 0.05), (0.12, 0.05)],
+    st=dict(lampF=[(0.6, 0.45), (1.0, 0.47), (1.42, 0.6), (1.2, 0.6), (0.72, 0.505)], pj0=0.22, pjd=0.15, split=True, grilleP=[(0.2, 0.17), (0.28, 0.2), (0.2, 0.25)],
+            intakeP=[(0.94, 0.16), (0.98, 0.33), (0.62, 0.35), (0.34, 0.2), (0.36, 0.165)], grillS='mesh', ring=False, badgez=0.42, quarter=0.1, scoop=0.05, crease=0.9,
+            lampR=[(0.4, 0.66), (1.0, 0.67), (1.2, 0.77), (0.4, 0.735)], vents=[([(0.585, 0.3), (0.655, 0.38), (0.668, 0.72), (0.6, 0.62)], 'body')]),
     floor=0.15, hip=0.33, seat_x=0.4, recline=28, extra=supercar_extra))
 
 
 def classic_extra(M, S, Sf, lo):
-    """tail fins, chrome side spears, hood ornament, chrome trim around the glass"""
-    hw = S['W'] / 2
-    for sx in (1, -1):
-        # fin: a blade on top of each rear fender rising toward the tail
-        t0, t1 = 0.74, 0.995
-        x = sx * (hw - 0.12)
-        pts = [(t0, 0.0), (0.88, 0.07), (0.97, 0.13), (t1, 0.13), (t1, 0.0)]
-        top = [M.vert((x, y_of(S, t), curve(S['belt'], t) + dz)) for t, dz in pts]
-        bot = [M.vert((x + sx * 0.035, y_of(S, t), curve(S['belt'], t) - 0.01)) for t, dz in pts]
-        inn = [M.vert((x - sx * 0.035, y_of(S, t), curve(S['belt'], t) - 0.01)) for t, dz in pts]
-        for k in range(len(pts) - 1):
-            f = [bot[k], bot[k + 1], top[k + 1], top[k]]
-            M.face(f if sx < 0 else f[::-1], 'paint', 'body')
-            f = [inn[k], inn[k + 1], top[k + 1], top[k]]
-            M.face(f if sx > 0 else f[::-1], 'paint', 'body')
-        if not lo:
-            # a chrome cap and a pointed tail lamp at the end of each fin
-            cyl(M, (x, y_of(S, 0.985), curve(S['belt'], 0.985) + 0.07), (x, y_of(S, 1.0) + 0.03, curve(S['belt'], 1.0) + 0.07), 0.045, 8, 'lamp_tail', 'body', r1=0.03)
-            # side spear: a chrome strip from the front wheel to the fin, with a paint2 inset
-            for (ta, tb, z) in ((0.2, 0.62, 0.0),):
-                zz = lerp(curve(S['sill'], 0.5), curve(S['belt'], 0.5), 0.62)
-                patch(M, Sf, [(sx * 3, y_of(S, ta) if sx > 0 else y_of(S, tb), zz - 0.01), (sx * 3, y_of(S, tb) if sx > 0 else y_of(S, ta), zz - 0.01),
-                              (sx * 3, y_of(S, tb) if sx > 0 else y_of(S, ta), zz + 0.012), (sx * 3, y_of(S, ta) if sx > 0 else y_of(S, tb), zz + 0.012)], (-sx, 0, 0), 12, 1, 0.006, 'chrome', 'body')
-                ya, yb = y_of(S, 0.64), y_of(S, 0.93)
-                cs = [(sx * 3, ya, zz - 0.09), (sx * 3, yb, zz - 0.02), (sx * 3, yb, zz + 0.012), (sx * 3, ya, zz + 0.012)]
-                if sx < 0:
-                    cs = [cs[1], cs[0], cs[3], cs[2]]
-                patch(M, Sf, cs, (-sx, 0, 0), 6, 2, 0.005, 'paint2', 'body')
+    """tail fins with a lamp in each end, chrome side spears, a hood ornament"""
+    B = S['_B']
+    for sx in M.sides():
+        e = fin(M, B, S, 0.66, 0.985, 0.075, 0.15, 0.065, 'paint', 'body')
+        if lo:
+            continue
+        c = V3((e[3].x, e[3].y, e[3].z - 0.085))
+        spin(M, c, (0, 1, 0), [(-0.03, 0.05), (0.02, 0.05), (0.03, 0.044)], 18, ['chrome', 'chrome'], 'body')
+        spin(M, c, (0, 1, 0), [(0.03, 0.044), (0.045, 0.036), (0.062, 0.016), (0.066, 0)], 18, ['lamp_tail'] * 3, 'body')
+        z = lerp(curve(S['sill'], 0.5), curve(S['belt'], 0.5), 0.62)
+        P = lambda pts, m=2: B.WY([(y_of(S, t), h) for t, h in dense(pts, 0.02)])
+        ribbon(M, B.wrap, P([(0.245, z + 0.02), (0.366, z + 0.016)]), 0.02, 0.009, -0.003, 'chrome', 'body', both=False)
+        ribbon(M, B.wrap, P([(0.374, z + 0.016), (0.616, z + 0.008)]), 0.02, 0.009, -0.003, 'chrome', 'doorL', both=False)
+        ribbon(M, B.wrap, P([(0.624, z + 0.008), (0.95, z + 0.09)]), 0.018, 0.009, -0.003, 'chrome', 'body', both=False)
+        ribbon(M, B.wrap, P([(0.624, z - 0.1), (0.95, z + 0.07)]), 0.014, 0.009, -0.003, 'chrome', 'body', both=False)
     if lo:
         return
-    p = Sf.hit((0, y_of(S, 0.06), 3), (0, 0, -1))
-    if p:
-        rbox(M, p[0] + V3((0, 0.02, 0.03)), (0.04, 0.05, 0.16), RU, 'chrome', 'hood', seg=(3, 2), e=0.5)
+    p = B.top.at(0, y_of(S, 0.075))[0]
+    rbox(M, p + V3((0, 0.02, 0.02)), (0.03, 0.045, 0.2), RU, 'chrome', 'hood', seg=(3, 4), e=0.6)
 
 
 # --- 1957 two-door hardtop cruiser (Bel Air class): 5.0 x 1.88 x 1.47 m, wheelbase 2.92 m
@@ -270,22 +256,22 @@ spec('classic', **base_spec(5.0, 1.88, 1.47, 2.92, 0.95, 0.36, 1.5,
     tail=None,
     grille=dict(z0=0.48, z1=0.68, w=0.66, bars=4, surround='chrome', bar_m='chrome'),
     plateF=(0.4, 'bumpF'), plateR=(0.5, 'bumpR'), exhaust=[(-0.5, 0.04)], noantenna=False,
-    floor=0.36, hip=0.6, seat_t=0.47, rear_t=0.68, screen=False, mirror_m='chrome', handle_m='chrome', extra=classic_extra))
+    floor=0.36, hip=0.6, seat_t=0.47, rear_t=0.68, screen=False, mirror_m='chrome', handle_m='chrome', extra=classic_extra,
+    st=dict(patches=[([(0.625, 0.56), (0.94, 0.72), (0.94, 0.735), (0.625, 0.665)], 'body', 'paint2')], humps=False, plateRec=False)))
 
 
 def yacht_extra(M, S, Sf, lo):
-    """opera windows in the vinyl roof, hood ornament, fender skirts look"""
+    """opera windows in the vinyl roof, a hood ornament"""
     if lo:
         return
-    C = S['cabin']
-    for sx in (1, -1):
-        tt = C['r2'] + 0.01
-        p = place(Sf, (sx * 3, y_of(S, tt), C['roof'] - 0.2), (-sx, 0, 0))
-        if p:
-            rbox(M, p[0] + p[1][2] * 0.004, (0.1, 0.17, 0.01), p[1], 'glass', 'cabin', seg=(2, 2), e=0.5)
-    p = Sf.hit((0, y_of(S, 0.05), 3), (0, 0, -1))
-    if p:
-        rbox(M, p[0] + V3((0, 0.02, 0.035)), (0.05, 0.04, 0.09), RU, 'chrome', 'hood', seg=(3, 2), e=0.4)
+    B, C = S['_B'], S['cabin']
+    p = B.top.at(0, y_of(S, 0.045))[0]
+    rbox(M, p + V3((0, 0.0, 0.035)), (0.012, 0.09, 0.05), RU, 'chrome', 'hood', seg=(3, 3), e=0.5)
+    rbox(M, p + V3((0, 0.0, 0.004)), (0.05, 0.016, 0.08), RU, 'chrome', 'hood', seg=(3, 2), e=0.5)
+    for sx in M.sides():
+        u = B.u_at_y(y_of(S, C['r2'] + 0.012), B.gh * 0.55)
+        q = [(u + math.cos(2 * math.pi * k / 20) * 0.075, B.gh * 0.52 + math.sin(2 * math.pi * k / 20) * 0.11) for k in range(20)]
+        ribbon(M, B.green, q, 0.012, 0.006, -0.003, 'chrome', 'cabin', closed=True, both=False)
 
 
 # --- 1975 full-size land yacht (Continental / Caprice class): 5.85 x 2.03 x 1.42 m, wheelbase 3.3 m
@@ -305,32 +291,40 @@ spec('landyacht', **base_spec(5.85, 2.03, 1.42, 3.3, 1.1, 0.37, 1.62,
 
 
 def offroad_extra(M, S, Sf, lo):
-    """spare wheel on the tailgate, tube bumpers, snorkel, roof rack"""
-    yR = y_end(S, 1)
-    spare_tire(M, (0, yR + 0.17, 1.0), 0.39, 0.25, lo)
+    """spare wheel on the tailgate, steel bumpers, a snorkel, a roof rack"""
+    B, C = S['_B'], S['cabin']
+    yR = nose(B, 1.0, 0, True)
+    spare_tire(M, (0, yR + 0.16, 1.0), 0.39, 0.25, lo)
     if lo:
         return
-    box(M, (0, yR + 0.04, 1.0), (0.16, 0.08, 0.16), RB, 'trim', 'trunk')
-    C = S['cabin']
-    # roof rack
-    z = C['roof'] + 0.06
-    ya, yb = y_of(S, C['r1'] + 0.02), y_of(S, C['r2'] - 0.02)
-    for sx in (1, -1):
-        tube(M, [(sx * 0.7, ya, z), (sx * 0.7, yb, z)], 0.018, 5, 'trim', 'cabin')
-        for y in (ya + 0.05, yb - 0.05):
-            tube(M, [(sx * 0.7, y, z), (sx * 0.72, y, C['roof'])], 0.015, 4, 'trim', 'cabin')
-    for k in range(5):
-        y = lerp(ya, yb, k / 4)
-        tube(M, [(0.7, y, z), (-0.7, y, z)], 0.014, 4, 'trim', 'cabin')
-    # snorkel up the right A-pillar
-    tA = C['a'] + 0.02
-    x = -(S['W'] / 2 + 0.03)
-    tube(M, [(x, y_of(S, 0.2), curve(S['belt'], 0.2) - 0.05), (x, y_of(S, tA), curve(S['belt'], tA) + 0.05), (x + 0.03, y_of(S, tA + 0.03), C['roof'] - 0.02)], 0.05, 8, 'trim', 'body')
-    # tube bumper front
-    yF = y_end(S, 0) - 0.08
-    box(M, (0, yF, 0.55), (S['W'] - 0.1, 0.12, 0.12), RF, 'trim', 'bumpF')
-    for sx in (1, -1):
-        box(M, (sx * 0.6, yF - 0.06, 0.62), (0.06, 0.03, 0.05), RF, 'chrome', 'bumpF')
+    rbox(M, (0, yR + 0.02, 1.0), (0.3, 0.3, 0.08), RB, 'trim', 'trunk', seg=(3, 3), e=0.25)
+    zz = lambda x, y: B.roof.at(x, y)[0].z
+    ya, yb = y_of(S, C['r1'] + 0.03), y_of(S, C['r2'] - 0.05)
+    z = max(zz(0, ya), zz(0, (ya + yb) / 2), zz(0, yb)) + 0.055
+    for sx in M.sides():
+        tube(M, [(0.66, ya - 0.05, z + 0.05), (0.66, ya, z), (0.66, yb, z), (0.66, yb + 0.05, z + 0.05)], 0.016, 8, 'trim', 'cabin')
+        tube(M, [(0.66, ya - 0.05, z + 0.05), (0.66, yb + 0.05, z + 0.05)], 0.012, 6, 'trim', 'cabin')
+        for k in range(4):
+            y = lerp(ya + 0.08, yb - 0.08, k / 3)
+            tube(M, [(0.66, y, z + 0.05), (0.66, y, zz(0.68, y) - 0.005)], 0.012, 6, 'trim', 'cabin')
+    for k in range(9):
+        y = lerp(ya, yb, k / 8)
+        rbox(M, (0, y, z), (1.32, 0.05, 0.016), RU, 'trim', 'cabin', seg=(3, 2), e=0.3)
+    # a snorkel up the right-hand pillar
+    p0, p1 = B.wpos(B.s_of_y(y_of(S, 0.2)), B.V0[8]), B.gpos(B.gl[1], 0.0)
+    pt = B.gpos(B.gl[1], B.gh * 0.9)
+    tube(M, [(-p0.x + 0.05, p0.y, p0.z), (-p0.x - 0.03, p0.y + 0.05, p0.z + 0.03), (-p0.x - 0.035, p1.y - 0.09, p1.z + 0.02), (-pt.x - 0.05, pt.y - 0.07, pt.z - 0.05), (-pt.x - 0.05, pt.y - 0.07, pt.z + 0.05)], 0.036, 10, 'trim', 'body')
+    rbox(M, (-pt.x - 0.05, pt.y - 0.09, pt.z + 0.09), (0.09, 0.13, 0.12), RU, 'trim', 'body', seg=(3, 3), e=0.3)
+    # a steel bar bumper with a winch and two lamps
+    zb = 0.6
+    yF = nose(B, zb)
+    for sx in M.sides():
+        girdle(M, B, S['W'] / 2 - 0.12, zb, sec_box(-0.05, 0.1, zb - 0.09, zb + 0.07, 0.035), 'trim', 'bumpF')
+        tube(M, [(0.42, yF - 0.05, zb + 0.06), (0.42, yF - 0.07, zb + 0.2), (0.34, yF - 0.07, zb + 0.27), (0, yF - 0.07, zb + 0.27)], 0.022, 8, 'trim', 'bumpF')
+        spin(M, (0.55, yF - 0.05, zb + 0.13), (0, -1, 0), [(-0.05, 0.03), (-0.03, 0.058), (0.02, 0.06), (0.024, 0.052)], 16, ['trim', 'trim', 'chrome'], 'bumpF')
+        spin(M, (0.55, yF - 0.05, zb + 0.13), (0, -1, 0), [(0.02, 0.054), (0.03, 0.03), (0.032, 0)], 16, ['lamp_head'] * 2, 'bumpF')
+        rbox(M, (0.3, yF - 0.115, zb - 0.02), (0.035, 0.08, 0.05), RF, 'lamp_tail', 'bumpF', seg=(2, 3), e=0.4)
+    rbox(M, (0, yF - 0.1, zb), (0.3, 0.08, 0.02), RF, 'chrome', 'bumpF', seg=(3, 2), e=0.3)
 
 
 # --- off-road 4x4 (Wrangler / Bronco 4-door class): 4.88 x 1.94 x 1.86 m, wheelbase 3.01 m, 33 in tyres
@@ -352,25 +346,32 @@ spec('offroad', **base_spec(4.68, 1.94, 1.86, 3.01, 0.78, 0.42, 1.62,
 
 def lifted_extra(M, S, Sf, lo):
     pickup_bed(M, S, Sf, lo)
-    C = S['cabin']
-    # LED light bar on the roof, roll bar in the bed
-    z = C['roof'] + 0.06
+    B, C = S['_B'], S['cabin']
+    # LED light bar on the roof, a roll bar in the bed
     y = y_of(S, C['r1'] + 0.02)
-    box(M, (0, y, z + 0.03), (1.3, 0.1, 0.08), RF, 'trim', 'cabin')
-    box(M, (0, y - 0.051, z + 0.03), (1.24, 0.01, 0.05), RF, 'lamp_head', 'cabin')
+    z = B.roof.at(0, y)[0].z + 0.075
     if lo:
+        box(M, (0, y, z), (1.24, 0.1, 0.07), RF, 'trim', 'cabin')
         return
-    for sx in (1, -1):
-        tube(M, [(sx * 0.62, y + 0.05, z + 0.03), (sx * 0.72, y + 0.12, C['roof'] - 0.01)], 0.012, 4, 'trim', 'cabin')
-    b0 = S['bed'][0]
-    yb = y_of(S, b0) + 0.25
-    zt = curve(S['belt'], b0 + 0.05)
-    pts = [(0.78, yb, zt), (0.7, yb + 0.05, zt + 0.42), (-0.7, yb + 0.05, zt + 0.42), (-0.78, yb, zt)]
-    tube(M, pts, 0.035, 8, 'trim', 'body')
-    for sx in (1, -1):
-        rbox(M, (sx * 0.4, yb + 0.06, zt + 0.5), (0.22, 0.12, 0.12), RF, 'trim', 'body', seg=(2, 2), e=0.3)
-        disc_patch_flat(M, (sx * 0.4, yb, zt + 0.5), 1, 0.001, 'trim', 'body')
-        box(M, (sx * 0.4, yb - 0.005, zt + 0.5), (0.18, 0.01, 0.09), RF, 'lamp_head', 'body')
+    rbox(M, (0, y, z), (1.24, 0.075, 0.085), RF, 'trim', 'cabin', seg=(6, 3), e=0.25)
+    for k in range(12):
+        x = (k - 5.5) * 0.098
+        box(M, (x, y - 0.043, z), (0.085, 0.05, 0.006), RF, 'lamp_head', 'cabin')
+    xb, y0, y1 = B.bed
+    yb = y0 + 0.22
+    zt = B.H(xb, yb)
+    for sx in M.sides():
+        tube(M, [(0.55, y, z), (0.6, y + 0.03, z - 0.03), (0.62, y + 0.05, B.roof.at(0.62, y + 0.05)[0].z)], 0.012, 6, 'trim', 'cabin')
+        tube(M, [(xb - 0.03, yb + 0.5, zt - 0.02), (xb - 0.06, yb + 0.1, zt + 0.3), (xb - 0.08, yb, zt + 0.36), (xb - 0.13, yb, zt + 0.4), (0, yb, zt + 0.4)], 0.032, 10, 'trim', 'body')
+        tube(M, [(xb - 0.035, yb, zt - 0.02), (xb - 0.08, yb, zt + 0.35)], 0.03, 10, 'trim', 'body')
+        rbox(M, (xb - 0.035, yb + 0.25, zt + 0.004), (0.09, 0.7, 0.03), RU, 'trim', 'body', seg=(2, 4), e=0.3)
+        for x in (0.2, 0.52):
+            spin(M, (x, yb - 0.02, zt + 0.49), (0, -1, 0), [(-0.06, 0.03), (-0.035, 0.066), (0.02, 0.07), (0.026, 0.06)], 16, ['trim', 'trim', 'chrome'], 'body')
+            spin(M, (x, yb - 0.02, zt + 0.49), (0, -1, 0), [(0.022, 0.062), (0.034, 0.034), (0.037, 0)], 16, ['lamp_head'] * 2, 'body')
+    # a skid plate
+    yF = nose(B, curve(S['sill'], 0) + 0.06)
+    for sx in M.sides():
+        M.face([M.vert(p) for p in ((0, yF + 0.02, 0.6), (0.36, yF + 0.03, 0.6), (0.3, yF + 0.34, 0.46), (0, yF + 0.34, 0.46))], 'chrome', 'bumpF')
 
 
 # --- lifted desert-runner pickup (Raptor class): 5.9 x 2.2 x 2.12 m, wheelbase 3.7 m, 35 in tyres
@@ -387,15 +388,16 @@ spec('lifted', **derive('pickup', L=5.9, W=2.2, H=2.12, r=0.45, track=1.86,
 
 
 def dually_extra(M, S, Sf, lo):
-    pickup_bed(M, dict(S, W=2.04, plan=[(0, 1), (1, 1)]), Sf, lo)  # a normal-width bed between the dual-wheel fenders
+    pickup_bed(M, S, Sf, lo)
     if lo:
         return
-    # gooseneck hitch ball in the bed, cab clearance lamps, towing mirrors
-    yb = y_of(S, axles(S)[1])
-    cyl(M, (0, yb, S.get('bed_floor', 0.9) - 0.01), (0, yb, S.get('bed_floor', 0.9) + 0.08), 0.035, 8, 'chrome', 'body')  # (its foot under the floor)
-    C = S['cabin']
+    # a gooseneck hitch ball in the bed, cab clearance lamps
+    B = S['_B']
+    yb, zf = y_of(S, axles(S)[1]), S.get('bed_floor', 0.9) + 0.012
+    spin(M, (0, yb, zf), (0, 0, 1), [(-0.03, 0.05), (0.004, 0.05), (0.01, 0.02), (0.035, 0.018), (0.05, 0.034), (0.07, 0.036), (0.09, 0.022), (0.094, 0)], 14, ['chrome'] * 7, 'body')
+    y = y_of(S, S['cabin']['r1']) + 0.05
     for x in (-0.5, -0.25, 0, 0.25, 0.5):
-        box(M, (x, y_of(S, C['r1']) + 0.02, C['roof'] + 0.03), (0.08, 0.04, 0.03), RF, 'lamp_amber', 'cabin')
+        rbox(M, (x, y, B.roof.at(x, y)[0].z + 0.012), (0.1, 0.045, 0.035), RU, 'lamp_amber', 'cabin', seg=(3, 3), e=0.5)
 
 
 # --- heavy-duty dually crew cab (F-350 / Ram 3500 DRW, 8 ft bed): 6.75 x 2.4 x 2.03 m, wheelbase 4.4 m
@@ -448,27 +450,16 @@ spec('sheriff', **derive('suv', L=5.35, W=2.05, H=1.93, wb=3.07, fo=0.98, r=0.4,
 
 
 def hearse_extra(M, S, Sf, lo):
-    """landau bars on the blanked rear quarters, a chrome sill strip"""
+    """landau bars on the blanked rear quarters"""
     if lo:
         return
-    C = S['cabin']
-    for sx in (1, -1):
-        y0, y1 = y_of(S, 0.72), y_of(S, 0.92)
-        z = lerp(curve(S['belt'], 0.82), C['roof'], 0.45)
-        n = 10
-        pts = []
-        for k in range(n + 1):
-            u = k / n
-            y = lerp(y0, y1, u)
-            zz = z + 0.08 * math.sin(u * math.pi * 1.5 + 0.3)
-            p = Sf.hit((sx * 3, y, zz), (-sx, 0, 0))
-            if p:
-                pts.append(tuple(p[0] + p[1] * 0.02))
-        if len(pts) > 2:
-            tube(M, pts, 0.016, 6, 'chrome', 'cabin')
-        p = place(Sf, (sx * 3, y_of(S, 0.705), z + 0.02), (-sx, 0, 0))
-        if p:
-            disc_patch_flat(M, tuple(p[0] + p[1][2] * 0.01), sx, 0.05, 'chrome', 'cabin')
+    B = S['_B']
+    for sx in M.sides():
+        u0, u1, v = B.u_at_y(y_of(S, 0.735), B.gh * 0.45), B.u_at_y(y_of(S, 0.915), B.gh * 0.45), B.gh * 0.45
+        P = [(lerp(u0, u1, k / 20), v + 0.075 * math.sin(k / 20 * math.pi * 2)) for k in range(21)]
+        ribbon(M, B.green, P, 0.022, 0.014, -0.003, 'chrome', 'cabin', both=False, taper=True)
+        p, n = B.green.at((u0 + u1) / 2, v)
+        spin(M, p, n, [(0.0, 0.05), (0.016, 0.048), (0.02, 0.036), (0.02, 0)], 18, ['chrome'] * 3, 'cabin', both=False)
 
 
 # --- funeral coach (a long-roof conversion of the luxury sedan): 6.1 x 2.0 x 1.62 m, wheelbase 3.95 m
