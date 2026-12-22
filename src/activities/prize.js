@@ -5,7 +5,7 @@
 // Personal bests per activity sit in tat-act-best (feet, pounds, pins, strokes...).
 import { STORY, skey } from '../story/mode.js';
 
-export const DAY_CAP = { fish: 1500, golf: 1200, bowl: 1000, trap: 1000, pull: 1200, jump: 1000, drivein: 0 };
+export const DAY_CAP = { fish: 1500, golf: 1200, bowl: 1000, trap: 1000, pull: 1200, jump: 1000, drivein: 0, arcade: 800, minigolf: 1000, axe: 800 };
 const KEY = () => skey('tat-act-pay'), BEST = () => skey('tat-act-best');
 // the Central (UTC-6) date, the same day the dailies use
 export const dayKey = (ms = Date.now()) => new Date(ms - 6 * 3600e3).toISOString().slice(0, 10);

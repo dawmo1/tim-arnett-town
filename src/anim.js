@@ -24,12 +24,14 @@ LIST.push('carTake'); // story: Flynn takes something through the driver's windo
 // car), vehicle entries by type, the melee dodge / counter / takedown (posed as held actions: people/pose.js actPose)
 for (const p of ['fall', 'fallS', 'fallC']) for (let i = 0; i < 16; i++) LIST.push(p + i);
 LIST.push('carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'dodgeL', 'dodgeR', 'dodgeB', 'counter', 'takedown', 'takenDown');
+// the arcade, mini golf and axe throwing (src/activities/stage.js drives k by hand: pose())
+LIST.push('putt', 'skee', 'hoop', 'axethrow', 'mallet', 'joystick', 'claw');
 const STATE = new Set(STATES);
 export const isState = (n) => STATE.has(n);
 const CODE = new Map(LIST.map((n, i) => [n, i]));
 export const codeOf = (n) => CODE.get(n) || 0;
 // props held during an action (character.js PROP_AT)
-const PROPS = { give: 'cash', eat: 'hotdog', pool: 'cue', darts: 'dart', table: 'cards', phone: 'phone', call: 'phone', game: 'pad' };
+const PROPS = { give: 'cash', eat: 'hotdog', pool: 'cue', darts: 'dart', table: 'cards', phone: 'phone', call: 'phone', game: 'pad', putt: 'putter', mallet: 'mallet' };
 
 let cur = null; // { n, t, dur, loop, side, lock, onDone, next }
 const queue = [];
@@ -40,6 +42,11 @@ export function play(n, dur, o = {}) {
   return api;
 }
 const api = { then(n, dur, o = {}) { queue.push({ n, t: 0, dur, side: o.side || 1, loop: !!o.loop, lock: o.lock !== false, onDone: o.onDone, prop: o.prop }); return api; } };
+// an action whose progress a minigame sets itself (a swing held back, a throw let go): pose(name, 0..1) every frame, stop(name) after
+export function pose(n, k = 0, prop) {
+  if (cur?.n !== n || !cur.fixed) { queue.length = 0; cur = { n, t: 0, dur: 1, side: 1, loop: false, lock: true, fixed: true }; }
+  cur.t = k; cur.prop = prop;
+}
 export function stop(n) { if (!n || cur?.n === n) { cur = null; queue.length = 0; } }
 export const playing = (n) => !!cur && (!n || cur.n === n);
 // true while an action holds the player in place
@@ -50,6 +57,7 @@ let last = null; // the pose state from the last update
 // advance; returns { n, k, side } for st.act, or null
 export function update(dt) {
   if (!cur) { last = null; return null; }
+  if (cur.fixed) { last = { n: cur.n, k: cur.t, side: 1, prop: cur.prop }; return last; }
   cur.t += dt;
   let k = cur.t / cur.dur;
   if (k >= 1) {

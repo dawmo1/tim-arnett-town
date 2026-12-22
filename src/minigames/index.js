@@ -8,6 +8,9 @@ const slots = () => import('./slots.js'), blackjack = () => import('./blackjack.
   darts = () => import('./darts.js'), pool = () => import('./pool.js'), wheel = () => import('./wheel.js'), poker = () => import('./poker.js');
 // the activities (src/activities/*: Phase 10, ACT-21): played free, prizes paid by the activity itself
 const fishing = () => import('./fishing.js'), golf = () => import('./golf.js'), bowling = () => import('./bowling.js'), trap = () => import('./trap.js');
+// played on the real machines, course and lanes (src/activities/fun.js): world = no panel over the picture
+const skee = () => import('./skeeball.js'), hoops = () => import('./hoops.js'), whack = () => import('./whack.js'), claw = () => import('./claw.js'), cabinet = () => import('./cabinet.js'),
+  minigolf = () => import('./minigolf.js'), axes = () => import('./axes.js');
 
 const GAMES = {
   // bets: the steps the bet goes through (the first and last are the table limits)
@@ -23,6 +26,13 @@ const GAMES = {
   golf: { load: golf, title: 'Golf', sub: 'Duck Creek Golf Course', bets: [0], free: true },
   bowling: { load: bowling, title: 'Bowling', sub: 'Highland Park Bowl', bets: [0], free: true },
   trap: { load: trap, title: 'Trap Shooting', sub: "Bi-State Sportsman's Club · Colona", bets: [0], free: true },
+  skee: { load: skee, title: 'Alley Roll', sub: 'Arcade', bets: [0], free: true },
+  hoops: { load: hoops, title: 'Levee Hoops', sub: 'Arcade', bets: [0], free: true },
+  whack: { load: whack, title: 'Whack-A-Carp', sub: 'Arcade', bets: [0], free: true },
+  claw: { load: claw, title: 'Catfish Claw', sub: 'Arcade', bets: [0], free: true },
+  cabinet: { load: cabinet, title: 'Arcade', sub: 'Arcade', bets: [0], free: true },
+  minigolf: { load: minigolf, title: 'Mini Golf', sub: "Li'l Mississippi Golf", bets: [0], free: true },
+  axes: { load: axes, title: 'Axe Throwing', sub: 'Brady Street Axe Co.', bets: [0, 25, 50, 100, 250] },
 };
 
 let cur = null, opening = null; // { kind, leave }; opening: { cancelled } while a game's module is on its way

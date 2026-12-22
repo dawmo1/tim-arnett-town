@@ -79,6 +79,8 @@ const ACT = {
   door: [['R', { f: 0.5, u: 1.1, s: -0.16 }, (k) => bell(k, 0.25, 1.15)]],
   eat: [['R', 'mouth', (k) => 0.85 * Math.max(0, Math.sin(k * Math.PI * 4)) ** 2]],
   table: [['L', { f: 0.44, u: 0.86, s: 0.18 }, () => 0.9], ['R', { f: 0.46, u: 0.86, s: -0.16 }, () => 0.9]], // chips on the felt
+  joystick: [['L', { f: 0.36, u: 1.0, s: 0.2 }, () => 0.95], ['R', { f: 0.38, u: 0.98, s: -0.15 }, () => 0.95]], // a cabinet's stick and buttons
+  claw: [['R', { f: 0.42, u: 0.95, s: -0.1 }, () => 0.95]],
   call: [['L', 'ear', () => 1]],
   face: [['L', 'face', () => 0.9], ['R', 'face', () => 0.9]], // hands to a hurt face
 };

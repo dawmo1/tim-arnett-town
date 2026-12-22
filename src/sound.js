@@ -167,7 +167,7 @@ export function setAudioRoom(R, streetY = 0) { R ||= null; if (R !== aRoom) { aR
 // with (a tiled hall or a concrete vault rings, a home's carpets and curtains don't). The impulse is decaying noise made
 // here, no files; outdoors nothing is connected, so it costs nothing there.
 // kind -> [seconds, brightness (low-pass Hz), level]
-const VERB = { home: [0.35, 2600, 0.12], casino: [0.8, 3800, 0.16], bar: [0.45, 2800, 0.14], hall: [1.5, 4200, 0.26], bowl: [1.1, 4200, 0.22], heistvault: [1.7, 3000, 0.34], biz: [0.9, 3400, 0.22], modshop: [1.0, 3800, 0.24], safehouse: [0.5, 2600, 0.16], gbc: [0.7, 3200, 0.18] };
+const VERB = { home: [0.35, 2600, 0.12], casino: [0.8, 3800, 0.16], bar: [0.45, 2800, 0.14], hall: [1.5, 4200, 0.26], bowl: [1.1, 4200, 0.22], arcade: [0.8, 3800, 0.18], axe: [0.8, 3200, 0.18], heistvault: [1.7, 3000, 0.34], biz: [0.9, 3400, 0.22], modshop: [1.0, 3800, 0.24], safehouse: [0.5, 2600, 0.16], gbc: [0.7, 3200, 0.18] };
 let verb = null, verbKey = '';
 function setVerb(R) {
   if (!ac || !master) { verbKey = ''; return; }
