@@ -89,7 +89,7 @@ function* build(f) {
     const pp = data.at(Int16Array, c.pp), pg = data.at(Uint8Array, c.pg), n = pp.length / 5;
     if (n) {
       const P = new Float32Array(n * 3), U = new Float32Array(n * 2), K = new Uint8Array(n * 4), C = new Uint8Array(n * 4).fill(255);
-      for (let i = 0; i < n; i++) { const a = i * 5; P[i * 3] = pp[a] / 80 + c.x; P[i * 3 + 1] = pp[a + 1] / 100 + 0.05; P[i * 3 + 2] = pp[a + 2] / 80 + c.z; U[i * 2] = pp[a + 3] / 10; U[i * 2 + 1] = pp[a + 4] / 10 + 1400; for (let k = 0; k < 4; k++) K[i * 4 + k] = pg[a + k]; const v = pg[a + 4]; C[i * 4] = v; C[i * 4 + 1] = v * 0.985; C[i * 4 + 2] = v * 0.94; }
+      for (let i = 0; i < n; i++) { const a = i * 5; P[i * 3] = pp[a] / 80 + c.x; P[i * 3 + 1] = pp[a + 1] / 100 + 0.05; P[i * 3 + 2] = pp[a + 2] / 80 + c.z; U[i * 2] = pp[a + 3] / 10; U[i * 2 + 1] = pp[a + 4] / 10 + 1400; for (let k = 0; k < 4; k++) K[i * 4 + k] = pg[a + k]; let v = pg[a + 4]; if (pg[a] % 32 === 1) { const X = P[i * 3], Z = P[i * 3 + 2]; v *= 0.7 + 0.05 * Math.sin(X * 0.031 + Math.sin(Z * 0.021) * 2) + 0.04 * Math.sin(Z * 0.047 - X * 0.017); } /* (old, traffic-worn concrete, not fresh white) */ C[i * 4] = v; C[i * 4 + 1] = v * 0.985; C[i * 4 + 2] = v * 0.94; }
       const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(P, 3)); q.setAttribute('normal', up(n)); q.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); q.setAttribute('uv', new THREE.BufferAttribute(U, 2)); q.setAttribute('gk', new THREE.BufferAttribute(K, 4));
       q.setIndex(new THREE.BufferAttribute(data.at(n > 65535 ? Uint32Array : Uint16Array, c.pi), 1)); q.computeBoundingSphere(); flat(q, M.road, 'runway');
     }

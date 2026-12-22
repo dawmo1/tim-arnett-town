@@ -9,9 +9,11 @@ import * as terminal from './terminal.js';
 import * as security from './security.js';
 import * as audio from './audio.js';
 import * as tickets from './tickets.js';
+import { sky } from '../daynight.js';
 import { warmPlaneMats, setPlaneQuality } from './planes3d.js';
 
 let C = null;
+const paved = (p) => { const d = Math.max(0, Math.hypot(Math.max(0, Math.abs(p.x - 5930) - 330), Math.max(0, Math.abs(p.z - 7760) - 260)) - 40); return Math.max(0, 1 - d / 420); }; // how much of what's round you is apron
 export function initAirport(ctx) { C = ctx; field.initField(ctx.scene); traffic.initTraffic(ctx); service.initService(ctx); ground.initGround(ctx); terminal.initTerminal(ctx); security.initSecurity(ctx); tickets.initTickets(ctx); audio.initAudio(ctx); }
 export const warmMats = () => [...field.warmMats(), ...warmPlaneMats(), ...ground.warmMats(), ...terminal.warmMats(), ...security.warmMats()];
 export const warmObjects = () => [field.warmLights(), service.warmMesh()];
@@ -22,6 +24,7 @@ export function updateAirport(dt) {
   if (!C) return;
   tickets.tick(dt); const c = C.camera, p = c.position, t = C.now() / 1000, night = C.night();
   field.updateField(p.x, p.y, p.z, t, Math.max(night, C.murk()), C.height(), c.fov, c.far);
+  sky.paved = Math.max(paved(p), Math.max(0, 1 - Math.hypot(p.x - 5760, p.z - 8890) / 420));
   if (!field.fieldReady()) return;
   traffic.updateTraffic(dt, t, c, night); service.updateService(dt, t, c); ground.updateGround(dt, t, c, night); terminal.updateTerminal(dt, t, c, night); security.updateSecurity(dt, c); audio.updateAudio(dt);
 }

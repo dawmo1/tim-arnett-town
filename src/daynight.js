@@ -253,7 +253,7 @@ export function updateDayNight(dt, nowMs, cam) {
   if (U.night) { U.night.value = sky.night; U.moonDir.value.copy(sky.sunDir); if (sky.night <= 0.5) U.moonDir.value.set(-sky.sunDir.x, 0.35, sky.sunDir.z); } // (the moon hangs where its light comes from)
   R.hemi.intensity = 0.55 - 0.08 * sky.day + 0.53 * sky.day * (1 - 0.3 * sky.cloud) + sky.cloud * 0.1 + sky.flash * 3; // (a bit less flat fill than before by day: shade reads as shade; nights as before)
   R.hemi.color.copy(C(0xffffff).lerp(C(0x8ea2e0), sky.night));
-  R.hemi.groundColor.copy(C(0x99bb99).lerp(C(0x2a3550), sky.night));
+  R.hemi.groundColor.copy(C(0x99bb99).lerp(C(0x7f7a72), sky.paved || 0).lerp(C(0x2a3550), sky.night)); // (paved: concrete all round, the airport, so the light coming up isn't green: src/airport)
   if (sky.room) { R.hemi.intensity = 0.8; R.hemi.color.setHex(0xfff2e0); R.hemi.groundColor.setHex(0x6a5d50); R.sun.intensity *= 0.15; }
   if (pmrem) { const want = sky.room ? roomEnv() : envRT ? envRT.texture : R.scene.environment; if (want && R.scene.environment !== want) R.scene.environment = want; }
 
