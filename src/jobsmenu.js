@@ -1,6 +1,6 @@
 import { fmtDist } from './util.js';
 // The interaction menu's (I, src/imenu.js) Jobs section (Phase 8, online only): co-op jobs you can join or are in,
-// your race (start / leave) and the races to join, today's daily objectives, and a shortcut into the Jobs app.
+// your race (start / leave) and the races to join, today's daily objectives, and a shortcut into the Jobs site.
 import { addSection, close } from './imenu.js';
 import { net } from './net.js';
 import * as jobnet from './jobnet.js';
@@ -17,7 +17,7 @@ const app = (t) => { close(); import('./web/sites/jobs.js').then((m) => m.jobsTa
 function items() {
   const out = [];
   for (const j of jobnet.openJobs().slice(0, 6)) {
-    if (j.mine) out.push({ label: `Your job: ${j.l}`, right: `${j.m}/4`, sub: 'Invite people from the Jobs app', act: () => app('jobs') });
+    if (j.mine) out.push({ label: `Your job: ${j.l}`, right: `${j.m}/4`, sub: 'Invite people from the Jobs site', act: () => app('jobs') });
     else if (j.joined) out.push({ label: `Leave ${j.n}'s job`, sub: j.l, act: () => { jobnet.leave(); return 'keep'; } });
     else out.push({ label: `Join: ${j.l}`, sub: `${j.n} · ${km(j.d)}${j.why ? ` · ${j.why}` : ''}`, dim: !!j.why, act: () => { if (j.why) return 'keep'; say(jobnet.join(j.id), `Joined ${j.n}'s job`); close(); } });
   }
@@ -28,7 +28,7 @@ function items() {
   } else if (!cur) for (const r of L.filter((x) => x.st === 0).slice(0, 4)) out.push({ label: `Race: ${r.nm}`, sub: `${r.n} · ${r.fee ? '$' + r.fee.toLocaleString('en-US') + ' entry' : 'free'} · ${km(r.d)}`, act: () => { say(races.join(r.id), `Joined ${r.nm}`); close(); } });
   const st = dailies.status();
   if (st.loaded) out.push({ label: 'Daily objectives', right: `${st.list.filter((o) => o.paid).length}/${st.list.length}`, items: () => st.list.map((o) => ({ label: o.text, right: o.paid ? 'PAID' : `${Math.floor(Math.min(o.n, o.target))}/${o.target}`, dim: o.paid, act: () => 'keep' })) });
-  out.push({ label: 'Open the Jobs app', sub: 'Co-op jobs, races, dailies, boards', act: () => app('jobs') });
+  out.push({ label: 'Open the Jobs site', sub: 'Co-op jobs, races, dailies, boards', act: () => app('jobs') });
   out.push({ label: 'Make a race', act: () => app('races') });
   return out;
 }

@@ -1,7 +1,9 @@
 // The phone, GTA V-style in play but drawn like an iPhone (Dain, 2026-12-14): Up arrow raises it (bottom-right) while the
 // game keeps running. Arrows move, Enter picks, Backspace / Esc go back (Down on the dock puts it away). Mouse works too.
-// Apps: Contacts (mechanic, taxi, 911, Arnett Auto, funny locals), Messages (people text you and react to what you do),
-// Internet (parody Davenport sites). Other systems can send texts with phone.text(from, msg).
+// The home screen holds what only the phone does (Contacts, Messages, Alerts, Map, Taxi, Mechanic, 911, Passive) plus the
+// Crew app and Instasnap; everything else that is a website (Bank, Business, Jobs, Goals, BargeX...) lives on the Internet
+// and only gets an icon here if the player adds one from the browser's bar (src/web/pins.js; Dain 2026-12-22). Two rows of
+// widgets on top: time, place and weather, then money and the next goal, each opening its site. Other systems can send texts with phone.text(from, msg).
 // Story mode (Dain, 2026-12-14): no funny locals (no contacts, random texts or reaction texts); story characters still text.
 import { STORY, plain, unkeep, skey } from './story/mode.js'; // (story mode's plain names: the avatar letters follow them)
 import * as ui from './ui.js';
@@ -10,7 +12,12 @@ import * as W from './world.js';
 import { eco, spend } from './economy.js';
 import { wanted } from './wanted.js';
 import { drunk } from './drunk.js';
-import { clockText as clock24 } from './daynight.js';
+import { clockText as clock24, sky } from './daynight.js';
+import { KIND as WX, temp } from './weathertext.js';
+import { net } from './net.js';
+import * as ladder from './ladder.js';
+import * as pins from './web/pins.js';
+import { pending, pendingAll } from './web/pending.js';
 // the phone tells 12-hour time (Dain, 2026-12-14): "10:14 PM" on texts and the news, "10:14" in the status bar and widget
 const clockText = () => { const [h, m] = clock24().split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 const clockShort = () => clockText().replace(/ [AP]M$/, '');
@@ -372,16 +379,16 @@ function emergency(kind) {
   return { cop: 'Dispatch: Police are on the way.', amb: 'Dispatch: An ambulance is on the way.', fire: 'Dispatch: A fire truck is on the way.' }[kind];
 }
 const CONTACTS = () => [
-  { name: 'Arnett Auto', menu: garageMenu },
-  { name: 'Mechanic', answer: mechanic },
-  { name: 'Dynasty Ate', menu: agentMenu },
-  { name: 'Quad City Cab', answer: taxi },
-  { name: '911 Emergency', menu: () => push(nineOneOne) },
-  ...EXTRA.map((c) => ({ name: c.name, menu: () => c.menu(push, note, render) })),
-  ...(STORY ? [] : NAMES.map((n) => ({ name: n, answer: () => pick(CHARS[n].calls) }))), // (story mode: no joke locals, Dain 2026-12-14)
+  { name: 'Mechanic', answer: mechanic, sec: 'Services', sub: 'Brings your car to you', ic: 'wrench' },
+  { name: 'Arnett Auto', menu: garageMenu, sec: 'Services', sub: 'Pick a car from your garage', ic: 'car' },
+  { name: 'Quad City Cab', answer: taxi, sec: 'Services', sub: 'A ride to your waypoint', ic: 'taxi' },
+  { name: '911 Emergency', menu: () => push(nineOneOne), sec: 'Services', sub: 'Police, ambulance, fire', ic: 'sos' },
+  { name: 'Dynasty Ate', menu: agentMenu, sec: 'Business', sub: 'Your places: travel or GPS', ic: 'house' },
+  ...EXTRA.map((c) => ({ name: c.name, menu: () => c.menu(push, note, render), sec: 'Business', sub: c.sub })),
+  ...(STORY ? [] : NAMES.map((n) => ({ name: n, answer: () => pick(CHARS[n].calls), sec: 'People' }))), // (story mode: no joke locals, Dain 2026-12-14)
 ];
 function contacts() {
-  return { title: 'Contacts', color: '#3b8a4a', rows: CONTACTS().map((c) => ({ label: c.name, av: c.name, act: () => (c.menu ? c.menu() : dial(c.name, c.answer)) })) };
+  return { title: 'Contacts', color: '#3b8a4a', rows: CONTACTS().map((c) => ({ label: c.name, sub: c.sub, sec: c.sec, av: c.ic ? null : c.name, ic: c.ic ? [c.ic, ROWBG[c.ic]] : null, act: () => (c.menu ? c.menu() : dial(c.name, c.answer)) })) };
 }
 // Passive mode (Phase 4): players can't hurt you and you can't hurt them (src/passive.js does the work)
 function passiveApp() {
@@ -389,14 +396,14 @@ function passiveApp() {
   if (!P) return { title: 'Passive Mode', color: '#2a7fc9', rows: [{ label: 'Not available' }] };
   const on = P.isOn(), left = P.offIn(), why = on ? '' : P.blocked();
   return { title: 'Passive Mode', color: '#2a7fc9', rows: [
-    { label: on ? (left ? `Ending in ${left} s` : 'Passive mode is ON') : 'Passive mode is OFF', sub: on ? (left ? 'Tap to keep it on' : 'Tap to switch it off (takes a few seconds)') : why || 'Tap to switch it on', right: on ? 'ON' : 'OFF', act: () => { P.toggle(); render(); } },
-    { label: 'What it does', sub: 'Other players can\'t hurt you and you can\'t hurt them: guns, fists, fire, explosions or cars. The police and townspeople still can. Others see a dove on your name tag.', wrap: true },
-    { label: 'When you can\'t', sub: 'Not while wanted, in a fight, during a heist, with a contract on you, or for 30 s after you attack someone.', wrap: true },
+    { label: 'Passive mode', sub: on ? (left ? `Ending in ${left} s. Press again to keep it on` : 'On. Takes a few seconds to end') : why || 'Off', wrap: true, sw: on, act: () => { P.toggle(); render(); } },
+    { label: 'What it does', sec: 'About', sub: 'Other players can\'t hurt you and you can\'t hurt them: guns, fists, fire, explosions or cars. The police and townspeople still can. Others see a dove on your name tag.', wrap: true },
+    { label: 'When you can\'t', sec: 'About', sub: 'Not while wanted, in a fight, during a heist, with a contract on you, or for 30 s after you attack someone.', wrap: true },
   ] };
 }
 function nineOneOne() {
-  const row = (label, kind) => ({ label, act: () => dial('Dispatch', () => emergency(kind)) });
-  return { title: '911', color: '#d23c30', rows: [row('Police', 'cop'), row('Ambulance', 'amb'), row('Fire', 'fire')] };
+  const row = (label, kind, sub, ic) => ({ label, sub, ic: [ic, ROWBG[ic]], act: () => dial('Dispatch', () => emergency(kind)) });
+  return { title: '911', color: '#d23c30', rows: [row('Police', 'cop', 'Send a patrol car here', 'badge'), row('Ambulance', 'amb', 'Patches you up for $50', 'sos'), row('Fire', 'fire', 'Send a fire truck here', 'flame')] };
 }
 
 // ---------- the notification centre (src/notify.js) ----------
@@ -408,12 +415,14 @@ function alertsApp() {
 }
 function alertsList(seen) {
   const L = notify.all();
-  if (!L.length) return { title: 'Notifications', color: '#1c1c1e', rows: [{ label: 'Nothing yet', sub: 'Texts, payouts, crew news, stock alerts, contracts and tows land here', wrap: true }] };
-  return { title: 'Notifications', color: '#1c1c1e', rows: [
-    { label: 'Clear all', cls: 'newMsg', act: () => { notify.clear(); render(); } },
-    ...L.map((n) => ({ label: n.title, sub: n.sub || undefined, right: (n.t > seen ? '● ' : '') + notify.ago(n.t), wrap: true, cls: 'alrt' + (n.t > seen ? ' unread' : ''), act: jumpOf(n) })),
+  if (!L.length) return { title: 'Alerts', color: '#1c1c1e', rows: [], none: ['bell', 'Nothing yet', STORY ? 'Texts and payouts land here' : 'Texts, payouts, crew news, stock alerts, contracts and tows land here'] };
+  const kind = (n) => (n.k === 'text' ? ['chat', '#0a6cff'] : ALERT[n.go] || ALERT[n.k] || ['bell', '#8e8e93']);
+  return { title: 'Alerts', color: '#1c1c1e', rows: [
+    { label: 'Clear all', cls: 'newMsg', noChev: true, act: () => { notify.clear(); stack[stack.length - 1].sel = 0; render(); } },
+    ...L.map((n) => ({ label: n.title, sub: n.sub || undefined, sec: n.t > seen ? 'New' : 'Earlier', ic: kind(n), right: notify.ago(n.t).replace(' ago', ''), wrap: true, cls: 'alrt', act: jumpOf(n) })),
   ] };
 }
+const ALERT = { bank: ['cash', '#1fae4b'], stocks: ['chart', '#0f7a4a'], crews: ['crew', '#b71c1c'], looseends: ['target', '#c62828'], map: ['map', '#2f7de1'], jobs: ['jobs', '#1d5fae'], friends: ['friends', '#2f8f55'], instasnap: ['snap', '#c13584'], money: ['cash', '#1fae4b'] };
 function jumpOf(n) {
   if (n.go === 'thread') return threads.has(n.from) ? () => openThread(n.from) : null;
   if (n.go === 'map') return ctx.openMap ? () => ctx.openMap() : null;
@@ -426,16 +435,16 @@ function jumpOf(n) {
 function messages() {
   const list = [...threads.entries()].filter(([, th]) => th.msgs.length).sort((a, b) => b[1].at - a[1].at);
   // online: text another player (Dain, 2026-12-14: "message players and send them a personal text like GTA 5")
-  const fresh = !STORY && ctx.players ? [{ label: 'New Message', sub: 'Text someone who is online', cls: 'newMsg', act: () => push(pickPlayer) }] : [];
-  if (!list.length) return { title: 'Messages', color: '#1c1c1e', rows: [...fresh, { label: 'No messages yet', sub: 'Texts you get show up here' }] };
+  const fresh = !STORY && ctx.players ? [{ label: 'New message', cls: 'newMsg', ic: ['pen', '#0a84ff'], act: () => push(pickPlayer) }] : [];
+  if (!list.length) return { title: 'Messages', color: '#1c1c1e', rows: fresh, none: ['chat', 'No messages yet', 'Texts you get show up here'] };
   return { title: 'Messages', color: '#1c1c1e', rows: [...fresh, ...list.map(([from, th]) => { const last = th.msgs[th.msgs.length - 1];
-    return { label: from, av: from, sub: th.typing ? 'typing…' : (last.me ? 'You: ' : '') + last.msg, right: th.unread ? '●' : (dayLabel(last.d) === 'Today' ? last.time : dayLabel(last.d).replace(/^\w+, /, '')), cls: 'thr' + (th.unread ? ' unread' : ''), act: () => openThread(from) }; })] };
+    return { label: from, av: from, sec: fresh.length ? 'Recent' : undefined, sub: th.typing ? 'typing…' : (last.me ? 'You: ' : '') + last.msg, dot: th.unread > 0, right: (dayLabel(last.d) === 'Today' ? last.time : dayLabel(last.d).replace(/^\w+, /, '')), cls: 'thr' + (th.unread ? ' unread' : ''), act: () => openThread(from) }; })] };
 }
 // everyone online (but you), by name
 function pickPlayer() {
   const ps = (ctx.players?.() || []).sort((a, b) => a.name.localeCompare(b.name));
-  if (!ps.length) return { title: 'New Message', color: '#1c1c1e', rows: [{ label: 'Nobody else is online', sub: 'Texts reach players who are online now' }] };
-  return { title: 'New Message', color: '#1c1c1e', rows: ps.map((p) => ({ label: p.name, av: p.name, sub: p.where || 'Online', act: () => { stack.pop(); openThread(playerThread(p.uid, p.name).key); } })) };
+  if (!ps.length) return { title: 'New message', color: '#1c1c1e', rows: [], none: ['friends', 'Nobody else is online', 'Everyone who is online shows up here'] };
+  return { title: 'New message', color: '#1c1c1e', rows: ps.map((p) => ({ label: p.name, av: p.name, sub: p.where || 'Online', act: () => { stack.pop(); openThread(playerThread(p.uid, p.name).key); } })) };
 }
 // a conversation (Dain, 2026-12-14: "make the text message thing way better"): bubbles, the time, a typing bubble while
 // they answer, Delivered under yours, and the replies you can send as buttons at the bottom
@@ -461,7 +470,7 @@ export function showSent(to, msg, fail = false, sending = false) {
   if (!threads.has(to)) threads.set(to, { msgs: [], unread: 0 });
   const th = threads.get(to), m = addMsg(threads.get(to), { msg: String(msg), time: clockText(), me: true, fail, sending }); th.replies = null;
   if (!open) { open = true; root.classList.add('on'); }
-  stack.length = 0; call = null; stack.push({ fn: () => ({ home: true }), sel: HOME_SEL }); openThread(to);
+  stack.length = 0; call = null; stack.push(homeScreen()); openThread(to);
   return m; // (change m.fail / m.sending, then refresh())
 }
 // a text Flynn sends without the phone coming up (story: "done. all of it" to Tim)
@@ -470,7 +479,7 @@ export function sent(to, msg) {
   const th = threads.get(to); th.replies = null; addMsg(th, { msg: String(msg), time: clockText(), me: true });
   if (open) render();
 }
-export function reopen(to) { if (!threads.has(to)) return; if (!open) { open = true; root.classList.add('on'); } stack.length = 0; call = null; stack.push({ fn: () => ({ home: true }), sel: HOME_SEL }); openThread(to); }
+export function reopen(to) { if (!threads.has(to)) return; if (!open) { open = true; root.classList.add('on'); } stack.length = 0; call = null; stack.push(homeScreen()); openThread(to); }
 // is that player's thread on the screen right now (a text arriving there is read at once)
 export function viewing(uid) { if (!open) return false; const t = stack[stack.length - 1]; try { const v = t?.fn?.(); return !!(v?.chat && v.th?.uid === uid); } catch { return false; } }
 export function refresh() { saveTexts(); if (open) render(); }
@@ -490,61 +499,61 @@ function pick2(a, e) { return a[(e.time.charCodeAt(4) + e.area.length) % a.lengt
 
 // ---------- home ----------
 // iPhone-style home screen (Dain, 2026-12-14: "match that iphone aesthetic"): a grid of rounded-square icons with labels and
-// a dock of four. The icons are our own simple glyphs on gradients. APPS is in screen order: the grid, then the dock
-// (`dock: true`), so the arrow keys move through them the way they look.
+// a dock of four. The icons are our own simple glyphs on gradients. APPS is the grid (the player's own site icons come
+// after it), DOCK the bottom row.
 const svg = (inner, vb = '0 0 24 24') => `<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
 const ICON = {
   phone: svg('<path fill="#fff" d="M7 3.6c.8-.4 1.7 0 2 .8l1.2 3c.3.7 0 1.5-.6 1.9l-1.3.9c1 2.2 2.6 3.8 4.8 4.8l.9-1.3c.4-.6 1.2-.9 1.9-.6l3 1.2c.8.3 1.2 1.2.8 2l-.9 2c-.5 1-1.6 1.6-2.7 1.3C10.6 18.3 5.7 13.4 4.5 7.9c-.3-1.1.3-2.2 1.3-2.7z"/>'),
   chat: svg('<path fill="rgba(255,255,255,.55)" d="M15.5 8.5c3.3 0 6 2.1 6 4.8 0 1.4-.8 2.7-2 3.5l.6 2.2-2.6-1.3c-.6.2-1.3.3-2 .3-3.3 0-6-2.1-6-4.7s2.7-4.8 6-4.8z"/><path fill="#fff" d="M9.5 3.5c3.9 0 7 2.5 7 5.6s-3.1 5.6-7 5.6c-.8 0-1.6-.1-2.3-.3L3.8 16l.9-3.1C3.3 11.9 2.5 10.6 2.5 9.1c0-3.1 3.1-5.6 7-5.6z"/>'),
   globe: svg('<g fill="none" stroke="#fff" stroke-width="1.7"><circle cx="12" cy="12" r="8.6"/><ellipse cx="12" cy="12" rx="3.7" ry="8.6"/><path d="M3.4 12h17.2M5.2 7.4h13.6M5.2 16.6h13.6"/></g>'),
   cash: svg('<text x="12" y="17.6" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="17" fill="#fff">$</text>'),
-  case: svg('<path fill="none" stroke="#fff" stroke-width="1.8" d="M9 7V5.5c0-.6.4-1 1-1h4c.6 0 1 .4 1 1V7"/><rect x="3.5" y="7" width="17" height="12" rx="2.2" fill="#fff"/><rect x="3.5" y="11.6" width="17" height="1.4" fill="rgba(0,0,0,.35)"/><rect x="10.6" y="10.8" width="2.8" height="3" rx=".6" fill="#7a8796"/>'),
   taxi: svg('<rect x="9.2" y="4" width="5.6" height="2.6" rx=".8" fill="#1d1d1f"/><path fill="#1d1d1f" d="M6.6 8.4c.3-.8 1-1.4 1.9-1.4h7c.9 0 1.6.6 1.9 1.4l1.4 3.6c1 .3 1.7 1.2 1.7 2.3V17c0 .6-.4 1-1 1h-1v1.2c0 .6-.4 1-1 1h-.8c-.6 0-1-.4-1-1V18H8.3v1.2c0 .6-.4 1-1 1h-.8c-.6 0-1-.4-1-1V18h-1c-.6 0-1-.4-1-1v-2.7c0-1.1.7-2 1.7-2.3z"/><path fill="#ffd60a" d="M8 11.6 9 9c.1-.3.4-.5.7-.5h4.6c.3 0 .6.2.7.5l1 2.6z"/><circle cx="7.2" cy="14.6" r="1.2" fill="#ffd60a"/><circle cx="16.8" cy="14.6" r="1.2" fill="#ffd60a"/>'),
   sos: svg('<rect x="9.6" y="4" width="4.8" height="16" rx="1.2" fill="#fff"/><rect x="4" y="9.6" width="16" height="4.8" rx="1.2" fill="#fff"/>'),
   crew: svg('<path fill="#fff" d="M12 2.8 19.5 5.6v5.6c0 4.6-3.1 8.3-7.5 10-4.4-1.7-7.5-5.4-7.5-10V5.6z"/><path fill="#b71c1c" d="M8.4 8.2 12 15.6l3.6-7.4h-2.1L12 11.6l-1.5-3.4z"/>'),
   snap: svg('<rect x="3.6" y="3.6" width="16.8" height="16.8" rx="4.8" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="17.2" cy="6.8" r="1.25" fill="#fff"/>'),
   dove: svg('<path fill="#fff" d="M3 13.6c2.6.2 4.6-.6 6-2.4 1.2-1.6 1.6-3.6 1.4-6 2.4 1.4 3.8 3.4 4.2 6 .8-1.8 2.2-3 4.2-3.4.6-.1 1.2.2 1.4.8l.4 1.2 1.8.6-1.8.8c-.4 2.8-2.2 4.8-5 5.8-1.8.6-3.8.6-5.8.2L6 19.6l.8-3.6C5 15.6 3.8 14.8 3 13.6z"/>'),
-  beat: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="none" stroke="#fff" stroke-width="1.6"/><g fill="#fff"><rect x="6" y="6" width="3" height="3" rx=".6"/><rect x="10.5" y="6" width="3" height="3" rx=".6" opacity=".4"/><rect x="15" y="6" width="3" height="3" rx=".6"/><rect x="6" y="10.5" width="3" height="3" rx=".6" opacity=".4"/><rect x="10.5" y="10.5" width="3" height="3" rx=".6"/><rect x="15" y="10.5" width="3" height="3" rx=".6" opacity=".4"/><rect x="6" y="15" width="3" height="3" rx=".6"/><rect x="10.5" y="15" width="3" height="3" rx=".6" opacity=".4"/><rect x="15" y="15" width="3" height="3" rx=".6"/></g>'),
-  spud: svg('<ellipse cx="12" cy="12" rx="8.6" ry="7.4" fill="#fff"/><path fill="none" stroke="#7b2ff7" stroke-width="1.8" stroke-linecap="round" d="M7.4 10.2c3-1.2 6.4-1.1 9.2.4M8 13c2.6-.9 5.4-.8 7.8.3M8.8 15.6c2-.6 4.1-.5 6 .2"/>'),
-  odds: svg('<circle cx="12" cy="12" r="8.6" fill="none" stroke="#fff" stroke-width="1.8"/><path fill="#fff" d="M12 6.4l2.4 1.8-.9 2.9h-3l-.9-2.9zM6.8 12.6l1.9-1.4 2.2 1.6-.8 2.5-2.2.3zM17.2 12.6l-1.9-1.4-2.2 1.6.8 2.5 2.2.3z"/>'),
   friends: svg('<circle cx="9" cy="8.4" r="3.4" fill="#fff"/><path fill="#fff" d="M2.6 19.2c.4-3.6 3-5.8 6.4-5.8s6 2.2 6.4 5.8z"/><circle cx="16.6" cy="9.2" r="2.7" fill="rgba(255,255,255,.75)"/><path fill="rgba(255,255,255,.75)" d="M16.4 13.4c2.8 0 4.7 1.9 5 5h-4.6c-.2-1.9-1-3.5-2.3-4.6.6-.3 1.2-.4 1.9-.4z"/>'),
-  goal: svg('<path fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" d="M6 21V3.5"/><path fill="#fff" d="M6.9 4h11.6l-2.6 4.2 2.6 4.2H6.9z"/><path fill="rgba(0,0,0,.32)" d="M9.4 4h2.5v2.1H9.4zM14.4 4h2.5v2.1h-2.5zM11.9 6.1h2.5v2.1h-2.5zM9.4 8.2h2.5v2.1H9.4zM14.4 8.2h2.5v2.1h-2.5zM11.9 10.3h2.5v2.1h-2.5z"/>'),
   jobs: svg('<circle cx="8.6" cy="8" r="3" fill="#fff"/><circle cx="15.6" cy="8.6" r="2.6" fill="rgba(255,255,255,.75)"/><path fill="#fff" d="M3 19c0-3.3 2.5-5.6 5.6-5.6s5.6 2.3 5.6 5.6z"/><path fill="rgba(255,255,255,.75)" d="M14.6 19c0-1.9-.7-3.6-1.9-4.7.9-.5 1.9-.8 2.9-.8 2.8 0 5 2.1 5 5.5z"/>'),
-  bank: svg('<path fill="#fff" d="M12 2.8 21 7.4v1.8H3V7.4z"/><rect x="5" y="10.4" width="2.4" height="7" fill="#fff"/><rect x="10.8" y="10.4" width="2.4" height="7" fill="#fff"/><rect x="16.6" y="10.4" width="2.4" height="7" fill="#fff"/><rect x="3" y="18.4" width="18" height="2.4" rx=".6" fill="#fff"/>'),
   chart: svg('<path fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3.5 17.5 9 11.6l3.6 3.4 7.6-8.6"/><path fill="#fff" d="M15.4 5.6h5.4V11z"/><path fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.4" d="M3.5 20.5h17"/>'),
   map: svg('<path fill="rgba(255,255,255,.55)" d="M3 6.2 8.6 4l6.8 2.4L21 4.2v13.6L15.4 20l-6.8-2.4L3 19.8z"/><path fill="#fff" d="M8.6 4v13.6L3 19.8V6.2zM21 4.2v13.6L15.4 20V6.4z"/><path fill="#e5484d" d="M12 7.2a3 3 0 0 1 3 3c0 2.2-3 5.4-3 5.4s-3-3.2-3-5.4a3 3 0 0 1 3-3z"/><circle cx="12" cy="10.2" r="1.1" fill="#fff"/>'),
-  wx: svg('<circle cx="9" cy="9" r="4.2" fill="#ffd84a"/><path fill="#fff" d="M8.2 19.4a4 4 0 0 1-.4-8 5.4 5.4 0 0 1 10.4 1.2 3.5 3.5 0 0 1-.6 6.8z"/>'),
   bell: svg('<path fill="#fff" d="M12 3.2c3.3 0 5.6 2.5 5.6 5.8v3.6l1.7 3c.3.6-.1 1.3-.8 1.3H5.5c-.7 0-1.1-.7-.8-1.3l1.7-3V9c0-3.3 2.3-5.8 5.6-5.8z"/><path fill="#fff" d="M9.6 18.6h4.8a2.4 2.4 0 0 1-4.8 0z"/>'),
+  car: svg('<path fill="#fff" d="M6.4 6.9c.3-.9 1.1-1.5 2.1-1.5h7c1 0 1.8.6 2.1 1.5l1.3 3.8c1.1.3 1.9 1.3 1.9 2.4v3.6c0 .6-.4 1-1 1h-.9v1.1c0 .7-.5 1.2-1.2 1.2h-.9c-.7 0-1.2-.5-1.2-1.2v-1.1H8.4v1.1c0 .7-.5 1.2-1.2 1.2h-.9c-.7 0-1.2-.5-1.2-1.2v-1.1h-.9c-.6 0-1-.4-1-1v-3.6c0-1.1.8-2.1 1.9-2.4z"/><path fill="rgba(0,0,0,.45)" d="m7.6 10.5 1-3c.1-.3.4-.5.7-.5h5.4c.3 0 .6.2.7.5l1 3z"/><circle cx="7" cy="13.8" r="1.2" fill="rgba(0,0,0,.4)"/><circle cx="17" cy="13.8" r="1.2" fill="rgba(0,0,0,.4)"/>'),
+  house: svg('<path fill="#fff" d="M12 3.4 21 11h-2.4v8.2c0 .6-.4 1-1 1h-3.8v-5.4h-3.6v5.4H6.4c-.6 0-1-.4-1-1V11H3z"/>'),
+  badge: svg('<path fill="#fff" d="m12 2.6 2.2 2 3-.3.6 2.9 2.6 1.5-1.2 2.8 1.2 2.7-2.6 1.6-.6 2.9-3-.3-2.2 2-2.2-2-3 .3-.6-2.9-2.6-1.6 1.2-2.7-1.2-2.8 2.6-1.5.6-2.9 3 .3z"/><path fill="rgba(0,0,0,.4)" d="m12 7.6 1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z"/>'),
+  flame: svg('<path fill="#fff" d="M12.6 2.6c.5 3.2-1.3 4.6-2.8 6.3-1 1.1-1.3 2-1.2 3-1-.5-1.5-1.5-1.5-2.7-1.7 1.6-2.5 3.5-2.5 5.4 0 4 3.3 6.8 7.4 6.800s7.4-2.8 7.4-6.900c0-5-4.1-6.3-6.8-11.900z"/><path fill="rgba(0,0,0,.3)" d="M12.2 12.6c.3 1.7-2.4 2.5-2.4 4.7 0 1.4 1 2.3 2.3 2.3s2.3-.9 2.3-2.300c0-1.8-1.6-2.5-2.2-4.700z"/>'),
+  target: svg('<g fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="6.6"/><path d="M12 2.8v4M12 17.2v4M2.8 12h4M17.2 12h4"/></g><circle cx="12" cy="12" r="1.6" fill="#fff"/>'),
+  pen: svg('<path fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M12.5 5H6.7A1.9 1.9 0 0 0 4.8 6.9v10.4a1.9 1.9 0 0 0 1.9 1.9h10.4a1.9 1.9 0 0 0 1.9-1.9v-5.8"/><path fill="#fff" d="M17.6 3.7a1.5 1.5 0 0 1 2.1 0l.6.6a1.5 1.5 0 0 1 0 2.1l-7.3 7.3-3.3.6.6-3.300z"/>'),
   wrench: svg('<g fill="none" stroke="#fff" stroke-linecap="round"><path stroke-width="3.4" d="M12.4 11.6 5.6 18.4"/><path stroke-width="3" d="M19 8.6A4.1 4.1 0 1 1 15.4 5"/></g>'),
 };
 const APPS = [
-  { name: 'Business', icon: 'case', bg: 'linear-gradient(160deg, #5f6f82, #2c3540)', act: () => web.openWeb('rookco', null, 'phone') }, // run your businesses (src/web/sites/rookco.js)
+  ...(STORY ? [] : [{ name: 'Crew', icon: 'crew', bg: 'linear-gradient(160deg, #f0524e, #7d1212)', badge: () => pending('crews'), act: () => web.openWeb('crews', null, 'phone') }, // crews, turf and wars (src/web/sites/crews.js; online only)
+    { name: 'Instasnap', icon: 'snap', bg: 'linear-gradient(45deg, #feda75, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5)', act: () => web.openWeb('instasnap', null, 'phone') }]), // the photo feed and camera (src/web/sites/instasnap.js, src/snap.js; online only; Dain 2026-12-22: it stays here)
+  { name: 'Alerts', icon: 'bell', bg: 'linear-gradient(160deg, #ff7a6b, #d6283a)', badge: () => notify.unread(), act: alertsApp }, // the notification centre (src/notify.js)
   { name: 'Taxi', icon: 'taxi', bg: 'linear-gradient(160deg, #ffe45c, #f5b800)', act: () => dial('Quad City Cab', taxi) },
   { name: 'Mechanic', icon: 'wrench', bg: 'linear-gradient(160deg, #ffad5c, #e8661c)', act: () => dial('Mechanic', mechanic) },
   { name: '911', icon: 'sos', bg: 'linear-gradient(160deg, #ff6b61, #d70015)', fn: nineOneOne },
-  ...(STORY ? [] : [{ name: 'Crew', icon: 'crew', bg: 'linear-gradient(160deg, #e53935, #6d0f0f)', act: () => web.openWeb('crews', null, 'phone') }]), // crews, turf and wars (src/web/sites/crews.js; online only)
-  ...(STORY ? [] : [{ name: 'Jobs', icon: 'jobs', bg: 'linear-gradient(160deg, #42a5f5, #0d3c78)', act: () => web.openWeb('jobs', null, 'phone') }]), // co-op jobs, races, dailies, boards (src/web/sites/jobs.js; online only)
-  ...(STORY ? [] : [{ name: 'Goals', icon: 'goal', bg: 'linear-gradient(160deg, #ffc94a, #e07b12)', act: () => web.openWeb('goals', null, 'phone') }]), // the goals ladder (src/web/sites/goals.js, src/ladder.js; online only)
   ...(STORY ? [] : [{ name: 'Passive', icon: 'dove', bg: 'linear-gradient(160deg, #8fd3ff, #2a7fc9)', fn: passiveApp }]), // passive mode (src/passive.js; online only)
-  ...(STORY ? [] : [{ name: 'Trade', icon: 'cash', bg: 'linear-gradient(160deg, #f0b04a, #7a4a10)', act: () => web.openWeb('trade', null, 'phone') }]), // cash and cars with a player next to you (src/web/sites/trade.js; online only)
-  ...(STORY ? [] : [{ name: 'Friends', icon: 'friends', bg: 'linear-gradient(160deg, #5fd889, #1f7a43)', act: () => web.openWeb('friends', null, 'phone') }]), // friends and last online (src/web/sites/friends.js, src/friends.js; online only)
-  // (review UIX-16: money and the map one tap away, not Internet -> a site)
-  { name: 'Bank', icon: 'bank', bg: 'linear-gradient(160deg, #4f8ee0, #1f4e8c)', act: () => web.openWeb('bank', null, 'phone') }, // the bank site (src/web/sites/bank.js)
-  { name: 'BargeX', icon: 'chart', bg: 'linear-gradient(160deg, #2bd17e, #0f2a4a)', act: () => web.openWeb('stocks', null, 'phone') }, // stocks, bonds, crypto (src/web/sites/stocks.js; its own 18+ check in story mode)
-  { name: 'Map', icon: 'map', bg: 'linear-gradient(160deg, #7ad0ff, #2f7de1)', act: () => { close(); ctx.map?.(); } }, // the big map (main.js openPause('map'))
-  { name: 'Weather', icon: 'wx', bg: 'linear-gradient(160deg, #6fb8f5, #1f5fae)', act: () => web.openWeb('weather', null, 'phone') }, // now and the next few hours (src/web/sites/weather.js)
-  { name: 'Alerts', icon: 'bell', bg: 'linear-gradient(160deg, #ff7a6b, #d6283a)', badge: () => notify.unread(), act: alertsApp }, // the notification centre (src/notify.js)
-  ...(STORY ? [] : [{ name: 'Beats', icon: 'beat', bg: 'linear-gradient(160deg, #ffd84a, #6b8f1f)', act: () => web.openWeb('cornloops', null, 'phone') }]), // Cornfield Loops, the beat maker (src/web/sites/cornloops.js; online only)
-  ...(STORY ? [] : [{ name: 'Spudify', icon: 'spud', bg: 'linear-gradient(160deg, #c77dff, #3a0f5c)', act: () => web.openWeb('spudify', null, 'phone') }]), // Spudify, post beats and get $5 a listen (src/web/sites/spudify.js; online only)
-  { name: 'Sportsbook', icon: 'odds', bg: 'linear-gradient(160deg, #ffd23f, #0f2036)', act: () => web.openWeb('bettendorf', null, 'phone') }, // BETtendorf Sportsbook (src/web/sites/bettendorf.js; its own 18+ check in story mode)
-  ...(STORY ? [] : [{ name: 'Instasnap', icon: 'snap', bg: 'linear-gradient(45deg, #feda75, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5)', act: () => web.openWeb('instasnap', null, 'phone') }]), // the photo feed and camera (src/web/sites/instasnap.js, src/snap.js; online only)
-  { name: 'Contacts', icon: 'phone', bg: 'linear-gradient(160deg, #6ce38a, #1fae4b)', fn: contacts, dock: true },
-  { name: 'Messages', icon: 'chat', bg: 'linear-gradient(160deg, #6ac4ff, #0a6cff)', fn: messages, dock: true },
-  { name: 'Internet', icon: 'globe', bg: 'linear-gradient(160deg, #3fd0c9, #136fa8)', act: internet, dock: true },
-  { name: 'Cash Tapp', icon: 'cash', bg: 'linear-gradient(160deg, #4be37c, #0b8f3d)', act: () => web.openWeb('cashtapp', null, 'phone'), dock: true }, // send / request money (src/web/sites/cashtapp.js)
 ];
+const DOCK = [
+  { name: 'Contacts', icon: 'phone', bg: 'linear-gradient(160deg, #6ce38a, #1fae4b)', fn: contacts },
+  { name: 'Messages', icon: 'chat', bg: 'linear-gradient(160deg, #6ac4ff, #0a6cff)', badge: () => [...threads.values()].reduce((n, t) => n + t.unread, 0), fn: messages },
+  { name: 'Internet', icon: 'globe', bg: 'linear-gradient(160deg, #3fd0c9, #136fa8)', badge: pendingAll, act: internet },
+  { name: 'Map', icon: 'map', bg: 'linear-gradient(160deg, #7ad0ff, #2f7de1)', act: () => { close(); ctx.map?.(); } }, // the big map (main.js openPause('map'))
+];
+const ROWBG = { wrench: '#e8661c', car: '#d6433f', taxi: '#f5b800', sos: '#e0261c', house: '#1d6b4a', badge: '#2f5fb8', flame: '#e8661c' }; // (a row's icon tile)
 const COLS = 4;
-const HOME_SEL = APPS.findIndex((a) => a.name === 'Contacts'); // (where the phone opens: the dock's first app)
+const homeScreen = () => ({ fn: () => ({ home: true }), sel: 0, key: 'Contacts' }); // (where the phone opens: the dock's first app)
+// everything you can pick on the home screen, with where it stands: row, col (a widget's is its middle)
+function homeItems() {
+  const go = (id) => () => web.openWeb(id, null, 'phone'), L = [{ key: 'w:now', row: 0, col: 1.5, act: go('weather') }];
+  if (STORY) L.push({ key: 'w:cash', row: 1, col: 1.5, act: go('bank') });
+  else L.push({ key: 'w:cash', row: 1, col: 0.5, act: go('bank') }, { key: 'w:goal', row: 1, col: 2.5, act: go(ladder.next() ? 'goals' : 'jobs') });
+  const grid = [...APPS, ...pins.pins().map((p) => ({ name: p.n, emoji: p.i, bg: p.c, pin: p.id, badge: () => pending(p.id), act: go(p.id) }))];
+  grid.forEach((a, i) => L.push({ ...a, key: a.pin ? 'p:' + a.pin : a.name, row: 2 + Math.floor(i / COLS), col: i % COLS, app: true }));
+  const last = 3 + Math.floor((grid.length - 1) / COLS);
+  DOCK.forEach((a, i) => L.push({ ...a, key: a.name, row: last, col: i, app: true, dock: true }));
+  return L;
+}
 const CHEV = '<svg viewBox="0 0 8 14" width="7" height="12" aria-hidden="true"><path d="M1.5 1.5 6.5 7l-5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const BACK = '<svg viewBox="0 0 12 20" width="11" height="18" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SEND = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 12V2M2.5 6.5 7 2l4.5 4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -556,7 +565,7 @@ const money = (n) => '$' + Math.floor(n || 0).toLocaleString('en-US');
 
 // ---------- DOM ----------
 // iOS look: a thin black bezel with a titanium edge, the island, the status bar, large titles, inset grouped lists, dark mode
-const PH_H = 'min(500px, 68vh)';
+const PH_H = 'min(560px, 74vh)';
 const CSS = `
 #phone { --ios: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro', system-ui, 'Figtree', 'Segoe UI', Roboto, sans-serif; --blue: #0a84ff; --sep: rgba(84,84,88,.6); --cell: #1c1c1e; --lab2: rgba(235,235,245,.6); --lab3: rgba(235,235,245,.3);
   position: absolute; right: max(24px, 4vw); bottom: 18px; width: max(226px, calc(${PH_H} * .5)); height: ${PH_H}; padding: 6px; box-sizing: border-box; background: #050505; border-radius: 42px; box-shadow: 0 0 0 1.5px #5b5d62, 0 0 0 3px #222326, 0 0 0 3.5px #77797e, 0 22px 50px rgba(0,0,0,.6); pointer-events: auto; transform: translateY(calc(100% + 34px)); transition: transform .3s cubic-bezier(.2,.8,.25,1), visibility 0s .3s; font: 400 15px/1.25 var(--ios); letter-spacing: -.1px; text-shadow: none; color: #fff; visibility: hidden; -webkit-font-smoothing: antialiased; }
@@ -579,11 +588,24 @@ const CSS = `
 #phone .lt { margin: 4px 0 0; font: 700 26px/1.12 var(--ios); letter-spacing: .2px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #phone .bd { overflow-y: auto; scrollbar-width: none; padding: 4px 12px 26px; min-height: 0; }
 #phone .bd::-webkit-scrollbar { display: none; }
-#phone .grp { background: var(--cell); border-radius: 11px; overflow: hidden; }
-#phone .row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; text-align: left; border: 0; padding: 7px 12px; background: none; color: #fff; font: 400 15px/1.22 var(--ios); cursor: pointer; }
+#phone .grp { background: var(--cell); border-radius: 13px; overflow: hidden; }
+#phone .sec { margin: 16px 0 6px 12px; font: 600 12.5px/1.2 var(--ios); color: var(--lab2); }
+#phone .bd > .sec:first-child { margin-top: 4px; }
+#phone .row { position: relative; display: flex; align-items: center; gap: 11px; width: 100%; min-height: 46px; text-align: left; border: 0; padding: 7px 12px; background: none; color: #fff; font: 400 15px/1.22 var(--ios); cursor: pointer; }
 #phone .row + .row::before { content: ''; position: absolute; top: 0; left: 12px; right: 0; border-top: .5px solid var(--sep); }
-#phone .row.hasAv + .row.hasAv::before { left: 52px; }
-#phone .row > span:not(.av) { flex: 1; min-width: 0; }
+#phone .row.hasAv + .row.hasAv::before { left: 53px; }
+#phone .row > span:not(.av):not(.ric):not(.sw) { flex: 1; min-width: 0; }
+#phone .ric { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background-image: linear-gradient(180deg, rgba(255,255,255,.2), rgba(0,0,0,.12)); }
+#phone .ric svg { width: 21px; height: 21px; }
+#phone .row .dot { position: absolute; left: 3px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--blue); }
+#phone .row.thr .dot { top: 28px; }
+#phone .sw { flex: none; position: relative; width: 46px; height: 28px; border-radius: 14px; background: #39393d; transition: background .2s; }
+#phone .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,.35); transition: transform .2s cubic-bezier(.2,.8,.25,1); }
+#phone .sw.on { background: #30d158; } #phone .sw.on::after { transform: translateX(18px); }
+#phone .none { display: grid; justify-items: center; gap: 6px; padding: 18% 18px 0; text-align: center; }
+#phone .none i { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: #1c1c1e; }
+#phone .none i svg { width: 32px; height: 32px; opacity: .55; }
+#phone .none b { margin-top: 6px; font: 600 17px/1.2 var(--ios); } #phone .none small { color: var(--lab2); font-size: 13.5px; line-height: 1.35; }
 #phone .row b { display: block; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #phone .row.wrap b { white-space: normal; }
 #phone .row small { display: block; margin-top: 1px; color: var(--lab2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -605,23 +627,40 @@ const CSS = `
 #phone .row.thr b { font-weight: 600; }
 #phone .row.thr small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13px; }
 #phone .row.thr em { color: var(--lab2); font-size: 12.5px; margin-top: 1px; }
-#phone .row.thr.unread em { color: var(--blue); font-size: 11px; }
+#phone .row.thr.unread em { color: var(--blue); }
+#phone .row.thr.unread small { color: rgba(255,255,255,.85); }
+#phone .row.alrt { align-items: flex-start; }
+#phone .row.alrt b { font-weight: 600; font-size: 14px; }
+#phone .row.alrt em { color: var(--lab2); font-size: 12px; margin-top: 2px; }
+#phone .row.alrt .chev { margin-top: 3px; }
 #phone .row.thr .chev { margin-top: 3px; }
 /* the home screen */
 #phone .bd.home { display: flex; flex-direction: column; padding: 6px 14px 22px; overflow: hidden; }
-#phone .wdg { display: grid; gap: 2px; padding: 12px 14px; border-radius: 20px; background: rgba(30,30,40,.32); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.18); }
-#phone .wdg .tm { font: 300 40px/1 var(--ios); letter-spacing: -1px; font-variant-numeric: tabular-nums; }
-#phone .wdg .pl { font: 600 12.5px/1.2 var(--ios); color: rgba(255,255,255,.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#phone .wdg .mo { display: flex; gap: 12px; font: 500 12px/1.2 var(--ios); color: rgba(255,255,255,.7); font-variant-numeric: tabular-nums; }
-#phone .wdg .mo b { color: #fff; font-weight: 600; }
-#phone .apps { display: grid; grid-template-columns: repeat(${COLS}, 1fr); gap: 12px 4px; margin-top: 14px; padding: 4px 2px 10px; flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; scrollbar-width: none; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 6px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 6px, #000 calc(100% - 14px), transparent 100%); }
+#phone .wds { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+#phone .wdg { position: relative; display: grid; align-content: center; gap: 2px; min-width: 0; padding: 10px 12px; border: 0; border-radius: 19px; color: #fff; text-align: left; cursor: pointer; background: rgba(24,24,38,.36); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.2); transition: box-shadow .12s, background .12s; }
+#phone .wdg:hover { background: rgba(24,24,38,.5); }
+#phone .wdg.sel { box-shadow: 0 0 0 2.5px #fff; background: rgba(24,24,38,.55); }
+#phone .wdg.wide { grid-column: 1 / -1; }
+#phone .wdg.now { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 15px 13px; }
+#phone .wdg .w-tm { font: 300 44px/1 var(--ios); letter-spacing: -1.2px; font-variant-numeric: tabular-nums; }
+#phone .wdg .w-pl { grid-column: 1; font: 600 12.5px/1.2 var(--ios); color: rgba(255,255,255,.88); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .wdg .w-wx { grid-column: 2; grid-row: 1 / 3; display: grid; justify-items: end; align-content: center; gap: 3px; }
+#phone .wdg .w-wx .w-deg { font: 400 25px/1 var(--ios); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#phone .wdg .w-wx small, #phone .wdg .w-kk { font: 600 11.5px/1.2 var(--ios); color: rgba(255,255,255,.72); white-space: nowrap; }
+#phone .wdg.sm { min-height: 66px; }
+#phone .wdg .w-ch { font: 700 18px/1.15 var(--ios); letter-spacing: -.3px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .wdg .w-gl { font: 600 12.5px/1.2 var(--ios); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#phone .wdg .w-lo { font: 500 11.5px/1.2 var(--ios); color: rgba(255,255,255,.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+#phone .wdg .w-lo b { color: #fff; font-weight: 600; } #phone .wdg .w-lo.up { color: #7cf29a; }
+#phone .apps { display: grid; grid-template-columns: repeat(${COLS}, 1fr); gap: 13px 4px; margin-top: 12px; padding: 6px 2px 10px; flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; scrollbar-width: none; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 6px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 6px, #000 calc(100% - 14px), transparent 100%); }
 #phone .apps::-webkit-scrollbar { display: none; }
-#phone .wdg { flex: none; }
 #phone .dock { flex: none; display: grid; grid-template-columns: repeat(${COLS}, 1fr); gap: 4px; margin-top: 8px; padding: 9px 8px; border-radius: 26px; background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); }
 #phone .app { position: relative; display: grid; justify-items: center; gap: 5px; min-width: 0; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
-#phone .app .ico { position: relative; display: grid; place-items: center; width: min(46px, 100%); aspect-ratio: 1; border-radius: 23%; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.18), 0 2px 6px rgba(0,0,0,.25); transition: transform .12s, box-shadow .12s; }
+#phone .app .ico { position: relative; display: grid; place-items: center; width: min(50px, 100%); aspect-ratio: 1; border-radius: 24%; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.18), 0 2px 6px rgba(0,0,0,.25); transition: transform .12s, box-shadow .12s; }
+#phone .app .ico { font-size: 24px; line-height: 1; }
+#phone .app .ico.em { background-image: linear-gradient(160deg, rgba(255,255,255,.3), rgba(0,0,0,.25)); }
 #phone .app .ico svg { width: 64%; height: 64%; }
-#phone .app small { max-width: calc(100% + 10px); font: 500 10.5px/1.1 var(--ios); letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px rgba(0,0,0,.45); }
+#phone .app small { max-width: calc(100% + 10px); font: 500 11px/1.2 var(--ios); letter-spacing: -.1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px rgba(0,0,0,.45); }
 #phone .dock .app small { display: none; }
 #phone .app .badge { position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #ff3b30; font: 600 11.5px/18px var(--ios); text-align: center; font-style: normal; }
 #phone .app:hover .ico { transform: scale(1.05); }
@@ -629,7 +668,14 @@ const CSS = `
 #phone .app.sel small { font-weight: 700; }
 #phone .dock .app.sel small { display: block; position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); max-width: none; padding: 4px 9px; border-radius: 9px; background: rgba(28,28,30,.92); text-shadow: none; font-size: 11.5px; }
 /* the home indicator */
-#phone .hi { position: absolute; z-index: 3; left: 50%; bottom: 7px; width: 36%; height: 4.5px; margin-left: -18%; border-radius: 3px; background: rgba(255,255,255,.75); pointer-events: none; }
+#phone .hi { position: absolute; z-index: 3; left: 25%; bottom: 0; width: 50%; height: 19px; padding: 0; border: 0; background: none; cursor: pointer; }
+#phone .hi::after { content: ''; position: absolute; left: 14%; right: 14%; bottom: 7px; height: 4.5px; border-radius: 3px; background: rgba(255,255,255,.75); transition: background .12s; }
+#phone .hi:hover::after { background: #fff; }
+/* going into a screen, back out of one, and home */
+#phone .inF { animation: phIn .24s cubic-bezier(.2,.8,.25,1) both; } #phone .inB { animation: phOut .24s cubic-bezier(.2,.8,.25,1) both; }
+#phone .inA { animation: phApp .26s cubic-bezier(.2,.8,.25,1) both; } #phone .inH { animation: phHome .26s cubic-bezier(.2,.8,.25,1) both; }
+@keyframes phIn { from { opacity: 0; transform: translateX(34px); } } @keyframes phOut { from { opacity: 0; transform: translateX(-26px); } }
+@keyframes phApp { from { opacity: 0; transform: scale(.55); } } @keyframes phHome { from { opacity: .2; transform: scale(1.07); } }
 /* a call */
 #phone .bd.call { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 18px 16px 30px; background: radial-gradient(120% 70% at 50% 0%, var(--tint, #333) 0%, rgba(0,0,0,0) 70%), #111; }
 #phone .callAv { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; font: 500 32px/1 var(--ios); background-image: linear-gradient(180deg, rgba(255,255,255,.3), rgba(0,0,0,.2)); margin-top: 6px; }
@@ -650,7 +696,8 @@ const CSS = `
 #phone .bd.chat { background: #000; display: flex; flex-direction: column; gap: 2px; padding: 6px 12px 24px; font: 400 14px/1.28 var(--ios); }
 #phone .ts { align-self: center; margin: 8px 0 4px; font-size: 10.5px; font-weight: 500; color: var(--lab2); }
 #phone .ts b { font-weight: 600; }
-#phone .bub { position: relative; z-index: 0; max-width: 76%; padding: 6px 11px 7px; border-radius: 17px; white-space: pre-wrap; overflow-wrap: anywhere; animation: phBub .22s ease-out both; }
+#phone .bub { position: relative; z-index: 0; max-width: 78%; padding: 6px 11px 7px; border-radius: 17px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#phone .bub.fresh { animation: phBub .22s ease-out both; }
 #phone .bub.them { align-self: flex-start; background: #262628; color: #fff; --bg: #262628; }
 #phone .bub.me { align-self: flex-end; background: var(--blue); color: #fff; --bg: var(--blue); }
 #phone .bub.tail { margin-bottom: 5px; }
@@ -680,12 +727,12 @@ const CSS = `
 #phone .inp .bx { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 12px; border-radius: 14px; border: 1px solid #3a3a3c; color: var(--lab3); font-size: 13px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes phBub { from { opacity: 0; transform: translateY(6px) scale(.97); } }
 @keyframes phDot { 0%, 60%, 100% { opacity: .35; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
-@media (prefers-reduced-motion: reduce) { #phone .bub, #phone .bub.typ i, #phone .callTx { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #phone .bub, #phone .bub.typ i, #phone .callTx, #phone .inF, #phone .inB, #phone .inA, #phone .inH { animation: none; } }
 /* a short note from an app: an iOS-style banner near the bottom of the screen */
 #phone .note { position: absolute; z-index: 4; left: 10px; right: 10px; bottom: 20px; padding: 9px 12px; border-radius: 14px; font-size: 13px; font-weight: 500; background: rgba(44,44,46,.94); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.45); animation: phBub .2s ease-out both; }
 #phone .note[hidden] { display: none; }
 /* small windows and phone-width screens */
-@media (max-height: 700px) { #phone .lt { font-size: 23px; } #phone .wdg { padding: 9px 12px; } #phone .wdg .tm { font-size: 34px; } #phone .apps { margin-top: 10px; } #phone .row { min-height: 38px; padding: 6px 11px; } }
+@media (max-height: 700px) { #phone .lt { font-size: 23px; } #phone .wdg { padding: 7px 10px; border-radius: 16px; } #phone .wdg.now { padding: 8px 12px 9px; } #phone .wdg .w-tm { font-size: 34px; } #phone .wdg.sm { min-height: 54px; } #phone .wds { gap: 7px; } #phone .apps { margin-top: 6px; gap: 9px 4px; } #phone .row { min-height: 40px; padding: 6px 11px; } }
 @media (max-width: 520px) { #phone { right: 12px; } }
 /* the text alert in the feed: an iOS-style notification banner */
 #feed li.phCard { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 9px 12px; border-radius: 16px; background: rgba(30,30,32,.86); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.12); font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Figtree', sans-serif; }
@@ -702,11 +749,12 @@ export function initPhone(c) {
   garage().then((g) => g?.setTexter?.(text)); // (Mostly Mutual texts you when a personal car is destroyed)
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
   root = document.createElement('div'); root.id = 'phone'; root.setAttribute('aria-label', 'Phone');
-  root.innerHTML = `<div class="scr"><div class="bar"><span class="t"></span><span class="isl"></span><span class="ind">${STATUS}</span></div><div class="hd"></div><div class="bd"></div><div class="note" hidden></div><div class="hi"></div></div>`;
+  root.innerHTML = `<div class="scr"><div class="bar"><span class="t"></span><span class="isl"></span><span class="ind">${STATUS}</span></div><div class="hd"></div><div class="bd"></div><div class="note" hidden></div><button class="hi" tabindex="-1" aria-label="Home"></button></div>`;
   scr = root.querySelector('.scr'); head = root.querySelector('.hd'); body = root.querySelector('.bd');
   // (the wallpaper, WALL: a plain one like a stock iPhone background, not the loading pictures: soft colour waves; Dain 2026-12-14)
   const hud = document.getElementById('hud'), shop = document.getElementById('shop');
   if (shop && shop.parentNode === hud) hud.insertBefore(root, shop); else (hud || document.body).append(root); // under the pause menu
+  root.querySelector('.hi').addEventListener('click', () => { if (stack.length > 1) { call = null; stack.length = 1; anim = 'H'; render(); } else close(); }); // (the home bar: home, then away)
   root.addEventListener('mousedown', (e) => e.preventDefault()); // keep keyboard focus on the game
   web.initBrowser(ctx, {
     text,
@@ -717,14 +765,15 @@ export function initPhone(c) {
 // the browser straight on a site (an ATM opens the bank: closing it goes back to the game, not the phone)
 export const openWeb = (id, arg, where = 'atm') => web.openWeb(id, arg, where);
 
-function push(fn, sel = 0) { stack.push({ fn, sel }); render(); }
+let anim = ''; // how the next screen comes in: F deeper, B back, A an app from its icon, H home ('' = just redrawn)
+function push(fn, sel = 0) { anim = stack.length === 1 ? 'A' : 'F'; stack.push({ fn, sel }); render(); }
 function back() {
   if (stack.length && stack[stack.length - 1].fn === callScreen) call = null;
   stack.pop();
-  if (!stack.length) close(); else render();
+  if (!stack.length) close(); else { anim = stack.length === 1 ? 'H' : 'B'; render(); }
 }
 function openPhone() {
-  open = true; stack.length = 0; call = null; stack.push({ fn: () => ({ home: true }), sel: HOME_SEL });
+  open = true; stack.length = 0; call = null; stack.push(homeScreen());
   root.classList.add('on'); render(); fx.soundClick();
 }
 function close() { open = false; call = null; root.classList.remove('on'); }
@@ -732,9 +781,16 @@ let noteT = 0;
 function note(t) { const n = root.querySelector('.note'); n.textContent = t; n.hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { n.hidden = true; }, 2200); }
 
 function render() {
-  if (!open) return;
-  const top = stack[stack.length - 1], s = top.fn();
-  body.innerHTML = ''; body.scrollTop = 0;
+  if (!open || !stack.length) return;
+  const top = stack[stack.length - 1], s = top.fn(), how = anim, at = drawn === top && !how ? body.scrollTop : 0; anim = '';
+  const o = how === 'A' ? body.querySelector('.app.sel .ico, .wdg.sel') : null, from = o && [o.getBoundingClientRect(), body.getBoundingClientRect()];
+  drawn = top; top.els = [];
+  body.innerHTML = ''; body.style.transformOrigin = from ? `${from[0].left + from[0].width / 2 - from[1].left}px ${from[0].top + from[0].height / 2 - from[1].top}px` : '';
+  draw(top, s, at);
+  if (how) { void body.offsetWidth; body.classList.add('in' + how); if (how === 'F' || how === 'B') head.classList.add('in' + how); }
+}
+let drawn = null; // the screen that's up (redrawn in place it keeps its scroll)
+function draw(top, s, at) {
   root.querySelector('.t').textContent = clockShort();
   scr.classList.toggle('home', !!s.home);
   head.style.background = '';
@@ -753,50 +809,75 @@ function render() {
   body.className = 'bd';
   top.rows = s.rows;
   top.sel = Math.max(0, Math.min(top.sel, s.rows.length - 1));
-  const grp = document.createElement('div'); grp.className = 'grp';
+  let grp = null, sec = null;
   s.rows.forEach((r, i) => {
+    if (!grp || (r.sec ?? null) !== sec) { // (rows with the same `sec` make one list under that heading)
+      sec = r.sec ?? null;
+      if (sec) { const t = document.createElement('div'); t.className = 'sec'; t.textContent = sec; body.append(t); } else if (grp) grp.style.marginBottom = '10px';
+      grp = document.createElement('div'); grp.className = 'grp'; body.append(grp);
+    }
     const b = document.createElement('button');
-    b.className = 'row' + (r.av ? ' hasAv' : '') + (r.wrap ? ' wrap' : '') + (r.big ? ' big' : '') + (r.dim ? ' dim' : '') + (r.cls ? ' ' + r.cls : '') + (i === top.sel ? ' sel' : '');
+    b.className = 'row' + (r.av || r.ic ? ' hasAv' : '') + (r.wrap ? ' wrap' : '') + (r.big ? ' big' : '') + (r.dim ? ' dim' : '') + (r.cls ? ' ' + r.cls : '') + (i === top.sel ? ' sel' : '');
     if (r.av) { const a = document.createElement('span'); a.className = 'av'; a.style.background = colorOf(r.av); a.textContent = unkeep(plain(r.av))[0]; b.append(a); }
+    if (r.ic) { const a = document.createElement('span'); a.className = 'ric'; a.style.backgroundColor = r.ic[1]; a.innerHTML = ICON[r.ic[0]]; b.append(a); }
+    if (r.dot) { const d = document.createElement('i'); d.className = 'dot'; b.append(d); }
     const t = document.createElement('span'), l = document.createElement('b'); l.textContent = r.label; t.append(l);
     if (r.sub) { const sm = document.createElement('small'); sm.textContent = r.sub; t.append(sm); }
     b.append(t);
     if (r.right) { const em = document.createElement('em'); em.textContent = r.right; b.append(em); }
-    if (r.act && !(r.cls || '').includes('hang')) { const c = document.createElement('i'); c.className = 'chev'; c.innerHTML = CHEV; b.append(c); }
+    if (r.sw !== undefined) { const w = document.createElement('span'); w.className = 'sw' + (r.sw ? ' on' : ''); b.append(w); }
+    else if (r.act && !r.noChev && !(r.cls || '').includes('hang')) { const c = document.createElement('i'); c.className = 'chev'; c.innerHTML = CHEV; b.append(c); }
     b.addEventListener('click', () => { top.sel = i; choose(); });
-    grp.append(b);
+    grp.append(b); top.els.push(b);
   });
-  body.append(grp);
-  grp.children[top.sel]?.scrollIntoView({ block: 'nearest' });
+  if (s.none) { // an empty list says so in the middle of the page
+    const d = document.createElement('div'); d.className = 'none'; d.innerHTML = `<i>${ICON[s.none[0]]}</i><b></b><small></small>`;
+    d.querySelector('b').textContent = s.none[1]; d.querySelector('small').textContent = s.none[2]; body.append(d);
+  }
+  body.scrollTop = at; show(top);
 }
+// the picked row in view (the first one: all the way up, with its heading)
+function show(top) { const el = top.els[top.sel]; if (!el) return; if (!top.sel) body.scrollTop = 0; else el.scrollIntoView({ block: 'nearest' }); }
 function renderHome(top) {
   head.innerHTML = ''; head.className = 'hd';
   body.className = 'bd home';
-  top.sel = Math.max(0, Math.min(top.sel, APPS.length - 1));
-  // a widget: the time, where you are, your money
-  const p = ctx.player(), w = document.createElement('div'); w.className = 'wdg';
-  const tm = document.createElement('b'); tm.className = 'tm'; tm.textContent = clockShort();
-  const pl = document.createElement('span'); pl.className = 'pl'; pl.textContent = (p && W.areaAt(p.x, p.z)[0]) || 'Quad Cities';
-  const mo = document.createElement('span'); mo.className = 'mo'; mo.innerHTML = `<span>Cash <b></b></span><span>Bank <b></b></span>`;
-  const [mc, mb] = mo.querySelectorAll('b'); mc.textContent = money(eco.cash); mb.textContent = money(eco.bank);
-  w.append(tm, pl, mo);
-  const grid = document.createElement('div'); grid.className = 'apps';
-  const dock = document.createElement('div'); dock.className = 'dock';
-  const unread = [...threads.values()].reduce((n, t) => n + t.unread, 0);
-  APPS.forEach((a, i) => {
-    const b = document.createElement('button'); b.className = 'app' + (i === top.sel ? ' sel' : ''); b.setAttribute('aria-label', a.name);
-    const ic = document.createElement('span'); ic.className = 'ico'; ic.style.background = a.bg; ic.innerHTML = ICON[a.icon];
-    const bn = a.name === 'Messages' ? unread : a.badge ? +a.badge() || 0 : 0; // (Messages: unread texts; any app may give a count)
-    if (bn) { const bd = document.createElement('i'); bd.className = 'badge'; bd.textContent = bn > 99 ? '99+' : bn; ic.append(bd); }
-    const lb = document.createElement('small'); lb.textContent = a.name;
-    b.append(ic, lb);
-    b.addEventListener('click', () => { top.sel = i; choose(); });
+  const L = top.items = homeItems();
+  top.sel = L.findIndex((a) => a.key === top.key); if (top.sel < 0) { top.key = 'Contacts'; top.sel = L.findIndex((a) => a.key === top.key); }
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const wds = el('div', 'wds'), grid = el('div', 'apps'), dock = el('div', 'dock');
+  L.forEach((a, i) => {
+    const b = el('button', (a.app ? 'app' : 'wdg' + (a.key === 'w:now' ? ' now wide' : ' sm' + (a.col === 1.5 ? ' wide' : ''))) + (i === top.sel ? ' sel' : ''));
+    b.addEventListener('click', () => { pickHome(top, i); choose(); });
+    top.els.push(b);
+    if (!a.app) { WIDGET[a.key](b, el); wds.append(b); return; }
+    b.setAttribute('aria-label', a.name);
+    const ic = el('span', 'ico' + (a.emoji ? ' em' : '')); if (a.emoji) { ic.style.backgroundColor = a.bg; ic.textContent = a.emoji; } else { ic.style.background = a.bg; ic.innerHTML = ICON[a.icon]; }
+    const n = a.badge ? +a.badge() || 0 : 0; if (n) ic.append(el('i', 'badge', n > 99 ? '99+' : n));
+    b.append(ic, el('small', '', a.name));
     (a.dock ? dock : grid).append(b);
   });
-  body.append(w, grid, dock);
-  // (the grid scrolls on its own, the dock stays put: keep the picked app in view when the arrow keys move)
-  const on = (APPS[top.sel]?.dock ? dock : grid).querySelector('.app.sel'); if (on && !APPS[top.sel]?.dock) on.scrollIntoView({ block: 'nearest' });
+  body.append(wds, grid, dock);
+  tickHome(); homeSeen(top);
 }
+const WIDGET = {
+  'w:now': (b, el) => { b.setAttribute('aria-label', 'Weather'); const wx = el('span', 'w-wx'); wx.append(el('b', 'w-deg'), el('small', 'w-cond')); b.append(el('b', 'w-tm'), wx, el('span', 'w-pl')); },
+  'w:cash': (b, el) => { b.setAttribute('aria-label', 'Bank'); const lo = el('span', 'w-lo'); lo.append('Bank ', el('b', 'w-bk')); b.append(el('span', 'w-kk', 'Cash'), el('span', 'w-ch'), lo); },
+  'w:goal': (b, el) => {
+    const g = ladder.next(); b.setAttribute('aria-label', g ? 'Next goal' : 'Daily jobs');
+    b.append(el('span', 'w-kk', g ? 'Next goal' : 'Today'), el('span', 'w-gl', g ? g.text : 'Dailies and races'), el('span', 'w-lo' + (g ? ' up' : ''), g ? `+$${g.reward.toLocaleString('en-US')}` : 'On the Jobs site'));
+  },
+};
+// the figures on the widgets (once a second while the home screen is up)
+function tickHome() {
+  const put = (sel, v) => { const n = body.querySelector(sel); if (n && n.textContent !== v) n.textContent = v; };
+  const p = ctx.player(), w = WX[sky.weather] ? sky.weather : 'clear', night = sky.hour >= 20.5 || sky.hour < 6;
+  put('.wdg .w-tm', clockShort()); put('.wdg .w-pl', (p && W.areaAt(p.x, p.z)[0]) || 'Quad Cities');
+  put('.wdg .w-deg', `${w === 'clear' && night ? '🌙' : WX[w][0]} ${temp(net.now(), sky.hour, w)}°`); put('.wdg .w-cond', WX[w][1]);
+  put('.wdg .w-ch', money(eco.cash)); put('.wdg .w-bk', money(eco.bank));
+}
+function pickHome(top, i) { top.els[top.sel]?.classList.remove('sel'); top.sel = i; top.key = top.items[i].key; top.els[i].classList.add('sel'); homeSeen(top); }
+// (the grid scrolls on its own, the widgets and the dock stay put)
+function homeSeen(top) { const a = top.items[top.sel]; if (a?.app && !a.dock) top.els[top.sel].scrollIntoView({ block: 'nearest' }); }
 // a call: who, the status, what they said, the red end button (Enter hangs up)
 function renderCall(top, s) {
   head.innerHTML = ''; head.className = 'hd';
@@ -834,12 +915,12 @@ function renderChat(top, s) {
   who.append(av, nm);
   head.append(back_, who, document.createElement('span'));
   body.className = 'bd chat';
-  let lastTime = '', lastDay = '';
+  let lastTime = '', lastDay = ''; const fresh = th.shown === undefined ? th.msgs.length : th.shown; th.shown = th.msgs.length; // (only a text that just came pops in)
   th.msgs.forEach((m, i) => {
     const day = dayLabel(m.d);
     if (m.time !== lastTime || day !== lastDay) { const t = document.createElement('div'); t.className = 'ts'; t.textContent = `${day} ${m.time}`.trim(); body.append(t); lastTime = m.time; lastDay = day; }
     const next = th.msgs[i + 1], b = document.createElement('div');
-    b.className = 'bub ' + (m.me ? 'me' : 'them') + (!next || !!next.me !== !!m.me || next.time !== m.time ? ' tail' : '');
+    b.className = 'bub ' + (m.me ? 'me' : 'them') + (!next || !!next.me !== !!m.me || next.time !== m.time ? ' tail' : '') + (i >= fresh ? ' fresh' : '');
     b.textContent = m.msg; body.append(b);
   });
   const lastMe = th.msgs.length && th.msgs[th.msgs.length - 1].me;
@@ -852,7 +933,7 @@ function renderChat(top, s) {
     const lab = document.createElement('small'); lab.textContent = 'Reply'; foot.append(lab);
     s.rows.forEach((r, i) => {
       const b = document.createElement('button'); b.className = 'opt' + (i === top.sel ? ' sel' : ''); b.textContent = r.label;
-      b.addEventListener('click', () => { top.sel = i; choose(); }); foot.append(b);
+      b.addEventListener('click', () => { top.sel = i; choose(); }); foot.append(b); top.els.push(b);
     });
   }
   const inp = document.createElement('div'); inp.className = 'inp';
@@ -898,15 +979,25 @@ function composer(th) {
 }
 function choose() {
   const top = stack[stack.length - 1];
-  if (top.fn().home) { const a = APPS[top.sel]; if (a.fn) push(a.fn); else a.act(); return; }
+  if (top.items) { const a = top.items[top.sel]; if (a.fn) push(a.fn); else a.act(); return; }
   const r = top.rows && top.rows[top.sel];
   if (r && r.act) r.act();
-  else render();
 }
-function move(d) {
-  const top = stack[stack.length - 1], n = top.fn().home ? APPS.length : (top.rows || []).length;
-  top.sel = Math.max(0, Math.min(n - 1, top.sel + d));
-  render();
+function move(d) { // up / down a list
+  const top = stack[stack.length - 1], n = (top.rows || []).length, was = top.sel, i = Math.max(0, Math.min(n - 1, was + d));
+  if (!top.els?.length) { body.scrollBy({ top: d * 60 }); return; }
+  if (i === was) { if (top.els[i]?.classList.contains('opt')) body.scrollBy({ top: d * 80 }); return; } // (past the replies: read back through the texts)
+  top.els[was]?.classList.remove('sel'); top.sel = i; top.els[i]?.classList.add('sel');
+  const bx = body.querySelector('.inp .bx'); if (bx) bx.textContent = top.rows[i].label; else show(top);
+}
+// the home screen: the nearest thing that way. false = nothing below the dock
+function moveHome(dx, dy) {
+  const top = stack[0], L = top.items, a = L[top.sel];
+  if (dx) { const i = top.sel + dx; if (L[i]) pickHome(top, i); return true; }
+  const rows = L.map((b) => b.row).filter((r) => (dy > 0 ? r > a.row : r < a.row)); if (!rows.length) return dy < 0;
+  const row = dy > 0 ? Math.min(...rows) : Math.max(...rows);
+  let best = -1; L.forEach((b, i) => { if (b.row === row && (best < 0 || Math.abs(b.col - a.col) < Math.abs(L[best].col - a.col))) best = i; });
+  pickHome(top, best); return true;
 }
 
 // main.js keydown hook: returns true when the phone used the key (so it doesn't drive or walk)
@@ -922,12 +1013,10 @@ export function key(e) {
   }
   const home = stack.length === 1;
   switch (e.key) {
-    case 'ArrowUp': move(home ? -COLS : -1); return true;
-    case 'ArrowDown':
-      if (home && stack[0].sel + COLS >= APPS.length) { if (!e.repeat) close(); return true; }
-      move(home ? COLS : 1); return true;
-    case 'ArrowLeft': if (home) move(-1); return true;
-    case 'ArrowRight': if (home) move(1); return true;
+    case 'ArrowUp': if (home) moveHome(0, -1); else move(-1); return true;
+    case 'ArrowDown': if (!home) move(1); else if (!moveHome(0, 1) && !e.repeat) close(); return true; // (down past the dock puts it away)
+    case 'ArrowLeft': if (home) moveHome(-1, 0); return true;
+    case 'ArrowRight': if (home) moveHome(1, 0); return true;
     case 'Enter': if (!e.repeat) choose(); return true;
     case 'Backspace': case 'Escape': if (e.key === 'Escape') escAt = performance.now(); if (!e.repeat) back(); return true;
   }
@@ -949,7 +1038,7 @@ export function update(dt) {
   const p = ctx.player(), busy = ctx.busy(); // pause menu, shop, minigame or loading screen up
   if (!busy && !STORY) textT -= dt; // (story mode: no random joke texts; story characters text through events/kit.js)
   if (textT <= 0) { textT = 420 + Math.random() * 420; const n = pick(NAMES); text(n, pick(CHARS[n].texts)); } // (a text every 7-14 min: Dain 2026-12-10, was 2-5)
-  if (open && (clockT -= dt) <= 0) { clockT = 1; root.querySelector('.t').textContent = clockShort(); const w = root.querySelector('.wdg .tm'); if (w) w.textContent = clockShort(); }
+  if (open && (clockT -= dt) <= 0) { clockT = 1; root.querySelector('.t').textContent = clockShort(); if (stack.length === 1) tickHome(); }
   if (open && (p.dead || busy)) close();
   if (web.isOpen()) { if (p.dead || busy) web.close(); else web.tick(); }
   const now = { stars: wanted.stars, robbed: eco.robbed, copCars: eco.copCars, dead: p.dead, drunk: drunk.lvl > 0.75, speed: p.inVeh ? p.speed : 0 };

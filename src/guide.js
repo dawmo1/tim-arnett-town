@@ -1,8 +1,8 @@
 // The phone's cast as a guide (review CRE-01 / CRE-09 / CRE-14 / CRE-18, 2026-12-21). No tutorial pop-ups (Dain): the
 // game points new players at things the way GTA Online does, with texts from the characters already on the phone.
 // - A first session online: the Mayor's welcome about 20 s in, then Rook about a minute in with the first goal of the
-//   Goals app and the nearest starter job giver (an orange !; one is put down near you if there isn't one), with
-//   reply buttons: GPS to the giver, or open the Goals app.
+//   Goals site and the nearest starter job giver (an orange !; one is put down near you if there isn't one), with
+//   reply buttons: GPS to the giver, or open the Goals site.
 // - Tips: now and then a character points at something you haven't tried yet (the bank once you carry a lot, a
 //   business, property, BargeX, the casino, crews, heists, Instasnap, mod shops), each with a reply that opens the app
 //   or sets the GPS. Each is sent once, only while it's still true that you haven't done it.
@@ -60,17 +60,17 @@ function toGiver() {
 const FIRST = [
   { id: 'welcome', at: 20, from: 'Mayor Tim Arnett', msg: "This is Mayor Tim Arnett. Welcome to the Quad Cities! Everything you can see is mine. Please don't touch it. If you must touch it, pay for it.",
     replies: [{ label: 'Thanks, Mayor', reply: "You're welcome. That'll be $5. Kidding. Mostly." }, { label: 'Who are you again?', reply: "Wow. It's on the bridges. It's on the water tower. It's on your money, give it a year." }] },
-  { id: 'first', at: 60, from: 'Rook', msg: () => { const g = ladder.next(); return `Rook here, I handle business in this town. You look broke. No offense. Somebody near you is hiring right now, cash on the spot.${g ? ` Your first goal: ${g.text.toLowerCase()}. The Goals app on your phone pays a bonus for each one.` : ''}`; },
+  { id: 'first', at: 60, from: 'Rook', msg: () => { const g = ladder.next(); return `Rook here, I handle business in this town. You look broke. No offense. Somebody near you is hiring right now, cash on the spot.${g ? ` Your first goal: ${g.text.toLowerCase()}. The Goals site on your phone's Internet pays a bonus for each one.` : ''}`; },
     replies: [{ label: 'Send me the spot', act: toGiver, reply: "Pin's on your GPS. Orange ! means somebody needs a hand. Walk up, press E, get paid." },
-      { label: 'Show me the goals', act: open('goals'), reply: 'Goals app on your phone. Do them in order, I pay a bonus on every one.' }] },
+      { label: 'Show me the goals', act: open('goals'), reply: "That's the Goals site. It's on your phone's Internet. Do them in order, I pay a bonus on every one." }] },
 ];
 
 // tips: things you haven't tried yet (each once, only while still untried)
 const TIPS = [
   { id: 'bank', from: 'Grandma', when: () => eco.cash >= 3000, msg: "Sweetie, you're carrying all that cash around? If you get hurt the hospital takes a fifth of it. Put it in the bank like a normal person.",
     replies: [{ label: 'Open the bank', act: open('bank'), reply: 'Good. Now eat something.' }, { label: "I'll be fine", reply: "That's what your grandfather said about the casserole." }] },
-  { id: 'biz', from: 'Rook', when: () => worth() >= 4000 && safe(() => biz.ownedCount() === 0), msg: 'Money sitting still is money losing. A food cart or a corner racket starts at $3,500 and pays while you do other things. Business app, Hustles.',
-    replies: [{ label: 'Open the Business app', act: open('rookco'), reply: 'Pick one, then check in now and then. It runs on supplies.' }, { label: 'Not now', reply: "Your call. I'll be here, getting richer." }] },
+  { id: 'biz', from: 'Rook', when: () => worth() >= 4000 && safe(() => biz.ownedCount() === 0), msg: 'Money sitting still is money losing. A food cart or a corner racket starts at $3,500 and pays while you do other things. Look up Business on the phone, under Internet, then Hustles.',
+    replies: [{ label: 'Open the Business site', act: open('rookco'), reply: 'Pick one, then check in now and then. It runs on supplies.' }, { label: 'Not now', reply: "Your call. I'll be here, getting richer." }] },
   { id: 'prop', from: 'Rook', when: () => worth() >= 25000 && safe(() => property.owned().length === 0), msg: "You're sleeping where, exactly? Get a place. Walk up to any For Sale sign, or browse Dynasty Ate. A garage keeps your cars safe too.",
     replies: [{ label: 'Browse property', act: open('dynasty'), reply: "Location, location, don't buy next to the rendering plant." }, { label: 'Later', reply: 'Later is when prices go up.' }] },
   { id: 'stocks', from: 'Uncle Dale', when: () => worth() >= 12000 && !Object.keys(inv.h || {}).length, msg: "Listen. BargeX. The stock market. They SAY it's random. It's not random. It's barges. Buy low, sell high, trust no corn.",

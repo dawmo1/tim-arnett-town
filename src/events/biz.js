@@ -51,7 +51,7 @@ function aim(ev, target, name, isVeh) {
 function setWp(ev, x, z) { ev.wp = { x, z }; K.ctx.waypoint?.(x, z); }
 function clearWp(ev) { if (ev.wp) K.ctx.clearWaypoint?.(ev.wp.x, ev.wp.z); ev.wp = null; }
 const blip = (ev) => (ev.aim && !ev.done ? [{ x: ev.aim.t.x, z: ev.aim.t.z, type: ev.aim.veh ? 'mveh' : 'mdrop', name: ev.aim.name }] : []);
-// what's going on, for the Business app
+// what's going on, for the Business site
 export const jobInfo = () => { const ev = bizJob.ev; return ev && !ev.done ? { title: ev.label, line: (ev.line || '').replace(/[*#@]/g, ''), x: ev.aim?.t.x, z: ev.aim?.t.z } : null; };
 // a job vehicle: kept until the job's over (no parked-car tidy-up, no abandoned-car sweep)
 function jobCar(ev, ti, x, z, h, color) { const v = car(ev, ti, x, z, h, color); v.mission = true; return v; }

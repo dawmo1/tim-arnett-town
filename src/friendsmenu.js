@@ -1,6 +1,6 @@
 // The interaction menu's Friends section (I > Friends; src/imenu.js addSection): your friends with where they are or
 // when they were last on (a waypoint to one in the world, a text, remove), friend requests to accept or decline, add
-// someone who's online, and the phone's Friends app. Online with an account only. main.js hands it the same few game
+// someone who's online, and the phone's Friends site. Online with an account only. main.js hands it the same few game
 // functions the rest of the menu uses (initFriendsMenu).
 import * as imenu from './imenu.js';
 import * as friends from './friends.js';
@@ -30,14 +30,14 @@ export function initFriendsMenu(c) {
     ] });
     const L = friends.list();
     for (const f of L) out.push({ label: f.n, sub: f.line, right: f.online ? (f.playing ? 'ON' : 'MENU') : '', dim: !f.online, items: () => friendMenu(f) });
-    if (!L.length && !out.length) out.push({ label: 'No friends yet', sub: 'Add someone below, or by name in the Friends app', dim: true });
+    if (!L.length && !out.length) out.push({ label: 'No friends yet', sub: 'Add someone below, or by name on the Friends site', dim: true });
     out.push({ label: 'Add someone online', items: () => {
       const ps = c.players().filter((p) => !friends.isFriend(p.uid) && !blocks.has(p.uid));
       if (!ps.length) return [{ label: 'Nobody new online', dim: true }];
       return ps.map((p) => ({ label: p.name, sub: friends.sentTo(p.uid) ? 'Asked' : friends.askedBy(p.uid) ? 'Asked you: accept' : p.dist != null ? dist(p.dist) : 'Far away',
         act: async () => { if (friends.sentTo(p.uid)) return 'keep'; say(await friends.request(p.uid, p.name), friends.askedBy(p.uid) ? `You and ${p.name} are friends now` : `Friend request sent to ${p.name}`); return 'keep'; } }));
     } });
-    out.push({ label: 'Open the Friends app', sub: 'Add by name, requests you sent', act: () => { imenu.close(); c.openWeb('friends'); } });
+    out.push({ label: 'Open the Friends site', sub: 'Add by name, requests you sent', act: () => { imenu.close(); c.openWeb('friends'); } });
     return out;
   };
   imenu.addSection({

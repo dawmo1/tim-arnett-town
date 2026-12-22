@@ -1,4 +1,4 @@
-// Friends (phone home-screen app, and the main menu's Players & chat panel): add a friend by name, requests in and out,
+// Friends (on the phone's browser, and the main menu's Players & chat panel): add a friend by name, requests in and out,
 // your friends with where they are now or when they were last on, and the people online you could add. The data side
 // is src/friends.js. Online only. drawFriends() is the one drawing, used by both.
 import { registerSite } from '../registry.js';

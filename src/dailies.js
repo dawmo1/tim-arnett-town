@@ -1,4 +1,4 @@
-// Daily objectives and weekly crew goals (review ACT-IDEA-3, Phase 8; online only), shown in the phone's Jobs app.
+// Daily objectives and weekly crew goals (review ACT-IDEA-3, Phase 8; online only), shown in the phone's Jobs site.
 // Every day (Central time) three objectives, one easy, one medium, one hard, picked from the date, so everyone has the
 // same three; each pays its reward into your cash the moment it's done; all three on a day keeps your streak going, and
 // every 7th day in a row pays a STREAK_BONUS. Saved at the top-level dly/{uid} = { d (day), c/{0-2} (progress),

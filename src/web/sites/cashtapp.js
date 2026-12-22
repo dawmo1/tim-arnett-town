@@ -1,4 +1,4 @@
-// Cash Tapp (phone home-screen app, and a tile in the browser): send money to another online player, or ask them for
+// Cash Tapp (a site in the browser): send money to another online player, or ask them for
 // some. A friend who's off gets it next time they play. Up to $10,000 a transfer, bank to bank (yours pays from the bank first, then cash). The rules and the network
 // side are in src/paytx.js; this is only the page.
 import { registerSite } from '../registry.js';
