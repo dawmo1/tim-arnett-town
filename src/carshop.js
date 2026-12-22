@@ -46,6 +46,8 @@ const LIST = [
   [V.DUSTER, 'sky', 70000, 'Crop duster plane.'],
   [V.PLANE, 'sky', 120000, 'Four-seat single-engine plane.'],
   [V.HELI, 'sky', 180000, 'Light helicopter.'],
+  [V.BIZJET, 'sky', 1900000, 'Twin-engine business jet. Six leather seats, 200 mph and it stops short. Fits in a hangar.'],
+  [V.AIRLINER, 'sky', 6500000, 'Narrow-body airliner, retired early by a real airline. 124 feet long. Too big for any hangar: it waits on the ramp.'],
   // the 2026-12-08 vehicles overhaul
   [V.COMPACT, 'tims', 1500, 'Small, economical compact car.'],
   [V.WAGON, 'tims', 2600, 'Station wagon with wood panels and a roof rack.'],

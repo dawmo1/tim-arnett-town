@@ -22,6 +22,8 @@ export const LIVERY = {
   GR: { name: 'Gravy Boat Freight', body: '#d9d4cb', belly: '#6b4326', tail: '#6b4326', a: '#e9dcc0', eng: '#d9d4cb' },
   W1: { name: '', body: '#f6f6f4', belly: '#dfe2e6', tail: '#f6f6f4', a: '#9a7b3c', eng: '#e9eaec' },
   W2: { name: '', body: '#24272c', belly: '#1b1d21', tail: '#24272c', a: '#c9a24a', eng: '#1b1d21' },
+  W3: { name: '', body: '#f6f6f4', belly: '#12325f', tail: '#12325f', a: '#d9b45a', eng: '#12325f' },
+  W4: { name: '', body: '#f4f1ea', belly: '#7a1f24', tail: '#7a1f24', a: '#b9a27a', eng: '#f4f1ea' },
 };
 export const LIST = Object.keys(LIVERY);
 

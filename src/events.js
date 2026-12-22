@@ -18,6 +18,7 @@ import heist from './events/heist.js'; // bank heist setups (heist.js starts the
 import cheist from './events/cheist.js'; // casino heist setups (cheist.js)
 import biz from './events/biz.js'; // business sell / supply runs (biz.js starts them)
 import starter from './events/starter.js'; // starter jobs: courier, delivery, tow (a giver in the street; events/biz.js runs the job)
+import airwork from './events/airport.js'; // air freight, charters and ramp work out of the airport
 import careers from './events/careers.js'; // career shifts with no side job of their own: tow calls, van deliveries (src/careers.js)
 import * as jobnet from './jobnet.js'; // co-op: other players join a job you started (Phase 8)
 import * as races from './races.js'; // player races (the Jobs app)
@@ -25,7 +26,7 @@ import * as dailies from './dailies.js'; // daily objectives and weekly crew goa
 import './boards.js'; // leaderboards (counts what finishes)
 import './jobsmenu.js'; // the I menu's Jobs section
 
-const TYPES = [...crime, ...chaos, ...help, ...jobs, ...careers, ...starter, ...biz, ...heist, ...cheist];
+const TYPES = [...crime, ...chaos, ...help, ...jobs, ...careers, ...airwork, ...starter, ...biz, ...heist, ...cheist];
 const RECENT = 12; // a type can't come back until this many others have played
 const events = [];
 let nextT = 25, clock = 0, jobCool = 0, trigT = 0;

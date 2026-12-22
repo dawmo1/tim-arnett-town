@@ -1,5 +1,6 @@
 // Shared page code for the vehicle websites (src/web/sites/): the four dealerships, Arnett Auto's owner page and
 // Mostly Mutual. Pages are built only while open (plain DOM in the browser's page element, styles in style.css .cw-*).
+import { linerColors } from '../planes.js';
 import { TYPES } from '../vehicles.js';
 import { PALETTE } from '../carmods.js';
 import { DEALERS, LISTINGS, stats, topSpeed, deliveryOf } from '../carshop.js';
@@ -63,12 +64,12 @@ export function dealerPage(id) {
         const page = h('div', 'cw-detail'); body.append(page);
         const left = h('div', 'cw-show'); let img = pic(l.ti, color, 'cw-pic big'); left.append(img);
         const sw = h('div', 'cw-swatches');
-        for (const [n, c] of PALETTE) {
+        for (const [n, c] of palOf(l.ti)) {
           const b = h('button', 'cw-sw' + (c === color ? ' on' : '')); b.title = n; b.style.background = hex(c);
           b.addEventListener('click', () => { color = c; sw.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); b.classList.add('on'); colorName.textContent = n; const nu = pic(l.ti, c, 'cw-pic big'); img.replaceWith(nu); img = nu; });
           sw.append(b);
         }
-        const colorName = h('div', 'cw-colname', esc(PALETTE.find((p) => p[1] === color)?.[0] || ''));
+        const colorName = h('div', 'cw-colname', esc(palOf(l.ti).find((p) => p[1] === color)?.[0] || ''));
         left.append(colorName, sw);
         const right = h('div', 'cw-info'), k = deliveryOf(l.ti);
         right.append(h('h3', '', esc(l.name)), h('div', 'cw-price big', money(l.price)), h('p', 'cw-blurb', esc(l.blurb)), bars(l.ti),
@@ -96,4 +97,5 @@ export function dealerPage(id) {
   };
 }
 // the showroom colour: a bright one that suits the type
-const defaultColor = (ti) => TYPES[ti]?.farm ? 0x2e7d32 : TYPES[ti]?.hearse ? 0x0c0d0f : [0xc62828, 0x1565c0, 0xf2f2f0, 0x0c0d0f, 0xe0a526, 0xb9bcbf, 0x2e7d32][ti % 7];
+const palOf = (ti) => (TYPES[ti]?.liner ? linerColors(TYPES[ti]).map((c) => [{ 0xf4f4f4: 'White', 0x24272c: 'Black', 0x12325f: TYPES[ti].liner === 'n' ? 'QuadJet Airways' : 'Navy and white', 0x7a1f24: 'Burgundy and cream', 0xe8691e: 'Allegedly Air' }[c], c]) : PALETTE);
+const defaultColor = (ti) => TYPES[ti]?.liner ? 0xf4f4f4 : TYPES[ti]?.farm ? 0x2e7d32 : TYPES[ti]?.hearse ? 0x0c0d0f : [0xc62828, 0x1565c0, 0xf2f2f0, 0x0c0d0f, 0xe0a526, 0xb9bcbf, 0x2e7d32][ti % 7];

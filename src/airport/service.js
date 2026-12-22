@@ -2,6 +2,7 @@
 // baggage tugs and carts shuttling to the terminal, a fuel truck, the pushback tug, cones, and a few of the crew. All of it
 // follows from the timetable (flights.js), so everyone sees the same. Every kind of thing is one instanced draw.
 import * as THREE from 'three';
+import { tugParts, wheels } from './tug.js';
 import { STANDS } from './layout.js';
 import { SPEC } from './planes3d.js';
 import { Batch, surfAll } from '../matlib.js';
@@ -16,9 +17,8 @@ let C = null, K = null, group = null;
 export function initService(ctx) { C = ctx; }
 
 // ---------- the models (nose +z, wheels on y = 0) ----------
-const wheels = (b, xs, zs, r, w = 0.24) => { for (const x of xs) for (const z of zs) { b.cyl(x, r, z, r, w, 'rubber', 0x1a1a1b, { rz: Math.PI / 2, seg: 14 }); b.cyl(x + Math.sign(x) * (w / 2 + 0.005), r, z, r * 0.5, 0.02, 'steel', 0xb9bdc0, { rz: Math.PI / 2, seg: 10 }); } };
 const MODELS = {
-  tug: () => { const b = new Batch(); b.box(0, 0.62, 0.1, 1.36, 0.5, 2.7, 'powder', 0xf0f1ee, { bevel: 0.05 }); b.box(0, 0.98, 0.85, 1.3, 0.3, 1.1, 'powder', 0xf0f1ee, { bevel: 0.06 }); b.box(0, 0.9, -0.95, 1.3, 0.1, 0.75, 'rubber', 0x2a2b2d); for (const x of [-0.3, 0.3]) { b.box(x, 1.05, -0.35, 0.48, 0.12, 0.5, 'rubber', 0x1b1b1d, { bevel: 0.03 }); b.box(x, 1.32, -0.6, 0.48, 0.5, 0.1, 'rubber', 0x1b1b1d, { bevel: 0.03 }); } for (const x of [-0.62, 0.62]) for (const z of [0.35, -1.2]) b.box(x, 1.55, z, 0.06, 1.2, 0.06, 'steel', 0x3a3c3f); b.box(0, 2.16, -0.42, 1.36, 0.06, 1.75, 'powder', 0xf0f1ee); b.cyl(0, 1.32, 0.12, 0.17, 0.03, 'rubber', 0x111112, { rx: 1.0, seg: 14 }); b.box(0, 0.5, 1.5, 1.4, 0.22, 0.14, 'rubber', 0x1a1a1b); for (const x of [-0.45, 0.45]) b.box(x, 0.86, 1.42, 0.2, 0.13, 0.04, 'powder', 0xfff4d0); b.box(0, 2.24, -0.4, 0.18, 0.12, 0.18, 'powder', 0xff9a1a); b.box(0, 0.62, 0.1, 1.38, 0.09, 2.72, 'powder', 0xf2a21a, { bevel: 0 }); wheels(b, [-0.6, 0.6], [-0.85, 0.95], 0.34); return b; },
+  tug: tugParts,
   cart: () => { const b = new Batch(); b.box(0, 0.52, 0, 1.5, 0.1, 2.5, 'steel', 0x8b9196); for (const x of [-0.7, 0.7]) for (const z of [-1.18, 1.18]) b.box(x, 1.2, z, 0.05, 1.3, 0.05, 'steel', 0x8b9196); b.box(0, 1.88, 0, 1.56, 0.06, 2.56, 'powder', 0x2d5c8f); b.box(0, 1.2, 0, 0.03, 1.28, 2.4, 'powder', 0x2d5c8f); const col = [0x232730, 0x7a1f24, 0x2b4a77, 0x4b4f55, 0x8a6b3e, 0x1f5a45]; for (let i = 0; i < 12; i++) { const x = i % 2 ? 0.38 : -0.38, z = -0.95 + (i >> 1 >> 0) % 3 * 0.8, y = i < 6 ? 0.76 : 1.16; b.box(x + (i % 3) * 0.03, y, z, 0.56, 0.36, 0.66 - (i % 3) * 0.08, 'fabric', col[i % 6], { bevel: 0.05 }); } b.box(0, 0.42, 1.55, 0.07, 0.06, 0.7, 'steel', 0x55595d); wheels(b, [-0.6, 0.6], [-0.85, 0.85], 0.24, 0.16); return b; },
   belt: () => { const b = new Batch(); b.box(-0.55, 0.62, -0.3, 0.75, 0.42, 5.2, 'powder', 0xeceeea, { bevel: 0.04 }); b.box(0.35, 0.58, -0.3, 1.1, 0.34, 5.2, 'powder', 0xeceeea, { bevel: 0.03 }); b.box(-0.6, 1.0, -1.6, 0.5, 0.12, 0.5, 'rubber', 0x1b1b1d); b.box(-0.6, 1.26, -1.86, 0.5, 0.5, 0.1, 'rubber', 0x1b1b1d); b.box(-0.6, 1.0, -0.8, 0.6, 0.5, 0.2, 'powder', 0xeceeea); b.box(0.4, 1.55, 0.3, 0.86, 0.16, 7.4, 'powder', 0xf2a21a, { rx: -0.21, bevel: 0.02 }); b.box(0.4, 1.645, 0.3, 0.66, 0.03, 7.36, 'rubber', 0x17181a, { rx: -0.21, bevel: 0 }); for (const s of [-1, 1]) b.box(0.4 + s * 0.42, 1.74, 0.3, 0.05, 0.12, 7.3, 'powder', 0xeceeea, { rx: -0.21, bevel: 0 }); b.box(0.4, 1.3, 2.1, 0.1, 1.2, 0.1, 'steel', 0x777b80); b.box(0.05, 0.62, -0.3, 1.98, 0.08, 5.24, 'powder', 0xf2a21a, { bevel: 0 }); wheels(b, [-0.8, 0.8], [-2.1, 1.6], 0.34); return b; },
   fuel: () => { const b = new Batch(); b.box(0, 0.75, 0, 1.0, 0.24, 8.4, 'steel', 0x33363a); b.box(0, 1.65, 3.2, 2.3, 1.7, 1.9, 'powder', 0xf5f5f2, { bevel: 0.12 }); b.box(0, 2.05, 3.9, 2.1, 0.75, 0.6, 'powder', 0x11161c, { bevel: 0.05, rx: -0.12 }); b.box(0, 2.0, 3.25, 2.34, 0.6, 1.1, 'powder', 0x11161c, { bevel: 0.05 }); b.cyl(0, 2.05, -0.9, 1.18, 6.0, 'powder', 0xf5f5f2, { rx: Math.PI / 2, seg: 24 }); for (const z of [-3.92, 2.12]) b.ball(0, 2.05, z, 1.17, 'powder', 0xf5f5f2, { sz: 0.18, seg: 20 }); b.cyl(0, 2.05, -0.9, 1.19, 0.6, 'powder', 0xc0262d, { rx: Math.PI / 2, seg: 24 }); for (const s of [-1, 1]) b.box(s * 1.02, 1.05, -0.4, 0.4, 0.7, 2.0, 'steel', 0xa8adb2); b.cyl(-1.25, 1.1, -0.4, 0.34, 0.24, 'rubber', 0x151516, { rz: Math.PI / 2, seg: 16 }); b.box(0, 0.7, 4.15, 2.3, 0.35, 0.16, 'steel', 0x33363a); b.box(0, 2.62, 3.1, 0.8, 0.14, 0.2, 'powder', 0xff9a1a); wheels(b, [-1.0, 1.0], [-3.2, -2.1, 3.0], 0.5, 0.3); return b; },
@@ -58,6 +58,10 @@ export function updateService(dt, t, cam) {
   if (!on) { if (group?.visible) { group.visible = false; for (const b of bridgeSt) if (b.box) { removeBoxes('jb-' + b.s.id); b.box = ''; } for (const k of [...crew.keys()]) sack(k); } return; }
   if (!K) build(); group.visible = true; for (const n in K) K[n].count = 0;
   const at = new Map(); for (const e of live.values()) if (!e.dead) at.set(e.f.st.id, at.get(e.f.st.id)?.o.ph === 'gate' ? at.get(e.f.st.id) : e);
+  for (const v of C.vehicles) if (v.T.tug && !v.exploded) { // (a tug someone drives with bags on: two carts trailing round behind it)
+    let px = v.x, pz = v.z, ph = v.h; const n = v.carts || 0; if (!n) { v.ct = null; continue; } v.ct ||= [0, 1].map((i) => [v.x - Math.sin(v.h) * (3.2 + i * 3.1), v.z - Math.cos(v.h) * (3.2 + i * 3.1)]);
+    for (let i = 0; i < n; i++) { const g = i ? 1.4 : 1.5, hx = px - Math.sin(ph) * g, hz = pz - Math.cos(ph) * g, q = v.ct[i], L = Math.hypot(hx - q[0], hz - q[1]) || 1, h = Math.atan2(hx - q[0], hz - q[1]); q[0] = hx - (hx - q[0]) / L * 1.75; q[1] = hz - (hz - q[1]) / L * 1.75; put('cart', q[0], fieldY(q[0], q[1]), q[1], h); px = q[0]; pz = q[1]; ph = h; }
+  }
   const me = C.me(), mx = me.veh ? me.veh.x : me.x, mz = me.veh ? me.veh.z : me.z;
   for (const b of bridgeSt) bridge(b, at.get(b.s.id), mx, mz);
   const fine = low ? 260 : 520;

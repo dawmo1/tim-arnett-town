@@ -14,7 +14,7 @@ import { inside as inTerminal, toT, FLOOR } from './terminal.js';
 import { posts } from '../police.js';
 
 const H = 2.5, STEP = 3, CELL = 240, NEAR = 340;
-let C = null, wire = null;
+let C = null, wire = null; export const initSecurity = (ctx) => { C = ctx; };
 export const pass = { until: 0, job: false }; // a ticket, a job: may be on the field till then (net clock, ms)
 export function wireMat() {
   if (wire) return wire;

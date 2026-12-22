@@ -6,6 +6,7 @@ import * as fx from './fx.js';
 import { sky } from './daynight.js';
 import { typeIn, typeReady, needType, onTypeIn, standinFor, freeCarMesh, buildCarMesh, dent, crumple, unDent, GLASS, CRACKED, syncDents, scuffCar, unScuff } from './carmodel.js';
 import { stepPlane, planeMesh, solidTop } from './planes.js';
+import { tugMesh } from './airport/tug.js';
 import { buildEbikeMesh } from './ebikemodel.js';
 import { jetMesh, tankMesh } from './military.js';
 import { spec as hspec, feel, driveCore } from './handling.js';
@@ -118,6 +119,10 @@ export const TYPES = [
   { name: 'Mudcat LTV', len: 5.0, wid: 2.18, hgt: 1.95, max: 33, acc: 11, turn: 1.7, grip: 7.4, mass: 3.4, hp: 600, mil: true, bmul: 0.2, seats: 3, offroad: true, drive: 'awd', eng: 'diesel', gears: 4 },
   { name: 'Packmule 6x6', len: 7.0, wid: 2.44, hgt: 2.9, max: 24, acc: 6.5, turn: 1.2, grip: 6.4, mass: 5.5, hp: 700, mil: true, bmul: 0.35, truck: true, seats: 5, offroad: 0.8, drive: 'awd', eng: 'diesel' },
   { name: 'Riverhawk UH-6', len: 15.3, wid: 2.4, hgt: 4.4, max: 46, acc: 11, turn: 1.35, grip: 2, mass: 5, hp: 480, heli: true, mil: true, bmul: 0.5, seats: 5, hshape: 'transport' },
+  // the airport's (src/airport): drawn by airport/planes3d.js, flown by planes.js. liner: b a business jet, n an airliner
+  { name: 'Business jet', len: 16, wid: 2.4, hgt: 4.4, max: 92, acc: 8, turn: 1.5, grip: 2, mass: 5, hp: 280, plane: true, liner: 'b', stall: 38, pitchR: 0.62, rollMax: 0.85, span: 15, seats: 5 },
+  { name: 'Airliner', len: 37.6, wid: 4.4, hgt: 11.8, max: 104, acc: 5.2, turn: 0.95, grip: 2, mass: 40, hp: 900, plane: true, liner: 'n', stall: 48, pitchR: 0.36, rollMax: 0.55, span: 34, seats: 5 },
+  { name: 'Baggage tug', len: 3.1, wid: 1.4, hgt: 1.9, max: 11, acc: 6, turn: 2.2, grip: 8, mass: 2.4, hp: 220, open: true, tug: true, seats: 1, eng: 'diesel', gears: 1, drive: 'rwd' },
 ];
 export const V = { SEDAN: 0, SPORTS: 1, TRUCK: 2, VAN: 3, BIKE: 4, SCOOTER: 5, POLICE: 6, BUS: 7, BOAT: 8, HELI: 9, HATCH: 10, SUV: 11, PICKUP: 12, MINIVAN: 13, MUSCLE: 14, CONVERTIBLE: 15, LIMO: 16, MONSTER: 17, TAXI: 18, GARBAGE: 19, TOW: 20, AMBULANCE: 21, FIRE: 22, PLANE: 23, DUSTER: 24, EBIKE: 25, JET: 26, TANK: 27,
   COMPACT: 28, COUPE: 29, WAGON: 30, LUXURY: 31, SUPERCAR: 32, CLASSIC: 33, YACHT: 34, OFFROAD: 35, LIFTED: 36, DUALLY: 37,
@@ -126,7 +131,7 @@ export const V = { SEDAN: 0, SPORTS: 1, TRUCK: 2, VAN: 3, BIKE: 4, SCOOTER: 5, P
   HOTHATCH: 54, SEDAN90: 55, BEATER: 56, COMPSEDAN: 57, EVSEDAN: 58, CROSSOVER: 59, SUV90: 60, FULLSUV: 61, STRETCHSUV: 62,
   OLDPICKUP: 63, CARGOVAN: 64, WORKVAN: 65, MUSCLE70: 66, PONY: 67, GT: 68, VROADSTER: 69, RALLY: 70, DRIFT: 71, LOWRIDER: 72,
   DONK: 73, KEITRUCK: 74, FARMTRUCK: 75, STAKE: 76, DUMP: 77, MIXER: 78, BUCKET: 79, ROLLBACK: 80, SHUTTLE: 81, PARTYBUS: 82,
-  GOKART: 83, CRUISER: 84, SPORTBIKE: 85, MUDCAT: 86, PACKMULE: 87, RIVERHAWK: 88 };
+  GOKART: 83, CRUISER: 84, SPORTBIKE: 85, MUDCAT: 86, PACKMULE: 87, RIVERHAWK: 88, BIZJET: 89, AIRLINER: 90, BAGTUG: 91 };
 export const BUS = 7, BOAT = 8, HELI = 9;
 export const POLICE = 6;
 // real-world car colours: lots of white, black, silver and grey, some blue and red, the odd bright one
@@ -153,6 +158,7 @@ export function makeVehicleMesh(T, color, dirt = 0, tiHint = -1) {
   if (T.jet) return jetMesh(T);
   if (T.tank) return tankMesh(T);
   if (T.plane) return planeMesh(T, color);
+  if (T.tug) return tugMesh();
   const model = T.ebike ? buildEbikeMesh(color, dirt) : buildCarMesh(ti, color, { dirt });
   if (model) return model;
   const st = T.ebike ? -1 : standinFor(ti);
