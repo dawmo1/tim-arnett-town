@@ -150,23 +150,23 @@ export function palmTree(F, x, z, h, rnd, y0 = 0, n = 9) {
       const t = 0.1 + k * 0.085, p = C(t), q = C(t + 0.055), w = L * 0.36 * Math.sin((t * 0.82 + 0.16) * PI), e = C(Math.min(1.02, t + 0.17)), tip = [e[0] - dz * s * w, e[1] - w * 0.42, e[2] + dx * s * w];
       for (const f of [0, 1]) { const b = POS.length / 3; POS.push(...p, ...q, ...tip); for (let j = 0; j < 3; j++) NOR.push(0, f ? -1 : 1, 0); IDX.push(b, b + ((s > 0) === !f ? 2 : 1), b + ((s > 0) === !f ? 1 : 2)); }
     }
-    for (let k = 0; k < 3; k++) F.rod(C(k / 3), C((k + 1) / 3), 0.012, 'leather', 0x5f7a2c, 3);
+    for (let k = 0; k < 2; k++) F.rod(C(k / 2), C((k + 1) / 2), 0.012, 'leather', 0x5f7a2c, 3);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(POS, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NOR, 3)); g.setIndex(IDX); F.geo(g, 0, 0, 0, 'leather', 0x3f8a3c);
   for (let i = 0; i < 3; i++) F.ball(top[0] + Math.sin(i * 2.1) * 0.1, top[1] - 0.1, top[2] + Math.cos(i * 2.1) * 0.1, 0.085, 'wood', 0x6a4524, { seg: 6, seg2: 4 });
   F.plain = false; return F;
 }
 // a round copper planter with a ledge, gold bands and low leaves
-function planter(F, x, z, r, h, rnd, leaves = 14) {
-  F.lathe([[0.001, 0], [r - 0.08, 0], [r - 0.05, 0.06], [r, h * 0.5], [r - 0.02, h - 0.05], [r + 0.03, h - 0.04], [r + 0.03, h], [r - 0.07, h], [r - 0.07, h - 0.06]], x, 0, z, 'steel', COPPER, 22).cyl(x, h - 0.05, z, r - 0.07, 0.02, 'dirt', null, { seg: 14 });
-  F.geo(new THREE.TorusGeometry(r + 0.004, 0.014, 4, 24), x, h * 0.5, z, 'steel', GOLD, { rx: PI / 2 });
+function planter(F, x, z, r, h, rnd, leaves = 11) {
+  F.lathe([[0.001, 0], [r - 0.08, 0], [r - 0.05, 0.06], [r, h * 0.5], [r - 0.02, h - 0.05], [r + 0.03, h - 0.04], [r + 0.03, h], [r - 0.07, h], [r - 0.07, h - 0.06]], x, 0, z, 'steel', COPPER, r > 0.5 ? 20 : 16).cyl(x, h - 0.05, z, r - 0.07, 0.02, 'dirt', null, { seg: 14 });
+  F.geo(new THREE.TorusGeometry(r + 0.004, 0.014, 3, 18), x, h * 0.5, z, 'steel', GOLD, { rx: PI / 2 });
   for (let i = 0; i < leaves; i++) { const a = i * 2.4, q = r * 0.75 * Math.sqrt((i + 0.5) / leaves), l = 0.3 + rnd() * 0.22; F.geo(LEAF(), x + Math.sin(a) * q, h - 0.05, z + Math.cos(a) * q, 'leather', [0x3f7a35, 0x5a8f3c, 0xb8452e, 0x2f6a2c][i % 4], { sx: l * 1.1, sy: l, sz: l, lean: 0.35 + rnd() * 0.5, yaw: a }); }
   return F.block(x, z, r * 0.8, r * 0.8, h);
 }
 // a big round column: walnut with gold rings, opening out at the top into a ring of light
 function column(F, x, z) {
   F.lathe([[0.001, 0], [0.56, 0], [0.56, 0.16], [0.46, 0.22], [0.42, 0.28], [0.42, H - 1.0], [0.5, H - 0.75], [0.74, H - 0.32], [1.05, H - 0.06], [1.05, H]], x, 0, z, 'wood', 0x6a3018, 24);
-  for (let i = 0; i < 6; i++) F.geo(new THREE.TorusGeometry(0.424, 0.02, 4, 24), x, 0.7 + i * 0.6, z, 'steel', GOLD, { rx: PI / 2 });
+  for (let i = 0; i < 6; i++) F.geo(new THREE.TorusGeometry(0.424, 0.02, 3, 20), x, 0.7 + i * 0.6, z, 'steel', GOLD, { rx: PI / 2 });
   F.lathe([[0.57, 0], [0.585, 0.02], [0.585, 0.13], [0.57, 0.16]], x, 0, z, 'steel', GOLD, 24);
   F.at(x, z, 0, () => { tubeOf(F, ringPts(0.62, H - 0.5), 0.022, 0xff9a3a, 26, 5); tubeOf(F, ringPts(0.92, H - 0.2), 0.022, 0xff4f8a, 30, 5); });
   F.lamp(x, H - 1.1, z, 0xffa868, 0.5, 2.2); return F.block(x, z, 0.4, 0.4, 3);
@@ -210,7 +210,7 @@ function moreGames(F, { rnd, solid }) {
   });
   const zc = (RUN.z0 + RUN.z1) / 2; // benches and planters down the wall
   for (const s of [-1, 1]) F.at(RUN.x, zc + s * 2, -PI / 2, () => { F.box(0, 0.24, 0, 2.6, 0.36, 0.56, 'wood', WOOD, { bevel: 0.012 }).box(0, 0.05, 0, 2.62, 0.1, 0.5, 'steel', GOLD); fs.cushion(F, 0, 0.49, 0.0, 2.6, 0.16, 0.58, 'leather', 0xb8452a); fs.cushion(F, 0, 0.82, -0.24, 2.6, 0.55, 0.16, 'leather', 0xa03a22); });
-  for (const z of [RUN.z0 + 0.4, zc, RUN.z1 - 0.4]) { planter(F, RUN.x, z, 0.38, 0.6, rnd, 11); F.lamp(RUN.x - 0.8, 2.8, z, 0xffc890, 0.5, 1.8); }
+  for (const z of [RUN.z0 + 0.4, zc, RUN.z1 - 0.4]) { planter(F, RUN.x, z, 0.38, 0.6, rnd, 9); F.lamp(RUN.x - 0.8, 2.8, z, 0xffc890, 0.5, 1.8); }
   solid(RUN.x, zc, 0.42, 4, 1);
   const { x, z, r } = LOUNGE; F.cyl(x, 0.014, z, r, 0.022, 'carpetDeep', 0xd8a040, { seg: 40 }).cyl(x, 0.026, z, r - 0.16, 0.022, 'carpetDeep', 0x1f5a56, { seg: 40 });
   for (let i = 0; i < 4; i++) { const a = PI / 4 + (i * PI) / 2; tub(F, x + Math.sin(a) * 1.5, z + Math.cos(a) * 1.5, a + PI, i % 2 ? 0xc8502c : 0xd88a2e); solid(x + Math.sin(a) * 1.5, z + Math.cos(a) * 1.5, 0.42, 0.42, 0.9); }
@@ -222,8 +222,8 @@ function moreGames(F, { rnd, solid }) {
 // a big room full of small things: narrow bevels and fewer sides on the small round ones
 function lite(f) {
   const { box, cyl } = Fit.prototype;
-  f.box = function (x, y, z, w, h, d, n, c, o) { const b = o?.bevel, big = w * h * d > 0.06; return box.call(this, x, y, z, w, h, d, n, c, !big && b === undefined ? { ...o, bevel: 0 } : b > 0.018 ? { ...o, bevel: 0.018 } : b && b < 0.007 ? { ...o, bevel: 0 } : o); };
-  f.cyl = function (x, y, z, r, h, n, c, o) { const q = r < 0.05 ? 7 : r < 0.12 ? 10 : r < 0.3 ? 14 : 48; return cyl.call(this, x, y, z, r, h, n, c, (o?.seg || 16) > q ? { ...o, seg: q } : o); };
+  f.box = function (x, y, z, w, h, d, n, c, o) { const b = o?.bevel, big = w * h * d > 0.06; return box.call(this, x, y, z, w, h, d, n, c, !big && b === undefined ? { ...o, bevel: 0 } : b > 0.018 ? { ...o, bevel: 0.018 } : b && b < 0.0125 ? { ...o, bevel: 0 } : o); };
+  f.cyl = function (x, y, z, r, h, n, c, o) { const q = r < 0.05 ? 6 : r < 0.12 ? 8 : r < 0.3 ? 12 : r < 0.7 ? 18 : 40; return cyl.call(this, x, y, z, r, h, n, c, (o?.seg || 16) > q ? { ...o, seg: q } : o); };
   return f;
 }
 function build(store, y, K) {
@@ -264,14 +264,14 @@ function build(store, y, K) {
   for (const s of [-1, 1]) { planter(F, s * 4.2, -17.2, 0.7, 0.6, rnd); palmTree(F, s * 4.2, -17.2, 3.5, rnd, 0.45); solid(s * 4.2, -17.2, 0.72, 0.72, 2.4); }
   F.at(0, -12.4, PI, () => { // (hung over the aisle, read as you come in; a copper sun behind it)
     const sun = new THREE.CylinderGeometry(1.5, 1.5, 0.08, 40, 1, false, PI / 2, PI); F.geo(sun, 0, 3.62, -0.14, 'steel', COPPER, { rx: PI / 2 }).geo(new THREE.TorusGeometry(1.5, 0.035, 8, 40, PI), 0, 3.62, -0.1, 'steel', GOLD);
-    for (let i = 0; i < 11; i++) { const a = (PI * (i + 0.5)) / 11, l = i % 2 ? 1.95 : 2.25; if (Math.sin(a) * l < 1.45) tubeOf(F, [[Math.cos(a) * 1.62, 3.62 + Math.sin(a) * 1.62, -0.12], [Math.cos(a) * l, 3.62 + Math.min(1.42, Math.sin(a) * l), -0.12]], 0.022, 0xffb02e, 1, 5); }
-    F.box(0, 3.42, -0.14, 6.4, 0.1, 0.1, 'steel', GOLD, { bevel: 0.015 }); script(F, 3.72, 0.62); for (const s of [-1, 1]) F.rod([s * 3.1, 3.46, -0.14], [s * 3.1, H, -0.14], 0.014, 'steel', GOLD, 6);
+    for (let i = 0; i < 11; i++) { const a = (PI * (i + 0.5)) / 11, l = i % 2 ? 1.95 : 2.25; if (Math.sin(a) * l < 1.45) tubeOf(F, [[Math.cos(a) * 1.5, 3.62 + Math.sin(a) * 1.5, -0.12], [Math.cos(a) * l, 3.62 + Math.min(1.42, Math.sin(a) * l), -0.12]], 0.022, 0xffb02e, 1, 5); }
+    F.box(0, 3.42, -0.14, 6.4, 0.1, 0.1, 'steel', GOLD, { bevel: 0.015 }); script(F, 3.72, 0.62); for (const x of [-2.4, -1.2, 0, 1.2, 2.4]) F.rod([x, 3.42, -0.1], [x, 4.55, 0.0], 0.008, 'steel', GOLD, 4); F.rod([2.15, 4.02, -0.13], [2.15, 4.98, 0.0], 0.008, 'steel', GOLD, 4); F.rod([-3.1, 4.02, -0.14], [3.1, 4.02, -0.14], 0.012, 'steel', GOLD, 5); for (const s of [-1, 1]) F.rod([s * 3.1, 3.46, -0.14], [s * 3.1, H, -0.14], 0.014, 'steel', GOLD, 6);
   });
   zone();
   // ---- the Sunburn Bar: a ring of a counter round a tower of bottles, under a crown of screens
   F.at(BAR.x, BAR.z, 0, () => {
     F.lathe([[4.0, 0], [4.0, 0.14], [4.08, 0.16], [4.02, 1.02], [4.1, 1.08]], 0, 0, 0, 'wood', 0x6a3018, 64).lathe([[3.35, 1.08], [4.32, 1.08], [4.36, 1.11], [4.32, 1.145], [3.35, 1.145]], 0, 0, 0, 'marbleDark', null, 64).lathe([[3.4, 1.08], [3.4, 0]], 0, 0, 0, 'wood', 0x3a1a10, 48);
-    for (const [r, yy] of [[4.085, 0.3], [4.075, 0.62], [4.065, 0.94]]) F.geo(new THREE.TorusGeometry(r, 0.016, 4, 56), 0, yy, 0, 'steel', GOLD, { rx: PI / 2 }); F.geo(new THREE.TorusGeometry(4.34, 0.028, 6, 56), 0, 0.22, 0, 'steel', GOLD, { rx: PI / 2 }); for (let i = 0; i < 16; i++) { const a = (i * PI) / 8 + 0.2; F.rod([Math.sin(a) * 4.02, 0.22, Math.cos(a) * 4.02], [Math.sin(a) * 4.34, 0.22, Math.cos(a) * 4.34], 0.012, 'steel', GOLD, 5); }
+    for (const [r, yy] of [[4.085, 0.3], [4.075, 0.62], [4.065, 0.94]]) F.geo(new THREE.TorusGeometry(r, 0.016, 3, 48), 0, yy, 0, 'steel', GOLD, { rx: PI / 2 }); F.geo(new THREE.TorusGeometry(4.34, 0.028, 6, 56), 0, 0.22, 0, 'steel', GOLD, { rx: PI / 2 }); for (let i = 0; i < 16; i++) { const a = (i * PI) / 8 + 0.2; F.rod([Math.sin(a) * 4.02, 0.22, Math.cos(a) * 4.02], [Math.sin(a) * 4.34, 0.22, Math.cos(a) * 4.34], 0.012, 'steel', GOLD, 5); }
     F.cyl(0, 0.004, 0, 3.38, 0.012, 'rubber', 0x2a1a18, { seg: 40 });
     for (let i = 0; i < 24; i++) { const a = (i / 24) * 2 * PI + 0.05; if (i % 6 === 0) continue; F.at(0, 0, a, () => chair(F, 0, 4.95, PI, i % 2 ? 0xc8502c : 0x1f6a64, 0.76)); } // (gaps to order at)
     for (const [r, yy] of [[1.25, 0], [1.05, 1.0], [0.8, 1.5], [0.55, 2.0]]) F.lathe([[0.001, 0], [r, 0], [r, yy ? 0.46 : 0.96], [r + 0.04, yy ? 0.47 : 0.97], [r + 0.04, yy ? 0.5 : 1.0], [0.001, yy ? 0.5 : 1.0]], 0, yy, 0, 'wood', 0x4a2214, 36);
@@ -281,7 +281,7 @@ function build(store, y, K) {
     for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.35; F.at(0, 0, a, () => (i % 3 ? fs.beerGlass(F, 0.1, 1.145, 4.08, 1) : F.cyl(0.1, 1.23, 4.08, 0.02, 0.17, 'powder', 0xff7a3a, { r2: 0.042, seg: 12 }).geo(new THREE.TorusGeometry(0.03, 0.008, 5, 10), 0.14, 1.31, 4.08, 'powder', 0xffd05a))); }
     // the crown: a copper drum with ten screens looking out and down, rings of light, hung from the ceiling
     F.lathe([[2.9, 2.75], [3.3, 2.78], [3.75, 4.0], [3.6, 4.1], [2.9, 4.1], [2.9, 2.75]], 0, 0, 0, 'powder', 0x1c1a34, 50); for (const [r, yy] of [[3.32, 2.74], [3.78, 4.06]]) F.geo(new THREE.TorusGeometry(r, 0.05, 6, 48), 0, yy, 0, 'steel', COPPER, { rx: PI / 2 });
-    tubeOf(F, ringPts(3.1, 2.71, 24), 0.03, 0xff9a3a, 60, 5); tubeOf(F, ringPts(3.7, 4.17, 24), 0.03, 0xff3f7a, 60, 5);
+    tubeOf(F, ringPts(3.1, 2.71, 24), 0.03, 0xff9a3a, 60, 5); tubeOf(F, ringPts(3.76, 4.12, 24), 0.03, 0xff3f7a, 60, 5);
     for (let i = 0; i < 8; i++) { const a = (i * PI) / 4; F.rod([Math.sin(a) * 3.2, 4.08, Math.cos(a) * 3.2], [Math.sin(a) * 3.2, H, Math.cos(a) * 3.2], 0.016, 'steel', GOLD, 6); }
     for (let i = 0; i < 10; i++) { const a = (i / 10) * 2 * PI; F.at(0, 0, a, () => F.box(0, 3.39, 3.565, 2.02, 1.12, 0.06, 'powder', 0x0c0c10, { rx: 0.35, bevel: 0.01 })); const r = 3.612; tvs.add(BAR.x + Math.sin(a) * r, 3.374, BAR.z + Math.cos(a) * r, 1.94, 1.04, PART[i % 4], a, 0.35); }
     for (const [x, z] of [[0, 0], [2, 2], [-2, 2], [2, -2], [-2, -2]]) F.lamp(x, 2.6, z, 0xffc888, 0.7, 2.4);
@@ -298,9 +298,9 @@ function build(store, y, K) {
   for (let i = 0; i < 12; i++) slotAt(-W2 + 0.64, -13.4 + i * 1.38, PI / 2, Math.floor(i / 3) + 1, 0xb8452a); cb(-W2 + 0.7, -5.6, 1, 0, 0.45, 8.6, 2);
   for (const z of [-14.4, 3.2]) { planter(F, -W2 + 0.8, z, 0.42, 0.6, rnd, 9); }
   [[-18, -10], [-18, -1.4], [-11, -5.8], [-11.2, 3.2]].forEach(([x, z], p) => {
-    F.cyl(x, 0.6, z, 1.06, 1.2, 'wood', 0x4a2214, { seg: 24 }).cyl(x, 1.62, z, 0.96, 0.9, 'wood', 0x3a1a10, { seg: 24 }).geo(new THREE.TorusGeometry(0.98, 0.04, 8, 36), x, 2.07, z, 'steel', GOLD, { rx: PI / 2 }).cyl(x, 2.05, z, 0.95, 0.02, 'dirt', null, { seg: 24 });
-    F.at(x, z, 0, () => tubeOf(F, ringPts(1.04, 2.02), 0.02, [0xff9a3a, 0xff4f8a, 0x40e0d0, 0xffd24a][p], 32, 5));
-    for (let i = 0; i < 10; i++) { const a = i * 0.63; F.geo(LEAF(), x + Math.sin(a) * 0.7, 2.04, z + Math.cos(a) * 0.7, 'leather', i % 3 ? 0x3f7a35 : 0xc8452e, { sx: 0.5, sy: 0.45, sz: 0.45, lean: 0.8, yaw: a }); }
+    F.cyl(x, 0.635, z, 1.21, 1.27, 'wood', 0x4a2214, { seg: 24 }).cyl(x, 1.62, z, 1.2, 0.9, 'wood', 0x3a1a10, { seg: 24 }).geo(new THREE.TorusGeometry(1.2, 0.04, 5, 28), x, 2.07, z, 'steel', GOLD, { rx: PI / 2 }).cyl(x, 2.08, z, 1.17, 0.02, 'dirt', null, { seg: 24 });
+    F.at(x, z, 0, () => tubeOf(F, ringPts(1.225, 2.0, 24), 0.02, [0xff9a3a, 0xff4f8a, 0x40e0d0, 0xffd24a][p], 32, 5));
+    for (let i = 0; i < 10; i++) { const a = i * 0.63; F.geo(LEAF(), x + Math.sin(a) * 0.82, 2.07, z + Math.cos(a) * 0.82, 'leather', i % 3 ? 0x3f7a35 : 0xc8452e, { sx: 0.5, sy: 0.45, sz: 0.45, lean: 0.8, yaw: a }); }
     palmTree(F, x, z, 1.9, rnd, 2.0);
     for (let i = 0; i < 6; i++) { const a = (i * PI) / 3 + PI / 6; slotAt(x + Math.sin(a) * 1.4, z + Math.cos(a) * 1.4, a, p * 2 + (i >> 1), p % 2 ? 0x1f6a64 : 0xb8452a); }
     for (let i = 0; i < 3; i++) { const a = (i * PI) / 3 + PI / 6; cb(x, z, Math.cos(a), Math.sin(a), 1.0, 1.72, 2); }
@@ -330,7 +330,7 @@ function build(store, y, K) {
     F.box(0, 1.65, -3.17, 7.4, 3.3, 0.12, 'wood', 0x5a2816, { bevel: 0.01 }); for (let r = 0; r < 4; r++) for (let i = 0; i < 12; i++) { F.box(-2.2 + i * 0.4, 1.2 + r * 0.3, -3.09, 0.34, 0.25, 0.06, 'wood', 0x2a120a, { bevel: 0 }); if ((i * 5 + r * 3) % 7 < 5) F.box(-2.2 + i * 0.4, 1.19 + r * 0.3, -3.055, 0.05, 0.12, 0.01, 'steel', GOLD, { bevel: 0 }); }
     F.box(0, 3.34, -3.0, 8.2, 0.12, 0.5, 'steel', GOLD, { bevel: 0.02 }); F.pendant(-2.5, H, 0, 2.2, 0xb8452a, 0.2, 0xffd0a0, 0.9).pendant(0, H, 0, 2.2, 0xb8452a, 0.2, 0xffd0a0, 0.9).pendant(2.5, H, 0, 2.2, 0xb8452a, 0.2, 0xffd0a0, 0.9);
   });
-  sign(g, 'HOTEL REGISTRATION', 5.2, 0.56, -20.2, 2.86, -21.55, 0, '#1a0d08', '#ffd27a'); solid(-20.2, -18.6, 3.95, 0.5, 1.1); person(staff(0x8d5524), -20.2, -19.9, 0, 'stand');
+  sign(g, 'HOTEL REGISTRATION', 5.2, 0.56, -20.2, 2.86, -21.7, 0, '#1a0d08', '#ffd27a'); solid(-20.2, -18.6, 3.95, 0.5, 1.1); person(staff(0x8d5524), -20.2, -19.9, 0, 'stand');
   for (const x of [-25.4, -15.3]) { planter(F, x, -18.6, 0.5, 0.6, rnd); palmTree(F, x, -18.6, 2.9, rnd, 0.45); solid(x, -18.6, 0.5, 0.5, 2.2); }
   zone();
   // ---- poker, and the high-limit salon behind a gold screen
@@ -344,7 +344,7 @@ function build(store, y, K) {
   screen(-24.3, 9.6, 5.1, 0); screen(-15.9, 9.6, 4.6, 0); screen(-13.6, 12.1, 4.8, PI / 2); screen(-13.6, 19.4, 4.9, PI / 2);
   F.box(-20, 0.012, 15.6, 9, 0.02, 7.6, 'carpetDeep', 0xc8963a, { bevel: 0.006 }).box(-20, 0.022, 15.6, 8.7, 0.02, 7.3, 'carpetDeep', 0x3a1030, { bevel: 0.006 }); F.at(-20, 15.6, 0, () => { F.cyl(0, H - 0.03, 0, 0.12, 0.05, 'steel', GOLD, { seg: 16 }); for (const [R0, yy] of [[1.15, 3.55], [0.8, 3.8], [0.45, 4.05]]) { F.geo(new THREE.TorusGeometry(R0, 0.045, 6, 36), 0, yy, 0, 'steel', GOLD, { rx: PI / 2 }); tubeOf(F, ringPts(R0, yy - 0.055), 0.02, 0xffdca0, 32, 4); const n = Math.round(R0 * 16); for (let i = 0; i < n; i++) { const a = (i / n) * 2 * PI; F.glowBox(Math.sin(a) * R0, yy - 0.17, Math.cos(a) * R0, 0.018, 0.16, 0.018, 0xfff0d0); } for (let i = 0; i < 3; i++) { const a = i * 2.09 + R0; F.rod([Math.sin(a) * R0, yy, Math.cos(a) * R0], [0, H - 0.05, 0], 0.006, 'steel', GOLD, 4); } } });
   for (const s of [-1, 1]) F.at(-20 + s * 1.7, 9.0, s * 0.5, () => rope(F, -0.6, 0.6));
-  neon(g, 'High Limit', '#ffcf5a', 2.8, -20, 3.4, 9.55, PI); neon(g, 'High Limit', '#ffcf5a', 2.8, -20, 3.4, 9.65, 0); F.box(-20, 2.78, 9.6, 3.5, 0.12, 0.16, 'steel', GOLD, { bevel: 0.012 }); for (const s of [-1, 1]) F.rod([-20 + s * 1.2, 2.84, 9.6], [-20 + s * 1.2, H, 9.6], 0.012, 'steel', GOLD, 6);
+  neon(g, 'High Limit', '#ffcf5a', 2.8, -20, 3.4, 9.587, PI); neon(g, 'High Limit', '#ffcf5a', 2.8, -20, 3.4, 9.613, 0); F.box(-20, 2.78, 9.6, 3.5, 0.12, 0.16, 'steel', GOLD, { bevel: 0.012 }); for (const s of [-1, 1]) F.rod([-20 + s * 1.2, 2.84, 9.6], [-20 + s * 1.2, H, 9.6], 0.012, 'steel', GOLD, 6);
   banquette(F, -20, 18.9, 1.7, -PI * 0.36, PI * 0.36, 0x7a1a24); solid(-20, 21.1, 1.6, 0.4, 1.1); for (const q of [-1, 1]) solid(-20 + q * 1.75, 20.3, 0.35, 0.5, 1.1); for (const x of [-25.9, -14.6]) { planter(F, x, 20.8, 0.5, 0.6, rnd); palmTree(F, x, 20.8, 3.0, rnd, 0.45); solid(x, 20.8, 0.5, 0.5, 2.2); }
   for (const z of [12.4, 13.4, 17.6, 18.6]) slotAt(-W2 + 0.64, z, PI / 2, 5, 0x7a1a24); cb(-W2 + 0.7, 12.9, 1, 0, 0.45, 1.05, 2); cb(-W2 + 0.7, 18.1, 1, 0, 0.45, 1.05, 2);
   neon(g, 'Poker', '#40e0d0', 2.8, -9.6, 3.5, D2 - 0.17, PI);
@@ -362,7 +362,7 @@ function build(store, y, K) {
   // ---- the Snowbird Buffet: a green tiled line under glass, round booths in front of it
   F.box(17.8, 0.01, 16.7, 18, 0.018, 10.2, 'steel', GOLD, { bevel: 0 }).box(17.8, 0.02, 16.7, 17.84, 0.018, 10.04, 'checker', 0x9a8a74, { bevel: 0 });
   F.at(17.6, 19.6, PI, () => {
-    F.box(0, 0.44, 0, 13, 0.88, 0.95, 'tileSmall', 0x2f7a5a, { bevel: 0.01 }).box(0, 0.06, 0.02, 13.04, 0.12, 0.98, 'steel', GOLD).box(0, 0.92, 0.02, 13.2, 0.06, 1.15, 'marble', 0xf0e2cc, { bevel: 0.012 }); for (const yy of [0.7, 0.76, 0.82]) F.geo(new THREE.CylinderGeometry(0.014, 0.014, 12.6, 8), 0, yy + 0.02, 0.68 - (yy - 0.76) * 0.2, 'steel', null, { rz: PI / 2 }); for (let i = 0; i < 9; i++) F.box(-6.2 + i * 1.55, 0.76, 0.6, 0.03, 0.05, 0.2, 'steel', null, { bevel: 0 });
+    F.box(0, 0.44, 0, 13, 0.88, 0.95, 'tileSmall', 0x2f7a5a, { bevel: 0.01 }).box(0, 0.06, 0.02, 13.04, 0.12, 0.98, 'steel', GOLD).box(0, 0.92, 0.02, 13.2, 0.06, 1.15, 'marble', 0xf0e2cc, { bevel: 0.012 }); for (const yy of [0.7, 0.76, 0.82]) F.geo(new THREE.CylinderGeometry(0.014, 0.014, 12.6, 8), 0, yy + 0.02, 0.68 - (yy - 0.76) * 0.2, 'steel', null, { rz: PI / 2 }); for (let i = 0; i < 9; i++) F.box(-6.2 + i * 1.55, 0.78, 0.6, 0.03, 0.15, 0.2, 'steel', null, { bevel: 0 });
     const FOOD = [[0xd8a23a, 0xb87a24], [0x6a3a1c, 0x8a4a22], [0xc83a22, 0xe05a2a], [0x3f7a34, 0x5a9a44], [0xf0e0b0, 0xe8cf8a], [0xb8602a, 0xd07a34], [0xe89a3a, 0xf0b85a], [0xf4efe0, 0xe8d8c0]];
     F.nb = true; for (let i = 0; i < 8; i++) { const x = -5.6 + i * 1.6; F.box(x, 0.955, 0.0, 1.3, 0.05, 0.62, 'steel', 0xc8ccd0, { bevel: 0.01 }).box(x, 0.975, 0, 1.2, 0.03, 0.52, 'powder', 0x2a1a10, { bevel: 0 }); for (let k = 0; k < 15; k++) F.ball(x - 0.52 + (k % 5) * 0.25 + rnd() * 0.03, 0.995 + rnd() * 0.02, -0.18 + Math.floor(k / 5) * 0.18 + rnd() * 0.04, 0.085 + rnd() * 0.03, 'leather', FOOD[i][k % 2], { seg: 6, seg2: 4, sy: 0.7 }); F.rod([x + 0.4, 1.03, 0.16], [x + 0.56, 1.14, 0.34], 0.01, 'steel', null, 5); } F.nb = false;
     for (let i = 0; i < 9; i++) F.rod([-6.4 + i * 1.6, 0.95, 0.42], [-6.4 + i * 1.6, 1.42, 0.3], 0.014, 'steel', GOLD, 6); F.pane(0, 1.22, 0.38, 12.8, 0.42, 0, -0.25); F.box(0, 1.46, 0.1, 13, 0.03, 0.62, 'steel', GOLD, { bevel: 0.006 });
@@ -381,7 +381,7 @@ function build(store, y, K) {
   zone();
   // ---- the sports side: three big screens on the right wall, armchairs and high tables in front
   for (const [i, z] of [[0, -1.8], [1, 2.9], [2, 7.6]]) { F.box(W2 - 0.24, 2.85, z, 0.14, 2.32, 4.42, 'powder', 0x101116, { bevel: 0.02 }); tvs.add(W2 - 0.33, 2.85, z, 4.26, 2.13, PART[i], -PI / 2); F.lamp(W2 - 1.6, 2.8, z, 0x9ac8ff, 0.35, 2); }
-  F.at(W2 - 0.2, 2.9, -PI / 2, () => { for (const [yy, c] of [[1.55, 0x40e0d0], [4.2, 0xff4f8a]]) tubeOf(F, [[-7, yy, 0.06], [7, yy, 0.06]], 0.02, c, 1, 5); });
+  F.at(W2 - 0.15, 2.9, -PI / 2, () => { for (const [yy, c] of [[1.55, 0x40e0d0], [4.2, 0xff4f8a]]) tubeOf(F, [[-7, yy, 0.016], [7, yy, 0.016]], 0.02, c, 1, 5); });
   neon(g, 'Sports', '#ff9a3a', 2.4, W2 - 0.17, 4.55, 2.9, -PI / 2);
   for (const z of [-2.4, 2.9, 8.2]) { tub(F, 23.7, z - 1, PI / 2, 0x1f5a56); tub(F, 23.7, z + 1, PI / 2, 0xb8452a); fs.roundTable(F, 23.9, z, 0.32, 0.55); fs.beerGlass(F, 23.95, 0.55, z + 0.08, 1); for (const s of [-1, 1]) solid(23.7, z + s, 0.42, 0.42, 0.9); solid(23.9, z, 0.32, 0.32, 0.6); }
   some(0.6, 22.6, 0.2, PI / 2); some(0.5, 22.5, 5.6, PI / 2, 'chat');
