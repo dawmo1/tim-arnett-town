@@ -110,7 +110,10 @@ export const lotNear = (L, ox, oz) => Math.abs(L.x - ox - TILE / 2) < TILE / 2 +
 // src/regions name overrides: by OSM id (extra.id) or position; the new name shows on the shop / pylon / big-box signs
 // Buildings the height data puts inside a hill (their lowest corner is over a drop): id -> [floor height, how far down the walls go]
 const RAISE = { 861090427: [16.8, 17.5] }; // the Quarry House, Le Claire
+// ... and ones cut back where they run across a landmark's way in: id -> its new outline
+const TRIM = { 553140634: [103.9, 72.4, 122.7, 72.5, 122.6, 118.4, 103.8, 118.4] }; // the Mississippi Lofts' front wing (the Adler Theatre's doors were behind it)
 function regionNames(b, ox, oz) {
+  for (const rec of b) { const r = TRIM[rec[7]?.id]; if (r) rec[0] = r; }
   for (const rec of b) { const r = RAISE[rec[7]?.id]; if (r) { rec[1] = r[0]; rec[7] = { ...rec[7], deep: r[1] }; } }
   if (!regionsLoaded.length) return b;
   for (const rec of b) {

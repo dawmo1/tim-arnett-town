@@ -10,6 +10,7 @@ import { lots, lotHits, lotNear, pointOnEdge, TILE } from './city/data.js';
 import { realOnly, REAL_ONLY, loadRegionsNear } from './regions/index.js';
 import { doorOf } from './walkin.js';
 import { addDoor } from './city/doors.js';
+import { sign } from './activities/kit.js';
 
 // cash: the wallet (a hospital bill or a fine comes out of it). bank: Quad City Bank & Rust, safe when you die and used
 // first for website buys; tx: its statement, newest first ({ a: amount, w: what, t: ms }). Both saved (profile `bank`).
@@ -342,8 +343,14 @@ function insideStore(s) {
 lots.plan = async (tileB, area) => (await planStores(tileB, area)).filter((s) => s.w && !s.inside).map(lotOf);
 // a barber's or tattoo parlour's door, put on the building behind its spot; you (and its ring) stand right in front of it then
 function shopEntry(s) {
-  const t = s.kind === 'tattoo'; addEntry({ id: `shop${Math.round(s.x)}_${Math.round(s.z)}`, x: s.x, z: s.z, h: s.face + Math.PI, wall: 16, on: () => W.rayBuildings(s.x, W.groundHeight(s.x, s.z) + 1.3, s.z, Math.sin(s.face), 0, Math.cos(s.face), 16) < 15.9, w: 2.1, pair: 1.05, one: true, dh: 2.25, dz: 0.03, kind: 'swing', lobby: 1, tint: t ? 0x7a3a8a : 0x8fc4d8, col: t ? 0x17181b : 0x8a1f24, leaf: { col: t ? 0x17181b : 0x8a1f24 }, mat: 0x2a2c30,
-    onFound: (e) => { s.x = e.x + Math.sin(e.h) * 1.5; s.z = e.z + Math.cos(e.h) * 1.5; s.face = e.h + Math.PI; if (s.ring) s.ring.position.set(s.x, W.groundHeight(s.x, s.z) + 0.12, s.z); } });
+  const t = s.kind === 'tattoo', wallAt = (a, r) => { const d = W.rayBuildings(s.x, W.groundHeight(s.x, s.z) + 1.3, s.z, Math.sin(a), 0, Math.cos(a), r); return d < r - 0.1 ? d : 0; };
+  const front = (E, f) => { // (across a lot, straight ahead; else the nearest wall any way round)
+    if (E.found || wallAt(f, 70)) return true;
+    let b = 0, bd = 60; for (let k = 1; k < 24; k++) { const a = f + k * Math.PI / 12, d = wallAt(a, 45); if (d && d < bd) { bd = d; b = a; } }
+    if (!b) return false; E.h = b + Math.PI; return true; };
+  addEntry({ id: `shop${Math.round(s.x)}_${Math.round(s.z)}`, x: s.x, z: s.z, h: s.face + Math.PI, wall: 70, on: (e) => front(e, s.face), w: 2.1, pair: 1.05, one: true, dh: 2.25, dz: 0.05, kind: 'swing', front: t ? 0x2a2233 : 0xe9e4d8, lobby: 1, tint: t ? 0x7a3a8a : 0x8fc4d8, col: t ? 0x17181b : 0x8a1f24, leaf: { col: t ? 0x17181b : 0x8a1f24 }, mat: 0x2a2c30,
+    onFound: (e) => { if (scene) sign(scene, [s.name], 3.1, 0.7, e.x + Math.sin(e.h) * 0.2, W.groundHeight(e.x + Math.sin(e.h) * 0.6, e.z + Math.cos(e.h) * 0.6) + 2.86, e.z + Math.cos(e.h) * 0.2, e.h, t ? { bg: '#17131f', fg: '#d9a8ff' } : { bg: '#8a1f24', fg: '#fff3dc' });
+      s.x = e.x + Math.sin(e.h) * 1.5; s.z = e.z + Math.cos(e.h) * 1.5; s.face = e.h + Math.PI; if (s.ring) s.ring.position.set(s.x, W.groundHeight(s.x, s.z) + 0.12, s.z); } });
 }
 function markStores(list) {
   // a soft glowing ring on the sidewalk for the walk-up counters (pharmacy, body shop); walk-in stores are buildings (interiors.js)

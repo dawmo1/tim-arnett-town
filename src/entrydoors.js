@@ -90,6 +90,7 @@ function pieces(e) {
   put(0, w, 0.1, dp, 0, dh + 0.05, z0 + dp / 2); if (H > dh) { put(0, w, 0.08, dp, 0, H - 0.04, z0 + dp / 2); put(1, w - 0.1, H - dh - 0.16, 0.012, 0, (H + dh) / 2 + 0.02, z0 + dp * 0.4, gl); for (let i = 1; i < n * 2; i++) put(0, 0.045, H - dh - 0.1, dp * 0.6, -w / 2 + (i * w) / n / 2, (H + dh) / 2, z0 + dp * 0.4); }
   put(0, w - 0.04, 0.02, dp + 0.1, 0, 0.012, z0 + dp / 2, steel); // the threshold
   for (const [u0, u1, fh, col] of e.fill || []) put(0, u1 - u0, fh, 0.3, (u0 + u1) / 2, fh / 2, z0 - 0.05, col); // (wall either side of it, where the model's opening is wider)
+  if (e.front != null) { const fw = 0.62, ft = 3.5; for (const s of [-1, 1]) put(0, fw, ft, 0.2, s * (w / 2 + fw / 2), ft / 2, 0.08, e.front); put(0, w, ft - H, 0.2, 0, (ft + H) / 2, 0.08, e.front); put(0, w + fw * 2 + 0.16, 0.12, 0.3, 0, ft + 0.06, 0.12, c); } // (a shop front round it, on a plain wall)
   for (const q of e.treads || []) put(0, q.w, q.top + q.dep, q.d, 0, (q.top - q.dep) / 2, q.z, e.stone ?? 0xaaa59a);
   if (e.reveal) { const r = e.reveal, rc = e.rc ?? e.col; for (const s of [-1, 1]) put(0, 0.05, H, r, s * (w / 2 - 0.025), H / 2, z0 - r / 2, rc); put(0, w, 0.05, r, 0, H - 0.025, z0 - r / 2, rc); put(0, w, 0.02, r, 0, 0.012, z0 - r / 2, 0x6f6b64); } // (the thickness of the wall it's in)
   if (e.mat !== false) { const mw = Math.min(w - 0.4, pair * n + 0.5); put(0, mw, 0.022, 1.15, 0, 0.014, z0 + dp + 0.72, 0x15161a); put(0, mw - 0.14, 0.006, 1.01, 0, 0.028, z0 + dp + 0.72, e.mat); }
@@ -155,7 +156,7 @@ export function tick(dt, me) {
   if ((scanT -= dt) <= 0) {
     scanT = 0.5;
     for (const e of list.values()) {
-      const d = Math.hypot(e.x - px, e.z - pz), i = near.indexOf(e); if (d > FAR && i < 0) continue; const ok = !e.on || e.on();
+      const d = Math.hypot(e.x - px, e.z - pz), i = near.indexOf(e); if (d > FAR && i < 0) continue; const ok = !e.on || e.on(e);
       if (i < 0 && d < NEAR && ok && W.tiles.has(`${Math.floor(e.x / 200)}_${Math.floor(e.z / 200)}`)) { build(e); near.push(e); dirty = true; }
       else if (i >= 0 && (d > FAR || !ok)) { near.splice(i, 1); if (e.boxed) { removeBoxes('ed-' + e.id); e.boxed = false; } if (e.floors) { removeFloors('ed-' + e.id); e.floors = false; } e.k = 0; e.want = false; dirty = true; }
     }

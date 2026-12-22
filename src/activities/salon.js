@@ -8,7 +8,7 @@ import { HAIRS, BEARDS } from '../people/looks.js';
 import { STORY } from '../story/mode.js';
 
 export const SHOPS = [
-  [-617, -4086, 'Village Barber & Styling Shop', 'barber'], [1691, 2823, "Steve's Barbershop", 'barber'], [1957, 3363, "Ray'z Barber Shop", 'barber'],
+  [-617, -4086, 'Village Barber & Styling Shop', 'barber'], [1691, 2814, "Steve's Barbershop", 'barber'], [1957, 3363, "Ray'z Barber Shop", 'barber'],
   [-3328, -1720, 'Decades Barber Shop', 'barber'], [4639, -1793, 'Grate Clips', 'barber'], [35139, 7578, "Tim's Barber Shop", 'barber'],
   [825, -5180, 'Tooth & Nail Tattoo', 'tattoo'], [-368, 96, 'Darkside Art Co.', 'tattoo'],
 ];
