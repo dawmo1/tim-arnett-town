@@ -26,6 +26,6 @@ def curl(C, amt, thumb, spread=1.0):
     return C
 
 
-relax = lambda C: curl(C, (20, 27, 15), (24, 6, 10), .15)
+relax = lambda C: curl(C, (26, 34, 20), (30, 16, 20), 0.)
 grip = lambda C: curl(C, (58, 82, 40), (62, 26, 44), .1)
 flat = lambda C: curl(C, (-4, 4, 3), (-6, 0, 0), .8)

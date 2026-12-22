@@ -14,6 +14,11 @@ uv16 = lambda u: np.clip(np.round(np.column_stack([u[:, 0], 1 - u[:, 1]]) * 6553
 SK4 = 4
 
 
+def order(lods):
+    """the corners the far level uses first, then the middle's, then the rest: each level reads one run of memory"""
+    a = np.concatenate([l.ravel() for l in lods[::-1]]); u, i = np.unique(a, return_index=True); return u[np.argsort(i)]
+
+
 def build_skin():
     C0, F0, X0 = ref(0); T = tris(FVs); N = normals(X0, T); P = X0[VI]
     # parts that need the triangles are blown up in the simplifier's eyes: face, hands
@@ -25,8 +30,8 @@ def build_skin():
     foot = (W0[VI][:, BI['footL']] + W0[VI][:, BI['footR']]) > .6  # (always inside a shoe)
     t = TRI[~foot[TRI].all(1)]
     at = np.concatenate([N[VI], W0[VI] * .5], 1)
-    lods = simplify([(Z, at[:, :3], [.35, .35, .35], t, [8200, 3000, 700], {})])[0]
-    use = np.unique(lods[0]); new = np.full(len(VI), -1); new[use] = np.arange(len(use)); lods = [new[l] for l in lods]
+    lods = simplify([(Z, at[:, :3], [.35, .35, .35], t, [7600, 2700, 540], {})])[0]
+    use = order(lods); new = np.full(len(VI), -1); new[use] = np.arange(len(use)); lods = [new[l] for l in lods]
     v = VI[use]; bi, bw = topw(W0[v]); P0 = X0[v]
     h = dict(p=OUT.put(Q(P0).ravel()), n=OUT.put(nrm8(np.column_stack([N[v]])).ravel()), uv=OUT.put(uv16(UVN[use]).ravel()), slot=OUT.put((~isHead[use]).astype('u1')), bi=OUT.put(bi.ravel()), bw=OUT.put(bw.ravel()), weld=OUT.put(weld(P0).astype('u2')))
     h['body'] = []
@@ -63,7 +68,7 @@ def covered(sk, V, T, reach=.09, force=None, open_=False):
     """skin triangles that a garment hides, per level (a triangle counts once its corners and middle all do)"""
     sc = rs.EmbreeScene(); TriangleMesh(sc, V[T].astype('f4')); P, N = sk['Pb'], sk['Nb']; out = []
     def hit(p, n): return sc.run((p - n * .012).astype('f4'), n.astype('f4'), query='DISTANCE') < reach
-    if open_: h1 = hit; hit = lambda p, n: h1(p, n) & ((p[:, 1] > .80) | (h1(p - [0, .05, 0], n * [1, .2, 1]) & (p[:, 1] > V[:, 1].min() + .07)))  # (bare legs below: keep the skin up to well inside the hem)
+    if open_: h1 = hit; hit = lambda p, n: h1(p, n) & ((p[:, 1] > .80) | (h1(p - [0, .05, 0], n * [1, .2, 1]) & (p[:, 1] > V[:, 1].min() + .17)))  # (bare legs below: keep the skin up to well inside the hem)
     pv = hit(P, N)
     if force: pv = pv | force(P, sk['W']); h0 = hit; hit = lambda p, n: h0(p, n) | force(p, None)
     for l in sk['lods']:
@@ -75,7 +80,7 @@ def put_part(name, V, W, T, uv, sk, ref_=0, targets=(1, .45, .12), N=None, ds=0,
     """V, W, uv per vertex (already split at uv seams), T triangles; targets = share of the triangles left per level, or counts"""
     n = len(T); tg = [int(t if t > 2 else t * n) for t in targets]; Nn = N if N is not None else normals(V, weld(V)[T])[weld(V)]
     B = BODYX[ref_][sk['v']]; sk = dict(sk, P=B); lods = simplify([(V, np.concatenate([Nn, uv * .3], 1), [.12] * 3 + [.6] * 2, T, tg, opts or {})])[0]
-    use = np.unique(lods[0]); new = np.full(len(V), -1); new[use] = np.arange(len(use)); lods = [new[l] for l in lods]; V, W, uv, Nn = V[use], W[use], uv[use], Nn[use]
+    use = order(lods); new = np.full(len(V), -1); new[use] = np.arange(len(use)); lods = [new[l] for l in lods]; V, W, uv, Nn = V[use], W[use], uv[use], Nn[use]
     bi, bw = topw(W); b, w = bind(V, W, sk); h = dict(p=OUT.put(Q(V).ravel()), n=OUT.put(nrm8(Nn).ravel()), uv=OUT.put(uv16(uv).ravel()), bi=OUT.put(bi.ravel()), bw=OUT.put(bw.ravel()), bind=OUT.put(b.ravel()), bindw=OUT.put(w.ravel()), ref=ref_, idx=[OUT.put(l.astype('u2').ravel()) for l in lods], ds=ds)
     if N is None: h['weld'] = OUT.put(weld(V).astype('u2'))
     if cover: sk['Pb'] = B; sk['Nb'] = normals(BODYX[ref_], tris(FVs))[sk['v']]; h['cover'] = covered(sk, V, lods[0], force=force, open_=open_)
@@ -124,7 +129,7 @@ def small(name, a):
 def tile(name, uv): k = SMALL.index(name) % 4; e = .012 * 2 / 2; return e + np.clip(uv, 0, 1) * (.5 - 2 * e) + [(k % 2) * .5, .5 - (k // 2) * .5]
 
 
-def write(S=640, q=(74, 80)):
+def write(S=512, q=(72, 78)):
     """the layers go into one sheet each for light and mask, 10 across"""
     names = list(LAY); cols = 10; rows = (len(names) + cols - 1) // cols; sh = np.zeros((2, rows * S, cols * S), 'u1')
     for i, n in enumerate(names):

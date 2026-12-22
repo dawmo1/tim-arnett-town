@@ -34,8 +34,16 @@ def hair_mesh(name, h, sk, W_=None, layername=None, fix=None):
     put_part(name, V[vi], W[vi], T, p.uv[ui], sk, N=N[vi], ds=1, cover=False, targets=(2700, 1000, 280))
 
 
+def feather(a, lo=-5, hi=15, seed=3):
+    """a cut-out edge turned into strands of different lengths, running straight off it"""
+    S = len(a); m = (a > .5).astype('u1'); m[int(.93 * S):, int(.8 * S):] = 0; cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE); C = np.concatenate([c[:, 0] for c in cs if len(c) > 60]).astype(float); y, x = np.mgrid[0:S, 0:S]; d, k = cKDTree(C).query(np.stack([x, y], -1).reshape(-1, 2).astype(float)); d = np.where(m > 0, d.reshape(S, S), -d.reshape(S, S)); k = k.reshape(S, S)
+    r = np.random.default_rng(seed); q = lambda s_: (lambda n: n / n.std())(np.convolve(r.normal(size=len(C) + 40), np.exp(-(np.arange(-20, 21) / s_)**2), 'valid'))[:len(C)]; e = np.clip(.5 + .22 * q(1.1) + .20 * q(3.) + .12 * q(9.), 0, 1)**1.3; return smooth(d + lo + (hi - lo) * e[k], -.8, .8)
+
+
 def hair_pic(name, path, dark=1.):
-    t = load(path, 640); L = lum(t); a = t[..., 3] if t.shape[2] > 3 else np.ones(L.shape); L = L / np.median(L[a > .5]); L = 1 + (np.clip(L, 0, 2.2) - 1) * .75; layer(name, np.stack([np.clip(spread(L, a > .5) * .5 * dark, 0, 1), a], 2))
+    t = load(path, 640); L = lum(t); a = t[..., 3] if t.shape[2] > 3 else np.ones(L.shape); L = L / np.median(L[a > .5]); L = 1 + (np.clip(L, 0, 2.2) - 1) * .75; L = spread(L, a > .5)
+    if name == 'hair_short': a = feather(a)
+    layer(name, np.stack([np.clip(L * .5 * dark, 0, 1), a], 2))
 
 
 def rigid(name, p, sk, bone='head', targets=(1, .5, .2), ds=0, W=None, N=None):
@@ -44,7 +52,7 @@ def rigid(name, p, sk, bone='head', targets=(1, .5, .2), ds=0, W=None, N=None):
 
 def fix_pony(V):
     """lower at the front, with some body to it"""
-    c = np.array([0, 1.63, -.005]); fr = smooth(V[:, 2], .0, .07) * smooth(V[:, 1], 1.60, 1.66); up = smooth(V[:, 1], 1.66, 1.74); V = c + (V - c) * (1 + .07 * up)[:, None]; V[:, 1] -= .018 * fr; d = (V - c) / np.linalg.norm(V - c, axis=1)[:, None]; return V + d * (.012 * fr * (1 - .4 * smooth(V[:, 2], .07, .1)))[:, None]
+    c = np.array([0, 1.63, -.005]); fr = smooth(V[:, 2], .0, .07) * smooth(V[:, 1], 1.60, 1.66); up = smooth(V[:, 1], 1.66, 1.74); V = c + (V - c) * (1 + .07 * up)[:, None]; V[:, 1] -= .018 * fr; V += (V - c) * (.10 * smooth(V[:, 1], 1.64, 1.70) * smooth(-V[:, 2], -.085, -.03))[:, None]; d = (V - c) / np.linalg.norm(V - c, axis=1)[:, None]; return V + d * (.012 * fr * (1 - .4 * smooth(V[:, 2], .07, .1)))[:, None]
 
 
 def part(V):
@@ -71,9 +79,9 @@ def main(only=None):
             except Exception: traceback.print_exc(); print('FAILED', n); continue
             layer(n, a)
             if g in done: continue
-            done.add(g); q.verts(); q.S = S_; big = len(q.T); put_part(g, S_[q.vi], q.W[q.vi], q.T, q.uv[q.ui], sk, q.b, targets=(min(big, 2300), min(big, 950), 230), force=cover if g in ('jeans', 'jeans_f', 'slacks', 'baggy', 'sweats', 'furpants') else None, open_=g in ('shorts', 'skirt'))
+            done.add(g); q.verts(); q.S = S_; big = len(q.T); put_part(g, S_[q.vi], q.W[q.vi], q.T, q.uv[q.ui], sk, q.b, targets=(min(big, 2300), min(big, 900), 180), force=cover if g in ('jeans', 'jeans_f', 'slacks', 'baggy', 'sweats', 'furpants') else None, open_=g in ('shorts', 'skirt'))
         say(slot)
-    for k in ('sneaker', 'dress', 'boot'): V, U, T = shoes_pair(k); put_part(k, V, shoe_weights(V), T, U, sk, cover=False, targets=(1400, 600, 200)); put_layer(k, lambda: shoe_pic(k))
+    for k in ('sneaker', 'dress', 'boot'): V, U, T = shoes_pair(k); put_part(k, V, shoe_weights(V), T, U, sk, cover=False, targets=(1200, 460, 90)); put_layer(k, lambda: shoe_pic(k))
     def piece(name, p, pic, bone=None, W=None, targets=(1, .5, .2), ds=0, N=None): V, U, T = p; small(name, cached(name, pic)[0]); w = W if W is not None else np.eye(len(BONES))[[BI[bone]] * len(V)]; put_part(name, V, w, T, tile(name, U), sk, targets=targets, ds=ds, cover=False, N=N)
     for n, p in hats().items(): piece('hat_' + n, p, lambda: hatpic(n), 'head')
     for k in ('hivis', 'swat'):
@@ -81,7 +89,7 @@ def main(only=None):
     p = dutybelt(G); piece('belt', p, beltpic, 'hips'); p = tie(G); piece('tie', p, tiepic, W=skinw(p[0])); p = apron(G); piece('apron', p, apronpic, W=apronweights(p[0]), ds=1); E = extras(); knit = lambda k: (lambda: (lambda q: (q.L.__imul__(1 + k * np.sin(q.u * 2 * np.pi * 70)), q.L.__imul__(.92 + .1 * np.sin(q.v * 9)), q.done())[2])(Pic(seed=7)))
     V = E['hood'][0]; W = np.zeros((len(V), len(BONES))); W[:, BI['chest']] = .8; W[:, BI['neck']] = .2; piece('hood', E['hood'], knit(.0), W=W, ds=1); V = E['collar'][0]; W = np.zeros((len(V), len(BONES))); W[:, BI['chest']] = .55; W[:, BI['neck']] = .45; piece('collar', E['collar'], knit(.08), W=W, ds=1); say('extras')
     p = skimask(); put_part('ski', p[0], skinw(p[0]), p[2], p[1], sk, cover=False, targets=(1, .4, .12), ds=1); put_layer('ski', skipic); p = timmask(); put_part('timmask', p[0], skinw(p[0]), p[2], p[1], sk, cover=False, targets=(1, .4, .15), ds=1); put_layer('timmask', timpic); p = mascothead(); rigid('mascothead', p, sk, targets=(1, .5, .25)); put_layer('mascothead', mascotpic)
-    for n, (p, l) in hairs().items(): rigid('hair_' + n, p, sk, ds=int(n in ('mullet', 'pixie', 'mohawk', 'afro', 'curly')), targets=(2600, 1000, 260))
+    for n, (p, l) in hairs().items(): rigid('hair_' + n, p, sk, ds=int(n in ('mullet', 'pixie', 'mohawk', 'afro', 'curly')), targets=(2400, 850, 150))
     HR = DATA + 'hair/'; pic = lambda d: [q for q in __import__('glob').glob(d + '/*diffuse*.png')][0]
     for n, d, fx in (('short', 'short02', None), ('long', 'long01', None), ('pony', 'ponytail01', fix_pony), ('bob', 'bob02', part), ('wavy', 'bob01', lambda V: stretch(1.35, wave=.006, wide=.006)(part(V))), ('shoulder', 'bob02', lambda V: stretch(1.55, wide=.004)(part(V)))):
         hair_mesh('hair_' + n, HR + f'{d}/{d}.mhpxy', sk, fix=fx)

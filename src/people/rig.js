@@ -43,7 +43,7 @@ export function propMesh(name, m) {
 export function buildPerson(look) {
   const L = normLook(look), rig = unseeded(() => SkeletonUtils.clone(T.rig)), by = {}; rig.traverse((o) => { if (o.isBone) by[o.name] = o; });
   const { e, W } = bodyFor(L), mat = unseeded(() => makeMaterial(L, W)); mat.userData.hat = L[14];
-  const body = unseeded(() => new THREE.SkinnedMesh(e.geo, mat)); body.name = 'body'; body.castShadow = true; body.receiveShadow = false;
+  const body = unseeded(() => new THREE.SkinnedMesh(e.geo, mat)); body.name = 'body'; body.userData.folk = e; body.userData.look = L; body.castShadow = true; body.receiveShadow = false;
   body.onBeforeRender = pickLevel; body.onBeforeShadow = shadowLevel;
   const sk = unseeded(() => new THREE.Skeleton(T.bones.map((b) => by[b.name]), T.inverses));
   rig.add(body); body.bind(sk, new THREE.Matrix4());

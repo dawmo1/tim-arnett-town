@@ -34,13 +34,13 @@ export function initPose() {
   }
 }
 
-const e = new THREE.Euler(0, 0, 0, 'XYZ'), dq = new THREE.Quaternion();
+const e = new THREE.Euler(0, 0, 0, 'XYZ'), dq = new THREE.Quaternion(), wq = new THREE.Quaternion();
 // write a pose (angles in degrees) to a character's bones
 export function writePose(ch, P) {
   for (const n of BONES) {
     const b = ch.bones[n], r = REST[n], a = P[n];
     e.set(a[0] * DEG, a[1] * DEG, a[2] * DEG); dq.setFromEuler(e);
-    b.quaternion.copy(r.Cpi).multiply(dq).multiply(r.C);
+    b.quaternion.copy(wq.copy(r.Cpi).multiply(dq).multiply(r.C)); // (worked out aside: every write to a bone's own quaternion makes three.js redo its Euler angles)
   }
   const h = ch.bones.hips, p0 = REST.hips.p0;
   h.position.set(p0.x + P.root[0], p0.y + P.root[1], p0.z + P.root[2]);
@@ -66,7 +66,7 @@ const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 function stand(P, t, ch) {
   const br = Math.sin(t * 1.6 + ch.seed) * 1.2;
   const ao = ch.armOut || 0; // heavier builds hold their arms out from the body
-  set(P, 'upper_armL', 3, 0, 6 + ao); set(P, 'upper_armR', 3, 0, -6 - ao);
+  set(P, 'upper_armL', 3, 0, 9 + ao); set(P, 'upper_armR', 3, 0, -9 - ao);
   set(P, 'forearmL', -13, -12); set(P, 'forearmR', -13, 12);
   set(P, 'handL', -3, -10, -4); set(P, 'handR', -3, 10, 4);
   add(P, 'chest', -br * 0.6); add(P, 'spine', 1);
@@ -87,8 +87,8 @@ function lounge(P, t, ch) {
   set(P, 'thigh' + S, 1, s * 4, s * (5.5 * fem - 1.5) * a - s * 1); set(P, 'shin' + S, 2); set(P, 'foot' + S, -2, s * 6);
   set(P, 'thigh' + F, -13 * a, -s * 14 * a, s * (5.5 * fem - 7) * a); set(P, 'shin' + F, 20 * a + 2); set(P, 'foot' + F, -7 * a, -s * 10 * a);
   const o = (ch.armOut || 0) - 1;
-  set(P, 'upper_arm' + S, 7, s * 8, s * (8 + o)); set(P, 'forearm' + S, -15, -s * 14, -s * 2); set(P, 'hand' + S, -4, -s * 12, -s * 4);
-  set(P, 'upper_arm' + F, 1, -s * 10, -s * (9 + o)); set(P, 'forearm' + F, -24, s * 14, s * 2); set(P, 'hand' + F, -6, s * 12, s * 6);
+  set(P, 'upper_arm' + S, 7, s * 8, s * (11 + o)); set(P, 'forearm' + S, -15, -s * 14, -s * 2); set(P, 'hand' + S, -4, -s * 12, -s * 4);
+  set(P, 'upper_arm' + F, 1, -s * 10, -s * (12 + o)); set(P, 'forearm' + F, -24, s * 14, s * 2); set(P, 'hand' + F, -6, s * 12, s * 6);
   set(P, 'shoulderL', 0, 0, -6); set(P, 'shoulderR', 0, 0, 6); // (shoulders down)
 }
 // how much a build's weight shows in the way it moves (bounce, sway, arm swing out from the body)

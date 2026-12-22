@@ -24,17 +24,18 @@ export const layerOf = (name) => { const i = H.layers.indexOf(H.small?.[name] ||
 export const hasPart = (n) => !!H.parts[n];
 
 // ---- the layers: a texture array, two bytes a texel (lightness, mask) ----
-const CELLS = { low: 256, medium: 512, high: 640, ultra: 640 };
+const CELLS = { low: 256, medium: 384, high: 512, ultra: 512 };
 function layers(quality) {
-  const S = CELLS[quality] || 512, n = H.layers.length, cols = H.cols, d = new Uint8Array(S * S * 2 * n);
+  const S = CELLS[quality] || 384, n = H.layers.length, cols = H.cols, d = new Uint8Array(S * S * 2 * n);
   const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high';
   sheets.forEach((im, k) => { const w = im.width / cols; for (let i = 0; i < n; i++) { x.drawImage(im, (i % cols) * w, Math.floor(i / cols) * w, w, w, 0, 0, S, S); const p = x.getImageData(0, 0, S, S).data, o = i * S * S * 2 + k; for (let j = 0, e = S * S; j < e; j++) d[o + j * 2] = p[j * 4]; } });
   const t = new THREE.DataArrayTexture(d, S, S, n); t.format = THREE.RGFormat; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = quality === 'low' ? 1 : 4; t.needsUpdate = true;
   t.onUpdate = () => { t.image.data = null; t.onUpdate = null; };
   sheets = null; c.width = c.height = 1; return t;
 }
+let first = 0;  // the finest level anyone is built with (Low leaves the finest out: half the work and memory a person)
 let bmap = null; // the file's bone order -> the skeleton's
-export function initFolk(quality, bones) { if (!tex) tex = layers(quality); bmap = H.bones.map((n) => Math.max(0, bones.indexOf(n))); return tex; }
+export function initFolk(quality, bones) { if (!tex) { tex = layers(quality); first = quality === 'low' ? 1 : 0; } bmap = H.bones.map((n) => Math.max(0, bones.indexOf(n))); return tex; }
 const boned = (a) => { for (let i = 0; i < a.length; i++) a[i] = bmap[a[i]]; return a; };
 
 // ---- putting a body together ----
@@ -55,7 +56,7 @@ const cache = new Map(); // key -> { geo, n (people using it), at }
 const U = 1e-4; // positions are in tenths of a millimetre
 let CAGE = null, DLT = [null, null], fn = null;
 
-function build(W, L) {
+function build(W, L, from) {
   const K = skinData(), nS = K.p.length / 3, body = K.body[L[1]] || K.body[0], face = K.face[L[2] % FACES] || K.face[0], fem = FEMALE_BODIES.includes(L[1]);
   CAGE ||= new Float32Array(nS * 3); DLT[0] ||= new Float32Array(nS * 3); DLT[1] ||= new Float32Array(nS * 3);
   for (let i = 0; i < CAGE.length; i++) CAGE[i] = (K.p[i] + body[i]) * U;
@@ -66,7 +67,7 @@ function build(W, L) {
   // which skin triangles the clothes leave showing, per level
   const cov = K.idx.map((ix, l) => { const m = new Uint8Array(ix.length / 3); for (const { p } of list) { const c = p.cover?.[l]; if (c) for (let t = 0; t < m.length; t++) if (c[t >> 3] & (1 << (t & 7))) m[t] = 1; } if (W.noHead) for (let t = 0; t < m.length; t++) if (!K.slot[ix[t * 3]]) m[t] = 1; return m; });
   const map = new Int32Array(nS).fill(-1); let nv = 0; const use = [];
-  for (let l = 0; l < 3; l++) { const ix = K.idx[l], c = cov[l]; for (let t = 0; t < c.length; t++) if (!c[t]) for (let k = 0; k < 3; k++) { const v = ix[t * 3 + k]; if (map[v] < 0) { map[v] = nv++; use.push(v); } } }
+  for (let l = 2; l >= from; l--) { const ix = K.idx[l], c = cov[l]; for (let t = 0; t < c.length; t++) if (!c[t]) for (let k = 0; k < 3; k++) { const v = ix[t * 3 + k]; if (map[v] < 0) { map[v] = nv++; use.push(v); } } }
   const nSk = nv; for (const q of list) { q.at = nv; nv += q.p.p.length / 3; }
   const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), UV = new Uint16Array(nv * 4), BI = new Uint8Array(nv * 4), BW = new Uint8Array(nv * 4), M = new Int16Array(nv * 4);
   // skin
@@ -92,9 +93,10 @@ function build(W, L) {
   }
   // indices: level 0, 1, 2 one after another; hair and other thin sheets again from behind
   let ni = 0; const lod = [], cnt = [];
-  for (let l = 0; l < 3; l++) { let t = 0; for (const c of cov[l]) if (!c) t++; t *= 3; for (const { p } of list) t += (p.idx[l] || p.idx[p.idx.length - 1]).length * (p.ds ? 2 : 1); lod.push([ni, t]); ni += t; }
+  for (let l = 0; l < 3; l++) { if (l < from) { lod.push(null); continue; } let t = 0; for (const c of cov[l]) if (!c) t++; t *= 3; for (const { p } of list) t += (p.idx[l] || p.idx[p.idx.length - 1]).length * (p.ds ? 2 : 1); lod.push([ni, t]); ni += t; }
   const I = new (nv > 65535 ? Uint32Array : Uint16Array)(ni); let w = 0;
-  for (let l = 0; l < 3; l++) {
+  if (from) lod[0] = lod[1];
+  for (let l = from; l < 3; l++) {
     const ix = K.idx[l], c = cov[l]; for (let t = 0; t < c.length; t++) if (!c[t]) { I[w++] = map[ix[t * 3]]; I[w++] = map[ix[t * 3 + 1]]; I[w++] = map[ix[t * 3 + 2]]; }
     for (const { p, at } of list) { const j = p.idx[l] || p.idx[p.idx.length - 1]; for (let t = 0; t < j.length; t++) I[w++] = j[t] + at; if (p.ds) for (let t = 0; t < j.length; t += 3) { I[w++] = j[t] + at; I[w++] = j[t + 2] + at; I[w++] = j[t + 1] + at; } }
   }
@@ -118,12 +120,12 @@ function normals(P, I, weld, n) {
 const KEEP_IDLE = 24;
 export function bodyFor(L) {
   const W = wear(L), key = L[1] + '|' + (L[2] % FACES) + '|' + W.parts.map((p) => p.join('.')).join('|') + (W.noHead ? 'h' : '');
-  let e = cache.get(key); if (!e) { e = { key, geo: build(W, L), n: 0 }; cache.set(key, e); }
+  let e = cache.get(key); if (!e) { e = { key, geo: build(W, L, 1), fine: null, n: 0 }; cache.set(key, e); }
   e.n++; cache.delete(key); cache.set(key, e); return { e, W };
 }
 export function letGo(e) {
   if (!e || --e.n > 0) return; let idle = 0; for (const x of cache.values()) if (x.n <= 0) idle++;
-  if (idle > KEEP_IDLE) for (const [k, x] of cache) if (x.n <= 0) { x.geo.dispose(); cache.delete(k); if (--idle <= KEEP_IDLE) break; }
+  if (idle > KEEP_IDLE) for (const [k, x] of cache) if (x.n <= 0) { x.geo.dispose(); x.fine?.dispose(); cache.delete(k); if (--idle <= KEEP_IDLE) break; }
 }
 export const folkStats = () => ({ geos: cache.size, layers: H?.layers.length });
 
@@ -167,7 +169,7 @@ export function makeMaterial(L, W) {
 const col = (pal, i) => pal[((i % pal.length) + pal.length) % pal.length];
 const EYES = [0x4b2e1e, 0x2d1d14, 0x5a7d96, 0x2a1a10, 0x4a4a2e, 0x2b1c12, 0x4a4632, 0x2b1b12, 0x1f140d, 0x6b7f8c, 0x5a7d96, 0x5a3c22, 0x66747c, 0x5d7044, 0x3a2617];
 // (the palette's skin tones are what's saved; painted skin wants them a little tanned, or pale people look like wax)
-const warm = (h) => { const c = new THREE.Color(h), k = 0.5 + c.g * 0.5; c.r *= 1 - 0.39 * k; c.g *= 1 - 0.60 * k; c.b *= 1 - 0.64 * k; return c; };
+const warm = (h) => { const c = new THREE.Color(h), k = 0.5 + c.g * 0.5, up = 1 + 0.75 * Math.max(0, 1 - c.g / 0.12); c.r *= (1 - 0.39 * k) * up; c.g *= (1 - 0.60 * k) * up; c.b *= (1 - 0.64 * k) * up; return c; };
 // clothes: the palette pulled down a little (dyed cotton, not plastic), and denim that's always denim whatever its blue
 const hsl = {}; const cloth = (h) => { const c = new THREE.Color(h); c.getHSL(hsl); return c.setHSL(hsl.h, hsl.s * 0.74, hsl.l * 0.92); };
 const dull = (c) => { c.getHSL(hsl); return c.setHSL(hsl.h, hsl.s * 0.78, hsl.l * 0.86); }; // (trousers sit back a little)
@@ -180,9 +182,9 @@ export function dress(m, L, W = wear(L)) {
   const red = new THREE.Color(skinC); red.r = Math.min(1, red.r * 1.02); red.g *= 0.36; red.b *= 0.38;
   set('face', 'face' + f, skinC, hairC, red, 0.68); set('skin', FEMALE_BODIES.includes(L[1]) ? 'skin_f' : 'skin_m', skinC, hairC, red, 0.74);
   B[0].lerp(new THREE.Color(0x120c08), 0.35); // brows run darker than the hair
-  set('eye', 'eye', (L[3] > 4 && !BROWN.has(f)) ? 0x3a2416 : EYES[f] ?? EYES[0], 0x080606, L[3] > 4 ? 0xc4b8ac : 0xd6cfc6, 0.3);
+  set('eye', 'eye', (L[3] > 4 && !BROWN.has(f)) ? 0x3a2416 : EYES[f] ?? EYES[0], 0x080606, L[3] > 4 ? 0xdcd2c8 : 0xeae4db, 0.3);
   set('hair', W.hairLayer || 'hair_a', hairC, hairC, hairC, /_[bcdf]$/.test(W.hairLayer) ? 0.86 : 0.6); set('beard', 'beard', hairC, hairC, hairC, 0.7);
-  const c = { a: cloth(col(CLOTH, L[7])), b: cloth(col(CLOTH, L[8])), c: dull(cloth(col(CLOTH, L[10]))), denim: denim(col(CLOTH, L[10])), d: cloth(col(CLOTH, L[19])), s: cloth(col(CLOTH, L[12])), h: cloth(col(CLOTH, L[14])), trim: cloth(col(CLOTH, L[19])).lerp(cloth(col(CLOTH, L[12])), 0.55), skin: skinC };
+  const c = { a: cloth(col(CLOTH, L[7])), b: cloth(col(CLOTH, L[8])), c: dull(cloth(col(CLOTH, L[10]))), denim: denim(col(CLOTH, L[10])), d: cloth(col(CLOTH, L[19])), s: dull(dull(cloth(col(CLOTH, L[12])))), h: cloth(col(CLOTH, L[14])), trim: cloth(col(CLOTH, L[19])).lerp(cloth(col(CLOTH, L[12])), 0.55), skin: skinC };
   const tint = (t, d) => (typeof t === 'string' ? c[t] : t ?? d);
   for (const s of ['top', 'bottom', 'shoe', 'hat', 'over', 'neck', 'glass', 'mask']) { const w = W[s]; if (w) set(s, w.layer, tint(w.a, 0xffffff), tint(w.b, 0xffffff), tint(w.n, 0xe9e6de), w.r ?? 0.95); }
   u.pScalp.value.set(W.scalp[0], W.scalp[1], layerOf('scalp'));
@@ -193,9 +195,12 @@ const BROWN = new Set([0, 1, 3, 5, 7, 8]), mask = (L) => !!MASKS[L[18]];
 // how far each level of detail is drawn (metres at a normal field of view); the quality menu scales it
 const REACH = { low: 0.6, medium: 1, high: 1.4, ultra: 2 }; let reach = 1;
 export const setReach = (q) => { reach = REACH[q] || 1; };
-const V = new THREE.Vector3(), C = new THREE.Vector3();
+const V = new THREE.Vector3(), C = new THREE.Vector3(); let made = -1;
 export function pickLevel(r, s, cam, g) { // (Mesh.onBeforeRender)
   const l = g.userData.lod; V.setFromMatrixPosition(this.matrixWorld); C.setFromMatrixPosition(cam.matrixWorld); const e = cam.projectionMatrix.elements, d = e[11] ? V.distanceTo(C) * 1.6 / e[5] : 0;
-  const k = d < 9 * reach ? 0 : d < 27 * reach ? 1 : 2; g.setDrawRange(l[k][0], l[k][1]); this.userData.lod = k;
+  const k = d < 9 * reach ? 0 : d < 27 * reach ? 1 : 2, b = this.userData.folk;
+  // the finest level is only put together for people you come close to, one a frame (and never on Low); it's drawn from the next frame
+  if (b && this.geometry === b.geo) { if (b.fine) this.geometry = b.fine; else if (k === 0 && !first && r.info.render.frame !== made) { made = r.info.render.frame; b.fine = build(wear(this.userData.look), this.userData.look, 0); this.geometry = b.fine; } }
+  g.setDrawRange(l[k][0], l[k][1]); this.userData.lod = k;
 }
 export function shadowLevel(r, o, cam, sh, g) { const l = g.userData.lod, k = this.userData.lod === 0 ? 1 : 2; g.setDrawRange(l[k][0], l[k][1]); }

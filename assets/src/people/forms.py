@@ -84,11 +84,11 @@ def quad(p, q):
 
 
 # ---- hair pictures: lightness and cover ----
-def strands(S=768, seed=1, wave=0., clump=44, edge=.9, soft=.10, wild=0.):
+def strands(S=768, seed=1, wave=0., clump=44, edge=.94, soft=.10, wild=0.):
     r = np.random.default_rng(seed); y, x = np.mgrid[0:S, 0:S].astype(float); warp = wave * np.sin(y / S * 2 * np.pi * 3 + noise(S, S, 60, seed) * 1.2) * 16 + noise(S, S, 40, seed + 5) * 4 * (y / S)
     def col(s, sd): n = cv2.GaussianBlur(np.tile(np.random.default_rng(sd).normal(size=(1, S)), (3, 3)), (0, 0), s)[1, S:2 * S]; return (n / n.std())[np.mod((x + warp).astype(int), S)]
     big, mid, fine = col(S / clump / 4, seed), col(4.2, seed + 1), col(1.0, seed + 2); L = 1 + .11 * big + .11 * mid + .12 * fine; L *= 1 - .22 * smooth(-big, .5, 1.6); L *= 1 + .22 * np.exp(-((y / S - .38) / .10)**2) - .16 * smooth(y / S, .6, 1.)
-    e = edge + soft * (.55 * mid + .45 * fine + .5 * big) * .5; a = smooth(e - y / S, -.012, .012); return np.stack([np.clip(L * .5, .06, 1), a], 2)
+    e = edge - soft * 1.15 * np.clip(.9 + .55 * mid + .75 * fine + .25 * big, 0, 2.6) * .55; a = smooth(e - y / S, -.012, .012); return np.stack([np.clip(L * .5, .06, 1), a], 2)
 
 
 def curls(S=768, seed=4, size=15, edge=.93):
@@ -223,9 +223,9 @@ def dome(ring, h, sq=2.4, rows=7, v=(.0, .7), top=.0, peak=None):
 def hats():
     """each hat: (piece, name of its picture). Picture rows: 0-.7 crown (top to rim), .72-1 peak or brim"""
     H = {}; r = scalp_ring(1.678, .011)
-    capring = tilt(r, .10); H['cap'] = join(dome(capring, .102, 2.5), brim(capring, .078))
+    capring = tilt(scalp_ring(1.672, .013), .015); H['cap'] = join(dome(capring, .112, 2.5), brim(capring, .096, drop=.020))
     front = lambda P, t: P + np.stack([0 * P[:, 0], .020 * np.exp(-((P[:, 2] - .05) / .035)**2) * (t > .25) * (t < .97), .010 * np.exp(-((P[:, 2] - .08) / .03)**2) * (t < .97)], 1)
-    H['trucker'] = join(dome(capring, .110, 3.0, peak=front), brim(capring, .080, curve=.026))
+    H['trucker'] = join(dome(capring, .122, 3.0, peak=front), brim(capring, .096, drop=.020, curve=.026))
     q = scalp_ring(1.660, .013); q = tilt(q, .16); lump_ = lambda P, t: P + (P - [0, 1.7, -.02]) * (.04 * n3(P, .03, 91))[:, None]; H['beanie'] = join(dome(q, .134, 2.3, 8, (.0, .72), peak=lump_), loft([q * [1.0, 1, 1] + [0, .036, 0], (q - [0, 0, -.012]) * [1.075, 1, 1.06] + [0, .034, -.012], (q - [0, 0, -.012]) * [1.085, 1, 1.07] + [0, .004, -.012], q - [0, .004, 0]], .74, .99, c=[0, 1.68, 0]))
     p = tilt(scalp_ring(1.680, .009), .06); wide = (p - [0, 0, -.012]) * [1.36, 1, 1.30] + [0, .058, -.010]; wide[:, 1] += .016 * np.clip(wide[:, 2] / .12, -.4, 1); topc = wide.mean(0); H['police'] = join(loft([p, p * [1.02, 1, 1.02] + [0, .034, 0]], .52, .70, c=[0, 1.7, 0]), loft([p * [1.02, 1, 1.02] + [0, .034, 0], wide, (wide - topc) * [.94, 1, .94] + topc + [0, .022, 0], (wide - topc) * [.5, 1, .5] + topc + [0, .040, 0], (wide - topc) * [.01, 1, .01] + topc + [0, .046, 0]], .50, .02, c=[0, 1.72, 0]), brim(p, .050, drop=.030, curve=.016, half=.95))
     h = tilt(scalp_ring(1.682, .018), .05); lip = lambda k, y: (h - [0, 0, -.012]) * [k, 1, k * 1.02] + [0, y, -.012]; H['hard'] = join(dome(h, .124, 2.2), loft([h, lip(1.10, -.004), lip(1.11, -.009), lip(1.0, -.006)], .72, .90, c=[0, 1.70, 0]), brim(h, .050, drop=.012, curve=.012, half=1.15, u=(.02, .6), v=(.91, .99)), ridge(h, .124))

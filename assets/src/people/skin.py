@@ -24,6 +24,7 @@ HF = np.array([(GROUPS[g] == 'body') for g in GROUP])
 UVF = UV[FU]; MID = UVF.mean(1)
 inHead = MID[:, 0] > HEADU - .0005
 mouth_in = ((MID[:, 0] > .75) & (MID[:, 1] < .14)) | ((MID[:, 0] < .16) & (MID[:, 1] > .54) & (MID[:, 1] < .645)) | ((MID[:, 0] > .25) & (MID[:, 0] < .435) & (MID[:, 1] > .165) & (MID[:, 1] < .36))
+mouth_in &= sum(W0[FV][..., BI[k + s]] for k in ('shin', 'thigh', 'forearm', 'upper_arm') for s in 'LR').max(1) < .75  # (a bit of one calf shares those squares)
 KEEP = HF & ~mouth_in
 FVs, FUs, HEADF = FV[KEEP], FU[KEEP], inHead[KEEP] & (MID[KEEP][:, 0] < 1.0) & (MID[KEEP][:, 1] > .14) & (sum(W0[FV[KEEP]][..., BI[k + s]] for k in ('upper_arm', 'forearm', 'hand') for s in 'LR').max(1) < .3)
 # a vertex per (position, uv), head faces in the face layer
@@ -141,7 +142,7 @@ def scalp_layer(lines, S=640):
     C, Fi, X = __import__('garment').ref(0); tri = TRI[isHead[TRI].all(1)]; I, hit = raster(UVN, tri, X[VI], S); P = I[..., :3]; az = np.arctan2(P[..., 0], P[..., 2] + .012); x = np.mgrid[0:S, 0:S][1]; out = []
     for k, ln in enumerate(lines):
         r = np.random.default_rng(k); col = lambda s: (lambda n: n / n.std())(cv2.GaussianBlur(np.tile(r.normal(size=(1, S)), (3, 3)), (0, 0), s)[1, S:2 * S]); warp = x + 5 * noise(S, S, 12, k + 3) + 14 * np.sign(x - S / 2) * smooth(P[..., 1], 1.72, 1.66)
-        q = lambda c: c[np.mod(warp.astype(int), S)]; d = P[..., 1] - ln(az) + .0035 * q(col(1.1)) + .003 * q(col(4)); a = smooth(d, -.004, .010) * (.80 + .16 * np.clip(q(col(.9)), -1.5, 1.2)); out.append(np.clip(a, 0, 1))
+        q = lambda c: c[np.mod(warp.astype(int), S)]; d = P[..., 1] - ln(az) + .0035 * q(col(1.1)) + .003 * q(col(4)); a = smooth(d, -.007, .010) * (.86 + .16 * np.clip(q(col(.9)), -1.5, 1.2)); out.append(np.clip(a, 0, 1))
     return spread(np.stack(out, 2), hit > 0)
 
 

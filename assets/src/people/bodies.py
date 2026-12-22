@@ -67,3 +67,7 @@ def face(f):
     g, m, ex = FACES[f]; base = dict(BODIES[REF[g]][1]); base.update(m)
     C = sliders(sliders(macro(**base), ex), BOLD[g]); fk = dict(BODIES[REF[g]][2])
     return C, Fit(C, **fk), g
+
+
+# a resting face that's easy to like: eyes a little larger, the inner brows up, the corners of the mouth lifted (Tim keeps his own)
+for i_, (g_, a_, t_) in enumerate(FACES[:14]): t_[E_ + 'scale-incr'] = t_.get(E_ + 'scale-incr', 0) + .28; t_[Sm] = t_.get(Sm, 0) + (.10 if i_ else .06); [t_.__setitem__(X_ + f'eyebrows-{q_}-inner-up', t_.get(X_ + f'eyebrows-{q_}-inner-up', 0) + .14) for q_ in ('left', 'right')]
