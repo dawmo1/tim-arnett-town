@@ -89,7 +89,7 @@ const H = makeHeist({
   spotAt, held, objective, hudRows,
 });
 export const { S, setListener, online, ready, rec, fin, running, inJob, busy, setupDone, allSetups, approach, cooldownLeft, retryLeft, setApproach, treasury, setTreasury, readyList, isReady, setReady,
-  cutsFor, setCut, launchBlock, launch, abortBlock, abort, setupBlock, startSetup, myBag, heavy, update, use, onMyDeath, onBusted, blips, hint, gpsBank } = H;
+  cutsFor, setCut, launchBlock, launch, abortBlock, abort, setupBlock, startSetup, myBag, heavy, update, use, onMyDeath, onBusted, blips, hint, gpsBank, doing } = H;
 const { P, TS, up, once, tx, behind, deep, ownAll, row, bar, dropLine, coverLine } = H;
 
 // a drop-off 2-3 km from the bank by road (the streets there are loaded first; a fixed one if that fails)

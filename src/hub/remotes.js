@@ -191,7 +191,7 @@ export function updateRemotes(dt) {
       else if (seat > 0) { const sp = seatPos(vo, seat); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, { sit: true, weapon: wk, ...sa }); }
       else if (vo.T.ebike) { animR(r, dt, { ...ebikes.rideEbike(r.ch, vo, dt, !!vo.netPedal), weapon: wk }); ebikes.afterRide(r.ch); }
       else if (rideOf(vo)) { animR(r, dt, Object.assign(ride(r.ch, vo, dt), { weapon: wk }, sa)); rideHands(r.ch, vo, 0, !!sa.seatAim); }
-      else { const sp = seatPos(vo, 0); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, ra && ra.n === 'carShut' ? { act: ra } : { drive: true, steer: vo.steerVis || 0, brace: braceOf(vo, dt), ...sa }); cabinFeet(r.ch, vo); }
+      else { const sp = seatPos(vo, 0); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, ra && ra.n === 'carShut' ? { act: ra } : { drive: true, over: ra && anim.atWheel(ra.n) ? ra : null, steer: vo.steerVis || 0, brace: braceOf(vo, dt), ...sa }); cabinFeet(r.ch, vo); }
     } else if (r.veh && farVeh.has(r.veh) && !r.dead) {
       r.ch.g.visible = false; // in a car too far off to be built (a speck at that range): don't stand them in the road
     } else if ((r.dead || s[16]) && !r.ch.rag) {
@@ -218,10 +218,10 @@ export function updateRemotes(dt) {
       if (inSky) {
         const had = !!r.rig, q = sky.remote(r, bits, +s[18] || 0, +s[19] || 0);
         if (!had && r.rig) fx.soundChute(r.x, r.z);
-        animR(r, dt, { ...q.pose, weapon: 'none', wmodel: null });
+        animR(r, dt, { ...q.pose, over: ra && anim.isGest(ra.n) ? ra : null, weapon: 'none', wmodel: null });
         sky.place(r.ch, r.rig, r.x, r.y, r.z, r.h, q.bank, q.k);
       } else if (bits & 24) animR(r, dt, bits & 8 ? { climb: +s[19] || 0 } : { vault: +s[19] || 0 });
-      else if (ra && ra.n !== 'phone' && ra.n !== 'call' && !anim.isCombat(ra.n) && !anim.isState(ra.n)) { animR(r, dt, { act: ra }); if (ra.n === 'carYank') pulling(r, ra, dt); }
+      else if (ra && ra.n !== 'phone' && ra.n !== 'call' && !anim.isCombat(ra.n) && !anim.isState(ra.n) && !anim.isGest(ra.n)) { animR(r, dt, { act: ra }); if (ra.n === 'carYank') pulling(r, ra, dt); }
       else {
         const cv = ra && ra.n.startsWith('cover') ? ra : null; // in cover: k = how far they've popped out
         r.coverLow = !!cv && !cv.n.endsWith('High') && cv.k < 0.5;

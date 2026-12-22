@@ -49,7 +49,7 @@ export function gunShopItems() {
     const price = Math.round((w.ammoPrice * 2.5) / 10) * 10;
     items.push({ pic: w.model, picName: w.name, label: `${w.grenade ? w.name : w.name + " " + (w.flame ? "fuel" : "ammo")} crate`, sub: `+${w.ammoPack * 3} ${unit} (save $${(w.ammoPrice * 3 - price).toLocaleString('en-US')})`, price, buy: () => { a.res += w.ammoPack * 3; refreshWeaponHud(); markDirty(); } });
   });
-  items.push({ label: 'Body armor', sub: 'Full armor', price: 250, ok: () => me.armor < 100, buy: () => { me.armor = 100; markDirty(); } });
+  items.push({ label: 'Body armor', sub: 'Full armor', price: 250, ok: () => me.armor < 100, buy: () => { me.armor = 100; anim.gest('vest'); markDirty(); } });
   if (!STORY) items.push({ label: 'Parachute', sub: me.hasChute ? 'You have one packed' : 'For BASE jumps and bailing out: one jump', price: 500, ok: () => !me.hasChute, buy: () => { me.hasChute = true; act.chuteBought(true); } }); // (kept in this browser until it's pulled: src/activities)
   const ws = gunStore && gunModGuns().length ? [{ label: 'Customize your guns', sub: 'Suppressors, sights and scopes, grips, mags, lights and lasers, tracers, paint', tag: '›', act: () => workshopMenu(gunStore) }] : []; // (at a gun store's counter; the site has its own workshop)
   return [...ws, ...guns, ...items]; // (the guns first, then ammo for the ones you have)

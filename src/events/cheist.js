@@ -8,6 +8,7 @@
 // - cheistscout: walk the casino floor and photograph (hold E, looking at it) the two cameras on the north wall, the
 //   staff door, a floor guard; then the dock on the river out back. A gun out or trouble inside blows it.
 import * as W from '../world.js';
+import * as anim from '../anim.js';
 import { V } from '../vehicles.js';
 import { crime } from '../wanted.js';
 import { provoke, dropScripted } from '../npc.js';
@@ -65,7 +66,7 @@ export default [
         if (!ev.inCar && beaten(b)) { ev.drop = { x: b.x, z: b.z }; }
         if (ev.inCar && (wrecked(v) || carGone(v) || Math.abs(v.speed || 0) < 1 && ev.t > 3 && dP(v.x, v.z) < 12)) { if (!ev.drop) ev.drop = { x: v.x, z: v.z }; }
         if (ev.drop && !ev.dropShown) { ev.dropShown = true; line(ev, 'Grab the *keycard*.'); aim(ev, ev.drop, 'Keycard', false); }
-        if (ev.drop && K.P.foot && dP(ev.drop.x, ev.drop.z) < 2.4) { ev.card = true; fx.soundClick?.(); crime('assault', ev.drop.x, 0, ev.drop.z); line(ev, 'You have the keycard. *Lose the police* and it\'s cloned.'); for (const m of [...ev.marks]) dropMarker(ev, m); ev.aim = null; clearWp(ev); }
+        if (ev.drop && K.P.foot && dP(ev.drop.x, ev.drop.z) < 2.4) { ev.card = true; anim.gest('pick'); fx.soundClick?.(); crime('assault', ev.drop.x, 0, ev.drop.z); line(ev, 'You have the keycard. *Lose the police* and it\'s cloned.'); for (const m of [...ev.marks]) dropMarker(ev, m); ev.aim = null; clearWp(ev); }
         if (ev.inCar && !ev.drop && dP(v.x, v.z) > 700) { finish(ev, false, 'The floor manager got away. Setup failed.'); return; }
         return;
       }

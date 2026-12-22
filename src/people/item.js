@@ -56,7 +56,7 @@ const v = new THREE.Vector3(), w = new THREE.Vector3(), gq = new THREE.Quaternio
 export function itemState(ch, st, dt) {
   const I = ch.item; if (!I) { ch.sipK = undefined; return st; }
   if (I.auto) { I.t = (I.t ?? Math.random() * 9) + dt; if (I.t > I.auto) { I.t = 0; I.auto = 5 + Math.random() * 9; I.level = I.level < 0.2 ? 1 : I.level - 0.14; } I.p = I.t < 2.2 ? I.t / 2.2 : 0; }
-  I.off = !!(st.aim || st.phone || st.text || st.film || st.melee || st.swim || st.dead || st.drive || st.handsUp || st.cower || st.climb || st.vault || st.getUp || st.flee || (st.act && !isPlay(st.act.n)));
+  I.off = !!(st.aim || st.phone || st.text || st.film || st.melee || st.swim || st.dead || st.drive || st.handsUp || st.cower || st.climb || st.vault || st.getUp || st.flee || st.over || (st.act && !isPlay(st.act.n)));
   ch.sipK = I.off ? undefined : KIND[I.kind]?.bag ? 0 : bell(I.p || 0);
   return I.off || st.act ? st : { ...st, drink: true };
 }

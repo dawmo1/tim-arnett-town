@@ -72,7 +72,7 @@ function cellOf(rec, ci, cj) {
   L = []; const x0 = ci * CW, z0 = cj * CW, c = clsAt(rec.t, x0 + 2, z0 + 2), wild = c === C.wood || c === C.meadow || c === C.scrub || c === C.wetland || c === C.farmyard, core = isCore(rec), ok = wild || (c === C.lawn && !core) || c === C.residential || c === C.park || c === C.cemetery || c === C.orchard || c === C.golf || (c === C.building && !core && [[-2, 2], [6, 2], [2, -2], [2, 6]].some(([a, b]) => { const n = clsAt(rec.t, x0 + a, z0 + b); return n === C.lawn || n === C.residential || n === C.park; }));
   const patchy = hash(Math.floor(ci / 3) * 7.7 + Math.floor(cj / 3) * 3.1), bank = terrainHeight(x0 + 2, z0 + 2) < WATER_Y + 1.1;
   if (ok || bank) for (let k = 0; k < (wild ? 14 : 26); k++) {
-    const r = hash(ci * 12.7 + cj * 5.9 + k * 31.3), r2 = hash(ci * 3.3 + cj * 17.1 + k * 11.9), x = x0 + r * CW, z = z0 + r2 * CW; if (paved(rec, x, z)) continue;
+    const r = hash(ci * 12.7 + cj * 5.9 + k * 31.3), r2 = hash(ci * 3.3 + cj * 17.1 + k * 11.9), x = x0 + r * CW, z = z0 + r2 * CW; if (paved(rec, x, z) || (x > 35142 && x < 35171 && z > 7575 && z < 7985)) continue; // (nor on State Street's walks in Geneseo, which belong to its storefront models)
     const y = terrainHeight(x, z), d = y - WATER_Y; if (d < -0.45) continue;
     const kind = d < 0.5 ? (r > 0.3 ? 3 : 1) : d < 0.9 && bank ? 1 : wild ? (r2 < 0.8 ? 1 : 2) : patchy > 0.72 && r2 < 0.24 ? 2 : r2 > 0.994 ? 1 : 0; L.push({ x, z, y, k: kind, r });
   }

@@ -45,7 +45,7 @@ node ../assets/src/regions/geneseo/downtown-spec.mjs --entries   # paste over th
 ## Already modelled before (left alone)
 
 - **State Street rebuilt (2026-12-22):** `geneseo-state-st`, `storefronts` and every `shop` building in the `dt-` files come from
-  `node assets/src/regions/geneseo/state-street.mjs [file]` (kit.mjs, parts.mjs; no Blender), then fix-zfight, pack-glb, gz-glb.
+  `node assets/src/regions/geneseo/state-street.mjs [file]` (kit.mjs, parts.mjs; no Blender), then fix-zfight, pack-glb, fix-zfight again until --dry says clean, gz-glb.
   It reads `downtown.json` and the walk-in rooms' doors, and carries the other buildings over from the file as it stands, so
   after rebuilding a cluster with downtown.py run it again. Materials `lm_row` / `lm_shop` (src/city/skins.js). The 100
   blocks follow the city's photos of the street (cityofgeneseo.com); the 200 block's fronts are invented.

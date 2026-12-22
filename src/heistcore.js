@@ -609,6 +609,9 @@ export function makeHeist(cfg) {
     L.holdT = 0; L.hold = null; L.needUp = true;
     cfg.held(f, p);
   }
+  // what the hands are at on a hold spot (main.js handJob, people/gest.js)
+  const HANDS = { power: 'pry', door: 'pry', drill: 'drill', jam: 'drill', grab: 'scoop', c: 'scoop', n: 'scoop', g: 'scoop', s: 'scoop', breach: 'plant', thermal: 'plant', card: 'type' };
+  const doing = () => (L?.hold && L.holdT > 0 && inJob() && !ctx.me().dead ? HANDS[L.hold.k] || 'type' : L?.hack ? 'type' : '');
   // E pressed (main.js): the stairs and takedowns; true = handled (no car door, no shop counter)
   function use() {
     if (!L || !inJob()) return false;
@@ -719,7 +722,7 @@ export function makeHeist(cfg) {
   const gpsBank = () => ctx?.waypoint?.(cfg.door.x, cfg.door.z);
 
   return { S, setListener, init, online, ready, rec, fin, running, inJob, busy, setupDone, allSetups, approach, cooldownLeft, retryLeft, setApproach, treasury, setTreasury, readyList, isReady, setReady,
-    cutsFor, setCut, launchBlock, launch, abortBlock, abort, setupBlock, startSetup, myBag, heavy, update, use, onMyDeath, onBusted, blips, hint, gpsBank,
+    cutsFor, setCut, launchBlock, launch, abortBlock, abort, setupBlock, startSetup, myBag, heavy, update, use, onMyDeath, onBusted, blips, hint, gpsBank, doing,
     // for the heist's own file only
     P, TS, up, once, tx, alarm, behind, deep, ownAll, row, bar, dropLine, coverLine };
 }

@@ -2,6 +2,7 @@
 // ring, blip and GPS, how a setup starts, ends and fails, waking the guards, and photographing things (the two scouts).
 // Everything about one runs off its event `ev`; ev.hue is the heist's colour (yellow / green).
 import * as W from '../world.js';
+import * as anim from '../anim.js';
 import { crime } from '../wanted.js';
 import { provoke } from '../npc.js';
 import { K, dP, live, beaten, mission, fail, clearMission, marker, dropMarker, shout, fx, headArrow, dropArrow } from './kit.js';
@@ -73,6 +74,7 @@ export function photos(ev, T, dt, inside, { reach, hide, guide }) {
   const eDown = !!K.ctx.key?.('KeyE');
   if (!eDown) ev.needUp = false; // (one photo per press: let go of E for the next)
   ev.hold = at && eDown && !ev.needUp ? (ev.hold || 0) + dt : 0;
+  if (ev.hold > 0) anim.want('photo');
   if (at && ev.hold > 1.0) { ev.hold = 0; ev.needUp = true; ev.shots.add(at.k); fx.soundClick?.(); K.ctx.flash?.(); K.ctx.feed?.(`Photo taken: ${at.long}`); }
 }
 // the help box while scouting (main.js)

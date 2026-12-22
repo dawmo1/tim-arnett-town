@@ -104,7 +104,7 @@ const H = makeHeist({
   spotAt, held, tapped, objective, hudRows, hudLate,
 });
 export const { S, setListener, online, ready, rec, fin, running, inJob, busy, setupDone, allSetups, approach, cooldownLeft, retryLeft, setApproach, treasury, setTreasury, readyList, isReady, setReady,
-  cutsFor, setCut, launchBlock, launch, abortBlock, abort, setupBlock, startSetup, myBag, heavy, update, use, onMyDeath, onBusted, blips, hint, gpsBank } = H;
+  cutsFor, setCut, launchBlock, launch, abortBlock, abort, setupBlock, startSetup, myBag, heavy, update, use, onMyDeath, onBusted, blips, hint, gpsBank, doing } = H;
 const { P, TS, up, once, tx, alarm, behind, ownAll, row, bar, dropLine, coverLine } = H;
 
 const valueOf = (key, loud) => { const k = loud ? 'l' : 'q'; return key[0] === 'c' ? CART[k] : key[0] === 'n' ? COUNT[k] : key[0] === 'g' ? GOLD[k] : STATUE[k]; };
@@ -185,7 +185,7 @@ function held(f, s) {
 function tapped(f, s) {
   if (s.k === 'hack') startHack(f);
   else if (s.k === 'hacktap') hackTap(f);
-  else if (s.k === 'swipe') { up({ [P('f/sw/' + s.i)]: { u: net.uid, t: TS() } }).catch((e) => console.warn('cheist swipe', e)); ctx.sfx?.(); }
+  else if (s.k === 'swipe') { ctx.hands?.('card'); up({ [P('f/sw/' + s.i)]: { u: net.uid, t: TS() } }).catch((e) => console.warn('cheist swipe', e)); ctx.sfx?.(); }
 }
 // the hack: a needle sweeps a bar; tap E with it in the green window three times. A miss is a strike (the window
 // moves); three strikes and the system trips the alarm. Walking away cancels it. The operator must be out of the way

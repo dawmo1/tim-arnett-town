@@ -9,6 +9,7 @@
 // it: nothing runs for everyone else, and nothing allocates.
 import * as THREE from 'three';
 import { isPlay, playHands } from './play.js';
+import { frame } from './gest.js';
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), T = new THREE.Vector3(), N = new THREE.Vector3();
 const u1 = new THREE.Vector3(), u2 = new THREE.Vector3(), q = new THREE.Quaternion(), qp = new THREE.Quaternion(), qw = new THREE.Quaternion();
@@ -61,9 +62,17 @@ export function pull(ch, a, b, c, tx, ty, tz, side, w = 1) {
 const out = new THREE.Vector3(), hq = new THREE.Quaternion();
 function resolve(ch, side, t) {
   if (typeof t === 'string') { // 'mouth' / 'ear': off the head bone
+    if (t === 'strap') { const c = ch.bones.chest; c.getWorldPosition(out); return out.add(N.set(0.02, 0.06, 0.2).applyQuaternion(c.getWorldQuaternion(hq))); }
+    if (t === 'horn' || t === 'dash') { // off the hands on the wheel: its middle, or the radio beside it
+      const b = ch.bones; b.handL.getWorldPosition(out); b.handR.getWorldPosition(N); ch.g.getWorldQuaternion(hq);
+      if (t === 'horn') return out.lerp(N, 0.55).add(N.set(0, -0.02, 0.04).applyQuaternion(hq));
+      return out.copy(N).add(N.set(-0.2, -0.12, 0.07).applyQuaternion(hq));
+    }
     const h = ch.bones.head; if (!h) return null;
     h.getWorldPosition(out); ch.g.getWorldQuaternion(hq);
     if (t === 'mouth') out.add(N.set(0, -0.03, 0.12).applyQuaternion(hq));
+    else if (t === 'crown') out.add(N.set(side === 'L' ? 0.12 : -0.12, 0.17, 0.04).applyQuaternion(ch.bones.head.getWorldQuaternion(hq)));
+    else if (t === 'eyes') out.add(N.set(side === 'L' ? 0.09 : -0.09, 0.07, 0.1).applyQuaternion(ch.bones.head.getWorldQuaternion(hq)));
     else if (t === 'face') out.add(N.set(side === 'L' ? 0.07 : -0.07, 0.03, 0.13).applyQuaternion(ch.bones.head.getWorldQuaternion(hq)));
     else out.add(N.set(side === 'L' ? 0.1 : -0.1, 0.02, 0.02).applyQuaternion(hq));
     return out;
@@ -85,6 +94,7 @@ const ACT = {
   table: [['L', { f: 0.44, u: 0.86, s: 0.18 }, () => 0.9], ['R', { f: 0.46, u: 0.86, s: -0.16 }, () => 0.9]], // chips on the felt
   joystick: [['L', { f: 0.36, u: 1.0, s: 0.2 }, () => 0.95], ['R', { f: 0.38, u: 0.98, s: -0.15 }, () => 0.95]], // a cabinet's stick and buttons
   claw: [['R', { f: 0.42, u: 0.95, s: -0.1 }, () => 0.95]],
+  swingSit: [['L', { f: 0.15, u: 1.12, s: 0.225 }, () => 1], ['R', { f: 0.15, u: 1.12, s: -0.225 }, () => 1]], // a swing's chains (yard.js)
   call: [['L', 'ear', () => 1]],
   face: [['L', 'face', () => 0.9], ['R', 'face', () => 0.9]], // hands to a hurt face
 };
@@ -106,9 +116,23 @@ function punch(ch, m) {
   ch.g.updateMatrixWorld(true);
   const p = resolve(ch, F[0], FT); if (p) reach(ch, F[0], p.x, p.y, p.z, w);
 }
+// a small hand job (gest.js): each hand between its two key spots, let go where a key frame leaves it out
+const P0 = new THREE.Vector3(), GT = { f: 0, u: 0, s: 0 };
+function spot(ch, S, p) { if (typeof p === 'string') return resolve(ch, S, p); GT.f = p[0]; GT.u = p[1]; GT.s = p[2]; return resolve(ch, S, GT); }
+function gestHands(ch, a, st) {
+  const F = frame(a), fa = F.a, fb = F.b, u = F.u, low = (st.speed || 0) > 0.3 || st.crouch; ch.g.updateMatrixWorld(true);
+  for (let i = 0; i < 2; i++) {
+    const S = i ? 'R' : 'L', p = fa[S], r = fb[S], w = (p ? 1 - u : 0) + (r ? u : 0); if (w < 0.001) continue;
+    spot(ch, S, p || r); P0.copy(out);
+    if (p && r && p !== r) { spot(ch, S, r); P0.lerp(out, u); }
+    if (low && P0.y < ch.g.position.y + 0.5) P0.y = ch.g.position.y + 0.5; // (on the move: a stoop, the hand as low as it goes)
+    reach(ch, S, P0.x, P0.y, P0.z, w);
+  }
+}
 export function handIK(ch, st) {
   if (!ch.g || !ch.g.visible) return;
   if (st.melee) return punch(ch, st.melee);
+  if (st.over && !st.act && !st.dead && !(st.swing > 0)) { gestHands(ch, st.over, st); if (!st.ik) return; }
   const ik = st.ik, a = st.act;
   if (a && isPlay(a.n)) { ch.g.updateMatrixWorld(true); playHands(ch, reach); return; }
   const list = !ik && (a ? ACT[a.n] : st.holdFace && !st.daze && ACT.face);
