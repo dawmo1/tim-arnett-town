@@ -17,8 +17,8 @@ export function open(spot, y) {
   at = { x: spot.gx, y: y + (spot.gy ?? 0.97), z: spot.gz, fx: spot.fx, fz: spot.fz };
   if (!rig) {
     rig = new THREE.Group();
-    const mat = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.012, 40), new THREE.MeshStandardMaterial({ color: 0x1d2a22, roughness: 0.95 })); // a gun mat on a turntable
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.02, 40), new THREE.MeshStandardMaterial({ color: 0x6d6f72, roughness: 0.4, metalness: 0.8 }));
+    const mat = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.012, 40), new THREE.MeshStandardMaterial({ color: 0x1d2a22, roughness: 0.95 })); // a gun mat on a turntable
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.295, 0.295, 0.02, 40), new THREE.MeshStandardMaterial({ color: 0x6d6f72, roughness: 0.4, metalness: 0.8 }));
     ring.position.y = -0.007; rig.add(ring, mat);
     // (no lamp of its own: a new light in the scene would recompile every lit shader; the garage's strip lights do)
   }

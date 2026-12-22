@@ -13,7 +13,8 @@ import { buildCarMesh, freeCarMesh } from './carmodel.js';
 import { stores, hallStore } from './economy.js';
 import { buildShop } from './walkin.js';
 import { furnish, BRANDS } from './furnstore.js';
-import { Fit, warmFit, seed } from './fit.js';
+import { Fit, seed } from './fit.js';
+import { warmDecor } from './decor.js';
 import * as fs from './fitshop.js';
 import * as fc from './fitcasino.js';
 import { barberRoom, inkRoom } from './fitsalon.js';
@@ -56,7 +57,7 @@ let S = null;
 const keep = (x) => { x.userData.keep = true; return x; };
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return keep(t); }
 // (main.js prewarmShaders: the shops' and casino's materials, compiled behind the loading pictures)
-export const warmMats = () => [...warmFit(), GLASS, basic(0xffffff), mat(0xffffff), ...Object.values(shared()).filter((m) => m?.isMaterial)];
+export const warmMats = () => [...warmDecor(), GLASS, basic(0xffffff), mat(0xffffff), ...Object.values(shared()).filter((m) => m?.isMaterial)];
 export const warmInst = () => [shared().glow];
 function shared() {
   if (S) return S;
@@ -510,7 +511,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   g.name = 'shop:' + kind;
   for (const m of inn) m.userData.inn = true; const near = [...inn]; // (updateRoom hides these when you're well away)
   mergeStatic(g, { keep: [spin, store.tag, fx?.turn, fx?.car, ...(fx?.beams || []).map((b) => b.m)] });
-  return { kind, store, group: g, ly: cas || biz ? undefined : 2.7, near: under || bare ? null : near, owner, x, y, z, w, d, cs, sn, clerk, people, counter, spots, seats, spin, fx, under, exit: under ? { x: wx(0, -d / 2 + 1.4), z: wz(0, -d / 2 + 1.4) } : null, ly: ins ? CH - 0.4 : undefined };
+  return { kind, store, group: g, near: under || bare ? null : near, owner, x, y, z, w, d, cs, sn, clerk, people, counter, spots, seats, spin, fx, under, exit: under ? { x: wx(0, -d / 2 + 1.4), z: wz(0, -d / 2 + 1.4) } : null, ly: ins ? CH - 0.4 : undefined };
 }
 // cologne on a shelf: square, round and tall bottles with gold and silver caps, a gift box here and there
 function scent(F, x0, x1, y, z, rnd, k = 1) {
