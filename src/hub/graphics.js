@@ -222,9 +222,7 @@ export function applyQuality(q) {
   setCompassRate(q === 'low' ? 66 : 0);
   scene.userData.sky.material.uniforms.clouds.value = q === 'low' ? 0 : 1;
   // view distance + how much of the city is built in full detail
-  camera.far = q === 'low' ? 900 : q === 'medium' ? 1500 : ultra ? 3200 : 2200; camera.updateProjectionMatrix();
-  scene.userData.sky.scale.setScalar(camera.far * 0.9);
-  fogView.near = camera.far * 0.2; fogView.far = camera.far * 0.88;
+  viewFar = q === 'low' ? 900 : q === 'medium' ? 1500 : ultra ? 3200 : 2200; liftView(liftH + 60, true);
   W.setDetailRadius(q === 'low' ? 260 : q === 'medium' ? 400 : ultra ? 640 : 520);
   W.setPropQuality(q); setBreakQuality(hq); setGunDetail(q, camera);
   resize();
@@ -278,6 +276,14 @@ export function watchFps(dt, cpu) {
   if (q && q !== activeQuality) { applyQuality(q); fpsWarm = 0; resetAutoWatch(); }
 }
 
+// The higher you are the further you see: from a jet at 4,000 ft the ground used to be past the far plane (just haze under
+// you on Low). What's out there is cheap: the ground patches (city/farground.js) and the far blocks.
+let viewFar = 1500, liftH = 0;
+export function liftView(h, now = false) {
+  liftH = Math.max(0, h - 60); const far = Math.min(Math.max(viewFar, 5200), viewFar + liftH * 2.6);
+  if (!now && Math.abs(far - camera.far) < camera.far * 0.015) return;
+  camera.far = far; camera.updateProjectionMatrix(); scene.userData.sky.scale.setScalar(far * 0.9); fogView.near = far * 0.2; fogView.far = far * 0.88;
+}
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight);
   bloom.resolution.set(innerWidth / 2, innerHeight / 2);

@@ -362,7 +362,7 @@ export function driveOut(p, v) {
 // (up the step onto the porch of a house's own door)
 function floorAt(c, x, z) {
   const g = W.groundHeight(x, z), d = c.d; if (!d) return g;
-  const out = (x - d.x) * d.nx + (z - d.z) * d.nz, dep = d.own?.dep || 0.1, k = Math.max(0, Math.min(1, (dep + 0.45 - out) / 0.45)); return g + (Math.max(g, d.gy) - g) * k;
+  const out = (x - d.x) * d.nx + (z - d.z) * d.nz, dep = d.own?.dep || 0.1, run = Math.max(0.45, d.own?.run || 0), k = Math.max(0, Math.min(1, (dep + run - out) / run)); return g + (Math.max(g, d.gy) - g) * k;
 }
 const WALK = 2.0;
 export function walk(dt) {

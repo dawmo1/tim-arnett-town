@@ -1,6 +1,7 @@
 // Builds the meshes and collision walls for one 200 m tile of the Quad Cities.
 // Every building and street is first classed by src/city/areas.js (town core, old neighbourhood, newer suburb,
 // commercial strip, industrial, farmland) from real data, and drawn with that archetype's look the same way everywhere.
+import { porch as buildPorch } from './porch.js';
 import * as THREE from 'three';
 import { TILE, C, G, D, tiles, tileKey, terrainHeight, railY, district, pointOnEdge, nearestEdge, closestOnEdge, noPierAt } from './data.js';
 import { makeBox } from './collide.js';
@@ -21,7 +22,7 @@ import { streetSigns, powerLines, parkingDetail, crops, dataPoints, dataLines, p
 // ---------- ground: what each map class is made of (ground.js TERR weights) and its tint ----------
 const TI = Object.fromEntries(TERR.map((k, i) => [k, i]));
 const mix8 = (o) => { const w = new Float32Array(11); for (const k in o) if (k !== 'c') w[TI[k]] = o[k]; const c = o.c || [1, 1, 1]; w.set(c, 8); return w; };
-const LAWN = mix8({ grass: 1 }), GROUND = [];
+const LAWN = mix8({ grass: 1 }); export const GROUND = []; // (tools/far-ground.mjs bakes the far ground from these too)
 const MADE = { lawn: { grass: 1 }, water: { rock: 0.55, dirt: 0.45 }, park: { grass: 1, c: [0.94, 1.04, 0.92] }, wood: { leaves: 0.62, grass: 0.38, c: [0.86, 0.92, 0.84] }, parking: { asphaltOld: 1 }, paved: { walk: 1 }, industrial: { gravel: 0.72, asphaltOld: 0.28 }, cemetery: { grass: 1, c: [0.97, 1, 0.92] },
   sand: { gravel: 0.3, dirt: 0.7, c: [1.7, 1.75, 1.6] }, road: { asphaltOld: 1 }, walk: { walk: 1 }, building: { gravel: 0.6, walk: 0.4 }, pitch: { grass: 1, c: [0.88, 1.08, 0.86] }, offmap: { grass: 0.6, meadow: 0.4 },
   farm: { meadow: 0.55, dirt: 0.45 }, meadow: { meadow: 0.75, grass: 0.25 }, orchard: { grass: 1, c: [0.9, 0.98, 0.85] }, golf: { grass: 1, c: [0.86, 1.13, 0.84] }, rail: { gravel: 1, c: [0.82, 0.8, 0.78] }, wetland: { meadow: 0.6, dirt: 0.4, c: [0.75, 0.85, 0.7] }, creek: { dirt: 0.5, rock: 0.5 }, pond: { dirt: 0.8, rock: 0.2 },
@@ -56,6 +57,7 @@ function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights
     } else G0 = GROUND[k] || LAWN;
     return (made[id] = G0);
   };
+  const rim = [[], [], [], []]; // (its four edges, for the skirt)
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     if (i === 0 && j % 12 === 11) yield;
     const x = t.ox + i * step, z = t.oz + j * step, y = hgt[j * S + i];
@@ -72,9 +74,12 @@ function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights
     }
     if (nl > 4.6) { const f = Math.min(0.8, (nl - 4.6) * 0.7) * (w[0] + w[1]); w[0] *= 1 - f; w[1] *= 1 - f; w[2] += f * 0.5; w[3] += f * 0.5; } // steep: bare earth and leaves
     const k = (0.95 + hash(x * 0.37 + z * 1.13) * 0.1) / 4;
-    B.v(x, y, z, -hx / nl, 4 / nl, -hz / nl, r * k, g * k, b * k, 0, 0, w);
+    const top = B.v(x, y, z, -hx / nl, 4 / nl, -hz / nl, r * k, g * k, b * k, 0, 0, w);
+    if (i === 0 || j === 0 || i === S - 1 || j === S - 1) { const low = [top, x, y - 9, z, -hx / nl, 4 / nl, -hz / nl, r * k, g * k, b * k, w]; if (j === 0) rim[0].unshift(low); if (i === 0) rim[1].push(low); if (j === S - 1) rim[2].push(low); if (i === S - 1) rim[3].unshift(low); }
   }
   for (let j = 0; j < S - 1; j++) for (let i = 0; i < S - 1; i++) { const a = j * S + i; B.quad(a, a + S, a + S + 1, a + 1); }
+  // a skirt of earth hangs down round the tile: next to ground that isn't built yet (farground.js) a step shows earth, not a slit
+  for (const e of rim) { let was = -1; e.forEach(([top, x, y, z, nx, ny, nz, r, g, b, w], n) => { const v = B.v(x, y, z, nx, ny, nz, r, g, b, 0, 0, w); if (n) B.quad(e[n - 1][0], was, v, top); was = v; }); }
 }
 
 // ---------- roads ----------
@@ -893,27 +898,26 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       const porch = pk !== 'stoop' && best.L > 5;
       const { gar, gw, gEnd, df, dS } = HF, dx = best.x0 + ux * dS, dz = best.z0 + uz * dS;
       const door = DOORS[Math.floor(hash(seed + 33) * DOORS.length)];
-      const by = Math.max(baseYb, terrainHeight(dx + ox * 1.5, dz + oz * 1.5)); // the porch sits on the ground in front, not the lowest corner
-      const ph = porch ? 0.35 : 0.15;
-      obox(B, dx + ox * 0.03, dz + oz * 0.03, ux, uz, 0.62, 0.03, by + ph, by + ph + 2.3, TRIM, pl);
-      obox(B, dx + ox * 0.06, dz + oz * 0.06, ux, uz, 0.48, 0.03, by + ph, by + ph + 2.12, door, pl); leaf(B, best, dS, 0.96, by + ph, by + ph + 2.12, 0.095, door, 'door', K.seed);
-      doors.push({ x: dx + ox * ((porch ? 2.3 : 0.45) + 0.8), z: dz + oz * ((porch ? 2.3 : 0.45) + 0.8), r: 1.0, house: { x: dx + ox * (porch ? 1.2 : 0.5), z: dz + oz * (porch ? 1.2 : 0.5), y: by + ph, ox, oz, ux, uz } }); // the step in front of the door (city/doors.js; house: the porch, for holidays.js)
-      note({ kind: 'front', x: dx, z: dz, nx: ox, nz: oz, y: by + ph, w: 0.96, h: 2.12, col: door, dep: porch ? 2.3 : 0.85, b: seed });
-      // porch lamp beside the door
-      { const lx = dx + ux * 0.85 + ox * 0.09, lz = dz + uz * 0.85 + oz * 0.09, ly = by + ph + 1.95; glowQuad(glowB, [[lx - ux * 0.09, ly, lz - uz * 0.09], [lx + ux * 0.09, ly, lz + uz * 0.09], [lx + ux * 0.09, ly + 0.26, lz + uz * 0.09], [lx - ux * 0.09, ly + 0.26, lz - uz * 0.09]], [ox, 0, oz], FIXTURE, 0, hash(seed + 91)); }
       let pc = dS, hwP = 0, dep = 2.2;
       if (porch) {
         hwP = pk === 'small' ? 1.5 : Math.min(best.L * 0.48, pk === 'wrap' ? 6.5 : 4.6);
         pc = Math.max(hwP + 0.3, Math.min(best.L - hwP - 0.3, dS));
         if (gar) { const g0 = gEnd ? best.L - 0.6 - gw : 0.6, g1 = g0 + gw; if (pc + hwP > g0 - 0.3 && pc - hwP < g1 + 0.3) { hwP = Math.min(hwP, 1.5); pc = gEnd ? Math.min(pc, g0 - hwP - 0.4) : Math.max(pc, g1 + hwP + 0.4); } }
         dep = pk === 'small' ? 1.6 : pk === 'wrap' ? 2.6 : 2.3;
-        const px = best.x0 + ux * pc, pz = best.z0 + uz * pc, post = a.style === 'bungalow' ? 0.15 : 0.08;
-        obox(B, px + ox * dep / 2, pz + oz * dep / 2, ux, uz, hwP, dep / 2, by - 0.6, by + ph, WOOD, pl);
-        for (const sx of [-hwP + 0.12, hwP - 0.12]) { obox(B, px + ux * sx + ox * (dep - 0.14), pz + uz * sx + oz * (dep - 0.14), ux, uz, post, post, by + ph, by + 2.85, TRIM, pl); if (post > 0.1) obox(B, px + ux * sx + ox * (dep - 0.14), pz + uz * sx + oz * (dep - 0.14), ux, uz, post + 0.07, post + 0.07, by + ph, by + ph + 0.9, lin(0x8c8278), pl); }
-        obox(B, px + ox * (dep + 0.1) / 2, pz + oz * (dep + 0.1) / 2, ux, uz, hwP + 0.15, (dep + 0.1) / 2, by + 2.85, by + 3.0, TRIM, pl, 4, true);
-        obox(B, dx + ox * (dep + 0.2), dz + oz * (dep + 0.2), ux, uz, 0.7, 0.2, by - 0.4, by + ph * 0.5, CONCRETE, pl);
-        for (const [a0, b0] of [[-hwP + 0.1, (dS - pc) - 0.75], [(dS - pc) + 0.75, hwP - 0.1]]) if (b0 - a0 > 0.3) obox(B, px + ux * (a0 + b0) / 2 + ox * (dep - 0.12), pz + uz * (a0 + b0) / 2 + oz * (dep - 0.12), ux, uz, (b0 - a0) / 2, 0.04, by + ph + 0.8, by + ph + 0.9, TRIM, pl);
-      } else obox(B, dx + ox * 0.45, dz + oz * 0.45, ux, uz, 0.75, 0.4, by - 0.4, by + ph, CONCRETE, pl);
+      } else { hwP = 0.75; dep = 0.85; }
+      // the porch sits on the ground in front, not the lowest corner, and over the highest ground under it (up to 0.6 m more: a yard that falls sideways)
+      const g15 = Math.max(baseYb, terrainHeight(dx + ox * 1.5, dz + oz * 1.5)); let gTop = g15;
+      for (const s of [pc - hwP, pc + hwP]) for (const o of [0.3, dep]) gTop = Math.max(gTop, terrainHeight(best.x0 + ux * s + ox * o, best.z0 + uz * s + oz * o));
+      const by = Math.min(g15 + 0.6, Math.max(g15, gTop - (porch ? 0.2 : 0.05))); // the porch sits on the ground in front, not the lowest corner
+      const ph = porch ? 0.35 : 0.15;
+      const run = buildPorch({ B, pl, solid: X.solid, W: { x0: best.x0, z0: best.z0, ux, uz, ox, oz, L: best.L }, dS, Y: by + ph, pc, hw: hwP, dep, post: a.style === 'bungalow' ? 0.15 : 0.08, roof: porch ? by + 2.85 : 0, wood: WOOD, trim: TRIM, conc: CONCRETE, stone: lin(0x8c8278) });
+      obox(B, dx + ox * 0.03, dz + oz * 0.03, ux, uz, 0.62, 0.03, by + ph, by + ph + 2.3, TRIM, pl);
+      obox(B, dx + ox * 0.06, dz + oz * 0.06, ux, uz, 0.48, 0.03, by + ph, by + ph + 2.12, door, pl); leaf(B, best, dS, 0.96, by + ph, by + ph + 2.12, 0.095, door, 'door', K.seed);
+      doors.push({ x: dx + ox * (dep + run + 0.6), z: dz + oz * (dep + run + 0.6), r: 1.0, house: { porch, x: dx + ox * (porch ? 1.2 : 0.5), z: dz + oz * (porch ? 1.2 : 0.5), y: by + ph, ox, oz, ux, uz } }); // the step in front of the door (city/doors.js; house: the porch, for holidays.js)
+      note({ kind: 'front', x: dx, z: dz, nx: ox, nz: oz, y: by + ph, w: 0.96, h: 2.12, col: door, dep, run, b: seed });
+      // porch lamp beside the door
+      { const lx = dx + ux * 0.85 + ox * 0.09, lz = dz + uz * 0.85 + oz * 0.09, ly = by + ph + 1.95; glowQuad(glowB, [[lx - ux * 0.09, ly, lz - uz * 0.09], [lx + ux * 0.09, ly, lz + uz * 0.09], [lx + ux * 0.09, ly + 0.26, lz + uz * 0.09], [lx - ux * 0.09, ly + 0.26, lz - uz * 0.09]], [ox, 0, oz], FIXTURE, 0, hash(seed + 91)); }
+      if (porch) { const px = best.x0 + ux * pc, pz = best.z0 + uz * pc; obox(B, px + ox * (dep + 0.1) / 2, pz + oz * (dep + 0.1) / 2, ux, uz, hwP + 0.15, (dep + 0.1) / 2, by + 2.85, by + 3.0, TRIM, pl, 4, true); }
       // garage doors on ranches and newer two-storeys (OSM traces the garage as part of the house)
       let gS = -1;
       if (gar) {

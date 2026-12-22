@@ -1,5 +1,6 @@
 // Materials for the city. Walls, roofs and ground share the surfaces and the facade shader of surfaces.js, so a whole
 // tile's buildings draw in one call.
+import { farGroundPatch, farGroundFix } from './farground.js';
 import { waterMaterial } from './water.js';
 import * as THREE from 'three';
 import { rng } from '../util.js';
@@ -211,7 +212,7 @@ export function initMaterials(quality = 'medium') {
   M.graffiti = new THREE.MeshStandardMaterial({ map: graffitiAtlas(), transparent: true, alphaTest: 0.3, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   M.rail = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -24 });
   M.water = waterMaterial(quality);
-  M.far = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  M.far = new THREE.MeshStandardMaterial({ roughness: 1 }); farGroundPatch(M.far);
   M.farBox = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, emissive: 0xffc070, emissiveIntensity: 0 });
   M.farBox.onBeforeCompile = (sh) => { // the far-off city's blocks: a dark roof and rows of windows, so they read as buildings (they fade into the plain colour once a row is under a pixel)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vFb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 fb0 = vec4(position, 1.0); vec3 fbs = vec3(1.0, 1.0, 0.0);\n#ifdef USE_INSTANCING\nfb0 = instanceMatrix * fb0; fbs.xy = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));\n#endif\n vFb = vec4(abs(normal.x) > 0.5 ? position.z * fbs.x : position.x * fbs.x, position.y * fbs.y - 1.0, normal.y, fract(fb0.x * 0.013));');
@@ -234,6 +235,6 @@ export function initMaterials(quality = 'medium') {
   M.namesLit = M.names;
   M.glow = glowMaterial();
   WX.puddles.value = puddleTex(); WX.macro.value = macroTex();
-  weatherPatch(M.crop, 'crop'); weatherPatch(M.building, 'roof'); weatherPatch(M.terrain, 'ground'); weatherPatch(M.road, 'road'); weatherPatch(M.roadLo, 'road'); weatherPatch(M.lot, 'road'); weatherPatch(M.lod, 'roof'); weatherPatch(M.walk, 'walk'); weatherPatch(M.mark, 'walk'); weatherPatch(M.far, 'ground'); weatherPatch(M.farBox, 'roof'); farWindows(M.farBox);
+  weatherPatch(M.crop, 'crop'); weatherPatch(M.building, 'roof'); weatherPatch(M.terrain, 'ground'); weatherPatch(M.road, 'road'); weatherPatch(M.roadLo, 'road'); weatherPatch(M.lot, 'road'); weatherPatch(M.lod, 'roof'); weatherPatch(M.walk, 'walk'); weatherPatch(M.mark, 'walk'); weatherPatch(M.far, 'ground'); farGroundFix(M.far); weatherPatch(M.farBox, 'roof'); farWindows(M.farBox);
   return M;
 }
