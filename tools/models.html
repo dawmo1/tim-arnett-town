@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Model sheet</title><style>body{margin:0;background:#8d9399;overflow:hidden}</style>
+<!-- Looks at the models of a packed GLB in a grid, in the game's own materials: ?glb=weapons&names=w_rifle,w_smg (or &re=^w_)&cols=3&yaw=-90&pitch=12&zoom=1 &wire=1 -->
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { loadSurfaces } from '../src/matlib.js'; import { dressParts } from '../src/partmat.js';
+const A = new URLSearchParams(location.search), n = (k, d) => +(A.get(k) ?? d);
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); document.body.append(R.domElement); R.setSize(innerWidth, innerHeight); R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = n('exp', 1); R.setScissorTest(true); R.autoClear = false;
+const env = new THREE.Scene(); { env.add(new THREE.Mesh(new THREE.SphereGeometry(9, 24, 16), new THREE.MeshBasicMaterial({ side: THREE.BackSide, color: 0x8fa6b8 }))); const g = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshBasicMaterial({ color: 0x4a453e })); g.rotation.x = -Math.PI / 2; g.position.y = -1.6; env.add(g); const s = new THREE.Mesh(new THREE.SphereGeometry(0.9), new THREE.MeshBasicMaterial({ color: new THREE.Color(30, 26, 20) })); s.position.set(-5, 5, 4); env.add(s); }
+const S = new THREE.Scene(); S.environment = new THREE.PMREMGenerator(R).fromScene(env, 0.02).texture; S.add(new THREE.HemisphereLight(0xdfeaff, 0x6a5c4c, 0.8)); const sun = new THREE.DirectionalLight(0xfff0d8, 2.6); S.add(sun, sun.target);
+const G = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(A.get('url') || '../assets/models/' + (A.get('glb') || 'weapons') + '.glb');
+await loadSurfaces('high'); dressParts(G.scene);
+const hide = A.get('hide') ? new RegExp(A.get('hide')) : null; G.scene.traverse((o) => { if (hide && hide.test(o.name)) o.visible = false; });
+const re = new RegExp(A.get('re') || '.'), L = A.get('names') ? A.get('names').split(',').map((k) => G.scene.getObjectByName(k)).filter(Boolean) : G.scene.children.filter((o) => re.test(o.name));
+const cols = n('cols', Math.ceil(Math.sqrt(L.length))), rows = Math.ceil(L.length / cols), w = innerWidth / cols, h = innerHeight / rows, cam = new THREE.PerspectiveCamera(24, w / h, 0.01, 100), T = {}; R.setClearColor(0x9aa1a8);
+S.background = new THREE.Color(0x9aa1a8);
+L.forEach((o, i) => { for (const p of L) p.parent?.remove(p); o.position.set(0, 0, 0); S.add(o); o.updateMatrixWorld(true); const m = new THREE.Mesh(), b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3());
+  let t = 0, d = 0; o.traverse((q) => { if (q.isMesh) { d++; t += (q.geometry.index ? q.geometry.index.count : q.geometry.attributes.position.count) / 3; if (A.get('wire')) q.material = new THREE.MeshBasicMaterial({ wireframe: true, color: 0 }); } }); T[o.name] = [t | 0, d];
+  const y = n('yaw', -78) * Math.PI / 180, p = n('pitch', 12) * Math.PI / 180, V = new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); c.x += n('tx', 0) * z.x; c.y += n('ty', 0) * z.y; c.z += n('tz', 0) * z.z;
+  const across = Math.hypot(z.x * Math.cos(y), z.z * Math.sin(y)), up = z.y * Math.cos(p) + Math.hypot(z.x, z.z) * Math.sin(p), D = Math.max(across / cam.aspect, up) / 2 / Math.tan(12 * Math.PI / 180) * 1.12 / n('zoom', 1) + Math.min(z.x, z.z) / 2;
+  cam.position.copy(c).addScaledVector(V, D); cam.lookAt(c); sun.position.copy(c).add(new THREE.Vector3(-2, 4, 2.4)); sun.target.position.copy(c); sun.target.updateMatrixWorld();
+  const x = (i % cols) * w, yy = innerHeight - (((i / cols) | 0) + 1) * h; R.setViewport(x, yy, w, h); R.setScissor(x, yy, w, h); R.clear(); R.render(S, cam); });
+window.__done = T;
+</script>

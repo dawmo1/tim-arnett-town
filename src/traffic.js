@@ -5,14 +5,16 @@
 // all-way stops, respect one-way streets, turn through junctions on smooth curves, change lanes,
 // pass blockages, pull over for sirens and floor it away from gunfire.
 import * as THREE from 'three';
-import { density } from './density.js';
+import { density, busy, hourly, streetKind } from './density.js';
 import * as W from './world.js';
-import { G, pointOnEdge, canGo, district } from './city/data.js';
+import { G, pointOnEdge, canGo, district, kerbParking, PARK_W, PARK_GAP } from './city/data.js';
 import { nodeRadius, junction } from './city/tile.js';
+import * as fx from './fx.js';
 import { spotClear } from './carspace.js';
 import { makeVehicle, V, CAR_COLORS, alignToGround, parkedColor } from './vehicles.js';
 import { angDiff } from './util.js';
-import { gltf } from './assets.js';
+import { geometryOf } from './assets.js';
+import { streetMat } from './partmat.js';
 import { sky, dayAt } from './daynight.js';
 
 export const traffic = [];
@@ -25,10 +27,11 @@ export function initTraffic(s, c) { scene = s; ctx = c; initSignals(); }
 
 // ---------- lanes ----------
 // lateral offset (along the a->b right-hand normal) of lane `lane` for travel direction dir
-// streets with kerb parking keep ~1.9 m clear on each side for the parked cars
-export const parkable = (e) => ['residential', 'tertiary', 'minor', 'secondary'].includes(e.cls) && !e.bridge;
+// (kept clear of the side or sides cars park on: city/data.js kerbParking)
 function laneOffset(e, dir, lane) {
-  const lanes = Math.max(1, e.lf + e.lb), lw = Math.max(2.1, (e.width - (parkable(e) ? 3.8 : 0)) / lanes), c0 = ((e.lb - e.lf) * lw) / 2;
+  const lanes = Math.max(1, e.lf + e.lb), pk = kerbParking(e), side = PARK_W + PARK_GAP;
+  const lw = Math.max(2.1, pk === 1 ? Math.min(3.3, (e.width - side - 0.2) / lanes) : (e.width - pk * side) / lanes);
+  const c0 = ((e.lb - e.lf) * lw) / 2 + (pk === 1 ? e.pkS * (e.width / 2 - side - (lanes * lw) / 2) : 0);
   return dir > 0 ? c0 + (lane + 0.5) * lw : c0 - (lane + 0.5) * lw;
 }
 const lanesOf = (e, dir) => Math.max(1, dir > 0 ? e.lf : e.lb);
@@ -61,7 +64,7 @@ export function signalState(k, heading, tSec) {
 // ---------- picking cars ----------
 const pick = (list, r) => { let t = 0; for (const [, w] of list) t += w; let x = r * t; for (const [v, w] of list) { x -= w; if (x <= 0) return v; } return list[0][0]; };
 function chooseType(x, z, night, r, e = null) {
-  const d = district(x, z);
+  const k0 = streetKind(x, z), d = k0 === 'downtown' ? 'downtown' : k0 === 'strip' || k0 === 'river' || k0 === 'campus' ? 'village' : district(x, z);
   // interstates: semis (the box truck stands in until there's a tractor-trailer type) among the cars
   const day = !night, school = day && schoolRun();
   if (e && (e.cls === 'motor' || e.cls === 'trunk') && d !== 'downtown') return pick([[V.SEMI, 6], [V.TRUCK, 2.5], [V.SEDAN, 6], [V.SUV, 6], [V.PICKUP, 5], [V.MINIVAN, 2], [V.VAN, 2], [V.BUS, 0.4], [V.SPORTS, 0.5],
@@ -117,6 +120,8 @@ export function joinTraffic(v, check = false) {
   if (check && !laneClear(v, { e, dir, s: Math.max(1, Math.min(e.len - 1, sAlong)), speed: 0 }, lane, ctx.vehicles())) return false;
   v.mode = 'traffic'; v.npcDriver = false; v.localSim = false;
   v.ag = { e, dir, lane, s: Math.max(1, Math.min(e.len - 1, sAlong)), off: off * 1.6, offT: off, speed: 0, phase: 'edge', temper: 0.9, next: null, blockT: 0.6, honkT: 0, drunk: false, ...AG_LATE };
+  // (someone just got in: the door, the belt, the key. Nobody pulls away the moment they sit down; Dain 2026-12-22)
+  if (Math.abs(v.speed || 0) < 1 && Math.hypot(v.vx || 0, v.vz || 0) < 1) { v.ag.startT = 1.5 + Math.random() * 1.1; v.ag.crank = v.T.ebike ? 0 : 1; }
   traffic.push(v);
   return true;
 }
@@ -221,7 +226,7 @@ function pathClear(v, ag, k, nx, others) {
 // a driver's later fields, declared up front (undefined: reads unchanged) so every agent keeps one hidden class
 // (the timers start at 0, not undefined: a field that held undefined keeps every number written to it as a new heap
 // object, so each car made a few hundred bytes of garbage a frame; 0 reads the same everywhere they are used)
-const AG_LATE = { light: undefined, turn: undefined, panicT: 0, yieldT: 0, passT: 0, passShift: 0, stuckT: 0, ghostT: 0, stopDone: undefined, waitT: 0, laneT: 0, giveT: 0, boxT: 0, react: 0, sigT: 0, sigD: 0, pathT: 0, held: false };
+const AG_LATE = { light: undefined, turn: undefined, panicT: 0, yieldT: 0, passT: 0, passShift: 0, stuckT: 0, ghostT: 0, stopDone: undefined, waitT: 0, laneT: 0, giveT: 0, boxT: 0, react: 0, startT: 0, crank: 0, sigT: 0, sigD: 0, pathT: 0, held: false, holdT: 0, parkT: 0, stopAt: undefined, hazard: false };
 // is a person (now, or where they'll be in a second) within r of the part of turn t still ahead?
 function onCurve(t, o, r) {
   const k0 = arcT(t, t.u), r2 = r * r;
@@ -410,7 +415,7 @@ function aheadOf(v, ag, all, obs) {
     // test stopped cars behind it for good, a whole all-way-stop approach with them)
     if (Math.abs(ax * fz - az * fx) > halfW + sn * hl + c * hw + (o.mode === 'parked' ? -0.3 : 0.12)) continue;
     const g = aa - halfL - (c * hl + sn * hw);
-    if (g < gap) { gap = g; lead = sp; person = false; blocker = o.mode !== 'traffic' && sp < 0.5 ? o : null; obj = o; }
+    if (g < gap) { gap = g; lead = sp; person = false; blocker = (o.mode !== 'traffic' || (oag && oag.holdT > 0)) && sp < 0.5 ? o : null; obj = o; }
   }
   for (let i = 0; i < oN; i++) {
     const ax = OX[i] - vx, az = OZ[i] - vz, aa = ax * fx + az * fz, f = OF[i];
@@ -438,7 +443,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
   for (let i = 0; i < F.length; i++) { let lone = true; for (let j = 0; j < i; j++) if (Math.hypot(F[i].x - F[j].x, F[i].z - F[j].z) < R * 1.5) { lone = false; break; } if (lone) groupsN++; }
   groupsN = Math.min(3, Math.max(1, groupsN));
   // how busy the roads are there (density.js: Dain's ranked map, quiet out in the country)
-  const want = Math.max(2, Math.round(opts.count * density(focus.x, focus.z))) * groupsN;
+  const want = Math.max(2, Math.round(opts.count * density(focus.x, focus.z) * (0.35 + 0.65 * busy(focus.x, focus.z)) * hourly(sky.hour ?? 12, 'cars'))) * groupsN;
   // spawn / despawn
   spawnT -= dt;
   if (spawnT <= 0) {
@@ -565,7 +570,14 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
         }
       }
     }
+    if (ag.startT > 0) { // starting the engine
+      ag.startT -= dt; v0 = 0;
+      if (ag.crank && ag.startT < 0.9) { ag.crank = 0; fx.soundCrank(Math.hypot(v.x - focus.x, v.z - focus.z), 0.5); }
+    }
     if (ag.react > 0) { ag.react -= dt; if (ag.speed < 0.5) v0 = 0; }
+    // stopped on purpose (street.js: a bus at its stop, a bump, a breakdown, a traffic stop), over at the kerb
+    if (ag.stopAt !== undefined) { const d = ag.stopAt - ag.s; if (ag.phase !== 'edge' || d < -6) ag.stopAt = undefined; else v0 = Math.min(v0, d < 0.6 ? 0 : Math.sqrt(2 * 1.7 * d)); }
+    if (ag.holdT > 0) { ag.holdT -= dt; v0 = 0; if (ag.holdT <= 0) { ag.hazard = false; ag.stopAt = undefined; } }
     // ---- sirens behind or ahead: pull over and wait ----
     let pullOver = false;
     for (const s of sirens) if (Math.hypot(s.x - v.x, s.z - v.z) < 55) { pullOver = true; break; }
@@ -592,7 +604,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     // (only while the line itself is what stops me: something standing between me and the line, a parked car's nose,
     // someone in the road, is a blockage to honk at and pass, or an all-way-stop queue waited on it for ever)
     ag.held = (stopGap < Infinity && lineFirst) || (!!ao && !!ao.ag && ao.ag.held && gap < 10);
-    const stuck = ag.speed < 0.3 && gap < 8 && !ag.held;
+    const stuck = ag.speed < 0.3 && gap < 8 && !ag.held && !(ag.holdT > 0);
     ag.stuckT = stuck ? (ag.stuckT || 0) + dt : 0;
     // jammed for ages behind other traffic (gridlock): squeeze through, but only out of a player's sight (cars sliding
     // through each other in front of you looked broken); near players it waits much longer first
@@ -617,7 +629,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
       ag.s += step;
       // lateral: lane centre, plus kerb when pulling over, plus pass shift, plus a drunk weave
       const right = ag.dir > 0 ? 1 : -1, lw = ag.e.width / Math.max(1, ag.e.lf + ag.e.lb);
-      ag.offT = laneOffset(ag.e, ag.dir, Math.min(ag.lane, lanesOf(ag.e, ag.dir) - 1)) + (ag.yieldT > 0 ? right * lw * 0.45 : 0) + (ag.passShift || 0) + (ag.drunk ? Math.sin(tSec * 0.8 + v.x) * 0.9 : 0);
+      ag.offT = laneOffset(ag.e, ag.dir, Math.min(ag.lane, lanesOf(ag.e, ag.dir) - 1)) + (ag.yieldT > 0 || ag.holdT > 0 || ag.stopAt !== undefined ? right * lw * (ag.holdT > 0 && ag.hazard ? 0.3 : 0.45) : 0) + (ag.passShift || 0) + (ag.drunk ? Math.sin(tSec * 0.8 + v.x) * 0.9 : 0);
       // a lane change is a smooth sideways glide, quicker at speed (about 3 s for a lane at town speeds)
       const lat = ag.drunk ? 0.8 : Math.min(2.2, 0.9 + ag.speed * 0.08);
       ag.off += Math.sign(ag.offT - ag.off) * Math.min(Math.abs(ag.offT - ag.off), dt * lat);
@@ -652,7 +664,7 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
     // lamps: brake lights when slowing or stopped, turn signal before a turn
     v.braking = ag.speed < 0.4 || ag.speed < (v.speed || 0) - dt * 1.2;
     ag.sigT = Math.max(0, ag.sigT - dt);
-    v.signal = ag.next && !ag.next.uturn && Math.abs(ag.next.turn) > 0.5 && (ag.phase === 'turn' || ag.e.len - ag.s < 45) ? Math.sign(ag.next.turn) : ag.sigT > 0 ? ag.sigD : ag.passT > 0 ? -1 : 0;
+    v.signal = ag.hazard ? 2 : ag.stopAt !== undefined ? 1 : ag.next && !ag.next.uturn && Math.abs(ag.next.turn) > 0.5 && (ag.phase === 'turn' || ag.e.len - ag.s < 45) ? Math.sign(ag.next.turn) : ag.sigT > 0 ? ag.sigD : ag.passT > 0 ? -1 : 0;
     v.x = x; v.z = z; v.h += angDiff(v.h, h) * Math.min(1, dt * 10); v.speed = ag.speed;
     v.y = W.groundHeight(x, z, hy);
     { const gi = gIdx.get(v); if (gi !== undefined) gSync(gi, v); } // (the look-ahead arrays: where it is now)
@@ -671,29 +683,30 @@ export function patrolViewers(extra) {
 let sig = null;
 const sigList = []; // {k, heading, lampIdx}
 function initSignals() {
-  const housing = new THREE.MeshStandardMaterial({ color: 0x2b2f33, roughness: 0.6 });
   const mk = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; scene.add(m); return m; };
-  // the face (red, STOP) and the plain grey back of the octagon, each one-sided
-  const octTex = (back) => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = back ? '#8d9094' : '#c62828'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; g.lineTo(64 + Math.cos(a) * 62, 64 + Math.sin(a) * 62); } g.fill(); if (!back) { g.strokeStyle = '#fff'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#fff'; g.font = 'bold 40px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('STOP', 64, 66); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const stopTex = octTex(false), backTex = octTex(true);
+  // the pieces are street.glb's (plain shapes stand in if it didn't load); each has a plain version for far off
+  const piece = (name, stand, n, far) => { const g = geometryOf('street', 'p_' + name + (far ? '_far' : '')) || geometryOf('street', 'p_' + name) || stand; return mk(g, streetMat(), n); };
+  const box = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d).translate(x, y, z); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(96).fill(0.4), 4)); g.setAttribute('uv1', g.attributes.uv.clone()); return g; };
+  const P = box(0.24, 6.2, 0.24, 0, 3.1, 0), A = box(0.12, 0.12, 1, 0, 0, 0.5), Hd = box(0.42, 1.15, 0.32, 0, 0, 0), St = box(0.7, 0.7, 0.03, 0, 2.3, 0);
   sig = {
-    pole: mk(new THREE.CylinderGeometry(0.11, 0.13, 1, 6).translate(0, 0.5, 0), housing, 600),
-    arm: mk(new THREE.BoxGeometry(0.12, 0.12, 1).translate(0, 0, 0.5), housing, 600),
-    head: (() => { let g = null; gltf('props')?.scene.traverse((o) => { if (!g && o.isMesh && o.name === 'p_signal') g = o.geometry; }); return g ? mk(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 }), 600) : mk(new THREE.BoxGeometry(0.42, 1.15, 0.32), housing, 600); })(),
-    lamp: mk(new THREE.CircleGeometry(0.13, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }), 1800),
-    stop: mk(new THREE.PlaneGeometry(0.75, 0.75).translate(0, 0, 0.08), new THREE.MeshStandardMaterial({ map: stopTex, alphaTest: 0.5, roughness: 0.6 }), 800),
-    stopBack: mk(new THREE.PlaneGeometry(0.75, 0.75).rotateY(Math.PI).translate(0, 0, 0.068), new THREE.MeshStandardMaterial({ map: backTex, alphaTest: 0.5, roughness: 0.8 }), 800),
+    pole: piece('sigpole', P, 600), poleF: piece('sigpole', P, 600, true), arm: piece('sigarm', A, 600),
+    head: piece('signal', Hd, 600), headF: piece('signal', Hd, 600, true),
+    lamp: mk(new THREE.CircleGeometry(0.13, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }), 1800),
+    stop: piece('stop', St, 800), stopF: piece('stop', St, 800, true),
   };
   W.onStream('built', () => { sigDirty = true; });
   W.onStream('unloaded', () => { sigDirty = true; });
 }
 let sigDirty = false, sigAt = -1e9;
+const sigEye = { x: 0, z: 0 }; // where the near / far split was last made
 // breakables.js: the poles you can knock down ({key, kind 'signal' | 'stop', x, y, z, h, armH, armLen}) and the broken ones
 export const sigPosts = [], sigBroken = new Set();
 export function setSignalBroken(key, on) { if (on) sigBroken.add(key); else sigBroken.delete(key); sigDirty = true; sigAt = -1e9; } // (at once)
 function rebuildSignals() {
   const o = new THREE.Object3D();
-  let np = 0, na = 0, nh = 0, nl = 0, ns = 0;
+  let na = 0, nl = 0;
+  const n = { pole: 0, poleF: 0, head: 0, headF: 0, stop: 0, stopF: 0 }, put = (k) => { if (n[k] < sig[k].instanceMatrix.count) sig[k].setMatrixAt(n[k]++, o.matrix); };
+  sigEye.x = W.propsAt.x; sigEye.z = W.propsAt.z;
   sigList.length = 0; sigPosts.length = 0;
   const loaded = (x, z) => W.builtTiles.has(`${Math.floor(x / 200)}_${Math.floor(z / 200)}`);
   const Nn = N();
@@ -710,22 +723,22 @@ function rebuildSignals() {
       const face = travelH + Math.PI; // faces oncoming traffic
       const key = k + ':' + id, armLen = Math.min(e.width * 0.6, 7);
       if (sigBroken.has(key)) continue;
-      if (ctrl === 1 || ctrl === 2) sigPosts.push({ key, kind: ctrl === 1 ? 'signal' : 'stop', x: px, y: py, z: pz, h: face, armH: travelH - Math.PI / 2, armLen });
-      if (ctrl === 1 && np < 600) {
-        o.position.set(px, py, pz); o.rotation.set(0, 0, 0); o.scale.set(1, 6.2, 1); o.updateMatrix(); sig.pole.setMatrixAt(np++, o.matrix);
-        o.position.set(px, py + 6, pz); o.rotation.set(0, travelH - Math.PI / 2, 0); o.scale.set(1, 1, armLen); o.updateMatrix(); sig.arm.setMatrixAt(na++, o.matrix);
+      if (ctrl === 1 || ctrl === 2) sigPosts.push({ key, kind: ctrl === 1 ? 'signal' : 'stop', x: px, y: py, z: pz, h: face, armH: travelH + Math.PI / 2, armLen });
+      const far = (px - sigEye.x) ** 2 + (pz - sigEye.z) ** 2 > 85 * 85 ? 'F' : '';
+      if (ctrl === 1 && na < 600) {
+        o.position.set(px, py, pz); o.rotation.set(0, travelH - Math.PI / 2, 0); o.scale.set(1, 1, 1); o.updateMatrix(); put('pole' + far);
+        o.position.y = py + 6; o.rotation.y = travelH + Math.PI / 2; o.scale.set(1, 1, armLen); o.updateMatrix(); sig.arm.setMatrixAt(na++, o.matrix); // (out over the road, where the head hangs; the pole's button faces the sidewalk)
         const hx = px - rx * armLen, hz = pz - rz * armLen;
-        o.position.set(hx, py + 5.35, hz); o.rotation.set(0, face, 0); o.scale.set(1, 1, 1); o.updateMatrix(); sig.head.setMatrixAt(nh++, o.matrix);
+        o.position.set(hx, py + 5.35, hz); o.rotation.set(0, face, 0); o.scale.set(1, 1, 1); o.updateMatrix(); put('head' + far);
         const fx = Math.sin(face) * 0.17, fz = Math.cos(face) * 0.17;
         sigList.push({ k, heading: travelH, lamp: nl });
         for (const dy of [0.32, 0, -0.32]) { o.position.set(hx + fx, py + 5.35 + dy, hz + fz); o.rotation.set(0, face, 0); o.updateMatrix(); sig.lamp.setMatrixAt(nl++, o.matrix); }
-      } else if (ctrl === 2 && ns < 800) {
-        o.position.set(px, py, pz); o.rotation.set(0, 0, 0); o.scale.set(0.5, 2.6, 0.5); o.updateMatrix(); sig.pole.setMatrixAt(np++, o.matrix);
-        o.position.set(px, py + 2.3, pz); o.rotation.set(0, face, 0); o.scale.set(1, 1, 1); o.updateMatrix(); sig.stopBack.setMatrixAt(ns, o.matrix); sig.stop.setMatrixAt(ns++, o.matrix);
+      } else if (ctrl === 2) {
+        o.position.set(px, py, pz); o.rotation.set(0, face, 0); o.scale.set(1, 1, 1); o.updateMatrix(); put('stop' + far);
       }
     }
   }
-  sig.pole.count = np; sig.arm.count = na; sig.head.count = nh; sig.lamp.count = nl; sig.stop.count = sig.stopBack.count = ns;
+  sig.arm.count = na; sig.lamp.count = nl; for (const k in n) sig[k].count = n[k];
   for (const m of Object.values(sig)) m.instanceMatrix.needsUpdate = true;
 }
 const C_RED = new THREE.Color(0xff2a1a), C_YEL = new THREE.Color(0xffc21a), C_GRN = new THREE.Color(0x2bff6a), C_OFF = new THREE.Color(0x1d1f22);
@@ -733,6 +746,7 @@ export function updateSignals(tSec) {
   // (a rebuild walks every junction loaded: a fast car or a jet loads and drops tiles every few frames, so at most
   // twice a second; the lights on a tile that just streamed in, 250-500 m off, come a moment later)
   const now = performance.now();
+  if (!sigDirty && (W.propsAt.x !== sigEye.x || W.propsAt.z !== sigEye.z)) sigDirty = true;
   if (sigDirty && now - sigAt > 500) { sigDirty = false; sigAt = now; rebuildSignals(); }
   for (const s of sigList) {
     const st = signalState(s.k, s.heading, tSec);

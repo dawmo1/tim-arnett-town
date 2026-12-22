@@ -151,6 +151,7 @@ Each row is checked CC0 on its Freesound page ("Creative Commons 0"). Names are 
 | Game files | Source | Licence |
 |---|---|---|
 | `gun_*`, `gunfar_*` (pistol, SMG, shotgun, rifle, sniper; close and distant takes) | The Free Firearm Sound Library (Still North Media) | CC0 |
+| `gun_*`, `gunfar_*` of the revolver (Smith & Wesson 642), heavy pistol (1911), micro SMG (Bersa .380), sawn-off (Charles Daly pump), auto shotgun (Mossberg 190), carbine (AR-15), marksman rifle (SKS), LMG (Mosin Nagant) and minigun (PPSh) | The Free Firearm Sound Library (Still North Media), opengameart.org | CC0 |
 | `click_*`, `back_1`, `confirm_1`, `error_1` | Kenney Interface Sounds, https://kenney.nl/assets/interface-sounds | CC0 |
 | `punch_*` | Independent.nu hits and punches, https://opengameart.org/content/37-hitspunches | CC0 |
 | `step_*`, `stepsoft_*` | Fantozzi's Footsteps (Grass/Sand & Stone), https://opengameart.org/content/fantozzis-footsteps-grasssand-stone | CC0 |
@@ -181,3 +182,7 @@ Scratch scripts, not part of the repo (Python with numpy, plus ffmpeg):
   runs through a limiter.
 - Radio tracks: leading silence cut, capped at 3 minutes with a fade, loudness-normalised to -16 LUFS, 64 kbps
   stereo MP3.
+
+## Levels and sounds made in code
+
+`python3 tools/sfx-levels.py` measures every take of every one-shot and writes `src/sfxlevels.js` (how many dB to move each take so the takes of one sound are equally loud); run it after adding or changing a one-shot. The casino and bar background (crowd murmur, slot chimes, chips, clinks), the room echo, the bus's air brakes and the hazard-light tick are made in code (`src/sound.js`) from noise, tones and the files above.

@@ -8,7 +8,10 @@ const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.a
 const MIN = +(arg('--min') || 0.3);
 const fs = await import('node:fs');
 const files = fs.readdirSync(ROOT + 'src/regions').filter((f) => f.endsWith('.js') && f !== 'index.js');
-let bad = 0, total = 0;
+// Looked at and fine (2026-12-22): real buildings and gates standing over a service lane (an alley, a forecourt, a drive
+// under the building). Traffic never uses service lanes. Anything new, or any box in a street, still counts.
+const FINE = new Set(['convention', 'truckstop', 'kahl', 'rustbelt', 'storefronts', 'geneseo-state-st', 'camden']);
+let bad = 0, fine = 0, total = 0;
 for (const f of files) {
   const mod = await import(ROOT + 'src/regions/' + f);
   const R = mod.default || Object.values(mod).find((v) => v && v.models);
@@ -29,7 +32,8 @@ for (const f of files) {
         if (pen > 0.05 && !(e.bridge && q.y - terrainHeight(x, z) > 3)) { hitU.push(u); hitV.push(v); if (pen > worst) { worst = pen; cls = e.cls + ' ' + (e.name || '') + ' #' + id; } }
       }
     }
+    if (worst > MIN && FINE.has(L.file) && cls.startsWith('service')) { fine++; continue; }
     if (worst > MIN) { bad++; console.log(`${f} ${L.file}: [${s.join(', ')}] pokes ${worst.toFixed(2)} m into ${cls}; on-road part u ${Math.min(...hitU).toFixed(1)}..${Math.max(...hitU).toFixed(1)} v ${Math.min(...hitV).toFixed(1)}..${Math.max(...hitV).toFixed(1)}`); }
   }
 }
-console.log(`${bad} of ${total} solid boxes reach more than ${MIN} m into a carriageway`);
+console.log(`${bad} of ${total} solid boxes reach more than ${MIN} m into a carriageway (and ${fine} known ones over service lanes)`);

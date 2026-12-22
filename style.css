@@ -467,6 +467,7 @@ button { font: inherit; }
 /* weapon: one strip, darker towards the right edge, ammo then the silhouette; the name flashes underneath on a switch */
 #weaponBox { position: relative; display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 4px 2px 4px 34px; background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.5) 40%); }
 #weaponBox.none { visibility: hidden; }
+#weaponIcon .gunPic { width: 124px; height: 62px; display: block; margin: -4px 0; object-fit: contain; filter: drop-shadow(0 0 1px rgba(255,255,255,.35)) drop-shadow(0 2px 2px rgba(0,0,0,.75)); }
 #weaponIcon svg { width: 84px; height: 42px; display: block; color: #fff; filter: drop-shadow(0 0 1px #000) drop-shadow(0 1px 2px rgba(0,0,0,.7)); }
 #ammo { display: flex; align-items: baseline; gap: 9px; font-variant-numeric: tabular-nums; text-shadow: 0 0 2px #000, 0 1px 2px #000; line-height: 1; }
 #ammo:empty { display: none; }
@@ -493,6 +494,7 @@ button { font: inherit; }
 #feed li.kill b { font-weight: 700; }
 #feed li.kill.mine { background: rgba(150, 20, 20, .72); }
 #feed li.kill .kIco { display: inline-flex; font-style: normal; }
+#feed li.kill .kIco .gunPic { width: 58px; height: 29px; margin: -5px 0; object-fit: contain; filter: drop-shadow(0 0 1px rgba(255,255,255,.5)); }
 #feed li.kill .kIco svg { width: 34px; height: 17px; display: block; }
 #feed li::after { content: ""; position: absolute; right: 11px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(circle, #fff 0 2px, transparent 2.5px); box-sizing: border-box; }
 @keyframes feedIn { from { transform: translateX(-24px); opacity: 0; } }
@@ -831,7 +833,7 @@ body:not(.storyMode) #help [data-story], body.storyMode #help [data-online] { di
 .shopSub { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 14px; background: #000; font-size: 17px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
 #shopCash { font-weight: 600; color: #72c472; }
 /* a picture of the row you're on (Arnett Arms: the gun itself, weaponthumbs.js) */
-#shopPic { position: absolute; left: calc(3vw + min(440px, 100%) + 24px); top: calc(8vh + 90px); width: min(380px, 40vw); aspect-ratio: 2 / 1; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 60%, rgba(255,255,255,.16), rgba(0,0,0,.55) 70%); border-top: 3px solid #2f7a46; pointer-events: none; }
+#shopPic { position: absolute; left: calc(3vw + min(440px, 100%) + 24px); top: calc(8vh + 90px); width: min(560px, 46vw); aspect-ratio: 2 / 1; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 55%, rgba(120,136,150,.5), rgba(8,11,14,.82) 72%); border-top: 3px solid #2f7a46; pointer-events: none; }
 #shopPic img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.6)); }
 #shopPic b { position: absolute; left: 10px; bottom: 6px; font: 400 22px/1 var(--display); color: #fff; -webkit-text-stroke: 1px #000; paint-order: stroke fill; }
 @media (max-width: 760px) { #shopPic { display: none; } }
@@ -907,7 +909,7 @@ body:not(.storyMode) #help [data-story], body.storyMode #help [data-online] { di
   #cashDelta { font-size: 20px; -webkit-text-stroke-width: 2.4px; }
   #bankLine { font-size: 22px; -webkit-text-stroke-width: 2.6px; } #bankLine i { width: 16px; height: 15px; }
   #weaponBox { padding-left: 22px; gap: 8px; }
-  #weaponIcon svg { width: 56px; height: 28px; }
+  #weaponIcon svg { width: 56px; height: 28px; } #weaponIcon .gunPic { width: 84px; height: 42px; }
   #ammo b { font-size: 21px; }
   #ammo span { font-size: 16px; }
   #bottomright { right: 14px; bottom: 14px; }
@@ -1373,7 +1375,7 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .cw-furMain .cw-h { margin-top: 0; }
 .cw-furSw { height: 54px; border-radius: 3px; border: 1px solid rgba(255,255,255,.2); }
 .cw-furSw.none { background: repeating-linear-gradient(45deg, #333 0 8px, #444 8px 16px); }
-.cw-armsPic { aspect-ratio: 2 / 1; background: radial-gradient(ellipse at 50% 60%, rgba(255,255,255,.12), rgba(0,0,0,.35) 75%); border-radius: 3px; display: grid; place-items: center; }
+.cw-armsPic { aspect-ratio: 2 / 1; background: radial-gradient(ellipse at 50% 55%, rgba(170,184,196,.34), rgba(0,0,0,.4) 78%); border-radius: 3px; display: grid; place-items: center; }
 .cw-armsPic img { width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .25s; }
 .cw-armsPic.on img { opacity: 1; }
 .cw-furSw.pic { height: auto; aspect-ratio: 16 / 10; position: relative; overflow: hidden; }
@@ -1701,6 +1703,9 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .bx-shortpos { margin-top: 10px; padding: 10px 12px; border: 1px solid #5a4210; border-radius: 8px; background: #1d1708; display: grid; gap: 4px; justify-items: start; }
 @media (max-width: 760px) { .bx-btns { flex-wrap: wrap; } .bx-buy, .bx-sell { flex: 1; min-width: 80px; } }
 /* BargeX overhaul (2026-12-19): tabs, indexes, movers, sectors, news feed, candles, order tabs, leverage, bonds */
+.bx-tog { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; color: #cfe0f5; } .bx-tog input { width: 18px; height: 18px; accent-color: #39d98a; }
+.bx-sel { height: 36px; background: #0d1a2a; color: #fff; border: 1px solid #2b4a70; border-radius: 6px; padding: 0 8px; font: inherit; }
+.bx-alerts { list-style: none; margin: 10px 0; padding: 0; } .bx-alerts li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid #1d3452; } .bx-alerts b { cursor: pointer; color: #fff; } .bx-alerts small { display: block; color: #8aa2c0; }
 .bx-nav { max-width: 1180px; margin: 0 auto 12px; padding: 0 16px; display: flex; gap: 4px; border-bottom: 1px solid #1d3452; overflow-x: auto; }
 .bx-nav button { background: none; border: 0; border-bottom: 3px solid transparent; color: #8aa2c0; font-weight: 800; font-size: 14px; letter-spacing: .5px; padding: 10px 14px; cursor: pointer; white-space: nowrap; }
 .bx-nav button.on { color: #fff; border-bottom-color: #39d98a; }
@@ -2340,7 +2345,9 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .wSlice.empty { opacity: .35; }
 .wSlice.sel { color: #14181d; }
 .wSlice.sel .r, .wSlice.sel .num { color: rgba(20,24,29,.65); }
-.wSlice.sel svg { filter: none; }
+.wSlice .gunPic { width: 24cqw; height: 100%; min-height: 0; object-fit: contain; filter: drop-shadow(0 0 .12cqw rgba(255,255,255,.4)) drop-shadow(0 .3cqw .3cqw rgba(0,0,0,.6)); }
+.wSlice.empty .gunPic { filter: grayscale(1); }
+.wSlice.sel svg { filter: none; } .wSlice.sel .gunPic { filter: drop-shadow(0 .4cqw .4cqw rgba(0,0,0,.35)); }
 .wSlice.sel .d i { background: rgba(20,24,29,.25); }
 .wSlice.sel .d i.on { background: #1d6f80; }
 .wCards.pop .wSlice { animation: wCardIn .24s cubic-bezier(.2, .9, .25, 1.2) backwards; }

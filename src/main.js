@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { density } from './density.js';
 import './grade.js'; // (patches the fog chunks: import before anything compiles)
+import { mayPark } from './city/data.js';
 import * as W from './world.js';
 import { makeCharacter, animateCharacter, placeCharacter, randomLook, mat, initCharacters, normLook, setProp, muzzleOf, rearOf, weaponModel } from './character.js';
 import { SKIN as SKIN_TONES, TOPS, BOTTOMS, HAIRS, HATS, CLOTH, HAIRC, SHOES, BEARDS, GLASSES, MASKS } from './people/looks.js';
@@ -12,11 +13,12 @@ import { joinTraffic } from './traffic.js';
 import { GANGS } from './gangs.js';
 import { initEmergency, updateEmergency, reportDown } from './emergency.js';
 import { initLandmarks, updateLandmarks, doors, closedCrossings, trainCars, bargeList, setModelState } from './landmarks.js';
-import { updateSoundscape, engineKind } from './soundscape.js';
+import { initBridgeLights, updateBridgeLights } from './bridgelights.js';
+import { updateSoundscape, updateFeet, engineKind } from './soundscape.js';
 import * as interior from './interiors.js';
 import { standHeight, floorAt } from './modelfloors.js';
 import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
-import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer, forceEvent } from './events.js';
+import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer, forceEvent, shiftJob } from './events.js';
 import { onInvite as jobInvite } from './jobnet.js'; // co-op job invites (Phase 8)
 import { say, line } from './npc.js';
 import { initDayNight, updateDayNight, sky as weather, clockText, DAY_SECONDS, weatherAt, todAt, msToHour } from './daynight.js';
@@ -79,7 +81,7 @@ import { updateRadio, nextStation, currentStation, radio as radioState } from '.
 import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSteer, blackedOut } from './drunk.js';
 import * as garage from './garage.js';
 import { initFurnThumbs } from './furnthumbs.js';
-import { initWeaponThumbs, weaponThumb } from './weaponthumbs.js';
+import { initWeaponThumbs, weaponThumb, setWeaponModels, warmWeaponPics } from './weaponthumbs.js';
 import * as property from './property.js';
 import * as fur from './furniture.js'; // furniture and decor for your places (0.9.00)
 import * as modshop from './modshop.js';
@@ -143,6 +145,7 @@ import * as ray from './raygun.js';
 import * as passive from './passive.js'; // passive mode (Phase 4): no player damage either way
 import * as imenu from './imenu.js'; // the interaction menu (I): inventory, wardrobe, vehicle, passive, crew, GPS, players
 import * as blocks from './blocks.js'; // players you blocked: their chat, texts and Instasnap posts hidden
+import { initStockAlerts } from './stockalerts.js';
 import './notify.js'; // the phone's notification centre (listens to the feed and the announcements)
 import './mapfilter.js'; // the pause map's filter chips and blip names under the mouse
 import * as perfStats from './perfwatch.js';
@@ -202,6 +205,7 @@ const W_MODEL = { Fists: null, Bat: 'bat', Pistol: 'pistol', SMG: 'smg', Shotgun
   LMG: 'lmg', Minigun: 'minigun', Flamethrower: 'flamer', 'Grenade Launcher': 'launcher', 'Sticky Bomb': 'sticky', Machete: 'machete', 'Golf Club': 'golfclub', Taser: 'taser', Raygun: 'raygun' };
 const TWO_HANDED = new Set(['SMG', 'Shotgun', 'Rifle', 'Sniper', 'RPG', 'Auto Shotgun', 'Carbine', 'Marksman Rifle', 'LMG', 'Minigun', 'Flamethrower', 'Grenade Launcher']);
 for (const w of WEAPONS) { w.model = W_MODEL[w.name]; w.long = TWO_HANDED.has(w.name); }
+setWeaponModels(W_MODEL);
 gunmods.applyStats(WEAPONS); // (gun store parts change mag / spread / range / damage / scope: src/gunmods.js)
 const pickOne = (a) => a[(Math.random() * a.length) | 0];
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100; const r3 = (n) => Math.round(n * 1000) / 1000;
@@ -270,7 +274,7 @@ const loadBar = () => loadProgress(pModels * 0.4 + pCity * 0.6);
 const modelsReady = loadAssets((p) => { pModels = p; loadBar(); });
 // Auto: a quick CPU / GPU test behind the loading screen (first visit on this device) before the city is built for it
 if (settings.quality === 'auto') { const a = await confirmPick(renderer); if (a.level !== activeQuality) applyQuality(a.level); }
-await W.initWorld(scene, activeQuality);
+await W.initWorld(scene, activeQuality, renderer);
 initBreakables(scene, activeQuality);
 setPumpBoom((x, y, z) => boom(x, y, z, me.name, net.uid, 1.6)); // a gas pump going up (shot, rammed, or caught in a blast)
 await Promise.all([modelsReady, W.prefetch(W.places.menu.x, W.places.menu.z, 320)]);
@@ -307,7 +311,7 @@ const newbie = () => !STORY && !savedPos && !property.homes().length && !propert
 const firstId = (id) => (newbie() && (id === 'random' || id === 'Davenport') ? 'starter' : id);
 function menuDefault(id) { menuWant = id; menuGuess = id === 'random'; spawnFor(id).then((sp) => { if (!playing && menuWant === id) menuFocus = { x: sp.x, z: sp.z }; }); }
 menuDefault(STORY ? 'story' : 'random');
-fx.initFx(scene); vfx.initVehFx(scene); fx.setListener(camera); // sounds are heard (panned, faded, doppler-shifted) from the camera
+fx.initFx(scene, camera); vfx.initVehFx(scene); fx.setListener(camera); // sounds are heard (panned, faded, doppler-shifted) from the camera
 initWalkers(scene);
 initDayNight({ scene, sun, hemi, skyMat: scene.userData.sky.material, renderer });
 initCarEnv(renderer, scene.userData.sky.material); // the street the cars' paint and glass reflect
@@ -329,7 +333,7 @@ ui.setTurfs(GANGS);
 // the weapon wheel (src/wheel.js), with the drug stash as one of its cards
 const wheel = createWheel({ weapons: WEAPONS, current: () => me.weapon, owned: (i) => me.owned.has(i), ammo: (i) => ammoOf(i), unlimited: UNLIMITED_AMMO, equip: (i) => selectWeapon(i),
   take: (i) => takeDrug(i), closed: () => { wheelOpen = false; }, sound: (k) => fx.soundUi(k), wardrobe: () => wardrobeItems(), wear: (id) => wearToggle(id),
-  parts: (i) => (gunmods.fits(WEAPONS[i].model) ? gunmods.describe(WEAPONS[i].model, gunmods.code(i)) : ''), armor: () => me.armor, skey,
+  code: (i) => gunmods.code(i), parts: (i) => (gunmods.fits(WEAPONS[i].model) ? gunmods.describe(WEAPONS[i].model, gunmods.code(i)) : ''), armor: () => me.armor, skey,
   radio: () => { const st = currentStation(); return { can: !!me.veh && !me.veh.T.bike, name: st.name, sub: st.sub || '' }; }, nextRadio: () => { if (me.veh && !me.veh.T.bike) nextStation(); } });
 const vehById = new Map(vehicles.map((v) => [v.id, v]));
 const remotes = new Map();
@@ -697,9 +701,28 @@ function drawPauseMap() { ui.drawBigMap(me, mapBlips(), waypoint, gpsRoute); }
 
 function lockMouse() { try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed here */ } }
 let lastWeapon = 0; // the weapon before this one: a quick tap of the wheel key swaps back to it (WHL-02)
+// what's underfoot, for the sound of a step
+function stepKind(w) {
+  if (interior.room) return 'wood';
+  if (W.buildingKindAt(w.x, w.z) >= 0 && (w.y || 0) > W.groundHeight(w.x, w.z) + 1) return 'metal'; // (a roof)
+  if (weather.snow > 0.4) return 'snow'; if (weather.wet > 0.6) return 'water';
+  const cls = W.classAt(w.x, w.z); return cls === W.C.lawn || cls === W.C.park || cls === W.C.wood ? 'grass' : 'concrete';
+}
+// the jukebox of the bar you're in, in the world (interiors.js store.juke is in room terms)
+const JK = { x: 0, z: 0 };
+function jukeSpot() { const R = interior.room, j = R?.kind === 'bar' && R.store?.juke; if (!j || me.dead) return null; const cs = R.cs ?? 1, sn = R.sn ?? 0; JK.x = R.x + j[0] * cs + j[1] * sn; JK.z = R.z - j[0] * sn + j[1] * cs; return JK; }
+// where the map ends the haze closes in over the last 350 m, so the edge reads as weather rather than a wall (WLD-IDEA-2)
+let edgeT = 0, edgeAt = 0;
+function edgeHaze(dt) {
+  if ((edgeT -= dt) <= 0) {
+    edgeT = 0.5; edgeAt = 0;
+    if (playing && !interior.room && !(me.veh && me.veh.air)) for (let i = 0; i < 8; i++) for (const [r, k] of [[120, 1], [230, 0.6], [350, 0.3]]) if (k > edgeAt && W.offMap(me.x + Math.sin(i * 0.785) * r, me.z + Math.cos(i * 0.785) * r)) edgeAt = k;
+  }
+  weather.edge += (edgeAt - weather.edge) * Math.min(1, dt * 0.5);
+}
 function selectWeapon(i) {
   if (!me.owned.has(i)) return; // (0.9.00: bought at Arnett Arms)
-  if (i !== me.weapon) lastWeapon = me.weapon;
+  if (i !== me.weapon) { lastWeapon = me.weapon; if (playing) { const w = WEAPONS[i]; fx.soundDraw(w.kind === 'gun' || w.launcher || w.flame ? Math.min(1, (w.force || 3) / 7) : null); } }
   me.weapon = i; me.reloadT = 0; if (me.spin) fx.soundSpin(0); me.spin = 0; refreshWeaponHud();
 }
 function ammoOf(i) { return me.ammo[i] || (me.ammo[i] = { mag: 0, res: 0 }); }
@@ -711,7 +734,7 @@ function startAmmo() {
 }
 function refreshWeaponHud() {
   const w = WEAPONS[me.weapon], a = ammoOf(me.weapon);
-  ui.setWeapon(w.name, w.melee ? '' : w.inf ? '∞' : w.grenade ? `× ${UNLIMITED_AMMO ? '∞' : a.mag + a.res}${w.sticky && stickies.length ? ` · ${stickies.length} set` : ''}` : me.reloadT > 0 ? 'Reloading…' : `${a.mag} / ${UNLIMITED_AMMO ? '∞' : a.res}`);
+  ui.setWeapon(w.name, w.melee ? '' : w.inf ? '∞' : w.grenade ? `× ${UNLIMITED_AMMO ? '∞' : a.mag + a.res}${w.sticky && stickies.length ? ` · ${stickies.length} set` : ''}` : me.reloadT > 0 ? 'Reloading…' : `${a.mag} / ${UNLIMITED_AMMO ? '∞' : a.res}`, gunmods.code(me.weapon));
 }
 function startReload() {
   const w = WEAPONS[me.weapon], a = ammoOf(me.weapon);
@@ -868,7 +891,7 @@ async function startGame(id) {
   ui.el.menu.hidden = true; ui.el.menu.classList.remove('leaving', 'gone', 'picking');
   // the (hidden) camera hangs high over your spawn looking straight down, where the spawn camera starts
   camera.clearViewOffset(); camera.position.set(sp.x, SPAWN_STEPS[0], sp.z + SPAWN_STEPS[0] * 0.12); camera.lookAt(sp.x, 0, sp.z);
-  prewarmShaders();
+  prewarmShaders(); warmWeaponPics();
   const pics = new Promise((r) => setTimeout(r, 22000)); // the pictures always get ~22 s, longer if the streets still aren't in
   lateCars.then(async () => { for (let i = 0; i < carTypeCount(); i++) if (warmCarType(i)) await new Promise((r) => setTimeout(r, 0)); prewarmCars(); }); // (each car type's one-off set-up behind the pictures, not on the street)
   await Promise.race([W.preload(sp.x, sp.z, 260, loadProgress).catch((e) => console.warn('preload', e)), new Promise((r) => setTimeout(r, 90000))]); // (the pictures stay up while the streets load; never for ever)
@@ -1367,7 +1390,7 @@ net.handlers.event = (e) => {
       break;
     case 'kill': { // (sent by the one who died: the line must carry their own name, and it's only our murder if we hurt them just now)
       const n = net.players[e.from]?.n, t = String(e.text || '').slice(0, 80), ic = Number.isInteger(e.k) ? killIcon(e.k) : null;
-      if (n && ic && t.endsWith(' killed ' + n) && t.length > n.length + 8) ui.addKill(t.slice(0, -(n.length + 8)), ic, n, e.ku === net.uid); // (with the weapon's icon)
+      if (n && ic && t.endsWith(' killed ' + n) && t.length > n.length + 8) ui.addKill(t.slice(0, -(n.length + 8)), ic, n, e.ku === net.uid, killLook(e.ku, e.k)); // (with the weapon's icon)
       else if (n) ui.addFeed(t.startsWith(n + ' ') || t.endsWith(' ' + n) ? t : `${n} died`);
       if (e.ku === net.uid && performance.now() - (remotes.get(e.from)?.myHitAt || -1e9) < 15000) { report('kill'); lstats.add('pk'); }
       break;
@@ -1677,6 +1700,7 @@ function manageParked(dt, x, z, force) {
   for (const c of cand) {
     if (have >= want) break;
     if (!force && made >= 3) { parkT = 0.3; break; } // a few at a time (a car is 1-2 ms to build): no 40-80 ms burst when driving fast
+    if (c.curb && !mayPark(c.x, c.z)) { usedSpots.add(c.key); continue; } // (a tile still being built hasn't had its narrow-road spots taken out yet)
     if (vehicles.some((v) => Math.abs(v.x - c.x) < 5 && Math.abs(v.z - c.z) < 5)) continue;
     // the id and the car come from the spot alone, so every player who has this spot filled has the same car there
     // (take it and it leaves the kerb on their screens too; a spot whose car went off with someone stays empty)
@@ -1885,7 +1909,7 @@ function blastVehicle(v, dmg, by) {
 function explode(x, y, z, by, bu, origin, size = 1) {
   fx.explosion(x, y, z, size);
   const dc = distCam(x, z);
-  fx.soundBoom(dc, x, z);
+  fx.soundBoom(dc, x, z, size);
   shake = Math.max(shake, 1.2 * Math.sqrt(size) * (1 - dc / (60 * Math.sqrt(size))));
   const R = 7.5 * Math.sqrt(size), dk = size < 1 ? Math.max(0.1, size) : 1; // (dk: an explosive round's small blast hurts that much less, Phase 10)
   egg.blast(x, y, z, R);
@@ -2194,7 +2218,7 @@ function die() {
   ragdoll(me.ch, imp, { dead: true, net: true }); // (net: other screens rebuild the same fall from s[21] / s[22])
   fx.bloodPool(me.x, me.z, 1.6);
   const text = !me.lastBy || me.lastByUid === net.uid ? `${me.name} died` : `${me.lastBy} killed ${me.name}`, kc = killCode();
-  if (kc !== null && text !== `${me.name} died`) ui.addKill(me.lastBy, killIcon(kc), me.name, true); else ui.addFeed(text);
+  if (kc !== null && text !== `${me.name} died`) ui.addKill(me.lastBy, killIcon(kc), me.name, true, killLook(me.lastByUid, kc)); else ui.addFeed(text);
   sendEvent('kill', kc !== null ? { text, ku: me.lastByUid, k: kc } : { text, ku: me.lastByUid });
   if (me.lastByUid && performance.now() - (me.lastByAt || 0) < 20000) bounty.onMyDeath(me.lastByUid, me.lastBy); // a contract on us: the killer collects it
   if (me.lastByUid && performance.now() - (me.lastByAt || 0) < 20000) crews.onMyDeath(me.lastByUid); // at war: their crew scores the kill
@@ -2213,6 +2237,7 @@ function killCode() {
   if (kd === 'fire') return w && (w.flame || w.molotov) ? r.weapon : 92;
   return r.vehObj?.T?.mil ? 91 : r.weapon;
 }
+const killLook = (uid, k) => (uid === net.uid ? gunmods.code(k) : remotes.get(uid)?.weapon === k ? remotes.get(uid).gm || 0 : 0); // (the killer's gun as fitted, if it's still in their hands)
 const killIcon = (k) => (k === 90 ? 'car' : k === 91 ? 'boom' : k === 92 ? 'fire' : WEAPONS[k]?.name || null);
 // Out of a helicopter in the air (dead, or bailing out): the body starts up there beside it, not on the ground below.
 function fallFrom(v) {
@@ -2840,9 +2865,10 @@ function bulletMarks(hit, d) {
   const p = hit.p;
   if (hit.kind === 'wall') fx.impact(p, W.wallNormal(p.x, p.y, p.z), 'wall');
   else if (hit.kind === 'cover') { fx.impact(p, hit.n, hit.metal ? 'metal' : 'wall'); if (hit.metal) fx.sparks(p.x, p.y, p.z, 4, hit.n.x, hit.n.z); }
-  else if (hit.kind === 'ground') fx.impact(p, { x: 0, y: 1, z: 0 }, 'ground');
+  else if (hit.kind === 'ground') fx.impact(p, { x: 0, y: 1, z: 0 }, p.y > 0.5 || W.isLand(p.x, p.z) ? 'ground' : 'water');
   else if (hit.kind === 'veh' || (hit.kind === 'cop' && hit.ref.kind !== 2)) fx.impact(p, { x: -d.x, y: -d.y, z: -d.z }, 'metal');
   else if (hit.kind === 'walker' || hit.kind === 'player' || hit.kind === 'cop' || hit.kind === 'shopper') {
+    fx.soundImpact('flesh', p.x, p.z);
     const t = W.rayBuildings(p.x, p.y, p.z, d.x, d.y, d.z, 3.5);
     if (t < 3.5) { const q = { x: p.x + d.x * t, y: p.y + d.y * t, z: p.z + d.z * t }; fx.mark('splat', q, W.wallNormal(q.x, q.y, q.z), 0.8 + Math.random() * 0.5); }
     else if (Math.random() < 0.6) { const gx = p.x + d.x * 1.5, gz = p.z + d.z * 1.5; if (W.isLand(gx, gz)) fx.mark('splat', { x: gx, y: W.groundHeight(gx, gz) + 0.03, z: gz }, { x: 0, y: 1, z: 0 }, 0.7); }
@@ -2894,16 +2920,16 @@ function meleeLand(n, mv, low) {
   }
   fx.soundSwish(w.kind === 'bat'); // nothing there
 }
-const nadeGeo = new THREE.SphereGeometry(0.15, 6, 5), glGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.1, 8).rotateX(Math.PI / 2);
+const nadeGeo = new THREE.SphereGeometry(0.15, 6, 5);
 const rocketGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.8, 8).rotateX(Math.PI / 2), bottleGeo = new THREE.CylinderGeometry(0.07, 0.09, 0.3, 8);
 // g.kind: 'nade' (bounces, NADE_FUSE s fuse) | 'molotov' (smashes and burns) | 'rocket' (flies straight, blows on contact)
 // | 'gl' (a launcher round: an arc, blows on contact) | 'sticky' (sticks where it lands, G sets it off)
 const NADE_FUSE = 4; // 0.9.00: a longer fuse (was 2.4 s)
 function spawnNade(g) {
   g.kind = g.kind || 'nade';
-  g.m = g.kind === 'shell' || g.kind === 'missile' ? mil.shotMesh(g.kind) : g.kind === 'gl' ? new THREE.Mesh(glGeo, mat(0x4a5a2a)) : weaponModel(g.kind === 'rocket' ? 'rocket' : g.kind === 'molotov' ? 'molotov' : g.kind === 'sticky' ? 'sticky' : 'grenade') || new THREE.Mesh(g.kind === 'rocket' ? rocketGeo : g.kind === 'molotov' ? bottleGeo : nadeGeo, mat(g.kind === 'sticky' ? 0x8a7a5a : 0x2e7d32));
+  g.m = g.kind === 'shell' || g.kind === 'missile' ? mil.shotMesh(g.kind) : weaponModel(g.kind === 'gl' ? 'gl' : g.kind === 'rocket' ? 'rocket' : g.kind === 'molotov' ? 'molotov' : g.kind === 'sticky' ? 'sticky' : 'grenade') || new THREE.Mesh(g.kind === 'rocket' ? rocketGeo : g.kind === 'molotov' ? bottleGeo : nadeGeo, mat(g.kind === 'sticky' ? 0x8a7a5a : 0x2e7d32));
   g.m.position.set(g.x, g.y, g.z);
-  if (g.kind === 'rocket' || g.kind === 'shell' || g.kind === 'missile') g.m.lookAt(g.m.position.x + g.vx, g.m.position.y + g.vy, g.m.position.z + g.vz);
+  if (g.kind === 'rocket' || g.kind === 'shell' || g.kind === 'missile' || g.kind === 'gl') g.m.lookAt(g.m.position.x + g.vx, g.m.position.y + g.vy, g.m.position.z + g.vz);
   scene.add(g.m); grenades.push(g);
 }
 function throwGrenade(kind = 'nade') {
@@ -2930,7 +2956,7 @@ function fireRocket() {
   fx.muzzleFlash(p, f, 2.4);
   const rear = !me.veh && rearOf(me.ch); // the back-blast out of the back of the tube
   fx.backBlast(rear || { x: p.x - f.x * 1.1, y: p.y - f.y * 1.1, z: p.z - f.z * 1.1 }, f);
-  fx.soundShot('shotgun'); shake = Math.max(shake, 0.25);
+  fx.soundRocket(); shake = Math.max(shake, 0.25);
   report('gunfire'); panicNear(me.x, me.z, 40); scareTraffic(me.x, me.z, 80);
 }
 // ---------- 0.9.00 weapons ----------
@@ -3045,7 +3071,7 @@ const fires = [];
 function molotovFire(x, y, z, mine, t = 7) {
   const holder = new THREE.Group(); holder.position.set(x, y, z); scene.add(holder);
   fires.push({ x, y, z, t, mine, fire: fx.startFire(holder), holder });
-  if (t >= 7) fx.soundBoom(distCam(x, z) * 2.5);
+  if (t >= 7) fx.soundMolotov(x, z);
   scare(x, z, 25, 'attack');
   if (mine) report('assault', x, z);
 }
@@ -3269,7 +3295,7 @@ function updateTraffic(dt, tSec) {
   const fxp = me.veh ? me.veh.x : me.x, fzp = me.veh ? me.veh.z : me.z;
   camera.getWorldDirection(tmpDir);
   const q = activeQuality, night = weather.night > 0.5;
-  const count = Math.round((q === 'low' ? 12 : q === 'medium' ? 30 : 42) * (night ? 0.6 : 1));
+  const count = Math.round((q === 'low' ? 12 : q === 'medium' ? 32 : 44)); // (by the hour and the street: density.js)
   const patrols = wanted.stars > 0 ? 0 : Math.round((q === 'low' ? 1 : q === 'medium' ? 2 : 3) * (night ? 1.5 : 1));
   const camV = { x: camera.position.x, z: camera.position.z, fx: tmpDir.x, fz: tmpDir.z }, F = amb.foci(), follow = amb.mirroring();
   F[0].cam = camV;
@@ -3810,9 +3836,7 @@ function footUpdate(dt, fwd, side) {
     const ph = Math.floor((me.ch.walk || 0) / Math.PI);
     if (ph !== me.stepPh) {
       me.stepPh = ph;
-      const cls = interior.room ? 'wood' : W.classAt(me.x, me.z), onRoof = W.buildingKindAt(me.x, me.z) >= 0 && me.y > W.groundHeight(me.x, me.z) + 1;
-      const kind = weather.snow > 0.4 && !interior.room ? 'snow' : weather.wet > 0.6 ? 'water' : onRoof ? 'metal' : cls === W.C.lawn || cls === W.C.park || cls === W.C.wood ? 'grass' : 'concrete';
-      fx.footstep(kind, sprint ? 1.3 : 1);
+      fx.footstep(stepKind(me), sprint ? 1.3 : 1);
     }
   }
   me.ch.g.visible = true;
@@ -4009,7 +4033,7 @@ function driveUpdate(dt, fwd, side) {
   // a wheelie held past the balance point: over the back, and you're off
   if (v.T.bike && v.looped && !v.T.ebike) { v.looped = false; v.wh = 0; v.whV = 0; ejectMe(); syncPhysics(me.x, me.z); if (!knockMe({ x: (v.vx || 0) * 0.5 - Math.sin(v.h) * 2, y: 3, z: (v.vz || 0) * 0.5 - Math.cos(v.h) * 2 }, 2.2)) me.vy = 3; return; }
   // police spike strip: tyres burst (bulletproof tyres shrug it off)
-  if (!v.flat && !v.mods?.bp && !v.T.boat && !v.T.heli && !v.T.mil && police.spikesHit(v)) { v.flat = true; fx.sparks(v.x, v.y + 0.3, v.z, 14); fx.soundBoom(30); ui.flashPrompt('Tyres blown'); }
+  if (!v.flat && !v.mods?.bp && !v.T.boat && !v.T.heli && !v.T.mil && police.spikesHit(v)) { v.flat = true; fx.sparks(v.x, v.y + 0.3, v.z, 14); fx.soundPop(v.x, v.z); ui.flashPrompt('Tyres blown'); }
   if (!me.seat && chase.pitCheck(v, dt, wanted.stars, net.uid)) { fx.soundCrunch(1.2); fx.sparks(v.x, v.y + 0.5, v.z, 10); } // (a cruiser at the rear quarter spun us: chase.js)
   if (v.flat && Math.abs(v.speed) > 4 && Math.random() < dt * 8) fx.sparks(v.x - Math.sin(v.h) * v.T.len * 0.35, v.y + 0.1, v.z - Math.cos(v.h) * v.T.len * 0.35, 2);
   if (v.boosting) { fx.sparks(v.x - Math.sin(v.h) * v.T.len / 2, v.y + 0.4, v.z - Math.cos(v.h) * v.T.len / 2, 2, -Math.sin(v.h), -Math.cos(v.h)); if (!v.boostSnd) { fx.soundNitro(); v.boostSnd = true; } } else v.boostSnd = false;
@@ -4124,6 +4148,7 @@ initRemotes({ WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, se
 let peakStars = 0, survive5 = 0, robberyPrompt = '', robberyBar = null;
 function updateWantedLevel(dt) {
   peakStars = Math.max(peakStars, wanted.stars); if (wanted.stars) lstats.best('mx', wanted.stars);
+  me.copDuty = shiftJob() === 'vigilante'; // (on the vigilante job the cruiser isn't reported again)
   if (tickWanted(dt, me, net.uid) === 'lost') { lstats.add('es'); if (peakStars >= 4) goalDone('lose4'); if (peakStars >= 5) goalDone('lose5'); peakStars = 0; }
   if (wanted.stars === 0) peakStars = 0;
   updateRobbery(dt);
@@ -4207,7 +4232,7 @@ function updateRobbery(dt) {
 // Shops you walk (or drive) into with E. Returns true if a shop opened.
 function storeAt(x, z, r) { const c = !me.veh && cartNear(x, z, 3.5); return c ? { kind: 'food', name: 'Hot dog cart', x: c.x, z: c.z } : storeNear(x, z, r); }
 function enterRoom(st) {
-  fadeEl.style.opacity = '1';
+  fadeEl.style.opacity = '1'; fx.soundRoomDoor(true);
   setTimeout(() => {
     if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; } // (died or got busted on the doorstep: the body stays where it fell)
     me.outside = { x: st.x, z: st.z, y: W.groundHeight(st.x, st.z), h: st.face + Math.PI };
@@ -4218,7 +4243,7 @@ function enterRoom(st) {
   }, 350);
 }
 function leaveRoom() {
-  fadeEl.style.opacity = '1';
+  fadeEl.style.opacity = '1'; fx.soundRoomDoor(true); setTimeout(() => fx.soundRoomDoor(false), 700);
   setTimeout(() => {
     if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; } // (the respawn takes you out of the room)
     const st = interior.room && interior.room.store;
@@ -4639,6 +4664,7 @@ if (!STORY) {
 initCarMkt({ name: () => me.name, ready: () => profileReady, text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow() });
 initCoins({ name: () => me.name, ready: () => profileReady, sound: () => fx.soundCash(), save: () => saveNow() });
 market.watchShorts({ addBank, name: () => me.name, text: (f, m) => phone.text(f, m), save: () => saveNow() }); // short positions' margin calls; trades credited to you in the news
+if (!STORY) initStockAlerts({ ready: () => playing && profileReady, card: (f, m) => phone.card(f, m) }); // price, move, news and earnings alerts (BargeX)
 initPayouts({ db: roomDb, uid: () => net.uid, ready: () => profileReady, save: () => saveNow() });
 // poker: a seat left behind when the game closed mid-table, or one the dealer cleared, comes back as chips (src/poker.js)
 initPoker({ name: () => me.name });
@@ -4659,7 +4685,7 @@ garage.initGarage({ othersCar, spawn: (ti, c, label) => deliverCar(ti, label, c)
   scrap: (v) => { if (me.veh === v) ejectMe(); if (v.id[0] === 'k') takenSpots.add(v.id); removeVehicle(v.id); resetVehicle(v); }, // sold or put away: gone from the street
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   player: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }) });
-initThumbs(renderer, scene); initFurnThumbs(renderer, scene); initWeaponThumbs(renderer, scene);
+initThumbs(renderer, scene); initFurnThumbs(renderer, scene); initWeaponThumbs(renderer);
 ebikes.initEbikes({ scene, vehicles: () => vehicles, add: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }, remove: (v) => { removeVehicle(v.id); resetVehicle(v); }, make: makeVehicle, newId, myVeh: () => (me.seat ? null : me.veh), writeVeh });
 // ---- clothing store: Tim's Threads (outfits, a barber, tattoos and masks)
 const COLS = [['White', 0], ['Black', 1], ['Grey', 2], ['Navy', 4], ['Blue', 5], ['Red', 7], ['Maroon', 8], ['Green', 9], ['Olive', 10], ['Khaki', 11], ['Brown', 12], ['Gold', 14], ['Orange', 15], ['Pink', 16], ['Purple', 17], ['Teal', 18]];
@@ -4943,10 +4969,10 @@ function shopMapShow(m) {
 // the picture beside the shop list: the gun on the row you're on (it.pic: its model in weapons.glb)
 function shopPic(it) {
   const box = document.getElementById('shopPic'); if (!box) return;
-  const want = it?.pic || ''; box.dataset.k = want;
+  const want = it?.pic || '', code = it?.picCode ?? gunmods.code(WEAPONS.findIndex((w) => w.model === want)), key = `${want}|${code}`; box.dataset.k = key; // (your own gun, with what's on it)
   if (!want) { box.hidden = true; return; }
-  const show = (url) => { if (box.dataset.k !== want || !url) return; box.querySelector('img').src = url; box.querySelector('b').textContent = it.picName || ''; box.hidden = false; };
-  const url = weaponThumb(want, show); if (url) show(url); else box.hidden = true;
+  const show = (url) => { if (box.dataset.k !== key || !url) return; box.querySelector('img').src = url; box.querySelector('b').textContent = it.picName || ''; box.hidden = false; };
+  show(weaponThumb(want, show, code));
 }
 // the shop / choice menus by keyboard, GTA V style: up / down picks a row, Enter takes it
 function shopKey(e) {
@@ -5353,7 +5379,7 @@ story.initStory({ scene, me: () => me, stars: () => wanted.stars, key: (c) => ke
   knock: (vx, vy, vz, getUp = 2.2) => knockMe({ x: vx, y: vy, z: vz }, getUp), hurtMe: (n, from) => { if (!me.dead) damageMe(n, 'WaterTwerks', 'npc', null, from || null); },
   hp: () => me.hp, heal: () => { me.hp = 100; },
   modelState: (id, st) => setModelState(id, st),
-  fxBoom: (x, y, z, size = 1) => { fx.explosion(x, y, z, size); const dc = distCam(x, z); fx.soundBoom(dc, x, z); shake = Math.max(shake, 1.2 * Math.sqrt(size) * Math.max(0, 1 - dc / (60 * Math.sqrt(size)))); }, // (looks and sounds like a blast, hurts nobody)
+  fxBoom: (x, y, z, size = 1) => { fx.explosion(x, y, z, size); const dc = distCam(x, z); fx.soundBoom(dc, x, z, size); shake = Math.max(shake, 1.2 * Math.sqrt(size) * Math.max(0, 1 - dc / (60 * Math.sqrt(size)))); }, // (looks and sounds like a blast, hurts nobody)
   setHour: (h) => { adm.clockOff += msToHour(net.now() + adm.clockOff, h); },
   nearHour: (h) => { const d = msToHour(net.now() + adm.clockOff, h), day = DAY_SECONDS * 1000; adm.clockOff += d > day / 2 ? d - day : d; }, // (the nearest time the clock reads h: back, if that's closer, so the day stays the same)
  hour: () => todAt(net.now() + adm.clockOff) * 24,
@@ -5374,6 +5400,7 @@ story.rage.initRage({ me: () => me, say: (t) => say(me, t, 2.5), fade: (on) => {
     for (const w of [...walkers]) { const dx = w.x - me.x, dz = w.z - me.z, d = Math.hypot(dx, dz); if (d < r && d > 0.5 && !w.dead && !w.scripted) hurtWalker(w, 45 + Math.random() * 40, dx / d, dz / d, { x: w.x, y: (w.y || 0) + 1.2, z: w.z }, 6); }
     blastProps(me.x, me.y, me.z, r * 0.6);
   } });
+initBridgeLights(scene); // the I-74 and Centennial arches' glow at night (src/bridgelights.js)
 initLandmarks(scene, {
   onCasino: (door, face) => { const st = { name: 'The Arnett Belle', kind: 'casino', x: door.x, z: door.z, face, cooldown: 0, progress: 0 }; stores.push(st); return st; },
   addHeli: (x, y, z) => { const v = makeVehicle('heli-roof', V.HELI, 0x263238, { x, z, h: 0 }); v.y = y; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
@@ -5407,6 +5434,7 @@ const actCtx = { scene, me: () => me, room: () => interior.room,
   seat: actSeat };
 if (!STORY) { act.initActivities(actCtx); careers.initCareers(actCtx); }
 police.initPolice(scene, {
+  dist: distCam,
   claimPatrol,
   extraViewers: () => patrolViewers(amb.patrolMirrors()),
   now: () => net.now(),
@@ -5519,6 +5547,7 @@ function updateHud(dt, t) {
   }
 }
 
+let tickOn = false;
 // Every car's lamps: headlights when it's dark or raining, brake/reverse/turn signals, light bars.
 const lampList = [];
 function updateLamps(n, t) {
@@ -5531,11 +5560,12 @@ function updateLamps(n, t) {
   for (const v of vehicles) {
     const mine = v === me.veh, driven = mine || !!v.driver || v.mode === 'traffic' || v.mode === 'service' || v.npcDriver;
     const hazard = (v.alarmUntil || 0) > t;
+    if (hazard && v === me.veh) { const b = Math.floor(t * 2.6) % 2 === 0; if (b !== tickOn) fx.soundTick(tickOn = b); } // (the relay behind the dash, in step with carlights.js)
     if (!driven && !hazard) continue;
     let braking = v.braking, reversing = false;
     if (mine) { braking = (fwd && v.speed > 0.5) || keys.has('Space') || Math.abs(v.speed) < 0.3; reversing = v.speed < -0.4; }
     else if (v.driver) { braking = v.netBrake !== undefined ? v.netBrake || Math.abs(v.speed || 0) < 0.3 : Math.abs(v.speed || 0) < 0.3; reversing = !!v.netRev; }
-    lampList.push({ v, on: on && driven, braking: driven && braking, reversing, signal: hazard ? 2 : v.mode === 'traffic' ? v.signal : 0, bar: !!(v.T.siren && v.sirenOn) });
+    lampList.push({ v, on: on && driven, braking: driven && braking, reversing, signal: hazard ? 2 : v.mode === 'traffic' ? v.signal : 0, bar: !!(v.T.siren && (v.sirenOn || v.lightsOnly)) });
   }
   // lamp lenses glow on the cars that have their lights on (and dark on everything else)
   const lit = new Set();
@@ -5557,10 +5587,12 @@ function seatPeople(dt) {
 // Sky, weather, lights, wildlife and ambience. Runs in the menu too.
 function updateWorldLife(dt, nowMs, t) {
   weather.indoors = !!interior.room;
+  edgeHaze(dt);
   weather.room = !!interior.room?.under && (interior.room.kind === 'home' || interior.room.kind === 'biz' || interior.room.kind === 'safehouse' || !!interior.room.story); // (daynight.js: indoor fill light in your own rooms)
   const thunder = updateDayNight(dt, !playing && creator.active ? creatorClk : adm.clockFrozen ?? nowMs + adm.clockOff, camera.position); // admin time cheats (local only); the creator's lineup has its own afternoon light
   if (thunder) setTimeout(() => fx.soundThunder(0.6 + Math.random() * 0.4), thunder * 1000);
   const n = weather.night;
+  updateBridgeLights(nowMs / 1000, n, renderer.domElement.height, camera.fov);
   updateLamps(n, t);
   // tires through puddles throw spray
   if (weather.wet > 0.4 && weather.snow < 0.5) for (const v of vehicles) {
@@ -5584,10 +5616,11 @@ function updateWorldLife(dt, nowMs, t) {
     fx.setEcho(walls / 6); // street canyons echo
     let near = 0, crew = 0; for (const w of walkers) { if (w.dead) continue; const d = Math.hypot(w.x - c.x, w.z - c.z); if (d < 25) near++; if (d < 30 && w.role === 'worker') crew++; }
     const cops = [...police.cops.values()].filter((u) => u.kind < 2 && !police.isDown(u)).length;
-    fx.setAmbient({ indoors: weather.indoors, hum: (1 - shore * 0.6) * (0.6 + 0.4 * weather.day), rain: weather.rain, waves: shore, crickets: n * (1 - weather.rain), birds: weather.day * (1 - weather.rain) * (1 - weather.night),
+    fx.setAmbient({ indoors: weather.indoors, room: interior.room?.kind || '', hum: (1 - shore * 0.6) * (0.6 + 0.4 * weather.day), rain: weather.rain, waves: shore, crickets: n * (1 - weather.rain), birds: weather.day * (1 - weather.rain) * (1 - weather.night),
       crowd: Math.min(1, near / 14), wind: (weather.storm ? 1 : 0) + weather.snowing * 0.5 + (c.y > 30 ? 0.5 : 0), work: Math.min(1, crew / 2) * weather.day, sirens: cops > 0 ? 0 : (0.6 + n * 0.6) * Math.max(0, (density(c.x, c.z) - 0.1) / 0.9) }); // (no far sirens out in the country)
   }
-  updateSoundscape({ vehicles, mine: me.veh, cops: police.cops, police, trains: trainCars, crossings: closedCrossings(), barges: bargeList() }); // engines, sirens, trains around you
+  updateSoundscape({ vehicles, mine: me.veh, cops: police.cops, police, trains: trainCars, crossings: closedCrossings(), barges: bargeList() });
+  updateFeet([walkers, remotes.values(), police.cops.values()], stepKind); // engines, sirens, trains around you
 }
 
 // while a minigame is open, the player plays it in the world too: bent over the pool table, throwing darts, at the slots
@@ -5698,7 +5731,7 @@ function update(dt, t) {
   waterView();
   safe('economy', updateEconomy, dt, me, t);
   safe('ebikes', ebikes.updateEbikes, dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);
-  { const talk = updateRadio(!!me.veh && !me.veh.T.bike && !me.dead, dt); if (talk) ui.flashPrompt('📻 ' + talk); }
+  { const talk = updateRadio(!!me.veh && !me.veh.T.bike && !me.dead, dt, jukeSpot()); if (talk) ui.flashPrompt('📻 ' + talk); }
   if (!me.veh || me.dead) fx.setEngine(null);
   fx.updateFx(dt); vfx.updateVehFx(dt);
   safe('breakables', updateBreakables, dt, me.x, me.z);
@@ -5809,6 +5842,7 @@ function frame(now) {
   // picture while the game ran on underneath, which reads as being stuck on joining. A shader warm-up group still in the
   // scene is taken out at once; anything else is reported once per kind and the next frame tries again.
   try {
+    if (!interior.room) W.drawRiverMirror(renderer, camera); // (the far bank in the river: city/water.js, High and Ultra)
     if (activeQuality === 'low' && !drunkPass.enabled && !drugs.drugPass.enabled) renderer.render(scene, camera); else composer.render();
   } catch (e) {
     for (const g of warmGroups) scene.remove(g);

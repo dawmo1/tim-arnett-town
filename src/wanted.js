@@ -133,6 +133,7 @@ export function callCops(w, lvl, x, z) {
 
 // How far from the last known spot you need to be before the search clock runs at full speed.
 const SEARCH_R = [0, 80, 120, 170, 230, 300];
+let trackT = 0, tracked = false;
 // Returns 'lost' the frame the stars clear.
 export function updateWanted(dt, me, uid) {
   for (let i = wanted.callers.length - 1; i >= 0; i--) {
@@ -148,16 +149,22 @@ export function updateWanted(dt, me, uid) {
       if (!me.dead) { raise(c.lvl, c.x, c.z, copSees(me.x, me.y + 1.2, me.z)); hooks.feed('Witness called 911'); }
     }
   }
+  // a police car has a tracker in it: while you're in one, driving or riding, they know exactly where you are. The search
+  // only starts once you've ditched it, and climbing back into a stolen one gets it noticed (Dain, 2026-12-22)
+  const cop = !me.dead && !!me.veh?.T.police;
+  if (!cop) { trackT = 0; tracked = false; }
+  else if (!wanted.stars) { trackT += dt; if (trackT > 8 && !me.copDuty) { trackT = 0; raise(1, me.x, me.z, true); } }
+  if (cop && wanted.stars > 0 && !tracked) { tracked = true; hooks.feed('Dispatch is tracking this police car'); }
   if (wanted.stars <= 0 || me.dead) return null;
   if (wanted.hold) { // (a manhunt: they never give up, and a sighting or a tip every 8 s says where you are)
     if (wanted.stars < wanted.hold) { wanted.stars = wanted.hold; hooks.onRaise(wanted.hold); }
     wanted.searchT = 0; wanted.holdT -= dt;
     if (wanted.holdT <= 0) { wanted.holdT = 8; wanted.lk = { x: me.x, z: me.z }; }
-    if (!copSees(me.x, me.y + 1.2, me.z)) wanted.search = true; else wanted.search = false;
+    if (!cop && !copSees(me.x, me.y + 1.2, me.z)) wanted.search = true; else wanted.search = false;
     return null;
   }
   if (wanted.descT > 0) { wanted.descT -= dt; wanted.lk = { x: me.x, z: me.z }; } // (a description: robbery.js describe)
-  if (copSees(me.x, me.y + 1.2, me.z)) { wanted.search = false; wanted.searchT = 0; wanted.lk = { x: me.x, z: me.z }; return null; }
+  if (cop || copSees(me.x, me.y + 1.2, me.z)) { wanted.search = false; wanted.searchT = 0; wanted.lk = { x: me.x, z: me.z }; return null; }
   if (!wanted.search) { wanted.search = true; wanted.searchT = 0; }
   // the clock only really runs once you're clear of where they last had you; hanging round there it barely moves
   const away = Math.hypot(me.x - wanted.lk.x, me.z - wanted.lk.z) > SEARCH_R[wanted.stars];

@@ -41,8 +41,12 @@ const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 
 // ---------- cool-downs (per place, per player, kept over a reload) ----------
 const CDK = 'tat-robcd';
-function cdMap() { try { return JSON.parse(localStorage.getItem(CDK) || '{}') || {}; } catch { return {}; } }
+let mem = null; // (read once, then kept: a private window still has it for the session)
+function cdMap() { if (!mem) { try { mem = JSON.parse(localStorage.getItem(CDK) || '{}') || {}; } catch { mem = {}; } } return mem; }
 export const placeKey = (x, z, k = '') => `${k}${Math.round(x)},${Math.round(z)}`;
+// a store's key goes by the real place it's for (rk, economy.js), not where its front ended up: a store slides along the
+// street past the ones placed before it, so the same store can stand a few metres off in two players' games
+const storeKey = (st, k = '') => placeKey(st.rk ? st.rk[0] : st.x, st.rk ? st.rk[1] : st.z, k);
 // Shared with everyone online (net.js robcd: a store one player hit is shut for the others too), except the lookout's
 // own split guard ('l...'), which is about that one player. srvCd holds the shared ends in server ms.
 let srvCd = {}, srvBy = {};
@@ -51,7 +55,7 @@ const byOther = (key) => sharedLeft(key) > 0 && !!srvBy[key] && srvBy[key] !== c
 const sharedLeft = (key) => (srvCd[key] && ctx?.srvNow ? Math.max(0, (srvCd[key] - ctx.srvNow()) / 1000) : 0);
 export function cdLeft(key) { return Math.max(0, ((cdMap()[key] || 0) - Date.now()) / 1000, sharedLeft(key)); }
 export function setCd(key, secs) {
-  if (key[0] !== 'l' && !(sharedLeft(key) > 0)) { ctx?.shareCd?.(key, secs); if (ctx?.srvNow) srvCd[key] = ctx.srvNow() + secs * 1000; }
+  if (key[0] !== 'l' && !(sharedLeft(key) > 0)) { ctx?.shareCd?.(key, secs); if (ctx?.srvNow) { srvCd[key] = ctx.srvNow() + secs * 1000; srvBy[key] = ctx.uid(); } }
   const m = cdMap(), now = Date.now();
   for (const k in m) if (!(m[k] > now)) delete m[k];
   m[key] = now + secs * 1000;
@@ -132,14 +136,14 @@ function dress(R) {
     bx(g, m.wood, 0.12, 2.4, 1.6, -w / 2 + 1.9, 1.2, d / 2 - 0.8, 'part'); bx(g, m.sign, 0.02, 0.22, 0.7, -w / 2 + 1.97, 1.9, d / 2 - 0.8, 'psign');
     cb(lx, lz, 0.45, 0.4, 1.1); cb(-w / 2 + 1.9, d / 2 - 0.8, 0.06, 0.8, 2.4);
     const p = wpos(R, lx + 0.9, lz); // (where you kneel at it: in front of the door side)
-    R.safe = { x: p.x, z: p.z, dial, door, key: placeKey(R.store.x, R.store.z, 's'), open: cdLeft(placeKey(R.store.x, R.store.z, 's')) > 0 };
+    R.safe = { x: p.x, z: p.z, dial, door, key: storeKey(R.store, 's'), open: cdLeft(storeKey(R.store, 's')) > 0 };
     if (R.safe.open) door.rotation.y = -1.4;
   }
   // jewellery cases (the jewellery store: two rows of four either side of the aisle; the pawn shop: three by the left wall)
   if (sub === 'jewel' || sub === 'pawn') {
     R.cases = [];
     const spots = sub === 'jewel' ? [[-5.8, -2.6], [-3.3, -2.6], [3.0, -2.6], [5.5, -2.6], [-5.8, 0.4], [-3.3, 0.4], [3.0, 0.4], [5.5, 0.4]] : [[-w / 2 + 1.0, -3.2], [-w / 2 + 1.0, -1.2], [-w / 2 + 1.0, 0.8]];
-    const key = placeKey(R.store.x, R.store.z, 'c'), done = cdLeft(key) > 0;
+    const key = storeKey(R.store, 'c'), done = cdLeft(key) > 0;
     for (const [lx, lz] of spots) {
       const rot = sub === 'pawn' ? Math.PI / 2 : 0, sx = 1.7, sz = 0.75;
       const cg = new THREE.Group(); cg.position.set(lx, 0, lz); cg.rotation.y = rot; g.add(cg);
@@ -174,21 +178,28 @@ function leftRoom(R) {
 }
 function enteredRoom(R) {
   const st = R.store;
-  if (st && robbable(R)) { const left = cdLeft(placeKey(st.x, st.z)); if (left > st.cooldown) st.cooldown = left; }
+  if (st && robbable(R)) st.cooldown = cdLeft(storeKey(st));
   if (!R.dressed) dress(R);
 }
 // another player cleaned it out while we're standing in here: the till, the safe and the cases go for us as well
 let syncT = 0;
+// every other till, once a second: a store somebody else hit shows as emptied from the street too (the dimmed sign)
+let allT = 0;
+function storesSync(dt, R) {
+  if ((allT -= dt) > 0) return;
+  allT = 1;
+  for (const s of stores) if (s !== R?.store && (s.kind === 'rob' || s.kind === 'bar' || s.robbable) && !s.noRob && !s.story) s.cooldown = cdLeft(storeKey(s));
+}
 function roomSync(R, dt) {
   if ((syncT -= dt) > 0) return;
   syncT = 0.5;
-  const st = R.store, H = hu(R), till = placeKey(st.x, st.z);
-  if (byOther(till) && !(st.cooldown > 0)) {
-    st.cooldown = sharedLeft(till);
+  const st = R.store, H = hu(R), till = storeKey(st);
+  st.cooldown = cdLeft(till); // (the clock, not the frame count: it opens at the same moment for everyone)
+  if (byOther(till)) {
     if (H.phase === 1 || H.act === 'till') { H.phase = 2; H.act = ''; H.tillT = 0; R.held = false; R.eRob = false; R.clerkPose = null; st.progress = 0; ctx.help('Somebody else just emptied the till', 3); }
   }
   if (R.safe && !R.safe.open && byOther(R.safe.key)) { R.safe.open = true; R.safe.lock = 0; R.safe.door.rotation.y = -1.4; if (dial?.R === R) { closeDial(); ctx.help('Somebody else got the safe open first', 3); } }
-  if (R.cases && byOther(placeKey(st.x, st.z, 'c'))) for (const k of R.cases) if (!k.taken) { k.broken = k.taken = true; k.glass.visible = false; k.items.visible = false; }
+  if (R.cases && byOther(storeKey(st, 'c'))) for (const k of R.cases) if (!k.taken) { k.broken = k.taken = true; k.glass.visible = false; k.items.visible = false; }
 }
 
 // the silent alarm (quiet: you walked out and the clerk dialled): stars through wanted.js, then what the police know
@@ -231,7 +242,7 @@ function payout(R) {
   const bits = [];
   const give = (k, p, lo, hi) => { if (S[k] && Math.random() < S[k]) { const n = lo + Math.floor(Math.random() * (hi - lo + 1)), got = addLoot(k, n); bits.push(gained(k, n, got)); } };
   give('cigs', 0, 1, 3); give('lotto', 0, 2, 6); give('jewels', 0, 1, 3);
-  st.cooldown = S.cd; setCd(placeKey(st.x, st.z), S.cd);
+  st.cooldown = S.cd; setCd(storeKey(st), S.cd);
   H.phase = 2; R.held = false; R.eRob = false; st.progress = 0;
   R.clerkAct = { at: performance.now(), seq: [['give', 0.7]] }; R.clerkPose = null;
   ctx.playAnim('take', 0.6, { lock: false, prop: 'moneybag' });
@@ -245,7 +256,7 @@ function payout(R) {
 export function update(dt, R) {
   out.prompt = ''; out.bar = null; out.aim = false; out.face = null;
   if (R !== lastR) { if (lastR) leftRoom(lastR); if (R) enteredRoom(R); lastR = R; }
-  tickLookout();
+  tickLookout(); storesSync(dt, R);
   if (!robbable(R)) return lookPrompt();
   const st = R.store, c = R.clerk, me = ctx.me(), H = hu(R), sub = subOf(R);
   roomSync(R, dt);
@@ -422,7 +433,7 @@ function smash(R, k) {
   if (k.broken) return;
   k.broken = true; k.glass.visible = false;
   fx.soundGlass(0, 0.9); fx.sparks(k.x, k.y + 0.1, k.z, 6);
-  setCd(placeKey(R.store.x, R.store.z, 'c'), 1800);
+  setCd(storeKey(R.store, 'c'), 1800);
   if (!hu(R).alarm) alarm(R);
 }
 function takeCase(R, k) {

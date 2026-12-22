@@ -94,8 +94,8 @@ async function pack(file) {
   for (const a of json.accessors) if (a.bufferView !== undefined) count.set(a.bufferView, (count.get(a.bufferView) || 0) + 1);
   const mark = (ai, mode, sem = '') => {
     const a = json.accessors[ai]; if (!a || a.bufferView === undefined || a.sparse || (a.byteOffset || 0) !== 0 || count.get(a.bufferView) !== 1) return;
-    const v = json.bufferViews[a.bufferView], el = SIZE[a.type] * BYTES[a.componentType], stride = v.byteStride || el;
-    if (stride !== el || v.byteLength !== a.count * el) return;
+    const v = json.bufferViews[a.bufferView], own = SIZE[a.type] * BYTES[a.componentType], stride = v.byteStride || own, el = stride;
+    if (stride !== own + ((4 - (own % 4)) % 4) && stride !== own || v.byteLength !== a.count * el) return;
     if (mode === 'ATTRIBUTES' && (el % 4 || el > 256)) return;
     if (mode === 'TRIANGLES' && (el !== 2 && el !== 4 || a.count % 3)) return;
     const prev = use.get(a.bufferView); if (prev && prev.mode !== mode) { use.set(a.bufferView, { bad: true }); return; }

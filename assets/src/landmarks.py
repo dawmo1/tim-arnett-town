@@ -344,8 +344,15 @@ def finish(name, objs, anchor, prev=None):
     import io, contextlib, logging
     logging.disable(logging.INFO)
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        with bpy.context.temp_override(scene=bpy.context.scene, view_layer=vl):
+        if bpy.app.background:
+            for o in list(bpy.data.objects):  # (the startup file's cube)
+                if o.name not in bpy.context.scene.objects:
+                    bpy.data.objects.remove(o)
+            # (the exporter's dependency graph crashes under an override in background Blender)
             bpy.ops.export_scene.gltf(**kw)
+        else:
+            with bpy.context.temp_override(scene=bpy.context.scene, view_layer=vl):
+                bpy.ops.export_scene.gltf(**kw)
     logging.disable(logging.NOTSET)
     repack(path)
     # only this landmark's scene goes in the .blend (other agents may have their own scenes open in this Blender)
@@ -529,7 +536,7 @@ def build(name, render=True):
                 bpy.data.objects.remove(o, do_unlink=True)
                 if me and me.users == 0:
                     bpy.data.meshes.remove(me)
-        if win:
+        if win and not bpy.app.background:
             with bpy.context.temp_override(window=win, scene=sc, view_layer=sc.view_layers[0]):
                 return B[name](render)
         return B[name](render)  # background Blender: the landmarks scene is the only one open
@@ -2297,7 +2304,7 @@ def slot_bank(K, x, y, n, axis, col_cab, screens, rnd, facing=1):
 # 1777 Isle Pkwy (land casino 2016, HBG): the OSM complex outline, a single-storey tan precast casino block with
 # rooftop parking on its north strip, the 12-storey hotel tower (east), the older 8-storey cream tower on the river
 # side (south) with teal pyramid caps, a green octagonal rotunda, a glass octagon dome, the curved red
-# porte-cochere at the grand entrance (east), the skywalk to the parking garage and red ISLE signs.
+# porte-cochere at the grand entrance (east), the skywalk to the parking garage and red THE LUCKY ARNETT signs (its name in the game).
 # Interior (node isle_int): the casino floor hall behind the east doors (game x 5832..5916, z -4..38), carpet,
 # dark ceiling with lit coves, slot banks and the Lone Wolf bar in the west half (the playable tables, cage and bar
 # come from interiors.js in the east half).
@@ -2307,12 +2314,12 @@ def isle(render=True):
     tan, tan2, cream, glass, teal = lin('#c9b79c'), lin('#b5a284'), lin('#e8dcc4'), lin('#3e6b78'), lin('#4f9a8a')
     red, dark, roofc = lin('#c8102e'), lin('#3a3a3c'), lin('#9a9894')
     H = 10.0
-    out = [(5941.3, -41.6), (5959.7, -42.0), (5959.7, 16.7), (5940.9, 16.2), (5940.7, -8.5), (5934.8, -8.3), (5934.6, 12.8),
+    out = [(5941.1, -18.4), (5941.1, -8.3), (5934.8, -8.3), (5934.6, 12.8),
            (5923.6, 12.7), (5916.0, 14.0), (5916.0, 38.0), (5908.3, 48.6), (5902.9, 48.6), (5902.3, 113.4), (5891.8, 113.7),
            (5891.8, 109.0), (5846.4, 108.6), (5845.5, 111.3), (5826.8, 111.3), (5827.1, 87.1), (5884.2, 87.3), (5884.5, 48.6),
            (5871.8, 48.6), (5871.7, 70.0), (5805.3, 70.2), (5805.2, 97.6), (5811.1, 103.8), (5810.9, 108.8), (5806.8, 111.3),
            (5770.1, 112.1), (5765.4, 108.2), (5765.2, 103.0), (5769.4, 99.2), (5772.0, 99.2), (5771.6, -21.9), (5781.3, -29.9),
-           (5928.2, -29.5), (5928.0, -18.7), (5941.1, -18.4)]
+           (5928.2, -29.5), (5928.0, -18.7)]
     P = ccw([G(*p) for p in out])
     door_edge = next(i for i, L, Ln, mid in sides(P) if abs(mid[0] - G(5916, 26)[0]) < 0.5 and Ln > 20)
     K = Kit(301)
@@ -2335,7 +2342,7 @@ def isle(render=True):
         if i == door_edge:
             K.quad(L, 8.0, 16.0, 4.0, 6.6, 0.03, glass, LIT)
             K.obox(L, 5, 19, 6.8, 8.4, 0, 0.5, red, BODY, ('d-',))
-            K.text('ISLE', L, 12, 7.0, 0.52, 1.3, lin('#ffffff'), NEON, 0.1, bold=0.02, res=1)
+            K.text('THE LUCKY ARNETT', L, 12, 7.2, 0.52, 1.15, lin('#ffffff'), NEON, 0.1, bold=0.01, res=1)
     # rooftop parking on the north strip: parapet, stripes, parked cars, light poles
     y0, y1 = G(0, -5.5)[1], G(0, -29.0)[1]
     x0, x1 = G(5773, 0)[0], G(5927, 0)[0]
@@ -2361,24 +2368,25 @@ def isle(render=True):
     rooftop_junk(K, *G(5850, 20), H, rnd, 10, 30)
     # tall hotel tower (east): podium (4 storeys) to z -10, 12-storey slab to z -42
     fh = 3.2
-    T = ccw([G(5941.3, -41.8), G(5959.7, -41.8), G(5959.7, -10), G(5941.3, -10)])
-    K.prism(T, -3, 2 * fh, cream, top=False)
-    glaze(K, T, 2 * fh, 12, fh, cream, bay=3.3, glass=glass, lit=0.5, wf=0.62, hf=0.62)
+    T = ccw([G(5941.3, -41.8), G(5960.1, -41.8), G(5960.1, -10), G(5941.3, -10)])
+    K.prism(T, -3, fh, cream, top=False)
+    glaze(K, T, fh, 13, fh, cream, bay=3.3, glass=glass, lit=0.5, wf=0.62, hf=0.62)
     top = 14 * fh
     roof(K, T, top + 1.0, dark, par=cream, parh=1.2)
     K.prism(T, top, top + 1.0, cream, top=False)
-    Pd = ccw([G(5941.3, -10), G(5959.7, -10), G(5959.7, 16.7), G(5941.3, 16.7)])
-    K.prism(Pd, -3, 4 * fh, cream, top=False)
+    Pd = ccw([G(5941.3, -10), G(5959.95, -10), G(5959.95, 16.95), G(5941.3, 16.95)])
+    K.prism(Pd, -3, fh, cream, top=False)
     glaze(K, Pd, fh, 3, fh, cream, bay=3.3, glass=glass, lit=0.5)
     roof(K, Pd, 4 * fh, lin('#f0f0ec'), par=cream, parh=0.8)
     for i, L, Ln, mid in sides(Pd):
         K.quad(L, 0.5, Ln - 0.5, 0.3, fh - 0.3, 0.03, glass, LIT)
-    # crown: dark band and the red ISLE letters on the north and south faces
+    # crown: dark band and the red letters on the north and south faces
     cx = G(5950.5, 0)[0]
     for yy, s in ((G(0, -41.8)[1], 1), (G(0, -10)[1], -1)):
         F = lambda u, h, d, yy=yy, s=s: (cx - u * s, yy + d * s, h)
         K.obox(F, -9.0, 9.0, top - 5.0, top + 1.0, 0, 0.3, dark, BODY, ('d-',))
-        K.text('ISLE', F, 0, top - 4.4, 0.35, 4.8, red, NEON, 0.25, bold=0.03, res=1)
+        K.text('THE LUCKY', F, 0, top - 1.35, 0.35, 2.3, red, NEON, 0.25, bold=0.02, res=1)
+        K.text('ARNETT', F, 0, top - 4.5, 0.35, 3.7, red, NEON, 0.25, bold=0.03, res=1)
     # older hotel tower (south, by the river): cream, 8 storeys, teal pyramid caps on the stair towers at the ends
     T2 = ccw([G(5827.1, 87.1), G(5891.8, 87.1), G(5891.8, 113.0), G(5827.1, 113.0)])
     K.prism(T2, -3, H, cream, top=False)
@@ -2395,7 +2403,7 @@ def isle(render=True):
     sx, sy = G(5859.5, 113.0)
     F = lambda u, h, d: (sx + u, sy - d, h)
     K.obox(F, -12, 12, t2 - 3.2, t2 + 0.6, 0, 0.3, dark, BODY, ('d-',))
-    K.text('ISLE CASINO HOTEL', F, 0, t2 - 2.6, 0.35, 2.0, red, NEON, 0.15, bold=0.02, res=1)
+    K.text('THE LUCKY ARNETT', F, 0, t2 - 2.5, 0.35, 2.3, red, NEON, 0.15, bold=0.02, res=1)
     # green octagonal rotunda by the tower and the glass octagon dome at the west end
     rx, ry = G(5920.5, -5.0)
     K.cyl(rx, ry, 7.5, -3, 13, tan, BODY, 8)
@@ -2429,14 +2437,16 @@ def isle(render=True):
     for i, L, Ln, mid in sides(sw):
         if Ln > 10:
             K.quad(L, 0.5, Ln - 0.5, 6.8, 9.4, 0.03, glass, LIT)
-    # landscaping strip and the ISLE monument sign on the drive
+    # landscaping strip and the monument sign on the drive
     mx, my = G(5968.0, 40.0)
     K.box(mx - 0.6, mx + 0.6, my - 4, my + 4, -1, 1.2, tan2)
     F = lambda u, h, d: (mx + 0.6 + d, my + u, h)
     K.obox(F, -3.6, 3.6, 1.2, 4.6, -1.2, 0, red, BODY, ('d-',))
-    K.text('ISLE', F, 0, 1.6, 0.05, 2.2, lin('#ffffff'), NEON, 0.1, res=1)
+    K.text('THE LUCKY', F, 0, 3.4, 0.05, 1.05, lin('#ffffff'), NEON, 0.1, res=1)
+    K.text('ARNETT', F, 0, 1.75, 0.05, 1.75, lin('#ffffff'), NEON, 0.1, res=1)
     F2 = lambda u, h, d: (mx - 0.6 - d, my - u, h)
-    K.text('ISLE', F2, 0, 1.6, 0.05, 2.2, lin('#ffffff'), NEON, 0.1, res=1)
+    K.text('THE LUCKY', F2, 0, 3.4, 0.05, 1.05, lin('#ffffff'), NEON, 0.1, res=1)
+    K.text('ARNETT', F2, 0, 1.75, 0.05, 1.75, lin('#ffffff'), NEON, 0.1, res=1)
     lod0 = K.obj('isle_lod0')
 
     # ---- interior: the casino floor (game x 5832..5916, z -4..38), ceiling 4.6 m
@@ -2488,7 +2498,9 @@ def isle(render=True):
     K1.cyl(rx, ry, 7.9, 13, 20, teal, BODY, 8, r1=0.4)
     for yy, s in ((G(0, -41.8)[1], 1), (G(0, -10)[1], -1)):
         F = lambda u, h, d, yy=yy, s=s: (cx - u * s, yy + d * s, h)
-        K1.text('ISLE', F, 0, top - 4.4, 0.35, 4.8, red, NEON, 0.25, res=1)
+        K1.obox(F, -9.0, 9.0, top - 5.0, top + 1.0, 0, 0.3, dark, BODY, ('d-',))
+        K1.text('THE LUCKY', F, 0, top - 1.35, 0.35, 2.3, red, NEON, 0.25, res=1, front=True)
+        K1.text('ARNETT', F, 0, top - 4.5, 0.35, 3.7, red, NEON, 0.25, res=1, front=True)
     for k in range(10):
         a0, a1 = math.radians(92 + k * 9), math.radians(92 + (k + 1) * 9)
         pts = [(ccx + math.cos(a) * r, ccy + math.sin(a) * r) for a, r in ((a0, 20), (a1, 20), (a1, 34), (a0, 34))]
@@ -3555,17 +3567,23 @@ def clocktower(render=True):
     fr = R(0, -d / 2 - 2 * tw + 1.0)
     for i, L, Ln, mid in sides(T):
         if math.hypot(mid[0] - fr[0], mid[1] - fr[1]) < 0.5:  # the tower's front: the arched door (clocktower_int behind it)
-            K.quad(L, 0, Ln / 2 - 1.3, -3, 27.0, 0, lime)
-            K.quad(L, Ln / 2 + 1.3, Ln, -3, 27.0, 0, lime)
-            K.quad(L, Ln / 2 - 1.3, Ln / 2 + 1.3, 3.7, 27.0, 0, lime)
+            K.quad(L, 0, 1.6, 7.0, 27.0, 0, lime)
+            K.quad(L, Ln - 1.6, Ln, 7.0, 27.0, 0, lime)
+            K.quad(L, 1.6, Ln - 1.6, 22.0, 27.0, 0, lime)
+            K.quad(L, 0, Ln / 2 - 1.3, -3, 7.0, 0, lime)
+            K.quad(L, Ln / 2 + 1.3, Ln, -3, 7.0, 0, lime)
+            K.quad(L, Ln / 2 - 1.3, Ln / 2 + 1.3, 3.7, 7.0, 0, lime)
             K.quad(L, Ln / 2 - 1.3, Ln / 2 + 1.3, -3, 0.5, 0, lime2)
             for k in range(7):  # voussoirs round the arch
                 a0, a1 = math.pi * k / 7, math.pi * (k + 1) / 7
                 K.obox(lambda u, h, dd: L(Ln / 2 + u, 3.2 + h, dd), math.cos(a1) * 1.6, math.cos(a0) * 1.6, math.sin(a0) * 0.5, math.sin(a0) * 0.5 + 0.5, 0, 0.12, lime2, BODY, ('d-',))
-            windows(K, L, 1.6, Ln - 1.6, 7.0, 5.0, 3, 1, lime, wf=0.5, hf=0.6, rec=0.4, edge=0, lit=0.3)
-            continue
-        K.quad(L, 0, Ln, -3, 27.0, 0, lime)
-        windows(K, L, 1.6, Ln - 1.6, 2.0, 5.0, 4, 1, lime, wf=0.5, hf=0.6, rec=0.4, edge=0, lit=0.3)
+            windows(K, L, 1.6, Ln - 1.6, 7.0, 5.0, 3, 1, lime, wf=0.5, hf=0.6, rec=0.4, edge=0, lit=0.3, sill=lime2)
+        else:
+            K.quad(L, 0, 1.6, -3, 27.0, 0, lime)
+            K.quad(L, Ln - 1.6, Ln, -3, 27.0, 0, lime)
+            K.quad(L, 1.6, Ln - 1.6, -3, 2.0, 0, lime)
+            K.quad(L, 1.6, Ln - 1.6, 22.0, 27.0, 0, lime)
+            windows(K, L, 1.6, Ln - 1.6, 2.0, 5.0, 4, 1, lime, wf=0.5, hf=0.6, rec=0.4, edge=0, lit=0.3, sill=lime2)
         belt(K, L, 0, Ln, 22.0, lime2, 0.3, 0.6)
         K.quad(L, 0, Ln, 27.0, 31.5, 0, lime)
         # the clock face

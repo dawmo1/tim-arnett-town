@@ -1,5 +1,6 @@
 // Streams Davenport around the player: fetches tile data, builds tiles a slice at a time under a per-frame budget,
 // unloads far tiles, and draws a cheap version of the rest of the city out to the horizon.
+import { CY, loadCitySurfaces } from './surfaces.js';
 import * as THREE from 'three';
 import { makeStreakMesh } from '../carlights.js';
 import { D, TILE, WATER_Y, tiles, fetchTile, isFetching, inRange, tileKey, terrainHeight } from './data.js';
@@ -8,11 +9,15 @@ import { doorsIn, doorHit } from './doors.js';
 import { buildTileSteps, buildTileLiteSteps } from './tile.js';
 import { M, initMaterials, GLOW } from './mats.js';
 import { applyArchetypes } from './areas.js';
-import { proceduralProps } from './propgeo.js';
+import { streetMat } from '../partmat.js';
 import { releaseNames, flushNames } from './names.js';
 import { gltf } from '../assets.js';
 import { STATIC_LAYER, staticChanged, staticChangedIn } from '../shadowcache.js';
 import { setQuiet } from '../matrices.js';
+import { initTrees, treeLook, treesReady, fillTrees, setTreeRange, EYE, WIND, GUST } from './trees.js';
+import { onSeason, updateSeason } from '../season.js';
+import { updateWater, bedChanged, drawMirror, isMirror, setWaterQuality } from './water.js';
+import { shrubsOf, shrubTint, updatePlants, setGrass, replant } from './plants.js';
 
 let scene;
 const built = new Map(); // key -> {t, group, trees, lights, foot}
@@ -23,8 +28,8 @@ export const on = (ev, fn) => listeners[ev].push(fn);
 export const builtTiles = built;
 export function setDetailRadius(r) { R = r; }
 // Low draws small props and full tree canopies over a shorter range
-let propScale = 1, treeNear = 110;
-export function setPropQuality(q) { propScale = q === 'low' ? 0.55 : q === 'high' ? 1.25 : q === 'ultra' ? 1.7 : 1; treeNear = q === 'low' ? 55 : q === 'high' ? 150 : q === 'ultra' ? 220 : 110; RD = q === 'low' ? 150 : q === 'high' ? 320 : q === 'ultra' ? 420 : 250; instDirty = true; }
+let propScale = 1, treeQ = [50, 130];
+export function setPropQuality(q) { propScale = q === 'low' ? 0.55 : q === 'high' ? 1.25 : q === 'ultra' ? 1.7 : 1; treeQ = q === 'low' ? [22, 65] : q === 'high' ? [62, 170] : q === 'ultra' ? [95, 260] : [48, 130]; setTreeRange(...treeQ); setGrass(q); setWaterQuality(q); loadCitySurfaces(q); RD = q === 'low' ? 150 : q === 'high' ? 320 : q === 'ultra' ? 420 : 250; instDirty = true; }
 
 // ---------- collision walls straight from tile data (so far-off tiles still block police cars) ----------
 function pointInPoly(x, z, p) { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; } return c; }
@@ -79,7 +84,7 @@ function discardPatch(m) {
 function buildFar() {
   const c = D.coarse, w = c.w, h = c.h;
   const pos = new Float32Array(w * h * 3), colr = new Float32Array(w * h * 3), idx = [];
-  const land = new THREE.Color(0x7f9a5c), water0 = new THREE.Color(0x4a4a3a), off = new THREE.Color(0x6f8a52), city = new THREE.Color(0x8c8a84);
+  const land = new THREE.Color(0x66763f), water0 = new THREE.Color(0x4a4a3a), off = new THREE.Color(0x64733f), city = new THREE.Color(0x73706a);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const k = j * w + i, kind = c.kind[k], y = c.heights[k] / 10;
     pos[k * 3] = c.x0 + i * c.step; pos[k * 3 + 1] = (kind === 1 ? -3 : y) - 1.2; pos[k * 3 + 2] = c.z0 + j * c.step;
@@ -114,7 +119,7 @@ function buildFar() {
   const o = new THREE.Object3D(), cl = new THREE.Color(), boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const cells = new Map(); // chunk key -> [{ m: matrix array, c: colour, key: tile key | null }]
   const put = (x, z, key) => { const ck = Math.floor(x / TILE / FAR_CELL) + ',' + Math.floor(z / TILE / FAR_CELL); let a = cells.get(ck); if (!a) cells.set(ck, (a = [])); a.push({ m: o.matrix.toArray(), c: cl.getHex(), key }); };
-  const STYLE = [0xa8705c, 0xcdbf9f, 0xd8d8d0, 0x7d97ab, 0xd9cfbd, 0xa9adb0];
+  const STYLE = [0x8a5a49, 0xa99c80, 0xb4b2a8, 0x66798a, 0xaea38f, 0x8b8c8a];
   for (let i = 0; i < nb; i++) {
     const [x, z, y, hh, r, st] = [b[i * 6], b[i * 6 + 1], b[i * 6 + 2], b[i * 6 + 3], b[i * 6 + 4], b[i * 6 + 5]];
     o.position.set(x, y - 1, z); o.scale.set(r * 1.7, hh + 1, r * 1.7); o.updateMatrix();
@@ -160,71 +165,33 @@ const instAt = { x: 0, z: 0 };
 // how far away each kind of prop is still drawn (m)
 const PROP_FAR = { fesc: 260, ac: 240, tank: 320, busstop: 220, dumpster: 150, bag: 110, picket: 150, chainlink: 150, hedge: 160, flowers: 110, bench: 140, bin: 120, newsbox: 100, hydrant: 120, meter: 90, mailbox: 110,
   upole: 320, upolet: 320, shed: 160, swing: 120, tramp: 120, flagpole: 160, gnome: 45, corral: 140, banner: 150, planter: 110, featherflag: 150, balloons: 150, ruralbox: 100, menuboard: 100, pump: 180, haybale: 180 };
-// Blender props (assets/models/props.glb): every prop kind is one instanced mesh with baked colours.
-export const WIND = { value: 0 };
+// Blender props: every kind is one instanced mesh. The street, yard and rooftop pieces are assets/models/street.glb
+// (assets/src/street.py, material partmat.js streetMat), the rest assets/models/props.glb; trees and shrubs are trees.js / plants.js. A kind with a p_<name>_far
+// in street.glb swaps to that plain version past NEAR_PROP m (and casts no shadow there).
+const NEAR_PROP = 85;
 // (A stand-in shape, FALLBACK, is used only until props.glb has loaded: the map data usually arrives first, and the
 // stand-ins used to be kept for good, so the street trees were plain low-poly balls instead of the modelled canopies.
 // Once the file is in, the answer is final and the instanced meshes swap to it at their next rebuild, see ensure.)
 const PROP_GEO = new Map(), FALLBACK = new Map();
 function propGeometry(name) {
   if (PROP_GEO.has(name)) return PROP_GEO.get(name);
-  if (name.endsWith('_trunk_far')) { const g = propGeometry(name.replace('_far', '')); if (gltf('props')) PROP_GEO.set(name, g); return g; }
-  const g = gltf('props');
-  if (!g) return FALLBACK.get(name) || null;
+  const st = gltf('street'), g = gltf('props');
+  if (!st || !g) return FALLBACK.get(name) || null;
   let geo = null;
-  g.scene.traverse((o) => { if (!geo && o.isMesh && o.name === 'p_' + name) geo = o.geometry; });
+  for (const f of [st, g]) f.scene.traverse((o) => { if (!geo && o.isMesh && o.name === 'p_' + name) { geo = o.geometry; geo.userData.street = f === st; } });
   geo = geo || FALLBACK.get(name) || null;
   PROP_GEO.set(name, geo);
   if (geo && FALLBACK.has(name) && geo !== FALLBACK.get(name)) instDirty = true;
   return geo;
 }
-// leaves sway with the wind: the higher up the tree, the more it moves; each tree on its own phase
-// Canopy shading (graphics pass, 2026-12-19): the leaves' normals lean out from the crown's middle (a round, soft
-// crown instead of a faceted ball), the underside and the inside of the crown are darker, the sunny top a little
-// lighter and yellower, and each tree gets its own small shift of hue. `crown` = the geometry's middle and half-size
-// (one material per leaf geometry, all sharing one program). All in the vertex shader.
-function swayPatch(m, amt, crown = null) {
-  const uCrown = { value: crown || new THREE.Vector4(0, 5, 0, 3) };
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = WIND; sh.uniforms.uCrown = uCrown;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind; uniform vec4 uCrown;')
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        { vec3 cd = (position - uCrown.xyz) / vec3(uCrown.w, uCrown.w * 1.15, uCrown.w);
-          objectNormal = normalize(mix(objectNormal, normalize(cd + vec3(0.0, 0.25, 0.0)), 0.9)); }`)
-      .replace('#include <color_vertex>', `#include <color_vertex>
-        #ifdef USE_INSTANCING
-        { vec3 cd = (position - uCrown.xyz) / uCrown.w; vec3 ip = instanceMatrix[3].xyz;
-          float th = fract(sin(dot(ip.xz, vec2(12.9898, 78.233))) * 43758.5453);
-          float up = clamp(cd.y * 0.5 + 0.5, 0.0, 1.0), out_ = clamp(length(cd), 0.0, 1.2);
-          vColor.rgb *= (0.58 + 0.42 * up) * (0.72 + 0.32 * out_);
-          vColor.rgb *= mix(vec3(0.92, 1.0, 0.94), vec3(1.08, 1.04, 0.86), th) * (1.0 + 0.12 * up * up);
-          vColor.rgb *= 0.86 + 0.28 * fract(sin(dot(floor(position * 1.7), vec3(12.9898, 78.233, 37.719))) * 43758.5453); // leaf clumps
-        }
-        #endif`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        { float h = max(0.0, position.y - 1.5); vec3 ip = instanceMatrix[3].xyz; float ph = ip.x * 0.13 + ip.z * 0.11;
-          float sw = sin(uWind * 1.3 + ph) * 0.6 + sin(uWind * 2.9 + ph * 1.7) * 0.25;
-          transformed.x += sw * ${amt} * h; transformed.z += cos(uWind * 1.05 + ph) * ${amt * 0.7} * h;
-          transformed += normalize(position - uCrown.xyz + vec3(0.0, 0.001, 0.0)) * sin(uWind * 7.0 + dot(position, vec3(3.1, 2.3, 2.7))) * 0.04; }`); // (out from the crown, not along each face: faces never part)
-  };
-  m.customProgramCacheKey = () => 'sway2' + amt;
-  return m;
-}
 let PROP_MAT, LENS_MAT;
-const LEAF_MATS = new Map();
-function leafMat(geo) {
-  let m = LEAF_MATS.get(geo); if (m) return m;
-  if (!geo.boundingBox) geo.computeBoundingBox();
-  const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
-  m = swayPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }), 0.012, new THREE.Vector4(c.x, c.y, c.z, Math.max(0.5, Math.max(sz.x, sz.z) * 0.5)));
-  LEAF_MATS.set(geo, m); return m;
-}
 const SHADOW = new Set(['dumpster', 'tank', 'fesc', 'busstop', 'streetlight', 'bench', 'ac', 'upole', 'upolet', 'shed', 'swing', 'tramp', 'corral', 'haybale']);
+const matOf = (name, geo) => (name === 'streetlight_lens' ? LENS_MAT : geo.userData.street ? streetMat() : PROP_MAT);
 function propMesh(name, cap = 16) {
-  const geo = propGeometry(name); if (!geo) return null;
-  const leaves = name.includes('_leaves'), mat = leaves ? leafMat(geo) : name === 'streetlight_lens' ? LENS_MAT : PROP_MAT;
+  const L = treeLook(name), geo = L ? L.geo : propGeometry(name); if (!geo) return null;
+  const mat = L ? L.mat : matOf(name, geo);
   const m = new THREE.InstancedMesh(geo, mat, cap); m.count = 0;
-  m.castShadow = leaves || name.endsWith('_trunk') || SHADOW.has(name); m.receiveShadow = !leaves; m.frustumCulled = false; m.layers.set(STATIC_LAYER);
+  m.castShadow = L ? !!mat.userData.depth : SHADOW.has(name); m.receiveShadow = true; if (L) m.customDepthMaterial = mat.userData.depth; m.frustumCulled = false; m.layers.set(STATIC_LAYER);
   scene.add(m); inst[name] = m;
   return m;
 }
@@ -232,27 +199,19 @@ function makeInstanced() {
   PROP_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.15 });
   M.lamp = M.lamp || new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
   LENS_MAT = M.lamp;
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
   const mk = (geo, mat, shadow) => { const m = new THREE.InstancedMesh(geo, mat, 16); m.count = 0; m.castShadow = shadow; m.receiveShadow = false; m.frustumCulled = false; m.layers.set(STATIC_LAYER); scene.add(m); return m; };
   // at night each streetlight throws a warm pool on the ground; in the wet it also reflects as a streak
   { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    for (let i = 0; i <= 8; i++) { const q = i / 8, v = Math.pow(1 - q, 2) * (1 + 1.2 * q); gr.addColorStop(q, `rgba(255,255,255,${v.toFixed(3)})`); } g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
     M.lpool = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xffd9a0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 }); }
   inst.lpool = mk(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), M.lpool, false);
   inst.lstreak = makeStreakMesh(16, 0xffc98a); scene.add(inst.lstreak);
   // fallbacks if props.glb is missing: the old simple shapes
   const fb = {
     streetlight: new THREE.BoxGeometry(0.16, 7.5, 0.16).translate(0, 3.75, 0), streetlight_lens: new THREE.BoxGeometry(0.5, 0.16, 0.8).translate(0, 7.3, 2.1),
-    oak_trunk: new THREE.CylinderGeometry(0.16, 0.24, 4, 6).translate(0, 2, 0), oak_leaves: new THREE.IcosahedronGeometry(3, 1).translate(0, 5.4, 0),
-    pine_trunk: new THREE.CylinderGeometry(0.12, 0.2, 3, 6).translate(0, 1.5, 0), pine_leaves: new THREE.ConeGeometry(2.6, 8.5, 8).translate(0, 5.6, 0),
-    small_trunk: new THREE.CylinderGeometry(0.1, 0.14, 2.5, 6).translate(0, 1.25, 0), small_leaves: new THREE.IcosahedronGeometry(1.8, 0).translate(0, 3.2, 0),
     bag: new THREE.IcosahedronGeometry(0.4, 0).scale(1, 0.75, 1).translate(0, 0.28, 0), dumpster: new THREE.BoxGeometry(1.9, 1.3, 1.1).translate(0, 0.65, 0),
   };
-  fb.maple_trunk = fb.oak_trunk; fb.maple_leaves = fb.oak_leaves;
-  for (const [k, g] of Object.entries(fb)) { g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(k.endsWith('_trunk') ? 0.3 : k === 'dumpster' ? 0.2 : 0.8), 3)); FALLBACK.set(k, g); }
-  void leafMat;
-  // procedural prop kit (yard life, utility poles, lot and downtown furniture) unless props.glb has its own
-  for (const [k, g] of Object.entries(proceduralProps())) FALLBACK.set(k, g);
+  for (const [k, g] of Object.entries(fb)) { g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(k === 'dumpster' ? 0.2 : 0.8), 3)); FALLBACK.set(k, g); }
 }
 // The sun's shadow box only covers ~70 m around you, so the shadow pass draws just the instances that can reach it:
 // every list is sorted nearest first and the shadow pass draws its first nearN (the main pass still draws them all).
@@ -270,11 +229,11 @@ function nearFirst(m, list) { // (a partition, not a sort: the order within each
 function ensure(name, n) {
   let m = inst[name] || propMesh(name);
   if (!m) return null;
-  { const geo = propGeometry(name); if (geo && m.geometry !== geo && m.geometry === FALLBACK.get(name.replace('_far', ''))) { m.geometry = geo; if (name.includes('_leaves')) m.material = leafMat(geo); } } // (props.glb arrived)
+  if (!treeLook(name)) { const geo = propGeometry(name); if (geo && m.geometry !== geo && m.geometry === FALLBACK.get(name.replace('_far', ''))) { m.geometry = geo; m.material = matOf(name, geo); } } // (the files arrived)
   if (m.instanceMatrix.count < n) {
     const cap = Math.ceil(n * 1.4);
     const nm = new THREE.InstancedMesh(m.geometry, m.material, cap);
-    nm.castShadow = m.castShadow; nm.receiveShadow = m.receiveShadow; nm.frustumCulled = false; nm.layers.mask = m.layers.mask;
+    nm.castShadow = m.castShadow; nm.receiveShadow = m.receiveShadow; nm.frustumCulled = false; nm.layers.mask = m.layers.mask; nm.customDepthMaterial = m.customDepthMaterial;
     scene.remove(m); scene.add(nm); m.dispose(); inst[name] = m = nm;
   }
   if (m.onBeforeShadow !== shadowBefore) { m.onBeforeShadow = shadowBefore; m.onAfterShadow = shadowAfter; }
@@ -332,7 +291,6 @@ function cullSectors(camera) {
   sectMask = mask;
   for (const m of culled) showSectors(m, mask);
 }
-const GREENS = [0x4f7d32, 0x5b8a38, 0x46702c, 0x6a9440, 0x3f6a2c, 0x7a9a3c, 0x557f3a];
 function rebuildInstances() {
   for (const b of sectBox) b.makeEmpty();
   for (const m of culled) m.userData.cull = null;
@@ -340,59 +298,47 @@ function rebuildInstances() {
   const all = { trees: [], lights: [], junk: [] };
   for (const b of built.values()) { all.trees.push(...b.trees); all.lights.push(...b.lights); all.junk.push(...(b.junk || [])); }
   // props by kind (rooftop units, fire escapes, dumpsters, benches, ...)
-  const byKind = new Map(), oj = new THREE.Object3D();
+  const byKind = new Map(), oj = new THREE.Object3D(), near2 = NEAR_PROP * NEAR_PROP;
+  const lod = (j, k = j.kind) => (j.x - instAt.x) ** 2 + (j.z - instAt.z) ** 2 > near2 && !!propGeometry(k + '_far');
+  if (treesReady()) { // shrubs along the house fronts (plants.js; a tile's are worked out once, the nearest tiles first)
+    const near = [...built.values()].filter((b) => b.t && Math.hypot(b.t.ox + 100 - instAt.x, b.t.oz + 100 - instAt.z) < 260).sort((a, b) => Math.hypot(a.t.ox + 100 - instAt.x, a.t.oz + 100 - instAt.z) - Math.hypot(b.t.ox + 100 - instAt.x, b.t.oz + 100 - instAt.z)); let fresh = 0; const L = [];
+    for (const b of near) { if (!b.shrubs && ++fresh > 1) { instDirty = true; break; } for (const s of shrubsOf(b)) if ((s.x - instAt.x) ** 2 + (s.z - instAt.z) ** 2 < 170 * 170) L.push(s); }
+    if (L.length) byKind.set('g_shrub', L);
+  }
   for (const j of all.junk) {
     if (j.broken) continue; // knocked over (breakables.js) until the tile is rebuilt or it respawns
     const far = (PROP_FAR[j.kind] || 200) * propScale; if ((j.x - instAt.x) ** 2 + (j.z - instAt.z) ** 2 > far * far) continue;
-    let a = byKind.get(j.kind); if (!a) byKind.set(j.kind, a = []); a.push(j);
+    const kind = j.kind === 'hedge' && treesReady() ? 'g_hedge' : lod(j) ? j.kind + '_far' : j.kind; let a = byKind.get(kind); if (!a) byKind.set(kind, a = []); a.push(j);
   }
-  for (const name of Object.keys(inst)) if (!byKind.has(name) && PROP_GEO.has(name) && !/_(trunk|leaves|lens|lo|far)$|^streetlight$/.test(name)) inst[name].count = 0;
+  for (const name of Object.keys(inst)) if (!byKind.has(name) && (PROP_GEO.has(name) || name.startsWith('g_')) && !/_lens$|^streetlight(_far)?$/.test(name)) inst[name].count = 0;
   for (const [kind, list] of byKind) {
     const m = ensure(kind, list.length); if (!m) continue;
     nearFirst(m, list);
-    list.forEach((j, i) => { oj.position.set(j.x, j.y, j.z); oj.rotation.set(0, j.h || 0, 0); oj.scale.setScalar(j.s || 1); oj.updateMatrix(); m.setMatrixAt(i, oj.matrix); });
+    list.forEach((j, i) => { oj.position.set(j.x, j.y, j.z); oj.rotation.set(0, j.h || 0, 0); oj.scale.setScalar(j.s || 1); oj.updateMatrix(); m.setMatrixAt(i, oj.matrix); if (kind[1] === '_') m.setColorAt(i, shrubTint(j)); });
+    if (kind[1] === '_' && m.instanceColor) m.instanceColor.needsUpdate = true;
     m.count = list.length; m.instanceMatrix.needsUpdate = true;
     sectorize(m, list);
   }
-  // trees: oak or maple for broadleaf, pine for conifers, a small ornamental for street trees
-  const T = all.trees, o = new THREE.Object3D(), c = new THREE.Color();
-  // broadleaf trees past ~110 m swap to a lighter canopy (and stop casting shadows)
-  const SPEC = ['oak', 'maple', 'pine', 'small', 'oak_lo', 'maple_lo'], groups = { oak: [], maple: [], pine: [], small: [], oak_lo: [], maple_lo: [] };
-  const hasLo = !!propGeometry('oak_leaves_lo');
-  for (const t of T) {
-    let sp = t.kind === 1 ? 'pine' : t.kind === 2 ? 'small' : t.seed < 0.55 ? 'oak' : 'maple';
-    if (hasLo && (sp === 'oak' || sp === 'maple') && (t.x - instAt.x) ** 2 + (t.z - instAt.z) ** 2 > treeNear * treeNear) sp += '_lo';
-    groups[sp].push(t);
-  }
-  for (const sp of SPEC) {
-    const G = groups[sp], lo = sp.endsWith('_lo'), base = lo ? sp.slice(0, -3) : sp;
-    if (lo && !hasLo) continue;
-    const tr = ensure(lo ? base + '_trunk_far' : sp + '_trunk', G.length), lv = ensure(lo ? base + '_leaves_lo' : sp + '_leaves', G.length);
-    if (!tr || !lv) continue;
-    if (lo) { tr.castShadow = false; lv.castShadow = false; }
-    nearFirst(lv, G); tr.userData.nearN = lv.userData.nearN;
-    G.forEach((t, i) => {
-      const s = t.s * (sp === 'pine' ? 1.0 : sp === 'small' ? 1.1 : 1.05);
-      o.rotation.set(0, t.seed * 6.28, 0); o.position.set(t.x, t.y - 0.15, t.z); o.scale.set(s, s * (0.9 + t.seed * 0.25), s); o.updateMatrix();
-      tr.setMatrixAt(i, o.matrix); lv.setMatrixAt(i, o.matrix);
-      c.setHex(GREENS[Math.floor(t.seed * GREENS.length)]).multiplyScalar(0.85 + t.seed * 0.3);
-      if (sp === 'maple' && t.seed > 0.9) c.setHex(0x9a6a2a); // the odd turning maple
-      if (sp === 'pine') c.multiplyScalar(0.7);
-      lv.setColorAt(i, c);
-    });
-    tr.count = lv.count = G.length; tr.instanceMatrix.needsUpdate = lv.instanceMatrix.needsUpdate = true; if (lv.instanceColor) lv.instanceColor.needsUpdate = true;
-    sectorize(tr, G); sectorize(lv, G);
-  }
+  fillTrees(all.trees, instAt, { ensure, nearFirst, sectorize });
+  const o = new THREE.Object3D();
   const L = all.lights.filter((l) => !l.broken), pole = ensure('streetlight', L.length), lamp = ensure('streetlight_lens', L.length), lpool = ensure('lpool', L.length), lstreak = ensure('lstreak', L.length);
-  if (pole) { nearFirst(pole, L); lamp.userData.nearN = lpool.userData.nearN = lstreak.userData.nearN = pole.userData.nearN; }
+  if (lamp) { nearFirst(lamp, L); lpool.userData.nearN = lstreak.userData.nearN = lamp.userData.nearN; }
+  const Ln = [], Lf = []; for (const l of L) (lod(l, 'streetlight') ? Lf : Ln).push(l);
+  const poleF = ensure('streetlight_far', Lf.length);
+  for (const [m, list] of [[pole, Ln], [poleF, Lf]]) {
+    if (!m) continue;
+    if (m === pole) nearFirst(m, list);
+    list.forEach((l, i) => { o.rotation.set(0, l.h, 0); o.position.set(l.x, l.y, l.z); o.scale.set(1, 1, 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
+    m.count = list.length; m.instanceMatrix.needsUpdate = true; sectorize(m, list);
+  }
   L.forEach((l, i) => {
-    o.rotation.set(0, l.h, 0); o.position.set(l.x, l.y, l.z); o.scale.set(1, 1, 1); o.updateMatrix(); pole.setMatrixAt(i, o.matrix); lamp.setMatrixAt(i, o.matrix);
+    o.rotation.set(0, l.h, 0); o.position.set(l.x, l.y, l.z); o.scale.set(1, 1, 1); o.updateMatrix(); lamp.setMatrixAt(i, o.matrix);
     o.position.set(l.x + Math.sin(l.h) * 2.4, l.y + 0.07, l.z + Math.cos(l.h) * 2.4); o.scale.set(13, 1, 13); o.updateMatrix(); lpool.setMatrixAt(i, o.matrix);
     o.rotation.set(0, 0, 0); o.scale.set(1.3, 1, 11); o.updateMatrix(); lstreak.setMatrixAt(i, o.matrix);
   });
-  pole.count = lamp.count = lpool.count = lstreak.count = L.length;
-  for (const m of [pole, lamp, lpool, lstreak]) m.instanceMatrix.needsUpdate = true;
-  for (const m of [pole, lamp, lpool, lstreak]) sectorize(m, L);
+  lamp.count = lpool.count = lstreak.count = L.length;
+  for (const m of [lamp, lpool, lstreak]) m.instanceMatrix.needsUpdate = true;
+  for (const m of [lamp, lpool, lstreak]) sectorize(m, L);
   // sector bounds: the instances' feet, widened for canopies, poles and the light pools
   for (let k = 0; k < SECT; k++) { const b = sectBox[k]; if (!b.isEmpty()) { b.min.x -= 9; b.min.z -= 9; b.min.y -= 3; b.max.x += 9; b.max.z += 9; b.max.y += 30; b.getBoundingSphere(sectSph[k]); } }
   sectMask = -1; // (shown in full until the next frame's check)
@@ -401,12 +347,14 @@ function rebuildInstances() {
 }
 
 // ---------- the streaming loop ----------
-export function initStream(s, quality) {
+export function initStream(s, quality, renderer) {
   scene = s;
-  scene.onBeforeRender = (r, sc, camera) => cullSectors(camera); // (before three looks at the instance buffers)
+  scene.onBeforeRender = (r, sc, camera) => { if (!isMirror(camera)) cullSectors(camera); }; // (before three looks at the instance buffers)
   initMaterials(quality);
   buildFar();
   makeInstanced();
+  updateSeason(); onSeason(() => { instDirty = true; instT = 0; });
+  if (renderer) initTrees(renderer, () => { setTreeRange(...treeQ); instDirty = true; instT = 0; });
 }
 const dist2 = (tx, tz, x, z) => { const cx = (tx + 0.5) * TILE, cz = (tz + 0.5) * TILE; return (cx - x) ** 2 + (cz - z) ** 2; };
 function neighboursReady(tx, tz) {
@@ -470,7 +418,7 @@ function place(key, t, rec) {
   staticChangedIn(tileBox(t));
   if (old) dropRec(key, old);
   if (rec.solid?.length) addBoxes(key + '#d', rec.solid); // poles, walls, billboards, silos, sheds (tile.js)
-  built.set(key, rec);
+  built.set(key, rec); replant(); bedChanged();
   hideFar(key, true);
   instDirty = true;
   for (const fn of listeners.built) fn(t, rec);
@@ -543,6 +491,8 @@ function solidRadius(want) {
   return Math.max(0, r - 30);
 }
 const frameBudget = 4; let nameT = 0;
+const recAt = (x, z) => { const r = built.get(tileKey(Math.floor(x / TILE), Math.floor(z / TILE))); return r?.group && r.foot ? r : null; };
+export const drawRiverMirror = (r, camera) => drawMirror(r, scene, camera, water); // (before the frame's own draw: hub/graphics.js)
 export const streamStats = { ms: 0, built: 0 }; // last frame's streaming time (admin netinfo, tools/fly-sim.mjs)
 export function updateStream(px, pz, dt) {
   const t0 = performance.now();
@@ -551,7 +501,7 @@ export function updateStream(px, pz, dt) {
   const end = performance.now() + frameBudget, want = wantData(px, pz, Rw);
   while (performance.now() < end) if (!buildOne(px, pz, end, want)) break;
   unloadFar(px, pz);
-  WIND.value += dt;
+  WIND.value += dt; EYE.value.set(px, 0, pz); updateSeason();
   // night life on houses and lit signs follow the town's night lighting (daynight.js drives M.signs)
   GLOW.time.value += dt; GLOW.night.value = Math.min(1, (M.signs?.emissiveIntensity || 0) / 1.2);
   if (M.names) M.names.emissiveIntensity = GLOW.night.value * 1.3;
@@ -560,7 +510,8 @@ export function updateStream(px, pz, dt) {
   // small props only draw near the player: re-pick them after a walk or drive of 40 m
   if (!instDirty && (px - instAt.x) ** 2 + (pz - instAt.z) ** 2 > 1600) instDirty = true;
   if (instDirty && instT <= 0) { instDirty = false; instT = mot.high ? 1.5 : 0.4; instAt.x = px; instAt.z = pz; rebuildInstances(); } // (up high: trees only, and seldom)
-  discard.center.value.set(px, pz); discard.radius.value = solidRadius(want);
+  updatePlants(px, pz, recAt, scene); updateWater(px, pz, dt, Math.max(0, GUST.value - 1));
+  CY.cyOrg.value.set(Math.round(px / 400) * 400, Math.round(pz / 400) * 400); discard.center.value.set(px, pz); discard.radius.value = solidRadius(want);
   streamStats.ms = performance.now() - t0; streamStats.built = built.size;
 }
 // Download (but don't build) the tiles around a point, e.g. where you'll spawn, while the menu is up.
@@ -582,10 +533,11 @@ export async function preload(px, pz, rad, onProgress) {
   }
   R = saveR; applyMotion();
   instAt.x = px; instAt.z = pz; rebuildInstances(); instDirty = false; flushNames();
-  discard.center.value.set(px, pz); discard.radius.value = solidRadius(wantData(px, pz, Rw));
+  CY.cyOrg.value.set(Math.round(px / 400) * 400, Math.round(pz / 400) * 400); discard.center.value.set(px, pz); discard.radius.value = solidRadius(wantData(px, pz, Rw));
 }
 // breakables.js: a prop's look for its debris, and a redraw once it's broken or respawned
-export const propLook = (name) => ({ geo: propGeometry(name), mat: name === 'streetlight_lens' ? LENS_MAT : PROP_MAT });
+export const propLook = (name) => ({ geo: propGeometry(name), mat: name === 'streetlight_lens' ? LENS_MAT : propGeometry(name)?.userData.street ? streetMat() : PROP_MAT });
+export const propsAt = instAt; // where the near / far lists were last picked (traffic.js does its signals by it)
 export function refreshProps() { instDirty = true; instT = 0; }
 export function footprintsNear(x, z, r) {
   const out = [];

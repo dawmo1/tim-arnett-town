@@ -1,6 +1,5 @@
-// The raygun (Uncle Dale's easter egg, src/daleegg.js): its model, its glowing bolt and its zap. Built here in three.js
-// (no GLB): character.js weaponModel('raygun') asks raygunModel() for the source it clones. Original design: a stubby
-// brass-and-teal pistol with a ribbed glass coil, three cooling fins and a flared emitter dish.
+// The raygun (Uncle Dale's easter egg, src/daleegg.js): its glowing bolt and its zap (the gun itself is in weapons.glb:
+// assets/src/weapons/thrown.py).
 // Bolts and impact glows are additive meshes (never lights: a new light recompiles every material). tickRay(dt) moves
 // them; daleegg.js calls it every frame.
 import * as THREE from 'three';
@@ -8,34 +7,6 @@ import { audio, listenerPos } from './sound.js';
 
 let scene = null;
 export function setRayScene(s) { scene = s; }
-
-let src = null;
-// grip at the origin, barrel along +Z (the same frame as the GLB weapons: weaponModel's caller turns it into the hand)
-export function raygunModel() {
-  if (src) return src;
-  const g = new THREE.Group(); g.name = 'w_raygun';
-  const brass = new THREE.MeshStandardMaterial({ color: 0xc9a043, metalness: 0.85, roughness: 0.32 });
-  const teal = new THREE.MeshStandardMaterial({ color: 0x1d6f74, metalness: 0.5, roughness: 0.4 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x23262b, metalness: 0.3, roughness: 0.7 });
-  const glow = new THREE.MeshStandardMaterial({ color: 0x9dff6a, emissive: 0x6cff3a, emissiveIntensity: 2.2, roughness: 0.2, transparent: true, opacity: 0.85 });
-  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
-  const Z = Math.PI / 2;
-  add(new THREE.BoxGeometry(0.032, 0.095, 0.045), dark, 0, -0.035, -0.01, -0.25); // grip
-  add(new THREE.TorusGeometry(0.022, 0.005, 6, 12, Math.PI), dark, 0, -0.005, 0.035, 0, Z, Math.PI); // trigger guard
-  add(new THREE.CylinderGeometry(0.03, 0.034, 0.09, 12), teal, 0, 0.03, 0.03, Z); // body
-  add(new THREE.SphereGeometry(0.034, 12, 8), brass, 0, 0.03, -0.02); // round back end
-  const coil = add(new THREE.CylinderGeometry(0.02, 0.02, 0.07, 10), glow, 0, 0.03, 0.1, Z); coil.name = 'coil'; // glass coil chamber
-  for (let i = 0; i < 4; i++) add(new THREE.TorusGeometry(0.022, 0.004, 5, 12), brass, 0, 0.03, 0.072 + i * 0.019); // ribs round it
-  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + Z; add(new THREE.BoxGeometry(0.004, 0.03, 0.05), brass, Math.cos(a) * 0.036, 0.03 + Math.sin(a) * 0.036, 0.02, 0, 0, a); } // fins
-  add(new THREE.CylinderGeometry(0.012, 0.016, 0.03, 10), brass, 0, 0.03, 0.15, Z); // neck
-  add(new THREE.ConeGeometry(0.03, 0.03, 14, 1, true), brass, 0, 0.03, 0.172, -Z); // flared dish
-  add(new THREE.SphereGeometry(0.009, 8, 6), glow, 0, 0.03, 0.17); // emitter bead
-  const mz = new THREE.Object3D(); mz.name = 'muzzle'; mz.position.set(0, 0.03, 0.19); g.add(mz);
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  g.scale.setScalar(1.25); // (a touch bigger than a pistol: it should read in the hand)
-  src = g;
-  return src;
-}
 
 // ---------- the bolt ----------
 const bolts = [];

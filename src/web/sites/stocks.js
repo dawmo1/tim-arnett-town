@@ -5,6 +5,8 @@
 import { registerSite } from '../registry.js';
 import { h, money, pct, lineChart } from '../dom.js';
 import * as M from '../../market.js';
+import * as AL from '../../stockalerts.js';
+import { STORY } from '../../story/mode.js';
 import { censor } from '../../chatfilter.js';
 
 const MIN = 60000, HOUR = 3600000;
@@ -59,7 +61,7 @@ function tape() {
   const items = [...M.STOCKS, ...M.PENNY].map((s) => { const f = dayChange(s.tk), p = M.price(s.tk); return h('span', h('b', s.tk), ' ' + p.toFixed(M.decimals(p)) + ' ', h('em' + (f >= 0 ? '.up' : '.dn'), (f >= 0 ? '▲' : '▼') + Math.abs(f * 100).toFixed(2) + '%')); });
   return h('div.bx-tape', h('div', items, items.map((n) => n.cloneNode(true))));
 }
-const TABS = [['', 'Markets'], ['portfolio', 'Portfolio'], ['bonds', 'Bonds'], ['news', 'News']];
+const TABS = [['', 'Markets'], ['portfolio', 'Portfolio'], ['bonds', 'Bonds'], ['news', 'News'], ...(STORY ? [] : [['alerts', 'Alerts']])];
 function header(api, tab) {
   const pf = M.portfolio();
   return [
@@ -215,6 +217,7 @@ function stock(el, api, tk) {
         statGrid(s),
         positions(api, s),
         orderPanel(el, api, s)),
+      STORY ? null : alertPanel(api, s),
       h('section.bx-panel.bx-news', h('h2', `${s.short} news`), newsList(api, allNews(72, tk).slice(0, 8)))));
   requestAnimationFrame(draw);
   addEventListener('resize', draw);
@@ -293,6 +296,36 @@ function newsPage(el, api) {
       h('section.bx-panel.bx-news', h('h2', 'Market news · last 2 days'), newsList(api, allNews(48).slice(0, 60)))));
 }
 
+// ---------- Alerts (src/stockalerts.js) ----------
+let alKind = 'above', alKeep = false;
+const toggle = (on, label, f) => h('label.bx-tog', h('input', { type: 'checkbox', ...(on ? { checked: true } : {}), onchange: (e) => f(e.target.checked) }), h('span', label));
+const alertRows = (api, rows, name) => h('ul.bx-alerts', rows.map((x) => h('li',
+  h('div', name ? h('b', { onclick: () => api.go('stocks', x.tk) }, x.tk) : null, ' ' + AL.say(x), h('small', name ? `now ${px(M.price(x.tk))} · ` : null, x.r ? 'every time' : 'once')),
+  h('button.bx-close', { type: 'button', 'aria-label': `Remove the ${x.tk} alert`, onclick: () => { AL.remove(x.i); api.rerender(); } }, 'Remove'))));
+function alertPanel(api, s) {
+  const p = M.price(s.tk), w = AL.watch(s.tk), rows = AL.list(s.tk);
+  const guess = () => (AL.isPrice(alKind) ? (p * (alKind === 'above' ? 1.05 : 0.95)).toFixed(M.decimals(p)) : alKind === 'hour' ? '3' : '10');
+  const val = h('input.bx-qty', { type: 'number', step: 'any', min: '0', value: guess(), inputmode: 'decimal', 'aria-label': 'Price or percentage' }), unit = h('span', AL.isPrice(alKind) ? '$' : '%');
+  const sel = h('select.bx-sel', { 'aria-label': 'Kind of alert', onchange: (e) => { alKind = e.target.value; val.value = guess(); unit.textContent = AL.isPrice(alKind) ? '$' : '%'; } }, Object.entries(AL.KINDS).map(([k, l]) => h('option', { value: k, ...(k === alKind ? { selected: true } : {}) }, l)));
+  const put = (e) => { e.preventDefault(); const bad = AL.add(s.tk, alKind, val.value, alKeep); if (bad) return api.note(bad, true); api.note(`Alert set for ${s.tk}`); document.activeElement?.blur?.(); api.rerender(); };
+  return h('section.bx-panel', h('h2', `${s.tk} alerts`),
+    h('form.bx-order', { onsubmit: put }, sel, unit, val, toggle(alKeep, 'Every time', (on) => { alKeep = on; }), h('button.bx-buy', { type: 'submit' }, 'Set alert')),
+    rows.length ? alertRows(api, rows) : null,
+    h('div.bx-order', toggle(w.n, 'News about it', (on) => AL.setWatch(s.tk, 'n', on)), s.crypto || s.etf ? null : toggle(w.e, 'A reminder before earnings', (on) => AL.setWatch(s.tk, 'e', on))),
+    h('p.bx-fine', 'Alerts pop up on your phone and stay in its Alerts app.'));
+}
+function alertsPage(el, api) {
+  const rows = AL.list().slice().sort((a, b) => a.tk.localeCompare(b.tk)), w = AL.watched();
+  el.append(...header(api, 'alerts'),
+    h('div.bx-body',
+      h('section.bx-panel', h('h2', `Price alerts · ${rows.length} of ${AL.MAX}`), rows.length ? alertRows(api, rows, true) : h('p', 'None yet. Open a stock and set one under its chart.')),
+      h('section.bx-panel', h('h2', 'News and earnings'),
+        toggle(AL.ownNews(), 'News for everything I own', (on) => AL.setOwnNews(on)),
+        w.length ? h('ul.bx-alerts', w.map((tk) => h('li', h('div', h('b', { onclick: () => api.go('stocks', tk) }, tk), ' ' + [AL.watch(tk).n && 'News', AL.watch(tk).e && 'Earnings'].filter(Boolean).join(' and ')),
+          h('button.bx-close', { type: 'button', 'aria-label': `Stop ${tk} news`, onclick: () => { AL.setWatch(tk, 'n', 0); AL.setWatch(tk, 'e', 0); api.rerender(); } }, 'Remove')))) : null),
+      h('p.bx-fine', 'Alerts are kept on this device. If one goes off while you\'re away, you\'re told when you come back (up to 3 days back).')));
+}
+
 registerSite({
   id: 'stocks', adult: 'open a trading account', name: 'BargeX Stock Exchange', url: 'www.bargex.com', color: '#0f2a4a', icon: '📈', group: 'Money and Services',
   side(api) {
@@ -302,11 +335,11 @@ registerSite({
   render(el, api) {
     el.classList.add('bx');
     const a = typeof api.arg === 'string' ? api.arg : '';
-    const v = M.byTk[a] ? stock(el, api, a) : a === 'portfolio' ? portfolioPage(el, api) : a === 'bonds' ? bondsPage(el, api) : a === 'news' ? newsPage(el, api) : market(el, api);
+    const v = M.byTk[a] ? stock(el, api, a) : a === 'portfolio' ? portfolioPage(el, api) : a === 'bonds' ? bondsPage(el, api) : a === 'news' ? newsPage(el, api) : a === 'alerts' && !STORY ? alertsPage(el, api) : market(el, api);
     // new prices every half minute (on a stock's page) or minute: redraw unless you're typing an amount
     const every = M.byTk[a] ? 30000 : 60000;
     let m = Math.floor(M.now() / every);
-    const iv = setInterval(() => { const m2 = Math.floor(M.now() / every); if (m2 !== m && !/INPUT/.test(document.activeElement?.tagName)) { m = m2; api.rerender(); } }, 3000);
+    const iv = setInterval(() => { const m2 = Math.floor(M.now() / every); if (m2 !== m && !/INPUT|SELECT/.test(document.activeElement?.tagName)) { m = m2; api.rerender(); } }, 3000);
     return { dispose: () => { clearInterval(iv); v?.dispose?.(); } };
   },
 });

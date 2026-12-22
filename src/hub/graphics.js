@@ -24,6 +24,10 @@ import * as trailer from '../trailer.js';
 import * as lockdam from '../lockdam.js';
 import * as storms from '../storms.js';
 import * as holidays from '../holidays.js';
+import { precipMeshes } from '../precip.js';
+import { puffMesh, setPuffQuality } from '../puffs.js';
+import { bridgeLightMesh } from '../bridgelights.js';
+import { treeWarm } from '../city/trees.js';
 import { warmMats as arsenalMats } from '../arsenal.js';
 import { warmMats as bankMats } from '../heistbank.js';
 import { warmMats as casinoBackMats } from '../heistcasino.js';
@@ -47,6 +51,7 @@ import { setNamesRenderer } from '../city/names.js';
 import * as act from '../activities/index.js';
 import { ScenePass } from '../ao.js';
 import { loadSurfaces, warmSurf, setDetail } from '../matlib.js';
+import { warmPartMats } from '../partmat.js'; // the guns' and the street props' material
 
 let C; // (from main.js: initGraphics)
 // ---------- renderer & scene ----------
@@ -154,7 +159,7 @@ composer.addPass(drunkPass); // after bloom so the glow warps with the scene; di
 composer.addPass(drugs.drugPass); // the same for drugs (drugs.js); off unless you're high
 composer.addPass(gradedOutputPass()); // tone mapping + sRGB + the colour grade (grade.js)
 // ---------- settings (remembered in this browser only) ----------
-export const settings = { quality: 'auto', sens: 1, volume: 0.9, invertY: false, dynRes: true, compass: true, fps: 'auto', saver: 'auto' };
+export const settings = { quality: 'auto', sens: 1, volume: 0.9, sfxVol: 1, radioVol: 1, musicVol: 1, invertY: false, dynRes: true, compass: true, fps: 'auto', saver: 'auto' };
 // Frame rate limit (Dain 2026-12-10: "absolutely draining my battery"): the game used to draw every frame the screen
 // shows, 120 a second on a 120 Hz laptop. Auto = 60, or 30 on battery (where the browser says); 30 / 60 / Max.
 // The pause menu draws at 20 at most whatever the setting.
@@ -201,7 +206,7 @@ export function applyQuality(q) {
   // size, and marking every receiver then recompiled a hundred programs at once (a long freeze when auto quality stepped)
   if (shadowsWere !== renderer.shadowMap.enabled) scene.traverse((o) => { if (o.material && o.material.needsUpdate !== undefined && o.receiveShadow) o.material.needsUpdate = true; });
   bloom.enabled = q !== 'low';
-  vfx.setVehFxQuality(hq);
+  vfx.setVehFxQuality(hq); setPuffQuality(q);
   bloomScale = q === 'medium' ? 2 / 3 : 1;
   const hp = bloom.materialHighPassFilter, box = bloomScale < 1;
   if (!!hp.defines.BOX4 !== box) { if (box) hp.defines.BOX4 = 1; else delete hp.defines.BOX4; hp.needsUpdate = true; }
@@ -229,6 +234,12 @@ function initSettingsUi() {
   const show = () => { document.getElementById('sensOut').textContent = Number(settings.sens).toFixed(2) + '×'; document.getElementById('volOut').textContent = Math.round(settings.volume * 100) + '%'; };
   sens.addEventListener('input', () => { settings.sens = +sens.value; saveSettings(); show(); });
   vol.addEventListener('input', () => { settings.volume = +vol.value; fx.setVolume(settings.volume); saveSettings(); show(); });
+  // Effects, Radio and Music under it: each its own share of the volume
+  for (const [id, key, bus] of [['sfxSlider', 'sfxVol', 'sfx'], ['radioSlider', 'radioVol', 'radio'], ['musicSlider', 'musicVol', 'music']]) {
+    const e = document.getElementById(id), o = document.getElementById(id + 'Out'); if (!e) continue; // (a stale cached page)
+    const put = () => { o.textContent = Math.round(settings[key] * 100) + '%'; fx.setMix({ [bus]: settings[key] }); };
+    e.value = settings[key]; put(); e.addEventListener('input', () => { settings[key] = +e.value; saveSettings(); put(); });
+  }
   inv.addEventListener('change', () => { settings.invertY = inv.checked; saveSettings(); });
   const dyn = document.getElementById('dynRes');
   if (dyn) { dyn.checked = settings.dynRes !== false; dyn.addEventListener('change', () => { settings.dynRes = dyn.checked; setDynResOn(dyn.checked); saveSettings(); }); }
@@ -279,7 +290,7 @@ export function prewarmShaders() {
   geo4.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4).fill(1), 4));
   // (also the built-on-demand places: the walk-in shops and the casino, the bank's front, hall and vault, the casino's
   // back of house and the Arsenal base: each compiled its materials as you first walked up to it)
-  const built = [...warmSurf(), ...interior.warmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : act.warmMats())];
+  const built = [...warmSurf(), ...warmPartMats(), ...interior.warmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : act.warmMats())];
   // castShadow: the shadow pass's own depth programs (one per side, alpha test, skinning, instancing) come from it too
   const seen = new Set();
   for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats), ...built]) {
@@ -290,6 +301,9 @@ export function prewarmShaders() {
   // the instanced kinds with a colour per copy (shop goods, the casino's ceiling lights): another program each
   const col = new THREE.Color(1, 1, 1);
   for (const m of [...interior.warmInst(), ...shopInst()]) { const im = new THREE.InstancedMesh(geo, m, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, col); im.receiveShadow = true; g.add(im); }
+  for (const m of treeWarm()) g.add(m); // (leaves, the far trees' pictures, shrubs)
+  for (const m of [...precipMeshes(), puffMesh()]) { const w = new THREE.Mesh(m.geometry.clone(), m.material); w.geometry.instanceCount = 1; w.frustumCulled = false; g.add(w); } // (rain, snow, splashes)
+  { const b = bridgeLightMesh(); if (b) { const gg = b.geometry.clone(); gg.setDrawRange(0, 1); const w = new THREE.Points(gg, b.material); w.frustumCulled = false; g.add(w); } } // (the lit bridges)
   // The shadow pass's own programs: three.js draws every caster (and with VSM every receiver) with its own depth
   // material, one program per side (front / back / both), with or without an alpha-tested map, instanced or not. A
   // two-sided car body or an instanced decal made theirs mid-game. One small caster of each kind makes them all here.

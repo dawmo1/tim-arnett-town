@@ -131,19 +131,17 @@ function breakInCrime(v, occ) {
 // ---------- alarms ----------
 const alarms = new Set();
 function startAlarm(v, secs) {
-  v.alarmEnd = now() + secs; v.alarmHonk = 0;
+  v.alarmEnd = now() + secs;
   alarms.add(v);
   ctx.writeVeh(v, true);
 }
 const alarming = (v) => (v.alarmEnd || 0) > now();
-function updateAlarms(dt) {
+function updateAlarms() {
   const t = now();
   for (const v of alarms) {
     if (!(v.alarmEnd > t) || v.exploded || !ctx.vehicles.includes(v)) { alarms.delete(v); v.alarmEnd = 0; if (!v.exploded) ctx.writeVeh(v, true); continue; }
     v.alarmUntil = t + 0.35; // hazards (main.js updateLamps)
-    // GTA-style: honk-honk-honk, a short gap, again
-    v.alarmHonk = (v.alarmHonk || 0) - dt;
-    if (v.alarmHonk <= 0) { v.alarmN = ((v.alarmN || 0) + 1) % 4; v.alarmHonk = v.alarmN === 0 ? 0.75 : 0.42; if (v.alarmN) fx.soundHorn(ctx.distCam(v.x, v.z)); }
+    fx.emit('alarm' + v.id, 'car_alarm', { x: v.x, y: v.y, z: v.z, vol: 0.8, max: 180, rate: fx.hornPitch(v) }); // (each car's own pitch)
   }
 }
 
@@ -241,7 +239,7 @@ function floorIt(v) {
   v.npcLocked = true; v.ag.panicT = 9 + Math.random() * 5; v.ag.blockT = 0; v.ag.yieldT = 0; // panicking drivers run the red (traffic.js)
   fx.soundLatch(ctx.distCam(v.x, v.z), 1);
   fx.soundSqueal(ctx.distCam(v.x, v.z));
-  if (Math.random() < 0.6) fx.soundHorn(ctx.distCam(v.x, v.z));
+  if (Math.random() < 0.6) fx.soundHorn(0, v.x, v.z, false, fx.hornPitch(v));
 }
 // Drivers stopped in traffic watch you: a gun out and running at them, or a gun pointed at them.
 let watchT = 0;

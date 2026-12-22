@@ -1,5 +1,5 @@
 // The weapon wheel (hold Tab / Q, or LB on a controller), rebuilt GTA V style for Phase 10 (WHL-01..03, 2026-12-21):
-//  - eight class slices round a dark hub, each with the picture of the gun you'd get from it (weapon-icons.js), its
+//  - eight class slices round a dark hub, each with the picture of the gun you'd get from it (weaponthumbs.js), its
 //    number key (1-8), a dot per gun you own in it and a star on your favourite
 //  - inside a slice, the mouse wheel or Q / E (whichever didn't open the wheel), [ / ] or the d-pad's left / right step
 //    through its guns; the hub shows the name, the rounds, the fitted gun store parts (gunmods.js) and stat bars
@@ -10,7 +10,7 @@
 // Selecting: move the mouse (pointer locked) or hover (unlocked), the right stick on a controller, arrows step round
 // (the extra cards come after the slices), click / Enter picks, letting go of the wheel key equips. main.js owns the
 // keys, the quick tap (last weapon) and the slow motion while it's up.
-import { ICONS } from './weapon-icons.js';
+import { gunPic } from './weaponthumbs.js';
 import * as drugs from './drugs.js';
 
 // the eight slices, clockwise from the top; the number keys follow this order
@@ -100,7 +100,7 @@ export function createWheel(ctx) { // ctx: { weapons, current(), owned(i), ammo(
   function sliceHtml(s) {
     const w = ctx.weapons[s.i], dots = s.own.length > 1 ? `<span class="d">${s.own.map((i) => `<i class="${i === s.i ? 'on' : ''}"></i>`).join('')}</span>` : '';
     const star = favOf(s.s) >= 0 && favOf(s.s) === s.i ? '<b class="fav">★</b>' : '';
-    return `<span class="num">${s.s + 1}</span>${star}<span class="r">${s.r}</span>${s.none ? '' : SVG(ICONS[w.name] || '')}<span class="n">${s.none ? '' : ammoText(s.i)}</span>${dots}`;
+    return `<span class="num">${s.s + 1}</span>${star}<span class="r">${s.r}</span>${s.none ? '' : gunPic(w.name, ctx.code?.(s.i) || 0)}<span class="n">${s.none ? '' : ammoText(s.i)}</span>${dots}`;
   }
   function extraHtml(s) {
     if (s.k === 'stash') { const n = drugs.held(); return `${SVG(XICONS.stash)}<span class="r">Stash</span><span class="n">${n ? '×' + n : ''}</span>`; }

@@ -13,7 +13,7 @@ export const LAYER = Object.fromEntries(SURF.map((s, i) => [s[0], i]));
 const N = SURF.length;
 const one = (r, g, b) => { const d = new Uint8Array(N * 4); for (let i = 0; i < N; i++) d.set([r, g, b, 255], i * 4); const t = new THREE.DataArrayTexture(d, 1, 1, N); t.needsUpdate = true; return t; };
 // (one grey texel a layer until the sheets arrive; the uniforms are shared by every surface material)
-const U = {
+export const U = {
   sfCol: { value: one(128, 128, 128) }, sfNr: { value: one(128, 128, 170) },
   sfTab: { value: SURF.map((s) => new THREE.Vector4(...s[3], s[1])) }, sfMetal: { value: SURF.map((s) => s[2]) },
 };

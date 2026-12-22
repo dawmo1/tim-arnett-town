@@ -272,7 +272,7 @@ async function fits(s, tileB) {
 // the first spot near (px, pz) whose lot fits; no spot -> no store (there are plenty)
 async function place(store, px, pz, tileB, far = false) {
   for (const f of spots(px, pz, far)) {
-    const s = { ...store, ...f, cooldown: 0, progress: 0 };
+    const s = { ...store, ...f, rk: [px, pz], cooldown: 0, progress: 0 }; // (rk: the real place, robbery.js's shared cool-downs go by it)
     [s.w, s.d] = WALK_IN[s.kind];
     s.cx = s.x + Math.sin(s.face) * (2 + s.d / 2); s.cz = s.z + Math.cos(s.face) * (2 + s.d / 2);
     if (await fits(s, tileB)) { stores.push(s); return; }

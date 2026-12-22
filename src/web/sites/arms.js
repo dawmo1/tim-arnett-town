@@ -48,17 +48,17 @@ registerSite({
           if (it.pic) { // the gun itself (weaponthumbs.js)
             const pic = h('div', 'cw-armsPic'), img = document.createElement('img'); img.alt = ''; pic.append(img);
             const show = (url) => { if (url) { img.src = url; pic.classList.add('on'); } };
-            show(weaponThumb(it.pic, show)); card.append(pic);
+            show(weaponThumb(it.pic, show, it.picCode || 0)); card.append(pic);
           }
           card.append(h('div', 'cw-name', esc(it.label)), h('div', 'cw-where', esc(it.sub || '')), b);
           g.append(card);
         }
       }
     }
-    function pic(model) {
+    function pic(model, code = 0) {
       const p = h('div', 'cw-armsPic'), img = document.createElement('img'); img.alt = ''; p.append(img);
       const show = (url) => { if (url) { img.src = url; p.classList.add('on'); } };
-      show(weaponThumb(model, show)); return p;
+      show(weaponThumb(model, show, code)); return p;
     }
     function workshop(gm) {
       const back = h('button', 'cw-btn', work === -1 ? '‹ Back to the shop' : '‹ All your guns');
@@ -70,13 +70,13 @@ registerSite({
         for (const it of gm.guns()) {
           const card = h('div', 'cw-item'), b = h('button', 'cw-btn main', 'Customize');
           b.addEventListener('click', () => { work = it.i; draw(); });
-          card.append(pic(it.pic), h('div', 'cw-name', esc(it.name)), h('div', 'cw-where', esc(it.desc)), b); g.append(card);
+          card.append(pic(it.pic, it.code), h('div', 'cw-name', esc(it.name)), h('div', 'cw-where', esc(it.desc)), b); g.append(card);
         }
         return;
       }
       const gun = gm.guns().find((x) => x.i === work);
       if (!gun) { work = -1; draw(); return; }
-      const head = h('div', 'cw-item cw-armsWs'); head.append(pic(gun.pic), h('div', 'cw-name', esc(gun.name)), h('div', 'cw-where', esc(gun.desc)));
+      const head = h('div', 'cw-item cw-armsWs'); head.append(pic(gun.pic, gun.code), h('div', 'cw-name', esc(gun.name)), h('div', 'cw-where', esc(gun.desc)));
       body.append(head);
       for (const c of gm.cats(work)) {
         body.append(h('h4', 'cw-h', esc(c.name)));
@@ -90,6 +90,7 @@ registerSite({
             if (!gm.take(work, c.k, o.j)) { api.note('That doesn\'t fit this gun'); return; }
             fx.soundCash?.(); api.note(o.state === 'buy' ? 'Bought and fitted' : 'Fitted'); draw();
           });
+          if (c.k !== 'amo' && c.k !== 'trc') card.append(pic(gun.pic, gm.look(work, c.k, o.j))); // (your gun with it on)
           card.append(h('div', 'cw-name', esc(o.n)), h('div', 'cw-where', esc(o.d)), b); g.append(card);
         }
       }

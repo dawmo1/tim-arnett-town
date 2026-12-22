@@ -130,6 +130,24 @@ export function updateSoundscape(src) {
     if (now - bargeHorn > 70 && Math.random() < 0.002) { bargeHorn = now; snd.play('ship_horn', 0.8, { x: b.x, z: b.z, max: 1500, delay: true }); }
   }
 }
+// ---------- other people's feet (review AUD-08) ----------
+// feet: [{ list, y? }] of anyone with a character (ch.walk = the walk cycle's phase: a foot comes down every half turn).
+// Only the four nearest within 20 m are heard, so a busy sidewalk doesn't turn into a drum roll.
+const stepPh = new WeakMap(), steppers = [];
+export function updateFeet(lists, kindAt) {
+  const a = snd.audio(); if (!a.ac) return;
+  const L = snd.listenerPos(); steppers.length = 0;
+  for (const list of lists) for (const w of list) {
+    const ch = w.ch; if (!ch || w.dead || !ch.g.visible) continue;
+    const dx = w.x - L.x, dz = w.z - L.z, dd = dx * dx + dz * dz; if (dd > 400) continue;
+    const ph = Math.floor((ch.walk || 0) / Math.PI), was = stepPh.get(ch); stepPh.set(ch, ph);
+    if (was === undefined || was === ph) continue;
+    steppers.push({ w, dd });
+  }
+  if (!steppers.length) return;
+  steppers.sort((p, q) => p.dd - q.dd);
+  for (let i = 0; i < Math.min(4, steppers.length); i++) { const { w } = steppers[i], sp = Math.hypot(w.vx || 0, w.vz || 0) || w.speed || w.sp || 1.4; snd.footstepAt(kindAt(w), w.x, w.z, sp > 4 ? 1.35 : sp > 2.4 ? 1.1 : 0.75, w.y || undefined); }
+}
 // a door swinging open or shutting, on any car near you
 function doorSound(v, d2) {
   const o = v.doorOpen ? 1 : 0, was = doors.get(v);

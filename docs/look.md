@@ -47,3 +47,6 @@ It finds: `flicker` (two surfaces in one plane), `double`, `floating` (touches n
 - Something meant to be that way (a hovering light beam) gets `userData.look = 'ok'`.
 - A new kind of room gets a line in look-check.cjs, so it's checked too.
 - Lay thin things (rugs, labels, paint) at least 5 mm off what's under them.
+
+## City surfaces (11.f)
+All ambientCG, CC0: Bricks053, 054, 059, 085, 093, 101, 102; PaintedBricks003; PaintedPlaster017; Concrete036, 047A; Gravel040, 041; Grass004; Ground037, 103; ScatteredLeaves009; Rocks007; Asphalt026C, 031.

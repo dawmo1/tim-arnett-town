@@ -1,7 +1,7 @@
 // Vehicle effects (2026-12-08 overhaul): skid marks that follow the tyres and fade away, tyre smoke off burnouts and
 // drifts, dust off grass, dirt and sand, spray off wet roads, exhaust puffs, a boat's bow spray and wake.
-// Two draw calls for all of it: one ribbon mesh for every skid mark (a ring buffer of quads, each with its birth
-// time; the shader fades them), one instanced billboard mesh for every puff (soft round sprites, CPU-moved).
+// Skid marks are one ribbon mesh (a ring buffer of quads, each with its birth time; the shader fades them); the puffs go
+// into the game's one particle draw (puffs.js).
 // Quality setting: low keeps fewer marks and spawns fewer, shorter-lived puffs.
 // vehicleFx(v, dt, near) runs per drawn vehicle (yours, other players', police and freed traffic: whatever its
 // state says: v.slip, v.spin, v.surf, v.burnout, plus the network's v.netSlide for other players' cars).
@@ -9,10 +9,11 @@ import * as THREE from 'three';
 import { WATER_Y, classAt, C } from './world.js';
 import { spec } from './handling.js';
 import { sky } from './daynight.js';
+import { emit, puffRoom, puffCount, PIC } from './puffs.js';
 
 let scene = null, quality = 'medium', t0 = performance.now();
 const now = () => (performance.now() - t0) / 1000;
-const Q = { low: { marks: 700, puffs: 160, rate: 0.45, life: 0.7 }, medium: { marks: 1400, puffs: 340, rate: 0.75, life: 0.9 }, high: { marks: 2200, puffs: 520, rate: 1, life: 1 } };
+const Q = { low: { marks: 700, rate: 0.45, life: 0.7 }, medium: { marks: 1400, rate: 0.75, life: 0.9 }, high: { marks: 2200, rate: 1, life: 1 } };
 
 // ---------- skid marks ----------
 const MARK_FADE = [25, 55]; // fully dark for 25 s, gone by 55 s
@@ -62,8 +63,7 @@ export function skidMark(key, x, y, z, w = 0.24, k = 1) {
   L.x = x; L.y = y; L.z = z; L.t = t; L.k = k;
 }
 
-// ---------- puffs: smoke, dust, spray, exhaust ----------
-const PF = { mesh: null, n: 520, list: [], free: [], alpha: null, col: null, m: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(), p: new THREE.Vector3() };
+// ---------- puffs: smoke, dust, spray, exhaust (drawn by puffs.js) ----------
 const KIND = {
   //        colour             alpha life grow  rise drag  gravity
   smoke:   [[0.84, 0.84, 0.86], 0.32, 1.6, 0.8, 0.35, 1.6, 0],
@@ -83,43 +83,14 @@ const KIND = {
   flame:   [[1.0, 0.55, 0.16], 0.85, 0.12, 2.2, 0.4, 6, 0, 1],
   fire:    [[1.0, 0.45, 0.1], 0.6, 0.45, 0.6, 1.6, 1.5, 0, 1],
 };
-function initPuffs() {
-  const geo = new THREE.PlaneGeometry(1, 1);
-  const mat = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uLight: { value: 1 } }]),
-    vertexShader: `attribute float aAlpha; attribute vec3 aCol; varying float vA; varying vec2 vUv; varying vec3 vCol;
-      #include <common>
-      #include <fog_pars_vertex>
-      void main() { vA = aAlpha; vUv = uv; vCol = aCol;
-        vec3 c = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; float s = length(instanceMatrix[0].xyz);
-        vec4 mvPosition = viewMatrix * vec4(c, 1.0); mvPosition.xy += position.xy * s; gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: `uniform float uLight; varying float vA; varying vec2 vUv; varying vec3 vCol;
-      #include <common>
-      #include <fog_pars_fragment>
-      void main() { vec2 d = vUv - 0.5; float r = dot(d, d) * 4.0; float a = vA * (1.0 - r) * (1.0 - r); if (a < 0.01) discard;
-        gl_FragColor = vec4(vCol * uLight * (0.85 + 0.3 * (0.5 - d.y)), a);
-        #include <fog_fragment>
-      }`,
-    transparent: true, depthWrite: false, fog: true,
-  });
-  const mesh = new THREE.InstancedMesh(geo, mat, PF.n);
-  PF.alpha = new THREE.InstancedBufferAttribute(new Float32Array(PF.n), 1).setUsage(THREE.DynamicDrawUsage);
-  PF.col = new THREE.InstancedBufferAttribute(new Float32Array(PF.n * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  geo.setAttribute('aAlpha', PF.alpha); geo.setAttribute('aCol', PF.col);
-  mesh.count = 1; mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.name = 'vehpuffs';
-  PF.mesh = mesh; scene.add(mesh);
-}
+const HEAT = new Set(['flame', 'fire']), WET = new Set(['spray', 'water', 'foam']);
 // one puff of `kind` at (x, y, z) moving (vx, vy, vz), starting `size` m across
 export function puff(kind, x, y, z, vx = 0, vy = 0, vz = 0, size = 0.6, col = null) {
-  if (!PF.mesh) return;
-  const Qq = Q[quality];
-  if (PF.list.length >= Qq.puffs) return;
-  const K = KIND[kind] || KIND.smoke;
-  PF.list.push({ K, x, y, z, vx, vy: vy + K[4], vz, s: size, life: K[2] * Qq.life * (0.8 + Math.random() * 0.4), age: 0, col });
+  if (puffRoom() < 40) return;
+  const K = KIND[kind] || KIND.smoke, hot = HEAT.has(kind), foam = kind === 'foam', life = K[2] * Q[quality].life * (0.8 + Math.random() * 0.4);
+  emit({ x, y, z, vx, vy: vy + K[4], vz, size: size * (hot ? 1.5 : 1.35), grow: K[3] * 1.5, life: foam ? life * 1.5 : life, col: hot ? [0.05, 0.05, 0.05] : col || K[0], a: hot ? 0.1 : Math.min(1, K[1] * 1.5), heat: hot ? 1.05 : 0, cool: life * 1.3,
+    pic: hot ? (kind === 'flame' ? PIC.flash : PIC.flame) : WET.has(kind) ? PIC.mist : K[1] < 0.2 ? PIC.wisp : Math.random() * 3 | 0, rot: kind === 'fire' ? (Math.random() - 0.5) * 0.5 : undefined, flat: foam, drag: K[5], g: K[6], spin: hot ? 0 : (Math.random() - 0.5) * 1.6, windy: WET.has(kind) ? 0 : 1, in: 8 });
 }
-const wind = { x: 0.4, z: 0.25 };
 // a tyre smoke mod (v.mods.smoke, a colour): cached per car as an [r, g, b] array
 function smokeCol(v) {
   const c = v.mods?.smoke;
@@ -127,41 +98,15 @@ function smokeCol(v) {
   if (v._smk?.[0] !== c) v._smk = [c, [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255]];
   return v._smk[1];
 }
-function stepPuffs(dt) {
-  const L = PF.list, M = PF.mesh, light = 0.3 + 0.7 * (1 - sky.night * 0.85) * (1 - 0.25 * (sky.cloud || 0));
-  let n = 0;
-  for (let i = L.length - 1; i >= 0; i--) {
-    const p = L[i];
-    p.age += dt;
-    if (p.age >= p.life) { L[i] = L[L.length - 1]; L.pop(); continue; }
-    const K = p.K, dr = Math.exp(-K[5] * dt);
-    p.vx = (p.vx - wind.x) * dr + wind.x; p.vz = (p.vz - wind.z) * dr + wind.z; p.vy = p.vy * dr - K[6] * dt;
-    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.s += K[3] * dt * (1 - p.age / p.life * 0.5);
-  }
-  for (const p of L) {
-    if (n >= PF.n) break;
-    const k = p.age / p.life, K = p.K, a = K[1] * Math.min(1, p.age * 8) * (1 - k) * (1 - k * 0.4);
-    PF.s.setScalar(p.s); PF.p.set(p.x, p.y, p.z); PF.m.compose(PF.p, PF.q, PF.s);
-    M.setMatrixAt(n, PF.m); PF.alpha.array[n] = a; PF.col.array.set(p.col || K[0], n * 3);
-    if (K[7]) { const c = n * 3, f = 1 / light; PF.col.array[c] *= f; PF.col.array[c + 1] *= f; PF.col.array[c + 2] *= f; } // (self-lit)
-    n++;
-  }
-  if (!n) { PF.alpha.array[0] = 0; n = 1; } // (always one, invisible: the shader is compiled at load, not at the first burnout)
-  M.count = n;
-  if (n) { M.instanceMatrix.needsUpdate = true; PF.alpha.needsUpdate = true; PF.col.needsUpdate = true; }
-  M.material.uniforms.uLight.value = light;
-}
-
-export function initVehFx(s) { scene = s; initMarks(); initPuffs(); }
+export function initVehFx(s) { scene = s; initMarks(); }
 export function setVehFxQuality(q) { if (Q[q]) quality = q; }
 export function updateVehFx(dt) {
   if (!SK.mesh) return;
   SK.mesh.material.uniforms.uTime.value = now();
   if (SK.dirty) { const g = SK.mesh.geometry; g.attributes.position.needsUpdate = true; g.attributes.born.needsUpdate = true; g.attributes.kk.needsUpdate = true; SK.dirty = false; }
-  stepPuffs(Math.min(dt, 0.1));
 }
-export const vehFxMaterials = () => [SK.mesh?.material, PF.mesh?.material].filter(Boolean);
-export const vehFxStats = () => ({ marks: SK.i, puffs: PF.list.length, quality });
+export const vehFxMaterials = () => [SK.mesh?.material].filter(Boolean);
+export const vehFxStats = () => ({ marks: SK.i, puffs: puffCount(), quality });
 
 // ---------- what one vehicle throws off this frame ----------
 // v: the vehicle. Its state (from handling.js on the driver's computer, or the network bits on everyone else's):
