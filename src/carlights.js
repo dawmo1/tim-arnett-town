@@ -147,6 +147,7 @@ export function setLightQuality(qq, slotsQ = qq) {
 export function lampsOf(v) {
   const ud = v.mesh.userData;
   if (ud.lamps) return ud.lamps;
+  if (v.T.plane) return (ud.lamps = planeLamps(v));
   const T = v.T, fz = T.len / 2 + 0.04, y = T.bike ? 0.95 : T.cabbed || T.truck || T.bus ? 0.78 : 0.3 + T.hgt * 0.32;
   const xs = T.bike ? [0] : [T.wid / 2 - 0.32, -T.wid / 2 + 0.32];
   const L = { head: xs.map((x) => [x, y, fz]), tail: xs.map((x) => [x, y + 0.02, -fz]), bar: null, size: T.bike ? 0.9 : 1.25 };
@@ -155,6 +156,22 @@ export function lampsOf(v) {
   return L;
 }
 
+// Propeller planes and airliners have no lamps of their own in the model files: a landing light in each wing's leading
+// edge, red and green at the wingtips, white at the tail, a beacon on the fin, found on the model once per type (they used to hang in the air
+// where a car's lamps would be).
+const planeL = new Map();
+function planeLamps(v) {
+  const body = v.mesh.userData.body, T = v.T; let L = planeL.get(T.name); if (L) return L;
+  const inv = new THREE.Matrix4(), V = new THREE.Vector3(), P = []; body.updateWorldMatrix(true, true); inv.copy(body.matrixWorld).invert();
+  body.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || !o.geometry?.attributes.position || /prop/i.test(o.name + (o.parent?.name || ''))) return; const a = o.geometry.attributes.position; m4.multiplyMatrices(inv, o.matrixWorld); for (let i = 0; i < a.count; i++) { V.fromBufferAttribute(a, i).applyMatrix4(m4); P.push([V.x, V.y, V.z]); } });
+  let hx = 0, back = P[0] || [0, 1, -T.len / 2], top = back; for (const q of P) { hx = Math.max(hx, Math.abs(q[0])); if (q[2] < back[2]) back = q; if (q[1] > top[1]) top = q; }
+  // the front-most point of the wing about x = at (the wing's own height, not the wheels under it)
+  const tip = P.filter((q) => q[0] > hx - 0.25), ty = tip.reduce((a, q) => a + q[1], 0) / (tip.length || 1), tz = tip.reduce((a, q) => Math.max(a, q[2]), -99);
+  const at = hx * 0.45; let edge = null, da = 1e9; for (const q of P) { const d = Math.abs(q[0] - at) - q[2] * 0.6 + Math.abs(q[1] - ty) * 2; if (d < da) { da = d; edge = q; } }
+  edge ||= [1, 1, T.len / 2];
+  L = { head: [[edge[0], edge[1], edge[2] + 0.03, 0.09, 0.07], [-edge[0], edge[1], edge[2] + 0.03, 0.09, 0.07]], tail: [], bar: null, size: 1, nav: [[hx, ty, tz - 0.1, 1, 0.06, 0.04], [-hx, ty, tz - 0.1, 0.08, 1, 0.2], [0, back[1], back[2] - 0.03, 0.9, 0.9, 0.85]], beacon: [[top[0], top[1] + 0.05, top[2]]], strobe: [[hx, ty, tz - 0.4], [-hx, ty, tz - 0.4]] };
+  if (P.length) planeL.set(T.name, L); return L;
+}
 let np = 0, ns = 0;
 // where the lamps sit: on the body, which pitches and rolls on its own inside the vehicle's group (climbing and banking
 // aircraft, a car on a hill or leaning on its springs)
