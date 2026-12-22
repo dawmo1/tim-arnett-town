@@ -5151,7 +5151,7 @@ fur.setPlaces(() => property.owned());
 modshop.initModshop(scene, { open: (v, o) => bodyShop(v, o), lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
   seat: (v, dt) => shopSeat(v, dt), camYaw: (h) => { camYaw = h; }, outside: (o) => { me.outside = o; }, myCar: () => (me.seat ? null : me.veh),
   place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; me.ch.g.position.set(x, y, z); }, uid: () => net.uid,
-  clear: (x, z, h, T, ign) => clearAmbient(x, z, h, T, ign) });
+  clear: (x, z, h, T, ign) => clearAmbient(x, z, h, T, ign), body: () => me.ch.g });
 // Unoccupied townspeople's cars (our own traffic, parked cars) in a box are taken away, for a car about to appear there
 // behind a fade (the mod shop drive-out). Players' cars and other players' traffic are left alone.
 function clearAmbient(x, z, h, T, ign) {
@@ -5164,7 +5164,7 @@ function clearAmbient(x, z, h, T, ign) {
 // your house and garage doors' cut-scenes (propcut.js)
 propcut.initPropcut(scene, { lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
   pose: (x, y, z, h, speed, dt) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = 0; me.vx = me.vz = 0; me.moveSpeed = speed; me.netPose = 0; me.netK = 0; myAct = null; me.ch.g.visible = true; me.ch.g.position.set(x, y, z); me.ch.g.rotation.set(0, h, 0); animateCharacter(me.ch, dt, { speed, weapon: 'none', wmodel: null }); },
-  seat: (v, dt) => shopSeat(v, dt), myCar: () => (me.seat ? null : me.veh),
+  seat: (v, dt) => shopSeat(v, dt), myCar: () => (me.seat ? null : me.veh), body: () => me.ch.g, clear: (x, z, h, T, ign) => clearAmbient(x, z, h, T, ign),
   place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; me.ch.g.position.set(x, y, z); },
   done: (h) => { camYaw = h; camPitch = 0.12; resetCamDist(); me.moveSpeed = 0; },
   inside: (p, part, guest) => enterHome(p, part, -1, true, guest),
@@ -5173,7 +5173,7 @@ propcut.initPropcut(scene, { lock: () => { keys.clear(); mouseDown = false; aimi
     const slot = garage.storeCar(v, p.id);
     if (slot < 0) { ui.flashPrompt('You own as many cars as you can keep'); return false; }
     enterHome(p, part, part === 'garage' ? slot : -1, true); // (garage.storeCar took the car off the street)
-    ui.flashPrompt(`${v.T.name} stored in your garage`);
+    ui.flashPrompt(`${v.T.name} stored in your ${property.isHangar(p) ? 'hangar' : 'garage'}`);
     return true;
   } });
 initDealers({ scene, openShop, me: () => me, cam: () => camView(), dropCash, feed: (t) => ui.addFeed(t), prompt: (t) => ui.flashPrompt(t), sound: (k) => (k === 'cash' ? fx.soundCash() : fx.soundClick()),

@@ -74,6 +74,18 @@ export function drawWalls(B, d, k, w, baseY, top, hf, lite) {
     const L = s1 - s0, nF = Math.max(1, Math.min(60, Math.round((H0 - q.cap * (d.house ? 0 : 1)) / q.storey))), sh = Math.min(6.3, (H0 - (d.house ? 0 : Math.min(q.cap, H0 * 0.2))) / nF), nb = grid(L, q.pitch);
     const none = q.win === 'none' || L < 1.5 || sh < 2.1; strip(B, W, s0, s1, ylo, y0 + H0, q.tint, none ? at(q.surf, 0, q.seed, fl, 1, 1) : at(q.surf, ST[q.win], q.seed, q.trim + fl, L / nb, sh, nF, nb), y0);
   };
+  // rows of windows along a wall with doors planned in it (tile.js ownDoors): full rows between them, plain wall round
+  // each door, and the windows carry on over it from the next storey up
+  const cutRows = (W, L, q) => {
+    const nF = Math.max(1, Math.min(60, Math.round((H - q.cap * (d.house ? 0 : 1)) / q.storey))), sh = Math.min(6.3, (H - (d.house ? 0 : Math.min(q.cap, H * 0.2))) / nF); let s = 0;
+    for (const c of [...W.cuts].sort((a, b) => a.a - b.a)) {
+      const a = Math.max(s, c.a), b = Math.min(L, c.b), up = Math.min(nF, Math.ceil((c.h - 0.4) / sh)); if (a - s > 0.02) rows(W, s, a, baseY, H, q, 0, yb);
+      if (q.win === 'none' || q.win === 'high' || q.win === 'church' || up >= nF) strip(B, W, a, b, yb, top, q.tint, blank(q), baseY);
+      else { strip(B, W, a, b, yb, baseY + up * sh, q.tint, blank(q), baseY); const l = b - a, nb = grid(l, q.pitch); strip(B, W, a, b, baseY + up * sh, top, q.tint, at(q.surf, ST[q.win], q.seed, q.trim, l / nb, sh, nF - up, nb), baseY + up * sh); }
+      s = Math.max(s, b);
+    }
+    if (L - s > 0.02) rows(W, s, L, baseY, H, q, 0, yb);
+  };
   w.forEach((W, i) => {
     const L = W.L; if (!L) return;
     if (d.house) {
@@ -85,13 +97,19 @@ export function drawWalls(B, d, k, w, baseY, top, hf, lite) {
         const cuts = [[hf.dS - 0.85, hf.dS + 0.85]]; if (hf.gS >= 0) cuts.push([hf.gS - hf.gw / 2 - 0.25, hf.gS + hf.gw / 2 + 0.25]); cuts.sort((a, b) => a[0] - b[0]);
         let s = 0; for (const [a, b] of cuts) { const e = Math.max(s, a), c = Math.min(L, b); row(s, e, 0, 1, d.style === 'ranch' && e - s > 3.2 && e - s < 9.9 ? 'picture' : q.win, s === 0 ? cl : 0); row(e, c, 0, 1, null, e === 0 ? cl : 0); s = Math.max(s, c); }
         row(s, L, 0, 1, q.win, cr); if (nF > 1) row(0, L, 1, nF, q.win, cl + cr);
-      } else row(0, L, 0, nF, W.party ? null : q.win, cl + cr);
+      } else if (W.cuts) { let s = 0; for (const c of [...W.cuts].sort((a, b) => a.a - b.a)) { row(s, c.a, 0, 1, q.win, s === 0 ? cl : 0); row(c.a, c.b, 0, 1, null, 0); s = c.b; } row(s, L, 0, 1, q.win, cr); if (nF > 1) row(0, L, 1, nF, q.win, cl + cr); }
+      else row(0, L, 0, nF, W.party ? null : q.win, cl + cr);
       return;
     }
     if (d.store && W.street && L > 3) {
       const n = Math.max(1, Math.round(L / 6)), bay = L / n, over = H - 4.2; let a = 0;
       while (a < n) {
-        const m = d.whole ? n : Math.min(n - a, 1 + Math.floor(hash(d.seed + i * 17 + a * 5 + 171) * 2.4)), s0 = a * bay, s1 = (a + m) * bay, first = a === 0 || a + m >= n, q = first || d.whole ? k : look(d, d.seed + i * 37 + a * 11 + 200), sd = d.seed + i * 37 + a * 11;
+        if ((W.cuts || []).some((c) => (a + 0.5) * bay > c.a && (a + 0.5) * bay < c.b)) { // (a bay with a home's street door or a garage door in it: plain wall below, its windows above)
+          const s0 = a * bay, s1 = s0 + bay; strip(B, W, s0, s1, yb, baseY + 4.2, k.tint, blank(k), baseY); if (over > 0.05) { if (over < 2.4) strip(B, W, s0, s1, baseY + 4.2, top, k.tint, blank(k), baseY); else rows(W, s0, s1, baseY + 4.2, over, k); }
+          if (!lite) cornice(B, W, s0, s1, top, d.whole ? 0.55 : 0.5, k, d.seed + i * 37 + a * 11, d.old && k.old !== 'late'); a++; continue;
+        }
+        const stop = (W.cuts || []).map((c) => Math.floor((c.a + c.b) / 2 / bay)).filter((c) => c > a).sort((p, q) => p - q)[0] ?? n;
+        const m = d.whole ? stop - a : Math.min(stop - a, 1 + Math.floor(hash(d.seed + i * 17 + a * 5 + 171) * 2.4)), s0 = a * bay, s1 = (a + m) * bay, first = a === 0 || a + m >= n, q = first || d.whole ? k : look(d, d.seed + i * 37 + a * 11 + 200), sd = d.seed + i * 37 + a * 11;
         const shop = at(q.surf, ST.shop, hash(sd + 172), q.trim, bay, 4.2, 1, m); strip(B, W, s0, s1, yb, baseY + 4.2, q.tint, shop, baseY);
         if (over > 0.05) { if (over < 2.4) strip(B, W, s0, s1, baseY + 4.2, top, q.tint, blank(q), baseY); else rows(W, s0, s1, baseY + 4.2, over, q); }
         for (let j = 0; j < m; j++) bays.push({ wall: i, s0: s0 + j * bay, bay });
@@ -105,6 +123,7 @@ export function drawWalls(B, d, k, w, baseY, top, hf, lite) {
     }
     if (W.party) { strip(B, W, 0, L, yb, top, k.tint, blank(k), baseY); return; }
     const q = d.store || (d.old && !W.street && k.win !== 'loft' && k.win !== 'ramp') ? { ...k, win: d.old ? 'back' : 'none', pitch: 3.9, storey: 3.6 } : k;
+    if (W.cuts && q.win !== 'high') { cutRows(W, L, q.win === 'church' ? { ...q, win: 'none', storey: 4 } : q); return; }
     if (q.win === 'high') { // sheds and plants: a strip of windows up under the eaves
       if (H < 4) strip(B, W, 0, L, yb, top, q.tint, blank(q), baseY); else { const nb = grid(L, 6), sh = Math.min(6.3, H); strip(B, W, 0, L, top - sh, top, q.tint, at(q.surf, hash(q.seed * 99 + i) < 0.6 ? ST.high : 0, q.seed, q.trim, L / nb, sh, 1, nb), top - sh); strip(B, W, 0, L, yb, top - sh, q.tint, blank(q), top - sh); }
       return;

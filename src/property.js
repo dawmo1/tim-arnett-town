@@ -255,27 +255,35 @@ function makeFront(p) {
   const at = (s, y, o) => new THREE.Vector3(w.ax + w.ux * s + w.nx * o, gy + y, w.az + w.uz * s + w.nz * o);
   const yaw = Math.atan2(w.nx, w.nz);
   const box = (sw, sh, sd, mat, s, y, o) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd), mat); m.position.copy(at(s, y, o)); m.rotation.y = yaw; g.add(m); return m; };
-  // sliding panels (alternate ones a little proud, like stacked leaves), corrugated
-  const nP = Math.max(3, Math.round(DW / 5)), pw = DW / nP;
-  for (let i = 0; i < nP; i++) {
+  // a bi-fold door, like small airfields have: two leaves of corrugated panels hinged across the middle that fold up and
+  // out under the header (Dain 2026-12-22: "an animation for planes or vehicles coming out of hangars, and entering
+  // hangars"; propcut.js opens it). lo / hi: the bottom and top leaf, each hung from its own top edge.
+  const nP = Math.max(3, Math.round(DW / 5)), pw = DW / nP, HH = DH / 2, yw = DH / 2;
+  const hi = new THREE.Group(), lo = new THREE.Group(); hi.position.copy(at(mid, DH, 0.1)); hi.rotation.order = 'YXZ'; hi.rotation.y = yaw; g.add(hi); lo.position.y = -HH; hi.add(lo);
+  const part = (par, sw, sh, sd, mat, sx, y, o) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd), mat); m.position.set(sx, y - (par === hi ? DH : yw), o - 0.1); par.add(m); return m; };
+  for (let i = 0; i < nP; i++) for (const [par, y0] of [[lo, 0], [hi, yw]]) {
     const mat = new THREE.MeshStandardMaterial({ map: M.corr.clone(), roughness: 0.55, metalness: 0.35 });
-    mat.map.repeat.set(pw / 1.2, DH / 4); mat.map.needsUpdate = true;
-    box(pw - 0.04, DH, 0.12, mat, mid - DW / 2 + pw * (i + 0.5), DH / 2, 0.08 + (i % 2) * 0.1);
+    mat.map.repeat.set(pw / 1.2, HH / 4); mat.map.needsUpdate = true;
+    part(par, pw - 0.04, HH - 0.02, 0.12, mat, -DW / 2 + pw * (i + 0.5), y0 + HH / 2, 0.1 + (i % 2) * 0.04);
   }
-  box(DW, 0.5, 0.06, M.band, mid, DH * 0.62, 0.3); // a painted band with a row of windows
-  for (let i = 0; i < nP; i++) box(pw * 0.55, 0.55, 0.06, M.win, mid - DW / 2 + pw * (i + 0.5), DH * 0.78, 0.26);
-  // the frame: two posts, a header beam, a track
+  part(hi, DW, 0.5, 0.06, M.band, 0, DH * 0.62, 0.2); // a painted band with a row of windows
+  for (let i = 0; i < nP; i++) part(hi, pw * 0.55, 0.55, 0.06, M.win, -DW / 2 + pw * (i + 0.5), DH * 0.78, 0.2);
+  part(lo, DW, 0.16, 0.1, M.frame, 0, HH - 0.1, 0.2); part(lo, DW, 0.12, 0.14, M.frame, 0, 0.07, 0.16);
+  // the frame: two posts, a header beam, a threshold flush with the apron
   box(0.5, DH + 0.6, 0.45, M.frame, mid - DW / 2 - 0.25, (DH + 0.6) / 2, 0.22);
   box(0.5, DH + 0.6, 0.45, M.frame, mid + DW / 2 + 0.25, (DH + 0.6) / 2, 0.22);
   box(DW + 1, 0.6, 0.5, M.frame, mid, DH + 0.3, 0.25);
-  box(DW + 1, 0.12, 0.3, M.frame, mid, 0.06, 0.3);
-  // the walk-in door where the marker is: in a door panel if it falls on the doors, else in the wall
-  const ws = Math.max(0.8, Math.min(w.L - 0.8, w.t)), onDoors = Math.abs(ws - mid) < DW / 2 - 0.7, wo = onDoors ? 0.32 : 0.06;
-  box(1.25, 2.35, 0.08, M.frame, ws, 1.17, wo);
-  box(1.0, 2.15, 0.1, M.door, ws, 1.08, wo + 0.02);
-  box(0.45, 0.4, 0.04, M.win, ws, 1.65, wo + 0.08);
-  box(0.06, 0.06, 0.18, M.frame, ws + 0.35, 1.05, wo + 0.12); // handle
-  box(0.4, 0.14, 0.3, M.lamp, ws, 2.55, wo + 0.12);
+  // the walk-in door where the marker is: in a door panel if it falls on the doors (it goes up with them), else in the wall
+  const ws = Math.max(0.8, Math.min(w.L - 0.8, w.t)), onDoors = Math.abs(ws - mid) < DW / 2 - 0.7, wo = onDoors ? 0.2 : 0.06;
+  const side = new THREE.Vector3(w.ux, 0, w.uz).dot(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw))) > 0 ? 1 : -1, wd = onDoors ? (sw, sh, sd, mat, s, y, o) => part(lo, sw, sh, sd, mat, (s - mid) * side, y, o) : box;
+  const lowTop = Math.min(2.35, onDoors ? HH - 0.05 : 9);
+  wd(1.25, lowTop, 0.08, M.frame, ws, lowTop / 2, wo);
+  wd(1.0, lowTop - 0.2, 0.1, M.door, ws, (lowTop - 0.2) / 2, wo + 0.02);
+  wd(0.45, 0.4, 0.04, M.win, ws, Math.min(1.65, lowTop - 0.5), wo + 0.08);
+  wd(0.06, 0.06, 0.18, M.frame, ws + 0.35, 1.05, wo + 0.12); // handle
+  if (HH > 2.7 || !onDoors) wd(0.4, 0.14, 0.3, M.lamp, ws, 2.55, wo + 0.12);
+  // (its bottom edge runs straight up the wall: both leaves lean by the same angle)
+  g.userData.door = { x: w.ax + w.ux * mid, z: w.az + w.uz * mid, gy, nx: w.nx, nz: w.nz, h: yaw, w: DW, dh: DH, set(k) { const a = k * 1.36; hi.rotation.x = -a; lo.rotation.x = a * 2; } };
   // floodlights on the header
   for (const s of [mid - DW / 2 + 1.5, mid + DW / 2 - 1.5]) { box(0.7, 0.3, 0.6, M.frame, s, DH + 0.75, 0.6); box(0.6, 0.06, 0.5, M.lamp, s, DH + 0.58, 0.62); }
   // the sign on the header (or on the wall above it if there's room)
@@ -293,6 +301,8 @@ function makeFront(p) {
   scene.add(g);
   return g;
 }
+// its big door, for the ways in and out (propcut.js): { x, z, gy, nx, nz, h, w, dh, set(open 0..1) }, or null
+export function hangarDoor(p) { let f = fronts.get(p.id); if (!f && scene) fronts.set(p.id, (f = makeFront(p))); return f ? f.userData.door : null; }
 function dropFront(id) {
   const g = fronts.get(id); fronts.delete(id); if (!g) return;
   scene.remove(g);

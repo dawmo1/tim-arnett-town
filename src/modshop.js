@@ -18,7 +18,9 @@ import { freeCarMesh } from './carmodel.js';
 import { makeBox, addBoxes, removeBoxes } from './city/collide.js';
 import { wanted, resetWanted, copSees } from './wanted.js';
 import { modRoom } from './modroom.js';
-import { letterbox, rollDoor, slatTex } from './cutscene.js';
+import { letterbox, rollFrame, slatTex } from './cutscene.js';
+import { opening, through } from './doorway.js';
+import { planIn, planOut, driver, setOn } from './drivepath.js';
 import { MODSHOP_DOORS } from './city/shopdoors.js';
 
 // the doors: city/shopdoors.js (plain data, also read by the tile builder to keep the lot in front clear)
@@ -125,7 +127,8 @@ function buildDoor(s) {
   const wo = wallOffset(s), k = 0.02 - wo.off, x = s.x + s.nx * k, z = s.z + s.nz * k; // the door's back 2 cm proud of the wall
   const gy = W.groundHeight(s.x + s.nx * 1.5, s.z + s.nz * 1.5), shed = !s.model && W.buildingKindAt(s.x - s.nx * 1.2, s.z - s.nz * 1.2) < 0;
   const [DW, DH] = doorSize(s, gy, shed); s.dw = DW; s.dh = DH; // (this door's own opening: the names shadow the defaults below)
-  const d = rollDoor(scene, x, gy, z, s.h, DW, DH), add = d.add;
+  const d = opening(scene, { x, gy, z, h: s.h, w: DW, dh: DH, kind: 'roll', room: 'shop', depth: 12, always: true, proud: 0.05 }), add = d.add;
+  rollFrame(add, DW, DH);
   // a plain steel panel on the wall round the opening, up to the top of the frame: the building's own wall has painted
   // windows and storefronts, and they showed round the frame and through the gaps beside the curtain (kept within
   // the wall's ends, so it never hangs past a corner)
@@ -200,13 +203,13 @@ export const active = () => !!A;
 function swallow(e) { if (!A || A.phase === 'shop') return; e.stopImmediatePropagation(); e.preventDefault(); }
 for (const t of ['keydown', 'keyup', 'mousedown', 'pointerdown', 'wheel']) addEventListener(t, swallow, { capture: true, passive: false });
 
+const doorOf = (s) => ({ x: s.x, z: s.z, nx: s.nx, nz: s.nz, w: s.dw, gy: s.door ? s.door.gy : W.groundHeight(s.x, s.z) });
+const blocked = (x, z) => W.buildingKindAt(x, z) >= 0;
 function begin(s, v) {
-  const [fx, fz] = fwd(v.h);
-  A = { s, v, phase: 'in', t: 0, p0: { x: v.x, z: v.z, h: v.h }, sp: Math.max(1.5, Math.abs(v.speed || 0)), f0: [fx, fz], hot: wanted.stars > 0 };
-  const L = v.T.len / 2, ax = s.x + s.nx * (L + 1.2), az = s.z + s.nz * (L + 1.2);
-  A.a = { x: ax, z: az }; A.d1 = Math.hypot(ax - v.x, az - v.z); A.T1 = Math.min(1.8, Math.max(0.5, A.d1 / 3));
-  A.b = { x: s.x - s.nx * (L + 1.5), z: s.z - s.nz * (L + 1.5) };
+  const d = doorOf(s), way = planIn(v, d, v.T.len / 2 + 1.6, blocked);
+  A = { s, v, d, phase: 'in', t: 0, hot: wanted.stars > 0, J: driver(way.S, v.T, d, () => s.open, { into: true, stop: true, v0: way.cut ? 0 : Math.max(0, v.speed || 0) }) };
   A.cam = camSpot(s, v);
+  if (way.cut) { const a = A; A.hold = true; ctx.fade(true); setTimeout(() => { if (A === a) { A.hold = false; ctx.fade(false); } }, 360); } // (no room to turn: straight to it lined up)
   s.want = 1; ctx.lock(); letterbox(true);
   v.vx = v.vz = 0;
 }
@@ -219,38 +222,24 @@ function camSpot(s, v) {
   }
   return { x: s.x + s.nx * d, y: gy + 2.4, z: s.z + s.nz * d, lx: s.x, ly: gy + 1.3, lz: s.z };
 }
-const ease = (k) => k * k * (3 - 2 * k);
 // main.js calls this instead of the driving code while a shop has the car: true = handled
 export function drive(v, dt) {
   if (!A || A.v !== v) return false;
   A.lastDrive = performance.now();
-  const s = A.s, gy = s.door ? s.door.gy : W.groundHeight(s.x, s.z);
+  const s = A.s, J = A.J;
   A.t += dt;
   if (A.phase === 'in') {
-    let x, z, h, sp;
-    if (A.t < A.T1) { // round onto the door's line (a Hermite curve from where you were, nose to the door)
-      const k = A.t / A.T1, k2 = k * k, k3 = k2 * k, m = A.d1 * 1.1, h1 = 2 * k3 - 3 * k2 + 1, h2 = k3 - 2 * k2 + k, h3 = -2 * k3 + 3 * k2, h4 = k3 - k2;
-      x = h1 * A.p0.x + h2 * A.f0[0] * m + h3 * A.a.x + h4 * -s.nx * m;
-      z = h1 * A.p0.z + h2 * A.f0[1] * m + h3 * A.a.z + h4 * -s.nz * m;
-      const dx = 6 * k2 - 6 * k, ex = 3 * k2 - 4 * k + 1, fx_ = -6 * k2 + 6 * k, gx = 3 * k2 - 2 * k;
-      const tx = dx * A.p0.x + ex * A.f0[0] * m + fx_ * A.a.x + gx * -s.nx * m, tz = dx * A.p0.z + ex * A.f0[1] * m + fx_ * A.a.z + gx * -s.nz * m;
-      h = Math.atan2(tx, tz); sp = Math.hypot(tx, tz) / A.T1;
-    } else { // through the door once it's most of the way up, slowing as it goes in
-      const t2 = A.t - A.T1, wait = Math.max(0, 1.1 - A.T1), k = Math.max(0, Math.min(1, (t2 - wait) / 2.4)), e = k * (2 - k) * 0.5 + ease(k) * 0.5;
-      x = A.a.x + (A.b.x - A.a.x) * e; z = A.a.z + (A.b.z - A.a.z) * e; h = s.h + Math.PI; sp = k < 1 ? 2.5 : 0;
-      if (k > 0.62 && !A.faded) { A.faded = true; ctx.fade(true); }
-      if (k >= 1 && A.t > A.T1 + 0.4 && !A.inside) { A.inside = true; setTimeout(() => enterShop(), 380); }
-    }
-    v.x = x; v.z = z; v.h = h; v.y = Math.max(gy, W.groundHeight(x, z)) + 0.02; v.speed = sp || 0; // (a lot that rises from the door: on it, not sunk into it)
+    J.step(A.hold ? 0 : dt); if (!A.hold) setOn(v, J, A.d, W.groundHeight);
+    if (J.out < -v.T.len / 2 - 0.35) s.want = 0; // (all of it in: the door comes down behind)
+    if (J.done && !A.inside) { A.rest = (A.rest || 0) + dt; if (A.rest > 0.3 && !A.faded) { A.faded = true; ctx.fade(true); } if (A.faded) { A.inside = true; setTimeout(() => enterShop(), 380); } }
   } else if (A.phase === 'shop') {
-    v.x = A.R.x; v.z = A.R.z; v.y = A.R.y + 0.08; v.h = s.h + Math.PI; v.speed = 0;
+    v.x = A.R.x; v.z = A.R.z; v.y = A.R.y + 0.08; v.h = s.h + Math.PI; v.speed = 0; v.gp = v.gr = 0; v.steerIn = 0;
   } else if (A.phase === 'out') {
-    const L = v.T.len / 2, k = Math.max(0, Math.min(1, (A.t - 0.5) / 2.3)), e = 0.3 * k * k + 0.7 * k; // rolling out, still moving at the end
-    const from = -(L + 1.2), to = L + 3.2, d = from + (to - from) * e;
-    v.x = s.x + s.nx * d; v.z = s.z + s.nz * d; v.y = Math.max(gy, W.groundHeight(v.x, v.z)) + 0.02; v.h = s.h; v.speed = A.t > 0.5 ? ((0.6 * k + 0.7) * (to - from)) / 2.3 : 0;
-    if (d > L + 0.5) s.want = 0;
-    if (k >= 1) { finishOut(); }
+    J.step(dt); setOn(v, J, A.d, W.groundHeight);
+    if (J.out > v.T.len / 2 + 0.8) s.want = 0;
+    if (J.done) finishOut();
   }
+  through(v.mesh, !!A && A.phase !== 'shop'); through(ctx.body(), !!A && A.phase !== 'shop');
   v.vx = v.vz = 0;
   if (v.T.tank) { const k = Math.min(1, dt * 3); v.tY = (v.tY || 0) * (1 - k); v.tP = (v.tP || 0) * (1 - k); } // (a tank's gun swung round dead ahead: through the door, onto the turntable)
   ctx.seat(v, dt);
@@ -263,7 +252,7 @@ function enterShop() {
   A.R = buildShop(s, v);
   interior.enterOwn(A.R);
   ctx.outside({ x: s.x + s.nx * 3, z: s.z + s.nz * 3, y: A.s.door ? A.s.door.gy : W.groundHeight(s.x, s.z), h: s.h, exact: true });
-  A.phase = 'shop'; A.t = 0; A.wall = 0;
+  A.phase = 'shop'; A.t = 0; A.wall = 0; through(v.mesh, false); through(ctx.body(), false); s.open = s.want = 0; setOpen(s);
   v.x = A.R.x; v.z = A.R.z; v.y = A.R.y + 0.08; v.h = s.h + Math.PI; v.vx = v.vz = v.speed = 0;
   letterbox(false);
   ctx.open(v, { name: s.name, bought, closed });
@@ -282,28 +271,29 @@ function closed() {
     if (!A) return;
     const s = A.s, v = A.v;
     interior.leave(); ctx.outside(null);
-    s.open = 1; s.want = 1; setOpen(s);
+    s.open = 0; s.want = 1; setOpen(s);
     if (ctx.myCar() !== v || v.exploded) { // sold, or wrecked: you walk out of the door
       const gy = s.door ? s.door.gy : W.groundHeight(s.x, s.z);
-      ctx.place(s.x + s.nx * 2.5, gy, s.z + s.nz * 2.5, s.h);
+      ctx.place(s.x + s.nx * 2.5, gy, s.z + s.nz * 2.5, s.h); s.open = 1;
       A = null; s.want = 0; skip = s; ctx.fade(false);
       return;
     }
     // the drive-out lane (inside the door to a few metres past the apron) is cleared of parked / passing townspeople's cars
     { const L = v.T.len / 2, mid = (L + 3.2 - (L + 1.2)) / 2 + 1; ctx.clear?.(s.x + s.nx * mid, s.z + s.nz * mid, s.h, { len: 2 * L + 6.5, wid: v.T.wid + 0.6 }, v); }
     A.phase = 'out'; A.t = 0; A.wall = 0; A.cam = camSpot(s, v); letterbox(true);
+    A.d = doorOf(s); A.J = driver(planOut(v.T, A.d, v.T.len / 2 + 1.4, null, blocked), v.T, A.d, () => s.open);
     drive(v, 0);
     setTimeout(() => ctx.fade(false), 80);
   }, 400);
 }
 function finishOut() {
   const s = A.s, v = A.v;
-  const [fx, fz] = fwd(s.h);
-  v.speed = 4; v.vx = fx * 4; v.vz = fz * 4;
+  const [fx, fz] = fwd(s.h), sp = 3.4; through(v.mesh, false); through(ctx.body(), false);
+  v.speed = sp; v.vx = fx * sp; v.vz = fz * sp; s.want = 0;
   ctx.camYaw(s.h); letterbox(false);
   A = null; skip = s;
 }
-function abort() { if (A) { A.s.want = 0; if (A.R) { interior.leave(); ctx.outside(null); } } A = null; letterbox(false); ctx.fade(false); }
+function abort() { if (A) { through(A.v.mesh, false); through(ctx.body(), false); A.s.want = 0; if (A.R) { interior.leave(); ctx.outside(null); } } A = null; letterbox(false); ctx.fade(false); }
 
 // ---------- per frame ----------
 let scanT = 0;
@@ -318,7 +308,7 @@ export function update(dt, me) {
       else if (s.door && d > FAR && A?.s !== s) dropDoor(s);
     }
   }
-  for (const s of shops) if (s.door && s.open !== s.want) { s.open = s.want > s.open ? Math.min(1, s.open + dt / 1.3) : Math.max(0, s.open - dt / 1.6); setOpen(s); }
+  for (const s of shops) if (s.door && s.open !== s.want) { s.open = s.want > s.open ? Math.min(1, s.open + dt / 1.5) : Math.max(0, s.open - dt / 1.8); setOpen(s); }
   if (A) {
     if (A.phase !== 'shop' && A.phase !== 'leaving' && (me.dead || me.veh !== A.v)) { abort(); return; }
     // never stuck in a drive in / out (Dain, 2026-12-15: frozen at the door in story mode): if the driving code stopped
@@ -326,7 +316,7 @@ export function update(dt, me) {
     if (A.phase === 'in' || A.phase === 'out') {
       const now = performance.now(); A.wall = A.wall || now;
       if (now - (A.lastDrive || A.wall) > 400) drive(A.v, Math.min(0.05, dt || 0.016));
-      if (A && now - A.wall > (A.phase === 'in' ? 14000 : 10000)) {
+      if (A && now - A.wall > (A.phase === 'in' ? 24000 : 14000)) {
         if (A.phase === 'in') { if (!A.inside) { A.inside = true; ctx.fade(true); setTimeout(() => enterShop(), 200); } }
         else finishOut();
       }

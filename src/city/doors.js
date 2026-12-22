@@ -13,6 +13,15 @@ import { MODSHOP_DOORS } from './shopdoors.js';
 import { SPOTS as CREW_BIZ } from './crewspots.js';
 import { regionsIn } from '../regions/index.js';
 
+// The doors the tile builder really draws near a property (house front doors, garage doors, painted shop doors), so
+// propcut.js can open that very door: { kind: 'front' | 'gar', x, z (on the wall), nx, nz, y, w, h, col, shop, dep (a
+// porch's depth), b (which building), det (a garage standing by itself) }
+const drawn = new Map();
+export function noteDoor(d) { drawn.set(`${d.kind}${d.x.toFixed(1)}_${d.z.toFixed(1)}`, d); }
+export function doorsDrawn(kind, x, z, r) { const L = []; for (const d of drawn.values()) if (d.kind === kind && Math.hypot(d.x - x, d.z - z) < r) L.push(d); return L.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)); }
+// the properties whose doors could be on a building in this box
+export function propsNear(x0, z0, x1, z1, m = 45) { const L = []; for (const r of regionsIn(x0 - m, z0 - m, x1 + m, z1 + m)) for (const p of r.props || []) if (p.tier !== 'hangar' && p.x > x0 - m && p.x < x1 + m && p.z > z0 - m && p.z < z1 + m) L.push(p); return L; }
+
 const extra = [];
 export function addDoor(x, z, r = 1.5, car = false) { if (isFinite(x) && isFinite(z)) extra.push({ x, z, r, car }); }
 

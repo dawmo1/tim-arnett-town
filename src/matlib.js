@@ -103,7 +103,15 @@ export function surfAll(object = false) {
   if (!multi[k]) { const m = multi[k] = surfPatch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), { object }); m.name = 'surf:batch'; m.userData.shared = true; }
   return multi[k];
 }
-export const warmSurf = () => [surfAll(), surfAll(true), surf('plaster'), surf('plaster', { object: true }), surf('plaster', { side: THREE.DoubleSide })];
+// the same without the sun: a room seen through an open garage, shop or hangar door from the street (doorway.js), lit by
+// what's worked into its colours, day and night. (its surfaces go by the room's own axes: a door can face any way)
+export function surfLit() {
+  if (!multi.l) { const m = multi.l = surfPatch(new THREE.MeshBasicMaterial({ vertexColors: true }), { object: true }), f = m.onBeforeCompile;
+    m.onBeforeCompile = (sh) => { f(sh); sh.vertexShader = sh.vertexShader.replace('vec3 sn = objectNormal;', 'vec3 sn = normal;'); };
+    m.customProgramCacheKey = () => 'surf-l'; m.name = 'surf:lit'; m.userData.shared = m.userData.keep = true; }
+  return multi.l;
+}
+export const warmSurf = () => [surfAll(), surfAll(true), surfLit(), surf('plaster'), surf('plaster', { object: true }), surf('plaster', { side: THREE.DoubleSide })];
 
 // Detail levels for a thing that stands in the world: new Detail([[near, 0], [mid, 18], [far, 60], [null, 160]]) (metres
 // at Medium; null = nothing drawn). Low brings the switches closer, High and Ultra push them out.

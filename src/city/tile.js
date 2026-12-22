@@ -15,7 +15,7 @@ import { nameUV, displayName, STRIP_FOOD, GHOST } from './names.js';
 import { realOnly, regionsIn } from '../regions/index.js';
 import { hangarIn } from './hangars.js';
 import { MODSHOP_DOORS } from './shopdoors.js';
-import { doorsIn, doorHit } from './doors.js';
+import { doorsIn, doorHit, noteDoor, propsNear } from './doors.js';
 import { streetSigns, powerLines, parkingDetail, crops, dataPoints, dataLines, placeOff, validatePlacements, regionPlaces, roadHit } from './detail.js';
 
 // ---------- ground: what each map class is made of (ground.js TERR weights) and its tint ----------
@@ -693,13 +693,48 @@ function wallSpec(rec, a, seed, fp, cx, cz, sloped) {
   return D2;
 }
 // where a house's front door and garage doors go on its street wall
-function houseFront(HS, best, seed) {
-  const gar = HS && HS.garage && best.L > 7.5 ? (HS.garage === 2 || best.L > 12 ? 2 : 1) : 0, gw = gar === 2 ? 4.9 : 2.6, gEnd = hash(seed + 34) < 0.5 ? 0 : 1; // garage at the start or the end of the front wall
+function houseFront(HS, best, seed, own) { // (own: a house you can buy comes with a garage, so it gets one built on wherever it fits)
+  const gar = ((HS && HS.garage) || own) && best.L > 7.5 ? (HS?.garage === 2 || best.L > 12 ? 2 : 1) : 0, gw = gar === 2 ? 4.9 : 2.6, gEnd = hash(seed + 34) < 0.5 ? 0 : 1; // garage at the start or the end of the front wall
   const df = gar ? (gEnd ? 0.25 : 0.75) : 0.3 + hash(seed + 32) * 0.4, dS = best.L * df;
   return { i: best.i, gar, gw, gEnd, df, dS, gS: gar ? (gEnd ? best.L - 0.6 - gw / 2 : 0.6 + gw / 2) : -1 };
 }
+// how far (x, z) is from an outline
+function nearPoly(x, z, p) {
+  let b = 1e9; for (let i = 0, n = p.length; i < n; i += 2) { const j = (i + 2) % n, dx = p[j] - p[i], dz = p[j + 1] - p[i + 1], l = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / l)); b = Math.min(b, Math.hypot(p[i] + dx * t - x, p[i + 1] + dz * t - z)); }
+  return b;
+}
+// Where a building with homes or garages to buy in it gets their doors, if it hasn't its own there: [{ kind, W, s, w }],
+// and W.cuts = the stretches of wall kept free of windows for them (facade.js). shop: the wall that's all shop front.
+function ownDoors(props, walls, HF, shop, baseY, top, touching, me) {
+  const out = [], hit = (W, a, b) => (W.cuts || []).some((c) => a < c.b && b > c.a) || (HF && HF.i === W.i && a < HF.dS + 5 && b > HF.dS - 5) || (HF?.gar && HF.i === W.i && a < HF.gS + HF.gw / 2 + 0.6 && b > HF.gS - HF.gw / 2 - 0.6), take = (W, s, half, h) => (W.cuts ||= []).push({ a: s - half, b: s + half, h });
+  for (const p of props) {
+    const fx = -Math.sin(p.h), fz = -Math.cos(p.h); let F = null;
+    // (a shop front has a door in every bay; a flat's own street door or a garage takes over a whole bay of it)
+    const shopW = (W) => (W === shop || W.street) && W.L > 3, bay = (W) => W.L / Math.max(1, Math.round(W.L / 6)), snap = (W, s) => { const b = bay(W), i = Math.max(0, Math.min(Math.round(W.L / b) - 1, Math.floor(s / b))); return (i + 0.5) * b; };
+    const hw = HF && walls[HF.i], ok = hw && hw.ox * fx + hw.oz * fz > 0.4 && Math.hypot(hw.x0 + hw.ux * HF.dS - p.x, hw.z0 + hw.uz * HF.dS - p.z) < 9; // (the house's front door is by the listing's spot)
+    if (!ok) {
+      for (const W of walls) { if (!W.L || W.L < 1.8 || W.party) continue; let t = Math.max(0.95, Math.min(W.L - 0.95, (p.x - W.x0) * W.ux + (p.z - W.z0) * W.uz)); if (shopW(W)) t = snap(W, t); const d = Math.hypot(W.x0 + W.ux * t - p.x, W.z0 + W.uz * t - p.z); if (W.ox * fx + W.oz * fz > 0.5 && d < (shopW(W) ? 7 : 5) && (!F || d < F.d)) F = { W, s: t, d }; }
+      if (F && !hit(F.W, F.s - 0.9, F.s + 0.9)) { take(F.W, F.s, shopW(F.W) ? bay(F.W) / 2 - 0.05 : 0.95, 2.9); out.push({ kind: 'front', W: F.W, s: F.s, w: 0.96 }); }
+    }
+    if (!p.car || HF?.gar) continue;
+    let G = null; const [cx, cz] = p.car;
+    for (const W of walls) {
+      if (!W.L || W.L < 3.3 || W.party) continue;
+      const sw = shopW(W), w = Math.min(3.3, (sw ? bay(W) : W.L) - 0.7), e = w / 2 + 0.35, t0 = (cx - W.x0) * W.ux + (cz - W.z0) * W.uz;
+      for (const o of [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6]) {
+        let s = Math.max(e, Math.min(W.L - e, t0 + (sw ? o * 4 : o))); if (sw) s = snap(W, s); const x = W.x0 + W.ux * s, z = W.z0 + W.uz * s, dx = cx - x, dz = cz - z, d = Math.hypot(dx, dz), q = (dx * W.ox + dz * W.oz) / (d || 1);
+        if (d > 24 || q < 0.35 || hit(W, s - w / 2 - 0.35, s + w / 2 + 0.35)) continue;
+        if ([2, 4.5, 7].some((k) => [-1.2, 1.2].some((l) => touching(x + W.ox * k + W.ux * l, z + W.oz * k + W.uz * l, -1)))) continue;
+        const sc = d + (1 - q) * 6 + (sw ? 4 : 0); if (!G || sc < G.sc) G = { W, s, w, sc };
+      }
+    }
+    if (G) { take(G.W, G.s, shopW(G.W) ? bay(G.W) / 2 - 0.05 : G.w / 2 + 0.35, 3.4); out.push({ kind: 'gar', W: G.W, s: G.s, w: G.w }); }
+  }
+  return out;
+}
 function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: yields every few buildings (stream.js spreads a tile over frames)
   const { glowB, litB, namesB, newK, bigBoxes, yards, dealers, has } = X, doors = X.doors || [];
+  const PR = X.doors ? propsNear(t.ox, t.oz, t.ox + TILE, t.oz + TILE) : [], note = (d) => { if (PR.some((p) => Math.hypot(p.x - d.x, p.z - d.z) < 45)) noteDoor(d); }; // (a property's own door is the one that opens: propcut.js)
   // every footprint up front (yard props must not land inside a neighbour's house)
   const fps = t.b.map((rec) => { const rel = rec[0], p = new Float32Array(rel.length); let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = 0; i < rel.length; i += 2) { p[i] = rel[i] + t.ox; p[i + 1] = rel[i + 1] + t.oz; a = Math.min(a, p[i]); b = Math.max(b, p[i]); c = Math.min(c, p[i + 1]); d = Math.max(d, p[i + 1]); } return { p, a, b, c, d }; });
   const touching = (x, z, me) => { for (let k = 0; k < fps.length; k++) { const f = fps[k]; if (k !== me && x > f.a && x < f.b && z > f.c && z < f.d && pointInPoly(x, z, f.p)) return true; } return false; };
@@ -750,10 +785,29 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       }
     }
     if (store && best) { best.street = true; best.party = false; }
-    const HF = house && best ? houseFront(HS, best, seed) : null; // where its door and garage doors go (no windows there)
+    const mine = PR.length ? PR.filter((p) => nearPoly(p.x, p.z, pts) < 5) : [];
+    const HF = house && best ? houseFront(HS, best, seed, mine.some((p) => p.car)) : null; // where its door and garage doors go (no windows there)
+    const made = mine.length ? ownDoors(mine, walls, HF, store && best, baseY, top, touching, bi) : null; // (a property's front door and garage door, on walls that have none: planned here, so no window is cut by them)
     const bays = drawWalls(B, D2, K, walls, baseY, top, HF, false);
+    for (const d of made || []) {
+      const W = d.W, x = W.x0 + W.ux * d.s, z = W.z0 + W.uz * d.s, y = Math.max(baseY, terrainHeight(x + W.ox * 1.5, z + W.oz * 1.5)), big = !house && top - y > 4.6;
+      const bx = (o, half, dep, y0, y1, c, s0 = 0) => obox(B, x + W.ux * s0 + W.ox * o, z + W.uz * s0 + W.oz * o, W.ux, W.uz, half, dep, y0, y1, c, pl);
+      if (d.kind === 'gar') {
+        const h = big ? 2.9 : Math.min(2.35, top - y - 0.4), c = big ? lin(0x7c858c) : GDOOR, tr = big ? lin(0x4a4f55) : TRIM; if (h < 1.9) continue;
+        bx(0.04, d.w / 2, 0.04, y, y + h, c); leaf(B, W, d.s, d.w - 0.06, y, y + h - 0.03, 0.085, c, big ? 'dock' : 'garage', K.seed);
+        for (const k of [-1, 1]) bx(0.055, 0.08, 0.055, y, y + h, tr, k * (d.w / 2 + 0.08)); bx(0.055, d.w / 2 + 0.16, 0.055, y + h, y + h + 0.18, tr);
+        if (big) for (const k of [-1, 1]) bx(0.32, 0.09, 0.09, y - 0.3, y + 0.95, lin(0xe0b416), k * (d.w / 2 + 0.3)); // (bollards at the corners)
+        bx(1.1, d.w / 2 + 0.25, 1.1, y - 1, y + 0.012, CONCRETE); // the apron
+        doors.push({ x: x + W.ox * 1.6, z: z + W.oz * 1.6, r: d.w / 2 + 0.2, car: true }); note({ kind: 'gar', big, x, z, nx: W.ox, nz: W.oz, y, w: d.w, h, b: seed });
+      } else {
+        const c = DOORS[Math.floor(hash(seed + 33 + d.s) * DOORS.length)], h = 2.15, f = 0.06;
+        bx(0.03, 0.64, 0.03, y + f, y + f + h + 0.16, TRIM); bx(0.06, 0.48, 0.03, y + f, y + f + h, c); leaf(B, W, d.s, 0.96, y + f, y + f + h, 0.095, c, 'door', K.seed);
+        bx(0.45, 0.8, 0.45, y - 0.5, y + f, CONCRETE); if (big) { bx(0.5, 0.95, 0.5, y + 2.72, y + 2.84, lin(0x3b4046)); bx(0.52, 0.93, 0.5, y + 2.84, y + 2.88, TRIM); } // the step; a flat canopy
+        doors.push({ x: x + W.ox * 1.1, z: z + W.oz * 1.1, r: 1.2 }); note({ kind: 'front', x, z, nx: W.ox, nz: W.oz, y: y + f, w: 0.96, h, col: c, dep: 0.9, b: seed });
+      }
+    }
     // each shop front's door (0.715 along its bay, surfaces.js): kept clear of props
-    for (const b of bays) { const W = walls[b.wall], q = b.s0 + b.bay * 0.715; doors.push({ x: W.x0 + W.ux * q + W.ox * 1.1, z: W.z0 + W.uz * q + W.oz * 1.1, r: 1.2 }); }
+    for (const b of bays) { const W = walls[b.wall], q = b.s0 + b.bay * 0.715; doors.push({ x: W.x0 + W.ux * q + W.ox * 1.1, z: W.z0 + W.uz * q + W.oz * 1.1, r: 1.2 }); note({ kind: 'front', shop: 1, x: W.x0 + W.ux * q, z: W.z0 + W.uz * q, nx: W.ox, nz: W.oz, y: baseY, w: 1.5, h: 2.62, b: seed }); }
     const ol = outline(pts);
     const label = name ? displayName(name) : '';
     const real = realOnly(cx, cz); // a 1:1 town (Geneseo): real names only, no made-up signs or ads
@@ -803,6 +857,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       obox(B, dx + ox * 0.03, dz + oz * 0.03, ux, uz, 0.62, 0.03, by + ph, by + ph + 2.3, TRIM, pl);
       obox(B, dx + ox * 0.06, dz + oz * 0.06, ux, uz, 0.48, 0.03, by + ph, by + ph + 2.12, door, pl); leaf(B, best, dS, 0.96, by + ph, by + ph + 2.12, 0.095, door, 'door', K.seed);
       doors.push({ x: dx + ox * ((porch ? 2.3 : 0.45) + 0.8), z: dz + oz * ((porch ? 2.3 : 0.45) + 0.8), r: 1.0, house: { x: dx + ox * (porch ? 1.2 : 0.5), z: dz + oz * (porch ? 1.2 : 0.5), y: by + ph, ox, oz, ux, uz } }); // the step in front of the door (city/doors.js; house: the porch, for holidays.js)
+      note({ kind: 'front', x: dx, z: dz, nx: ox, nz: oz, y: by + ph, w: 0.96, h: 2.12, col: door, dep: porch ? 2.3 : 0.85, b: seed });
       // porch lamp beside the door
       { const lx = dx + ux * 0.85 + ox * 0.09, lz = dz + uz * 0.85 + oz * 0.09, ly = by + ph + 1.95; glowQuad(glowB, [[lx - ux * 0.09, ly, lz - uz * 0.09], [lx + ux * 0.09, ly, lz + uz * 0.09], [lx + ux * 0.09, ly + 0.26, lz + uz * 0.09], [lx - ux * 0.09, ly + 0.26, lz - uz * 0.09]], [ox, 0, oz], FIXTURE, 0, hash(seed + 91)); }
       let pc = dS, hwP = 0, dep = 2.2;
@@ -825,6 +880,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
         const gx = best.x0 + ux * gS, gz = best.z0 + uz * gS, gy = Math.max(baseYb, terrainHeight(gx + ox * 1.5, gz + oz * 1.5));
         obox(B, gx + ox * 0.04, gz + oz * 0.04, ux, uz, gw / 2, 0.04, gy, gy + 2.2, GDOOR, pl); leaf(B, best, gS, gw - 0.1, gy, gy + 2.16, 0.085, GDOOR, 'garage', K.seed);
         doors.push({ x: gx + ox * 1.6, z: gz + oz * 1.6, r: gw / 2 + 0.2, nocar: true });
+        note({ kind: 'gar', x: gx, z: gz, nx: ox, nz: oz, y: gy, w: gw, h: 2.2, b: seed });
         obox(B, gx + ox * 0.05, gz + oz * 0.05, ux, uz, gw / 2 + 0.12, 0.04, gy + 2.2, gy + 2.35, TRIM, pl);
       }
       // stone wainscot across the front of newer houses
@@ -889,7 +945,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     // detached garages (OSM traces them): a door on the side facing the alley or street
     if (garage && best && road) {
       const ux = (best.x1 - best.x0) / best.L, uz = (best.z1 - best.z0) / best.L, w = Math.min(best.L - 0.6, best.L >= 6.2 ? 4.9 : 2.6);
-      if (w > 1.8) { const gx = (best.x0 + best.x1) / 2, gz = (best.z0 + best.z1) / 2, gy = Math.max(baseY, terrainHeight(gx + best.ox, gz + best.oz)); obox(B, gx + best.ox * 0.04, gz + best.oz * 0.04, ux, uz, w / 2, 0.04, gy, Math.min(top - 0.1, gy + 2.15), GDOOR, pl); leaf(B, best, best.L / 2, w - 0.1, gy, Math.min(top - 0.14, gy + 2.11), 0.085, GDOOR, 'garage', K.seed); doors.push({ x: gx + best.ox * 1.6, z: gz + best.oz * 1.6, r: w / 2 + 0.2, nocar: true }); }
+      if (w > 1.8) { const gx = (best.x0 + best.x1) / 2, gz = (best.z0 + best.z1) / 2, gy = Math.max(baseY, terrainHeight(gx + best.ox, gz + best.oz)); obox(B, gx + best.ox * 0.04, gz + best.oz * 0.04, ux, uz, w / 2, 0.04, gy, Math.min(top - 0.1, gy + 2.15), GDOOR, pl); leaf(B, best, best.L / 2, w - 0.1, gy, Math.min(top - 0.14, gy + 2.11), 0.085, GDOOR, 'garage', K.seed); doors.push({ x: gx + best.ox * 1.6, z: gz + best.oz * 1.6, r: w / 2 + 0.2, nocar: true }); note({ kind: 'gar', det: 1, x: gx, z: gz, nx: best.ox, nz: best.oz, y: gy, w, h: Math.min(top - 0.1 - gy, 2.15), b: seed }); }
     }
     // industrial: a row of truck-dock doors (raised to trailer height, with bumpers) on the side facing the drive
     if (ind && best && best.L > 9) {

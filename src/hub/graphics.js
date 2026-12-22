@@ -53,6 +53,7 @@ import { M as cityMats } from '../city/mats.js';
 import { setNamesRenderer } from '../city/names.js';
 import * as act from '../activities/index.js';
 import { ScenePass } from '../ao.js';
+import { warmDoorway } from '../doorway.js';
 import { loadSurfaces, warmSurf, setDetail } from '../matlib.js';
 import { warmPartMats } from '../partmat.js'; // the guns' and the street props' material
 
@@ -309,7 +310,7 @@ export function prewarmShaders() {
   geo4.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4).fill(1), 4));
   // (also the built-on-demand places: the walk-in shops and the casino, the bank's front, hall and vault, the casino's
   // back of house and the Arsenal base: each compiled its materials as you first walked up to it)
-  const built = [...warmSurf(), ...warmPartMats(), ...interior.warmMats(), ...rhythmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : act.warmMats())];
+  const built = [...warmSurf(), ...warmDoorway(), ...warmPartMats(), ...interior.warmMats(), ...rhythmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : act.warmMats())];
   // castShadow: the shadow pass's own depth programs (one per side, alpha test, skinning, instancing) come from it too
   const seen = new Set();
   for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats), ...built]) {
