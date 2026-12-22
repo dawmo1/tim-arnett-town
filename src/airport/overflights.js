@@ -80,10 +80,10 @@ function show(o, p, lim, night, t, dt) {
     if (!g) { if (near) g = planeMesh(TYPES.find((q) => q.name === 'Prop plane'), o.col); else { g = new THREE.Group(); g.add(new THREE.Mesh(o.k === 's' ? smallGeo() : planeGeo(o.k, 2).body, o.k === 's' ? smallMat(o.col) : clear(planeMat(o.k, o.al), o.k + o.al))); if (o.kind === 'high') { const q = new THREE.Mesh(trailGeo(), trailMat()); q.matrixAutoUpdate = false; q.frustumCulled = false; q.renderOrder = 3; g.userData.trail = q; } } }
     e = { g, kk, near }; shown.set(key, e); group.add(g); if (g.userData.trail) group.add(g.userData.trail); }
   const g = e.g, m = near ? g.userData.body : g.children[0]; e.seen = t; e.o = o; e.D = D;
-  g.position.set(p.x + dx * s, p.y + dy * s, p.z + dz * s); g.scale.setScalar(s * (near ? 1 : 1 + Math.min(1.6, D / 4000))); g.rotation.y = o.h; m.rotation.set(-o.pitch, 0, -o.roll, 'YXZ'); if (near && g.userData.prop) g.userData.prop.rotation.z += dt * 50;
+  g.position.set(p.x + dx * s, p.y + dy * s, p.z + dz * s); g.scale.setScalar(s * (near ? 1 : 1 + Math.min(2.2, D / 3000))); g.rotation.y = o.h; m.rotation.set(-o.pitch, 0, -o.roll, 'YXZ'); if (near && g.userData.prop) g.userData.prop.rotation.z += dt * 50;
   if (!near && o.k !== 's') { const l = D < 260 ? 0 : D < 700 ? 1 : 2; if (e.l !== l) { e.l = l; m.geometry = planeGeo(o.k, l).body; } }
   const q = g.userData.trail; // the trail: a ribbon turned to face you
-  if (q) { const len = 3400 * s * o.trail, w = 30 * s; q.visible = o.trail > 0.05; Z.set(Math.sin(o.h), 0, Math.cos(o.h)); V.set(dx, dy, dz).normalize(); X.crossVectors(Z, V).normalize(); Y.crossVectors(Z, X); q.matrix.makeBasis(X.multiplyScalar(w), Y, Z.multiplyScalar(len)).setPosition(g.position.x - Math.sin(o.h) * 14 * s, g.position.y, g.position.z - Math.cos(o.h) * 14 * s); q.matrixWorldNeedsUpdate = true; }
+  if (q) { const len = 3400 * s * o.trail, w = 60 * s; q.visible = o.trail > 0.05; Z.set(Math.sin(o.h), 0, Math.cos(o.h)); V.set(dx, dy, dz).normalize(); X.crossVectors(Z, V).normalize(); Y.crossVectors(Z, X); q.matrix.makeBasis(X.multiplyScalar(w), Y, Z.multiplyScalar(len)).setPosition(g.position.x - Math.sin(o.h) * 14 * s, g.position.y, g.position.z - Math.cos(o.h) * 14 * s); q.matrixWorldNeedsUpdate = true; }
   // lights: steady red / green / white, a red beacon and a white flash (you see the flash by day as well, faintly)
   const c = Math.cos(o.h), n = Math.sin(o.h), S = SPAN[o.k] * s, at = (l, f, u) => V.set(g.position.x + l * c + f * n, g.position.y + u * s, g.position.z - l * n + f * c), b = 0.25 + night * 0.75, z = Math.max(0.35, Math.min(1, 1800 / D)), id = hash(o.id.length * 7 + (o.k.charCodeAt(0) + (parseInt(o.id, 10) || 0) * 13)), q1 = (t + id * 3) % 1.25;
   if (night > 0.12) { dot(at(S, 0, 2), RED.map((v) => v * b), 4.5 * z); dot(at(-S, 0, 2), GRN.map((v) => v * b), 4.5 * z); dot(at(0, -S, 2), WHT.map((v) => v * b * 0.7), 4 * z); }
@@ -96,7 +96,7 @@ function put(key, e) { group.remove(e.g); if (e.g.userData.trail) group.remove(e
 export function updateOver(dt, t, cam, night) {
   if (!C) return; const p = cam.position; if (!group) { group = new THREE.Group(); group.name = 'overflights'; C.scene.add(group); group.add((dots = makeDots(ND))); }
   const under = p.y < -60; group.visible = !under; if (under) return; nd = 0; const lim = cam.far * 0.72;
-  trailMat().uniforms.a.value = (0.62 - night * 0.5) * (1 - sky.cloud * 0.6); trailMat().uniforms.col.value.setRGB(1, 1 - sky.dusk * 0.22, 1 - sky.dusk * 0.4).multiplyScalar(1 - night * 0.6); dotMat().uniforms.px.value = Math.max(1, C.height() / 800);
+  trailMat().uniforms.a.value = (0.9 - night * 0.7) * (1 - sky.cloud * 0.6); trailMat().uniforms.col.value.setRGB(1, 1 - sky.dusk * 0.22, 1 - sky.dusk * 0.4).multiplyScalar(1 - night * 0.6); dotMat().uniforms.px.value = Math.max(1, C.height() / 800);
   for (let i = 0; i < LANES.length; i++) show(lane(i, t, (states[i] ||= {})), p, lim, night, t, dt);
   const d = pattern(t, (states[90] ||= {})); d.land = d.up < 200; show(d, p, lim, night, t, dt);
   { const me = C.me(); if (d.up < 3 && !me.veh && !me.dead && Math.hypot(me.x - d.x, me.z - d.z) < 3 && Math.abs(me.y - d.y) < 3 && t > (d.hitT || 0)) { d.hitT = t + 2; C.knock(Math.sin(d.h) * 14, 3, Math.cos(d.h) * 14); C.hurt(60, 'a light aircraft'); } }
