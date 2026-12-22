@@ -17,7 +17,7 @@ import { initLandmarks, updateLandmarks, doors, closedCrossings, trainCars, barg
 import { initBridgeLights, updateBridgeLights } from './bridgelights.js';
 import { updateSoundscape, updateFeet, engineKind } from './soundscape.js';
 import * as interior from './interiors.js';
-import { standHeight, floorAt } from './modelfloors.js';
+import { standHeight, floorAt, ceilAt } from './modelfloors.js';
 import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
 import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer, forceEvent, shiftJob } from './events.js';
 import { onInvite as jobInvite } from './jobnet.js'; // co-op job invites (Phase 8)
@@ -3971,7 +3971,7 @@ function footUpdate(dt, fwd, side) {
   jumpStep(dt);
   me.vy -= (me.vy > 0 ? G_UP : G_DOWN) * adm.gravity * dt;
   me.y += me.vy * dt;
-  { const c = interior.room?.ceil; if (c != null && me.vy > 0 && me.y + 1.8 > interior.room.y + c) { me.y = Math.max(interior.room.y, interior.room.y + c - 1.8); me.vy = 0; } } // (a bump on the head)
+  { const c = interior.room?.ceil; if (c != null && me.vy > 0 && me.y + 1.8 > interior.room.y + c) { me.y = Math.max(interior.room.y, interior.room.y + c - 1.8); me.vy = 0; } else if (c == null && me.vy > 0 && !interior.room && ceilAt(me.x, me.z, me.y + 1.2) < me.y + 1.8) me.vy = 0; } // (a bump on the head)
   if (land) {
     me.swim = false;
     const gh = standHeight(me.x, me.z, me.y, interior.room ? interior.room.y : W.surfaceHeight(me.x, me.z, me.y), me.climb ??= {}, Math.hypot(me.x - ox, me.z - oz)); // roofs count when you're on them; a model's floors, stairs and porches (modelfloors.js)
