@@ -771,7 +771,7 @@ def balmys(render=True):
                     K.face(q[::-1], lin('#176b3a'))
         for i in range(3):
             K.cyl(tx + math.cos(i * 2.1) * 0.2, ty_ + math.sin(i * 2.1) * 0.2, 0.15, tz - 0.3, tz - 0.05, sun, NEON, 6)
-    for i, (gx, gz, h) in enumerate([(-3006.0, 7078.0, 8.5), (-2989.0, 7072.5, 9.5), (-2971.0, 7071.6, 9.0), (-2954.5, 7075.4, 8.0), (-3064.0, 7084.6, 8.2), (-3066.5, 7097.0, 7.4), (-3022.0, 6904.5, 8.0), (-3003.0, 6902.0, 9.0)]):
+    for i, (gx, gz, h) in enumerate([(-3005.6, 7080.9, 8.5), (-2989.0, 7072.5, 9.5), (-2971.0, 7071.6, 9.0), (-2954.5, 7075.4, 8.0), (-3064.8, 7086.4, 8.2), (-3066.5, 7097.0, 7.4), (-3022.0, 6904.5, 8.0), (-3003.0, 6902.0, 9.0)]):
         neon_palm(gx, gz, h, 0.7, i + 5)
     # flagpoles on the lawn between the hotel and the casino
     for i, (gx, gz) in enumerate(((-2948.0, 7062.0), (-2944.0, 7058.5), (-2940.0, 7055.0))):
@@ -818,7 +818,7 @@ def balmys(render=True):
         K.rod((x + 0.9, y_, 2.9), (x + 0.9 + math.cos(t0) * 1.6, y_ + math.sin(t0) * 1.6, 2.33), 0.015, steel, BODY, 4)
         q = [(x + 0.9, y_, 2.95), (x + 0.9 + math.cos(t0) * 1.6, y_ + math.sin(t0) * 1.6, 2.35), (x + 0.9 + math.cos(t1) * 1.6, y_ + math.sin(t1) * 1.6, 2.35)]
         K.face(q, sun if i % 2 else white)
-        K.face(q[::-1], scale(sun if i % 2 else white, 0.7))
+        K.face([(a, b, h - 0.03) for a, b, h in q[::-1]], scale(sun if i % 2 else white, 0.7))
     VF = lambda u, h, d: (x - u, y_ + 0.35 + d, h)
     K.text('VALET', VF, 0, 0.5, 0.04, 0.32, white, NEON, 0.03, res=1)
     VF2 = lambda u, h, d: (x + u, y_ - 0.35 - d, h)

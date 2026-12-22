@@ -7,12 +7,13 @@ import { Fit, seed, leafGeo as LEAF } from './fit.js';
 import * as fs from './fitshop.js';
 import * as fc from './fitcasino.js';
 import * as book from './book.js';
+import { normLook, TOPS } from './people/looks.js';
 import { LAYOUTS } from './interiors.js';
 import { addBoxes, makeBox } from './city/collide.js';
 import { mergeStatic } from './city/kit.js';
 
 const PI = Math.PI, W = 54, D = 44, W2 = W / 2, D2 = D / 2, H = 5.2, GOLD = 0xd9b45a, COPPER = 0xc8602c, WOOD = 0x5a2c18;
-const DEALER = [0xffdbac, 0xffffff, 0x111111, 0x111111, 8 | 64], BAR = { x: 0, z: -3 };
+const BAR = { x: 0, z: -3 };
 // the name in neon script, stroke by stroke (as on the sign outside: assets/src/balmys.py)
 const SCRIPT = [
  [[0.05,1.55],[0.12,1.95],[0.6,2.28],[1.25,2.25],[1.55,1.85],[1.3,1.38],[0.72,1.2]],
@@ -125,6 +126,8 @@ class Sheet {
   mesh(m) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.U, 2)); g.setIndex(this.I); g.computeVertexNormals(); return new THREE.Mesh(g, m); }
 }
 
+// the staff: a white shirt and black trousers
+const staff = (skin) => { const L = normLook([skin, 0xffffff, 0x111111, 0x111111, 8 | 64]); L[6] = TOPS.indexOf('shirt_l'); L[9] = 1; L[13] = 0; return L; };
 // ---------- pieces ----------
 // a glass tube of light through points
 function tubeOf(F, pts, r, col, seg = 24, rs = 6) {
@@ -184,13 +187,13 @@ function rope(F, a, b, col = 0x9a1c2c) {
 // a round tub chair, facing +z
 function tub(F, x, z, ry, col) {
   const L = (p, nm, c) => F.geo(new THREE.LatheGeometry(p.map((q) => new THREE.Vector2(...q)), 16, PI * 0.42, PI * 1.16), 0, 0, 0, nm, c);
-  F.at(x, z, ry, () => { F.cyl(0, 0.03, 0, 0.3, 0.05, 'steel', GOLD, { seg: 18 }).cyl(0, 0.2, 0, 0.36, 0.3, 'leather', col, { seg: 18, r2: 0.38 }); fs.cushion(F, 0, 0.42, 0.03, 0.66, 0.16, 0.66, 'leather', col); L([[0.33, 0.1], [0.34, 0.68], [0.38, 0.75], [0.44, 0.72], [0.43, 0.1]], 'leather', col); L([[0.44, 0.13], [0.45, 0.14], [0.45, 0.17], [0.44, 0.18]], 'steel', GOLD); });
+  F.at(x, z, ry, () => { F.cyl(0, 0.03, 0, 0.3, 0.05, 'steel', GOLD, { seg: 18 }).cyl(0, 0.2, 0, 0.36, 0.3, 'leather', col, { seg: 18, r2: 0.38 }); fs.cushion(F, 0, 0.42, 0.03, 0.66, 0.16, 0.66, 'leather', col); L([[0.43, 0.1], [0.44, 0.72], [0.38, 0.75], [0.34, 0.68], [0.33, 0.1]], 'leather', col); L([[0.44, 0.13], [0.45, 0.14], [0.45, 0.17], [0.44, 0.18]], 'steel', GOLD); });
   return F.block(x, z, 0.42, 0.42, 0.75);
 }
 // a curved banquette round (x, z), open towards -z by default; r = the seat's inner edge
 function banquette(F, x, z, r, a0, a1, col) {
   const part = (p, nm, c) => F.geo(new THREE.LatheGeometry(p.map((q) => new THREE.Vector2(q[0] + r, q[1])), 26, a0, a1 - a0), x, 0, z, nm, c);
-  part([[0.02, 0.02], [0.02, 0.3], [0.62, 0.3], [0.62, 0.02]], 'wood', 0x4a2214); part([[0, 0.3], [-0.02, 0.42], [0.04, 0.48], [0.46, 0.47], [0.5, 0.55], [0.5, 1.0], [0.56, 1.06], [0.65, 1.02], [0.65, 0.02]], 'leather', col); part([[0.54, 1.07], [0.67, 1.07], [0.67, 1.1], [0.54, 1.1], [0.54, 1.07]], 'steel', GOLD);
+  part([[0.62, 0.02], [0.62, 0.3], [0.02, 0.3], [0.02, 0.02]], 'wood', 0x4a2214); part([[0.65, 0.02], [0.65, 1.02], [0.56, 1.06], [0.5, 1.0], [0.5, 0.55], [0.46, 0.47], [0.04, 0.48], [-0.02, 0.42], [0, 0.3]], 'leather', col); part([[0.54, 1.07], [0.67, 1.07], [0.67, 1.1], [0.54, 1.1], [0.54, 1.07]], 'steel', GOLD);
   for (const a of [a0, a1]) { const p = new THREE.Shape([[0, 0.02], [0, 0.45], [0.48, 0.5], [0.5, 1.06], [0.65, 1.04], [0.65, 0.02]].map((q) => new THREE.Vector2(q[0] + r, q[1]))); F.geo(new THREE.ExtrudeGeometry(p, { depth: 0.05, bevelEnabled: false, curveSegments: 1 }), x, 0, z, 'wood', 0x5a2816, { ry: a - PI / 2 + (a === a0 ? 0.03 : 0) }); }
   return F;
 }
@@ -286,7 +289,7 @@ function build(store, y, K) {
   for (let i = 0; i < 6; i++) { const a = (i * PI) / 6; cb(BAR.x, BAR.z, Math.cos(a), Math.sin(a), 4.3, 1.16, 1.2); }
   cb(BAR.x, BAR.z, 1, 0, 1.0, 1.0, 2.6);
   for (let i = 0; i < 8; i++) { const a = (i * PI) / 4 + 0.05; spot(BAR.x + Math.sin(a) * 5.3, BAR.z + Math.cos(a) * 5.3, 1.7, 'drinks', a + PI); }
-  person([0xc68642, 0xffffff, 0x111111, 0x111111, 8 | 64], BAR.x, BAR.z - 2.4, PI, 'stand');
+  person(staff(0xc68642), BAR.x, BAR.z - 2.4, PI, 'stand');
   for (const a of [1.36, 2.4, 4.24, 5.3]) some(0.5, BAR.x + Math.sin(a) * 5.35, BAR.z + Math.cos(a) * 5.35, a + PI, 'chat');
   for (const [x, z] of [[-6.9, -10], [6.9, -10], [-6.9, 4], [6.9, 4]]) { column(F, x, z); solid(x, z, 0.55, 0.55, 5); }
   zone();
@@ -308,13 +311,13 @@ function build(store, y, K) {
   // ---- the pit: three blackjack tables and roulette
   for (const [x, z] of [[9.6, -13.6], [16.2, -13.6], [10.4, -6.8]]) {
     F.at(x, z, 0, () => fc.blackjack(F, rnd)); F.lamp(x, 2.5, z - 0.8, 0xffe6b8, 0.8, 1.9); cb(x, z - 0.8, 1, 0, 1.7, 0.85, 1.2);
-    person(DEALER, x, z + 0.6, PI, 'chat'); for (const a of [-0.9, 0.9]) some(0.35, x + Math.sin(a) * 2.2, z - Math.cos(a) * 2.2, -a);
+    person(staff([0xffdbac, 0xc68642, 0x8d5524, 0xf1c27d][people.length % 4]), x, z + 0.6, PI, 'chat'); for (const a of [-0.9, 0.9]) some(0.35, x + Math.sin(a) * 2.2, z - Math.cos(a) * 2.2, -a);
     spot(x, z - 2.2, 1.6, 'blackjack', 0);
   }
   const rx = 17, rz = -6.6; F.at(rx, rz, 0, () => fc.roulette(F, rnd)); F.lamp(rx, 2.5, rz, 0xffe6b8, 0.9, 1.9);
   const spin = new THREE.Mesh(sh.disc, sh.wheel); spin.scale.setScalar(0.61); spin.rotation.x = -PI / 2; spin.position.set(rx + 1.02, 1.052, rz); g.add(spin);
   F.lathe([[0.001, 0], [0.09, 0], [0.05, 0.03], [0.03, 0.1], [0.045, 0.13], [0.001, 0.17]], rx + 1.02, 1.056, rz, 'steel', GOLD, 20);
-  cb(rx, rz, 1, 0, 1.75, 0.85, 1.2); person(DEALER, rx, rz + 1.3, PI, 'chat'); some(0.5, rx - 1.3, rz - 1.4, 0); spot(rx, rz - 1.5, 1.6, 'roulette', 0);
+  cb(rx, rz, 1, 0, 1.75, 0.85, 1.2); person(staff([0xffdbac, 0xc68642, 0x8d5524, 0xf1c27d][people.length % 4]), rx, rz + 1.3, PI, 'chat'); some(0.5, rx - 1.3, rz - 1.4, 0); spot(rx, rz - 1.5, 1.6, 'roulette', 0);
   // the Lucky Wheel, left of the doors
   const lx = -8.6, lz = -D2 + 0.45; F.at(lx, lz, 0, () => fc.luckyStand(F, 2.2, 1.3)); const face = new THREE.Mesh(sh.disc, sh.lucky); face.scale.setScalar(1.3); face.position.set(lx, 2.2, lz + 0.05); g.add(face);
   solid(lx, lz, 0.9, 0.3, 3.6); spot(lx, lz + 1.9, 1.3, 'wheel', PI);
@@ -327,14 +330,14 @@ function build(store, y, K) {
     F.box(0, 1.65, -3.17, 7.4, 3.3, 0.12, 'wood', 0x5a2816, { bevel: 0.01 }); for (let r = 0; r < 4; r++) for (let i = 0; i < 12; i++) { F.box(-2.2 + i * 0.4, 1.2 + r * 0.3, -3.09, 0.34, 0.25, 0.06, 'wood', 0x2a120a, { bevel: 0 }); if ((i * 5 + r * 3) % 7 < 5) F.box(-2.2 + i * 0.4, 1.19 + r * 0.3, -3.055, 0.05, 0.12, 0.01, 'steel', GOLD, { bevel: 0 }); }
     F.box(0, 3.34, -3.0, 8.2, 0.12, 0.5, 'steel', GOLD, { bevel: 0.02 }); F.pendant(-2.5, H, 0, 2.2, 0xb8452a, 0.2, 0xffd0a0, 0.9).pendant(0, H, 0, 2.2, 0xb8452a, 0.2, 0xffd0a0, 0.9).pendant(2.5, H, 0, 2.2, 0xb8452a, 0.2, 0xffd0a0, 0.9);
   });
-  sign(g, 'HOTEL REGISTRATION', 5.2, 0.56, -20.2, 2.86, -21.55, 0, '#1a0d08', '#ffd27a'); solid(-20.2, -18.6, 3.95, 0.5, 1.1); person([0x8d5524, 0xffffff, 0x111111, 0x111111, 8 | 64], -20.2, -19.9, 0, 'stand');
+  sign(g, 'HOTEL REGISTRATION', 5.2, 0.56, -20.2, 2.86, -21.55, 0, '#1a0d08', '#ffd27a'); solid(-20.2, -18.6, 3.95, 0.5, 1.1); person(staff(0x8d5524), -20.2, -19.9, 0, 'stand');
   for (const x of [-25.4, -15.3]) { planter(F, x, -18.6, 0.5, 0.6, rnd); palmTree(F, x, -18.6, 2.9, rnd, 0.45); solid(x, -18.6, 0.5, 0.5, 2.2); }
   zone();
   // ---- poker, and the high-limit salon behind a gold screen
   const pk = (x, z, hi) => {
     F.at(x, z, 0, () => fc.poker(F, rnd, hi)); F.lamp(x, 2.6, z, 0xffe6b8, 0.9, 2); const l = new THREE.Mesh(sh.pkRim, sh.led); l.scale.set(1.5, 0.92, 0.22); l.rotation.x = PI / 2; l.position.set(x, 0.735, z); g.add(l);
     for (const [a, b] of [[-1.55, -0.55], [-0.85, -1.05], [0, -1.18], [0.85, -1.05], [1.55, -0.55]]) chair(F, x + a * 1.12, z + b * 1.12, Math.atan2(-a, -b), hi ? 0x7a1a24 : 0x1f6a64, 0.5);
-    cb(x, z, 1, 0, 1.6, 1.0, 1.1); person(DEALER, x, z + 1.35, PI, 'chat'); spot(x, z - 1.55, 1.8, hi ? 'pokerhi' : 'poker', 0);
+    cb(x, z, 1, 0, 1.6, 1.0, 1.1); person(staff([0xffdbac, 0xc68642, 0x8d5524, 0xf1c27d][people.length % 4]), x, z + 1.35, PI, 'chat'); spot(x, z - 1.55, 1.8, hi ? 'pokerhi' : 'poker', 0);
   };
   pk(-9.6, 12.6, false); pk(-20, 15.6, true);
   const screen = (x, z, L, ry) => { F.plain = true; F.at(x, z, ry, () => { F.box(0, 0.35, 0, L, 0.7, 0.16, 'wood', 0x5a2816).box(0, 0.72, 0, L + 0.04, 0.05, 0.2, 'steel', GOLD).box(0, 2.7, 0, L + 0.04, 0.1, 0.14, 'steel', GOLD); const n = Math.round(L / 0.2); for (let i = 0; i <= n; i++) F.box((i / n - 0.5) * (L - 0.06), 1.7, 0, 0.035, 1.92, 0.06, 'steel', i % 4 ? 0xc8963a : COPPER); for (const s of [-1, 1]) F.box(s * L / 2, 1.42, 0, 0.16, 2.84, 0.2, 'wood', 0x5a2816); }); F.plain = false; const c = Math.abs(Math.cos(ry)) > 0.5; solid(x, z, c ? L / 2 : 0.12, c ? 0.12 : L / 2, 2.8); };
@@ -352,7 +355,7 @@ function build(store, y, K) {
     F.box(0, 1.1, 0.06, 2.1, 2.2, 0.12, 'steel', 0x6a6e74, { bevel: 0.02 }).cyl(0, 1.12, 0.16, 0.86, 0.12, 'steel', 0xb4b8bc, { seg: 32, rx: PI / 2 }).geo(new THREE.TorusGeometry(0.86, 0.035, 6, 32), 0, 1.12, 0.21, 'steel', GOLD); for (let i = 0; i < 3; i++) F.rod([Math.cos(i * 1.047) * 0.34, 1.12 + Math.sin(i * 1.047) * 0.34, 0.3], [-Math.cos(i * 1.047) * 0.34, 1.12 - Math.sin(i * 1.047) * 0.34, 0.3], 0.018, 'steel', GOLD, 6); F.cyl(0, 1.12, 0.26, 0.07, 0.12, 'steel', GOLD, { seg: 14, rx: PI / 2 }).geo(new THREE.TorusGeometry(0.34, 0.02, 5, 24), 0, 1.12, 0.3, 'steel', GOLD);
     F.box(0, 2.62, 0.04, 1.3, 0.62, 0.05, 'steel', GOLD, { bevel: 0.01 }).lit(0, 2.62, 0.07, 1.22, 0.54, 'cs:rates');
   }); F.lamp(0, 3, D2 - 1.6, 0xffe0b0, 0.8, 2.4);
-  const clerk = person([0xe0ac69, 0xffffff, 0x111111, 0x111111, 8 | 64], 0, D2 - 1.8, PI, 'stand');
+  const clerk = person(staff(0xe0ac69), 0, D2 - 1.8, PI, 'stand');
   sign(g, 'CASHIER · CHIPS', 3.6, 0.44, 0, 0.62, D2 - 3.49, PI, '#ffb03a', '#4a1020'); F.at(0, D2 - 3.1, PI, () => { F.box(0, 4.0, 0, 10, 0.5, 0.12, 'steel', COPPER, { bevel: 0.02 }); }); sign(g, "BALMY'S QUAD CITIES CASINO", 7, 0.44, 0, 4.0, D2 - 3.175, PI, '#4a1020', '#ffd27a');
   spot(0, D2 - 4.1, 2.4, 'cage', 0);
   zone();
@@ -366,7 +369,7 @@ function build(store, y, K) {
     for (let i = 0; i < 6; i++) F.pendant(-5 + i * 2, H, 0.1, 2.15, COPPER, 0.2, 0xffb060, 0.7);
     F.box(6.9, 0.62, 0, 0.6, 1.24, 0.7, 'steel', 0xc8ccd0, { bevel: 0.02 }); for (let i = 0; i < 3; i++) for (let k = 0; k < 12; k++) F.cyl(6.9, 1.26 + k * 0.012, -0.2 + i * 0.2, 0.09, 0.01, 'powder', 0xf4f0e8, { seg: 16 });
   });
-  solid(17.6, 19.6, 6.9, 0.62, 1.4); person([0xf1c27d, 0xffffff, 0x111111, 0x111111, 8 | 64], 15.6, 20.9, PI, 'stand'); person([0x5c3a21, 0xffffff, 0x111111, 0x111111, 8 | 64], 20.2, 20.9, PI, 'chat');
+  solid(17.6, 19.6, 6.9, 0.62, 1.4); person(staff(0xf1c27d), 15.6, 20.9, PI, 'stand'); person(staff(0x5c3a21), 20.2, 20.9, PI, 'chat');
   for (const x of [13.4, 17.6, 21.8]) spot(x, 18.0, 1.7, 'menu', 0, { title: 'The Snowbird Buffet', menu: 'snowbird' });
   F.box(17.6, 4.35, 18.6, 5.4, 0.95, 0.1, 'steel', COPPER, { bevel: 0.03 }); sign(g, 'THE SNOWBIRD BUFFET', 5.1, 0.78, 17.6, 4.35, 18.54, PI, '#1f5a46', '#ffe2a0'); for (const s of [-1, 1]) F.rod([17.6 + s * 2.4, 4.8, 18.6], [17.6 + s * 2.4, H, 18.6], 0.014, 'steel', GOLD, 6);
   for (const x of [12.2, 17.6, 23]) { // a round booth, open towards the food

@@ -48,6 +48,7 @@ export function buildPerson(look, now) {
   const sk = unseeded(() => new THREE.Skeleton(T.bones.map((b) => by[b.name]), T.inverses));
   rig.add(body); body.bind(sk, new THREE.Matrix4());
   body.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7); // fixed and roomy: three.js would work it out from the first pose it sees
+  body.boundingBox = new THREE.Box3(new THREE.Vector3(-1.7, -0.8, -1.7), new THREE.Vector3(1.7, 2.6, 1.7)); // (the packed bone numbers mean nothing to three.js: working the box out threw, so a room with a ready-made person in it never opened)
   return { rig, body, acc: null, mat, bones: by, look: L, folk: e, free: () => { if (e) { letGo(e); body.geometry = EMPTY; } } };
 }
 export function applyLook(m, L) { dress(m, L); }

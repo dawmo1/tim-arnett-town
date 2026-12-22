@@ -3,9 +3,10 @@
 // colour-shifting copper, the message board on the roadside sign and the front door. The rooms inside: src/casinobalmys.js.
 import * as THREE from 'three';
 import { addDoor } from './city/doors.js';
+import { coverFar } from './city/stream.js';
 
 export const AT = { x: -2964, z: 7120 };                       // the model's anchor
-export const DOOR = { x: -3033.2, z: 7088.1, face: Math.PI };  // the front doors under the porte-cochere (outside is north)
+export const DOOR = { x: -3033.2, z: 7088.1, face: 0 };  // the front doors under the porte-cochere (face: the way in, south)
 const SIGN = { x: -3012, z: 6904, a: (20 * Math.PI) / 180 };
 // the casino in the game's store list (main.js; online only): walked into like the Arnett Belle
 export const store = () => ({ name: "Balmy's Quad Cities Casino", kind: 'casino', pid: 'balmys', layout: 'balmys', bar: 'The Sunburn Bar', x: DOOR.x, z: DOOR.z - 1.2, face: DOOR.face, cooldown: 0, progress: 0 });
@@ -54,22 +55,22 @@ export const warmMats = () => [board().m];
 let screens = null, neon = null, neon0 = null;
 export function onLoad(root, chase, tubes) {
   // its own neon, softer than the other landmarks' (big letters and wide lit ceilings), and a little on by day
-  neon0 = tubes; if (!neon) { neon = tubes.clone(); neon.emissiveIntensity = 0.3; } root.traverse((o) => { if (o.isMesh && o.material === tubes) o.material = neon; });
+  neon0 = tubes; if (!neon) { neon = tubes.clone(); neon.onBeforeCompile = tubes.onBeforeCompile; neon.customProgramCacheKey = tubes.customProgramCacheKey; neon.emissiveIntensity = 0.55; } root.traverse((o) => { if (o.isMesh && o.material === tubes) o.material = neon; });
   root.getObjectByName('balmys_chase')?.traverse((o) => { if (o.isMesh) { o.material = chase; o.castShadow = false; } });
   screens = new THREE.Group(); drawBoard(0);
   for (const s of [1, -1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(9.9, 4.7), board().m), dx = Math.sin(SIGN.a) * s, dz = -Math.cos(SIGN.a) * s; p.position.set(SIGN.x - AT.x + dx * 0.79, 13.1, SIGN.z - AT.z + dz * 0.79); p.rotation.y = Math.atan2(dx, dz); screens.add(p); }
   { // a dim warm wall behind the doors, so the slits between them don't show daylight
-    const q = new THREE.PlaneGeometry(11, 3.6).rotateY(Math.PI), C = new Float32Array(12).map((_, i) => [0.16, 0.08, 0.035][i % 3]); q.setAttribute('color', new THREE.BufferAttribute(C, 3)); const m = new THREE.Mesh(q, neon); m.position.set(DOOR.x - AT.x, 1.8, DOOR.z + 1.7 - AT.z); screens.add(m);
+    const q = new THREE.PlaneGeometry(11, 3.6).rotateY(Math.PI), C = new Float32Array(12).map((_, i) => [0.16, 0.08, 0.035][i % 3]); q.setAttribute('color', new THREE.BufferAttribute(C, 3)); const m = new THREE.Mesh(q, neon); m.position.set(DOOR.x - AT.x, 1.8, DOOR.z + 3 - AT.z); m.rotation.y = 0.097; screens.add(m);
   }
-  root.add(screens);
+  root.add(screens); coverFar('balmys', MODEL.clear); // (no far boxes of the map's own buildings in front of it)
 }
-export function onUnload() { screens?.traverse((o) => o.geometry?.dispose()); screens = null; }
+export function onUnload() { screens?.traverse((o) => o.geometry?.dispose()); screens = null; coverFar('balmys', null); }
 // the floor plan comes in on its own once you're near (it isn't needed until you walk in)
 let floor = null;
 // each frame (landmarks.js): the board's next message, the same one for everyone (from the clock)
 export function update(focus) {
   if (!floor && focus && Math.hypot(focus.x - DOOR.x, focus.z - DOOR.z) < 450) floor = import('./casinobalmys.js').catch(() => { floor = null; });
-  if (neon0) neon.emissiveIntensity = 0.3 + neon0.emissiveIntensity * 0.26;
+  if (neon0) neon.emissiveIntensity = 0.55 + neon0.emissiveIntensity * 0.24;
   if (!screens || !focus || Math.hypot(focus.x - SIGN.x, focus.z - SIGN.z) > 420) return;
   const i = Math.floor(Date.now() / 4500) % SAY.length; if (i !== bd.i) { bd.i = i; drawBoard(i); }
 }
