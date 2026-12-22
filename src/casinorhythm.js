@@ -2,13 +2,15 @@
 // like the Belle's: a tall modern room round a bar with a piano keyboard for a front, a chandelier of glass drops over
 // it, ribbons of light flowing over the ceiling, a stage with a band, a high limit room behind a wooden portal, slot
 // machines round columns, the table pit. Room coordinates: x -27..27, z -20 (the doors)..20 (the cage), metres.
-// Registered in interiors.js LAYOUTS under the store's `layout`. NEW_GAMES are the places kept for more games:
-// newGameSpots() dresses them until something stands there.
+// Registered in interiors.js LAYOUTS under the store's `layout`. NEW_GAMES are the places of the newer
+// games (fitcasino2.js), put there by newGames().
 import * as THREE from 'three';
 import { Fit, seed } from './fit.js';
 import * as fs from './fitshop.js';
 import * as fb from './fitbiz.js';
 import * as fc from './fitcasino.js';
+import * as fc2 from './fitcasino2.js';
+import { STORY } from './story/mode.js';
 import { LAYOUTS } from './interiors.js';
 import { rhythmLed, RHYTHM_NAME } from './rhythmsite.js';
 
@@ -94,17 +96,24 @@ function cashDesk(F, L) {
   return F.block(0, 0, L / 2, 0.43, 1.15);
 }
 // ---------- what stands on the new games' places until they do: a rug and planters behind ropes ----------
-// Swap: put a game's piece at each place and drop its line here (solid: the room's collision, x, z, half sizes, height).
-export function newGameSpots(F, solid, seat) {
-  NEW_GAMES.tables.forEach(([x, z], i) => { // a round rug, a planter with a lit rim, ropes at the four corners
-    F.cyl(x, 0.008, z, 1.45, 0.014, 'carpetDeep', [0x3b1a6e, 0x7a2438, 0x1f3a7a, 0x8a4a1c][i], { seg: 40 }).cyl(x, 0.013, z, 1.2, 0.018, 'carpetDeep', [0x7a5ab0, 0xd8892a, 0x7f9fe0, 0xe0b070][i], { seg: 40 }).cyl(x, 0.02, z, 1.12, 0.018, 'carpetDeep', [0x2a1250, 0x5a1628, 0x16295a, 0x5a2c10][i], { seg: 40 });
-    F.cyl(x, 0.25, z, 0.42, 0.44, 'powder', 0xe9e6ee, { seg: 28, r2: 0.36 }); glow(F, new THREE.TorusGeometry(0.43, 0.014, 4, 24).rotateX(PI / 2), x, 0.45, z, [0xa070ff, 0xff9a40, 0x60a0ff, 0xffd070][i]); fs.plant(F, x, z, 1.7, { kind: i % 2 ? 'spike' : 'broad', pot: 0xe9e6ee, potR: 0.3 }); solid(x, z, 0.44, 0.44, 1.5);
-    for (const s of [-1, 1]) { F.at(x, z, 0, () => ropes(F, 1.7, s * 1.35, 2, 0x4a1f8a)); solid(x, z + s * 1.35, 1.75, 0.1, 0.95); }
-  });
-  { const m = NEW_GAMES.machines, n = 3, L = (m.x1 - m.x0) / n; for (let i = 0; i < n; i++) { const x = m.x0 + (i + 0.5) * L; F.at(x, m.z, 0, () => { F.at(0, 0.42, 0, () => settee(F, 1.7, ORANGE)); }); solid(x, m.z + 0.42, 0.88, 0.36, 0.9); F.at(x, m.z, 0, () => F.box(0, 2.2, 0.03, 1.9, 1.25, 0.05, 'wood', WOOD, { bevel: 0.012 }).glowBox(0, 2.2, 0.062, 1.76, 1.11, 0.016, 0xd8d8d8, 'cs:slot' + (i * 2 + 1)).lamp(0, 2.2, 0.9, 0xffd0a0, 0.3, 1.6)); } }
-  { const q = NEW_GAMES.lounge; F.box(q.x, 0.009, q.z, q.w - 0.5, 0.016, q.d - 0.5, 'carpetDeep', 0x2a1552, { bevel: 0.004 }).box(q.x, 0.02, q.z, q.w - 0.9, 0.016, q.d - 0.9, 'carpetDeep', 0x8a4a1c, { bevel: 0.004 }).box(q.x, 0.03, q.z, q.w - 1.0, 0.016, q.d - 1.0, 'carpetDeep', 0x1a1238, { bevel: 0.004 });
-    F.at(q.x - 1.75, q.z, PI / 2, () => settee(F, 3, VIOLET)); solid(q.x - 1.75, q.z, 0.4, 1.5, 0.9); for (const s of [-1, 1]) { F.at(q.x + 0.5, q.z + s * 1.7, s > 0 ? PI : 0, () => settee(F, 1.9, VIOLET)); solid(q.x + 0.5, q.z + s * 1.7, 0.95, 0.4, 0.9); seat?.(q.x + 0.5, q.z + s * 1.55, s > 0 ? PI : 0, 'sit'); }
-    fs.roundTable(F, q.x + 0.2, q.z, 0.5, 0.46, ['marbleDark', null]); fs.tableLamp(F, q.x + 0.2, 0.46, q.z, 0xffc890); F.lamp(q.x + 0.2, 1.4, q.z, 0xffc890, 0.5, 1.8); solid(q.x + 0.2, q.z, 0.5, 0.5, 0.6); }
+// the newer games (fitcasino2.js) on those places. q: { g, K, rnd, table (the lamp over one), spot, person, guest, dealer, cb }
+function newGames(F, q) {
+  const { g, K, rnd, table, spot, person, guest, dealer, cb } = q, T = NEW_GAMES.tables, S = fc2.SPOTS;
+  const put = ([x, z], fn, act, hx, oz, name, col, crew, folk) => {
+    F.at(x, z, 0, () => fn(F, rnd)); table(x, z + oz); cb(x, z + oz, 1, 0, hx, 0.85, 1.15); spot(x + S[act][0], z + S[act][1], 1.7, act, 0);
+    for (const [u, v] of crew) person(dealer(), x + u, z + v, PI, 'chat'); for (const [u, v, h] of folk) guest(0.5, x + u, z + v, h, 'stand');
+    K.neon(g, name, col, 2.6, x, 4.25, z + oz, PI);
+  };
+  put([T[3][0], T[3][1]], fc2.crapsTable, 'craps', 1.85, 0, 'Craps', '#ff5a4a', [[-0.75, 1.3], [0.75, 1.3]], [[-1.45, -1.3, 0.3], [1.45, -1.3, -0.3], [-2.3, 0, PI / 2]]);
+  put([T[0][0], T[0][1] + 0.6], fc2.threeCardTable, 'threecard', 1.7, -0.8, 'Three Card', '#59c8ff', [[0, 0.6]], [[-1.72, -1.38, 0.9]]);
+  put([T[1][0], T[1][1] + 0.6], fc2.baccaratTable, 'baccarat', 1.95, -0.8, 'Baccarat', '#ffc04a', [[0, 0.6]], [[1.9, -1.4, -0.9]]);
+  const m = NEW_GAMES.machines; for (let i = 0; i < 7; i++) { const x = m.x0 + 1 + i, z = m.z + 0.34; F.at(x, z, 0, () => fc2.videoPoker(F, i)); fc.chair(F, x, z + 0.98, PI, i % 2 ? ORANGE : VIOLET); spot(x, z + 1.15, 0.95, 'videopoker', PI); }
+  cb((m.x0 + m.x1) / 2, m.z + 0.34, 1, 0, 3.5, 0.36, 1.4); K.neon(g, 'Video Poker', '#a08aff', 3.2, (m.x0 + m.x1) / 2, 2.6, m.z + 0.08, 0);
+  // the two lounges, their screens on the wall: x, z, which way the screen's back faces (its +z)
+  for (const [x, z, ry, fn, which, act, hx, oz, hz, back] of [[-W2 + IN + 0.32, NEW_GAMES.lounge.z, -PI / 2, fc2.raceLounge, 'race', 'races', 2.05, -1.12, 0.3, 2.1], [W2 - IN - 0.32, T[2][1], PI / 2, fc2.kenoLounge, 'keno', 'keno', 1.8, -0.72, 0.32, 1.9]]) {
+    const c = Math.cos(ry), s = Math.sin(ry), P = (a, b) => [x + a * c + b * s, z - a * s + b * c]; F.at(x, z, ry, () => fn(F)); fc2.liveScreens(g, which, x, z, ry);
+    cb(...P(0, oz), c, -s, hx, hz, 1.2); cb(...P(0, 0.12), c, -s, back, 0.2, 3.4); spot(...P(...S[act]), 1.8, act, ry); guest(0.7, ...P(which === 'race' ? 1.65 : 1.2, S[act][1] - 0.15), ry, 'stand');
+  }
 }
 
 LAYOUTS.rhythm = function* rhythm(store, x, y, z, rot, under, bare, K) {
@@ -128,7 +137,7 @@ LAYOUTS.rhythm = function* rhythm(store, x, y, z, rot, under, bare, K) {
   yield;
   // slatted wood and lit niches along the walls, between what stands there
   const fin = (px, pz, ry, len) => F.at(px, pz, ry, () => { F.box(0, 2.75, 0.03, len, 3.1, 0.06, 'wood', 0x4a2412, { bevel: 0 }); const n = Math.round(len / 0.24); for (let i = 0; i < n; i++) { const u = -len / 2 + (i + 0.5) * len / n, d = 0.09 + 0.06 * Math.sin(i * 0.55); slat(F, u, 2.75, 0.06, 0.07, 3.1, d, [0x9a5630, 0x8a4a26, 0x74391c][i % 3]); } F.glowBox(0, 4.312, 0.09, len - 0.04, 0.04, 0.05, 0xc070ff).glowBox(0, 1.17, 0.12, len, 0.03, 0.04, 0x5a7dff); F.lamp(0, 4.2, 0.9, 0xb080ff, 0.35, 2.2).lamp(0, 1.6, 0.9, 0x6a80ff, 0.2, 1.8); });
-  fin(-13, -D2 + IN, 0, 6); fin(-22, -D2 + IN, 0, 6); fin(7, -D2 + IN, 0, 4.6); fin(24.4, -D2 + IN, 0, 3.6); for (const q of [-13, -5, 3]) fin(W2 - IN, q, -PI / 2, 5); yield; fin(-W2 + IN, 4.6, PI / 2, 5); fin(-7.4, D2 - IN, PI, 3.2); fin(7.4, D2 - IN, PI, 3.2); yield;
+  fin(-13, -D2 + IN, 0, 6); fin(-22, -D2 + IN, 0, 6); fin(7, -D2 + IN, 0, 4.6); fin(24.4, -D2 + IN, 0, 3.6); for (const q of [-13, 3]) fin(W2 - IN, q, -PI / 2, 5); yield; fin(-7.4, D2 - IN, PI, 3.2); fin(7.4, D2 - IN, PI, 3.2); yield;
   for (const [cx, cz] of [[-8.2, -8.4], [8, -9.2], [-8.2, 8], [8.2, 8]]) { tree(I, cx, cz); solid(cx, cz, 0.4, 0.4, 5); yield; }
   // ---- the bar: a ring with a keyboard for a front, a round tower of bottles in the middle
   const R0 = 3.9, seg = 72; I.geo(new THREE.CylinderGeometry(R0, R0 - 0.12, 1.02, seg, 1, true), 0, 0.51, 0, 'powder', 0x0e0f1a).geo(new THREE.CylinderGeometry(R0 - 0.7, R0 - 0.7, 1.06, 48, 1, true).scale(-1, 1, 1), 0, 0.53, 0, 'wood', 0x4a2412);
@@ -202,7 +211,7 @@ LAYOUTS.rhythm = function* rhythm(store, x, y, z, rot, under, bare, K) {
     const rec = new THREE.Mesh(a.disc, a.rec); rec.rotation.x = -PI / 2; rec.scale.setScalar(2.45); turn.add(rec); g.add(turn); for (const s of [-1, 1]) K.neon(g, 'Spin to Win', '#ffb070', 3.4, 0, 3.9, RZ + s * 0.05, s < 0 ? PI : 0); I.box(0, 3.9, RZ, 3.6, 1.05, 0.06, 'powder', 0x10101c, { bevel: 0.018 }); for (const s of [-1, 1]) I.rod([s * 1.5, 4.4, RZ], [s * 1.5, H, RZ], 0.012, 'steel', CHROME, 5); for (const s of [-1, 1]) I.lamp(s * 2, 3.4, RZ, 0xfff0e0, 0.8, 2.6);
     try { const day = Math.floor(Date.now() / 86400000), C = [0x3b1a8a, 0xb0163a, 0x1f5fc0, 0xe0e0e6, 0xd8692a, 0x111114], T = K.prize; K.needType(T).then(() => { let o = turn; while (o.parent) o = o.parent; if (!o.isScene || fx.car) return; const car = K.buildCarMesh(T, C[day % C.length]); if (!car) return; car.position.y = 0.01; car.userData.look = 'ok'; turn.add(car); fx.car = car; }); } catch (e) { console.warn('casino car', e); } }
   yield;
-  newGameSpots(I, solid, seat); yield;
+  if (!STORY) newGames(I, { g, K, rnd, table, spot, person, guest, cb, dealer: () => staff([0xffdbac, 0xc68642, 0x8d5524, 0xf1c27d][people.length % 4], [0x3b2314, 0x111111, 0x8a5a20][people.length % 3]) }); yield;
   // ---- the ribbons of light over the ceiling, and the equaliser on and behind the stage (one mesh: rhythmsite.js's LED shader)
   { const P = [], C = [], X = [], q = (p, c) => { const k = P.length / 3; for (let i = 0; i < 4; i++) { P.push(...p[i]); C.push(...c[i]); } X.push(k, k + 1, k + 2, k, k + 2, k + 3, k, k + 2, k + 1, k, k + 3, k + 2); };
     for (let r = 0; r < 9; r++) { const n2 = 54, at = (i) => { const u = i / n2, X0 = -W2 + 0.6 + u * (W - 1.2), zz = -17 + r * 4.2 + Math.sin(u * 7.5 + r * 0.9) * 1.7 + Math.sin(u * 3 + r) * 0.8, yy = H - 0.5 - 0.3 * Math.sin(u * 9 + r * 1.7); return [X0, yy, zz]; }; for (let i = 0; i < n2; i++) { const p = at(i), e = at(i + 1); if (Math.hypot(p[0], p[2]) < 3.9 || Math.hypot(e[0], e[2]) < 3.9) continue; const w = 0.13 + 0.2 * (r % 2) + 0.1 * Math.sin(i * 0.12 + r); q([[p[0], p[1], p[2] - w], [e[0], e[1], e[2] - w], [e[0], e[1] + 0.05, e[2] + w], [p[0], p[1] + 0.05, p[2] + w]], [i, i + 1, i + 1, i].map((k) => [k / n2 * 0.5 + r * 0.07, 0, 0])); } }

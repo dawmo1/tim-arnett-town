@@ -19,7 +19,21 @@ let PM = null, DARK = null, PR = null;
 const paneMat = () => (PM ||= new THREE.MeshBasicMaterial({ colorWrite: false }));
 const darkMat = () => (DARK ||= new THREE.MeshBasicMaterial({ color: 0x07080a }));
 const printMat = () => (PR ||= Object.assign(new THREE.MeshBasicMaterial({ map: fitMats().print.map, vertexColors: true }), { name: 'door:print' }));
-export const warmDoorway = () => [paneMat(), darkMat(), printMat()];
+// Only what you'd see looking in through the opening is drawn: a room bigger than the building it's in (a low roof, a door
+// near a corner) never shows outside it. A copy of the material for each opening; they share their compiled shaders.
+function clipped(m, U) {
+  const c = m.clone(); c.userData = {}; c.name = m.name;
+  c.onBeforeCompile = (sh, r) => {
+    m.onBeforeCompile(sh, r); Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'uniform vec3 dwO; varying vec3 dwP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  dwP = (modelMatrix * vec4(transformed, 1.0)).xyz - dwO;');
+    sh.fragmentShader = 'uniform vec3 dwO; uniform vec4 dwS; varying vec3 dwP;\n' + sh.fragmentShader.replace(/void main\(\)\s*\{/, `void main() {
+  { vec3 c = cameraPosition - dwO; float cz = dot(c.xz, dwS.xy), pz = dot(dwP.xz, dwS.xy); if (pz < -0.004) { if (cz <= 0.0) discard; vec3 q = mix(c, dwP, cz / (cz - pz)); if (abs(q.x * dwS.y - q.z * dwS.x) > dwS.z || q.y > dwS.w) discard; } }`);
+  };
+  const key = m.customProgramCacheKey(); c.customProgramCacheKey = () => key + '|door'; return c;
+}
+const clipU = (o) => ({ dwO: { value: new THREE.Vector3(o.x, o.gy, o.z) }, dwS: { value: new THREE.Vector4(Math.sin(o.h), Math.cos(o.h), o.w / 2 + 0.03, o.dh + 0.03) } });
+let WARM = null;
+export const warmDoorway = () => (WARM ||= [paneMat(), ...[darkMat(), printMat(), surfLit(), std(0x9aa1a8, 0.4, 0.6), new THREE.MeshStandardMaterial({ map: panelTex() })].map((m) => clipped(m, clipU({ x: 0, gy: 0, z: 0, h: 0, w: 1, dh: 1 })))]);
 
 // ---------- the rooms (local: the opening's bottom middle is 0, +z out to the street, the room runs to -z) ----------
 function garageRoom(F, w, dh, D) {
@@ -93,7 +107,8 @@ const panelTex = () => tex('gpanel', 256, 64, (g, w, h) => { // one section of a
 });
 export function opening(scene, o) {
   const { w, dh, kind } = o, g = new THREE.Group(); g.position.set(o.x, o.gy, o.z); g.rotation.y = o.h; scene.add(g);
-  const mine = [], add = (geo, m, x, y, z, par = g, ro = 0) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); q.receiveShadow = true; q.renderOrder = ro; par.add(q); return q; };
+  const mine = [], U = clipU(o), CM = new Map(), clip = (m) => { let c = CM.get(m); if (!c) CM.set(m, (c = clipped(m, U))); return c; };
+  const add = (geo, m, x, y, z, par = g, ro = 0) => { const q = new THREE.Mesh(geo, ro === ROOM ? clip(m) : m); q.position.set(x, y, z); q.receiveShadow = true; q.renderOrder = ro; par.add(q); return q; };
   const hole = new THREE.Group(); g.add(hole); hole.visible = false; // (what's only there while it's open, or always when the building has no door of its own)
   add(new THREE.PlaneGeometry(w, dh), paneMat(), 0, dh / 2, o.proud ?? 0.12, hole, PANE).receiveShadow = false;
   const back = o.room ? null : add(new THREE.BoxGeometry(w + 1, dh + 0.6, 3), darkMat(), 0, dh / 2, -1.9, hole, ROOM); // (a front door: just dark in there)
@@ -125,12 +140,12 @@ export function opening(scene, o) {
     g, add, w, dh, gy: o.gy,
     set(k) {
       hole.visible = k > 0.001 || !!o.always;
-      if (k > 0.001 && o.room && !room) { room = new THREE.Group(); hole.add(room); buildRoom(o.room, room, w, dh, o); }
+      if (k > 0.001 && o.room && !room) { room = new THREE.Group(); hole.add(room); buildRoom(o.room, room, w, dh, o); room.traverse((q) => { if (q.isMesh) q.material = clip(q.material); }); }
       if (room) room.visible = k > 0.001;
       if (back) back.visible = k > 0.001;
       move(k);
     },
-    dispose() { scene.remove(g); g.traverse((q) => { if (q.isMesh) q.geometry.dispose(); }); for (const m of mine) m.dispose(); },
+    dispose() { scene.remove(g); g.traverse((q) => { if (q.isMesh) q.geometry.dispose(); }); for (const m of mine) m.dispose(); for (const m of CM.values()) m.dispose(); },
   };
 }
 // a car (or a person) going through: drawn before the pane, so the part inside the opening shows and the part behind the

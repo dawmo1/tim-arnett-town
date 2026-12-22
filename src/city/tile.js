@@ -705,7 +705,7 @@ function nearPoly(x, z, p) {
 }
 // Where a building with homes or garages to buy in it gets their doors, if it hasn't its own there: [{ kind, W, s, w }],
 // and W.cuts = the stretches of wall kept free of windows for them (facade.js). shop: the wall that's all shop front.
-function ownDoors(props, walls, HF, shop, baseY, top, touching, me) {
+function ownDoors(props, walls, HF, shop, has, touching) { // (has: a garage building, with its own big door already)
   const out = [], hit = (W, a, b) => (W.cuts || []).some((c) => a < c.b && b > c.a) || (HF && HF.i === W.i && a < HF.dS + 5 && b > HF.dS - 5) || (HF?.gar && HF.i === W.i && a < HF.gS + HF.gw / 2 + 0.6 && b > HF.gS - HF.gw / 2 - 0.6), take = (W, s, half, h) => (W.cuts ||= []).push({ a: s - half, b: s + half, h });
   for (const p of props) {
     const fx = -Math.sin(p.h), fz = -Math.cos(p.h); let F = null;
@@ -716,7 +716,7 @@ function ownDoors(props, walls, HF, shop, baseY, top, touching, me) {
       for (const W of walls) { if (!W.L || W.L < 1.8 || W.party) continue; let t = Math.max(0.95, Math.min(W.L - 0.95, (p.x - W.x0) * W.ux + (p.z - W.z0) * W.uz)); if (shopW(W)) t = snap(W, t); const d = Math.hypot(W.x0 + W.ux * t - p.x, W.z0 + W.uz * t - p.z); if (W.ox * fx + W.oz * fz > 0.5 && d < (shopW(W) ? 7 : 5) && (!F || d < F.d)) F = { W, s: t, d }; }
       if (F && !hit(F.W, F.s - 0.9, F.s + 0.9)) { take(F.W, F.s, shopW(F.W) ? bay(F.W) / 2 - 0.05 : 0.95, 2.9); out.push({ kind: 'front', W: F.W, s: F.s, w: 0.96 }); }
     }
-    if (!p.car || HF?.gar) continue;
+    if (!p.car || HF?.gar || has) continue;
     let G = null; const [cx, cz] = p.car;
     for (const W of walls) {
       if (!W.L || W.L < 3.3 || W.party) continue;
@@ -787,7 +787,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
     if (store && best) { best.street = true; best.party = false; }
     const mine = PR.length ? PR.filter((p) => nearPoly(p.x, p.z, pts) < 5) : [];
     const HF = house && best ? houseFront(HS, best, seed, mine.some((p) => p.car)) : null; // where its door and garage doors go (no windows there)
-    const made = mine.length ? ownDoors(mine, walls, HF, store && best, baseY, top, touching, bi) : null; // (a property's front door and garage door, on walls that have none: planned here, so no window is cut by them)
+    const made = mine.length ? ownDoors(mine, walls, HF, store && best, garage && best && road, touching) : null; // (a property's front door and garage door, on walls that have none: planned here, so no window is cut by them)
     const bays = drawWalls(B, D2, K, walls, baseY, top, HF, false);
     for (const d of made || []) {
       const W = d.W, x = W.x0 + W.ux * d.s, z = W.z0 + W.uz * d.s, y = Math.max(baseY, terrainHeight(x + W.ox * 1.5, z + W.oz * 1.5)), big = !house && top - y > 4.6;

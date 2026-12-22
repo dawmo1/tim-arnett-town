@@ -16,7 +16,7 @@ import * as W from './world.js';
 import * as property from './property.js';
 import * as interior from './interiors.js';
 import { makeBox, addBoxes, removeBoxes } from './city/collide.js';
-import { letterbox, rollFrame, std } from './cutscene.js';
+import { letterbox, rollFrame, std, tex } from './cutscene.js';
 import { opening, through } from './doorway.js';
 import { planIn, planOut, driver, setOn } from './drivepath.js';
 import { doorsDrawn } from './city/doors.js';
@@ -116,12 +116,12 @@ function garageSpot(p) {
   }
   // no wall for it: a shed beside the spot, on open land off the road (towards the house first)
   const toDoor = Math.atan2(p.x - cx, p.z - cz), dirs = [toDoor, toDoor + Math.PI / 2, toDoor - Math.PI / 2, p.car[2], p.car[2] + Math.PI / 2, p.car[2] - Math.PI / 2, toDoor + Math.PI];
-  const free = (x, z) => !solid(x, z) && W.isLand(x, z) && W.classAt(x, z) !== W.C.road;
-  for (const a of dirs) {
-    const dx = Math.sin(a), dz = Math.cos(a), ux = dz, uz = -dx, x = cx + dx * 5, z = cz + dz * 5;
-    let ok = true;
-    for (const d of [0.3, 3.5, 6.8]) for (const s of [-2.6, 0, 2.6]) if (!free(x + dx * d + ux * s, z + dz * d + uz * s)) ok = false;
-    if (ok) return { x, z, nx: -dx, nz: -dz, h: Math.atan2(-dx, -dz), gy: W.groundHeight(cx, cz), shed: true };
+  const free = (x, z) => { const c = W.classAt(x, z); return !solid(x, z) && W.isLand(x, z) && c !== W.C.road && c !== W.C.walk && c !== W.C.water; };
+  for (const off of [5, 7, 9.5, 12, 15]) for (const a of dirs) {
+    const dx = Math.sin(a), dz = Math.cos(a), ux = dz, uz = -dx, x = cx + dx * off, z = cz + dz * off;
+    let ok = true, lo = 1e9, hi = -1e9;
+    for (const d of [-1.5, 0.3, 3.5, 6.8, 8]) for (const s of [-3, 0, 3]) { const X = x + dx * d + ux * s, Z = z + dz * d + uz * s; if (d > 0 && !free(X, Z)) ok = false; const y = W.groundHeight(X, Z); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    if (ok && hi - lo < 1.1) return { x, z, nx: -dx, nz: -dz, h: Math.atan2(-dx, -dz), gy: W.groundHeight(x - dx, z - dz) + 0.02, shed: true };
   }
   const dx = Math.sin(toDoor), dz = Math.cos(toDoor);
   return { x: cx + dx * 5, z: cz + dz * 5, nx: -dx, nz: -dz, h: toDoor + Math.PI, gy: W.groundHeight(cx, cz), shed: true };
@@ -164,6 +164,10 @@ function buildFront(p, d) {
   return o;
 }
 // (T: the vehicle about to go through: a van or a pickup taller than the door gets it built that much taller)
+// a stand-alone garage's lap siding and shingles (2 m of each)
+const lapTex = () => rep(tex('shedlap', 64, 256, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); for (let i = 0; i < 12; i++) { const y = (i * h) / 12, q = g.createLinearGradient(0, y, 0, y + h / 12); q.addColorStop(0, 'rgba(0,0,0,.34)'); q.addColorStop(0.14, 'rgba(0,0,0,.05)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, y, w, h / 12); } }));
+const shingleTex = () => rep(tex('shedshingle', 256, 256, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); for (let r = 0; r < 12; r++) for (let i = -1; i < 8; i++) { const y = (r * h) / 12, x = i * 32 + (r % 3) * 11, k = Math.abs(Math.sin(i * 12.9 + r * 78.2) * 43758.5) % 1; g.fillStyle = `rgba(0,0,0,${0.05 + k * 0.22})`; g.fillRect(x, y, 31, h / 12); g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(x, y, 32, 2); g.fillRect(x + 31, y, 1.5, h / 12); } }));
+const rep = (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 function buildGarage(p, d, T) {
   if (property.isHangar(p)) {
     const o = opening(scene, { ...d, kind: null, room: 'hangar', depth: Math.max(22, (T?.len || 0) + 7), proud: 0.05 }), set = o.set;
@@ -177,10 +181,13 @@ function buildGarage(p, d, T) {
   else if (!own) rollFrame(o.add, w, dh);
   let owner = null;
   if (d.shed) { // a shed round the door (walls and a roof), solid
-    o.add(new THREE.BoxGeometry(w + 1.6, dh + 1.0, 7), std(0xb8b2a6, 0.85), 0, (dh + 1.0) / 2, -3.52);
-    o.add(new THREE.BoxGeometry(w + 2.0, 0.2, 7.6), std(0x5a4a42, 0.8), 0, dh + 1.1, -3.5);
+    const half = (w + 1.7) / 2, wall = dh + 0.42, D = 7.6, rise = half * 0.5, side = new THREE.MeshStandardMaterial({ map: lapTex(), color: 0xe6e1d4, roughness: 0.85 }), roof = new THREE.MeshStandardMaterial({ map: shingleTex(), color: 0x6b625c, roughness: 0.95 }), trim = std(0xf2efe8, 0.6);
+    const body = new THREE.ExtrudeGeometry(new THREE.Shape([[-half, -0.8], [half, -0.8], [half, wall], [0, wall + rise], [-half, wall]].map((q) => new THREE.Vector2(...q))), { depth: D, bevelEnabled: false }), bp = body.attributes.position; for (let i = 0; i < bp.count; i++) body.attributes.uv.setXY(i, bp.getX(i) + bp.getZ(i), bp.getY(i) * 0.7); o.add(body, side, 0, 0, -D - 0.02);
+    const sl = Math.hypot(half, rise) + 0.42, tilt = Math.atan2(rise, half), sheet = new THREE.BoxGeometry(sl, 0.1, D + 0.7), uv = sheet.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * (D / 2), uv.getX(i) * (sl / 2));
+    for (const e of [-1, 1]) { const r = o.add(sheet, roof, e * (sl / 2) * Math.cos(tilt), wall + rise - (sl / 2) * Math.sin(tilt) + 0.06, -D / 2); r.rotation.z = -e * tilt; const f = o.add(new THREE.BoxGeometry(sl, 0.17, 0.05), trim, e * (sl / 2) * Math.cos(tilt), wall + rise - (sl / 2) * Math.sin(tilt) + 0.02, 0.345); f.rotation.z = -e * tilt; o.add(new THREE.BoxGeometry(0.1, wall, 0.06), trim, e * (half - 0.05), wall / 2, 0.02); }
+    o.add(new THREE.BoxGeometry(w + 0.7, 0.5, 2.4), std(0xb9b6ae, 0.95), 0, -0.235, 1.15); // the apron
     owner = `propshed_${p.id}`; const c = Math.cos(d.h), n = Math.sin(d.h);
-    addBoxes(owner, [makeBox(d.x - d.nx * 3.5, d.z - d.nz * 3.5, c, -n, (w + 1.6) / 2, 3.5, d.gy - 1, dh + 2)]);
+    addBoxes(owner, [makeBox(d.x - d.nx * 3.5, d.z - d.nz * 3.5, c, -n, (w + 1.7) / 2, 3.7, d.gy - 1, dh + 2)]);
   }
   return { ...o, dispose() { o.dispose(); if (owner) removeBoxes(owner); } };
 }
