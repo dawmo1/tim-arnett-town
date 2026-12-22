@@ -318,8 +318,24 @@ const MACRO = {
     diffuseColor.rgb *= 1.0 + (mc.x - 0.5) * 0.16 + (mc.y - 0.5) * 0.1; }`,
 };
 // crop fields: the lawns' variation, and from late fall to spring pale stubble rows on bare dark soil (wxDorm: season.js)
-MACRO.crop = `{ float row = smoothstep(0.25, 0.8, texture2D(map, vMapUv).r); vec3 stub = mix(vec3(0.13, 0.092, 0.06), vec3(0.4, 0.31, 0.17), row * 0.75) * (0.8 + 0.45 * texture2D(wxMac, vWxP * 0.004).r);
+MACRO.crop = `{ float row = smoothstep(0.25, 0.8, texture2D(map, vMapUv).r) * (0.25 + 0.75 * smoothstep(0.35, 0.6, texture2D(wxMac, vWxP * 0.9).g + 0.5 * texture2D(wxMac, vWxP * 0.21).r - 0.2)); vec3 stub = mix(vec3(0.1, 0.072, 0.048), vec3(0.27, 0.2, 0.108), row * 0.7) * (0.8 + 0.45 * texture2D(wxMac, vWxP * 0.004).r);
     diffuseColor.rgb = mix(diffuseColor.rgb, stub, clamp(wxDorm * 1.05, 0.0, 1.0)); }` + MACRO.ground;
+// The far city at night: scattered lit windows on the plain boxes (they used to glow all over); too far to tell the
+// windows apart it fades to their average, so nothing sparkles.
+function farWindows(m) {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFar;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFar = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFar;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { vec3 fn = abs(normalize(vWxN)); vec2 q = vec2(fn.x > fn.z ? vFar.z : vFar.x, vFar.y) / vec2(3.6, 3.4), c = floor(q), f = fract(q), w = fwidth(q);
+          float h = fract(sin(dot(c + floor(vFar.xz * 0.02) * 7.0, vec2(12.99, 78.23))) * 43758.5), on = step(0.76, h) * step(0.22, f.x) * step(f.x, 0.78) * step(0.3, f.y) * step(f.y, 0.8);
+          totalEmissiveRadiance *= (1.0 - step(0.5, fn.y)) * mix(on * (0.6 + 0.8 * fract(h * 37.0)), 0.07, smoothstep(0.35, 0.9, max(w.x, w.y))); }`);
+  };
+  m.customProgramCacheKey = () => key + 'farwin';
+}
 function weatherPatch(m, kind) {
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
   m.onBeforeCompile = (sh, r) => {
@@ -427,6 +443,6 @@ export function initMaterials(quality = 'medium') {
   M.namesLit = M.names;
   M.glow = glowMaterial();
   WX.puddles.value = puddleTex(); WX.macro.value = macroTex();
-  weatherPatch(M.crop, 'crop'); weatherPatch(M.building, 'roof'); weatherPatch(M.terrain, 'ground'); weatherPatch(M.road, 'road'); weatherPatch(M.roadLo, 'road'); weatherPatch(M.lot, 'road'); weatherPatch(M.lod, 'roof'); weatherPatch(M.walk, 'walk'); weatherPatch(M.far, 'ground'); weatherPatch(M.farBox, 'roof');
+  weatherPatch(M.crop, 'crop'); weatherPatch(M.building, 'roof'); weatherPatch(M.terrain, 'ground'); weatherPatch(M.road, 'road'); weatherPatch(M.roadLo, 'road'); weatherPatch(M.lot, 'road'); weatherPatch(M.lod, 'roof'); weatherPatch(M.walk, 'walk'); weatherPatch(M.far, 'ground'); weatherPatch(M.farBox, 'roof'); farWindows(M.farBox);
   return M;
 }

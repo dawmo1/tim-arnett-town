@@ -281,7 +281,7 @@ export function updateDayNight(dt, nowMs, cam) {
   if (env.poolMat) env.poolMat.opacity = n * 0.35;
   if (env.beam) { env.beam.material.opacity = n * 0.16; env.beam.rotation.y += dt * 0.9; }
   if (env.water) env.water.color.setScalar(1).lerp(C(0x3a4a66), n * 0.85); // (the river's own colours: city/water.js)
-  if (env.farBox) env.farBox.emissiveIntensity = n * 0.35;
+  if (env.farBox) env.farBox.emissiveIntensity = n * 1.3; // (lit windows only: city/mats.js farWindows)
   if (env.signs) env.signs.emissiveIntensity = n * 1.2;
 
   envT -= dt;
