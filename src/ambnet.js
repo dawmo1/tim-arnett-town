@@ -123,7 +123,7 @@ function publish(dt) {
   // people
   const alive = new Set();
   for (const w of walkers) {
-    if (w.mode === 'net' || w.scripted || w.mode === 'script') continue;
+    if (w.mode === 'net' || w.scripted || w.mode === 'script' || w.yanked > 0) continue; // (yanked: still being pulled out of a car, every screen draws that itself)
     alive.add(w);
     let P = pubPeds.get(w);
     const cur = { x: w.x, z: w.z, h: wrapH(w.h), vx: 0, vz: 0, pose: poseBits(w.np), flags: pedFlags(w), shots: shotsOf(w) % 36 };

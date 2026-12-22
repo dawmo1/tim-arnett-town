@@ -4,6 +4,7 @@
 // Every unit rolls out of a station (stations()); parked cruisers (u.parked, no target) wait outside them.
 import * as THREE from 'three';
 import * as W from './world.js';
+import { follow } from './jack.js';
 import { makeVehicle, stepVehicle, collideVehicles, circles, charVehicle, POLICE, V, farCarAdd } from './vehicles.js';
 import { animateWheels, freeCarMesh } from './carmodel.js';
 import { makeCharacter, animateCharacter, placeCharacter, mat, disposeCharacter } from './character.js';
@@ -780,6 +781,7 @@ function officerStep(u, dt, now, p) {
   if (u.coverAt) { dx = cdx; dz = cdz; dist = cdist; }
   u.h += angDiff(u.h, move > 0 && !u.inCover ? Math.atan2(dx, dz) : Math.atan2(tdx, tdz)) * Math.min(1, dt * 8);
   // (straight at the target with wall push-out: there's no navmesh for the city)
+  if (goCar) { follow(u, car.v, u.id.charCodeAt(u.id.length - 1) & 1, 5.5, dt, ctx.vehicles()); u.spd = 5.5; u.y = W.groundHeight(u.x, u.z); return; } // (round the car to a door)
   if (move) {
     const nx = u.x + (dx / (dist || 1)) * move * dt, nz = u.z + (dz / (dist || 1)) * move * dt;
     const q = W.pushOutCircle(nx, nz, 0.4);

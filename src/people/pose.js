@@ -352,6 +352,32 @@ function actPose(P, ch, a, t, st) {
         [1, S((Q) => { stand(Q, t, ch); armsUp(Q, 'R', -55, 0, 55, -55); set(Q, 'spine', 2, 28); set(Q, 'thighR', 14); set(Q, 'thighL', -10); Q.root[2] -= 0.12; })],
       ]);
       rate = 16; break;
+    case 'carYank': { // facing the open door: lean in, both hands on the driver, haul them out leaning back, swing round, throw (src/jack.js holdOn puts the hands on them)
+      const wide = (Q, a, b) => { set(Q, 'thighL', -a, 0, 9); set(Q, 'shinL', a * 1.25); set(Q, 'footL', -a * 0.25); set(Q, 'thighR', b, 0, -9); set(Q, 'shinR', 16); set(Q, 'footR', -b - 16); };
+      keys(P, k, [
+        [0, S((Q) => { stand(Q, t, ch); armsUp(Q, 'L', -45, 0, 10, -40); armsUp(Q, 'R', -45, 0, 10, -40); })],
+        [0.16, S((Q) => { stand(Q, t, ch); wide(Q, 34, 14); Q.root[1] = -0.09; Q.root[2] = 0.14; set(Q, 'hips', 10); set(Q, 'spine', 32); set(Q, 'chest', 10); set(Q, 'head', -14); armsUp(Q, 'L', -92, 0, 6, -24); armsUp(Q, 'R', -92, 0, 6, -24); })],
+        [0.27, S((Q) => { stand(Q, t, ch); wide(Q, 44, 6); Q.root[1] = -0.13; Q.root[2] = 0.05; set(Q, 'hips', -4); set(Q, 'spine', 10); set(Q, 'chest', 2); set(Q, 'head', 2); armsUp(Q, 'L', -80, 0, 10, -50); armsUp(Q, 'R', -80, 0, 10, -50); })],
+        [0.42, S((Q) => { stand(Q, t, ch); wide(Q, 40, -8); Q.root[1] = -0.12; Q.root[2] = -0.08; set(Q, 'hips', -10); set(Q, 'spine', -8, 8); set(Q, 'chest', -4, 4); set(Q, 'head', 10); armsUp(Q, 'L', -66, 0, 12, -80); armsUp(Q, 'R', -66, 0, 12, -80); })],
+        [0.6, S((Q) => { stand(Q, t, ch); wide(Q, 26, 16); Q.root[1] = -0.09; set(Q, 'hips', -4, 14); set(Q, 'spine', 0, 24); set(Q, 'chest', 2, 12); set(Q, 'head', 6, 10); armsUp(Q, 'L', -76, 0, 14, -60); armsUp(Q, 'R', -70, 0, 8, -70); })],
+        [0.76, S((Q) => { stand(Q, t, ch); wide(Q, 40, 24); Q.root[1] = -0.13; Q.root[2] = 0.1; set(Q, 'hips', 8, -12); set(Q, 'spine', 22, -22); set(Q, 'chest', 8, -10); set(Q, 'head', -4, 14); armsUp(Q, 'L', -84, 0, 8, -10); armsUp(Q, 'R', -84, 0, 8, -10); })],
+        [1, S((Q) => { stand(Q, t, ch); set(Q, 'spine', 6); })],
+      ]);
+      rate = 26; break;
+    }
+    case 'yanked': { // the one being pulled out: grabbed at the wheel, dragged sideways out of the seat, stumbling bent over, thrown
+      const legs = (Q, a, b) => { const w = Math.sin(k * 46); set(Q, 'thighL', -a - 24 * w, 0, 8); set(Q, 'shinL', b + 22 * Math.max(0, w)); set(Q, 'thighR', -a + 24 * w, 0, -8); set(Q, 'shinR', b + 22 * Math.max(0, -w)); };
+      keys(P, k, [
+        [0, S((Q) => seated(Q, t, ch, true))],
+        [0.15, S((Q) => { seated(Q, t, ch, true); set(Q, 'spine', -6, 14, -12); set(Q, 'head', -4, 44); armsUp(Q, 'L', -78, 0, 46, -80); })],
+        [0.3, S((Q) => { seated(Q, t, ch, false); Q.root[1] = -0.38; set(Q, 'spine', 14, 10, -40); set(Q, 'chest', 0, 6, -14); set(Q, 'head', -8, 20, 22); armsUp(Q, 'L', -80, 0, 50, -50); armsUp(Q, 'R', -96, 0, 24, -20); set(Q, 'thighL', -78, 0, 14); set(Q, 'thighR', -92, 0, -2); set(Q, 'shinL', 70); set(Q, 'shinR', 62); })],
+        [0.44, S((Q) => { Q.root[1] = -0.34; legs(Q, 66, 74); set(Q, 'hips', 16, 0, -8); set(Q, 'spine', 40, 0, -14); set(Q, 'chest', 12); set(Q, 'head', -22); armsUp(Q, 'L', -92, 0, 34, -40); armsUp(Q, 'R', -70, 0, 50, -36); })],
+        [0.6, S((Q) => { Q.root[1] = -0.22; legs(Q, 34, 50); set(Q, 'hips', 22); set(Q, 'spine', 42, 10); set(Q, 'chest', 14); set(Q, 'head', -26, -10); armsUp(Q, 'L', -88, 0, 28, -30); armsUp(Q, 'R', -50, 0, 56, -30); })],
+        [0.76, S((Q) => { Q.root[1] = -0.16; legs(Q, 14, 40); set(Q, 'hips', 34); set(Q, 'spine', 34); set(Q, 'chest', 10); set(Q, 'head', -34); armsUp(Q, 'L', -128, 0, 22, -26); armsUp(Q, 'R', -122, 0, 26, -30); })],
+        [1, S((Q) => { stand(Q, t, ch); set(Q, 'spine', 30); })],
+      ]);
+      rate = 26; break;
+    }
     case 'carIn': // duck under the roof, swing a leg in, drop into the seat (the body turns and slides in main.js)
       keys(P, k, [
         [0, S((Q) => stand(Q, t, ch))],
@@ -1331,7 +1357,7 @@ export function animate(ch, dt, st) {
   if (ch.blendFrom?.on) blendIn(ch, dt);
 }
 // acts that go into, out of or stay in a seat (their feet are checked, not the seat)
-const SEATING = new Set(['carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'carIn', 'carOut', 'carShut', 'carTake', 'sit', 'stool']);
+const SEATING = new Set(['carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'carIn', 'carOut', 'carShut', 'carTake', 'yanked', 'sit', 'stool']);
 // acts done standing or getting up off the ground (the others: in a car seat, on a chair or a stool)
 const GROUNDED = new Set(['dodgeL', 'dodgeR', 'dodgeB', 'counter', 'takedown', 'takenDown', 'getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts', 'bowl', 'dartThrow', 'cueStand', 'batUp', 'batSwing', 'putt', 'skee', 'hoop', 'axethrow', 'mallet', 'joystick', 'claw']);
 // how far each contact point's surface is from its joint (m): the sole under the ankle, the kneecap, the seat, the palm

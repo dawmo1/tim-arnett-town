@@ -16,6 +16,9 @@ import * as police from './police.js';
 import { spawnJacked, say, incident } from './npc.js';
 import { turfAt } from './gangs.js';
 import { angDiff } from './util.js';
+import * as jack from './jack.js';
+import { takeOut } from './occupants.js';
+import { animateCharacter, disposeCharacter } from './character.js';
 
 let ctx = null;
 export function initCarjack(c) { ctx = c; }
@@ -84,9 +87,9 @@ export function isLocked(v) {
   return lockInfo(v).locked;
 }
 // The first step at the door: 'open' as before, or try a locked handle ('reach' when the window's already gone).
-export function firstPhase(v, seat) {
+export function firstPhase(v, seat, door = seat) { // (door: the one you're stood at; 1 when the driver's side is blocked and you go in across)
   if (seat || v.T.bike || !isLocked(v)) return 'open';
-  return (v.win || 0) & WIN.doorL ? 'reach' : 'try';
+  return (v.win || 0) & WIN[door ? 'doorR' : 'doorL'] ? 'reach' : 'try';
 }
 // ---------- the break-in, step by step (main.js enterUpdate hands its phases over while they're ours) ----------
 const T_TRY = 0.8, T_SMASH = 0.85, T_REACH = 0.75;
@@ -104,7 +107,7 @@ export function enterStep(e, v, dt, sg) {
   }
   if (e.phase === 'smash') {
     const k = Math.min(1, e.t / T_SMASH);
-    if (!e.smashed && k > 0.47) { e.smashed = true; breakWindow(v, 'doorL'); v.rock = 1; ctx.shake?.(0.08); breakInCrime(v, occ); }
+    if (!e.smashed && k > 0.47) { e.smashed = true; breakWindow(v, e.door ? 'doorR' : 'doorL'); v.rock = 1; ctx.shake?.(0.08); breakInCrime(v, occ); }
     if (k >= 1) { e.t = 0; e.phase = 'reach'; }
     return { act: { n: 'carSmash', k, side: sg } };
   }
@@ -196,32 +199,52 @@ function personality(v) {
   if (gang) return { gang, react: r < 0.4 ? 'gun' : r < 0.85 ? 'fight' : 'flee' };
   return { react: r < 0.46 ? 'flee' : r < 0.68 ? 'fight' : r < 0.93 ? 'call' : 'gun' };
 }
-// out of the driver's door: thrown down beside the car, then up and reacting; everyone else bails out the far side
-export function yank(v) {
-  const d = ctx.doorSpot(v, 0), fx_ = Math.sin(v.h), fz = Math.cos(v.h), lx = Math.cos(v.h), lz = -Math.sin(v.h);
+// The driver comes out of the seat (jack.js TAKE): the same character that was sat there becomes a person in the street,
+// held (main.js enterUpdate moves them through the pull) until they're thrown: w.letGo(throw velocity, seconds down).
+// Then they get up and react; everyone else climbs out of their own doors.
+export function yank(v, seat = 0) {
   const p = personality(v), ko = !!v.ko, cop = !!(v.patrol || v.copCrew || v.T.police);
   if (cop && !ko) { p.react = 'gun'; p.gang = null; } // (a cop dragged out of a squad car is still a cop: Dain 2026-12-10, they came out as a civilian)
   // some get up mad and go straight back for the car, to drag you out of it (Dain, 2026-12-14); gang members more often
   else if (!ko && !v.T.bike && !v.T.open && p.react !== 'gun' && Math.random() < (p.gang ? 0.4 : 0.28)) p.react = 'pull';
   v.copCrew = false;
+  const ch = takeOut(v, 0, ctx.scene), rest = [1, 2, 3].map((i) => takeOut(v, i, ctx.scene));
   ctx.freeTraffic(v, true); v.npcDriver = false; v.npcLocked = false; v.handsUp = 0;
-  const n = ctx.emptyCar(v);
-  const at = { x: d.x - fx_ * 0.8 + lx * 0.25, z: d.z - fz * 0.8 + lz * 0.25 };
-  spawnJacked(at.x, at.z, v.h + Math.PI / 2, p.react, {
-    gang: p.gang, role: cop ? 'police' : undefined, fall: { x: lx * 0.9 - fx_ * 0.3, y: 0.4, z: lz * 0.9 - fz * 0.3 }, down: ko ? 4 : 1 + Math.random() * 0.7,
+  const n = ctx.emptyCar(v), at = jack.victimAt(v, seat, jack.TAKE, {});
+  const w = spawnJacked(at.x, at.z, v.h, p.react, {
+    ch, gang: p.gang, role: cop ? 'police' : undefined, hold: 3,
     onCall: (w) => ctx.callCops(w),
     car: p.react === 'pull' ? { v, door: () => ctx.doorSpot(v, 0), mine: () => ctx.me().veh === v && !ctx.me().seat, coming: () => ctx.me().enter?.v === v, // (still climbing in)
-      grab: () => ctx.takeBack(v) } : undefined,
+      grab: (w) => ctx.takeBack(v, w) } : undefined,
   });
-  bailPassengers(v, n, 'flee', cop);
+  w.downT = ko ? 4 : 1 + Math.random() * 0.7;
+  bailPassengers(v, n, 'flee', cop, rest, seat);
+  return w;
 }
-function bailPassengers(v, n, react, cop = false) { // (cop: a squad car's partner is an officer too)
-  const fx_ = Math.sin(v.h), fz = Math.cos(v.h), lx = Math.cos(v.h), lz = -Math.sin(v.h);
+// Passengers get out on their own: their door opens, they climb out beside it and run (a squad car's partner is an
+// officer too). skip: the door the driver is being pulled through.
+const bails = [];
+function bailPassengers(v, n, react, cop = false, chs = [], skip = 0) {
   for (let i = 1; i < n; i++) {
-    const s = i === 2 ? 1 : -1, back = i >= 2 ? -0.9 : 0.3; // front passenger and the right rear out the right, the left rear out the left
-    const x = v.x + lx * s * (v.T.wid / 2 + 0.6) + fx_ * back, z = v.z + lz * s * (v.T.wid / 2 + 0.6) + fz * back;
-    setTimeout(() => spawnJacked(x, z, v.h + (s > 0 ? Math.PI / 2 : -Math.PI / 2), cop ? 'gun' : react, cop ? { role: 'police' } : undefined), 250 + i * 200);
+    const d = jack.doorSpot(v, i);
+    const w = spawnJacked(d.x, d.z, v.h, cop ? 'gun' : react, { ch: chs[i - 1] || undefined, role: cop ? 'police' : undefined, hold: 4 });
+    bails.push({ v, w, seat: i, t: -(0.15 + i * 0.18 + (skip === i ? 1.2 : 0)) });
+    bailStep(bails[bails.length - 1], 0);
   }
+  for (let i = Math.max(0, n - 1); i < chs.length; i++) if (chs[i]) { ctx.scene.remove(chs[i].g); disposeCharacter(chs[i]); }
+}
+const BAIL = 0.75, bs = {};
+function bailStep(b, dt) {
+  const { v, w } = b; b.t += dt;
+  if (!w.letGo || w.dead || w.ch.rag) return true;
+  const k = Math.max(0, Math.min(1, b.t / BAIL)), u = k * k * (3 - 2 * k), S = b.seat & 1 ? -1 : 1, s = ctx.seatPos(v, b.seat), d = jack.doorSpot(v, b.seat);
+  if (b.t >= 0 && !v.T.bike && !v.T.open) { v.doorSeat = b.seat; v.doorSeatAt = performance.now() + 1200; }
+  const g = ctx.groundAt(d.x, d.z);
+  bs.x = s.x + (d.x - s.x) * u; bs.z = s.z + (d.z - s.z) * u;
+  w.ch.g.position.set(bs.x, s.y + (g - s.y) * u, bs.z); w.ch.g.rotation.set(0, v.h + S * Math.PI / 2 * Math.min(1, k * 1.5), 0);
+  animateCharacter(w.ch, dt, { act: { n: 'carOut', k, side: S } });
+  if (k < 1) return false;
+  w.letGo(); return true;
 }
 // a driver at gunpoint gives it up: door open, hands up, out and backing off; the engine's left running
 function surrender(v) {
@@ -234,6 +257,8 @@ function surrender(v) {
   bailPassengers(v, n, 'flee', cop);
   ctx.writeVeh(v, true);
 }
+// you had a hand on them and lost it: they lock up and go
+export function gotAway(v) { if (v.ag) floorIt(v); }
 function floorIt(v) {
   if (!v.ag) return;
   v.npcLocked = true; v.ag.panicT = 9 + Math.random() * 5; v.ag.blockT = 0; v.ag.yieldT = 0; // panicking drivers run the red (traffic.js)
@@ -370,6 +395,7 @@ export function update(dt) {
   updateAlarms(dt);
   updateLeaks(dt);
   updateHandsUp(dt);
+  for (let i = bails.length - 1; i >= 0; i--) if (bailStep(bails[i], dt)) bails.splice(i, 1);
   watchDrivers(dt);
   // a shaken car: a little rock on the springs (handle rattles, the elbow)
   for (const v of ctx.vehicles) {

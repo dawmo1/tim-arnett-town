@@ -37,7 +37,8 @@ import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
 import { loadAssets, geometryOf } from './assets.js';
 import { animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, carWet, warmCarType, carTypeCount, typeReady, loadRest } from './carmodel.js';
-import { updateOccupants, emptyCar } from './occupants.js';
+import { updateOccupants, emptyCar, driverOf } from './occupants.js';
+import * as jack from './jack.js'; // the way to a car's door, and pulling the driver out of it
 import { initCarLights, updateCarLights, wetUniform } from './carlights.js';
 import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, setFloorFn, setStaggerFns, carHit, fallNet } from './ragdoll.js';
 import { findLedge } from './people/ledge.js';
@@ -48,7 +49,7 @@ import * as cover from './cover.js';
 import * as unstick from './unstick.js';
 import * as swim from './swim.js';
 import * as sky from './parachute.js';
-import { knock, flinch, hitReact, startleNear, incomingSwing, counterHit, unaware, grab } from './npc.js';
+import { knock, flinch, hitReact, startleNear, incomingSwing, counterHit, unaware, grab, removeWalker } from './npc.js';
 import * as police from './police.js';
 import * as chase from './chase.js';
 import * as trailer from './trailer.js';
@@ -1413,7 +1414,7 @@ net.handlers.event = (e) => {
     case 'jinv': if (e.to === net.uid) jobInvite(e); break; // a co-op job invite (jobnet.js)
     case 'adm': if (net.admins[e.from] === true) onAdminEvent(e); break; // the rules make from = the sender's real uid
     case 'bust': if (e.to === net.uid && wanted.stars > 0 && copNear(8)) bustMe(); else if (e.to === net.uid) evDrop(e, 'no officer next to us'); break; // the police host's officer cuffed me
-    case 'jack': if (e.to === net.uid && me.veh && me.veh.id === e.id && near(e.from, 9, 'jack')) { me.veh.driver = e.from; ejectMe(); ui.addFeed('Someone took your car'); } break;
+    case 'jack': if (e.to === net.uid && me.veh && me.veh.id === e.id && near(e.from, 9, 'jack')) { const v = me.veh; if (me.seat) break; startYanked({ v, door: 0, uid: e.from }); v.driver = e.from; ui.addFeed('Someone took your car'); } break;
   }
 };
 
@@ -2188,12 +2189,12 @@ function damageMe(dmg, by, bu, imp, src = null) {
   combat.addTrauma(Math.min(0.35, 0.08 + dmg * 0.02));
 }
 // Knocked off your feet: physics takes over until you get back up.
-function knockMe(vel, getUp = 2.2) {
+function knockMe(vel, getUp = 2.2, stagger) { // (stagger: 0 = straight down, no stumble first)
   if (me.veh) return false;
   if (me.sky) endSky();
   if (me.ch.rag) { ragdoll(me.ch, vel); return true; }
   closeWheel(false); cancelEnter();
-  return !!ragdoll(me.ch, vel, { getUp, net: true, onUp: (p, h) => { me.x = p.x; me.z = p.z; me.h = h; me.y = underY(p.x, p.z, p.y ?? me.y); me.vy = 0; } }); // (on a roof you get up on the roof)
+  return !!ragdoll(me.ch, vel, { getUp, net: true, stagger, onUp: (p, h) => { me.x = p.x; me.z = p.z; me.h = h; me.y = underY(p.x, p.z, p.y ?? me.y); me.vy = 0; } }); // (on a roof you get up on the roof)
 }
 // Dying drops part of the cash you carry (Phase 5, review ECO-07, Dain 2026-12-20: "drop 20% of cash you are holding,
 // no cap"): simply gone, a money sink; chips and the bank are never touched, and the hospital bill still comes after.
@@ -2403,7 +2404,7 @@ function toggleVehicle() {
   const seat = driverPlayer(v) ? freeSeat(v) : 0; // another player drives: ride along (no free seat: carjack as before)
   { const own = !seat && (driverPlayer(v) ? v.driver : v.owner && v.owner !== net.uid ? v.owner : othersCar(v) ? remoteOwner(v.id) : ''); // a crewmate's / ally's car: off limits unless the crew allows it
     if (own && !crews.allowed(own, 'car')) { ui.flashPrompt(crews.mate(own) ? "That's a crewmate's car" : "That's an ally's car"); return; } }
-  me.enter = { v, phase: 'walk', t: 0, seat };
+  me.enter = { v, phase: 'walk', t: 0, seat }; me.route = null;
   v.jackHold = !seat;
   if (!seat && !v.driver && v.netRec && v.mode !== 'traffic' && !v.npcDriver && net.online) { // a free shared car: claim the wheel first
     const e = me.enter; e.claim = 'wait';
@@ -2458,57 +2459,90 @@ function rideUpdate(dt) {
 function cancelEnter() {
   const e = me.enter; if (!e) return;
   if (e.claim === 'ok') unclaimSeat(e.v.id);
+  e.vic?.letGo?.(jack.throwVel(e.v, e.door, 0.45), 1); // (hit, killed or driven off half way through: the driver drops where they are)
+  if (e.phase === 'yank' && !e.vic && !e.took && !driverPlayer(e.v)) cj.gotAway(e.v);
   e.v.jackHold = false; e.v.doorOpen = 0; me.enter = null;
 }
-function doorSpot(v, seat = 0) {
-  const sg = seat & 1 ? -1 : 1, lx = Math.cos(v.h) * sg, lz = -Math.sin(v.h) * sg, off = v.T.bike ? 0.7 : v.T.wid / 2 + 0.42; // (an arm's length off the door: the handle in reach)
-  const fw = v.T.doorZ ? v.T.doorZ : seat > 1 && !v.T.bike ? 0.25 - (seat >> 1) * Math.min(1.1, v.T.len * 0.2) : 0.25; // rear seats: the back door
-  return { x: v.x + lx * off + Math.sin(v.h) * fw, z: v.z + lz * off + Math.cos(v.h) * fw };
+function doorSpot(v, seat = 0) { return jack.doorSpot(v, seat); }
+const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+// taking a step while you're walking to a door calls it off (keys already down when you pressed E don't count until let go)
+function changedMind(e) {
+  let on = 0; for (let i = 0; i < 8; i++) if (keys.has(MOVE_KEYS[i])) on |= 1 << i;
+  const pm = gamepad.move('foot'), st = Math.hypot(pm.fwd, pm.side); if (st > 0.5) on |= 256;
+  if (e.keys0 === undefined) e.keys0 = on;
+  e.keys0 &= on; return (on & ~e.keys0) !== 0;
 }
+const e0 = { x: 0, y: 0, z: 0, h: 0 }, e1 = {}, stand0 = {};
 function enterUpdate(dt) {
   const e = me.enter, v = e.v;
   e.t += dt;
   if (v.exploded || v.hp <= 0 || v.sinkT > 0 || Math.hypot(v.vx || 0, v.vz || 0) > 5) { cancelEnter(); return; }
   if (e.claim === 'lost') { cancelEnter(); ui.flashPrompt('Someone else got in first'); return; } // (the server gave the wheel to another player)
   const occupied = v.mode === 'traffic' || v.npcDriver || (v.driver && v.driver !== net.uid);
-  const sg = e.seat & 1 ? -1 : 1; // which side of the car: the pose is mirrored on the passenger side
-  let pose = { speed: 0 };
+  if (e.door === undefined) { // which door: the one by your seat; the driver's side shut off by a wall or another car: across from the passenger's
+    const two = !e.seat && (v.T.bike || v.T.open || jack.doorGeom(v, 1)), a = jack.doorSpot(v, e.seat), b = two && jack.doorSpot(v, 1);
+    const r0 = jack.routeTo(me.x, me.z, me.y, v, a.x, a.z, vehicles), r1 = two && (!r0 || v.T.bike || v.T.open) ? jack.routeTo(me.x, me.z, me.y, v, b.x, b.z, vehicles) : null;
+    if (!r0 && !r1) { cancelEnter(); ui.flashPrompt("You can't get to the door"); return; }
+    e.door = r1 && (!r0 || r1.len < r0.len - 0.2) ? 1 : e.seat; me.route = null; e.len = (e.door === e.seat ? r0 : r1).len;
+  }
+  const sg = e.door & 1 ? -1 : 1; // which side of the car: the pose is mirrored on the passenger side
+  let pose = { speed: 0 }, vch = null;
   if (e.phase === 'walk') {
-    const d = doorSpot(v, e.seat), dx = d.x - me.x, dz = d.z - me.z, dist = Math.hypot(dx, dz);
+    if (changedMind(e)) { cancelEnter(); return; }
     // (Dain, 2026-12-14 evening: getting in looked "super funky": from up to 0.6 m off the door spot you reached for the
     // handle at arm's length past the car's side and then slid a metre sideways into the seat. Now you walk right up to
-    // the door (a jog from further off, a step or two close up, the legs matching the pace) and only then open it.)
-    if (dist < 0.12 || e.t > (v.T.doorZ ? 7 : 2.4)) { e.phase = v.T.bike || v.T.open ? 'in' : cj.firstPhase(v, e.seat); e.t = 0; } // locked: try the handle first (carjack.js)
-    else {
-      const sp = Math.min(dist / dt, dist > 2.5 ? 5 : 1.6 + dist);
-      me.x += (dx / dist) * sp * dt; me.z += (dz / dist) * sp * dt;
-      me.h += angDiff(me.h, dist > 0.5 ? Math.atan2(dx, dz) : v.h - sg * Math.PI / 2) * Math.min(1, dt * 10); // (the last step already turning to the door)
-      pose = { speed: sp };
-    }
+    // the door (a jog from further off, a step or two close up, the legs matching the pace) and only then open it. Since
+    // 2026-12-22 round the car, never through it: jack.js follow.)
+    const dl = e.left ?? e.len, want = dl > 1.6 ? 6.2 : 1.7 + dl * 2.2;
+    e.sp = Math.min(want, (e.sp ?? Math.min(want, me.moveSpeed || 1.5)) + dt * 16);
+    const left = e.left = jack.follow(me, v, e.door, e.sp, dt, vehicles, 12);
+    if (left < 0) { cancelEnter(); ui.flashPrompt("You can't get to the door"); return; }
+    if (dl < 0.5) me.h += angDiff(me.h, v.h - sg * Math.PI / 2) * Math.min(1, dt * 12); // (the last step already turning to the door)
+    me.y += (underY(me.x, me.z, me.y + 0.3) - me.y) * Math.min(1, dt * 12);
+    pose = { speed: e.sp };
+    if (left <= 0.02 || e.t > e.len / 3 + 3) { me.route = null; e.phase = v.T.bike || v.T.open ? (occupied && !e.seat ? 'yank' : 'in') : cj.firstPhase(v, e.seat, e.door); e.t = 0; pose = { speed: 1 }; } // locked: try the handle first (carjack.js)
   } else {
-    if (e.phase !== 'in') me.h += angDiff(me.h, v.h - sg * Math.PI / 2) * Math.min(1, dt * 10); // face the car
+    const st = jack.standAt(v, e.door, stand0), c = Math.cos(v.h), s = Math.sin(v.h), ease = Math.min(1, dt * 12);
+    if (e.phase !== 'in' && e.phase !== 'yank') { // stood at the handle, facing the car; a step back out of the way of the door as it swings
+      const b = e.phase === 'open' ? Math.max(0, Math.min(1, (e.t / 0.5 - 0.35) * 3)) * 0.2 : 0, o = st.out + b, f = st.fw - b * 0.8;
+      me.x += (v.x + c * sg * o + s * f - me.x) * ease; me.z += (v.z - s * sg * o + c * f - me.z) * ease;
+      me.h += angDiff(me.h, v.h - sg * Math.PI / 2) * ease;
+    }
     const brk = cj.enterStep(e, v, dt, sg); // try the handle, smash the window, reach in for the lock
     if (brk) pose = brk;
     else if (e.phase === 'open') { // reach for the handle and swing the door open (the animated door is the driver's)
-      const k = Math.min(1, e.t / 0.55);
-      if (!e.seat && k > 0.45) v.doorOpen = 1;
-      else if (e.seat && k > 0.45) { v.doorSeat = e.seat; v.doorSeatAt = performance.now() + 1500; } // (a passenger's own door: ANI-03)
+      const k = Math.min(1, e.t / 0.5);
+      if (k > 0.4) openDoor(v, e.door, 1500);
       pose = { act: { n: 'carOpen', k, side: sg } };
-      if (e.t > 0.55 && !(e.claim === 'wait' && occupied)) { e.t = 0; const jack = occupied && !e.seat; e.phase = jack ? 'yank' : 'in'; if (jack) yankDriver(v); }
-    } else if (e.phase === 'yank') {
-      pose = { pull: Math.min(1, e.t / 0.9) };
-      if (e.t > 0.9) { e.phase = 'in'; e.t = 0; }
+      if (e.t > 0.5 && !(e.claim === 'wait' && occupied)) { e.t = 0; e.phase = occupied && !e.seat ? 'yank' : 'in'; }
+    } else if (e.phase === 'yank') { // both hands on whoever's driving, out through the door with them, thrown down behind it (jack.js)
+      const k = Math.min(1, e.t / jack.PULL), pl = driverPlayer(v) || e.took === 2;
+      if (!e.took && pl) { e.took = 2; e.puid = v.driver; yankDriver(v); }
+      if (!e.took && k >= jack.TAKE) { e.took = 1; if (v.mode === 'traffic' || v.npcDriver) { e.vic = cj.yank(v, e.door); yankDriver(v, true); } }
+      if (!v.T.bike && !v.T.open) openDoor(v, e.door, 1500);
+      jack.jackerAt(v, e.door, k, e1);
+      me.x += (e1.x - me.x) * Math.min(1, dt * 14); me.z += (e1.z - me.z) * Math.min(1, dt * 14); me.h += angDiff(me.h, e1.h) * Math.min(1, dt * 14);
+      { const p = W.pushOutCircle(me.x, me.z, 0.3, me.y); me.x = p.x; me.z = p.z; } // (little room beside the car: stay on this side of the wall)
+      me.y += (underY(me.x, me.z, me.y + 0.3) - me.y) * ease;
+      pose = { act: { n: 'carYank', k, side: sg } };
+      if (e.vic) { vch = e.vic.ch; if (e.vic.letGo) { e.vic.yanked = 1; pullStep(vch, v, e.door, k, dt); if (k >= jack.THROW) { e.vic.letGo(jack.throwVel(v, e.door), e.vic.downT); fx.soundHit(); combat.addTrauma(0.15); } } }
+      else vch = e.took === 2 ? remotes.get(e.puid)?.ch : driverOf(v);
+      if (k >= 1) { e.phase = 'in'; e.t = 0; }
+      e.k = k;
     } else if (e.phase === 'in') { // duck under the roof, then turn and slide into the seat
       // turn your back to the seat first, step in under the roof, then drop into it (the old one turned, slid and sank
       // all at once, a sideways glide)
-      const dur = v.T.bike ? 0.45 : 0.9, k = Math.min(1, e.t / dur), sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-      const uh = v.T.bike ? sm(k) : sm(k / 0.55), u = v.T.bike ? sm(k) : sm((k - 0.15) / 0.7), uy = v.T.bike ? sm(k) : sm((k - 0.4) / 0.6);
+      const across = e.door !== e.seat && !v.T.bike && !v.T.open, dur = v.T.bike ? 0.5 : across ? 1.15 : 0.85, k = Math.min(1, e.t / dur), sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+      const uh = v.T.bike ? sm(k) : sm(k / 0.55), u = v.T.bike ? sm(k) : sm((k - 0.12) / 0.72), uy = v.T.bike ? sm(k) : sm((k - 0.38) / 0.6);
       if (!e.from) e.from = { x: me.x, y: me.y, z: me.z, h: me.h };
-      const st = v.T.bike ? { x: v.x - Math.sin(v.h) * 0.25, y: v.y + 0.2, z: v.z - Math.cos(v.h) * 0.25 } : seatPos(v, e.seat);
-      me.x = e.from.x + (st.x - e.from.x) * u; me.z = e.from.z + (st.z - e.from.z) * u; me.y = e.from.y + (st.y - e.from.y) * uy;
+      const st = seatPos(v, e.seat);
+      if (!v.T.bike && !v.T.open) openDoor(v, e.door, 700);
+      // (along the car before into it: through the middle of the opening, not across its back edge)
+      const dx = st.x - e.from.x, dz = st.z - e.from.z, al = dx * s + dz * c, ac = dx * c - dz * s, uf = Math.min(1, u * 1.6);
+      me.x = e.from.x + s * al * uf + c * ac * u; me.z = e.from.z + c * al * uf - s * ac * u; me.y = e.from.y + (st.y - e.from.y) * uy;
       me.h = e.from.h + angDiff(e.from.h, v.h) * uh;
       pose = v.T.bike ? (k < 0.85 && !v.T.open ? { act: { n: 'bikeOn', k: k / 0.85, side: sg } } : { sit: k > 0.5 }) : { act: { n: entryAct(v), k, side: sg } }; // (ANI-03: duck into a low car, climb up into a truck, over a boat's rail)
-      if (k >= 1 && (e.claim !== 'wait' || e.t > dur + 2)) { finishEnter(v); return; } // (the claim's answer, or 2 s without one: in anyway)
+      if (k >= 1 && (e.claim !== 'wait' || e.t > dur + 2)) { finishEnter(v, across); return; } // (the claim's answer, or 2 s without one: in anyway)
     }
   }
   myAct = pose.act || null;
@@ -2516,6 +2550,37 @@ function enterUpdate(dt) {
   me.ch.g.position.set(me.x, me.y, me.z);
   me.ch.g.rotation.set(0, me.h, 0);
   animateCharacter(me.ch, dt, pose);
+  if (e.phase === 'open') jack.handOnDoor(me.ch, v, e.door, Math.min(1, Math.max(0, e.t / 0.5 - 0.1) * 6));
+  else if (e.phase === 'yank' && vch) jack.holdOn(me.ch, vch, e.door, e.k);
+}
+// a door held open for a while: the driver's, or a passenger's
+function openDoor(v, door, ms) {
+  if (!door) { v.doorOpen = 1; v.doorCloseAt = 0; } else { v.doorSeat = door; v.doorSeatAt = performance.now() + ms; }
+}
+// the body of whoever's being pulled out, k of the way through (jack.js)
+function pullStep(ch, v, door, k, dt) {
+  jack.victimAt(v, door, k, e0);
+  const p = k > 0.5 ? W.pushOutCircle(e0.x, e0.z, 0.25, e0.y) : e0;
+  ch.g.position.set(p.x, e0.y, p.z); ch.g.rotation.set(0, e0.h, 0); ch.g.visible = true;
+  animateCharacter(ch, dt, { act: { n: 'yanked', k, side: door & 1 ? -1 : 1 } });
+}
+// You're the one being pulled out: by another player (their 'jack' event), or by a driver who came back for their car.
+// Nothing you can do about it; you land on the road behind the door and get up. o: { v, door, uid } or { v, door, w (the
+// townsperson doing it) }.
+function startYanked(o) {
+  const v = o.v; closeWheel(false); ejectMe(); anim.stop();
+  me.yanked = { ...o, t: jack.TAKE * jack.PULL }; openDoor(v, o.door, 1500);
+}
+function yankedStep(dt) {
+  const y = me.yanked, v = y.v, k = Math.min(1, (y.t += dt) / jack.PULL);
+  myAct = { n: 'yanked', k, side: y.door & 1 ? -1 : 1 };
+  if (v.exploded || me.swim) { me.yanked = null; return; }
+  pullStep(me.ch, v, y.door, k, dt);
+  const g = me.ch.g; me.x = g.position.x; me.y = g.position.y; me.z = g.position.z; me.h = g.rotation.y; me.vy = 0; me.moveSpeed = 0; me.grounded = true;
+  if (k < jack.THROW) return;
+  me.yanked = null; me.y = underY(me.x, me.z, me.y + 0.4);
+  const f = jack.throwVel(v, y.door); fx.soundHit(); combat.addTrauma(0.5);
+  if (!knockMe(f, 1.2, 0)) me.rag = { t: 1.4, vx: f.x, vy: 2, vz: f.z, spin: 3, landed: false };
 }
 // your engine (2026-12-08): rpm and gear come from the gearbox (handling.js), load from the throttle; a gear change
 // dips the revs and blips, lifting off at high revs crackles and pops out of sporty exhausts, the limiter bounces
@@ -2563,16 +2628,15 @@ function engineSound(v, fwd, dt) {
   }
   offT -= dt; wasGas = gas;
 }
-function yankDriver(v) {
-  if (v.mode === 'traffic' || v.npcDriver) cj.yank(v); // thrown down, then they run, fight, pull a gun or call the cops; passengers bail
-  else if (driverPlayer(v)) { sendEvent('jack', { to: v.driver, id: v.id }); ui.announce('CARJACKED', nameOf(v.driver)); }
+function yankDriver(v, npc) { // (npc: carjack.js yank has them out of the seat already: they run, fight, pull a gun or call the cops)
+  if (npc); else if (driverPlayer(v)) { sendEvent('jack', { to: v.driver, id: v.id }); ui.announce('CARJACKED', nameOf(v.driver)); }
   if (v.patrol || v.T.police) report('hitcop', v.x, v.z); // dragging a cop out of a squad car
   eco.jacked++; checkCountGoals();
   fx.soundHit();
   report('carjack', v.x, v.z);
   ui.announce('CARJACKED');
 }
-function finishEnter(v) {
+function finishEnter(v, across) { // (across: in through the passenger's door, which is the one to shut)
   if (me.enter.seat && driverPlayer(v)) { // (if the driver got out meanwhile you take the wheel instead)
     me.enter = null; v.jackHold = false;
     const seat = freeSeat(v); // again: someone may have taken it while we walked up
@@ -2585,7 +2649,7 @@ function finishEnter(v) {
   const wasParked = v.mode === 'parked' || (!v.driver && v.mode !== 'traffic');
   me.enter = null;
   v.jackHold = false;
-  if (!v.T.bike && !v.T.open) { v.doorOpen = 1; v.doorCloseAt = performance.now() + 330; cj.afterEnter(v, anim.play('carShut', 0.6, { lock: false })); } else { v.doorOpen = 0; cj.afterEnter(v); } // (a broken-into car still needs hotwiring)
+  if (!v.T.bike && !v.T.open) { if (across) v.doorSeatAt = performance.now() + 60; else { v.doorOpen = 1; v.doorCloseAt = performance.now() + 330; } cj.afterEnter(v, anim.play('carShut', 0.6, { lock: false })); } else { v.doorOpen = 0; cj.afterEnter(v); } // (a broken-into car still needs hotwiring)
   if (v.T.plane || v.T.heli) me.hasChute = true; // (every aircraft has a parachute aboard)
   me.veh = v; v.driver = net.uid; v.mode = 'free'; v.localSim = false; v.tgt = null; v.vx = v.vx || 0; v.vz = v.vz || 0;
   me.ch.g.visible = true; // you can see yourself at the wheel
@@ -2637,17 +2701,40 @@ function leaveVehicle() {
 }
 // The driver you jacked came back and hauled you out (carjack.js 'pull', npc.js 'reclaim'): thrown down beside the car,
 // they get in and floor it back into traffic.
-function takeBack(v) {
-  if (me.veh !== v || me.seat || me.dead || v.exploded) return false;
-  ejectMe(); me.enter = null;
-  const lx = Math.cos(v.h), lz = -Math.sin(v.h);
-  if (!knockMe({ x: lx * 3.4 - Math.sin(v.h) * 0.6, y: 1.8, z: lz * 3.4 - Math.cos(v.h) * 0.6 }, 2)) me.rag = { t: 1.6, vx: lx * 3, vy: 2, vz: lz * 3, spin: 3, landed: false };
-  damageMe(8, 'an angry driver', '');
-  fx.soundDoor(true, v.x, v.z); combat.addTrauma(0.5); ui.addFeed('The owner dragged you out of the car');
-  v.doorOpen = 1; v.doorCloseAt = performance.now() + 900; v.unlocked = true; v.needsHotwire = false;
+// w: the driver, stood at the door; they play the same pull you do (jack.js), get in and shut the door behind them.
+let backs = null;
+function takeBack(v, w) {
+  if (me.veh !== v || me.seat || me.dead || v.exploded || backs) return false;
+  backs = { v, w, t: 0, out: false };
+  w.yanked = 1; w.letGo = () => { w.yanked = 0; w.letGo = null; }; v.takeBack = true;
+  openDoor(v, 0, 1500); fx.soundDoor(true, v.x, v.z);
+  return true;
+}
+function takeBackStep(dt) {
+  const b = backs, v = b.v, w = b.w, P = jack.PULL, k = Math.min(1, (b.t += dt) / P), end = () => { backs = null; v.takeBack = false; };
+  if (v.exploded || w.dead || w.ch.rag || !w.letGo || (!b.out && (me.veh !== v || me.dead || Math.hypot(v.vx || 0, v.vz || 0) > 3))) { w.letGo?.(); v.doorCloseAt = performance.now() + 400; if (!v.driver) v.driver = ''; end(); return; }
+  w.yanked = 1; w.ch.g.visible = true;
+  const g = w.ch.g;
+  if (b.t < P) {
+    if (!b.out && k >= jack.TAKE) {
+      b.out = true; startYanked({ v, door: 0, w });
+      damageMe(8, 'an angry driver', ''); ui.addFeed('The owner dragged you out of the car');
+    }
+    openDoor(v, 0); jack.jackerAt(v, 0, k, e1); const u = Math.min(1, dt * 14);
+    g.position.x += (e1.x - g.position.x) * u; g.position.z += (e1.z - g.position.z) * u; g.position.y = W.groundHeight(g.position.x, g.position.z); g.rotation.y += angDiff(g.rotation.y, e1.h) * u;
+    animateCharacter(w.ch, dt, { act: { n: 'carYank', k, side: 1 } });
+    if (!me.dead) jack.holdOn(w.ch, me.ch, 0, k);
+    return;
+  }
+  const q = Math.min(1, (b.t - P) / 0.85), st = seatPos(v, 0), u = Math.max(0, Math.min(1, (q - 0.12) / 0.72));
+  if (!b.from) b.from = { x: g.position.x, y: g.position.y, z: g.position.z, h: g.rotation.y };
+  g.position.set(b.from.x + (st.x - b.from.x) * u, b.from.y + (st.y - b.from.y) * Math.max(0, Math.min(1, (q - 0.38) / 0.6)), b.from.z + (st.z - b.from.z) * u); g.rotation.set(0, b.from.h + angDiff(b.from.h, v.h) * Math.min(1, q / 0.55), 0);
+  animateCharacter(w.ch, dt, { act: { n: entryAct(v), k: q, side: 1 } });
+  if (q < 1) return;
+  end(); w.letGo = null; removeWalker(w);
+  v.doorOpen = 1; v.doorCloseAt = performance.now() + 250; v.unlocked = true; v.needsHotwire = false;
   if (joinTraffic(v)) { v.ag.panicT = 8 + Math.random() * 4; honkYell(v); } else v.npcDriver = true;
   writeVeh(v, true);
-  return true;
 }
 function ejectMe() {
   const v = me.veh;
@@ -3442,6 +3529,7 @@ function updatePlayer(dt) {
     if (me.reloadT <= 0) { const w = WEAPONS[me.weapon], a = ammoOf(me.weapon), n = UNLIMITED_AMMO ? w.mag - a.mag : Math.min(w.mag - a.mag, a.res); a.mag += n; takeRes(a, n); refreshWeaponHud(); }
   }
   myAct = stage.act() || anim.update(dt); // the action playing now (src/anim.js), if any
+  if (me.yanked) { if (me.dead || me.ch.rag || me.veh || adm.fly) me.yanked = null; else { yankedStep(dt); me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; return; } }
   if (me.ch.getUp > 0) { if (me.veh || me.enter || me.swim || me.sky || me.move || adm.fly) me.ch.getUp = 0; else if (gettingUpStep(dt)) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; return; } }
   me.ch.g.visible = !me.hidden; // (hidden: a story cut-scene somewhere he isn't)
   if (me.enter) { enterUpdate(dt); me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; me.moveSpeed = 3; return; }
@@ -3500,7 +3588,7 @@ function updatePlayer(dt) {
 // get-up has played out you're held where you lie. No walking, jumping, shooting, punching, climbing or getting into
 // cars; keys and the trigger stay held, so whatever you're pressing carries on the moment you're up. It always ends:
 // the clock runs here (people/pose.js counts ch.getUp down), whatever else happens.
-function gettingUp() { return !!me.ch && me.ch.getUp > 0 && !me.dead; }
+function gettingUp() { return !!me.ch && (me.ch.getUp > 0 || !!me.yanked) && !me.dead; }
 function gettingUpStep(dt) {
   if (myAct) { anim.stop(); myAct = null; }
   combat.meleeCancel(); cover.leave(); clicked = false; me.crouch = false; me.moveSpeed = 0; me.netPose = me.netK = me.netPitch = 0;
@@ -4179,7 +4267,7 @@ function riderPose(ch, v) {
   ch.g.rotation.set(0, v.h, 0); ch.g.rotateZ(v.tilt || 0); if (p) ch.g.rotateX(-p);
 }
 let bigMapT = 0;
-initRemotes({ WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, riderPose, inOtherRoom,
+initRemotes({ WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, riderPose, inOtherRoom, pullStep,
   get playing() { return playing; } });
 
 let peakStars = 0, survive5 = 0, robberyPrompt = '', robberyBar = null;
@@ -5152,7 +5240,7 @@ cj.initCarjack({
   me: () => me, uid: () => net.uid, netNow: () => net.now(), isHost: () => isHost, vehicles, anim,
   aiming: () => aiming, camYaw: () => camYaw, weapon: () => (playing ? WEAPONS[me.weapon] : null),
   report: (type, x, z) => report(type, x, z), writeVeh: (v, f) => writeVeh(v, f), distCam,
-  freeTraffic: (v, noFlee) => freeTraffic(v, noFlee), emptyCar: (v) => emptyCar(v), doorSpot: (v, seat) => doorSpot(v, seat), newId,
+  freeTraffic: (v, noFlee) => freeTraffic(v, noFlee), emptyCar: (v) => emptyCar(v), doorSpot: (v, seat) => doorSpot(v, seat), seatPos: (v, i) => seatPos(v, i), groundAt: (x, z) => W.groundHeight(x, z), scene, newId,
   addVehicle: (v) => { scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },
   callCops: (w) => callCops(w, 1, w.x, w.z), shake: (k) => { shake = Math.max(shake, k); },
   takeBack: (v) => takeBack(v),
@@ -5785,6 +5873,7 @@ function update(dt, t) {
   farCarsEnd();
   updateGrenades(dt);
   cj.update(dt);
+  if (backs) takeBackStep(dt);
   seatPeople(dt);
   updateWantedLevel(dt);
   updateRagdolls(dt); sky.updateDrops(dt);

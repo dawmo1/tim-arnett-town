@@ -24,11 +24,36 @@ import * as bounty from '../bounty.js';
 import * as crews from '../crews.js';
 import * as gunmods from '../gunmods.js';
 import * as ray from '../raygun.js';
+import * as jack from '../jack.js';
+import { takeOut, driverOf } from '../occupants.js';
 
-let C, WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, riderPose, inOtherRoom;
+let C, WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, riderPose, inOtherRoom, pullStep;
 export function initRemotes(c) {
   C = c;
-  ({ WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, riderPose, inOtherRoom } = c);
+  ({ WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, riderPose, inOtherRoom, pullStep } = c);
+}
+
+// Another player pulling a driver out (their 'carYank' action): this screen plays the driver's half itself, with the
+// character that was sat in the car, till they're thrown; the real person then arrives with the townspeople (ambnet.js).
+const thrown = [];
+function pulling(r, ra, dt) {
+  const k = ra.k, seat = ra.side < 0 ? 1 : 0;
+  let J = r.pull;
+  if (!J || k < J.k - 0.3) {
+    let v = null, bd = 9; for (const o of vehicles) { const d = Math.hypot(o.x - r.x, o.z - r.z) - o.T.len / 2; if (d < bd && d < 2.5) { bd = d; v = o; } }
+    J = r.pull = { v, k: 0, ch: null, uid: '' };
+    if (v) { for (const [uid, p] of remotes) if (p !== r && p.veh === v.id && !(p.s?.[20] > 0)) J.uid = uid; J.ch = J.uid ? null : takeOut(v, 0, scene); }
+  }
+  J.k = k; J.at = performance.now();
+  if (!J.v) return;
+  const other = me.yanked?.v === J.v ? me.ch : J.uid ? remotes.get(J.uid)?.ch : J.ch || driverOf(J.v);
+  if (J.ch) { if (k < jack.THROW) pullStep(J.ch, J.v, seat, Math.max(k, 0), dt); else letFall(J, seat); }
+  if (other) jack.holdOn(r.ch, other, seat, k);
+}
+function letFall(J, seat) { const ch = J.ch; J.ch = null; ragdoll(ch, jack.throwVel(J.v, seat), { getUp: 1e9, stagger: 0 }); thrown.push({ ch, t: 1.1 }); }
+function tidyPulls(dt) {
+  for (const r of remotes.values()) if (r.pull?.ch && performance.now() - r.pull.at > 400) letFall(r.pull, 0); // (they were stopped half way)
+  for (let i = thrown.length - 1; i >= 0; i--) if ((thrown[i].t -= dt) <= 0) { const { ch } = thrown[i]; release(ch); scene.remove(ch.g); disposeCharacter(ch); thrown.splice(i, 1); }
 }
 
 let snapRemotes = false; // back from a hidden tab: put everyone where they are now instead of sliding them there
@@ -56,6 +81,7 @@ function animR(r, dt, o) {
   r.adt = 0; animateCharacter(r.ch, dt, o);
 }
 export function updateRemotes(dt) {
+  tidyPulls(C.dt || 1 / 60);
   for (const [uid, p] of Object.entries(net.players)) {
     if (uid === net.uid || !p || !Array.isArray(p.s)) continue;
     const s = p.s;
@@ -188,7 +214,7 @@ export function updateRemotes(dt) {
         animR(r, dt, { ...q.pose, weapon: 'none', wmodel: null });
         sky.place(r.ch, r.rig, r.x, r.y, r.z, r.h, q.bank, q.k);
       } else if (bits & 24) animR(r, dt, bits & 8 ? { climb: +s[19] || 0 } : { vault: +s[19] || 0 });
-      else if (ra && ra.n !== 'phone' && ra.n !== 'call' && !anim.isCombat(ra.n) && !anim.isState(ra.n)) animR(r, dt, { act: ra });
+      else if (ra && ra.n !== 'phone' && ra.n !== 'call' && !anim.isCombat(ra.n) && !anim.isState(ra.n)) { animR(r, dt, { act: ra }); if (ra.n === 'carYank') pulling(r, ra, dt); }
       else {
         const cv = ra && ra.n.startsWith('cover') ? ra : null; // in cover: k = how far they've popped out
         r.coverLow = !!cv && !cv.n.endsWith('High') && cv.k < 0.5;
