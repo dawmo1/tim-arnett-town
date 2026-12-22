@@ -532,8 +532,16 @@ export function hostUpdate(dt, players) {
           // anyone who didn't make it back in time is left on foot (a stray): they go once nobody can see them
           for (const id of u.deployed) { const o = cops.get(id); if (o) { o.car = ''; o.stray = true; } }
           u.deployed = []; u.recall = false; u.waitT = 0; u.deployCd = 5;
+          // nobody made it back (all down, or left behind): the car stands there empty, it doesn't drive itself
+          if (!u.back) { u.kind = 1; u.life = 40; u.target = null; u.empty = true; }
+          u.back = 0; u.startT = 1.6 + Math.random() * 1.2; u.crank = 1; // belts on, engine started: like anyone, they don't shoot off the moment they sit down
         }
       }
+      continue;
+    }
+    if (u.startT > 0) {
+      u.startT -= dt; stepVehicle(v, { handbrake: true }, dt);
+      if (u.crank && u.startT < 0.9) { u.crank = 0; fx.soundCrank(ctx.dist(v.x, v.z), 0.5); }
       continue;
     }
     if (!p) {
@@ -557,7 +565,7 @@ export function hostUpdate(dt, players) {
         const o = spawnOfficer((swat ? 'w' : 'o') + nextId++, v.x + lx * side * 1.8 - Math.sin(v.h) * back, v.z + lz * side * 1.8 - Math.cos(v.h) * back, v.h, p.uid, u.id);
         u.deployed.push(o.id);
       }
-      u.recall = false; u.waitT = 0;
+      u.recall = false; u.waitT = 0; u.back = 0;
       continue;
     }
     // far away: follow the streets (GPS route); close and in sight: drive straight at them
@@ -706,7 +714,7 @@ function officerStep(u, dt, now, p) {
   else { u.idle += dt; u.spd = 0; if (u.idle > 15 && Math.random() < dt && unseen(u.x, u.z, 60)) remove(u.id); return; } // ~1 LOS check a second
   let dx = tx - u.x, dz = tz - u.z, dist = Math.hypot(dx, dz);
   const tdist = dist, tdx = dx, tdz = dz;
-  if (goCar && dist < 2.4) { remove(u.id); return; } // got back in
+  if (goCar && dist < 2.4) { car.back = (car.back || 0) + 1; fx.soundDoor(false, car.v.x, car.v.z); remove(u.id); return; } // got back in
   // 1 star, suspect on foot: no shooting, walk up and cuff them. Stand still (or dawdle) next to an officer for a
   // couple of seconds and you're BUSTED; keep moving and they keep following.
   const arrest = !goCar && p && p.stars === 1 && !p.inVeh && !p.sweeping;
@@ -921,7 +929,7 @@ export function render(dt, isHost, t, cam = null, farDist = 1e9) {
       const L = v.mesh.userData.lights;
       const on = flash && u.target; // light bar only while on a call
       if (L && !v.exploded) { L[0].color.setHex(on ? 0xff1744 : 0x550000); L[1].color.setHex(u.target && !flash ? 0x2979ff : 0x0d1b55); }
-      v.mesh.userData.driverHead.visible = !v.exploded && !u.deployed?.length && !u.parked;
+      v.mesh.userData.driverHead.visible = !v.exploded && !u.deployed?.length && !u.parked && !u.empty;
       if (v.burnAt && !v.exploded && !u.fire) u.fire = fx.startFire(v.mesh);
       if (v.hp <= 0 && !v.exploded && Math.random() < 0.3) fx.smokePuff(v.x, v.y + 1.2, v.z);
       if (v.exploded && !v.charred) { v.charred = true; fx.stopFire(u.fire); u.fire = null; charVehicle(v); v.mesh.userData.driverHead.visible = false; }
@@ -969,7 +977,7 @@ export function onCase(uid, x, z, r = 400) {
 export function viewers() {
   const out = ctx.extraViewers ? ctx.extraViewers() : [];
   for (const u of cops.values()) {
-    if (isDown(u) || u.parked) continue; // nobody in a parked car
+    if (isDown(u) || u.parked || u.empty) continue; // nobody in a parked car
     const P = posOf(u);
     if (u.kind === 3) out.push({ x: P.x, y: u.y - 1.5, z: P.z, h: u.h, heli: true, range: 60, fov: Math.PI * 2 });
     else out.push({ x: P.x, y: (P.y || 0) + 1.5, z: P.z, h: P.h, heli: false, range: u.kind === 2 ? 50 : 65, fov: 2.0 });
@@ -997,7 +1005,7 @@ export function takeUnitCar(x, z, reach) {
     const v = u.v; if (Math.hypot(v.vx || 0, v.vz || 0) > 3.5) continue;
     const dx = x - v.x, dz = z - v.z, lf = dx * Math.sin(v.h) + dz * Math.cos(v.h), lr = dx * Math.cos(v.h) - dz * Math.sin(v.h);
     if (Math.hypot(Math.max(0, Math.abs(lr) - v.T.wid / 2), Math.max(0, Math.abs(lf) - v.T.len / 2)) > reach) continue;
-    const crewed = !u.deployed.length;
+    const crewed = !u.deployed.length && !u.empty;
     for (const id of u.deployed) { const o = cops.get(id); if (o) { o.car = ''; o.stray = true; } }
     cops.delete(u.id); fx.stopFire(u.fire);
     return { v, crewed };

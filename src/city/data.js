@@ -455,6 +455,35 @@ export function pointOnEdge(e, s) {
   const x = ax + (bx - ax) * k, z = az + (bz - az) * k;
   return { x, z, y: edgeY(e, s, x, z), h: Math.atan2(bx - ax, bz - az) };
 }
+// Kerb parking (Dain, 2026-12-22: no parallel parked cars on narrow roads): 0 = none, 2 = both sides, 1 = one side only
+// (e.pkS: +1 / -1 = which, along the a->b right-hand normal (-cos h, sin h), the same compass side all the way down a
+// straight street). A parked car takes PARK_W off the road; what's left has to fit the driving lanes. traffic.js keeps
+// its lanes clear of the same side, detail.js drops the parked-car spots where there's no parking.
+export const PARK_W = 2.25, PARK_GAP = 0.25; // a car + its gap to the kerb; daylight between it and the lane
+const PARK_CLS = new Set(['residential', 'tertiary', 'minor', 'secondary']);
+export function kerbParking(e) {
+  if (e.pk !== undefined) return e.pk;
+  const n = Math.max(1, e.lf + e.lb), left = e.width - PARK_W - PARK_GAP;
+  let k = 0;
+  if (PARK_CLS.has(e.cls) && !e.bridge) {
+    if (left - PARK_W - PARK_GAP >= n * 2.95) k = 2;
+    else if (left - 0.2 >= n * 2.9 && !(e.lf > 0 && e.lb > 0 && e.cls !== 'residential')) k = 1; // (not where a painted centre line says which half is whose)
+  }
+  const P = e.pts, m = P.length; let dx = P[m - 2] - P[0], dz = P[m - 1] - P[1]; if (Math.abs(dx) + Math.abs(dz) < 1) { dx = P[2] - P[0]; dz = P[3] - P[1]; }
+  e.pkS = -dz * 0.6 + dx >= 0 ? 1 : -1;
+  return (e.pk = k);
+}
+// may a car stand at the kerb at (x, z)?
+export function mayPark(x, z) {
+  let b = null, bd = Infinity;
+  for (const id of edgesNear(x, z, 20)) {
+    const e = G.edges[id]; if (!e || (e.flags & 1)) continue;
+    const q = closestOnEdge(e, x, z), d = Math.abs(q.d - e.width / 2); if (d < bd) { bd = d; b = e; b.q = q; }
+  }
+  if (!b) return true;
+  const q = b.q, k = kerbParking(b); b.q = undefined;
+  return k === 2 || (k === 1 && ((x - q.x) * -Math.cos(q.h) + (z - q.z) * Math.sin(q.h)) * b.pkS > 0);
+}
 export function closestOnEdge(e, x, z, segOnly = -1) {
   const { pts, cum } = e;
   const n = cum.length;

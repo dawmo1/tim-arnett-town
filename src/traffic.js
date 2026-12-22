@@ -7,8 +7,9 @@
 import * as THREE from 'three';
 import { density } from './density.js';
 import * as W from './world.js';
-import { G, pointOnEdge, canGo, district } from './city/data.js';
+import { G, pointOnEdge, canGo, district, kerbParking, PARK_W, PARK_GAP } from './city/data.js';
 import { nodeRadius, junction } from './city/tile.js';
+import * as fx from './fx.js';
 import { spotClear } from './carspace.js';
 import { makeVehicle, V, CAR_COLORS, alignToGround, parkedColor } from './vehicles.js';
 import { angDiff } from './util.js';
@@ -26,10 +27,11 @@ export function initTraffic(s, c) { scene = s; ctx = c; initSignals(); }
 
 // ---------- lanes ----------
 // lateral offset (along the a->b right-hand normal) of lane `lane` for travel direction dir
-// streets with kerb parking keep ~1.9 m clear on each side for the parked cars
-export const parkable = (e) => ['residential', 'tertiary', 'minor', 'secondary'].includes(e.cls) && !e.bridge;
+// (kept clear of the side or sides cars park on: city/data.js kerbParking)
 function laneOffset(e, dir, lane) {
-  const lanes = Math.max(1, e.lf + e.lb), lw = Math.max(2.1, (e.width - (parkable(e) ? 3.8 : 0)) / lanes), c0 = ((e.lb - e.lf) * lw) / 2;
+  const lanes = Math.max(1, e.lf + e.lb), pk = kerbParking(e), side = PARK_W + PARK_GAP;
+  const lw = Math.max(2.1, pk === 1 ? Math.min(3.3, (e.width - side - 0.2) / lanes) : (e.width - pk * side) / lanes);
+  const c0 = ((e.lb - e.lf) * lw) / 2 + (pk === 1 ? e.pkS * (e.width / 2 - side - (lanes * lw) / 2) : 0);
   return dir > 0 ? c0 + (lane + 0.5) * lw : c0 - (lane + 0.5) * lw;
 }
 const lanesOf = (e, dir) => Math.max(1, dir > 0 ? e.lf : e.lb);
@@ -118,6 +120,8 @@ export function joinTraffic(v, check = false) {
   if (check && !laneClear(v, { e, dir, s: Math.max(1, Math.min(e.len - 1, sAlong)), speed: 0 }, lane, ctx.vehicles())) return false;
   v.mode = 'traffic'; v.npcDriver = false; v.localSim = false;
   v.ag = { e, dir, lane, s: Math.max(1, Math.min(e.len - 1, sAlong)), off: off * 1.6, offT: off, speed: 0, phase: 'edge', temper: 0.9, next: null, blockT: 0.6, honkT: 0, drunk: false, ...AG_LATE };
+  // (someone just got in: the door, the belt, the key. Nobody pulls away the moment they sit down; Dain 2026-12-22)
+  if (Math.abs(v.speed || 0) < 1 && Math.hypot(v.vx || 0, v.vz || 0) < 1) { v.ag.startT = 1.5 + Math.random() * 1.1; v.ag.crank = v.T.ebike ? 0 : 1; }
   traffic.push(v);
   return true;
 }
@@ -222,7 +226,7 @@ function pathClear(v, ag, k, nx, others) {
 // a driver's later fields, declared up front (undefined: reads unchanged) so every agent keeps one hidden class
 // (the timers start at 0, not undefined: a field that held undefined keeps every number written to it as a new heap
 // object, so each car made a few hundred bytes of garbage a frame; 0 reads the same everywhere they are used)
-const AG_LATE = { light: undefined, turn: undefined, panicT: 0, yieldT: 0, passT: 0, passShift: 0, stuckT: 0, ghostT: 0, stopDone: undefined, waitT: 0, laneT: 0, giveT: 0, boxT: 0, react: 0, sigT: 0, sigD: 0, pathT: 0, held: false };
+const AG_LATE = { light: undefined, turn: undefined, panicT: 0, yieldT: 0, passT: 0, passShift: 0, stuckT: 0, ghostT: 0, stopDone: undefined, waitT: 0, laneT: 0, giveT: 0, boxT: 0, react: 0, startT: 0, crank: 0, sigT: 0, sigD: 0, pathT: 0, held: false };
 // is a person (now, or where they'll be in a second) within r of the part of turn t still ahead?
 function onCurve(t, o, r) {
   const k0 = arcT(t, t.u), r2 = r * r;
@@ -565,6 +569,10 @@ export function updateTraffic(dt, focus, cam, obs, sirens, tSec, opts) {
           if (nl >= 0) { ag.sigD = nl > ag.lane ? 1 : -1; ag.lane = nl; ag.laneT = 6 + Math.random() * 6; ag.sigT = 2; }
         }
       }
+    }
+    if (ag.startT > 0) { // starting the engine
+      ag.startT -= dt; v0 = 0;
+      if (ag.crank && ag.startT < 0.9) { ag.crank = 0; fx.soundCrank(Math.hypot(v.x - focus.x, v.z - focus.z), 0.5); }
     }
     if (ag.react > 0) { ag.react -= dt; if (ag.speed < 0.5) v0 = 0; }
     // ---- sirens behind or ahead: pull over and wait ----

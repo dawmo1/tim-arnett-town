@@ -7,7 +7,7 @@
 //   one side of the street elsewhere, buried in post-1975 subdivisions and downtowns)
 // - OSM fences / walls / hedges (never across a carriageway), driveways, parking aisles, drive-throughs, farm tracks, tree rows
 // - parking-lot striping, lot lights, cart corrals, dealership rows; crop rows on farmland fields
-import { TILE, C, G, tiles, terrainHeight, pointOnEdge, nearestEdge, townAt, edgesNear, closestOnEdge } from './data.js';
+import { TILE, C, G, tiles, terrainHeight, pointOnEdge, nearestEdge, townAt, edgesNear, closestOnEdge, mayPark } from './data.js';
 import { makeBox } from './collide.js';
 import { face, obox, panel, lin, hash, PLAIN } from './geom.js';
 import { nameUV } from './names.js';
@@ -123,7 +123,7 @@ export function validatePlacements(t, junk, lights, tileDoors = []) {
       else { // kerb parking sits in its own street's parking lane: only travel lanes, junctions and buildings are out
         const h = roadHit(x, z, 2.5); ok = !(h && h.J);
         if (ok) for (const id of edgesNear(x, z, 20)) { const e = G.edges[id]; if (!e || (e.flags & 1)) continue; const q = closestOnEdge(e, x, z); if (q.d < e.width / 2 - 1.6 && !(e.bridge && q.y - terrainHeight(x, z) > 3)) { ok = false; break; } }
-        ok = ok && !inBuilding(x, z, 0.5);
+        ok = ok && !inBuilding(x, z, 0.5) && mayPark(x, z); // (no parked cars on narrow roads, one side only on middling ones)
       }
       if (ok) ok = !doorHit(DL, x, z, 1.2, lot ? 'lot' : 'car'); // across a door (lots, driveways) or in a drive-in path (kerbs too)
       if (ok) out.push(k[i], k[i + 1], k[i + 2], k[i + 3]); else dropped++;

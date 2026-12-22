@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { density } from './density.js';
 import './grade.js'; // (patches the fog chunks: import before anything compiles)
+import { mayPark } from './city/data.js';
 import * as W from './world.js';
 import { makeCharacter, animateCharacter, placeCharacter, randomLook, mat, initCharacters, normLook, setProp, muzzleOf, rearOf, weaponModel } from './character.js';
 import { SKIN as SKIN_TONES, TOPS, BOTTOMS, HAIRS, HATS, CLOTH, HAIRC, SHOES, BEARDS, GLASSES, MASKS } from './people/looks.js';
@@ -16,7 +17,7 @@ import { updateSoundscape, engineKind } from './soundscape.js';
 import * as interior from './interiors.js';
 import { standHeight, floorAt } from './modelfloors.js';
 import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
-import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer, forceEvent } from './events.js';
+import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer, forceEvent, shiftJob } from './events.js';
 import { onInvite as jobInvite } from './jobnet.js'; // co-op job invites (Phase 8)
 import { say, line } from './npc.js';
 import { initDayNight, updateDayNight, sky as weather, clockText, DAY_SECONDS, weatherAt, todAt, msToHour } from './daynight.js';
@@ -1679,6 +1680,7 @@ function manageParked(dt, x, z, force) {
   for (const c of cand) {
     if (have >= want) break;
     if (!force && made >= 3) { parkT = 0.3; break; } // a few at a time (a car is 1-2 ms to build): no 40-80 ms burst when driving fast
+    if (c.curb && !mayPark(c.x, c.z)) { usedSpots.add(c.key); continue; } // (a tile still being built hasn't had its narrow-road spots taken out yet)
     if (vehicles.some((v) => Math.abs(v.x - c.x) < 5 && Math.abs(v.z - c.z) < 5)) continue;
     // the id and the car come from the spot alone, so every player who has this spot filled has the same car there
     // (take it and it leaves the kerb on their screens too; a spot whose car went off with someone stays empty)
@@ -4127,6 +4129,7 @@ initRemotes({ WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, se
 let peakStars = 0, survive5 = 0, robberyPrompt = '', robberyBar = null;
 function updateWantedLevel(dt) {
   peakStars = Math.max(peakStars, wanted.stars); if (wanted.stars) lstats.best('mx', wanted.stars);
+  me.copDuty = shiftJob() === 'vigilante'; // (on the vigilante job the cruiser isn't reported again)
   if (tickWanted(dt, me, net.uid) === 'lost') { lstats.add('es'); if (peakStars >= 4) goalDone('lose4'); if (peakStars >= 5) goalDone('lose5'); peakStars = 0; }
   if (wanted.stars === 0) peakStars = 0;
   updateRobbery(dt);
@@ -5411,6 +5414,7 @@ const actCtx = { scene, me: () => me, room: () => interior.room,
   seat: actSeat };
 if (!STORY) { act.initActivities(actCtx); careers.initCareers(actCtx); }
 police.initPolice(scene, {
+  dist: distCam,
   claimPatrol,
   extraViewers: () => patrolViewers(amb.patrolMirrors()),
   now: () => net.now(),
