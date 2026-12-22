@@ -259,7 +259,7 @@ export function bake(root, room = null, light = {}) {
   if (F) {
     if (room) F.room = { y: 0, ...room }; const pools = { P: [], U: [], C: [], I: [], get n() { return this.P.length / 3; }, vert(p, n, u, v, c) { this.P.push(...p); this.U.push(u, v); this.C.push(...c); } };
     toFit(root, F, pools); root.updateMatrixWorld(true); bakeRest(root); F.done(root, light);
-    if (pools.n) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pools.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pools.U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(pools.C, 3)); g.setIndex(pools.I); const m = new THREE.Mesh(g, poolMat()); m.renderOrder = 2; m.name = 'pools'; root.add(m); }
+    if (pools.n) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pools.P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pools.U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(pools.C, 3)); g.setIndex(pools.I); const m = new THREE.Mesh(g, poolMat()); m.renderOrder = 2; m.name = 'pools'; m.userData.look = 'ok'; root.add(m); } // (soft light on the air: it may hang there)
     return root;
   }
   return bakeRest(root);

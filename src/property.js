@@ -22,6 +22,7 @@ import { freeCarMesh } from './carmodel.js';
 import * as D from './decor.js';
 import * as FT from './fitshop.js';
 import { seed } from './fit.js';
+import { drawView } from './views.js';
 import { textTexture } from './util.js';
 import * as F from './furniture.js';
 const G = D.G;
@@ -372,39 +373,17 @@ const texMat = (key, w, h, draw, basic) => m(`tm${key}`, () => { const t = canva
 function rng(id) { let s = 0; for (const ch of id) s = (s * 31 + ch.charCodeAt(0)) >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 // the view out of the windows: a painted backdrop (river and bluffs, downtown, or a leafy street), day or night
 function viewMat(kind, night) {
-  return texMat(`view_${kind}_${night ? 1 : 0}`, 512, 256, (g, w, h) => {
-    const sky = g.createLinearGradient(0, 0, 0, h * 0.7);
-    if (night) { sky.addColorStop(0, '#0a1024'); sky.addColorStop(1, '#2a2f55'); } else { sky.addColorStop(0, '#5f9fd8'); sky.addColorStop(1, '#cfe3f2'); }
-    g.fillStyle = sky; g.fillRect(0, 0, w, h);
-    const R = rng(kind);
-    if (kind === 'river') {
-      g.fillStyle = night ? '#1b2a22' : '#5d7c4e'; g.beginPath(); g.moveTo(0, h * 0.5); for (let x = 0; x <= w; x += 32) g.lineTo(x, h * (0.46 + 0.05 * Math.sin(x / 70))); g.lineTo(w, h); g.lineTo(0, h); g.fill(); // the far bluffs
-      g.fillStyle = night ? '#16233d' : '#6b8fa8'; g.fillRect(0, h * 0.6, w, h * 0.4); // the Mississippi
-      g.fillStyle = night ? 'rgba(255,220,140,.5)' : 'rgba(255,255,255,.35)'; for (let i = 0; i < 40; i++) g.fillRect(R() * w, h * (0.62 + R() * 0.35), 10 + R() * 30, 2);
-      g.strokeStyle = night ? '#d8c27a' : '#8a8f96'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, h * 0.55); g.quadraticCurveTo(w * 0.5, h * 0.38, w, h * 0.55); g.stroke(); // a bridge
-    } else if (kind === 'city') {
-      for (let i = 0; i < 26; i++) {
-        const bw = 20 + R() * 40, bh = 40 + R() * 140, x = R() * w;
-        g.fillStyle = night ? '#141a2a' : ['#8c8f96', '#a49a8a', '#7f8a94', '#b0a698'][i % 4]; g.fillRect(x, h - bh, bw, bh);
-        g.fillStyle = night ? '#ffd98a' : 'rgba(40,60,80,.55)';
-        for (let yy = h - bh + 6; yy < h - 6; yy += 10) for (let xx = x + 4; xx < x + bw - 4; xx += 8) if (!night || R() < 0.45) g.fillRect(xx, yy, 4, 5);
-      }
-    } else {
-      g.fillStyle = night ? '#0f1a12' : '#4f7a3e'; g.fillRect(0, h * 0.62, w, h * 0.38);
-      for (let i = 0; i < 18; i++) { g.fillStyle = night ? '#0b140d' : ['#3d6b33', '#4d7f3c', '#2f5a2a'][i % 3]; const x = R() * w, r = 20 + R() * 30; g.beginPath(); g.arc(x, h * 0.6 - r * 0.4, r, 0, 7); g.fill(); }
-      for (let i = 0; i < 5; i++) { const x = R() * w; g.fillStyle = night ? '#1d1a18' : '#d8d0c4'; g.fillRect(x, h * 0.48, 50, 40); g.fillStyle = night ? '#2a2422' : '#7a3b2e'; g.beginPath(); g.moveTo(x - 6, h * 0.48); g.lineTo(x + 25, h * 0.38); g.lineTo(x + 56, h * 0.48); g.fill(); if (night) { g.fillStyle = '#ffcf7a'; g.fillRect(x + 8, h * 0.52, 8, 8); } }
-    }
-  }, true);
+  return texMat(`view_${kind}_${night ? 1 : 0}`, 2048, 640, (g, w, h) => drawView(g, w, h, kind, night, rng(kind + 'view')), true);
 }
 // look per tier: floor [texture, tint, metres a repeat, roughness], walls [tint, texture, metres a repeat], trim, ceiling
 // (unlit: decor.js), the room light (colour, intensity), the view out and the size. (2026-12-09: textured, dressed rooms)
 const LOOK = {
   cheap: { floor: ['greywood', 0xe8e2d8, 2.4, 0.6], wall: [0xe6dfd0, 'plaster', 2], trim: 0xf4f1ea, ceil: 0xcfc9bd, light: [0xfff0d0, 9], view: 'city', w: 9, d: 8 },
   mid: { floor: ['concrete', 0xc9c2b8, 4, 0.45], wall: [0xffffff, 'brick', 1.2], trim: 0x1f1d1b, ceil: 0x55504a, light: [0xffe2b8, 12], view: 'river', w: 14, d: 11 },
-  house: { floor: ['oak', 0xffffff, 2.4, 0.5], wall: [0xece2cf, 'plaster', 2], trim: 0xf7f4ee, ceil: 0xd2ccc2, light: [0xfff0d8, 12], view: 'street', w: 13, d: 12, crown: true },
-  high: { floor: ['marble', 0xf4f2ee, 1.6, 0.34], wall: [0xf4f2ee, 'plaster', 2], trim: 0x1b1b1b, ceil: 0xd8d6d2, light: [0xffffff, 18], view: 'river', w: 20, d: 15 },
+  house: { floor: ['oak', 0xffffff, 2.4, 0.5], wall: [0xece2cf, 'plaster', 2], trim: 0xf7f4ee, ceil: 0xd2ccc2, light: [0xfff0d8, 12], view: 'street', w: 13, d: 12, crown: true, panel: 'board' },
+  high: { floor: ['marble', 0xf4f2ee, 1.6, 0.34], wall: [0xf4f2ee, 'plaster', 2], trim: 0x1b1b1b, ceil: 0xd8d6d2, light: [0xffffff, 18], view: 'river', w: 20, d: 15, panel: 'frame', panelCol: 0xe9e6e0 },
   // the penthouses (Phase 5, 2026-12-20: $2-5M homes): twice the floor of the high-end place, a 4.4 m ceiling, brass trim
-  pent: { floor: ['marble', 0xe9e4da, 2.2, 0.28], wall: [0xf2ede4, 'plaster', 2.4], trim: 0xb08d57, ceil: 0xdedad2, light: [0xfff4e4, 24], view: 'river', w: 28, d: 20 },
+  pent: { floor: ['marble', 0xe9e4da, 2.2, 0.28], wall: [0xf2ede4, 'plaster', 2.4], trim: 0xb08d57, ceil: 0xdedad2, light: [0xfff4e4, 24], view: 'river', w: 28, d: 20, crown: true, panel: 'frame', panelCol: 0xe6dfd2 },
   garage: { floor: ['epoxy', 0xd2d6da, 2.5, 0.45], wall: [0xd4d6d8, 'plaster', 2], trim: 0xf2c21b, ceil: 0x7c8086, ceilTex: 'concrete', ceilTile: 4, light: [0xf2f6ff, 16], view: null },
   hangar: { floor: ['epoxy', 0xb9bec2, 4, 0.4], wall: [0xc9ccce, 'ribs', 1.6], trim: 0xf2c21b, ceil: 0x6f747a, ceilTex: 'concrete', ceilTile: 6, light: [0xf2f6ff, 70], view: null },
 };
@@ -461,6 +440,14 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     const sk = (h, yy, t) => { bx(w - 0.25, h, t, cx, yy, cz + d / 2 - 0.125 - t / 2, trim); bx(w - 0.25, h, t, cx, yy, cz - d / 2 + 0.125 + t / 2, trim); bx(t, h, d - 0.25, cx + w / 2 - 0.125 - t / 2, yy, cz, trim); bx(t, h, d - 0.25, cx - w / 2 + 0.125 + t / 2, yy, cz, trim); };
     sk(0.12, 0.06, 0.03);
     if (look.crown) sk(0.1, Hs - 0.05, 0.05);
+    // wall panelling: 'board' = white boards to chair height under a rail; 'frame' = tall raised frames
+    if (look.panel) FF.at(cx, cz, 0, () => {
+      for (const [ry, len, at, key] of [[0, X, -Z, 'n'], [Math.PI, X, Z, 's'], [Math.PI / 2, Z, -X, 'w'], [-Math.PI / 2, Z, X, 'e']]) { if (gaps[key]) continue; FF.at(ry === 0 || ry === Math.PI ? 0 : at, ry === 0 || ry === Math.PI ? at : 0, ry, () => {
+        const c = look.panelCol ?? 0xf4f1ea, n = Math.max(1, Math.round((2 * len) / (look.panel === 'board' ? 0.62 : 1.35))), q = (2 * len) / n, y0 = look.panel === 'board' ? 0.2 : 0.3, y1 = look.panel === 'board' ? 0.9 : Hs - 0.35;
+        if (look.panel === 'board') { FF.box(0, 0.5, 0.006, 2 * len, 1.0, 0.012, 'plaster', c, { bevel: 0 }).box(0, 1.0, 0.022, 2 * len, 0.055, 0.044, 'wood', c, { bevel: 0.012 }); for (let i = 0; i <= n; i++) FF.box(-len + i * q, 0.55, 0.016, 0.08, 0.86, 0.02, 'wood', c, { bevel: 0.004 }); FF.box(0, 0.93, 0.016, 2 * len, 0.08, 0.02, 'wood', c, { bevel: 0.004 }); return; }
+        for (let i = 0; i < n; i++) { const m = -len + (i + 0.5) * q, hw = q / 2 - 0.13; for (const s of [-1, 1]) FF.box(m + s * hw, (y0 + y1) / 2, 0.01, 0.035, y1 - y0 + 0.035, 0.022, 'wood', c, { bevel: 0.008 }).box(m, s > 0 ? y1 : y0, 0.01, 2 * hw, 0.035, 0.022, 'wood', c, { bevel: 0.008 }); }
+      }); }
+    });
   }
   // the front door you came in by (on the -z wall at lx), with an EXIT plaque
   function frontDoor(lx, lz, rot = 0) {
@@ -472,7 +459,8 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   // style: 'blinds' (half down), 'loft' (black steel grid), 'curtains', 'glass' (thin black frames, floor to ceiling)
   function windowS(at, a, b, y0, y1, kind, style) {
     const w = b - a, c = (a + b) / 2, tm = std(L.trim, 0.45, style === 'loft' || style === 'glass' ? 0.5 : 0);
-    const v = add(new THREE.PlaneGeometry(w + 6, (y1 - y0) + 3), viewMat(kind, night), c, (y0 + y1) / 2, at + 2.5); v.rotation.y = Math.PI;
+    const vw = w + 22, vh = (y1 - y0) + 5, vg = new THREE.PlaneGeometry(vw, vh), vu = vg.attributes.uv, vk = vw / vh / 3.2; for (let i = 0; i < 4; i++) vu.setX(i, 0.5 + (vu.getX(i) - 0.5) * vk);
+    const vm = viewMat(kind, night); vm.map.wrapS = THREE.MirroredRepeatWrapping; const v = add(vg, vm, c, (y0 + y1) / 2 + 0.4, at + 2.6); v.rotation.y = Math.PI;
     const glass = add(G.plane, m('glass', () => new THREE.MeshStandardMaterial({ color: 0xbfd8e6, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0.2, depthWrite: false })), c, (y0 + y1) / 2, at + 0.02); glass.scale.set(w, y1 - y0, 1); glass.rotation.y = Math.PI;
     bx(w, 0.08, 0.3, c, y0, at, tm); bx(w, 0.08, 0.3, c, y1, at, tm);
     const n = Math.max(1, Math.round(w / (style === 'loft' ? 1.1 : 1.6)));
@@ -678,14 +666,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     solid(lx, lz, (w + 0.5) / 2, (d + 0.5) / 2, 0.6);
   }
   function chandelier(lx, lz, rad, drop) {
-    const gold = std(0xd4af37, 0.25, 0.95), cr = D.basic(0xfff6e2), y0 = H - drop;
-    K.cyl(0.012, drop - 0.3, lx, H - (drop - 0.3) / 2, lz, std(0x111111, 0.4));
-    for (let ring = 0; ring < 3; ring++) {
-      const r2 = rad * (1 - ring * 0.3), yy = y0 + ring * 0.28, n = 10 + (2 - ring) * 6;
-      const t = add(new THREE.TorusGeometry(r2, 0.025, 6, 32), gold, lx, yy, lz); t.rotation.x = Math.PI / 2;
-      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; K.ball(0.045, lx + Math.cos(a) * r2, yy - 0.09, lz + Math.sin(a) * r2, cr); K.ball(0.025, lx + Math.cos(a) * r2, yy - 0.2, lz + Math.sin(a) * r2, cr); }
-    }
-    K.ball(0.12, lx, y0 - 0.25, lz, cr); K.pool(rad * 2.4, lx, y0 - 0.1, lz, 0xffe2b0, 0.2, 'down');
+    K.fit(lx, lz, 0, (F2) => FT.chandelier(F2, 0, H - drop, 0, H, rad));
   }
   function statue(lx, lz) {
     const gold = std(0xd4af37, 0.22, 1);
@@ -735,6 +716,21 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     const coveC = FX.light?.cove ?? 0xffe8c8;
     for (const s of [-1, 1]) { const cv = add(G.plane, D.glowMat(coveC, 0.16), 0, H - 0.15, s * (Dp / 2 - 0.14)); cv.scale.set(Wd - 0.4, 0.5, 1); cv.rotation.y = s > 0 ? Math.PI : 0; cv.renderOrder = 2; }
     for (const s of [-1, 1]) { const cv = add(G.plane, D.glowMat(coveC, 0.16), s * (Wd / 2 - 0.14), H - 0.15, 0); cv.scale.set(Dp - 0.4, 0.5, 1); cv.rotation.y = -s * Math.PI / 2; cv.renderOrder = 2; }
+  }
+  // what a lived-in place has on its walls and in its corners (all of it off the spots the bought extras stand on)
+  function dressing(Wd, Dp) {
+    const wallAt = (x2, z2, ry, fn2) => K.fit(x2, z2, ry, fn2), W2 = Wd / 2 - 0.125, D2 = Dp / 2 - 0.125, door = (x2, z2, ry) => wallAt(x2, z2, ry, (F2) => FT.roomDoor(F2, hi ? 0xe6e2da : p.tier === 'mid' ? 0x4a372a : 0xf0ece2, p.tier === 'mid' ? 0x2b2622 : L.trim, { metal: 0xc9ccd0 }));
+    const clock = (x2, y2, z2, ry) => wallAt(x2, z2, ry, (F2) => FT.wallClock(F2, 0, y2, 0)), hooks = (x2, z2, ry) => wallAt(x2, z2, ry, (F2) => FT.coatHooks(F2)), mir = (x2, z2, ry) => wallAt(x2, z2, ry, (F2) => FT.floorMirror(F2, p.tier === 'mid' ? 0x1b1b1b : hi ? 0xc9a45a : 0x7a5538));
+    const con = (x2, z2, ry, len) => { wallAt(x2, z2, ry, (F2) => FT.console(F2, len, hi ? 0x3a2a20 : 0x6b4a34)); const [hx, hz] = Math.abs(Math.sin(ry)) > 0.5 ? [0.19, len / 2] : [len / 2, 0.19]; solid(x2 + Math.sin(ry) * 0.19, z2 + Math.cos(ry) * 0.19, hx, hz, 0.85); };
+    const arm = (x2, z2, ry, c) => { wallAt(x2, z2, ry, (F2) => FT.armchair(F2, c)); solid(x2, z2, 0.42, 0.42, 0.9); };
+    if (p.tier === 'cheap') { hooks(-1.75, -D2, 0); clock(-W2, 2.0, 1.6, Math.PI / 2); wallAt(1.14, -2.6, -Math.PI / 2, (F2) => FT.roomDoor(F2, 0xeae5d8, 0xf4f1ea, { w: 0.86, metal: 0xc9ccd0 })); art(-W2 + 0.02, 1.65, -2.1, 0.55, 0.42, Math.PI / 2); art(-W2 + 0.02, 1.7, 2.6, 0.6, 0.8, Math.PI / 2); }
+    else if (p.tier === 'house') { hooks(0.62, -D2, 0); clock(-1.9, 2.15, -D2, 0); door(W2, -5.05, -Math.PI / 2); mir(W2, 1.75, -Math.PI / 2); con(1.525, -1.55, -Math.PI / 2, 1.0); art(1.5, 1.75, -1.55, 0.7, 0.5, -Math.PI / 2); art(4.3, 1.75, -D2 + 0.02, 1.1, 0.75, 0); art(1.7, 1.65, 2.2, 1.2, 0.8, Math.PI / 2); art(3.05, 1.8, -D2 + 0.02, 0.55, 0.42, 0); }
+    else if (p.tier === 'mid') { hooks(1.6, -D2, 0); door(W2, -5.0 + 3.1, -Math.PI / 2); clock(-W2, 2.6, 2.1, Math.PI / 2); mir(W2, 0.72, -Math.PI / 2); con(-W2, -1.4, Math.PI / 2, 1.3); art(-W2 + 0.02, 1.9, -1.4, 0.9, 0.65, Math.PI / 2); art(4.4, 2.0, -D2 + 0.02, 1.7, 1.1, 0); art(6.0, 1.9, -D2 + 0.02, 0.7, 0.95, 0); art(-W2 + 0.02, 2.3, 3.1, 0.8, 0.6, Math.PI / 2); }
+    else if (hi) {
+      const P2 = p.tier === 'pent'; clock(P2 ? -9.0 : 0.6, 2.9, -D2, 0); hooks(P2 ? -11.2 : 8.35, -D2, 0); door(W2, P2 ? -3.4 : 1.95 - 0.1 - 3.2 + 4.0 - 6.9 + 0.55, -Math.PI / 2); // (a door to the rest of the place)
+      if (P2) { con(-W2, -1.4, Math.PI / 2, 1.8); arm(-5.2, 0.6, 2.6, 0xb08a5c); arm(-6.8, 0.2, 3.5, 0xb08a5c); art(8.4, 2.3, -D2 + 0.02, 1.6, 2.0, 0); art(-W2 + 0.02, 2.2, -1.4, 1.4, 1.0, Math.PI / 2); art(0.6, 2.3, -D2 + 0.02, 1.4, 1.8, 0); rug(-1.5, -6.4, 4.6, 2.9, 0x6a5a48, 2); }
+      else { con(-W2, 1.6, Math.PI / 2, 1.8); arm(6.1, -1.7, -0.5, 0xb08a5c); arm(7.7, -1.2, -1.2, 0xb08a5c); art(-W2 + 0.02, 1.85, 1.6, 1.2, 0.85, Math.PI / 2); art(5.2, 2.0, -D2 + 0.02, 1.7, 1.2, 0); art(-2.8, 2.0, -D2 + 0.02, 1.0, 1.3, 0); rug(2.5, -3.0, 3.9, 2.7, 0x6a5a48, 2); }
+    }
   }
   // the home extras at this tier's spots
   function homeExtras(Wd, Dp) {
@@ -1069,7 +1065,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     workshop(-G2.w / 2, hasModShop(p)); // the workbench beside the door: E buys the mod shop upgrade, or (with it) the tools are in
     if (n > 4) gunBench(-G2.w / 2, 1.85); // the gunsmith bench (Phase 10, GUN-01): a small garage has it on the front-wall workbench
   } else {
-    const Wd = L.w, Dp = L.d, dx = -Wd / 2 + 1.6;
+    const Wd = L.w, Dp = L.d, dx = { house: 1.75, mid: 2.75, high: 7.2 }[p.tier] ?? -Wd / 2 + 1.6; // (where the front door is: clear of the kitchen run)
     H = p.tier === 'pent' ? 4.4 : hi ? 3.6 : p.tier === 'mid' ? 3.8 : 2.9;
     ceil = H - 0.25; half = [Wd / 2, Dp / 2];
     const view = hi ? (p.floors > 3 || /river|quarry|valley|high point/i.test(p.addr + (p.name || '')) ? 'river' : 'street') : p.tier === 'house' ? 'street' : p.floors >= 5 ? 'river' : 'city';
@@ -1093,8 +1089,8 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       K.tbox(0.12, H, 2.2, 1.2, H / 2, -Dp / 2 + 1.1, std(0xffffff, 0.6, 0, 'subway'), 0.6); solid(1.2, -Dp / 2 + 1.1, 0.1, 1.1, 3);
       // a little desk by the window (the gaming setup goes there instead), a laundry basket, a shoe rack by the door
       if (!FX.gaming) {
-        bx(1.1, 0.04, 0.5, 0.7, 0.74, Dp / 2 - 0.55, wood(0x8a6a4a)); for (const s of [-1, 1]) bx(0.04, 0.72, 0.46, 0.7 + s * 0.52, 0.36, Dp / 2 - 0.55, wood(0x8a6a4a)); solid(0.7, Dp / 2 - 0.55, 0.55, 0.25, 0.8);
-        bx(0.42, 0.26, 0.02, 0.7, 1.0, Dp / 2 - 0.68, std(0x111111, 0.3)); add(G.plane, D.screenMat('code'), 0.7, 1.0, Dp / 2 - 0.69).scale.set(0.38, 0.22, 1); g.children[g.children.length - 1].rotation.y = Math.PI;
+K.fit(0.7, Dp / 2 - 0.45, Math.PI, (F2) => FT.desk(F2, 1.1)); solid(0.7, Dp / 2 - 0.55, 0.55, 0.25, 0.8);
+        add(G.plane, D.screenMat('code'), 0.78, 1.02, Dp / 2 - 0.45 + 0.1).scale.set(0.41, 0.25, 1); g.children[g.children.length - 1].rotation.y = Math.PI;
       }
       K.cyl(0.2, 0.4, Wd / 2 - 0.5, 0.2, -0.9, std(0xd8cfb8, 0.9, 0, 'fabric'), g, D.G.cyl6);
       bx(0.8, 0.3, 0.3, dx + 1.0, 0.15, -Dp / 2 + 0.35, wood(0x6b4a2f));
@@ -1122,11 +1118,9 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       bed(Wd / 2 - 1.8, Dp / 2 - 1.9, 2, true, blanket, { stands: [-1, 1], frame: 0x6b4a2f, soft: false }); wardrobe(Wd / 2 - 0.4, 0.4, 3, 1.6); lamp(Wd / 2 - 0.5, Dp / 2 - 0.5);
       couch(-2.4, 0.6, 0, 2.4, sofa); tv(-2.4, 3.6, 2, 1.3); rug(-2.4, 2.0, 3.0, 2.2, rugC, 0); table(-2.4, 2.0, 1.0, 0.5, 0.42, 0x5b3a26);
       // the fireplace: a stone surround, a mantel, the fire (glowing at night) and a picture over it
-      K.tbox(1.7, H, 0.5, -Wd / 2 + 0.38, H / 2, 2.4, std(0xffffff, 0.9, 0, 'stone'), 1.2).rotation.y = Math.PI / 2; bx(0.3, 0.08, 1.9, -Wd / 2 + 0.68, 1.2, 2.4, wood(0x4a3020));
-      bx(0.06, 0.6, 0.8, -Wd / 2 + 0.64, 0.5, 2.4, glow(night ? 0xff7a2a : 0x2a1a12)); if (night) K.pool(1.1, -Wd / 2 + 0.7, 0.5, 2.4, 0xff8a3a, 0.3, Math.PI / 2);
-      for (let k = 0; k < 3; k++) K.cyl(0.04, 0.5, -Wd / 2 + 0.75, 0.3 + k * 0.06, 2.4 - 0.15 + k * 0.12, wood(0x3b2418)).rotation.x = Math.PI / 2; // logs
+      K.fit(-Wd / 2 + 0.355, 2.4, Math.PI / 2, (F2) => FT.fireplace(F2, H, night)); if (night) K.pool(1.1, -Wd / 2 + 0.7, 0.5, 2.4, 0xff8a3a, 0.2, Math.PI / 2);
       solid(-Wd / 2 + 0.4, 2.4, 0.3, 0.85, 1.2);
-      art(-Wd / 2 + 0.64, 1.85, 2.4, 1.0, 0.7, Math.PI / 2);
+      art(-Wd / 2 + 0.61, 1.95, 2.4, 1.0, 0.7, Math.PI / 2);
       counter(-Wd / 2 + 2.2, -Dp / 2 + 0.45, 2.6, 0, 0xe9e6e0, 0xf4f1ea, true); table(-1.0, -2.2, 1.4, 0.9, 0.76, 0x7a5a3a, 4);
       K.pendant(-1.0, H, -2.2, 0.9, 0x2b4a3a);
       plant(-Wd / 2 + 0.5, -0.8); art(1.5, 1.7, 3.6, 0.8, 0.6, -Math.PI / 2); bookcase(1.32, 0.1, 3, 1.4, 2.0);
@@ -1149,7 +1143,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       bx(1.86, 0.05, 0.62, 2.4, 1.07, -Dp / 2 + 0.6, std(0x161616, 0.2, 0.1, 'marble')); K.fit(0, 0, 0, (F2) => FT.bottles(F2, 1.65, 2.3, 1.097, -Dp / 2 + 0.5, seed(4)));
       // the dining table (white stone, six chairs) and its chandelier
       table(2.5, -3.0, 2.4, 1.0, 0.76, 0x1a1a1a, 6, 0x2a2a2a, std(0xf0eee8, 0.25, 0.05, 'marble'));
-      for (let k = -2; k <= 2; k++) K.ball(0.07, 2.5 + k * 0.32, H - 0.9 - Math.abs(k) * 0.05, -3.0, D.basic(0xfff1d6)); bx(1.8, 0.02, 0.06, 2.5, H - 0.75, -3.0, std(0xd4af37, 0.3, 0.9)); for (const s of [-1, 1]) K.cyl(0.006, 0.75, 2.5 + s * 0.85, H - 0.375, -3.0, std(0x111111, 0.4)); K.pool(1.4, 2.5, H - 1.0, -3.0, 0xffe0b0, 0.16);
+      K.fit(2.5, -3.0, 0, (F2) => FT.linearPendant(F2, 0, H - 1.0, 0, H, 1.8));
       bookcase(Wd / 2 - 0.25, -5.0, 3, 2.4, 2.6);
       lamp(-Wd / 2 + 0.6, 4.6); lamp(Wd / 2 - 0.6, -Dp / 2 + 0.6); tallPlant(-Wd / 2 + 0.6, Dp / 2 - 0.7); tallPlant(0.6, Dp / 2 - 0.7);
       art(-Wd / 2 + 0.15, 1.9, 0, 1.6, 1.0, Math.PI / 2); art(Wd / 2 - 0.15, 1.9, 3.2, 1.6, 1.0, -Math.PI / 2);
@@ -1160,8 +1154,9 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       for (const s of [-1, 1]) { const cv = add(G.plane, D.glowMat(coveC, 0.16), s * (Wd / 2 - 0.14), H - 0.15, 0); cv.scale.set(Dp - 0.4, 0.5, 1); cv.rotation.y = -s * Math.PI / 2; cv.renderOrder = 2; }
       lit = { x, z }; ly = 3.3;
     }
+    dressing(Wd, Dp);
     homeExtras(Wd, Dp); // (the extras and the lighting mood bought for the place: furniture.js)
-    entry = { x: x + dx, z: z - Dp / 2 + 2.4, h: 0 }; exit = { x: x + dx, z: z - Dp / 2 + 0.6 };
+    entry = { x: x + dx, z: z - Dp / 2 + (p.tier === 'cheap' || p.tier === 'pent' ? 2.4 : 1.6), h: 0 }; exit = { x: x + dx, z: z - Dp / 2 + 0.6 };
   }
   const mo = part === 'garage' ? FX.glight : FX.light, moodLight = mo ? [mo.light[0], L.light[1] * mo.light[1]] : L.light; // (a lighting mood bought for the place)
   D.bake(g); // one mesh per material (the TV screen stays its own: it switches)

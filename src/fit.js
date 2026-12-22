@@ -9,6 +9,8 @@ import { Batch, surfAll } from './matlib.js';
 import { cellOf, printTex } from './fitprint.js';
 
 const _c = new THREE.Color(), rgb = (h) => { _c.set(h ?? 0xffffff); return [_c.r, _c.g, _c.b]; };
+// (light paint hides the grain: pale 'wood' is painted, so it takes the smooth surface)
+const paint = (n, c) => (n === 'wood' && c !== null && ((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11 > 172 ? 'powder' : n);
 const keep = (m, n) => { m.userData.keep = true; m.userData.shared = true; m.name = n; return m; };
 let MT = null;
 export function fitMats() {
@@ -64,11 +66,11 @@ export class Fit {
     return this;
   }
   // surfaces (matlib.js names): the middle of the thing at x, y, z
-  box(x, y, z, w, h, d, name, col = null, o) { const k = this.b.parts.length; this.b.box(x, y, z, w, h, d, name, col, o); return this.fix(k); }
-  cyl(x, y, z, r, h, name, col = null, o) { const k = this.b.parts.length; this.b.cyl(x, y, z, r, h, name, col, o); return this.fix(k); }
+  box(x, y, z, w, h, d, name, col = null, o) { const k = this.b.parts.length; this.b.box(x, y, z, w, h, d, paint(name, col), col, o); return this.fix(k); }
+  cyl(x, y, z, r, h, name, col = null, o) { const k = this.b.parts.length; this.b.cyl(x, y, z, r, h, paint(name, col), col, o); return this.fix(k); }
   ball(x, y, z, r, name, col = null, o) { const k = this.b.parts.length; this.b.ball(x, y, z, r, name, col, o); return this.fix(k); }
   // (yaw / lean: turned about the up axis, then leant over that way: leaves, tilted things)
-  geo(g, x, y, z, name, col = null, o) { if (o?.yaw !== undefined) { const { yaw, lean, ...r } = o; return this.at(x, z, yaw + Math.PI, () => this.geo(g, 0, 0, 0, name, col, { ...r, rx: -lean }), y); } const k = this.b.parts.length; this.b.add(g, x, y, z, name, col, o); return this.fix(k); }
+  geo(g, x, y, z, name, col = null, o) { if (o?.yaw !== undefined) { const { yaw, lean, ...r } = o; return this.at(x, z, yaw + Math.PI, () => this.geo(g, 0, 0, 0, name, col, { ...r, rx: -lean }), y); } const k = this.b.parts.length; this.b.add(g, x, y, z, paint(name, col), col, o); return this.fix(k); }
   // a rod from one point to another
   rod(a, b, r, name, col = null, seg = 8) {
     const v = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = v.length(), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()));
@@ -199,7 +201,7 @@ export class Fit {
         if (Math.abs(nx) < 0.5) a *= near(e[0]); if (Math.abs(nz) < 0.5) a *= near(e[1]); if (Math.abs(ny) < 0.5) a *= near(e[2]) * near(e[3]);
         for (const k of B) { const dx = Math.max(k[0] - x, 0, x - k[3]), dy = Math.max(k[1] - y, 0, y - k[4]), dz = Math.max(k[2] - z, 0, z - k[5]), q = Math.sqrt(dx * dx + dy * dy + dz * dz); if (q < 0.42) a = Math.min(a, 0.42 + 0.58 * (q / 0.42)); }
       } else if (R && ny < 0.5) a = 0.7 + 0.3 * Math.min(1, Math.max(0, y - R.y) / 0.7);
-      const am = amb + (ny < -0.5 ? (shell ? 0.85 : 0.24) : 0); C[j] *= (am + o[0] * K) * a; C[j + 1] *= (am + o[1] * K) * a; C[j + 2] *= (am + o[2] * K) * a;
+      const up = ny < -0.5 && shell, am = amb + (up ? 1.45 : ny < -0.5 ? 0.24 : 0); C[j] *= (am + o[0] * K) * a; C[j + 1] *= (am + o[1] * K) * a * (up ? 1.07 : 1); C[j + 2] *= (am + o[2] * K) * a * (up ? 1.24 : 1); // (a ceiling only gets the warm light off the floor: made up for here)
     };
     this.run = run; for (const p of this.b.parts) { if (p.nb) continue; p.C = new Float32Array(p.n * 3); for (let i = 0; i < p.n; i++) { p.C[i * 3] = p.r; p.C[i * 3 + 1] = p.g; p.C[i * 3 + 2] = p.b; run(p.P, p.Q, p.C, i * 3, i * 3, p.shell); } }
     const S = this.pr; for (let i = 0; i < S.n; i++) if (!S.nb[i]) run(S.P, S.N, S.C, i * 3, i * 3, false);

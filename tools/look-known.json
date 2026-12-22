@@ -141,27 +141,6 @@
    "floating": 13,
    "flicker": 1
   },
-  "home cheap": {
-   "floating": 3,
-   "flicker": 8
-  },
-  "home high": {
-   "floating": 5,
-   "flicker": 7
-  },
-  "home house": {
-   "floating": 2,
-   "flicker": 6
-  },
-  "home mid": {
-   "floating": 1,
-   "flicker": 6
-  },
-  "home pent": {
-   "floating": 105,
-   "outside": 1,
-   "flicker": 7
-  },
   "shop rob": {
    "floating": 1
   },
