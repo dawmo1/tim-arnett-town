@@ -52,7 +52,7 @@ function paint(k, al) {
   const VM = BAND / (Math.PI * S.R); // px a metre round
   if (e) { e.fillStyle = '#000'; e.fillRect(0, 0, TW, TH); }
   for (const side of [0, 1]) {
-    const y0 = side * BAND, xx = (z) => (side ? TW - X(z) : X(z)), Y = (a) => y0 + a / 180 * BAND; // a: degrees from the top
+    const y0 = side * BAND, xx = (z) => (side ? X(z) : TW - X(z)), Y = (a) => y0 + a / 180 * BAND; // a: degrees from the top
     g.save(); g.beginPath(); g.rect(0, y0, TW, BAND); g.clip();
     g.fillStyle = L.body; g.fillRect(0, y0, TW, BAND); g.fillStyle = L.belly; const bl = k === 'c' ? 118 : 122;
     g.beginPath(); g.moveTo(xx(S.tail), Y(40)); g.quadraticCurveTo(xx(S.tail + len * 0.2), Y(bl + 6), xx(S.tail + len * 0.36), Y(bl)); g.lineTo(xx(S.nose - 2.5), Y(bl)); g.quadraticCurveTo(xx(S.nose - 0.8), Y(bl), xx(S.nose), Y(bl + 22)); g.lineTo(xx(S.nose), Y(180)); g.lineTo(xx(S.tail), Y(180)); g.fill();
@@ -75,7 +75,7 @@ function paint(k, al) {
       g.strokeStyle = L.body; g.lineWidth = 0.075 * W1; for (const i of k === 'b' ? [8] : [6, 11]) { g.beginPath(); g.moveTo(up[i][0], up[i][1] - 1); g.lineTo(dn[i][0], dn[i][1] + 1); g.stroke(); }
     }
     // titles and the registration
-    if (L.name) { const big = k === 'c' ? 1.05 : 0.95, fs = big * VM; g.fillStyle = al === 'AG' ? L.tail : al === 'GR' ? L.tail : al === 'CB' ? L.tail : '#12325f'; if (al === 'PP') g.fillStyle = L.tail; g.save(); g.translate(xx(k === 'c' ? -2.6 : S.door - 1.4), Y(k === 'c' ? 74 : 44)); g.textAlign = k === 'c' ? 'center' : side ? 'left' : 'right'; g.textBaseline = 'middle'; g.scale(W1 / VM, 1); g.font = `${al === 'AG' ? '900 italic' : al === 'CB' || al === 'GR' ? 'italic 700' : '800'} ${fs}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`; g.fillText(L.name, 0, 0); g.restore(); }
+    if (L.name) { const big = k === 'c' ? 1.05 : 0.95, fs = big * VM; g.fillStyle = al === 'AG' ? L.tail : al === 'GR' ? L.tail : al === 'CB' ? L.tail : '#12325f'; if (al === 'PP') g.fillStyle = L.tail; g.save(); g.translate(xx(k === 'c' ? -2.6 : S.door - 1.4), Y(k === 'c' ? 74 : 44)); g.textAlign = k === 'c' ? 'center' : side ? 'right' : 'left'; g.textBaseline = 'middle'; g.scale(W1 / VM, 1); g.font = `${al === 'AG' ? '900 italic' : al === 'CB' || al === 'GR' ? 'italic 700' : '800'} ${fs}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`; g.fillText(L.name, 0, 0); g.restore(); }
     g.save(); g.fillStyle = al === 'W2' ? '#c9a24a' : al === 'QJ' || al === 'PP' ? '#ffffff' : '#333'; g.translate(xx(S.tail + len * 0.2), Y(k === 'c' || k === 'b' ? 70 : 60)); g.scale(W1 / VM, 1); g.textAlign = 'center'; g.font = `600 ${0.42 * VM}px Arial`; g.fillText('N' + (100 + (LIST.indexOf(al) * 137 + k.charCodeAt(0) * 7) % 880) + al, 0, 0); g.restore();
     g.restore();
   }
@@ -133,7 +133,7 @@ export function planeGeo(k, lod) {
   for (let i = 1; i <= nt; i++) { const f = i / nt; st.push([S.tail + S.tl * (1 - f), S.R * (1 - (k === 'c' ? 0.86 : 0.88) * f ** 1.55), S.cy + S.R * (k === 'c' ? 0.95 : 0.66) * f ** 1.5]); }
   for (const s of [1, -1]) {
     const P = [], U = [], NN = [], I = [], n = seg + 1;
-    st.forEach(([z, r, y], j) => { const a = st[Math.max(0, j - 1)], b = st[Math.min(st.length - 1, j + 1)], dz = b[0] - a[0] || -1e-3, dr = (b[1] - a[1]) / dz, dy = (b[2] - a[2]) / dz; for (let i = 0; i <= seg; i++) { const t = (i / seg) * Math.PI, sn = Math.sin(t), cs = Math.cos(t); P.push(s * sn * r, y + cs * r, z); const nz = -(dr + dy * cs), l = Math.hypot(1, nz); NN.push(s * sn / l, cs / l, nz / l); const u = (z - S.tail) / len; U.push(s > 0 ? u : 1 - u, 1 - ((s > 0 ? 0 : BAND) + 1 + (i / seg) * (BAND - 2)) / TH); } });
+    st.forEach(([z, r, y], j) => { const a = st[Math.max(0, j - 1)], b = st[Math.min(st.length - 1, j + 1)], dz = b[0] - a[0] || -1e-3, dr = (b[1] - a[1]) / dz, dy = (b[2] - a[2]) / dz; for (let i = 0; i <= seg; i++) { const t = (i / seg) * Math.PI, sn = Math.sin(t), cs = Math.cos(t); P.push(s * sn * r, y + cs * r, z); const nz = -(dr + dy * cs), l = Math.hypot(1, nz); NN.push(s * sn / l, cs / l, nz / l); const u = (z - S.tail) / len; U.push(s > 0 ? 1 - u : u, 1 - ((s > 0 ? 0 : BAND) + 1 + (i / seg) * (BAND - 2)) / TH); } });
     for (let j = 0; j + 1 < st.length; j++) for (let i = 0; i < seg; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; if (s < 0) I.push(a, c, b, b, c, d); else I.push(a, b, c, b, d, c); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(NN, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); B.push(g);
   }

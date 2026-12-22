@@ -52,7 +52,7 @@ export function updateTraffic(dt, t, cam, night) {
   const p = cam.position, far = cam.far * 0.92 + 40;
   if (!pts) { pts = points(LAMPS); pts.name = 'aircraft-lights'; C.scene.add(pts); }
   nL = 0; const own = C.vehicles.filter((v) => v.T.liner && !v.exploded && Math.hypot(v.x - p.x, v.z - p.z) < 1600), inWay = own.length || Math.abs(p.z - 8260) < far + 900 && p.x < 37000 + far && p.x > -9500 - far;
-  if (!inWay) { if (live.size) for (const [n, e] of [...live]) drop(e, n); for (const g of small) g.g.visible = false; pts.visible = false; return; }
+  if (!inWay) { if (live.size) for (const [n, e] of [...live]) drop(e, n); for (const g of small) if (g) g.g.visible = false; pts.visible = false; return; }
   planeNight(Math.max(night, C.murk() * 0.5)); const me = C.me(), seen = new Set();
   for (const v of own) { const h = v.y - W.groundHeight(v.x, v.z); if (v.driver || h > 2 || v === me.veh) lights(v.T.liner, { x: v.x, y: v.y, z: v.z, h: v.h, pitch: v.pitch || 0, roll: v.roll || 0, air: h > 2 || Math.abs(v.speed || 0) > 20, eng: 1, land: h < 500 }, t, night); }
   for (const f of FL.active(t)) {

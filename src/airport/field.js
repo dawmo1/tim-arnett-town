@@ -16,7 +16,7 @@ export function initField(s) { scene = s; }
 
 // ---------- lights ----------
 const COL = [[1, 0.93, 0.78], [1, 0.62, 0.12], [0.95, 0.95, 1], [0.1, 1, 0.35], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 0.95, 0.85], [0.85, 0.93, 1], [0.1, 0.25, 1], [1, 0.7, 0.05]];
-const SIZE = [1.5, 1.5, 0.8, 1.6, 2.6, 2.6, 2.6, 2.6, 1.7, 3.6, 0.9, 1.2];
+const SIZE = [3.2, 3.2, 1.3, 3.0, 3.2, 3.2, 3.2, 3.2, 2.4, 4.4, 1.7, 1.8]; // (a real one is a hand's width: far bigger here, or a runway at night is a dark strip from the air)
 let lightM = null;
 function lightMat() {
   return (lightM ||= new THREE.ShaderMaterial({
@@ -30,7 +30,7 @@ function lightMat() {
         else if (id == 11.0) { n = max(k, 0.35) * (fract(t * 0.8 + kind.y * 0.5) < 0.5 ? 1.0 : 0.08); }
         else if (id == 12.0) { n = 1.0; } // an aircraft's own, day and night
         else if (id == 13.0) { n = pow(max(face, 0.0), 6.0) * 1.8 + 0.1; } // a landing light: blinding from in front
-        float s = lamp.a * px / d; gl_PointSize = clamp(s, 2.3, 44.0);
+        float s = lamp.a * px / d; gl_PointSize = clamp(s, 2.8, 44.0);
         c *= n * min(1.0, s / 2.0 + 0.45) * (1.0 - smoothstep(far * 0.55, far * 0.95, d)); if (n < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
     fragmentShader: 'varying vec3 c; void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q); if (r > 1.0) discard; float a = (1.0 - r) * (1.0 - r); gl_FragColor = vec4(c * (a * 0.5 + 1.7 * pow(a, 6.0)), 1.0); }',
   }));

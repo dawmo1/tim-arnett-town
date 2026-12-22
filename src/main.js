@@ -2450,7 +2450,7 @@ function cancelEnter() {
 }
 function doorSpot(v, seat = 0) {
   const sg = seat & 1 ? -1 : 1, lx = Math.cos(v.h) * sg, lz = -Math.sin(v.h) * sg, off = v.T.bike ? 0.7 : v.T.wid / 2 + 0.42; // (an arm's length off the door: the handle in reach)
-  const fw = seat > 1 && !v.T.bike ? 0.25 - (seat >> 1) * Math.min(1.1, v.T.len * 0.2) : 0.25; // rear seats: the back door
+  const fw = v.T.doorZ ? v.T.doorZ : seat > 1 && !v.T.bike ? 0.25 - (seat >> 1) * Math.min(1.1, v.T.len * 0.2) : 0.25; // rear seats: the back door
   return { x: v.x + lx * off + Math.sin(v.h) * fw, z: v.z + lz * off + Math.cos(v.h) * fw };
 }
 function enterUpdate(dt) {
@@ -2466,7 +2466,7 @@ function enterUpdate(dt) {
     // (Dain, 2026-12-14 evening: getting in looked "super funky": from up to 0.6 m off the door spot you reached for the
     // handle at arm's length past the car's side and then slid a metre sideways into the seat. Now you walk right up to
     // the door (a jog from further off, a step or two close up, the legs matching the pace) and only then open it.)
-    if (dist < 0.12 || e.t > 2.4) { e.phase = v.T.bike || v.T.open ? 'in' : cj.firstPhase(v, e.seat); e.t = 0; } // locked: try the handle first (carjack.js)
+    if (dist < 0.12 || e.t > (v.T.doorZ ? 7 : 2.4)) { e.phase = v.T.bike || v.T.open ? 'in' : cj.firstPhase(v, e.seat); e.t = 0; } // locked: try the handle first (carjack.js)
     else {
       const sp = Math.min(dist / dt, dist > 2.5 ? 5 : 1.6 + dist);
       me.x += (dx / dist) * sp * dt; me.z += (dz / dist) * sp * dt;

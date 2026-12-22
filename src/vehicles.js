@@ -120,8 +120,8 @@ export const TYPES = [
   { name: 'Packmule 6x6', len: 7.0, wid: 2.44, hgt: 2.9, max: 24, acc: 6.5, turn: 1.2, grip: 6.4, mass: 5.5, hp: 700, mil: true, bmul: 0.35, truck: true, seats: 5, offroad: 0.8, drive: 'awd', eng: 'diesel' },
   { name: 'Riverhawk UH-6', len: 15.3, wid: 2.4, hgt: 4.4, max: 46, acc: 11, turn: 1.35, grip: 2, mass: 5, hp: 480, heli: true, mil: true, bmul: 0.5, seats: 5, hshape: 'transport' },
   // the airport's (src/airport): drawn by airport/planes3d.js, flown by planes.js. liner: b a business jet, n an airliner
-  { name: 'Business jet', len: 16, wid: 2.4, hgt: 4.4, max: 92, acc: 8, turn: 1.5, grip: 2, mass: 5, hp: 280, plane: true, liner: 'b', stall: 38, pitchR: 0.62, rollMax: 0.85, span: 15, seats: 5 },
-  { name: 'Airliner', len: 37.6, wid: 4.4, hgt: 11.8, max: 104, acc: 5.2, turn: 0.95, grip: 2, mass: 40, hp: 900, plane: true, liner: 'n', stall: 48, pitchR: 0.36, rollMax: 0.55, span: 34, seats: 5 },
+  { name: 'Business jet', len: 16, wid: 2.4, hgt: 4.4, max: 92, acc: 8, turn: 1.5, grip: 2, mass: 5, hp: 280, plane: true, liner: 'b', stall: 38, pitchR: 0.62, rollMax: 0.85, span: 15, doorZ: 5.2, seats: 5 },
+  { name: 'Airliner', len: 37.6, wid: 4.4, hgt: 11.8, max: 104, acc: 5.2, turn: 0.95, grip: 2, mass: 40, hp: 900, plane: true, liner: 'n', stall: 48, pitchR: 0.36, rollMax: 0.55, span: 34, doorZ: 12.6, seats: 5 },
   { name: 'Baggage tug', len: 3.1, wid: 1.4, hgt: 1.9, max: 11, acc: 6, turn: 2.2, grip: 8, mass: 2.4, hp: 220, open: true, tug: true, seats: 1, eng: 'diesel', gears: 1, drive: 'rwd' },
 ];
 export const V = { SEDAN: 0, SPORTS: 1, TRUCK: 2, VAN: 3, BIKE: 4, SCOOTER: 5, POLICE: 6, BUS: 7, BOAT: 8, HELI: 9, HATCH: 10, SUV: 11, PICKUP: 12, MINIVAN: 13, MUSCLE: 14, CONVERTIBLE: 15, LIMO: 16, MONSTER: 17, TAXI: 18, GARBAGE: 19, TOW: 20, AMBULANCE: 21, FIRE: 22, PLANE: 23, DUSTER: 24, EBIKE: 25, JET: 26, TANK: 27,

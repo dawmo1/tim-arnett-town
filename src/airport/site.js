@@ -6,7 +6,7 @@ import { ShapeUtils } from 'three';
 import { Batch } from '../matlib.js';
 import { makeBox } from '../city/collide.js';
 
-const N = 2048; let day = null, glow = null, mat = null, dg = null, gg = null, cx = 0, cy = 0, row = 0; const cells = new Map();
+const N = 2048; let day = null, glow = null, mat = null, dg = null, gg = null, cy = 0; const shelves = [], cells = new Map();
 let low = false; export const setSiteQuality = (q) => { low = q === 'low'; };
 export function siteMat() {
   if (mat) return mat; const k = low ? 0.5 : 1, mk = (c) => { const e = document.createElement('canvas'); e.width = e.height = N * k; const g = e.getContext('2d'); g.scale(k, k); g.fillStyle = c; g.fillRect(0, 0, N, N); const t = new THREE.CanvasTexture(e); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return [t, g]; };
@@ -15,9 +15,10 @@ export function siteMat() {
 export const siteNight = (n) => { siteMat().emissiveIntensity = 0.1 + 1.05 * n; };
 // a picture on the sheet: w x h pixels, draw(g, w, h, glowing)
 export function cell(key, w, h, draw) {
-  if (cells.has(key)) return cells.get(key); siteMat(); if (cx + w > N) { cx = 0; cy += row + 4; row = 0; } if (cy + h > N) { console.warn('airport sign sheet full', key); return [0, 0, 0.001, 0.001]; }
-  for (const [g, lit] of [[dg, false], [gg, true]]) { g.save(); g.translate(cx, cy); g.beginPath(); g.rect(0, 0, w, h); g.clip(); draw(g, w, h, lit); g.restore(); }
-  const u = [(cx + 1) / N, 1 - (cy + h - 1) / N, (cx + w - 1) / N, 1 - (cy + 1) / N]; cx += w + 4; row = Math.max(row, h); day.needsUpdate = glow.needsUpdate = true; cells.set(key, u); return u;
+  if (cells.has(key)) return cells.get(key); siteMat(); w = Math.min(w, N - 8); h = Math.ceil(h); let S = null; for (const q of shelves) if (q.x + w <= N && q.h >= h && q.h <= h * 1.5 + 6 && (!S || q.h < S.h)) S = q; // (kept in rows by height)
+  if (!S && cy + h > N) for (const q of shelves) if (q.x + w <= N && q.h >= h && (!S || q.h < S.h)) S = q; if (!S) { if (cy + h > N) { console.warn('airport sign sheet full', key); return [0, 0, 0.001, 0.001]; } shelves.push(S = { x: 0, y: cy, h }); cy += h + 4; } const cx = S.x, cy0 = S.y; S.x += w + 4;
+  for (const [g, lit] of [[dg, false], [gg, true]]) { g.save(); g.translate(cx, cy0); g.beginPath(); g.rect(0, 0, w, h); g.clip(); draw(g, w, h, lit); g.restore(); }
+  const u = [(cx + 1) / N, 1 - (cy0 + h - 1) / N, (cx + w - 1) / N, 1 - (cy0 + 1) / N]; day.needsUpdate = glow.needsUpdate = true; cells.set(key, u); return u;
 }
 const FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
 // a line of text: { bg, fg, h: pixel height, pad, lit: glows at night (letters, or 'all'), font weight }

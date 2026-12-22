@@ -75,17 +75,17 @@ function initEnvLight() {
 }
 // (only when the sky has visibly changed since the last one: a cube render and its blur passes, every 2.5 s, were a
 // hitch on a weak graphics chip while the midday sky stays the same for minutes)
-const envSig = new Float32Array(12);
+const envSig = new Float32Array(13);
 function envChanged() {
   const U = R.skyMat.uniforms, t = U.top.value, b = U.bottom.value, s = U.sunDir.value;
-  const now = [t.r, t.g, t.b, b.r, b.g, b.b, s.x * 0.3, s.y * 0.3, s.z * 0.3, sky.cloud, U.sunVis ? U.sunVis.value : 0, U.dusk ? U.dusk.value : 0]; // (a 0.03 turn of the sun counts like a 0.01 colour step)
-  let d = 0; for (let i = 0; i < 12; i++) d = Math.max(d, Math.abs(now[i] - envSig[i]));
+  const now = [t.r, t.g, t.b, b.r, b.g, b.b, s.x * 0.3, s.y * 0.3, s.z * 0.3, sky.cloud, U.sunVis ? U.sunVis.value : 0, U.dusk ? U.dusk.value : 0, Math.round((sky.paved || 0) * 3) / 3]; // (a 0.03 turn of the sun counts like a 0.01 colour step)
+  let d = 0; for (let i = 0; i < 13; i++) d = Math.max(d, Math.abs(now[i] - envSig[i]));
   if (d < 0.01 && envRT) return false;
   envSig.set(now); return true;
 }
 function refreshEnvLight() {
   if (!pmrem || !envChanged()) return;
-  envGround.material.color.copy(C(0x6f8a60).lerp(C(0x1a2236), sky.night).lerp(C(0x555a60), sky.cloud * 0.5));
+  envGround.material.color.copy(C(0x6f8a60).lerp(C(0x77736b), Math.round((sky.paved || 0) * 3) / 3).lerp(C(0x1a2236), sky.night).lerp(C(0x555a60), sky.cloud * 0.5));
   const amb = R.skyMat.uniforms.amb; if (amb) amb.value = 1;
   const rt = pmrem.fromScene(envScene, 0, 0.1, 50); if (amb) amb.value = 0;
   if (!sky.room) R.scene.environment = rt.texture;
