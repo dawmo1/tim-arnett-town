@@ -24,7 +24,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const DRY = process.argv.includes('--dry');
 const files = process.argv.slice(2).filter((a, i, l) => !a.startsWith('--') && l[i - 1] !== '--lift');
-const VEHICLES = /(^|\/)(cars\w*|military|ebike|planes)\.glb$/;
+const VEHICLES = /(^|\/)(cars\w*|cars\/\w+|military|ebike|planes)\.glb$/;
 const MIN_AREA = 2e-5; // m^2 of overlap that counts (a few pixels up close)
 const BEHIND = 0.002; // an overlay this far behind its surface or more is hidden there on purpose: left alone
 

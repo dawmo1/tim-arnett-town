@@ -170,8 +170,7 @@
   },
   "store casino": {
    "floating": 13,
-   "double": 2,
-   "flicker": 15
+   "flicker": 1
   },
   "store clothes": {
    "floating": 30
@@ -190,23 +189,275 @@
  },
  "models": {
   "assets/models/cars.glb": {
-   "h": "bf86f82ce430",
-   "n": 155
+   "h": "d7f079bc7e4d",
+   "n": 0
   },
-  "assets/models/cars2.glb": {
-   "h": "06e6fd3d74fe",
-   "n": 184
+  "assets/models/cars/ambulance.glb": {
+   "h": "270979cf537f",
+   "n": 0
   },
-  "assets/models/cars3.glb": {
-   "h": "8c468fc79c32",
-   "n": 294
+  "assets/models/cars/atv.glb": {
+   "h": "5f842a909b02",
+   "n": 0
   },
-  "assets/models/cars4.glb": {
-   "h": "d400e1c1dd42",
+  "assets/models/cars/boat.glb": {
+   "h": "582ca38e9c5d",
+   "n": 0
+  },
+  "assets/models/cars/bucket.glb": {
+   "h": "4e08e2de72fd",
+   "n": 0
+  },
+  "assets/models/cars/bus.glb": {
+   "h": "b67fc19a5b24",
+   "n": 0
+  },
+  "assets/models/cars/cargovan.glb": {
+   "h": "229be48f972c",
+   "n": 0
+  },
+  "assets/models/cars/classic.glb": {
+   "h": "10aa5b2a9947",
+   "n": 0
+  },
+  "assets/models/cars/combine.glb": {
+   "h": "bc472b4f43c2",
+   "n": 0
+  },
+  "assets/models/cars/convertible.glb": {
+   "h": "bd12c26d292e",
+   "n": 0
+  },
+  "assets/models/cars/coupe.glb": {
+   "h": "a97303bf8cfd",
+   "n": 0
+  },
+  "assets/models/cars/cruiser.glb": {
+   "h": "c4e0d7e9b1ca",
+   "n": 0
+  },
+  "assets/models/cars/dirtbike.glb": {
+   "h": "095fe3bec67f",
+   "n": 0
+  },
+  "assets/models/cars/donk.glb": {
+   "h": "bedcddf96641",
+   "n": 0
+  },
+  "assets/models/cars/drift.glb": {
+   "h": "0783983460e0",
+   "n": 0
+  },
+  "assets/models/cars/dually.glb": {
+   "h": "cc42a042a2b0",
+   "n": 0
+  },
+  "assets/models/cars/dump.glb": {
+   "h": "cf754e962132",
+   "n": 0
+  },
+  "assets/models/cars/evsedan.glb": {
+   "h": "e540ac6ffeb0",
+   "n": 0
+  },
+  "assets/models/cars/farmtruck.glb": {
+   "h": "06b091ae7374",
+   "n": 0
+  },
+  "assets/models/cars/fire.glb": {
+   "h": "9ace87e680ea",
+   "n": 0
+  },
+  "assets/models/cars/fullsuv.glb": {
+   "h": "5aadedf31a12",
+   "n": 0
+  },
+  "assets/models/cars/garbage.glb": {
+   "h": "7b5cae6ed6b1",
+   "n": 0
+  },
+  "assets/models/cars/gokart.glb": {
+   "h": "09ebde5fffbc",
+   "n": 0
+  },
+  "assets/models/cars/golfcart.glb": {
+   "h": "2929a055eb95",
+   "n": 0
+  },
+  "assets/models/cars/gt.glb": {
+   "h": "ccd9c8c8443c",
+   "n": 0
+  },
+  "assets/models/cars/hearse.glb": {
+   "h": "6ea6f501f27f",
+   "n": 0
+  },
+  "assets/models/cars/heli.glb": {
+   "h": "a9e39ae70d3e",
+   "n": 0
+  },
+  "assets/models/cars/hothatch.glb": {
+   "h": "6c7a24a906b8",
+   "n": 0
+  },
+  "assets/models/cars/icecream.glb": {
+   "h": "130482cebe03",
+   "n": 0
+  },
+  "assets/models/cars/interceptor.glb": {
+   "h": "c84a07d06f4a",
+   "n": 0
+  },
+  "assets/models/cars/jetski.glb": {
+   "h": "c6de353d58ae",
+   "n": 0
+  },
+  "assets/models/cars/keitruck.glb": {
+   "h": "d365083ac426",
+   "n": 0
+  },
+  "assets/models/cars/landyacht.glb": {
+   "h": "1a235c005489",
+   "n": 0
+  },
+  "assets/models/cars/lifted.glb": {
+   "h": "8060c0d36699",
+   "n": 0
+  },
+  "assets/models/cars/limo.glb": {
+   "h": "58a4c001c774",
+   "n": 0
+  },
+  "assets/models/cars/lowrider.glb": {
+   "h": "a921329d2882",
+   "n": 0
+  },
+  "assets/models/cars/luxury.glb": {
+   "h": "0237ab022a24",
+   "n": 0
+  },
+  "assets/models/cars/mixer.glb": {
+   "h": "0ef396700973",
+   "n": 0
+  },
+  "assets/models/cars/monster.glb": {
+   "h": "f9efa483a24b",
+   "n": 0
+  },
+  "assets/models/cars/mudcat.glb": {
+   "h": "455447f98702",
+   "n": 0
+  },
+  "assets/models/cars/muscle.glb": {
+   "h": "9b53383baa79",
+   "n": 0
+  },
+  "assets/models/cars/muscle70.glb": {
+   "h": "0e83752b53be",
+   "n": 0
+  },
+  "assets/models/cars/offroad.glb": {
+   "h": "a2e812800b52",
+   "n": 0
+  },
+  "assets/models/cars/oldpickup.glb": {
+   "h": "a0e129cdb4c7",
+   "n": 0
+  },
+  "assets/models/cars/packmule.glb": {
+   "h": "3bccea971b14",
+   "n": 0
+  },
+  "assets/models/cars/partybus.glb": {
+   "h": "021b00b70135",
+   "n": 0
+  },
+  "assets/models/cars/policesuv.glb": {
+   "h": "6c41fc5076c8",
+   "n": 0
+  },
+  "assets/models/cars/pontoon.glb": {
+   "h": "61e14aeb3539",
+   "n": 0
+  },
+  "assets/models/cars/pony.glb": {
+   "h": "600f33710c7b",
+   "n": 0
+  },
+  "assets/models/cars/rally.glb": {
+   "h": "6097eab86512",
+   "n": 0
+  },
+  "assets/models/cars/riverhawk.glb": {
+   "h": "a5be54a4901b",
+   "n": 0
+  },
+  "assets/models/cars/rollback.glb": {
+   "h": "d3e431600900",
+   "n": 0
+  },
+  "assets/models/cars/rv.glb": {
+   "h": "43f1f85bb11f",
+   "n": 0
+  },
+  "assets/models/cars/schoolbus.glb": {
+   "h": "c218fbdb27d4",
+   "n": 0
+  },
+  "assets/models/cars/semi.glb": {
+   "h": "a2fd0fbf9112",
+   "n": 0
+  },
+  "assets/models/cars/sheriff.glb": {
+   "h": "377665166277",
+   "n": 0
+  },
+  "assets/models/cars/shuttle.glb": {
+   "h": "87858a84c4e4",
+   "n": 0
+  },
+  "assets/models/cars/sportbike.glb": {
+   "h": "065bc4efe7d2",
+   "n": 0
+  },
+  "assets/models/cars/stake.glb": {
+   "h": "da0f979c47f2",
+   "n": 0
+  },
+  "assets/models/cars/stepvan.glb": {
+   "h": "57791af3bc8f",
+   "n": 0
+  },
+  "assets/models/cars/stretchsuv.glb": {
+   "h": "8773a613f77c",
+   "n": 0
+  },
+  "assets/models/cars/supercar.glb": {
+   "h": "7420e5e09b30",
+   "n": 0
+  },
+  "assets/models/cars/suv90.glb": {
+   "h": "132fad690db9",
+   "n": 0
+  },
+  "assets/models/cars/tow.glb": {
+   "h": "c6366d3a3e0a",
+   "n": 0
+  },
+  "assets/models/cars/tractor.glb": {
+   "h": "9560f25a95d2",
+   "n": 0
+  },
+  "assets/models/cars/vroadster.glb": {
+   "h": "71f015f9c083",
+   "n": 0
+  },
+  "assets/models/cars/workvan.glb": {
+   "h": "03aa979add34",
    "n": 0
   },
   "assets/models/ebike.glb": {
-   "h": "be7aede76fa1",
+   "h": "5e58280a8662",
    "n": 0
   },
   "assets/models/gunparts.glb": {
@@ -410,7 +661,7 @@
    "n": 0
   },
   "assets/models/military.glb": {
-   "h": "9eddd76b5ad9",
+   "h": "d589c39466c4",
    "n": 0
   },
   "assets/models/people.glb": {
@@ -418,7 +669,7 @@
    "n": 0
   },
   "assets/models/planes.glb": {
-   "h": "5edda63758c7",
+   "h": "bca9f3d6bf62",
    "n": 0
   },
   "assets/models/props.glb": {

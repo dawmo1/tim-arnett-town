@@ -58,3 +58,5 @@ first.save(out + 'cars.glb');
 for (const f of readdirSync(out + 'cars')) if (f.endsWith('.glb') && !keep.has(f)) unlinkSync(out + 'cars/' + f);
 for (const f of ['cars2', 'cars3', 'cars4']) for (const e of ['.glb', '.glb.gz']) if (existsSync(out + f + e)) unlinkSync(out + f + e);
 execFileSync('node', ['--max-old-space-size=1536', root + 'tools/pack-glb.mjs', out + 'cars.glb', ...files], { stdio: 'inherit' });
+// (rounding to the packed grid can lay a sliver back on the face beside it: once more over the finished files)
+execFileSync('node', ['--max-old-space-size=1536', root + 'tools/fix-zfight.mjs', out + 'cars.glb', ...files], { stdio: 'inherit' });

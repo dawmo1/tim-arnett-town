@@ -77,7 +77,7 @@ function reorderVertices(json, bin, use) {
 // The vehicle models are the biggest downloads before play, so they go on one even grid instead: 0.5 mm steps for
 // positions (0.25 mm off at most) and 1/256 for normals (0.11 degrees). The same decoder filter with one exponent for the
 // whole view, which compresses about 16% smaller than an exponent for each vertex.
-const VEHICLES = /(cars\d*|military|planes|ebike)\.glb$/, FIXED = { POSITION: -11, NORMAL: -8 };
+const VEHICLES = /(cars\d*|cars\/\w+|military|planes|ebike)\.glb$/, FIXED = { POSITION: -11, NORMAL: -8 };
 function fixedStep(data, e) {
   const f = new Float32Array(data.buffer, 0, data.length / 4), u = new Uint32Array(f.length), k = 2 ** -e;
   for (let i = 0; i < f.length; i++) u[i] = (((e & 255) << 24) | (Math.round(f[i] * k) & 0xffffff)) >>> 0;
