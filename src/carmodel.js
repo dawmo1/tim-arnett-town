@@ -285,7 +285,7 @@ export function dropScuff(v) { if (!v.scuffMats) return; for (const m of v.scuff
 export function setCarQuality(q) {
   carEnv.every = q === 'low' ? 40 : q === 'medium' ? 8 : 4;
   dentCap = q === 'low' ? 6 : q === 'medium' ? 16 : 40;
-  lodDist = q === 'low' ? 13 : q === 'medium' ? 24 : 30; farDist = q === 'low' ? 24 : q === 'medium' ? 42 : 55;
+  lodDist = q === 'low' ? 13 : q === 'medium' ? 24 : 30; farDist = q === 'low' ? 30 : q === 'medium' ? 42 : 55;
   if (q === carQ) return; carQ = q;
   for (const m of PAINTS) paintQuality(m);
 }
@@ -729,8 +729,11 @@ function gather(geo, cell) {
   return { idx, groups };
 }
 function makeFar(tpl) {
-  let out = null; const all = tpl.reduce((n, C) => n + C.geo.index.count / 3, 0);
-  for (const cell of all > 2600 ? [0.11, 0.15, 0.2, 0.26, 0.34, 0.45] : [0.05, 0.08, 0.11, 0.15, 0.2, 0.26, 0.34, 0.45]) { out = tpl.map((C) => gather(C.geo, cell)); if (out.reduce((n, o) => n + o.idx.length / 3, 0) <= FAR_TRIS) break; }
+  // (the coarseness that uses the budget best, found by halving: too fine is over it, too coarse loses the lamps)
+  const count = (o) => o.reduce((n, x) => n + x.idx.length / 3, 0), at = (cell) => tpl.map((C) => gather(C.geo, cell));
+  let lo = 0.02, hi = 0.4, out = null;
+  for (let k = 0; k < 6; k++) { const cell = (lo + hi) / 2, o = at(cell); if (count(o) <= FAR_TRIS) { out = o; hi = cell; } else lo = cell; }
+  if (!out) out = at(0.5);
   tpl.forEach((C, i) => {
     const g = new THREE.BufferGeometry();
     for (const k in C.geo.attributes) g.setAttribute(k, C.geo.attributes[k]);

@@ -275,7 +275,7 @@ def mesh_sheet(M, sh, name, outline, us, vs, lines, classify, join, lo=False, ke
                 q.append(x)
         return [x[0] for x in q]
     for pts, closed in lines:
-        add(align(pts, closed) if name in 'wg' and not lo else pts, closed)
+        add(align(pts, closed) if name in 'wg' else pts, closed)
     a = np.array([P[i] for i, _ in E])
     d = np.array([P[j] for _, j in E]) - a
     dd = np.maximum((d * d).sum(1), 1e-12)
@@ -847,7 +847,7 @@ def spin(M, c, ax, prof, n, mats, part, both=True, up=(0, 0, 1)):
 def grid_s(B, lo):
     """places round the wrap for its grid: every 13 cm on the flat, closer round the corners"""
     big = B.S['L'] > 5.6 or B.S.get('cargo') or B.S.get('heavy')  # (long bodies and truck cabs get by with wider steps)
-    out, a, mx, da = [0.0], 0.0, (0.5 if lo else 0.32 if big else 0.14), math.radians(24 if lo else 15 if big else 9.8)
+    out, a, mx, da = [0.0], 0.0, (0.34 if lo else 0.32 if big else 0.14), math.radians(17 if lo else 15 if big else 9.8)
     last = 0
     ang = np.unwrap(np.arctan2(B.NY, B.NX))
     for i in range(1, len(B.g)):
@@ -1119,15 +1119,15 @@ def build_shell(M, S, lo):
     else:
         P = [(-0.1, -9), (sAF, -9), (sAF, zbF), (-0.1, zbF)]
     pF = [(a, V0[0] - 0.05 if z < -8 else VT + 0.05 if z > 8 else B.v_of(abs(a), z)) for a, z in P]
-    region(pF, ('bumpF', 'bumpF'), step=0.08 if not lo else 0.3)
+    region(pF, ('bumpF', 'bumpF'), step=0.08 if not lo else 0.17)
     zq = zbR
     pR = [(B.ST - a, V0[0] - 0.05 if z < -8 else B.v_of(B.ST - abs(a), z)) for a, z in [(-0.1, -9), (B.ST - sAR, -9), (B.ST - sAR, zq + 0.03), (B.ST - sAR - 0.12, zq + 0.02), (-0.1, zq)]]
-    region(pR, ('bumpR', 'bumpR'), step=0.08 if not lo else 0.3)
+    region(pR, ('bumpR', 'bumpR'), step=0.08 if not lo else 0.17)
     if wt is not None:
         lidc = 'trunk'
-        region(lid, Cls('trunk', 'paint'), step=0.08 if not lo else 0.3)
+        region(lid, Cls('trunk', 'paint'), step=0.08 if not lo else 0.17)
     # level lines: the rocker panel's top, cladding, the dark lower edges
-    gs = merge(grid_s(B, lo), dlines + ([B.ST - wt] if wt else []) + ([pF[-2][0]] if cover and lampP else []), 0.03 if not lo else 0.1)
+    gs = merge(grid_s(B, lo), dlines + ([B.ST - wt] if wt else []) + ([pF[-2][0]] if cover and lampP else []), 0.03 if not lo else 0.07)
     clad = S.get('clad')
     lowF, lowR = st.get('lowF', 0.055), st.get('lowR', 0.12)
     # (the doors' lower edges run along the same line: it's only drawn between them, or the two would cross in slivers)
@@ -1190,7 +1190,7 @@ def build_shell(M, S, lo):
     B.top.c.clear()
     dom = [(s, V0[0]) for s in gs] + [(s, VT) for s in gs[::-1]]
     if lo:
-        vs = [V0[0], V0[1], V0[4], V0[6], V0[8], VT]
+        vs = [V0[0], V0[1], V0[2], V0[4], V0[5], V0[6], V0[7], V0[8], VT]
     else:
         vs = [V0[0], V0[1], V0[2], V0[3], V0[4], lerp(V0[4], V0[5], 0.5), V0[5], lerp(V0[5], V0[6], 0.35), lerp(V0[5], V0[6], 0.7), V0[6] - 0.016, V0[6], V0[6] + 0.016, V0[7], lerp(V0[7], V0[8], 0.5), V0[8], lerp(V0[8], V0[9], 0.5), V0[9], lerp(V0[9], V0[10], 0.5), VT]
     mesh_sheet(M, B.wrap, 'w', dom, gs, vs, lines, wcls, lambda u, v: v > VT - 1e-4 or u < 1e-4 or u > B.ST - 1e-4, lo)
@@ -1535,7 +1535,10 @@ def plate(M, S, B, front):
     N = R[0].cross(R[1]).normalized()
     c = Vector((0, y, P[0]))
     R = (R[0], R[1], N)
-    rbox(M, c - N * 0.004, (0.322, 0.168, 0.014), R, 'trim', P[1], seg=(4, 2), e=0.18)
+    if M.lo:
+        c = c + N * 0.012  # (no frame far off, and well clear of the simple body: it can't cut through)
+    else:
+        rbox(M, c - N * 0.004, (0.322, 0.168, 0.014), R, 'trim', P[1], seg=(4, 2), e=0.18)
     if front and not M.lo and abs(b.y - a.y) > 0.012:  # it stands upright: a bracket fills in where the bumper falls away behind it
         chamfer(M, c - N * (0.01 + abs(b.y - a.y) * 0.5), (0.2, 0.12, abs(b.y - a.y) + 0.01), R, 'trim', P[1], 0.004)
     nx, nz = (1, 1) if M.lo else (4, 2)  # (a few cells, so it bends with its frame in a crash)
