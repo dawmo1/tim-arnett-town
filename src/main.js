@@ -4226,7 +4226,14 @@ function driveUpdate(dt, fwd, side) {
   let total = Math.max(imp, vImp);
   // how hard the crash was = the speed change it caused this frame (≈ closing speed × 1.15 off a wall)
   if (wallHit || vHit) total = Math.max(total, Math.hypot(v.vx - pre.vx, v.vz - pre.vz) - 0.6);
-  if (v.T.plane && planeCrash(v, total)) return; // (military.js / planes.js: a crash is a fireball)
+  if (v.T.plane) { // (a hard landing or a clipped treetop dents it; a crash is a fireball: planes.js)
+    if (v.dent) {
+      const c = v.clipped; fx.soundCrunch(0.4 + v.dent * 1.5, 0, v.x, v.z); fx.sparks(c ? c[0] : v.x, v.y + (c ? 1.5 : 0.2), c ? c[1] : v.z, 10); shake = Math.max(shake, 0.12 + v.dent * 0.5);
+      if (v.landed) fx.soundThud(v.landed);
+      damageVehicle(v, Math.min(v.dent * v.T.hp, Math.max(0, v.hp - v.T.hp * (c ? 0 : 0.08))), null, net.uid, true); v.dent = 0; v.clipped = null; // (a landing alone never finishes it off)
+    }
+    if (planeCrash(v, total)) return;
+  }
   if (v.T.tank && vHit && vHit.other) tankCrush(v, vHit.other, vHit.cp, dt);
   // loops: tyre screech by slip, metal scraping (with sparks streaming off the contact) by slide speed, turbo
   const land = v.air === 0 && v.sinkT === 0 && !v.T.boat && !v.T.heli;

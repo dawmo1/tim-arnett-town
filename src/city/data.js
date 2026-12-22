@@ -12,6 +12,7 @@ import { houseDataNear } from './houses.js';
 import { lawns } from '../regions/balmys-plants.js';
 import { loadRegionsNear, onRegion, nameFor, loaded as regionsLoaded } from '../regions/index.js';
 import { repaint } from './repaint.js';
+import { STORY } from '../story/mode.js';
 export const D = { index: null, roads: null, overview: null, coarse: null };
 const base = new URL('../../data/', import.meta.url);
 const getJSON = async (p) => { const r = await fetch(new URL(p, base)); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r.json(); };
@@ -26,6 +27,7 @@ function b64(s, Type) {
 export async function loadData() {
   const [index, overview, rail] = await Promise.all([getJSON('index.json'), getJSON('overview.json'), getJSON('rail.json')]);
   D.index = index; D.overview = overview; D.rail = rail;
+  clearStrips(index.runways);
   const c = overview.coarse;
   D.coarse = { ...c, heights: c.heights ? b64(c.heights, Int16Array) : unDelta(b64(c.heightsD, Uint8Array), c.w * c.h), kind: c.kind ? b64(c.kind, Uint8Array) : unRle(b64(c.kindRle, Uint8Array), c.w * c.h) };
   // the tiles with land: listed, or (region map) everything in range but the open-water ones
@@ -119,6 +121,18 @@ function regionNames(b, ox, oz) {
 }
 // a region model's `clear` boxes knock the OSM buildings under it out of the tiles, like the landmarks' (lots.extra)
 onRegion((r) => { for (const L of r.models) for (const [x, z, hw, hd] of L.clear) { const lot = { x, z, fx: 0, fz: 1, hw, hd }; lots.extra.push(lot); if (lots.list) lots.list.push(lot); } });
+// Runways are kept clear, ends included: the building outlines (read off aerial photos) had bright concrete down as sheds,
+// up to 11 m tall across Davenport's 3/21 and on both farm strips, and trees stood in the approaches
+const GHOSTS = [[-1200, -10200, 95, 110], [-1014, -9984, 18, 18], [-584, -9270, 24, 48], [-681, -10192, 34, 44]]; // Davenport's taxiways: [cx, cz, half x, half z]
+const OWN = [[-555, -9915, 24, 16], [-512, -9908, 20, 12], [-380, -10040, 176, 63]]; // (the freight hangar and the rows of T-hangars there: src/airport/dvn.js builds its own, online)
+function clearStrips(runways) {
+  const add = (L) => { lots.extra.push(L); if (lots.list) lots.list.push(L); };
+  for (const r of runways || []) {
+    const L = Math.hypot(r.x2 - r.x1, r.z2 - r.z1), fx = (r.x2 - r.x1) / L, fz = (r.z2 - r.z1) / L, soft = /turf|grass|dirt/i.test(r.surface || ''), over = soft ? 160 : 90, n = Math.ceil((L + over * 2) / 100), st = (L + over * 2) / n;
+    for (let i = 0; i < n; i++) { const s = -over + st * (i + 0.5); add({ x: r.x1 + fx * s, z: r.z1 + fz * s, fx, fz, hw: r.width / 2 + (soft ? 13 : 8), hd: st / 2 + 0.1 }); }
+  }
+  for (const [x, z, hw, hd] of STORY ? GHOSTS : [...GHOSTS, ...OWN]) add({ x, z, fx: 0, fz: 1, hw, hd });
+}
 // a region model that carries a bridge's girders and its real piers (src/regions/colona.js) lists `nopiers` boxes
 // ([cx, cz, half x, half z]): tile.js bridgeSlab leaves its standard piers out there (regions load before their tiles)
 const NOPIERS = [];
