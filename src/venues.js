@@ -192,7 +192,7 @@ const crowds = new Map(); // hall room -> [walker]
 const CROWD_LINES = {
   fan: ['LET\'S GO STORM!', 'Ref, you\'re blind!', 'Down in front!', 'Is that the Zamboni?', 'Twelve bucks for a beer...', 'DEE-FENSE!', 'I can see myself on the big screen!'],
   shopper: ['Is this on sale?', 'Meet you at the food court', 'I just need one thing', 'This mall used to be packed', 'Where did the arcade go?', 'Do they still have the fountain?'],
-  traveller: ['My flight is delayed. Again.', 'Is this gate 7?', 'Allegiant to Vegas, baby!', 'Did you pack the chargers?', 'I just need a coffee', 'Boarding group C... of course'],
+  traveller: ['My flight is delayed. Again.', 'Is this gate 7?', 'Allegedly Air. Allegedly on time.', 'Did you pack the chargers?', 'I just need a coffee', 'Boarding group C... of course'],
   diner: ['The pork loin is to die for', 'I love this show', 'Our waiter sings!', 'Best seats in the house', 'Save room for dessert'],
   student: ['Did you do the reading?', 'Go Vikings!', 'Class in the dome room', 'I have a midterm tomorrow', 'Who wants coffee?'],
   office: ['Meeting in five', 'Nothing runs like a Deere', 'Did you see the new combine?', 'Badge in, please', 'Lunch?'],
@@ -201,7 +201,7 @@ const CROWD_LINES = {
 const LINE_FOR = { fan: 'fan', shopper: 'shopper', traveller: 'traveller', diner: 'diner', student: 'student', office: 'office', visitor: 'visitor', vendor: 'visitor' };
 const ROLE_OF = { fan: 'walk', traveller: 'walk', diner: 'walk', visitor: 'walk' };
 function fillCrowd(R) {
-  const out = [], list = R.crowd.length > 32 ? R.crowd.slice().sort(() => Math.random() - 0.5).slice(0, 32) : R.crowd; // a busy day, not a riot
+  const out = [], list = R.crowd.length > 32 ? R.crowd.slice().map((p) => [p, Math.random() - (R.airport && p[5] === 'office' ? 2 : 0)]).sort((a, b) => a[1] - b[1]).map((q) => q[0]).slice(0, R.airport ? 40 : 32) : R.crowd; // a busy day, not a riot
   for (const [x, z, h, pose, up = 0, role = 'walk'] of list) {
     const w = addScripted(ROLE_OF[role] || role, x, z, h);
     const lines = CROWD_LINES[LINE_FOR[role]] || null;

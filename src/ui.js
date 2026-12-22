@@ -690,6 +690,7 @@ export const BLIP_TYPES = {
   pull: { name: 'Tractor pull', color: '#c9861a', icon: ICON.text('T'), tier: 1 },
   trap: { name: 'Trap shooting', color: '#b8502c', icon: ICON.gun, tier: 1 },
   jump: { name: 'BASE jump', color: '#ff9f1a', icon: ICON.text('J'), tier: 1 },
+  airport: { name: 'Airport (tickets)', color: '#3d7fd1', icon: ICON.jet, tier: 0 },
   career: { name: 'Career depot', color: '#1fa38a', icon: ICON.case, tier: 1 },
   barber: { name: 'Barber', color: '#6fd3ff', icon: ICON.text('H'), tier: 1 },
   tattoo: { name: 'Tattoo parlour', color: '#b07cff', icon: ICON.text('I'), tier: 1 },

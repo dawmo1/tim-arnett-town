@@ -5,9 +5,11 @@
 // Flying is free: no stars just for taking off. The Arsenal's fighter jet (T.jet, military.js) flies on the same code
 // with its own numbers: T.ab afterburner thrust (hold W at full throttle), T.pitchR, T.rollMax, retractable gear (v.gear
 // 1 down / 0 up: it can't come up on the ground, and touching down with it up is a belly-in crash).
+import { STORY } from './story/mode.js';
 import * as THREE from 'three';
 import * as W from './world.js';
 import { gltf } from './assets.js';
+import { Liner } from './airport/planes3d.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -39,7 +41,7 @@ export function stepPlane(v, inp, dt, hitWalls) {
     const rough = land && [W.C.lawn, W.C.park, W.C.wood, W.C.sand, W.C.cemetery].includes(W.classAt(v.x, v.z));
     // rolling out: the throttle closed drags it down (1.2 m/s²), and S brakes as soon as the lever is nearly shut
     // (it used to wait for exactly 0, up to 2 s of rolling on toward the fence)
-    sp -= ((v.thr < 0.05 ? 1.2 : 0.4) + (rough ? 1.2 : 0) + (inp.brake && v.thr < 0.15 ? (T.jet ? 11 : 6) : 0)) * dt;
+    sp -= ((v.thr < 0.05 ? 1.2 : 0.4) + (rough ? 1.2 : 0) + (inp.brake && v.thr < 0.15 ? (T.jet ? 11 : T.liner === 'n' ? 5 : 6) : 0)) * dt;
   }
   sp = clamp(sp, 0, vmax * (T.jet ? 1.6 : 1.3));
   const lift = smooth(T.stall * 0.7, T.stall, sp); // 0 = no lift .. 1 = flying
@@ -57,7 +59,7 @@ export function stepPlane(v, inp, dt, hitWalls) {
     if (v.y - ground > 1.5 || lift > 0.6) v.pitch -= (1 - lift) * 0.9 * dt; // stall: the nose falls through (not on a hop over a bump while taxiing)
     v.pitch = clamp(v.pitch, -0.8, T.jet ? 0.9 : 0.5);
     const low = v.y - ground < 8 ? 0.3 : 1; // close to the ground the bank stays shallow, so a steering touch on final can't dip a wing in
-    v.roll += (-steer * (T.rollMax || 0.75) * low - v.roll) * Math.min(1, dt * (T.jet ? 3.2 : 2.2));
+    v.roll += (-steer * (T.rollMax || 0.75) * low - v.roll) * Math.min(1, dt * (T.jet ? 3.2 : T.liner === 'n' ? 1.3 : 2.2));
     v.w = -(9.8 * Math.tan(v.roll) / Math.max(18, sp)) * 2.2 * T.turn; // banked turn (right bank = h decreasing)
   }
   if (!alive) v.w *= 0.3;
@@ -88,7 +90,7 @@ export function stepPlane(v, inp, dt, hitWalls) {
   if (v.y <= g2) {
     if (!onGround) {
       const down = -v.vy; v.landed = down;
-      let crash = down > (T.jet ? 7.5 : 6.5) ? down * 2.5 : 0; // the gear soaks up a firm landing; a drop over ~6.5 m/s (the jet's 7.5) is a crash
+      let crash = down > (T.jet || T.liner ? 7.5 : 6.5) ? down * 2.5 : 0; // the gear soaks up a firm landing; a drop over ~6.5 m/s (the jet's 7.5) is a crash
       if (Math.abs(v.roll) > 0.7 || (v.pitch < -0.35 && down > 2)) crash += sp * 1.3; // wing tip in / nose dug in
       if (T.jet && !v.gear && sp > T.stall * 1.2) crash += 10 + sp * 0.6; // a fast belly landing (a slow one scrapes to a stop)
       if (crash) { impact = Math.max(impact, crash); v.hit = { imp: crash, cp: [v.x + fx * T.len * 0.4, v.z + fz * T.len * 0.4], nx: -fx, nz: -fz, wall: true }; sp *= 0.4; }
@@ -99,7 +101,7 @@ export function stepPlane(v, inp, dt, hitWalls) {
     if (v.pitch < 0) v.pitch = 0;
   } else {
     v.air = (v.air || 0) + dt; v.sinkT = 0;
-    v.y = Math.min(v.y, g2 + (T.jet ? 1500 : 900));
+    v.y = Math.min(v.y, g2 + (T.jet || T.liner ? 1500 : 900));
   }
   v.speed = sp; v.alt = v.y - g2; v.slip = 0; v.tilt = 0; v.steerIn = steer;
   v.appr = approach(v);
@@ -110,8 +112,30 @@ export function stepPlane(v, inp, dt, hitWalls) {
 // body.rotation: nose up = -x, right bank = +z (car-local +x is the left side); the prop spins with the throttle
 export function planeVisual(v, body, dt) {
   body.rotation.set(-(v.pitch || 0), 0, v.roll || 0);
+  const L = v.mesh.userData.liner; if (L) { linerVisual(v, L, dt); return; }
   const prop = v.mesh.userData.prop;
   if (prop) prop.rotation.z += dt * (v.hp > 0 && (v.driver || v.air > 0) ? 12 + 60 * (v.thr || 0) : 0);
+}
+// A business jet or an airliner: its wheels come up and go down by themselves, the flaps with the speed, the fans with the
+// throttle; all worked out here from how it's flying, so other players' look right with nothing extra sent.
+let eye = null; export const setPlaneEye = (cam) => { eye = cam.position; };
+function linerVisual(v, L, dt) {
+  const T = v.T, sp = Math.hypot(v.vx || 0, v.vz || 0) || Math.abs(v.speed || 0); v.altT = (v.altT || 0) - dt; if (v.altT <= 0) { v.altT = 0.2; v.altS = v.y - (W.isLand(v.x, v.z) ? W.groundHeight(v.x, v.z) : W.WATER_Y); }
+  const h = v.altS || 0, up = v.gearUp ? h > 45 || (h > 12 && sp > T.stall * 1.75) : h > 28 && (v.vy === undefined || v.vy > 0.5 || h > 90); v.gearUp = up; const run = v.hp > 0 && (v.driver || h > 1) ? 0.12 + 0.88 * (v.thr ?? (h > 3 ? 0.6 : 0.1)) : 0;
+  const S = (v.lin ||= { gear: up ? 0 : 1, flap: 0, eng: run, steer: 0, pitch: 0, roll: 0 }), e = (a, b, r) => a + Math.max(-r * dt, Math.min(r * dt, b - a));
+  S.gear = e(S.gear, up ? 0 : 1, 0.4); S.flap = e(S.flap, run && sp < T.stall * 1.8 && (h > 1 || sp > 6) ? (v.vy < -1 ? 1 : 0.55) : 0, 0.35); S.eng = e(S.eng, run, 0.5); S.steer = (v.steerIn || 0) * (h < 1 ? 0.7 : 0);
+  L.set(S, eye ? Math.hypot(v.x - eye.x, v.y - eye.y, v.z - eye.z) : 50, dt);
+}
+// their paint: the colour picked at the dealer's
+const PAINT = { b: [[0x24272c, 'W2'], [0xf4f4f4, 'W1'], [0x12325f, 'W3'], [0x7a1f24, 'W4']], n: [[0xf4f4f4, 'W1'], [0x12325f, 'QJ'], [0xe8691e, 'AG'], [0x24272c, 'W2']] };
+export const linerColors = (T) => PAINT[T.liner].map(([c]) => c);
+function linerMesh(T, color) {
+  let al = '', bd = 1e9; const q = (c, i) => (c >> (i * 8)) & 255; for (const [c, a] of PAINT[T.liner]) { const d = [0, 1, 2].reduce((n, i) => n + (q(c, i) - q(color, i)) ** 2, 0); if (d < bd) { bd = d; al = a; } }
+  const L = new Liner(T.liner, al), g = new THREE.Group(), body = new THREE.Group(), seat = new THREE.Group(), b = T.liner === 'b'; g.add(body); body.add(seat, L.g); L.set({ gear: 1 }, 20, 0); // (body.children[0]: what seats are measured from)
+  const head = new THREE.Object3D(); head.visible = false; body.add(head); const z = b ? 5.6 : 14.4, y = b ? 1.75 : 3.7;
+  const at = (x, zz) => new THREE.Vector3(x, y, zz); // (up front, then the cabin; nobody shows through the skin)
+  g.userData = { body, liner: L, driverHead: head, prop: null, parts: { wheels: [], glassMat: L.mat, segL: 1, seats: { D: at(b ? 0.3 : 0.5, z), P: at(b ? -0.3 : -0.5, z), RL: at(0.35, z - 3), RR: at(-0.35, z - 3), R2L: at(0.35, z - 4.2), R2R: at(-0.35, z - 4.2) } } };
+  return g;
 }
 const mats = new Map();
 const M = (c) => { if (!mats.has(c)) mats.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.2 })); return mats.get(c); };
@@ -126,6 +150,7 @@ function fromGlb(T) {
   return src ? src.clone(true) : null;
 }
 export function planeMesh(T, color) {
+  if (T.liner) return linerMesh(T, color);
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x26323f, roughness: 0.08, metalness: 0.4 });
   const parts = { wheels: [], glassMat, segL: 1 };
@@ -184,12 +209,29 @@ const ll = (lat, lon) => ({ x: (lon + 90.5776) * M_LON, z: -(lat - 41.5236) * M_
 // replace with the real OSM runway ends once index.runways lands
 const MLI = (() => { const c = ll(41.4485, -90.5075); return { x1: c.x - 1500, z1: c.z, x2: c.x + 1500, z2: c.z, width: 45, name: 'Quad City International', kind: 'runway' }; })();
 const COLORS = [0xf4f4f4, 0xf4f4f4, 0xe8e2d0, 0xb71c1c, 0x1f4e9a];
+// the map lists a runway in pieces where another crosses it: joined up, end to end
+let joined = null;
+function runwayList() {
+  if (joined) return joined; const out = [];
+  for (const r of (W.D.index && W.D.index.runways) || []) {
+    const o = out.find((q) => q.name === r.name && q.surface === r.surface && [[q.x1, q.z1], [q.x2, q.z2]].some(([x, z]) => Math.min(Math.hypot(x - r.x1, z - r.z1), Math.hypot(x - r.x2, z - r.z2)) < 30) && Math.abs((q.x2 - q.x1) * (r.z2 - r.z1) - (q.z2 - q.z1) * (r.x2 - r.x1)) < 0.05 * Math.hypot(q.x2 - q.x1, q.z2 - q.z1) * Math.hypot(r.x2 - r.x1, r.z2 - r.z1));
+    if (!o) { out.push({ ...r }); continue; }
+    const P = [[o.x1, o.z1], [o.x2, o.z2], [r.x1, r.z1], [r.x2, r.z2]]; let bd = -1; for (const a of P) for (const b of P) { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > bd) { bd = d; o.x1 = a[0]; o.z1 = a[1]; o.x2 = b[0]; o.z2 = b[1]; } }
+    o.kind = Math.hypot(o.x2 - o.x1, o.z2 - o.z1) > 1200 ? 'runway' : o.kind;
+  }
+  return (joined = out);
+}
+const atMLI = (r) => Math.hypot((r.x1 + r.x2) / 2 - (MLI.x1 + MLI.x2) / 2, (r.z1 + r.z2) / 2 - MLI.z1) < 2500;
+// Quad City International's own: the light aircraft ramp on the south side, the big ones' east of the terminal. (Not every
+// one is there every day: `day` 0-1, the share of days, by the game's calendar, the same on every computer.)
+const RAMP = [['plane', 0xf4f4f4, 5660, 8890, Math.PI, 1], ['plane', 0xe8e2d0, 5742, 8890, Math.PI, 1], ['duster', 0xf2c230, 5760, 8890, Math.PI, 1], ['bizjet', 0xf4f4f4, 5788, 8886, Math.PI, 0.7], ['bizjet', 0x24272c, 5812, 8886, Math.PI, 0.5], ['airliner', 0xf4f4f4, 6262, 7905, -0.863, 0.45], ['taxi', 0xf2c21a, 6004, 7671.5, 0, 0.9], ['taxi', 0xf2c21a, 6011, 7671.5, 0, 0.8], ['taxi', 0xf2c21a, 6018, 7671.5, 0, 0.7], ['taxi', 0xf2c21a, 5883.1, 7638.5, 0.9197, 0.9], ['taxi', 0xf2c21a, 5895.5, 7647.9, 0.9197, 0.8], ['sedan', 0x7c1f24, 5901.8, 7652.8, 0.9197, 0.8], ['suv', 0x23303f, 5908.6, 7657.9, 0.9197, 0.75], ['shuttle', 0xf4f4f4, 5922.5, 7668.5, 0.9197, 0.9], ['sedan', 0xb9bec4, 5930.9, 7674.9, 0.9197, 0.7], ['suv', 0xe9e7e0, 5937.2, 7679.7, 0.9197, 0.7], ['taxi', 0xf2c21a, 5951.9, 7690.9, 0.9197, 0.85]]; // (and the taxi rank out front, and who's stopped at the doors)
+const inToday = (i, k) => { const s = Math.sin(Math.floor(Date.now() / 2280e3) * 12.9898 + i * 78.233) * 43758.5453; return s - Math.floor(s) < k; };
 let spots = null;
 function makeSpots() {
-  const rw = (W.D.index && W.D.index.runways) || [];
-  const list = rw.some((r) => Math.hypot((r.x1 + r.x2) / 2 - (MLI.x1 + MLI.x2) / 2, (r.z1 + r.z2) / 2 - MLI.z1) < 2500) ? rw : [MLI, ...rw];
-  const out = [];
+  const rw = runwayList(), mli = !STORY && rw.some(atMLI), list = mli ? rw : [MLI, ...rw];
+  const out = mli ? RAMP.map(([kind, color, x, z, h, k], i) => ({ id: `plane_q_${i}`, kind, color, x, z, h, i, k })) : [];
   list.forEach((r, ri) => {
+    if (mli && atMLI(r)) return;
     const L = Math.hypot(r.x2 - r.x1, r.z2 - r.z1) || 1, ux = (r.x2 - r.x1) / L, uz = (r.z2 - r.z1) / L;
     const big = r.kind !== 'airstrip' && L > 1200, side = (r.width || 30) / 2 + (big ? 140 : 22);
     // parked in a row beside the runway, a third of the way along, noses toward it
@@ -209,14 +251,14 @@ function makeSpots() {
 let rwList = null;
 function runways() {
   if (rwList || !W.D.index) return rwList || [MLI];
-  const rw = W.D.index.runways || [];
-  return (rwList = rw.some((r) => Math.hypot((r.x1 + r.x2) / 2 - (MLI.x1 + MLI.x2) / 2, (r.z1 + r.z2) / 2 - MLI.z1) < 2500) ? rw : [MLI, ...rw]);
+  const rw = runwayList();
+  return (rwList = rw.some(atMLI) ? rw : [MLI, ...rw]);
 }
 const GLIDE = Math.tan((3 * Math.PI) / 180);
 export function approach(v) {
   const T = v.T, sp = v.speed || 0, alt = v.alt ?? 0;
   if (!(v.air > 0) || alt > 180 || sp > T.stall * 2.4) return null;
-  const lim = T.jet ? 7.5 : 6.5, sink = -(v.vy || 0), out = { sink, lim, rw: null };
+  const lim = T.jet || T.liner ? 7.5 : 6.5, sink = -(v.vy || 0), out = { sink, lim, rw: null };
   let best = 1e9;
   for (const r of runways()) {
     const L = Math.hypot(r.x2 - r.x1, r.z2 - r.z1) || 1;
@@ -240,11 +282,12 @@ export function approach(v) {
 export function planeSpots(px, pz) {
   if (!W.D.index) return [];
   spots = spots || makeSpots();
-  return spots.filter((s) => Math.hypot(s.x - px, s.z - pz) < 700 && W.tiles.has(`${Math.floor(s.x / 200)}_${Math.floor(s.z / 200)}`) && !W.offMap(s.x, s.z) && W.isLand(s.x, s.z));
+  return spots.filter((s) => Math.hypot(s.x - px, s.z - pz) < 700 && W.tiles.has(`${Math.floor(s.x / 200)}_${Math.floor(s.z / 200)}`) && !W.offMap(s.x, s.z) && W.isLand(s.x, s.z) && (s.k === undefined || inToday(s.i, s.k)));
 }
 // Where a bought plane or helicopter waits (garage.js): on the big airport's apron, west along the row of parked planes, k = 0, 1, ...
-export function hangarSpot(k = 0) {
+export function hangarSpot(k = 0, T = null) {
   if (!W.D.index) return null;
+  if (runwayList().some(atMLI)) return T?.liner === 'n' ? { x: 6192, z: 7965, h: -0.863 } : { x: 5876 + 24 * k, z: 8887, h: Math.PI };
   spots = spots || makeSpots();
   // the row of the runway nearest Quad City International (the first spot of that row)
   const mx = (MLI.x1 + MLI.x2) / 2, mz = MLI.z1, ri = (s) => s.id.split('_')[1];

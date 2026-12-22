@@ -120,6 +120,9 @@ export function crime(type, x, y, z) {
     case 'raid': raise(3, x, z, false); break;
     case 'heist': raise(4, x, z, false); break; // the bank heist's alarm (heist.js): every unit in the city // a police raid on a crew business (crewbiz.js): turning up to defend it
     // a stolen car spotted on its way to a mod shop (main.js hotCarCheck): reported, they come looking; 2 stars for a pricey one
+    // the airport (airport/security.js): inside the fence, out on a runway, a gun out past the checkpoint
+    case 'airside': raise(1, x, z, true); break;
+    case 'runway': case 'airgun': raise(2, x, z, true); break;
     case 'hotcar': raise(1, x, z, false); break;
     case 'hotcar2': raise(2, x, z, false); break; // a business sell run (events/biz.js): someone told the cops, they come looking
   }

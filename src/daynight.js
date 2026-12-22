@@ -75,17 +75,17 @@ function initEnvLight() {
 }
 // (only when the sky has visibly changed since the last one: a cube render and its blur passes, every 2.5 s, were a
 // hitch on a weak graphics chip while the midday sky stays the same for minutes)
-const envSig = new Float32Array(12);
+const envSig = new Float32Array(13);
 function envChanged() {
   const U = R.skyMat.uniforms, t = U.top.value, b = U.bottom.value, s = U.sunDir.value;
-  const now = [t.r, t.g, t.b, b.r, b.g, b.b, s.x * 0.3, s.y * 0.3, s.z * 0.3, sky.cloud, U.sunVis ? U.sunVis.value : 0, U.dusk ? U.dusk.value : 0]; // (a 0.03 turn of the sun counts like a 0.01 colour step)
-  let d = 0; for (let i = 0; i < 12; i++) d = Math.max(d, Math.abs(now[i] - envSig[i]));
+  const now = [t.r, t.g, t.b, b.r, b.g, b.b, s.x * 0.3, s.y * 0.3, s.z * 0.3, sky.cloud, U.sunVis ? U.sunVis.value : 0, U.dusk ? U.dusk.value : 0, Math.round((sky.paved || 0) * 3) / 3]; // (a 0.03 turn of the sun counts like a 0.01 colour step)
+  let d = 0; for (let i = 0; i < 13; i++) d = Math.max(d, Math.abs(now[i] - envSig[i]));
   if (d < 0.01 && envRT) return false;
   envSig.set(now); return true;
 }
 function refreshEnvLight() {
   if (!pmrem || !envChanged()) return;
-  envGround.material.color.copy(C(0x6f8a60).lerp(C(0x1a2236), sky.night).lerp(C(0x555a60), sky.cloud * 0.5));
+  envGround.material.color.copy(C(0x6f8a60).lerp(C(0x77736b), Math.round((sky.paved || 0) * 3) / 3).lerp(C(0x1a2236), sky.night).lerp(C(0x555a60), sky.cloud * 0.5));
   const amb = R.skyMat.uniforms.amb; if (amb) amb.value = 1;
   const rt = pmrem.fromScene(envScene, 0, 0.1, 50); if (amb) amb.value = 0;
   if (!sky.room) R.scene.environment = rt.texture;
@@ -253,7 +253,7 @@ export function updateDayNight(dt, nowMs, cam) {
   if (U.night) { U.night.value = sky.night; U.moonDir.value.copy(sky.sunDir); if (sky.night <= 0.5) U.moonDir.value.set(-sky.sunDir.x, 0.35, sky.sunDir.z); } // (the moon hangs where its light comes from)
   R.hemi.intensity = 0.55 - 0.08 * sky.day + 0.53 * sky.day * (1 - 0.3 * sky.cloud) + sky.cloud * 0.1 + sky.flash * 3; // (a bit less flat fill than before by day: shade reads as shade; nights as before)
   R.hemi.color.copy(C(0xffffff).lerp(C(0x8ea2e0), sky.night));
-  R.hemi.groundColor.copy(C(0x99bb99).lerp(C(0x2a3550), sky.night));
+  R.hemi.groundColor.copy(C(0x99bb99).lerp(C(0x7f7a72), sky.paved || 0).lerp(C(0x2a3550), sky.night)); if (sky.flood && !sky.room) { R.hemi.intensity += 0.75 * sky.flood; R.hemi.color.lerp(C(0xffe6bd), 0.75 * sky.flood); R.hemi.groundColor.lerp(C(0x8a7a60), 0.7 * sky.flood); } // (paved: concrete all round, the airport, so the light coming up isn't green: src/airport)
   if (sky.room) { R.hemi.intensity = 0.8; R.hemi.color.setHex(0xfff2e0); R.hemi.groundColor.setHex(0x6a5d50); R.sun.intensity *= 0.15; }
   if (pmrem) { const want = sky.room ? roomEnv() : envRT ? envRT.texture : R.scene.environment; if (want && R.scene.environment !== want) R.scene.environment = want; }
 

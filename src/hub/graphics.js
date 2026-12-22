@@ -32,6 +32,7 @@ import { puffMesh, setPuffQuality } from '../puffs.js';
 import { bridgeLightMesh } from '../bridgelights.js';
 import { treeWarm } from '../city/trees.js';
 import { warmMats as arsenalMats } from '../arsenal.js';
+import { warmMats as airportMats, warmObjects as airportObjects, setQuality as airportQuality } from '../airport/index.js';
 import { warmMats as bankMats } from '../heistbank.js';
 import { warmMats as casinoBackMats } from '../heistcasino.js';
 import { warmMats as shopMats, warmInst as shopInst } from '../walkin.js';
@@ -210,7 +211,7 @@ export function applyQuality(q) {
   // size, and marking every receiver then recompiled a hundred programs at once (a long freeze when auto quality stepped)
   if (shadowsWere !== renderer.shadowMap.enabled) scene.traverse((o) => { if (o.material && o.material.needsUpdate !== undefined && o.receiveShadow) o.material.needsUpdate = true; });
   bloom.enabled = q !== 'low';
-  vfx.setVehFxQuality(hq); setPuffQuality(q);
+  vfx.setVehFxQuality(hq); setPuffQuality(q); airportQuality(q);
   bloomScale = q === 'medium' ? 2 / 3 : 1;
   const hp = bloom.materialHighPassFilter, box = bloomScale < 1;
   if (!!hp.defines.BOX4 !== box) { if (box) hp.defines.BOX4 = 1; else delete hp.defines.BOX4; hp.needsUpdate = true; }
@@ -310,7 +311,7 @@ export function prewarmShaders() {
   geo4.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4).fill(1), 4));
   // (also the built-on-demand places: the walk-in shops and the casino, the bank's front, hall and vault, the casino's
   // back of house and the Arsenal base: each compiled its materials as you first walked up to it)
-  const built = [...warmSurf(), ...warmDoorway(), ...warmPartMats(), ...interior.warmMats(), ...rhythmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : act.warmMats())];
+  const built = [...warmSurf(), ...warmDoorway(), ...warmPartMats(), ...interior.warmMats(), ...rhythmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : [...act.warmMats(), ...airportMats()])];
   // castShadow: the shadow pass's own depth programs (one per side, alpha test, skinning, instancing) come from it too
   const seen = new Set();
   for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats), ...built]) {
@@ -324,6 +325,7 @@ export function prewarmShaders() {
   for (const m of treeWarm()) g.add(m); // (leaves, the far trees' pictures, shrubs)
   for (const m of [...precipMeshes(), puffMesh()]) { const w = new THREE.Mesh(m.geometry.clone(), m.material); w.geometry.instanceCount = 1; w.frustumCulled = false; g.add(w); } // (rain, snow, splashes)
   { const b = bridgeLightMesh(); if (b) { const gg = b.geometry.clone(); gg.setDrawRange(0, 1); const w = new THREE.Points(gg, b.material); w.frustumCulled = false; g.add(w); } } // (the lit bridges)
+  if (!STORY) g.add(...airportObjects()); // (the airfield's lamps)
   // The shadow pass's own programs: three.js draws every caster (and with VSM every receiver) with its own depth
   // material, one program per side (front / back / both), with or without an alpha-tested map, instanced or not. A
   // two-sided car body or an instanced decal made theirs mid-game. One small caster of each kind makes them all here.

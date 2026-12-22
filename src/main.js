@@ -54,9 +54,10 @@ import * as chase from './chase.js';
 import * as trailer from './trailer.js';
 import * as farms from './farms.js';
 import * as lockdam from './lockdam.js';
+import * as airport from './airport/index.js'; // Quad Cities International: the airfield, its traffic, terminal and security
 import * as storms from './storms.js';
 import * as holidays from './holidays.js'; // Phase 10 chases: PIT on your car, the search area, the helicopter's searchlight
-import { planeSpots, planeVisual } from './planes.js';
+import { planeSpots, planeVisual, setPlaneEye } from './planes.js';
 import * as mil from './military.js';
 import { initArsenal, updateArsenal, inBase, outsideSpot } from './arsenal.js';
 W.setNoGo(inBase); // (no drop-off, buyer, mission spot or spawn on Rock Island Arsenal: city/data.js noGo)
@@ -410,7 +411,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyI' && !phone.isOpen() && !wheelOpen && !me.dead && !minigames.isOpen() && !snap.cameraOn()) { keys.delete('KeyI'); if (!imenu.isOpen()) imenu.open(); } // the interaction menu (src/imenu.js)
   if (e.code === 'KeyE' && STORY && playing && !me.dead && story.use()) return; // (story freeplay: Flynn's TV)
   if (e.code === 'KeyE' && !STORY && playing && !me.dead && !typing && (heist.use() || cheist.use())) return; // (the bank / casino heist: stairs, takedowns, hold-E spots)
-  if (e.code === 'KeyE' && !STORY && playing && !me.dead && !typing && !me.enter && (act.use('E') || careers.use())) return; // (activities and career depots: src/activities, src/careers.js)
+  if (e.code === 'KeyE' && !STORY && playing && !me.dead && !typing && !me.enter && (airport.use() || act.use('E') || careers.use())) return; // (activities and career depots: src/activities, src/careers.js)
   if (e.code === 'KeyE') { const d = doorNear(); if (d) useDoor(d); else if (!(playing && !me.dead && !interior.room && !me.seat && acceptOffer(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh)) && !useStore() && !useAtm()) toggleVehicle(); }
   if (e.code === 'Space' && me.sky) pullChute();
   if (e.code === 'Space' && playing && dodgeKey()) keys.delete('Space'); // a dodge in a fist fight, not a jump (people/brawl.js)
@@ -419,6 +420,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyN' && me.veh && !me.veh.T.bike) { const st = nextStation(); ui.flashPrompt(st.sub ? `📻 ${st.name} · ${st.sub}` : st.name); }
   if (e.code === 'KeyP') callMechanic();
   if (e.code === 'KeyV' && STORY && !me.veh && !me.dead && !typing && playing && !paused) story.rage.hit(); // story mode: a hit of Flynn's vape (rage.js)
+  if (!STORY && playing && !typing && airport.key(e.code)) return; // (C on a flight: the window seat)
   if (e.code === 'KeyV' && me.veh && !me.dead && !typing) { nextVcam(); } // vehicle camera
   if (e.code === 'KeyK' && !me.dead) openStash(); // the drug stash: the wheel's Stash cards (drugs.js)
   if (e.code === 'KeyY' && !me.veh && !me.dead) offerDrugs(me); // sell to the nearest passer-by (dealers.js)
@@ -678,7 +680,7 @@ function mapBlips() {
   b.push(...dealerBlips(true, me.x, me.z), ...biz.bizBlips(true, me.x, me.z));
   b.push(...crewbiz.blips(true)); // crew businesses (src/crewbiz.js)
   b.push(...heist.blips(), ...cheist.blips()); // the bank / casino heist on (src/heist.js, src/cheist.js)
-  if (!STORY) b.push(...act.blips(), ...careers.blips()); // the activities and career depots (Phase 10)
+  if (!STORY) b.push(...act.blips(), ...careers.blips(), ...airport.blips()); // the activities and career depots (Phase 10)
   for (const r of remotes.values()) if (!r.dead) { const ct = crews.tagOf(r.uid), nm = (ct ? `[${ct.k}] ` : '') + r.name; b.push({ x: r.vehObj ? r.vehObj.x : r.x, z: r.vehObj ? r.vehObj.z : r.z, type: bounty.on(r.uid) ? 'bounty' : ct?.rival ? 'rival' : (ct?.mate || ct?.ally) ? 'crew' : friends.isFriend(r.uid) ? 'friend' : 'player', tint: !bounty.on(r.uid) && (ct?.mate || ct?.ally) ? ct.c : performance.now() - (r.loudAt || -1e9) < 5000 ? '#ff3b30' : undefined, name: bounty.on(r.uid) ? `${nm} (${bounty.short(bounty.amount(r.uid))})` : nm }); }
   return b;
 }
@@ -1675,7 +1677,7 @@ const spotHash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5
 function manageParked(dt, x, z, force) {
   parkT -= dt; if (parkT > 0 && !force) return; parkT = 2.5;
   // planes parked at the airport / farm strips once their ground is loaded (free to take: no stars for flying)
-  for (const s of planeSpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id) && typeReady(V.PLANE)) { const v = makeVehicle(s.id, s.kind === 'duster' ? V.DUSTER : V.PLANE, s.color, s); v.keep = true; v.stolenOnce = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
+  for (const s of planeSpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id) && typeReady(V.PLANE)) { const v = makeVehicle(s.id, { duster: V.DUSTER, bizjet: V.BIZJET, airliner: V.AIRLINER, taxi: V.TAXI, sedan: V.SEDAN, suv: V.SUV, shuttle: V.SHUTTLE }[s.kind] ?? V.PLANE, s.color, s); v.keep = true; v.stolenOnce = !/taxi|sedan|suv|shuttle/.test(s.kind); scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
   // the fighter jets, tanks, humvees, trucks and helicopters at Rock Island Arsenal (military.js): taking one is a crime (finishEnter)
   for (const s of mil.militarySpots(x, z)) if (!vehById.has(s.id) && !farVeh.has(s.id) && typeReady(MIL_KIND[s.kind])) { const v = makeVehicle(s.id, MIL_KIND[s.kind], s.kind === 'jet' ? 0x8a939c : s.kind === 'tank' ? 0x5b6239 : 0x4b5320, s); v.keep = true; v.stolenOnce = true; v.milBase = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); }
   // tractors, combines and semis with their trailers in farmyards (farms.js): the same machine in the same yard on every game
@@ -1922,7 +1924,7 @@ function explode(x, y, z, by, bu, origin, size = 1) {
   shake = Math.max(shake, 1.2 * Math.sqrt(size) * (1 - dc / (60 * Math.sqrt(size))));
   const R = 7.5 * Math.sqrt(size), dk = size < 1 ? Math.max(0.1, size) : 1; // (dk: an explosive round's small blast hurts that much less, Phase 10)
   egg.blast(x, y, z, R);
-  if (!STORY) { rob.blast(x, y, z, R); robt.blast(x, y, z, R); } // (a safe, the jewellery cases, cameras, the armored truck's doors)
+  if (!STORY) { rob.blast(x, y, z, R); robt.blast(x, y, z, R); airport.blast(x, y, z, size); } // (a safe, the jewellery cases, cameras, the armored truck's doors)
   // (3D from the body's middle, and a wall or hill in between takes most of it; the shove fades with distance, so
   // only a blast within about 5 m knocks you down)
   const dm = Math.hypot(me.x - x, me.y + 1 - y, me.z - z);
@@ -2457,7 +2459,7 @@ function cancelEnter() {
 }
 function doorSpot(v, seat = 0) {
   const sg = seat & 1 ? -1 : 1, lx = Math.cos(v.h) * sg, lz = -Math.sin(v.h) * sg, off = v.T.bike ? 0.7 : v.T.wid / 2 + 0.42; // (an arm's length off the door: the handle in reach)
-  const fw = seat > 1 && !v.T.bike ? 0.25 - (seat >> 1) * Math.min(1.1, v.T.len * 0.2) : 0.25; // rear seats: the back door
+  const fw = v.T.doorZ ? v.T.doorZ : seat > 1 && !v.T.bike ? 0.25 - (seat >> 1) * Math.min(1.1, v.T.len * 0.2) : 0.25; // rear seats: the back door
   return { x: v.x + lx * off + Math.sin(v.h) * fw, z: v.z + lz * off + Math.cos(v.h) * fw };
 }
 function enterUpdate(dt) {
@@ -2473,7 +2475,7 @@ function enterUpdate(dt) {
     // (Dain, 2026-12-14 evening: getting in looked "super funky": from up to 0.6 m off the door spot you reached for the
     // handle at arm's length past the car's side and then slid a metre sideways into the seat. Now you walk right up to
     // the door (a jog from further off, a step or two close up, the legs matching the pace) and only then open it.)
-    if (dist < 0.12 || e.t > 2.4) { e.phase = v.T.bike || v.T.open ? 'in' : cj.firstPhase(v, e.seat); e.t = 0; } // locked: try the handle first (carjack.js)
+    if (dist < 0.12 || e.t > (v.T.doorZ ? 7 : 2.4)) { e.phase = v.T.bike || v.T.open ? 'in' : cj.firstPhase(v, e.seat); e.t = 0; } // locked: try the handle first (carjack.js)
     else {
       const sp = Math.min(dist / dt, dist > 2.5 ? 5 : 1.6 + dist);
       me.x += (dx / dist) * sp * dt; me.z += (dz / dist) * sp * dt;
@@ -4590,7 +4592,7 @@ function propertyHint() {
     if (s?.kind === 'gunbench' && !shopOpen) return 'Press <kbd>E</kbd> to use the gunsmith bench'; // (Phase 10, GUN-01)
     return s?.kind === 'exit' ? 'Press <kbd>E</kbd> to leave' : s?.kind === 'tv' && !tvGame ? 'Press <kbd>E</kbd> to use the TV' : ''; // (the TV: Dain 2026-12-15, video games on it)
   }
-  if (!STORY) { const ah = act.hint() || careers.hint(); if (ah) return ah; } // (an activity's start spot, a career depot: src/activities, src/careers.js)
+  if (!STORY) { const ah = airport.hint() || act.hint() || careers.hint(); if (ah) return ah; } // (an activity's start spot, a career depot: src/activities, src/careers.js)
   if (R) return biz.doorHint(me, R);
   if (!me.seat) { const oh = offerHint(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, me.veh); if (oh) return oh; } // a street event waiting to be started
   if (me.veh) { const pp = !me.seat && property.padNear(me.veh.x, me.veh.z); return pp && pp.id !== padSkip && property.storableAt(pp, me.veh) && landed(me.veh) ? `Press <kbd>E</kbd> to park in your ${property.isHangar(pp) ? 'hangar' : 'garage'}` : ''; }
@@ -4615,7 +4617,7 @@ function sleepHome() {
 const landed = (v) => !(v.T.plane || v.T.heli) || v.y - W.groundHeight(v.x, v.z) < 2.5; // (an aircraft over a hangar's apron spot: on the ground)
 function storeCar(p) {
   const v = me.veh, hg = property.isHangar(p), word = hg ? 'hangar' : 'garage';
-  if (!property.storableAt(p, v)) { ui.flashPrompt(v.T.police || v.T.siren ? `The ${word} won't take that` : hg ? (v.T.mil ? 'Only military hardware you own goes in your hangar' : 'The hangar is for aircraft') : "That won't fit in a garage"); return; }
+  if (!property.storableAt(p, v)) { ui.flashPrompt(v.T.police || v.T.siren ? `The ${word} won't take that` : hg ? (v.T.mil ? 'Only military hardware you own goes in your hangar' : v.T.liner ? "Its wings won't fit in a hangar: leave it on the ramp" : 'The hangar is for aircraft') : "That won't fit in a garage"); return; }
   if (!landed(v)) { ui.flashPrompt('Land first'); return; }
   if (wanted.stars > 0) { ui.flashPrompt('Lose the cops first'); return; }
   if (Math.hypot(v.vx || 0, v.vz || 0) > 4) { ui.flashPrompt('Slow down'); return; }
@@ -5446,6 +5448,18 @@ const actCtx = { scene, me: () => me, room: () => interior.room,
     setTimeout(() => { if (v.personal === undefined) v.keep = false; }, 600000); return v; },
   seat: actSeat };
 if (!STORY) { act.initActivities(actCtx); careers.initCareers(actCtx); }
+if (!STORY) airport.initAirport({ ...actCtx, camera, now: () => net.now(), night: () => weather.night, murk: () => Math.max(weather.rain || 0, weather.fog || 0) * 0.7, height: () => renderer.domElement.height,
+  eye: setPlaneEye(camera), openShop: (t, it, re, opt) => openShop(t, it, re, opt), closeShop: () => closeShop(), remove: (v) => { if (me.veh === v) ejectMe(); resetVehicle(v); }, preload: (x, z) => preloadFade(x, z),
+  // a ticket (airport/tickets.js): through a fade into a seat on an airliner that only this game knows about, and out again at the other end
+  board: (fn, [x, z]) => { fadeEl.style.opacity = '1'; setTimeout(async () => { try { if (me.dead || respawning || me.busted) return; me.x = x; me.z = z; me.y = W.groundHeight(x, z) + 1; await preloadFade(x, z); if (!me.dead && !respawning) fn(); } finally { fadeEl.style.opacity = '0'; } }, 450); },
+  liner: (ti, x, z, h, color) => { const v = makeVehicle(newId('fl'), ti, color, { x, z, h }); v.keep = true; v.mode = 'free'; v.thr = 0.3; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); return v; },
+  ride: (v, seat) => { me.enter = null; me.exitStep = null; me.rag = null; me.move = null; me.crouch = false; v.storyRide = true; me.veh = v; me.seat = seat; v.speed = 0; camYaw = v.h + 2.6; camPitch = 0.12; resetCamDist(); },
+  fadeTo: (fn) => { fadeEl.style.opacity = '1'; setTimeout(async () => { try { if (!me.dead && !respawning) await fn(); } finally { fadeEl.style.opacity = '0'; } }, 450); },
+  land: (v, x, z, h) => { me.veh = null; me.seat = 0; me.exitT = 0; me.exitStep = null; v.storyRide = v.noExit = false; resetVehicle(v); actCtx.place(x, W.groundHeight(x, z) + 0.05, z, h); me.ch.g.visible = true; },
+  curb: () => ({ x: 5905, z: 7650, h: -0.651 }), tenant: () => property.owned().some((q) => q.id.startsWith('mli-hangar')) || garage.cars().some((c) => { const T = TYPES[c.ti]; return (T?.plane || T?.heli) && !c.dead && (c.out || garage.isWaiting(c.i)); }) || crewbiz.mineOf('dock')?.b === 'dock-qci', // (airport/security.js: who has business inside the fence)
+  armed: () => WEAPONS[me.weapon].kind === 'gun', report: (type) => report(type), alarm: (x, z) => airport.alarm(x, z), chime: () => airport.chime(), busyScene: () => story.busy(),
+  knock: (x, y, z) => knockMe({ x, y, z }), hurt: (n, by) => damageMe(n, by), boomSound: (x, z, size) => fx.soundBoom(distCam(x, z), x, z, size), vehicles, stars: () => wanted.stars,
+  clockAt: (d) => { const h = todAt(net.now() + adm.clockOff + d * 1000) * 24, m = Math.floor((h % 1) * 60), H = Math.floor(h); return `${H % 12 || 12}:${String(m).padStart(2, '0')}${H < 12 ? 'a' : 'p'}`; } });
 police.initPolice(scene, {
   dist: distCam,
   claimPatrol,
@@ -5601,11 +5615,12 @@ function seatPeople(dt) {
 function updateWorldLife(dt, nowMs, t) {
   weather.indoors = !!interior.room;
   edgeHaze(dt);
-  weather.room = !!interior.room?.under || !!interior.room?.lit || interior.room?.store?.name === 'Davenport Bank'; // (daynight.js: indoor fill light in every room under the street)
+  weather.room = !!interior.room?.under || !!interior.room?.lit || !!interior.room?.indoor || interior.room?.store?.name === 'Davenport Bank'; // (daynight.js: indoor fill light in every room under the street)
   const thunder = updateDayNight(dt, !playing && creator.active ? creatorClk : adm.clockFrozen ?? nowMs + adm.clockOff, camera.position); // admin time cheats (local only); the creator's lineup has its own afternoon light
   if (thunder) setTimeout(() => fx.soundThunder(0.6 + Math.random() * 0.4), thunder * 1000);
   const n = weather.night;
   updateBridgeLights(nowMs / 1000, n, renderer.domElement.height, camera.fov);
+  if (!STORY) safe('airport', airport.updateAirport, dt);
   updateLamps(n, t);
   // tires through puddles throw spray
   if (weather.wet > 0.4 && weather.snow < 0.5) for (const v of vehicles) {
@@ -5737,7 +5752,7 @@ function update(dt, t) {
   seatPeople(dt);
   updateWantedLevel(dt);
   updateRagdolls(dt); sky.updateDrops(dt);
-  updateCamera(dt); camStepped = true;
+  updateCamera(dt); if (!STORY) airport.camera(camera, camYaw, camPitch); camStepped = true;
   mil.updateHud(me.veh && !me.seat && !me.dead && !paused && !phone.isOpen() && !shopOpen && !minigames.isOpen() && !consoleOpen() ? me.veh : null, camera); // the jet's lock box and cannon pipper / the tank's gun sight
   safe('worldlife', updateWorldLife, dt, nowMs, t);
   safe('arsenal', updateArsenal, dt, nowMs); // Rock Island Arsenal: the base, its soldiers, 5 stars on the island (arsenal.js)

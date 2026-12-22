@@ -9,7 +9,7 @@ const MAX_CARS = 5;
 // which engine sound a vehicle type uses (yours too): the type's eng class (handling.js spec: T.eng, or worked out
 // from its flags) for anything on wheels; aircraft, boats and the tank by kind
 export function engineKind(T) {
-  return T.ebike ? null : T.heli ? 'heli' : T.jet ? 'jet' : T.plane ? 'plane' : T.tank ? 'diesel' : T.boat ? (T.eng || 'outboard') : spec(T).eng;
+  return T.ebike ? null : T.heli ? 'heli' : T.jet || T.liner ? 'jet' : T.plane ? 'plane' : T.tank ? 'diesel' : T.boat ? (T.eng || 'outboard') : spec(T).eng;
 }
 // rpm of someone else's car: from its speed in the gear their computer says it's in (or the gear it would pick)
 function rpmOf(v) {

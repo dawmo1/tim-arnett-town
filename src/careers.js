@@ -8,8 +8,9 @@ import * as W from './world.js';
 import { V } from './vehicles.js';
 import { K } from './events/kit.js';
 import { toggleJob, shiftJob } from './events.js';
+import { pass } from './airport/security.js';
 
-const JOBS = { taxi: 'Taxi driver', towcall: 'Tow truck driver', vandrop: 'Delivery driver', ambulance: 'Paramedic' };
+const JOBS = { taxi: 'Taxi driver', towcall: 'Tow truck driver', vandrop: 'Delivery driver', ambulance: 'Paramedic', aircargo: 'Freight pilot', charter: 'Charter pilot', ramp: 'Ramp agent' };
 // depots: a rough spot (snapped to the nearest sidewalk once its streets load), the job and the vehicle
 export const DEPOTS = [
   { id: 'cab-dav', job: 'taxi', n: 'River Cab Co.', x: 420, z: 240, ti: V.TAXI },
@@ -20,6 +21,10 @@ export const DEPOTS = [
   { id: 'parcel-ri', job: 'vandrop', n: 'Parcel Pilot depot (Milan)', x: -2300, z: 5600, ti: V.PARCEL },
   { id: 'ems-gen', job: 'ambulance', n: 'Genesis Davenport ambulance bay', x: 1859, z: -2130, ti: V.AMBULANCE },
   { id: 'ems-tri', job: 'ambulance', n: 'Trinity Bettendorf ambulance bay', x: 4825, z: -4657, ti: V.AMBULANCE },
+  // Quad Cities International: a fixed ring, and where the aircraft or the tug stands (vx, vz, vh)
+  { id: 'air-cargo', job: 'aircargo', n: 'Gravy Boat Freight', x: 5806, z: 8926, ti: V.PLANE, fix: true, vx: 5838, vz: 8886, vh: Math.PI, air: true },
+  { id: 'air-charter', job: 'charter', n: 'Elevated Aviation', x: 5852, z: 8926, ti: V.BIZJET, fix: true, vx: 5862, vz: 8884, vh: Math.PI, air: true },
+  { id: 'air-ramp', job: 'ramp', n: 'QC Ramp Services', x: 6180, z: 7876.5, ti: V.BAGTUG, fix: true, vx: 6196, vz: 7898, vh: -0.9, air: true },
   { id: 'ems-ri', job: 'ambulance', n: 'UnityPoint Trinity ambulance bay', x: 636, z: 4549, ti: V.AMBULANCE },
 ];
 let C = null, career = null, near = null;
@@ -27,6 +32,7 @@ const seeded = (k) => { let s = 0; for (const ch of k) s = (s * 31 + ch.charCode
 // the depot's ring: the nearest sidewalk to its rough spot, worked out once its streets are in
 function spot(d) {
   if (d.spot) return d.spot;
+  if (d.fix) return W.roadsReady(d.x, d.z, 120) ? (d.spot = { x: d.x, z: d.z, h: d.vh }) : null;
   if (!W.roadsReady(d.x, d.z, 120) || !W.nearestEdge(d.x, d.z, 120)) return null;
   const s = W.sidewalkSpot({ x: d.x, z: d.z, r: 40 }, seeded(d.id));
   if (W.noGo(s.x, s.z)) return null;
@@ -55,7 +61,7 @@ function onFail(ev) { if (career && ev.T?.id === career.job) career.streak = Mat
 
 export function tick() {
   if (!C) return;
-  const j = shiftJob();
+  const j = shiftJob(); pass.job = j === 'aircargo' || j === 'charter' || j === 'ramp';
   if (j && JOBS[j]) { if (!career || career.job !== j) career = { job: j, t0: performance.now(), streak: 0, n: 0 }; }
   else career = null;
   const me = C.me();
@@ -78,7 +84,8 @@ export function use() {
   // the vehicle on the road beside the depot, facing along it
   const q = W.nearestEdge(d.spot.x, d.spot.z, 40);
   const h = q ? q.h : d.spot.h, x = q ? q.x : d.spot.x, z = q ? q.z : d.spot.z;
-  const v = C.spawnVeh(d.ti, x, z, h);
+  if (d.air) pass.until = C.now?.() + 60000 || 0; // (let through the airport's gates)
+  const v = d.fix ? C.spawnVeh(d.ti, d.vx, d.vz, d.vh) : C.spawnVeh(d.ti, x, z, h);
   if (!v) { C.flash('No room for the vehicle here'); return true; }
   C.seat(v);
   setTimeout(() => { if (!shiftJob()) toggleJob(); C.announce('CLOCKED IN', `${JOBS[d.job]} · pay grows the longer you stay on`, '#7cf29a'); }, 200);

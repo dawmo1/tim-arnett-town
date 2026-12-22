@@ -351,6 +351,7 @@ export function padNear(x, z, r = 4.5) {
 // only when it's yours: a jet or tank taken off the Arsenal has to go back the hard way)
 export function airStorable(v) {
   const T = v.T;
+  if (T.liner === 'n') return false; // (an airliner's wings are wider than any hangar here: it waits on the ramp)
   if (!(T.plane || T.heli || T.mil) || T.police || T.siren || v.exploded || v.patrol) return false;
   return !T.mil || v.personal !== undefined;
 }

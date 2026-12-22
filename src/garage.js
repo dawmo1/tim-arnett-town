@@ -139,7 +139,7 @@ export function deliver(i = store.sel) {
   if (kind !== 'road' || hg) {
     // kept in a hangar of yours: it rolls out onto the apron there; otherwise aircraft wait at the airport, the tank at
     // the Arsenal depot, boats at the nearest marina
-    const sp = hg || (kind === 'air' ? hangarSpot(0) : kind === 'depot' ? DEPOT : dockSpot());
+    const sp = hg || (kind === 'air' ? hangarSpot(0, TYPES[c.ti]) : kind === 'depot' ? DEPOT : dockSpot());
     if (!sp) { ui.addFeed('Nowhere to drop it off yet'); return null; }
     pending = { i, kind, ...sp, hangar: hg ? c.where : '' };
     ctx.waypoint(sp.x, sp.z);
@@ -332,7 +332,7 @@ function menu(v) {
     { label: 'Armor', items: levels('armor', ['None', 'Armor upgrade 20%', 'Armor upgrade 40%', 'Armor upgrade 60%', 'Armor upgrade 80%', 'Armor upgrade 100%'], [0, 500, 1000, 1800, 2800, 4000].map(px), 'Takes less damage (100% = half)') },
     ...(v.show ? [] : ownRows(v)), // (a car standing in your garage: sold from the phone, not from here)
   ];
-  return cats.filter(Boolean);
+  return cats.filter((c) => c && (!T.liner || /^(Repair|Engine|Armor|Register|Sell|Give)/.test(c.label)));
 }
 // Decals (decals.js): a list per place on the car, then a colour where the design takes one; Custom image picks a file
 const DECAL_VIEW = { w: 'orbit', h: 'front', r: 'top', t: 'rear', d: 'side' };
