@@ -1611,7 +1611,7 @@ def make_wheel(name='wheel'):
     half = [(x, w(r)) for x, r in ((0.094, 0.216), (0.103, 0.221), (0.109, 0.236), (0.1135, 0.27), (0.1115, 0.294), (0.103, 0.316), (0.09, 0.3265), (0.078, 0.3305))]
     tread = [(0.038, 0.3315), (0.036, 0.323), (0.025, 0.323), (0.023, 0.332)]
     side = half + tread
-    turn([(-x, r) for x, r in side] + [(x, r) for x, r in side[::-1]], 36, 'tire')
+    turn([(-x, r) for x, r in [side[k] for k in (0, 3, 4, 6)] + tread] + [(x, r) for x, r in side[::-1]], 36, 'tire')  # (its inner side is plainer)
     # rim: barrel (dark inside), a stepped, rolled lip
     turn([(x, r + d) for x, r in ((0.084, 0.205), (0.066, 0.197), (-0.086, 0.203), (-0.094, 0.216))], 28, ['rim', 'trim', 'rim'])
     turn([(x, r + d) for x, r in ((0.094, 0.216), (0.101, 0.2165), (0.106, 0.2125), (0.105, 0.203), (0.084, 0.202))], 36, 'chrome' if name == 'wheel_five' else 'rim')

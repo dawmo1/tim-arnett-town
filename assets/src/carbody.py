@@ -18,7 +18,8 @@
 import numpy as np
 from mathutils.geometry import delaunay_2d_cdt
 
-GAP, EDGE, RET = 0.0022, 0.0028, 0.013  # half a panel gap, the edge's radius, how deep the return goes
+CREASE = 0.024  # how far a pressed line takes to step in
+GAP, EDGE, RET = 0.0033, 0.0028, 0.013  # half a panel gap, the edge's radius, how deep the return goes
 
 
 def smooth(a, b, x):
@@ -673,9 +674,9 @@ class Body:
                 continue
             f = (t - t0) / (t1 - t0)
             d = (z - lerp(z0, z1, f)) * way
-            if d <= 0 or d >= 0.012 + fall:
+            if d <= 0 or d >= CREASE + fall:
                 continue
-            g = d / 0.012 if d < 0.012 else 1 - smooth(0.0, 1.0, (d - 0.012) / fall)
+            g = smooth(0.0, CREASE, d) if d < CREASE else 1 - smooth(0.0, 1.0, (d - CREASE) / fall)
             o -= dep * g * k * smooth(0, 0.16, f) * smooth(0, 0.16, 1 - f)
         if o:
             for ta in axles(s.S):
@@ -1116,7 +1117,7 @@ def build_shell(M, S, lo):
         lines.append(([(s, B.v_of(s, clad)) for s in gs], False))
     if not lo:
         for t0, z0, t1, z1, dep, way, fall in B.cuts:  # the pressed lines get their own edges, so they stay crisp
-            for d in (0, 0.012, 0.012 + fall * 0.3):
+            for d in (0, CREASE * 0.5, CREASE, CREASE + fall * 0.3, CREASE + fall * 0.65, CREASE + fall):
                 q = [(s, B.v_of(s, lerp(z0, z1, (t_of(S, B.ref(s)[1]) - t0) / (t1 - t0)) + d * way)) for s in gs if t0 < t_of(S, B.ref(s)[1]) < t1 and 0.02 < s < B.ST - 0.02]
                 if len(q) > 1:
                     lines.append((q, False))
