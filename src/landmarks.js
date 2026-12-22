@@ -237,7 +237,7 @@ function lmMats() {
   const neon = new THREE.MeshStandardMaterial({ ...base, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 });
   neon.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;'); };
   night.push([lit, 1.2], [inLit, 1.2], [neon, 2.5]);
-  LM = { lm_body: skinBody(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), WX), lm_glass: skinGlass(new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.35 }), WX), lm_lit: lit, lm_neon: neon,
+  LM = { lm_body: skinBody(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), WX), lm_house: skinBody(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), WX, true), lm_glass: skinGlass(new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.35 }), WX), lm_lit: lit, lm_neon: neon,
     in_body: weathered(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 })), in_glass: new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.25 }), in_lit: inLit }; // (in_: the rooms inside, which keep their painted surfaces)
   // the same four for the far levels (_lod1), which get no shadows: a material drawn both with and without shadows
   // makes three.js work out its shader settings again at every switch between the two (each frame, downtown)
@@ -386,12 +386,13 @@ function trimPier(b, roads) {
 }
 // L.h: heading (rotation.y); L.len: stretch a 100 m bridge module to this length; L.load: own load radius.
 const inInt = (o) => { for (; o; o = o.parent) if (/_int$/.test(o.name)) return true; return false; };
+const HOUSE = /(^|\/)(\d+-[\w-]+-(dr|st|ct)|quarters1)$/; // (region models that are a single wooden house)
 function placeModel(L, g) {
   const inside = /_int$/.test(L.file);
   const M = lmMats(), root = new THREE.Group(), lod = new THREE.LOD(), sc = g.scene.clone();
   root.position.set(L.x, L.y, L.z); root.rotation.order = 'YXZ'; root.rotation.y = L.h || 0; root.rotation.x = -(L.pitch || 0); if (L.len) root.scale.z = L.len / 100; root.add(lod);
   // L.own: a textured model (tools/add-region-model.mjs) keeps its own materials
-  sc.traverse((o) => { if (o.isMesh) { const near = /_lod0/.test(o.name) || /_lod0/.test(o.parent?.name); if (!L.own) { const S = near ? M : LMF, k = o.material.name, inn = inside || inInt(o); o.material = ((inn || L.file === 'i74') && S[k.replace('lm_', 'in_')]) || S[k] || S.lm_body; } o.castShadow = o.receiveShadow = near; } });
+  sc.traverse((o) => { if (o.isMesh) { const near = /_lod0/.test(o.name) || /_lod0/.test(o.parent?.name); if (!L.own) { const S = near ? M : LMF, k = o.material.name, inn = inside || inInt(o); o.material = ((inn || L.file === 'i74') && S[k.replace('lm_', 'in_')]) || (HOUSE.test(L.file) && !/glass|lit|neon/.test(k) ? S.lm_house : S[k]) || S.lm_body; } o.castShadow = o.receiveShadow = near; } });
   const lod0 = sc.children.find((o) => o.name.endsWith('_lod0'));
   for (const o of [...sc.children]) {
     if (o === lod0) lod.addLevel(o, 0);

@@ -79,7 +79,7 @@ const FRAG = `{
   vec2 dim = vWin.xy, q = vBay * dim, qx = dFdx(q), qy = dFdy(q), pw = max(vec2(length(vec2(qx.x, qy.x)), length(vec2(qx.y, qy.y))), vec2(1e-4));
   vec3 N0 = normalize(vWxN), T = abs(N0.y) > 0.99 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(N0.z, 0.0, -N0.x)), B = cross(N0, T);
   float sx = dot(dFdx(vFp), T) * qx.x + dot(dFdy(vFp), T) * qy.x < 0.0 ? -1.0 : 1.0; T *= sx; // (T: the way the wall's metres run)
-  vec3 V = cameraPosition - vFp, vt = vec3(dot(V, T), dot(V, B), max(dot(V, N0), 0.001)); vt /= length(vt);
+  vec3 V = -vFp, vt = vec3(dot(V, T), dot(V, B), max(dot(V, N0), 0.001)); vt /= length(vt);
   vec3 tint = vColor.rgb * vColor.rgb, wall = tint, TR = TRIM[int(ti + 0.5)]; vec3 nm = vec3(0.0); float rough = 0.62, up = step(0.5, abs(N0.y));
   if (lay < ${N}.0) { vec4 tab = cyTab[li]; vec2 o = q / tab.w + vec2(seed * 0.37, seed * 0.11) * step(2.0, 0.0);
     vec3 c = textureGrad(cyCol, vec3(o, lay), qx / tab.w, qy / tab.w).rgb, n = textureGrad(cyNr, vec3(o, lay), qx / tab.w, qy / tab.w).rgb;
@@ -198,7 +198,7 @@ export function facadeMaterial(WX, GLOW) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, CY, { cyLate: WX.late, cyNight: GLOW.night });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 fac, win; flat varying vec4 vFac, vWin; varying vec2 vBay; varying vec3 vFp;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFac = fac; vWin = vec4(max(win.xy, vec2(1.0)) * vec2(0.04, 0.025), win.zw); vBay = uv; vFp = (modelMatrix * vec4(position, 1.0)).xyz;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFac = fac; vWin = vec4(max(win.xy, vec2(1.0)) * vec2(0.04, 0.025), win.zw); vBay = uv; vFp = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; // (from the camera: a far-off town\'s world positions are too coarse for the slopes below)\n')
       .replace('#include <uv_vertex>', '');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}`)
       .replace('#include <lights_pars_begin>', '#include <lights_pars_begin>') // (the sun's direction is read from it)

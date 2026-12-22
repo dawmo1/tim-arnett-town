@@ -1190,6 +1190,7 @@ function buildRail(t, B) {
         const x0 = ax + (bx - ax) * (k / n), z0 = az + (bz - az) * (k / n), x1 = ax + (bx - ax) * ((k + 1) / n), z1 = az + (bz - az) * ((k + 1) / n);
         if (!inTile(t, (x0 + x1) / 2, (z0 + z1) / 2)) continue;
         const y0 = railY(x0, z0) + 0.1, y1 = railY(x1, z1) + 0.1, up = (y0 + y1) / 2 - terrainHeight((x0 + x1) / 2, (z0 + z1) / 2) > 0.6; // up on a rail bridge
+        if (Math.abs(y1 - y0) > 1.5 + L / n * 0.3) continue; // (a siding that meets a bridge's line up in the air: no wall of track down to the ground)
         const onRoad = !up && t.c[Math.min(49, Math.floor(((z0 + z1) / 2 - t.oz) / 4)) * 50 + Math.min(49, Math.floor(((x0 + x1) / 2 - t.ox) / 4))] === C.road; // level crossing: rails only
         const strip = (o0, o1, lift, c) => { const p = [[x0 + nx * o0, z0 + nz * o0, y0], [x0 + nx * o1, z0 + nz * o1, y0], [x1 + nx * o1, z1 + nz * o1, y1], [x1 + nx * o0, z1 + nz * o0, y1]].map(([x, z, y]) => B.v(x, y + lift, z, 0, 1, 0, ...c, 0, 0)); B.quad(p[1], p[0], p[3], p[2]); };
         if (!onRoad) strip(-1.6, 1.6, 0, BAL);

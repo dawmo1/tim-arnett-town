@@ -5,29 +5,30 @@
 import * as THREE from 'three';
 import { CY, SF, CITY_GLSL } from './surfaces.js';
 
-const VERT = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLmW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmW = (modelMatrix * vec4(position, 1.0)).xyz;'); };
+const VERT = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 cyOrg; varying vec3 vLmW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmW = mat3(modelMatrix) * position + (modelMatrix[3].xyz - vec3(cyOrg.x, 0.0, cyOrg.y)); // (from the city\'s moving origin: out in Geneseo a world position is only good to 4 mm, which made the walls speckle)'); };
 const HEAD = `${CITY_GLSL} uniform sampler2D lmMac; uniform vec2 cyOrg; uniform float lmSnow, lmWet; varying vec3 vLmW; vec3 kN = vec3(0.0); float kR = 0.85;
   vec3 lmN() { vec3 c = cross(dFdx(vLmW), dFdy(vLmW)); float l = length(c); return l > 1e-9 ? c / l : vec3(0.0, 1.0, 0.0); } // (from the surface itself: some files carry no normals)`;
-export function skinBody(m, WX) {
+export function skinBody(m, WX, house = false) { // house: painted siding on its pale walls, smooth trim and rooms
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, CY, { lmMac: WX.macro, lmSnow: WX.snow, lmWet: WX.wet }); VERT(sh);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}`).replace('#include <color_fragment>', `#include <color_fragment>
-      { vec3 nn = lmN(), c = diffuseColor.rgb, P = vec3(vLmW.x - cyOrg.x, vLmW.y, vLmW.z - cyOrg.y); bool top = abs(nn.y) > 0.8; vec2 t = top ? vec2(1.0, 0.0) : normalize(vec2(-nn.z, nn.x) + vec2(1e-5, 0.0)); vec2 p = top ? P.xz : vec2(dot(P.xz, t), P.y / max(0.35, sqrt(max(0.0, 1.0 - nn.y * nn.y)))); vec2 pw = fwidth(p);
+      { vec3 nn = lmN(), c = diffuseColor.rgb, P = vLmW; bool top = abs(nn.y) > 0.8; vec2 t = top ? vec2(1.0, 0.0) : normalize(vec2(-nn.z, nn.x) + vec2(1e-5, 0.0)); vec2 p = top ? P.xz : vec2(dot(P.xz, t), P.y / max(0.35, sqrt(max(0.0, 1.0 - nn.y * nn.y)))); vec2 pw = fwidth(p);
         float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = (mx - mn) / max(mx, 1e-3); int L = -1; float k = 0.85;
         if (top || nn.y > 0.35) { if (c.g > c.r * 1.25 && c.g > c.b) { L = nn.y > 0.8 && c.g > c.b * 1.5 ? ${SF.grass} : ${SF.seam}; k = 0.6; } else if (nn.y > 0.8 && sat < 0.45 && mx > 0.03) { L = mx > 0.35 ? ${SF.concrete} : ${SF.membrane}; k = 0.6; } else if (nn.y <= 0.8 && mx > 0.015) { L = sat < 0.6 ? ${SF.shingle} : ${SF.seam}; k = 0.7; } }
-        else if (c.r > c.g * 1.45 && c.g < c.b * 2.6 && c.r > 0.05 && c.r < 0.5 && c.g > 0.018) L = c.r > c.g * 2.6 ? ${SF.brickOrange} : ${SF.brickDark};
+        else if (c.r > c.g * 1.45 && c.g < c.b * 2.6 && c.r > 0.05 && c.r < 0.5 && c.g > 0.018 && (c.r > c.g * 2.6 || (c.r > 0.13 && c.g < c.b * 2.0))) L = c.r > c.g * 2.6 ? ${SF.brickOrange} : ${SF.brickDark};
+        ${house ? `else if (sat < 0.35 && mx > 0.35) { if (mx < 0.82) { L = ${SF.siding}; k = 0.85; } }` : ''}
         else if (sat < 0.62 && c.r >= c.g * 0.98 && mx > 0.1) { L = sat > 0.2 && mx < 0.75 ? ${SF.stone} : ${SF.concrete}; k = sat > 0.2 ? 0.6 : 0.5; }
         else if (sat < 0.4 && mx > 0.08) { L = ${SF.stucco}; k = 0.5; }
         if (L >= 0) { vec4 T = cyTab[L]; vec2 q = p / T.w; vec3 s = min(texture(cyCol, vec3(q, float(L))).rgb / T.rgb, vec3(2.2)), n = texture(cyNr, vec3(q, float(L))).rgb; s = mix(vec3(dot(s, vec3(0.3333))), s, 0.5);
           c *= mix(vec3(1.0), s, k); vec2 b = (n.rg * 2.0 - 1.0) * k; kN = top ? vec3(b.x, 0.0, b.y) : vec3(t.x * b.x, b.y, t.y * b.x); kR = 0.62 + 0.36 * n.b; }
         c *= mix(1.0, 0.74, smoothstep(0.25, 0.75, mx)); // (weathered: clean paint blew out in the sun)
-        float side = 1.0 - smoothstep(0.35, 0.75, abs(nn.y)), st = texture2D(lmMac, vec2(p.x * 0.083, p.y * 0.011)).g - 0.5, bl = texture2D(lmMac, vLmW.xz * 0.004).r - 0.5, b2 = texture2D(lmMac, p * 0.041).g - 0.5;
+        float side = 1.0 - smoothstep(0.35, 0.75, abs(nn.y)), st = texture2D(lmMac, vec2(p.x * 0.083, p.y * 0.011)).g - 0.5, bl = texture2D(lmMac, vLmW.xz * 0.005).r - 0.5, b2 = texture2D(lmMac, p * 0.041).g - 0.5;
         c *= 1.0 + (st * 0.22 + bl * 0.14 + b2 * 0.12) * side + (bl * 0.14 + b2 * 0.24) * (1.0 - side);
-        float up = smoothstep(0.55, 0.9, nn.y); c *= 1.0 - 0.25 * lmWet * up * (1.0 - lmSnow); c = mix(c, vec3(0.9, 0.93, 0.98), lmSnow * up); kR = mix(kR, 0.3, lmWet * up * (1.0 - lmSnow)); diffuseColor.rgb = c; }`)
+        float up = smoothstep(0.55, 0.9, nn.y); c *= 1.0 - 0.25 * lmWet * up * (1.0 - lmSnow); c = mix(c, vec3(0.7, 0.735, 0.79), lmSnow * up); kR = mix(kR, 0.3, lmWet * up * (1.0 - lmSnow)); diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(kR, 0.05, 1.0);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(kN, 0.0)).xyz);');
   };
-  m.customProgramCacheKey = () => 'lmSkin1';
+  m.customProgramCacheKey = () => house ? 'lmSkin3h' : 'lmSkin3';
   return m;
 }
 // Glass (and lit windows: lit = true, which glow at night, each its own shade): the sky caught unevenly, darker low down
@@ -35,14 +36,14 @@ export function skinGlass(m, WX, lit) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, CY, { lmMac: WX.macro, lmSnow: WX.snow, lmWet: WX.wet }); VERT(sh);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}`).replace('#include <color_fragment>', `#include <color_fragment>
-      float kLit; { vec3 nn = lmN(), P = vec3(vLmW.x - cyOrg.x, vLmW.y, vLmW.z - cyOrg.y); vec2 t = abs(nn.y) > 0.8 ? vec2(1.0, 0.0) : normalize(vec2(-nn.z, nn.x) + vec2(1e-5, 0.0)); vec2 p = vec2(dot(P.xz, t), abs(nn.y) > 0.8 ? P.z : P.y);
+      float kLit; { vec3 nn = lmN(), P = vLmW; vec2 t = abs(nn.y) > 0.8 ? vec2(1.0, 0.0) : normalize(vec2(-nn.z, nn.x) + vec2(1e-5, 0.0)); vec2 p = vec2(dot(P.xz, t), abs(nn.y) > 0.8 ? P.z : P.y);
         vec3 a = texture2D(lmMac, p * 0.031).rgb - 0.5, b = texture2D(lmMac, p * 0.11 + 0.37).rgb - 0.5; diffuseColor.rgb *= ${lit ? '0.8 + 0.5 * a.g' : '0.62 + 0.9 * a.r + 0.3 * b.g'}; kLit = clamp(0.62 + 1.5 * a.b + 0.5 * b.r, 0.18, 1.25);
         vec2 w = (a.rg * 0.05 + b.rg * 0.025); kN = vec3(t.x * w.x, w.y, t.y * w.x); kR = 0.07; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kR;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(kN, 0.0)).xyz);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= kLit * mix(vec3(1.0, 0.86, 0.7), vec3(0.85, 0.95, 1.1), step(1.0, kLit));');
   };
-  m.customProgramCacheKey = () => (lit ? 'lmLit2' : 'lmGlass2');
+  m.customProgramCacheKey = () => (lit ? 'lmLit3' : 'lmGlass3');
   return m;
 }
 // ---------- window frames: the models' windows are bare panes. For each upright pane in a model's near level this
