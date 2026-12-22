@@ -4,6 +4,7 @@
 // pose is mirrored: the passenger side) and s[22] = progress 0..1. main.js starts them and feeds the result into
 // animateCharacter; remote players are posed from the same two numbers (remoteAct).
 import { setProp } from './character.js';
+import { PLAY_CODES } from './people/play.js';
 
 // codes are sent over the network: only ever append
 const LIST = ['', 'carOpen', 'carIn', 'carShut', 'carOut', 'shutStand', 'door', 'give', 'take', 'eat', 'pool', 'darts', 'table', 'slots', 'sit', 'stool',
@@ -27,7 +28,11 @@ LIST.push('carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'dodgeL', '
 LIST.push('bowl', 'dartThrow', 'cueAim', 'cueStand', 'batUp', 'batSwing'); // the sports played in the room (minigames/stage.js)
 // the arcade, mini golf and axe throwing (src/activities/stage.js drives k by hand: pose())
 LIST.push('putt', 'skee', 'hoop', 'axethrow', 'mallet', 'joystick', 'claw');
+<<<<<<< HEAD
 LIST.push('carYank', 'yanked'); // pulling a driver out, and being pulled out (src/jack.js); old games show neither
+=======
+LIST.push(...PLAY_CODES); // at a game, a bar or a table (people/play.js)
+>>>>>>> v1/casinoanim
 const STATE = new Set(STATES);
 export const isState = (n) => STATE.has(n);
 const CODE = new Map(LIST.map((n, i) => [n, i]));
