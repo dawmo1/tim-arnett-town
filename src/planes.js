@@ -5,6 +5,7 @@
 // Flying is free: no stars just for taking off. The Arsenal's fighter jet (T.jet, military.js) flies on the same code
 // with its own numbers: T.ab afterburner thrust (hold W at full throttle), T.pitchR, T.rollMax, retractable gear (v.gear
 // 1 down / 0 up: it can't come up on the ground, and touching down with it up is a belly-in crash).
+import { STORY } from './story/mode.js';
 import * as THREE from 'three';
 import * as W from './world.js';
 import { gltf } from './assets.js';
@@ -227,7 +228,7 @@ const RAMP = [['plane', 0xf4f4f4, 5660, 8890, Math.PI, 1], ['plane', 0xe8e2d0, 5
 const inToday = (i, k) => { const s = Math.sin(Math.floor(Date.now() / 2280e3) * 12.9898 + i * 78.233) * 43758.5453; return s - Math.floor(s) < k; };
 let spots = null;
 function makeSpots() {
-  const rw = runwayList(), mli = rw.some(atMLI), list = mli ? rw : [MLI, ...rw];
+  const rw = runwayList(), mli = !STORY && rw.some(atMLI), list = mli ? rw : [MLI, ...rw];
   const out = mli ? RAMP.map(([kind, color, x, z, h, k], i) => ({ id: `plane_q_${i}`, kind, color, x, z, h, i, k })) : [];
   list.forEach((r, ri) => {
     if (mli && atMLI(r)) return;
