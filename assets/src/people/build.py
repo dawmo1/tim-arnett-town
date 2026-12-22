@@ -30,7 +30,7 @@ def build_skin():
     foot = (W0[VI][:, BI['footL']] + W0[VI][:, BI['footR']]) > .6  # (always inside a shoe)
     t = TRI[~foot[TRI].all(1)]
     at = np.concatenate([N[VI], W0[VI] * .5], 1)
-    lods = simplify([(Z, at[:, :3], [.35, .35, .35], t, [6400, 2000, 520], {})])[0]
+    lods = simplify([(Z, at[:, :3], [.35, .35, .35], t, [6400, 2000, 430], {})])[0]
     use = order(lods); new = np.full(len(VI), -1); new[use] = np.arange(len(use)); lods = [new[l] for l in lods]
     v = VI[use]; bi, bw = topw(W0[v]); P0 = X0[v]; k1 = int(max(l.max() for l in lods[1:])) + 1; cut = lambda a: OUT.cut(a, k1 * (np.asarray(a).size // len(v)))
     h = dict(at1=k1, p=cut(Q(P0)), uv=cut(uv16(UVN[use])), slot=cut((~isHead[use]).astype('u1')), bi=cut(bi), bw=cut(bw), weld=cut(weld(P0).astype('u2')))

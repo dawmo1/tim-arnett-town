@@ -102,7 +102,9 @@ def face_layer(f, skin, brow, browk=1.0, stub=0.0, lips=.6, liner=.3, freck=0.0,
         for c, t in ((.545, -.35), (.560, 0), (.576, .4)): a = a + .8 * ln(V_ - c - t * (ax - .11) - w * .5, .0028) * smooth(ax, .112, .125) * smooth(-ax, -.165, -.135)
         a = a + 1.3 * ln(ax - .034 - .42 * np.clip(V_ - .655, 0, 1) - w, .005) * smooth(V_, .655, .69) * smooth(-V_, -.80, -.75) + .7 * ln(V_ - .598 - .5 * (ax - .065)**2 * 20, .004) * np.exp(-((ax - .065) / .035)**4); L *= 1 - old * .34 * np.clip(a, -.3, 1)
     # lips
-    lip = smooth(red, .08, .2) * (ax < .085) * (V_ > .69) * (V_ < .825); lip = blur(lip, 1.6)
+    lip = smooth(red, .08, .2) * (ax < .085) * (V_ > .69) * (V_ < .825)
+    if 'dark' in skin and 'female' not in skin: lip = np.maximum(lip, .45 * smooth(-np.hypot(ax / .058, (V_ - .748) / .027), -1.1, -.7))  # (that photo's lips are no redder than the skin)
+    lip = blur(lip, 1.6)
     M = np.maximum(M, .5 + .5 * lip * (.35 + .65 * lips)); L = L * (1 - lip) + lip * np.clip(L, .5, .92) * (.76 - .04 * lips); L = L * (1 - .10 * smooth(-np.abs(V_ - .70), -.03, -.01) * (ax < .06))
     # brows from MakeHuman's brow cards, dropped onto the skin
     B = np.zeros((S, S)); pr = Proxy(DATA + f'eyebrows/{brow}/{brow}.mhpxy'); bt = load([p for p in __import__('glob').glob(pr.dir + '*.png')][0]); V = pr.fit(C)
