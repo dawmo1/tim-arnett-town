@@ -3,7 +3,8 @@
 // on greys, gravel and seamed metal on roofs, along each wall whichever way it's turned. Glass catches
 // the sky unevenly, and windowTrim puts frames, sills and blinds on every pane.
 import * as THREE from 'three';
-import { CY, SF, CITY_GLSL } from './surfaces.js';
+import { CITY_SURF } from './surf-table.js';
+import { CY, SF, CITY_GLSL, ROOM_GLSL, liteMaterial } from './surfaces.js';
 
 const VERT = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 cyOrg; varying vec3 vLmW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLmW = mat3(modelMatrix) * position + (modelMatrix[3].xyz - vec3(cyOrg.x, 0.0, cyOrg.y)); // (from the city\'s moving origin: out in Geneseo a world position is only good to 4 mm, which made the walls speckle)'); };
 const HEAD = `${CITY_GLSL} uniform sampler2D lmMac; uniform vec2 cyOrg; uniform float lmSnow, lmWet; varying vec3 vLmW; vec3 kN = vec3(0.0); float kR = 0.85;
@@ -46,6 +47,56 @@ export function skinGlass(m, WX, lit) {
   };
   m.customProgramCacheKey = () => (lit ? 'lmLit3' : 'lmGlass4');
   return m;
+}
+// ---------- brick rows built piece by piece (Geneseo's State Street: assets/src/regions/geneseo/state-street.mjs) ----------
+// Nothing is guessed from the colour here: a vertex's alpha is its surface (surf-table.js index, 255 = paint), its colour
+// the wall's mean colour (stored as the square root, so dark paint keeps its steps).
+const NOTINT = [SF.brick, SF.brickOld, SF.brickDark, SF.brickTan, SF.brickOrange, SF.stone, SF.rubble];
+const ALPHA = `#ifdef USE_COLOR_ALPHA
+#define LM_A vColor.a
+#else
+#define LM_A 1.0
+#endif`; // (the shader warm-up draws these on boxes without an alpha too)
+export function skinRow(m, WX) {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, CY, { lmMac: WX.macro, lmSnow: WX.snow, lmWet: WX.wet }); VERT(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}\n${ALPHA}`).replace('#include <color_fragment>', `
+      { vec3 nn = lmN(), P = vLmW, c = vColor.rgb * vColor.rgb; bool top = abs(nn.y) > 0.75; vec2 t = top ? vec2(1.0, 0.0) : normalize(vec2(-nn.z, nn.x) + vec2(1e-5, 0.0)); vec2 p = top ? P.xz : vec2(dot(P.xz, t), P.y / max(0.35, sqrt(max(0.0, 1.0 - nn.y * nn.y)))); kR = 0.55;
+        int L = int(LM_A * 255.0 + 0.5);
+        if (L < ${CITY_SURF.length}) { vec4 T = cyTab[L]; vec2 q = p / T.w, qx = dFdx(q), qy = dFdy(q); vec3 s = min(textureGrad(cyCol, vec3(q, float(L)), qx, qy).rgb / T.rgb, vec3(2.4)); vec3 n = cyBump(vec3(q, float(L)), qx, qy).rgb; bool own = L <= ${Math.max(...NOTINT)};
+          c *= mix(vec3(dot(s, vec3(0.3333))), s, own ? 0.75 : 0.25); vec2 b = (n.rg * 2.0 - 1.0) * (own ? 1.3 : 0.6); kN = top ? vec3(b.x, 0.0, b.y) : vec3(t.x * b.x, b.y, t.y * b.x); kR = 0.62 + 0.36 * n.b; }
+        float side = 1.0 - smoothstep(0.35, 0.75, abs(nn.y)), st = texture2D(lmMac, vec2(p.x * 0.083, p.y * 0.011)).g - 0.5, bl = texture2D(lmMac, p * 0.043).r - 0.5;
+        c *= (1.0 + (st * 0.26 + bl * 0.2) * side + bl * 0.2 * (1.0 - side)) * 0.94;
+        float up = smoothstep(0.55, 0.9, nn.y); c *= 1.0 - 0.25 * lmWet * up * (1.0 - lmSnow); c = mix(c, vec3(0.5, 0.53, 0.58), lmSnow * up); kR = mix(kR, 0.3, lmWet * up * (1.0 - lmSnow)); diffuseColor.rgb = c; }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(kR, 0.05, 1.0);')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(kN, 0.0)).xyz);');
+  };
+  m.customProgramCacheKey = () => 'lmRow1';
+  return liteMaterial(m);
+}
+// Panes with a room behind them (surfaces.js cyRoom). uv = metres along the room and over its floor, colour = [seed, width of
+// the room / 25 m, 1 a shop / 0 a room upstairs, the pane's top / 5 m upstairs]. Blinds and curtains upstairs, lit rooms at night.
+export function skinShop(m, WX) {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, CY, { lmMac: WX.macro, lmSnow: WX.snow, lmWet: WX.wet }); VERT(sh);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRm = uv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}\n${ALPHA}\n${ROOM_GLSL}\nvarying vec2 vRm; vec3 kEm = vec3(0.0);`).replace('#include <color_fragment>', `
+      { vec3 nn = lmN(); vec3 T = normalize(vec3(nn.z, 0.0, -nn.x) + vec3(1e-5, 0.0, 0.0)), V = -(vec4(vViewPosition, 0.0) * viewMatrix).xyz; vec2 p = vRm; float h = vColor.r, shop = step(0.5, vColor.b), w = max(vColor.g * 25.0, 1.0);
+        vec4 rm = vec4(0.27, 0.24, 0.2, 4.0); vec3 vt = normalize(vec3(dot(V, T), V.y, max(-dot(V, nn), 0.02)));
+        if (cyFine > 0.5) rm = shop > 0.5 ? cyRoom(vec3(p.x, p.y, 0.0), vt, vec3(w, 3.7, 6.0), h, true) : cyRoom(vec3(p.x, p.y, 0.0), vt, vec3(w, 2.9, 4.0), h, false);
+        else if (shop > 0.5) rm.rgb *= 0.6 + 0.8 * cyH(floor(vec2(p.x * 1.7, p.y * 2.3)) + floor(h * 91.0));
+        float hc = cyH(vec2(h * 91.7, 3.1)), cu = 0.0; vec3 cc = mix(vec3(0.62, 0.57, 0.46), vec3(0.5, 0.52, 0.52), step(0.6, fract(hc * 5.0)));
+        if (shop < 0.5) { float tp = LM_A * 5.0 - p.y; cu = hc < 0.55 ? smoothstep(0.02, -0.02, tp - (0.25 + 1.3 * fract(hc * 41.0))) : 0.0; cc *= 0.92 + 0.08 * sin(p.y * 60.0); }
+        float lit = shop > 0.5 ? step(cyH(vec2(h * 53.0, 7.0)), 0.8 - 0.35 * cyLate) : step(fract(hc * 17.0), 0.5 - 0.35 * cyLate);
+        vec3 warm = shop > 0.5 ? vec3(1.3, 1.08, 0.78) : mix(vec3(1.35, 0.95, 0.52), vec3(1.1, 1.08, 0.95), step(0.7, fract(hc * 37.0)));
+        vec3 a = texture2D(lmMac, p * 0.031 + h).rgb - 0.5, b = texture2D(lmMac, p * 0.11 + 0.37).rgb - 0.5; vec2 k = a.rg * 0.03 + b.rg * 0.012; kN = T * k.x + vec3(0.0, k.y, 0.0); kR = 0.06;
+        diffuseColor.rgb = mix(rm.rgb * 0.09, cc * 0.5, cu); kEm = mix(mix(rm.rgb * (shop > 0.5 ? 0.2 : 0.07), cc * 0.03, cu), mix(rm.rgb, cc * 0.7, cu) * warm * lit * (shop > 0.5 ? 1.0 : 0.8) + 0.006, cyNight); }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kR;')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(kN, 0.0)).xyz);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = kEm;');
+  };
+  m.customProgramCacheKey = () => 'lmShop1';
+  return liteMaterial(m);
 }
 // ---------- window frames: the models' windows are bare panes. For each upright pane in a model's near level this
 // makes a sash or a shop front's bars, a sill, and here and there a blind, as one mesh (landmarks.js adds it while

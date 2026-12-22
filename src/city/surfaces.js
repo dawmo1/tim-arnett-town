@@ -66,10 +66,7 @@ const NEUTRAL = new Set(['siding', 'stucco', 'block', 'metal', 'shingle', 'membr
 export const at = (surf, style = 0, seed = 0, trim = 0, bay = 1, storey = 1, floors = 255, bays = 255, own = NEUTRAL.has(SF[surf])) => [SF[surf] ?? 31, style, Math.floor(seed * 255), trim + (own ? 16 : 0), bay, storey, floors, bays];
 const cols = TRIMS.map((h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)})`; }).join(', ');
 
-const HEAD = `${CITY_GLSL}
-  flat varying vec4 vFac, vWin; varying vec2 vBay; varying vec3 vFp;
-  const vec3 TRIM[16] = vec3[16](${cols});
-  vec3 fEm = vec3(0.0), fN = vec3(0.0), fDiff = vec3(0.0); float fRough = 0.9, fMet = 0.0, fGlass = 0.0;
+export const ROOM_GLSL = `
   // a room behind the glass, looked at along rd (z into the building) from ro: sizes s; returns its colour, .w = how deep
   vec4 cyRoom(vec3 ro, vec3 rd, vec3 s, float h, bool shop) {
     rd = mix(rd, vec3(1e-3), vec3(lessThan(abs(rd), vec3(1e-3)))); ro.xy = clamp(ro.xy, vec2(0.002), s.xy - 0.002); vec3 k = (step(vec3(0.0), rd) * s - ro) / rd; k.z = s.z / max(rd.z, 0.02); float t = min(k.x, min(k.y, k.z)); vec3 q = ro + rd * t; vec3 c;
@@ -87,6 +84,11 @@ const HEAD = `${CITY_GLSL}
         if (abs(w.x - s.x * (0.3 + 0.4 * fract(h * 17.0))) < 0.45 && abs(w.y - 1.65) < 0.32) c = vec3(0.3, 0.22, 0.15) + 0.5 * vec3(fract(h * 31.0), fract(h * 47.0), fract(h * 63.0)) * step(0.08, 0.32 - abs(w.y - 1.65));
         if (w.y < 0.85 && fract(w.x * 0.31 + h) < 0.55) c = mix(vec3(0.2, 0.12, 0.07), vec3(0.16, 0.2, 0.26), step(2.0, a)); } }
     c *= (0.45 + 0.55 * exp(-0.22 * q.z)) * (0.7 + 0.3 * smoothstep(0.0, 0.5, min(q.y, s.y - q.y))); return vec4(c, q.z); }`;
+const HEAD = `${CITY_GLSL}
+  flat varying vec4 vFac, vWin; varying vec2 vBay; varying vec3 vFp;
+  const vec3 TRIM[16] = vec3[16](${cols});
+  vec3 fEm = vec3(0.0), fN = vec3(0.0), fDiff = vec3(0.0); float fRough = 0.9, fMet = 0.0, fGlass = 0.0;
+${ROOM_GLSL}`;
 
 const FRAG = `{
   float lay = vFac.x, seed = vFac.z, fw = vFac.w, eave = step(127.5, fw), cR = step(63.5, fw -= 128.0 * eave), cL = step(31.5, fw -= 64.0 * cR), own = step(15.5, fw -= 32.0 * cL), ti = fw - 16.0 * own; int style = int(vFac.y + 0.5), li = int(min(lay, ${N - 1}.0) + 0.5);
