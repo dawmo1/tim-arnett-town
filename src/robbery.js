@@ -20,7 +20,7 @@
 // Rob with a friend: another player standing in the store while you hold it up is your lookout. With them by the door the
 // bar fills faster and the take is a quarter bigger, split down the middle (the holder's game pays the lookout's half with
 // a robSplit event, which the lookout's game only takes after the robLook that started it, from a player close by).
-// Every place cools down after a hit, per player, in this browser (localStorage `tat-robcd`, so a reload doesn't reset it).
+// Every place cools down after a hit, for everyone online (net.js robcd) and in this browser (localStorage `tat-robcd`).
 import * as THREE from 'three';
 import * as W from './world.js';
 import * as fx from './fx.js';
@@ -43,8 +43,15 @@ const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 const CDK = 'tat-robcd';
 function cdMap() { try { return JSON.parse(localStorage.getItem(CDK) || '{}') || {}; } catch { return {}; } }
 export const placeKey = (x, z, k = '') => `${k}${Math.round(x)},${Math.round(z)}`;
-export function cdLeft(key) { return Math.max(0, ((cdMap()[key] || 0) - Date.now()) / 1000); }
+// Shared with everyone online (net.js robcd: a store one player hit is shut for the others too), except the lookout's
+// own split guard ('l...'), which is about that one player. srvCd holds the shared ends in server ms.
+let srvCd = {}, srvBy = {};
+export function setSharedCd(all) { srvCd = {}; srvBy = {}; for (const k in all || {}) if (Number.isFinite(all[k]?.e)) { srvCd[k] = all[k].e; srvBy[k] = all[k].u; } }
+const byOther = (key) => sharedLeft(key) > 0 && !!srvBy[key] && srvBy[key] !== ctx.uid();
+const sharedLeft = (key) => (srvCd[key] && ctx?.srvNow ? Math.max(0, (srvCd[key] - ctx.srvNow()) / 1000) : 0);
+export function cdLeft(key) { return Math.max(0, ((cdMap()[key] || 0) - Date.now()) / 1000, sharedLeft(key)); }
 export function setCd(key, secs) {
+  if (key[0] !== 'l' && !(sharedLeft(key) > 0)) { ctx?.shareCd?.(key, secs); if (ctx?.srvNow) srvCd[key] = ctx.srvNow() + secs * 1000; }
   const m = cdMap(), now = Date.now();
   for (const k in m) if (!(m[k] > now)) delete m[k];
   m[key] = now + secs * 1000;
@@ -170,6 +177,19 @@ function enteredRoom(R) {
   if (st && robbable(R)) { const left = cdLeft(placeKey(st.x, st.z)); if (left > st.cooldown) st.cooldown = left; }
   if (!R.dressed) dress(R);
 }
+// another player cleaned it out while we're standing in here: the till, the safe and the cases go for us as well
+let syncT = 0;
+function roomSync(R, dt) {
+  if ((syncT -= dt) > 0) return;
+  syncT = 0.5;
+  const st = R.store, H = hu(R), till = placeKey(st.x, st.z);
+  if (byOther(till) && !(st.cooldown > 0)) {
+    st.cooldown = sharedLeft(till);
+    if (H.phase === 1 || H.act === 'till') { H.phase = 2; H.act = ''; H.tillT = 0; R.held = false; R.eRob = false; R.clerkPose = null; st.progress = 0; ctx.help('Somebody else just emptied the till', 3); }
+  }
+  if (R.safe && !R.safe.open && byOther(R.safe.key)) { R.safe.open = true; R.safe.lock = 0; R.safe.door.rotation.y = -1.4; if (dial?.R === R) { closeDial(); ctx.help('Somebody else got the safe open first', 3); } }
+  if (R.cases && byOther(placeKey(st.x, st.z, 'c'))) for (const k of R.cases) if (!k.taken) { k.broken = k.taken = true; k.glass.visible = false; k.items.visible = false; }
+}
 
 // the silent alarm (quiet: you walked out and the clerk dialled): stars through wanted.js, then what the police know
 function alarm(R, quiet = false) {
@@ -228,6 +248,7 @@ export function update(dt, R) {
   tickLookout();
   if (!robbable(R)) return lookPrompt();
   const st = R.store, c = R.clerk, me = ctx.me(), H = hu(R), sub = subOf(R);
+  roomSync(R, dt);
   if (dial && dial.R === R) { tickDial(dt); if (dial) return out; }
   if (R.safe?.lock > 0) { R.safe.lock -= dt; if (R.safe.lock <= 0) openSafe(R, 'lock'); }
   // a dead clerk: the till's yours to empty (E at the counter)
@@ -309,7 +330,7 @@ export function use() {
   if (!R || me.dead || !R.dressed) return false;
   const H = R.hu;
   if (R.safe && !R.safe.open && Math.hypot(R.safe.x - me.x, R.safe.z - me.z) < 1.6) {
-    if (R.safe.lock > 0) { ctx.flash(`The time lock opens in ${Math.ceil(R.safe.lock)} s`); return true; }
+    if (R.safe.lock > 0) { ctx.help(`The time lock opens in ${Math.ceil(R.safe.lock)} s`); return true; }
     openDial(R); return true;
   }
   for (const k of R.cases || []) if (k.broken && !k.taken && Math.hypot(k.x - me.x, k.z - me.z) < 1.7) { takeCase(R, k); return true; }
@@ -401,7 +422,7 @@ function smash(R, k) {
   if (k.broken) return;
   k.broken = true; k.glass.visible = false;
   fx.soundGlass(0, 0.9); fx.sparks(k.x, k.y + 0.1, k.z, 6);
-  if (subOf(R) === 'jewel') setCd(placeKey(R.store.x, R.store.z, 'c'), 1800);
+  setCd(placeKey(R.store.x, R.store.z, 'c'), 1800);
   if (!hu(R).alarm) alarm(R);
 }
 function takeCase(R, k) {

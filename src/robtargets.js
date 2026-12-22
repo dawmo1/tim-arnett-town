@@ -10,7 +10,7 @@
 //    in Moline (the real Kay Jewelers is inside the mall) and Prime Time Pawn & Loan on Brady Street, Davenport (the real
 //    Premier Jewelry & Loan's building). robbery.js fits their cases and the pawn shop's safe. Liquor stores are the OSM
 //    `alcohol` points among the corner stores (economy.js names them, robbery.js sets their till).
-// Every target cools down per player (robbery.js setCd: localStorage, kept over a reload).
+// Every target cools down for everyone online (robbery.js setCd: shared through net.js robcd, plus localStorage).
 import * as THREE from 'three';
 import * as W from './world.js';
 import * as fx from './fx.js';
@@ -75,6 +75,7 @@ function tickAtms(dt, me) {
     tickAtms.t = 2;
     for (const a of atms) { const off = atmOff(a); if (off !== !!a.gone) { a.gone = off; if (!off && a.m) a.m.visible = true; } }
   }
+  if (drill && atmOff(drill.a)) { drill.a.gone = true; drill = null; ctx.flash('Somebody else just emptied this ATM'); } // (cool-downs are shared)
   if (drill) {
     const a = drill.a;
     if (me.dead || me.veh || Math.hypot(a.fx - me.x, a.fz - me.z) > 2.4) { drill = null; ctx.flash('You stopped drilling'); }
@@ -200,6 +201,7 @@ function tickTruck(dt, me) {
   if (!ctx.vehicles().includes(v)) { dropTruck(false); nextTruck = now() + 180; return; }
   const d = Math.hypot(v.x - px, v.z - pz);
   if (d > 1400 && truck.st !== 'open') { dropTruck(true); nextTruck = now() + 240; return; } // (left behind: another one later)
+  if (truck.st === 'drive' && cdLeft('truck') > 0) { dropTruck(false); return; } // (another player just hit it: everyone's waits)
   if (truck.st === 'drive') {
     if (v.ag && truck.goal && Math.hypot(v.x - truck.goal.x, v.z - truck.goal.z) < 70) { // at the bank: on to the next
       const to = banks().filter((b) => b !== truck.goal && Math.hypot(b.x - v.x, b.z - v.z) > BANK_MIN && Math.hypot(b.x - v.x, b.z - v.z) < BANK_MAX);

@@ -429,6 +429,27 @@ export function watchMarket(cb) {
   if (!net.online || !roomRef) return;
   M.onValue(M.child(roomRef, 'mkt'), (s) => { mktOk = true; mktLast = s.val() || {}; cb(mktLast); }, () => { mktOk = false; cb(null); });
 }
+// Shared robbery cool-downs (Dain, 2026-12-21: "have robbery cooldowns shared"): rooms/WORLD/robcd/{place} = { e: until
+// (server ms), t: now, u: who }. A place one player robbed is shut for everyone until e. The rules only let a write in
+// when the old entry has run out (nobody can keep a store shut for good or reopen it early) and keep e within 2 h.
+// cb(all) on every change; refused (rules not published) = cb(null), each game keeps its own browser cool-downs.
+export let robCdOk = null;
+let robCdAll = {};
+export function watchRobCd(cb) {
+  if (!net.online || !roomRef) return;
+  M.onValue(M.child(roomRef, 'robcd'), (s) => { robCdOk = true; robCdAll = s.val() || {}; cb(robCdAll); }, () => { robCdOk = false; cb(null); });
+  setInterval(() => { // tidy: anyone may delete an entry that's run out (a few at a time)
+    if (!robCdOk || !net.connected) return;
+    const t = net.now(), u = {}; let n = 0;
+    for (const k in robCdAll) if (!(robCdAll[k]?.e > t - 60000) && n++ < 8) u['robcd/' + k] = null;
+    if (n) M.update(roomRef, u).catch(() => {});
+  }, 90000 + Math.random() * 30000);
+}
+export function shareRobCd(key, secs) {
+  if (!net.online || !roomRef || robCdOk === false || !net.uid || !/^[a-z0-9,-]{1,40}$/i.test(key)) return;
+  const e = Math.round(net.now() + Math.min(7000, secs) * 1000);
+  M.set(M.child(roomRef, 'robcd/' + key), { e, t: M.serverTimestamp(), u: net.uid }).catch(() => {});
+}
 // The market's day seed (review ECO-10, market.js setSeeds): rooms/WORLD/mktSeed/{UTC day number} = a random whole
 // number, written once by the first game that sees the day without one (the rules: only today's key, never changed).
 // cb(the last 40 days' seeds) on every change; refused (rules not published) = nothing, the market keeps its old hashes.

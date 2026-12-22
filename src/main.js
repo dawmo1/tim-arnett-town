@@ -73,7 +73,7 @@ import * as vfx from './vehfx.js';
 import { spec as hspec } from './handling.js';
 import * as ui from './ui.js';
 import { accountSince } from './net.js';
-import { net, setIdle, sendReport, watchMktSeed, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent as netSendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules, presence, stampBk, probeP2, saveLag, releaseVeh, claimSeat, unclaimSeat } from './net.js';
+import { net, setIdle, sendReport, watchMktSeed, watchRobCd, shareRobCd, account, accountsOn, connect, joinWorld, startPlaying, sendState, ensurePresence, watchCops, setVehicle, removeVehicle, setCops, sendEvent as netSendEvent, sendChat, sendNotice, watchCrewChat, sendCrewChat, hostUid, setLook as netSetLook, setName as netSetName, setArea, loadProfile, saveProfile, SAVE_V, setInterest, writeFast, dropFast, writeVehFast, dropVehFast, listening, watchMarket, bumpMarket, roomDb, probeRules, presence, stampBk, probeP2, saveLag, releaseVeh, claimSeat, unclaimSeat } from './net.js';
 import { cellsAround, cellOf, cellsTouch, stickyCell, playerDelta, vehDelta, vehPredict, LEAD as NET_LEAD } from './netsync.js';
 import * as amb from './ambnet.js';
 import { clamp, angDiff, rayOBB, fmtDist } from './util.js';
@@ -1049,6 +1049,7 @@ const connecting = connect().then(async (ok) => {
   try { await joinWorld(me.name, me.look); }
   catch (e) { console.error(e); net.online = false; netStatus.textContent = "Couldn't join the online world: solo mode. (" + (e.code || e.message) + ')'; await joinWorld(me.name, me.look); }
   watchMarket((m) => market.setShared(m)); // one stock market for everyone (src/market.js; null: the rules refuse it, local market)
+  if (!STORY) watchRobCd((all) => rob.setSharedCd(all)); // robbery cool-downs shared by everyone online (robbery.js)
   watchMktSeed((m) => market.setSeeds(m)); // the day seed mixed into company news and bond defaults (review ECO-10)
   initNameField();
   refreshOnline();
@@ -6282,7 +6283,7 @@ biz.initBiz({ scene, me: () => me, openShop, closeShop, enterRoom: (st) => enter
 // (robtargets.js), hot goods and the fences (robloot.js)
 if (!STORY) {
   const others = () => [...remotes].filter(([u]) => net.players[u]).map(([uid, r]) => ({ uid, name: r.name, x: r.x, y: r.y, z: r.z, dead: !!r.dead }));
-  rob.initRobbery({ me: () => me, uid: () => net.uid, room: () => interior.room, aiming: () => aiming, camYaw: () => camYaw, turnTo: (a) => { camYaw += angDiff(camYaw, a); },
+  rob.initRobbery({ me: () => me, uid: () => net.uid, srvNow: () => net.now(), shareCd: (k, secs) => { if (!STORY) shareRobCd(k, secs); }, room: () => interior.room, aiming: () => aiming, camYaw: () => camYaw, turnTo: (a) => { camYaw += angDiff(camYaw, a); },
     gunOut: () => WEAPONS[me.weapon].kind === 'gun' && !me.dead && !minigames.isOpen() && !phone.isOpen() && !shopOpen, canBuy: () => canBuyAtCounter(),
     nearExit: () => interior.nearExit(me.x, me.z), nearCounter: () => interior.nearCounter(me.x, me.z), held: (k) => keys.has(k) && !paused && !shopOpen,
     masked: () => !!me.look?.[18], others, send: (t, d) => sendEvent(t, d), addCash: (n, why) => addCash(n, why), feed: (t) => ui.addFeed(t),

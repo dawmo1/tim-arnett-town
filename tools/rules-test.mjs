@@ -1046,6 +1046,28 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     const kept = await rest('GET', E + '/st/cmj3k9a2b01');
     console.log((kept.body && kept.body.tk === 'BUCK' ? 'ok  ' : (bad++, 'HOLE')) + ' econ survives (still there before the refresh below)');
   }
+  console.log('--- shared robbery cool-downs (robcd)');
+  {
+    const S = 'rooms/WORLD/robcd/', K = S + 'c120,-340', N = Date.now(), ok = (u, ms = 900000) => ({ e: Date.now() + ms, t: TS, u });
+    await rest('PUT', 'bans/banned1', { u: N + 3600000, r: 'x', n: 'B', b: 'adm1', t: N });
+    await t('robcd: read signed in', 'ALLOW', 'GET', 'rooms/WORLD/robcd');
+    await t('robcd: read signed out', 'DENY', 'GET', 'rooms/WORLD/robcd', undefined, '');
+    await t('robcd: a banned player', 'DENY', 'PUT', K, ok('banned1'), 'banned1');
+    await t('robcd: in someone else\'s name', 'DENY', 'PUT', K, ok('bob'), 'alice');
+    await t('robcd: shut for a day', 'DENY', 'PUT', K, ok('alice', 86400000), 'alice');
+    await t('robcd: already over', 'DENY', 'PUT', K, ok('alice', -60000), 'alice');
+    await t('robcd: a made-up time', 'DENY', 'PUT', K, { ...ok('alice'), t: 5 }, 'alice');
+    await t('robcd: an extra field', 'DENY', 'PUT', K, { ...ok('alice'), z: 1 }, 'alice');
+    await t('robcd: a store just robbed', 'ALLOW', 'PUT', K, ok('alice'), 'alice');
+    await t('robcd: someone else extends it', 'DENY', 'PUT', K, ok('bob'), 'bob');
+    await t('robcd: the robber reopens it', 'DENY', 'DELETE', K, undefined, 'alice');
+    await t('robcd: wipe them all', 'DENY', 'DELETE', 'rooms/WORLD/robcd', undefined, 'alice');
+    await rest('PUT', K, { e: N - 5000, t: N - 900000, u: 'alice' });
+    await t('robcd: robbed again once it has run out', 'ALLOW', 'PUT', K, ok('bob'), 'bob');
+    await rest('PUT', K, { e: N - 5000, t: N - 900000, u: 'alice' });
+    await t('robcd: tidy up one that has run out', 'ALLOW', 'DELETE', K, undefined, 'bob');
+    await rest('DELETE', 'bans/banned1');
+  }
   console.log('--- the market\'s day seed (mktSeed, review ECO-10)');
   {
     const S = 'rooms/WORLD/mktSeed/', day = Math.floor(Date.now() / 86400000);
