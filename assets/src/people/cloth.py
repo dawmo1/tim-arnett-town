@@ -97,7 +97,7 @@ def lower(g, dy, frm):
 # ---- painting ----
 class Paint:
     def __init__(s, g, S=SZ, seed=1):
-        s.g, s.S, s.seed = g, S, seed; s.rs = np.random.default_rng(seed + 77); m = s.m = g.maps(S); s.P, s.N, s.hit = m['P'], m['N'], m['hit']; W = np.stack([armw(g.W), legw(g.W), g.comp], 1); I, _ = raster(g.uv[g.ui], g.T, W[g.vi], S); s.aw, s.lw, s.cid = I[..., 0], I[..., 1], np.round(I[..., 2])
+        s.g, s.S, s.seed = g, S, seed; s.rs = np.random.default_rng(seed + 77); g.S = g.V.copy(); m = s.m = g.maps(S); s.P, s.N, s.hit = m['P'], m['N'], m['hit']; W = np.stack([armw(g.W), legw(g.W), g.comp], 1); I, _ = raster(g.uv[g.ui], g.T, W[g.vi], S); s.aw, s.lw, s.cid = I[..., 0], I[..., 1], np.round(I[..., 2])
         s.L = np.ones((S, S)); s.M = np.full((S, S), .5); s.H = np.zeros((S, S)); s.x, s.y, s.z = s.P[..., 0], s.P[..., 1], s.P[..., 2]; s.th = np.arctan2(s.x, s.z + .012)
         s.ta, _, s.pa, _ = along(s.P, [SH, EL, WR]); s.tl, _, s.pl, _ = along(s.P, [HI, KN, AN]); s.arm = smooth(s.aw, .35, .75); s.leg = smooth(s.lw, .3, .8); s.body = (1 - s.arm); s.side = np.sign(s.x); s.sx = s.side * 3.1; s.front = smooth(s.N[..., 2], -.15, .25)
         s.nz = lambda sc, k=0: n3(s.P, sc, s.seed * 13 + k)
@@ -159,7 +159,7 @@ class Paint:
     def jersey(s, k=1): s.L *= 1 + k * (.022 * noise(s.S, s.S, .8, 2) + .025 * s.nz(.03, 8) + .03 * s.nz(.12, 9)); return s
 
     def denim(s, k=1., fade=1.):
-        y, x = np.mgrid[0:s.S, 0:s.S]; tw = np.sin((x + y) * 1.55) * .5; n = noise(s.S, s.S, .55, 3, 1.6); s.L *= 1 + k * (.05 * tw + .06 * n + .05 * s.nz(.025, 8)); f = np.clip(s.Hs - blur(s.Hs, 5), 0, 1) * 260; s.L *= 1 + fade * .10 * np.clip(f, 0, 1); return s
+        y, x = np.mgrid[0:s.S, 0:s.S]; tw = np.sin((x + y) * 1.55) * .5; n = noise(s.S, s.S, .55, 3, 1.6); s.L *= 1 + k * (.05 * tw + .035 * n + .05 * s.nz(.025, 8)); f = np.clip(s.Hs - blur(s.Hs, 5), 0, 1) * 260; s.L *= 1 + fade * .10 * np.clip(f, 0, 1); return s
 
     def knit(s, rib=230, k=1.):
         u = np.where(s.arm > .5, s.pa * .06, s.th * .16) * rib; s.L *= 1 + k * .10 * np.sin(u * 2 * np.pi) + .04 * k * noise(s.S, s.S, .9, 5); return s
@@ -179,7 +179,7 @@ class Paint:
 
     def seams(s, k=.4): s.groove(s.m['seam'], .0018, k); return s
 
-    def armholes(s, k=.4):
+    def armholes(s, k=.22):
         """where the sleeve is set in: over the shoulder and under the arm"""
         x = np.abs(s.x); d = np.where((s.y > 1.285) & (x > .1), x - .176 + .22 * (s.y - 1.36)**2 / .1, 9.); s.groove(d, .0018, k); return s
 

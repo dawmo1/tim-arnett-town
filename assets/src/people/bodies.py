@@ -3,10 +3,10 @@ from fit import *
 
 M, F = 1, 0
 BODIES = [  # name, macro sliders, fit, extra targets
-    ('base', dict(gender=M, muscle=.78, weight=.5, race=(2, 1, .3), ideal=.85), dict(girth=.915, sh_in=.006, head=.94), {'torso/torso-vshape-incr': .7, 'neck/neck-scale-horiz-incr': .3}),
+    ('base', dict(gender=M, muscle=.78, weight=.5, race=(2, 1, .3), ideal=.85), dict(girth=.915, sh_in=.014, head=.94), {'torso/torso-vshape-incr': .7, 'neck/neck-scale-horiz-incr': .3}),
     ('heavy', dict(gender=M, muscle=.5, weight=1.0, race=(2, 1, .3), ideal=.35), dict(girth=1.04, sh_in=-.018), {'stomach/stomach-pregnant-incr': .55, 'measure/measure-upperarm-circ-incr': .4, 'measure/measure-thigh-circ-incr': .3, 'neck/neck-double-incr': .5}),
     ('slim', dict(gender=M, muscle=.4, weight=.12, race=(2, 1, .3), ideal=.75), dict(girth=.95, sh_in=.008), {}),
-    ('female', dict(gender=F, muscle=.5, weight=.42, race=(2, 1, .4), ideal=.9, cup=.55, firm=.75), dict(girth=.94, sh_in=.026, top=1.756, head=.95), {}),
+    ('female', dict(gender=F, muscle=.5, weight=.42, race=(2, 1, .4), ideal=.9, cup=.55, firm=.75), dict(girth=.94, sh_in=.036, top=1.756, head=.95), {}),
     ('muscle', dict(gender=M, muscle=1, weight=.66, race=(2, 1.4, .1), ideal=.95), dict(girth=1.02, sh_in=-.026), {'torso/torso-vshape-incr': .7, 'measure/measure-upperarm-circ-incr': .5, 'torso/torso-muscle-pectoral-incr': .5}),
     ('curvy', dict(gender=F, muscle=.45, weight=.86, race=(2, 1.5, .1), ideal=.8, cup=.75, firm=.6), dict(girth=.97, sh_in=.018, top=1.756), {'buttocks/buttocks-volume-incr': .5, 'hip/hip-scale-horiz-incr': .3}),
     ('fit', dict(gender=F, muscle=.78, weight=.36, race=(2, 1, .4), ideal=.95, cup=.45, firm=.9), dict(girth=.96, sh_in=.022, top=1.756), {'stomach/stomach-tone-incr': .4}),

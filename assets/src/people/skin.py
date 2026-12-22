@@ -93,7 +93,8 @@ def face_layer(f, skin, brow, browk=1.0, stub=0.0, lips=.6, liner=.3, freck=0.0,
     rimset = np.intersect1d(rim, np.unique(FV[(MID[:, 0] < .16) & (MID[:, 1] > .54) & (MID[:, 1] < .645) & HF])); D = np.min(np.linalg.norm(C[:, None] - C[rimset][None], axis=2), 1) if len(rimset) else from_eye
     Dr, _ = raster(UVN, tri, D[VI], S); lid = smooth(-Dr[..., 0], -.075, -.012); upper = np.zeros((S, S))
     for (c, r) in ex: upper = np.maximum(upper, smooth(Q[..., 1] - c[1], -.02, .12) * (np.linalg.norm(Q - c, axis=2) < 2.2 * r))
-    L *= 1 - lid * (.35 + .6 * liner) * (.35 + .65 * upper); L *= 1 - .22 * np.clip(shadow, 0, 1) * (.5 + liner)
+    L *= 1 - lid * (.35 + .6 * liner) * (.18 + .82 * upper); L *= 1 - .22 * np.clip(shadow, 0, 1) * (.5 + liner)
+    L *= 1 - .30 * smooth(-(V_ - .60 * smooth(ax, .10, .24) * .35), -.45, -.36)  # under the hair
     # lips
     lip = smooth(red, .08, .2) * (ax < .085) * (V_ > .69) * (V_ < .825); lip = blur(lip, 1.6)
     M = np.maximum(M, .5 + .5 * lip * lips); L *= 1 - .12 * lip * lips
@@ -125,5 +126,6 @@ def body_layer(b, skin, seed=3):
     L *= .5 + .5 * smooth(Ao, .1, .8); L *= 1 + np.clip(Bu * 45, -.2, .18); L *= 1 + .08 * Nr[..., 1]; L *= 1 + .04 * noise(S, S, 18, seed)
     top = (P[..., 1] > 1.40) & (hit > 0) & (np.abs(P[..., 0]) < .1); L *= .92 / np.median(L[top]); ax = np.abs(P[..., 0]); Pa = np.stack([ax, P[..., 1], P[..., 2]], -1); hj = J['ft']; ha = (hj - J['wr']) / np.linalg.norm(hj - J['wr']); t = (Pa - hj) @ ha; q = smooth((Pa - J['wr']) @ ha, .0, .05) * (ax > .4)
     warm = .07 + q * (.10 + .24 * sum(np.exp(-((t - k) / .009)**2) for k in (.0, .034, .06)) + .15 * smooth(t, .07, .09)) + .12 * np.exp(-(np.linalg.norm(Pa - J['el'], axis=-1) / .05)**2) * smooth(-Nr[..., 2], 0, .6); L *= 1 - .14 * q * sum(np.exp(-((t - k) / .004)**2) for k in (.0, .034, .06))
+    am = smooth(ax, .19, .27); L *= 1 - am * (.13 + .12 * smooth(Nr[..., 2] * -1, -.2, .8)); warm = warm + .10 * am
     sm = seam(X, P); L = L * (1 - sm) + .92 * sm; M = .5 + .5 * np.clip(red * .8 + warm, 0, .7) * (1 - sm) + .5 * .08 * sm
     return spread(np.stack([np.clip(L * .5, 0, 1), M], 2), cv2.erode((hit > 0).astype('u1'), np.ones((3, 3), 'u1')) > 0)

@@ -88,9 +88,9 @@ function lounge(P, t, ch) {
   set(P, 'thigh' + S, 1, s * 4, s * (5.5 * fem - 1.5) * a - s * 1); set(P, 'shin' + S, 2); set(P, 'foot' + S, -2, s * 6);
   set(P, 'thigh' + F, -13 * a, -s * 14 * a, s * (5.5 * fem - 7) * a); set(P, 'shin' + F, 20 * a + 2); set(P, 'foot' + F, -7 * a, -s * 10 * a);
   const o = (ch.armOut || 0) - 1;
-  set(P, 'upper_arm' + S, 7, s * 8, s * (7 + o)); set(P, 'forearm' + S, -20, 0, -s * 6); set(P, 'hand' + S, -4, s * 6, -s * 6);
-  set(P, 'upper_arm' + F, 1, -s * 10, -s * (9 + o)); set(P, 'forearm' + F, -27, 0, s * 8); set(P, 'hand' + F, -6, -s * 8, s * 8);
-  set(P, 'shoulderL', 0, 0, -3); set(P, 'shoulderR', 0, 0, 3); // (shoulders down)
+  set(P, 'upper_arm' + S, 7, s * 8, s * (8 + o)); set(P, 'forearm' + S, -15, s * 4, -s * 2); set(P, 'hand' + S, -4, s * 6, -s * 6);
+  set(P, 'upper_arm' + F, 1, -s * 10, -s * (9 + o)); set(P, 'forearm' + F, -24, -s * 4, s * 2); set(P, 'hand' + F, -6, -s * 8, s * 8);
+  set(P, 'shoulderL', 0, 0, -6); set(P, 'shoulderR', 0, 0, 6); // (shoulders down)
 }
 // how much a build's weight shows in the way it moves (bounce, sway, arm swing out from the body)
 const HEFT = { heavy: 1.5, dad: 1.25, curvy: 1.2, muscle: 1.1, base: 1, female: 0.95, slim: 0.85, fit: 0.9 };
