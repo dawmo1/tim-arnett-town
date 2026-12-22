@@ -18,6 +18,11 @@ import * as interior from './interiors.js';
 import { setLandmarkCut } from './landmarks.js';
 import * as hall from './bankhall.js';
 import { mergeStatic, dropStatic } from './city/kit.js';
+import { Fit, seed } from './fit.js';
+import * as FT from './fitshop.js';
+import * as FB from './fitbiz.js';
+import * as fr from './fitrob.js';
+import * as fh from './fitheist.js';
 
 export const BANK = { x: 141, z: 157, name: 'Davenport Bank' };
 export const HALL = { x0: 127.5, x1: 154.5, z0: 144, z1: 170 };
@@ -143,13 +148,11 @@ export function tex() {
 const geo = { box: new THREE.BoxGeometry(1, 1, 1) }; geo.box.userData.keep = true;
 export function bx(g, m, sx, sy, sz, x, y, z) { const b = new THREE.Mesh(geo.box, typeof m === 'number' ? mat(m) : m); b.scale.set(sx, sy, sz); b.position.set(x, y + sy / 2, z); b.receiveShadow = true; g.add(b); return b; }
 // a security camera: a bracket, a body, a red light; turns about y (returns the swivel)
-export function camMesh(g, x, y, z, wallH) {
-  const t = tex(), arm = new THREE.Group(); arm.position.set(x, y, z); g.add(arm);
-  bx(arm, t.dark, 0.08, 0.3, 0.08, 0, 0, 0);
-  const sw = new THREE.Group(); sw.position.y = -0.05; arm.add(sw);
-  const body = bx(sw, 0xe9e9e6, 0.22, 0.18, 0.46, 0, -0.18, 0.18); body.rotation.x = 0.35;
-  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.06, 10), t.dark); lens.rotation.x = Math.PI / 2 - 0.35; lens.position.set(0, -0.2, 0.43); sw.add(lens);
-  const led = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), t.red); led.position.set(0.07, -0.05, 0.38); sw.add(led);
+export function camMesh(g, x, y, z, wallH, arm = [0, 0.3, 0]) { // (arm: from the camera to where it's fixed)
+  const t = tex(), a = new THREE.Group(); a.position.set(x, y, z); g.add(a); fh.camBracket(a, arm);
+  const sw = new THREE.Group(); sw.position.y = -0.05; a.add(sw);
+  const b = new THREE.Group(), F = new Fit(); b.rotation.x = 0.35; b.scale.setScalar(1.3); F.nb = true; fr.cam(F); F.done(b); sw.add(b);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), t.red); led.position.set(0.045, -0.13, 0.36); sw.add(led);
   sw.rotation.y = wallH; sw.userData.led = led;
   return sw;
 }
@@ -207,7 +210,7 @@ export function buildHall(scene) {
   const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.5), t.sign); sg.position.set(STAIRS.x, y + 2.85, dz - 0.16); sg.rotation.y = Math.PI; g.add(sg);
   void pad;
   // cameras up in two corners, with their cones
-  const cams = HALL_CAMS.map(([x, z, h, ch]) => ({ sw: camMesh(g, x, y + ch, z, h), cone: coneMesh(g, x, y, z) }));
+  const cams = HALL_CAMS.map(([x, z, h, ch]) => ({ sw: camMesh(g, x, y + ch, z, h, [x > BANK.x ? 0.45 : -0.45, 0.12, z < BANK.z ? -0.45 : 0.45]), cone: coneMesh(g, x, y, z) }));
   addBoxes('heist-hall', boxes);
   H = { g, door, padLed, cams, y };
   hall.staffDoor(false);
@@ -249,147 +252,71 @@ export function buildVault(scene) {
   const g = new THREE.Group(); g.position.set(VAULT.x, y, VAULT.z); scene.add(g);
   const solid = (x, z, sx, sz, h, list = h >= 1.5 ? VBLOCK : h >= 0.85 ? VLOW : null) => { boxes.push(makeBox(VAULT.x + x, VAULT.z + z, 1, 0, sx / 2, sz / 2, y - 1, h + 1)); list?.push([x - sx / 2, z - sz / 2, x + sx / 2, z + sz / 2]); };
   VBLOCK.length = 0; VLOW.length = 0;
-  const VCH = 3.6;
-  // floors: polished stone out front, steel plate in the vault; ceilings
-  bx(g, 0xb9b2a4, VW * 2, 0.2, VDOOR - VZ0, 0, -0.2, (VZ0 + VDOOR) / 2);
-  bx(g, 0x777d84, VW * 2 - 2, 0.2, VZ1 - VDOOR, 0, -0.2, (VDOOR + VZ1) / 2);
-  bx(g, 0xe9e4d8, VW * 2, 0.2, VZ1 - VZ0, 0, VCH, (VZ0 + VZ1) / 2);
-  const wall = (x, z, sx, sz, c = 0xd8cfbd) => { bx(g, c, sx, VCH, sz, x, 0, z); solid(x, z, sx, sz, VCH + 0.5); };
-  // outer walls (the stairwell opening in the north wall)
-  wall(-VW / 2 - 0.9, VZ0 - 0.12, VW - 1.8 + 0.01, 0.24); wall(VW / 2 + 0.9, VZ0 - 0.12, VW - 1.8 + 0.01, 0.24);
-  wall(-VW - 0.12, (VZ0 + VDOOR) / 2, 0.24, VDOOR - VZ0); wall(VW + 0.12, (VZ0 + VDOOR) / 2, 0.24, VDOOR - VZ0);
-  // the stairwell going up behind the opening (just looks: the E at the top of the landing takes you up)
-  for (let i = 0; i < 6; i++) bx(g, 0xa79f90, 1.8, 0.25 + i * 0.3, 0.4, 0, 0, VZ0 - 0.4 - i * 0.4);
-  bx(g, 0xd8cfbd, 0.2, VCH, 2.6, -1.0, 0, VZ0 - 1.3); bx(g, 0xd8cfbd, 0.2, VCH, 2.6, 1.0, 0, VZ0 - 1.3); solid(0, VZ0 - 1.4, 2.2, 0.3, VCH + 0.5);
-  // the vault: thick walls of steel round the vault room, the round opening in the middle of the front wall
-  const vc = 0x7e848a;
-  wall(-(VW + 1.7) / 2, VDOOR, VW - 1.7, 0.9, vc); wall((VW + 1.7) / 2, VDOOR, VW - 1.7, 0.9, vc);
-  wall(-VW + 0.6, (VDOOR + VZ1) / 2, 0.9, VZ1 - VDOOR, vc); wall(VW - 0.6, (VDOOR + VZ1) / 2, 0.9, VZ1 - VDOOR, vc);
-  wall(0, VZ1 + 0.3, VW * 2, 0.6, vc);
-  // deposit boxes lining the vault walls
-  const dbm = t.boxes.clone(); dbm.map = t.boxes.map.clone(); dbm.map.userData = {}; dbm.map.needsUpdate = true; dbm.map.repeat.set(5, 2); // (its own copy: freed with the room, unlike the shared one)
-  const dep = new THREE.Mesh(new THREE.PlaneGeometry(VZ1 - VDOOR - 1, 2.6), dbm);
-  for (const sgn of [-1, 1]) { const m = dep.clone(); m.position.set(sgn * (VW - 1.06), 1.5, (VDOOR + VZ1) / 2 + 0.2); m.rotation.y = -sgn * Math.PI / 2; g.add(m); }
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(VW * 2 - 2.4, 2.6), dbm); back.position.set(0, 1.5, VZ1 - 0.01); back.rotation.y = Math.PI; g.add(back);
-  // the round door (Dain 2026-12-18: "fix up the vault door"): a steel wall face with a round opening and a polished
-  // ring, the opening lined with steel all the way through, and the door itself: a thick drum with locking bolts round
-  // its rim, a stepped face, a spoked wheel and a dial, swung on a big two-knuckle hinge to the east
-  const HR = V_HR, CY = V_CY, DR = HR - 0.06, DT = 0.62, FZ = VDOOR - 0.57; // opening radius, its middle, door radius / thickness, the wall plate's front
-  const holed = (w0, w1, h, r) => { const s = new THREE.Shape(); s.moveTo(w0, 0); s.lineTo(w1, 0); s.lineTo(w1, h); s.lineTo(w0, h); s.lineTo(w0, 0); const c = new THREE.Path(); c.absarc(0, CY, r, 0, Math.PI * 2, true); s.holes.push(c); return s; };
-  const jamb = new THREE.Mesh(new THREE.ExtrudeGeometry(holed(-1.72, 1.72, VCH, HR), { depth: 0.9, bevelEnabled: false, curveSegments: 40 }), mat(vc)); jamb.position.set(0, 0, VDOOR - 0.45); g.add(jamb);
-  const face = new THREE.Mesh(new THREE.ExtrudeGeometry(holed(-2.75, 2.75, VCH - 0.36, HR), { depth: 0.12, bevelEnabled: false, curveSegments: 40 }), t.vplate); face.position.set(0, 0, FZ); g.add(face);
-  bx(g, t.vplate, 5.5, 0.36, 0.2, 0, VCH - 0.36, FZ + 0.06); // (the band over it, under the ceiling)
-  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(HR, HR, 1.05, 48, 1, true), t.vsleeve); sleeve.rotation.x = Math.PI / 2; sleeve.position.set(0, CY, VDOOR - 0.02); g.add(sleeve);
-  for (const [r, tb, z] of [[HR + 0.32, 0.09, FZ - 0.01], [HR + 0.5, 0.035, FZ - 0.005]]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(r, tb, 10, 56), t.steel); ring.position.set(0, CY, z); g.add(ring); }
-  const rivet = new THREE.CylinderGeometry(0.045, 0.05, 0.05, 10);
-  for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2, m = new THREE.Mesh(rivet, t.steel); m.rotation.x = Math.PI / 2; m.position.set(Math.cos(a) * (HR + 0.66), CY + Math.sin(a) * (HR + 0.66), FZ - 0.02); if (m.position.y > 0.12 && m.position.y < VCH - 0.42) g.add(m); }
-  for (const xx of [-2.55, 2.55]) for (let k = 0; k < 9; k++) { const m = new THREE.Mesh(rivet, t.steel); m.rotation.x = Math.PI / 2; m.position.set(xx, 0.25 + k * 0.35, FZ - 0.02); g.add(m); }
-  const np = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.24), t.vname); np.position.set(0, VCH - 0.18, FZ + 0.06 - 0.101); np.rotation.y = Math.PI; g.add(np);
-  // the hinge: two knuckles on the wall (they stay), arms on the door (they swing)
-  const HX = HR + 0.36, HZ = FZ - 0.26;
-  for (const dy of [-0.85, 0.85]) {
-    const kn = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.62, 16), t.steel); kn.position.set(HX, CY + dy, HZ); g.add(kn);
-    bx(g, t.dark, 0.5, 0.7, 0.18, HX + 0.05, CY + dy - 0.35, FZ - 0.08);
-    for (const e of [-0.31, 0.31]) { const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.04, 16), t.dark); cap.position.set(HX, CY + dy + e, HZ); g.add(cap); }
-  }
-  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 10), t.dark); pin.position.set(HX, CY, HZ); g.add(pin);
+  const VCH = 3.6, F = new Fit(), rnd = seed(27), box = (x, z, sx, sz) => solid(x, z, sx, sz, VCH + 0.5), FZ = VDOOR - 0.57;
+  const wallS = ['plaster', 0xd9cfb9], low = [1.1, 'wood', 0x4a2c18, 0xb08d4a, 'steel', 0x5a3820], AW = { low, crown: 0xe9e1cf }, GD = 0xb08d4a;
+  F.room = { W: VW, D: (VZ1 - VZ0) / 2, h: VCH, y: 0, cx: 0, cz: (VZ0 + VZ1) / 2 };
+  // collision and sight: the outer walls (the stairwell opening in the north wall), the vault's thick steel walls
+  box(-VW / 2 - 0.9, VZ0 - 0.12, VW - 1.8 + 0.01, 0.24); box(VW / 2 + 0.9, VZ0 - 0.12, VW - 1.8 + 0.01, 0.24); box(-VW - 0.12, (VZ0 + VDOOR) / 2, 0.24, VDOOR - VZ0); box(VW + 0.12, (VZ0 + VDOOR) / 2, 0.24, VDOOR - VZ0);
+  solid(0, VZ0 - 1.4, 2.2, 0.3, VCH + 0.5); box(-(VW + 1.7) / 2, VDOOR, VW - 1.7, 0.9); box((VW + 1.7) / 2, VDOOR, VW - 1.7, 0.9); box(-VW + 0.6, (VDOOR + VZ1) / 2, 0.9, VZ1 - VDOOR); box(VW - 0.6, (VDOOR + VZ1) / 2, 0.9, VZ1 - VDOOR); box(0, VZ1 + 0.3, VW * 2, 0.6);
+  // ---- the antechamber: checkered marble, walnut panels under cream plaster, marble pilasters, a coffered ceiling
+  fh.floor(F, -VW, VZ0, VW, FZ, 'checker'); fh.ceil(F, -VW, VZ0, VW, FZ, VCH, 'plaster', 0xe4dcc8);
+  fh.run(F, -VW, VZ0, -0.9, VZ0, VCH, wallS, AW); fh.run(F, 0.9, VZ0, VW, VZ0, VCH, wallS, AW); fh.run(F, -0.9, VZ0, 0.9, VZ0, VCH, wallS, { y0: 2.75 });
+  fh.run(F, VW, VZ0, VW, FZ, VCH, wallS, AW); fh.run(F, VW, FZ, 2.7, FZ, VCH, wallS, AW); fh.run(F, -2.7, FZ, -VW, FZ, VCH, wallS, AW); fh.run(F, -VW, FZ, -VW, VZ0, VCH, wallS, AW);
+  F.at(0, VZ0, 0, () => { fh.stairs(F, 1.8, 2.6, 7, 0.26, 2.75, ['plaster', 0xcfc6b2], ['marble', 0xcfc8ba], GD); F.box(-0.97, 1.4, 0.03, 0.14, 2.8, 0.1, 'marble', 0xe6dcc8).box(0.97, 1.4, 0.03, 0.14, 2.8, 0.1, 'marble', 0xe6dcc8).box(0, 2.84, 0.04, 2.24, 0.16, 0.13, 'marble', 0xe6dcc8); });
+  for (const s of [-1, 1]) for (const z of [-9.5, -6.5, -3.5, -0.6]) { const x = s * (VW - 0.15); F.box(x, VCH / 2, z, 0.3, VCH, 0.52, 'marble', 0xe9e0ce, { bevel: 0.02 }).box(x - s * 0.02, 0.13, z, 0.36, 0.26, 0.6, 'marbleDark', null, { bevel: 0.015 }).box(x - s * 0.02, 0.29, z, 0.35, 0.05, 0.58, 'steel', GD, { bevel: 0.01 }).box(x - s * 0.02, VCH - 0.52, z, 0.36, 0.14, 0.6, 'steel', GD, { bevel: 0.02 }); solid(x, z, 0.3, 0.6, VCH); }
+  for (const z of [-9.5, -6.5, -3.5, -0.6]) F.box(0, VCH - 0.18, z, VW * 2, 0.34, 0.4, 'plaster', 0xe2d8c2, { bevel: 0.02 }).box(0, VCH - 0.36, z, VW * 2 - 0.6, 0.03, 0.3, 'steel', GD, { bevel: 0.006 });
+  for (const x of [-3.9, -1.3, 1.3, 3.9]) for (const z of [-8, -5, -2.05]) F.box(x, VCH - 0.13, z, 0.26, 0.24, 2.55, 'plaster', 0xe2d8c2, { bevel: 0.015 }).box(x, VCH - 0.26, z, 0.18, 0.02, 2.55, 'steel', GD, { bevel: 0 });
+  for (const x of [-2.6, 0, 2.6]) for (const z of [-8, -5, -2.05]) F.troffer(x, VCH, z, 0.7, 0.7, 0xfff0d6, 0.8);
+  for (const s of [-1, 1]) F.box(0, 0.004, s < 0 ? VZ0 + 0.5 : FZ - 0.75, VW * 2 - 1, 0.008, 0.14, 'steel', GD, { bevel: 0 }).box(s * (VW - 0.55), 0.0035, (VZ0 + FZ) / 2 - 0.1, 0.14, 0.007, FZ - VZ0 - 1.4, 'steel', GD, { bevel: 0 });
+  F.cyl(0, 0.004, -5.6, 1.42, 0.008, 'steel', GD, { seg: 48 }).cyl(0, 0.007, -5.6, 1.34, 0.014, 'marbleDark', null, { seg: 48 });
+  const seal = new THREE.Mesh(new THREE.CircleGeometry(1.2, 40), t.plate); seal.rotation.x = -Math.PI / 2; seal.position.set(0, 0.018, -5.6); g.add(seal);
+  // the guard's desk with the cameras on it, his chair, a bench, a sand urn, the extinguisher
+  F.at(-VW + 0.55, -5.1, Math.PI / 2, () => { FB.workDesk(F, 'cctv', 1.8); F.box(-0.6, 0.93, -0.2, 0.4, 0.3, 0.03, 'powder', 0x141416).box(-0.6, 0.77, -0.2, 0.18, 0.03, 0.12, 'powder', 0x141416).lit(-0.6, 0.93, -0.183, 0.36, 0.26, 'cctv').box(0.62, 0.78, -0.05, 0.2, 0.05, 0.24, 'powder', 0x1d1d20); }); F.block(-VW + 0.55, -5.1, 0.4, 0.9, 0.78); solid(-VW + 0.55, -5.1, 0.8, 1.8, 0.85);
+  F.at(-VW + 1.4, -5.1, -Math.PI / 2 + 0.3, () => FT.officeChair(F)); F.at(VW - 0.42, -5.0, -Math.PI / 2, () => FB.bench(F, 2.0, 0x4a1a1c)); solid(VW - 0.4, -5.0, 0.5, 2.0, 0.5);
+  F.at(-VW, -2.0, Math.PI / 2, () => { FT.extinguisher(F, 0, 0.62, 0.12); F.box(0, 0.8, 0.03, 0.1, 0.16, 0.08, 'steel', 0x8d9399); }); FT.plant(F, VW - 0.55, VZ0 + 0.55, 1.5); FT.plant(F, -VW + 0.55, VZ0 + 0.55, 1.5);
+  // ---- the vault: tread-plate floor, deposit boxes up the walls, steel columns, beams, caged lights
+  const IX = VW - 1.05, IZ = VDOOR + 0.45, IW = ['steel', 0x9aa1a8];
+  fh.floor(F, -IX, IZ, IX, VZ1, 'plate', 0xb4bac0); fh.ceil(F, -IX, IZ, IX, VZ1, VCH, 'steel', 0x8d949a);
+  fh.run(F, -IX, IZ, -1.72, IZ, VCH, IW, { base: null }); fh.run(F, 1.72, IZ, IX, IZ, VCH, IW, { base: null }); fh.run(F, IX, IZ, IX, VZ1, VCH, IW, { base: null }); fh.run(F, IX, VZ1, -IX, VZ1, VCH, IW, { base: null }); fh.run(F, -IX, VZ1, -IX, IZ, VCH, IW, { base: null });
+  F.at(-IX, (IZ + VZ1) / 2 + 0.15, Math.PI / 2, () => fh.deposit(F, VZ1 - IZ - 1.3, 0.24, rnd)); F.at(IX, (IZ + VZ1) / 2 + 0.15, -Math.PI / 2, () => fh.deposit(F, VZ1 - IZ - 1.3, 0.24, rnd)); F.at(0, VZ1, Math.PI, () => fh.deposit(F, IX * 2 - 1, 0.24, rnd));
+  for (const [x, z] of [[-VW + 1.35, VDOOR + 0.85], [VW - 1.35, VDOOR + 0.85], [-VW + 1.35, VZ1 - 0.4], [VW - 1.35, VZ1 - 0.4]]) { F.box(x, VCH / 2, z, 0.4, VCH, 0.4, 'steel', 0x7d848b, { bevel: 0.02 }).box(x, 0.05, z, 0.52, 0.1, 0.52, 'steel', 0x5a6066, { bevel: 0.01 }); for (const a of [-1, 1]) for (const b of [-1, 1]) F.cyl(x + a * 0.225, 0.11, z + b * 0.225, 0.02, 0.03, 'steel', null, { seg: 6 }); solid(x, z, 0.4, 0.4, VCH); }
+  for (const z of [3.0, 6.0, 9.0]) F.box(0, VCH - 0.15, z, IX * 2, 0.3, 0.05, 'steel', 0x5e646a, { bevel: 0 }).box(0, VCH - 0.29, z, IX * 2, 0.03, 0.25, 'steel', 0x5e646a, { bevel: 0 });
+  for (const [x, z] of [[-3, 4.5], [3, 4.5], [0, 7.5], [-3, 7.5], [3, 7.5], [0, 4.5]]) fh.cagedLight(F, x, z, VCH);
+  // the back table: gold bars and a scale (just looks)
+  F.at(0, VZ1 - 0.9, Math.PI, () => { FT.tableTop(F, 3.0, 0.8, 0.88, 'steel', 0x9aa1a8, ['steel', 0x5a6066]); F.nb = true; for (const x of [-1, -0.3, 0.45]) fh.bars(F, x, 0.905, 0, 2, 4, x === -0.3 ? 4 : 2); fh.bricks(F, 1.15, 0.903, 0, 1, 2, 3, rnd); F.nb = false; }); F.block(0, VZ1 - 0.9, 1.5, 0.4, 0.9); solid(0, VZ1 - 0.9, 3.0, 0.8, 0.9);
+  // ---- the round door: the plate and the hole stay; the door swings on its hinge to the east, its wheel spins first
+  const HR = V_HR, CY = V_CY, DR = HR - 0.06, DT = 0.62, HX = HR + 0.36, HZ = FZ - 0.26;
+  fh.roundHole(F, { HR, CY, FZ, Z1: IZ, w: 2.75, h: VCH - 0.36, hx: HX, hz: HZ, jw: 1.72 }); F.box(0, VCH - 0.18, FZ + 0.03, 5.5, 0.36, 0.18, 'steel', 0x6e757c, { bevel: 0.01 }).box(0, VCH - 0.18, (FZ + 0.12 + IZ) / 2, 3.44, 0.36, IZ - FZ - 0.13, 'steel', 0x6e757c, { bevel: 0 }).box(0, VCH - 0.17, FZ - 0.09, 1.56, 0.29, 0.09, 'steel', GD, { bevel: 0.006 });
+  const np = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.24), t.vname); np.position.set(0, VCH - 0.17, FZ - 0.139); np.rotation.y = Math.PI; g.add(np);
   const hinge = new THREE.Group(); hinge.position.set(HX, 0, HZ); g.add(hinge);
   const door = new THREE.Group(); door.position.set(-HX, CY, (FZ - 0.13 + DT / 2) - HZ); hinge.add(door); // (its front 0.13 m proud of the wall plate)
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(DR, DR, DT, 56), t.steel); drum.rotation.x = Math.PI / 2; door.add(drum);
-  for (let k = 0; k < 7; k++) { const grv = new THREE.Mesh(new THREE.TorusGeometry(DR + 0.001, 0.012, 4, 56), t.dark); grv.position.z = -DT / 2 + 0.1 + k * 0.07; door.add(grv); } // (machined grooves round the rim)
-  const front = new THREE.Mesh(new THREE.CircleGeometry(DR - 0.08, 56), t.vdoor); front.position.z = -DT / 2 - 0.035; front.rotation.y = Math.PI; door.add(front);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(DR - 0.06, 0.05, 8, 56), t.steel); lip.position.z = -DT / 2 - 0.01; door.add(lip);
-  // the door's front flange: wider than the opening, so shut it seals the ring round the drum (Dain 2026-12-19: "the vault
-  // door has edges around it that let you see in the vault"); a stepped bezel on it, a dark seal behind
-  const flange = new THREE.Mesh(new THREE.RingGeometry(DR - 0.1, HR + 0.2, 64), t.steel); flange.position.z = -DT / 2 - 0.004; flange.rotation.y = Math.PI; door.add(flange);
-  const dseal = new THREE.Mesh(new THREE.RingGeometry(DR - 0.1, HR + 0.2, 64), t.dark); dseal.position.z = -DT / 2 + 0.03; door.add(dseal);
-  const bez = new THREE.Mesh(new THREE.TorusGeometry(HR + 0.17, 0.045, 8, 64), t.steel); bez.position.z = -DT / 2 - 0.03; door.add(bez);
-  for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2, rv = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.04, 8), t.steel); rv.rotation.x = Math.PI / 2; rv.position.set(Math.cos(a) * (HR + 0.05), Math.sin(a) * (HR + 0.05), -DT / 2 - 0.02); door.add(rv); }
-  const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 1.02, 0.05, 48), t.steel); boss.rotation.x = Math.PI / 2; boss.position.z = -DT / 2 - 0.06; door.add(boss);
-  for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2, b = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.3, 12), t.steel); b.position.set(Math.cos(a) * (DR + 0.1), Math.sin(a) * (DR + 0.1), 0.05); b.rotation.z = a - Math.PI / 2; door.add(b); } // locking bolts
-  // the wheel: a hub and six spokes with knobs; a combination dial above it; the arms back to the hinge
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.26, 20), t.steel); hub.rotation.x = Math.PI / 2; hub.position.z = -DT / 2 - 0.2; door.add(hub);
-  const hubc = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 16), t.gold); hubc.rotation.x = Math.PI / 2; hubc.position.z = -DT / 2 - 0.34; door.add(hubc);
-  const wheel = new THREE.Group(); wheel.position.z = -DT / 2 - 0.26; door.add(wheel);
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2, sp = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.62, 8), t.steel); sp.position.set(Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0); sp.rotation.z = a - Math.PI / 2; wheel.add(sp);
-    const kb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), t.steel); kb.position.set(Math.cos(a) * 0.76, Math.sin(a) * 0.76, 0); wheel.add(kb);
-  }
-  const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.1, 24), t.dark); dial.rotation.x = Math.PI / 2; dial.position.set(0, 0.68, -DT / 2 - 0.12); door.add(dial);
-  const dialR = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.02, 6, 24), t.gold); dialR.position.set(0, 0.68, -DT / 2 - 0.1); door.add(dialR);
-  for (const dy of [-0.85, 0.85]) bx(door, t.steel, HX - 0.9, 0.26, 0.16, (HX + 0.9) / 2, dy - 0.13, HZ - (FZ - 0.13 + DT / 2)); // (strap arms from the face out to the knuckles)
+  fh.roundDoor(door, { DR, HR, DT, hx: HX, sz: HZ - (FZ - 0.13 + DT / 2), face: t.vdoor });
+  const wheel = new THREE.Group(); wheel.position.z = -DT / 2 - 0.3; door.add(wheel); fh.doorWheel(wheel);
   // the status light beside it (red shut, green open)
-  bx(g, t.dark, 0.3, 0.3, 0.08, -2.2, 2.75, FZ - 0.05);
-  const dl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), t.red); dl.position.set(-2.2, 2.9, FZ - 0.12); g.add(dl);
+  F.box(-2.2, 2.9, FZ - 0.03, 0.3, 0.3, 0.09, 'steel', 0x2b2f33, { bevel: 0.015 });
+  const dl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), t.red); dl.position.set(-2.2, 2.9, FZ - 0.1); g.add(dl);
+  // the drill on its stand (only while it's working)
   const drill = new THREE.Group(); drill.position.set(0.55, 1.75, -0.02); drill.visible = false; g.add(drill);
-  bx(drill, 0x1f5fbf, 0.5, 0.42, 0.6, 0, -0.21, 0); bx(drill, 0x333333, 0.1, 0.1, 0.2, 0, -0.05, 0.26); bx(drill, 0x333333, 0.08, 1.5, 0.08, 0.15, -1.65, -0.1);
-  const bit = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.3, 8), t.steel); bit.rotation.x = Math.PI / 2; bit.position.set(0, -0.05, 0.36); drill.add(bit);
-  const dled = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), t.green); dled.position.set(0.18, 0.05, 0.1); drill.add(dled);
+  { const D = new Fit(); D.nb = true; D.box(0, 0, 0, 0.36, 0.34, 0.52, 'powder', 0x1f5fbf, { bevel: 0.04 }).cyl(0, 0, 0.3, 0.11, 0.12, 'steel', 0x3a3f45, { rx: Math.PI / 2, seg: 20 }).box(0, 0.21, -0.02, 0.06, 0.08, 0.3, 'rubber', 0x1b1c1e, { bevel: 0.015 }).box(0.182, 0, 0, 0.012, 0.16, 0.3, 'powder', 0xf2c12e, { bevel: 0 }); for (const [x, z] of [[-0.42, -0.45], [0.42, -0.45], [0, 0.12]]) D.rod([0, -0.15, -0.08], [x, -1.75, z], 0.022, 'steel', null, 8).cyl(x, -1.735, z, 0.05, 0.03, 'rubber', 0x1b1c1e, { seg: 12 }); D.tube([[0, -0.05, -0.26], [0.1, -0.6, -0.5], [0.3, -1.5, -0.6], [0.6, -1.735, -0.9]], 0.014, 'rubber', 0x141414, 24, 6); D.done(drill); }
+  const bit = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.02, 0.3, 6), t.steel); bit.rotation.x = Math.PI / 2; bit.position.set(0, 0, 0.42); drill.add(bit);
+  const dled = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), t.green); dled.position.set(0.1, 0.18, 0.1); drill.add(dled);
   const doorBox = [makeBox(VAULT.x, VAULT.z + (DOORZ0 + VDOOR + 0.45) / 2, 1, 0, 1.75, (VDOOR + 0.45 - DOORZ0) / 2, y - 1, VCH + 1)];
   addBoxes(owner + '-door', doorBox);
   VBLOCK.push([-1.75, DOORZ0, 1.75, VDOOR + 0.45]);
-  // eight cash trolleys: a cart with stacks of bills on it (the stacks go when someone bags them)
-  const carts = TROLLEYS.map(([x, z]) => {
-    const c = new THREE.Group(); c.position.set(x, 0, z); g.add(c);
-    bx(c, t.steel, 1.2, 0.05, 0.75, 0, 0.32, 0); bx(c, t.steel, 1.2, 0.05, 0.75, 0, 0.88, 0);
-    for (const [ax, az] of [[-0.55, -0.32], [0.55, -0.32], [-0.55, 0.32], [0.55, 0.32]]) bx(c, t.dark, 0.04, 0.9, 0.04, ax, 0, az);
-    const cash = new THREE.Group(); c.add(cash);
-    for (let i = 0; i < 12; i++) bx(cash, t.cash, 0.34, 0.16, 0.18, -0.4 + (i % 3) * 0.4, 0.93 + Math.floor(i / 6) * 0.17, -0.2 + (Math.floor(i / 3) % 2) * 0.4);
-    for (let i = 0; i < 6; i++) bx(cash, t.cash, 0.34, 0.16, 0.18, -0.4 + (i % 3) * 0.4, 0.37, -0.2 + Math.floor(i / 3) * 0.4);
-    solid(x, z, 1.2, 0.75, 1.0);
-    return { c, cash };
-  });
-  // the back table: gold bars (just looks)
-  bx(g, 0x5a4636, 3.0, 0.9, 0.8, 0, 0, VZ1 - 0.9); solid(0, VZ1 - 0.9, 3.0, 0.8, 0.9);
-  for (let i = 0; i < 10; i++) bx(g, t.gold, 0.26, 0.09, 0.12, -1.2 + (i % 5) * 0.6, 0.9 + Math.floor(i / 5) * 0.09, VZ1 - 0.9);
-  // the antechamber: a guard's desk with monitors, a bench, a fire extinguisher, the camera
-  bx(g, 0x4e3b2b, 0.8, 0.78, 1.8, -VW + 0.55, 0, -5.1); solid(-VW + 0.55, -5.1, 0.8, 1.8, 0.85);
-  for (const dz of [-0.45, 0.45]) { const mon = bx(g, 0x111317, 0.06, 0.38, 0.6, -VW + 0.3, 0.85, -5.1 + dz); void mon; const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.3), t.green); scr.material = new THREE.MeshBasicMaterial({ color: 0x2d6a8a }); scr.position.set(-VW + 0.34, 1.04, -5.1 + dz); scr.rotation.y = Math.PI / 2; g.add(scr); }
-  bx(g, 0x222428, 0.5, 0.5, 0.5, -VW + 1.3, 0, -5.1); // the chair
-  bx(g, 0x6b5b4b, 0.5, 0.45, 2.0, VW - 0.4, 0, -5.0); solid(VW - 0.4, -5.0, 0.5, 2.0, 0.5);
-  bx(g, 0xc62828, 0.18, 0.55, 0.18, -VW + 0.25, 0.4, -2.0);
-  const cams = VAULT_CAMS.map(([x, z, h, ch]) => ({ sw: camMesh(g, x, ch, z, h), cone: coneMesh(g, x, 0, z) }));
-  for (const [lx, lz] of [[-3, -8], [3, -8], [-3, -3], [3, -3], [0, 5.3]]) bx(g, t.lamp, 0.6, 0.04, 0.6, lx, VCH - 0.06, lz);
-  // ---- structure (Dain 2026-12-18: "the vault has zero structure") ----
-  // the antechamber: walnut wainscot with a brass rail, marble pilasters, beams across the ceiling, a border and a seal in the floor
-  for (const sgn of [-1, 1]) {
-    bx(g, t.walnut, 0.06, 1.1, VDOOR - VZ0 - 0.3, sgn * (VW - 0.03), 0, (VZ0 + VDOOR) / 2);
-    bx(g, t.bronze, 0.08, 0.05, VDOOR - VZ0 - 0.3, sgn * (VW - 0.04), 1.1, (VZ0 + VDOOR) / 2);
-    for (const z of [-9.5, -6.5, -3.5, -0.6]) { bx(g, t.marble, 0.3, VCH, 0.6, sgn * (VW - 0.15), 0, z); solid(sgn * (VW - 0.15), z, 0.3, 0.6, VCH); }
-  }
-  for (const sgn of [-1, 1]) { bx(g, t.walnut, VW - 1.8, 1.1, 0.06, sgn * (VW / 2 + 0.9), 0, VZ0 + 0.03); bx(g, t.walnut, VW - 1.7, 1.1, 0.06, sgn * (VW / 2 + 0.85), 0, VDOOR - 0.48); }
-  for (const z of [-9.5, -6.5, -3.5, -0.6]) bx(g, 0xcfc4ad, VW * 2, 0.35, 0.4, 0, VCH - 0.35, z);
-  bx(g, 0x8a7d66, VW * 2 - 0.6, 0.012, 0.18, 0, 0.0, VZ0 + 0.5); bx(g, 0x8a7d66, VW * 2 - 0.6, 0.012, 0.18, 0, 0.0, VDOOR - 1.2);
-  for (const sgn of [-1, 1]) bx(g, 0x8a7d66, 0.18, 0.012, VDOOR - VZ0 - 1.7, sgn * (VW - 0.55), 0.0, (VZ0 + VDOOR) / 2 - 0.35);
-  const seal = new THREE.Mesh(new THREE.CircleGeometry(1.3, 40), t.plate); seal.rotation.x = -Math.PI / 2; seal.position.set(0, 0.015, -5.6); g.add(seal);
-  // the stairwell: side walls you can't walk through, a rail each side, the exit sign
+  // eight cash trolleys (the stacks go when someone bags them)
+  const carts = TROLLEYS.map(([x, z], i) => { fh.cart(F, x, z); const cash = fh.cartCash(i); cash.position.set(x, 0, z); g.add(cash); solid(x, z, 1.2, 0.75, 1.0); return { cash }; });
+  const cams = VAULT_CAMS.map(([x, z, h, ch]) => ({ sw: camMesh(g, x, ch, z, h, [0, VCH - ch, 0]), cone: coneMesh(g, x, 0, z) }));
+  // the stairwell: side walls you can't walk through, the exit sign; the day gate behind the round door, which slides aside
   solid(-1.1, VZ0 - 1.3, 0.2, 2.6, VCH); solid(1.1, VZ0 - 1.3, 0.2, 2.6, VCH);
-  for (const sgn of [-1, 1]) for (let i = 0; i < 3; i++) bx(g, t.bronze, 0.05, 0.05, 2.4, sgn * 0.85, 0.95 + i * 0.6, VZ0 - 1.3);
-  const es = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), t.vsign); es.position.set(0, VCH - 0.45, VZ0 + 0.02); g.add(es);
-  // the day gate behind the round door: steel bars that slide aside once the door's open
+  F.box(0, VCH - 0.42, VZ0 + 0.03, 0.98, 0.4, 0.06, 'powder', 0x1b1c1e, { bevel: 0.008 }); const es = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.35), t.vsign); es.position.set(0, VCH - 0.42, VZ0 + 0.064); g.add(es);
   const gate = new THREE.Group(); gate.position.set(0, 0, VDOOR + 0.55); g.add(gate);
-  bx(gate, t.dark, 3.3, 0.08, 0.08, 0, 0.05, 0); bx(gate, t.dark, 3.3, 0.08, 0.08, 0, 3.05, 0); bx(gate, t.dark, 3.3, 0.06, 0.06, 0, 1.55, 0);
-  for (let k = 0; k < 13; k++) bx(gate, t.steel, 0.045, 3.0, 0.045, -1.6 + k * 0.267, 0.1, 0);
-  // inside the vault: steel columns in the corners, beams, caged lights, tread-plate seams
-  for (const [x, z] of [[-VW + 1.35, VDOOR + 0.85], [VW - 1.35, VDOOR + 0.85], [-VW + 1.35, VZ1 - 0.4], [VW - 1.35, VZ1 - 0.4]]) { bx(g, t.steel, 0.4, VCH, 0.4, x, 0, z); solid(x, z, 0.4, 0.4, VCH); }
-  for (const z of [3.0, 6.0, 9.0]) bx(g, 0x5e646a, VW * 2 - 2, 0.3, 0.25, 0, VCH - 0.3, z);
-  for (const z of [2.4, 4.8, 7.2]) bx(g, 0x63696f, VW * 2 - 2.2, 0.01, 0.05, 0, 0.001, z);
-  for (const [lx, lz] of [[-3, 4.5], [3, 4.5], [-3, 8], [3, 8]]) { bx(g, t.lamp, 0.5, 0.05, 0.5, lx, VCH - 0.42, lz); bx(g, t.dark, 0.55, 0.22, 0.03, lx, VCH - 0.62, lz - 0.27); bx(g, t.dark, 0.55, 0.22, 0.03, lx, VCH - 0.62, lz + 0.27); }
-  // the antechamber dressed like the hall upstairs: checkered marble, ashlar over the wainscot, a coffered ceiling;
-  // the vault itself gets a polished steel floor
-  { const HM = hall.mats(), pl = (m, w, h, x, yy, z, ry, rx, su, sv) => { const ge = new THREE.PlaneGeometry(w, h), a = ge.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * su, a.getY(i) * sv); const me = new THREE.Mesh(ge, m); me.position.set(x, yy, z); me.rotation.set(rx, ry, 0, 'YXZ'); me.receiveShadow = true; g.add(me); return me; };
-    const AZ0 = VZ0, AZ1 = VDOOR - 0.57, AL = AZ1 - AZ0, AM = (AZ0 + AZ1) / 2;
-    pl(HM.floor, VW * 2, AL, 0, 0.003, AM, 0, -Math.PI / 2, VW, AL / 2);
-    pl(HM.coffer, VW * 2, AL, 0, VCH - 0.004, AM, 0, Math.PI / 2, VW * 2 / 1.6, AL / 1.6);
-    for (const sgn of [-1, 1]) pl(HM.ashlar, AL, VCH - 1.15, sgn * (VW - 0.005), 1.15 + (VCH - 1.15) / 2, AM, -sgn * Math.PI / 2, 0, AL / 2.4, (VCH - 1.15) / 2.4);
-    for (const sgn of [-1, 1]) pl(HM.ashlar, VW - 1.8, VCH - 1.15, sgn * (VW / 2 + 0.9), 1.15 + (VCH - 1.15) / 2, AZ0 + 0.005, 0, 0, (VW - 1.8) / 2.4, (VCH - 1.15) / 2.4);
-    const vf = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.22, metalness: 0.8 });
-    pl(vf, VW * 2 - 2, VZ1 - VDOOR - 0.45, 0, 0.003, (VDOOR + 0.45 + VZ1) / 2, 0, -Math.PI / 2, 1, 1);
-  }
+  { const D = new Fit(); D.nb = true; for (const yy of [0.06, 1.55, 3.09]) D.box(0, yy, 0, 3.3, 0.08, 0.06, 'steel', 0x4a5056, { bevel: 0.008 }); for (let k = 0; k < 13; k++) D.rod([-1.6 + k * 0.267, 0.06, 0], [-1.6 + k * 0.267, 3.09, 0], 0.02, 'steel', 0xc4cace, 8); for (const s of [-1, 1]) D.box(s * 1.63, 1.575, 0, 0.05, 3.1, 0.07, 'steel', 0x4a5056, { bevel: 0.008 }); D.box(-1.45, 1.2, 0, 0.2, 0.3, 0.1, 'steel', GD, { bevel: 0.012 }); D.done(gate); }
+  F.done(g, { amb: 0.5 });
   addBoxes(owner, boxes);
   R = { kind: 'heistvault', under: true, store: { name: 'Bank vault', alarmed: false, alarm: false, progress: 0, cooldown: 0 },
     group: g, owner, people: [], x: VAULT.x, y, z: VAULT.z, w: VW * 2, d: VZ1 - VZ0, cs: 1, sn: 0, exit: null, ceil: VCH - 0.2, half: [VW, (VZ1 - VZ0) / 2], story: true,
     lx: VAULT.x, ly: 3.0, lz: VAULT.z - 2, light: [0xfff1dc, 16],
+    views: [[-3.5, -10.6, 1, 0], [4.6, 2.4, -2, 9], [0, -3.2, 0, 1]], // (where tools/look-check.cjs takes its pictures)
     hinge, wheel, drill, bit, dled, carts, cams, gate, dl, doorOpen: 0,
     onLeave() { removeBoxes(owner); removeBoxes(owner + '-door'); R = null; } };
   return R;

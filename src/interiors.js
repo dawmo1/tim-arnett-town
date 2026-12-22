@@ -152,6 +152,8 @@ const STYLE = {
   barber: { floor: ['woodFloor', 0x7c5e42], wall: ['plaster', 0xd9d2c0], ceil: ['ceiling', null], dado: [1.05, 'tileSmall', 0x2c5a4a, undefined, ['wood', 0x3a2418]], base: ['wood', 0x3a2418], amb: 0.5 },
   tattoo: { floor: ['concrete', 0x5a5c62], wall: { all: ['plaster', 0x3a3a42], w: ['brickOld', null] }, ceil: ['plaster', 0x26262c], base: ['powder', 0x111113], amb: 0.5, gain: 1.1 },
   casino: { wall: ['plaster', 0x5a1a2c], ceil: ['plaster', 0x23101a], dado: [1.2, 'wood', 0x4a2616, undefined, ['steel', 0xd9b45a]], base: ['steel', 0xd9b45a], crown: ['steel', 0xd9b45a], amb: 0.5 },
+  jewel: { floor: ['marble', 0xe8e2d8], wall: { all: ['plaster', 0xb9b2bd], s: ['plaster', 0x26223a] }, ceil: ['plaster', 0xf4f0ea], dado: [0.95, 'wood', 0x2a1c22, undefined, ['steel', 0xd9b45a]], base: ['steel', 0xd9b45a], crown: ['steel', 0xd9b45a], amb: 0.52 },
+  pawn: { floor: ['planks', 0x8a6446], wall: { all: ['plaster', 0xa99a72], s: ['plaster', 0x5a2a20] }, dado: [1.0, 'planks', 0x54361f, undefined, ['wood', 0x2e1a0e]], base: ['wood', 0x2e1a0e], amb: 0.52 },
   biz: { floor: ['concrete', null], wall: ['plaster', 0xd8d4ca], base: ['rubber', 0x2a2c30], amb: 0.52 },
 };
 // a glass door standing open: hinge at (x, z), turned by ry, w wide
@@ -216,6 +218,8 @@ function pawnShop(I, store, w, d, rnd, S, solid, cxx, cL, back, sub) {
     S(cxx - 0.2, back, Math.PI, () => fs.wallShelf(I, cL + 0.2, rnd, [[0.12, 'shoes'], [0.62, 'auto'], [1.04, 'ammo'], [1.46, 'house']], { d: 0.34, h: 1.75 })); S(w / 2 - 0.15, -1.6, -Math.PI / 2, () => { fs.wallShelf(I, 5.6, rnd, [[0.12, 'house'], [0.55, 'shoes'], [0.98, 'gungear'], [1.41, 'mags']], { d: 0.42 }); }); solid(w / 2 - 0.36, -1.6, 0.22, 2.8, 2);
     S(w / 2 - 0.15, -1.6, -Math.PI / 2, () => { for (let i = 0; i < 4; i++) fs.tv(I, -2 + i * 1.3, 2.55, 0, 0, 1.05, ['tv:news', 'tv:game', 'tv:menu', 'cctv'][i]); });
     for (let i = 0; i < 3; i++) S(-0.8 + i * 1.7, -2.4, 0, () => { fs.displayTable(I, 1.4, 0.8, rnd); solid(-0.8 + i * 1.7, -2.4, 0.7, 0.4, 0.85); });
+    // (what came in this week, on a low stand: a jukebox, loudspeakers, a tool chest, a pressure washer, a compressor)
+    I.box(-3.3, 0.05, 0.9, 2.9, 0.1, 2.3, 'wood', 0x3a2416, { bevel: 0.012 }).box(-3.3, 0.104, 0.9, 2.76, 0.012, 2.16, 'carpet', 0x7a1f26, { bevel: 0 }); I.at(0, 0, 0, () => { fs.jukebox(I, -3.3, 1.5, Math.PI); I.at(-4.35, 1.45, Math.PI, () => fb.speaker(I, 0.7, 1.9, 0.5)); I.at(-2.25, 1.45, Math.PI, () => fb.speaker(I, 0.7, 1.9, 0.5)); I.at(-4.2, 0.35, Math.PI, () => fs.toolChest(I, 0.9, 0xb3261e, { h: 0.85 })); I.at(-3.2, 0.35, 0.5, () => fb.pressureWasher(I)); fs.compressor(I, -2.3, 0.4, 0.2, 0x2a5fa8); }, 0.11); solid(-3.3, 0.9, 1.45, 1.15, 1.2);
     for (const [z, c] of [[-3.2, 'po:jazz'], [-1.2, 'po:rights'], [0.8, 'po:deer']]) fs.poster(I, -w / 2 + 0.15, 2.3, z, c, 0.9, 0.9, Math.PI / 2, 0x6a4a1a);
   }
 }
@@ -271,7 +275,7 @@ function buildRoom(store, x, y, z, rot, under, bare) {
   const ins = store.inside, CH = ins ? 3.9 : 4.2;
   const cas = kind === 'casino', biz = kind === 'biz', rnd = seed(Math.round(store.x * 7 + store.z * 13) + 3); // (the same goods on the shelves for everyone)
   // F: the building itself, seen from the street; I: what's inside, only drawn when you're near. They share lamps and shadows
-  const F = new Fit(), I = new Fit(), ST = STYLE[kind] || STYLE.rob, RH = CH - 0.1; I.share(F);
+  const F = new Fit(), I = new Fit(), ST = STYLE[store.sub] || STYLE[kind] || STYLE.rob, RH = CH - 0.1; I.share(F);
   const solid = (lx, lz, hx, hz, h) => { cb(lx, lz, 1, 0, hx, hz, h + 1); };
   if (!bare) {
     
