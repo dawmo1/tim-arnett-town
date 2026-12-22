@@ -44,7 +44,8 @@ function part(name) {
   let p = parts.get(name); if (p) return p;
   const s = H.parts[name]; if (!s) return null;
   p = { ...s }; for (const k of ['p', 'n', 'uv', 'bi', 'bw', 'weld', 'bind', 'bindw', 'mor']) if (s[k]) p[k] = arr(s[k]);
-  boned(p.bi); p.idx = s.idx.map(arr); p.cover = s.cover && s.cover.map(arr); parts.set(name, p); return p;
+  boned(p.bi); p.idx = s.idx.map(arr); p.at1 = 0; for (const ix of p.idx.slice(1)) for (const v of ix) if (v >= p.at1) p.at1 = v + 1; // (corners are stored coarse levels first: those levels need only the first at1)
+  if (p.idx.length < 2) p.at1 = p.p.length / 3;  p.cover = s.cover && s.cover.map(arr); parts.set(name, p); return p;
 }
 let skin = null;
 function skinData() {
@@ -68,16 +69,16 @@ function build(W, L, from) {
   const cov = K.idx.map((ix, l) => { const m = new Uint8Array(ix.length / 3); for (const { p } of list) { const c = p.cover?.[l]; if (c) for (let t = 0; t < m.length; t++) if (c[t >> 3] & (1 << (t & 7))) m[t] = 1; } if (W.noHead) for (let t = 0; t < m.length; t++) if (!K.slot[ix[t * 3]]) m[t] = 1; return m; });
   const map = new Int32Array(nS).fill(-1); let nv = 0; const use = [];
   for (let l = 2; l >= from; l--) { const ix = K.idx[l], c = cov[l]; for (let t = 0; t < c.length; t++) if (!c[t]) for (let k = 0; k < 3; k++) { const v = ix[t * 3 + k]; if (map[v] < 0) { map[v] = nv++; use.push(v); } } }
-  const nSk = nv; for (const q of list) { q.at = nv; nv += q.p.p.length / 3; }
+  const nSk = nv; for (const q of list) { q.at = nv; nv += q.n = from ? q.p.at1 : q.p.p.length / 3; }
   const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), UV = new Uint16Array(nv * 4), BI = new Uint8Array(nv * 4), BW = new Uint8Array(nv * 4), M = new Int16Array(nv * 4);
   // skin
-  const sn = normals(CAGE, K.idx[0], K.weld, nS);
+  const sn = normals(CAGE, K.idx[from], K.weld, nS);
   for (let i = 0; i < nSk; i++) {
     const v = use[i]; for (let k = 0; k < 3; k++) { P[i * 3 + k] = CAGE[v * 3 + k]; N[i * 4 + k] = sn[v * 3 + k] * 127; }
     UV[i * 4] = K.uv[v * 2]; UV[i * 4 + 1] = K.uv[v * 2 + 1]; UV[i * 4 + 2] = K.slot[v]; for (let k = 0; k < 4; k++) { BI[i * 4 + k] = K.bi[v * 4 + k]; BW[i * 4 + k] = K.bw[v * 4 + k]; M[i * 4 + k] = K.mor[v * 4 + k]; }
   }
-  for (const { p, slot, at, o, sq } of list) {
-    const n = p.p.length / 3, D = p.ref === 3 ? d1 : d0, q = new Float32Array(n * 3);
+  for (const { p, slot, at, o, sq, n } of list) {
+    const D = p.ref === 3 ? d1 : d0, q = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       let x = 0, y = 0, z = 0; for (let k = 0; k < 4; k++) { const w = p.bindw[i * 4 + k]; if (!w) continue; const v = p.bind[i * 4 + k] * 3; x += D[v] * w; y += D[v + 1] * w; z += D[v + 2] * w; }
       q[i * 3] = p.p[i * 3] * U + x / 255; q[i * 3 + 1] = p.p[i * 3 + 1] * U + y / 255; q[i * 3 + 2] = p.p[i * 3 + 2] * U + z / 255;
@@ -85,7 +86,7 @@ function build(W, L, from) {
     if (sq) for (let i = 0; i < n; i++) { // hair under a hat lies flat
       const y = q[i * 3 + 1], k = Math.max(0, Math.min(1, (y - 1.655) / 0.03)); if (!k) continue; const a = q[i * 3], b = y - 1.645, c = q[i * 3 + 2] + 0.012, e = Math.hypot(Math.hypot(a / 0.081, b / 0.122), c / 0.106); if (e <= 1) continue; const f = 1 - k * (1 - 1 / e); q[i * 3] = a * f; q[i * 3 + 1] = 1.645 + b * f; q[i * 3 + 2] = c * f - 0.012;
     }
-    P.set(q, at * 3); const nn = p.weld ? normals(q, p.idx[0], p.weld, n) : null, s = SLOTS[slot];
+    P.set(q, at * 3); const nn = p.weld ? normals(q, p.idx[from] || p.idx[0], p.weld, n) : null, s = SLOTS[slot];
     for (let i = 0; i < n; i++) {
       const a = (at + i) * 4; for (let k = 0; k < 3; k++) N[a + k] = nn ? nn[i * 3 + k] * 127 : p.n[i * 3 + k];
       UV[a] = p.uv[i * 2]; UV[a + 1] = p.uv[i * 2 + 1]; UV[a + 2] = s; UV[a + 3] = o || 0; for (let k = 0; k < 4; k++) { BI[a + k] = p.bi[i * 4 + k]; BW[a + k] = p.bw[i * 4 + k]; if (p.mor) M[a + k] = p.mor[i * 4 + k]; }
