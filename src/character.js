@@ -2,7 +2,7 @@
 // (people/paint.js) and animated by people/pose.js. This file keeps the small API the rest of the
 // game uses: makeCharacter, placeCharacter, animateCharacter, disposeCharacter, nameTag, mat.
 import * as THREE from 'three';
-import { initPeople, buildPerson, propMesh, setExpression, T } from './people/rig.js';
+import { initPeople, buildPerson, propMesh, setExpression, faceLife, T } from './people/rig.js';
 import { initPose, animate, snapPose } from './people/pose.js';
 import { handIK } from './people/ik.js';
 import { randomLook as rl, roleLook, normLook, isFemale, BODIES } from './people/looks.js';
@@ -103,14 +103,14 @@ export function makeCharacter(look, opts = {}) {
   let L = look;
   if (opts.hat === 'cop') L = roleLook('police');
   else if (opts.role) L = roleLook(opts.role);
-  const p = buildPerson(L);
+  const p = buildPerson(L, opts.now);
   const g = new THREE.Group(), body = new THREE.Group();
   g.add(body); body.add(p.rig);
   const seed = Math.random() * 100;
   const female = isFemale(p.look);
   p.rig.scale.setScalar((female ? 0.95 : 1.0) * (0.96 + (seed % 1) * 0.08));
   const B = p.bones;
-  const ch = { g, body, rig: p.rig, mesh: p.body, acc: p.acc, mat: p.mat, bones: B, look: p.look, weapons: {}, held: null, heldName: null, props: {}, seed, roll: (Math.random() - 0.5) * 2, walk: 0, deadT: 0 };
+  const ch = { g, body, rig: p.rig, mesh: p.body, acc: p.acc, mat: p.mat, bones: B, look: p.look, free: p.free, weapons: {}, held: null, heldName: null, props: {}, seed, roll: (Math.random() - 0.5) * 2, walk: 0, deadT: 0 };
   ch.armOut = [3, 10, 0, 2, 8, 6, 2, 6][p.look[1]] ?? 3; // arms clear of the hips and belly, by build
   // walk style (people/pose.js): heavy people waddle, women sway, grey-haired people shuffle; npc.js sets 'gang'
   const bt = BODIES[p.look[1]];
@@ -171,7 +171,7 @@ export function setProp(ch, name, on = true) {
 
 // (the skeleton too: three.js gives each drawn skeleton its own bone texture, which stayed on the GPU for every person who
 // ever walked past)
-export function disposeCharacter(c) { c.mat?.dispose(); c.mesh?.skeleton?.dispose(); }
+export function disposeCharacter(c) { c.mat?.dispose(); c.mesh?.skeleton?.dispose(); c.free?.(); c.free = null; }
 
 export function placeCharacter(c, x, y, z, h) {
   if (c.rag) return;
@@ -184,8 +184,8 @@ export function animateCharacter(c, dt, st) {
   holdWeapon(c, st.wmodel !== undefined ? st.wmodel : st.weapon === 'gun' ? 'pistol' : st.weapon === 'bat' ? 'bat' : null);
   c.animSpeed = st.speed || 0;
   setExpression(c, !!(st.cower || st.handsUp || st.beg || st.scared || st.flee || st.reel || st.holdFace || st.daze || st.panic));
-  animate(c, dt, st);
-  if (st.ik || st.act) handIK(c, st); // hands onto what they touch (people/ik.js)
+  animate(c, dt, st); faceLife(c, dt, st);
+  if (st.ik || st.act || st.holdFace) handIK(c, st); // hands onto what they touch (people/ik.js)
   supportHand(c, dt, !!(c.held && !LONG.has(c.heldName) && st.aim && st.weapon === 'gun' && !(st.reload > 0) && !st.drive && !st.sit && !st.swim && !st.act && !st.coverPose && !st.melee && !st.dead));
   if (!c.held || !LONG.has(c.heldName)) { c.gunAt = null; return; }
   c.g.updateMatrixWorld(true);

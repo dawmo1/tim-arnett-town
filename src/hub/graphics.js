@@ -10,6 +10,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { gradedOutputPass } from '../grade.js'; // (also patches the fog chunks: main.js imports it before anything compiles)
 import * as W from '../world.js';
 import { makeCharacter, randomLook, disposeCharacter, setProp } from '../character.js';
+import { setReach } from '../people/folk.js';
 import { walkers } from '../npc.js';
 import { landmarkMats } from '../landmarks.js';
 import * as interior from '../interiors.js';
@@ -195,7 +196,7 @@ export function applyQuality(q) {
   const dpr = window.devicePixelRatio || 1;
   let pr = q === 'low' ? Math.min(dpr, 0.75) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, ultra ? 2 : 1.5);
   plainPass.enabled = clampPass.enabled = !rich; richPass.set(rich, { samples: ultra ? 4 : 0, taps: ultra ? 14 : 9 });
-  loadSurfaces(q); setDetail(q);
+  loadSurfaces(q); setDetail(q); setReach(q);
   if (saver) pr = Math.min(pr, 1);
   // the composer's own render targets follow too (they kept the pixel ratio from startup, so Low drew the scene as sharp as High)
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr); setDynResBase(pr);

@@ -9,7 +9,6 @@ import * as THREE from 'three';
 import { T } from './rig.js';
 
 const DEG = Math.PI / 180;
-const STRIDE = { old: 1.25, fat: 1.18, gang: 0.92 }; // shorter steps need a quicker cadence to keep pace
 export const BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'shoulderL', 'upper_armL', 'forearmL', 'handL', 'shoulderR', 'upper_armR', 'forearmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 export let REST = null;
 const ARMS = new Set(['upper_armL', 'forearmL', 'handL', 'upper_armR', 'forearmR', 'handR']);
@@ -35,13 +34,13 @@ export function initPose() {
   }
 }
 
-const e = new THREE.Euler(0, 0, 0, 'XYZ'), dq = new THREE.Quaternion();
+const e = new THREE.Euler(0, 0, 0, 'XYZ'), dq = new THREE.Quaternion(), wq = new THREE.Quaternion();
 // write a pose (angles in degrees) to a character's bones
 export function writePose(ch, P) {
   for (const n of BONES) {
     const b = ch.bones[n], r = REST[n], a = P[n];
     e.set(a[0] * DEG, a[1] * DEG, a[2] * DEG); dq.setFromEuler(e);
-    b.quaternion.copy(r.Cpi).multiply(dq).multiply(r.C);
+    b.quaternion.copy(wq.copy(r.Cpi).multiply(dq).multiply(r.C)); // (worked out aside: every write to a bone's own quaternion makes three.js redo its Euler angles)
   }
   const h = ch.bones.hips, p0 = REST.hips.p0;
   h.position.set(p0.x + P.root[0], p0.y + P.root[1], p0.z + P.root[2]);
@@ -67,74 +66,107 @@ const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 function stand(P, t, ch) {
   const br = Math.sin(t * 1.6 + ch.seed) * 1.2;
   const ao = ch.armOut || 0; // heavier builds hold their arms out from the body
-  set(P, 'upper_armL', 3, 0, 6 + ao); set(P, 'upper_armR', 3, 0, -6 - ao);
-  set(P, 'forearmL', -10); set(P, 'forearmR', -10);
-  set(P, 'handL', 0, 0, -4); set(P, 'handR', 0, 0, 4);
+  set(P, 'upper_armL', 3, 0, 9 + ao); set(P, 'upper_armR', 3, 0, -9 - ao);
+  set(P, 'forearmL', -13, -12); set(P, 'forearmR', -13, 12);
+  set(P, 'handL', -3, -10, -4); set(P, 'handR', -3, 10, 4);
   add(P, 'chest', -br * 0.6); add(P, 'spine', 1);
   set(P, 'thighL', -2, 0, 2); set(P, 'thighR', 1, 0, -2); set(P, 'shinL', 3); set(P, 'shinR', 2);
   // weight shift
   const ws = Math.sin(t * 0.35 + ch.seed * 3) * 1.5;
   add(P, 'hips', 0, 0, ws); add(P, 'spine', 0, 0, -ws); P.root[0] += ws * 0.004;
 }
+// standing about like you own the pavement: the weight on one leg with that hip pushed out, the other knee loose and its
+// foot turned, the shoulders tipped the other way, elbows soft and hanging clear of the body, the head cocked. Which leg,
+// and how much, is each person's own (their seed); every half minute or so they swap.
+function lounge(P, t, ch) {
+  stand(P, t, ch);
+  const w = Math.sin(t * 0.21 + ch.seed * 5), q = Math.max(-1, Math.min(1, w * 5)), k = ch.style === 'old' ? 0.5 : 1, a = Math.abs(q) * k; // q 1: on the left leg
+  const S = q > 0 ? 'L' : 'R', F = q > 0 ? 'R' : 'L', s = q > 0 ? 1 : -1, fem = ch.style === 'woman' ? 1.35 : 1, br = Math.sin(t * 1.6 + ch.seed);
+  P.root[0] += s * 0.035 * a; P.root[1] -= 0.012 * a;
+  add(P, 'hips', 0, -s * 5 * a, -s * 5.5 * fem * a); add(P, 'spine', -2.5, s * 3 * a, s * 7 * fem * a); add(P, 'chest', -2 - br * 0.4, s * 2 * a, s * 2.5 * a); add(P, 'neck', 3, 0, -s * 2 * a); add(P, 'head', 1, 0, -s * 3.5 * a);
+  set(P, 'thigh' + S, 1, s * 4, s * (5.5 * fem - 1.5) * a - s * 1); set(P, 'shin' + S, 2); set(P, 'foot' + S, -2, s * 6);
+  set(P, 'thigh' + F, -13 * a, -s * 14 * a, s * (5.5 * fem - 7) * a); set(P, 'shin' + F, 20 * a + 2); set(P, 'foot' + F, -7 * a, -s * 10 * a);
+  const o = (ch.armOut || 0) - 1;
+  set(P, 'upper_arm' + S, 7, s * 8, s * (11 + o)); set(P, 'forearm' + S, -15, -s * 14, -s * 2); set(P, 'hand' + S, -10, -s * 6, s * 7);
+  set(P, 'upper_arm' + F, 1, -s * 10, -s * (12 + o)); set(P, 'forearm' + F, -24, s * 14, s * 2); set(P, 'hand' + F, -12, s * 6, -s * 7);
+  set(P, 'shoulderL', 0, 0, -6); set(P, 'shoulderR', 0, 0, 6); // (shoulders down)
+}
 // how much a build's weight shows in the way it moves (bounce, sway, arm swing out from the body)
 const HEFT = { heavy: 1.5, dad: 1.25, curvy: 1.2, muscle: 1.1, base: 1, female: 0.95, slim: 0.85, fit: 0.9 };
-// walk/run/sprint cycle: phase p (one stride = 2 pi; the left foot strikes the ground at p = pi/2), blend w (0 walk .. 1 run),
-// spr (0 .. 1 sprint). PS2-style: big readable motion with weight: the body drops onto each heel and rises over the
-// planted foot (a run bounces the other way: up in the air, down through the stride), the pelvis tips away from the
-// standing leg and the hips shift over it, the shoulders counter-turn against the hips, the arms swing from the shoulder
-// with the elbow lagging behind, the feet roll heel to toe and the head stays steady.
+// ---- walking, running, sprinting ----
+// The feet lead: each foot is planted for part of the stride and travels back exactly as fast as the body goes forward
+// (nothing slides), rolls from the heel over the ball to the toes, then swings through; the legs are solved to reach it.
+// On top of that the weight: the hips drop onto each heel, rise over the planted foot, shift and tip over it; shoulders
+// turn against the hips; arms hang from loose shoulders and swing a little late.
+// phase p: one stride = 2 pi, the left foot strikes at p = pi/2.
+let LEG = null;
+function legs() {
+  const t = REST.shinL.p0.length(), s = REST.footL.p0.length(), h = REST.hips.p0.y;
+  let y = 0; T.rig.updateMatrixWorld(true); for (const b of T.bones) if (b.name === 'thighL') { y = b.getWorldPosition(new THREE.Vector3()).y; } else if (b.name === 'footL') LEG = { ...(LEG || {}), a: b.getWorldPosition(new THREE.Vector3()).y };
+  LEG = { ...LEG, t, s, y, h, wide: Math.abs(REST.thighL.p0.x) };
+}
+const cadence = (s, w, sty) => ((1 - w) * (0.58 + 0.27 * s) + w * (0.92 + 0.115 * s)) * (sty === 'old' ? 1.35 : sty === 'fat' ? 1.16 : sty === 'gang' ? 0.9 : sty === 'woman' ? 1.06 : 1); // strides a second
+const mix = (a, b, k) => a + (b - a) * k;
+const BALL = 0.115, HEEL = 0.055; // from the ankle, forward to the ball of the foot and back to the heel (m)
+// where one ankle is at phase u (0 = its heel strikes) and how the foot is pitched (degrees, + = heel up)
+function ankle(u, d, front, rear, w, spr, up, out) {
+  const a0 = LEG.a;
+  if (u < d) {
+    const k = u / d, z = mix(front, rear, k), strike = (1 - w) * 20 * (1 - sm(clamp01(k / 0.22))), off = (52 + 8 * w) * sm(clamp01((k - 0.55) / 0.45)) ** 1.3, pit = off - strike, r = pit * DEG;
+    if (off > strike) { const c = Math.cos(r), q = Math.sin(r); out.y = a0 * c + BALL * q; out.z = z + BALL - BALL * c + a0 * q; } else { const c = Math.cos(r), q = Math.sin(-r); out.z = z - HEEL + HEEL * c - a0 * q; out.y = a0 * c + HEEL * q; }
+    out.p = pit; return;
+  }
+  const k = (u - d) / (1 - d); // the swing: heel up behind, the knee drives through, toes up to meet the ground
+  ankle(d - 1e-4, d, front, rear, w, spr, up, out); const z0 = out.z, y0 = out.y, p0 = out.p; ankle(0, d, front, rear, w, spr, up, out); const z1 = out.z, y1 = out.y, p1 = out.p;
+  const e = k * k * (3 - 2 * k), z = mix(z0, z1, mix(k, e, 0.55)) , kick = Math.sin(Math.PI * k ** 0.72);
+  out.z = z - w * 0.10 * Math.sin(Math.PI * k) * (1 - k); out.y = mix(y0, y1, sm(k)) + up * kick * (1 - 0.35 * k); out.p = mix(p0, p1, sm(clamp01(k * 1.25))) + (12 + 34 * w) * Math.sin(Math.PI * clamp01(k * 1.6)) * (k < 0.625 ? 1 : 0) * 0.8;
+}
+const AK = { z: 0, y: 0, p: 0 };
 function locomote(P, p, s, w, ch, spr = 0) {
-  const A = 22 + 20 * w + 8 * spr, s1 = Math.sin(p), c1 = Math.cos(p);
-  const amp = Math.min(1, s / 1.2), hf = HEFT[ch.build] || 1;
-  const th = (sg) => -sg * s1 * A * amp;
-  set(P, 'thighL', th(1) - 4 * w - 6 * spr); set(P, 'thighR', th(-1) - 4 * w - 6 * spr);
-  // knees: a soft give on the heel strike, the big fold as the leg swings through (higher knees in a sprint)
-  const knee = (sg) => (8 + (25 + 55 * w + 22 * spr) * clamp01(0.5 + 0.5 * Math.cos(p + (sg > 0 ? 0 : Math.PI) - 0.9)) ** 1.5) * amp + 4
-    + 7 * (1 - w) * amp * Math.max(0, Math.sin(p + (sg > 0 ? 0 : Math.PI))) ** 6;
-  set(P, 'shinL', knee(1)); set(P, 'shinR', knee(-1));
-  // feet: level through the stride, toes up for the heel strike, toes pushing off behind
-  const roll = (sg) => { const q = sg > 0 ? p : p + Math.PI; return -12 * amp * Math.max(0, Math.sin(q)) ** 8 + (16 + 14 * w) * amp * Math.max(0, -Math.sin(q - 0.5)) ** 4; };
-  set(P, 'footL', -(P.thighL[0] + P.shinL[0]) * 0.65 + 6 * amp + roll(1)); set(P, 'footR', -(P.thighR[0] + P.shinR[0]) * 0.65 + 6 * amp + roll(-1));
-  // arms swing against the legs; the forearm lags the upper arm a little and folds up on the forward swing
-  const armA = (16 + 34 * w + 14 * spr) * amp, lag = Math.sin(p - 0.45);
-  const ao = (ch.armOut || 0) * hf;
-  set(P, 'upper_armL', s1 * armA + 4 * w, 0, 7 + 4 * w + ao); set(P, 'upper_armR', -s1 * armA + 4 * w, 0, -7 - 4 * w - ao);
-  set(P, 'forearmL', -14 - 70 * w - 18 * spr - Math.max(0, lag) * (14 + 10 * w) * amp); set(P, 'forearmR', -14 - 70 * w - 18 * spr - Math.max(0, -lag) * (14 + 10 * w) * amp);
-  set(P, 'handL', -5, 0, -5 - 4 * w); set(P, 'handR', -5, 0, 5 + 4 * w);
-  // pelvis: turns with the stride, tips down on the swinging side, shifts over the standing foot
-  const tip = c1 * (3.5 + 1.5 * hf) * amp * (1 - 0.5 * w);
-  set(P, 'hips', 0, s1 * (5 + 4 * w) * amp, tip);
-  add(P, 'thighL', 0, 0, -tip); add(P, 'thighR', 0, 0, -tip); // (the legs stay under the body)
-  P.root[0] = -c1 * 0.018 * hf * amp * (1 - 0.6 * w);
-  set(P, 'spine', 3 + 9 * w + 10 * spr, -s1 * (6 + 5 * w) * amp, -tip * 0.8); set(P, 'chest', 2 + 4 * w + 4 * spr, -s1 * (3 + 2 * w) * amp, -tip * 0.3);
-  // the head stays level and looks ahead (it counters the spine's pitch and twist)
-  set(P, 'neck', -3 * w - 4 * spr, s1 * 2 * amp); set(P, 'head', -3 - 6 * w - 6 * spr + Math.abs(c1) * 2, s1 * 3 * amp);
-  // vertical: a walk drops onto each heel and rises over the planted foot; a run is up in the air between strides
-  const bw = (0.014 + 0.012 * hf) * amp, br = (0.045 + 0.012 * hf) * amp; // (a sprint used to sink 2 cm further: its longer stride put the heels 3.5 cm through the ground)
-  P.root[1] = (1 - w) * -bw * (1 - Math.abs(c1)) + w * (-br * Math.abs(c1) + 0.012 * amp);
-  add(P, 'chest', (1 - w) * 2.5 * hf * amp * (1 - Math.abs(c1)) + w * 3 * Math.abs(c1) * amp); // (the chest settles on impact)
-  // walk styles (San Andreas-like ped groups), strongest at a walk
-  const sty = ch.style, ws = (1 - w * 0.7) * amp;
-  if (sty === 'gang') { // rolling swagger: lean back, shoulders roll, loose arms swung wide, a bounce
-    add(P, 'spine', -7 * ws, -s1 * 6 * ws); add(P, 'chest', -3 * ws, -s1 * 9 * ws); add(P, 'head', -4 * ws, s1 * 6 * ws);
-    add(P, 'upper_armL', 0, 0, 12 * ws); add(P, 'upper_armR', 0, 0, -12 * ws); add(P, 'forearmL', 12 * ws); add(P, 'forearmR', 12 * ws);
-    add(P, 'thighL', 0, 0, 3 * ws); add(P, 'thighR', 0, 0, -3 * ws); P.root[1] -= 0.03 * ws * Math.abs(c1);
-  } else if (sty === 'fat') { // waddle: short steps, side to side, arms held out
-    for (const n of ['thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR']) P[n][0] *= 1 - 0.28 * ws;
-    add(P, 'hips', 0, 0, s1 * 8 * ws); add(P, 'spine', -5 * ws, 0, -s1 * 6 * ws); P.root[0] += s1 * 0.03 * ws;
-    add(P, 'upper_armL', 0, 0, 10 * ws); add(P, 'upper_armR', 0, 0, -10 * ws); add(P, 'thighL', 0, 0, 5 * ws); add(P, 'thighR', 0, 0, -5 * ws);
-  } else if (sty === 'old') { // stooped shuffle: small steps, bent knees, head up
-    for (const n of ['thighL', 'thighR', 'upper_armL', 'upper_armR']) P[n][0] *= 1 - 0.45 * ws;
-    add(P, 'spine', 14 * ws); add(P, 'chest', 6 * ws); add(P, 'head', -14 * ws); add(P, 'shinL', 10 * ws); add(P, 'shinR', 10 * ws); P.root[1] -= 0.03 * ws;
-  } else if (sty === 'woman') { // hips sway, steps cross a little, arms close
-    add(P, 'hips', 0, s1 * 4 * ws, -s1 * 6 * ws); add(P, 'spine', 0, 0, s1 * 4 * ws);
-    add(P, 'thighL', 0, 0, -4 * ws); add(P, 'thighR', 0, 0, 4 * ws); add(P, 'upper_armL', 0, 0, -3 * ws); add(P, 'upper_armR', 0, 0, 3 * ws);
+  if (!LEG) legs();
+  const sty = ch.style, hf = HEFT[ch.build] || 1, ws = 1 - w * 0.75, sd = Math.sin(ch.seed * 7.3), sd2 = Math.sin(ch.seed * 3.1 + 1), amp = Math.min(1, s / 1.1);
+  const f = cadence(s, w, sty), d = mix(0.62, mix(0.36, 0.27, spr), w), reach = Math.min(mix(0.98, 1.0, w), s * d / f), front = reach * mix(0.44, 0.40, w), rear = front - reach;
+  const s1 = Math.sin(p), c1 = Math.cos(p), two = Math.cos(2 * p); // s1 1: left foot in front; c1 -1: over the left foot
+  const knee = sty === 'old' ? 0.045 : sty === 'gang' ? 0.014 : 0, up = mix(0.055, mix(0.20, 0.34, spr), w) * amp;
+  // the pelvis: lowest just after each heel lands, highest over the planted foot (a run: highest in the air)
+  const wl = 0.004 - knee - 0.004 * hf - (0.022 + 0.008 * hf) * amp * (0.5 - 0.5 * Math.cos(2 * p + 0.35 + Math.PI));
+  const rl = -0.052 - 0.008 * hf + (0.034 + 0.006 * spr) * Math.cos(2 * (p - 0.62));
+  let y0 = mix(wl, rl, w); P.root[2] = 0.012 * w;
+  // (and never higher than the planted legs reach, all but straight)
+  for (let i = 0; i < 2; i++) { let u = (p - Math.PI / 2) / (2 * Math.PI) + i * 0.5; u -= Math.floor(u); if (u > d) continue; ankle(u, d, front, rear, w, spr, up, AK); const m = (LEG.t + LEG.s) * 0.992; y0 = Math.min(y0, Math.sqrt(Math.max(0.3, m * m - AK.z * AK.z)) + AK.y - LEG.y); }
+  P.root[1] = y0;
+  const tip = -c1 * (sty === 'woman' ? 7.5 : sty === 'fat' ? 7 : 4.6) * amp * (1 - 0.45 * w), yaw = s1 * (sty === 'woman' ? 8 : 6 + 4 * w) * amp;
+  P.root[0] = -c1 * (0.020 * hf + (sty === 'fat' ? 0.022 : 0)) * amp * (1 - 0.6 * w);
+  const lean = mix(1.5 + sd * 1.5, 9 + 7 * spr, w);
+  set(P, 'hips', lean * 0.35, yaw, tip); set(P, 'spine', lean * 0.5 - 1.5 * ws, -yaw * 1.1 - s1 * 2 * amp, -tip * 0.95); set(P, 'chest', lean * 0.3 + (1 - w) * 1.6 * hf * two * amp, -yaw * 0.55 - s1 * (3 + 5 * w) * amp, -tip * 0.35);
+  // the legs, solved to the feet
+  const hy = LEG.y + P.root[1], cross = sty === 'woman' ? 0.032 : sty === 'fat' ? -0.03 : sty === 'gang' ? -0.022 : 0.012;
+  for (let i = 0; i < 2; i++) {
+    const L = i === 0, S = L ? 'L' : 'R', g = L ? 1 : -1; let u = (p - Math.PI / 2) / (2 * Math.PI) + (L ? 0 : 0.5); u -= Math.floor(u);
+    ankle(u, d, front, rear, w, spr, up, AK);
+    const y = hy + g * Math.sin(tip * DEG) * LEG.wide - AK.y, z = AK.z - (g * -Math.sin(yaw * DEG) * LEG.wide) - P.root[2], D = Math.min(Math.hypot(y, z), (LEG.t + LEG.s) * 0.997);
+    const A = Math.acos(Math.max(-1, Math.min(1, (LEG.t * LEG.t + D * D - LEG.s * LEG.s) / (2 * LEG.t * D)))), K = Math.PI - Math.acos(Math.max(-1, Math.min(1, (LEG.t * LEG.t + LEG.s * LEG.s - D * D) / (2 * LEG.t * LEG.s))));
+    const th = -(Math.atan2(z, y) + A) / DEG, sh = K / DEG, planted = u < d ? 1 : 0.4;
+    set(P, 'thigh' + S, th - P.hips[0], -yaw * 0.8 + g * (sty === 'gang' ? 8 : sty === 'fat' ? 10 : 4) * ws, -tip - g * (cross + 0.004 + P.root[0] * g * planted) / 0.82 / DEG * (1 - 0.3 * w)); set(P, 'shin' + S, sh); set(P, 'foot' + S, AK.p - th - sh);
   }
-  if (spr > 0) { // sprint: driving arms, fists high, torso pitched into it
-    const k = spr * amp;
-    add(P, 'upper_armL', s1 * 12 * k, 0, -4 * k); add(P, 'upper_armR', -s1 * 12 * k, 0, 4 * k);
-    add(P, 'handL', 0, 0, -6 * k); add(P, 'handR', 0, 0, 6 * k);
+  // arms: hung from the shoulder, swinging against the legs and a touch behind them; the elbow opens at the back and
+  // closes in front; running they fold and drive, fists coming in towards the chest
+  const lag = p - 0.22, sw = (sty === 'old' ? 9 : 17 + 4 * sd2) * amp * Math.min(1.25, 0.6 + s * 0.3), ru = 34 + 12 * spr, o = (ch.armOut || 0) * 0.6 + (sty === 'gang' ? 7 : sty === 'fat' ? 6 : sty === 'woman' ? 1 : 3);
+  for (let i = 0; i < 2; i++) {
+    const g = i === 0 ? 1 : -1, S = i === 0 ? 'L' : 'R', q = -g * Math.sin(lag), q2 = -g * Math.sin(lag - 0.4), fwd = Math.max(0, q), bk = Math.max(0, -q); // q 1: this arm forward
+    set(P, 'shoulder' + S, 0, g * q * -4 * amp, -g * (5 - 3 * w)); // (shoulders down, rolling with the arm)
+    set(P, 'upper_arm' + S, mix(-q * sw * (q > 0 ? 1.15 : 0.95) + 3, -q * ru + 8, w), g * mix(4, 14 * fwd, w), g * mix(o + 2, 9 + o * 0.5 + 5 * bk, w));
+    set(P, 'forearm' + S, mix(-15 - 15 * Math.max(0, q2) * amp - (sty === 'woman' ? 6 : 0), -88 - 22 * spr - 16 * q2, w), g * mix(-12, -10, w), g * -mix(1, 10 * fwd + 6, w));
+    set(P, 'hand' + S, -4 - 5 * q2 * ws, -g * 14, -g * mix(5, 2, w));
   }
+  // the head rides level, eyes ahead; the look drifts a little so nobody marches
+  set(P, 'neck', 1.5 * ws - lean * 0.4, (yaw + s1 * 3 * amp) * 0.3); set(P, 'head', -lean * 0.65 - (1 - w) * 1.2 * two * amp + sd * 1.5, (yaw + s1 * 5 * amp) * 0.4 + sd2 * 2, tip * 0.25);
+  const k = ws * amp;
+  if (sty === 'gang') { add(P, 'spine', -5 * k, 0, c1 * 3 * k); add(P, 'chest', -4 * k, -s1 * 6 * k, c1 * 4 * k); add(P, 'head', 5 * k, s1 * 4 * k, -c1 * 5 * k + 3 * sd * k); add(P, 'upper_armL', s1 * 5 * k, 0, 3 * k); add(P, 'upper_armR', -s1 * 5 * k, 0, -3 * k); add(P, 'forearmL', -6 * k); add(P, 'forearmR', -6 * k); } // rolling off each leg, chest open, chin up
+  else if (sty === 'fat') { add(P, 'spine', -5 * k); add(P, 'head', 3 * k); add(P, 'forearmL', -10 * k); add(P, 'forearmR', -10 * k); }
+  else if (sty === 'old') { add(P, 'spine', 11 * k); add(P, 'chest', 9 * k); add(P, 'neck', 4 * k); add(P, 'head', -17 * k); add(P, 'forearmL', -14 * k); add(P, 'forearmR', -14 * k); }
+  else if (sty === 'woman') { add(P, 'chest', -2 * k); add(P, 'forearmL', 0, 0, 5 * k); add(P, 'forearmR', 0, 0, -5 * k); }
+  else { add(P, 'chest', -2.5 * k * (0.5 + 0.5 * sd2)); add(P, 'spine', 0, 0, c1 * 1.5 * k); }
 }
 // crouched: a low, bent-kneed sneak (moving) or a squat on the balls of the feet (still), hands up ready
 function crouchPose(P, p, s, ch) {
@@ -243,6 +275,27 @@ function pedalPose(P, pd) {
   set(P, 'thighR', L[3], 0, -3); set(P, 'shinR', L[4]); set(P, 'footR', L[5]);
   set(P, 'spine', pd.lean || 0); set(P, 'chest', (pd.lean || 0) * 0.3); set(P, 'head', -(pd.lean || 0) * 0.9);
   if (pd.reach) { const [x, o, el] = pd.reach; armsUp(P, 'L', x, o, el); armsUp(P, 'R', x, o, el); set(P, 'handL', 0, 0, -10); set(P, 'handR', 0, 0, 10); }
+}
+
+// talking and listening: one hand gesture at a time, held a moment, with small beats on the words; between them the
+// hands drop. Each gesture is [seconds, what the arms do]; e = how far into it, b = the beat.
+const TALK = [
+  [2.6, (P, e, b) => { armsUp(P, 'R', -28 * e, -18 * e, 10, -12 - (68 + 10 * b) * e); set(P, 'handR', 0, -50 * e, 12 * e); add(P, 'head', 2 * b * e, -6 * e); }], // palm up, laying it out
+  [2.2, (P, e, b) => { armsUp(P, 'L', -20 * e, -2 * e, 12, -12 - (62 + 9 * b) * e); armsUp(P, 'R', -22 * e, -2 * e, 12, -12 - (66 + 9 * b) * e); set(P, 'handL', 0, 45 * e, -10 * e); set(P, 'handR', 0, -45 * e, 10 * e); add(P, 'spine', 3 * e); }], // both hands
+  [3.4, (P, e) => { armsUp(P, 'L', -30 * e, 58 * e, -4 * e + 6, -12 - 88 * e); armsUp(P, 'R', -34 * e, 60 * e, -4 * e + 6, -12 - 84 * e); add(P, 'spine', -3 * e); add(P, 'head', 2 * e, 0, 5 * e); }], // arms folded, listening
+  [1.7, (P, e, b) => { add(P, 'shoulderL', 0, 0, 11 * e); add(P, 'shoulderR', 0, 0, -11 * e); armsUp(P, 'L', -4 * e, -22 * e, 12, -12 - 66 * e); armsUp(P, 'R', -4 * e, -22 * e, 12, -12 - 66 * e); set(P, 'handL', 0, 60 * e, -20 * e); set(P, 'handR', 0, -60 * e, 20 * e); add(P, 'head', -2 * e, 0, 10 * e); }], // a shrug
+  [3.2, (P, e, b) => { armsUp(P, 'L', 16 * e, 26 * e, 8 + 34 * e, -12 - 78 * e); set(P, 'handL', 0, 0, -22 * e); add(P, 'head', 4 * b * e, 8 * e); }], // a hand on the hip, nodding along
+  [1.9, (P, e, b) => { armsUp(P, 'R', -44 * e, 22 * e, 12, -12 - (84 - 16 * b) * e); add(P, 'spine', 5 * e); add(P, 'head', 5 * b * e); }], // driving a point home
+  [1.8, (P, e) => { armsUp(P, 'R', -30 * e, -46 * e, 14 + 12 * e, -12 - 112 * e); add(P, 'chest', 0, -8 * e); add(P, 'head', 0, -26 * e); }], // a thumb back over the shoulder
+];
+function talkArms(P, ch, dt, sit) {
+  const T_ = ch.tk || (ch.tk = { i: Math.floor((ch.seed * 11) % TALK.length), t: (ch.seed * 3) % 1.5, gap: 0 });
+  T_.t += dt; const [dur, fn] = TALK[T_.i];
+  const c = (ch.talk = (ch.talk ?? ch.seed) + dt), hd = Math.sin(c * 0.7), nod = Math.max(0, Math.sin(c * 5.2)) * clamp01(Math.sin(c * 0.9 + 1) * 3);
+  add(P, 'head', nod * 5, hd * 9, Math.sin(c * 0.43) * 4);
+  if (T_.t > dur + T_.gap) { T_.t = 0; T_.gap = 0.3 + ((c * 7.7) % 1) * 1.6; T_.i = (T_.i + 1 + Math.floor((c * 13.1) % (TALK.length - 1))) % TALK.length; return; }
+  if (T_.t >= dur || (sit && T_.i === 4)) return;
+  fn(P, sm(clamp01(T_.t / 0.38)) * sm(clamp01((dur - T_.t) / 0.45)), Math.sin(T_.t * 9));
 }
 
 // ---------- actions: key poses for the interactive moments (src/anim.js times them) ----------
@@ -551,10 +604,10 @@ function mechPose(P, ch, n, k, t) {
 // ---------- melee (src/combat.js times them): key poses with a wind-up, a snap to the contact pose, and recovery ----------
 // Each move is a list of [k, fn] keys over the pose underneath (legs from walking or standing), so a punch can be
 // thrown on the move. Key times line up with the contact fraction in combat.js MOVES.
-const guardFists = (Q) => { armsUp(Q, 'L', -62, 0, -18, -112); armsUp(Q, 'R', -55, 0, -20, -118); set(Q, 'handL', 0, 0, -8); set(Q, 'handR', 0, 0, 8); add(Q, 'spine', 6, -10); add(Q, 'head', -6, 8); };
+const guardFists = (Q) => { armsUp(Q, 'L', -58, 12, -6, -104); armsUp(Q, 'R', -40, 16, -4, -122); add(Q, 'shoulderL', 0, 0, 7); add(Q, 'shoulderR', 0, 0, -7); add(Q, 'neck', 6); set(Q, 'handL', 0, 0, -8); set(Q, 'handR', 0, 0, 8); add(Q, 'spine', 6, -10); add(Q, 'head', -6, 8); };
 const guardKnife = (Q) => { armsUp(Q, 'L', -55, 0, -12, -100); armsUp(Q, 'R', -48, 0, 12, -62); add(Q, 'spine', 8, -14); add(Q, 'head', -4, 10); };
 const guardBat = (Q) => { armsUp(Q, 'R', -100, 0, 15, -60); armsUp(Q, 'L', -90, 0, -20, -70); add(Q, 'spine', 5, -20); };
-const stance = (Q) => { set(Q, 'thighL', -14, 0, 4); set(Q, 'shinL', 12); set(Q, 'thighR', 10, 0, -5); set(Q, 'shinR', 14); set(Q, 'footR', -8); Q.root[1] -= 0.03; };
+const stance = (Q) => { set(Q, 'thighL', -26, 0, 6); set(Q, 'shinL', 26); set(Q, 'footL', 0, 8); set(Q, 'thighR', 6, -18, -8); set(Q, 'shinR', 28); set(Q, 'footR', -14, -16); Q.root[1] -= 0.055; };
 const MELEE = {
   jab: [[0, guardFists], [0.18, (Q) => { guardFists(Q); armsUp(Q, 'L', -55, 0, -14, -128); add(Q, 'spine', 0, 4); }],
     [0.4, (Q) => { guardFists(Q); armsUp(Q, 'L', -93, 0, -6, -3); add(Q, 'spine', 0, -20); add(Q, 'chest', 0, -10); add(Q, 'head', 0, 6); Q.root[2] += 0.05; }],
@@ -931,13 +984,20 @@ export function animate(ch, dt, st) {
     P.root[1] = -0.42; set(P, 'thighL', -88, 0, 4); set(P, 'thighR', -88, 0, -4); set(P, 'shinL', 85); set(P, 'shinR', 85); set(P, 'footL', -5); set(P, 'footR', -5);
     set(P, 'spine', -4);
     if (st.drive) { armsUp(P, 'L', -55, 8, -45); armsUp(P, 'R', -55, 8, -45); set(P, 'handL', 0, 0, -20); set(P, 'handR', 0, 0, 20); if (st.steer) { add(P, 'upper_armL', st.steer * 12); add(P, 'upper_armR', -st.steer * 12); } }
-    else { armsUp(P, 'L', -18, 4, -55); armsUp(P, 'R', -18, 4, -55); }
+    else {
+      const v = Math.floor(ch.seed * 5.3) % 4, fem = ch.style === 'woman'; // back in the seat with a hand on each thigh, elbows on the knees, sprawled, or upright with the hands together
+      add(P, 'head', Math.sin(t * 0.5 + ch.seed) * 2, Math.sin(t * 0.23 + ch.seed * 2) * 14); set(P, 'shinL', 85 + 6 * Math.sin(ch.seed * 3)); set(P, 'shinR', 85 - 12 * Math.sin(ch.seed * 3));
+      if (v === 1 && !fem) { add(P, 'spine', 26); add(P, 'chest', 8); add(P, 'head', -20); armsUp(P, 'L', -44, 14, 6, -52); armsUp(P, 'R', -44, 14, 6, -52); add(P, 'thighL', 0, 0, 7); add(P, 'thighR', 0, 0, -7); }
+      else if (v === 2 && !fem) { add(P, 'spine', -8); add(P, 'head', 6); add(P, 'thighL', 0, 0, 12); add(P, 'thighR', 0, 0, -12); armsUp(P, 'L', -4, 4, 14, -48); armsUp(P, 'R', -7, 4, 10, -50); }
+      else if (v === 3 || fem) { add(P, 'spine', 2); add(P, 'thighL', 0, 0, -3); add(P, 'thighR', 0, 0, 3); armsUp(P, 'L', -12, 30, 4, -48); armsUp(P, 'R', -12, 30, 4, -48); }
+      else { armsUp(P, 'L', -8, 8, 5, -46); armsUp(P, 'R', -5, 8, 6, -50); }
+    }
     // ANI-03: bracing for a crash (st.brace 0..1, the hit's jolt): arms locked straight out, chin down, pressed back;
     // a passenger's hands go to the dash
     if (st.brace > 0) { const b = clamp01(st.brace); armsUp(P, 'L', -72 * b - 55 * (1 - b), 0, 8, -45 * (1 - b) - 4 * b); armsUp(P, 'R', -72 * b - 55 * (1 - b), 0, 8, -45 * (1 - b) - 4 * b); add(P, 'spine', -10 * b); add(P, 'head', 22 * b); add(P, 'neck', 10 * b); rate = 30; }
     if (st.sit && !st.drive && !st.seatAim && !st.pedal) { // what someone sitting on a bench does with their hands
-      if (st.text) { armsUp(P, 'L', -38, 0, -10, -98); armsUp(P, 'R', -38, 0, -10, -98); set(P, 'head', 24); add(P, 'spine', 6); }
-      else if (st.chat) { const c = (ch.talk = (ch.talk || Math.random() * 10) + dt); armsUp(P, 'R', -30 - Math.max(0, Math.sin(c * 2.3)) * 25, 0, -6 + Math.sin(c * 1.7) * 12, -70 - Math.max(0, Math.sin(c * 2.3)) * 25); set(P, 'head', Math.sin(c * 1.3) * 4, Math.sin(c * 0.7) * 18); }
+      if (st.text) { armsUp(P, 'L', -26, 30, 5, -86); armsUp(P, 'R', -26, 30, 5, -86); set(P, 'head', 24); add(P, 'spine', 8); }
+      else if (st.chat) talkArms(P, ch, dt, true);
       else if (st.drink) { const k = sm(clamp01(Math.sin(t * 0.7 + ch.seed) * 2 - 1)); armsUp(P, 'L', -30 - 20 * k, 0, -10, -80 - 50 * k); set(P, 'head', -12 * k); }
     }
     // aiming from a seat (a drive-by, a passenger leaning out): st.seatAim = { yaw (radians from the car's nose, + left),
@@ -1025,7 +1085,7 @@ export function animate(ch, dt, st) {
       // st.moveRel: which way the feet go relative to where the body faces (aiming: strafing / backpedalling).
       // The hips turn toward the movement (or away from it, walking backwards) and the chest turns back to the aim.
       const mr = st.moveRel || 0, back = Math.abs(mr) > 1.95;
-      ch.walk = (ch.walk || 0) + dt * (sp < 2.6 ? sp * 2.9 * (STRIDE[ch.style] || 1) : 7.5 + sp * 0.75 - spr * 1.2) * (back ? -1 : 1);
+      ch.walk = (ch.walk || 0) + dt * 2 * Math.PI * cadence(sp, run, ch.style) * (back ? -1 : 1); ch.goT = Math.min(1, (ch.goT || 0) + dt * 4); rate = 14 + 26 * ch.goT; // (the legs follow closely once under way, or the feet would slide)
       locomote(P, ch.walk, sp, run, ch, back ? 0 : spr);
       if (mr) {
         let yaw = (back ? mr - Math.PI * Math.sign(mr) : mr) / DEG;
@@ -1034,7 +1094,7 @@ export function animate(ch, dt, st) {
       }
       ch.idle = null;
     } else {
-      stand(P, t, ch);
+      ch.goT = 0; lounge(P, t, ch);
       if (Math.abs(ch.yawRate || 0) > 0.9 && !st.coverPose) { turnStep(P, ch, ch.yawRate, dt); ch.idle = null; }
     }
     if (ch.land) { // landing: knees give, the body drops and the arms come out for balance
@@ -1136,11 +1196,11 @@ export function animate(ch, dt, st) {
       armsUp(P, 'R', -90, 0, 0, -2); set(P, 'head', 0, -5);
     } else {
       // one-arm overlays (can stack with walking)
-      if (st.phone) { armsUp(P, 'L', -25, 0, 22, -140); set(P, 'handL', 0, 0, -25); set(P, 'head', 0, 10, 6); }
-      if (st.text || st.film) { armsUp(P, 'L', st.film ? -100 : -40, 0, -10, st.film ? -40 : -95); armsUp(P, 'R', st.film ? -100 : -40, 0, -10, st.film ? -40 : -95); set(P, 'head', st.film ? 0 : 25); }
+      if (st.phone) { const w = sm(clamp01(Math.sin(t * 0.37 + ch.seed * 4) * 3)); armsUp(P, 'L', -30, 6, 16, -142); set(P, 'handL', 0, 0, -22); set(P, 'head', 4 + Math.sin(t * 1.1) * 2, 6 + Math.sin(t * 0.31 + ch.seed) * 10, 9); if (sp <= 0.25) { armsUp(P, 'R', -6 - 20 * w, 50 * w, 7, -14 - 74 * w); add(P, 'spine', 2); } }
+      if (st.text || st.film) { if (st.film) { armsUp(P, 'L', -92, 14, 0, -44); armsUp(P, 'R', -92, 14, 0, -44); set(P, 'head', 0); } else { armsUp(P, 'L', -24, 30, 5, -92); armsUp(P, 'R', -24, 30, 5, -92); set(P, 'head', 25, Math.sin(t * 0.4 + ch.seed) * 5); } }
       if (st.smoke) { const k = sm(clamp01(Math.sin(t * 0.9 + ch.seed) * 2 - 1)); armsUp(P, 'R', -30 - 20 * k, 0, -10, -60 - 70 * k); set(P, 'handR', 0, 0, 20); if (k > 0.8) set(P, 'head', -6); }
       if (st.drink) { const k = sm(clamp01(Math.sin(t * 0.7 + ch.seed) * 2 - 1)); armsUp(P, 'L', -30 - 20 * k, 0, -10, -80 - 50 * k); set(P, 'head', -12 * k); }
-      if (st.chat) { const c = (ch.talk = (ch.talk || Math.random() * 10) + dt); armsUp(P, 'R', -25 - Math.max(0, Math.sin(c * 2.3)) * 30, 0, -10 + Math.sin(c * 1.7) * 15, -60 - Math.max(0, Math.sin(c * 2.3)) * 30); set(P, 'head', Math.sin(c * 1.3) * 4, Math.sin(c * 0.7) * 15); }
+      if (st.chat) talkArms(P, ch, dt);
       if (st.lean) { add(P, 'hips', 0, 0, 0); P.root[2] -= 0.08; add(P, 'spine', -10); armsUp(P, 'L', 15, 0, -15, -20); armsUp(P, 'R', 15, 0, -15, -20); set(P, 'thighL', -15, 0, -8); set(P, 'shinL', 20); }
       if (st.aim && st.weapon === 'bat') { armsUp(P, 'R', -100, 0, 15, -60); armsUp(P, 'L', -90, 0, -20, -70); set(P, 'spine', 5, -20); }
       if (st.carry) { armsUp(P, 'R', 5, 0, -6, -12); }
@@ -1203,4 +1263,5 @@ function groundClamp(ch, dt, want, pts = CONTACT) {
   h.position.y += ch.gLift / (gs.y || 1);
 }
 // make the pose snap (after a teleport, ragdoll release, etc.)
+export const legInfo = () => LEG;
 export function snapPose(ch) { ch.posed = false; }
