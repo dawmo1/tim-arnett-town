@@ -265,9 +265,23 @@ function bridgeSlab(B, e, d, k, fa, fb, span, oL, oR, t, solid, runs) {
   }
 }
 const PAD = lin(0xa8523c), UP = 0.065; // how far a kerb stands up (feet and wheels ride 0.08 over the ground: data.js GROUND_LIFT)
+// how many pieces a stretch of street is cut into, lengthwise and across, so it lies on the ground: one flat quad 10 m wide
+// let a hillside come up through it
+function bends(e, d, k, fa, fb, hw) {
+  if (e.bridge) return FLAT1;
+  const y = (f, o) => { const xa = d.x[k] + d.nx[k] * o * d.sc[k], za = d.z[k] + d.nz[k] * o * d.sc[k], xb = d.x[k + 1] + d.nx[k + 1] * o * d.sc[k + 1], zb = d.z[k + 1] + d.nz[k + 1] * o * d.sc[k + 1]; return terrainHeight(xa + (xb - xa) * f, za + (zb - za) * f); };
+  const fm = (fa + fb) / 2; let along = 0, across = 0; // (across: the same all along the street, so no seams open between its pieces)
+  const g = [fa, fm, fb].map((f) => [-hw, -hw / 2, 0, hw / 2, hw].map((o) => y(f, o)));
+  for (let i = 0; i < 5; i++) along = Math.max(along, Math.abs(g[1][i] - (g[0][i] + g[2][i]) / 2));
+  for (const r of g) across = Math.max(across, Math.abs(r[2] - (r[0] + r[4]) / 2), Math.abs(r[1] - (r[0] + r[2]) / 2), Math.abs(r[3] - (r[2] + r[4]) / 2), Math.abs(r[1] - (r[0] * 3 + r[4]) / 4), Math.abs(r[3] - (r[0] + r[4] * 3) / 4));
+  return { nl: along > 0.12 ? 4 : along > 0.05 ? 3 : along > 0.015 ? 2 : 1, nw: across > 0.015 ? Math.max(2, Math.ceil((hw * 2) / (across > 0.08 ? 1.6 : 2.6))) : 1 };
+}
+const FLAT1 = { nl: 1, nw: 1 };
 // does another road's surface run over this road's sidewalk here (dual carriageways, sharp merges)?
+// (0 = no, 1 = close by or partly, 2 = the whole walk lies under it: not drawn at all)
 function crossed(e, side, x, z, nx, nz, hw) {
-  const q = nearestEdge(x + nx * (hw + 1.3), z + nz * (hw + 1.3), 16, (o) => o !== e && !(o.flags & 1)); return !!q && q.d < (q.e.width || 7) / 2 + 1.5;
+  const q = nearestEdge(x + nx * (hw + 1.3), z + nz * (hw + 1.3), 16, (o) => o !== e && !(o.flags & 1)); if (!q) return 0;
+  const w = (q.e.width || 7) / 2; return q.d < w - 1.6 && !q.e.bridge && RANKC[q.e.cls] >= 0 ? 2 : q.d < w + 1.5 ? 1 : 0;
 }
 function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, deckB = null, pierSolid = null, lotB = null) { // lite: no paint (far LOD)
   const WHITE = lin(0xeeeeea), YELLOW = lin(0xe8b923), CURB = lin(0xaaa598), WALKC = lin(0xb3ada1), BRICKW = lin(0x94604e), GRASS = [0.98, 0.98, 0.95];
@@ -275,11 +289,17 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
   const deckY = (e, s, x, z) => (e.bridge ? pointOnEdge(e, s).y : terrainHeight(x, z));
   const flat = (B, ax, az, bx, bz, w, y0, y1, c) => { // a flat strip (markings) from a to b, w wide
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, px = (-dz / l) * w / 2, pz = (dx / l) * w / 2;
+    if (typeof y0 === 'function') { // on the ground: every corner at the height it's over (paint at the crown's height stood up out of a street that slopes sideways), cut in two where the ground bends under it
+      if (l > 1.6) { const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (Math.abs(y0(mx, mz) - (y0(ax, az) + y0(bx, bz)) / 2) > 0.012) { flat(B, ax, az, mx, mz, w, y0, y0, c); flat(B, mx, mz, bx, bz, w, y0, y0, c); return; } }
+      const v = (x, z) => B.v(x, y0(x, z), z, 0, 1, 0, ...c, 0, 0), i0 = v(ax + px, az + pz), i1 = v(ax - px, az - pz), i2 = v(bx - px, bz - pz), i3 = v(bx + px, bz + pz);
+      B.quad(i0, i3, i2, i1); return;
+    }
     const i0 = B.v(ax + px, y0, az + pz, 0, 1, 0, ...c, 0, 0), i1 = B.v(ax - px, y0, az - pz, 0, 1, 0, ...c, 0, 0);
     const i2 = B.v(bx - px, y1, bz - pz, 0, 1, 0, ...c, 0, 0), i3 = B.v(bx + px, y1, bz + pz, 0, 1, 0, ...c, 0, 0);
     B.quad(i0, i3, i2, i1);
   };
-  const triFlat = (B, a, b, c, y, col) => { const i0 = B.v(a[0], y, a[1], 0, 1, 0, ...col, 0, 0), i1 = B.v(b[0], y, b[1], 0, 1, 0, ...col, 0, 0), i2 = B.v(c[0], y, c[1], 0, 1, 0, ...col, 0, 0); const cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (cr < 0) B.i.push(i0, i1, i2); else B.i.push(i0, i2, i1); };
+  const triFlat = (B, a, b, c, y, col) => { const v = (p) => B.v(p[0], typeof y === 'function' ? y(p[0], p[1]) : y, p[1], 0, 1, 0, ...col, 0, 0), i0 = v(a), i1 = v(b), i2 = v(c); const cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (cr < 0) B.i.push(i0, i1, i2); else B.i.push(i0, i2, i1); };
+  const onRoad = (x, z) => terrainHeight(x, z) + 0.085; // paint on a street that isn't a bridge
   // a painted lane arrow at (x, z) pointing along (dx, dz): 'left' / 'right' bend, else straight
   const arrow = (x, z, dx, dz, kind, y) => {
     const rx = -dz, rz = dx; // right of travel
@@ -303,9 +323,9 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
     // (each side, + = the right of a->b; never less than the old width / 2 + 0.6)
     if (e.bridge && e.deckR === undefined) { e.deckL = Math.max(hw + 0.6, hw + (L.sw.includes(-1) ? lay.at(-1)[1] : 0) + 0.25); e.deckR = Math.max(hw + 0.6, hw + (L.sw.includes(1) ? lay.at(-1)[1] : 0) + 0.25); }
     for (let k = 0; k < d.m - 1; k++) {
-      const sa = Math.max(lo, d.s[k]), sb = Math.min(hi, d.s[k + 1]); if (sb - sa < 0.01) continue;
-      const span = d.s[k + 1] - d.s[k] || 1, fa = (sa - d.s[k]) / span, fb = (sb - d.s[k]) / span;
-      const mx = d.x[k] + (d.x[k + 1] - d.x[k]) * (fa + fb) / 2, mz = d.z[k] + (d.z[k + 1] - d.z[k]) * (fa + fb) / 2;
+      const SA = Math.max(lo, d.s[k]), SB = Math.min(hi, d.s[k + 1]); if (SB - SA < 0.01) continue;
+      const span = d.s[k + 1] - d.s[k] || 1, FA = (SA - d.s[k]) / span, FB = (SB - d.s[k]) / span;
+      const mx = d.x[k] + (d.x[k + 1] - d.x[k]) * (FA + FB) / 2, mz = d.z[k] + (d.z[k + 1] - d.z[k]) * (FA + FB) / 2;
       if (!inTile(t, mx, mz)) continue;
       // one end of a quad: offsets o0, o1 across the road at fraction f of dense segment k, lifted l0, l1 over the ground
       const row = (B, f, o0, o1, l0, l1, c, at, nn = null) => {
@@ -316,12 +336,20 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
         };
         return [put(o0, l0), put(o1, l1)];
       };
-      const RS = (e.rs ||= roadStrip(e, L)), [a0, a1] = row(RB, fa, -hw, hw, 0.06, 0.06, rcol, RS), [b0, b1] = row(RB, fb, -hw, hw, 0.06, 0.06, rcol, RS);
-      RB.quad(a0, a1, b1, b0);
+      const RS = (e.rs ||= roadStrip(e, L)), nl = lite ? 1 : bends(e, d, k, FA, FB, hw).nl, nw = lite ? 1 : (e.nw ||= Array.from({ length: d.m - 1 }, (_, i) => bends(e, d, i, 0, 1, hw).nw).reduce((a, b) => Math.max(a, b), 1)), DF = (FB - FA) / nl;
+      for (let u = 0; u < nl; u++) {
+      const fa = FA + DF * u, fb = u === nl - 1 ? FB : fa + DF, sa = d.s[k] + span * fa, sb = d.s[k] + span * fb, WS = (hw * 2) / nw;
+      for (let c = 0; c < nw; c++) { const o0 = -hw + WS * c, [a0, a1] = row(RB, fa, o0, o0 + WS, 0.06, 0.06, rcol, RS), [b0, b1] = row(RB, fb, o0, o0 + WS, 0.06, 0.06, rcol, RS); RB.quad(a0, a1, b1, b0); }
+      // its end runs on a little way under the junction: the two only met edge to edge, and the pale walk below blinked through the seam as a broken white line
+      for (const [end, f, g] of [[u === 0 && cutA && SA === lo, fa, -0.6], [u === nl - 1 && cutB && SB === hi, fb, 0.6]]) if (end) for (let c = 0; c < nw; c++) {
+        const o0 = -hw + WS * c, p = row(RB, f, o0, o0 + WS, 0.06, 0.06, rcol, RS), q = row(RB, f + g / span, o0, o0 + WS, 0.045, 0.045, rcol, RS); if (g < 0) RB.quad(q[0], q[1], p[1], p[0]); else RB.quad(p[0], p[1], q[1], q[0]);
+      }
       for (const side of L.sw) {
         // the kerb stone stands up out of the gutter and the walk behind it is level with its top; both come down to the
         // road at a corner, and stay flat where another road's surface runs over them
-        const up = lite ? 0 : UP * (e.bridge || !crossed(e, side, mx, mz, d.nx[k] * side, d.nz[k] * side, hw) ? 1 : 0), ua = up * Math.min(1, (sa - lo) / 1.4), ub = up * Math.min(1, (hi - sb) / 1.4);
+        const free = (f) => { const i = f < 0.5 ? k : k + 1; const X = e.bridge ? 0 : crossed(e, side, d.x[k] + (d.x[k + 1] - d.x[k]) * f, d.z[k] + (d.z[k + 1] - d.z[k]) * f, d.nx[i] * side, d.nz[i] * side, hw); if (X < 2) over = 0; return X ? 0 : UP; };
+        let over = 1; const xa = free(fa), xb = free(fb); if (over) continue;
+        const ua = lite ? 0 : xa * Math.min(1, (sa - lo) / 1.4), ub = lite ? 0 : xb * Math.min(1, (hi - sb) / 1.4), up = ua > 0 || ub > 0; // (each end by itself, so it slopes down to nothing instead of stopping in a step)
         for (const [lo2, hi2, c, B, kd] of lay) {
           const o0 = side > 0 ? hw + lo2 : -hw - hi2, o1 = side > 0 ? hw + hi2 : -hw - lo2, lift = B === groundB ? 0.04 : kd === GK.kerb ? 0.045 : 0.035;
           const at = B === groundB ? null : [...strip(kd, hi2 - lo2, 1, hash(id * 1.3 + side)), side > 0 ? o0 : o1, side];
@@ -334,12 +362,13 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
         if (up) { const at = strip(GK.walk, 2.2, 1, 0), bk = lay.at(-1)[1], g0 = side * (hw + bk), g1 = side * (hw + bk + 0.3), B = walkB, c = CURB; // the walk's back edge down into the lawn
           const [i0, i1, l0, l1] = side > 0 ? [g0, g1, 1, 0] : [g1, g0, 0, 1], [c0, c1] = row(B, fa, i0, i1, -0.02 + l0 * (ua + 0.055), -0.02 + l1 * (ua + 0.055), c, at), [d0, d1] = row(B, fb, i0, i1, -0.02 + l0 * (ub + 0.055), -0.02 + l1 * (ub + 0.055), c, at); B.quad(c0, c1, d1, d0); }
       }
-      if (deckB && e.bridge) bridgeSlab(deckB, e, d, k, fa, fb, span, -hw - (L.sw.includes(-1) ? lay.at(-1)[1] : 0) - 0.25, hw + (L.sw.includes(1) ? lay.at(-1)[1] : 0) + 0.25, t, pierSolid, runs);
+      }
+      if (deckB && e.bridge) bridgeSlab(deckB, e, d, k, FA, FB, span, -hw - (L.sw.includes(-1) ? lay.at(-1)[1] : 0) - 0.25, hw + (L.sw.includes(1) ? lay.at(-1)[1] : 0) + 0.25, t, pierSolid, runs);
       // markings (skipped inside junctions and on gravel and brick)
       if (lite || L.gravel || L.brick || e.cls === 'track') continue;
       const s0 = d.s[k], s1 = d.s[k + 1];
       if (s0 < trimA + 1 || s1 > e.len - trimB - 1) continue;
-      const y0 = deckY(e, s0, d.x[k], d.z[k]) + 0.085, y1 = deckY(e, s1, d.x[k + 1], d.z[k + 1]) + 0.085;
+      const y0 = e.bridge ? Math.max(deckY(e, s0), terrainHeight(d.x[k], d.z[k])) + 0.085 : 0, y1 = e.bridge ? Math.max(deckY(e, s1), terrainHeight(d.x[k + 1], d.z[k + 1])) + 0.085 : 0;
       const at = (kk, o) => [d.x[kk] + d.nx[kk] * o, d.z[kk] + d.nz[kk] * o];
       const lanes = e.lf + e.lb, lw = e.width / Math.max(1, lanes), twoWay = e.lf > 0 && e.lb > 0;
       const c0 = (e.lb - e.lf) * lw / 2; // centre between the backward lanes (-o side) and the forward lanes
@@ -348,10 +377,10 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
         for (let a = Math.floor(s0 / gap) * gap; a < s1; a += gap) {
           const lo3 = Math.max(s0, a), hi3 = Math.min(s1, a + len); if (hi3 <= lo3) continue;
           const f0 = (lo3 - s0) / Ls, f1 = (hi3 - s0) / Ls, [ax, az] = at(k, o), [bx, bz] = at(k + 1, o);
-          flat(markB, ax + (bx - ax) * f0, az + (bz - az) * f0, ax + (bx - ax) * f1, az + (bz - az) * f1, w, y0 + (y1 - y0) * f0, y0 + (y1 - y0) * f1, col);
+          flat(markB, ax + (bx - ax) * f0, az + (bz - az) * f0, ax + (bx - ax) * f1, az + (bz - az) * f1, w, e.bridge ? y0 + (y1 - y0) * f0 : onRoad, y0 + (y1 - y0) * f1, col);
         }
       };
-      const solid = (o, col, w = 0.11) => { const [ax, az] = at(k, o), [bx, bz] = at(k + 1, o); flat(markB, ax, az, bx, bz, w, y0, y1, col); };
+      const solid = (o, col, w = 0.11) => { const [ax, az] = at(k, o), [bx, bz] = at(k + 1, o); flat(markB, ax, az, bx, bz, w, e.bridge ? y0 : onRoad, y1, col); };
       if (twoWay && big && L.median) {
         // a raised concrete median down the middle (OSM median tag)
         const [p0, p1] = row(walkB, 0, c0 - 0.7, c0 + 0.7, 0.12, 0.12, CURB, strip(GK.kerb, 1.4)), [q0, q1] = row(walkB, 1, c0 - 0.7, c0 + 0.7, 0.12, 0.12, CURB, strip(GK.kerb, 1.4)); walkB.quad(p0, p1, q1, q0);
@@ -368,7 +397,7 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
         ent.forEach((v2, i) => {
           const kind = /left/.test(v2) ? 'left' : /right/.test(v2) ? 'right' : /through/.test(v2) ? 'through' : null; if (!kind) return;
           const o = -e.width / 2 + (e.lb + i + 0.5) * lw, x = p.x + (-dz / dl) * o, z = p.z + (dx / dl) * o;
-          if (inTile(t, x, z)) arrow(x, z, dx / dl, dz / dl, kind, (e.bridge ? p.y : terrainHeight(x, z)) + 0.09);
+          if (inTile(t, x, z)) arrow(x, z, dx / dl, dz / dl, kind, e.bridge ? p.y + 0.09 : onRoad);
         });
       }
     }
@@ -378,11 +407,23 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
   const N = G.nodes;
   const zebra = (e, sA, sB, yy) => {
     const p0 = pointOnEdge(e, sA), p1 = pointOnEdge(e, sB), ux = p1.x - p0.x, uz = p1.z - p0.z, ul = Math.hypot(ux, uz) || 1, nx = -uz / ul, nz = ux / ul;
-    for (let o = -e.width / 2 + 0.5; o <= e.width / 2 - 0.4; o += 1.1) flat(markB, p0.x + nx * o, p0.z + nz * o, p1.x + nx * o, p1.z + nz * o, 0.55, yy(p0), yy(p1), WHITE);
+    for (let o = -e.width / 2 + 0.5; o <= e.width / 2 - 0.4; o += 1.1) flat(markB, p0.x + nx * o, p0.z + nz * o, p1.x + nx * o, p1.z + nz * o, 0.55, e.bridge ? yy(p0) : onRoad, yy(p1), WHITE);
   };
   // a convex polygon fanned from the node through a half-way ring, so it follows the ground on a slope
   const fan = (B, poly, x, z, yAt, lift, c, at) => {
-    const ctr = B.v(x, yAt(x, z) + lift, z, 0, 1, 0, ...c, x, z, at), mid = [], out = [];
+    let dev = 0; const yc = yAt(x, z);
+    for (let i = 0; i < poly.length; i++) { const [px, pz] = poly[i], [qx, qz] = poly[(i + 1) % poly.length], yp = yAt(px, pz); dev = Math.max(dev, Math.abs(yAt((x + px) / 2, (z + pz) / 2) - (yc + yp) / 2), Math.abs(yAt((px + qx) / 2, (pz + qz) / 2) - (yp + yAt(qx, qz)) / 2)); }
+    if (dev > 0.03 && !lite) { // bumpy ground: more rings, and the long sides cut up
+      const P = []; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2.5)); for (let u = 0; u < n; u++) P.push([p[0] + ((q[0] - p[0]) * u) / n, p[1] + ((q[1] - p[1]) * u) / n]); }
+      let R = 0; for (const p of P) R = Math.max(R, Math.hypot(p[0] - x, p[1] - z)); const nr = Math.max(2, Math.ceil(R / 2.5)), c0 = B.v(x, yc + lift, z, 0, 1, 0, ...c, x, z, at); let prev = null;
+      for (let u = 1; u <= nr; u++) {
+        const f = u / nr, ring = P.map(([px, pz]) => { const hx = x + (px - x) * f, hz = z + (pz - z) * f; return B.v(hx, yAt(hx, hz) + lift, hz, 0, 1, 0, ...c, hx, hz, at); });
+        for (let i = 0, n = ring.length; i < n; i++) { const j = (i + 1) % n; if (prev) B.quad(prev[i], prev[j], ring[j], ring[i]); else B.i.push(c0, ring[j], ring[i]); }
+        prev = ring;
+      }
+      return;
+    }
+    const ctr = B.v(x, yc + lift, z, 0, 1, 0, ...c, x, z, at), mid = [], out = [];
     for (const [px, pz] of poly) {
       const hx = (x + px) / 2, hz = (z + pz) / 2;
       mid.push(B.v(hx, yAt(hx, hz) + lift, hz, 0, 1, 0, ...c, hx, hz, at)); out.push(B.v(px, yAt(px, pz) + lift, pz, 0, 1, 0, ...c, px, pz, at));
@@ -438,7 +479,7 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
         const tx = q.x - q2.x, tz = q.z - q2.z, tl = Math.hypot(tx, tz) || 1; // incoming travel direction
         const rx = -tz / tl, rz = tx / tl; // its right-hand side
         const oFar = e.lf > 0 && e.lb > 0 ? nIn * lw : e.width / 2, oNear = e.lf > 0 && e.lb > 0 ? 0.1 : -e.width / 2;
-        flat(markB, q.x + rx * oNear, q.z + rz * oNear, q.x + rx * oFar, q.z + rz * oFar, 0.5, yy(q), yy(q), WHITE);
+        flat(markB, q.x + rx * oNear, q.z + rz * oNear, q.x + rx * oFar, q.z + rz * oFar, 0.5, e.bridge ? yy(q) : onRoad, yy(q), WHITE);
       }
     }
   }
