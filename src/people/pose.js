@@ -81,7 +81,7 @@ function stand(P, t, ch) {
 // and how much, is each person's own (their seed); every half minute or so they swap.
 function lounge(P, t, ch) {
   stand(P, t, ch);
-  const w = Math.sin(t * 0.21 + ch.seed * 5), q = Math.max(-1, Math.min(1, w * 5)), k = ch.style === 'old' ? 0.5 : 1, a = Math.abs(q) * k; // q 1: on the left leg
+  const w = Math.sin(t * 0.21 + ch.seed * 5), q = Math.max(-1, Math.min(1, w * 5)), k = ch.style === 'old' ? 0.5 : 1, a = Math.abs(q) * k * sm(clamp01(((ch.standT ?? 9) - 0.5) / 1.4)); // q 1: on the left leg (straight up at first: the hip goes out once you've stood a moment)
   const S = q > 0 ? 'L' : 'R', F = q > 0 ? 'R' : 'L', s = q > 0 ? 1 : -1, fem = ch.style === 'woman' ? 1.35 : 1, br = Math.sin(t * 1.6 + ch.seed);
   P.root[0] += s * 0.035 * a; P.root[1] -= 0.012 * a;
   add(P, 'hips', 0, -s * 5 * a, -s * 5.5 * fem * a); add(P, 'spine', -2.5, s * 3 * a, s * 7 * fem * a); add(P, 'chest', -2 - br * 0.4, s * 2 * a, s * 2.5 * a); add(P, 'neck', 3, 0, -s * 2 * a); add(P, 'head', 1, 0, -s * 3.5 * a);
@@ -215,16 +215,18 @@ function moveFeel(P, ch, sp, dt, st) {
   const acc = dt > 0 ? (ch.spS - prev) / dt : 0;
   ch.accS = (ch.accS || 0) + (acc - (ch.accS || 0)) * Math.min(1, dt * 7);
   if (st.crouch || st.coverPose || st.cover || st.swim || st.skate || ch.airT > 0 || st.melee || st.punch) { ch.stopT = 0; return; }
-  const a = Math.max(-14, Math.min(12, ch.accS));
-  add(P, 'spine', a * 0.9); add(P, 'chest', a * 0.35); add(P, 'head', -a * 0.5);
-  if (prev > 2.4 && sp <= 0.25 && !(ch.stopT > 0)) { ch.stopT = 0.5; ch.stopMag = clamp01(prev / 7); }
+  // (letting go of the key stops you in one frame, so the size goes by how fast you were going: a walk barely leans, only a
+  // run sits back; the same full lean for both looked like the character was nodding off, Dain 2026-12-22)
+  const run01 = clamp01((Math.max(sp, ch.spS) - 2) / 5), a = Math.max(-0.8 - 3.2 * run01, Math.min(1.5 + 5.5 * run01, ch.accS * 0.4));
+  add(P, 'spine', a * 0.9); add(P, 'chest', a * 0.35); add(P, 'head', -a * 0.8);
+  if (prev > 3.8 && sp <= 0.25 && !(ch.stopT > 0)) { ch.stopT = 0.5; ch.stopMag = clamp01((prev - 2.5) / 5); }
   if (sp > 0.25) ch.stopT = 0;
   if (ch.stopT > 0) { // the plant: lead foot out in front, the back knee bends, the body rocks back, the arms swing through
     ch.stopT = Math.max(0, ch.stopT - dt);
     const u = 1 - ch.stopT / 0.5, e = Math.sin(u * Math.PI) * ch.stopMag;
-    add(P, 'thighL', -24 * e); add(P, 'shinL', 8 * e); add(P, 'footL', 14 * e); add(P, 'thighR', 12 * e); add(P, 'shinR', 26 * e); add(P, 'footR', -8 * e);
-    add(P, 'spine', -12 * e); add(P, 'chest', -4 * e); add(P, 'upper_armL', -22 * e, 0, 8 * e); add(P, 'upper_armR', 18 * e, 0, -8 * e);
-    P.root[1] -= 0.06 * e; P.root[2] -= 0.05 * e;
+    add(P, 'thighL', -18 * e); add(P, 'shinL', 8 * e); add(P, 'footL', 10 * e); add(P, 'thighR', 8 * e); add(P, 'shinR', 20 * e); add(P, 'footR', -8 * e);
+    add(P, 'spine', -3 * e); add(P, 'head', 2 * e); add(P, 'upper_armL', -14 * e, 0, 5 * e); add(P, 'upper_armR', 11 * e, 0, -5 * e);
+    P.root[1] -= 0.045 * e; P.root[2] -= 0.02 * e;
   }
   if (sp > 1.5) { // into the turn (yawRate > 0 turning left; a lean left tips the spine's tip toward +X)
     const roll = Math.max(-18, Math.min(18, (ch.yawRate || 0) * sp * 1.7));
@@ -1172,6 +1174,7 @@ export function animate(ch, dt, st) {
       if (sp > 0.25) ch.walk = (ch.walk || 0) + dt * (2.2 + sp * 1.6);
       crouchPose(P, ch.walk || 0, sp > 0.25 ? sp : 0, ch);
     } else if (sp > 0.25) {
+      ch.standT = 0;
       // st.moveRel: which way the feet go relative to where the body faces (aiming: strafing / backpedalling).
       // The hips turn toward the movement (or away from it, walking backwards) and the chest turns back to the aim.
       const mr = st.moveRel || 0, back = Math.abs(mr) > 1.95;
@@ -1184,7 +1187,7 @@ export function animate(ch, dt, st) {
       }
       ch.idle = null;
     } else {
-      ch.goT = 0; lounge(P, t, ch);
+      ch.goT = 0; ch.standT = (ch.standT || 0) + dt; lounge(P, t, ch);
       if (Math.abs(ch.yawRate || 0) > 0.9 && !st.coverPose) { turnStep(P, ch, ch.yawRate, dt); ch.idle = null; }
     }
     if (ch.land) { // landing: knees give, the body drops and the arms come out for balance
