@@ -594,7 +594,13 @@ def northpark(render=True):
         K.quad(L, 0, Ln, -4, H, 0, brick)
         K.obox(L, -0.1, Ln + 0.1, H - 0.6, H, -0.1, 0.25, cream, BODY, ('d-',))
         K.quad(L, 0, Ln, -4, 0.0, 0.02, lin('#8a6a50'))
-    K.prism(P, H - 0.2, H, roofc, sides=False)
+        for k in range(1, int(Ln // 13) + 1 if Ln > 16 else 0):  # brick piers with a cream block, a soldier course between
+            u = Ln * k / (int(Ln // 13) + 1)
+            K.obox(L, u - 0.7, u + 0.7, -4, H - 0.6, -0.05, 0.32, scale(brick, 0.86), BODY, ('d-', 'h-', 'h+'))
+            K.obox(L, u - 0.45, u + 0.45, H - 2.0, H - 1.1, 0.3, 0.38, cream, BODY, ('d-',))
+        if Ln > 4:
+            K.obox(L, 0, Ln, H - 1.75, H - 1.35, -0.05, 0.1, scale(brick, 0.7), BODY, ('d-', 'u-', 'u+'))
+    K.prism(P, H - 0.23, H - 0.03, roofc, sides=False)
     for (u0, u1, v0, v1) in ((-150, 115, -21, -17), (-20, 20, -22, 16)):  # skylight monitors over the concourse and centre court
         Fq = lambda u, h, v: (*np_b(u, v), h)
         K.obox(Fq, u0, u1, H, H + 2.2, v0, v1, cream, BODY, ('h-',))

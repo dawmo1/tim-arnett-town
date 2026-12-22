@@ -7,6 +7,8 @@
 //   one side of the street elsewhere, buried in post-1975 subdivisions and downtowns)
 // - OSM fences / walls / hedges (never across a carriageway), driveways, parking aisles, drive-throughs, farm tracks, tree rows
 // - parking-lot striping, lot lights, cart corrals, dealership rows; crop rows on farmland fields
+import { GK, strip } from './ground.js';
+import { at } from './surfaces.js';
 import { TILE, C, G, tiles, terrainHeight, pointOnEdge, nearestEdge, townAt, edgesNear, closestOnEdge, mayPark } from './data.js';
 import { makeBox } from './collide.js';
 import { face, obox, panel, lin, hash, PLAIN } from './geom.js';
@@ -341,7 +343,8 @@ export function dataLines(t, junk, boxes, SB, roadB) {
       for (let k = 0; k < n; k++) {
         const f0 = k / n, f1 = (k + 1) / n, x0 = ax + (bx - ax) * f0, z0 = az + (bz - az) * f0, x1 = ax + (bx - ax) * f1, z1 = az + (bz - az) * f1;
         const Q = (x, z) => [x, terrainHeight(x, z) + 0.05, z];
-        face(roadB, [Q(x0 + nx, z0 + nz), Q(x0 - nx, z0 - nz), Q(x1 - nx, z1 - nz), Q(x1 + nx, z1 + nz)], [0, 1, 0], c, PL, [[x0 / 6, z0 / 6], [x0 / 6, z0 / 6 + 0.5], [x1 / 6, z1 / 6 + 0.5], [x1 / 6, z1 / 6]]);
+        const q = strip(key === 'tk' ? GK.dirt : key === 'dw' ? (hash(P[0]) < 0.7 ? GK.drive : GK.lot) : key === 'pa' ? GK.lot : GK.asphalt, key === 'tk' || key === 'sv' || key === 'dt' ? w / 2 : 0, key === 'sv' && w > 5 ? 2 : 1, hash(P[0] * 0.3 + P[1])), R = q[1] ? [[-w / 2, k * L / n], [w / 2, k * L / n], [w / 2, (k + 1) * L / n], [-w / 2, (k + 1) * L / n]] : [[0, 0], [1, 0], [1, 1], [0, 1]];
+        face(roadB, [Q(x0 + nx, z0 + nz), Q(x0 - nx, z0 - nz), Q(x1 - nx, z1 - nz), Q(x1 + nx, z1 + nz)], [0, 1, 0], c, q, R);
       }
     }
   }
@@ -349,7 +352,7 @@ export function dataLines(t, junk, boxes, SB, roadB) {
 }
 
 // ---------- parking lots: stall stripes, lot lights, cart corrals, dealership rows ----------
-export function parkingDetail(t, markB, lights, junk, bigBoxes, dealers) {
+export function parkingDetail(t, markB, lights, junk, bigBoxes, dealers, SB) {
   const WHITE = lin(0xe8e6df), cellAt = (i, j) => (i < 0 || j < 0 || i > 49 || j > 49 ? -1 : t.c[j * 50 + i]);
   const flat = (ax, az, bx, bz, w) => {
     if (cellAt(Math.floor(((ax + bx) / 2 - t.ox) / 4), Math.floor(((az + bz) / 2 - t.oz) / 4)) === C.road) return; // no stall paint across a road through the lot
@@ -360,6 +363,7 @@ export function parkingDetail(t, markB, lights, junk, bigBoxes, dealers) {
   const lots = areasOf(t, 'pk').map((P) => ({ P, h: longAxis(P) }));
   // OSM lot polygons: double-loaded rows (5.5 m stalls, 7 m aisle) along the lot's long side, stalls 2.7 m wide
   for (const L of lots) {
+    lotKerb(t, L.P, SB, cellAt);
     const vx = Math.sin(L.h), vz = Math.cos(L.h), ux = vz, uz = -vx; // u along the long side, v across it
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
     for (let i = 0; i < L.P.length; i += 2) { const u = L.P[i] * ux + L.P[i + 1] * uz, v = L.P[i] * vx + L.P[i + 1] * vz; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
@@ -407,13 +411,28 @@ export function parkingDetail(t, markB, lights, junk, bigBoxes, dealers) {
   t.dealt = true;
 }
 
+// a kerb round a lot, open where a road or a building meets it
+function lotKerb(t, P, SB, cellAt) {
+  const c = lin(0xa9a498), K = at('concrete'), n = P.length / 2;
+  for (let i = 0; i < n; i++) {
+    const ax = P[i * 2], az = P[i * 2 + 1], j = (i + 1) % n, bx = P[j * 2], bz = P[j * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1.5) continue;
+    const ux = (bx - ax) / L, uz = (bz - az) / L, m = Math.ceil(L / 5); let ox = uz, oz = -ux; if (inPoly((ax + bx) / 2 + ox * 0.4, (az + bz) / 2 + oz * 0.4, P)) { ox = -ox; oz = -oz; }
+    for (let k = 0; k < m; k++) {
+      const s = (k + 0.5) * L / m, x = ax + ux * s, z = az + uz * s; if (!inTile(t, x, z)) continue;
+      const out = cellAt(Math.floor((x + ox * 4 - t.ox) / 4), Math.floor((z + oz * 4 - t.oz) / 4)); if (out === C.parking || out === C.road || out === C.building || out === -1 && hash(x) < 0.5) continue;
+      const q = nearestEdge(x, z, 16, (e) => !(e.flags & 1)); if (q && q.d < (q.e.width || 7) / 2 + 3.4) continue;
+      const h = L / m / 2, y0 = terrainHeight(x - ux * h, z - uz * h), y1 = terrainHeight(x + ux * h, z + uz * h); if (Math.abs(y0 - y1) > 0.35) continue; // (steep: a straight stone would float)
+      obox(SB, x, z, ux, uz, h, 0.09, Math.min(y0, y1) - 0.1, Math.max(y0, y1) + 0.14, c, K);
+    }
+  }
+}
 // ---------- crop rows: each OSM field gets one crop, rows along its long side; elsewhere per quarter section ----------
-const CROPS = [0x4d7a2a, 0x46722a, 0x7fae3a, 0x86b23f, 0x9ab25a];
+const CROPS = [0x566f33, 0x4f6830, 0x7f8c42, 0xa09255, 0x96855a]; // corn, corn, beans, ripe beans, stubble
 export function crops(t, B, yards) {
   const st = tileStats(t);
   if (st.farm < 0.02 && !st.rural) return;
   const fields = areasOf(t, 'fm').map((P) => ({ P, h: longAxis(P), c: hash(P[0] * 0.13 + P[1] * 0.71) }));
-  const S = 51, H = new Float32Array(S * S);
+  const S = 51, H = new Float32Array(S * S), KS = CROPS.map((_, i) => strip(GK.crop, [1, 0.95, 0.75, 0.6, 0.2][i]));
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) H[j * S + i] = terrainHeight(t.ox + i * 4, t.oz + j * 4) + 0.03;
   for (let j = 0; j < 50; j++) for (let i = 0; i < 50; i++) {
     const c = t.c[j * 50 + i], x = t.ox + i * 4, z = t.oz + j * 4;
@@ -423,9 +442,9 @@ export function crops(t, B, yards) {
     let h, cr;
     if (f) { h = f.h; cr = f.c; } else { const qx = Math.floor((x + 2) / 402), qz = Math.floor((z + 2) / 402); h = hash(qx * 17 + qz * 3) < 0.5 ? 0 : Math.PI / 2; cr = hash(qx * 131 + qz * 977); }
     const ax = Math.cos(h), az = -Math.sin(h); // across the rows
-    const cc = lin(CROPS[Math.floor(cr * CROPS.length)]), shade = 0.92 + hash(x * 0.37 + z * 1.13) * 0.1, tint = [cc[0] * shade, cc[1] * shade, cc[2] * shade];
+    const K = KS[Math.floor(cr * CROPS.length)], cc = lin(CROPS[Math.floor(cr * CROPS.length)]), shade = 0.92 + hash(x * 0.37 + z * 1.13) * 0.06, tint = [cc[0] * shade, cc[1] * shade, cc[2] * shade];
     const k = j * S + i, corner = [[x, z, k], [x, z + 4, k + S], [x + 4, z + 4, k + S + 1], [x + 4, z, k + 1]];
-    const id = corner.map(([px, pz, kk]) => B.v(px, H[kk], pz, 0, 1, 0, ...tint, (px * ax + pz * az) / 0.76, (px * az - pz * ax) / 4));
+    const id = corner.map(([px, pz, kk]) => B.v(px, H[kk], pz, 0, 1, 0, ...tint, (px * ax + pz * az) % 762, (px * az - pz * ax) % 800, K));
     B.quad(id[0], id[1], id[2], id[3]);
   }
 }
@@ -438,7 +457,7 @@ const warned = new Set();
 export function regionPlaces(t, X) {
   const regs = regionsIn(t.ox, t.oz, t.ox + TILE, t.oz + TILE); if (!regs.length) return;
   const { junk, lights, trees, posts, solid, SB, NB, groundB, lotB, markB } = X;
-  const CONC = lin(0xbdb8ae), GRASS = lin(0x80a359);
+  const CONC = lin(0xbdb8ae), GRASS = [0.98, 0.98, 0.95];
   for (const reg of regs) for (const p of reg.places) {
     const P = p.pts, px = P ? P[0] : p.x, pz = P ? P[1] : p.z;
     if (!inTile(t, px, pz)) continue; // each place is drawn by the tile its (first) point is in
@@ -496,7 +515,7 @@ export function regionPlaces(t, X) {
       case 'parking': { // a paved lot over the polygon pts [x, z, ...] (stalls are painted by the ground-class pass)
         if (!P || P.length < 6) break;
         const n = P.length / 2, pts = []; for (let i = 0; i < n; i++) pts.push([P[i * 2], P[i * 2 + 1]]);
-        const c = lin(0x5d6064), ids = pts.map(([x, z]) => lotB.v(x, terrainHeight(x, z) + 0.05, z, 0, 1, 0, ...c, x / 6, z / 6));
+        const c = lin(0x5d6064), ids = pts.map(([x, z]) => lotB.v(x, terrainHeight(x, z) + 0.05, z, 0, 1, 0, ...c, x, z, strip(GK.lot, 0, 1, 0.3)));
         for (let i = 1; i + 1 < n; i++) { const [A, B, Cc] = [pts[0], pts[i], pts[i + 1]], cr = (B[0] - A[0]) * (Cc[1] - A[1]) - (B[1] - A[1]) * (Cc[0] - A[0]); if (cr < 0) lotB.i.push(ids[0], ids[i], ids[i + 1]); else lotB.i.push(ids[0], ids[i + 1], ids[i]); } // shortcut: a fan, so the polygon must be convex; split concave lots into several
         break;
       }
