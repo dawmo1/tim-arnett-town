@@ -152,7 +152,7 @@ const STYLE = {
   barber: { floor: ['woodFloor', 0x7c5e42], wall: ['plaster', 0xd9d2c0], ceil: ['ceiling', null], dado: [1.05, 'tileSmall', 0x2c5a4a, undefined, ['wood', 0x3a2418]], base: ['wood', 0x3a2418], amb: 0.5 },
   tattoo: { floor: ['concrete', 0x5a5c62], wall: { all: ['plaster', 0x3a3a42], w: ['brickOld', null] }, ceil: ['plaster', 0x26262c], base: ['powder', 0x111113], amb: 0.5, gain: 1.1 },
   casino: { wall: ['plaster', 0x5a1a2c], ceil: ['plaster', 0x23101a], dado: [1.2, 'wood', 0x4a2616, undefined, ['steel', 0xd9b45a]], base: ['steel', 0xd9b45a], crown: ['steel', 0xd9b45a], amb: 0.5 },
-  jewel: { floor: ['marble', 0xe8e2d8], wall: { all: ['plaster', 0xb9b2bd], s: ['plaster', 0x26223a] }, ceil: ['plaster', 0xf4f0ea], dado: [0.95, 'wood', 0x2a1c22, undefined, ['steel', 0xd9b45a]], base: ['steel', 0xd9b45a], crown: ['steel', 0xd9b45a], amb: 0.52 },
+  jewel: { floor: ['marble', 0xa89f94], wall: { all: ['plaster', 0xb9b2bd], s: ['plaster', 0x26223a] }, ceil: ['plaster', 0xf4f0ea], dado: [0.95, 'wood', 0x2a1c22, undefined, ['steel', 0xd9b45a]], base: ['steel', 0xd9b45a], crown: ['steel', 0xd9b45a], amb: 0.52 },
   pawn: { floor: ['planks', 0x8a6446], wall: { all: ['plaster', 0xa99a72], s: ['plaster', 0x5a2a20] }, dado: [1.0, 'planks', 0x54361f, undefined, ['wood', 0x2e1a0e]], base: ['wood', 0x2e1a0e], amb: 0.52 },
   biz: { floor: ['concrete', null], wall: ['plaster', 0xd8d4ca], base: ['rubber', 0x2a2c30], amb: 0.52 },
 };
@@ -452,7 +452,8 @@ function buildRoom(store, x, y, z, rot, under, bare) {
     // ---- the show ----
     if (!sh.beam) {
       sh.beam = keep(new THREE.ConeGeometry(1.1, 4, 20, 1, true)); sh.beam.translate(0, -2, 0); // (apex at the origin, pointing down)
-      sh.beamMats = [0xff2bd6, 0x40c4ff, 0xffd54f, 0x69f0ae].map((c) => keep(new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
+      const bc = document.createElement('canvas'); bc.width = 4; bc.height = 64; { const x = bc.getContext('2d'), q = x.createLinearGradient(0, 0, 0, 64); q.addColorStop(0, '#fff'); q.addColorStop(0.35, '#777'); q.addColorStop(1, '#000'); x.fillStyle = q; x.fillRect(0, 0, 4, 64); } const bt = keep(new THREE.CanvasTexture(bc)); // (bright at the lamp, gone at the floor)
+      sh.beamMats = [0xff2bd6, 0x40c4ff, 0xffd54f, 0x69f0ae].map((c) => keep(new THREE.MeshBasicMaterial({ color: c, map: bt, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
       sh.halo = keep(new THREE.TorusGeometry(1, 0.012, 6, 72)); sh.turnTop = keep(new THREE.CylinderGeometry(2.2, 2.2, 0.02, 56));
       sh.mirror = keep(new THREE.MeshStandardMaterial({ color: 0x111116, roughness: 0.15, metalness: 0.9 }));
     }

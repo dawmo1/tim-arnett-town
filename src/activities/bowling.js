@@ -30,7 +30,7 @@ export function build() {
   const g = new THREE.Group(); g.position.set(DOOR.x, y, DOOR.z); C.scene.add(g);
   const solid = (x, z, sx, sz, h) => boxes.push(makeBox(DOOR.x + x, DOOR.z + z, 1, 0, sx / 2, sz / 2, y - 1, h + 1));
   const wall = (sx, sz, x, z) => solid(x, z, sx, sz, CH);
-  wall(HW * 2, 0.3, 0, -HD); wall(0.3, HD * 2, -HW, 0); wall(0.3, HD * 2, HW, 0); wall(HW - 1, 0.3, -(HW + 1) / 2, HD); wall(HW - 1, 0.3, (HW + 1) / 2, HD); // (the door's gap in the middle of the front wall)
+  wall(HW * 2, 0.3, 0, -HD); wall(0.3, HD * 2, -HW, 0); wall(0.3, HD * 2, HW, 0); wall(HW * 2, 0.3, 0, HD); // (no gap at the door: E takes you out, and the camera would swing out through one)
   const F = new Fit(), PI = Math.PI, WX = HW - 0.15, D = HD - 0.15, rnd = seed(9), PK = 0xff3fa4, CY = 0x2ee6ff, VI = 0x7a4cff, len = HD * 2 - 10, z1 = 6; // (the lanes run from the back wall to z1)
   F.shell({ w: WX * 2, d: D * 2, h: CH, floor: null, sides: 'nsew', wall: { all: ['plaster', 0x3a3170], n: ['powder', 0x0e0e14] }, ceil: ['ceiling', 0x2a2a38], base: ['powder', 0x15151c], dado: [1.0, 'carpet', 0x241c50, undefined, ['steel', 0x9aa0a8]] });
   F.sheet([-WX, 0, D], [WX * 2, 0, 0], [0, 0, -(D - 8.9)], 'carpetDeep', 0x2c2468); F.sheet([-WX, 0, 8.9], [WX * 2, 0, 0], [0, 0, -2.9], 'woodFloor', 0xb98a55); F.sheet([-WX, -0.09, z1], [WX * 2, 0, 0], [0, 0, -(z1 + D)], 'powder', 0x14141c); // carpet, the approaches, the pit the lanes stand in
@@ -71,7 +71,7 @@ const cn = Math.floor(WX * 1.96 / 0.62), cm = Math.floor((D - 9.5) / 0.62); for 
     F.at(6.2, D - 0.42, PI, () => fs.counter(F, 5.2, { h: 1.08, d: 0.8, front: ['wood', 0x8a1f5c], top: ['terrazzo', 0xd8d2e0] })); solid(6.2, D - 0.42, 5.2, 0.8, 1.1); F.at(6.2, D - 0.42, PI, () => { fs.till(F, -1.9, 1.09, 0.05); fb.snackBar(F); }); F.lamp(6.2, 2.6, D - 1.2, 0xffe0c0, 0.9, 2.2); fs.signBoard(F, 6.2, 2.75, D, PI, 4.6, 0.95, 0x17142c); plane(D2.signMat('bowlmenu', ['HOT DOG 3.50 · NACHOS 5 · PIZZA SLICE 4', 'SHOES 4 · GAME 6 · PITCHER 12'], '#17142c', '#ffe14a', 512, 96, false, '800 24px "Barlow Condensed", Arial'), 4.4, 0.82, 6.2, 2.75, D - 0.07, PI);
     F.at(-WX + 0.02, 11.6, PI / 2, () => fb.trophyShelf(F, 2.6)); F.at(WX - 0.5, 9.9, -PI / 2, () => fb.arcade(F)); solid(WX - 0.5, 9.9, 0.9, 0.8, 1.9); fs.plant(F, 1.75, D - 0.45, 1.3); fs.plant(F, -1.75, D - 0.45, 1.3); }
   // the way out, lights: cans over the concourse, coloured tubes down the lanes
-  F.at(0, D, PI, () => { for (const s of [-1, 1]) F.at(s * 0.5, 0, 0, () => fs.roomDoor(F, 0x2a2440, 0x9aa0a8, { w: 0.98, h: 2.12, steel: true, metal: 0xc9cdd1 })); F.glowBox(0, 2.42, 0.04, 0.6, 0.2, 0.05, 0xff3a3a); });
+  F.at(0, D, PI, () => { for (const s of [-1, 1]) F.at(s * 0.5, 0, 0, () => fs.roomDoor(F, 0x2a2440, 0x9aa0a8, { w: 0.98, h: 2.12, steel: true, metal: 0xc9cdd1 })); F.glowBox(0, 2.42, 0.05, 0.62, 0.26, 0.07, 0xffffff, 'exit'); });
   for (const z of [7.6, 9.6, 12, 14.4]) for (let x = -10.5; x <= 10.5; x += 3.5) F.spot(x, CH, z, z < 9 ? 0xf0e6ff : 0xffe8d0, 0.55);
   for (let k = 0; k < 6; k++) { const x = -HW + 2 + k * ((HW * 2 - 4) / 5), c = [PK, CY, VI][k % 3]; F.box(x, CH - 0.03, -4.6, 0.16, 0.05, 19.4, 'powder', 0x101116, { bevel: 0 }).glowBox(x, CH - 0.07, -4.6, 0.07, 0.03, 19.2, c); for (let z = -12; z < 5; z += 3.4) F.lamp(x, CH - 0.4, z, c, 0.45, 2.6); }
   const ne = plane(D2.neonMat('HIGHLAND PARK BOWL', '#ff5fb4'), 6.4, 1.2, 0, CH - 0.95, D - 0.02, PI); ne.renderOrder = 3;
