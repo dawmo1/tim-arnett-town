@@ -157,7 +157,7 @@ MODELS.push(
       ...(STORY ? [[9452, -7599.5, 0.6, 11, 1.2], [9421.7, -7598, 4, 0.6, 1.2]] : [])], // (online High Five Lanes is in the front hall instead of the model's lobby: activities/highfive.js)
     emptied: STORY ? null : [9387.6, 9455.6, -7631.2, -7579.8, 8.2], holes: [[9409.9, 9426.1, -7630.55, -7629.7, 3.95]], // (the fieldhouse's outside wall ran across the way through to it)
     halls: [{ name: 'TBK Bank Sports Complex', kind: 'hall', x: 9456.5, z: -7689.8, w: 175, d: 118.4, rot: 0, ly: 11, light: [0xffffff, 0] },
-      { name: 'TBK Bank Sports Complex', kind: 'hall', x: 9421.5, z: -7605.5, w: 67, d: 50, rot: 0, ly: STORY ? 6.5 : 2.2, light: [0xfff4e0, STORY ? 14 : 20], crowd: STORY ? null : HIFIVE }] },
+      { name: 'TBK Bank Sports Complex', kind: 'hall', x: 9421.5, z: -7605.5, w: 67, d: 50, rot: 0, ly: STORY ? 6.5 : 2.2, light: [0xfff4e0, STORY ? 14 : 2.5], crowd: STORY ? null : HIFIVE }] },
   { file: 'buffalobill', x: 19588, z: -8275, ground: true, clear: [[19588, -8275, 13, 42]],
     solid: [...roomWalls(19587, -8257, -0.11, 12.6, 41, 7, [['w', -1.5, 2.5], ['n', -3, 3]]), ...roomWalls(19590.5, -8297, -0.11, 14, 34, 11, [['s', -3, 3]])],
     halls: [{ name: 'Buffalo Bill Museum', kind: 'hall', x: 19587, z: -8257, w: 12.6, d: 41, rot: -0.11, ly: 3.6 },
