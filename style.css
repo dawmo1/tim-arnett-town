@@ -1163,6 +1163,14 @@ body:has(#lsc:not([hidden])) #compass { visibility: hidden; }
 .lsNote { margin: 8px 0; color: #555; }
 .lsCard { display: grid; grid-template-columns: 1fr auto; gap: 12px; background: #fff; border-left: 6px solid var(--c, #9b1628); border-radius: 4px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .lsCard.mine { grid-template-columns: 1fr; }
+.lsShot { width: 176px; height: 110px; object-fit: cover; border-radius: 3px; display: block; }
+.lsCard:has(.lsShot) { grid-template-columns: 176px 1fr auto; }
+@media (max-width: 560px) { .lsCard:has(.lsShot) { grid-template-columns: 1fr; } .lsShot { width: 100%; height: auto; aspect-ratio: 16/10; } }
+.rkShot { width: 100%; height: 150px; object-fit: cover; object-position: 50% 62%; border-radius: 3px; display: block; }
+.dynIn { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 8px; }
+.dynInP { aspect-ratio: 8/5; border-radius: 6px; overflow: hidden; background: #dfe5e2; }
+.dynInP img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .25s; }
+.dynInP.on img { opacity: 1; }
 .lsInfo small { color: #777; font-size: 11px; letter-spacing: 1px; font-weight: 700; }
 .lsInfo h3 { margin: 2px 0 2px; font: 400 24px/1.1 var(--display); letter-spacing: .5px; color: #1b1b1b; }
 .lsInfo p { margin: 2px 0; color: #444; }
