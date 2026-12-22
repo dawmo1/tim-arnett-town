@@ -157,6 +157,9 @@ export const folkStats = () => ({ geos: cache.size, layers: H?.layers.length, wa
 const NS = Object.keys(SLOTS).length;
 const VERT_HEAD = `attribute vec4 pUv; attribute vec4 pMor; uniform float pW[8]; varying vec2 vPuv; varying float vSlot; varying vec2 vTat;`;
 const VERT_MOVE = `{ int r = int(pMor.w + 0.5); if (r > 0 && r < 7) transformed += pMor.xyz * (0.15 / 32767.0) * pW[r]; vPuv = pUv.xy / 65535.0; vSlot = pUv.z; vTat = r == 7 ? pMor.xy / 32767.0 : vec2(-1.0); }`;
+// a waistband (and the skin under it) sits a little further off for the depth test, so it never cuts through the hem of the shirt over it
+const VERT_TUCK = `{ float ts = pUv.z, tk = abs(ts - ${SLOTS.bottom}.0) < 0.5 ? 0.035 : abs(ts - ${SLOTS.skin}.0) < 0.5 && abs(position.x) < 0.24 ? 0.07 * (1.0 - smoothstep(1.05, 1.15, position.y)) : 0.0;
+  if (tk > 0.0) { vec4 pz = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - tk * smoothstep(0.76, 0.84, position.y), 1.0); gl_Position.z = pz.z / pz.w * gl_Position.w; } }`;
 const FRAG_HEAD = `varying vec2 vPuv; varying float vSlot; varying vec2 vTat; uniform highp sampler2DArray pTex; uniform float pLay[${NS}]; uniform vec3 pA[${NS}]; uniform vec3 pB[${NS}]; uniform vec3 pN[${NS}]; uniform float pR[${NS}]; uniform float pTat; uniform vec3 pScalp; uniform vec3 pBeard; float pWrap = 0.0;`;
 const FRAG_MAP = `
   int ps = int(vSlot + 0.5); vec2 pt = texture(pTex, vec3(vPuv, pLay[ps])).rg;
@@ -169,7 +172,7 @@ const FRAG_MAP = `
     float pr = 0.0; if (pScalp.x + pScalp.y > 0.0) pr = dot(texture(pTex, vec3(vPuv, pScalp.z)).rg, pScalp.xy);
     if (pBeard.x + pBeard.y > 0.0) pr = max(pr, dot(texture(pTex, vec3(vPuv, pBeard.z)).rg, pBeard.xy));
     pc = mix(pc, pA[5] * (0.45 + 0.5 * pl), min(1.0, pr) * 0.92); }
-  if (!pHair && !gl_FrontFacing) pc *= 0.4; // (up a sleeve, inside a collar)
+  if (!pHair && !gl_FrontFacing) pc *= 0.7; // (up a sleeve, inside a collar)
   diffuseColor.rgb *= pc; pWrap = ps < 2 ? 0.34 : pHair ? 0.2 : 0.12;`;
 const DOT = 'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\tvec3 irradiance = dotNL * directLight.color;';
 // skin (and a little, cloth) lets light round the edge of the shadow, reddest last: people don't look like plastic
@@ -184,13 +187,13 @@ export function makeMaterial(L, W) {
     Object.assign(sh.uniforms, u);
     if (!PHYS) { PHYS = THREE.ShaderChunk.lights_physical_pars_fragment.replace(DOT, WRAP).replace('directSpecular += irradiance *', 'directSpecular += dotNL * directLight.color *'); // (the soft edge is for the skin, not its shine)
       if (PHYS === THREE.ShaderChunk.lights_physical_pars_fragment) console.warn('people: the light chunk changed, no soft skin'); }
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MOVE);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_HEAD).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MOVE).replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_TUCK);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_HEAD).replace('#include <map_fragment>', FRAG_MAP)
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', 'pHair || gl_FrontFacing ? 1.0 : - 1.0')) // (hair is lit from its own side whichever way a strand faces)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = pR[ps];').replace('#include <lights_physical_pars_fragment>', PHYS)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  if (pR[ps] > 0.88) { material.specularColor *= 0.3; }'); // (cloth has next to no shine)
   };
-  m.customProgramCacheKey = () => 'folk4'; m.userData.U = u; dress(m, L, W); return m;
+  m.customProgramCacheKey = () => 'folk5'; m.userData.U = u; dress(m, L, W); return m;
 }
 const col = (pal, i) => pal[((i % pal.length) + pal.length) % pal.length];
 const EYES = [0x4b2e1e, 0x55371f, 0x5a7d96, 0x5a3a20, 0x5c5c38, 0x4e3220, 0x66603e, 0x5c3a22, 0x4a3020, 0x6b7f8c, 0x5a7d96, 0x5a3c22, 0x66747c, 0x5d7044, 0x3a2617];
