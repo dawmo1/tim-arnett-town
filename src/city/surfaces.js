@@ -60,7 +60,7 @@ const HEAD = `${CITY_GLSL}
   // a room behind the glass, looked at along rd (z into the building) from ro: sizes s; returns its colour, .w = how deep
   vec4 cyRoom(vec3 ro, vec3 rd, vec3 s, float h, bool shop) {
     rd = mix(rd, vec3(1e-3), vec3(lessThan(abs(rd), vec3(1e-3)))); ro.xy = clamp(ro.xy, vec2(0.002), s.xy - 0.002); vec3 k = (step(vec3(0.0), rd) * s - ro) / rd; k.z = s.z / max(rd.z, 0.02); float t = min(k.x, min(k.y, k.z)); vec3 q = ro + rd * t; vec3 c;
-    vec3 wall = mix(vec3(0.62, 0.55, 0.44), mix(vec3(0.42, 0.5, 0.55), vec3(0.55, 0.33, 0.27), step(0.7, h)), step(0.45, h));
+    vec3 wall = mix(vec3(0.62, 0.55, 0.44), mix(vec3(0.46, 0.5, 0.48), vec3(0.52, 0.43, 0.34), step(0.7, h)), step(0.45, h));
     if (t == k.y) { c = rd.y > 0.0 ? vec3(0.8) : (shop ? vec3(0.34, 0.31, 0.27) : vec3(0.3, 0.19, 0.11)); if (rd.y > 0.0 && shop) c += 2.2 * step(abs(fract(q.x * 0.55) - 0.5), 0.1) * step(0.2, fract(q.z * 0.5)); }
     else { c = wall; vec2 w = t == k.z ? q.xy : q.zy;
       if (shop) { float kind = floor(h * 41.0 - 6.0 * floor(h * 41.0 / 6.0)); // what the shop is: shelves (three kinds), a clothes rail, a bar or cafe, an office
@@ -68,7 +68,8 @@ const HEAD = `${CITY_GLSL}
           if (w.y < 2.0) c = f.y < 0.1 ? vec3(0.38, 0.3, 0.21) : (f.x > 0.08 && f.y < 0.3 + 0.6 * fract(id * 7.7) ? gd : wall * 0.28); }
         else if (kind < 4.0) { float f = fract(w.x * 5.0), id = cyH(vec2(floor(w.x * 5.0), h)); if (abs(w.y - 1.0) < 0.42 && f > 0.12) c = mix(vec3(0.12), 0.7 * vec3(id, fract(id * 3.1), fract(id * 7.7)), 0.5); if (abs(w.y - 1.46) < 0.025) c = vec3(0.6); }
         else if (kind < 5.0) { c = wall * 0.45; if (w.y < 1.1) c = vec3(0.22, 0.12, 0.06) * (0.8 + 0.4 * step(0.06, fract(w.x * 1.1))); else if (abs(w.y - 1.75) < 0.4) { float id = cyH(floor(vec2(w.x * 9.0, w.y * 2.4))); c = mix(vec3(0.3, 0.2, 0.12), vec3(0.5, 0.6, 0.35) * id, step(0.3, fract(w.x * 9.0))); } }
-        else { if (abs(fract(w.x * 0.45) - 0.5) < 0.18 && abs(w.y - 1.6) < 0.35) c = vec3(0.15, 0.22, 0.28) + 0.2 * h; if (w.y < 0.95) c *= 0.55; } }
+        else { c = wall * 0.7; vec2 u = vec2((fract(w.x * 0.8) - 0.5) * 1.25, w.y - 1.65); float id = cyH(vec2(floor(w.x * 0.8), h)); vec2 z = abs(u) - vec2(0.17 + 0.16 * id, 0.22 + 0.1 * fract(id * 7.0)); float in1 = max(z.x, z.y); if (in1 < 0.0) c = in1 > -0.03 ? vec3(0.1, 0.07, 0.05) : in1 > -0.07 ? vec3(0.6, 0.57, 0.5) : mix(vec3(0.42, 0.5, 0.52), vec3(0.25, 0.3, 0.16), smoothstep(-0.05, 0.05, 0.06 * sin(u.x * 14.0 + id * 9.0) - u.y)); // (an office: framed prints over panelling, a desk)
+          if (w.y < 1.0) c = vec3(0.24, 0.15, 0.085) * (w.y > 0.94 ? 1.5 : 0.8 + 0.3 * step(0.05, fract(w.x * 1.6))); if (w.y < 0.78 && fract(w.x * 0.27 + h) < 0.5) c = vec3(0.13, 0.085, 0.05); } }
       else { float a = floor(h * 5.0); // a picture, a cupboard or a sofa against the wall
         if (abs(w.x - s.x * (0.3 + 0.4 * fract(h * 17.0))) < 0.45 && abs(w.y - 1.65) < 0.32) c = vec3(0.3, 0.22, 0.15) + 0.5 * vec3(fract(h * 31.0), fract(h * 47.0), fract(h * 63.0)) * step(0.08, 0.32 - abs(w.y - 1.65));
         if (w.y < 0.85 && fract(w.x * 0.31 + h) < 0.55) c = mix(vec3(0.2, 0.12, 0.07), vec3(0.16, 0.2, 0.26), step(2.0, a)); } }

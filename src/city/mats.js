@@ -134,8 +134,8 @@ function weatherPatch(m, kind) {
           roughnessFactor = mix(roughnessFactor, ${road ? '0.06' : '0.22'}, wk);
           diffuseColor.rgb *= 1.0 - ${road ? '0.5' : '0.3'} * wk;` : kind === 'ground' ? `
           diffuseColor.rgb *= 1.0 - 0.22 * wxWet * (1.0 - wxSnow);` : ''}
-          float sn = wxSnow * up * ${road ? '(0.3 + 0.55 * smoothstep(0.3, 0.75, texture2D(wxPud, vWxP * 0.11).r * 0.6 + texture2D(wxMac, vWxP * 0.37).g * 0.4))' : kind === 'roof' ? '1.0' : '0.95'};
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.7, 0.735, 0.79) * (0.8 + 0.24 * texture2D(wxMac, vWxP * 0.06).r + 0.16 * texture2D(wxMac, vWxP * 0.43).g), sn); // (drifts and trodden patches; pure white blew out)
+          float sn = wxSnow * up * ${road ? '(0.3 + 0.55 * smoothstep(0.3, 0.75, texture2D(wxPud, vWxP * 0.11).r * 0.6 + texture2D(wxMac, vWxP * 0.37).g * 0.4))' : kind === 'roof' ? '1.0' : walk ? '(0.62 + 0.36 * smoothstep(0.35, 0.6, texture2D(wxMac, vWxP * 0.21).g))' : '0.95'};
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.53, 0.58) * (0.62 + 0.46 * texture2D(wxMac, vWxP * 0.06).r + 0.3 * texture2D(wxMac, vWxP * 0.43).g), sn); // (drifts and trodden patches; pure white blew out)
           roughnessFactor = mix(roughnessFactor, 0.75, sn);
         }`);
   };

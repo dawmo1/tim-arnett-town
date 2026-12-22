@@ -25,11 +25,11 @@ export function skinBody(m, WX, house = false) { // house: painted siding on its
         float side = 1.0 - smoothstep(0.35, 0.75, abs(nn.y)), st = texture2D(lmMac, vec2(p.x * 0.083, p.y * 0.011)).g - 0.5, bl = texture2D(lmMac, vLmW.xz * 0.005).r - 0.5, b2 = texture2D(lmMac, p * 0.041).g - 0.5;
         c *= 1.0 + (st * 0.22 + bl * 0.14 + b2 * 0.12) * side + (bl * 0.14 + b2 * 0.24) * (1.0 - side);
         if (nn.y < -0.6) c *= vec3(0.72, 0.56, 0.68); // (undersides: less of the lawn's green light)
-        float up = smoothstep(0.55, 0.9, nn.y); c *= 1.0 - 0.25 * lmWet * up * (1.0 - lmSnow); c = mix(c, vec3(0.7, 0.735, 0.79), lmSnow * up); kR = mix(kR, 0.3, lmWet * up * (1.0 - lmSnow)); diffuseColor.rgb = c; }`)
+        float up = smoothstep(0.55, 0.9, nn.y); c *= 1.0 - 0.25 * lmWet * up * (1.0 - lmSnow); c = mix(c, vec3(0.5, 0.53, 0.58), lmSnow * up); kR = mix(kR, 0.3, lmWet * up * (1.0 - lmSnow)); diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(kR, 0.05, 1.0);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(kN, 0.0)).xyz);');
   };
-  m.customProgramCacheKey = () => house ? 'lmSkin4h' : 'lmSkin4';
+  m.customProgramCacheKey = () => house ? 'lmSkin5h' : 'lmSkin5';
   return m;
 }
 // Glass (and lit windows: lit = true, which glow at night, each its own shade): the sky caught unevenly, darker low down
