@@ -503,7 +503,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     const o = rotG(lx, lz, r), w = size * 0.9;
     K.fit(0, 0, 0, (F2) => { FT.mediaUnit(F2, w, hi ? 0x2a2624 : 0x6b4a34); FT.tvSet(F2, 0.55 + size * 0.32, size); F2.box(-w / 2 + 0.14, 0.62, 0.05, 0.08, 0.2, 0.18, 'powder', 0x2a2a2e, { bevel: 0.012 }); }, o);
     const scr = add(new THREE.PlaneGeometry(size * 0.95, size * 0.535), glow(0x0a0a0c), 0, 0.55 + size * 0.32, -0.036, o); scr.userData.live = true;
-    K.fit(w / 2 - 0.14, 0.02, 0, (F2) => FT.plant(F2, 0, 0, 0.34, { potR: 0.055, seedN: 9 }), o, 0.527); // a little plant
+    K.fit(w / 2 - 0.14, 0.02, 0, (F2) => FT.plant(F2, 0, 0, 0.34, { potR: 0.055, seedN: 4 }), o, 0.527); // a little plant
     K.pool(size * 0.9, 0, 0.55 + size * 0.32, -0.12, 0x9fb4ff, 0.06, Math.PI, o); // the glow on the wall behind
     const [hx, hz] = ext(r, size * 0.45, 0.25); solid(lx, lz, hx, hz, 0.6);
     spots.push({ kind: 'tv', x: x + lx, z: z + lz, r: 2.4, screen: scr });
@@ -981,7 +981,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       bx(0.18, 0.01, 6, bxc, 0.012, bz + 9, std(0xf4f4f4, 0.7)); // the lead-in line to the doors
       bx(4, 0.01, 0.18, bxc, 0.012, bz - 8, white); // the stop bar
       const numM = texMat(`hbay${k + 1}`, 96, 48, (c, W2, H2) => { c.fillStyle = '#f2c21b'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#111'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(k + 1), W2 / 2, H2 / 2 + 2); }, true);
-      add(new THREE.PlaneGeometry(2.4, 1.2), numM, bxc, 5.2, BZ + 0.2);
+      add(new THREE.PlaneGeometry(2.4, 1.2), numM, bxc, 5.0, BZ + 0.262); bx(2.5, 1.3, 0.13, bxc, 5.0, BZ + 0.19, dark);
       const fl = add(new THREE.PlaneGeometry(2.4, 1.2), numM, bxc, 0.014, bz + 12); fl.rotation.x = -Math.PI / 2;
       for (const s of [-1, 1]) { bx(0.3, 0.18, 0.22, bxc + s * 2.2, 0.09, bz + 1.2, yel); } // wheel chocks out by the main gear
       // oil stains and a floor drain
@@ -990,8 +990,10 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       cars.push({ x: x + bxc, z: z + bz, h: 0 });
       // the work area against the back wall (left half of the bay; the right half too unless the office is there)
       const wb = bxc - 6.5; // a workbench under a pegboard of tools
-      K.fit(wb, BZ + 0.56, 0, (F2) => FT.workbench(F2, 2.8, 0x3c4a5a, { d: 0.7 })); K.fit(wb, BZ + 0.21, 0, (F2) => FT.toolBoard(F2, 2.8, 1.3, 1.75, seed(k + 3)));
-      K.fit(wb, BZ + 0.21, 0, (F2) => { F2.box(0, 2.76, 0.42, 2.6, 0.05, 0.16, 'powder', 0xd8dade); F2.flat(F2.gl, 0, 2.732, 0.42, 2.5, 0.12, 'lens', 0xffffff, -1); for (const s of [-1, 1]) { F2.lamp(s * 0.8, 2.6, 0.5, 0xf6f9ff, 1, 2.4); F2.rod([s * 1.0, 2.76, 0.42], [s * 1.0, 2.76, -0.12], 0.014, 'steel', 0x5a5f65); } }); solid(wb, BZ + 0.75, 1.4, 0.4, 1);
+      if (k % 2) K.fit(wb, BZ + 0.75, 0, (F2) => { // (every other bay: a shelf unit of parts and cartons instead)
+        for (const a of [-1, 1]) for (const b of [-1, 1]) F2.box(a * 1.36, 1.15, b * 0.3, 0.05, 2.3, 0.05, 'powder', 0x1f5fa8, { bevel: 0 }); for (let j = 0; j < 4; j++) { const y = 0.16 + j * 0.62; F2.box(0, y, 0, 2.76, 0.04, 0.64, 'steel', 0x9aa0a6, { bevel: 0 }); const r2 = seed(k * 7 + j); for (let i = 0; i < 5; i++) { const h2 = 0.2 + r2() * 0.24, q = r2(); if (q < 0.15) continue; F2.box(-1.08 + i * 0.54, y + 0.021 + h2 / 2, (r2() - 0.5) * 0.1, 0.3 + r2() * 0.16, h2, 0.36 + r2() * 0.1, 'powder', [0xb98a56, 0x2f6a9a, 0xc79a66, 0xb3261e, 0x4a5058][Math.floor(r2() * 5)], { bevel: 0.008, ry: (r2() - 0.5) * 0.12 }); } }
+      }); else { K.fit(wb, BZ + 0.56, 0, (F2) => FT.workbench(F2, 2.8, 0x3c4a5a, { d: 0.7 })); K.fit(wb, BZ + 0.21, 0, (F2) => FT.toolBoard(F2, 2.8, 1.3, 1.75, seed(k + 3))); }
+      if (!(k % 2)) K.fit(wb, BZ + 0.21, 0, (F2) => { F2.box(0, 2.76, 0.42, 2.6, 0.05, 0.16, 'powder', 0xd8dade); F2.flat(F2.gl, 0, 2.732, 0.42, 2.5, 0.12, 'lens', 0xffffff, -1); for (const s of [-1, 1]) { F2.lamp(s * 0.8, 2.6, 0.5, 0xf6f9ff, 1, 2.4); F2.rod([s * 1.0, 2.76, 0.42], [s * 1.0, 2.76, -0.12], 0.014, 'steel', 0x5a5f65); } }); solid(wb, BZ + 0.75, 1.4, 0.4, k % 2 ? 2.3 : 1);
       K.fit(wb + 2.3, BZ + 0.5, 0, (F2) => FT.toolChest(F2, 1.0, 0xb3261e)); solid(wb + 2.3, BZ + 0.6, 0.5, 0.3, 1.1);
       K.drum(wb - 2.2, BZ + 0.7, 0x1f5fa8); K.drum(wb - 2.85, BZ + 0.7, 0xb3261e); solid(wb - 2.5, BZ + 0.7, 0.65, 0.3, 1);
       // a fire extinguisher on a red board and yellow bollards in front of the bench
@@ -1047,7 +1049,7 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     K.plant(ox0 + 0.9, oz0 + 0.6, 1.2); solid(ox0 + 0.9, oz0 + 0.6, 0.25, 0.25, 1);
     // signs: the place's name painted up on the back wall, NO SMOKING by the door, an exit sign, a fire point
     const title = fullName(p).toUpperCase().slice(0, 26);
-    const sg = add(new THREE.PlaneGeometry(Math.min(w - 10, 18), Math.min(w - 10, 18) / 8), texMat(`hgname_${p.id}`, 512, 64, (c, W2, H2) => { c.fillStyle = '#1d2a3a'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#f2c21b'; c.fillRect(0, H2 - 6, W2, 6); c.fillStyle = '#fff'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(title, W2 / 2, H2 / 2 - 2); }, true), n > 1 ? -w / 2 + 3 + HB : -1, 7.7, BZ + 0.2);
+    const sg = add(new THREE.PlaneGeometry(Math.min(w - 10, 18), Math.min(w - 10, 18) / 8), texMat(`hgname_${p.id}`, 512, 64, (c, W2, H2) => { c.fillStyle = '#1d2a3a'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#f2c21b'; c.fillRect(0, H2 - 6, W2, 6); c.fillStyle = '#fff'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(title, W2 / 2, H2 / 2 - 2); }, true), n > 1 ? -w / 2 + 3 + HB : -1, 7.4, BZ + 0.262); bx(Math.min(w - 10, 18) + 0.1, Math.min(w - 10, 18) / 8 + 0.1, 0.13, n > 1 ? -w / 2 + 3 + HB : -1, 7.4, BZ + 0.19, dark);
     void sg;
     add(new THREE.PlaneGeometry(0.9, 0.6), texMat('nosmoke', 96, 64, (c, W2, H2) => { c.fillStyle = '#fff'; c.fillRect(0, 0, W2, H2); c.strokeStyle = '#c62828'; c.lineWidth = 6; c.beginPath(); c.arc(W2 / 2, 26, 18, 0, 7); c.stroke(); c.beginPath(); c.moveTo(W2 / 2 - 13, 13); c.lineTo(W2 / 2 + 13, 39); c.stroke(); c.fillStyle = '#111'; c.fillRect(W2 / 2 - 12, 24, 22, 5); c.font = '900 11px Arial'; c.textAlign = 'center'; c.fillText('NO SMOKING', W2 / 2, 58); }, true), -w / 2 + 0.16, 2.0, BZ + 6).rotation.y = Math.PI / 2;
     return { w };

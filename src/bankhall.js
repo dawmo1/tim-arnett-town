@@ -320,7 +320,7 @@ export function build(scene) {
   // three brass chandeliers on chains over the middle
   for (const z of [150, 157, 164]) {
     const x = 142.5, cy = F + 7.3;
-    for (let k = 0; k < 7; k++) K.ring(m.brass, 0.07, 0.018, x, F + HH - 0.55 - k * 0.14, z, k % 2 ? 0 : Math.PI / 2, 8);
+    for (let k = 0; k < 7; k++) K.ring(m.brass, 0.07, 0.018, x, F + HH - 0.55 - k * 0.11, z, k % 2 ? 0 : Math.PI / 2, 8);
     K.cyl(m.brass, 0.02, 0.02, HH - 0.6 - (cy + 1.6) + F, x, cy + 1.6, z, 6);
     K.cyl(m.brass, 0.1, 0.2, 0.09, x, F + HH - 0.54, z, 20); K.cyl(m.brass, 0.06, 0.12, 1.6, x, cy, z, 12); K.ball(m.gold, 0.16, x, cy - 0.05, z, 12);
     K.ring(m.brass, 0.95, 0.035, x, cy + 0.35, z, Math.PI / 2, 32); K.ring(m.brass, 0.55, 0.03, x, cy + 1.0, z, Math.PI / 2, 24);
