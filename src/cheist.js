@@ -66,7 +66,7 @@ const H = makeHeist({
   GRACE: 8000, // the first seconds of a job: someone who launched it standing by the staff door isn't caught at once
   HOLD: { card: 2, breach: 1.5, thermal: 2, c: 4, n: 3, g: 6, s: 7 },
   color: '#3fd08a', tint: '#3fd08a', strap: 0x1f8a55,
-  text: { title: 'CASINO HEIST', place: TITLE, noun: 'casino', other: 'bank', cut: 'Casino heist cut', setupDone: 'Casino heist setup done', goLoud: 'Loud: storm The Lucky Arnett', goQuiet: 'Quiet: walk in like a gambler',
+  text: { title: 'CASINO HEIST', place: TITLE, noun: 'casino', other: 'bank', cut: 'Casino heist cut', share: 'Casino heist share', setupDone: 'Casino heist setup done', goLoud: 'Loud: storm The Lucky Arnett', goQuiet: 'Quiet: walk in like a gambler',
     vaultOpen: 'Grab everything you can carry', guard: 'Casino security', guardBlip: 'Security', spotted: 'Security spotted you', hostage: 'gambler', hostages: 'Gamblers', loot: 'take', allLost: 'All the loot was lost' },
   // the place
   at: K.CASINO, door: K.DOOR, exit: K.INSIDE, hostages: K.HOSTAGES,

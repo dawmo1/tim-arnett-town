@@ -300,6 +300,7 @@ export function makeHeist(cfg) {
     if (trAmt > 0) { try { const d = fbDb(); bk = num((await d.M.get(d.M.ref(d.db, `${W0}crews/${id}/bk`))).val()); } catch { /* keep what we have */ } } // (fresh: turf income may have landed since)
     if (trAmt > 0) Object.assign(o, { [`${W0}crews/${id}/bk`]: bk + trAmt, [`rl/${net.uid}/${cfg.stamps.share}`]: { t: TS(), i: id } });
     await up(o);
+    if (trAmt > 0) C.logBk(T.share, trAmt, id); // (the treasury statement: once, by the game whose end the server took)
   }
 
   // ---------- each frame (main.js) ----------

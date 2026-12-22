@@ -60,7 +60,7 @@ const H = makeHeist({
   LIE_LOW: 20, // with cash still on the trolleys, the job ends once the whole crew has kept 300 m+ off for this long
   HOLD: { power: 4, door: 4, drill: 2, jam: 1.5, grab: GRAB_SECS },
   color: '#e0b84a', tint: '#ffd23f', strap: 0x8e6b2a,
-  text: { title: 'BANK HEIST', place: 'the Davenport Bank', noun: 'bank', other: 'casino', cut: 'Bank heist cut', setupDone: 'Heist setup done', goLoud: 'Loud: storm the Davenport Bank', goQuiet: 'Quiet: cut the power behind the Davenport Bank',
+  text: { title: 'BANK HEIST', place: 'the Davenport Bank', noun: 'bank', other: 'casino', cut: 'Bank heist cut', share: 'Bank heist share', setupDone: 'Heist setup done', goLoud: 'Loud: storm the Davenport Bank', goQuiet: 'Quiet: cut the power behind the Davenport Bank',
     vaultOpen: 'Bag the cash', guard: 'Bank guard', guardBlip: 'Guard', spotted: 'A guard spotted you', hostage: 'hostage', hostages: 'Hostages', loot: 'cash', allLost: 'All the cash was lost' },
   // the place
   at: B.BANK, door: B.DOOR, exit: B.DOOR, hostages: B.HOSTAGES,
