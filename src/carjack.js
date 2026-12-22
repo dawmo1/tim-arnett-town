@@ -52,7 +52,7 @@ export function breakWindow(v, key, loud = true) {
   for (const m of glass) m.visible = false;
   if (loud && v.mesh.visible) {
     const p = windowPos(v, key);
-    fx.glass(p.x, p.y, p.z, 26);
+    fx.glassPanes(glass, { x: v.x, z: v.z, vx: v.vx, vz: v.vz, per: 420 });
     fx.soundGlass(ctx.distCam(p.x, p.z));
   }
   return true;

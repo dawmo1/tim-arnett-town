@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { isLand, groundHeight, pushOutCircle, WATER_Y } from './world.js';
 import * as snd from './sound.js';
 import { initPuffs, emit, amount, updatePuffs, PIC } from './puffs.js';
+import { initGlass, updateGlass } from './glassfx.js';
+export { glass, glassPanes, chipMat } from './glassfx.js';
 export * from './sound.js';
 
 let scene, camera = null;
@@ -20,7 +22,7 @@ let skids;
 const SKIDS = 500;
 let skidI = 0;
 export function initFx(s, cam) {
-  scene = s; camera = cam; initPuffs(s);
+  scene = s; camera = cam; initPuffs(s); initGlass(s);
   decalMat = new THREE.MeshStandardMaterial({ map: splatTex('pool'), color: 0x9a9a9a, transparent: true, depthWrite: false, roughness: 0.22, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 });
   skids = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 0.01, 0.5), new THREE.MeshBasicMaterial({ color: 0x1c1c1c, transparent: true, opacity: 0.55, depthWrite: false }), SKIDS);
   const o = new THREE.Object3D(); o.position.set(0, -50, 0); o.updateMatrix();
@@ -59,7 +61,6 @@ function flameLick(x, y, z, size, vx = 0, vz = 0) {
   emit({ x, y, z, vx: vx + rr(-0.3, 0.3), vy: rr(1.2, 2.4), vz: vz + rr(-0.3, 0.3), size: size * rr(0.8, 1.25), grow: -size * 0.5, life: rr(0.28, 0.5), heat: rr(0.75, 1.05), cool: 0.75, a: 0.2, col: [0.05, 0.045, 0.04], pic: R() < 0.5 ? PIC.flame : PIC.flame2, rot: rr(-0.25, 0.25), in: 14 });
 }
 const hot = { col: [3.2, 1.9, 0.7], lit: 0, pic: PIC.streak }; // (metal sparks: brighter than white, so they glow)
-const glassMat = new THREE.MeshLambertMaterial({ color: 0xcfefff, transparent: true, opacity: 0.8 });
 export function sparks(x, y, z, n = 10, dx = 0, dz = 0) {
   for (let i = 0; i < n; i++) emit({ ...hot, x, y, z, vx: dx * 4 + rr(-4.5, 4.5), vy: rr(0.5, 5.5), vz: dz * 4 + rr(-4.5, 4.5), size: rr(0.012, 0.026), len: 0.03, life: rr(0.25, 0.75), g: 14, drag: 0.8, gy: floorAt(x, z, y), bounce: 0.35, in: 100 });
   if (n > 5) emit({ x, y, z, size: 0.5, life: 0.07, heat: 0.9, a: 0, pic: PIC.glow, in: 200 });
@@ -86,13 +87,6 @@ export function bubbles(x, y, z, n = 3) {
     const m = new THREE.Mesh(sphere, bubbleMat); m.scale.setScalar(0.03 + Math.random() * 0.05);
     m.position.set(x + (Math.random() - 0.5) * 0.2, y + Math.random() * 0.2, z + (Math.random() - 0.5) * 0.2); scene.add(m);
     parts.push({ m, vx: (Math.random() - 0.5) * 0.2, vy: 0.8 + Math.random() * 0.8, vz: (Math.random() - 0.5) * 0.2, life: 6, kind: 'bubble', ph: Math.random() * 6 });
-  }
-}
-export function glass(x, y, z, n = 12) {
-  for (let i = 0; i < n && parts.length < 300; i++) {
-    const m = new THREE.Mesh(box, glassMat); const s = 0.04 + Math.random() * 0.08; m.scale.set(s, 0.01, s);
-    m.position.set(x + (Math.random() - 0.5), y, z + (Math.random() - 0.5)); scene.add(m);
-    parts.push({ m, vx: (Math.random() - 0.5) * 5, vy: 1 + Math.random() * 3, vz: (Math.random() - 0.5) * 5, life: 6, kind: 'glass' });
   }
 }
 // Loose car parts (bumpers, hoods, wheels) that tumble and then lie in the road for a while.
@@ -313,8 +307,7 @@ export function updateFx(dt) {
       p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
       if (p.gy === undefined) p.gy = isLand(p.m.position.x, p.m.position.z) ? groundHeight(p.m.position.x, p.m.position.z) : WATER_Y; // (over water: the surface)
       if (p.m.position.y < p.gy + 0.05) {
-        if (p.kind === 'glass') { p.m.position.y = p.gy + 0.06; p.vx = p.vy = p.vz = 0; }
-        else if (p.kind === 'casing' && p.vy < -1) { p.m.position.y = p.gy + 0.05; p.vy = -p.vy * 0.35; p.vx *= 0.5; p.vz *= 0.5; if (Math.random() < 0.3) snd.tink(); }
+        if (p.kind === 'casing' && p.vy < -1) { p.m.position.y = p.gy + 0.05; p.vy = -p.vy * 0.35; p.vx *= 0.5; p.vz *= 0.5; if (Math.random() < 0.3) snd.tink(); }
         else if (p.kind === 'casing') { p.m.position.y = p.gy + 0.02; p.vx = p.vy = p.vz = 0; p.spin = 0; }
         else p.life = 0;
       }
@@ -350,7 +343,7 @@ export function updateFx(dt) {
     if (tracers[i].frames > 0) { tracers[i].frames--; continue; } // (updated before the frame it was made in is drawn)
     if (tracers[i].life <= 0) { scene.remove(tracers[i].l); if (!tracers[i].mesh) tracers[i].l.geometry.dispose(); tracers.splice(i, 1); }
   }
-  burnFires(dt); if (camera) updatePuffs(Math.min(dt, 0.1), camera);
+  updateGlass(dt); burnFires(dt); if (camera) updatePuffs(Math.min(dt, 0.1), camera);
   // burning cars crackle (the nearest three)
   if (fires.length) {
     const near = fires.map((g) => { g.getWorldPosition(firePos); return { g, x: firePos.x, z: firePos.z }; });
@@ -364,7 +357,7 @@ const firePos = new THREE.Vector3();
 // ---------- sound lives in sound.js (re-exported here, so callers keep using fx.soundX) ----------
 // every effect material, so main.js can compile their shaders behind the loading screen (the first gunfight or
 // explosion otherwise hitches while they compile); the explosion's own material is per-boom but shares this program
-export const warmMats = () => [decalMat, glassMat, casingMat, bubbleMat, wireMat];
+export const warmMats = () => [decalMat, casingMat, bubbleMat, wireMat];
 // a little puff from the tailpipe (dark when flooring it, fire on a backfire)
 export function exhaust(x, y, z, vx, vz, flame = false) {
   if (flame) emit({ x, y, z, vx: vx * 0.9, vy: 0.1, vz: vz * 0.9, size: 0.32, life: 0.09, heat: 1.1, a: 0, pic: PIC.flash, in: 200 });

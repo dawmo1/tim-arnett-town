@@ -486,10 +486,10 @@ function modelDamage(v, P) {
     if (!P[key] || d <= 0.25) continue;
     if (d > 0.6) drop(v, P, key, 4); else { base(P[key]); H[key] = Math.min(1, (d - 0.25) / 0.3); }
   }
-  if (f > 0.5 && !v.brokenHead) { v.brokenHead = true; P.lampState = -1; fx.glass(v.x + Math.sin(v.h) * v.T.len / 2, v.y + 0.7, v.z + Math.cos(v.h) * v.T.len / 2, 6); }
+  if (f > 0.5 && !v.brokenHead) { v.brokenHead = true; P.lampState = -1; fx.glass(v.x + Math.sin(v.h) * v.T.len / 2, v.y + 0.7, v.z + Math.cos(v.h) * v.T.len / 2, 7); }
   if (f > 0.95 && P.hood) drop(v, P, 'hood', 5);
   if (P.trunk) { base(P.trunk); P.trunk.rotation.x = 0.4 * Math.max(0, b - 0.3); }
-  if (b > 0.5 && !v.brokenTail) { v.brokenTail = true; P.lampState = -1; }
+  if (b > 0.5 && !v.brokenTail) { v.brokenTail = true; P.lampState = -1; fx.glass(v.x - Math.sin(v.h) * v.T.len / 2, v.y + 0.8, v.z - Math.cos(v.h) * v.T.len / 2, 6, 'red'); }
   if (b > 0.95 && P.trunk) drop(v, P, 'trunk', 5);
   for (const [side, d] of [['L', l], ['R', r]]) {
     for (const nm of ['door' + side, 'door' + side + '2']) {
@@ -507,8 +507,8 @@ function modelDamage(v, P) {
   }
   if (total > 70 && !P.shattered) {
     P.shattered = true;
+    if (v.mesh.visible) fx.glassPanes(P.glass.filter((m) => m.visible), { x: v.x, z: v.z, vx: v.vx, vz: v.vz }); // (the panes still in: a window already knocked out has nothing left to drop)
     for (const m of P.glass) m.visible = false;
-    fx.glass(v.x, v.y + v.T.hgt * 0.8, v.z, 22);
   }
 }
 // Loose bumpers sag by a corner and doors hang ajar, swinging with the car; at speed a dangling part tears off.

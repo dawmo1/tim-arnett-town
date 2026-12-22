@@ -318,7 +318,7 @@ export function prewarmShaders() {
   }
   // the instanced kinds with a colour per copy (shop goods, the casino's ceiling lights): another program each
   const col = new THREE.Color(1, 1, 1);
-  for (const m of [...interior.warmInst(), ...shopInst()]) { const im = new THREE.InstancedMesh(geo, m, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, col); im.receiveShadow = true; g.add(im); }
+  for (const m of [...interior.warmInst(), ...shopInst(), fx.chipMat]) { const im = new THREE.InstancedMesh(geo, m, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, col); im.receiveShadow = true; g.add(im); }
   for (const m of treeWarm()) g.add(m); // (leaves, the far trees' pictures, shrubs)
   for (const m of [...precipMeshes(), puffMesh()]) { const w = new THREE.Mesh(m.geometry.clone(), m.material); w.geometry.instanceCount = 1; w.frustumCulled = false; g.add(w); } // (rain, snow, splashes)
   { const b = bridgeLightMesh(); if (b) { const gg = b.geometry.clone(); gg.setDrawRange(0, 1); const w = new THREE.Points(gg, b.material); w.frustumCulled = false; g.add(w); } } // (the lit bridges)

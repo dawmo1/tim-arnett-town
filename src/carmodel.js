@@ -305,8 +305,8 @@ export function glassMaterial(color = 0x1a232c, opacity = 0.42, cracked = false)
           return d2 - d1; }`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         { vec3 an = abs(normalize(vNormal)); vec2 q = an.x > 0.6 ? vCar.zy : an.y > 0.6 ? vCar.xz : vCar.xy;
-          float e = min(crackEdge(q * 5.0), crackEdge(q * 14.0 + 3.0) + 0.06 + 0.25 * cN3(vCar * 3.0));
-          float c = 1.0 - smoothstep(0.0, 0.035, e);
+          float e = min(crackEdge(q * 7.0) * 1.2, crackEdge(q * 24.0 + 3.0) + 0.015 + 0.2 * cN3(vCar * 3.0));
+          float c = 1.0 - smoothstep(0.0, 0.07, e); // (crazed: fine crumbs inside bigger cells, the way safety glass goes before it falls out)
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.9, 0.95), c); diffuseColor.a = max(diffuseColor.a, c * 0.9); }`);
     }
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
