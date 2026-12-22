@@ -26,7 +26,7 @@ export function init(ctx) { C = ctx; addDoor(DOOR.x, DOOR.z, 3); zone({ id: 'poo
 // the way in from the street: a door and its canopy, the sign over them, on the building's own wall
 function front(g) {
   const F = new Fit(), y = W.groundHeight(DOOR.x, DOOR.z), z = DOOR.z - 1.7; F.box(0, 1.25, 0, 2.3, 2.5, 0.14, 'powder', 0x1b1512, { bevel: 0.01 }); F.at(0, 0.075, 0, () => { for (const s of [-1, 1]) F.at(s * 0.5, 0, 0, () => fs.roomDoor(F, 0x3a1f14, 0xc9a45a, { w: 0.98, h: 2.12 })); });
-  F.box(0, 2.78, 0.62, 3.4, 0.14, 1.36, 'powder', 0x14402c, { bevel: 0.02 }); for (const s of [-1, 1]) F.rod([s * 1.6, 3.5, 0.02], [s * 1.6, 2.86, 1.2], 0.014, 'steel', 0x8a8f94, 6).box(s * 1.75, 0.35, 0.45, 0.6, 0.7, 0.6, 'concrete', 0xa8a49a, { bevel: 0.02 }); F.box(0, 0.02, 0.75, 2.6, 0.06, 1.5, 'concrete', 0xb5b1a8);
+  F.box(0, 2.78, 0.62, 3.4, 0.14, 1.36, 'powder', 0x14402c, { bevel: 0.02 }); for (const s of [-1, 1]) F.rod([s * 1.6, 3.5, 0.02], [s * 1.6, 2.86, 1.2], 0.014, 'steel', 0x8a8f94, 6), fs.plant(F, s * 1.65, 0.5, 1.25); F.box(0, 0.02, 0.75, 2.6, 0.06, 1.5, 'concrete', 0xb5b1a8);
   const m = F.b.mesh({ cast: true }); m.position.set(DOOR.x, y, z); g.add(m); sign(g, ['LEISURE TIME', 'BILLIARDS & SPORTSBAR'], 4.6, 1.2, DOOR.x, y + 4.15, z + 0.1, 0, { bg: '#123524', fg: '#ffd86a', sub: '#ffffff' }); return [];
 }
 function drawBoard(c, w, h) {

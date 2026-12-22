@@ -155,9 +155,9 @@ MODELS.push(
   { file: 'tbk', x: 9457, z: -7690, ground: true, load: 900, clear: [[9457, -7690, 90, 61], [9421.7, -7605, 35, 26]],
     solid: [...roomWalls(9456.5, -7689.8, 0, 175, 118.4, 15, [['s', -46.5, -30.5]]), ...roomWalls(9421.5, -7605.5, 0, 67, 50, 9.5, [['n', -11.5, 4.5], ['s', -7.5, 7.5]]),
       ...(STORY ? [[9452, -7599.5, 0.6, 11, 1.2], [9421.7, -7598, 4, 0.6, 1.2]] : [])], // (online High Five Lanes is in the front hall instead of the model's lobby: activities/highfive.js)
-    emptied: STORY ? null : [9387.6, 9455.6, -7631.2, -7579.8, 8.2],
+    emptied: STORY ? null : [9387.6, 9455.6, -7631.2, -7579.8, 8.2], holes: [[9409.9, 9426.1, -7630.55, -7629.7, 3.95]], // (the fieldhouse's outside wall ran across the way through to it)
     halls: [{ name: 'TBK Bank Sports Complex', kind: 'hall', x: 9456.5, z: -7689.8, w: 175, d: 118.4, rot: 0, ly: 11, light: [0xffffff, 0] },
-      { name: 'TBK Bank Sports Complex', kind: 'hall', x: 9421.5, z: -7605.5, w: 67, d: 50, rot: 0, ly: 6.5, light: [0xfff4e0, 14], crowd: STORY ? null : HIFIVE }] },
+      { name: 'TBK Bank Sports Complex', kind: 'hall', x: 9421.5, z: -7605.5, w: 67, d: 50, rot: 0, ly: STORY ? 6.5 : 3.0, light: [0xfff4e0, STORY ? 14 : 26], crowd: STORY ? null : HIFIVE }] },
   { file: 'buffalobill', x: 19588, z: -8275, ground: true, clear: [[19588, -8275, 13, 42]],
     solid: [...roomWalls(19587, -8257, -0.11, 12.6, 41, 7, [['w', -1.5, 2.5], ['n', -3, 3]]), ...roomWalls(19590.5, -8297, -0.11, 14, 34, 11, [['s', -3, 3]])],
     halls: [{ name: 'Buffalo Bill Museum', kind: 'hall', x: 19587, z: -8257, w: 12.6, d: 41, rot: -0.11, ly: 3.6 },
@@ -349,6 +349,27 @@ function emptyRoom(L) {
     if (n) idx.needsUpdate = true;
   });
 }
+// L.holes: [x0, x1, z0, z1, height] boxes (world metres) cut out of the model's own walls, where one of its walls runs
+// straight across a way through: every triangle in the box's z range is split along the box's edges, the inside part goes
+function cutHoles(L, root) {
+  root.updateMatrixWorld(true); const v = new THREE.Vector3();
+  for (const [x0, x1, z0, z1, h] of L.holes) root.traverse((o) => {
+    const g = o.isMesh && o.geometry, idx = g?.index, pos = idx && g.attributes.position; if (!pos) return; const names = Object.keys(g.attributes), P = [], add = []; let hit = null;
+    const sides = [[0, -1, x0], [0, 1, x1], [1, 1, L.y + h]]; // (outside: x < x0, x > x1, y over the top)
+    for (let t = 0; t < idx.count; t += 3) {
+      for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, idx.getX(t + k)).applyMatrix4(o.matrixWorld); P[k] = [v.x, v.y, v.z]; }
+      if (P.some((q) => q[2] < z0 || q[2] > z1) || [[0, -1, x0], [0, 1, x1], [1, 1, L.y + h]].some(([a, d, w]) => P.every((q) => (q[a] - w) * d >= 0)) || P.every((q) => q[1] < L.y)) continue;
+      const i0 = [0, 1, 2].map((k) => idx.getX(t + k)); let poly = P.map((q, k) => ({ q, w: [+(k === 0), +(k === 1), +(k === 2)] })); (hit ||= []).push(t);
+      for (const [a, d, w] of sides) { // the part past this edge is kept, the rest goes on to the next edge
+        const keep = [], rest = []; for (let k = 0; k < poly.length; k++) { const A = poly[k], B = poly[(k + 1) % poly.length], da = (A.q[a] - w) * d, db = (B.q[a] - w) * d; (da >= 0 ? keep : rest).push(A); if ((da >= 0) !== (db >= 0)) { const f = da / (da - db), M = { q: A.q.map((c, j) => c + (B.q[j] - c) * f), w: A.w.map((c, j) => c + (B.w[j] - c) * f) }; keep.push(M); rest.push(M); } }
+        for (let k = 1; k + 1 < keep.length; k++) add.push([i0, keep[0].w, keep[k].w, keep[k + 1].w]); poly = rest; if (poly.length < 3) break;
+      }
+    }
+    if (!hit) return; const n0 = pos.count, I = Array.from(idx.array); for (const t of hit) I[t + 1] = I[t + 2] = I[t]; for (let k = 0; k < add.length * 3; k++) I.push(n0 + k);
+    for (const nm of names) { const A = g.attributes[nm], c = A.itemSize, B = new Float32Array((n0 + add.length * 3) * c); for (let i = 0; i < n0; i++) for (let j = 0; j < c; j++) B[i * c + j] = A.getComponent(i, j); add.forEach(([i0, ...W3], q) => W3.forEach((w, k) => { for (let j = 0; j < c; j++) B[(n0 + q * 3 + k) * c + j] = w[0] * A.getComponent(i0[0], j) + w[1] * A.getComponent(i0[1], j) + w[2] * A.getComponent(i0[2], j); })); g.setAttribute(nm, new THREE.BufferAttribute(B, c)); }
+    g.setIndex(I);
+  });
+}
 function cutWalkIns(L, root) {
   const cuts = walkIns.filter((r) => Math.hypot(r.x - L.x, r.z - L.z) < 400);
   if (!cuts.length) return;
@@ -418,7 +439,7 @@ function placeModel(L, g) {
   if (L.int && L.own) { L.int.visible = false; L.int.traverse((m) => { m.receiveShadow = true; }); }
   L.rooms = L.halls?.map((h) => addHall({ ...h, y: h.abs ?? L.y + (h.up ?? 0.02) }));
   cutShopDoors(L.shops, root);
-  openDoors(L, root); cutWalkIns(L, root); if (L.emptied && L.int) emptyRoom(L);
+  openDoors(L, root); cutWalkIns(L, root); if (L.emptied && L.int) emptyRoom(L); if (L.holes) cutHoles(L, root);
   meshSolid(L, root);
   L.onLoad?.(root);
 }

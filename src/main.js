@@ -431,14 +431,15 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === wheelKey && wheelOpen) wheelLetGo(); });
 addEventListener('blur', () => { keys.clear(); mouseDown = false; });
 canvas.addEventListener('click', () => { if (playing && !typing && !consoleOpen()) { lockMouse(); fx.unlockAudio(); } });
+let lockAt = 0; // (some browsers report the pointer's jump to the middle as a first big movement)
 document.addEventListener('pointerlockchange', () => {
-  locked = document.pointerLockElement === canvas;
+  locked = document.pointerLockElement === canvas; lockAt = performance.now();
   if (!locked) mouseDown = false;
   if (locked) { closePause(); imenu.close(false); } // (a click back into the game closes the interaction menu)
   else if (playing && !typing && !consoleOpen() && !wheelOpen && !shopOpen && !imenu.isOpen() && !phone.unlocked() && !minigames.isOpen() && !(STORY && story.ownsEsc())) openPause(); // Esc with the phone up only backs the phone
 });
 addEventListener('mousemove', (e) => {
-  if (!locked) return;
+  if (!locked || (performance.now() - lockAt < 250 && Math.abs(e.movementX) + Math.abs(e.movementY) > 150)) return;
   if (wheelOpen) {
     wheel.move(e.movementX, e.movementY);
     return;
