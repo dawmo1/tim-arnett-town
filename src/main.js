@@ -841,7 +841,7 @@ const connecting = connect().then(async (ok) => {
   }
 });
 initMenu({ scene, camera, loader, loading, playBtn, spawnFor, newbie, firstId, me, netStatus, setMyName, welcome, welcomed, firstLaunch,
-  connecting, startGame, refreshOnline, kickNote, get starting() { return starting; },
+  connecting, startGame, refreshOnline, kickNote: () => kickNote(), get starting() { return starting; },
   get profile() { return profile; }, set profile(v) { profile = v; }, get savedPos() { return savedPos; },
   get menuFocus() { return menuFocus; }, get playing() { return playing; }, get storedName() { return storedName; },
   get joinUid() { return joinUid; },
