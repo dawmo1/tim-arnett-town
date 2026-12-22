@@ -139,7 +139,7 @@ const FRAG_MAP = `
   int ps = int(vSlot + 0.5); vec2 pt = texture(pTex, vec3(vPuv, pLay[ps])).rg;
   bool pHair = ps == ${SLOTS.hair} || ps == ${SLOTS.beard};
   if (pHair && pt.g < 0.42) discard;
-  float pl = pow(pt.r * 2.0, ps < 2 ? 2.0 : 1.75); vec3 ps3 = ps < 2 ? pow(vec3(pl), vec3(0.80, 1.08, 1.26)) : vec3(pl); float wb = pHair ? 0.0 : clamp(1.0 - 2.0 * pt.g, 0.0, 1.0), wn = pHair ? 0.0 : clamp(2.0 * pt.g - 1.0, 0.0, 1.0);
+  float pl = pow(pt.r * 2.0, ps < 2 ? 1.6 : 1.75); vec3 ps3 = ps < 2 ? pow(vec3(pl), vec3(0.80, 1.08, 1.26)) : vec3(pl); float wb = pHair ? 0.0 : clamp(1.0 - 2.0 * pt.g, 0.0, 1.0), wn = pHair ? 0.0 : clamp(2.0 * pt.g - 1.0, 0.0, 1.0);
   vec3 pc = (pA[ps] * (1.0 - wb - wn) + pB[ps] * wb + pN[ps] * wn) * ps3;
   if (pTat >= 0.0 && vTat.x >= 0.0) { vec2 tt = texture(pTex, vec3(vTat, pTat)).rg; pc = mix(pc, vec3(0.012, 0.02, 0.03) + pA[1] * 0.1 * tt.r, tt.g * 0.86); }
   if (ps == 0) { // roots painted into the skin where the hair starts, and beards
@@ -168,9 +168,9 @@ export function makeMaterial(L, W) {
   m.customProgramCacheKey = () => 'folk3'; m.userData.U = u; dress(m, L, W); return m;
 }
 const col = (pal, i) => pal[((i % pal.length) + pal.length) % pal.length];
-const EYES = [0x4b2e1e, 0x2d1d14, 0x5a7d96, 0x2a1a10, 0x4a4a2e, 0x2b1c12, 0x4a4632, 0x2b1b12, 0x1f140d, 0x6b7f8c, 0x5a7d96, 0x5a3c22, 0x66747c, 0x5d7044, 0x3a2617];
+const EYES = [0x4b2e1e, 0x55371f, 0x5a7d96, 0x5a3a20, 0x5c5c38, 0x4e3220, 0x66603e, 0x5c3a22, 0x4a3020, 0x6b7f8c, 0x5a7d96, 0x5a3c22, 0x66747c, 0x5d7044, 0x3a2617];
 // (the palette's skin tones are what's saved; painted skin wants them a little tanned, or pale people look like wax)
-const warm = (h) => { const c = new THREE.Color(h), k = 0.5 + c.g * 0.5, up = 1 + 0.75 * Math.max(0, 1 - c.g / 0.12); c.r *= (1 - 0.39 * k) * up; c.g *= (1 - 0.60 * k) * up; c.b *= (1 - 0.64 * k) * up; return c; };
+const warm = (h) => { const c = new THREE.Color(h), k = 0.5 + c.g * 0.5, up = 1 + 1.15 * Math.max(0, 1 - c.g / 0.14); c.r *= (1 - 0.39 * k) * up; c.g *= (1 - 0.60 * k) * up; c.b *= (1 - 0.64 * k) * up; return c; };
 // clothes: the palette pulled down a little (dyed cotton, not plastic), and denim that's always denim whatever its blue
 const hsl = {}; const cloth = (h) => { const c = new THREE.Color(h); c.getHSL(hsl); return c.setHSL(hsl.h, hsl.s * 0.74, hsl.l * 0.92); };
 const dull = (c) => { c.getHSL(hsl); return c.setHSL(hsl.h, hsl.s * 0.78, hsl.l * 0.86); }; // (trousers sit back a little)

@@ -38,7 +38,7 @@ def geo():
     q = L_('bulky'); hang(q, .04, .024); sleeves(q, decay=.01, grow=.022, cuff=(1.86, .002)); swell(q, .006); lower(q, .02, 1.1); pull(q, .03, .012); G['bulky'] = q
     q = L_('fur'); hang(q, .02, .045); sleeves(q, decay=.0, grow=.035); swell(q, .012); lower(q, .05, 1.1); G['fur'] = q
     q = Garment('jacket', J05, 0, [0, 1, 2]); front_only(q); hang(q, .08, .003, flare=.004); G['jacket'] = q
-    q = Garment('coat', J05, 0, [0, 1, 2]); front_only(q); hang(q, .05, .008, flare=.02); lower(q, .26, 1.08); sleeves(q, decay=.02, grow=.006); G['coat'] = q
+    q = Garment('coat', J05, 0, [0, 1, 2]); front_only(q); hang(q, .05, .008, flare=.02); keep = q.V.copy(); lower(q, .26, 1.08); q.V[q.under] = keep[q.under] - [0, 0, .008]; sleeves(q, decay=.02, grow=.006); G['coat'] = q
     q = Garment('suit', CL('male_elegantsuit01'), 0, [1]); hang(q, .12, .003, flare=.006, k=.8); sleeves(q, decay=.03, grow=.004); G['suit'] = q
     # trousers
     B = lambda n, b=0, **k: Garment(n, CL('male_casualsuit04'), b, [1], **k)
@@ -63,8 +63,8 @@ def cutdown(g, keep):
 
 def front_only(g):
     """the shirt under a jacket: only the strip that shows, set back a little, so it never comes through"""
-    ids = sorted(np.unique(g.comp), key=lambda i: (g.comp == i).sum()); sh = g.comp == ids[1]; m = g.V[g.F].mean(1); f = ~sh[g.F].all(1) | ((np.abs(m[:, 0]) < .080 + .05 * (m[:, 1] > 1.42)) & (m[:, 2] > .0)) | (m[:, 1] > 1.44); F, FU = g.F[f], g.FU[f]; g.V[sh & (g.V[:, 1] < 1.43)] -= [0, 0, .004]
-    u, i = np.unique(F, return_inverse=True); g.V, g.W, g.comp, g.F = g.V[u], g.W[u], g.comp[u], i.reshape(-1, 4); u, i = np.unique(FU, return_inverse=True); g.uv0, g.FU = g.uv0[u], i.reshape(-1, 4); g.uv = pack_uv(g.uv0, g.FU); g.S = g.V.copy()
+    ids = sorted(np.unique(g.comp), key=lambda i: (g.comp == i).sum()); sh = g.comp == ids[1]; m = g.V[g.F].mean(1); f = ~sh[g.F].all(1) | ((np.abs(m[:, 0]) < .066 + .06 * (m[:, 1] > 1.42)) & (m[:, 2] > .0)) | (m[:, 1] > 1.44); F, FU = g.F[f], g.FU[f]; g.V[sh & (g.V[:, 1] < 1.43)] -= [0, 0, .008]
+    u, i = np.unique(F, return_inverse=True); g.under = sh[u]; g.V, g.W, g.comp, g.F = g.V[u], g.W[u], g.comp[u], i.reshape(-1, 4); u, i = np.unique(FU, return_inverse=True); g.uv0, g.FU = g.uv0[u], i.reshape(-1, 4); g.uv = pack_uv(g.uv0, g.FU); g.S = g.V.copy()
 
 
 def pull(g, h, k):

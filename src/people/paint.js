@@ -12,7 +12,7 @@ export const PAD = 0.06; // each half keeps a border so mipmaps don't bleed into
 const X = (u) => ox + (PAD + u * (1 - 2 * PAD)) * S, Y = (v) => (PAD + (1 - v) * (1 - 2 * PAD)) * S;
 const rect = (col, u0, v0, u1, v1) => { g.fillStyle = typeof col === 'number' ? `rgb(${col},${col},${col})` : col; const x0 = Math.round(X(u0)), y0 = Math.round(Y(v1)); g.fillRect(x0, y0, Math.round(X(u1)) - x0, Math.round(Y(v0)) - y0); };
 function shade(fn, alpha = 1, op = 'source-over') { g.save(); g.globalAlpha = alpha; g.globalCompositeOperation = op; fn(g); g.restore(); }
-function radial(u, v, r, col, a = 1) { shade((c) => { const gr = c.createRadialGradient(X(u), Y(v), 0, X(u), Y(v), r * S); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(ox, oy, S, S); }, a); }
+function radial(u, v, r, col, a = 1) { shade((c) => { const gr = c.createRadialGradient(X(u), Y(v), 0, X(u), Y(v), r * S); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = gr; c.fillRect(ox, 0, S, S); }, a); }
 let noiseCanvas;
 function noise(a = 0.12, scale = 1) {
   shade((c) => { c.drawImage(noiseCanvas, 0, 0, 256 / scale, 256 / scale, ox, 0, S, S); }, a, 'overlay');

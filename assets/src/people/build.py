@@ -68,18 +68,21 @@ def covered(sk, V, T, reach=.09, force=None, open_=False):
     """skin triangles that a garment hides, per level (a triangle counts once its corners and middle all do)"""
     sc = rs.EmbreeScene(); TriangleMesh(sc, V[T].astype('f4')); P, N = sk['Pb'], sk['Nb']; out = []
     def hit(p, n): return sc.run((p - n * .012).astype('f4'), n.astype('f4'), query='DISTANCE') < reach
-    if open_: h1 = hit; hit = lambda p, n: h1(p, n) & ((p[:, 1] > .80) | (h1(p - [0, .05, 0], n * [1, .2, 1]) & (p[:, 1] > V[:, 1].min() + .17)))  # (bare legs below: keep the skin up to well inside the hem)
+    if open_: h1 = hit; hit = lambda p, n: (p[:, 1] > .82) & (p[:, 1] < .98) & (np.abs(p[:, 0]) < .24) | h1(p, n) & ((p[:, 1] > .80) | (h1(p - [0, .05, 0], n * [1, .2, 1]) & (p[:, 1] > V[:, 1].min() + .17)))  # (bare legs below: keep the skin up to well inside the hem)
     pv = hit(P, N)
     if force: pv = pv | force(P, sk['W']); h0 = hit; hit = lambda p, n: h0(p, n) | force(p, None)
-    for l in sk['lods']:
-        c = P[l].mean(1); n = N[l].mean(1); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9; m = pv[l].all(1) & hit(c, n); out.append(OUT.put(np.packbits(m, bitorder='little')))
+    for i, l in enumerate(sk['lods']):
+        c = P[l].mean(1); n = N[l].mean(1); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9; m = pv[l].all(1) & ((i == 2) | hit(c, n)); out.append(OUT.put(np.packbits(m, bitorder='little')))
     return out
 
 
-def put_part(name, V, W, T, uv, sk, ref_=0, targets=(1, .45, .12), N=None, ds=0, cover=True, seam=None, rigid=None, mor=None, opts=None, force=None, open_=False):
+def put_part(name, V, W, T, uv, sk, ref_=0, targets=(1, .45, .12), N=None, ds=0, cover=True, seam=None, rigid=None, mor=None, opts=None, force=None, open_=False, under=None):
     """V, W, uv per vertex (already split at uv seams), T triangles; targets = share of the triangles left per level, or counts"""
     n = len(T); tg = [int(t if t > 2 else t * n) for t in targets]; Nn = N if N is not None else normals(V, weld(V)[T])[weld(V)]
-    B = BODYX[ref_][sk['v']]; sk = dict(sk, P=B); lods = simplify([(V, np.concatenate([Nn, uv * .3], 1), [.12] * 3 + [.6] * 2, T, tg, opts or {})])[0]
+    B = BODYX[ref_][sk['v']]; sk = dict(sk, P=B); at = np.concatenate([Nn, uv * .3], 1)
+    if under is None: lods = simplify([(V, at, [.12] * 3 + [.6] * 2, T, tg, opts or {})])[0]
+    else:  # (the strip of shirt in an open jacket is thinned out by itself, or the coarse levels lose it)
+        m = under[T].all(1); a, b = simplify([(V, at, [.12] * 3 + [.6] * 2, T[~m], [max(60, t - u) for t, u in zip(tg, (260, 110, 110))], {}), (V, at, [.05] * 3 + [.2] * 2, T[m], [260, 110, 110], {})]); lods = [np.concatenate(q) for q in zip(a, b)]
     use = order(lods); new = np.full(len(V), -1); new[use] = np.arange(len(use)); lods = [new[l] for l in lods]; V, W, uv, Nn = V[use], W[use], uv[use], Nn[use]
     bi, bw = topw(W); b, w = bind(V, W, sk); h = dict(p=OUT.put(Q(V).ravel()), n=OUT.put(nrm8(Nn).ravel()), uv=OUT.put(uv16(uv).ravel()), bi=OUT.put(bi.ravel()), bw=OUT.put(bw.ravel()), bind=OUT.put(b.ravel()), bindw=OUT.put(w.ravel()), ref=ref_, idx=[OUT.put(l.astype('u2').ravel()) for l in lods], ds=ds)
     if N is None: h['weld'] = OUT.put(weld(V).astype('u2'))

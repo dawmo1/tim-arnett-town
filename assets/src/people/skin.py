@@ -95,7 +95,7 @@ def face_layer(f, skin, brow, browk=1.0, stub=0.0, lips=.6, liner=.3, freck=0.0,
     rimset = np.intersect1d(rim, np.unique(FV[(MID[:, 0] < .16) & (MID[:, 1] > .54) & (MID[:, 1] < .645) & HF])); D = np.min(np.linalg.norm(C[:, None] - C[rimset][None], axis=2), 1) if len(rimset) else from_eye
     Dr, _ = raster(UVN, tri, D[VI], S); lid = smooth(-Dr[..., 0], -.075, -.012); upper = np.zeros((S, S))
     for (c, r) in ex: upper = np.maximum(upper, smooth(Q[..., 1] - c[1], -.02, .12) * (np.linalg.norm(Q - c, axis=2) < 2.2 * r))
-    L *= 1 - lid * (.35 + .6 * liner) * (.18 + .82 * upper); L *= 1 - .22 * np.clip(shadow, 0, 1) * (.5 + liner)
+    L *= 1 - lid * (.24 + .5 * liner) * (.18 + .82 * upper); L *= 1 - .06 * np.clip(shadow, 0, 1)
     L *= 1 - .30 * smooth(-(V_ - .60 * smooth(ax, .10, .24) * .35), -.45, -.36)  # under the hair
     if old:
         w = noise(S, S, 14, seed + 4) * .006; ln = lambda d, k: np.exp(-(d / k)**2) - .5 * np.exp(-((d - 2.2 * k) / k)**2); a = sum(ln(V_ - c - w - .012 * np.cos(ax * 16), .0032) for c in (.448, .468, .487)) * smooth(-ax, -.15, -.07)
@@ -111,7 +111,7 @@ def face_layer(f, skin, brow, browk=1.0, stub=0.0, lips=.6, liner=.3, freck=0.0,
     al = sample(bt[..., 3], uu[:, 0].reshape(-1, 500) % 1, uu[:, 1].reshape(-1, 500) % 1).ravel() if bt.shape[2] > 3 else np.ones(n)
     from scipy.spatial import cKDTree
     ok = (V_ > .44) & (V_ < .6) & (ax < .2) & (hit > 0); ys, xs = np.nonzero(ok); kd = cKDTree(Q[ys, xs]); d, j = kd.query(pp); cnt = np.zeros((S, S))
-    np.add.at(B, (ys[j], xs[j]), al); np.add.at(cnt, (ys[j], xs[j]), 1); B = blur(B, 1.1) / (blur(cnt, 1.1) + .15); B = np.clip(B * 1.5 * browk, 0, 1)
+    np.add.at(B, (ys[j], xs[j]), al); np.add.at(cnt, (ys[j], xs[j]), 1); B = blur(B, 1.1) / (blur(cnt, 1.1) + .15); B = np.clip(B * 1.25 * browk, 0, .85)
     # stubble
     jl = .80 - .55 * np.clip(ax - .06, 0, .2) / .2 * .55; jaw = smooth(V_, jl - .02, jl + .04) * smooth(-V_, -.93, -.86) * smooth(-ax, -.27, -.235) * (1 - lip)
     tash = smooth(-np.abs(V_ - .703 - 1.2 * np.clip(ax - .05, 0, 1)), -.03, -.012) * smooth(-ax, -.115, -.08) * (1 - lip); side = smooth(-np.abs(ax - .1), -.03, -.01) * (V_ > .7) * (V_ < .84)
