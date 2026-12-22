@@ -63,7 +63,6 @@ const H = makeHeist({
   db: 'cheist', id: 'c', log: 'cheist', jobPrefix: 'c', stamps: { probe: 'cq', share: 'cz' }, store: { seen: 'tat-cheist-seen', in: 'tat-cheist-in' },
   bind: { L: (v) => { L = v; }, avail: (v) => { avail = v; } },
   COOLDOWN, RETRY, MAX_TIME, MAX_TREASURY, MAX_TAKE, HOSTAGE_FINE, SETUPS, BAG_CAP, LIE_LOW,
-  GRACE: 8000, // the first seconds of a job: someone who launched it standing by the staff door isn't caught at once
   HOLD: { card: 2, breach: 1.5, thermal: 2, c: 4, n: 3, g: 6, s: 7 },
   color: '#3fd08a', tint: '#3fd08a', strap: 0x1f8a55,
   text: { title: 'CASINO HEIST', place: TITLE, noun: 'casino', other: 'bank', cut: 'Casino heist cut', share: 'Casino heist share', setupDone: 'Casino heist setup done', goLoud: 'Loud: storm The Lucky Arnett', goQuiet: 'Quiet: walk in like a gambler',
@@ -97,7 +96,7 @@ const H = makeHeist({
     if (f.hk && !L.told.hk) { L.told.hk = 1; if (t > 3) ctx.announce?.('SYSTEM HACKED', 'Cameras and lasers are down', '#3fd08a'); }
     if (f.dg && !L.told.dg) { L.told.dg = 1; if (t > 3 && !f.bc) ctx.feed?.('The staff door is open'); }
   },
-  steps, guardState,
+  steps,
   // on the floor they (guards and cameras) only mind people by the staff door, a gun out or a bag
   minds: (f, { me, mine }) => (me.x < 5842 && me.z < 1.5) || !!ctx.armed?.() || mine > 0 || !!f.dg && Math.hypot(me.x - K.STAFF.x, me.z - K.STAFF.z) < 4,
   camsOff: (f) => !!f.hk,
@@ -126,15 +125,6 @@ function steps(f, { me, hy, closer, down }) {
   else if (!f.vo && !swipesOk(f) && obj(f.sw) && !L.told['sw' + JSON.stringify(f.sw)]) { L.told['sw' + JSON.stringify(f.sw)] = 1; const s0 = obj(f.sw[0]), s1 = obj(f.sw[1]); if (s0 && s1 && s0.u !== s1.u) ctx.feed?.('Out of sync: swipe both readers at the same time'); else if (s0 && s1) ctx.feed?.('Each reader needs a different crewmate'); else if ((s0 || s1) && down) ctx.feed?.(`Reader ${s0 ? 1 : 2} swiped: the other one, now!`); }
 }
 
-// a guard is down when he's really hurt, knocked over, held up or dead; a guard who only panicked with the crowd (the
-// alarm makes everyone near flee) isn't, and one the crowd code took away without killing him is put back
-const guardDown = (w) => !!w.dead || !!w.ch?.rag || w.hp < 25 || !!w.held;
-function guardState(w, map, id, loud) {
-  if (!w.dead && !live(w)) { map.delete(id); return 'gone'; }
-  if (guardDown(w)) return 'down';
-  if (w.mode === 'flee' || w.mode === 'cower' || w.mode === 'surrender') { if (loud) { w.angry = true; provoke(w); } else w.mode = 'script'; }
-  return '';
-}
 // the security operator: at his monitors, facing east, glancing back at the door every 16 s for 3
 export const opHeading = (t) => ((t % 16) > 13 ? -Math.PI / 2 : Math.PI / 2);
 function operator(f, { t, me, down, loud }, gd, see) {

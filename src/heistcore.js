@@ -11,7 +11,7 @@
 //   id: the prefix of a settled job's id; log: the word in console warnings; bind: { L(v), avail(v) } (the heist file
 //   keeps its own copies of both)
 // - COOLDOWN, RETRY, MAX_TIME, MAX_TREASURY, MAX_TAKE, HOSTAGE_FINE, SETUPS, HOLD (secs per hold-E spot); BAG_CAP: the
-//   most a bag may hold when picking one up (0: no limit); GRACE: ms at the start of a job when nothing raises the alarm
+//   most a bag may hold when picking one up (0: no limit)
 // - the place: at (its middle, { x, z }), hall { y(), inside(x, z), built(), sees, guards, cams, id }, under { room(), local,
 //   world, sees, guards, cams, camOff, id, enter(scene), leave(), openNow(), landing } (the rooms below), door, exit
 //   (where hostages run), hostages, stairsUp / bounceUp (where you stand once back up: { x, z, h })
@@ -54,6 +54,16 @@ function dom() {
   return box;
 }
 
+const GRACE = 8000; // the first seconds of a job never raise the alarm: whoever launched it standing by the door isn't caught at once
+// a guard is down when he's really hurt, knocked over, held up or dead; a guard who only panicked with the crowd (the
+// alarm makes everyone near flee) isn't, and one the crowd code took away without killing him is put back
+const guardDown = (w) => !!w.dead || !!w.ch?.rag || w.hp < 25 || !!w.held;
+function guardState(w, map, id, loud) {
+  if (!w.dead && !live(w)) { map.delete(id); return 'gone'; }
+  if (guardDown(w)) return 'down';
+  if (w.mode === 'flee' || w.mode === 'cower' || w.mode === 'surrender') { if (loud) { w.angry = true; provoke(w); } else w.mode = 'script'; }
+  return '';
+}
 export function makeHeist(cfg) {
   const { SETUPS, MAX_TIME, MAX_TREASURY, MAX_TAKE, HOSTAGE_FINE, HOLD, hall, under, text: T, at } = cfg;
   const W0 = C.db.W, TS = () => C.db.TS(), up = (o) => C.db.up(o), warn = (what, ...a) => console.warn(cfg.log + (what ? ' ' + what : ''), ...a);
@@ -360,14 +370,14 @@ export function makeHeist(cfg) {
     // ---- delivering ----
     const hd = obj(f.hd);
     if (s.mine > 0 && hd && ctx.stars?.() === 0 && !me.dead && Math.hypot(mx - hd.x, mz - hd.z) < (me.veh ? cfg.dropReach.veh : cfg.dropReach.foot) && (!me.veh || Math.abs(me.veh.speed || 0) < cfg.dropReach.speed)) {
-      once('dl', { [P('f/dl/' + net.uid)]: num(obj(f.dl)?.[net.uid]) + s.mine, [P('f/b/' + net.uid)]: null }).then((ok) => { if (ok) ctx.announce?.('DELIVERED', `${fmt(s.mine)} at the drop-off`, '#7cf29a'); if (ok || cfg.dropSoundAlways) ctx.sound?.(); });
+      once('dl', { [P('f/dl/' + net.uid)]: num(obj(f.dl)?.[net.uid]) + s.mine, [P('f/b/' + net.uid)]: null }).then((ok) => { if (ok) ctx.announce?.('DELIVERED', `${fmt(s.mine)} at the drop-off`, '#7cf29a'); if (ok) ctx.sound?.(); });
     }
     // ---- the closer: ends it ----
     if (s.closer || net.now() - num(f.t) > MAX_TIME + 60000) closerTick(f, dt, s); // (past time with no closer at work: anyone in it ends it)
     objective(f, s);
     hud(f);
   }
-  function alarm(f, why) { if (f.al || f.a === 'l' || !L || L.told.alarmSent || net.now() - num(f.t) < cfg.GRACE) return; L.told.alarmSent = 1; ctx.feed?.(why); once('al', { [P('f/al')]: TS() }); }
+  function alarm(f, why) { if (f.al || f.a === 'l' || !L || L.told.alarmSent || net.now() - num(f.t) < GRACE) return; L.told.alarmSent = 1; ctx.feed?.(why); once('al', { [P('f/al')]: TS() }); }
 
   // guards: walk their beats in the quiet (shared clock), fight once it's loud; down = gd/{id}
   function guards(f, dt, s) {
@@ -387,7 +397,7 @@ export function makeHeist(cfg) {
         }
         if (!w) return;
         if (gd[id]) { if (live(w) && !w.ch.rag) knock(w, { x: 0, y: 0.3, z: 0 }, true); return; }
-        const st = cfg.guardState(w, map, id, loud); // 'down' | 'gone' (put back next frame) | ''
+        const st = guardState(w, map, id, loud); // 'down' | 'gone' (put back next frame) | ''
         if (st === 'gone') return;
         if (st === 'down') { once('gd' + id, { [P('f/gd/' + id)]: 1 }); if (!loud) alarmIfSeen(f, w); return; }
         if (loud) { if (!w.angry) { w.angry = true; provoke(w); } return; }

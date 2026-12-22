@@ -29,7 +29,6 @@ import { makeHeist, fmt, num, obj, isLoud, delivered } from './heistcore.js';
 import { net } from './net.js';
 import * as B from './heistbank.js';
 import { V, makeVehicle } from './vehicles.js';
-import { beaten } from './events/kit.js';
 import { walkers } from './npc.js';
 import { dropNear } from './events/biz.js';
 import * as W from './world.js';
@@ -56,7 +55,7 @@ const isEmpty = (taken) => taken.size >= B.TROLLEYS.length;
 const H = makeHeist({
   db: 'heist', id: 'h', log: 'heist', jobPrefix: '', stamps: { probe: 'hq', share: 'hz' }, store: { seen: 'tat-heist-seen', in: 'tat-heist-in' },
   bind: { L: (v) => { L = v; }, avail: (v) => { avail = v; } },
-  COOLDOWN, RETRY, MAX_TIME, MAX_TREASURY, MAX_TAKE, HOSTAGE_FINE, SETUPS, BAG_CAP: 0, GRACE: 0,
+  COOLDOWN, RETRY, MAX_TIME, MAX_TREASURY, MAX_TAKE, HOSTAGE_FINE, SETUPS, BAG_CAP: 0,
   LIE_LOW: 20, // with cash still on the trolleys, the job ends once the whole crew has kept 300 m+ off for this long
   HOLD: { power: 4, door: 4, drill: 2, jam: 1.5, grab: GRAB_SECS },
   color: '#e0b84a', tint: '#ffd23f', strap: 0x8e6b2a,
@@ -69,7 +68,7 @@ const H = makeHeist({
     enter: B.enterVault, leave: B.leaveVault, openNow: B.vaultOpenNow, landing: B.LANDING },
   stairsUp: { x: B.STAIRS.x, z: B.STAIRS.z - 0.9, h: Math.PI }, bounceUp: { x: B.STAIRS.x, z: B.STAIRS.z - 0.8, h: Math.PI },
   onBeat: B.onBeat, inCone: B.inCone, camHeading: B.camHeading, CAM_RANGE: B.CAM_RANGE, CAM_HALF: B.CAM_HALF,
-  seenNear: 60, shotNear: 45, dropReach: { foot: 7, veh: 7, speed: 4 }, dropSoundAlways: true, hallKeepsWp: true,
+  seenNear: 60, shotNear: 45, dropReach: { foot: 7, veh: 7, speed: 4 }, hallKeepsWp: true,
   swat: { near: 100, far: 160, hall: (j) => ({ x: B.INSIDE.x + (j ? 1.2 : -1.2), z: B.INSIDE.z + 0.6, h: Math.PI }), under: (j) => [j ? 0.8 : -0.8, B.LANDING.z + 0.3] },
   ride: { near: 250, id: 'hz', name: 'Getaway car', make: getawayCar },
   dropOff: hideout,
@@ -84,7 +83,6 @@ const H = makeHeist({
     B.vaultState(t, dt, { power: !!f.pw || loud, open: !!f.vo, drill: obj(f.dr) && !f.vo ? { jam: !!f.dr.j } : null, taken, cones: !f.pw && !loud });
   },
   told(f, { t }) { if (f.pw && !L.told.pw) { L.told.pw = 1; if (t > 3) ctx.feed?.('Power cut: the bank cameras are down'); } },
-  guardState: (w) => (beaten(w) || w.dead ? 'down' : ''),
   minds: () => true, // (the bank's shut: anyone in the hall is trespassing)
   camsOff: (f) => !!f.pw,
   tick: drillTick,
