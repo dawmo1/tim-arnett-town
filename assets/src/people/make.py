@@ -34,10 +34,10 @@ def hair_mesh(name, h, sk, W_=None, layername=None, fix=None):
     put_part(name, V[vi], W[vi], T, p.uv[ui], sk, N=N[vi], ds=1, cover=False, targets=(2700, 1000, 280))
 
 
-def feather(a, lo=-5, hi=15, seed=3):
+def feather(a, lo=-4, hi=11, seed=3):
     """a cut-out edge turned into strands of different lengths, running straight off it"""
     S = len(a); m = (a > .5).astype('u1'); m[int(.93 * S):, int(.8 * S):] = 0; cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE); C = np.concatenate([c[:, 0] for c in cs if len(c) > 60]).astype(float); y, x = np.mgrid[0:S, 0:S]; d, k = cKDTree(C).query(np.stack([x, y], -1).reshape(-1, 2).astype(float)); d = np.where(m > 0, d.reshape(S, S), -d.reshape(S, S)); k = k.reshape(S, S)
-    r = np.random.default_rng(seed); q = lambda s_: (lambda n: n / n.std())(np.convolve(r.normal(size=len(C) + 40), np.exp(-(np.arange(-20, 21) / s_)**2), 'valid'))[:len(C)]; e = np.clip(.5 + .22 * q(1.1) + .20 * q(3.) + .12 * q(9.), 0, 1)**1.3; return smooth(d + lo + (hi - lo) * e[k], -.8, .8)
+    r = np.random.default_rng(seed); q = lambda s_: (lambda n: n / n.std())(np.convolve(r.normal(size=len(C) + 40), np.exp(-(np.arange(-20, 21) / s_)**2), 'valid'))[:len(C)]; e = np.clip(.5 + .10 * q(2.) + .24 * q(4.) + .14 * q(10.), 0, 1)**1.3; return smooth(d + lo + (hi - lo) * e[k], -.8, .8)
 
 
 def hair_pic(name, path, dark=1.):
@@ -79,7 +79,7 @@ def main(only=None):
             except Exception: traceback.print_exc(); print('FAILED', n); continue
             layer(n, a)
             if g in done: continue
-            done.add(g); q.verts(); q.S = S_; big = len(q.T); put_part(g, S_[q.vi], q.W[q.vi], q.T, q.uv[q.ui], sk, q.b, targets=(min(big, 2300), min(big, 900), 180), force=cover if g in ('jeans', 'jeans_f', 'slacks', 'baggy', 'sweats', 'furpants') else None, open_=g in ('shorts', 'skirt'))
+            done.add(g); q.verts(); q.S = S_; big = len(q.T); put_part(g, S_[q.vi], q.W[q.vi], q.T, q.uv[q.ui], sk, q.b, targets=(min(big, 2300), min(big, 900), 180), force=cover if g in ('jeans', 'jeans_f', 'slacks', 'baggy', 'sweats', 'furpants', 'tights') else None, open_=g in ('shorts', 'skirt'))
         say(slot)
     for k in ('sneaker', 'dress', 'boot'): V, U, T = shoes_pair(k); put_part(k, V, shoe_weights(V), T, U, sk, cover=False, targets=(1200, 460, 90)); put_layer(k, lambda: shoe_pic(k))
     def piece(name, p, pic, bone=None, W=None, targets=(1, .5, .2), ds=0, N=None): V, U, T = p; small(name, cached(name, pic)[0]); w = W if W is not None else np.eye(len(BONES))[[BI[bone]] * len(V)]; put_part(name, V, w, T, tile(name, U), sk, targets=targets, ds=ds, cover=False, N=N)

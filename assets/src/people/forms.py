@@ -97,7 +97,7 @@ def curls(S=768, seed=4, size=15, edge=.93):
         cx, cy, rr = r.uniform(0, S), r.uniform(0, S), size * r.uniform(.55, 1.25); h = r.uniform(0, 1); x0, x1, y0, y1 = [int(np.clip(v, 0, S)) for v in (cx - rr, cx + rr + 1, cy - rr, cy + rr + 1)]
         if x1 <= x0 or y1 <= y0: continue
         X, Y = x[y0:y1, x0:x1] - cx, y[y0:y1, x0:x1] - cy; d = np.hypot(X, Y) / rr; m = (d < 1) & (h > z[y0:y1, x0:x1]); l = .62 + .5 * np.sqrt(np.clip(1 - d * d, 0, 1)) * (.72 - .4 * Y / rr) + .16 * np.sin(d * 9 + np.arctan2(Y, X) * 1.0) ; im[y0:y1, x0:x1][m] = l[m]; z[y0:y1, x0:x1][m] = h
-    e = edge + .05 * noise(S, S, 7, 3); return np.stack([np.clip(im * .56, 0, 1), smooth(e - y / S, -.01, .01)], 2)
+    e = edge + .018 * noise(S, S, 5, 3); return np.stack([np.clip(im * .56, 0, 1), smooth(e - y / S, -.01, .01)], 2)
 
 
 def fuzz(S=768, seed=6):
@@ -120,6 +120,8 @@ def hairs():
     H['afro'] = (shell(lambda P, v, ph, az: (ball_(P) + .005 * lump(.022, 3)(P)) * (1 - .55 * smooth(v, .84, 1.)), line(front=1.700, temple=1.674, ear=1.622), nu=52, nv=18), 'hair_c')
     H['mohawk'] = (mohawk(), 'hair_a')
     H['sidepart'] = (shell(lambda P, v, ph, az: .010 + .014 * up(P, 1.68, 1.735) + .010 * np.exp(-((P[..., 2] - .07) / .04)**2) * up(P, 1.69, 1.73) + .004 * clumps(ph, v, 21) + .003 * lump(.03, 12)(P), line(front=1.704, temple=1.678), pole=(.62, 1, .35), nu=52, nv=15, vmap=(0, .93)), 'hair_a')
+    def lock(s, k): t = np.linspace(0, 1, 9); x = s * (.058 + .030 * np.sin(np.pi * np.clip(t * .72, 0, 1)) + .004 * k); y = 1.722 - .195 * t + .020 * k * t; z = .078 - .030 * t + .012 * np.sin(t * 5 + k) - .012 * k; return tube(np.stack([x, y, z], 1), lambda q: .0105 * (1 - .75 * q**2), n=6, uv=((.1 + .3 * k, .4 + .3 * k), (0, .8)), flat=.55)
+    H['locks'] = (join(*[lock(s, k) for s in (1, -1) for k in (0, 1)]), 'hair_a')  # (loose strands framing the face when the rest is tied back)
     H['balding'] = (balding(), 'hair_a')
     H['slick'] = (shell(lambda P, v, ph, az: .010 + .008 * up(P) + .003 * clumps(ph, v, 22), line(front=1.706, temple=1.686), pole=(0, .25, -1), nu=48, nv=14, vmap=(0, .90)), 'hair_a')
     H['pompadour'] = (shell(lambda P, v, ph, az: .008 + .032 * np.exp(-((P[..., 2] - .060) / .036)**2) * up(P, 1.69, 1.735) * np.exp(-(P[..., 0] / .058)**4) + .013 * up(P) + .003 * clumps(ph, v, 24), line(front=1.706, temple=1.686), pole=(0, .25, -1), nu=52, nv=20, vmap=(0, .86)), 'hair_a')
@@ -231,7 +233,7 @@ def hats():
     h = tilt(scalp_ring(1.682, .018), .05); lip = lambda k, y: (h - [0, 0, -.012]) * [k, 1, k * 1.02] + [0, y, -.012]; H['hard'] = join(dome(h, .124, 2.2), loft([h, lip(1.10, -.004), lip(1.11, -.009), lip(1.0, -.006)], .72, .90, c=[0, 1.70, 0]), brim(h, .050, drop=.012, curve=.012, half=1.15, u=(.02, .6), v=(.91, .99)), ridge(h, .124))
     f = tilt(scalp_ring(1.684, .018), .05); a = np.linspace(-np.pi, np.pi, 29); w = .030 + .055 * smooth(np.abs(a), 1.6, 3.0) + .012 * np.exp(-(a / .6)**2); d = np.stack([np.sin(a), 0 * a, np.cos(a)], 1); o = f + d * w[:, None] - np.stack([0 * a, .012 + .034 * smooth(np.abs(a), 1.8, 3.1), 0 * a], 1); shield = shieldpiece(f)
     H['fire'] = join(dome(f, .130, 2.1), loft([f, o, o - [0, .004, 0], f - [0, .004, 0]], .72, .94, c=[0, 1.72, 0]), ridge(f, .130), shield)
-    sr = scalp_ring(1.700, .020); a = np.linspace(-np.pi, np.pi, 29); sr[:, 1] -= .052 * smooth(np.abs(a), .75, 1.25); sr[:, 1] += .004; H['swat'] = join(dome(sr, .112, 2.3, 8, peak=lambda P, t: P), loft([sr, sr * [1.02, 1, 1.02] - [0, .006, 0], sr * [.97, 1, .97] - [0, .004, 0]], .72, .80, c=[0, 1.7, 0]), goggles(sr))
+    sr = scalp_ring(1.692, .024); a = np.linspace(-np.pi, np.pi, 29); sr[:, 1] -= .052 * smooth(np.abs(a), .75, 1.25); sr[:, 1] -= .004; H['swat'] = join(dome(sr, .124, 2.3, 8, peak=lambda P, t: P), loft([sr, sr * [1.02, 1, 1.02] - [0, .006, 0], sr * [.97, 1, .97] - [0, .004, 0]], .72, .80, c=[0, 1.7, 0]), goggles(sr))
     c = tilt(scalp_ring(1.678, .011), .05); a = np.linspace(-np.pi, np.pi, 29); d = np.stack([np.sin(a), 0 * a, np.cos(a)], 1); up = .046 * np.abs(np.sin(a))**2.2; o1 = c + d * .045 + np.stack([0 * a, up * .35 - .004, 0 * a], 1); o2 = c + d * .092 + np.stack([0 * a, up - .012 * np.cos(a)**2, 0 * a], 1); o2[:, 0] *= .90
     pinch = lambda P, t: P * np.array([1 - .30 * smooth(P[:, 2], .0, .08) * (t < .9), 1 + 0 * P[:, 2], 1 + 0 * P[:, 2]]).T - np.stack([0 * a, .030 * np.exp(-(P[:, 0] / .022)**2) * (t < .55), 0 * a], 1)
     H['cowboy'] = join(dome(c, .132, 3.4, 9, peak=pinch), loft([c, o1, o2, o2 - [0, .003, 0], c - [0, .003, 0]], .72, .99, c=[0, 1.70, 0]))

@@ -87,8 +87,8 @@ function lounge(P, t, ch) {
   set(P, 'thigh' + S, 1, s * 4, s * (5.5 * fem - 1.5) * a - s * 1); set(P, 'shin' + S, 2); set(P, 'foot' + S, -2, s * 6);
   set(P, 'thigh' + F, -13 * a, -s * 14 * a, s * (5.5 * fem - 7) * a); set(P, 'shin' + F, 20 * a + 2); set(P, 'foot' + F, -7 * a, -s * 10 * a);
   const o = (ch.armOut || 0) - 1;
-  set(P, 'upper_arm' + S, 7, s * 8, s * (11 + o)); set(P, 'forearm' + S, -15, -s * 14, -s * 2); set(P, 'hand' + S, -4, -s * 12, -s * 4);
-  set(P, 'upper_arm' + F, 1, -s * 10, -s * (12 + o)); set(P, 'forearm' + F, -24, s * 14, s * 2); set(P, 'hand' + F, -6, s * 12, s * 6);
+  set(P, 'upper_arm' + S, 7, s * 8, s * (11 + o)); set(P, 'forearm' + S, -15, -s * 14, -s * 2); set(P, 'hand' + S, -10, -s * 6, s * 7);
+  set(P, 'upper_arm' + F, 1, -s * 10, -s * (12 + o)); set(P, 'forearm' + F, -24, s * 14, s * 2); set(P, 'hand' + F, -12, s * 6, -s * 7);
   set(P, 'shoulderL', 0, 0, -6); set(P, 'shoulderR', 0, 0, 6); // (shoulders down)
 }
 // how much a build's weight shows in the way it moves (bounce, sway, arm swing out from the body)

@@ -103,7 +103,7 @@ def apronpic():
 
 
 def vest(G, name, k):
-    g = tee(name, sleeve=0, low=.02 if k == 'hivis' else -.02, thick=.012 if k == 'hivis' else .016); w0 = .150 if k == 'hivis' else .148; keep = (lambda P, W: ((np.abs(P[:, 0]) < w0) | (P[:, 1] < 1.25)) & (P[:, 1] < 1.452) & ~((P[:, 2] > 0) & (np.abs(P[:, 0]) < .03 + .09 * smooth(P[:, 1], 1.24, 1.42)) & (P[:, 1] > 1.27))) if k == 'hivis' else (lambda P, W: ((np.abs(P[:, 0]) < w0) | (P[:, 1] < 1.24)) & (P[:, 1] > 1.0) & (P[:, 1] < 1.43)); g = cutdown(g, keep); swell(g, .004 if k == 'hivis' else .010); p = Paint(g, seed=9)
+    g = tee(name, sleeve=0, low=.02 if k == 'hivis' else -.02, thick=.012 if k == 'hivis' else .016); w0 = .150 if k == 'hivis' else .148; keep = (lambda P, W: ((np.abs(P[:, 0]) < w0) | (P[:, 1] < 1.25)) & (P[:, 1] < 1.452) & ~((P[:, 2] > 0) & (np.abs(P[:, 0]) < .03 + .09 * smooth(P[:, 1], 1.24, 1.42)) & (P[:, 1] > 1.27))) if k == 'hivis' else (lambda P, W: ((np.abs(P[:, 0]) < w0) | (P[:, 1] < 1.24)) & (P[:, 1] > 1.0) & (P[:, 1] < 1.43)); g = cutdown(g, keep); swell(g, .013 if k == 'hivis' else .010); p = Paint(g, seed=9)
     if k == 'hivis':
         p.top_folds(.5, False); p.light(.8); p.L *= 1 - .05 * (np.sin(p.x * 900) * np.sin(p.y * 900) > .3)
         for y in (1.07, 1.19): p.tint(smooth(-np.abs(p.y - y), -.027, -.0255), 1., .90); p.L *= 1 - .3 * np.exp(-((np.abs(p.y - y) - .027) / .002)**2)

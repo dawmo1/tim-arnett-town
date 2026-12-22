@@ -35,7 +35,8 @@ export function wear(L) {
   if (T.over) { add(T.over[0], 'over'); W.over = COL(T.over[1], T.over[0]); } if (T.neck) { add(T.neck[0], 'neck'); W.neck = COL(T.neck[1], T.neck[0]); }
   if (mask === 'mascot') { W.noHead = true; add('mascothead', 'mask'); W.mask = { layer: 'mascothead', a: 0x83868b, b: 0xd9d1bf, n: WHITE, r: 0.95 }; return W; }
   let hair = mask ? null : HAIRS[L[4]]; if (hat && hair && TALL.includes(hair)) hair = hair === 'dreads' ? 'dreads' : 'short'; if (HELMETS.includes(hat) && hair && !LONG.includes(hair)) hair = 'buzz';
-  if (hair) { add('hair_' + hair, 'hair', 0, !!hat); W.hairLayer = pic[hair] || 'hair_a'; if (hair !== 'balding') W.scalp = fem ? [0, 1] : [1, 0]; }
+  if (hair) { add('hair_' + hair, 'hair', 0, !!hat); if (fem && !hat && (hair === 'pony' || hair === 'bun')) add('hair_locks', 'beard'); // (loose strands round the face)
+    W.hairLayer = pic[hair] || 'hair_a'; if (hair !== 'balding') W.scalp = fem ? [0, 1] : [1, 0]; }
   if (hat) { add('hat_' + hat, 'hat'); W.hat = COL({ a: 'h', b: L[14] === 0 ? 0x26282c : WHITE, ...HAT[hat] }, 'hat_' + hat); }
   if (!mask && BEARDS[L[16]] === 'full') add('beard_full', 'beard'); // (the other beards are painted on: folk.js pBeard)
   if (GLASSES[L[15]]) { add('gl_' + GLASSES[L[15]], 'glass'); W.glass = { layer: 'gl_shades', a: L[15] === 1 ? BLACK : 0x4a4038, b: 0x0b0c0f, r: 0.25 }; }
