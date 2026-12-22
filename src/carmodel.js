@@ -1031,7 +1031,7 @@ export function buildCarMesh(ti, color, opts = {}) {
     if (!c.isMesh && !c.isGroup && c.children.length === 0) {
       // empties: wheels, seats, lamps
       const p = c.position;
-      if (part.startsWith('w_')) parts.wheels.push(makeWheel(t.wheels[WHEEL_OF[key]] || t.wheel, p, part, key));
+      if (part.startsWith('w_')) parts.wheels.push(makeWheel(t.wheels[WHEEL_OF[key]] || t.wheel, p, part, key, src.children.some((o) => o !== c && /(^|__)w_/.test(o.name) && Math.abs(o.position.z - p.z) < 0.02 && o.position.x * p.x > 0 && Math.abs(o.position.x) > Math.abs(p.x) + 0.05)));
       else if (part.startsWith('seat_')) parts.seats[part.slice(5)] = p.clone();
       else if (part.startsWith('lamp_head')) parts.lamps.head.push([p.x, p.y, p.z]);
       else if (part.startsWith('lamp_tail')) parts.lamps.tail.push([p.x, p.y, p.z]);
@@ -1105,11 +1105,11 @@ function twoSided(mt, n) {
   mt.side = THREE.DoubleSide; mt.needsUpdate = true;
 }
 const SHADOWLESS = new Set(['lamp_head', 'lamp_tail', 'lamp_rev', 'lamp_drl', 'lamp_amber', 'decal', 'plate', 'chrome', 'rim', 'caliper', 'under']);
-function makeWheel(src, p, part, key) {
+function makeWheel(src, p, part, key, inner) {
   const w = new THREE.Group(); // steering pivot
   const spin = src.clone(true); spin.userData.kind = src.name; spin.position.set(0, 0, 0);
   // the inner tyre of a pair sits behind the outer one: the plain wheel does (2,000 triangles less each)
-  if (/[24]$/.test(part)) { const h = spin.children.find((c) => /_hi$/.test(c.name)), l = spin.children.find((c) => /_lo$/.test(c.name)); if (h && l) { spin.remove(h); l.name = src.name + '_inner'; l.visible = true; } }
+  if (inner) { const h = spin.children.find((c) => /_hi$/.test(c.name)), l = spin.children.find((c) => /_lo$/.test(c.name)); if (h && l) { spin.remove(h); l.name = src.name + '_inner'; l.visible = true; } }
   w.add(spin); w.userData.spin = spin;
   const r = Math.max(KART_KEYS.has(key) ? 0.1 : 0.2, p.y);
   let sx = r / WHEEL_R, sw = sx;

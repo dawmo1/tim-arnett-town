@@ -25,7 +25,7 @@ function mats() {
   if (M) return M;
   const side = document.createElement('canvas'); side.width = 1024; side.height = 256;
   const g = side.getContext('2d'); g.scale(2, 2);
-  g.fillStyle = '#f3f3f1'; g.fillRect(0, 0, 512, 128);
+  g.fillStyle = '#cdcecb'; g.fillRect(0, 0, 512, 128);
   for (let x = 0; x < 512; x += 24) { g.fillStyle = (x / 24) % 2 ? '#c81e1e' : '#f5f5f5'; g.fillRect(x, 125, 12, 3); } // reflective tape
   g.fillStyle = '#3d5a80'; g.font = 'bold 44px Arial'; g.textAlign = 'center'; g.fillText('MISSISSIPPI FREIGHT', 256, 66);
   g.fillStyle = '#6b7a8a'; g.font = '18px Arial'; g.fillText('QUAD CITIES · DAVENPORT, IA', 256, 98);
@@ -71,7 +71,7 @@ class Pile {
   }
 }
 const BOX = new THREE.BoxGeometry(1, 1, 1);
-const DECK = 1.3, STEEL = 0x24272b, ALU = 0xb9bec3, WHITE = 0xeeeeec, RED = 0xc4161c, AMBER = 0xff9a1f, RUBBER = 0x161616;
+const DECK = 1.3, STEEL = 0x24272b, ALU = 0xb9bec3, WHITE = 0xc6c7c4, RED = 0xc4161c, AMBER = 0xff9a1f, RUBBER = 0x161616;
 let G = null; // the shared geometry
 function build() {
   const B = new Pile(), K = new Pile(), W2 = WID / 2, Lh = LEN / 2, H = HGT - DECK;

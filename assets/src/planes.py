@@ -12,8 +12,8 @@ lin = lambda h: tuple((int(h[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5))
 reset()
 make_mats()
 MAT.update({
-    'pl_white': mat('pl_white', lin('#c4c6c4'), 0.32, 0.0), 'pl_blue': mat('pl_blue', lin('#1f4e9a'), 0.28, 0.0),
-    'pl_yellow': mat('pl_yellow', lin('#d29e16'), 0.36, 0.0), 'pl_black': mat('pl_black', lin('#161616'), 0.75),
+    'pl_white': mat('pl_white', lin('#a2a6a6'), 0.4, 0.0), 'pl_blue': mat('pl_blue', lin('#1f4e9a'), 0.28, 0.0),
+    'pl_yellow': mat('pl_yellow', lin('#bd8c12'), 0.42, 0.0), 'pl_black': mat('pl_black', lin('#161616'), 0.75),
     'pl_dark': mat('pl_dark', lin('#2e3134'), 0.7), 'pl_metal': mat('pl_metal', lin('#b4b8bc'), 0.28, 0.9),
     'pl_glass': mat('pl_glass', lin('#22303a'), 0.05, 0.1, alpha=0.42), 'pl_seat': mat('pl_seat', lin('#5a4a3a'), 0.85),
     'pl_red': mat('pl_red', (0.7, 0.02, 0.02), 0.2), 'pl_green': mat('pl_green', (0.02, 0.5, 0.08), 0.2), 'pl_lamp': mat('pl_lamp', (0.9, 0.9, 0.85), 0.1),
