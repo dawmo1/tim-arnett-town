@@ -69,7 +69,7 @@ export const tagsOf = (rec) => (rec[7] && typeof rec[7] === 'object' ? rec[7] : 
 const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : null; };
 function yearOf(v) { const m = String(v ?? '').match(/(1[7-9]\d\d|20[0-2]\d)/); return m ? +m[1] : null; }
 
-function polyStats(rel) {
+export function polyStats(rel) {
   const n = rel.length / 2; let a = 0, per = 0, cx = 0, cz = 0;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, x0 = rel[i * 2], z0 = rel[i * 2 + 1], x1 = rel[j * 2], z1 = rel[j * 2 + 1];

@@ -17,7 +17,7 @@ import { regionsIn, realOnly } from '../regions/index.js';
 import { doorsIn, doorHit } from './doors.js';
 // billboards in the 1:1 towns (Geneseo) carry real local businesses' ads, not the made-up ones
 const REAL_ADS = ['CENTRAL BANK ILLINOIS', 'HAMMOND-HENRY HOSPITAL', 'GENESEO COMMUNICATIONS', 'HISTORIC DOWNTOWN GENESEO', 'WYFFELS HYBRIDS'];
-import { edgeArea, tileStats, pointsOf, linesOf, areasOf, inPoly, longAxis, isFarmClass, coreAt } from './areas.js';
+import { edgeArea, tileStats, pointsOf, linesOf, areasOf, inPoly, longAxis, isFarmClass, coreAt, polyStats } from './areas.js';
 import { nodeRadius, junction } from './tile.js';
 
 const inTile = (t, x, z) => x >= t.ox && x < t.ox + TILE && z >= t.oz && z < t.oz + TILE;
@@ -430,13 +430,14 @@ function lotKerb(t, P, SB, cellAt) {
 const CROPS = [0x566f33, 0x4f6830, 0x7f8c42, 0xa09255, 0x96855a]; // corn, corn, beans, ripe beans, stubble
 export function crops(t, B, yards) {
   const st = tileStats(t);
-  if (st.farm < 0.02 && !st.rural) return;
+  if ((st.farm < 0.02 && !st.rural) || coreAt(t.ox + 100, t.oz + 100)) return; // (never in the middle of a town, whatever the map says)
   const fields = areasOf(t, 'fm').map((P) => ({ P, h: longAxis(P), c: hash(P[0] * 0.13 + P[1] * 0.71) }));
+  const homes = st.rural && !fields.length ? t.b.map((r) => polyStats(r[0])) : []; // (no corn in the yards of a village)
   const S = 51, H = new Float32Array(S * S), KS = CROPS.map((_, i) => strip(GK.crop, [1, 0.95, 0.75, 0.6, 0.2][i]));
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) H[j * S + i] = terrainHeight(t.ox + i * 4, t.oz + j * 4) + 0.03;
   for (let j = 0; j < 50; j++) for (let i = 0; i < 50; i++) {
     const c = t.c[j * 50 + i], x = t.ox + i * 4, z = t.oz + j * 4;
-    if (!(isFarmClass(c) || (st.rural && c === C.lawn && !fields.length))) continue;
+    if (!(isFarmClass(c) || (st.rural && c === C.lawn && !fields.length && !homes.some((b) => (b.cx + t.ox - x - 2) ** 2 + (b.cz + t.oz - z - 2) ** 2 < 2500)))) continue;
     if (yards.some((y) => (y.x - x - 2) ** 2 + (y.z - z - 2) ** 2 < y.r * y.r)) continue; // farmstead yards stay grass
     const f = fields.find((F) => inPoly(x + 2, z + 2, F.P));
     let h, cr;

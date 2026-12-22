@@ -2,7 +2,7 @@
 // Every building and street is first classed by src/city/areas.js (town core, old neighbourhood, newer suburb,
 // commercial strip, industrial, farmland) from real data, and drawn with that archetype's look the same way everywhere.
 import * as THREE from 'three';
-import { TILE, C, G, D, terrainHeight, railY, district, pointOnEdge, nearestEdge, closestOnEdge, noPierAt } from './data.js';
+import { TILE, C, G, D, tiles, tileKey, terrainHeight, railY, district, pointOnEdge, nearestEdge, closestOnEdge, noPierAt } from './data.js';
 import { makeBox } from './collide.js';
 import { M, STYLE_CELL, SIGN_NAMES } from './mats.js';
 import { Buf, face, tri, obox, panel, lin, hash, pick, PLAIN } from './geom.js';
@@ -10,7 +10,7 @@ import { at, ST } from './surfaces.js';
 import { TERR, GK, strip } from './ground.js';
 import { look, drawWalls, winBox, leaf } from './facade.js';
 import { houseRegion } from './houses.js';
-import { applyArchetypes, edgeArea, coreAt, HOUSE, pointsOf } from './areas.js';
+import { applyArchetypes, edgeArea, coreAt, HOUSE, pointsOf, isFarmClass } from './areas.js';
 import { nameUV, displayName, STRIP_FOOD, GHOST } from './names.js';
 import { realOnly, regionsIn } from '../regions/index.js';
 import { hangarIn } from './hangars.js';
@@ -35,7 +35,12 @@ function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights
   const S = TILE / step + 1, cs = step / 4;
   const hgt = new Float32Array(S * S);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) hgt[j * S + i] = terrainHeight(t.ox + i * step, t.oz + j * step);
-  const cls = (i, j) => t.c[Math.max(0, Math.min(49, j)) * 50 + Math.max(0, Math.min(49, i))];
+  // (past the edge: the tile next door, if it's in)
+  const TX = Math.round(t.ox / TILE), TZ = Math.round(t.oz / TILE), side = [-1, 0, 1].map((b) => [-1, 0, 1].map((a) => (a || b ? tiles.get(tileKey(TX + a, TZ + b))?.c : t.c)));
+  const cls = (i, j) => {
+    const a = i < 0 ? 0 : i > 49 ? 2 : 1, b = j < 0 ? 0 : j > 49 ? 2 : 1, c = side[b][a];
+    return c ? c[(j - (b - 1) * 50) * 50 + i - (a - 1) * 50] : t.c[Math.max(0, Math.min(49, j)) * 50 + Math.max(0, Math.min(49, i))];
+  };
   const urban = coreAt(t.ox + 100, t.oz + 100), WC = C.water;
   // streets and sidewalks have strips of their own on top: under them the ground is whatever lies beside them, so the
   // lawn runs clean up to the walk's edge instead of fading out in a smear of asphalt and concrete
@@ -44,7 +49,8 @@ function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights
     const id = (j + 1) * 52 + i + 1; let G0 = made[id]; if (G0) return G0;
     let k = cls(i, j), ci = i, cj = j;
     if (hard(k)) for (let n = 0; n < RING.length; n++) { const q = cls(i + RING[n][0], j + RING[n][1]); if (!hard(q) && q !== C.building && q !== WC) { k = q; ci = i + RING[n][0]; cj = j + RING[n][1]; break; } }
-    if (urban && k === C.lawn) { // downtown it's paved up to the shop fronts; further back, lots and yards
+    if (hard(k) && !urban) k = C.lawn; // (nothing but street for 12 m: what shows at its edge is grass)
+    if (urban && (k === C.lawn || isFarmClass(k))) { // downtown it's paved up to the shop fronts; further back, lots and yards
       let by = false; for (let n = 0; n < 20 && !by; n++) by = hard(cls(ci + RING[n][0], cj + RING[n][1]));
       G0 = by ? GROUND[C.walk] : URBAN[Math.floor(hash(Math.floor((t.ox + ci * 4) / 36) * 7.3 + Math.floor((t.oz + cj * 4) / 28) * 3.1) * 4)];
     } else G0 = GROUND[k] || LAWN;
