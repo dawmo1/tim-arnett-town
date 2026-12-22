@@ -144,6 +144,7 @@ import * as robt from './robtargets.js'; // ATMs, the armored truck, the jewelle
 import * as loot from './robloot.js'; // hot goods and the fences
 import * as ray from './raygun.js';
 import * as passive from './passive.js'; // passive mode (Phase 4): no player damage either way
+import * as scratch from './scratch.js'; // (the tickets you hold are part of the save)
 import { initScratchMenu, lottoItems } from './scratchmenu.js'; // scratch-off tickets: the gas stations' counters and the I menu
 import * as imenu from './imenu.js'; // the interaction menu (I): inventory, wardrobe, vehicle, passive, crew, GPS, players
 import * as blocks from './blocks.js'; // players you blocked: their chat, texts and Instasnap posts hidden
@@ -1017,6 +1018,7 @@ function applyProfile(p) {
   if (!STORY) lstats.setData(p.ls); // (lifetime stats: missing = none yet)
   luck.setData(p.lk); // (casino luck: missing = a new gambler)
   book.setData(p.sb); // (sportsbook bets: missing = none; open ones settle once their games are over)
+  if (!STORY) scratch.setData(p.sct); // (scratch-off tickets not finished yet: missing = none)
   if (Array.isArray(p.wo)) { me.owned = new Set([...START_OWNED, ...p.wo.filter((i) => Number.isInteger(i) && i >= 0 && i < WEAPONS.length)]); if (!me.owned.has(me.weapon)) selectWeapon(2); } // (0.9.00: weapons you bought)
   if (p.gm !== undefined || p.gm2 !== undefined) setGunMods(p.gm, p.gm2); // (gun store parts, before the ammo: a bigger mag holds more)
   if (Array.isArray(p.ammo)) WEAPONS.forEach((w, i) => { if (!w.melee && Number.isFinite(p.ammo[i * 2])) me.ammo[i] = { mag: clamp(p.ammo[i * 2] | 0, 0, w.mag || 99), res: clamp(p.ammo[i * 2 + 1] | 0, 0, 99999) }; });
@@ -1040,6 +1042,7 @@ function profileNow() {
   if (savedPos) p.pos = savedPos;
   if (eco.chips > 0) p.chp = eco.chips;
   { const gm = gunmods.data(), gm2 = gunmods.data2(); if (gm.length) p.gm = gm; if (gm2.length) p.gm2 = gm2; } // (gun store parts; gm2: Phase 10's barrels, stocks, scopes, ammo, liveries)
+  if (!STORY) { const s = scratch.data(); if (s) p.sct = s; } // (scratch-off tickets)
   if (drugs.held()) p.drg = drugs.data();
   const bz = biz.data(); if (bz.length) p.biz = bz;
   const fd = fur.data(property.isOwned); if (fd.length) p.fur = fd;
@@ -5275,7 +5278,7 @@ crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode).
   feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
 });
-initScratchMenu({ uid: () => net.uid, ready: () => profileReady, save: () => saveNow(), feed: (t) => ui.addFeed(t), flash: (t) => ui.flashPrompt(t), closeShop: () => closeShop() }); // scratch-off tickets (src/scratch.js)
+initScratchMenu({ dirty: markDirty, ready: () => profileReady, save: () => saveNow(), feed: (t) => ui.addFeed(t), flash: (t) => ui.flashPrompt(t), closeShop: () => closeShop() }); // scratch-off tickets (src/scratch.js)
 luck.initLuck({ on: () => profileReady && net.online && !STORY, guest: () => account().guest }); // (src/luck.js)
 ladder.initLadder({ ready: () => profileReady && playing && net.online, announce: (t, sub, col) => ui.announce(t, sub, col), sound: () => fx.soundGoal() }); // the goals ladder (src/ladder.js)
 initGuide({ ready: () => profileReady && playing && net.online && !idleOff, busy: () => paused || shopOpen || inCombat() || heist.busy() || cheist.busy() || modshop.active() || !!snap.cameraOn() || egg.busy(), pos: () => ({ x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }), dead: () => !!me.dead, stars: () => wanted.stars,

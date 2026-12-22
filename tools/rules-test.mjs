@@ -943,6 +943,14 @@ async function t(name, expect, method, p, body, uid = 'evil') {
     await t('gun parts: a string', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, gm: ['x'] });
     await t('gun parts: too long a list', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, gm: new Array(65).fill(1) });
     await t('gun parts: someone else\'s profile', 'DENY', 'PUT', 'profiles/vic', { cash: 1, t: 1, gm: [1, 1] });
+    await t('scratch-offs: own save with tickets', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1, sct: { n: 4, c: 1, w: 25, b: 25, t: ['corn.-2147483648.12.0.2', 'gold.5.-9.4294967295.3'] } });
+    await t('scratch-offs: none held any more', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1, sct: { n: 4, c: 3, w: 25, b: 25 } });
+    await t('scratch-offs: 50 tickets', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1, sct: { n: 51, c: 0, w: 0, b: 0, t: Array.from({ length: 50 }, (_, i) => `meat.1.2.0.${i + 1}`) } });
+    await t('scratch-offs: 51 tickets', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, sct: { n: 52, c: 0, w: 0, b: 0, t: Array.from({ length: 51 }, (_, i) => `meat.1.2.0.${i + 1}`) } });
+    await t('scratch-offs: a ticket that is no ticket', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, sct: { n: 2, t: ['<b>hi</b>'] } });
+    await t('scratch-offs: an extra field', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, sct: { n: 2, zz: 1 } });
+    await t('scratch-offs: a biggest win over the top prize', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, sct: { n: 2, b: 5000000 } });
+    await t('scratch-offs: someone else\'s save', 'DENY', 'PUT', 'profiles/vic', { cash: 1, t: 1, sct: { n: 2 } });
     await t('gun parts 2: own profile with the second parts number', 'ALLOW', 'PUT', 'profiles/evil', { cash: 1, t: 1, gm: [1, 1], gm2: [0, 0, 1023, 262143] });
     await t('gun parts 2: a number over 2^30', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, gm2: [0, 1073741824] });
     await t('gun parts 2: a fraction', 'DENY', 'PUT', 'profiles/evil', { cash: 1, t: 1, gm2: [0.5] });

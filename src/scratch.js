@@ -4,13 +4,14 @@
 //   TICKETS  the six games: price, how it's played, and the printed prize table [prize, one ticket in N wins it]
 //            (short: for the bank statement, whose lines hold 24 characters)
 //   deal()   everything printed under the foil, worked out from a ticket's seed alone
-//   the wallet  tickets you've bought and not finished, kept in this browser (localStorage tat-scratch-<uid>)
+//   the wallet  tickets you've bought and not finished, part of your save (profile field `sct`, 2026-12-22: Dain asked for
+//            them on the account), so they go in with the money that bought them or the prize they paid, in one write
 // A ticket is just { i: number, k: game, a, b: seed, r: scratched spots }: what it's worth is settled the moment it's
-// bought (the seed), so closing or reloading can't reroll it, and there's no dollar figure in storage to edit. A ticket
+// bought (the seed), so closing or reloading can't reroll it, and there's no dollar figure in the save. A ticket
 // leaves the wallet before its prize is paid, so it can only be paid once. NEVER change a game's table, kind or the
 // order deal() draws in once it's live: tickets already bought would turn into other tickets. Add a new game instead.
 // The screen is src/minigames/scratch.js, the printing src/minigames/scratchart.js.
-import { STORY, skey } from './story/mode.js';
+import { STORY } from './story/mode.js';
 import { payCounter, canPayCounter, addCash, addBank } from './economy.js';
 import { odds } from './econ.js';
 
@@ -116,19 +117,24 @@ export function judge(t, L) {
 
 // ---------- the wallet ----------
 export const MAX_HELD = 50, TO_BANK = 5000; // (prizes from $5,000 go straight into the bank)
-let owner = () => 'guest', W = null, whose = '', subs = null;
-const freshWallet = () => ({ v: 1, n: 1, t: [], c: 0, w: 0, best: 0 }); // n: the next ticket's number, c / w / best: scratched, won in all, biggest win
-export function initScratch(c) { owner = () => c.uid?.() || 'guest'; subs = c; }
-const key = () => skey('tat-scratch') + '-' + whose;
-const okTicket = (x) => x && byId[x.k] && Number.isInteger(x.a) && Number.isInteger(x.b) && Number.isInteger(x.i);
-function wallet() {
-  const o = String(owner());
-  if (W && o === whose) return W;
-  whose = o; W = freshWallet();
-  try { const v = JSON.parse(localStorage.getItem(key()) || 'null'); if (v && v.v === 1 && Array.isArray(v.t)) W = { ...W, ...v, t: v.t.filter(okTicket).slice(0, MAX_HELD).map((x) => ({ i: x.i, k: x.k, a: x.a, b: x.b, r: x.r >>> 0 })) }; } catch { /* private mode, a broken copy */ }
-  return W;
+const freshWallet = () => ({ n: 1, t: [], c: 0, w: 0, best: 0 }); // n: the next ticket's number, c / w / best: scratched, won in all, biggest win
+let W = freshWallet(), subs = null;
+export function initScratch(c) { subs = c; }
+const wallet = () => W;
+const int32 = (v) => Number.isInteger(v) && v >= -2147483648 && v <= 2147483647;
+const num = (v, d = 0) => (Number.isFinite(v) && v >= 0 ? Math.min(1e12, Math.floor(v)) : d);
+// the save's `sct` = { n, c, w, b, t: ['game.seed.seed.scratched.number', ...] } (nothing until a first ticket is bought)
+export const data = () => (W.n > 1 ? { n: W.n, c: W.c, w: W.w, b: W.best, ...(W.t.length ? { t: W.t.map((x) => [x.k, x.a, x.b, x.r, x.i].join('.')) } : {}) } : undefined);
+export function setData(d) {
+  W = freshWallet(); if (!d || typeof d !== 'object') return;
+  W.n = Math.max(1, num(d.n, 1)); W.c = num(d.c); W.w = num(d.w); W.best = num(d.b);
+  const seen = new Set();
+  for (const q of Object.values(d.t || {})) {
+    const [k, ...v] = String(q).split('.'), [a, b, r, i] = v.map(Number);
+    if (W.t.length >= MAX_HELD || !byId[k] || v.length !== 4 || !int32(a) || !int32(b) || !Number.isInteger(r) || !Number.isInteger(i) || i < 1 || seen.has(i)) continue;
+    seen.add(i); W.t.push({ i, k, a, b, r: r >>> 0 }); W.n = Math.max(W.n, i + 1);
+  }
 }
-function keep() { try { localStorage.setItem(key(), JSON.stringify(W)); return true; } catch { return false; } } // (full or private: the tickets last until the page closes)
 export const held = () => wallet().t;
 export const count = () => wallet().t.length;
 export const room = () => MAX_HELD - count();
@@ -148,17 +154,17 @@ export function buy(id, n = 1) {
     out.push({ i: w.n++, k: id, a, b, r: 0 });
   }
   if (!payCounter(t.price * n, `Scratch-off ${t.short}`)) return 'Not enough money';
-  w.t.push(...out); keep(); subs?.save?.();
+  w.t.push(...out); subs?.save?.();
   return out;
 }
 // spots scratched so far (a bit each), so a half-done ticket opens the way you left it
-export function progress(i, r) { const x = held().find((q) => q.i === i); if (x) { x.r = r >>> 0; keep(); } }
+export function progress(i, r) { const x = held().find((q) => q.i === i); if (x) { x.r = r >>> 0; subs?.dirty?.(); } }
 // a finished ticket: out of the wallet first, then its prize is paid. Returns the prize (null = it's not yours to claim)
 export function settle(i) {
   const w = wallet(), at = w.t.findIndex((q) => q.i === i); if (at < 0) return null;
   const [x] = w.t.splice(at, 1), t = byId[x.k], P = deal(t, x.a, x.b).prize;
-  w.c++; w.w += P; w.best = Math.max(w.best, P); keep();
+  w.c++; w.w += P; w.best = Math.max(w.best, P);
   if (P >= TO_BANK) { addBank(P, `Scratch-off ${t.short}`); subs?.feed?.(`+$${P.toLocaleString('en-US')} scratch-off prize, paid into your bank`); } else if (P) addCash(P, `Scratch-off ${t.short}`);
-  if (P) subs?.save?.();
+  if (P) subs?.save?.(); else subs?.dirty?.();
   return P;
 }
