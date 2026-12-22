@@ -60,6 +60,7 @@ function lerpPose(cur, tgt, k) {
 const add = (P, n, x, y = 0, z = 0) => { const a = P[n]; a[0] += x; a[1] += y; a[2] += z; };
 const set = (P, n, x, y = 0, z = 0) => { const a = P[n]; a[0] = x; a[1] = y; a[2] = z; };
 const sm = (t) => t * t * (3 - 2 * t);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 
 // relaxed standing: slight elbow bend, arms a touch out, breathing
@@ -431,6 +432,44 @@ function actPose(P, ch, a, t, st) {
         [1, S((Q) => { stand(Q, t, ch); armsUp(Q, 'R', -100, 0, 6, -95); set(Q, 'thighL', -8); set(Q, 'thighR', 8); set(Q, 'spine', 4, 15); })],
       ]);
       rate = 22; break;
+    }
+    case 'bowl': { // ball at the chest; push away, four steps with the arm swinging back, slide and release low, the arm on through (minigames/bowling.js)
+      const step = k > 0.06 && k < 0.8 ? Math.sin((k - 0.06) / 0.74 * Math.PI * 4) : 0, sl = clamp((k - 0.68) / 0.16, 0, 1), go = clamp(k / 0.2, 0, 1);
+      stand(P, t, ch);
+      const A = [[0, -52, -78], [0.2, -62, -28], [0.42, 0, -4], [0.62, 62, -6], [0.8, 4, -2], [0.88, -58, -6], [1, -128, -42]]; let i = 1; while (i < A.length - 1 && k > A[i][0]) i++; const u = clamp((k - A[i - 1][0]) / (A[i][0] - A[i - 1][0]), 0, 1), e = u * u * (3 - 2 * u), ax = A[i - 1][1] + (A[i][1] - A[i - 1][1]) * e, el = A[i - 1][2] + (A[i][2] - A[i - 1][2]) * e;
+      P.root[1] = -0.05 - 0.27 * sl; set(P, 'hips', 6 + 8 * sl); set(P, 'spine', 10 + 22 * go * 0.6 + 14 * sl, 0, 0); set(P, 'chest', 4); set(P, 'neck', -6 - 8 * sl); set(P, 'head', -8 - 20 * sl);
+      set(P, 'thighL', -12 - 26 * step - 62 * sl, 0, 3); set(P, 'shinL', 14 + 14 * Math.max(0, -step) + 74 * sl); set(P, 'footL', -2 - 20 * sl);
+      set(P, 'thighR', -8 + 26 * step * (1 - sl) + 34 * sl, 0, -3 - 16 * sl); set(P, 'shinR', 14 + 14 * Math.max(0, step) + 26 * sl); set(P, 'footR', 30 * sl);
+      armsUp(P, 'R', ax, 0, 6, el); if (k < 0.2) armsUp(P, 'L', -46 - 14 * go, 0, -14, -72 + 30 * go); else armsUp(P, 'L', -8 - 14 * sl, 0, 34 + 42 * sl, -20);
+      rate = 26; break;
+    }
+    case 'dartThrow': { // k: 0 at the line, the dart at the eye; to 0.5 the arm draws back; to 0.62 it's thrown; then held out
+      const b = clamp(k / 0.5, 0, 1), f = clamp((k - 0.5) / 0.12, 0, 1);
+      stand(P, t, ch); set(P, 'thighL', 9, 0, 4); set(P, 'thighR', -11, 0, -4); set(P, 'shinR', 5); set(P, 'spine', 7 + 4 * f, 16 - 6 * f); set(P, 'chest', 2, 8); set(P, 'head', -4, -20); P.root[1] = -0.01;
+      armsUp(P, 'R', -92 - 6 * b + 6 * f, 0, 5, -104 - 26 * b + 122 * f); set(P, 'handR', -10 * b + 34 * f); armsUp(P, 'L', -14, 0, 9, -34);
+      rate = 26; break;
+    }
+    case 'cueAim': { // down on the shot, sighting along the cue; k = how far the cue arm is drawn back (0.5 = level, 1 = right back, 0 = followed through)
+      const s = (k - 0.5) * 2;
+      stand(P, t, ch); P.root[1] = -0.1; set(P, 'hips', 12, -12); set(P, 'spine', 40, -4); set(P, 'chest', 14); set(P, 'neck', -18); set(P, 'head', -38, 6);
+      set(P, 'thighL', -36, 0, 6); set(P, 'shinL', 30); set(P, 'thighR', 4, 0, -9); set(P, 'shinR', 6); set(P, 'footR', 6);
+      armsUp(P, 'L', -112, 0, 10, -8); set(P, 'handL', -10, 0, -24); armsUp(P, 'R', 26 + 14 * s, 0, 20, -92 + 26 * s);
+      rate = 24; break;
+    }
+    case 'cueStand': { // waiting your turn, the cue's butt on the floor beside you
+      stand(P, t, ch); armsUp(P, 'R', -34, 0, 12, -74); armsUp(P, 'L', -26, 0, -6, -96); set(P, 'head', 6, Math.sin(t * 0.5) * 8); set(P, 'thighL', -4, 0, 4); set(P, 'thighR', 3, 0, -5); rate = 8; break;
+    }
+    case 'batUp': { // in the box, side on: the bat up behind the back shoulder, weight on the back foot, a small waggle
+      const w = Math.sin(t * 3.1) * 3;
+      stand(P, t, ch); P.root[1] = -0.09; set(P, 'hips', 4, 0); set(P, 'spine', 14, -24 - k * 14); set(P, 'chest', 4, -14 - k * 8); set(P, 'neck', 0, 34); set(P, 'head', -6, 42 + k * 14);
+      set(P, 'thighL', -24 - 10 * k, 0, 15 + 5 * k); set(P, 'shinL', 34 + 10 * k); set(P, 'footL', -10); set(P, 'thighR', -26, 0, -15); set(P, 'shinR', 38); set(P, 'footR', -10);
+      armsUp(P, 'R', -62 + w, 0, 40, -112); armsUp(P, 'L', -84 + w, 0, -34, -78); rate = 14; break;
+    }
+    case 'batSwing': { // stride, the hips open, the bat comes flat through the zone and wraps round the front shoulder
+      const q = clamp(k / 0.42, 0, 1), e = q * q * (3 - 2 * q), f = clamp((k - 0.42) / 0.4, 0, 1), y = -38 + 104 * e + 26 * f;
+      stand(P, t, ch); P.root[1] = -0.1 + 0.02 * f; set(P, 'hips', 4, 46 * e); set(P, 'spine', 12 - 8 * f, y * 0.5); set(P, 'chest', 4, y * 0.36); set(P, 'neck', 0, 26 - 60 * e); set(P, 'head', 6 - 10 * f, 34 - 62 * e);
+      set(P, 'thighL', -30 + 8 * e, 0, 20); set(P, 'shinL', 30 - 24 * e); set(P, 'footL', -4); set(P, 'thighR', -18 + 26 * e, 0, -14); set(P, 'shinR', 36 + 6 * e); set(P, 'footR', 10 + 26 * e);
+      armsUp(P, 'R', -62 - 20 * e - 34 * f, 0, 40 - 62 * e - 8 * f, -112 + 92 * e - 66 * f); armsUp(P, 'L', -84 + 2 * e - 26 * f, 0, -34 + 58 * e + 6 * f, -78 + 62 * e - 84 * f); rate = 40; break;
     }
     case 'table': { // cards / roulette: lean on the table, tap and shuffle chips
       const c = Math.sin(t * 2.2), d = Math.max(0, Math.sin(t * 1.3));
@@ -1240,7 +1279,7 @@ export function animate(ch, dt, st) {
 // acts that go into, out of or stay in a seat (their feet are checked, not the seat)
 const SEATING = new Set(['carInLow', 'carInHigh', 'carOutHigh', 'bikeOn', 'boatIn', 'carIn', 'carOut', 'carShut', 'carTake', 'sit', 'stool']);
 // acts done standing or getting up off the ground (the others: in a car seat, on a chair or a stool)
-const GROUNDED = new Set(['dodgeL', 'dodgeR', 'dodgeB', 'counter', 'takedown', 'takenDown', 'getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts']);
+const GROUNDED = new Set(['dodgeL', 'dodgeR', 'dodgeB', 'counter', 'takedown', 'takenDown', 'getUpFront', 'getUpBack', 'fillBag', 'hotwire', 'carHandsUp', 'carReach', 'carTry', 'carSmash', 'door', 'give', 'take', 'eat', 'darts', 'bowl', 'dartThrow', 'cueStand', 'batUp', 'batSwing']);
 // how far each contact point's surface is from its joint (m): the sole under the ankle, the kneecap, the seat, the palm
 const CONTACT = [['footL', 0.085], ['footR', 0.085], ['shinL', 0.06], ['shinR', 0.06], ['hips', 0.1], ['handL', 0.03], ['handR', 0.03]];
 const FEET = CONTACT.slice(0, 2);

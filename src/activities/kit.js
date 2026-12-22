@@ -53,7 +53,8 @@ export function sign(g, lines, w, h, x, y, z, ry = 0, { bg = '#14213d', fg = '#f
 const ringGeo = new THREE.RingGeometry(0.85, 1.1, 32).rotateX(-Math.PI / 2); ringGeo.userData.keep = true; // (shared: never disposed)
 export function ring(g, x, z, color = 0xffd23f, scale = 1) {
   const m = new THREE.Mesh(ringGeo, ringMat.clone()); m.material.color.setHex(color); m.material.userData.own = true;
-  m.position.set(x, Math.max(W.groundHeight(x, z), W.WATER_Y) + 0.12, z); // (on the water too: a floating target) m.scale.setScalar(scale); m.renderOrder = 2; g.add(m); return m;
+  m.position.set(x, Math.max(W.groundHeight(x, z), W.WATER_Y) + 0.12, z); // (on the water too: a floating target)
+  m.scale.setScalar(scale); m.renderOrder = 2; g.add(m); return m;
 }
 // a patch that lies on the terrain: an outline (map metres) filled with a grid that follows the ground
 export function groundPatch(g, pts, color, lift = 0.06, step = 3) {

@@ -123,6 +123,7 @@ import { initPayouts } from './payouts.js';
 import { initPoker, recover as recoverPoker } from './poker.js';
 import { claimFee, priceOf as carPrice } from './carshop.js';
 import * as minigames from './minigames/index.js';
+import * as stage from './minigames/stage.js';
 import { adm, initAdmin, isOpen as consoleOpen, openConsole, onAdminEvent, adminNote } from './admin.js';
 import { sceneMatrices } from './matrices.js';
 import { view as bankHallView } from './bankhall.js';
@@ -3427,7 +3428,7 @@ function updatePlayer(dt) {
     me.reloadT -= dt;
     if (me.reloadT <= 0) { const w = WEAPONS[me.weapon], a = ammoOf(me.weapon), n = UNLIMITED_AMMO ? w.mag - a.mag : Math.min(w.mag - a.mag, a.res); a.mag += n; takeRes(a, n); refreshWeaponHud(); }
   }
-  myAct = anim.update(dt); // the action playing now (src/anim.js), if any
+  myAct = stage.act() || anim.update(dt); // the action playing now (src/anim.js), if any
   me.ch.g.visible = !me.hidden; // (hidden: a story cut-scene somewhere he isn't)
   if (me.enter) { enterUpdate(dt); me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; me.moveSpeed = 3; return; }
   if (me.exitT > 0 && me.veh) { // still sat: push the door open
@@ -5194,6 +5195,7 @@ if (!STORY) {
     feed: (t) => ui.addFeed(t), waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; } });
 }
 phone.addContact({ name: 'Rook', color: '#37474f', menu: (push, note, render) => biz.phoneMenu(push, note, render) }); // your business associate
+stage.init({ scene, me });
 initVenues({ openShop, closeShop, clothingItems, openClothes, face: (h) => { me.h = h; camYaw = h; camPitch = 0.12; me.vx = me.vz = 0; me.move = null; } }); // (face: turned to the table or machine you sit down at)
 passive.initPassive({ // passive mode (src/passive.js): the phone's Passive app switches it
   online: () => net.online && playing && !STORY, dead: () => me.dead, stars: () => wanted.stars, inCombat: () => inCombat(),
@@ -5623,8 +5625,8 @@ function updateWorldLife(dt, nowMs, t) {
   updateFeet([walkers, remotes.values(), police.cops.values()], stepKind); // engines, sirens, trains around you
 }
 
-// while a minigame is open, the player plays it in the world too: bent over the pool table, throwing darts, at the slots
-const MG_POSE = { pool: ['pool', 2.4], darts: ['darts', 1.8], slots: ['slots', 2.2], blackjack: ['table', 3], roulette: ['table', 3] };
+// while a minigame is open, the player plays it in the world too: at the slots, the card table (pool, darts and the other sports pose themselves: minigames/stage.js)
+const MG_POSE = { slots: ['slots', 2.2], blackjack: ['table', 3], roulette: ['table', 3] };
 let lastMg = null;
 function poseForMinigame() {
   const mg = minigames.current();

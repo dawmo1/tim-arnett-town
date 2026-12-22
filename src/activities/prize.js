@@ -5,7 +5,7 @@
 // Personal bests per activity sit in tat-act-best (feet, pounds, pins, strokes...).
 import { STORY, skey } from '../story/mode.js';
 
-export const DAY_CAP = { fish: 1500, golf: 1200, bowl: 1000, trap: 1000, pull: 1200, jump: 1000, drivein: 0 };
+export const DAY_CAP = { fish: 1500, golf: 1200, bowl: 1000, trap: 1000, pull: 1200, jump: 1000, drivein: 0, bat: 800 };
 const KEY = () => skey('tat-act-pay'), BEST = () => skey('tat-act-best');
 // the Central (UTC-6) date, the same day the dailies use
 export const dayKey = (ms = Date.now()) => new Date(ms - 6 * 3600e3).toISOString().slice(0, 10);
@@ -25,6 +25,11 @@ export function prize(id, amount) {
   s.n++; s.paid += pay; save(o);
   return pay;
 }
+// Games for money against a townsperson (pool, darts, bowling): what you can be up on the day, wins less losses. Past it
+// they'll only play you for fun.
+export const STAKE_DAY = { pool: 2000, darts: 2000, bowl: 1000 };
+export function stakeLeft(id) { if (STORY) return 0; const o = load(); return Math.max(0, STAKE_DAY[id] - (o.st?.[id] || 0)); }
+export function stakeResult(id, net) { const o = load(); o.st ||= {}; o.st[id] = Math.max(-5000, (o.st[id] || 0) + net); save(o); }
 export function left(id) { const o = load(); return Math.max(0, (DAY_CAP[id] ?? 800) - (o[id]?.paid || 0)); }
 // personal bests: better(a, b) says whether a beats b (default: higher is better)
 export function best(id) { try { return JSON.parse(localStorage.getItem(BEST()) || '{}')[id] ?? null; } catch { return null; } }

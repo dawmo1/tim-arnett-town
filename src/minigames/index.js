@@ -3,11 +3,12 @@
 // the world keeps rendering behind a dim backdrop. Money goes through economy.js (spend / addCash).
 import { eco, spend, addCash, spendChips, addChips } from '../economy.js';
 import { el, money, sfx } from './core.js';
+import * as stage from './stage.js';
 // each game's own module loads the first time it's played (most sessions never sit down at a table)
 const slots = () => import('./slots.js'), blackjack = () => import('./blackjack.js'), roulette = () => import('./roulette.js'),
   darts = () => import('./darts.js'), pool = () => import('./pool.js'), wheel = () => import('./wheel.js'), poker = () => import('./poker.js');
 // the activities (src/activities/*: Phase 10, ACT-21): played free, prizes paid by the activity itself
-const fishing = () => import('./fishing.js'), golf = () => import('./golf.js'), bowling = () => import('./bowling.js'), trap = () => import('./trap.js');
+const fishing = () => import('./fishing.js'), golf = () => import('./golf.js'), bowling = () => import('./bowling.js'), trap = () => import('./trap.js'), batting = () => import('./batting.js');
 
 const GAMES = {
   // bets: the steps the bet goes through (the first and last are the table limits)
@@ -17,11 +18,13 @@ const GAMES = {
   roulette: { load: roulette, title: 'Roulette', sub: 'Riverboat Casino · European wheel', bets: [5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000, 25000, 50000, 100000], chips: true },
   wheel: { load: wheel, title: 'Lucky Wheel', sub: 'Riverboat Casino · One free spin a day', bets: [0], free: true },
   poker: { load: poker, title: "Texas Hold'em", sub: 'Player vs player · No limit', bets: [0], free: true }, // (src/poker.js: real players at one table)
-  darts: { load: darts, title: 'Darts', sub: '301 · straight out', bets: [0, 10, 50, 100, 500] },
-  pool: { load: pool, title: '8-Ball', sub: 'Pool · solids and stripes', bets: [0, 10, 50, 100, 500] },
+  // world: played in the room itself (stage.js), the stake picked on the game's own card
+  darts: { load: darts, title: 'Darts', sub: '', bets: [0], free: true, world: true },
+  pool: { load: pool, title: '8-Ball', sub: '', bets: [0], free: true, world: true },
   fishing: { load: fishing, title: 'Fishing', sub: 'Upper Mississippi', bets: [0], free: true },
   golf: { load: golf, title: 'Golf', sub: 'Duck Creek Golf Course', bets: [0], free: true },
-  bowling: { load: bowling, title: 'Bowling', sub: 'Highland Park Bowl', bets: [0], free: true },
+  bowling: { load: bowling, title: 'Bowling', sub: '', bets: [0], free: true, world: true },
+  batting: { load: batting, title: 'Batting cage', sub: '', bets: [0], free: true, world: true },
   trap: { load: trap, title: 'Trap Shooting', sub: "Bi-State Sportsman's Club · Colona", bets: [0], free: true },
 };
 
@@ -37,7 +40,7 @@ export function start(kind, opts = {}) {
   if (!def) return Promise.reject(new Error('Unknown minigame: ' + kind));
   if (cur || opening) return Promise.resolve({ won: false, net: 0 });
   const o = (opening = { cancelled: false });
-  return def.load().then((m) => {
+  return Promise.all([def.load(), def.world ? stage.ready() : 0]).then(([m]) => {
     opening = null;
     if (o.cancelled) return { won: false, net: 0 };
     return new Promise((resolve) => open(kind, { ...def, make: m.default }, opts, resolve));
@@ -45,7 +48,7 @@ export function start(kind, opts = {}) {
 }
 
 function open(kind, def, opts, resolve) {
-  const root = el('div', 'mg', `
+  const root = el('div', def.world ? 'mg mg-w' : 'mg', `
     <div class="mg-panel mg-k-${kind}" role="dialog" aria-label="${def.title}">
       <h2 class="mg-title"></h2>
       <div class="mg-sub"><span class="mg-subt"></span><span class="mg-stats"><span><span class="mg-wal">Cash</span> <b class="mg-cash"></b></span><span class="mg-st-stake">On the table <b class="mg-stake"></b></span><span>Session <b class="mg-net"></b></span></span></div>
@@ -81,7 +84,7 @@ function open(kind, def, opts, resolve) {
   if (CH) $('.mg-wal').textContent = 'Chips';
   let net = 0, wins = 0, losses = 0, msgTimer = 0;
   const ctx = {
-    kind, opts, root, chips: CH, body: $('.mg-body'), busy: false, betLocked: false, closed: false,
+    kind, opts, root, sfx, chips: CH, body: $('.mg-body'), busy: false, betLocked: false, closed: false,
     get bet() { return bets[betI]; },
     cash: wallet,
     charge(n) { if (n <= 0) return true; if (!(CH ? spendChips(n) : spend(n))) { ctx.say(CH ? `Not enough chips (${money(n)}): buy more at the cashier cage` : `Not enough cash (${money(n)})`, 'bad'); sfx.lose(); return false; } net -= n; return true; },
@@ -97,13 +100,15 @@ function open(kind, def, opts, resolve) {
     },
   };
 
-  const game = def.make(ctx);
+  if (def.world) stage.open();
+  let game;
+  try { game = def.make(ctx); } catch (e) { if (def.world) stage.close(); throw e; }
 
   // ---------- input takeover ----------
   const onKey = (e) => {
     e.stopPropagation(); // main.js listens on window in the bubble phase; keep the player still
     if (e.repeat && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    if (e.key === 'Escape') { e.preventDefault(); leave(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); if (!game.esc?.()) leave(); return; } // (esc: a shot half loaded is put down first)
     if (game.key?.(e)) { e.preventDefault(); return; }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); stepBet(e.key === 'ArrowLeft' ? -1 : 1); }
     if (e.code === 'Space') e.preventDefault();
@@ -141,7 +146,7 @@ function open(kind, def, opts, resolve) {
     const hold = !forced && game.hold?.(); // (a hand still being played: finish it first)
     if (hold) { ctx.say(hold, 'bad', 2000); return; }
     ctx.closed = true;
-    game.close?.(forced); // refunds unplayed chips; Esc forfeits a game in progress, a forced close refunds it
+    game.close?.(forced); if (def.world) stage.close(); // refunds unplayed chips; Esc forfeits a game in progress, a forced close refunds it
     cancelAnimationFrame(raf); clearTimeout(msgTimer);
     removeEventListener('keydown', onKey, true);
     removeEventListener('keyup', onKeyUp, true);

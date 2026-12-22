@@ -7,8 +7,8 @@ register('data:text/javascript,' + encodeURIComponent(`export async function res
 const { payout, rtp } = await import('./slots.js');
 const { total, settle } = await import('./blackjack.js');
 const { returns, ORDER, spotMax } = await import('./roulette.js');
-const { scoreAt } = await import('./darts.js');
-const { rack, simulate, L, H, R, MAXV, BREAK, POCKETS } = await import('./pool.js');
+const { scoreAt } = await import('./dartsrules.js');
+const { rack, simulate, L, H, R, MAXV, BREAK, POCKETS } = await import('./poolphys.js');
 assert.equal(payout(['v','v','v']), 250); assert.equal(payout(['v','v','tim']), 5); assert.equal(payout(['cherry','tim','cherry']), 2); assert.equal(payout(['tim','cash','ball']), 0);
 const c = (...r) => r.map((x) => ({ r: x, s: '♠' }));
 assert.deepEqual(total(c('A','K')), { t: 21, soft: true }); assert.equal(total(c('A','A','9')).t, 21); assert.equal(total(c('K','Q','5')).t, 25); assert.equal(total(c('A','6','K')).soft, false);

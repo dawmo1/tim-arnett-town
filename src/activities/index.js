@@ -8,6 +8,7 @@ import * as W from '../world.js';
 import { sky as daySky } from '../daynight.js';
 import { STORY, skey } from '../story/mode.js';
 import { addDoor } from '../city/doors.js';
+import { warmMats as sportMats } from '../fitsport.js';
 import { initKit, zone, tickZones, ring, box, cyl, sign, groundPatch, ribbon, circle, solid, warmMats as kitMats, mat } from './kit.js';
 import { prize, record, best } from './prize.js';
 import * as bowl from './bowling.js';
@@ -212,7 +213,8 @@ function trap() {
     return { pay: payOut('trap', tier(hits, [[25, 500], [22, 250], [18, 120], [14, 50]]), `Trap: ${hits} / 25`), rec };
   } });
 }
-export function bowlDone(score) {
+export function bowlDone(score, frames = 10) { // (house prizes and the best game are for full games)
+  if (frames !== 10) return {};
   const rec = record('bowl', score);
   return { pay: payOut('bowl', tier(score, [[300, 1000], [250, 600], [200, 300], [150, 150], [120, 60]]), `Bowling: ${score}`), rec };
 }
@@ -271,7 +273,7 @@ export function blips() {
   return out;
 }
 // the materials the scenery uses (main.js prewarmShaders)
-export function warmMats() { return [...kitMats(), ...drivein.warmMats()]; }
+export function warmMats() { return [...kitMats(), ...drivein.warmMats(), ...sportMats()]; }
 export { best, mat };
 
 // ---------- the parachute item (bought at a gun counter; one jump, kept in the browser like the daily prizes) ----------
