@@ -6,8 +6,8 @@ import { T, hd } from './terminal.js';
 
 // standing: [a, b, heading in the building's frame, pose]
 const STAND = [[25.6, -1.7, 2.6, 'phone'], [36.5, -1.75, 3.4, 0], [37.6, -1.6, -1.2, 0], [53.2, -1.7, 3.1, 'phone'], [71.5, -1.75, 2.2, 0], [84.2, -1.7, 3.6, 'phone'], [108.4, -1.7, 3, 0], [109.6, -1.6, -1.6, 0], [150.5, -1.6, 3.2, 'phone'], [167.4, -1.6, 2.7, 0]];
-// walking to and fro along the front: [from a, to a, b, start]
-const WALK = [[7, 60, -0.5, 0.2], [118, 64, -0.5, 0.6], [92, 34, -0.55, 0.1], [40, 116, -0.6, 0.8], [146, 180, -1.1, 0.4]];
+// walking to and fro along the front, between the doors' walk-ups: [from a, to a, b, start]
+const WALK = [[7, 24.5, -0.7, 0.2], [57, 36, -0.7, 0.6], [94.5, 67.5, -0.7, 0.1], [105.5, 119, -0.7, 0.8], [165.5, 182, -1.1, 0.4]];
 let on = null;
 export function updateCurb(me, low) {
   const [x, z] = T(75, -4), d = Math.hypot(me.x - x, me.z - z);

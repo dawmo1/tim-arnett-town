@@ -30,6 +30,7 @@ LIST.push('bowl', 'dartThrow', 'cueAim', 'cueStand', 'batUp', 'batSwing'); // th
 LIST.push('putt', 'skee', 'hoop', 'axethrow', 'mallet', 'joystick', 'claw');
 LIST.push('carYank', 'yanked'); // pulling a driver out, and being pulled out (src/jack.js); old games show neither
 LIST.push(...PLAY_CODES); // at a game, a bar or a table (people/play.js)
+LIST.push('hold', 'holdSip'); // something to eat or drink in the hand (src/drinks.js: k = what it is + how much is left)
 const STATE = new Set(STATES);
 export const isState = (n) => STATE.has(n);
 const CODE = new Map(LIST.map((n, i) => [n, i]));

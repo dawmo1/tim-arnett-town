@@ -635,6 +635,11 @@ function hitWalls(v) {
     A.x = v.x; A.z = v.z;
     const B = boxOfWall(b), c = sat(A, B);
     if (!c) continue;
+    // a plane at speed goes through a treetop, a lamp post or a wire fence: it loses some speed and skin, it doesn't go up
+    if (T.plane && v.speed > 9 && ((b.hu < 0.7 && b.hv < 0.7) || (Math.min(b.hu, b.hv) < 0.25 && b.y0 + b.h < W.groundHeight(b.cx, b.cz) + 3.6))) {
+      if (v.clipB !== b) { v.clipB = b; v.clipN = 1; const n = performance.now(); if (!(n - v.clipT < 400)) { v.clipT = n; v.dent = Math.min(0.5, (v.dent || 0) + 0.1); v.clipped = [b.cx, b.cz]; } }
+      continue;
+    }
     const cp = contactPoint(A, B);
     v.touch = { t: performance.now(), cp, nx: c.nx, nz: c.nz }; // still touching (scraping) even when not closing in
     const r = resolve(v, null, c, cp, true);

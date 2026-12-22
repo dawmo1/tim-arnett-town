@@ -1,7 +1,6 @@
 // What a gas station, corner store or liquor store sells over the counter (Dain, 2026-12-22: "don't sell ammo at the gas
 // station, just sell random snacks"): six snacks picked for that store and that day, then drinks. You eat what you bought
 // once you leave the counter (eat(kind) in main.js), and it heals a little.
-import { drink } from './drunk.js';
 
 // [name, line, price, health, how it's held]
 const SNACKS = [
@@ -24,8 +23,9 @@ export const snackItems = (store) => [
   ...today(store?.name).map(([label, sub, price, hp, kind]) => ({ label, sub: `${sub} · +${hp} health`, price, buy: () => { C.heal(hp); bought = kind; } })),
   { label: 'Fountain soda', sub: '44 ounces · +6 health', price: 2, buy: () => { C.heal(6); bought = 'soda'; } },
   { label: 'Coffee', sub: 'Strong enough · +5 health', price: 2, buy: () => { C.heal(5); bought = 'coffee'; } },
-  { label: 'Beer', sub: 'A cheap buzz', price: 6, buy: () => { drink(0.2); bought = 'beer'; } },
-  { label: 'Whiskey', sub: 'Hits hard', price: 20, buy: () => { drink(0.45); bought = 'whiskey'; } },
+  { label: 'Beer', sub: 'A cheap buzz', price: 6, buy: () => { bought = 'beer'; } },
+  { label: 'Whiskey', sub: 'Hits hard', price: 20, buy: () => { bought = 'whiskey'; } },
 ];
 // away from the counter: the last thing you bought goes to your mouth
-export function leaveCounter() { const k = bought; bought = null; if (k) C?.eat?.(k); }
+export function leaveCounter() { const k = bought; bought = null; if (k) C?.eat?.(k, BOOZE[k] || 0); } // (the booze comes with the sips)
+const BOOZE = { beer: 0.2, whiskey: 0.45 };

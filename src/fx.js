@@ -72,6 +72,31 @@ export function splash(x, y, z, vx, vz, n = 4) {
   for (let i = 0; i < n; i++) emit({ x, y: y + 0.1, z, vx: vx * 0.3 + rr(-1.5, 1.5), vy: rr(1.5, 4), vz: vz * 0.3 + rr(-1.5, 1.5), size: rr(0.03, 0.06), len: 0.02, life: 0.6, g: 14, col: [0.75, 0.8, 0.84], a: 0.6, pic: PIC.drop, gy: y });
   emit({ x, y: y + 0.2, z, vx: vx * 0.25, vy: 0.8, vz: vz * 0.25, size: 0.5, grow: 1.6, life: 0.6, col: [0.8, 0.84, 0.88], a: 0.3, pic: PIC.mist, drag: 2 });
 }
+// A broken hydrant (breakables.js): g = { x, y, z, t, life, a, n, m, w } (n, m, w: what's owed of drops, mist, wet ground).
+const WATER = [0.8, 0.87, 0.92];
+export function hydrant(g, dt, amount, px, pz) {
+  const d = Math.hypot(g.x - px, g.z - pz); if (d > 160) return; if (d > 60) amount *= 0.5;
+  const left = g.life - g.t, k = Math.min(1, g.t * 4) * Math.min(1, Math.max(0, left) / 5) * (0.94 + Math.sin(g.t * 9) * 0.06); // (the pressure: up at once, dying off over the last 5 s)
+  const V = 3 + 7.2 * k, G = 11, lean = 0.5, lx = Math.cos(g.a) * lean, lz = Math.sin(g.a) * lean;
+  if (k > 0.03) {
+    // the stream: long streaks of water close together, up from the pipe, spreading as they rise and falling in a ring
+    for (g.n += dt * 95 * amount * (0.3 + 0.7 * k); g.n >= 1; g.n--) {
+      const a = Math.random() * 6.283, s = Math.sqrt(Math.random()) * 0.95, v = V * rr(0.86, 1.03), up = Math.random() * dt * v;
+      emit({ x: g.x + Math.cos(a) * 0.05, y: g.y + 0.05 + up, z: g.z + Math.sin(a) * 0.05, vx: lx + Math.cos(a) * s, vy: v, vz: lz + Math.sin(a) * s, size: rr(0.07, 0.13), grow: 0.05, len: 0.05, life: 2.6, g: G, col: WATER, a: 0.62, pic: PIC.drop, gy: g.y + 0.04, in: 60, windy: 0.3, drag: 0.15, land: Math.random() < 0.3 ? hydLand : null });
+    }
+    // white water at the pipe, and spray hanging round the top and drifting off
+    for (g.m += dt * 13 * amount * k; g.m >= 1; g.m--) {
+      const h = V * V / (2 * G), low = Math.random() < 0.45, y = low ? rr(0.1, 0.5) : h * rr(0.6, 1);
+      emit({ x: g.x + rr(-0.15, 0.15) + lx * (low ? 0 : 0.8), y: g.y + y, z: g.z + rr(-0.15, 0.15) + lz * (low ? 0 : 0.8), vx: rr(-0.5, 0.5), vy: low ? V * 0.5 : rr(-0.6, 0.3), vz: rr(-0.5, 0.5), size: low ? 0.22 : rr(0.5, 0.9), grow: low ? 0.7 : 1, life: low ? 0.5 : 1.1, g: low ? 6 : 1.5, col: [0.85, 0.89, 0.93], a: low ? 0.4 : 0.2, pic: PIC.mist, drag: 1, windy: 1 });
+    }
+  }
+  // the ground goes dark and wet, wider and wider, and dries after the water stops
+  if (left > 2) for (g.w += dt * 0.7; g.w >= 1; g.w--) {
+    const r = Math.min(2.6, 0.5 + g.t * 0.16), a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * r, x = g.x + lx * 1.5 + Math.cos(a) * q, z = g.z + lz * 1.5 + Math.sin(a) * q;
+    emit({ x, y: groundHeight(x, z) + 0.035, z, size: rr(0.9, 1.5), grow: 0.05, life: 16, col: [0.05, 0.055, 0.06], a: 0.3, pic: PIC.smoke, flat: true, lit: 0, in: 0.7, spin: 0 });
+  }
+}
+const hydLand = (p) => { const y = p.gy + 0.02; if (Math.random() < 0.4) emit({ x: p.x, y, z: p.z, size: 0.08, grow: 0.8, life: 0.35, col: WATER, a: 0.35, pic: PIC.ring, flat: true }); else emit({ x: p.x, y, z: p.z, vx: rr(-0.8, 0.8), vy: rr(0.8, 1.8), vz: rr(-0.8, 0.8), size: 0.03, len: 0.03, life: 0.3, g: 12, col: WATER, a: 0.5, pic: PIC.drop }); };
 // Water thrown up where something hits it or a swimmer's arm comes over (size 0..1): drops, a white crown and a ring
 // that spreads over the surface
 export function waterSplash(x, z, size = 0.5) {

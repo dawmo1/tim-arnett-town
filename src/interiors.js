@@ -421,7 +421,7 @@ function* roomSteps(store, x, y, z, rot, under, bare) {
     // blackjack: half-moon tables, a dealer behind each
     const dealer = [0xffdbac, 0xffffff, 0x111111, 0x111111, 8 | 64];
     for (const [tx, tz] of [[1, -7], [8, -7], [1, 1.5]]) {
-      I.at(tx, tz, 0, () => fc.blackjack(I, rnd)); I.lamp(tx, 2.4, tz - 0.8, 0xffe6b8, 0.8, 1.8);
+      I.at(tx, tz, 0, () => { fc.blackjack(I, rnd); fc.tableChairs(I); }); I.lamp(tx, 2.4, tz - 0.8, 0xffe6b8, 0.8, 1.8);
       cb(tx, tz - 0.8, 1, 0, 1.7, 0.85, 1.2);
       person(dealer, tx, tz + 0.6, Math.PI, 'chat');
       for (const a of [-0.9, 0.9]) if (Math.random() < 0.45) person(randomLook(), tx + Math.sin(a) * 2.2, tz - Math.cos(a) * 2.2, -a, 'stand'); // (the middle seat is kept for you)
@@ -763,6 +763,7 @@ export function updateRoom(dt, me, threat) {
     const scared = threat && Math.hypot(threat.x - p.x, threat.z - p.z) < 30 && (R.kind !== 'casino' || threat.aiming || R.held || R.store.alarm);
     if (p.dead) { animateCharacter(p.ch, dtp, { dead: true }); continue; } // shot (main.js hurtShopper): lies where they fell
     let st = p === R.clerk && R.held ? clerkHeldUp(R) : scared && p !== R.clerk ? { cower: true } : p.pose === 'chat' ? { chat: true } : p.pose === 'browse' ? { look: Math.sin(performance.now() / 900 + p.lx) * 0.6 } : {};
+    if (folkAct && p !== R.clerk && !scared && (R.kind === 'casino' || p.play)) st = folkAct(p, R, dtp) || st; // (at the tables and machines: playact.js)
     if (p === R.clerk && R.clerkAct) { const a = clerkAct(R); if (a) st = { act: a }; }
     if (p === R.clerk && R.clerkPose) st = R.clerkPose; // (robbery.js: a clerk ducking for the shotgun under the counter, aiming it) // taking your cash, handing the goods (or the bag) over
     animateCharacter(p.ch, dtp, st);
@@ -778,6 +779,7 @@ function clerkAct(R) {
   R.clerkAct = null;
   return null;
 }
+let folkAct = null; export function setFolk(f) { folkAct = f; }
 export function nearExit(x, z) { return room && room.exit && Math.hypot(room.exit.x - x, room.exit.z - z) < 2.2; }
 // at the counter: anywhere along its front (a shop counter is 7 m long), else within reach of its middle
 export function nearCounter(x, z) {

@@ -44,8 +44,13 @@ node ../assets/src/regions/geneseo/downtown-spec.mjs --entries   # paste over th
 
 ## Already modelled before (left alone)
 
+- **State Street rebuilt (2026-12-22):** `geneseo-state-st`, `storefronts` and every `shop` building in the `dt-` files come from
+  `node assets/src/regions/geneseo/state-street.mjs [file]` (kit.mjs, parts.mjs; no Blender), then fix-zfight, pack-glb, gz-glb.
+  It reads `downtown.json` and the walk-in rooms' doors, and carries the other buildings over from the file as it stands, so
+  after rebuilding a cluster with downtown.py run it again. Materials `lm_row` / `lm_shop` (src/city/skins.js). The 100
+  blocks follow the city's photos of the street (cityofgeneseo.com); the 200 block's fronts are invented.
 - `storefronts`: 101-119 N State, west side (Central Bank, the Central Theatre, Katsch, Brown & Ray, Mel Foster).
-- `geneseo-state-st`: Dain's 100 block of S State, both rows, including the Geneseo Brewery and Geneneso House.
+- `geneseo-state-st`: (Dain's model until 2026-12-22) the 100 block of S State, both rows, including the Geneseo Brewery and Geneneso House.
 - `congregational`: First Congregational, 319 S State.
 - `bandstand`: City Park.
 - Dain's 121 S Vail St and 313 E Pearl St houses.
@@ -157,7 +162,7 @@ Local businesses use their real names.
 - **Facades:** with no street-level photos, the brick colours, storefront bays and window counts are typical for each type.
   The roof colours and shapes do come from the satellite picture.
 - **Church towers:** their positions on the street front are guesses. First Lutheran's matches its shadow.
-- **Unnamed footprints:** these are modelled by type with no sign: the storefronts on N State and E 1st, the white-roofed
+- **Unnamed footprints:** the storefronts on N State and E 1st only say what they sell. Modelled by type with no sign: the white-roofed
   commercial buildings on E Exchange, N Oakwood, N Sommers and N Center, and the warehouse by the tracks on W Exchange.
 - **Spires:** bullets can pass through the tops of the church spires (thin cones), as with the other church models.
 - **Alleys:** some rows' generated collision boxes touch the alleys (service lanes) behind them, exactly where the real

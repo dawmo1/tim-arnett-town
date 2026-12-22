@@ -4,6 +4,7 @@
 import { eco, spend, addCash, spendChips, addChips } from '../economy.js';
 import { el, money, sfx } from './core.js';
 import * as stage from './stage.js';
+import * as playact from '../playact.js';
 // each game's own module loads the first time it's played (most sessions never sit down at a table)
 const slots = () => import('./slots.js'), blackjack = () => import('./blackjack.js'), roulette = () => import('./roulette.js'),
   darts = () => import('./darts.js'), pool = () => import('./pool.js'), wheel = () => import('./wheel.js'), poker = () => import('./poker.js');
@@ -111,11 +112,12 @@ function open(kind, def, opts, resolve) {
     kind, opts, root, sfx, chips: CH, body: $('.mg-body'), busy: false, betLocked: false, closed: false,
     get bet() { return bets[betI]; },
     cash: wallet,
-    charge(n) { if (n <= 0) return true; if (!(CH ? spendChips(n) : spend(n))) { ctx.say(CH ? `Not enough chips (${money(n)}): buy more at the cashier cage` : `Not enough cash (${money(n)})`, 'bad'); sfx.lose(); return false; } net -= n; return true; },
+    charge(n) { if (n <= 0) return true; if (!(CH ? spendChips(n) : spend(n))) { ctx.say(CH ? `Not enough chips (${money(n)}): buy more at the cashier cage` : `Not enough cash (${money(n)})`, 'bad'); sfx.lose(); return false; } net -= n; playact.event('bet'); return true; },
     pay(n, why) { if (n <= 0) return; if (CH) addChips(n); else addCash(n, why); net += n; },
     paid(n) { if (n > 0) net += n; }, // (a prize the caller already paid: activities' done() -> { pay })
     stake(n) { stakeEl.textContent = money(n); stakeEl.parentNode.classList.toggle('on', n > 0); }, // what's riding on this round
-    result(won) { won ? wins++ : losses++; },
+    result(won) { won ? wins++ : losses++; playact.event('result', won); },
+    act(k, hold) { playact.event(k, hold); }, // (your character's gesture: playact.js)
     lockBet(b) { ctx.betLocked = b; betsEl.classList.toggle('locked', b); },
     keys(html) { $('.mg-keys').innerHTML = html; },
     say(text, tone = '', ms = 0) {
@@ -149,21 +151,28 @@ function open(kind, def, opts, resolve) {
 
   dispatchEvent(new Event('blur')); // main.js clears held keys and the fire button on blur
   document.exitPointerLock?.();
-  document.body.append(root);
+  document.body.append(root); if (!def.world) dock();
   root.tabIndex = -1; root.focus({ preventScroll: true });
 
-  let last = performance.now(), raf = 0, shownCash = -1, shownNet = NaN;
+  let wasBusy = false, last = performance.now(), raf = 0, shownCash = -1, shownNet = NaN;
   ctx.stake(0);
   const frame = (now) => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (wallet() !== shownCash) { shownCash = wallet(); cashEl.textContent = money(shownCash); }
     if (net !== shownNet) { shownNet = net; netEl.textContent = (net > 0 ? '+' : '') + money(net); netEl.className = 'mg-net' + (net > 0 ? ' up' : net < 0 ? ' down' : ''); }
+    if (ctx.busy !== wasBusy) { wasBusy = ctx.busy; playact.event('busy', wasBusy); }
     game.frame?.(dt, now / 1000);
     raf = requestAnimationFrame(frame);
   };
   raf = requestAnimationFrame(frame);
   cur = { kind, leave };
 
+  // room enough: the panel stands on the right and you're seen at the table beside it; if it won't fit, it's in the middle as before
+  function dock() {
+    if (!playact.on() || !playact.dockable()) { root.classList.remove('dock'); return; }
+    root.classList.add('dock'); const p = root.querySelector('.mg-panel'); if (p.scrollHeight > p.clientHeight + 4) root.classList.remove('dock');
+  }
+  addEventListener('resize', dock);
   function leave(forced = false) {
     if (ctx.closed) return;
     if (ctx.busy && !forced) { ctx.say('Hang on, let it finish', 'bad', 1500); return; }
@@ -174,7 +183,7 @@ function open(kind, def, opts, resolve) {
     cancelAnimationFrame(raf); clearTimeout(msgTimer);
     removeEventListener('keydown', onKey, true);
     removeEventListener('keyup', onKeyUp, true);
-    root.remove(); cur = null;
+    root.remove(); cur = null; removeEventListener('resize', dock);
     // give the mouse back to the game. Leave-button clicks get it; Esc isn't a user gesture so the browser refuses,
     // and the next click on the game canvas grabs it (main.js) instead of a pause menu popping up
     if (!forced) try { document.getElementById('game')?.requestPointerLock?.()?.catch?.(() => {}); } catch { /* not allowed here */ }

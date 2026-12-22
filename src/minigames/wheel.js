@@ -63,7 +63,7 @@ export default function wheel(ctx) {
   async function spin() {
     if (spinning || asking || ctx.closed || !canSpin()) return;
     // (review ECO-5: online, the day's spin is claimed on the account first, so another browser can't spin it again)
-    asking = true; spinB.disabled = true;
+    asking = true; spinB.disabled = true; ctx.act('pull');
     const ok = await claimWheel(today()).catch(() => true);
     asking = false;
     markDay(); // (the spin is used the moment the wheel goes)

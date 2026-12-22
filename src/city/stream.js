@@ -13,6 +13,7 @@ import { streetMat } from '../partmat.js';
 import { isFlag, flagGeometry, flagMat } from './flags.js'; // flags turn and wave with the wind
 import { releaseNames, flushNames } from './names.js';
 import { gltf } from '../assets.js';
+import { buildFarGround, hideFarGround } from './farground.js';
 import { STATIC_LAYER, staticChanged, staticChangedIn } from '../shadowcache.js';
 import { setQuiet } from '../matrices.js';
 import { initTrees, treeLook, treesReady, fillTrees, setTreeRange, EYE, WIND, GUST } from './trees.js';
@@ -67,54 +68,12 @@ function onData(t) {
 }
 
 // ---------- far city ----------
-let coarse = null, water = null;
+let water = null;
 const farBoxes = []; // one instanced mesh per FAR_CELL x FAR_CELL tiles, so the camera's far plane and frustum skip the rest
 const FAR_CELL = 8; // tiles (1.6 km)
-const COARSE_CELL = 24; // coarse ground cells per chunk (64 m each: about 1.5 km)
 const farIdx = new Map(); // tile key -> [chunk, instance index] pairs
-const farMats = [];
-const discard = { center: { value: new THREE.Vector2() }, radius: { value: 0 } };
-function discardPatch(m) {
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uCenter = discard.center; sh.uniforms.uRadius = discard.radius;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uCenter; uniform float uRadius; varying vec2 vWXZ;').replace('void main() {', 'void main() {\n if (distance(vWXZ, uCenter) < uRadius) discard;');
-  };
-  m.customProgramCacheKey = () => 'farDiscard';
-}
 function buildFar() {
-  const c = D.coarse, w = c.w, h = c.h;
-  const pos = new Float32Array(w * h * 3), colr = new Float32Array(w * h * 3), idx = [];
-  const land = new THREE.Color(0x66763f), water0 = new THREE.Color(0x4a4a3a), off = new THREE.Color(0x64733f), city = new THREE.Color(0x73706a);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const k = j * w + i, kind = c.kind[k], y = c.heights[k] / 10;
-    pos[k * 3] = c.x0 + i * c.step; pos[k * 3 + 1] = (kind === 1 ? -3 : y) - 1.2; pos[k * 3 + 2] = c.z0 + j * c.step;
-    const cc = kind === 1 ? water0 : kind === 2 ? off : land.clone().lerp(city, 0.35);
-    colr[k * 3] = cc.r; colr[k * 3 + 1] = cc.g; colr[k * 3 + 2] = cc.b;
-    if (i < w - 1 && j < h - 1) idx.push(k, k + w, k + w + 1, k, k + w + 1, k + 1);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setIndex(idx); g.computeVertexNormals();
-  const m = M.far.clone(); discardPatch(m); farMats.push(m);
-  // the whole region is ~600k triangles: cut it into chunks so only what's in view (and inside the far plane) is drawn
-  const nrm = g.attributes.normal.array; g.dispose();
-  coarse = new THREE.Group(); coarse.matrixAutoUpdate = false;
-  for (let j0 = 0; j0 < h - 1; j0 += COARSE_CELL) for (let i0 = 0; i0 < w - 1; i0 += COARSE_CELL) {
-    const cw = Math.min(COARSE_CELL, w - 1 - i0) + 1, chh = Math.min(COARSE_CELL, h - 1 - j0) + 1;
-    const P = new Float32Array(cw * chh * 3), N = new Float32Array(cw * chh * 3), Cl = new Float32Array(cw * chh * 3), I = [];
-    for (let j = 0; j < chh; j++) for (let i = 0; i < cw; i++) {
-      const k = (j0 + j) * w + i0 + i, q = (j * cw + i) * 3;
-      for (let a = 0; a < 3; a++) { P[q + a] = pos[k * 3 + a]; N[q + a] = nrm[k * 3 + a]; Cl[q + a] = colr[k * 3 + a]; }
-      if (i < cw - 1 && j < chh - 1) { const v = j * cw + i; I.push(v, v + cw, v + cw + 1, v, v + cw + 1, v + 1); }
-    }
-    const cg = new THREE.BufferGeometry();
-    cg.setAttribute('position', new THREE.BufferAttribute(P, 3)); cg.setAttribute('normal', new THREE.BufferAttribute(N, 3)); cg.setAttribute('color', new THREE.BufferAttribute(Cl, 3));
-    cg.setIndex(I); cg.computeBoundingSphere();
-    const cm = new THREE.Mesh(cg, m); cm.receiveShadow = false; cm.matrixAutoUpdate = false;
-    coarse.add(cm);
-  }
-  scene.add(coarse);
+  buildFarGround(scene); // (the ground wherever a tile isn't built: farground.js)
   // one box per building (hidden where the detailed tile is loaded) + the Illinois skyline
   const b = D.overview.b, sky = D.overview.skyline, nb = b.length / 6, ns = sky.length / 4;
   const o = new THREE.Object3D(), cl = new THREE.Color(), boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -145,7 +104,7 @@ function buildFar() {
     farBoxes.push(fb); scene.add(fb);
   }
   // one river surface over the whole region (every river sits at y = 0 in the data; ponds up on the land are class pond)
-  const I = D.index, wx0 = I.tx0 * TILE - 2000, wx1 = (I.tx1 + 1) * TILE + 2000, wz0 = I.tz0 * TILE - 2000, wz1 = (I.tz1 + 1) * TILE + 2000;
+  const I = D.index, wx0 = I.tx0 * TILE - 4800, wx1 = (I.tx1 + 1) * TILE + 4800, wz0 = I.tz0 * TILE - 4800, wz1 = (I.tz1 + 1) * TILE + 4800;
   water = new THREE.Mesh(new THREE.PlaneGeometry(wx1 - wx0, wz1 - wz0).rotateX(-Math.PI / 2), M.water);
   water.position.set((wx0 + wx1) / 2, WATER_Y, (wz0 + wz1) / 2); water.receiveShadow = true; water.matrixAutoUpdate = true; water.layers.set(STATIC_LAYER);
   scene.add(water);
@@ -392,9 +351,12 @@ export function setStreamMotion(vx, vz, high) {
   mot.high = !!high; mot.dx = sp > 0.1 ? vx / sp : 0; mot.dz = sp > 0.1 ? vz / sp : 0;
   mot.sp = sp;
 }
-function applyMotion() {
-  Rw = mot.high ? R * 2 : R; RDw = mot.high ? 0 : RD;
-  mot.ahead = mot.sp > 15 ? Math.min(mot.sp * 2.5, Rw * 0.6) : 0;
+const FAST = 75; // m/s: over this (a plane skimming the roofs) nothing new is built in full detail either: it'd be behind you before it was done
+let fastT = 0; // (and for a moment after)
+function applyMotion(dt = 0) {
+  fastT = mot.sp > FAST ? 1.5 : Math.max(0, fastT - dt); const quick = mot.high || fastT > 0;
+  Rw = quick ? R * 2 : R; RDw = quick ? 0 : RD; mot.quick = quick;
+  mot.ahead = mot.sp > 15 ? Math.min(mot.sp * (quick ? 3.5 : 2.5), Rw * (quick ? 0.8 : 0.6)) : 0;
 }
 export const streamRadius = () => Rw;
 let fetching = 0;
@@ -413,8 +375,8 @@ function wantData(px, pz, rad) {
 }
 const reach2 = (tx, tz, px, pz) => { const d2 = dist2(tx, tz, px, pz); return mot.ahead ? Math.min(d2, dist2(tx, tz, px + mot.dx * mot.ahead, pz + mot.dz * mot.ahead)) : d2; };
 function pumpFetch(px, pz) {
-  const max = mot.high ? 10 : 6;
-  for (const w of wantData(px, pz, Rw + 340)) {
+  const max = mot.quick ? 14 : 6;
+  for (const w of wantData(px, pz, Rw + 340 + (mot.quick ? mot.sp * 1.5 : 0))) {
     if (fetching >= max) break;
     if (tiles.has(w.key) || isFetching(w.key)) continue;
     fetching++;
@@ -438,7 +400,7 @@ function place(key, t, rec) {
   if (old) dropRec(key, old);
   if (rec.solid?.length) addBoxes(key + '#d', rec.solid); // poles, walls, billboards, silos, sheds (tile.js)
   built.set(key, rec); replant(); bedChanged();
-  hideFar(key, true);
+  hideFar(key, true); hideFarGround(key, true);
   instDirty = true;
   for (const fn of listeners.built) fn(t, rec);
 }
@@ -486,7 +448,7 @@ function buildOne(px, pz, deadline = Infinity, want = wantData(px, pz, Rw)) {
     return true;
   }
   // full tiles left behind go back to their far LOD (hysteresis: 90 m), so a drive doesn't pile up draw calls
-  const lim = (RDw + 90) ** 2;
+  const lim = ((mot.high ? 0 : RD) + 90) ** 2;
   for (const [key, rec] of built) { const d2 = dist2(rec.t.tx, rec.t.tz, px, pz); if (!rec.lite && d2 > lim && reach2(rec.t.tx, rec.t.tz, px, pz) < Rw * Rw) { startJob(key, rec.t, true, deadline); return true; } }
   return false;
 }
@@ -495,19 +457,13 @@ function unloadFar(px, pz) {
   for (const [key, rec] of built) {
     if (reach2(rec.t.tx, rec.t.tz, px, pz) < lim) continue;
     dropRec(key, rec);
-    built.delete(key); hideFar(key, false); instDirty = true;
+    built.delete(key); hideFar(key, false); hideFarGround(key, false); instDirty = true;
   }
   // forget tile data far away (keeps memory small on Chromebooks)
-  if (tiles.size > (mot.high ? 420 : 260)) {
+  if (tiles.size > (mot.quick ? 420 : 260)) {
     const far = (Rw + 900) ** 2;
     for (const [key, t] of tiles) if (!built.has(key) && dist2(t.tx, t.tz, px, pz) > far) { removeBoxes(key); tiles.delete(key); }
   }
-}
-// How far from the player everything is detailed (the far terrain is hidden inside this).
-function solidRadius(want) {
-  let r = Rw;
-  for (const w of want) if (w.d2 < Rw * Rw && D.tileSet.has(w.key) && !built.has(w.key)) { r = Math.min(r, Math.sqrt(w.d2) - TILE * 0.72); }
-  return Math.max(0, r - 30);
 }
 const frameBudget = 4; let nameT = 0;
 const recAt = (x, z) => { const r = built.get(tileKey(Math.floor(x / TILE), Math.floor(z / TILE))); return r?.group && r.foot ? r : null; };
@@ -515,7 +471,7 @@ export const drawRiverMirror = (r, camera) => drawMirror(r, scene, camera, water
 export const streamStats = { ms: 0, built: 0 }; // last frame's streaming time (admin netinfo, tools/fly-sim.mjs)
 export function updateStream(px, pz, dt) {
   const t0 = performance.now();
-  applyMotion();
+  applyMotion(dt);
   pumpFetch(px, pz);
   const end = performance.now() + frameBudget, want = wantData(px, pz, Rw);
   while (performance.now() < end) if (!buildOne(px, pz, end, want)) break;
@@ -528,9 +484,9 @@ export function updateStream(px, pz, dt) {
   instT -= dt;
   // small props only draw near the player: re-pick them after a walk or drive of 40 m
   if (!instDirty && (px - instAt.x) ** 2 + (pz - instAt.z) ** 2 > Math.min(1600, Math.max(144, NEAR_PROP * NEAR_PROP * 0.25))) instDirty = true;
-  if (instDirty && instT <= 0) { instDirty = false; instT = mot.high ? 1.5 : 0.4; instAt.x = px; instAt.z = pz; rebuildInstances(); } // (up high: trees only, and seldom)
+  if (instDirty && instT <= 0) { instDirty = false; instT = mot.high ? 1.5 : mot.quick ? 1 : 0.4; instAt.x = px; instAt.z = pz; rebuildInstances(); } // (up high: trees only, and seldom)
   updatePlants(px, pz, recAt, scene); updateWater(px, pz, dt, Math.max(0, GUST.value - 1));
-  CY.cyOrg.value.set(Math.round(px / 400) * 400, Math.round(pz / 400) * 400); discard.center.value.set(px, pz); discard.radius.value = solidRadius(want);
+  CY.cyOrg.value.set(Math.round(px / 400) * 400, Math.round(pz / 400) * 400);
   streamStats.ms = performance.now() - t0; streamStats.built = built.size;
 }
 // Download (but don't build) the tiles around a point, e.g. where you'll spawn, while the menu is up.
@@ -552,7 +508,7 @@ export async function preload(px, pz, rad, onProgress) {
   }
   R = saveR; applyMotion();
   instAt.x = px; instAt.z = pz; rebuildInstances(); instDirty = false; flushNames();
-  CY.cyOrg.value.set(Math.round(px / 400) * 400, Math.round(pz / 400) * 400); discard.center.value.set(px, pz); discard.radius.value = solidRadius(wantData(px, pz, Rw));
+  CY.cyOrg.value.set(Math.round(px / 400) * 400, Math.round(pz / 400) * 400);
 }
 // breakables.js: a prop's look for its debris, and a redraw once it's broken or respawned
 export const propLook = (name) => ({ geo: propGeometry(name), mat: propGeometry(name) ? matOf(name, propGeometry(name)) : PROP_MAT });
@@ -572,4 +528,3 @@ export function doorNear(x, z, r) {
   }
   return best;
 }
-export { farMats };

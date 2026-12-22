@@ -32,6 +32,7 @@ import { precipMeshes } from '../precip.js';
 import { puffMesh, setPuffQuality } from '../puffs.js';
 import { bridgeLightMesh } from '../bridgelights.js';
 import { treeWarm } from '../city/trees.js';
+import { warmMats as itemMats } from '../people/item.js';
 import { warmMats as arsenalMats } from '../arsenal.js';
 import { warmMats as airportMats, warmObjects as airportObjects, setQuality as airportQuality } from '../airport/index.js';
 import { warmMats as bankMats } from '../heistbank.js';
@@ -223,9 +224,7 @@ export function applyQuality(q) {
   setCompassRate(q === 'low' ? 66 : 0);
   scene.userData.sky.material.uniforms.clouds.value = q === 'low' ? 0 : 1;
   // view distance + how much of the city is built in full detail
-  camera.far = q === 'low' ? 900 : q === 'medium' ? 1500 : ultra ? 3200 : 2200; camera.updateProjectionMatrix();
-  scene.userData.sky.scale.setScalar(camera.far * 0.9);
-  fogView.near = camera.far * 0.2; fogView.far = camera.far * 0.88;
+  viewFar = q === 'low' ? 900 : q === 'medium' ? 1500 : ultra ? 3200 : 2200; liftView(liftH + 60, true);
   W.setDetailRadius(q === 'low' ? 260 : q === 'medium' ? 400 : ultra ? 640 : 520);
   W.setPropQuality(q); setBreakQuality(hq); setGunDetail(q, camera);
   resize();
@@ -279,6 +278,14 @@ export function watchFps(dt, cpu) {
   if (q && q !== activeQuality) { applyQuality(q); fpsWarm = 0; resetAutoWatch(); }
 }
 
+// The higher you are the further you see: from a jet at 4,000 ft the ground used to be past the far plane (just haze under
+// you on Low). What's out there is cheap: the ground patches (city/farground.js) and the far blocks.
+let viewFar = 1500, liftH = 0;
+export function liftView(h, now = false) {
+  liftH = Math.max(0, h - 60); const far = Math.min(Math.max(viewFar, 5200), viewFar + liftH * 2.6);
+  if (!now && Math.abs(far - camera.far) < camera.far * 0.015) return;
+  camera.far = far; camera.updateProjectionMatrix(); scene.userData.sky.scale.setScalar(far * 0.9); fogView.near = far * 0.2; fogView.far = far * 0.88;
+}
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight);
   bloom.resolution.set(innerWidth / 2, innerHeight / 2);
@@ -313,7 +320,7 @@ export function prewarmShaders() {
   geo4.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4).fill(1), 4));
   // (also the built-on-demand places: the walk-in shops and the casino, the bank's front, hall and vault, the casino's
   // back of house and the Arsenal base: each compiled its materials as you first walked up to it)
-  const built = [...warmSurf(), ...warmDoorway(), ...warmPartMats(), ...interior.warmMats(), ...rhythmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : [...act.warmMats(), ...airportMats()])];
+  const built = [...warmSurf(), ...warmDoorway(), ...warmPartMats(), ...interior.warmMats(), ...rhythmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...itemMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : [...act.warmMats(), ...airportMats()])];
   // castShadow: the shadow pass's own depth programs (one per side, alpha test, skinning, instancing) come from it too
   const seen = new Set();
   for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats), ...built]) {

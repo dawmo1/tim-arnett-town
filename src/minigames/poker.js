@@ -92,7 +92,7 @@ export default function make(ctx) {
     if (mine < 0) {
       const have = Math.floor(eco.chips), top = Math.min(conf.max, have), key = 'buy' + top;
       if (ctl.dataset.m === key) return; // (only rebuilt when your chips change: dragging the slider stays smooth)
-      ctl.dataset.m = key;
+      ctl.dataset.m = key; ctx.act('peek');
       if (have < conf.min) {
         ctl.innerHTML = `<span class="pk-wait">You need at least ${money(conf.min)} in chips to sit here (you have ${money(have)}). Buy chips at the cashier cage.</span>`;
         return;
@@ -127,7 +127,7 @@ export default function make(ctx) {
   function showRaise(own) { const v = ctl.querySelector('.pk-rv'), r = ctl.querySelector('.pk-raise input'); if (v) v.textContent = money(raiseTo) + (raiseTo === lim[1] ? ' · All in' : ''); if (r && !own) r.value = raiseTo; }
   function go(k) {
     const h = P.hand(), T = P.state(); if (!h || !T || h.tn !== T.seat || h.ph === 'end') return;
-    P.act(k, k === 'r' ? raiseTo : 0); sfx.chip(); ctl.dataset.m = ''; ctl.innerHTML = '<span class="pk-wait">...</span>';
+    P.act(k, k === 'r' ? raiseTo : 0); sfx.chip(); ctx.act(k === 'f' ? 'fold' : k === 'r' || h.cb > (h.r?.[T.seat] || 0) ? 'bet' : 'tap'); ctl.dataset.m = ''; ctl.innerHTML = '<span class="pk-wait">...</span>';
   }
   async function sitAt(i) {
     if (sitting) return;

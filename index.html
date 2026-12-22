@@ -50,6 +50,7 @@
   <link rel="modulepreload" href="src/regions/balmys-plants.js">
   <link rel="modulepreload" href="src/regions/index.js">
   <link rel="modulepreload" href="src/city/repaint.js">
+  <link rel="modulepreload" href="src/story/mode.js">
   <link rel="modulepreload" href="src/grade.js">
   <link rel="modulepreload" href="vendor/addons/postprocessing/OutputPass.js">
   <link rel="modulepreload" href="vendor/addons/postprocessing/Pass.js">
@@ -66,15 +67,18 @@
   <link rel="modulepreload" href="src/city/shopdoors.js">
   <link rel="modulepreload" href="src/city/crewspots.js">
   <link rel="modulepreload" href="src/city/tile.js">
+  <link rel="modulepreload" href="src/city/porch.js">
+  <link rel="modulepreload" href="src/city/geom.js">
   <link rel="modulepreload" href="src/city/mats.js">
+  <link rel="modulepreload" href="src/city/farground.js">
   <link rel="modulepreload" href="src/city/water.js">
   <link rel="modulepreload" href="src/shadowcache.js">
   <link rel="modulepreload" href="src/city/names.js">
   <link rel="modulepreload" href="src/city/ground.js">
-  <link rel="modulepreload" href="src/city/geom.js">
   <link rel="modulepreload" href="src/city/facade.js">
   <link rel="modulepreload" href="src/city/areas.js">
   <link rel="modulepreload" href="src/city/detail.js">
+  <link rel="modulepreload" href="src/city/roadside.js">
   <link rel="modulepreload" href="src/partmat.js">
   <link rel="modulepreload" href="src/matlib-table.js">
   <link rel="modulepreload" href="src/matlib.js">
@@ -98,6 +102,7 @@
   <link rel="modulepreload" href="src/people/pose.js">
   <link rel="modulepreload" href="src/people/play.js">
   <link rel="modulepreload" href="src/people/ik.js">
+  <link rel="modulepreload" href="src/people/item.js">
   <link rel="modulepreload" href="src/carspace.js">
   <link rel="modulepreload" href="src/vehicles.js">
   <link rel="modulepreload" href="src/fx.js">
@@ -111,7 +116,6 @@
   <link rel="modulepreload" href="src/carmodel.js">
   <link rel="modulepreload" href="src/carfiles.js">
   <link rel="modulepreload" href="src/planes.js">
-  <link rel="modulepreload" href="src/story/mode.js">
   <link rel="modulepreload" href="src/airport/planes3d.js">
   <link rel="modulepreload" href="src/airport/tug.js">
   <link rel="modulepreload" href="src/ebikemodel.js">
@@ -124,6 +128,7 @@
   <link rel="modulepreload" href="src/street.js">
   <link rel="modulepreload" href="src/vehfx.js">
   <link rel="modulepreload" href="src/ebike.js">
+  <link rel="modulepreload" href="src/people/ride.js">
   <link rel="modulepreload" href="src/economy.js">
   <link rel="modulepreload" href="src/entrydoors.js">
   <link rel="modulepreload" href="src/activities/salon.js">
@@ -179,13 +184,17 @@
   <link rel="modulepreload" href="src/modelfloors.js">
   <link rel="modulepreload" href="src/bridgelights.js">
   <link rel="modulepreload" href="src/soundscape.js">
+  <link rel="modulepreload" href="src/board.js">
   <link rel="modulepreload" href="src/venues.js">
   <link rel="modulepreload" href="src/minigames/index.js">
+  <link rel="modulepreload" href="src/playact.js">
   <link rel="modulepreload" href="src/drunk.js">
   <link rel="modulepreload" href="vendor/addons/postprocessing/ShaderPass.js">
   <link rel="modulepreload" href="src/net.js">
   <link rel="modulepreload" href="src/firebase-config.js">
   <link rel="modulepreload" href="src/chatfilter.js">
+  <link rel="modulepreload" href="src/drinks.js">
+  <link rel="modulepreload" href="src/anim.js">
   <link rel="modulepreload" href="src/events.js">
   <link rel="modulepreload" href="src/events/kit.js">
   <link rel="modulepreload" href="src/events/gps.js">
@@ -258,7 +267,6 @@
   <link rel="modulepreload" href="src/occupants.js">
   <link rel="modulepreload" href="src/people/ledge.js">
   <link rel="modulepreload" href="src/people/brawl.js">
-  <link rel="modulepreload" href="src/anim.js">
   <link rel="modulepreload" href="src/unstick.js">
   <link rel="modulepreload" href="src/swim.js">
   <link rel="modulepreload" href="src/parachute.js">
@@ -270,6 +278,8 @@
   <link rel="modulepreload" href="src/airport/service.js">
   <link rel="modulepreload" href="src/airport/audio.js">
   <link rel="modulepreload" href="src/airport/tickets.js">
+  <link rel="modulepreload" href="src/airport/overflights.js">
+  <link rel="modulepreload" href="src/airport/dvn.js">
   <link rel="modulepreload" href="src/storms.js">
   <link rel="modulepreload" href="src/holidays.js">
   <link rel="modulepreload" href="src/compass.js">
@@ -287,6 +297,7 @@
   <link rel="modulepreload" href="src/doorway.js">
   <link rel="modulepreload" href="src/drivepath.js">
   <link rel="modulepreload" href="src/propcut.js">
+  <link rel="modulepreload" href="src/entrance.js">
   <link rel="modulepreload" href="src/carthumbs.js">
   <link rel="modulepreload" href="src/phone.js">
   <link rel="modulepreload" href="src/weathertext.js">
@@ -798,7 +809,7 @@
     <div id="mmCredits" hidden>
       <p>The Quad Cities (Davenport, Bettendorf, Rock Island, Moline and their neighbours, Iowa and Illinois) at full size, built from OpenStreetMap and Microsoft Building Footprints (ODbL).</p>
       <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Elevation from AWS Open Data Terrain Tiles. Geneseo's roof colours sampled from USDA NAIP aerial imagery (public domain, via USGS The National Map).</p>
-      <p>Online play uses the Firebase JavaScript SDK by Google (Apache License 2.0). Models built in Blender. Fonts: Pricedown by Typodermic Fonts; Figtree by Erik Kennedy (SIL Open Font License); Permanent Marker by Font Diner (Apache License 2.0); Pacifico by Vernon Adams (SIL Open Font License); Outfit by the Outfit project authors (SIL Open Font License).</p>
+      <p>Online play uses the Firebase JavaScript SDK by Google (Apache License 2.0). Models built in Blender. Fonts: Pricedown by Typodermic Fonts; Figtree by Erik Kennedy (SIL Open Font License); Permanent Marker by Font Diner (Apache License 2.0); Pacifico by Vernon Adams (SIL Open Font License); Outfit by the Outfit project authors, Abril Fatface by TypeTogether and Lobster by Impallari Type (SIL Open Font License).</p>
       <p>Menu music: the Tim Arnett Town V main theme by Dain. Radio: Tim FM, Bayside Lo-Fi, Gator Country and QC Beats 563 play pop, lo-fi, country and hip-hop mixes made by Dain.</p>
       <p>Surfaces (all CC0): photo-scanned materials, leaves and bark from ambientCG.com.</p>
       <p>People: bodies, clothes patterns and some hair start from MakeHuman (CC0; Data Collection AB, Joel Palmius, Jonas Hauquier and the MakeHuman Community).</p>

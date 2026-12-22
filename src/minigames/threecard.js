@@ -46,12 +46,12 @@ export default function threecard(ctx) {
     R = { h: c.slice(0, 3), d: c.slice(3), lw }; phase = 'deal'; N.clear(); D.hand.innerHTML = Y.hand.innerHTML = ''; D.t.textContent = Y.t.textContent = ''; D.e.classList.remove('on'); Y.e.classList.remove('on'); show(); ctx.say('Good luck');
     R.ye = []; R.de = []; for (let i = 0; i < 3; i++) for (const s of [0, 1]) { const e = cardEl(s ? R.d[i] : R.h[i], true); (s ? D : Y).hand.append(e); (s ? R.de : R.ye).push(e); sfx.card(); await wait(190); if (ctx.closed || my !== token) return; }
     await wait(250); for (const e of R.ye) { flip(e); await wait(200); if (ctx.closed) return; }
-    const k = kind3(rank3(R.h)); Y.t.textContent = k ? KIND3[k] : `${R.h.reduce((x, y) => (y.v > x.v ? y : x)).r} high`; phase = 'play'; show(); ctx.say(`${k ? `<b>${KIND3[k]}!</b> ` : ''}Play for another ${money(a)}, or fold?`, k ? 'good' : '');
+    const k = kind3(rank3(R.h)); Y.t.textContent = k ? KIND3[k] : `${R.h.reduce((x, y) => (y.v > x.v ? y : x)).r} high`; phase = 'play'; ctx.act('peek'); show(); ctx.say(`${k ? `<b>${KIND3[k]}!</b> ` : ''}Play for another ${money(a)}, or fold?`, k ? 'good' : '');
   }
   async function decide(play) {
     if (phase !== 'play' || ctx.closed) return;
     if (play) { if (!ctx.charge(bets.ante)) return; bets.play = bets.ante; sfx.chip(); F.move('me', 'play', bets.play, { dur: 0.25 }); }
-    phase = 'deal'; R.play = play; const my = token; N.clear(); show(); if (!play) ctx.say('Folded'); await wait(play ? 450 : 200); if (ctx.closed || my !== token) return;
+    if (!play) ctx.act('fold'); phase = 'deal'; R.play = play; const my = token; N.clear(); show(); if (!play) ctx.say('Folded'); await wait(play ? 450 : 200); if (ctx.closed || my !== token) return;
     for (const e of R.de) { flip(e); await wait(260); if (ctx.closed || my !== token) return; }
     await wait(250); if (!ctx.closed && my === token) finish();
   }

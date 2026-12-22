@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { initPeople, buildPerson, propMesh, setExpression, faceLife, T } from './people/rig.js';
 import { initPose, animate, snapPose } from './people/pose.js';
-import { handIK } from './people/ik.js';
+import { handIK, reach as ikReach } from './people/ik.js';
+import { itemState, itemPose } from './people/item.js';
 import { randomLook as rl, roleLook, normLook, isFemale, BODIES } from './people/looks.js';
 import { loadLate, gltf, geometryOf } from './assets.js';
 import { dressParts, gunMat } from './partmat.js';
@@ -156,6 +157,7 @@ function heldMesh(name, ch) {
 // other modules' own props (holidays.js: Halloween costumes): registerProp(name, [bone, pos, rot], make)
 const PROP_MAKERS = {};
 export function registerProp(name, at, make) { PROP_AT[name] = at; PROP_MAKERS[name] = make; }
+registerProp('itemAt', ['handL', [0, -0.09, 0.03], [0, 0, 0]], () => new THREE.Object3D()); // where something to eat or drink is held (people/item.js)
 export function setProp(ch, name, on = true) {
   if (!ch.bones) return null;
   let o = ch.props[name];
@@ -174,18 +176,20 @@ export function setProp(ch, name, on = true) {
 export function disposeCharacter(c) { c.mat?.dispose(); c.mesh?.skeleton?.dispose(); c.free?.(); c.free = null; }
 
 export function placeCharacter(c, x, y, z, h) {
-  if (c.rag) return;
+  if (c.rag) { if (c.itemM) { c.itemM.visible = false; c.item = null; } return; }
   c.g.position.set(x, y, z);
   c.g.rotation.set(0, h, 0);
 }
 export function animateCharacter(c, dt, st) {
   if (c.rag) return;
+  if (c.item || c.itemM) st = itemState(c, st, dt);
   // st.wmodel names the model; older callers just say weapon: 'gun' | 'bat'
   holdWeapon(c, st.wmodel !== undefined ? st.wmodel : st.weapon === 'gun' ? 'pistol' : st.weapon === 'bat' ? 'bat' : null);
   c.animSpeed = st.speed || 0;
   setExpression(c, !!(st.cower || st.handsUp || st.beg || st.scared || st.flee || st.reel || st.holdFace || st.daze || st.panic));
   animate(c, dt, st); faceLife(c, dt, st);
   if (st.ik || st.act || st.holdFace || st.melee) handIK(c, st); // hands onto what they touch (people/ik.js)
+  if (c.item || c.itemM) itemPose(c, st, dt, ikReach, setProp);
   supportHand(c, dt, !!(c.held && !LONG.has(c.heldName) && st.aim && st.weapon === 'gun' && !(st.reload > 0) && !st.drive && !st.sit && !st.swim && !st.act && !st.coverPose && !st.melee && !st.dead));
   if (!c.held || !LONG.has(c.heldName)) { c.gunAt = null; return; }
   c.g.updateMatrixWorld(true);

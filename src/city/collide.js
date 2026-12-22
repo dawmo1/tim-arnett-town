@@ -87,6 +87,17 @@ export function solidTopAt(x, z, y = Infinity, step = 0.5) {
   return top;
 }
 
+// The highest porch deck or step (city/porch.js) at (x, z) at most `step` over y, or -Infinity.
+export function deckAt(x, z, y, step) {
+  let top = -Infinity;
+  for (const b of boxesNear(x, z, 0.01, near)) {
+    if (!b.deck) continue; const t = b.y0 + b.h; if (t > y + step || t <= top) continue;
+    const dx = x - b.cx, dz = z - b.cz;
+    if (Math.abs(dx * b.ux + dz * b.uz) <= b.hu + 0.02 && Math.abs(dx * b.vx + dz * b.vz) <= b.hv + 0.02) top = t;
+  }
+  return top;
+}
+
 // Distance along a ray to the first wall (walks the grid cells the ray crosses, nearest first).
 let rayId = 0;
 export const rayHit = { box: null };

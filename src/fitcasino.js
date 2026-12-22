@@ -33,6 +33,8 @@ export function chair(F, x, z, ry, col = 0x7a1420, h = 0.6) {
   return F.at(x, z, ry, () => { F.lathe([[0.22, 0], [0.22, 0.018], [0.05, 0.04], [0.03, 0.08], [0.03, h - 0.04]], 0, 0, 0, 'steel', GOLD, 14).cyl(0, h, 0, 0.23, 0.1, 'leather', col, { seg: 18, r2: 0.21 });
     F.geo(new THREE.CylinderGeometry(0.235, 0.225, 0.32, 10, 1, false, PI * 0.68, PI * 0.64), 0, h + 0.21, 0.02, 'leather', col).geo(new THREE.TorusGeometry(0.235, 0.02, 5, 10, PI * 0.64).rotateZ(-PI * 0.82), 0, h + 0.375, 0.02, 'steel', GOLD, { rx: PI / 2 }); });
 }
+// three of them round a half-moon table (playact.js knows the places)
+export function tableChairs(F, sx = 1, col = 0x7a1420) { for (const t of [-0.9, 0, 0.9]) chair(F, Math.sin(t) * 2.05 * sx, -Math.cos(t) * 2.05, -t, col); }
 // blackjack: a half round table, the players on -z round the curve, the dealer on +z
 export function blackjack(F, rnd) {
   const H = (r0, r1, h, rx = 1) => new THREE.CylinderGeometry(r0, r1, h, 32, 1, false, PI / 2, PI).scale(1, 1, rx);

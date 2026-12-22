@@ -1,6 +1,7 @@
 // Builds the meshes and collision walls for one 200 m tile of the Quad Cities.
 // Every building and street is first classed by src/city/areas.js (town core, old neighbourhood, newer suburb,
 // commercial strip, industrial, farmland) from real data, and drawn with that archetype's look the same way everywhere.
+import { porch as buildPorch } from './porch.js';
 import * as THREE from 'three';
 import { TILE, C, G, D, tiles, tileKey, terrainHeight, railY, district, pointOnEdge, nearestEdge, closestOnEdge, noPierAt } from './data.js';
 import { makeBox } from './collide.js';
@@ -21,7 +22,7 @@ import { streetSigns, powerLines, parkingDetail, crops, dataPoints, dataLines, p
 // ---------- ground: what each map class is made of (ground.js TERR weights) and its tint ----------
 const TI = Object.fromEntries(TERR.map((k, i) => [k, i]));
 const mix8 = (o) => { const w = new Float32Array(11); for (const k in o) if (k !== 'c') w[TI[k]] = o[k]; const c = o.c || [1, 1, 1]; w.set(c, 8); return w; };
-const LAWN = mix8({ grass: 1 }), GROUND = [];
+const LAWN = mix8({ grass: 1 }); export const GROUND = []; // (tools/far-ground.mjs bakes the far ground from these too)
 const MADE = { lawn: { grass: 1 }, water: { rock: 0.55, dirt: 0.45 }, park: { grass: 1, c: [0.94, 1.04, 0.92] }, wood: { leaves: 0.62, grass: 0.38, c: [0.86, 0.92, 0.84] }, parking: { asphaltOld: 1 }, paved: { walk: 1 }, industrial: { gravel: 0.72, asphaltOld: 0.28 }, cemetery: { grass: 1, c: [0.97, 1, 0.92] },
   sand: { gravel: 0.3, dirt: 0.7, c: [1.7, 1.75, 1.6] }, road: { asphaltOld: 1 }, walk: { walk: 1 }, building: { gravel: 0.6, walk: 0.4 }, pitch: { grass: 1, c: [0.88, 1.08, 0.86] }, offmap: { grass: 0.6, meadow: 0.4 },
   farm: { meadow: 0.55, dirt: 0.45 }, meadow: { meadow: 0.75, grass: 0.25 }, orchard: { grass: 1, c: [0.9, 0.98, 0.85] }, golf: { grass: 1, c: [0.86, 1.13, 0.84] }, rail: { gravel: 1, c: [0.82, 0.8, 0.78] }, wetland: { meadow: 0.6, dirt: 0.4, c: [0.75, 0.85, 0.7] }, creek: { dirt: 0.5, rock: 0.5 }, pond: { dirt: 0.8, rock: 0.2 },
@@ -56,6 +57,7 @@ function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights
     } else G0 = GROUND[k] || LAWN;
     return (made[id] = G0);
   };
+  const rim = [[], [], [], []]; // (its four edges, for the skirt)
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     if (i === 0 && j % 12 === 11) yield;
     const x = t.ox + i * step, z = t.oz + j * step, y = hgt[j * S + i];
@@ -72,9 +74,12 @@ function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights
     }
     if (nl > 4.6) { const f = Math.min(0.8, (nl - 4.6) * 0.7) * (w[0] + w[1]); w[0] *= 1 - f; w[1] *= 1 - f; w[2] += f * 0.5; w[3] += f * 0.5; } // steep: bare earth and leaves
     const k = (0.95 + hash(x * 0.37 + z * 1.13) * 0.1) / 4;
-    B.v(x, y, z, -hx / nl, 4 / nl, -hz / nl, r * k, g * k, b * k, 0, 0, w);
+    const top = B.v(x, y, z, -hx / nl, 4 / nl, -hz / nl, r * k, g * k, b * k, 0, 0, w);
+    if (i === 0 || j === 0 || i === S - 1 || j === S - 1) { const low = [top, x, y - 9, z, -hx / nl, 4 / nl, -hz / nl, r * k, g * k, b * k, w]; if (j === 0) rim[0].unshift(low); if (i === 0) rim[1].push(low); if (j === S - 1) rim[2].push(low); if (i === S - 1) rim[3].unshift(low); }
   }
   for (let j = 0; j < S - 1; j++) for (let i = 0; i < S - 1; i++) { const a = j * S + i; B.quad(a, a + S, a + S + 1, a + 1); }
+  // a skirt of earth hangs down round the tile: next to ground that isn't built yet (farground.js) a step shows earth, not a slit
+  for (const e of rim) { let was = -1; e.forEach(([top, x, y, z, nx, ny, nz, r, g, b, w], n) => { const v = B.v(x, y, z, nx, ny, nz, r, g, b, 0, 0, w); if (n) B.quad(e[n - 1][0], was, v, top); was = v; }); }
 }
 
 // ---------- roads ----------
@@ -265,9 +270,23 @@ function bridgeSlab(B, e, d, k, fa, fb, span, oL, oR, t, solid, runs) {
   }
 }
 const PAD = lin(0xa8523c), UP = 0.065; // how far a kerb stands up (feet and wheels ride 0.08 over the ground: data.js GROUND_LIFT)
+// how many pieces a stretch of street is cut into, lengthwise and across, so it lies on the ground: one flat quad 10 m wide
+// let a hillside come up through it
+function bends(e, d, k, fa, fb, hw) {
+  if (e.bridge) return FLAT1;
+  const y = (f, o) => { const xa = d.x[k] + d.nx[k] * o * d.sc[k], za = d.z[k] + d.nz[k] * o * d.sc[k], xb = d.x[k + 1] + d.nx[k + 1] * o * d.sc[k + 1], zb = d.z[k + 1] + d.nz[k + 1] * o * d.sc[k + 1]; return terrainHeight(xa + (xb - xa) * f, za + (zb - za) * f); };
+  const fm = (fa + fb) / 2; let along = 0, across = 0; // (across: the same all along the street, so no seams open between its pieces)
+  const g = [fa, fm, fb].map((f) => [-hw, -hw / 2, 0, hw / 2, hw].map((o) => y(f, o)));
+  for (let i = 0; i < 5; i++) along = Math.max(along, Math.abs(g[1][i] - (g[0][i] + g[2][i]) / 2));
+  for (const r of g) across = Math.max(across, Math.abs(r[2] - (r[0] + r[4]) / 2), Math.abs(r[1] - (r[0] + r[2]) / 2), Math.abs(r[3] - (r[2] + r[4]) / 2), Math.abs(r[1] - (r[0] * 3 + r[4]) / 4), Math.abs(r[3] - (r[0] + r[4] * 3) / 4));
+  return { nl: along > 0.12 ? 4 : along > 0.05 ? 3 : along > 0.015 ? 2 : 1, nw: across > 0.015 ? Math.max(2, Math.ceil((hw * 2) / (across > 0.08 ? 1.6 : 2.6))) : 1 };
+}
+const FLAT1 = { nl: 1, nw: 1 };
 // does another road's surface run over this road's sidewalk here (dual carriageways, sharp merges)?
+// (0 = no, 1 = close by or partly, 2 = the whole walk lies under it: not drawn at all)
 function crossed(e, side, x, z, nx, nz, hw) {
-  const q = nearestEdge(x + nx * (hw + 1.3), z + nz * (hw + 1.3), 16, (o) => o !== e && !(o.flags & 1)); return !!q && q.d < (q.e.width || 7) / 2 + 1.5;
+  const q = nearestEdge(x + nx * (hw + 1.3), z + nz * (hw + 1.3), 16, (o) => o !== e && !(o.flags & 1)); if (!q) return 0;
+  const w = (q.e.width || 7) / 2; return q.d < w - 1.6 && !q.e.bridge && RANKC[q.e.cls] >= 0 ? 2 : q.d < w + 1.5 ? 1 : 0;
 }
 function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, deckB = null, pierSolid = null, lotB = null) { // lite: no paint (far LOD)
   const WHITE = lin(0xeeeeea), YELLOW = lin(0xe8b923), CURB = lin(0xaaa598), WALKC = lin(0xb3ada1), BRICKW = lin(0x94604e), GRASS = [0.98, 0.98, 0.95];
@@ -275,11 +294,17 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
   const deckY = (e, s, x, z) => (e.bridge ? pointOnEdge(e, s).y : terrainHeight(x, z));
   const flat = (B, ax, az, bx, bz, w, y0, y1, c) => { // a flat strip (markings) from a to b, w wide
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, px = (-dz / l) * w / 2, pz = (dx / l) * w / 2;
+    if (typeof y0 === 'function') { // on the ground: every corner at the height it's over (paint at the crown's height stood up out of a street that slopes sideways), cut in two where the ground bends under it
+      if (l > 1.6) { const mx = (ax + bx) / 2, mz = (az + bz) / 2; if (Math.abs(y0(mx, mz) - (y0(ax, az) + y0(bx, bz)) / 2) > 0.012) { flat(B, ax, az, mx, mz, w, y0, y0, c); flat(B, mx, mz, bx, bz, w, y0, y0, c); return; } }
+      const v = (x, z) => B.v(x, y0(x, z), z, 0, 1, 0, ...c, 0, 0), i0 = v(ax + px, az + pz), i1 = v(ax - px, az - pz), i2 = v(bx - px, bz - pz), i3 = v(bx + px, bz + pz);
+      B.quad(i0, i3, i2, i1); return;
+    }
     const i0 = B.v(ax + px, y0, az + pz, 0, 1, 0, ...c, 0, 0), i1 = B.v(ax - px, y0, az - pz, 0, 1, 0, ...c, 0, 0);
     const i2 = B.v(bx - px, y1, bz - pz, 0, 1, 0, ...c, 0, 0), i3 = B.v(bx + px, y1, bz + pz, 0, 1, 0, ...c, 0, 0);
     B.quad(i0, i3, i2, i1);
   };
-  const triFlat = (B, a, b, c, y, col) => { const i0 = B.v(a[0], y, a[1], 0, 1, 0, ...col, 0, 0), i1 = B.v(b[0], y, b[1], 0, 1, 0, ...col, 0, 0), i2 = B.v(c[0], y, c[1], 0, 1, 0, ...col, 0, 0); const cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (cr < 0) B.i.push(i0, i1, i2); else B.i.push(i0, i2, i1); };
+  const triFlat = (B, a, b, c, y, col) => { const v = (p) => B.v(p[0], typeof y === 'function' ? y(p[0], p[1]) : y, p[1], 0, 1, 0, ...col, 0, 0), i0 = v(a), i1 = v(b), i2 = v(c); const cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (cr < 0) B.i.push(i0, i1, i2); else B.i.push(i0, i2, i1); };
+  const onRoad = (x, z) => terrainHeight(x, z) + 0.085; // paint on a street that isn't a bridge
   // a painted lane arrow at (x, z) pointing along (dx, dz): 'left' / 'right' bend, else straight
   const arrow = (x, z, dx, dz, kind, y) => {
     const rx = -dz, rz = dx; // right of travel
@@ -303,9 +328,9 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
     // (each side, + = the right of a->b; never less than the old width / 2 + 0.6)
     if (e.bridge && e.deckR === undefined) { e.deckL = Math.max(hw + 0.6, hw + (L.sw.includes(-1) ? lay.at(-1)[1] : 0) + 0.25); e.deckR = Math.max(hw + 0.6, hw + (L.sw.includes(1) ? lay.at(-1)[1] : 0) + 0.25); }
     for (let k = 0; k < d.m - 1; k++) {
-      const sa = Math.max(lo, d.s[k]), sb = Math.min(hi, d.s[k + 1]); if (sb - sa < 0.01) continue;
-      const span = d.s[k + 1] - d.s[k] || 1, fa = (sa - d.s[k]) / span, fb = (sb - d.s[k]) / span;
-      const mx = d.x[k] + (d.x[k + 1] - d.x[k]) * (fa + fb) / 2, mz = d.z[k] + (d.z[k + 1] - d.z[k]) * (fa + fb) / 2;
+      const SA = Math.max(lo, d.s[k]), SB = Math.min(hi, d.s[k + 1]); if (SB - SA < 0.01) continue;
+      const span = d.s[k + 1] - d.s[k] || 1, FA = (SA - d.s[k]) / span, FB = (SB - d.s[k]) / span;
+      const mx = d.x[k] + (d.x[k + 1] - d.x[k]) * (FA + FB) / 2, mz = d.z[k] + (d.z[k + 1] - d.z[k]) * (FA + FB) / 2;
       if (!inTile(t, mx, mz)) continue;
       // one end of a quad: offsets o0, o1 across the road at fraction f of dense segment k, lifted l0, l1 over the ground
       const row = (B, f, o0, o1, l0, l1, c, at, nn = null) => {
@@ -316,12 +341,20 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
         };
         return [put(o0, l0), put(o1, l1)];
       };
-      const RS = (e.rs ||= roadStrip(e, L)), [a0, a1] = row(RB, fa, -hw, hw, 0.06, 0.06, rcol, RS), [b0, b1] = row(RB, fb, -hw, hw, 0.06, 0.06, rcol, RS);
-      RB.quad(a0, a1, b1, b0);
+      const RS = (e.rs ||= roadStrip(e, L)), nl = lite ? 1 : bends(e, d, k, FA, FB, hw).nl, nw = lite ? 1 : (e.nw ||= Array.from({ length: d.m - 1 }, (_, i) => bends(e, d, i, 0, 1, hw).nw).reduce((a, b) => Math.max(a, b), 1)), DF = (FB - FA) / nl;
+      for (let u = 0; u < nl; u++) {
+      const fa = FA + DF * u, fb = u === nl - 1 ? FB : fa + DF, sa = d.s[k] + span * fa, sb = d.s[k] + span * fb, WS = (hw * 2) / nw;
+      for (let c = 0; c < nw; c++) { const o0 = -hw + WS * c, [a0, a1] = row(RB, fa, o0, o0 + WS, 0.06, 0.06, rcol, RS), [b0, b1] = row(RB, fb, o0, o0 + WS, 0.06, 0.06, rcol, RS); RB.quad(a0, a1, b1, b0); }
+      // its end runs on a little way under the junction: the two only met edge to edge, and the pale walk below blinked through the seam as a broken white line
+      for (const [end, f, g] of [[u === 0 && cutA && SA === lo, fa, -0.6], [u === nl - 1 && cutB && SB === hi, fb, 0.6]]) if (end) for (let c = 0; c < nw; c++) {
+        const o0 = -hw + WS * c, p = row(RB, f, o0, o0 + WS, 0.06, 0.06, rcol, RS), q = row(RB, f + g / span, o0, o0 + WS, 0.045, 0.045, rcol, RS); if (g < 0) RB.quad(q[0], q[1], p[1], p[0]); else RB.quad(p[0], p[1], q[1], q[0]);
+      }
       for (const side of L.sw) {
         // the kerb stone stands up out of the gutter and the walk behind it is level with its top; both come down to the
         // road at a corner, and stay flat where another road's surface runs over them
-        const up = lite ? 0 : UP * (e.bridge || !crossed(e, side, mx, mz, d.nx[k] * side, d.nz[k] * side, hw) ? 1 : 0), ua = up * Math.min(1, (sa - lo) / 1.4), ub = up * Math.min(1, (hi - sb) / 1.4);
+        const free = (f) => { const i = f < 0.5 ? k : k + 1; const X = e.bridge ? 0 : crossed(e, side, d.x[k] + (d.x[k + 1] - d.x[k]) * f, d.z[k] + (d.z[k + 1] - d.z[k]) * f, d.nx[i] * side, d.nz[i] * side, hw); if (X < 2) over = 0; return X ? 0 : UP; };
+        let over = 1; const xa = free(fa), xb = free(fb); if (over) continue;
+        const ua = lite ? 0 : xa * Math.min(1, (sa - lo) / 1.4), ub = lite ? 0 : xb * Math.min(1, (hi - sb) / 1.4), up = ua > 0 || ub > 0; // (each end by itself, so it slopes down to nothing instead of stopping in a step)
         for (const [lo2, hi2, c, B, kd] of lay) {
           const o0 = side > 0 ? hw + lo2 : -hw - hi2, o1 = side > 0 ? hw + hi2 : -hw - lo2, lift = B === groundB ? 0.04 : kd === GK.kerb ? 0.045 : 0.035;
           const at = B === groundB ? null : [...strip(kd, hi2 - lo2, 1, hash(id * 1.3 + side)), side > 0 ? o0 : o1, side];
@@ -334,12 +367,13 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
         if (up) { const at = strip(GK.walk, 2.2, 1, 0), bk = lay.at(-1)[1], g0 = side * (hw + bk), g1 = side * (hw + bk + 0.3), B = walkB, c = CURB; // the walk's back edge down into the lawn
           const [i0, i1, l0, l1] = side > 0 ? [g0, g1, 1, 0] : [g1, g0, 0, 1], [c0, c1] = row(B, fa, i0, i1, -0.02 + l0 * (ua + 0.055), -0.02 + l1 * (ua + 0.055), c, at), [d0, d1] = row(B, fb, i0, i1, -0.02 + l0 * (ub + 0.055), -0.02 + l1 * (ub + 0.055), c, at); B.quad(c0, c1, d1, d0); }
       }
-      if (deckB && e.bridge) bridgeSlab(deckB, e, d, k, fa, fb, span, -hw - (L.sw.includes(-1) ? lay.at(-1)[1] : 0) - 0.25, hw + (L.sw.includes(1) ? lay.at(-1)[1] : 0) + 0.25, t, pierSolid, runs);
+      }
+      if (deckB && e.bridge) bridgeSlab(deckB, e, d, k, FA, FB, span, -hw - (L.sw.includes(-1) ? lay.at(-1)[1] : 0) - 0.25, hw + (L.sw.includes(1) ? lay.at(-1)[1] : 0) + 0.25, t, pierSolid, runs);
       // markings (skipped inside junctions and on gravel and brick)
       if (lite || L.gravel || L.brick || e.cls === 'track') continue;
       const s0 = d.s[k], s1 = d.s[k + 1];
       if (s0 < trimA + 1 || s1 > e.len - trimB - 1) continue;
-      const y0 = deckY(e, s0, d.x[k], d.z[k]) + 0.085, y1 = deckY(e, s1, d.x[k + 1], d.z[k + 1]) + 0.085;
+      const y0 = e.bridge ? Math.max(deckY(e, s0), terrainHeight(d.x[k], d.z[k])) + 0.085 : 0, y1 = e.bridge ? Math.max(deckY(e, s1), terrainHeight(d.x[k + 1], d.z[k + 1])) + 0.085 : 0;
       const at = (kk, o) => [d.x[kk] + d.nx[kk] * o, d.z[kk] + d.nz[kk] * o];
       const lanes = e.lf + e.lb, lw = e.width / Math.max(1, lanes), twoWay = e.lf > 0 && e.lb > 0;
       const c0 = (e.lb - e.lf) * lw / 2; // centre between the backward lanes (-o side) and the forward lanes
@@ -348,10 +382,10 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
         for (let a = Math.floor(s0 / gap) * gap; a < s1; a += gap) {
           const lo3 = Math.max(s0, a), hi3 = Math.min(s1, a + len); if (hi3 <= lo3) continue;
           const f0 = (lo3 - s0) / Ls, f1 = (hi3 - s0) / Ls, [ax, az] = at(k, o), [bx, bz] = at(k + 1, o);
-          flat(markB, ax + (bx - ax) * f0, az + (bz - az) * f0, ax + (bx - ax) * f1, az + (bz - az) * f1, w, y0 + (y1 - y0) * f0, y0 + (y1 - y0) * f1, col);
+          flat(markB, ax + (bx - ax) * f0, az + (bz - az) * f0, ax + (bx - ax) * f1, az + (bz - az) * f1, w, e.bridge ? y0 + (y1 - y0) * f0 : onRoad, y0 + (y1 - y0) * f1, col);
         }
       };
-      const solid = (o, col, w = 0.11) => { const [ax, az] = at(k, o), [bx, bz] = at(k + 1, o); flat(markB, ax, az, bx, bz, w, y0, y1, col); };
+      const solid = (o, col, w = 0.11) => { const [ax, az] = at(k, o), [bx, bz] = at(k + 1, o); flat(markB, ax, az, bx, bz, w, e.bridge ? y0 : onRoad, y1, col); };
       if (twoWay && big && L.median) {
         // a raised concrete median down the middle (OSM median tag)
         const [p0, p1] = row(walkB, 0, c0 - 0.7, c0 + 0.7, 0.12, 0.12, CURB, strip(GK.kerb, 1.4)), [q0, q1] = row(walkB, 1, c0 - 0.7, c0 + 0.7, 0.12, 0.12, CURB, strip(GK.kerb, 1.4)); walkB.quad(p0, p1, q1, q0);
@@ -368,7 +402,7 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
         ent.forEach((v2, i) => {
           const kind = /left/.test(v2) ? 'left' : /right/.test(v2) ? 'right' : /through/.test(v2) ? 'through' : null; if (!kind) return;
           const o = -e.width / 2 + (e.lb + i + 0.5) * lw, x = p.x + (-dz / dl) * o, z = p.z + (dx / dl) * o;
-          if (inTile(t, x, z)) arrow(x, z, dx / dl, dz / dl, kind, (e.bridge ? p.y : terrainHeight(x, z)) + 0.09);
+          if (inTile(t, x, z)) arrow(x, z, dx / dl, dz / dl, kind, e.bridge ? p.y + 0.09 : onRoad);
         });
       }
     }
@@ -378,11 +412,23 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
   const N = G.nodes;
   const zebra = (e, sA, sB, yy) => {
     const p0 = pointOnEdge(e, sA), p1 = pointOnEdge(e, sB), ux = p1.x - p0.x, uz = p1.z - p0.z, ul = Math.hypot(ux, uz) || 1, nx = -uz / ul, nz = ux / ul;
-    for (let o = -e.width / 2 + 0.5; o <= e.width / 2 - 0.4; o += 1.1) flat(markB, p0.x + nx * o, p0.z + nz * o, p1.x + nx * o, p1.z + nz * o, 0.55, yy(p0), yy(p1), WHITE);
+    for (let o = -e.width / 2 + 0.5; o <= e.width / 2 - 0.4; o += 1.1) flat(markB, p0.x + nx * o, p0.z + nz * o, p1.x + nx * o, p1.z + nz * o, 0.55, e.bridge ? yy(p0) : onRoad, yy(p1), WHITE);
   };
   // a convex polygon fanned from the node through a half-way ring, so it follows the ground on a slope
   const fan = (B, poly, x, z, yAt, lift, c, at) => {
-    const ctr = B.v(x, yAt(x, z) + lift, z, 0, 1, 0, ...c, x, z, at), mid = [], out = [];
+    let dev = 0; const yc = yAt(x, z);
+    for (let i = 0; i < poly.length; i++) { const [px, pz] = poly[i], [qx, qz] = poly[(i + 1) % poly.length], yp = yAt(px, pz); dev = Math.max(dev, Math.abs(yAt((x + px) / 2, (z + pz) / 2) - (yc + yp) / 2), Math.abs(yAt((px + qx) / 2, (pz + qz) / 2) - (yp + yAt(qx, qz)) / 2)); }
+    if (dev > 0.03 && !lite) { // bumpy ground: more rings, and the long sides cut up
+      const P = []; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2.5)); for (let u = 0; u < n; u++) P.push([p[0] + ((q[0] - p[0]) * u) / n, p[1] + ((q[1] - p[1]) * u) / n]); }
+      let R = 0; for (const p of P) R = Math.max(R, Math.hypot(p[0] - x, p[1] - z)); const nr = Math.max(2, Math.ceil(R / 2.5)), c0 = B.v(x, yc + lift, z, 0, 1, 0, ...c, x, z, at); let prev = null;
+      for (let u = 1; u <= nr; u++) {
+        const f = u / nr, ring = P.map(([px, pz]) => { const hx = x + (px - x) * f, hz = z + (pz - z) * f; return B.v(hx, yAt(hx, hz) + lift, hz, 0, 1, 0, ...c, hx, hz, at); });
+        for (let i = 0, n = ring.length; i < n; i++) { const j = (i + 1) % n; if (prev) B.quad(prev[i], prev[j], ring[j], ring[i]); else B.i.push(c0, ring[j], ring[i]); }
+        prev = ring;
+      }
+      return;
+    }
+    const ctr = B.v(x, yc + lift, z, 0, 1, 0, ...c, x, z, at), mid = [], out = [];
     for (const [px, pz] of poly) {
       const hx = (x + px) / 2, hz = (z + pz) / 2;
       mid.push(B.v(hx, yAt(hx, hz) + lift, hz, 0, 1, 0, ...c, hx, hz, at)); out.push(B.v(px, yAt(px, pz) + lift, pz, 0, 1, 0, ...c, px, pz, at));
@@ -438,7 +484,7 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
         const tx = q.x - q2.x, tz = q.z - q2.z, tl = Math.hypot(tx, tz) || 1; // incoming travel direction
         const rx = -tz / tl, rz = tx / tl; // its right-hand side
         const oFar = e.lf > 0 && e.lb > 0 ? nIn * lw : e.width / 2, oNear = e.lf > 0 && e.lb > 0 ? 0.1 : -e.width / 2;
-        flat(markB, q.x + rx * oNear, q.z + rz * oNear, q.x + rx * oFar, q.z + rz * oFar, 0.5, yy(q), yy(q), WHITE);
+        flat(markB, q.x + rx * oNear, q.z + rz * oNear, q.x + rx * oFar, q.z + rz * oFar, 0.5, e.bridge ? yy(q) : onRoad, yy(q), WHITE);
       }
     }
   }
@@ -852,27 +898,26 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       const porch = pk !== 'stoop' && best.L > 5;
       const { gar, gw, gEnd, df, dS } = HF, dx = best.x0 + ux * dS, dz = best.z0 + uz * dS;
       const door = DOORS[Math.floor(hash(seed + 33) * DOORS.length)];
-      const by = Math.max(baseYb, terrainHeight(dx + ox * 1.5, dz + oz * 1.5)); // the porch sits on the ground in front, not the lowest corner
-      const ph = porch ? 0.35 : 0.15;
-      obox(B, dx + ox * 0.03, dz + oz * 0.03, ux, uz, 0.62, 0.03, by + ph, by + ph + 2.3, TRIM, pl);
-      obox(B, dx + ox * 0.06, dz + oz * 0.06, ux, uz, 0.48, 0.03, by + ph, by + ph + 2.12, door, pl); leaf(B, best, dS, 0.96, by + ph, by + ph + 2.12, 0.095, door, 'door', K.seed);
-      doors.push({ x: dx + ox * ((porch ? 2.3 : 0.45) + 0.8), z: dz + oz * ((porch ? 2.3 : 0.45) + 0.8), r: 1.0, house: { x: dx + ox * (porch ? 1.2 : 0.5), z: dz + oz * (porch ? 1.2 : 0.5), y: by + ph, ox, oz, ux, uz } }); // the step in front of the door (city/doors.js; house: the porch, for holidays.js)
-      note({ kind: 'front', x: dx, z: dz, nx: ox, nz: oz, y: by + ph, w: 0.96, h: 2.12, col: door, dep: porch ? 2.3 : 0.85, b: seed });
-      // porch lamp beside the door
-      { const lx = dx + ux * 0.85 + ox * 0.09, lz = dz + uz * 0.85 + oz * 0.09, ly = by + ph + 1.95; glowQuad(glowB, [[lx - ux * 0.09, ly, lz - uz * 0.09], [lx + ux * 0.09, ly, lz + uz * 0.09], [lx + ux * 0.09, ly + 0.26, lz + uz * 0.09], [lx - ux * 0.09, ly + 0.26, lz - uz * 0.09]], [ox, 0, oz], FIXTURE, 0, hash(seed + 91)); }
       let pc = dS, hwP = 0, dep = 2.2;
       if (porch) {
         hwP = pk === 'small' ? 1.5 : Math.min(best.L * 0.48, pk === 'wrap' ? 6.5 : 4.6);
         pc = Math.max(hwP + 0.3, Math.min(best.L - hwP - 0.3, dS));
         if (gar) { const g0 = gEnd ? best.L - 0.6 - gw : 0.6, g1 = g0 + gw; if (pc + hwP > g0 - 0.3 && pc - hwP < g1 + 0.3) { hwP = Math.min(hwP, 1.5); pc = gEnd ? Math.min(pc, g0 - hwP - 0.4) : Math.max(pc, g1 + hwP + 0.4); } }
         dep = pk === 'small' ? 1.6 : pk === 'wrap' ? 2.6 : 2.3;
-        const px = best.x0 + ux * pc, pz = best.z0 + uz * pc, post = a.style === 'bungalow' ? 0.15 : 0.08;
-        obox(B, px + ox * dep / 2, pz + oz * dep / 2, ux, uz, hwP, dep / 2, by - 0.6, by + ph, WOOD, pl);
-        for (const sx of [-hwP + 0.12, hwP - 0.12]) { obox(B, px + ux * sx + ox * (dep - 0.14), pz + uz * sx + oz * (dep - 0.14), ux, uz, post, post, by + ph, by + 2.85, TRIM, pl); if (post > 0.1) obox(B, px + ux * sx + ox * (dep - 0.14), pz + uz * sx + oz * (dep - 0.14), ux, uz, post + 0.07, post + 0.07, by + ph, by + ph + 0.9, lin(0x8c8278), pl); }
-        obox(B, px + ox * (dep + 0.1) / 2, pz + oz * (dep + 0.1) / 2, ux, uz, hwP + 0.15, (dep + 0.1) / 2, by + 2.85, by + 3.0, TRIM, pl, 4, true);
-        obox(B, dx + ox * (dep + 0.2), dz + oz * (dep + 0.2), ux, uz, 0.7, 0.2, by - 0.4, by + ph * 0.5, CONCRETE, pl);
-        for (const [a0, b0] of [[-hwP + 0.1, (dS - pc) - 0.75], [(dS - pc) + 0.75, hwP - 0.1]]) if (b0 - a0 > 0.3) obox(B, px + ux * (a0 + b0) / 2 + ox * (dep - 0.12), pz + uz * (a0 + b0) / 2 + oz * (dep - 0.12), ux, uz, (b0 - a0) / 2, 0.04, by + ph + 0.8, by + ph + 0.9, TRIM, pl);
-      } else obox(B, dx + ox * 0.45, dz + oz * 0.45, ux, uz, 0.75, 0.4, by - 0.4, by + ph, CONCRETE, pl);
+      } else { hwP = 0.75; dep = 0.85; }
+      // the porch sits on the ground in front, not the lowest corner, and over the highest ground under it (up to 0.6 m more: a yard that falls sideways)
+      const g15 = Math.max(baseYb, terrainHeight(dx + ox * 1.5, dz + oz * 1.5)); let gTop = g15;
+      for (const s of [pc - hwP, pc + hwP]) for (const o of [0.3, dep]) gTop = Math.max(gTop, terrainHeight(best.x0 + ux * s + ox * o, best.z0 + uz * s + oz * o));
+      const by = Math.min(g15 + 0.6, Math.max(g15, gTop - (porch ? 0.2 : 0.05))); // the porch sits on the ground in front, not the lowest corner
+      const ph = porch ? 0.35 : 0.15;
+      const run = buildPorch({ B, pl, solid: X.solid, W: { x0: best.x0, z0: best.z0, ux, uz, ox, oz, L: best.L }, dS, Y: by + ph, pc, hw: hwP, dep, post: a.style === 'bungalow' ? 0.15 : 0.08, roof: porch ? by + 2.85 : 0, wood: WOOD, trim: TRIM, conc: CONCRETE, stone: lin(0x8c8278) });
+      obox(B, dx + ox * 0.03, dz + oz * 0.03, ux, uz, 0.62, 0.03, by + ph, by + ph + 2.3, TRIM, pl);
+      obox(B, dx + ox * 0.06, dz + oz * 0.06, ux, uz, 0.48, 0.03, by + ph, by + ph + 2.12, door, pl); leaf(B, best, dS, 0.96, by + ph, by + ph + 2.12, 0.095, door, 'door', K.seed);
+      doors.push({ x: dx + ox * (dep + run + 0.6), z: dz + oz * (dep + run + 0.6), r: 1.0, house: { porch, x: dx + ox * (porch ? 1.2 : 0.5), z: dz + oz * (porch ? 1.2 : 0.5), y: by + ph, ox, oz, ux, uz } }); // the step in front of the door (city/doors.js; house: the porch, for holidays.js)
+      note({ kind: 'front', x: dx, z: dz, nx: ox, nz: oz, y: by + ph, w: 0.96, h: 2.12, col: door, dep, run, b: seed });
+      // porch lamp beside the door
+      { const lx = dx + ux * 0.85 + ox * 0.09, lz = dz + uz * 0.85 + oz * 0.09, ly = by + ph + 1.95; glowQuad(glowB, [[lx - ux * 0.09, ly, lz - uz * 0.09], [lx + ux * 0.09, ly, lz + uz * 0.09], [lx + ux * 0.09, ly + 0.26, lz + uz * 0.09], [lx - ux * 0.09, ly + 0.26, lz - uz * 0.09]], [ox, 0, oz], FIXTURE, 0, hash(seed + 91)); }
+      if (porch) { const px = best.x0 + ux * pc, pz = best.z0 + uz * pc; obox(B, px + ox * (dep + 0.1) / 2, pz + oz * (dep + 0.1) / 2, ux, uz, hwP + 0.15, (dep + 0.1) / 2, by + 2.85, by + 3.0, TRIM, pl, 4, true); }
       // garage doors on ranches and newer two-storeys (OSM traces the garage as part of the house)
       let gS = -1;
       if (gar) {
@@ -888,7 +933,7 @@ function* buildBuildings(t, B, boxes, foot, SB, GB, junk, X) { // a generator: y
       const fenceLine = road ? (road.x - dx) * ox + (road.z - dz) * oz - (road.e.width || 7) / 2 - WALK_W - 0.6 : 0;
       // a flower bed under the front windows, a fence or hedge along the front of the yard
       const bedS = df < 0.5 ? Math.min(best.L - 1.2, dS + 2.2) : Math.max(1.2, dS - 2.2);
-      if (hash(seed + 35) < 0.55 && !gar) junk.push({ kind: hash(seed + 36) < 0.6 ? 'flowers' : 'hedge', x: best.x0 + ux * bedS + ox * (porch ? dep + 0.5 : 0.6), z: best.z0 + uz * bedS + oz * (porch ? dep + 0.5 : 0.6), y: by, h: Math.atan2(ox, oz) });
+      if (hash(seed + 35) < 0.55 && !gar) { const fx = best.x0 + ux * bedS + ox * (porch ? dep + 0.5 : 0.6), fz = best.z0 + uz * bedS + oz * (porch ? dep + 0.5 : 0.6); junk.push({ kind: hash(seed + 36) < 0.6 ? 'flowers' : 'hedge', x: fx, z: fz, y: terrainHeight(fx, fz), h: Math.atan2(ox, oz) }); }
       if (hash(seed + 66) < 0.06) { const gx = best.x0 + ux * bedS + ox * (porch ? dep + 1.1 : 1.3), gz = best.z0 + uz * bedS + oz * (porch ? dep + 1.1 : 1.3); junk.push({ kind: 'gnome', x: gx, z: gz, y: terrainHeight(gx, gz), h: Math.atan2(ox, oz) }); }
       const hasDrive = !has.drive && (gar || hash(seed + 34.5) < 0.6), driveS = gar ? gS : df < 0.5 ? best.L * 0.85 : best.L * 0.15;
       // front-yard fences belong to the pre-war blocks (picket, hedge, chain-link in the working-class West End)

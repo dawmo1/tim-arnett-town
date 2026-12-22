@@ -147,6 +147,7 @@ export function setLightQuality(qq, slotsQ = qq) {
 export function lampsOf(v) {
   const ud = v.mesh.userData;
   if (ud.lamps) return ud.lamps;
+  if (v.T.plane) return (ud.lamps = planeLamps(v));
   const T = v.T, fz = T.len / 2 + 0.04, y = T.bike ? 0.95 : T.cabbed || T.truck || T.bus ? 0.78 : 0.3 + T.hgt * 0.32;
   const xs = T.bike ? [0] : [T.wid / 2 - 0.32, -T.wid / 2 + 0.32];
   const L = { head: xs.map((x) => [x, y, fz]), tail: xs.map((x) => [x, y + 0.02, -fz]), bar: null, size: T.bike ? 0.9 : 1.25 };
@@ -155,19 +156,41 @@ export function lampsOf(v) {
   return L;
 }
 
+// Propeller planes and airliners have no lamps of their own in the model files: a landing light in each wing's leading
+// edge, red and green at the wingtips, white at the tail, a beacon on the fin, found on the model once per type (they used to hang in the air
+// where a car's lamps would be).
+const planeL = new Map();
+function planeLamps(v) {
+  const body = v.mesh.userData.body, T = v.T; let L = planeL.get(T.name); if (L) return L;
+  const inv = new THREE.Matrix4(), V = new THREE.Vector3(), P = []; body.updateWorldMatrix(true, true); inv.copy(body.matrixWorld).invert();
+  body.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || !o.geometry?.attributes.position || /prop/i.test(o.name + (o.parent?.name || ''))) return; const a = o.geometry.attributes.position; m4.multiplyMatrices(inv, o.matrixWorld); for (let i = 0; i < a.count; i++) { V.fromBufferAttribute(a, i).applyMatrix4(m4); P.push([V.x, V.y, V.z]); } });
+  let hx = 0, back = P[0] || [0, 1, -T.len / 2], top = back; for (const q of P) { hx = Math.max(hx, Math.abs(q[0])); if (q[2] < back[2]) back = q; if (q[1] > top[1]) top = q; }
+  // the front-most point of the wing about x = at (the wing's own height, not the wheels under it)
+  const tip = P.filter((q) => q[0] > hx - 0.25), ty = tip.reduce((a, q) => a + q[1], 0) / (tip.length || 1), tz = tip.reduce((a, q) => Math.max(a, q[2]), -99);
+  const at = hx * 0.45; let edge = null, da = 1e9; for (const q of P) { const d = Math.abs(q[0] - at) - q[2] * 0.6 + Math.abs(q[1] - ty) * 2; if (d < da) { da = d; edge = q; } }
+  edge ||= [1, 1, T.len / 2];
+  L = { head: [[edge[0], edge[1], edge[2] + 0.03, 0.09, 0.07], [-edge[0], edge[1], edge[2] + 0.03, 0.09, 0.07]], tail: [], bar: null, size: 1, nav: [[hx, ty, tz - 0.1, 1, 0.06, 0.04], [-hx, ty, tz - 0.1, 0.08, 1, 0.2], [0, back[1], back[2] - 0.03, 0.9, 0.9, 0.85]], beacon: [[top[0], top[1] + 0.05, top[2]]], strobe: [[hx, ty, tz - 0.4], [-hx, ty, tz - 0.4]] };
+  if (P.length) planeL.set(T.name, L); return L;
+}
 let np = 0, ns = 0;
+// where the lamps sit: on the body, which pitches and rolls on its own inside the vehicle's group (climbing and banking
+// aircraft, a car on a hill or leaning on its springs)
+function tilted(mesh) {
+  mesh.updateWorldMatrix(false, false); const b = mesh.userData.body; if (!b || b.parent !== mesh) return mesh.matrixWorld;
+  b.updateWorldMatrix(false, false); return b.matrixWorld;
+}
 // h: the lamp [x, y, z, half width, half height] (carmodel.js measures the lens); reach: how far the glow spreads (m)
-function flare(mesh, h, back, reach, r, g, b, omni = false) {
+function flare(M, h, back, reach, r, g, b, omni = false) {
   const n = flares.userData.n; if (n >= MAX_FLARES) return;
-  p.set(h[0], h[1], h[2]).applyMatrix4(mesh.matrixWorld);
-  q.setFromRotationMatrix(mesh.matrixWorld); if (back) q.multiply(flipY);
+  p.set(h[0], h[1], h[2]).applyMatrix4(M);
+  q.setFromRotationMatrix(M); if (back) q.multiply(flipY);
   s.set(omni ? 0.03 : h[3] || 0.07, omni ? 0.03 : h[4] || 0.05, omni ? reach + 100 : reach);
   m4.compose(p, q, s); flares.setMatrixAt(n, m4);
   col.setRGB(r, g, b); flares.setColorAt(n, col); flares.userData.n = n + 1;
 }
-function streak(mesh, v, h, r, g, b) {
+function streak(M, v, h, r, g, b) {
   if (ns >= MAX_STREAKS) return;
-  p.set(h[0], h[1], h[2]).applyMatrix4(mesh.matrixWorld); p.y = v.y + 0.05;
+  p.set(h[0], h[1], h[2]).applyMatrix4(M); p.y = v.y + 0.05;
   m4.makeScale(0.55, 1, 7); m4.setPosition(p); streaks.setMatrixAt(ns, m4);
   col.setRGB(r, g, b); streaks.setColorAt(ns++, col);
 }
@@ -185,36 +208,36 @@ export function updateCarLights(cars, camPos, night, mine, t) {
     if (!mesh.visible || v.exploded || v.hp <= 0) continue;
     const dx = v.x - camPos.x, dz = v.z - camPos.z, d2 = dx * dx + dz * dz;
     if (d2 > 260 * 260) continue;
-    mesh.updateWorldMatrix(false, false); // (the car's own matrix: updateMatrixWorld() went through all ~160 parts of every lit car, every frame)
+    const M = tilted(mesh); // (the car's own matrix: updateMatrixWorld() went through all ~160 parts of every lit car, every frame)
     const L = lampsOf(v), sz = L.size, on = c.on;
-    if (on && wetUniform.value > 0.02 && d2 < 120 * 120) for (const h of L.head) streak(mesh, v, h, 0.6 * (0.3 + night), 0.56 * (0.3 + night), 0.46 * (0.3 + night));
+    if (on && wetUniform.value > 0.02 && d2 < 120 * 120) for (const h of L.head) streak(M, v, h, 0.6 * (0.3 + night), 0.56 * (0.3 + night), 0.46 * (0.3 + night));
     const hc = headCol(v), hk = 0.3 + night * 0.25;
     if (on && !v.brokenHead) for (const h of L.head) {
-      flare(mesh, h, false, 0.13 + night * 0.12, hk * hc[0], hk * hc[1], hk * hc[2]);
-      if (night > 0.2) flare(mesh, h, false, 0.62 * sz, 0.11 * night * hc[0], 0.11 * night * hc[1], 0.11 * night * hc[2]); // the wide, faint glare of a lamp shining at you
+      flare(M, h, false, 0.13 + night * 0.12, hk * hc[0], hk * hc[1], hk * hc[2]);
+      if (night > 0.2) flare(M, h, false, 0.62 * sz, 0.11 * night * hc[0], 0.11 * night * hc[1], 0.11 * night * hc[2]); // the wide, faint glare of a lamp shining at you
     }
     const tailK = v.brokenTail ? 0 : (on ? 0.35 + night * 0.4 : 0) + (c.braking ? 0.9 : 0);
-    if (tailK > 0.6 && wetUniform.value > 0.02 && d2 < 90 * 90) for (const h of L.tail) streak(mesh, v, h, 0.8 * tailK, 0.03, 0.02);
+    if (tailK > 0.6 && wetUniform.value > 0.02 && d2 < 90 * 90) for (const h of L.tail) streak(M, v, h, 0.8 * tailK, 0.03, 0.02);
     // (the lens itself glows, see setCarLamps; this is only the light spilling past its edge)
     const tk = c.braking ? 0.34 + night * 0.26 : 0.12 + night * 0.16;
-    if (tailK > 0) for (const h of L.tail) flare(mesh, h, true, c.braking ? 0.14 + night * 0.16 : 0.08 + night * 0.12, tk, 0.03 * tk, 0.02 * tk);
-    if (c.reversing) for (const h of L.rev || L.tail) flare(mesh, h, true, 0.1 + night * 0.1, 0.3 + night * 0.2, 0.3 + night * 0.2, 0.28 + night * 0.19);
+    if (tailK > 0) for (const h of L.tail) flare(M, h, true, c.braking ? 0.14 + night * 0.16 : 0.08 + night * 0.12, tk, 0.03 * tk, 0.02 * tk);
+    if (c.reversing) for (const h of L.rev || L.tail) flare(M, h, true, 0.1 + night * 0.1, 0.3 + night * 0.2, 0.3 + night * 0.2, 0.28 + night * 0.19);
     if (c.signal && blink) {
       const side = c.signal === 2 ? 0 : c.signal > 0 ? -1 : 1; // + = right turn; car-local +x is the left side; 2 = hazards
       const sk = 0.55 + night * 0.2, ss = 0.1 + night * 0.08;
-      for (const [A, back] of [[L.head, false], [L.tail, true]]) for (const h of A) if (!side || Math.sign(h[0]) === side) { const o = Math.sign(h[0]) * (h[3] || 0.07) * 0.75; sig[0] = h[0] + o; sig[1] = h[1]; sig[2] = h[2]; sig[3] = Math.min(0.045, (h[3] || 0.07) * 0.4); sig[4] = Math.min(0.045, h[4] || 0.04); flare(mesh, sig, back, ss, sk, 0.42 * sk, 0.03 * sk); } // (the outer end of the lamp)
+      for (const [A, back] of [[L.head, false], [L.tail, true]]) for (const h of A) if (!side || Math.sign(h[0]) === side) { const o = Math.sign(h[0]) * (h[3] || 0.07) * 0.75; sig[0] = h[0] + o; sig[1] = h[1]; sig[2] = h[2]; sig[3] = Math.min(0.045, (h[3] || 0.07) * 0.4); sig[4] = Math.min(0.045, h[4] || 0.04); flare(M, sig, back, ss, sk, 0.42 * sk, 0.03 * sk); } // (the outer end of the lamp)
     }
     if (c.bar && L.bar) {
       const bk = 0.75 + night * 0.35;
-      flare(mesh, L.bar[0], false, 0.32, flash ? 1.1 * bk : 0.06, flash ? 0.04 : 0.01, flash ? 0.05 : 0.01, true);
-      flare(mesh, L.bar[1], false, 0.32, flash ? 0.02 : 0.08 * bk, flash ? 0.03 : 0.17 * bk, flash ? 0.08 : 1.2 * bk, true);
+      flare(M, L.bar[0], false, 0.32, flash ? 1.1 * bk : 0.06, flash ? 0.04 : 0.01, flash ? 0.05 : 0.01, true);
+      flare(M, L.bar[1], false, 0.32, flash ? 0.02 : 0.08 * bk, flash ? 0.03 : 0.17 * bk, flash ? 0.08 : 1.2 * bk, true);
     }
     // aircraft: nav lights (steady, seen from all sides), a red anti-collision beacon and white wingtip strobes
     if (L.nav) {
       const nk = 0.35 + night * 0.5, ph = (t + (v.id ? v.id.length * 0.37 : 0)) % 1.3;
-      for (const n of L.nav) flare(mesh, n, false, 0.12 + night * 0.06, n[3] * nk, n[4] * nk, n[5] * nk, true);
-      if (L.beacon && ph < 0.12) for (const b of L.beacon) flare(mesh, b, false, 0.24, 1.1, 0.05, 0.03, true);
-      if (L.strobe && ((ph > 0.55 && ph < 0.62) || (ph > 0.7 && ph < 0.77))) for (const b of L.strobe) flare(mesh, b, false, 0.34, 1.2, 1.2, 1.3, true);
+      for (const n of L.nav) flare(M, n, false, 0.12 + night * 0.06, n[3] * nk, n[4] * nk, n[5] * nk, true);
+      if (L.beacon && ph < 0.12) for (const b of L.beacon) flare(M, b, false, 0.24, 1.1, 0.05, 0.03, true);
+      if (L.strobe && ((ph > 0.55 && ph < 0.62) || (ph > 0.7 && ph < 0.77))) for (const b of L.strobe) flare(M, b, false, 0.34, 1.2, 1.2, 1.3, true);
     }
     if (on && lit) cand.push({ c, v, d2, mine: v === mine });
   }
@@ -222,7 +245,7 @@ export function updateCarLights(cars, camPos, night, mine, t) {
   cand.sort((a, b) => (b.mine - a.mine) || a.d2 - b.d2);
   let si = 0;
   for (const k of cand) {
-    const v = k.v, fx = Math.sin(v.h), fz = Math.cos(v.h), L = lampsOf(v), mw = v.mesh.matrixWorld;
+    const v = k.v, fx = Math.sin(v.h), fz = Math.cos(v.h), L = lampsOf(v), mw = tilted(v.mesh);
     const real = si + L.head.length <= spots.length && (k.mine || quality !== 'low') && k.d2 < 140 * 140;
     if (real) for (const h of L.head) {
       // one spot per headlamp, just ahead of the lens, aimed down the road and a little outward

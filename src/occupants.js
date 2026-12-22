@@ -1,6 +1,7 @@
 // People inside cars: the drivers (and sometimes passengers) of the traffic, cops and service
 // vehicles near the camera are real seated characters. Farther away nobody can see through the
 // glass, so cars just drive themselves.
+import { ride, rideHands, rideOf } from './people/ride.js';
 import { makeCharacter, animateCharacter, disposeCharacter, roleLook } from './character.js';
 
 const seated = new Map(); // vehicle -> [{ ch, seat }]
@@ -60,6 +61,7 @@ export function updateOccupants(cars, cam, dt) {
     for (const o of list) {
       if (o.ch.g.parent !== root) { root.add(o.ch.g); const s = v.mesh.userData.parts.seats?.[o.seat]; if (s) o.ch.g.position.set(s.x, s.y - 0.5, s.z); }
       if (v.handsUp > 0) { animateCharacter(o.ch, dt, { act: { n: 'carHandsUp', k: 0, side: 1 } }); o.ch.g.rotation.set(0, 0, 0); continue; } // held up at gunpoint (carjack.js)
+      if (o.seat === 'D' && !ko && rideOf(v)) { animateCharacter(o.ch, dt, ride(o.ch, v, dt, 0, true)); rideHands(o.ch, v); continue; }
       animateCharacter(o.ch, dt, o.seat === 'D' ? (ko ? { sit: true } : { drive: !v.T.bike, sit: !!v.T.bike, steer: v.steerVis || 0, look: 0 }) : { sit: true, chat: o.seat === 'P' && Math.random() < 0.002 ? true : undefined });
       if (o.seat === 'D') o.ch.g.rotation.set(ko ? 0.3 : 0, 0, ko ? -0.45 : 0);
     }

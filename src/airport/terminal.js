@@ -15,6 +15,8 @@ import { AIRLINES, board } from './flights.js';
 import { surf } from '../matlib.js';
 import * as W from '../world.js';
 import { clothFlag } from '../city/flags.js';
+import { addFloors, removeFloors } from '../modelfloors.js';
+import { play } from '../sound.js';
 
 export const FLOOR = 9.2, NAME = 'Quad City International';
 const PI = Math.PI, OX = 5863.5, OZ = 7628, CS = 0.7953, SN = 0.6062, ROT = -Math.atan2(SN, CS); // (local x = along the curb)
@@ -39,6 +41,14 @@ const WALLS = [
   [[170, 122.8], [238, 122.8], 4.6, { ...GL, bay: 4.2 }], [[238, 139.2], [170, 139.2], 4.6, { ...GL, bay: 4.2 }], [[238, 122.8], [238, 139.2], 4.6, { ...GL, bay: 4 }],
 ];
 const roofY = (b) => 7.1 + 2.3 * Math.sin(Math.max(0, Math.min(1, (b + 13) / 47.5)) * PI) - (b < 0 ? 0.5 * (-b / 13) : 0); // the long hall's roof: one sweep from over the curb to the ramp
+// the walk up to each door: its height (from the floor) at a across, b out
+const RAMP = 2.15, gAt = (a, b) => { const [x, z] = T(a, b); return W.groundHeight(x, z) - FLOOR + 0.05; };
+const rampY = (d, a, b) => { const g = gAt(d + a, b), k = Math.max(0, Math.min(1, (b + RAMP) / (RAMP - 0.45), (4.8 - Math.abs(a)) / 1.7)); return g + (0 - g) * k; };
+function rampFloor(d) { // (what you stand on there: modelfloors.js)
+  const c = 0.2, [mx, mz] = T(d, -1), x0 = mx - 5, z0 = mz - 5, n = 50, start = new Uint32Array(n * n + 1), h = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { start[j * n + i] = h.length; const [a, b] = toT(x0 + (i + 0.5) * c, z0 + (j + 0.5) * c); if (b > -RAMP && b < 0.3 && Math.abs(a - d) < 4.8) h.push(FLOOR + rampY(d, a - d, Math.min(b, 0))); } start[n * n] = h.length;
+  addFloors('ap-ramp-' + d, { x0, z0, x1: x0 + n * c, z1: z0 + n * c, c, nx: n, nz: n, start, h: Float32Array.from(h) });
+}
 let S = null; // { root, ext, win, rooms, halls, doors, on }
 
 function bays(w) { // the wall cut into bays: [t0, t1, kind: glass | wall | door]
@@ -88,7 +98,7 @@ function outside(low) {
   s.box(158, 3.7, -3.2, 14, 0.3, 6.2, 'powder', 0xd6d9da).box(158, 3.7, -6.4, 14.2, 0.44, 0.2, 'powder', BLUE); for (const a of [152, 164]) { s.cyl(a, 1.2, -5.8, 0.14, 4.8, 'steel', 0xe6e8ea, { seg: 10 }); block(a, -5.8, 0.2, 0.2, -1.4, 5); }
   // names: over the canopy to the road, on the ramp side, over the doors
   const big = { bg: '#12325f', fg: '#ffffff', h: 110, weight: 800 }, name = 'QUAD CITY INTERNATIONAL AIRPORT'; { const L = s.sign(61, 7.45, -13.35, 1.5, PI, name, big); s.box(61, 7.45, -13.2, L + 0.36, 1.86, 0.2, 'powder', BLUE, { bevel: 0 }); } s.sign(75, 5.95, 141.55, 1.15, 0, 'WELCOME TO THE QUAD CITIES', { bg: '#e8e6de', fg: '#12325f', h: 90, lit: 'text' }); s.box(75, 5.95, 141.4, 15.6, 1.5, 0.2, 'siding', WHITE); for (const a of [68.5, 81.5]) s.box(a, 5.1, 141.4, 0.16, 0.6, 0.14, 'steel', STEEL);
-  for (const [a, t] of [[30, 'DOOR 1 · TICKETING'], [62, 'DOOR 2 · TICKETING'], [100, 'DOOR 3 · TICKETING'], [160, 'DOOR 4 · BAGGAGE CLAIM']]) s.sign(a, DH + 0.72, -0.43, 0.62, PI, t, { bg: '#f0b51d', fg: '#15181b' });
+  for (const [a, t] of [[30, 'DOOR 1 · TICKETING'], [62, 'DOOR 2 · TICKETING'], [100, 'DOOR 3 · TICKETING'], [160, 'DOOR 4 · BAGGAGE CLAIM']]) s.sign(a, DH + (a === 160 ? 0.32 : 0.58), -0.822, a === 160 ? 0.44 : 0.66, PI, t, { bg: '#15181b', fg: '#f0b51d' });
   // (and hung at the canopy's front edge, where the road sees them)
   for (const [a, t] of [[30, '1  TICKETING'], [62, '2  TICKETING'], [100, '3  TICKETING']]) { const L = s.sign(a, 4.75, -11.2, 0.85, PI, t, { bg: '#f0b51d', fg: '#15181b' }); s.box(a, 4.75, -11.1, L + 0.16, 1.0, 0.14, 'powder', 0x15181b, { bevel: 0 }); for (const d of [-1, 1]) s.cyl(a + d * L * 0.4, (5.2 + roofY(-11.1) - 0.3) / 2, -11.1, 0.03, Math.max(0.1, roofY(-11.1) - 0.3 - 5.2), 'steel', STEEL, { seg: 6 }); }
   s.sign(14, 4.2, -10.85, 0.6, PI, 'DEPARTURES', { bg: '#15181b', fg: '#f0b51d' });
@@ -98,7 +108,14 @@ function outside(low) {
   for (const [a, t, c, f] of [[22, 'DROP-OFF · 3 MINUTES. WE COUNT.', '#12325f', '#fff'], [71, 'CHECK-IN · DOORS 1–3', '#12325f', '#fff'], [116, 'ARRIVALS · RIDES  ↑    TAXIS  ←', '#15181b', '#f0b51d']]) { const y = 3.95; s.box(a, y, -5.6, 0.12, 0.72, 6.4, 'powder', parseInt(c.slice(1).length === 3 ? '15181b' : c.slice(1), 16)); for (const d of [-1, 1]) { s.sign(a + d * 0.07, y, -5.6, 0.56, d * PI / 2, t, { bg: c, fg: f }); s.cyl(a, (y + roofY(-5.6 + d * 2.6)) / 2, -5.6 + d * 2.6, 0.03, roofY(-5.6 + d * 2.6) - y, 'steel', STEEL, { seg: 6 }); } }
   // curbside things
   for (const a of [14, 46, 80, 114]) { s.box(a, 0.02, -1.35, 2.2, 0.1, 0.5, 'planks', 0x9c6b3f); for (const d of [-0.9, 0.9]) s.box(a + d, -0.35, -1.35, 0.1, 0.8, 0.42, 'steel', DARK); }
-  for (const d of DOORS) for (const k of [-3.4, -1.7, 0, 1.7, 3.4]) { s.cyl(d + k, -0.05, -1.75, 0.11, 1.3, 'steel', 0xc9cdd0, { seg: 10 }); block(d + k, -1.75, 0.12, 0.12, -1, 1.6); }
+  for (const d of DOORS) {
+    // the way in: a sloped walk up to the sill (the floor's two feet over the curb), flared at the sides, a yellow strip along its foot
+    { const P = [], I = [], na = 22, nb = 8, st = 9.6 / na, sb = (RAMP + 0.05) / nb; for (let j = 0; j <= nb; j++) for (let i = 0; i <= na; i++) { const a = -4.8 + i * st, b = -RAMP + j * sb; P.push(d + a, rampY(d, a, b), b); if (i && j) { const q = j * (na + 1) + i, o = q - na - 1; I.push(o - 1, q - 1, o, o, q - 1, q); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); s.add(g, 0, 0, 0, 'concrete', 0xb4b0a6); for (let i = 0; i < 9; i++) s.floor(d - 2.4 + i * 0.6, (x, z) => rampY(d, x - d, z) + 0.012, -RAMP + 0.42, 0.6, 0.42, 0, flat('#e6b81e')); }
+    for (const k of [-3.5, -1.15, 1.15, 3.5]) { const b = -RAMP - 0.12, y = gAt(d + k, b); s.cyl(d + k, y + 0.45, b, 0.1, 1.1, 'steel', 0xc9cdd0, { seg: 12 }).cyl(d + k, y + 0.82, b, 0.104, 0.12, 'powder', 0xf0b51d, { seg: 12 }); block(d + k, b, 0.1, 0.1, y - 0.5, 1.5); } // (nothing stands in the middle)
+    // a portal round the doors, so you can pick them out from the road
+    const lowDoor = d === 160, top = DH + (lowDoor ? 0.62 : 1.14), h = top - DH - 0.02; for (const q of [-1, 1]) { s.box(d + q * (DW + 0.34), top / 2 - 0.2, -0.56, 0.4, top + 0.4, 0.5, 'powder', 0xf0b51d, { bevel: 0.03 }); block(d + q * (DW + 0.34), -0.56, 0.2, 0.25, -1, top + 1); s.quad(d + q * (DW + 0.34), 1.7, -0.818, 0.12, 2.3, PI, flat('#fff4d8', '#fff0c8')); }
+    s.box(d, DH + 0.02 + h / 2, -0.56, 2 * DW + 0.3, h, 0.5, 'powder', 0x15181b, { bevel: 0.03 }).under(d, DH + 0.012, -0.56, 3.8, 0.24, 0, flat('#fbf3df', '#fff0c8')); s.box(d, 0.012, 1.25, 4.2, 0.02, 1.9, 'rubber', 0x26282a, { bevel: 0 });
+  }
   return { s, w };
 }
 let clothM = null; function flagCloth() { // (the pole over the drum: a flag of its own that waves)
@@ -285,9 +302,9 @@ function open() {
   const { s, w } = (solids = [], outside(low)), root = new THREE.Group(); root.name = 'airport-terminal'; root.position.set(OX, FLOOR, OZ); root.rotation.y = ROT; s.add(paving(), 0, 0, 0, 'concrete', 0x98948a);
   for (const k in ROOMS) { const [a0, a1, b0, b1, H] = ROOMS[k], x = (a0 + a1) / 2, z = (b0 + b1) / 2; s.box(x, -0.06, z, a1 - a0, 0.08, b1 - b0, 'concrete', 0x8f8b84, { bevel: 0 }).box(x, H + 0.1, z, a1 - a0, 0.06, b1 - b0, 'plaster', 0xb9b5ab, { bevel: 0 }); } // (the shell's own floor and ceiling, for before a room is in)
   for (const wl of WALLS) { const [[a0, b0], [a1, b1], h, o] = wl, L = Math.hypot(a1 - a0, b1 - b0), ua = (a1 - a0) / L, ub = (b1 - b0) / L, na = ub, nb = -ua, ry = Math.atan2(na, nb), cut = (o.doors || []).map((d) => [d - a0 - DW + 0.1, d - a0 + DW - 0.1]); let t = 0; const seg = (p, q) => { if (q > p) block(a0 + ua * (p + q) / 2 + na * 0.18, b0 + ub * (p + q) / 2 + nb * 0.18, (q - p) / 2, 0.2, -3, h + 3.4, ry); }; for (const [c, d] of cut) { seg(t, c); t = d; } seg(t, L); }
-  const ext = s.mesh(), win = w.mesh(false); for (const o of [ext, win]) { o.traverse((m) => { if (m.isMesh) m.layers.set(STATIC_LAYER); }); root.add(o); } C.scene.add(root); root.updateMatrixWorld(true); addBoxes('ap-terminal', solids);
+  const ext = s.mesh(), win = w.mesh(false); for (const o of [ext, win]) { o.traverse((m) => { if (m.isMesh) m.layers.set(STATIC_LAYER); }); root.add(o); } C.scene.add(root); root.updateMatrixWorld(true); addBoxes('ap-terminal', solids); DOORS.forEach(rampFloor);
   // sliding doors
-  const doors = DOORS.map((a) => { const L = [-1, 1].map((d) => { const F = new Fit(), g = new THREE.Group(), w2 = DW - 0.06; for (const e of [-1, 1]) F.box(e * (w2 / 2 - 0.05), DH / 2, 0, 0.1, DH, 0.06, 'powder', DARK, { bevel: 0 }); F.box(0, 0.09, 0, w2, 0.18, 0.06, 'powder', DARK, { bevel: 0 }).box(0, DH - 0.06, 0, w2, 0.12, 0.06, 'powder', DARK, { bevel: 0 }).pane(0, DH / 2, 0, w2 - 0.2, DH - 0.3); F.done(g, { amb: 1 }); g.position.set(a + d * w2 / 2, 0, -0.18); root.add(g); return g; }); return { a, L, k: 0, id: a < 122 ? 'tick' : 'bags', shut: false }; });
+  const doors = DOORS.map((a) => { const L = [-1, 1].map((d) => { const F = new Fit(), g = new THREE.Group(), w2 = DW - 0.06; for (const e of [-1, 1]) F.box(e * (w2 / 2 - 0.05), DH / 2, 0, 0.1, DH, 0.06, 'powder', DARK, { bevel: 0 }); F.box(0, 0.09, 0, w2, 0.18, 0.06, 'powder', DARK, { bevel: 0 }).box(0, DH - 0.06, 0, w2, 0.12, 0.06, 'powder', DARK, { bevel: 0 }).box(0, 1.12, 0, w2 - 0.2, 0.07, 0.02, 'powder', 0xf4f4f0, { bevel: 0 }).box(-d * (w2 / 2 - 0.2), 1.1, -0.05, 0.04, 0.9, 0.05, 'steel', 0xdadde0, { bevel: 0 }).pane(0, DH / 2, 0, w2 - 0.2, DH - 0.3); F.done(g, { amb: 1 }); g.position.set(a + d * w2 / 2, 0, -0.18); root.add(g); return g; }); return { a, L, k: 0, id: a < 122 ? 'tick' : 'bags', shut: false }; });
   const tint = veil(w); root.add(tint);
   const cloth = clothFlag(3.2, 1.9, flagCloth()); cloth.pivot.position.set(136.09, 20.6, 13); root.add(cloth.pivot);
   S = { root, ext, win, tint, cloth, doors, rooms: {}, halls: [], job: null, in: false, box: new THREE.Box3().setFromObject(ext) }; staticChangedIn(S.box);
@@ -302,7 +319,7 @@ let tintM = null; function tintMat() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; tintM = new THREE.MeshStandardMaterial({ map: t, emissive: 0xffd79a, emissiveIntensity: 0, transparent: true, depthWrite: false, roughness: 0.08, metalness: 0.35 }); tintM.name = 'airport-tint'; tintM.userData.shared = tintM.userData.keep = true; return tintM;
 }
 function veil(w) { const U = [], n = w.P.length / 12; for (let i = 0; i < n; i++) { const L = Math.max(1, Math.round(Math.hypot(w.P[i * 12 + 3] - w.P[i * 12], w.P[i * 12 + 5] - w.P[i * 12 + 2]) / 3.4)), a = (i % 4) / 4, b = a + L / 4; U.push(a, 0, b, 0, b, 1, a, 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(w.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(w.N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(w.I); const m = new THREE.Mesh(g, tintMat()); m.name = 'airport-tint'; m.visible = false; m.renderOrder = 2; return m; }
-function shut() { dropRooms(); C.scene.remove(S.root); S.root.traverse((o) => { if (o.isMesh && !o.geometry.userData.keep) o.geometry.dispose(); }); removeBoxes('ap-terminal'); for (const D of S.doors) removeBoxes('ap-door-' + D.a); for (const R of S.halls) removeHall(R); staticChangedIn(S.box); S = null; }
+function shut() { dropRooms(); C.scene.remove(S.root); S.root.traverse((o) => { if (o.isMesh && !o.geometry.userData.keep) o.geometry.dispose(); }); removeBoxes('ap-terminal'); for (const d of DOORS) removeFloors('ap-ramp-' + d); for (const D of S.doors) removeBoxes('ap-door-' + D.a); for (const R of S.halls) removeHall(R); staticChangedIn(S.box); S = null; }
 function dropRooms() { if (!S) return; for (const k in S.rooms) { const R = S.rooms[k]; S.root.remove(R.g); R.g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.isMesh && !o.geometry.userData.keep) o.geometry.dispose(); }); removeBoxes('ap-room-' + k); } S.rooms = {}; S.job = null; for (const h of S.halls) { h.crowd = null; h.spots.length = 0; } }
 export const inside = () => S && S.at; // which room you're in
 export function updateTerminal(dt, t, cam, night) {
@@ -312,10 +329,15 @@ export function updateTerminal(dt, t, cam, night) {
   if (d < 500) S.cloth.tick();
   S.at = near < 0.3 && me.y > FLOOR - 1 && me.y < FLOOR + 3 && !me.veh ? roomAt(px, pz) : null;
   // the rooms: built nearest first while you're within IN, dropped at twice that
-  if (near < (low ? 60 : IN)) { if (!S.job) { let best = null, bd = 1e9; for (const k in ROOMS) if (!S.rooms[k] && dist(k) < bd) { bd = dist(k); best = k; } if (best) S.job = { k: best, it: build(best) }; } if (S.job) { const t0 = performance.now(); let r; try { do r = S.job.it.next(); while (!r.done && ((S.at && dist(S.job.k) < 14) || performance.now() - t0 < (near < 25 ? 7 : 3))); } catch (e) { S.rooms[S.job.k] = { id: S.job.k, g: new THREE.Group(), sol: [], belts: [], crowd: [], spots: [] }; S.job = null; throw e; } if (r.done) { const R = r.value, k = S.job.k; S.rooms[k] = R; S.job = null; R.g.traverse((o) => { if (o.isMesh) { o.castShadow = false; } }); S.root.add(R.g); R.g.updateMatrixWorld(true); addBoxes('ap-room-' + k, R.sol); const h = S.halls.find((q) => q.airport === k); h.crowd = low ? R.crowd.filter((_, i) => i % 2 === 0) : R.crowd; for (const [x, z, rr, act, title, menu] of R.spots) h.spots.push({ x, z, r: rr, act, title, menu }); } } } else if (near > 300 && Object.keys(S.rooms).length) dropRooms();
+  if (near < (low ? 100 : IN)) { if (!S.job) { let best = null, bd = 1e9; for (const k in ROOMS) if (!S.rooms[k] && dist(k) < bd) { bd = dist(k); best = k; } if (best) S.job = { k: best, it: build(best) }; } if (S.job) { const t0 = performance.now(); let r; try { do r = S.job.it.next(); while (!r.done && ((S.at && dist(S.job.k) < 14) || performance.now() - t0 < (near < 25 ? 7 : 3))); } catch (e) { S.rooms[S.job.k] = { id: S.job.k, g: new THREE.Group(), sol: [], belts: [], crowd: [], spots: [] }; S.job = null; throw e; } if (r.done) { const R = r.value, k = S.job.k; S.rooms[k] = R; S.job = null; R.g.traverse((o) => { if (o.isMesh) { o.castShadow = false; } }); S.root.add(R.g); R.g.updateMatrixWorld(true); addBoxes('ap-room-' + k, R.sol); const h = S.halls.find((q) => q.airport === k); h.crowd = low ? R.crowd.filter((_, i) => i % 2 === 0) : R.crowd; for (const [x, z, rr, act, title, menu] of R.spots) h.spots.push({ x, z, r: rr, act, title, menu }); } } } else if (near > 300 && Object.keys(S.rooms).length) dropRooms();
   // see-through windows while you're inside, or outside in daylight and close; painted ones the rest of the time
   const ca = toT(p.x, p.z), cd = (k) => { const [a0, a1, b0, b1] = ROOMS[k]; return Math.hypot(Math.max(a0 - ca[0], 0, ca[0] - a1), Math.max(b0 - ca[1], 0, ca[1] - b1)); }; const all = Object.keys(S.rooms).length === 6, see = (S.at && S.rooms[S.at]) || (all && (night < 0.35 ? near < (low ? 30 : 70) : near < 6)); if (S.win.visible === !!see) { S.win.visible = !see; staticChangedIn(S.box); } S.tint.visible = !!see; tintMat().emissiveIntensity = S.at ? 0 : night * 0.5; /* (lit rooms behind the glass after dark) */
   for (const k in S.rooms) S.rooms[k].g.visible = !!see && ((!low && S.at) || cd(k) < 75); if (see && S.rooms.bags.g.visible) turnBelts(S.rooms.bags, t); if (see) drawBoards(t, C.clockAt);
-  for (const D of S.doors) { const ok = all, o = ok && Math.hypot(a - D.a, b) < 4.2; if (D.shut === ok) { D.shut = !ok; const [x, z] = T(D.a, -0.18); if (ok) removeBoxes('ap-door-' + D.a); else addBoxes('ap-door-' + D.a, [makeBox(x, z, Math.cos(ROT), -Math.sin(ROT), DW, 0.12, FLOOR - 1, DH + 1)]); } /* (locked until the hall behind is in) */ D.k += Math.max(-dt * 1.4, Math.min(dt * 1.8, (o ? 1 : 0) - D.k)); D.L.forEach((g, i) => { g.visible = near < 60; g.position.x = D.a + (i ? 1 : -1) * ((DW - 0.06) / 2 + D.k * (DW - 0.4)); }); }
+  // the doors: they start to slide while you're still a few steps off, and stand open until you're well clear
+  for (const D of S.doors) {
+    const ok = !!S.rooms[D.id]; if (D.shut === ok) { D.shut = !ok; const [x, z] = T(D.a, -0.18); if (ok) removeBoxes('ap-door-' + D.a); else addBoxes('ap-door-' + D.a, [makeBox(x, z, Math.cos(ROT), -Math.sin(ROT), DW, 0.12, FLOOR - 1, DH + 1)]); } // (locked until the hall behind is in)
+    if (ok && !me.veh && Math.abs(a - D.a) < 5.5 && b > -8.5 && b < 7) { if (!(D.hold > 0) && D.k < 0.1) play('whoosh', 0.14, { x: px, z: pz, max: 25, rate: 0.6 }); D.hold = 1.1; } else D.hold = Math.max(0, (D.hold || 0) - dt);
+    D.k += Math.max(-dt * 1.1, Math.min(dt * 2.4, (D.hold > 0 ? 1 : 0) - D.k)); const e = D.k * D.k * (3 - 2 * D.k); D.L.forEach((g, i) => { g.visible = near < 60; g.position.x = D.a + (i ? 1 : -1) * ((DW - 0.06) / 2 + e * (DW - 0.12)); });
+  }
 }
 export const warmMats = () => [boardMat(), siteMat(), tintMat(), flagCloth()];

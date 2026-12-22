@@ -19,6 +19,8 @@ import { initBridgeLights, updateBridgeLights } from './bridgelights.js';
 import { updateSoundscape, updateFeet, engineKind } from './soundscape.js';
 import * as interior from './interiors.js';
 import { standHeight, floorAt, ceilAt } from './modelfloors.js';
+import { ride, rideHands, rideOf, leanBike } from './people/ride.js';
+import * as board from './board.js';
 import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
 import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer, forceEvent, shiftJob, currentMission } from './events.js';
 import { onInvite as jobInvite } from './jobnet.js'; // co-op job invites (Phase 8)
@@ -46,6 +48,7 @@ import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, set
 import { findLedge } from './people/ledge.js';
 import * as brawl from './people/brawl.js';
 import * as anim from './anim.js';
+import { isPlay } from './people/play.js';
 import * as combat from './combat.js';
 import * as cover from './cover.js';
 import * as unstick from './unstick.js';
@@ -92,6 +95,9 @@ import * as property from './property.js';
 import * as fur from './furniture.js'; // furniture and decor for your places (0.9.00)
 import * as modshop from './modshop.js';
 import * as propcut from './propcut.js';
+import * as playact from './playact.js';
+import * as drinks from './drinks.js';
+import * as entrance from './entrance.js';
 import { initThumbs } from './carthumbs.js';
 import * as ebikes from './ebike.js';
 import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
@@ -171,7 +177,7 @@ import { items as salonItems } from './activities/salon.js'; // barber shops and
 import { initRemotes, updateRemotes, snapRemotesNow, nearMiss } from './hub/remotes.js'; // the other players on your screen
 import { initCamera, updateCamera, camView, settled, frameTimed, frameRaw, vcam, nextVcam, spawnCam, startSpawnCam, SPAWN_STEPS, resetCamDist, resetDeathSpin } from './hub/camera.js'; // the play camera
 import { initMenu, showMenu, mmShow, mmItems, mmIndex, mmOpen, openCreator, creator, creatorClk, acct, startMap, modePick, storyOpen, mdStory, mdOnline, stillMotion } from './hub/menu.js'; // the main menu
-import { initGraphics, canvas, renderer, scene, camera, hemi, sun, composer, bloom, settings, activeQuality, applyQuality, followSun, fpsCap, watchFps, restartFpsWatch, prewarmShaders, prewarmCars, warmGroups, drawScene } from './hub/graphics.js'; // renderer, scene, camera, quality settings, shader warm-up
+import { initGraphics, canvas, renderer, scene, camera, hemi, sun, composer, bloom, settings, activeQuality, applyQuality, followSun, fpsCap, watchFps, restartFpsWatch, prewarmShaders, prewarmCars, warmGroups, drawScene, liftView } from './hub/graphics.js'; // renderer, scene, camera, quality settings, shader warm-up
 import { initGunshop, gunShopItems, canBuyAtCounter, counterSale, setGunStore, gmCode, setGunMods, gunView, laserRay, useGunbench, gunModsApi } from './hub/gunshop.js'; // the gun counter and the gunsmith workshop
 
 // Unlimited ammo for everybody was on from 2026-12-04; 0.9.00 (Dain, 2026-12-09): ammo is limited again and bought
@@ -2199,7 +2205,7 @@ let hurtKind = ''; // what the next damageMe is ('blast' | 'car' | 'fire' | 'mel
 let soakNext = 0.7, incBurn = null; // (Phase 10 ammo: the next hit's armor soak; an incendiary round's burn on us)
 function damageMe(dmg, by, bu, imp, src = null) {
   const kind = hurtKind; hurtKind = '';
-  if (me.dead || dmg <= 0 || adm.god || me.shield > 0 || casinoSafe(bu) || pvpOff(bu)) return; // (spawn protection: nothing hurts you for 30 s, unless you shoot)
+  if (me.dead || dmg <= 0 || adm.god || entrance.active() || me.shield > 0 || casinoSafe(bu) || pvpOff(bu)) return; // (spawn protection: nothing hurts you for 30 s, unless you shoot)
   sinceHurt = 0;
   if (src) ui.hurtFrom(angDiff(camYaw, Math.atan2(src.x - me.x, src.z - me.z)));
   dmg *= 0.38 * drugs.dmgTaken(); // the player is tougher than everyone else (about 2.6x the health, bar still reads 0-100; buffed from 0.45 2026-12-11); high on ice: tougher still
@@ -2486,6 +2492,7 @@ function rideUpdate(dt) {
   const p = seatPos(v, me.seat);
   me.ch.g.visible = true; me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
   if (v.T.tank && me.seat === 1) { aimRoofGun(v, dt); animateCharacter(me.ch, dt, { sit: true, weapon: 'none', ...seatAimFields(v) }); return; }
+  if (rideOf(v)) { const sa = seatAimFields(v); animateCharacter(me.ch, dt, Object.assign(ride(me.ch, v, dt, me.seat), { weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', wmodel: WEAPONS[me.weapon].kind === 'gun' ? WEAPONS[me.weapon].model : null }, sa)); rideHands(me.ch, v, me.seat, !!sa.seatAim); return; } // (up behind the rider)
   animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', wmodel: WEAPONS[me.weapon].kind === 'gun' ? WEAPONS[me.weapon].model : null, ...seatAimFields(v) });
 }
 function cancelEnter() {
@@ -2503,6 +2510,15 @@ function changedMind(e) {
   const pm = gamepad.move('foot'), st = Math.hypot(pm.fwd, pm.side); if (st > 0.5) on |= 256;
   if (e.keys0 === undefined) e.keys0 = on;
   e.keys0 &= on; return (on & ~e.keys0) !== 0;
+}
+const bo = { x: 0, y: 0, z: 0, h: 0, k: 0, up: -1, hide: false, done: false };
+// the pose for a moment of getting in (or out, played backwards): climbing, ducking in, a leg over
+function boardPose(v, P, o, sg) {
+  if (o.up >= 0) return { act: { n: 'carInHigh', k: 0.32 + 0.1 * Math.sin(o.up * Math.PI), side: sg } };
+  if (P.inside) return { speed: 1.4 };
+  if (P.top) return o.k < 0.5 ? { speed: 1.2 } : { act: { n: 'carIn', k: 0.25 + 0.75 * (o.k - 0.5) / 0.5, side: sg } };
+  if (v.T.bike) return { act: { n: 'bikeOn', k: o.k, side: sg } };
+  return { act: { n: P.n ? 'carIn' : entryAct(v), k: P.n ? 0.3 + 0.7 * o.k : o.k, side: sg } };
 }
 const e0 = { x: 0, y: 0, z: 0, h: 0 }, e1 = {}, stand0 = {};
 function enterUpdate(dt) {
@@ -2532,7 +2548,7 @@ function enterUpdate(dt) {
     if (dl < 0.5) me.h += angDiff(me.h, v.h - sg * Math.PI / 2) * Math.min(1, dt * 12); // (the last step already turning to the door)
     me.y += (underY(me.x, me.z, me.y + 0.3) - me.y) * Math.min(1, dt * 12);
     pose = { speed: e.sp };
-    if (left <= 0.02 || e.t > e.len / 3 + 3) { me.route = null; e.phase = v.T.bike || v.T.open ? (occupied && !e.seat ? 'yank' : 'in') : cj.firstPhase(v, e.seat, e.door); e.t = 0; pose = { speed: 1 }; } // locked: try the handle first (carjack.js)
+    if (left <= 0.02 || e.t > e.len / 3 + 3) { me.route = null; e.phase = v.T.bike || v.T.open ? (occupied && !e.seat ? 'yank' : 'in') : board.noDoor(v) ? 'in' : cj.firstPhase(v, e.seat, e.door); e.t = 0; pose = { speed: 1 }; } // locked: try the handle first (carjack.js)
   } else {
     const st = jack.standAt(v, e.door, stand0), c = Math.cos(v.h), s = Math.sin(v.h), ease = Math.min(1, dt * 12);
     if (e.phase !== 'in' && e.phase !== 'yank') { // stood at the handle, facing the car; a step back out of the way of the door as it swings
@@ -2561,20 +2577,15 @@ function enterUpdate(dt) {
       else vch = e.took === 2 ? remotes.get(e.puid)?.ch : driverOf(v);
       if (k >= 1) { e.phase = 'in'; e.t = 0; }
       e.k = k;
-    } else if (e.phase === 'in') { // duck under the roof, then turn and slide into the seat
-      // turn your back to the seat first, step in under the roof, then drop into it (the old one turned, slid and sank
-      // all at once, a sideways glide)
-      const across = e.door !== e.seat && !v.T.bike && !v.T.open, dur = v.T.bike ? 0.5 : across ? 1.15 : 0.85, k = Math.min(1, e.t / dur), sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-      const uh = v.T.bike ? sm(k) : sm(k / 0.55), u = v.T.bike ? sm(k) : sm((k - 0.12) / 0.72), uy = v.T.bike ? sm(k) : sm((k - 0.38) / 0.6);
-      if (!e.from) e.from = { x: me.x, y: me.y, z: me.z, h: me.h };
-      const st = seatPos(v, e.seat);
+    } else if (e.phase === 'in') { // up the steps, over the side, through the door and into the seat (board.js)
+      if (!e.from) { e.from = { x: me.x, y: me.y, z: me.z, h: me.h }; e.plan = board.planOf(v, e.seat, e.door, seatPos(v, e.seat)); }
+      const P = e.plan, across = e.door !== e.seat && !v.T.bike && !v.T.open;
       if (!v.T.bike && !v.T.open) openDoor(v, e.door, 700);
-      // (along the car before into it: through the middle of the opening, not across its back edge)
-      const dx = st.x - e.from.x, dz = st.z - e.from.z, al = dx * s + dz * c, ac = dx * c - dz * s, uf = Math.min(1, u * 1.6);
-      me.x = e.from.x + s * al * uf + c * ac * u; me.z = e.from.z + c * al * uf - s * ac * u; me.y = e.from.y + (st.y - e.from.y) * uy;
-      me.h = e.from.h + angDiff(e.from.h, v.h) * uh;
-      pose = v.T.bike ? (k < 0.85 && !v.T.open ? { act: { n: 'bikeOn', k: k / 0.85, side: sg } } : { sit: k > 0.5 }) : { act: { n: entryAct(v), k, side: sg } }; // (ANI-03: duck into a low car, climb up into a truck, over a boat's rail)
-      if (k >= 1 && (e.claim !== 'wait' || e.t > dur + 2)) { finishEnter(v, across); return; } // (the claim's answer, or 2 s without one: in anyway)
+      if (P.lad) board.ladder(v, P, scene);
+      board.inAt(v, P, across ? e.t * 0.8 : e.t, e.from, bo);
+      me.x = bo.x; me.y = bo.y; me.z = bo.z; me.h += angDiff(me.h, bo.h) * Math.min(1, dt * 18);
+      pose = boardPose(v, P, bo, sg);
+      if (bo.done && (e.claim !== 'wait' || e.t > P.up + P.over + 2)) { finishEnter(v, across); return; } // (the claim's answer, or 2 s without one: in anyway)
     }
   }
   myAct = pose.act || null;
@@ -2582,6 +2593,7 @@ function enterUpdate(dt) {
   me.ch.g.position.set(me.x, me.y, me.z);
   me.ch.g.rotation.set(0, me.h, 0);
   animateCharacter(me.ch, dt, pose);
+  if (e.phase === 'in' && e.plan) { me.ch.g.visible = !bo.hide; board.limbs(me.ch, v, e.plan, e.from, bo, !e.seat); }
   if (e.phase === 'open') jack.handOnDoor(me.ch, v, e.door, Math.min(1, Math.max(0, e.t / 0.5 - 0.1) * 6));
   else if (e.phase === 'yank' && vch) jack.holdOn(me.ch, vch, e.door, e.k);
 }
@@ -2725,7 +2737,7 @@ function leaveVehicle() {
     damageMe(Math.min(45, sp * 0.8), 'bailing out', '');
     return;
   }
-  if (v.T.bike || me.exitT > 0 || me.seat) { ejectMe(); return; } // (a passenger never steps the car, so no slow exit)
+  if (v.T.bike || me.exitT > 0 || me.seat) { if (sp < 2 && !(v.sinkT > 0) && !v.upset) stepOut(v); else ejectMe(); return; } // (a passenger never steps the car, so no slow exit; off a moving bike you just jump)
   me.exitT = 0.4;
   v.doorOpen = 1;
 }
@@ -2775,13 +2787,13 @@ function ejectMe() {
   v.doorOpen = 1; v.doorCloseAt = performance.now() + 500;
   const lx = Math.cos(v.h), lz = -Math.sin(v.h), off = v.T.wid / 2 + 0.7, seat = me.seat;
   me.seat = 0;
-  const d = seat ? doorSpot(v, seat) : { x: v.x + lx * off, z: v.z + lz * off }; // passengers: out beside their own seat
+  const d = doorSpot(v, seat); // out beside your own seat (a jet's cockpit or an airliner's door is metres ahead of its middle)
   // (a door against a wall: never out into the building behind it; the other side, the ends, else the nearest clear spot)
   const ex = Math.sin(v.h) * (v.T.len / 2 + 0.6), ez = Math.cos(v.h) * (v.T.len / 2 + 0.6);
   // (and never through a wall: a spot on the far side of a building's wall is inside it, and you were stuck in there)
   // (nor inside the car itself: with the doors and both ends walled off, the nearest clear spot was in its own body,
   // where you couldn't take a step)
-  const hl = v.T.len / 2 + 0.35, hw = v.T.wid / 2 + 0.35, fx_ = Math.sin(v.h), fz_ = Math.cos(v.h);
+  const hl = v.T.len / 2 + 0.35, hw = v.T.bike ? 0.5 : v.T.wid / 2 + 0.3, fx_ = Math.sin(v.h), fz_ = Math.cos(v.h);
   const reach = (x, z) => { const dx = x - v.x, dz = z - v.z; return !(Math.abs(dx * lx + dz * lz) < hw && Math.abs(dx * fx_ + dz * fz_) < hl) && W.lineOfSight(v.x, v.y + 0.9, v.z, x, v.y + 0.9, z); };
   const p = W.isLand(d.x, d.z) ? W.standSpot(d.x, d.z, [[v.x - lx * off, v.z - lz * off], [v.x - ex, v.z - ez], [v.x + ex, v.z + ez]], v.y, reach) : W.pushOutCircle(d.x, d.z, 0.4);
   me.x = p.x; me.z = p.z; me.y = W.isLand(p.x, p.z) ? underY(p.x, p.z, v.y + 0.5) : W.SWIM_Y; me.vy = 0; me.h = v.h; // (a helicopter on a roof: out onto the roof)
@@ -2906,10 +2918,11 @@ function handPos() {
   return { x: me.x + Math.sin(me.h) * 0.6 - Math.cos(me.h) * 0.35, y: me.y + 1.35, z: me.z + Math.cos(me.h) * 0.6 + Math.sin(me.h) * 0.35 };
 }
 // In a school's circle (schoolzone.js): weapons away and kept away, in vehicles too; what you held comes back outside.
-let inSchool = null, schoolGun = 0, schoolT = 0;
+let inSchool = null, schoolGun = 0, schoolT = 0, schoolAt = 0;
 function schoolTick(dt) {
+  const now = performance.now(), gone = Math.min(2000, now - schoolAt); schoolAt = now;
   if (STORY || !net.online) { inSchool = null; return; }
-  if (inSchool && combatUntil) { combatUntil += dt * 1000; try { localStorage.setItem(CL_KEY, String(combatUntil)); } catch { /* private mode */ } } // (the combat clock stands still)
+  if (inSchool && combatUntil) { combatUntil += gone; try { localStorage.setItem(CL_KEY, String(combatUntil)); } catch { /* private mode */ } } // (the combat clock stands still)
   if (inSchool) { if (me.weapon !== 0) selectWeapon0(); if (me.veh) mouseDown = false; aiming = false; }
   if ((schoolT -= dt) > 0) return; schoolT = 0.2;
   const b = me.veh || me, z = !interior.room && !me.dead && (b.alt ?? 0) < 120 && b.y < W.groundHeight(b.x, b.z) + 120 ? schoolzone.at(b.x, b.z) : null;
@@ -3584,7 +3597,7 @@ function updatePlayer(dt) {
     me.reloadT -= dt;
     if (me.reloadT <= 0) { const w = WEAPONS[me.weapon], a = ammoOf(me.weapon), n = UNLIMITED_AMMO ? w.mag - a.mag : Math.min(w.mag - a.mag, a.res); a.mag += n; takeRes(a, n); refreshWeaponHud(); }
   }
-  myAct = stage.act() || anim.update(dt); // the action playing now (src/anim.js), if any
+  { const pa = playact.update(dt); myAct = stage.act() || pa || anim.update(dt); if (pa) anim.update(dt); } // the action playing now (src/anim.js), if any
   if (me.yanked) { if (me.dead || me.ch.rag || me.veh || adm.fly) me.yanked = null; else { yankedStep(dt); me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; return; } }
   if (me.ch.getUp > 0) { if (me.veh || me.enter || me.swim || me.sky || me.move || adm.fly) me.ch.getUp = 0; else if (gettingUpStep(dt)) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; return; } }
   me.ch.g.visible = !me.hidden; // (hidden: a story cut-scene somewhere he isn't)
@@ -3598,7 +3611,7 @@ function updatePlayer(dt) {
     me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
     myAct = { n: exitAct(v), k: 0.3 * (1 - me.exitT / 0.4), side: 1 };
     animateCharacter(me.ch, dt, { act: myAct });
-    if (me.exitT <= 0) { ejectMe(); me.exitStep = { v, from: p, to: { x: me.x, y: me.y, z: me.z }, h0: v.h, t: 0 }; v.doorCloseAt = performance.now() + 1200; }
+    if (me.exitT <= 0) stepOut(v);
     return;
   }
   if (me.exitStep) { exitStep(dt); me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; return; }
@@ -3608,7 +3621,7 @@ function updatePlayer(dt) {
   const pm = gamepad.move(me.veh && !me.seat ? 'drive' : 'foot'); // (a controller's stick / triggers)
   const fwd = still * clamp((keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + pm.fwd, -1, 1);
   const side = still * clamp((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + pm.side, -1, 1);
-  if (me.seat) rideUpdate(dt); else if (me.veh) { if (!modshop.drive(me.veh, dt) && !propcut.drive(me.veh, dt)) driveUpdate(dt, fwd, side); } else if (propcut.walk(dt)) { /* your door's cut-scene walks you (propcut.js) */ } else if (me.sky) skyStep(dt, fwd, side); else if (adm.fly) flyUpdate(dt, fwd, side); else if (me.swim && !me.move && !anim.busy()) swimStep(dt, fwd, side); else footUpdate(dt, fwd, side);
+  if (me.seat) rideUpdate(dt); else if (me.veh) { if (!modshop.drive(me.veh, dt) && !propcut.drive(me.veh, dt)) driveUpdate(dt, fwd, side); } else if (propcut.walk(dt) || entrance.walk(dt)) { /* your door's cut-scene walks you (propcut.js) */ } else if (me.sky) skyStep(dt, fwd, side); else if (adm.fly) flyUpdate(dt, fwd, side); else if (me.swim && !me.move && !anim.busy()) swimStep(dt, fwd, side); else footUpdate(dt, fwd, side);
   if (!me.veh) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; }
   unstickTick(dt, fwd, side);
   const w = WEAPONS[me.weapon];
@@ -3746,9 +3759,33 @@ function seatDoor(v, dt) {
   if (!v.doorSeatAt && v.doorAngS < 0.01) { v.doorAngS = 0; d.rotation.y = 0; v.doorSeat = 0; return; }
   d.rotation.y = sd[1] * v.doorAngS;
 }
+// From the seat to standing beside it: the way in, backwards (board.js); with the door's own spot blocked, a plain step to
+// wherever there's room.
+function stepOut(v) {
+  const seat = me.seat, p = seatPos(v, seat), P = board.planOf(v, seat, seat, p); ejectMe();
+  const e = me.exitStep = { v, from: p, to: { x: me.x, y: me.y, z: me.z }, h0: v.h, t: 0, side: seat & 1 ? -1 : 1, seat };
+  const w = jack.doorSpot(v, seat), d = Math.hypot(w.x - me.x, w.z - me.z);
+  if (d < 1.1) { e.P = P; e.t = P.up + P.over * 0.85; if (d > 0.05 && !W.pushOutCircle(w.x, w.z, 0.3, me.y).hit) { e.to.x = w.x; e.to.z = w.z; } }
+  me.x = p.x; me.y = p.y; me.z = p.z; me.ch.g.position.set(p.x, p.y, p.z); // (still in the seat: not a frame at the far end first)
+  if (seat) openDoor(v, seat, 900 + P.up * 400); else v.doorCloseAt = performance.now() + 1200 + P.up * 400;
+}
 // Out of the seat: swing the legs out, stand up beside the car (turning toward the door and back), then shove it shut.
 function exitStep(dt) {
   const e = me.exitStep;
+  if (e.P) { // the way in, backwards (board.js)
+    const v = e.v, P = e.P, hurry = keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD');
+    if (v.exploded || Math.hypot(v.vx || 0, v.vz || 0) > 3) { me.exitStep = null; return; }
+    e.t -= dt * (hurry ? 1.35 : 1);
+    if (P.lad) board.ladder(v, P, scene);
+    const q = Math.max(0, e.t); board.inAt(v, P, q < P.up ? q : P.up + (q - P.up) / 0.85, e.to, bo);
+    me.x = bo.x; me.y = bo.y; me.z = bo.z; me.h += angDiff(me.h, bo.h) * Math.min(1, dt * 14); me.moveSpeed = 0; me.vy = 0; me.fallTop = null;
+    const po = boardPose(v, P, bo, e.side); if (po.act && po.act.n === 'carIn') po.act = { n: 'carOut', k: 1 - po.act.k, side: e.side };
+    myAct = po.act || null;
+    me.ch.g.visible = !bo.hide; me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0);
+    animateCharacter(me.ch, dt, po); board.limbs(me.ch, v, P, e.to, bo, false);
+    if (e.t <= 0 || (hurry && P.up && e.t < P.up * 0.5)) { me.ch.g.visible = true; me.exitStep = null; v.doorCloseAt = performance.now() + 220; if (!v.T.bike && !v.T.open && !board.noDoor(v)) anim.play('shutStand', 0.5, { lock: false }); }
+    return;
+  }
   e.t += dt;
   const k = Math.min(1, e.t / 0.7), u = k * k * (3 - 2 * k);
   if (keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD') ? k > 0.6 : false) e.t = 0.7; // in a hurry: cut it short
@@ -3966,15 +4003,15 @@ function footUpdate(dt, fwd, side) {
   if (me.move || anim.busy()) { me.gx = me.gz = 0; me.pushT = 0; }
   brawl.tickBrawl(dt); // a dodge / counter / takedown playing (people/brawl.js)
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  if (anim.busy() && !me.move) { // an action holds you: doors, the counter, a seat, a minigame
+  if ((anim.busy() || playact.on()) && !me.move) { // an action holds you: doors, the counter, a seat, a minigame
     const sitting = anim.playing('sit') || anim.playing('stool');
     if (sitting && (fwd || side || me.sitAt?.bench?.broken)) standUp_(); // (a car took the bench out)
     else {
-      if (me.sitAt) { me.x = me.sitAt.x; me.z = me.sitAt.z; me.h = me.sitAt.h; }
-      me.moveSpeed = 0; me.vy = 0; me.netPose = 0; me.netK = 0;
+      if (me.sitAt && !playact.on()) { me.x = me.sitAt.x; me.z = me.sitAt.z; me.h = me.sitAt.h; }
+      const wk = playact.walking(); me.moveSpeed = wk; me.vy = 0; me.netPose = 0; me.netK = 0;
       me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0);
       anim.holdProps(me.ch, myAct);
-      animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), weapon: 'none', wmodel: null });
+      animateCharacter(me.ch, dt, wk ? { speed: wk, weapon: 'none', wmodel: null } : { ...anim.poseFields(myAct), weapon: 'none', wmodel: null });
       return;
     }
   }
@@ -4261,7 +4298,14 @@ function driveUpdate(dt, fwd, side) {
   let total = Math.max(imp, vImp);
   // how hard the crash was = the speed change it caused this frame (≈ closing speed × 1.15 off a wall)
   if (wallHit || vHit) total = Math.max(total, Math.hypot(v.vx - pre.vx, v.vz - pre.vz) - 0.6);
-  if (v.T.plane && planeCrash(v, total)) return; // (military.js / planes.js: a crash is a fireball)
+  if (v.T.plane) { // (a hard landing or a clipped treetop dents it; a crash is a fireball: planes.js)
+    if (v.dent) {
+      const c = v.clipped; fx.soundCrunch(0.4 + v.dent * 1.5, 0, v.x, v.z); fx.sparks(c ? c[0] : v.x, v.y + (c ? 1.5 : 0.2), c ? c[1] : v.z, 10); shake = Math.max(shake, 0.12 + v.dent * 0.5);
+      if (v.landed) fx.soundThud(v.landed);
+      damageVehicle(v, Math.min(v.dent * v.T.hp, Math.max(0, v.hp - v.T.hp * (c ? 0 : 0.08))), null, net.uid, true); v.dent = 0; v.clipped = null; // (a landing alone never finishes it off)
+    }
+    if (planeCrash(v, total)) return;
+  }
   if (v.T.tank && vHit && vHit.other) tankCrush(v, vHit.other, vHit.cp, dt);
   // loops: tyre screech by slip, metal scraping (with sparks streaming off the contact) by slide speed, turbo
   const land = v.air === 0 && v.sinkT === 0 && !v.T.boat && !v.T.heli;
@@ -4339,26 +4383,20 @@ function driveUpdate(dt, fwd, side) {
   me.x = v.x; me.z = v.z; me.y = Math.max(W.SWIM_Y, v.y); me.h = v.h; me.vx = v.vx; me.vz = v.vz; me.moveSpeed = 0;
   writeVeh(v);
   me.ch.g.visible = true;
+  if (v.T.bike) { v.tilt = leanBike(v, dt); v.mesh.userData.body.rotation.z = v.tilt; } // (eased; the rider leans with the bike)
   if (v.T.ebike) { animateCharacter(me.ch, dt, { ...ebikes.rideEbike(me.ch, v, dt, fwd > 0), weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none' }); ebikes.afterRide(me.ch); }
-  else if (v.T.bike) {
-    riderPose(me.ch, v);
-    if (v.T.tank && me.seat === 1) { aimRoofGun(v, dt); animateCharacter(me.ch, dt, { sit: true, weapon: 'none', ...seatAimFields(v) }); return; }
-  animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', ...seatAimFields(v) });
+  else if (rideOf(v)) {
+    const sa = seatAimFields(v);
+    animateCharacter(me.ch, dt, Object.assign(ride(me.ch, v, dt), { weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none' }, sa)); rideHands(me.ch, v, 0, !!sa.seatAim);
   } else { // at the wheel (pulling the door shut just after getting in)
     const p = seatPos(v, 0);
     me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
-    animateCharacter(me.ch, dt, myAct ? { act: myAct } : { drive: true, steer: v.steerVis || 0, brace: braceOf(v, dt), ...seatAimFields(v) });
+    animateCharacter(me.ch, dt, myAct ? { act: myAct } : { drive: true, steer: v.steerVis || 0, brace: braceOf(v, dt), ...seatAimFields(v) }); if (!myAct) board.cabinFeet(me.ch, v);
   }
 }
 
-// a motorbike / scooter rider: leaning with the bike, tipped back with it in a wheelie (pivoting on the back wheel)
-function riderPose(ch, v) {
-  const p = v.wh || 0, piv = (p >= 0 ? -1 : 1) * v.T.len * 0.32, up = Math.abs(piv * Math.sin(p)), back = piv * (1 - Math.cos(p)) - 0.25;
-  ch.g.position.set(v.x + Math.sin(v.h) * back, v.y + 0.2 + up + 0.25 * Math.sin(Math.max(0, p)), v.z + Math.cos(v.h) * back);
-  ch.g.rotation.set(0, v.h, 0); ch.g.rotateZ(v.tilt || 0); if (p) ch.g.rotateX(-p);
-}
 let bigMapT = 0;
-initRemotes({ WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, riderPose, inOtherRoom, pullStep,
+initRemotes({ WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, inOtherRoom, pullStep,
   get playing() { return playing; } });
 
 let peakStars = 0, survive5 = 0, robberyPrompt = '', robberyBar = null;
@@ -4449,19 +4487,20 @@ function updateRobbery(dt) {
 function storeAt(x, z, r) { const c = !me.veh && cartNear(x, z, 3.5); return c ? { kind: 'food', name: 'Hot dog cart', x: c.x, z: c.z } : storeNear(x, z, r); }
 function enterRoom(st) {
   if (st.load && !interior.LAYOUTS[st.layout]) { st.load().then(() => enterRoom(st), () => ui.flashPrompt('The doors are stuck. Try again')); return; } // (a casino floor whose code loads with its building)
-  fadeEl.style.opacity = '1'; fx.soundRoomDoor(true);
-  setTimeout(() => {
+  fx.soundRoomDoor(true);
+  const go = () => {
     if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; } // (died or got busted on the doorstep: the body stays where it fell)
     me.outside = { x: st.x, z: st.z, y: W.groundHeight(st.x, st.z), h: st.face + Math.PI };
     const p = interior.enter(st, me.outside.y);
     if (me.swim) { me.swim = false; swim.reset(); } // (from the water's edge: the room floor is dry)
     me.x = p.x; me.y = p.y; me.z = p.z; me.vy = 0; me.h = 0; camYaw = 0;
     fadeEl.style.opacity = '0';
-  }, 350);
+  };
+  if (!entrance.walkIn(st, go, me)) { fadeEl.style.opacity = '1'; setTimeout(go, 350); }
 }
 function leaveRoom() {
-  fadeEl.style.opacity = '1'; fx.soundRoomDoor(true); setTimeout(() => fx.soundRoomDoor(false), 700);
-  setTimeout(() => {
+  fx.soundRoomDoor(true); setTimeout(() => fx.soundRoomDoor(false), 700);
+  const go = () => {
     if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; } // (the respawn takes you out of the room)
     const st = interior.room && interior.room.store;
     // the casino brings you back to its door; a storefront (e.g. passing out inside) puts you on the sidewalk outside;
@@ -4471,12 +4510,13 @@ function leaveRoom() {
     const k = o.exact ? 0 : 1.2, x = o.x + Math.sin(o.h) * k, z = o.z + Math.cos(o.h) * k;
     me.x = x; me.z = z; me.y = W.groundHeight(x, z); me.vy = 0; me.vx = me.vz = 0; me.h = o.h; camYaw = o.h; camPitch = 0.12; resetCamDist(); me.move = null;
     fadeEl.style.opacity = '0';
-  }, 350);
+  };
+  if (blackedOut() || !entrance.walkOut(interior.room?.store, go, me)) { fadeEl.style.opacity = '1'; setTimeout(go, 350); }
 }
 // out of whatever room you're in (casino, your place, a shop's hidden room), with everything it set: walking out drops a
 // robbery; the room's lighting, sky, minimap, police cover and sound follow interior.room on the next frame
 function outOfRoom() {
-  myGuests.clear(); // (the guests I let in were for that visit)
+  playact.drop(); myGuests.clear(); // (the guests I let in were for that visit)
   const R = interior.room;
   if (R?.store) { Object.assign(R.store, { alarmed: false, alarm: false, progress: 0 }); R.held = false; }
   if (me.sitAt) standUp_();
@@ -4519,7 +4559,7 @@ function useStore() {
     if (biz.useRoom(me, interior.room)) return true; // a business you own: the laptop (biz.js)
     if (useVenue(me)) return true; // bars and the casino: drinks, pool, darts, slots, blackjack, roulette
     const seat = seatNear(me); // a free bar stool or booth seat
-    if (seat) { me.sitAt = seat; anim.play(seat.pose === 'coffee' ? 'stool' : 'sit', 6, { loop: true }); return true; }
+    if (seat) { me.sitAt = seat; anim.play(seat.pose === 'coffee' ? 'stool' : 'sit', 6, { loop: true }); if (seat.pose === 'coffee') playact.stool(me, seat); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.clerk?.dead) { ui.flashPrompt('Nobody is serving'); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { const name = interior.room.store.name; setGunStore(name); openShop(name, gunShopItems(), gunShopItems); return true; }
     if (canBuyAtCounter()) { const basic = () => [...story.counterItems(), ...lottoItems(interior.room.store), ...snackItems(interior.room.store)]; openShop(interior.room.store.name, basic(), basic, { onClose: leaveCounter }); return true; }
@@ -4546,11 +4586,11 @@ function useStore() {
     return true;
   }
   if (st.kind === 'casino' || st.story || st.under) { enterRoom(st); return true; } // (story mode's Eau Bro too) other shops are buildings you walk into (interiors.js)
-  if (st.kind === 'food') { if (me.hp >= 100) { ui.flashPrompt("You're not hungry"); return true; } if (!payCounter(8, 'Hot dog')) { ui.flashPrompt('A hot dog is $8'); return true; } me.hp = Math.min(100, me.hp + 30); fx.soundCash(); ui.flashPrompt('Hot dog: +30 health'); me.h = Math.atan2(st.x - me.x, st.z - me.z); anim.play('give', 0.55).then('eat', 1.8); return true; }
+  if (st.kind === 'food') { if (me.hp >= 100) { ui.flashPrompt("You're not hungry"); return true; } if (!payCounter(8, 'Hot dog')) { ui.flashPrompt('A hot dog is $8'); return true; } me.hp = Math.min(100, me.hp + 30); fx.soundCash(); ui.flashPrompt('Hot dog: +30 health'); me.h = Math.atan2(st.x - me.x, st.z - me.z); anim.play('give', 0.55); drinks.holdFood('hotdog'); return true; }
   if (st.kind === 'meds') { openShop('Hospital Pharmacy', [{ label: 'Full heal', sub: 'Restores full health', price: 60, ok: () => me.hp < 100, buy: () => { me.hp = 100; } }]); return true; }
   return false;
 }
-function standUp_() { me.sitAt = null; anim.stop(); }
+function standUp_() { me.sitAt = null; anim.stop(); playact.end(); }
 // ---- property (property.js): your door, your rooms, your garage
 let padSkip = null; // the garage spot you just drove out onto: E there gets you out, until you've driven off it
 // part: 'home' or 'garage' (property.js builds one room at a time); atCar: having just parked, stand by that car
@@ -4874,7 +4914,7 @@ function bodyShop(v, o) { shopOpen = true; paused = true; keys.clear(); mouseDow
 // in a mod shop's drive in / out (modshop.js moves the car): the driver sits at the wheel
 function shopSeat(v, dt) {
   me.x = v.x; me.z = v.z; me.y = v.y; me.h = v.h; me.vx = me.vz = 0; me.moveSpeed = 0; me.ch.g.visible = true;
-  if (v.T.bike) { riderPose(me.ch, v); animateCharacter(me.ch, dt, { sit: true }); }
+  if (rideOf(v)) { animateCharacter(me.ch, dt, ride(me.ch, v, dt)); rideHands(me.ch, v); }
   else { const p = seatPos(v, 0); me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0); animateCharacter(me.ch, dt, { drive: true, steer: 0 }); }
   writeVeh(v);
 }
@@ -5379,6 +5419,12 @@ function clearAmbient(x, z, h, T, ign) {
     if (!spotClear([v], x, z, h, T, { margin: 0.6 })) resetVehicle(v);
   }
 }
+// walking in and out of the casinos and other places (entrance.js), what you hold to eat or drink (drinks.js)
+entrance.initEntrance({ fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; }, lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, dead: () => !!(me.dead || respawning || me.busted),
+  quiet: () => !STORY && playing && !adm.fly && !(interior.room && (interior.room.held || interior.room.store?.alarm || interior.room.store?.progress > 0)) && !me.dead && !respawning && !me.busted && wanted.stars === 0 && !inCombat() && !heist.busy() && !cheist.busy() && !story.busy() && !propcut.active() && !modshop.active(), headroom: () => interior.room?.ceil ?? 3.2,
+  pose: (x, y, z, h, speed, dt, push) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = 0; me.vx = me.vz = 0; me.moveSpeed = speed; me.netPose = 0; me.netK = 0; myAct = push ? { n: 'door', k: push, side: 1 } : null; me.ch.g.visible = true; me.ch.g.position.set(x, y, z); me.ch.g.rotation.set(0, h, 0); animateCharacter(me.ch, dt, push ? { act: myAct, weapon: 'none', wmodel: null } : { speed, weapon: 'none', wmodel: null }); },
+  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; camPitch = 0.12; resetCamDist(); me.moveSpeed = 0; me.ch.g.position.set(x, y, z); } });
+drinks.initDrinks({ me: () => me, fists: () => { if (me.weapon) selectWeapon(0); }, sound: (n) => { if (n === 'bite') return; fx.play(n, 0.25, { bus: 'ui' }); }, busy: () => aiming || !!me.move || me.weapon !== 0 || !!combat.meleeNow() || (anim.busy() && !['give', 'take', 'sit', 'stool', 'door'].includes(anim.name())) });
 // your house and garage doors' cut-scenes (propcut.js)
 propcut.initPropcut(scene, { lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
   pose: (x, y, z, h, speed, dt) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = 0; me.vx = me.vz = 0; me.moveSpeed = speed; me.netPose = 0; me.netK = 0; myAct = null; me.ch.g.visible = true; me.ch.g.position.set(x, y, z); me.ch.g.rotation.set(0, h, 0); animateCharacter(me.ch, dt, { speed, weapon: 'none', wmodel: null }); },
@@ -5421,6 +5467,7 @@ if (!STORY) {
 }
 phone.addContact({ name: 'Rook', color: '#37474f', menu: (push, note, render) => biz.phoneMenu(push, note, render) }); // your business associate
 stage.init({ scene, me });
+playact.initPlayact({ others: () => remotes.values(), drink: drinks }); interior.setFolk(playact.folkAct);
 initVenues({ openShop, closeShop, clothingItems, openClothes, face: (h) => { me.h = h; camYaw = h; camPitch = 0.12; me.vx = me.vz = 0; me.move = null; } }); // (face: turned to the table or machine you sit down at)
 passive.initPassive({ // passive mode (src/passive.js): the phone's Passive app switches it
   online: () => net.online && playing && !STORY, dead: () => me.dead, stars: () => wanted.stars, inCombat: () => inCombat(),
@@ -5512,8 +5559,7 @@ crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode).
 });
 throwarc.initThrowArc(scene);
 yard.initYard({ scene, me, animate: (dt, air) => { if (air !== undefined) myAct = null; anim.holdProps(me.ch, myAct); animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), weapon: 'none', wmodel: null, speed: 0, air }); }, sound: (k, x, z, v = 0) => fx.soundThud(k === 'boing' ? 0.12 + v * 0.015 : 0.06, x, z) });
-initSnacks({ heal: (n) => { me.hp = Math.min(100, me.hp + n); }, eat: (kind) => eatIt(kind) });
-function eatIt(kind) { if (!me.veh && !me.dead) anim.play('eat', 3.2); void kind; }
+initSnacks({ heal: (n) => { me.hp = Math.min(100, me.hp + n); }, eat: (kind, booze) => drinks.holdFood(kind, { booze }) }); // (src/drinks.js: in your hand, bite by bite)
 initScratchMenu({ dirty: markDirty, ready: () => profileReady, save: () => saveNow(), feed: (t) => ui.addFeed(t), flash: (t) => ui.flashPrompt(t), closeShop: () => closeShop() }); // scratch-off tickets (src/scratch.js)
 luck.initLuck({ on: () => profileReady && net.online && !STORY, guest: () => account().guest }); // (src/luck.js)
 ladder.initLadder({ ready: () => profileReady && playing && net.online, announce: (t, sub, col) => ui.announce(t, sub, col), sound: () => fx.soundGoal() }); // the goals ladder (src/ladder.js)
@@ -5669,12 +5715,13 @@ const actCtx = { scene, me: () => me, room: () => interior.room,
   skydive: (vx, vy, vz) => { me.hasChute = true; sky.start(me, vx, vy, vz); },
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
   clearWaypoint: (x, z) => { if (waypoint && Math.hypot(waypoint.x - x, waypoint.z - z) < 1) { waypoint = null; gpsRoute = null; } },
-  enterRoom: (build, at, out) => { fadeEl.style.opacity = '1'; setTimeout(() => {
+  enterRoom: (build, at, out) => { fx.soundRoomDoor(true); const go = () => {
     if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; }
     const R = build(); me.outside = { x: out.x, z: out.z, y: W.groundHeight(out.x, out.z), h: out.h };
     interior.enterOwn(R); if (me.swim) { me.swim = false; swim.reset(); }
     me.x = at.x; me.z = at.z; me.y = R.y + 0.05; me.vy = 0; me.h = at.h; camYaw = at.h; camPitch = 0.12; resetCamDist();
-    fadeEl.style.opacity = '0'; }, 350); },
+    fadeEl.style.opacity = '0'; }; // (arcades, lanes, the pool hall, axes: the big scene of entrance.js)
+    if (!entrance.walkIn({ name: `act${Math.round(out.x)}_${Math.round(out.z)}`, big: true, x: out.x, z: out.z, face: out.h - Math.PI }, go, me)) { fadeEl.style.opacity = '1'; setTimeout(go, 350); } },
   spawnVeh: (ti, x, z, h) => { const f = freeSpot(vehicles, x, z, h, ti, { reach: 30 }); if (!f) return null;
     const v = makeVehicle(newId('d'), ti, [0xf2f2f0, 0x111214, 0xe0a526][Math.floor(Math.random() * 3)], { x: f.x, z: f.z, h });
     v.stolenOnce = true; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); writeVeh(v, true);
@@ -5894,7 +5941,7 @@ function updateWorldLife(dt, nowMs, t) {
 }
 
 // while a minigame is open, the player plays it in the world too: at the slots, the card table (pool, darts and the other sports pose themselves: minigames/stage.js)
-const MG_POSE = { slots: ['slots', 2.2], blackjack: ['table', 3], roulette: ['table', 3], craps: ['table', 3], baccarat: ['table', 3], threecard: ['table', 3], videopoker: ['slots', 2.2], keno: ['slots', 2.6], races: ['slots', 2.6] };
+const MG_POSE = {}; // (the casino games: playact.js)
 let lastMg = null;
 function poseForMinigame() {
   const mg = minigames.current();
@@ -5931,7 +5978,8 @@ function update(dt, t) {
   const fxp = spec ? spec.x : me.veh ? me.veh.x : me.x, fzp = spec ? spec.z : me.veh ? me.veh.z : me.z;
   { const v = spec ? null : me.veh, air = !!v && !me.dead && (v.T.plane || v.T.heli);
     aloft = air && (v.alt ?? 0) > (aloft ? 70 : 100); skyOnly = aloft && amb.foci().length === 1;
-    W.setStreamMotion(v ? v.vx || 0 : 0, v ? v.vz || 0 : 0, aloft); } // (the streaming looks ahead when you're fast)
+    W.setStreamMotion(v ? v.vx || 0 : 0, v ? v.vz || 0 : 0, aloft || (!v && !interior.room && me.y - W.terrainHeight(me.x, me.z) > 90)); // (the streaming looks ahead when you're fast; under a parachute too)
+    liftView(interior.room ? 0 : camera.position.y - Math.max(0, W.terrainHeight(camera.position.x, camera.position.z))); }
   W.updateWorld(fxp, fzp, dt);
   if (!skyOnly) manageParked(dt, fxp, fzp);
   updateRoute(dt);
@@ -5960,10 +6008,10 @@ function update(dt, t) {
   safe('amb', amb.updateAmb, dt);
   updateEmergency(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), tSec);
   safe('landmarks', updateLandmarks, dt, tSec, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, weather.night);
-  interior.updateRoom(dt, me, threatState);
+  interior.updateRoom(dt, me, threatState); entrance.tick(me, interior.room);
   property.update(dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, !!me.veh && !me.seat);
   modshop.update(dt, me);
-  propcut.update(dt, me);
+  propcut.update(dt, me); safe('drinks', drinks.tick, dt);
   if (padSkip && !property.padNear(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, 9)) padSkip = null;
   safe('dealers', updateDealers, dt, me, threatState);
   safe('biz', biz.updateBiz, dt, me, wanted.stars);
@@ -5992,6 +6040,7 @@ function update(dt, t) {
   farCarsEnd();
   updateGrenades(dt); safe('throwarc', throwPreview);
   cj.update(dt);
+  board.ladderTick(dt);
   if (backs) takeBackStep(dt);
   seatPeople(dt);
   updateWantedLevel(dt);
@@ -6027,7 +6076,7 @@ function netSend(dt) {
 }
 
 // the player's action for other players: [code (negative = mirrored), progress] in s[21], s[22] (src/anim.js)
-function actNet() { const fn = fallNet(me.ch); if (fn) return [anim.codeOf(fn[0]), fn[1]]; if (me.ch.getUp > 0 && !myAct) return [anim.codeOf(me.ch.getUpFace ? 'getUpFront' : 'getUpBack'), Math.round((1 - me.ch.getUp / (me.ch.getUpDur || 1.25)) * 100) / 100]; if (!myAct) { const sw = me.swim && !me.veh && me.netPose !== 8 && swim.netAct(); if (sw) return [anim.codeOf(sw.n), sw.k]; const cv = cover.netAct(); if (cv) return [anim.codeOf(cv.n) * cv.side, cv.k]; const c = combat.netAct(me.ch); return c ? [anim.codeOf(c.n), Math.round(c.k * 100) / 100] : [0, 0]; } const c = anim.codeOf(myAct.n); return [c * (myAct.side < 0 ? -1 : 1), Math.round((myAct.k || 0) * 100) / 100]; }
+function actNet() { const fn = fallNet(me.ch); if (fn) return [anim.codeOf(fn[0]), fn[1]]; if (me.ch.getUp > 0 && !myAct) return [anim.codeOf(me.ch.getUpFace ? 'getUpFront' : 'getUpBack'), Math.round((1 - me.ch.getUp / (me.ch.getUpDur || 1.25)) * 100) / 100]; if (!myAct) { const sw = me.swim && !me.veh && me.netPose !== 8 && swim.netAct(); if (sw) return [anim.codeOf(sw.n), sw.k]; const cv = cover.netAct(); if (cv) return [anim.codeOf(cv.n) * cv.side, cv.k]; const c = combat.netAct(me.ch); return c ? [anim.codeOf(c.n), Math.round(c.k * 100) / 100] : drinks.net() || [0, 0]; } const c = anim.codeOf(myAct.n); if (isPlay(myAct.n)) return [c, playact.netK() + drinks.netKind()]; return [c * (myAct.side < 0 ? -1 : 1), Math.round((myAct.k || 0) * 100) / 100]; }
 // Before you play: the city keeps streaming around menuFocus (where you're likely to start, then where you picked),
 // and the creator's lineup runs when it's open.
 function menuCamera(dt) {
