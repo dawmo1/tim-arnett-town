@@ -11,7 +11,7 @@ import { TAKES } from './sfxlevels.js';
 
 let ac = null, noise = null, volume = 1;
 let fxBus = null, radioBus = null, tuneBus = null; const mix = { sfx: 1, radio: 1, music: 1 };
-let master = null, limiter = null, world = null, uiBus = null, ambBus = null, ambLp = null, muffle = null, muffled = false;
+let master = null, limiter = null, clip = null, clipIn = null, world = null, uiBus = null, ambBus = null, ambLp = null, muffle = null, muffled = false;
 const MARGIN = 0.1; // loops are stored with 0.1 s of wrap-around padding at both ends (see docs/audio-credits.md)
 
 // ---------- sample library ----------
@@ -26,6 +26,8 @@ const CORE = {
 };
 const LAZY = {
   bird: 3,
+  gun_revolver: 4, gunfar_revolver: 2, gun_heavy: 4, gunfar_heavy: 2, gun_micro: 4, gunfar_micro: 2, gun_sawnoff: 4, gunfar_sawnoff: 2, gun_autoshot: 4, gunfar_autoshot: 2,
+  gun_carbine: 4, gunfar_carbine: 2, gun_marksman: 4, gunfar_marksman: 2, gun_lmg: 4, gunfar_lmg: 2, gun_minigun: 4, gunfar_minigun: 2,
   door_handle: 1, car_lock: 1, crank: 1, horn_truck: 1, ringtone: 1, notify: 1, coins: 1, chips: 2, card: 2, roulette_spin: 1, roulette_ball: 1,
   slot_spin: 1, slot_payout: 1, pool_hit: 1, pool_clack: 1, pool_pot: 3, dart: 3, clink: 1, bottles: 1, gulp: 1, 
   radio_tune: 1, icecream: 1, ship_horn: 1, train_horn: 1, bike_bell: 1,
@@ -51,6 +53,8 @@ const TRIM = { amb_birds: 2, amb_city: 0, amb_crowd: 0, amb_fire: 8, amb_rain: 1
   chips: 5, chirp: -8, click: -2, clink: -4, coins: 3, confirm: -5, crank: -2, crash: -1, cricket: -4, dart: 4, door_close: 1, door_handle: 2, door_open: 4, dryfire: -3,
   eng_bike_hi: 0, eng_bike_idle: 2, eng_boat: -1, eng_diesel: 0, eng_jet: 0, eng_outboard: 0, eng_tractor_hi: 0, eng_tractor_idle: 0, eng_v8_hi: 1, eng_v8_idle: 1, eng_car_hi: 2, eng_car_idle: -1, eng_heli: -1, eng_loco: 2, eng_muscle_hi: 3, eng_muscle_idle: 3, eng_plane: 0, eng_scooter: -1,
   eng_sport_hi: 3, eng_sport_idle: 4, eng_truck_hi: -1, eng_truck_idle: -1, error: 7, glass: 0, gulp: -5, gun_pistol: 2, gun_rifle: 2, gun_shotgun: 0, gun_smg: 4, gun_sniper: 2,
+  gun_revolver: 2, gunfar_revolver: -1, gun_heavy: -1, gunfar_heavy: -2, gun_micro: -1, gunfar_micro: 1, gun_sawnoff: 0, gunfar_sawnoff: 0, gun_autoshot: -1, gunfar_autoshot: 1,
+  gun_carbine: 0, gunfar_carbine: 2, gun_marksman: 1, gunfar_marksman: -1, gun_lmg: 2, gunfar_lmg: -1, gun_minigun: 2, gunfar_minigun: 1,
   gunfar_pistol: 0, gunfar_rifle: 2, gunfar_shotgun: 0, gunfar_smg: 1, gunfar_sniper: 1, horn_car: -5, horn_truck: -9, icecream: -5, loop_freewheel: 4, loop_scrape: 0,
   loop_squeal: -2, metal: -2, mission_pass: -6, notify: -4, pool_clack: 2, pool_hit: 4, pool_pot: 1, pump: 5, punch: -2, punchheavy: -1, radio_tune: 4, reload_pistol: 1, roll_gravel: 0, roll_road: 2,
   reload_rifle: -3, ric: 1, ringtone: 1, roulette_ball: 12, roulette_spin: 3, ship_horn: -2, siren_hilo: -2, siren_wail: -2, siren_yelp: -2, slot_payout: 0, slot_spin: 0,
@@ -93,7 +97,10 @@ function graph() {
   world = ac.createGain(); fxBus = ac.createGain(); uiBus = ac.createGain(); ambBus = ac.createGain(); radioBus = ac.createGain(); tuneBus = ac.createGain();
   fxBus.connect(world); radioBus.connect(muffle); tuneBus.connect(master); applyMix();
   ambLp = ac.createBiquadFilter(); ambLp.type = 'lowpass'; ambLp.frequency.value = 22000;
-  ambBus.connect(ambLp); ambLp.connect(world); world.connect(muffle); muffle.connect(master); uiBus.connect(master); master.connect(limiter); limiter.connect(ac.destination);
+  ambBus.connect(ambLp); ambLp.connect(world); world.connect(muffle); muffle.connect(master); uiBus.connect(master); master.connect(limiter);
+  // (the limiter lets the first millisecond of several blasts at once through: a soft curve over -2 dB rounds that off instead of clipping)
+  clip = ac.createWaveShaper(); { const n = 4097, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1, a = Math.abs(x) * 2; c[i] = Math.sign(x) * (a < 0.8 ? a : 0.8 + 0.19 * Math.tanh((a - 0.8) / 0.19)); } clip.curve = c; }
+  clipIn = ac.createGain(); clipIn.gain.value = 0.5; limiter.connect(clipIn); clipIn.connect(clip); clip.connect(ac.destination);
 }
 function applyMix() { if (!master) return; const t = ac.currentTime; world.gain.setTargetAtTime(mix.sfx, t, 0.02); uiBus.gain.setTargetAtTime(mix.sfx, t, 0.02); radioBus.gain.setTargetAtTime(mix.radio, t, 0.02); tuneBus.gain.setTargetAtTime(mix.music, t, 0.02); }
 // Settings: Effects, Radio and Music each 0..1 under the main Volume (review AUD-10)
@@ -392,12 +399,13 @@ const GUN = { pistol: [0.6, 0.14, 3200, 95, 0.95], smg: [0.45, 0.07, 3800, 110, 
 // Gunshots: the close recording up close, the distant one (with its natural slap-back off the buildings) far away,
 // crossfaded between 40 and 110 m; far shots arrive late (sound is slow) and dull, and are panned to where they are.
 // dist: metres from the camera (x, z: where, when known)
-// 0.9.00 guns: a recording of a close relative at another speed and level (rate, volume x), so each has its own voice
+// Every gun has its own recordings (gun_* / gunfar_*, Phase 11.g). Until a gun's have loaded: a close relative's at
+// another speed (rate); the third number is how loud that gun is next to the relative, with either recording
 const ALIAS = { revolver: ['sniper', 1.18, 0.95], heavy: ['pistol', 0.84, 1.15], micro: ['smg', 1.16, 0.85], sawnoff: ['shotgun', 0.9, 1.15], autoshot: ['shotgun', 1.08, 0.9],
   carbine: ['rifle', 1.07, 0.95], marksman: ['sniper', 1.06, 0.95], lmg: ['rifle', 0.9, 1.05], minigun: ['smg', 0.82, 0.8] };
 export function soundShot(kind, dist = 0, x, z) {
   if (!ac) return;
-  const al = ALIAS[kind]; if (al) kind = al[0];
+  const al = ALIAS[kind], own = al ? kind : null; if (al) kind = al[0];
   const k = GUN[kind] ? kind : 'pistol', G = GUN[k];
   let pan = 0;
   if (x !== undefined && cam) { listen(); const P = place(x, z); dist = P.d; pan = P.pan; }
@@ -406,6 +414,7 @@ export function soundShot(kind, dist = 0, x, z) {
   const o = { cut: dist > 30 ? Math.max(1000, 14000 * Math.exp(-dist / 140)) : 0, send: echoAmount * 0.7, t0: dist / 343, pan };
   let ok = false;
   const ar = al ? al[1] : 1, av = al ? al[2] : 1;
+  if (own) { if (far < 1) ok = sample('gun_' + own, base * av * (1 - far), o) || ok; if (far > 0) ok = sample('gunfar_' + own, base * av * Math.max(far, 0.35) * 1.2, { ...o, rate: 0.97 }) || ok; if (ok) return; }
   if (far < 1) ok = sample('gun_' + k, base * av * (1 - far), { ...o, rate: ar }) || ok;
   if (far > 0) ok = sample('gunfar_' + k, base * av * Math.max(far, 0.35) * 1.2, { ...o, rate: 0.97 * ar }) || ok;
   if (ok) return;
@@ -431,7 +440,7 @@ export function soundShotSup(kind, x, z) {
   let v = 0.28 * (al ? al[2] : 1), pan = 0, cut = 1700, d = 0;
   if (x !== undefined && cam) { listen(); const P = place(x, z); d = P.d; pan = P.pan; v *= att(d, 120); cut = Math.min(cut, airCut(d) || cut); }
   if (v < 0.01) return;
-  sample('gun_' + k, v * GUN[k][4], { cut, pan, rate: 1.25 * (al ? al[1] : 1), send: echoAmount * 0.15 });
+  if (!al || !sample('gun_' + kind, v * GUN[k][4], { cut, pan, rate: 1.25, send: echoAmount * 0.15 })) sample('gun_' + k, v * GUN[k][4], { cut, pan, rate: 1.25 * (al ? al[1] : 1), send: echoAmount * 0.15 });
   const t = ac.currentTime, src = ac.createBufferSource(); src.buffer = noise;
   const hp = ac.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 2400; hp.Q.value = 0.8;
   const g = ac.createGain(); g.gain.setValueAtTime(v * 1.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
@@ -1034,7 +1043,7 @@ let meterNode = null;
 export function meter() {
   if (!ac) return null;
   graph();
-  if (!meterNode) { meterNode = ac.createAnalyser(); meterNode.fftSize = 2048; limiter.connect(meterNode); }
+  if (!meterNode) { meterNode = ac.createAnalyser(); meterNode.fftSize = 2048; clip.connect(meterNode); }
   const d = new Float32Array(meterNode.fftSize); meterNode.getFloatTimeDomainData(d);
   let pk = 0, s = 0; for (const x of d) { pk = Math.max(pk, Math.abs(x)); s += x * x; }
   return { peak: pk, rms: Math.sqrt(s / d.length) };

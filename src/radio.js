@@ -147,7 +147,7 @@ export function updateRadio(inCar, dt = 1 / 60, jk = null) {
   wasIn = inCar;
   const on = (inCar && (radio.on || driveIn)) || !!juke;
   let lvl = 0.55, top = 12000;
-  if (juke) { const L = listenerPos(), d = Math.hypot(juke.x - L.x, juke.z - L.z); lvl = 0.42 / (1 + d * 0.12); top = Math.max(1500, 5200 - d * 260); }
+  if (juke) { const L = listenerPos(), d = Math.hypot(juke.x - L.x, juke.z - L.z); lvl = 0.95 / (1 + d * 0.11); top = Math.max(1500, 5200 - d * 260); }
   tone.frequency.setTargetAtTime(top, ac.currentTime, 0.2);
   master.gain.setTargetAtTime(on ? lvl : 0, ac.currentTime, 0.3);
   if (on && want) handOver(ac);
