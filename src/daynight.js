@@ -3,6 +3,7 @@
 // minute, so a game day is 38 real minutes (28 of daylight). Weather changes every 6 minutes.
 import * as THREE from 'three';
 import { env, groundHeight } from './world.js';
+import { AIR } from './puffs.js';
 import { initPrecip, updatePrecip } from './precip.js';
 import { WX } from './city/mats.js';
 import { grade } from './grade.js';
@@ -269,7 +270,7 @@ export function updateDayNight(dt, nowMs, cam) {
     } }
   if (env.buildings) env.buildings.emissiveIntensity = n * 0.95;
   if (env.lampMat) env.lampMat.color.setScalar(0.75 + n * 0.25).multiply(C(0xfff3c4));
-  if (env.poolMat) env.poolMat.opacity = n * 0.42;
+  if (env.poolMat) env.poolMat.opacity = n * 0.35;
   if (env.beam) { env.beam.material.opacity = n * 0.16; env.beam.rotation.y += dt * 0.9; }
   if (env.water) env.water.color.setScalar(1).lerp(C(0x3a4a66), n * 0.85); // (the river's own colours: city/water.js)
   if (env.farBox) env.farBox.emissiveIntensity = n * 0.35;
@@ -278,6 +279,7 @@ export function updateDayNight(dt, nowMs, cam) {
   envT -= dt;
   if (envT <= 0) { envT = 2.5; refreshEnvLight(); }
 
+  AIR.sky.copy(R.hemi.color).multiplyScalar(R.hemi.intensity * 0.42 + 0.3 * sky.day + sky.flash * 0.4); AIR.sun.copy(R.sun.color).multiplyScalar(R.sun.intensity * 0.3); AIR.dir.copy(sky.sunDir); AIR.wind.x = 0.4 + 1.6 * GUST.value; AIR.wind.z = 0.25 + 0.6 * GUST.value; // (how smoke is lit and blown)
   updatePrecip(dt, nowMs / 1000, cam, { rain: sky.rain, snow: sky.snowing, wind: GUST.value, light: Math.max(sky.flash, (0.25 + 0.75 * sky.day) * (1 - 0.35 * sky.cloud)), indoors: sky.indoors }, groundHeight); // (indoors: main.js sets it while you stand in a room)
   return thunder;
 }

@@ -307,7 +307,7 @@ const newbie = () => !STORY && !savedPos && !property.homes().length && !propert
 const firstId = (id) => (newbie() && (id === 'random' || id === 'Davenport') ? 'starter' : id);
 function menuDefault(id) { menuWant = id; menuGuess = id === 'random'; spawnFor(id).then((sp) => { if (!playing && menuWant === id) menuFocus = { x: sp.x, z: sp.z }; }); }
 menuDefault(STORY ? 'story' : 'random');
-fx.initFx(scene); vfx.initVehFx(scene); fx.setListener(camera); // sounds are heard (panned, faded, doppler-shifted) from the camera
+fx.initFx(scene, camera); vfx.initVehFx(scene); fx.setListener(camera); // sounds are heard (panned, faded, doppler-shifted) from the camera
 initWalkers(scene);
 initDayNight({ scene, sun, hemi, skyMat: scene.userData.sky.material, renderer });
 initCarEnv(renderer, scene.userData.sky.material); // the street the cars' paint and glass reflect

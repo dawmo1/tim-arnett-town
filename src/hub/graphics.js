@@ -25,6 +25,7 @@ import * as lockdam from '../lockdam.js';
 import * as storms from '../storms.js';
 import * as holidays from '../holidays.js';
 import { precipMeshes } from '../precip.js';
+import { puffMesh, setPuffQuality } from '../puffs.js';
 import { treeWarm } from '../city/trees.js';
 import { warmMats as arsenalMats } from '../arsenal.js';
 import { warmMats as bankMats } from '../heistbank.js';
@@ -203,7 +204,7 @@ export function applyQuality(q) {
   // size, and marking every receiver then recompiled a hundred programs at once (a long freeze when auto quality stepped)
   if (shadowsWere !== renderer.shadowMap.enabled) scene.traverse((o) => { if (o.material && o.material.needsUpdate !== undefined && o.receiveShadow) o.material.needsUpdate = true; });
   bloom.enabled = q !== 'low';
-  vfx.setVehFxQuality(hq);
+  vfx.setVehFxQuality(hq); setPuffQuality(q);
   bloomScale = q === 'medium' ? 2 / 3 : 1;
   const hp = bloom.materialHighPassFilter, box = bloomScale < 1;
   if (!!hp.defines.BOX4 !== box) { if (box) hp.defines.BOX4 = 1; else delete hp.defines.BOX4; hp.needsUpdate = true; }
@@ -293,7 +294,7 @@ export function prewarmShaders() {
   const col = new THREE.Color(1, 1, 1);
   for (const m of [...interior.warmInst(), ...shopInst()]) { const im = new THREE.InstancedMesh(geo, m, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, col); im.receiveShadow = true; g.add(im); }
   for (const m of treeWarm()) g.add(m); // (leaves, the far trees' pictures, shrubs)
-  for (const m of precipMeshes()) { const w = new THREE.Mesh(m.geometry.clone(), m.material); w.geometry.instanceCount = 1; w.frustumCulled = false; g.add(w); } // (rain, snow, splashes)
+  for (const m of [...precipMeshes(), puffMesh()]) { const w = new THREE.Mesh(m.geometry.clone(), m.material); w.geometry.instanceCount = 1; w.frustumCulled = false; g.add(w); } // (rain, snow, splashes)
   // The shadow pass's own programs: three.js draws every caster (and with VSM every receiver) with its own depth
   // material, one program per side (front / back / both), with or without an alpha-tested map, instanced or not. A
   // two-sided car body or an instanced decal made theirs mid-game. One small caster of each kind makes them all here.

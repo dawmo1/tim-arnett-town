@@ -2,27 +2,26 @@
 import * as THREE from 'three';
 import { isLand, groundHeight, pushOutCircle, WATER_Y } from './world.js';
 import * as snd from './sound.js';
+import { initPuffs, emit, amount, updatePuffs, PIC } from './puffs.js';
 export * from './sound.js';
 
-let scene;
+let scene, camera = null;
 const parts = [];     // flying particles
 const decals = [];    // blood on the ground
 const tracers = [];
-const booms = [];
 const fires = [];
 const box = new THREE.BoxGeometry(1, 1, 1);
-const bloodMat = new THREE.MeshLambertMaterial({ color: 0xa00000 });
-const decalGeo = new THREE.CircleGeometry(1, 10); decalGeo.rotateX(-Math.PI / 2);
-const decalMat = new THREE.MeshLambertMaterial({ color: 0x7a0000, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-const fireMat = new THREE.MeshBasicMaterial({ color: 0xff8c1a });
-const smokeMat = new THREE.MeshLambertMaterial({ color: 0x555555, transparent: true, opacity: 0.7 });
+const decalGeo = new THREE.PlaneGeometry(2, 2); decalGeo.rotateX(-Math.PI / 2);
+let decalMat = null; // (blood on the ground: a wet, ragged pool; made in initFx)
+const R = Math.random, rr = (a, b) => a + Math.random() * (b - a);
 const sphere = new THREE.SphereGeometry(1, 10, 8);
 
 let skids;
 const SKIDS = 500;
 let skidI = 0;
-export function initFx(s) {
-  scene = s;
+export function initFx(s, cam) {
+  scene = s; camera = cam; initPuffs(s);
+  decalMat = new THREE.MeshStandardMaterial({ map: splatTex('pool'), color: 0x9a9a9a, transparent: true, depthWrite: false, roughness: 0.22, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 });
   skids = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 0.01, 0.5), new THREE.MeshBasicMaterial({ color: 0x1c1c1c, transparent: true, opacity: 0.55, depthWrite: false }), SKIDS);
   const o = new THREE.Object3D(); o.position.set(0, -50, 0); o.updateMatrix();
   for (let i = 0; i < SKIDS; i++) skids.setMatrixAt(i, o.matrix);
@@ -36,25 +35,14 @@ export function skid(x, z, h, y = 0) {
   skids.setMatrixAt(skidI, so.matrix); skids.instanceMatrix.needsUpdate = true;
   skidI = (skidI + 1) % SKIDS;
 }
-const lightSmoke = new THREE.MeshLambertMaterial({ color: 0xdddddd, transparent: true, opacity: 0.55 });
 export function smokePuff(x, y, z, light = false, size = 0.6) {
-  if (parts.length > 260) return;
-  const s = new THREE.Mesh(sphere, light ? lightSmoke : smokeMat);
-  s.position.set(x, y, z); s.scale.setScalar(size);
-  scene.add(s);
-  parts.push({ m: s, vx: (Math.random() - 0.5) * 0.8, vy: 1 + Math.random(), vz: (Math.random() - 0.5) * 0.8, life: 1.4, kind: 'smoke' });
+  const c = light ? 0.8 : 0.17; emit({ x, y, z, vx: rr(-0.4, 0.4), vy: rr(1, 2), vz: rr(-0.4, 0.4), size: size * 1.9, grow: 1.5, life: rr(1.4, 2.2), col: [c, c, c * 1.02], a: light ? 0.4 : 0.62, pic: R() * 3 | 0, spin: rr(-0.6, 0.6), drag: 0.9, windy: 1 });
 }
 // An RPG's back-blast: a flash and a cone of smoke blown out behind the tube (d = the way the rocket went).
 export function backBlast(p, d) {
-  const m = new THREE.Mesh(sphere, flashMat);
-  m.position.set(p.x - d.x * 0.3, p.y - d.y * 0.3, p.z - d.z * 0.3); m.scale.setScalar(0.28);
-  scene.add(m);
-  tracers.push({ l: m, life: 0.06, mesh: true, frames: 2 });
-  for (let i = 0; i < 9 && parts.length < 280; i++) {
-    const s = new THREE.Mesh(sphere, i < 4 ? smokeMat : lightSmoke), k = 0.2 + i * 0.22, sp = 1.5 + Math.random() * 2.5;
-    s.position.set(p.x - d.x * k, p.y - d.y * k, p.z - d.z * k); s.scale.setScalar(0.25 + i * 0.06);
-    scene.add(s);
-    parts.push({ m: s, vx: -d.x * sp + (Math.random() - 0.5) * 1.5, vy: -d.y * sp + 0.4 + Math.random() * 0.6, vz: -d.z * sp + (Math.random() - 0.5) * 1.5, life: 0.9 + Math.random() * 0.6, kind: 'smoke' });
+  emit({ x: p.x - d.x * 0.4, y: p.y - d.y * 0.4, z: p.z - d.z * 0.4, size: 1.3, life: 0.08, heat: 1.2, a: 0, pic: PIC.flash, in: 200 }, true);
+  for (let i = 0; i < amount(18); i++) {
+    const sp = rr(4, 15), c = rr(0.6, 0.85); emit({ x: p.x - d.x * 0.3, y: p.y - d.y * 0.3, z: p.z - d.z * 0.3, vx: -d.x * sp + rr(-1.6, 1.6), vy: -d.y * sp + rr(-0.5, 1.4), vz: -d.z * sp + rr(-1.6, 1.6), size: rr(0.3, 0.6), grow: rr(1.6, 2.8), life: rr(0.8, 1.9), col: [c, c, c], a: 0.5, pic: R() * 3 | 0, heat: i < 5 ? 0.8 : 0, cool: 0.18, drag: 3.2, spin: rr(-1, 1), windy: 1 });
   }
 }
 // Smoke from the engine of a badly damaged vehicle, worse the closer it is to going up: white steam, then grey,
@@ -66,53 +54,30 @@ export function damageSmoke(v) {
   smokePuff(x, y, z, stage === 0, [0.35, 0.5, 0.7][stage]);
   if (stage === 2 && Math.random() < 0.5) flameLick(x, y - 0.15, z, 0.5 + Math.random() * 0.4);
 }
-// ---------- flames: soft additive sprites that flicker (burning cars, fires, licks from a dying engine) ----------
-let flameTex = null;
-function flameMat() {
-  if (!flameTex) {
-    const c = document.createElement('canvas'); c.width = 32; c.height = 64; const g = c.getContext('2d');
-    const gr = g.createRadialGradient(16, 44, 1, 16, 40, 30);
-    gr.addColorStop(0, 'rgba(255,250,215,1)'); gr.addColorStop(0.25, 'rgba(255,196,80,0.95)'); gr.addColorStop(0.55, 'rgba(255,96,16,0.55)'); gr.addColorStop(1, 'rgba(180,30,0,0)');
-    g.fillStyle = gr; g.beginPath(); g.moveTo(16, 0); g.bezierCurveTo(30, 26, 32, 50, 16, 64); g.bezierCurveTo(0, 50, 2, 26, 16, 0); g.fill();
-    flameTex = new THREE.CanvasTexture(c); flameTex.colorSpace = THREE.SRGBColorSpace;
-  }
-  return new THREE.SpriteMaterial({ map: flameTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: 0xffffff, fog: true });
+// a lick of flame: a tongue that rises, shrinks and goes out, now and then leaving a thread of dark smoke
+function flameLick(x, y, z, size, vx = 0, vz = 0) {
+  emit({ x, y, z, vx: vx + rr(-0.3, 0.3), vy: rr(1.2, 2.4), vz: vz + rr(-0.3, 0.3), size: size * rr(0.8, 1.25), grow: -size * 0.5, life: rr(0.28, 0.5), heat: rr(0.75, 1.05), cool: 0.75, a: 0.2, col: [0.05, 0.045, 0.04], pic: R() < 0.5 ? PIC.flame : PIC.flame2, rot: rr(-0.25, 0.25), in: 14 });
 }
-let FLAME = null;
-const flame = () => FLAME || (FLAME = flameMat());
-function flameLick(x, y, z, size) {
-  if (parts.length > 260) return;
-  const s = new THREE.Sprite(flame()); s.position.set(x, y, z); s.scale.set(size * 0.6, size, 1); scene.add(s);
-  parts.push({ m: s, vx: 0, vy: 1.6, vz: 0, life: 0.3, kind: 'smoke' });
-}
-const flashMat = new THREE.MeshBasicMaterial({ color: 0xffe082 });
-const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffd54f });
+const hot = { col: [3.2, 1.9, 0.7], lit: 0, pic: PIC.streak }; // (metal sparks: brighter than white, so they glow)
 const glassMat = new THREE.MeshLambertMaterial({ color: 0xcfefff, transparent: true, opacity: 0.8 });
 export function sparks(x, y, z, n = 10, dx = 0, dz = 0) {
-  for (let i = 0; i < n && parts.length < 300; i++) {
-    const m = new THREE.Mesh(box, sparkMat); m.scale.set(0.05, 0.05, 0.2);
-    m.position.set(x, y, z); scene.add(m);
-    parts.push({ m, vx: dx * 4 + (Math.random() - 0.5) * 9, vy: 1 + Math.random() * 4, vz: dz * 4 + (Math.random() - 0.5) * 9, life: 0.35 + Math.random() * 0.3, kind: 'spark' });
-  }
+  for (let i = 0; i < n; i++) emit({ ...hot, x, y, z, vx: dx * 4 + rr(-4.5, 4.5), vy: rr(0.5, 5.5), vz: dz * 4 + rr(-4.5, 4.5), size: rr(0.012, 0.026), len: 0.03, life: rr(0.25, 0.75), g: 14, drag: 0.8, gy: floorAt(x, z, y), bounce: 0.35, in: 100 });
+  if (n > 5) emit({ x, y, z, size: 0.5, life: 0.07, heat: 0.9, a: 0, pic: PIC.glow, in: 200 });
 }
-const dropMat = new THREE.MeshBasicMaterial({ color: 0xc8d6e0, transparent: true, opacity: 0.55, depthWrite: false });
+// the ground (or the water) under a spot, unless we're up on something or down in a room
+function floorAt(x, z, y) { const g = isLand(x, z) ? groundHeight(x, z) : WATER_Y; return y - g > 25 || y < g - 1 ? undefined : g + 0.02; }
 // Spray thrown up by a tire through a puddle.
 export function splash(x, y, z, vx, vz, n = 4) {
-  for (let i = 0; i < n && parts.length < 300; i++) {
-    const m = new THREE.Mesh(box, dropMat); m.scale.setScalar(0.06 + Math.random() * 0.06);
-    m.position.set(x, y + 0.1, z); scene.add(m);
-    parts.push({ m, vx: vx * 0.3 + (Math.random() - 0.5) * 3, vy: 1.5 + Math.random() * 2.5, vz: vz * 0.3 + (Math.random() - 0.5) * 3, life: 0.6, kind: 'spark' });
-  }
+  for (let i = 0; i < n; i++) emit({ x, y: y + 0.1, z, vx: vx * 0.3 + rr(-1.5, 1.5), vy: rr(1.5, 4), vz: vz * 0.3 + rr(-1.5, 1.5), size: rr(0.03, 0.06), len: 0.02, life: 0.6, g: 14, col: [0.75, 0.8, 0.84], a: 0.6, pic: PIC.drop, gy: y });
+  emit({ x, y: y + 0.2, z, vx: vx * 0.25, vy: 0.8, vz: vz * 0.25, size: 0.5, grow: 1.6, life: 0.6, col: [0.8, 0.84, 0.88], a: 0.3, pic: PIC.mist, drag: 2 });
 }
-// Water thrown up where something hits it or a swimmer's arm comes over (size 0..1); drops fall back to the surface
+// Water thrown up where something hits it or a swimmer's arm comes over (size 0..1): drops, a white crown and a ring
+// that spreads over the surface
 export function waterSplash(x, z, size = 0.5) {
-  const n = Math.round(3 + size * 14), y = WATER_Y;
-  for (let i = 0; i < n && parts.length < 300; i++) {
-    const m = new THREE.Mesh(box, dropMat); m.scale.setScalar(0.05 + Math.random() * (0.05 + size * 0.08));
-    const a = Math.random() * Math.PI * 2, r = Math.random() * (0.2 + size * 0.5);
-    m.position.set(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r); scene.add(m);
-    parts.push({ m, vx: Math.cos(a) * (0.5 + size * 2.5) * Math.random(), vy: 1.5 + size * 5 * Math.random(), vz: Math.sin(a) * (0.5 + size * 2.5) * Math.random(), life: 0.9, kind: 'drop' });
-  }
+  const y = WATER_Y + 0.03, n = amount(5 + size * 34), W = [0.86, 0.91, 0.94];
+  for (let i = 0; i < n; i++) { const a = R() * 6.283, o = R() * (0.2 + size * 0.5), k = (0.5 + size * 2.8) * R(); emit({ x: x + Math.cos(a) * o, y, z: z + Math.sin(a) * o, vx: Math.cos(a) * k, vy: 1.5 + size * 6.5 * R(), vz: Math.sin(a) * k, size: rr(0.025, 0.05 + size * 0.07), len: 0.025, life: 1.4, g: 12, col: W, a: 0.75, pic: PIC.drop, gy: y - 0.02 }); }
+  for (let i = 0; i < amount(2 + size * 9); i++) { const a = R() * 6.283, k = size * 1.4; emit({ x: x + Math.cos(a) * size * 0.4, y: y + 0.1, z: z + Math.sin(a) * size * 0.4, vx: Math.cos(a) * k, vy: 1 + size * 4.5 * R(), vz: Math.sin(a) * k, size: 0.25 + size * 0.7, grow: 0.8 + size, life: rr(0.5, 1), g: 5, col: W, a: 0.5, pic: PIC.mist, drag: 1 }); }
+  for (let i = 0; i < 2; i++) emit({ x, y, z, size: 0.4 + size * 0.7, grow: 1.6 + size * 2.4, life: 1.3 + size, wait: i * 0.25, col: W, a: 0.4, pic: PIC.ring, flat: true, drag: 0 });
 }
 const bubbleMat = new THREE.MeshBasicMaterial({ color: 0xe8f4f2, transparent: true, opacity: 0.6, depthWrite: false });
 // air bubbles rising from a swimmer underwater; they pop at the surface
@@ -152,31 +117,28 @@ export function wreckDebris(x, y, z, vx = 0, vz = 0) {
 export function undebris(m) { const i = debrisList.findIndex((d) => d.m === m); if (i >= 0) debrisList.splice(i, 1); }
 // Sparks thrown off metal grinding along a wall or the road: streaks lined up with how they fly, trailing the car.
 export function scrapeSparks(x, y, z, vx, vz, n = 3) {
-  for (let i = 0; i < n && parts.length < 300; i++) {
-    const m = new THREE.Mesh(box, sparkMat); m.scale.set(0.03, 0.03, 0.3 + Math.random() * 0.3);
-    const k = 0.3 + Math.random() * 0.5, svx = vx * k + (Math.random() - 0.5) * 2, svz = vz * k + (Math.random() - 0.5) * 2;
-    m.position.set(x, y, z); m.rotation.y = Math.atan2(svx, svz); scene.add(m);
-    parts.push({ m, vx: svx, vy: 0.5 + Math.random() * 2.5, vz: svz, life: 0.2 + Math.random() * 0.25, kind: 'spark' });
-  }
+  for (let i = 0; i < n * 2; i++) { const k = rr(0.25, 0.85); emit({ ...hot, x, y, z, vx: vx * k + rr(-1.4, 1.4), vy: rr(0.4, 3.2), vz: vz * k + rr(-1.4, 1.4), size: rr(0.012, 0.024), len: 0.035, life: rr(0.2, 0.6), g: 12, gy: floorAt(x, z, y), bounce: 0.3, in: 100 }); }
 }
 // ---------- gunfight detail: bullet holes, wall blood, impact dust, shell casings ----------
 function splatTex(kind) {
-  const n = 64, c = document.createElement('canvas'); c.width = c.height = n;
-  const g = c.getContext('2d');
-  if (kind === 'scorch') { // soot round a blast, ragged at the edge
-    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 31); gr.addColorStop(0, 'rgba(8,8,8,0.95)'); gr.addColorStop(0.45, 'rgba(18,16,14,0.8)'); gr.addColorStop(1, 'rgba(30,28,25,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, n, n);
-    g.fillStyle = 'rgba(10,10,10,0.6)';
-    for (let k = 0; k < 10; k++) { const a = Math.random() * 7, r = 14 + Math.random() * 12; g.beginPath(); g.arc(32 + Math.cos(a) * r, 32 + Math.sin(a) * r, 2 + Math.random() * 4, 0, 7); g.fill(); }
-  } else if (kind === 'hole') {
-    let gr = g.createRadialGradient(32, 32, 0, 32, 32, 30); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.18, 'rgba(10,10,10,1)'); gr.addColorStop(0.3, 'rgba(60,60,60,0.7)'); gr.addColorStop(1, 'rgba(60,60,60,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, n, n);
-  } else {
-    g.fillStyle = 'rgba(110,0,0,0.92)';
-    for (let k = 0; k < 14; k++) { const a = Math.random() * 7, r = Math.random() * 18; g.beginPath(); g.arc(32 + Math.cos(a) * r, 32 + Math.sin(a) * r, 3 + Math.random() * 9, 0, 7); g.fill(); }
-    for (let k = 0; k < 7; k++) { const a = Math.random() * 7; g.beginPath(); g.ellipse(32 + Math.cos(a) * 22, 32 + Math.sin(a) * 22, 1.5, 4, a, 0, 7); g.fill(); }
+  const n = kind === 'hole' ? 64 : 256, h = n / 2, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d'), rad = (r0, r1, stops) => { const gr = g.createRadialGradient(h, h, r0, h, h, r1); for (const [q, col] of stops) gr.addColorStop(q, col); return gr; };
+  const blob = (x, y, r, wob = 0.25, m = 14) => { g.beginPath(); const o = R() * 9; for (let i = 0; i <= m; i++) { const a = i / m * 6.2832, q = r * (1 + wob * (Math.sin(a * 3 + o) * 0.5 + Math.sin(a * 5 + o * 2) * 0.35 + Math.sin(a * 2 - o) * 0.4)); g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); };
+  if (kind === 'scorch') { // soot round a blast: rays thrown outwards, a pale burnt middle
+    g.fillStyle = rad(0, h, [[0, 'rgba(44,38,32,0.7)'], [0.16, 'rgba(18,16,14,0.8)'], [0.45, 'rgba(20,18,16,0.5)'], [0.8, 'rgba(22,20,18,0.16)'], [1, 'rgba(30,28,25,0)']]); g.fillRect(0, 0, n, n);
+    for (let k = 0; k < 90; k++) { const a = R() * 6.283, r0 = rr(0.2, 0.5) * h, r1 = r0 + rr(0.1, 0.45) * h, w = rr(1, 6); g.strokeStyle = `rgba(9,8,8,${rr(0.08, 0.3)})`; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(h + Math.cos(a) * r0, h + Math.sin(a) * r0); g.lineTo(h + Math.cos(a) * Math.min(r1, h - 4), h + Math.sin(a) * Math.min(r1, h - 4)); g.stroke(); }
+  } else if (kind === 'hole') { // a hole with a chipped pale rim and hairline cracks
+    g.fillStyle = rad(0, h * 0.95, [[0, 'rgba(40,38,36,0.55)'], [0.5, 'rgba(60,56,52,0.32)'], [1, 'rgba(60,56,52,0)']]); g.fillRect(0, 0, n, n);
+    g.fillStyle = 'rgba(196,188,174,0.85)'; blob(h, h, h * 0.4, 0.4, 18); g.fillStyle = 'rgba(120,112,102,0.9)'; blob(h, h, h * 0.29, 0.35, 16);
+    g.strokeStyle = 'rgba(25,22,20,0.6)'; g.lineWidth = 1; for (let k = 0; k < 5; k++) { let a = R() * 6.283, x = h, y = h; g.beginPath(); g.moveTo(x, y); for (let i = 0; i < 4; i++) { a += rr(-0.5, 0.5); x += Math.cos(a) * h * 0.18; y += Math.sin(a) * h * 0.18; g.lineTo(x, y); } g.stroke(); }
+    g.fillStyle = 'rgba(4,4,4,1)'; blob(h, h, h * 0.17, 0.25, 12);
+  } else { // blood: a splash up a wall with thrown drops and runs, or a pool lying on the ground
+    const pool = kind === 'pool', K = () => `rgba(${Math.round(rr(74, 112))},${Math.round(rr(2, 9))},${Math.round(rr(3, 10))},${pool ? 0.95 : 0.9})`;
+    g.fillStyle = K(); if (pool) { blob(h, h, h * 0.66, 0.24, 40); for (let k = 0; k < 7; k++) { const a = R() * 6.283; blob(h + Math.cos(a) * h * 0.55, h + Math.sin(a) * h * 0.55, h * rr(0.1, 0.26), 0.3); } } else blob(h, h, h * 0.24, 0.5, 26);
+    for (let k = 0; k < (pool ? 14 : 80); k++) { const a = R() * 6.283, d = (pool ? rr(0.72, 0.95) : 0.14 + 0.82 * Math.pow(R(), 0.8)) * h, s = pool ? rr(1, 4) : rr(1, 7) * (1.15 - d / h); g.fillStyle = K(); g.beginPath(); g.ellipse(h + Math.cos(a) * d, h + Math.sin(a) * d, s * rr(1, 2.8), s, a, 0, 7); g.fill(); }
+    if (pool) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = rad(0, h * 0.8, [[0, 'rgba(38,0,2,0.55)'], [0.7, 'rgba(50,0,2,0.2)'], [1, 'rgba(150,20,16,0.25)']]); g.fillRect(0, 0, n, n); }
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 const marks = {};
 function markPool(kind, size) {
@@ -196,19 +158,15 @@ export function mark(kind, p, n, scale = 1) {
   pool.m.setMatrixAt(pool.i, mo.matrix); pool.i = (pool.i + 1) % cap; pool.m.count = Math.max(pool.m.count, pool.i === 0 ? cap : pool.i);
   pool.m.instanceMatrix.needsUpdate = true;
 }
-const dustMat = new THREE.MeshLambertMaterial({ color: 0xb8ae9c, transparent: true, opacity: 0.32, depthWrite: false });
-// a bullet hitting something: kind 'wall' | 'ground' | 'metal'
+// a bullet hitting something: kind 'wall' | 'ground' | 'metal' | 'water'
 export function impact(p, n, kind) {
+  if (kind === 'water') { snd.soundImpact(kind, p.x, p.z); waterSplash(p.x, p.z, 0.16); return; }
   snd.soundImpact(kind, p.x, p.z);
-  if (kind === 'metal') { sparks(p.x, p.y, p.z, 6, n.x * 0.5, n.z * 0.5); return; }
-  for (let i = 0; i < 4 && parts.length < 300; i++) {
-    const s = new THREE.Mesh(sphere, dustMat); s.position.set(p.x, p.y, p.z); s.scale.setScalar(0.025 + Math.random() * 0.025); scene.add(s);
-    parts.push({ m: s, vx: n.x * 1.2 + (Math.random() - 0.5) * 0.6, vy: n.y * 1.2 + 0.3 + Math.random() * 0.4, vz: n.z * 1.2 + (Math.random() - 0.5) * 0.6, life: 0.4, kind: 'smoke' });
-  }
-  for (let i = 0; i < 3 && parts.length < 300; i++) {
-    const m = new THREE.Mesh(box, dustMat); m.scale.setScalar(0.025); m.position.set(p.x, p.y, p.z); scene.add(m);
-    parts.push({ m, vx: n.x * 3 + (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 2, vz: n.z * 3 + (Math.random() - 0.5) * 3, life: 0.5, kind: 'spark' });
-  }
+  if (kind === 'metal') { sparks(p.x, p.y, p.z, 12, n.x * 0.7, n.z * 0.7); return; }
+  const G = kind === 'ground', c = G ? [0.42, 0.36, 0.28] : [0.72, 0.68, 0.6];
+  for (let i = 0; i < amount(6); i++) { const k = rr(0.6, 3.4); emit({ x: p.x, y: p.y, z: p.z, vx: n.x * k + rr(-0.5, 0.5), vy: n.y * k + rr(0, 0.7), vz: n.z * k + rr(-0.5, 0.5), size: rr(0.07, 0.16), grow: rr(0.5, 1), life: rr(0.45, 1.1), col: c, a: 0.5, pic: R() * 4 | 0, drag: 4, windy: 1, spin: rr(-1, 1) }); } // the dust it knocks off
+  for (let i = 0; i < amount(7); i++) emit({ x: p.x, y: p.y, z: p.z, vx: n.x * rr(1, 5) + rr(-2, 2), vy: n.y * rr(1, 5) + rr(0.4, 2.6), vz: n.z * rr(1, 5) + rr(-2, 2), size: rr(0.012, 0.04), life: rr(0.4, 1), col: c.map((v) => v * rr(0.5, 1)), pic: PIC.chip, g: 14, spin: rr(-20, 20), gy: floorAt(p.x, p.z, p.y), bounce: 0.3, in: 100 }); // and the chips
+  if (!G && R() < 0.4) sparks(p.x, p.y, p.z, 3, n.x * 0.4, n.z * 0.4);
   mark('hole', p, n);
 }
 // brass flying out of the gun, bouncing on the ground
@@ -224,34 +182,25 @@ export function casing(p, side) {
 }
 // d (optional): the aim direction; the flash is a hot core plus a flame stretched along the barrel, a fresh size and
 // twist each shot, and it always stays up for at least one drawn frame (at a low frame rate it used to vanish unseen)
-const flashGeo = new THREE.OctahedronGeometry(1, 0);
 export function muzzleFlash(p, d = null, big = 1) {
-  const m = new THREE.Mesh(sphere, flashMat);
-  m.position.set(p.x, p.y, p.z); m.scale.setScalar((0.1 + Math.random() * 0.06) * big);
-  scene.add(m);
-  tracers.push({ l: m, life: 0.05, mesh: true, frames: 2 });
-  if (d) {
-    const f = new THREE.Mesh(flashGeo, flashMat), s = (0.08 + Math.random() * 0.05) * big;
-    f.position.set(p.x + d.x * s * 1.6, p.y + d.y * s * 1.6, p.z + d.z * s * 1.6);
-    f.lookAt(p.x + d.x * 2, p.y + d.y * 2, p.z + d.z * 2); f.rotateZ(Math.random() * Math.PI);
-    f.scale.set(s * 0.9, s * 0.9, s * (2.6 + Math.random() * 1.4));
-    scene.add(f); tracers.push({ l: f, life: 0.04, mesh: true, frames: 2 });
-  }
+  const s = rr(0.3, 0.46) * big, F = { life: 0.055, a: 0, in: 400 };
+  emit({ ...F, x: p.x, y: p.y, z: p.z, size: s, heat: 1.25, pic: PIC.star }, true); emit({ ...F, x: p.x, y: p.y, z: p.z, size: s * 2.6, heat: 0.42, pic: PIC.glow }, true);
+  if (!d) return;
+  emit({ ...F, x: p.x + d.x * s * 0.8, y: p.y + d.y * s * 0.8, z: p.z + d.z * s * 0.8, vx: d.x, vy: d.y, vz: d.z, size: s * 0.5, ln: s * rr(1.8, 2.6), heat: 1.2, pic: PIC.glow }, true);
+  for (let i = 0; i < 2; i++) emit({ x: p.x + d.x * 0.15, y: p.y + d.y * 0.15, z: p.z + d.z * 0.15, vx: d.x * rr(1, 3) + rr(-0.2, 0.2), vy: d.y * 2 + rr(0.2, 0.6), vz: d.z * rr(1, 3) + rr(-0.2, 0.2), size: 0.09 * big, grow: 0.7, life: rr(0.4, 0.9), col: [0.7, 0.7, 0.72], a: 0.24, pic: PIC.wisp, drag: 4, windy: 1 }); // gun smoke
 }
 
-export function blood(x, y, z, dx = 0, dz = 0, amount = 8) {
-  for (let i = 0; i < amount; i++) {
-    const m = new THREE.Mesh(box, bloodMat);
-    const s = 0.05 + Math.random() * 0.08; m.scale.set(s, s, s);
-    m.position.set(x, y, z); scene.add(m);
-    parts.push({ m, vx: dx * 3 + (Math.random() - 0.5) * 4, vy: 1 + Math.random() * 3, vz: dz * 3 + (Math.random() - 0.5) * 4, life: 1.2, kind: 'blood' });
-  }
+// Blood: a fine mist where the shot lands, and heavier drops that fly on and stain the ground where they fall.
+export function blood(x, y, z, dx = 0, dz = 0, amount_ = 8) {
+  for (let i = 0; i < 3; i++) emit({ x, y, z, vx: dx * rr(0.6, 2) + rr(-0.5, 0.5), vy: rr(0, 0.7), vz: dz * rr(0.6, 2) + rr(-0.5, 0.5), size: rr(0.12, 0.22), grow: 0.9, life: rr(0.25, 0.5), col: [0.3, 0.012, 0.014], a: 0.55, pic: PIC.mist, drag: 3 });
+  for (let i = 0; i < amount_ * 1.6; i++) emit({ x, y, z, vx: dx * rr(0.5, 4.5) + rr(-1.6, 1.6), vy: rr(0.2, 3.4), vz: dz * rr(0.5, 4.5) + rr(-1.6, 1.6), size: rr(0.018, 0.05), len: 0.03, life: 1.6, g: 13, col: [0.26, 0.008, 0.01], a: 0.95, pic: PIC.drop, in: 100, gy: floorAt(x, z, y), land: R() < 0.35 ? dripLand : null });
 }
+const dripLand = (p) => { if (decals.length < 70) addDecal(p.x, p.z, rr(0.07, 0.22), 0); };
 export function bloodPool(x, z, size = 1.2) { addDecal(x, z, 0.1, size); }
 function addDecal(x, z, start, target) {
   if (!isLand(x, z)) return;
   const m = new THREE.Mesh(decalGeo, decalMat);
-  m.position.set(x, groundHeight(x, z) + 0.01 + Math.random() * 0.01, z); m.scale.setScalar(start);
+  m.position.set(x, groundHeight(x, z) + 0.01 + Math.random() * 0.01, z); m.rotation.y = Math.random() * 6.28; m.scale.setScalar(start);
   scene.add(m);
   decals.push({ m, target, life: 60 });
   if (decals.length > 80) { const d = decals.shift(); scene.remove(d.m); }
@@ -259,12 +208,11 @@ function addDecal(x, z, start, target) {
 
 // 0.9.00 flamethrower: a stream of flame sprites out of the nozzle that slow, swell and burn out, the tail end curling up
 export function flameJet(p, d, reach = 12, n = 3) {
-  for (let i = 0; i < n && parts.length < 330; i++) {
-    const s = new THREE.Sprite(flame()), sp = reach * (2.1 + Math.random() * 0.5) * (i === 0 ? 0.25 : 1), j = 0.09; // (the first one slow: the stream starts right at the nozzle)
-    const k = Math.random() * 0.25; s.position.set(p.x + d.x * k, p.y + d.y * k, p.z + d.z * k);
-    s.scale.set(0.25, 0.3, 1); scene.add(s);
-    parts.push({ m: s, vx: (d.x + (Math.random() - 0.5) * j) * sp, vy: (d.y + (Math.random() - 0.5) * j) * sp, vz: (d.z + (Math.random() - 0.5) * j) * sp, life: 0.5 + Math.random() * 0.12, kind: 'jet', g: 0.25 + Math.random() * 0.2 });
+  for (let i = 0; i < n + 1; i++) {
+    const sp = reach * rr(2.1, 2.6) * (i === 0 ? 0.25 : 1), j = 0.09, k = R() * 0.25; // (the first one slow: the stream starts right at the nozzle)
+    emit({ x: p.x + d.x * k, y: p.y + d.y * k, z: p.z + d.z * k, vx: (d.x + rr(-j, j)) * sp, vy: (d.y + rr(-j, j)) * sp, vz: (d.z + rr(-j, j)) * sp, size: 0.22, grow: 4.4, life: rr(0.55, 0.85), heat: 1.15, cool: 0.7, col: [0.07, 0.065, 0.06], a: 0.32, pic: R() < 0.5 ? PIC.fire : PIC.fire2, drag: 3.2, up: 4, spin: rr(-3, 3), in: 60 });
   }
+  if (R() < 0.3) emit({ x: p.x + d.x * reach * 0.75, y: p.y + d.y * reach * 0.75 + 0.6, z: p.z + d.z * reach * 0.75, vy: 1.8, size: 1, grow: 1.8, life: 1.7, col: [0.08, 0.075, 0.07], a: 0.4, pic: R() * 3 | 0, drag: 1, windy: 1 });
 }
 // 0.9.00 taser: two thin blue wires to whoever it hit and a crackle of sparks there
 const wireMat = new THREE.LineBasicMaterial({ color: 0x9fd8ff });
@@ -275,56 +223,60 @@ export function taserWire(a, b) {
   }
   sparks(b.x, b.y, b.z, 8);
 }
-const lineMat = new THREE.LineBasicMaterial({ color: 0xfff3a0 });
+// a round in flight: a thin line of light, brightest near the end it's heading for
 // color: a tracer colour bought at the gun store (src/gunmods.js), which also lingers a little longer so it reads
-const tracerMats = new Map();
+const tcol = new THREE.Color();
 export function tracer(a, b, color) {
-  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x, a.y, a.z), new THREE.Vector3(b.x, b.y, b.z)]);
-  let m = lineMat;
-  if (color) { m = tracerMats.get(color); if (!m) { m = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }); tracerMats.set(color, m); } }
-  const l = new THREE.Line(g, m);
-  scene.add(l); tracers.push({ l, life: color ? 0.1 : 0.06, frames: color ? 4 : 2 });
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1; let col = [1.7, 1.35, 0.75];
+  if (color) { tcol.set(color); col = [tcol.r * 3 + 0.25, tcol.g * 3 + 0.25, tcol.b * 3 + 0.25]; }
+  emit({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2, vx: dx * 1e-4, vy: dy * 1e-4, vz: dz * 1e-4, size: color ? 0.028 : 0.018, ln: L, life: color ? 0.13 : 0.07, lit: 0, col, a: color ? 0.9 : 0.55, pic: PIC.streak, in: 400 }, true);
 }
 
 // size: 1 a car or a rocket; a crashing plane, a tank shell or a missile are bigger (a larger, longer fireball, more
 // smoke and burning debris). On the ground it leaves a scorch mark; on the river it throws up a column of water.
 export function explosion(x, y, z, size = 1) {
-  const m = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: 0xffa726, transparent: true, opacity: 1 }));
-  m.position.set(x, y + 1, z); scene.add(m);
-  booms.push({ m, t: 0, s: size });
-  if (size > 1.2) { // a second, darker fireball rolling up out of the first
-    const m2 = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: 0xff5a1f, transparent: true, opacity: 1 }));
-    m2.position.set(x, y + 1 + size, z); scene.add(m2);
-    booms.push({ m: m2, t: -0.08, s: size * 0.8 });
+  const q = Math.sqrt(size), land = isLand(x, z), gy = land ? groundHeight(x, z) : WATER_Y, low = y - gy < 3, water = !land && low;
+  // the flash, and a ring of dust (or spray) racing out along the ground
+  emit({ x, y: y + 0.8, z, size: 13 * q, life: 0.13, heat: 1.3, a: 0, pic: PIC.flash, in: 400 }, true); emit({ x, y: y + 1, z, size: 26 * q, life: 0.3, heat: 0.55, a: 0, pic: PIC.glow, in: 400 }, true);
+  if (low) {
+    emit({ x, y: gy + 0.2, z, size: 30 * q, life: 0.9, heat: 0.4, a: 0, pic: PIC.glow, flat: true, in: 200 }, true); // its light on the ground
+    emit({ x, y: gy + 0.15, z, size: 2 * q, grow: 62 * q, life: 0.32, col: [0.9, 0.88, 0.84], a: 0.35, pic: PIC.ring, flat: true, in: 100 }, true);
+    const c = water ? [0.8, 0.85, 0.88] : [0.4, 0.35, 0.29], n = amount(20 * Math.min(1.6, q));
+    for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rr(-0.15, 0.15), sp = rr(9, 19) * q; emit({ x: x + Math.cos(a) * q, y: gy + rr(0.2, 0.7), z: z + Math.sin(a) * q, vx: Math.cos(a) * sp, vy: rr(0.3, 1.8), vz: Math.sin(a) * sp, size: rr(1, 1.8) * q, grow: rr(1.6, 2.8) * q, life: rr(1.4, 2.8), col: c, a: 0.42, pic: R() * 3 | 0, drag: 3.4, windy: 1, spin: rr(-0.8, 0.8) }); }
   }
-  const ns = Math.round(14 * Math.min(2.5, size)), nd = Math.round(12 * Math.min(2.5, size));
-  for (let i = 0; i < ns && parts.length < 320; i++) {
-    const s = new THREE.Mesh(sphere, smokeMat);
-    s.position.set(x + (Math.random() - 0.5) * 3 * size, y + 1, z + (Math.random() - 0.5) * 3 * size); s.scale.setScalar((0.8 + Math.random()) * Math.sqrt(size));
-    scene.add(s);
-    parts.push({ m: s, vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 3 * size, vz: (Math.random() - 0.5) * 3, life: 2.5 + size * 0.8, kind: 'smoke' });
+  // the fireball: a boil of flame that cools from white through orange into black smoke as it climbs
+  for (let i = 0; i < amount(26 * Math.min(2, q)); i++) {
+    const a = R() * 6.283, e = rr(-0.15, 1), o = Math.sqrt(Math.max(0, 1 - e * e)), sp = rr(3, 11) * q, k = rr(0.05, 0.15);
+    emit({ x: x + rr(-0.6, 0.6) * q, y: y + 0.6 + rr(0, 0.9) * q, z: z + rr(-0.6, 0.6) * q, vx: Math.cos(a) * o * sp, vy: e * sp + 2.5, vz: Math.sin(a) * o * sp, size: rr(1.3, 2.4) * q, grow: rr(3, 5) * q, life: rr(1.6, 3.6) * (0.7 + 0.3 * q), heat: rr(0.95, 1.35), cool: rr(0.5, 1.05) * q, col: [k, k * 0.95, k * 0.92], a: 0.85, pic: R() < 0.5 ? PIC.fire : PIC.fire2, drag: 2.7, up: rr(2.5, 5), spin: rr(-1.3, 1.3), windy: 1, in: 30 }, i < 14);
   }
-  for (let i = 0; i < nd && parts.length < 340; i++) {
-    const d = new THREE.Mesh(box, fireMat); d.scale.setScalar(0.2 + Math.random() * 0.25);
-    d.position.set(x, y + 1, z); scene.add(d);
-    parts.push({ m: d, vx: (Math.random() - 0.5) * 16 * Math.sqrt(size), vy: 4 + Math.random() * 8 * Math.sqrt(size), vz: (Math.random() - 0.5) * 16 * Math.sqrt(size), life: 1.2 + size * 0.2, kind: 'debris' });
+  // the column of smoke that stands over it afterwards
+  for (let i = 0; i < amount(16 * Math.min(2.2, size)); i++) { const c = rr(0.06, 0.2); emit({ x: x + rr(-1.2, 1.2) * q, y: y + 1, z: z + rr(-1.2, 1.2) * q, wait: rr(0.15, 0.9), vx: rr(-0.8, 0.8), vy: rr(2.5, 7) * q, vz: rr(-0.8, 0.8), size: rr(1.4, 2.4) * q, grow: rr(1.2, 2) * q, life: rr(3, 6) * (0.75 + 0.25 * q), heat: R() < 0.4 ? 0.6 : 0, cool: 0.5, col: [c, c, c * 1.03], a: 0.72, pic: R() * 3 | 0, drag: 0.7, windy: 2.4, spin: rr(-0.5, 0.5) }); }
+  // burning scraps on arcs, each with its glow; hot streaks; clods of earth
+  for (let i = 0; i < amount(22 * Math.min(2, q)); i++) { const a = R() * 6.283, sp = rr(6, 22) * q; emit({ ...hot, x, y: y + 0.8, z, vx: Math.cos(a) * sp, vy: rr(4, 17) * q, vz: Math.sin(a) * sp, size: rr(0.03, 0.07) * q, len: 0.035, life: rr(0.6, 1.8), g: 14, drag: 0.5, gy: gy + 0.03, bounce: 0.3, in: 100 }); }
+  for (let i = 0; i < amount(9 * Math.min(2.2, size)); i++) { const a = R() * 6.283, sp = rr(4, 13) * q; emit({ x, y: y + 1, z, vx: Math.cos(a) * sp, vy: rr(6, 13) * q, vz: Math.sin(a) * sp, size: rr(0.35, 0.8), grow: -0.15, life: rr(1, 2.1), heat: 1.1, cool: 2.6, col: [0.08, 0.075, 0.07], a: 0.55, pic: PIC.fire, g: 12, drag: 0.3, gy, in: 40 }); }
+  if (low && !water) for (let i = 0; i < amount(26 * Math.min(1.6, q)); i++) { const a = R() * 6.283, sp = rr(2, 11) * q, k = rr(0.07, 0.2); emit({ x, y: gy + 0.3, z, vx: Math.cos(a) * sp, vy: rr(5, 14) * q, vz: Math.sin(a) * sp, size: rr(0.05, 0.22) * q, life: rr(1, 2.4), col: [k, k * 0.85, k * 0.7], pic: PIC.chip, g: 15, spin: rr(-14, 14), gy: gy + 0.03, bounce: 0.25, in: 100 }); }
+  if (land) { if (low) mark('scorch', { x, y: gy + 0.03, z }, { x: 0, y: 1, z: 0 }, 1.6 * q); }
+  else if (low) { // the river: a white column that hangs and falls back
+    waterSplash(x, z, Math.min(1, 0.6 + size * 0.3));
+    for (let i = 0; i < amount(26 * Math.min(1.8, q)); i++) emit({ x: x + rr(-1, 1) * q, y: WATER_Y + 0.4, z: z + rr(-1, 1) * q, vx: rr(-2.5, 2.5) * q, vy: rr(5, 17) * q, vz: rr(-2.5, 2.5) * q, size: rr(0.9, 1.8) * q, grow: rr(1, 2.2) * q, life: rr(1.2, 2.4), col: [0.86, 0.9, 0.93], a: 0.75, pic: R() < 0.5 ? PIC.mist : R() * 3 | 0, g: 10, drag: 0.35, gy: WATER_Y - 0.5, spin: rr(-1, 1) });
   }
-  if (isLand(x, z)) { const gy = groundHeight(x, z); if (y - gy < 3) mark('scorch', { x, y: gy + 0.03, z }, { x: 0, y: 1, z: 0 }, 1.4 * Math.sqrt(size)); }
-  else if (y < WATER_Y + 3) waterSplash(x, z, Math.min(1, 0.6 + size * 0.3));
 }
 
 // Fire that sits on a burning car until stopped.
 export function startFire(obj) {
-  const g = new THREE.Group(), car = !!obj.userData.parts;
-  // a car burns hardest in the engine bay and along the cabin; anything else in a loose heap
-  for (let i = 0; i < (car ? 9 : 6); i++) {
-    const f = new THREE.Sprite(flame()), z = car ? 1.4 - i * 0.32 : (Math.random() - 0.5) * 2;
-    f.position.set((Math.random() - 0.5) * 1.1, car ? 1.0 + Math.random() * 0.3 : 0.6, z);
-    f.userData.k = car ? (i < 4 ? 1.5 : 1.0) : 1.2; f.userData.ph = Math.random() * 10; f.userData.y0 = f.position.y;
-    g.add(f);
+  const g = new THREE.Group(), car = !!obj.userData.parts; g.userData = { car, t: 0, sm: 0 };
+  obj.add(g); fires.push(g); return g;
+}
+const fv = new THREE.Vector3();
+function burnFires(dt) {
+  for (const g of fires) {
+    const U = g.userData, car = U.car; g.getWorldPosition(fv); const d = camera ? Math.hypot(fv.x - camera.position.x, fv.z - camera.position.z) : 0; if (d > 260) continue;
+    const thin = d > 90 ? 0.4 : 1; U.t += dt * (car ? 34 : 22) * thin; U.sm += dt * (car ? 7 : 4) * thin;
+    // a car burns hardest in the engine bay and along the cabin; anything else in a loose heap
+    while (U.t > 1) { U.t--; const e = R() < 0.6; fv.set(rr(-0.75, 0.75), car ? rr(0.75, 1.15) : 0.35, car ? (e ? rr(0.7, 1.9) : rr(-1.4, 0.7)) : rr(-1, 1)); g.localToWorld(fv); emit({ x: fv.x, y: fv.y, z: fv.z, vx: rr(-0.3, 0.3), vy: rr(1.6, 3.4), vz: rr(-0.3, 0.3), size: rr(0.7, 1.3) * (car && e ? 1.35 : 1), grow: -0.5, life: rr(0.45, 0.85), heat: rr(0.8, 1.15), cool: 1, col: [0.05, 0.045, 0.04], a: 0.25, pic: R() < 0.7 ? (R() < 0.5 ? PIC.flame : PIC.flame2) : PIC.fire, rot: rr(-0.3, 0.3), spin: rr(-0.5, 0.5), windy: 0.6, drag: 0.6, in: 8 }); if (R() < 0.12) emit({ ...hot, x: fv.x, y: fv.y + 0.6, z: fv.z, vx: rr(-1, 1), vy: rr(2, 5), vz: rr(-1, 1), size: 0.02, len: 0.03, life: rr(0.8, 2), drag: 0.7, windy: 3, up: 1 }); }
+    while (U.sm > 1) { U.sm--; fv.set(rr(-0.6, 0.6), car ? 1.8 : 1.2, car ? rr(-0.6, 1.6) : rr(-0.8, 0.8)); g.localToWorld(fv); const c = rr(0.04, 0.11); emit({ x: fv.x, y: fv.y, z: fv.z, vx: rr(-0.4, 0.4), vy: rr(2.2, 4), vz: rr(-0.4, 0.4), size: rr(0.8, 1.3), grow: rr(1, 1.7), life: rr(2.6, 4.6), col: [c, c, c * 1.04], a: 0.6, pic: R() * 3 | 0, spin: rr(-0.6, 0.6), drag: 0.35, windy: 2.6, in: 3 }); }
+    if (R() < dt * 9) { fv.set(0, 1.3, car ? 0.9 : 0); g.localToWorld(fv); emit({ x: fv.x, y: fv.y, z: fv.z, size: rr(4, 5.5), life: 0.2, heat: 0.17, a: 0, pic: PIC.glow, in: 8 }); const gy = floorAt(fv.x, fv.z, fv.y); if (gy !== undefined) emit({ x: fv.x, y: gy + 0.12, z: fv.z, size: rr(11, 13), life: 0.22, heat: 0.2, a: 0, pic: PIC.glow, flat: true, in: 8 }); } // (and its light on the ground)
   }
-  obj.add(g); fires.push(g);
-  return g;
 }
 export function stopFire(g) { if (!g) return; g.parent && g.parent.remove(g); const i = fires.indexOf(g); if (i >= 0) fires.splice(i, 1); }
 
@@ -332,13 +284,7 @@ export function updateFx(dt) {
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i];
     p.life -= dt;
-    if (p.kind === 'jet') { // flame: slows, swells, rises a little, burns out
-      const f = Math.exp(-dt * 3.2); p.vx *= f; p.vz *= f; p.vy = p.vy * f + dt * 9 * p.g;
-      p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
-      const k = Math.min(1, (0.62 - p.life) / 0.6); p.m.scale.set(0.25 + k * 1.9, 0.3 + k * 2.3, 1);
-      if (p.life < 0.12 && !p.sm && Math.random() < 0.35) { p.sm = 1; smokePuff(p.m.position.x, p.m.position.y + 0.3, p.m.position.z, false, 0.5); }
-    }
-    else if (p.kind === 'smoke') { p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt; p.m.scale.multiplyScalar(1 + dt * 0.6); }
+    if (p.kind === 'smoke') { p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt; }
     else if (p.kind === 'bubble') { // wobble up and pop at the surface
       p.ph += dt * 9; p.m.position.x += (p.vx + Math.sin(p.ph) * 0.15) * dt; p.m.position.y += p.vy * dt; p.m.position.z += (p.vz + Math.cos(p.ph) * 0.15) * dt;
       if (p.m.position.y > WATER_Y - 0.03) p.life = 0;
@@ -349,7 +295,6 @@ export function updateFx(dt) {
       p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
       if (p.gy === undefined) p.gy = isLand(p.m.position.x, p.m.position.z) ? groundHeight(p.m.position.x, p.m.position.z) : WATER_Y; // (over water: the surface)
       if (p.m.position.y < p.gy + 0.05) {
-        if (p.kind === 'blood' && Math.random() < 0.5) addDecal(p.m.position.x, p.m.position.z, 0.15 + Math.random() * 0.25, 0);
         if (p.kind === 'glass') { p.m.position.y = p.gy + 0.06; p.vx = p.vy = p.vz = 0; }
         else if (p.kind === 'casing' && p.vy < -1) { p.m.position.y = p.gy + 0.05; p.vy = -p.vy * 0.35; p.vx *= 0.5; p.vz *= 0.5; if (Math.random() < 0.3) snd.tink(); }
         else if (p.kind === 'casing') { p.m.position.y = p.gy + 0.02; p.vx = p.vy = p.vz = 0; p.spin = 0; }
@@ -386,16 +331,7 @@ export function updateFx(dt) {
     if (tracers[i].frames > 0) { tracers[i].frames--; continue; } // (updated before the frame it was made in is drawn)
     if (tracers[i].life <= 0) { scene.remove(tracers[i].l); if (!tracers[i].mesh) tracers[i].l.geometry.dispose(); tracers.splice(i, 1); }
   }
-  for (let i = booms.length - 1; i >= 0; i--) {
-    const b = booms[i]; b.t += dt;
-    const bs = b.s || 1, bt = Math.max(0, b.t) / Math.sqrt(bs);
-    b.m.visible = b.t >= 0;
-    b.m.scale.setScalar((1 + bt * 14) * Math.sqrt(bs));
-    b.m.material.opacity = Math.max(0, 1 - bt * 2.2);
-    if (bt > 0.5) { scene.remove(b.m); b.m.material.dispose(); booms.splice(i, 1); }
-  }
-  const ft = performance.now() / 1000;
-  for (const g of fires) g.children.forEach((f) => { const k = f.userData.k || 1, ph = f.userData.ph || 0, s = k * (0.75 + 0.25 * Math.sin(ft * 11 + ph) + Math.random() * 0.25); f.scale.set(s * 0.65, s * 1.5, 1); f.position.y = (f.userData.y0 ?? 1.2) + s * 0.45; });
+  burnFires(dt); if (camera) updatePuffs(Math.min(dt, 0.1), camera);
   // burning cars crackle (the nearest three)
   if (fires.length) {
     const near = fires.map((g) => { g.getWorldPosition(firePos); return { g, x: firePos.x, z: firePos.z }; });
@@ -407,14 +343,11 @@ export function updateFx(dt) {
 const firePos = new THREE.Vector3();
 
 // ---------- sound lives in sound.js (re-exported here, so callers keep using fx.soundX) ----------
-const exhaustMat = new THREE.MeshLambertMaterial({ color: 0x9a9a9a, transparent: true, opacity: 0.35, depthWrite: false });
 // every effect material, so main.js can compile their shaders behind the loading screen (the first gunfight or
 // explosion otherwise hitches while they compile); the explosion's own material is per-boom but shares this program
-export const warmMats = () => [flame(), bloodMat, decalMat, fireMat, smokeMat, flashMat, sparkMat, glassMat, dropMat, dustMat, casingMat, exhaustMat, lineMat, new THREE.MeshBasicMaterial({ color: 0xffa726, transparent: true, opacity: 1 })];
+export const warmMats = () => [decalMat, glassMat, casingMat, bubbleMat, wireMat];
 // a little puff from the tailpipe (dark when flooring it, fire on a backfire)
 export function exhaust(x, y, z, vx, vz, flame = false) {
-  if (parts.length > 270) return;
-  const s = new THREE.Mesh(sphere, flame ? fireMat : exhaustMat); s.position.set(x, y, z); s.scale.setScalar(flame ? 0.12 : 0.08); scene.add(s);
-  parts.push({ m: s, vx: vx * 0.2 + (Math.random() - 0.5) * 0.4, vy: 0.3 + Math.random() * 0.3, vz: vz * 0.2 + (Math.random() - 0.5) * 0.4, life: flame ? 0.12 : 0.8, kind: 'smoke' });
+  if (flame) emit({ x, y, z, vx: vx * 0.9, vy: 0.1, vz: vz * 0.9, size: 0.32, life: 0.09, heat: 1.1, a: 0, pic: PIC.flash, in: 200 });
+  else emit({ x, y, z, vx: vx * 0.2 + rr(-0.2, 0.2), vy: rr(0.3, 0.6), vz: vz * 0.2 + rr(-0.2, 0.2), size: 0.14, grow: 0.9, life: 0.9, col: [0.5, 0.5, 0.51], a: 0.2, pic: PIC.wisp, windy: 1, drag: 1.4 });
 }
-
