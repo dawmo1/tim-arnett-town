@@ -100,7 +100,7 @@ function drawAir(v, w, h, nitro, blink) {
   if (L) {
     const d = Math.round((L.steer * 180) / Math.PI), dist = L.dist < 30 ? 'OVER THE RUNWAY' : 'RUNWAY ' + (L.dist > 950 ? (L.dist / 1609).toFixed(1) + ' mi' : Math.round(L.dist * 3.281 / 50) * 50 + ' ft');
     txt(dist, 18, 190, 14, WHITE, 'left', 700, 122); txt(d > 2 ? `◄ ${d}°` : d < -2 ? `${-d}° ►` : '▲', cx + 18, 190, 14, Math.abs(d) > 2 ? AMBER : GREEN, 'center', 700, 40); txt(L.glide > 0 ? 'TOO HIGH' : L.glide < 0 ? 'TOO LOW' : 'ON PATH', w - 18, 190, 14, L.glide ? AMBER : GREEN, 'right', 700, 78);
-  } else txt(up ? 'NO RUNWAY AHEAD' : 'ON THE GROUND', cx, 190, 12, 'rgba(255,255,255,.35)', 'center');
+  } else txt(!up ? 'ON THE GROUND' : T.heli ? 'IN THE AIR' : 'NO RUNWAY AHEAD', cx, 190, 12, 'rgba(255,255,255,.35)', 'center');
   // lamps: each has its own place and only lights up
   const gear = T.jet ? v.gear !== 0 : T.liner ? !v.gearUp : true, lamps = [['STALL', slow, RED], ['GEAR', gear, GREEN], T.jet ? ['A/B', !!v.ab, '#ff9f43'] : ['SINK', kk > 0.85, RED], T.jet ? [`MSL ${v.msl ?? 4}`, (v.msl ?? 4) > 0, BLUE] : ['ENGINE', S.hp > 0.3, GREEN]], lw = (w - 20 - 18) / 4;
   lamps.forEach(([t, on, c], i) => { const x = 10 + i * (lw + 6), hot = on && (c !== RED || blink); rr(x, 202, lw, 17, 4); g.fillStyle = hot ? c : 'rgba(255,255,255,.07)'; g.fill(); font(12, 800); g.textAlign = 'center'; g.fillStyle = hot ? '#0b0f14' : 'rgba(255,255,255,.38)'; g.fillText(t, x + lw / 2, 215); });
