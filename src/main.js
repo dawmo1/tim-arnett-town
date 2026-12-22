@@ -80,6 +80,7 @@ import { eco, initEconomy, addCash, spend, payCounter, canPayCounter, goalDone, 
 import { initAtms, atmNear } from './atm.js';
 import * as market from './market.js';
 import { updateRadio, nextStation, currentStation, radio as radioState } from './radio.js';
+import { openRadioWheel, closeRadioWheel, radioWheelOpen, radioWheelMove, radioWheelStep, radioWheelStick } from './radiowheel.js'; // hold N: pick a station
 import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSteer, blackedOut } from './drunk.js';
 import * as garage from './garage.js';
 import { initFurnThumbs } from './furnthumbs.js';
@@ -230,14 +231,10 @@ const loader = document.getElementById('loader'), slidesEl = loader.querySelecto
 // pictures come from a shuffled bag shared with index.html (which shows the first one before this code loads)
 let artK = 0, artTimer = 0, loaderOut = 0, starting = false; // (starting: a game is loading, so the menu's own timers leave the loading pictures alone)
 function nextArt() {
-  const url = `assets/load/art${window.tatNextArt() + 1}.jpg`, img = new Image();
-  img.src = url; img.alt = '';
-  img.decode().catch(() => {}).then(() => {
+  const sl = window.tatSlide(window.tatNextArt()); // (its two layers: index.html)
+  Promise.all([...sl.querySelectorAll('img')].map((im) => im.decode().catch(() => {}))).then(() => {
     if (loader.hidden || loader.classList.contains('fade')) return;
-    const sl = document.createElement('div');
-    sl.className = 'slide ' + (artK++ % 2 ? 'a' : 'b');
-    const fill = document.createElement('div'); fill.className = 'fill'; fill.style.backgroundImage = `url(${url})`;
-    sl.append(fill, img); slidesEl.append(sl);
+    slidesEl.append(sl);
     requestAnimationFrame(() => requestAnimationFrame(() => sl.classList.add('on')));
     const old = [...slidesEl.children].slice(0, -1);
     setTimeout(() => old.forEach((o) => o.remove()), 1600);
@@ -254,7 +251,7 @@ function loading(on, label = '', mode = 'art') {
   const tip = loader.querySelector('.tip'); tip.textContent = '';
   if (label) { const sm = document.createElement('small'); sm.textContent = label; tip.prepend(sm); }
   loadProgress(0);
-  if (mode !== 'fade') artTimer = setInterval(nextArt, mode === 'menu' ? 7000 : 3200);
+  if (mode !== 'fade') artTimer = setInterval(nextArt, mode === 'menu' ? 7000 : 5600);
   if (!wasHidden) return Promise.resolve();
   loader.classList.add('out'); loader.hidden = false;
   requestAnimationFrame(() => requestAnimationFrame(() => loader.classList.remove('out')));
@@ -271,7 +268,8 @@ const preloadFade = async (x, z, r = 200) => {
   while (!W.tiles.has(key) && performance.now() - t0 < 8000) await new Promise((res) => setTimeout(res, 100));
   groundSnapT = 2.5;
 };
-function loadProgress(p) { loader.querySelector('.bar i').style.width = Math.round(p * 100) + '%'; const ib = document.querySelector('#intro .inBar i'); if (ib) ib.style.width = Math.round(p * 100) + '%'; }
+const barEl = loader.querySelector('.qcBridge'), pctEl = barEl.querySelector('.pct');
+function loadProgress(p) { const n = Math.round(clamp(p, 0, 1) * 100); barEl.style.setProperty('--p', n); barEl.setAttribute('aria-valuenow', n); pctEl.textContent = n + '%'; const ib = document.querySelector('#intro .inBar i'); if (ib) ib.style.width = Math.round(p * 100) + '%'; }
 loading(true, ''); // (review CRE-16: no fixed caption under pictures of anywhere)
 
 // ---------- load Davenport (the menu waits for the city around the riverfront) ----------
@@ -398,6 +396,7 @@ addEventListener('keydown', (e) => {
     }
     me.lastBy = ''; me.lastByUid = ''; die(); return;
   }
+  if (radioWheelOpen()) { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.code]; if (d) { e.preventDefault(); radioWheelStep(d, radioTick); return; } if (e.code === 'Escape') { closeRadioWheel(false); return; } }
   if (wheelOpen && wheel.key(e, wheelKey)) { e.preventDefault(); return; } // wheel up: arrows step round it, Q / E switch guns in a slice, F favourite, Enter picks, Esc closes
   if (imenu.isOpen() && imenu.key(e)) return; // the interaction menu: arrows, Enter, Backspace, Esc / I (WASD still move)
   if (phone.key(e)) { e.preventDefault(); mouseDown = false; aiming = false; me.lockOn = null; return; } // phone up: arrows / Enter / Backspace / Esc belong to it; drop held fire/aim
@@ -418,7 +417,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space' && playing && dodgeKey()) keys.delete('Space'); // a dodge in a fist fight, not a jump (people/brawl.js)
   if (e.code === 'KeyR') startReload();
   if (e.code === 'KeyN' && me.veh && me.veh.T.jet && !me.seat && !me.dead) { if (me.shield > 0) dropShield(); mil.jetMissile(me.veh); } // flying the jet: N fires a missile (not the radio)
-  else if (e.code === 'KeyN' && me.veh && !me.veh.T.bike) { const st = nextStation(); ui.flashPrompt(st.sub ? `📻 ${st.name} · ${st.sub}` : st.name); }
+  else if (e.code === 'KeyN' && me.veh && !me.veh.T.bike) { clearTimeout(radioHold); radioHold = setTimeout(() => { radioHold = 0; if (canRadio()) { fx.soundUi('click'); openRadioWheel(document.getElementById('hud')); } }, 230); } // (a tap: the next station, on letting go; held: the radio wheel)
   if (e.code === 'KeyP') callMechanic();
   if (e.code === 'KeyV' && STORY && !me.veh && !me.dead && !typing && playing && !paused) story.rage.hit(); // story mode: a hit of Flynn's vape (rage.js)
   if (!STORY && playing && !typing && airport.key(e.code)) return; // (C on a flight: the window seat)
@@ -436,18 +435,27 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyC' && playing && !me.veh && !me.dead && !typing && !cover.active()) me.crouch = !me.crouch;
   if (e.code === 'KeyF' && !me.veh && !me.dead && !me.swim && !me.enter && !me.move && !me.ch.rag && !me.rag && !anim.busy()) { if (cover.press(me, Math.sin(camYaw), Math.cos(camYaw))) me.crouch = false; } // take cover (src/cover.js)
 });
-addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === wheelKey && wheelOpen) wheelLetGo(); });
-addEventListener('blur', () => { keys.clear(); mouseDown = false; });
+let radioHold = 0;
+const canRadio = () => !!me.veh && !me.veh.T.bike && !me.dead && playing && !paused && !wheelOpen && !phone.isOpen() && !shopOpen, radioTick = () => fx.soundUi('click');
+const radioSay = (st) => { if (st) ui.flashPrompt(st.sub ? `📻 ${st.name} · ${st.sub}` : st.name); };
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyN') { if (radioWheelOpen()) radioSay(closeRadioWheel(canRadio())); else if (radioHold) { clearTimeout(radioHold); radioHold = 0; if (canRadio()) radioSay(nextStation()); } } if (e.code === wheelKey && wheelOpen) wheelLetGo(); });
+// The wheels close when their key is let go; when that can't be heard (another window or tab, the Mac's Cmd key, which
+// swallows other keys' key-ups, or Esc freeing the mouse) they close here, so they can't get stuck on screen (Dain, 2026-12-22)
+const dropWheels = () => { clearTimeout(radioHold); radioHold = 0; closeRadioWheel(false); wheelKey = ''; closeWheel(false); };
+addEventListener('blur', () => { keys.clear(); mouseDown = false; dropWheels(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) dropWheels(); });
+addEventListener('keyup', (e) => { if (e.key === 'Meta') { keys.clear(); if (wheelKey || radioWheelOpen()) dropWheels(); } });
 canvas.addEventListener('click', () => { if (playing && !typing && !consoleOpen()) { lockMouse(); fx.unlockAudio(); } });
 let lockAt = 0; // (some browsers report the pointer's jump to the middle as a first big movement)
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas; lockAt = performance.now();
-  if (!locked) mouseDown = false;
+  if (!locked) { mouseDown = false; if (playing && (wheelKey || radioWheelOpen())) dropWheels(); }
   if (locked) { closePause(); imenu.close(false); } // (a click back into the game closes the interaction menu)
   else if (playing && !typing && !consoleOpen() && !wheelOpen && !shopOpen && !imenu.isOpen() && !phone.unlocked() && !minigames.isOpen() && !(STORY && story.ownsEsc())) openPause(); // Esc with the phone up only backs the phone
 });
 addEventListener('mousemove', (e) => {
   if (!locked || (performance.now() - lockAt < 250 && Math.abs(e.movementX) + Math.abs(e.movementY) > 150)) return;
+  if (radioWheelOpen()) { radioWheelMove(e.movementX, e.movementY, radioTick); return; }
   if (wheelOpen) {
     wheel.move(e.movementX, e.movementY);
     return;
@@ -475,12 +483,12 @@ let padAim = false;
 // controllers (src/gamepad.js): buttons arrive as key events; the triggers fire and aim; sticks are read in updatePlayer,
 // driveUpdate and padTick. live(): the trigger works without the mouse grabbed while a controller is in use
 const live = () => locked || gamepad.active();
-const padMode = () => (!playing || paused || shopOpen || typing || consoleOpen() || phone.isOpen() || imenu.isOpen() || minigames.isOpen() ? 'menu' : wheelOpen ? 'wheel' : me.veh && !me.seat ? 'drive' : 'foot');
+const padMode = () => (!playing || paused || shopOpen || typing || consoleOpen() || phone.isOpen() || imenu.isOpen() || minigames.isOpen() ? 'menu' : wheelOpen || radioWheelOpen() ? 'wheel' : me.veh && !me.seat ? 'drive' : 'foot');
 gamepad.initGamepad({
   mode: padMode, locked: () => locked, exitLock: () => document.exitPointerLock?.(), back: () => (phone.isOpen() || shopOpen ? 'Backspace' : 'Escape'),
   fire: (d) => { if (d) { if (wheelOpen || blackedOut() || phone.isOpen()) return; mouseDown = true; clicked = true; clickAt = performance.now(); } else mouseDown = false; },
   aim: (d) => { if (d && !wheelOpen && !phone.isOpen() && !blackedOut()) { aiming = true; me.lockOn = null; combat.resetLock(); } else if (!d) { aiming = false; me.lockOn = null; } }, // (no lock-on snap from a controller: the gentle assist in gamepad.js instead)
-  wheelAim: (x, y) => wheel.aim(x, y),
+  wheelAim: (x, y) => (radioWheelOpen() ? radioWheelStick(x, y, radioTick) : wheel.aim(x, y)),
   eye: () => ({ x: me.x, y: me.y + 1.5, z: me.z, yaw: camYaw }),
   los: (x, y, z) => W.lineOfSight(me.x, me.y + 1.5, me.z, x, y, z),
   targets: () => {
@@ -501,7 +509,7 @@ function padTick(dt) {
   lastMouse = performance.now();
 }
 addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2 || (e.button === 0 && padAim)) { padAim = false; aiming = false; me.lockOn = null; } });
-addEventListener('wheel', (e) => { if (wheelOpen) { e.preventDefault(); wheel.scroll(e.deltaY || e.deltaX); } }, { passive: false }); // scroll / two-finger swipe steps round the wheel
+addEventListener('wheel', (e) => { if (radioWheelOpen()) { e.preventDefault(); radioWheelStep(Math.sign(e.deltaY || e.deltaX), radioTick); return; } if (wheelOpen) { e.preventDefault(); wheel.scroll(e.deltaY || e.deltaX); } }, { passive: false }); // scroll / two-finger swipe steps round the wheel
 addEventListener('contextmenu', (e) => { if (playing) e.preventDefault(); });
 // crew chat (Dain 2026-12-17): Tab in the chat box switches between everyone and your crew; it stays on what you
 // picked (localStorage tat-chat-crew) and falls back to everyone when you're not in a crew
@@ -791,12 +799,12 @@ function lockPos(t) {
 function openWheel(stash) {
   if (wheelOpen || me.dead) return;
   wheelOpen = true; mouseDown = false;
-  wheel.show(stash);
+  try { wheel.show(stash); } catch (e) { wheelOpen = false; wheel.hide(); throw e; } // (never half open: the world would stay in slow motion)
 }
 function closeWheel(apply) {
   if (!wheelOpen) return;
-  if (apply && !wheel.release()) return; // let go on the Stash card: the wheel stays up on the stash
-  wheelOpen = false; wheel.hide();
+  let stay = false;
+  try { stay = apply && !wheel.release(); } finally { if (!stay) { wheelOpen = false; wheel.hide(); } } // let go on the Stash card: the wheel stays up on the stash
 }
 // the wheel key let go (WHL-02): a quick tap with nothing picked swaps to the weapon you had before; held, it equips
 // what's under the cursor
@@ -2605,12 +2613,11 @@ function leaveVehicle() {
       const ej = v.T.jet; // the jet's seat fires you up and clear
       if (ej) { me.x = v.x; me.z = v.z; me.y = v.y + v.T.hgt + 1; fx.play('whoosh', 0.6, { rate: 0.8 }); }
       sky.start(me, (v.vx || 0) * 0.85, ej ? 16 : Math.min(4, v.vy || 0), (v.vz || 0) * 0.85);
-      ui.announce(ej ? 'EJECTED' : 'BAILED OUT');
+      if (ej) ui.announce('EJECTED');
       return;
     }
     const bv = { x: (v.vx || 0) * 0.8 + Math.cos(v.h) * 2, y: 1, z: (v.vz || 0) * 0.8 - Math.sin(v.h) * 2 };
     if (!knockMe(bv, 3)) me.rag = { t: 3, vx: bv.x, vy: bv.y, vz: bv.z, spin: 4, landed: false };
-    ui.announce('BAILED OUT');
     return;
   }
   if (v.sinkT > 0 && !v.T.boat && !me.seat) { // a car in the river: out through the door and swim for it (under, if it's gone under)
@@ -2626,7 +2633,6 @@ function leaveVehicle() {
     const bv = { x: v.vx * 0.55 + lx * 3, y: 3, z: v.vz * 0.55 + lz * 3 };
     if (!knockMe(bv, 2)) me.rag = { t: 1.8, vx: bv.x, vy: bv.y, vz: bv.z, spin: 6, landed: false };
     damageMe(Math.min(45, sp * 0.8), 'bailing out', '');
-    ui.announce('BAILED OUT');
     return;
   }
   if (v.T.bike || me.exitT > 0 || me.seat) { ejectMe(); return; } // (a passenger never steps the car, so no slow exit)
@@ -5770,7 +5776,7 @@ function update(dt, t) {
   waterView();
   safe('economy', updateEconomy, dt, me, t);
   safe('ebikes', ebikes.updateEbikes, dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z);
-  { const talk = updateRadio(!!me.veh && !me.veh.T.bike && !me.dead, dt, jukeSpot()); if (talk) ui.flashPrompt('📻 ' + talk); }
+  { const talk = updateRadio(!!me.veh && !me.veh.T.bike && !me.dead, dt, jukeSpot(), me.veh?.id ?? null); if (radioWheelOpen() && !canRadio()) closeRadioWheel(false); if (talk) ui.flashPrompt('📻 ' + talk); }
   if (!me.veh || me.dead) fx.setEngine(null);
   fx.updateFx(dt); vfx.updateVehFx(dt);
   safe('breakables', updateBreakables, dt, me.x, me.z);

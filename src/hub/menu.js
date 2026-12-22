@@ -164,16 +164,11 @@ function startNews() {
 // it only keeps building the streets where you're likely to start.
 const mmArt = ui.el.menu.querySelector('.mmArt');
 let artN = 0, artAt = 0;
-function menuArt(url) {
-  url = url || `assets/load/art${window.tatNextArt() + 1}.jpg`;
-  const img = new Image(); img.src = url; img.alt = '';
-  img.decode().catch(() => {}).then(() => {
-    const sl = document.createElement('div'); sl.className = 'slide';
-    // zoom in or out (alternately), drifting toward a random side
-    const r = (a) => ((Math.random() * 2 - 1) * a).toFixed(2) + '%', inward = artN++ % 2 === 0, big = 1.15, small = 1.03;
-    const v = { '--s0': inward ? small : big, '--s1': inward ? big : small, '--x0': r(1.2), '--y0': r(0.8), '--x1': r(1.6), '--y1': r(1), '--ox': (30 + Math.random() * 40).toFixed(0) + '%', '--oy': (30 + Math.random() * 25).toFixed(0) + '%', '--kd': '14s' };
-    for (const [k, x] of Object.entries(v)) img.style.setProperty(k, x);
-    sl.append(img); mmArt.append(sl);
+function menuArt(i = window.tatNextArt()) {
+  const sl = window.tatSlide(i); // two layers that drift apart, like the loading screen (index.html)
+  Promise.all([...sl.querySelectorAll('img')].map((im) => im.decode().catch(() => {}))).then(() => {
+    if (artN++ % 2) sl.classList.add('rev'); // (every other one pulls back instead of pushing in)
+    mmArt.append(sl);
     requestAnimationFrame(() => requestAnimationFrame(() => sl.classList.add('on')));
     const old = [...mmArt.children].slice(0, -1);
     setTimeout(() => old.forEach((o) => o.remove()), 2200);
@@ -188,8 +183,8 @@ function clearTime(nowMs, hour) {
 }
 // boot: the loading picture stays, the bars close in and the list slides in
 export function showMenu() {
-  const cur = loader.querySelector('.slides .slide:last-child img'); // carry on from the picture the loading screen is showing
-  artAt = performance.now(); menuArt(cur && cur.getAttribute('src'));
+  const cur = loader.querySelector('.slides .slide:last-child'); // carry on from the picture the loading screen is showing
+  artAt = performance.now(); menuArt(cur ? +cur.dataset.i : undefined);
   ui.el.menu.hidden = false; ui.el.menu.classList.add('intro'); C.idleStart();
   mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); mmHeader();
   // the boot intro (index.html #intro) plays over the first menu, then fades into it and the menu runs its own entrance again

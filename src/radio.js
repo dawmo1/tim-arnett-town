@@ -21,7 +21,7 @@ export const radio = { station: 0, on: true };
 // here with the same synth as the fallback (original, nothing recorded); setDriveIn(false) gives the stations back
 const DRIVEIN = { name: 'Drive-in 88.7', sub: "Tonight's feature", bpm: 66, wave: 'sine', bassWave: 'sine', prog: [[0, 4, 7], [9, 0, 4], [5, 9, 0], [7, 11, 2]], root: 62, hat: 0.08, density: 0.3, swing: 0.1 };
 let driveIn = false;
-export function setDriveIn(on) { on = !!on; if (on === driveIn) return; driveIn = on; cur = null; step = 0; if (on && el) el.pause(); }
+export function setDriveIn(on) { on = !!on; if (on === driveIn) return; if (on) leave(); driveIn = on; cur = null; step = 0; if (on && el) el.pause(); }
 let master = null, eq = null, tone = null, offByPlayer = false, timer = 0, nextNote = 0, step = 0;
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
@@ -42,9 +42,20 @@ function onAir(i) {
   for (const t of st.tracks) { if (p < t[1]) return { file: t[0], at: p, len: t[1], title: t[2] }; p -= t[1]; }
   return { file: st.tracks[0][0], at: 0, len: st.tracks[0][1], title: st.tracks[0][2] };
 }
-// a random spot on the station's playlist (Dain, 2026-12-14): turning the radio on, getting in a car or changing station
-// never starts from the same place twice
-function shuffle(i) { const total = STATIONS[i].tracks.reduce((a, t) => a + t[1], 0); OFFSET[i] = Math.random() * total; cur = null; }
+// A station starts at a random spot the first time it's tuned in (Dain, 2026-12-14); after that it waits where you left it
+// (Dain, 2026-12-22: "when i get off a radio station then go back make it keep playing that same song"): HOLD is that spot,
+// in seconds along its playlist. leave() before the station changes or the radio goes quiet, resume() as it comes back.
+const HOLD = STATIONS.map(() => null), lengthOf = (i) => STATIONS[i].tracks.reduce((a, t) => a + t[1], 0);
+function leave() {
+  if (!cur || HOLD[cur.station] === undefined) return;
+  let p = 0; for (const t of STATIONS[cur.station].tracks) { if (t[0] === cur.file) break; p += t[1]; }
+  HOLD[cur.station] = p + (cur.ok && el ? Math.min(el.currentTime, 179) : cur.at);
+}
+function resume(i) {
+  const p = HOLD[i] ?? Math.random() * lengthOf(i), total = lengthOf(i);
+  OFFSET[i] = (((p - (Date.now() / 1000 - T0)) % total) + total) % total;
+  if (cur && cur.station !== i) cur = null;
+}
 function makeDeck(ac, k) {
   const e = new Audio(); e.preload = 'auto';
   e.addEventListener('ended', () => { // on to the next song (nudging the station's clock if it ran a little behind the file)
@@ -134,16 +145,19 @@ function schedule() {
 
 // Call every frame: plays while you're in a car with the radio on. Returns the station's name as you get in, else ''.
 // jk: { x, z } = the jukebox of the bar you're in: its station, from over there, through a box in the corner
-export function updateRadio(inCar, dt = 1 / 60, jk = null) {
+// car: which vehicle it is (its id): back into the same one, the radio is as you left it
+let lastCar = null;
+export function updateRadio(inCar, dt = 1 / 60, jk = null, car = null) {
   const { ac } = audio();
   if (!ac) return '';
   if (!master) chain(ac, radioOut());
   if (inCar) jk = null;
-  if (!jk !== !juke) { juke = jk; if (jk) jukeSt = Math.abs(Math.round(jk.x * 7 + jk.z * 13)) % STATIONS.length; if (want) { want = false; if (el) el.pause(); } cur = null; ahead = null; } else juke = jk;
+  if (!jk !== !juke) { juke = jk; if (jk) jukeSt = Math.abs(Math.round(jk.x * 7 + jk.z * 13)) % STATIONS.length; if (want) { want = false; leave(); if (el) el.pause(); } cur = null; ahead = null; } else juke = jk;
   // getting in a car tunes a random station, like hopping into someone else's ride (Dain, 2026-12-14)
   let hello = '';
   if (inCar && !wasIn && !offByPlayer) { radio.on = true; // (switched off by the player: it stays off until they switch it on again)
-    radio.station = Math.floor(Math.random() * STATIONS.length); if (want) { shuffle(radio.station); tune(ac); } hello = STATIONS[radio.station].name; }
+    if (car === null || car !== lastCar) { leave(); radio.station = Math.floor(Math.random() * STATIONS.length); if (want) { resume(radio.station); tune(ac); } hello = STATIONS[radio.station].name; } }
+  if (inCar) lastCar = car;
   wasIn = inCar;
   const on = (inCar && (radio.on || driveIn)) || !!juke;
   let lvl = 0.55, top = 12000;
@@ -152,8 +166,8 @@ export function updateRadio(inCar, dt = 1 / 60, jk = null) {
   master.gain.setTargetAtTime(on ? lvl : 0, ac.currentTime, 0.3);
   if (on && want) handOver(ac);
   if (driveIn) { if (el && !el.paused) el.pause(); cur = null; want = false; }
-  else if (on && !want) { want = true; shuffle(station()); tune(ac); }
-  if (!on && want) { want = false; setTimeout(() => { if (!want && el) el.pause(); }, 900); }
+  else if (on && !want) { want = true; resume(station()); tune(ac); }
+  if (!on && want) { want = false; leave(); setTimeout(() => { if (!want && el) el.pause(); }, 900); }
   // a track that won't start within a few seconds: fall back to the synth for now
   if (on && cur && !cur.ok && (waitT -= dt) <= 0) { failed.add(cur.file); cur = null; }
   if (on && !driveIn && !cur && !failed.has(onAir(station()).file)) tune(ac);
@@ -164,11 +178,15 @@ export function updateRadio(inCar, dt = 1 / 60, jk = null) {
 }
 // Cycle stations: Tim FM -> Lo-Fi -> Country -> QC Beats -> off. Returns {name, sub}.
 export function nextStation() {
-  if (!radio.on) { radio.on = true; radio.station = 0; }
-  else if (radio.station === STATIONS.length - 1) radio.on = false;
-  else radio.station++;
+  return setStation(!radio.on ? 0 : radio.station === STATIONS.length - 1 ? -1 : radio.station + 1);
+}
+// the radio wheel's list, and picking from it: i = a station, -1 = off
+export const listStations = () => STATIONS.map((s, i) => ({ name: s.name, sub: s.sub, title: radio.on && cur && cur.station === i ? onAir(i).title : '' }));
+export function setStation(i) {
+  if (i < 0 ? !radio.on : radio.on && i === radio.station) return currentStation(); // (already on)
+  leave(); radio.on = i >= 0; if (radio.on) radio.station = i;
   offByPlayer = !radio.on; ahead = null;
-  step = 0; if (radio.on) shuffle(radio.station);
+  step = 0; if (radio.on) resume(radio.station);
   const { ac } = audio();
   play('radio_tune', 0.22, { dur: 0.35, offset: Math.random() * 1.0 }); // the dial's hiss between stations
   if (ac && master) { if (radio.on && want) tune(ac); else if (!radio.on && el) el.pause(); }

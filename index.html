@@ -267,6 +267,7 @@
   <link rel="modulepreload" href="src/carjack.js">
   <link rel="modulepreload" href="src/atm.js">
   <link rel="modulepreload" href="src/radio.js">
+  <link rel="modulepreload" href="src/radiowheel.js">
   <link rel="modulepreload" href="src/furnthumbs.js">
   <link rel="modulepreload" href="src/property.js">
   <link rel="modulepreload" href="src/views.js">
@@ -386,15 +387,33 @@
         const i = bag.shift(); try { localStorage.setItem('tat-bag12', JSON.stringify(bag)); } catch { /* ignore */ }
         return i;
       };
-      (() => { const i = tatNextArt(), u = `assets/load/art${i + 1}.jpg`, s = document.createElement('div'); s.className = 'slide on';
-        s.innerHTML = `<div class="fill" style="background-image:url(${u})"></div><img src="${u}" alt="">`;
-        document.currentScript.previousElementSibling.append(s); })();
+      // Living pictures (Dain, 2026-12-22): each one is two layers, the place (bg) and the people cut out of it (fg), that
+      // drift apart as the camera moves. Only transforms move, so it stays smooth while the game builds behind it. The
+      // number is which way the people go (-1 left, 1 right). Used here, by main.js and by the main menu (hub/menu.js).
+      window.tatSlide = (i) => {
+        const n = i + 1, d = [-1, 1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1][i], s = document.createElement('div'), u = (k) => `assets/load/${k}${n}.webp`;
+        s.className = 'slide live'; s.dataset.i = i; s.style.setProperty('--d', d); if (n === 3 || n === 11) s.style.setProperty('--oy', '6%');
+        s.innerHTML = `<img class="bg" src="${u('bg')}" alt=""><div class="fly"><img class="fg" src="${u('fg')}" alt="">${n === 10 ? '<img class="fg toss" src="assets/load/fg10b.webp" alt="">' : ''}</div>`;
+        for (const im of s.querySelectorAll('img')) im.onerror = () => { s.querySelector('.fly')?.remove(); const b = s.querySelector('.bg'); b.onerror = null; b.src = `assets/load/art${n}.jpg`; }; // (a layer missing: the flat picture)
+        return s;
+      };
+      (() => { const s = tatSlide(tatNextArt()); s.classList.add('on'); document.currentScript.previousElementSibling.append(s); })();
     </script>
     <div class="shade"></div>
     <div class="logo tatLogo" role="img" aria-label="Tim Arnett Town V"></div>
+    <div class="embers" aria-hidden="true"></div>
     <p class="tip"></p>
     <div class="spin"><i></i><span>Loading</span></div>
-    <div class="bar"><i></i></div>
+    <!-- progress: the I-74 bridge turning gold from Iowa to Illinois, a car crossing at the front of it -->
+    <div class="qcBridge" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100">
+      <svg viewBox="0 0 1000 120" aria-hidden="true"><g id="i74" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M0 84H1000" stroke-width="6"/><path d="M0 78H1000" stroke-width="1.2"/><path stroke-width="5" d="M30 84V118M100 84V118M170 84V118M240 84V118M310 84V118M690 84V118M760 84V118M830 84V118M900 84V118M970 84V118"/><path stroke-width="2" d="M21 88H39M91 88H109M161 88H179M231 88H249M301 88H319M681 88H699M751 88H769M821 88H839M891 88H909M961 88H979"/><g opacity="0.55"><path stroke-width="3.4" d="M338.0 118.0L346.5 107.1L355.0 96.7L363.5 86.9L372.0 77.7L380.5 69.0L389.0 60.9L397.5 53.3L406.0 46.3L414.5 39.9L423.0 34.0L431.5 28.7L440.0 23.9L448.5 19.7L457.0 16.1L465.5 13.0L474.0 10.5L482.5 8.5L491.0 7.1L499.5 6.3L508.0 6.0L516.5 6.3L525.0 7.1L533.5 8.5L542.0 10.5L550.5 13.0L559.0 16.1L567.5 19.7L576.0 23.9L584.5 28.7L593.0 34.0L601.5 39.9L610.0 46.3L618.5 53.3L627.0 60.9L635.5 69.0L644.0 77.7L652.5 86.9L661.0 96.7L669.5 107.1L678.0 118.0"/><path stroke-width="1.1" d="M389.0 60.9V84M406.0 46.3V84M423.0 34.0V84M440.0 23.9V84M457.0 16.1V84M474.0 10.5V84M491.0 7.1V84M508.0 6.0V84M525.0 7.1V84M542.0 10.5V84M559.0 16.1V84M576.0 23.9V84M593.0 34.0V84M610.0 46.3V84M627.0 60.9V84"/></g><g opacity="1"><path stroke-width="5.4" d="M322.0 118.0L330.5 107.1L339.0 96.7L347.5 86.9L356.0 77.7L364.5 69.0L373.0 60.9L381.5 53.3L390.0 46.3L398.5 39.9L407.0 34.0L415.5 28.7L424.0 23.9L432.5 19.7L441.0 16.1L449.5 13.0L458.0 10.5L466.5 8.5L475.0 7.1L483.5 6.3L492.0 6.0L500.5 6.3L509.0 7.1L517.5 8.5L526.0 10.5L534.5 13.0L543.0 16.1L551.5 19.7L560.0 23.9L568.5 28.7L577.0 34.0L585.5 39.9L594.0 46.3L602.5 53.3L611.0 60.9L619.5 69.0L628.0 77.7L636.5 86.9L645.0 96.7L653.5 107.1L662.0 118.0"/><path stroke-width="1.1" d="M373.0 60.9V84M390.0 46.3V84M407.0 34.0V84M424.0 23.9V84M441.0 16.1V84M458.0 10.5V84M475.0 7.1V84M492.0 6.0V84M509.0 7.1V84M526.0 10.5V84M543.0 16.1V84M560.0 23.9V84M577.0 34.0V84M594.0 46.3V84M611.0 60.9V84"/></g></g></svg>
+      <svg class="gold" viewBox="0 0 1000 120" aria-hidden="true"><use href="#i74"/></svg>
+      <i class="car"><svg viewBox="0 0 46 18"><path d="M2 13V9.500q0-1.500 2-2l7-1.500 6-4.300Q18.500 .8 20.500 .8h8q2 0 3.500 1.300L36 6.200l6 1.200q2.500.6 2.500 2.800V13z" fill="#fff"/><path d="M14.500 6.200l4.300-3q.7-.5 1.700-.5h2.700v3.500zM25 2.700h3.200q1 0 1.800.7l3 2.800h-8z" fill="#16181b"/><circle cx="11" cy="13" r="4" fill="#111" stroke="#cfd4d8" stroke-width="1.300"/><circle cx="35.500" cy="13" r="4" fill="#111" stroke="#cfd4d8" stroke-width="1.300"/></svg></i>
+      <b class="pct">0%</b>
+    </div>
+    <script>
+      document.querySelector('#loader .embers').innerHTML = Array.from({ length: 16 }, () => { const r = Math.random; return `<i style="left:${(r() * 100).toFixed(1)}%;--s:${(2 + r() * 3.5).toFixed(1)}px;--x:${(r() * 90 - 30).toFixed(0)}px;animation-duration:${(6 + r() * 7).toFixed(1)}s;animation-delay:-${(r() * 12).toFixed(1)}s"></i>`; }).join('');
+    </script>
   </div>
 
   <!-- the boot intro (Dain, 2026-12-14: "a loading screen before the main menu ... an actual animated one with the logo",
@@ -616,7 +635,7 @@
             <dt>Shift</dt><dd>Nitro (a few seconds of push, refills by itself)</dd>
             <dt>C</dt><dd>Look behind</dd>
             <dt>V</dt><dd>Change the camera: close, far, hood / first person</dd>
-            <dt>H · N</dt><dd>Horn (a bell on an e-bike) · next radio station</dd>
+            <dt>H · N</dt><dd>Horn (a bell on an e-bike) · next radio station (hold N to pick one)</dd>
             <dt>W + S (stopped)</dt><dd>Burnout · flipped over: hold A or D to rock it back · in the air: A / D roll, W / S tip the nose</dd>
             <dt>Shift + W (motorbike)</dt><dd>Wheelie (too long and you go over the back) · hard braking lifts the rear wheel</dd>
             <dt>J</dt><dd>In a taxi, ambulance, fire truck, police car or scooter: start / quit its side job</dd>
@@ -639,7 +658,7 @@
             <dt>A · B · X · Y</dt><dd>On foot: jump · crouch · reload · E (get in, use) · driving: handbrake · look behind · nitro · get out</dd>
             <dt>LB · RB</dt><dd>Hold LB: weapon wheel (stick to point, RB next gun in the slot, Y favourite, let go to equip, tap: last weapon) · RB on foot: cover · RB driving: shoot</dd>
             <dt>Click LS · RS</dt><dd>On foot: sprint · greet · driving: horn · camera</dd>
-            <dt>D-pad</dt><dd>Up: phone · down: interaction menu · on foot left / right: stash · mechanic · driving: G · next radio station</dd>
+            <dt>D-pad</dt><dd>Up: phone · down: interaction menu · on foot left / right: stash · mechanic · driving: G · next radio station (hold: pick one)</dd>
             <dt>Menus and phone</dt><dd>D-pad or left stick move · A pick · B back · LB / RB tabs · Start: pause · Back: map</dd>
 
             <dt class="grp">Phone, map and menus</dt>

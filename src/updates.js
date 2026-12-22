@@ -4,7 +4,14 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { v: '1.0.00', date: '2026-12-22', title: 'Version 1.0: the whole Quad Cities, rebuilt', items: [
+  { v: '1.0.00', date: '2026-12-22', title: 'Version 1.0: the whole Quad Cities, rebuilt', showcase: [
+    { art: 'assets/showcase/v1-river.webp', title: 'A whole new Quad Cities', text: 'Every street, building, tree and person has been rebuilt, with a moving Mississippi, new skies and windows that light up at night.' },
+    { art: 'assets/showcase/v1-crash.webp', title: 'New cars that really crash', text: 'Every vehicle is remade, inside and out. Panels bend, bumpers come off, glass shatters and engines burn.' },
+    { art: 'assets/showcase/v1-casino.webp', title: 'Two new casinos', text: 'The Rhythm Ditty in Davenport and Balmy\'s in Rock Island, with craps, baccarat, three card poker, video poker, keno and horse racing.' },
+    { art: 'assets/showcase/v1-airport.webp', title: 'A working airport', text: 'Quad City International has flights on a timetable. Buy a ticket, buy your own airliner, or work the ramp and fly cargo.' },
+    { art: 'assets/showcase/v1-arcade.webp', title: 'So much more to do', text: 'Arcades, bowling, pool, mini golf, axe throwing, fishing, golf, a drive-in movie, parachute jumps, and shifts as a taxi or tow driver.' },
+    { art: 'assets/showcase/v1-night.webp', title: 'Bigger robberies, smarter police', text: 'Crack safes, drag off ATMs and stop armored trucks. Police answer with spike strips, PIT moves and a searchlight overhead.' },
+  ], items: [
     'Everyone in town is rebuilt from scratch: new bodies, faces, hair and clothes that hang and fold, faces that blink, talk and react, and new walks, runs and poses. Your character carries over with the same options.',
     'Every car, truck, bus, bike, boat, plane and helicopter is rebuilt with smooth bodywork, real lights and full interiors. Crashes bend the new panels, and repairs put them right.',
     'Every building has a new look: real brick, stone and siding, deep windows with rooms behind them, storefronts and rooflines, and windows that glow at night. Streets have worn asphalt, curbs, jointed sidewalks and brick pavers.',

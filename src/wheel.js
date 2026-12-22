@@ -315,7 +315,10 @@ export function createWheel(ctx) { // ctx: { weapons, current(), owned(i), ammo(
     scroll(dy) { // a mouse notch is ~100, a trackpad sends lots of small ones
       scrollAcc += dy;
       if (Math.abs(scrollAcc) < 45) return;
-      if (!this.cycle(Math.sign(scrollAcc))) this.step(Math.sign(scrollAcc)); scrollAcc = 0;
+      const d = Math.sign(scrollAcc); scrollAcc = 0;
+      if (this.cycle(d)) return;
+      if (mode !== 'weapons') { this.step(d); return; }
+      mx = my = 0; highlight((((sel < N8 ? sel + d : 0) % N8) + N8) % N8); // (round the ring only: letting go on the Stash card keeps the wheel up, which read as frozen)
     },
     pick: () => pick(),
     // keys while it's up; opener: the key that opened it (Tab / KeyQ), so the other of Q / E cycles; true = used
