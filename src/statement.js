@@ -45,7 +45,7 @@ const CATS = [
   ['crew', 'Crew', /crew|treasury|hangout|war\b|turf/i],
   ['crime', 'Robberies and heists', /heist|robbed|stolen|hold.?up|bounty|contract/i],
   ['people', 'Payments with players', /cash tapp|paid you|you paid|tip from/i],
-  ['gamble', 'Casino and betting', /sportsbook|scratch-off|casino|chip|poker|slot|blackjack|roulette|wheel|jackpot|\bbet\b/i],
+  ['gamble', 'Casino and betting', /sportsbook|scratch-off|casino|chip|poker|slot|blackjack|roulette|wheel|craps|baccarat|three card|keno|horse rac|jackpot|\bbet\b/i],
   ['invest', 'Investing and interest', /\$[A-Z]{2,5}\b|^Sold \d+ [A-Z]{2,5}$|^Closed [0-9.]+x |bargex|stock|share|bond|dividend|short|leverag|coin|moonbarge|crypto|interest|margin call|liquidat|covered|launch/],
   ['guns', 'Weapons and armour', /gun|ammo|weapon|armou?r|\barms\b|carbine|rifle|pistol|shotgun|smg|finish|suppress|scope|grenade|rpg|minigun/i],
   ['cars', 'Cars', /\bcars?\b|vehicle|repair|\bmods?\b|respray|tyre|tire|plate|insur|mutual|register|tracker|\btow|garage|dealer|craig|motor|bike|deliver/i],

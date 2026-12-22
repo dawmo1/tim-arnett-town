@@ -5634,7 +5634,7 @@ function updateWorldLife(dt, nowMs, t) {
 }
 
 // while a minigame is open, the player plays it in the world too: bent over the pool table, throwing darts, at the slots
-const MG_POSE = { pool: ['pool', 2.4], darts: ['darts', 1.8], slots: ['slots', 2.2], blackjack: ['table', 3], roulette: ['table', 3] };
+const MG_POSE = { pool: ['pool', 2.4], darts: ['darts', 1.8], slots: ['slots', 2.2], blackjack: ['table', 3], roulette: ['table', 3], craps: ['table', 3], baccarat: ['table', 3], threecard: ['table', 3], videopoker: ['slots', 2.2], keno: ['slots', 2.6], races: ['slots', 2.6] };
 let lastMg = null;
 function poseForMinigame() {
   const mg = minigames.current();
