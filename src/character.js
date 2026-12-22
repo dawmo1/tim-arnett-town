@@ -177,12 +177,12 @@ export function disposeCharacter(c) { c.mat?.dispose(); c.mesh?.skeleton?.dispos
 
 export function placeCharacter(c, x, y, z, h) {
   if (c.rag) { if (c.itemM) { c.itemM.visible = false; c.item = null; } return; }
-  if (c.item || c.itemM) st = itemState(c, st, dt);
   c.g.position.set(x, y, z);
   c.g.rotation.set(0, h, 0);
 }
 export function animateCharacter(c, dt, st) {
   if (c.rag) return;
+  if (c.item || c.itemM) st = itemState(c, st, dt);
   // st.wmodel names the model; older callers just say weapon: 'gun' | 'bat'
   holdWeapon(c, st.wmodel !== undefined ? st.wmodel : st.weapon === 'gun' ? 'pistol' : st.weapon === 'bat' ? 'bat' : null);
   c.animSpeed = st.speed || 0;
