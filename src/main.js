@@ -151,6 +151,7 @@ import { initRemotes, updateRemotes, snapRemotesNow, nearMiss } from './hub/remo
 import { initCamera, updateCamera, camView, settled, frameTimed, frameRaw, vcam, nextVcam, spawnCam, startSpawnCam, SPAWN_STEPS, resetCamDist, resetDeathSpin } from './hub/camera.js'; // the play camera
 import { initMenu, showMenu, mmShow, mmItems, mmIndex, mmOpen, openCreator, creator, creatorClk, acct, startMap, modePick, storyOpen, mdStory, mdOnline, stillMotion } from './hub/menu.js'; // the main menu
 import { initGraphics, canvas, renderer, scene, camera, hemi, sun, composer, bloom, settings, activeQuality, applyQuality, followSun, fpsCap, watchFps, restartFpsWatch, prewarmShaders, prewarmCars, warmGroups } from './hub/graphics.js'; // renderer, scene, camera, quality settings, shader warm-up
+import { initGunshop, gunShopItems, canBuyAtCounter, counterSale, setGunStore, gmCode, setGunMods, gunView, laserRay, useGunbench, gunModsApi } from './hub/gunshop.js'; // the gun counter and the gunsmith workshop
 
 // Unlimited ammo for everybody was on from 2026-12-04; 0.9.00 (Dain, 2026-12-09): ammo is limited again and bought
 // (Arnett Arms, corner stores, the Arnett Arms site). true = the reserve never runs out (the HUD shows ∞).
@@ -4274,7 +4275,7 @@ function useStore() {
     const seat = seatNear(me); // a free bar stool or booth seat
     if (seat) { me.sitAt = seat; anim.play(seat.pose === 'coffee' ? 'stool' : 'sit', 6, { loop: true }); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.clerk?.dead) { ui.flashPrompt('Nobody is serving'); return true; }
-    if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { gunStore = interior.room.store.name; openShop(gunStore, gunShopItems(), gunShopItems); return true; }
+    if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { const name = interior.room.store.name; setGunStore(name); openShop(name, gunShopItems(), gunShopItems); return true; }
     if (canBuyAtCounter()) { const basic = () => [...story.counterItems(), ...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openClothes(interior.room.store.name); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'furniture') { fur.storeMenu(interior.room.store.name); return true; } // (furniture.js)
@@ -4290,7 +4291,7 @@ function useStore() {
   // in a car on the ring: the first E opens the mod shop; once you've been in, E gets you out until you drive off the ring
   if (me.veh) return false; // (a car goes into a mod shop through its door: modshop.js)
   if (st.counter) { // a real business in a 1:1 town (Geneseo): served at its front door, nothing to walk into
-    if (st.kind === 'guns') { gunStore = st.name; openShop(st.name, gunShopItems(), gunShopItems); }
+    if (st.kind === 'guns') { setGunStore(st.name); openShop(st.name, gunShopItems(), gunShopItems); }
     else if (st.kind === 'clothes') openClothes(st.name);
     else if (st.kind === 'bar') openShop(st.name, barMenu(st));
     else { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(st.name, basic(), basic); }
@@ -4613,104 +4614,7 @@ function driveOut(p, slot) {
   }, 350);
 }
 // a purchase at a counter: you hand over the cash, the clerk hands you the goods
-function counterSale() {
-  if (me.veh) return;
-  anim.play('give', 0.55).then('take', 0.55);
-  const R = interior.room;
-  if (R?.clerk) R.clerkAct = { at: performance.now(), seq: [['take', 0.55], ['give', 0.55]] };
-}
-// corner stores and gas stations sell basic rounds at the counter while you aren't robbing them
-const BASIC_AMMO = ['Pistol', 'SMG', 'Shotgun', 'Heavy Pistol', 'Revolver', 'Micro SMG', 'Sawed-Off'];
-function canBuyAtCounter() {
-  const R = interior.room;
-  return !!R && R.kind === 'rob' && !!R.clerk && !R.clerk.dead && interior.nearCounter(me.x, me.z) && !aiming && !(R.store.progress > 0) && !R.store.alarmed;
-}
-// Everyone owns every weapon, so the shop sells ammo packs and discounted full loadouts (Arnett Arms only, with armor).
-function gunShopItems(basic = false) {
-  // 0.9.00: weapons are bought (each comes with a full mag and a box of ammo), then ammo for the ones you own.
-  // A corner store sells only the everyday ammo (BASIC_AMMO) for guns you have.
-  const items = [], guns = [];
-  WEAPONS.forEach((w, i) => {
-    const own = me.owned.has(i);
-    if (!own) {
-      if (basic || !w.price) return;
-      guns.push({ pic: w.model, picName: w.name, label: w.name, sub: w.melee ? 'Melee weapon' : `Comes with ${w.grenade ? w.ammoPack + ' ' + w.name.toLowerCase() + 's' : 'a full mag and ' + w.ammoPack + ' ' + (w.flame ? 'fuel' : 'rounds')}`, price: w.price, weapon: true,
-        ok: () => !me.owned.has(i), buy: () => { me.owned.add(i); if (!w.melee) { const a = ammoOf(i); a.mag = w.grenade ? 1 : w.mag; a.res += w.grenade ? w.ammoPack - 1 : w.ammoPack; } selectWeapon(i); markDirty(); } });
-      return;
-    }
-    if (w.melee || w.inf || (basic && !BASIC_AMMO.includes(w.name))) return;
-    const a = ammoOf(i), unit = w.grenade ? (w.sticky ? 'bombs' : w.name.toLowerCase() + 's') : w.flame ? 'fuel' : w.launcher ? 'grenades' : 'rounds', have = UNLIMITED_AMMO ? 'unlimited' : w.grenade ? a.mag + a.res : a.res;
-    items.push({ pic: w.model, picName: w.name, label: w.grenade ? `${w.name}s` : `${w.name} ${w.flame ? 'fuel' : 'ammo'}`, sub: `+${w.ammoPack} ${unit} · you have ${have}`, price: w.ammoPrice, buy: () => { a.res += w.ammoPack; refreshWeaponHud(); markDirty(); } });
-    if (basic) return;
-    const price = Math.round((w.ammoPrice * 2.5) / 10) * 10;
-    items.push({ pic: w.model, picName: w.name, label: `${w.grenade ? w.name : w.name + " " + (w.flame ? "fuel" : "ammo")} crate`, sub: `+${w.ammoPack * 3} ${unit} (save $${(w.ammoPrice * 3 - price).toLocaleString('en-US')})`, price, buy: () => { a.res += w.ammoPack * 3; refreshWeaponHud(); markDirty(); } });
-  });
-  if (!basic) items.push({ label: 'Body armor', sub: 'Full armor', price: 250, ok: () => me.armor < 100, buy: () => { me.armor = 100; markDirty(); } });
-  if (!basic && !STORY) items.push({ label: 'Parachute', sub: me.hasChute ? 'You have one packed' : 'For BASE jumps and bailing out: one jump', price: 500, ok: () => !me.hasChute, buy: () => { me.hasChute = true; act.chuteBought(true); } }); // (kept in this browser until it's pulled: src/activities)
-  const ws = !basic && gunStore && gunModGuns().length ? [{ label: 'Customize your guns', sub: 'Suppressors, sights and scopes, grips, mags, lights and lasers, tracers, paint', tag: '›', act: () => workshopMenu(gunStore) }] : []; // (at a gun store's counter; the site has its own workshop)
-  return [...ws, ...guns, ...items]; // (the guns first, then ammo for the ones you have)
-}
-// ---------- gun store mods (src/gunmods.js): the workshop at the counter and on the Arnett Arms site ----------
-let gunStore = null; // the gun store whose counter you're at (the workshop row)
-let gmPreview = null; // { i, c }: a part shown on the gun in your hands while its row is picked in the workshop
-const gmCode = (i) => (gmPreview && gmPreview.i === i ? gmPreview.c : gunmods.code(i));
-function setGunMods(a, a2) {
-  gunmods.setData(a, WEAPONS.length, a2); gunmods.applyStats(WEAPONS);
-  WEAPONS.forEach((w, i) => { const am = me.ammo[i]; if (am && !w.melee && !w.grenade && am.mag > w.mag) { am.res += am.mag - w.mag; am.mag = w.mag; } }); // (a smaller mag fitted: the spare rounds go back in the box)
-}
-function gunModsChanged(i) { setGunMods(gunmods.data(), gunmods.data2()); gunbench.preview(i, gunmods.code(i)); if (i === me.weapon) { me.reloadT = 0; refreshWeaponHud(); } markDirty(); }
-const laserRay = (o, d) => raycast(o, d, 60).t; // (your laser stops on what it hits)
-// once a frame: the scope view (4x / 8x and the built-in scopes) and the red dot / holo crosshair
-function gunView(w, gun) {
-  const on = aiming && gun && !me.dead && !me.veh && !me.swim;
-  gunmods.scopeView(on ? combat.aimBlend() : 0, w.scope ? (w.mod?.zoom >= 8 || (w.base?.scope && w.name === 'Sniper' && !(w.mod?.zoom >= 4)) ? '8' : '4') : '', w.mod?.scopeFx || '');
-  gunmods.crosshairKind(on && w.mod?.sight === 1 ? 'dot' : on && w.mod?.sight === 2 ? 'holo' : '');
-}
-// what the workshop offers on gun i: [{ k, name, opts: [{ j, n, d, price, state: fitted | owned | buy }] }]
-function gunModCats(i) {
-  const w = WEAPONS[i], f = gunmods.fits(w.model); if (!f) return [];
-  return gunmods.SHOP_ORDER.map((k) => gunmods.CAT[k]).filter((C) => f[C.k]).map((C) => ({ k: C.k, name: C.name, opts: [0, ...f[C.k]].map((j) => ({ j, n: C.opts[j].n, d: C.opts[j].d || '', price: gunmods.price(w, C.k, j),
-    state: gunmods.part(gunmods.code(i), C.k) === j ? 'fitted' : gunmods.owned(i, C.k, j) ? 'owned' : 'buy' })) }));
-}
-const gunModGuns = () => WEAPONS.map((w, i) => ({ i, w })).filter(({ i, w }) => me.owned.has(i) && gunmods.fits(w.model)).map(({ i, w }) => ({ i, name: w.name, pic: w.model, desc: gunmods.describe(w.model, gunmods.code(i)) }));
-// fit a part (buying it first if needed: the price is taken by the caller); returns false if it can't go on
-function gunModTake(i, k, j) {
-  if (!me.owned.has(i) || !gunmods.canFit(WEAPONS[i].model, k, j)) return false;
-  if (gunmods.owned(i, k, j)) gunmods.fit(i, k, j); else gunmods.buy(i, k, j);
-  gunModsChanged(i); return true;
-}
-gunbench.initGunbench({ scene, weapons: WEAPONS, weaponModel, dress: (m, model, c) => gunmods.dress(m, model, c) });
-// E at the gunsmith bench in your garage: the gun mod menu, with the gun turning on the bench in front of the camera
-function useGunbench(s) {
-  if (!gunModGuns().length) { ui.flashPrompt('No gun you own takes parts'); return; }
-  gunbench.open(s, interior.room.y);
-  const i = gunmods.fits(WEAPONS[me.weapon].model) && me.owned.has(me.weapon) ? me.weapon : gunModGuns()[0].i;
-  gunbench.preview(i, gunmods.code(i));
-  workshopMenu('Gunsmith bench');
-}
-const gunModsApi = { guns: gunModGuns, cats: gunModCats, take: gunModTake, owned: (i, k, j) => gunmods.owned(i, k, j) };
-function workshopMenu(store) {
-  const back = { label: 'Back', sub: 'Guns and ammo', tag: '‹', act: () => openShop(store, gunShopItems(), gunShopItems) };
-  const rows = gunModGuns().map((g) => ({ ...(gunbench.on() ? {} : { pic: g.pic, picName: g.name }), label: g.name, sub: g.desc, tag: '›', act: () => { selectWeapon(g.i); gunModMenu(store, g.i); }, peek: () => gunbench.preview(g.i, gunmods.code(g.i)) }));
-  openShop(store, gunbench.on() ? rows : [...rows, back], null, { sub: 'Customize · pick a gun', close: 'Leave', onClose: () => { gmPreview = null; } });
-}
-function gunModMenu(store, i) {
-  const w = WEAPONS[i];
-  const rows = () => [...gunModCats(i).map((c) => ({ ...(gunbench.on() ? {} : { pic: w.model, picName: w.name }), label: c.name, sub: c.opts.find((o) => o.state === 'fitted')?.n || '', tag: '›', act: () => gunModCat(store, i, c.k) })),
-    { label: 'Back', sub: 'Your guns', tag: '‹', act: () => workshopMenu(store) }];
-  gmPreview = null; gunbench.preview(i, gunmods.code(i));
-  openShop(store, rows(), rows, { sub: `Customize · ${w.name}`, close: 'Leave', onClose: () => { gmPreview = null; } });
-}
-function gunModCat(store, i, k) {
-  const w = WEAPONS[i];
-  const rows = () => [...(gunModCats(i).find((c) => c.k === k)?.opts || []).map((o) => {
-    const peek = () => { gmPreview = { i, c: gunmods.withPart(gunmods.code(i), k, o.j) }; gunbench.preview(i, gmPreview.c); if (me.ch.held && me.weapon === i) gunmods.dress(me.ch.held, me.ch.heldName, gmCode(i)); };
-    if (o.state === 'fitted') return { label: o.n, sub: o.d, tag: 'Fitted', act: () => {}, peek };
-    if (o.state === 'owned') return { label: o.n, sub: o.d, tag: 'Owned · fit it', act: () => { gunModTake(i, k, o.j); fx.soundCash(); }, peek };
-    return { label: o.n, sub: o.d, price: o.price, ok: () => me.owned.has(i), buy: () => gunModTake(i, k, o.j), peek };
-  }), { label: 'Back', sub: w.name, tag: '‹', act: () => gunModMenu(store, i) }];
-  openShop(store, rows(), rows, { sub: `${w.name} · ${gunmods.CAT[k].name}`, close: 'Leave', onClose: () => { gmPreview = null; } });
-}
+initGunshop({ UNLIMITED_AMMO, WEAPONS, me, selectWeapon, ammoOf, refreshWeaponHud, markDirty, raycast, openShop, get aiming() { return aiming; } });
 // Arnett Auto: the mod shop and personal cars live in garage.js, the looks and horns in carmods.js (v.mods)
 function bodyShop(v, o) { shopOpen = true; paused = true; keys.clear(); mouseDown = false; document.exitPointerLock?.(); garage.openModShop(v, o); }
 // in a mod shop's drive in / out (modshop.js moves the car): the driver sits at the wheel
@@ -5047,7 +4951,7 @@ function shopKey(e) {
   rows[n].focus(); rows[n].scrollIntoView({ block: 'nearest' }); fx.soundUi('click');
   return true;
 }
-function closeShop() { if (gunbench.on()) { gunbench.close(); me.ch.g.visible = true; } shopBack = null; shopOpen = false; paused = false; gunStore = null; document.getElementById('shop').hidden = true; shopMapShow(null); lockMouse(); const f = shopOnClose; shopOnClose = null; f?.(); }
+function closeShop() { if (gunbench.on()) { gunbench.close(); me.ch.g.visible = true; } shopBack = null; shopOpen = false; paused = false; setGunStore(null); document.getElementById('shop').hidden = true; shopMapShow(null); lockMouse(); const f = shopOnClose; shopOnClose = null; f?.(); }
 // K: the drug stash (drugs.js) on the weapon wheel; K again closes it
 function openStash() {
   if (shopOpen || paused || phone.isOpen()) return;
